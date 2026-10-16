@@ -22,3 +22,16 @@ export function diferenciasRepeticionOrden({metadata,proposal}){
  if(JSON.stringify(proposal.capture.tooth_states)!==JSON.stringify(source.tooth_states))changes.push('Estado de la boca');
  for(const map of proposal.work_mappings){const old=source.works.find(w=>w.work_id===map.original_work_id),next=proposal.capture.works.find(w=>w.client_work_key===map.client_work_key);if(!old||!next)continue;for(const[field,label]of[['quantity','Conjuntos de producción'],['description','Descripción'],['instructions','Instrucciones del trabajo']])if(next[field]!==old[field])changes.push(label+' · '+(old.description||old.category));const strip=lines=>lines.map(({line_key,...line})=>line);if(JSON.stringify(strip(old.lines))!==JSON.stringify(strip(next.lines)))changes.push('Líneas clínicas · '+(old.description||old.category));}const elements=items=>items.map(s=>s.kind==='catalogo'?{kind:'catalogo',item_code:s.item_code}:{kind:'otro',other_text:s.other_text});if(JSON.stringify(elements(proposal.capture.sent_items??[]))!==JSON.stringify(elements(source.sent_items??[])))changes.push('Elementos enviados');for(const map of proposal.work_mappings){const old=source.works.find(w=>w.work_id===map.original_work_id),next=proposal.capture.works.find(w=>w.client_work_key===map.client_work_key);const plans=ps=>(ps??[]).filter(p=>!['cancelada','cerrada_por_cancelacion'].includes(p.state)).map(p=>p.kind==='catalogo'?{kind:p.kind,proof_code:p.proof_code}:{kind:p.kind,other_text:p.other_text});if(JSON.stringify(plans(old?.planned_proofs))!==JSON.stringify(plans(next?.planned_proofs)))changes.push('Plan de pruebas · '+(old?.description||old?.category));}return changes;
 }
+
+// R-204 / DEC-CAP-48: claves de los campos editables que difieren de la original, para marcarlos junto al campo.
+// Encabezado: 'header:{campo}'; trabajo: '{client_work_key}:{campo}'. Compara contra la propuesta ya editada.
+export function camposDifierenRepeticionOrden({metadata,proposal}){
+ const keys=new Set();if(!proposal)return keys;const source=metadata.source;
+ for(const field of['patient_reference','requesting_dentist_id','instructions'])if(proposal.capture.header[field]!==source.header[field])keys.add('header:'+field);
+ if(proposal.capture.header.requested_due_date)keys.add('header:requested_due_date');
+ if(proposal.capture.header.received_at)keys.add('header:received_at');
+ for(const map of proposal.work_mappings){const old=source.works.find(w=>w.work_id===map.original_work_id),next=proposal.capture.works.find(w=>w.client_work_key===map.client_work_key);if(!old||!next)continue;
+  for(const field of['quantity','description','instructions'])if(next[field]!==old[field])keys.add(map.client_work_key+':'+field);}
+ return keys;
+}
+export const MARCA_DIFIERE_REPETICION='Difiere de la original';

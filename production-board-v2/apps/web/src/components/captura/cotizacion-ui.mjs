@@ -97,3 +97,18 @@ export function comparacionCotizacionCaptura(initial,current){
 export const textoVersionConceptoCaptura=l=>l?.catalog_item_version==null||l.catalog_item_version===''?'':`versión ${l.catalog_item_version}`;
 const ESTADOS_COMPARACION={nueva:'línea nueva',quitada:'línea quitada',cambio:'cambió',igual:''};
 export const textoEstadoComparacionCaptura=estado=>ESTADOS_COMPARACION[estado]??'';
+
+// R-203 / SPEC §10.15: «Repetición de #{folio} · {motivo} · {trato}». Todo viene del servidor (lo congelado al crear la repetición);
+// el trato «descuento» muestra su porcentaje solo si el servidor lo entregó. Sin repetición no hay etiqueta.
+const TRATOS_REPETICION={cobro_completo:'cobro completo',sin_cargo:'sin cargo'};
+export function tratoRepeticionCaptura(r){
+ if(!r)return null;
+ if(r.charge_treatment==='descuento')return r.discount_pct==null?'descuento':`descuento de ${numeroCaptura(r.discount_pct)} %`;
+ return TRATOS_REPETICION[r.charge_treatment]??null;
+}
+export function etiquetaRepeticionCaptura(r){
+ if(!r||!r.reason_label)return null;const trato=tratoRepeticionCaptura(r);if(!trato)return null;
+ return `Repetición de ${r.original_folio?`#${r.original_folio}`:'la orden original'} \u00b7 ${r.reason_label} \u00b7 ${trato}`;
+}
+// Monto del trato en la línea (importe − neto): «−$1,100.00»; en cero, «$0.00». Importe del servidor.
+export const montoRepeticionLineaCaptura=l=>l?.repetition_adjustment_amount==null?'—':/^-?0(\.0+)?$/.test(String(l.repetition_adjustment_amount))?dineroCaptura('0.00'):`\u2212${dineroCaptura(String(l.repetition_adjustment_amount).replace(/^-/,''))}`;

@@ -612,7 +612,7 @@ export function CancelarOrdenDialog({ order, open, onOpenChange, onDone }) {
           <DialogDescription>
             Libera sus reservas de material y deja por resolver lo ya entregado; Almacén recibe el aviso en el momento. Si la orden tiene cargo y no
             llegó a producción ni tiene pagos, una nota de crédito deja su saldo en cero; si no, Finanzas recibe el aviso y decide la nota de crédito.
-            La cancelación no se deshace.
+            Un administrador puede descancelarla mientras no esté terminada.
           </DialogDescription>
         </DialogHeader>
         {enProduccion > 0 && (

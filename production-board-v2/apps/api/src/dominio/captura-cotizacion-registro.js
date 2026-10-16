@@ -172,7 +172,12 @@ export async function leerCotizacionCaptura(c,config,{orderId,quoteRevision=null
  for(const line of lines){const ref=line.source_metadata?.origen_referencias;
   line.origin_segment_name=ref?.segmento_id?segmentNames.get(ref.segmento_id)??null:null;
   line.origin_segment_pct=ref?.pct??null;line.origin_segment_step=ref?.paso??null;line.origin_list_price=ref?.precio_lista??null;}
- return{quote:q,works,lines};
+ // R-203: la etiqueta «Repetición de #folio · motivo · trato» se arma con lo congelado al crear la repetición.
+ const link=(await c.query(`SELECT r.original_order_id,r.reason_label,r.charge_treatment,r.discount_pct::text AS discount_pct,a.folio AS original_folio
+  FROM order_repetitions r LEFT JOIN order_admin a ON(a.laboratory_id,a.order_id)=(r.laboratory_id,r.original_order_id)
+  WHERE r.laboratory_id=$1 AND r.order_id=$2`,[config.labId,orderId])).rows[0];
+ const repetition=link?{original_order_id:link.original_order_id,original_folio:link.original_folio??null,reason_label:link.reason_label,charge_treatment:link.charge_treatment,discount_pct:link.discount_pct}:null;
+ return{quote:q,works,lines,repetition};
 }
 async function guardarCotizacionCapturaInterna(c,config,{orderId,auth,key,contextId,kind='guardada',reason=null,expectedRevision=null,compoundRepetition=false,compoundInitialAcceptance=false,portalReference=null,referenceContext=null,newPortalQuote=false,editPortalQuote=false,acceptedReferenceHash=null,preparedQuote=null}) {
  let allowed;

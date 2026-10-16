@@ -146,6 +146,11 @@ export async function registrar({app, pool, config}) {
         porCausa: Object.entries(base.reduce((a,r) => {a[r.origin]=(a[r.origin]||0)+1; return a;}, {})).sort((a,b) => b[1]-a[1] || a[0].localeCompare(b[0])),
         horas: pendientes.reduce((a,r) => a+(now-new Date(r.created_at).getTime())/3600000,0),
         promedioCierre: cerrados.length ? cerrados.reduce((a,r) => a+(new Date(r.completed_at)-new Date(r.created_at))/3600000,0)/cerrados.length : null};
+      // CA-205/R-205: la repetición (orden nueva ligada a un trabajo entregado) se cuenta aparte del retrabajo (misma UP, antes de entregar);
+      // no suma a `retrabajos`. Sin periodo propio: igual que `retrabajos`, cuenta todo el historial. Motivo tal como quedó guardado.
+      const reps = (await c.query(`SELECT reason_code,reason_label,count(*)::int AS n FROM order_repetitions WHERE laboratory_id=$1
+        GROUP BY reason_code,reason_label ORDER BY count(*) DESC,reason_code`, [config.labId])).rows;
+      resumen.repeticiones = {total: reps.reduce((a,r) => a+r.n,0), porMotivo: reps.map(r => ({reason_code: r.reason_code, reason_label: r.reason_label, total: r.n}))};
       const cut = await guardarConsulta(c, config, auth, 'retrabajos', filters, {items, summary: resumen});
       return {status: 201, result: {operation_id: key, ...cut}};
     },

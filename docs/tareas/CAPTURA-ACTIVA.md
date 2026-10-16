@@ -1376,3 +1376,7 @@ Siguiente: S43 restante de fechas y compromiso.
 ### Cierre S43 · 2026-10-16
 Ver PLAN-CIERRE «Cierre de S43». Regresión en `/private/tmp/captura-s43`. Sin migración (siguiente libre: 179).
 Siguiente: S44 repetición y cancelación en pantalla (CA-191, 203, 204, 205).
+
+### Cierre S44 · 2026-10-16
+Ver PLAN-CIERRE «Cierre de S44». Regresión en `/private/tmp/captura-s44`. Sin migración (siguiente libre: 179).
+Siguiente: S45 navegador (CA-032, 035, 071, 075, 082 y V-320).

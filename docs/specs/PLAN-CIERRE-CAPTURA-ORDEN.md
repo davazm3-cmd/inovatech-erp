@@ -1,6 +1,6 @@
 # Plan de cierre por sprints · Captura de orden
 
-Fecha: 2026-10-15. Estado: **S1 cerrado (5/5); S2 funcional cerrado (3/3); S2-A cerrado (5/5); S3 cerrado (4/4); S4 cerrado (5/5); S5 cerrado (5/5); S6 cerrado (4/4); S7 cerrado (4/4); S8 cerrado (5/5); S9 cerrado (4/4); S10–S43 cerrados (detalle abajo); S44 activo; secuencia S24–S47 por sección al final**. Aplica al worktree `feat/captura-f1-validacion`. Este plan organiza el cierre de la SPEC vigente; no sustituye sus reglas ni autoriza cambiar otros módulos.
+Fecha: 2026-10-15. Estado: **S1 cerrado (5/5); S2 funcional cerrado (3/3); S2-A cerrado (5/5); S3 cerrado (4/4); S4 cerrado (5/5); S5 cerrado (5/5); S6 cerrado (4/4); S7 cerrado (4/4); S8 cerrado (5/5); S9 cerrado (4/4); S10–S44 cerrados (detalle abajo); S45 activo; secuencia S24–S47 por sección al final**. Aplica al worktree `feat/captura-f1-validacion`. Este plan organiza el cierre de la SPEC vigente; no sustituye sus reglas ni autoriza cambiar otros módulos.
 
 ## Punto de partida comprobado
 
@@ -1010,3 +1010,20 @@ CA-130), S46 parciales accionables restantes y S47 cierre con decisiones consoli
   (el producto usa otros); AUD-13 `ORDEN_ENTREGADA` o `TRANSICION_INVALIDA`; editar el presupuesto publicado (§9.6 sí, hoy
   409); «instrucción común» editable en producción y terminada y su ruta; fecha compromiso en terminada; lista de
   acciones permitidas en cada orden; texto de la nota por trabajo (se usa V-355); V-034 también en motivos de configuración.
+
+## S44 · repetición y cancelación en pantalla · CA-191, 203, 204, 205 · 2026-10-16
+1. CA-191: texto de confirmación de la cancelación en pantalla, literal de la SPEC.
+2. CA-203 y CA-204: etiqueta «Repetición de #folio · motivo · trato» y «marcar lo que difiere» en la pantalla de repetición.
+3. CA-205: métrica de Calidad que cuente repetición y retrabajo por separado, si la SPEC la define.
+
+### Cierre de S44 · 2026-10-16 · 3/3 tareas
+- Verificados: CA-191, 203. Parciales con decisiones: CA-204, 205. Matriz: 186 verificados, 47 parciales, 9 pendientes, 1 externo.
+- Producto: confirmación de cancelar con el texto de §10.22 (`textoConfirmacionCancelacion`, `/estado` trae folio, producción y
+  órdenes del caso); el diálogo del tablero dice que un administrador puede descancelar (R-191); etiqueta de repetición y columna
+  «Repetición» en el desglose; marca «Difiere de la original» por campo; contador «Repeticiones» por motivo en Calidad ›
+  Retrabajos, aparte de los retrabajos. Sin migración (siguiente libre: 179).
+- Regresión (`/private/tmp/captura-s44`): build y lint verdes; unitarias 789/789; e2e 12/12; CA-174 1/1; instalación 2/2;
+  API 105 grupos, 2 081 aprobadas, 1 fallida previa (`inteligencia` alertas por fecha), 5 omitidas, 15 todo.
+- Decisiones nuevas para David: rótulos «Sí, cancelar la orden» y «Volver»; texto «Difiere de la original»; dónde se ve la
+  referencia a la original en la orden (estado, listado, hoja o solo el desglose); métrica de repeticiones: ubicación, periodo,
+  motivo o causa y trato de cobro; V-287 del portal pendiente.

@@ -37,6 +37,9 @@ test('S2-A P6/P9: retiro enviado y adjunto ligado a solicitud aceptada en navega
   await state.getByLabel('Motivo').selectOption('s2a-p6-browser');
   await state.getByLabel('Explicación').fill('Retiro P6 desde navegador SINTÉTICO');
   await state.getByRole('button',{name:'Confirmar cancelar orden'}).click();
+  await state.getByText(/^Cancelar la orden .+ Dejará de contar para finanzas y su desglose quedará en la historia\. Un administrador puede descancelarla mientras no esté terminada\./).waitFor();
+  assert.ok(!/no se puede deshacer/i.test(await state.innerText()));
+  await state.getByRole('button',{name:'Sí, cancelar la orden'}).click();
   let cancelled=null;for(let i=0;i<30;i++){cancelled=(await query(db,'SELECT cancelled_at FROM order_admin WHERE laboratory_id=$1 AND order_id=$2',[LAB_ID,sent.id]))[0].cancelled_at;if(cancelled)break;await page.waitForTimeout(200);}
   assert.ok(cancelled,await state.innerText());
   await page.goto(`${base}/captura/ordenes/${accepted.id}?context=${accepted.context_id}`);

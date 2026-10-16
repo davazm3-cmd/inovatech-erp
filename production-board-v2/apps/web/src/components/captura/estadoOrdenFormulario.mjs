@@ -13,3 +13,10 @@ export function prepararAccionEstadoCaptura({metadata,action,reasonCode='',reaso
  if(action==='cancelar'&&reason.requires_related_order&&!metadata.related_orders?.some(o=>o.order_id===relatedOrderId))return{error:'Seleccione la orden relacionada que puede consultar.'};
  return{path:`/captura/ordenes/${metadata.order_id}/${RUTAS_ESTADO_CAPTURA[action]}`,body:{...body,reason_code:reason.code,reason_text:text,...(action==='cancelar'?{related_order_id:reason.requires_related_order?relatedOrderId:null}:{})}};
 }
+// R-191 / SPEC §10.22 «Cancelar»: texto exacto de la confirmación. Sin «no se puede deshacer».
+export function textoConfirmacionCancelacion(metadata){
+ const folio=metadata?.folio||'sin folio',partes=[`Cancelar la orden ${folio}. Dejará de contar para finanzas y su desglose quedará en la historia. Un administrador puede descancelarla mientras no esté terminada.`];
+ if(metadata?.case_other_orders>0)partes.push('Las demás órdenes del caso no cambian.');
+ if(metadata?.in_production)partes.push('Sus unidades de producción se cerrarán sin marcarse entregadas.');
+ return partes.join(' ');
+}

@@ -96,6 +96,9 @@ test('Estado nativo: acción confirmada y fallo GET requiere recuperación sin d
   await page.route(`**/api/v1/captura/ordenes/${receipt.order_id}/estado`,async route=>{if(failNextRead){failNextRead=false;await route.fulfill({status:503,contentType:'application/json',body:JSON.stringify({code:'FALLO_SINTETICO',message:'Fallo controlado de lectura de prueba'})});}else await route.continue();});
   await page.route(`**/api/v1/captura/ordenes/${receipt.order_id}/cancelacion`,async route=>{posts++;const response=await route.fetch();assert.equal(response.status(),200,await response.text());failNextRead=true;await route.fulfill({response});});
   await statePanel.getByRole('button',{name:'Confirmar cancelar orden',exact:true}).click();
+  await statePanel.getByText(/^Cancelar la orden .+ Dejará de contar para finanzas y su desglose quedará en la historia\. Un administrador puede descancelarla mientras no esté terminada\./).waitFor();
+  assert.ok(!/no se puede deshacer/i.test(await statePanel.innerText()));
+  await statePanel.getByRole('button',{name:'Sí, cancelar la orden'}).click();
   const recovery=statePanel.getByRole('button',{name:'Recuperar el estado de la orden',exact:true});await recovery.waitFor();
   assert.equal(posts,1);assert.equal(await statePanel.getByRole('combobox',{name:'Acción',exact:true}).count(),0,'Sin metadatos vigentes no se ofrecen acciones; sólo recuperación');
   const history=async()=>(await db.query("SELECT count(*)::int n FROM order_state_changes WHERE laboratory_id=$1 AND order_id=$2 AND kind='cancelacion'",[LAB_ID,receipt.order_id])).rows[0].n;
