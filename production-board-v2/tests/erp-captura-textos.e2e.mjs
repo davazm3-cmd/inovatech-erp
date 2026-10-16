@@ -20,6 +20,8 @@ test('Captura: contadores y bloqueo sin POST ni recorte por exceso',{timeout:120
   const value=await context.locator('option').evaluateAll(xs=>xs.find(x=>x.value&&/Clínica A/.test(x.textContent))?.value??xs.find(x=>x.value)?.value);
   assert.ok(value,'contexto propio sembrado');await context.selectOption(value);
   // Recepción captura para todos los clientes: la pantalla exige elegir explícitamente el cliente de la orden.
+  // El selector de cliente aparece tras elegir el contexto: esperar a que haya cliente o solicitantes antes de decidir.
+  await page.waitForFunction(()=>document.querySelector('select[aria-label="Cliente de la orden"]')||document.querySelector('select[aria-label="Dentista solicitante"]')?.options.length>1);
   const cliente=page.getByLabel('Cliente de la orden',{exact:true});
   if(await cliente.count()){
    await page.waitForFunction(()=>document.querySelector('select[aria-label="Cliente de la orden"]')?.options.length>1);

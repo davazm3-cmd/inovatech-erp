@@ -100,6 +100,10 @@ const aislados = [
   ['api_s38_transaccion', 'captura-s38-transaccion.test.js'],
   ['api_s38_historia_visible', 'captura-s38-historia-visible.test.js'],
   ['api_s38_limites', 'captura-s38-limites.test.js'],
+  ['api_s39_revision', 'captura-s39-revision.test.js'],
+  ['api_s39_ciclo', 'captura-s39-ciclo.test.js'],
+  ['api_s39_presupuesto', 'captura-s39-presupuesto-politica.test.js'],
+  ['api_s39_cotejos', 'captura-s39-cotejos.test.js'],
   ['api_lecturas', 'lecturas.test.js'],
 ];
 const todos = readdirSync(new URL('../../apps/api/test-erp/', import.meta.url))

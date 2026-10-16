@@ -1356,3 +1356,7 @@ Ver PLAN-CIERRE «Cierre de S37». Regresión en `/private/tmp/captura-s37`. Sig
 ### Cierre S38 · 2026-10-16
 Ver PLAN-CIERRE «Cierre de S38». Regresión en `/private/tmp/captura-s38`. Migración 176 creada (siguiente libre: 177).
 Siguiente: S39, parciales y pendientes que quedan en la matriz.
+
+### Cierre S39 · 2026-10-16
+Ver PLAN-CIERRE «Cierre de S39». Regresión en `/private/tmp/captura-s39`. Sin migración (siguiente libre: 177).
+Siguiente: S40 fundamentos (CSRF CA-004, textos CA-009/064).

@@ -1,6 +1,6 @@
 # Plan de cierre por sprints · Captura de orden
 
-Fecha: 2026-10-15. Estado: **S1 cerrado (5/5); S2 funcional cerrado (3/3); S2-A cerrado (5/5); S3 cerrado (4/4); S4 cerrado (5/5); S5 cerrado (5/5); S6 cerrado (4/4); S7 cerrado (4/4); S8 cerrado (5/5); S9 cerrado (4/4); S10–S38 cerrados (detalle abajo); S39 activo; secuencia S24–S47 por sección al final**. Aplica al worktree `feat/captura-f1-validacion`. Este plan organiza el cierre de la SPEC vigente; no sustituye sus reglas ni autoriza cambiar otros módulos.
+Fecha: 2026-10-15. Estado: **S1 cerrado (5/5); S2 funcional cerrado (3/3); S2-A cerrado (5/5); S3 cerrado (4/4); S4 cerrado (5/5); S5 cerrado (5/5); S6 cerrado (4/4); S7 cerrado (4/4); S8 cerrado (5/5); S9 cerrado (4/4); S10–S39 cerrados (detalle abajo); S40 activo; secuencia S24–S47 por sección al final**. Aplica al worktree `feat/captura-f1-validacion`. Este plan organiza el cierre de la SPEC vigente; no sustituye sus reglas ni autoriza cambiar otros módulos.
 
 ## Punto de partida comprobado
 
@@ -874,3 +874,36 @@ pilar.» y el código «no tiene pilar de puente.». Solo T4 puede tomar la migr
 - Decisiones nuevas para David: V-121 frente a CA-010; V-085 «hasta 2 decimales» frente a exactamente 2; doble fila de
   auditoría por edición; `cotizacion_guardada` como evento (rompería CA-216); `pedido_devuelto` frente a
   `revision_con_observaciones`; visibilidad de `borrador_*`; texto de V-122 distinto de la SPEC.
+
+## S39–S47 · parciales accionables · 2026-10-16
+Clasificación de las 78 filas parciales y CA-231: unas 45 con parte accionable (prueba o producto con texto literal),
+24 solo con decisión de David y 8 externas (CA-006, 065, 096, 152, 153, 180, 199, 236). Las externas CA-150, 151, 154,
+156, 157 (DentalDB real) y CA-175, 178, 195 (Inventarios DEC-CAP-88) siguen fuera. Orden por dependencia:
+S39 pruebas de revisión, ciclo de vida y CA-231; S40 fundamentos (CSRF CA-004, textos CA-009/064); S41 cotización y
+motor (CA-103, 067, 104, 233, 113); S42 pantalla de cotización (CA-114, 115, 062); S43 fechas y compromiso (CA-121,
+123, 126, 127, 234, 237); S44 urgencia, elementos y archivos (CA-130, 132, 144, 220); S45 repetición y cancelación en
+pantalla (CA-191, 203, 204, 205); S46 navegador (CA-032, 035, 071, 075, 082); S47 cierre y decisiones consolidadas.
+
+## S39 · revisión, ciclo de vida y presupuesto por política · 2026-10-16
+1. Revisión y aceptación: CA-169 (tope 500 y reenvío), 171 (urgente sin % y removible sin celda), 176 (sin modo de
+   incorporación), 177 (orden mixta).
+2. Ciclo de vida: CA-185 (imprimir y agrupar cerrada), 188 (independiente y R-233), 192 (rechazo con motivo), 194
+   (descancelar con la última cotización), 201 (pedido retirado T14).
+3. CA-231: V-310 en la lectura del presupuesto y pruebas de lista, conversión, importes tras convertir e independiente.
+4. Cotejos sueltos: CA-041 (bloqueo al aceptar), 043 (motivo en la hoja), 089 (guarda original entregada), 094
+   (variante de conectores).
+
+### Cierre de S39 · 2026-10-16 · 4/4 tareas
+- Verificados: CA-041, 043, 089, 094, 169, 171, 176, 177, 185, 192, 201, 231. Parcial: CA-194. Matriz: 166
+  verificados, 67 parciales, 9 pendientes (8 externos y CA-000), 1 externo.
+- Producto: V-113 (implante fuera de catálogo 422 `IMPLANTE_INVALIDO` en vez de 503, `captura-odontograma.js`); V-310
+  (presupuesto con política `designada` leído por id: 403 en vez de 404, `captura-ordenes.js` y `orders.js`).
+- Pruebas: corregida la carrera de `erp-captura-textos.e2e.mjs` (el selector de cliente aparece después del contexto),
+  3/3 corridas verdes.
+- Grupos aislados nuevos: `api_s39_revision`, `_ciclo`, `_presupuesto`, `_cotejos`.
+- Regresión (`/private/tmp/captura-s39`): build y lint verdes; unitarias 760, 0 fallidas, 1 todo; e2e 10/11 y la
+  restante 3/3 tras corregir la carrera; CA-174 1/1; instalación 2/2; API 93 grupos, 2 016 aprobadas, 1 fallida
+  (`lecturas` 503 por carga, 9/9 sola, el mismo tiempo agotado de S23), 5 omitidas, 9 todo.
+- Decisiones nuevas para David: tope de texto como `DATOS_INVALIDOS`/`TEXTO_DEMASIADO_LARGO`; celda activada crea
+  versión nueva y la orden cotizada sigue en la vieja; `amount_source` al descancelar; CA-231 403 frente a V-003 (no
+  revelar existencia); variantes de conectores; choque de fixture entre s27 y s28 en una misma base.

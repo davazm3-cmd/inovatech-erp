@@ -53,7 +53,7 @@ export async function leerOrdenCaptura(c,config,auth,id,contextId,{lock=false}={
  if(!authorizeOrder(context,'orders.read',model).allowed)throw new ApiError(404,'NO_ENCONTRADO');
  if(!order.clinic_approval_pending&&(order.review_status==='borrador'&&!order.published_at||order.discarded_at)&&order.captured_by!==auth.user_id)throw new ApiError(404,'NO_ENCONTRADO');
  const budget=await leerAutoridadPresupuestoCaptura(c,config,{order,context,userId:auth.user_id,orderReadAllowed:true,lock});
- if(!order.clinic_approval_pending&&budget.isBudget&&!kindLab(context)&&!budget.canViewBudget)throw new ApiError(404,'NO_ENCONTRADO');
+ if(!order.clinic_approval_pending&&budget.isBudget&&!kindLab(context)&&!budget.canViewBudget)throw new ApiError(403,'NO_AUTORIZADO'); // V-310 (CA-231): como V-003; el texto lo pone el cliente
  const works=(await c.query(`SELECT w.id AS work_id,w.work_revision::text AS work_revision,coalesce(wa.revision,0)::text AS admin_revision,vcat.display_name,i.category,v.catalog_item_id,v.catalog_item_version::text AS catalog_item_version,
   i.category AS selected_type,v.details_schema_version,v.details,v.description,v.quantity::text AS quantity,v.instructions,v.urgent,v.urgent_marked_by,v.requested_due_date::text AS requested_due_date FROM works w
   JOIN work_versions v ON(v.laboratory_id,v.work_id,v.work_revision)=(w.laboratory_id,w.id,w.work_revision) JOIN catalog_items i ON(i.laboratory_id,i.id)=(v.laboratory_id,v.catalog_item_id)

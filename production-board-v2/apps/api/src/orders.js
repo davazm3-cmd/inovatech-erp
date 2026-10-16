@@ -148,7 +148,8 @@ export function registerOrders(app,pool,config,{afterWork}={}) {
    if(!order.clinic_approval_pending&&order.capture_schema==='captura-v1'&&order.review_status==='borrador'&&order.published_at
     &&!['lab_staff','lab_admin','technician','independent_dentist'].includes(resolved.context.kind)){
     const p=(await c.query('SELECT capture_confirmed_at,visibility,budget_visibility,budget_user_id FROM customer_portal_settings WHERE laboratory_id=$1 AND customer_id=$2',[config.labId,order.customer_id])).rows[0];
-    if(!p?.capture_confirmed_at||!p.visibility?.includes('ordenes')||!(resolved.context.kind==='clinic_admin'||p.budget_visibility==='todos'||p.budget_visibility==='designada'&&p.budget_user_id===auth.user_id))throw new ApiError(404,'NO_ENCONTRADO');
+    if(!p?.capture_confirmed_at||!p.visibility?.includes('ordenes'))throw new ApiError(404,'NO_ENCONTRADO');
+    if(!(resolved.context.kind==='clinic_admin'||p.budget_visibility==='todos'||p.budget_visibility==='designada'&&p.budget_user_id===auth.user_id))throw new ApiError(403,'NO_AUTORIZADO'); // V-310 (CA-231): como V-003; el texto lo pone el cliente
    }
    const model=requireCustomerRead(resolved,order);
    const works=(await c.query(`SELECT w.id AS work_id,w.position,w.work_revision,v.catalog_item_id,v.catalog_item_version,

@@ -216,7 +216,7 @@ test('CA-015/016 P10/R231: presupuesto publicado concede solo lectura según pol
   await policy('designada',USERS.admin);
   for(const ctx of [contexts.staff,contexts.dentist]) {
     const detail=await budgetRead(staff,ctx,'');const saved=await budgetRead(staff,ctx,'/cotizacion');
-    assert.equal(detail.status,404,JSON.stringify(detail.body));assert.equal(saved.status,403,JSON.stringify(saved.body));
+    assert.equal(detail.status,403,JSON.stringify(detail.body));assert.equal(detail.body.code,'NO_AUTORIZADO');assert.equal(saved.status,403,JSON.stringify(saved.body));
     assert.ok(!('current' in saved.body));
   }
   assert.equal((await budgetRead(lab,contexts.admin,'/cotizacion')).status,200);

@@ -1,5 +1,6 @@
+import{randomUUID}from'node:crypto';
 import{before,after,test}from'node:test';import assert from'node:assert/strict';
-import{nuevaApp,cliente,sesion,owner,config}from'./helpers.js';
+import{nuevaApp,cliente,sesion,owner,config,USERS}from'./helpers.js';
 import{prepararContextoSondas,conceptoSonda,definicionSonda,lineaSonda,trabajoSonda,cuerpoSonda,crearSonda,cotizarSonda}from'./captura-paridad-clinica-builder.mjs';
 import{prepararParidad70}from'./captura-paridad-clinica-api-70-fixture.mjs';
 import{casosReferencia,sourceConcept}from'./captura-paridad-clinica-api-70-casos.mjs';
@@ -13,6 +14,15 @@ after(async()=>{await app?.close();await owner.end();});
 const nOrdenes=async()=>(await owner.query('SELECT count(*)::int n FROM orders WHERE laboratory_id=$1',[config.labId])).rows[0].n;
 const rechazar=async(e,body,status,code)=>{const antes=await nOrdenes(),r=await e.post('/api/v1/captura/ordenes',body);assert.equal(r.status,status,JSON.stringify(r.body));if(code)assert.equal(r.body.code,code,JSON.stringify(r.body));assert.equal(await nOrdenes(),antes,'no debe crear orden');return r;};
 const lineasPrecio=async(id,rev)=>(await owner.query('SELECT work_line_key,quantity::text q,line_amount::text amount,line_discount_amount::text discount FROM order_price_lines WHERE laboratory_id=$1 AND order_id=$2 AND quote_revision=$3 ORDER BY line_amount DESC',[config.labId,id,rev])).rows;
+const configurarDuplicados=async()=>{ // Ventana de duplicados SINTÉTICA (24 h) en la base desechable del arnés; /enviar la exige. Solo ordenes.duplicados.
+ const c=await owner.connect();try{await c.query('BEGIN');const op=randomUUID(),actor=USERS.admin;
+ await c.query("INSERT INTO operations(laboratory_id,actor_id,operation_id,command,request_hash)VALUES($1,$2,$3,'guardarConfiguracion','s39-SINTETICO')",[config.labId,actor,op]);
+ const rev=(await c.query("SELECT(coalesce(max(revision),0)+1)::text AS revision FROM settings_versions WHERE laboratory_id=$1 AND scope='ordenes.duplicados'",[config.labId])).rows[0].revision;
+ await c.query("INSERT INTO settings_versions(laboratory_id,scope,revision,payload,actor_id,operation_id,reason)VALUES($1,'ordenes.duplicados',$2,$3,$4,$5,'Ensayo SINTÉTICO S39')",[config.labId,rev,JSON.stringify({valor:24,unidad:'horas'}),actor,op]);
+ await c.query("INSERT INTO settings_current(laboratory_id,scope,revision)VALUES($1,'ordenes.duplicados',$2)ON CONFLICT(laboratory_id,scope)DO UPDATE SET revision=excluded.revision",[config.labId,rev]);
+ await c.query("UPDATE operations SET status='confirmed',http_status=200,result='{}'WHERE laboratory_id=$1 AND actor_id=$2 AND operation_id=$3",[config.labId,actor,op]);await c.query('COMMIT');
+ }catch(e){await c.query('ROLLBACK');throw e;}finally{c.release();}
+};
 const role=(name,normal=false,absent=false)=>({role:name,admits_normal:normal,admits_ausente:absent,admits_implante:false});
 
 // ------------------------------------------------------------------ CA-084
@@ -88,7 +98,29 @@ test('CA-089 ajuste por arcada sobre un trabajo existente conserva orden, trabaj
  const ext=await crearSonda(env,cuerpoSonda(env,[trabajoServicio(ajuste,lineaSonda(ajuste,{arch:'inferior',target_description:'Guarda hecha en otro laboratorio SINTÉTICA'}))]));
  const e=(await env.dto(ext.order_id)).works[0].lines[0];assert.equal(e.arch,'inferior');assert.equal(e.target_description,'Guarda hecha en otro laboratorio SINTÉTICA');assert.equal(e.target_order_id,null);
 });
-test.todo('CA-089 con la guarda original en estado entregada: llegar a «entregada» exige el circuito de CA180 (aceptación, incorporación, cierres) de captura-paridad-clinica-api-70; no se duplica aquí');
+test('CA-089 con la guarda original en estado entregada: el ajuste conserva orden y trabajo, no crea vínculo de repetición ni retrabajo y la original no cambia',async()=>{
+ const guarda=await conceptoSonda(env,definicionSonda({category:'guardas',display_name:'Guarda entregada S27 SINTÉTICA',charge_unit:'arcada',material_mode:'incluye_material',restoration_kind:'no_aplica',allowed_arches:['superior','inferior'],double_arch:false,coverages:[],roles:[]}),{prices:{unico:'1300.00'}});
+ const original=await env.dto((await crearSonda(env,guardaBody(guarda,lineaSonda(guarda,{arch:'superior'})))).order_id);
+ // La orden original pasa a «entregada» (cierre ya cubierto por el circuito de CA-180); aquí solo se fija ese estado por SQL en datos de prueba.
+ // Se lleva por la API hasta «enviada» (cotiza, escaneo, envío) y solo la entrega se fija por SQL, como en captura-ca238-hilo.
+ await configurarDuplicados();const base='/api/v1/captura/ordenes';await cotizarSonda(env,original.order_id);
+ const scan=await env.post(`${base}/${original.order_id}/escaneos`,{context_id:env.context,url:'https://example.com/s27-entregada',replaces_link_id:null});assert.equal(scan.status,201,JSON.stringify(scan.body));
+ const ids=(await owner.query('SELECT id FROM order_scan_links WHERE laboratory_id=$1 AND order_id=$2 AND withdrawn_at IS NULL',[config.labId,original.order_id])).rows.map(r=>r.id);
+ const antesEnvio=await env.dto(original.order_id);
+ const sent=await env.post(`${base}/${original.order_id}/enviar`,{context_id:env.context,expected_revision:antesEnvio.revision,attachment_ids:[],scan_link_ids:ids});assert.equal(sent.status,200,JSON.stringify(sent.body));
+ await owner.query('UPDATE order_admin SET delivered_at=clock_timestamp(),revision=revision+1 WHERE laboratory_id=$1 AND order_id=$2',[config.labId,original.order_id]);
+ const entregada=(await owner.query("SELECT delivered_at IS NOT NULL AS entregada,cancelled_at FROM order_admin WHERE laboratory_id=$1 AND order_id=$2",[config.labId,original.order_id])).rows[0];
+ assert.deepEqual([entregada.entregada,entregada.cancelled_at],[true,null]);
+ const ajuste=await servicio('Ajuste de guarda entregada S27 SINTÉTICO','ajuste_guarda','arcada','trabajo_existente','250');
+ const objetivo={target_order_id:original.order_id,target_work_id:original.works[0].work_id};
+ const made=await crearSonda(env,cuerpoSonda(env,[trabajoServicio(ajuste,lineaSonda(ajuste,{arch:'superior',...objetivo}))]));
+ const l=(await env.dto(made.order_id)).works[0].lines[0];
+ assert.equal(l.target_order_id,original.order_id);assert.equal(l.target_work_id,original.works[0].work_id);assert.equal(l.target_description,null);assert.notEqual(made.order_id,original.order_id);
+ for(const tabla of['order_repetitions','reworks'])assert.equal((await owner.query(`SELECT count(*)::int n FROM ${tabla} WHERE laboratory_id=$1 AND order_id=$2`,[config.labId,made.order_id])).rows[0].n,0,tabla);
+ assert.equal((await owner.query("SELECT count(*)::int n FROM order_repetitions WHERE laboratory_id=$1 AND original_order_id=$2",[config.labId,original.order_id])).rows[0].n,0,'la original no queda con repeticiones');
+ const despues=await env.dto(original.order_id);assert.equal(despues.works.length,1);assert.equal(despues.works[0].work_id,original.works[0].work_id);
+ assert.ok((await owner.query('SELECT delivered_at FROM order_admin WHERE laboratory_id=$1 AND order_id=$2',[config.labId,original.order_id])).rows[0].delivered_at,'la original sigue entregada');
+});
 
 // ------------------------------------------------------------------ CA-083 y CA-088 CASO-033 (Convenio, arnés de paridad)
 test('CA-083 CASO-020: el 16 Ausente como excepción sin papel no cambia el precio (1,170); el extra por pieza en el 16 suma su precio × 1',async()=>{
