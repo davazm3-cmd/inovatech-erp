@@ -91,7 +91,7 @@ test('CA-127 la fecha compromiso de la orden es la más tardía de sus trabajos 
 const portalOrden=async({kind,user,extra={}})=>{
  const s=await e.sesion(user),ctx=randomUUID(),item=await e.concepto({days:1});
  await e.owner.query("INSERT INTO order_contexts(laboratory_id,id,user_id,kind,customer_id,dentist_id,capture_duty)VALUES($1,$2,$3,$4,$5,$6,$7)",[e.config.labId,ctx,e.USERS[user],kind,e.customer,kind==='clinic_dentist'?e.dentist:null,kind==='lab_staff'?'reception':null]);
- for(const p of['orders.read','orders.create','orders.economy.read'])await e.owner.query('INSERT INTO order_context_grants(laboratory_id,context_id,permission)VALUES($1,$2,$3)',[e.config.labId,ctx,p]);
+ for(const p of['orders.read','orders.create',...(['clinic_staff','clinic_dentist'].includes(kind)?[]:['orders.economy.read'])])await e.owner.query('INSERT INTO order_context_grants(laboratory_id,context_id,permission)VALUES($1,$2,$3)',[e.config.labId,ctx,p]);
  const body={contract_version:'2',context_id:ctx,customer_id:e.customer,header:{patient_reference:'S30 portal SINTÉTICO '+randomUUID(),requesting_dentist_id:e.dentist,dentition:'adulta',received_at:null,requested_due_date:null,instructions:null},sent_items:[],tooth_states:[],works:[{client_work_key:randomUUID(),catalog_item_id:item,catalog_item_version:'1',quantity:'1',description:null,instructions:null,urgent:true,requested_due_date:null,lines:[{line_no:1,line_key:randomUUID(),catalog_item_id:item,catalog_item_version:'1',restoration_kind:'definitiva',clinical_data:{},teeth:[{tooth:11,role:'unidad'}],connectors:[]}]}]};
  const h={extraHeaders:{'x-order-context':ctx}};
  const prev=kind==='lab_staff'?{status:200,body:{}}:await e.http.post(s,'/api/v1/captura/ordenes/cotizacion-previa',body,{...h,key:randomUUID()});

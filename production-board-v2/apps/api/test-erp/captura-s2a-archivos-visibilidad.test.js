@@ -33,7 +33,7 @@ before(async()=>{
   await owner.query('INSERT INTO users(laboratory_id,id,display_name) VALUES($1,$2,$3)',[config.labId,user,`Archivos ${name} S2-A SINTÉTICO`]);
   await owner.query('INSERT INTO order_contexts(laboratory_id,id,user_id,kind,customer_id,dentist_id) VALUES($1,$2,$3,$4,$5,$6)',
    [config.labId,context,user,kind,customer,dentistId]);
-  for(const permission of ['orders.read','orders.economy.read'])await owner.query(
+  for(const permission of ['orders.read',...(['clinic_admin','independent_dentist'].includes(kind)?['orders.economy.read']:[])])await owner.query(
    'INSERT INTO order_context_grants(laboratory_id,context_id,permission) VALUES($1,$2,$3)',[config.labId,context,permission]);
   actors[name]={context,session:await sesion(user)};
  }

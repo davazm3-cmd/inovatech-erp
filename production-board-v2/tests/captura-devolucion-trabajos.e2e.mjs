@@ -51,14 +51,14 @@ test('CA-169: revisor señala un trabajo y la clínica ve la nota en su contexto
   const read=async()=>{const response=await admin.page.request.get(`${base}/api/v1/captura/ordenes/${id}`,{headers});assert.equal(response.status(),200);return response.json();};
   await post(`/captura/ordenes/${id}/enviar`,{context_id:f.labContext,expected_revision:(await read()).revision,...(await mediosActuales(admin.page.request,base,headers,id))});
   await admin.page.goto(`${base}/captura/ordenes/${id}?context=${f.labContext}`);
-  const review=admin.page.getByRole('region',{name:'Revisión del laboratorio'});await review.getByRole('button',{name:'Devolver con observaciones'}).waitFor();
+  const review=admin.page.getByRole('region',{name:'Revisión del laboratorio'});await review.getByRole('button',{name:'Devolver para corrección'}).waitFor();
   assert.equal(await review.getByRole('checkbox',{name:/Señalar trabajo/}).count(),2);
   await review.getByRole('checkbox',{name:/Señalar trabajo 2/}).check();
   await review.getByRole('textbox',{name:/Nota del trabajo 2/}).fill('Ajustar solo el segundo trabajo SINTÉTICO');
   await review.getByRole('textbox',{name:'Observaciones'}).fill('Corregir el segundo trabajo SINTÉTICO');
   admin.page.once('dialog',dialog=>dialog.accept());
   const response=admin.page.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname===`/api/v1/captura/ordenes/${id}/devolucion`);
-  await review.getByRole('button',{name:'Devolver con observaciones'}).click();assert.equal((await response).status(),200);
+  await review.getByRole('button',{name:'Devolver para corrección'}).click();assert.equal((await response).status(),200);
   const rows=(await db.query('SELECT work_id,flagged_in_return,return_note FROM order_review_works WHERE laboratory_id=$1 AND order_id=$2',[lab,id])).rows;
   assert.deepEqual(rows,[{work_id:created.works[1].work_id,flagged_in_return:true,return_note:'Ajustar solo el segundo trabajo SINTÉTICO'}]);
   const clinic=await login(browser,'logistica');await clinic.page.goto(`${base}/captura/ordenes/${id}?context=${f.clinicContext}`);

@@ -124,7 +124,7 @@ export async function autorizarActorCaptura(db,config,auth,{context_id,customer_
  if(n!==1)rechazoCaptura(409,'VINCULO_MULTIPLE','El dentista tiene más de un cliente activo; el laboratorio debe dejar uno solo.');
  if(customer.kind==='independent_dentist'&&ctx.kind==='independent_dentist'){
   const independientes=(await requireSettings(db,config,'clientes.independientes')).payload;
-  if(!independientes.portal_independientes)rechazoCaptura(422,'OPCION_NO_DISPONIBLE','El laboratorio no ofrece el portal a dentistas independientes.');
+  if(!independientes.portal_independientes)rechazoCaptura(422,'OPCION_NO_DISPONIBLE','Este laboratorio no ofrece el portal a sus dentistas independientes: el laboratorio captura sus pedidos.');
  }
  let policy=null,branch=null;
  if(customer.kind==='clinic') {

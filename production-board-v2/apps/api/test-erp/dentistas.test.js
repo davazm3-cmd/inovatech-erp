@@ -409,13 +409,13 @@ test('doctores: alta con cuenta independiente, edición, preferencias y polític
   assert.equal(r.status, 200, JSON.stringify(r.body));
   try {
     r = await http.post(S.recepcion, '/api/v1/dentistas/doctores', {...body, codigo: `TDOC-${sufijo()}`});
-    assert.equal(r.status, 409);
-    assert.equal(r.body.code, 'INDEPENDIENTES_NO_PERMITIDOS');
+    assert.equal(r.status, 422);
+    assert.equal(r.body.code, 'OPCION_NO_DISPONIBLE');
     // «Aceptar doctores sin clínica» apagado: sin clínica ni cuenta propia tampoco se registra (nada escrito); con una clínica, sí.
     const sinClinica = `TDOC-${sufijo()}`;
     r = await http.post(S.recepcion, '/api/v1/dentistas/doctores', {...body, codigo: sinClinica, clinicas: [], cuenta_independiente: null});
-    assert.equal(r.status, 409);
-    assert.equal(r.body.code, 'DOCTOR_SIN_CLINICA');
+    assert.equal(r.status, 422);
+    assert.equal(r.body.code, 'OPCION_NO_DISPONIBLE');
     assert.equal((await owner.query('SELECT count(*)::int AS n FROM dentist_profiles WHERE laboratory_id=$1 AND code=$2', [lab, sinClinica])).rows[0].n, 0);
     r = await http.post(S.recepcion, '/api/v1/dentistas/doctores', {...body, codigo: `TDOC-${sufijo()}`, clinicas: [cl2], cuenta_independiente: null});
     assert.equal(r.status, 201, JSON.stringify(r.body));

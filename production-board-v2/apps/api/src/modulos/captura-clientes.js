@@ -9,12 +9,17 @@ const ids=z.array(uuid).max(200).refine(a=>new Set(a).size===a.length);
 const expected=z.string().regex(/^(0|[1-9][0-9]{0,17})$/);
 const reason=textoCaptura(500).min(1);
 // Rechazos esperados de las funciones controladas. Nunca exponer mensaje SQL completo.
-async function controlada(c,sql,args){
+// Textos literales de la SPEC (V-305, V-306): el mensaje no lleva prefijo de código.
+const textoSoloClinica=cliente=>`${cliente} es un dentista independiente: no lleva políticas del portal ni personal. Si trabaja con personal, dé de alta una clínica.`;
+const MOTIVO_ORDENES='cada usuario de la clínica ve las órdenes que alcanza';
+const textoOpcionNoDisponible=motivo=>`Esta opción no se ofrece: ${motivo}.`;
+async function controlada(c,sql,args,cliente='Este cliente'){
  try{return await c.query(sql,args);}catch(e){
   if(e.code==='23503')fail(422,'DATOS_INVALIDOS','La referencia no pertenece a este cliente.');
   if(e.code==='23514')fail(422,'DATOS_INVALIDOS','La configuración no cumple las reglas de captura.');
   for(const [code,status] of [['REVISION_CAMBIO',409],['NO_ENCONTRADO',404],['SOLO_CLINICA',422],['SUCURSAL_INVALIDA',422],['USUARIO_INVALIDO',422],['CONFIGURACION_PENDIENTE',409]])
-   if(e.message===code)fail(status,code,code==='REVISION_CAMBIO'?'La configuración cambió; vuelva a consultarla.':code==='SOLO_CLINICA'?'Estas políticas solo existen para clínicas.':'No se puede completar esta operación con las referencias indicadas.');
+   if(e.message===code&&code==='SOLO_CLINICA')throw new ApiError(status,code,textoSoloClinica(cliente));
+   if(e.message===code)fail(status,code,code==='REVISION_CAMBIO'?'La configuración cambió; vuelva a consultarla.':'No se puede completar esta operación con las referencias indicadas.');
   throw e;
  }
 }
@@ -84,9 +89,13 @@ export async function registrar({app,pool,config}){
  });
  command('/api/v1/captura/clientes/:id/politicas',{
   name:'guardarPoliticasCaptura',params,permissions:['configuracion.gestionar'],
-  schema:z.strictObject({who_creates_orders:z.enum(['dentistas','solo_clinica','ambos']),clinic_approves_orders:z.boolean(),visibility:z.array(z.enum(['ordenes','estado_cuenta','historial','tipos_trabajo','alertas'])).min(1).max(5).refine(xs=>xs.includes('ordenes')&&new Set(xs).size===xs.length),budget_visibility:z.enum(['todos','designada']),budget_user_id:uuid.nullable(),branch_required:z.boolean(),expected_revision:expected,reason}).refine(b=>(b.budget_visibility==='designada')===(b.budget_user_id!==null)),
+  schema:z.strictObject({who_creates_orders:z.enum(['dentistas','solo_clinica','ambos']),clinic_approves_orders:z.boolean(),visibility:z.array(z.enum(['ordenes','estado_cuenta','historial','tipos_trabajo','alertas'])).max(5).refine(xs=>new Set(xs).size===xs.length),budget_visibility:z.enum(['todos','designada']),budget_user_id:uuid.nullable(),branch_required:z.boolean(),expected_revision:expected,reason}).refine(b=>(b.budget_visibility==='designada')===(b.budget_user_id!==null)),
   receipt:acuse,execute:async({client:c,auth,key,params,body})=>{
-   const row=(await controlada(c,'SELECT capture_save_policy($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)::text AS revision',[auth.user_id,key,params.id,body.who_creates_orders,body.clinic_approves_orders,body.visibility,body.budget_visibility,body.budget_user_id,body.branch_required,body.expected_revision,body.reason])).rows[0];
+   const cli=(await c.query('SELECT kind,display_name FROM customers WHERE laboratory_id=$1 AND id=$2',[config.labId,params.id])).rows[0];
+   if(cli&&cli.kind!=='clinic')throw new ApiError(422,'SOLO_CLINICA',textoSoloClinica(cli.display_name));
+   // V-306: quitar «Órdenes» contradice DEC-CAP-39; 422 con el texto literal de la SPEC.
+   if(!body.visibility.includes('ordenes'))throw new ApiError(422,'OPCION_NO_DISPONIBLE',textoOpcionNoDisponible(MOTIVO_ORDENES));
+   const row=(await controlada(c,'SELECT capture_save_policy($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)::text AS revision',[auth.user_id,key,params.id,body.who_creates_orders,body.clinic_approves_orders,body.visibility,body.budget_visibility,body.budget_user_id,body.branch_required,body.expected_revision,body.reason],cli?.display_name)).rows[0];
    await audit(c,config,{actor:auth.user_id,operation:key,module:'dentistas',entity:'cliente',entityId:params.id,action:'politicas_captura_guardadas',data:{revision:row.revision,reason:body.reason}});
    return {status:200,result:{operation_id:key,customer_id:params.id,revision:row.revision}};
   }

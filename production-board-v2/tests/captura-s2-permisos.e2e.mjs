@@ -115,7 +115,7 @@ test('S2 L4/L5/L9/L10 y S2-A VL06: acciones por permiso y notas internas privada
     await actor.page.getByRole('heading',{name:'Acciones de estado'}).waitFor();
     const review=actor.page.getByRole('region',{name:'Revisión del laboratorio'}),actions=actor.page.getByRole('region',{name:'Acciones de estado de la orden'}).getByRole('combobox',{name:'Acción'});
     if(role==='recepcion')assert.equal(await review.count(),0);
-    else{await review.getByRole('button',{name:'Aceptar pedido'}).waitFor();await review.getByRole('button',{name:'Devolver con observaciones'}).waitFor();}
+    else{await review.getByRole('button',{name:'Aceptar orden'}).waitFor();await review.getByRole('button',{name:'Devolver para corrección'}).waitFor();}
     const quotation=actor.page.getByRole('region',{name:'Cotización de la orden'});
     if(role==='admin'){
      await quotation.getByRole('region',{name:'Vista previa'}).getByText(`Total: ${new Intl.NumberFormat('es-MX',{style:'currency',currency:'MXN'}).format(Number(quotedTotal))}`).waitFor();

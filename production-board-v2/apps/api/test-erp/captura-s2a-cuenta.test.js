@@ -22,7 +22,7 @@ before(async()=>{
    const user=randomUUID(),context=randomUUID();
    await c.query('INSERT INTO users(laboratory_id,id,display_name) VALUES($1,$2,$3)',[config.labId,user,`Cuenta ${name} SINTÉTICO`]);
    await c.query('INSERT INTO order_contexts(laboratory_id,id,user_id,kind,customer_id,dentist_id) VALUES($1,$2,$3,$4,$5,$6)',[config.labId,context,user,kind,customerId,dentistId]);
-   for(const permission of ['orders.read','orders.economy.read'])await c.query('INSERT INTO order_context_grants(laboratory_id,context_id,permission) VALUES($1,$2,$3)',[config.labId,context,permission]);
+   for(const permission of ['orders.read',...(['clinic_admin','independent_dentist'].includes(kind)?['orders.economy.read']:[])])await c.query('INSERT INTO order_context_grants(laboratory_id,context_id,permission) VALUES($1,$2,$3)',[config.labId,context,permission]);
    actors[name]={user,context};
   }
   await c.query('COMMIT');

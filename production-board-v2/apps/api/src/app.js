@@ -156,14 +156,19 @@ export async function createApp(config,options={}) {
    const q=parse(pageQuery.extend({customer_id:uuid.optional()}),req.query);
    const globalReception=context.kind==='lab_staff'&&context.capture_all_customers===true;
    const customer=globalReception&&q.customer_id?(await pool.query('SELECT * FROM customers WHERE laboratory_id=$1 AND id=$2 AND active',[config.labId,q.customer_id])).rows[0]:fixedCustomer;
-   if(!context.permissions.includes('orders.create')||context.kind==='lab_staff'&&(context.capture_duty!=='reception'||!labScope(a,'ordenes.crear'))||!customer||q.customer_id&&q.customer_id!==customer.id||!['independent_dentist','clinic_dentist','lab_staff'].includes(context.kind)) throw new ApiError(403,'NO_AUTORIZADO');
+   if(!context.permissions.includes('orders.create')||context.kind==='lab_staff'&&(context.capture_duty!=='reception'||!labScope(a,'ordenes.crear'))||!customer||q.customer_id&&q.customer_id!==customer.id||!['independent_dentist','clinic_dentist','clinic_staff','lab_staff'].includes(context.kind)) throw new ApiError(403,'NO_AUTORIZADO');
+   // CA-023: el personal de clínica solo ve dentistas vinculados dentro de su alcance; restringido sin asignaciones = lista vacía.
+   const staff=context.kind==='clinic_staff';
    const rows=(await pool.query(`SELECT d.id,d.display_name FROM dentists d JOIN customer_dentists cd
     ON (cd.laboratory_id,cd.dentist_id)=(d.laboratory_id,d.id)
     WHERE d.laboratory_id=$1 AND cd.customer_id=$2 AND d.active AND cd.active
     AND ($3::uuid IS NULL OR d.id=$3) AND ($4::uuid IS NULL OR d.id>$4)
-    AND d.display_name ILIKE $5 ORDER BY d.id LIMIT $6`,[config.labId,customer.id,context.dentist_id,q.cursor||null,`%${q.q}%`,q.limit+1])).rows;
+    AND d.display_name ILIKE $5
+    AND (NOT $7::boolean OR NOT $8::boolean OR d.id=ANY($9::uuid[]))
+    AND (NOT $7::boolean OR NOT $10::boolean OR cd.customer_branch_id=ANY($11::uuid[]))
+    ORDER BY d.id LIMIT $6`,[config.labId,customer.id,context.dentist_id,q.cursor||null,`%${q.q}%`,q.limit+1,staff,staff&&context.dentist_scope_restricted===true,context.allowed_dentist_ids??[],staff&&context.branch_scope_restricted===true,context.allowed_branch_ids??[]])).rows;
    const page=rows.slice(0,q.limit);
-   return {items:page.map(r=>({requesting_dentist_id:r.id,display_name:r.display_name,capture_contexts:[context.kind==='lab_staff'?'por_cuenta_ajena':'propia']})),next_cursor:rows.length>q.limit?page.at(-1).id:null,auth_revision:a.auth_revision};
+   return {items:page.map(r=>({requesting_dentist_id:r.id,display_name:r.display_name,capture_contexts:[context.kind==='lab_staff'||staff?'por_cuenta_ajena':'propia']})),next_cursor:rows.length>q.limit?page.at(-1).id:null,auth_revision:a.auth_revision};
   });
   app.get('/api/v1/alta/catalogo',async req=>{
    const a=await authFor(pool,config,req.cookies.innovatech_session);

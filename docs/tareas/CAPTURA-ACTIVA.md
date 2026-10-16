@@ -1338,3 +1338,6 @@ CA-001–009 y 014) con la línea base ya hecha.
 Ver PLAN-CIERRE «Cierre de S33». Regresión en `/private/tmp/captura-s33`. Siguiente: S34 (§11.1 actores y acceso
 II, CA-017–027, 229, 230) con la línea base ya hecha.
 
+### Cierre S34 · 2026-10-15
+Ver PLAN-CIERRE «Cierre de S34». Regresión en `/private/tmp/captura-s34`. Siguiente: S35 (§11.4 restos CA-073 y
+CA-250).

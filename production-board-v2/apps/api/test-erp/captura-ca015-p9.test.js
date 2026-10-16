@@ -31,7 +31,7 @@ order=await capturarOrden(http,await sesion('recepcion'));
  const connection=await owner.connect();try{await connection.query('BEGIN');
   for(const [name,kind,user] of [['admin','clinic_admin',USERS.admin],['staff','clinic_staff',USERS.logistica],['dentist','clinic_dentist',dentistActor],['readOnly','clinic_staff',USERS.logistica]]){
    await connection.query('INSERT INTO order_contexts(laboratory_id,id,user_id,kind,customer_id,dentist_id)VALUES($1,$2,$3,$4,$5,$6)',[config.labId,contexts[name],user,kind,order.customerId,name==='dentist'?dentistId:null]);
-   for(const permission of ['orders.read',...(name==='readOnly'?[]:['orders.create','orders.economy.read'])])await connection.query('INSERT INTO order_context_grants(laboratory_id,context_id,permission)VALUES($1,$2,$3)',[config.labId,contexts[name],permission]);
+   for(const permission of ['orders.read',...(name==='readOnly'?[]:['orders.create',...(name==='admin'?['orders.economy.read']:[])])])await connection.query('INSERT INTO order_context_grants(laboratory_id,context_id,permission)VALUES($1,$2,$3)',[config.labId,contexts[name],permission]);
   }
   await connection.query('COMMIT');
  }catch(error){await connection.query('ROLLBACK');throw error;}finally{connection.release();}

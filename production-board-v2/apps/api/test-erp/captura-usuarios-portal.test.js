@@ -209,7 +209,9 @@ test('CA-028: no se concede economía ni permisos internos al personal de clíni
  const ctx=await contextOf(user);
  assert.deepEqual((await owner.query('SELECT permission FROM order_context_grants WHERE laboratory_id=$1 AND context_id=$2 ORDER BY permission',[lab,ctx.id])).rows.map(r=>r.permission),['orders.create','orders.read']);
  const insertGrant="INSERT INTO order_context_grants(laboratory_id,context_id,permission) VALUES($1,$2,'orders.economy.read')";
- assert.match(await tryRolledBack(insertGrant,[lab,ctx.id],'innovatech_api'),/manual grant scope denied/,'rol de la API no puede conceder economía a un contexto');
+ assert.match(await tryRolledBack(insertGrant,[lab,ctx.id],'innovatech_api'),/NO_AUTORIZADO/,'S34-T1: la base rechaza economía en un contexto de personal de clínica, también para el rol de la API');
+ const labCtx=await one("SELECT id FROM order_contexts WHERE laboratory_id=$1 AND kind='lab_staff' ORDER BY id LIMIT 1",[lab]);
+ assert.match(await tryRolledBack(insertGrant,[lab,labCtx.id],'innovatech_api'),/manual grant scope denied/,'rol de la API no puede conceder economía a un contexto');
  const permission=(await one("SELECT code FROM permissions WHERE code LIKE 'configuracion.%' ORDER BY code LIMIT 1")).code;
  assert.match(await tryRolledBack("INSERT INTO user_grants(id,laboratory_id,user_id,permission,scope) VALUES(gen_random_uuid(),$1,$2,$3,'laboratorio')",[lab,user,permission]),/PERMISO_PROTEGIDO/);
 });

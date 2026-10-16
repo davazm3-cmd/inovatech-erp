@@ -49,7 +49,7 @@ async function fixture(c){
  return{lab,order,work,item,line,dentist,context,operation,customer:ctx.customer_id};
 }
 
-async function context(kind,{economy=true}={}){const id=randomUUID();await owner.query('INSERT INTO order_contexts(laboratory_id,id,user_id,kind,customer_id,dentist_id)VALUES($1,$2,$3,$4,$5,$6)',[f.lab,id,USERS.admin,kind,f.customer,kind==='clinic_dentist'?f.dentist:null]);for(const permission of['orders.read',...(economy?['orders.economy.read']:[])])await owner.query('INSERT INTO order_context_grants(laboratory_id,context_id,permission)VALUES($1,$2,$3)',[f.lab,id,permission]);return id;}
+async function context(kind,{economy=true}={}){const id=randomUUID();await owner.query('INSERT INTO order_contexts(laboratory_id,id,user_id,kind,customer_id,dentist_id)VALUES($1,$2,$3,$4,$5,$6)',[f.lab,id,USERS.admin,kind,f.customer,kind==='clinic_dentist'?f.dentist:null]);await owner.query('INSERT INTO order_context_grants(laboratory_id,context_id,permission)VALUES($1,$2,$3)',[f.lab,id,'orders.read']);if(economy){const insertar=owner.query('INSERT INTO order_context_grants(laboratory_id,context_id,permission)VALUES($1,$2,$3)',[f.lab,id,'orders.economy.read']);if(['clinic_staff','clinic_dentist'].includes(kind))await assert.rejects(insertar,/never receive economy grants/);else await insertar;}return id;}
 const path=()=>`/api/v1/captura/ordenes/${f.order}/cotizacion`;
 async function read(ctx,suffix=''){return http.raw(admin,{url:path()+suffix,headers:{'x-order-context':ctx}});}
 test('CA020 roles mixtos: staff/dentista con finanzas global y economía contexto erróneas no leen/cotizan ni ven recargo',async()=>{

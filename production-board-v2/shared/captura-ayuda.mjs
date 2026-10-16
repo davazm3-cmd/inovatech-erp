@@ -9,8 +9,8 @@ export const CLAVES_LIMITES_GUIAS_CAPTURA=Object.freeze({'captura.paciente':['pa
 const guide=(id,title,text,refs,keywords,extra={})=>({id,version:VERSION_AYUDA_CAPTURA,title,text,refs,keywords,...extra});
 // Subconjunto trazado de §3.4. Añadir una fila exige verificar su guarda y su acción real.
 export const FILAS_AYUDA_ACCIONES_CAPTURA=Object.freeze({
- L4:Object.freeze({permission:'ordenes.revisar',permission_label:'revisar órdenes',guide:'captura.revision',label:'Aceptar pedido'}),
- L5:Object.freeze({permission:'ordenes.revisar',permission_label:'revisar órdenes',guide:'captura.revision',label:'Devolver con observaciones'}),
+ L4:Object.freeze({permission:'ordenes.revisar',permission_label:'revisar órdenes',guide:'captura.revision',label:'Aceptar orden'}),
+ L5:Object.freeze({permission:'ordenes.revisar',permission_label:'revisar órdenes',guide:'captura.revision',label:'Devolver para corrección'}),
  L9:Object.freeze({permission:'ordenes.cancelar',permission_label:'cancelar órdenes',guide:'captura.estado',label:'Cancelar orden'}),
  L10:Object.freeze({permission:'ordenes.administrar',permission_label:'administrar órdenes',guide:'captura.estado',label:'Descancelar, reabrir o corregir un estado'}),
 });

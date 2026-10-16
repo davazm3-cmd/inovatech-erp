@@ -23,8 +23,10 @@ before(async()=>{
   VALUES($1,$2,$3,'clinic_staff',$4,NULL),($1,$5,$3,'clinic_admin',$4,NULL),($1,$7,$6,'lab_staff',$4,NULL)`,[config.labId,staffContext,USERS.tecnico,customer,adminContext,USERS.recepcion,labWithoutDuty]);
  if(!existingGlobal)await owner.query(`INSERT INTO order_contexts(laboratory_id,id,user_id,kind,customer_id,capture_duty)
   VALUES($1,$2,$3,'lab_staff',NULL,'reception')`,[config.labId,globalContext,USERS.recepcion]);
- for(const context of [staffContext,adminContext,globalContext,labWithoutDuty])await owner.query(`INSERT INTO order_context_grants(laboratory_id,context_id,permission) VALUES($1,$2,'orders.create'),($1,$2,'orders.read'),($1,$2,'orders.economy.read')
+ // R-25: el personal de la clínica no recibe economía (la base lo rechaza desde la migración 175).
+ for(const context of [staffContext,adminContext,globalContext,labWithoutDuty])await owner.query(`INSERT INTO order_context_grants(laboratory_id,context_id,permission) VALUES($1,$2,'orders.create'),($1,$2,'orders.read')
   ON CONFLICT DO NOTHING`,[config.labId,context]);
+ for(const context of [adminContext,globalContext,labWithoutDuty])await owner.query(`INSERT INTO order_context_grants(laboratory_id,context_id,permission) VALUES($1,$2,'orders.economy.read') ON CONFLICT DO NOTHING`,[config.labId,context]);
  receptionAuth=await authFor(owner,config,recepcion.token);
  // El setup de esta suite acredita ausencia explícita, no usa valores de negocio de fábrica.
  await owner.query('UPDATE customer_portal_settings SET capture_confirmed_at=NULL,revision=revision+1 WHERE laboratory_id=$1 AND customer_id=$2',[config.labId,customer]);
@@ -82,5 +84,7 @@ test('R33: sucursal fija servidor, política requerida y alcance del personal',a
 test('R229: no puede aplicar políticas clínicas a un independiente ni elegir quitar Órdenes',async()=>{
  const independent=(await owner.query("SELECT id FROM customers WHERE laboratory_id=$1 AND kind='independent_dentist' LIMIT 1",[config.labId])).rows[0].id;
  const r=await http.post(admin,`/api/v1/captura/clientes/${independent}/politicas`,policy());assert.equal(r.status,422,JSON.stringify(r.body));
- const invisible=await guardarPolitica({visibility:[]});assert.equal(invisible.status,400);
+ assert.equal(r.body.code,'SOLO_CLINICA');assert.match(r.body.message,/^.+ es un dentista independiente: no lleva políticas del portal ni personal\. Si trabaja con personal, dé de alta una clínica\.$/);
+ const invisible=await guardarPolitica({visibility:['estado_cuenta']});assert.equal(invisible.status,422,JSON.stringify(invisible.body));assert.equal(invisible.body.code,'OPCION_NO_DISPONIBLE');assert.equal(invisible.body.message,'Esta opción no se ofrece: cada usuario de la clínica ve las órdenes que alcanza.');
+ assert.equal((await guardarPolitica({visibility:[]})).status,422);
 });

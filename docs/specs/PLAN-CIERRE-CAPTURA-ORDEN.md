@@ -1,6 +1,6 @@
 # Plan de cierre por sprints · Captura de orden
 
-Fecha: 2026-10-15. Estado: **S1 cerrado (5/5); S2 funcional cerrado (3/3); S2-A cerrado (5/5); S3 cerrado (4/4); S4 cerrado (5/5); S5 cerrado (5/5); S6 cerrado (4/4); S7 cerrado (4/4); S8 cerrado (5/5); S9 cerrado (4/4); S10–S33 cerrados (detalle abajo); S34 activo; secuencia S24–S47 por sección al final**. Aplica al worktree `feat/captura-f1-validacion`. Este plan organiza el cierre de la SPEC vigente; no sustituye sus reglas ni autoriza cambiar otros módulos.
+Fecha: 2026-10-15. Estado: **S1 cerrado (5/5); S2 funcional cerrado (3/3); S2-A cerrado (5/5); S3 cerrado (4/4); S4 cerrado (5/5); S5 cerrado (5/5); S6 cerrado (4/4); S7 cerrado (4/4); S8 cerrado (5/5); S9 cerrado (4/4); S10–S34 cerrados (detalle abajo); S35 activo; secuencia S24–S47 por sección al final**. Aplica al worktree `feat/captura-f1-validacion`. Este plan organiza el cierre de la SPEC vigente; no sustituye sus reglas ni autoriza cambiar otros módulos.
 
 ## Punto de partida comprobado
 
@@ -742,3 +742,31 @@ CA-017 (segundo factor) y CA-229 («Quién aprueba cargos» en el CRM) quedan co
   «Ajuste de prueba»; `capture_system_reasons` sin `laboratory_id`; clasificación del resto del catálogo de ejemplo y
   plantilla del removible; `double_arch` de las guardas; CSRF antes de autorizar en 6 rutas.
 
+## S34 · actores y acceso (II) · CA-017–027, 229, 230 · 2026-10-15
+Línea base: la lógica existe salvo el rechazo en base de `orders.economy.read` para personal y dentista de clínica
+(CA-025); faltan códigos y textos literales (V-002, 304, 305, 306, 314, 317, «Aceptar y pasar a producción») y
+cotejos. CA-017 (segundo factor, inactividad) y CA-229 («Quién aprueba cargos» en el CRM) siguen como decisión; CA-020
+«agrupadas por dentista» también.
+1. Disparador de permisos del contexto (CA-025): migración 175; grupo aislado.
+2. Rechazos V-305, 306, 314, 317 (CA-229, código): `captura-clientes.js`, `dentistas.js`, `customer-access.js`.
+3. Textos V-304, V-002 y «Aceptar y pasar a producción» (CA-026, 017, 230).
+4. Cotejo (CA-017 parte técnica, 018, 019, 021–024, 027, 230): solo pruebas, grupo aislado.
+5. Selector de solicitantes para el personal de clínica (CA-023).
+6. Pruebas de navegador `captura-s2-permisos` y `captura-salida-spa` (fallaban desde S33).
+7. Datos de prueba adaptados a la migración 175 (siete archivos).
+
+### Cierre de S34 · 2026-10-15 · 7/7 tareas
+- Verificado: CA-018, 019, 021, 022, 023, 024, 025, 027. Parcial: CA-017 (segundo factor, caducidad), 020 («agrupadas
+  por dentista»), 026 (V-304 [L] sin emisión), 229 (CRM, V-317 al crear cuenta), 230 (confirmación de T11).
+- Producto: migración 175 (`guard_economy_context_grant`); V-305/306/314/317 con código y texto de la SPEC; V-304,
+  V-002; «Aceptar orden», «Devolver para corrección» y T11 «Aceptar y pasar a producción» (una transacción en
+  `aceptarYProducirCaptura`); `/alta/solicitantes` para `clinic_staff` acotado por alcance.
+- Grupos aislados nuevos: `api_s34_economia`, `api_s34_rechazos`, `api_s34_cotejo` (contaminaba `nucleo-alta` en el
+  grupo principal), `api_s34_producir`.
+- Regresión (`/private/tmp/captura-s34`, segunda corrida): build y lint 0; unitarias 638 + 1 todo; navegador 6/6
+  (se suman `captura-s2-permisos`, `captura-salida-spa`, `captura-devolucion-trabajos`); instalación real 2/2; API
+  74 grupos, 1 847 aprobadas, 0 fallidas, 5 omitidas, 6 todo. La primera corrida tuvo 15 fallas de datos de prueba
+  que concedían economía a personal y dentista de clínica (tarea 7).
+- Decisiones nuevas: V-304 [L] sin emisión (¿se bloquea al laboratorio?); V-317 de la migración 166 al crear cuenta;
+  confirmación de T11; T11 en «Por trabajos» produce todos; código `NO_AUTORIZADO` de la 175; selector de solicitantes
+  para el administrador de clínica.

@@ -14,7 +14,7 @@ const sources={
  stateUi:read('../apps/web/src/components/captura/EstadoOrdenPanel.jsx'),
 };
 const apiRoute={L4:'/aceptacion',L5:'/devolucion'};
-const uiButton={L4:'Aceptar pedido',L5:'Devolver con observaciones'};
+const uiButton={L4:'Aceptar orden',L5:'Devolver para corrección'};
 const stateActions={L9:{cancelar:'Cancelar orden'},L10:{descancelar:'Descancelar orden',reabrir:'Reabrir la revisión del laboratorio',anular_devolucion:'Anular devolución'}};
 const stateRoutes={cancelar:['cancelacion','cancelarOrdenCaptura'],descancelar:['descancelacion','descancelarOrdenCaptura'],reabrir:['reabrir-revision','reabrirRevisionCaptura'],anular_devolucion:['anular-devolucion','anularDevolucionCaptura']};
 

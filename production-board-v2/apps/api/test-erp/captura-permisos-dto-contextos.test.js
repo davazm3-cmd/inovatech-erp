@@ -33,7 +33,8 @@ before(async () => {
       await c.query(`INSERT INTO order_contexts(laboratory_id,id,user_id,kind,customer_id,dentist_id,capture_duty)
         VALUES($1,$2,$3,$4,$5,$6,$7)`, [lab,id,USERS.admin,kind,kind==='independent_dentist'?independent.customer_id:customerId,
           kind==='clinic_dentist'?dentistId:kind==='independent_dentist'?independent.dentist_id:null,kind==='lab_staff'?'reception':null]);
-      for (const permission of ['orders.read','orders.economy.read']) await c.query(
+      // R-25: la base rechaza la concesión económica a personal y dentista de clínica (captura-s34-economia).
+      for (const permission of ['orders.read',...(['clinic_staff','clinic_dentist'].includes(kind)?[]:['orders.economy.read'])]) await c.query(
         'INSERT INTO order_context_grants(laboratory_id,context_id,permission) VALUES($1,$2,$3)', [lab,id,permission]);
     }
     await c.query(`INSERT INTO orders(laboratory_id,id,captured_by,submitted_by,submitted_at,contract_version,customer_id,capture_context_id,submitted_context_id,capture_schema)
@@ -103,8 +104,7 @@ test('CA-016: mismo usuario conserva clínica y pierde economía según el conte
     assert.equal(result.body.commercialAccess.canRead,['lab_staff','clinic_admin'].includes(kind),kind);
     assert.doesNotMatch(JSON.stringify(result.body),/"(?:total|amount|unit_price|internal_notes|internal_cost|remuneration)"\s*:/);
   }
-  // Ni un permiso global de finanzas ni una concesión económica mal puesta en el
-  // contexto conceden precio a personal o dentista de clínica.
+  // Ni un permiso global de finanzas ni su ausencia en el contexto conceden precio a personal o dentista de clínica.
   for (const kind of ['clinic_staff','clinic_dentist']) {
     const quote = await read(contexts[kind],'/cotizacion');
     assert.equal(quote.status,403,`${kind}: ${JSON.stringify(quote.body)}`);

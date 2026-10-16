@@ -63,7 +63,7 @@ before(async () => {
           ['labIndependent','independent'].includes(kind)?independent.customer_id:customer,
           kind==='dentist'?dentist:kind==='independent'?independent.dentist_id:null,
           ['lab','labIndependent'].includes(kind)?'reception':null]);
-      for (const permission of ['orders.read','orders.create','orders.economy.read'])
+      for (const permission of ['orders.read','orders.create',...(['clinic_staff','clinic_dentist'].includes(contextKind)?[]:['orders.economy.read'])])
         await c.query('INSERT INTO order_context_grants(laboratory_id,context_id,permission) VALUES($1,$2,$3)', [config.labId,id,permission]);
     }
     labRoles={};

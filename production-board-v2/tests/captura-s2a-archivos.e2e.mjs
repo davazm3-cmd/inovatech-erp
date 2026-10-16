@@ -44,7 +44,7 @@ async function fixture(db){
    const context=randomUUID();contexts[name]=context;
    await c.query('INSERT INTO order_contexts(laboratory_id,id,user_id,kind,customer_id,dentist_id) VALUES($1,$2,$3,$4,$5,$6)',
     [LAB_ID,context,portalUser,kind,source.customer_id,dentistId]);
-   for(const permission of ['orders.read','orders.create','orders.economy.read'])await c.query(
+   for(const permission of ['orders.read','orders.create',...(['clinic_staff','clinic_dentist'].includes(kind)?[]:['orders.economy.read'])])await c.query(
     'INSERT INTO order_context_grants(laboratory_id,context_id,permission) VALUES($1,$2,$3)',[LAB_ID,context,permission]);
   }
   const item=randomUUID();

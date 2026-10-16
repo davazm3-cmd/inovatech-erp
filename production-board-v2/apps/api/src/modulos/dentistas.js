@@ -5,6 +5,8 @@ import {parse, uuid} from '../contracts.js';
 import {readRoute, commandRoute, receiptFrom, requireAny, labScope, revision, shortText, fail, audit, notify, currentSettings, requireSettings,
   labToday, isoText, atText, cursorFor, page, cursorParam, limitParam, AT, ID, KEY} from '../comun.js';
 import {MONEY2} from './finanzas.js';
+// V-314 (SPEC, texto literal): `permitir_independientes` apagada.
+const TEXTO_INDEPENDIENTES_NO_PERMITIDOS = 'Este laboratorio no da de alta dentistas independientes como clientes. Dé de alta una clínica o cambie la configuración de Clientes.';
 import {ESTADO_GENERAL_SQL, UNIDADES_LATERAL, COBRO_LATERAL, POR_DECIDIR_SQL} from '../dominio/ordenes.js';
 import {registrarEntidadArchivo} from '../dominio/archivos.js';
 import {movimientosIngreso, resumenCanceladas, fechaNota, ETIQUETA_POR_DECIDIR} from '../dominio/ingreso-neto.js';
@@ -122,7 +124,7 @@ export async function registrar({app, pool, config}) {
   }
   async function crearCuentaIndependiente(c, auth, key, dentistId, cuenta, datos) {
     const indep = (await requireSettings(c, config, 'clientes.independientes')).payload;
-    if (!indep.permitir_independientes) fail(409, 'INDEPENDIENTES_NO_PERMITIDOS', 'la configuración vigente no admite doctores independientes');
+    if (!indep.permitir_independientes) throw new ApiError(422, 'OPCION_NO_DISPONIBLE', TEXTO_INDEPENDIENTES_NO_PERMITIDOS);
     const cfg = await transiciones(c);
     if (!cfg.estados_iniciales.includes(cuenta.estado)) fail(422, 'ESTADO_INICIAL_NO_PERMITIDO', `estado inicial ${cuenta.estado} no admitido por la configuración`);
     const cid = randomUUID();
@@ -1007,7 +1009,7 @@ export async function registrar({app, pool, config}) {
       // «Aceptar doctores sin clínica» (clientes.independientes.permitir_independientes): apagado, el doctor se registra en al
       // menos una clínica. La cuenta propia, también rechazada en ese caso, la valida crearCuentaIndependiente.
       if (!body.clinicas.length && !body.cuenta_independiente && !(await requireSettings(c, config, 'clientes.independientes')).payload.permitir_independientes) {
-        fail(409, 'DOCTOR_SIN_CLINICA', 'la configuración vigente no admite doctores sin clínica: elija al menos una clínica');
+        throw new ApiError(422, 'OPCION_NO_DISPONIBLE', TEXTO_INDEPENDIENTES_NO_PERMITIDOS);
       }
       const clinicas = body.clinicas.length ? (await c.query('SELECT id,kind FROM customers WHERE laboratory_id=$1 AND id=ANY($2::uuid[])', [lab, body.clinicas])).rows : [];
       if (clinicas.length !== body.clinicas.length || clinicas.some(x => x.kind !== 'clinic')) fail(422, 'DATOS_INVALIDOS', 'alguna clínica no existe o no es clínica');

@@ -26,7 +26,7 @@ before(async()=>{
    await c.query(`INSERT INTO order_contexts(laboratory_id,id,user_id,kind,customer_id,dentist_id)
     VALUES($1,$2,$3,$4,$5,$6)`,[lab,id,portalUser,kind,source.customer_id,
     ['dentist','independent'].includes(name)?source.dentist_id:null]);
-   for(const permission of ['orders.read','orders.create','orders.economy.read'])await c.query(
+   for(const permission of ['orders.read','orders.create',...(['clinic_admin','independent_dentist'].includes(kind)?['orders.economy.read']:[])])await c.query(
     'INSERT INTO order_context_grants(laboratory_id,context_id,permission) VALUES($1,$2,$3)',[lab,id,permission]);
   }
   labContext=randomUUID();reasonCode=`p15-${randomUUID().slice(0,8)}`;
@@ -190,7 +190,7 @@ test('P12/P13/P15 navegador: acciones prohibidas ausentes y chat cerrado de sól
    await chat.getByText('La orden está cerrada. El chat se conserva en sólo lectura.').waitFor();
    assert.equal(await chat.getByRole('button',{name:'Enviar mensaje'}).count(),0,`${name}: sin escritura`);
    assert.equal(await page.getByRole('region',{name:'Exportación a exocad'}).count(),0,`${name}: sin exportar`);
-   assert.equal(await page.getByRole('button',{name:/Aceptar pedido|Generar archivo exocad|Guardar urgencia|Guardar descuento/}).count(),0,
+   assert.equal(await page.getByRole('button',{name:/Aceptar orden|Aceptar y pasar a producción|Generar archivo exocad|Guardar urgencia|Guardar descuento/}).count(),0,
     `${name}: sin facultades del laboratorio`);
   }
   for(const name of ['admin','staff','dentist','independent']){
