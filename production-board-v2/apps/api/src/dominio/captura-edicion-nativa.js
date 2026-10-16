@@ -3,13 +3,14 @@ import {resolverCompromisosEdicion}from '../../../../shared/captura-compromisos-
 import {mismoInstanteRecepcion}from '../../../../shared/captura-instantes.mjs';
 import {mismoContenidoCotizable} from '../../../../shared/captura-contenido-cotizable.mjs';
 import {ApiError} from '../security.js';
+import {TEXTO_ELEMENTOS_RECIBIDOS} from '../../../../shared/captura-textos-elementos.mjs';
 import {requireAny,audit} from '../comun.js';
 import {autorizarActorCaptura,customerContext} from '../customer-access.js';
 import {leerOrdenCaptura,guardarOrdenCaptura} from './captura-ordenes.js';
 import {eventoOrden} from './ordenes.js';
 import {comprobarDuplicadosCaptura} from './captura-duplicados.js';
 import {canonical,elementosComparables} from '../../../../shared/captura-edicion-comparacion.mjs';
-const fail=(code,status=409)=>{throw new ApiError(status,code);};
+const fail=(code,status=409,message)=>{throw new ApiError(status,code,message);};
 const historiaClinica=dto=>({
  header:{patient_reference:dto.header.patient_reference,requesting_dentist_id:dto.header.requesting_dentist_id,dentition:dto.header.dentition,received_at:dto.header.received_at,requested_due_date:dto.header.requested_due_date,instructions:dto.header.instructions},
  sent_items:dto.sent_items,tooth_states:dto.tooth_states,
@@ -31,7 +32,7 @@ export async function autorizarEdicionNativa(c,config,auth,{orderId,contextId,bo
   if(dto.customer_id!==body.customer_id)fail('NO_AUTORIZADO',403);
   await autorizarActorCaptura(c,config,auth,{context_id:contextId,customer_id:body.customer_id,requesting_dentist_id:body.header.requesting_dentist_id},{lock});
   if(!lab&&!mismoInstanteRecepcion(body.header.received_at,dto.header.received_at))fail('NO_AUTORIZADO',403);
-  if(!lab&&dto.header.received_at&&body.sent_items!==undefined&&canonical(elementosComparables(body.sent_items))!==canonical(elementosComparables(dto.sent_items)))fail('ELEMENTOS_RECIBIDOS');
+  if(!lab&&dto.header.received_at&&body.sent_items!==undefined&&canonical(elementosComparables(body.sent_items))!==canonical(elementosComparables(dto.sent_items)))fail('ELEMENTOS_RECIBIDOS',422,TEXTO_ELEMENTOS_RECIBIDOS);
   // Plan changes use the command-bound109 adapter within the same native transaction.
  }
  return {dto,context,lab};

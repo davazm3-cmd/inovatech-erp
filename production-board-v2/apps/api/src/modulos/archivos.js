@@ -20,7 +20,7 @@ const MAX_BYTES = 62914560;
 const ECONOMIA = ['ordenes.economia', 'finanzas.leer'];
 const meta = z.strictObject({
   entidad: z.string().regex(/^[a-z_]{1,60}$/), id: uuid,
-  nombre: textoCaptura(200).min(1).refine(v => !/[\\/]/.test(v) && !v.startsWith('.'), 'nombre inválido'),
+  nombre: textoCaptura(200,actual=>`El nombre del archivo admite hasta 200 caracteres; lleva ${actual}. Cámbielo antes de subirlo.`).min(1).refine(v => !/[\\/]/.test(v) && !v.startsWith('.'), 'nombre inválido'),
   categoria: z.string().regex(/^[a-z0-9][a-z0-9_.-]{0,39}$/).optional(),
   visibilidad: z.enum(['operacional', 'comercial', 'interna', 'compartida']),
   solicitud_cambio: uuid.optional(),
@@ -94,7 +94,7 @@ export async function registrar({app, pool, config}) {
         if (!tipo) fail(415, 'TIPO_NO_ADMITIDO', `extensión .${ext ?? '?'} no admitida`);
         if (!limite) fail(409, 'CONFIGURACION_PENDIENTE', `Falta configurar el límite para .${ext} en archivos.politica.`);
         if (content.length > limite * 1048576) fail(413, 'ARCHIVO_DEMASIADO_GRANDE', `máximo ${limite} MiB para .${ext}`);
-        if (!tipo.firma(content)) fail(422, 'CONTENIDO_NO_COINCIDE', `el contenido no corresponde a .${ext}`);
+        if (!tipo.firma(content)) throw new ApiError(422,'CONTENIDO_NO_COINCIDE',`El contenido de ${m.nombre} no corresponde a un archivo ${ext.toUpperCase()}. Revise que sea el archivo correcto.`);
         const scan=['stl','ply','dcm'].includes(ext),category=m.entidad==='orden'&&scan?'escaneo':m.categoria??null;
         if(m.entidad==='orden'&&m.categoria==='escaneo'&&!scan)fail(422,'CONTENIDO_NO_COINCIDE','Sólo STL, PLY o DICOM pueden clasificarse como escaneo.');
         const stored=m.entidad==='orden'?await procesarFotoCaptura(content,tipo.mime):content;
@@ -103,7 +103,7 @@ export async function registrar({app, pool, config}) {
         const count = Number((await c.query(`SELECT count(*) FROM attachments a WHERE laboratory_id=$1 AND entity=$2 AND entity_id=$3 AND
           CASE WHEN $2='orden' THEN coalesce((SELECT kind='restauracion' FROM attachment_withdrawals w WHERE(w.laboratory_id,w.attachment_id)=(a.laboratory_id,a.id)ORDER BY seq DESC LIMIT 1),a.withdrawn_at IS NULL) ELSE a.withdrawn_at IS NULL END`,
           [config.labId, m.entidad, m.id])).rows[0].count);
-        if (count >= politica.maximo_por_entidad) fail(409, 'LIMITE_ARCHIVOS', `máximo ${politica.maximo_por_entidad} archivos por registro`);
+        if (count >= politica.maximo_por_entidad) throw new ApiError(409,'LIMITE_ARCHIVOS',`${m.entidad==='orden'?'La orden':'El registro'} ya tiene ${politica.maximo_por_entidad} archivos. Retire uno para subir otro.`);
         const id = randomUUID();
         await c.query(`INSERT INTO attachments(laboratory_id,id,entity,entity_id,file_name,media_type,byte_size,sha256,visibility,category,uploaded_by,operation_id,context_id)
           VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`,
@@ -204,7 +204,7 @@ export async function registrar({app, pool, config}) {
 
   command('/api/v1/archivos/:id/retiro', {
     name: 'retirarArchivo', params: z.strictObject({id: uuid}), permissions: null,
-    schema: z.strictObject({reason: textoCaptura(500).min(1),context_id:uuid.nullable().optional().default(null)}),
+    schema: z.strictObject({reason: textoCaptura(500).optional().default(''),context_id:uuid.nullable().optional().default(null)}),
     receipt: receiptFrom({operation_id: z.string(), attachment_id: z.string(), withdrawn: z.boolean()}),
     authorize: async ({client: c, auth, params,body,lock}) => {
       const row = (await c.query('SELECT entity,entity_id,visibility FROM attachments WHERE laboratory_id=$1 AND id=$2', [config.labId, params.id])).rows[0];
@@ -219,6 +219,7 @@ export async function registrar({app, pool, config}) {
     execute: async ({client: c, auth, key, params, body}) => {
       const row = (await c.query('SELECT entity,entity_id,file_name,withdrawn_at FROM attachments WHERE laboratory_id=$1 AND id=$2 FOR UPDATE', [config.labId, params.id])).rows[0];
       if(row.entity==='orden'){const result=await aplicarAccionAdjuntoCaptura(c,config,auth,{orderId:row.entity_id,attachmentId:params.id,contextId:body.context_id,action:'retirar',reason:body.reason,key});return {status:result.status,result:{operation_id:key,attachment_id:params.id,withdrawn:true}};}
+      if(!body.reason)throw new ApiError(400,'DATOS_INVALIDOS','reason: el motivo es obligatorio.');
       if (row.withdrawn_at) fail(409, 'ARCHIVO_RETIRADO', 'el archivo ya fue retirado');
       await c.query('UPDATE attachments SET withdrawn_at=clock_timestamp(),withdrawn_by=$3,withdraw_reason=$4 WHERE laboratory_id=$1 AND id=$2',
         [config.labId, params.id, auth.user_id, body.reason]);

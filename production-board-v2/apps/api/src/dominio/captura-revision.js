@@ -1,6 +1,7 @@
 import {exigirSolicitudesCompatiblesActualizacion} from './captura-aceptacion-gate.js';
 import {exigirSinSolicitudesCambioCaptura}from './captura-solicitudes-cambio.js';
 import {exigirElementoCaptura} from './captura-elementos.js';
+import {TEXTO_ELEMENTO_REQUERIDO_ACEPTACION} from '../../../../shared/captura-textos-elementos.mjs';
 import {randomUUID} from 'node:crypto';
 import {ApiError} from '../security.js';
 import {requireAny,requireSettings,labToday,audit,labScope} from '../comun.js';
@@ -63,7 +64,7 @@ export async function comprobarAceptacionCaptura(c,config,auth,{dto,contextId,qu
   OR EXISTS(SELECT 1 FROM attachments a LEFT JOIN LATERAL(SELECT kind FROM attachment_withdrawals w WHERE w.laboratory_id=a.laboratory_id AND w.attachment_id=a.id ORDER BY seq DESC LIMIT 1)last ON true
    WHERE a.laboratory_id=$1 AND a.entity='orden' AND a.entity_id=$2 AND a.category='escaneo' AND NOT coalesce(last.kind='retiro',a.withdrawn_at IS NOT NULL)) AS valid`,
   [config.labId,dto.order_id,dto.header_revision,dto.works.map(w=>w.category)])).rows[0].valid;
- if(!sent)try{await exigirElementoCaptura(c,config,{orderId:dto.order_id,auth,contextId});}catch(e){if(e.code==='ELEMENTO_REQUERIDO')add(e.code,e.message);else throw e;}
+ if(!sent)try{await exigirElementoCaptura(c,config,{orderId:dto.order_id,auth,contextId});}catch(e){if(e.code==='ELEMENTO_REQUERIDO')add(e.code,TEXTO_ELEMENTO_REQUERIDO_ACEPTACION);else throw e;}
  const supplied=new Map(commitments.map(x=>[x.work_id,x]));
  if(supplied.size!==commitments.length||supplied.size!==dto.works.length||dto.works.some(w=>!supplied.has(w.work_id)))add('COMPROMISOS_INCOMPLETOS','Fije la fecha compromiso de cada trabajo vigente.');
  const clinical={dentition:dto.header.dentition,tooth_states:dto.tooth_states,works:dto.works.map(w=>({id:w.work_id,revision:w.work_revision,catalog_item_id:w.catalog_item_id,catalog_item_version:w.catalog_item_version,lines:w.lines}))};

@@ -32,7 +32,7 @@ test('L21: Recepción y Coordinación reclasifican; Técnico 403 sin registro y 
 
 test('L21: motivo obligatorio y orden cerrada impiden la escritura',async()=>{
  const before=await entries();
- const blank=await http.post(admin,url(),{visibility:'compartida',reason:''});assert.equal(blank.status,400);assert.equal((await entries()).length,before.length);
+ const blank=await http.post(admin,url(),{visibility:'compartida',reason:''});assert.equal(blank.status,422,JSON.stringify(blank.body));assert.equal(blank.body.code,'MOTIVO_REQUERIDO');assert.equal((await entries()).length,before.length);
  const over=await http.post(admin,url(),{visibility:'compartida',reason:'X'.repeat(501)});assert.equal(over.status,400);assert.equal((await entries()).length,before.length);
  const state=(await owner.query('SELECT revision::text FROM order_admin WHERE laboratory_id=$1 AND order_id=$2',[lab,order.orderId])).rows[0];
  const closed=await http.post(admin,`/api/v1/tablero/ordenes/${order.orderId}/cancelacion`,{expected_revision:state.revision,reason:'Cierre L21 SINTÉTICO'});

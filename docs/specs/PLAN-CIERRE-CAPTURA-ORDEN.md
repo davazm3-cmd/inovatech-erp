@@ -668,3 +668,31 @@ Destajo, Inteligencia y Dentistas. El contenido de la lista de motivos (R-236) e
 - Decisiones para David: contenido inicial de las listas de motivos (R-236); término para la «visita repetida» en
   Destajo (R-131); S-43/V-089 piden «400 › FORMATO_INVALIDO» y la API responde `DATOS_INVALIDOS` con subcódigo
   `FORMATO_INVALIDO` (patrón de las demás rutas).
+
+## S31 · elementos enviados, pruebas y archivos · CA-132–142, 144, 147, 148 · 2026-10-15
+Línea base: la lógica existe; faltan los textos literales (V-035, 179, 200, 201, 208, 210, 212, 214, 315, 321,
+331–336, 338–340), 422 `MOTIVO_REQUERIDO` al reclasificar o retirar archivos (hoy 400), los tiempos con el dentista y
+en el laboratorio (CA-139) y cotejo por API. Sin migración. CA-143 sigue externo.
+1. Elementos (CA-132, 133, 135): `captura-elementos.js`, `ElementosCaptura.jsx`.
+2. Pruebas: textos y tiempos (CA-136, 139, 140): `captura-pruebas*.js`, `shared/captura-pruebas.mjs`.
+3. Archivos (CA-144, 147, 148): `shared/captura-adjuntos.mjs`, `captura-adjuntos.js`, `archivos.js`.
+4. Cotejo por API (CA-133, 134, 137, 138, 141, 142), solo pruebas, grupo aislado.
+
+### Cierre de S31 · 2026-10-15 · 4/4 tareas
+- Verificado: CA-134, 135, 137, 138, 140, 141, 142, 147, 148. Parcial: CA-132 («Otro» vacío en el alta por esquema;
+  V-203 [C] en el alta del laboratorio), 133 (V-292 frente a `ELEMENTO_REQUERIDO`), 136 (formato V-230, redacción
+  V-235), 139 (etiqueta de los tiempos), 144 (V-208/210 en el alta directa, V-212 en `CapturaOrdenPage.jsx`). CA-143
+  externo.
+- Producto: textos de elementos en `shared/captura-textos-elementos.mjs` (V-037, 179 por tipo, 200–203, 338–340); V-338
+  422 también en la edición nativa; V-252 usa el texto de aceptación; textos de pruebas en
+  `shared/captura-textos-pruebas.mjs` y tiempos con el dentista y en el laboratorio; archivos con 422
+  `MOTIVO_REQUERIDO` (V-214, V-321), V-315, V-035, V-208, V-210, V-212. Sin migración.
+- Integración: el retiro sin motivo de archivos que no son de orden (Destajo) vuelve a 400 `DATOS_INVALIDOS`; la prueba
+  de CA-140 ahora exige que el dentista apruebe (200) y compara el acceso a otros trabajos antes y después.
+- Grupos aislados nuevos: `api_s31_cotejo`, `api_s31_pruebas` (`ordenes.pruebas`), `api_s31_elementos` (catálogo de
+  elementos).
+- Regresión (`/private/tmp/captura-s31`): build y lint 0; unitarias 614/614; navegador 3/3; API 65 grupos, 1 778
+  aprobadas, 2 fallidas, 5 omitidas, 4 todo. Fallas: `lecturas` «registro de eventos» (intermitente conocida, pasa
+  aislada) y Destajo (retiro 400 → corregido; grupo `api` repetido: 1 458/0, `api2.log`).
+- Decisiones nuevas: V-230 formato, V-235 redacción, V-233 sin texto para `cancelada`, etiqueta de tiempos de prueba,
+  V-292 frente a `ELEMENTO_REQUERIDO`, texto de restaurar sin motivo, `CANAL_INVALIDO` sin texto.

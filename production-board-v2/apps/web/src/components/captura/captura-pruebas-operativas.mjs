@@ -1,5 +1,4 @@
-export const ESTADOS_PRUEBA_OPERATIVA={creada:'Creada',enviada:'Enviada al dentista',de_regreso:'De regreso en el laboratorio',aprobada:'Aprobada',requiere_ajuste:'Requiere ajuste',cancelada:'Cancelada',cerrada_por_cancelacion:'Cerrada por cancelación'};
-export const ACCIONES_PRUEBA={enviada:'Enviar al dentista',de_regreso:'Registrar regreso al laboratorio',aprobada:'Aprobar prueba',requiere_ajuste:'Pedir ajuste',cancelada:'Cancelar prueba'};
+export {ESTADOS_PRUEBA_OPERATIVA,ACCIONES_PRUEBA};
 export function accionesPruebaCaptura(proof,{actor,accepted=false,closed=false}={}){
  if(closed||!actor||['aprobada','cancelada','cerrada_por_cancelacion'].includes(proof.state))return [];
  const lab=actor.side==='laboratorio'&&actor.canManageOrders===true;
@@ -13,6 +12,7 @@ export function accionesPruebaCaptura(proof,{actor,accepted=false,closed=false}=
  return actions;
 }
 import {longitudTexto} from '../../../../../shared/captura-textos.mjs';
+import {ESTADOS_PRUEBA_OPERATIVA,ACCIONES_PRUEBA} from '../../../../../shared/captura-textos-pruebas.mjs';
 export function cuerpoEventoPrueba(proof,{action,contextId=null,note='',channelCode='',actor}){
  const body={context_id:contextId,expected_revision:String(proof.revision),kind:action};const text=note.trim();
  if(['requiere_ajuste','cancelada'].includes(action)&&!text)return {error:'Escriba el motivo (1 a 500 caracteres).'};
