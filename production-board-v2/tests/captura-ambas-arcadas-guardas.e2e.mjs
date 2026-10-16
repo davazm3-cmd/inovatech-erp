@@ -48,11 +48,12 @@ test('CA-081: el botón Ambas arcadas crea dos trabajos editables y muestra dos 
   await active.selectOption(options[0]);assert.equal(await page.getByRole('combobox',{name:'Arcada de la línea'}).inputValue(),'superior');
   await active.selectOption(options[1]);assert.equal(await page.getByRole('combobox',{name:'Arcada de la línea'}).inputValue(),'inferior');
   await works.nth(0).getByRole('checkbox',{name:'Urgente'}).check();
-  await works.nth(0).getByLabel('Fecha deseada de este trabajo').fill('2026-11-20');
+  await page.getByRole('button',{name:'Fecha deseada por trabajo'}).click();const ventana=page.getByRole('dialog',{name:'Fecha deseada por trabajo'});
+  await ventana.getByLabel('Trabajo 1',{exact:true}).fill('2026-11-20');
   assert.equal(await works.nth(1).getByRole('checkbox',{name:'Urgente'}).isChecked(),false);
-  assert.equal(await works.nth(1).getByLabel('Fecha deseada de este trabajo').inputValue(),'');
-  await works.nth(1).getByLabel('Fecha deseada de este trabajo').fill('2026-11-25');
-  assert.equal(await works.nth(0).getByLabel('Fecha deseada de este trabajo').inputValue(),'2026-11-20');
+  assert.equal(await ventana.getByLabel('Trabajo 2',{exact:true}).inputValue(),'');
+  await ventana.getByLabel('Trabajo 2',{exact:true}).fill('2026-11-25');
+  assert.equal(await ventana.getByLabel('Trabajo 1',{exact:true}).inputValue(),'2026-11-20');
   assert.deepEqual(errors,[]);
  }finally{await browser.close();await db.end();}
 });

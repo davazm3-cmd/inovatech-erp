@@ -123,7 +123,7 @@ test('S2 L4/L5/L9/L10 y S2-A VL06: acciones por permiso y notas internas privada
      const breakdown=quotation.getByRole('table',{name:'Desglose de cotización actual'});
      assert.match(await breakdown.innerText(),/lista/);
      assert.match(await breakdown.innerText(),/\$10\.00/);
-     assert.match(await quotation.innerText(),/Urgencia [\d.]+ % sobre \$[\d,.]+: \$[1-9]/);
+     assert.match(await quotation.innerText(),/Urgencia [\d.]+ % sobre \$[\d,.]+ = \$[1-9]/);
     }else assert.equal(await quotation.count(),0,`${role}: sin desglose económico`);
     const labels=await actions.locator('option').allTextContents();
     assert.equal(labels.includes('Cancelar orden'),role!=='recepcion',role);
@@ -155,7 +155,7 @@ test('S2 L4/L5/L9/L10 y S2-A VL06: acciones por permiso y notas internas privada
    await quotation.getByRole('heading',{name:'Cotización actual'}).waitFor();
    await quotation.getByText(new Intl.NumberFormat('es-MX',{style:'currency',currency:'MXN'}).format(Number(quotedTotal)),{exact:false}).first().waitFor();
    assert.match(await quotation.getByRole('table',{name:'Desglose de cotización actual'}).innerText(),/lista[\s\S]*\$10\.00/);
-   assert.match(await quotation.innerText(),/Urgencia [\d.]+ % sobre \$[\d,.]+: \$[1-9]/);
+   assert.match(await quotation.innerText(),/Urgencia [\d.]+ % sobre \$[\d,.]+ = \$[1-9]/);
    assert.equal(await quotation.getByRole('region',{name:'Vista previa'}).count(),0,
     `${role}: consulta el importe guardado sin vista previa`);
    assert.equal(await quotation.getByRole('alert').count(),0,'sin error al cargar cotización guardada');
@@ -169,7 +169,7 @@ test('S2 L4/L5/L9/L10 y S2-A VL06: acciones por permiso y notas internas privada
    const portalQuote=portal.page.getByRole('region',{name:'Cotización de la orden'});
    await portalQuote.getByRole('heading',{name:'Cotización actual'}).waitFor();
    assert.match(await portalQuote.getByRole('table',{name:'Desglose de cotización actual'}).innerText(),/lista[\s\S]*\$10\.00/);
-   assert.match(await portalQuote.innerText(),/Urgencia [\d.]+ % sobre \$[\d,.]+: \$[1-9]/);
+   assert.match(await portalQuote.innerText(),/Urgencia [\d.]+ % sobre \$[\d,.]+ = \$[1-9]/);
    await portalQuote.getByText(new Intl.NumberFormat('es-MX',{style:'currency',currency:'MXN'}).format(Number(quotedTotal)),{exact:false}).first().waitFor();
    assert.equal(await portal.page.getByRole('region',{name:'Notas internas'}).count(),0);
    assert.equal(await portal.page.getByText('Nota de S2-A visible solo al laboratorio · SINTÉTICA').count(),0);

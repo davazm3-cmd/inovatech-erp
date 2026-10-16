@@ -31,8 +31,10 @@ export async function guardarComercial(c,config,{auth,key,orderId,contextId,body
   discount={pct:body.pct,monto:body.amount,motivo_codigo:motif.code,motivo_etiqueta:motif.label,motivo:body.reason??motif.label,
    actor_id:auth.user_id,registrado_en:new Date().toISOString()};
  }else if(body.action==='retirar_descuento')discount=null;
- else if(body.action==='ajuste')adjustments=[{monto:body.amount,signo:body.sign==='+'?'mas':'menos',motivo:body.reason,actor_id:auth.user_id}];
- else if(body.action==='retirar_ajuste')adjustments=[];
+ else if(body.action==='ajuste'){
+  if(!body.reason?.trim())fail('MOTIVO_REQUERIDO');
+  adjustments=[{monto:body.amount,signo:body.sign==='+'?'mas':'menos',motivo:body.reason,actor_id:auth.user_id}];
+ }else if(body.action==='retirar_ajuste')adjustments=[];
  else fail('DATOS_INVALIDOS');
  const identity={id:entry.id,concepto_id:entry.concepto_id,material_id:entry.material_id??null,celda_id:entry.celda_id??null};
  entry.descuento=discount;delete entry.descuento_heredado;entry.ajustes=adjustments;
@@ -49,6 +51,10 @@ export async function guardarUrgencia(c,config,{auth,key,orderId,contextId,body}
  permisosComerciales(auth);await autorizarCotizacionCaptura(c,config,auth,{orderId,contextId,write:true});
  const result=await guarded(errors,()=>c.query('SELECT capture_guardar_urgencia($1,$2,$3,$4,$5,$6,$7::numeric,$8)::text AS revision',
   [config.labId,auth.user_id,key,orderId,body.work_id,body.expected_revision,body.pct,body.reason]));
- await audit(c,config,{actor:auth.user_id,operation:key,module:'ordenes',entity:'trabajo',entityId:body.work_id,action:'urgencia_porcentaje_modificado',data:{order_id:orderId,pct:body.pct,reason:body.reason,revision:result.rows[0].revision}});
+ const change=(await c.query('SELECT previous_pct::text,new_pct::text FROM capture_urgency_changes WHERE laboratory_id=$1 AND operation_id=$2 AND work_id=$3',[config.labId,key,body.work_id])).rows[0];
+ const antes={pct:change?.previous_pct??null},despues={pct:change?.new_pct??body.pct};
+ await audit(c,config,{actor:auth.user_id,operation:key,module:'ordenes',entity:'trabajo',entityId:body.work_id,action:'urgencia_porcentaje_modificado',data:{order_id:orderId,pct:body.pct,reason:body.reason,revision:result.rows[0].revision,antes,despues}});
+ await c.query(`INSERT INTO order_events(laboratory_id,id,order_id,actor_id,type,title,detail,data) VALUES($1,gen_random_uuid(),$2,$3,'urgencia_fijada','Porcentaje de urgencia fijado',$4,$5)`,
+  [config.labId,orderId,auth.user_id,body.reason,JSON.stringify({work_id:body.work_id,antes,despues})]);
  return {operation_id:key,revision:result.rows[0].revision};
 }

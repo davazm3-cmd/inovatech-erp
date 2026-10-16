@@ -1,5 +1,5 @@
 import {useState} from 'react';
-import {dineroCaptura,accesoComercialCaptura,puedeGuardarCotizacionCaptura,objetivosCotizacion,cuerpoDescuentoCaptura,cuerpoAjusteCaptura,nombreLineaCaptura,dientesLineaCaptura,unidadCobroCaptura,cantidadPrecioCaptura,origenLineaCaptura,importeLineaCaptura,netoLineaCaptura,incluidosCaptura,textoUrgenciaCaptura,textoDescuentoDentistaCaptura,textoFaltanPreciosCaptura,pedidoSinCotizarCaptura,avisosDescuentoRetiradoCaptura} from './cotizacion-ui.mjs';
+import {dineroCaptura,accesoComercialCaptura,puedeGuardarCotizacionCaptura,objetivosCotizacion,cuerpoDescuentoCaptura,cuerpoAjusteCaptura,nombreLineaCaptura,dientesLineaCaptura,unidadCobroCaptura,cantidadPrecioCaptura,origenLineaCaptura,importeLineaCaptura,netoLineaCaptura,incluidosCaptura,lineaUrgenciaCaptura,textoDescuentoDentistaCaptura,textoFaltanPreciosCaptura,pedidoSinCotizarCaptura,avisosDescuentoRetiradoCaptura} from './cotizacion-ui.mjs';
 import PanelComoSeCalcula from './PanelComoSeCalcula.jsx';
 import {longitudTexto} from '../../../../../shared/captura-textos.mjs';
 
@@ -23,7 +23,7 @@ function Desglose({title,record,verImportes=true}){
    {incluidosCaptura(w,lines).map((a,i)=><p key={i}>{a.nombre}: {a.incluidoEn?`incluido en ${a.incluidoEn}`:'incluido'}</p>)}
    <p>Subtotal: {w.subtotal==null?'Sin cotizar':dineroCaptura(w.subtotal)}</p>
    {textoDescuentoDentistaCaptura(w)&&<p>{textoDescuentoDentistaCaptura(w)}: {dineroCaptura(w.dentist_discount_amount)}</p>}
-   {textoUrgenciaCaptura(w)&&<p>{textoUrgenciaCaptura(w)}: {dineroCaptura(w.urgency_amount)}</p>}</div>)}
+   {lineaUrgenciaCaptura(w)&&<p>{lineaUrgenciaCaptura(w)}</p>}</div>)}
   <p><strong>Total: {sinCotizar?'Sin cotizar':dineroCaptura(record.quote?.total)}</strong></p>
   <PanelComoSeCalcula works={record.works} instance={title}/>
  </section>;

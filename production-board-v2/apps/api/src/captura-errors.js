@@ -1,6 +1,7 @@
 import {z} from 'zod';
 import {ApiError} from './security.js';
 import {mensajeLimiteCaptura,longitudTexto} from '../../../shared/captura-textos.mjs';
+import {mensajeFechaConHora,traeHoraFechaCaptura} from '../../../shared/captura-fechas.mjs';
 
 // SPEC R218: proyección cerrada para error inmediato, rechazo terminal y replay.
 // Nunca copiar cuerpo, issue.input ni mensajes de Zod que puedan incluir valores.
@@ -39,6 +40,9 @@ export function problemasCaptura(issues,value){
    else if(issue.code==='unrecognized_keys'){codigo='CAMPO_NO_PERMITIDO';mensaje=`La solicitud trae un dato que este formulario no captura: ${campo}.`;}
    else if(issue.code==='invalid_type'&&received===undefined||issue.code==='too_small'&&issue.origin==='string'){
     codigo='CAMPO_OBLIGATORIO';mensaje=`${campo} es obligatorio.`;
+   }else if(traeHoraFechaCaptura(received)&&['requested_due_date','committed_due_date'].includes(path.at(-1))){
+    // V-328: la fecha deseada y la fecha compromiso llevan solo el día.
+    codigo='FORMATO_INVALIDO';mensaje=mensajeFechaConHora(path.at(-1)==='requested_due_date'?'fecha deseada':'fecha compromiso');
    }else{codigo='FORMATO_INVALIDO';mensaje=`${campo} no tiene un formato válido: revise el dato indicado.`;}
    const item={campo,codigo,mensaje,...(limite?{maximo:Number(issue.maximum),actual:longitudTexto(received)}:{})};
    if(path[0]==='works'&&Number.isInteger(path[1]))works.push({...item,trabajo:path[1]+1});else fields.push(item);

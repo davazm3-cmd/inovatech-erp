@@ -6,6 +6,7 @@ import{aplicarPlanEdicionCaptura}from'./captura-plan-edicion.js';
 import{exigirMotivosCaptura,persistirReporteClinicoCaptura}from'./captura-motivos.js';
 import{reporteClinicoCaptura}from'../../../../shared/captura-reporte-clinico.mjs';
 import {exigirPrincipalDeclaradoCaptura}from './captura-declaraciones.js';
+import {mensajeFechaDeseadaPasada,MENSAJE_FECHA_TRABAJO_UNICO} from '../../../../shared/captura-fechas.mjs';
 import {mismoInstanteRecepcion}from '../../../../shared/captura-instantes.mjs';
 import {normalizarDeduccionesCaptura,leerAvisoUnilateral} from './captura-deducciones.js';
 import {mismoTrabajo} from '../../../../shared/captura-edicion-comparacion.mjs';
@@ -86,7 +87,9 @@ export async function guardarOrdenCaptura(c,config,{auth,key,body,orderId=null,s
  exigirPrincipalDeclaradoCaptura(body.works);
  const reasons=exigirMotivosCaptura(body);body=reasons.body;
  const today=await labToday(c,config);
- if(body.header.requested_due_date&&body.header.requested_due_date<today||body.works.some(w=>w.requested_due_date&&w.requested_due_date<today))throw new ApiError(422,'FECHA_PASADA','La fecha deseada no puede ser anterior a hoy.');
+ if(body.works.length===1&&body.works[0].requested_due_date!=null)throw Object.assign(new ApiError(400,'CAMPO_NO_PERMITIDO',MENSAJE_FECHA_TRABAJO_UNICO),{field_errors:[],work_errors:[{campo:'works[0].requested_due_date',codigo:'CAMPO_NO_PERMITIDO',mensaje:MENSAJE_FECHA_TRABAJO_UNICO,trabajo:1}]}); // V-329
+ const fechaPasada=[body.header.requested_due_date,...body.works.map(w=>w.requested_due_date)].find(f=>f&&f<today);
+ if(fechaPasada)throw new ApiError(422,'FECHA_DESEADA_PASADA',mensajeFechaDeseadaPasada(fechaPasada)); // V-050
  const existing=orderId?await leerOrdenCaptura(c,config,auth,orderId,body.context_id,{lock:true}):null;
  if(existing?.cycle.cancelled_at||existing?.cycle.delivered_at)throw new ApiError(409,'ORDEN_CERRADA');
  if(!edicionEnviada&&!kindLab(authority.context)&&body.header.received_at!==null&&!(conversionPresupuesto&&existing&&mismoInstanteRecepcion(body.header.received_at,existing.header.received_at)))throw Object.assign(new ApiError(400,'DATOS_INVALIDOS','El portal no puede fijar datos de recepción del laboratorio.'),{field_errors:[{campo:'header.received_at',codigo:'CAMPO_NO_PERMITIDO',mensaje:'La solicitud trae un dato que este formulario no captura: header.received_at.'}],work_errors:[]});

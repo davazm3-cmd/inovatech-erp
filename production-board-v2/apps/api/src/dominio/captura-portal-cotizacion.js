@@ -25,13 +25,20 @@ export async function previsualizarNuevoPedidoPortal(c,config,{auth,key,body}){
  VALUES($1,$2,NULL,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,[config.labId,digest(reference),body.customer_id,body.header.requesting_dentist_id,auth.user_id,body.context_id,auth.token_hash,hashCanonical(body),hashCanonical(snapshot),JSON.stringify(snapshot),key,auth.expires_at]);
  return {...clinicalReport,quote_reference:reference,quote:snapshot.quote};
 }
+// V-318 (SPEC): texto literal; la SPEC no define el formato de {lista}: aqui, cada linea con importe anterior → actual.
+const dinero=v=>v==null?'sin precio':Number(v).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
+export function mensajeCotizacionCambio(d){
+ const items=d.lineas.map(l=>`${(l.actual??l.anterior).clave_precio} ${dinero(l.anterior?.neto)} → ${dinero(l.actual?.neto)}`);
+ if(d.total_anterior!==d.total_actual)items.push(`total ${dinero(d.total_anterior)} → ${dinero(d.total_actual)}`);
+ return `Los precios cambiaron desde que los vio: ${items.join('; ')}. Revíselos; al guardar, acepta los nuevos.`;
+}
 export async function comprobarReferenciaNuevoPedidoPortal(c,config,{auth,contextId,reference,body,mapping,built,quote,acceptedReferenceHash=null}){
  if(!acceptedReferenceHash&&(typeof reference!=='string'||!reference))throw new ApiError(409,'COTIZACION_REQUERIDA');
  const old=(await c.query(`SELECT clinical_hash,financial_hash,financial_snapshot FROM capture_new_order_quote_previews WHERE laboratory_id=$1 AND reference_hash=$2 AND actor_id=$3 AND context_id=$4 AND session_hash=$5 AND customer_id=$6 AND requesting_dentist_id=$7 AND expires_at>clock_timestamp()`,[config.labId,acceptedReferenceHash??digest(reference),auth.user_id,contextId,auth.token_hash,body.customer_id,body.header.requesting_dentist_id])).rows[0];
  if(!old)throw new ApiError(409,'COTIZACION_REQUERIDA','Vuelva a consultar la cotización.');
  const current=snapshotFinancieroCotizacion({built,quote,mapping});
  if(old.clinical_hash!==hashCanonical(body)||old.financial_hash!==hashCanonical(current)){
-  const d=diferenciasCotizacionVista(old.financial_snapshot,current),e=new ApiError(409,'COTIZACION_CAMBIO','La cotización cambió. Revísela y vuelva a aceptarla.');
+  const d=diferenciasCotizacionVista(old.financial_snapshot,current),e=new ApiError(409,'COTIZACION_CAMBIO',mensajeCotizacionCambio(d));
   e.quote_changes={previous_total:d.total_anterior,current_total:d.total_actual,lines:d.lineas.map(l=>({line_key:l.linea_id,previous_amount:l.anterior?.neto??null,current_amount:l.actual?.neto??null,previous_unit_price:l.anterior?.precio_unitario??null,current_unit_price:l.actual?.precio_unitario??null})),pending_count:current.quote.pendientes.length};throw e;
  }
  return current;

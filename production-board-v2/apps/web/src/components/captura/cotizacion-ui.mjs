@@ -69,9 +69,11 @@ export function incluidosCaptura(work,lines){
  });
 }
 export const lineasDeTrabajoCaptura=(record,work)=>(record?.lines??[]).filter(l=>l.work_id===work?.work_id);
-// «Urgencia {p} % sobre ${base}».
+// R-109 (DEC-CAP-50): «Urgencia {p} % sobre ${base}» y, en la línea del desglose, «… = ${recargo}». Importes del servidor, con formato es-MX.
 export const textoUrgenciaCaptura=w=>w?.urgency_pct==null?null:`Urgencia ${numeroCaptura(w.urgency_pct)} % sobre ${dineroCaptura(w.urgency_base)}`;
-export const textoDescuentoDentistaCaptura=w=>w?.dentist_discount_amount==null||/^-?0(\.0+)?$/.test(String(w.dentist_discount_amount))?null:`Descuento del dentista (${numeroCaptura(w.dentist_discount_pct)} %)`;
+export const lineaUrgenciaCaptura=w=>{const t=textoUrgenciaCaptura(w);return t==null||w.urgency_amount==null?null:`${t} = ${dineroCaptura(w.urgency_amount)}`;};
+// R-107: «Descuento del dentista {x} % sobre ${s}»; el monto lo da el servidor y va aparte. Sin descuento (o en cero) no hay línea.
+export const textoDescuentoDentistaCaptura=w=>w?.dentist_discount_amount==null||/^-?0(\.0+)?$/.test(String(w.dentist_discount_amount))?null:`Descuento del dentista ${numeroCaptura(w.dentist_discount_pct)} % sobre ${dineroCaptura(w.dentist_discount_base)}`;
 // Conceptos sin precio, sin repetir y en el orden de la cotización.
 export const conceptosSinPrecioCaptura=record=>[...new Set((record?.lines??[]).filter(l=>l.price_status==='sin_precio').map(nombreLineaCaptura))];
 // Quien no ve importes: «faltan precios: A, B»; nunca $0.00. Sin faltantes no hay texto.

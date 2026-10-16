@@ -24,6 +24,6 @@ test('CA-224: revisión muestra fecha propuesta y concepto de origen fuera del c
 test('CA-224: recargo expone importe calculado y porcentaje y base fijados',()=>{
  const current={quote:{total:'120.00'},works:[{work_id:'synthetic-work',subtotal:'100.00',dentist_discount_amount:'0.00',urgency_amount:'20.00',urgency_pct:'20',urgency_base:'100.00'}],lines:[]};
  const html=renderToStaticMarkup(React.createElement(CotizacionCaptura,{commercialAccess:{canRead:true,canEdit:false},current}));
- assert.match(html,/Urgencia 20 % sobre \$100\.00: \$20\.00/);
+ assert.match(html,/Urgencia 20 % sobre \$100\.00 = \$20\.00/);
  assert.doesNotMatch(html,/name="urgency_amount"|name="urgency_base"/);
 });

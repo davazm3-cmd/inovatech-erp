@@ -75,8 +75,8 @@ test('S19 CA183/CA184 navegador: indicadores sin cambio de estado y estado, urge
   await indicators.getByText('Urgente',{exact:true}).waitFor();assert.equal(await indicators.locator('li').count(),3,'los dos indicadores de CA-183 más el de urgencia del trabajo removible');
   const works=section.getByRole('list',{name:'Estado de cada trabajo'});assert.equal(await works.locator('li').count(),2,'ningún trabajo queda oculto');
   const rows=await works.locator('li').allInnerTexts(),a=state.works[0],b=state.works[1];
-  assert.match(rows[0],/^Trabajo 1: /);assert.ok(rows[0].includes('Entregado'),rows[0]);assert.ok(rows[0].includes('Normal'),rows[0]);assert.ok(rows[0].includes(`Compromiso: ${a.committed_due_date}`),rows[0]);
-  assert.match(rows[1],/^Trabajo 2: /);assert.ok(rows[1].includes('Aceptado'),rows[1]);assert.ok(rows[1].includes('Urgente'),rows[1]);assert.ok(rows[1].includes(`Compromiso: ${b.committed_due_date}`),rows[1]);
+  assert.match(rows[0],/^Trabajo 1: /);assert.ok(rows[0].includes('Entregado'),rows[0]);assert.ok(rows[0].includes('Normal'),rows[0]);assert.ok(rows[0].includes(`Fecha compromiso: ${a.committed_due_date}`),rows[0]);
+  assert.match(rows[1],/^Trabajo 2: /);assert.ok(rows[1].includes('Aceptado'),rows[1]);assert.ok(rows[1].includes('Urgente'),rows[1]);assert.ok(rows[1].includes(`Fecha compromiso: ${b.committed_due_date}`),rows[1]);
   assert.equal(a.status,'entregado');assert.equal(b.status,'aceptado');assert.deepEqual(errors,[]);
  }finally{await browser?.close();}
 });

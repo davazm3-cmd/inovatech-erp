@@ -1,6 +1,6 @@
 # Plan de cierre por sprints · Captura de orden
 
-Fecha: 2026-10-15. Estado: **S1 cerrado (5/5); S2 funcional cerrado (3/3); S2-A cerrado (5/5); S3 cerrado (4/4); S4 cerrado (5/5); S5 cerrado (5/5); S6 cerrado (4/4); S7 cerrado (4/4); S8 cerrado (5/5); S9 cerrado (4/4); S10–S28 cerrados (detalle abajo); S29 activo; secuencia S24–S47 por sección al final**. Aplica al worktree `feat/captura-f1-validacion`. Este plan organiza el cierre de la SPEC vigente; no sustituye sus reglas ni autoriza cambiar otros módulos.
+Fecha: 2026-10-15. Estado: **S1 cerrado (5/5); S2 funcional cerrado (3/3); S2-A cerrado (5/5); S3 cerrado (4/4); S4 cerrado (5/5); S5 cerrado (5/5); S6 cerrado (4/4); S7 cerrado (4/4); S8 cerrado (5/5); S9 cerrado (4/4); S10–S29 cerrados (detalle abajo); S30 activo; secuencia S24–S47 por sección al final**. Aplica al worktree `feat/captura-f1-validacion`. Este plan organiza el cierre de la SPEC vigente; no sustituye sus reglas ni autoriza cambiar otros módulos.
 
 ## Punto de partida comprobado
 
@@ -609,3 +609,32 @@ señales de revisión en catálogo y segmentos, y pruebas por API. Cuatro tareas
 - Decisiones para David: textos de las señales «por revisar» en Configuración; importes `$450.00` frente a `$450`;
   «al peso»/«al centavo»; «pilar» frente a «pilar de puente» en §10.8 (glosario DP24); código
   `ACEPTACION_INCOMPLETA › PRECIOS_PENDIENTES`; textos de «sin cargo», ajuste y repetición sin motivo (la SPEC no los da).
+
+## S29 · ajustes, urgencia, congelamiento y fechas · CA-106–122, 233, 237 · 2026-10-15
+Línea base: el motor y el registro cubren casi toda la aritmética; faltan textos de urgencia y descuento del dentista,
+lista de cambios V-318 en el portal, `MOTIVO_REQUERIDO` del ajuste, códigos y ventana de fechas. Cuatro tareas en
+paralelo con archivos exclusivos (`--caso s29t1_*` a `s29t4_*`):
+1. Textos de cotización en pantalla (CA-107, 109, 114): `shared/captura-textos-cotizacion.mjs`, `cotizacion-ui.mjs`.
+2. API comercial y portal (CA-106, 111, 116, 120, 233): `captura-comercial.js`, `captura-portal-cotizacion.js`.
+3. Fechas de punta a punta (CA-121, 122, 237): `shared/captura-fechas.mjs`, `captura-ordenes.js`, pantalla.
+4. Cotejo por API (CA-108, 110, 112, 113, 115, 117, 118, 119), solo pruebas, grupo aislado.
+
+### Cierre de S29 · 2026-10-15 · 4/4 tareas
+- Verificado: CA-106, 107, 108, 109, 110, 111, 112, 116, 117, 118, 119, 120, 122. Parcial: CA-113 (revisor sin
+  economía y vista lado a lado), 114 (versión del concepto y columnas «Trabajo»/«Repetición» de §10.15), 115 (línea
+  nueva con precio vigente), 233 (borrador del independiente y pedido del personal), 121 (pantallas heredadas fuera de
+  captura; no hay exportación propia), 237 (prueba de navegador de la ventana y respuesta por trabajo al aceptar).
+- Producto: «Descuento del dentista x % sobre $s» y «Urgencia p % sobre $b = $r»; ajuste sin motivo 422
+  `MOTIVO_REQUERIDO`; urgencia con `order_events` y `audit_entries`; 409 `COTIZACION_CAMBIO` con la lista V-318; tres
+  nombres de fecha y «Sin fecha»; `FECHA_DESEADA_PASADA` (V-050), V-328 y V-329; ventana «Fecha deseada por trabajo».
+- Corregido en integración: «Compromiso:» → «Fecha compromiso:» en el estado por trabajo; la prueba CA-116 daba
+  economía al personal y luego afirmaba que no recibía aviso (ahora sin economía y acotada a su contexto); el
+  dato de una prueba de navegador creaba un trabajo único con fecha propia, que V-329 ahora prohíbe.
+- Regresión (`/private/tmp/captura-s29`): build y lint 0; unitarias 603/603; navegador 6/6; `test:api` 59 grupos,
+  1 713 aprobadas, 0 fallidas, 5 omitidas, 3 `todo` (grupo `api` repetido tras la corrección: 1 441/1 441;
+  `lecturas` pasó en esta corrida).
+- Grupos aislados nuevos: `api_s29_cotejo` (modo de incorporación) y `api_s29_config_pendiente` (ajustes compartidos).
+- Decisiones para David: formato de `{lista}` en V-318 y decimales («1,100.00 → 1,150.00» frente a «1,100 → 1,150»);
+  separador del monto en el descuento del dentista; texto visible de la versión del concepto; origen del precio de
+  CA-099 («segmento (regla): …») frente a §10.15 («Segmento {nombre}: {regla}», «Precio especial»); si las pantallas
+  heredadas (Órdenes, impresión, Resumen) adoptan los tres nombres de fecha.

@@ -38,7 +38,7 @@ export default function HistoriaOrdenCaptura({orderId,contextId,refreshToken=nul
   <ol>{state.items.map(event=><li data-capture-instance={event.id} key={event.id}><h3>{event.title}</h3><p>{event.actor} · <time dateTime={event.at}>{fecha(event.at,state.zone)}</time></p>
    {event.detail&&<p data-capture-id="captura.historia-orden-captura.mensaje-02" data-capture-kind="mensaje" style={{whiteSpace:'pre-wrap'}}>{event.detail}</p>}
    {event.changes?.length>0&&<details><summary>Diferencias ({event.changes.length})</summary><ul>{event.changes.map((change,i)=><li data-capture-instance={`${event.id}-${i}`} key={`${event.id}-${i}`}><strong>{change.scope} · {change.field}</strong><p data-capture-id="captura.historia-orden-captura.mensaje-03" data-capture-kind="mensaje">Antes: {valor(change.before)}</p><p data-capture-id="captura.historia-orden-captura.mensaje-04" data-capture-kind="mensaje">Después: {valor(change.after)}</p></li>)}</ul></details>}
-   {event.commitments?.length>0&&<ul>{event.commitments.map(work=><li key={`${event.id}-${work.position}`}>Trabajo {work.position}: compromiso {work.committed_due_date}</li>)}</ul>}
+   {event.commitments?.length>0&&<ul>{event.commitments.map(work=><li key={`${event.id}-${work.position}`}>Trabajo {work.position}: fecha compromiso {work.committed_due_date??'Sin fecha'}</li>)}</ul>}
   </li>)}</ol>
   {state.cursor&&<button type="button" disabled={state.loading} onClick={()=>load(state.cursor)}>Ver eventos anteriores</button>}
   {state.cancelledQuotes.length>0&&<section data-capture-id="captura.historia-orden-captura.pantalla-02" aria-label="Cotizaciones históricas de la orden cancelada">

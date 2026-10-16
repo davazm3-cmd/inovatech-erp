@@ -58,10 +58,20 @@ export function validarCompromisoCaptura({hoy,received_date,propuesta,nueva,ante
 export function resolverFechasDeseadasCaptura({fecha_orden,trabajos}) {
   if(fecha_orden!=null)fechaCivilCaptura(fecha_orden);
   if(!Array.isArray(trabajos)||!trabajos.length)error('DATOS_INVALIDOS');
-  if(trabajos.length===1&&trabajos[0].requested_due_date!=null)error('CAMPO_NO_PERMITIDO');
+  if(trabajos.length===1&&trabajos[0].requested_due_date!=null)error('CAMPO_NO_PERMITIDO',400);
   return trabajos.map(w=>({work_id:w.id,requested_due_date:w.requested_due_date==null?fecha_orden??null:fechaCivilCaptura(w.requested_due_date)}));
 }
 export function fechaCompromisoOrdenCaptura(trabajos) {
   if(!Array.isArray(trabajos)||!trabajos.length||trabajos.some(w=>w.committed_due_date==null))error('COMPROMISO_REQUERIDO');
   return trabajos.map(w=>fechaCivilCaptura(w.committed_due_date)).sort().at(-1);
 }
+// SPEC R-121: tres fechas con nombre fijo; la que falta se dice «Sin fecha» (nunca «URGENTE»).
+export const ETIQUETAS_FECHAS_CAPTURA=Object.freeze({deseada:'Fecha deseada',recepcion:'Fecha de recepción',compromiso:'Fecha compromiso'});
+export const TEXTO_SIN_FECHA_CAPTURA='Sin fecha';
+export const VENTANA_FECHA_DESEADA_TRABAJO='Fecha deseada por trabajo';
+export const textoFechaCaptura=v=>v==null||v===''?TEXTO_SIN_FECHA_CAPTURA:String(v);
+// V-050 (422 FECHA_DESEADA_PASADA), V-328 (400 FORMATO_INVALIDO) y V-329 (400 CAMPO_NO_PERMITIDO): textos literales de la SPEC.
+export const mensajeFechaDeseadaPasada=fecha=>`La fecha deseada (${fecha}) ya pasó. Elija hoy o una fecha posterior.`;
+export const mensajeFechaConHora=nombre=>`La ${nombre} lleva solo el día, sin hora.`;
+export const MENSAJE_FECHA_TRABAJO_UNICO='La orden tiene un solo trabajo: su fecha deseada es la de la orden.';
+export const traeHoraFechaCaptura=v=>typeof v==='string'&&/^\d{4}-\d{2}-\d{2}[T ]\d/.test(v);

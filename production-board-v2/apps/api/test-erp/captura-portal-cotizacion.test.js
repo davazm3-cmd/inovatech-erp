@@ -38,6 +38,7 @@ test('R233 precio cambia y cuerpo cambia: rechazo atómico sin alta; referencia 
  const b=body(),p=await post(portal,preview,b);assert.equal(p.status,200,JSON.stringify(p.body));
  await owner.query("UPDATE price_list_items SET price=1150,revision=revision+1 WHERE laboratory_id=$1 AND price_list_id=$2 AND catalog_item_id=$3 AND price_key='unico'",[config.labId,list,item]);
  const rejected=await post(portal,create,{...b,quote_reference:p.body.quote_reference});assert.equal(rejected.status,409,JSON.stringify(rejected.body));assert.equal(rejected.body.code,'COTIZACION_CAMBIO');
+ assert.match(rejected.body.message,/^Los precios cambiaron desde que los vio: .*1,100\.00 → 1,150\.00.*\. Revíselos; al guardar, acepta los nuevos\.$/);
  assert.equal((await owner.query('SELECT count(*)::int n FROM order_header_versions WHERE laboratory_id=$1 AND patient_reference=$2',[config.labId,b.header.patient_reference])).rows[0].n,0);
  const fresh=await post(portal,preview,b);assert.equal(fresh.status,200,JSON.stringify(fresh.body));const changed=await post(portal,create,{...b,header:{...b.header,instructions:'Cambio clínico SINTÉTICO'},quote_reference:fresh.body.quote_reference});assert.equal(changed.status,409,JSON.stringify(changed.body));assert.equal(changed.body.code,'COTIZACION_CAMBIO');const saved=await post(portal,create,{...b,quote_reference:fresh.body.quote_reference});assert.equal(saved.status,201,JSON.stringify(saved.body));
  const q=(await owner.query('SELECT total::text FROM order_quotes WHERE laboratory_id=$1 AND order_id=$2',[config.labId,saved.body.order_id])).rows[0];assert.equal(q.total,fresh.body.quote.total);
@@ -72,7 +73,7 @@ test('CA116 aviso financiero: totales guardados, sólo economía vigente, replay
  await owner.query("UPDATE price_list_items SET price=1100,revision=revision+1 WHERE laboratory_id=$1 AND price_list_id=$2 AND catalog_item_id=$3 AND price_key='unico'",[config.labId,list,item]);
  const laboratory=randomUUID(),staff=randomUUID();
  await owner.query("INSERT INTO order_contexts(laboratory_id,id,user_id,kind,customer_id)VALUES($1,$2,$3,'lab_staff',$4),($1,$5,$6,'clinic_staff',$4)",[config.labId,laboratory,USERS.admin,customer,staff,USERS.recepcion]);
- for(const [context,grants]of[[laboratory,['orders.read','orders.create']],[staff,['orders.read','orders.economy.read']]])for(const grant of grants)await owner.query('INSERT INTO order_context_grants(laboratory_id,context_id,permission)VALUES($1,$2,$3)',[config.labId,context,grant]);
+ for(const [context,grants]of[[laboratory,['orders.read','orders.create']],[staff,['orders.read']]])for(const grant of grants)await owner.query('INSERT INTO order_context_grants(laboratory_id,context_id,permission)VALUES($1,$2,$3)',[config.labId,context,grant]);
  const b={...body(),sent_items:[{kind:'catalogo',item_code:'modelo123'}]},view=await post(portal,preview,b);assert.equal(view.status,200,JSON.stringify(view.body));
  const created=await post(portal,create,{...b,quote_reference:view.body.quote_reference});assert.equal(created.status,201,JSON.stringify(created.body));const id=created.body.order_id;
  const renewed=await post(portal,`${create}/${id}/cotizacion-portal/preview`,{context_id:ctx,expected_revision:created.body.revision});assert.equal(renewed.status,200,JSON.stringify(renewed.body));
@@ -85,6 +86,7 @@ test('CA116 aviso financiero: totales guardados, sólo economía vigente, replay
  const notices=(await owner.query("SELECT n.id,n.body,n.audience_user_id,m.context_id,m.requires_economy FROM notifications n JOIN capture_change_notice_contexts m ON(m.laboratory_id,m.notification_id)=(n.laboratory_id,n.id)WHERE n.laboratory_id=$1 AND n.entity_id=$2 AND n.kind='captura.cambio_clinica'",[config.labId,id])).rows.filter(row=>!priorNoticeIds.has(row.id));
  assert.equal(new Set(notices.map(n=>n.audience_user_id)).size,notices.length,'un aviso por usuario autorizado');
  const ownNotice=notices.find(n=>n.audience_user_id===USERS.logistica);assert.ok(ownNotice,'la clínica autora recibe su aviso');
+ assert.ok(!notices.some(n=>n.context_id===staff),'CA-116: el personal de la clínica no recibe el aviso');
  assert.ok(notices.every(n=>n.requires_economy===true),'cada aviso financiero exige permiso económico vigente');
  assert.match(ownNotice.body,/1,100\.00 → 1,150\.00/);assert.doesNotMatch(ownNotice.body,/Paciente|SINTÉTICO|aprobación pendiente/);
  let visible=await http.raw(portal,{url:'/api/v1/avisos?limit=100'});assert.equal(visible.status,200,JSON.stringify(visible.body));assert.ok(visible.body.items.some(n=>n.id===ownNotice.id));

@@ -68,7 +68,7 @@ async function fixture(db){
    await c.query('INSERT INTO works(laboratory_id,id,order_id,position) VALUES($1,$2,$3,1)',[LAB_ID,work,order]);
    await c.query(`INSERT INTO work_versions(laboratory_id,work_id,work_revision,catalog_item_id,catalog_item_version,
     quantity,unit,details_schema_version,details,urgent,description,instructions,requested_due_date)
-    VALUES($1,$2,1,$3,1,1,'conjunto','captura-colores-v1',$4::jsonb,true,$5,$6,'2030-01-01')`,
+    VALUES($1,$2,1,$3,1,1,'conjunto','captura-colores-v1',$4::jsonb,true,$5,$6,NULL)`,
     [LAB_ID,work,item,JSON.stringify({colors:{work:{other:'A2'}}}),
      `Descripción ${name} SINTÉTICA`,`Instrucción del trabajo ${name} SINTÉTICA`]);
    await c.query(`INSERT INTO work_lines(laboratory_id,order_id,header_revision,work_id,work_revision,line_no,
@@ -337,7 +337,7 @@ test('S2-A datos clínicos, archivos, notas, historia y chat: cada audiencia ve 
     const dentist=actor.page.getByRole('combobox',{name:/Dentista solicitante/});
     await dentist.locator(`option[value="${dentists[scope]}"]`).waitFor({state:'attached'});
     assert.equal(await dentist.inputValue(),dentists[scope],`${name}: dentista solicitante`);
-    assert.equal(await actor.page.getByLabel('Fecha deseada de la orden').inputValue(),'2030-01-01',
+    assert.equal(await actor.page.getByLabel('Fecha deseada',{exact:true}).inputValue(),'2030-01-01',
      `${name}: fecha deseada`);
     assert.equal(await actor.page.getByRole('checkbox',{name:'Urgente'}).first().isChecked(),true,`${name}: urgencia`);
     await actor.page.getByText('Prueba S2-A SINTÉTICA').first().waitFor();
@@ -422,7 +422,7 @@ test('S2-A datos clínicos, archivos, notas, historia y chat: cada audiencia ve 
      'Descripción clinic SINTÉTICA',`${role}: descripción del trabajo`);
     assert.equal(await actor.page.getByRole('combobox',{name:/Dentista solicitante/}).inputValue(),dentists.clinic,
      `${role}: solicitante`);
-    assert.equal(await actor.page.getByLabel('Fecha deseada de la orden').inputValue(),'2030-01-01',
+    assert.equal(await actor.page.getByLabel('Fecha deseada',{exact:true}).inputValue(),'2030-01-01',
      `${role}: fecha deseada`);
     assert.equal(await actor.page.getByRole('checkbox',{name:'Urgente'}).first().isChecked(),true,`${role}: urgencia`);
     await actor.page.getByText('Prueba S2-A SINTÉTICA').first().waitFor();

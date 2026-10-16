@@ -90,7 +90,7 @@ test('P2/P3 cuatro portales crean borrador con urgencia y fecha; sin create no h
   const body={contract_version:'2',context_id:contexts[kind],customer_id:source.customer_id,
    header:{patient_reference:marker,requesting_dentist_id:kind==='clinic_dentist'?(await owner.query('SELECT dentist_id FROM order_contexts WHERE laboratory_id=$1 AND id=$2',[lab,contexts[kind]])).rows[0].dentist_id:source.dentist_id,
     dentition:'adulta',received_at:null,requested_due_date:due,instructions:null},sent_items:[{kind:'catalogo',item_code:elementCode}],tooth_states:[],works:[{
-    client_work_key:randomUUID(),catalog_item_id:item,catalog_item_version:'1',quantity:'1',description:'Trabajo P3 SINTÉTICO',instructions:null,urgent:true,requested_due_date:due,
+    client_work_key:randomUUID(),catalog_item_id:item,catalog_item_version:'1',quantity:'1',description:'Trabajo P3 SINTÉTICO',instructions:null,urgent:true,requested_due_date:null,
     lines:[{line_no:1,line_key:randomUUID(),catalog_item_id:item,catalog_item_version:'1',restoration_kind:'definitiva',arch:'superior',teeth:[{tooth:11,role:'unidad'}],connectors:[]}]}]};
   const path='/api/v1/captura/ordenes',count=()=>owner.query('SELECT count(*)::int AS n FROM order_header_versions WHERE laboratory_id=$1 AND patient_reference=$2',[lab,marker]).then(r=>r.rows[0].n);
   await owner.query("DELETE FROM order_context_grants WHERE laboratory_id=$1 AND context_id=$2 AND permission='orders.create'",[lab,contexts[kind]]);
@@ -104,7 +104,7 @@ test('P2/P3 cuatro portales crean borrador con urgencia y fecha; sin create no h
   assert.equal(saved.status,201,`${kind}: ${JSON.stringify(saved.body)}`);assert.equal(await count(),1);
   drafts[kind]={id:saved.body.order_id,body,saved:saved.body};
   const dto=await read(kind,saved.body.order_id);assert.equal(dto.status,200,JSON.stringify(dto.body));assert.equal(dto.body.cycle.review_status,'borrador');
-  assert.equal(dto.body.header.requested_due_date,due);assert.equal(dto.body.works[0].requested_due_date,due);assert.equal(dto.body.works[0].urgent,true);
+  assert.equal(dto.body.header.requested_due_date,due);assert.equal(dto.body.works[0].requested_due_date,null);assert.equal(dto.body.works[0].urgent,true);
   const work=(await owner.query(`SELECT v.urgent_marked_by,wa.urgency_pct FROM works w JOIN work_versions v ON(v.laboratory_id,v.work_id,v.work_revision)=(w.laboratory_id,w.id,w.work_revision)
    LEFT JOIN work_admin wa ON(wa.laboratory_id,wa.work_id)=(w.laboratory_id,w.id) WHERE w.laboratory_id=$1 AND w.order_id=$2`,[lab,saved.body.order_id])).rows[0];
   assert.equal(work.urgent_marked_by,USERS.admin);assert.equal(work.urgency_pct,null);

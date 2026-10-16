@@ -1317,3 +1317,7 @@ por dependencia) con línea base nueva.
 ### Cierre S28 · 2026-10-15
 Ver PLAN-CIERRE «Cierre de S28». Regresión en `/private/tmp/captura-s28`. Siguiente: S29 (CA-106 en adelante) con línea
 base nueva.
+
+### Cierre S29 · 2026-10-15
+Ver PLAN-CIERRE «Cierre de S29». Regresión en `/private/tmp/captura-s29`. Siguiente: S30 (siguientes filas pendientes
+de la matriz) con línea base nueva.

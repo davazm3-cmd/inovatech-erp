@@ -29,7 +29,7 @@ test('CA-090: la línea dice concepto (incluye material), dientes, unidad, canti
  assert.match(out,/<td>lista<\/td>/);
  assert.match(out,/<td>\$900\.00<\/td>/);
  assert.match(out,/Subtotal: \$900\.00/);
- assert.match(out,/Urgencia 30 % sobre \$900\.00: \$270\.00/);
+ assert.match(out,/Urgencia 30 % sobre \$900\.00 = \$270\.00/);
  assert.match(out,/Total: \$1,170\.00/);
  assert.doesNotMatch(out,/Descuento del dentista/);
 });
