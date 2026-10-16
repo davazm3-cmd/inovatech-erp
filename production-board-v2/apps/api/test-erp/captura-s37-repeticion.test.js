@@ -138,7 +138,7 @@ test('CA-204: archivos y escaneo por referencia, fecha deseada nueva, compromiso
  assert.equal(await contar('SELECT count(*)::int n FROM order_scan_links WHERE laboratory_id=$1 AND order_id=$2',[f.id]),1);
  const despues=await totalOrdenes();
  const ajeno=await repetir(f,{reason:REASONS.completo,dentistId:dentistOther});
- assert.ok([403,422].includes(ajeno.status),`V-043 rechaza al dentista de otro cliente: ${ajeno.status} ${JSON.stringify(ajeno.body)}`);assert.equal(await totalOrdenes(),despues);assert.equal(despues,antes+1);
+ assert.equal(ajeno.status,422,`V-043 [L] rechaza al dentista de otro cliente: ${JSON.stringify(ajeno.body)}`);assert.equal(ajeno.body.code,'DENTISTA_NO_VINCULADO');assert.match(ajeno.body.message,/^S37-T6 Dentista SINTÉTICO no está vinculado a .+ o está inactivo\. Elija otro dentista o revise el vínculo en Dentistas\.$/);assert.equal(await totalOrdenes(),despues);assert.equal(despues,antes+1);
 });
 
 test('CA-205/V-351/V-352: repetir antes de entregar o una orden cancelada da 409 TRANSICION_INVALIDA',async()=>{

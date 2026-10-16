@@ -119,6 +119,10 @@ export async function autorizarActorCaptura(db,config,auth,{context_id,customer_
  const link=(await db.query(`SELECT * FROM customer_dentists WHERE laboratory_id=$1 AND customer_id=$2 AND dentist_id=$3 AND active ${lock?'FOR SHARE':''}`,[auth.laboratory_id,customer_id,requesting_dentist_id])).rows[0];
  const dentist=(await db.query(`SELECT * FROM dentists WHERE laboratory_id=$1 AND id=$2 AND active ${lock?'FOR SHARE':''}`,[auth.laboratory_id,requesting_dentist_id])).rows[0];
  const model=dentist?{...dentist,customer_branch_id:link?.customer_branch_id}:null;
+ if(ctx.kind==='lab_staff'&&(!link||!model)){ // V-043 [L]: el laboratorio recibe el motivo; la clínica sigue en 403.
+  const nombre=dentist?.display_name??(await db.query('SELECT display_name FROM dentists WHERE laboratory_id=$1 AND id=$2',[auth.laboratory_id,requesting_dentist_id])).rows[0]?.display_name??'El dentista';
+  throw new ApiError(422,'DENTISTA_NO_VINCULADO',`${nombre} no está vinculado a ${customer.display_name} o está inactivo. Elija otro dentista o revise el vínculo en Dentistas.`);
+ }
  if(!link||!model||!authorizeCaptureReferences(ctx,{customer:{...customer,dentist_ids:[requesting_dentist_id]},dentist:model}).allowed||!dentroAlcancePersonal(ctx,requesting_dentist_id,link.customer_branch_id))throw new ApiError(403,'NO_AUTORIZADO');
  const n=Number((await db.query('SELECT count(*) AS n FROM customer_dentists WHERE laboratory_id=$1 AND dentist_id=$2 AND active',[auth.laboratory_id,requesting_dentist_id])).rows[0].n);
  if(n!==1)rechazoCaptura(409,'VINCULO_MULTIPLE','El dentista tiene más de un cliente activo; el laboratorio debe dejar uno solo.');

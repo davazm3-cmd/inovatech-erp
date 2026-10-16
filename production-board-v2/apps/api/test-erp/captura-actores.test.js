@@ -56,7 +56,7 @@ test('CA027: permiso de creación sin recepción explícita no captura; recepci�
  const granted=await autorizarActorCaptura(owner,config,auth,selected);
  assert.equal(granted.customer.id,newCustomer);
  assert.equal(granted.context.capture_duty,'reception');
- await assert.rejects(autorizarActorCaptura(owner,config,auth,{...selected,requesting_dentist_id:dentist}),e=>e.status===403&&e.code==='NO_AUTORIZADO');
+ await assert.rejects(autorizarActorCaptura(owner,config,auth,{...selected,requesting_dentist_id:dentist}),e=>e.status===422&&e.code==='DENTISTA_NO_VINCULADO'&&/ no está vinculado a Cliente nuevo CA027 SINTÉTICO o está inactivo\. Elija otro dentista o revise el vínculo en Dentistas\.$/.test(e.message));
  await owner.query('UPDATE customers SET active=false WHERE laboratory_id=$1 AND id=$2',[config.labId,newCustomer]);
  await assert.rejects(autorizarActorCaptura(owner,config,auth,selected),e=>e.status===403&&e.code==='NO_AUTORIZADO');
 });
