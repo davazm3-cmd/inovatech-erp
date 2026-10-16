@@ -4,7 +4,7 @@ import {exigirElementoCaptura} from './captura-elementos.js';
 import {randomUUID} from 'node:crypto';
 import {ApiError} from '../security.js';
 import {requireAny,requireSettings,labToday,audit,labScope} from '../comun.js';
-import {textoPreciosFaltantes} from '../../../../shared/captura-textos-cotizacion.mjs';
+import {textoPreciosFaltantes,textoUrgenciaSinPorcentaje} from '../../../../shared/captura-textos-cotizacion.mjs';
 import {customerContext} from '../customer-access.js';
 import {leerOrdenCaptura} from './captura-ordenes.js';
 import {comprobarVigenciaCotizacionCaptura} from './captura-cotizacion-registro.js';
@@ -44,9 +44,14 @@ export async function comprobarAceptacionCaptura(c,config,auth,{dto,contextId,qu
  if(reconciliationKey!==null)await exigirSolicitudesCompatiblesActualizacion(c,config,auth,{orderId:dto.order_id,contextId,revision:dto.revision,key:reconciliationKey});
  else await exigirSinSolicitudesCambioCaptura(c,config,dto.order_id);
  const missing=[],add=(code,message)=>missing.push({code,message}),today=await labToday(c,config);
+ const conPct=new Set((await c.query('SELECT work_id FROM work_admin WHERE laboratory_id=$1 AND work_id=ANY($2::uuid[]) AND urgency_pct IS NOT NULL',[config.labId,dto.works.map(w=>w.work_id)])).rows.map(r=>r.work_id));
+ const urgentes=dto.works.filter(w=>w.urgent&&!conPct.has(w.work_id)).map(w=>w.work_id);
  const quote=await comprobarVigenciaCotizacionCaptura(c,config,{orderId:dto.order_id,quoteRevision,complete:true}).catch(e=>{
-  if(e.code==='ACEPTACION_INCOMPLETA'){return preciosPendientesV080(c,config,auth,{orderId:dto.order_id,quoteRevision}).then(texto=>{add(e.code,texto??e.message);return null;});}
+  if(e.code==='ACEPTACION_INCOMPLETA'){return preciosPendientesV080(c,config,auth,{orderId:dto.order_id,quoteRevision}).then(texto=>{
+   // R-130 (V-087): los % de urgencia faltantes se nombran aparte; el texto genérico solo sale si hay otra causa.
+   if(texto||!urgentes.length)add(e.code,texto??e.message);return null;});}
   if(['COTIZACION_DESACTUALIZADA','NO_ENCONTRADO'].includes(e.code)){add(e.code==='NO_ENCONTRADO'?'PRECIOS_PENDIENTES':e.code,e.message);return null;}throw e;});
+ for(const [i,w] of dto.works.entries())if(urgentes.includes(w.work_id))add('URGENCIA_SIN_PORCENTAJE',textoUrgenciaSinPorcentaje({n:i+1}));
  const pointer=(await c.query('SELECT current_quote_revision::text FROM order_admin WHERE laboratory_id=$1 AND order_id=$2',[config.labId,dto.order_id])).rows[0];
  if(pointer.current_quote_revision!==quoteRevision)add('COTIZACION_DESACTUALIZADA','La cotización revisada no es la cotización actual.');
  if(!(await c.query('SELECT 1 FROM customer_dentists cd JOIN dentists d ON(d.laboratory_id,d.id)=(cd.laboratory_id,cd.dentist_id) WHERE cd.laboratory_id=$1 AND cd.customer_id=$2 AND cd.dentist_id=$3 AND cd.active AND d.active',[config.labId,dto.customer_id,dto.header.requesting_dentist_id])).rowCount)add('DENTISTA_NO_ACTIVO','El dentista debe seguir vinculado y activo.');
@@ -80,8 +85,8 @@ export async function comprobarAceptacionCaptura(c,config,auth,{dto,contextId,qu
   dto.works.map(w=>({work_id:w.work_id,proposed_due_date:null,proposal_base_date:null,proposal_business_days:null,proposal_item_id:null,proposal_item_version:null,proposal_calendar_revision:null}));
  const motives=(await c.query("SELECT code,label FROM capture_system_reasons WHERE kind='fecha_compromiso'")).rows;
  const receivedDate=proposals[0]?.proposal_base_date??null,dates=[];
- for(const work of dto.works){const entry=supplied.get(work.work_id),proposal=proposals.find(p=>p.work_id===work.work_id);if(!entry)continue;
-  try{const valid=validarCompromisoCaptura({hoy:today,received_date:receivedDate,propuesta:proposal.proposed_due_date,nueva:entry.committed_due_date,motivo:entry.reason_code?{code:entry.reason_code,text:entry.reason}:null,motivos:motives.map(m=>m.code)});
+ for(const [workIndex2,work] of dto.works.entries()){const entry=supplied.get(work.work_id),proposal=proposals.find(p=>p.work_id===work.work_id);if(!entry)continue;
+  try{const valid=validarCompromisoCaptura({hoy:today,received_date:receivedDate,propuesta:proposal.proposed_due_date,nueva:entry.committed_due_date,motivo:entry.reason_code?{code:entry.reason_code,text:entry.reason}:null,motivos:motives.map(m=>m.code),contexto:{n:workIndex2+1,dias:proposal.proposal_business_days,concepto:proposal.proposal_item_name}});
    const requested=work.requested_due_date??dto.header.requested_due_date??null;
    if(requested&&entry.requested_due_date_response!==(requested===valid.fecha?'aceptada':'contrapropuesta')||!requested&&entry.requested_due_date_response!==null)add('FECHA_DESEADA_RESPUESTA_INVALIDA','Confirme la respuesta a la fecha deseada del trabajo.');
    dates.push({...proposal,...valid,work_id:work.work_id,work_revision:work.work_revision,requested_due_date:requested,requested_due_date_response:entry.requested_due_date_response,reason_label:motives.find(m=>m.code===valid.motivo?.code)?.label??null});
@@ -98,7 +103,7 @@ export async function comprobarAceptacionCaptura(c,config,auth,{dto,contextId,qu
   AND NOT ${porDecidir('$1','ch.order_id','ch.id')} LIMIT 1`,[config.labId,dto.customer_id,today])).rowCount)add('CLIENTE_CON_VENCIDO','La política de crédito bloquea aceptar.');
  const duplicate=await comprobarDuplicadosCaptura(c,config,auth,{orderId:dto.order_id,contextId});
  if(duplicate){const error=new ApiError(duplicate.status,duplicate.code);error.duplicate=duplicate.details;error.duplicateRejection=duplicate.rejection;throw error;}
- if(missing.length){const error=new ApiError(409,'ACEPTACION_INCOMPLETA','Falta completar los requisitos de aceptación.');error.acceptance_errors=missing;throw error;}
+ if(missing.length){const error=new ApiError(409,'ACEPTACION_INCOMPLETA','Falta completar los requisitos de aceptación.');error.acceptance_errors=missing;if(missing.some(m=>m.code==='URGENCIA_SIN_PORCENTAJE'))error.subcode='URGENCIA_SIN_PORCENTAJE';throw error;}
  return {quote,dates};
 }
 export async function aceptarPedidoCaptura(c,config,{auth,key,orderId,body}){

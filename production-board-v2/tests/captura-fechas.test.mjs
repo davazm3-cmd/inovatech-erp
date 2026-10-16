@@ -27,7 +27,7 @@ test('R124: calendario sin semana recurrente usa solo aperturas declaradas',()=>
 test('R127: compromiso nunca pasado/antesrecepción, distinto requieremotivo',()=>{
  const i={hoy:'2026-09-10',received_date:'2026-09-19',propuesta:'2026-09-29',nueva:'2026-09-14',motivos:['urgencia','otro']};
  assert.throws(()=>validarCompromisoCaptura(i),e=>e.code==='COMPROMISO_ANTES_DE_RECEPCION');
- i.nueva='2026-09-20';assert.throws(()=>validarCompromisoCaptura(i),e=>e.code==='MOTIVO_REQUERIDO');
+ i.nueva='2026-09-20';assert.throws(()=>validarCompromisoCaptura(i),e=>e.code==='AVISO_SIN_MOTIVO');
  i.motivo={code:'urgencia'};assert.equal(validarCompromisoCaptura(i).fecha,'2026-09-20');
 });
 test('R236: motivo lista/otro/texto500, no inventar motivos propuestos[I]',()=>{

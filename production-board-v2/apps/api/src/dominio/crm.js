@@ -44,7 +44,7 @@ export const foldText = s => String(s).normalize('NFD').replace(/[̀-ͯ]/g, '').
 // ── Consultas derivadas ───────────────────────────────────────────────────────────────────────────────────────
 // Órdenes con estado general DERIVADO (mismo criterio que el tablero), sin importes ni detalle clínico. $1 = laboratorio.
 export const ORDENES_SQL = `SELECT o.id AS order_id,o.customer_id,h.requesting_dentist_id AS dentist_id,o.submitted_at,oa.folio,oa.delivered_at,
-  oa.committed_due_date,oa.review_status,${ESTADO_GENERAL_SQL} AS estado_general
+  oa.committed_due_date,o.capture_schema,oa.review_status,${ESTADO_GENERAL_SQL} AS estado_general
  FROM orders o JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(o.laboratory_id,o.id)
  JOIN order_header_versions h ON (h.laboratory_id,h.order_id,h.header_revision)=(o.laboratory_id,o.id,o.header_revision)
  ${UNIDADES_LATERAL}

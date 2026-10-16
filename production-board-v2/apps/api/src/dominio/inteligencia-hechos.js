@@ -102,7 +102,7 @@ const HECHOS = {
   'produccion.ciclo_promedio': (c, ctx, w) => ordenesEntregadas(c, ctx, w),
   'produccion.up_producidas': async (c, ctx, w) => ({modulo: 'Producción', columnas: [col('unidad', 'UP'), col('folio', 'Orden'), col('linea', 'Línea'), col('llegada_at', 'Llegó a Calidad', 'instante')],
     filas: await filas(c, `SELECT pu.code AS unidad,oa.folio,pl.label AS linea,${isoText('f.t')} AS llegada_at FROM ${PRIMERA_CALIDAD_SQL}
-      JOIN production_units pu ON (pu.laboratory_id,pu.id)=($1,f.unit_id) JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(pu.laboratory_id,pu.order_id)
+      JOIN production_units pu ON (pu.laboratory_id,pu.id)=($1,f.unit_id) JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(pu.laboratory_id,pu.order_id) JOIN orders o ON (o.laboratory_id,o.id)=(pu.laboratory_id,pu.order_id) LEFT JOIN work_admin wa ON (wa.laboratory_id,wa.work_id)=(pu.laboratory_id,pu.work_id)
       JOIN production_lines pl ON (pl.laboratory_id,pl.id)=(pu.laboratory_id,pu.line_id) WHERE f.t>=$2::timestamptz AND f.t<$3::timestamptz ORDER BY f.t DESC LIMIT ${TOPE}`, [ctx.lab, w.ini, w.fin])}),
   'produccion.up_liberadas': async (c, ctx, w) => ({modulo: 'Calidad', columnas: [col('unidad', 'UP'), col('folio', 'Orden'), col('intento', 'Intento', 'numero'), col('liberada_at', 'Liberada', 'instante')],
     filas: await filas(c, `SELECT DISTINCT ON (qi.unit_id) pu.code AS unidad,oa.folio,qi.attempt AS intento,${isoText('qi.at')} AS liberada_at
@@ -222,10 +222,10 @@ const HECHOS = {
   'inventario.caducados': (c, ctx) => lotes(c, ctx, 'caducados'),
   'inventario.ot_consumo_pendiente': async (c, ctx) => ({modulo: 'Inventarios', columnas: [col('folio', 'Orden'), col('pendientes', 'Reservas por surtir', 'numero'),
     col('faltantes', 'Faltantes', 'numero'), col('compromiso', 'Compromiso', 'fecha')],
-  filas: await filas(c, `SELECT oa.folio,count(*)::int AS pendientes,count(*) FILTER (WHERE sr.status='faltante')::int AS faltantes,oa.committed_due_date::text AS compromiso
+  filas: await filas(c, `SELECT oa.folio,count(*)::int AS pendientes,count(*) FILTER (WHERE sr.status='faltante')::int AS faltantes,(CASE WHEN o.capture_schema='captura-v1' THEN wa.committed_due_date ELSE oa.committed_due_date END)::text AS compromiso
     FROM stock_reservations sr JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(sr.laboratory_id,sr.order_id)
-    WHERE sr.laboratory_id=$1 AND sr.status IN ('reservada','faltante') AND oa.delivered_at IS NULL GROUP BY oa.folio,oa.committed_due_date
-    ORDER BY oa.committed_due_date NULLS LAST,oa.folio LIMIT ${TOPE}`, [ctx.lab])}),
+    WHERE sr.laboratory_id=$1 AND sr.status IN ('reservada','faltante') AND oa.delivered_at IS NULL GROUP BY oa.folio,(CASE WHEN o.capture_schema='captura-v1' THEN wa.committed_due_date ELSE oa.committed_due_date END)
+    ORDER BY (CASE WHEN o.capture_schema='captura-v1' THEN wa.committed_due_date ELSE oa.committed_due_date END) NULLS LAST,oa.folio LIMIT ${TOPE}`, [ctx.lab])}),
   'inventario.faltantes': async (c, ctx) => ({modulo: 'Inventarios', columnas: [col('folio', 'Orden'), col('sku', 'SKU'), col('material', 'Material'), col('pendiente', 'Pendiente', 'numero'), col('unidad', 'Unidad')],
     filas: await filas(c, `SELECT oa.folio,sk.code AS sku,sk.display_name AS material,(sr.quantity-sr.fulfilled)::text AS pendiente,sr.unit AS unidad
       FROM stock_reservations sr JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(sr.laboratory_id,sr.order_id) JOIN skus sk ON (sk.laboratory_id,sk.id)=(sr.laboratory_id,sr.sku_id)
@@ -238,10 +238,10 @@ const HECHOS = {
     WHERE d.laboratory_id=$1 AND d.delivered_at>=$2::timestamptz AND d.delivered_at<$3::timestamptz ORDER BY d.delivered_at DESC LIMIT ${TOPE}`, [ctx.lab, w.ini, w.fin])}),
   'logistica.entregas_a_tiempo': async (c, ctx, w) => ({modulo: 'Órdenes', columnas: [col('unidad', 'UP'), col('folio', 'Orden'), col('entregada_at', 'Entregada', 'instante'),
     col('compromiso', 'Compromiso', 'fecha'), col('a_tiempo', 'A tiempo')],
-  filas: await filas(c, `SELECT pu.code AS unidad,oa.folio,${isoText('pu.delivered_at')} AS entregada_at,oa.committed_due_date::text AS compromiso,
-      CASE WHEN (pu.delivered_at AT TIME ZONE $4)::date<=oa.committed_due_date THEN 'Sí' ELSE 'No' END AS a_tiempo
+  filas: await filas(c, `SELECT pu.code AS unidad,oa.folio,${isoText('pu.delivered_at')} AS entregada_at,(CASE WHEN o.capture_schema='captura-v1' THEN wa.committed_due_date ELSE oa.committed_due_date END)::text AS compromiso,
+      CASE WHEN (pu.delivered_at AT TIME ZONE $4)::date<=(CASE WHEN o.capture_schema='captura-v1' THEN wa.committed_due_date ELSE oa.committed_due_date END) THEN 'Sí' ELSE 'No' END AS a_tiempo
     FROM production_units pu JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(pu.laboratory_id,pu.order_id)
-    WHERE pu.laboratory_id=$1 AND pu.delivered_at>=$2::timestamptz AND pu.delivered_at<$3::timestamptz AND oa.committed_due_date IS NOT NULL ORDER BY pu.delivered_at DESC LIMIT ${TOPE}`,
+    WHERE pu.laboratory_id=$1 AND pu.delivered_at>=$2::timestamptz AND pu.delivered_at<$3::timestamptz AND (CASE WHEN o.capture_schema='captura-v1' THEN wa.committed_due_date ELSE oa.committed_due_date END) IS NOT NULL ORDER BY pu.delivered_at DESC LIMIT ${TOPE}`,
   [ctx.lab, w.ini, w.fin, ctx.tz])}),
   // Coberturas y fuentes sin la conciliación completa de Inventarios (solo la necesitan conflictos y brechas; H-09).
   'salud.cobertura_global': async (c, ctx) => {

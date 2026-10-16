@@ -2,7 +2,8 @@ import {ApiError} from '../security.js';
 import {labScope,audit,guarded} from '../comun.js';
 import {autorizarCotizacionCaptura,construirEntradaCotizacionCaptura} from './captura-cotizacion-registro.js';
 import {cotizarCaptura} from './captura-cotizacion.js';
-const fail=(code,status=422)=>{throw new ApiError(status,code);};
+import {textoDescuentoSinMotivo,textoMotivoFueraDeLista,textoOtroSinTexto,textoUrgenciaNoMarcada} from '../../../../shared/captura-textos-cotizacion.mjs';
+const fail=(code,status=422,message=code)=>{throw new ApiError(status,code,message);};
 export function permisosComerciales(auth){
  if(!labScope(auth,'ordenes.revisar')||!(labScope(auth,'ordenes.economia')||labScope(auth,'finanzas.leer')))fail('NO_AUTORIZADO',403);
 }
@@ -26,9 +27,13 @@ export async function guardarComercial(c,config,{auth,key,orderId,contextId,body
  const oldIdentity=previous?.identity??entry.descuento_heredado?.objetivo;
  if(oldIdentity&&['id','concepto_id','material_id','celda_id'].some(k=>(oldIdentity[k]??null)!==(entry[k]??null)))discount=null;
  if(body.action==='descuento'){
+  // R-236 (V-324 a V-326): el código sale de la lista del sistema; el texto es opcional salvo con «Otro».
+  const text=body.reason?.trim()||null;
+  if(!body.reason_code)fail('MOTIVO_REQUERIDO',422,textoDescuentoSinMotivo({concepto:metadata.display_name??'la línea'}));
   const motif=(await c.query("SELECT code,label FROM capture_system_reasons WHERE kind='descuento' AND code=$1",[body.reason_code])).rows[0];
-  if(!motif)fail('MOTIVO_INVALIDO');if(motif.code==='otro'&&!body.reason?.trim())fail('MOTIVO_REQUERIDO');
-  discount={pct:body.pct,monto:body.amount,motivo_codigo:motif.code,motivo_etiqueta:motif.label,motivo:body.reason??motif.label,
+  if(!motif)fail('MOTIVO_FUERA_DE_LISTA',422,textoMotivoFueraDeLista());
+  if(motif.code==='otro'&&!text)fail('MOTIVO_REQUERIDO',422,textoOtroSinTexto());
+  discount={pct:body.pct,monto:body.amount,motivo_codigo:motif.code,motivo_etiqueta:motif.label,motivo:text,
    actor_id:auth.user_id,registrado_en:new Date().toISOString()};
  }else if(body.action==='retirar_descuento')discount=null;
  else if(body.action==='ajuste'){
@@ -49,6 +54,10 @@ export async function guardarComercial(c,config,{auth,key,orderId,contextId,body
 }
 export async function guardarUrgencia(c,config,{auth,key,orderId,contextId,body}){
  permisosComerciales(auth);await autorizarCotizacionCaptura(c,config,auth,{orderId,contextId,write:true});
+ // R-130 (V-088): un % en un trabajo que no es urgente se rechaza con el número del trabajo, antes de escribir.
+ const built=await construirEntradaCotizacionCaptura(c,config,orderId);
+ const idx=built.input.trabajos.findIndex(w=>w.id===body.work_id);
+ if(idx>=0&&!built.input.trabajos[idx].urgente)fail('URGENCIA_NO_MARCADA',422,textoUrgenciaNoMarcada({n:idx+1}));
  const result=await guarded(errors,()=>c.query('SELECT capture_guardar_urgencia($1,$2,$3,$4,$5,$6,$7::numeric,$8)::text AS revision',
   [config.labId,auth.user_id,key,orderId,body.work_id,body.expected_revision,body.pct,body.reason]));
  const change=(await c.query('SELECT previous_pct::text,new_pct::text FROM capture_urgency_changes WHERE laboratory_id=$1 AND operation_id=$2 AND work_id=$3',[config.labId,key,body.work_id])).rows[0];

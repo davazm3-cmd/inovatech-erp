@@ -159,6 +159,12 @@ export async function guardarOrdenCaptura(c,config,{auth,key,body,orderId=null,s
   else await c.query('INSERT INTO works(laboratory_id,id,order_id,position)VALUES($1,$2,$3,$4)',[config.labId,m.work_id,id,++nextPosition]);
   await c.query(`INSERT INTO work_versions(laboratory_id,work_id,work_revision,catalog_item_id,catalog_item_version,description,quantity,unit,instructions,details_schema_version,details,urgent,urgent_marked_by,requested_due_date)
    VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11::jsonb,$12,$13,$14)`,[config.labId,m.work_id,m.work_revision,w.catalog_item_id,w.catalog_item_version,w.description,w.quantity,item.unit,w.instructions,item.details_schema_version,JSON.stringify(w.details),w.urgent,urgentMarkedBy,w.requested_due_date]);
+  if(previous?.urgent===true&&!w.urgent){
+   // R-130 / CA-130: al quitar la urgencia el % se vacía (la cotización nueva sale sin él) y la auditoría conserva el anterior.
+   const cleared=(await c.query('SELECT capture_vaciar_urgencia_trabajo($1,$2,$3,$4,$5) AS pct',[config.labId,auth.user_id,key,id,m.work_id])).rows[0].pct;
+   if(cleared!==null)await audit(c,config,{actor:auth.user_id,operation:key,module:'ordenes',entity:'trabajo',entityId:m.work_id,action:'urgencia_porcentaje_modificado',
+    data:{order_id:id,pct:null,antes:{pct:cleared},despues:{pct:null},motivo:'urgencia_retirada'}});
+  }
  }
  await persistirOdontograma(c,config,{orderId:id,headerRevision:head,captura,skipWorkIds:edicionEnviada?new Set(mapping.filter(m=>existing?.works.some(old=>old.work_id===m.work_id&&old.work_revision===m.work_revision)).map(m=>m.work_id)):new Set()});
  const clinicalReport=await persistirReporteClinicoCaptura(c,config,{orderId:id,headerRevision:head,auth,key,contextId:body.context_id,captura,mapping,report:reporteClinicoCaptura(validation,deductions),motivos:reasons});

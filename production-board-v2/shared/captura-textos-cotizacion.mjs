@@ -52,3 +52,22 @@ export const textoDescuentoSinMotivo = ({ concepto }) => `Elija el motivo del de
 export function textoDescuentoSeQuitara({ linea, que }) {
   return `El descuento de ${linea} se quitará porque cambió ${Array.isArray(que) ? que.join(' y ') : que}.`;
 }
+
+// V-325 · 422 MOTIVO_FUERA_DE_LISTA: el código no está en la lista del sistema (descuento por línea o fecha compromiso).
+export const textoMotivoFueraDeLista = () => 'Ese motivo no está en la lista. Elija uno de la lista o «Otro».';
+
+// V-326 · 422 MOTIVO_REQUERIDO: «Otro» sin texto (descuento por línea o fecha compromiso).
+export const textoOtroSinTexto = () => 'Eligió «Otro»: escriba el motivo (hasta 500 caracteres).';
+
+// V-087 · 409 ACEPTACION_INCOMPLETA › URGENCIA_SIN_PORCENTAJE. `n` es el número del trabajo en la orden.
+export const textoUrgenciaSinPorcentaje = ({ n }) =>
+  `El trabajo ${n} es urgente y no tiene % de recargo. Escriba el % de este trabajo; no hay un % por defecto.`;
+
+// V-088 · 422 URGENCIA_NO_MARCADA.
+export const textoUrgenciaNoMarcada = ({ n }) => `El trabajo ${n} no está marcado como urgente; no lleva recargo.`;
+
+// V-089 · 400 FORMATO_INVALIDO.
+export const textoPorcentajeUrgenciaInvalido = () => 'El % de recargo va de 0 a 100, con hasta 2 decimales.';
+
+// V-320 [L] · aviso antes de guardar: quitar la urgencia de un trabajo que ya tiene % quita su recargo. `pct` en texto decimal.
+export const textoQuitarUrgencia = ({ n, pct }) => `Al quitar la urgencia del trabajo ${n} se quita su recargo de ${pct} %.`;

@@ -132,7 +132,7 @@ test('AUD-47: el único aviso que escribe la base es el de cuarentena del destaj
     const sql = await readFile(join(dir, f), 'utf8');
     for (const m of sql.matchAll(/INSERT INTO public\.notifications\b[\s\S]*?;/g)) conAvisos.push({f, sql: m[0]});
   }
-  assert.deepEqual(conAvisos.map(x => x.f), ['025_destajo.sql'], 'migraciones que escriben avisos (una nueva exige declararla en el catálogo y aquí)');
+  assert.deepEqual(conAvisos.map(x => x.f), ['025_destajo.sql', '173_captura_destajo_urgencia_trabajo.sql'], 'migraciones que escriben avisos (173 redefine la función de 025 con el mismo aviso) (una nueva exige declararla en el catálogo y aquí)');
   const [{sql}] = conAvisos;
   assert.match(sql, /'destajo\.cuarentena'/);
   assert.match(sql, /'destajo\.registrar'\s*\n?\s*WHERE NOT EXISTS\(SELECT 1 FROM public\.notification_rules r WHERE r\.laboratory_id=NEW\.laboratory_id AND r\.kind='destajo\.cuarentena' AND NOT r\.panel\)/);

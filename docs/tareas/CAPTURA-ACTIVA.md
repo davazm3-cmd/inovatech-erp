@@ -1321,3 +1321,7 @@ base nueva.
 ### Cierre S29 · 2026-10-15
 Ver PLAN-CIERRE «Cierre de S29». Regresión en `/private/tmp/captura-s29`. Siguiente: S30 (siguientes filas pendientes
 de la matriz) con línea base nueva.
+
+### Cierre S30 · 2026-10-15
+Ver PLAN-CIERRE «Cierre de S30». Regresión en `/private/tmp/captura-s30`. Siguiente: S31 (§11.7 elementos y pruebas,
+CA-132 en adelante) con línea base nueva.

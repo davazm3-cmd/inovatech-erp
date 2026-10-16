@@ -1026,11 +1026,11 @@ export async function existenciasPorAlmacen(c, ctx) {
 }
 
 // ── Logística (fase 1: entregas registradas y cumplimiento de la fecha compromiso) ───────────────
-const A_TIEMPO_SQL = `SELECT %S count(*) FILTER (WHERE pu.delivered_at>=$2::timestamptz AND pu.delivered_at<$3::timestamptz AND oa.committed_due_date IS NOT NULL)::int AS n,
-  count(*) FILTER (WHERE pu.delivered_at>=$2::timestamptz AND pu.delivered_at<$3::timestamptz AND (pu.delivered_at AT TIME ZONE $6)::date<=oa.committed_due_date)::int AS ok,
-  count(*) FILTER (WHERE pu.delivered_at>=$4::timestamptz AND pu.delivered_at<$5::timestamptz AND oa.committed_due_date IS NOT NULL)::int AS pn,
-  count(*) FILTER (WHERE pu.delivered_at>=$4::timestamptz AND pu.delivered_at<$5::timestamptz AND (pu.delivered_at AT TIME ZONE $6)::date<=oa.committed_due_date)::int AS pok
-  FROM production_units pu JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(pu.laboratory_id,pu.order_id) LEFT JOIN sites si ON (si.laboratory_id,si.id)=(oa.laboratory_id,oa.site_id)
+const A_TIEMPO_SQL = `SELECT %S count(*) FILTER (WHERE pu.delivered_at>=$2::timestamptz AND pu.delivered_at<$3::timestamptz AND (CASE WHEN o.capture_schema='captura-v1' THEN wa.committed_due_date ELSE oa.committed_due_date END) IS NOT NULL)::int AS n,
+  count(*) FILTER (WHERE pu.delivered_at>=$2::timestamptz AND pu.delivered_at<$3::timestamptz AND (pu.delivered_at AT TIME ZONE $6)::date<=(CASE WHEN o.capture_schema='captura-v1' THEN wa.committed_due_date ELSE oa.committed_due_date END))::int AS ok,
+  count(*) FILTER (WHERE pu.delivered_at>=$4::timestamptz AND pu.delivered_at<$5::timestamptz AND (CASE WHEN o.capture_schema='captura-v1' THEN wa.committed_due_date ELSE oa.committed_due_date END) IS NOT NULL)::int AS pn,
+  count(*) FILTER (WHERE pu.delivered_at>=$4::timestamptz AND pu.delivered_at<$5::timestamptz AND (pu.delivered_at AT TIME ZONE $6)::date<=(CASE WHEN o.capture_schema='captura-v1' THEN wa.committed_due_date ELSE oa.committed_due_date END))::int AS pok
+  FROM production_units pu JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(pu.laboratory_id,pu.order_id) JOIN orders o ON (o.laboratory_id,o.id)=(pu.laboratory_id,pu.order_id) LEFT JOIN work_admin wa ON (wa.laboratory_id,wa.work_id)=(pu.laboratory_id,pu.work_id) LEFT JOIN sites si ON (si.laboratory_id,si.id)=(oa.laboratory_id,oa.site_id)
   WHERE pu.laboratory_id=$1 AND pu.delivered_at>=$4::timestamptz AND pu.delivered_at<$3::timestamptz`;
 export async function kpisLogistica(c, ctx, w) {
   const ent = await dosVentanas(c, ctx, w, {desde: 'order_deliveries d', col: 'd.delivered_at', donde: 'd.laboratory_id=$1'});

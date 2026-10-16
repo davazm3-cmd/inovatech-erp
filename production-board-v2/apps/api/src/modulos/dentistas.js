@@ -41,6 +41,16 @@ export async function registrar({app, pool, config}) {
   if (!/^[A-Za-z_]+(\/[A-Za-z_+-]+)+$/.test(config.laboratoryTimezone)) throw new Error('Zona horaria del laboratorio inválida');
   // Fecha del laboratorio de un instante (zona IANA del servidor, validada arriba).
   const fecha = col => `((${col}) AT TIME ZONE '${config.laboratoryTimezone}')::date`;
+  // CA-128: en órdenes de captura la puntualidad se mide por trabajo entregado (su UP) contra el compromiso propio de ese trabajo;
+  // en las heredadas, por orden contra su fecha compromiso. Requiere el CTE `ord` y el laboratorio en $1.
+  const PUNTUALIDAD = `(count(*) FILTER (WHERE capture_schema IS DISTINCT FROM 'captura-v1' AND delivered_at IS NOT NULL AND committed_due_date IS NOT NULL)
+      + (SELECT count(*) FROM production_units pu JOIN work_admin wa ON (wa.laboratory_id,wa.work_id)=(pu.laboratory_id,pu.work_id)
+         WHERE pu.laboratory_id=$1 AND pu.delivered_at IS NOT NULL AND wa.committed_due_date IS NOT NULL
+           AND pu.order_id IN (SELECT order_id FROM ord WHERE capture_schema='captura-v1')))::int`;
+  const PUNTUALIDAD_OK = `(count(*) FILTER (WHERE capture_schema IS DISTINCT FROM 'captura-v1' AND delivered_at IS NOT NULL AND committed_due_date IS NOT NULL AND ${fecha('delivered_at')}<=committed_due_date)
+      + (SELECT count(*) FROM production_units pu JOIN work_admin wa ON (wa.laboratory_id,wa.work_id)=(pu.laboratory_id,pu.work_id)
+         WHERE pu.laboratory_id=$1 AND pu.delivered_at IS NOT NULL AND wa.committed_due_date IS NOT NULL AND ${fecha('pu.delivered_at')}<=wa.committed_due_date
+           AND pu.order_id IN (SELECT order_id FROM ord WHERE capture_schema='captura-v1')))::int`;
   const inicioAnio = p => `date_trunc('year',${p}::date)::date`;
   // Facturado = ingreso neto con el cálculo único de dominio/ingreso-neto.js (AUD-25), el mismo de Inteligencia y de Finanzas ›
   // Rentabilidad: cada cargo en su fecha de emisión, cada nota de crédito en su propia fecha (no reexpresa periodos ya
@@ -505,8 +515,8 @@ export async function registrar({app, pool, config}) {
         count(*) FILTER (WHERE estado_general NOT IN ('entregada','cancelada'))::int AS casos_activos,${fecha('max(submitted_at)')}::text AS ultima_orden,
         count(*) FILTER (WHERE delivered_at IS NOT NULL)::int AS entregadas,
         round(avg(extract(epoch FROM delivered_at-submitted_at)/86400) FILTER (WHERE delivered_at IS NOT NULL),1)::text AS entrega_promedio_dias,
-        count(*) FILTER (WHERE delivered_at IS NOT NULL AND committed_due_date IS NOT NULL)::int AS entregadas_con_compromiso,
-        count(*) FILTER (WHERE delivered_at IS NOT NULL AND committed_due_date IS NOT NULL AND ${fecha('delivered_at')}<=committed_due_date)::int AS entregadas_a_tiempo,
+        ${PUNTUALIDAD} AS entregadas_con_compromiso,
+        ${PUNTUALIDAD_OK} AS entregadas_a_tiempo,
         (SELECT count(DISTINCT pu.order_id) FROM production_units pu WHERE pu.laboratory_id=$1 AND pu.order_id IN (SELECT order_id FROM ord))::int AS ordenes_incorporadas,
         (SELECT count(*) FROM reworks r WHERE r.laboratory_id=$1 AND r.order_id IN (SELECT order_id FROM ord))::int AS retrabajos,
         (SELECT count(DISTINCT r.order_id) FROM reworks r WHERE r.laboratory_id=$1 AND r.order_id IN (SELECT order_id FROM ord))::int AS ordenes_con_retrabajo
@@ -587,8 +597,8 @@ export async function registrar({app, pool, config}) {
         count(*) FILTER (WHERE estado_general='entregada')::int AS entregadas FROM ord GROUP BY 1 ORDER BY 1`, params)).rows;
     const entrega = (await c.query(`${cte} SELECT count(*) FILTER (WHERE delivered_at IS NOT NULL)::int AS entregadas,
         round(avg(extract(epoch FROM delivered_at-submitted_at)/86400) FILTER (WHERE delivered_at IS NOT NULL),1)::text AS promedio_dias,
-        count(*) FILTER (WHERE delivered_at IS NOT NULL AND committed_due_date IS NOT NULL)::int AS con_compromiso,
-        count(*) FILTER (WHERE delivered_at IS NOT NULL AND committed_due_date IS NOT NULL AND ${fecha('delivered_at')}<=committed_due_date)::int AS a_tiempo FROM ord`, params)).rows[0];
+        ${PUNTUALIDAD} AS con_compromiso,
+        ${PUNTUALIDAD_OK} AS a_tiempo FROM ord`, params)).rows[0];
     entrega.tasa_a_tiempo = entrega.con_compromiso ? (Math.round((entrega.a_tiempo / entrega.con_compromiso) * 1000) / 10).toFixed(1) : null;
     const calidad = (await c.query(`${cte}, up AS (SELECT pu.id,pu.order_id FROM production_units pu JOIN ord ON ord.order_id=pu.order_id WHERE pu.laboratory_id=$1)
       SELECT (SELECT count(*) FROM up)::int AS unidades,(SELECT count(DISTINCT order_id) FROM up)::int AS ordenes_incorporadas,
@@ -644,7 +654,7 @@ export async function registrar({app, pool, config}) {
       economia, definiciones: {
         ordenes: 'Órdenes enviadas en el periodo (fecha de envío, zona del laboratorio); estado derivado igual que el tablero.',
         entrega_promedio: 'Días naturales entre el envío y la entrega registrada.',
-        a_tiempo: 'Entregadas cuya fecha de entrega (zona del laboratorio) no supera la fecha compromiso confirmada.',
+        a_tiempo: 'Entregas cuya fecha (zona del laboratorio) no supera la fecha compromiso confirmada: por trabajo entregado contra su propio compromiso en las órdenes de captura y por orden en las heredadas.',
         retrabajo: 'Unidades de producción con al menos un retrabajo / unidades incorporadas.',
         facturado: 'Cargos emitidos en el periodo menos notas de crédito registradas en el periodo, cada uno en su fecha (una nota no cambia un periodo ya informado); '
           + 'las órdenes canceladas antes de producción no cuentan en ningún periodo y las canceladas en producción cuentan por lo que no se acredite; '

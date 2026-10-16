@@ -15,14 +15,14 @@ export function validarAltaDirectaAceptacion({form,preview,priority,siteId,obser
   if(requested&&entry.requested_due_date_response!==(requested===entry.committed_due_date?'aceptada':'contrapropuesta'))errors.push(`Trabajo ${index+1}: confirme la respuesta a la fecha deseada.`);
   if(!requested&&entry.requested_due_date_response)errors.push(`Trabajo ${index+1}: no declare respuesta sin fecha deseada.`);
   if(entry.reason_code&&!preview?.date_reasons?.some(reason=>reason.code===entry.reason_code))errors.push(`Trabajo ${index+1}: seleccione un motivo vigente.`);
-  if(entry.reason_code&&(!entry.reason?.trim()||longitudTexto(entry.reason)>500))errors.push(`Trabajo ${index+1}: explique el motivo en 1 a 500 caracteres.`);
+  if(entry.reason_code&&((entry.reason_code==='otro'&&!entry.reason?.trim())||longitudTexto(entry.reason??'')>500))errors.push(`Trabajo ${index+1}: explique el motivo en 1 a 500 caracteres.`);
   if(preview?.laboratory_today&&Array.isArray(preview?.date_reasons)){
    try{
     if(proposal?.proposed_due_date){validarCompromisoCaptura({hoy:preview.laboratory_today,received_date:preview.received_date??null,propuesta:proposal.proposed_due_date,nueva:entry.committed_due_date,
      motivo:entry.reason_code?{code:entry.reason_code,text:entry.reason}:null,motivos:preview.date_reasons.map(reason=>reason.code)});}
-    else{fechaCivilCaptura(entry.committed_due_date);if(entry.committed_due_date<preview.laboratory_today){const issue=new Error('COMPROMISO_PASADO');issue.code='COMPROMISO_PASADO';throw issue;}}
+    else{fechaCivilCaptura(entry.committed_due_date);if(entry.committed_due_date<preview.laboratory_today){const issue=new Error('FECHA_COMPROMISO_PASADA');issue.code='FECHA_COMPROMISO_PASADA';throw issue;}}
    }
-   catch(error){errors.push(`Trabajo ${index+1}: ${error.code==='MOTIVO_REQUERIDO'?'seleccione un motivo para cambiar o fijar la fecha':error.code==='COMPROMISO_PASADO'?'la fecha compromiso quedó en el pasado':error.code==='COMPROMISO_ANTES_DE_RECEPCION'?'la fecha compromiso es anterior a la recepción':'revise la fecha compromiso y su motivo'}.`);}
+   catch(error){errors.push(`Trabajo ${index+1}: ${error.code==='MOTIVO_REQUERIDO'?'seleccione un motivo para cambiar o fijar la fecha':error.code==='FECHA_COMPROMISO_PASADA'?'la fecha compromiso quedó en el pasado':error.code==='COMPROMISO_ANTES_DE_RECEPCION'?'la fecha compromiso es anterior a la recepción':'revise la fecha compromiso y su motivo'}.`);}
   }
  }
  return errors;

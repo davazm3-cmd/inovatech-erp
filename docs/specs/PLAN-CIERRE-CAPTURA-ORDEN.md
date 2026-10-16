@@ -1,6 +1,6 @@
 # Plan de cierre por sprints · Captura de orden
 
-Fecha: 2026-10-15. Estado: **S1 cerrado (5/5); S2 funcional cerrado (3/3); S2-A cerrado (5/5); S3 cerrado (4/4); S4 cerrado (5/5); S5 cerrado (5/5); S6 cerrado (4/4); S7 cerrado (4/4); S8 cerrado (5/5); S9 cerrado (4/4); S10–S29 cerrados (detalle abajo); S30 activo; secuencia S24–S47 por sección al final**. Aplica al worktree `feat/captura-f1-validacion`. Este plan organiza el cierre de la SPEC vigente; no sustituye sus reglas ni autoriza cambiar otros módulos.
+Fecha: 2026-10-15. Estado: **S1 cerrado (5/5); S2 funcional cerrado (3/3); S2-A cerrado (5/5); S3 cerrado (4/4); S4 cerrado (5/5); S5 cerrado (5/5); S6 cerrado (4/4); S7 cerrado (4/4); S8 cerrado (5/5); S9 cerrado (4/4); S10–S30 cerrados (detalle abajo); S31 activo; secuencia S24–S47 por sección al final**. Aplica al worktree `feat/captura-f1-validacion`. Este plan organiza el cierre de la SPEC vigente; no sustituye sus reglas ni autoriza cambiar otros módulos.
 
 ## Punto de partida comprobado
 
@@ -638,3 +638,33 @@ paralelo con archivos exclusivos (`--caso s29t1_*` a `s29t4_*`):
   separador del monto en el descuento del dentista; texto visible de la versión del concepto; origen del precio de
   CA-099 («segmento (regla): …») frente a §10.15 («Segmento {nombre}: {regla}», «Precio especial»); si las pantallas
   heredadas (Órdenes, impresión, Resumen) adoptan los tres nombres de fecha.
+
+## S30 · recepción, propuesta, compromiso, motivos y urgencia · CA-123–131, 234, 236 · 2026-10-15
+Línea base: calendario, propuesta y autor de la urgencia ya existen; faltan `AVISO_SIN_MOTIVO` (V-056/057), textos
+V-055/060/061/062/087/320, motivo opcional salvo «Otro», `MOTIVO_FUERA_DE_LISTA` en el descuento, subcódigo
+`URGENCIA_SIN_PORCENTAJE` en la aceptación, avisos de urgencia y compromiso, y urgencia/puntualidad por trabajo en
+Destajo, Inteligencia y Dentistas. El contenido de la lista de motivos (R-236) es dato de David: no se siembra.
+1. Validador de compromiso y motivos (CA-123, 127, 236): `shared/captura-fechas.mjs`, `captura-ajustes-administrativos.js`.
+2. Urgencia en aceptación, cotización y descuento (CA-130, 234, 236): `captura-revision.js`, `dominio/captura-comercial.js`.
+3. Destajo y puntualidad por trabajo (CA-128, 131): `destajo.js`, `inteligencia*.js`, `dentistas.js`.
+4. Cotejo por API (CA-124, 125, 126, 127, 129, 130), solo pruebas, grupo aislado si toca calendario o catálogo.
+
+### Cierre de S30 · 2026-10-15 · 5/5 tareas
+- Verificado: CA-124, 125, 128, 129. Parcial: CA-123 (recepción automática del pedido solo digital, V-330), 126
+  (`/revision` sin el aviso «Falta registrar la recepción»), 127 (aviso a la clínica, V-330), 130 (aviso a quien ve
+  importes, V-320 en pantalla), 131 (término de la visita repetida), 234 (aviso a la clínica; orden en Producción),
+  236 (contenido de las listas de motivos: dato de David).
+- Producto: validador de compromiso con `AVISO_SIN_MOTIVO`, `FECHA_COMPROMISO_PASADA`, V-054–057, 060–062, 327 con
+  texto literal y contexto; motivo de lista sin texto (migración 174); `MOTIVO_FUERA_DE_LISTA` en el descuento;
+  `ACEPTACION_INCOMPLETA › URGENCIA_SIN_PORCENTAJE` con V-087; V-088, V-089; quitar la urgencia vacía el % con
+  auditoría; Destajo con urgencia por trabajo (migración 173); puntualidad por trabajo en Inteligencia y Dentistas.
+- Quinta tarea añadida en integración para los huecos de T1/T2 (migración 174, contexto de textos, alta directa con
+  `FECHA_COMPROMISO_PASADA`, vaciar el % al quitar la urgencia). La limpieza del cotejo borraba el permiso
+  `catalogo.gestionar` de todo el usuario: ahora solo la fila que crea.
+- Grupos aislados nuevos: `api_s30_cotejo`, `api_s30_cotejo_ajustes` (calendario, catálogo, plazos) y `api_s30_cierre`
+  (motivo de lista sembrado en la tabla global).
+- Regresión (`/private/tmp/captura-s30`): build y lint 0; unitarias 610/610; navegador 4/4; instalación real
+  (`--instalar`, migraciones 173–174) 2/2; `test:api` 62 grupos, 1 751 aprobadas, 0 fallidas, 5 omitidas, 4 `todo`.
+- Decisiones para David: contenido inicial de las listas de motivos (R-236); término para la «visita repetida» en
+  Destajo (R-131); S-43/V-089 piden «400 › FORMATO_INVALIDO» y la API responde `DATOS_INVALIDOS` con subcódigo
+  `FORMATO_INVALIDO` (patrón de las demás rutas).

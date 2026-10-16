@@ -1,7 +1,7 @@
 import {ApiError} from '../security.js';
 import {longitudTexto} from '../../../../shared/captura-textos.mjs';
 import {textoDescuentoDoble, textoDescuentoHeredadoMayorQueLinea, textoDescuentoMayorQueLinea, textoDescuentoSeQuitara,
-  textoDescuentoSinMotivo, textoPorcentajeInvalido} from '../../../../shared/captura-textos-cotizacion.mjs';
+  textoDescuentoSinMotivo, textoPorcentajeInvalido, textoUrgenciaNoMarcada} from '../../../../shared/captura-textos-cotizacion.mjs';
 
 // Componente interno de F3, SPEC §7.0 / R-96 a R-111. Todavía no registra rutas HTTP:
 // un adaptador autorizado debe resolver catálogo, precios y cantidades clínicas en el servidor.
@@ -35,7 +35,8 @@ function reason(v, mensaje) {
 function discount(d, concepto) {
   if (!d) return {pct: null, monto: null};
   if ((d.pct != null) === (d.monto != null)) reject('DESCUENTO_DOBLE', textoDescuentoDoble());
-  reason(d.motivo, textoDescuentoSinMotivo({concepto}));
+  if (d.motivo_codigo && d.motivo_codigo !== 'otro' && !text(d.motivo)) {/* R-236: el texto es opcional con motivo de la lista */}
+  else reason(d.motivo, textoDescuentoSinMotivo({concepto}));
   return {pct: d.pct == null ? null : pct(d.pct), monto: d.monto == null ? null : money(d.monto)};
 }
 const identity = l => [l.id, l.concepto_id, l.material_id ?? null, l.celda_id ?? null];
@@ -130,7 +131,7 @@ export async function cotizarCaptura(c, entrada) {
       !text(l.concepto_id)||!text(l.concepto_revision)||!text(l.work_line_key)||!text(l.nombre)
       ||!['incluido','gancho'].includes(l.unidad))))reject('DATOS_INVALIDOS');
     workIds.add(work.id);
-    if (!work.urgente && work.urgencia_pct != null) reject('URGENCIA_NO_MARCADA');
+    if (!work.urgente && work.urgencia_pct != null) reject('URGENCIA_NO_MARCADA', textoUrgenciaNoMarcada({n: wi + 1}));
     if (work.urgente && work.urgencia_pct == null) pending.push({codigo: 'URGENCIA_SIN_PORCENTAJE', trabajo_id: work.id});
     if (work.urgencia_pct != null) pct(work.urgencia_pct, true);
     const ids = new Set();

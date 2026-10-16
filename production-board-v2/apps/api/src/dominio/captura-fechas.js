@@ -1,6 +1,6 @@
 import {ApiError} from '../security.js';
 import {labToday} from '../comun.js';
-import {proponerFechaCaptura,validarCalendarioCaptura} from '../../../../shared/captura-fechas.mjs';
+import {proponerFechaCaptura,validarCalendarioCaptura,MENSAJE_SIN_CALENDARIO} from '../../../../shared/captura-fechas.mjs';
 
 // Dominio de lectura: calcula propuestas, nunca cambia compromisos ya confirmados.
 export async function leerCalendarioCaptura(c,config) {
@@ -8,7 +8,7 @@ export async function leerCalendarioCaptura(c,config) {
   const calendar=(await c.query(`SELECT revision::text,payload FROM settings_versions
     WHERE laboratory_id=$1 AND scope='laboratorio.calendario' AND payload->>'vigente_desde'<=$2
     ORDER BY revision DESC LIMIT 1`,[config.labId,hoy])).rows[0];
-  if(!calendar)throw new ApiError(409,'CONFIGURACION_PENDIENTE','Falta el calendario laboral vigente.');
+  if(!calendar)throw new ApiError(409,'CONFIGURACION_PENDIENTE',MENSAJE_SIN_CALENDARIO);
   try{validarCalendarioCaptura(calendar.payload);}catch(e){throw new ApiError(e.status??422,e.code,e.message);}
   return calendar;
 }

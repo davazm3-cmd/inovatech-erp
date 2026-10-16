@@ -28,7 +28,7 @@ export default function AjustesAdministrativosPanel({order,contextId,permissions
    else{setUncertain(Boolean(e.incierto));setError(e.message||e.code||'No se pudo registrar el cambio.');if(!e.incierto)attempt.current=null;}}
   finally{sending.current=false;setBusy(false);}};
  const confirm=()=>{if(disabled||busy||uncertain||recovery||!data)return;
-  if(!reason.trim()||longitudTexto(reason)>500){setError('Explique el motivo en 1 a 500 caracteres.');return;}
+  if(longitudTexto(reason)>500||(!reason.trim()&&(kind!=='compromiso'||reasonCode==='otro'))){setError(kind==='compromiso'&&reasonCode!=='otro'?'El texto admite hasta 500 caracteres.':'Explique el motivo en 1 a 500 caracteres.');return;}
   const common={context_id:contextId,expected_revision:data.revision,expected_admin_revision:data.admin_revision,kind,reason:reason.trim()};let extra;
   if(kind==='compromiso'){
    if(!workId||!date||!reasonCode){setError('Seleccione trabajo, fecha y motivo del sistema.');return;}

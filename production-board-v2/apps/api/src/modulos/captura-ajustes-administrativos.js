@@ -7,18 +7,21 @@ import {leerOrdenCaptura} from '../dominio/captura-ordenes.js';
 import {validarFechasCabecera,eventoOrden,llegoATerminada} from '../dominio/ordenes.js';
 import {copiarEstadosOdontograma} from '../dominio/captura-odontograma.js';
 import {copiarElementosCaptura} from '../dominio/captura-elementos.js';
-import {validarCompromisoCaptura} from '../../../../shared/captura-fechas.mjs';
+import {validarCompromisoCaptura,MENSAJE_CAMBIO_RECEPCION_SIN_MOTIVO} from '../../../../shared/captura-fechas.mjs';
 import {mismoInstanteRecepcion} from '../../../../shared/captura-instantes.mjs';
 
 const params=z.strictObject({id:uuid});
 const date=z.iso.date();
+// R-236: el texto del motivo de la fecha compromiso es opcional (obligatorio solo con «Otro», lo decide validarCompromisoCaptura);
+// en prioridad y sede el motivo sigue siendo obligatorio. En «fechas» se exige a mano para decir V-062.
 const reason=textoCaptura(500).min(1);
-const common={context_id:uuid,expected_revision:revision,expected_admin_revision:revision,reason};
+const optionalReason=textoCaptura(500).nullable().optional();
+const common={context_id:uuid,expected_revision:revision,expected_admin_revision:revision};
 const schema=z.discriminatedUnion('kind',[
- z.strictObject({...common,kind:z.literal('compromiso'),work_id:uuid,committed_due_date:date,reason_code:z.string().regex(/^[a-z0-9][a-z0-9_.-]{0,39}$/)}),
- z.strictObject({...common,kind:z.literal('prioridad'),priority:z.enum(['normal','alta','urgente'])}),
- z.strictObject({...common,kind:z.literal('sede'),site_id:uuid.nullable()}),
- z.strictObject({...common,kind:z.literal('fechas'),received_at:z.iso.datetime({offset:true}).nullable().optional(),requested_due_date:date.nullable().optional()})
+ z.strictObject({...common,reason:optionalReason,kind:z.literal('compromiso'),work_id:uuid,committed_due_date:date,reason_code:z.string().trim().max(40).nullable().optional()}),
+ z.strictObject({...common,reason,kind:z.literal('prioridad'),priority:z.enum(['normal','alta','urgente'])}),
+ z.strictObject({...common,reason,kind:z.literal('sede'),site_id:uuid.nullable()}),
+ z.strictObject({...common,reason:optionalReason,kind:z.literal('fechas'),received_at:z.iso.datetime({offset:true}).nullable().optional(),requested_due_date:date.nullable().optional()})
 ]);
 const denied=()=>{throw new ApiError(403,'NO_AUTORIZADO');};
 const conflict=(code='TRANSICION_INVALIDA')=>{throw new ApiError(409,code);};
@@ -48,19 +51,23 @@ async function execute(c,config,auth,key,id,body){
  if(!dto.cycle.approved_at||dto.cycle.cancelled_at||dto.cycle.delivered_at||await llegoATerminada(c,config,id))conflict();
  const lab=config.labId,base={operation_id:key,order_id:id,revision:dto.revision,admin_revision:dto.admin_revision,header_revision:dto.header_revision};
  if(body.kind==='compromiso'){
-  const current=(await c.query(`SELECT wa.committed_due_date::text,wa.proposed_due_date::text FROM work_admin wa JOIN works w ON(w.laboratory_id,w.id)=(wa.laboratory_id,wa.work_id)
+  const current=(await c.query(`SELECT wa.committed_due_date::text,wa.proposed_due_date::text,wa.proposal_business_days,cv.display_name AS concepto,
+    (SELECT count(*)::int FROM works o WHERE o.laboratory_id=w.laboratory_id AND o.order_id=w.order_id AND o.retired_at IS NULL AND o.position<=w.position) AS n
+   FROM work_admin wa JOIN works w ON(w.laboratory_id,w.id)=(wa.laboratory_id,wa.work_id)
+   LEFT JOIN catalog_item_versions cv ON(cv.laboratory_id,cv.item_id,cv.version)=(wa.laboratory_id,wa.proposal_item_id,wa.proposal_item_version)
    WHERE wa.laboratory_id=$1 AND wa.order_id=$2 AND wa.work_id=$3 AND w.retired_at IS NULL`,[lab,id,body.work_id])).rows[0];
   if(!current)throw new ApiError(422,'TRABAJO_AJENO');
   const codes=(await c.query("SELECT code FROM capture_system_reasons WHERE kind='fecha_compromiso'")).rows.map(row=>row.code);
   try{validarCompromisoCaptura({hoy:await labToday(c,config),received_date:dto.header.received_at?(await c.query('SELECT ($1::timestamptz AT TIME ZONE $2)::date::text AS date',[dto.header.received_at,config.laboratoryTimezone])).rows[0].date:null,
-   propuesta:current.proposed_due_date,nueva:body.committed_due_date,anterior:current.committed_due_date,motivo:{code:body.reason_code,text:body.reason},motivos:codes});}
-  catch(error){throw new ApiError(error.status??422,error.code??'DATOS_INVALIDOS');}
-  try{await c.query('SELECT public.capture_change_commitment($1,$2,$3,$4,$5,$6,$7,$8)',[auth.user_id,key,body.context_id,id,body.work_id,body.committed_due_date,body.reason_code,body.reason]);}
+   propuesta:current.proposed_due_date,nueva:body.committed_due_date,anterior:current.committed_due_date,motivo:body.reason_code?{code:body.reason_code,text:body.reason}:null,motivos:codes,contexto:{n:current.n,dias:current.proposal_business_days,concepto:current.concepto}});}
+  catch(error){throw new ApiError(error.status??422,error.code??'DATOS_INVALIDOS',error.message);}
+  try{await c.query('SELECT public.capture_change_commitment($1,$2,$3,$4,$5,$6,$7,$8)',[auth.user_id,key,body.context_id,id,body.work_id,body.committed_due_date,body.reason_code,body.reason??null]);}
   catch(error){const code=String(error.message).split(':')[0];if(['NO_AUTORIZADO','TRANSICION_INVALIDA','TRABAJO_AJENO','SIN_CAMBIOS','MOTIVO_REQUERIDO'].includes(code))throw new ApiError(code==='NO_AUTORIZADO'?403:code==='TRABAJO_AJENO'||code==='MOTIVO_REQUERIDO'?422:409,code);throw error;}
   base.admin_revision=String(BigInt(base.admin_revision)+1n);
  }else if(body.kind==='fechas'){
   if(body.received_at===undefined&&body.requested_due_date===undefined)throw new ApiError(422,'SIN_CAMBIOS');
   if(dto.cycle.frozen_at)conflict('CAMBIO_PRODUCTIVO_REQUERIDO');
+  if(!body.reason)throw body.received_at!==undefined?new ApiError(422,'MOTIVO_REQUERIDO',MENSAJE_CAMBIO_RECEPCION_SIN_MOTIVO):new ApiError(422,'MOTIVO_REQUERIDO');
   const received=body.received_at===undefined?dto.header.received_at:body.received_at,
    requested=body.requested_due_date===undefined?dto.header.requested_due_date:body.requested_due_date;
   if(mismoInstanteRecepcion(received,dto.header.received_at)&&requested===dto.header.requested_due_date)throw new ApiError(422,'SIN_CAMBIOS');
