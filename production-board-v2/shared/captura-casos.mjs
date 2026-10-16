@@ -6,14 +6,17 @@ export function firmaTrabajoDuplicado(work){
 }
 export function coincideTrabajoDuplicado(left,right){return firmaTrabajoDuplicado(left)===firmaTrabajoDuplicado(right);}
 export function validarCasoCaptura(group,order){
- if(group.customer_id!==order.customer_id)return {status:422,code:'CLIENTE_INCOMPATIBLE',message:'El caso sólo agrupa órdenes del mismo cliente.'};
- if(group.patient_match_key!==order.patient_comparison_key)return {status:422,code:'PACIENTE_INCOMPATIBLE',message:'El caso sólo agrupa órdenes con la misma llave de paciente.'};return null;
+ const folio=order.folio??'sin folio';
+ if(group.customer_id!==order.customer_id)return {status:422,code:'CLIENTE_DISTINTO',message:`La orden ${folio} es de otro cliente.`};
+ if(group.patient_match_key!==order.patient_comparison_key)return {status:422,code:'PACIENTE_DISTINTO',message:`La orden ${folio} es de otro paciente (${order.patient_reference??'sin nombre'}). Un caso junta órdenes del mismo paciente.`};return null;
 }
 export function errorArchivoVistaCaptura({portal,accepted,action}){return portal&&accepted&&action==='archivar'?{status:409,code:'PEDIDO_ACEPTADO',message:'El laboratorio ya aceptó el pedido: no puede archivarlo desde el portal.'}:null;}
-export function errorOrigenRepeticionCaptura({cancelled,works}){
- if(cancelled)return {status:409,code:'ORDEN_CANCELADA',message:'Una orden cancelada no puede repetirse.'};
+export function errorOrigenRepeticionCaptura({cancelled,folio=null,works}){
+ const label=folio??'sin folio';
+ if(cancelled)return {status:409,code:'TRANSICION_INVALIDA',message:`La orden ${label} está cancelada: no se puede repetir.`};
  if(!Array.isArray(works)||!works.length)return {status:422,code:'TRABAJO_REQUERIDO',message:'Seleccione los trabajos originales que quiere repetir.'};
- if(works.some(w=>!w.delivered))return {status:409,code:'TRABAJO_NO_ENTREGADO',message:'Sólo se repiten trabajos entregados; antes de la entrega corresponde un retrabajo.'};return null;
+ const pending=works.findIndex(w=>!w.delivered);
+ if(pending>=0)return {status:409,code:'TRANSICION_INVALIDA',message:`El trabajo ${works[pending].number??pending+1} de la orden ${label} aún no se entrega: rehacerlo es un retrabajo de Producción, no una repetición.`};return null;
 }
 export function resolverTratoRepeticion({reasonCode,reasonCatalog,settings,settingsRevision}){
  const reason=reasonCatalog.find(r=>r.code===reasonCode&&r.active!==false);

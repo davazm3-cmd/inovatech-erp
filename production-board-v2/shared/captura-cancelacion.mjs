@@ -1,7 +1,7 @@
 export function errorCancelacionCaptura({action,order,portal,canAdminister=false}){
  const e=(status,code)=>({status,code});
  if(action!=='cancelar'&&(portal||!canAdminister))return e(403,'NO_AUTORIZADO');
- if(order.delivered_at)return e(409,action==='cancelar'?'ORDEN_ENTREGADA':'ORDEN_TERMINADA');
+ if(order.delivered_at)return e(409,action==='cancelar'?'TRANSICION_INVALIDA':'ORDEN_TERMINADA');
  if(order.ever_terminated)return e(409,'ORDEN_TERMINADA');
  if(action==='cancelar'){
   if(order.cancelled_at)return e(409,'ORDEN_CANCELADA');

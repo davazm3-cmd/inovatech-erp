@@ -115,7 +115,8 @@ test('cancelar una orden antes de producción: por sede, por línea, top de clie
   for (const [id, v] of Object.entries(antes.linea)) assert.equal(despues.linea[id], v, `línea ${id}`);
   for (const [id, v] of Object.entries(antes.sede)) assert.equal(despues.sede[id], v, `sede ${id}`);
   assert.equal(despues.sumaLinea, antes.sumaLinea, 'por línea suma lo mismo que antes de la orden');
-  assert.equal(despues.top, antes.top ?? '0.00', 'la cancelación deja el ingreso previo del cliente');
+  // Sin otras órdenes en el periodo el cliente sale del top (ot_periodo 0 y cargado 0): ausente equivale a 0.00 (depende de la fecha de la semilla).
+  assert.equal(despues.top ?? '0.00', antes.top ?? '0.00', 'la cancelación deja el ingreso previo del cliente');
   assert.equal(despues.concentracion.valor, antes.concentracion.valor, 'concentración');
   assert.equal(despues.concentracion.cobertura, antes.concentracion.cobertura);
   assert.deepEqual(despues.concFilas.find(f => f.cliente === despues.concNombre),

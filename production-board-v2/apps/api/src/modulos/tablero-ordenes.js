@@ -606,7 +606,7 @@ export async function registrar({app, pool, config}) {
       const enviosBloqueados = await bloquearEnviosDe(c, config, {orderId: params.id});
       const order = await cargarOrden(c, config, params.id, {lock: true});
       revisionEsperada(order, body.expected_revision);
-      if (order.delivered_at) fail(409, 'ORDEN_ENTREGADA', 'una orden entregada no se cancela');
+      if (order.delivered_at) fail(409, 'TRANSICION_INVALIDA', 'una orden entregada no se cancela');
       // AUD-04 (David, 2026-10-06): una orden que llegó alguna vez a Terminada no se cancela, aunque una unidad lista haya vuelto a
       // producción (la base lo repite: guard_order_terminated_cancel, 072).
       if (await llegoATerminada(c, config, params.id)) {

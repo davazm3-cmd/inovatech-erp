@@ -21,7 +21,7 @@ export async function historiaArchivoVista(c,config,auth,{orderId}){
 }
 export async function autorizarGrupoCaptura(c,config,auth,orderIds,{lock=false}={}){
  if(!labScope(auth,'ordenes.gestionar')||!labScope(auth,'ordenes.leer'))throw new ApiError(403,'NO_AUTORIZADO');
- const items=[];for(const id of [...new Set(orderIds)].sort()){await autorizarVistaCaptura(c,config,auth,{orderId:id,lock});const item=(await c.query(`SELECT o.id,o.customer_id,h.patient_comparison_key,a.review_status,a.published_at FROM orders o JOIN order_header_versions h ON(h.laboratory_id,h.order_id,h.header_revision)=(o.laboratory_id,o.id,o.header_revision)JOIN order_admin a ON(a.laboratory_id,a.order_id)=(o.laboratory_id,o.id)WHERE o.laboratory_id=$1 AND o.id=$2 ${lock?'FOR UPDATE OF o,a':''}`,[config.labId,id])).rows[0];if(item.review_status==='borrador'&&!item.published_at)throw new ApiError(409,'ESTADO_NO_PERMITE','Un borrador privado no puede agruparse en un caso.');items.push(item);}return items;
+ const items=[];for(const id of [...new Set(orderIds)].sort()){await autorizarVistaCaptura(c,config,auth,{orderId:id,lock});const item=(await c.query(`SELECT o.id,o.customer_id,h.patient_comparison_key,h.patient_reference,a.folio,a.review_status,a.published_at FROM orders o JOIN order_header_versions h ON(h.laboratory_id,h.order_id,h.header_revision)=(o.laboratory_id,o.id,o.header_revision)JOIN order_admin a ON(a.laboratory_id,a.order_id)=(o.laboratory_id,o.id)WHERE o.laboratory_id=$1 AND o.id=$2 ${lock?'FOR UPDATE OF o,a':''}`,[config.labId,id])).rows[0];if(item.review_status==='borrador'&&!item.published_at)throw new ApiError(409,'ESTADO_NO_PERMITE','Un borrador privado no puede agruparse en un caso.');items.push(item);}return items;
 }
 export async function agruparOrdenesCaptura(c,config,auth,{orderIds,groupId=null,key}){
  const items=await autorizarGrupoCaptura(c,config,auth,orderIds,{lock:true});let group=groupId?(await c.query('SELECT * FROM order_groups WHERE laboratory_id=$1 AND id=$2',[config.labId,groupId])).rows[0]:null;
@@ -39,8 +39,13 @@ export async function quitarOrdenGrupo(c,config,auth,{orderId,groupId,reason,key
 export async function leerCasoCaptura(c,config,auth,{groupId,contextId}){
  const group=(await c.query('SELECT id,group_number::text FROM order_groups WHERE laboratory_id=$1 AND id=$2',[config.labId,groupId])).rows[0];if(!group)throw new ApiError(404,'NO_ENCONTRADO');
  const members=(await c.query("SELECT m.order_id FROM order_group_members m WHERE m.laboratory_id=$1 AND m.group_id=$2 AND m.action='agregar'AND NOT EXISTS(SELECT 1 FROM order_group_members newer WHERE newer.laboratory_id=m.laboratory_id AND newer.order_id=m.order_id AND newer.seq>m.seq)ORDER BY m.order_id",[config.labId,groupId])).rows,items=[];
- for(const m of members){try{const a=await autorizarVistaCaptura(c,config,auth,{orderId:m.order_id,contextId});const state=(await c.query('SELECT folio,review_status,incorporation_status,delivered_at,cancelled_at FROM order_admin WHERE laboratory_id=$1 AND order_id=$2',[config.labId,m.order_id])).rows[0];items.push({order_id:m.order_id,...state,customer_id:a.order.customer_id});}catch(e){if(e instanceof ApiError&&[403,404].includes(e.status))continue;throw e;}}
- if(!items.length)throw new ApiError(404,'NO_ENCONTRADO');return {group_id:group.id,group_number:group.group_number,items};
+ let total=0n,economy=false;
+ for(const m of members){try{const a=await autorizarVistaCaptura(c,config,auth,{orderId:m.order_id,contextId});const state=(await c.query('SELECT folio,review_status,incorporation_status,delivered_at,cancelled_at,(amount*100)::bigint::text AS cents FROM order_admin WHERE laboratory_id=$1 AND order_id=$2',[config.labId,m.order_id])).rows[0];const {cents,...rest}=state;
+  // R-208: la suma es un dato derivado, solo para quien ve importes; la cancelada no tiene importe (R-194).
+  const sees=a.portal?['clinic_admin','independent_dentist'].includes(a.resolved?.context.kind)&&a.resolved.context.permissions.includes('orders.economy.read'):Boolean(labScope(auth,'ordenes.economia')||labScope(auth,'finanzas.leer'));
+  economy=economy||sees;if(sees&&cents!==null)total+=BigInt(cents);
+  items.push({order_id:m.order_id,...rest,customer_id:a.order.customer_id});}catch(e){if(e instanceof ApiError&&[403,404].includes(e.status))continue;throw e;}}
+ if(!items.length)throw new ApiError(404,'NO_ENCONTRADO');return {group_id:group.id,group_number:group.group_number,items,...(economy?{total:`${total/100n}.${String(total%100n).padStart(2,'0')}`}:{})};
 }
 
 export async function leerMetadataCasoCaptura(c,config,auth,{orderId,contextId}){

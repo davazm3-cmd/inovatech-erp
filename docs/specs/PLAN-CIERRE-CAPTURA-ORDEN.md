@@ -1,6 +1,6 @@
 # Plan de cierre por sprints · Captura de orden
 
-Fecha: 2026-10-15. Estado: **S1 cerrado (5/5); S2 funcional cerrado (3/3); S2-A cerrado (5/5); S3 cerrado (4/4); S4 cerrado (5/5); S5 cerrado (5/5); S6 cerrado (4/4); S7 cerrado (4/4); S8 cerrado (5/5); S9 cerrado (4/4); S10–S36 cerrados (detalle abajo); S37 activo; secuencia S24–S47 por sección al final**. Aplica al worktree `feat/captura-f1-validacion`. Este plan organiza el cierre de la SPEC vigente; no sustituye sus reglas ni autoriza cambiar otros módulos.
+Fecha: 2026-10-15. Estado: **S1 cerrado (5/5); S2 funcional cerrado (3/3); S2-A cerrado (5/5); S3 cerrado (4/4); S4 cerrado (5/5); S5 cerrado (5/5); S6 cerrado (4/4); S7 cerrado (4/4); S8 cerrado (5/5); S9 cerrado (4/4); S10–S37 cerrados (detalle abajo); S38 activo; secuencia S24–S47 por sección al final**. Aplica al worktree `feat/captura-f1-validacion`. Este plan organiza el cierre de la SPEC vigente; no sustituye sus reglas ni autoriza cambiar otros módulos.
 
 ## Punto de partida comprobado
 
@@ -818,3 +818,34 @@ la demanda de material al aceptar (R-178), el barrido de estado derivado y la tr
   para el alta; `POST /orders` heredado emite `orden_enviada` al crear (R-178); tipo de aviso `orden_registrada`;
   `SOLICITUD_ABIERTA` en lugar de 409 `SOLICITUD_CAMBIO_ABIERTA`; columnas y filtros de la bandeja; bandeja filtrada por
   cliente del contexto; texto de `COTIZACION_REQUERIDA`; `DUPLICADO` y compromisos fuera de la lista de faltantes.
+
+## S37 · estados, cancelación, impresión, casos, repetición y duplicados · CA-185–211 salvo 195 · 2026-10-16
+Línea base: todo existe salvo cotejos; CA-198 ya verificado. Códigos que divergen de la SPEC y se alinean a su texto
+literal: cancelar entregada `ORDEN_ENTREGADA` → 409 `TRANSICION_INVALIDA`; agrupar `*_INCOMPATIBLE` → 422
+`PACIENTE_DISTINTO`/`CLIENTE_DISTINTO` (V-285/286); repetir antes de entregar o cancelada → `TRANSICION_INVALIDA`
+(V-351/352). Externos: catálogos de motivos y trato de repetición (CA-199, 203), ventana de duplicados (CA-209, 211),
+política de importes de la clínica (CA-190).
+1. Cancelación y correcciones (CA-186, 191, 192, 193, 196, 197, 199).
+2. Impresión de hoja de producción y presupuesto (CA-189, 190).
+3. Casos, archivo, alta de dos trabajos y finanzas de canceladas (CA-194, 200, 201, 207, 208).
+4. Duplicados (CA-209, 210, 211).
+5. Matrices de estado, visibilidad y orden cerrada (CA-185, 187, 188), después de T1.
+6. Repetición y retrabajo (CA-202–206), después de T3.
+
+### Cierre de S37 · 2026-10-16 · 6/6 tareas
+- Verificados: CA-189, 193, 196, 197, 200, 202, 206, 207, 208, 209, 210, 211. Parciales: CA-185, 186, 187, 188, 190,
+  191, 192, 194, 199, 201, 203, 204, 205 (lo que falta está en cada fila). CA-198 seguía verificado.
+- Producto: cancelar entregada 409 `TRANSICION_INVALIDA` (también la ruta heredada); reabrir y anular devolución
+  emiten `orden_reabierta` y `estado_corregido`; agrupar 422 `PACIENTE_DISTINTO`/`CLIENTE_DISTINTO` (V-285/286) y total
+  del caso; repetir antes de entregar o cancelada 409 `TRANSICION_INVALIDA` (V-351/352) y con otro cliente 422
+  `CLIENTE_DISTINTO`. Sin migración (siguiente libre: 176).
+- Prueba ajena corregida: `inteligencia-ingreso-neto` dependía de la fecha (CLN-007 sale del top sin órdenes en el
+  periodo); ausente equivale a 0.00. Fallaba también en `e596383`.
+- Grupos aislados nuevos: `api_s37_impresion`, `_cancelacion`, `_duplicados`, `_casos_b`, `_repeticion`, `_matrices`.
+- Regresión (`/private/tmp/captura-s37`): build y lint verdes; unitarias 747 aprobadas, 0 fallidas, 1 todo; e2e 9/9;
+  API 86 grupos, 1 947 aprobadas, 0 fallidas, 5 omitidas, 12 todo (6 nuevos de las matrices).
+- Decisiones nuevas para David: SPEC línea 24 `ORDEN_ENTREGADA` frente a CA-186; fecha en cerrada y cotizar entregada
+  sin `ORDEN_CERRADA`; presupuesto impreso con política `designada`; CA-194 frente a D28 con pago aplicado; V-043
+  `DENTISTA_NO_VINCULADO` (hoy 403); `CLIENTE_DISTINTO` en la repetición (inferido); orden de validaciones con portal
+  sin confirmar (409 antes que 403); etiqueta de repetición y métrica de Calidad inexistentes; texto de confirmación de
+  cancelar.

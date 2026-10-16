@@ -25,14 +25,17 @@ export async function leerOriginalRepeticion(c,config,auth,{originalOrderId,cont
  requireAny(auth,'ordenes.crear');
  const original=await autorizarArchivosCaptura(c,config,auth,{orderId:originalOrderId,contextId,lock:true,laboratoryPermissions:['ordenes.crear']});
  if(original.portal||original.resolved.context.kind!=='lab_staff')fail('NO_AUTORIZADO',403);
- if(original.order.cancelled_at)fail('ORDEN_CANCELADA');
+ if(original.order.cancelled_at){
+  const folio=(await c.query('SELECT folio FROM order_admin WHERE laboratory_id=$1 AND order_id=$2',[config.labId,originalOrderId])).rows[0]?.folio;
+  const invalid=errorOrigenRepeticionCaptura({cancelled:true,folio,works:[]});fail(invalid.code,invalid.status,invalid.message);
+ }
  if(original.order.capture_schema!=='captura-v1')fail('CONFIGURACION_PENDIENTE',409,'La orden original es histórica y no tiene líneas clínicas nativas. Requiere reconstrucción autorizada; no se inventa su odontograma.');
  return leerOrdenCaptura(c,config,auth,originalOrderId,contextId,{lock:true});
 }
 export async function crearRepeticionCaptura(c,config,{auth,key,originalOrderId,body}){
  const capture=body.capture,source=await leerOriginalRepeticion(c,config,auth,{originalOrderId,contextId:capture.context_id});
  if(source.revision!==body.original_order_revision)fail('REVISION_CAMBIO');
- if(source.customer_id!==capture.customer_id)fail('CLIENTE_INCOMPATIBLE',422);
+ if(source.customer_id!==capture.customer_id)fail('CLIENTE_DISTINTO',422,`La orden ${source.cycle.folio??'sin folio'} es de otro cliente.`);
  await autorizarActorCaptura(c,config,auth,{context_id:capture.context_id,customer_id:source.customer_id,requesting_dentist_id:capture.header.requesting_dentist_id},{lock:true});
  const sourceMap=new Map(source.works.map(w=>[w.work_id,w]));
  if(new Set(body.work_mappings.map(m=>m.original_work_id)).size!==body.work_mappings.length||new Set(body.work_mappings.map(m=>m.client_work_key)).size!==body.work_mappings.length
@@ -42,9 +45,9 @@ export async function crearRepeticionCaptura(c,config,{auth,key,originalOrderId,
   const work=sourceMap.get(mapping.original_work_id);if(!work)fail('TRABAJO_ORIGINAL_INVALIDO',422);
   const delivered=(await c.query(`SELECT EXISTS(SELECT 1 FROM production_units WHERE laboratory_id=$1 AND work_id=$2 AND status='entregada')
    AND NOT EXISTS(SELECT 1 FROM production_units WHERE laboratory_id=$1 AND work_id=$2 AND status NOT IN('entregada','cancelada')) AS delivered`,[config.labId,work.work_id])).rows[0].delivered;
-  selected.push({...work,delivered});
+  selected.push({...work,delivered,number:source.works.findIndex(w=>w.work_id===work.work_id)+1});
  }
- const invalid=errorOrigenRepeticionCaptura({cancelled:Boolean(source.cycle.cancelled_at),works:selected});if(invalid)fail(invalid.code,invalid.status,invalid.message);
+ const invalid=errorOrigenRepeticionCaptura({cancelled:Boolean(source.cycle.cancelled_at),folio:source.cycle.folio,works:selected});if(invalid)fail(invalid.code,invalid.status,invalid.message);
  // Una NC/retrabajo de otra línea de la misma orden no explica los trabajos elegidos.
  // El disparador diferido replica esta condición para inserciones fuera de esta API.
  const selectedWorkIds=body.work_mappings.map(m=>m.original_work_id);
