@@ -1,6 +1,6 @@
 # Plan de cierre por sprints · Captura de orden
 
-Fecha: 2026-10-15. Estado: **S1 cerrado (5/5); S2 funcional cerrado (3/3); S2-A cerrado (5/5); S3 cerrado (4/4); S4 cerrado (5/5); S5 cerrado (5/5); S6 cerrado (4/4); S7 cerrado (4/4); S8 cerrado (5/5); S9 cerrado (4/4); S10–S44 cerrados (detalle abajo); S45 activo; secuencia S24–S47 por sección al final**. Aplica al worktree `feat/captura-f1-validacion`. Este plan organiza el cierre de la SPEC vigente; no sustituye sus reglas ni autoriza cambiar otros módulos.
+Fecha: 2026-10-15. Estado: **S1 cerrado (5/5); S2 funcional cerrado (3/3); S2-A cerrado (5/5); S3 cerrado (4/4); S4 cerrado (5/5); S5 cerrado (5/5); S6 cerrado (4/4); S7 cerrado (4/4); S8 cerrado (5/5); S9 cerrado (4/4); S10–S45 cerrados (detalle abajo); S46 activo; secuencia S24–S47 por sección al final**. Aplica al worktree `feat/captura-f1-validacion`. Este plan organiza el cierre de la SPEC vigente; no sustituye sus reglas ni autoriza cambiar otros módulos.
 
 ## Punto de partida comprobado
 
@@ -1027,3 +1027,24 @@ CA-130), S46 parciales accionables restantes y S47 cierre con decisiones consoli
 - Decisiones nuevas para David: rótulos «Sí, cancelar la orden» y «Volver»; texto «Difiere de la original»; dónde se ve la
   referencia a la original en la orden (estado, listado, hoja o solo el desglose); métrica de repeticiones: ubicación, periodo,
   motivo o causa y trato de cobro; V-287 del portal pendiente.
+
+## S45 · navegador · CA-032, 035, 071, 075, 082, 130 (V-320) · 2026-10-16
+1. CA-032 y CA-035: alta rápida de dentista con aviso de parecido y captura que conserva lo escrito; ninguna pantalla pide folio externo.
+2. CA-071 y CA-082: la pantalla propone dos prótesis; sugerencia de arcada de la guarda.
+3. CA-075 y CA-130: aviso de celda inactiva con y sin permiso; V-320 al quitar la urgencia.
+
+### Cierre de S45 · 2026-10-16 · 3/3 tareas
+- Verificados: CA-032, 035, 071, 075. Parciales: CA-082 (texto de arcada distinta), CA-130 (decisiones). Matriz: 190
+  verificados, 43 parciales, 9 pendientes, 1 externo.
+- Producto: V-048 literal (nombre del cliente); «Ambas arcadas: crear dos prótesis» para removibles (R-71) sin copiar la
+  superior; V-151 literal en el servidor; la guarda deja marcar dientes como excepción sin papel (R-83); el reporte de una
+  orden guardada conserva `deduccion` y el editor vuelve a mostrar el aviso de celda (V-155/V-156). Sin migración (179 libre).
+- Pruebas: `captura-s45-dentista-folio`, `captura-s45-removibles`, `captura-s45-avisos` (navegador) y
+  `captura-s45-ca075-version` (API). Las dos primeras tomaban un contexto inactivo o con cliente fijo de pruebas anteriores
+  en la corrida conjunta; ahora piden contexto activo sin cliente fijo.
+- Regresión (`/private/tmp/captura-s45`): build y lint verdes; unitarias 791/791; e2e 22/22 (17 viejas + 5 nuevas, tras el
+  arreglo de contexto); CA-174 1/1; instalación 2/2; API 105 grupos, 2 081 aprobadas, 2 fallidas previas (`inteligencia`
+  por fecha; `lecturas` 503 por carga), 5 omitidas, 15 todo.
+- Decisiones nuevas para David: rótulo del botón «Ambas» de removible; qué pasa con los dientes inferiores ya marcados;
+  orden de boca de los dientes en el aviso de celda; si una orden creada conserva la versión del concepto (la SPEC no lo
+  dice explícito; se afirmó por catálogo versionado).

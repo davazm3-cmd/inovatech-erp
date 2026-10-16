@@ -3,7 +3,7 @@ import {api,describeError} from '@/lib/api';
 import {useCommand} from '@/lib/useApi';
 import {dentistaParecido} from './alta-rapida-dentista.mjs';
 
-export default function AltaRapidaDentista({customerId,contextId,dentists,onCreated,onPendingChange,disabled}) {
+export default function AltaRapidaDentista({customerId,customerName,contextId,dentists,onCreated,onPendingChange,disabled}) {
   const [open,setOpen]=useState(false),[name,setName]=useState(''),[error,setError]=useState(''),[busy,setBusy]=useState(false);
   const [uncertain,setUncertain]=useState(false),[confirmed,setConfirmed]=useState(null),[meta,setMeta]=useState(null),[branchId,setBranchId]=useState(''),[branchAssigned,setBranchAssigned]=useState(false);
   const attempt=useRef(null),sending=useRef(false);
@@ -50,7 +50,7 @@ export default function AltaRapidaDentista({customerId,contextId,dentists,onCrea
     if(meta.required===true&&!branchId){setError('Seleccione la sucursal obligatoria de este dentista.');return;}
     if(meta.required===null&&meta.branches.length){setError('Defina primero en Dentistas si la sucursal de esta clínica es obligatoria.');return;}
     const similar=dentistaParecido(value,dentists);
-    if(similar&&!window.confirm(`Ya existe un dentista parecido en este cliente: ${similar.display_name}. ¿Es el mismo? Si continúa se creará otro dentista.`))return;
+    if(similar&&!window.confirm(`Ya existe un dentista parecido en ${customerName??'este cliente'}: ${similar.display_name}. ¿Es el mismo?`))return;
     attempt.current={nombre:value,codigo:null,especialidad:null,telefono:null,email:null,canal:null,segmento:null,clinicas:[customerId],cuenta_independiente:null};
     await send();
   };

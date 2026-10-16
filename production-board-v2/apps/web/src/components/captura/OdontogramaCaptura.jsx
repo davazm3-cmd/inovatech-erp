@@ -37,14 +37,14 @@ export function aplicarSeleccionEditor(value,{workId,lineKey,teeth,role,meta}){
  for(const tooth of ordenBoca([...new Set(teeth)])){
   const state=value.tooth_states.find(s=>s.tooth===tooth)?.state??'normal';
   const initialRole=role||(['unidad_puente','papel_puente'].includes(meta.charge_unit)?state==='ausente'?'pontico':'pilar_puente':null);
-  const rule=meta.roles?.find(r=>r.role===initialRole);
+  const rule=meta.roles?.find(r=>r.role===initialRole),excepcion=meta.category==='guardas'&&!initialRole;
   let reason=null;
   if(!dientesDenticion(value.dentition).includes(tooth))reason='No pertenece a la dentición de la orden.';
   else if(value.works.some(w=>w.lines.some(l=>l.teeth.some(t=>t.tooth!==tooth&&posicionFDI(t.tooth)===posicionFDI(tooth)))))reason='La posición ya usa otro número dental.';
   else if(line.teeth.some(t=>t.tooth===tooth))reason='Ya está en esta línea.';
-  else if(!initialRole)reason='Falta concepto o papel del diente.';
-  else if(!rule)reason='El concepto no admite ese papel.';
-  else if(!rule[`admits_${state}`])reason=state==='ausente'?'El diente está ausente.':state==='implante'?'El concepto no admite implante.':'El concepto no admite este estado.';
+  else if(!initialRole&&!excepcion)reason='Falta concepto o papel del diente.';
+  else if(!rule&&!excepcion)reason='El concepto no admite ese papel.';
+  else if(!excepcion&&!rule[`admits_${state}`])reason=state==='ausente'?'El diente está ausente.':state==='implante'?'El concepto no admite implante.':'El concepto no admite este estado.';
   if(reason){rejected.push({tooth,reason});continue;}
   const target=next.works.find(w=>w.id===workId).lines.find(l=>l.line_key===lineKey);
   target.teeth.push({tooth,role:initialRole});applied.push(tooth);
@@ -131,7 +131,7 @@ export default function OdontogramaCaptura({value,catalog=[],technicalCatalog=[]
     <label>Acción<select data-capture-id="captura.odontograma-captura.campo-04" value={mode} onChange={e=>setMode(e.target.value)}><option value="seleccion">Seleccionar para esta línea</option><option value="normal">Boca: Normal</option><option value="ausente">Boca: Ausente</option><option value="implante">Boca: Implante</option></select></label>
     {mode==='seleccion'&&<label>Papel al seleccionar<select data-capture-id="captura.odontograma-captura.campo-05" value={role} onChange={e=>setRole(e.target.value)}><option value="">{meta?.category==='guardas'?'Excepción de guarda, sin papel cobrable':bridge?'Papel inicial según el estado del diente':'Seleccione el papel'}</option>{meta?.roles?.map(r=><option key={r.role} value={r.role}>{names[r.role]}</option>)}</select></label>}
    </div>
-   {mode==='seleccion'&&<div className="captura-odontograma-aplicar"><p data-capture-id="captura.odontograma-captura.mensaje-01" data-capture-kind="mensaje">Seleccione dientes con clic, Shift + clic o arrastre. Concepto activo: {meta?.display_name??'ninguno'}. Configure el material y la modalidad de la línea antes de aplicar.</p><p data-capture-id="captura.odontograma-captura.mensaje-02" data-capture-kind="mensaje">Seleccionados: {selectedTeeth.length?ordenBoca(selectedTeeth).join(', '):'ninguno'}</p><button type="button" disabled={!selectedTeeth.length||!line||!role&&!bridge} onClick={()=>apply()}>Aplicar a la selección</button><label>Copiar desde diente<select data-capture-id="captura.odontograma-captura.campo-06" value={copySource} onChange={e=>setCopySource(e.target.value)}><option value="">Seleccione origen</option>{line?.teeth.map(t=><option key={t.tooth} value={t.tooth}>{t.tooth}</option>)}</select></label><button type="button" disabled={!copySource||!selectedTeeth.length} onClick={()=>apply(true)}>Copiar a la selección</button></div>}
+   {mode==='seleccion'&&<div className="captura-odontograma-aplicar"><p data-capture-id="captura.odontograma-captura.mensaje-01" data-capture-kind="mensaje">Seleccione dientes con clic, Shift + clic o arrastre. Concepto activo: {meta?.display_name??'ninguno'}. Configure el material y la modalidad de la línea antes de aplicar.</p><p data-capture-id="captura.odontograma-captura.mensaje-02" data-capture-kind="mensaje">Seleccionados: {selectedTeeth.length?ordenBoca(selectedTeeth).join(', '):'ninguno'}</p><button type="button" disabled={!selectedTeeth.length||!line||!role&&!bridge&&meta?.category!=='guardas'} onClick={()=>apply()}>Aplicar a la selección</button><label>Copiar desde diente<select data-capture-id="captura.odontograma-captura.campo-06" value={copySource} onChange={e=>setCopySource(e.target.value)}><option value="">Seleccione origen</option>{line?.teeth.map(t=><option key={t.tooth} value={t.tooth}>{t.tooth}</option>)}</select></label><button type="button" disabled={!copySource||!selectedTeeth.length} onClick={()=>apply(true)}>Copiar a la selección</button></div>}
    {!works.length&&<p data-capture-id="captura.odontograma-captura.mensaje-03" data-capture-kind="mensaje">Agregue un trabajo y su concepto para capturar sus líneas.</p>}
    {value?.dentition==='mixta'&&<p data-capture-id="captura.odontograma-captura.mensaje-04" data-capture-kind="mensaje">En cada posición elija el número temporal o el permanente. Si una posición ya está usada, quite explícitamente sus referencias antes de elegir el otro número.</p>}
    {arcadasVista.map(arch=><div className="captura-arcada" key={arch}><h3>Arcada {arch}</h3><div className="captura-dientes" role="group" aria-label={`Dientes de arcada ${arch}`}>{ordenBoca(ns.filter(n=>arcadaFDI(n)===arch)).map(n=>{

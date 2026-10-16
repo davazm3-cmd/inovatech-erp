@@ -34,7 +34,7 @@ test('CA-071 sin variante en la inferior: 422 CAMPO_OBLIGATORIO, no se copia la 
  const p=lineaSonda(total,{arch:'superior'}),superior={...trabajoSonda(total,p),selected_type:'removible',lines:[p,lineaSonda(placa,{line_no:2,arch:'superior'})]};
  const inferior={...trabajoSonda(total,lineaSonda(total,{arch:'inferior'})),selected_type:'removible',catalog_item_id:null,catalog_item_version:null,lines:[]};
  const r=await rechazar(cuerpoSonda(env,[superior,inferior]),422,'CAMPO_OBLIGATORIO');
- assert.equal(r.body.message,'Elija el tipo de prótesis y su variante.');
+ assert.equal(r.body.message,'Falta el tipo o la variante de la prótesis inferior.'); // V-151 literal
  assert.equal(inferior.catalog_item_id,null);
 });
 

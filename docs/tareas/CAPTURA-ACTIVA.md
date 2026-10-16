@@ -1380,3 +1380,7 @@ Siguiente: S44 repetición y cancelación en pantalla (CA-191, 203, 204, 205).
 ### Cierre S44 · 2026-10-16
 Ver PLAN-CIERRE «Cierre de S44». Regresión en `/private/tmp/captura-s44`. Sin migración (siguiente libre: 179).
 Siguiente: S45 navegador (CA-032, 035, 071, 075, 082 y V-320).
+
+### Cierre S45 · 2026-10-16
+Ver PLAN-CIERRE «Cierre de S45». Regresión en `/private/tmp/captura-s45`. Sin migración (siguiente libre: 179).
+Siguiente: S46 parciales accionables restantes.
