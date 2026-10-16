@@ -1,6 +1,6 @@
 # Plan de cierre por sprints · Captura de orden
 
-Fecha: 2026-10-15. Estado: **S1 cerrado (5/5); S2 funcional cerrado (3/3); S2-A cerrado (5/5); S3 cerrado (4/4); S4 cerrado (5/5); S5 cerrado (5/5); S6 cerrado (4/4); S7 cerrado (4/4); S8 cerrado (5/5); S9 cerrado (4/4); S10–S39 cerrados (detalle abajo); S40 activo; secuencia S24–S47 por sección al final**. Aplica al worktree `feat/captura-f1-validacion`. Este plan organiza el cierre de la SPEC vigente; no sustituye sus reglas ni autoriza cambiar otros módulos.
+Fecha: 2026-10-15. Estado: **S1 cerrado (5/5); S2 funcional cerrado (3/3); S2-A cerrado (5/5); S3 cerrado (4/4); S4 cerrado (5/5); S5 cerrado (5/5); S6 cerrado (4/4); S7 cerrado (4/4); S8 cerrado (5/5); S9 cerrado (4/4); S10–S40 cerrados (detalle abajo); S41 activo; secuencia S24–S47 por sección al final**. Aplica al worktree `feat/captura-f1-validacion`. Este plan organiza el cierre de la SPEC vigente; no sustituye sus reglas ni autoriza cambiar otros módulos.
 
 ## Punto de partida comprobado
 
@@ -907,3 +907,25 @@ pantalla (CA-191, 203, 204, 205); S46 navegador (CA-032, 035, 071, 075, 082); S4
 - Decisiones nuevas para David: tope de texto como `DATOS_INVALIDOS`/`TEXTO_DEMASIADO_LARGO`; celda activada crea
   versión nueva y la orden cotizada sigue en la vieja; `amount_source` al descancelar; CA-231 403 frente a V-003 (no
   revelar existencia); variantes de conectores; choque de fixture entre s27 y s28 en una misma base.
+
+## S40 · fundamentos, textos y cotización · CA-004, 009, 064, 067, 103, 104, 233 · 2026-10-16
+1. CA-004: las 6 rutas que autorizan antes del CSRF responden `CSRF_INVALIDO` sin CSRF válido.
+2. CA-009 y CA-064: «Ajuste de prueba» según §10.3; barrido de impresión y textos del servidor; una sola fuente de
+   etiquetas clínicas para editor y hoja.
+3. CA-103 y CA-067: el motor emite V-081 y la aceptación usa V-092.
+4. CA-104 y CA-233: bitácora de cotización con quién y cuándo por API; borrador del independiente y pedido del personal.
+
+### Cierre de S40 · 2026-10-16 · 5/5 tareas
+- Verificados: CA-004, 009, 064, 067, 103, 233. Parcial: CA-104. Matriz: 172 verificados, 61 parciales, 9 pendientes.
+- Producto: CSRF antes de autorizar en 6 rutas (`csrfPrimero`, gancho en `app.js`); etiquetas clínicas de una sola
+  fuente (`shared/captura-etiquetas-clinicas.mjs`; la hoja cambia «Grosor», «Ganchos», «Color»); «Ajuste de prueba»
+  como título del formulario; V-081 en el motor y V-092 en la aceptación; dos textos fuera del glosario corregidos.
+- T5: `captura-s2-permisos` y `captura-s2a-archivos` desactivan al terminar los contextos de recepción de solo lectura
+  que creaban en Clínica A; `erp-captura-textos` tomaba uno de ellos.
+- Grupos aislados nuevos: `api_s40_motor`, `api_s40_bitacora`.
+- Regresión (`/private/tmp/captura-s40`): build y lint verdes; unitarias 764/764; e2e 10/11 y lista completa 11/11 tras
+  T5; CA-174 1/1; instalación 2/2; API 95 grupos, 2 022 aprobadas, 0 fallidas, 5 omitidas, 9 todo.
+- Decisiones nuevas para David: etiquetas clínicas (texto y «Color del trabajo» repetido); estado «Requiere ajuste»;
+  V-081 inalcanzable desde el catálogo; columnas `adjustment_*` sin llenar (una línea tiene varios ajustes);
+  `DESCUENTO_DOBLE` frente al 400 de formato; descuentos y ajustes fuera de la historia; /alta-local sin mensaje cuando
+  el contexto de recepción no puede crear órdenes.

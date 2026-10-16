@@ -1360,3 +1360,7 @@ Siguiente: S39, parciales y pendientes que quedan en la matriz.
 ### Cierre S39 · 2026-10-16
 Ver PLAN-CIERRE «Cierre de S39». Regresión en `/private/tmp/captura-s39`. Sin migración (siguiente libre: 177).
 Siguiente: S40 fundamentos (CSRF CA-004, textos CA-009/064).
+
+### Cierre S40 · 2026-10-16
+Ver PLAN-CIERRE «Cierre de S40». Regresión en `/private/tmp/captura-s40`. Sin migración (siguiente libre: 177).
+Siguiente: S41 pantalla de cotización (CA-113, 114, 115, 062).

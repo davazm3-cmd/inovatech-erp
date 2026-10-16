@@ -1,3 +1,4 @@
+import{ETIQUETAS_CAMPOS_CLINICOS}from '../../../../../shared/captura-etiquetas-clinicas.mjs';
 import{coloresClinicosTexto}from '../../../../../shared/captura-colores-clinicos.mjs';
 import{ETIQUETAS_FECHAS_CAPTURA,textoFechaCaptura}from'../../../../../shared/captura-fechas.mjs';
 import {svgOdontogramaImpresion} from './odontogramaImpresion.mjs';
@@ -6,7 +7,7 @@ const row=(name,value)=>value==null||value===''?'':`<p><strong>${esc(name)}:</st
 const labels={superior:'Superior',inferior:'Inferior',ambas:'Ambas',normal:'Normal',ausente:'Ausente',implante:'Implante',restauracion:'Restauración',pontico:'Póntico',pilar:'Pilar de puente',definitiva:'Definitiva',provisional:'Provisional',no_aplica:null};
 Object.assign(labels,{completa:'Completa',parcial_anterior:'Parcial anterior',parcial_posterior:'Parcial posterior',corona_completa:'Corona completa',cofia:'Cofia',unidad:'Unidad',pilar_puente:'Pilar de puente',diente_repuesto:'Diente repuesto',pilar_removible:'Pilar de removible',anclaje_componente:'Anclaje de componente',sitio_planeado:'Sitio planeado',anatomico:'Anatómico',reducido:'Reducido',prensado:'Prensado',atornillada_directa:'Atornillada directa',sobre_pilar_personalizado:'Sobre pilar personalizado',sobre_pilar_prefabricado:'Sobre pilar prefabricado',cementada:'Cementada',bilateral:'Bilateral',unilateral:'Unilateral'});
 const label=x=>labels[x]??null;
-const clinicalLabels={grosor:'Grosor',esquema_oclusal:'Esquema oclusal',borde:'Borde',ganchos:'Ganchos',color:'Color',nivel_proteccion:'Nivel de protección',espacio_interoclusal:'Espacio interoclusal'};
+const clinicalLabels=ETIQUETAS_CAMPOS_CLINICOS;
 const clinical=l=>Object.entries(l.clinical_data??{}).filter(([k])=>clinicalLabels[k]).map(([k,v])=>row(clinicalLabels[k],typeof v==='object'?null:v)).join('');
 // Every field is explicitly selected. Even a malicious money-bearing DTO cannot add commercial fields.
 export function htmlHojaProduccion(d,{printedAt}){

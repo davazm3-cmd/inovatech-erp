@@ -5,8 +5,12 @@ import test from'node:test';import assert from'node:assert/strict';import{readFi
 // de components/captura, impresión (PDF) y ayuda de otras carpetas; que «Pilar» se use «a secas» como papel solo se detecta cuando una
 // cadena es exactamente «Pilar». Que una etiqueta venga del catálogo (tech_catalog_items) no se puede revisar sin base: lo cubren las pruebas de API.
 const raiz=join(dirname(fileURLToPath(import.meta.url)),'..');
-const archivos=[...readdirSync(join(raiz,'shared')).filter(n=>/^captura-(textos-.*|ayuda)\.mjs$/.test(n)).map(n=>join('shared',n)),
- ...readdirSync(join(raiz,'apps/web/src/components/captura')).filter(n=>/\.(jsx|mjs)$/.test(n)).map(n=>join('apps/web/src/components/captura',n))];
+const archivos=[...readdirSync(join(raiz,'shared')).filter(n=>/^captura-.*\.mjs$/.test(n)).map(n=>join('shared',n)),
+ ...readdirSync(join(raiz,'apps/web/src/components/captura')).filter(n=>/\.(jsx|mjs)$/.test(n)).map(n=>join('apps/web/src/components/captura',n)),
+ // CA-009: textos que devuelve el servidor (mensajes y errores de Captura). La impresión (hojaProduccion.mjs, odontogramaImpresion.mjs, descripcionDocumento.mjs)
+ // ya entra por el barrido de components/captura/*.mjs; se exige por nombre más abajo.
+ ...readdirSync(join(raiz,'apps/api/src/dominio')).filter(n=>/^captura-.*\.(js|mjs)$/.test(n)).map(n=>join('apps/api/src/dominio',n)),
+ ...['captura-errors.js','ajustes/captura.js'].map(n=>join('apps/api/src',n))];
 function sinComentarios(src){let o='',i=0,q=null;while(i<src.length){const c=src[i],d=src[i+1];
  if(q){o+=c;if(c==='\\'){o+=d??'';i+=2;continue;}if(c===q)q=null;i++;continue;}
  if(c==='/'&&d==='/'){while(i<src.length&&src[i]!=='\n')i++;continue;}
@@ -23,7 +27,7 @@ const PROHIBIDOS=[
  [/\bmaxilar(?!\s+de)\b/i,'Arcadas: «Maxilar»'],[/mandibular/i,'Arcadas: «Mandibular»'],
  [/entrega deseada/i,'Fechas: «Entrega deseada»'],[/^\s*entrega\s*:/i,'Fechas: «Entrega:»'],[/fecha de entrega/i,'Fechas: «Fecha de entrega»'],
  [/lista de servicios/i,'Elementos enviados: «Lista de servicios»'],
- [/desarchivar/i,'Archivo de la vista: «Desarchivar»'],[/^\s*historial\s*$/i,'Archivo de la vista: «Historial» como nombre del archivo'],[/(^|[^A-Za-z])ARCHIVO([^A-Za-z]|$)/,'Archivo de la vista: «ARCHIVO»'],
+ [/desarchivar/i,'Archivo de la vista: «Desarchivar»'],[/^\s*historial\s*$/i,'Archivo de la vista: «Historial» como nombre del archivo'],[/(^|[^A-Za-z_])ARCHIVO([^A-Za-z_]|$)/,'Archivo de la vista: «ARCHIVO»'],
  [/^\s*pilar\s*$/i,'Pilar a secas'],[/^\s*extras\s*$/i,'Servicios: «Extras» como nombre general'],
 ];
 // Excepciones justificadas (archivo + fragmento exacto): se llenan solo si el hallazgo no contradice la SPEC.
@@ -60,6 +64,19 @@ test('CA-009: el texto visible no muestra códigos crudos (snake_case como «reg
  assert.deepEqual(malos,[],malos.join('\n'));
 });
 
-test('CA-009 pendiente de la SPEC: «Ajuste de prueba» (volver a hacer) no existe como etiqueta visible en ninguna pantalla',{todo:'Falta la etiqueta «Ajuste de prueba» del glosario §10.3 (Volver a hacer); la prueba operativa solo dice «Pedir ajuste»/«Requiere ajuste» (shared/captura-textos-pruebas.mjs:7-8). Decisión de nombre pendiente de David, no se inventa aquí.'},()=>{
- const todo=archivos.flatMap(a=>textos(a).map(x=>x.texto)).join('\n');assert.ok(todo.includes('Ajuste de prueba'));
+// «Volver a hacer» (§10.3): «Ajuste de prueba» es el nombre de la cosa y encabeza el formulario de la acción de pedirlo; «Pedir ajuste» es el botón
+// literal del bloque de pruebas (§10.19, V-233) y se conserva. Estado «Requiere ajuste»: la SPEC no lo fija literal (solo «su estado con palabras»).
+test('CA-009: «Ajuste de prueba» (§10.3) es el título del formulario de ajuste y «Pedir ajuste» sigue siendo el botón literal de §10.19',()=>{
+ const todo=archivos.flatMap(a=>textos(a).map(x=>x.texto)).join('\n');assert.ok(todo.includes('Ajuste de prueba'));assert.ok(todo.includes('Pedir ajuste'));
+ const jsx=readFileSync(join(raiz,'apps/web/src/components/captura/PruebasOperativasCaptura.jsx'),'utf8');assert.match(jsx,/<legend>\{tituloAccionPrueba\(selected\.action\)\}<\/legend>/);
+});
+// Alcance ampliado: la impresión y los textos del servidor están en el barrido (la prueba no pasa si alguien los saca de él).
+test('CA-009: el barrido incluye la impresión y los textos que devuelve el servidor',()=>{
+ for(const f of ['apps/web/src/components/captura/hojaProduccion.mjs','apps/web/src/components/captura/odontogramaImpresion.mjs','apps/web/src/components/captura/descripcionDocumento.mjs','apps/api/src/dominio/captura-impresion.js','apps/api/src/dominio/captura-mensajes.js','apps/api/src/captura-errors.js','shared/captura-duplicados-mensajes.mjs','shared/captura-cobro.mjs'])assert.ok(archivos.includes(f),f);
+ assert.ok(archivos.filter(a=>a.startsWith('apps/api/src/')).length>=40);
+});
+// Excepciones documentadas: ninguna. «pilar de puente» (V-092, V-121) no coincide con la regla de «Pilar» a secas, que exige la cadena completa. Los códigos
+// internos en MAYÚSCULAS con guion bajo (p. ej. CLASE_ARCHIVO_CAMBIO) no son texto visible y no activan la regla de «ARCHIVO».
+test('CA-009: «Pilar» calificado pasa y «Pilar» a secas no',()=>{
+ const regla=PROHIBIDOS.find(([,c])=>c==='Pilar a secas')[0];assert.ok(regla.test('Pilar'));assert.ok(!regla.test('pilar de puente'));assert.ok(!regla.test('Pilar del implante'));
 });

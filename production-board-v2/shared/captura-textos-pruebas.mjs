@@ -5,6 +5,10 @@
 export const ESTADOS_PRUEBA_OPERATIVA = Object.freeze({creada:'Creada',enviada:'Enviada al dentista',de_regreso:'De regreso en el laboratorio',aprobada:'Aprobada',requiere_ajuste:'Requiere ajuste',cancelada:'Cancelada',cerrada_por_cancelacion:'Cerrada por cancelación'});
 export const ACCIONES_PRUEBA = Object.freeze({enviada:'Enviar al dentista',de_regreso:'Registrar regreso al laboratorio',aprobada:'Aprobar prueba',requiere_ajuste:'Pedir ajuste',cancelada:'Cancelar prueba'});
 
+// §10.3 (Volver a hacer): el nombre de la cosa es «Ajuste de prueba»; «Pedir ajuste» es el botón literal de §10.19 (V-233) y no se cambia.
+export const NOMBRE_AJUSTE_PRUEBA = 'Ajuste de prueba';
+export const tituloAccionPrueba = accion => accion === 'requiere_ajuste' ? NOMBRE_AJUSTE_PRUEBA : (ACCIONES_PRUEBA[accion] ?? accion);
+
 // V-230 · 422 PRUEBA_NO_VALIDA. `tipoYSubtipo`: texto ya armado (la SPEC no fija su formato).
 export const textoPruebaNoValida = ({prueba, tipoYSubtipo}) => `${prueba} no está en el catálogo de pruebas de ${tipoYSubtipo}.`;
 // V-231 [L] · 409 CONFIGURACION_PENDIENTE (tipo sin catálogo de pruebas).

@@ -20,7 +20,7 @@ export async function registrar({app,pool,config}){
    await autorizarPresupuestoCaptura(c,config,auth,{orderId:p.id,contextId});
   });
  });
- commandRoute(app,pool,config)(path,{name:'vistaPreviaConversionPresupuesto',isolation:'repeatable-read',params,schema,permissions:null,receipt,
+ commandRoute(app,pool,config)(path,{name:'vistaPreviaConversionPresupuesto',isolation:'repeatable-read',params,schema,permissions:null,receipt,csrfPrimero:true,
   authorize:async({client:c,auth,params:p,body,lock,operation})=>{
    const {context}=await autorizarPresupuestoCaptura(c,config,auth,{orderId:p.id,contextId:body.context_id,lock});
    if(operation?.result?.canReadAmounts===true&&(!['clinic_admin','independent_dentist'].includes(context.kind)||!context.permissions.includes('orders.economy.read')))throw new ApiError(403,'NO_AUTORIZADO');

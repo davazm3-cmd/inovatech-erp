@@ -45,6 +45,8 @@ export function readRoute(app,pool,config) {
 //  - authorize (opcional): comprobaciones adicionales de autoridad, con la misma firma de runCommand + params.
 //  - execute({client,auth,key,params,body}) → {status,result,reference}; un ApiError es rechazo terminal.
 //  - receipt: proyección cerrada del resultado (receiptFrom).
+//  - csrfPrimero: la ruta tiene un gancho preValidation propio que busca la orden o autoriza antes del manejador; el gancho
+//    global de app.js comprueba sesión y CSRF antes que ese (403 CSRF_INVALIDO y no 404/403 genérico, CA-004).
 // Antes de validar un comando (ERP-DISENO §3, 401 → 403 → 400): sesión vigente, alguno de los permisos (si se dan; una
 // función se evalúa al momento, p. ej. la unión de los módulos registrados) y CSRF. Quien no pasa no conoce el contrato
 // del cuerpo. runCommand vuelve a autorizar sin y con bloqueo; la autorización que necesita el cuerpo va después.
@@ -59,8 +61,11 @@ export async function preautorizar(pool,config,req,permissions=null) {
 
 export function commandRoute(app,pool,config) {
  const runCommand=commandRunner(pool,config);
- const postCommand=(path,limit,handler)=>limit===null?app.post(path,handler):app.post(path,{bodyLimit:limit},handler);
- return (path,{name,schema,params:paramsSchema=z.strictObject({}),permissions,authorize,execute,receipt,isolation=null,record={},onRejected=null,bodyLimit=null})=>postCommand(path,bodyLimit,async(req,reply)=>{
+ const postCommand=(path,limit,handler,csrfPrimero=false)=>{
+  const opts={...(limit===null?{}:{bodyLimit:limit}),...(csrfPrimero?{config:{csrfPrimero:true}}:{})};
+  return Object.keys(opts).length?app.post(path,opts,handler):app.post(path,handler);
+ };
+ return (path,{name,schema,params:paramsSchema=z.strictObject({}),permissions,authorize,execute,receipt,isolation=null,record={},onRejected=null,bodyLimit=null,csrfPrimero=false})=>postCommand(path,bodyLimit,async(req,reply)=>{
   await preautorizar(pool,config,req,permissions);
   const params=parse(paramsSchema,req.params??{}),body=parse(schema,req.body),key=parse(uuid,req.headers['idempotency-key']);
   return runCommand({req,reply,name,key,body:{params,body},receipt,isolation,
@@ -73,7 +78,7 @@ export function commandRoute(app,pool,config) {
    execute:ctx=>execute({...ctx,params,body}),
    onRejected:onRejected?ctx=>onRejected({...ctx,params,body}):null,
   });
- });
+ },csrfPrimero);
 }
 
 // Proyección cerrada del resultado de un comando, también en replay: solo las claves declaradas (zod descarta

@@ -71,9 +71,9 @@ async function login(browser,role){
 }
 
 test('S2 L4/L5/L9/L10 y S2-A VL06: acciones por permiso y notas internas privadas',{timeout:180000},async()=>{
- const db=new pg.Pool(ownerDb(cargarConfig()));let browser;
+ const db=new pg.Pool(ownerDb(cargarConfig()));let browser,contextosCreados=[];
  try{
-  const {orderId,contexts,workId}=await fixture(db);browser=await chromium.launch();let quotedTotal;
+  const {orderId,contexts,workId}=await fixture(db);browser=await chromium.launch();let quotedTotal;contextosCreados=Object.values(contexts);
   const quoteActor=await login(browser,'admin');
   try{
    const session=await(await quoteActor.page.request.get(`${base}/api/v1/session`)).json();
@@ -193,5 +193,11 @@ test('S2 L4/L5/L9/L10 y S2-A VL06: acciones por permiso y notas internas privada
     assert.deepEqual(actor.errors,[],role);
    }finally{await actor.context.close();}
   }
- }finally{await browser?.close();await db.end();}
+ }finally{
+  await browser?.close();
+  // Estado compartido: estos contextos de recepción ligados a Clínica A solo tienen orders.read; si siguen activos,
+  // otras pruebas que eligen «Clínica A» en /alta-local los toman y no ven solicitantes. La orden y la auditoría quedan.
+  if(contextosCreados.length)await db.query('UPDATE order_contexts SET active=false WHERE laboratory_id=$1 AND id=ANY($2::uuid[])',[LAB_ID,contextosCreados]);
+  await db.end();
+ }
 });

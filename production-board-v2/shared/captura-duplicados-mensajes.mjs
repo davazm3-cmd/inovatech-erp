@@ -1,4 +1,4 @@
-const tipos={fija:'fija',removible:'removible',implante:'implantología',ortodoncia:'ortodoncia',guardas:'guardas',servicios:'servicios'};
+import{NOMBRE_TIPO_CAPTURA as tipos}from'./captura-busqueda-nombre.mjs'; // glosario §10.3 (R-09): un solo nombre por tipo de trabajo
 const estados={presupuesto:'presupuesto',borrador:'borrador',en_revision:'en revisión del laboratorio',requiere_correccion:'devuelta',revisada_conforme:'aceptada','en-revision':'en revisión del laboratorio',aprobada:'aceptada',entregada:'entregada',terminada:'terminada','en-proceso':'en producción'};
 export function mensajeDuplicadoCaptura({side,visible=[],window}){
  const units={horas:'horas',dias_calendario:'días calendario',dias_habiles:'días hábiles'},span=`${window.valor} ${units[window.unidad]}`,v=visible[0];

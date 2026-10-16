@@ -36,7 +36,7 @@ export async function registrar({app,pool,config,editarPresupuesto=editarPresupu
  });
  const command=commandRoute(app,pool,config);
  for(const[path,publishing]of paths){
-  command(path,{name:publishing?'publicarPresupuestoCaptura':'convertirPresupuestoCaptura',schema:publishing?publication:conversion,params,permissions:null,receipt,isolation:'repeatable-read',
+  command(path,{name:publishing?'publicarPresupuestoCaptura':'convertirPresupuestoCaptura',schema:publishing?publication:conversion,params,permissions:null,receipt,csrfPrimero:true,isolation:'repeatable-read',
    authorize:async({client:c,auth,params:p,body,lock})=>{
     const scope=await autorizarPresupuestoCaptura(c,config,auth,{orderId:p.id,contextId:body.context_id,publication:publishing,lock});
     if(!publishing&&body.edit!==null&&body.quote_reference!==null&&(!['clinic_admin','independent_dentist'].includes(scope.context.kind)||!scope.context.permissions.includes('orders.economy.read')))throw new ApiError(403,'NO_AUTORIZADO');

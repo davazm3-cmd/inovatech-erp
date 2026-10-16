@@ -132,7 +132,7 @@ async function login(browser,name){
 }
 
 test('S2-A datos clínicos, archivos, notas, historia y chat: cada audiencia ve solo sus datos',{timeout:180000},async()=>{
- const db=new pg.Pool(ownerDb(cargarConfig()));let browser,app;
+ const db=new pg.Pool(ownerDb(cargarConfig()));let browser,app;const contextosEfimeros=[];
  try{
   const {contexts,orders,workIds,branches,dentists}=await fixture(db);
   app=await nuevaApp({dispatcher:false});const http=cliente(app),lab=await sesion('admin');
@@ -253,6 +253,7 @@ test('S2-A datos clínicos, archivos, notas, historia y chat: cada audiencia ve 
    if(name!=='admin'){
     await owner.query("INSERT INTO order_contexts(laboratory_id,id,user_id,kind,customer_id,capture_duty) VALUES($1,$2,$3,'lab_staff',$4,'reception')",
      [LAB_ID,context,USERS[name],clinicCustomer]);
+    contextosEfimeros.push(context);
     await owner.query("INSERT INTO order_context_grants(laboratory_id,context_id,permission) VALUES($1,$2,'orders.read')",
      [LAB_ID,context]);
    }
@@ -486,5 +487,11 @@ test('S2-A datos clínicos, archivos, notas, historia y chat: cada audiencia ve 
   assert.ok(!('archived' in deniedArchive.body));
   assert.equal((await owner.query('SELECT count(*)::int AS n FROM order_archive_events WHERE laboratory_id=$1 AND order_id=$2 AND user_id=$3',
    [LAB_ID,orders.clinic,USERS.logistica])).rows[0].n,archiveBefore,'403 sin evento');
- }finally{await browser?.close();await app?.close();await owner.end();await db.end();}
+ }finally{
+  await browser?.close();await app?.close();
+  // Estado compartido: estos contextos de personal ligados a Clínica A solo leen; si siguen activos, otras pruebas
+  // que eligen «Clínica A» en /alta-local los toman y no ven solicitantes. Las órdenes y la auditoría quedan.
+  if(contextosEfimeros.length)await owner.query('UPDATE order_contexts SET active=false WHERE laboratory_id=$1 AND id=ANY($2::uuid[])',[LAB_ID,contextosEfimeros]);
+  await owner.end();await db.end();
+ }
 });

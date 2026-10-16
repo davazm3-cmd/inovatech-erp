@@ -1,6 +1,6 @@
 import {ApiError} from '../security.js';
 import {longitudTexto} from '../../../../shared/captura-textos.mjs';
-import {textoDescuentoDoble, textoDescuentoHeredadoMayorQueLinea, textoDescuentoMayorQueLinea, textoDescuentoSeQuitara,
+import {textoPrecioCeroSinDeclarar, textoDescuentoDoble, textoDescuentoHeredadoMayorQueLinea, textoDescuentoMayorQueLinea, textoDescuentoSeQuitara,
   textoDescuentoSinMotivo, textoPorcentajeInvalido, textoMontoDescuentoInvalido, textoUrgenciaNoMarcada} from '../../../../shared/captura-textos-cotizacion.mjs';
 
 // Componente interno de F3, SPEC §7.0 / R-96 a R-111. Todavía no registra rutas HTTP:
@@ -229,7 +229,13 @@ export async function cotizarCaptura(c, entrada) {
         ? textoDescuentoHeredadoMayorQueLinea({descuento: r.descuento, concepto: nombre})
         : textoDescuentoMayorQueLinea({descuento: r.descuento, concepto: nombre, restante}));
     }
-    if (r.neto == null) pending.push({codigo: 'PRECIOS_PENDIENTES', trabajo_id: entrada.trabajos[r.trabajo].id, linea_id: descriptors[r.idx].id});
+    if (r.neto == null) {
+      // V-081 (R-103): un precio $0 que el concepto no declara «sin cargo» se trata como sin precio y se dice con su texto.
+      const cero = r.precio_unitario != null && cents(r.precio_unitario) === 0n;
+      pending.push({codigo: 'PRECIOS_PENDIENTES', trabajo_id: entrada.trabajos[r.trabajo].id, linea_id: descriptors[r.idx].id,
+        ...(cero ? {causa: 'PRECIO_CERO_SIN_DECLARAR', mensaje: textoPrecioCeroSinDeclarar({concepto: nombres[r.idx]})} : {})});
+      if (cero) descriptors[r.idx].precio_cero_sin_declarar = true;
+    }
   }
   const workRows = [];
   for (const [wi, work] of entrada.trabajos.entries()) {
@@ -266,7 +272,7 @@ export async function cotizarCaptura(c, entrada) {
           unidad: d.unidad, clave_precio: d.clave_precio, cantidad: d.cantidad,
           estado: l.neto == null ? 'sin_precio' : d.sin_cargo && l.precio_unitario === '0.00' ? 'sin_cargo' : 'precio',
           sin_cargo: d.sin_cargo && l.precio_unitario === '0.00', motivo_sin_cargo: d.motivo_sin_cargo,
-          sin_cargo_actor_id: d.sin_cargo_actor_id,
+          sin_cargo_actor_id: d.sin_cargo_actor_id, ...(d.precio_cero_sin_declarar ? {precio_cero_sin_declarar: true} : {}),
           carried_from_quote_revision:d.carried_from_quote_revision, origen: l.neto == null ? 'sin precio' : d.origen, origen_referencias: d.origen_referencias,
           descuento_aplicado: d.descuento_aplicado, trato_aplicado: d.trato_aplicado,
           ajustes_aplicados: d.ajustes_aplicados,

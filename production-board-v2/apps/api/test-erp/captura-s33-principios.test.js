@@ -81,9 +81,8 @@ test('CA-003: no hay una segunda tabla para las entidades del núcleo (ERP-GUIA-
 });
 
 // ── CA-004 ─────────────────────────────────────────────────────────────────────────────────────────────────────────
-// Seis comandos de Captura autorizan sobre el pedido en un gancho preValidation ANTES de que preautorizar compruebe el CSRF:
-// con un pedido que no existe o que no es del contexto, un CSRF inválido da 404 o 403 NO_AUTORIZADO y no CSRF_INVALIDO. El
-// test `todo` de más abajo los reúne; el resto de los comandos sí responde CSRF_INVALIDO.
+// Seis comandos de Captura autorizan sobre el pedido en un gancho preValidation propio. Se declaran con csrfPrimero y un
+// gancho global (app.js) comprueba sesión y CSRF antes; con un pedido que no existe un CSRF inválido da 403 CSRF_INVALIDO.
 const CSRF_DESPUES_DE_BUSCAR_ORDEN=new Set([
   '/api/v1/captura/ordenes/:id/presupuesto/conversion-preview',
   '/api/v1/captura/ordenes/:id/presupuesto/publicar',
@@ -265,13 +264,14 @@ test('CA-004: una política sin versión vigente da 409 CONFIGURACION_PENDIENTE 
   assert.match(e.message,/duplicados/);
 });
 
-test('CA-004: sin CSRF válido, los comandos que buscan la orden primero también dan 403',{todo:'preValidation autoriza antes que el CSRF de preautorizar (comun.js:52-58): captura-conversion-preview.js:15, captura-presupuestos.js:27, captura-aprobacion-clinica.js:15, captura-edicion-portal.js:11'},async()=>{
+test('CA-004: sin CSRF válido, los comandos que buscan la orden primero también dan 403 CSRF_INVALIDO',async()=>{
   const fallos=[];
   for(const r of comandos().filter(r=>CSRF_DESPUES_DE_BUSCAR_ORDEN.has(r.url))){
     const x=await http.raw(admin,{method:r.metodo,url:urlDe(r),payload:cuerpoVacio(),headers:{'x-csrf-token':'mal','idempotency-key':randomUUID(),...contexto()}});
     if(x.status!==403||x.body?.code!=='CSRF_INVALIDO')fallos.push(`${r.url} -> ${x.status} ${x.body?.code}`);
   }
   assert.deepEqual(fallos,[]);
+  assert.equal(comandos().filter(r=>CSRF_DESPUES_DE_BUSCAR_ORDEN.has(r.url)).length,6);
 });
 
 // ── CA-007 ─────────────────────────────────────────────────────────────────────────────────────────────────────────

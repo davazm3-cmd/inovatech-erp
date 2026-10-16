@@ -12,13 +12,13 @@ import {registerSurtidoQueries} from './surtido-queries.js';
 import {registerRecepcion} from './recepcion.js';
 import {registerEventQueries} from './event-queries.js';
 import {assertLaboratoryTimezone} from './stock-availability.js';
-import {authFor,refrescarSesion,ApiError} from './security.js';
+import {authFor,refrescarSesion,ApiError,csrf} from './security.js';
 import {parse,pageQuery,uuid} from './contracts.js';
 import {customerContext} from './customer-access.js';
 import {createDispatcher} from './dispatcher.js';
 import {createPlanificador,tareasPlanificador} from './planificador.js';
 import {readdir} from 'node:fs/promises';
-import {labPermissions,labScope} from './comun.js';
+import {labPermissions,labScope,readOnly} from './comun.js';
 import {resolverLaboratorio} from './laboratorio.js';
 import {vigilarConexiones,calentarConexiones} from './conexiones.js';
 import {verificarVersionEsquema} from './database-identity.js';
@@ -101,6 +101,12 @@ export async function createApp(config,options={}) {
    // Session inactivity is refreshed only after validating it, never from a browser identity.
    // Una sola sentencia y una sola toma de conexión (refrescarSesion); la ruta autentica después en la suya.
    if(req.url.startsWith('/api/')&&req.cookies.innovatech_session) await refrescarSesion(pool,config,req.cookies.innovatech_session);
+  });
+  // CA-004: los comandos con gancho preValidation propio (config.csrfPrimero, ver commandRoute) comprueban sesión y CSRF
+  // antes de buscar la orden o autorizar. Se registra antes que los módulos, así que corre primero.
+  app.addHook('preValidation',async req=>{
+   if(req.routeOptions?.config?.csrfPrimero!==true) return;
+   await readOnly(pool,async c=>{csrf(req,await authFor(c,config,req.cookies.innovatech_session),config);});
   });
   if(registro) app.addHook('onResponse',async(req,reply)=>{
    registrar({nivel:reply.statusCode>=500?'error':reply.statusCode>=400?'aviso':'info',evento:'peticion',request_id:req.id,metodo:req.method,

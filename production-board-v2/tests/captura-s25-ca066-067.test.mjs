@@ -58,7 +58,7 @@ test('V-123: dientes no seguidos avisa qué diente salta',()=>{
 });
 test('V-092: concepto por papel sin precio de póntico → PRECIOS_PENDIENTES con el texto literal',()=>{
  assert.equal(mensajePrecioPapelPendiente('Puente SINTÉTICO','pontico'),'Puente SINTÉTICO cobra un precio por papel y no tiene precio de póntico.');
- assert.equal(mensajePrecioPapelPendiente('Puente SINTÉTICO','pilar_puente'),'Puente SINTÉTICO cobra un precio por papel y no tiene precio de pilar.');
+ assert.equal(mensajePrecioPapelPendiente('Puente SINTÉTICO','pilar_puente'),'Puente SINTÉTICO cobra un precio por papel y no tiene precio de pilar de puente.');
  const cant=cantidadesCobro({teeth:[{tooth:46,role:'pilar_puente'},{tooth:47,role:'pontico'},{tooth:48,role:'pilar_puente'}]},{charge_unit:'papel_puente'});
  const p=preciosPapelPendientes('Puente SINTÉTICO',cant,['pilar_puente']);
  assert.deepEqual(p.map(x=>[x.codigo,x.clave_precio,x.mensaje]),[['PRECIOS_PENDIENTES','pontico','Puente SINTÉTICO cobra un precio por papel y no tiene precio de póntico.']]);

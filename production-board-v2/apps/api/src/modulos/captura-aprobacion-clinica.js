@@ -29,7 +29,7 @@ export async function registrar({app,pool,config}){
    canResolve:context.kind==='clinic_admin',folio:null};
  });
  const command=commandRoute(app,pool,config);
- for(const[path,resolving]of routes)command(path,{name:resolving?'resolverAprobacionClinica':'solicitarAprobacionClinica',params,schema:resolving?decisionBody:requestBody,permissions:null,receipt,
+ for(const[path,resolving]of routes)command(path,{name:resolving?'resolverAprobacionClinica':'solicitarAprobacionClinica',params,schema:resolving?decisionBody:requestBody,permissions:null,receipt,csrfPrimero:true,
   authorize:async({client:c,auth,params:p,body,lock})=>{
    let order;
    if(resolving){const scope=await leerSolicitudAprobacionClinica(c,config,auth,{orderId:p.id,contextId:body.context_id,lock,requestId:body.request_id});if(scope.context.kind!=='clinic_admin')throw new ApiError(403,'NO_AUTORIZADO');order=scope.order;}

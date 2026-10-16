@@ -44,7 +44,7 @@ export function cantidadesCobro(line, meta, {cell=null,includedClasps=null}={}) 
  }
 }
 // V-092 (R-67, R-102): un concepto que cobra por papel necesita precio para cada papel que la orden usa.
-const PAPEL_PRECIO=Object.freeze({pilar_puente:'pilar',pontico:'póntico'});
+const PAPEL_PRECIO=Object.freeze({pilar_puente:'pilar de puente',pontico:'póntico'});
 export const mensajePrecioPapelPendiente=(concepto,papel)=>`${concepto} cobra un precio por papel y no tiene precio de ${PAPEL_PRECIO[papel]??papel}.`;
 // `cantidades` es la salida de cantidadesCobro; `clavesConPrecio`, las claves de precio con precio vigente.
 export function preciosPapelPendientes(concepto,cantidades,clavesConPrecio){

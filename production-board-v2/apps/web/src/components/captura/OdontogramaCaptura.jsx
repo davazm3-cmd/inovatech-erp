@@ -1,3 +1,4 @@
+import {ETIQUETAS_CAMPOS_CLINICOS} from '../../../../../shared/captura-etiquetas-clinicas.mjs';
 import {longitudTexto} from '../../../../../shared/captura-textos.mjs';
 import {avisosEditorCaptura} from '../../../../../shared/captura-reporte-clinico.mjs';
 import {useEffect,useRef,useState} from 'react';
@@ -114,7 +115,7 @@ export default function OdontogramaCaptura({value,catalog=[],technicalCatalog=[]
  const stateProps=(tooth,fn)=>{const next=structuredClone(value);const s=next.tooth_states.find(s=>s.tooth===tooth);if(s){fn(s);emit(next);}};
  const opts=key=>technicalCatalog.filter(i=>i.catalog_key===key&&i.active!==false);
  const clinicalCatalogs={esquema_oclusal:'guarda_esquemas',borde:'guarda_bordes',ganchos:'guarda_ganchos',color:'colores',nivel_proteccion:'guarda_niveles'};
- const clinicalLabel={grosor:'Grosor objetivo en mm',esquema_oclusal:'Esquema oclusal',borde:'Borde',ganchos:'Ganchos clínicos',color:'Color del trabajo',nivel_proteccion:'Nivel de protección',espacio_interoclusal:'Espacio interoclusal'};
+ const clinicalLabel=ETIQUETAS_CAMPOS_CLINICOS;
  const clinicalSet=(key,v)=>update(l=>{l.clinical_data={...l.clinical_data};if(v===undefined)delete l.clinical_data[key];else l.clinical_data[key]=v;});
  const bridge=['unidad_puente','papel_puente'].includes(meta?.charge_unit);
  const scopeTeeth=l=>l.teeth.map(t=>t.tooth);
