@@ -1341,3 +1341,7 @@ II, CA-017–027, 229, 230) con la línea base ya hecha.
 ### Cierre S34 · 2026-10-15
 Ver PLAN-CIERRE «Cierre de S34». Regresión en `/private/tmp/captura-s34`. Siguiente: S35 (§11.4 restos CA-073 y
 CA-250).
+
+### Cierre S35 · 2026-10-15
+Ver PLAN-CIERRE «Cierre de S35». Regresión en `/private/tmp/captura-s35`. Siguiente: S36 (§11.9, CA-159–181 salvo 175
+y 178).

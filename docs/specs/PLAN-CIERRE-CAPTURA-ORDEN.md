@@ -1,6 +1,6 @@
 # Plan de cierre por sprints · Captura de orden
 
-Fecha: 2026-10-15. Estado: **S1 cerrado (5/5); S2 funcional cerrado (3/3); S2-A cerrado (5/5); S3 cerrado (4/4); S4 cerrado (5/5); S5 cerrado (5/5); S6 cerrado (4/4); S7 cerrado (4/4); S8 cerrado (5/5); S9 cerrado (4/4); S10–S34 cerrados (detalle abajo); S35 activo; secuencia S24–S47 por sección al final**. Aplica al worktree `feat/captura-f1-validacion`. Este plan organiza el cierre de la SPEC vigente; no sustituye sus reglas ni autoriza cambiar otros módulos.
+Fecha: 2026-10-15. Estado: **S1 cerrado (5/5); S2 funcional cerrado (3/3); S2-A cerrado (5/5); S3 cerrado (4/4); S4 cerrado (5/5); S5 cerrado (5/5); S6 cerrado (4/4); S7 cerrado (4/4); S8 cerrado (5/5); S9 cerrado (4/4); S10–S35 cerrados (detalle abajo); S36 activo; secuencia S24–S47 por sección al final**. Aplica al worktree `feat/captura-f1-validacion`. Este plan organiza el cierre de la SPEC vigente; no sustituye sus reglas ni autoriza cambiar otros módulos.
 
 ## Punto de partida comprobado
 
@@ -770,3 +770,23 @@ cotejos. CA-017 (segundo factor, inactividad) y CA-229 («Quién aprueba cargos�
 - Decisiones nuevas: V-304 [L] sin emisión (¿se bloquea al laboratorio?); V-317 de la migración 166 al crear cuenta;
   confirmación de T11; T11 en «Por trabajos» produce todos; código `NO_AUTORIZADO` de la 175; selector de solicitantes
   para el administrador de clínica.
+
+## S35 · deducción, guía quirúrgica y exocad por diente · CA-073, 250, 152, 153, 155, 158 · 2026-10-15
+Línea base: la deducción (CA-073), el papel planeado (CA-250) y el XML de exocad existen; faltan cotejos de extremo a
+extremo, textos V-106/V-356 en la API y comprobaciones por diente del XML. La prueba real en DentalDB (CA-150–157)
+sigue externa; los mapeos de cofia y materiales son configuración del laboratorio.
+1. CA-073: cotización y aviso de CASO-019, 022 y 025 por API y UI.
+2. CA-250: guía quirúrgica con 36 y 46 planeados, V-356 y V-106 literales, cobro por unidad y R-46.
+3. CA-152, 153, 155: XML por diente (orden de campos, póntico, cofia, cementada, antagonistas, temporales).
+4. CA-158: privacidad del archivo exportado y del repositorio; el portal no exporta.
+
+### Cierre de S35 · 2026-10-15 · 4/4 tareas
+- Verificado: CA-073, 158. Parcial: CA-250 (cobro del sitio planeado por pieza), 152, 153, 155 (DentalDB real y
+  mapeos del laboratorio, externos).
+- Producto: V-356 y V-106 literales; sitio planeado fuera de Servicios da `PAPEL_NO_ADMITIDO`; el sitio planeado
+  cuenta como pieza en `captura-cobro.mjs` (R-88, interpretación); textos de configuración de exocad con V-007 [L].
+- Grupos aislados nuevos: `api_s35_ca158`, `api_s35_ca250`. `captura-s35-ca073` va en el grupo principal.
+- Regresión (`/private/tmp/captura-s35`): build y lint 0; unitarias 655 + 1 todo; navegador 7/7 (se suma
+  `captura-exocad`); API 76 grupos, 1 862 aprobadas, 0 fallidas, 5 omitidas, 6 todo.
+- Decisiones nuevas: sitio planeado como pieza para el cobro; formato de `{estado}` en V-356 y `{papel}` en V-106;
+  temporales mezclados en exocad (rechazo total u omitirlos); cierre 1,910 de CASO-022 con la lista Convenio.

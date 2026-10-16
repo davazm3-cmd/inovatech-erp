@@ -9,7 +9,7 @@ export function cantidadesCobro(line, meta, {cell=null,includedClasps=null}={}) 
  switch(meta.charge_unit){
   case 'incluido':return [];
   case 'pieza':{
-   const n=count(['unidad','pilar_puente','pontico','diente_repuesto']);
+   const n=count(['unidad','pilar_puente','pontico','diente_repuesto','sitio_planeado']);
    if(!n)fail('CANTIDAD_CLINICA_REQUERIDA');return [result('unico',n)];
   }
   case 'unidad_puente':{

@@ -1,4 +1,4 @@
-import{createHash}from'node:crypto';
+import{createHash}from'node:crypto';import{textoConfiguracionPendiente}from'./captura-textos-configuracion.mjs';
 export class ExocadPendiente extends Error{constructor(code,message,missing=[]){super(message);this.code=code;this.missing=missing;}}
 const fail=(message,missing=[])=>{throw new ExocadPendiente('CONFIGURACION_PENDIENTE',message,missing);};
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -9,7 +9,7 @@ const text=v=>typeof v==='string'&&v.trim().length>0;
 const mapKey=(id,version)=>`${id}/${version}`;
 // Explicit catalog mapping is supplied by the server for an exact immutable concept version.
 export async function construirDentalProjectCaptura({order,practiceName,settings,mappings,selectedWorkIds,decompressWorkParams}){
- if(!settings||!['nombre','folio'].includes(settings.patient_label)||!text(settings.dental_db_build_date)||!text(settings.dental_db_product_name)||!uuid.test(settings.database_guid??'')||typeof settings.work_params_required!=='boolean'||!text(settings.antagonist_material_name))fail('Complete la configuración exocad vigente del laboratorio.');
+ if(!settings||!['nombre','folio'].includes(settings.patient_label)||!text(settings.dental_db_build_date)||!text(settings.dental_db_product_name)||!uuid.test(settings.database_guid??'')||typeof settings.work_params_required!=='boolean'||!text(settings.antagonist_material_name))fail(textoConfiguracionPendiente({que:'la exportación a exocad',laboratorio:true}));
  const selected=new Set(selectedWorkIds);if(!selected.size||selected.size!==selectedWorkIds.length||selected.size>100||[...selected].some(id=>!order.works.some(w=>w.work_id===id)))throw new ExocadPendiente('DATOS_INVALIDOS','Seleccione trabajos vigentes de esta orden.');
  const missing=[],restorations=[];const states=new Map(order.tooth_states.map(v=>[v.tooth,v.state]));
  for(const w of order.works.filter(w=>selected.has(w.work_id))){if(!['fija','implante'].includes(w.category)){missing.push({work_id:w.work_id,cause:'TIPO_SIN_MUESTRA'});continue;}for(const l of w.lines){
