@@ -1384,3 +1384,7 @@ Siguiente: S45 navegador (CA-032, 035, 071, 075, 082 y V-320).
 ### Cierre S45 · 2026-10-16
 Ver PLAN-CIERRE «Cierre de S45». Regresión en `/private/tmp/captura-s45`. Sin migración (siguiente libre: 179).
 Siguiente: S46 parciales accionables restantes.
+
+### Cierre S46 · 2026-10-16
+Ver PLAN-CIERRE «Cierre de S46». Regresión en `/private/tmp/captura-s46`. Sin migración (siguiente libre: 179).
+Siguiente: S47 cierre con la lista consolidada de decisiones para David.

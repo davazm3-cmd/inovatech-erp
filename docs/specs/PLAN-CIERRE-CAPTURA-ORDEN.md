@@ -1,6 +1,6 @@
 # Plan de cierre por sprints · Captura de orden
 
-Fecha: 2026-10-15. Estado: **S1 cerrado (5/5); S2 funcional cerrado (3/3); S2-A cerrado (5/5); S3 cerrado (4/4); S4 cerrado (5/5); S5 cerrado (5/5); S6 cerrado (4/4); S7 cerrado (4/4); S8 cerrado (5/5); S9 cerrado (4/4); S10–S45 cerrados (detalle abajo); S46 activo; secuencia S24–S47 por sección al final**. Aplica al worktree `feat/captura-f1-validacion`. Este plan organiza el cierre de la SPEC vigente; no sustituye sus reglas ni autoriza cambiar otros módulos.
+Fecha: 2026-10-15. Estado: **S1 cerrado (5/5); S2 funcional cerrado (3/3); S2-A cerrado (5/5); S3 cerrado (4/4); S4 cerrado (5/5); S5 cerrado (5/5); S6 cerrado (4/4); S7 cerrado (4/4); S8 cerrado (5/5); S9 cerrado (4/4); S10–S46 cerrados (detalle abajo); S47 activo; secuencia S24–S47 por sección al final**. Aplica al worktree `feat/captura-f1-validacion`. Este plan organiza el cierre de la SPEC vigente; no sustituye sus reglas ni autoriza cambiar otros módulos.
 
 ## Punto de partida comprobado
 
@@ -1048,3 +1048,24 @@ CA-130), S46 parciales accionables restantes y S47 cierre con decisiones consoli
 - Decisiones nuevas para David: rótulo del botón «Ambas» de removible; qué pasa con los dientes inferiores ya marcados;
   orden de boca de los dientes en el aviso de celda; si una orden creada conserva la versión del concepto (la SPEC no lo
   dice explícito; se afirmó por catálogo versionado).
+
+## S46 · conciliar los 8 pendientes · CA-150, 151, 154, 156, 157, 175, 178, 195 · 2026-10-16
+Los pendientes nunca se conciliaron. Cada tarea prueba con datos sintéticos lo que ya existe, cierra los huecos que la SPEC
+fija de forma literal y deja como externo lo que exige DentalDB, el puente posterior real o el contrato de Inventarios
+(DEC-CAP-57/58/59/88/108). Ninguno se declara cerrado por pruebas sintéticas si su criterio pide la prueba real.
+1. exocad: exportación, formato del archivo y configuración (CA-150, 151, 156).
+2. exocad: conectores y «pendiente de verificación» (CA-154, 157).
+3. Orden en producción: cambios permitidos y cancelación con UP (CA-175, 195).
+4. Demanda de material: emisión única en la aceptación y liberación al cancelar (CA-178).
+
+### Cierre de S46 · 2026-10-16 · 4/4 tareas
+- Verificados: CA-150, 156. De pendiente a parcial: CA-151, 154, 157, 175, 178, 195. Matriz: 192 verificados,
+  49 parciales, 1 pendiente (CA-000, fila de fase), 1 externo.
+- Producto: el rechazo de estructuras exocad explica por qué (R-154/R-157). Nada más cambió: lo demás ya cumplía.
+- Pruebas: `captura-s46-exocad-exportar` (grupo aislado `api_s46_exocad_exportar`: fija la configuración exocad, que no
+  se borra), `captura-s46-exocad-conectores`, `captura-s46-produccion`, `captura-s46-demanda`.
+- Regresión (`/private/tmp/captura-s46`): build y lint verdes; unitarias 793/793; e2e 22/22; CA-174 1/1; instalación 2/2;
+  API 106 grupos, 2 098 aprobadas, 2 fallidas previas (`inteligencia` por fecha; `lecturas` 503 por carga), 5 omitidas, 19 todo.
+- Decisiones nuevas para David: reemisión de la demanda al editar una aceptada (guarda 409, extraer el mecanismo legacy o
+  dejarlo); `MesialConnector` antes de DEC-CAP-59; registro de la evidencia de las dos pruebas exocad (migración);
+  `WorkParams` vacío u omitido; nombres del modelo de exportación (§5.11 frente a la migración 139).
