@@ -1417,3 +1417,19 @@ Fin de la autorización S24–S47. Siguiente: respuestas de David a `docs/tareas
     (`186_captura_recertificar_marcas.sql`) quita disparadores de Salud sobrantes en tablas de marcas y vuelve a firmar
     ambos certificados; se detiene si un productor está incompleto.
 - Las cuatro pruebas: 37/37 en el arnés. Siguiente libre: **187**.
+
+### Integración en `dev` · PR #39 · 2026-10-18
+- Con OK de David, `feat/captura-f1-validacion` entró a `dev` por el PR #39 (merge `3007fb8`). El CI corrió en local 5/5 porque
+  los minutos de Actions están agotados; la evidencia está en el comentario del PR.
+- `8337d6d`, ajustes que aparecieron al correr el CI completo:
+  - El job api de `ci.yml` corre `npm run test:api` (particiones; timeout de 60 min) en lugar de `erp:test` en una sola
+    base. Las pruebas de Captura que cambian configuración global (por ejemplo, desactivar una sucursal) se encadenaban
+    con las siguientes: 252 fallas.
+  - `instalacion-aprobacion.e2e.mjs`: el alta usa el contexto de recepción global (CA-027) en lugar de uno con cliente fijo.
+  - `captura-consumidores-ca002`: lee Salud con `actualizar=1`, la lectura exacta de P7 frescura.
+  - `salud-captura-cobertura`: excluye las mismas tablas que `salud-cache.js`.
+  - `unidades-fuente` (de P7): `SET CONSTRAINTS ALL IMMEDIATE` antes del DDL, por el disparador diferido
+    `check_capture_cycle_admin` sobre `order_admin`.
+- Resultado: 105 bases propias 584 aprobadas y 0 fallidas; grupo común 1621/1628 con 0 fallidas; instalación 1/1 y 3/3;
+  aislado sin fallas; gitleaks limpio; migraciones 104–186. Siguiente libre: **187**. P7 avisada.
+- Siguiente: ninguna fase nueva sin las respuestas de David a `docs/tareas/CAPTURA-DECISIONES-S24-S46.md`.
