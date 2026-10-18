@@ -18,8 +18,10 @@ import {commandRunner} from './commands.js';
 
 export async function readOnly(pool,fn) {
  const c=await pool.connect();
- try {await c.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');const result=await fn(c);await c.query('COMMIT');return result;}
- catch(e) {await c.query('ROLLBACK').catch(()=>{});throw e;} finally {c.release();}
+ // Estado por transacción (p. ej. la huella de catálogo que comparten las cachés de una misma lectura): nace con BEGIN y
+ // muere antes de devolver la conexión al pool.
+ try {await c.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');c.transaccion={huellas:new Map()};const result=await fn(c);await c.query('COMMIT');return result;}
+ catch(e) {await c.query('ROLLBACK').catch(()=>{});throw e;} finally {delete c.transaccion;c.release();}
 }
 
 export function labScope(auth,permission) {return auth.grants.some(g=>g.permission===permission&&g.scope==='laboratorio');}

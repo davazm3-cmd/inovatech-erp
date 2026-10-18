@@ -1,0 +1,151 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {owner,config,nuevaApp,cliente,sesion,capturarOrden,USERS} from './helpers.js';
+import {estadisticasCache} from '../src/dominio/salud-cache.js';
+
+const tablero=()=>{const t=estadisticasCache().tablero??{productores:0,hit:0,wait:0,miss:{},fallback:{}};return {productores:t.productores,hit:t.hit,wait:t.wait,esperas_reserva:t.esperas_reserva??0};};
+const delta=(a,b)=>Object.fromEntries(Object.keys(a).map(k=>[k,b[k]-a[k]]));
+const leer=(http,s,n)=>Promise.all(Array.from({length:n},()=>http.get(s,'/api/v1/produccion/resumen')));
+
+// P7 opción A, sprint 1: con el refrescador encendido, tras un COMMIT con marca hay exactamente un productor del tablero
+// (el refrescador, con la instantánea posterior al COMMIT) y ningún lector produce dentro de su petición.
+test('una marca, un productor: el refrescador reconstruye al confirmar y los lectores posteriores aciertan',async()=>{
+  const app=await nuevaApp({refrescador:true}),http=cliente(app),recepcion=await sesion('recepcion'),admin=await sesion('admin');
+  try{
+    assert.ok(app.refrescador?.activo,'el refrescador está encendido por la opción');
+    const calentar=await http.get(admin,'/api/v1/produccion/resumen');assert.equal(calentar.status,200);
+    const antes=tablero(),refrescosAntes=app.refrescador.contadores.refrescos;
+    await capturarOrden(http,recepcion,{patient:'Refrescador 1 · SINTÉTICO'});
+    await app.refrescador.esperar();
+    assert.equal(app.refrescador.contadores.refrescos-refrescosAntes,1,'un refresco por el commit');
+    const trasRefresco=tablero();
+    assert.equal(trasRefresco.productores-antes.productores,1,'el único productor es el refrescador');
+    const lecturas=await leer(http,admin,20);
+    assert.ok(lecturas.every(r=>r.status===200));
+    const despues=delta(trasRefresco,tablero());
+    assert.equal(despues.productores,0,'ningún lector posterior al commit produce');
+    assert.ok(despues.hit+despues.wait>=1,'los lectores sirven desde la preparación del refrescador');
+  }finally{await app.close();}
+});
+
+test('lectores que llegan mientras el refresco está en curso esperan la reserva en vez de producir',async()=>{
+  const app=await nuevaApp({refrescador:true}),http=cliente(app),recepcion=await sesion('recepcion'),admin=await sesion('admin');
+  try{
+    await http.get(admin,'/api/v1/produccion/resumen');
+    const antes=tablero();
+    // La captura responde después de su COMMIT y del aviso al refrescador: las lecturas siguientes ven la marca.
+    await capturarOrden(http,recepcion,{patient:'Refrescador 2 · SINTÉTICO'});
+    const lecturas=await leer(http,admin,20);
+    assert.ok(lecturas.every(r=>r.status===200));
+    await app.refrescador.esperar();
+    const d=delta(antes,tablero());
+    assert.equal(d.productores,1,'solo el refrescador produjo, aunque los lectores llegaran durante el refresco');
+  }finally{await app.close();}
+});
+
+test('dos comandos con marca solapados: a lo sumo dos refrescos y ningún lector produce',async()=>{
+  const app=await nuevaApp({refrescador:true}),http=cliente(app),recepcion=await sesion('recepcion'),admin=await sesion('admin');
+  try{
+    await http.get(admin,'/api/v1/produccion/resumen');await app.refrescador.esperar();
+    const antes=tablero(),r0=app.refrescador.contadores;
+    await Promise.all([capturarOrden(http,recepcion,{patient:'Solapada A · SINTÉTICO'}),capturarOrden(http,recepcion,{patient:'Solapada B · SINTÉTICO'})]);
+    await app.refrescador.esperar();
+    const r1=app.refrescador.contadores;
+    const refrescos=r1.refrescos-r0.refrescos;
+    assert.ok(refrescos>=1&&refrescos<=2,'coalescencia: uno en curso y a lo sumo uno pendiente');
+    // Si la instantánea del primer refresco ya vio los dos COMMIT, el segundo encuentra la entrada vigente y no produce.
+    const trasRefrescos=tablero(),d=delta(antes,trasRefrescos);
+    assert.ok(d.productores>=1&&d.productores<=refrescos,'todos los productores son refrescos');
+    const lecturas=await leer(http,admin,10);
+    assert.ok(lecturas.every(r=>r.status===200));
+    assert.equal(delta(trasRefrescos,tablero()).productores,0,'los lectores aciertan tras el último commit');
+  }finally{await app.close();}
+});
+
+test('sin refrescador, el primer lector tras la marca sigue siendo el único productor',async()=>{
+  const app=await nuevaApp(),http=cliente(app),recepcion=await sesion('recepcion'),admin=await sesion('admin');
+  try{
+    assert.equal(app.refrescador,undefined);
+    await http.get(admin,'/api/v1/produccion/resumen');
+    const antes=tablero();
+    await capturarOrden(http,recepcion,{patient:'Sin refrescador · SINTÉTICO'});
+    const lecturas=await leer(http,admin,20);
+    assert.ok(lecturas.every(r=>r.status===200));
+    const d=delta(antes,tablero());
+    assert.equal(d.productores,1,'un solo productor entre veinte lectores simultáneos');
+  }finally{await app.close();}
+});
+
+// D-A5c: la caducidad de la versión en una frontera temporal la reconstruye el refrescador, no el primer lector.
+test('frontera de la ventana de 30 días: el refrescador reconstruye al vencer y los lectores siguientes aciertan',async()=>{
+  const app=await nuevaApp({refrescador:true}),http=cliente(app),admin=await sesion('admin');
+  try {
+    await http.get(admin,'/api/v1/produccion/resumen');await app.refrescador.esperar();
+    // Un evento que sale de la ventana de 30 días dentro de ~1,5 s: la versión que lo incluya vence entonces.
+    const unit=(await owner.query("SELECT id FROM production_units WHERE laboratory_id=$1 AND status='en_flujo' ORDER BY unit_number LIMIT 1",[config.labId])).rows[0];
+    assert.ok(unit);
+    await owner.query(`INSERT INTO production_unit_events(laboratory_id,id,unit_id,seq,type,at,actor_id)
+      SELECT $1,gen_random_uuid(),$2,coalesce(max(seq),0)+1,'entrada',now()-interval '30 days'+interval '1500 milliseconds',$3
+      FROM production_unit_events WHERE laboratory_id=$1 AND unit_id=$2`,[config.labId,unit.id,USERS.admin]);
+    // La escritura directa deja marca sin aviso en proceso: este lector produce la versión que vence en ~1,5 s.
+    await http.get(admin,'/api/v1/produccion/resumen');
+    const r0=app.refrescador.contadores;
+    await new Promise(r=>setTimeout(r,2500));await app.refrescador.esperar();
+    const r1=app.refrescador.contadores;
+    assert.equal(r1.fronteras_programadas-r0.fronteras_programadas,1,'un disparo en la frontera');
+    assert.equal(r1.refrescos-r0.refrescos,1,'un refresco por la frontera');
+    const antes=tablero();
+    const rs=await leer(http,admin,5);
+    for(const r of rs)assert.equal(r.status,200);
+    const d=delta(antes,tablero());
+    assert.equal(d.productores,0,'ningún lector produce tras la frontera');
+    assert.equal(d.hit,5);
+  } finally { await app.close(); }
+});
+
+// Sprint 3 (arranque): calentar() produce la preparación antes del primer lector; el primer Resumen tras arrancar acierta.
+test('arranque: calentar produce la preparación y el primer lector no produce',async()=>{
+  const app=await nuevaApp({refrescador:true}),http=cliente(app),admin=await sesion('admin');
+  try {
+    const r0=app.refrescador.contadores;
+    await app.refrescador.calentar();
+    assert.equal(app.refrescador.contadores.refrescos-r0.refrescos,1,'un refresco de arranque');
+    const antes=tablero();
+    const r=await http.get(admin,'/api/v1/produccion/resumen');assert.equal(r.status,200);
+    assert.equal(delta(antes,tablero()).productores,0,'el primer lector acierta');
+  } finally { await app.close(); }
+});
+
+// Sprint 3: con cortes recientes, el refrescador deja construida y serializada la versión de la generación nueva; el
+// primer corte de esa generación la reutiliza (misma versión, sin serializar en su petición).
+test('versión precalculada: el refrescador la deja lista y el primer corte de la generación la usa',async()=>{
+  const {estadisticasVersiones}=await import('../src/dominio/version-tablero.js');
+  const app=await nuevaApp({refrescador:true}),http=cliente(app),admin=await sesion('admin'),recepcion=await sesion('recepcion');
+  try {
+    assert.equal((await http.post(admin,'/api/v1/produccion/tablero/consultas',{})).status,201);
+    const r0=app.refrescador.contadores,v0=estadisticasVersiones();
+    await capturarOrden(http,recepcion,{patient:'Versión precalculada · SINTÉTICO'});
+    await app.refrescador.esperar();
+    const r1=app.refrescador.contadores;
+    assert.ok((r1.versiones_precalculadas??0)-(r0.versiones_precalculadas??0)>=1,'precalculó al menos una versión');
+    const construidas=estadisticasVersiones().construidas;
+    assert.ok(construidas>v0.construidas,'la versión nueva se construyó en el refresco');
+    assert.equal((await http.post(admin,'/api/v1/produccion/tablero/consultas',{})).status,201);
+    assert.equal(estadisticasVersiones().construidas,construidas,'el corte no construyó otra versión');
+  } finally { await app.close(); }
+});
+
+// Con escrituras seguidas y sin cortes nuevos, el refrescador no precalcula otra versión (una por tanda de cortes).
+test('versión precalculada: sin cortes nuevos, varias escrituras seguidas no precalculan más versiones',async()=>{
+  const app=await nuevaApp({refrescador:true}),http=cliente(app),admin=await sesion('admin'),recepcion=await sesion('recepcion');
+  try {
+    assert.equal((await http.post(admin,'/api/v1/produccion/tablero/consultas',{})).status,201);
+    await capturarOrden(http,recepcion,{patient:'Precálculo 1 · SINTÉTICO'});await app.refrescador.esperar();
+    const p1=app.refrescador.contadores.versiones_precalculadas??0;
+    for(let i=2;i<=3;i++){await capturarOrden(http,recepcion,{patient:`Precálculo ${i} · SINTÉTICO`});await app.refrescador.esperar();}
+    assert.equal(app.refrescador.contadores.versiones_precalculadas??0,p1,'sin cortes nuevos no hay más precálculos');
+    assert.equal((await http.post(admin,'/api/v1/produccion/tablero/consultas',{})).status,201);
+    await capturarOrden(http,recepcion,{patient:'Precálculo 4 · SINTÉTICO'});await app.refrescador.esperar();
+    assert.equal(app.refrescador.contadores.versiones_precalculadas,p1+1,'un corte nuevo habilita un precálculo');
+  } finally { await app.close(); }
+});

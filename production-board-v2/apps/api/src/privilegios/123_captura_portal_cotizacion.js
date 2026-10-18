@@ -1,2 +1,0 @@
-export const MIGRACION='123_captura_portal_cotizacion.sql';
-export const PRIVILEGIOS={table:{capture_new_order_quote_acceptances:['SELECT','INSERT'],capture_new_order_quote_previews:['SELECT','INSERT']},guardedBy:{capture_new_order_quote_acceptances:[['immutable_new_quote_acceptance','immutable_record'],['capture_guard_new_quote_acceptance','capture_guard_new_quote_acceptance']],capture_new_order_quote_previews:[['immutable_new_order_preview','immutable_record'],['capture_guard_new_order_preview','capture_guard_new_order_preview']]}};

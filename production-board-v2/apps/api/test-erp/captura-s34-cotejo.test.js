@@ -161,7 +161,7 @@ test('CA-018: la base rechaza un segundo vínculo activo y el servidor bloquea a
   const dentist = clinic.dentists[1];
   const otraClinica = (await owner.query("SELECT id FROM customers WHERE laboratory_id=$1 AND kind='clinic' AND active AND id<>$2 ORDER BY id LIMIT 1", [config.labId, clinic.customer_id])).rows[0];
   assert.ok(otraClinica, 'se requiere una segunda clínica sintética');
-  // 1) Disparador capture_unique_dentist_link (migrations/097_captura_actores.sql).
+  // 1) Disparador capture_unique_dentist_link (migrations/104_captura_actores.sql).
   await assert.rejects(owner.query('INSERT INTO customer_dentists(laboratory_id,customer_id,dentist_id,active) VALUES($1,$2,$3,true)', [config.labId, otraClinica.id, dentist]),
     e => e.code === '23514' && e.constraint === 'capture_dentist_one_active_customer');
   // Un solo laboratorio y un solo pedido guardado con el vínculo único.

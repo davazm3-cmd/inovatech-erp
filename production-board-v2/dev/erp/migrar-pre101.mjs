@@ -1,4 +1,4 @@
-// Solo para la prueba de actualización sintética. Crea el prefijo íntegro hasta 100
+// Solo para la prueba de actualización sintética. Crea el prefijo íntegro hasta 107_captura_ciclo (antes 100)
 // en una base nueva y marcada por base-prueba.mjs; nunca modifica una base existente.
 import pg from 'pg';
 import {cargarConfig, ownerDb} from '../../apps/api/src/config.js';
@@ -8,8 +8,8 @@ const config = cargarConfig();
 assertAdminTarget(config);
 if (!/^innovatech_erp_local_test_[a-z0-9_]{1,40}$/.test(config.db.database)) throw new Error('pre101 exige una base de prueba');
 const migrations = await readMigrations();
-const end = migrations.findIndex(({name}) => name === '100_captura_ciclo.sql');
-if (end < 0 || migrations[end + 1]?.name !== '101_captura_precios.sql') throw new Error('prefijo 100/101 inesperado');
+const end = migrations.findIndex(({name}) => name === '107_captura_ciclo.sql');
+if (end < 0 || migrations[end + 1]?.name !== '108_captura_precios.sql') throw new Error('prefijo 100/101 inesperado');
 const pool = new pg.Pool(ownerDb(config));
 const client = await pool.connect();
 try {

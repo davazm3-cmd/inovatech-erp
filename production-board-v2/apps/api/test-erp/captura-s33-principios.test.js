@@ -313,7 +313,7 @@ test('CA-007: cada tabla de Captura salvo los catálogos globales declarados tie
   assert.deepEqual(await filas(`SELECT t.relname AS x ${lab} AND NOT EXISTS(SELECT 1 FROM pg_constraint p WHERE p.conrelid=t.oid AND p.contype='p' AND a.attnum=ANY(p.conkey)) ORDER BY 1`),[],'llave primaria sin laboratory_id');
 });
 
-test('CA-007: toda tabla nueva de Captura lleva laboratory_id en su llave primaria, sin catálogos globales',{todo:'migrations/111_captura_comercial.sql:2 crea capture_system_reasons con PK (kind, code) y sin laboratory_id; la SPEC §11 CA-007 no exceptúa catálogos globales'},async()=>{
+test('CA-007: toda tabla nueva de Captura lleva laboratory_id en su llave primaria, sin catálogos globales',{todo:'migrations/118_captura_comercial.sql:2 crea capture_system_reasons con PK (kind, code) y sin laboratory_id; la SPEC §11 CA-007 no exceptúa catálogos globales'},async()=>{
   assert.deepEqual(await filas(`SELECT c.relname AS x FROM pg_class c WHERE c.oid IN ${oidsCaptura}
     AND NOT EXISTS(SELECT 1 FROM pg_attribute a WHERE a.attrelid=c.oid AND a.attname='laboratory_id' AND NOT a.attisdropped) ORDER BY 1`),[]);
 });

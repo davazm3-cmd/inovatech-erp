@@ -171,7 +171,7 @@ test('CA-233: dentista independiente (borrador y envío con precio cambiado) y p
 });
 
 // Brechas del producto, visibles como pendientes (todo) sin volver roja la suite. Cuando se corrijan, pasan solas.
-test('CA-104 brecha B-1: el ajuste guarda quién, cuándo y motivo en columnas de la línea de precio (adjustment_by/at/reason, line_discount_reason_code)',{todo:'captura-cotizacion-registro.js:252-262 no escribe adjustment_by/at/reason ni line_discount_reason_code (migración 105:55-57)'},async()=>{
+test('CA-104 brecha B-1: el ajuste guarda quién, cuándo y motivo en columnas de la línea de precio (adjustment_by/at/reason, line_discount_reason_code)',{todo:'captura-cotizacion-registro.js:252-262 no escribe adjustment_by/at/reason ni line_discount_reason_code (migración 112:55-57)'},async()=>{
  const f=await prepararApi(900),path=comercial(f);
  assert.equal((await http.post(admin,path,descuento(f))).status,200);
  const detalle=await leer(admin,f,f.context);

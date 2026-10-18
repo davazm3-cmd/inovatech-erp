@@ -118,7 +118,7 @@ try {
   creada = true;
   if (preparar.status !== 0) throw new Error(`no se pudo preparar ${db}:\n${preparar.stdout}${preparar.stderr}`);
   psql(`COMMENT ON DATABASE ${db} IS '${MARCA}'`);
-  console.log(`[entorno] ${db} recreada, ${pre101 ? 'migrada hasta 100, sin semillas' : instalada ? 'migrada e instalada (sin datos de ejemplo)' : 'migrada y sembrada'}`);
+  console.log(`[entorno] ${db} recreada, ${pre101 ? 'migrada hasta 107_captura_ciclo, sin semillas' : instalada ? 'migrada e instalada (sin datos de ejemplo)' : 'migrada y sembrada'}`);
   if (!sinServidores) {
     lanzar('api', [process.execPath, 'apps/api/src/server.js'], entorno);
     lanzar('web', ['npm', 'run', 'dev', '--prefix', 'apps/web'], entorno);

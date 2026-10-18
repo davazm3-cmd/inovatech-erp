@@ -11,6 +11,7 @@
 //   node dev/erp/volumen/generar.mjs --completar [--procesos 4]
 // Con --procesos P > 1 lanza P procesos hijos con N/P órdenes cada uno (semillas distintas) y suma sus conteos.
 import {spawn} from 'node:child_process';
+import {appendFileSync,writeFileSync} from 'node:fs';
 import {randomUUID} from 'node:crypto';
 import {fileURLToPath} from 'node:url';
 import pg from 'pg';
@@ -26,12 +27,14 @@ const N = Number(opcion('--ordenes', completar ? '0' : '100'));
 const P = Math.max(1, Number(opcion('--procesos', '1')));
 const ABIERTAS = Number(opcion('--abiertas', '0'));
 const SEMILLA = Number(opcion('--semilla', '7'));
+const MANIFIESTO=opcion('--manifiesto',null);
 if (!Number.isInteger(N) || N < 0 || !Number.isInteger(P) || !Number.isInteger(ABIERTAS) || ABIERTAS < 0 || (!completar && (N < 1 || ABIERTAS > N))) {
   throw new Error('Volumen, procesos y abiertas deben ser enteros válidos');
 }
 const lab = config.labId;
 
 await exigirBaseDePrueba(owner, config.db.database);
+if(MANIFIESTO)writeFileSync(MANIFIESTO,'',{flag:'wx',mode:0o600});
 
 if (!hijo) {
   // Preparación única antes de los hijos: Almacén, Finanzas y Administración ven pagos y costos (rol de DEC-5), como lo
@@ -54,12 +57,13 @@ if (P > 1 && !hijo) {
     const hijoArgs = [yo, '--hijo', '--procesos', '1', '--semilla', String(SEMILLA + (i + 1) * 1000)];
     if (completar) hijoArgs.push('--completar', '--parte', String(i), '--partes', String(P));
     else hijoArgs.push('--ordenes', String(n), '--abiertas', String(a));
+    if(MANIFIESTO)hijoArgs.push('--manifiesto',`${MANIFIESTO}.${i+1}.jsonl`);
     const p = spawn(process.execPath, hijoArgs, {env: process.env, stdio: ['ignore', 'pipe', 'inherit']});
     let salida = '';
     p.stdout.on('data', d => {salida += d; process.stdout.write(`[${i + 1}] ${d}`);});
     p.on('exit', code => {
       const fin = salida.split('\n').find(l => l.startsWith('FIN '));
-      if (code !== 0 || !fin) mal(new Error(`el proceso ${i + 1} terminó con ${code}`));
+      if (code !== 0 || !fin) mal(Object.assign(new Error(`el proceso ${i + 1} terminó con ${code}`),{stats:fin?JSON.parse(fin.slice(fin.indexOf('{'))):null}));
       else ok(JSON.parse(fin.slice(fin.indexOf('{'))));
     });
   })));
@@ -67,6 +71,7 @@ if (P > 1 && !hijo) {
   const fallos = ejecuciones.filter(r => r.status === 'rejected');
   const total = {};
   for (const r of resultados) for (const [k, v] of Object.entries(r)) total[k] = (total[k] ?? 0) + v;
+  for(const r of fallos)for(const [k,v] of Object.entries(r.reason.stats??{}))total[k]=(total[k]??0)+v;
   console.log('FIN', `${((performance.now() - t0) / 1000).toFixed(1)}s`, JSON.stringify(total));
   await owner.end();
   if (fallos.length) console.error('Generación incompleta:', fallos.map(r => r.reason.message).join('; '));
@@ -198,11 +203,19 @@ async function avanzar(orderId, objetivo) {
     c.customer_id FROM charges c WHERE c.laboratory_id=$1 AND c.order_id=$2`, [lab, orderId])).rows[0];
   if (!cargo || Number(cargo.b) <= 0) return;
   ctxPago ??= (await http.get(S.finanzas, '/api/v1/finanzas/contadores')).body.contextos_pago[0]?.context_id;
-  const cta = (await http.get(S.finanzas, `/api/v1/finanzas/cuentas/${cargo.customer_id}`)).body;
-  const p = await http.post(S.finanzas, '/api/v1/finanzas/pagos', {context_id: ctxPago, customer_id: cargo.customer_id, amount: cargo.b, method: 'efectivo',
-    received_on: cta.hoy, expected_account_revision: cta.revision, applications: [{charge_id: cargo.id, amount: cargo.b}]});
-  // Dos procesos pueden pagar a la vez al mismo cliente: la revisión optimista responde 409 (esperado) y la orden queda por cobrar.
-  if (p.status === 201) cuenta('pagos'); else cuenta(`pago_${p.status}_${p.body?.code}`);
+  // Un conflicto de revisión obliga a releer la cuenta. Cada POST usa una nueva
+  // llave; nunca repetir el cuerpo rechazado ni ocultar un reintento agotado.
+  for(let intento=0;intento<8;intento++){
+    const r=await http.get(S.finanzas, `/api/v1/finanzas/cuentas/${cargo.customer_id}`);
+    if(r.status!==200){avisar(`cuenta_${r.status}_${r.body?.code}`,JSON.stringify(r.body));return;}
+    const cta=r.body;
+    const p=await http.post(S.finanzas,'/api/v1/finanzas/pagos',{context_id:ctxPago,customer_id:cargo.customer_id,amount:cargo.b,method:'efectivo',
+      received_on:cta.hoy,expected_account_revision:cta.revision,applications:[{charge_id:cargo.id,amount:cargo.b}]});
+    if(p.status===201){cuenta('pagos');return;}
+    if(p.status!==409||p.body?.code!=='SALDO_CAMBIO'||intento===7){avisar(`pago_${p.status}_${p.body?.code}`,JSON.stringify(p.body));return;}
+    cuenta('saldo_cambio_reintentos');
+    await new Promise(resolve=>setTimeout(resolve,Math.min(75,5*2**intento)));
+  }
 }
 
 await reabastecer();
@@ -238,6 +251,7 @@ async function unaOrden(i) {
     o = await capturarOrden(http, S.recepcion, {customerCode: pick(CLIENTES), patient: PACIENTE, works});
   } catch (e) {avisar('captura_fallida', e.message); return;}
   cuenta('ordenes'); cuenta('trabajos', o.workIds.length);
+  if(MANIFIESTO)appendFileSync(MANIFIESTO,JSON.stringify({orden_id:o.orderId,operacion_id:o.operationId,trabajos:o.workIds,semilla:SEMILLA,indice:i})+'\n');
   const x = r01();
   if (i >= N - ABIERTAS) {
     await avanzar(o.orderId, x < 0.2 ? 'revision' : x < 0.4 ? 'surtida' : x < 0.8 ? 'consumida' : 'terminada');

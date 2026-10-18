@@ -7,10 +7,15 @@ import {receiptFrom, revision, shortText, optionalText, fail, audit, notify, iso
   quantity, positiveQuantity, labScope} from '../../comun.js';
 import {MODULO, LEER, verCostos, verPacientes, folio, fechaLaboratorio, metodoCosteo, bloquearClaves, disponibilidad, loteEnAlmacen, almacenActivo,
   compara, calcula, insertarMovimiento, existeActivo, codigoCatalogo, unidadProduccion, avisarReorden, heldSql, enCuarentenaSql, estadoSql,
-  ESTADOS_PERDIDA, estadoMaterialesSql, RESERVA_SATISFECHA_SQL} from '../../dominio/inventarios.js';
+  ESTADOS_PERDIDA, RESERVA_SATISFECHA_SQL, proyeccionMaterialValida} from '../../dominio/inventarios.js';
 import {anotar, moverCustodia, reponerNecesidad, diferenciaPorExcedente, consumoDeCustodia, exigirSinRestricciones, NECESIDAD_SQL} from '../../dominio/custodia.js';
 import {excesoDeConsumo, motivoDeExceso, constanciaDeCobertura} from '../../dominio/diferencias.js';
 import {degradarReservas} from '../../dominio/reservas.js';
+import {crearCacheLectura,congelarLectura} from '../../dominio/salud-cache.js';
+import {crearTrazaFases} from '../../dominio/p7-phase-trace.js';
+import {unidadesConsumoSql} from '../../dominio/consumo-unidades.js';
+import {guardarConsulta,paginaConsulta} from '../../consultas-lectura.js';
+import {compactarBloqueOrdenes,expandirBloqueOrdenes} from '../../dominio/corte-ordenes.js';
 
 // Operaciones que mueven existencia (transferencia, merma/baja, consumo y devolución por UP, unidades abiertas) o la
 // retienen (cuarentena, bloqueo, dañado), y las acciones sobre reservas heredadas. Protocolo de cada comando:
@@ -163,7 +168,10 @@ const consumoReceipt = receiptFrom({operation_id: z.string(), unit_id: z.string(
     excess_reason_code: z.string().nullable().optional(), covered_accepted_quantity: z.string().optional()})), reservations: z.array(z.object({reservation_id: z.string(), fulfilled: z.string(), quantity: z.string(), status: z.string()})),
   open_unit_id: z.string().nullable(), remaining: z.string().nullable()});
 
-export function registrarOperaciones({read, command, config}) {
+export function registrarOperaciones({read, command, config, app}) {
+  // Refrescable (sprint 4a): el productor solo usa el cliente y el contexto que recibe.
+  const leerConsumo=crearCacheLectura({nombre:'consumo',limite:2,vigencia:value=>value.__vence_ms,vigenciaDesde:value=>value.__desde_ms,
+    refrescables:app?.lecturasRefrescables??null});
   // ¿Cerrar esta unidad abierta registraría una merma? Mismo cálculo que el cierre: 1 − (consumos + pérdidas) > 0.
   // Una unidad inexistente o ya cerrada devuelve falso: el cierre responde su propio 404/409.
   const remanenteGeneraMerma = async (c, id) => (await c.query(`SELECT (1-(coalesce((SELECT sum(quantity) FROM inventory_consumptions_net
@@ -481,28 +489,30 @@ export function registrarOperaciones({read, command, config}) {
   });
 
   // Material por UP: demanda (reservas), surtido, consumo, devolución, neto y costo (con costos). Solo hechos persistidos.
-  read('/api/v1/inventario/consumo-up', LEER, async (c, req, auth) => {
-    const q = parse(z.strictObject({estado: z.enum(['activas', 'todas']).optional().default('activas'), q: z.string().trim().max(100).optional(),
-      dias_entregadas: z.coerce.number().int().min(0).max(3650).optional().default(30)}), req.query ?? {});
+  const filtrosConsumo=z.strictObject({estado:z.enum(['activas','todas']).optional().default('activas'),q:z.string().trim().max(100).optional(),
+    dias_entregadas:z.coerce.number().int().min(0).max(3650).optional().default(30)});
+  const consumoPorUP=async(c,auth,q,trace=null)=>{
+    const queryMeasured=(name,sql,params)=>trace ? trace.measure(name,()=>c.query(sql,params)) : c.query(sql,params);
+    q={...q,q:q.q||undefined};
     const metodo = await metodoCosteo(c, config, auth);
-    const units = (await c.query(`SELECT pu.id,pu.code,pu.order_id,oa.folio,pu.work_id,cv.display_name AS work_name,ci.category,pu.status,pu.quality_status,
-        s.id AS station_id,s.code AS station_code,s.label AS station_label,${isoText('pu.delivered_at')} AS delivered_at,
-        (SELECT count(*) FROM reworks r WHERE r.laboratory_id=pu.laboratory_id AND r.unit_id=pu.id)::int AS reworks,
-        ${estadoMaterialesSql('pu', 'sr.work_id=pu.work_id')} AS materials_status
-      FROM production_units pu JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(pu.laboratory_id,pu.order_id)
-      JOIN works w ON (w.laboratory_id,w.id)=(pu.laboratory_id,pu.work_id)
-      JOIN work_versions wv ON (wv.laboratory_id,wv.work_id,wv.work_revision)=(w.laboratory_id,w.id,w.work_revision)
-      JOIN catalog_items ci ON (ci.laboratory_id,ci.id)=(wv.laboratory_id,wv.catalog_item_id)
-      JOIN catalog_item_versions cv ON (cv.laboratory_id,cv.item_id,cv.version)=(wv.laboratory_id,wv.catalog_item_id,wv.catalog_item_version)
-      JOIN stations s ON (s.laboratory_id,s.id)=(pu.laboratory_id,pu.station_id)
-      WHERE pu.laboratory_id=$1 AND ($2='todas' OR pu.status IN ('en_flujo','lista') OR coalesce(pu.delivered_at,pu.cancelled_at)>clock_timestamp()-make_interval(days=>$3))
-        AND ($4::text IS NULL OR pu.code ILIKE $4 OR oa.folio ILIKE $4 OR cv.display_name ILIKE $4)
-      ORDER BY pu.unit_number`, [config.labId, q.estado, q.dias_entregadas, q.q ? `%${q.q}%` : null])).rows;
-    const workIds = units.map(u => u.work_id);
+    const {ahora}=(await c.query('SELECT (extract(epoch FROM transaction_timestamp())*1000)::text AS ahora')).rows[0];
+    const result=await leerConsumo(c,{lab:config.labId,metodo,costos:verCostos(auth),filtros:q,ahora},async c=>{
+    // El productor usa el cliente que le da la caché (el de la petición, o el del refrescador de lecturas).
+    const queryMeasured=(name,sql,params)=>trace ? trace.measure(name,()=>c.query(sql,params)) : c.query(sql,params);
+    const proyeccionD20 = await proyeccionMaterialValida(c, config.labId);
+    const bounds=q.estado==='todas'?null:(await c.query(`SELECT
+        (extract(epoch FROM min(coalesce(delivered_at,cancelled_at)+make_interval(days=>$2)) FILTER(WHERE coalesce(delivered_at,cancelled_at)>transaction_timestamp()-make_interval(days=>$2)))*1000)::text AS vence,
+        (extract(epoch FROM max(coalesce(delivered_at,cancelled_at)+make_interval(days=>$2)) FILTER(WHERE coalesce(delivered_at,cancelled_at)<=transaction_timestamp()-make_interval(days=>$2)))*1000)::text AS desde
+      FROM production_units WHERE laboratory_id=$1 AND status NOT IN ('en_flujo','lista')
+      `,[config.labId,q.dias_entregadas])).rows[0];
+    // Por conjuntos (sprint 4a de P7): mismo resultado fila a fila que las subconsultas por UP (dominio/consumo-unidades.js).
+    const units = (await queryMeasured('unidades_sql',unidadesConsumoSql({proyeccionD20}),
+      [config.labId, q.estado, q.dias_entregadas, q.q ? `%${q.q}%` : null])).rows;
+    const workIds = [...new Set(units.map(u => u.work_id))];
     // «surtido» es lo entregado a la custodia de producción; «consumo», lo consumido (directo o desde la custodia); «en
     // custodia», lo que sigue en producción sin consumir; «neto», lo cargado al trabajo (inventory_material_charges: consumo,
     // pérdidas y bajas de su custodia). Costos con el método vigente.
-    const calculo = workIds.length ? (await c.query(`WITH
+    const calculo = workIds.length ? (await queryMeasured('materiales_sql',`WITH
       ch AS MATERIALIZED (SELECT work_id,sku_id,lot_id,quantity,unit_cost,rework_id FROM inventory_material_charges($1,$3::text,NULL)
         WHERE work_id=ANY($2::uuid[])),
       mv AS MATERIALIZED (SELECT work_id,sku_id,lot_id,movement_type,quantity FROM stock_movements WHERE laboratory_id=$1
@@ -549,14 +559,53 @@ export function registrarOperaciones({read, command, config}) {
     const items = units.map(u => ({...u, cost: metodo ? (costoUp.get(u.work_id) ?? '0.00') : null,
       materials: (porTrabajo.get(u.work_id) ?? []).map(({work_id, ...m}) => m)}));
     const kpi = metodo ? calculo?.kpi : null, porEstacion = metodo ? calculo?.estaciones ?? [] : [];
-    const lotes = workIds.length ? (await c.query(`SELECT count(DISTINCT lot_id)::int AS n FROM inventory_consumptions_net WHERE laboratory_id=$1 AND quantity>0
+    const lotes = workIds.length ? (await queryMeasured('lotes_sql',`SELECT count(DISTINCT lot_id)::int AS n FROM inventory_consumptions_net WHERE laboratory_id=$1 AND quantity>0
       AND work_id=ANY($2::uuid[])`, [config.labId, workIds])).rows[0].n : 0;
-    return {costs: {visible: verCostos(auth), method: metodo, pending: verCostos(auth) && !metodo},
+    const datos={costs: {visible: verCostos(auth), method: metodo, pending: verCostos(auth) && !metodo},
       kpis: {ups: units.length, ups_en_flujo: units.filter(u => ['en_flujo', 'lista'].includes(u.status)).length, lotes_consumidos: lotes,
         costo_en_proceso: kpi?.en_proceso ?? (metodo ? '0.00' : null), costo_total: kpi?.total ?? (metodo ? '0.00' : null),
         costo_retrabajo: kpi?.retrabajo ?? (metodo ? '0.00' : null), ups_con_material: kpi?.ups_con_material ?? null,
         retrabajos: units.reduce((a, u) => a + u.reworks, 0)},
       by_station: porEstacion, items};
+    const {items:filas,...summary}=datos;
+    const prepararBloques=()=>{
+      const encodedChunks=Array.from({length:Math.ceil(filas.length/50)},(_,i)=>compactarBloqueOrdenes(filas.slice(i*50,(i+1)*50)));
+      return congelarLectura({__vence_ms:bounds?.vence==null?Infinity:Math.floor(Number(bounds.vence))-1,
+        __desde_ms:bounds?.desde==null?-Infinity:Math.ceil(Number(bounds.desde))+1,texto:JSON.stringify(datos),
+        paginado:{summary,totalItems:filas.length,chunkSize:50,encodedChunks}});
+    };
+    return trace ? trace.measure('preparar_bloques',prepararBloques) : prepararBloques();
+    });
+    return result;
+  };
+  read('/api/v1/inventario/consumo-up', LEER, async (c,req,auth,reply)=>{
+    const result=await consumoPorUP(c,auth,parse(filtrosConsumo,req.query??{}));
+    reply.type('application/json; charset=utf-8');
+    return result.texto;
+  });
+  // Arranque (sprint 3 de P7): el consumo por UP con los filtros por defecto, con y sin costos, antes de aceptar peticiones.
+  app?.calentadoresLectura?.push(async c=>{
+    const q=filtrosConsumo.parse({});
+    for(const costos of [true,false])await consumoPorUP(c,{user_id:null,grants:[{permission:'inventario.leer',scope:'laboratorio'},
+      ...(costos?[{permission:'inventario.costos',scope:'laboratorio'}]:[])]},q);
+  });
+  command('/api/v1/inventario/consumo-up/lista/consultas',{
+    name:'consultarConsumoUP',permissions:LEER,schema:filtrosConsumo,isolation:'repeatable-read',
+    receipt:receiptFrom({operation_id:uuid,consulta_id:uuid,corte:z.string(),expires_at:z.string()}),
+    execute:async({client:c,auth,body,key})=>{
+      const trace=crearTrazaFases('consumption_cut');
+      try {
+      const data=await consumoPorUP(c,auth,body,trace);
+      trace?.mark('resolver_corte');
+      const cut=await guardarConsulta(c,config,auth,'consumo-up',body,data.paginado);
+      trace?.mark('guardar_consulta');
+      return {status:201,result:{operation_id:key,...cut}};
+      } finally {trace?.finish();}
+    },
+  });
+  read('/api/v1/inventario/consumo-up/lista',LEER,async(c,req,auth)=>{
+    const q=parse(z.strictObject({consulta_id:uuid,cursor:cursorParam,limit:limitParam(50,50)}),req.query??{});
+    return paginaConsulta(c,config,auth,'consumo-up',q,{decodeChunk:expandirBloqueOrdenes});
   });
 
   // Materiales de UNA UP (diálogo de consumo por estación del tablero de Producción y detalle en Inventarios): demanda por

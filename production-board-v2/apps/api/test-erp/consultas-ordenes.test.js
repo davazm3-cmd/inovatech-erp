@@ -33,14 +33,17 @@ test('los bloques privados admiten páginas variables y conservan los cortes pla
   const cut = await crear();
   const flat = ok(await pagina(cut));
   // Convertir solo este corte sintético al formato publicado anterior.
-  const blocks=(await owner.query('SELECT payload FROM read_query_items WHERE laboratory_id=$1 AND query_id=$2 ORDER BY position', [config.labId,cut.consulta_id])).rows;
-  const {summary}=(await owner.query('SELECT summary FROM read_queries WHERE laboratory_id=$1 AND id=$2',[config.labId,cut.consulta_id])).rows[0];
+  // Sprint 4b de P7: los bloques del corte viven en su versión de lectura compartida (read_version_items), no en el corte.
+  const {summary,version_id}=(await owner.query('SELECT summary,version_id FROM read_queries WHERE laboratory_id=$1 AND id=$2',[config.labId,cut.consulta_id])).rows[0];
+  assert.ok(version_id&&summary.__bloques?.id===version_id,'el corte referencia su versión');
+  assert.equal((await owner.query('SELECT count(*)::int AS n FROM read_query_items WHERE laboratory_id=$1 AND query_id=$2',[config.labId,cut.consulta_id])).rows[0].n,0,'sin bloques por actor');
+  const blocks=(await owner.query('SELECT payload FROM read_version_items WHERE laboratory_id=$1 AND version_id=$2 ORDER BY position', [config.labId,version_id])).rows;
   const previous=expandirCorteOrdenes({...summary,items:blocks.flatMap(b=>expandirBloqueOrdenes(b.payload))}).items;
   await owner.query('DELETE FROM read_query_items WHERE laboratory_id=$1 AND query_id=$2', [config.labId,cut.consulta_id]);
   await owner.query(`INSERT INTO read_query_items(laboratory_id,query_id,position,payload)
     SELECT $1,$2,n,p FROM jsonb_array_elements($3::jsonb) WITH ORDINALITY x(p,n)`,
   [config.labId,cut.consulta_id,JSON.stringify(previous)]);
-  await owner.query(`UPDATE read_queries SET summary=summary-'__chunk_size'-'__orders_columns'-'__orders_values'-'__orders_shared' WHERE laboratory_id=$1 AND id=$2`, [config.labId,cut.consulta_id]);
+  await owner.query(`UPDATE read_queries SET version_id=NULL,summary=summary-'__chunk_size'-'__bloques'-'__orders_columns'-'__orders_values'-'__orders_shared' WHERE laboratory_id=$1 AND id=$2`, [config.labId,cut.consulta_id]);
   assert.deepEqual(ok(await pagina(cut)),flat);
   const next = await crear();
   const expected = [];let cursor = null;

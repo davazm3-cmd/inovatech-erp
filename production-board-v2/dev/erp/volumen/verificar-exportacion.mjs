@@ -39,7 +39,7 @@ app.addHook('onRequest',async(req,reply)=>{if(req.url==='/api/v1/tablero/ordenes
 const base=await app.listen({port:0,host:'127.0.0.1'});
 const headers=s=>({connection:'close',cookie:`innovatech_session=${s.token}`});
 const url=base+'/api/v1/tablero/ordenes.csv';
-const report={database:config.db.database,scope:'HTTP local; copia histórica; veinte sesiones de una identidad; CPU/RSS incluyen el conductor de prueba',rentabilidad:[],rentabilidadIndividual:[],memory:[],errors:0};
+const report={database:config.db.database,scope:'HTTP local; base sintética del arnés; veinte sesiones de una identidad; CPU/RSS incluyen el conductor de prueba',rentabilidad:[],rentabilidadIndividual:[],memory:[],errors:0};
 const sample=label=>{const {rss,heapUsed,external}=process.memoryUsage();report.memory.push({label,rss,heapUsed,external});};
 try{
  const previous=await files();

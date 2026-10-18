@@ -1,2 +1,0 @@
-export const MIGRACION='127_captura_edicion_portal.sql';
-export const PRIVILEGIOS={table:{capture_edit_order_quote_previews:['SELECT','INSERT'],capture_edit_order_quote_acceptances:['SELECT','INSERT']},guardedBy:{capture_edit_order_quote_previews:[['guard_capture_edit_order_preview','guard_capture_edit_order_preview']],capture_edit_order_quote_acceptances:[['guard_capture_edit_order_acceptance','guard_capture_edit_order_acceptance']]}};

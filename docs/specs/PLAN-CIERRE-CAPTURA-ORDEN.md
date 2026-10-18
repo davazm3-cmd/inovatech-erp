@@ -1085,3 +1085,15 @@ fija de forma literal y deja como externo lo que exige DentalDB, el puente poste
 - Matriz: 192 verificados, 49 parciales, 1 pendiente (CA-000), 1 externo. Sin migración (179 libre).
 - Commits: `3b204a8` (código y lista) y este cierre documental.
 - Siguiente: ninguna fase nueva sin las respuestas de David a la lista.
+
+## Fusión con `dev` · 2026-10-17
+- Se trajo `origin/dev` (`df21185`, P7 y flujos del tablero) a `feat/captura-f1-validacion` para subirla por PR a `dev`.
+- **Migraciones renumeradas +7:** `dev` ya usaba 096–103, así que las de Captura 097–178 pasaron a 104–185 sin cambiar
+  su contenido (nunca se habían subido). Los nombres de archivo citados en código, pruebas y matriz se actualizaron; los
+  números que aparecen en los cierres anteriores de este documento son los de antes: sumar 7 a cualquiera entre 097 y 178.
+- Siguiente libre: **186**.
+- Conflictos resueltos: `commands.js` (ganchos `alConfirmar/alRevertir` de P7 + `onRejected` y detalles de Captura),
+  `dominio/tablero-produccion.js` y `modulos/tablero-ordenes.js` (estructura de P7 con el «hay órdenes» de Captura, que no
+  cuenta borradores ni canceladas), `modulos/archivos.js` (almacenamiento externo de `dev` con contexto del portal, foto
+  preparada y registro de descargas de Captura; con objeto externo, la descarga lo trae y verifica fuera de la transacción
+  y después vuelve a autorizar, comprueba la huella y registra la entrega).

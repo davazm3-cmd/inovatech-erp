@@ -526,4 +526,8 @@ test('R3-G3 snapshot malformado: estado inválido y ningún valor crudo en O2, O
   for (const f of ['sku_id', 'quantity', 'unit']) assert.ok(line.invalid_fields.includes(f), `campo ${f} marcado como inválido`);
   const o2a = bodies[1].json();
   assert.ok(o2a.items.length === 0 || o2a.items.some(w => w.element_status === 'invalido' || (w.invalid_fields ?? []).length > 0), 'trabajo marcado como inválido');
+  // H-P7-01: el evento malformado en cuarentena no tumba la lista de Diferencias del laboratorio ni expone sus valores.
+  const dif = await get(a1, '/api/v1/inventario/diferencias');
+  assert.equal(dif.status, 200, dif.body);
+  for (const v of Object.values(raw)) assert.ok(!expuesto(dif.body, v), `valor crudo «${v}» expuesto en Diferencias`);
 });

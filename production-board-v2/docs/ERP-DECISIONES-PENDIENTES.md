@@ -4925,6 +4925,193 @@ necesitaba la confirmación de David. Se aceptó por su autorización previa; Da
 - **Construida (2026-10-09):** `apps/api/src/config.js`. En una rama de prueba con 20 conexiones, el job de volumen de
   GitHub pasó: 112/112 sin error, ronda de 5,6 s (presupuesto 8 s).
 
+### 4.14 P7 · opción A: una versión compartida por módulo (2026-10-14)
+
+El 2026-10-14, tras seis días de Claude y Codex sin cerrar la puerta de aceptación P6/P7 (cinco minutos, veinte actores,
+copia anual sintética), David recibió el diagnóstico desde los principios y tres opciones, eligió la **opción A** («una
+versión compartida por módulo, construida una vez fuera de la petición») y, entregado el plan por sprints, dijo «adelante
+con el plan, impleméntalo». El plan vive en `ERP-P7-PLAN-OPCION-A.md` (esta carpeta); cada sprint cierra con su informe
+(`ERP-P7-SPRINT-0-INFORME.md`, …). La evidencia del diagnóstico está fuera del repositorio, en
+`../lab-inovatech-archivo/_analisis/p7-diagnostico-20261014/`. Aquí se registran las decisiones que el plan necesita de
+David, con su «Hoy», su fecha límite y el valor por omisión que se aplica si no hay respuesta. Ninguna crea reglas
+fiscales, comerciales ni clínicas: donde falta un dato del laboratorio (D-A6) se mide con dos supuestos y la pregunta entra
+al cuestionario de levantamiento.
+
+**Autorizaciones derivadas de «adelante con el plan, impleméntalo» (interpretación registrada por la sesión el
+2026-10-14; David puede acotarla en cualquier momento):** commits locales por sprint y de resguardo en la rama
+`feat/p7-version-compartida` (D-A5d); cuota de 4 vCPU durante las corridas que lo requieran y configuración del contenedor
+PostgreSQL de pruebas existente, con poda de bases de prueba huérfanas marcadas «entorno-prueba» (D-A5a); refrescador en
+proceso disparado por el commit, como opción de la API que se puede apagar (D-A5b, sprint 1). **No cubre** push, PR,
+fusión en `dev`, despliegues, cambios en Railway, servicios pagados ni recursos de nube: cada uno sigue necesitando su
+petición explícita (D-A5e y sprint 5).
+
+**D-A1 [O] · Frescura tras una escritura confirmada**
+- **Hoy:** estricta a nivel de instantánea: el lector cuya instantánea ve una marca nueva recalcula.
+- **Por decidir:** **estricta** (todo lector posterior al commit ve el dato nuevo y espera al único productor en curso) o
+  **acotada** (recibe la última versión completa con su hora visible; quien escribió sí espera a su propia escritura).
+- **Afecta a:** sprints 1 y 3. **Fecha límite:** fin del sprint 0, con la cifra del productor único tras escritura medida
+  en la corrida (c). **Valor por omisión:** estricta.
+- **Cifra medida (sprint 0, 2026-10-14):** productor único tras escritura ≈1,25 s si la escritura no toca UP y ≈2,3–2,6 s
+  si avanza una UP (la fuente de unidades también se invalida), con 20 lectores simultáneos; 1,4 s a concurrencia 1. Se
+  aplica el valor por omisión (estricta) hasta que David decida; con el refrescador (D-A5b) la espera solo ocurre si la
+  escritura cae dentro de ese intervalo antes de la lectura.
+
+**D-A2 [O] · Frescura de la auditoría de inventario que calcula Salud**
+- **Hoy:** se recalcula entera en el siguiente GET de Salud tras cualquier marca.
+- **Por decidir:** estricta (un solo productor con espera) o acotada (último estado auditado con marca visible).
+- **Afecta a:** sprints 1b y 4a. **Fecha límite:** fin del sprint 1. **Valor por omisión:** estricta.
+
+**D-A3 [O] · Umbral de memoria de la API**
+- **Hoy:** 512 MiB en el arnés desde el 2026-10-12, «provisional, sin confirmación»; medido 624 MiB local y 702 MiB en
+  Railway (`VmRSS`); la cifra local de macOS no es comparable con la de Linux.
+- **Por decidir:** si 512 MiB es el límite del host real o una herencia del plan; se mide como `VmRSS` en Linux.
+- **Afecta a:** sprints 2 y 4a. **Fecha límite:** fin del sprint 0. **Valor por omisión:** 512 MiB como objetivo; metas
+  intermedias en meseta y transitorio; dos versiones compactas en memoria como tope.
+- **Cifras medidas (sprint 0):** sonda local de macOS 558–820 MiB de RSS máximo y 833–919 MiB de heap máximo; meseta tras
+  `gc()` 158–218 MB; transitorio por oleada 150–390 MB (solo Producción). Sin respuesta de David: se aplica el valor por
+  omisión.
+- **Decidida (David, 2026-10-15):** se mide `VmRSS` de la API en un contenedor Linux local con la imagen de
+  `Dockerfile.api` antes de producción (preparación del sprint 5); si el margen frente a 512 MiB es justo, se acotan los
+  calentadores de arranque o las versiones en memoria.
+- **Medido (2026-10-15, 08:09–08:59, `ERP-P7-D-A3-INFORME.md`):** en Linux, con la imagen de `Dockerfile.api` y la puerta
+  de siempre, `VmHWM` 913–1 233 MiB en la mixta y 789–1 410 MiB en solo Producción; el heap solo llega a 610–881 MB. La
+  sonda del Mac subestima la memoria (macOS comprime y no cuenta lo comprimido: heap 836 MB con RSS 570 MiB), así que
+  ninguna comprobación «≤ 512 MiB» del Mac acredita memoria. `MALLOC_ARENA_MAX=2` recorta lo retenido tras GC pero no el
+  orden de magnitud. **512 MiB no es alcanzable con el diseño actual. Pendiente de David:** (a) aceptar la cifra (tope
+  ≥ 1,5 GiB en el host, puerta con `VmHWM` en Linux ≤ 1,25 GiB); (b) sprint para bajar el heap; (c) cerrar antes la
+  puerta diurna. Recomendación: (a) y luego (c).
+- **Decidida (David, 2026-10-15, «1 a y c»):** (a) se acepta la memoria medida: tope del contenedor de la API ≥ 1,5 GiB
+  en el host, la puerta mide `VmHWM` en Linux (`--api-contenedor`) con umbral de 1,25 GiB y la sonda RSS del Mac deja de
+  acreditar memoria; (c) el siguiente sprint cierra la puerta diurna (corridas siempre en horario activo, ≥ 08:00 de los
+  datos sintéticos). La agrupación por minuto de las salidas de la ventana de 30 días (D-A5c) **no** se eligió: la
+  frontera sigue exacta.
+- **Formateador ICU de las exportaciones CSV (David, 2026-10-15, «Si»):** autorizado el arreglo mecánico con paridad
+  exacta (un `Intl.DateTimeFormat` por exportación en Diferencias, Órdenes e Inventarios). El filtro por fila de
+  `tablero-produccion.js` (líneas 398 y 405) usa el mismo patrón y queda fuera de esa autorización.
+- **Railway (David, 2026-10-15, «hazlo TODO tú por mí»):** autoriza a la sesión el acceso CLI al proyecto de pruebas
+  12d066fd, el token de proyecto y la ampliación del volumen PostgreSQL de rendimiento. El inicio de sesión de la cuenta
+  dueña lo aprueba David en su navegador (la sesión no introduce contraseñas ni concede OAuth).
+
+**D-A4 [O] · Puerta de GO**
+- **Hoy:** GO = ráfaga de cinco minutos, donde el «p95» es el máximo de 6–19 muestras y las rondas frías también deciden.
+- **Por decidir:** mantener esa ráfaga como GO o adoptar la cadencia fija con ≥100 muestras por ruta, dejando la ráfaga
+  como alarma de estrés.
+- **Afecta a:** sprints 3–5. **Fecha límite:** fin del sprint 1. **Valor por omisión:** se reportan ambas; GO = cinco
+  minutos.
+- **Cifras al cierre de la noche (2026-10-15, código final 8d3dec6, dos repeticiones):** la puerta pasa en la ventana
+  sostenida completa, en las rondas 2 y 3 y en toda la ronda fría salvo **Salud: 2 027 y 2 174 ms frente a 2 000** (el
+  primer cálculo de Salud por perfil tras arrancar la API; no se puede precalcular al arrancar porque su clave depende de
+  la visibilidad del perfil y de Equipos leído con la sesión). Es la única diferencia entre la puerta actual y el verde.
+  Opciones: aceptar la ronda fría de Salud con ese margen, pedir la optimización de las consultas propias de Salud, o
+  mantener la regla y seguir.
+- **Decidida (David, 2026-10-15, «adelante» a la recomendación):** la ronda fría (primera lectura de cada módulo tras
+  arrancar la API) se **reporta pero no bloquea el GO**; GO = ventana sostenida y rondas 2–3 de la puerta de cinco minutos.
+  Además, un día con puerta de abandono para las consultas propias de Salud (salidas, coberturas, conflictos y brechas):
+  si al final Salud en frío no queda bajo 1,8 s, se deja así.
+- **Resultado del día de Salud (2026-10-15):** abandonado por su puerta. Las fases de Salud son secuenciales aunque solo
+  dos dependen de otra; lanzarlas en paralelo (rama local `perf/salud-fases-concurrentes`, 77/77 pruebas) dejó Salud en
+  frío en 2 409 / 2 385 ms, peor que sin el cambio (2 027–2 270): en la ronda fría la base de 2 vCPU ya está saturada
+  por los demás módulos y Diferencias calcula 3,2–3,6 s a la vez. Antes se probó calentar Salud al arrancar (8,45 s de
+  arranque, sin mejora; revertido). La rama queda sin fusionar como evidencia.
+- **Margen de arranque (2026-10-15):** con el calentamiento en espera, el arranque varió 6,7–8,45 s en ocho corridas (regla
+  del arnés: 8 s). Se probó dejar solo el tablero bloqueante y calentar lo demás tras escuchar: arranque 3,3–3,8 s, pero
+  los calentadores compitieron con la ronda fría (Salud 8,9–10,3 s, Diferencias 6,5–7,5 s) y con la primera oleada
+  (Órdenes 1 037, Consumo 1 115 ms en una corrida); descartado sin subir.
+- **Regla de arranque decidida (David, 2026-10-15):** la regla del arnés sube de 8 a 10 s
+  (`verificar-concurrencia.mjs`); los calentadores se quedan como están.
+
+**D-A5a [T] · Capacidad y configuración del contenedor PostgreSQL de pruebas**
+- **Hoy:** 2 vCPU, 3 GiB y valores de fábrica (`shared_buffers` 128 MB para 7,1 GB, `work_mem` 4 MB, `jit` on); 50 bases
+  y 118 GB en el clúster al 2026-10-14 (podadas esa noche a 18 bases y 21 GB); disco del Mac al 96 % (71 % tras la poda).
+- **Decidida (2026-10-14, derivada de «adelante con el plan»):** `docker update --cpus 4` solo durante las corridas (b);
+  `ALTER SYSTEM` (`shared_buffers` 768 MB, `work_mem` 32 MB, `effective_cache_size` 2 GB, `jit` off) con reinicio del
+  contenedor existente; poda de bases «entorno-prueba» huérfanas conservando las copias anuales y las de Codex; sin
+  proyecto Compose nuevo. Se registra en el informe del sprint 0 con `pg_settings` y la lista podada.
+- **Ejecutada (2026-10-14, 19:35 y 21:11):** 32 clones podados (118 GB → 21 GB); configuración aplicada y conservada;
+  cuota a 4 vCPU solo durante las dos corridas (b) y restaurada a 2. Resultado: la puerta siguió fallida (ver informe).
+
+**D-A5b [T] · Refrescador en proceso disparado por el commit**
+- **Hoy:** no existe; el primer lector produce dentro de su petición; `registrarTrasConfirmacion` del candidato corre
+  antes del COMMIT y no sirve.
+- **Decidida (2026-10-14, derivada de «adelante con el plan»):** se construye en el sprint 1 como opción de la API
+  (`options.refrescador`, apagada en pruebas que no la piden), con reserva sincrónica, coalescencia y conexión propia fuera
+  del cupo de 20. Si David lo acota, el sprint 1 se limita a «el primer lector tras la marca es el único productor».
+- **Extensión aplicada por omisión (2026-10-15, sprint 4a; revisable):** refrescador de lecturas para la auditoría de
+  inventario de Salud, el consumo por UP, las diferencias y el corte de Órdenes (`refrescador-lecturas.js`). Tras un
+  COMMIT con marca produce las claves que los lectores pidieron en los últimos diez minutos (dos por caché), con reserva y
+  coalescencia como el del tablero, en serie y con una conexión propia. Motivo medido: en la puerta mixta la oleada
+  posterior a la escritura falla porque cada módulo arranca su único productor cuando llega la oleada, todos a la vez
+  (Salud 8,3 s con un solo lector, Diferencias 7,1 s, Consumo 5,6 s, corte de Órdenes 2,9 s; sprint 1, tanda 1). Costo:
+  con escrituras continuas, un recálculo de cada módulo leído recientemente por cada tanda de commits agrupados (fuera de
+  la petición); un módulo que nadie mira no se recalcula. Se apaga con `options.refrescador` (todo) o
+  `options.refrescadorLecturas:false` (solo este). El plan (§3, 4a) preveía para esta falla volver a la decisión de host
+  (C); se intenta antes esta palanca porque es la misma que resolvió Producción en el sprint 1.
+- **Ampliada en el sprint 3 (2026-10-15, por omisión, revisable):** Salud también es refrescable (reutiliza las lecturas
+  de otros módulos de la petición original y aborta sin guardar si falta alguna); el refrescador del tablero deja lista
+  la versión del corte cuando hubo cortes en los últimos diez minutos y no hay otro refresco esperando; y con
+  `calentarConexiones` la API prepara antes de escuchar el tablero, la auditoría de inventario y los cortes por defecto de
+  Órdenes y Consumo (arranque ≈7 s; regla del arnés 8 s, 10 s desde el 2026-10-15).
+- **Extensión confirmada (David, 2026-10-15):** el refrescador de lecturas (Salud, auditoría, consumo, diferencias y
+  corte de Órdenes) y el arranque en caliente quedan como están.
+
+**D-A5c [T] · Temporizador interno en fronteras temporales**
+- **Hoy (antes):** la caducidad en la hora en punto, el día y la ventana de 30 días la pagaba el primer lector.
+- **Cifras medidas (tanda 2 del sprint 1, 2026-10-15):** en la copia anual un evento sale de la ventana móvil de 30 días cada ≈12 s en horario activo (≈289 por hora en el borde), así que la versión caduca entre oleadas aunque no haya escrituras; en 2 de 4 corridas con escritura en t=0 el Resumen de la oleada siguiente subió a 947–1 163 ms por `expired` (meta ≤ 500). Con el volumen real (≈100 órdenes/día) la frecuencia es del mismo orden.
+- **Aplicada por omisión (2026-10-15, derivada de D-A5b; revisable):** el refrescador recibe la vigencia de cada versión producida y, al vencer, reserva y reconstruye como si hubiera una marca (`refrescador-tablero.js`, contadores `fronteras_programadas`; prueba «frontera de la ventana de 30 días»). Se apaga con el refrescador. Costo esperado en la copia anual: ≈1 refresco cada ≈12 s (≈1,4 s de productor en caliente), medido en la tanda 3. Alternativa si el costo resulta alto: cuantizar la frontera de la ventana al minuto (decisión de producto: una UP saldría de «últimos 30 días» hasta 59 s tarde).
+- **Afecta a:** sprint 1 (construida) y 3. **Fecha límite:** cumplida.
+
+**D-A5d [T] · Commits locales por sprint y de resguardo**
+- **Hoy (antes):** 112 archivos sin commit en el worktree; nada del 13–14 de octubre en commit alguno.
+- **Decidida (2026-10-14, derivada de «adelante con el plan»):** rama `feat/p7-version-compartida` sobre a99dd4b con los
+  commits 2eb6a9e (correcciones de caché), bbf156b (trazas de diagnóstico), 39e00a2 (resguardo sin despliegue) y f7f7b65
+  (sondas P6). Sin push.
+
+**D-A5e [T] · Push de resguardo y PR de `feat/p7-railway-20261012`**
+- **Hoy:** 25 commits solo en este Mac (a99dd4b).
+- **Por decidir:** push de resguardo sin PR y PR a `dev` con esos 25 commits más el de correcciones de caché, para que A
+  parta de `dev`.
+- **Fecha límite:** fin del sprint 0. **Valor por omisión:** A sigue apilada y su PR final incluirá esos commits.
+- **Estado al cierre del sprint 0 (2026-10-14):** sin respuesta; se aplica el valor por omisión. Sin push de nada.
+
+**D-A6 [L] · Personas conectadas a la vez y frecuencia de escrituras en pico**
+- **Hoy:** supuestos de prueba: 20 sesiones y 1 escritura cada 360 s en el arnés; «100 órdenes/día, 20 a la vez» del
+  volumen real (ver `volumen-real-laboratorio`), sin cifra de escrituras por hora en pico.
+- **Por decidir (laboratorio):** cuántas personas usan el ERP a la vez y cuántas capturas y eventos de estación por hora
+  en el pico.
+- **Afecta a:** coalescencia (sprint 1) y persistencia de versiones (sprint 2). **Fecha límite:** fin del sprint 1.
+  **Valor por omisión:** se mide con dos supuestos (1 escritura cada 10 s y 1 por segundo) y la pregunta entra al
+  cuestionario de levantamiento como bloqueante.
+
+**D-A7 [T] · Marcas que invalidan Producción sin cambiar su fuente**
+- **Hoy:** cualquier transacción que deje marca en `health_changes` (comandos confirmados y rechazados, outbox,
+  planificador, notificaciones) invalida el tablero; solo unidades e historial tienen marcas por alcance (100 y 101).
+- **Por decidir:** migración nueva al estilo de la 096 que exima las marcas sin efecto sobre Producción.
+- **Fecha límite:** día 1 del sprint 1, con el conteo de causas del día 3 del sprint 0. **Valor por omisión:** no se hace;
+  el refrescador absorbe esas marcas.
+- **Conteo del sprint 0:** en 300 s de carga con una escritura, 2–4 marcas: una por comando no exento y 0–1 del outbox;
+  planificador apagado. Sin cola pendiente no hay marcas espurias que justifiquen una migración ahora; se aplica el valor
+  por omisión.
+
+**D-A8 [O] · Reloj del corte de Producción**
+- **Hoy:** el del POST (`corte` = `transaction_timestamp` del POST; SLA y riesgo calculados con él).
+- **Por decidir:** conservarlo o usar el de la versión por generación.
+- **Afecta a:** sprint 2. **Fecha límite:** fin del sprint 1. **Valor por omisión:** el del POST.
+
+**D-A9 [O] · Si tras el sprint 4a la puerta falla solo por los cortes de Órdenes o de Consumo**
+- **Hoy:** Órdenes 465/243 ms en rondas calientes (cumple) y 639–640 ms en oleadas saturadas, 2 365 tras la escritura;
+  Consumo 388/293 ms calientes (cumple), 1 458–1 823 junto a un corte de 3 967 ms, 6 688 tras la escritura.
+- **Por decidir:** hacer 4b/4c (descriptor sobre versión por generación) o aceptar por módulos.
+- **Fecha límite:** fin del sprint 4a. **Valor por omisión:** 4b.
+- **Decidida (David, 2026-10-15, «4b de D-A9»):** para la puerta diurna no se acepta por módulos: se sigue la rama
+  «descriptor sobre versión por generación». El 4b (Órdenes) ya está en `dev` desde P7 (informe del sprint 4b), así que
+  lo pendiente de esa rama es el 4c (Consumo), precedido de un diagnóstico diurno por fases de Órdenes y Consumo; las
+  metas se miden en horario activo.
+- **Diagnóstico diurno y decisión (David, 2026-10-15, «vamos con la 1»):** con la evidencia de la mañana, Consumo falla
+  de día porque su caché vence con la ventana de entregadas y el temporizador D-A5c solo cubría el tablero; Órdenes no
+  es diurno (oleada posterior a la escritura en Linux). Opciones presentadas: (1) temporizador de fronteras para las
+  lecturas refrescables, (2) agrupar por minuto, (3) aceptar como la ronda fría. Elegida la **(1)**, con puerta de
+  abandono hacia la (2). Plan: `ERP-P7-PUERTA-DIURNA-PLAN.md`.
+
 ---
 
 ## 5. Alcance excluido
@@ -5014,3 +5201,28 @@ En todos los casos, mientras no se confirme, la función sigue fuera de esta fas
   - Las líneas citadas corresponden al árbol `production-board-v2` del 2026-10-03.
   - Los informes de las fases f2 y f3 de Finanzas, Inteligencia y Configuración no están en
     `_analisis/informes-modulos/`; sus pendientes se tomaron del resumen del encargo y se verificaron en el código.
+
+
+**H-P7-01 · Diferencias con un evento de orden malformado en cuarentena** (hallazgo de P7, 2026-10-15)
+- **Hoy:** la lista de Diferencias sin filtros toma el último evento `orden_enviada` de cada orden aunque esté en cuarentena;
+  si ese evento trae un `sku_id` que no es uuid, la consulta falla (500) para todo el laboratorio.
+- **Aprobada (David, 2026-10-15) y no aplicada tal cual:** «la demanda usa el último evento que no esté en cuarentena»
+  contradice el diseño vigente de la 081 («poner en cuarentena el evento no cambia la demanda»), en el que se apoyan las
+  reservas y el camino rápido de Diferencias; aplicarla solo al camino de respaldo haría que ambos caminos dieran
+  resultados distintos.
+- **Aplicado (rama `fix/diferencias-cuarentena`, PR #31):** el camino de respaldo descarta, como ya hace la proyección
+  de la 099, las líneas cuyo artículo no es un uuid; la lista deja de responder 500 y no cambia qué evento cuenta como
+  demanda.
+- **«Que la cuarentena deje de contar como demanda en todo el sistema» (David pidió resolverlo, 2026-10-15): evaluado y
+  no aplicado.** El barrido de lectores muestra que la regla vigente es parte de un flujo diseñado, no un descuido:
+  · la cuarentena no solo atrapa eventos malformados: también errores técnicos repetidos o un almacén o artículo
+    desactivado (056), con una demanda válida y real; quitarla dejaría el estimado D20 del trabajo en 0 mientras dura la
+    cuarentena, y Diferencias, Salud de materiales y la conciliación mostrarían el consumo real como exceso;
+  · H-13 (recorrido f, `demanda-cuarentena.test.js`) exige que una orden con la demanda en cuarentena se vea como
+    «demanda pendiente», nunca «sin demanda», y que Calidad pida justificación; `reservarAlAprobar` usa el mismo evento
+    para contarla «en curso»;
+  · el bloqueo real (500 de Diferencias) ya lo corrige el PR #31 sin cambiar la regla.
+  Cambiarla sería una regla de inventario nueva sin confirmación del laboratorio (AGENTS). Si el laboratorio la pide, el
+  diseño es una migración nueva (104 o la siguiente libre): `inventory_work_demand_refresh` elige el último
+  `orden_enviada` no en cuarentena, un disparador sobre el cambio de `quarantined_at` recalcula la demanda y la huella
+  y el recuento de la 099 se actualizan; `inventory_work_demand_event` (reservas, consulta de un trabajo) no cambia.

@@ -4,7 +4,7 @@ import {randomUUID} from 'node:crypto';
 import pg from 'pg';
 import {owner, sesion, nuevaApp, cliente, capturarOrden, config, ALMACEN_PRINCIPAL} from './helpers.js';
 import {createDispatcher} from '../src/dispatcher.js';
-import {auditarInventario, COMANDOS_INVENTARIO} from '../src/dominio/consistencia-inventario.js';
+import {auditarInventario, COMANDOS_INVENTARIO, CONSULTAS_INVENTARIO} from '../src/dominio/consistencia-inventario.js';
 import {registrarLecturas} from '../src/modulos/inventarios/lecturas.js';
 import {registrarMaestros} from '../src/modulos/inventarios/maestros.js';
 import {registrarOperaciones} from '../src/modulos/inventarios/operaciones.js';
@@ -134,7 +134,17 @@ test('bitácora: la lista de comandos que la auditoría vigila es exactamente la
     registrarDiferencias, registrarCargaInicial, registrarCorrecciones]) {
     registrar(ctx);
   }
-  assert.deepEqual([...COMANDOS_INVENTARIO].sort(), [...nombres].sort());
+  assert.equal(new Set([...COMANDOS_INVENTARIO,...CONSULTAS_INVENTARIO]).size,COMANDOS_INVENTARIO.length+CONSULTAS_INVENTARIO.length);
+  assert.deepEqual([...COMANDOS_INVENTARIO,...CONSULTAS_INVENTARIO].sort(), [...nombres].sort());
+});
+
+test('un corte autorizado de Consumo no mueve inventario ni exige bitácora de movimiento',async()=>{
+  const before=(await auditar()).checks.find(x=>x.code==='OPERACION_SIN_BITACORA').failures;
+  const changes=Number((await owner.query('SELECT count(*) AS n FROM health_changes WHERE laboratory_id=$1',[lab])).rows[0].n);
+  const r=await http.post(S.tecnico,'/api/v1/inventario/consumo-up/lista/consultas',{});
+  assert.equal(r.status,201,JSON.stringify(r.body));
+  assert.equal((await auditar()).checks.find(x=>x.code==='OPERACION_SIN_BITACORA').failures,before);
+  assert.equal(Number((await owner.query('SELECT count(*) AS n FROM health_changes WHERE laboratory_id=$1',[lab])).rows[0].n),changes);
 });
 
 test('bitácora: una operación confirmada de un comando de Inventarios sin su entrada en la bitácora es una inconsistencia', async () => {

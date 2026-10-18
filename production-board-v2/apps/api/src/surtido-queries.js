@@ -1,4 +1,5 @@
 import {z} from 'zod';
+import {emisorDe} from './cambios.js';
 import {ApiError,authFor,allowed,csrf} from './security.js';
 import {parse,uuid} from './contracts.js';
 import {orderHeader,PERMISSION} from './surtido.js';
@@ -80,7 +81,11 @@ export function registerSurtidoQueries(app,pool,config,{clock}={}) {
     if(row.order_id!==body.order_id) throw new ApiError(409,'ORDEN_INCONSISTENTE');
     result={status:'closed',operation_id:key,order_id:row.order_id,closed_at:row.closed_at};
    }
-   await c.query('COMMIT');return result;
+   // El cierre de una clave deja marca (tabla con laboratory_id): se anuncia antes del COMMIT y se confirma después.
+   const anunciado=result.status==='closed';if(anunciado)emisorDe(pool).anunciar();
+   try {await c.query('COMMIT');} catch(e) {if(anunciado)emisorDe(pool).cancelar();throw e;}
+   if(anunciado)emisorDe(pool).confirmar();
+   return result;
   } catch(e) {await c.query('ROLLBACK');throw e;} finally {c.release();}
  });
  // Q1. Reservas de la orden.

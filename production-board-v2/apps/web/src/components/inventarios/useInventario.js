@@ -5,6 +5,7 @@ import { api, describeError, ApiError } from '@/lib/api';
 import { useSession } from '@/lib/session';
 import { useInventarios } from './InventariosContext';
 import { fijarZonaHoraria } from './meta';
+import { useConsultaLista } from '@/lib/useConsultaLista';
 
 // Consulta del inventario que se vuelve a pedir cuando otro comando del módulo cambia datos (versión del contexto).
 export function useInvQuery(path) {
@@ -17,6 +18,18 @@ export function useInvQuery(path) {
     reload();
   }, [version, reload]);
   return query;
+}
+
+export function useInvConsultaLista(path, filters) {
+  const { version } = useInventarios();
+  const pagina = useConsultaLista(path, filters);
+  const primera = useRef(true);
+  const { refresh } = pagina;
+  useEffect(() => {
+    if (primera.current) { primera.current = false; return; }
+    refresh();
+  }, [version, refresh]);
+  return {...pagina, data: pagina.error ? null : pagina.data, reload: refresh};
 }
 
 // Mensaje para la interfaz a partir de un error del API (sin el prefijo técnico del código). Un resultado incierto (red o

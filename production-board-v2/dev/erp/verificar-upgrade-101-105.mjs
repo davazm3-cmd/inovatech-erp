@@ -1,5 +1,5 @@
 // Ejecutar solo mediante entorno-prueba.mjs --pre101 --sin-servidores.
-// Prepara datos sintéticos con el esquema 100 y verifica el migrador real hasta 171.
+// Prepara datos sintéticos con el esquema hasta 107_captura_ciclo (antes 100) y verifica el migrador real completo.
 import assert from 'node:assert/strict';
 import pg from 'pg';
 import {cargarConfig, ownerDb} from '../../apps/api/src/config.js';
@@ -23,7 +23,7 @@ try {
     const marker = (await c.query("SELECT shobj_description(oid,'pg_database') AS marker FROM pg_database WHERE datname=current_database()")).rows[0]?.marker;
     assert.equal(marker, 'entorno-prueba');
     const last = (await c.query('SELECT name FROM public.schema_migrations ORDER BY name DESC LIMIT 1')).rows[0]?.name;
-    assert.equal(last, '100_captura_ciclo.sql');
+    assert.equal(last, '107_captura_ciclo.sql');
     await c.query("INSERT INTO public.laboratory_context(id,environment) VALUES($1,'desarrollo')", [ids.lab]);
     await c.query("INSERT INTO public.users(laboratory_id,id,display_name) VALUES($1,$2,'Administración sintética')", [ids.lab, ids.actor]);
     await c.query("INSERT INTO public.user_grants(id,laboratory_id,user_id,permission,scope) VALUES(gen_random_uuid(),$1,$2,'configuracion.usuarios','laboratorio')", [ids.lab, ids.actor]);

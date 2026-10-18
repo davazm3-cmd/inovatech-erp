@@ -23,7 +23,7 @@ before(async()=>{
   VALUES($1,$2,$3,'clinic_staff',$4,NULL),($1,$5,$3,'clinic_admin',$4,NULL),($1,$7,$6,'lab_staff',$4,NULL)`,[config.labId,staffContext,USERS.tecnico,customer,adminContext,USERS.recepcion,labWithoutDuty]);
  if(!existingGlobal)await owner.query(`INSERT INTO order_contexts(laboratory_id,id,user_id,kind,customer_id,capture_duty)
   VALUES($1,$2,$3,'lab_staff',NULL,'reception')`,[config.labId,globalContext,USERS.recepcion]);
- // R-25: el personal de la clínica no recibe economía (la base lo rechaza desde la migración 175).
+ // R-25: el personal de la clínica no recibe economía (la base lo rechaza desde la migración 182).
  for(const context of [staffContext,adminContext,globalContext,labWithoutDuty])await owner.query(`INSERT INTO order_context_grants(laboratory_id,context_id,permission) VALUES($1,$2,'orders.create'),($1,$2,'orders.read')
   ON CONFLICT DO NOTHING`,[config.labId,context]);
  for(const context of [adminContext,globalContext,labWithoutDuty])await owner.query(`INSERT INTO order_context_grants(laboratory_id,context_id,permission) VALUES($1,$2,'orders.economy.read') ON CONFLICT DO NOTHING`,[config.labId,context]);

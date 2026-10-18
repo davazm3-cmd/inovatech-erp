@@ -23,7 +23,7 @@ const paso = (titulo, script, extra) => {
 if (!args.includes('--solo-medir')) {
   paso(`Generar ${ordenes} órdenes con los comandos reales (${procesos} procesos, ${abiertas} abiertas)`, 'generar.mjs',
     ['--ordenes', String(ordenes), '--procesos', procesos, '--abiertas', abiertas]);
-  paso(`Repartir en ${dias} días`, 'repartir.mjs', ['--dias', String(dias)]);
+  paso(`Repartir en ${dias} días`, 'repartir.mjs', ['--dias', String(dias),...args.filter(a=>['--laborables','--semilla-anterior'].includes(a))]);
 }
 const pasan = ['--factor', '--usuarios', '--repeticiones', '--filtro', '--salida'].flatMap(o => (opcion(o, null) === null ? [] : [o, opcion(o)]));
 paso('Medir las lecturas principales', 'medir.mjs', [...pasan, ...args.filter(a => ['--sin-presupuesto', '--sin-carga', '--sin-meta-salud', '--sin-calentar'].includes(a))]);

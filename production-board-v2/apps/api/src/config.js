@@ -5,6 +5,7 @@
 //    nunca se consume DATABASE_URL. La tabla de variables está en .env.example y en docs/ERP-LOCAL-MAC.md.
 // Laboratorio de la semilla de desarrollo (y de las pruebas que la usan). La configuración no trae laboratorio: la API lo
 // lee de laboratory_context (src/laboratorio.js), en desarrollo y en producción.
+import {configAlmacenamientoArchivos} from './dominio/almacenamiento-archivos.js';
 export const LAB_ID = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 // Almacén principal de la semilla de desarrollo (inventario de ejemplo). En una instalación real el predeterminado es el
 // que la base marca is_default (src/almacen.js).
@@ -85,6 +86,8 @@ function produccion() {
   const issuer = httpsUrl('OIDC_ISSUER');
   const ssl = env('DB_SSL') ?? 'require';
   if (!['require', 'disable'].includes(ssl)) throw new Error('DB_SSL inválido: require o disable');
+  const dbCa = env('DB_SSL_CA');
+  if (dbCa && ssl !== 'require') throw new Error('DB_SSL_CA exige DB_SSL=require');
   return Object.freeze({
     environment: 'produccion', apiHost: env('API_HOST') || '127.0.0.1', apiPort: puerto('API_PORT', ERP_DEFAULTS.api),
     labId: null, laboratoryTimezone: env('LAB_TIMEZONE') || LAB_TIMEZONE, origin: origin.origin,
@@ -94,7 +97,8 @@ function produccion() {
     segundoFactor: segundoFactor('produccion'), oidcTimeoutSegundos: segundos('OIDC_TIMEOUT_SEGUNDOS', 5),
     db: {host: requerida('DB_HOST'), port: Number(env('DB_PORT') || 5432), database: requerida('DB_NAME'),
       user: 'innovatech_api', password: requerida('DB_PASSWORD'), max: Number(env('DB_POOL_MAX') || 20),
-      connectionTimeoutMillis: 5000, statement_timeout: 10000, options: SIN_JIT, ...(ssl === 'require' ? {ssl: {rejectUnauthorized: true}} : {})},
+      connectionTimeoutMillis: 5000, statement_timeout: 10000, options: SIN_JIT,
+      ...(ssl === 'require' ? {ssl: {rejectUnauthorized: true, ...(dbCa ? {ca: dbCa} : {})}} : {})},
     // Credenciales del dueño: solo para los comandos de administración (migrar, instalar, auditar). La API no las usa.
     // Los nombres de los roles son fijos: los GRANT de las migraciones y la identidad de la base los nombran.
     owner: {user: 'innovatech_owner', password: env('DB_OWNER_PASSWORD') ?? null},
@@ -108,7 +112,7 @@ export function cargarConfig() {
   for (const retirada of ['APP_MODE', 'APP_PROFILE', 'APP_H021_DATABASE']) {
     if (env(retirada)) throw new Error(`${retirada} ya no se usa: la configuración sale de APP_ENV y sus variables.`);
   }
-  return entorno === 'produccion' ? produccion() : desarrollo();
+  return Object.freeze({... (entorno === 'produccion' ? produccion() : desarrollo()),almacenamientoArchivos:configAlmacenamientoArchivos()});
 }
 
 export function ownerDb(config) {

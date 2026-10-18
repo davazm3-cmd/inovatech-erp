@@ -1,0 +1,2 @@
+export const MIGRACION='115_captura_elementos.sql';
+export const PRIVILEGIOS={table:{order_sent_items:['SELECT','INSERT'],order_sent_item_corrections:['SELECT','INSERT']},guardedBy:{order_sent_items:[['immutable_sent_item','immutable_record'],['guard_sent_item','guard_sent_item']],order_sent_item_corrections:[['immutable_sent_correction','immutable_record'],['guard_sent_correction','guard_sent_correction']]}};

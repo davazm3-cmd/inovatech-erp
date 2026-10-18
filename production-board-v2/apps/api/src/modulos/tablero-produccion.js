@@ -3,8 +3,15 @@ import {z} from 'zod';
 import {parse,uuid} from '../contracts.js';
 import {readRoute,commandRoute,receiptFrom,cursorParam,limitParam,fail} from '../comun.js';
 import {guardarConsulta,paginaConsulta} from '../consultas-lectura.js';
-import {calcularTablero,resumenTablero,coincideUnidad,unidadesBajoDemanda,ordenarUnidades} from '../dominio/tablero-produccion.js';
+import {crearLecturaTablero,resumenTablero,coincideUnidad,unidadesBajoDemanda,ordenarUnidades,facetasDe} from '../dominio/tablero-produccion.js';
 import {compactarCorteProduccion,expandirCorteProduccion} from '../dominio/corte-produccion.js';
+import {compactarBloqueOrdenesAsync,expandirBloqueOrdenes} from '../dominio/corte-ordenes.js';
+import {crearTrazaFases} from '../dominio/p7-phase-trace.js';
+import {persistirVersion,cargarVersion,filasDePagina,limpiarVersiones} from '../dominio/version-tablero.js';
+
+// P7 sprint 2: el corte es un descriptor sobre la versión compacta de su generación. PRODUCCION_CORTE_BLOQUES=1 vuelve al
+// formato de bloques por actor (comparación y vuelta atrás sin desplegar otra versión).
+const CORTE_BLOQUES=process.env.PRODUCCION_CORTE_BLOQUES==='1';
 
 const LEER = ['produccion.leer','ordenes.leer'];
 const filtros = z.strictObject({q: z.string().trim().max(200).default(''),
@@ -18,26 +25,67 @@ const filtros = z.strictObject({q: z.string().trim().max(200).default(''),
 
 export async function registrar({app,pool,config}) {
   const read=readRoute(app,pool,config), command=commandRoute(app,pool,config);
+  const calcularTablero=crearLecturaTablero(config);
   read('/api/v1/produccion/resumen',LEER,async(c,req,auth)=>{
     parse(z.strictObject({}),req.query ?? {});
-    return resumenTablero(await calcularTablero(c,config,auth));
+    const trace=crearTrazaFases('production_summary');
+    try {
+      const result=await calcularTablero.resumen(c,auth);
+      trace?.mark('resumen_tablero');
+      return result;
+    } finally { trace?.finish(); }
   });
   command('/api/v1/produccion/tablero/consultas',{
     name:'consultarProduccion',permissions:LEER,schema:filtros,isolation:'repeatable-read',
     receipt:receiptFrom({operation_id:uuid,consulta_id:uuid,corte:z.string(),expires_at:z.string()}),
     execute:async({client:c,auth,body,key})=>{
-      const data=await calcularTablero(c,config,auth,{detalleEntregadas:body.entregadas});
-      const items=ordenarUnidades(data.model.units.filter(u=>coincideUnidad(u,body,data.hoy,data.motor,config.laboratoryTimezone)),
-        data.motor,data.model.stations,body.vista)
-        .map(u=>({...u,order:u.order ? {id:u.order.id,code:u.order.code,patient:u.order.patient,doctor:u.order.doctor,customerName:u.order.customerName,
-          clinicaId:u.order.clinicaId,today:u.order.today} : null}));
-      const cut=await guardarConsulta(c,config,auth,'produccion',body,{...compactarCorteProduccion(items,resumenTablero(data)),chunkSize:50});
-      return {status:201,result:{operation_id:key,...cut}};
+      const trace=crearTrazaFases('production_cut');
+      try {
+        let data=await calcularTablero(c,auth,{detalleEntregadas:body.entregadas,version:!CORTE_BLOQUES,compartirSegundo:!CORTE_BLOQUES});
+        trace?.mark('calcular_tablero');
+        let items=ordenarUnidades(data.model.units.filter(u=>coincideUnidad(u,body,data.hoy,data.motor,config.laboratoryTimezone)),
+          data.motor,data.model.stations,body.vista);
+        trace?.mark('filtrar_ordenar');
+        const version=data.version;
+        if(version&&version.total===data.model.units.length){
+          // Posición de cada fila del actor en la versión: model.units y la versión siguen el mismo orden del motor.
+          const indice=new Map(data.model.units.map((u,i)=>[u,i]));
+          const posiciones=items.map(u=>indice.get(u));
+          if(posiciones.every(Number.isSafeInteger)){
+            const summary=resumenTablero(data),economia=facetasDe(auth).economia,reloj=data.parametros.now;
+            data=null;items=null;
+            trace?.mark('posiciones');
+            await persistirVersion(c,config,version);
+            trace?.mark('persistir_version');
+            await limpiarVersiones(c,config,version.id);
+            const cut=await guardarConsulta(c,config,auth,'produccion',body,{summary,version:{id:version.id,posiciones,reloj,economia}});
+            trace?.mark('guardar_consulta');
+            return {status:201,result:{operation_id:key,...cut}};
+          }
+        }
+        let compact=compactarCorteProduccion(items,resumenTablero(data),{proyectarOrden:true});
+        trace?.mark('compactar_corte');
+        const stored={summary:compact.summary,totalItems:items.length,chunkSize:50,encodedChunks:[]};
+        data=null;items=null;
+        for(let i=0;i<compact.items.length;i+=50){
+          stored.encodedChunks.push(await compactarBloqueOrdenesAsync(compact.items.slice(i,i+50)));
+          compact.items.fill(null,i,Math.min(i+50,compact.items.length));
+        }
+        trace?.mark('comprimir_bloques');
+        compact=null;
+        const cut=await guardarConsulta(c,config,auth,'produccion',body,stored);
+        trace?.mark('guardar_consulta');
+        return {status:201,result:{operation_id:key,...cut}};
+      } finally { trace?.finish(); }
     },
   });
   read('/api/v1/produccion/tablero',LEER,async(c,req,auth)=>{
     const q=parse(z.strictObject({consulta_id:uuid,cursor:cursorParam,limit:limitParam(50,50)}),req.query ?? {});
-    return expandirCorteProduccion(await paginaConsulta(c,config,auth,'produccion',q));
+    return expandirCorteProduccion(await paginaConsulta(c,config,auth,'produccion',q,{decodeChunk:expandirBloqueOrdenes,
+      leerVersion:async(descriptor,posiciones)=>{
+        const v=await cargarVersion(c,config,descriptor.id);
+        return v ? filasDePagina(v,posiciones,new Date(descriptor.reloj).getTime(),descriptor.economia) : null;
+      }}));
   });
   read('/api/v1/produccion/tablero/unidades/:id',LEER,async(c,req,auth)=>{
     const {id}=parse(z.strictObject({id:uuid}),req.params);

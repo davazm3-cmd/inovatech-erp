@@ -12,7 +12,7 @@ Estado: implementación CA-028 realizada en `feat/captura-f1-validacion`; la reg
 ## Brecha inicial, antes de la implementación
 
 - `user_invitations` y `accept_user_invitation` crean identidad, usuario y roles internos; hoy no crean `order_contexts`. La invitación actual permite `proposed_role_ids`, incompatible con dar roles internos a usuarios del portal sin una validación adicional.
-- `097_captura_actores.sql` ya crea `order_context_dentist_scope`, `order_context_branch_scope` y `capture_save_staff_scope`, pero esta última solo cambia el alcance de un contexto de personal ya existente. No implementa alta/suspensión/baja.
+- `104_captura_actores.sql` ya crea `order_context_dentist_scope`, `order_context_branch_scope` y `capture_save_staff_scope`, pero esta última solo cambia el alcance de un contexto de personal ya existente. No implementa alta/suspensión/baja.
 - `customerContext` y autorización de órdenes leen contextos activos y restringen por cliente, dentista y sucursal. `authFor` lee sesión y facultades internas; el segundo factor hoy se comprueba para permisos internos de economía, mientras `orders.economy.read` es una concesión del contexto y necesita comprobación propia para portal.
 - El CRM tiene ficha y configuración de clínica; `PortalClinica.jsx` es vista previa interna. Su texto anterior a la SPEC dice que no hay acceso externo: al implementar interfaz se debe actualizar esa afirmación.
 
@@ -42,7 +42,7 @@ Estado: implementación CA-028 realizada en `feat/captura-f1-validacion`; la reg
 
 ## Implementación y verificación al 2026-10-13
 
-- La migración `166_captura_usuarios_portal.sql` contiene intención de invitación, activación transaccional al vincular OIDC, ciclo controlado, solicitud inmutable, bitácora y guardas de concesiones internas. Las invitaciones siguen mostrando el código una sola vez; no se almacena en la intención portal ni en la auditoría.
+- La migración `173_captura_usuarios_portal.sql` contiene intención de invitación, activación transaccional al vincular OIDC, ciclo controlado, solicitud inmutable, bitácora y guardas de concesiones internas. Las invitaciones siguen mostrando el código una sola vez; no se almacena en la intención portal ni en la auditoría.
 - API e interfaz: administración de accesos portal en Configuración › Usuarios; solicitud de personal desde el contexto administrador de clínica. Las lecturas se limitan a `configuracion.usuarios` o a la clínica propia. El contexto global Recepción no concede administración de cuentas.
 - La política de segundo factor se comprueba antes de consumir la invitación económica y en cada acceso económico del contexto. El retorno OIDC también rechaza la identidad portal administrada si todos sus contextos están suspendidos, sin crear una sesión nueva. La prueba focal usa un proveedor OIDC falso y cubre suspensión, revocación, reingreso bloqueado y reactivación.
 - Verificado tras la guarda OIDC: `npm run build` y `npm run lint` con salida 0; unitarias 473/473; focal API CA-028/OIDC 3/3; `git diff --check` limpio. `npm run test:db-isolation` pasó 37/37 + 4/4 + 30/30 en clúster desechable y la instalación sin semillas desde vacío pasó 1/1. La migración 166 incluye bitácora de Salud para sus tres tablas nuevas.
