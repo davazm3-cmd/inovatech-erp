@@ -87,10 +87,12 @@ export async function registrar({app, pool, config,options={}}) {
     const content = req.body;
     if (!Buffer.isBuffer(content) || !content.length) throw new ApiError(400, 'DATOS_INVALIDOS', 'El archivo está vacío.');
     const sha256 = createHash('sha256').update(content).digest('hex');
-    // Autorización de la subida. Las órdenes (Captura) se autorizan por contexto del portal o del laboratorio.
-    const authorizeUpload=async({client:c,auth,lock})=>{
+    // Autorización de la subida. Las órdenes (Captura) se autorizan por contexto del portal o del laboratorio. El estado de
+    // la orden (cerrada, descartada, aceptada) es regla de negocio: se comprueba con write=true dentro de `execute` (y del
+    // preflight externo), para que su rechazo deje recibo terminal como cualquier otro.
+    const authorizeUpload=async({client:c,auth,lock,write=false})=>{
       if(m.entidad==='orden'){
-        const access=await autorizarArchivosCaptura(c,config,auth,{orderId:m.id,contextId,write:true,lock,laboratoryPermissions:definicion('orden').subir,changeRequestId:m.solicitud_cambio??null});
+        const access=await autorizarArchivosCaptura(c,config,auth,{orderId:m.id,contextId,write,lock,laboratoryPermissions:definicion('orden').subir,changeRequestId:m.solicitud_cambio??null});
         if(access.portal&&m.visibilidad!=='compartida'&&m.visibilidad!=='comercial')throw new ApiError(403,'NO_AUTORIZADO');
         const economy=access.portal?['independent_dentist','clinic_admin'].includes(access.resolved.context.kind)&&access.resolved.context.permissions.includes('orders.economy.read'):verEconomia(auth);
         if(m.visibilidad==='comercial'&&!economy)throw new ApiError(403,'NO_AUTORIZADO');
@@ -136,7 +138,7 @@ export async function registrar({app, pool, config,options={}}) {
         // aplicar límites posteriores. commandRunner verifica el hash y autoría.
         necesitaObjeto=!(await c.query('SELECT 1 FROM operations WHERE laboratory_id=$1 AND actor_id=$2 AND operation_id=$3',[config.labId,auth.user_id,key])).rowCount;
         if(necesitaObjeto){
-          try{await validar(c);}catch(e){
+          try{if(m.entidad==='orden')await authorizeUpload({client:c,auth,lock:false,write:true});await validar(c);}catch(e){
             if(!(e instanceof ApiError))throw e;
             // Conservar el contrato terminal de bytea, sin escribir objeto.
             // Los errores de sesión/CSRF/permiso ocurren antes de este bloque.
@@ -154,7 +156,7 @@ export async function registrar({app, pool, config,options={}}) {
       body: {...m,...(m.entidad==='orden'?{context_id:contextId}:{}), categoria: m.categoria ?? null, byte_size: String(content.length), sha256},
       authorize: authorizeUpload,
       execute: async ({client: c, auth, key: op}) => {
-        if(m.entidad==='orden')await authorizeUpload({client:c,auth,lock:true});
+        if(m.entidad==='orden')await authorizeUpload({client:c,auth,lock:true,write:true});
         const {def,tipo,category,stored,storedHash}=await validar(c);
         // Si la política cambió después del preflight fallido, no publicar en
         // bytea accidentalmente ni transferir a S3 dentro de esta transacción.

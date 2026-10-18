@@ -1091,9 +1091,22 @@ fija de forma literal y deja como externo lo que exige DentalDB, el puente poste
 - **Migraciones renumeradas +7:** `dev` ya usaba 096–103, así que las de Captura 097–178 pasaron a 104–185 sin cambiar
   su contenido (nunca se habían subido). Los nombres de archivo citados en código, pruebas y matriz se actualizaron; los
   números que aparecen en los cierres anteriores de este documento son los de antes: sumar 7 a cualquiera entre 097 y 178.
-- Siguiente libre: **186**.
+- Siguiente libre: **187** (la 186 la usa la segunda fusión, abajo).
 - Conflictos resueltos: `commands.js` (ganchos `alConfirmar/alRevertir` de P7 + `onRejected` y detalles de Captura),
   `dominio/tablero-produccion.js` y `modulos/tablero-ordenes.js` (estructura de P7 con el «hay órdenes» de Captura, que no
   cuenta borradores ni canceladas), `modulos/archivos.js` (almacenamiento externo de `dev` con contexto del portal, foto
   preparada y registro de descargas de Captura; con objeto externo, la descarga lo trae y verifica fuera de la transacción
   y después vuelve a autorizar, comprueba la huella y registra la entrega).
+
+### Segunda fusión con `dev` (`9c154d3`) y marcas de P7 · 2026-10-18
+- Se trajo `origin/dev` `9c154d3` (PR #36 frescura, #37 gitleaks, #38 CI) sin conflictos.
+- `archivos.js`: la comprobación de orden abierta para escribir pasa del `authorize` al preflight y a `execute`, para que
+  un rechazo por orden cerrada durante la transferencia deje recibo terminal (prueba de P7 `archivos-almacenamiento`).
+- Fallaban pruebas de P7 (`historial-marcas`, `lectura-cache`, `refrescador-lecturas`, `ordenes-fuente-compartida`)
+  porque los certificados de Historial (100) y Unidades (101) quedaban inválidos al terminar las migraciones:
+  - La 150 ponía disparadores de Salud también en `unit_changes` y demás tablas de marcas; la firma de Unidades exige
+    un único disparador ahí. La 150 (nunca subida a `dev`) excluye ahora la misma lista que `salud-cache.js`.
+  - Las migraciones de Captura alteran tablas fuente después de 100/101. La nueva **186**
+    (`186_captura_recertificar_marcas.sql`) quita disparadores de Salud sobrantes en tablas de marcas y vuelve a firmar
+    ambos certificados; se detiene si un productor está incompleto.
+- Las cuatro pruebas: 37/37 en el arnés. Siguiente libre: **187**.
