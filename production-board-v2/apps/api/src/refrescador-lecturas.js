@@ -64,11 +64,12 @@ export function crearRefrescadorLecturas(config,{cambios,lecturas,calentadores=[
   async function refrescar() {
     const t0=performance.now(),cubre=confirmadasSinCubrir;confirmadasSinCubrir=0;
     // Sin commits por cubrir ni arranque, el refresco es de frontera: solo las cachés con una clave reciente vencida.
-    const soloFrontera=cubre===0&&!completo;completo=false;
+    const arranque=completo,soloFrontera=cubre===0&&!completo;completo=false;
     // Primero se liberan las cachés sin claves recientes (sus lectores no esperan detrás de los cálculos de las demás).
     const conRecientes=[];
     for(const lectura of lecturas){
-      if(detenido||!lectura.recientes||(soloFrontera&&!vencida(lectura)))lectura.liberarReserva(cubre);else conRecientes.push(lectura);
+      // Una caché con frescura acotada no se rehace por un COMMIT: solo al arrancar y cuando vence su objetivo (P7 frescura).
+      if(detenido||!lectura.recientes||((soloFrontera||(lectura.frescuraMs&&!arranque))&&!vencida(lectura)))lectura.liberarReserva(cubre);else conRecientes.push(lectura);
     }
     if(soloFrontera&&conRecientes.length)contadores.fronteras++;
     for(const lectura of conRecientes){

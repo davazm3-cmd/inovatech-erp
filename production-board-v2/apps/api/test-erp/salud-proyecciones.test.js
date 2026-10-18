@@ -6,7 +6,8 @@ import {exigirBaseDePrueba} from '../../../dev/erp/volumen/comun.mjs';
 let app,http,admin;
 before(async()=>{await exigirBaseDePrueba(owner,config.db.database);app=await nuevaApp();http=cliente(app);admin=await sesion('admin');});
 after(async()=>{await app?.close();await owner.end();});
-const salud=async()=>{const r=await http.get(admin,'/api/v1/inteligencia/salud');assert.equal(r.status,200,JSON.stringify(r.body));return r.body;};
+// «Actualizar» (lectura exacta): Salud sirve una foto de hasta 15 min (P7 frescura); aquí se comprueba el valor tras cada cambio.
+const salud=async()=>{const r=await http.get(admin,'/api/v1/inteligencia/salud?actualizar=1');assert.equal(r.status,200,JSON.stringify(r.body));return r.body;};
 const fallas=(r,id)=>r.conflictos.find(x=>x.id===id)?.conteo??0;
 
 test('Producción conserva las coberturas por UP contra búsquedas independientes por salida',async()=>{

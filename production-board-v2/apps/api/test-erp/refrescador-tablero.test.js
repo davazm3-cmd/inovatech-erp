@@ -5,7 +5,9 @@ import {estadisticasCache} from '../src/dominio/salud-cache.js';
 
 const tablero=()=>{const t=estadisticasCache().tablero??{productores:0,hit:0,wait:0,miss:{},fallback:{}};return {productores:t.productores,hit:t.hit,wait:t.wait,esperas_reserva:t.esperas_reserva??0};};
 const delta=(a,b)=>Object.fromEntries(Object.keys(a).map(k=>[k,b[k]-a[k]]));
-const leer=(http,s,n)=>Promise.all(Array.from({length:n},()=>http.get(s,'/api/v1/produccion/resumen')));
+// Lectura exacta («Actualizar» del panel): el resumen sirve una foto de hasta 1 min (P7 frescura); estas pruebas miden el
+// tablero, que sigue exacto, así que leen por el camino que lo consulta.
+const leer=(http,s,n)=>Promise.all(Array.from({length:n},()=>http.get(s,'/api/v1/produccion/resumen?actualizar=1')));
 
 // P7 opción A, sprint 1: con el refrescador encendido, tras un COMMIT con marca hay exactamente un productor del tablero
 // (el refrescador, con la instantánea posterior al COMMIT) y ningún lector produce dentro de su petición.
@@ -13,7 +15,7 @@ test('una marca, un productor: el refrescador reconstruye al confirmar y los lec
   const app=await nuevaApp({refrescador:true}),http=cliente(app),recepcion=await sesion('recepcion'),admin=await sesion('admin');
   try{
     assert.ok(app.refrescador?.activo,'el refrescador está encendido por la opción');
-    const calentar=await http.get(admin,'/api/v1/produccion/resumen');assert.equal(calentar.status,200);
+    const calentar=await http.get(admin,'/api/v1/produccion/resumen?actualizar=1');assert.equal(calentar.status,200);
     const antes=tablero(),refrescosAntes=app.refrescador.contadores.refrescos;
     await capturarOrden(http,recepcion,{patient:'Refrescador 1 · SINTÉTICO'});
     await app.refrescador.esperar();
@@ -31,7 +33,7 @@ test('una marca, un productor: el refrescador reconstruye al confirmar y los lec
 test('lectores que llegan mientras el refresco está en curso esperan la reserva en vez de producir',async()=>{
   const app=await nuevaApp({refrescador:true}),http=cliente(app),recepcion=await sesion('recepcion'),admin=await sesion('admin');
   try{
-    await http.get(admin,'/api/v1/produccion/resumen');
+    await http.get(admin,'/api/v1/produccion/resumen?actualizar=1');
     const antes=tablero();
     // La captura responde después de su COMMIT y del aviso al refrescador: las lecturas siguientes ven la marca.
     await capturarOrden(http,recepcion,{patient:'Refrescador 2 · SINTÉTICO'});
@@ -46,7 +48,7 @@ test('lectores que llegan mientras el refresco está en curso esperan la reserva
 test('dos comandos con marca solapados: a lo sumo dos refrescos y ningún lector produce',async()=>{
   const app=await nuevaApp({refrescador:true}),http=cliente(app),recepcion=await sesion('recepcion'),admin=await sesion('admin');
   try{
-    await http.get(admin,'/api/v1/produccion/resumen');await app.refrescador.esperar();
+    await http.get(admin,'/api/v1/produccion/resumen?actualizar=1');await app.refrescador.esperar();
     const antes=tablero(),r0=app.refrescador.contadores;
     await Promise.all([capturarOrden(http,recepcion,{patient:'Solapada A · SINTÉTICO'}),capturarOrden(http,recepcion,{patient:'Solapada B · SINTÉTICO'})]);
     await app.refrescador.esperar();
@@ -66,7 +68,7 @@ test('sin refrescador, el primer lector tras la marca sigue siendo el único pro
   const app=await nuevaApp(),http=cliente(app),recepcion=await sesion('recepcion'),admin=await sesion('admin');
   try{
     assert.equal(app.refrescador,undefined);
-    await http.get(admin,'/api/v1/produccion/resumen');
+    await http.get(admin,'/api/v1/produccion/resumen?actualizar=1');
     const antes=tablero();
     await capturarOrden(http,recepcion,{patient:'Sin refrescador · SINTÉTICO'});
     const lecturas=await leer(http,admin,20);
@@ -80,7 +82,7 @@ test('sin refrescador, el primer lector tras la marca sigue siendo el único pro
 test('frontera de la ventana de 30 días: el refrescador reconstruye al vencer y los lectores siguientes aciertan',async()=>{
   const app=await nuevaApp({refrescador:true}),http=cliente(app),admin=await sesion('admin');
   try {
-    await http.get(admin,'/api/v1/produccion/resumen');await app.refrescador.esperar();
+    await http.get(admin,'/api/v1/produccion/resumen?actualizar=1');await app.refrescador.esperar();
     // Un evento que sale de la ventana de 30 días dentro de ~1,5 s: la versión que lo incluya vence entonces.
     const unit=(await owner.query("SELECT id FROM production_units WHERE laboratory_id=$1 AND status='en_flujo' ORDER BY unit_number LIMIT 1",[config.labId])).rows[0];
     assert.ok(unit);
@@ -88,15 +90,18 @@ test('frontera de la ventana de 30 días: el refrescador reconstruye al vencer y
       SELECT $1,gen_random_uuid(),$2,coalesce(max(seq),0)+1,'entrada',now()-interval '30 days'+interval '1500 milliseconds',$3
       FROM production_unit_events WHERE laboratory_id=$1 AND unit_id=$2`,[config.labId,unit.id,USERS.admin]);
     // La escritura directa deja marca sin aviso en proceso: este lector produce la versión que vence en ~1,5 s.
-    await http.get(admin,'/api/v1/produccion/resumen');
+    await http.get(admin,'/api/v1/produccion/resumen?actualizar=1');
     const r0=app.refrescador.contadores;
     await new Promise(r=>setTimeout(r,2500));await app.refrescador.esperar();
     const r1=app.refrescador.contadores;
     assert.equal(r1.fronteras_programadas-r0.fronteras_programadas,1,'un disparo en la frontera');
     assert.equal(r1.refrescos-r0.refrescos,1,'un refresco por la frontera');
+    // El resumen del panel (foto de 1 min) vence en la misma frontera y su refresco lee el tablero: se espera antes de contar.
+    await app.refrescadorLecturas.esperar();
     const antes=tablero();
-    const rs=await leer(http,admin,5);
-    for(const r of rs)assert.equal(r.status,200);
+    // Cortes del tablero (exacto): cada uno lee la preparación; el resumen del panel la compartiría en una sola foto.
+    const rs=await Promise.all(Array.from({length:5},()=>http.post(admin,'/api/v1/produccion/tablero/consultas',{})));
+    for(const r of rs)assert.equal(r.status,201,JSON.stringify(r.body));
     const d=delta(antes,tablero());
     assert.equal(d.productores,0,'ningún lector produce tras la frontera');
     assert.equal(d.hit,5);
@@ -111,7 +116,7 @@ test('arranque: calentar produce la preparación y el primer lector no produce',
     await app.refrescador.calentar();
     assert.equal(app.refrescador.contadores.refrescos-r0.refrescos,1,'un refresco de arranque');
     const antes=tablero();
-    const r=await http.get(admin,'/api/v1/produccion/resumen');assert.equal(r.status,200);
+    const r=await http.get(admin,'/api/v1/produccion/resumen?actualizar=1');assert.equal(r.status,200);
     assert.equal(delta(antes,tablero()).productores,0,'el primer lector acierta');
   } finally { await app.close(); }
 });

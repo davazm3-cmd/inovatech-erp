@@ -73,13 +73,16 @@ export function useOperacion(can) {
   const [state, setState] = useState({ status: 'loading', raw: null, error: null, loadedAt: null });
   const seq = useRef(0);
 
-  const load = useCallback(async () => {
+  // Carga inicial, sondeo y recarga tras un comando: la foto compartida del servidor (hasta 1 minuto de atraso, P7
+  // frescura). Solo el botón «Actualizar» (recargarExacto) pide la lectura exacta al momento.
+  const load = useCallback(async (exacta = false) => {
     const id = ++seq.current;
+    const sufijo = exacta === true ? '?actualizar=1' : '';
     setState((prev) => ({ ...prev, status: prev.raw ? 'refreshing' : 'loading', error: null }));
     try {
       const [ordenes, resumen] = await Promise.all([
-        verOrdenes ? api('/tablero/ordenes/resumen') : null,
-        verProduccion ? api('/produccion/resumen') : null,
+        verOrdenes ? api(`/tablero/ordenes/resumen${sufijo}`) : null,
+        verProduccion ? api(`/produccion/resumen${sufijo}`) : null,
       ]);
       if (id !== seq.current) return;
       setState({ status: 'ready', raw: { ordenes, resumen }, error: null, loadedAt: Date.now() });
@@ -89,6 +92,7 @@ export function useOperacion(can) {
     }
   }, [verOrdenes, verProduccion]);
 
+  const recargarExacto = useCallback(() => load(true), [load]);
   useEffect(() => { load(); }, [load]);
   // Refresco periódico: otros usuarios mueven UP y registran calidad.
   useEffect(() => {
@@ -109,8 +113,9 @@ export function useOperacion(can) {
       flowModel: resumen?.model ? modeloPresentacion(resumen.model) : buildFlowModel(null), hoy, estructura: resumen?.estructura,
       economyVisible: Boolean(raw.ordenes?.economy_visible), costsVisible: Boolean(resumen?.costsVisible),
       configPendiente: configuracionPendiente(resumen?.estructura),
-      hayOrdenes: raw.ordenes?.hay_ordenes ?? resumen?.hayOrdenes ?? null};
+      hayOrdenes: raw.ordenes?.hay_ordenes ?? resumen?.hayOrdenes ?? null,
+      calculadoEn: {ordenes: raw.ordenes?.calculado_en ?? null, produccion: resumen?.calculado_en ?? null}};
   }, [state.raw]);
 
-  return { ...derivado, status: state.status, error: state.error, loadedAt: state.loadedAt, reload: load, permisos: { verOrdenes, verProduccion, verCalidad } };
+  return { ...derivado, status: state.status, error: state.error, loadedAt: state.loadedAt, reload: load, recargarExacto, permisos: { verOrdenes, verProduccion, verCalidad } };
 }

@@ -50,7 +50,7 @@ async function ventanas() {
   return {hoy: await hoyMas(0), p2: {desde: await hoyMas(-29), hasta: await hoyMas(0)}, p1: {desde: await hoyMas(-59), hasta: await hoyMas(-30)}};
 }
 const rentabilidad = async (who, p, q = null) => ok(await http.get(who,
-  `/api/v1/finanzas/rentabilidad/ordenes?desde=${p.desde}&hasta=${p.hasta}${q ? `&q=${encodeURIComponent(q)}` : ''}`));
+  `/api/v1/finanzas/rentabilidad/ordenes?actualizar=1&desde=${p.desde}&hasta=${p.hasta}${q ? `&q=${encodeURIComponent(q)}` : ''}`));
 const costoDe = (r, orderId) => r.costo_canceladas.items.find(i => i.order_id === orderId);
 // Material cargado a la orden con la función de Inventarios (oráculo independiente de dominio/rentabilidad.js).
 const materialDe = (orderId, metodo) => uno(`SELECT round(sum(quantity*unit_cost),2)::text AS v,count(*)::int AS n,count(*) FILTER (WHERE unit_cost IS NULL)::int AS sin_costo
