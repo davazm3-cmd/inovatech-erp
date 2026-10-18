@@ -62,14 +62,14 @@ test('CA-002: Caja no acepta asociar efectivo nuevo a un borrador y conserva ór
 
 test('CA-002: salud excluye orden cancelada de cobertura y no la marca como cargo distinto', async () => {
   await aprobarOrden(http, coordinador, submitted.orderId);
-  const beforeHealth = await http.get(direccion, '/api/v1/inteligencia/salud');
+  const beforeHealth = await http.get(direccion, '/api/v1/inteligencia/salud?actualizar=1');
   assert.equal(beforeHealth.status, 200, JSON.stringify(beforeHealth.body));
   const original = beforeHealth.body.coberturas.find(x => x.id === 'ordenes_sede').den;
   const revision = (await sql('SELECT revision::text FROM order_admin WHERE laboratory_id=$1 AND order_id=$2', [lab, submitted.orderId])).rows[0].revision;
   const canceled = await http.post(coordinador, `/api/v1/tablero/ordenes/${submitted.orderId}/cancelacion`,
     {expected_revision: revision, reason: 'Cambio de cliente CA002 SINTÉTICO'});
   assert.equal(canceled.status, 200, JSON.stringify(canceled.body));
-  const health = await http.get(direccion, '/api/v1/inteligencia/salud');
+  const health = await http.get(direccion, '/api/v1/inteligencia/salud?actualizar=1');
   assert.equal(health.status, 200, JSON.stringify(health.body));
   assert.equal(health.body.coberturas.find(x => x.id === 'ordenes_sede').den, original - 1);
   const folio = (await sql('SELECT folio FROM order_admin WHERE laboratory_id=$1 AND order_id=$2', [lab, submitted.orderId])).rows[0].folio;

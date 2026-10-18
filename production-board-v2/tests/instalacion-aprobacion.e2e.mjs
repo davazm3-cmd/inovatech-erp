@@ -67,7 +67,8 @@ test('instalación real: sin comercial.precios ni clientes.estados la aprobació
   await owner.query("INSERT INTO customer_profiles(laboratory_id,customer_id,code,status) VALUES($1,$2,'CLN-H26','activo')", [lab, cliente]);
   await owner.query("INSERT INTO dentists(laboratory_id,id,display_name) VALUES($1,$2,'Dentista de prueba H-26 · SINTÉTICO')", [lab, dentista]);
   await owner.query('INSERT INTO customer_dentists(laboratory_id,customer_id,dentist_id) VALUES($1,$2,$3)', [lab, cliente, dentista]);
-  await owner.query("INSERT INTO order_contexts(laboratory_id,id,user_id,kind,customer_id) VALUES($1,$2,$3,'lab_staff',$4)", [lab, contexto, admin, cliente]);
+  // Captura (CA-027): solo un contexto con deber de recepción, global y sin cliente fijo, da de alta órdenes del laboratorio.
+  await owner.query("INSERT INTO order_contexts(laboratory_id,id,user_id,kind,capture_duty) VALUES($1,$2,$3,'lab_staff','reception')", [lab, contexto, admin]);
   for (const p of ['orders.create', 'orders.read']) await owner.query('INSERT INTO order_context_grants(laboratory_id,context_id,permission) VALUES($1,$2,$3)', [lab, contexto, p]);
 
   // Alta real de la orden por la API (contrato 2).

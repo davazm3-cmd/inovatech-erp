@@ -55,7 +55,7 @@ jobs:
   api:
     name: Suite de API (PostgreSQL y Keycloak reales, base de prueba nueva)
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 60
     env:
       ERP_COMPOSE_PROJECT: labden-erp-ci
     steps:
@@ -67,7 +67,8 @@ jobs:
           cache-dependency-path: production-board-v2/package-lock.json
       - run: npm ci --ignore-scripts --no-audit --no-fund
       - run: npm run erp:up
-      - run: node dev/erp/entorno-prueba.mjs --caso ci --sin-servidores -- npm run erp:test
+      - name: Suite de API por particiones (las pruebas que cambian configuración global van en su propia base)
+        run: npm run test:api
       # H-26 (REQ-12; revisión de la etapa 3, R9 y R27): sobre un laboratorio recién instalado (npm run instalar, sin datos de
       # ejemplo), aprobar sin la configuración comercial responde 409 CONFIGURACION_PENDIENTE. Base de prueba propia.
       - name: Instalación real sin datos de ejemplo, aprobar sin configuración comercial responde 409 (H-26)
