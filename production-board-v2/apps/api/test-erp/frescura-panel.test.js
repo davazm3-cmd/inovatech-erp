@@ -10,10 +10,12 @@ after(()=>owner.end());
 const ok=(r,status=200)=>{assert.equal(r.status,status,JSON.stringify(r.body));return r.body;};
 const productores=nombre=>estadisticasCache()[nombre]?.productores??0;
 const sinHora=({calculado_en:_c,...resto})=>resto;
-const esperarFrontera=async app=>{
-  const f0=app.refrescadorLecturas.contadores.fronteras_programadas,limite=Date.now()+5000;
-  while(app.refrescadorLecturas.contadores.fronteras_programadas===f0&&Date.now()<limite)await new Promise(r=>setTimeout(r,50));
-  assert.ok(app.refrescadorLecturas.contadores.fronteras_programadas>f0,'el temporizador disparó');
+// Espera a que el temporizador recalcule la foto. No basta el primer disparo: si el reloj de la base va por detrás del de
+// Node, la foto aún no venció y el refrescador reintenta al poco (programarFrontera).
+const esperarRenovacion=async(app,nombre)=>{
+  const p0=productores(nombre),limite=Date.now()+5000;
+  while(productores(nombre)===p0&&Date.now()<limite)await new Promise(r=>setTimeout(r,50));
+  assert.ok(productores(nombre)>p0,'el temporizador recalculó la foto');
   await app.refrescadorLecturas.esperar();
 };
 
@@ -41,7 +43,7 @@ test('panel: el temporizador renueva el resumen de Órdenes y cuenta la orden nu
     const antes=ok(await http.get(admin,'/api/v1/tablero/ordenes/resumen'));
     await capturarOrden(http,recepcion,{patient:'Panel temporizador · SINTÉTICO'});
     await app.refrescador.esperar();await app.refrescadorLecturas.esperar();
-    await esperarFrontera(app);
+    await esperarRenovacion(app,'resumen_ordenes');
     const o0=productores('resumen_ordenes');
     const renovado=ok(await http.get(admin,'/api/v1/tablero/ordenes/resumen'));
     assert.equal(productores('resumen_ordenes')-o0,0,'el lector recibe la foto renovada sin producir');
