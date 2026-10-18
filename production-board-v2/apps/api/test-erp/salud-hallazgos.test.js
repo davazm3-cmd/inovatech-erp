@@ -81,7 +81,8 @@ test('el origen sin Destajo conserva su precedencia y admite datos sin marca',as
   assert.deepEqual(rows.map(x=>x.origen),[null,null,'adelanto','correccion_ubicacion',null,'adelanto','adelanto','correccion_ubicacion','adelanto']);
 });
 
-const salud=async()=>{const r=await http.get(admin,'/api/v1/inteligencia/salud');assert.equal(r.status,200,JSON.stringify(r.body));return r.body;};
+// Lectura exacta («Actualizar», P7 frescura): estas pruebas verifican el control MVCC de cada cálculo, no la foto de 15 min.
+const salud=async()=>{const r=await http.get(admin,'/api/v1/inteligencia/salud?actualizar=1');assert.equal(r.status,200,JSON.stringify(r.body));return r.body;};
 const sinTecnico=r=>r.brechas.find(x=>x.id==='salidas_sin_tecnico').conteo;
 const tecnico=async()=>(await owner.query('SELECT id FROM staff_members WHERE laboratory_id=$1 ORDER BY id LIMIT 1',[config.labId])).rows[0].id;
 async function cambiarTecnico(c,id,staff){

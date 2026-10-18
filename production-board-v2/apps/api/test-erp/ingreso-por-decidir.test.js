@@ -36,7 +36,7 @@ async function leer() {
   const resumen = ok(await http.get(S.finanzas, '/api/v1/finanzas/resumen'));
   const fin = ok(await http.get(S.finanzas, '/api/v1/inteligencia/finanzas?periodo=30d'));
   const rent = ok(await http.get(S.finanzas, '/api/v1/inteligencia/rentabilidad?periodo=30d'));
-  const finRent = ok(await http.get(S.finanzas, `/api/v1/finanzas/rentabilidad/ordenes?desde=${fin.periodo.desde}&hasta=${fin.periodo.hasta}`));
+  const finRent = ok(await http.get(S.finanzas, `/api/v1/finanzas/rentabilidad/ordenes?actualizar=1&desde=${fin.periodo.desde}&hasta=${fin.periodo.hasta}`));
   const dso = kpi(fin, 'finanzas.dso');
   return {aging, contadores, resumen, fin, rent, finRent, saldo: kpi(fin, 'finanzas.saldo_por_cobrar'), dso, dias: fin.periodo.dias,
     ingreso: kpi(rent, 'rentabilidad.ingreso_cargado').valor};

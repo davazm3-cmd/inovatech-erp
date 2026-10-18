@@ -86,7 +86,7 @@ async function periodos() {
   return {hoy: d.hoy, dias: d.periodo.dias, p2: {desde: d.periodo.desde, hasta: d.periodo.hasta}, p1: {desde: d.periodo.comparador.desde, hasta: d.periodo.comparador.hasta},
     ayer: {desde: ayer, hasta: ayer}, dia: {desde: d.hoy, hasta: d.hoy}, ambos: {desde: ayer, hasta: d.hoy}};
 }
-const rentabilidad = async p => ok(await http.get(S.admin, `/api/v1/finanzas/rentabilidad/ordenes?desde=${p.desde}&hasta=${p.hasta}`));
+const rentabilidad = async p => ok(await http.get(S.admin, `/api/v1/finanzas/rentabilidad/ordenes?actualizar=1&desde=${p.desde}&hasta=${p.hasta}`));
 // Lo que muestran Inteligencia (KPI, renglones, canceladas, hechos y DSO), Finanzas › Rentabilidad (P1, P2, ayer, hoy y los dos días)
 // y Dentistas (facturado del cliente en 30 días), leído con permiso de economía.
 async function leer(per, cli) {

@@ -278,6 +278,7 @@ const DashboardPage = () => {
         orders={orders}
         ordersSummary={op.ordersSummary}
         flowModel={flowModel}
+        calculadoEn={op.calculadoEn}
         summaryFilter={summaryFilter}
         onSummaryFilter={handleSummaryFilter}
         onQuickNav={handleQuickNav}
@@ -295,6 +296,7 @@ const DashboardPage = () => {
             orders={orders}
             ordersSummary={op.ordersSummary}
             flowModel={flowModel}
+            calculadoEn={op.calculadoEn}
             summaryFilter={summaryFilter}
             onSummaryFilter={handleSummaryFilter}
             onQuickNav={handleQuickNav}
@@ -342,7 +344,7 @@ const DashboardPage = () => {
             orderFilter={orderFilter}
             onClearOrderFilter={() => setOrderFilter(null)}
             flowModel={flowModel}
-            onReload={reload}
+            onReload={op.recargarExacto}
             loadedAt={op.loadedAt}
             refreshing={op.status === 'refreshing'}
             onDeliverUnits={deliverUnits}

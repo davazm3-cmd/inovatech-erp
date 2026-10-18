@@ -33,7 +33,7 @@ async function usuarioCon(permisos) {
 test('costo directo y margen: los indicadores de Inteligencia coinciden con Finanzas · Rentabilidad en la misma ventana', async () => {
   const bi = ok(await http.get(S.admin, '/api/v1/inteligencia/rentabilidad?periodo=90d'));
   const {desde, hasta} = bi.periodo;
-  const fin = ok(await http.get(S.admin, `/api/v1/finanzas/rentabilidad/ordenes?desde=${desde}&hasta=${hasta}`)).totales;
+  const fin = ok(await http.get(S.admin, `/api/v1/finanzas/rentabilidad/ordenes?actualizar=1&desde=${desde}&hasta=${hasta}`)).totales;
   const costo = kpi(bi, 'rentabilidad.costo_directo'), margen = kpi(bi, 'rentabilidad.margen_contribucion'), pct = kpi(bi, 'rentabilidad.margen_pct');
   assert.match(costo.cobertura, new RegExp(`^${fin.con_margen} de ${fin.ordenes} orden`));
   if (fin.con_margen > 0) {

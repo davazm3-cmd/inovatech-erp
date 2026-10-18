@@ -261,26 +261,29 @@ export function crearLecturaTablero(config) {
   // mismo segundo reciben el mismo resumen (cambio de diseño declarado en el sprint 1; la respuesta conserva el
   // `parametros.now` de quien lo calculó dentro de ese segundo). Sin la memo, 20 lectores simultáneos serializan en el
   // hilo 20 construcciones del modelo (B0: 530–740 ms de p95 con la caché acertando).
-  calcular.resumen=async(c,auth)=>{
+  calcular.resumen=(c,auth)=>calcular.resumenFacetas(c,facetasDe(auth));
+  // conVigencia: devuelve también la vigencia de la preparación usada, para quien guarde el resumen más allá de la petición.
+  calcular.resumenFacetas=async(c,facetas,{conVigencia=false}={})=>{
     const trace=crearTrazaDominioProduccion();
     try {
       const {t,raw}=await leer(c,trace);
-      const {stations,preparado}=raw.preparacion,facetas=facetasDe(auth);
+      const {stations,preparado}=raw.preparacion;
       const segundo=Math.floor(Number(t.instante)/1000),clave=`${claveFacetas(facetas)}:${segundo}`;
       let porClave=resumenes.get(preparado);
       if(!porClave){porClave=new Map();resumenes.set(preparado,porClave);}
       // Se memoriza la construcción en vuelo (no solo su resultado): los lectores que llegan mientras el primero construye
       // comparten ese trabajo en vez de construir cada uno (20 simultáneos = 1 construcción). Es sincrónica, así que la
       // promesa ya está resuelta al compartirse; un fallo se elimina de la memo y se propaga.
+      const entregar=resumen=>conVigencia?Promise.resolve(resumen).then(r=>({resumen:r,vence_ms:raw.vence_ms,desde_ms:raw.desde_ms})):resumen;
       let resumen=porClave.get(clave);
-      if(resumen){trace?.sync('resumen_memo',()=>null);return resumen;}
+      if(resumen){trace?.sync('resumen_memo',()=>null);return entregar(resumen);}
       resumen=(async()=>{
         return congelarLectura(resumenTablero(modeloDelSegundo(t,raw,facetas,trace,false)));
       })();
       resumen.catch(()=>{if(porClave.get(clave)===resumen)porClave.delete(clave);});
       if(porClave.size>=RESUMENES_POR_PREPARACION)porClave.delete(porClave.keys().next().value);
       porClave.set(clave,resumen);
-      return resumen;
+      return entregar(resumen);
     } finally { trace?.finish(); }
   };
   // Refrescador: puebla la preparación por el mismo camino, sin esperar la reserva que él mismo libera (alRegistrar se

@@ -1,11 +1,11 @@
 # Verificación continua de Inovatech ERP (autorizada por David el 2026-10-05). Sin despliegues, sin tareas programadas
-# y sin servicios externos: solo comprueba cada push y cada pull request a main y dev. Los recorridos de navegador y la
-# prueba de volumen solo corren a mano (workflow_dispatch).
+# y sin servicios externos: solo comprueba cada pull request a main y dev. Los recorridos de navegador y la prueba de
+# volumen solo corren a mano (workflow_dispatch).
+# Sin push (David, 2026-10-18): el PR ya revisó lo que se fusiona, y repetirlo al fusionar gastaba un tercio de los
+# minutos incluidos del mes. Las corridas pesadas se hacen en local, con el arnés aislado.
 name: CI
 
 on:
-  push:
-    branches: [main, dev]
   pull_request:
     branches: [main, dev]
   workflow_dispatch:

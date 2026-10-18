@@ -82,7 +82,7 @@ async function periodos() {
   const d = ok(await http.get(S.admin, '/api/v1/inteligencia/rentabilidad?periodo=30d'));
   return {hoy: d.hoy, dias: d.periodo.dias, p2: {desde: d.periodo.desde, hasta: d.periodo.hasta}, p1: {desde: d.periodo.comparador.desde, hasta: d.periodo.comparador.hasta}};
 }
-const rentabilidad = async p => ok(await http.get(S.admin, `/api/v1/finanzas/rentabilidad/ordenes?desde=${p.desde}&hasta=${p.hasta}`));
+const rentabilidad = async p => ok(await http.get(S.admin, `/api/v1/finanzas/rentabilidad/ordenes?actualizar=1&desde=${p.desde}&hasta=${p.hasta}`));
 const suma = (...v) => mas(...v);
 
 // Todo lo que muestran los tres módulos del ingreso, el DSO y la antigüedad, leído con permiso de economía.

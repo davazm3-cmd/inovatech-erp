@@ -158,15 +158,18 @@ export async function registrar({app, pool, config}) {
   const command = commandRoute(app, pool, config);
   const auxiliarSalud=vigilarConexiones(new pg.Pool({...config.db,max:1,min:0}));
   app.addHook('onClose',async()=>{await auxiliarSalud.end();});
-  // Refrescable (sprint 4a): la auditoría depende solo del laboratorio; el refrescador de lecturas la produce tras un COMMIT.
+  // Refrescable (sprint 4a): la auditoría depende solo del laboratorio; el refrescador de lecturas la produce al arrancar.
+  // Con la frescura de los reportes (P7 frescura) no se rehace tras cada COMMIT; Salud la lee exacta al calcular su foto.
   const auditoriaInventario=crearCacheLectura({nombre:'auditoria_inventario',limite:4,refrescables:app.lecturasRefrescables??null,
-    semillas:[{lab:config.labId}],
+    semillas:[{lab:config.labId}],frescuraMs:config.frescura.reportesMs,
     calcular:(c,{lab})=>auditarInventario(c,{labId:lab},{lecturasConcurrentes:true,avisos:['SOBRANTE_ENTREGADO','EVENTOS_PENDIENTES']})});
   // Refrescable (P7, sprint 3): el refresco reutiliza las lecturas de otros módulos que hizo la petición original (su
   // lector solo sirve lo ya leído) y aborta sin guardar nada si alguna faltaba; la clave de Salud incluye el estado de
   // Equipos, así que si Equipos cambió el lector no encuentra la entrada refrescada y calcula con su propia lectura.
-  const leerSalud=crearCacheSalud({calcular:(c,ctx)=>calcularSaludParalela(c,ctx,auxiliarSalud,{auditoriaInventario}),
-    refrescables:app.lecturasRefrescables??null,
+  // Frescura de reportes (P7 frescura, decisión de David 2026-10-17): Salud sirve su última foto hasta 15 min.
+  const leerSalud=crearCacheSalud({calcular:(c,ctx)=>calcularSaludParalela(c,ctx,auxiliarSalud,
+    {auditoriaInventario:(c2,q)=>auditoriaInventario(c2,q,undefined,{exacta:true})}),
+    refrescables:app.lecturasRefrescables??null,frescuraMs:config.frescura.reportesMs,
     prepararRefresco:ctx=>({...ctx,leer:url=>Promise.resolve(ctx.leer(url)).then(r=>{
       if(r===PENDIENTE||r?.detalle===PENDIENTE.detalle)throw new Error(`Lectura de módulo no disponible para el refresco: ${url}`);
       return r;})})});
@@ -202,7 +205,9 @@ export async function registrar({app, pool, config}) {
           return out;
         });
         if (previstas.size >= MAX_PREVISTAS && !previstas.has(req.url)) previstas.clear();
-        previstas.set(req.url, [...usadas]);
+        // Unión con las anteriores: una respuesta servida desde la foto de Salud usa menos lecturas que su cálculo, y el
+        // refresco por temporizador necesita todas las del cálculo en el contexto del último lector.
+        previstas.set(req.url, [...new Set([...(previstas.get(req.url) ?? []), ...usadas])]);
         return res;
       } catch (e) {
         if (!faltan.size) throw e;
@@ -396,7 +401,8 @@ export async function registrar({app, pool, config}) {
   read('/api/v1/inteligencia/salud', LEER, async (c, req, auth) => {
     const traza=crearTrazaSalud();
     try {
-    parse(z.strictObject({}), req.query ?? {});
+    // actualizar=1 (botón «Actualizar»): lectura exacta al momento; recalcula solo si algo cambió desde la última foto.
+    const q = parse(z.strictObject({actualizar: z.literal('1').optional()}), req.query ?? {});
     const ctx = asociarTrazaSalud(await (traza?traza.medir('contexto',()=>contexto(c, config, auth, lector(req)))
       :contexto(c, config, auth, lector(req))),traza);
     if(traza){
@@ -407,8 +413,9 @@ export async function registrar({app, pool, config}) {
           AND published_at IS NULL AND quarantined_at IS NULL LIMIT 1001) q`,[ctx.lab]));
       traza.cola(pendientes.rows[0].n);
     }
-    const s = await leerSalud(c, ctx);
-    return {...cabecera(ctx), kpis: await (traza?traza.medir('finalizar',()=>finalizar(c, ctx, s.kpis, null)):finalizar(c, ctx, s.kpis, null)), coberturas: s.coberturas, conflictos: s.conflictos, brechas: s.brechas,
+    const meta = {};
+    const s = await leerSalud(c, ctx, undefined, {exacta: q.actualizar === '1', meta});
+    return {...cabecera(ctx), calculado_en: meta.calculado_en ?? new Date().toISOString(), kpis: await (traza?traza.medir('finalizar',()=>finalizar(c, ctx, s.kpis, null)):finalizar(c, ctx, s.kpis, null)), coberturas: s.coberturas, conflictos: s.conflictos, brechas: s.brechas,
       fuentes: s.fuentes, cobertura_minima_pct: s.cobertura_minima_pct};
     }finally{traza?.finish();}
   // Salud siempre mide Equipos. Leerlo antes evita descartar y repetir toda la

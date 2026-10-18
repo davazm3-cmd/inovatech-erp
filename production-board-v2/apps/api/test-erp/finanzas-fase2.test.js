@@ -94,13 +94,13 @@ test('fase 2 · lecturas: finanzas, dirección y administración leen; coordinac
   assert.equal((await http.get(S.lector, '/api/v1/finanzas/cxp/facturas')).status, 200);
   assert.equal((await http.get(S.lector, '/api/v1/finanzas/inventario/valuacion')).status, 403);
   assert.equal((await http.get(S.lector, '/api/v1/finanzas/activos')).status, 403);
-  const rl = (await http.get(S.lector, '/api/v1/finanzas/rentabilidad/ordenes')).body;
+  const rl = (await http.get(S.lector, '/api/v1/finanzas/rentabilidad/ordenes?actualizar=1')).body;
   assert.equal(rl.visibilidad.material, false);
   assert.equal(rl.visibilidad.mano_obra, false);
   assert.ok(rl.items.length > 0 && rl.items.every(i => i.material === null && i.mano_obra === null && i.margen === null && i.motivos.some(m => /permiso/.test(m))));
   // Parámetros inválidos → 400; detalle inexistente → 404.
   assert.equal((await http.get(S.finanzas, '/api/v1/finanzas/cxp/facturas?estado=rara')).status, 400);
-  assert.equal((await http.get(S.finanzas, '/api/v1/finanzas/rentabilidad/ordenes?desde=2026-02-30')).status, 400);
+  assert.equal((await http.get(S.finanzas, '/api/v1/finanzas/rentabilidad/ordenes?actualizar=1&desde=2026-02-30')).status, 400);
   assert.equal((await http.get(S.finanzas, `/api/v1/finanzas/cxp/pagos/${randomUUID()}`)).status, 404);
   assert.equal((await http.get(S.finanzas, `/api/v1/finanzas/cxp/compras/${randomUUID()}`)).status, 404);
   // Contadores: CxP y efectivo de Logística por recibir; facultades de fase 2 evaluadas por el servidor.
@@ -367,7 +367,7 @@ test('activos: depreciación en línea recta y por saldos decrecientes según fi
 
 test('rentabilidad por orden: material = costo de Inventarios, mano de obra = líneas de destajo, notas de crédito y margen', async () => {
   const desde = await masDias(await hoy(), -90);
-  const r = await http.get(S.finanzas, `/api/v1/finanzas/rentabilidad/ordenes?desde=${desde}`);
+  const r = await http.get(S.finanzas, `/api/v1/finanzas/rentabilidad/ordenes?actualizar=1&desde=${desde}`);
   assert.equal(r.status, 200, JSON.stringify(r.body));
   const {items, totales, visibilidad} = r.body;
   assert.equal(visibilidad.material, true);
