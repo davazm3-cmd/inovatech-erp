@@ -1,3 +1,4 @@
+import {proyectarRechazo} from './captura-errors.js';
 import {createHash,randomUUID} from 'node:crypto';
 import {z} from 'zod';
 import {ApiError,authFor,csrf} from './security.js';
@@ -46,6 +47,8 @@ export function readRoute(app,pool,config) {
 //  - authorize (opcional): comprobaciones adicionales de autoridad, con la misma firma de runCommand + params.
 //  - execute({client,auth,key,params,body}) → {status,result,reference}; un ApiError es rechazo terminal.
 //  - receipt: proyección cerrada del resultado (receiptFrom).
+//  - csrfPrimero: la ruta tiene un gancho preValidation propio que busca la orden o autoriza antes del manejador; el gancho
+//    global de app.js comprueba sesión y CSRF antes que ese (403 CSRF_INVALIDO y no 404/403 genérico, CA-004).
 // Antes de validar un comando (ERP-DISENO §3, 401 → 403 → 400): sesión vigente, alguno de los permisos (si se dan; una
 // función se evalúa al momento, p. ej. la unión de los módulos registrados) y CSRF. Quien no pasa no conoce el contrato
 // del cuerpo. runCommand vuelve a autorizar sin y con bloqueo; la autorización que necesita el cuerpo va después.
@@ -60,18 +63,24 @@ export async function preautorizar(pool,config,req,permissions=null) {
 
 export function commandRoute(app,pool,config) {
  const runCommand=commandRunner(pool,config);
- return (path,{name,schema,params:paramsSchema=z.strictObject({}),permissions,authorize,execute,receipt,isolation=null})=>app.post(path,async(req,reply)=>{
+ const postCommand=(path,limit,handler,csrfPrimero=false)=>{
+  const opts={...(limit===null?{}:{bodyLimit:limit}),...(csrfPrimero?{config:{csrfPrimero:true}}:{})};
+  return Object.keys(opts).length?app.post(path,opts,handler):app.post(path,handler);
+ };
+ return (path,{name,schema,params:paramsSchema=z.strictObject({}),permissions,authorize,execute,receipt,isolation=null,record={},onRejected=null,bodyLimit=null,csrfPrimero=false})=>postCommand(path,bodyLimit,async(req,reply)=>{
   await preautorizar(pool,config,req,permissions);
   const params=parse(paramsSchema,req.params??{}),body=parse(schema,req.body),key=parse(uuid,req.headers['idempotency-key']);
   return runCommand({req,reply,name,key,body:{params,body},receipt,isolation,
+   record:typeof record==='function'?ctx=>record({...ctx,params,body,req}):record,
    authorize:async ctx=>{
     if(permissions!==null) requireAny(ctx.auth,...permisosDe(permissions));
     else if(!authorize) throw new ApiError(403,'NO_AUTORIZADO');
     if(authorize) await authorize({...ctx,params,body});
    },
    execute:ctx=>execute({...ctx,params,body}),
+   onRejected:onRejected?ctx=>onRejected({...ctx,params,body}):null,
   });
- });
+ },csrfPrimero);
 }
 
 // Proyección cerrada del resultado de un comando, también en replay: solo las claves declaradas (zod descarta
@@ -79,7 +88,7 @@ export function commandRoute(app,pool,config) {
 export function receiptFrom(shape) {
  const schema=z.object(shape).partial();
  return result=>{
-  if(result?.code) return {code:String(result.code),message:typeof result.message==='string'?result.message:String(result.code),operation_id:typeof result.operation_id==='string'?result.operation_id:null};
+  if(result?.code) return proyectarRechazo(result);
   const r=schema.safeParse(result);
   return r.success?r.data:{code:'RESULTADO_ILEGIBLE',message:'El resultado almacenado no coincide con el contrato vigente.',operation_id:typeof result?.operation_id==='string'?result.operation_id:null};
  };
@@ -89,6 +98,7 @@ export function receiptFrom(shape) {
 // negocio (terminal y reproducible); cualquier otra sigue siendo técnica y revierte todo.
 //   map: {nombre_restriccion:[status,code,mensaje]}; también admite claves por SQLSTATE ('23505', '23514'…).
 export function mapDbError(e,map) {
+ if(e instanceof ApiError) return e;
  const hit=map[e?.constraint]??map[e?.code];
  if(hit) return new ApiError(hit[0],hit[1],`${hit[1]}: ${hit[2]}`);
  return e;

@@ -1,0 +1,46 @@
+import test,{before,after} from 'node:test';
+import assert from 'node:assert/strict';
+import React from 'react';
+import {renderToStaticMarkup} from 'react-dom/server';
+import {createServer} from 'vite';
+
+let vite,ui;
+before(async()=>{vite=await createServer({root:'apps/web',server:{middlewareMode:true,hmr:false,ws:false},appType:'custom'});ui=await vite.ssrLoadModule('/src/components/captura/OdontogramaCaptura.jsx');});
+after(async()=>vite?.close());
+const id=n=>`00000000-0000-4000-8000-${String(n).padStart(12,'0')}`;
+const value=()=>({dentition:'adulta',tooth_states:[{tooth:13,state:'ausente'}],works:[{id:id(1),lines:[{line_no:1,line_key:id(2),catalog_item_id:id(3),catalog_item_version:'1',arch:'superior',teeth:[],connectors:[],material_item_id:id(4),material_item_version:'1',restoration_kind:'definitiva'}]}]});
+const catalog=[{id:id(3),category:'fija',revision:'1',definition:{display_name:'Corona zirconia SINTÉTICA',concept_class:'principal',material_mode:'pide_material',restoration_kind:'ambas'},roles:[{role:'unidad',admits_normal:true,admits_ausente:false,admits_implante:false}]}];
+const meta=uiCatalog=>uiCatalog.get(`${id(3)}/1`);
+
+test('CA-051: Corona en 13 ausente, 14 y 15 normales aplica 2 de 3 con motivo por diente',()=>{
+ const original=value(),metadata=meta(ui.catalogoEditor(catalog));
+ const result=ui.aplicarSeleccionEditor(original,{workId:id(1),lineKey:id(2),teeth:[13,14,15],role:'unidad',meta:metadata});
+ assert.deepEqual(result.applied,[15,14]);
+ assert.deepEqual(result.rejected,[{tooth:13,reason:'El diente está ausente.'}]);
+ assert.deepEqual(result.value.works[0].lines[0].teeth.map(t=>t.tooth),[15,14]);
+ assert.deepEqual(original.works[0].lines[0].teeth,[]);
+ assert.equal(result.value.works[0].lines[0].material_item_id,id(4));
+ assert.equal(result.value.works[0].lines[0].restoration_kind,'definitiva');
+});
+
+test('CA-050/051: Copiar a 15, 16 y 13 conserva el ausente y copia color válido',()=>{
+ const original=value(),metadata=meta(ui.catalogoEditor(catalog));
+ original.works[0].lines[0].teeth=[{tooth:14,role:'unidad',shade_catalog:'colores',shade_code:'A2',mouth_order:1}];
+ const result=ui.copiarDienteEditor(original,{workId:id(1),lineKey:id(2),source:14,destinations:[15,16,13],meta:metadata});
+ assert.deepEqual(result.applied,[16,15]);
+ assert.deepEqual(result.rejected,[{tooth:13,reason:'El diente está ausente.'}]);
+ assert.deepEqual(result.value.works[0].lines[0].teeth.map(t=>t.tooth),[14,16,15]);
+ assert.ok(result.value.works[0].lines[0].teeth.slice(1).every(t=>t.shade_code==='A2'&&t.role==='unidad'));
+ assert.deepEqual(original.works[0].lines[0].teeth.map(t=>t.tooth),[14]);
+});
+
+test('CA-049/050: pantalla ofrece aplicar, copiar, zonas, limpiar y deshacer',()=>{
+ const html=renderToStaticMarkup(React.createElement(ui.default,{value:value(),catalog,onChange(){}}));
+ for(const label of ['Aplicar a la selección','Copiar a la selección','Seleccionar rango','Cuadrante 1','Arcada superior','Arcada inferior','Todos','Limpiar esta línea','Deshacer acción del editor'])assert.ok(html.includes(label),label);
+ assert.match(html,/Shift \+ clic o arrastre/);
+ const linked=value();linked.works[0].lines[0].teeth=[{tooth:14,role:'unidad'},{tooth:15,role:'unidad'}];linked.works[0].lines[0].connectors=[{tooth_a:15,tooth_b:14}];
+ const bridgeCatalog=[{...catalog[0],definition:{...catalog[0].definition,charge_unit:'unidad_puente',odontogram_color:'#123456',odontogram_symbol:'■'}}];
+ const rendered=renderToStaticMarkup(React.createElement(ui.default,{value:linked,catalog:bridgeCatalog,onChange(){}}));
+ assert.match(rendered,/Puente con dientes 15, 14 y conectores 15 a 14/);
+ assert.match(rendered,/<line[^>]+x1="36"[^>]+x2="108"/);
+});

@@ -39,9 +39,9 @@ before(async () => {
 });
 after(async () => {await prod?.close(); await dev?.close(); await runtime?.end(); await owner.end();});
 
-const contexto = async code => (await owner.query(`SELECT oc.id AS context_id,oc.customer_id FROM order_contexts oc
-  JOIN customer_profiles cp ON (cp.laboratory_id,cp.customer_id)=(oc.laboratory_id,oc.customer_id)
-  WHERE oc.laboratory_id=$1 AND oc.user_id=$2 AND oc.kind='lab_staff' AND cp.code=$3`, [lab, USERS.recepcion, code])).rows[0];
+const contexto = async code => (await owner.query(`SELECT oc.id AS context_id,cp.customer_id FROM order_contexts oc
+  JOIN customer_profiles cp ON cp.laboratory_id=oc.laboratory_id
+  WHERE oc.laboratory_id=$1 AND oc.user_id=$2 AND oc.kind='lab_staff' AND oc.capture_duty='reception' AND oc.customer_id IS NULL AND cp.code=$3`, [lab, USERS.recepcion, code])).rows[0];
 // Una variante de puente del catálogo dental de prueba de la semilla.
 const puente = async () => (await owner.query(`SELECT i.id,i.category,i.current_version::text AS version,v.unit FROM catalog_items i
   JOIN catalog_item_versions v ON (v.laboratory_id,v.item_id,v.version)=(i.laboratory_id,i.id,i.current_version)

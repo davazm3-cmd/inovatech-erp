@@ -68,8 +68,9 @@ async function fixtureSkus(n, prefix) {
   return ids;
 }
 // Ítem de catálogo del fixture (categoría crítica removible, nombre único). lines: [[skuId,cantidad],…]; [] = receta vacía.
-// Al terminar el archivo se deshabilitan (sin borrar).
+// Al terminar el archivo se publica una versión inactiva; las versiones capturadas son inmutables.
 let fixtures = 0;
+const fixtureItemIds = [];
 async function fixtureItem(category, lines) {
   assert.equal(category, 'removible');
   const itemId = randomUUID(), nombre = `Ítem fixture ${TAG}-${++fixtures} · SINTÉTICO`;
@@ -86,6 +87,7 @@ async function fixtureItem(category, lines) {
     }
     await c.query('COMMIT');
   } catch (e) {await c.query('ROLLBACK'); throw e;} finally {c.release();}
+  fixtureItemIds.push(itemId);
   if (lines.length) {
     const r = await http.post(coordinador, `/api/v1/produccion/recetas/${itemId}`, {expected_version: '0', reason: `Receta fixture ${TAG} (prueba)`, notes: null,
       lines: lines.map(([sku_id, quantity]) => ({sku_id, quantity}))});
@@ -157,7 +159,21 @@ before(async () => {
   [fixedSku] = await fixtureSkus(1, 'SKU-R3-FIJO');
 });
 after(async () => {
-  try {await owner.query('UPDATE catalog_item_versions SET enabled=false WHERE laboratory_id=$1 AND display_name LIKE $2 AND enabled', [L, `Ítem fixture ${TAG}-%`]);}
+  try {
+    if (fixtureItemIds.length) {
+      const cleanup = await owner.connect();
+      try {
+        await cleanup.query('BEGIN');
+        const version = await cleanup.query(`INSERT INTO catalog_item_versions(laboratory_id,item_id,version,display_name,unit,details_schema_version,synthetic,enabled)
+          SELECT laboratory_id,item_id,2,display_name,unit,details_schema_version,synthetic,false
+          FROM catalog_item_versions WHERE laboratory_id=$1 AND item_id=ANY($2::uuid[]) AND version=1`, [L, fixtureItemIds]);
+        assert.equal(version.rowCount, fixtureItemIds.length, 'cada variante propia conserva su versión histórica');
+        const pointer = await cleanup.query('UPDATE catalog_items SET current_version=2 WHERE laboratory_id=$1 AND id=ANY($2::uuid[]) AND current_version=1', [L, fixtureItemIds]);
+        assert.equal(pointer.rowCount, fixtureItemIds.length, 'cada variante propia queda inactiva');
+        await cleanup.query('COMMIT');
+      } catch (e) {await cleanup.query('ROLLBACK'); throw e;} finally {cleanup.release();}
+    }
+  }
   finally {await app?.close(); await runtime?.end(); await owner.end();}
 });
 

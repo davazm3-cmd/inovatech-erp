@@ -12,13 +12,17 @@ const CORTE_BLOQUES_POR_ACTOR=process.env.ORDENES_CORTE_BLOQUES==='1';
 import {compactarCorteOrdenes,expandirCorteOrdenes,compactarBloqueOrdenes,expandirBloqueOrdenes} from '../dominio/corte-ordenes.js';
 import {coincideOrden, contarOrdenes} from '../dominio/filtros-ordenes.js';
 import {separarHechosOrden, proyectarHechosOrden} from '../dominio/ordenes-hechos.js';
-import {parse, uuid} from '../contracts.js';
+import {parse, uuid, textoCaptura,motivoCaptura} from '../contracts.js';
 import {readRoute, commandRoute, receiptFrom, requireAny, labScope, revision, shortText, optionalText, fail, audit, notify,
   isoDate, labToday, currentSettings, isoText, marcarLeidoParaTodos, readOnly, cursorParam, limitParam} from '../comun.js';
 import {registrarTareaPlanificador} from '../planificador.js';
+import {mensajeObservacionesLargas} from '../../../../shared/captura-textos.mjs';
+import {textoPreciosFaltantes} from '../../../../shared/captura-textos-cotizacion.mjs';
 import {ESTADO_GENERAL_SQL, UNIDADES_LATERAL, COBRO_LATERAL, POR_DECIDIR_SQL, cotizar, sugerirCompromiso, crearCargoDeOrden, eventoOrden,
   llegoATerminada, MOTIVO_CANCELACION_MAX, validarFechasCabecera} from '../dominio/ordenes.js';
 import {incorporarTrabajos, entregarUnidades, cancelarUnidadesDeOrden, bloquearEnviosDe} from '../dominio/flujo.js';
+import {copiarEstadosOdontograma} from '../dominio/captura-odontograma.js';
+import {copiarElementosCaptura} from '../dominio/captura-elementos.js';
 import {registrarEntidadArchivo} from '../dominio/archivos.js';
 import {estadoMaterialesSql} from '../dominio/inventarios.js';
 import {reservarAlAprobar, cancelarOrdenInventario, ordenesSinAvance} from '../dominio/reservas.js';
@@ -48,8 +52,8 @@ function validarImporteManual(v) {
 }
 // AUD-28: los conceptos sin precio, nombrados por su variante y su trabajo (o trabajo agregado al corregir), como texto para
 // el rechazo y para la bitácora, igual que en la revisión de la web (acotado: la entrada de auditoría tiene un tamaño máximo).
-const conceptosSinPrecio = faltan => faltan.map(m => `${m.display_name} (trabajo ${m.position}${m.added ? ' agregado al corregir' : ''})`).join(', ')
-  .slice(0, 2000);
+const nombresSinPrecio = faltan => faltan.map(m => `${m.display_name} (trabajo ${m.position}${m.added ? ' agregado al corregir' : ''})`);
+const conceptosSinPrecio = faltan => nombresSinPrecio(faltan).join(', ').slice(0, 2000);
 // REQ-12 (H-26): sin estos ámbitos la aprobación aplicaba valores implícitos (segmento y sin redondeo; ningún estado del
 // cliente bloquea). ERP-GUIA §1: sin configuración vigente, 409 CONFIGURACION_PENDIENTE.
 const AJUSTES_APROBACION = ['comercial.precios', 'clientes.estados'];
@@ -141,7 +145,7 @@ async function ordenAbierta(c, config, orderId) {
 }
 
 // Conjunto operativo de la lista: lo no entregado ni cancelado + lo entregado o cancelado en los últimos `dias` días.
-const listaOrdenes = (c, config, dias) => c.query(`${LISTA_SQL} WHERE o.laboratory_id=$1 AND ((oa.delivered_at IS NULL AND oa.cancelled_at IS NULL)
+const listaOrdenes = (c, config, dias) => c.query(`${LISTA_SQL} WHERE o.laboratory_id=$1 AND o.submitted_at IS NOT NULL AND ((oa.delivered_at IS NULL AND oa.cancelled_at IS NULL)
   OR coalesce(oa.delivered_at,oa.cancelled_at)>clock_timestamp()-make_interval(days=>$2))
   ORDER BY o.submitted_at DESC,o.id`, [config.labId, dias]);
 
@@ -163,7 +167,9 @@ export async function leerOrdenesTablero(c, config, req, auth) {
     // H-113 (restos de la etapa 6): `hay_ordenes` dice si el laboratorio tiene alguna orden, aunque quede fuera de la ventana:
     // la web solo dice «Todavía no hay órdenes» si de verdad no hay ninguna. Solo se consulta con la lista vacía (EXISTS, barato).
     const hayOrdenes = rows.length > 0
-      || (await c.query('SELECT EXISTS(SELECT 1 FROM orders WHERE laboratory_id=$1) AS hay', [config.labId])).rows[0].hay;
+      || (await c.query(`SELECT EXISTS(SELECT 1 FROM orders o JOIN order_admin oa
+        ON (oa.laboratory_id,oa.order_id)=(o.laboratory_id,o.id)
+        WHERE o.laboratory_id=$1 AND o.submitted_at IS NOT NULL AND oa.cancelled_at IS NULL) AS hay`, [config.labId])).rows[0].hay;
     return {items: rows.map(r => proyectar(r, auth, today)), truncated: false, today, economy_visible: verEconomia(auth),
       hay_ordenes: hayOrdenes};
 }
@@ -189,9 +195,10 @@ export async function registrar({app, pool, config}) {
       await ordenAbierta(c, cfg, id);
       return true;
     },
-    alCambiar: async (c, cfg, {entityId, actor, accion, fileName}) => {
+    alCambiar: async (c, cfg, {entityId, actor, accion, fileName, attachmentId}) => {
       await ordenAbierta(c, cfg, entityId);
-      await eventoOrden(c, cfg, {orderId: entityId, actor, type: `archivo_${accion}`, title: `Archivo ${accion}: ${fileName}`});
+      await eventoOrden(c, cfg, {orderId: entityId, actor, type: `archivo_${accion}`, title: `Archivo ${accion}`,
+        data: {attachment_id: attachmentId, file_name: fileName}});
     },
   });
 
@@ -232,7 +239,7 @@ export async function registrar({app, pool, config}) {
       const sourceQuery={name:`ordenes-corte${proyeccionD20?'-d20':''}`,text:`WITH corte_ordenes AS MATERIALIZED (
         SELECT a.order_id,a.delivered_at,a.cancelled_at,row_number() OVER (ORDER BY o.submitted_at DESC,o.id) AS position
         FROM order_admin a JOIN orders o ON (o.laboratory_id,o.id)=(a.laboratory_id,a.order_id)
-        WHERE a.laboratory_id=$1 AND (
+        WHERE a.laboratory_id=$1 AND o.submitted_at IS NOT NULL AND (
           (a.delivered_at IS NULL AND a.cancelled_at IS NULL)
           OR coalesce(a.delivered_at,a.cancelled_at)>transaction_timestamp()-make_interval(days=>$2)
           OR ($3::boolean AND a.cancelled_at IS NOT NULL))),
@@ -264,7 +271,7 @@ export async function registrar({app, pool, config}) {
         LEFT JOIN catalog_item_routing r ON (r.laboratory_id,r.catalog_item_id)=(v.laboratory_id,v.catalog_item_id)
         LEFT JOIN production_lines pl ON (pl.laboratory_id,pl.id)=(r.laboratory_id,r.line_id)
         WHERE w.laboratory_id=$1 AND w.retired_at IS NULL GROUP BY w.order_id)
-        ${baseSql({materiales: 'abiertas', diaAlta: true,proyeccionD20,trabajosConjuntos:true})} WHERE o.laboratory_id=$1 AND (
+        ${baseSql({materiales: 'abiertas', diaAlta: true,proyeccionD20,trabajosConjuntos:true})} WHERE o.laboratory_id=$1 AND o.submitted_at IS NOT NULL AND (
         (oa.delivered_at IS NULL AND oa.cancelled_at IS NULL)
         OR coalesce(oa.delivered_at,oa.cancelled_at)>transaction_timestamp()-make_interval(days=>$2)
         OR ($3::boolean AND oa.cancelled_at IS NOT NULL AND ${POR_DECIDIR_SQL}))`, values:[config.labId, q.dias_historial, q.cobranza === 'por-decidir', config.laboratoryTimezone]};
@@ -279,7 +286,10 @@ export async function registrar({app, pool, config}) {
         row.works=row.works.map(([work_id,position,name,category,catalog_item_id,quantity,unit,line_code])=>
           ({work_id,position,name,category,catalog_item_id,quantity,unit,line_code}));
       }
-      const hayOrdenes = rows.length > 0 || (await c.query('SELECT EXISTS(SELECT 1 FROM orders WHERE laboratory_id=$1) AS hay', [config.labId])).rows[0].hay;
+      // Captura: un borrador o una orden cancelada no cuentan como «hay órdenes».
+      const hayOrdenes = rows.length > 0 || (await c.query(`SELECT EXISTS(SELECT 1 FROM orders o JOIN order_admin oa
+        ON (oa.laboratory_id,oa.order_id)=(o.laboratory_id,o.id)
+        WHERE o.laboratory_id=$1 AND o.submitted_at IS NOT NULL AND oa.cancelled_at IS NULL) AS hay`, [config.labId])).rows[0].hay;
       return congelarLectura({rows,hayOrdenes,vence_ms:bounds.vence===null?Infinity:Math.floor(Number(bounds.vence))-1,
         desde_ms:bounds.desde===null?-Infinity:Math.ceil(Number(bounds.desde))+1});
       });
@@ -509,7 +519,7 @@ export async function registrar({app, pool, config}) {
 
   command('/api/v1/tablero/ordenes/:id/revision', {
     name: 'revisarOrden', params: idParam, permissions: ['ordenes.revisar'],
-    schema: z.strictObject({expected_revision: revision, observations: shortText(4000)}),
+    schema: z.strictObject({expected_revision: revision, observations: textoCaptura(4000, mensajeObservacionesLargas).min(1)}),
     receipt: receiptFrom({operation_id: z.string(), order_id: z.string(), review_status: z.string()}),
     execute: async ({client: c, auth, key, params, body}) => {
       const order = await cargarOrden(c, config, params.id, {lock: true});
@@ -532,8 +542,8 @@ export async function registrar({app, pool, config}) {
   command('/api/v1/tablero/ordenes/:id/aprobacion', {
     name: 'aprobarOrden', params: idParam, permissions: ['ordenes.revisar'],
     schema: z.strictObject({expected_revision: revision, priority: prioridad, committed_due_date: isoDate, site_id: uuid.nullable().optional().default(null),
-      manual_amount: importeManual.optional(), manual_reason: shortText(500).optional(), incorporar: z.boolean().optional().default(false),
-      rutas: z.array(z.strictObject({work_id: uuid, route_id: uuid, reason: shortText(500).optional()})).max(50).optional()})
+      manual_amount: importeManual.optional(), manual_reason: motivoCaptura().min(1).optional(), incorporar: z.boolean().optional().default(false),
+      rutas: z.array(z.strictObject({work_id: uuid, route_id: uuid, reason: motivoCaptura().min(1).optional()})).max(50).optional()})
       .refine(v => (v.manual_amount === undefined) === (v.manual_reason === undefined), 'importe manual exige motivo'),
     receipt: receiptFrom({operation_id: z.string(), order_id: z.string(), folio: z.string(), amount: z.string().nullable(), charge_folio: z.string().nullable(),
       due_date: z.string().nullable(), anticipos_aplicados: z.string(), units: z.array(z.object({unit_code: z.string(), station: z.string()})),
@@ -588,9 +598,9 @@ export async function registrar({app, pool, config}) {
       } else if (amount === null) {
         // AUD-55 (David, 2026-10-07): quien no ve la economía de las órdenes no puede fijar el importe manual (AUD-28): el rechazo
         // le dice quién la aprueba, con el mismo texto que la revisión en la web. Quien la ve conserva el texto de siempre.
-        const faltan = conceptosSinPrecio(quote.missing_prices);
-        fail(409, 'PRECIOS_PENDIENTES', verEconomia(auth) ? `sin precio de lista para: ${faltan}`
-          : `Falta el precio de ${faltan}: lo aprueba quien ve la economía (importe manual) o se agrega a la lista`);
+        // V-080: los dos textos de la SPEC (con y sin economía).
+        fail(409, 'PRECIOS_PENDIENTES', textoPreciosFaltantes({conceptos: nombresSinPrecio(quote.missing_prices).join(', ').slice(0, 2000),
+          n: quote.missing_prices.length, economia: verEconomia(auth)}));
       }
       await c.query(`INSERT INTO order_reviews(laboratory_id,id,order_id,outcome,observations,priority,committed_due_date,actor_id,operation_id)
         VALUES($1,$2,$3,'conforme',$4,$5,$6,$7,$8)`, [config.labId, randomUUID(), params.id, body.manual_reason ?? null, body.priority, body.committed_due_date, auth.user_id, key]);
@@ -633,7 +643,7 @@ export async function registrar({app, pool, config}) {
   // laboratorio: es un aviso del panel interno.
   command('/api/v1/tablero/ordenes/:id/regreso-revision', {
     name: 'regresarRevisionOrden', params: idParam, permissions: ['ordenes.administrar'],
-    schema: z.strictObject({expected_revision: revision, reason: shortText(500)}),
+    schema: z.strictObject({expected_revision: revision, reason: motivoCaptura().min(1)}),
     receipt: receiptFrom({operation_id: z.string(), order_id: z.string(), review_status: z.string(), revision: z.string()}),
     execute: async ({client: c, auth, key, params, body}) => {
       const order = await cargarOrden(c, config, params.id, {lock: true});
@@ -662,8 +672,7 @@ export async function registrar({app, pool, config}) {
   // entregada no se cancela, ni una «Terminada» (R-192, DEC-CAP-37: todas sus unidades listas o entregadas).
   command('/api/v1/tablero/ordenes/:id/cancelacion', {
     name: 'cancelarOrden', params: idParam, permissions: ['ordenes.cancelar'],
-    // H-105: motivo de hasta MOTIVO_CANCELACION_MAX caracteres, que cabe entero con su prefijo donde se copia (antes 1000, recortado).
-    schema: z.strictObject({expected_revision: revision, reason: shortText(MOTIVO_CANCELACION_MAX)}),
+    schema: z.strictObject({expected_revision: revision, reason: motivoCaptura().min(1)}),
     receipt: receiptFrom({operation_id: z.string(), order_id: z.string(), folio: z.string(), status: z.string(), revision: z.string(),
       reservations_cancelled: z.array(z.object({sku_code: z.string(), quantity: z.string(), unit: z.string(), status: z.string(), position: z.number()})),
       material_to_resolve: z.array(z.object({position: z.number(), sku_code: z.string(), quantity: z.string(), unit: z.string()})),
@@ -675,7 +684,7 @@ export async function registrar({app, pool, config}) {
       const enviosBloqueados = await bloquearEnviosDe(c, config, {orderId: params.id});
       const order = await cargarOrden(c, config, params.id, {lock: true});
       revisionEsperada(order, body.expected_revision);
-      if (order.delivered_at) fail(409, 'ORDEN_ENTREGADA', 'una orden entregada no se cancela');
+      if (order.delivered_at) fail(409, 'TRANSICION_INVALIDA', 'una orden entregada no se cancela');
       // AUD-04 (David, 2026-10-06): una orden que llegó alguna vez a Terminada no se cancela, aunque una unidad lista haya vuelto a
       // producción (la base lo repite: guard_order_terminated_cancel, 072).
       if (await llegoATerminada(c, config, params.id)) {
@@ -896,7 +905,7 @@ export async function registrar({app, pool, config}) {
   command('/api/v1/tablero/ordenes/:id/incorporacion', {
     name: 'incorporarOrden', params: idParam, permissions: ['ordenes.revisar'],
     schema: z.strictObject({expected_revision: revision,
-      rutas: z.array(z.strictObject({work_id: uuid, route_id: uuid.optional(), reason: shortText(500).optional()})).max(50).optional()}),
+      rutas: z.array(z.strictObject({work_id: uuid, route_id: uuid.optional(), reason: motivoCaptura().min(1).optional()})).max(50).optional()}),
     receipt: receiptFrom({operation_id: z.string(), order_id: z.string(), units: z.array(z.object({unit_code: z.string(), station: z.string()}))}),
     execute: async ({client: c, auth, key, params, body}) => {
       const order = await cargarOrden(c, config, params.id, {lock: true});
@@ -911,7 +920,7 @@ export async function registrar({app, pool, config}) {
   command('/api/v1/tablero/ordenes/:id/datos', {
     name: 'actualizarOrden', params: idParam, permissions: ['ordenes.gestionar', 'ordenes.revisar'],
     schema: z.strictObject({expected_revision: revision, priority: prioridad.optional(), committed_due_date: isoDate.optional(),
-      site_id: uuid.nullable().optional(), reason: shortText(500)}).refine(v => v.priority || v.committed_due_date || v.site_id !== undefined, 'sin cambios'),
+      site_id: uuid.nullable().optional(), reason: motivoCaptura().min(1)}).refine(v => v.priority || v.committed_due_date || v.site_id !== undefined, 'sin cambios'),
     receipt: receiptFrom({operation_id: z.string(), order_id: z.string(), revision: z.string()}),
     execute: async ({client: c, auth, key, params, body}) => {
       const order = await cargarOrden(c, config, params.id, {lock: true});
@@ -940,8 +949,8 @@ export async function registrar({app, pool, config}) {
   command('/api/v1/tablero/ordenes/:id/cabecera', {
     name: 'registrarCambioCabecera', params: idParam, permissions: ['ordenes.gestionar', 'ordenes.revisar'],
     schema: z.strictObject({expected_revision: revision, received_at: z.iso.datetime({offset: true}).nullable().optional(),
-      requested_due_date: isoDate.nullable().optional(), reason: shortText(2000),
-      coverage: z.array(z.strictObject({work_id: uuid, affected: z.boolean(), justification: shortText(1000)})).min(1).max(50)})
+      requested_due_date: isoDate.nullable().optional(), reason: motivoCaptura().min(1),
+      coverage: z.array(z.strictObject({work_id: uuid, affected: z.boolean(), justification: textoCaptura(1000).min(1)})).min(1).max(50)})
       .refine(v => v.received_at !== undefined || v.requested_due_date !== undefined, 'sin cambios')
       .refine(v => new Set(v.coverage.map(x => x.work_id)).size === v.coverage.length, 'trabajo repetido'),
     receipt: receiptFrom({operation_id: z.string(), order_id: z.string(), change_id: z.string(), revision: z.string(), header_revision: z.string()}),
@@ -950,7 +959,7 @@ export async function registrar({app, pool, config}) {
       revisionEsperada(order, body.expected_revision);
       if (order.delivered_at) fail(409, 'ORDEN_ENTREGADA', 'la orden ya fue entregada');
       const h = (await c.query(`SELECT o.header_revision::text AS header_revision,${isoText('h.received_at')} AS received_at,h.requested_due_date::text AS requested_due_date,
-          h.patient_reference,h.requesting_dentist_id,h.origin_channel,h.origin_reference,h.received_at AS received_ts,h.instructions
+          h.patient_reference,h.requesting_dentist_id,h.origin_channel,h.origin_reference,h.received_at AS received_ts,h.instructions,h.dentition,h.customer_branch_id
         FROM orders o JOIN order_header_versions h ON (h.laboratory_id,h.order_id,h.header_revision)=(o.laboratory_id,o.id,o.header_revision)
         WHERE o.laboratory_id=$1 AND o.id=$2 FOR UPDATE OF o`, [config.labId, params.id])).rows[0];
       // Valores exactos: el instante se compara en la base, no como texto.
@@ -974,9 +983,14 @@ export async function registrar({app, pool, config}) {
       if (afectado) fail(409, 'CAMBIO_PRODUCTIVO_PENDIENTE', `el trabajo ${afectado.position} se declara afectado: un cambio que altera la fabricación no se aplica por esta vía (pendiente de decisión: P7 y DEC-2)`);
       const nueva = String(BigInt(h.header_revision) + 1n);
       await c.query(`INSERT INTO order_header_versions(laboratory_id,order_id,header_revision,patient_reference,requesting_dentist_id,origin_channel,origin_reference,
-        received_at,requested_due_date,instructions) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`, [config.labId, params.id, nueva, h.patient_reference, h.requesting_dentist_id,
+        received_at,requested_due_date,instructions,dentition,customer_branch_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`, [config.labId, params.id, nueva, h.patient_reference, h.requesting_dentist_id,
         h.origin_channel, h.origin_reference, body.received_at !== undefined ? body.received_at : h.received_ts,
-        body.requested_due_date !== undefined ? body.requested_due_date : h.requested_due_date, h.instructions]);
+        body.requested_due_date !== undefined ? body.requested_due_date : h.requested_due_date, h.instructions, h.dentition, h.customer_branch_id]);
+      // CA-040 (copia de §5.3): en una orden de Captura la versión nueva conserva estados de diente (implantes con sistema y conexión) y elementos enviados.
+      if (h.dentition) {
+        await copiarEstadosOdontograma(c, config, {orderId: params.id, fromRevision: h.header_revision, toRevision: nueva});
+        await copiarElementosCaptura(c, config, {orderId: params.id, fromHeader: h.header_revision, toHeader: nueva});
+      }
       await c.query('UPDATE orders SET revision=revision+1,header_revision=$3 WHERE laboratory_id=$1 AND id=$2', [config.labId, params.id, nueva]);
       const changeId = randomUUID();
       await c.query(`INSERT INTO order_header_changes(laboratory_id,id,order_id,base_header_revision,header_revision,classification,changes,reason,expected_revision,actor_id,operation_id)
@@ -997,7 +1011,7 @@ export async function registrar({app, pool, config}) {
 
   command('/api/v1/tablero/ordenes/:id/entrega', {
     name: 'entregarOrden', params: idParam, permissions: ['ordenes.gestionar', 'logistica.operar'],
-    schema: z.strictObject({unit_ids: z.array(uuid).min(1).max(50).optional(), received_by: shortText(160), evidence: optionalText(500)}),
+    schema: z.strictObject({unit_ids: z.array(uuid).min(1).max(50).optional(), received_by: shortText(160), evidence: optionalText(500), motivo_pruebas: motivoCaptura().optional()}),
     receipt: receiptFrom({operation_id: z.string(), order_id: z.string(), delivery_id: z.string(), units: z.array(z.string()), order_delivered: z.boolean(),
       reservations_released: z.number()}),
     execute: async ({client: c, auth, key, params, body}) => {
@@ -1015,7 +1029,7 @@ export async function registrar({app, pool, config}) {
         WHERE su.laboratory_id=$1 AND pu.order_id=$2 AND su.removed_at IS NULL AND s.status IN ('abierta','en_ruta')
           AND ($3::uuid[] IS NULL OR su.unit_id=ANY($3::uuid[]))`, [config.labId, params.id, body.unit_ids ?? null])).rows;
       if (enEnvio.length) fail(409, 'UNIDAD_EN_ENVIO_LOGISTICO', enEnvio.map(x => `${x.code} está en ${x.envio}`).join(', '));
-      const r = await entregarUnidades(c, config, {orderId: params.id, auth, operation: key, unitIds: body.unit_ids ?? null, recibe: body.received_by, evidencia: body.evidence});
+      const r = await entregarUnidades(c, config, {orderId: params.id, auth, operation: key, unitIds: body.unit_ids ?? null, recibe: body.received_by, evidencia: body.evidence, motivoPruebas: body.motivo_pruebas});
       await audit(c, config, {actor: auth.user_id, operation: key, module: 'ordenes', entity: 'orden', entityId: params.id, action: 'entrega_registrada', data: {units: r.units, received_by: body.received_by}});
       if (r.order_delivered) await notify(c, config, {kind: 'orden.entregada', module: 'orden', title: `Orden ${order.folio} entregada`, entity: 'orden', entityId: params.id, audience: 'ordenes.leer'});
       return {status: 200, result: {operation_id: key, order_id: params.id, ...r}};
@@ -1024,7 +1038,7 @@ export async function registrar({app, pool, config}) {
 
   // Notas internas (privadas del laboratorio). H-55 (R-185): en una orden cerrada no se crean, no se editan ni cambian de estado.
   const nota = z.strictObject({
-    body: shortText(4000), category: z.enum(['operativa', 'calidad', 'logistica', 'inventarios', 'coordinacion']),
+    body: textoCaptura(4000, n => `La nota interna admite hasta 4,000 caracteres; lleva ${n}.`).min(1), category: z.enum(['operativa', 'calidad', 'logistica', 'inventarios', 'coordinacion']),
     type: z.enum(['aviso', 'tarea', 'recordatorio', 'incidencia']), priority: z.enum(['baja', 'normal', 'alta', 'critica']),
     responsible_user_id: uuid.nullable().optional().default(null), due_date: isoDate.nullable().optional().default(null),
     links: z.record(z.enum(['partida', 'estacion', 'incidencia', 'logistica', 'inventario', 'movimiento']), z.string().trim().min(1).max(80)).optional().default({}),

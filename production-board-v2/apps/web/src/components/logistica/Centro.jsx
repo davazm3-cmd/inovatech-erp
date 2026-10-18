@@ -70,7 +70,7 @@ const WorkCard = ({ item, onClick }) => (
     </div>
     {item.atrasada && (
       <p className="mt-2 flex items-center gap-1.5 rounded-md border border-red-200 bg-red-50 px-2 py-1 text-[10px] text-red-700">
-        <CalendarClock className="h-3 w-3 shrink-0" /> Compromiso {item.committed_due_date} vencido
+        <CalendarClock className="h-3 w-3 shrink-0" /> Fecha compromiso {item.committed_due_date} vencido
       </p>
     )}
     {item.bloqueo && (
@@ -196,7 +196,7 @@ const Centro = () => {
                       <Field label="Bultos" value={`${selected.bultos}`} />
                       <Field label="Custodio" value={selected.custodio || 'Sin asignar'} />
                       <Field label="Ubicación" value={selected.ubicacion || 'Sin ubicar'} />
-                      <Field label="Compromiso" value={selected.committed_due_date || '—'} />
+                      <Field label="Fecha compromiso" value={selected.committed_due_date || '—'} />
                       <Field label="Ruta" value={selected.route ? `${selected.route.code} · ${selected.route.courier}` : '—'} />
                     </dl>
                     <div className="rounded-lg border p-3">

@@ -610,7 +610,7 @@ const OrdenesPage = ({ orders, summaryFilter, onClearSummaryFilter, onOpenProduc
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end" className="w-60">
                   <DropdownMenuLabel className="text-[11px] font-normal text-muted-foreground">
-                    Folio, Trabajo, Clínica, Estado, Compromiso, Ingreso{economia ? ' y Cobranza' : ''} siempre se ven. Muestra también:
+                    Folio, Trabajo, Clínica, Estado, Fecha compromiso, Ingreso{economia ? ' y Cobranza' : ''} siempre se ven. Muestra también:
                   </DropdownMenuLabel>
                   <DropdownMenuSeparator />
                   {columnasOpcionales(economia).map((c) => (
@@ -773,7 +773,7 @@ const OrdenesPage = ({ orders, summaryFilter, onClearSummaryFilter, onOpenProduc
                         <TableHead className={col('clinica')} data-columna="clinica">Clínica</TableHead>
                         <TableHead className={col('tipo')} data-columna="tipo">Tipo</TableHead>
                         <TableHead className={col('estado')} data-columna="estado">Estado general</TableHead>
-                        <TableHead className={col('compromiso')} data-columna="compromiso">Compromiso</TableHead>
+                        <TableHead className={col('compromiso')} data-columna="compromiso">Fecha compromiso</TableHead>
                         {economia && <TableHead className={col('cobranza')} data-columna="cobranza">Cobranza</TableHead>}
                         <TableHead className={col('materiales')} data-columna="materiales">Materiales</TableHead>
                         {economia && <TableHead className={col('monto', 'text-right')} data-columna="monto">Monto</TableHead>}
@@ -1165,8 +1165,8 @@ const DetalleOrden = ({ order, units = [], economia, onClose, onOpenProduccion, 
           <Fila icon={Building2} label="Cliente responsable" value={order.customerName || '—'} />
           <Fila icon={FileText} label="Trabajo" value={order.work} />
           <Fila icon={CalendarDays} label="Ingreso" value={order.entered} />
-          <Fila icon={CalendarDays} label="Fecha solicitada" value={order.requestedDueDate || 'Sin indicar'} />
-          {order.receivedAt && <Fila icon={CalendarDays} label="Recepción declarada" value={new Date(order.receivedAt).toLocaleString('es-MX', { dateStyle: 'medium', timeStyle: 'short' })} />}
+          <Fila icon={CalendarDays} label="Fecha deseada" value={order.requestedDueDate || 'Sin fecha'} />
+          {order.receivedAt && <Fila icon={CalendarDays} label="Fecha de recepción" value={new Date(order.receivedAt).toLocaleString('es-MX', { dateStyle: 'medium', timeStyle: 'short' })} />}
           <Fila icon={CalendarDays} label="Fecha compromiso" value={order.committedDueDate || 'Se confirma al aprobar'} />
         </dl>
 

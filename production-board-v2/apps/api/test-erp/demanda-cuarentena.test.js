@@ -65,9 +65,9 @@ async function auditoriaErrores() {
   try {return (await auditarInventario(c, config)).checks.filter(x => x.level === 'error' && x.failures).map(x => `${x.code}: ${JSON.stringify(x.examples)}`);}
   finally {c.release();}
 }
-const ctxDe = async code => q1(`SELECT oc.id AS context_id,oc.customer_id FROM order_contexts oc
-  JOIN customer_profiles cp ON (cp.laboratory_id,cp.customer_id)=(oc.laboratory_id,oc.customer_id)
-  WHERE oc.laboratory_id=$1 AND oc.user_id=$2 AND oc.kind='lab_staff' AND cp.code=$3`, [lab, S.recepcion.user, code]);
+const ctxDe = async code => q1(`SELECT oc.id AS context_id,cp.customer_id FROM order_contexts oc
+  JOIN customer_profiles cp ON cp.laboratory_id=oc.laboratory_id
+  WHERE oc.laboratory_id=$1 AND oc.user_id=$2 AND oc.kind='lab_staff' AND oc.capture_duty='reception' AND oc.customer_id IS NULL AND cp.code=$3`, [lab, S.recepcion.user, code]);
 const variante = async name => q1(`SELECT i.id,i.category,i.current_version::text AS version,v.unit,v.details_schema_version FROM catalog_items i
   JOIN catalog_item_versions v ON (v.laboratory_id,v.item_id,v.version)=(i.laboratory_id,i.id,i.current_version) WHERE i.laboratory_id=$1 AND v.display_name=$2`, [lab, name]);
 // Alta con el cuerpo real de la captura (contrato 2), para probar cantidades que capturarOrden no deja pasar.

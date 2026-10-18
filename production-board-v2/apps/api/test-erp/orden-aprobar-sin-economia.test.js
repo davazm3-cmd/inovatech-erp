@@ -16,7 +16,8 @@ let seq = 0;
 const SIN_PRECIO = 'Guarda oclusal · EJEMPLO', CON_PRECIO = 'Corona de zirconio · EJEMPLO';
 const uno = async (sql, params = []) => (await owner.query(sql, params)).rows[0];
 const paciente = () => `Paciente AUD-55 ${sufijo}-${++seq} · SINTÉTICO`;
-const faltaPrecio = conceptos => `PRECIOS_PENDIENTES: Falta el precio de ${conceptos}: lo aprueba quien ve la economía (importe manual) o se agrega a la lista`;
+const faltaPrecio = conceptos => `PRECIOS_PENDIENTES: No se puede aceptar: falta el precio de ${conceptos}. Avise a quien administra los precios.`;
+const faltaPrecioConEconomia = (n, conceptos) => `PRECIOS_PENDIENTES: No se puede aceptar: ${n} concepto(s) no tienen precio: ${conceptos}. Complete sus precios en el catálogo.`;
 
 before(async () => {
   app = await nuevaApp();
@@ -104,8 +105,8 @@ test('AUD-55 · con un precio faltante, el rechazo PRECIOS_PENDIENTES dice a qui
   for (const who of [S.admin, S.revisaConEconomia, S.revisaConFinanzas]) {
     const r = await aprobar(who, o.orderId);
     assert.deepEqual([r.status, r.body.code], [409, 'PRECIOS_PENDIENTES'], JSON.stringify(r.body));
-    assert.equal(r.body.message, `PRECIOS_PENDIENTES: sin precio de lista para: ${SIN_PRECIO} (trabajo 1)`);
-    assert.doesNotMatch(r.body.message, /lo aprueba quien ve la economía/);
+    assert.equal(r.body.message, faltaPrecioConEconomia(1, `${SIN_PRECIO} (trabajo 1)`));
+    assert.doesNotMatch(r.body.message, /Avise a quien administra/);
   }
   await sinAprobar(o.orderId);
 
@@ -127,6 +128,6 @@ test('AUD-55 · con varios conceptos sin precio, el rechazo sin la economía los
   assert.ok(!r.body.message.includes(CON_PRECIO), r.body.message);
   // Quien ve la economía, los mismos conceptos con el texto de siempre.
   const adm = await aprobar(S.admin, o.orderId);
-  assert.equal(adm.body.message, `PRECIOS_PENDIENTES: sin precio de lista para: ${SIN_PRECIO} (trabajo 2), ${SIN_PRECIO} (trabajo 3)`);
+  assert.equal(adm.body.message, faltaPrecioConEconomia(2, `${SIN_PRECIO} (trabajo 2), ${SIN_PRECIO} (trabajo 3)`));
   await sinAprobar(o.orderId);
 }));

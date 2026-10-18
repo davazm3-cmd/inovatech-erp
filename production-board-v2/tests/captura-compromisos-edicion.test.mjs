@@ -1,0 +1,5 @@
+import test from'node:test';import assert from'node:assert/strict';import{prepararCompromisosEdicionAceptada as prep}from'../apps/web/src/components/captura/compromisosEdicionAceptada.mjs';
+const order={revision:'7',admin_revision:'9'},edit={header:{requested_due_date:null},works:[{work_id:'uno'},{work_id:'dos',requested_due_date:'2026-10-20'}]},metadata={order,laboratory_today:'2026-10-11',date_reasons:[{code:'otro'}]},values={uno:{committed_due_date:'2026-10-19'},dos:{committed_due_date:'2026-10-20',requested_due_date_response:'aceptada'}};
+test('todos compromisos explícitos y respuesta actual',()=>assert.equal(prep({order,edit,metadata,values}).commitments.length,2));
+test('no inventa fecha trabajo faltante ni identitynew',()=>{assert.ok(prep({order,edit,metadata,values:{uno:values.uno}}).error);assert.ok(prep({order,edit:{...edit,works:[{}]},metadata,values}).error);});
+test('metadataCAS obsoleta rechazada',()=>assert.ok(prep({order,edit,metadata:{...metadata,order:{...order,revision:'6'}},values}).error));

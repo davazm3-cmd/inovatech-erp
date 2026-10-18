@@ -294,7 +294,7 @@ test('AUD-55 · con un precio faltante, Coordinación (sin la economía) ve «Ap
   assert.deepEqual([cot.manual_amount_allowed, cot.pending_settings], [false, []], 'todos los precios y la configuración, antes de retirar uno');
   const [linea] = cot.pricing.lines;
   const concepto = `${linea.display_name} (trabajo ${linea.position})`;
-  const esperado = `Falta el precio de ${concepto}: lo aprueba quien ve la economía (importe manual) o se agrega a la lista`;
+  const esperado = `No se puede aceptar: falta el precio de ${concepto}. Avise a quien administra los precios.`;
   const fila = async () => (await q('SELECT price::text AS price,revision::text AS revision FROM price_list_items WHERE price_list_id=$1 AND catalog_item_id=$2',
     [cot.pricing.price_list_id, linea.catalog_item_id]))[0];
   const antes = await fila();

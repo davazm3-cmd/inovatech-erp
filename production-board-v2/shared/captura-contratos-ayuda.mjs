@@ -1,0 +1,38 @@
+// Mapa editorial de guías a reglas y filas de permiso de Captura.
+// La puerta de compilación exige coincidencia exacta; las pruebas focales verifican las guardas HTTP.
+export const REGLAS_POR_GUIA_CAPTURA=Object.freeze({
+ "captura.estados":Object.freeze(["R-180","R-182"]),
+ "captura.solicitudes-cambio":Object.freeze(["R-174"]),
+ "captura.vigencia-trabajos":Object.freeze(["R-192","R-198"]),
+ "captura.editor":Object.freeze(["R-163"]),
+ "captura.solicitante":Object.freeze(["R-15","R-16","R-32"]),
+ "captura.cuenta":Object.freeze(["R-15","R-16"]),
+ "captura.paciente":Object.freeze(["R-34","R-221"]),
+ "captura.instrucciones":Object.freeze(["R-36"]),
+ "captura.trabajos":Object.freeze(["R-29"]),
+ "captura.pruebas":Object.freeze(["R-137"]),
+ "captura.fechas":Object.freeze(["R-121","R-130","R-237"]),
+ "captura.errores":Object.freeze(["R-218","R-221"]),
+ "captura.odontograma":Object.freeze(["R-39","R-43","R-45","R-219","R-250"]),
+ "captura.elementos":Object.freeze(["R-132","R-134","R-246"]),
+ "captura.archivos":Object.freeze(["R-146","R-147","R-148","R-185"]),
+ "captura.notas-internas":Object.freeze(["R-15","R-16"]),
+ "captura.chat":Object.freeze(["R-239","R-240"]),
+ "captura.archivo-vista":Object.freeze(["R-15","R-16"]),
+ "captura.historia":Object.freeze(["R-215"]),
+ "captura.cotizacion":Object.freeze(["R-90","R-231"]),
+ "captura.presupuesto":Object.freeze(["R-165","R-166"]),
+ "captura.aprobacion-clinica":Object.freeze(["R-230"]),
+ "captura.revision":Object.freeze(["R-170","R-171"]),
+ "captura.ajustes-administrativos":Object.freeze(["R-127","R-236"]),
+ "captura.estado":Object.freeze(["R-192","R-197","R-198"]),
+ "captura.repeticion":Object.freeze(["R-201","R-202","R-204"]),
+ "captura.impresion":Object.freeze(["R-189","R-190"]),
+ "captura.pruebas-operativas":Object.freeze(["R-137","R-140","R-141"]),
+ "captura.exocad":Object.freeze(["R-24","R-150"]),
+});
+export const FILAS_POR_GUIA_CAPTURA=Object.freeze({
+ 'captura.revision':Object.freeze(['L4','L5']),
+ 'captura.ajustes-administrativos':Object.freeze(['L7','L8']),
+ 'captura.estado':Object.freeze(['L9','L10']),
+});

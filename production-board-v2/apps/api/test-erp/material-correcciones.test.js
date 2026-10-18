@@ -22,9 +22,9 @@ before(async () => {
 });
 after(async () => {await criterios([]); await app.close(); await runtime.end(); await owner.end();});
 
-const ctxDe = async code => (await owner.query(`SELECT oc.id AS context_id,oc.customer_id FROM order_contexts oc
-  JOIN customer_profiles cp ON (cp.laboratory_id,cp.customer_id)=(oc.laboratory_id,oc.customer_id)
-  WHERE oc.laboratory_id=$1 AND oc.user_id=$2 AND oc.kind='lab_staff' AND cp.code=$3`, [lab, S.recepcion.user, code])).rows[0];
+const ctxDe = async code => (await owner.query(`SELECT oc.id AS context_id,cp.customer_id FROM order_contexts oc
+  JOIN customer_profiles cp ON cp.laboratory_id=oc.laboratory_id
+  WHERE oc.laboratory_id=$1 AND oc.user_id=$2 AND oc.kind='lab_staff' AND oc.capture_duty='reception' AND oc.customer_id IS NULL AND cp.code=$3`, [lab, S.recepcion.user, code])).rows[0];
 const item = async name => (await owner.query(`SELECT i.id,i.category,i.current_version::text AS version,v.unit,v.details_schema_version FROM catalog_items i
   JOIN catalog_item_versions v ON (v.laboratory_id,v.item_id,v.version)=(i.laboratory_id,i.id,i.current_version) WHERE i.laboratory_id=$1 AND v.display_name=$2`,
 [lab, name])).rows[0];

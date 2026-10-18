@@ -15,7 +15,7 @@ import {ESTADO_EXTERNO} from '../src/dominio/crm.js';
 //  · H-55 (R-185): en una orden cerrada no se escriben notas ni se suben o retiran archivos.
 //  · H-92 (V-050, V-051, R-123): fechas de la cabecera contra hoy del laboratorio; la recepción la pone solo el laboratorio.
 //  · H-93 (R-59): la corrección no revalida contra el catálogo vigente un trabajo que conserva su variante y su versión.
-//  · H-105: el motivo de una cancelación se guarda completo (tope 400) y lo que excede se rechaza, sin recortes silenciosos.
+//  · H-105/R-220: el motivo de una cancelación se guarda completo (tope 500 puntos de código) y lo que excede se rechaza.
 let app, http, runtime;
 const S = {};
 const lab = config.labId;
@@ -24,8 +24,8 @@ const sufijo = randomUUID().slice(0, 6).toUpperCase();
 let seq = 0;
 const paciente = p => `${p} ${sufijo}-${++seq} · SINTÉTICO`;
 const DA = 'dddddddd-0000-4000-8000-000000000001';
-// PNG mínimo válido (firma correcta) para los archivos de la orden.
-const PNG = Buffer.from('89504e470d0a1a0a0000000d4948445200000001000000010806000000' + '1f15c4890000000d49444154789c6360000002000154a24f5d0000000049454e44ae426082', 'hex');
+// PNG sintético decodificable: la preparación de fotos comprueba contenido, no solo firma.
+const PNG = Buffer.from('89504e470d0a1a0a0000000d4948445200000002000000020802000000fdd49a730000000970485973000003e8000003e801b57b526b0000000e49444154089963f80f060c100a0053ba0bf56fec20310000000049454e44ae426082', 'hex');
 
 before(async () => {
   app = await nuevaApp();
@@ -40,8 +40,8 @@ const uno = async (sql, params = []) => (await owner.query(sql, params)).rows[0]
 const detalle = async (orderId, who = S.coordinador) => ok(await http.get(who, `/api/v1/tablero/ordenes/${orderId}`));
 const hoyMas = async dias => (await uno('SELECT ((clock_timestamp() AT TIME ZONE $1)::date+$2::int)::text AS d', [config.laboratoryTimezone, dias])).d;
 const unidad = async id => uno('SELECT id,code,status,node_ordinal,revision::text AS revision FROM production_units WHERE laboratory_id=$1 AND id=$2', [lab, id]);
-const ctxRecepcion = async code => uno(`SELECT oc.id AS context_id,oc.customer_id FROM order_contexts oc JOIN customer_profiles cp ON (cp.laboratory_id,cp.customer_id)=(oc.laboratory_id,oc.customer_id)
-  WHERE oc.laboratory_id=$1 AND oc.user_id=$2 AND oc.kind='lab_staff' AND cp.code=$3`, [lab, USERS.recepcion, code]);
+const ctxRecepcion = async code => uno(`SELECT oc.id AS context_id,cp.customer_id FROM order_contexts oc JOIN customer_profiles cp ON cp.laboratory_id=oc.laboratory_id
+  WHERE oc.laboratory_id=$1 AND oc.user_id=$2 AND oc.kind='lab_staff' AND oc.capture_duty='reception' AND oc.customer_id IS NULL AND cp.code=$3`, [lab, USERS.recepcion, code]);
 const variante = async name => uno(`SELECT i.id,i.category,i.current_version::text AS version,v.unit,v.details_schema_version FROM catalog_items i
   JOIN catalog_item_versions v ON (v.laboratory_id,v.item_id,v.version)=(i.laboratory_id,i.id,i.current_version) WHERE i.laboratory_id=$1 AND v.display_name=$2`, [lab, name]);
 // Alta real (contrato 2) con la cabecera que pida la prueba; devuelve la respuesta tal cual.
@@ -113,7 +113,7 @@ test('H-34: la clínica y la captura leen el estado real de la orden, el mismo d
   const A = await uno("SELECT user_id,id AS context_id,customer_id FROM order_contexts WHERE laboratory_id=$1 AND kind='independent_dentist' AND dentist_id=$2 AND active",
     [lab, DA]);
   S.dA = await sesion(A.user_id);
-  const rec = await uno("SELECT id AS context_id,customer_id FROM order_contexts WHERE laboratory_id=$1 AND user_id=$2 AND kind='lab_staff' AND customer_id=$3",
+  const rec = await uno("SELECT id AS context_id,$3::uuid AS customer_id FROM order_contexts WHERE laboratory_id=$1 AND user_id=$2 AND kind='lab_staff' AND customer_id IS NULL AND capture_duty='reception'",
     [lab, USERS.recepcion, A.customer_id]);
   const portal = async (orderId, who = S.dA, ctx = A.context_id) => ok(await http.raw(who, {url: `/api/v1/orders/${orderId}`, headers: {'x-order-context': ctx}}));
   const lista = async (orderId, who = S.dA, ctx = A.context_id) => {
@@ -343,7 +343,7 @@ test('H-43 · carrera: una cancelación que espera a que Logística consolide la
   assert.deepEqual(rc.body.shipments, [{unit: a.units[0].code, shipment: re.body.shipment_code}], 'la partida recién creada sale del envío');
   const p = await partidaActiva(a.units[0].id);
   assert.equal(p.fuera, true);
-  assert.match(p.remove_reason, /cancelada: Carrera con la consolidación/);
+  assert.equal(p.remove_reason, 'Carrera con la consolidación (prueba)');
   assert.equal((await unidad(a.units[0].id)).status, 'cancelada');
 });
 
@@ -493,7 +493,7 @@ test('H-93 (R-59): corregir un trabajo que conserva su variante y su versión no
 });
 
 // ── H-105 ────────────────────────────────────────────────────────────────────────────────────────────────────────────
-test('H-105: el motivo de una cancelación admite hasta 400 caracteres y se guarda completo en cada registro; 401 se rechaza', async () => {
+test('R-220: el motivo de cancelación admite 500 emoji y se guarda completo en cada registro; 501 se rechaza', async () => {
   const a = await ordenEnProduccion({trabajos: 2, listas: 1, customerCode: 'CLN-001', variant: 'Corona de zirconio · EJEMPLO', procesar: true});
   assert.ok((await uno("SELECT count(*)::int AS n FROM stock_reservations WHERE laboratory_id=$1 AND order_id=$2 AND status IN ('reservada','faltante')", [lab, a.orderId])).n > 0,
     'la orden tiene reservas pendientes');
@@ -503,26 +503,25 @@ test('H-105: el motivo de una cancelación admite hasta 400 caracteres y se guar
   ok(await http.post(S.tecnico, `/api/v1/produccion/unidades/${enFlujo.id}/avance`, {expected_revision: enFlujo.revision}));
   ok(await http.post(S.calidad, '/api/v1/calidad/retrabajos', {unit_id: enFlujo.id, expected_revision: (await unidad(enFlujo.id)).revision, origin: 'inspeccion',
     reason: 'Rehacer (prueba)', to_node: 1}), 201);
-  const motivo = `Motivo largo (prueba) ${'x'.repeat(400)}`.slice(0, 399) + 'Z';
-  assert.equal(motivo.length, 400);
-  let r = await cancelar(a.orderId, `${motivo}Y`);
-  assert.equal(r.status, 400, '401 caracteres');
+  const motivo = '😀'.repeat(500);
+  assert.equal([...motivo].length, 500);
+  let r = await cancelar(a.orderId, `${motivo}😀`);
+  assert.equal(r.status, 400, '501 puntos de código');
   assert.equal((await detalle(a.orderId)).cancelled_at, null);
   r = ok(await cancelar(a.orderId, motivo));
-  const prefijo = `Orden ${r.folio} cancelada: `;
   const fila = await uno('SELECT cancel_reason FROM order_admin WHERE laboratory_id=$1 AND order_id=$2', [lab, a.orderId]);
   assert.equal(fila.cancel_reason, motivo);
   const unidades = (await owner.query('SELECT cancel_reason FROM production_units WHERE laboratory_id=$1 AND order_id=$2', [lab, a.orderId])).rows;
   assert.ok(unidades.length === 2 && unidades.every(u => u.cancel_reason === motivo));
   const causas = (await owner.query(`SELECT e.cause FROM production_unit_events e JOIN production_units pu ON (pu.laboratory_id,pu.id)=(e.laboratory_id,e.unit_id)
     WHERE pu.laboratory_id=$1 AND pu.order_id=$2 AND e.type='cancelada'`, [lab, a.orderId])).rows;
-  assert.ok(causas.length === 2 && causas.every(x => x.cause === `${prefijo}${motivo}`), 'la causa del evento de cada unidad, completa');
-  assert.equal((await partidaActiva(a.units[0].id)).remove_reason, `${prefijo}${motivo}`);
+  assert.ok(causas.length === 2 && causas.every(x => x.cause === motivo), 'la causa del evento de cada unidad, completa');
+  assert.equal((await partidaActiva(a.units[0].id)).remove_reason, motivo);
   const custodia = await uno("SELECT detail FROM logistics_custody_events WHERE laboratory_id=$1 AND package_id=$2 AND type='unidad_retirada'", [lab, e.pkg.id]);
-  assert.equal(custodia.detail, `${a.units[0].code} · ${prefijo}${motivo}`);
+  assert.equal(custodia.detail, motivo);
   const rw = await uno("SELECT cancel_reason FROM reworks WHERE laboratory_id=$1 AND unit_id=$2 AND status='cancelado'", [lab, enFlujo.id]);
-  assert.equal(rw.cancel_reason, `${prefijo}${motivo}`);
+  assert.equal(rw.cancel_reason, motivo);
   const acciones = (await owner.query(`SELECT a.reason FROM inventory_reservation_actions a JOIN stock_reservations s ON (s.laboratory_id,s.id)=(a.laboratory_id,a.reservation_id)
     WHERE s.laboratory_id=$1 AND s.order_id=$2 AND a.action='cancelada'`, [lab, a.orderId])).rows;
-  assert.ok(acciones.length > 0 && acciones.every(x => x.reason.endsWith(motivo)), 'la acción de cada reserva conserva el motivo completo');
+  assert.ok(acciones.length > 0 && acciones.every(x => x.reason === motivo), 'la acción de cada reserva conserva el motivo completo');
 });

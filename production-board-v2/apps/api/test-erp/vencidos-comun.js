@@ -16,16 +16,14 @@ export const SALDO = `ch.amount-coalesce((SELECT sum(a.amount) FROM payment_appl
 
 // Clínica nueva, sin cargos ni pagos: su único vencido es el que crea la prueba, sea cual sea el orden de la suite (las clínicas
 // de la semilla acumulan cargos, vencidos y anticipos de otras pruebas). Se da de alta con el comando real (Atención a clientes),
-// activa, con un doctor activo de la semilla y las vistas de portal indicadas. Su contexto de captura de Recepción no tiene
+// activa, con un doctor propio de la prueba y las vistas de portal indicadas. Su contexto de captura de Recepción no tiene
 // comando (la semilla lo crea para cada cliente de ejemplo, 020_clientes.js): lo escribe el dueño en esta base desechable.
 export async function clinicaNueva(http, recepcion, {etiqueta, visibilidad = ['ordenes']}) {
-  const doc = await uno(`SELECT d.id FROM dentists d JOIN dentist_profiles dp ON (dp.laboratory_id,dp.dentist_id)=(d.laboratory_id,d.id)
-    WHERE d.laboratory_id=$1 AND d.active AND dp.code LIKE 'DOC-%' ORDER BY dp.code DESC LIMIT 1`, [lab]);
-  assert.ok(doc, 'un doctor de ejemplo activo');
   const code = `VEN-${randomUUID().slice(0, 8).toUpperCase()}`;
   const nombre = `Clínica ${etiqueta} ${code} · SINTÉTICA`;
-  const r = ok(await http.post(recepcion, '/api/v1/dentistas/clientes', {nombre, codigo: code, estado: 'activo', canales: ['email'], dentistas: [doc.id],
+  const r = ok(await http.post(recepcion, '/api/v1/dentistas/clientes', {nombre, codigo: code, estado: 'activo', canales: ['email'], dentistas: [],
     portal: {visibilidad, quien_crea: 'dentistas', quien_aprueba: 'laboratorio'}}), 201);
+  ok(await http.post(recepcion, '/api/v1/dentistas/doctores', {nombre: `Dentista ${etiqueta} ${code} · SINTÉTICO`, clinicas: [r.customer_id]}), 201);
   const ctx = randomUUID();
   await owner.query("INSERT INTO order_contexts(laboratory_id,id,user_id,kind,customer_id) VALUES($1,$2,$3,'lab_staff',$4)", [lab, ctx, USERS.recepcion, r.customer_id]);
   await owner.query("INSERT INTO order_context_grants(laboratory_id,context_id,permission) VALUES($1,$2,'orders.create'),($1,$2,'orders.read')", [lab, ctx]);

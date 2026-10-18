@@ -1,3 +1,9 @@
+import ColoresCapturaView from './ColoresCapturaView';
+import PoliticasCaptura from './PoliticasCaptura';
+import ExocadConfiguracion from './ExocadConfiguracion';
+import RemovibleConceptosConfig from './RemovibleConceptosConfig';
+import ServiciosConceptosConfig from './ServiciosConceptosConfig';
+import OrtodonciaSubgruposConfig from './OrtodonciaSubgruposConfig';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Helmet } from 'react-helmet';
 import { toast } from 'sonner';
@@ -55,6 +61,12 @@ const ICONS = {
 };
 
 const VISTAS = {
+  'exocad':ExocadConfiguracion,
+  'captura-colores':ColoresCapturaView,
+  'captura-politicas':PoliticasCaptura,
+  'removible-clinico':RemovibleConceptosConfig,
+  'servicios-grupo':ServiciosConceptosConfig,
+  'ortodoncia-subgrupos':OrtodonciaSubgruposConfig,
   usuarios: UsuariosView,
   roles: RolesView,
   sedes: SedesView,

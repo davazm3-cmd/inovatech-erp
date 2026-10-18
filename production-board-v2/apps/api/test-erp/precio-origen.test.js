@@ -6,15 +6,36 @@ import {owner, sesion, nuevaApp, cliente, capturarOrden, config} from './helpers
 // descuento y no tener lista propia (Configuración lo permite: price_list_id nulo). Entonces su descuento se aplica sobre la
 // lista por defecto (R-96: el segmento es un % sobre la lista) y el origen es «segmento», no «predeterminada». Los importes
 // no cambian. Caso de la semilla: CLN-007, segmento Convenio · EJEMPLO (7.25 %, lista GENERAL, que es la lista por defecto).
-let app, http;
+let app, http, configuracionPrecioPrevia;
 const S = {};
 const lab = config.labId;
 before(async () => {
   app = await nuevaApp();
   http = cliente(app);
   for (const u of ['admin', 'recepcion']) S[u] = await sesion(u);
+  // El origen «segmento» requiere la política de la semilla, aunque otra prueba haya cambiado el ámbito compartido.
+  const ruta = '/api/v1/configuracion/ajustes/comercial.precios';
+  const actual = await http.get(S.admin, ruta);
+  assert.equal(actual.status, 200, JSON.stringify(actual.body));
+  if (actual.body.payload.precio_por_segmento !== true) {
+    configuracionPrecioPrevia = actual.body.payload;
+    const r = await http.post(S.admin, ruta, {expected_revision: actual.body.revision,
+      payload: {...actual.body.payload, precio_por_segmento: true}, reason: 'Precondición de origen de precio SINTÉTICA'});
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+  }
 });
-after(async () => {await app.close(); await owner.end();});
+after(async () => {
+  try {
+    if (configuracionPrecioPrevia) {
+      const ruta = '/api/v1/configuracion/ajustes/comercial.precios';
+      const actual = await http.get(S.admin, ruta);
+      assert.equal(actual.status, 200, JSON.stringify(actual.body));
+      const r = await http.post(S.admin, ruta, {expected_revision: actual.body.revision,
+        payload: configuracionPrecioPrevia, reason: 'Restaurar origen de precio previo tras prueba SINTÉTICA'});
+      assert.equal(r.status, 200, JSON.stringify(r.body));
+    }
+  } finally {await app.close(); await owner.end();}
+});
 
 const uno = async (sql, args) => (await owner.query(sql, args)).rows[0];
 const segmento = async code => (await http.get(S.admin, '/api/v1/configuracion/segmentos')).body.items.find(s => s.code === code);

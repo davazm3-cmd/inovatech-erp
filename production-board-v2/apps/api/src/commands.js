@@ -1,3 +1,4 @@
+import {detallesRechazo} from './captura-errors.js';
 import {setTimeout as sleep} from 'node:timers/promises';
 import {ApiError,authFor,csrf,digest} from './security.js';
 import {emisorDe} from './cambios.js';
@@ -40,7 +41,7 @@ export function commandRunner(pool,config) {
    }
   }
  };
- async function attemptCommand({req,reply,name,key,body,record={},authorize,execute,receipt,rejectionContext={},isolation=null}) {
+ async function attemptCommand({req,reply,name,key,body,record={},authorize,execute,receipt,rejectionContext={},isolation=null,onRejected=null}) {
   const hash=digest(canonical({command:name,body}));
   const c=await pool.connect();
   let anunciado=false;
@@ -59,12 +60,13 @@ export function commandRunner(pool,config) {
    await authorize({client:c,auth:pre,operation:prior,body,lock:false});
    if(prior && prior.request_hash!==hash) throw new ApiError(409,'OPERACION_REUTILIZADA');
    // 2. Reserva de clave. Las columnas extra vienen del código, nunca de la petición.
-   const extra=Object.keys(record);
+   const operationRecord=typeof record==='function'?await record({client:c,auth:pre,operation:prior,body,lock:false}):record;
+   const extra=Object.keys(operationRecord);
    if(extra.some(k=>!column.test(k))) throw new Error('Columna de operación inválida');
    const context=Object.keys(rejectionContext);
    if(context.some(k=>!column.test(k)||['code','message','operation_id'].includes(k))) throw new Error('Contexto de rechazo inválido');
    const inserted=await c.query(`INSERT INTO operations(laboratory_id,actor_id,operation_id,command,request_hash${extra.map(k=>','+k).join('')})
-    VALUES($1,$2,$3,$4,$5${extra.map((_,i)=>',$'+(i+6)).join('')}) ON CONFLICT DO NOTHING`,[...args,name,hash,...extra.map(k=>record[k])]);
+    VALUES($1,$2,$3,$4,$5${extra.map((_,i)=>',$'+(i+6)).join('')}) ON CONFLICT DO NOTHING`,[...args,name,hash,...extra.map(k=>operationRecord[k])]);
    // 3. Autoridad autoritativa con share locks; la operación queda bloqueada hasta el commit.
    const auth=await authFor(c,config,req.cookies.innovatech_session,true);csrf(req,auth,config);
    const operation=(await c.query('SELECT * FROM operations WHERE laboratory_id=$1 AND actor_id=$2 AND operation_id=$3 FOR UPDATE',args)).rows[0];
@@ -86,7 +88,10 @@ export function commandRunner(pool,config) {
     await c.query('ROLLBACK TO SAVEPOINT business');
     c.transaccion.alConfirmar.length=0;
     for(const f of c.transaccion.alRevertir.splice(0))try{f();}catch{/* idem */}
-    status=e.status;result={code:e.code,message:e.message,operation_id:key,...rejectionContext};
+    // Callback del servidor: registra evidencia del rechazo después de revertir el negocio.
+    // No se ejecuta en replay y cualquier fallo técnico revierte también la operación.
+    if(onRejected)await onRejected({client:c,auth,operation,body,key,error:e});
+    status=e.status;result={code:e.code,message:e.message,operation_id:key,...rejectionContext,...detallesRechazo(e)};
     await c.query("UPDATE operations SET status='rejected',http_status=$4,result=$5 WHERE laboratory_id=$1 AND actor_id=$2 AND operation_id=$3",[...args,status,result]);
    }
    // Confirmado o rechazado, la operación deja marca (salvo los comandos exentos): se anuncia antes del COMMIT, para que

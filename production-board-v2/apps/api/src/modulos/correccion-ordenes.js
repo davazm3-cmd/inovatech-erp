@@ -2,13 +2,13 @@ import {almacenPredeterminado} from '../almacen.js';
 import {randomUUID} from 'node:crypto';
 import {z} from 'zod';
 import {ApiError} from '../security.js';
-import {parse, uuid, canonical, orderBody, workQuantity, validarCantidadTrabajo} from '../contracts.js';
+import {parse, uuid, canonical, orderBody, workQuantity, validarCantidadTrabajo, textoCaptura, motivoCaptura} from '../contracts.js';
 import {commandRunner} from '../commands.js';
 import {customerContext, requireCustomerRead} from '../customer-access.js';
 import {authorizeCapture} from '../order-access.js';
 import {validateWorkDetails, exigirCatalogoDentalPermitido} from '../dental-contract.js';
 import {demandSnapshot} from '../inventory.js';
-import {receiptFrom, revision, shortText, fail, audit, notify, preautorizar} from '../comun.js';
+import {receiptFrom, revision, fail, audit, notify, preautorizar} from '../comun.js';
 import {eventoOrden} from '../dominio/ordenes.js';
 import {bloquearClaves} from '../dominio/inventarios.js';
 import {bloquearCustodias, anotar, moverCustodia, reponerNecesidad} from '../dominio/custodia.js';
@@ -38,18 +38,20 @@ import {bloquearCustodias, anotar, moverCustodia, reponerNecesidad} from '../dom
 //   (con demanda nueva, en su evento; sin ella, como material adicional). Nada se traslada ni se invalida en silencio: la
 //   corrección registra qué diferencias quedan por reevaluar.
 const TEXTO = z.string().max(10000).nullable();
+const TEXTO_CAPTURA = textoCaptura(10000).nullable();
+export const motivoCorreccionOrden = motivoCaptura().min(1);
 const trabajo = z.strictObject({
   work_id: uuid, category: z.enum(['fija', 'removible', 'implante', 'ortodoncia', 'guardas', 'servicios']),
   catalog_item_id: uuid, catalog_item_version: z.string().regex(/^[1-9][0-9]*$/).max(18),
   quantity: workQuantity,
   unit: z.string().min(1).max(100), details_schema_version: z.string().min(1).max(100),
-  description: TEXTO.optional(), instructions: TEXTO.optional(), details: z.record(z.string(), z.unknown()).optional(),
+  description: TEXTO_CAPTURA.optional(), instructions: TEXTO_CAPTURA.optional(), details: z.record(z.string(), z.unknown()).optional(),
 }).superRefine((w, ctx) => { if (w.details !== undefined) validateWorkDetails(w, ctx); });
 // Un trabajo agregado lleva el mismo contrato que un trabajo de la captura (client_work_key solo correlaciona la respuesta).
 const nuevoTrabajo = orderBody.shape.works.element;
-const cuerpo = z.strictObject({
-  contract_version: z.literal('2'), customer_id: uuid, context_id: uuid, expected_revision: revision, reason: shortText(2000),
-  header: z.strictObject({patient_reference: z.string().trim().min(1).max(300).optional(), requesting_dentist_id: uuid.optional(),
+export const cuerpoCorregirOrden = z.strictObject({
+  contract_version: z.literal('2'), customer_id: uuid, context_id: uuid, expected_revision: revision, reason: motivoCorreccionOrden,
+  header: z.strictObject({patient_reference: textoCaptura(300).min(1).optional(), requesting_dentist_id: uuid.optional(),
     origin_channel: TEXTO.optional(), origin_reference: TEXTO.optional()}).optional().default({}),
   works: z.array(trabajo).max(50).optional().default([]),
   added_works: z.array(nuevoTrabajo).max(50).optional().default([]),
@@ -71,7 +73,10 @@ export async function registrar({app, pool, config}) {
 
   async function autorizar(c, auth, orderId, body, lock) {
     const resolved = await customerContext(c, auth, body.context_id, {lock});
-    if (resolved.customer?.id !== body.customer_id) throw new ApiError(403, 'NO_AUTORIZADO');
+    const globalReception = resolved.context.kind === 'lab_staff' && resolved.context.capture_all_customers === true;
+    const customer = globalReception ? (await c.query(`SELECT * FROM customers WHERE laboratory_id=$1 AND id=$2 AND active ${lock ? 'FOR SHARE' : ''}`,
+      [config.labId, body.customer_id])).rows[0] : resolved.customer;
+    if (!customer || customer.id !== body.customer_id) throw new ApiError(403, 'NO_AUTORIZADO');
     const order = (await c.query(`SELECT o.*,cu.kind AS customer_kind,to_jsonb(h)-'laboratory_id'-'order_id'-'header_revision' AS header FROM orders o
       JOIN customers cu ON (cu.laboratory_id,cu.id)=(o.laboratory_id,o.customer_id)
       JOIN order_header_versions h ON (h.laboratory_id,h.order_id,h.header_revision)=(o.laboratory_id,o.id,o.header_revision)
@@ -82,7 +87,7 @@ export async function registrar({app, pool, config}) {
     const link = (await c.query(`SELECT dentist_id FROM customer_dentists WHERE laboratory_id=$1 AND customer_id=$2 AND dentist_id=$3 AND active ${lock ? 'FOR SHARE' : ''}`,
       [config.labId, body.customer_id, dentistId])).rows[0];
     const dentist = (await c.query(`SELECT * FROM dentists WHERE laboratory_id=$1 AND id=$2 AND active ${lock ? 'FOR SHARE' : ''}`, [config.labId, dentistId])).rows[0];
-    const decision = authorizeCapture(resolved.context, {customer: {...resolved.customer, dentist_ids: link ? [link.dentist_id] : []}, dentist,
+    const decision = authorizeCapture(resolved.context, {customer: {...customer, dentist_ids: link ? [link.dentist_id] : []}, dentist,
       patient_name: body.header.patient_reference ?? order.header.patient_reference});
     if (!decision.allowed) throw new ApiError(403, 'NO_AUTORIZADO');
   }
@@ -128,7 +133,7 @@ export async function registrar({app, pool, config}) {
       for (const r of filas) {
         if (r.assigned === '0.0000') continue;
         await anotar(c, config, {delivery: r.delivery_movement_id, kind: 'por_resolver', quantity: r.assigned, cause: retirado ? 'retiro' : 'correccion',
-          workRevision: rev, note: `Orden ${folio}: ${motivo.get(id)} · ${reason}`.slice(0, 1000), auth, key});
+          workRevision: rev, note: `Orden ${folio}: ${motivo.get(id)} · ${reason}`, auth, key});
         await moverCustodia(c, config, r.delivery_movement_id, {assigned: `-${r.assigned}`, pending: r.assigned});
       }
       const porArticulo = (await c.query(`SELECT k.sku_id,s.code AS sku_code,s.unit,sum(k.pending)::numeric(14,4)::text AS pendiente FROM inventory_delivery_custody k
@@ -172,7 +177,8 @@ export async function registrar({app, pool, config}) {
     // Todos los trabajos de la orden, también los retirados: las posiciones nuevas no reutilizan ninguna.
     const todos = (await c.query(`SELECT w.id,w.position,w.work_revision::text AS work_revision,(w.retired_at IS NOT NULL) AS retirado,
         v.catalog_item_id,v.catalog_item_version::text AS catalog_item_version,v.description,v.quantity::text AS quantity,v.unit,v.instructions,
-        v.details_schema_version,v.details,EXISTS(SELECT 1 FROM production_units pu WHERE pu.laboratory_id=w.laboratory_id AND pu.work_id=w.id) AS incorporado
+        v.details_schema_version,v.details,v.urgent,v.urgent_marked_by,v.requested_due_date,
+        EXISTS(SELECT 1 FROM production_units pu WHERE pu.laboratory_id=w.laboratory_id AND pu.work_id=w.id) AS incorporado
       FROM works w JOIN work_versions v ON (v.laboratory_id,v.work_id,v.work_revision)=(w.laboratory_id,w.id,w.work_revision)
       WHERE w.laboratory_id=$1 AND w.order_id=$2 ORDER BY w.position FOR UPDATE OF w`, [config.labId, orderId])).rows;
     const actuales = new Map(todos.map(w => [w.id, w]));
@@ -260,8 +266,9 @@ export async function registrar({app, pool, config}) {
     for (const {cur, nuevo} of cambios) {
       const rev = String(BigInt(cur.work_revision) + 1n);
       await c.query(`INSERT INTO work_versions(laboratory_id,work_id,work_revision,catalog_item_id,catalog_item_version,description,quantity,unit,instructions,
-        details_schema_version,details) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`, [config.labId, cur.id, rev, nuevo.catalog_item_id, nuevo.catalog_item_version,
-        nuevo.description, nuevo.quantity, nuevo.unit, nuevo.instructions, nuevo.details_schema_version, nuevo.details]);
+        details_schema_version,details,urgent,urgent_marked_by,requested_due_date) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`, [config.labId, cur.id, rev, nuevo.catalog_item_id, nuevo.catalog_item_version,
+        nuevo.description, nuevo.quantity, nuevo.unit, nuevo.instructions, nuevo.details_schema_version, nuevo.details,
+        cur.urgent, cur.urgent_marked_by, cur.requested_due_date]);
       await c.query("INSERT INTO work_assignments VALUES($1,$2,$3,'pendiente','RUTA_OPERATIVA_PENDIENTE')", [config.labId, cur.id, rev]);
       await c.query('UPDATE works SET work_revision=$3 WHERE laboratory_id=$1 AND id=$2', [config.labId, cur.id, rev]);
       trabajos.push({work_id: cur.id, position: cur.position, work_revision: rev});
@@ -355,7 +362,7 @@ export async function registrar({app, pool, config}) {
   app.patch('/api/v1/orders/:id', async (req, reply) => {
     await preautorizar(pool, config, req);
     const {id} = parse(z.strictObject({id: uuid}), req.params ?? {});
-    const body = parse(cuerpo, req.body), key = parse(uuid, req.headers['idempotency-key']);
+    const body = parse(cuerpoCorregirOrden, req.body), key = parse(uuid, req.headers['idempotency-key']);
     if (req.headers['x-order-context'] && req.headers['x-order-context'] !== body.context_id) throw new ApiError(403, 'NO_AUTORIZADO');
     return runCommand({req, reply, name: 'corregirOrden', key, body: {params: {id}, body}, receipt: recibo,
       record: {contract_version: 2, customer_id: body.customer_id, context_id: body.context_id},

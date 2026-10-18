@@ -1,6 +1,6 @@
 // Crea (si no existe), migra y siembra una base de PRUEBA de desarrollo en la pila de Compose indicada.
 // Solo admite nombres innovatech_erp_local_test_<caso>; nunca toca la base de trabajo innovatech_erp_local.
-// Uso: node --env-file-if-exists=.env dev/erp/base-prueba.mjs <caso> [--recrear] [--instalar]
+// Uso: node --env-file-if-exists=.env dev/erp/base-prueba.mjs <caso> [--recrear] [--instalar|--pre101]
 //   --recrear: elimina y vuelve a crear ESA base de prueba (desechable por definición) antes de migrar y sembrar.
 //   --instalar: en lugar de la semilla de ejemplo, la instalación real (npm run instalar): laboratorio vacío con su primer
 //               administrador, la cuenta admin-lab del Keycloak local.
@@ -12,6 +12,9 @@ if (!caso || !/^[a-z0-9_]{1,40}$/.test(caso)) {
   console.error('uso: node dev/erp/base-prueba.mjs <caso: [a-z0-9_]{1,40}> [--recrear]');
   process.exit(2);
 }
+const pre101 = flags.includes('--pre101');
+if (pre101 && flags.includes('--instalar')) throw new Error('--pre101 y --instalar son incompatibles');
+if (flags.some(flag => !['--recrear', '--instalar', '--pre101'].includes(flag))) throw new Error('opción desconocida');
 const db = `innovatech_erp_local_test_${caso}`;
 const project = process.env.ERP_COMPOSE_PROJECT || 'labden-erp-local';
 if (!/^[a-z0-9][a-z0-9_-]{2,60}$/.test(project)) throw new Error('ERP_COMPOSE_PROJECT inválido');
@@ -43,8 +46,9 @@ const env = {...process.env, APP_ENV: 'desarrollo', ERP_DB_NAME: db};
 const root = fileURLToPath(new URL('../../', import.meta.url));
 // admin-lab del realm local (src/semillas/identidades.js): su subject es fijo.
 const ADMIN_LAB = ['--admin-nombre', 'Administración de prueba', '--admin-subject', '55555555-5555-4555-8555-555555555501'];
-for (const step of [['migrate.js'], flags.includes('--instalar') ? ['instalar.js', ...ADMIN_LAB] : ['seed.js']]) {
-  const r = spawnSync(process.execPath, [`apps/api/src/${step[0]}`, ...step.slice(1)], {cwd: root, env, stdio: 'inherit'});
+const steps = pre101 ? [['dev/erp/migrar-pre101.mjs']] : [['apps/api/src/migrate.js'], flags.includes('--instalar') ? ['apps/api/src/instalar.js', ...ADMIN_LAB] : ['apps/api/src/seed.js']];
+for (const step of steps) {
+  const r = spawnSync(process.execPath, step, {cwd: root, env, stdio: 'inherit'});
   if (r.status !== 0) process.exit(r.status ?? 1);
 }
 console.log(`Lista: ERP_DB_NAME=${db}`);

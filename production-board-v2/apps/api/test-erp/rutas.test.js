@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {owner, sesion, nuevaApp, cliente, capturarOrden, config} from './helpers.js';
 import {evaluarReglas, slug, codigoMaestro, codigoNodo} from '../src/dominio/rutas.js';
+import {VARIANTES} from '../src/semillas/015_catalogo_flujo.js';
+import {sid} from '../src/semillas/_util.js';
 
 // Rutas de producción, estaciones y líneas (módulo rutas) sobre PostgreSQL real. Cada prueba crea sus propios datos
 // con un sufijo único; no dependen del orden ni de ejecuciones previas.
@@ -89,9 +91,10 @@ test('lecturas: permisos (401/403) y contenido', async () => {
   const lin = await http.get(S.tecnico, '/api/v1/produccion/lineas');
   assert.equal(lin.body.lines.find(l => l.code === 'fija').plazo_dias, 6);
   const rut = await http.get(S.tecnico, '/api/v1/produccion/ruteo');
-  // Las variantes vigentes: otras suites agregan variantes de prueba (sin alta de variantes por la API) y las deshabilitan.
-  const vigentes = rut.body.items.filter(i => i.enabled);
-  assert.ok(vigentes.length > 0 && vigentes.every(i => i.assignment), 'la semilla asigna ruta a todas las variantes vigentes');
+  // Otras suites agregan conceptos sintéticos habilitados que aún no tienen ruta; comprobar solo la promesa de la semilla.
+  const sembradas = VARIANTES.map(([,nombre])=>rut.body.items.find(i=>i.catalog_item_id===sid(`variante:${nombre}`)));
+  assert.equal(sembradas.filter(Boolean).length,VARIANTES.length,'todas las variantes de la semilla están listadas');
+  assert.ok(sembradas.every(i=>i.assignment),'la semilla asigna ruta a todas sus variantes');
   const det = await http.get(S.tecnico, `/api/v1/produccion/rutas/${fija.id}`);
   assert.equal(det.status, 200);
   assert.ok(det.body.versions.find(v => v.version === 2).units_in_progress >= 0);

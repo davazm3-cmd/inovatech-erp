@@ -74,8 +74,8 @@ async function esperar(condicion, mensaje, ms = 30000) {
 // Alta real (contrato 2) con la sesión de Recepción en su contexto del cliente; el despachador de la API reserva la receta.
 async function capturar(page, {customerCode = 'CLN-001', variant = 'Corona de zirconio · EJEMPLO', variants = [variant], patient}) {
   const yo = (await lectura(page, '/session')).body.user_id;
-  const [ctx] = await q(`SELECT oc.id AS context_id,oc.customer_id FROM order_contexts oc JOIN customer_profiles cp ON (cp.laboratory_id,cp.customer_id)=(oc.laboratory_id,oc.customer_id)
-    WHERE oc.user_id=$1 AND oc.kind='lab_staff' AND cp.code=$2`, [yo, customerCode]);
+  const [ctx] = await q(`SELECT oc.id AS context_id,cp.customer_id FROM order_contexts oc JOIN customer_profiles cp ON cp.laboratory_id=oc.laboratory_id
+    WHERE oc.user_id=$1 AND oc.kind='lab_staff' AND oc.capture_duty='reception' AND cp.code=$2`, [yo, customerCode]);
   const [dentista] = await q('SELECT dentist_id FROM customer_dentists WHERE customer_id=$1 AND active ORDER BY dentist_id LIMIT 1', [ctx.customer_id]);
   const works = [];
   for (const v of variants) {
@@ -168,7 +168,7 @@ test('B · corregir y reenviar: Recepción corrige desde el tablero la orden dev
   await coord.context.close();
 });
 
-test('C · cambiar fechas: Coordinación cambia la fecha solicitada y la de recepción con cobertura por trabajo y motivo; el técnico no ve la acción y la API lo rechaza', async () => {
+test('C · cambiar fechas: Coordinación cambia la fecha deseada y la de recepción con cobertura por trabajo y motivo; el técnico no ve la acción y la API lo rechaza', async () => {
   const [orden] = await q(`SELECT oa.order_id AS id,oa.folio FROM order_admin oa WHERE oa.review_status='en_revision' AND oa.delivered_at IS NULL
     ORDER BY (SELECT count(*) FROM works w WHERE w.order_id=oa.order_id) DESC,oa.folio_number LIMIT 1`);
   assert.ok(orden, 'una orden en revisión');
@@ -195,8 +195,8 @@ test('C · cambiar fechas: Coordinación cambia la fecha solicitada y la de rece
   await abrirOrden(coord.page, orden.folio);
   await coord.page.getByRole('button', {name: 'Cambiar fechas'}).click();
   const dlg = coord.page.getByRole('dialog').filter({hasText: `Cambiar fechas de ${orden.folio}`});
-  await dlg.getByLabel('Fecha solicitada por el cliente').fill('2099-04-15');
-  await dlg.getByLabel('Fecha de recepción declarada (hora local)').fill('2026-10-02T10:15');
+  await dlg.getByLabel('Fecha deseada', {exact: true}).fill('2099-04-15');
+  await dlg.getByLabel('Fecha de recepción (hora local)').fill('2026-10-02T10:15');
   const guardar = dlg.getByRole('button', {name: 'Guardar fechas'});
   await dlg.getByLabel('Motivo', {exact: true}).fill(`El cliente aclaró la fecha que pidió (e2e ${tag})`);
   await dlg.getByLabel('Justificación del impacto').fill('Las fechas no cambian el diseño, el material ni la ruta');
@@ -211,7 +211,7 @@ test('C · cambiar fechas: Coordinación cambia la fecha solicitada y la de rece
   const [cambio] = await q(`SELECT c.classification,c.reason,(SELECT count(*)::int FROM order_header_change_works x WHERE x.change_id=c.id AND NOT x.affected) AS cubiertos
     FROM order_header_changes c WHERE c.order_id=$1`, [orden.id]);
   assert.deepEqual(cambio, {classification: 'administrativa', reason: `El cliente aclaró la fecha que pidió (e2e ${tag})`, cubiertos: works.length});
-  // Visible: la hoja muestra la fecha solicitada nueva y la actividad registra el cambio.
+  // Visible: la hoja muestra la fecha deseada nueva y la actividad registra el cambio.
   await coord.page.getByRole('dialog').filter({hasText: orden.folio}).getByText('2099-04-15').waitFor();
   const act = await lectura(coord.page, `/tablero/ordenes/${orden.id}/actividad`);
   assert.ok(act.body.items.some(e => e.type === 'cabecera_actualizada' && e.detail.includes(tag)));
@@ -502,12 +502,23 @@ test('G · «Aceptar doctores sin clínica» apagado: el alta exige una clínica
 
 test('G · sin plazos ni restricciones configurados, Producción no supone valores (DEF-05): «configuración pendiente» y «—»', async () => {
   const coord = await login('coordinador');
-  // Se simula un laboratorio sin esos dos ámbitos quitándolos de la respuesta real de la estructura (la base no cambia).
-  await coord.page.route('**/api/v1/produccion/estructura', async (route) => {
+  // Se simula un laboratorio sin esos dos ámbitos quitándolos del resumen que lee el tablero (la base no cambia).
+  await coord.page.route('**/api/v1/produccion/resumen', async (route) => {
     const r = await route.fetch();
     const body = await r.json();
-    body.settings['produccion.plazos'] = null;
-    body.settings['produccion.restricciones'] = null;
+    body.estructura.settings['produccion.plazos'] = null;
+    body.estructura.settings['produccion.restricciones'] = null;
+    body.parametros.plazos = null;
+    body.parametros.restricciones = null;
+    for (const station of body.model.stations) station.constraintScore = null;
+    body.model.sla.prediccion = {...body.model.sla.prediccion, predichas: null, total: null, probabilidad: null, umbral: null};
+    await route.fulfill({response: r, json: body});
+  });
+  await coord.page.route('**/api/v1/produccion/tablero*', async (route) => {
+    const r = await route.fetch();
+    const body = await r.json();
+    for (const station of body.model.stations) station.constraintScore = null;
+    body.model.sla.prediccion = {...body.model.sla.prediccion, predichas: null, total: null, probabilidad: null, umbral: null};
     await route.fulfill({response: r, json: body});
   });
   await recargar(coord.page);
@@ -521,7 +532,8 @@ test('G · sin plazos ni restricciones configurados, Producción no supone valor
   await coord.page.getByRole('button', {name: /^Riesgo de Entrega\s*\d*$/}).first().click();
   await coord.page.getByText('umbral de incumplimiento sin configurar').first().waitFor();
   // Con la configuración real vuelven los valores calculados.
-  await coord.page.unroute('**/api/v1/produccion/estructura');
+  await coord.page.unroute('**/api/v1/produccion/resumen');
+  await coord.page.unroute('**/api/v1/produccion/tablero*');
   await recargar(coord.page);
   await coord.page.getByRole('button', {name: 'Producción'}).first().click();
   await coord.page.waitForSelector('section[aria-label^="Estación"]');

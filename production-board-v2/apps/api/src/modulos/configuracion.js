@@ -8,6 +8,7 @@ import {readRoute, commandRoute, receiptFrom, labScope, revision, shortText, fai
 import {ambito} from '../ajustes/index.js';
 import {REGLA_AUTOCONCESION, reglaAutoconcesion} from '../manual-payment-grants.js';
 import {registrarRutasPlanificador} from '../planificador.js';
+import {CAPTURA_CATALOGOS,guardarCatalogoCaptura,registrarHistoriaCatalogosCaptura} from '../dominio/captura-catalogos-config.js';
 
 // Configuración (fase 1): usuarios e invitaciones, roles, personal operativo, sedes, catálogos técnicos, reglas de aviso,
 // auditoría, segmentos, listas de precios y precios. La configuración versionada por ámbito vive en modulos/ajustes.js
@@ -39,6 +40,7 @@ const ESPECIALIDADES = ['fija', 'removible', 'implante', 'ortodoncia', 'guardas'
 // Catálogos técnicos administrables desde Configuración (tech_catalog_items). Cada catálogo declara quién lo lee y quién lo
 // edita; los módulos dueños conservan su permiso de configuración.
 export const CATALOGOS = Object.freeze({
+  ...CAPTURA_CATALOGOS,
   tipos_trabajo: {titulo: 'Tipos de trabajo', leer: LEER, escribir: GESTIONAR},
   materiales: {titulo: 'Materiales', leer: [...LEER, 'inventario.leer'], escribir: GESTIONAR},
   colores: {titulo: 'Colores dentales', leer: LEER, escribir: GESTIONAR},
@@ -147,7 +149,8 @@ const DB = {
 // Errores de las funciones controladas de 020 (RAISE EXCEPTION con el código al inicio del mensaje).
 const CODIGOS_BD = {NO_AUTORIZADO: 403, AUTOMODIFICACION_NO_PERMITIDA: 403, PERMISO_PROTEGIDO: 403, ROL_NO_ADMINISTRABLE: 403,
   USUARIO_INEXISTENTE: 404, ROL_INEXISTENTE: 404, PERMISO_INEXISTENTE: 422, DATOS_INVALIDOS: 422,
-  INVITACION_INEXISTENTE: 404, INVITACION_NO_PENDIENTE: 409,
+  INVITACION_INEXISTENTE: 404, INVITACION_NO_PENDIENTE: 409, INVITACION_INVALIDA: 422,
+  NO_ENCONTRADO: 404, ROL_INVALIDO: 422, DENTISTA_INVALIDO: 422, ALCANCE_INVALIDO: 422, OPCION_NO_DISPONIBLE: 422,
   // AUD-121 (078): la cuenta del sistema no se reactiva ni recibe roles (guard_system_user, guard_system_user_link).
   USUARIO_SISTEMA: 409};
 async function controlada(fn) {
@@ -165,6 +168,7 @@ function firmaRol(label, permisos) {
 }
 
 export async function registrar({app, pool, config}) {
+  await registrarHistoriaCatalogosCaptura({app,pool,config});
   const read = readRoute(app, pool, config), command = commandRoute(app, pool, config);
   // AUD-100: ajuste y ejecuciones del planificador (Configuración › Notificaciones › Planificador).
   registrarRutasPlanificador({app, read, command, config});
@@ -201,7 +205,10 @@ export async function registrar({app, pool, config}) {
         (EXISTS(SELECT 1 FROM user_grants g WHERE g.laboratory_id=u.laboratory_id AND g.user_id=u.id AND g.permission=ANY($8::text[]))
           OR EXISTS(SELECT 1 FROM user_roles ur JOIN role_permissions rp ON (rp.laboratory_id,rp.role_id)=(ur.laboratory_id,ur.role_id)
             WHERE ur.laboratory_id=u.laboratory_id AND ur.user_id=u.id AND rp.permission=ANY($8::text[]))) AS administra_accesos,
-        sm.employee_code AS personal_codigo
+        sm.employee_code AS personal_codigo,
+        (SELECT json_build_object('context_id',ctx.id,'active',ctx.active) FROM order_contexts ctx
+          WHERE ctx.laboratory_id=u.laboratory_id AND ctx.user_id=u.id AND ctx.kind='lab_staff'
+            AND ctx.customer_id IS NULL AND ctx.capture_duty='reception') AS recepcion_global
       FROM users u LEFT JOIN user_profiles p ON (p.laboratory_id,p.user_id)=(u.laboratory_id,u.id)
       LEFT JOIN staff_members sm ON (sm.laboratory_id,sm.user_id)=(u.laboratory_id,u.id)
       WHERE u.laboratory_id=$1 AND u.system_kind IS NULL
@@ -234,6 +241,19 @@ export async function registrar({app, pool, config}) {
       const r = (await controlada(() => c.query('SELECT changed,auth_revision::text AS auth_revision FROM admin_set_role_membership($1,$2,$3,$4,$5)',
         [auth.user_id, key, params.id, body.role_id, body.miembro]))).rows[0];
       return {status: 200, result: {operation_id: key, user_id: params.id, role_id: body.role_id, miembro: body.miembro, changed: r.changed, auth_revision: r.auth_revision}};
+    },
+  });
+
+  // CA-027: la asignación explícita del contexto global es independiente del rol ordenes.crear.
+  command('/api/v1/configuracion/usuarios/:id/recepcion-global', {
+    name: 'asignarRecepcionGlobal', params: idParam, permissions: ACCESOS,
+    schema: z.strictObject({active: z.boolean(), reason: z.string().trim().min(1).max(500)}),
+    receipt: receiptFrom({operation_id: uuid, user_id: uuid, context_id: uuid.nullable(), active: z.boolean(), changed: z.boolean()}),
+    execute: async ({client: c, auth, key, params, body}) => {
+      const row = (await controlada(() => c.query(
+        'SELECT context_id,changed,active FROM admin_set_global_reception($1,$2,$3,$4,$5)',
+        [auth.user_id,key,params.id,body.active,body.reason]))).rows[0];
+      return {status: 200, result: {operation_id: key, user_id: params.id, ...row}};
     },
   });
 
@@ -289,7 +309,10 @@ export async function registrar({app, pool, config}) {
 
   comandoConCodigo('/api/v1/configuracion/invitaciones', {
     name: 'invitarUsuario',
-    schema: z.strictObject({email: z.string().trim().max(255).regex(EMAIL), display_name: shortText(160), role_ids: z.array(uuid).max(20).optional().default([])})
+    schema: z.strictObject({email: z.string().trim().max(255).regex(EMAIL), display_name: shortText(160), role_ids: z.array(uuid).max(20).optional().default([]),
+      portal: z.strictObject({customer_id: uuid, kind: z.enum(['clinic_admin','clinic_dentist','clinic_staff','independent_dentist']),
+        dentist_id: uuid.nullable().default(null), dentist_ids: z.array(uuid).max(100).default([]), branch_ids: z.array(uuid).max(100).default([]),
+        dentist_restricted: z.boolean().default(false), branch_restricted: z.boolean().default(false), reason: shortText(500)}).nullable().optional().default(null)})
       .refine(v => unicos(v.role_ids), 'roles repetidos'),
     execute: async ({client: c, auth, key, body, huella}) => {
       // Política de acceso del laboratorio (configuración versionada): sin versión vigente no se invita.
@@ -306,6 +329,12 @@ export async function registrar({app, pool, config}) {
       await guarded({user_invitations_pending_email: [409, 'INVITACION_DUPLICADA', 'ya hay una invitación pendiente para ese correo'], ...DB},
         () => c.query('INSERT INTO user_invitations(laboratory_id,id,email,display_name,proposed_role_ids,invited_by,operation_id) VALUES($1,$2,$3,$4,$5,$6,$7)',
           [lab, id, body.email, body.display_name, body.role_ids, auth.user_id, key]));
+      if (body.portal) {
+        if (body.role_ids.length) fail(403, 'PERMISO_PROTEGIDO', 'una cuenta del portal no recibe roles internos');
+        const p = body.portal;
+        await controlada(() => c.query('SELECT capture_prepare_portal_invitation($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)',
+          [auth.user_id,key,id,randomUUID(),p.customer_id,p.kind,p.dentist_id,p.dentist_ids,p.branch_ids,p.dentist_restricted,p.branch_restricted,p.reason]));
+      }
       await audit(c, config, {actor: auth.user_id, operation: key, module: 'configuracion', entity: 'invitacion', entityId: id, action: 'usuario_invitado',
         data: {roles_propuestos: String(body.role_ids.length)}});
       const vence = await emitirCodigo(c, auth, key, id, huella);
@@ -529,25 +558,27 @@ export async function registrar({app, pool, config}) {
     const counts = Object.fromEntries((await c.query(`SELECT catalog_key,count(*) FILTER (WHERE active)::text AS activos,count(*)::text AS total FROM tech_catalog_items
       WHERE laboratory_id=$1 GROUP BY catalog_key`, [lab])).rows.map(r => [r.catalog_key, r]));
     return {items: visibles.map(([clave, d]) => ({clave, titulo: d.titulo, activos: counts[clave]?.activos ?? '0', total: counts[clave]?.total ?? '0',
-      puede_editar: puede(auth, d.escribir)}))};
+      puede_editar: puede(auth, d.escribir), code_interno: d.codeInterno===true}))};
   });
 
   read('/api/v1/configuracion/catalogos/:clave', null, async (c, req, auth) => {
     const {clave} = parse(claveParam, req.params);
     const def = catalogo(auth, clave, 'leer');
     const q = parse(z.strictObject({inactivos: z.enum(['0', '1']).optional().default('1')}), req.query ?? {});
-    const items = (await c.query(`SELECT id,code,label,description,ordinal,active,revision::text AS revision FROM tech_catalog_items
+    const items = (await c.query(`SELECT id,code,label,description,ordinal,attributes,active,revision::text AS revision FROM tech_catalog_items
       WHERE laboratory_id=$1 AND catalog_key=$2 AND ($3::boolean OR active) ORDER BY ordinal,code`, [lab, clave, q.inactivos === '1'])).rows;
-    return {clave, titulo: def.titulo, items, puede_editar: puede(auth, def.escribir)};
+    return {clave, titulo: def.titulo, items, puede_editar: puede(auth, def.escribir), code_interno:def.codeInterno===true};
   });
 
   const catalogoCampos = {label: shortText(160), description: nulo(1000), ordinal: z.number().int().min(0).max(100000).optional()};
   command('/api/v1/configuracion/catalogos/:clave', {
     name: 'guardarElementoCatalogo', params: claveParam, permissions: null,
     authorize: async ({auth, params}) => {catalogo(auth, params.clave, 'escribir');},
-    schema: z.strictObject({code: z.string().trim().regex(/^[a-z0-9][a-z0-9_.-]{0,39}$/), ...catalogoCampos}),
+    schema: z.strictObject({code: z.string().trim().regex(/^[a-z0-9][a-z0-9_.-]{0,39}$/).optional(), attributes:z.record(z.string(),z.unknown()).optional(), ...catalogoCampos}),
     receipt: receiptFrom({operation_id: z.string(), item_id: z.string(), revision: z.string()}),
     execute: async ({client: c, auth, key, params, body}) => {
+      if(CAPTURA_CATALOGOS[params.clave])return guardarCatalogoCaptura(c,config,{auth,key,clave:params.clave,body});
+      if(!body.code||body.attributes!==undefined)throw new ApiError(400,'DATOS_INVALIDOS');
       const ordinal = body.ordinal ?? (await c.query('SELECT coalesce(max(ordinal),0)+10 AS n FROM tech_catalog_items WHERE laboratory_id=$1 AND catalog_key=$2', [lab, params.clave])).rows[0].n;
       const id = randomUUID();
       await guarded(DB, () => c.query('INSERT INTO tech_catalog_items(laboratory_id,id,catalog_key,code,label,description,ordinal) VALUES($1,$2,$3,$4,$5,$6,$7)',
@@ -561,9 +592,11 @@ export async function registrar({app, pool, config}) {
   command('/api/v1/configuracion/catalogos/:clave/:id', {
     name: 'guardarElementoCatalogo', params: claveParam.extend({id: uuid}), permissions: null,
     authorize: async ({auth, params}) => {catalogo(auth, params.clave, 'escribir');},
-    schema: z.strictObject({expected_revision: revision, ...catalogoCampos, active: z.boolean()}),
+    schema: z.strictObject({expected_revision: revision, ...catalogoCampos, attributes:z.record(z.string(),z.unknown()).optional(), active: z.boolean()}),
     receipt: receiptFrom({operation_id: z.string(), item_id: z.string(), revision: z.string()}),
     execute: async ({client: c, auth, key, params, body}) => {
+      if(CAPTURA_CATALOGOS[params.clave])return guardarCatalogoCaptura(c,config,{auth,key,clave:params.clave,id:params.id,body});
+      if(body.attributes!==undefined)throw new ApiError(400,'DATOS_INVALIDOS');
       const cur = (await c.query(`SELECT code,label,description,ordinal,active,revision::text AS revision FROM tech_catalog_items
         WHERE laboratory_id=$1 AND catalog_key=$2 AND id=$3 FOR UPDATE`, [lab, params.clave, params.id])).rows[0];
       if (!cur) fail(404, 'NO_ENCONTRADO');
@@ -663,6 +696,24 @@ export async function registrar({app, pool, config}) {
       FROM customer_segments s LEFT JOIN price_lists pl ON (pl.laboratory_id,pl.id)=(s.laboratory_id,s.price_list_id)
       WHERE s.laboratory_id=$1 ORDER BY s.active DESC,s.name`, [lab])).rows;
     const listas = (await c.query('SELECT id,code,name,is_default,active FROM price_lists WHERE laboratory_id=$1 ORDER BY is_default DESC,name', [lab])).rows;
+    // R-101: clientes que perderían el segmento al darlo de baja (el segmento aplicado es el del cliente responsable).
+    const afectados = (await c.query(`SELECT cp.segment_id,cu.display_name FROM customer_profiles cp JOIN customers cu ON (cu.laboratory_id,cu.id)=(cp.laboratory_id,cp.customer_id)
+      WHERE cp.laboratory_id=$1 AND cp.segment_id IS NOT NULL ORDER BY cu.display_name`, [lab])).rows;
+    // R-97: excepción = precio propio en la lista del segmento; si la lista predeterminada baja por debajo, queda por revisar.
+    const excepciones = (await c.query(`SELECT s.id AS segment_id,v.display_name,e.price::text AS excepcion,d.price::text AS lista,(d.price<e.price) AS por_revisar
+      FROM customer_segments s
+      JOIN price_list_items e ON (e.laboratory_id,e.price_list_id)=(s.laboratory_id,s.price_list_id) AND e.retired_at IS NULL
+      JOIN catalog_items i ON (i.laboratory_id,i.id)=(e.laboratory_id,e.catalog_item_id)
+      JOIN catalog_item_versions v ON (v.laboratory_id,v.item_id,v.version)=(i.laboratory_id,i.id,i.current_version)
+      LEFT JOIN price_lists dl ON dl.laboratory_id=s.laboratory_id AND dl.is_default AND dl.active
+      LEFT JOIN price_list_items d ON (d.laboratory_id,d.price_list_id,d.catalog_item_id,d.price_key)=(e.laboratory_id,dl.id,e.catalog_item_id,e.price_key) AND d.retired_at IS NULL
+      WHERE s.laboratory_id=$1 AND s.price_list_id IS NOT NULL AND (s.price_list_id<>dl.id OR dl.id IS NULL) ORDER BY v.display_name`, [lab])).rows;
+    for (const s of items) {
+      s.clientes_afectados = afectados.filter(a => a.segment_id === s.id).map(a => a.display_name);
+      const ex = excepciones.filter(e => e.segment_id === s.id);
+      s.excepciones = ex.length;
+      s.excepciones_por_revisar = ex.filter(e => e.por_revisar).map(e => ({concepto: e.display_name, excepcion: e.excepcion, lista: e.lista}));
+    }
     return {items, listas, puede_gestionar: puede(auth, GESTIONAR)};
   });
 
@@ -772,11 +823,13 @@ export async function registrar({app, pool, config}) {
   // Matriz de precios (variante de catálogo × lista). Importes: solo con economía.
   read('/api/v1/configuracion/precios', ECONOMIA, async (c, req, auth) => {
     const listas = (await c.query('SELECT id,code,name,is_default,active,revision::text AS revision FROM price_lists WHERE laboratory_id=$1 ORDER BY is_default DESC,active DESC,name', [lab])).rows;
-    const variantes = (await c.query(`SELECT i.id AS catalog_item_id,v.display_name,i.category,v.unit,v.enabled
+    const variantes = (await c.query(`SELECT i.id AS catalog_item_id,v.display_name,i.category,v.unit,v.enabled,
+        r.id IS NOT NULL AS por_revisar,r.from_unit AS por_revisar_de,r.to_unit AS por_revisar_a
       FROM catalog_items i JOIN catalog_item_versions v ON (v.laboratory_id,v.item_id,v.version)=(i.laboratory_id,i.id,i.current_version)
+      LEFT JOIN catalog_price_reviews r ON (r.laboratory_id,r.item_id)=(i.laboratory_id,i.id) AND r.resolved_at IS NULL
       WHERE i.laboratory_id=$1 ORDER BY i.category,v.display_name`, [lab])).rows;
     const precios = (await c.query(`SELECT price_list_id,catalog_item_id,price::text AS price,revision::text AS revision,retire_reason,${isoText('retired_at')} AS retired_at
-      FROM price_list_items WHERE laboratory_id=$1`, [lab])).rows;
+      FROM price_list_items WHERE laboratory_id=$1 AND price_key='unico'`, [lab])).rows;
     // Un precio retirado (037) no cotiza: va aparte, con su motivo y la revisión con la que se vuelve a capturar.
     const porVariante = new Map(variantes.map(v => [v.catalog_item_id, {...v, precios: {}, retirados: {}}]));
     for (const p of precios) {
@@ -806,7 +859,7 @@ export async function registrar({app, pool, config}) {
         if (!lista) fail(422, 'REFERENCIA_INEXISTENTE', 'la lista de precios no existe');
         if (!lista.active) fail(409, 'LISTA_INACTIVA', `la lista ${lista.code} está dada de baja`);
         const cur = (await c.query(`SELECT price::text AS price,revision::text AS revision,(retired_at IS NOT NULL) AS retirado FROM price_list_items
-          WHERE laboratory_id=$1 AND price_list_id=$2 AND catalog_item_id=$3 FOR UPDATE`, [lab, x.price_list_id, x.catalog_item_id])).rows[0];
+          WHERE laboratory_id=$1 AND price_list_id=$2 AND catalog_item_id=$3 AND price_key='unico' FOR UPDATE`, [lab, x.price_list_id, x.catalog_item_id])).rows[0];
         const actual = cur?.revision ?? '0';
         if (actual !== x.expected_revision) fail(409, 'REVISION_CAMBIO', `un precio de la lista ${lista.code} cambió (revisión vigente ${actual}); recargue`);
         let changed;
@@ -817,9 +870,11 @@ export async function registrar({app, pool, config}) {
         } else {
           // Capturar un precio retirado lo reactiva (como volver a agregarlo), aunque el importe sea el mismo.
           changed = (await c.query(`UPDATE price_list_items SET price=$4::numeric,retired_at=NULL,retired_by=NULL,retire_reason=NULL,retire_operation_id=NULL,
-            revision=revision+1 WHERE laboratory_id=$1 AND price_list_id=$2 AND catalog_item_id=$3 AND (price IS DISTINCT FROM $4::numeric OR retired_at IS NOT NULL)`,
+            revision=revision+1 WHERE laboratory_id=$1 AND price_list_id=$2 AND catalog_item_id=$3 AND price_key='unico' AND (price IS DISTINCT FROM $4::numeric OR retired_at IS NOT NULL)`,
           [lab, x.price_list_id, x.catalog_item_id, x.price])).rowCount === 1;
         }
+        // R-91: capturar o confirmar un precio del concepto resuelve su marca «por revisar».
+        await c.query('UPDATE catalog_price_reviews SET resolved_at=clock_timestamp() WHERE laboratory_id=$1 AND item_id=$2 AND resolved_at IS NULL', [lab, x.catalog_item_id]);
         if (!changed) continue;
         aplicados += 1;
         await audit(c, config, {actor: auth.user_id, operation: key, module: 'configuracion', entity: 'lista_precios', entityId: x.price_list_id,
@@ -890,12 +945,12 @@ export async function registrar({app, pool, config}) {
         if (!lista) fail(422, 'REFERENCIA_INEXISTENTE', 'la lista de precios no existe');
         if (!lista.active) fail(409, 'LISTA_INACTIVA', `la lista ${lista.code} está dada de baja`);
         const cur = (await c.query(`SELECT price::text AS price,revision::text AS revision,(retired_at IS NOT NULL) AS retirado FROM price_list_items
-          WHERE laboratory_id=$1 AND price_list_id=$2 AND catalog_item_id=$3 FOR UPDATE`, [lab, x.price_list_id, x.catalog_item_id])).rows[0];
+          WHERE laboratory_id=$1 AND price_list_id=$2 AND catalog_item_id=$3 AND price_key='unico' FOR UPDATE`, [lab, x.price_list_id, x.catalog_item_id])).rows[0];
         if (!cur) fail(404, 'NO_ENCONTRADO', `la variante no tiene precio en la lista ${lista.code}`);
         if (cur.revision !== x.expected_revision) fail(409, 'REVISION_CAMBIO', `un precio de la lista ${lista.code} cambió (revisión vigente ${cur.revision}); recargue`);
         if (cur.retirado) fail(409, 'PRECIO_RETIRADO', `el precio ya está retirado de la lista ${lista.code}`);
         await c.query(`UPDATE price_list_items SET retired_at=clock_timestamp(),retired_by=$4,retire_reason=$5,retire_operation_id=$6,revision=revision+1
-          WHERE laboratory_id=$1 AND price_list_id=$2 AND catalog_item_id=$3`, [lab, x.price_list_id, x.catalog_item_id, auth.user_id, body.reason, key]);
+          WHERE laboratory_id=$1 AND price_list_id=$2 AND catalog_item_id=$3 AND price_key='unico'`, [lab, x.price_list_id, x.catalog_item_id, auth.user_id, body.reason, key]);
         await audit(c, config, {actor: auth.user_id, operation: key, module: 'configuracion', entity: 'lista_precios', entityId: x.price_list_id,
           action: 'precio_retirado', data: {lista: lista.code, catalog_item_id: x.catalog_item_id, antes: cur.price, motivo: body.reason}});
       }

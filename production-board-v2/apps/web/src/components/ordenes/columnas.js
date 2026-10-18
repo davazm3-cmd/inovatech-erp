@@ -1,5 +1,5 @@
 // AUD-125 (David, 2026-10-08): columnas de la tabla de Órdenes en laptops. Debajo de 1440 px siempre se ven Folio, Trabajo,
-// Clínica, Estado, Compromiso e Ingreso, y Cobranza para quien ve la economía (DEC-5); las demás se ocultan y el botón «Columnas»
+// Clínica, Estado, Fecha compromiso e Ingreso, y Cobranza para quien ve la economía (DEC-5); las demás se ocultan y el botón «Columnas»
 // las muestra. La elección se recuerda por persona (en su navegador). A 1440 px o más se ven todas, como antes.
 // El corte es solo CSS (`min-[1440px]:`): sin escuchar el tamaño de la ventana ni volver a dibujar.
 
@@ -13,7 +13,7 @@ export const COLUMNAS_ORDENES = [
   { id: 'clinica', label: 'Clínica' },
   { id: 'tipo', label: 'Tipo' },
   { id: 'estado', label: 'Estado general' },
-  { id: 'compromiso', label: 'Compromiso' },
+  { id: 'compromiso', label: 'Fecha compromiso' },
   { id: 'cobranza', label: 'Cobranza', economia: true },
   { id: 'materiales', label: 'Materiales' },
   { id: 'monto', label: 'Monto', economia: true },

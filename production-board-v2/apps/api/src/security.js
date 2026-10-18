@@ -57,7 +57,8 @@ export async function authFor(c, config, token, lock=false) {
   if(retenidos.length) grants=grants.filter(g=>!PERMISOS_SEGUNDO_FACTOR.includes(g.permission));
  }
  const links=(await c.query(`SELECT dentist_id FROM user_dentist_links WHERE laboratory_id=$1 AND user_id=$2 ${lock?'FOR SHARE':''}`,args)).rows.map(r=>r.dentist_id);
- return {...session,grants,links,permisos_retenidos:retenidos};
+ return {...session,grants,links,permisos_retenidos:retenidos,
+  portal_economia_bloqueada:!session.second_factor&&politicaSegundoFactor(config).exigir};
 }
 // Refresco de la inactividad de una sesión (gancho onRequest): en UNA sentencia valida la sesión con la misma condición que
 // authFor y solo entonces mueve last_seen_at; sin sesión vigente, 401. Antes el gancho llamaba a authFor por el pool (cinco

@@ -1,0 +1,2 @@
+export const MIGRACION='146_captura_exocad.sql';
+export const PRIVILEGIOS={table:{catalog_exocad_versions:['SELECT','INSERT'],order_exports:['SELECT','INSERT'],order_export_works:['SELECT','INSERT']},guardedBy:{catalog_exocad_versions:[['guard_catalog_exocad','guard_catalog_exocad']],order_exports:[['guard_order_export','guard_order_export']],order_export_works:[['guard_order_export_work','guard_order_export_work']]}};

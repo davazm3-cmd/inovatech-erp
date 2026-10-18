@@ -1,0 +1,46 @@
+import test,{before,after} from 'node:test';
+import assert from 'node:assert/strict';
+import {config,owner,nuevaApp,cliente,sesion} from './helpers.js';
+import {prepararContextoSondas,conceptoSonda,definicionSonda,lineaSonda,trabajoSonda,cuerpoSonda,crearSonda} from './captura-paridad-clinica-builder.mjs';
+// CA-064 / R-64: una guarda con todos sus campos admitidos sobrevive crear -> leer -> editar -> releer sin perder ni inventar campos.
+const CAMPOS=['grosor','esquema_oclusal','borde','ganchos','color','nivel_proteccion','espacio_interoclusal'];
+const tecnico=(catalog_key,other)=>({catalog_key,code:'otro',other});
+const inicial={grosor:'2.5',esquema_oclusal:tecnico('guarda_esquemas','Esquema SINTÉTICO'),borde:tecnico('guarda_bordes','Borde SINTÉTICO'),ganchos:tecnico('guarda_ganchos','Ganchos SINTÉTICOS'),color:tecnico('colores','Color SINTÉTICO'),nivel_proteccion:tecnico('guarda_niveles','Nivel SINTÉTICO'),espacio_interoclusal:'Nota interoclusal SINTÉTICA'};
+const editado={...inicial,grosor:'3.0',borde:tecnico('guarda_bordes','Borde SINTÉTICO editado'),espacio_interoclusal:'Nota interoclusal SINTÉTICA editada'};
+let app,http,admin,env,item;
+before(async()=>{app=await nuevaApp({dispatcher:false});http=cliente(app);admin=await sesion('admin');env=await prepararContextoSondas(http,admin);
+ item=await conceptoSonda(env,definicionSonda({category:'guardas',display_name:'Guarda completa SINTÉTICA CA-064',charge_unit:'arcada',material_mode:'incluye_material',restoration_kind:'no_aplica',allowed_arches:['superior','inferior'],double_arch:false,coverages:['completa','parcial_anterior','parcial_posterior'],roles:[],clinical_fields:[...CAMPOS]}));});
+after(async()=>{await app?.close();await owner.end();});
+const lineaDe=(w)=>w.lines[0];
+const comparar=(linea,esperado,arch,coverage)=>{assert.equal(linea.arch,arch);assert.equal(linea.coverage,coverage);assert.deepEqual(Object.keys(linea.clinical_data).sort(),[...CAMPOS].sort(),'ni faltan ni sobran campos clínicos');for(const k of CAMPOS)assert.deepEqual(linea.clinical_data[k],esperado[k],`campo ${k}`);};
+test('CA-064 API: guarda con todos sus campos admitidos: crear, leer, editar, releer y comparar campo por campo',async()=>{
+ const work=trabajoSonda(item,lineaSonda(item,{arch:'superior',coverage:'completa',clinical_data:inicial}));
+ work.description='Descripción SINTÉTICA CA-064';work.instructions='Instrucciones SINTÉTICAS CA-064';
+ const body=cuerpoSonda(env,[work]);
+ const created=await crearSonda(env,body);
+ const dto1=await env.dto(created.order_id),w1=dto1.works[0];
+ assert.equal(w1.category,'guardas');assert.equal(w1.description,work.description);assert.equal(w1.instructions,work.instructions);
+ comparar(lineaDe(w1),inicial,'superior','completa');
+ const filaBd=(await owner.query('SELECT clinical_data FROM work_lines WHERE laboratory_id=$1 AND order_id=$2',[config.labId,created.order_id])).rows;
+ assert.equal(filaBd.length,1);assert.deepEqual(filaBd[0].clinical_data,inicial,'la base guarda exactamente lo enviado');
+ const lineaEdit={...lineaSonda(item,{arch:'inferior',coverage:'parcial_posterior',clinical_data:editado}),line_key:lineaDe(w1).line_key};
+ const edit={...body,expected_revision:dto1.revision,reason:'Edición SINTÉTICA CA-064',works:[{...work,work_id:w1.work_id,description:'Descripción editada SINTÉTICA',lines:[lineaEdit]}]};
+ const r=await env.post(`/api/v1/captura/ordenes/${created.order_id}`,edit);assert.equal(r.status,200,JSON.stringify(r.body));
+ const dto2=await env.dto(created.order_id),w2=dto2.works[0];
+ assert.equal(w2.description,'Descripción editada SINTÉTICA');assert.equal(w2.instructions,work.instructions);assert.equal(w2.category,'guardas');
+ comparar(lineaDe(w2),editado,'inferior','parcial_posterior');
+ assert.equal(w2.catalog_item_id,w1.catalog_item_id);
+ const hoja=await http.raw(admin,{url:`/api/v1/captura/ordenes/${created.order_id}/hoja-produccion`,headers:{'x-order-context':env.context}});
+ assert.equal(hoja.status,200,JSON.stringify(hoja.body));
+ const texto=JSON.stringify(hoja.body.works[0].lines[0]);
+ for(const frag of ['Esquema SINTÉTICO','Borde SINTÉTICO editado','Ganchos SINTÉTICOS','Color SINTÉTICO','Nivel SINTÉTICO','Nota interoclusal SINTÉTICA editada','3.0'])assert.ok(texto.includes(frag),`la hoja de producción muestra «${frag}»`);
+});
+test('CA-064 API: un campo clínico no declarado por el concepto se rechaza igual en alta y en edición',async()=>{
+ const poco=await conceptoSonda(env,definicionSonda({category:'guardas',display_name:'Guarda mínima SINTÉTICA CA-064',charge_unit:'arcada',material_mode:'incluye_material',restoration_kind:'no_aplica',allowed_arches:['superior'],double_arch:false,coverages:['completa'],roles:[],clinical_fields:['borde']}));
+ const mal=cuerpoSonda(env,[trabajoSonda(poco,lineaSonda(poco,{arch:'superior',coverage:'completa',clinical_data:{borde:tecnico('guarda_bordes','x'),grosor:'2.5'}}))]);
+ const a=await env.post('/api/v1/captura/ordenes',mal);assert.ok(a.status>=400&&a.status<500,JSON.stringify(a.body));
+ const ok=cuerpoSonda(env,[trabajoSonda(poco,lineaSonda(poco,{arch:'superior',coverage:'completa',clinical_data:{borde:tecnico('guarda_bordes','x')}}))]);
+ const c=await crearSonda(env,ok),d=await env.dto(c.order_id);
+ const e=await env.post(`/api/v1/captura/ordenes/${c.order_id}`,{...mal,expected_revision:d.revision,reason:'Intento SINTÉTICO',works:[{...mal.works[0],work_id:d.works[0].work_id}]});
+ assert.equal(e.status,a.status,JSON.stringify(e.body));
+});

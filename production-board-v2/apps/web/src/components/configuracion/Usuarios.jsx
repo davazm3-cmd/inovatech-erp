@@ -13,6 +13,7 @@ import {
 } from './shared';
 import { etiquetaPermiso, moduloPermiso } from './estructura';
 import { origenDosLados, personasConDosLados, textoOrigen } from './conteosDosLados';
+import PortalUsuarios from './PortalUsuarios';
 
 const EMAIL = /^[^@\s]{1,64}@[^@\s]{1,190}$/;
 
@@ -304,6 +305,8 @@ export function UsuariosView() {
   useRecargaAlCambiar(() => { roles.reload(); invitaciones.reload(); });
   const [dlgRoles, setDlgRoles] = useState(null);
   const [dlgEstado, setDlgEstado] = useState(null);
+  const [dlgRecepcion, setDlgRecepcion] = useState(null);
+  const [motivoRecepcion, setMotivoRecepcion] = useState('');
   const [dlgInvitar, setDlgInvitar] = useState(false);
   const [ocupado, setOcupado] = useState(false);
   const [version, setVersion] = useState(0);
@@ -325,6 +328,19 @@ export function UsuariosView() {
       lista.recargar();
       roles.reload();
     } catch (e) { toast.error(mensajeError(e)); } finally { setOcupado(false); }
+  };
+
+  const cambiarRecepcion = async () => {
+    if (!dlgRecepcion || !motivoRecepcion.trim()) return;
+    setOcupado(true);
+    try {
+      const active = dlgRecepcion.recepcion_global?.active !== true;
+      const result = await enviarComando(`/configuracion/usuarios/${dlgRecepcion.id}/recepcion-global`,
+        {active, reason: motivoRecepcion.trim()});
+      toast.success(active ? 'Recepción global asignada' : 'Recepción global retirada',
+        {description: result.changed ? dlgRecepcion.display_name : 'El estado ya estaba actualizado.'});
+      setDlgRecepcion(null); setMotivoRecepcion(''); avisarCambio(); lista.recargar();
+    } catch (error) {toast.error(mensajeError(error));} finally {setOcupado(false);}
   };
 
   if (lista.error && !lista.items.length) {
@@ -374,6 +390,9 @@ export function UsuariosView() {
               <span className="text-foreground/80">
                 {r.roles.length ? r.roles.map((x) => x.label).join(', ') : 'Sin rol'}
                 {r.administra_accesos && <span className="ml-1 inline-flex items-center gap-0.5 text-[10px] text-amber-700"><Lock className="h-2.5 w-2.5" /> administra accesos</span>}
+                {r.recepcion_global && <span className="block text-[10px] text-muted-foreground">
+                  Recepción global: {r.recepcion_global.active ? 'activa' : 'retirada'}
+                </span>}
                 {dosLados.has(r.id) && (
                   <span className="mt-0.5 flex items-start gap-1 text-[10px] text-amber-700" data-testid="conteos-dos-lados" title={`${textoOrigen(dosLados.get(r.id))}. ${DOS_LADOS}`}>
                     <AlertTriangle className="mt-px h-2.5 w-2.5 shrink-0" /> Reúne política de conteos y ajustar inventario
@@ -389,6 +408,10 @@ export function UsuariosView() {
               return (
                 <RowMenu label={`Acciones de ${r.display_name}`} acciones={[
                   { label: 'Gestionar roles…', disabled: Boolean(motivo) || !roles.data, title: motivo, onSelect: () => setDlgRoles(r) },
+                  { label: r.recepcion_global?.active ? 'Retirar recepción global…' : 'Asignar recepción global…',
+                    disabled: Boolean(motivo) || (!r.active && !r.recepcion_global?.active),
+                    title: motivo || (!r.active && !r.recepcion_global?.active ? 'Reactive primero al usuario' : undefined),
+                    onSelect: () => {setMotivoRecepcion('');setDlgRecepcion(r);} },
                   r.active
                     ? { label: 'Suspender acceso', destructive: true, disabled: Boolean(motivo) || r.administra_accesos, title: motivo || (r.administra_accesos ? 'Un administrador de accesos solo lo suspende el propietario' : undefined), onSelect: () => setDlgEstado(r) }
                     : { label: 'Reactivar acceso', disabled: Boolean(motivo), title: motivo, onSelect: () => setDlgEstado(r) },
@@ -404,6 +427,7 @@ export function UsuariosView() {
         </div>
       )}
       <Invitaciones puedeGestionar={puede} version={version} />
+      {puede && <PortalUsuarios />}
       {dlgRoles && roles.data && (
         <RolesUsuarioDialog usuario={dlgRoles} roles={roles.data.items} directos={roles.data.directos ?? []} onClose={() => setDlgRoles(null)}
           onDone={() => { setDlgRoles(null); lista.recargar(); roles.reload(); }} />
@@ -411,6 +435,27 @@ export function UsuariosView() {
       {dlgInvitar && roles.data && (
         <InvitarDialog roles={roles.data.items} onClose={() => setDlgInvitar(false)} onDone={() => { setVersion((v) => v + 1); invitaciones.reload(); }} />
       )}
+      <Dialog open={Boolean(dlgRecepcion)} onOpenChange={(open) => {if (!open && !ocupado) setDlgRecepcion(null);}}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>{dlgRecepcion?.recepcion_global?.active ? 'Retirar recepción global' : 'Asignar recepción global'}</DialogTitle>
+            <DialogDescription>
+              {dlgRecepcion?.display_name} podrá capturar para cualquier cliente activo solo si también tiene el permiso de crear órdenes.
+              Cada alta requiere elegir y validar al cliente y al dentista.
+            </DialogDescription>
+          </DialogHeader>
+          <Campo label="Motivo" htmlFor="motivo-recepcion-global">
+            <Input id="motivo-recepcion-global" value={motivoRecepcion} maxLength={500}
+              onChange={(event) => setMotivoRecepcion(event.target.value)} disabled={ocupado} />
+          </Campo>
+          <DialogFooter>
+            <Button variant="ghost" onClick={() => setDlgRecepcion(null)} disabled={ocupado}>Cancelar</Button>
+            <Button onClick={cambiarRecepcion} disabled={ocupado || !motivoRecepcion.trim()}>
+              {ocupado ? 'Aplicando…' : dlgRecepcion?.recepcion_global?.active ? 'Retirar' : 'Asignar'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
       <Confirmar
         abierto={Boolean(dlgEstado)}
         titulo={dlgEstado?.active ? 'Suspender acceso' : 'Reactivar acceso'}

@@ -159,8 +159,8 @@ async function devueltaParaCorregir(variant, paciente, {previoAD1 = false} = {})
 }
 // Recepción corrige la cantidad del trabajo: versión nueva del trabajo y demanda nueva (sin procesar).
 async function corregirCantidad(o, quantity) {
-  const ctx = (await owner.query(`SELECT oc.id AS context_id,oc.customer_id FROM order_contexts oc JOIN customer_profiles cp ON (cp.laboratory_id,cp.customer_id)=(oc.laboratory_id,oc.customer_id)
-    WHERE oc.laboratory_id=$1 AND oc.user_id=$2 AND oc.kind='lab_staff' AND cp.code='CLN-001'`, [lab, S.recepcion.user])).rows[0];
+  const ctx = (await owner.query(`SELECT oc.id AS context_id,cp.customer_id FROM order_contexts oc JOIN customer_profiles cp ON cp.laboratory_id=oc.laboratory_id
+    WHERE oc.laboratory_id=$1 AND oc.user_id=$2 AND oc.kind='lab_staff' AND oc.capture_duty='reception' AND oc.customer_id IS NULL AND cp.code='CLN-001'`, [lab, S.recepcion.user])).rows[0];
   const it = (await owner.query(`SELECT i.id,i.category,i.current_version::text AS version,v.unit,v.details_schema_version FROM catalog_items i
     JOIN catalog_item_versions v ON (v.laboratory_id,v.item_id,v.version)=(i.laboratory_id,i.id,i.current_version) WHERE i.laboratory_id=$1 AND v.display_name=$2`,
   [lab, o.variant])).rows[0];
@@ -741,8 +741,8 @@ test('corrección después de una aceptación confirmada: la administrativa la c
     return {...o, difId: r.body.difference_id};
   };
   const abiertas = async o => (await reservasDe(o, PORC)).filter(x => ['reservada', 'faltante'].includes(x.status)).map(x => x.quantity);
-  const contexto = async () => (await owner.query(`SELECT oc.id AS context_id,oc.customer_id FROM order_contexts oc JOIN customer_profiles cp ON (cp.laboratory_id,cp.customer_id)=(oc.laboratory_id,oc.customer_id)
-    WHERE oc.laboratory_id=$1 AND oc.user_id=$2 AND oc.kind='lab_staff' AND cp.code='CLN-001'`, [lab, S.recepcion.user])).rows[0];
+  const contexto = async () => (await owner.query(`SELECT oc.id AS context_id,cp.customer_id FROM order_contexts oc JOIN customer_profiles cp ON cp.laboratory_id=oc.laboratory_id
+    WHERE oc.laboratory_id=$1 AND oc.user_id=$2 AND oc.kind='lab_staff' AND oc.capture_duty='reception' AND oc.customer_id IS NULL AND cp.code='CLN-001'`, [lab, S.recepcion.user])).rows[0];
   const parche = async (o, cambio) => {
     const ctx = await contexto();
     const d = (await http.get(S.coordinador, `/api/v1/tablero/ordenes/${o.orderId}`)).body;
@@ -825,8 +825,8 @@ test('D26 (opción 1, decidida por David el 2026-10-04): corregir solo la descri
   let r = await aceptar(S.coordinador, o, PORC, {cause: 'no_necesario', reason: 'No se requiere opaco (prueba D26)', expected_pending: '2'});
   r = await revisar(S.calidad, r.body.difference_id, {result: 'confirmada', note: 'Verificado (prueba D26)'});
   assert.deepEqual([r.status, r.body.status], [200, 'aceptada'], JSON.stringify(r.body));
-  const ctx = (await owner.query(`SELECT oc.id AS context_id,oc.customer_id FROM order_contexts oc JOIN customer_profiles cp ON (cp.laboratory_id,cp.customer_id)=(oc.laboratory_id,oc.customer_id)
-    WHERE oc.laboratory_id=$1 AND oc.user_id=$2 AND oc.kind='lab_staff' AND cp.code='CLN-001'`, [lab, S.recepcion.user])).rows[0];
+  const ctx = (await owner.query(`SELECT oc.id AS context_id,cp.customer_id FROM order_contexts oc JOIN customer_profiles cp ON cp.laboratory_id=oc.laboratory_id
+    WHERE oc.laboratory_id=$1 AND oc.user_id=$2 AND oc.kind='lab_staff' AND oc.capture_duty='reception' AND oc.customer_id IS NULL AND cp.code='CLN-001'`, [lab, S.recepcion.user])).rows[0];
   // AUD-06 (David, 2026-10-06): devueltaParaCorregir ya la devolvió; una orden devuelta no se devuelve otra vez (409 TRANSICION_INVALIDA).
   let d;
   const it = (await owner.query(`SELECT i.id,i.category,i.current_version::text AS version,v.unit,v.details_schema_version FROM catalog_items i

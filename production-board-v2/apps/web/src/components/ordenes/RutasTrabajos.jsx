@@ -1,6 +1,7 @@
 import { Route } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { longitudTexto } from '../../../../../shared/captura-textos.mjs';
 
 // Ruta de cada trabajo al incorporar (bloque D, opción c; decisión de David del 2026-10-05; SPEC-02 §9.4). Por omisión va la
 // ruta propuesta del catálogo. Si el laboratorio declaró rutas alternas para el producto, quien revisa puede elegir una, con
@@ -14,7 +15,9 @@ const ajustada = (w, e) => Boolean(e?.route_id) && e.route_id !== w.catalog?.rou
 export function ajustesValidos(works, eleccion) {
   const ps = pendientes(works);
   if (!ps.some((w) => ajustada(w, eleccion[w.work_id]))) return true;
-  return ps.every((w) => (ajustada(w, eleccion[w.work_id]) ? eleccion[w.work_id].reason?.trim() : w.catalog?.route_id));
+  return ps.every((w) => (ajustada(w, eleccion[w.work_id])
+    ? Boolean(eleccion[w.work_id].reason?.trim()) && longitudTexto(eleccion[w.work_id].reason)<=500
+    : w.catalog?.route_id));
 }
 
 // Cuerpo `rutas` de la API. Lleva todos los trabajos pendientes con su ruta, porque la incorporación interpreta la lista como
@@ -60,10 +63,11 @@ export function RutasTrabajos({ works, eleccion, onChange }) {
             ) : (
               <span className="text-[11px] text-muted-foreground">{w.catalog ? `${w.catalog.code} · ${w.catalog.name}` : 'Sin ruta asignada'}</span>
             )}
-            {cambio && (
-              <Input value={e.reason ?? ''} maxLength={500} onChange={(ev) => onChange(w.work_id, { route_id: actual, reason: ev.target.value })}
+            {cambio && <div>
+              <Input value={e.reason ?? ''} aria-invalid={longitudTexto(e.reason)>500} onChange={(ev) => onChange(w.work_id, { route_id: actual, reason: ev.target.value })}
                 placeholder="Motivo del ajuste (obligatorio)" className="h-8 text-xs" aria-label={`Motivo del ajuste del trabajo ${w.position}`} />
-            )}
+              <small className={longitudTexto(e.reason)>500?'text-red-700':'text-muted-foreground'}>{longitudTexto(e.reason)} / 500 caracteres{longitudTexto(e.reason)>500?' · Acorte el motivo para guardar.':''}</small>
+            </div>}
           </div>
         );
       })}

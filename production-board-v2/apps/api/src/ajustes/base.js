@@ -94,7 +94,7 @@ export const AMBITOS = {
     // Límites por extensión en MiB (máximo absoluto del esquema: 60 MiB, decisión de David del 2026-10-05: escaneos de
     // hasta 60 MB; en MiB, un archivo de 60 MB cabe). Cómo se mide y a qué archivos aplica sigue en DEC-CAP-61 (SPEC de
     // captura). Antes: 30 MiB, evidencia legacy SPEC-02:130-132.
-    esquema: z.strictObject({limites_mib: z.record(z.enum(['png', 'jpg', 'jpeg', 'webp', 'pdf', 'stl', 'ply', 'dcm']), entero(1, 60)), maximo_por_entidad: entero(1, 200)})},
+    esquema: z.strictObject({limites_mib: z.partialRecord(z.enum(['png', 'jpg', 'jpeg', 'webp', 'pdf', 'stl', 'ply', 'dcm']), entero(1, 60)), maximo_por_entidad: entero(1, 200)})},
   'notificaciones.canales': {modulo: 'configuracion', titulo: 'Canales de notificación', leer: LEER, escribir: GESTIONAR,
     // Este entorno no envía correo ni push: solo se guarda la preferencia.
     esquema: z.strictObject({panel: z.boolean(), correo: z.boolean(), push: z.boolean()})},

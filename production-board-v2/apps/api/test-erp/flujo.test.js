@@ -1,19 +1,46 @@
 import {test, before, after} from 'node:test';
 import assert from 'node:assert/strict';
 import pg from 'pg';
-import {owner, sesion, nuevaApp, cliente, capturarOrden, config} from './helpers.js';
+import {owner, sesion, nuevaApp, cliente, capturarOrden, config, USERS} from './helpers.js';
 import {createDispatcher} from '../src/dispatcher.js';
+import {capturarConfiguracion, restaurarConfiguracion} from './captura-configuracion-fixture.js';
 
 // Recorrido de punta a punta del núcleo (API + PostgreSQL real): alta v2 → revisión → aprobación con cargo congelado
 // → incorporación → avance por la ruta → compuerta de Calidad → rechazo con NC → retrabajo → reinspección → entrega.
 let app, http;
 const S = {};
+let configuracionPrevia;
 before(async () => {
   app = await nuevaApp();
   http = cliente(app);
   for (const u of ['admin', 'coordinador', 'tecnico', 'calidad', 'finanzas', 'recepcion', 'logistica', 'direccion']) S[u] = await sesion(u);
+  // Esta suite comparte base con otras pruebas que configuran reglas sintéticas distintas. El recorrido legado
+  // ejercita explícitamente las reglas de la semilla: lista Premium, suspensión y aviso de tope de crédito.
+  const scopes = ['comercial.precios', 'clientes.estados', 'finanzas.credito'];
+  configuracionPrevia = await capturarConfiguracion(owner, config.labId, scopes);
+  assert.equal(configuracionPrevia.length, scopes.length, 'los tres ámbitos pertenecen a la semilla sintética');
+  for (const [scope, payload] of [
+    ['comercial.precios', {precio_por_segmento: true, redondeo: 'ninguno', mostrar_iva_incluido: false}],
+    ['clientes.estados', {
+      prospecto: {descripcion: 'Sin órdenes aún', bloquea_aprobacion: false},
+      activo: {descripcion: 'Operación normal', bloquea_aprobacion: false},
+      suspendido: {descripcion: 'Pausa temporal de servicio y facturación', bloquea_aprobacion: true},
+      inactivo: {descripcion: 'No recibe nuevas órdenes', bloquea_aprobacion: true},
+    }],
+    ['finanzas.credito', {dias_credito_default: 30, avisar_tope_credito: true, bloquear_con_vencido: false}],
+  ]) {
+    const ruta = `/api/v1/configuracion/ajustes/${scope}`;
+    const actual = await http.get(S.admin, ruta);
+    assert.equal(actual.status, 200, JSON.stringify(actual.body));
+    const guardado = await http.post(S.admin, ruta, {expected_revision: actual.body.revision,
+      payload, reason: 'Política de ejemplo SINTÉTICA para flujo de prueba'});
+    assert.equal(guardado.status, 200, JSON.stringify(guardado.body));
+  }
 });
-after(async () => {await app.close(); await owner.end();});
+after(async () => {
+  try {await restaurarConfiguracion(owner, config.labId, USERS.admin, configuracionPrevia ?? []);}
+  finally {if (app) await app.close(); await owner.end();}
+});
 
 // La app de prueba no arranca el despachador: los eventos de la orden (reservas de material) se procesan aquí de forma
 // explícita, solo los de esa orden, para que la compuerta de materiales no dependa de otro proceso sobre la misma base.

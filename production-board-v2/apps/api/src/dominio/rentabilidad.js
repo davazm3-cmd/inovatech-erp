@@ -14,7 +14,7 @@ import {movimientosIngreso, cuentaEnVentas, ordenesCanceladas, resumenCanceladas
 //    canceladas» (AUD-38; cada costo en la fecha en que se conoce, AUD-57 y AUD-70). La cancelada en producción es una fila con
 //    el costo que se conocía al cancelarse (AUD-37, AUD-70): lo que se le registra o se conoce después va como «costo posterior
 //    de órdenes canceladas en producción» en el periodo en que se conoce; además se informa aparte como «cancelada en producción»;
-//    ingreso de una UP = importe congelado de su trabajo (order_price_lines.line_amount; NULL si el importe se capturó a
+//    ingreso de una UP = importe congelado de su trabajo (order_quote_works.total; NULL si el importe se capturó a
 //    mano sin desglose). Las notas de crédito son de la orden y no se reparten entre sus UP. AUD-71 y AUD-81: lo que cobranza
 //    decide cobrar de una cancelada antes de producción es venta en la fecha de la decisión (y la reversión la resta en la suya),
 //    pero no es una fila (la orden no tiene rentabilidad): es un ajuste aparte del periodo, «cancelada · se cobra (decisión de
@@ -368,10 +368,11 @@ async function costoDeCanceladas(c, {lab, tz, desde, hasta, busqueda = null, vis
 export async function rentabilidadUnidades(c, {lab, unitIds, vis}) {
   if (!unitIds.length) return [];
   const material = vis.material, manoObra = vis.mano_obra;
-  const sql = `WITH b AS (SELECT pu.id AS k,pu.work_id,pu.order_id,pu.code,pu.status,oa.folio,pl.code AS line_code,pli.line_amount AS ingreso
+  const sql = `WITH b AS (SELECT pu.id AS k,pu.work_id,pu.order_id,pu.code,pu.status,oa.folio,pl.code AS line_code,qw.total AS ingreso
       FROM production_units pu JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(pu.laboratory_id,pu.order_id)
       JOIN production_lines pl ON (pl.laboratory_id,pl.id)=(pu.laboratory_id,pu.line_id)
-      LEFT JOIN order_price_lines pli ON (pli.laboratory_id,pli.order_id,pli.work_id)=(pu.laboratory_id,pu.order_id,pu.work_id)
+      LEFT JOIN order_quote_works qw ON (qw.laboratory_id,qw.order_id,qw.quote_revision,qw.work_id)=
+        (pu.laboratory_id,pu.order_id,coalesce(oa.frozen_quote_revision,oa.current_quote_revision),pu.work_id)
       WHERE pu.laboratory_id=$1 AND pu.id=ANY($2::uuid[])),
     ${material ? materialCte('work_id', 'SELECT work_id FROM b', '$3') : sinMaterial('$3')},
     ${manoObra ? manoObraCte('unit_id', 'SELECT k FROM b') : sinManoObra},

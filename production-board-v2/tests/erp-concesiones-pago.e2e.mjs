@@ -6,7 +6,7 @@
 // obsoleta ante un cambio concurrente; denegación en vivo de la pantalla abierta; y nada de esto toca órdenes ni clientes.
 //
 // En erp delega la cuenta de Administración (contexto lab_admin con payments.manual.delegate); Finanzas registra pagos pero
-// no delega; el destinatario es el contexto de captura de Recepción para el cliente CLN-001. Inicio de sesión real en
+// no delega; el destinatario es el contexto global de captura de Recepción. Inicio de sesión real en
 // Keycloak; los cambios se hacen desde la interfaz o con los comandos reales (nunca con SQL). Comprobación en la base.
 // MODIFICA datos: solo contra una base de PRUEBA, con el arnés aislado:
 //   node dev/erp/entorno-prueba.mjs --caso e2e_sur --web 3029 --api 3129 -- node --test --test-concurrency=1 tests/erp-concesiones-pago.e2e.mjs
@@ -34,17 +34,14 @@ const ALMACEN_PAGOS = 'innovatech.manual-payment-grant.operation';
 
 let browser;
 const contextos = [];
-let CTX_ADMIN, CTX_FIN, REC, REC2, EXTERNOS;
+let CTX_ADMIN, CTX_FIN, REC, EXTERNOS;
 before(async () => {
   browser = await chromium.launch();
   [{id: CTX_ADMIN}] = await q("SELECT id FROM order_contexts WHERE user_id=$1 AND kind='lab_admin'", [ADMIN]);
   [{id: CTX_FIN}] = await q("SELECT id FROM order_contexts WHERE user_id=$1 AND kind='lab_admin'", [FINANZAS]);
-  const recepcion = code => q(`SELECT oc.id,oc.customer_id FROM order_contexts oc JOIN customer_profiles cp ON (cp.laboratory_id,cp.customer_id)=(oc.laboratory_id,oc.customer_id)
-    WHERE oc.user_id=$1 AND oc.kind='lab_staff' AND cp.code=$2`, [RECEPCION.id, code]);
-  [REC] = await recepcion('CLN-001');
-  [REC2] = await recepcion('CLN-002');
+  [REC] = await q("SELECT id,laboratory_id FROM order_contexts WHERE user_id=$1 AND kind='lab_staff' AND capture_duty='reception' AND active", [RECEPCION.id]);
   EXTERNOS = (await q("SELECT id FROM order_contexts WHERE kind NOT IN ('lab_staff','lab_admin','technician')")).map(r => r.id);
-  assert.ok(CTX_ADMIN && CTX_FIN && REC && REC2 && EXTERNOS.length, 'la semilla erp tiene los contextos de pagos manuales');
+  assert.ok(CTX_ADMIN && CTX_FIN && REC && EXTERNOS.length, 'la semilla erp tiene los contextos de pagos manuales');
 });
 after(async () => {
   for (const c of contextos) await c.close().catch(() => {});
@@ -131,11 +128,11 @@ test('Concesión de pagos manuales en Configuración › Usuarios: confirmación
     assert.equal(lista.body.permission, PERMISO);
     assert.equal(lista.body.payment_execution, 'finanzas', 'en erp los pagos se registran en Finanzas');
     const ids = lista.body.items.map(x => x.context_id);
-    for (const id of [REC.id, REC2.id, CTX_FIN, CTX_ADMIN]) assert.ok(ids.includes(id), id);
+    for (const id of [REC.id, CTX_FIN, CTX_ADMIN]) assert.ok(ids.includes(id), id);
     assert.ok(!ids.some(id => EXTERNOS.includes(id)), 'ningún contexto de dentista o clínica');
     assert.equal(await section.locator('[data-testid^="manual-grant-"]').count(), ids.length);
     const texto = await row.innerText();
-    for (const parte of [RECEPCION.nombre, RECEPCION.id, `Contexto ${REC.id} · lab_staff`, `cliente ${REC.customer_id}`, 'Facultad: No concedida · revisión 0']) {
+    for (const parte of [RECEPCION.nombre, RECEPCION.id, `Contexto ${REC.id} · lab_staff`, `Laboratorio ${REC.laboratory_id}`, 'Facultad: No concedida · revisión 0']) {
       assert.ok(texto.includes(parte), `${parte} en «${texto}»`);
     }
     assert.equal(await concedida(REC.id), false);
@@ -159,7 +156,7 @@ test('Concesión de pagos manuales en Configuración › Usuarios: confirmación
     await row.getByRole('button', {name: 'Conceder facultad', exact: true}).click();
     await dialogo.waitFor();
     const texto = await dialogo.innerText();
-    for (const parte of [`Conceder a ${RECEPCION.nombre} (${RECEPCION.id})`, `Permiso: ${PERMISO}`, `cliente ${REC.customer_id}`, `Contexto ${REC.id} · revisión esperada 0`]) {
+    for (const parte of [`Conceder a ${RECEPCION.nombre} (${RECEPCION.id})`, `Permiso: ${PERMISO}`, `Laboratorio ${REC.laboratory_id}`, `Contexto ${REC.id} · revisión esperada 0`]) {
       assert.ok(texto.includes(parte), `${parte} en «${texto}»`);
     }
     await dialogo.getByRole('button', {name: 'Cancelar', exact: true}).click();
@@ -222,11 +219,11 @@ test('Concesión de pagos manuales en Configuración › Usuarios: confirmación
     assert.deepEqual(await q('SELECT actor_id,before_enabled,after_enabled,revision::text AS revision FROM manual_payment_grant_events WHERE operation_id=$1', [opConcesion]),
       [{actor_id: ADMIN, before_enabled: false, after_enabled: true, revision: '1'}]);
     assert.equal(await concedida(REC.id), true);
-    // Efecto real: Recepción tiene la facultad solo en el contexto del cliente concedido.
+    // Efecto real: Recepción tiene la facultad en su único contexto global.
     const rec = await login('recepcion');
     const visibles = (await leer(rec.page, '/order-contexts')).body.items;
     assert.ok(visibles.find(x => x.context_id === REC.id).permissions.includes(PERMISO));
-    assert.ok(!visibles.find(x => x.context_id === REC2.id).permissions.includes(PERMISO));
+    assert.equal(visibles.filter(x => x.context_id === REC.id).length, 1);
     assert.deepEqual(rec.errores, []);
     await rec.context.close();
   });

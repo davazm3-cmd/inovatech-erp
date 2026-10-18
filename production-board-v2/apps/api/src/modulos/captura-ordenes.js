@@ -1,0 +1,138 @@
+import {validarSolicitudCaptura} from '../dominio/captura-validacion-agregada.js';
+import{reporteClinicoReceiptShape}from'../dominio/captura-motivos-contrato.js';
+import {bloquearClaveDuplicadoCaptura,comprobarDuplicadosCaptura,rechazarDuplicadoCaptura,registrarRechazoDuplicadoCaptura} from '../dominio/captura-duplicados.js';
+import {exigirElementoCaptura} from '../dominio/captura-elementos.js';
+import {z} from 'zod';
+import {ApiError,authFor} from '../security.js';
+import {uuid,parse} from '../contracts.js';
+import {readRoute,commandRoute,receiptFrom,labToday,audit,guarded,readOnly,currentSettings,labScope} from '../comun.js';
+import {customerContext,autorizarActorCaptura,autorizarContextoClienteCaptura} from '../customer-access.js';
+import {dentroAlcancePersonal} from '../dominio/captura-actores.js';
+import {cuerpoBorradorCaptura,cuerpoEditarBorradorCaptura,cuerpoAccionBorradorCaptura,archivosDeclaradosCaptura} from '../dominio/captura-ordenes-contrato.js';
+import {guardarNuevoPedidoPortal,autoridadCostoNuevoPortal,aceptarCostoAlEnviarNuevoPortal}from '../dominio/captura-portal-cotizacion.js';
+import {leerOrdenCaptura,guardarOrdenCaptura} from '../dominio/captura-ordenes.js';
+import {aplicarAccionCiclo,ERRORES_CICLO_CAPTURA} from '../dominio/captura-ciclo.js';
+const idParams=z.strictObject({id:uuid});
+const receipt=receiptFrom({...reporteClinicoReceiptShape,operation_id:z.string(),order_id:z.string(),revision:z.string(),awaiting_clinic_approval:z.boolean().optional(),request_id:z.string().optional(),header_revision:z.string(),works:z.array(z.object({client_work_key:z.string(),work_id:z.string(),work_revision:z.string()})),review_status:z.string(),folio:z.string().nullable(),published_at:z.unknown(),quote_valid_until:z.string().nullable(),discarded_at:z.unknown()});
+const contextId=(req,body=null)=>{
+ const selected=req.headers['x-order-context'];
+ if(body&&selected&&selected!==body.context_id)throw new ApiError(403,'NO_AUTORIZADO');
+ return selected||body?.context_id;
+};
+export async function registrar({app,pool,config}){
+ // Solo estas rutas: autorizar contexto antes del DTO, sin modificar el cuerpo.
+ app.addHook('preValidation',async req=>{
+  const route=req.routeOptions.url;
+  if(!new Set(['/api/v1/captura/ordenes','/api/v1/captura/ordenes/:id','/api/v1/captura/ordenes/:id/enviar','/api/v1/captura/ordenes/:id/descartar','/api/v1/captura/ordenes/:id/restaurar']).has(route))return;
+  await readOnly(pool,async c=>{
+   const auth=await authFor(c,config,req.cookies.innovatech_session);
+   const selected=contextId(req,req.method==='POST'?req.body:null);
+   const ctx=(await customerContext(c,auth,selected)).context;
+   const permission=req.method==='POST'?'orders.create':'orders.read';
+   if(!ctx?.permissions.includes(permission))throw new ApiError(403,'NO_AUTORIZADO');
+  });
+ });
+ const read=readRoute(app,pool,config),command=commandRoute(app,pool,config);
+ read('/api/v1/captura/contextos',null,async(c,req,auth)=>{
+  const rows=(await c.query('SELECT id FROM order_contexts WHERE laboratory_id=$1 AND user_id=$2 AND active ORDER BY id',[config.labId,auth.user_id])).rows,items=[];
+  for(const row of rows){
+   try{const resolved=await customerContext(c,auth,row.id),ctx=resolved.context;if(!ctx?.permissions.some(p=>['orders.read','orders.create'].includes(p)))continue;
+    if(!ctx.customer_id&&!(ctx.kind==='lab_staff'&&ctx.capture_all_customers))continue;
+    items.push({context_id:ctx.id,kind:ctx.kind,permissions:ctx.permissions.filter(p=>['orders.read','orders.create','orders.economy.read'].includes(p)),can_capture:ctx.permissions.includes('orders.create')&&(ctx.kind==='lab_staff'?ctx.capture_duty==='reception'&&labScope(auth,'ordenes.crear'):['independent_dentist','clinic_dentist','clinic_admin','clinic_staff'].includes(ctx.kind)),customer:resolved.customer?{id:resolved.customer.id,display_name:resolved.customer.display_name,kind:resolved.customer.kind}:null});
+   }catch(e){if(e instanceof ApiError&&e.status===403)continue;throw e;}
+  }
+  return {items};
+ });
+ read('/api/v1/captura/referencias',null,async(c,req,auth)=>{
+  const selected=contextId(req),resolved=await customerContext(c,auth,selected),ctx=resolved.context;
+  if(!ctx?.permissions.some(p=>['orders.read','orders.create'].includes(p))||ctx.kind==='lab_staff'&&(ctx.capture_duty!=='reception'||!labScope(auth,'ordenes.crear')))throw new ApiError(403,'NO_AUTORIZADO');
+  const q=parse(z.strictObject({context_id:uuid,customer_id:uuid.optional()}),req.query);
+  if(q.context_id!==selected||ctx.customer_id&&q.customer_id&&ctx.customer_id!==q.customer_id)throw new ApiError(403,'NO_AUTORIZADO');
+  const global=!ctx.customer_id&&ctx.kind==='lab_staff'&&ctx.capture_all_customers;
+  if(!ctx.customer_id&&!global)throw new ApiError(403,'NO_AUTORIZADO');
+  const target=ctx.customer_id??q.customer_id;
+  const customers=global?(await c.query('SELECT id,display_name,kind FROM customers WHERE laboratory_id=$1 AND active ORDER BY display_name,id',[config.labId])).rows:[];
+  let dentists=[];
+  if(target){
+   if(!(await c.query('SELECT 1 FROM customers WHERE laboratory_id=$1 AND id=$2 AND active',[config.labId,target])).rowCount)throw new ApiError(404,'NO_ENCONTRADO');
+   dentists=(await c.query(`SELECT d.id,d.display_name,cd.customer_branch_id,b.name AS branch_name FROM customer_dentists cd JOIN dentists d ON(d.laboratory_id,d.id)=(cd.laboratory_id,cd.dentist_id)
+    LEFT JOIN customer_branches b ON(b.laboratory_id,b.customer_id,b.id)=(cd.laboratory_id,cd.customer_id,cd.customer_branch_id)
+    WHERE cd.laboratory_id=$1 AND cd.customer_id=$2 AND cd.active AND d.active ORDER BY d.display_name,d.id`,[config.labId,target])).rows
+    .filter(d=>(!ctx.dentist_id||ctx.dentist_id===d.id)&&dentroAlcancePersonal(ctx,d.id,d.customer_branch_id));
+  }
+  const technical_catalog=(await c.query(`SELECT catalog_key,code,label,attributes FROM tech_catalog_items WHERE laboratory_id=$1 AND active
+   AND catalog_key=ANY($2::text[]) ORDER BY catalog_key,ordinal,code`,[config.labId,['colores','implante_sistemas','implante_conexiones','guarda_esquemas','guarda_bordes','guarda_ganchos','guarda_niveles','elementos_enviados','pruebas','canales_contacto']])).rows;
+  const proof_policy=(await currentSettings(c,config,'ordenes.pruebas'))?.payload??null;
+  const tope_por_linea=(await currentSettings(c,config,'captura.cantidades'))?.payload?.tope_por_linea??null;
+  const canReview=['lab_staff','lab_admin','technician'].includes(ctx.kind)&&labScope(auth,'ordenes.revisar');
+  const sites=canReview?(await c.query('SELECT id,display_name,active FROM sites WHERE laboratory_id=$1 AND active ORDER BY display_name,id',[config.labId])).rows:[];
+  const date_reasons=canReview?(await c.query("SELECT code,label FROM capture_system_reasons WHERE kind='fecha_compromiso' ORDER BY code")).rows:[];
+  return {customers,dentists,technical_catalog,proof_policy,tope_por_linea,sites,date_reasons,laboratory_today:await labToday(c,config)};
+ });
+ read('/api/v1/captura/ordenes/:id',null,async(c,req,auth)=>{
+  const selected=contextId(req);await customerContext(c,auth,selected);
+  const {id}=parse(idParams,req.params);return leerOrdenCaptura(c,config,auth,id,selected);
+ });
+ const authBody=schema=>async({client:c,auth,body,lock})=>{
+  const identity=z.object({context_id:uuid,customer_id:uuid,header:z.object({requesting_dentist_id:uuid})}).safeParse(body);
+  // CA-031 (David, 2026-10-15): sin dentista, quien puede capturar para ese contexto y cliente recibe 400 › CAMPO_OBLIGATORIO.
+  const sinDentista=z.object({context_id:uuid,customer_id:uuid,header:z.object({requesting_dentist_id:z.null().optional()})}).safeParse(body);
+  if(!identity.success&&sinDentista.success){
+   await autorizarContextoClienteCaptura(c,config,auth,{context_id:body.context_id,customer_id:body.customer_id},{lock});
+   const {requesting_dentist_id:_omitido,...header}=body.header;
+   await validarSolicitudCaptura(c,config,schema,{...body,header});
+  }
+  if(!identity.success)throw new ApiError(403,'NO_AUTORIZADO');
+  await autorizarActorCaptura(c,config,auth,{context_id:body.context_id,customer_id:body.customer_id,requesting_dentist_id:body.header.requesting_dentist_id},{lock});
+ };
+ for(const [path,schema,update]of [['/api/v1/captura/ordenes',cuerpoBorradorCaptura.extend({quote_reference:z.string().min(1).max(4096).optional(),duplicate_source_id:uuid.optional()}),false],['/api/v1/captura/ordenes/:id',cuerpoEditarBorradorCaptura,true]]){
+  command(path,{name:'guardarBorradorCaptura',isolation:'repeatable-read',schema:z.unknown().transform(raw=>{const result=schema.safeParse(raw);return result.success?result.data:raw;}),...(update?{params:idParams}:{}),permissions:null,authorize:authBody(schema),
+   record:async({client:c,auth,params,body})=>{
+    const authority=await autorizarActorCaptura(c,config,auth,{context_id:body.context_id,customer_id:body.customer_id,requesting_dentist_id:body.header.requesting_dentist_id},{lock:false});
+    if(update)await leerOrdenCaptura(c,config,auth,params.id,body.context_id);
+    return {contract_version:2,customer_id:authority.customer.id,context_id:authority.context.id,requesting_dentist_id:authority.dentist.id,capture_schema:'captura-v1',order_id:update?params.id:null};
+   },
+   receipt,onRejected:async({client:c,auth,key,error})=>{if(error.duplicateRejection)await registrarRechazoDuplicadoCaptura(c,config,auth,{key,rejection:error.duplicateRejection});},execute:async({client:c,auth,key,params,body})=>{
+    // Deferred strict validation only for this capture command, after current authorization.
+    const validated=await validarSolicitudCaptura(c,config,schema,body);
+    const {quote_reference:quoteReference,duplicate_source_id:duplicateSourceId,...clinical}=validated;
+    if(duplicateSourceId){
+     const source=await leerOrdenCaptura(c,config,auth,duplicateSourceId,clinical.context_id);
+     if(source.customer_id!==clinical.customer_id)throw new ApiError(403,'NO_AUTORIZADO');
+    }
+    const actor=await autoridadCostoNuevoPortal(c,config,auth,clinical,{lock:true});
+    const portal=['clinic_admin','clinic_staff','clinic_dentist','independent_dentist'].includes(actor.context.kind);
+    const result=!update&&portal?await guardarNuevoPedidoPortal(c,config,{auth,key,body:clinical,quoteReference}):await guardarOrdenCaptura(c,config,{auth,key,body:clinical,orderId:update?params.id:null});
+    if(duplicateSourceId)rechazarDuplicadoCaptura(await comprobarDuplicadosCaptura(c,config,auth,{orderId:result.order_id,contextId:clinical.context_id}));
+    return {status:update?200:201,result,reference:result.order_id};
+   }
+  });
+ }
+ for(const [suffix,action,name]of [['enviar','enviar','enviarBorradorCaptura'],['descartar','descartar','descartarBorradorCaptura'],['restaurar','restaurar','restaurarBorradorCaptura']]){
+  command(`/api/v1/captura/ordenes/:id/${suffix}`,{name,params:idParams,isolation:'repeatable-read',schema:action==='enviar'?cuerpoAccionBorradorCaptura.extend({quote_reference:z.string().min(1).max(4096).optional(),...archivosDeclaradosCaptura}):cuerpoAccionBorradorCaptura,permissions:null,
+   authorize:async({client:c,auth,params,body,lock})=>{if(lock&&action==='enviar'){const dto=await leerOrdenCaptura(c,config,auth,params.id,body.context_id);await bloquearClaveDuplicadoCaptura(c,config,{dentistId:dto.header.requesting_dentist_id,patientReference:dto.header.patient_reference});}const ctx=(await customerContext(c,auth,body.context_id)).context;if(!ctx?.permissions.includes('orders.create'))throw new ApiError(403,'NO_AUTORIZADO');},
+   record:async({client:c,auth,params,body})=>{
+    const current=await leerOrdenCaptura(c,config,auth,params.id,body.context_id);
+    return {contract_version:2,customer_id:current.customer_id,context_id:body.context_id,requesting_dentist_id:current.header.requesting_dentist_id,capture_schema:'captura-v1',order_id:params.id};
+   },
+   receipt,onRejected:async({client,auth,key,error})=>{if(error.duplicateRejection)await registrarRechazoDuplicadoCaptura(client,config,auth,{key,rejection:error.duplicateRejection});},execute:async({client:c,auth,key,params,body})=>{
+    const current=await leerOrdenCaptura(c,config,auth,params.id,body.context_id,{lock:true});
+    let costo=null;
+    if(action==='enviar'){
+     await exigirElementoCaptura(c,config,{orderId:params.id,auth,contextId:body.context_id});
+     const authority=await autorizarActorCaptura(c,config,auth,{context_id:body.context_id,customer_id:current.customer_id,requesting_dentist_id:current.header.requesting_dentist_id},{lock:true});
+     const waiting=authority.policy?.clinic_approves_orders===true&&['clinic_staff','clinic_dentist'].includes(authority.context.kind);
+     const monetary=['clinic_admin','independent_dentist'].includes(authority.context.kind)&&authority.context.permissions.includes('orders.economy.read');
+     if(monetary)costo=await aceptarCostoAlEnviarNuevoPortal(c,config,{auth,key,orderId:params.id,contextId:body.context_id,reference:body.quote_reference??null});
+     else if(body.quote_reference!=null)throw new ApiError(403,'NO_AUTORIZADO');
+     if(!waiting)rechazarDuplicadoCaptura(await comprobarDuplicadosCaptura(c,config,auth,{orderId:params.id,contextId:body.context_id}));
+    }
+    const context=(await customerContext(c,auth,body.context_id)).context;
+    const result=await guarded(ERRORES_CICLO_CAPTURA,()=>aplicarAccionCiclo(c,config,{auth,key,orderId:params.id,expected_revision:body.expected_revision,action,context_id:body.context_id,attachment_ids:body.attachment_ids,scan_link_ids:body.scan_link_ids}));
+    if(costo)await costo.persist();
+    await audit(c,config,{actor:auth.user_id,operation:key,module:'ordenes',entity:'orden',entityId:params.id,action:`captura_${suffix}`,data:{context_id:context.id,revision:result.revision}});
+    return {status:200,result,reference:params.id};
+   }
+  });
+ }
+}

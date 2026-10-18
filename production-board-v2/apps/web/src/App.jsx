@@ -1,8 +1,10 @@
-import { Route, Routes, BrowserRouter as Router } from 'react-router-dom';
+import { Route, createBrowserRouter, createRoutesFromElements, RouterProvider, Outlet } from 'react-router-dom';
 import { Toaster } from 'sonner';
 import ScrollToTop from './components/ScrollToTop';
 import DashboardPage from './pages/DashboardPage';
 import AltaLocalPage from './pages/AltaLocalPage';
+import CapturaOrdenPage from './pages/CapturaOrdenPage';
+import BandejaPorAceptarPage from './pages/BandejaPorAceptarPage';
 import RecepcionLocalPage from './pages/RecepcionLocalPage';
 import CuarentenaPage from './pages/CuarentenaPage';
 import { SessionProvider } from './lib/session';
@@ -17,11 +19,16 @@ const Tablero = () => (
     </SessionProvider>
 );
 
-function App() {
-    return (
-        <Router>
-            <ScrollToTop />
-            <Routes>
+const Bandeja = () => <SessionProvider><LoginGate><BandejaPorAceptarPage /></LoginGate></SessionProvider>;
+const Captura = () => <SessionProvider><LoginGate><CapturaOrdenPage /></LoginGate></SessionProvider>;
+
+// Data router: supports the capture page's SPA blocker without changing route authority.
+const Layout = () => <><ScrollToTop /><Outlet /><Toaster position="bottom-right" richColors closeButton /></>;
+const router = createBrowserRouter(createRoutesFromElements(
+    <Route element={<Layout />}>
+                <Route path="/captura/por-aceptar" element={<Bandeja />} />
+                <Route path="/captura/ordenes" element={<Captura />} />
+                <Route path="/captura/ordenes/:id" element={<Captura />} />
                 <Route path="/ordenes" element={<AltaLocalPage />} />
                 <Route path="/ordenes/orders/:id" element={<AltaLocalPage />} />
                 <Route path="/alta-local" element={<AltaLocalPage />} />
@@ -31,10 +38,8 @@ function App() {
                 <Route path="/alta-local/orders/:id" element={<AltaLocalPage />} />
                 <Route path="/" element={<Tablero />} />
                 <Route path="*" element={<Tablero />} />
-            </Routes>
-            <Toaster position="bottom-right" richColors closeButton />
-        </Router>
-    );
-}
+    </Route>
+));
+function App() { return <RouterProvider router={router} />; }
 
 export default App;

@@ -1,6 +1,6 @@
 // Decisiones del 2026-10-08 (AUD-123, AUD-125), contraste (H-109) y restos de la etapa 6 de la auditoría del 2026-10-06, en el
 // navegador (perfil erp) con inicio de sesión real en Keycloak y usuarios sintéticos:
-//  · AUD-125: a 1366×768 la tabla de Órdenes muestra Folio, Trabajo, Clínica, Estado, Compromiso, Ingreso y (con economía)
+//  · AUD-125: a 1366×768 la tabla de Órdenes muestra Folio, Trabajo, Clínica, Estado, Fecha compromiso, Ingreso y (con economía)
 //    Cobranza; «Columnas» muestra las demás y la elección se recuerda; sin economía no hay columnas de dinero; a 1500 px, todas.
 //  · AUD-123: un rechazo del servidor se lee sin el código técnico (el código sigue en la respuesta).
 //  · H-109: el texto gris de Órdenes, Inventarios y Finanzas llega a 4.5:1 y no hay letra de menos de 10 px.

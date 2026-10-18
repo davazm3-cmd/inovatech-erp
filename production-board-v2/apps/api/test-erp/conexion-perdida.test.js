@@ -25,9 +25,9 @@ async function hasta(condicion, ms = 5000) {
 
 // Un alta de orden del contrato 2, con el cuerpo fijo para poder repetirla con la misma clave.
 async function altaFija() {
-  const ctx = (await owner.query(`SELECT oc.id AS context_id,oc.customer_id FROM order_contexts oc JOIN customer_profiles cp
-    ON (cp.laboratory_id,cp.customer_id)=(oc.laboratory_id,oc.customer_id)
-    WHERE oc.laboratory_id=$1 AND oc.user_id=$2 AND oc.kind='lab_staff' AND cp.code='CLN-001'`, [config.labId, USERS.recepcion])).rows[0];
+  const ctx = (await owner.query(`SELECT oc.id AS context_id,cp.customer_id FROM order_contexts oc JOIN customer_profiles cp
+    ON cp.laboratory_id=oc.laboratory_id
+    WHERE oc.laboratory_id=$1 AND oc.user_id=$2 AND oc.kind='lab_staff' AND oc.capture_duty='reception' AND oc.customer_id IS NULL AND cp.code='CLN-001'`, [config.labId, USERS.recepcion])).rows[0];
   const dentist = (await owner.query('SELECT dentist_id FROM customer_dentists WHERE laboratory_id=$1 AND customer_id=$2 AND active ORDER BY dentist_id LIMIT 1',
     [config.labId, ctx.customer_id])).rows[0].dentist_id;
   const item = (await owner.query(`SELECT i.id,i.category,i.current_version,v.unit,v.details_schema_version FROM catalog_items i

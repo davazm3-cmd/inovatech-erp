@@ -158,6 +158,8 @@ test('DDL confirmado entre lecturas calientes calcula SQL completo tras disable/
  try{
   await writer.query('BEGIN');await writer.query('ALTER TABLE order_admin DISABLE TRIGGER unit_record_change');
   await writer.query('UPDATE order_admin SET priority=$3,revision=revision+1 WHERE laboratory_id=$1 AND order_id=$2',[lab,row.order_id,next]);
+  // Captura revisa el ciclo con un disparador diferido sobre order_admin: se resuelve antes del DDL.
+  await writer.query('SET CONSTRAINTS ALL IMMEDIATE');
   await writer.query('ALTER TABLE order_admin ENABLE ALWAYS TRIGGER unit_record_change');await writer.query('COMMIT');
   assert.equal(await valid(),false);const actual=await read(cfg),canonical=await read({...config});
   assert.equal(actual.producers,1);assert.deepEqual(actual.rows,canonical.rows);assert.equal(actual.rows.find(x=>x.unit_id===row.unit_id).priority,next);

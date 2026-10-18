@@ -57,7 +57,7 @@ export async function leerNoConformidades(c, config, req, auth, completa = false
     }
     const q = parse(z.strictObject({estado: z.enum(['abierta', 'en_revision', 'cerrada']).optional(), unit_id: uuid.optional()}), req.query ?? {});
     const items = (await c.query(`SELECT x.id,x.code,x.severity,x.category_code,x.description,x.status,x.resolution,${isoText('x.created_at')} AS created_at,
-      ${isoText('x.closed_at')} AS closed_at,x.revision::text AS revision,pu.id AS unit_id,pu.code AS unit_code,oa.folio,s.code AS station_code,s.label AS station_label,
+      ${isoText('x.closed_at')} AS closed_at,x.revision::text AS revision,pu.id AS unit_id,pu.work_id,pu.code AS unit_code,oa.folio,s.code AS station_code,s.label AS station_label,
       u.display_name AS detected_by,cb.display_name AS closed_by,(oa.cancelled_at IS NOT NULL) AS order_cancelled,
       ${isoText('x.reopened_at')} AS reopened_at,rb.display_name AS reopened_by,x.reopen_reason,
       (SELECT r.code FROM reworks r WHERE r.laboratory_id=x.laboratory_id AND r.nonconformity_id=x.id ORDER BY r.created_at DESC LIMIT 1) AS rework_code
@@ -105,7 +105,7 @@ export async function registrar({app, pool, config}) {
     receipt: paginaReceipt,
     execute: async ({client: c, auth, body: filters, key}) => {
       const base = (await c.query(`SELECT x.id,x.code,x.severity,x.category_code,x.description,x.status,x.resolution,${isoText('x.created_at')} AS created_at,
-      ${isoText('x.closed_at')} AS closed_at,x.revision::text AS revision,pu.id AS unit_id,pu.code AS unit_code,pu.status AS unit_status,oa.folio,s.code AS station_code,s.label AS station_label,
+      ${isoText('x.closed_at')} AS closed_at,x.revision::text AS revision,pu.id AS unit_id,pu.work_id,pu.code AS unit_code,pu.status AS unit_status,oa.folio,s.code AS station_code,s.label AS station_label,
       u.display_name AS detected_by,cb.display_name AS closed_by,(oa.cancelled_at IS NOT NULL) AS order_cancelled,
       ${isoText('x.reopened_at')} AS reopened_at,rb.display_name AS reopened_by,x.reopen_reason,
       (SELECT r.code FROM reworks r WHERE r.laboratory_id=x.laboratory_id AND r.nonconformity_id=x.id ORDER BY r.created_at DESC LIMIT 1) AS rework_code
@@ -146,6 +146,11 @@ export async function registrar({app, pool, config}) {
         porCausa: Object.entries(base.reduce((a,r) => {a[r.origin]=(a[r.origin]||0)+1; return a;}, {})).sort((a,b) => b[1]-a[1] || a[0].localeCompare(b[0])),
         horas: pendientes.reduce((a,r) => a+(now-new Date(r.created_at).getTime())/3600000,0),
         promedioCierre: cerrados.length ? cerrados.reduce((a,r) => a+(new Date(r.completed_at)-new Date(r.created_at))/3600000,0)/cerrados.length : null};
+      // CA-205/R-205: la repetición (orden nueva ligada a un trabajo entregado) se cuenta aparte del retrabajo (misma UP, antes de entregar);
+      // no suma a `retrabajos`. Sin periodo propio: igual que `retrabajos`, cuenta todo el historial. Motivo tal como quedó guardado.
+      const reps = (await c.query(`SELECT reason_code,reason_label,count(*)::int AS n FROM order_repetitions WHERE laboratory_id=$1
+        GROUP BY reason_code,reason_label ORDER BY count(*) DESC,reason_code`, [config.labId])).rows;
+      resumen.repeticiones = {total: reps.reduce((a,r) => a+r.n,0), porMotivo: reps.map(r => ({reason_code: r.reason_code, reason_label: r.reason_label, total: r.n}))};
       const cut = await guardarConsulta(c, config, auth, 'retrabajos', filters, {items, summary: resumen});
       return {status: 201, result: {operation_id: key, ...cut}};
     },
@@ -244,7 +249,14 @@ export async function registrar({app, pool, config}) {
       if (body.outcome === 'aprobada' && tablero?.avance_automatico_al_liberar) {
         const fresh = await unidadParaActualizar(c, config, unit.id);
         const nodes = await nodosRuta(c, config, fresh.route_id, fresh.route_version);
-        if (nodes.some(n => n.ordinal > fresh.node_ordinal)) await avanzarUnidad(c, config, {unit: fresh, auth, operation: key});
+        if (nodes.some(n => n.ordinal > fresh.node_ordinal)) {
+          try { await avanzarUnidad(c, config, {unit: fresh, auth, operation: key}); }
+          catch (error) {
+            // La inspección queda aprobada. El pase a Entrega lo confirma una persona
+            // desde Producción, con la lista vigente de pruebas y un motivo.
+            if (error.code !== 'AVISO_SIN_MOTIVO') throw error;
+          }
+        }
       }
       const after = (await c.query(`SELECT s.code AS station,pu.status FROM production_units pu JOIN stations s ON (s.laboratory_id,s.id)=(pu.laboratory_id,pu.station_id)
         WHERE pu.laboratory_id=$1 AND pu.id=$2`, [config.labId, unit.id])).rows[0];
@@ -259,7 +271,9 @@ export async function registrar({app, pool, config}) {
     schema: ncSchema.extend({unit_id: uuid}),
     receipt: receiptFrom({operation_id: z.string(), nc_id: z.string(), nc_code: z.string()}),
     execute: async ({client: c, auth, key, body}) => {
-      const unit = await unidadParaActualizar(c, config, body.unit_id);
+      // La NC puede registrar un defecto después de entregar: la UP conserva el vínculo
+      // inmutable al trabajo original, aunque ya no sea una unidad activa en producción.
+      const unit = await unidadParaActualizar(c, config, body.unit_id, undefined, {allowDelivered: true});
       const politica = (await currentSettings(c, config, 'calidad.no_conformidades'))?.payload;
       if (politica?.exigir_causa && !body.category_code) fail(422, 'CAUSA_REQUERIDA', 'la configuración exige la categoría de la no conformidad');
       const id = randomUUID();

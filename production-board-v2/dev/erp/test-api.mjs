@@ -1,0 +1,146 @@
+// La suite comparte una base por proceso. Los casos de duplicados verifican la
+// ausencia de una ventana global. CA180 configura seis ámbitos globales y crea
+// 63 órdenes hasta su estado final; CA081 y CA085 configuran políticas globales,
+// CA016 y la revisión de dos trabajos cambian la política de visibilidad de
+// una clínica compartida. Los casos S2-A también revocan permisos de roles de
+// usuarios sembrados; cada archivo necesita una base propia.
+// Requieren bases propias para no alterar los KPI ni las
+// precondiciones de las pruebas vecinas.
+import {spawnSync} from 'node:child_process';
+import {readdirSync} from 'node:fs';
+import {fileURLToPath} from 'node:url';
+
+const root = fileURLToPath(new URL('../../', import.meta.url));
+const dir = 'apps/api/test-erp';
+const aislados = [
+  ['api_sin_duplicados', 'captura-duplicados.test.js'],
+  ['api_duplicados_mixto', 'captura-duplicados-contexto-mixto.test.js'],
+  ['api_sin_pruebas', 'captura-pruebas.test.js'],
+  ['api_paridad70', 'captura-paridad-clinica-api-70.test.js'],
+  ['api_ca081', 'captura-ca081-ambas-arcadas.test.js'],
+  ['api_ca085', 'captura-ca085-extras-guarda.test.js'],
+  ['api_ca016_dto', 'captura-permisos-dto-contextos.test.js'],
+  ['api_s2a_notas', 'captura-s2a-notas.test.js'],
+  ['api_s2a_solicitantes', 'captura-s2a-solicitantes.test.js'],
+  ['api_s2a_cuenta', 'captura-s2a-cuenta.test.js'],
+  ['api_s2a_archivos', 'captura-s2a-archivos-visibilidad.test.js'],
+  ['api_s2a_l12_archivos', 'captura-s2a-l12-l16-archivos.test.js'],
+  ['api_s2a_l12_exocad', 'captura-s2a-l12-l16-exocad.test.js'],
+  ['api_s2a_l12_notas', 'captura-s2a-l12-l16-notas.test.js'],
+  ['api_s2a_l12_pruebas', 'captura-s2a-l12-l16-pruebas.test.js'],
+  ['api_s2a_l17_archivos', 'captura-s2a-l17-l22-archivos.test.js'],
+  ['api_s2a_l17_export', 'captura-s2a-l17-l22-export.test.js'],
+  ['api_s2a_l17_politicas', 'captura-s2a-l17-l22-politicas.test.js'],
+  ['api_s2a_l2_l7_l10', 'captura-s2a-l2-l7-l10.test.js'],
+  ['api_s2a_l3', 'captura-s2a-l3.test.js'],
+  ['api_s2a_p1_p5', 'captura-s2a-p1-p5.test.js'],
+  ['api_s2a_p12_p15', 'captura-s2a-p12-p15.test.js'],
+  ['api_s2a_p6_retiro', 'captura-s2a-p6-p10-retiro.test.js'],
+  ['api_s2a_p6_solicitud', 'captura-s2a-p6-p10-solicitud-archivos.test.js'],
+  ['api_s2a_p7_p8', 'captura-s2a-p7-p8.test.js'],
+  ['api_ca015_l9', 'captura-ca015-l9.test.js'],
+  ['api_ca015_l13_l14', 'captura-ca015-l13-l14.test.js'],
+  ['api_ca015_l6', 'captura-ca015-l6.test.js'],
+  ['api_ca015_p9', 'captura-ca015-p9.test.js'],
+  ['api_ca015_p10', 'captura-ca015-p10.test.js'],
+  ['api_ca015_p7', 'captura-ca015-p7.test.js'],
+  ['api_ca248_cantidades', 'captura-ca248-cantidades.test.js'],
+  ['api_ca086_ortodoncia', 'captura-ca086-ortodoncia.test.js'],
+  ['api_ca026_matrix', 'captura-ca026-matrix.test.js'],
+  ['api_ca033_sucursal', 'captura-ca033-sucursal.test.js'],
+  ['api_ca027_ca033_legacy', 'ca027-ca033-legacy-orders.test.js'],
+  ['api_captura_actores', 'captura-actores.test.js'],
+  ['api_ca027_recepcion', 'captura-ca027-recepcion.test.js'],
+  ['api_ca027_admin', 'ca027-admin-recepcion.test.js'],
+  ['api_ca027_sin_crear', 'ca027-sin-crear.test.js'],
+  ['api_revision_dos', 'captura-revision-dos-trabajos.test.js'],
+  ['api_ca240_cuatro', 'captura-ca240-cuatro-usuarios.test.js'],
+  ['api_ca238_hilo', 'captura-ca238-hilo.test.js'],
+  ['api_ca216_destinatarios', 'captura-ca216-destinatarios.test.js'],
+  ['api_ca161_atomic', 'captura-alta-atomica.test.js'],
+  ['api_ca161_direct', 'captura-ca161-alta-directa.test.js'],
+  ['api_s22_actores', 'captura-s22-actores.test.js'],
+  ['api_s25_nombres', 'captura-s25-ca062-alta.test.js'],
+  ['api_s25_tipo_vacio', 'captura-s25-ca061-tipo.test.js'],
+  ['api_s26_unilateral', 'captura-s26-ca079-unilateral.test.js'],
+  ['api_s26_extras', 'captura-s26-ca077-080.test.js'],
+  ['api_s27_v185', 'captura-s27-ca087-v185.test.js'],
+  ['api_s27_guardas_servicios', 'captura-s27-guardas-servicios.test.js'],
+  ['api_s28_catalogo_segmentos', 'captura-s28-catalogo-segmentos.test.js'],
+  ['api_s28_cotejo', 'captura-s28-cotejo.test.js'],
+  ['api_s29_cotejo', 'captura-s29-cotejo.test.js'],
+  ['api_s29_config_pendiente', 'captura-s29-config-pendiente.test.js'],
+  ['api_s30_cotejo', 'captura-s30-cotejo.test.js'],
+  ['api_s30_cotejo_ajustes', 'captura-s30-cotejo-ajustes.test.js'],
+  ['api_s30_cierre', 'captura-s30-cierre.test.js'],
+  ['api_s31_cotejo', 'captura-s31-cotejo.test.js'],
+  ['api_s31_pruebas', 'captura-s31-pruebas.test.js'],
+  ['api_s31_elementos', 'captura-s31-elementos.test.js'],
+  ['api_s32_denticion', 'captura-s32-denticion.test.js'],
+  ['api_s32_cotejo', 'captura-s32-cotejo.test.js'],
+  ['api_s33_config', 'captura-s33-config.test.js'],
+  ['api_s33_cotejo', 'captura-s33-cotejo.test.js'],
+  ['api_s33_semilla', 'captura-s33-semilla.test.js'],
+  ['api_s34_economia', 'captura-s34-economia.test.js'],
+  ['api_s34_rechazos', 'captura-s34-rechazos.test.js'],
+  ['api_s34_cotejo', 'captura-s34-cotejo.test.js'],
+  ['api_s34_producir', 'captura-s34-aceptar-producir.test.js'],
+  ['api_s35_ca158', 'captura-s35-ca158.test.js'],
+  ['api_s35_ca250', 'captura-s35-ca250.test.js'],
+  ['api_s36_presupuestos', 'captura-s36-presupuestos.test.js'],
+  ['api_s36_disparadores', 'captura-s36-disparadores.test.js'],
+  ['api_s36_bandeja', 'captura-s36-bandeja.test.js'],
+  ['api_s36_alta', 'captura-s36-alta.test.js'],
+  ['api_s37_impresion', 'captura-s37-impresion.test.js'],
+  ['api_s37_cancelacion', 'captura-s37-cancelacion.test.js'],
+  ['api_s37_duplicados', 'captura-s37-duplicados.test.js'],
+  ['api_s37_casos_b', 'captura-s37-casos-b.test.js'],
+  ['api_s37_repeticion', 'captura-s37-repeticion.test.js'],
+  ['api_s37_matrices', 'captura-s37-matrices.test.js'],
+  ['api_s38_transaccion', 'captura-s38-transaccion.test.js'],
+  ['api_s38_historia_visible', 'captura-s38-historia-visible.test.js'],
+  ['api_s38_limites', 'captura-s38-limites.test.js'],
+  ['api_s39_revision', 'captura-s39-revision.test.js'],
+  ['api_s39_ciclo', 'captura-s39-ciclo.test.js'],
+  ['api_s39_presupuesto', 'captura-s39-presupuesto-politica.test.js'],
+  ['api_s39_cotejos', 'captura-s39-cotejos.test.js'],
+  ['api_s40_motor', 'captura-s40-motor.test.js'],
+  ['api_s40_bitacora', 'captura-s40-cotizacion-bitacora.test.js'],
+  ['api_s41_cotizacion', 'captura-s41-cotizacion.test.js'],
+  ['api_s41_fecha_trabajo', 'captura-s41-fecha-trabajo.test.js'],
+  ['api_s42_compromiso', 'captura-s42-compromiso.test.js'],
+  ['api_s42_elementos', 'captura-s42-elementos.test.js'],
+  ['api_s42_portal_recepcion', 'captura-s42-portal-recepcion.test.js'],
+  ['api_s42_revision', 'captura-s42-revision.test.js'],
+  ['api_s42_urgencia', 'captura-s42-urgencia.test.js'],
+  ['api_fechas', 'captura-fechas.test.js'],
+  ['api_s43_limites', 'captura-s43-limites.test.js'],
+  ['api_s43_transiciones', 'captura-s43-transiciones.test.js'],
+  ['api_s46_exocad_exportar', 'captura-s46-exocad-exportar.test.js'],
+  ['api_s47_v043', 'captura-s47-v043.test.js'],
+  ['api_lecturas', 'lecturas.test.js'],
+];
+const todos = readdirSync(new URL('../../apps/api/test-erp/', import.meta.url))
+  .filter(nombre => nombre.endsWith('.test.js')).sort();
+const exclusivos = new Set(aislados.map(([, archivo]) => archivo));
+for (const archivo of exclusivos) {
+  if (!todos.includes(archivo)) throw new Error(`Falta la prueba aislada ${archivo}`);
+}
+const grupos = [
+  ...aislados.map(([caso, archivo]) => [caso, [archivo]]),
+  ['api', todos.filter(archivo => !exclusivos.has(archivo))],
+];
+if (grupos.flatMap(([, archivos]) => archivos).length !== todos.length)
+  throw new Error('La partición de pruebas API no cubre todos los archivos una vez');
+
+for (const [caso, archivos] of grupos) {
+  console.log(`[test:api] ${caso}: ${archivos.length} archivo(s)`);
+  const comando = [
+    'dev/erp/entorno-prueba.mjs', '--caso', caso, '--sin-servidores', '--',
+    process.execPath, '--env-file-if-exists=.env', '--test', '--test-concurrency=1',
+    ...archivos.map(archivo => `${dir}/${archivo}`),
+  ];
+  const resultado = spawnSync(process.execPath, comando, {cwd: root, env: process.env, stdio: 'inherit'});
+  if (resultado.error) throw resultado.error;
+  if (resultado.status !== 0) process.exit(resultado.status ?? 1);
+}
