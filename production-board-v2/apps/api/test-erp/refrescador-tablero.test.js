@@ -100,9 +100,10 @@ test('frontera de la ventana de 30 días: el refrescador reconstruye al vencer y
     assert.equal(r1.fronteras_programadas-r0.fronteras_programadas,1,'un disparo en la frontera');
     assert.equal(r1.refrescos-r0.refrescos,1,'un refresco por la frontera');
     const antes=tablero();
-    // Cortes del tablero (exacto): cada uno lee la preparación; el resumen del panel la compartiría en una sola foto.
-    const rs=await Promise.all(Array.from({length:5},corte));
-    for(const r of rs)assert.equal(r.status,201,JSON.stringify(r.body));
+    // Cortes del tablero (exacto): cada uno lee la preparación; el resumen del panel la compartiría en una sola foto. Uno tras
+    // otro: cinco cortes simultáneos del mismo actor chocan al recortar sus tres cortes guardados (40001) y se repiten, y cada
+    // repetición volvería a leer la preparación.
+    for(let i=0;i<5;i++){const r=await corte();assert.equal(r.status,201,JSON.stringify(r.body));}
     const d=delta(antes,tablero());
     assert.equal(d.productores,0,'ningún lector produce tras la frontera');
     assert.equal(d.hit,5);
