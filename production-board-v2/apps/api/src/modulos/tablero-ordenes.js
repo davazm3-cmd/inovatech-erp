@@ -325,14 +325,33 @@ export async function registrar({app, pool, config}) {
     },
   });
 
+  // Resumen del panel (P7 frescura, decisión de David 2026-10-17): una foto compartida por faceta de economía y día, con
+  // atraso de hasta 1 minuto; el refrescador de lecturas la renueva por temporizador. Mismo cálculo que la lista de 60 días;
+  // vence también cuando una orden entregada o cancelada sale de esa ventana.
+  const leerResumenOrdenes=crearCacheLectura({nombre:'resumen_ordenes',limite:4,frescuraMs:config.frescura.panelMs,
+    vigencia:value=>value.vence_ms,vigenciaDesde:value=>value.desde_ms,refrescables:app.lecturasRefrescables??null,
+    calcular:async(c,{economia,today})=>{
+      const bounds=(await c.query(`SELECT
+        (extract(epoch FROM min(coalesce(delivered_at,cancelled_at)+make_interval(days=>$2)) FILTER(WHERE coalesce(delivered_at,cancelled_at)>clock_timestamp()-make_interval(days=>$2)))*1000)::text AS vence,
+        (extract(epoch FROM max(coalesce(delivered_at,cancelled_at)+make_interval(days=>$2)) FILTER(WHERE coalesce(delivered_at,cancelled_at)<=clock_timestamp()-make_interval(days=>$2)))*1000)::text AS desde
+        FROM order_admin WHERE laboratory_id=$1`,[config.labId,60])).rows[0];
+      const rows=(await listaOrdenes(c,config,60)).rows;
+      const hayOrdenes=rows.length>0||(await c.query('SELECT EXISTS(SELECT 1 FROM orders WHERE laboratory_id=$1) AS hay',[config.labId])).rows[0].hay;
+      const items=rows.map(r=>{const {publico,economico}=separarHechosOrden(r);return proyectarHechosOrden(publico,economico,economia,today);});
+      const centavos = v => {const [entero,decimal=''] = String(v).split('.'); return BigInt(entero)*100n+BigInt(decimal.padEnd(2,'0'));};
+      const saldo = economia ? items.reduce((a,o)=>a+centavos(o.economy?.balance ?? o.economy?.amount ?? '0'),0n) : null;
+      return congelarLectura({today,hay_ordenes:hayOrdenes,economy_visible:economia,
+        counts:contarOrdenes(items),saldo:saldo===null ? null : `${saldo/100n}.${String(saldo%100n).padStart(2,'0')}`,
+        vencido:economia ? items.filter(o=>o.economy?.payment_status==='vencido').length : null,
+        vence_ms:bounds.vence===null?Infinity:Math.floor(Number(bounds.vence))-1,desde_ms:bounds.desde===null?-Infinity:Math.ceil(Number(bounds.desde))+1});
+    }});
+  // actualizar=1 (recarga manual del panel): lectura exacta al momento; recalcula solo si algo cambió desde la última foto.
   read('/api/v1/tablero/ordenes/resumen', LEER, async (c,req,auth) => {
-    parse(z.strictObject({}),req.query ?? {});
-    const data = await leerOrdenesTablero(c,config,{query:{dias_historial:60}},auth);
-    const centavos = v => {const [entero,decimal=''] = String(v).split('.'); return BigInt(entero)*100n+BigInt(decimal.padEnd(2,'0'));};
-    const saldo = data.economy_visible ? data.items.reduce((a,o)=>a+centavos(o.economy?.balance ?? o.economy?.amount ?? '0'),0n) : null;
-    return {today:data.today,hay_ordenes:data.hay_ordenes,economy_visible:data.economy_visible,
-      counts:contarOrdenes(data.items),saldo:saldo===null ? null : `${saldo/100n}.${String(saldo%100n).padStart(2,'0')}`,
-      vencido:data.economy_visible ? data.items.filter(o=>o.economy?.payment_status==='vencido').length : null};
+    const q = parse(z.strictObject({actualizar: z.literal('1').optional()}),req.query ?? {});
+    const meta = {};
+    const {vence_ms:_v,desde_ms:_d,...resumen} = await leerResumenOrdenes(c,{lab:config.labId,tz:config.laboratoryTimezone,
+      economia:verEconomia(auth),today:await labToday(c,config)},undefined,{exacta:q.actualizar==='1',meta});
+    return {...resumen,calculado_en:meta.calculado_en ?? new Date().toISOString()};
   });
 
   read('/api/v1/tablero/ordenes/opciones', LEER, async (c) => {

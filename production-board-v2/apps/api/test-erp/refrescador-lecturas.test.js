@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {owner,config,nuevaApp,cliente,sesion,capturarOrden} from './helpers.js';
+import {createApp} from '../src/app.js';
 import {estadisticasCache} from '../src/dominio/salud-cache.js';
 
 // P7 opción A, sprint 4a: el refrescador de lecturas (extensión de D-A5b) produce tras un COMMIT con marca las claves
@@ -18,7 +19,7 @@ test('tras una captura, el refrescador produce consumo y diferencias recientes y
   try{
     assert.ok(app.refrescadorLecturas?.activo,'el refrescador de lecturas arranca con el del tablero');
     const nombres=app.lecturasRefrescables.map(l=>l.nombre).sort();
-    assert.deepEqual(nombres,['auditoria_inventario','consumo','corte_ordenes','diferencias','salud']);
+    assert.deepEqual(nombres,['auditoria_inventario','consumo','corte_ordenes','diferencias','resumen_ordenes','resumen_produccion','salud']);
     // Lecturas que dejan claves recientes.
     const propia=await capturarOrden(http,recepcion,{patient:'Diferencias propias · SINTÉTICO'});
     ok(await http.get(admin,'/api/v1/inventario/consumo-up'));
@@ -94,21 +95,52 @@ test('arranque: la auditoría de inventario sembrada se produce antes del primer
   }finally{await app.close();}
 });
 
-test('Salud: tras una captura el refrescador produce la Salud reciente y el lector siguiente no produce; mismo resultado',async()=>{
+// P7 frescura (decisión de David 2026-10-17): Salud ya no se rehace tras cada COMMIT; sirve su foto hasta 15 min.
+const sinHora=x=>JSON.parse(JSON.stringify(x,(k,v)=>['generado','generated_at','ahora','at','corte','calculado_en'].includes(k)?undefined:v));
+test('Salud: tras una captura sirve la misma foto sin producir; «Actualizar» calcula lo mismo que otra aplicación',async()=>{
   const app=await nuevaApp({refrescador:true}),http=cliente(app),admin=await sesion('admin'),recepcion=await sesion('recepcion');
   const sin=await nuevaApp({refrescador:false}),http2=cliente(sin);
   try{
-    ok(await http.get(admin,'/api/v1/inteligencia/salud'));
-    await capturarOrden(http,recepcion,{patient:'Salud refresco · SINTÉTICO'});
+    const foto=ok(await http.get(admin,'/api/v1/inteligencia/salud'));
+    assert.match(foto.calculado_en,/^\d{4}-\d{2}-\d{2}T/);
+    await app.refrescadorLecturas.esperar();
+    const s0=de('salud'),r0=app.refrescadorLecturas.contadores;
+    await capturarOrden(http,recepcion,{patient:'Salud frescura · SINTÉTICO'});
     await app.refrescador.esperar();await app.refrescadorLecturas.esperar();
-    assert.equal(app.refrescadorLecturas.contadores.fallidos,0,'el refresco de Salud no falla');
-    const s0=de('salud');
-    const refrescada=ok(await http.get(admin,'/api/v1/inteligencia/salud'));
+    assert.equal(app.refrescadorLecturas.contadores.fallidos,r0.fallidos,'sin refrescos fallidos');
+    assert.equal(delta(s0,de('salud')).productores,0,'el COMMIT no rehace Salud');
+    const servida=ok(await http.get(admin,'/api/v1/inteligencia/salud'));
     assert.equal(delta(s0,de('salud')).productores,0,'el lector de Salud no produce');
+    assert.equal(servida.calculado_en,foto.calculado_en,'misma foto');
+    const exacta=ok(await http.get(admin,'/api/v1/inteligencia/salud?actualizar=1'));
+    assert.ok(exacta.calculado_en>foto.calculado_en,'«Actualizar» toma una foto nueva');
     const propia=ok(await http2.get(admin,'/api/v1/inteligencia/salud'));
-    const sinHora=x=>JSON.parse(JSON.stringify(x,(k,v)=>['generado','generated_at','ahora','at','corte'].includes(k)?undefined:v));
-    assert.deepEqual(sinHora(refrescada),sinHora(propia));
+    assert.deepEqual(sinHora(exacta),sinHora(propia));
+    assert.equal((await http.get(admin,'/api/v1/inteligencia/salud?actualizar=2')).status,400);
   }finally{await app.close();await sin.close();}
+});
+
+test('Salud: el refrescador renueva la foto por temporizador antes de que venza, sin esperar a un lector',async()=>{
+  // Atraso corto solo en esta aplicación de prueba; el objetivo de renovación es el 75 % del atraso.
+  const app=await createApp({...config,frescura:{...config.frescura,reportesMs:2000}},{refrescador:true});
+  const http=cliente(app),admin=await sesion('admin'),recepcion=await sesion('recepcion');
+  try{
+    const foto=ok(await http.get(admin,'/api/v1/inteligencia/salud'));
+    await app.refrescadorLecturas.esperar();const sA=de('salud');
+    await capturarOrden(http,recepcion,{patient:'Salud temporizador · SINTÉTICO'});
+    await app.refrescador.esperar();await app.refrescadorLecturas.esperar();
+    const f0=app.refrescadorLecturas.contadores.fronteras_programadas;
+    const limite=Date.now()+5000;
+    while(app.refrescadorLecturas.contadores.fronteras_programadas===f0&&Date.now()<limite)await new Promise(r=>setTimeout(r,50));
+    assert.ok(app.refrescadorLecturas.contadores.fronteras_programadas>f0,'el temporizador disparó');
+    await app.refrescadorLecturas.esperar();
+    const s0=de('salud');
+    assert.ok(delta(sA,s0).productores>=1,'el temporizador recalculó la foto tras la captura');
+    const renovada=ok(await http.get(admin,'/api/v1/inteligencia/salud'));
+    assert.equal(delta(s0,de('salud')).productores,0,'el lector recibe la foto renovada sin producir');
+    assert.ok(renovada.calculado_en>foto.calculado_en,'la foto es posterior a la captura');
+    assert.equal(app.refrescadorLecturas.contadores.fallidos,0,'sin refrescos fallidos');
+  }finally{await app.close();}
 });
 
 test('arranque: los cortes por defecto de Órdenes y Consumo quedan calientes y el primer corte no produce',async()=>{

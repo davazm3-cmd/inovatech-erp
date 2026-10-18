@@ -1,4 +1,7 @@
-import { useApiQuery } from '@/lib/useApi';
+import { RefreshCw } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import ActualizadoHace from '@/components/layout/ActualizadoHace';
+import { useLecturaConFoto } from '@/lib/useApi';
 import { cn } from '@/lib/utils';
 import { KpiGrid, Section, SevBadge, VistaConsulta, pct, tiempoRelativo, instante } from './shared.jsx';
 
@@ -13,12 +16,19 @@ const ESTADO_COB = {
 // Confianza de la capa BI: BI lee en línea (no sincroniza), así que la frescura es la antigüedad del último hecho de
 // cada fuente; la cobertura se MIDE (registros completos ÷ total) y las conciliaciones se calculan con consultas.
 const SaludDato = ({ onDrilldown }) => {
-  const consulta = useApiQuery('/inteligencia/salud');
+  const consulta = useLecturaConFoto('/inteligencia/salud');
   return (
     <VistaConsulta consulta={consulta}>
       {(data) => (
         <div className="flex flex-col gap-6 px-4 py-5 sm:px-6">
-          <Section title="Salud del dato" description={`Confianza de la capa BI · al corte ${instante(data.corte)}${data.cobertura_minima_pct != null ? ` · cobertura mínima configurada ${data.cobertura_minima_pct}%` : ''}`}>
+          <Section title="Salud del dato" action={(
+            <div className="flex items-center gap-2">
+              <ActualizadoHace iso={data.calculado_en} className="text-[11px] text-muted-foreground" />
+              <Button variant="outline" size="sm" className="h-7 gap-1 text-xs" onClick={consulta.actualizar} data-testid="salud-actualizar">
+                <RefreshCw className={cn('h-3.5 w-3.5', consulta.loading && 'animate-spin')} /> Actualizar
+              </Button>
+            </div>
+          )} description={`Confianza de la capa BI · al corte ${instante(data.corte)}${data.cobertura_minima_pct != null ? ` · cobertura mínima configurada ${data.cobertura_minima_pct}%` : ''}`}>
             <KpiGrid kpis={data.kpis} onDrilldown={onDrilldown} fuentes={data.fuentes} columns={4} />
           </Section>
 

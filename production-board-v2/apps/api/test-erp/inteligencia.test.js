@@ -420,13 +420,14 @@ test('pronóstico: registro ex ante, sin duplicados y precisión solo con semana
 });
 
 test('salud del dato: coberturas medidas y conciliaciones que detectan registros contradictorios', async () => {
-  const antes = (await http.get(S.direccion, '/api/v1/inteligencia/salud')).body;
+  // Lecturas exactas («Actualizar», P7 frescura): cada una debe reflejar la inconsistencia recién escrita.
+  const antes = (await http.get(S.direccion, '/api/v1/inteligencia/salud?actualizar=1')).body;
   const regla = id => antes.conflictos.find(c => c.id === id);
   // Orden aprobada con importe pero sin cargo (inconsistencia creada a propósito fuera de la aplicación).
   const {orderId} = await capturarOrden(http, S.recepcion, {patient: 'Paciente conciliación · SINTÉTICO'});
   await owner.query(`UPDATE order_admin SET review_status='revisada_conforme',amount=100,amount_source='manual',approved_at=now(),approved_by=$3,revision=revision+1
     WHERE laboratory_id=$1 AND order_id=$2`, [lab, orderId, USERS.admin]);
-  const despues = (await http.get(S.direccion, '/api/v1/inteligencia/salud')).body;
+  const despues = (await http.get(S.direccion, '/api/v1/inteligencia/salud?actualizar=1')).body;
   assert.equal(despues.conflictos.find(c => c.id === 'orden_aprobada_sin_cargo').conteo, regla('orden_aprobada_sin_cargo').conteo + 1);
   assert.equal(Number(kpi(despues, 'salud.conflictos').valor), Number(kpi(antes, 'salud.conflictos').valor) + 1);
   const cobertura = despues.coberturas.find(c => c.id === 'finanzas_cargo');
@@ -448,7 +449,7 @@ test('salud del dato: coberturas medidas y conciliaciones que detectan registros
   const opId = randomUUID();
   await owner.query(`INSERT INTO operations(laboratory_id,actor_id,operation_id,command,request_hash,status,http_status,result)
     VALUES($1,$2,$3,'registrarMerma',$4,'confirmed',201,$5)`, [lab, USERS.admin, opId, `prueba-${opId}`, {operation_id: opId}]);
-  const conDiferencia = (await http.get(S.direccion, '/api/v1/inteligencia/salud')).body;
+  const conDiferencia = (await http.get(S.direccion, '/api/v1/inteligencia/salud?actualizar=1')).body;
   const inv = conDiferencia.conflictos.find(c => c.id === 'inventario_operacion_sin_bitacora');
   assert.deepEqual([inv.conteo, inv.fuentes], [1, 'Inventarios (conciliación)']);
   assert.match(inv.ejemplos[0], /^registrarMerma · \d{4}-\d{2}-\d{2} \d{2}:\d{2} UTC$/);
@@ -457,7 +458,7 @@ test('salud del dato: coberturas medidas y conciliaciones que detectan registros
   // Con su entrada en la bitácora, la operación deja de ser una diferencia.
   await owner.query(`INSERT INTO audit_entries(laboratory_id,id,actor_id,operation_id,module,entity,entity_id,action,data)
     VALUES($1,$2,$3,$4,'inventarios','merma',NULL,'merma_registrada','{}')`, [lab, randomUUID(), USERS.admin, opId]);
-  assert.equal((await http.get(S.direccion, '/api/v1/inteligencia/salud')).body.conflictos.find(c => c.id === 'inventario_conciliacion')?.conteo, 0);
+  assert.equal((await http.get(S.direccion, '/api/v1/inteligencia/salud?actualizar=1')).body.conflictos.find(c => c.id === 'inventario_conciliacion')?.conteo, 0);
 });
 
 test('configuración: los ámbitos de Inteligencia validan y la semilla cumple su esquema', async () => {

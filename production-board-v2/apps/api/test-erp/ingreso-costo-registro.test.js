@@ -46,7 +46,7 @@ async function periodos() {
   return {hoy: await hoyMas(0), p2: {desde: await hoyMas(-29), hasta: await hoyMas(0)}, p1: {desde: await hoyMas(-59), hasta: await hoyMas(-30)},
     p0: {desde: await hoyMas(-89), hasta: await hoyMas(-60)}};
 }
-const rentabilidad = async (who, p) => ok(await http.get(who, `/api/v1/finanzas/rentabilidad/ordenes?desde=${p.desde}&hasta=${p.hasta}`));
+const rentabilidad = async (who, p) => ok(await http.get(who, `/api/v1/finanzas/rentabilidad/ordenes?actualizar=1&desde=${p.desde}&hasta=${p.hasta}`));
 const costoDe = (r, orderId) => r.costo_canceladas.items.find(i => i.order_id === orderId);
 // Totales comparables del costo de canceladas (las cifras del periodo; la custodia es el estado vigente y se compara aparte).
 const cifras = c => ({ordenes: c.ordenes, material: c.material, movimientos: c.movimientos, sin_costo: c.movimientos_sin_costo, mano_obra: c.mano_obra,

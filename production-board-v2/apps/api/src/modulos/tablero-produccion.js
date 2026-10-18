@@ -7,6 +7,7 @@ import {crearLecturaTablero,resumenTablero,coincideUnidad,unidadesBajoDemanda,or
 import {compactarCorteProduccion,expandirCorteProduccion} from '../dominio/corte-produccion.js';
 import {compactarBloqueOrdenesAsync,expandirBloqueOrdenes} from '../dominio/corte-ordenes.js';
 import {crearTrazaFases} from '../dominio/p7-phase-trace.js';
+import {crearCacheLectura,congelarLectura} from '../dominio/salud-cache.js';
 import {persistirVersion,cargarVersion,filasDePagina,limpiarVersiones} from '../dominio/version-tablero.js';
 
 // P7 sprint 2: el corte es un descriptor sobre la versión compacta de su generación. PRODUCCION_CORTE_BLOQUES=1 vuelve al
@@ -26,13 +27,26 @@ const filtros = z.strictObject({q: z.string().trim().max(200).default(''),
 export async function registrar({app,pool,config}) {
   const read=readRoute(app,pool,config), command=commandRoute(app,pool,config);
   const calcularTablero=crearLecturaTablero(config);
+  // Resumen del panel (P7 frescura, decisión de David 2026-10-17): una foto compartida por facetas, con atraso de hasta
+  // 1 minuto. Depende del reloj (SLA, hora, día), así que cada foto vale como mucho ese minuto aunque nada cambie, y nunca
+  // más allá de la vigencia de la preparación del tablero de la que salió; el refrescador de lecturas la renueva antes.
+  // El tablero y sus cortes siguen exactos.
+  const leerResumen=crearCacheLectura({nombre:'resumen_produccion',limite:8,frescuraMs:config.frescura.panelMs,
+    vigencia:value=>value.vence_ms,vigenciaDesde:value=>value.desde_ms,refrescables:app.lecturasRefrescables??null,
+    calcular:async(c,{facetas})=>{
+      const {resumen,vence_ms,desde_ms}=await calcularTablero.resumenFacetas(c,facetas,{conVigencia:true});
+      const {ahora}=(await c.query('SELECT (extract(epoch FROM clock_timestamp())*1000)::text AS ahora')).rows[0];
+      return congelarLectura({resumen,vence_ms:Math.min(vence_ms,Math.floor(Number(ahora))+config.frescura.panelMs),desde_ms});
+    }});
+  // actualizar=1 (recarga manual del panel): lectura exacta al momento, como la de Órdenes.
   read('/api/v1/produccion/resumen',LEER,async(c,req,auth)=>{
-    parse(z.strictObject({}),req.query ?? {});
+    const q=parse(z.strictObject({actualizar:z.literal('1').optional()}),req.query ?? {});
     const trace=crearTrazaFases('production_summary');
     try {
-      const result=await calcularTablero.resumen(c,auth);
+      const meta={};
+      const {resumen}=await leerResumen(c,{lab:config.labId,facetas:facetasDe(auth)},undefined,{exacta:q.actualizar==='1',meta});
       trace?.mark('resumen_tablero');
-      return result;
+      return {...resumen,calculado_en:meta.calculado_en??new Date().toISOString()};
     } finally { trace?.finish(); }
   });
   command('/api/v1/produccion/tablero/consultas',{

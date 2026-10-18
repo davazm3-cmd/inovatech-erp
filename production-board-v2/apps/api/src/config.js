@@ -105,6 +105,19 @@ function produccion() {
   });
 }
 
+// Atraso máximo de los resúmenes compartidos (P7 frescura; decisión de David 2026-10-17, provisional hasta que el
+// laboratorio la confirme, PRO-36): panel principal 60 s, reportes de gestión 900 s. ERP_FRESCURA_PANEL_S y
+// ERP_FRESCURA_REPORTES_S los cambian, de 1 a 3600 s.
+function frescura() {
+  const valor = (name, fallback) => {
+    const raw = env(name);
+    if (raw === undefined) return fallback * 1000;
+    if (!/^[0-9]{1,4}$/.test(raw) || Number(raw) < 1 || Number(raw) > 3600) throw new Error(`${name} inválido: de 1 a 3600 segundos`);
+    return Number(raw) * 1000;
+  };
+  return Object.freeze({panelMs: valor('ERP_FRESCURA_PANEL_S', 60), reportesMs: valor('ERP_FRESCURA_REPORTES_S', 900)});
+}
+
 export function cargarConfig() {
   if (Number(process.versions.node.split('.')[0]) !== 22) throw new Error('Usar Node 22 (.nvmrc).');
   const entorno = env('APP_ENV');
@@ -112,7 +125,7 @@ export function cargarConfig() {
   for (const retirada of ['APP_MODE', 'APP_PROFILE', 'APP_H021_DATABASE']) {
     if (env(retirada)) throw new Error(`${retirada} ya no se usa: la configuración sale de APP_ENV y sus variables.`);
   }
-  return Object.freeze({... (entorno === 'produccion' ? produccion() : desarrollo()),almacenamientoArchivos:configAlmacenamientoArchivos()});
+  return Object.freeze({... (entorno === 'produccion' ? produccion() : desarrollo()),almacenamientoArchivos:configAlmacenamientoArchivos(),frescura:frescura()});
 }
 
 export function ownerDb(config) {

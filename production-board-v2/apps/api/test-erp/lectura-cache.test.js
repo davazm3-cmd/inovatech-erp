@@ -295,3 +295,36 @@ test('la vigencia temporal conserva ventanas anteriores y vence sin escrituras',
     assert.equal((await cache(c,{...ctx,ahora:200})).valor,'siguiente');assert.equal(n,3);
   }finally{await c.query('ROLLBACK');c.release();}
 });
+
+// P7 frescura (decisión de David 2026-10-17): con atraso acotado, la foto se sirve pese a escrituras hasta que vence;
+// «exacta» resuelve al momento; al vencer, sin cambios solo se comprueba y con cambios se recalcula.
+test('frescura acotada: sirve la última foto pese a un commit, «exacta» recalcula y al vencer resuelve al momento',async()=>{
+  let n=0;const cache=crearCacheLectura({nombre:'prueba_frescura',frescuraMs:400,calcular:async c=>{n++;return leer(c);}});
+  const read=async(opciones={})=>{const c=await owner.connect(),meta={};
+    try{await begin(c);return {v:await cache(c,ctx,undefined,{...opciones,meta}),meta};}finally{await c.query('ROLLBACK');c.release();}};
+  const escribir=nombre=>owner.query('UPDATE users SET display_name=$3 WHERE laboratory_id=$1 AND id=$2',[config.labId,id,nombre]);
+  const esperar=ms=>new Promise(r=>setTimeout(r,ms));
+  await escribir('Foto · SINTÉTICO');
+  const primera=await read();assert.equal(n,1);assert.equal(primera.v.display_name,'Foto · SINTÉTICO');
+  assert.match(primera.meta.calculado_en,/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/);
+  await escribir('Nueva · SINTÉTICO');
+  const servida=await read();
+  assert.equal(n,1,'dentro del atraso no recalcula pese al commit');
+  assert.deepEqual(servida,primera,'misma foto y misma hora de cálculo');
+  const exacta=await read({exacta:true});
+  assert.equal(n,2);assert.equal(exacta.v.display_name,'Nueva · SINTÉTICO');assert.ok(exacta.meta.calculado_en>primera.meta.calculado_en);
+  const tras=await read();
+  assert.equal(n,2,'la foto exacta reemplaza a la anterior');assert.equal(tras.v.display_name,'Nueva · SINTÉTICO');
+  await esperar(450);
+  const comprobada=await read();
+  assert.equal(n,2,'vencida y sin cambios, solo se comprueba');assert.equal(comprobada.v.display_name,'Nueva · SINTÉTICO');
+  assert.ok(comprobada.meta.calculado_en>exacta.meta.calculado_en,'la hora avanza con la comprobación');
+  await escribir('Otra · SINTÉTICO');await esperar(450);
+  const recalculada=await read();
+  assert.equal(n,3,'vencida y con cambios, recalcula');assert.equal(recalculada.v.display_name,'Otra · SINTÉTICO');
+});
+
+test('frescura acotada: solo en fuente global y con un atraso entero positivo',()=>{
+  for(const frescuraMs of [0,-1,1.5,'60'])assert.throws(()=>crearCacheLectura({calcular:async()=>null,frescuraMs}),/Frescura de caché inválida/);
+  assert.throws(()=>crearCacheLectura({calcular:async()=>null,fuente:'historial',frescuraMs:1000}),/Frescura de caché inválida/);
+});

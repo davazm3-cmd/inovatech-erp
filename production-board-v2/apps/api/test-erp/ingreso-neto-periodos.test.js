@@ -73,7 +73,7 @@ async function periodos() {
   return {hoy: d.hoy, p2: {desde: d.periodo.desde, hasta: d.periodo.hasta}, p1: {desde: d.periodo.comparador.desde, hasta: d.periodo.comparador.hasta}};
 }
 const rentabilidad = async (p, q = null) => ok(await http.get(S.admin,
-  `/api/v1/finanzas/rentabilidad/ordenes?desde=${p.desde}&hasta=${p.hasta}${q ? `&q=${encodeURIComponent(q)}` : ''}`));
+  `/api/v1/finanzas/rentabilidad/ordenes?actualizar=1&desde=${p.desde}&hasta=${p.hasta}${q ? `&q=${encodeURIComponent(q)}` : ''}`));
 
 // Todo lo que muestran los tres módulos del ingreso del cliente y del laboratorio, leído con permiso de economía.
 async function leer(per, cli) {
@@ -501,7 +501,7 @@ test('sin permiso de economía no se calcula ni se filtra el ingreso ni las canc
   assert.deepEqual(res.economia, {visible: false});
   assert.ok(res.top_doctores.length > 0 && res.top_doctores.every(t => !('facturado_anio' in t)));
   assert.equal((await http.get(S.recepcion, '/api/v1/dentistas/estado-cuenta')).status, 403);
-  assert.equal((await http.get(S.recepcion, '/api/v1/finanzas/rentabilidad/ordenes')).status, 403);
+  assert.equal((await http.get(S.recepcion, '/api/v1/finanzas/rentabilidad/ordenes?actualizar=1')).status, 403);
   assert.equal((await http.get(S.coordinador, '/api/v1/inteligencia/rentabilidad?periodo=30d')).status, 403);
   // Con economía, sí (control positivo), con las dos partes de las canceladas (AUD-37).
   const con = ok(await http.get(S.admin, `/api/v1/dentistas/estadisticas?periodo=30d&cliente=${cli.id}`));
