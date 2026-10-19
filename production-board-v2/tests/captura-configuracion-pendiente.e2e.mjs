@@ -16,7 +16,7 @@ test('CA-005 navegador: recepción ve lo que falta configurar, también la lista
  const db=new pg.Pool(ownerDb(cargarConfig()));let browser,apagados=[];
  try{
   // Sin lista para ningún tipo durante la prueba; se restaura al final.
-  apagados=(await db.query("UPDATE tech_catalog_items SET active=false WHERE laboratory_id=$1 AND catalog_key='elementos_enviados' AND active RETURNING id",[LAB_ID])).rows.map(r=>r.id);
+  apagados=(await db.query("UPDATE tech_catalog_items SET active=false,revision=revision+1 WHERE laboratory_id=$1 AND catalog_key='elementos_enviados' AND active RETURNING id",[LAB_ID])).rows.map(r=>r.id);
   const faltan=(await db.query('SELECT a FROM unnest($2::text[]) a WHERE NOT EXISTS(SELECT 1 FROM settings_current s WHERE s.laboratory_id=$1 AND s.scope=a)',[LAB_ID,AMBITOS_AVISO_CAPTURA])).rows.map(r=>r.a);
   const fija=(await db.query("SELECT label FROM tech_catalog_items WHERE laboratory_id=$1 AND catalog_key='tipos_trabajo' AND code='fija' AND active",[LAB_ID])).rows[0]?.label;
   assert.ok(fija,'el tipo Fija existe en la semilla');
@@ -37,7 +37,7 @@ test('CA-005 navegador: recepción ve lo que falta configurar, también la lista
   await elementos.getByRole('alert').filter({hasText:textoElementosSinLista({tipo:[fija],laboratorio:true})}).waitFor();
   assert.deepEqual(errors,[]);
  }finally{
-  if(apagados.length)await db.query('UPDATE tech_catalog_items SET active=true WHERE laboratory_id=$1 AND id=ANY($2::uuid[])',[LAB_ID,apagados]);
+  if(apagados.length)await db.query('UPDATE tech_catalog_items SET active=true,revision=revision+1 WHERE laboratory_id=$1 AND id=ANY($2::uuid[])',[LAB_ID,apagados]);
   await browser?.close();await db.end();
  }
 });
