@@ -93,6 +93,8 @@ test('CA-227/228 navegador: ayuda contextual y asistente sin datos privados',{ti
   const validation=page.locator('[data-capture-id="captura.captura-orden-page.error-02"][role="alert"]');
   await validation.waitFor();
   assert.ok(await validation.locator('[data-capture-id="captura.captura-orden-page.error-detalle"]').count());
+  // David (2026-10-18): el aviso queda a la vista y con el foco; antes quedaba arriba y Guardar parecía no hacer nada.
+  await page.waitForFunction(()=>{const e=document.querySelector('[data-capture-id="captura.captura-orden-page.error-02"]');const r=e?.getBoundingClientRect();return r&&r.top>=0&&r.bottom<=innerHeight&&document.activeElement===e;});
   assert.deepEqual(await duplicateIds(page),[],'errores de validación con claves sin duplicados');
   await help.getByRole('textbox',{name:'Pregunta sobre el funcionamiento'}).fill('guardar borrador');
   await help.getByRole('button',{name:'Consultar ayuda publicada'}).click();

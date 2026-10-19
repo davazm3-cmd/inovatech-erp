@@ -6,7 +6,7 @@ import pg from 'pg';
 import {cargarConfig,ownerDb,LAB_ID} from '../apps/api/src/config.js';
 
 const env=process.env;
-if(!/^innovatech_erp_local_test_[a-z0-9_]{1,40}$/.test(env.ERP_DB_NAME??'')||env.ERP_WEB_PORT!=='3028'||env.ERP_API_PORT!=='3128')throw new Error('Exige arnés aislado de base y navegador');
+if(!/^innovatech_erp_local_test_[a-z0-9_]{1,40}$/.test(env.ERP_DB_NAME??'')||!/^302[1-9]$/.test(env.ERP_WEB_PORT??'')||!/^312[1-9]$/.test(env.ERP_API_PORT??''))throw new Error('Exige arnés aislado de base y navegador');
 const base=`http://127.0.0.1:${env.ERP_WEB_PORT}`,adminUser='a0000000-0000-4000-8000-000000000001';
 
 async function acceptedFixture(db){

@@ -21,7 +21,8 @@ test('CA-146: Orientation=6 queda derecha en miniatura, visor, impresión y desc
    await c.query(`INSERT INTO catalog_item_versions(laboratory_id,item_id,version,display_name,unit,details_schema_version,synthetic,enabled,concept_class,search_key,charge_unit,material_mode,restoration_kind,business_days,service_group)
     VALUES($1,$2,1,'Foto SINTÉTICA','conjunto','sin-detalles-v1',true,true,'principal','foto sintetica','cantidad','no_aplica','no_aplica',0,'digital')`,[LAB_ID,item]);
    const customer=(await c.query("SELECT customer_id FROM customer_profiles WHERE laboratory_id=$1 AND code='CLN-001'",[LAB_ID])).rows[0].customer_id;
-   await c.query("INSERT INTO order_contexts(laboratory_id,id,user_id,kind,customer_id)VALUES($1,$2,'a0000000-0000-4000-8000-000000000002','lab_staff',$3)",[LAB_ID,contextId,customer]);
+   // CA-027 (S34): el personal del laboratorio captura con la función de recepción.
+   await c.query("INSERT INTO order_contexts(laboratory_id,id,user_id,kind,customer_id,capture_duty)VALUES($1,$2,'a0000000-0000-4000-8000-000000000002','lab_staff',$3,'reception')",[LAB_ID,contextId,customer]);
    for(const permission of ['orders.read','orders.create'])await c.query('INSERT INTO order_context_grants(laboratory_id,context_id,permission)VALUES($1,$2,$3)',[LAB_ID,contextId,permission]);
    await c.query('COMMIT');
   }catch(e){await c.query('ROLLBACK');throw e;}finally{c.release();}

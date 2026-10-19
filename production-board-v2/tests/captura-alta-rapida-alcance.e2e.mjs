@@ -76,6 +76,8 @@ test('CA-032 · sucursal obligatoria y personal con alcance restringido',{timeou
   await restrictedPage.goto(`${base}/captura/ordenes?context=${restrictedContext}`);
   await restrictedPage.getByRole('combobox',{name:/Dentista solicitante/}).waitFor();
   assert.equal(await restrictedPage.getByRole('button',{name:'+ Nuevo dentista'}).count(),0);
+  // Los dentistas llegan después del selector: esperar a que termine la carga antes de contar las opciones.
+  await restrictedPage.getByRole('combobox',{name:/Dentista solicitante/}).locator('option').nth(1).waitFor({state:'attached'});await restrictedPage.waitForLoadState('networkidle');
   const options=await restrictedPage.getByRole('combobox',{name:/Dentista solicitante/}).locator('option').allTextContents();
   assert.equal(options.length,2,'El personal ve solo la opción vacía y su dentista autorizado');
   assert.ok(!options.includes(newName),'El alta del laboratorio queda fuera del alcance restringido');

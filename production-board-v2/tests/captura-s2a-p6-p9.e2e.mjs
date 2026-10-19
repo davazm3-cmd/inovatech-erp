@@ -7,7 +7,7 @@ import pg from 'pg';
 import {cargarConfig,ownerDb,LAB_ID} from '../apps/api/src/config.js';
 
 const env=process.env;
-if(!/^innovatech_erp_local_test_[a-z0-9_]{1,40}$/.test(env.ERP_DB_NAME??'')||env.ERP_WEB_PORT!=='3026'||env.ERP_API_PORT!=='3126')throw new Error('Exige arnés aislado y puertos 3026/3126');
+if(!/^innovatech_erp_local_test_[a-z0-9_]{1,40}$/.test(env.ERP_DB_NAME??'')||!/^302[1-9]$/.test(env.ERP_WEB_PORT??'')||!/^312[1-9]$/.test(env.ERP_API_PORT??''))throw new Error('Exige arnés aislado');
 const base=`http://127.0.0.1:${env.ERP_WEB_PORT}`;
 const query=(db,sql,args)=>db.query(sql,args).then(r=>r.rows);
 
@@ -15,11 +15,13 @@ async function seed(db){
  const run=spawnSync(process.execPath,['apps/api/test-erp/captura-s2a-p1-p5.test.js'],{cwd:process.cwd(),env:{...process.env,S2A_KEEP_SETTINGS:'1'},encoding:'utf8',timeout:180000});
  assert.equal(run.status,0,`${run.stderr}\n${run.stdout.slice(-3500)}`);
  await db.query("INSERT INTO tech_catalog_items(laboratory_id,id,catalog_key,code,label,attributes)VALUES($1,$2,'motivos_cancelacion','s2a-p6-browser','Retiro P6 SINTÉTICO',$3)ON CONFLICT(laboratory_id,catalog_key,code)DO NOTHING",[LAB_ID,randomUUID(),JSON.stringify({exige_orden_relacionada:false})]);
- const rows=await query(db,`SELECT o.id,ctx.id AS context_id,h.patient_reference
+ // Otras pruebas de la misma corrida (CA-174, CA-239, P1–P5) ejecutan la misma siembra: se toman las órdenes de esta.
+ const rows=await query(db,`SELECT DISTINCT ON (left(h.patient_reference,5)) o.id,ctx.id AS context_id,h.patient_reference
   FROM orders o JOIN order_contexts ctx ON(ctx.laboratory_id,ctx.id)=(o.laboratory_id,o.capture_context_id)
   JOIN order_header_versions h ON(h.laboratory_id,h.order_id,h.header_revision)=(o.laboratory_id,o.id,o.header_revision)
   WHERE o.laboratory_id=$1 AND ctx.kind='clinic_admin' AND
-  (h.patient_reference LIKE 'Paciente P1–P5 clinic_admin SINTÉTICO' OR h.patient_reference LIKE 'P2-P3 clinic_admin % SINTÉTICO')`,[LAB_ID]);
+  (h.patient_reference LIKE 'Paciente P1–P5 clinic_admin SINTÉTICO' OR h.patient_reference LIKE 'P2-P3 clinic_admin % SINTÉTICO')
+  ORDER BY left(h.patient_reference,5),o.created_at DESC`,[LAB_ID]);
  assert.equal(rows.length,2);return{sent:rows.find(r=>r.patient_reference.startsWith('Paciente')),accepted:rows.find(r=>r.patient_reference.startsWith('P2-P3'))};
 }
 async function login(browser){const context=await browser.newContext(),page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));

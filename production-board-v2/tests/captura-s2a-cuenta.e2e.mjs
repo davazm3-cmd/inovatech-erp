@@ -27,7 +27,8 @@ test('VP07/P11 navegador: solo administrador habilitado e independiente ven cuen
     ['dentist','clinic_dentist',clinic,dentist],['independent','independent_dentist',independent,independentDentist]]){
     const id=randomUUID();contexts[name]=id;
     await c.query('INSERT INTO order_contexts(laboratory_id,id,user_id,kind,customer_id,dentist_id) VALUES($1,$2,$3,$4,$5,$6)',[LAB_ID,id,portalUser,kind,customer,dentistId]);
-    for(const permission of ['orders.read','orders.create','orders.economy.read'])await c.query('INSERT INTO order_context_grants(laboratory_id,context_id,permission) VALUES($1,$2,$3)',[LAB_ID,id,permission]);
+    // R-25 (migración 182): la base no concede economía al personal ni al dentista de clínica.
+    for(const permission of ['orders.read','orders.create',...(['clinic_staff','clinic_dentist'].includes(kind)?[]:['orders.economy.read'])])await c.query('INSERT INTO order_context_grants(laboratory_id,context_id,permission) VALUES($1,$2,$3)',[LAB_ID,id,permission]);
    }
    const revision=(await c.query('SELECT revision::text FROM customer_portal_settings WHERE laboratory_id=$1 AND customer_id=$2',[LAB_ID,clinic])).rows[0]?.revision??'0';
    const operation=randomUUID();
