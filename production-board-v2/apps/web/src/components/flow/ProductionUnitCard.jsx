@@ -89,6 +89,16 @@ const ProductionUnitCard = ({ unit, onComplete, onMove, onOpenTimeline, onReturn
             )}
             <SpecialtyBadge category={unit.category} />
           </div>
+          {/* Contexto comercial bajo el código de la UP (David, 2026-10-18): Paciente · Dentista · Orden */}
+          <div className="mb-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-muted-foreground">
+            <span className="truncate font-medium text-foreground/80">{unit.paciente}</span>
+            <span className="inline-flex w-full items-center gap-1 truncate">
+              <Stethoscope className="h-3 w-3 shrink-0" />
+              <span className="truncate">{unit.dentista}</span>
+              <span aria-hidden="true" className="mx-1">·</span>
+              <span className="font-mono">{unit.orderCode}</span>
+            </span>
+          </div>
           <p className="flex items-center gap-1.5 text-[10px] uppercase tracking-[0.08em] text-muted-foreground">
             Unidad de Producción
             {unit.estadoCodigo && (
@@ -144,16 +154,6 @@ const ProductionUnitCard = ({ unit, onComplete, onMove, onOpenTimeline, onReturn
         </button>
       )}
 
-      {/* Contexto comercial: Paciente · Dentista · Orden (después de la UP) */}
-      <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-0.5 border-t border-dashed pt-2 text-[11px] text-muted-foreground">
-        <span className="truncate font-medium text-foreground/80">{unit.paciente}</span>
-        <span className="inline-flex w-full items-center gap-1 truncate">
-          <Stethoscope className="h-3 w-3 shrink-0" />
-          <span className="truncate">{unit.dentista}</span>
-          <span aria-hidden="true" className="mx-1">·</span>
-          <span className="font-mono">{unit.orderCode}</span>
-        </span>
-      </div>
 
       {/* Acciones (el servidor vuelve a validar permiso, revisión y compuertas) */}
       <div className="mt-2.5 flex items-center gap-2 border-t border-dashed pt-2.5">
