@@ -54,23 +54,24 @@ test('CA-049–054/224: selección y resultados deducidos de puente y removible 
    const start=await tooth(21).boundingBox(),end=await tooth(23).boundingBox();assert.ok(start&&end);
    await page.mouse.move(start.x+start.width/2,start.y+start.height/2);await page.mouse.down();await page.mouse.move(end.x+end.width/2,end.y+end.height/2,{steps:18});await page.mouse.up();
    for(const n of [21,22,23])assert.equal(await tooth(n).getAttribute('aria-pressed'),'true',`arrastre incluye ${n}`);
-   await odont.getByRole('button',{name:'Borrar selección'}).click();
+   await odont.getByRole('button',{name:'Borrar selección'}).last().click();
    await odont.getByRole('button',{name:'Arcada superior',exact:true}).click();assert.equal(await tooth(14).getAttribute('aria-pressed'),'true');
-   await odont.getByRole('button',{name:'Borrar selección'}).click();await odont.getByRole('button',{name:'Todos',exact:true}).click();assert.equal(await tooth(41).getAttribute('aria-pressed'),'true');
-   await odont.getByRole('button',{name:'Borrar selección'}).click();
+   await odont.getByRole('button',{name:'Borrar selección'}).last().click();await odont.getByRole('button',{name:'Todos',exact:true}).click();assert.equal(await tooth(41).getAttribute('aria-pressed'),'true');
+   await odont.getByRole('button',{name:'Borrar selección'}).last().click();
 
    // CA-053: cuadrante 1 = 11 a 18; quitar uno con clic. CA-052: 13 a 33 no salta de arcada.
    await odont.getByRole('button',{name:'Cuadrante 1',exact:true}).click();for(const n of [11,12,18])assert.equal(await tooth(n).getAttribute('aria-pressed'),'true');assert.equal(await tooth(21).getAttribute('aria-pressed'),'false');
    await tooth(18).click();assert.equal(await tooth(18).getAttribute('aria-pressed'),'false');
-   await odont.getByRole('button',{name:'Borrar selección'}).click();
+   await odont.getByRole('button',{name:'Borrar selección'}).last().click();
    await tooth(13).click();await tooth(33).click({modifiers:['Shift']});assert.equal(await tooth(33).getAttribute('aria-pressed'),'false');assert.equal(await tooth(13).getAttribute('aria-pressed'),'true');assert.equal(await tooth(22).getAttribute('aria-pressed'),'false','13 a 33 no cruza de arcada');
-   await odont.getByRole('button',{name:'Borrar selección'}).click();
+   await odont.getByRole('button',{name:'Borrar selección'}).last().click();
 
    await tooth(14).click();await odont.getByRole('button',{name:'Aplicar a la selección'}).click();
    await tooth(15).click();await tooth(16).click();await tooth(13).click();
    await odont.getByRole('combobox',{name:'Copiar desde diente'}).selectOption('14');await odont.getByRole('button',{name:'Copiar a la selección'}).click();
    await odont.getByText(/Se aplicó «[^»]+» a 2 de 3 dientes/).waitFor();assert.match(await tooth(16).getAttribute('aria-label'),/en línea activa/);
-   await odont.getByRole('button',{name:'Quitar diente 14 de esta línea'}).click();const warning=odont.getByRole('alertdialog',{name:'Confirmar cambio del odontograma'});
+   const abrirDiente=n=>odont.locator(`.captura-linea-dientes li[data-capture-instance="${n}"] summary`).click();
+   await abrirDiente(14);await odont.getByRole('button',{name:'Quitar diente 14 de esta línea'}).click();const warning=odont.getByRole('alertdialog',{name:'Confirmar cambio del odontograma'});
    await warning.getByText(/Se quitará el diente 14/).waitFor();await warning.getByRole('button',{name:'Conservar datos'}).click();assert.match(await tooth(14).getAttribute('aria-label'),/en línea activa/);
    await odont.getByRole('button',{name:'Quitar todos los dientes'}).click();await warning.getByText(/Se quitarán 3 dientes/).waitFor();await warning.getByRole('button',{name:'Confirmar y continuar'}).click();assert.doesNotMatch(await tooth(14).getAttribute('aria-label'),/en línea activa/);
    await odont.getByRole('button',{name:'Deshacer acción del editor'}).click();assert.match(await tooth(14).getAttribute('aria-label'),/en línea activa/);
@@ -79,14 +80,14 @@ test('CA-049–054/224: selección y resultados deducidos de puente y removible 
    await odont.getByRole('button',{name:'Cuadrante 2',exact:true}).click();for(const n of [21,24,28])assert.match(await tooth(n).getAttribute('aria-label'),/en línea activa/,`cuadrante 2 marca ${n}`);
    await odont.getByRole('combobox',{name:'Desde'}).selectOption('31');await odont.getByRole('combobox',{name:'Hasta'}).selectOption('33');
    for(const n of [31,32,33])assert.match(await tooth(n).getAttribute('aria-label'),/en línea activa/,`rango marca ${n}`);
-   await odont.getByRole('button',{name:'Borrar selección'}).click();await warning.getByText(/Se quitarán 14 dientes/).waitFor();await warning.getByRole('button',{name:'Confirmar y continuar'}).click();
+   await odont.getByRole('button',{name:'Borrar selección'}).last().click();await odont.getByText(/Se quitaron 14 dientes/).waitFor();assert.equal(await warning.count(),0,'sin confirmación');
    for(const n of [14,21,33])assert.doesNotMatch(await tooth(n).getAttribute('aria-label'),/en línea activa/);
    await odont.getByRole('button',{name:'Deshacer acción del editor'}).click();assert.match(await tooth(21).getAttribute('aria-label'),/en línea activa/);
 
    page.once('dialog',dialog=>dialog.accept());await page.getByRole('combobox',{name:/Concepto principal/}).selectOption(puente);
    await odont.getByRole('combobox',{name:'Acción'}).selectOption('ausente');await tooth(15).click();await odont.getByRole('combobox',{name:'Acción'}).selectOption('seleccion');
    await odont.getByRole('combobox',{name:'Papel al seleccionar'}).selectOption('');await tooth(14).click();await tooth(15).click();await tooth(16).click();await odont.getByRole('button',{name:'Aplicar a la selección'}).click();
-   assert.equal(await odont.getByRole('combobox',{name:'Papel del diente 14'}).inputValue(),'pilar_puente');assert.equal(await odont.getByRole('combobox',{name:'Papel del diente 15'}).inputValue(),'pontico');
+   await abrirDiente(14);await abrirDiente(15);assert.equal(await odont.getByRole('combobox',{name:'Papel del diente 14'}).inputValue(),'pilar_puente');assert.equal(await odont.getByRole('combobox',{name:'Papel del diente 15'}).inputValue(),'pontico');
    await odont.getByRole('button',{name:'Proponer conectores entre vecinos'}).click();await odont.getByRole('button',{name:'Confirmar conectores propuestos'}).click();
    const drawing=odont.getByRole('img',{name:/Puente con dientes/});await drawing.waitFor();assert.equal(await drawing.locator('line').count(),2);assert.match(await drawing.getAttribute('aria-label'),/conectores/);
    assert.match(await odont.locator('[data-capture-id="captura.odontograma-captura.mensaje-16"]').textContent(),/Orden de boca: 16–15–14/);
@@ -104,7 +105,7 @@ test('CA-049–054/224: selección y resultados deducidos de puente y removible 
    assert.equal(await odont.getByRole('textbox',{name:/Deducido|Extensión|Piezas repuestas/}).count(),0,'arcada, extensión y piezas se muestran sin campo de resultado');
    await odont.getByRole('combobox',{name:'Papel al seleccionar'}).selectOption('pilar_removible');await tooth(18).click();await odont.getByRole('button',{name:'Aplicar a la selección'}).click();assert.match(await deduced.textContent(),/2 piezas repuestas · 1 gancho/,'el gancho tiene su propia cantidad y no suma una pieza');
    await odont.getByRole('checkbox',{name:'Diseño bilateral'}).check();assert.match(await deduced.textContent(),/superior · bilateral · 2 piezas repuestas/);
-   await odont.getByRole('button',{name:'Quitar diente 17 de esta línea'}).click();await odont.getByRole('alertdialog',{name:'Confirmar cambio del odontograma'}).getByRole('button',{name:'Confirmar y continuar'}).click();assert.match(await deduced.textContent(),/superior · bilateral · 1 pieza repuesta/);
+   await abrirDiente(17);await odont.getByRole('button',{name:'Quitar diente 17 de esta línea'}).click();await odont.getByRole('alertdialog',{name:'Confirmar cambio del odontograma'}).getByRole('button',{name:'Confirmar y continuar'}).click();assert.match(await deduced.textContent(),/superior · bilateral · 1 pieza repuesta/);
    assert.deepEqual(errors,[]);
   }finally{await browser.close();}
  }finally{await db.end();}
