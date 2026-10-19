@@ -44,10 +44,17 @@ test('CA-087: buscar Hyrax en Ortodoncia y abrir catálogos desde el estado sin 
   assert.equal(await concepto.locator('optgroup').first().getAttribute('label'),'Expansores SINTÉTICOS');
   await page.getByRole('searchbox',{name:'Buscar concepto'}).fill('inexistente');
   await page.getByText('No hay aparatos de ortodoncia que coincidan con «inexistente».').waitFor();
-  await db.query(`INSERT INTO catalog_item_versions(laboratory_id,item_id,version,display_name,unit,details_schema_version,synthetic,enabled,concept_class,search_key,charge_unit,material_mode,restoration_kind,business_days)
-   SELECT laboratory_id,item_id,2,display_name,unit,details_schema_version,synthetic,false,concept_class,search_key,charge_unit,material_mode,restoration_kind,business_days
-   FROM catalog_item_versions WHERE laboratory_id=$1 AND item_id=ANY($2::uuid[]) AND version=1`,[LAB_ID,[hyrax,retentor]]);
-  await db.query('UPDATE catalog_items SET current_version=2 WHERE laboratory_id=$1 AND id=ANY($2::uuid[])',[LAB_ID,[hyrax,retentor]]);
+  // Catálogo sin aparatos: se deshabilitan todos los aparatos activos, no solo los de esta prueba (otra prueba de la misma
+  // corrida, CA-248, deja el suyo).
+  const activos=(await db.query(`SELECT ci.id,ci.current_version v FROM catalog_items ci JOIN catalog_item_versions cv ON(cv.laboratory_id,cv.item_id,cv.version)=(ci.laboratory_id,ci.id,ci.current_version)
+   WHERE ci.laboratory_id=$1 AND ci.category='ortodoncia' AND cv.enabled AND cv.concept_class='principal'`,[LAB_ID])).rows;
+  assert.ok(activos.some(r=>r.id===hyrax)&&activos.some(r=>r.id===retentor));
+  for(const {id,v} of activos){
+   await db.query(`INSERT INTO catalog_item_versions(laboratory_id,item_id,version,display_name,unit,details_schema_version,synthetic,enabled,concept_class,search_key,charge_unit,material_mode,restoration_kind,business_days)
+    SELECT laboratory_id,item_id,version+1,display_name,unit,details_schema_version,synthetic,false,concept_class,search_key,charge_unit,material_mode,restoration_kind,business_days
+    FROM catalog_item_versions WHERE laboratory_id=$1 AND item_id=$2 AND version=$3`,[LAB_ID,id,v]);
+   await db.query('UPDATE catalog_items SET current_version=$3+1 WHERE laboratory_id=$1 AND id=$2',[LAB_ID,id,v]);
+  }
   await page.reload();await contexto.waitFor();
   await page.waitForFunction(()=>[...document.querySelectorAll('select')].some(s=>s.closest('label')?.textContent.startsWith('Contexto de captura')&&s.options.length>1));
   await contexto.selectOption(adminContext);

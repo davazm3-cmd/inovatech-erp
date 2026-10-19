@@ -11,11 +11,12 @@ const base=`http://127.0.0.1:${env.ERP_WEB_PORT}`,user='a0000000-0000-4000-8000-
 async function setup(db){const prior=spawnSync(process.execPath,['apps/api/test-erp/captura-s2a-p1-p5.test.js'],
  {cwd:process.cwd(),env:{...process.env,S2A_KEEP_SETTINGS:'1'},encoding:'utf8',timeout:180000});
  assert.equal(prior.status,0,`${prior.stderr}\n${prior.stdout.slice(-2500)}`);
- const rows=(await db.query(`SELECT o.id,ctx.id AS context_id,ctx.kind,o.customer_id,h.patient_reference,o.revision::text,a.revision::text AS admin_revision
+ // Otras pruebas de la misma corrida (CA-174, CA-239, P6–P9) ejecutan la misma siembra: se toman las órdenes más recientes.
+ const rows=(await db.query(`SELECT DISTINCT ON (ctx.kind,left(h.patient_reference,5)) o.id,ctx.id AS context_id,ctx.kind,o.customer_id,h.patient_reference,o.revision::text,a.revision::text AS admin_revision
   FROM orders o JOIN order_contexts ctx ON(ctx.laboratory_id,ctx.id)=(o.laboratory_id,o.capture_context_id)
   JOIN order_header_versions h ON(h.laboratory_id,h.order_id,h.header_revision)=(o.laboratory_id,o.id,o.header_revision)
   JOIN order_admin a ON(a.laboratory_id,a.order_id)=(o.laboratory_id,o.id)
-  WHERE o.laboratory_id=$1 AND (h.patient_reference LIKE 'P2-P3 % SINTÉTICO' OR h.patient_reference LIKE 'Paciente P1–P5 % SINTÉTICO') ORDER BY ctx.kind`,[LAB_ID])).rows;
+  WHERE o.laboratory_id=$1 AND (h.patient_reference LIKE 'P2-P3 % SINTÉTICO' OR h.patient_reference LIKE 'Paciente P1–P5 % SINTÉTICO') ORDER BY ctx.kind,left(h.patient_reference,5),o.created_at DESC`,[LAB_ID])).rows;
  assert.equal(rows.length,8);return rows;
 }
 async function login(browser){const context=await browser.newContext(),page=await context.newPage(),errors=[];page.on('pageerror',error=>errors.push(error.message));

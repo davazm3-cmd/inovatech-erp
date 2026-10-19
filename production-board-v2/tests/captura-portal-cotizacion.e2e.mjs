@@ -39,7 +39,8 @@ async function fixture(db){const c=await db.connect();try{await c.query('BEGIN')
   ['independentContext','independent_dentist',f.independentCustomer,f.independentDentist]]){
   await c.query('INSERT INTO order_contexts(laboratory_id,id,user_id,kind,customer_id,dentist_id)VALUES($1,$2,$3,$4,$5,$6)',
    [lab,f[key],users.portal,kind,customer,dentist]);
-  for(const permission of ['orders.read','orders.create','orders.economy.read'])await c.query(
+  // R-25 (migración 182): la base no concede economía a un contexto de dentista de clínica.
+  for(const permission of ['orders.read','orders.create',...(kind==='clinic_dentist'?[]:['orders.economy.read'])])await c.query(
    'INSERT INTO order_context_grants(laboratory_id,context_id,permission)VALUES($1,$2,$3)',[lab,f[key],permission]);
  }
  const policy=randomUUID();await c.query("INSERT INTO operations(laboratory_id,actor_id,operation_id,command,request_hash)VALUES($1,$2,$3,'guardarPoliticasCaptura','SINTETICO-BROWSER-POLICY')",[lab,users.admin,policy]);
@@ -63,7 +64,7 @@ async function post(page,path,body){const session=await(await page.request.get(`
 async function action(page,pathname,label,status=200,scope=page){const pending=page.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname===`/api/v1${pathname}`);await scope.getByRole('button',{name:label,exact:true}).click();const response=await pending;assert.equal(response.status(),status,await response.text());return response.json();}
 async function open(page,ctx,id,published=false){await page.goto(`${base}/captura/ordenes?context=${ctx}${id?`&orden=${id}`:''}`);const select=page.getByRole('combobox',{name:/Contexto de captura/});await select.locator(`option[value="${ctx}"]`).waitFor({state:'attached'});if(await select.inputValue()!==ctx)await select.selectOption(ctx);if(id)await(published?page.getByRole('region',{name:'Propuesta clínica para convertir presupuesto'}):page.getByRole('button',{name:'Guardar cambios del borrador',exact:true})).waitFor();}
 async function scan(page,id){const panel=page.getByRole('region',{name:'Archivos y escaneos'});await panel.getByRole('textbox',{name:/Enlace de escaneo/}).fill(`https://example.com/escaneo-sintetico/${id}`);await action(page,`/captura/ordenes/${id}/escaneos`,'Agregar enlace de escaneo',201,panel);}
-async function budget(adminPage){const name=patient(),received=new Date(Date.now()-1800000).toISOString(),desired=new Date(Date.now()+10*86400000).toISOString().slice(0,10);const b={contract_version:'2',context_id:f.laboratory,customer_id:f.customer,header:{patient_reference:name,requesting_dentist_id:f.dentist,dentition:'adulta',received_at:received,requested_due_date:desired,instructions:null},tooth_states:[],sent_items:[],works:[{client_work_key:randomUUID(),catalog_item_id:f.item,catalog_item_version:'1',quantity:'1',description:null,instructions:null,urgent:false,requested_due_date:desired,lines:[{line_no:1,line_key:randomUUID(),catalog_item_id:f.item,catalog_item_version:'1',quantity:'1',restoration_kind:null,clinical_data:{},teeth:[],connectors:[]}]}]};
+async function budget(adminPage){const name=patient(),received=new Date(Date.now()-1800000).toISOString(),desired=new Date(Date.now()+10*86400000).toISOString().slice(0,10);const b={contract_version:'2',context_id:f.laboratory,customer_id:f.customer,header:{patient_reference:name,requesting_dentist_id:f.dentist,dentition:'adulta',received_at:received,requested_due_date:desired,instructions:null},tooth_states:[],sent_items:[],works:[{client_work_key:randomUUID(),catalog_item_id:f.item,catalog_item_version:'1',quantity:'1',description:null,instructions:null,urgent:false,requested_due_date:null,lines:[{line_no:1,line_key:randomUUID(),catalog_item_id:f.item,catalog_item_version:'1',quantity:'1',restoration_kind:null,clinical_data:{},teeth:[],connectors:[]}]}]};
  const created=await post(adminPage,'/captura/ordenes',b),id=created.order_id;
  await post(adminPage,`/captura/ordenes/${id}/escaneos`,{context_id:f.laboratory,url:`https://example.com/presupuesto-sintetico/${id}`});
  const dto=await(await adminPage.request.get(`${base}/api/v1/captura/ordenes/${id}`,{headers:{'x-order-context':f.laboratory}})).json();
@@ -107,9 +108,10 @@ test('Portal123/118 real: costo explícito, cambio de precio, conversión clíni
    assert.equal(await current.count(),0,'personal: pedido convertido sin importes');
    await admin.page.goto(`${base}/captura/ordenes/${source.id}?context=${f.laboratory}`);
    const labQuote=admin.page.getByRole('region',{name:'Cotización de la orden'});
-   await labQuote.getByRole('button',{name:'Guardar cotización'}).waitFor();
+   // La cotización del presupuesto sigue siendo la actual: el laboratorio recotiza cuando ya cargó (no durante la carga).
+   await labQuote.getByRole('button',{name:'Recotizar orden'}).waitFor();
    await labQuote.getByLabel('Motivo de la cotización').fill('Nueva cotización CA-167 SINTÉTICA');
-   await action(admin.page,`/captura/ordenes/${source.id}/cotizacion`,'Guardar cotización',201,labQuote);
+   await action(admin.page,`/captura/ordenes/${source.id}/cotizacion`,'Recotizar orden',201,labQuote);
    await labQuote.getByText('$2,200.00',{exact:false}).first().waitFor();
    await page.reload();
    assert.equal(await page.getByRole('region',{name:'Cotización de la orden'}).count(),0,'personal sin importes tras nueva cotización del laboratorio');
@@ -138,7 +140,7 @@ test('Portal123/118 real: costo explícito, cambio de precio, conversión clíni
  }
  await open(page,f.clinicDentistContext);
  assert.equal(await page.getByRole('region',{name:'Costo antes de guardar o enviar'}).count(),0,
-  'dentista de clínica sin precio previo aunque el contexto tenga economía mal concedida');
+  'dentista de clínica sin precio previo');
  await open(page,f.independentContext);
  const independentDentist=page.getByRole('combobox',{name:/Dentista solicitante/});
  await independentDentist.locator(`option[value="${f.independentDentist}"]`).waitFor({state:'attached'});

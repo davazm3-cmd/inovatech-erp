@@ -83,11 +83,12 @@ test('CA-086/248 navegador: aparato obligatorio, tope visible, edición y cantid
   assert.equal(await page.getByRole('region',{name:'Odontograma de captura'}).getByLabel('Cantidad de esta línea',{exact:false}).inputValue(),'2');
   const quotation=page.getByRole('region',{name:'Cotización de la orden'});
   await quotation.waitFor();
-  assert.match(await quotation.innerText(),/Total: \$1,800\.00/);
+  // La vista previa llega después de que aparece la región: esperarla en lugar de leer de inmediato.
+  await quotation.getByText(/Total: \$1,800\.00/).first().waitFor();
   await quotation.getByRole('button',{name:'Guardar cotización'}).click();
   await quotation.getByRole('heading',{name:'Cotización actual'}).waitFor();
   const breakdown=quotation.getByRole('table',{name:'Desglose de cotización actual'});
-  await breakdown.getByText('Aparato CA248 SINTÉTICO',{exact:true}).waitFor();
+  await breakdown.getByText('Aparato CA248 SINTÉTICO · versión 1',{exact:true}).waitFor();
   assert.match(await breakdown.innerText(),/Aparato CA248 SINTÉTICO[\s\S]*2[\s\S]*\$900\.00[\s\S]*\$1,800\.00/);
   await configure(db,null);await fill(page,f,'120');
   const secondResponse=page.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname==='/api/v1/captura/ordenes');
