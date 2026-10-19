@@ -97,7 +97,7 @@ const UnitTimelineSheet = ({ unit, open, onOpenChange }) => {
               ))}
             </ol>
             <p className="mt-1.5 text-[11px] text-muted-foreground">
-              Estación actual: <span className="font-medium text-foreground">{stationLabel(unit.station)}</span> · ruta {unit.routeCode} v{unit.routeVersion}
+              Estación actual: <span className="font-medium text-foreground">{stationLabel(unit.station)}</span> · {unit.routeCode ? `ruta ${unit.routeCode} v${unit.routeVersion}` : 'ruta por asignar'}
               {' · '}Fecha compromiso: <span className="font-medium text-foreground">{fmtDue(unit.dueTs)}</span>
               {' · '}{unit.delivered ? 'Entregada' : 'ETA estimada'}: <span className={cn('font-medium', unit.bufferH < 0 ? 'text-red-700' : 'text-foreground')}>{fmtDue(unit.etaTs)}</span>
             </p>
