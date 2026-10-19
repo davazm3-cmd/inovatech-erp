@@ -123,6 +123,23 @@ test('arranque: calentar produce la preparación y el primer lector no produce',
   } finally { await app.close(); }
 });
 
+// Plan P7 de uso real §6.1: con un año de datos el calentamiento pasa de los 10 s con que Fastify corta onReady. Más allá del
+// tope la API queda lista y el calentamiento termina en segundo plano.
+test('arranque: un calentamiento más largo que el tope no impide arrancar y termina en segundo plano',async()=>{
+  const lineas=[],lento=()=>new Promise(r=>setTimeout(r,1500));
+  const app=await nuevaApp({refrescador:{antesDeRefrescar:lento},refrescadorLecturas:false,calentarConexiones:true,
+    topeCalentamientoMs:200,registro:l=>lineas.push(l)});
+  try {
+    const t0=performance.now();await app.ready();
+    assert.ok(performance.now()-t0<1500,`lista en ${Math.round(performance.now()-t0)} ms, antes que el calentamiento`);
+    assert.ok(lineas.some(l=>l.evento==='lecturas_calientes_segundo_plano'&&l.tope_ms===200),JSON.stringify(lineas));
+    assert.ok(!lineas.some(l=>l.evento==='lecturas_calientes'),'el calentamiento sigue en curso');
+    for(let i=0;i<50&&!lineas.some(l=>l.evento==='lecturas_calientes');i++)await new Promise(r=>setTimeout(r,100));
+    assert.ok(lineas.some(l=>l.evento==='lecturas_calientes'),'termina en segundo plano');
+    assert.ok(!lineas.some(l=>l.evento==='lecturas_calientes_fallo'),JSON.stringify(lineas));
+  } finally { await app.close(); }
+});
+
 // Sprint 3: con cortes recientes, el refrescador deja construida y serializada la versión de la generación nueva; el
 // primer corte de esa generación la reutiliza (misma versión, sin serializar en su petición).
 test('versión precalculada: el refrescador la deja lista y el primer corte de la generación la usa',async()=>{

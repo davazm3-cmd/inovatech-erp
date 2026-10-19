@@ -106,11 +106,19 @@ export async function createApp(config,options={}) {
  if(refrescadorLecturas) {app.decorate('refrescadorLecturas',refrescadorLecturas);refrescadorLecturas.start();}
  // Arranque (sprint 3 de P7): con calentarConexiones (server.js y el arnés), las lecturas compartidas se producen antes de
  // escuchar; el primer lector tras un reinicio no paga el cálculo en frío. Un fallo no impide arrancar.
+ // Se espera hasta topeCalentamientoMs (7 s de fábrica): Fastify corta cada onReady a los 10 s y con un año de datos el
+ // calentamiento tarda de 9 a 12,5 s (plan P7 de uso real §6.1). Si no termina, sigue en segundo plano y la API escucha ya;
+ // quien lea antes de que termine espera esa producción en curso (tablero) o calcula en frío, como sin calentar.
+ const topeCalentamiento=options.topeCalentamientoMs??7000;
  if(calentar&&(refrescador||refrescadorLecturas)) app.addHook('onReady',async()=>{
   const t0=performance.now();
-  try {await Promise.all([refrescador?.calentar(),refrescadorLecturas?.calentar()]);}
-  catch(e) {registrar({nivel:'aviso',evento:'lecturas_calientes_fallo',mensaje:String(e?.message??e).slice(0,200)});}
-  registrar({nivel:'info',evento:'lecturas_calientes',duracion_ms:Math.round(performance.now()-t0)});
+  const listo=Promise.all([refrescador?.calentar(),refrescadorLecturas?.calentar()])
+   .catch(e=>registrar({nivel:'aviso',evento:'lecturas_calientes_fallo',mensaje:String(e?.message??e).slice(0,200)}))
+   .then(()=>registrar({nivel:'info',evento:'lecturas_calientes',duracion_ms:Math.round(performance.now()-t0)}));
+  let tope;
+  const vencido=await Promise.race([listo.then(()=>false),new Promise(r=>{tope=setTimeout(()=>r(true),topeCalentamiento);})]);
+  clearTimeout(tope);
+  if(vencido) registrar({nivel:'aviso',evento:'lecturas_calientes_segundo_plano',tope_ms:topeCalentamiento});
  });
  if(planificador) {app.decorate('planificador',planificador);if(opcPlan.iniciar!==false) app.addHook('onReady',async()=>planificador.start());}
  app.addHook('onReady',async()=>{proveedor.calentar?.();});
