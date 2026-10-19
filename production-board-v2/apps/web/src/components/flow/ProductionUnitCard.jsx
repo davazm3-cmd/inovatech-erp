@@ -45,6 +45,10 @@ const ProductionUnitCard = ({ unit, onComplete, onMove, onOpenTimeline, onReturn
   const earlierNodes = nodos.filter((n) => n.ordinal < (unit.nodeOrdinal ?? 0));
   const enCalidad = unit.stationKind === 'calidad';
   const lista = unit.status === 'lista';
+  // Paso de la ruta a la vista: una estación puede repetirse en la ruta (p. ej. cuatro «Ajuste»), y la columna sola no
+  // dice en cuál va la UP. Las pendientes de incorporar aún no tienen paso; las entregadas ya terminaron la ruta.
+  const paso = !unit.pendiente && !unit.delivered && unit.nodeOrdinal && unit.nodesTotal && unit.nodeLabel
+    ? { n: unit.nodeOrdinal, total: unit.nodesTotal, label: unit.nodeLabel } : null;
   const priority = PRIORITIES[unit.priority] || PRIORITIES.normal;
   const WorkIcon = getWorkIcon(unit.order || { category: unit.category });
   const risk = unit.sla === 'en-riesgo';
@@ -95,6 +99,12 @@ const ProductionUnitCard = ({ unit, onComplete, onMove, onOpenTimeline, onReturn
           </p>
           <h3 className="mt-1 truncate text-[13px] font-semibold leading-snug">{unit.tipo}</h3>
           {unit.detalle && <p className="truncate text-[11px] text-muted-foreground">{unit.detalle}</p>}
+          {paso && (
+            <p className="mt-1 flex items-center gap-1.5 text-[11px] text-foreground/80" title={`Paso ${paso.n} de ${paso.total} de su ruta: ${paso.label}`}>
+              <span className="shrink-0 rounded border bg-muted/60 px-1 font-mono text-[10px] font-semibold">Paso {paso.n}/{paso.total}</span>
+              <span className="truncate">{paso.label}</span>
+            </p>
+          )}
         </div>
         <div className="flex shrink-0 flex-col items-end gap-1.5">
           <WorkIcon className="h-9 w-9 drop-shadow-sm" />

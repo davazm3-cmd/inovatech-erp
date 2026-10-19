@@ -106,13 +106,19 @@ test('coordinación: aprobar e incorporar desde la interfaz, avanzar una UP y pe
     JOIN stations s ON s.id=pu.station_id WHERE oa.folio=$1 ORDER BY pu.unit_number LIMIT 1`, [folio]);
   await page.locator(`article[aria-label="Unidad de Producción ${up.code}"]`).getByRole('button', {name: 'Completar estación'}).click();
   await completadaOConConsumo(page, up.code);
-  const [despues] = await q(`SELECT s.code AS estacion FROM production_units pu JOIN stations s ON s.id=pu.station_id WHERE pu.code=$1`, [up.code]);
+  const [despues] = await q(`SELECT s.code AS estacion,pu.node_ordinal,n.label AS nodo,(SELECT count(*)::int FROM route_nodes x
+    WHERE (x.laboratory_id,x.route_id,x.version)=(pu.laboratory_id,pu.route_id,pu.route_version)) AS nodos
+    FROM production_units pu JOIN stations s ON (s.laboratory_id,s.id)=(pu.laboratory_id,pu.station_id)
+    JOIN route_nodes n ON (n.laboratory_id,n.route_id,n.version,n.ordinal)=(pu.laboratory_id,pu.route_id,pu.route_version,pu.node_ordinal) WHERE pu.code=$1`, [up.code]);
   assert.notEqual(despues.estacion, up.estacion);
   await page.reload();
   await page.waitForSelector('[data-testid="aviso-entorno"]');
   await irAProduccion(page);
   const columna = await page.locator(`section[aria-label^="Estación"]:has(article[aria-label="Unidad de Producción ${up.code}"])`).getAttribute('aria-label');
   assert.match(columna, new RegExp(despues.estacion === 'recepcion' ? 'Recepción' : '.'));
+  // La tarjeta dice en qué paso de su ruta va (una estación puede repetirse en la ruta).
+  const paso = page.locator(`article[aria-label="Unidad de Producción ${up.code}"] p[title="Paso ${despues.node_ordinal} de ${despues.nodos} de su ruta: ${despues.nodo}"]`);
+  assert.equal((await paso.innerText()).replace(/\s+/g, ' ').trim(), `Paso ${despues.node_ordinal}/${despues.nodos} ${despues.nodo}`);
   assert.deepEqual(errores, []);
   await context.close();
 });
