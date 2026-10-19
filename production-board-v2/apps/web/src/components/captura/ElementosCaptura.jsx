@@ -1,12 +1,12 @@
 import {longitudTexto} from '../../../../../shared/captura-textos.mjs';
 import {toggleElementoCaptura} from './captura-plan-editor.mjs';
-import {textoLimiteOtro,TEXTO_OTRO_VACIO,TEXTO_ELEMENTO_REQUERIDO} from '../../../../../shared/captura-textos-elementos.mjs';
+import {textoLimiteOtro,TEXTO_OTRO_VACIO,TEXTO_ELEMENTO_REQUERIDO,textoElementosSinLista} from '../../../../../shared/captura-textos-elementos.mjs';
 // V-202 y V-037 con el texto literal de la SPEC.
 const erroresOtro=items=>items.filter(i=>i.kind==='otro').flatMap(i=>{const n=longitudTexto(i.other_text);return !n?[TEXTO_OTRO_VACIO]:n>100?[textoLimiteOtro(n)]:[];});
-export default function ElementosCaptura({value=[],available=[],warnings=[],onChange,disabled=false,required=false,scanPresent=false,configurationMissing=false}){
+export default function ElementosCaptura({value=[],available=[],warnings=[],onChange,disabled=false,required=false,scanPresent=false,configurationMissing=[],laboratorio=false}){
  const other=value.find(i=>i.kind==='otro'),errors=erroresOtro(value),unlisted=value.filter(i=>i.kind==='catalogo'&&!available.some(a=>a.code===i.item_code));
  return <fieldset data-help-id="captura.elementos" className="captura-elementos" disabled={disabled}><legend>Lo que envía la clínica</legend><p>Estos elementos no se cobran ni son material de Inventarios.</p>
- {configurationMissing&&<p data-capture-id="captura.elementos-captura.error-01" role="alert">El laboratorio debe configurar la lista para los tipos de trabajo elegidos.</p>}
+ {configurationMissing.length>0&&<p data-capture-id="captura.elementos-captura.error-01" role="alert" className="rounded-lg border border-violet-200 bg-violet-50/70 px-3 py-2 text-sm leading-relaxed text-violet-900">{textoElementosSinLista({tipo:configurationMissing,laboratorio})}</p>}
  {available.map(item=><label data-capture-instance={item.code} key={item.code}><input data-capture-id="captura.elementos-captura.campo-01" type="checkbox" checked={value.some(i=>i.kind==='catalogo'&&i.item_code===item.code)} onChange={e=>onChange(toggleElementoCaptura(value,{kind:'catalogo',item_code:item.code,label:item.label},e.target.checked))}/>{item.label}</label>)}
  {unlisted.map(item=><p key={item.item_code}>{item.label??'Elemento guardado'} · Ya no se ofrece en la lista actual; se conserva en el historial.</p>)}
  <label><input data-capture-id="captura.elementos-captura.campo-02" type="checkbox" checked={Boolean(other)} onChange={e=>onChange(toggleElementoCaptura(value,{kind:'otro',other_text:''},e.target.checked))}/>Otro</label>

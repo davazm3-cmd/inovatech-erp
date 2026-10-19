@@ -2,6 +2,7 @@ import {validarSolicitudCaptura} from '../dominio/captura-validacion-agregada.js
 import{reporteClinicoReceiptShape}from'../dominio/captura-motivos-contrato.js';
 import {bloquearClaveDuplicadoCaptura,comprobarDuplicadosCaptura,rechazarDuplicadoCaptura,registrarRechazoDuplicadoCaptura} from '../dominio/captura-duplicados.js';
 import {exigirElementoCaptura} from '../dominio/captura-elementos.js';
+import {AMBITOS_AVISO_CAPTURA} from '../../../../shared/captura-textos-configuracion.mjs';
 import {z} from 'zod';
 import {ApiError,authFor} from '../security.js';
 import {uuid,parse} from '../contracts.js';
@@ -67,7 +68,13 @@ export async function registrar({app,pool,config}){
   const canReview=['lab_staff','lab_admin','technician'].includes(ctx.kind)&&labScope(auth,'ordenes.revisar');
   const sites=canReview?(await c.query('SELECT id,display_name,active FROM sites WHERE laboratory_id=$1 AND active ORDER BY display_name,id',[config.labId])).rows:[];
   const date_reasons=canReview?(await c.query("SELECT code,label FROM capture_system_reasons WHERE kind='fecha_compromiso' ORDER BY code")).rows:[];
-  return {customers,dentists,technical_catalog,proof_policy,tope_por_linea,sites,date_reasons,laboratory_today:await labToday(c,config)};
+  // CA-005 · R-05: lo que falta configurar se avisa a todo el que captura, sin exigir permiso para leer la configuración.
+  const vigentes=new Set((await c.query('SELECT scope FROM settings_current WHERE laboratory_id=$1 AND scope=ANY($2::text[])',[config.labId,AMBITOS_AVISO_CAPTURA])).rows.map(r=>r.scope));
+  const ambitos=AMBITOS_AVISO_CAPTURA.filter(s=>!vigentes.has(s));
+  const tipos=(await c.query("SELECT code,label FROM tech_catalog_items WHERE laboratory_id=$1 AND catalog_key='tipos_trabajo' AND active ORDER BY ordinal,code",[config.labId])).rows;
+  const elementos=technical_catalog.filter(i=>i.catalog_key==='elementos_enviados');
+  const configuracion_pendiente={ambitos,tipos_sin_elementos:tipos.filter(t=>!elementos.some(e=>e.attributes?.tipos_trabajo?.includes(t.code)))};
+  return {customers,dentists,technical_catalog,proof_policy,tope_por_linea,sites,date_reasons,configuracion_pendiente,laboratory_today:await labToday(c,config)};
  });
  read('/api/v1/captura/ordenes/:id',null,async(c,req,auth)=>{
   const selected=contextId(req);await customerContext(c,auth,selected);
