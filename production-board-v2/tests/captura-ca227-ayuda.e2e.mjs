@@ -85,6 +85,9 @@ test('CA-227/228 navegador: ayuda contextual y asistente sin datos privados',{ti
   assert.equal(await active.getAttribute('data-guide-id'),'captura.trabajos');
   await page.getByRole('button',{name:'Agregar trabajo'}).click();
   await page.getByRole('heading',{name:'Trabajo 2',exact:true}).waitFor();
+  // David (2026-10-18): el trabajo recién agregado queda activo en el odontograma.
+  await page.getByRole('heading',{name:'Trabajo 2',exact:true}).locator('..').getByText('Se marca en el odontograma').waitFor();
+  assert.equal(await page.getByRole('combobox',{name:'Trabajo activo'}).inputValue(),await page.locator('article[data-capture-instance]').nth(1).getAttribute('data-capture-instance'));
   assert.deepEqual(await duplicateIds(page),[],'dos trabajos tienen claves de instancia distintas');
   await page.getByRole('button',{name:'Guardar borrador privado',exact:true}).click();
   const validation=page.locator('[data-capture-id="captura.captura-orden-page.error-02"][role="alert"]');
