@@ -19,3 +19,16 @@
 .captura-linea-dientes {display:grid;grid-template-columns:repeat(auto-fit,minmax(15rem,1fr));gap:.75rem;list-style:none;padding:0;}
 .captura-linea-dientes li,.captura-implante {border:1px solid #cbd5e1;border-radius:.25rem;padding:.75rem;}
 .captura-diente .captura-diente-falta {color:#b45309;font-weight:600;}
+/* Rediseño opción 2: dientes sobre la arcada, clic directo en el trabajo activo. */
+.captura-dientes-arco {display:block;position:relative;height:11.5rem;max-width:34rem;margin-inline:auto;}
+.captura-dientes-arco .captura-diente {position:absolute;transform:translate(-50%,-50%);min-width:2.1rem;min-height:2.6rem;width:2.1rem;padding:.15rem 0;margin:0;justify-content:center;border-radius:.7rem;font-size:.8rem;font-variant-numeric:tabular-nums;}
+.captura-dientes-arco .captura-diente small {display:none;}
+.captura-dientes-arco .captura-diente:has(.captura-diente-falta) {box-shadow:0 0 0 2px #f59e0b;}
+.captura-dientes-arco .captura-diente.estado-ausente {background:#f8fafc;color:#94a3b8;}
+.captura-diente.seleccionado {outline-color:var(--color-trabajo,#1d4ed8);background:color-mix(in srgb,var(--color-trabajo,#1d4ed8) 16%,#fff);}
+.captura-odontograma-guia {font-size:.9rem;color:#334155;}
+.captura-odontograma-aplicar summary {cursor:pointer;font-weight:600;}
+.captura-odontograma-compactos {display:grid;grid-template-columns:repeat(auto-fit,minmax(9rem,1fr));gap:.25rem .75rem;}
+.captura-odontograma-compactos label {margin-block:.25rem;font-size:.85rem;}
+.captura-odontograma-compactos select {width:100%;font-size:.9rem;}
+.captura-lateral .captura-odontograma {border:0;padding:0;margin:0;}
