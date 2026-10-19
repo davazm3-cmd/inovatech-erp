@@ -42,3 +42,16 @@
 .captura-odontograma .captura-zona-boton:hover:not(:disabled) {background:#eff6ff;border-color:#2563eb;}
 .captura-odontograma .captura-zona-borrar {color:#b91c1c;border-color:#fecaca;}
 .captura-odontograma .captura-zona-borrar:hover:not(:disabled) {background:#fef2f2;border-color:#dc2626;}
+/* David (2026-10-18): cada diente de la línea es un desplegable; el resumen dice su papel y lo que falta. */
+.captura-linea-dientes li:has(> .captura-diente-detalle) {padding:0;}
+.captura-diente-detalle > summary {display:flex;flex-wrap:wrap;align-items:center;gap:.4rem;padding:.55rem .75rem;cursor:pointer;}
+.captura-diente-detalle > summary h4 {margin:0;font-size:.95rem;font-weight:600;}
+.captura-diente-detalle[open] > summary {border-bottom:1px solid #e2e8f0;}
+.captura-linea-dientes:has(.captura-diente-detalle) {align-items:start;}
+.captura-diente-detalle > summary {list-style:none;}
+.captura-diente-detalle > summary::-webkit-details-marker {display:none;}
+.captura-diente-detalle > summary::before {content:'';width:.45rem;height:.45rem;border-right:2px solid #64748b;border-bottom:2px solid #64748b;transform:rotate(-45deg);transition:transform .15s;margin-right:.15rem;}
+.captura-diente-detalle[open] > summary::before {transform:rotate(45deg);}
+.captura-diente-campos {padding:.25rem .75rem .75rem;}
+.captura-diente-resumen {font-size:.8rem;color:#475569;}
+.captura-diente-falta {font-size:.72rem;padding:.05rem .45rem;border-radius:999px;background:#fef3c7;color:#92400e;}
