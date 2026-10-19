@@ -123,7 +123,7 @@ function EnlaceInvitacion({ resultado, persona }) {
 // ── Invitar usuario ─────────────────────────────────────────────────────────────────────────────────────────────────
 function InvitarDialog({ roles, onClose, onDone }) {
   const { enviarComando } = useCommand();
-  const [form, setForm] = useState({ email: '', display_name: '', role_ids: [] });
+  const [form, setForm] = useState({ email: '', display_name: '', role_ids: [], recepcion_global: false });
   const [ocupado, setOcupado] = useState(false);
   const [error, setError] = useState('');
   const [resultado, setResultado] = useState(null);
@@ -135,7 +135,7 @@ function InvitarDialog({ roles, onClose, onDone }) {
   const enviar = async () => {
     setOcupado(true); setError('');
     try {
-      const r = await enviarComando('/configuracion/invitaciones', { email: form.email.trim(), display_name: form.display_name.trim(), role_ids: form.role_ids });
+      const r = await enviarComando('/configuracion/invitaciones', { email: form.email.trim(), display_name: form.display_name.trim(), role_ids: form.role_ids, recepcion_global: form.recepcion_global });
       toast.success('Invitación registrada', { description: `${form.email.trim()} · copia el enlace y entrégalo a la persona` });
       avisarCambio();
       setResultado(r ?? {});
@@ -169,6 +169,12 @@ function InvitarDialog({ roles, onClose, onDone }) {
               <Fichas ariaLabel="Roles propuestos" valor={form.role_ids} onChange={(v) => setForm((f) => ({ ...f, role_ids: v }))}
                 opciones={roles.map((r) => ({ value: r.id, label: r.label, disabled: !r.asignable, title: r.asignable ? undefined : 'Incluye permisos que solo concede el propietario' }))} />
             </Campo>
+            <label className="flex items-start gap-2 text-xs">
+              <Checkbox id="inv-recepcion-global" checked={form.recepcion_global} disabled={ocupado}
+                onCheckedChange={(v) => setForm((f) => ({ ...f, recepcion_global: v === true }))} className="mt-0.5" />
+              <span><span className="font-medium">Recepción global</span>
+                <span className="block text-muted-foreground">Puede capturar órdenes del laboratorio para cualquier cliente (Captura de orden). Se asigna al aceptar la invitación y se retira en «Retirar recepción global…».</span></span>
+            </label>
           </>
         )}
         <DialogFooter className="gap-2">
@@ -268,7 +274,7 @@ function Invitaciones({ puedeGestionar, version }) {
             rows={data.items}
             columns={[
               { key: 'email', label: 'Persona', render: (r) => (<div><p className="font-medium text-foreground">{r.display_name}</p><p className="text-[11px] text-muted-foreground">{r.email}</p></div>) },
-              { key: 'roles', label: 'Roles propuestos', render: (r) => <span className="text-foreground/80">{r.roles.map((x) => x.label).join(', ') || '—'}</span> },
+              { key: 'roles', label: 'Roles propuestos', render: (r) => <span className="text-foreground/80">{[...r.roles.map((x) => x.label), ...(r.recepcion_global ? ['Recepción global'] : [])].join(', ') || '—'}</span> },
               { key: 'status', label: 'Estado', render: (r) => <EstadoPill estado={r.status} /> },
               { key: 'codigo', label: 'Enlace', render: estadoCodigo },
               { key: 'invited_by', label: 'Registrada', render: (r) => <span className="text-[11px] text-muted-foreground">{fechaHora(r.created_at)} · {r.invited_by}</span> },

@@ -56,7 +56,7 @@ test('CA-028 navegador: clínica solicita; laboratorio invita y cambia ciclo de 
   for(const permission of ['orders.read','orders.create'])await owner.query('INSERT INTO order_context_grants(laboratory_id,context_id,permission)VALUES($1,$2,$3)',[lab,context,permission]);
   browser=await chromium.launch();
   const clinicBrowser=await login(browser,'logistica'),clinicPage=clinicBrowser.page;
-  await clinicPage.goto(`${base}/alta-local?context=${context}`);
+  await clinicPage.goto(`${base}/ordenes?context=${context}`);
   const request=clinicPage.getByRole('region',{name:'Solicitar usuario del portal'});
   await request.getByRole('textbox',{name:'Nombre del personal solicitado'}).fill(`Personal CA028 SINTÉTICO ${suffix}`);
   await request.getByRole('textbox',{name:'Correo del personal solicitado'}).fill(requestedEmail);

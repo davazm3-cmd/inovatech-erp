@@ -94,6 +94,13 @@ test('CA-027 navegador: asignar y retirar recepción global exige permiso de cre
   assert.equal(own?.can_capture,true,'el permiso de crear habilita el contexto ya asignado');
   await recipient.page.reload();
   await recipient.page.getByTestId('captura-alta-directa-registrar').waitFor();
+  // Se llega a la Captura desde la aplicación, no escribiendo la dirección: el enlace «Captura de órdenes» del tablero lleva
+  // a /ordenes, que es la Captura de orden (2026-10-18), y la recepción asignada se elige ahí.
+  await recipient.page.goto(base);
+  await recipient.page.getByTestId('aviso-entorno').getByRole('link',{name:'Captura de órdenes'}).click();
+  await recipient.page.waitForURL(url=>new URL(url).pathname==='/ordenes');
+  await recipient.page.getByRole('combobox',{name:/Contexto de captura/}).selectOption(assigned.id);
+  await recipient.page.getByTestId('captura-alta-directa-registrar').waitFor();
 
   await abrirAcciones(admin.page,targetName);
   await admin.page.getByRole('menuitem',{name:'Retirar recepción global…'}).click();

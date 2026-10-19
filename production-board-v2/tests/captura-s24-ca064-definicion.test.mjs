@@ -48,9 +48,10 @@ test('CA-064: alta, portal, presupuesto y edición montan los mismos componentes
  const edicion=render(guarda,{arch:'superior'},{contextId:id(90),customerId:id(91),maximoPorLinea:50,cantidadesSinCambio:new Set()});
  const campos=h=>[...h.matchAll(/data-capture-id="([^"]+)"/g)].map(m=>m[1]).sort();
  assert.deepEqual(campos(portal),campos(alta));assert.deepEqual(campos(edicion),campos(alta));
- const p=src('apps/web/src/pages/CapturaOrdenPage.jsx'),app=src('apps/web/src/App.jsx');
+ const p=src('apps/web/src/pages/CapturaOrdenPage.jsx'),app=src('apps/web/src/App.jsx'),ordenes=src('apps/web/src/pages/OrdenesCapturaPage.jsx');
  for(const tag of ['<OdontogramaCaptura','<ColoresTrabajoCaptura','<ElementosCaptura','<EdicionPublicaOrdenPanel','<ImpresionOrdenPanel'])assert.equal(p.split(tag).length-1,1,`${tag} se monta una sola vez`);
- assert.equal((app.match(/<Captura \/>/g)||[]).length,2,'alta y detalle usan el mismo componente de página');
+ assert.equal((app.match(/element=\{<Ordenes \/>\}/g)||[]).length,2,'alta (/ordenes) y detalle (/ordenes/:id) usan la misma página');
+ assert.equal((ordenes.match(/<CapturaOrdenPage \/>/g)||[]).length,1,'que monta la Captura una sola vez');
 });
 
 test('CA-064: la edición devuelve al servidor todo campo visible de guarda (ida y vuelta de formulario a payload)',()=>{

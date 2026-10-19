@@ -118,7 +118,8 @@ test('H-47 · positivo: un dentista que entra por la raíz llega a su captura de
   await s.page.getByRole('heading', {name: /Órdenes/}).first().waitFor({timeout: 30000});
   await s.page.waitForTimeout(800);
   assert.deepEqual(s.prohibidas.filter(p => p === '/api/v1/avisos'), [], 'no pide los avisos del laboratorio');
-  assert.equal(await s.page.getByText('Usuario del laboratorio').count(), 0);
+  // El rótulo de la barra del tablero, exacto: la ayuda de la Captura (plegada) dice «Todo usuario del laboratorio con acceso…».
+  assert.equal(await s.page.getByText('Usuario del laboratorio', {exact: true}).count(), 0);
   assert.deepEqual(s.errores, []);
   await s.context.close();
 });

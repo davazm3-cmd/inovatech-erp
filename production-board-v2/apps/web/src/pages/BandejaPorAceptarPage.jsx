@@ -31,14 +31,14 @@ export default function BandejaPorAceptarPage(){
   return()=>{activo=false;};
  },[cargar]);
  return<main aria-label="Pedidos por aceptar">
-  <nav aria-label="Navegación de Captura"><Link to="/captura/ordenes">Captura de orden</Link></nav>
+  <nav aria-label="Navegación de Captura"><Link to="/ordenes">Captura de orden</Link></nav>
   <h1>Pedidos por aceptar</h1>
   {error&&<p role="alert">{error}</p>}
   {loading&&<p role="status">Consultando los pedidos por aceptar…</p>}
   {!loading&&!error&&items.length===0&&<p role="status">No hay pedidos por aceptar.</p>}
   {items.length>0&&<table><thead><tr><th>Folio</th><th>Enviado</th><th>Canal</th><th>Enviado por</th><th>Cliente</th><th>Dentista</th><th>Estado</th></tr></thead>
    <tbody>{items.map(f=><tr key={f.order_id}>
-    <td><Link to={`/captura/ordenes/${f.order_id}`}>{f.folio??'Abrir'}</Link></td>
+    <td><Link to={`/ordenes/${f.order_id}`}>{f.folio??'Abrir'}</Link></td>
     <td>{fecha(f.sent_at)}</td><td>{etiquetaCanal(f.origin_channel)}</td><td>{f.submitted_by_name??''}</td>
     <td>{f.customer_name}</td><td>{f.dentist_name??''}</td><td><EstadoFaltantes fila={f}/></td></tr>)}</tbody></table>}
   {next&&<button type="button" disabled={loading} onClick={()=>cargar(contextId,next)}>Ver más</button>}

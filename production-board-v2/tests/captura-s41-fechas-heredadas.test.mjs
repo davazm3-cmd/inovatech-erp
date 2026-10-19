@@ -12,7 +12,7 @@ const ARCHIVOS = [
   'components/ordenes/OrdenesSinAvance.jsx', 'components/ordenes/AccionesOrden.jsx', 'components/ordenes/CorreccionOrden.jsx',
   'components/produccion/orden/Resumen.jsx', 'components/produccion/SlaEngine.jsx', 'components/flow/UnitTimelineSheet.jsx',
   'components/flow/ContenidoProductivoUnidad.jsx', 'components/logistica/Centro.jsx', 'components/logistica/Custodia.jsx',
-  'components/logistica/FlujoLogistico.jsx', 'pages/AltaLocalPage.jsx', 'lib/mensajesError.js',
+  'components/logistica/FlujoLogistico.jsx', 'components/ordenes/OrdenesAutorizadas.jsx', 'lib/mensajesError.js',
 ];
 
 test('CA-121: ninguna pantalla heredada usa un nombre viejo de la fecha deseada, de recepción o compromiso', () => {
@@ -35,9 +35,8 @@ test('CA-121: Órdenes, detalle e impresión exigen los términos literales', ()
   const r = leer('components/produccion/orden/Resumen.jsx');
   assert.match(r, /label="Fecha deseada" value=\{d\.requested_due_date \? .+ : 'Sin fecha'\}/);
   assert.match(r, /label="Fecha compromiso"/);
-  const a = leer('pages/AltaLocalPage.jsx');
-  assert.match(a, /<dt>Fecha deseada<\/dt><dd>\{shownDetail\.header\.requested_due_date \|\| 'Sin fecha'\}/);
-  assert.match(a, /Fecha deseada \(opcional\)/);
+  // El detalle de seguimiento de /ordenes (lo que quedó de la alta local retirada el 2026-10-18).
+  assert.match(leer('components/ordenes/OrdenesAutorizadas.jsx'), /<dt>Fecha deseada<\/dt><dd>\{shownDetail\.header\.requested_due_date \|\| 'Sin fecha'\}/);
   assert.match(leer('lib/mensajesError.js'), /requested_due_date: 'Fecha deseada'/);
 });
 

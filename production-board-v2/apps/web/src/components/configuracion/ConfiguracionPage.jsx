@@ -3,6 +3,7 @@ import PoliticasCaptura from './PoliticasCaptura';
 import ExocadConfiguracion from './ExocadConfiguracion';
 import RemovibleConceptosConfig from './RemovibleConceptosConfig';
 import ServiciosConceptosConfig from './ServiciosConceptosConfig';
+import ConceptosCapturaConfig from './ConceptosCapturaConfig';
 import OrtodonciaSubgruposConfig from './OrtodonciaSubgruposConfig';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Helmet } from 'react-helmet';
@@ -65,6 +66,7 @@ const VISTAS = {
   'captura-colores':ColoresCapturaView,
   'captura-politicas':PoliticasCaptura,
   'removible-clinico':RemovibleConceptosConfig,
+  'conceptos-captura':ConceptosCapturaConfig,
   'servicios-grupo':ServiciosConceptosConfig,
   'ortodoncia-subgrupos':OrtodonciaSubgruposConfig,
   usuarios: UsuariosView,

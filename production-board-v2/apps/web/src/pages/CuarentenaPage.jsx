@@ -24,7 +24,7 @@ export default function CuarentenaPage() {
   return <main className="min-h-screen bg-background text-foreground p-4 md:p-8">
     <div className="mx-auto max-w-6xl space-y-6">
       <header className="flex flex-wrap items-center justify-between gap-3">
-        <div><Link className="text-sm underline" to="/alta-local">Órdenes</Link><h1 className="text-2xl font-semibold">INOVATECH · Cuarentena de inventario</h1></div>
+        <div><Link className="text-sm underline" to="/ordenes">Órdenes</Link><h1 className="text-2xl font-semibold">INOVATECH · Cuarentena de inventario</h1></div>
         {session && <span>{session.display_name}</span>}
       </header>
       <p className="rounded-md border border-amber-400 bg-amber-50 p-3 text-sm text-amber-950">Las resoluciones y los reintentos se preparan, revisan y confirman explícitamente; el servidor decide. Esta pantalla nunca publica eventos ni ejecuta el procesador: un reintento solo devuelve el evento a su cola.</p>

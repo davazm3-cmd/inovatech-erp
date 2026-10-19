@@ -36,9 +36,11 @@ test('CA-027 navegador: contexto antiguo permite leer, sin ofrecer alta en ambos
   assert.notEqual(await fields.getAttribute('disabled'),null,await fields.evaluate(element=>element.outerHTML.slice(0,200)));
   assert.equal(await page.getByRole('textbox',{name:/Nombre o referencia del paciente/}).isDisabled(),true);
   assert.equal(await page.getByRole('button',{name:'+ Nuevo dentista'}).count(),0);
+  // /ordenes es la misma Captura (la alta local se retiró el 2026-10-18) y, debajo, la lista de órdenes del contexto.
   await page.goto(`${base}/ordenes?context=${context}`);
-  await page.getByText('Este contexto conserva lectura de órdenes anteriores, pero no autoriza una nueva captura. Elija un contexto de recepción explícito.').waitFor();
-  assert.equal(await page.getByRole('form',{name:'Capturar orden'}).count(),0);
+  await page.getByRole('combobox',{name:/Contexto de captura/}).selectOption(context);
+  await page.getByText('Este contexto conserva lectura de órdenes anteriores, pero no permite capturar otra orden. Elija una recepción explícita.').waitFor();
+  assert.equal(await page.getByTestId('captura-alta-directa-registrar').count(),0);
   await page.getByRole('region',{name:'Órdenes autorizadas'}).waitFor();
   await page.getByText(source.patient_reference,{exact:true}).first().waitFor();
   assert.deepEqual(errors,[]);

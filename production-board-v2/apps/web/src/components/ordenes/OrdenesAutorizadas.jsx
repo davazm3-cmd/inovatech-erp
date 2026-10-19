@@ -1,0 +1,130 @@
+import { useEffect, useState } from 'react';
+import { Link, useParams, useSearchParams } from 'react-router-dom';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { api } from '@/lib/api';
+import DentalWorkDetails from '@/components/dental/DentalWorkDetails';
+import CorreccionOrden from '@/components/ordenes/CorreccionOrden';
+import { PORTAL_ORDEN_ESTADO } from '@/components/dentistas/catalogos';
+import SolicitudAltaPortal from '@/components/captura/SolicitudAltaPortal';
+import { etiquetaContexto } from '@/components/captura/contextosCaptura.mjs';
+
+// Lo que queda de la antigua alta local (contrato 2) en /ordenes, sin su formulario de alta: la nueva orden se captura en
+// la Captura de orden (CapturaOrdenPage). Aquí viven la lista de órdenes por contexto autorizado (P1: el cliente sigue sus
+// órdenes), el detalle de seguimiento con el estado que ve la clínica (H-34, AUD-106), «Corregir y reenviar» desde el
+// tablero (CorreccionOrden) y la solicitud de usuarios del portal de la clínica.
+const control = 'w-full rounded-md border border-input bg-background px-3 py-2 text-sm';
+const categories = { fija: 'Fija', removible: 'Removible', implante: 'Implantología', ortodoncia: 'Ortodoncia', guardas: 'Guardas', servicios: 'Servicios' };
+const estadoOrden = (code) => PORTAL_ORDEN_ESTADO[code]?.label ?? code;
+
+export default function OrdenesAutorizadas({ session }) {
+  const { id } = useParams();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const contextId = searchParams.get('context') || '';
+  const corregir = searchParams.get('corregir');
+  const clienteCorregir = searchParams.get('cliente');
+  const [contexts, setContexts] = useState(null);
+  const selectedContext = contexts?.find((item) => item.context_id === contextId);
+  const targetCustomerId = selectedContext?.customer?.id ?? (selectedContext?.kind === 'lab_staff' && selectedContext.capture_all_customers === true ? clienteCorregir : null);
+  const [query, setQuery] = useState(''), [orderView, setOrderView] = useState('activa');
+  const [orders, setOrders] = useState([]), [nextCursor, setNextCursor] = useState(null);
+  const [detail, setDetail] = useState(null), [detailKey, setDetailKey] = useState('');
+  const [catalog, setCatalog] = useState([]), [solicitantes, setSolicitantes] = useState([]);
+  const [loadingData, setLoadingData] = useState(false), [busy, setBusy] = useState(false);
+  const [error, setError] = useState(''), [corregirMsg, setCorregirMsg] = useState('');
+  // O-2: el detalle (con datos dentales autorizados) solo se muestra para la orden y el contexto que lo pidieron.
+  const shownDetail = detail && detailKey === `${contextId}|${id || ''}` && detail.order_id === id ? detail : null;
+
+  useEffect(() => {
+    let active = true;
+    api('/order-contexts').then((response) => { if (active) setContexts(response.items); })
+      .catch((failure) => { if (active && failure.status !== 401) setError(failure.message); });
+    return () => { active = false; };
+  }, []);
+
+  // Corregir: elige el contexto de captura del cliente de la orden (lectura y alta).
+  useEffect(() => {
+    if (!corregir || contextId || !contexts) return;
+    const ctx = contexts.find((c) => c.can_capture === true && (c.customer?.id === clienteCorregir || c.kind === 'lab_staff' && c.capture_all_customers === true) && c.permissions.includes('orders.read') && c.permissions.includes('orders.create'));
+    if (ctx) setSearchParams((prev) => { const p = new URLSearchParams(prev); p.set('context', ctx.context_id); return p; });
+    else setCorregirMsg('No tiene un contexto de captura con lectura y alta para el cliente de esa orden: no puede corregirla.');
+  }, [corregir, contextId, contexts, clienteCorregir, setSearchParams]);
+
+  useEffect(() => {
+    if (contexts === null) return undefined;
+    let active = true;
+    setDetail(null); setError(''); setNextCursor(null); setOrders([]); setSolicitantes([]); setCatalog([]);
+    // Toda lectura va en un contexto elegido explícitamente (cliente responsable).
+    if (!selectedContext) return undefined;
+    const options = { headers: { 'X-Order-Context': contextId } };
+    const canRead = selectedContext.permissions.includes('orders.read');
+    setLoadingData(true);
+    const tasks = id
+      ? [api(`/orders/${encodeURIComponent(id)}`, options).then((value) => { if (active && value?.order_id === id) { setDetail(value); setDetailKey(`${contextId}|${id}`); } })]
+      : corregir
+        ? (selectedContext.can_capture === true ? [
+            ...(targetCustomerId ? [api(`/alta/solicitantes?customer_id=${encodeURIComponent(targetCustomerId)}`, options).then((value) => { if (active) setSolicitantes(value.items); })] : []),
+            api('/alta/catalogo', options).then((value) => { if (active) setCatalog(value.items); })] : [])
+        : canRead ? [api(`/orders?vista=${orderView}&q=${encodeURIComponent(query)}`, options).then((value) => { if (active) { setOrders(value.items); setNextCursor(value.next_cursor); } })] : [];
+    Promise.allSettled(tasks).then((results) => {
+      if (!active) return;
+      const rejected = results.find((result) => result.status === 'rejected');
+      setLoadingData(false);
+      // Cualquier denegación o sesión inválida retira el detalle y sus datos dentales.
+      if (rejected) { setDetail(null); setDetailKey(''); setError(rejected.reason.message); }
+    });
+    return () => { active = false; };
+  }, [id, contexts, contextId, selectedContext, query, orderView, corregir, targetCustomerId]);
+
+  async function loadMore() {
+    if (!nextCursor || busy) return;
+    setBusy(true);
+    try { const result = await api(`/orders?vista=${orderView}&q=${encodeURIComponent(query)}&cursor=${nextCursor}`, { headers: { 'X-Order-Context': contextId } }); setOrders((old) => [...old, ...result.items]); setNextCursor(result.next_cursor); }
+    catch (e) { setError(e.message); } finally { setBusy(false); }
+  }
+
+  return <div className="mx-auto max-w-4xl space-y-6 p-4 md:p-8">
+    {error && <p role="alert" className="rounded-md border border-red-300 p-3 text-red-700">{error}</p>}
+    <label className="block">Cliente y contexto autorizado<select className={control} aria-label="Cliente y contexto autorizado" value={contextId} disabled={busy} onChange={(event) => {
+      setError(''); setDetail(null); setOrders([]);
+      setSearchParams(event.target.value ? { context: event.target.value } : {});
+    }}><option value="">Seleccione explícitamente</option>{(contexts || []).map((item) => <option key={item.context_id} value={item.context_id}>{etiquetaContexto(item)}</option>)}</select></label>
+    {contexts?.length === 0 && <p>No hay contextos autorizados para consultar órdenes. No se atribuye un cliente por defecto.</p>}
+    {selectedContext?.kind === 'clinic_admin' && <SolicitudAltaPortal contextId={contextId} csrfToken={session.csrf_token} />}
+    {id ? shownDetail ? <section className="space-y-4" aria-label="Detalle persistido">
+      <Link className="underline" to={contextId ? `/ordenes?context=${contextId}` : '/ordenes'}>Captura y mis órdenes</Link>
+      <h2 className="text-xl font-semibold">Orden persistida</h2>
+      <p><Link className="underline" to={`/ordenes/${shownDetail.order_id}${contextId ? `?context=${contextId}` : ''}`}>Abrir en Captura de orden</Link></p>
+      <dl className="grid gap-2 sm:grid-cols-2 text-sm">
+        <div><dt>Identificador de orden</dt><dd className="break-all">{shownDetail.order_id}</dd></div>
+        <div><dt>Paciente</dt><dd>{shownDetail.header.patient_reference}</dd></div>
+        <div><dt>Cliente responsable</dt><dd>{shownDetail.customer?.id || 'Sin atribución histórica'}</dd></div>
+        <div><dt>Dentista solicitante</dt><dd>{shownDetail.header.requesting_dentist_id}</dd></div>
+        <div><dt>Estado</dt><dd data-testid="detalle-estado-orden">{estadoOrden(shownDetail.aggregate_state)}</dd></div>
+        <div><dt>Revisión de orden / cabecera</dt><dd>{shownDetail.revision} / {shownDetail.header_revision}</dd></div>
+        <div><dt>Fecha deseada</dt><dd>{shownDetail.header.requested_due_date || 'Sin fecha'}</dd></div>
+        <div><dt>Instrucciones comunes</dt><dd>Contenido libre no incluido en esta proyección de acceso.</dd></div>
+      </dl>
+      <h3 className="font-semibold">Trabajos de la misma orden ({shownDetail.works.length})</h3>
+      {shownDetail.works.map((work, index) => <article className="rounded-md border p-4 space-y-1" key={work.work_id}>
+        <h4 className="font-semibold">Trabajo {index + 1} · {categories[work.category] || work.category}</h4>
+        <p className="break-all text-xs">{work.work_id}</p>
+        <p>Cantidad: {work.quantity} {work.unit}</p><p>Descripción e instrucciones libres no incluidas en esta proyección de acceso.</p>
+        {work.clinical_details_status === 'authorized' && work.details && <DentalWorkDetails details={work.details} workRevision={work.work_revision} />}
+        {work.clinical_details_status === 'not_authorized' && <p>Este contexto no tiene acceso a los datos dentales.</p>}
+        {work.clinical_details_status === 'unavailable' && <p>Los datos dentales guardados no pueden mostrarse porque no cumplen el formato vigente.</p>}
+      </article>)}
+    </section> : <p>{error ? 'No se pudo cargar la orden. Puede volver al listado o recargar.' : !selectedContext ? 'Seleccione el contexto autorizado para consultar esta orden.' : 'Cargando orden autorizada…'}</p> : corregir ? (
+      selectedContext?.can_capture === true && targetCustomerId === clienteCorregir && catalog.length && solicitantes.length
+        ? <CorreccionOrden orderId={corregir} context={{ ...selectedContext, customer: { id: targetCustomerId } }} session={session} catalog={catalog} solicitantes={solicitantes} />
+        : <p role="status">{corregirMsg || 'Cargando la orden a corregir…'}</p>
+    ) : <section className="space-y-3" aria-label="Órdenes autorizadas"><h2 className="text-xl font-semibold">Mis órdenes persistidas</h2>
+      <label>Vista de órdenes<select value={orderView} disabled={busy} onChange={(e) => setOrderView(e.target.value)}><option value="activa">Activas en mi vista</option><option value="archivada">Archivadas en mi vista</option><option value="descartada">Borradores descartados propios</option><option value="todas">Todas las autorizadas</option></select></label>
+      <label className="block">Buscar paciente<Input value={query} onChange={(e) => setQuery(e.target.value)} /></label>{loadingData && <p>Cargando órdenes…</p>}
+      <Button variant="outline" disabled={busy || !selectedContext?.permissions.includes('orders.read')} onClick={() => api(`/orders?vista=${orderView}&q=${encodeURIComponent(query)}`, { headers: { 'X-Order-Context': contextId } }).then((value) => { setOrders(value.items); setNextCursor(value.next_cursor); }).catch((failure) => setError(failure.message))}>Actualizar órdenes</Button>
+      {!orders.length && <p>No hay órdenes visibles en esta consulta.</p>}
+      <ul className="space-y-2">{orders.map((order) => <li className="rounded-md border p-3" key={order.order_id}><Link className="underline" to={`/ordenes/orders/${order.order_id}${contextId ? `?context=${contextId}` : ''}`}>{order.header.patient_reference}</Link><p className="text-sm break-all">{order.order_id} · <span data-testid="lista-estado-orden">{estadoOrden(order.aggregate_state)}</span></p></li>)}</ul>
+      {nextCursor && <Button type="button" variant="outline" disabled={busy} onClick={loadMore}>Cargar más órdenes</Button>}
+    </section>}
+  </div>;
+}

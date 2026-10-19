@@ -287,42 +287,8 @@ test('H-O2-1 formateador: guía+tono, guía sin tono y ambos vacíos en trabajo,
   {baseWork: 'Sin indicar', baseSubstrate: 'No aplica', gum: 'Encía demo · guía B · Tono sin indicar · trabajo / arcada superior', pos: []}]);
 });
 
-test('H-O2-1 captura en /ordenes: selección de guía sin tono, con tono y retirada (sin la maqueta /captura-dental-preview)', async () => {
-  const page = A.page;
-  await page.goto(`${BASE}/ordenes?context=${ids.a.ctx}`);
-  await page.getByLabel('Variante del trabajo 1', {exact: true}).selectOption(BRIDGE.id);
-  const ed = page.getByRole('region', {name: /Datos dentales/});
-  await ed.waitFor();
-  await ed.getByLabel('Arcada').selectOption('upper');
-  await ed.getByRole('button', {name: 'Posición dental 14', exact: true}).click();
-  const live = use => page.getByRole('group', {name: use, exact: true}).locator('[aria-live="polite"]');
-  const seen = {};
-  await page.getByLabel('Guía de trabajo', {exact: true}).selectOption('vita-classical');
-  seen.trabajo_sin_tono = await live('Trabajo').innerText();
-  await page.getByLabel('Guía de sustrato', {exact: true}).selectOption('ips-natural-die');
-  seen.sustrato_sin_tono = await live('Sustrato').innerText();
-  await ed.getByRole('button', {name: 'Posición dental 14', exact: true}).click();
-  const dlg = page.getByRole('dialog');
-  await dlg.waitFor();
-  seen.dialogo = await dlg.getByRole('region', {name: 'Colores heredados'}).innerText();
-  await dlg.getByRole('button', {name: 'Cancelar'}).click();
-  await dlg.waitFor({state: 'detached'});
-  await page.getByLabel('Tono de trabajo', {exact: true}).selectOption('A2');
-  seen.trabajo_con_tono = await live('Trabajo').innerText();
-  await page.getByLabel('Guía de trabajo', {exact: true}).selectOption('');
-  seen.trabajo_vacio = await live('Trabajo').innerText();
-  assert.equal(seen.trabajo_sin_tono, 'VITA classical A1–D4 · Tono sin indicar');
-  assert.equal(seen.sustrato_sin_tono, 'IPS Natural Die Material · Tono sin indicar');
-  assert.ok(seen.dialogo.includes('VITA classical A1–D4 · Tono sin indicar') && seen.dialogo.includes('IPS Natural Die Material · Tono sin indicar'), 'diálogo de posición');
-  assert.equal(seen.trabajo_con_tono, 'VITA classical A1–D4 · A2');
-  assert.equal(seen.trabajo_vacio, 'Sin indicar');
-  // Encía (variante total) en captura.
-  page.once('dialog', d => d.accept());
-  await page.getByLabel('Variante del trabajo 1', {exact: true}).selectOption(TOTAL.id);
-  await ed.waitFor();
-  await page.getByLabel('Guía de encía', {exact: true}).selectOption('gum-b');
-  assert.equal(await live('Encía').innerText(), 'Encía demo · guía B · Tono sin indicar');
-});
+// «H-O2-1 captura en /ordenes» probaba las guías de color del editor de la antigua alta local, retirada el 2026-10-18: /ordenes
+// es ahora la Captura de orden, con sus propias pruebas de colores (captura-*). El formateador y el detalle siguen aquí.
 
 test('H-O2-1 detalle persistido: pantalla = respuesta API = PostgreSQL en los tres estados de trabajo, sustrato y encía', async () => {
   const C = (guide, tone) => ({guide, tone});
@@ -429,7 +395,8 @@ test('sesión revocada tras mostrar datos (Configuración → suspender usuario)
     const wait = A.page.waitForResponse(x => new URL(x.url()).pathname === `/api/v1/orders/${OI}` && x.request().headers()['x-order-context'] === ids.a.ctx);
     await elegirContexto(A.page, ids.a.ctx);
     assert.equal((await wait).status(), 401);
-    await A.page.getByRole('link', {name: 'Iniciar sesión'}).waitFor();
+    // H-112: el aviso común de sesión vencida (la página de /ordenes vive dentro de la sesión de la web).
+    await A.page.getByTestId('sesion-vencida').waitFor();
     await sinDatos(A.page, 'tras-revocar-sesion');
   } finally {
     const back = await comando(ADM.page, `/configuracion/usuarios/${ids.a.user}/estado`, {activo: true});
@@ -442,7 +409,7 @@ test('cierre de sesión tras mostrar datos: retirada y el servidor ya no respond
   const a2 = await login('dentista-a');
   await autorizado(a2, OI, ids.a.ctx, 'antes-de-cerrar-sesion');
   await a2.page.getByRole('button', {name: 'Cerrar sesión'}).click();
-  await a2.page.getByRole('link', {name: 'Iniciar sesión'}).waitFor();
+  await a2.page.getByRole('button', {name: 'Iniciar sesión'}).waitFor();
   await sinDatos(a2.page, 'tras-cerrar-sesion');
   assert.equal((await a2.context.request.get(`${BASE}/api/v1/orders/${OI}`, {headers: {'X-Order-Context': ids.a.ctx}})).status(), 401);
   assert.deepEqual(a2.errores, []);
