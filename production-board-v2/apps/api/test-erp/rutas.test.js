@@ -53,7 +53,14 @@ test('reglas puras de publicación y códigos', () => {
   r = evaluarReglas({nodes: [n(1, 'operativa'), n(2, 'entrega'), n(3, 'calidad'), n(4, 'entrega')]});
   assert.match(r.reglas.find(x => x.id === 'cierre_entrega').detalle, /solo puede ser el último nodo/);
   r = evaluarReglas({nodes: [n(1, 'operativa', {estimated_minutes: 0}), n(2, 'calidad', {node_type: 'opcional'}), n(3, 'entrega', {station_active: false})]});
-  assert.deepEqual(r.reglas.filter(x => !x.ok && x.severidad === 'bloqueante').map(x => x.id).sort(), ['cierre_obligatorio', 'estaciones_activas', 'tiempos_definidos']);
+  assert.deepEqual(r.reglas.filter(x => !x.ok && x.severidad === 'bloqueante').map(x => x.id).sort(), ['cierre_obligatorio', 'estaciones_activas']);
+  // Un paso sin tiempo avisa y no bloquea (decisión de David del 2026-10-18: Riesgo de entrega marca «estimación incompleta»).
+  assert.equal(r.reglas.find(x => x.id === 'tiempos_definidos').severidad, 'advertencia');
+  assert.equal(r.reglas.find(x => x.id === 'tiempos_definidos').ok, false);
+  r = evaluarReglas({nodes: [n(1, 'operativa', {estimated_minutes: null}), n(2, 'calidad'), n(3, 'entrega')], catalogItems: [{}],
+    tiempos: {juego: {revision: '1', steps: {n1: {node_code: 'n1', max_value: '1', max_unit: 'dia'}, n2: {node_code: 'n2', depends: true}}}, jornadaH: 12}});
+  assert.equal(r.publicable, true);
+  assert.match(r.reglas.find(x => x.id === 'tiempos_definidos').detalle, /^Sin tiempo: «N2», «N3»\./, 'con juego guardado mandan sus tiempos; «depende» sin número es sin tiempo');
   r = evaluarReglas({nodes: [n(1, 'operativa'), n(2, 'calidad'), n(3, 'entrega')], materials: [{node_code: 'fresado', sku_code: 'SKU-X', variant: 'V'}]});
   assert.equal(r.publicable, true, 'las advertencias no bloquean');
   assert.equal(r.reglas.find(x => x.id === 'materiales_en_nodos').ok, false);
@@ -267,7 +274,7 @@ test('rutas: alta con borrador, edición de nodos, validación, publicación y v
   assert.equal(d.versions[0].notes, 'Agrega producción y cierre (prueba)');
   let v = await http.get(S.tecnico, `/api/v1/produccion/rutas/${id}/versiones/1/validacion`);
   assert.equal(v.status, 200);
-  assert.equal(v.body.publicable, false);
+  assert.equal(v.body.publicable, true, 'un paso sin tiempo no bloquea la publicación');
   assert.match(v.body.reglas.find(x => x.id === 'tiempos_definidos').detalle, /«Fresado»/);
 
   // Corrige el tiempo, publica (v1) y el borrador deja de ser editable.

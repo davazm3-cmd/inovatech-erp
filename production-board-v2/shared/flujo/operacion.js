@@ -145,6 +145,15 @@ export function prepararOperacion(raw, STATIONS, timezone, adaptar = ordenDesdeA
     for (const r of estructura?.routes || []) {
       for (const v of r.versions || []) rutas[`${r.code}@${v.version}`] = (r.nodes || []).filter((n) => n.version === v.version);
     }
+    // Tiempos propios de un producto (Configuración → Tiempos de producción): clave «código@versión#producto» con sus minutos
+    // en los pasos que los tienen; el resto de los pasos conserva los de la ruta. El motor la busca antes que la de la ruta.
+    for (const p of estructura?.product_times || []) {
+      const r = (estructura.routes || []).find((rt) => rt.id === p.route_id);
+      for (const v of r?.versions || []) {
+        rutas[`${r.code}@${v.version}#${p.catalog_item_id}`] = rutas[`${r.code}@${v.version}`].map((n) => (n.node_code in p.steps
+          ? { ...n, estimated_minutes: p.steps[n.node_code], time_missing: !(p.steps[n.node_code] > 0) } : n));
+      }
+    }
     for (const x of estructura?.routing || []) {
       const r = (estructura.routes || []).find((rt) => rt.id === x.route_id);
       const pub = r?.versions?.find((v) => v.status === 'publicada');
