@@ -39,7 +39,7 @@ test('CA-064: fija no muestra campos propios de guarda y sí el bloque de su tip
  const html=render(fija,{});
  for(const label of camposGuarda)assert.ok(!html.includes(label),`fija no debe mostrar «${label}»`);
  assert.ok(!html.includes('Excepción de guarda'));
- assert.ok(html.includes('Arcada de la línea'));
+ assert.ok(!html.includes('Arcada de la línea'),'en fija la arcada se deduce de los dientes (David, 2026-10-18)');
 });
 
 test('CA-064: alta, portal, presupuesto y edición montan los mismos componentes con la misma definición (contexto no cambia los campos)',()=>{

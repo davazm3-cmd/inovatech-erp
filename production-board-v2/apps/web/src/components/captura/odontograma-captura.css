@@ -32,3 +32,13 @@
 .captura-odontograma-compactos label {margin-block:.25rem;font-size:.85rem;}
 .captura-odontograma-compactos select {width:100%;font-size:.9rem;}
 .captura-lateral .captura-odontograma {border:0;padding:0;margin:0;}
+/* David (2026-10-18): zonas en tres renglones; títulos sin recuadro y botones pequeños para que los cuadrantes quepan juntos. */
+.captura-odontograma-zonas {display:grid;gap:.45rem;margin-block:.75rem;}
+.captura-zona-fila {display:flex;flex-wrap:wrap;align-items:center;gap:.35rem .45rem;}
+.captura-zona-titulo {font-weight:600;font-size:.88rem;margin-right:.2rem;}
+.captura-odontograma .captura-zona-fila label {display:flex;flex-direction:row;align-items:center;gap:.35rem;font-size:.85rem;margin:0;}
+.captura-odontograma .captura-zona-fila select {width:auto;min-width:5.2rem;font-size:.85rem;padding:.2rem .4rem;}
+.captura-odontograma .captura-zona-boton {font-size:.76rem;line-height:1.2;padding:.28rem .62rem;margin:0;border:1px solid #cbd5e1;border-radius:999px;background:#fff;color:#1e3a8a;white-space:nowrap;cursor:pointer;transition:background .12s,border-color .12s;}
+.captura-odontograma .captura-zona-boton:hover:not(:disabled) {background:#eff6ff;border-color:#2563eb;}
+.captura-odontograma .captura-zona-borrar {color:#b91c1c;border-color:#fecaca;}
+.captura-odontograma .captura-zona-borrar:hover:not(:disabled) {background:#fef2f2;border-color:#dc2626;}
