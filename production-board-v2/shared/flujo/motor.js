@@ -160,6 +160,8 @@ const deriveProductionUnits = ({ apiUnits = [], pending = [], ordersById = {}, r
         procesoAntesMin: sum(antes, stdMin), procesoRestanteMin: sum(desde, stdMin),
         procesoTotalMin: sum(nodes, stdMin),
         restanteH: sum(desde, n => (STATION_FLOW[n.station_code]?.waitBaseH ?? 0) + stdMin(n) / 60),
+        // Algún paso por hacer sin tiempo en Configuración → Tiempos de producción: la ETA usa el estándar de la estación.
+        estimacionIncompleta: desde.some(n => n.time_missing),
         ruta: nodes.map(n => n.station_code), estacionesAntes: antes.map(n => n.station_code) };
       posiciones.set(ordinal, g);
     }
@@ -175,7 +177,7 @@ const deriveProductionUnits = ({ apiUnits = [], pending = [], ordersById = {}, r
     if(preparada){units.push(derivarUnidadActiva(preparada,now,PLAZOS));continue;}
     const order = ordersById[u.order_id] || null;
     const hermanas = porOrden[u.order_id];
-    const nodes = rutas[`${u.route_code}@${u.route_version}`] || [];
+    const nodes = rutas[`${u.route_code}@${u.route_version}#${u.catalog_item_id}`] || rutas[`${u.route_code}@${u.route_version}`] || [];
     const station = u.station_code;
     const stationIndex = STATION_INDEX[station] ?? 0;
     const cfg = STATION_FLOW[station] || {};
@@ -262,6 +264,7 @@ const deriveProductionUnits = ({ apiUnits = [], pending = [], ordersById = {}, r
       etaTs,
       bufferH,
       sla,
+      estimacionIncompleta: !delivered && g.estimacionIncompleta,
       calidad: {
         paso,
         tieneNoConformidad: u.ncs_open > 0,
@@ -307,7 +310,7 @@ const deriveProductionUnits = ({ apiUnits = [], pending = [], ordersById = {}, r
     if(estable){units.push(derivarUnidadPendiente(estable,now));continue;}
     const order = ordersById[w.order_id] || null;
     const r = routing[w.catalog_item_id];
-    const nodes = r ? rutas[r.key] || [] : [];
+    const nodes = r ? rutas[`${r.key}#${w.catalog_item_id}`] || rutas[r.key] || [] : [];
     const station = nodes[0]?.station_code ?? STATIONS[0]?.id;
     const createdTs = new Date(w.submitted_at).getTime();
     const dueTs = finDeDia(w.committed_due_date);
@@ -356,6 +359,7 @@ const deriveProductionUnits = ({ apiUnits = [], pending = [], ordersById = {}, r
       etaTs: null,
       bufferH: null,
       sla: 'ok',
+      estimacionIncompleta: nodes.some(n => n.time_missing),
       calidad: { paso: 'PENDIENTE', tieneNoConformidad: false, ncIds: [], ncAbiertas: 0, materialsComplete: true, materialsShortage: false, materialsStatus: null, evidenceCount: 0, operator: null, completedAt: null, decision: null },
       materiales: [],
       destajo: { registros: [], pagables: 0, sinEvidencia: 0, estimado: 0, lineas: [], estacionesRecorridas: [], estacionesSinRegistro: [] },
@@ -592,7 +596,10 @@ const computeSla = (units, stationMetrics) => {
   const total = predichas == null ? null : incumplidas + predichas;
   const prediccion = { incumplidas, predichas, total, probabilidad: total == null ? null : live.length ? Math.round((total / live.length) * 100) : 0, umbral };
 
-  return { atRisk, ordersAtRisk, committedMin, committedPct, prediccion, live };
+  // UP con algún paso por hacer sin tiempo en Configuración → Tiempos de producción: su ETA usa el estándar de la estación.
+  const incompletas = live.filter((u) => u.estimacionIncompleta).length;
+
+  return { atRisk, ordersAtRisk, committedMin, committedPct, prediccion, live, incompletas };
 };
 
 // ── Capacity Engine ────────────────────────────────────────────────────────

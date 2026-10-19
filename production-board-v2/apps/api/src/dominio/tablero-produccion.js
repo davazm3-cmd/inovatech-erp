@@ -327,7 +327,7 @@ export async function unidadesBajoDemanda(c,config,auth,{orderId,unitId}) {
   const unidades=await leerUnidadesDeOrden(c,config,auth,orderId,null);
   const estructura=await leerEstructura(c,config,{query:{}},auth);
   const items=construirTablero({unidades,estructura,historial:{},ordenes:null,ncs:null,bi:{estado:'sin_permiso'}},config,true).model.units
-    .map(u=>u.status==='cancelada' ? {...u,estadoCodigo:'CANCELADA',estado:'Cancelada',sla:'cancelada',bufferH:null,etaTs:null} : u);
+    .map(u=>u.status==='cancelada' ? {...u,estadoCodigo:'CANCELADA',estado:'Cancelada',sla:'cancelada',bufferH:null,etaTs:null,estimacionIncompleta:false} : u);
   return unitId ? items.filter(u=>u.uuid===unitId) : items;
 }
 

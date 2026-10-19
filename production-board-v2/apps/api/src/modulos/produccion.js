@@ -9,6 +9,7 @@ import {estadoMaterialesSql} from '../dominio/inventarios.js';
 import {aEscala} from '../dominio/destajo.js';
 import {crearCacheLectura,congelarLectura} from '../dominio/salud-cache.js';
 import {filtroUnidadesSql} from '../dominio/unidades-elegibles.js';
+import {leerTiempos, aplicarTiempos} from '../dominio/tiempos.js';
 
 // Producción · Torre de Control. Las métricas del tablero (espera, capacidad consumida, riesgo, restricción) se
 // calculan con HECHOS persistidos (eventos de la UP) y con estándares de configuración versionada; nada se simula.
@@ -44,7 +45,7 @@ const UNIDADES_SQL = `SELECT pu.id AS unit_id,pu.code,pu.order_id,oa.folio,h.pat
   cu.id AS customer_id,cu.display_name AS customer_name,cu.kind AS customer_kind,
   CASE WHEN o.capture_schema='captura-v1' THEN CASE WHEN wv.urgent IS TRUE THEN 'urgente' ELSE 'normal' END ELSE oa.priority END AS priority,
   si.code AS site_code,
-  pu.work_id,cv.display_name AS work_name,ci.category,wv.quantity::text AS quantity,wv.unit,
+  pu.work_id,wv.catalog_item_id,cv.display_name AS work_name,ci.category,wv.quantity::text AS quantity,wv.unit,
   wv.work_revision::text AS effective_work_revision,w.work_revision::text AS latest_work_revision,
   pl.code AS line_code,pr.code AS route_code,pu.route_version,pu.node_ordinal,n.node_code,n.label AS node_label,n.node_type,n.estimated_minutes,
   (SELECT count(*) FROM route_nodes x WHERE x.laboratory_id=pu.laboratory_id AND x.route_id=pu.route_id AND x.version=pu.route_version)::int AS nodes_total,
@@ -251,7 +252,9 @@ async function leerEstructuraCanonica(c, config) {
       'laboratorio.operacion']) {
       settings[scope] = (await currentSettings(c, config, scope))?.payload ?? null;
     }
-    return {stations, lines, routes, routing, settings};
+    // Tiempos de producción (187): minutos efectivos por nodo y tiempos propios por producto.
+    const product_times = aplicarTiempos(routes, await leerTiempos(c, config.labId), settings['produccion.plazos']?.jornada_horas ?? null);
+    return {stations, lines, routes, routing, product_times, settings};
 }
 
 export async function leerUnidades(c, config, req, auth,opciones={}) {

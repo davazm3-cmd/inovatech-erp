@@ -4,7 +4,7 @@ import {ApiError} from '../security.js';
 import {parse, uuid} from '../contracts.js';
 import {readRoute, commandRoute, receiptFrom, labScope, revision, fail, audit, notify, guarded, transition, currentSettings, isoText} from '../comun.js';
 import {TIPOS_NODO, TIPOS_ESTACION, TRANSICIONES_VERSION, CODIGO_ESTACION, CODIGO_LINEA, CODIGO_RUTA, CODIGO_NODO,
-  codigoLibre, codigoMaestro, codigoNodo, nodosVersion, catalogoDeRuta, evaluarReglas, validarVersion, resumenBloqueos} from '../dominio/rutas.js';
+  codigoLibre, codigoMaestro, codigoNodo, nodosVersion, catalogoDeRuta, evaluarReglas, validarVersion, resumenBloqueos, tiemposDeRuta} from '../dominio/rutas.js';
 
 // Rutas de producción, estaciones y líneas (edición). Producción → Rutas de producción y, después, Configuración →
 // Estaciones consumen estas lecturas y comandos.
@@ -248,7 +248,8 @@ export async function registrar({app, pool, config}) {
     for (const v of versions) v.nodes = nodes.filter(n => n.version === v.version).map(({version, ...n}) => n);
     const {items, materials} = await catalogoDeRuta(c, config, id);
     const draft = versions.find(v => v.status === 'borrador');
-    const validation = draft ? {version: draft.version, ...evaluarReglas({nodes: draft.nodes, routeActive: route.active, catalogItems: items, materials})} : null;
+    const validation = draft ? {version: draft.version, ...evaluarReglas({nodes: draft.nodes, routeActive: route.active, catalogItems: items, materials,
+      tiempos: await tiemposDeRuta(c, config, id)})} : null;
     const {line_id, line_code, line_label, line_active, ...r} = route;
     return {route: {...r, line: {id: line_id, code: line_code, label: line_label, active: line_active}}, versions, catalog_items: items, materials,
       validation, puede_editar: puedeEditar(auth)};

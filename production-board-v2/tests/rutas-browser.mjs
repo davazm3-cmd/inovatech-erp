@@ -108,15 +108,11 @@ try {
   await page.getByRole('button', {name: 'Agregar nodo'}).click();
   await page.getByLabel('Etiqueta del nodo 1').fill('Diseño CAD');
   await elegir(page, page.getByRole('combobox', {name: 'Estación del nodo 1'}), /^Diseño$/);
-  await page.getByLabel('Tiempo del nodo 1').fill('30');
   await page.getByRole('button', {name: 'Agregar nodo'}).click();
   await page.getByLabel('Etiqueta del nodo 2').fill('Pulido');
   await elegir(page, page.getByRole('combobox', {name: 'Estación del nodo 2'}), nombreEst);
   await elegir(page, page.getByRole('combobox', {name: 'Tipo del nodo 2'}), 'Opcional');
-  await page.getByLabel('Tiempo del nodo 2').fill('20');
   await page.getByRole('button', {name: 'Agregar cierre Calidad → Entrega'}).click();
-  await page.getByLabel('Tiempo del nodo 3').fill('15');
-  await page.getByLabel('Tiempo del nodo 4').fill('10');
   await captura(page, '03-coordinador-editor-nueva');
   await page.getByRole('button', {name: 'Crear ruta y guardar borrador'}).click();
   await toast(page, 'creada con el borrador v1');
@@ -124,7 +120,8 @@ try {
   assert.ok(ruta, 'ruta creada');
   let nodos = await q('SELECT ordinal,node_code,label,node_type,estimated_minutes FROM route_nodes WHERE laboratory_id=$1 AND route_id=$2 AND version=1 ORDER BY ordinal', [lab, ruta.id]);
   assert.deepEqual(nodos.map((n) => [n.node_code, n.node_type, n.estimated_minutes]),
-    [['diseno-cad', 'obligatorio', 30], ['pulido', 'opcional', 20], ['inspeccion-final', 'obligatorio', 15], ['folio-empaque-y-entrega', 'obligatorio', 10]]);
+    [['diseno-cad', 'obligatorio', null], ['pulido', 'opcional', null], ['inspeccion-final', 'obligatorio', null], ['folio-empaque-y-entrega', 'obligatorio', null]],
+    'el editor ya no pide minutos: se cargan en Configuración → Tiempos de producción');
   assert.equal((await q("SELECT status FROM route_versions WHERE laboratory_id=$1 AND route_id=$2 AND version=1", [lab, ruta.id]))[0].status, 'borrador');
   paso(`coordinador: crea ${ruta.code} con 4 nodos → production_routes + route_versions v1 (borrador) + route_nodes confirmados`);
   // El editor pasa a la ruta creada (borrador v1 cargado del servidor).

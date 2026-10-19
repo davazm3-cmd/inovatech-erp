@@ -38,6 +38,7 @@ import { ChecklistView } from './Checklist';
 import { EventosNotifView } from './Avisos';
 import { AuditoriaView } from './Auditoria';
 import { EstacionesView, LineasView } from './Estaciones';
+import { TiemposView } from './Tiempos';
 import { AlmacenesView } from './Almacenes';
 import { PlanificadorView } from './Planificador';
 
@@ -78,6 +79,7 @@ const VISTAS = {
   auditoria: AuditoriaView,
   estaciones: EstacionesView,
   lineas: LineasView,
+  tiempos: TiemposView,
   almacenes: AlmacenesView,
   planificador: PlanificadorView,
 };
