@@ -2,8 +2,7 @@ import { Route, createBrowserRouter, createRoutesFromElements, RouterProvider, O
 import { Toaster } from 'sonner';
 import ScrollToTop from './components/ScrollToTop';
 import DashboardPage from './pages/DashboardPage';
-import AltaLocalPage from './pages/AltaLocalPage';
-import CapturaOrdenPage from './pages/CapturaOrdenPage';
+import OrdenesCapturaPage, { RedirigirAOrdenes } from './pages/OrdenesCapturaPage';
 import BandejaPorAceptarPage from './pages/BandejaPorAceptarPage';
 import RecepcionLocalPage from './pages/RecepcionLocalPage';
 import CuarentenaPage from './pages/CuarentenaPage';
@@ -20,22 +19,24 @@ const Tablero = () => (
 );
 
 const Bandeja = () => <SessionProvider><LoginGate><BandejaPorAceptarPage /></LoginGate></SessionProvider>;
-const Captura = () => <SessionProvider><LoginGate><CapturaOrdenPage /></LoginGate></SessionProvider>;
+// /ordenes es la Captura de orden; la antigua alta local se retiró (2026-10-18) y sus direcciones llevan aquí.
+const Ordenes = ({ seguimiento = false }) => <SessionProvider><LoginGate><OrdenesCapturaPage seguimiento={seguimiento} /></LoginGate></SessionProvider>;
 
 // Data router: supports the capture page's SPA blocker without changing route authority.
 const Layout = () => <><ScrollToTop /><Outlet /><Toaster position="bottom-right" richColors closeButton /></>;
 const router = createBrowserRouter(createRoutesFromElements(
     <Route element={<Layout />}>
                 <Route path="/captura/por-aceptar" element={<Bandeja />} />
-                <Route path="/captura/ordenes" element={<Captura />} />
-                <Route path="/captura/ordenes/:id" element={<Captura />} />
-                <Route path="/ordenes" element={<AltaLocalPage />} />
-                <Route path="/ordenes/orders/:id" element={<AltaLocalPage />} />
-                <Route path="/alta-local" element={<AltaLocalPage />} />
+                <Route path="/ordenes" element={<Ordenes />} />
+                <Route path="/ordenes/:id" element={<Ordenes />} />
+                <Route path="/ordenes/orders/:id" element={<Ordenes seguimiento />} />
+                <Route path="/captura/ordenes" element={<RedirigirAOrdenes />} />
+                <Route path="/captura/ordenes/:id" element={<RedirigirAOrdenes />} />
+                <Route path="/alta-local" element={<RedirigirAOrdenes />} />
+                <Route path="/alta-local/orders/:id" element={<RedirigirAOrdenes seguimiento />} />
                 <Route path="/inventario/recepcion" element={<RecepcionLocalPage />} />
                 <Route path="/inventario/cuarentena" element={<CuarentenaPage />} />
                 <Route path="/inventario/cuarentena/:eventId" element={<CuarentenaPage />} />
-                <Route path="/alta-local/orders/:id" element={<AltaLocalPage />} />
                 <Route path="/" element={<Tablero />} />
                 <Route path="*" element={<Tablero />} />
     </Route>

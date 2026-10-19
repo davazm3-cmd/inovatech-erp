@@ -8,6 +8,7 @@ import assert from 'node:assert/strict';
 import pg from 'pg';
 import {createHash} from 'node:crypto';
 import {chromium} from 'playwright';
+import {RECEPCION_ID} from '../apps/api/src/semillas/_util.js';
 
 const env = process.env;
 const DB = env.ERP_DB_NAME || '';
@@ -183,7 +184,9 @@ test('coordinación: notas internas, archivo adjunto y retirado, exportación CS
   await page.waitForSelector('text=Nota registrada');
   assert.equal((await q('SELECT status FROM order_notes WHERE order_id=$1 AND body=$2', [o.order_id, texto]))[0].status, 'abierta');
   await page.getByRole('button', {name: /^Archivos/}).click();
-  const png = Buffer.from('89504e470d0a1a0a0000000d4948445200000001000000010802000000907753de0000000c4944415408d763f8cfc000000301010018dd8db40000000049454e44ae426082', 'hex');
+  // PNG de 1×1 válido (generado con sharp): la foto de una orden se reprocesa sin metadatos (procesarFotoCaptura) y una
+  // imagen con datos dañados se rechaza con 422, como debe.
+  const png = Buffer.from('89504e470d0a1a0a0000000d4948445200000001000000010802000000907753de0000000970485973000003e8000003e801b57b526b0000000c49444154089963f8ffff3f0005fe02fe58f26b0e0000000049454e44ae426082', 'hex');
   await page.locator('input[type=file]').setInputFiles({name: 'evidencia-e2e.png', mimeType: 'image/png', buffer: png});
   await page.waitForSelector('text=Archivo adjuntado');
   const [archivo] = await q(`SELECT id FROM attachments WHERE entity='orden' AND entity_id=$1 AND file_name='evidencia-e2e.png' AND withdrawn_at IS NULL ORDER BY uploaded_at DESC LIMIT 1`, [o.order_id]);
@@ -192,7 +195,8 @@ test('coordinación: notas internas, archivo adjunto y retirado, exportación CS
   await page.getByPlaceholder('Motivo').fill('Prueba e2e');
   await page.getByRole('button', {name: 'Retirar', exact: true}).click();
   await page.waitForSelector('text=Archivo retirado');
-  assert.equal((await q('SELECT withdraw_reason FROM attachments WHERE id=$1', [archivo.id]))[0].withdraw_reason, 'Prueba e2e');
+  // Desde la Captura, el retiro de una foto de orden se anota en attachment_withdrawals (solo se agrega; ya no en attachments).
+  assert.deepEqual((await q("SELECT kind, reason FROM attachment_withdrawals WHERE attachment_id=$1 ORDER BY seq DESC LIMIT 1", [archivo.id]))[0], {kind: 'retiro', reason: 'Prueba e2e'});
   await page.reload();
   await page.waitForSelector('[data-testid="aviso-entorno"]');
   const [descarga] = await Promise.all([page.waitForEvent('download'), (async () => {
@@ -261,20 +265,25 @@ test('calidad: rechazar con no conformidad y crear el retrabajo desde la NC', as
   await context.close();
 });
 
-test('recepción: duplicar una orden precarga la captura y crea una orden nueva en revisión', async () => {
+// Desde el 2026-10-18 «Duplicar» lleva a la Captura de orden en /ordenes (la antigua alta local se retiró). La Captura solo
+// duplica órdenes capturadas en ella (captura-v1; su propia prueba es captura-duplicacion.e2e) y las semillas solo traen órdenes
+// del alta anterior: aquí se comprueba el paso del tablero a la Captura con el contexto de recepción del laboratorio.
+test('recepción: «Duplicar» del tablero abre la Captura de orden con su contexto de recepción', async () => {
   const {context, page, errores} = await login('recepcion');
-  const [o] = await q(`SELECT oa.folio FROM order_admin oa JOIN orders o ON o.id=oa.order_id JOIN customer_profiles cp ON cp.customer_id=o.customer_id
+  const [o] = await q(`SELECT oa.folio, o.id FROM order_admin oa JOIN orders o ON o.id=oa.order_id JOIN customer_profiles cp ON cp.customer_id=o.customer_id
     WHERE o.contract_version=2 AND cp.status='activo' ORDER BY oa.folio_number LIMIT 1`);
-  const antes = (await q('SELECT count(*)::int AS n FROM orders'))[0].n;
+  const [recepcion] = await q(`SELECT c.id FROM order_contexts c WHERE c.user_id=$1
+    AND c.kind='lab_staff' AND c.customer_id IS NULL AND c.capture_duty='reception' AND c.active`, [RECEPCION_ID]);
   await page.getByPlaceholder('Buscar orden, paciente o dentista…').fill(o.folio);
   await page.locator('table tbody tr').first().click();
+  const propuesta = page.waitForRequest((r) => new URL(r.url()).pathname === `/api/v1/captura/ordenes/${o.id}/duplicacion`, {timeout: 20000});
   await page.getByRole('button', {name: 'Duplicar'}).click();
-  await page.waitForSelector('text=Borrador NUEVO', {timeout: 20000});
-  assert.notEqual(await page.getByLabel('Paciente (referencia)').inputValue(), '');
-  await page.getByRole('button', {name: 'Enviar orden al laboratorio'}).click();
-  await page.waitForSelector('text=Orden persistida', {timeout: 20000});
-  assert.equal((await q('SELECT count(*)::int AS n FROM orders'))[0].n, antes + 1);
-  assert.equal((await q('SELECT review_status FROM order_admin ORDER BY folio_number DESC LIMIT 1'))[0].review_status, 'en_revision');
+  const pedida = await propuesta;
+  assert.equal(pedida.headers()['x-order-context'], recepcion.id, 'la Captura duplica dentro de la recepción del laboratorio');
+  const url = new URL(page.url());
+  assert.equal(url.pathname, '/ordenes');
+  assert.equal(url.searchParams.get('context'), recepcion.id);
+  await page.getByRole('combobox', {name: /Contexto de captura/}).waitFor();
   assert.deepEqual(errores, []);
   await context.close();
 });

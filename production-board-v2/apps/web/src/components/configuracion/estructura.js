@@ -259,6 +259,7 @@ export const CATEGORIAS = [
       EXOCAD_PARAMETROS,
       {id:'exocad',kind:'vista',view:'exocad',leer:['configuracion.leer','catalogo.gestionar'],title:'Archivos y equivalencias exocad',description:'WorkParams propio y equivalencias versionadas; apertura DentalDB pendiente.'},
       {id:'removible-clinico',kind:'vista',view:'removible-clinico',leer:['configuracion.leer','catalogo.gestionar'],title:'Conceptos removibles: comportamiento clínico',description:'Declaración versionada del laboratorio: parcial, total o sobredentadura, sin valor de fábrica.'},
+      {id:'conceptos-captura',kind:'vista',view:'conceptos-captura',leer:['configuracion.leer','catalogo.gestionar'],title:'Conceptos de captura',description:'Alta y edición completa de cada concepto que ofrece la Captura de orden; cada guardado es una versión nueva.',datosLaboratorio:{texto:'El laboratorio declara sus conceptos: nombre, clase, unidad de cobro, días hábiles, tamaños y dónde se marcan. Nada viene precargado.',mientras:'la Captura solo ofrece los conceptos ya declarados y habilitados.'}},
       {id:'servicios-grupo',kind:'vista',view:'servicios-grupo',leer:['configuracion.leer','catalogo.gestionar'],title:'Servicios: grupo del concepto',description:'Clasificación versionada: digital o sobre un trabajo existente, sin valor de fábrica.'},
       {id:'captura-ortodoncia-subgrupos',kind:'catalogo',catalogKey:'ortodoncia_subgrupos',title:'Subgrupos de aparatos de ortodoncia',description:'Nombres y orden definidos por el laboratorio, sin valores de fábrica.',datosLaboratorio:{texto:'El laboratorio configura los subgrupos de sus aparatos.',mientras:'los aparatos no pueden clasificarse en un subgrupo.'}},
       {id:'ortodoncia-subgrupos',kind:'vista',view:'ortodoncia-subgrupos',leer:['configuracion.leer','catalogo.gestionar'],title:'Aparatos de ortodoncia: subgrupo',description:'Asignación versionada de cada aparato a un subgrupo activo del laboratorio.'},
@@ -986,7 +987,7 @@ export const MODULO_LABELS = {
 const MODULOS_PERMISO = {
   ordenes: 'Órdenes', produccion: 'Producción', calidad: 'Calidad', destajo: 'Destajo', nomina: 'Nómina', inventario: 'Inventario',
   equipos: 'Equipos', logistica: 'Logística', finanzas: 'Finanzas', dentistas: 'Dentistas', inteligencia: 'Inteligencia',
-  configuracion: 'Configuración', auditoria: 'Auditoría',
+  configuracion: 'Configuración', auditoria: 'Auditoría', catalogo: 'Catálogo',
 };
 const ACCIONES_PERMISO = {
   leer: 'Consultar', crear: 'Crear', revisar: 'Revisar', gestionar: 'Gestionar', economia: 'Ver importes', operar: 'Operar',
@@ -1005,6 +1006,8 @@ const PERMISOS_PROPIOS = {
   'nomina.politica': 'Política de nómina (apagar reglas de cuatro ojos)',
   // AUD-107: solo hace falta para apagar la regla «nadie se concede ni se retira a sí mismo la facultad de pago manual».
   'finanzas.politica_pagos_manuales': 'Política de pagos manuales (apagar la regla de autoconcesión)',
+  // 189: declarar los conceptos de la Captura de orden (Configuración › Catálogos técnicos › Conceptos de captura).
+  'catalogo.gestionar': 'Administrar los conceptos de captura',
 };
 export const moduloPermiso = (code) => MODULOS_PERMISO[code.split('.')[0]] ?? code.split('.')[0];
 export const accionPermiso = (code) => PERMISOS_PROPIOS[code] ?? ACCIONES_PERMISO[code.split('.').slice(1).join('.')] ?? code.split('.').slice(1).join('.');

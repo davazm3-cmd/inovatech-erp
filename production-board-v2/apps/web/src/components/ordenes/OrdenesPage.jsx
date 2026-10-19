@@ -258,7 +258,7 @@ const OrdenesPage = ({ orders, summaryFilter, onClearSummaryFilter, onOpenProduc
     setOnlyToday(false);
   };
 
-  // Nueva orden: la captura real (contrato v2, cliente responsable explícito) vive en /ordenes.
+  // Nueva orden: abre la Captura de orden (/ordenes), con contexto de captura y cliente responsable explícitos.
   const handleNewOrder = () => { window.location.href = '/ordenes'; };
 
   // Exportación: CSV del servidor (Excel lo abre; importes solo con permiso de economía; la columna Paciente solo con
