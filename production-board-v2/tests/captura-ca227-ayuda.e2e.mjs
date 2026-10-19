@@ -80,7 +80,7 @@ test('CA-227/228 navegador: ayuda contextual y asistente sin datos privados',{ti
   assert.equal(await active.getAttribute('data-guide-id'),'captura.paciente');
   assert.match(await active.innerText(),/300 caracteres/);
   assert.equal(await help.locator('[id="ayuda-captura.paciente"]').getAttribute('data-guide-id'),'captura.paciente');
-  await page.getByRole('searchbox',{name:'Buscar conceptos'}).focus();
+  await page.getByRole('searchbox',{name:'Buscar concepto'}).focus();
   await help.locator('#ayuda-tema-activo[data-guide-id="captura.trabajos"]').waitFor();
   assert.equal(await active.getAttribute('data-guide-id'),'captura.trabajos');
   await page.getByRole('button',{name:'Agregar trabajo'}).click();

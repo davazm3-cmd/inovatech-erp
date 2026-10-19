@@ -36,11 +36,24 @@ test('CA-050/051: Copiar a 15, 16 y 13 conserva el ausente y copia color válido
 
 test('CA-049/050: pantalla ofrece aplicar, copiar, zonas, limpiar y deshacer',()=>{
  const html=renderToStaticMarkup(React.createElement(ui.default,{value:value(),catalog,onChange(){}}));
- for(const label of ['Aplicar a la selección','Copiar a la selección','Seleccionar rango','Cuadrante 1','Arcada superior','Arcada inferior','Todos','Limpiar esta línea','Deshacer acción del editor'])assert.ok(html.includes(label),label);
+ for(const label of ['Aplicar a la selección','Copiar a la selección','Seleccionar rango','Seleccionar:','Cuadrante 1','Arcada superior','Arcada inferior','Todos','Borrar selección','Deshacer acción del editor'])assert.ok(html.includes(label),label);
  assert.match(html,/Shift \+ clic o arrastre/);
  const linked=value();linked.works[0].lines[0].teeth=[{tooth:14,role:'unidad'},{tooth:15,role:'unidad'}];linked.works[0].lines[0].connectors=[{tooth_a:15,tooth_b:14}];
  const bridgeCatalog=[{...catalog[0],definition:{...catalog[0].definition,charge_unit:'unidad_puente',odontogram_color:'#123456',odontogram_symbol:'■'}}];
  const rendered=renderToStaticMarkup(React.createElement(ui.default,{value:linked,catalog:bridgeCatalog,onChange(){}}));
  assert.match(rendered,/Puente con dientes 15, 14 y conectores 15 a 14/);
  assert.match(rendered,/<line[^>]+x1="36"[^>]+x2="108"/);
+});
+
+test('David 2026-10-18: la arcada se deduce de los dientes salvo en conceptos que la eligen',()=>{
+ const fija={category:'fija',charge_unit:'pieza'},con=teeth=>{const v=value();v.works[0].lines[0].arch=null;v.works[0].lines[0].teeth=teeth.map(tooth=>({tooth,role:'unidad'}));return v;};
+ const arch=v=>ui.conArcadaDeducidaEditor(v,id(1),id(2),fija).works[0].lines[0].arch;
+ assert.equal(arch(con([14,15])),'superior');
+ assert.equal(arch(con([36])),'inferior');
+ assert.equal(arch(con([14,36])),null,'dientes en las dos arcadas: sin especificar');
+ assert.equal(arch(con([])),null);
+ for(const m of [{category:'removible'},{category:'guardas'},{category:'ortodoncia'},{category:'fija',charge_unit:'arcada'},{category:'fija',double_arch:true}]){
+  assert.equal(ui.arcadaManualEditor(m),true,JSON.stringify(m));
+  const v=con([14]);assert.equal(ui.conArcadaDeducidaEditor(v,id(1),id(2),m),v,'no toca la arcada elegida a mano');}
+ assert.equal(ui.arcadaManualEditor(fija),false);
 });

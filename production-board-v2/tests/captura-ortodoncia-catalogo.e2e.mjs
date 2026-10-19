@@ -39,10 +39,10 @@ test('CA-087: buscar Hyrax en Ortodoncia y abrir catálogos desde el estado sin 
   const tipo=page.getByRole('combobox',{name:/^Tipo/});await tipo.selectOption('ortodoncia');
   const concepto=page.getByRole('combobox',{name:/Concepto principal/});
   await page.waitForFunction(id=>[...document.querySelectorAll('select')].some(s=>s.closest('label')?.textContent.startsWith('Concepto principal')&&[...s.options].some(o=>o.value===id)),hyrax);
-  await page.getByRole('searchbox',{name:'Buscar conceptos'}).fill('hyrax');
+  await page.getByRole('searchbox',{name:'Buscar concepto'}).fill('hyrax');
   assert.deepEqual(await concepto.locator('option').allTextContents(),['Seleccione el concepto','Hyrax con 2 bandas']);
   assert.equal(await concepto.locator('optgroup').first().getAttribute('label'),'Expansores SINTÉTICOS');
-  await page.getByRole('searchbox',{name:'Buscar conceptos'}).fill('inexistente');
+  await page.getByRole('searchbox',{name:'Buscar concepto'}).fill('inexistente');
   await page.getByText('No hay aparatos de ortodoncia que coincidan con «inexistente».').waitFor();
   await db.query(`INSERT INTO catalog_item_versions(laboratory_id,item_id,version,display_name,unit,details_schema_version,synthetic,enabled,concept_class,search_key,charge_unit,material_mode,restoration_kind,business_days)
    SELECT laboratory_id,item_id,2,display_name,unit,details_schema_version,synthetic,false,concept_class,search_key,charge_unit,material_mode,restoration_kind,business_days
