@@ -1,7 +1,7 @@
 // API separada del generador; exclusivamente hijo del arnés, sin credenciales en el informe.
 import pg from 'pg';
 import {createHash} from 'node:crypto';
-import {monitorEventLoopDelay,performance} from 'node:perf_hooks';
+import {monitorEventLoopDelay,performance,PerformanceObserver} from 'node:perf_hooks';
 import {AsyncLocalStorage} from 'node:async_hooks';
 import v8 from 'node:v8';
 import {config,owner,nuevaApp} from '../../../apps/api/test-erp/helpers.js';
@@ -25,6 +25,10 @@ const ventanas=[],intervalosSql=[];let ventanasOmitidas=0,sqlOmitidos=0,maxDelay
 const MAX_VENTANAS=40_000;
 let inicioVentana=performance.now(),eluAnterior=performance.eventLoopUtilization();
 delay?.enable();
+// Pausas de recolección (H2 de la revisión independiente), mismo reloj que las ventanas; solo con el diagnóstico.
+const pausasGc=[];let gcOmitidas=0;
+if(diagnostico)new PerformanceObserver(l=>{for(const e of l.getEntries()){if(pausasGc.length<40_000)pausasGc.push({inicio_ms:e.startTime,
+  duracion_ms:e.duration,tipo:e.detail?.kind??null});else gcOmitidas++;}}).observe({entryTypes:['gc']});
 function ventana(reset=false){
   const fin=performance.now(),elu=performance.eventLoopUtilization();
   const utilizacion=performance.eventLoopUtilization(elu,eluAnterior);
@@ -130,7 +134,7 @@ const compact=()=>{const windowPeak=peakRssWindow,heapWindowPeak=peakHeapWindow,
 const stats=()=>({...compact(),recursos:process.resourceUsage(),memoria:process.memoryUsage(),cpu:process.cpuUsage(),
   diagnostico_event_loop:delay?{resolucion_ms:20,reloj:'performance.now; origen performance.timeOrigin',origen_epoch_ms:performance.timeOrigin,
     max_ms:Math.max(maxDelayMs??0,delay.count?delay.max/1e6:0),ventanas,actual:ventana(),ventanas_omitidas:ventanasOmitidas,
-    sql_intervalos:intervalosSql,sql_omitidos:sqlOmitidos}:null,
+    sql_intervalos:intervalosSql,sql_omitidos:sqlOmitidos,pausas_gc:pausasGc,gc_omitidas:gcOmitidas}:null,
   cola_max:maxQueue,conexiones_max_por_pool:maxConnections,conexiones_max_total:maxTotalConnections,esperas_ms:waits,
   versiones,cambios,proyecciones,sql:[...queries.values()].sort((a,b)=>b.total_ms-a.total_ms).slice(0,40),sql_fijas:sqlFijas(),
   gc_expuesto:typeof globalThis.gc==='function'});

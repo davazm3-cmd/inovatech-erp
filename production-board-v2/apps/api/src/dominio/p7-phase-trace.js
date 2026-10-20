@@ -46,7 +46,7 @@ export function crearTrazaFases(route,{enabled=process.env.P7_PHASE_TRACE==='1',
       finished=true;
       const now=process.hrtime.bigint(),cpuNow=process.cpuUsage();
       try {
-        write(JSON.stringify({event:'p7_phase_trace',route,scope:'handler_elapsed_process_resources',ms:milisegundos(now-started),
+        write(JSON.stringify({event:'p7_phase_trace',route,scope:'handler_elapsed_process_resources',momento:new Date().toISOString(),ms:milisegundos(now-started),
           cpu_user_us:cpuNow.user-cpuBefore.user,cpu_system_us:cpuNow.system-cpuBefore.system,
           memory_before:memoryBefore,memory_after:memoria(),phases,...(Object.keys(spans).length?{spans}:{})}));
       } catch { /* El diagnóstico no cambia la respuesta del ERP. */ }
