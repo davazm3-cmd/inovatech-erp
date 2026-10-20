@@ -52,6 +52,9 @@ const ESCENARIOS = [
   ['o34', 'CL-02', 'DOC-03', 'Ernesto Valdés', [['Corona de zirconio', '1']], 'normal', 24, 'entregada', {entregaDias: 18, pago: 'total'}],
   ['o35', 'CL-04', 'DOC-07', 'Adriana Lozano', [['Guarda oclusal', '1']], 'normal', 26, 'entregada', {entregaDias: 20, tarde: true, pago: 'total'}],
   ['o36', 'DOC-09', 'DOC-09', 'Ramiro Castañeda', [['Corona de zirconio', '1']], 'urgente', 15, 'entregada', {entregaDias: 11}],
+  // DOC-09 es el cliente de ejemplo «inactivo de 1 a 30 días»: esta orden vieja, sin material, hace que nunca cuente como
+  // cliente nuevo del mes (la alerta los excluye), así la prueba de alertas no depende del día del mes.
+  ['o37', 'DOC-09', 'DOC-09', 'Sergio Vargas', [['Modelo de trabajo', '1']], 'normal', 45, 'entregada', {entregaDias: 43}],
 ];
 
 // Pseudoaleatorio determinista: la semilla produce siempre la misma historia.
