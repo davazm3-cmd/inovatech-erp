@@ -136,6 +136,11 @@ test('H-34: la clínica y la captura leen el estado real de la orden, el mismo d
   };
   const o = ok(await alta(S.dA, A, DA), 201);
   await comparar(o.order_id, 'en_revision', 'en-revision');
+  // La lista de la clínica trae el folio y el nombre del dentista para mostrarlos sin identificadores internos (David, 2026-10-19).
+  const fila = await lista(o.order_id), real = await uno('SELECT oa.folio,d.display_name FROM order_admin oa JOIN dentists d ON (d.laboratory_id,d.id)=($1,$3) WHERE oa.laboratory_id=$1 AND oa.order_id=$2', [lab, o.order_id, DA]);
+  assert.ok(real.folio);
+  assert.equal(fila.folio, real.folio);
+  assert.equal(fila.dentist_name, real.display_name);
   await aprobar(o.order_id);
   await comparar(o.order_id, 'en_produccion', 'en-proceso');
   const unitId = (await uno('SELECT id FROM production_units WHERE laboratory_id=$1 AND order_id=$2', [lab, o.order_id])).id;

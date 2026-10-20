@@ -108,9 +108,10 @@ export function registerOrders(app,pool,config,{afterWork}={}) {
    // H-34: el estado de cada orden es el del tablero (ESTADO_GENERAL_SQL), con el nombre que ve la clínica. AUD-106 (David,
    // 2026-10-08; R-188): «Devuelta» y «Aceptada» separadas de «En revisión» (estadoParaClinica, con el estado de la revisión).
    const rows=(await pool.query(`SELECT o.*,c.kind AS customer_kind,h.patient_reference,h.requesting_dentist_id,${ESTADO_GENERAL_SQL} AS estado_general,
-    oa.review_status,oa.discarded_at,oa.published_at FROM orders o
+    oa.review_status,oa.discarded_at,oa.published_at,CASE WHEN ${ESPERA_CLINICA_SQL} THEN NULL ELSE oa.folio END AS folio_lista,d.display_name AS dentist_name FROM orders o
     JOIN customers c ON (c.laboratory_id,c.id)=(o.laboratory_id,o.customer_id)
     JOIN order_header_versions h ON (h.laboratory_id,h.order_id,h.header_revision)=(o.laboratory_id,o.id,o.header_revision)
+    LEFT JOIN dentists d ON (d.laboratory_id,d.id)=(o.laboratory_id,h.requesting_dentist_id)
     JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(o.laboratory_id,o.id)
     ${UNIDADES_LATERAL}
     WHERE o.laboratory_id=$1 AND ${customerScopeSql}
@@ -127,7 +128,7 @@ export function registerOrders(app,pool,config,{afterWork}={}) {
     AND ($10::uuid IS NULL OR o.id>$10) AND h.patient_reference ILIKE $11 ORDER BY o.id LIMIT $12`,
     [config.labId,...customerReadScope(resolved),query.cursor||null,`%${query.q}%`,query.limit+1,auth.user_id,resolved.context.kind,query.vista])).rows;
    const page=rows.slice(0,query.limit);
-   return {items:page.map(r=>({order_id:r.id,submitted_at:r.submitted_at,customer:{id:r.customer_id,kind:r.customer_kind},header:{patient_reference:r.patient_reference,requesting_dentist_id:r.requesting_dentist_id},aggregate_state:estadoParaClinica(r.estado_general,r.review_status)})),next_cursor:rows.length>query.limit?page.at(-1).id:null};
+   return {items:page.map(r=>({order_id:r.id,submitted_at:r.submitted_at,customer:{id:r.customer_id,kind:r.customer_kind},folio:r.folio_lista,header:{patient_reference:r.patient_reference,requesting_dentist_id:r.requesting_dentist_id},dentist_name:r.dentist_name,aggregate_state:estadoParaClinica(r.estado_general,r.review_status)})),next_cursor:rows.length>query.limit?page.at(-1).id:null};
   }
  });
  app.get('/api/v1/orders/:id',async(req)=>{
