@@ -238,8 +238,10 @@ const OrdenesPage = ({ orders, summaryFilter, onClearSummaryFilter, onOpenProduc
     onlyHighPriority ||
     onlyToday;
 
-  // H-113: qué estado vacío se muestra si la lista filtrada queda sin órdenes.
-  const vacio = estadoVacioOrdenes({ total: pagina.data?.total ?? 0, hayFiltros: hasActiveFilters, pestana: tab, hayOrdenes });
+  // H-113: qué estado vacío se muestra si la lista filtrada queda sin órdenes. `total` son las órdenes de la ventana antes de
+  // búsqueda y filtros (counts.all del servidor), no las de la página filtrada: con una búsqueda sin resultados hay que decir
+  // «Ninguna orden coincide», no «No hay órdenes recientes».
+  const vacio = estadoVacioOrdenes({ total: counts.all ?? 0, hayFiltros: hasActiveFilters, pestana: tab, hayOrdenes });
 
   const extraFiltersCount =
     [priority, doctor, admin, clinica].filter((v) => v !== 'all').length +
