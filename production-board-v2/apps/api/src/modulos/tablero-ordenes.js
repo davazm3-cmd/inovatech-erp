@@ -114,9 +114,9 @@ const LISTA_SQL = baseSql({materiales: 'abiertas'});
 
 // AUD-87 (David, 2026-10-08): `por_decidir` (orden cancelada antes de producción con saldo y sin «se cobra») solo sirve al estado
 // de cobro: es información económica y nunca sale del servidor por sí sola; sin economía tampoco el estado (como hoy).
-function proyectar(row, auth, today) {
+function proyectar(row, auth, today, tz) {
   const {publico, economico} = separarHechosOrden(row);
-  return proyectarHechosOrden(publico, economico, verEconomia(auth), today);
+  return proyectarHechosOrden(publico, economico, verEconomia(auth), today, tz);
 }
 
 async function cargarOrden(c, config, orderId, {lock = false} = {}) {
@@ -201,7 +201,7 @@ export async function leerOrdenesTablero(c, config, req, auth) {
       || (await c.query(`SELECT EXISTS(SELECT 1 FROM orders o JOIN order_admin oa
         ON (oa.laboratory_id,oa.order_id)=(o.laboratory_id,o.id)
         WHERE o.laboratory_id=$1 AND o.submitted_at IS NOT NULL AND oa.cancelled_at IS NULL) AS hay`, [config.labId])).rows[0].hay;
-    return {items: rows.map(r => proyectar(r, auth, today)), truncated: false, today, economy_visible: verEconomia(auth),
+    return {items: rows.map(r => proyectar(r, auth, today, config.laboratoryTimezone)), truncated: false, today, economy_visible: verEconomia(auth),
       hay_ordenes: hayOrdenes};
 }
 
@@ -246,7 +246,7 @@ export async function registrar({app, pool, config}) {
     prioridad: z.enum(['all', 'normal', 'alta', 'urgente']).default('all'), dentista: uuid.optional(),
     clinica: z.union([uuid, z.literal('independiente')]).optional(),
     cobranza: z.enum(['all', 'pagado', 'pendiente', 'vencido', 'por-decidir', 'sin-cargo']).default('all'),
-    solo_prioritarias: z.boolean().default(false), solo_hoy: z.boolean().default(false),
+    solo_prioritarias: z.boolean().default(false), solo_hoy: z.boolean().default(false), solo_atrasadas: z.boolean().default(false),
   });
   // Corte compartido por generación, filtros y faceta de economía (caché refrescable). Lo usan el POST de corte y el
   // calentador de arranque (sprint 3 de P7), con la misma clave.
@@ -325,7 +325,7 @@ export async function registrar({app, pool, config}) {
         desde_ms:bounds.desde===null?-Infinity:Math.ceil(Number(bounds.desde))+1});
       });
       const proyectarComprimir=()=>{
-      const candidates = fuente.rows.map(r => proyectar(r, auth, today));
+      const candidates = fuente.rows.map(r => proyectar(r, auth, today, config.laboratoryTimezone));
       const items = candidates.filter(o => coincideOrden(o, q, today));
       const hayOrdenes = fuente.hayOrdenes;
       const data=compactarCorteOrdenes(items,{counts:contarOrdenes(candidates),today,economy_visible:verEconomia(auth),hay_ordenes:hayOrdenes});
@@ -378,7 +378,7 @@ export async function registrar({app, pool, config}) {
         FROM order_admin WHERE laboratory_id=$1`,[config.labId,60])).rows[0];
       const rows=(await listaOrdenes(c,config,60)).rows;
       const hayOrdenes=rows.length>0||(await c.query('SELECT EXISTS(SELECT 1 FROM orders WHERE laboratory_id=$1) AS hay',[config.labId])).rows[0].hay;
-      const items=rows.map(r=>{const {publico,economico}=separarHechosOrden(r);return proyectarHechosOrden(publico,economico,economia,today);});
+      const items=rows.map(r=>{const {publico,economico}=separarHechosOrden(r);return proyectarHechosOrden(publico,economico,economia,today,config.laboratoryTimezone);});
       const centavos = v => {const [entero,decimal=''] = String(v).split('.'); return BigInt(entero)*100n+BigInt(decimal.padEnd(2,'0'));};
       const saldo = economia ? items.reduce((a,o)=>a+centavos(o.economy?.balance ?? o.economy?.amount ?? '0'),0n) : null;
       return congelarLectura({today,hay_ordenes:hayOrdenes,economy_visible:economia,
@@ -432,7 +432,7 @@ export async function registrar({app, pool, config}) {
       (SELECT count(*) FROM attachments WHERE laboratory_id=$1 AND entity='orden' AND entity_id=$2 AND withdrawn_at IS NULL)::int AS files`, [config.labId, id])).rows[0];
     const cancelacion = row.cancelled_at ? (await c.query(`SELECT u.display_name AS actor FROM order_admin oa JOIN users u ON (u.laboratory_id,u.id)=(oa.laboratory_id,oa.cancelled_by)
       WHERE oa.laboratory_id=$1 AND oa.order_id=$2`, [config.labId, id])).rows[0] : null;
-    const detail = {...proyectar(row, auth, today), units, reviews, deliveries, reservations, demand, counts,
+    const detail = {...proyectar(row, auth, today, config.laboratoryTimezone), units, reviews, deliveries, reservations, demand, counts,
       cancellation: row.cancelled_at ? {at: row.cancelled_at, reason: row.cancel_reason, actor: cancelacion?.actor ?? null} : null,
       clinical_details: {status: 'pending_read_policy'}, puede: {
         revisar: labScope(auth, 'ordenes.revisar'), gestionar: labScope(auth, 'ordenes.gestionar'), entregar: labScope(auth, 'ordenes.gestionar') || labScope(auth, 'logistica.operar'),
@@ -1174,7 +1174,7 @@ export async function registrar({app, pool, config}) {
             const batch = (await c.query('FETCH FORWARD 500 FROM ordenes_csv')).rows;
             if (!batch.length) break;
             for (const row of batch) {
-              const r = proyectar(row, auth, today);
+              const r = proyectar(row, auth, today, config.laboratoryTimezone);
               yield [r.folio, ...(pacientes ? [r.patient_reference] : []), r.dentist_name, r.customer_name,
                 r.works.map(w => `${w.name} x${w.quantity}`).join(' | '), r.priority, r.estado_general,
                 fmtIngreso.format(new Date(r.submitted_at)), r.committed_due_date,

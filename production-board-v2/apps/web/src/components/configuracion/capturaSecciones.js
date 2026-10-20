@@ -18,6 +18,7 @@ export const CAPTURA_CATEGORIAS=[{id:'captura-ordenes',label:'Captura de órdene
   {...integer('valor','Duración'),aplica:'Lo usa el detector transaccional de duplicados al enviar o aceptar.'},
   {id:'unidad',type:'select',label:'Unidad',options:opciones([['horas','Horas'],['dias_calendario','Días calendario'],['dias_habiles','Días hábiles']])}]),
  seccion('captura.cantidades','Tope de cantidad por línea',[{...integer('tope_por_linea','Máximo por línea',true),nullLabel:'Sin tope',microcopy:'Déjelo vacío para aplicar solo el formato. Si se fija, una cantidad mayor se rechaza sin recortarla.',aplica:'Captura de orden'}]),
+ seccion('ordenes.alertas','Alerta de órdenes por aceptar',[{...integer('dias_por_aceptar','Días en «Por aceptar» antes de avisar',true),nullLabel:'Sin alerta',microcopy:'Déjelo vacío para mostrar solo los días que lleva cada orden. Si se fija, Órdenes de trabajo resalta las que lleguen a ese número de días naturales.',aplica:'Órdenes de trabajo'}]),
  seccion('captura.removible','Aviso de removible unilateral',[{id:'mostrar_aviso_unilateral',type:'toggle',label:'Mostrar aviso de diseño unilateral',aplica:'Aviso clínico del odontograma y del reporte clínico (V-162).'}]),
  seccion('ordenes.pruebas','Plan de pruebas',[
   {id:'admite_otro',type:'toggle',label:'Permitir prueba «Otro»',aplica:'Se valida al registrar una prueba.'},

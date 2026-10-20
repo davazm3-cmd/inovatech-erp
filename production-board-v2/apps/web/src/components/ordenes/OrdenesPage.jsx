@@ -54,6 +54,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { claseColumna, columnasOpcionales, guardarColumnas, leerColumnas } from './columnas';
+import { marcaPlazo } from './plazos';
 import {
   Table,
   TableBody,
@@ -174,11 +175,15 @@ const OrdenesPage = ({ orders, summaryFilter, onClearSummaryFilter, onOpenProduc
   const [clinica, setClinica] = useState('all');
   const [onlyHighPriority, setOnlyHighPriority] = useState(false);
   const [onlyToday, setOnlyToday] = useState(false);
+  const [onlyOverdue, setOnlyOverdue] = useState(false);
+  // Umbral de alerta de «Por aceptar» (ajuste ordenes.alertas, sin valor de fábrica): sin él solo se ven los días.
+  const alertas = useApiQuery('/configuracion/ajustes/ordenes.alertas');
+  const umbralPorAceptar = alertas.data?.configurado ? alertas.data.payload?.dias_por_aceptar ?? null : null;
   const [filtersOpen, setFiltersOpen] = useState(false);
   const pedirPorDecidir = economia && admin === 'por-decidir';
   const pagina = useConsultaLista('/tablero/ordenes', {dias_historial: 60, estado: tab === 'borradores' ? 'all' : tab, categoria: category, q: search,
     prioridad: priority, ...(doctor !== 'all' ? {dentista: doctor} : {}), cobranza: admin,
-    ...(clinica !== 'all' ? {clinica} : {}), solo_prioritarias: onlyHighPriority, solo_hoy: onlyToday});
+    ...(clinica !== 'all' ? {clinica} : {}), solo_prioritarias: onlyHighPriority, solo_hoy: onlyToday, solo_atrasadas: onlyOverdue});
   const lista = useMemo(() => (pagina.data?.items || []).map(o => ordenDesdeApi(o, pagina.data.today)), [pagina.data]);
 
   // Alternar vista: tabla/listado o tarjetas tipo Trello.
@@ -239,7 +244,8 @@ const OrdenesPage = ({ orders, summaryFilter, onClearSummaryFilter, onOpenProduc
     admin !== 'all' ||
     clinica !== 'all' ||
     onlyHighPriority ||
-    onlyToday;
+    onlyToday ||
+    onlyOverdue;
 
   // H-113: qué estado vacío se muestra si la lista filtrada queda sin órdenes. `total` son las órdenes de la ventana antes de
   // búsqueda y filtros (counts.all del servidor), no las de la página filtrada: con una búsqueda sin resultados hay que decir
@@ -249,7 +255,8 @@ const OrdenesPage = ({ orders, summaryFilter, onClearSummaryFilter, onOpenProduc
   const extraFiltersCount =
     [priority, doctor, admin, clinica].filter((v) => v !== 'all').length +
     (onlyHighPriority ? 1 : 0) +
-    (onlyToday ? 1 : 0);
+    (onlyToday ? 1 : 0) +
+    (onlyOverdue ? 1 : 0);
 
   const clearFilters = () => {
     onClearOrderFilter?.();
@@ -261,6 +268,7 @@ const OrdenesPage = ({ orders, summaryFilter, onClearSummaryFilter, onOpenProduc
     setClinica('all');
     setOnlyHighPriority(false);
     setOnlyToday(false);
+    setOnlyOverdue(false);
   };
 
   // Nueva orden: abre la Captura de orden (/ordenes), con contexto de captura y cliente responsable explícitos.
@@ -394,6 +402,13 @@ const OrdenesPage = ({ orders, summaryFilter, onClearSummaryFilter, onOpenProduc
           <p className="text-[11px] text-muted-foreground">Órdenes recibidas en el día</p>
         </div>
         <Switch checked={onlyToday} onCheckedChange={setOnlyToday} aria-label="Ingresadas hoy" />
+      </div>
+      <div className="flex items-center justify-between gap-3 rounded-lg border p-3">
+        <div>
+          <p className="text-xs font-medium">Atrasadas{counts.atrasadas != null ? ` · ${counts.atrasadas}` : ''}</p>
+          <p className="text-[11px] text-muted-foreground">Compromiso vencido sin entregar</p>
+        </div>
+        <Switch checked={onlyOverdue} onCheckedChange={setOnlyOverdue} aria-label="Solo atrasadas" data-testid="filtro-atrasadas" />
       </div>
       {hasActiveFilters && (
         <Button variant="ghost" size="sm" className="h-8 w-full gap-1.5 text-xs text-muted-foreground" onClick={clearFilters}>
@@ -770,7 +785,7 @@ const OrdenesPage = ({ orders, summaryFilter, onClearSummaryFilter, onOpenProduc
               </div>
             )
           ) : viewMode === 'cards' ? (
-            <OrderCardGrid orders={filtered} onSelect={setSelectedId} materialMap={materialMap} />
+            <OrderCardGrid orders={filtered} onSelect={setSelectedId} materialMap={materialMap} umbralPorAceptar={umbralPorAceptar} />
           ) : (
             <>
               {/* ── Tabla de escritorio (md+) ── */}
@@ -840,6 +855,7 @@ const OrdenesPage = ({ orders, summaryFilter, onClearSummaryFilter, onOpenProduc
                             </TableCell>
                             <TableCell className={col('compromiso', 'whitespace-nowrap font-mono text-muted-foreground')} data-testid="orden-compromiso">
                               {o.committedDueDate || '—'}
+                              <MarcaPlazo order={o} umbral={umbralPorAceptar} className="mt-1 flex" />
                             </TableCell>
                             {economia && (
                               <TableCell className={col('cobranza')}>
@@ -952,6 +968,7 @@ const OrdenesPage = ({ orders, summaryFilter, onClearSummaryFilter, onOpenProduc
                         {economia && (
                           <ChipCobranza ad={ad} className="px-2 py-0.5 text-[10px]" data-testid="movil-cobranza" />
                         )}
+                        <MarcaPlazo order={o} umbral={umbralPorAceptar} />
                       </div>
 
                       {/* Estado de materiales */}
@@ -1015,6 +1032,7 @@ const OrdenesPage = ({ orders, summaryFilter, onClearSummaryFilter, onOpenProduc
               onOpenCompleto={() => { setCompletoId(selected.id); setSelectedId(null); }}
               onChanged={retry}
               onEntregar={abrirEntrega}
+              umbralPorAceptar={umbralPorAceptar}
             />
           )}
         </SheetContent>
@@ -1036,7 +1054,7 @@ const OrdenesPage = ({ orders, summaryFilter, onClearSummaryFilter, onOpenProduc
 };
 
 /* ───────── Vista de tarjetas tipo Trello ───────── */
-const OrderCardGrid = ({ orders, onSelect, materialMap }) => (
+const OrderCardGrid = ({ orders, onSelect, materialMap, umbralPorAceptar = null }) => (
   <div className="kanban-col-scroll max-h-[calc(100dvh-22rem)] overflow-auto p-3 sm:p-4">
     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
       {orders.map((o) => {
@@ -1084,6 +1102,7 @@ const OrderCardGrid = ({ orders, onSelect, materialMap }) => (
                 <CalendarDays className="h-3 w-3" />
                 {o.entered}
               </span>
+              <MarcaPlazo order={o} umbral={umbralPorAceptar} />
             </div>
 
             {/* Estado de materiales */}
@@ -1122,7 +1141,7 @@ const PuCell = ({ units = [], total = units.length }) => {
 };
 
 /* ───────── Detalle de orden (drawer) ───────── */
-const DetalleOrden = ({ order, units = [], economia, onClose, onOpenProduccion, onDuplicate, onOpenCompleto, onChanged, onEntregar }) => {
+const DetalleOrden = ({ order, units = [], economia, onClose, onOpenProduccion, onDuplicate, onOpenCompleto, onChanged, onEntregar, umbralPorAceptar = null }) => {
   const eg = ESTADOS_GENERALES[order.estadoGeneral];
   const ad = adminDe(order);
   const pr = PRIORITIES[order.priority];
@@ -1183,6 +1202,10 @@ const DetalleOrden = ({ order, units = [], economia, onClose, onOpenProduccion, 
           <Fila icon={CalendarDays} label="Fecha deseada" value={order.requestedDueDate || 'Sin fecha'} />
           {order.receivedAt && <Fila icon={CalendarDays} label="Fecha de recepción" value={new Date(order.receivedAt).toLocaleString('es-MX', { dateStyle: 'medium', timeStyle: 'short' })} />}
           <Fila icon={CalendarDays} label="Fecha compromiso" value={order.committedDueDate || 'Se confirma al aprobar'} />
+          {marcaPlazo(order, umbralPorAceptar) && (
+            <Fila icon={marcaPlazo(order).tipo === 'atraso' ? AlertTriangle : Hourglass} label="Plazo"
+              value={<MarcaPlazo order={order} umbral={umbralPorAceptar} />} />
+          )}
         </dl>
 
         {units.length > 0 && (
@@ -1242,6 +1265,26 @@ const DetalleOrden = ({ order, units = [], economia, onClose, onOpenProduccion, 
         </div>
       </div>
     </div>
+  );
+};
+
+// Hoja de ruta, rama 1: días de atraso (siempre en alerta) o días en «Por aceptar» (en alerta solo si el laboratorio
+// configuró un umbral y se alcanzó). Los días vienen del servidor; ver plazos.js.
+const MarcaPlazo = ({ order, umbral = null, className }) => {
+  const marca = marcaPlazo(order, umbral);
+  if (!marca) return null;
+  const Icono = marca.tipo === 'atraso' ? AlertTriangle : Hourglass;
+  return (
+    <span
+      data-testid={marca.tipo === 'atraso' ? 'orden-dias-atraso' : 'orden-dias-por-aceptar'}
+      data-alerta={marca.alerta ? 'si' : 'no'}
+      className={cn('inline-flex w-fit items-center gap-1 whitespace-nowrap rounded-full border px-2 py-0.5 font-sans text-[10px] font-medium',
+        marca.alerta ? 'border-red-200 bg-red-50 text-red-700 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300'
+          : 'border-border bg-muted text-muted-foreground', className)}
+    >
+      <Icono className="h-3 w-3 shrink-0" />
+      {marca.texto}
+    </span>
   );
 };
 
