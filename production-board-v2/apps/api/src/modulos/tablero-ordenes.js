@@ -22,6 +22,7 @@ import {ESTADO_GENERAL_SQL, UNIDADES_LATERAL, COBRO_LATERAL, POR_DECIDIR_SQL, co
   llegoATerminada, MOTIVO_CANCELACION_MAX, validarFechasCabecera} from '../dominio/ordenes.js';
 import {incorporarTrabajos, entregarUnidades, cancelarUnidadesDeOrden, bloquearEnviosDe} from '../dominio/flujo.js';
 import {copiarEstadosOdontograma} from '../dominio/captura-odontograma.js';
+import {vistaPreviaCotizacionCaptura} from '../dominio/captura-cotizacion-registro.js';
 import {copiarElementosCaptura} from '../dominio/captura-elementos.js';
 import {registrarEntidadArchivo} from '../dominio/archivos.js';
 import {estadoMaterialesSql} from '../dominio/inventarios.js';
@@ -119,13 +120,43 @@ function proyectar(row, auth, today) {
 }
 
 async function cargarOrden(c, config, orderId, {lock = false} = {}) {
-  const row = (await c.query(`SELECT oa.*,oa.revision::text AS revision_text,o.customer_id,o.contract_version FROM order_admin oa
+  const row = (await c.query(`SELECT oa.*,oa.revision::text AS revision_text,o.customer_id,o.contract_version,o.capture_schema FROM order_admin oa
     JOIN orders o ON (o.laboratory_id,o.id)=(oa.laboratory_id,oa.order_id) WHERE oa.laboratory_id=$1 AND oa.order_id=$2 ${lock ? 'FOR UPDATE OF oa' : ''}`,
     [config.labId, orderId])).rows[0];
   if (!row) fail(404, 'NO_ENCONTRADO');
   // D2 (a): una orden cancelada ya no cambia (la base lo repite en guard_order_admin).
   if (lock && row.cancelled_at) fail(409, 'ORDEN_CANCELADA', `la orden ${row.folio} está cancelada`);
   return row;
+}
+// Una orden de Captura (captura-v1) se cotiza con el motor de Captura: todas sus líneas, la principal, su material y sus
+// extras, cada una con su unidad de cobro (SPEC §7.5). El cotizador del tablero solo conoce un concepto por trabajo y dejaba
+// fuera extras y materiales. Misma forma de respuesta que cotizar(); `line_kind` dice si la línea es concepto o material.
+async function cotizarOrden(c, config, order) {
+  if (order.capture_schema !== 'captura-v1') return cotizar(c, config, order.order_id);
+  const {built, quote} = await vistaPreviaCotizacionCaptura(c, config, order.order_id);
+  const posiciones = new Map((await c.query('SELECT id,position FROM works WHERE laboratory_id=$1 AND order_id=$2', [config.labId, order.order_id])).rows
+    .map(w => [w.id, w.position]));
+  const lines = quote.trabajos.flatMap(w => w.lineas.map(l => {
+    const m = built.metadata.get(l.id);
+    return {work_id: w.id, position: posiciones.get(w.id), catalog_item_id: m.catalog_item_id, display_name: m.display_name, line_kind: m.line_kind,
+      quantity: m.quantity, unit: m.charge_unit, unit_price: l.precio_unitario, line_amount: l.neto, added: false};
+  }));
+  const nombres = new Map(lines.map(l => [l.work_id, l]));
+  const missing = quote.pendientes.filter(p => p.codigo === 'PRECIOS_PENDIENTES').map(p => {
+    const m = built.metadata.get(p.linea_id) ?? nombres.get(p.trabajo_id);
+    return {work_id: p.trabajo_id, position: posiciones.get(p.trabajo_id), display_name: m?.display_name ?? null, added: false};
+  });
+  const segmento = built.input.segmento?.activo && built.pricing.payload?.precio_por_segmento !== false ? built.input.segmento : null;
+  return {customer_id: built.order.customer_id, price_list_id: built.order.customer_list ?? segmento?.price_list_id ?? built.defaultList,
+    price_source: built.order.customer_list ? 'cliente' : segmento ? 'segmento' : 'predeterminada', discount_pct: '0', segment_name: segmento?.name ?? null,
+    lines, missing_prices: missing, total: quote.estado === 'cotizada' ? quote.total : null, reglas_configuradas: true};
+}
+// La base solo acepta o devuelve una orden de Captura con los comandos de Captura (capture_guard_review): compromiso por trabajo,
+// respuesta a la fecha deseada y cotización vigente. El tablero lo dice en vez de fallar dentro de la base.
+function exigirOrdenDelTablero(order) {
+  if (order.capture_schema === 'captura-v1') {
+    fail(409, 'REVISION_EN_CAPTURA', `la orden ${order.folio} se capturó en Captura de orden: se acepta o se devuelve desde su revisión en Captura`);
+  }
 }
 function revisionEsperada(row, expected) {
   if (row.revision_text !== expected) fail(409, 'REVISION_CAMBIO', `la orden cambió (revisión vigente ${row.revision_text})`);
@@ -432,7 +463,7 @@ export async function registrar({app, pool, config}) {
   read('/api/v1/tablero/ordenes/:id/cotizacion', ['ordenes.revisar'], async (c, req, auth) => {
     const {id} = parse(idParam, req.params);
     const order = await cargarOrden(c, config, id);
-    const quote = await cotizar(c, config, id);
+    const quote = await cotizarOrden(c, config, order);
     const priority = order.priority;
     const sugerida = await sugerirCompromiso(c, config, id, priority);
     const credito = (await currentSettings(c, config, 'finanzas.credito'))?.payload ?? null;
@@ -468,10 +499,11 @@ export async function registrar({app, pool, config}) {
     // con saldo y sin «se cobra»; todo su saldo, vencido o no), es un importe: solo a quien ve la economía. Es informativo: no
     // bloquea ni cambia la política de crédito (AUD-72).
     return {order_id: id, review_status: order.review_status, revision: order.revision_text, priority, suggested_committed_due_date: sugerida,
+      capture_schema: order.capture_schema ?? null,
       routes: rutas, customer: cliente ? {status: cliente.status, overdue_charges: cliente.overdue_charges,
         ...(economia ? {balance: cliente.balance, credit_limit: cliente.credit_limit, por_decidir: cliente.por_decidir} : {}), credit_days: cliente.credit_days} : null,
       credit_policy: credito, pending_settings: [...await ajustesPendientes(c, config), ...(credito ? [] : ['finanzas.credito'])],
-      manual_amount_allowed: quote.missing_prices.length > 0,
+      manual_amount_allowed: quote.missing_prices.length > 0 && order.capture_schema !== 'captura-v1',
       pricing: economia ? quote : {visible: false, missing_prices: quote.missing_prices}};
   });
 
@@ -527,6 +559,7 @@ export async function registrar({app, pool, config}) {
       if (order.review_status === 'revisada_conforme') fail(409, 'YA_APROBADA', 'la orden ya fue aprobada');
       // AUD-06 (David, 2026-10-06; R-187): se devuelve solo desde «En revisión»; una orden ya devuelta no se devuelve otra vez.
       if (order.review_status !== 'en_revision') fail(409, 'TRANSICION_INVALIDA', `la orden ${order.folio} ya está devuelta: espera la corrección`);
+      exigirOrdenDelTablero(order);
       await c.query(`INSERT INTO order_reviews(laboratory_id,id,order_id,outcome,observations,actor_id,operation_id) VALUES($1,$2,$3,'requiere_correccion',$4,$5,$6)`,
         [config.labId, randomUUID(), params.id, body.observations, auth.user_id, key]);
       await c.query(`UPDATE order_admin SET review_status='requiere_correccion',revision=revision+1 WHERE laboratory_id=$1 AND order_id=$2`, [config.labId, params.id]);
@@ -561,6 +594,7 @@ export async function registrar({app, pool, config}) {
       if (order.review_status !== 'en_revision') {
         fail(409, 'TRANSICION_INVALIDA', `la orden ${order.folio} está devuelta: se aprueba cuando se corrige o cuando Administración la regresa a revisión`);
       }
+      exigirOrdenDelTablero(order);
       if (!order.customer_id) fail(409, 'CLIENTE_REQUERIDO', 'la orden no tiene cliente responsable (contrato v1)');
       const today = await labToday(c, config);
       if (body.committed_due_date < today) fail(422, 'DATOS_INVALIDOS', 'la fecha compromiso no puede ser anterior a hoy');

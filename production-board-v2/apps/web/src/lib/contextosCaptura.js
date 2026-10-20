@@ -27,5 +27,9 @@ export function useContextosCaptura() {
     puedeCapturar: conAlta.length > 0,
     puedeCapturarPara: (customerId) => Boolean(customerId) && conAlta.some((c) =>
       c.permissions.includes('orders.read') && (c.customer?.id === customerId || c.kind === 'lab_staff' && c.capture_all_customers === true)),
+    // Revisión de una orden de Captura: la acepta o devuelve el laboratorio en un contexto de personal (lab_staff) con lectura
+    // del cliente de la orden. Devuelve el id de ese contexto o null.
+    contextoRevision: (customerId) => (items ?? []).find((c) => c.kind === 'lab_staff' && c.permissions.includes('orders.read')
+      && (c.customer?.id === customerId || c.capture_all_customers === true))?.context_id ?? null,
   };
 }

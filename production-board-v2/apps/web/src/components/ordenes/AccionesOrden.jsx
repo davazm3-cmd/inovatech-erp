@@ -66,6 +66,7 @@ const mensajeRechazo = (e, { economia = true } = {}) => {
     ORDEN_ENTREGADA: 'La orden ya fue entregada.',
     ORDEN_CANCELADA: 'La orden está cancelada: ya no admite cambios.',
     ORDEN_TERMINADA: 'Una orden que llegó a terminada ya no se cancela, aunque una unidad haya vuelto a producción.',
+    REVISION_EN_CAPTURA: 'Esta orden se acepta o se devuelve desde su revisión en la Captura de orden.',
     // AUD-06: aprobar y devolver solo desde «En revisión».
     TRANSICION_INVALIDA: 'La orden ya no está en revisión: se recargó con su estado actual.',
     // H-92 (V-050 y V-051).
@@ -80,6 +81,7 @@ const mensajeRechazo = (e, { economia = true } = {}) => {
 export function RevisarOrdenDialog({ order, open, onOpenChange, onDone }) {
   const { enviarComando } = useCommand();
   const { can } = useSession();
+  const captura = useContextosCaptura();
   const cot = useApiQuery(open ? `/tablero/ordenes/${order.id}/cotizacion` : null, { keepPrevious: false });
   const opciones = useApiQuery(open ? '/tablero/ordenes/opciones' : null);
   const rutasQ = useApiQuery(open ? `/tablero/ordenes/${order.id}/rutas` : null, { keepPrevious: false });
@@ -150,8 +152,13 @@ export function RevisarOrdenDialog({ order, open, onOpenChange, onDone }) {
   // AUD-55: sin la economía y con un precio faltante, «Aprobar orden» se deshabilita y la explicación queda a la vista junto al
   // botón (y en aria-describedby), no solo en `title`: en Firefox un botón deshabilitado no muestra su title.
   const faltaPrecio = !economia && sinPrecio.length > 0 ? textoFaltaPrecio(sinPrecio) : null;
+  // Una orden de Captura se acepta o devuelve desde su revisión en la Captura (compromiso por trabajo y respuesta a la fecha
+  // deseada); aquí se ve su cotización completa y el enlace, sin los botones que el servidor rechazaría.
+  const deCaptura = c?.capture_schema === 'captura-v1';
+  const contextoCaptura = deCaptura ? captura.contextoRevision(order.customerId) : null;
   const valido = modo === 'observar' ? longitudTexto(obs)>0 && longitudTexto(obs)<=4000 : Boolean(fecha) && pendientes.length === 0 && !faltaPrecio
     && (!manual || (importeValido(monto.trim()) && motivo.trim() && longitudTexto(motivo)<=500)) && (!incorporar || ajustesValidos(rutasQ.data?.works, eleccion));
+  const validoTablero = !deCaptura && valido;
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-lg">
@@ -169,6 +176,17 @@ export function RevisarOrdenDialog({ order, open, onOpenChange, onDone }) {
               <button type="button" onClick={() => setModo('aprobar')} className={`flex-1 rounded-md px-3 py-1.5 font-medium ${modo === 'aprobar' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground'}`}>Aprobar</button>
               <button type="button" onClick={() => setModo('observar')} className={`flex-1 rounded-md px-3 py-1.5 font-medium ${modo === 'observar' ? 'bg-amber-600 text-white' : 'text-muted-foreground'}`}>Requiere corrección</button>
             </div>
+            {deCaptura && (
+              <p className="flex items-start gap-1.5 rounded-lg border border-sky-200 bg-sky-50 px-3 py-2 text-[11px] text-sky-900" data-testid="revision-en-captura">
+                <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                <span>
+                  Esta orden se capturó en la Captura de orden: se acepta o se devuelve desde su revisión, con la fecha compromiso de cada trabajo.
+                  {contextoCaptura
+                    ? <> <a className="font-medium underline" href={`/ordenes/${encodeURIComponent(order.id)}?context=${encodeURIComponent(contextoCaptura)}`} data-testid="abrir-revision-captura">Abrir su revisión en Captura</a>.</>
+                    : ' No tienes un contexto de personal del laboratorio para el cliente de esta orden: pídelo a Administración.'}
+                </span>
+              </p>
+            )}
             {c.customer && (
               <div className="rounded-lg border bg-muted/30 px-3 py-2 text-[11px] text-muted-foreground" data-testid="aprobacion-cliente">
                 Cliente en estado <b className="text-foreground">{c.customer.status}</b> · {c.customer.credit_days ?? '—'} días de crédito
@@ -224,8 +242,8 @@ export function RevisarOrdenDialog({ order, open, onOpenChange, onDone }) {
                 {economia ? (
                   <div className="rounded-lg border px-3 py-2 text-xs">
                     <p className="font-medium">{c.pricing?.price_source === 'cliente' ? 'Importe según la lista propia del cliente (sin descuento de segmento)' : `Importe según la lista de precios del cliente${c.pricing?.segment_name ? ` · segmento ${c.pricing.segment_name}` : ''}`}</p>
-                    {(c.pricing?.lines || []).map((l) => (
-                      <p key={l.work_id} className="mt-1 flex justify-between text-muted-foreground"><span>{l.display_name} × {l.quantity}</span><span className="font-mono">{l.line_amount != null ? formatCurrency(Number(l.line_amount)) : 'sin precio'}</span></p>
+                    {(c.pricing?.lines || []).map((l, i) => (
+                      <p key={`${l.work_id}:${i}`} className="mt-1 flex justify-between text-muted-foreground"><span>{l.display_name} × {l.quantity}</span><span className="font-mono">{l.line_amount != null ? formatCurrency(Number(l.line_amount)) : 'sin precio'}</span></p>
                     ))}
                     <p className="mt-1.5 flex justify-between border-t pt-1.5 font-semibold"><span>Total{c.pricing?.discount_pct && Number(c.pricing.discount_pct) > 0 ? ` (desc. ${c.pricing.discount_pct}%)` : ''}</span><span className="font-mono">{c.pricing?.total != null ? formatCurrency(Number(c.pricing.total)) : '—'}</span></p>
                     {/* AUD-28: qué concepto no tiene precio, junto al importe manual (que solo se acepta entonces). */}
@@ -280,7 +298,7 @@ export function RevisarOrdenDialog({ order, open, onOpenChange, onDone }) {
         )}
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>Cancelar</Button>
-          <Button disabled={busy || !c || !valido} onClick={enviar} className={`gap-1.5 ${modo === 'observar' ? 'bg-amber-600 hover:bg-amber-700' : ''}`}
+          <Button disabled={busy || !c || !validoTablero} onClick={enviar} className={`gap-1.5 ${modo === 'observar' ? 'bg-amber-600 hover:bg-amber-700' : ''}`}
             aria-describedby={modo === 'aprobar' && faltaPrecio ? 'aprobacion-falta-precio' : undefined}>
             {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : modo === 'observar' ? <XCircle className="h-4 w-4" /> : <CheckCircle2 className="h-4 w-4" />}
             {modo === 'observar' ? 'Devolver con observaciones' : 'Aprobar orden'}
