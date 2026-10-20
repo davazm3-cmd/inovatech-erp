@@ -15,6 +15,7 @@ import {cantidadesCobro} from '../../../../shared/captura-cobro.mjs';
 import {longitudTexto} from '../../../../shared/captura-textos.mjs';
 const fail=(code,status=409,message=code)=>{throw new ApiError(status,code,message);};
 const economy=auth=>labScope(auth,'ordenes.economia')||labScope(auth,'finanzas.leer');
+const SEGMENT_SCOPES=['fija','removible','implante','ortodoncia','guardas','servicios'].flatMap(t=>['principal','material','extra'].map(k=>`${t}/${k}`));
 
 export async function autorizarCotizacionCaptura(c,config,auth,{orderId,contextId,write=false}) {
  const resolved=await customerContext(c,auth,contextId,{lock:write});
@@ -55,7 +56,10 @@ export async function construirEntradaCotizacionCaptura(c,config,orderId) {
  const defaultList=(await c.query('SELECT id FROM price_lists WHERE laboratory_id=$1 AND active AND is_default',[config.labId])).rows[0]?.id??null;
  const segment=order.segment_id?(await c.query(`SELECT id,name,revision::text,active,discount_pct::text AS pct,rounding_step AS paso,price_list_id
   FROM customer_segments WHERE laboratory_id=$1 AND id=$2`,[config.labId,order.segment_id])).rows[0]:null;
- if(segment){segment.activo=segment.active;delete segment.active;segment.alcance=(await c.query("SELECT work_type||'/'||concept_class AS scope FROM customer_segment_scopes WHERE laboratory_id=$1 AND segment_id=$2",[config.labId,segment.id])).rows.map(r=>r.scope);segment.excepciones=[];}
+ if(segment){segment.activo=segment.active;delete segment.active;segment.alcance=(await c.query("SELECT work_type||'/'||concept_class AS scope FROM customer_segment_scopes WHERE laboratory_id=$1 AND segment_id=$2",[config.labId,segment.id])).rows.map(r=>r.scope);segment.excepciones=[];
+  // David (2026-10-19): el segmento cobra el precio de su lista y, sin él, el de lista. Sin alcance ni paso declarados aplica a todo y
+  // redondea al centavo, para que dar de alta el segmento en Configuración baste (antes respondía 409 CONFIGURACION_PENDIENTE).
+  if(!segment.alcance.length)segment.alcance=SEGMENT_SCOPES;segment.paso??='centavo';}
  const price=async(list,item,key)=>list?(await c.query(`SELECT price::text,revision::text,zero_declared,zero_reason FROM price_list_items
   WHERE laboratory_id=$1 AND price_list_id=$2 AND catalog_item_id=$3 AND price_key=$4 AND retired_at IS NULL`,[config.labId,list,item,key])).rows[0]??null:null;
  const works=(await c.query(`SELECT w.id,w.work_revision::text AS revision,ci.category AS tipo,v.urgent,wa.urgency_pct::text,
