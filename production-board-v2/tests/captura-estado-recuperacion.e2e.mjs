@@ -43,7 +43,7 @@ test('Estado nativo: acción confirmada y fallo GET requiere recuperación sin d
   await page.getByRole('textbox',{name:/Nombre o referencia del paciente/}).fill('Paciente navegador SINTÉTICO');
   await page.getByRole('combobox',{name:/^Tipo/}).selectOption('servicios');
   await page.getByRole('combobox',{name:/Concepto principal/}).selectOption(item);
-  await page.getByRole('combobox',{name:/Dentición/}).selectOption('adulta');
+  await page.getByRole('group',{name:'Dentición'}).getByRole('button',{name:'Adulta',exact:true}).click();
   await page.getByLabel('Cantidad de esta línea',{exact:false}).fill('3');
   await page.locator('summary',{hasText:'Más opciones'}).first().click();
   await page.getByLabel('Conjuntos de producción',{exact:false}).fill('2');

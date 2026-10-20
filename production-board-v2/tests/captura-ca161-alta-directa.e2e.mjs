@@ -36,14 +36,14 @@ test('CA-161 navegador: archivo listado inexistente marca campo y revierte; rein
   const dentist=page.getByRole('combobox',{name:/Dentista solicitante/});await dentist.locator('option[value]:not([value=""])').first().waitFor({state:'attached'});
   await dentist.selectOption(await dentist.locator('option[value]:not([value=""])').first().getAttribute('value'));
   await page.getByRole('textbox',{name:/Nombre o referencia del paciente/}).fill(patient);
-  await page.getByRole('combobox',{name:/Dentición/}).first().selectOption('adulta');
+  await page.getByRole('group',{name:'Dentición'}).getByRole('button',{name:'Adulta',exact:true}).click();
   const work=number=>page.getByRole('heading',{name:`Trabajo ${number}`,exact:true}).locator('..');
   const odont=page.getByRole('region',{name:'Odontograma de captura'});
   for(const number of [1,2]){
    if(number===2)await page.getByRole('button',{name:'Agregar trabajo',exact:true}).click();
    await work(number).getByRole('combobox',{name:'Tipo',exact:true}).selectOption('servicios');
    await work(number).getByRole('combobox',{name:'Concepto principal'}).selectOption(item);
-   await odont.getByRole('combobox',{name:'Trabajo activo'}).selectOption({label:`Trabajo ${number}`});
+   await odont.getByRole('group',{name:'Trabajo activo'}).getByRole('button',{name:new RegExp(`^${`Trabajo ${number}`}( ·|$)`)}).click();
    await odont.getByLabel('Cantidad de esta línea',{exact:false}).fill('1');
   }
   const panel=page.getByRole('region',{name:'Archivos y escaneos de la nueva orden'});

@@ -49,7 +49,7 @@ test('CA-032 navegador: dentista parecido avisa (V-048), cancelar no crea, confi
   await page.getByRole('combobox',{name:/Cliente responsable/}).selectOption(selected.customer_id);
   const patient=page.getByRole('textbox',{name:/Nombre o referencia del paciente/}),instr=page.getByLabel('Instrucciones generales');
   await patient.fill('Paciente S45 dentista SINTÉTICO');await instr.fill('Instrucciones S45 que no deben perderse');
-  await page.getByRole('combobox',{name:/Dentición/}).first().selectOption('adulta');
+  await page.getByRole('group',{name:'Dentición'}).getByRole('button',{name:'Adulta',exact:true}).click();
   const nombre=`Ana S45 ${sufijo} López SINTÉTICA`,parecido=`Dra. ${nombre}`;
   const abrir=async valor=>{
    await page.getByRole('button',{name:'+ Nuevo dentista'}).click();
@@ -111,7 +111,7 @@ test('CA-035 navegador: ninguna pantalla de captura pide folio externo; el folio
   assert.deepEqual(await camposDeFolio(page),[],'captura nueva');
   assert.equal(await page.getByRole('textbox',{name:/folio/i}).count(),0);
   await page.getByRole('textbox',{name:/Nombre o referencia del paciente/}).fill(patient);
-  await page.getByRole('combobox',{name:/Dentición/}).first().selectOption('adulta');
+  await page.getByRole('group',{name:'Dentición'}).getByRole('button',{name:'Adulta',exact:true}).click();
   await page.getByRole('heading',{name:'Trabajo 1',exact:true}).locator('..').getByRole('combobox',{name:'Tipo',exact:true}).selectOption('servicios');
   await page.getByRole('heading',{name:'Trabajo 1',exact:true}).locator('..').getByRole('combobox',{name:'Concepto principal'}).selectOption(item);
   const odont=page.getByRole('region',{name:'Odontograma de captura'});

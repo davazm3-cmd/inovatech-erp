@@ -45,7 +45,7 @@ async function fill(page,f,quantity,{withApparatus=true}={}){
  const select=page.getByRole('combobox',{name:/Contexto de captura/});await select.locator(`option[value="${f.context}"]`).waitFor({state:'attached'});if(await select.inputValue()!==f.context)await select.selectOption(f.context);
  const dentist=page.getByRole('combobox',{name:/Dentista solicitante/});await dentist.locator(`option[value="${f.dentist_id}"]`).waitFor({state:'attached'});await dentist.selectOption(f.dentist_id);
  await page.getByRole('textbox',{name:/Nombre o referencia del paciente/}).fill(`CA248 paciente SINTÉTICO ${randomUUID()}`);
- await page.getByRole('combobox',{name:/Dentición/}).first().selectOption('adulta');
+ await page.getByRole('group',{name:'Dentición'}).getByRole('button',{name:'Adulta',exact:true}).click();
  const work=page.getByRole('heading',{name:'Trabajo 1',exact:true}).locator('..');await work.getByRole('combobox',{name:'Tipo',exact:true}).selectOption('ortodoncia');
  if(withApparatus){await work.getByRole('combobox',{name:'Concepto principal'}).selectOption(f.item);
  await page.getByRole('region',{name:'Odontograma de captura'}).getByLabel('Cantidad de esta línea',{exact:false}).fill(quantity);}

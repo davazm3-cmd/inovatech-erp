@@ -50,10 +50,10 @@ test('CA-071/R-71: dientes de las dos arcadas en una sola prótesis; la pantalla
   const {page,errors}=await entrar(browser,capture);
   await elegirConcepto(page,'removible',removible);
   const odont=page.getByRole('region',{name:'Odontograma de captura'});
-  await odont.getByRole('combobox',{name:'Dentición'}).selectOption('adulta');
+  await odont.getByRole('group',{name:'Dentición'}).getByRole('button',{name:'Adulta',exact:true}).click();
   const tooth=n=>odont.getByRole('button',{name:new RegExp(`^Diente ${n},`)});
-  await odont.getByRole('combobox',{name:'Acción'}).selectOption('ausente');await tooth(16).click();await tooth(36).click();
-  await odont.getByRole('combobox',{name:'Acción'}).selectOption('seleccion');await odont.getByRole('combobox',{name:'Papel al seleccionar'}).selectOption('diente_repuesto');
+  await odont.getByRole('group',{name:'Estado de la boca'}).getByRole('button',{name:'Ausente',exact:true}).click();await tooth(16).click();await tooth(36).click();
+  await odont.getByRole('group',{name:'Acción en el trabajo'}).getByRole('button',{name:'Seleccionar varios',exact:true}).click();await odont.getByRole('combobox',{name:'Papel al seleccionar'}).selectOption('diente_repuesto');
   await tooth(16).click();await tooth(36).click();await odont.getByRole('button',{name:'Aplicar a la selección'}).click();
   assert.match(await tooth(16).getAttribute('aria-label'),/en línea activa/);assert.match(await tooth(36).getAttribute('aria-label'),/en línea activa/);
   await page.getByLabel('Nombre o referencia del paciente').fill('Paciente SINTÉTICO S45');
@@ -77,10 +77,10 @@ test('CA-082/R-82: la guarda muestra solo su arcada y sugiere la arcada con el t
   const {page,errors}=await entrar(browser,capture);
   await elegirConcepto(page,'guardas',guarda);
   const odont=page.getByRole('region',{name:'Odontograma de captura'});
-  await odont.getByRole('combobox',{name:'Dentición'}).selectOption('adulta');
+  await odont.getByRole('group',{name:'Dentición'}).getByRole('button',{name:'Adulta',exact:true}).click();
   const tooth=n=>odont.getByRole('button',{name:new RegExp(`^Diente ${n},`)}),visibles=()=>odont.getByRole('button',{name:/^Diente \d+,/}).count();
   const sugerencia=odont.getByRole('status',{name:'Sugerencia de arcada'}),arcada=page.getByRole('combobox',{name:'Arcada de la línea'});
-  const marcar=async n=>{await odont.getByRole('combobox',{name:'Acción'}).selectOption('seleccion');await odont.getByRole('combobox',{name:'Papel al seleccionar'}).selectOption('');await tooth(n).click();await odont.getByRole('button',{name:'Aplicar a la selección'}).click();};
+  const marcar=async n=>{await odont.getByRole('group',{name:'Acción en el trabajo'}).getByRole('button',{name:'Seleccionar varios',exact:true}).click();await odont.getByRole('combobox',{name:'Papel al seleccionar'}).selectOption('');await tooth(n).click();await odont.getByRole('button',{name:'Aplicar a la selección'}).click();};
   const UNA_SUP='Por los dientes marcados, esta guarda es superior.',UNA_INF='Por los dientes marcados, esta guarda es inferior.',DOS='Marcó dientes de las dos arcadas: se proponen dos guardas, una superior y una inferior.';
   // Sin arcada elegida se ven las dos; el 16 propone superior.
   await arcada.selectOption('');assert.equal(await visibles(),32);assert.equal(await sugerencia.count(),0);
@@ -112,11 +112,11 @@ test('CA-071/R-71: «Ambas» en removible crea dos trabajos (superior e inferior
   assert.equal(await concepto(0).inputValue(),removible);
   assert.equal(await concepto(1).inputValue(),'','la segunda prótesis no hereda tipo ni variante');
   assert.equal(await obras.nth(1).getByRole('combobox',{name:/^Tipo/}).inputValue(),'removible');
-  await page.getByRole('combobox',{name:'Trabajo activo'}).selectOption({index:1});
+  await page.getByRole('group',{name:'Trabajo activo'}).getByRole('button').first().click();
   assert.equal(await page.getByRole('combobox',{name:'Arcada de la línea'}).inputValue(),'superior');
   await page.getByLabel('Nombre o referencia del paciente').fill('Paciente SINTÉTICO S45');
   await page.getByRole('combobox',{name:/Dentista solicitante/}).selectOption({index:1});
-  await page.getByRole('region',{name:'Odontograma de captura'}).getByRole('combobox',{name:'Dentición'}).selectOption('adulta');
+  await page.getByRole('region',{name:'Odontograma de captura'}).getByRole('group',{name:'Dentición'}).getByRole('button',{name:'Adulta',exact:true}).click();
   const antes=(await db.query('SELECT count(*)::int n FROM orders WHERE laboratory_id=$1',[LAB_ID])).rows[0].n;
   await page.getByRole('button',{name:'Guardar borrador privado'}).click();
   const alerta=page.locator('[data-capture-id="captura.captura-orden-page.error-01"],[data-capture-id="captura.captura-orden-page.error-detalle"]');await alerta.first().waitFor();

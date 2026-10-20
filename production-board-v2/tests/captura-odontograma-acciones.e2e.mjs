@@ -38,11 +38,11 @@ test('CA-049–054/224: selección y resultados deducidos de puente y removible 
    await page.getByRole('combobox',{name:'Tipo',exact:true}).selectOption('fija');
    await page.getByRole('combobox',{name:/Concepto principal/}).selectOption(corona);
    const odont=page.getByRole('region',{name:'Odontograma de captura'});
-   await odont.getByRole('combobox',{name:'Dentición'}).selectOption('adulta');
+   await odont.getByRole('group',{name:'Dentición'}).getByRole('button',{name:'Adulta',exact:true}).click();
    const tooth=n=>odont.getByRole('button',{name:new RegExp(`^Diente ${n},`)});
-   await odont.getByRole('combobox',{name:'Acción'}).selectOption('ausente');await tooth(13).click();
+   await odont.getByRole('group',{name:'Estado de la boca'}).getByRole('button',{name:'Ausente',exact:true}).click();await tooth(13).click();
    assert.match(await tooth(13).getAttribute('aria-label'),/ausente/);
-   await odont.getByRole('combobox',{name:'Acción'}).selectOption('seleccion');await odont.getByRole('combobox',{name:'Papel al seleccionar'}).selectOption('unidad');
+   await odont.getByRole('group',{name:'Acción en el trabajo'}).getByRole('button',{name:'Seleccionar varios',exact:true}).click();await odont.getByRole('combobox',{name:'Papel al seleccionar'}).selectOption('unidad');
    await tooth(14).click();await tooth(16).click({modifiers:['Shift']});await tooth(13).click();
    for(const n of [13,14,15,16])assert.equal(await tooth(n).getAttribute('aria-pressed'),'true',`Shift incluye ${n}`);
    await tooth(16).click();await odont.getByRole('button',{name:'Aplicar a la selección'}).click();
@@ -51,6 +51,7 @@ test('CA-049–054/224: selección y resultados deducidos de puente y removible 
    await odont.getByRole('button',{name:'Deshacer acción del editor'}).click();assert.doesNotMatch(await tooth(14).getAttribute('aria-label'),/en línea activa/);
 
    // Arrastre real con el botón principal: la selección aún no escribe en la línea.
+   await tooth(22).evaluate(e=>e.scrollIntoView({block:'center'}));
    const start=await tooth(21).boundingBox(),end=await tooth(23).boundingBox();assert.ok(start&&end);
    await page.mouse.move(start.x+start.width/2,start.y+start.height/2);await page.mouse.down();await page.mouse.move(end.x+end.width/2,end.y+end.height/2,{steps:18});await page.mouse.up();
    for(const n of [21,22,23])assert.equal(await tooth(n).getAttribute('aria-pressed'),'true',`arrastre incluye ${n}`);
@@ -76,7 +77,7 @@ test('CA-049–054/224: selección y resultados deducidos de puente y removible 
    await odont.getByRole('button',{name:'Quitar todos los dientes'}).click();await warning.getByText(/Se quitarán 3 dientes/).waitFor();await warning.getByRole('button',{name:'Confirmar y continuar'}).click();assert.doesNotMatch(await tooth(14).getAttribute('aria-label'),/en línea activa/);
    await odont.getByRole('button',{name:'Deshacer acción del editor'}).click();assert.match(await tooth(14).getAttribute('aria-label'),/en línea activa/);
    // David (2026-10-18): en «Marcar», cuadrante y rango marcan directo en el trabajo activo; «Borrar selección» quita sus dientes.
-   await odont.getByRole('combobox',{name:'Acción'}).selectOption('marcar');
+   await odont.getByRole('group',{name:'Acción en el trabajo'}).getByRole('button',{name:'Marcar en el trabajo',exact:true}).click();
    await odont.getByRole('button',{name:'Cuadrante 2',exact:true}).click();for(const n of [21,24,28])assert.match(await tooth(n).getAttribute('aria-label'),/en línea activa/,`cuadrante 2 marca ${n}`);
    await odont.getByRole('combobox',{name:'Desde'}).selectOption('31');await odont.getByRole('combobox',{name:'Hasta'}).selectOption('33');
    for(const n of [31,32,33])assert.match(await tooth(n).getAttribute('aria-label'),/en línea activa/,`rango marca ${n}`);
@@ -85,7 +86,7 @@ test('CA-049–054/224: selección y resultados deducidos de puente y removible 
    await odont.getByRole('button',{name:'Deshacer acción del editor'}).click();assert.match(await tooth(21).getAttribute('aria-label'),/en línea activa/);
 
    page.once('dialog',dialog=>dialog.accept());await page.getByRole('combobox',{name:/Concepto principal/}).selectOption(puente);
-   await odont.getByRole('combobox',{name:'Acción'}).selectOption('ausente');await tooth(15).click();await odont.getByRole('combobox',{name:'Acción'}).selectOption('seleccion');
+   await odont.getByRole('group',{name:'Estado de la boca'}).getByRole('button',{name:'Ausente',exact:true}).click();await tooth(15).click();await odont.getByRole('group',{name:'Acción en el trabajo'}).getByRole('button',{name:'Seleccionar varios',exact:true}).click();
    await odont.getByRole('combobox',{name:'Papel al seleccionar'}).selectOption('');await tooth(14).click();await tooth(15).click();await tooth(16).click();await odont.getByRole('button',{name:'Aplicar a la selección'}).click();
    await abrirDiente(14);await abrirDiente(15);assert.equal(await odont.getByRole('combobox',{name:'Papel del diente 14'}).inputValue(),'pilar_puente');assert.equal(await odont.getByRole('combobox',{name:'Papel del diente 15'}).inputValue(),'pontico');
    await odont.getByRole('button',{name:'Proponer conectores entre vecinos'}).click();await odont.getByRole('button',{name:'Confirmar conectores propuestos'}).click();
@@ -99,8 +100,8 @@ test('CA-049–054/224: selección y resultados deducidos de puente y removible 
    await type.selectOption('removible');assert.equal(await type.inputValue(),'removible');assert.doesNotMatch(await tooth(14).getAttribute('aria-label'),/en línea activa/);
    await page.getByRole('button',{name:'Deshacer cambio de tipo'}).click();assert.equal(await type.inputValue(),'fija');assert.match(await tooth(14).getAttribute('aria-label'),/en línea activa/);
    page.once('dialog',dialog=>dialog.accept());await type.selectOption('removible');await page.getByRole('combobox',{name:/Concepto principal/}).selectOption(removible);
-   await odont.getByRole('combobox',{name:'Acción'}).selectOption('ausente');await tooth(16).click();await tooth(17).click();
-   await odont.getByRole('combobox',{name:'Acción'}).selectOption('seleccion');await odont.getByRole('combobox',{name:'Papel al seleccionar'}).selectOption('diente_repuesto');await tooth(16).click();await tooth(17).click();await odont.getByRole('button',{name:'Aplicar a la selección'}).click();
+   await odont.getByRole('group',{name:'Estado de la boca'}).getByRole('button',{name:'Ausente',exact:true}).click();await tooth(16).click();await tooth(17).click();
+   await odont.getByRole('group',{name:'Acción en el trabajo'}).getByRole('button',{name:'Seleccionar varios',exact:true}).click();await odont.getByRole('combobox',{name:'Papel al seleccionar'}).selectOption('diente_repuesto');await tooth(16).click();await tooth(17).click();await odont.getByRole('button',{name:'Aplicar a la selección'}).click();
    const deduced=odont.locator('[data-capture-id="captura.odontograma-captura.mensaje-18"]');assert.match(await deduced.textContent(),/Deducido de dientes repuestos, ganchos y diseño bilateral: superior · unilateral · 2 piezas repuestas/);
    assert.equal(await odont.getByRole('textbox',{name:/Deducido|Extensión|Piezas repuestas/}).count(),0,'arcada, extensión y piezas se muestran sin campo de resultado');
    await odont.getByRole('combobox',{name:'Papel al seleccionar'}).selectOption('pilar_removible');await tooth(18).click();await odont.getByRole('button',{name:'Aplicar a la selección'}).click();assert.match(await deduced.textContent(),/2 piezas repuestas · 1 gancho/,'el gancho tiene su propia cantidad y no suma una pieza');

@@ -87,7 +87,7 @@ test('CA-227/228 navegador: ayuda contextual y asistente sin datos privados',{ti
   await page.getByRole('heading',{name:'Trabajo 2',exact:true}).waitFor();
   // David (2026-10-18): el trabajo recién agregado queda activo en el odontograma.
   await page.getByRole('heading',{name:'Trabajo 2',exact:true}).locator('..').getByText('Se marca en el odontograma').waitFor();
-  assert.equal(await page.getByRole('combobox',{name:'Trabajo activo'}).inputValue(),await page.locator('article[data-capture-instance]').nth(1).getAttribute('data-capture-instance'));
+  assert.equal(await page.getByRole('group',{name:'Trabajo activo'}).getByRole('button',{pressed:true}).count(),1);assert.match(await page.getByRole('group',{name:'Trabajo activo'}).getByRole('button',{pressed:true}).textContent(),/^Trabajo 2( ·|$)/);
   assert.deepEqual(await duplicateIds(page),[],'dos trabajos tienen claves de instancia distintas');
   await page.getByRole('button',{name:'Guardar borrador privado',exact:true}).click();
   const validation=page.locator('[data-capture-id="captura.captura-orden-page.error-02"][role="alert"]');
@@ -105,7 +105,7 @@ test('CA-227/228 navegador: ayuda contextual y asistente sin datos privados',{ti
   const dentist=page.getByRole('combobox',{name:/Dentista solicitante/});
   await dentist.locator('option[value]:not([value=""])').first().waitFor({state:'attached'});
   await dentist.selectOption(await dentist.locator('option[value]:not([value=""])').first().getAttribute('value'));
-  await page.getByRole('combobox',{name:/Dentición/}).first().selectOption('adulta');
+  await page.getByRole('group',{name:'Dentición'}).getByRole('button',{name:'Adulta',exact:true}).click();
   const works=page.locator('.captura-trabajos article');
   const odont=page.getByRole('region',{name:'Odontograma de captura'});
   for(const [index,work] of (await works.all()).entries()){
@@ -113,7 +113,7 @@ test('CA-227/228 navegador: ayuda contextual y asistente sin datos privados',{ti
    await work.getByRole('combobox',{name:'Concepto principal'}).selectOption(item);
    await work.locator('summary',{hasText:'Más opciones'}).first().click();
    await work.getByLabel('Conjuntos de producción',{exact:false}).fill('1');
-   await odont.getByRole('combobox',{name:'Trabajo activo'}).selectOption({label:`Trabajo ${index+1}`});
+   await odont.getByRole('group',{name:'Trabajo activo'}).getByRole('button',{name:new RegExp(`^${`Trabajo ${index+1}`}( ·|$)`)}).click();
    await odont.getByLabel('Cantidad de esta línea',{exact:false}).fill('1');
   }
   const saveResponse=page.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname==='/api/v1/captura/ordenes');

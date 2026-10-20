@@ -46,10 +46,10 @@ test('CA-081: el botón Ambas arcadas crea dos trabajos editables y muestra dos 
   const shortcut=first.getByRole('button',{name:'Ambas arcadas: crear dos guardas'});await shortcut.waitFor();await shortcut.click();
   const works=page.locator('.captura-trabajos > article');assert.equal(await works.count(),2);
   await works.first().getByText('Ambas arcadas son dos guardas, una superior y una inferior. Cada una se cobra.').waitFor();
-  const active=page.getByRole('combobox',{name:'Trabajo activo'}),options=await active.locator('option').evaluateAll(items=>items.filter(item=>item.value).map(item=>item.value));
-  assert.equal(options.length,2);assert.notEqual(options[0],options[1]);
-  await active.selectOption(options[0]);assert.equal(await page.getByRole('combobox',{name:'Arcada de la línea'}).inputValue(),'superior');
-  await active.selectOption(options[1]);assert.equal(await page.getByRole('combobox',{name:'Arcada de la línea'}).inputValue(),'inferior');
+  const active=page.getByRole('group',{name:'Trabajo activo'}).getByRole('button');
+  assert.equal(await active.count(),2);assert.notEqual(await active.nth(0).textContent(),await active.nth(1).textContent());
+  await active.nth(0).click();assert.equal(await page.getByRole('combobox',{name:'Arcada de la línea'}).inputValue(),'superior');
+  await active.nth(1).click();assert.equal(await page.getByRole('combobox',{name:'Arcada de la línea'}).inputValue(),'inferior');
   await works.nth(0).getByRole('checkbox',{name:'Urgente'}).check();
   await page.getByRole('button',{name:'Fecha deseada por trabajo'}).click();const ventana=page.getByRole('dialog',{name:'Fecha deseada por trabajo'});
   await ventana.getByLabel('Trabajo 1',{exact:true}).fill('2026-11-20');
