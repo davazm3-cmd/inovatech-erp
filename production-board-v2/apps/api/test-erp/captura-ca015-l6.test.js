@@ -1,3 +1,4 @@
+import {habilitarUrgenciaClientesSintetica} from './captura-configuracion-fixture.js';
 import test,{before,after} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
@@ -11,7 +12,7 @@ const snapshot=async()=>({urgencias:await count('capture_urgency_changes'),comer
 const post=(session,context,path,body)=>http.post(session,path,{context_id:context,...body},{extraHeaders:{'x-order-context':context}});
 const capabilities=async session=>(await http.get(session,'/api/v1/session')).body.lab_capabilities;
 
-before(async()=>{
+before(async()=>{await habilitarUrgenciaClientesSintetica(owner,config.labId,USERS.admin);
  app=await nuevaApp({dispatcher:false});http=cliente(app);
  admin=await sesion('admin');env=await prepararContextoSondas(http,admin);
  const configOp=randomUUID(),configRevision=(await owner.query("SELECT (coalesce(max(revision),0)+1)::text AS revision FROM settings_versions WHERE laboratory_id=$1 AND scope='ordenes.duplicados'",[config.labId])).rows[0].revision;

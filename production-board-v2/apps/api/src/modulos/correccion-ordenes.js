@@ -168,7 +168,7 @@ export async function registrar({app, pool, config}) {
     if (oa.revision !== body.expected_revision) fail(409, 'REVISION_CAMBIO', `la orden cambió (revisión vigente ${oa.revision})`);
     if (oa.review_status !== 'requiere_correccion') fail(409, 'ORDEN_NO_DEVUELTA', 'solo se corrige una orden devuelta con «requiere corrección»');
     const orden = (await c.query(`SELECT o.header_revision::text AS header_revision,h.patient_reference,h.requesting_dentist_id,h.origin_channel,h.origin_reference,
-        h.received_at,h.requested_due_date::text AS requested_due_date,h.instructions
+        h.received_at,h.requested_due_date::text AS requested_due_date,to_char(h.requested_due_time,'HH24:MI') AS requested_due_time,h.instructions
       FROM orders o JOIN order_header_versions h ON (h.laboratory_id,h.order_id,h.header_revision)=(o.laboratory_id,o.id,o.header_revision)
       WHERE o.laboratory_id=$1 AND o.id=$2 FOR UPDATE OF o`, [config.labId, orderId])).rows[0];
     const cabecera = Object.fromEntries(Object.keys(CABECERA).map(k => [k, body.header[k] !== undefined ? body.header[k] : orden[k]]));
@@ -257,8 +257,8 @@ export async function registrar({app, pool, config}) {
     if (camposCabecera.length) {
       headerRevision = String(BigInt(orden.header_revision) + 1n);
       await c.query(`INSERT INTO order_header_versions(laboratory_id,order_id,header_revision,patient_reference,requesting_dentist_id,origin_channel,origin_reference,
-        received_at,requested_due_date,instructions) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`, [config.labId, orderId, headerRevision, cabecera.patient_reference,
-        cabecera.requesting_dentist_id, cabecera.origin_channel, cabecera.origin_reference, orden.received_at, orden.requested_due_date, orden.instructions]);
+        received_at,requested_due_date,requested_due_time,instructions) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::time,$11)`, [config.labId, orderId, headerRevision, cabecera.patient_reference,
+        cabecera.requesting_dentist_id, cabecera.origin_channel, cabecera.origin_reference, orden.received_at, orden.requested_due_date, orden.requested_due_time, orden.instructions]);
     }
     const orderRevision = (await c.query('UPDATE orders SET revision=revision+1,header_revision=$3 WHERE laboratory_id=$1 AND id=$2 RETURNING revision::text AS r',
       [config.labId, orderId, headerRevision])).rows[0].r;

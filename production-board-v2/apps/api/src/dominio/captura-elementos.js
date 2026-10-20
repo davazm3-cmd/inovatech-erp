@@ -61,8 +61,8 @@ export async function corregirElementosCaptura(c,config,auth,{orderId,contextId,
  }
  const next=String(BigInt(o.header_revision)+1n);
  await c.query('UPDATE orders SET revision=revision+1,header_revision=$3 WHERE laboratory_id=$1 AND id=$2',[config.labId,orderId,next]);
- await c.query(`INSERT INTO order_header_versions(laboratory_id,order_id,header_revision,patient_reference,requesting_dentist_id,dentition,origin_channel,received_at,requested_due_date,instructions,customer_branch_id)
- SELECT laboratory_id,order_id,$4,patient_reference,requesting_dentist_id,dentition,origin_channel,received_at,requested_due_date,instructions,customer_branch_id FROM order_header_versions WHERE laboratory_id=$1 AND order_id=$2 AND header_revision=$3`,[config.labId,orderId,o.header_revision,next]);
+ await c.query(`INSERT INTO order_header_versions(laboratory_id,order_id,header_revision,patient_reference,requesting_dentist_id,dentition,origin_channel,received_at,requested_due_date,requested_due_time,instructions,customer_branch_id)
+ SELECT laboratory_id,order_id,$4,patient_reference,requesting_dentist_id,dentition,origin_channel,received_at,requested_due_date,requested_due_time,instructions,customer_branch_id FROM order_header_versions WHERE laboratory_id=$1 AND order_id=$2 AND header_revision=$3`,[config.labId,orderId,o.header_revision,next]);
  await copiarEstadosOdontograma(c,config,{orderId,fromRevision:o.header_revision,toRevision:next});
  await persistirElementosCaptura(c,config,{orderId,headerRevision:next,items:body.items,esLaboratorio:!access.portal});
  if(received){const r=body.requested_by;await c.query('INSERT INTO order_sent_item_corrections(laboratory_id,order_id,header_revision,requested_by_kind,requested_by_dentist_id,requested_by_user_id,requested_by_context_id,channel_catalog,channel_code,note,captured_by,context_id,operation_id)VALUES($1,$2,$3,$4,$5,$6,$7,\'canales_contacto\',$8,$9,$10,$11,$12)',[config.labId,orderId,next,r.kind,r.dentist_id??null,r.user_id??null,r.context_id??null,body.channel_code,body.reason,auth.user_id,contextId,key]);}

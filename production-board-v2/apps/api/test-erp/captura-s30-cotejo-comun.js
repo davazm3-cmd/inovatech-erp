@@ -1,4 +1,5 @@
 // S30-T4: andamiaje común de captura-s30-cotejo*.test.js. Datos SINTÉTICOS. No es una prueba.
+import {habilitarUrgenciaClientesSintetica} from './captura-configuracion-fixture.js';
 import {capturarConfiguracion,restaurarConfiguracion} from './captura-configuracion-fixture.js';
 import assert from 'node:assert/strict';import{randomUUID}from'node:crypto';import{owner,config,USERS,nuevaApp,cliente,sesion}from'./helpers.js';
 export const SCOPES=['comercial.precios','comercial.descuento_dentista','clientes.estados','finanzas.credito'];
@@ -7,6 +8,7 @@ export const OK=(r,s=200)=>{assert.equal(r.status,s,JSON.stringify(r.body));retu
 export async function montar(){
  const e={owner,config,USERS,previa:null};
  e.previa=await capturarConfiguracion(owner,config.labId,SCOPES);
+ await habilitarUrgenciaClientesSintetica(owner,config.labId,USERS.admin);
  e.app=await nuevaApp({dispatcher:false});e.http=cliente(e.app);e.admin=await sesion('admin');e.sesion=sesion;
  const c=await owner.connect();try{await c.query('BEGIN');
   const source=(await c.query("SELECT customer_id,dentist_id FROM customer_dentists WHERE laboratory_id=$1 AND active ORDER BY customer_id,dentist_id LIMIT 1",[config.labId])).rows[0];assert.ok(source);e.customer=source.customer_id;e.dentist=source.dentist_id;e.context=randomUUID();

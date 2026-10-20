@@ -2,7 +2,7 @@
 // Datos SINTÉTICOS. Va en grupo aislado: crea catálogo técnico de implantes propio y no depende de otras pruebas.
 import {before,after,test} from 'node:test';import assert from 'node:assert/strict';import {randomUUID} from 'node:crypto';
 import {config,owner,USERS,nuevaApp,cliente,sesion} from './helpers.js';
-import {capturarConfiguracion,restaurarConfiguracion} from './captura-configuracion-fixture.js';
+import {capturarConfiguracion,restaurarConfiguracion,instalarCalendarioSintetico} from './captura-configuracion-fixture.js';
 import {prepararContextoSondas,conceptoSonda,definicionSonda,lineaSonda,trabajoSonda,cuerpoSonda,cotizarSonda} from './captura-paridad-clinica-builder.mjs';
 let ultimaCotizacion,elemento,configuracionDuplicados,app,http,admin,env,corona,coronaImplante,sufijo,sistema,conexion;
 const rol=(role,admits_implante=false)=>({role,admits_normal:!admits_implante,admits_ausente:false,admits_implante});
@@ -10,6 +10,8 @@ const OK=(r,s=200)=>{assert.equal(r.status,s,JSON.stringify(r.body));return r.bo
 const path='/api/v1/captura/ordenes';
 const estadoImplante=tooth=>({tooth,state:'implante',implant_system_catalog:'implante_sistemas',implant_system_code:sistema,implant_connection_catalog:'implante_conexiones',implant_connection_code:conexion});
 before(async()=>{
+ // Registrar como laboratorio pone la recepción (Decisión de David, 2026-10-19): aceptar propone fechas y necesita calendario.
+ await instalarCalendarioSintetico(owner,config.labId,USERS.admin);
  configuracionDuplicados=await capturarConfiguracion(owner,config.labId,['ordenes.duplicados']);
  {const c=await owner.connect();try{await c.query('BEGIN');const operation=randomUUID();await c.query("INSERT INTO operations(laboratory_id,actor_id,operation_id,command,request_hash)VALUES($1,$2,$3,'guardarConfiguracion','S32-duplicados-SINTETICO')",[config.labId,USERS.admin,operation]);
   const revision=(await c.query("SELECT(coalesce(max(revision),0)+1)::text AS revision FROM settings_versions WHERE laboratory_id=$1 AND scope='ordenes.duplicados'",[config.labId])).rows[0].revision;

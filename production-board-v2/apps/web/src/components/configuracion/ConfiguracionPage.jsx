@@ -1,5 +1,6 @@
 import ColoresCapturaView from './ColoresCapturaView';
 import PoliticasCaptura from './PoliticasCaptura';
+import UrgenciaClientes from './UrgenciaClientes';
 import ExocadConfiguracion from './ExocadConfiguracion';
 import RemovibleConceptosConfig from './RemovibleConceptosConfig';
 import ServiciosConceptosConfig from './ServiciosConceptosConfig';
@@ -66,6 +67,7 @@ const VISTAS = {
   'exocad':ExocadConfiguracion,
   'captura-colores':ColoresCapturaView,
   'captura-politicas':PoliticasCaptura,
+  'captura-urgencia':UrgenciaClientes,
   'removible-clinico':RemovibleConceptosConfig,
   'conceptos-captura':ConceptosCapturaConfig,
   'servicios-grupo':ServiciosConceptosConfig,

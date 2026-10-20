@@ -958,7 +958,7 @@ export async function registrar({app, pool, config}) {
       const order = await cargarOrden(c, config, params.id, {lock: true});
       revisionEsperada(order, body.expected_revision);
       if (order.delivered_at) fail(409, 'ORDEN_ENTREGADA', 'la orden ya fue entregada');
-      const h = (await c.query(`SELECT o.header_revision::text AS header_revision,${isoText('h.received_at')} AS received_at,h.requested_due_date::text AS requested_due_date,
+      const h = (await c.query(`SELECT o.header_revision::text AS header_revision,${isoText('h.received_at')} AS received_at,h.requested_due_date::text AS requested_due_date,to_char(h.requested_due_time,'HH24:MI') AS requested_due_time,
           h.patient_reference,h.requesting_dentist_id,h.origin_channel,h.origin_reference,h.received_at AS received_ts,h.instructions,h.dentition,h.customer_branch_id
         FROM orders o JOIN order_header_versions h ON (h.laboratory_id,h.order_id,h.header_revision)=(o.laboratory_id,o.id,o.header_revision)
         WHERE o.laboratory_id=$1 AND o.id=$2 FOR UPDATE OF o`, [config.labId, params.id])).rows[0];
@@ -983,9 +983,11 @@ export async function registrar({app, pool, config}) {
       if (afectado) fail(409, 'CAMBIO_PRODUCTIVO_PENDIENTE', `el trabajo ${afectado.position} se declara afectado: un cambio que altera la fabricación no se aplica por esta vía (pendiente de decisión: P7 y DEC-2)`);
       const nueva = String(BigInt(h.header_revision) + 1n);
       await c.query(`INSERT INTO order_header_versions(laboratory_id,order_id,header_revision,patient_reference,requesting_dentist_id,origin_channel,origin_reference,
-        received_at,requested_due_date,instructions,dentition,customer_branch_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`, [config.labId, params.id, nueva, h.patient_reference, h.requesting_dentist_id,
+        received_at,requested_due_date,requested_due_time,instructions,dentition,customer_branch_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$13::time,$10,$11,$12)`, [config.labId, params.id, nueva, h.patient_reference, h.requesting_dentist_id,
         h.origin_channel, h.origin_reference, body.received_at !== undefined ? body.received_at : h.received_ts,
-        body.requested_due_date !== undefined ? body.requested_due_date : h.requested_due_date, h.instructions, h.dentition, h.customer_branch_id]);
+        body.requested_due_date !== undefined ? body.requested_due_date : h.requested_due_date, h.instructions, h.dentition, h.customer_branch_id,
+        // La hora deseada (2026-10-19) acompaña a su fecha: se conserva si la fecha no cambia y se vacía si cambia.
+        cambios.requested_due_date ? null : h.requested_due_time]);
       // CA-040 (copia de §5.3): en una orden de Captura la versión nueva conserva estados de diente (implantes con sistema y conexión) y elementos enviados.
       if (h.dentition) {
         await copiarEstadosOdontograma(c, config, {orderId: params.id, fromRevision: h.header_revision, toRevision: nueva});

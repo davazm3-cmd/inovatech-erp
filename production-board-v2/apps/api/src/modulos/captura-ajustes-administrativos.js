@@ -23,7 +23,7 @@ const schema=z.discriminatedUnion('kind',[
  z.strictObject({...common,reason:optionalReason,kind:z.literal('compromiso'),work_id:uuid,committed_due_date:date,reason_code:z.string().trim().max(40).nullable().optional()}),
  z.strictObject({...common,reason,kind:z.literal('prioridad'),priority:z.enum(['normal','alta','urgente'])}),
  z.strictObject({...common,reason,kind:z.literal('sede'),site_id:uuid.nullable()}),
- z.strictObject({...common,reason:optionalReason,kind:z.literal('fechas'),received_at:z.iso.datetime({offset:true}).nullable().optional(),requested_due_date:date.nullable().optional()})
+ z.strictObject({...common,reason:optionalReason,kind:z.literal('fechas'),received_at:z.iso.datetime({offset:true}).nullable().optional(),requested_due_date:date.nullable().optional(),requested_due_time:z.string().regex(/^(?:[01][0-9]|2[0-3]):[0-5][0-9]$/).nullable().optional()})
 ]);
 const denied=()=>{throw new ApiError(403,'NO_AUTORIZADO');};
 const conflict=(code='TRANSICION_INVALIDA')=>{throw new ApiError(409,code);};
@@ -70,17 +70,20 @@ async function execute(c,config,auth,key,id,body){
   const etiqueta=body.reason_code?(await c.query("SELECT label FROM capture_system_reasons WHERE kind='fecha_compromiso' AND code=$1",[body.reason_code])).rows[0]?.label??null:null;
   await avisarCambioCaptura(c,config,{auth,key,orderId:id,compromiso:{n:current.n,antes:current.committed_due_date,despues:body.committed_due_date,motivo:body.reason_code?(etiqueta??body.reason_code):null,texto:body.reason?.trim()||etiqueta}});
  }else if(body.kind==='fechas'){
-  if(body.received_at===undefined&&body.requested_due_date===undefined)throw new ApiError(422,'SIN_CAMBIOS');
+  if(body.received_at===undefined&&body.requested_due_date===undefined&&body.requested_due_time===undefined)throw new ApiError(422,'SIN_CAMBIOS');
   if(dto.cycle.frozen_at)conflict('CAMBIO_PRODUCTIVO_REQUERIDO');
   if(!body.reason)throw body.received_at!==undefined?new ApiError(422,'MOTIVO_REQUERIDO',MENSAJE_CAMBIO_RECEPCION_SIN_MOTIVO):new ApiError(422,'MOTIVO_REQUERIDO');
   const received=body.received_at===undefined?dto.header.received_at:body.received_at,
-   requested=body.requested_due_date===undefined?dto.header.requested_due_date:body.requested_due_date;
-  if(mismoInstanteRecepcion(received,dto.header.received_at)&&requested===dto.header.requested_due_date)throw new ApiError(422,'SIN_CAMBIOS');
+   requested=body.requested_due_date===undefined?dto.header.requested_due_date:body.requested_due_date,
+   // Hora deseada (2026-10-19): acompaña a su fecha; si la fecha cambia sin hora nueva, la hora anterior no se arrastra.
+   requestedTime=requested==null?null:body.requested_due_time!==undefined?body.requested_due_time:requested===dto.header.requested_due_date?dto.header.requested_due_time??null:null;
+  if(body.requested_due_time!=null&&requested==null)throw new ApiError(400,'DATOS_INVALIDOS','La hora deseada necesita su fecha deseada.');
+  if(mismoInstanteRecepcion(received,dto.header.received_at)&&requested===dto.header.requested_due_date&&requestedTime===(dto.header.requested_due_time??null))throw new ApiError(422,'SIN_CAMBIOS');
   await validarFechasCabecera(c,config,{requestedDueDate:requested,receivedAt:received});
   const next=String(BigInt(dto.header_revision)+1n);
-  await c.query(`INSERT INTO order_header_versions(laboratory_id,order_id,header_revision,patient_reference,requesting_dentist_id,dentition,origin_channel,origin_reference,received_at,requested_due_date,instructions,customer_branch_id)
-   SELECT laboratory_id,order_id,$4,patient_reference,requesting_dentist_id,dentition,origin_channel,origin_reference,$5::timestamptz,$6::date,instructions,customer_branch_id
-   FROM order_header_versions WHERE laboratory_id=$1 AND order_id=$2 AND header_revision=$3`,[lab,id,dto.header_revision,next,received,requested]);
+  await c.query(`INSERT INTO order_header_versions(laboratory_id,order_id,header_revision,patient_reference,requesting_dentist_id,dentition,origin_channel,origin_reference,received_at,requested_due_date,requested_due_time,instructions,customer_branch_id)
+   SELECT laboratory_id,order_id,$4,patient_reference,requesting_dentist_id,dentition,origin_channel,origin_reference,$5::timestamptz,$6::date,$7::time,instructions,customer_branch_id
+   FROM order_header_versions WHERE laboratory_id=$1 AND order_id=$2 AND header_revision=$3`,[lab,id,dto.header_revision,next,received,requested,requestedTime]);
   await copiarEstadosOdontograma(c,config,{orderId:id,fromRevision:dto.header_revision,toRevision:next});
   await copiarElementosCaptura(c,config,{orderId:id,fromHeader:dto.header_revision,toHeader:next});
   base.revision=(await c.query('UPDATE orders SET revision=revision+1,header_revision=$3 WHERE laboratory_id=$1 AND id=$2 RETURNING revision::text',[lab,id,next])).rows[0].revision;

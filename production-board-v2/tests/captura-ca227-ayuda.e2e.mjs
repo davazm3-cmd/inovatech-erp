@@ -111,6 +111,7 @@ test('CA-227/228 navegador: ayuda contextual y asistente sin datos privados',{ti
   for(const [index,work] of (await works.all()).entries()){
    await work.getByRole('combobox',{name:'Tipo',exact:true}).selectOption('servicios');
    await work.getByRole('combobox',{name:'Concepto principal'}).selectOption(item);
+   await work.locator('summary',{hasText:'Más opciones'}).first().click();
    await work.getByLabel('Conjuntos de producción',{exact:false}).fill('1');
    await odont.getByRole('combobox',{name:'Trabajo activo'}).selectOption({label:`Trabajo ${index+1}`});
    await odont.getByLabel('Cantidad de esta línea',{exact:false}).fill('1');

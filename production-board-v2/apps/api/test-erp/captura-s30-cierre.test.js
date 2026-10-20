@@ -1,3 +1,4 @@
+import {habilitarUrgenciaClientesSintetica} from './captura-configuracion-fixture.js';
 import {test,before,after} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
@@ -8,7 +9,7 @@ import {prepararContextoSondas,conceptoSonda,definicionSonda,lineaSonda,trabajoS
 // S30-T5: cierre de huecos de T1/T2 (R-236 texto opcional con motivo de lista, V-056/V-087/V-327 en aceptación, R-130 al quitar urgencia).
 const CODIGO_DESCUENTO='s30t5_prueba';
 let app,http,admin,configuracionPrevia,env;
-before(async()=>{
+before(async()=>{await habilitarUrgenciaClientesSintetica(owner,config.labId,USERS.admin);
  configuracionPrevia=await capturarConfiguracion(owner,config.labId,['clientes.estados','finanzas.credito','ordenes.duplicados','laboratorio.calendario','comercial.precios','comercial.descuento_dentista']);
  // La tabla de motivos es inmutable: el motivo de lista de descuento solo existe durante esta prueba.
  await owner.query("INSERT INTO capture_system_reasons(kind,code,label)VALUES('descuento',$1,'Prueba S30-T5') ON CONFLICT DO NOTHING",[CODIGO_DESCUENTO]);

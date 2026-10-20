@@ -1,5 +1,5 @@
 import {registrarPendienteAprobacionClinica} from './captura-aprobacion-clinica.js';
-import {registrarRecepcionDigital} from './captura-recepcion-digital.js';
+import {registrarRecepcionDigital,registrarRecepcionLaboratorio} from './captura-recepcion-digital.js';
 import {randomUUID} from 'node:crypto';
 import {ApiError} from '../security.js';
 import {customerContext,autorizarActorCaptura} from '../customer-access.js';
@@ -74,7 +74,7 @@ export async function aplicarAccionCiclo(c,config,{auth,key,orderId,expected_rev
  }
  const updated=(await c.query(`UPDATE orders SET revision=revision+1${action==='enviar'?',submitted_by=$3,submitted_at=clock_timestamp(),submitted_context_id=$4':''} WHERE laboratory_id=$1 AND id=$2 RETURNING *`,action==='enviar'?[config.labId,orderId,auth.user_id,context_id]:[config.labId,orderId])).rows[0];
  await registrarHistoriaCiclo(c,config,{auth,key,item:updated,context,kind:accionesHistoria[action],from:item.published_at?'presupuesto':'borrador',to:action==='enviar'?'en_revision':action==='publicar'?'presupuesto':action==='descartar'?'borrador_descartado':item.published_at?'presupuesto':'borrador'});
- if(action==='enviar'){const digital=await registrarRecepcionDigital(c,config,{orderId,actor:auth.user_id});if(digital){if(digital.revision)updated.revision=digital.revision;updated.header_revision=digital.header_revision;}}
+ if(action==='enviar'){const digital=await (side==='laboratorio'?registrarRecepcionLaboratorio:registrarRecepcionDigital)(c,config,{orderId,actor:auth.user_id});if(digital){if(digital.revision)updated.revision=digital.revision;updated.header_revision=digital.header_revision;}}
  const event=action==='enviar'?side==='laboratorio'?['orden_registrada','Orden registrada']:['pedido_enviado','Pedido enviado']:
   action==='publicar'?['presupuesto_publicado','Presupuesto publicado']:
   action==='descartar'?['borrador_descartado','Borrador descartado']:['borrador_restaurado','Borrador restaurado'];

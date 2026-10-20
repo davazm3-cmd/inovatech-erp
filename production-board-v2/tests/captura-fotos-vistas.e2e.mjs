@@ -44,6 +44,7 @@ test('CA-146: Orientation=6 queda derecha en miniatura, visor, impresión y desc
   await page.getByRole('combobox',{name:/Concepto principal/}).selectOption(item);
   await page.getByRole('combobox',{name:/Dentición/}).selectOption('adulta');
   await page.getByLabel('Cantidad de esta línea',{exact:false}).fill('1');
+  await page.locator('summary',{hasText:'Más opciones'}).first().click();
   await page.getByLabel('Conjuntos de producción',{exact:false}).fill('1');
   const saveResponse=page.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname==='/api/v1/captura/ordenes');
   await page.getByRole('button',{name:'Guardar borrador privado',exact:true}).click();

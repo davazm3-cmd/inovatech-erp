@@ -1,3 +1,4 @@
+import {habilitarUrgenciaClientesSintetica} from './captura-configuracion-fixture.js';
 import test,{before,after} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
@@ -11,7 +12,7 @@ const req=(kind,id,request_kind,revision)=>http.post(session,`/api/v1/captura/or
  {context_id:contexts[kind],expected_order_revision:revision,request_kind,reason:`Solicitud ${kind} SINTÉTICA`},
  {extraHeaders:{'x-order-context':contexts[kind]}});
 const count=id=>owner.query('SELECT count(*)::int AS n FROM order_change_requests WHERE laboratory_id=$1 AND order_id=$2',[lab,id]).then(r=>r.rows[0].n);
-before(async()=>{
+before(async()=>{await habilitarUrgenciaClientesSintetica(owner,config.labId,USERS.admin);
  previousSettings=await capturarConfiguracion(owner,lab,['comercial.precios','comercial.descuento_dentista','clientes.independientes','ordenes.duplicados','clientes.estados','finanzas.credito','laboratorio.calendario']);
  app=await nuevaApp({dispatcher:false});http=cliente(app);session=await sesion('admin');
  const eligible=(await owner.query(`SELECT o.id,o.customer_id,h.requesting_dentist_id AS dentist_id,cu.kind FROM orders o

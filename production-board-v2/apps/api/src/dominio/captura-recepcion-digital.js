@@ -25,26 +25,48 @@ export async function registrarRecepcionDigital(c,config,{orderId,actor}){
    OR EXISTS(SELECT 1 FROM attachments t WHERE t.laboratory_id=$1 AND t.entity='orden' AND t.entity_id=$2 AND t.category='escaneo' AND t.withdrawn_at IS NULL
     AND coalesce((SELECT w.kind='restauracion' FROM attachment_withdrawals w WHERE(w.laboratory_id,w.attachment_id)=(t.laboratory_id,t.id) ORDER BY w.seq DESC LIMIT 1),true))) AS escaneo`,[lab,orderId,o.header_revision])).rows[0];
  if(q.tuvo||q.fisico||!q.escaneo)return null;
+ return sellarRecepcion(c,config,{orderId,actor,headerRevision:o.header_revision,origen:'escaneo_completo',title:'Recepción del pedido solo digital',detail:'El laboratorio recibió el escaneo completo.'});
+}
+
+/**
+ * Decisión de David (2026-10-19, reemplaza DP10): la fecha de recepción de una orden que registra el laboratorio la pone el
+ * servidor en el momento del registro; no se captura a mano. Si el trabajo llegó en otro momento se corrige con el ajuste
+ * administrativo con motivo. Mismas condiciones que la recepción digital: pedido enviado, abierto, sin congelar, sin recepción
+ * vigente ni previa (si alguien la quitó a propósito no se vuelve a poner sola).
+ */
+export async function registrarRecepcionLaboratorio(c,config,{orderId,actor}){
+ const lab=config.labId;
+ const o=(await c.query(`SELECT o.header_revision::text,o.submitted_at,h.received_at,a.cancelled_at,a.delivered_at,a.discarded_at,a.frozen_at
+  FROM orders o JOIN order_admin a ON(a.laboratory_id,a.order_id)=(o.laboratory_id,o.id)
+  JOIN order_header_versions h ON(h.laboratory_id,h.order_id,h.header_revision)=(o.laboratory_id,o.id,o.header_revision)
+  WHERE o.laboratory_id=$1 AND o.id=$2 FOR UPDATE OF o`,[lab,orderId])).rows[0];
+ if(!o||!o.submitted_at||o.received_at||o.cancelled_at||o.delivered_at||o.discarded_at||o.frozen_at)return null;
+ if((await c.query('SELECT 1 FROM order_header_versions WHERE laboratory_id=$1 AND order_id=$2 AND received_at IS NOT NULL LIMIT 1',[lab,orderId])).rowCount)return null;
+ return sellarRecepcion(c,config,{orderId,actor,headerRevision:o.header_revision,origen:'registro_laboratorio',title:'Recepción registrada',detail:'El sistema registró la recepción al dar de alta la orden.'});
+}
+
+async function sellarRecepcion(c,config,{orderId,actor,headerRevision,origen,title,detail}){
+ const lab=config.labId;
  // DEC-CAP-53 (2026-10-16): si la versión vigente se creó en esta misma transacción (alta y envío en una operación), la
  // recepción se guarda en ella, sin versión nueva ni revisión extra. Si no, nace una versión como siempre.
- const aqui=(await c.query('SELECT pg_xact_status(xmin::text::xid8)=\'in progress\' AS misma FROM order_header_versions WHERE laboratory_id=$1 AND order_id=$2 AND header_revision=$3',[lab,orderId,o.header_revision])).rows[0].misma;
+ const aqui=(await c.query('SELECT pg_xact_status(xmin::text::xid8)=\'in progress\' AS misma FROM order_header_versions WHERE laboratory_id=$1 AND order_id=$2 AND header_revision=$3',[lab,orderId,headerRevision])).rows[0].misma;
  if(aqui){
-  await c.query('UPDATE order_header_versions SET received_at=clock_timestamp() WHERE laboratory_id=$1 AND order_id=$2 AND header_revision=$3',[lab,orderId,o.header_revision]);
-  const data={header_revision:o.header_revision,origen:'escaneo_completo'};
-  await audit(c,config,{actor,operation:null,module:'ordenes',entity:'orden',entityId:orderId,action:'recepcion_digital_registrada',data});
-  await eventoOrden(c,config,{orderId,actor,type:'cabecera_actualizada',title:'Recepción del pedido solo digital',detail:'El laboratorio recibió el escaneo completo.',data});
-  return {revision:null,header_revision:o.header_revision};
+  await c.query('UPDATE order_header_versions SET received_at=clock_timestamp() WHERE laboratory_id=$1 AND order_id=$2 AND header_revision=$3',[lab,orderId,headerRevision]);
+  const data={header_revision:headerRevision,origen};
+  await audit(c,config,{actor,operation:null,module:'ordenes',entity:'orden',entityId:orderId,action:origen==='escaneo_completo'?'recepcion_digital_registrada':'recepcion_registrada_servidor',data});
+  await eventoOrden(c,config,{orderId,actor,type:'cabecera_actualizada',title,detail,data});
+  return {revision:null,header_revision:headerRevision};
  }
- const next=String(BigInt(o.header_revision)+1n);
- await c.query(`INSERT INTO order_header_versions(laboratory_id,order_id,header_revision,patient_reference,requesting_dentist_id,dentition,origin_channel,origin_reference,received_at,requested_due_date,instructions,customer_branch_id)
-  SELECT laboratory_id,order_id,$4,patient_reference,requesting_dentist_id,dentition,origin_channel,origin_reference,clock_timestamp(),requested_due_date,instructions,customer_branch_id
-  FROM order_header_versions WHERE laboratory_id=$1 AND order_id=$2 AND header_revision=$3`,[lab,orderId,o.header_revision,next]);
- await copiarEstadosOdontograma(c,config,{orderId,fromRevision:o.header_revision,toRevision:next});
- await copiarElementosCaptura(c,config,{orderId,fromHeader:o.header_revision,toHeader:next});
+ const next=String(BigInt(headerRevision)+1n);
+ await c.query(`INSERT INTO order_header_versions(laboratory_id,order_id,header_revision,patient_reference,requesting_dentist_id,dentition,origin_channel,origin_reference,received_at,requested_due_date,requested_due_time,instructions,customer_branch_id)
+  SELECT laboratory_id,order_id,$4,patient_reference,requesting_dentist_id,dentition,origin_channel,origin_reference,clock_timestamp(),requested_due_date,requested_due_time,instructions,customer_branch_id
+  FROM order_header_versions WHERE laboratory_id=$1 AND order_id=$2 AND header_revision=$3`,[lab,orderId,headerRevision,next]);
+ await copiarEstadosOdontograma(c,config,{orderId,fromRevision:headerRevision,toRevision:next});
+ await copiarElementosCaptura(c,config,{orderId,fromHeader:headerRevision,toHeader:next});
  const revision=(await c.query('UPDATE orders SET revision=revision+1,header_revision=$3 WHERE laboratory_id=$1 AND id=$2 RETURNING revision::text',[lab,orderId,next])).rows[0].revision;
- const data={header_revision:next,origen:'escaneo_completo'};
- await audit(c,config,{actor,operation:null,module:'ordenes',entity:'orden',entityId:orderId,action:'recepcion_digital_registrada',data});
- await eventoOrden(c,config,{orderId,actor,type:'cabecera_actualizada',title:'Recepción del pedido solo digital',detail:'El laboratorio recibió el escaneo completo.',data});
+ const data={header_revision:next,origen};
+ await audit(c,config,{actor,operation:null,module:'ordenes',entity:'orden',entityId:orderId,action:origen==='escaneo_completo'?'recepcion_digital_registrada':'recepcion_registrada_servidor',data});
+ await eventoOrden(c,config,{orderId,actor,type:'cabecera_actualizada',title,detail,data});
  return {revision,header_revision:next};
 }
 

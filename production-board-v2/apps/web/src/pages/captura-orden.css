@@ -48,3 +48,10 @@
 .captura-orden-page .captura-busqueda-resultados button:hover,.captura-orden-page .captura-busqueda-resultados button:focus-visible{background:hsl(var(--secondary))}
 .captura-orden-page .captura-busqueda-resultados small{color:hsl(var(--muted-foreground));font-size:.78rem;white-space:nowrap}
 .captura-orden-page .captura-campos>.captura-busqueda-resultados{grid-column:1/-1}
+.captura-orden-page .captura-campos>.captura-boton-deshacer-tipo{justify-self:start;align-self:end;width:auto;min-height:0;padding:.35rem .75rem;font-size:.85rem}
+.captura-orden-page .captura-mas-opciones{grid-column:1/-1}.captura-orden-page .captura-mas-opciones>summary{cursor:pointer;width:max-content;font-size:.9rem;color:var(--muted-foreground)}.captura-orden-page .captura-mas-opciones[open]>summary{margin-bottom:.5rem}.captura-orden-page .captura-mas-opciones>label{max-width:24rem}
+.captura-orden-page .captura-recepcion{display:flex;flex-direction:column;gap:.3rem}.captura-orden-page .captura-recepcion-titulo{font-weight:600}.captura-orden-page .captura-recepcion small{color:var(--muted-foreground)}
+
+/* Hora opcional junto a la fecha deseada de cada trabajo (2026-10-19). */
+.captura-fecha-trabajo{display:flex;gap:.75rem;flex-wrap:wrap;align-items:end}
+.captura-orden-page .captura-urgencia-apagada{align-self:end;color:var(--muted-foreground)}
