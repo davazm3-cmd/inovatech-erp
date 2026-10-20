@@ -384,8 +384,8 @@ como lo pide esta SPEC.
 | Término | Qué significa | En Inovatech | Base |
 |---|---|---|---|
 | **Fecha de captura** | Cuándo se registró la orden. | `orders.created_at`, `submitted_at` | — |
-| **Fecha de recepción** | Cuándo llegó el trabajo físico. Puede ser distinta de la de captura. En un pedido solo digital, el día en que el laboratorio recibe el escaneo completo (DEC-CAP-53). Aceptar no la exige (DEC-CAP-78). | `order_header_versions.received_at` | DP10 |
-| **Fecha deseada** | Fecha que pide la clínica. El laboratorio la acepta o propone otra. Solo fecha, sin hora (DEC-CAP-87). En una orden con varios trabajos, cada trabajo tiene la suya (R-237). | `order_header_versions.requested_due_date`, por orden: cambia (también por trabajo, `work_versions.requested_due_date`) | C10; DEC-CAP-87; DEC-CAP-95 |
+| **Fecha de recepción** | Cuándo llegó el trabajo físico. La pone el servidor: al registrar el laboratorio la orden, o cuando el laboratorio marca la llegada de un pedido; no se captura a mano y se corrige con motivo (Decisión de David, 2026-10-19). En un pedido solo digital, el día en que el laboratorio recibe el escaneo completo (DEC-CAP-53). Aceptar no la exige (DEC-CAP-78). | `order_header_versions.received_at` | DP10 |
+| **Fecha deseada** | Fecha que pide la clínica. El laboratorio la acepta o propone otra. Admite una hora opcional, que solo existe con su fecha (Decisión de David, 2026-10-19; reemplaza DEC-CAP-87 para la fecha deseada). En una orden con varios trabajos, cada trabajo tiene la suya (R-237). | `order_header_versions.requested_due_date` y `requested_due_time`, por orden: cambia (también por trabajo, `work_versions.requested_due_date` y `requested_due_time`) | C10; DEC-CAP-87; DEC-CAP-95 |
 | **Fecha compromiso** | Fecha en que el laboratorio se obliga a entregar un trabajo. Solo fecha, sin hora (DEC-CAP-87). Nunca vacía; editable con motivo de la lista del sistema (R-236). | `order_admin.committed_due_date`, por orden y vacía hasta aprobar: cambia | C10; DP14 |
 | **Propuesta de fecha compromiso** | Llegada del trabajo físico más los días hábiles del concepto más lento, según el calendario laboral. Sin hora de corte. | `sugerirCompromiso` (`src/dominio/ordenes.js:67`), desde hoy y en días naturales: cambia | C10; DP16 |
 | **Días hábiles** | Días de trabajo del calendario laboral. Cada concepto declara los suyos. | No existe (`produccion.plazos.dias_por_linea`) | C10; DP5 |
@@ -695,8 +695,8 @@ catálogo completo de eventos está en §9.8.
    el dentista no existe, se da de alta rápida (R-32) y se vuelve a la orden. Si la clínica tiene sucursales, la orden
    toma la del vínculo del dentista; no se elige (DEC-CAP-55, R-33).
 3. Registra el canal de origen (hoja física, teléfono, correo); si la hoja trae un folio anterior, no se captura
-   (DEC-CAP-81). Registra la fecha de recepción si el trabajo ya
-   llegó (puede ser distinta de la de captura, DP10), el paciente y los trabajos: tipo, conceptos y odontograma. Marca
+   (DEC-CAP-81). La fecha de recepción la pone el servidor al registrar la orden (Decisión de David, 2026-10-19;
+   si el trabajo llegó en otro momento se corrige con motivo). Captura el paciente y los trabajos: tipo, conceptos y odontograma. Marca
    la urgencia de cada trabajo si el dentista la pidió. Agrega elementos enviados, pruebas, fecha deseada,
    instrucciones, archivos y enlaces de escaneo.
 4. Si tiene permiso de economía, ve la cotización viva con el origen de cada precio.
@@ -2053,8 +2053,8 @@ Sin valor por defecto, para que la captura funcione (R-59, R-60, R-63, R-75, R-8
 - `work_versions.requested_due_date` (nueva, `date`, opcional): fecha deseada de un trabajo, solo en órdenes con varios
   trabajos; vacía, vale la de la orden. Escriben alta, envío, corrección y edición (R-237; DEC-CAP-95).
 - `created_at` y `submitted_at` (orden): captura y envío.
-- Las fechas de negocio son `date` en la zona del laboratorio; los instantes, `timestamptz`. La fecha deseada y la fecha
-  compromiso son solo fecha, sin hora (DEC-CAP-87).
+- Las fechas de negocio son `date` en la zona del laboratorio; los instantes, `timestamptz`. La fecha compromiso es solo fecha,
+  sin hora (DEC-CAP-87); la fecha deseada admite una hora opcional `time` sin zona, en la hora del laboratorio (Decisión de David, 2026-10-19).
 
 #### Fecha compromiso por trabajo (R-127)
 - Cada trabajo tiene su fecha compromiso y su propuesta. La propuesta usa la llegada del trabajo físico, los días del
@@ -5216,12 +5216,13 @@ exportaciones:
 | Fecha | Qué es | Quién la pone | Dónde vive |
 |---|---|---|---|
 | Fecha deseada | La pide la clínica para la orden y, si la orden tiene varios trabajos, para cada trabajo (R-237); puede quedar vacía; es una solicitud | Quien pide (R-122) | `order_header_versions.requested_due_date`; la de cada trabajo, `work_versions.requested_due_date` |
-| Fecha de recepción | Llegada del trabajo físico al laboratorio; puede ser distinta del día de captura | El laboratorio (R-123) | `order_header_versions.received_at` |
+| Fecha de recepción | Llegada del trabajo físico al laboratorio; la pone el servidor y se corrige con motivo | El servidor (R-123) | `order_header_versions.received_at` |
 | Fecha compromiso | La promete el laboratorio, una por trabajo; nunca vacía desde la aceptación | El laboratorio (R-127) | `work_admin.committed_due_date` |
 
 - La orden registra además cuándo se capturó y cuándo se envió (`orders.created_at`, `orders.submitted_at`).
-- Las fechas de negocio son días calendario en la zona del laboratorio; los instantes, `timestamptz`. La fecha deseada
-  y la fecha compromiso son solo fecha, sin hora (Decisión de David, 2026-10-05, DEC-CAP-87; V-328).
+- Las fechas de negocio son días calendario en la zona del laboratorio; los instantes, `timestamptz`. La fecha
+  compromiso es solo fecha, sin hora (Decisión de David, 2026-10-05, DEC-CAP-87; V-328). La fecha deseada admite una hora
+  opcional que va con su fecha (Decisión de David, 2026-10-19; reemplaza DEC-CAP-87 para la fecha deseada).
 - Una fecha que falta se dice «Sin fecha»; nunca se imprime como «URGENTE».
 - Ningún trabajo aceptado queda sin fecha compromiso. Cambiar la fecha compromiso o la recepción después de aceptar pide
   motivo y queda en la bitácora.
@@ -5251,10 +5252,11 @@ cumple, la aceptación registra si se aceptó o se contrapropuso (R-170; por tra
 por trabajo [I]), y la clínica ve la fecha deseada junto al
 compromiso de cada trabajo. Nunca se convierte sola en la fecha compromiso. En una orden con varios trabajos, cada trabajo tiene su
 fecha deseada, que se indica en la ventana de R-237; en una orden de un solo trabajo vale la de la orden (Decisión de
-David, 2026-10-05, DEC-CAP-95). Es solo fecha, sin hora (Decisión de David, 2026-10-05, DEC-CAP-87).
+David, 2026-10-05, DEC-CAP-95). Admite una hora opcional, la de la orden y la de cada trabajo; sin fecha no hay hora y
+la hora no cambia la fecha compromiso propuesta (Decisión de David, 2026-10-19; reemplaza DEC-CAP-87 para la fecha deseada).
 
 - **Origen:** Decisión de David C10 («la fecha deseada de la clínica va aparte y el laboratorio la acepta») y Decisión de
-  David (2026-10-05, DEC-CAP-95: fecha deseada por trabajo en órdenes con varios trabajos; DEC-CAP-87: solo fecha). Adopta de
+  David (2026-10-05, DEC-CAP-95: fecha deseada por trabajo en órdenes con varios trabajos; DEC-CAP-87: solo fecha, reemplazada para la fecha deseada por la hora opcional del 2026-10-19). Adopta de
   Vevidental VEVI-19 «La fecha deseada es una solicitud con estado propio» (Trabajos › 4) [O]. Corrige RL-205 (lo que pide
   la clínica se vuelve la fecha de la orden, sin aceptación: `apps/app/src/app/doctor/orders/new/page.tsx:458` — `Fecha y hora de entrega deseada`).
 - **Inovatech hoy:** `requested_due_date` en la cabecera, con cambio administrativo y motivo
@@ -5272,7 +5274,7 @@ de cada trabajo. En una orden de un solo trabajo la ventana no aparece y vale la
   trabajo a una orden que ya tiene fecha deseada. El bloque de fechas tiene el botón «Fecha deseada por trabajo» para
   volver a abrirla.
 - Quién la pone y cuándo la cambia sigue R-122: quien pide, en su pedido, o el laboratorio a nombre del dentista
-  solicitante; queda quién la capturó. Es solo fecha, sin hora, y no puede ser anterior a hoy (V-050 y V-328).
+  solicitante; queda quién la capturó. Lleva hora opcional (Decisión de David, 2026-10-19) y la fecha no puede ser anterior a hoy (V-050 y V-328).
 - Un trabajo sin fecha deseada propia vale la de la orden.
 - El servidor rechaza una fecha deseada de trabajo en una orden de un solo trabajo (V-329). Si una edición deja la orden
   con un solo trabajo, la fecha deseada de ese trabajo pasa a ser la de la orden en la versión nueva; la versión anterior
@@ -5294,8 +5296,11 @@ de cada trabajo. En una orden de un solo trabajo la ventana no aparece y vale la
 
 ##### R-123 · Fecha de recepción: llegada del trabajo físico
 
-El laboratorio registra la fecha en que llega el trabajo físico, que puede ser distinta de la de captura. En un pedido
-del portal nace vacía hasta que el laboratorio la registra; no puede ser posterior a hoy. Se corrige como cambio
+La fecha de recepción no se captura a mano: la pone el servidor con su reloj (Decisión de David, 2026-10-19, que
+reemplaza la captura manual de DP10). En una orden que registra el laboratorio es el momento del registro. En un pedido
+del portal nace vacía hasta que el laboratorio marca «Registrar la llegada del trabajo» al editarlo; el servidor guarda
+su propio instante, no el del navegador. Si el trabajo llegó en otro momento, se corrige como cambio administrativo con
+motivo; no puede ser posterior a hoy. Se corrige como cambio
 administrativo con motivo y deja historia; la fecha compromiso no cambia sola por eso. Es la base de la propuesta de
 fecha compromiso (R-126). Si el trabajo llega por una recolección de Logística ligada a la orden, recibir esa
 recolección registra o propone la fecha de recepción. La entrega va a la sucursal del pedido. En un pedido solo digital, sin
@@ -5308,7 +5313,8 @@ otra operación crea su versión: borrador enviado después, archivo o enlace po
 el escaneo y envía en operaciones distintas (Decisión de David, 2026-10-16, DEC-CAP-53). Aceptar no exige la recepción registrada: sin ella no hay propuesta y el laboratorio escribe la
 fecha compromiso a mano, con motivo (R-127; Decisión de David, 2026-10-05, DEC-CAP-78).
 
-- **Origen:** Decisión de David (2026-10-04, DP10: «Sí, puede ser distinta»; DP16: la propuesta cuenta desde la llegada
+- **Origen:** Decisión de David (2026-10-19): «Fecha de recepción la debe dar automática el sistema, quita la opción de
+  ponerla a mano»; la corrección con motivo queda. Decisión de David (2026-10-04, DP10: «Sí, puede ser distinta»; DP16: la propuesta cuenta desde la llegada
   del trabajo físico; C13 para la sucursal). Corrige RL-209 (la única entrada es el momento de captura:
   `packages/shared/src/schema.ts:315`) y H-165. Decisión de David (2026-10-05, DEC-CAP-53: recepción de un pedido solo
   digital; DEC-CAP-78: aceptar no exige la recepción).
@@ -5492,6 +5498,14 @@ otro canal. Queda quién la capturó. La fecha deseada de la orden la pone quien
 fuera del laboratorio fija el %. Antes de producción, el laboratorio también puede marcar o quitar la urgencia al editar
 la orden, con motivo y bitácora (R-115; DEC-CAP-36 y DEC-CAP-93); al quitarla se quita su % (R-130).
 
+**Habilitación por cliente (Decisión de David, 2026-10-19: «El checkbox de "urgente" debe poder habilitarse y
+deshabilitarse desde "Configuración" para una clínica y sus dentistas y para dentistas independientes»; «Apagado hasta
+encenderlo»).** El laboratorio enciende o apaga la urgencia por cliente en Configuración › Urgencia por cliente, con
+motivo y versión (`customer_urgency_versions`). Para una clínica vale para todos sus dentistas. Sin versión la urgencia
+está apagada. Apagada, la casilla «Urgente» no aparece para nadie que capture para ese cliente, laboratorio incluido, y
+el servidor rechaza una urgencia nueva con 422 `URGENCIA_NO_HABILITADA`. Un trabajo que ya era urgente conserva la
+marca y se puede quitar; apagarla no borra urgencias existentes.
+
 - **Origen:** Decisión de David C11 («el dentista marca la urgencia») y DP14 (urgencia por trabajo), 2026-10-04. Conserva
   LABDEN H-42 y RL-158 (el dentista marca; el laboratorio puede marcarla al crear a nombre del dentista; el % nunca entra
   al crear: `apps/api/src/modules/orders/service.ts:401` — `// urgencyPercent NUNCA se acepta al crear`). Corrige H-159
@@ -5502,7 +5516,8 @@ la orden, con motivo y bitácora (R-115; DEC-CAP-36 y DEC-CAP-93); al quitarla s
   (`migrations/022_flujo.sql:121`). La urgencia de C11 es otro dato y no la sustituye.
 - **Modelo:** §5.9 (`work_versions.urgency_requested`).
 - **Marca:** [O], también que la marquen el personal y el administrador de la clínica (DEC-CAP-102); que la marque
-  recepción es [I] · **Cumple:** C10, C11 · **Decisiones:** DP14, DEC-CAP-36, DEC-CAP-93, DEC-CAP-102.
+  recepción es [I]; la habilitación por cliente es [O] (Decisión de David, 2026-10-19) · **Cumple:** C10, C11 ·
+  **Decisiones:** DP14, DEC-CAP-36, DEC-CAP-93, DEC-CAP-102, decisión de David del 2026-10-19.
 
 ##### R-130 · Porcentaje de recargo por trabajo urgente: lo fija el laboratorio
 
@@ -8387,7 +8402,7 @@ Paciente cuando falta el permiso.
 | V-061 | Cambio de fecha compromiso después de aceptar, sin motivo | P, S | Bloqueo | 422 › MOTIVO_REQUERIDO | «Elija el motivo del cambio de fecha compromiso.» | R-127 y R-236 |
 | V-062 | Cambio de la recepción después de aceptar, sin motivo | P, S | Bloqueo | 422 › MOTIVO_REQUERIDO | «Escriba el motivo del cambio de la fecha de recepción. La fecha compromiso no cambia sola: revísela.» | R-123 |
 | V-327 | Fecha compromiso sin propuesta (aún sin recepción), sin motivo | P, S | Bloqueo | 422 › MOTIVO_REQUERIDO | «Aún no hay propuesta para el trabajo {n}: falta registrar la recepción. Elija el motivo de la fecha compromiso que escribió.» | R-127 y R-236 |
-| V-328 | Fecha deseada o fecha compromiso con hora | P, S | Bloqueo | 400 › FORMATO_INVALIDO | «La {fecha deseada o fecha compromiso} lleva solo el día, sin hora.» | R-121 |
+| V-328 | Fecha deseada o fecha compromiso con hora dentro del campo de fecha (la hora deseada va en su propio campo, `HH:MM` de 24 h, y solo con fecha: Decisión de David, 2026-10-19) | P, S | Bloqueo | 400 › FORMATO_INVALIDO | «La {fecha deseada o fecha compromiso} lleva solo el día, sin hora.» | R-121 |
 | V-329 | Fecha deseada de un trabajo en una orden de un solo trabajo | S | Bloqueo | 400 › CAMPO_NO_PERMITIDO | «La orden tiene un solo trabajo: su fecha deseada es la de la orden.» | R-237 |
 | V-330 | Recepción registrada después de aceptar sin ella | S (P lo muestra) | Aviso | — | «Llegó el trabajo. La propuesta del trabajo {n} es el {propuesta}; su fecha compromiso es el {fecha}. Déjela o cámbiela con su motivo.» | R-123 y R-127 |
 
@@ -9269,7 +9284,7 @@ marcados **[L]** solo existen en el laboratorio.
 | Dentición | Si algún trabajo usa dientes | Adulta · Infantil · Mixta | Los dientes que muestra el odontograma | V-046, V-101, V-102 |
 | Estado de cada diente | Al marcarlo (empieza en Normal) | Odontograma de la orden | — | V-103 a V-110 |
 | Datos de cada implante (sistema y conexión) | Según el concepto | Catálogo de implantes del laboratorio | — | V-112, V-113 |
-| Fecha deseada | No | Clínica, o el laboratorio transcribe la que pidió. Solo fecha, sin hora (DEC-CAP-87). En una orden con varios trabajos, la ventana «Fecha deseada por trabajo» da la de cada uno (R-237) | Es la de cada trabajo que no tiene la suya | V-050, V-058, V-328, V-329 |
+| Fecha deseada | No | Clínica, o el laboratorio transcribe la que pidió. Hora opcional junto a la fecha (Decisión de David, 2026-10-19). En una orden con varios trabajos, la ventana «Fecha deseada por trabajo» da la de cada uno (R-237) | Es la de cada trabajo que no tiene la suya | V-050, V-058, V-328, V-329 |
 | Recepción | No; aceptar no la exige (DEC-CAP-78) | Laboratorio; en un pedido solo digital, el servidor la toma del escaneo completo (DEC-CAP-53) | Base de la propuesta de cada fecha compromiso | V-051, V-062, V-330 |
 | Instrucciones comunes | No | Clínica o laboratorio | — | V-031 |
 | Elementos enviados | Al enviar, registrar o convertir (o un enlace o un archivo de escaneo: DEC-CAP-94); no en un borrador ni al publicar un presupuesto (DEC-CAP-82) | Lista que el laboratorio configura para los tipos de la orden; «Otro» con texto | Son de la orden (DEC-CAP-94); después de la recepción solo los corrige el laboratorio, a petición del dentista, del administrador de la clínica [I] o del personal de la clínica con acceso a la orden [I] (R-135) | V-200 a V-203, V-037, V-338 a V-340 |
@@ -9289,7 +9304,7 @@ Nota: los elementos enviados son de la orden, no de cada trabajo (Decisión de D
 | Urgente | No | El dentista, o quien captura en su nombre, también el personal de la clínica (DEC-CAP-102); antes de producción, también el laboratorio al editar (R-115) | Un trabajo urgente pasa antes que cualquier trabajo normal en producción y el laboratorio puede adelantar su fecha compromiso (R-234); al quitar la marca se quita su % (R-130) | V-088, V-320 |
 | % de recargo [L] | Para aceptar, si es urgente | Laboratorio, en este trabajo; de 0 a 100, con hasta 2 decimales (DEC-CAP-62) | «Urgencia {x} % sobre ${base}» en el desglose, al final (DEC-CAP-50) | V-087, V-089 |
 | Fecha compromiso [L] | Para aceptar | Propuesta del sistema; el laboratorio la confirma o la cambia con motivo de la lista (R-236); sin recepción, la escribe a mano con motivo (DEC-CAP-78). Solo fecha (DEC-CAP-87) | Propuesta = recepción + días hábiles del concepto más lento del trabajo | V-053 a V-061, V-325 a V-328, V-330 |
-| Fecha deseada del trabajo | No; solo en órdenes con varios trabajos (R-237) | Ventana «Fecha deseada por trabajo»: parte de la fecha deseada de la orden y quien pide la deja o la cambia | Sin fecha propia, vale la de la orden | V-050, V-328, V-329 |
+| Fecha deseada del trabajo | No; solo en órdenes con varios trabajos (R-237) | Ventana «Fecha deseada por trabajo»: parte de la fecha deseada de la orden (y su hora opcional) y quien pide la deja o la cambia | Sin fecha propia, vale la de la orden | V-050, V-328, V-329 |
 | Instrucciones del trabajo | No | Clínica o laboratorio | — | V-032 |
 | Plan de pruebas | No | Catálogo de pruebas del tipo y subtipo, con los nombres que escribe el laboratorio, y «Otro» si el laboratorio lo admite (DEC-CAP-91); la clínica lo propone y el laboratorio lo revisa al aceptar | Sin espera obligatoria entre pruebas (DEC-CAP-107); hasta el máximo por trabajo, si el laboratorio lo configura (DEC-CAP-91) | V-230, V-231, V-331 a V-334 |
 | Motivos de los avisos | Si hay un aviso con motivo | Teclado | — | V-034, R-219 |
@@ -9952,7 +9967,7 @@ dice «la pantalla», también se prueba en la interfaz.
 | CA-127 | R-127 | CASO-064 (recepción 2026-09-29, compromiso 2026-09-14) y CASO-049/050 en una orden | Se acepta CASO-064 con su compromiso; se fija otro compromiso distinto de la propuesta sin motivo; se cambia después de aceptar con motivo; se acepta un pedido sin recepción con un compromiso escrito a mano, sin motivo y con motivo, y después se registra su recepción | CASO-064: `COMPROMISO_ANTES_DE_RECEPCION`: se bloquea (DEC-CAP-99). Distinto de la propuesta sin motivo: `AVISO_SIN_MOTIVO`. El cambio con motivo guarda fecha anterior, nueva, propuesta y autor, y avisa a la clínica. `order_admin.committed_due_date` de la orden de dos trabajos es 2026-10-02. Sin recepción y sin motivo: `MOTIVO_REQUERIDO`; con motivo, se acepta; al registrar la recepción, la pantalla muestra la propuesta junto a la fecha vigente y la fecha no cambia sola | A-14; T-CLI-19; V-055 a V-057; V-061; V-327; V-330 |
 | CA-236 | R-236 | CASO-007 con un descuento de 10 % en una línea; CASO-049 y CASO-050 aceptados en una orden; dos laboratorios | Se aplica el descuento sin motivo, con un código fuera de la lista, con «Otro» sin texto, con «Otro» y 501 caracteres y con un motivo de la lista sin texto; se cambia la fecha compromiso de CASO-050 sin motivo y con un motivo de la lista; se leen las listas en los dos laboratorios | Sin motivo: `MOTIVO_REQUERIDO`; fuera de la lista: `MOTIVO_FUERA_DE_LISTA`; «Otro» sin texto: `MOTIVO_REQUERIDO`; 501 caracteres: `TEXTO_DEMASIADO_LARGO`; con un motivo de la lista se guarda con su código, su etiqueta, quién y cuándo, sin texto. El cambio de fecha sin motivo: `MOTIVO_REQUERIDO`; con motivo guarda código, texto, fecha anterior, nueva y propuesta. Las dos listas son las mismas en los dos laboratorios, incluyen «Otro» y ninguno las edita | V-034; V-061; V-324 a V-326 |
 | CA-128 | R-128 | CASO-049 y CASO-050 en una orden, con sus compromisos | Se leen tablero, Producción, Logística e Inteligencia; Producción calcula un pronóstico; se entrega la fija | Todos usan el compromiso de cada trabajo; el pronóstico se llama «fecha estimada»; la fecha de la orden es la más tardía (2026-10-02); el indicador de puntualidad compara la entrega de la fija con su propio compromiso | — |
-| CA-129 | R-129 | Un dentista que marca urgente su pedido; el personal de la clínica que lo marca en nombre de su dentista; recepción que captura un pedido telefónico | Se envían y se leen | Cada trabajo urgente guarda quién marcó la urgencia, también cuando la marca el personal; el portal no puede enviar un % | V-086 |
+| CA-129 | R-129 | Un dentista que marca urgente su pedido; el personal de la clínica que lo marca en nombre de su dentista; recepción que captura un pedido telefónico | Se envían y se leen | Cada trabajo urgente guarda quién marcó la urgencia, también cuando la marca el personal; el portal no puede enviar un %. Con la urgencia del cliente apagada (por defecto) no hay casilla y una urgencia nueva da 422 `URGENCIA_NO_HABILITADA`; la urgencia ya puesta se conserva (Decisión de David, 2026-10-19) | V-086 |
 | CA-130 | R-130 | CASO-007 y CASO-024 urgentes | Se aceptan sin %; se fija 30 %; se fija 30.5 % en CASO-007; se fija % en un trabajo no urgente; se fija 100.01 o 30.125; antes de producción, el laboratorio quita la urgencia de CASO-024 | Sin %: 409 `ACEPTACION_INCOMPLETA` › `URGENCIA_SIN_PORCENTAJE` y la orden se ve «Sin cotizar». Con 30 %: 1,170 y 2,470, evento `urgencia_fijada` y aviso a quien ve importes. Con 30.5 %: 1,174.50. No urgente: `URGENCIA_NO_MARCADA`. Fuera de rango o con más de 2 decimales: se rechaza sin recortar. Al quitar la urgencia: aviso antes de guardar; la cotización nueva no lleva % ni recargo (1,900), la versión anterior de la cotización conserva el 30 % y la auditoría guarda el 30 % anterior (DEC-CAP-93) | S-05; S-43; A-04; T-CLI-22; V-087 a V-089; V-320 |
 | CA-131 | R-131 | CASO-057 con urgencia solo en el trabajo de implantes | Destajo calcula sus pagos; se revisan los textos de Producción | Destajo trata como urgente solo la UP de implantes; la palabra «repetición» solo nombra la orden de repetición | — |
 | CA-234 | R-234 | CASO-057 con urgencia solo en el trabajo de implantes, aceptado con sus compromisos | El laboratorio adelanta el compromiso del trabajo urgente por debajo de la propuesta, con la urgencia como motivo; la orden pasa a producción y se lee la fila de Producción | El cambio guarda fecha anterior, nueva, propuesta, motivo y autor, y avisa a la clínica; la propuesta no cambia; la UP de implantes llega a Producción con su urgencia y Producción la atiende antes que cualquier trabajo normal; el trabajo de fija conserva su compromiso | §14.3 |
@@ -12538,7 +12553,7 @@ dice de qué pendientes viene (correspondencia completa en §15.6).
 | DEC-CAP-82 [O] | **Confirmación de una regla decidida, no un hueco:** DP28 (al menos un elemento, «sin él no se guarda») se aplica al enviar, registrar y convertir. ¿Confirma David que no se exige al guardar un borrador privado ni al publicar un presupuesto? | DP28 dice «sin él no se guarda»; un presupuesto se hace para decidir si se pide, casi siempre antes de que llegue nada | Presupuestos | **Aprobada por David (2026-10-05).** Confirmar la lectura de R-133: exigirlo al enviar, registrar y convertir (V-292), no en el borrador ni en el presupuesto | Código | R-133 | P-DAT-06 |
 | DEC-CAP-83 [O] | Motivos del descuento por línea y del cambio de fecha compromiso: ¿salen de un catálogo o son texto? | H-21 propone catálogo para el descuento; R-104 y el modelo usan texto; R-199 propone catálogo para el cambio de fecha | Motivos comparables | **Decisión de David (2026-10-05):** «Una lista de motivos general propuesta por el sistema, más un campo de texto de hasta 500 caracteres.» Lectura aplicada: [O] Los motivos del descuento por línea y del cambio de fecha compromiso salen de una lista general que propone el sistema (igual para todos los laboratorios), más un texto de hasta 500 caracteres. [I] Elegir un motivo de la lista es obligatorio; el texto es opcional, salvo con «Otro», donde es obligatorio (1 a 500). [I] El contenido inicial de cada lista es una propuesta sacada de la evidencia (H-21, R-199, LABDEN, Vevidental, investigación) para que David la confirme; siempre incluye «Otro». En el cambio de fecha, la lista incluye la urgencia (DEC-CAP-84). Recomendación original: texto obligatorio de 1 a 500; un catálogo de motivos solo si el laboratorio lo pide | Código | R-104, R-127, R-199 y R-236 | P-DAT-07 |
 | DEC-CAP-84 [O] | ¿Un trabajo urgente sube la prioridad de producción? | `order_admin.priority` con «normal» por defecto (`migrations/022_flujo.sql:121`) | Producción | **Decisión de David (2026-10-05):** «La fecha sí se puede mover en urgencia, pues en cualquier lugar, si se trata de urgencia, se le da prioridad y pasa antes que todos los formados en la fila; así que un trabajo urgente sí puede mover fecha de entrega y debe pasar antes que cualquier trabajo normal, pues de eso se trata la urgencia, y por ende se cobra más.». Lectura aplicada: [O] Un trabajo urgente pasa antes que cualquier trabajo normal en producción, y su urgencia sí puede mover la fecha de entrega. Esto cambia DP16 en la parte de urgencia («ni las pruebas ni la urgencia la mueven»): las pruebas siguen sin moverla. [I] Al marcar la urgencia o fijar su %, el laboratorio puede adelantar la fecha compromiso de ese trabajo por debajo de la propuesta, con la urgencia como motivo de la lista (DEC-CAP-83); la propuesta en días hábiles no cambia sola, porque no hay días de urgencia configurados. [I] La prioridad: la urgencia de cada trabajo viaja con su UP a Producción, que la atiende antes que cualquier trabajo normal; el orden de la fila lo aplica Producción y se pide en §14 como cambio a ese módulo, sin editarlo. R-130 deja de decir «La urgencia no mueve la fecha compromiso» y «si la urgencia la sube es DEC-CAP-84». Recomendación original: Es interfaz con Producción: lo decide Producción | Código | R-130 y R-234 | P-DAT-08 |
-| DEC-CAP-87 [O] | ¿La fecha deseada y la fecha compromiso llevan hora? | Vértice trae horas en 6 casos; DP16 solo quitó la hora de corte; los borradores las admitían opcionales en R-122 y R-127 | Fechas | **Aprobada por David (2026-10-05).** Solo fecha | Código | R-121, R-122 y R-127 | P-DAT-21, P-VAL-18 |
+| DEC-CAP-87 [O] | ¿La fecha deseada y la fecha compromiso llevan hora? | Vértice trae horas en 6 casos; DP16 solo quitó la hora de corte; los borradores las admitían opcionales en R-122 y R-127 | Fechas | **Aprobada por David (2026-10-05).** Solo fecha. **Cambiada por David (2026-10-19):** la fecha deseada admite hora opcional; la compromiso sigue solo fecha | Código | R-121, R-122 y R-127 | P-DAT-21, P-VAL-18 |
 | DEC-CAP-88 [O] (lo decide Inventarios) | ¿La demanda de material de un trabajo suma también la receta del concepto de material de sus líneas? | La demanda es la receta del concepto del trabajo por su cantidad (`src/inventory.js:20-27`); el evento esquema 2 lleva una sola versión de receta por trabajo | Inventario | **Aprobada por David (2026-10-05).** Sí, con una versión nueva del esquema del evento que acuerde Inventarios; mientras tanto nada cambia en la demanda | Código | R-178 | P-DAT-22 |
 | DEC-CAP-92 [O] | Con 0 días hábiles y recepción en un día cerrado, ¿cuál es la propuesta? | No hay calendario | Fechas | **Aprobada por David (2026-10-05).** La de R-126: el mismo día si abre; si no, el siguiente día que abre (deducción) | Código | R-126 | PEND-CLI-14 |
 | DEC-CAP-96 [O] | ¿Qué límite tienen los textos que DP25 no nombra: descripción del trabajo, observaciones al devolver, cédula y datos clínicos de texto? (El «Otro» de cualquier lista ya es 100 por DP25: V-037 y V-039.) | Descripción 10,000 (`src/contracts.js:6`); observaciones 1 a 4,000 (`src/modulos/tablero-ordenes.js:167`) | Validación | **Aprobada por David (2026-10-05).** Conservar los valores de Inovatech (§8.3) y fijar los demás con el mismo criterio. La parte de la cédula queda **retirada por decisión de David (2026-10-05, DEC-CAP-72):** no existe ningún campo de cédula y no se le fija límite | Código | R-220 | P-VAL-04 |
@@ -12546,7 +12561,7 @@ dice de qué pendientes viene (correspondencia completa en §15.6).
 | DEC-CAP-98 [O] | ¿El plan de pruebas es de cada trabajo o de la orden? | No hay pruebas | Pruebas | **Aprobada por David (2026-10-05).** De cada trabajo, porque el catálogo es por tipo y subtipo (C15) | Código | R-137 | P-VAL-08 |
 | DEC-CAP-99 [O] | Una fecha compromiso anterior a la recepción, ¿se bloquea? ¿Cómo se captura CASO-064 en las pruebas? | CASO-064 tiene compromiso anterior a la entrada y LABDEN lo acepta (RL-207) | Pruebas con los casos | **Aprobada por David (2026-10-05).** Bloquear (V-055); en las pruebas, CASO-064 espera el bloqueo (A-14) | Código | R-127 | P-VAL-11 |
 | DEC-CAP-100 [O] | Las capturas del laboratorio, ¿pasan por aceptación o nacen aceptadas? | Todo nace en revisión en LABDEN (H-113) | Bandeja | **Decisión de David (2026-10-05):** «El estado de una orden creada por cualquier canal de la clínica o del dentista independiente es «En revisión». El único que puede pasar una orden de «En revisión» a «Aceptada» es el laboratorio. Y el único que puede pasar de capturar la orden a «Aceptada» inmediatamente después de salvar es el laboratorio, por medio de quien está autorizado a capturar. Es el laboratorio quien tiene la prerrogativa en todo momento de que la orden pase de «En revisión» a «Aceptada». Aun los dentistas cometen errores al capturar y su único filtro es el laboratorio.». Lectura aplicada: [O] Toda orden que crea la clínica o el dentista independiente, por cualquier canal, nace «Por aceptar»; solo el laboratorio la pasa a «Aceptada»; nadie del portal acepta. [O] Solo el laboratorio puede registrar y aceptar en el mismo paso, por medio de quien está autorizado a capturar. [I] Se conservan las cuatro maneras de guardar de R-160; «Registrar y aceptar» la tiene el personal del laboratorio autorizado a capturar, según los roles que fija el laboratorio. Recomendación original: las cuatro maneras de R-160: «Registrar orden» espera en la bandeja; «Registrar y aceptar», con `ordenes.revisar` | Código | R-160 | P-VAL-14 |
-| DEC-CAP-102 [O] | ¿El personal de la clínica marca la urgencia en nombre del dentista? | El dentista no marca urgencia en Inovatech | Recargo | **Aprobada por David (2026-10-05).** Sí, y queda registrado quién | Código | R-129 | P-VAL-17 |
+| DEC-CAP-102 [O] | ¿El personal de la clínica marca la urgencia en nombre del dentista? | El dentista no marca urgencia en Inovatech | Recargo | **Aprobada por David (2026-10-05).** Sí, y queda registrado quién. Desde el 2026-10-19 (Decisión de David) solo si el laboratorio habilitó la urgencia para ese cliente (R-129) | Código | R-129 | P-VAL-17 |
 | DEC-CAP-103 [O] | ¿Cada conector mayor del removible declara su arcada? | No hay conectores en el catálogo (H-14, RL-105) | Avisos del removible | **Aprobada por David (2026-10-05).** Sí (R-79); mientras tanto no se filtra por arcada | Código | R-79 | P-VAL-24 |
 | DEC-CAP-104 [O] | ¿Cada concepto declara los materiales que admite? | CASO-031 y CASO-044: incrustación metálica con cerómero | Validación | **Aprobada por David (2026-10-05).** Mientras tanto, solo se exige material activo de su tipo | Código | R-66 | P-VAL-25 |
 | DEC-CAP-105 [O] | ¿Qué datos pide un servicio sobre un trabajo existente? | No existe | Servicios | **Aprobada por David (2026-10-05).** La orden y el trabajo originales, si los hizo el laboratorio, o una descripción (R-89); V-184 pide la descripción | Código | R-89 | P-VAL-28 |

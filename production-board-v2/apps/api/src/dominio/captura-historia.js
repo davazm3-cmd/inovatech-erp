@@ -5,7 +5,7 @@ import {leerOrdenCaptura} from './captura-ordenes.js';
 
 const LAB=new Set(['lab_staff','lab_admin','technician']);
 const TITLES={pedido_enviado:'Pedido enviado',orden_registrada:'Orden registrada',orden_editada:'Orden editada',orden_corregida:'Pedido corregido y reenviado',pedido_devuelto:'Pedido devuelto para corrección',revision_con_observaciones:'Pedido devuelto para corrección',pedido_aceptado:'Pedido aceptado',orden_en_produccion:'Orden en producción',orden_incorporada:'Orden incorporada a producción',orden_cancelada:'Orden cancelada',orden_descancelada:'Orden reactivada',orden_entregada:'Orden entregada',trabajo_cancelado:'Trabajo cancelado',trabajo_retirado:'Trabajo retirado',trabajo_restaurado:'Trabajo restaurado',archivo_subido:'Archivo subido',archivo_retirado:'Archivo retirado',archivo_restaurado:'Archivo restaurado',archivo_reclasificado:'Archivo reclasificado',nota_creada:'Nota interna',exportacion_exocad:'Exportación exocad',duplicado_bloqueado:'Intento de duplicado bloqueado'};
-const LABELS={patient_reference:'Nombre o referencia del paciente',requesting_dentist_id:'Dentista solicitante',dentition:'Dentición',received_at:'Recepción',requested_due_date:'Fecha deseada',instructions:'Instrucciones',description:'Descripción',quantity:'Cantidad',urgent:'Urgente',urgent_marked_by:'Urgencia marcada por',lines:'Líneas clínicas',sent_items:'Elementos enviados',tooth_states:'Estado dental'};
+const LABELS={patient_reference:'Nombre o referencia del paciente',requesting_dentist_id:'Dentista solicitante',dentition:'Dentición',received_at:'Recepción',requested_due_date:'Fecha deseada',requested_due_time:'Hora deseada',instructions:'Instrucciones',description:'Descripción',quantity:'Cantidad',urgent:'Urgente',urgent_marked_by:'Urgencia marcada por',lines:'Líneas clínicas',sent_items:'Elementos enviados',tooth_states:'Estado dental'};
 const eq=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
 export function diferenciasHistoriaCaptura(before,after){
  if(!before||!after)return [];
@@ -17,7 +17,7 @@ export function diferenciasHistoriaCaptura(before,after){
  for(const id of new Set([...old.keys(),...now.keys()])){
   const a=old.get(id),b=now.get(id),scope=`Trabajo ${id}`;
   if(!a||!b){add(scope,'Vigencia',a??null,b??null);continue;}
-  for(const field of ['description','quantity','instructions','urgent','urgent_marked_by','requested_due_date','lines'])add(scope,field,a[field],b[field]);
+  for(const field of ['description','quantity','instructions','urgent','urgent_marked_by','requested_due_date','requested_due_time','lines'])add(scope,field,a[field],b[field]);
  }
  return items;
 }

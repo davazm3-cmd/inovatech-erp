@@ -88,3 +88,5 @@ eb9d4363a3da1a9906da1f0865ffb53d11498292:production-board-v2/dev/erp/test-api.mj
 eb9d4363a3da1a9906da1f0865ffb53d11498292:production-board-v2/dev/erp/test-api.mjs:generic-api-key:108
 # captura-paridad-clinica.test.js: título de prueba «S35/API: …», no una clave.
 6251f9d22c00654d19713f8c46add92d0818ced6:production-board-v2/apps/api/test-erp/captura-paridad-clinica.test.js:generic-api-key:24
+# dev/erp/test-api.mjs: nombre de grupo de pruebas «api_s36_edicion» (no es una clave), commit 55d48d6.
+55d48d6592e13850d0dfbef3755cc5e805025b6f:production-board-v2/dev/erp/test-api.mjs:generic-api-key:124

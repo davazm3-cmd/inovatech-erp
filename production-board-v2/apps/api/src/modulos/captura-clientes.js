@@ -100,6 +100,28 @@ export async function registrar({app,pool,config}){
    return {status:200,result:{operation_id:key,customer_id:params.id,revision:row.revision}};
   }
  });
+ // Decisión de David (2026-10-19): «Urgente» se habilita por cliente; la clínica cubre a sus dentistas y el dentista
+ // independiente lleva la suya. Sin versión está apagada. Cada cambio exige motivo y crea una versión.
+ read('/api/v1/captura/urgencia-clientes',['configuracion.gestionar'],async c=>({
+  items:(await c.query(`SELECT c.id,c.display_name,c.kind,coalesce(u.urgent_allowed,false) AS urgent_allowed,coalesce(u.revision,0)::text AS revision
+   FROM customers c LEFT JOIN LATERAL(SELECT urgent_allowed,revision FROM customer_urgency_versions v WHERE (v.laboratory_id,v.customer_id)=(c.laboratory_id,c.id) ORDER BY revision DESC LIMIT 1)u ON true
+   WHERE c.laboratory_id=$1 AND c.active ORDER BY c.kind,c.display_name,c.id`,[config.labId])).rows,
+ }));
+ command('/api/v1/captura/clientes/:id/urgencia',{
+  name:'guardarUrgenciaClienteCaptura',params,permissions:['configuracion.gestionar'],
+  schema:z.strictObject({urgent_allowed:z.boolean(),expected_revision:expected,reason}),receipt:acuse,
+  execute:async({client:c,auth,key,params,body})=>{
+   if(!(await c.query('SELECT 1 FROM customers WHERE laboratory_id=$1 AND id=$2',[config.labId,params.id])).rowCount)fail(404,'NO_ENCONTRADO','Cliente no encontrado.');
+   const actual=(await c.query('SELECT coalesce(max(revision),0)::text AS revision FROM customer_urgency_versions WHERE laboratory_id=$1 AND customer_id=$2',[config.labId,params.id])).rows[0].revision;
+   if(actual!==body.expected_revision)fail(409,'REVISION_CAMBIO','La configuración cambió; vuelva a consultarla.');
+   const revision=String(BigInt(actual)+1n);
+   // Dos guardados simultáneos chocan en la llave (cliente, revisión): el segundo vuelve a consultar.
+   await c.query('INSERT INTO customer_urgency_versions(laboratory_id,customer_id,revision,urgent_allowed,actor_id,reason)VALUES($1,$2,$3,$4,$5,$6)',[config.labId,params.id,revision,body.urgent_allowed,auth.user_id,body.reason])
+    .catch(e=>{if(e.code==='23505')fail(409,'REVISION_CAMBIO','La configuración cambió; vuelva a consultarla.');throw e;});
+   await audit(c,config,{actor:auth.user_id,operation:key,module:'dentistas',entity:'cliente',entityId:params.id,action:'urgencia_cliente_guardada',data:{revision,urgent_allowed:body.urgent_allowed,reason:body.reason}});
+   return {status:200,result:{operation_id:key,customer_id:params.id,revision}};
+  }
+ });
  command('/api/v1/captura/clientes/:id/dentistas/sucursal',{
   name:'fijarSucursalDentistaCaptura',params,permissions:['dentistas.gestionar'],
   schema:z.strictObject({dentist_id:uuid,branch_id:uuid.nullable(),reason}),receipt:receiptFrom({operation_id:z.string(),customer_id:z.string(),dentist_id:z.string()}),

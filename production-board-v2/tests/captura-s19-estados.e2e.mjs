@@ -1,4 +1,4 @@
-import {capturarConfiguracion,restaurarConfiguracion} from '../apps/api/test-erp/captura-configuracion-fixture.js';
+import {capturarConfiguracion,restaurarConfiguracion,habilitarUrgenciaClientesSintetica} from '../apps/api/test-erp/captura-configuracion-fixture.js';
 import test,{before,after}from'node:test';import{chromium}from'playwright';import assert from'node:assert/strict';import{randomUUID}from'node:crypto';import{owner,config,USERS,nuevaApp,cliente,sesion}from'../apps/api/test-erp/helpers.js';
 const env=process.env;
 if(!/^innovatech_erp_local_test_[a-z0-9_]{1,40}$/.test(env.ERP_DB_NAME??'')||!/^302[1-9]$/.test(env.ERP_WEB_PORT??'')||!env.ERP_OIDC_PORT)
@@ -7,6 +7,8 @@ const base=`http://127.0.0.1:${env.ERP_WEB_PORT}`;
 let app,http,admin,context,customer,dentist,route,list;
 let configuracionPrevia,incorporationConfigBefore;
 before(async()=>{
+ // La urgencia está apagada por cliente hasta encenderla en Configuración (Decisión de David, 2026-10-19).
+ await habilitarUrgenciaClientesSintetica(owner,config.labId,USERS.admin);
  configuracionPrevia=await capturarConfiguracion(owner,config.labId,['comercial.precios','comercial.descuento_dentista','clientes.estados','finanzas.credito','ordenes.duplicados']);
  incorporationConfigBefore=(await owner.query('SELECT config_revision::text FROM incorporation_config WHERE laboratory_id=$1',[config.labId])).rows[0]?.config_revision??null;
  app=await nuevaApp({dispatcher:false});http=cliente(app);admin=await sesion('admin');const c=await owner.connect();try{await c.query('BEGIN');

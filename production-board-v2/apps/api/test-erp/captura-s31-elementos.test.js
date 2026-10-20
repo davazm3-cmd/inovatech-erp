@@ -13,12 +13,14 @@ async function orden({items=[],received=false}={}){
  const r=await crearSonda(env,b);return {id:r.order_id,revision:r.revision};
 }
 async function ordenClinica({received=false}={}){
- // Orden del laboratorio para el cliente de la clínica, ya enviada: es lo que la clínica ve en el portal.
- const e={...env,context:labClinica,customer_id:customer,dentist_id:dentistaClinica},b=cuerpoSonda(e,[trabajoSonda(item,lineaSonda(item,{arch:'superior',teeth:[{tooth:11,role:'unidad'}]}))],{items:[{kind:'catalogo',item_code:modelo.code}]});
- if(received)b.header.received_at=new Date().toISOString();
- const h={'x-order-context':labClinica},r=await http.post(admin,'/api/v1/captura/ordenes',b,{extraHeaders:h});assert.equal(r.status,201,JSON.stringify(r.body));
- const s=await http.post(admin,`/api/v1/captura/ordenes/${r.body.order_id}/enviar`,{context_id:labClinica,expected_revision:r.body.revision,attachment_ids:[],scan_link_ids:[]},{extraHeaders:h});assert.equal(s.status,200,JSON.stringify(s.body));
- return {id:r.body.order_id,revision:(await owner.query('SELECT revision::text r FROM orders WHERE laboratory_id=$1 AND id=$2',[config.labId,r.body.order_id])).rows[0].r};
+ // Orden ya enviada que la clínica ve en el portal. El laboratorio que registra pone la recepción (Decisión de David,
+ // 2026-10-19); la que aún no llega es un pedido del portal con un elemento físico (DEC-CAP-53: sin recepción sola).
+ const e={...env,context:received?labClinica:staffContext,customer_id:customer,dentist_id:dentistaClinica},b=cuerpoSonda(e,[trabajoSonda(item,lineaSonda(item,{arch:'superior',teeth:[{tooth:11,role:'unidad'}]}))],{items:[{kind:'catalogo',item_code:modelo.code}]});
+ const who=received?admin:portal,h={'x-order-context':e.context},r=await http.post(who,'/api/v1/captura/ordenes',b,{extraHeaders:h});assert.equal(r.status,201,JSON.stringify(r.body));
+ const s=await http.post(who,`/api/v1/captura/ordenes/${r.body.order_id}/enviar`,{context_id:e.context,expected_revision:r.body.revision,attachment_ids:[],scan_link_ids:[]},{extraHeaders:h});assert.equal(s.status,200,JSON.stringify(s.body));
+ const o=(await owner.query('SELECT o.revision::text r,h.received_at IS NOT NULL AS recibida FROM orders o JOIN order_header_versions h ON(h.laboratory_id,h.order_id,h.header_revision)=(o.laboratory_id,o.id,o.header_revision) WHERE o.laboratory_id=$1 AND o.id=$2',[config.labId,r.body.order_id])).rows[0];
+ assert.equal(o.recibida,received);
+ return {id:r.body.order_id,revision:o.r};
 }
 const elementos=(id,body,who=admin,ctx=env.context)=>http.post(who,`${path(id)}/elementos`,{context_id:ctx,...body},{extraHeaders:{'x-order-context':ctx}});
 before(async()=>{

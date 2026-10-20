@@ -5,6 +5,7 @@ import {randomUUID} from 'node:crypto';
 import {chromium} from 'playwright';
 import pg from 'pg';
 import {cargarConfig,ownerDb,LAB_ID} from '../apps/api/src/config.js';
+import {habilitarUrgenciaClientesSintetica} from '../apps/api/test-erp/captura-configuracion-fixture.js';
 
 const env=process.env;
 if(!/^innovatech_erp_local_test_[a-z0-9_]{1,40}$/.test(env.ERP_DB_NAME??'')||!/^302[1-9]$/.test(env.ERP_WEB_PORT??''))throw new Error('S45 avisos exige la base y web desechables del arnés.');
@@ -17,6 +18,8 @@ before(async()=>{
  db=new pg.Pool(ownerDb(cargarConfig()));browser=await chromium.launch();
  const c=await db.connect();
  try{await c.query('BEGIN');
+  // La urgencia está apagada por cliente hasta encenderla en Configuración (Decisión de David, 2026-10-19).
+  await habilitarUrgenciaClientesSintetica(c,LAB_ID,USERS.admin);
   const ref=(await c.query('SELECT customer_id,dentist_id FROM customer_dentists WHERE laboratory_id=$1 AND active ORDER BY customer_id,dentist_id LIMIT 1',[LAB_ID])).rows[0];assert.ok(ref);Object.assign(f,ref);
   for(const[id,user,permisos]of[[f.ctxAdmin,USERS.admin,['orders.read','orders.create','orders.economy.read']],[f.ctxRecepcion,USERS.recepcion,['orders.read','orders.create']]]){
    await c.query("INSERT INTO order_contexts(laboratory_id,id,user_id,kind,customer_id,capture_duty)VALUES($1,$2,$3,'lab_staff',$4,'reception')",[LAB_ID,id,user,ref.customer_id]);

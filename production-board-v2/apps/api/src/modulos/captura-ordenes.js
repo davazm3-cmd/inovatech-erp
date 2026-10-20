@@ -1,4 +1,5 @@
 import {validarSolicitudCaptura} from '../dominio/captura-validacion-agregada.js';
+import {urgenciaHabilitadaCliente} from '../dominio/captura-urgencia-cliente.js';
 import{reporteClinicoReceiptShape}from'../dominio/captura-motivos-contrato.js';
 import {bloquearClaveDuplicadoCaptura,comprobarDuplicadosCaptura,rechazarDuplicadoCaptura,registrarRechazoDuplicadoCaptura} from '../dominio/captura-duplicados.js';
 import {exigirElementoCaptura} from '../dominio/captura-elementos.js';
@@ -74,7 +75,8 @@ export async function registrar({app,pool,config}){
   const tipos=(await c.query("SELECT code,label FROM tech_catalog_items WHERE laboratory_id=$1 AND catalog_key='tipos_trabajo' AND active ORDER BY ordinal,code",[config.labId])).rows;
   const elementos=technical_catalog.filter(i=>i.catalog_key==='elementos_enviados');
   const configuracion_pendiente={ambitos,tipos_sin_elementos:tipos.filter(t=>!elementos.some(e=>e.attributes?.tipos_trabajo?.includes(t.code)))};
-  return {customers,dentists,technical_catalog,proof_policy,tope_por_linea,sites,date_reasons,configuracion_pendiente,laboratory_today:await labToday(c,config)};
+  const urgent_allowed=target?await urgenciaHabilitadaCliente(c,config,target):null;
+  return {customers,dentists,technical_catalog,proof_policy,tope_por_linea,sites,date_reasons,configuracion_pendiente,urgent_allowed,laboratory_today:await labToday(c,config)};
  });
  read('/api/v1/captura/ordenes/:id',null,async(c,req,auth)=>{
   const selected=contextId(req);await customerContext(c,auth,selected);

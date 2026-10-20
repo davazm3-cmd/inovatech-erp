@@ -119,6 +119,11 @@ const aislados = [
   ['api_s46_exocad_exportar', 'captura-s46-exocad-exportar.test.js'],
   ['api_s47_v043', 'captura-s47-v043.test.js'],
   ['api_lecturas', 'lecturas.test.js'],
+  // Instala el calendario SINTÉTICO (global): no comparte base con pruebas que exigen «sin calendario».
+  ['api_aceptacion_actualizacion', 'captura-aceptacion-actualizacion.test.js'],
+  ['api_s36_edicion', 'captura-s36-edicion.test.js'],
+  // Enciende y apaga la urgencia del primer cliente de la base: no comparte base con quien marca «Urgente».
+  ['api_urgencia_cliente', 'captura-urgencia-cliente.test.js'],
 ];
 const todos = readdirSync(new URL('../../apps/api/test-erp/', import.meta.url))
   .filter(nombre => nombre.endsWith('.test.js')).sort();

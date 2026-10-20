@@ -14,9 +14,9 @@ import {dientesDenticion,fdiValido} from '../../../../shared/captura-odontograma
 import {canonical,elementosComparables} from '../../../../shared/captura-edicion-comparacion.mjs';
 const fail=(code,status=409,message)=>{throw new ApiError(status,code,message);};
 const historiaClinica=dto=>({
- header:{patient_reference:dto.header.patient_reference,requesting_dentist_id:dto.header.requesting_dentist_id,dentition:dto.header.dentition,received_at:dto.header.received_at,requested_due_date:dto.header.requested_due_date,instructions:dto.header.instructions},
+ header:{patient_reference:dto.header.patient_reference,requesting_dentist_id:dto.header.requesting_dentist_id,dentition:dto.header.dentition,received_at:dto.header.received_at,requested_due_date:dto.header.requested_due_date,requested_due_time:dto.header.requested_due_time,instructions:dto.header.instructions},
  sent_items:dto.sent_items,tooth_states:dto.tooth_states,
- works:dto.works.map(w=>({work_id:w.work_id,work_revision:w.work_revision,description:w.description,quantity:w.quantity,instructions:w.instructions,urgent:w.urgent,urgent_marked_by:w.urgent_marked_by,requested_due_date:w.requested_due_date,lines:w.lines}))
+ works:dto.works.map(w=>({work_id:w.work_id,work_revision:w.work_revision,description:w.description,quantity:w.quantity,instructions:w.instructions,urgent:w.urgent,urgent_marked_by:w.urgent_marked_by,requested_due_date:w.requested_due_date,requested_due_time:w.requested_due_time,lines:w.lines}))
 });
 // V-101 (CA-039): si la edición cambia la dentición y la solicitud aún trae dientes que la nueva no tiene, se rechaza con la
 // lista antes de validar el odontograma (que diría V-100 diente por diente) y antes del disparador diferido de la base.

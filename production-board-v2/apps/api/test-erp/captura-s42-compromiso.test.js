@@ -93,22 +93,24 @@ const crearYEnviar=async({fisico})=>{
 const estado=async id=>(await owner.query(`SELECT o.revision::text,o.header_revision::text,(SELECT count(*)::int FROM order_header_versions WHERE laboratory_id=o.laboratory_id AND order_id=o.id AND received_at IS NOT NULL) AS con_recepcion,
  (SELECT received_at IS NOT NULL FROM order_header_versions h WHERE h.laboratory_id=o.laboratory_id AND h.order_id=o.id AND h.header_revision=o.header_revision) AS vigente,
  (SELECT (received_at AT TIME ZONE $3)::date::text=(clock_timestamp() AT TIME ZONE $3)::date::text FROM order_header_versions h WHERE h.laboratory_id=o.laboratory_id AND h.order_id=o.id AND h.header_revision=o.header_revision) AS hoy,
- (SELECT count(*)::int FROM audit_entries WHERE laboratory_id=o.laboratory_id AND entity_id=o.id AND action='recepcion_digital_registrada') AS auditorias FROM orders o WHERE o.laboratory_id=$1 AND o.id=$2`,[config.labId,id,config.laboratoryTimezone])).rows[0];
-test('CA-123 DEC-CAP-53: el pedido solo digital con escaneo completo nace con la recepción del día del envío',async()=>{
+ (SELECT count(*)::int FROM audit_entries WHERE laboratory_id=o.laboratory_id AND entity_id=o.id AND action='recepcion_registrada_servidor') AS auditorias FROM orders o WHERE o.laboratory_id=$1 AND o.id=$2`,[config.labId,id,config.laboratoryTimezone])).rows[0];
+// Decisión de David (2026-10-19, reemplaza DP10): el laboratorio que registra la orden pone la recepción con la hora del
+// servidor; DEC-CAP-53 (recepción sola del pedido solo digital) sigue para el portal en captura-s42-portal-recepcion.test.js.
+test('CA-123 (2026-10-19): el laboratorio registra un pedido solo digital y nace con la recepción del día del envío',async()=>{
  const {id,env}=await crearYEnviar({fisico:false}),e=await estado(id);
  assert.equal(e.vigente,true);assert.equal(e.hoy,true);assert.equal(e.con_recepcion,1);assert.equal(e.auditorias,1);assert.equal(String(env.body.revision),e.revision);
 });
-test('CA-123 DEC-CAP-53: con elementos físicos enviados no se registra la recepción sola',async()=>{
+test('CA-123 (2026-10-19): con elementos físicos, el laboratorio que registra la orden también pone la recepción',async()=>{
  const {id}=await crearYEnviar({fisico:true}),e=await estado(id);
- assert.equal(e.con_recepcion,0);assert.equal(e.auditorias,0);
+ assert.equal(e.vigente,true);assert.equal(e.hoy,true);assert.equal(e.con_recepcion,1);assert.equal(e.auditorias,1);
 });
 
 const versiones=async id=>(await owner.query('SELECT header_revision::text AS h,received_at IS NOT NULL AS recibida FROM order_header_versions WHERE laboratory_id=$1 AND order_id=$2 ORDER BY header_revision',[config.labId,id])).rows;
-test('DEC-CAP-53 (2026-10-16): borrador enviado después registra la recepción en una versión nueva',async()=>{
+test('2026-10-19: borrador del laboratorio enviado después registra la recepción en una versión nueva',async()=>{
  const {id}=await crearYEnviar({fisico:false}),v=await versiones(id),e=await estado(id);
  assert.equal(v.length,2);assert.deepEqual(v.map(x=>x.recibida),[false,true]);assert.equal(e.header_revision,v[1].h);assert.equal(e.auditorias,1);
 });
-test('DEC-CAP-53 (2026-10-16): creado y enviado en la misma operación guarda la recepción en la primera versión, sin versión ni revisión extra',async()=>{
+test('2026-10-19: creado y enviado en la misma operación guarda la recepción en la primera versión, sin versión ni revisión extra',async()=>{
  const x={extraHeaders:{'x-order-context':contexts.recepcion}},ctx=contexts.recepcion;
  const prep=await http.post(sessions.recepcion,'/api/v1/captura/preparaciones',{context_id:ctx,customer_id:customerId,requesting_dentist_id:dentistId},x);assert.equal(prep.status,201,JSON.stringify(prep.body));
  const esc=await http.post(sessions.recepcion,`/api/v1/captura/preparaciones/${prep.body.preparation_id}/escaneos`,{context_id:ctx,url:'https://escaneos.ejemplo.test/s42-misma',additional:false,replaces_link_id:null},x);assert.equal(esc.status,201,JSON.stringify(esc.body));
@@ -117,7 +119,7 @@ test('DEC-CAP-53 (2026-10-16): creado y enviado en la misma operación guarda la
  const id=r.body.order_id,v=await versiones(id),e=await estado(id);
  assert.equal(v.length,1,JSON.stringify(v));assert.equal(v[0].recibida,true);assert.equal(e.header_revision,'1');assert.equal(e.hoy,true);assert.equal(e.auditorias,1);
  assert.equal(String(r.body.revision),e.revision);
- const antes=(await owner.query("SELECT count(*)::int n FROM order_events WHERE laboratory_id=$1 AND order_id=$2 AND title='Recepción del pedido solo digital'",[config.labId,id])).rows[0].n;assert.equal(antes,1);
+ const antes=(await owner.query("SELECT count(*)::int n FROM order_events WHERE laboratory_id=$1 AND order_id=$2 AND title='Recepción registrada'",[config.labId,id])).rows[0].n;assert.equal(antes,1);
 });
 test('DEC-CAP-53: la versión de cabecera sigue inmutable salvo received_at NULL a valor en su propia transacción',async()=>{
  const {id}=await crearYEnviar({fisico:true});

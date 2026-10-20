@@ -1,10 +1,11 @@
+import {habilitarUrgenciaClientesSintetica} from './captura-configuracion-fixture.js';
 import test,{before,after} from 'node:test';
 import assert from 'node:assert/strict';
 import {owner,config,nuevaApp,cliente,sesion,USERS} from './helpers.js';
 import {prepararContextoSondas,conceptoSonda,definicionSonda,lineaSonda,trabajoSonda,cuerpoSonda} from './captura-paridad-clinica-builder.mjs';
 
 let app,http,admin,env;
-before(async()=>{app=await nuevaApp({dispatcher:false});http=cliente(app);admin=await sesion('admin');env=await prepararContextoSondas(http,admin);});
+before(async()=>{await habilitarUrgenciaClientesSintetica(owner,config.labId,USERS.admin);app=await nuevaApp({dispatcher:false});http=cliente(app);admin=await sesion('admin');env=await prepararContextoSondas(http,admin);});
 after(async()=>{await app?.close();await owner.end();});
 
 test('CA-129: marca urgente conserva su autor, se limpia al retirar y se distingue del porcentaje',async()=>{

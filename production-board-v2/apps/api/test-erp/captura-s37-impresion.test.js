@@ -1,3 +1,4 @@
+import {habilitarUrgenciaClientesSintetica} from './captura-configuracion-fixture.js';
 import {before, after, test} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
@@ -47,7 +48,7 @@ async function quote(orderId, ctx = contexts.lab) {
   assert.equal(r.status, 201, JSON.stringify(r.body));
 }
 
-before(async () => {
+before(async () => {await habilitarUrgenciaClientesSintetica(owner,config.labId,USERS.admin);
   previousSettings = await capturarConfiguracion(owner, config.labId, ['comercial.precios', 'comercial.descuento_dentista', 'ordenes.presupuestos', 'ordenes.duplicados']);
   app = await nuevaApp({dispatcher: false}); http = cliente(app);
   lab = await sesion('admin'); staff = await sesion('logistica');

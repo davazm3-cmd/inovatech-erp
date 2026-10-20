@@ -1,3 +1,4 @@
+import {habilitarUrgenciaClientesSintetica} from './captura-configuracion-fixture.js';
 import test,{before,after}from'node:test';import assert from'node:assert/strict';import{randomUUID}from'node:crypto';
 import{owner,config,USERS,nuevaApp,cliente,sesion}from'./helpers.js';
 import{capturarConfiguracion,restaurarConfiguracion,instalarCalendarioSintetico}from'./captura-configuracion-fixture.js';
@@ -33,7 +34,7 @@ async function fijarModo(mode){
 const ruta=async()=>(await owner.query("SELECT r.id,r.line_id FROM production_routes r JOIN route_versions v ON(v.laboratory_id,v.route_id)=(r.laboratory_id,r.id)JOIN route_nodes n ON(n.laboratory_id,n.route_id,n.version)=(v.laboratory_id,v.route_id,v.version)JOIN stations s ON(s.laboratory_id,s.id)=(n.laboratory_id,n.station_id)WHERE r.laboratory_id=$1 AND r.active AND v.status='publicada'AND s.active ORDER BY r.id,n.ordinal LIMIT 1",[lab])).rows[0];
 let route;
 const conRuta=async item=>{await owner.query('INSERT INTO catalog_item_routing(laboratory_id,catalog_item_id,line_id,route_id)VALUES($1,$2,$3,$4)',[lab,item.id,route.line_id,route.id]);return item;};
-before(async()=>{
+before(async()=>{await habilitarUrgenciaClientesSintetica(owner,config.labId,USERS.admin);
  previa=await capturarConfiguracion(owner,lab,ALCANCES);await instalarCalendarioSintetico(owner,lab,USERS.admin);incorporacionPrevia=await modoActual();
  app=await nuevaApp({dispatcher:false});http=cliente(app);admin=await sesion('admin');env=await prepararContextoSondas(http,admin);
  await configurarAceptacion();await fijarModo('por_trabajos');route=await ruta();assert.ok(route,'Ruta publicada SINTÉTICA requerida');

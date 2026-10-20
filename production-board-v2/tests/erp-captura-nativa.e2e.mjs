@@ -43,6 +43,7 @@ test('Captura nativa: OIDC, borrador privado, recarga, edición de la misma orde
   await page.getByRole('combobox',{name:/Concepto principal/}).selectOption(item);
   await page.getByRole('combobox',{name:/Dentición/}).selectOption('adulta');
   await page.getByLabel('Cantidad de esta línea',{exact:false}).fill('3');
+  await page.locator('summary',{hasText:'Más opciones'}).first().click();
   await page.getByLabel('Conjuntos de producción',{exact:false}).fill('2');
   await page.getByLabel('Instrucciones generales',{exact:false}).fill('  Instrucciones  íntegras  ');
   const savedPromise=page.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname==='/api/v1/captura/ordenes');

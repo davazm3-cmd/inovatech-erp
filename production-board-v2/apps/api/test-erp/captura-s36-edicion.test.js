@@ -1,8 +1,10 @@
-import {capturarConfiguracion,restaurarConfiguracion} from './captura-configuracion-fixture.js';
+import {capturarConfiguracion,restaurarConfiguracion,instalarCalendarioSintetico} from './captura-configuracion-fixture.js';
 import test,{before,after}from'node:test';import assert from'node:assert/strict';import{randomUUID}from'node:crypto';import{owner,config,USERS,nuevaApp,cliente,sesion}from'./helpers.js';
 let app,http,admin,context,customer,dentist,route,list,portal,ctxA,ctxS;
 let configuracionPrevia;
 before(async()=>{
+ // Registrar como laboratorio pone la recepción (Decisión de David, 2026-10-19): aceptar propone fechas y necesita calendario.
+ await instalarCalendarioSintetico(owner,config.labId,USERS.admin);
  configuracionPrevia=await capturarConfiguracion(owner,config.labId,['comercial.precios','comercial.descuento_dentista','clientes.estados','finanzas.credito']);
  app=await nuevaApp({dispatcher:false});http=cliente(app);admin=await sesion('admin');const c=await owner.connect();try{await c.query('BEGIN');
  const source=(await c.query("SELECT customer_id,dentist_id FROM customer_dentists WHERE laboratory_id=$1 AND active ORDER BY customer_id,dentist_id LIMIT 1",[config.labId])).rows[0];assert.ok(source);customer=source.customer_id;dentist=source.dentist_id;context=randomUUID();await c.query("INSERT INTO order_contexts(laboratory_id,id,user_id,kind,customer_id,capture_duty)VALUES($1,$2,$3,'lab_staff',$4,'reception')",[config.labId,context,USERS.admin,customer]);for(const permission of['orders.read','orders.create','orders.economy.read'])await c.query('INSERT INTO order_context_grants(laboratory_id,context_id,permission)VALUES($1,$2,$3)',[config.labId,context,permission]);
@@ -54,7 +56,8 @@ async function pedidoClinica(cx,count=1){
  const made=await http.post(portal,API,ref?{...body,quote_reference:ref}:body,h);assert.equal(made.status,201,JSON.stringify(made.body));
  const sent=await http.post(portal,`${API}/${made.body.order_id}/enviar`,{context_id:cx,expected_revision:made.body.revision},h);assert.equal(sent.status,200,JSON.stringify(sent.body));
  return{id:made.body.order_id,items,body,cx};}
-const cuerpoEdicion=(f,d,cambios={})=>({...f.body,context_id:d.cx??f.cx??context,expected_revision:d.revision,reason:'Edición SINTÉTICA S36',works:f.body.works.map((w,i)=>({...w,work_id:d.works[i]?.work_id})),...cambios});
+// La recepción la pone el sistema al registrar (Decisión de David, 2026-10-19): la edición conserva la vigente.
+const cuerpoEdicion=(f,d,cambios={})=>{const b={...f.body,context_id:d.cx??f.cx??context,expected_revision:d.revision,reason:'Edición SINTÉTICA S36',works:f.body.works.map((w,i)=>({...w,work_id:d.works[i]?.work_id})),...cambios};return{...b,header:{...b.header,received_at:d.header?.received_at??null}};};
 const editar=(f,d,edit,{s=admin,cx=context,adminRevision=d.admin_revision,extra={}}={})=>http.post(s,`${API}/${f.id}/edicion`,{edit,expected_admin_revision:adminRevision,reenviar:false,quote_reference:null,...extra},{extraHeaders:{'x-order-context':cx}});
 const historial=async id=>(await owner.query('SELECT before_data,after_data FROM capture_order_history_edits WHERE laboratory_id=$1 AND order_id=$2 ORDER BY operation_id',[config.labId,id])).rows;
 const cuenta=async(tabla,id)=>(await owner.query(`SELECT count(*)::int n FROM ${tabla} WHERE laboratory_id=$1 AND order_id=$2`,[config.labId,id])).rows[0].n;
@@ -75,13 +78,13 @@ test('CA-172 aceptada: versión vieja, sin cambios, campo vaciado y sin motivo s
  assert.equal(await cuenta('order_header_versions',f.id),antes.h);assert.equal(await cuenta('capture_order_history_edits',f.id),antes.ev);
 });
 test('CA-172 aceptada: con motivo crea versión nueva, orders.revision + 1 y deja las diferencias',async()=>{
- const f=await ordenLab(1),d=await aceptar(f);
+ const f=await ordenLab(1),d=await aceptar(f),versiones=await cuenta('order_header_versions',f.id);
  const r=await editar(f,d,cuerpoEdicion(f,d,{reason:'Instrucción corregida SINTÉTICA S36',header:{...f.body.header,instructions:'Instrucción nueva SINTÉTICA S36'}}));
  assert.equal(r.status,200,JSON.stringify(r.body));assert.equal(r.body.revision,String(BigInt(d.revision)+1n));
  const n=await dto(f.id);assert.equal(n.revision,String(BigInt(d.revision)+1n));assert.equal(n.header.instructions,'Instrucción nueva SINTÉTICA S36');
  const h=await historial(f.id);assert.equal(h.length,1);assert.equal(h[0].before_data.header.instructions,null);assert.equal(h[0].after_data.header.instructions,'Instrucción nueva SINTÉTICA S36');
  const ev=(await owner.query("SELECT data FROM order_events WHERE laboratory_id=$1 AND order_id=$2 AND type='orden_editada'",[config.labId,f.id])).rows;assert.equal(ev.length,1);assert.equal(ev[0].data.reason,'Instrucción corregida SINTÉTICA S36');
- assert.equal((await owner.query('SELECT count(*)::int n FROM order_header_versions WHERE laboratory_id=$1 AND order_id=$2',[config.labId,f.id])).rows[0].n,2);
+ assert.equal((await owner.query('SELECT count(*)::int n FROM order_header_versions WHERE laboratory_id=$1 AND order_id=$2',[config.labId,f.id])).rows[0].n,versiones+1);
 });
 test('CA-172 en producción: /edicion rechaza PRECIO_CONGELADO sin versión nueva',async()=>{
  const f=await ordenLab(1,{routing:true}),d=await aceptar(f);

@@ -44,9 +44,9 @@ export async function cambiarCabeceraEnProduccion(c,config,{auth,key,orderId,bod
  }
  const headerRevision=String(BigInt(dto.header_revision)+1n);
  await c.query(`INSERT INTO order_header_versions(laboratory_id,order_id,header_revision,patient_reference,requesting_dentist_id,
-   origin_channel,origin_reference,received_at,requested_due_date,instructions,dentition,customer_branch_id)
+   origin_channel,origin_reference,received_at,requested_due_date,requested_due_time,instructions,dentition,customer_branch_id)
    SELECT laboratory_id,order_id,$4,patient_reference,requesting_dentist_id,origin_channel,origin_reference,
-    $5::timestamptz,$6::date,$7,dentition,customer_branch_id
+    $5::timestamptz,$6::date,CASE WHEN $6::date IS NOT DISTINCT FROM requested_due_date THEN requested_due_time END,$7,dentition,customer_branch_id
    FROM order_header_versions WHERE laboratory_id=$1 AND order_id=$2 AND header_revision=$3`,
   [config.labId,orderId,dto.header_revision,headerRevision,
    body.received_at===undefined?dto.header.received_at:body.received_at,

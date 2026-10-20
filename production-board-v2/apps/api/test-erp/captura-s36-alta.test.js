@@ -4,6 +4,7 @@ import test,{before,after} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {owner,config,USERS,nuevaApp,cliente,sesion} from './helpers.js';
+import {instalarCalendarioSintetico} from './captura-configuracion-fixture.js';
 import {prepararContextoSondas,conceptoSonda,definicionSonda,lineaSonda,trabajoSonda,cuerpoSonda} from './captura-paridad-clinica-builder.mjs';
 
 let app,http,admin,env,item,proofCode,elementCode,commitmentDate,reviewer,reviewContext,noReviewer,noReviewContext,portal,portalEnv,portalMoneyEnv;
@@ -50,6 +51,8 @@ const direct=(clinical,preparationId,attachmentIds,scanLinkIds=[],action='regist
 },options);
 
 before(async()=>{
+ // Registrar como laboratorio pone la recepción (Decisión de David, 2026-10-19): aceptar propone fechas y necesita calendario.
+ await instalarCalendarioSintetico(owner,config.labId,USERS.admin);
  app=await nuevaApp({dispatcher:false});http=cliente(app);admin=await sesion('admin');env=await prepararContextoSondas(http,admin);
  const revision=(await owner.query("SELECT (coalesce(max(revision),0)+1)::text AS revision FROM settings_versions WHERE laboratory_id=$1 AND scope='ordenes.duplicados'",[config.labId])).rows[0].revision;
  const operation=randomUUID();

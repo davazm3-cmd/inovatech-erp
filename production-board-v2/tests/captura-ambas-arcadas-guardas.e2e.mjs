@@ -5,6 +5,7 @@ import {randomUUID} from 'node:crypto';
 import {chromium} from 'playwright';
 import pg from 'pg';
 import {cargarConfig,ownerDb,LAB_ID} from '../apps/api/src/config.js';
+import {habilitarUrgenciaClientesSintetica} from '../apps/api/test-erp/captura-configuracion-fixture.js';
 
 const env=process.env;
 if(!/^innovatech_erp_local_test_[a-z0-9_]{1,40}$/.test(env.ERP_DB_NAME??'')||!/^302[1-9]$/.test(env.ERP_WEB_PORT??''))throw new Error('CA-081 navegador exige la base y web desechables del arnés.');
@@ -14,6 +15,8 @@ test('CA-081: el botón Ambas arcadas crea dos trabajos editables y muestra dos 
  const db=new pg.Pool(ownerDb(cargarConfig())),concept=randomUUID(),single=randomUUID();
  const c=await db.connect();
  try{await c.query('BEGIN');
+  // La urgencia está apagada por cliente hasta encenderla en Configuración (Decisión de David, 2026-10-19).
+  await habilitarUrgenciaClientesSintetica(c,LAB_ID,'a0000000-0000-4000-8000-000000000001');
   for(const[id,name,arches]of[[concept,'Guarda ambas arcadas SINTÉTICA',['superior','inferior']],[single,'Guarda superior SINTÉTICA',['superior']]]){
    await c.query("INSERT INTO catalog_items(laboratory_id,id,category)VALUES($1,$2,'guardas')",[LAB_ID,id]);
    await c.query(`INSERT INTO catalog_item_versions(laboratory_id,item_id,version,display_name,unit,details_schema_version,synthetic,enabled,concept_class,search_key,charge_unit,material_mode,restoration_kind,business_days,allowed_arches,double_arch,coverages,clinical_fields,suggested_proof_codes)
