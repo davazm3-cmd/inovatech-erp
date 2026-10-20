@@ -41,7 +41,11 @@ test('CA-027 navegador: contexto antiguo permite leer, sin ofrecer alta en ambos
   await page.getByRole('combobox',{name:/Contexto de captura/}).selectOption(context);
   await page.getByText('Este contexto conserva lectura de órdenes anteriores, pero no permite capturar otra orden. Elija una recepción explícita.').waitFor();
   assert.equal(await page.getByTestId('captura-alta-directa-registrar').count(),0);
-  await page.getByRole('region',{name:'Órdenes autorizadas'}).waitFor();
+  // La lista de órdenes es la de la clínica en su portal; el laboratorio la sigue en el tablero (David, 2026-10-19).
+  await page.getByRole('note').getByRole('link',{name:'tablero de órdenes'}).waitFor();
+  assert.equal(await page.getByRole('region',{name:'Órdenes autorizadas'}).count(),0);
+  // La lectura del contexto antiguo se conserva en el detalle de seguimiento.
+  await page.goto(`${base}/ordenes/orders/${source.id}?context=${context}`);
   await page.getByText(source.patient_reference,{exact:true}).first().waitFor();
   assert.deepEqual(errors,[]);
  }finally{await browser?.close();await db.end();}

@@ -16,6 +16,9 @@ import { etiquetaContexto } from '@/components/captura/contextosCaptura.mjs';
 const control = 'w-full rounded-md border border-input bg-background px-3 py-2 text-sm';
 const categories = { fija: 'Fija', removible: 'Removible', implante: 'Implantología', ortodoncia: 'Ortodoncia', guardas: 'Guardas', servicios: 'Servicios' };
 const estadoOrden = (code) => PORTAL_ORDEN_ESTADO[code]?.label ?? code;
+// La lista es la de la clínica en su portal; el laboratorio sigue sus órdenes en el tablero (David, 2026-10-19).
+const esPortal = (c) => ['clinic_admin', 'clinic_staff', 'clinic_dentist', 'independent_dentist'].includes(c?.kind);
+const fechaCorta = new Intl.DateTimeFormat('es-MX', { day: '2-digit', month: 'short', year: 'numeric' });
 
 export default function OrdenesAutorizadas({ session }) {
   const { id } = useParams();
@@ -26,7 +29,7 @@ export default function OrdenesAutorizadas({ session }) {
   const [contexts, setContexts] = useState(null);
   const selectedContext = contexts?.find((item) => item.context_id === contextId);
   const targetCustomerId = selectedContext?.customer?.id ?? (selectedContext?.kind === 'lab_staff' && selectedContext.capture_all_customers === true ? clienteCorregir : null);
-  const [query, setQuery] = useState(''), [orderView, setOrderView] = useState('activa');
+  const [queryInput, setQueryInput] = useState(''), [query, setQuery] = useState(''), [orderView, setOrderView] = useState('activa');
   const [orders, setOrders] = useState([]), [nextCursor, setNextCursor] = useState(null);
   const [detail, setDetail] = useState(null), [detailKey, setDetailKey] = useState('');
   const [catalog, setCatalog] = useState([]), [solicitantes, setSolicitantes] = useState([]);
@@ -34,6 +37,12 @@ export default function OrdenesAutorizadas({ session }) {
   const [error, setError] = useState(''), [corregirMsg, setCorregirMsg] = useState('');
   // O-2: el detalle (con datos dentales autorizados) solo se muestra para la orden y el contexto que lo pidieron.
   const shownDetail = detail && detailKey === `${contextId}|${id || ''}` && detail.order_id === id ? detail : null;
+
+  // La búsqueda se aplica sola al dejar de escribir.
+  useEffect(() => {
+    const timer = setTimeout(() => setQuery(queryInput.trim()), 300);
+    return () => clearTimeout(timer);
+  }, [queryInput]);
 
   useEffect(() => {
     let active = true;
@@ -65,7 +74,7 @@ export default function OrdenesAutorizadas({ session }) {
         ? (selectedContext.can_capture === true ? [
             ...(targetCustomerId ? [api(`/alta/solicitantes?customer_id=${encodeURIComponent(targetCustomerId)}`, options).then((value) => { if (active) setSolicitantes(value.items); })] : []),
             api('/alta/catalogo', options).then((value) => { if (active) setCatalog(value.items); })] : [])
-        : canRead ? [api(`/orders?vista=${orderView}&q=${encodeURIComponent(query)}`, options).then((value) => { if (active) { setOrders(value.items); setNextCursor(value.next_cursor); } })] : [];
+        : canRead && esPortal(selectedContext) ? [api(`/orders?vista=${orderView}&q=${encodeURIComponent(query)}`, options).then((value) => { if (active) { setOrders(value.items); setNextCursor(value.next_cursor); } })] : [];
     Promise.allSettled(tasks).then((results) => {
       if (!active) return;
       const rejected = results.find((result) => result.status === 'rejected');
@@ -118,12 +127,24 @@ export default function OrdenesAutorizadas({ session }) {
       selectedContext?.can_capture === true && targetCustomerId === clienteCorregir && catalog.length && solicitantes.length
         ? <CorreccionOrden orderId={corregir} context={{ ...selectedContext, customer: { id: targetCustomerId } }} session={session} catalog={catalog} solicitantes={solicitantes} />
         : <p role="status">{corregirMsg || 'Cargando la orden a corregir…'}</p>
-    ) : <section className="space-y-3" aria-label="Órdenes autorizadas"><h2 className="text-xl font-semibold">Mis órdenes persistidas</h2>
-      <label className="block">Vista de órdenes<select className={control} value={orderView} disabled={busy} onChange={(e) => setOrderView(e.target.value)}><option value="activa">Activas en mi vista</option><option value="archivada">Archivadas en mi vista</option><option value="descartada">Borradores descartados propios</option><option value="todas">Todas las autorizadas</option></select></label>
-      <label className="block">Buscar paciente<Input value={query} onChange={(e) => setQuery(e.target.value)} /></label>{loadingData && <p>Cargando órdenes…</p>}
-      <Button variant="outline" disabled={busy || !selectedContext?.permissions.includes('orders.read')} onClick={() => api(`/orders?vista=${orderView}&q=${encodeURIComponent(query)}`, { headers: { 'X-Order-Context': contextId } }).then((value) => { setOrders(value.items); setNextCursor(value.next_cursor); }).catch((failure) => setError(failure.message))}>Actualizar órdenes</Button>
-      {!orders.length && <p>No hay órdenes visibles en esta consulta.</p>}
-      <ul className="space-y-2">{orders.map((order) => <li className="rounded-md border p-3" key={order.order_id}><Link className="underline" to={`/ordenes/orders/${order.order_id}${contextId ? `?context=${contextId}` : ''}`}>{order.header.patient_reference}</Link><p className="text-sm break-all">{order.order_id} · <span data-testid="lista-estado-orden">{estadoOrden(order.aggregate_state)}</span></p></li>)}</ul>
+    ) : selectedContext && !esPortal(selectedContext) ? <p role="note" className="rounded-md border p-3 text-sm">El personal del laboratorio sigue las órdenes en el <Link className="underline" to="/">tablero de órdenes</Link>. Esta lista es la que ve la clínica en su portal.</p>
+    : <section className="space-y-3" aria-label="Órdenes autorizadas"><h2 className="text-xl font-semibold">Mis órdenes</h2>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <label className="block">Vista de órdenes<select className={control} value={orderView} disabled={busy} onChange={(e) => setOrderView(e.target.value)}><option value="activa">Activas</option><option value="archivada">Archivadas por mí</option><option value="descartada">Borradores que descarté</option><option value="todas">Todas</option></select></label>
+        <label className="block">Buscar paciente<Input value={queryInput} onChange={(e) => setQueryInput(e.target.value)} /></label>
+      </div>
+      {loadingData && <p>Cargando órdenes…</p>}
+      {!loadingData && !orders.length && <p>No hay órdenes en esta vista.</p>}
+      {orders.length > 0 && <div className="overflow-x-auto"><table className="w-full text-sm">
+        <thead><tr className="border-b text-left"><th className="py-2 pr-3">Folio</th><th className="py-2 pr-3">Paciente</th><th className="py-2 pr-3">Dentista</th><th className="py-2 pr-3">Enviada</th><th className="py-2">Estado</th></tr></thead>
+        <tbody>{orders.map((order) => <tr className="border-b" key={order.order_id}>
+          <td className="py-2 pr-3 whitespace-nowrap">{order.folio || 'Sin folio'}</td>
+          <td className="py-2 pr-3"><Link className="underline" to={`/ordenes/orders/${order.order_id}${contextId ? `?context=${contextId}` : ''}`}>{order.header.patient_reference}</Link></td>
+          <td className="py-2 pr-3">{order.dentist_name || '—'}</td>
+          <td className="py-2 pr-3 whitespace-nowrap">{order.submitted_at ? fechaCorta.format(new Date(order.submitted_at)) : 'Sin enviar'}</td>
+          <td className="py-2" data-testid="lista-estado-orden">{estadoOrden(order.aggregate_state)}</td>
+        </tr>)}</tbody>
+      </table></div>}
       {nextCursor && <Button type="button" variant="outline" disabled={busy} onClick={loadMore}>Cargar más órdenes</Button>}
     </section>}
   </div>;
