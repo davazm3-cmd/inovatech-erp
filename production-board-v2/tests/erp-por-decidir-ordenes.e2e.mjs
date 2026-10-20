@@ -263,11 +263,11 @@ test('Portal: «incluye $Y de saldo en revisión», también en el saldo del doc
   const y = vista.getByTestId(`portal-doctor-${O.docY}`);
   assert.ok((await texto(y)).includes(dinero(portal.saldos_por_doctor[O.docY])), await texto(y));
   assert.equal(await vista.getByTestId(`portal-doctor-revision-${O.docY}`).count(), 0, 'Y no tiene saldo en revisión');
-  // La orden C sigue «En revisión» (estado de orden, sin cambio); A dice «saldo en revisión».
+  // La orden C sigue «En revisión» (estado de orden, sin cambio). A está cancelada: no se lista (CA-002), pero su saldo por
+  // decidir sigue en la tarjeta del doctor X y en el saldo de la clínica.
   const filaC = vista.getByTestId(`portal-orden-${O.c.folio}`);
   assert.ok((await texto(filaC)).includes('En revisión') && !(await texto(filaC)).includes('saldo en revisión'), await texto(filaC));
-  const filaA = vista.getByTestId(`portal-orden-${O.a.orden}`);
-  assert.ok((await texto(filaA)).includes(`${dinero(O.saldoA)} saldo en revisión`), await texto(filaA));
+  assert.equal(await vista.getByTestId(`portal-orden-${O.a.orden}`).count(), 0, 'la cancelada no se lista (CA-002)');
   assert.deepEqual(errores, []);
   await context.close();
 });
@@ -285,9 +285,11 @@ test('Portal sin permiso de economía: ni saldos por doctor ni lo «en revisión
   const vista = page.getByRole('dialog', {name: 'Vista previa del portal de la clínica'});
   await vista.getByTestId('portal-kpi-saldo').waitFor({timeout: 20000});
   await vista.getByRole('tab', {name: /Por doctor/}).click();
-  const x = vista.getByTestId(`portal-doctor-${O.docX}`);
-  await x.waitFor({timeout: 20000});
-  assert.ok((await texto(x)).includes('No visible'), await texto(x));
+  // Sin economía no llegan saldos: Y (vínculo activo) sale con «No visible»; X, cuya única orden está cancelada (CA-002), no sale.
+  const y = vista.getByTestId(`portal-doctor-${O.docY}`);
+  await y.waitFor({timeout: 20000});
+  assert.ok((await texto(y)).includes('No visible'), await texto(y));
+  assert.equal(await vista.getByTestId(`portal-doctor-${O.docX}`).count(), 0);
   assert.equal(await vista.getByText(/saldo en revisión/).count(), 0);
   assert.deepEqual(errores, []);
   await context.close();

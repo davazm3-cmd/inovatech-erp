@@ -209,7 +209,9 @@ const PorDoctorTab = ({ d }) => {
   const filtered = useMemo(() => d.ordenes.filter((o) => (doctor === 'all' || o.dentist_id === doctor) && (estado === 'all' || o.estado_externo === estado)), [d.ordenes, doctor, estado]);
   const hasFilters = doctor !== 'all' || estado !== 'all';
   const clear = () => { setDoctor('all'); setEstado('all'); };
-  const ids = [...new Set([...d.doctores.filter((x) => x.vinculo_activo).map((x) => x.id), ...d.ordenes.map((o) => o.dentist_id)])];
+  // Doctores con vínculo activo, con órdenes listadas o con saldo: una orden cancelada no se lista (CA-002), pero su saldo
+  // por decidir sigue en la cuenta y en la tarjeta de su doctor (AUD-89), aunque su vínculo ya no esté activo.
+  const ids = [...new Set([...d.doctores.filter((x) => x.vinculo_activo).map((x) => x.id), ...d.ordenes.map((o) => o.dentist_id), ...Object.keys(d.saldos_por_doctor || {})])];
   const nombre = (id) => d.doctores.find((x) => x.id === id)?.nombre ?? d.ordenes.find((o) => o.dentist_id === id)?.dentist_name;
   return (
     <div className="px-4 py-4 sm:px-6">
