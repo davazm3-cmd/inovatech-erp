@@ -26,7 +26,7 @@ test('CA-032 · alta rápida avisa homónimo y conserva la orden escrita',{timeo
   await page.getByRole('combobox',{name:/Contexto de captura/}).waitFor();
   await page.getByRole('combobox',{name:/Cliente responsable/}).selectOption(selected.customer_id);
   const patient=page.getByRole('textbox',{name:/Nombre o referencia del paciente/});await patient.fill('Paciente alta rápida SINTÉTICO');
-  await page.getByRole('combobox',{name:/Dentición/}).selectOption('adulta');
+  await page.getByRole('group',{name:'Dentición'}).getByRole('button',{name:'Adulta',exact:true}).click();
   const name=`Ana Captura ${randomUUID().slice(0,8)} López SINTÉTICA`;
   const create=async value=>{await page.getByRole('button',{name:'+ Nuevo dentista'}).click();await page.getByRole('textbox',{name:'Nombre del nuevo dentista'}).fill(value);await page.getByRole('combobox',{name:'Sucursal del nuevo dentista'}).selectOption(branchId);await page.getByRole('button',{name:'Crear y seleccionar dentista'}).click();await page.getByText('Dentista vinculado y seleccionado. Los datos de la orden permanecen en pantalla.').waitFor();};
   await create(name);

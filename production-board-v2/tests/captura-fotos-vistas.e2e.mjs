@@ -42,7 +42,7 @@ test('CA-146: Orientation=6 queda derecha en miniatura, visor, impresión y desc
   await page.getByRole('textbox',{name:/Nombre o referencia del paciente/}).fill('Foto paciente SINTÉTICO '+randomUUID());
   await page.getByRole('combobox',{name:/^Tipo/}).selectOption('servicios');
   await page.getByRole('combobox',{name:/Concepto principal/}).selectOption(item);
-  await page.getByRole('combobox',{name:/Dentición/}).selectOption('adulta');
+  await page.getByRole('group',{name:'Dentición'}).getByRole('button',{name:'Adulta',exact:true}).click();
   await page.getByLabel('Cantidad de esta línea',{exact:false}).fill('1');
   await page.locator('summary',{hasText:'Más opciones'}).first().click();
   await page.getByLabel('Conjuntos de producción',{exact:false}).fill('1');

@@ -51,14 +51,14 @@ async function fillOrder(page,f,context,patient){
  const customer=page.getByRole('combobox',{name:/Cliente responsable/});if(await customer.count())await customer.selectOption(f.customer);
  const dentist=page.getByRole('combobox',{name:/Dentista solicitante/});await dentist.locator(`option[value="${f.dentist}"]`).waitFor({state:'attached'});await dentist.selectOption(f.dentist);
  await page.getByRole('textbox',{name:/Nombre o referencia del paciente/}).fill(patient);
- await page.getByRole('combobox',{name:/Dentición/}).first().selectOption('adulta');
+ await page.getByRole('group',{name:'Dentición'}).getByRole('button',{name:'Adulta',exact:true}).click();
  const work=number=>page.getByRole('heading',{name:`Trabajo ${number}`,exact:true}).locator('..');
  const odont=page.getByRole('region',{name:'Odontograma de captura'});
  for(const number of [1,2]){
   if(number===2)await page.getByRole('button',{name:'Agregar trabajo',exact:true}).click();
   await work(number).getByRole('combobox',{name:'Tipo',exact:true}).selectOption('servicios');
   await work(number).getByRole('combobox',{name:'Concepto principal'}).selectOption(f.item);
-  await odont.getByRole('combobox',{name:'Trabajo activo'}).selectOption({label:`Trabajo ${number}`});
+  await odont.getByRole('group',{name:'Trabajo activo'}).getByRole('button',{name:new RegExp(`^${`Trabajo ${number}`}( ·|$)`)}).click();
   await odont.getByLabel('Cantidad de esta línea',{exact:false}).fill('1');
  }
  const panel=page.getByRole('region',{name:'Archivos y escaneos de la nueva orden'});
