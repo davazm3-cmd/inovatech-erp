@@ -17,7 +17,7 @@
 .captura-orden-page .captura-lateral{min-width:0;background:hsl(var(--card,var(--background)));border:1px solid hsl(var(--border));border-radius:1rem;padding:1rem 1.1rem}
 @media (min-width:1100px){
  .captura-orden-page .captura-cuerpo{grid-template-columns:minmax(0,1fr) minmax(460px,560px)}
- .captura-orden-page .captura-lateral{position:sticky;top:1rem;max-height:calc(100vh - 7rem);overflow:auto}
+ .captura-orden-page .captura-lateral{position:sticky;top:1rem;max-height:calc(100vh - 2.5rem - var(--captura-barra-alto,4.5rem));overflow:auto}
 }
 .captura-orden-page .captura-trabajos>article{background:hsl(var(--card,var(--background)));border-radius:.85rem;margin-bottom:.75rem;border-left-width:1px}
 .captura-orden-page .captura-trabajos>h2,.captura-orden-page .captura-lateral h2,.captura-orden-page .captura-lateral h3{display:flex;align-items:center;gap:.5rem}

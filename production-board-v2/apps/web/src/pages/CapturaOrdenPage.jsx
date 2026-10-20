@@ -148,6 +148,13 @@ function TextoCaptura({helpId,label,value,onChange,max,rows=3,disabled=false}){
 
 export default function CapturaOrdenPage(){
  const navigate=useNavigate();
+ // La barra fija de abajo cambia de alto (con «Motivo del cambio» casi se duplica); el odontograma, también fijo, descuenta su
+ // alto real para que la barra no tape la arcada inferior.
+ const barraObservador=useRef(null);
+ const barraRef=useCallback(el=>{barraObservador.current?.disconnect();barraObservador.current=null;
+  if(!el||typeof ResizeObserver==='undefined')return;const pagina=el.closest('.captura-orden-page');
+  barraObservador.current=new ResizeObserver(()=>pagina?.style.setProperty('--captura-barra-alto',`${Math.ceil(el.getBoundingClientRect().height)}px`));
+  barraObservador.current.observe(el);},[]);
  // Only confirmed mechanical route updates bypass the blocker; ordinary SPA/POP navigation does not.
  const internalNavigation=useRef(false);
  const navigateInternally=useCallback(fn=>{internalNavigation.current=true;try{return fn();}finally{internalNavigation.current=false;}},[]);
@@ -406,7 +413,7 @@ export default function CapturaOrdenPage(){
    {clinicalReportCurrent&&(clinicalReport?.warnings??[]).filter(x=>x.code==='V-155'&&x.deduccion&&!celdasCerradas.has(`${x.trabajo}:${x.linea}`)).map(x=><AvisoCeldaInactiva key={`${x.trabajo}:${x.linea}`} tipo={x.deduccion.concepto} extension={x.deduccion.extension} desde={x.deduccion.desde} hasta={x.deduccion.hasta} dientes={x.deduccion.dientes} ganchos={x.deduccion.ganchos} puedeActivar={Boolean(session?.lab_capabilities?.includes('catalogo.gestionar'))} onActivar={()=>window.open('/?modulo=configuracion&pestana=catalogos','_blank','noopener')} onCerrar={()=>setCeldasCerradas(c=>new Set([...c,`${x.trabajo}:${x.linea}`]))}/>)}
    <OdontogramaCaptura value={odontogramaFormularioCaptura(form)} catalog={catalogClinical} clinicalReport={clinicalReport} clinicalReportCurrent={clinicalReportCurrent} technicalCatalog={refs?.technical_catalog??[]} contextId={contextId} customerId={chosenCustomer} maximoPorLinea={refs?.tope_por_linea??null} cantidadesSinCambio={cantidadesSinCambio} activeWorkId={trabajoActivo&&form.works.some(x=>x.id===trabajoActivo)?trabajoActivo:null} onActiveWorkChange={setTrabajoActivo} onChange={v=>setForm(f=>aplicarOdontogramaCaptura(f,v))} disabled={locked}/>
    </aside></div>
-   <div className="captura-barra">
+   <div className="captura-barra" ref={barraRef}>
    <p className="captura-barra-resumen" data-testid="captura-resumen">{resumenBarraCaptura(form)}</p>
    {saved&&<TextoCaptura helpId="captura.errores" label="Motivo del cambio" value={reason} max={500} onChange={setReason}/>}
    <button type="submit" disabled={locked||!refs||nativeEditing||conversionEditing||changeProposalEditing||!saved&&(hasStaged||portalMoney&&!portalQuote.valid)}>{saved?'Guardar cambios del borrador':'Guardar borrador privado'}</button>
