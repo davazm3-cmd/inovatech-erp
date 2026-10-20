@@ -110,6 +110,7 @@ const aislados = [
   ['api_s41_fecha_trabajo', 'captura-s41-fecha-trabajo.test.js'],
   ['api_s42_compromiso', 'captura-s42-compromiso.test.js'],
   ['api_tablero_captura', 'tablero-cotizacion-captura.test.js'],
+  ['api_captura_borradores', 'captura-borradores-lista.test.js'],
   ['api_segmento_precio', 'captura-segmento-precio.test.js'],
   ['api_s42_elementos', 'captura-s42-elementos.test.js'],
   ['api_s42_portal_recepcion', 'captura-s42-portal-recepcion.test.js'],

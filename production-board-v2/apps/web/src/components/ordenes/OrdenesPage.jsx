@@ -89,6 +89,7 @@ import { fmtHours, fmtDays, stationLabel as flowStationLabel } from '@/lib/flow'
 import { SlaChip } from '@/components/flow/shared';
 import { useSession } from '@/lib/session';
 import {useApiQuery} from '@/lib/useApi';
+import BorradoresLista from './BorradoresLista';
 import { api, download, describeError } from '@/lib/api';
 import { ordenDesdeApi } from '@/lib/operacion';
 import { AccionesOrden } from '@/components/ordenes/AccionesOrden';
@@ -175,7 +176,7 @@ const OrdenesPage = ({ orders, summaryFilter, onClearSummaryFilter, onOpenProduc
   const [onlyToday, setOnlyToday] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const pedirPorDecidir = economia && admin === 'por-decidir';
-  const pagina = useConsultaLista('/tablero/ordenes', {dias_historial: 60, estado: tab, categoria: category, q: search,
+  const pagina = useConsultaLista('/tablero/ordenes', {dias_historial: 60, estado: tab === 'borradores' ? 'all' : tab, categoria: category, q: search,
     prioridad: priority, ...(doctor !== 'all' ? {dentista: doctor} : {}), cobranza: admin,
     ...(clinica !== 'all' ? {clinica} : {}), solo_prioritarias: onlyHighPriority, solo_hoy: onlyToday});
   const lista = useMemo(() => (pagina.data?.items || []).map(o => ordenDesdeApi(o, pagina.data.today)), [pagina.data]);
@@ -217,7 +218,9 @@ const OrdenesPage = ({ orders, summaryFilter, onClearSummaryFilter, onOpenProduc
     }
   }, [orderFilter]);
 
-  const counts = pagina.data?.counts || {all: 0};
+  // Borradores propios: consulta aparte, siempre cargada para el contador de su pestaña.
+  const borradores = useApiQuery('/captura/borradores');
+  const counts = {...(pagina.data?.counts || {all: 0}), borradores: borradores.data?.total ?? 0};
   const filtered = lista;
 
   // Estado de materiales por orden (reservas reales de la demanda congelada). AUD-131: la lista no lo calcula para una orden
@@ -512,8 +515,8 @@ const OrdenesPage = ({ orders, summaryFilter, onClearSummaryFilter, onOpenProduc
                 className={cn(
                   'whitespace-nowrap rounded-md border border-transparent px-3 py-1.5 text-xs font-medium transition-colors',
                   tab === t.id
-                    ? (t.id === 'all' ? 'bg-primary text-primary-foreground shadow-sm' : ESTADOS_GENERALES[t.id]?.tabActive)
-                    : (t.id === 'all'
+                    ? (t.id === 'all' || t.id === 'borradores' ? 'bg-primary text-primary-foreground shadow-sm' : ESTADOS_GENERALES[t.id]?.tabActive)
+                    : (t.id === 'all' || t.id === 'borradores'
                       ? 'text-muted-foreground hover:bg-muted hover:text-foreground'
                       : ESTADOS_GENERALES[t.id]?.tab),
                 )}
@@ -558,7 +561,9 @@ const OrdenesPage = ({ orders, summaryFilter, onClearSummaryFilter, onOpenProduc
 
         <div className={`flex items-center justify-between gap-2 rounded-t-xl border border-b-0 bg-card px-4 py-2.5 ${doctor !== 'all' || clinica !== 'all' ? 'mt-2' : 'mt-3 sm:mt-4'}`}>
           <p className="text-xs font-semibold">
-            {pagina.data?.total ?? 0} {pagina.data?.total === 1 ? 'orden' : 'órdenes'}
+            {tab === 'borradores'
+              ? `${counts.borradores} ${counts.borradores === 1 ? 'borrador' : 'borradores'}`
+              : `${pagina.data?.total ?? 0} ${pagina.data?.total === 1 ? 'orden' : 'órdenes'}`}
             <span className="ml-1.5 font-normal text-muted-foreground">· {activeTabLabel}</span>
             {pedirPorDecidir && (
               <span className="ml-1.5 font-normal text-muted-foreground" data-testid="por-decidir-sin-ventana">
@@ -655,6 +660,11 @@ const OrdenesPage = ({ orders, summaryFilter, onClearSummaryFilter, onOpenProduc
           </div>
         </div>
 
+        {tab === 'borradores' ? (
+        <div className="flex flex-wrap items-center justify-end gap-2 border bg-card px-4 py-2 text-xs">
+          <Button size="sm" variant="outline" onClick={borradores.reload} disabled={borradores.loading}>Actualizar borradores</Button>
+        </div>
+        ) : (
         <div className="flex flex-wrap items-center justify-between gap-2 border bg-card px-4 py-2 text-xs" aria-label="Paginación de órdenes">
           <span>{pagina.data ? `Página ${pagina.index + 1} · ${lista.length} de ${pagina.data.total} · Corte ${new Date(pagina.data.corte).toLocaleTimeString('es-MX')}` : 'Consultando órdenes…'}</span>
           <div className="flex gap-2">
@@ -664,11 +674,14 @@ const OrdenesPage = ({ orders, summaryFilter, onClearSummaryFilter, onOpenProduc
           </div>
           {pagina.error && <p role="alert">{describeError(pagina.error)}</p>}
         </div>
+        )}
 
         {/* ───────── Cuerpo del listado ───────── */}
         <div className="overflow-hidden rounded-b-xl border bg-card">
           {/* Estado de error */}
-          {error ? (
+          {tab === 'borradores' ? (
+            <BorradoresLista consulta={borradores} />
+          ) : error ? (
             <div className="flex min-h-[260px] flex-col items-center justify-center px-6 py-10 text-center">
               <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl border bg-background text-red-700">
                 <AlertTriangle className="h-5 w-5" />

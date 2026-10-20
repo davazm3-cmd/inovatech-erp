@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, Navigate, useLocation, useParams, useSearchParams } from 'react-router-dom';
+import { ClipboardList, LayoutDashboard, LogOut, PackageSearch, UserRound } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { api } from '@/lib/api';
 import { useSession } from '@/lib/session';
@@ -52,13 +53,27 @@ export default function OrdenesCapturaPage({ seguimiento = false }) {
   }
 
   const lectura = seguimiento || Boolean(corregir);
-  return <div className="min-h-screen bg-background text-foreground">
-    {session && <header className="mx-auto flex max-w-4xl flex-wrap items-center justify-between gap-3 px-4 pt-4 md:px-8">
-      {/* H-47: el dentista (sin permisos del laboratorio) no ve un enlace al tablero que lo devuelve aquí; su camino es «Mi cuenta». */}
-      <div>{!session.lab_capabilities?.length
-        ? <Link className="text-sm underline" to="/?modulo=cuenta">Mi cuenta</Link>
-        : <Link className="text-sm underline" to="/">Tablero del laboratorio</Link>}{session.capabilities?.includes('inventario.resolver') && <Link className="ml-3 text-sm underline" to="/inventario/cuarentena">Cuarentena de inventario</Link>}<h1 className="text-2xl font-semibold">INOVATECH · Órdenes</h1></div>
-      <div className="flex items-center gap-3"><span>{session.display_name}</span><Button variant="outline" disabled={busy} onClick={logout}>Cerrar sesión</Button></div>
+  // David (2026-10-20): encabezado sencillo y profesional (blanco, accesos como botones discretos, sesión a la derecha).
+  const acceso = 'inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-sm font-medium text-muted-foreground transition-colors hover:bg-teal-50 hover:text-teal-800';
+  return <div className="min-h-screen bg-card text-foreground">
+    {session && <header className="border-b bg-card">
+      <div className="mx-auto flex max-w-[1440px] flex-wrap items-center gap-x-6 gap-y-2 px-6 py-3">
+        <div className="flex items-center gap-2.5">
+          <span aria-hidden="true" className="flex h-8 w-8 items-center justify-center rounded-lg bg-teal-700 text-white"><ClipboardList className="h-4 w-4" /></span>
+          <h1 className="text-base font-semibold tracking-tight">INOVATECH · Órdenes</h1>
+        </div>
+        {/* H-47: el dentista (sin permisos del laboratorio) no ve un enlace al tablero que lo devuelve aquí; su camino es «Mi cuenta». */}
+        <nav aria-label="Accesos" className="flex flex-wrap items-center gap-1">
+          {!session.lab_capabilities?.length
+            ? <Link className={acceso} to="/?modulo=cuenta"><UserRound className="h-4 w-4" aria-hidden="true" />Mi cuenta</Link>
+            : <Link className={acceso} to="/"><LayoutDashboard className="h-4 w-4" aria-hidden="true" />Tablero del laboratorio</Link>}
+          {session.capabilities?.includes('inventario.resolver') && <Link className={acceso} to="/inventario/cuarentena"><PackageSearch className="h-4 w-4" aria-hidden="true" />Cuarentena de inventario</Link>}
+        </nav>
+        <div className="ml-auto flex items-center gap-3">
+          <span className="flex items-center gap-2 text-sm"><span aria-hidden="true" className="flex h-7 w-7 items-center justify-center rounded-full bg-teal-50 text-xs font-semibold text-teal-800">{iniciales(session.display_name)}</span>{session.display_name}</span>
+          <Button variant="outline" size="sm" disabled={busy} onClick={logout}><LogOut className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />Cerrar sesión</Button>
+        </div>
+      </div>
     </header>}
     {aviso && <p role="status" className="mx-auto mt-4 max-w-4xl rounded-md border border-sky-300 bg-sky-50 p-3 text-sm text-sky-900">{aviso}</p>}
     {lectura
@@ -67,6 +82,10 @@ export default function OrdenesCapturaPage({ seguimiento = false }) {
     {!lectura && !id && session && <OrdenesAutorizadas session={session} />}
     {id && session && <div className="mx-auto max-w-4xl px-4 pb-8 md:px-8"><SurtidoPanel key={id} orderId={id} session={session} /></div>}
   </div>;
+}
+
+function iniciales(nombre = '') {
+  return nombre.split(/[\s·]+/).filter(Boolean).slice(0, 2).map((p) => p[0].toUpperCase()).join('');
 }
 
 // Direcciones anteriores (/captura/ordenes, /alta-local): llevan a /ordenes con la misma orden, consulta y ancla.
