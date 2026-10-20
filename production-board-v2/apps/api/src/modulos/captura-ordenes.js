@@ -45,6 +45,25 @@ export async function registrar({app,pool,config}){
   }
   return {items};
  });
+ // Pestaña «Borradores» de Órdenes de trabajo (David, 2026-10-19). R-163/DEC-CAP-79: un borrador es privado de quien lo
+ // capturó y no tiene folio, así que la lista es solo de la persona de la sesión, con paciente, dentista y fecha. Cada
+ // borrador trae el contexto activo de esa persona con el que se abre (el de su cliente o la recepción global); sin él,
+ // context_id es null y la pantalla lo muestra sin abrir.
+ read('/api/v1/captura/borradores',null,async(c,req,auth)=>{
+  const items=(await c.query(`SELECT o.id AS order_id,h.patient_reference,d.display_name AS dentist_name,cu.display_name AS customer_name,
+    o.created_at,oa.published_at IS NOT NULL AS published,ctx.id AS context_id,count(*) OVER()::int AS total
+   FROM orders o JOIN order_admin oa ON(oa.laboratory_id,oa.order_id)=(o.laboratory_id,o.id)
+   JOIN order_header_versions h ON(h.laboratory_id,h.order_id,h.header_revision)=(o.laboratory_id,o.id,o.header_revision)
+   JOIN customers cu ON(cu.laboratory_id,cu.id)=(o.laboratory_id,o.customer_id)
+   LEFT JOIN dentists d ON(d.laboratory_id,d.id)=(o.laboratory_id,h.requesting_dentist_id)
+   LEFT JOIN LATERAL(SELECT oc.id FROM order_contexts oc WHERE oc.laboratory_id=o.laboratory_id AND oc.user_id=$2 AND oc.active
+    AND(oc.customer_id=o.customer_id OR oc.kind='lab_staff' AND oc.customer_id IS NULL AND oc.capture_duty='reception')
+    ORDER BY oc.customer_id IS NULL,oc.id LIMIT 1) ctx ON true
+   WHERE o.laboratory_id=$1 AND o.capture_schema='captura-v1' AND o.captured_by=$2 AND o.submitted_at IS NULL
+    AND oa.review_status='borrador' AND oa.discarded_at IS NULL
+   ORDER BY o.created_at DESC,o.id LIMIT 200`,[config.labId,auth.user_id])).rows;
+  return {items:items.map(({total,...r})=>r),total:items[0]?.total??0};
+ });
  read('/api/v1/captura/referencias',null,async(c,req,auth)=>{
   const selected=contextId(req),resolved=await customerContext(c,auth,selected),ctx=resolved.context;
   if(!ctx?.permissions.some(p=>['orders.read','orders.create'].includes(p))||ctx.kind==='lab_staff'&&(ctx.capture_duty!=='reception'||!labScope(auth,'ordenes.crear')))throw new ApiError(403,'NO_AUTORIZADO');

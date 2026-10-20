@@ -1,5 +1,5 @@
 /* Rediseño del panel del odontograma (maqueta v4 aprobada por David, 2026-10-19): botones segmentados, píldoras de trabajo, chips de línea y colores por trabajo. */
-.captura-odontograma {--odo-borde:#dde1e6;--odo-texto:#17202a;--odo-suave:#5b6672;--odo-fondo:#f6f7f9;border:1px solid var(--odo-borde);border-radius:.75rem;padding:1rem;margin-block:1rem;color:var(--odo-texto);}
+.captura-odontograma {--odo-borde:#dde1e6;--odo-texto:#17202a;--odo-suave:#5b6672;--odo-fondo:#f7fbfb;border:1px solid var(--odo-borde);border-radius:.75rem;padding:1rem;margin-block:1rem;color:var(--odo-texto);}
 .captura-odontograma h2,.captura-odontograma h3,.captura-odontograma h4 {font-weight:600;margin-block:.5rem;}
 .captura-odontograma-cabecera {display:flex;align-items:center;justify-content:space-between;gap:.5rem;}
 .captura-odontograma-cabecera > h2 {margin:0;font-size:1.05rem;}
@@ -27,7 +27,7 @@
 .captura-seg {display:inline-flex;flex-wrap:wrap;border:1px solid #c9cfd6;border-radius:.5rem;overflow:hidden;background:#fff;}
 .captura-odontograma .captura-seg > button {margin:0;border:0;border-radius:0;border-inline-start:1px solid #c9cfd6;padding:.4rem .7rem;font-weight:500;color:#3d4752;}
 .captura-odontograma .captura-seg > button:first-child {border-inline-start:0;}
-.captura-odontograma .captura-seg > button[aria-pressed=true] {background:#17202a;color:#fff;font-weight:600;}
+.captura-odontograma .captura-seg > button[aria-pressed=true] {background:#0f6b78;color:#fff;font-weight:600;}
 .captura-acciones {display:flex;flex-wrap:wrap;gap:.4rem;}
 .captura-pildoras {display:flex;flex-wrap:wrap;gap:.4rem;}
 .captura-odontograma .captura-pildora {height:36px;margin:0;padding:0 12px;border-radius:999px;border:1.5px solid var(--color-trabajo);background:#fff;color:var(--color-trabajo);font-size:13px;font-weight:600;}
