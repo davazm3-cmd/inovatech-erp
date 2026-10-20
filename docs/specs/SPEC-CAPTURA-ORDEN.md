@@ -2593,7 +2593,7 @@ Rellenarlas sería inventar valores (R-05). Por eso, en cada tabla:
 | `catalog_item_versions` | `charge_unit`, `material_mode`, `restoration_kind`, `business_days`, `concept_class` y las demás de §5.5 | Quedan vacías; la versión se marca legado (`capture_contract` vacío) | Un CHECK las exige cuando `capture_contract` tiene valor. Un concepto cuya versión vigente es legado responde 409 `CONFIGURACION_PENDIENTE` al capturarse o cotizarse hasta que el laboratorio guarde una versión nueva con todo declarado |
 | `order_header_versions` | `dentition` | Vacía, también en las versiones nuevas de esas órdenes (036, 035), que copian el vacío; su odontograma sigue validándose con `dental-v1` | Obligatoria en toda orden creada con esta SPEC |
 | `work_versions` | `urgency_requested` | Vacía: **no** se deduce de `order_admin.priority`, que es otro dato (§5.9); el detalle muestra «sin dato» | Obligatoria |
-| `customer_segments` | `rounding_step`; alcance en `customer_segment_scopes` | Vacío y sin alcance | Un segmento sin paso o sin alcance responde 409 `CONFIGURACION_PENDIENTE` al cotizar con él, hasta que el laboratorio lo declare con `guardarSegmento` |
+| `customer_segments` | `rounding_step`; alcance en `customer_segment_scopes` | Vacío y sin alcance | Sin paso se redondea al centavo y sin alcance aplica a todo (decisión de David del 2026-10-19, R-96); antes respondía 409 `CONFIGURACION_PENDIENTE` |
 | `order_price_lines` (cotización `legado`) | `charge_unit`, `price_status`, `price_origin`, `work_line_key`, `list_unit_price`, `gross_amount` y las de descuento, ajuste y repetición | Vacías: la unidad de cobro no se puede deducir. `display_name` se copia del nombre de la versión del concepto que la fila ya cita | Obligatorias, salvo `kind = 'legado'` |
 | `order_events` | `portal_audience` | `ninguna` (§5.3) | Obligatoria, sin valor por defecto |
 | `order_reviews` | `reviewed_order_revision` | Vacía | Obligatoria (§5.3) |
@@ -4547,6 +4547,13 @@ El servicio se cobra según su unidad (R-88).
 - **Marca:** [O] · **Cumple:** C2.
 
 ##### R-96 · El segmento es una regla: porcentaje, alcance y redondeo
+
+- **Decisión de David del 2026-10-19 (prevalece sobre lo que sigue):** el laboratorio solo da descuento por segmento
+  (Premium y pronto pago) y no por dentista (R-107 queda apagado). Cada concepto tiene su precio de lista y el de cada
+  segmento, ya con el descuento, en la lista propia del segmento; sin precio ahí, o sin segmento, se cobra el de lista.
+  La pantalla de Segmentos ya no pide porcentaje (se guarda 0; uno anterior se avisa y queda en 0 al editarlo). Un
+  segmento sin alcance ni paso declarados aplica a todos los pares (tipo, clase) y redondea al centavo: darlo de alta en
+  Configuración basta y la cotización ya no responde 409 por eso.
 
 - Un segmento **debe** declarar tres cosas, sin valores por defecto:
   - el **porcentaje** de descuento sobre la lista (0 a 100);
