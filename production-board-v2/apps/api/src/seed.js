@@ -76,6 +76,9 @@ try {
   await seedModules(c,config);
  }
  await c.query('COMMIT');
+ // Tras la carga masiva, estadísticas frescas: sin ellas el planificador trata las tablas como vacías y consultas con
+ // muchas uniones (p. ej. la búsqueda de /produccion/eventos) llegaban al statement_timeout hasta que pasaba el autoanalyze.
+ await c.query('ANALYZE');
 } catch(e) {if(c) await c.query('ROLLBACK');throw e;} finally {c?.release();await pool.end();}
 }
 if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) await seed();
