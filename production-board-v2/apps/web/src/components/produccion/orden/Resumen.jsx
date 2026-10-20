@@ -197,8 +197,8 @@ const Resumen = ({ detalle: d, orden, onGoTab, onChanged, onEntregar }) => {
           <Lock className="mt-0.5 h-3.5 w-3.5 shrink-0" />
           <span>Las notas internas son privadas del laboratorio y no se exponen al dentista.</span>
         </div>
-        <Button variant="outline" size="sm" className="gap-1.5 bg-card" disabled title="Sin mensajería con el dentista en este entorno">
-          <MessageCircle className="h-4 w-4" /> Chat con el dentista (no disponible)
+        <Button variant="outline" size="sm" className="gap-1.5 bg-card" onClick={() => onGoTab?.('chat')}>
+          <MessageCircle className="h-4 w-4" /> Chat con el dentista
         </Button>
       </div>
     </div>

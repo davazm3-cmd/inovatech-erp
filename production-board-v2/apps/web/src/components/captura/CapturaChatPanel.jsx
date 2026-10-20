@@ -29,6 +29,16 @@ export default function CapturaChatPanel({orderId,contextId=null,cycle={},permis
   catch(e){if(request===seq.current){setThread(null);setError(describeError(e));}}
   finally{if(request===seq.current)setLoading(false);}
  },[orderId,contextId,allowed,privateDraft,enviarComando,path]);
+ // Contador antes de abrir: lectura pura que no marca leído. Si la orden no admite chat (por ejemplo, una orden
+ // anterior a la Captura de orden), el servidor la omite y el panel lo dice en lugar de ofrecer un hilo vacío.
+ const [pending,setPending]=useState(null);
+ useEffect(()=>{
+  if(!orderId||!allowed||privateDraft||initialThread)return;let alive=true;
+  api(`/captura/mensajes/no-leidos?order_ids=${encodeURIComponent(orderId)}`,{headers:contextId?{'X-Order-Context':contextId}:{}})
+   .then(v=>{if(alive)setPending(v.items?.[0]?{count:v.items[0].unread_count,available:true}:{count:0,available:false});})
+   .catch(()=>{if(alive)setPending(null);});
+  return()=>{alive=false;};
+ },[orderId,contextId,allowed,privateDraft,initialThread]);
  useEffect(()=>{setThread(initialThread);setText('');setError('');if(detailsRef.current?.open)load(0,true);return invalidate;},[load,initialThread,invalidate]);
  useEffect(()=>{if(!uncertain&&!busy)return;const warn=e=>{e.preventDefault();e.returnValue='';};window.addEventListener('beforeunload',warn);return()=>window.removeEventListener('beforeunload',warn);},[uncertain,busy]);
  const send=async()=>{
@@ -42,7 +52,9 @@ export default function CapturaChatPanel({orderId,contextId=null,cycle={},permis
  if(!orderId)return <section data-capture-id="captura.captura-chat-panel.pantalla-01" data-help-id="captura.chat" aria-label="Chat de la orden"><h2>Chat de la orden</h2><p>Guarde la orden para consultar su hilo.</p></section>;
  if(privateDraft)return <section data-capture-id="captura.captura-chat-panel.pantalla-02" data-help-id="captura.chat" aria-label="Chat de la orden"><h2>Chat de la orden</h2><p>El borrador privado todavía no admite mensajes.</p></section>;
  if(!allowed)return null;
- return <section data-capture-id="captura.captura-chat-panel.pantalla-03" data-help-id="captura.chat" aria-label="Chat de la orden"><details ref={detailsRef} onToggle={event=>{if(event.currentTarget.open)load(0,true);}}><summary>Abrir chat de la orden</summary><h2>Chat de la orden</h2><p>Mensajes entre la clínica o el dentista y el laboratorio. No se editan ni se borran.</p>
+ if(pending&&!pending.available)return <section data-capture-id="captura.captura-chat-panel.pantalla-04" data-help-id="captura.chat" aria-label="Chat de la orden"><h2>Chat de la orden</h2><p data-capture-id="captura.captura-chat-panel.mensaje-08" data-capture-kind="mensaje">Esta orden no tiene chat: se registró antes de la Captura de orden o ya no está disponible.</p></section>;
+ const unread=thread?Number(thread.unread_count):pending?.count??0;
+ return <section data-capture-id="captura.captura-chat-panel.pantalla-03" data-help-id="captura.chat" aria-label="Chat de la orden" className="captura-chat">{unread>0&&<p data-capture-id="captura.captura-chat-panel.mensaje-09" data-capture-kind="mensaje" style={{display:'inline-block',margin:'0 0 .5rem',padding:'.2rem .6rem',borderRadius:'999px',background:'#0f766e',color:'#fff',fontWeight:600,fontSize:'.8rem'}}>{unread===1?'Tiene 1 mensaje sin leer.':`Tiene ${unread} mensajes sin leer.`}</p>}<details ref={detailsRef} onToggle={event=>{if(event.currentTarget.open)load(0,true);}}><summary>Abrir chat de la orden</summary><h2>Chat de la orden</h2><p>Mensajes entre la clínica o el dentista y el laboratorio. No se editan ni se borran.</p>
   {loading&&<p data-capture-id="captura.captura-chat-panel.estado-01" role="status">Cargando mensajes…</p>}{error&&<p data-capture-id="captura.captura-chat-panel.error-01" role="alert">{error}</p>}
   {uncertain&&<div data-capture-id="captura.captura-chat-panel.estado-02" role="status"><p data-capture-id="captura.captura-chat-panel.mensaje-01" data-capture-kind="mensaje">Conserve este mensaje y reintente la misma acción; pudo quedar registrada.</p><button type="button" disabled={busy} onClick={send}>Comprobar la misma acción</button></div>}
   {thread&&<><p data-capture-id="captura.captura-chat-panel.mensaje-02" data-capture-kind="mensaje">{thread.unread_count} mensaje(s) sin leer por esta persona.</p><ol>{thread.items.map(m=><li data-capture-instance={m.id} key={m.id}><p data-capture-id="captura.captura-chat-panel.mensaje-03" data-capture-kind="mensaje"><strong>{m.author_name}</strong> · {m.author_role} · {m.side==='clinica'?'Clínica':'Laboratorio'} · <time dateTime={m.at}>{fecha(m.at)}</time></p>{m.work_id&&<small data-capture-id="captura.captura-chat-panel.mensaje-04" data-capture-kind="mensaje">Mensaje asociado a un trabajo de esta orden.</small>}<p data-capture-id="captura.captura-chat-panel.mensaje-05" data-capture-kind="mensaje" style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{m.body}</p></li>)}</ol>

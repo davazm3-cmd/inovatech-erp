@@ -79,6 +79,22 @@ export async function leerChat(c,config,auth,{orderId,contextId,after=0,limit=50
  const totals=(await c.query('SELECT coalesce(max(seq),0)::int AS last_seq,count(*) FILTER(WHERE seq>$3 AND author_id<>$4)::int AS unread_count FROM order_messages WHERE laboratory_id=$1 AND order_id=$2',[config.labId,orderId,last,auth.user_id])).rows[0];
  const page=items.slice(0,limit);return {items:page,last_read_seq:last,...totals,next_seq:items.length>limit?page.at(-1).seq:null,can_write:!a.order.cancelled_at&&!a.order.delivered_at};
 }
+// Conteo de no leídos por orden para las listas (lectura pura: nunca marca leído). Cada orden pasa por la misma
+// autorización del hilo; las que el actor no puede abrir (borrador privado, descartada, ajena o heredada sin captura)
+// se omiten sin revelar por qué.
+export async function contarNoLeidos(c,config,auth,{orderIds,contextId=null}){
+ const visibles=[];
+ for(const orderId of orderIds){
+  try{await autorizarChat(c,config,auth,{orderId,contextId});visibles.push(orderId);}
+  catch(e){if(e instanceof ApiError&&[403,404,409].includes(e.status))continue;throw e;}
+ }
+ if(!visibles.length)return {items:[]};
+ const rows=(await c.query(`SELECT m.order_id,count(*) FILTER(WHERE m.seq>coalesce(r.last_read_seq,0) AND m.author_id<>$3)::int AS unread_count,max(m.seq)::int AS last_seq
+  FROM order_messages m LEFT JOIN order_message_reads r ON(r.laboratory_id,r.order_id,r.user_id)=(m.laboratory_id,m.order_id,$3)
+  WHERE m.laboratory_id=$1 AND m.order_id=ANY($2::uuid[]) GROUP BY m.order_id`,[config.labId,visibles,auth.user_id])).rows;
+ const by=new Map(rows.map(r=>[r.order_id,r]));
+ return {items:visibles.map(id=>({order_id:id,unread_count:by.get(id)?.unread_count??0,last_seq:by.get(id)?.last_seq??0}))};
+}
 // Predicate de notices cerrado: se evalúa antes de contar/paginar/marcar. $1 lab, $2 user, $3 permisoslab.
 export const CHAT_NOTICE_VISIBLE_SQL=`(
  (n.kind<>'captura.mensaje_laboratorio' OR 'ordenes.leer'=ANY($3::text[]))

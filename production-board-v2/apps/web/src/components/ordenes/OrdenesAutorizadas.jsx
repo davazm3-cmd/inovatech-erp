@@ -31,6 +31,7 @@ export default function OrdenesAutorizadas({ session }) {
   const targetCustomerId = selectedContext?.customer?.id ?? (selectedContext?.kind === 'lab_staff' && selectedContext.capture_all_customers === true ? clienteCorregir : null);
   const [queryInput, setQueryInput] = useState(''), [query, setQuery] = useState(''), [orderView, setOrderView] = useState('activa');
   const [orders, setOrders] = useState([]), [nextCursor, setNextCursor] = useState(null);
+  const [chatPendiente, setChatPendiente] = useState(() => new Map());
   const [detail, setDetail] = useState(null), [detailKey, setDetailKey] = useState('');
   const [catalog, setCatalog] = useState([]), [solicitantes, setSolicitantes] = useState([]);
   const [loadingData, setLoadingData] = useState(false), [busy, setBusy] = useState(false);
@@ -92,6 +93,16 @@ export default function OrdenesAutorizadas({ session }) {
     catch (e) { setError(e.message); } finally { setBusy(false); }
   }
 
+  // Mensajes del laboratorio sin leer en el chat de cada orden listada. La consulta no marca nada como leído.
+  const idsVisibles = orders.slice(0, 100).map((o) => o.order_id).join(',');
+  useEffect(() => {
+    if (!idsVisibles || !contextId) { setChatPendiente(new Map()); return undefined; }
+    let active = true;
+    api(`/captura/mensajes/no-leidos?order_ids=${idsVisibles}`, { headers: { 'X-Order-Context': contextId } })
+      .then((v) => { if (active) setChatPendiente(new Map((v.items ?? []).filter((i) => i.unread_count > 0).map((i) => [i.order_id, i.unread_count]))); })
+      .catch(() => { if (active) setChatPendiente(new Map()); });
+    return () => { active = false; };
+  }, [idsVisibles, contextId]);
   return <div className="mx-auto max-w-4xl space-y-6 p-4 md:p-8">
     {error && <p role="alert" className="rounded-md border border-red-300 p-3 text-red-700">{error}</p>}
     <label className="block">Cliente y contexto autorizado<select className={control} aria-label="Cliente y contexto autorizado" value={contextId} disabled={busy} onChange={(event) => {
@@ -138,7 +149,7 @@ export default function OrdenesAutorizadas({ session }) {
       {orders.length > 0 && <div className="overflow-x-auto"><table className="w-full text-sm">
         <thead><tr className="border-b text-left"><th className="py-2 pr-3">Folio</th><th className="py-2 pr-3">Paciente</th><th className="py-2 pr-3">Dentista</th><th className="py-2 pr-3">Enviada</th><th className="py-2">Estado</th></tr></thead>
         <tbody>{orders.map((order) => <tr className="border-b" key={order.order_id}>
-          <td className="py-2 pr-3 whitespace-nowrap">{order.folio || 'Sin folio'}</td>
+          <td className="py-2 pr-3 whitespace-nowrap">{order.folio || 'Sin folio'}{chatPendiente.get(order.order_id) ? <Link className="ml-1.5 rounded-full bg-teal-600 px-1.5 py-0.5 text-[10px] font-semibold text-white no-underline" to={`/ordenes/${order.order_id}${contextId ? `?context=${contextId}` : ''}`} title="Mensajes sin leer en el chat de la orden: abrir en Captura de orden" data-testid="orden-chat-pendiente">{chatPendiente.get(order.order_id)} sin leer</Link> : null}</td>
           <td className="py-2 pr-3"><Link className="underline" to={`/ordenes/orders/${order.order_id}${contextId ? `?context=${contextId}` : ''}`}>{order.header.patient_reference}</Link></td>
           <td className="py-2 pr-3">{order.dentist_name || '—'}</td>
           <td className="py-2 pr-3 whitespace-nowrap">{order.submitted_at ? fechaCorta.format(new Date(order.submitted_at)) : 'Sin enviar'}</td>

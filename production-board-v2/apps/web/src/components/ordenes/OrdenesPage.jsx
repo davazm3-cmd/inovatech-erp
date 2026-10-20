@@ -28,6 +28,7 @@ import {
   Maximize2,
   Hourglass,
   Columns3,
+  MessageCircle,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -221,6 +222,16 @@ const OrdenesPage = ({ orders, summaryFilter, onClearSummaryFilter, onOpenProduc
   // Borradores propios: consulta aparte, siempre cargada para el contador de su pestaña.
   const borradores = useApiQuery('/captura/borradores');
   const counts = {...(pagina.data?.counts || {all: 0}), borradores: borradores.data?.total ?? 0};
+  // Mensajes del chat de la orden sin leer por esta persona, solo para las órdenes de la página visible. La consulta no
+  // marca nada como leído; el servidor omite las órdenes sin chat (anteriores a la Captura de orden) o fuera de alcance.
+  const idsVisibles = lista.slice(0, 100).map((o) => o.id).join(',');
+  const noLeidos = useApiQuery(idsVisibles ? `/captura/mensajes/no-leidos?order_ids=${idsVisibles}` : null);
+  const chatPendiente = useMemo(() => new Map((noLeidos.data?.items ?? []).filter((i) => i.unread_count > 0).map((i) => [i.order_id, i.unread_count])), [noLeidos.data]);
+  const marcaChat = (id) => chatPendiente.get(id) ? (
+    <span className="inline-flex items-center gap-0.5 rounded-full bg-teal-600 px-1.5 py-0.5 text-[10px] font-semibold text-white" title={`${chatPendiente.get(id)} mensaje(s) sin leer en el chat`} data-testid="orden-chat-pendiente">
+      <MessageCircle className="h-3 w-3" />{chatPendiente.get(id)}
+    </span>
+  ) : null;
   const filtered = lista;
 
   // Estado de materiales por orden (reservas reales de la demanda congelada). AUD-131: la lista no lo calcula para una orden
@@ -807,7 +818,7 @@ const OrdenesPage = ({ orders, summaryFilter, onClearSummaryFilter, onOpenProduc
                             className="cursor-pointer text-xs"
                             onClick={() => setSelectedId(o.id)}
                           >
-                            <TableCell className={col('folio', 'font-mono font-semibold')}>{o.code}</TableCell>
+                            <TableCell className={col('folio', 'font-mono font-semibold')}><span className="inline-flex items-center gap-1.5">{o.code}{marcaChat(o.id)}</span></TableCell>
                             <TableCell className={col('paciente')}>
                               <div className="flex items-center gap-1.5">
                                 <span className={cn('h-1.5 w-1.5 shrink-0 rounded-full', pr.dot)} title={`Prioridad ${pr.label}`} />
@@ -896,6 +907,7 @@ const OrdenesPage = ({ orders, summaryFilter, onClearSummaryFilter, onOpenProduc
                         <div className="flex items-center gap-1.5">
                           <span className={cn('h-2 w-2 shrink-0 rounded-full', pr.dot)} title={`Prioridad ${pr.label}`} />
                           <span className="font-mono text-xs font-semibold">{o.code}</span>
+                          {marcaChat(o.id)}
                           <SpecialtyBadge category={o.category} />
                         </div>
                         {/* Menú de tres puntos — acciones secundarias */}
