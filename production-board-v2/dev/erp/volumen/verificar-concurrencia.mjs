@@ -7,7 +7,9 @@ import {writeFileSync,openSync,closeSync,existsSync} from 'node:fs';
 import {readFileSync,readdirSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
 import {join,relative} from 'node:path';
-import {owner,config,sesion,USERS,capturarOrden} from '../../../apps/api/test-erp/helpers.js';
+import {monitorEventLoopDelay} from 'node:perf_hooks';
+import {owner,config,sesion,USERS,capturarOrden,ALMACEN_PRINCIPAL} from '../../../apps/api/test-erp/helpers.js';
+import {digest} from '../../../apps/api/src/security.js';
 import {exigirBaseDePrueba} from './comun.mjs';
 import pg from 'pg';
 import {ejecutarCadenciaEscrituras} from './cadencia-escrituras.mjs';
@@ -20,6 +22,8 @@ import {fallosMemoriaApi} from './memoria-api.mjs';
 import {resumirOleadas} from './oleadas.mjs';
 import {evaluarSoloProduccion} from './aceptacion-solo-produccion.mjs';
 import {createDispatcher} from '../../../apps/api/src/dispatcher.js';
+import {HORARIO_COPIA,RUTAS_SONDEO,INTERVALO_SONDEO_MS,ROL_ESCRITURA,crearEscritorUsoReal,densidadFrontera,ejecutarPlanAbierto,leerHorario,planEscrituras} from './uso-real.mjs';
+import {evaluarUsoReal} from './aceptacion-uso-real.mjs';
 const arg=(key,def)=>{const i=process.argv.indexOf(key);return i<0?def:process.argv[i+1];};
 const output=arg('--resultado',null),mode=arg('--modo','finanzas'),rounds=Number(arg('--rondas','3'));
 const duration=Number(arg('--segundos','0')),think=Number(arg('--pausa-ms','1000'));
@@ -51,6 +55,17 @@ if(cadenciaFija&&!jornada&&(mode!=='mixto'||duration<6000||duration>7200||think!
 if(cadenciaFija&&(existsSync(output)||existsSync(output+'.checkpoint.json')||existsSync(output+'.api.log')))
   throw Error('Cadencia fija requiere --resultado nuevo; no se sobrescribe evidencia anterior');
 if(process.argv.includes('--primero-corte-produccion')&&!process.argv.includes('--primera-fria'))throw Error('Primer corte requiere primera ronda fría');
+// Prueba de uso real (docs/ERP-P7-USO-REAL-PLAN.md): escritor al ritmo de los datos de ejemplo y lectores como el navegador,
+// sin rondas previas (la API arranca fría, como en la mañana) y con la autorización de las capacidades de cada sesión.
+const usoReal=process.argv.includes('--uso-real');
+if(usoReal&&(mode!=='mixto'||cadenciaFija||soloRutas||process.argv.includes('--escrituras')||!process.argv.includes('--primera-fria')
+  ||think!==INTERVALO_SONDEO_MS||duration<600||duration>36000))
+  throw Error('--uso-real requiere --modo mixto, --primera-fria, --pausa-ms 60000 y 600–36 000 s, sin --escrituras, cadencia fija, jornada ni --solo-rutas');
+// Horario de la copia: 8-16 tal como se generó, u 8-20 si reanclar.mjs --horario 8-20 la estiró antes (plan §2).
+const horarioArg=process.argv.includes('--horario')?process.argv[process.argv.indexOf('--horario')+1]:null;
+if(horarioArg!==null&&!usoReal)throw Error('--horario solo con --uso-real');
+const horario=horarioArg===null?HORARIO_COPIA:leerHorario(horarioArg);
+if(usoReal&&existsSync(output))throw Error('Uso real requiere --resultado nuevo; no se sobrescribe evidencia anterior');
 await exigirBaseDePrueba(owner,config.db.database);
 const estadoProyecciones=async()=> (await owner.query(`SELECT health_material_valid($1) AS material,
   health_custody_valid($1) AS custodia,health_production_valid($1) AS produccion,
@@ -87,7 +102,7 @@ Object.assign(report.fuentes,Object.fromEntries(files(shared).map(p=>['shared/'+
 const web=fileURLToPath(new URL('../../../apps/web/src/',import.meta.url));
 Object.assign(report.fuentes,Object.fromEntries(files(web).map(p=>['web/'+relative(web,p),createHash('sha256').update(readFileSync(p)).digest('hex')])));
 if(process.argv.includes('--preparar-cola')){
-  const runtime=new pg.Pool(config.db),errores=[],dispatcher=createDispatcher(runtime,config,{onError:e=>errores.push(e.code??e.message)});
+  const runtime=new pg.Pool(config.db),errores=[],dispatcher=createDispatcher(runtime,config,{onError:e=>errores.push(e.code??e.message)});runtime.on('error',e=>errores.push(e.code??e.message));
   const start=performance.now(),totales={events:0,published:0,failed:0,quarantined:0};
   try{for(let i=0;i<1000;i++){const s=await dispatcher.tick();for(const k of Object.keys(totales))totales[k]+=s[k];
     if(s.failed||s.quarantined||errores.length)throw Error('La preparación del outbox produjo errores');
@@ -131,6 +146,9 @@ let base;
 let timerDb,timerDocker,timerCheckpoint,probeDb=Promise.resolve(),probeDocker=Promise.resolve(),busyDb=false,busyDocker=false;
 let jornadaEstado=null,cadenciaEstado=null,checkpointPendiente=Promise.resolve(),inicioSostenida=null;
 report.recursos_db=[];report.recursos_docker=[];report.errores_medicion=[];
+// Un cliente inactivo cortado por Postgres (p. ej. reinicio tras OOM) emite 'error' en el pool: sin oyente tumbaba el arnés
+// y se perdía la hora completa (ur_pesado_1016_mac). Se registra; las consultas siguientes fallan y quedan en el informe.
+owner.on('error',e=>report.errores_medicion.push('pool owner: '+e.message));
 // Diez horas a 100 ms producirían 360 000 consultas de observación y distorsionarían la carga.
 report.intervalos_recursos_ms={db:duration>300?5000:100,docker:duration>300?10000:1000};
 let enVuelo=0;
@@ -162,6 +180,64 @@ if(soloProduccion){const produccion=resources.filter(r=>r.path.startsWith('/api/
   recursosHorarios.length=0;recursosHorarios.push(...resources.flatMap(resource=>resource.page?[resource,{path:resource.page,budget:2000}]:[resource]));}
 const presupuestos=Object.fromEntries(recursosHorarios.map(r=>[r.path,r.budget]));
 const p95=xs=>[...xs].sort((a,b)=>a-b)[Math.ceil(xs.length*.95)-1];
+// Fase de uso real (plan §3, sprint 0): las 20 personas tienen el ERP abierto y visible; cada una sondea el Dashboard y
+// los avisos cada 60 s sin esperar al sondeo anterior (como setInterval del navegador) y, medio minuto después, lee una ruta
+// de navegación con la rotación de la prueba mixta. Las escrituras siguen el plan abierto por tipo (uso-real.mjs).
+async function faseUsoReal(allowed,capacidades){
+  const zona=config.laboratoryTimezone,duracionMs=duration*1000;
+  // Las sesiones sintéticas vencen a la hora: se extienden a la fase completa (la inactividad no pasa de 30 min).
+  const extender=tokens=>owner.query('UPDATE sessions SET expires_at=now()+make_interval(secs=>$3) WHERE laboratory_id=$1 AND token_hash=ANY($2::text[])',
+    [config.labId,tokens.map(digest),duration+3600]);
+  await extender(people.map(p=>p.s.token));
+  const escritor=crearEscritorUsoReal({db:owner,labId:config.labId,zona,almacenPrincipal:ALMACEN_PRINCIPAL,call,capturar:capturarOrden,
+    crearSesion:async rol=>{const s=await sesion(rol);await extender([s.token]);return s;}});
+  const ur=report.uso_real={plan:'docs/ERP-P7-USO-REAL-PLAN.md',supuesto:'PRO-29 sin contestar: ritmo y mezcla de los datos de ejemplo (plan §2)',
+    zona,horario,roles_escritura:ROL_ESCRITURA,rutas_sondeo:RUTAS_SONDEO,
+    presupuestos:{...presupuestos,...Object.fromEntries(RUTAS_SONDEO.map(r=>[r.ruta,r.budget]))}};
+  ur.preparacion=await escritor.preparar();
+  ur.guarda=await densidadFrontera(owner,{labId:config.labId,zona,horas:duration/3600,horario});
+  report.horizonte_unidades=(await owner.query('SELECT coalesce(max(transaction_id)::text,\'0\') AS xid FROM unit_changes WHERE laboratory_id=$1',[config.labId])).rows[0].xid;
+  await pedir('reset-cache');await pedir('reset-sql');
+  const f={muestras:[],navegacion:[],sondeos:[],resultados:[],eventos_escritura:[],minutos_api:[],lag_arnes:[]};
+  const snapshot=async minuto=>{try{const s=await pedir('stats-compact');f.minutos_api.push({minuto,offset_ms:performance.now()-start,cache:s.cache,
+      refrescador:s.refrescador,refrescador_lecturas:s.refrescador_lecturas,versiones_tablero:s.versiones_tablero,
+      rss_ventana_max_bytes:s.rss_ventana_max_bytes,cola_max:s.cola_max});}
+    catch(e){report.errores_medicion.push(`contadores minuto ${minuto}: ${e.message}`);f.minutos_api.push({minuto,error:e.message});}};
+  const lag=monitorEventLoopDelay({resolution:10});
+  let start=performance.now();await snapshot(0);
+  start=performance.now();const deadline=start+duracionMs;inicioSostenida=start;lag.enable();
+  ur.inicio_epoch=new Date(performance.timeOrigin+start).toISOString();
+  f.plan=planEscrituras({epochInicio:performance.timeOrigin+start,duracionMs,zona,horario});
+  ur.fase=f;
+  const registrar=(p,index,origen,ruta,r)=>f.muestras.push({ruta,origen,perfil:p.profile,actor:index,status:r.status,ms:r.ms,bytes:r.bytes,
+    error:r.error,inicio_ms:r.startedAt-start,fin_ms:r.endedAt-start});
+  const navegar=async(p,index,slot)=>{const rs=allowed.get(p.profile),resource=rs[(index+slot)%rs.length];
+    const r=await call(p.s,resource.path,resource.body);registrar(p,index,'navegacion',resource.path,r);
+    if(resource.page&&r.status===201){const page=await call(p.s,`${resource.page}?consulta_id=${r.body.consulta_id}&limit=50`);
+      registrar(p,index,'navegacion',resource.page,page);}};
+  const sondear=async(p,index)=>{const grants=capacidades.get(p.profile)??[];
+    await Promise.all(RUTAS_SONDEO.filter(x=>!x.permisos||x.permisos.some(g=>grants.includes(g)))
+      .map(async x=>registrar(p,index,'sondeo',x.ruta,await call(p.s,x.path))));};
+  const tareas=people.flatMap((p,index)=>{const fase=index*3000;
+    if(!allowed.get(p.profile)?.length){report.fallos.push(`Uso real sin rutas autorizadas: ${p.profile}`);return [];}
+    return [(async()=>{const pendientes=[];
+      for(let turno=0;start+fase+turno*INTERVALO_SONDEO_MS<deadline;turno++){const programado=start+fase+turno*INTERVALO_SONDEO_MS;
+        await esperarHasta(programado);f.sondeos.push({actor:index,turno,atraso_ms:Math.max(0,performance.now()-programado)});
+        pendientes.push(sondear(p,index));}
+      await Promise.all(pendientes);})(),
+    ejecutarCadenciaFija({inicio:start+fase+INTERVALO_SONDEO_MS/2,deadline,intervaloMs:INTERVALO_SONDEO_MS,atrasoMaxMs:5_000,
+      ejecutar:slot=>navegar(p,index,slot),evento:e=>f.navegacion.push({actor:index,...e})})];});
+  tareas.push(ejecutarPlanAbierto({inicio:start,turnos:f.plan,evento:e=>f.eventos_escritura.push(e),lanzar:async turno=>{const t=performance.now();let r;
+    // call() no lanza (la API fallida vuelve con estado 0): una excepción aquí es del arnés y se registra como tal.
+    try{r=await escritor.ejecutar(turno.clase);}catch(e){r={estado:'excepcion',http:null,codigo:String(e?.message??e).slice(0,160),paso:turno.clase,conflictos:0};}
+    f.resultados.push({...turno,...r,inicio_ms:t-start,fin_ms:performance.now()-start,ms:performance.now()-t});}})
+    .then(x=>{ur.escritor=x;}));
+  tareas.push((async()=>{for(let minuto=1;start+minuto*60_000<=deadline;minuto++){await esperarHasta(start+minuto*60_000);
+    f.lag_arnes.push({minuto,p99_ms:lag.percentile(99)/1e6,max_ms:lag.max/1e6});lag.reset();await snapshot(minuto);}})());
+  await Promise.all(tareas);lag.disable();
+  ur.ms=performance.now()-start;ur.sesiones_escritura=escritor.sesionesCreadas();
+  console.log(JSON.stringify({uso_real:{escrituras:f.resultados.filter(r=>r.estado==='ok').length,previstas:f.plan.length,muestras:f.muestras.length}}));
+}
 try{
   report.arranque=await message('ready');base=report.arranque.url;
   timerDb=setInterval(()=>{if(busyDb)return;busyDb=true;
@@ -180,11 +256,11 @@ try{
   },report.intervalos_recursos_ms.docker);
   // Regla de arranque: 10 s (David, 2026-10-15; antes 8 s).
   if(report.arranque.arranque_ms>10000)report.fallos.push('Arranque >10 s');
-  const allowed=new Map(),hashes=new Map();
+  const allowed=new Map(),hashes=new Map(),capacidades=new Map();
   for(const profile of profiles){const s=people.find(p=>p.profile===profile).s,items=[];
     if(process.argv.includes('--primera-fria')){
       const identity=await call(s,'/api/v1/session');if(identity.status!==200)throw Error('No se pudo leer la autorización del perfil');
-      const grants=identity.body.lab_capabilities;
+      const grants=identity.body.lab_capabilities;capacidades.set(profile,grants);
       for(const resource of resources){const permission=resource.path.includes('/inteligencia/')?['inteligencia.leer']:
         resource.path.includes('/finanzas/')?['finanzas.leer']:resource.path.includes('/inventario/')?['inventario.leer']:
         resource.path.includes('/produccion/')?['produccion.leer','ordenes.leer']:['ordenes.leer'];
@@ -199,7 +275,7 @@ try{
       }else if(r.status!==403)report.fallos.push(`Sondeo ${profile} ${resource.path}: ${r.status}`);
     }allowed.set(profile,items);
   }
-  for(let round=0;round<rounds;round++){
+  for(let round=0;round<(usoReal?0:rounds);round++){
     const samples=[];
     await Promise.all(people.map(async p=>{for(const resource of ordenarRecursosRonda(allowed.get(p.profile),round,process.argv.includes('--primero-corte-produccion'))){
       const r=await call(p.s,resource.path,resource.body);samples.push({ruta:resource.path,perfil:p.profile,status:r.status,ms:r.ms,bytes:r.bytes,error:r.error});
@@ -215,7 +291,8 @@ try{
       if(metrics.p95_ms>budget)report.fallos.push(`Ronda ${round+1}: ${path} p95 >${budget}`);return [path,metrics];}));
     report.rondas.push({numero:round+1,recursos:grouped,muestras:samples});console.log(JSON.stringify({ronda:round+1,recursos:grouped}));
   }
-  if(duration){
+  if(duration&&usoReal)await faseUsoReal(allowed,capacidades);
+  if(duration&&!usoReal){
     const writer=await sesion('recepcion'),admin=await sesion('admin'),tecnico=await sesion('tecnico'),http={post:(s,path,body,opts)=>call(s,path,body,opts)};
     // Escritura con UP: avances sobre UP elegibles (en flujo, fuera de Calidad, con nodo siguiente), una por ciclo.
     const unidadesParaAvanzar=escrituraUp?(await owner.query(`SELECT pu.id FROM production_units pu
@@ -489,7 +566,8 @@ try{
   const atribuibles=noExentas.reduce((n,o)=>n+o.n,0),planificador=noExentas.filter(o=>o.sistema).reduce((n,o)=>n+o.n,0);
   report.marcas_atribucion={comandos_no_exentos:atribuibles-planificador,planificador,comandos_rechazados:noExentas.filter(o=>o.status==='rejected').reduce((n,o)=>n+o.n,0),
     sin_comando:Math.max(0,report.marcas_durante-atribuibles),nota:'sin_comando = marcas de outbox, notificaciones u otras transacciones sin fila en operations; planificador = tareas con actor del sistema'};
-  for(const table of ['business_events','event_deliveries','notifications','operations','scheduler_runs','read_queries','read_query_items','production_board_versions','read_versions','read_version_items','users','stock_reservations','health_material_facts']){
+  // En uso real hay miles de marcas: la causa sale de las reconstrucciones por motivo (report.uso_real).
+  if(!usoReal)for(const table of ['business_events','event_deliveries','notifications','operations','scheduler_runs','read_queries','read_query_items','production_board_versions','read_versions','read_version_items','users','stock_reservations','health_material_facts']){
     const rows=(await owner.query(`SELECT xmin::text AS xid,count(*)::int AS filas FROM ${table} WHERE laboratory_id=$1 AND xmin::text=ANY($2::text[]) GROUP BY xmin::text`,[config.labId,marks])).rows;
     if(rows.length)report.causas_marcas.push({tabla:table,transacciones:rows});
   }
@@ -507,6 +585,14 @@ finally{
     oleadas:report.sostenida?.oleadas,valles:report.valles,api:report.api,recursosDb:report.recursos_db,recursosDocker:report.recursos_docker,
     erroresMedicion:report.errores_medicion,cadencia:report.cadencia_produccion}));
   if(jornada)report.fallos.push(...fallosMemoriaApi(report.api,'Jornada: '));
+  if(usoReal&&report.uso_real?.fase){const f=report.uso_real.fase;
+    const v=evaluarUsoReal({duracionMs:duration*1000,epochInicio:Date.parse(report.uso_real.inicio_epoch),zona:report.uso_real.zona,
+      muestras:f.muestras,presupuestos:report.uso_real.presupuestos,plan:f.plan,resultados:f.resultados,eventosEscritura:f.eventos_escritura,
+      navegacion:f.navegacion,minutosApi:f.minutos_api,lagArnes:f.lag_arnes,guarda:report.uso_real.guarda,api:report.api,linux:Boolean(imagenContenedor),horario:report.uso_real.horario});
+    Object.assign(report.uso_real,{validez:v.validez,meta:v.meta,valida:v.validez.length===0,cumple_meta:v.validez.length===0&&v.meta.length===0,resumen:v.resumen});
+    report.fallos.push(...v.validez,...v.meta);}
+  if(usoReal&&!report.uso_real?.fase){report.uso_real={...report.uso_real,valida:false,cumple_meta:false,validez:['Uso real: la fase sostenida no llegó a correr']};
+    report.fallos.push(...report.uso_real.validez);}
   if(cadenciaFija&&!jornada)report.fallos.push(...evaluarRecursosCadenciaFija({
     duracionSegundos:duration,api:report.api,recursosDb:report.recursos_db,
     recursosDocker:report.recursos_docker,erroresMedicion:report.errores_medicion}));

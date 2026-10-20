@@ -14,7 +14,7 @@ test('traza activada emite solo fases y métricas sin datos de negocio',()=>{
   trace.mark('calcular_tablero');trace.mark('filtrar_ordenar');trace.finish();trace.finish();
   assert.equal(lines.length,1);
   const record=JSON.parse(lines[0]);
-  assert.deepEqual(Object.keys(record),['event','route','scope','ms','cpu_user_us','cpu_system_us','memory_before','memory_after','phases']);
+  assert.deepEqual(Object.keys(record),['event','route','scope','momento','ms','cpu_user_us','cpu_system_us','memory_before','memory_after','phases']);
   assert.equal(record.event,'p7_phase_trace');assert.equal(record.route,'production_cut');
   assert.equal(record.scope,'handler_elapsed_process_resources');
   assert.deepEqual(Object.keys(record.phases),['calcular_tablero','filtrar_ordenar']);
