@@ -4,9 +4,8 @@ Fecha: 2026-10-16
 
 ## Recomendaciones de la sesión (2026-10-16)
 Son recomendaciones, no decisiones. Si las acepta, basta responder «de acuerdo con D-CAP-NN».
-- **D-CAP-79 (demanda de material al editar una aceptada):** guarda 409 hasta el adaptador de Inventarios, con el mismo
-  patrón que el retiro de trabajos con reservas (`RETIRO_INVENTARIO_REQUIERE_ADAPTADOR`). Evita que la demanda quede vieja
-  sin aviso; no cumple aún R-178 («la vuelve a emitir»), que queda para el adaptador.
+- **D-CAP-79 (demanda de material al editar una aceptada):** recomendación superada. David decidió el 2026-10-21 usar el
+  mismo mecanismo que la corrección heredada (ver la tarjeta).
 - **D-CAP-69 (referencia a la original):** junto al folio en «Estado de la orden», con la misma etiqueta del desglose.
 - **D-CAP-75 (`MesialConnector`):** dejarlo externo hasta el puente posterior real (DEC-CAP-59); no construir la regla antes.
 - **Rótulos que la SPEC no da (botones, marcas):** conservar los actuales salvo que prefiera otra redacción; ninguno cambia
@@ -47,7 +46,7 @@ Cómo usarlo: la tabla resume todo; cada tarjeta dice primero qué hace hoy el s
 | D-CAP-29 | Reglas de negocio | CA-076 (R-76) | Pieza adicional y reparto de ganchos incluidos |
 | D-CAP-30 | Reglas de negocio | CA-079 (R-79) | Aviso unilateral de removible: 409 de §5.12 o «sin valor no avisa» |
 | D-CAP-31 | Reglas de negocio | CA-078 (R-78) | Sobredentadura y unidad de cobro del aditamento |
-| D-CAP-32 | Reglas de negocio | CA-080 (R-80) | Fórmula por línea en la guarda y el removible |
+| D-CAP-32 | Reglas de negocio | CA-080 (R-80) | Fórmula por línea en la guarda y el removible · **resuelta 2026-10-21** |
 | D-CAP-33 | Reglas de negocio | CA-084 (R-84) | Guarda: concepto con una sola cobertura |
 | D-CAP-34 | Reglas de negocio | CA-049 (R-49) | «Quitar una estructura» en Captura |
 | D-CAP-35 | Reglas de negocio | CA-040 | Botón «Todos» en dentición mixta sin dientes elegidos |
@@ -68,16 +67,16 @@ Cómo usarlo: la tabla resume todo; cada tarjeta dice primero qué hace hoy el s
 | D-CAP-50 | Reglas de negocio | CA-168 a CA-171 | DUPLICADO y compromisos en la lista de faltantes |
 | D-CAP-51 | Reglas de negocio | CA-159 a CA-163 | Consulta de operación para el alta |
 | D-CAP-52 | Reglas de negocio | CA-104 (R-104), CA-215 | Descuentos y ajustes fuera de la historia |
-| D-CAP-53 | Reglas de negocio | CA-104 (R-104) | Columnas de ajuste y DESCUENTO_DOBLE |
+| D-CAP-53 | Reglas de negocio | CA-104 (R-104) | Columnas de ajuste y DESCUENTO_DOBLE · **resuelta 2026-10-21** |
 | D-CAP-54 | Reglas de negocio | CA-103 (R-103) | V-081 (precio cero sin declarar) inalcanzable desde el catálogo |
 | D-CAP-55 | Reglas de negocio | CA-123, CA-126, CA-127, CA-234 | Recepción automática del pedido solo digital |
 | D-CAP-56 | Reglas de negocio | CA-127 | V-330 solo en ajustes-administrativos |
 | D-CAP-57 | Reglas de negocio | CA-130 (R-130) | Urgencia: si fijar el porcentaje recotiza |
 | D-CAP-58 | Reglas de negocio | CA-123, CA-237 | Vacíos de la fecha compromiso |
 | D-CAP-59 | Reglas de negocio | CA-237 (§5.3) | Respuesta de un solo trabajo como fila de trabajo |
-| D-CAP-60 | Reglas de negocio | CA-187 (R-187) | Editar un presupuesto publicado |
-| D-CAP-61 | Reglas de negocio | CA-185, CA-187 | Fecha en orden cerrada y cotizar una entregada sin ORDEN_CERRADA |
-| D-CAP-62 | Reglas de negocio | CA-187, CA-175 (R-175) | Qué es «instrucción común» y fecha compromiso en una orden terminada |
+| D-CAP-60 | Reglas de negocio | CA-187 (R-187) | Editar un presupuesto publicado · **resuelta 2026-10-21** |
+| D-CAP-61 | Reglas de negocio | CA-185, CA-187 | Fecha en orden cerrada y cotizar una entregada sin ORDEN_CERRADA · **fecha en terminada resuelta 2026-10-21; queda cotizar una entregada** |
+| D-CAP-62 | Reglas de negocio | CA-187, CA-175 (R-175) | Qué es «instrucción común» y fecha compromiso en una orden terminada · **resuelta 2026-10-21** |
 | D-CAP-63 | Reglas de negocio | CA-187 (R-187) | Lista de acciones permitidas en cada orden |
 | D-CAP-64 | Reglas de negocio | CA-186/187 | Orden de validaciones con portal sin confirmar |
 | D-CAP-65 | Reglas de negocio | CA-220 (R-220) | Motivo de configuración con límite V-034 |
@@ -87,14 +86,14 @@ Cómo usarlo: la tabla resume todo; cada tarjeta dice primero qué hace hoy el s
 | D-CAP-69 | Repetición y Calidad | CA-204, R-202 | Dónde se ve la referencia a la orden original |
 | D-CAP-70 | Repetición y Calidad | CA-205 (R-205) | Métrica de repeticiones en Calidad |
 | D-CAP-71 | Repetición y Calidad | CA-205 | V-287 del portal |
-| D-CAP-72 | Cancelación | CA-186 (R-186), AUD-13 | Cancelar una orden entregada: ORDEN_ENTREGADA o TRANSICION_INVALIDA |
+| D-CAP-72 | Cancelación | CA-186 (R-186), AUD-13 | Cancelar una orden entregada: ORDEN_ENTREGADA o TRANSICION_INVALIDA · **resuelta 2026-10-21** |
 | D-CAP-73 | Cancelación | CA-194 (R-194), D28 | Descancelar con pago aplicado |
 | D-CAP-74 | exocad | CA-155 (R-155) | Dientes temporales mezclados en la exportación |
 | D-CAP-75 | exocad | CA-154 (R-154) | MesialConnector verdadero en los tres conectores |
 | D-CAP-76 | exocad | CA-157 (R-157) | Dónde se registra la evidencia de las dos pruebas con el laboratorio piloto |
 | D-CAP-77 | exocad | CA-151 (R-151) | `WorkParams` vacío u omitido |
 | D-CAP-78 | exocad | CA-150, CA-151 | Nombres del modelo de exportación |
-| D-CAP-79 | Inventarios y producción | CA-178 (R-178) | Reemisión de la demanda de material al editar una orden aceptada |
+| D-CAP-79 | Inventarios y producción | CA-178 (R-178) | Reemisión de la demanda de material al editar una orden aceptada · **resuelta 2026-10-21** |
 | D-CAP-80 | Inventarios y producción | CA-178 (R-178) | `POST /orders` heredado emite `orden_enviada` al crear |
 | D-CAP-81 | Portal y avisos | CA-026 (R-26) | Bloqueo del laboratorio por políticas del portal (V-304 [L]) |
 | D-CAP-82 | Portal y avisos | CA-023 (R-23) | Selector de solicitantes para el administrador de clínica |
@@ -102,7 +101,7 @@ Cómo usarlo: la tabla resume todo; cada tarjeta dice primero qué hace hoy el s
 | D-CAP-84 | Portal y avisos | CA-127, CA-234 | Aviso de cambio de compromiso a la clínica |
 | D-CAP-85 | Portal y avisos | CA-130 | Aviso de urgencia a quien ve importes |
 | D-CAP-86 | Portal y avisos | CA-215 (R-215) | Visibilidad de eventos `borrador_*` para la clínica |
-| D-CAP-87 | Modelo de datos y nombres | CA-186 (R-186), CA-215 (R-215) | Nombres de eventos de la historia |
+| D-CAP-87 | Modelo de datos y nombres | CA-186 (R-186), CA-215 (R-215) | Nombres de eventos de la historia · **resuelta 2026-10-21** |
 | D-CAP-88 | Modelo de datos y nombres | CA-215, CA-216 | `cotizacion_guardada` como evento |
 | D-CAP-89 | Modelo de datos y nombres | CA-213/214 | Doble fila de auditoría por edición |
 | D-CAP-90 | Modelo de datos y nombres | CA-113, CA-090 | Código de «aceptación incompleta» |
@@ -112,7 +111,7 @@ Cómo usarlo: la tabla resume todo; cada tarjeta dice primero qué hace hoy el s
 | D-CAP-94 | Modelo de datos y nombres | CA-025 | Código `NO_AUTORIZADO` de la migración 175 |
 | D-CAP-95 | Modelo de datos y nombres | CA-133 (R-133) | V-292 frente a `ELEMENTO_REQUERIDO` |
 | D-CAP-96 | Modelo de datos y nombres | CA-169, CA-220 | Tope de texto: `DATOS_INVALIDOS` o `TEXTO_DEMASIADO_LARGO` |
-| D-CAP-97 | Modelo de datos y nombres | CA-007 (R-07) | Catálogo `capture_system_reasons` sin `laboratory_id` |
+| D-CAP-97 | Modelo de datos y nombres | CA-007 (R-07) | Catálogo `capture_system_reasons` sin `laboratory_id` · **resuelta 2026-10-21** |
 | D-CAP-98 | Modelo de datos y nombres | CA-087 (R-87), CA-185 | Orden de ortodoncia y Servicios sin líneas: literal y código |
 
 
@@ -318,6 +317,7 @@ Cómo usarlo: la tabla resume todo; cada tarjeta dice primero qué hace hoy el s
 - Hoy: El total sale bien; falta «una línea por aparato con su fórmula» (queda como prueba pendiente).
 - Qué falta decidir: Formato de la fórmula por línea.
 - Fuente: S26; fila CA-080
+- **Resuelta** (David, 2026-10-21, «ok»): cada línea muestra «cantidad × precio unitario = importe» (`cantidadPrecioCaptura`). Prueba: CASO-020 da una línea `1 × $1,170.00 = $1,170.00` ([captura-s26-ca077-080.test.js](../../production-board-v2/apps/api/test-erp/captura-s26-ca077-080.test.js), 12/12).
 
 **D-CAP-33** · Guarda: concepto con una sola cobertura · CA-084 (R-84)
 
@@ -448,6 +448,7 @@ Cómo usarlo: la tabla resume todo; cada tarjeta dice primero qué hace hoy el s
 - Qué falta decidir: Qué hacer con esas columnas y si el caso debe dar DESCUENTO_DOBLE.
 - Opciones: 400 de formato (hoy) frente a DESCUENTO_DOBLE.
 - Fuente: S40; fila CA-104
+- **Resuelta** (David, 2026-10-21, opción a): porcentaje y monto juntos responden 422 `DESCUENTO_DOBLE` con V-082 literal («Use porcentaje o monto en el descuento, no los dos.»), sin escribir. La línea de precio guarda `line_discount_reason_code` y, del ajuste, `adjustment_reason`, `adjustment_by` y `adjustment_at`. Con varios ajustes en una línea, esas columnas llevan el primero; la lista completa sigue en `source_metadata`. Prueba: [captura-s40-cotizacion-bitacora.test.js](../../production-board-v2/apps/api/test-erp/captura-s40-cotizacion-bitacora.test.js) 3/3.
 
 **D-CAP-54** · V-081 (precio cero sin declarar) inalcanzable desde el catálogo · CA-103 (R-103)
 
@@ -490,18 +491,24 @@ Cómo usarlo: la tabla resume todo; cada tarjeta dice primero qué hace hoy el s
 - Hoy: Responde 409 `ESTADO_NO_PERMITE`; §9.6 sí permite editarlo.
 - Qué falta decidir: Si se habilita.
 - Fuente: S43; fila CA-187
+- **Resuelta** (David, 2026-10-21, «Edítalo»): el laboratorio edita el presupuesto publicado; sigue publicado con su folio. Si solo cambia la instrucción común, la cotización vigente se conserva; si cambia contenido cotizable, la cotización anterior deja de estar vigente. Prueba: [captura-s37-matrices.test.js](../../production-board-v2/apps/api/test-erp/captura-s37-matrices.test.js) 29/29.
 
 **D-CAP-61** · Fecha en orden cerrada y cotizar una entregada sin ORDEN_CERRADA · CA-185, CA-187
 
 - Hoy: Anotado como decisión.
 - Qué falta decidir: Qué se permite y con qué código.
 - Fuente: S37
+- **Fecha en terminada, resuelta** (David, 2026-10-21; ver D-CAP-62). Entregada y cancelada siguen respondiendo 409. Sigue abierto: cotizar una entregada sin `ORDEN_CERRADA`.
 
 **D-CAP-62** · Qué es «instrucción común» y fecha compromiso en una orden terminada · CA-187, CA-175 (R-175)
 
 - Hoy: `/edicion` responde 409 `PRECIO_CONGELADO` con UP. Desde ORD-02, en producción las instrucciones comunes y las fechas van por `/cabecera-productiva` y el dato de fabricación por `/cambio-productivo`, ambos con motivo y aviso a la estación (nota del 2026-10-20). En terminada no hay paso no iniciado y siguen rechazados.
 - Qué falta decidir: si una orden terminada admite instrucciones comunes y fecha compromiso, y por qué ruta.
 - Fuente: S43; S46; filas CA-187, CA-175
+- **Resuelta** (David, 2026-10-21):
+  - Instrucciones y contenido en terminada: «NO». `/edicion` responde 409 `PRECIO_CONGELADO` sin escribir.
+  - Fecha compromiso en terminada: «Ok», con motivo, por `ajustes-administrativos` (migración 193: `capture_change_commitment` ya no rechaza la terminada; entregada y cancelada sí). Prioridad, sede y fechas de cabecera siguen en 409 `TRANSICION_INVALIDA`.
+  - Prueba: [captura-s37-matrices.test.js](../../production-board-v2/apps/api/test-erp/captura-s37-matrices.test.js) 29/29.
 
 **D-CAP-63** · Lista de acciones permitidas en cada orden · CA-187 (R-187)
 
@@ -572,6 +579,7 @@ Cómo usarlo: la tabla resume todo; cada tarjeta dice primero qué hace hoy el s
 - Qué falta decidir: Cuál código.
 - Opciones: `ORDEN_ENTREGADA` (línea 24 de la SPEC) frente a `TRANSICION_INVALIDA` (CA-186).
 - Fuente: S37; S43; fila CA-186
+- **Resuelta** (David, 2026-10-21: «NO se puede cancelar una orden ya entregada»): 409 `TRANSICION_INVALIDA`; la línea 24 de la SPEC se corrigió. Prueba: T21 de [captura-s43-transiciones.test.js](../../production-board-v2/apps/api/test-erp/captura-s43-transiciones.test.js) 23/23 y `captura-s37-cancelacion.test.js`.
 
 **D-CAP-73** · Descancelar con pago aplicado · CA-194 (R-194), D28
 
@@ -623,6 +631,11 @@ Cómo usarlo: la tabla resume todo; cada tarjeta dice primero qué hace hoy el s
 - Qué falta decidir: Qué hacer hasta el adaptador de Inventarios.
 - Opciones: Guarda 409; extraer el mecanismo heredado; dejarlo como está.
 - Fuente: S46; fila CA-178
+- **Resuelta** (David, 2026-10-21, «ok»): el mecanismo heredado se extrajo a `dominio/demanda-reemplazo.js` y lo usan la corrección heredada, la actualización de una aceptada y el retiro de un trabajo.
+  - Al editar se cancelan las reservas pendientes con su acción registrada y se emite la demanda nueva. Si la demanda anterior aún no se procesa, responde 409 `DEMANDA_PENDIENTE`.
+  - El material ya entregado queda «por resolver» con cobertura provisional y aviso a Inventarios.
+  - El retiro ya no responde `RETIRO_INVENTARIO_REQUIERE_ADAPTADOR`: cancela solo sus reservas y no emite demanda.
+  - Prueba: [captura-s46-demanda.test.js](../../production-board-v2/apps/api/test-erp/captura-s46-demanda.test.js) 8/8.
 
 **D-CAP-80** · `POST /orders` heredado emite `orden_enviada` al crear · CA-178 (R-178)
 
@@ -678,6 +691,11 @@ Cómo usarlo: la tabla resume todo; cada tarjeta dice primero qué hace hoy el s
 - Qué falta decidir: Cuáles se usan.
 - Opciones: `borrador_guardado`, `revision_con_observaciones`, `orden_incorporada` (SPEC) frente a los actuales; `pedido_devuelto` frente a `revision_con_observaciones`.
 - Fuente: S38; S43; filas CA-186, CA-215
+- **Resuelta** (David, 2026-10-21; la SPEC se corrigió para quedar conforme al sistema):
+  - Guardar un borrador no deja evento en la historia; solo la auditoría `borrador_captura_guardado`.
+  - Devolver emite `pedido_devuelto`.
+  - Pasar a producción emite `orden_en_produccion`. La ruta heredada conserva `revision_con_observaciones` y `orden_incorporada`.
+  - Prueba: T01, T08 y T11/T12 de [captura-s43-transiciones.test.js](../../production-board-v2/apps/api/test-erp/captura-s43-transiciones.test.js) 23/23.
 
 **D-CAP-88** · `cotizacion_guardada` como evento · CA-215, CA-216
 
@@ -739,6 +757,7 @@ Cómo usarlo: la tabla resume todo; cada tarjeta dice primero qué hace hoy el s
 - Hoy: Es catálogo global.
 - Qué falta decidir: Si se mantiene así.
 - Fuente: S33; fila CA-007
+- **Resuelta** (David, 2026-10-21, opción a): se mantiene global. CA-007 de la SPEC admite la excepción para catálogos fijos del sistema, globales e inmutables. Prueba: la API lee pero no inserta, actualiza ni borra, y el disparador rechaza UPDATE y DELETE ([captura-s33-principios.test.js](../../production-board-v2/apps/api/test-erp/captura-s33-principios.test.js) 21/21).
 
 **D-CAP-98** · Orden de ortodoncia y Servicios sin líneas: literal y código · CA-087 (R-87), CA-185
 
@@ -751,10 +770,9 @@ Cómo usarlo: la tabla resume todo; cada tarjeta dice primero qué hace hoy el s
 
 - CA-006: Clasificar el resto del catálogo de ejemplo (~140 conceptos) y la plantilla del removible: depende del laboratorio.
 - CA-065: Fuente de CASO-033: externa.
-- CA-096: Listas explícitas 93/26: no están en el repositorio.
 - CA-143: Estado de producción «en prueba con el dentista»: depende de Producción.
 - CA-150 a CA-157: Exportación real a DentalDB y mapeos del laboratorio (CA-151, 152, 153); puente posterior real (CA-154, DEC-CAP-59); dos pruebas con el laboratorio piloto (CA-157, DEC-CAP-58/59); `PreparationType` de cofia (CA-152).
-- CA-175, CA-178, CA-195: Inventarios (DEC-CAP-88, INV-10): material entregado por resolver y adaptador de demanda.
+- CA-175 y CA-178: Inventarios (DEC-CAP-88): cambio de material ya surtido o consumido en una UP activa y esquema 3 de la demanda. La reemisión al editar una aceptada (D-CAP-79) y el material entregado sin consumir al cancelar (CA-195/INV-10, decisión 12 de David del 2026-10-21) ya están resueltos y probados.
 - CA-180: Llevar 70 casos al estado final: depende del juego de casos.
 - CA-190: Política de importes de la clínica.
 - CA-199: Catálogos de motivos.

@@ -1126,3 +1126,27 @@ fija de forma literal y deja como externo lo que exige DentalDB, el puente poste
 - Resultado: 105 bases propias 584 aprobadas y 0 fallidas; grupo común 1621/1628 con 0 fallidas; instalación 1/1 y 3/3;
   aislado sin fallas; gitleaks limpio; migraciones 104–186. Siguiente libre: **187**. P7 avisada.
 - Siguiente: ninguna fase nueva sin las respuestas de David a `docs/tareas/CAPTURA-DECISIONES-S24-S46.md`.
+
+### Decisiones de David sobre los pendientes S24–S46 · 2026-10-21
+- Rama `feat/captura-decisiones-13`, desde `dev` `59b05ef`; sin commit, push ni PR. David respondió las 13 decisiones de
+  `docs/tareas/CAPTURA-DECISIONES-S24-S46.md` (tarjetas actualizadas con su respuesta).
+- Aplicado: guardar un borrador ya no escribe evento en la historia (solo la bitácora); devolver usa `pedido_devuelto` y
+  pasar a producción `orden_en_produccion` (la ruta heredada conserva sus nombres y la SPEC quedó conforme al sistema);
+  una orden entregada no se cancela (409 `TRANSICION_INVALIDA`); el presupuesto publicado se edita; instrucciones en una
+  orden terminada dan 409 `PRECIO_CONGELADO`; la fecha compromiso de una terminada se cambia con motivo (migración 193);
+  `capture_system_reasons` es global, como excepción escrita en CA-007; `DESCUENTO_DOBLE` responde 422 con V-082 y llena
+  las columnas `adjustment_*`; la fórmula se lee «cantidad × precio unitario = importe»; el reemplazo de demanda vive en
+  `dominio/demanda-reemplazo.js`, compartido por la corrección heredada, la actualización de la aceptación y el retiro;
+  INV-10 se prueba por la ruta de Captura (CA-195) y CA-096 por API con datos sintéticos.
+- Retiro con reservas abiertas: ya no se rechaza con `RETIRO_INVENTARIO_REQUIERE_ADAPTADOR`; cancela las reservas
+  pendientes, deja el material entregado «por resolver» y avisa a Inventarios. En el retiro no se exige que la demanda
+  anterior esté procesada (`reemplaza:false`): no hay demanda nueva y el despachador ya omite los trabajos retirados
+  (H-13). La primera suite global lo detectó (409 `DEMANDA_PENDIENTE` en el retiro sin despachador).
+- Matriz: CA-007, 080, 096 y 195 verificadas; CA-104, 178, 186, 187 y 215 siguen parciales con lo resuelto anotado.
+- Verificación con Node 22 y arnés aislado: build y lint 0; `npm test` 967/967; focales s43 23/23, s37 29/29, s40 3/3,
+  s26 12/12, s46-demanda 8/8, s46-produccion 7/7, s28 7/7, s33 21/21, d13 5/5; retiro tras la corrección 9/9.
+  `npm run test:api`: 114 grupos aislados 618 aprobadas, 3 omitidas (Playwright con `--sin-servidores`), 0 fallidas; el
+  grupo principal falló 1/1632 (el retiro, antes de la corrección) y se repitió solo: 1630/1632, 0 fallidas, 2 omitidas. Instalación
+  sin ejemplos con la 193 y auditoría 36/36 sin errores ni avisos. `npm run test:db-isolation` 37/37 + 4/4 + 31/31, clúster retirado. Bases eliminadas.
+- Migración 193 en esta rama; 192 es de `feat/escaneo-up` y 194 de `feat/up-espera`: a `dev` deben llegar en ese orden.
+  Siguiente libre: **195**.

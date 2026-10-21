@@ -51,7 +51,9 @@ export function cantidadPrecioCaptura(l){
  if(l?.charge_unit==='incluido'||l?.price_status==='incluido')return '';
  const q=numeroCaptura(l?.quantity);
  if(l?.price_status==='sin_precio'||l?.unit_price==null)return q;
- return `${q} \u00d7 ${dineroCaptura(l.unit_price)}`;
+ // R-80, decisión de David (2026-10-21, D-CAP-32): la fórmula de la línea es «cantidad × precio unitario = importe».
+ const importe=l.gross_amount??l.line_amount;
+ return importe==null?`${q} \u00d7 ${dineroCaptura(l.unit_price)}`:`${q} \u00d7 ${dineroCaptura(l.unit_price)} = ${dineroCaptura(importe)}`;
 }
 // Importe de la línea: «Sin precio», «$0.00 · sin cargo», «Incluido en {concepto}» o el importe bruto del servidor.
 export function importeLineaCaptura(l,incluidoEn=null){

@@ -21,7 +21,8 @@ Los demás números de línea citados son del 2026-10-05 y pueden haberse movido
 `production-board-v2/docs/ERP-DECISIONES-PENDIENTES.md` §4.13 (AUD-01 a AUD-20).
 
 - **Cancelar (AUD-13):** exige `ordenes.cancelar` y lo tienen solo Coordinación y Administración (L9); Recepción no
-  cancela. Una orden entregada responde 409 `ORDEN_ENTREGADA`; una terminada, `ORDEN_TERMINADA` (V-348).
+  cancela. Una orden entregada responde 409 `TRANSICION_INVALIDA` (CA-186; decisión de David, 2026-10-21); una terminada,
+  `ORDEN_TERMINADA` (V-348).
 - **Orden terminada (AUD-04):** una orden que llegó alguna vez a Terminada no se cancela, aunque vuelva a producción por un
   regreso (R-192). Regresar una unidad lista o terminada exige supervisión de producción y motivo; rehacerla es retrabajo
   (§9.6).
@@ -712,7 +713,7 @@ catálogo completo de eventos está en §9.8.
 
 | Paso | Registro | Lo ve |
 |---|---|---|
-| Guardar borrador | O, V, E `borrador_guardado` | solo el laboratorio |
+| Guardar borrador | O, V, A `borrador_captura_guardado` (sin evento en la historia; decisión de David, 2026-10-21) | solo el laboratorio |
 | Publicar presupuesto | O, V (cotización), E `presupuesto_publicado`, A, N a la clínica | ambos |
 | Registrar orden | O, V, E `orden_registrada` (quién capturó, canal), A, N a la clínica y a quien revisa | ambos |
 | Registrar y aceptar | lo anterior y E `pedido_aceptado` (R-170) | ambos |
@@ -751,7 +752,7 @@ catálogo completo de eventos está en §9.8.
 
 | Paso | Registro | Lo ve |
 |---|---|---|
-| Guardar borrador | O, V, E `borrador_guardado` | solo la clínica |
+| Guardar borrador | O, V, A `borrador_captura_guardado` (sin evento en la historia; decisión de David, 2026-10-21) | solo la clínica |
 | Enviar | O, V (versión enviada), E `pedido_enviado` (usuario, dentista, canal), A, N a quien revisa | ambos |
 | Aceptar el costo (quien ve precios, al guardar o enviar; R-233) | cotización `aceptada_portal` con quién y cuándo; E `costo_aceptado` [I] | quien ve importes en la clínica; el laboratorio cuando la orden deja de ser privada |
 | Esperar la aprobación de la clínica (R-230) | O, V, E `pedido_por_aprobar`, N al administrador de la clínica | solo la clínica |
@@ -824,7 +825,7 @@ catálogo completo de eventos está en §9.8.
 | Paso | Registro | Lo ve |
 |---|---|---|
 | Guardar cotización | O, V (cotización), E `cotizacion_guardada`, N a los roles de la clínica que ven importes | laboratorio; la clínica, según su rol |
-| Devolver | O, revisión «requiere corrección» con observaciones, E `revision_con_observaciones`, A, N a quien capturó | ambos; las observaciones, quien corrige |
+| Devolver | O, revisión «requiere corrección» con observaciones, E `pedido_devuelto`, A, N a quien capturó | ambos; las observaciones, quien corrige |
 | Corregir y reenviar | O, V, E `orden_corregida` (como hoy), A, N a quien revisa | ambos |
 | Aceptar | O, revisión «conforme» con la versión aceptada y las fechas, E `pedido_aceptado`, A, N a la clínica | ambos |
 | Aceptar rechazado | O rechazada, con la lista de lo que falta | quien lo intentó |
@@ -842,7 +843,7 @@ catálogo completo de eventos está en §9.8.
 | Presupuesto | solo al convertirlo (R-167) | edita: versión nueva y cotización nueva |
 | Por aceptar, Devuelta | edita el pedido que ella envió: versión nueva; quien ve precios ve los recalculados y los vuelve a aceptar al guardar (R-173, R-233); si edita el personal o un dentista de la clínica, el precio se oculta hasta que el laboratorio guarde. Lo que registró el laboratorio, lo pide como cambio | edita: versión nueva y cotización nueva con los precios vigentes, viendo la cotización inicial (R-115) |
 | Aceptada | solicita cambios (R-174) | edita con motivo; la versión nueva queda como la aceptada y se cotiza con los precios vigentes, viendo la cotización inicial (R-115) |
-| En producción, Terminada | solicita cambios | cambios controlados de fechas e instrucciones comunes (R-175); aplica o rechaza con motivo las solicitudes de cambio con una versión nueva, y producción la aplica desde el siguiente paso no iniciado, con revisión del laboratorio y aviso a la estación (DEC-CAP-67; ORD-02, decidida por David el 2026-10-05) |
+| En producción, Terminada | solicita cambios | cambios controlados de fechas e instrucciones comunes (R-175); en Terminada, solo la fecha compromiso con motivo, sin cambiar instrucciones (decisión de David, 2026-10-21); aplica o rechaza con motivo las solicitudes de cambio con una versión nueva, y producción la aplica desde el siguiente paso no iniciado, con revisión del laboratorio y aviso a la estación (DEC-CAP-67; ORD-02, decidida por David el 2026-10-05) |
 | Entregada, Cancelada | nada | nada |
 
 - Regla R-172 · Editar crea una versión; nunca sobrescribe.
@@ -904,7 +905,7 @@ catálogo completo de eventos está en §9.8.
 
 | Paso | Registro | Lo ve |
 |---|---|---|
-| Pasar a producción | O; en el primer paso, líneas y total congelados de toda la orden (`order_admin.frozen_at`); E `orden_incorporada` (como hoy) y, en el primer paso, `precio_congelado` (total y origen), A, N a Producción y a la clínica | ambos; importes según el rol |
+| Pasar a producción | O; en el primer paso, líneas y total congelados de toda la orden (`order_admin.frozen_at`); E `orden_en_produccion` y, en el primer paso, `precio_congelado` (total y origen), A, N a Producción y a la clínica | ambos; importes según el rol |
 | Interfaz con Producción | una unidad por trabajo (`production_units`, `migrations/022_flujo.sql:230-251`) | — |
 | Interfaz con cobranza | un solo cargo por orden, con el importe congelado, en el mismo comando del primer paso (DEC-CAP-36); un importe en cero por decisión explícita no crea cargo (R-119) | — |
 
@@ -1388,8 +1389,8 @@ Las referencias de la columna «Migración» son `migrations/<número>_*.sql:lí
 - Cada comando escribe en la misma transacción un evento en `order_events` (visible) y una entrada en `audit_entries`.
   El alta también audita.
 - Tipos nuevos de `order_events` (formato `^[a-z][a-z0-9_]{1,40}$`, 022:174), con los nombres de §9.8:
-  `borrador_guardado`, `borrador_descartado`, `borrador_restaurado`, `presupuesto_publicado`, `presupuesto_convertido`,
-  `orden_registrada`, `pedido_enviado`, `revision_con_observaciones`, `pedido_corregido`, `orden_editada`,
+  `borrador_descartado`, `borrador_restaurado`, `presupuesto_publicado`, `presupuesto_convertido`,
+  `orden_registrada`, `pedido_enviado`, `pedido_devuelto`, `pedido_corregido`, `orden_editada`,
   `cotizacion_guardada`, `orden_recotizada`, `urgencia_fijada`, `compromiso_fijado`, `pedido_aceptado`,
   `orden_en_produccion`, `precio_congelado`, `cambio_solicitado`, `cambio_retirado`, `cambio_aplicado`,
   `cambio_rechazado`, `orden_cancelada`, `orden_descancelada`, `aceptacion_anulada`, `devolucion_anulada`,
@@ -1398,7 +1399,7 @@ Las referencias de la columna «Migración» son `migrations/<número>_*.sql:lí
   `archivo_restaurado` (`archivo_subido` y `archivo_retirado` ya existen), `repeticion_creada`, `orden_agrupada`,
   `orden_desagrupada`, `exportacion_exocad`. Los cambios controlados conservan `cabecera_actualizada` y
   `datos_actualizados`. Esta lista se sustituye por el catálogo de §9.8 (R-215), que es la única lista de eventos:
-  conserva los tipos que Inovatech ya escribe (`orden_corregida`, `orden_incorporada`) y nombra `orden_reabierta` y
+  conserva el tipo que Inovatech ya escribe (`orden_corregida`) y nombra `orden_reabierta` y
   `estado_corregido` las correcciones de estado. Archivar no va a `order_events`; el intento bloqueado por duplicado
   (`duplicado_bloqueado`) va como evento que solo ve el laboratorio y a la auditoría.
 - **Audiencia del portal.** Cada evento declara quién de la clínica lo ve; el portal filtra por esa marca y por el rol.
@@ -2741,6 +2742,9 @@ semillas, plantillas ni ejemplos.
 
 - Toda tabla nueva **debe** tener `laboratory_id` en su llave primaria y en cada llave foránea a otra tabla del
   laboratorio. Las llaves naturales empiezan por `laboratory_id`.
+- Excepción (decisión de David, 2026-10-21): los catálogos fijos del sistema, iguales para todos los laboratorios
+  (R-08; hoy `capture_system_reasons`), son globales e inmutables y no llevan `laboratory_id`. Una tabla que guarde
+  datos de un laboratorio nunca entra en esta excepción.
 
 - **Origen:** Regla del proyecto (`ERP-GUIA-MODULOS.md` §1). Inovatech hoy: la prueba `esquema-integridad.test.js` ya exige
   `laboratory_id` en llaves primarias y foráneas (`ERP-PENDIENTES.md` §11.11.2). Corrige H-83 (en LABDEN el
@@ -6600,7 +6604,8 @@ del paciente ni la del dentista solicitante. Se permiten, con motivo y con la ev
 cambios de fecha de recepción, fecha deseada, fecha compromiso e instrucciones comunes. Un cambio que altere la
 fabricación necesita la revisión del laboratorio antes de aplicarse; producción lo aplica desde el siguiente paso no
 iniciado y avisa a la estación (DEC-CAP-67; ORD-02, decidida por David el 2026-10-05). Lo que Producción debe construir
-se pide en §14.12. El precio ya no cambia: lo que falte se pide en otra orden.
+se pide en §14.12. El precio ya no cambia: lo que falte se pide en otra orden. Una orden Terminada solo admite cambiar
+la fecha compromiso, con motivo; sus instrucciones ya no cambian (decisión de David, 2026-10-21; §9.6).
 
 - **Origen:** Decisión de David (SPEC-02 v0.6 y §9.5.2: identidad protegida desde la primera incorporación y cambios
   controlados de fechas e instrucciones con evaluación de impacto) y DP22 (precio congelado para siempre). Decisión de
@@ -6902,7 +6907,8 @@ solo la rechaza, con motivo [I].
 
 **Decisión de David (2026-10-06, AUD-04):** la regla vale para toda orden que llegó alguna vez a Terminada, aunque un
 regreso la devuelva a producción. Regresar una unidad lista o terminada exige supervisión de producción y motivo, y
-rehacerla es retrabajo (§9.6). Para una orden entregada, el servidor responde 409 `ORDEN_ENTREGADA` (AUD-13).
+rehacerla es retrabajo (§9.6). Para una orden entregada, el servidor responde 409 `TRANSICION_INVALIDA` (AUD-13, CA-186;
+decisión de David, 2026-10-21).
 
 Lo demás que la tabla no permite se rechaza (409 `TRANSICION_INVALIDA`, V-265). Si el laboratorio acepta una solicitud de
 cancelación de la clínica,
@@ -8942,18 +8948,18 @@ dice dónde las recoge §5.
 
 | # | Desde | Hacia | Comando | Quién · permiso | Motivo | Dinero | Producción e inventario | Evento | Estado de la regla |
 |---|---|---|---|---|---|---|---|---|---|
-| T01 | — | Borrador | guardar borrador | captura (contexto de captura) · usuario del portal que crea pedidos | no | portal: quien ve precios acepta el costo que vio (R-233) | — | `borrador_guardado` | propuesta (VEVI-02, VEVI-17) |
+| T01 | — | Borrador | guardar borrador | captura (contexto de captura) · usuario del portal que crea pedidos | no | portal: quien ve precios acepta el costo que vio (R-233) | — | ninguno en la historia; auditoría `borrador_captura_guardado` (decisión de David, 2026-10-21) | propuesta (VEVI-02, VEVI-17) |
 | T02 | Borrador | papelera del autor | descartar | su autor | no | — | — | `borrador_descartado` | propuesta (C16) |
 | T03 | papelera del autor | Borrador | restaurar | su autor | no | — | — | `borrador_restaurado` | propuesta (C16) |
 | T04 | —, Borrador | Presupuesto | publicar presupuesto | captura con economía | no | cotización guardada; la ven con importes quien autoriza la política «Quién ve los presupuestos» y el administrador de la clínica (R-231) | — | `presupuesto_publicado` | C13 |
 | T05 | —, Borrador | Por aceptar | enviar pedido · registrar orden | usuario del portal que crea pedidos (si la clínica aprueba sus pedidos, el de un dentista o del personal llega aquí al aprobarlo su administrador: R-230) · captura | no | portal: quien ve precios acepta el costo que vio, que queda como la cotización inicial (R-233); si envía el personal o un dentista de la clínica, sin precio visible; laboratorio: cotización guardada | sin demanda de material: nace al aceptar (R-178; DEC-CAP-38) | `pedido_enviado` · `orden_registrada` | C13 |
 | T06 | —, Borrador | Aceptada | registrar y aceptar | captura con `ordenes.revisar` | no | cotización guardada; no se congela | demanda de material al aceptar (evento de negocio `orden_enviada`; R-178; DEC-CAP-38) | `orden_registrada` y `pedido_aceptado` | C13, DP22 |
 | T07 | Presupuesto | Por aceptar | convertir en pedido | quien ve el presupuesto y además crea pedidos (R-231, R-26); si la clínica aprueba sus pedidos, espera esa aprobación (R-230) · laboratorio en su nombre | no | sin cambios, conserva la cotización; con cambios, quien ve precios acepta los recalculados (R-167, R-233); si no, el precio se oculta | sin demanda de material: nace al aceptar (R-178; DEC-CAP-38) | `presupuesto_convertido` | C13 |
-| T08 | Por aceptar | Devuelta | devolver | revisor (`ordenes.revisar`) | observaciones, 1 a 4,000 | — | — | `revision_con_observaciones` | Inovatech hoy |
+| T08 | Por aceptar | Devuelta | devolver | revisor (`ordenes.revisar`) | observaciones, 1 a 4,000 | — | — | `pedido_devuelto` | Inovatech hoy |
 | T09 | Devuelta | Por aceptar | corregir y reenviar | quien capturó, en su contexto | sí, hasta 500 (DP25) | si corrige quien ve precios, ve los recalculados y los acepta al reenviar (R-173, R-233); si corrige el personal o un dentista de la clínica, el precio se oculta a la clínica hasta que el laboratorio guarde | sin demanda de material: nace al aceptar (R-178; DEC-CAP-38); hoy la corrección la vuelve a emitir | `orden_corregida` (como hoy) | Inovatech hoy |
 | T10 | Por aceptar | Aceptada | aceptar | revisor | no; confirmación | no se congela (DP22) | se emite la demanda de material (evento de negocio `orden_enviada`; R-178) | `pedido_aceptado` (reemplaza `orden_aprobada`) | C13, DEC-CAP-38 |
-| T11 | Por aceptar | En producción | aceptar y pasar a producción | revisor | no; confirmación | se congela toda la orden (líneas y total) y nace el cargo único (DEC-CAP-36); se ofrece en toda clínica: solo el laboratorio aprueba cargos (Decisión de David, 2026-10-05) | se emite la demanda de material (R-178; DEC-CAP-38) y se crean las unidades | `pedido_aceptado`, `orden_incorporada`, `precio_congelado` | C13, DP22, DEC-CAP-36 |
-| T12 | Aceptada | En producción | pasar a producción | revisor | no; confirmación | ídem; no espera ninguna aprobación de la clínica (V-309 retirada, 2026-10-05) | se crean las unidades; la demanda ya se emitió al aceptar (R-178) | `orden_incorporada`, `precio_congelado` | DP22, DEC-CAP-36 |
+| T11 | Por aceptar | En producción | aceptar y pasar a producción | revisor | no; confirmación | se congela toda la orden (líneas y total) y nace el cargo único (DEC-CAP-36); se ofrece en toda clínica: solo el laboratorio aprueba cargos (Decisión de David, 2026-10-05) | se emite la demanda de material (R-178; DEC-CAP-38) y se crean las unidades | `pedido_aceptado`, `orden_en_produccion`, `precio_congelado` | C13, DP22, DEC-CAP-36 |
+| T12 | Aceptada | En producción | pasar a producción | revisor | no; confirmación | ídem; no espera ninguna aprobación de la clínica (V-309 retirada, 2026-10-05) | se crean las unidades; la demanda ya se emitió al aceptar (R-178) | `orden_en_produccion`, `precio_congelado` | DP22, DEC-CAP-36 |
 | T13 | Presupuesto | Cancelada | retirar presupuesto | captura o revisor | sí | — | — | `orden_cancelada` | DEC-CAP-37 |
 | T14 | Por aceptar, Devuelta | Cancelada | retirar pedido | clínica que crea pedidos para ese cliente y dentista | sí | sin importe ni saldo (DP7) | sin reservas: la demanda nace al aceptar (R-178; DEC-CAP-38) | `orden_cancelada` | DEC-CAP-37 |
 | T15 | Por aceptar, Devuelta, Aceptada | Cancelada | cancelar o rechazar | revisor o gestión | sí | sin importe ni saldo (DP7) | desde Aceptada se cancelan las reservas y el material entregado queda por resolver (INV-10); antes, no hay reservas (DEC-CAP-38) | `orden_cancelada` | DEC-CAP-37 |
@@ -8980,7 +8986,7 @@ cambia.)*
 | Comando | Borrador | Presupuesto | Por aceptar | Devuelta | Aceptada | En producción | Terminada | Entregada | Cancelada |
 |---|---|---|---|---|---|---|---|---|---|
 | Editar el contenido (clínica) | su autor | al convertir | si ella lo envió | si ella lo envió | no: solicita | no: solicita | no: solicita | no | no |
-| Editar el contenido (laboratorio) | su autor | sí | sí | sí | con motivo | solo fechas e instrucciones comunes | solo fechas e instrucciones comunes | no | no |
+| Editar el contenido (laboratorio) | su autor | sí | sí | sí | con motivo | solo fechas e instrucciones comunes | solo la fecha compromiso, con motivo; las instrucciones no cambian (decisión de David, 2026-10-21) | no | no |
 | Guardar cotización (laboratorio con economía) o recotizar (además con `ordenes.revisar`: R-120; DEC-CAP-101) | sí, privada | sí | sí | sí | sí | no (409 `PRECIO_CONGELADO`) | no | no | no |
 | Devolver, aceptar (revisor) | no | no | sí | no | no | no | no | no | no |
 | Pasar a producción (revisor) | no | no | junto con aceptar (T11) | no | sí | trabajos que faltan, en modo «Por trabajos» | no | no | no |
@@ -9028,9 +9034,13 @@ cambia.)*
 
 - Regla R-215 · La historia de la orden es visible, también para la clínica.
 
+Nombres conforme al sistema (decisión de David, 2026-10-21): Captura escribe `pedido_devuelto` al devolver y
+`orden_en_produccion` al pasar a producción; guardar un borrador no escribe evento en la historia, solo la auditoría
+`borrador_captura_guardado`. La ruta heredada del tablero conserva `revision_con_observaciones` y `orden_incorporada`.
+
 | Evento | Cuándo | Hoy en Inovatech | La clínica lo ve |
 |---|---|---|---|
-| `borrador_guardado`, `borrador_descartado`, `borrador_restaurado` | guardar, descartar o restaurar un borrador | no existen | solo si el borrador es de la clínica |
+| `borrador_descartado`, `borrador_restaurado` | descartar o restaurar un borrador; guardar no escribe evento, solo la auditoría `borrador_captura_guardado` (decisión de David, 2026-10-21) | existen (`src/dominio/captura-ciclo.js`) | solo si el borrador es de la clínica |
 | `presupuesto_publicado`, `presupuesto_convertido` | publicar y convertir un presupuesto | no existen | quien ve el presupuesto (R-231), con importes |
 | `pedido_por_aprobar`, `pedido_aprobado_clinica`, `pedido_rechazado_clinica` | un dentista o el personal envía un pedido que la clínica aprueba; su administrador lo aprueba o lo rechaza con motivo (R-230) | no existen | sí; mientras espera, solo la clínica |
 | `importe_aprobado_clinica`, `importe_rechazado_clinica` | **Retirados por decisión de David (2026-10-05):** la clínica ya no aprueba ni rechaza importes; no se escriben | no existen | — |
@@ -9038,12 +9048,12 @@ cambia.)*
 | `orden_editada` | editar el contenido | no existe | sí, con las diferencias |
 | `cotizacion_guardada`, `orden_recotizada` | guardar la cotización o recotizar | no existen | solo los roles con importes |
 | `costo_aceptado` [I] | quien ve precios en el portal guarda o envía y acepta el costo que vio (R-233) | no existe | solo los roles con importes |
-| `revision_con_observaciones` | devolver | existe (`src/modulos/tablero-ordenes.js:176`) | sí |
+| `pedido_devuelto` | devolver | existe (`src/dominio/captura-revision.js`); la ruta heredada escribe `revision_con_observaciones` (`src/modulos/tablero-ordenes.js`) | sí |
 | `orden_corregida` | corregir y reenviar | existe (`src/modulos/correccion-ordenes.js:318`) | sí |
 | `pedido_aceptado` | aceptar | hoy `orden_aprobada`, que además congela y crea el cargo (`src/modulos/tablero-ordenes.js:230`) | sí |
 | `cambio_solicitado`, `cambio_retirado`, `cambio_aplicado`, `cambio_rechazado` | solicitud de cambio o de cancelación | no existen | sí |
 | `datos_actualizados`, `cabecera_actualizada` | cambios controlados de datos y fechas | existen (`src/modulos/tablero-ordenes.js:310,367`) | sí |
-| `orden_incorporada` | pasar a producción, total o parcial | existe (`src/modulos/tablero-ordenes.js:271`) | sí |
+| `orden_en_produccion` | pasar a producción, total o parcial | existe (`src/dominio/captura-incorporacion.js`); la ruta heredada escribe `orden_incorporada` (`src/modulos/tablero-ordenes.js`) | sí |
 | `precio_congelado` | el primer paso a producción: congela toda la orden | no existe | solo los roles con importes |
 | `orden_cancelada`, `orden_descancelada`, `orden_reabierta`, `estado_corregido` | cancelar, descancelar, reabrir y corregir | no existen | sí, con el motivo |
 | `trabajo_retirado`, `trabajo_cancelado` | el laboratorio retira un trabajo antes de producción o cancela un trabajo suelto en producción, con motivo; la orden conserva otro vigente (R-192, R-195; DEC-CAP-37) | no existen (039 retira trabajos solo al corregir) | sí, con el motivo |
@@ -9084,13 +9094,13 @@ la orden del laboratorio las muestra [I].
 | `pedido_por_aprobar` | — | administrador de la clínica (R-230) |
 | `pedido_rechazado_clinica` | — | quien capturó el pedido, con el motivo (R-230) |
 | `importe_aprobado_clinica`, `importe_rechazado_clinica` | Retirados por decisión de David (2026-10-05): no avisan | — |
-| `revision_con_observaciones` | quien capturó, si capturó el laboratorio | quien capturó, si capturó la clínica |
+| `pedido_devuelto` | quien capturó, si capturó el laboratorio | quien capturó, si capturó la clínica |
 | `pedido_aceptado` | — | quien envió, dentista y administrador |
 | `cotizacion_guardada`, `orden_recotizada` (si cambia el total) | — | roles con importes, con las diferencias y sin pedirles aprobación (R-116) |
 | `orden_editada` | quien revisa, si editó la clínica | quien envió y dentista, si editó el laboratorio |
 | `cambio_solicitado`, `cambio_retirado` | quien revisa | — |
 | `cambio_aplicado`, `cambio_rechazado` | — | quien solicitó |
-| `orden_incorporada` | Producción | dentista y administrador |
+| `orden_en_produccion` | Producción | dentista y administrador |
 | Terminada (estado derivado, por eventos de Producción y Calidad) | gestión | dentista y administrador |
 | `orden_entregada` | quien lee órdenes | dentista y administrador |
 | `orden_cancelada` | quien revisa; Producción si había unidades | quien envió, dentista y administrador |
@@ -9820,7 +9830,7 @@ dice «la pantalla», también se prueba en la interfaz.
 | CA-004 | R-04 | Los comandos y tablas de la captura | Corre la prueba de principios del proyecto | Todo importe viaja como texto y se guarda `numeric`; todo comando exige `Idempotency-Key`, CSRF y doble autorización; toda política sin versión vigente da 409 `CONFIGURACION_PENDIENTE`; los históricos rechazan UPDATE y DELETE; las transiciones tienen disparador. Una regla que no cumple un principio aparece como ficha de §15, no como excepción en el código | §1.5 |
 | CA-005 | R-05 | `ordenes.duplicados`, `laboratorio.calendario` y `ordenes.repeticion` sin versión vigente | Se envía un pedido, se pide la propuesta de fecha y se crea una repetición | Cada comando responde 409 `CONFIGURACION_PENDIENTE` y dice qué falta; ninguno usa un valor escrito en el código. Al abrir la captura, la pantalla avisa qué falta para cada tipo antes de empezar. Cada cotización y cada propuesta guardan la revisión de los ámbitos que usaron | AC-FLU-05; S-22; S-31; V-007 |
 | CA-006 | R-06 | El entorno sintético recién sembrado | Se lee el catálogo, las arcadas de las 8 guardas y la plantilla del removible | Todo lo sembrado lleva «(ejemplo)»; los precios salen solo de `1_laboratorio_y_catalogo.json`; la plantilla del removible trae cortes y extensiones, sin precios ni días | §7.5 |
-| CA-007 | R-07 | El esquema con todas las tablas nuevas de §5 | Corre `test/esquema-integridad.test.js` | Cada tabla nueva tiene `laboratory_id` en su llave primaria y en cada llave foránea a otra tabla del laboratorio | ERP-PENDIENTES §11.11.2 |
+| CA-007 | R-07 | El esquema con todas las tablas nuevas de §5 | Corre `test/esquema-integridad.test.js` | Cada tabla nueva tiene `laboratory_id` en su llave primaria y en cada llave foránea a otra tabla del laboratorio, salvo los catálogos fijos del sistema (R-07, R-08), que son globales e inmutables | ERP-PENDIENTES §11.11.2 |
 | CA-008 | R-08 | CASO-049 guardada con «Antagonista» y «Registro de mordida» del catálogo `elementos_enviados` | Se desactiva «Antagonista» y se abre CASO-049 y una orden nueva | CASO-049 sigue mostrando «Antagonista» (código con llave foránea y etiqueta copiada); la orden nueva ya no lo ofrece. El catálogo `motivos_repeticion` no tiene columna de cobro: el trato vive en `ordenes.repeticion` | — |
 | CA-009 | R-09 | Pantallas del laboratorio y del portal, hoja de producción, mensajes de §8 y ayuda | Una prueba compara sus textos con el glosario (§2 y §10.3) | Cada tipo, arcada, papel, acción y estado se llama igual en todos lados; ningún mensaje muestra un código crudo («registro_oclusal»); ningún estado se muestra como «Aprobada» o «Pendiente»; los mensajes usan el nombre congelado del concepto de la línea | AC-FLU-01 |
 | CA-010 | R-10 | Los mismos textos | Se buscan «pilar», «revisión», «cuenta» y «sede» a secas | No aparecen: se lee «pilar de puente», «pilar de removible» o «pilar del implante»; «revisión del laboratorio» o «número de revisión»; «cuenta» solo para dinero; «sede» solo del laboratorio y «sucursal» de la clínica | — |

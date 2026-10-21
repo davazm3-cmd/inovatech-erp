@@ -200,7 +200,7 @@ export async function cotizarCaptura(c, entrada) {
           motivo: repetition.motivo, actor_id: repetition.actor_id ?? null,
           revision: repetition.revision ?? null, original_id: repetition.original_id ?? null} : null,
         ajustes_aplicados: adjustments.map(a => ({monto: a.monto, signo: a.signo,
-          motivo: a.motivo, actor_id: a.actor_id ?? null, revision: a.revision ?? null})),
+          motivo: a.motivo, actor_id: a.actor_id ?? null, revision: a.revision ?? null, registrado_en: a.registrado_en ?? null})),
         carried_from_quote_revision:carried?.quote_revision??null, origen, origen_referencias: {lista_id: line.referencias?.lista_id ?? null,
           lista_revision: line.referencias?.lista_revision ?? null,
           cliente_id: entrada.cliente?.id ?? null, cliente_revision: entrada.cliente?.revision ?? null,

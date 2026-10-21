@@ -1433,3 +1433,8 @@ Fin de la autorización S24–S47. Siguiente: respuestas de David a `docs/tareas
 - Resultado: 105 bases propias 584 aprobadas y 0 fallidas; grupo común 1621/1628 con 0 fallidas; instalación 1/1 y 3/3;
   aislado sin fallas; gitleaks limpio; migraciones 104–186. Siguiente libre: **187**. P7 avisada.
 - Siguiente: ninguna fase nueva sin las respuestas de David a `docs/tareas/CAPTURA-DECISIONES-S24-S46.md`.
+
+### Decisiones de David sobre los pendientes S24–S46 · 2026-10-21
+Ver PLAN-CIERRE «Decisiones de David sobre los pendientes S24–S46». Rama `feat/captura-decisiones-13` sin commit.
+Migración 193 (siguiente libre: 195; 192 y 194 son de otras ramas y entran a `dev` en orden 192 → 193 → 194).
+Siguiente: commit y PR cuando David lo pida.

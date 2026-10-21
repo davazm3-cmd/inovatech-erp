@@ -69,7 +69,7 @@ async function contextoSinEconomia(f){const id=randomUUID();
 test('CA-104: descuento y ajuste quedan con quién y cuándo en bitácora inmutable, auditoría y línea; solo la economía lo ve',async()=>{
  const f=await prepararApi(900),path=comercial(f);
  const antes=Date.now()-5000;
- const doble=await http.post(admin,path,descuento(f,{amount:'5.00'}));assert.equal(doble.status,400,JSON.stringify(doble.body));assert.ok(doble.body.field_errors.some(e=>e.campo==='solicitud'&&e.codigo==='FORMATO_INVALIDO'),'% y monto a la vez se rechaza en el esquema HTTP (B-2: DESCUENTO_DOBLE solo llega por el dominio)');
+ const doble=await http.post(admin,path,descuento(f,{amount:'5.00'}));assert.equal(doble.status,422,JSON.stringify(doble.body));assert.equal(doble.body.code,'DESCUENTO_DOBLE');assert.equal(doble.body.message,'Use porcentaje o monto en el descuento, no los dos.','V-082 literal (decisión de David, 2026-10-21)');
  const largo=await http.post(admin,path,descuento(f,{pct:'10.12345'}));assert.equal(largo.status,400,JSON.stringify(largo.body));
  const sinMotivo=await http.post(admin,path,descuento(f,{reason_code:undefined,reason:undefined}));assert.equal(sinMotivo.status,422,JSON.stringify(sinMotivo.body));assert.equal(sinMotivo.body.code,'MOTIVO_REQUERIDO');
  assert.equal((await owner.query('SELECT count(*)::int n FROM capture_commercial_versions WHERE laboratory_id=$1 AND order_id=$2',[f.lab,f.order])).rows[0].n,0,'los rechazos no dejan bitácora');
@@ -170,8 +170,8 @@ test('CA-233: dentista independiente (borrador y envío con precio cambiado) y p
  assert.equal((await owner.query("SELECT count(*)::int n FROM order_quotes WHERE laboratory_id=$1 AND order_id=$2 AND kind='aceptada_portal'",[config.labId,pedido.body.order_id])).rows[0].n,0,'el personal no acepta costo');
 });
 
-// Brechas del producto, visibles como pendientes (todo) sin volver roja la suite. Cuando se corrijan, pasan solas.
-test('CA-104 brecha B-1: el ajuste guarda quién, cuándo y motivo en columnas de la línea de precio (adjustment_by/at/reason, line_discount_reason_code)',{todo:'captura-cotizacion-registro.js:252-262 no escribe adjustment_by/at/reason ni line_discount_reason_code (migración 112:55-57)'},async()=>{
+// Decisión de David (2026-10-21, opción a): la línea de precio guarda quién, cuándo y motivo del ajuste y el código de motivo del descuento.
+test('CA-104: el ajuste guarda quién, cuándo y motivo en columnas de la línea de precio (adjustment_by/at/reason, line_discount_reason_code)',async()=>{
  const f=await prepararApi(900),path=comercial(f);
  assert.equal((await http.post(admin,path,descuento(f))).status,200);
  const detalle=await leer(admin,f,f.context);

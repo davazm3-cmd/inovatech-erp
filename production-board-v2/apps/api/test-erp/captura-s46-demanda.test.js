@@ -25,7 +25,7 @@ async function create({count=1,price='100.00',routing=true,stage='enviado',recip
  const body={contract_version:'2',context_id:context,customer_id:customer,header:{patient_reference:'Circuito SINTÉTICO '+randomUUID(),requesting_dentist_id:dentist,dentition:'adulta',received_at:null,requested_due_date:null,instructions:null},sent_items:[],tooth_states:[],works:items.map((item,i)=>({client_work_key:randomUUID(),catalog_item_id:item,catalog_item_version:'1',quantity:'1',description:'Trabajo SINTÉTICO '+i,instructions:null,urgent:false,requested_due_date:null,lines:[{line_no:1,line_key:randomUUID(),catalog_item_id:item,catalog_item_version:'1',restoration_kind:'definitiva',arch:'superior',teeth:[{tooth:11+i,role:'unidad'}],connectors:[]}]}))};
  const made=await post('/api/v1/captura/ordenes',body);assert.equal(made.status,201,JSON.stringify(made.body));const id=made.body.order_id;if(stage==='borrador')return{id,items};const scan=await post(`/api/v1/captura/ordenes/${id}/escaneos`,{context_id:context,url:'https://example.com/escaneo-circuito-sintetico',replaces_link_id:null});assert.equal(scan.status,201,JSON.stringify(scan.body));
  let state=await dto(id);const quote=await post(`/api/v1/captura/ordenes/${id}/cotizacion`,{context_id:context,expected_revision:state.admin_revision,kind:'guardada',reason:null});assert.equal(quote.status,201,JSON.stringify(quote.body));if(stage==='presupuesto')return{id,items,quoteRevision:quote.body.quote_revision,scanId:scan.body.link_id};
- state=await dto(id);const sent=await post(`/api/v1/captura/ordenes/${id}/enviar`,{context_id:context,expected_revision:state.revision,attachment_ids:[],scan_link_ids:[scan.body.link_id]});assert.equal(sent.status,200,JSON.stringify(sent.body));return{id,items,quoteRevision:quote.body.quote_revision};
+ state=await dto(id);const sent=await post(`/api/v1/captura/ordenes/${id}/enviar`,{context_id:context,expected_revision:state.revision,attachment_ids:[],scan_link_ids:[scan.body.link_id]});assert.equal(sent.status,200,JSON.stringify(sent.body));return{id,items,body,quoteRevision:quote.body.quote_revision};
 }
 async function accept(f){const state=await dto(f.id),date=(await owner.query("SELECT((clock_timestamp()AT TIME ZONE $1)::date+7)::text AS date",[config.laboratoryTimezone])).rows[0].date;const r=await post(`/api/v1/captura/ordenes/${f.id}/aceptacion`,{context_id:context,expected_revision:state.admin_revision,expected_order_revision:state.revision,expected_order_revision:state.revision,quote_revision:f.quoteRevision,priority:'normal',site_id:null,observations:null,commitments:state.works.map(w=>({work_id:w.work_id,committed_due_date:date,requested_due_date_response:null,reason_code:'otro',reason:'Fecha manual SINTÉTICA sin recepción'}))});assert.equal(r.status,200,JSON.stringify(r.body));return dto(f.id);}
 
@@ -59,7 +59,36 @@ test('CA-178 / R-178: cancelar libera las reservas pendientes de la orden acepta
  await reasonFixture();const f=await create();await accept(f);await procesar(f.id);const antes=await res(f.id);assert.equal(antes.length,1);assert.ok(['faltante','reservada'].includes(antes[0].status));
  const r=await cancel(f);assert.equal(r.status,200,JSON.stringify(r.body));assert.equal((await res(f.id))[0].status,'cancelada');
 });
-// DEC-CAP-88 / R-178: «la versión nueva vuelve a emitir» al editar una orden aceptada con otra cantidad.
-// Hoy captura-aceptacion-actualizacion.js (nueva order_review con updates_review_id) no emite demanda nueva ni toca reservas;
-// la ruta legacy src/modulos/correccion-ordenes.js (~195-345) sí lo hace. Requiere contrato de Inventarios (DEC-CAP-88): sin inventar.
-test.todo('CA-178: editar la orden aceptada cambiando una cantidad vuelve a emitir la demanda (pendiente: contrato de Inventarios, DEC-CAP-88)');
+// D-CAP-79 (decisión de David del 2026-10-21): la ruta nueva de Captura reemplaza la demanda con el mismo mecanismo que la
+// corrección de una orden devuelta: cancela las reservas pendientes de los trabajos afectados y emite la demanda nueva.
+const abiertas=rows=>rows.filter(r=>['reservada','faltante'].includes(r.status));
+async function retirar(f,work,d){return post(`/api/v1/captura/ordenes/${f.id}/trabajos/${work.work_id}/retiro`,{context_id:context,expected_revision:d.admin_revision,expected_order_revision:d.revision,expected_work_revision:work.work_revision,reason_code:'cancel-s46-sint',reason:'Retiro S46 SINTÉTICO',acceptance_commitments:[]});}
+test('CA-178 / D-CAP-79: editar la cantidad de una orden aceptada cancela la reserva anterior y emite la demanda nueva',async()=>{
+ const f=await create(),d=await accept(f);await procesar(f.id);const antes=await res(f.id);assert.equal(abiertas(antes).length,1);
+ const w=d.works[0];const edit={contract_version:'2',context_id:context,customer_id:d.customer_id,expected_revision:d.revision,reason:'Cambio de cantidad S46 SINTÉTICO',header:{...f.body.header,received_at:d.header?.received_at??null},tooth_states:d.tooth_states,
+  works:[{client_work_key:w.work_id,work_id:w.work_id,catalog_item_id:w.catalog_item_id,catalog_item_version:w.catalog_item_version,quantity:'2',description:w.description,instructions:w.instructions,urgent:w.urgent,requested_due_date:w.requested_due_date,
+   lines:[{...f.body.works[0].lines[0],teeth:[{tooth:11,role:'unidad'},{tooth:12,role:'unidad'}]}]}]};
+ const r=await post(`/api/v1/captura/ordenes/${f.id}/edicion`,{edit,expected_admin_revision:d.admin_revision,reenviar:false,quote_reference:null});assert.equal(r.status,200,JSON.stringify(r.body));
+ assert.equal((await dto(f.id)).works[0].quantity,'2');
+ const events=await ev(f.id);assert.equal(events.length,2,'la edición emite una demanda nueva');const nueva=events[1].content;
+ assert.deepEqual(nueva.work_ids,[w.work_id]);assert.equal(nueva.demand[0].work_quantity,'2');assert.equal(nueva.demand[0].lines[0].quantity,'2.0000');
+ const previa=(await res(f.id)).find(x=>x.id===antes[0].id);assert.equal(previa.status,'cancelada');
+ assert.equal((await owner.query('SELECT count(*)::int n FROM inventory_reservation_actions WHERE laboratory_id=$1 AND reservation_id=$2',[config.labId,antes[0].id])).rows[0].n>=1,true,'la cancelación deja su acción de inventario');
+ await procesar(f.id);const vigentes=abiertas(await res(f.id));assert.equal(vigentes.length,1,'reprocesar reserva la demanda nueva una vez');
+ assert.equal((await owner.query('SELECT quantity::text AS q FROM stock_reservations WHERE laboratory_id=$1 AND id=$2',[config.labId,vigentes[0].id])).rows[0].q,'2.0000');
+});
+test('CA-178 / D-CAP-79: retirar un trabajo aceptado cancela solo sus reservas y no emite demanda',async()=>{
+ await reasonFixture();const f=await create({count:2}),d=await accept(f);await procesar(f.id);const [retirado,otro]=d.works;
+ const r=await retirar(f,retirado,d);assert.equal(r.status,200,JSON.stringify(r.body));
+ const rows=await res(f.id);assert.equal(rows.find(x=>x.sku_id===skus.get(f.items[0])).status,'cancelada');assert.ok(['reservada','faltante'].includes(rows.find(x=>x.sku_id===skus.get(f.items[1])).status),'el otro trabajo conserva su reserva');
+ assert.equal((await ev(f.id)).length,1,'el retiro no emite demanda');assert.equal((await dto(f.id)).works.map(x=>x.work_id).join(),otro.work_id);
+});
+test('CA-178 / D-CAP-79: retirar un trabajo sin UP propia después de incorporar otro cancela sus reservas y conserva el cargo congelado',async()=>{
+ await reasonFixture();const f=await create({count:2}),d=await accept(f);await procesar(f.id);
+ let s=await dto(f.id);const inc=await post(`/api/v1/captura/ordenes/${f.id}/incorporacion`,{context_id:context,expected_revision:s.admin_revision,expected_order_revision:s.revision,quote_revision:f.quoteRevision,work_ids:[d.works[0].work_id]});assert.equal(inc.status,200,JSON.stringify(inc.body));
+ const cargo=(await owner.query('SELECT id,amount::text FROM charges WHERE laboratory_id=$1 AND order_id=$2',[config.labId,f.id])).rows;assert.equal(cargo.length,1);
+ s=await dto(f.id);const target=s.works.find(x=>x.work_id===d.works[1].work_id);const r=await retirar(f,target,s);assert.equal(r.status,200,JSON.stringify(r.body));
+ const rows=await res(f.id);assert.equal(rows.find(x=>x.sku_id===skus.get(f.items[1])).status,'cancelada');assert.notEqual(rows.find(x=>x.sku_id===skus.get(f.items[0])).status,'cancelada','el trabajo incorporado conserva su material');
+ assert.deepEqual((await owner.query('SELECT id,amount::text FROM charges WHERE laboratory_id=$1 AND order_id=$2',[config.labId,f.id])).rows,cargo,'el cargo congelado no cambia');
+ const a=(await owner.query("SELECT data FROM audit_entries WHERE laboratory_id=$1 AND entity_id=$2 AND action='aceptacion_retiro_congelado' ORDER BY occurred_at DESC LIMIT 1",[config.labId,f.id])).rows[0];assert.ok(a,'auditoría del retiro congelado');assert.equal(a.data.reservations_cancelled,1);
+});

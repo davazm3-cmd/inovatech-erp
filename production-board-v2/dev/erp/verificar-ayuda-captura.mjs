@@ -39,7 +39,7 @@ export function verificarAyudaCapturaEnFuentes(root,{pageFile,guides=GUIAS_CAPTU
  const proofGuide=guides.find(g=>g.id==='captura.pruebas');
  if(!proofsSource.includes('schema:pruebaCaptura')||!proofsSource.includes('note:motivoCaptura().optional()')||!proofGuide?.text.includes('para cancelar una prueba indique un motivo')||/agregan o cancelan con motivo/i.test(proofGuide.text))errors.push('Motivo de pruebas distinto del contrato de alta/cancelación');
  const adjustmentGuide=guides.find(g=>g.id==='captura.ajustes-administrativos');
- if(!adjustmentsSource.includes('await llegoATerminada(c,config,id)')||!adjustmentsSource.includes('can_change:Boolean')||!adjustmentGuide?.text.includes('aún no haya llegado a Terminada')||!adjustmentGuide.text.includes('gestionar o revisar órdenes'))errors.push('Ajustes administrativos distintos del servidor');
+ if(!adjustmentsSource.includes('can_change:abierta&&!await llegoATerminada(c,config,id)')||!adjustmentsSource.includes("body.kind!=='compromiso'&&await llegoATerminada(c,config,id)")||!adjustmentGuide?.text.includes('aún no haya llegado a Terminada')||!adjustmentGuide.text.includes('en Terminada solo cambia la fecha compromiso')||!adjustmentGuide.text.includes('gestionar o revisar órdenes'))errors.push('Ajustes administrativos distintos del servidor');
  // SPEC is local source evidence, never shipped or sent externally.
  const spec=path.resolve(root,'../docs/specs/SPEC-CAPTURA-ORDEN.md');
  if(existsSync(spec)){const text=readFileSync(spec,'utf8');for(const g of guides)for(const rule of g.rules??[])if(!text.includes(`##### ${rule} ·`))errors.push(`Regla no reconocida por SPEC: ${rule}`);}

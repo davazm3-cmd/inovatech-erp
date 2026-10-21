@@ -3,7 +3,7 @@ import {labScope,audit,guarded} from '../comun.js';
 import {autorizarCotizacionCaptura,construirEntradaCotizacionCaptura} from './captura-cotizacion-registro.js';
 import {cotizarCaptura} from './captura-cotizacion.js';
 import {avisarCambioCaptura} from './captura-avisos-cambio.js';
-import {textoDescuentoSinMotivo,textoMotivoFueraDeLista,textoOtroSinTexto,textoUrgenciaNoMarcada} from '../../../../shared/captura-textos-cotizacion.mjs';
+import {textoDescuentoDoble,textoDescuentoSinMotivo,textoMotivoFueraDeLista,textoOtroSinTexto,textoUrgenciaNoMarcada} from '../../../../shared/captura-textos-cotizacion.mjs';
 const fail=(code,status=422,message=code)=>{throw new ApiError(status,code,message);};
 export function permisosComerciales(auth){
  if(!labScope(auth,'ordenes.revisar')||!(labScope(auth,'ordenes.economia')||labScope(auth,'finanzas.leer')))fail('NO_AUTORIZADO',403);
@@ -28,6 +28,8 @@ export async function guardarComercial(c,config,{auth,key,orderId,contextId,body
  const oldIdentity=previous?.identity??entry.descuento_heredado?.objetivo;
  if(oldIdentity&&['id','concepto_id','material_id','celda_id'].some(k=>(oldIdentity[k]??null)!==(entry[k]??null)))discount=null;
  if(body.action==='descuento'){
+  // V-082, decisión de David (2026-10-21): porcentaje y monto a la vez es 422 DESCUENTO_DOBLE antes de tocar la base.
+  if(body.pct!=null&&body.amount!=null)fail('DESCUENTO_DOBLE',422,textoDescuentoDoble());
   // R-236 (V-324 a V-326): el código sale de la lista del sistema; el texto es opcional salvo con «Otro».
   const text=body.reason?.trim()||null;
   if(!body.reason_code)fail('MOTIVO_REQUERIDO',422,textoDescuentoSinMotivo({concepto:metadata.display_name??'la línea'}));
@@ -39,7 +41,7 @@ export async function guardarComercial(c,config,{auth,key,orderId,contextId,body
  }else if(body.action==='retirar_descuento')discount=null;
  else if(body.action==='ajuste'){
   if(!body.reason?.trim())fail('MOTIVO_REQUERIDO');
-  adjustments=[{monto:body.amount,signo:body.sign==='+'?'mas':'menos',motivo:body.reason,actor_id:auth.user_id}];
+  adjustments=[{monto:body.amount,signo:body.sign==='+'?'mas':'menos',motivo:body.reason,actor_id:auth.user_id,registrado_en:new Date().toISOString()}];
  }else if(body.action==='retirar_ajuste')adjustments=[];
  else fail('DATOS_INVALIDOS');
  const identity={id:entry.id,concepto_id:entry.concepto_id,material_id:entry.material_id??null,celda_id:entry.celda_id??null};

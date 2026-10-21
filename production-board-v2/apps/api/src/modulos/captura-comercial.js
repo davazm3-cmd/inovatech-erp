@@ -11,7 +11,7 @@ const amount=z.string().regex(/^(?:0|[1-9][0-9]{0,11})(?:\.[0-9]{1,2})?$/);
 const pct=decimals=>z.string().regex(new RegExp(`^(?:0|[1-9][0-9]?|100)(?:\\.[0-9]{1,${decimals}})?$`)).refine(v=>!/^100\.[0-9]*[1-9]/.test(v));
 const identity={context_id:uuid,expected_revision:rev,work_line_key:uuid,line_kind:z.enum(['concepto','material']),price_key:z.string().regex(/^[a-z0-9][a-z0-9_.-]{0,79}$/)};
 const schema=z.discriminatedUnion('action',[
- z.strictObject({...identity,action:z.literal('descuento'),pct:pct(4).nullable(),amount:amount.nullable(),reason_code:z.string().max(80).nullish(),reason:motivo}).refine(v=>(v.pct!==null)!==(v.amount!==null)),
+ z.strictObject({...identity,action:z.literal('descuento'),pct:pct(4).nullable(),amount:amount.nullable(),reason_code:z.string().max(80).nullish(),reason:motivo}).refine(v=>v.pct!==null||v.amount!==null),
  z.strictObject({...identity,action:z.literal('ajuste'),amount,sign:z.enum(['+','-']),reason:motivoCaptura().optional()}),
  z.strictObject({...identity,action:z.literal('retirar_descuento')}),
  z.strictObject({...identity,action:z.literal('retirar_ajuste')})]);
