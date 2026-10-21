@@ -3,7 +3,7 @@ import {ApiError} from '../security.js';
 import {parse, uuid, textoCaptura,motivoCaptura} from '../contracts.js';
 import {readRoute, commandRoute, receiptFrom, labScope, revision, shortText, optionalText, fail, audit, currentSettings, labToday, isoText, atText,
   cursorFor, page, cursorParam, limitParam, AT, ID} from '../comun.js';
-import {unidadParaActualizar, avanzarUnidad, adelantarUnidad, regresarUnidad, iniciarUnidad, bloquearEnviosDe} from '../dominio/flujo.js';
+import {unidadParaActualizar, avanzarUnidad, adelantarUnidad, regresarUnidad, iniciarUnidad, bloquearEnviosDe, ponerEnEspera, liberarEspera} from '../dominio/flujo.js';
 import {ambito} from '../ajustes/index.js';
 import {estadoMaterialesSql} from '../dominio/inventarios.js';
 import {aEscala} from '../dominio/destajo.js';
@@ -53,6 +53,7 @@ const UNIDADES_SQL = `SELECT pu.id AS unit_id,pu.code,pu.order_id,oa.folio,h.pat
   ${isoText('pu.created_at')} AS created_at,${isoText('o.submitted_at')} AS submitted_at,
   CASE WHEN o.capture_schema='captura-v1' THEN wa.committed_due_date ELSE oa.committed_due_date END::text AS committed_due_date,
   pu.status,pu.quality_status,${isoText('pu.delivered_at')} AS delivered_at,pu.revision::text AS revision,
+  ${isoText('pu.on_hold_at')} AS on_hold_at,pu.hold_reason,
   (pu.delivered_at AT TIME ZONE $3)::date::text AS delivered_day,${MEDICION_FLUJO_SQL} AS flow_measure,
   (SELECT count(*) FROM production_unit_events e WHERE e.laboratory_id=pu.laboratory_id AND e.unit_id=pu.id AND e.type='regreso')::int AS returns_count,
   (SELECT count(*) FROM reworks r WHERE r.laboratory_id=pu.laboratory_id AND r.unit_id=pu.id)::int AS reworks_total,
@@ -431,10 +432,10 @@ export async function registrar({app, pool, config}) {
   read('/api/v1/produccion/historial', LEER, (c, req, auth) => leerHistorial(c, config, req, auth));
   // Registro de eventos de todas las UP (auditoría del flujo) + evidencias adjuntas, con cursor estable.
   const FEED_TIPOS = {asignacion: ['entrada'], proceso: ['inicio', 'salida'], calidad: ['calidad_aprobada', 'calidad_rechazada', 'regreso', 'retrabajo_iniciado', 'retrabajo_completado'],
-    entrega: ['lista', 'entregada'], excepcion: ['excepcion', 'cancelada'], evidencia: []};
+    entrega: ['lista', 'entregada'], excepcion: ['excepcion', 'cancelada'], espera: ['espera_iniciada', 'espera_liberada'], evidencia: []};
   read('/api/v1/produccion/eventos', LEER, async (c, req) => {
     // `tipo` admite uno o varios grupos separados por coma (p. ej. «calidad,entrega,excepcion»): la unión de sus eventos.
-    const grupos = z.string().transform(v => [...new Set(v.split(','))]).pipe(z.array(z.enum(Object.keys(FEED_TIPOS))).min(1).max(6));
+    const grupos = z.string().transform(v => [...new Set(v.split(','))]).pipe(z.array(z.enum(Object.keys(FEED_TIPOS))).min(1).max(7));
     const q = parse(z.strictObject({tipo: grupos.optional(), q: z.string().trim().max(80).optional(), unit_id: uuid.optional(),
       cursor: cursorParam, limit: limitParam(200, 50)}), req.query ?? {});
     const codec = cursorFor({route: 'produccion-eventos', tipo: q.tipo ? [...q.tipo].sort().join(',') : undefined, q: q.q, unit: q.unit_id});
@@ -586,6 +587,34 @@ export async function registrar({app, pool, config}) {
     execute: async ({client: c, auth, key, params, body}) => {
       const unit = await unidadParaActualizar(c, config, params.id, body.expected_revision);
       await iniciarUnidad(c, config, {unit, auth, operation: key});
+      return {status: 200, result: await receiptOf(c, config, params.id, key)};
+    },
+  });
+
+  // Espera (194): la UP se queda donde está, con motivo, hasta que alguien la libere. Mientras espera no avanza, no regresa, no
+  // se inicia, no se inspecciona ni se entrega; el escáner de estación la rechaza.
+  command('/api/v1/produccion/unidades/:id/espera', {
+    name: 'ponerUnidadEnEspera', params: idParam, permissions: OPERAR,
+    schema: z.strictObject({expected_revision: revision, motivo: shortText(500)}),
+    receipt: unitReceipt,
+    execute: async ({client: c, auth, key, params, body}) => {
+      const unit = await unidadParaActualizar(c, config, params.id, body.expected_revision, {allowHold: true});
+      await ponerEnEspera(c, config, {unit, auth, operation: key, motivo: body.motivo});
+      await audit(c, config, {actor: auth.user_id, operation: key, module: 'produccion', entity: 'unidad', entityId: params.id, action: 'unidad_en_espera',
+        data: {station: unit.station_code, motivo: body.motivo}});
+      return {status: 200, result: await receiptOf(c, config, params.id, key)};
+    },
+  });
+
+  command('/api/v1/produccion/unidades/:id/liberar-espera', {
+    name: 'liberarEsperaUnidad', params: idParam, permissions: OPERAR,
+    schema: z.strictObject({expected_revision: revision, nota: optionalText(2000)}),
+    receipt: unitReceipt,
+    execute: async ({client: c, auth, key, params, body}) => {
+      const unit = await unidadParaActualizar(c, config, params.id, body.expected_revision, {allowHold: true});
+      await liberarEspera(c, config, {unit, auth, operation: key, nota: body.nota ?? null});
+      await audit(c, config, {actor: auth.user_id, operation: key, module: 'produccion', entity: 'unidad', entityId: params.id, action: 'espera_liberada',
+        data: {station: unit.station_code, motivo: unit.hold_reason}});
       return {status: 200, result: await receiptOf(c, config, params.id, key)};
     },
   });

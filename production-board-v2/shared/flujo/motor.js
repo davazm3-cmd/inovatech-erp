@@ -58,6 +58,7 @@ const UP_ESTADOS = {
   INSPECCION: { label: 'Inspección', tone: 'violet' },
   RETRABAJO:  { label: 'Retrabajo',  tone: 'amber' },
   BLOQUEADA:  { label: 'Bloqueada',  tone: 'red' },
+  EN_ESPERA:  { label: 'En espera',  tone: 'amber' },
   COMPLETADA: { label: 'Completada', tone: 'emerald' },
   ENTREGADA:  { label: 'Entregada',  tone: 'emerald' },
 };
@@ -113,6 +114,9 @@ const EVENTO_UP = {
   excepcion: { type: 'Exception', label: () => 'Movimiento excepcional' },
   // H-104: la UP se cancela con su orden (dominio/flujo.js emite el evento «cancelada»); antes se veía la palabra técnica.
   cancelada: { type: 'Cancelled', label: () => 'Cancelada con su orden' },
+  // 194: la espera no mueve la UP; el motivo va en cause.
+  espera_iniciada: { type: 'OnHold', label: (e) => (e.cause ? `En espera: ${e.cause}` : 'En espera') },
+  espera_liberada: { type: 'HoldReleased', label: () => 'Espera liberada' },
 };
 const eventoDeUnidad = (e, unitCode) => {
   const def = EVENTO_UP[e.type] || { type: e.type, label: () => e.type };
@@ -284,7 +288,10 @@ const deriveProductionUnits = ({ apiUnits = [], pending = [], ordersById = {}, r
       order,
       pendiente: false,
     };
+    // La espera (194) la pone una persona con motivo: manda sobre el resto mientras dure.
+    pu.espera = u.on_hold_at ? { desde: u.on_hold_at, motivo: u.hold_reason } : null;
     pu.estadoCodigo = delivered ? 'ENTREGADA'
+      : u.on_hold_at ? 'EN_ESPERA'
       : reworkActivos > 0 ? 'RETRABAJO'
       : paso === 'RECHAZADO' || materialsShortage ? 'BLOQUEADA'
       : u.status === 'lista' ? 'COMPLETADA'
@@ -383,7 +390,7 @@ const activeUnits = (units) => units.filter((u) => !u.delivered && STATION_INDEX
 
 // Trabajo en Proceso (definición oficial): solo estos estados cuentan.
 // Excluye CREADA (aún no entra al flujo), COMPLETADA y ENTREGADA.
-const WIP_ESTADOS = ['EN_COLA', 'ASIGNADA', 'EN_PROCESO', 'INSPECCION', 'RETRABAJO', 'BLOQUEADA'];
+const WIP_ESTADOS = ['EN_COLA', 'ASIGNADA', 'EN_PROCESO', 'INSPECCION', 'RETRABAJO', 'BLOQUEADA', 'EN_ESPERA'];
 const esTrabajoEnProceso = (u) => WIP_ESTADOS.includes(u.estadoCodigo);
 const wipUnits = (units) => activeUnits(units).filter(esTrabajoEnProceso);
 

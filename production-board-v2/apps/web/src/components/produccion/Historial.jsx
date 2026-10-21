@@ -20,7 +20,7 @@ const TYPE_META = {
   revisión: { label: 'Movimiento', icon: Eye, dot: 'bg-slate-400', chip: 'border-slate-200 bg-slate-50 text-slate-600', tipo: 'asignacion,proceso' },
   evidencia: { label: 'Evidencia', icon: Paperclip, dot: 'bg-violet-500', chip: 'border-violet-200 bg-violet-50 text-violet-700', tipo: 'evidencia' },
 };
-const DECISIONES = new Set(['calidad_aprobada', 'calidad_rechazada', 'regreso', 'retrabajo_iniciado', 'retrabajo_completado', 'lista', 'entregada', 'excepcion', 'cancelada']);
+const DECISIONES = new Set(['calidad_aprobada', 'calidad_rechazada', 'regreso', 'retrabajo_iniciado', 'retrabajo_completado', 'lista', 'entregada', 'excepcion', 'cancelada', 'espera_iniciada', 'espera_liberada']);
 
 // Historial de las UP: decisiones de calidad y de flujo, movimientos y evidencias, leídos del registro de eventos.
 const Historial = () => {

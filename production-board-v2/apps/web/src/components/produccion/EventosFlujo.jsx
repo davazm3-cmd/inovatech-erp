@@ -20,7 +20,7 @@ const fmtHora = (ts) => new Date(ts).toLocaleTimeString('es-MX', { hour: '2-digi
 
 const EVENT_TONE = (type) => {
   if (type === 'Delivered' || type === 'QualityReleased') return 'border-emerald-200 bg-emerald-50 text-emerald-700';
-  if (type === 'ReworkRequested' || type === 'ReturnedToStation' || type === 'NonConformityRegistered' || type === 'QualityRejected') return 'border-amber-200 bg-amber-50 text-amber-800';
+  if (type === 'ReworkRequested' || type === 'ReturnedToStation' || type === 'NonConformityRegistered' || type === 'QualityRejected' || type === 'OnHold') return 'border-amber-200 bg-amber-50 text-amber-800';
   if (type.startsWith('Assigned')) return 'border-sky-200 bg-sky-50 text-sky-700';
   if (type.endsWith('Completed')) return 'border-violet-200 bg-violet-50 text-violet-700';
   return 'border-slate-200 bg-slate-50 text-slate-700';
@@ -34,6 +34,7 @@ const FILTROS = [
   { id: 'entrega', label: 'Listas y entregas' },
   { id: 'evidencia', label: 'Evidencias' },
   { id: 'excepcion', label: 'Movimientos excepcionales' },
+  { id: 'espera', label: 'Esperas' },
 ];
 
 // Línea de tiempo de eventos de todas las Unidades de Producción: histórico y
