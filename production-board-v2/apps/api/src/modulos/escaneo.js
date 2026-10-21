@@ -102,7 +102,7 @@ export async function registrar({app, pool, config}) {
       if (!tecnico) return asentar('rechazo', {reason: 'Escanee su gafete antes de la UP.', unit: encontrada});
       let unit;
       try { unit = await unidadParaActualizar(c, config, encontrada.id); }
-      catch (e) { if (e instanceof ApiError) return asentar('rechazo', {reason: e.code === 'UNIDAD_ENTREGADA' ? 'La UP ya se entregó.' : e.code === 'UNIDAD_CANCELADA' ? 'La UP está cancelada.' : 'No se puede mover la UP.', unit: encontrada}); throw e; }
+      catch (e) { if (e instanceof ApiError) return asentar('rechazo', {reason: e.code === 'UNIDAD_ENTREGADA' ? 'La UP ya se entregó.' : e.code === 'UNIDAD_CANCELADA' ? 'La UP está cancelada.' : e.code === 'UNIDAD_EN_ESPERA' ? 'Libera la espera primero.' : 'No se puede mover la UP.', unit: encontrada}); throw e; }
       if (unit.station_id !== disp.station_id) return asentar('rechazo', {reason: `Está en ${unit.station_code}, no en ${disp.station_code}.`, unit: encontrada});
       if (encontrada.materials_status === 'incompleto') return asentar('rechazo', {reason: 'Bloqueada: faltan materiales.', unit: encontrada});
       if (encontrada.quality_status === 'rechazada') return asentar('rechazo', {reason: 'Bloqueada: calidad rechazada.', unit: encontrada});

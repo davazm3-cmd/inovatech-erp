@@ -20,7 +20,9 @@ export async function nodosRuta(c, config, routeId, version) {
 // Primero la fila de la UP, sola; después, en otra consulta (otra instantánea), sus datos con la estación. Si otro avance la
 // movió mientras se esperaba el bloqueo, con el join en la misma consulta PostgreSQL revalidaría la fila nueva contra la
 // estación anterior y la UP parecería inexistente (404) en lugar de responder el conflicto de revisión.
-export async function unidadParaActualizar(c, config, unitId, expectedRevision, {allowDelivered = false} = {}) {
+// Una UP en espera (194) no se mueve: quien solo la lee o registra algo sin moverla (poner o liberar la espera, una no
+// conformidad) pasa allowHold.
+export async function unidadParaActualizar(c, config, unitId, expectedRevision, {allowDelivered = false, allowHold = false} = {}) {
   if (!(await c.query('SELECT 1 FROM production_units WHERE laboratory_id=$1 AND id=$2 FOR UPDATE', [config.labId, unitId])).rowCount) {
     fail(404, 'NO_ENCONTRADO');
   }
@@ -31,6 +33,7 @@ export async function unidadParaActualizar(c, config, unitId, expectedRevision, 
   if (expectedRevision !== undefined && unit.revision_text !== expectedRevision) fail(409, 'REVISION_CAMBIO', `la unidad cambió (revisión vigente ${unit.revision_text})`);
   if (unit.status === 'entregada' && !allowDelivered) fail(409, 'UNIDAD_ENTREGADA', 'la unidad ya fue entregada');
   if (unit.status === 'cancelada') fail(409, 'UNIDAD_CANCELADA', `la unidad ${unit.code} se canceló con la orden ${unit.folio}`);
+  if (unit.on_hold_at && !allowHold) fail(409, 'UNIDAD_EN_ESPERA', `la unidad ${unit.code} está en espera (${unit.hold_reason}): libera la espera primero`);
   return unit;
 }
 
@@ -252,6 +255,23 @@ export async function iniciarUnidad(c, config, {unit, auth, operation}) {
   await eventoUnidad(c, config, unit, {type: 'inicio', fromNode: unit.node_ordinal, fromStation: unit.station_id, actor: auth.user_id, operation});
 }
 
+// Espera (194): detiene la UP donde está, con motivo; liberar la deja seguir igual. Ninguna de las dos mueve la UP ni cambia su
+// inspección; la historia guarda el motivo en cause.
+export async function ponerEnEspera(c, config, {unit, auth, operation, motivo}) {
+  if (unit.on_hold_at) fail(409, 'YA_EN_ESPERA', `la unidad ${unit.code} ya está en espera`);
+  await c.query(`UPDATE production_units SET on_hold_at=clock_timestamp(),on_hold_by=$3,hold_reason=$4,hold_operation_id=$5,revision=revision+1
+    WHERE laboratory_id=$1 AND id=$2`, [config.labId, unit.id, auth.user_id, motivo, operation]);
+  await eventoUnidad(c, config, unit, {type: 'espera_iniciada', fromNode: unit.node_ordinal, fromStation: unit.station_id, cause: motivo, actor: auth.user_id, operation});
+}
+
+export async function liberarEspera(c, config, {unit, auth, operation, nota = null}) {
+  if (!unit.on_hold_at) fail(409, 'SIN_ESPERA', `la unidad ${unit.code} no está en espera`);
+  await c.query(`UPDATE production_units SET on_hold_at=NULL,on_hold_by=NULL,hold_reason=NULL,hold_operation_id=NULL,revision=revision+1
+    WHERE laboratory_id=$1 AND id=$2`, [config.labId, unit.id]);
+  await eventoUnidad(c, config, unit, {type: 'espera_liberada', fromNode: unit.node_ordinal, fromStation: unit.station_id, cause: unit.hold_reason, note: nota,
+    actor: auth.user_id, operation});
+}
+
 // Incorpora trabajos revisados conformes: una UP por trabajo, en el primer nodo de la versión publicada de su ruta.
 export async function incorporarTrabajos(c, config, {orderId, auth, operation, works}) {
   const created = [];
@@ -280,11 +300,13 @@ export async function incorporarTrabajos(c, config, {orderId, auth, operation, w
 // Entrega explícita de unidades listas (liberadas por Calidad y en Entrega). Si quedan todas entregadas y la orden
 // está incorporada por completo, la orden queda entregada.
 export async function entregarUnidades(c, config, {orderId, auth, operation, unitIds, recibe, evidencia, motivoPruebas = null, origen = 'tablero'}) {
-  const units = (await c.query(`SELECT id,code,order_id,work_id,status,station_id,node_ordinal FROM production_units WHERE laboratory_id=$1 AND order_id=$2
+  const units = (await c.query(`SELECT id,code,order_id,work_id,status,station_id,node_ordinal,on_hold_at FROM production_units WHERE laboratory_id=$1 AND order_id=$2
     AND ($3::uuid[] IS NULL OR id=ANY($3::uuid[])) ORDER BY unit_number FOR UPDATE`, [config.labId, orderId, unitIds ?? null])).rows;
   const listas = units.filter(u => u.status === 'lista');
   if (!listas.length) fail(409, 'SIN_UNIDADES_LISTAS', 'no hay unidades liberadas en Entrega');
   if (unitIds && listas.length !== unitIds.length) fail(409, 'UNIDAD_NO_LISTA', 'todas las unidades indicadas deben estar listas');
+  const enEspera = listas.filter(u => u.on_hold_at);
+  if (enEspera.length) fail(409, 'UNIDAD_EN_ESPERA', `${enEspera.map(u => u.code).join(', ')} está en espera: libera la espera primero`);
   await confirmarPruebasAbiertas(c,config,{units:listas,reason:motivoPruebas,auth,operation,action:'Entregar'});
   const deliveryId = randomUUID();
   await c.query(`INSERT INTO order_deliveries(laboratory_id,id,order_id,delivered_at,received_by,evidence,source,actor_id,operation_id)

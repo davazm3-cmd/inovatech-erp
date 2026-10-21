@@ -63,6 +63,7 @@ const aislados = [
   ['api_ordenes_atrasadas', 'ordenes-atrasadas.test.js'],
   // Avanza UPs sembradas con tablets y gafetes propios; no comparte la base con las pruebas de Producción.
   ['api_escaneo', 'escaneo.test.js'],
+  ['api_up_espera', 'up-espera.test.js'],
   ['api_s25_nombres', 'captura-s25-ca062-alta.test.js'],
   ['api_s25_tipo_vacio', 'captura-s25-ca061-tipo.test.js'],
   ['api_s26_unilateral', 'captura-s26-ca079-unilateral.test.js'],

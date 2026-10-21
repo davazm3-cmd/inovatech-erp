@@ -273,7 +273,7 @@ export async function registrar({app, pool, config}) {
     execute: async ({client: c, auth, key, body}) => {
       // La NC puede registrar un defecto después de entregar: la UP conserva el vínculo
       // inmutable al trabajo original, aunque ya no sea una unidad activa en producción.
-      const unit = await unidadParaActualizar(c, config, body.unit_id, undefined, {allowDelivered: true});
+      const unit = await unidadParaActualizar(c, config, body.unit_id, undefined, {allowDelivered: true, allowHold: true});
       const politica = (await currentSettings(c, config, 'calidad.no_conformidades'))?.payload;
       if (politica?.exigir_causa && !body.category_code) fail(422, 'CAUSA_REQUERIDA', 'la configuración exige la categoría de la no conformidad');
       const id = randomUUID();
