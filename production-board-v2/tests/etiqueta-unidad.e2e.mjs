@@ -28,7 +28,10 @@ test('Etiqueta de UP: una o todas, con códigos legibles y sin datos del pacient
   assert.ok(ups.length>=2,`la orden debe tener al menos dos UP (tiene ${ups.length})`);
 
   browser=await (env.NAVEGADOR==='firefox'?firefox:chromium).launch();
-  const context=await browser.newContext({viewport:{width:1500,height:950},locale:'es-MX'}),page=await context.newPage();page.setDefaultTimeout(30000);
+  const context=await browser.newContext({viewport:{width:1500,height:950},locale:'es-MX'});
+  // La ventana de etiquetas llama a print() al cargar; en Firefox el diálogo detiene la página. Se anula antes de abrirla.
+  await context.addInitScript(()=>{window.print=()=>{};});
+  const page=await context.newPage();page.setDefaultTimeout(30000);
   const errores=[];page.on('pageerror',e=>errores.push(e.message));
   await page.goto(`${base}/`);
   await page.getByRole('button',{name:'Iniciar sesión',exact:true}).click();
@@ -43,7 +46,6 @@ test('Etiqueta de UP: una o todas, con códigos legibles y sin datos del pacient
 
   const ventana=async(boton)=>{
    const [pop]=await Promise.all([context.waitForEvent('page'),boton.click()]);
-   await pop.addInitScript(()=>{window.print=()=>{};});
    await pop.waitForFunction(()=>document.querySelectorAll('section.et').length>0);
    const r=await pop.evaluate(()=>({et:document.querySelectorAll('section.et').length,svg:document.querySelectorAll('svg').length,texto:document.body.innerText}));
    await pop.close();return r;
