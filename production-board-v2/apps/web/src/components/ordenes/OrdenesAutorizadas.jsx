@@ -8,13 +8,15 @@ import CorreccionOrden from '@/components/ordenes/CorreccionOrden';
 import { PORTAL_ORDEN_ESTADO } from '@/components/dentistas/catalogos';
 import SolicitudAltaPortal from '@/components/captura/SolicitudAltaPortal';
 import { etiquetaContexto } from '@/components/captura/contextosCaptura.mjs';
+import CapturaChatPanel from '@/components/captura/CapturaChatPanel';
 
 // Lo que queda de la antigua alta local (contrato 2) en /ordenes, sin su formulario de alta: la nueva orden se captura en
 // la Captura de orden (CapturaOrdenPage). Aquí viven la lista de órdenes por contexto autorizado (P1: el cliente sigue sus
 // órdenes), el detalle de seguimiento con el estado que ve la clínica (H-34, AUD-106), «Corregir y reenviar» desde el
 // tablero (CorreccionOrden) y la solicitud de usuarios del portal de la clínica.
 const control = 'w-full rounded-md border border-input bg-background px-3 py-2 text-sm';
-const categories = { fija: 'Fija', removible: 'Removible', implante: 'Implantología', ortodoncia: 'Ortodoncia', guardas: 'Guardas', servicios: 'Servicios' };
+// Nombres de tipo de R-60/CA-060.
+const categories = { fija: 'Fija', removible: 'Removible', implante: 'Implantes', ortodoncia: 'Ortodoncia', guardas: 'Guarda', servicios: 'Servicios' };
 const estadoOrden = (code) => PORTAL_ORDEN_ESTADO[code]?.label ?? code;
 // La lista es la de la clínica en su portal; el laboratorio sigue sus órdenes en el tablero (David, 2026-10-19).
 const esPortal = (c) => ['clinic_admin', 'clinic_staff', 'clinic_dentist', 'independent_dentist'].includes(c?.kind);
@@ -114,14 +116,18 @@ export default function OrdenesAutorizadas({ session }) {
     {id ? shownDetail ? <section className="space-y-4" aria-label="Detalle persistido">
       <Link className="underline" to={contextId ? `/ordenes?context=${contextId}` : '/ordenes'}>Captura y mis órdenes</Link>
       <h2 className="text-xl font-semibold">Orden persistida</h2>
-      <p><Link className="underline" to={`/ordenes/${shownDetail.order_id}${contextId ? `?context=${contextId}` : ''}`}>Abrir en Captura de orden</Link></p>
+      {/* Solo la orden registrada en Captura de orden se abre allí (con su chat); la anterior daba «No se encontró el registro…»,
+          así que su chat con el laboratorio se muestra en este seguimiento. */}
+      {shownDetail.capture_schema === 'captura-v1'
+        ? <p><Link className="underline" to={`/ordenes/${shownDetail.order_id}${contextId ? `?context=${contextId}` : ''}`}>Abrir en Captura de orden</Link></p>
+        : <p data-testid="orden-heredada" className="text-sm text-muted-foreground">Esta orden se registró antes de Captura de orden: su seguimiento y el chat con el laboratorio están en esta página.</p>}
       <dl className="grid gap-2 sm:grid-cols-2 text-sm">
         <div><dt>Identificador de orden</dt><dd className="break-all">{shownDetail.order_id}</dd></div>
         <div><dt>Paciente</dt><dd>{shownDetail.header.patient_reference}</dd></div>
         <div><dt>Cliente responsable</dt><dd>{shownDetail.customer?.id || 'Sin atribución histórica'}</dd></div>
         <div><dt>Dentista solicitante</dt><dd>{shownDetail.header.requesting_dentist_id}</dd></div>
         <div><dt>Estado</dt><dd data-testid="detalle-estado-orden">{estadoOrden(shownDetail.aggregate_state)}</dd></div>
-        <div><dt>Revisión de orden / cabecera</dt><dd>{shownDetail.revision} / {shownDetail.header_revision}</dd></div>
+        <div><dt>Número de revisión de orden / cabecera</dt><dd>{shownDetail.revision} / {shownDetail.header_revision}</dd></div>
         <div><dt>Fecha deseada</dt><dd>{shownDetail.header.requested_due_date || 'Sin fecha'}</dd></div>
         <div><dt>Instrucciones comunes</dt><dd>Contenido libre no incluido en esta proyección de acceso.</dd></div>
       </dl>
@@ -134,6 +140,7 @@ export default function OrdenesAutorizadas({ session }) {
         {work.clinical_details_status === 'not_authorized' && <p>Este contexto no tiene acceso a los datos dentales.</p>}
         {work.clinical_details_status === 'unavailable' && <p>Los datos dentales guardados no pueden mostrarse porque no cumplen el formato vigente.</p>}
       </article>)}
+      {shownDetail.capture_schema !== 'captura-v1' && <CapturaChatPanel key={shownDetail.order_id} orderId={shownDetail.order_id} contextId={contextId} cycle={{ status: shownDetail.aggregate_state }} permissions={{ lab: session?.lab_capabilities ?? [], context: selectedContext?.permissions ?? [] }} />}
     </section> : <p>{error ? 'No se pudo cargar la orden. Puede volver al listado o recargar.' : !selectedContext ? 'Seleccione el contexto autorizado para consultar esta orden.' : 'Cargando orden autorizada…'}</p> : corregir ? (
       selectedContext?.can_capture === true && targetCustomerId === clienteCorregir && catalog.length && solicitantes.length
         ? <CorreccionOrden orderId={corregir} context={{ ...selectedContext, customer: { id: targetCustomerId } }} session={session} catalog={catalog} solicitantes={solicitantes} />
@@ -149,7 +156,7 @@ export default function OrdenesAutorizadas({ session }) {
       {orders.length > 0 && <div className="overflow-x-auto"><table className="w-full text-sm">
         <thead><tr className="border-b text-left"><th className="py-2 pr-3">Folio</th><th className="py-2 pr-3">Paciente</th><th className="py-2 pr-3">Dentista</th><th className="py-2 pr-3">Enviada</th><th className="py-2">Estado</th></tr></thead>
         <tbody>{orders.map((order) => <tr className="border-b" key={order.order_id}>
-          <td className="py-2 pr-3 whitespace-nowrap">{order.folio || 'Sin folio'}{chatPendiente.get(order.order_id) ? <Link className="ml-1.5 rounded-full bg-teal-600 px-1.5 py-0.5 text-[10px] font-semibold text-white no-underline" to={`/ordenes/${order.order_id}${contextId ? `?context=${contextId}` : ''}`} title="Mensajes sin leer en el chat de la orden: abrir en Captura de orden" data-testid="orden-chat-pendiente">{chatPendiente.get(order.order_id)} sin leer</Link> : null}</td>
+          <td className="py-2 pr-3 whitespace-nowrap">{order.folio || 'Sin folio'}{chatPendiente.get(order.order_id) ? <Link className="ml-1.5 rounded-full bg-teal-600 px-1.5 py-0.5 text-[10px] font-semibold text-white no-underline" to={`/ordenes/${order.capture_schema === 'captura-v1' ? '' : 'orders/'}${order.order_id}${contextId ? `?context=${contextId}` : ''}`} title="Mensajes sin leer en el chat de la orden: abrir el chat" data-testid="orden-chat-pendiente">{chatPendiente.get(order.order_id)} sin leer</Link> : null}</td>
           <td className="py-2 pr-3"><Link className="underline" to={`/ordenes/orders/${order.order_id}${contextId ? `?context=${contextId}` : ''}`}>{order.header.patient_reference}</Link></td>
           <td className="py-2 pr-3">{order.dentist_name || '—'}</td>
           <td className="py-2 pr-3 whitespace-nowrap">{order.submitted_at ? fechaCorta.format(new Date(order.submitted_at)) : 'Sin enviar'}</td>

@@ -67,9 +67,10 @@ export const ESTADO_GENERAL = {
 export const ESTADO_GENERAL_ORDER = ['en-revision', 'aprobada', 'en-proceso', 'terminada', 'entregada', 'cancelada'];
 
 // Estado que vería la clínica (vista previa del portal). D2 (a), 2026-10-04: Coordinación puede cancelar una orden.
-// AUD-106 (David, 2026-10-08; R-188): «Devuelta» y «Aceptada» (aprobada, sin producción) separadas de «En revisión».
+// AUD-106 (David, 2026-10-08; R-188): «Devuelta» y «Aceptada» (aprobada, sin producción) separadas de «Por aceptar».
+// R-10/CA-010 (David, 2026-10-15): la clínica ve el estado «Por aceptar», no «En revisión»; el código sigue siendo en_revision.
 export const PORTAL_ORDEN_ESTADO = {
-  en_revision: { label: 'En revisión', tone: 'blue' },
+  en_revision: { label: 'Por aceptar', tone: 'blue' },
   devuelta: { label: 'Devuelta', tone: 'orange' },
   aceptada: { label: 'Aceptada', tone: 'violet' },
   en_produccion: { label: 'En producción', tone: 'amber' },

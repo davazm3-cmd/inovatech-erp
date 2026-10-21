@@ -23,7 +23,7 @@ const TABS = [
   { id: 'permisos', label: 'Permisos', icon: ShieldCheck },
   { id: 'alertas', label: 'Alertas', icon: Bell },
 ];
-// AUD-106 (David, 2026-10-08; R-188): «Devuelta» y «Aceptada» son estados propios de la clínica, separados de «En revisión»; siguen activas.
+// AUD-106 (David, 2026-10-08; R-188): «Devuelta» y «Aceptada» son estados propios de la clínica, separados de «Por aceptar»; siguen activas.
 const ACTIVAS = ['en_revision', 'devuelta', 'aceptada', 'en_produccion', 'terminada'];
 
 // Vista previa INTERNA del portal de la clínica: muestra lo que vería la clínica según su configuración
@@ -520,7 +520,7 @@ const OrdenesTable = ({ d, ordenes, hasFilters, onClear }) => {
                 {eco && <td className="whitespace-nowrap px-3 py-2 text-right font-mono tabular-nums">{money(o.monto)}</td>}
                 {eco && <td className={cn('whitespace-nowrap px-3 py-2 text-right font-mono tabular-nums', Number(o.saldo) > 0 ? 'text-amber-700' : 'text-emerald-700')}>{o.saldo === null ? '—' : money(o.saldo)}
                   {/* AUD-73: saldo de una orden cancelada que el laboratorio está revisando (por decidir): no es vencido. AUD-89: dice
-                      «saldo en revisión» para no confundirlo con el estado de orden «En revisión», que no cambia. */}
+                      «saldo en revisión» para no confundirlo con el estado de orden «Por aceptar», que no cambia. */}
                   {o.saldo_en_revision && <span className="block font-sans text-[10px] text-amber-700">saldo en revisión</span>}</td>}
                 <td className="px-3 py-2"><Avance valor={o.avance} /></td>
               </tr>
