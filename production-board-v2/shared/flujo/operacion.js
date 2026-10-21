@@ -44,6 +44,9 @@ export function ordenDesdeApi(o, hoy, STATIONS, timezone) {
     reviewStatus: o.review_status,
     incorporationStatus: o.incorporation_status,
     committedDueDate: o.committed_due_date,
+    // fix/ordenes-atrasadas: días calculados por el servidor con la fecha del laboratorio (dominio/ordenes-hechos.js).
+    diasAtraso: o.dias_atraso ?? null,
+    diasPorAceptar: o.dias_por_aceptar ?? null,
     requestedDueDate: o.requested_due_date,
     receivedAt: o.received_at,
     deliveredAt: o.delivered_at,
