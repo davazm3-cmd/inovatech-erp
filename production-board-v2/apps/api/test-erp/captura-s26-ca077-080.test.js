@@ -3,6 +3,7 @@ import{nuevaApp,cliente,sesion,owner,config}from'./helpers.js';
 import{prepararContextoSondas,conceptoSonda,definicionSonda,lineaSonda,trabajoSonda,cuerpoSonda,crearSonda,cotizarSonda,parcialAcrilicaSonda}from'./captura-paridad-clinica-builder.mjs';
 import{prepararParidad70}from'./captura-paridad-clinica-api-70-fixture.mjs';
 import{casosReferencia}from'./captura-paridad-clinica-api-70-casos.mjs';
+import{cantidadPrecioCaptura}from'../../web/src/components/captura/cotizacion-ui.mjs';
 // S26-T4: CA-077, CA-078 y CA-080. Conceptos SINTÉTICOS; precios de la SPEC §7.5 cuando existen. Los que la SPEC no fija
 // (diente por extraer, aditamento) llevan un precio de ejemplo propio de la prueba.
 let app,http,admin,env,fixture;
@@ -117,4 +118,13 @@ test('CA-080 guarda cobrada por aparato con cantidad 0 en la línea: 422 CANTIDA
  const linea=lineaSonda(g,{arch:'superior',quantity:'0'}),b=cuerpoSonda(e,[{...trabajoSonda(g,linea),selected_type:'guardas'}]);
  await rechazar(e,b,422,'CANTIDAD_INVALIDA');
 });
-test.todo('CA-080 «la fórmula por línea»: la SPEC (R-80, CA-080) no fija formato ni campo; sin expectativa comprobable');
+// Decisión de David (2026-10-21, D-CAP-32): la fórmula por línea es «cantidad × precio unitario = importe».
+test('CA-080 la línea de la guarda lleva su fórmula: 1 × $1,170.00 = $1,170.00 (CASO-020)',async()=>{
+ const{env:e,body}=await(await paridad()).bodyFor(caso020());
+ const r=await e.post('/api/v1/captura/ordenes',body);assert.equal(r.status,201,JSON.stringify(r.body));
+ const d=await e.dto(r.body.order_id);
+ const q=await e.post(`/api/v1/captura/ordenes/${r.body.order_id}/cotizacion`,{context_id:e.context,expected_revision:d.admin_revision,kind:'guardada',reason:null});assert.equal(q.status,201,JSON.stringify(q.body));
+ const l=(await owner.query('SELECT quantity::text,unit_price::text,gross_amount::text,line_amount::text,price_status,charge_unit FROM order_price_lines WHERE laboratory_id=$1 AND order_id=$2 AND quote_revision=$3',[config.labId,r.body.order_id,q.body.quote_revision])).rows;
+ assert.equal(l.length,1,'una línea por aparato');
+ assert.equal(cantidadPrecioCaptura(l[0]),'1 × $1,170.00 = $1,170.00');
+});

@@ -301,8 +301,8 @@ test('CA-007: entre tablas de un laboratorio, cada llave foránea de Captura inc
     ORDER BY 1`),[]);
 });
 
-// Catálogos de constantes del sistema sin datos de laboratorio, con llave primaria global. La SPEC (CA-007) dice «cada tabla
-// nueva tiene laboratory_id en su llave primaria» y no los exceptúa: ver el test `todo` siguiente.
+// Catálogos fijos del sistema, iguales para todos los laboratorios, con llave primaria global: la SPEC (R-07, CA-007) los
+// exceptúa por decisión de David del 2026-10-21, siempre que sean inmutables (prueba siguiente).
 const GLOBALES={capture_system_reasons:'catálogo fijo de motivos del sistema (descuento, fecha_compromiso); PK (kind, code)'};
 test('CA-007: cada tabla de Captura salvo los catálogos globales declarados tiene laboratory_id, lo ata al laboratorio por llave foránea y lo incluye en su llave primaria',async()=>{
   const sinColumna=await filas(`SELECT c.relname AS x FROM pg_class c WHERE c.oid IN ${oidsCaptura}
@@ -313,7 +313,14 @@ test('CA-007: cada tabla de Captura salvo los catálogos globales declarados tie
   assert.deepEqual(await filas(`SELECT t.relname AS x ${lab} AND NOT EXISTS(SELECT 1 FROM pg_constraint p WHERE p.conrelid=t.oid AND p.contype='p' AND a.attnum=ANY(p.conkey)) ORDER BY 1`),[],'llave primaria sin laboratory_id');
 });
 
-test('CA-007: toda tabla nueva de Captura lleva laboratory_id en su llave primaria, sin catálogos globales',{todo:'migrations/118_captura_comercial.sql:2 crea capture_system_reasons con PK (kind, code) y sin laboratory_id; la SPEC §11 CA-007 no exceptúa catálogos globales'},async()=>{
-  assert.deepEqual(await filas(`SELECT c.relname AS x FROM pg_class c WHERE c.oid IN ${oidsCaptura}
-    AND NOT EXISTS(SELECT 1 FROM pg_attribute a WHERE a.attrelid=c.oid AND a.attname='laboratory_id' AND NOT a.attisdropped) ORDER BY 1`),[]);
+test('CA-007: los catálogos globales son inmutables: la API solo los lee y la base rechaza cambiarlos o borrarlos',async()=>{
+  for(const tabla of Object.keys(GLOBALES)){
+    const{rows:[p]}=await owner.query(`SELECT has_table_privilege('innovatech_api',$1,'SELECT') s,
+      has_table_privilege('innovatech_api',$1,'INSERT') i,has_table_privilege('innovatech_api',$1,'UPDATE') u,has_table_privilege('innovatech_api',$1,'DELETE') d`,[`public.${tabla}`]);
+    assert.deepEqual(p,{s:true,i:false,u:false,d:false},tabla);
+    for(const sql of[`UPDATE public.${tabla} SET label=label`,`DELETE FROM public.${tabla}`]){
+      const c=await owner.connect();
+      try{await c.query('BEGIN');await assert.rejects(c.query(sql),/immutable historical record/,`${tabla}: ${sql}`);}finally{await c.query('ROLLBACK');c.release();}
+    }
+  }
 });

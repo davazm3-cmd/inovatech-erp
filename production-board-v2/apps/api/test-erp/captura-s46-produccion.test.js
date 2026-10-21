@@ -1,8 +1,7 @@
 // S46-T3: cotejo por API de CA-175 (orden en producción: solo cambios controlados) y CA-195 (cancelar con trabajo en UP). Datos SINTÉTICOS.
 // Montaje tomado de captura-s37-cancelacion (misma estructura de orden, aceptación e incorporación a producción).
-// Pendiente con cita (test.todo al final): material entregado por resolver en la ruta de Captura (INV-10 / DEC-CAP-88; el módulo de inventario ya lo prueba en cancelacion-produccion).
 import {capturarConfiguracion,restaurarConfiguracion,instalarCalendarioSintetico} from './captura-configuracion-fixture.js';
-import test,{before,after}from'node:test';import assert from'node:assert/strict';import{randomUUID}from'node:crypto';import pg from'pg';import{owner,config,USERS,nuevaApp,cliente,sesion,procesarEventos}from'./helpers.js';
+import test,{before,after}from'node:test';import assert from'node:assert/strict';import{randomUUID}from'node:crypto';import pg from'pg';import{owner,config,USERS,nuevaApp,cliente,sesion,procesarEventos,ALMACEN_PRINCIPAL}from'./helpers.js';
 let app,http,admin,context,customer,dentist,route,list;
 let configuracionPrevia;
 before(async()=>{
@@ -122,4 +121,26 @@ test('CA-195/V-265: el laboratorio cancela a petición de la clínica: UP cancel
 // CA-175/ORD-02 dato de fabricación (siguiente paso no iniciado, aviso a la estación) e instrucciones comunes con motivo e
 // impacto: los prueba captura-cambio-productivo.test.js (rutas /trabajos/:workId/cambio-productivo y /cabecera-productiva).
 // /edicion conserva 409 PRECIO_CONGELADO con UP; esas dos rutas son la vía de producción.
-test.todo('CA-195/INV-10: el material entregado sin consumir queda por resolver al cancelar desde Captura (contrato de Inventarios DEC-CAP-88; la ruta de inventario ya lo prueba en cancelacion-produccion.test.js con la orden semilla)');
+test('CA-195/INV-10: al cancelar desde Captura, lo consumido sigue cargado y lo entregado sin consumir queda por resolver con causa cancelacion',async()=>{
+ await reasonFixture();
+ const f=await create({count:1}),skuId=randomUUID();const c=await owner.connect();
+ try{await c.query('BEGIN');await c.query("INSERT INTO skus(laboratory_id,id,code,display_name,unit,synthetic)VALUES($1,$2,$3,'Material INV-10 SINTÉTICO','unidad',true)",[config.labId,skuId,'inv10-'+randomUUID().slice(0,8)]);await c.query("INSERT INTO recipe_versions(laboratory_id,catalog_item_id,catalog_item_version,recipe_version,reason,synthetic,source)VALUES($1,$2,1,1,'Demanda INV-10 SINTÉTICA',true,'sintetica')",[config.labId,f.items[0]]);await c.query("INSERT INTO recipe_lines(laboratory_id,catalog_item_id,catalog_item_version,recipe_version,line,sku_id,quantity,unit)VALUES($1,$2,1,1,1,$3,1,'unidad')",[config.labId,f.items[0],skuId]);await c.query('INSERT INTO recipes(laboratory_id,catalog_item_id,catalog_item_version,current_recipe_version)VALUES($1,$2,1,1)',[config.labId,f.items[0]]);await c.query('COMMIT');}catch(e){await c.query('ROLLBACK');throw e;}finally{c.release();}
+ const inc=await incorporate(f);const unit=inc.units[0].unit_id;
+ const runtime=new pg.Pool(config.db);try{await procesarEventos(runtime,f.id);}finally{await runtime.end();}
+ const almacen=await sesion('almacen'),tecnico=await sesion('tecnico');
+ let r=await http.post(almacen,'/api/v1/inventario/recepciones',{contract_version:'1',warehouse_id:ALMACEN_PRINCIPAL,reference:'INV-10 '+randomUUID().slice(0,8),lines:[{sku_id:skuId,new_lot:{code:'INV10-'+randomUUID().slice(0,8),expires_at:(await owner.query("SELECT((clock_timestamp()AT TIME ZONE $1)::date+400)::text AS d",[config.laboratoryTimezone])).rows[0].d},quantity:'5'}]});
+ assert.equal(r.status,201,JSON.stringify(r.body));const lote=r.body.lines[0].lot_id;
+ const reserva=(await owner.query("SELECT id,warehouse_id,quantity::text q,status FROM stock_reservations WHERE laboratory_id=$1 AND order_id=$2 AND sku_id=$3 AND status IN('reservada','faltante')",[config.labId,f.id,skuId])).rows[0];assert.ok(reserva,'Reserva creada por el consumidor real');
+ r=await http.post(almacen,'/api/v1/inventario/surtidos',{contract_version:'1',order_id:f.id,warehouse_id:reserva.warehouse_id,lines:[{reservation_id:reserva.id,lot_id:lote,quantity:reserva.q}]});assert.equal(r.status,201,JSON.stringify(r.body));
+ r=await http.post(tecnico,'/api/v1/inventario/consumos',{unit_id:unit,warehouse_id:null,lines:[{lot_id:lote,quantity:'0.1'}]});assert.equal(r.status,201,JSON.stringify(r.body));
+ const work=(await owner.query('SELECT work_id FROM production_units WHERE laboratory_id=$1 AND id=$2',[config.labId,unit])).rows[0].work_id;
+ const custodia=async()=>(await owner.query('SELECT assigned::text a,pending::text p,consumed::text c FROM inventory_delivery_custody WHERE laboratory_id=$1 AND work_id=$2 AND sku_id=$3',[config.labId,work,skuId])).rows;
+ const antes=await custodia();assert.equal(antes.length,1);assert.equal(antes[0].c,'0.1000');
+ const sinConsumir=(await owner.query('SELECT($1::numeric-0.1)::numeric(14,4)::text q',[reserva.q])).rows[0].q;assert.equal(antes[0].a,sinConsumir);
+ const res=await cancel(f);assert.equal(res.status,200,JSON.stringify(res.body));
+ const k=await custodia();assert.deepEqual([k[0].a,k[0].p,k[0].c],['0.0000',sinConsumir,'0.1000'],'lo consumido no cambia; lo asignado pasa a pendiente por resolver');
+ const pr=(await owner.query("SELECT e.cause,e.quantity::text q FROM inventory_custody_entries e JOIN inventory_delivery_custody k ON(k.laboratory_id,k.delivery_movement_id)=(e.laboratory_id,e.delivery_movement_id)WHERE e.laboratory_id=$1 AND k.work_id=$2 AND e.kind='por_resolver'",[config.labId,work])).rows;
+ assert.deepEqual(pr.map(x=>[x.cause,x.q]),[['cancelacion',sinConsumir]]);
+ assert.equal((await owner.query('SELECT status FROM production_units WHERE laboratory_id=$1 AND id=$2',[config.labId,unit])).rows[0].status,'cancelada');
+ r=await http.post(tecnico,'/api/v1/inventario/consumos',{unit_id:unit,warehouse_id:null,lines:[{lot_id:lote,quantity:'0.1'}]});assert.deepEqual([r.status,r.body.code],[409,'UNIDAD_CANCELADA'],JSON.stringify(r.body));
+});

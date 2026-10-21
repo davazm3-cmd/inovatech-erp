@@ -213,19 +213,47 @@ const soloErr=(ok,otros)=>Object.fromEntries(ESTADOS.map(s=>[s,ok.includes(s)?nu
 
 // §9.6 «Editar el contenido (laboratorio)»: borrador su autor, presupuesto/por aceptar/devuelta sí, aceptada con motivo, entregada y cancelada no.
 // En producción y terminada la SPEC dice «solo fechas e instrucciones comunes». /edicion rechaza con PRECIO_CONGELADO (src/dominio/captura-edicion-nativa.js:38);
-// en producción, fechas e instrucciones van por /cabecera-productiva (captura-cambio-productivo.test.js). Terminada queda como test.todo.
+// en producción, fechas e instrucciones van por /cabecera-productiva (captura-cambio-productivo.test.js). Terminada responde 409 (decisión de David, 2026-10-21).
 const EDITAR_LAB={borrador:null,por_aceptar:null,devuelta:null,aceptada:null,entregada:CERR,cancelada:CERR};
 test('CA-187 editar el contenido (laboratorio con ordenes.gestionar): permitido o 409 por estado, sin escribir',async()=>{await ready();
  for(const[st,esperado]of Object.entries(EDITAR_LAB)){const guardar=st==='borrador';
   await celda(`editar ${st}`,fixtures[st],()=>intentoEditar(fixtures[st],labActor(),{guardar}),esperado);}
 });
-test.todo('CA-187 editar (laboratorio) en presupuesto publicado: §9.6 dice sí; POST /ordenes/:id responde 409 ESTADO_NO_PERMITE «no es un borrador privado editable» (captura-ordenes.js:120) y /edicion solo acepta enviadas (TRANSICION_INVALIDA). Decisión pendiente: ruta de edición del presupuesto');
-test.todo('CA-187 editar (laboratorio) en terminada: §9.6 permite «fechas e instrucciones comunes»; /edicion responde 409 PRECIO_CONGELADO y /cabecera-productiva necesita un paso no iniciado (en producción ya funciona: captura-cambio-productivo.test.js). Decisión pendiente D-CAP-62: ¿Terminada admite estos cambios?');
-// §9.6 «Cambiar la fecha compromiso (laboratorio, con motivo)»: aceptada, producción y terminada sí; el resto no.
-test('CA-187 fecha compromiso (laboratorio): aceptada y producción sí; borrador, presupuesto, por aceptar, devuelta, entregada y cancelada 409',async()=>{await ready();
- for(const st of ESTADOS){if(st==='terminada')continue;await celda(`compromiso ${st}`,fixtures[st],()=>intentoCompromiso(fixtures[st],labActor()),['aceptada','produccion'].includes(st)?null:T2);}
+// Decisión de David (2026-10-21): el laboratorio edita el presupuesto publicado por POST …/:id; sigue publicado, con su folio, y la clínica lo convierte después.
+test('CA-187 editar (laboratorio) en presupuesto publicado: se guarda y sigue publicado con su folio',async()=>{await ready();const f=fixtures.presupuesto,antes=await dto(f.id),cot=async()=>(await owner.query('SELECT current_quote_revision::text q FROM order_admin WHERE laboratory_id=$1 AND order_id=$2',[config.labId,f.id])).rows[0].q,qAntes=await cot();assert.ok(qAntes,'el fixture publica con cotización');
+ const r=await celda('editar presupuesto',f,()=>intentoEditar(f,labActor(),{guardar:true}),null);
+ const d=await dto(f.id);assert.equal(r.body.folio,antes.cycle.folio);assert.equal(d.cycle.review_status,'borrador');assert.ok(d.cycle.published_at);assert.equal(BigInt(d.revision),BigInt(antes.revision)+1n);
+ assert.notEqual(d.header.instructions,antes.header.instructions);
+ // Solo cambió la instrucción común: la cotización sigue vigente y se conserva.
+ assert.equal(await cot(),qAntes);
+ // Cambiar el diente (contenido cotizable) deja la cotización vieja fuera de vigencia: se retira y la clínica ya no ve ese total.
+ const d2=await dto(f.id),e=cuerpoEdicion(d2,labActor());const l0=e.works[0].lines[0],t0=l0.teeth[0].tooth;e.works[0].lines=[{...l0,teeth:[{...l0.teeth[0],tooth:t0%10<7?t0+1:t0-1}]},...e.works[0].lines.slice(1)];
+ const r2=await http.post(admin,`${base}/${f.id}`,e,{extraHeaders:{'x-order-context':context}});assert.equal(r2.status,200,JSON.stringify(r2.body));
+ const d3=await dto(f.id);assert.ok(d3.works[0].work_revision!==d2.works[0].work_revision,'el trabajo cambió de versión');
+ assert.equal(await cot(),null);assert.ok(d3.cycle.published_at);
 });
-test.todo('CA-187 fecha compromiso en Terminada: §9.6 dice «sí»; el producto responde 409 TRANSICION_INVALIDA porque llegoATerminada bloquea todo ajuste (captura-ajustes-administrativos.js:53; can_change en :48). Decisión pendiente: ¿Terminada admite compromiso?');
+// Decisión de David (2026-10-21, D-CAP-62): Terminada no admite cambios de contenido, fechas ni instrucciones; /edicion responde 409 sin escribir.
+test('CA-187 editar (laboratorio) en terminada: 409 PRECIO_CONGELADO sin escribir; fechas 409 TRANSICION_INVALIDA',async()=>{await ready();const f=fixtures.terminada;
+ await celda('editar terminada',f,()=>intentoEditar(f,labActor()),'PRECIO_CONGELADO');
+ await celda('fechas terminada',f,()=>intentoFechas(f,labActor()),T2);
+});
+// §9.6 «Cambiar la fecha compromiso (laboratorio, con motivo)»: aceptada, producción y terminada sí; el resto no.
+test('CA-187 fecha compromiso (laboratorio): aceptada, producción y terminada sí; borrador, presupuesto, por aceptar, devuelta, entregada y cancelada 409',async()=>{await ready();
+ for(const st of ESTADOS){await celda(`compromiso ${st}`,fixtures[st],()=>intentoCompromiso(fixtures[st],labActor()),['aceptada','produccion','terminada'].includes(st)?null:T2);}
+});
+// Decisión de David (2026-10-21): en Terminada solo cambia la fecha compromiso, con motivo y su registro; prioridad, sede y fechas siguen cerradas.
+test('CA-187 fecha compromiso en Terminada: se registra con motivo; prioridad, sede y fechas 409',async()=>{await ready();const f=fixtures.terminada,actor=labActor();
+ const meta=await http.raw(actor.session,{method:'GET',url:`${base}/${f.id}/ajustes-administrativos`,headers:{'x-order-context':actor.id}});assert.equal(meta.status,200,JSON.stringify(meta.body));
+ assert.equal(meta.body.can_change,false);assert.equal(meta.body.can_change_commitment,true);
+ const work=meta.body.works[0].work_id,nueva=await diaLab(30),cuenta=async()=>(await owner.query('SELECT count(*)::int n FROM work_commitment_changes WHERE laboratory_id=$1 AND order_id=$2 AND work_id=$3',[config.labId,f.id,work])).rows[0].n,antes=await cuenta();
+ await celda('compromiso terminada',f,()=>intentoCompromiso(f,actor,30),null);
+ assert.equal(await cuenta(),antes+1);
+ const reg=(await owner.query('SELECT new_date::text d,reason FROM work_commitment_changes WHERE laboratory_id=$1 AND order_id=$2 AND work_id=$3 ORDER BY at DESC LIMIT 1',[config.labId,f.id,work])).rows[0];
+ assert.equal(reg.d,nueva);assert.equal(reg.reason,'Compromiso S43 SINTÉTICO');
+ const d=await dto(f.id);const otro=async(kind,extra)=>http.post(actor.session,`${base}/${f.id}/ajustes-administrativos`,{context_id:actor.id,expected_revision:d.revision,expected_admin_revision:d.admin_revision,kind,reason:'Ajuste S43 SINTÉTICO',...extra},{extraHeaders:{'x-order-context':actor.id}});
+ await celda('prioridad terminada',f,()=>otro('prioridad',{priority:'alta'}),T2);
+ await celda('sede terminada',f,()=>otro('sede',{site_id:null}),T2);
+});
 test('CA-187 subir archivo o enlace (laboratorio): sí hasta Terminada; Entregada y Cancelada 409 ORDEN_CERRADA',async()=>{await ready();
  for(const st of ESTADOS){const esperado=['entregada','cancelada'].includes(st)?CERR:null;
   await celda(`subir ${st}`,fixtures[st],()=>intentoSubir(fixtures[st],labActor()),esperado);

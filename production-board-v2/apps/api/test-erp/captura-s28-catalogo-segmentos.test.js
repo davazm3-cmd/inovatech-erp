@@ -105,4 +105,4 @@ test('CA-096: el oráculo de la SPEC reproduce Convenio 93 de 93 con 3 excepcion
   assert.deepEqual([conv.precios_en_lista,conv.reproducidos,conv.distintos.length,conv.excepciones.length],[93,93,0,3]);
   assert.deepEqual([maq.precios_en_lista,maq.reproducidos,maq.distintos.length,maq.excepciones.length],[26,26,0,2]);
 });
-test.todo('CA-096: reproducción por la API con la lista explícita de 93 y 26 precios (las listas completas de Vértice no están en el repositorio; solo el resultado del oráculo)');
+// La reproducción con el motor de cotización de las listas de 93 y 26 precios está en captura-d13-ca096-segmentos.test.js.

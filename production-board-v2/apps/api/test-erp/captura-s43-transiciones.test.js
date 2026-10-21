@@ -1,5 +1,5 @@
 // S43-T2: CA-186 / R-186. Una prueba por transición T01 a T21 de SPEC §9.5 (docs/specs/SPEC-CAPTURA-ORDEN.md:8923-8943), por HTTP y con datos SINTÉTICOS.
-// Lo que difiere del producto NO se ajusta aquí: queda verificado lo que sí coincide y el resto como test.todo con su motivo y su línea.
+// Las diferencias con la SPEC que había (nombres de eventos, código de la orden entregada) las resolvió David el 2026-10-21.
 // Fuera de este archivo (ya cubierto, no se duplica): T06 en captura-ca161-alta-directa.test.js:383-389 y captura-s36-alta.test.js:197.
 import {capturarConfiguracion,restaurarConfiguracion,instalarCalendarioSintetico} from './captura-configuracion-fixture.js';
 import test,{before,after}from'node:test';import assert from'node:assert/strict';import{randomUUID}from'node:crypto';import pg from'pg';import{owner,config,USERS,nuevaApp,cliente,sesion,procesarEventos}from'./helpers.js';
@@ -78,7 +78,11 @@ test('T01 guardar borrador: nace Borrador sin folio de envío y deja su auditor�
  assert.equal(a.review_status,'borrador');assert.equal(a.published_at,null);assert.equal(a.discarded_at,null);
  assert.equal(await nAudit(f.id,'borrador_captura_guardado'),1);
 });
-test.todo('T01 evento borrador_guardado: la SPEC §9.5 (SPEC-CAPTURA-ORDEN.md:8923) lo pide en order_events; el producto solo audita borrador_captura_guardado (dominio/captura-ordenes.js:188) y no emite evento de orden');
+test('T01 sin evento en la historia: guardar un borrador solo deja la auditoría (decisión 1 de David, 2026-10-21)',async()=>{
+ const f=await create({count:1,enviar:false});
+ assert.equal(await nAudit(f.id,'borrador_captura_guardado'),1);
+ assert.equal(await nEventos(f.id,'borrador_guardado'),0);assert.equal(await nEventos(f.id,'borrador_captura_guardado'),0);
+});
 test('T02 descartar: Borrador -> papelera del autor, con evento borrador_descartado',async()=>{
  const f=await create({count:1,enviar:false});const s=await dto(f.id);
  const r=await post(`${U(f.id)}/descartar`,{context_id:context,expected_revision:s.revision});assert.equal(r.status,200,JSON.stringify(r.body));
@@ -121,7 +125,11 @@ test('T08 devolver: Por aceptar -> Devuelta con observaciones; deja revisión re
  assert.equal(await nAudit(f.id,'pedido_devuelto'),1);
  const sinObs=await post(`${U(f.id)}/devolucion`,{context_id:context,expected_revision:(await dto(f.id)).admin_revision,expected_order_revision:(await dto(f.id)).revision,observations:''});assert.ok([400,409,422].includes(sinObs.status),'una devolución sin observaciones se rechaza: '+sinObs.status);
 });
-test.todo('T08 nombre del evento: la SPEC §9.5 (SPEC-CAPTURA-ORDEN.md:8930) dice revision_con_observaciones; el producto emite pedido_devuelto (dominio/captura-revision.js:203). Decisión de David: renombrar el producto o corregir la SPEC');
+test('T08 evento pedido_devuelto en la historia, con las observaciones (decisión 2 de David, 2026-10-21)',async()=>{
+ const f=await create({count:1});const r=await devolver(f);assert.equal(r.status,200,JSON.stringify(r.body));
+ const e=await eventos(f.id,'pedido_devuelto');assert.equal(e.length,1);assert.match(e[0].detail,/S43/);
+ assert.equal(await nEventos(f.id,'revision_con_observaciones'),0);
+});
 test('T09 corregir y reenviar: Devuelta -> Por aceptar con motivo, evento orden_corregida',async()=>{
  const f=await create({count:1});const d=await devolver(f);assert.equal(d.status,200,JSON.stringify(d.body));
  const current=await dto(f.id);
@@ -151,7 +159,12 @@ test('T12 pasar a producción: Aceptada -> En producción, crea las unidades y c
  const a=await adm(f.id);assert.ok(a.frozen_at);assert.equal(a.incorporation_status,'incorporada');assert.equal(await nEventos(f.id,'precio_congelado'),1);
  assert.equal((await owner.query('SELECT count(*)::int n FROM production_units WHERE laboratory_id=$1 AND order_id=$2',[config.labId,f.id])).rows[0].n,1);
 });
-test.todo('T11/T12 nombre del evento: la SPEC §9.5 (SPEC-CAPTURA-ORDEN.md:8933-8934) dice orden_incorporada; el producto emite orden_en_produccion (dominio/captura-incorporacion.js:28). Decisión de David: renombrar el producto o corregir la SPEC');
+test('T11/T12 evento orden_en_produccion al pasar a producción (decisión 3 de David, 2026-10-21)',async()=>{
+ const a=await create({count:1});const r1=await aceptar(a,{pasar_a_produccion:true});assert.equal(r1.status,200,JSON.stringify(r1.body));
+ const b=await create({count:1});const ok=await aceptar(b);assert.equal(ok.status,200,JSON.stringify(ok.body));
+ const req=await incorporation(b);const r2=await post(req.path,req.body);assert.equal(r2.status,200,JSON.stringify(r2.body));
+ for(const f of[a,b]){assert.equal(await nEventos(f.id,'orden_en_produccion'),1);assert.equal(await nEventos(f.id,'orden_incorporada'),0);}
+});
 
 // ---- T13 a T16 ----
 test('T13 retirar presupuesto: Presupuesto -> Cancelada con evento orden_cancelada, sin importe ni cargo',async()=>{
@@ -220,4 +233,5 @@ test('T21 entregada: la entrega real del tablero deja entrega_parcial mientras f
  const c=await retirar(f);assert.equal(c.status,409,JSON.stringify(c.body));
  assert.equal(codigo(c),'TRANSICION_INVALIDA','el producto da TRANSICION_INVALIDA para Entregada -> Cancelada (CA-186)');
 });
-test.todo('AUD-13 / SPEC-CAPTURA-ORDEN.md:24: la SPEC nombra ORDEN_ENTREGADA para cancelar una orden entregada; el producto responde TRANSICION_INVALIDA (verificado en T21 y en captura-s37-cancelacion.test.js:75); CA-186 (SPEC:10030) también dice TRANSICION_INVALIDA. Decisión de David: unificar el texto de la línea 24');
+// AUD-13 / CA-186 (decisión 4 de David, 2026-10-21: una orden entregada no se cancela): T21 comprueba 409 TRANSICION_INVALIDA
+// y captura-s37-cancelacion.test.js lo comprueba sin escritura; la SPEC ya usa ese código.

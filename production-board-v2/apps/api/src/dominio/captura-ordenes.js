@@ -117,8 +117,10 @@ export async function guardarOrdenCaptura(c,config,{auth,key,body,orderId=null,s
   if(!kindLab(authority.context)&&!mismoInstanteRecepcion(body.header.received_at,existing.header.received_at))throw new ApiError(403,'NO_AUTORIZADO');
   if((await c.query('SELECT 1 FROM production_units WHERE laboratory_id=$1 AND order_id=$2 LIMIT 1',[config.labId,orderId])).rowCount)throw new ApiError(409,'PRECIO_CONGELADO');
  }
- if(existing&&((!conversionPresupuesto&&!edicionEnviada&&existing.captured_by!==auth.user_id)||existing.customer_id!==body.customer_id))throw new ApiError(403,'NO_AUTORIZADO');
- if(existing&&!edicionEnviada&&(existing.cycle.review_status!=='borrador'||(existing.cycle.published_at&&!conversionPresupuesto)||existing.cycle.discarded_at))throw new ApiError(409,'ESTADO_NO_PERMITE','Esta orden no es un borrador privado editable.');
+ // Decisión de David (2026-10-21): el laboratorio edita el presupuesto publicado; la cotización guardada deja de estar vigente hasta volver a cotizar.
+ const edicionPresupuestoLab=Boolean(existing&&!edicionEnviada&&!conversionPresupuesto&&kindLab(authority.context)&&existing.cycle.published_at&&existing.cycle.review_status==='borrador'&&!existing.cycle.discarded_at);
+ if(existing&&((!conversionPresupuesto&&!edicionEnviada&&!edicionPresupuestoLab&&existing.captured_by!==auth.user_id)||existing.customer_id!==body.customer_id))throw new ApiError(403,'NO_AUTORIZADO');
+ if(existing&&!edicionEnviada&&(existing.cycle.review_status!=='borrador'||(existing.cycle.published_at&&!conversionPresupuesto&&!edicionPresupuestoLab)||existing.cycle.discarded_at))throw new ApiError(409,'ESTADO_NO_PERMITE','Esta orden no es un borrador privado editable.');
  if(existing&&existing.revision!==body.expected_revision)throw new ApiError(409,'REVISION_CAMBIO','El borrador cambió; vuelva a consultarlo.');
  // Derivar antes de comparar versiones: celdas y geometría no son autoridad del navegador.
  if(existing&&!edicionEnviada)exigirDientesDentroBorrador(existing.header.dentition,body);
@@ -190,6 +192,9 @@ export async function guardarOrdenCaptura(c,config,{auth,key,body,orderId=null,s
  for(const [i,w] of body.works.entries())for(const cancellation of w.cancelled_proofs??[])await cancelarPruebaPlanCaptura(c,config,auth,{orderId:id,contextId:body.context_id,key,workId:mapping[i].work_id,body:cancellation,budgetConversion:conversionPresupuesto});
  for(const [i,w] of body.works.entries())for(const proof of w.planned_proofs??[])await agregarPruebaCaptura(c,config,auth,{orderId:id,contextId:body.context_id,key,body:{...proof,work_id:mapping[i].work_id},budgetConversion:conversionPresupuesto,draftProof:!conversionPresupuesto});
  }
+ // Presupuesto publicado editado por el laboratorio: si la cotización guardada ya no corresponde a los trabajos, deja de mostrarse y hay que volver a cotizar.
+ if(edicionPresupuestoLab)await c.query(`UPDATE order_admin SET current_quote_revision=NULL,amount=NULL,amount_source=NULL,revision=revision+1
+  WHERE laboratory_id=$1 AND order_id=$2 AND current_quote_revision IS NOT NULL AND NOT public.captura_cotizacion_vigente(laboratory_id,order_id,current_quote_revision)`,[config.labId,id]);
  await audit(c,config,{actor:auth.user_id,operation:key,module:'ordenes',entity:'orden',entityId:id,action:edicionEnviada?'orden_editada':conversionPresupuesto?'presupuesto_conversion_editado':existing?'borrador_captura_editado':'borrador_captura_guardado',data:{reason:body.reason??null,header_revision:head,work_ids:mapping.map(w=>w.work_id),clinical_warning_codes:clinicalReport.warnings.map(w=>w.code),clinical_reason_targets:reasons.motivos.map(m=>({aviso:m.aviso,work_id:mapping.find(w=>w.client_work_key===m.objetivo.work_key).work_id,line_key:m.objetivo.line_key,tooth:m.objetivo.tooth}))}});
- return {...clinicalReport,operation_id:key,order_id:id,revision:existing?String(BigInt(existing.revision)+1n):'1',header_revision:head,works:mapping,review_status:edicionEnviada?existing.cycle.review_status:'borrador',folio:edicionEnviada?existing.cycle.folio:null};
+ return {...clinicalReport,operation_id:key,order_id:id,revision:existing?String(BigInt(existing.revision)+1n):'1',header_revision:head,works:mapping,review_status:edicionEnviada?existing.cycle.review_status:'borrador',folio:edicionEnviada||edicionPresupuestoLab?existing.cycle.folio:null};
 }

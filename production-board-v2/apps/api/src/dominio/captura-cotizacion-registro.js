@@ -260,15 +260,17 @@ async function guardarCotizacionCapturaInterna(c,config,{orderId,auth,key,contex
    await c.query(`INSERT INTO order_price_lines(laboratory_id,order_id,quote_revision,line_no,work_id,work_revision,
     catalog_item_id,catalog_item_version,quantity,unit_price,line_amount,work_line_key,line_kind,material_for_line_no,price_key,
     display_name,charge_unit,teeth,tooth_roles,price_status,price_origin,price_list_id,list_unit_price,gross_amount,
-    repetition_adjustment_amount,line_discount_amount,adjustment_amount,source_metadata,carried_from_quote_revision,concept_inactive,line_discount_pct,line_discount_reason,line_discount_by,line_discount_at)
+    repetition_adjustment_amount,line_discount_amount,adjustment_amount,source_metadata,carried_from_quote_revision,concept_inactive,line_discount_pct,line_discount_reason,line_discount_by,line_discount_at,
+    line_discount_reason_code,adjustment_reason,adjustment_by,adjustment_at)
     VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,
-     -($25::numeric),$26,$27,$28,$29,$30,$31,$32,$33,$34)`,
+     -($25::numeric),$26,$27,$28,$29,$30,$31,$32,$33,$34,$35,$36,$37,$38)`,
     [config.labId,orderId,rev,n,work.id,original.revision,metadata.catalog_item_id,metadata.catalog_item_version,
      metadata.quantity,line.precio_unitario,line.neto,metadata.work_line_key,metadata.line_kind,
      metadata.line_kind==='material'?mainNumbers.get(metadata.work_line_key)??null:null,metadata.price_key,metadata.display_name,
      metadata.charge_unit,metadata.teeth,metadata.tooth_roles,status,origins[line.origen]??null,
      line.origen_referencias.lista_id,line.origen_referencias.precio_lista,line.importe,line.trato_repeticion,
-     line.descuento,line.ajuste,JSON.stringify(line),metadata.carried_from_quote_revision,metadata.concept_inactive,line.descuento_aplicado?.pct??null,line.descuento_aplicado?.motivo??null,line.descuento_aplicado?.actor_id??null,line.descuento_aplicado?.registrado_en??null]);
+     line.descuento,line.ajuste,JSON.stringify(line),metadata.carried_from_quote_revision,metadata.concept_inactive,line.descuento_aplicado?.pct??null,line.descuento_aplicado?.motivo??null,line.descuento_aplicado?.actor_id??null,line.descuento_aplicado?.registrado_en??null,
+     line.descuento_aplicado?.motivo_codigo??null,line.ajustes_aplicados?.[0]?.motivo??null,line.ajustes_aplicados?.[0]?.actor_id??null,line.ajustes_aplicados?.[0]?.registrado_en??null]);
   }
  }
  await c.query(`UPDATE order_admin SET current_quote_revision=$3,amount=$4,amount_source=CASE WHEN $4::numeric IS NULL THEN NULL ELSE 'cotizacion' END,revision=revision+1
