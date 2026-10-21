@@ -135,7 +135,8 @@ export function authorizeCapture(c, {customer, dentist, patient_name} = {}) {
 // Closed projections. No spreads of DB rows, JSON details, attachments or arbitrary metadata.
 export function operationalOrder(order) {
  return {
-  ...fields(order, ['order_id', 'revision', 'header_revision', 'submitted_at', 'captured_by', 'submitted_by', 'aggregate_state']),
+  // capture_schema distingue la orden de Captura de orden («captura-v1») de la heredada: solo la primera abre en Captura.
+  ...fields(order, ['order_id', 'revision', 'header_revision', 'submitted_at', 'captured_by', 'submitted_by', 'aggregate_state', 'capture_schema']),
   header: fields(order.header, ['patient_reference', 'requesting_dentist_id', 'received_at', 'requested_due_date']),
   customer: fields(order.customer, ['id', 'kind']),
   works: (order.works || []).map(w => ({

@@ -4,7 +4,7 @@
 //    el motivo). Sin no conformidad, el diálogo de «Crear retrabajo» avisa que la unidad lista se rehace desde su no conformidad y no
 //    deja enviar.
 //  · AUD-105: «Regresar a revisión» deja el aviso «Orden … regresada a revisión», con el motivo, en el panel de quien revisa órdenes.
-//  · AUD-106: la clínica ve «Devuelta» y «Aceptada» (no «En revisión») en el detalle de /ordenes y en la vista previa del portal.
+//  · AUD-106: la clínica ve «Devuelta» y «Aceptada» (no «Por aceptar») en el detalle de /ordenes y en la vista previa del portal.
 // MODIFICA datos: captura, devuelve, aprueba, incorpora, libera, consolida y empaca con los comandos reales (app en proceso sobre la
 // misma base); la interfaz crea el retrabajo. Solo con el arnés aislado (desde production-board-v2):
 //   env ERP_COMPOSE_PROJECT=labden-erp-dev ERP_DB_PORT=55442 ERP_OIDC_PORT=58092 node dev/erp/entorno-prueba.mjs --caso <c> \
@@ -205,7 +205,7 @@ test('AUD-105: el panel de Coordinación muestra «Orden … regresada a revisi�
   await c.context.close();
 });
 
-test('AUD-106: la clínica ve «Devuelta» y «Aceptada» en el detalle de /ordenes, no «En revisión»', async () => {
+test('AUD-106: la clínica ve «Devuelta» y «Aceptada» en el detalle de /ordenes, no «Por aceptar»', async () => {
   const s = await login('dentista-a');
   for (const [id, esperado] of [[O.devueltaA, 'Devuelta'], [O.aceptadaA, 'Aceptada']]) {
     await s.page.goto(`${BASE}/ordenes/orders/${id}?context=${O.ctxA}`);
@@ -213,13 +213,17 @@ test('AUD-106: la clínica ve «Devuelta» y «Aceptada» en el detalle de /orde
     await estado.waitFor({timeout: 30000});
     await s.page.waitForFunction(([sel, t]) => document.querySelector(sel)?.textContent.trim() === t, ['[data-testid="detalle-estado-orden"]', esperado], {timeout: 15000});
     assert.equal((await estado.innerText()).trim(), esperado);
+    // Orden anterior a Captura de orden: no enlaza a Captura, que no la abre; su chat está en este seguimiento.
+    await s.page.getByTestId('orden-heredada').waitFor({timeout: 15000});
+    assert.equal(await s.page.getByRole('link', {name: 'Abrir en Captura de orden'}).count(), 0);
+    await s.page.getByRole('region', {name: 'Chat de la orden'}).waitFor({timeout: 15000});
     await captura(s.page, `aud106-detalle-${esperado.toLowerCase()}`);
   }
   assert.deepEqual(s.errores, []);
   await s.context.close();
 });
 
-test('AUD-106: la vista previa del portal en Dentistas separa «Devuelta», «Aceptada» y «En revisión»', async () => {
+test('AUD-106: la vista previa del portal en Dentistas separa «Devuelta», «Aceptada» y «Por aceptar»', async () => {
   const s = await login('direccion');
   await s.page.waitForSelector('[data-testid="aviso-entorno"]', {timeout: 30000});
   await s.page.getByRole('button', {name: 'Dentistas'}).first().click();
@@ -231,7 +235,7 @@ test('AUD-106: la vista previa del portal en Dentistas separa «Devuelta», «Ac
   await s.page.getByRole('dialog', {name: 'Ficha de clínica'}).getByRole('button', {name: 'Abrir portal de clínica'}).click();
   const vista = s.page.getByRole('dialog', {name: 'Vista previa del portal de la clínica'});
   // Órdenes por estado: un mosaico por cada estado de la clínica, con su conteo.
-  for (const [k, etiqueta] of [['en_revision', 'En revisión'], ['devuelta', 'Devuelta'], ['aceptada', 'Aceptada']]) {
+  for (const [k, etiqueta] of [['en_revision', 'Por aceptar'], ['devuelta', 'Devuelta'], ['aceptada', 'Aceptada']]) {
     const mosaico = vista.getByTestId(`portal-estado-${k}`);
     await mosaico.waitFor({timeout: 20000});
     const texto = await mosaico.innerText();
@@ -240,7 +244,7 @@ test('AUD-106: la vista previa del portal en Dentistas separa «Devuelta», «Ac
   await captura(s.page, 'aud106-portal-mosaicos');
   // Por doctor: cada orden con su estado.
   await vista.getByRole('tab', {name: /Por doctor/}).click();
-  for (const [k, etiqueta] of Object.entries({devuelta: 'Devuelta', aceptada: 'Aceptada', en_revision: 'En revisión'})) {
+  for (const [k, etiqueta] of Object.entries({devuelta: 'Devuelta', aceptada: 'Aceptada', en_revision: 'Por aceptar'})) {
     const fila = vista.getByTestId(`portal-orden-${O.cliOrdenes[k]}`);
     await fila.waitFor({timeout: 20000});
     const celda = (await fila.locator('td').nth(4).innerText()).trim();

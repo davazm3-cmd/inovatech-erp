@@ -128,7 +128,7 @@ export function registerOrders(app,pool,config,{afterWork}={}) {
     AND ($10::uuid IS NULL OR o.id>$10) AND h.patient_reference ILIKE $11 ORDER BY o.id LIMIT $12`,
     [config.labId,...customerReadScope(resolved),query.cursor||null,`%${query.q}%`,query.limit+1,auth.user_id,resolved.context.kind,query.vista])).rows;
    const page=rows.slice(0,query.limit);
-   return {items:page.map(r=>({order_id:r.id,submitted_at:r.submitted_at,customer:{id:r.customer_id,kind:r.customer_kind},folio:r.folio_lista,header:{patient_reference:r.patient_reference,requesting_dentist_id:r.requesting_dentist_id},dentist_name:r.dentist_name,aggregate_state:estadoParaClinica(r.estado_general,r.review_status)})),next_cursor:rows.length>query.limit?page.at(-1).id:null};
+   return {items:page.map(r=>({order_id:r.id,capture_schema:r.capture_schema,submitted_at:r.submitted_at,customer:{id:r.customer_id,kind:r.customer_kind},folio:r.folio_lista,header:{patient_reference:r.patient_reference,requesting_dentist_id:r.requesting_dentist_id},dentist_name:r.dentist_name,aggregate_state:estadoParaClinica(r.estado_general,r.review_status)})),next_cursor:rows.length>query.limit?page.at(-1).id:null};
   }
  });
  app.get('/api/v1/orders/:id',async(req)=>{

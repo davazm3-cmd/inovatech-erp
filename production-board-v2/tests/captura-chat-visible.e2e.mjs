@@ -64,6 +64,20 @@ test('Chat visible: marca en las listas de Órdenes y del portal; Producción ab
   const enlace=portal.page.locator('tr').filter({hasText:folio}).getByTestId('orden-chat-pendiente');
   await enlace.waitFor();assert.equal((await enlace.innerText()).trim(),'1 sin leer');
   assert.equal(await pendientes(await sesion(USERS.logistica),ctx),1,'la lista del portal no marca lectura');
+  // Esta orden se registró por la ruta anterior a Captura de orden (capture_schema nulo): Captura no la abre, así que la
+  // marca lleva al seguimiento, que muestra su chat y no ofrece «Abrir en Captura de orden».
+  await enlace.click();
+  await portal.page.waitForURL(u=>u.pathname===`/ordenes/orders/${o.orderId}`);
+  await portal.page.getByTestId('orden-heredada').waitFor();
+  assert.equal(await portal.page.getByRole('link',{name:'Abrir en Captura de orden'}).count(),0);
+  const chatPortal=portal.page.getByRole('region',{name:'Chat de la orden'});
+  await chatPortal.getByText('Tiene 1 mensaje sin leer.',{exact:true}).waitFor();
+  assert.equal(await pendientes(await sesion(USERS.logistica),ctx),1,'ver el seguimiento no marca lectura');
+  const marcaPortal=portal.page.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname===`${path}/lectura`);
+  await chatPortal.getByText('Abrir chat de la orden',{exact:true}).click();
+  assert.equal((await marcaPortal).status(),200);
+  await chatPortal.getByText(texto,{exact:true}).waitFor();
+  assert.equal(await pendientes(await sesion(USERS.logistica),ctx),0);
   assert.deepEqual([...lab.errores,...portal.errores],[]);
  }finally{await lab?.context.close();await portal?.context.close();await browser?.close();await app?.close();await owner.end();}
 });
