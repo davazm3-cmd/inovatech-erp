@@ -7,6 +7,7 @@ import {
   ArrowLeft,
   Boxes,
   RefreshCw,
+  MessageCircle,
 } from 'lucide-react';
 import {useConsultaLista} from '@/lib/useConsultaLista';
 import {Input} from '@/components/ui/input';
@@ -29,6 +30,7 @@ import Resumen from './orden/Resumen';
 import Actividad from './orden/Actividad';
 import NotasInternas from './orden/NotasInternas';
 import Archivos from './orden/Archivos';
+import ChatOrden from './orden/ChatOrden';
 import MaterialesPartida from './MaterialesPartida';
 
 const TABS = [
@@ -37,6 +39,7 @@ const TABS = [
   { id: 'actividad', label: 'Actividad', icon: ActivityIcon },
   { id: 'notas', label: 'Notas internas', icon: Lock, lock: true },
   { id: 'archivos', label: 'Archivos', icon: FileCheck2 },
+  { id: 'chat', label: 'Chat', icon: MessageCircle },
 ];
 
 // Detalle de orden (Producción → Detalle de orden y Órdenes → detalle completo). Todo se lee del servidor; las
@@ -53,10 +56,12 @@ const OrdenDetalle = ({ orderId: fijo, onBack, canSeeCosts, onOpenInventarios, o
   const orden = orders.find((o) => o.id === ordenId) || null;
   const d = detalle.data;
   const recargar = () => { detalle.reload(); onChanged?.(); };
+  // Mensajes del dentista o la clínica sin leer por esta persona (la consulta no los marca como leídos).
+  const chat = useApiQuery(d?.order_id ? `/captura/mensajes/no-leidos?order_ids=${d.order_id}` : null);
 
   if (!ordenId && !pagina.loading && !pagina.data?.total) return <EmptyState title="Sin órdenes" description="Cuando haya órdenes registradas podrás consultar su detalle aquí." />;
   const pr = PRIORITIES[d?.priority || orden?.priority] || PRIORITIES.normal;
-  const counts = { notas: d?.counts?.notes, archivos: d?.counts?.files };
+  const counts = { notas: d?.counts?.notes, archivos: d?.counts?.files, chat: chat.data?.items?.[0]?.unread_count };
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -123,6 +128,7 @@ const OrdenDetalle = ({ orderId: fijo, onBack, canSeeCosts, onOpenInventarios, o
             {tab === 'materiales' && <MaterialesPartida detalle={d} canSeeCosts={canSeeCosts} onOpenLote={onOpenInventarios} />}
             {tab === 'actividad' && <Actividad ordenId={d.order_id} />}
             {tab === 'notas' && <NotasInternas ordenId={d.order_id} cerrada={Boolean(d.cancelled_at || d.delivered_at)} onChanged={recargar} />}
+            {tab === 'chat' && <ChatOrden key={d.order_id} detalle={d} />}
             {tab === 'archivos' && <Archivos ordenId={d.order_id} cerrada={Boolean(d.cancelled_at || d.delivered_at)} economia={d.economy?.visible} onChanged={recargar} />}
           </>
         )}

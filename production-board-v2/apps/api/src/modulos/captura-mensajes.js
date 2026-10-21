@@ -3,7 +3,7 @@ import {uuid,parse} from '../contracts.js';
 import {readRoute,commandRoute,receiptFrom,limitParam,preautorizar,readOnly,labScope} from '../comun.js';
 import {authFor,ApiError} from '../security.js';
 import {customerContext} from '../customer-access.js';
-import {autorizarChat,escribirMensaje,marcarChatLeido,leerChat} from '../dominio/captura-mensajes.js';
+import {autorizarChat,escribirMensaje,marcarChatLeido,leerChat,contarNoLeidos} from '../dominio/captura-mensajes.js';
 const params=z.strictObject({id:uuid});const context=uuid.nullable().optional().default(null);
 export async function registrar({app,pool,config}){
  // Autoridad antes del contrato: el hook sólo cubre los dos comandos de este módulo.
@@ -26,6 +26,13 @@ export async function registrar({app,pool,config}){
   const {id}=parse(params,req.params),q=parse(z.strictObject({after_seq:z.coerce.number().int().min(0).max(2147483647).optional().default(0),limit:limitParam(200,50)}),req.query??{});
   const contextId=req.headers['x-order-context']?parse(uuid,req.headers['x-order-context']):null;
   return leerChat(c,config,auth,{orderId:id,contextId,after:q.after_seq,limit:q.limit});
+ });
+ // Contadores para las listas de órdenes (laboratorio y portal). Hasta 100 órdenes por consulta.
+ read('/api/v1/captura/mensajes/no-leidos',null,async(c,req,auth)=>{
+  const q=parse(z.strictObject({order_ids:z.string().max(4000)}),req.query??{});
+  const ids=parse(z.array(uuid).min(1).max(100),[...new Set(q.order_ids.split(',').map(x=>x.trim()).filter(Boolean))]);
+  const contextId=req.headers['x-order-context']?parse(uuid,req.headers['x-order-context']):null;
+  return contarNoLeidos(c,config,auth,{orderIds:ids,contextId});
  });
  command('/api/v1/captura/ordenes/:id/mensajes',{
   name:'escribirMensajeCaptura',params,permissions:null,schema:z.strictObject({context_id:context,text:z.string(),work_id:uuid.nullable().optional().default(null)}),
