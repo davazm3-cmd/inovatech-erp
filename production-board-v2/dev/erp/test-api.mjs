@@ -61,6 +61,8 @@ const aislados = [
   ['api_ca161_direct', 'captura-ca161-alta-directa.test.js'],
   ['api_s22_actores', 'captura-s22-actores.test.js'],
   ['api_ordenes_atrasadas', 'ordenes-atrasadas.test.js'],
+  // Avanza UPs sembradas con tablets y gafetes propios; no comparte la base con las pruebas de Producción.
+  ['api_escaneo', 'escaneo.test.js'],
   ['api_s25_nombres', 'captura-s25-ca062-alta.test.js'],
   ['api_s25_tipo_vacio', 'captura-s25-ca061-tipo.test.js'],
   ['api_s26_unilateral', 'captura-s26-ca079-unilateral.test.js'],

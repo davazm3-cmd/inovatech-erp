@@ -37,16 +37,15 @@ export async function registrar({app, pool, config}) {
   const cookie = (reply, valor, maxAge) => reply.setCookie(COOKIE_ESTACION, valor, {httpOnly: true, sameSite: 'lax',
     secure: config.environment !== 'desarrollo', path: '/', maxAge});
 
-  // Comando con manejador propio: lee o fija la cookie de la tablet y la pasa por closure (execute no recibe req).
-  const comando = (path, {name, schema, params = z.strictObject({}), permissions, execute, receipt, despues}) => app.post(path, async (req, reply) => {
+  // Comando con manejador propio: lee la cookie de la tablet y deja fijarla (execute no recibe req ni reply). runCommand
+  // envía la respuesta, así que la cookie se fija dentro de execute; si la transacción se deshace, el token no existe en base.
+  const comando = (path, {name, schema, params = z.strictObject({}), permissions, execute, receipt}) => app.post(path, async (req, reply) => {
     await preautorizar(pool, config, req, permissions);
     const p = parse(params, req.params ?? {}), body = parse(schema, req.body), key = parse(uuid, req.headers['idempotency-key']);
-    const token = req.cookies?.[COOKIE_ESTACION] ?? null, extra = {};
-    const respuesta = await runCommand({req, reply, name, key, body: {params: p, body}, receipt,
+    const token = req.cookies?.[COOKIE_ESTACION] ?? null;
+    return runCommand({req, reply, name, key, body: {params: p, body}, receipt,
       authorize: ({auth}) => requireAny(auth, ...permissions),
-      execute: ctx => execute({...ctx, params: p, body, token, extra})});
-    if (despues) despues(reply, extra);
-    return respuesta;
+      execute: ctx => execute({...ctx, params: p, body, token, fijarToken: valor => cookie(reply, valor, 60 * 60 * 24 * 365)})});
   });
 
   async function dispositivoActivo(c, token) {
@@ -107,15 +106,25 @@ export async function registrar({app, pool, config}) {
       if (unit.station_id !== disp.station_id) return asentar('rechazo', {reason: `Está en ${unit.station_code}, no en ${disp.station_code}.`, unit: encontrada});
       if (encontrada.materials_status === 'incompleto') return asentar('rechazo', {reason: 'Bloqueada: faltan materiales.', unit: encontrada});
       if (encontrada.quality_status === 'rechazada') return asentar('rechazo', {reason: 'Bloqueada: calidad rechazada.', unit: encontrada});
-      if (!unit.started_at) {
-        await iniciarUnidad(c, config, {unit, auth, operation: key});
-        return asentar('inicio', {unit: encontrada, tecnico});
+      // Un ApiError de inicio o avance (fin de ruta, calidad pendiente…) deshace solo el movimiento y la lectura queda como rechazo.
+      await c.query('SAVEPOINT escaneo_movimiento');
+      try {
+        if (!unit.started_at) {
+          await iniciarUnidad(c, config, {unit, auth, operation: key});
+          await c.query('RELEASE SAVEPOINT escaneo_movimiento');
+          return asentar('inicio', {unit: encontrada, tecnico});
+        }
+        const r = await avanzarUnidad(c, config, {unit, auth, operation: key, technician: tecnico.id, participacion: null, nota: null, motivoPruebas: undefined});
+        await audit(c, config, {actor: auth.user_id, operation: key, module: 'produccion', entity: 'unidad', entityId: unit.id, action: 'unidad_avanzada',
+          data: {from: r.from.station_code, to: r.to.station_code, escaneo: body.origen}});
+        await c.query('RELEASE SAVEPOINT escaneo_movimiento');
+        return asentar('salida', {unit: encontrada, tecnico});
+      } catch (e) {
+        if (!(e instanceof ApiError)) throw e;
+        await c.query('ROLLBACK TO SAVEPOINT escaneo_movimiento');
+        return asentar('rechazo', {unit: encontrada, reason: e.code === 'FIN_DE_RUTA' ? 'La UP está en la última estación; registre la entrega.'
+          : e.code === 'CALIDAD_PENDIENTE' ? 'Falta liberar la inspección de calidad.' : 'No se puede mover la UP.'});
       }
-      // Un ApiError de avance (fin de ruta, calidad pendiente…) revierte el negocio y queda como rechazo terminal del comando.
-      const r = await avanzarUnidad(c, config, {unit, auth, operation: key, technician: tecnico.id, participacion: null, nota: null, motivoPruebas: undefined});
-      await audit(c, config, {actor: auth.user_id, operation: key, module: 'produccion', entity: 'unidad', entityId: unit.id, action: 'unidad_avanzada',
-        data: {from: r.from.station_code, to: r.to.station_code, escaneo: body.origen}});
-      return asentar('salida', {unit: encontrada, tecnico});
     },
   });
 
@@ -125,7 +134,7 @@ export async function registrar({app, pool, config}) {
     name: 'registrarDispositivoEstacion', params: idParam, permissions: CONFIGURAR,
     schema: z.strictObject({etiqueta: shortText(120)}),
     receipt: receiptFrom({device_id: z.string(), station_id: z.string()}),
-    execute: async ({client: c, auth, key, params, body, extra}) => {
+    execute: async ({client: c, auth, key, params, body, fijarToken}) => {
       const estacion = (await c.query('SELECT id FROM stations WHERE laboratory_id=$1 AND id=$2', [config.labId, params.id])).rows[0];
       if (!estacion) throw new ApiError(404, 'NO_ENCONTRADO');
       const id = randomUUID(), token = secret();
@@ -134,10 +143,9 @@ export async function registrar({app, pool, config}) {
       await audit(c, config, {actor: auth.user_id, operation: key, module: 'produccion', entity: 'dispositivo_estacion', entityId: id, action: 'dispositivo_registrado',
         data: {station_id: params.id, etiqueta: body.etiqueta}});
       // El token solo viaja en la cookie de la tablet que se registra; un replay no lo vuelve a emitir.
-      extra.token = token;
+      fijarToken(token);
       return {status: 201, result: {device_id: id, station_id: params.id}};
     },
-    despues: (reply, extra) => { if (extra.token) cookie(reply, extra.token, 60 * 60 * 24 * 365); },
   });
 
   comando('/api/v1/produccion/dispositivos/:id/revocacion', {
