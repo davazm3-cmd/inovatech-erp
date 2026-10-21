@@ -101,8 +101,9 @@ test('T05 enviar pedido: Borrador -> Por aceptar, con evento orden_registrada (l
  assert.equal(a.review_status,'en_revision');assert.equal(await nEventos(f.id,'orden_registrada'),1);
  assert.equal((await owner.query("SELECT count(*)::int n FROM business_events WHERE laboratory_id=$1 AND order_id=$2 AND type='orden_enviada'",[config.labId,f.id]).catch(()=>({rows:[{n:0}]}))).rows[0].n,0,'la demanda nace al aceptar');
 });
-test.todo('T05 evento pedido_enviado (envío desde el portal): lo cubre el circuito de portal en captura-s38-historia-visible.test.js; aquí solo se prueba el lado laboratorio (orden_registrada)');
-test.todo('T06 registrar y aceptar: ya verificada en captura-ca161-alta-directa.test.js:383-389 (orden_registrada + pedido_aceptado, ciclo aceptada) y captura-s36-alta.test.js:197 (demanda una sola vez); no se duplica el montaje de alta directa');
+// T05 pedido_enviado desde el portal: lo prueba captura-s38-historia-visible.test.js; aquí solo el lado laboratorio (orden_registrada).
+// T06 registrar y aceptar: lo prueban captura-ca161-alta-directa.test.js (orden_registrada + pedido_aceptado, ciclo aceptada) y
+// captura-s36-alta.test.js (demanda una sola vez); no se duplica el montaje de alta directa.
 
 // ---- T07 a T12 ----
 test('T07 convertir presupuesto: Presupuesto -> Por aceptar, conserva la cotización, evento presupuesto_convertido',async()=>{

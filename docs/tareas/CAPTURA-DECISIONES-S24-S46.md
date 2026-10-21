@@ -499,8 +499,8 @@ Cómo usarlo: la tabla resume todo; cada tarjeta dice primero qué hace hoy el s
 
 **D-CAP-62** · Qué es «instrucción común» y fecha compromiso en una orden terminada · CA-187, CA-175 (R-175)
 
-- Hoy: Instrucciones comunes y fechas en producción y terminada responden 409 `PRECIO_CONGELADO`; el «dato de fabricación» (ORD-02, V-263) no está construido.
-- Qué falta decidir: Qué es «instrucción común», si es editable y por qué ruta; fecha compromiso en terminada; dato de fabricación.
+- Hoy: `/edicion` responde 409 `PRECIO_CONGELADO` con UP. Desde ORD-02, en producción las instrucciones comunes y las fechas van por `/cabecera-productiva` y el dato de fabricación por `/cambio-productivo`, ambos con motivo y aviso a la estación (nota del 2026-10-20). En terminada no hay paso no iniciado y siguen rechazados.
+- Qué falta decidir: si una orden terminada admite instrucciones comunes y fecha compromiso, y por qué ruta.
 - Fuente: S43; S46; filas CA-187, CA-175
 
 **D-CAP-63** · Lista de acciones permitidas en cada orden · CA-187 (R-187)

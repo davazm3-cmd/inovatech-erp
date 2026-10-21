@@ -160,7 +160,8 @@ for(const cerrada of['entregada','cancelada'])test(`CA-185 orden ${cerrada}: agr
  assert.equal(g.status,200,`agrupar ${cerrada}: ${JSON.stringify(g.body)}`);
  const rows=(await owner.query('SELECT order_id FROM order_group_members WHERE laboratory_id=$1 AND order_id=ANY($2::uuid[])',[config.labId,[f.id,otra.id]])).rows;assert.equal(rows.length,2);
 });
-test.todo('CA-185 repetir solo desde la entregada (CASO-004 sí, CASO-037 y CASO-039 no): lo cubre la tarea de repetición (T6)');
+// CA-185 repetir solo desde la entregada: lo prueba captura-s37-repeticion.test.js (CA-202 y CA-205: 409 TRANSICION_INVALIDA antes de
+// entregar o desde una cancelada).
 
 // ---------- CA-188 (R-188, §9.7): qué ve cada actor en cada estado ----------
 // Importes visibles (cotización y documento de la clínica) y existencia de la orden, por actor y estado. Política del fixture: presupuesto visible a todos (R-231).
@@ -211,14 +212,15 @@ async function celda(etiqueta,f,run,esperado){const antes=await escritos(f.id),r
 const soloErr=(ok,otros)=>Object.fromEntries(ESTADOS.map(s=>[s,ok.includes(s)?null:otros[s]??T2]));
 
 // §9.6 «Editar el contenido (laboratorio)»: borrador su autor, presupuesto/por aceptar/devuelta sí, aceptada con motivo, entregada y cancelada no.
-// En producción y terminada la SPEC dice «solo fechas e instrucciones comunes»; el producto rechaza TODA edición con PRECIO_CONGELADO (src/dominio/captura-edicion-nativa.js:38): queda como test.todo.
+// En producción y terminada la SPEC dice «solo fechas e instrucciones comunes». /edicion rechaza con PRECIO_CONGELADO (src/dominio/captura-edicion-nativa.js:38);
+// en producción, fechas e instrucciones van por /cabecera-productiva (captura-cambio-productivo.test.js). Terminada queda como test.todo.
 const EDITAR_LAB={borrador:null,por_aceptar:null,devuelta:null,aceptada:null,entregada:CERR,cancelada:CERR};
 test('CA-187 editar el contenido (laboratorio con ordenes.gestionar): permitido o 409 por estado, sin escribir',async()=>{await ready();
  for(const[st,esperado]of Object.entries(EDITAR_LAB)){const guardar=st==='borrador';
   await celda(`editar ${st}`,fixtures[st],()=>intentoEditar(fixtures[st],labActor(),{guardar}),esperado);}
 });
 test.todo('CA-187 editar (laboratorio) en presupuesto publicado: §9.6 dice sí; POST /ordenes/:id responde 409 ESTADO_NO_PERMITE «no es un borrador privado editable» (captura-ordenes.js:120) y /edicion solo acepta enviadas (TRANSICION_INVALIDA). Decisión pendiente: ruta de edición del presupuesto');
-test.todo('CA-187 editar (laboratorio) en producción y terminada: §9.6 permite «fechas e instrucciones comunes»; el producto responde 409 PRECIO_CONGELADO a cualquier edición (captura-edicion-nativa.js:38). Decisión pendiente: qué es «instrucción común» y por qué ruta se edita');
+test.todo('CA-187 editar (laboratorio) en terminada: §9.6 permite «fechas e instrucciones comunes»; /edicion responde 409 PRECIO_CONGELADO y /cabecera-productiva necesita un paso no iniciado (en producción ya funciona: captura-cambio-productivo.test.js). Decisión pendiente D-CAP-62: ¿Terminada admite estos cambios?');
 // §9.6 «Cambiar la fecha compromiso (laboratorio, con motivo)»: aceptada, producción y terminada sí; el resto no.
 test('CA-187 fecha compromiso (laboratorio): aceptada y producción sí; borrador, presupuesto, por aceptar, devuelta, entregada y cancelada 409',async()=>{await ready();
  for(const st of ESTADOS){if(st==='terminada')continue;await celda(`compromiso ${st}`,fixtures[st],()=>intentoCompromiso(fixtures[st],labActor()),['aceptada','produccion'].includes(st)?null:T2);}
@@ -317,4 +319,5 @@ test('CA-188 R-233: «Enviado» muestra el precio que el independiente aceptó a
  const rq=await http.post(admin,`${base}/${id}/cotizacion`,{context_id:by.labCtx,expected_revision:ld.admin_revision,kind:'guardada',reason:'Actualización de precio SINTÉTICA'},H);assert.equal(rq.status,201,JSON.stringify(rq.body));
  const fin=(await get()).body;assert.equal(fin.current.quote.total,'150.00','luego de que el laboratorio guarda, el independiente ve el precio nuevo');assert.equal(fin.initial.quote.total,'100.00','el precio aceptado al enviar se conserva');assert.equal(fin.initial.quote.kind,'aceptada_portal');
 });
-test.todo('CA-188 R-233 personal sin precios envía: «sin precio hasta que el laboratorio guarde; luego con precio» lo cubren captura-portal-cotizacion.test.js (personal sin dinero sin cotización) y el recorrido anterior (el laboratorio guarda y el independiente ve el precio)');
+// CA-188 R-233 personal sin precios envía: «sin precio hasta que el laboratorio guarde» lo prueba captura-portal-cotizacion.test.js;
+// «luego con precio», el recorrido anterior (el laboratorio guarda y el independiente ve el precio).
