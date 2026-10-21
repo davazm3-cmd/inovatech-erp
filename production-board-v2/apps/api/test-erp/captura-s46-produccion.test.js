@@ -1,7 +1,6 @@
 // S46-T3: cotejo por API de CA-175 (orden en producción: solo cambios controlados) y CA-195 (cancelar con trabajo en UP). Datos SINTÉTICOS.
 // Montaje tomado de captura-s37-cancelacion (misma estructura de orden, aceptación e incorporación a producción).
-// Pendientes con cita (test.todo al final): instrucciones comunes en producción (hoy PRECIO_CONGELADO), dato de fabricación (ORD-02),
-// material entregado por resolver en la ruta de Captura (INV-10 / DEC-CAP-88; el módulo de inventario ya lo prueba en cancelacion-produccion).
+// Pendiente con cita (test.todo al final): material entregado por resolver en la ruta de Captura (INV-10 / DEC-CAP-88; el módulo de inventario ya lo prueba en cancelacion-produccion).
 import {capturarConfiguracion,restaurarConfiguracion,instalarCalendarioSintetico} from './captura-configuracion-fixture.js';
 import test,{before,after}from'node:test';import assert from'node:assert/strict';import{randomUUID}from'node:crypto';import pg from'pg';import{owner,config,USERS,nuevaApp,cliente,sesion,procesarEventos}from'./helpers.js';
 let app,http,admin,context,customer,dentist,route,list;
@@ -120,6 +119,7 @@ test('CA-195/V-265: el laboratorio cancela a petición de la clínica: UP cancel
  assert.equal(avisos.length,1);assert.equal(avisos[0].title,'Orden cancelada por el laboratorio');assert.equal(avisos[0].body,motivo);
  const d=await dto(f.id);assert.ok(d.cycle.cancelled_at);assert.equal(d.cycle.delivered_at??null,null);
 });
-test.todo('CA-175/ORD-02: dato de fabricación con revisión del laboratorio se aplica desde el siguiente paso no iniciado y avisa a la estación (SPEC ORD-02 / DEC-CAP-37: mecanismo de aplicación por paso no construido)');
-test.todo('CA-175/R-175: instrucciones comunes en producción se guardan con motivo e impacto (hoy /edicion y autorizarEdicionNativa responden 409 PRECIO_CONGELADO para toda edición con UP; SPEC R-175, DEC-CAP-37)');
+// CA-175/ORD-02 dato de fabricación (siguiente paso no iniciado, aviso a la estación) e instrucciones comunes con motivo e
+// impacto: los prueba captura-cambio-productivo.test.js (rutas /trabajos/:workId/cambio-productivo y /cabecera-productiva).
+// /edicion conserva 409 PRECIO_CONGELADO con UP; esas dos rutas son la vía de producción.
 test.todo('CA-195/INV-10: el material entregado sin consumir queda por resolver al cancelar desde Captura (contrato de Inventarios DEC-CAP-88; la ruta de inventario ya lo prueba en cancelacion-produccion.test.js con la orden semilla)');

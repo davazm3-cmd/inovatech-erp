@@ -30,6 +30,9 @@ async function incorporation(f,workIds=null){const state=await dto(f.id);return{
 
 async function frozenOrder(){const f=await create({count:1});await accept(f);const request=await incorporation(f),done=await post(request.path,request.body);assert.equal(done.status,200,JSON.stringify(done.body));return f;}
 async function unitOf(f){return (await owner.query('SELECT id,revision::text,node_ordinal,station_id,route_id,route_version FROM production_units WHERE laboratory_id=$1 AND order_id=$2',[config.labId,f.id])).rows[0];}
+// R-175/ORD-02: la estación recibe un aviso dirigido a quien lee Producción (sin regla propia, notify usa produccion.leer).
+const avisosEstacion=async unit=>(await owner.query(`SELECT title,body,audience_permission FROM notifications
+ WHERE laboratory_id=$1 AND kind='produccion.contenido_cambiado' AND entity='unidad' AND entity_id=$2`,[config.labId,unit.id])).rows;
 const snapshot=async f=>(await owner.query(`SELECT a.amount::text,a.frozen_quote_revision::text,
  (SELECT count(*)::int FROM charges ch WHERE ch.laboratory_id=a.laboratory_id AND ch.order_id=a.order_id) AS charges,
  (SELECT count(*)::int FROM order_quotes q WHERE q.laboratory_id=a.laboratory_id AND q.order_id=a.order_id) AS quotes
@@ -54,6 +57,9 @@ test('ORD-02: cambio clínico aprobado entra en paso no iniciado, conserva preci
  assert.equal(internal.body.effective_work_revision,changed.body.work_revision);
  const events=(await owner.query("SELECT type,to_station_id FROM production_unit_events WHERE laboratory_id=$1 AND unit_id=$2 AND type IN('contenido_cambiado','salida')",[config.labId,unit.id])).rows;
  assert.deepEqual(events,[{type:'contenido_cambiado',to_station_id:changed.body.station_id}]);
+ const avisos=await avisosEstacion(unit);
+ assert.equal(avisos.length,1,JSON.stringify(avisos));assert.equal(avisos[0].audience_permission,'produccion.leer');
+ assert.match(avisos[0].body,/Cambio clínico SINTÉTICO autorizado/);
  assert.deepEqual((await post(`/api/v1/captura/ordenes/${f.id}/trabajos/${work.work_id}/cambio-productivo`,payload,{key})).body,changed.body);
  const stale=await post(`/api/v1/captura/ordenes/${f.id}/trabajos/${work.work_id}/cambio-productivo`,payload);
  assert.equal(stale.status,409,JSON.stringify(stale.body));assert.equal(stale.body.code,'REVISION_CAMBIO');
@@ -112,6 +118,9 @@ test('ORD-02: instrucciones comunes se versionan con cobertura de la UP',async()
  assert.equal(internal.status,200,JSON.stringify(internal.body));assert.equal(internal.body.order_instructions,'Instrucciones comunes nuevas SINTÉTICAS');
  assert.deepEqual(await snapshot(f),before);
  assert.equal((await owner.query('SELECT count(*)::int n FROM production_header_change_units WHERE laboratory_id=$1 AND unit_id=$2',[config.labId,unit.id])).rows[0].n,1);
+ const avisos=await avisosEstacion(unit);
+ assert.equal(avisos.length,1,JSON.stringify(avisos));assert.equal(avisos[0].audience_permission,'produccion.leer');
+ assert.match(avisos[0].body,/Revisión del laboratorio SINTÉTICA/);
 });
 
 test('ORD-02: cabecera común futura queda pendiente y visible en historia de estación',async()=>{
