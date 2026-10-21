@@ -48,11 +48,18 @@ export async function registrar({app, pool, config}) {
       execute: ctx => execute({...ctx, params: p, body, token, fijarToken: valor => cookie(reply, valor, 60 * 60 * 24 * 365)})});
   });
 
-  async function dispositivoActivo(c, token) {
+  // La lectura del estado corre en transacción de solo lectura, que no admite FOR SHARE.
+  async function dispositivoActivo(c, token, {bloquear = true} = {}) {
     if (!token) return null;
-    return (await c.query(`SELECT d.id, d.station_id, s.code AS station_code FROM station_devices d
+    return (await c.query(`SELECT d.id, d.station_id, d.label, s.code AS station_code, s.label AS station_label FROM station_devices d
       JOIN stations s ON s.laboratory_id=d.laboratory_id AND s.id=d.station_id
-      WHERE d.laboratory_id=$1 AND d.token_hash=$2 AND d.active FOR SHARE OF d`, [config.labId, digest(token)])).rows[0] ?? null;
+      WHERE d.laboratory_id=$1 AND d.token_hash=$2 AND d.active${bloquear ? ' FOR SHARE OF d' : ''}`, [config.labId, digest(token)])).rows[0] ?? null;
+  }
+  // Técnico activo: el último gafete leído en esta tablet.
+  async function tecnicoActivo(c, deviceId) {
+    return (await c.query(`SELECT sm.id, sm.display_name FROM production_scans ps
+      JOIN staff_members sm ON sm.laboratory_id=ps.laboratory_id AND sm.id=ps.technician_staff_id AND sm.active
+      WHERE ps.laboratory_id=$1 AND ps.device_id=$2 AND ps.result='gafete' ORDER BY ps.at DESC LIMIT 1`, [config.labId, deviceId])).rows[0] ?? null;
   }
   async function ultimos(c, deviceId) {
     return (await c.query(`SELECT ps.result, ps.reason, pu.code AS unit_code, sm.display_name AS technician, ps.at::text AS at
@@ -89,10 +96,7 @@ export async function registrar({app, pool, config}) {
         return asentar('gafete', {tecnico});
       }
 
-      // Técnico activo: el último gafete leído en esta tablet.
-      const tecnico = (await c.query(`SELECT sm.id, sm.display_name FROM production_scans ps
-        JOIN staff_members sm ON sm.laboratory_id=ps.laboratory_id AND sm.id=ps.technician_staff_id AND sm.active
-        WHERE ps.laboratory_id=$1 AND ps.device_id=$2 AND ps.result='gafete' ORDER BY ps.at DESC LIMIT 1`, [config.labId, disp.id])).rows[0] ?? null;
+      const tecnico = await tecnicoActivo(c, disp.id);
       const encontrada = (await c.query(`SELECT pu.id, pu.code, pu.quality_status, ${estadoMaterialesSql('pu', 'sr.work_id=pu.work_id')} AS materials_status
         FROM production_units pu WHERE pu.laboratory_id=$1 AND pu.code=$2`, [config.labId, `UP-${leido.numero}`])).rows[0];
       if (!encontrada) return asentar('rechazo', {reason: 'No existe en este laboratorio.'});
@@ -126,6 +130,15 @@ export async function registrar({app, pool, config}) {
           : e.code === 'CALIDAD_PENDIENTE' ? 'Falta liberar la inspección de calidad.' : 'No se puede mover la UP.'});
       }
     },
+  });
+
+  // Estado de la tablet al abrir la pantalla: estación, técnico activo y últimas lecturas. Sin tablet registrada no es un
+  // error: la pantalla lo dice y no ofrece leer.
+  readRoute(app, pool, config)('/api/v1/produccion/escaneo/estado', OPERAR, async (c, req) => {
+    const disp = await dispositivoActivo(c, req.cookies?.[COOKIE_ESTACION] ?? null, {bloquear: false});
+    if (!disp) return {registered: false};
+    return {registered: true, device: disp.label, station: {code: disp.station_code, label: disp.station_label},
+      technician: (await tecnicoActivo(c, disp.id))?.display_name ?? null, scans: await ultimos(c, disp.id)};
   });
 
   // ── Dispositivos ───────────────────────────────────────────────────────────────────────────────────────────────────
@@ -169,6 +182,14 @@ export async function registrar({app, pool, config}) {
   });
 
   // ── PIN del gafete ─────────────────────────────────────────────────────────────────────────────────────────────────
+  // Solo si tiene PIN y su revisión, para fijarlo con expected_revision; el PIN nunca sale del servidor.
+  readRoute(app, pool, config)('/api/v1/personal/:id/pin', PERSONAL, async (c, req) => {
+    const {id} = parse(idParam, req.params);
+    const persona = (await c.query('SELECT id FROM staff_members WHERE laboratory_id=$1 AND id=$2', [config.labId, id])).rows[0];
+    if (!persona) throw new ApiError(404, 'NO_ENCONTRADO');
+    const actual = (await c.query('SELECT revision::text FROM staff_badge_pins WHERE laboratory_id=$1 AND staff_id=$2', [config.labId, id])).rows[0];
+    return {staff_id: id, has_pin: Boolean(actual), revision: actual?.revision ?? null};
+  });
   comando('/api/v1/personal/:id/pin', {
     name: 'guardarPinGafete', params: idParam, permissions: PERSONAL,
     schema: z.strictObject({pin, expected_revision: revision.nullable()}),

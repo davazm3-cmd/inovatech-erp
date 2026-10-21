@@ -176,3 +176,43 @@ test('escaneo: el reintento con la misma clave no asienta otra lectura y la tabl
     [lab, t.deviceId]), /TRANSICION_INVALIDA/, 'una tablet revocada no se reactiva');
   await assert.rejects(owner.query('DELETE FROM production_scans WHERE laboratory_id=$1 AND device_id=$2', [lab, t.deviceId]), 'la bitácora es de solo alta');
 });
+
+test('escaneo: la pantalla de la tablet lee su estado y el PIN se consulta sin exponerlo', async () => {
+  const estado = (t, s = S.tecnico) => http.raw(s, {method: 'GET', url: '/api/v1/produccion/escaneo/estado',
+    headers: t ? {cookie: `innovatech_session=${s.token}; innovatech_estacion=${t.token}`} : {}});
+  let r = await estado(null);
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.deepEqual(r.body, {registered: false}, 'sin tablet registrada no es un error');
+  assert.deepEqual((await estado({token: 'x'.repeat(43)})).body, {registered: false});
+
+  const u = await unidadNueva();
+  const t = await tablet(u.station_id, `Tablet estado ${sufijo}`);
+  r = ok(await estado(t));
+  assert.equal(r.registered, true);
+  assert.equal(r.device, `Tablet estado ${sufijo}`);
+  assert.equal(r.station.code, u.station_code);
+  assert.equal(r.technician, null);
+  assert.deepEqual(r.scans, []);
+
+  ok(await escanear(t, 'GAF-EMP-01'));
+  ok(await escanear(t, u.code));
+  r = ok(await estado(t));
+  const nombre = (await owner.query('SELECT display_name FROM staff_members WHERE laboratory_id=$1 AND id=$2', [lab, await empleado('EMP-01')])).rows[0].display_name;
+  assert.equal(r.technician, nombre, 'el técnico activo es el del último gafete');
+  assert.deepEqual(r.scans.map(x => x.result), ['inicio', 'gafete']);
+  assert.equal(r.scans[0].unit_code, u.code);
+  assert.equal((await http.get(S.admin, '/api/v1/produccion/escaneo/estado')).status, 200, 'cualquiera con produccion.operar lo consulta');
+
+  ok(await http.post(S.admin, `/api/v1/produccion/dispositivos/${t.deviceId}/revocacion`, {motivo: 'Fin de la prueba de estado'}));
+  assert.deepEqual(ok(await estado(t)), {registered: false}, 'la tablet revocada vuelve a la pantalla de registro');
+
+  const emp = await empleado('EMP-03');
+  let pin = ok(await http.get(S.admin, `/api/v1/personal/${emp}/pin`));
+  assert.deepEqual(pin, {staff_id: emp, has_pin: false, revision: null});
+  ok(await http.post(S.admin, `/api/v1/personal/${emp}/pin`, {pin: '730215', expected_revision: null}));
+  pin = ok(await http.get(S.admin, `/api/v1/personal/${emp}/pin`));
+  assert.deepEqual(pin, {staff_id: emp, has_pin: true, revision: '1'});
+  assert.ok(!JSON.stringify(pin).includes('730215') && !JSON.stringify(pin).includes('scrypt'), 'ni el PIN ni su hash salen del servidor');
+  assert.equal((await http.get(S.tecnico, `/api/v1/personal/${emp}/pin`)).status, 403);
+  assert.equal((await http.get(S.admin, `/api/v1/personal/${randomUUID()}/pin`)).status, 404);
+});

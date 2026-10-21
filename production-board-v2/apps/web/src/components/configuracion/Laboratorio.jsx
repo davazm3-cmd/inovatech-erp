@@ -203,6 +203,55 @@ function PersonaDialog({ persona, opciones, onClose, onDone }) {
   );
 }
 
+// PIN del gafete (paso 2 de la hoja de ruta): lo pide la tablet cuando el gafete se teclea a mano. El servidor guarda
+// solo su huella y nunca lo devuelve; aquí se consulta si existe y su revisión para cambiarlo sin pisar otro cambio.
+function PinDialog({ persona, onClose }) {
+  const guardar = useGuardar();
+  const actual = useApiQuery(`/personal/${persona.id}/pin`);
+  const [pin, setPin] = useState('');
+  const [repetido, setRepetido] = useState('');
+  const [error, setError] = useState('');
+  const [ocupado, setOcupado] = useState(false);
+  const pinOk = /^[0-9]{4,8}$/.test(pin);
+  const coincide = pin === repetido;
+  const enviar = async () => {
+    setOcupado(true); setError('');
+    const ok = await guardar(`/personal/${persona.id}/pin`, { pin, expected_revision: actual.data.revision },
+      actual.data.has_pin ? 'PIN del gafete cambiado' : 'PIN del gafete fijado', setError);
+    setOcupado(false);
+    if (ok) onClose();
+    else actual.reload();
+  };
+  return (
+    <Dialog open onOpenChange={(v) => { if (!v && !ocupado) onClose(); }}>
+      <DialogContent className="max-w-sm">
+        <DialogHeader>
+          <DialogTitle className="text-base">PIN del gafete · {persona.display_name}</DialogTitle>
+          <DialogDescription className="text-xs">Se pide en la tablet cuando el gafete GAF-{persona.employee_code} se escribe a mano. Nadie puede consultarlo después; si se olvida, se fija uno nuevo.</DialogDescription>
+        </DialogHeader>
+        {actual.loading && !actual.data && <p role="status" className="text-xs text-muted-foreground">Consultando…</p>}
+        {actual.error && <Aviso tono="ambar">No se pudo consultar el PIN: {mensajeError(actual.error)}</Aviso>}
+        {actual.data && (
+          <div className="space-y-3">
+            <p className="text-xs text-muted-foreground" data-testid="pin-estado">{actual.data.has_pin ? 'Ya tiene PIN. Guardar uno nuevo reemplaza el anterior.' : 'Todavía no tiene PIN.'}</p>
+            <Campo label="PIN nuevo" htmlFor="pin-nuevo" hint="De 4 a 8 dígitos." error={pin && !pinOk ? 'Solo dígitos, de 4 a 8.' : null}>
+              <Input id="pin-nuevo" type="password" inputMode="numeric" autoComplete="new-password" value={pin} onChange={(e) => setPin(e.target.value)} maxLength={8} className="h-8 text-xs" />
+            </Campo>
+            <Campo label="Repite el PIN" htmlFor="pin-repetido" error={repetido && !coincide ? 'No coincide.' : null}>
+              <Input id="pin-repetido" type="password" inputMode="numeric" autoComplete="new-password" value={repetido} onChange={(e) => setRepetido(e.target.value)} maxLength={8} className="h-8 text-xs" />
+            </Campo>
+          </div>
+        )}
+        {error && <p role="alert" className="text-xs text-destructive">{error}</p>}
+        <DialogFooter className="gap-2">
+          <Button variant="ghost" size="sm" onClick={onClose} disabled={ocupado}>Cancelar</Button>
+          <Button size="sm" onClick={enviar} disabled={ocupado || !actual.data || !pinOk || !coincide}>{ocupado ? 'Guardando…' : 'Guardar PIN'}</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 export function PersonalView() {
   const guardar = useGuardar();
   const [estado, setEstado] = useState('activos');
@@ -213,6 +262,7 @@ export function PersonalView() {
   useRecargaAlCambiar(query.reload);
   const [dialogo, setDialogo] = useState(null);
   const [baja, setBaja] = useState(null);
+  const [pin, setPin] = useState(null);
   const [ocupado, setOcupado] = useState(false);
   const cambiarEstado = async () => {
     setOcupado(true);
@@ -261,11 +311,13 @@ export function PersonalView() {
                 { key: 'acciones', label: '', className: 'w-10', render: (r) => (
                   <RowMenu label={`Acciones de ${r.display_name}`} acciones={[
                     { label: 'Editar…', disabled: !data.puede_gestionar, onSelect: () => setDialogo({ persona: r }) },
+                    { label: 'Fijar PIN del gafete…', disabled: !data.puede_gestionar || !r.active, onSelect: () => setPin(r) },
                     { label: r.active ? 'Dar de baja' : 'Reactivar', destructive: r.active, disabled: !data.puede_gestionar, onSelect: () => setBaja(r) },
                   ]} />
                 ) },
               ]}
             />
+            {pin && <PinDialog persona={pin} onClose={() => setPin(null)} />}
             {dialogo && <PersonaDialog persona={dialogo.persona} opciones={data.opciones} onClose={() => setDialogo(null)} onDone={() => { setDialogo(null); query.reload(); }} />}
           </>
         )}

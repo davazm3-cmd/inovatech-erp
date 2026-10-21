@@ -6,6 +6,7 @@ import OrdenesCapturaPage, { RedirigirAOrdenes } from './pages/OrdenesCapturaPag
 import BandejaPorAceptarPage from './pages/BandejaPorAceptarPage';
 import RecepcionLocalPage from './pages/RecepcionLocalPage';
 import CuarentenaPage from './pages/CuarentenaPage';
+import EstacionPage from './pages/EstacionPage';
 import { SessionProvider } from './lib/session';
 import LoginGate from './components/auth/LoginGate';
 
@@ -19,6 +20,7 @@ const Tablero = () => (
 );
 
 const Bandeja = () => <SessionProvider><LoginGate><BandejaPorAceptarPage /></LoginGate></SessionProvider>;
+const Estacion = () => <SessionProvider><LoginGate><EstacionPage /></LoginGate></SessionProvider>;
 // /ordenes es la Captura de orden; la antigua alta local se retiró (2026-10-18) y sus direcciones llevan aquí.
 const Ordenes = ({ seguimiento = false }) => <SessionProvider><LoginGate><OrdenesCapturaPage seguimiento={seguimiento} /></LoginGate></SessionProvider>;
 
@@ -37,6 +39,7 @@ const router = createBrowserRouter(createRoutesFromElements(
                 <Route path="/inventario/recepcion" element={<RecepcionLocalPage />} />
                 <Route path="/inventario/cuarentena" element={<CuarentenaPage />} />
                 <Route path="/inventario/cuarentena/:eventId" element={<CuarentenaPage />} />
+                <Route path="/estacion" element={<Estacion />} />
                 <Route path="/" element={<Tablero />} />
                 <Route path="*" element={<Tablero />} />
     </Route>
