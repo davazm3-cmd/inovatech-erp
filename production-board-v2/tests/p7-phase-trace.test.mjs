@@ -66,3 +66,20 @@ test('Consumo conserva error de la fase medida y emite traza sin valores de nego
   assert.ok(record.spans.unidades_sql[0].ms>=0);
   assert.ok(!lines[0].includes('consulta fallida'));
 });
+
+test('medir tras terminar calcula sin registrar: el refresco de lecturas no falla',async()=>{
+  const lines=[];
+  const trace=crearTrazaFases('orders_cut',{enabled:true,write:line=>lines.push(line)});
+  trace.mark('preparar_contexto');
+  assert.equal(await trace.measure('ordenes_sql',()=>1),1);
+  trace.finish();
+  assert.equal(await trace.measure('ordenes_sql',async()=>2),2);
+  assert.equal(await trace.measure('proyectar_comprimir',()=>3),3);
+  const error=new Error('refresco fallido');
+  await assert.rejects(trace.measure('ordenes_sql',async()=>{throw error;}),e=>e===error);
+  await assert.rejects(trace.measure('order_id',()=>1),/Medición de traza inválida/);
+  assert.throws(()=>trace.mark('resolver_corte'),/Fase de traza inválida/);
+  trace.finish();
+  assert.equal(lines.length,1);
+  assert.equal(JSON.parse(lines[0]).spans.ordenes_sql.length,1);
+});
