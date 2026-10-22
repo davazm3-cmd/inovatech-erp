@@ -92,7 +92,6 @@ const EJEMPLOS = {
   'logistica.entrega': { exigir_evidencia: true, permitir_entrega_parcial: true },
   'logistica.alertas': { horas_bulto_sin_ubicar: 4, horas_en_ruta_sin_acuse: 8, horas_efectivo_en_custodia: 24, horas_riesgo_entrega: 6, dias_recoleccion_sin_vincular: 1 },
   'logistica.transito': { minutos_por_zona: { norte: 95, centro: 40, sur: 120 }, minutos_por_defecto: null },
-  'logistica.paqueterias': { paqueterias: [{ id: 'paqueteria-prueba', nombre: 'Paquetería de prueba', url_rastreo: 'https://sitio.ejemplo/rastreo?guia={guia}' }, { id: 'otra', nombre: 'Otra', url_rastreo: null }] },
   'inventario.costeo': { metodo: 'promedio_ponderado', moneda: 'MXN' },
   'inventario.caducidad': { ventana_dias: 90, umbral_critico_dias: 30, categorias_sin_caducidad: [] },
   'inventario.reservas': { dias_sin_avance: 15 },
