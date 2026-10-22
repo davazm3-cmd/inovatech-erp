@@ -411,3 +411,9 @@ Regresión final: build y lint salida 0, `npm test` **496/496**, `npm run test:a
 |---|---|---|
 | Solo el administrador de la clínica ve y cambia la casilla; apagada de fábrica; versionada con actor y bitácora; se suma (AND) a `budget_visibility` | migración 206, `captura-precios-dentistas.js`, `customer-access.js` (permiso virtual `orders.economy.read`), `order-access.js` (`verImportes`), `PreciosDentistasCaptura.jsx` | `captura-s4-admin-clinica.test.js`, `tests/captura-s4-precios-dentistas.e2e.mjs` |
 | R-231 y las pruebas de presupuesto ajustadas: personal y dentista ven importes solo con la casilla encendida | `captura-presupuesto-policy.js` | `captura-s39-presupuesto-politica.test.js`, `captura-presupuesto-policy.test.js`, `tests/captura-presupuesto-policy.test.mjs`, `tests/captura-s2a-p10-matriz.test.mjs` |
+
+### Importación de clientes desde Excel (respuesta 25 del cuestionario, David 2026-10-22)
+| Regla | Dónde vive | Prueba |
+|---|---|---|
+| Filtro de seguridad del .xlsx (sin macros ni código; 422 `ARCHIVO_RECHAZADO` con bitácora, sin guardar el archivo) | `dominio/xlsx-seguro.js` | `tests/xlsx-seguro.test.mjs`, `captura-s5-importar-clientes.test.js` |
+| Vista previa por fila y carga todo o nada con bitácora; permiso `dentistas.gestionar`; migración 207 | `modulos/clientes-importacion.js` | `captura-s5-importar-clientes.test.js`, `tests/erp-captura-s5-importar-clientes.e2e.mjs` |
