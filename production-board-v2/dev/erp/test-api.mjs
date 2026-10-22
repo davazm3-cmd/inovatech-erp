@@ -132,6 +132,8 @@ const aislados = [
   ['api_s36_edicion', 'captura-s36-edicion.test.js'],
   // Enciende y apaga la urgencia del primer cliente de la base: no comparte base con quien marca «Urgente».
   ['api_urgencia_cliente', 'captura-urgencia-cliente.test.js'],
+  // Deja órdenes enviadas sin aprobar y una OC en borrador del disco de zirconio: no mueve Reorden ni KPI vecinos.
+  ['api_material_por_faltar', 'material-por-faltar.test.js'],
 ];
 const todos = readdirSync(new URL('../../apps/api/test-erp/', import.meta.url))
   .filter(nombre => nombre.endsWith('.test.js')).sort();

@@ -125,6 +125,18 @@ const HOJAS = {
       { id: 'sugerido', etiqueta: 'Sugerido', num: true, render: (r) => num(r.sugerido) },
     ],
   },
+  material_por_faltar: {
+    titulo: 'Material por faltar para órdenes sin aprobar',
+    descripcion: 'Artículos cuya necesidad (demanda de las órdenes enviadas y aún sin aprobar más los faltantes) supera lo disponible (libre más lo pendiente de las órdenes de compra abiertas), según Inventarios.',
+    modulo: 'inventarios', moduloKey: 'reorden', moduloLabel: 'Inventarios',
+    columnas: [
+      { id: 'material', etiqueta: 'Material', render: (r) => <><p className="font-medium">{r.material}</p><p className="font-mono text-[10px] text-muted-foreground">{r.sku} · {r.almacen}</p></> },
+      { id: 'necesidad', etiqueta: 'Necesidad', num: true, render: (r) => `${num(r.necesidad)} ${r.unidad}` },
+      { id: 'disponible', etiqueta: 'Disponible', num: true, render: (r) => num(r.disponible) },
+      { id: 'falta', etiqueta: 'Falta', num: true, render: (r) => <span className="font-medium text-red-700">{num(r.falta)}</span> },
+      { id: 'folios', etiqueta: 'Órdenes', render: (r) => <span className="text-[11px] text-muted-foreground">{r.folios.join(', ')}</span> },
+    ],
+  },
 };
 
 const AlertaSheet = ({ alerta, open, onOpenChange, onNavigateModule }) => {

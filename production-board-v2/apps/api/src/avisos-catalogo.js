@@ -67,6 +67,7 @@ export const CATALOGO_AVISOS = Object.freeze({
   'inventario.compra_precios': {audiencia: 'inventario.costos'},
   'inventario.evento_cuarentena': {audiencia: 'inventario.resolver'},
   'inventario.reserva_faltante': {audiencia: 'inventario.surtir'},
+  'inventario.material_por_faltar': {audiencia: 'inventario.surtir'},
   'inventario.custodia_sobrante': {audiencia: 'inventario.surtir'},
   'inventario.material_por_resolver': {audiencia: 'inventario.surtir'},
   'inventario.orden_cancelada': {audiencia: 'inventario.surtir'},

@@ -6,7 +6,7 @@ import {almacenPredeterminado} from '../../almacen.js';
 import {receiptFrom, revision, shortText, optionalText, fail, audit, notify, marcarLeidoParaTodos, isoText, quantity, positiveQuantity, labScope} from '../../comun.js';
 import {MODULO, LEER, COSTOS, verCostos, folio, fechaLaboratorio, bloquearClaves, almacenActivo, compara, calcula, insertarMovimiento, ajustesRequeridos,
   ajustesOpcionales, existeActivo, codigoCatalogo, ocultosPorConteo} from '../../dominio/inventarios.js';
-import {reordenSql} from './abastecimiento-sql.js';
+import {reordenSql, materialPorFaltarSql} from './abastecimiento-sql.js';
 import {NO_CADUCA, skusSinCaducidad, caducidadNueva, vencidoEn} from '../../dominio/caducidad.js';
 
 // Abastecimiento: puntos de reorden, proveedores y compras (solicitud → cotizaciones → selección/aprobación → OC → envío →
@@ -179,6 +179,17 @@ export function registrarAbastecimiento({read, command, config}) {
       blind_count: ocultos.aviso};
   });
 
+  // Material por faltar (paso 5, David 2026-10-21): necesidad (demanda de órdenes enviadas sin aprobar + faltantes) contra lo
+  // disponible (libre + en pedido), por artículo y almacén. Solo devuelve las claves en que no alcanza.
+  read('/api/v1/inventario/material-por-faltar', LEER, async (c, req, auth) => {
+    const q = parse(z.strictObject({warehouse_id: uuid.optional(), q: z.string().trim().max(100).optional()}), req.query ?? {});
+    const fecha = await fechaLaboratorio(c, config);
+    const r = await materialPorFaltarSql(c, config, fecha, {warehouseId: q.warehouse_id ?? null});
+    const t = q.q?.toLowerCase();
+    const ocultos = await ocultosPorConteo(c, config, auth);
+    const items = r.items.filter(i => i.short && ocultos.visible(i.sku_id) && (!t || `${i.sku_code} ${i.sku_name}`.toLowerCase().includes(t)));
+    return {lab_date: fecha, items, lineas_sin_dato: r.lineas_sin_dato, blind_count: ocultos.aviso};
+  });
   command('/api/v1/inventario/reorden', {
     name: 'guardarPuntoReorden', permissions: PLANIFICAR,
     schema: z.strictObject({sku_id: uuid, warehouse_id: uuid, min_qty: quantity, max_qty: positiveQuantity, active: z.boolean().optional().default(true), expected_revision: revision}),
