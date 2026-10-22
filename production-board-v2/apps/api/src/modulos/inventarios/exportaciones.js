@@ -19,7 +19,7 @@ export const celda = v => {
   if (!NUMERO.test(s) && /^[=+\-@\t\r]/.test(s)) s = `'${s}`;
   return /[",;\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 };
-function enviarCsv(reply, nombre, encabezado, filas) {
+export function enviarCsv(reply, nombre, encabezado, filas) {
   if (filas.length > MAX_FILAS) fail(422, 'EXPORTACION_EXCEDIDA', `la exportación excede ${MAX_FILAS} filas; acótala con filtros (almacén, artículo o días)`);
   const lineas = [encabezado.map(celda).join(','), ...filas.map(f => f.map(celda).join(','))];
   reply.header('Content-Type', 'text/csv; charset=utf-8').header('Content-Disposition', `attachment; filename="${nombre}"`);

@@ -28,6 +28,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { useApiQuery } from '@/lib/useApi';
+import EnvioExterno from './EnvioExterno';
 import { useConfirmar } from '@/components/ui/confirmar';
 import { useEntorno } from '@/lib/session';
 import { cn } from '@/lib/utils';
@@ -66,6 +67,9 @@ const Despacho = () => {
   const [form, setForm] = useState({});
   const operar = Boolean(permisos.operar);
   const despacho = opciones?.settings?.['logistica.despacho'];
+  const paqueterias = opciones?.settings?.['logistica.paqueterias']?.paqueterias ?? [];
+  const [manFecha, setManFecha] = useState('');
+  const [manCliente, setManCliente] = useState('');
 
   const rutas = useMemo(() => query.data?.rutas ?? [], [query.data]);
   useEffect(() => {
@@ -112,6 +116,20 @@ const Despacho = () => {
               <CalendarDays className="h-3.5 w-3.5" />
               <Input type="date" value={fecha} onChange={(e) => setFecha(e.target.value)} className="h-8 w-[150px] text-xs" aria-label="Fecha de las rutas" data-testid="despacho-fecha" />
             </label>
+            <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+              Manifiesto
+              <Input type="date" value={manFecha || fecha} onChange={(e) => setManFecha(e.target.value)} className="h-8 w-[150px] text-xs" aria-label="Fecha del manifiesto" data-testid="manifiesto-fecha" />
+              <Select value={manCliente || 'todas'} onValueChange={(v) => setManCliente(v === 'todas' ? '' : v)}>
+                <SelectTrigger aria-label="Clínica del manifiesto" className="h-8 w-[160px] text-xs" data-testid="manifiesto-clinica"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="todas">Todas las clínicas</SelectItem>
+                  {(opciones?.customers ?? []).map((c) => <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>)}
+                </SelectContent>
+              </Select>
+              <Button asChild variant="outline" size="sm" className="h-8 text-xs">
+                <a data-testid="manifiesto-descarga" href={`/api/v1/logistica/manifiesto?formato=csv&fecha=${manFecha || fecha}${manCliente ? `&cliente=${manCliente}` : ''}`}>Manifiesto del día</a>
+              </Button>
+            </div>
           </div>
 
           <ReglasAviso reglas={[`Capacidad por ruta${despacho ? ` (${despacho.capacidad_bultos_ruta} bultos por defecto, ${despacho.exceder_capacidad})` : ''}`,
@@ -139,6 +157,7 @@ const Despacho = () => {
                         {s.cobro && <span className="inline-flex items-center gap-1 text-amber-700"><Banknote className="h-3 w-3" /> Cobro en entrega</span>}
                       </div>
                       {!listo && <p className="mt-1.5 text-[10px] text-amber-700">No listo: falta {s.faltantes.join(', ')}</p>}
+                      {(s.delivery_method ?? 'ruta') === 'ruta' && (
                       <div className="mt-2.5 flex min-w-0 items-center gap-2">
                         <span className="shrink-0 text-[10px] text-muted-foreground">Asignar a ruta:</span>
                         <Select value={s.route_id ?? 'none'} disabled={!operar || busy || (!listo && !s.route_id)}
@@ -152,6 +171,8 @@ const Despacho = () => {
                           </SelectContent>
                         </Select>
                       </div>
+                      )}
+                      <EnvioExterno s={s} paqueterias={paqueterias} operar={operar} busy={busy} listo={listo} ejecutar={ejecutar} />
                     </div>
                   );
                 })}
