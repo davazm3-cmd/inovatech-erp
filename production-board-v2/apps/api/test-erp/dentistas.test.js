@@ -13,7 +13,7 @@ const S = {};
 before(async () => {
   app = await nuevaApp();
   http = cliente(app);
-  for (const u of ['admin', 'recepcion', 'direccion', 'finanzas', 'tecnico', 'coordinador']) S[u] = await sesion(u);
+  for (const u of ['admin', 'recepcion', 'lectura', 'finanzas', 'tecnico', 'coordinador']) S[u] = await sesion(u);
 });
 after(async () => {await app.close(); await owner.end();});
 
@@ -75,12 +75,12 @@ test('economía: importes solo con ordenes.economia o finanzas.leer y cuadrados 
   const total = (await owner.query(`SELECT coalesce(sum(ch.amount-coalesce((SELECT sum(a.amount) FROM payment_applications a WHERE a.laboratory_id=ch.laboratory_id AND a.charge_id=ch.id),0)
     -coalesce((SELECT sum(x.amount) FROM charge_credits x WHERE x.laboratory_id=ch.laboratory_id AND x.charge_id=ch.id),0)),0)::numeric(14,2)::text AS saldo
     FROM charges ch WHERE ch.laboratory_id=$1`, [lab])).rows[0].saldo;
-  for (const who of [S.direccion, S.finanzas, S.admin]) {
+  for (const who of [S.lectura, S.finanzas, S.admin]) {
     const r = await http.get(who, '/api/v1/dentistas/estado-cuenta');
     assert.equal(r.status, 200, JSON.stringify(r.body));
     assert.equal(r.body.kpis.saldo, total, 'saldo por cobrar = Σ cargos − aplicaciones − notas de crédito');
   }
-  const con = await http.get(S.direccion, '/api/v1/dentistas/resumen');
+  const con = await http.get(S.lectura, '/api/v1/dentistas/resumen');
   assert.equal(con.body.economia.visible, true);
   assert.equal(con.body.economia.saldo, total);
 
@@ -112,12 +112,12 @@ test('economía: importes solo con ordenes.economia o finanzas.leer y cuadrados 
   assert.equal(previaSin.body.ve.estado_cuenta, true);
   assert.equal(previaSin.body.cuenta_visible, false);
   assert.equal(previaSin.body.cuenta, null);
-  const pCon = await http.get(S.direccion, `/api/v1/dentistas/clientes/${clConCuenta}/portal`);
+  const pCon = await http.get(S.lectura, `/api/v1/dentistas/clientes/${clConCuenta}/portal`);
   assert.equal(pCon.body.cuenta_visible, true);
   assert.equal(pCon.body.cuenta.saldo, '0.00');
   const doc = await dentistaPorCodigo('DOC-001');
   assert.deepEqual((await http.get(S.recepcion, `/api/v1/dentistas/doctores/${doc}`)).body.economia, {visible: false});
-  assert.equal((await http.get(S.direccion, `/api/v1/dentistas/doctores/${doc}`)).body.economia.visible, true);
+  assert.equal((await http.get(S.lectura, `/api/v1/dentistas/doctores/${doc}`)).body.economia.visible, true);
 });
 
 test('alta de clínica: persistencia completa, idempotencia, permisos y validaciones del servidor', async () => {
@@ -128,7 +128,7 @@ test('alta de clínica: persistencia completa, idempotencia, permisos y validaci
   const body = altaClinica({dentistas: [doc9], responsable: {nombre: 'Responsable financiero de prueba', rol: 'Pagos', email: 'pagos@example.invalid'},
     portal: {visibilidad: ['ordenes', 'historial'], quien_crea: 'ambos', quien_aprueba: 'laboratorio'}});
   assert.equal((await http.post(S.tecnico, '/api/v1/dentistas/clientes', body)).status, 403);
-  assert.equal((await http.post(S.direccion, '/api/v1/dentistas/clientes', body)).status, 403, 'sin dentistas.gestionar');
+  assert.equal((await http.post(S.lectura, '/api/v1/dentistas/clientes', body)).status, 403, 'sin dentistas.gestionar');
   const conCondiciones = await http.post(S.recepcion, '/api/v1/dentistas/clientes', {...body, condiciones: {segmento_id: null, lista_precios_id: null, dias_credito: 10, limite_credito: '100.00'}});
   assert.equal(conCondiciones.status, 403, 'las condiciones comerciales exigen permiso de economía');
   assert.equal((await http.post(S.recepcion, '/api/v1/dentistas/clientes', {...body, email: 'no-es-correo'})).status, 400);
@@ -223,7 +223,7 @@ test('edición y estado: revisión optimista, transiciones configuradas y regla 
     ON (cp.laboratory_id,cp.customer_id)=(cu.laboratory_id,cu.id) WHERE cu.laboratory_id=$1 AND cu.id=$2`, [lab, id])).rows[0];
   assert.deepEqual(fila, {display_name: `${det.nombre} (editada)`, legal_name: 'Razón social de prueba (ejemplo)', zone_code: 'centro', preferred_channels: ['email', 'whatsapp']});
   assert.equal((await http.post(S.recepcion, `/api/v1/dentistas/clientes/${id}`, {...base, zona: 'inexistente', expected_revision: '2'})).status, 422);
-  assert.equal((await http.post(S.direccion, `/api/v1/dentistas/clientes/${id}`, {...base, expected_revision: '2'})).status, 403);
+  assert.equal((await http.post(S.lectura, `/api/v1/dentistas/clientes/${id}`, {...base, expected_revision: '2'})).status, 403);
 
   det = await detalleCliente(id);
   assert.equal((await http.post(S.recepcion, `/api/v1/dentistas/clientes/${id}/estado`, {expected_revision: det.revision, estado: 'activo'})).status, 400, 'motivo obligatorio');
@@ -284,7 +284,7 @@ test('contactos y portal: responsable financiero protegido y visibilidad aplicad
 
   // Vista previa del portal de una clínica real con historial: lo no habilitado no sale del servidor.
   const cl2 = await clientePorCodigo('CLN-002');
-  const p0 = await http.get(S.direccion, `/api/v1/dentistas/clientes/${cl2}/portal`);
+  const p0 = await http.get(S.lectura, `/api/v1/dentistas/clientes/${cl2}/portal`);
   assert.equal(p0.body.ve.historial, true);
   assert.ok(p0.body.ordenes.some(o => o.estado_general === 'entregada'));
   det = await detalleCliente(cl2);
@@ -292,7 +292,7 @@ test('contactos y portal: responsable financiero protegido y visibilidad aplicad
     visibilidad: ['ordenes'], quien_crea: det.portal.quien_crea, quien_aprueba: det.portal.quien_aprueba, responsable_id: det.portal.responsable_id});
   assert.equal(r.status, 200);
   try {
-    const p1 = await http.get(S.direccion, `/api/v1/dentistas/clientes/${cl2}/portal`);
+    const p1 = await http.get(S.lectura, `/api/v1/dentistas/clientes/${cl2}/portal`);
     assert.equal(p1.body.ve.historial, false);
     assert.ok(p1.body.ordenes.length > 0 && p1.body.ordenes.every(o => o.estado_general !== 'entregada'), 'sin «historial» no se proyectan entregadas');
     assert.equal(p1.body.cuenta, null, 'sin «estado_cuenta» no hay economía aunque quien consulta tenga permiso');
@@ -430,7 +430,7 @@ test('doctores: alta con cuenta independiente, edición, preferencias y polític
 test('notas y alertas: append-only, permiso dentistas.notas y resolución única', async () => {
   const id = await crearClinica();
   const doc = await dentistaPorCodigo('DOC-002');
-  assert.equal((await http.post(S.direccion, '/api/v1/dentistas/notas', {entidad: 'cliente', entidad_id: id, tipo: 'nota', texto: 'Sin permiso'})).status, 403);
+  assert.equal((await http.post(S.lectura, '/api/v1/dentistas/notas', {entidad: 'cliente', entidad_id: id, tipo: 'nota', texto: 'Sin permiso'})).status, 403);
   assert.equal((await http.post(S.recepcion, '/api/v1/dentistas/notas', {entidad: 'cliente', entidad_id: id, tipo: 'alerta', texto: 'Sin severidad'})).status, 400);
   assert.equal((await http.post(S.recepcion, '/api/v1/dentistas/notas', {entidad: 'cliente', entidad_id: id, tipo: 'nota', severidad: 'info', texto: 'x'})).status, 400);
   assert.equal((await http.post(S.recepcion, '/api/v1/dentistas/notas', {entidad: 'dentista', entidad_id: randomUUID(), tipo: 'nota', texto: 'x'})).status, 404);
@@ -444,16 +444,16 @@ test('notas y alertas: append-only, permiso dentistas.notas y resolución única
   const autor = (await owner.query('SELECT author_id,operation_id FROM crm_notes WHERE laboratory_id=$1 AND id=$2', [lab, nota])).rows[0];
   assert.equal(autor.author_id, S.recepcion.user, 'autor = usuario de la sesión, nunca del cuerpo');
 
-  let lista = (await http.get(S.direccion, `/api/v1/dentistas/notas?entidad=dentista&entidad_id=${doc}&estado=abiertas`)).body;
+  let lista = (await http.get(S.lectura, `/api/v1/dentistas/notas?entidad=dentista&entidad_id=${doc}&estado=abiertas`)).body;
   assert.ok(lista.items.some(n => n.id === alerta));
-  assert.equal((await http.post(S.direccion, `/api/v1/dentistas/notas/${alerta}/resolucion`, {})).status, 403);
+  assert.equal((await http.post(S.lectura, `/api/v1/dentistas/notas/${alerta}/resolucion`, {})).status, 403);
   r = await http.post(S.recepcion, `/api/v1/dentistas/notas/${alerta}/resolucion`, {});
   assert.equal(r.status, 200, JSON.stringify(r.body));
   r = await http.post(S.recepcion, `/api/v1/dentistas/notas/${alerta}/resolucion`, {});
   assert.equal(r.body.code, 'ALERTA_RESUELTA');
   r = await http.post(S.recepcion, `/api/v1/dentistas/notas/${nota}/resolucion`, {});
   assert.equal(r.body.code, 'NO_ES_ALERTA');
-  lista = (await http.get(S.direccion, `/api/v1/dentistas/notas?entidad=dentista&entidad_id=${doc}&estado=abiertas`)).body;
+  lista = (await http.get(S.lectura, `/api/v1/dentistas/notas?entidad=dentista&entidad_id=${doc}&estado=abiertas`)).body;
   assert.ok(!lista.items.some(n => n.id === alerta));
   const resuelta = (await owner.query('SELECT resolved_by FROM crm_notes WHERE laboratory_id=$1 AND id=$2', [lab, alerta])).rows[0];
   assert.equal(resuelta.resolved_by, S.recepcion.user);
@@ -469,7 +469,7 @@ test('archivos de clientes y dentistas: subida, listado, descarga reautorizada y
   const subir = (who, query, key = randomUUID()) => http.raw(who, {method: 'POST', url: `/api/v1/archivos?${new URLSearchParams(query)}`, payload: pdf,
     headers: {'content-type': 'application/octet-stream', 'idempotency-key': key}});
   const meta = {entidad: 'cliente', id, nombre: 'contrato-prueba.pdf', visibilidad: 'interna', categoria: 'contrato'};
-  assert.equal((await subir(S.direccion, meta)).status, 403, 'subir exige dentistas.gestionar');
+  assert.equal((await subir(S.lectura, meta)).status, 403, 'subir exige dentistas.gestionar');
   assert.equal((await subir(S.recepcion, {...meta, visibilidad: 'comercial'})).status, 403, 'visibilidad comercial exige economía');
   const up = await subir(S.recepcion, meta);
   assert.equal(up.status, 201, JSON.stringify(up.body));
@@ -478,10 +478,10 @@ test('archivos de clientes y dentistas: subida, listado, descarga reautorizada y
   assert.deepEqual(lista.items.map(a => [a.id, a.categoria_label, a.entidad_nombre !== null]), [[fileId, 'Contrato', true]]);
   // Sin permiso sobre la entidad dueña, 404 como si no existiera: un 403 revelaría que el archivo existe (ERP-DISENO §3).
   assert.equal((await http.raw(S.tecnico, {url: `/api/v1/archivos/${fileId}/contenido`})).status, 404);
-  const down = await http.raw(S.direccion, {url: `/api/v1/archivos/${fileId}/contenido`});
+  const down = await http.raw(S.lectura, {url: `/api/v1/archivos/${fileId}/contenido`});
   assert.equal(down.status, 200);
   assert.match(String(down.body), /%PDF-1\.4/);
-  assert.equal((await http.post(S.direccion, `/api/v1/archivos/${fileId}/retiro`, {reason: 'Sin permiso'})).status, 403);
+  assert.equal((await http.post(S.lectura, `/api/v1/archivos/${fileId}/retiro`, {reason: 'Sin permiso'})).status, 403);
   const ret = await http.post(S.recepcion, `/api/v1/archivos/${fileId}/retiro`, {reason: 'Documento sustituido (prueba)'});
   assert.equal(ret.status, 200, JSON.stringify(ret.body));
   assert.equal((await http.get(S.recepcion, `/api/v1/dentistas/archivos?entidad=cliente&entidad_id=${id}`)).body.items.length, 0);
@@ -618,7 +618,7 @@ test('historial y estadísticas derivados de órdenes reales; cursores ligados a
   assert.equal(est.entrega.entregadas, tot.e);
   assert.equal(est.economia.visible, false);
   assert.ok(est.top_doctores.length > 0 && est.top_doctores.every(t => !('facturado' in t)));
-  const estCon = (await http.get(S.direccion, `/api/v1/dentistas/estadisticas?periodo=todo&cliente=${cl1}`)).body;
+  const estCon = (await http.get(S.lectura, `/api/v1/dentistas/estadisticas?periodo=todo&cliente=${cl1}`)).body;
   assert.equal(estCon.economia.visible, true);
   assert.deepEqual(estCon.top_clientes, [], 'con filtro de cliente no hay ranking de clientes');
   assert.equal((await http.get(S.recepcion, '/api/v1/dentistas/estadisticas?periodo=siglo')).status, 400);

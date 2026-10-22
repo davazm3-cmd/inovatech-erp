@@ -34,7 +34,7 @@ const q = async (sql, params = []) => (await db.query(sql, params)).rows;
 const tag = randomUUID().slice(0, 6).toUpperCase();
 const LAB = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const DIRECCION = 'a0000000-0000-4000-8000-000000000008';
-const DIRECCION_ROL = 'Dirección (solo lectura)';
+const DIRECCION_ROL = 'Dirección';
 let browser;
 before(async () => {browser = await MOTOR.launch();});
 after(async () => {await browser?.close(); await db.end();});

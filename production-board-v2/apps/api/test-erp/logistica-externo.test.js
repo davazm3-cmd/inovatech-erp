@@ -14,7 +14,7 @@ const CARRIER = 'paqueteria-ejemplo';
 before(async () => {
   app = await nuevaApp();
   http = cliente(app);
-  for (const u of ['admin', 'coordinador', 'tecnico', 'calidad', 'recepcion', 'logistica', 'direccion']) S[u] = await sesion(u);
+  for (const u of ['admin', 'coordinador', 'tecnico', 'calidad', 'recepcion', 'logistica', 'lectura']) S[u] = await sesion(u);
 });
 after(async () => {await app.close(); await owner.end();});
 
@@ -84,8 +84,8 @@ test('permisos: sin logistica.operar los comandos nuevos dan 403 y sin logistica
   }
   assert.equal((await http.get(S.tecnico, `${L}/manifiesto`)).status, 403);
   assert.equal((await app.inject({url: `${L}/manifiesto`})).statusCode, 401);
-  assert.equal((await http.get(S.direccion, `${L}/manifiesto`)).status, 200);
-  assert.equal((await http.post(S.direccion, `${L}/envios/${id}/metodo`, {expected_revision: '1', delivery_method: 'recoge_cliente'})).status, 403);
+  assert.equal((await http.get(S.lectura, `${L}/manifiesto`)).status, 200);
+  assert.equal((await http.post(S.lectura, `${L}/envios/${id}/metodo`, {expected_revision: '1', delivery_method: 'recoge_cliente'})).status, 403);
 });
 
 test('sin el ámbito logistica.paqueterias el método paquetería responde 409 CONFIGURACION_PENDIENTE; con él, una paquetería desconocida 422', async () => {

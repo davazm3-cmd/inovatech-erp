@@ -22,9 +22,26 @@ export const USERS = {
   admin: 'a0000000-0000-4000-8000-000000000001', coordinador: 'a0000000-0000-4000-8000-000000000002', tecnico: 'a0000000-0000-4000-8000-000000000003',
   calidad: 'a0000000-0000-4000-8000-000000000004', almacen: 'a0000000-0000-4000-8000-000000000005', logistica: 'a0000000-0000-4000-8000-000000000006',
   finanzas: 'a0000000-0000-4000-8000-000000000007', direccion: 'a0000000-0000-4000-8000-000000000008', recepcion: 'a0000000-0000-4000-8000-000000000009',
+  // Solo de pruebas: cuenta de SOLO LECTURA (el antiguo perfil de Dirección, antes de la respuesta 42 del 2026-10-22, cuando
+  // Dirección pasó a tener todos los permisos). Sirve para probar que quien solo consulta no puede escribir ni decidir.
+  lectura: 'a0000000-0000-4000-8000-0000000000fe',
 };
+const PERMISOS_LECTURA = ['ordenes.leer', 'produccion.leer', 'calidad.leer', 'inventario.leer', 'equipos.leer', 'logistica.leer', 'finanzas.leer',
+  'dentistas.leer', 'inteligencia.leer', 'configuracion.leer', 'auditoria.leer', 'ordenes.economia'];
+async function asegurarLectura() {
+  const rol = 'a0000000-0000-4000-8000-0000000000ff';
+  await owner.query("INSERT INTO roles(laboratory_id,id,label) VALUES($1,$2,'Solo lectura (prueba)') ON CONFLICT DO NOTHING", [config.labId, rol]);
+  for (const p of PERMISOS_LECTURA) {
+    await owner.query(`INSERT INTO role_permissions(id,laboratory_id,role_id,permission,scope,dentist_id)
+      SELECT $1,$2,$3,$4,'laboratorio',NULL WHERE NOT EXISTS (SELECT 1 FROM role_permissions WHERE laboratory_id=$2 AND role_id=$3 AND permission=$4)`,
+      [randomUUID(), config.labId, rol, p]);
+  }
+  await owner.query("INSERT INTO users(laboratory_id,id,display_name) VALUES($1,$2,'Lectura (prueba)') ON CONFLICT DO NOTHING", [config.labId, USERS.lectura]);
+  await owner.query('INSERT INTO user_roles(laboratory_id,user_id,role_id) VALUES($1,$2,$3) ON CONFLICT DO NOTHING', [config.labId, USERS.lectura, rol]);
+}
 // Sesión sintética explícita para un usuario sembrado (no sustituye la prueba OIDC del navegador).
 export async function sesion(user) {
+  if (user === 'lectura') await asegurarLectura();
   const token = secret(), csrf = secret();
   await owner.query("INSERT INTO sessions(token_hash,laboratory_id,user_id,csrf_token,expires_at) VALUES($1,$2,$3,$4,now()+interval '1 hour')",
     [digest(token), config.labId, USERS[user] ?? user, csrf]);
@@ -173,6 +190,7 @@ export async function pagosYCostos(http, admin, users, miembro = true) {
   const rol = (await owner.query("SELECT id FROM roles WHERE laboratory_id=$1 AND label='Pagos y costos'", [config.labId])).rows[0]?.id;
   if (!rol) throw new Error('falta el rol de fábrica «Pagos y costos»');
   for (const u of users) {
+    if (u === 'lectura') await asegurarLectura();
     const id = USERS[u] ?? u;
     // Nadie se asigna roles a sí mismo (AUTOMODIFICACION_NO_PERMITIDA): a la cuenta de Administración se lo daría otro
     // administrador; la prueba lo deja así directamente.

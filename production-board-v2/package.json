@@ -12,6 +12,7 @@
     "test:db-isolation": "node dev/erp/pruebas-aisladas.mjs",
     "migrar": "node apps/api/src/migrate.js",
     "instalar": "node apps/api/src/instalar.js",
+    "cargar-valores": "node apps/api/src/cargar-valores.js",
     "vincular-identidad": "node apps/api/src/vincular-identidad.js",
     "erp:preparar": "node --env-file-if-exists=.env dev/erp/preparar.mjs",
     "erp:up": "npm run erp:preparar && node --env-file-if-exists=.env dev/erp/compose.mjs up -d --wait",

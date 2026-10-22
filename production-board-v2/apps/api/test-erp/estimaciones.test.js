@@ -28,7 +28,7 @@ const diaLocal = new Intl.DateTimeFormat('sv-SE', {timeZone: tz});
 before(async () => {
   app = await nuevaApp();
   http = cliente(app);
-  for (const u of ['admin', 'coordinador', 'tecnico', 'calidad', 'direccion', 'recepcion']) S[u] = await sesion(u);
+  for (const u of ['admin', 'coordinador', 'tecnico', 'calidad', 'lectura', 'recepcion']) S[u] = await sesion(u);
 });
 after(async () => {await app.close(); await owner.end();});
 
@@ -151,7 +151,7 @@ test('precisión del pronóstico: semanas pasadas registradas antes de empezar, 
   assert.ok(!hechos.filas.some(h => h.inicio === W[0].inicio), 'la semana abierta no es un hecho de precisión');
   // Permisos: lectura con inteligencia.leer; registro con inteligencia.gestionar.
   for (const s of [S.tecnico, S.recepcion]) assert.equal((await http.get(s, '/api/v1/inteligencia/operacional')).status, 403);
-  for (const s of [S.coordinador, S.direccion, S.tecnico]) assert.equal((await http.post(s, '/api/v1/inteligencia/pronosticos', {semana_inicio: prox})).status, 403);
+  for (const s of [S.coordinador, S.lectura, S.tecnico]) assert.equal((await http.post(s, '/api/v1/inteligencia/pronosticos', {semana_inicio: prox})).status, 403);
   // La base sostiene las reglas: instantánea inmutable y siempre ex ante.
   await assert.rejects(owner.query('UPDATE bi_forecast_snapshots SET predicted_units=1 WHERE laboratory_id=$1 AND week_start=$2::date', [lab, W[1].inicio]));
   const opId = await operacion(owner, config, {actor: USERS.admin, command: 'registrarPronostico'});

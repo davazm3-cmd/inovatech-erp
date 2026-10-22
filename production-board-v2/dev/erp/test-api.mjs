@@ -14,6 +14,8 @@ const root = fileURLToPath(new URL('../../', import.meta.url));
 const dir = 'apps/api/test-erp';
 const aislados = [
   ['api_sin_duplicados', 'captura-duplicados.test.js'],
+  // Carga de valores del laboratorio: crea revisiones de ajustes y filas de catálogo globales (valores SINTÉTICOS).
+  ['api_cargar_valores', 'cargar-valores.test.js'],
   ['api_duplicados_mixto', 'captura-duplicados-contexto-mixto.test.js'],
   ['api_sin_pruebas', 'captura-pruebas.test.js'],
   ['api_paridad70', 'captura-paridad-clinica-api-70.test.js'],

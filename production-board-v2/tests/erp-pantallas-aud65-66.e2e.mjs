@@ -34,7 +34,7 @@ const db = new pg.Pool({host: '127.0.0.1', port: Number(env.ERP_DB_PORT || 55441
 const q = async (sql, params = []) => (await db.query(sql, params)).rows;
 const LAB = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const RECEPCION = 'a0000000-0000-4000-8000-000000000009', DIRECCION = 'a0000000-0000-4000-8000-000000000008';
-const PAGOS_Y_COSTOS = 'Pagos y costos', DIRECCION_ROL = 'Dirección (solo lectura)', ATENCION = 'Atención a clientes';
+const PAGOS_Y_COSTOS = 'Pagos y costos', DIRECCION_ROL = 'Dirección', ATENCION = 'Atención a clientes';
 let browser;
 before(async () => {browser = await MOTOR.launch();});
 after(async () => {await browser?.close(); await db.end();});
