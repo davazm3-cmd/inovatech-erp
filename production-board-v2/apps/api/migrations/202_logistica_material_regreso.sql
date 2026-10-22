@@ -25,4 +25,13 @@ CREATE TRIGGER immutable_logistics_sent_item_outcome BEFORE UPDATE OR DELETE ON 
 CREATE INDEX logistics_sent_item_outcomes_shipment ON public.logistics_sent_item_outcomes(laboratory_id,shipment_id);
 GRANT SELECT,INSERT ON public.logistics_sent_item_outcomes TO innovatech_api;
 
+-- Salud (086/150): toda tabla del laboratorio registra sus cambios; sin estos disparadores se desactiva la reutilización
+-- de cachés de lectura (salud-cache.js).
+CREATE TRIGGER health_record_change AFTER INSERT OR UPDATE OR DELETE ON public.logistics_sent_item_outcomes
+ FOR EACH ROW EXECUTE FUNCTION public.health_record_change();
+ALTER TABLE public.logistics_sent_item_outcomes ENABLE ALWAYS TRIGGER health_record_change;
+CREATE TRIGGER health_record_truncate AFTER TRUNCATE ON public.logistics_sent_item_outcomes
+ FOR EACH STATEMENT EXECUTE FUNCTION public.health_record_change();
+ALTER TABLE public.logistics_sent_item_outcomes ENABLE ALWAYS TRIGGER health_record_truncate;
+
 INSERT INTO public.commands(name) VALUES ('registrarMaterialRegreso') ON CONFLICT DO NOTHING;
