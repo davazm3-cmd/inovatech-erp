@@ -61,7 +61,7 @@ const ProductionUnitCard = ({ unit, onComplete, onMove, onOpenTimeline, onReturn
     : lista
       ? { label: 'Entregar', icon: Check, run: () => onDeliver?.(unit), disabled: !(can('ordenes.gestionar', 'logistica.operar')), className: 'bg-emerald-600 hover:bg-emerald-700' }
       : enCalidad
-        ? { label: unit.calidad?.paso === 'RECHAZADO' ? 'Rechazada · ver calidad' : 'Inspeccionar', icon: ShieldCheck, run: () => onInspect?.(unit), disabled: !can('calidad.leer', 'calidad.inspeccionar') }
+        ? { label: unit.calidad?.paso === 'RECHAZADO' ? 'Rechazada · ver calidad' : inspeccionar ? 'Inspeccionar' : 'Ver inspección', icon: ShieldCheck, run: () => onInspect?.(unit), disabled: !can('calidad.leer', 'calidad.inspeccionar'), variant: inspeccionar ? undefined : 'secondary' }
         : { label: 'Completar estación', icon: ArrowRight, run: () => onComplete(unit), disabled: !operar };
   return (
     <article
@@ -159,6 +159,7 @@ const ProductionUnitCard = ({ unit, onComplete, onMove, onOpenTimeline, onReturn
       <div className="mt-2.5 flex items-center gap-2 border-t border-dashed pt-2.5">
         <Button
           size="sm"
+          variant={principal.variant}
           className={cn('h-8 flex-1 gap-1.5 text-xs font-medium', principal.className)}
           onClick={principal.run}
           disabled={principal.disabled}

@@ -44,10 +44,11 @@ const TABS = [
 
 // Detalle de orden (Producción → Detalle de orden y Órdenes → detalle completo). Todo se lee del servidor; las
 // acciones (revisar, incorporar, cambiar datos, entregar, notas, archivos) son comandos autorizados en el servidor.
-const OrdenDetalle = ({ orderId: fijo, onBack, canSeeCosts, onOpenInventarios, onChanged, onEntregar }) => {
+const OrdenDetalle = ({ orderId: fijo, orders: ordenesDadas, onBack, canSeeCosts, onOpenInventarios, onChanged, onEntregar }) => {
   const [busqueda,setBusqueda] = useState('');
   const pagina = useConsultaLista(!fijo ? '/tablero/ordenes' : null,{q:busqueda});
-  const orders = (pagina.data?.items ?? []).map(o => ordenDesdeApi(o,pagina.data.today));
+  // Con una orden fija («Detalle completo» de Órdenes) no se consulta otra lista: la orden se resuelve en la lista que ya tiene la página.
+  const orders = fijo ? (ordenesDadas ?? []) : (pagina.data?.items ?? []).map(o => ordenDesdeApi(o,pagina.data.today));
   const [ordenId, setOrdenId] = useState(fijo || null);
   useEffect(() => {if (!ordenId && pagina.data?.items?.[0]) setOrdenId(pagina.data.items[0].order_id);}, [ordenId,pagina.data]);
   useEffect(() => { if (fijo) setOrdenId(fijo); }, [fijo]);
