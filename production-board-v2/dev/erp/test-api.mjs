@@ -163,6 +163,8 @@ const aislados = [
   // Dejan envíos abiertos con bultos ubicados (celdas de capacidad 1): en la base común agotan las celdas de logistica.test.js.
   ['api_logistica_material_regreso', 'logistica-material-regreso.test.js'],
   ['api_logistica_material_correccion', 'logistica-material-correccion.test.js'],
+  // Deja envíos abiertos con bultos ubicados (celdas de capacidad 1): base propia.
+  ['api_ordenes_resumen_material', 'ordenes-resumen-material.test.js'],
 ];
 const todos = readdirSync(new URL('../../apps/api/test-erp/', import.meta.url))
   .filter(nombre => nombre.endsWith('.test.js')).sort();
