@@ -32,7 +32,7 @@ export async function registrar({app,pool,config}) {
     [config.labId,row.work_id,row.effective_work_revision])).rows[0];
   const lines=(await c.query(`SELECT line_no,line_key,catalog_item_id,catalog_item_version::text,
     material_item_id,material_item_version::text,restoration_kind,arch,quantity::text,coverage,clinical_data,retention,
-    cell_extension,cell_from_pieces,deduced_arch,deduced_extension,deduced_pieces,bilateral_design,declared_extension,target_order_id,target_work_id,target_description
+    cell_extension,cell_from_pieces,deduced_arch,deduced_extension,deduced_pieces,bilateral_design,declared_extension,major_connector_id,target_order_id,target_work_id,target_description
     FROM work_lines WHERE laboratory_id=$1 AND work_id=$2 AND work_revision=$3 ORDER BY line_no`,
     [config.labId,row.work_id,row.effective_work_revision])).rows;
   for(const line of lines){

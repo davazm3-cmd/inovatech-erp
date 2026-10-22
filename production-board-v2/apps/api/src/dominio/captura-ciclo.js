@@ -2,6 +2,7 @@ import {registrarPendienteAprobacionClinica} from './captura-aprobacion-clinica.
 import {registrarRecepcionDigital,registrarRecepcionLaboratorio} from './captura-recepcion-digital.js';
 import {randomUUID} from 'node:crypto';
 import {ApiError} from '../security.js';
+import {fechaLargaCaptura} from '../../../../shared/captura-formato.mjs';
 import {customerContext,autorizarActorCaptura} from '../customer-access.js';
 import {requireAny,labToday,currentSettings} from '../comun.js';
 import {eventoOrden} from './ordenes.js';
@@ -11,18 +12,22 @@ const ACCIONES=new Set(['publicar','enviar','descartar','restaurar']);
 const accionesHistoria={publicar:'publicacion',enviar:'envio',descartar:'descarte',restaurar:'restauracion'};
 export const ERRORES_CICLO_CAPTURA={capture_folio_configuration:[409,'CONFIGURACION_PENDIENTE','Falta configurar el folio del laboratorio.'],capture_state_command:[403,'NO_AUTORIZADO','La operación no corresponde a esta intención.']};
 // V-311 · 409 TRANSICION_INVALIDA. [C] clínica, [L] laboratorio.
-export const textoPresupuestoVencido=({side,folio,fecha})=>side==='laboratorio'?`El presupuesto ${folio} venció el ${fecha}: ya no se convierte.`:`Este presupuesto venció el ${fecha}. Pida al laboratorio uno nuevo.`;
+export const textoPresupuestoVencido=({side,folio,fecha})=>side==='laboratorio'?`El presupuesto ${folio} venció el ${fechaLargaCaptura(fecha)}: ya no se convierte.`:`Este presupuesto venció el ${fechaLargaCaptura(fecha)}. Pida al laboratorio uno nuevo.`;
+// Decisión 36 (David, 2026-10-21): la autoridad sobre la orden se comprueba antes que cualquier 409 de estado (CA-012).
+export function validarAutoridadCiclo(item,action,{userId,side}){
+ if(['descartar','restaurar'].includes(action)&&item.captured_by!==userId)throw new ApiError(403,'NO_AUTORIZADO','Solo el autor administra su papelera.');
+ if(action==='publicar'&&(side!=='laboratorio'||item.captured_by!==userId))throw new ApiError(403,'NO_AUTORIZADO','Solo el autor del laboratorio publica su borrador.');
+ if(action==='enviar'&&!item.published_at&&item.captured_by!==userId)throw new ApiError(403,'NO_AUTORIZADO','El borrador es privado de su autor.');
+}
 export function validarAccionCiclo(item,action,{userId,side,today}){
  if(!ACCIONES.has(action))throw new ApiError(400,'DATOS_INVALIDOS','Acción de captura desconocida.');
+ validarAutoridadCiclo(item,action,{userId,side});
  if(item.capture_schema!=='captura-v1')throw new ApiError(409,'ORDEN_NO_COMPATIBLE','Esta acción corresponde a la captura nueva.');
  if(item.cancelled_at||item.delivered_at)throw new ApiError(409,'ORDEN_CERRADA');
  if(item.review_status!=='borrador')throw new ApiError(409,'ESTADO_NO_PERMITE','La orden ya no está en borrador.');
- if(['descartar','restaurar'].includes(action)&&item.captured_by!==userId)throw new ApiError(403,'NO_AUTORIZADO','Solo el autor administra su papelera.');
  if(action==='restaurar'&&!item.discarded_at)throw new ApiError(409,'ESTADO_NO_PERMITE','El borrador no está descartado.');
  if(action!=='restaurar'&&item.discarded_at)throw new ApiError(409,'BORRADOR_DESCARTADO','Restaure primero el borrador.');
- if(action==='publicar'&&(side!=='laboratorio'||item.captured_by!==userId))throw new ApiError(403,'NO_AUTORIZADO','Solo el autor del laboratorio publica su borrador.');
  if(action==='publicar'&&item.published_at)throw new ApiError(409,'ESTADO_NO_PERMITE','El presupuesto ya está publicado.');
- if(action==='enviar'&&!item.published_at&&item.captured_by!==userId)throw new ApiError(403,'NO_AUTORIZADO','El borrador es privado de su autor.');
  if(action==='enviar'&&item.published_at&&item.quote_valid_until<today)throw new ApiError(409,'TRANSICION_INVALIDA',textoPresupuestoVencido({side,folio:item.folio,fecha:item.quote_valid_until}));
 }
 export function validarVisibilidadPresupuesto(context,item,policy){
@@ -49,14 +54,16 @@ export async function aplicarAccionCiclo(c,config,{auth,key,orderId,expected_rev
  if(action==='publicar')requireAny(auth,'ordenes.economia','finanzas.leer');
  const item=await leerCicloCaptura(c,config,orderId,{lock:true});
  if(!item||context.customer_id&&context.customer_id!==item.customer_id||!context.customer_id&&!(context.kind==='lab_staff'&&context.capture_all_customers))throw new ApiError(404,'NO_ENCONTRADO','Orden no encontrada.');
+ // Decisión 36 (David, 2026-10-21): permiso y autoridad antes de cualquier 409 de estado; sin permiso solo 403.
+ validarAutoridadCiclo(item,action,{userId:auth.user_id,side:['lab_staff','lab_admin','technician'].includes(context.kind)?'laboratorio':'clinica'});
+ let authority=null;
+ if(['publicar','enviar'].includes(action))authority=await autorizarActorCaptura(c,config,auth,{context_id,customer_id:item.customer_id,requesting_dentist_id:item.requesting_dentist_id},{lock:true});
+ if(action==='enviar')validarVisibilidadPresupuesto(context,item,authority.policy);
  if(item.cancelled_at||item.delivered_at)throw new ApiError(409,'ORDEN_CERRADA');
  if(String(item.revision)!==String(expected_revision))throw new ApiError(409,'REVISION_CAMBIO','La orden cambió; vuelva a consultarla.');
  const today=await labToday(c,config),side=['lab_staff','lab_admin','technician'].includes(context.kind)?'laboratorio':'clinica';
  validarAccionCiclo(item,action,{userId:auth.user_id,side,today});
  if(['publicar','enviar'].includes(action))await confirmarArchivosCaptura(c,config,{orderId,auth,context,attachment_ids,scan_link_ids});
- let authority=null;
- if(['publicar','enviar'].includes(action))authority=await autorizarActorCaptura(c,config,auth,{context_id,customer_id:item.customer_id,requesting_dentist_id:item.requesting_dentist_id},{lock:true});
- if(action==='enviar')validarVisibilidadPresupuesto(context,item,authority.policy);
  if(action==='enviar'&&authority.policy?.clinic_approves_orders===true&&['clinic_staff','clinic_dentist'].includes(context.kind))return registrarPendienteAprobacionClinica(c,config,{auth,key,orderId,contextId:context_id,expectedRevision:expected_revision});
  if(action==='publicar'){
   // Adaptador105 verifica la cotización guardada y vigente sin volver a calcularla.

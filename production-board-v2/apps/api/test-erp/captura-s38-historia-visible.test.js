@@ -151,8 +151,7 @@ test('CA215: envío, devolución, edición con diferencias y aceptación con fec
   assert.ok(items.every(e=>typeof e.at==='string'&&e.at.length>10),'cada evento trae fecha y hora');
  }
  assert.ok(!staff.some(e=>e.type==='cotizacion_guardada'),'el personal no ve la cotización');
- // Hallazgo: guardar una cotización 'guardada' hoy solo escribe auditoría, no el evento cotizacion_guardada de §9.8 (decisión pendiente);
- // la audiencia del tipo ya está comprobada en la tabla. Aquí solo se exige que el personal no vea ningún evento de importes.
+ // Decisión 45 (David, 2026-10-21): cotizacion_guardada no es evento; «Historia» la lee de la bitácora y solo la ve quien ve importes.
  assert.ok(staff.every(e=>EXPECTED[e.type]!=='I'));
  const labEd=lab.find(e=>e.type==='orden_corregida');assert.ok(labEd.changes.length>0&&labEd.actor);
  // Aceptación con fechas de compromiso, en otra orden.
@@ -163,4 +162,59 @@ test('CA215: envío, devolución, edición con diferencias y aceptación con fec
   const ev=(await todo(session,ctx,g.id)).find(e=>e.type==='pedido_aceptado');assert.ok(ev);
   assert.deepEqual(ev.commitments.map(x=>x.committed_due_date),[g.d.first,g.d.second]);
  }
+});
+
+// Decisiones 19, 45 y 46 (David, 2026-10-21).
+test('CA215 D19/D45: descuento, ajuste y cotización guardada salen de la bitácora solo para el laboratorio y quien ve importes',async()=>{
+ const f=await fixture(),id=f.id,line=f.state.works[0].lines?.[0]?.line_key;
+ const ids=(await owner.query("SELECT 1 FROM audit_entries WHERE laboratory_id=$1 AND entity_id=$2 AND action='cotizacion_guardada'",[config.labId,id])).rowCount;assert.ok(ids>=1);
+ await owner.query("INSERT INTO audit_entries(laboratory_id,id,actor_id,module,entity,entity_id,action,data)VALUES($1,$2,$3,'ordenes','orden',$4,'comercial_modificado',$5)",
+  [config.labId,randomUUID(),USERS.admin,id,{revision:'1',action:'descuento',discount:{pct:'10',motivo:'Descuento S38 SINTÉTICO'},adjustments:[]}]);
+ await owner.query("INSERT INTO audit_entries(laboratory_id,id,actor_id,module,entity,entity_id,action,data)VALUES($1,$2,$3,'ordenes','orden',$4,'comercial_modificado',$5)",
+  [config.labId,randomUUID(),USERS.admin,id,{revision:'2',action:'ajuste',discount:null,adjustments:[{monto:'5.00',signo:'mas',motivo:'Ajuste S38 SINTÉTICO'}]}]);
+ const comercial=['comercial_modificado','cotizacion_guardada'];
+ const lab=await todo(admin,labContext,id),mgr=await todo(portal,adminCtx,id),staff=await todo(staffSession,staffCtx,id);
+ for(const [name,items] of [['laboratorio',lab],['clínica con importes',mgr]]){
+  assert.equal(items.filter(e=>e.type==='comercial_modificado').length,2,`${name} ve descuento y ajuste`);
+  assert.equal(items.filter(e=>e.type==='cotizacion_guardada').length,1,`${name} ve la cotización guardada`);
+  assert.ok(items.some(e=>/Descuento aplicado · 10 %.*Descuento S38 SINTÉTICO/.test(e.detail)));
+  assert.ok(items.some(e=>/Ajuste aplicado · \+5\.00.*Ajuste S38 SINTÉTICO/.test(e.detail)));
+  assert.ok(items.every(e=>typeof e.at==='string'&&e.actor));
+ }
+ assert.ok(staff.every(e=>!comercial.includes(e.type)),'la clínica sin importes no los ve');
+ assert.doesNotMatch(JSON.stringify(staff),/Descuento S38|Ajuste S38/);
+ assert.equal((await owner.query("SELECT count(*)::int n FROM order_events WHERE laboratory_id=$1 AND order_id=$2 AND type='cotizacion_guardada'",[config.labId,id])).rows[0].n,0);
+ void line;
+});
+test('CA215 D46: la clínica ve los eventos de sus borradores y no los de los borradores del laboratorio',async()=>{
+ const mk=async(session,ctx)=>{
+  const d=(await owner.query("SELECT ((clock_timestamp() AT TIME ZONE $1)::date+7)::text AS first",[config.laboratoryTimezone])).rows[0];
+  const body={contract_version:'2',context_id:ctx,customer_id:customer,header:{patient_reference:'Borrador S38 SINTÉTICO '+randomUUID(),requesting_dentist_id:dentist,dentition:'adulta',received_at:null,requested_due_date:d.first,instructions:null},sent_items:[],tooth_states:[],
+   works:[{client_work_key:randomUUID(),catalog_item_id:item,catalog_item_version:'1',quantity:'1',description:'Trabajo borrador S38 SINTÉTICO',instructions:null,urgent:false,requested_due_date:null,lines:[{line_no:1,line_key:randomUUID(),catalog_item_id:item,catalog_item_version:'1',restoration_kind:'definitiva',arch:'superior',teeth:[{tooth:11,role:'unidad'}],connectors:[]}]}]};
+  if(ctx===labContext)return http.post(session,base,body,{extraHeaders:{'x-order-context':ctx}});
+  // La clínica crea con la referencia de su cotización previa (CA-218).
+  const previa=await http.post(session,`${base}/cotizacion-previa`,body,{extraHeaders:{'x-order-context':ctx}});assert.equal(previa.status,200,JSON.stringify(previa.body));
+  return http.post(session,base,{...body,quote_reference:previa.body.quote_reference},{extraHeaders:{'x-order-context':ctx}});
+ };
+ const rd=async(session,ctx,id)=>(await http.raw(session,{url:`${base}/${id}`,headers:{'x-order-context':ctx}})).body;
+ const ciclo=async(session,ctx,id,action)=>{const dto=await rd(session,ctx,id);const r=await http.post(session,`${base}/${id}/${action}`,{context_id:ctx,expected_revision:dto.revision},{extraHeaders:{'x-order-context':ctx}});assert.equal(r.status,200,JSON.stringify(r.body));};
+ // Borrador del laboratorio: se descarta y restaura; los eventos existen para el laboratorio pero no para la clínica.
+ const delLab=await mk(admin,labContext);assert.equal(delLab.status,201,JSON.stringify(delLab.body));
+ await ciclo(admin,labContext,delLab.body.order_id,'descartar');await ciclo(admin,labContext,delLab.body.order_id,'restaurar');
+ const labItems=await todo(admin,labContext,delLab.body.order_id);
+ assert.ok(labItems.some(e=>e.type==='borrador_descartado')&&labItems.some(e=>e.type==='borrador_restaurado'),'el laboratorio ve sus eventos de borrador');
+ await owner.query("INSERT INTO order_context_grants(laboratory_id,context_id,permission)VALUES($1,$2,'orders.create') ON CONFLICT DO NOTHING",[config.labId,adminCtx]);
+ // Para que la clínica pueda leer la orden del laboratorio basta que ya no sea un borrador privado: se envía.
+ const scan=await post(`${base}/${delLab.body.order_id}/escaneos`,{context_id:labContext,url:'https://example.com/borrador-s38-sintetico',replaces_link_id:null});assert.equal(scan.status,201,JSON.stringify(scan.body));
+ const sentLab=await http.post(admin,`${base}/${delLab.body.order_id}/enviar`,{context_id:labContext,expected_revision:(await rd(admin,labContext,delLab.body.order_id)).revision,attachment_ids:[],scan_link_ids:(await owner.query('SELECT id FROM order_scan_links WHERE laboratory_id=$1 AND order_id=$2 AND withdrawn_at IS NULL',[config.labId,delLab.body.order_id])).rows.map(r=>r.id)},{extraHeaders:{'x-order-context':labContext}});
+ assert.equal(sentLab.status,200,JSON.stringify(sentLab.body));
+ {
+  const visto=await todo(portal,adminCtx,delLab.body.order_id);
+  assert.ok(visto.every(e=>!e.type.startsWith('borrador_')),'la clínica no ve eventos de borradores del laboratorio');
+ }
+ // Borrador de la clínica: ve los suyos.
+ const own=await mk(portal,adminCtx);assert.equal(own.status,201,JSON.stringify(own.body));
+ await ciclo(portal,adminCtx,own.body.order_id,'descartar');await ciclo(portal,adminCtx,own.body.order_id,'restaurar');
+ const propios=await todo(portal,adminCtx,own.body.order_id);
+ assert.ok(propios.some(e=>e.type==='borrador_descartado')&&propios.some(e=>e.type==='borrador_restaurado'),'la clínica ve los eventos de sus propios borradores');
 });

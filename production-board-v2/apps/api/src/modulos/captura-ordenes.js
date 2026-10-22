@@ -4,6 +4,7 @@ import{reporteClinicoReceiptShape}from'../dominio/captura-motivos-contrato.js';
 import {bloquearClaveDuplicadoCaptura,comprobarDuplicadosCaptura,rechazarDuplicadoCaptura,registrarRechazoDuplicadoCaptura} from '../dominio/captura-duplicados.js';
 import {exigirElementoCaptura} from '../dominio/captura-elementos.js';
 import {AMBITOS_AVISO_CAPTURA} from '../../../../shared/captura-textos-configuracion.mjs';
+import {listarConectoresMayores} from './captura-conectores-mayores.js';
 import {z} from 'zod';
 import {ApiError,authFor} from '../security.js';
 import {uuid,parse} from '../contracts.js';
@@ -87,7 +88,7 @@ export async function registrar({app,pool,config}){
   const tope_por_linea=(await currentSettings(c,config,'captura.cantidades'))?.payload?.tope_por_linea??null;
   const canReview=['lab_staff','lab_admin','technician'].includes(ctx.kind)&&labScope(auth,'ordenes.revisar');
   const sites=canReview?(await c.query('SELECT id,display_name,active FROM sites WHERE laboratory_id=$1 AND active ORDER BY display_name,id',[config.labId])).rows:[];
-  const date_reasons=canReview?(await c.query("SELECT code,label FROM capture_system_reasons WHERE kind='fecha_compromiso' ORDER BY code")).rows:[];
+  const date_reasons=canReview?(await c.query("SELECT code,label FROM capture_system_reasons WHERE kind='fecha_compromiso' ORDER BY code='otro',label")).rows:[];
   // CA-005 · R-05: lo que falta configurar se avisa a todo el que captura, sin exigir permiso para leer la configuración.
   const vigentes=new Set((await c.query('SELECT scope FROM settings_current WHERE laboratory_id=$1 AND scope=ANY($2::text[])',[config.labId,AMBITOS_AVISO_CAPTURA])).rows.map(r=>r.scope));
   const ambitos=AMBITOS_AVISO_CAPTURA.filter(s=>!vigentes.has(s));
@@ -95,7 +96,10 @@ export async function registrar({app,pool,config}){
   const elementos=technical_catalog.filter(i=>i.catalog_key==='elementos_enviados');
   const configuracion_pendiente={ambitos,tipos_sin_elementos:tipos.filter(t=>!elementos.some(e=>e.attributes?.tipos_trabajo?.includes(t.code)))};
   const urgent_allowed=target?await urgenciaHabilitadaCliente(c,config,target):null;
-  return {customers,dentists,technical_catalog,proof_policy,tope_por_linea,sites,date_reasons,configuracion_pendiente,urgent_allowed,laboratory_today:await labToday(c,config)};
+  // Decisión 10 y 13 de David (2026-10-21): conectores mayores activos del laboratorio y si falta llenar el aviso unilateral.
+  const conectores_mayores=await listarConectoresMayores(c,config,{soloActivos:true});
+  const aviso_unilateral_pendiente=typeof (await currentSettings(c,config,'captura.removible'))?.payload?.mostrar_aviso_unilateral!=='boolean';
+  return {customers,dentists,technical_catalog,proof_policy,tope_por_linea,conectores_mayores,aviso_unilateral_pendiente,sites,date_reasons,configuracion_pendiente,urgent_allowed,laboratory_today:await labToday(c,config)};
  });
  read('/api/v1/captura/ordenes/:id',null,async(c,req,auth)=>{
   const selected=contextId(req);await customerContext(c,auth,selected);
@@ -130,8 +134,10 @@ export async function registrar({app,pool,config}){
     }
     const actor=await autoridadCostoNuevoPortal(c,config,auth,clinical,{lock:true});
     const portal=['clinic_admin','clinic_staff','clinic_dentist','independent_dentist'].includes(actor.context.kind);
-    const result=!update&&portal?await guardarNuevoPedidoPortal(c,config,{auth,key,body:clinical,quoteReference}):await guardarOrdenCaptura(c,config,{auth,key,body:clinical,orderId:update?params.id:null});
-    if(duplicateSourceId)rechazarDuplicadoCaptura(await comprobarDuplicadosCaptura(c,config,auth,{orderId:result.order_id,contextId:clinical.context_id}));
+    const result=!update&&portal?await guardarNuevoPedidoPortal(c,config,{auth,key,body:clinical,quoteReference,duplicateSourceId:duplicateSourceId??null}):await guardarOrdenCaptura(c,config,{auth,key,body:clinical,orderId:update?params.id:null,duplicateSourceId:update?null:duplicateSourceId??null});
+    // Decisión 47 b (2026-10-21): la copia explícita se compara en cada guardado mientras siga en borrador sin publicar (V-224); los borradores comunes no.
+    const esCopia=duplicateSourceId||update&&(await c.query("SELECT 1 FROM orders o JOIN order_admin a ON(a.laboratory_id,a.order_id)=(o.laboratory_id,o.id)WHERE o.laboratory_id=$1 AND o.id=$2 AND o.duplicate_source_id IS NOT NULL AND a.review_status='borrador' AND a.published_at IS NULL",[config.labId,result.order_id])).rowCount>0;
+    if(esCopia)rechazarDuplicadoCaptura(await comprobarDuplicadosCaptura(c,config,auth,{orderId:result.order_id,contextId:clinical.context_id}));
     return {status:update?200:201,result,reference:result.order_id};
    }
   });

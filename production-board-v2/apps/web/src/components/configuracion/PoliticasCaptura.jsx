@@ -1,6 +1,7 @@
 import {useEffect, useState} from 'react';
 import {useApiQuery, useCommand} from '@/lib/useApi';
 import {describeError} from '@/lib/api';
+import {politicasPortalPendientes,textoPoliticasPortalPendientesL} from '../../../../../shared/captura-textos-configuracion.mjs';
 
 const visibility=[['ordenes','Órdenes'],['estado_cuenta','Estado de cuenta'],['historial','Historial'],['tipos_trabajo','Tipos de trabajo'],['alertas','Alertas']];
 const cls='w-full rounded-md border border-input bg-background px-2 py-1.5 text-xs';
@@ -25,6 +26,9 @@ export default function PoliticasCaptura(){
   }catch(err){setError(describeError(err));}
  };
  const recipients=(options.data?.destinatarios??[]).filter(x=>x.customer_id===customer);
+ // V-304 [L] (decisión de David, 2026-10-21): aviso en la ficha de la clínica; no bloquea la captura del laboratorio.
+ const clinica=(options.data?.clientes??[]).find(x=>x.id===customer)?.display_name??'la clínica';
+ const pendientes=policy.data?politicasPortalPendientes(policy.data.policy):[];
  return <section aria-label="Políticas de captura" className="space-y-3 text-xs">
   <p>Solo quien tiene <code>configuracion.gestionar</code> cambia las políticas. Cada cambio exige motivo y crea una versión; la clínica no puede cambiarlas.</p>
   {options.error&&<p role="alert">{describeError(options.error)}</p>}
@@ -32,6 +36,7 @@ export default function PoliticasCaptura(){
   {policy.error&&<p role="alert">{describeError(policy.error)}</p>}
   {draft&&<form onSubmit={save} className="space-y-3 rounded border p-3">
    <p>Versión vigente: {draft.revision}</p>
+   {pendientes.length>0&&<p role="status" data-testid="politicas-portal-pendientes" className="rounded border border-amber-400 bg-amber-50 p-2 text-amber-900">{textoPoliticasPortalPendientesL({clinica,politicas:pendientes})} El laboratorio sigue capturando para esta clínica; solo su portal espera estas políticas.</p>}
    <label className="block">Quién crea órdenes<select className={cls} value={draft.who_creates_orders} onChange={e=>set('who_creates_orders',e.target.value)}><option value="dentistas">Dentistas</option><option value="solo_clinica">Solo clínica</option><option value="ambos">Ambos</option></select></label>
    <label className="block">¿La clínica aprueba órdenes?<select className={cls} value={draft.clinic_approves_orders===null?'':String(draft.clinic_approves_orders)} onChange={e=>set('clinic_approves_orders',e.target.value==='true')}><option value="">Seleccione</option><option value="true">Sí</option><option value="false">No</option></select></label>
    <fieldset className="rounded border p-2"><legend>Secciones visibles en el portal</legend>{visibility.map(([id,label])=><label key={id} className="block"><input type="checkbox" checked={draft.visibility.includes(id)} disabled={id==='ordenes'} onChange={e=>set('visibility',e.target.checked?[...draft.visibility,id]:draft.visibility.filter(x=>x!==id))}/> {label}</label>)}</fieldset>

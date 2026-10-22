@@ -88,7 +88,8 @@ test('CA116 aviso financiero: totales guardados, sólo economía vigente, replay
  const ownNotice=notices.find(n=>n.audience_user_id===USERS.logistica);assert.ok(ownNotice,'la clínica autora recibe su aviso');
  assert.ok(!notices.some(n=>n.context_id===staff),'CA-116: el personal de la clínica no recibe el aviso');
  assert.ok(notices.every(n=>n.requires_economy===true),'cada aviso financiero exige permiso económico vigente');
- assert.match(ownNotice.body,/1,100\.00 → 1,150\.00/);assert.doesNotMatch(ownNotice.body,/Paciente|SINTÉTICO|aprobación pendiente/);
+ // Decisión 17 (David, 2026-10-21): los importes llevan siempre «$» y dos decimales.
+ assert.match(ownNotice.body,/\$1,100\.00 → \$1,150\.00/);assert.doesNotMatch(ownNotice.body,/Paciente|SINTÉTICO|aprobación pendiente/);
  let visible=await http.raw(portal,{url:'/api/v1/avisos?limit=100'});assert.equal(visible.status,200,JSON.stringify(visible.body));assert.ok(visible.body.items.some(n=>n.id===ownNotice.id));
  await owner.query("DELETE FROM order_context_grants WHERE laboratory_id=$1 AND context_id=$2 AND permission='orders.economy.read'",[config.labId,ownNotice.context_id]);
  visible=await http.raw(portal,{url:'/api/v1/avisos?limit=100'});assert.equal(visible.status,200,JSON.stringify(visible.body));assert.ok(!visible.body.items.some(n=>n.id===ownNotice.id));

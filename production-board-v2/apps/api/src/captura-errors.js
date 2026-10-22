@@ -2,6 +2,7 @@ import {z} from 'zod';
 import {ApiError} from './security.js';
 import {mensajeLimiteCaptura,longitudTexto} from '../../../shared/captura-textos.mjs';
 import {mensajeFechaConHora,traeHoraFechaCaptura} from '../../../shared/captura-fechas.mjs';
+import {listaConY,ordenTextoDientes} from '../../../shared/captura-formato.mjs';
 
 // SPEC R218: proyección cerrada para error inmediato, rechazo terminal y replay.
 // Nunca copiar cuerpo, issue.input ni mensajes de Zod que puedan incluir valores.
@@ -10,7 +11,7 @@ const problem=z.object({campo:z.string().max(300),codigo:code,mensaje:z.string()
  maximo:z.number().int().nonnegative().optional(),actual:z.number().int().nonnegative().optional(),dientes:z.array(z.number().int().min(11).max(85)).max(64).optional()});
 // V-101 (R-39): cambiar la dentición deja dientes fuera. 422, con el texto literal de la SPEC y la lista de dientes.
 export function errorDientesFueraAlCambiarDenticion(nueva,dientes){
- const lista=[...new Set(dientes)].sort((a,b)=>a-b),mensaje=`Con la dentición ${nueva} quedan fuera los dientes ${lista.join(', ')}. Quítelos de sus líneas antes de cambiarla.`;
+ const lista=ordenTextoDientes(new Set(dientes)),mensaje=`Con la dentición ${nueva} quedan fuera los dientes ${listaConY(lista)}. Quítelos de sus líneas antes de cambiarla.`;
  const error=new ApiError(422,'DIENTES_FUERA_AL_CAMBIAR_DENTICION',mensaje);
  Object.assign(error,{field_errors:[{campo:'header.dentition',codigo:'DIENTES_FUERA_AL_CAMBIAR_DENTICION',mensaje,dientes:lista}],work_errors:[]});
  return error;

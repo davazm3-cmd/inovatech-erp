@@ -70,7 +70,7 @@ test('CA-071/R-71: dientes de las dos arcadas en una sola prótesis; la pantalla
  }finally{await browser.close();await db.end();}
 });
 
-test('CA-082/R-82: la guarda muestra solo su arcada y sugiere la arcada con el texto V-174 en role=status',{timeout:120000},async()=>{
+test('CA-082/R-82: la guarda muestra solo su arcada, sugiere la arcada con V-174 y bloquea la otra arcada con V-173',{timeout:120000},async()=>{
  const db=new pg.Pool(ownerDb(cargarConfig())),browser=await chromium.launch();
  try{
   const {guarda,capture}=await sembrar(db);
@@ -81,19 +81,22 @@ test('CA-082/R-82: la guarda muestra solo su arcada y sugiere la arcada con el t
   const tooth=n=>odont.getByRole('button',{name:new RegExp(`^Diente ${n},`)}),visibles=()=>odont.getByRole('button',{name:/^Diente \d+,/}).count();
   const sugerencia=odont.getByRole('status',{name:'Sugerencia de arcada'}),arcada=page.getByRole('combobox',{name:'Arcada de la línea'});
   const marcar=async n=>{await odont.getByRole('group',{name:'Acción en el trabajo'}).getByRole('button',{name:'Seleccionar varios',exact:true}).click();await odont.getByRole('combobox',{name:'Papel al seleccionar'}).selectOption('');await tooth(n).click();await odont.getByRole('button',{name:'Aplicar a la selección'}).click();};
-  const UNA_SUP='Por los dientes marcados, esta guarda es superior.',UNA_INF='Por los dientes marcados, esta guarda es inferior.',DOS='Marcó dientes de las dos arcadas: se proponen dos guardas, una superior y una inferior.';
+  const UNA_SUP='Por los dientes marcados, esta guarda es superior.',DOS='Marcó dientes de las dos arcadas: se proponen dos guardas, una superior y una inferior.';
   // Sin arcada elegida se ven las dos; el 16 propone superior.
   await arcada.selectOption('');assert.equal(await visibles(),32);assert.equal(await sugerencia.count(),0);
   await marcar(16);await sugerencia.waitFor();assert.equal((await sugerencia.textContent()).trim(),UNA_SUP);
   // Con la arcada coincidente la sugerencia desaparece y solo se ve esa arcada.
   await arcada.selectOption('superior');assert.equal(await sugerencia.count(),0);
   assert.equal(await visibles(),16);assert.equal(await tooth(36).count(),0);assert.equal(await tooth(18).count(),1);
-  // Arcada elegida distinta de la de los dientes: comportamiento actual, se reutiliza el texto de una arcada.
-  await arcada.selectOption('inferior');assert.equal((await sugerencia.textContent()).trim(),UNA_SUP);
+  // Arcada elegida distinta de la de los dientes: V-173 bloquea diente por diente (decisión de David, 2026-10-21).
+  const bloqueo=odont.getByRole('alert',{name:'Dientes de la otra arcada'});
+  await arcada.selectOption('inferior');assert.equal(await sugerencia.count(),0);
+  assert.equal((await bloqueo.textContent()).trim(),'El diente 16 es superior y esta guarda es inferior. Quítelo o páselo a una guarda de esa arcada.');
   assert.equal(await tooth(16).count(),1,'el diente marcado de la otra arcada sigue visible para poder quitarlo');assert.equal(await tooth(36).count(),1);
   // Dientes de las dos arcadas: propone dos guardas.
-  await arcada.selectOption('');await marcar(36);assert.equal((await sugerencia.textContent()).trim(),DOS);
-  await arcada.selectOption('superior');assert.equal((await sugerencia.textContent()).trim(),DOS);
+  await arcada.selectOption('');await marcar(36);assert.equal((await sugerencia.textContent()).trim(),DOS);assert.equal(await bloqueo.count(),0);
+  await arcada.selectOption('superior');assert.equal(await sugerencia.count(),0);
+  assert.equal((await bloqueo.textContent()).trim(),'El diente 36 es inferior y esta guarda es superior. Quítelo o páselo a una guarda de esa arcada.');
   assert.deepEqual(errors,[]);
  }finally{await browser.close();await db.end();}
 });

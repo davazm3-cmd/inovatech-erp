@@ -136,10 +136,13 @@ test('CA-017: comando sin Origin válido o sin token CSRF responde 403 y no guar
   assert.equal((await owner.query('SELECT count(*)::int n FROM order_header_versions WHERE laboratory_id=$1 AND patient_reference=$2', [config.labId, patient])).rows[0].n, 0);
 });
 
-test('CA-017: la sesión caduca por inactividad; otra sesión del laboratorio sigue vigente y los contextos no se mezclan', async () => {
+test('CA-017: la inactividad no corta la sesión (decisión 1); revocada, deja de servir; otra sesión del laboratorio sigue vigente y los contextos no se mezclan', async () => {
   const portal = await sesion('logistica'), laboratorio = await sesion('admin');
   assert.equal((await con(portal, ctx.dentist, '/api/v1/order-contexts')).status, 200);
+  // Decisión 1 de cierre (David, 2026-10-21): 31 minutos sin uso no la cierran; la cierra revocarla (cerrar sesión, baja, suspensión).
   await owner.query("UPDATE sessions SET last_seen_at=now()-interval '31 minutes' WHERE laboratory_id=$1 AND csrf_token=$2", [config.labId, portal.csrf]);
+  assert.equal((await con(portal, ctx.dentist, '/api/v1/order-contexts')).status, 200);
+  await owner.query('UPDATE sessions SET revoked=true WHERE laboratory_id=$1 AND csrf_token=$2', [config.labId, portal.csrf]);
   const caducada = await con(portal, ctx.dentist, '/api/v1/order-contexts');
   assert.equal(caducada.status, 401, JSON.stringify(caducada.body));
   assert.equal(caducada.body.code, 'SESION_REQUERIDA');

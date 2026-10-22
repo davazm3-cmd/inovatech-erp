@@ -1438,3 +1438,22 @@ Fin de la autorización S24–S47. Siguiente: respuestas de David a `docs/tareas
 Ver PLAN-CIERRE «Decisiones de David sobre los pendientes S24–S46». Rama `feat/captura-decisiones-13` sin commit.
 Migración 193 (siguiente libre: 195; 192 y 194 son de otras ramas y entran a `dev` en orden 192 → 193 → 194).
 Siguiente: commit y PR cuando David lo pida.
+
+### Cierre con las 48 decisiones de David · 2026-10-21/22
+Ver PLAN-CIERRE «Cierre con las 48 decisiones de David». Rama `feat/captura-decisiones-cierre`, que sale de `dev` `e06dc4d`
+(ya trae #71 → 192, #76 → 193 y #73 → 194). Se integró `origin/dev` dos veces: `2a01ebf` (#78, Material S4) y `2b97e87`
+(#79, «Necesita atención»).
+- Migraciones **195–199**: 195 sobredentadura, 196 conectores mayores, 197 pruebas exocad del piloto, 198 motivos
+  confirmados, 199 origen de la copia (47 b). La 199 vuelve a firmar el certificado de Unidades, como la 194.
+- Integración con Material: `orders.js` sigue sin emitir `orden_enviada` al crear (decisión 35) y conserva
+  `avisarMaterialPorFaltarOrden`. La demanda heredada nace al aprobar en el tablero.
+- Pruebas viejas ajustadas a las decisiones 1, 17, 21, 22, 23, 35 y 36. Corrección y material-correcciones parten de la
+  demanda ya emitida (ayudante `emitirDemandaLegada`, estado anterior a la decisión 35 que el código conserva).
+- Verificación (Node 22, arnés aislado):
+  - build y lint 0; `npm test` 1011/1011.
+  - `npm run test:api` exit 0: grupos aislados sin fallas; grupo común 1646/1648, 0 fallidas y 2 omitidas.
+  - `npm run test:db-isolation` 72/72; instalación sin ejemplos hasta 199, exit 0.
+  - e2e d23, d44 y d37: Chromium 4/4 y Firefox 4/4.
+  - Aviso: `refrescador-tablero.test.js:161` falló 1 vez en una corrida focal de 13 archivos sobre la misma base
+    (6 ≠ 5 versiones). En `test:api` pasa.
+- Siguiente libre: **202** (200 y 201 son de Material).

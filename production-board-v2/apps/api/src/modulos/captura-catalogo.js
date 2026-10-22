@@ -3,7 +3,7 @@ import {z} from 'zod';
 import {ApiError,authFor} from '../security.js';
 import {customerContext} from '../customer-access.js';
 import {uuid,parse,textoCaptura,motivoCaptura} from '../contracts.js';
-import {commandRoute,receiptFrom,readOnly,labScope,requireAny,revision,audit,guarded,fail,currentSettings} from '../comun.js';
+import {commandRoute,receiptFrom,readOnly,labScope,requireAny,revision,audit,guarded,fail} from '../comun.js';
 import {TIPOS_CAPTURA,UNIDADES_COBRO,PAPELES_CAPTURA,CAMPOS_CLINICOS,claveBusquedaConcepto} from '../../../../shared/captura-catalogo.mjs';
 import {avisosNombreConcepto} from '../../../../shared/captura-busqueda-nombre.mjs';
 
@@ -84,8 +84,7 @@ export async function registrar({app,pool,config}) {
       let warnings=[];
       if(!anterior||anterior.search_key!==claveNueva){
         const otros=(await c.query('SELECT i.id,i.category,v.display_name FROM catalog_items i JOIN catalog_item_versions v ON (v.laboratory_id,v.item_id,v.version)=(i.laboratory_id,i.id,i.current_version) WHERE i.laboratory_id=$1 AND i.category=$2 AND i.id<>$3',[config.labId,body.concept.category,id])).rows;
-        const umbral=(await currentSettings(c,config,'catalogo.nombres_parecidos'))?.payload?.umbral??null;
-        warnings=avisosNombreConcepto(body.concept.display_name,body.concept.category,otros,{umbral,excluirId:id})
+        warnings=avisosNombreConcepto(body.concept.display_name,body.concept.category,otros,{excluirId:id})
           .map(a=>({code:'NOMBRE_REPETIDO_O_PARECIDO',message:a.texto,item_id:a.id,concept_name:a.concepto,reason:a.motivo}));
       }
       const unidadAnterior=body.item_id?(await c.query('SELECT v.charge_unit FROM catalog_items i JOIN catalog_item_versions v ON (v.laboratory_id,v.item_id,v.version)=(i.laboratory_id,i.id,i.current_version) WHERE i.laboratory_id=$1 AND i.id=$2',[config.labId,id])).rows[0]?.charge_unit??null:null;

@@ -35,7 +35,8 @@ Los demás números de línea citados son del 2026-10-05 y pueden haberse movido
   tornillo) hace que la receta no los reserve.
 - **DEC-1, DEC-3 y TRV-04 (AUD-12):** siguen abiertas. Esta SPEC decía que ya no lo eran (§12 y §15).
 - **Identidad (AUD-18):** el alta del personal es por invitación. También entran con segundo factor, en el laboratorio,
-  Administración y quien ve dinero o costos (DEC-CAP-39 ya lo pedía en el portal).
+  Administración y quien ve dinero o costos (DEC-CAP-39 ya lo pedía en el portal). *(2026-10-21: David retiró el segundo
+  factor para todos; la sesión dura hasta que el equipo se apaga o entra en suspensión. Ver R-17.)*
 - **Cantidad (AUD-01):** la captura actual del ERP acepta como máximo dos decimales, como tope técnico. Esta SPEC sigue
   pidiendo cantidades enteras mayores que cero (V-176 y V-181); David lo confirmó al cruzar las dos reglas.
 
@@ -99,7 +100,7 @@ Una regla puede llevar más de una marca; entonces dice a qué afirmación corre
 |---|---|---|
 | R-01 a R-250 y R-212b | Reglas del módulo: 243. R-229 a R-250 las agregaron las decisiones de David del 2026-10-05 (R-233, con su segunda ronda); R-232, R-241 a R-245, R-247 y R-249 no se usan | §6 |
 | CA-000 a CA-250 y CA-212b | Criterios de aceptación: 244, uno por regla más CA-000 (el cálculo de los 70 casos); los números de las reglas que no se usan tampoco se usan aquí | §11 |
-| V-001 a V-358 | Validaciones, con su código y su mensaje (V-039, V-093 y V-271 se agregaron en la revisión final; V-304 a V-358, con las decisiones del 2026-10-05; V-314 a V-317, en el cierre de cabos sueltos del 2026-10-05: V-314 y V-317 en §8.4, V-315 en §8.14 y V-316 en §8.17; V-318, V-321, V-322 y V-323, con la segunda ronda de decisiones de David del 2026-10-05: V-318 en §8.7, V-321 y V-322 en §8.14 y V-323 en §8.4; V-348, en §8.17, con la regla de David del 2026-10-05: una orden terminada no se cancela). V-036, V-047, V-052, V-232, V-303 y V-309 quedan retiradas con su número; los números sin fila no se usan (entre ellos, V-349 y V-350) | §8 |
+| V-001 a V-359 | Validaciones, con su código y su mensaje (V-039, V-093 y V-271 se agregaron en la revisión final; V-304 a V-358, con las decisiones del 2026-10-05; V-314 a V-317, en el cierre de cabos sueltos del 2026-10-05: V-314 y V-317 en §8.4, V-315 en §8.14 y V-316 en §8.17; V-318, V-321, V-322 y V-323, con la segunda ronda de decisiones de David del 2026-10-05: V-318 en §8.7, V-321 y V-322 en §8.14 y V-323 en §8.4; V-348, en §8.17, con la regla de David del 2026-10-05: una orden terminada no se cancela). V-036, V-047, V-052, V-232, V-303 y V-309 quedan retiradas con su número; V-359, en §8.6, con las decisiones de cierre de David del 2026-10-21; los números sin fila no se usan (entre ellos, V-349 y V-350) | §8 |
 | T01 a T21 | Transiciones de estado | §9 |
 | DEC-CAP-01 a DEC-CAP-112 | Decisiones: 41 aprobadas por David el 2026-10-04 (más DEC-2 para el laboratorio), 70 resueltas el 2026-10-05 (50 aprobadas tal cual y 20 decididas con su respuesta) y 1 retirada (DEC-CAP-77). Ninguna queda abierta | §15 |
 | C1 a C19 | Correcciones obligatorias (radiografía §5 y §9.1) | §15.1 |
@@ -509,7 +510,7 @@ lee el detalle clínico (O-2, D5); los contextos solo los crean el propietario o
 | Instrucciones (texto libre) | Sí, de las órdenes de su clínica, con autor y versiones (DEC-CAP-65) | Igual que el administrador, en las órdenes que alcanza (DEC-CAP-39) | Sí, las de sus órdenes | Igual que el dentista de clínica | Decisión de David (2026-10-05, DEC-CAP-65). Hoy no se proyectan a nadie (`lab-inovatech/docs/SPEC-02-ALTA-ORDENES-LEGACY.md:273`); CLI-02, resuelta para el laboratorio (R-24) |
 | Precio guardado por el laboratorio: desglose, descuentos, recargo y total | Sí | **Nunca**, salvo en el presupuesto si la política de su clínica se lo permite (R-231) | **Nunca**, salvo en su presupuesto, igual que el personal (R-231) | Sí | ACC-02; ACC-03; DP21; DP26; DEC-CAP-41 |
 | Cotización previa: el precio del laboratorio de cada renglón mientras captura | Sí (R-22, R-233) | No | No | Sí (R-22, R-233) | Decisión de David (2026-10-05), que cambia DP26 en esta parte; DP21 |
-| Cuenta: cargos, pagos y saldo | Sí, de toda la clínica y por dentista, si la política «Qué ve la clínica» incluye «Estado de cuenta» (R-229) [I] | **Nunca** | **Nunca** | Sí, la suya | DP21; ACC-02; ACC-03 |
+| Cuenta: cargos, pagos y saldo | Sí, de toda la clínica y por dentista (cargos por orden agrupados por el dentista solicitante, con subtotal; decisión de David, 2026-10-21), si la política «Qué ve la clínica» incluye «Estado de cuenta» (R-229) [I] | **Nunca** | **Nunca** | Sí, la suya | DP21; ACC-02; ACC-03 |
 | Notas internas del laboratorio | No | No | No | No | DP26 |
 | Archivos operacionales | Sí | Sí | Sí | Sí | `src/order-access.js:159-166` |
 | Archivos comerciales | Sí | No | No | Sí | `src/order-access.js:161-164`; ACC-03 |
@@ -667,7 +668,8 @@ catálogo completo de eventos está en §9.8.
                                                                          v
                                                 [Entregada] <--Entrega-- [Terminada]
 
- Atajos de un solo comando: «Registrar y aceptar» (laboratorio) y «Aceptar y pasar a producción» (revisor).
+ Atajos de un solo comando: «Registrar y aceptar» (laboratorio) y «Aceptar y pasar a producción» (revisor; en «Por
+ trabajos» elige qué trabajos pasan; decisión 5 de cierre, David 2026-10-21).
  Cancelar, con motivo: de Presupuesto a En producción --> [Cancelada]. La clínica retira su pedido solo antes de la
  aceptación (Por aceptar o Devuelta); desde Aceptada lo solicita y cancela el laboratorio, también en producción
  (DEC-CAP-37).
@@ -824,7 +826,7 @@ catálogo completo de eventos está en §9.8.
 
 | Paso | Registro | Lo ve |
 |---|---|---|
-| Guardar cotización | O, V (cotización), E `cotizacion_guardada`, N a los roles de la clínica que ven importes | laboratorio; la clínica, según su rol |
+| Guardar cotización | O, V (cotización), bitácora de cotizaciones (sin evento, decisión 45 de cierre), N a los roles de la clínica que ven importes | laboratorio; la clínica, según su rol |
 | Devolver | O, revisión «requiere corrección» con observaciones, E `pedido_devuelto`, A, N a quien capturó | ambos; las observaciones, quien corrige |
 | Corregir y reenviar | O, V, E `orden_corregida` (como hoy), A, N a quien revisa | ambos |
 | Aceptar | O, revisión «conforme» con la versión aceptada y las fechas, E `pedido_aceptado`, A, N a la clínica | ambos |
@@ -886,7 +888,8 @@ catálogo completo de eventos está en §9.8.
 **Pasos**
 
 1. El revisor elige «Pasar a producción» en una orden aceptada, o «Aceptar y pasar a producción» al revisar. Solo el
-   laboratorio aprueba cargos: el paso no espera ninguna aprobación de la clínica (Decisión de David, 2026-10-05).
+   laboratorio aprueba cargos: el paso no espera ninguna aprobación de la clínica (Decisión de David, 2026-10-05). En
+   «Por trabajos», el atajo también deja elegir qué trabajos pasan (decisión de David, 2026-10-21).
 2. En el primer paso a producción, el servidor congela la última cotización guardada de **toda la orden**: nombre,
    unidad, cantidad, precio, origen, redondeo, descuentos, ajustes y recargo de cada línea, aunque con «Por trabajos»
    solo entren algunos trabajos. En el mismo comando nace el cargo único de la orden con el importe congelado (R-119).
@@ -1391,7 +1394,7 @@ Las referencias de la columna «Migración» son `migrations/<número>_*.sql:lí
 - Tipos nuevos de `order_events` (formato `^[a-z][a-z0-9_]{1,40}$`, 022:174), con los nombres de §9.8:
   `borrador_descartado`, `borrador_restaurado`, `presupuesto_publicado`, `presupuesto_convertido`,
   `orden_registrada`, `pedido_enviado`, `pedido_devuelto`, `pedido_corregido`, `orden_editada`,
-  `cotizacion_guardada`, `orden_recotizada`, `urgencia_fijada`, `compromiso_fijado`, `pedido_aceptado`,
+  `orden_recotizada`, `urgencia_fijada`, `compromiso_fijado`, `pedido_aceptado`,
   `orden_en_produccion`, `precio_congelado`, `cambio_solicitado`, `cambio_retirado`, `cambio_aplicado`,
   `cambio_rechazado`, `orden_cancelada`, `orden_descancelada`, `aceptacion_anulada`, `devolucion_anulada`,
   `prueba_planeada`, `prueba_enviada`, `prueba_de_regreso`, `prueba_aprobada`, `prueba_requiere_ajuste`,
@@ -1694,7 +1697,7 @@ Sin valor por defecto, para que la captura funcione (R-59, R-60, R-63, R-75, R-8
   días hábiles (entero mayor o igual que 0); datos clínicos que pide y cuáles son obligatorios para aceptar (color,
   sistema y conexión del implante, tipo de póntico, tipo de pilar, retención, datos de guarda); arcadas admitidas y
   coberturas (Guardas); pruebas sugeridas; símbolo y color en el odontograma; mapeo exocad, si es exportable.
-- **En cada gancho:** si es incluible. **En cada conector mayor:** su arcada (Decisión de David, 2026-10-05, DEC-CAP-103).
+- **En cada gancho:** si es incluible. **En cada conector mayor:** su arcada (Decisión de David, 2026-10-05, DEC-CAP-103); el catálogo de conectores mayores lo da de alta el laboratorio y viene vacío (decisión 10 de cierre, David 2026-10-21).
 - **En cada celda del removible:** precio, días, unidad, piezas incluidas y ganchos incluidos.
 - **En cada elemento enviado:** tipos de trabajo en que se ofrece y en cuáles se avisa si falta.
 
@@ -1731,7 +1734,7 @@ Sin valor por defecto, para que la captura funcione (R-59, R-60, R-63, R-75, R-8
   con motivo, y cuentan como faltantes hasta que el laboratorio haga una de tres cosas (V-081): ponerles precio,
   declararlas «sin cargo» o, si van dentro de otro concepto, declararlas «incluido» con una versión nueva del concepto con
   unidad «incluido» (R-93). Lo que §7.10 muestra «incluido» (dientes de stock, material de provisional, cera, ganchos
-  forjados, conectores) es esta tercera salida, no «$0.00 · sin cargo».
+  forjados, conectores) es esta tercera salida, no «Sin cargo».
 
 #### Segmento como regla más excepciones (R-96)
 - El segmento es una regla: porcentaje, alcance por tipo de trabajo y clase de concepto, y redondeo. Sus excepciones son
@@ -2418,7 +2421,7 @@ capturó. Va ligada a la versión de cabecera que crea la corrección: una fila 
 - Pruebas por hacer, como las aprobó David el 2026-10-05: que exocad abra el archivo generado y confirmar la regla de
   `MesialConnector` con un puente posterior real (DEC-CAP-58 y DEC-CAP-59). Exporta solo personal del laboratorio que lee el detalle clínico (R-24;
   DEC-CAP-101) y además tiene el permiso de exportación `ordenes.exportar` (DEC-CAP-45; A10). Mientras no pasen las dos pruebas, nada se presenta como terminado y
-  las estructuras no se exportan (DEC-CAP-108; R-157).
+  las estructuras no se exportan (DEC-CAP-108; R-157). Administración registra las pruebas en el sistema (decisión 32 de cierre, David 2026-10-21); las estructuras se liberan con las dos aprobadas y la regla de `MesialConnector` programada con el puente real (decisión 30).
 
 ---
 
@@ -2437,8 +2440,7 @@ capturó. Va ligada a la versión de cabecera que crea la corrección: una fila 
 | `comercial.descuento_dentista` (nuevo) | `activo`; `aplica_sobre_precio_especial`; tope en porcentaje | `configuracion.gestionar`, `finanzas.configurar` | Cotizar (R-107 y R-108) | 409 al cotizar |
 | `ordenes.repeticion` (nuevo) | Por cada código de `motivos_repeticion`: trato de cobro (`cobro_completo`, `sin_cargo` o `descuento`) y su % si es descuento | `configuracion.gestionar`, `finanzas.configurar` | Crear la repetición y cotizarla (R-202) | 409 al crear una repetición con un motivo sin trato |
 | `ordenes.presupuestos` (nuevo) | Vigencia del presupuesto: número entero de días mayor que 0, en días calendario de la zona del laboratorio, desde la publicación [I] | `configuracion.gestionar` | Publicar presupuesto (R-165) | 409 al publicar (V-312) |
-| `catalogo.nombres_parecidos` (nuevo; nombre [I]) | Umbral de la distancia de edición con que el catálogo avisa de un nombre de concepto parecido dentro del mismo tipo (DEC-CAP-64) | `configuracion.gestionar` | Alta y edición de conceptos (R-62) | Solo avisa del nombre igual normalizado [I] |
-| `captura.removible` (nuevo) | Si se muestra el aviso clínico de la unilateral | `configuracion.gestionar` | Captura del removible (R-75) | 409 al guardar un removible |
+| `captura.removible` (nuevo) | Si se muestra el aviso clínico de la unilateral | `configuracion.gestionar` | Captura del removible (R-75) | Sin valor no frena el guardado: la captura muestra un aviso muy visible de que el laboratorio no lo ha llenado (R-79; decisión 13 de cierre, David 2026-10-21) |
 | `ordenes.pruebas` (nuevo) | Si el plan de pruebas admite «Otro» (sí o no) y el máximo de pruebas por trabajo (entero mayor que 0) o sin máximo. Sin valores de fábrica (DEC-CAP-91) | `configuracion.gestionar` | Planear pruebas (R-136) | «Otro»: 409 al agregarlo [I]. Máximo: sin tope [I] |
 | `exocad.exportacion` (nuevo; lo define R-156) | Nombre del paciente o folio de la orden en el archivo (DEC-CAP-45); `WorkParams` y su SHA, solo si la prueba de apertura lo exige (DEC-CAP-57); datos de la instalación; par de material por material; `ImplantType` por retención | `configuracion.gestionar` | Exportar (R-150) | 409 al exportar |
 | `comercial.precios` (existe, cambia) | `precio_por_segmento` obligatorio; `redondeo` del total deja de aplicarse en la captura | igual que hoy | Cotizar (R-111) | 409 al cotizar (hoy se asume verdadero) |
@@ -2861,7 +2863,7 @@ validar. Editar nunca cambia el estado, el cliente, la aceptación ni el importe
 
 Cada lectura de una orden debe traer la lista de comandos que ese actor puede ejecutar en ese estado, calculada con la
 misma regla que aplica el comando (tabla de §9.6). La pantalla muestra solo esos y no ofrece lo que el servidor
-rechazaría. Una acción oculta que se llama directo recibe el mismo rechazo (403 o 409). Los permisos y el nombre del rol
+rechazaría. Una acción oculta que se llama directo recibe el mismo rechazo: 403 si el actor no tiene permiso, y ese 403 llega antes que cualquier 409 o 422 y sin revelar el estado de la orden (decisión 36 de cierre, David 2026-10-21); 409 si tiene permiso y el estado no lo admite. La lista viaja en el campo `allowed_actions` de cada orden (decisión 37 de cierre, David 2026-10-21). Los permisos y el nombre del rol
 se leen del servidor en cada sesión.
 
 - **Origen:** Corrige H-123 (`apps/app/src/components/orders/StatusDropdown.tsx:114` — `<option value="__DELETE__">`
@@ -2893,15 +2895,17 @@ oculto en la respuesta de quien no debe verlo.
 ##### R-17 · Acceso externo seguro, con la autoridad del servidor
 
 El portal es acceso externo: los usuarios de la clínica y los dentistas entran desde fuera del laboratorio con el mismo
-proveedor de identidad (OIDC) que el laboratorio. Debe usar las mismas reglas de servidor: sesión que caduca por
+proveedor de identidad (OIDC) que el laboratorio. Debe usar las mismas reglas de servidor: sesión que no se cierra por
 inactividad, CSRF con `Origin`, clave de idempotencia en cada comando y un solo contexto por petición. Cliente, dentista
 y permisos salen siempre de la base. La sesión del portal no reemplaza la del laboratorio en el mismo navegador, y un
 usuario con un contexto del laboratorio y otro de una clínica no suma sus facultades. No hay selector de laboratorio. El
-acceso externo exige conexión segura con cookies seguras y la vigencia de sesión configurada. Quien ve dinero (el
-administrador de la clínica y el dentista independiente) entra con segundo factor (DEC-CAP-39); hasta conectar la
+acceso externo exige conexión segura con cookies seguras. La sesión dura hasta que la computadora o la tablet se apaga o
+entra en suspensión; que su duración sea configurable es **opcional**. Nadie entra con segundo factor. Hasta conectar la
 captura con TRV-04, ya creada en su módulo (§14.0), las cuentas se crean a mano en Keycloak con un procedimiento
 documentado. *(Decisión de David, 2026-10-06, AUD-18: el alta es por invitación, y en el laboratorio también entran
-con segundo factor Administración y quien ve dinero o costos.)*
+con segundo factor Administración y quien ve dinero o costos.)* *(Decisión de David, 2026-10-21, punto 1 de
+CAPTURA-DECISIONES-CIERRE: sustituye el segundo factor de DEC-CAP-39 y de AUD-18 para todos, en el portal y en el
+laboratorio, y la caducidad por inactividad.)*
 
 - **Origen:** Decisión de David (2026-10-04: pedidos desde el portal, con acceso externo; E-10 sustituida; DEC-CAP-39:
   segundo factor para quien ve dinero y alta manual documentada mientras TRV-04 siga abierta; TRV-04 ya está creada y se
@@ -3095,7 +3099,9 @@ administrador y su personal; «dentistas», sus dentistas de clínica, cada uno 
 clínicas: el dentista independiente siempre pide para sí (DEC-CAP-40). El laboratorio la elige de forma explícita al dar
 de alta la clínica, sin valor de fábrica (R-229): el valor que hoy pone la tabla no decide solo y, sin elegirla, esa
 clínica no pide por el portal (409 `CONFIGURACION_PENDIENTE`, V-304). La elección queda en
-`customer_portal_settings.policy_confirmed_*` y la columna pierde su valor por defecto (§5.4). Si la clínica aprueba sus
+`customer_portal_settings.policy_confirmed_*` y la columna pierde su valor por defecto (§5.4). Las políticas solo rigen
+quién pide desde el portal: el laboratorio sigue capturando para esa clínica lo que llega por teléfono o en persona, y
+el texto [L] de V-304 es un aviso en la ficha de la clínica (decisión de David, 2026-10-21). Si la clínica aprueba sus
 pedidos, el de un dentista o del personal espera esa aprobación antes de llegar al laboratorio (R-230). El dentista sale
 de la sesión y del vínculo, nunca del navegador.
 
@@ -3148,7 +3154,8 @@ factor (R-17).
   (`migrations/002_order_customers.sql:61-66`); Decisión de David ACC-04 («Administrador de clínica no administra facultades
   internas»); TRV-04 (identidad); adopta VEVI-21 (los usuarios del portal se crean dentro del cliente) [O]. Decisión de
   David (2026-10-04, DEC-CAP-39): el laboratorio da de alta las cuentas del portal; el administrador de la clínica
-  solicita las de su personal; restricción opcional; segundo factor para quien ve dinero.
+  solicita las de su personal; restricción opcional; segundo factor para quien ve dinero (retirado por David el 2026-10-21,
+  decisión 1 de cierre: nadie entra con segundo factor).
 - **Marca:** [O] (DEC-CAP-39 y DEC-CAP-68); [I] la forma del comando · **Cumple:** C13, C18 · **Decisiones:** DEC-CAP-39,
   DEC-CAP-68.
 
@@ -3680,9 +3687,11 @@ a secas. Los avisos dicen lo que de verdad pasa.
 
 ##### R-49 · Acciones destructivas reversibles
 
-«Limpiar», quitar una estructura, quitar un diente de una línea y cambiar el tipo de un trabajo con datos
+«Limpiar», quitar un puente, quitar un diente de una línea y cambiar el tipo de un trabajo con datos
 capturados dicen antes qué se va a borrar y se pueden deshacer mientras no se guarde. Lo guardado se cambia con una
-versión nueva, nunca borrando.
+versión nueva, nunca borrando. El tipo de un trabajo solo cambia antes de enviar; después se retira el trabajo y se agrega
+otro (R-61, V-359; decisión de David, 2026-10-21). «Estructura» es un puente o una férula, es decir, dientes unidos
+por conectores; «Quitar puente» borra la línea entera con confirmación y «Deshacer» (decisión 6 de cierre, David 2026-10-21).
 
 - **Origen:** Decisión de David (C16: sin confirmaciones irreversibles). Corrige RL-77
   (`apps/app/src/components/Odontogram.tsx:171` — `onClick={() => onChange({})}`), H-97 (el puente vive en dos lugares y
@@ -3876,7 +3885,7 @@ ese tipo.
 - Si un trabajo ya tiene datos y se cambia su tipo antes de enviar, la pantalla lista lo que se descartará (conceptos,
   dientes, papeles, extras, descuentos), pide confirmar y se puede deshacer mientras no se envíe. Lo común de la orden
   (cliente, dentista, paciente, fechas, elementos enviados) no se toca.
-- Después de enviar, el tipo de un trabajo no cambia: se retira el trabajo con motivo y se agrega otro (R-173).
+- Después de enviar, el tipo de un trabajo no cambia: se retira el trabajo con motivo y se agrega otro (R-173). El servidor rechaza el cambio con 422 › `TIPO_NO_EDITABLE` (V-359; decisión de David, 2026-10-21).
 - La clínica captura con las mismas reglas; el precio de cada renglón lo ven solo el dentista independiente y el
   administrador de la clínica (R-20, R-22 y R-233).
 
@@ -3899,18 +3908,25 @@ Después del tipo se busca el concepto por nombre, solo entre los activos de ese
 laboratorio. El servidor resuelve la búsqueda con el criterio de normalización que ya usa LABDEN: sin acentos, en
 minúsculas y con espacios colapsados. Si lo que se escribe existe en otro tipo, la búsqueda lo dice: «{concepto} está en
 {tipo}». Al dar de alta un concepto, el catálogo avisa, sin impedir guardar, si ya hay otro del mismo tipo con el mismo nombre
-normalizado o con un nombre parecido: a una distancia de edición pequeña, con umbral configurable (DEC-CAP-64; V-357).
+normalizado o con un nombre parecido: uno contiene al otro, sin contar acentos ni mayúsculas (DEC-CAP-64; V-357). No hay
+umbral configurable (decisión de David, 2026-10-21).
 
-- **Origen:** Decisión de David C9 y DP29; Decisión de David (2026-10-05, DEC-CAP-64: nombre igual normalizado y distancia
-  de edición pequeña dentro del tipo, sin impedir guardar; umbral configurable). Conserva LABDEN RL-335 (normalización con prueba). Corrige H-112 y RL-60
+El alta de un concepto en Configuración › Catálogos técnicos tiene dos pasos (decisión de David, 2026-10-21). Paso 1: tipo,
+nombre, unidad de cobro, un precio por cada lista de precios activa (opcional; ninguno para «incluido» ni para cobro por
+tamaño, que se fija en el paso 2) y motivo; el concepto se guarda deshabilitado, con el aviso V-357 si aplica. Quien no
+puede ver ni editar precios guarda solo el concepto y la pantalla se lo dice. Paso 2: el editor completo abre esa versión
+con el recuadro de que nada viene precargado; ahí se completan clase, material, días hábiles, papeles y lo demás, y se
+habilita. Concepto y precios son dos comandos: si el precio no se guarda, el concepto queda y la pantalla lo avisa.
+
+- **Origen:** Decisión de David C9 y DP29; Decisión de David (2026-10-05, DEC-CAP-64: nombre igual normalizado y nombre
+  parecido dentro del tipo, sin impedir guardar; el 2026-10-21 David fijó «parecido» = uno contiene al otro, sin umbral). Conserva LABDEN RL-335 (normalización con prueba). Corrige H-112 y RL-60
   (`apps/app/src/components/orders/ExtrasPicker.tsx:81`: rejillas y listas sin búsqueda al capturar) y H-122 (en LABDEN,
   6 de 15 laboratorios tienen nombres repetidos, PV-01, verificado en parte el 2026-10-04). Adopta de Vevidental VEVI-05
   «Productos elegidos por categoría» (Laboratorio › 2.3) [O].
 - **Inovatech hoy:** la captura recibe todos los conceptos ordenados por categoría, sin búsqueda
   (`src/app.js:103-111` — `ORDER BY i.category`), y la pantalla los muestra en un selector por trabajo
   (`production-board-v2/apps/web/src/pages/AltaLocalPage.jsx:335` — «Seleccione categoría / variante»).
-- **Marca:** [O]; el aviso «está en {tipo}» es [I], para atajar el tipo equivocado (H-119); dónde se guarda el umbral
-  (§5.12) es [I] · **Cumple:** C9 ·
+- **Marca:** [O]; el aviso «está en {tipo}» es [I], para atajar el tipo equivocado (H-119) · **Cumple:** C9 ·
   **Decisiones:** DP29, DEC-CAP-64.
 
 ##### R-63 · Lo que cada concepto declara para el odontograma
@@ -4081,7 +4097,9 @@ el servidor no guarda una prótesis con dientes de dos arcadas.
 El usuario elige el tipo de removible y la variante de base; marca los dientes a reponer (papel diente
 repuesto, con su material de reposición del catálogo), los ganchos (papel pilar de removible, con su concepto de gancho)
 y, si el tipo lo usa, el conector mayor. No elige extensión ni tamaño: los deduce el sistema (R-73). No hay
-subtipos ni materiales de reposición fijos en el código.
+subtipos ni materiales de reposición fijos en el código. El conector mayor se elige en la línea de un catálogo de
+conectores mayores por arcada que da de alta el laboratorio, vacío de fábrica; no es obligatorio hasta que ORD-01 lo
+diga, y V-160 y V-358 se calculan con ese dato (decisión 10 de cierre, David 2026-10-21).
 
 - **Origen:** Decisión de David (C5). Investigación de mercado DP23 R1 y R8. Corrige H-7 (el renglón se elige por su
   nombre: `apps/app/src/components/orders/RemovibleWorkDetailsFields.tsx:126`), RL-96 (subtipos de respaldo:
@@ -4177,7 +4195,9 @@ ganchos incluidos. «Por prótesis» cobra un precio fijo, y lo que pasa de lo i
 tienen unidad cerrada y su cantidad sale del odontograma cuando se puede: por gancho, por pieza (por ejemplo dientes de
 alta estética), por diente por extraer, por prótesis (malla, base blanda, caracterización) o por unidad con cantidad
 capturada (ataches, apoyos). Lo incluido se declara «incluido», nunca con precio cero. La placa base con rodillos es
-material, no prueba: va incluida o como extra, según el laboratorio.
+material, no prueba: va incluida o como extra, según el laboratorio. La pieza adicional por encima de las incluidas se
+cobra con el concepto «pieza adicional» que el laboratorio configura en el mismo tipo (Removible), y el saldo de ganchos
+y piezas incluidos se reparte entre las líneas en el orden de captura (decisión 11 de cierre, David 2026-10-21).
 
 - **Origen:** Investigación de mercado DP23 R5 a R7, R13 y R14. Decisión de David (2026-10-04, radiografía §9.5: «por pieza» y «piezas
   incluidas más pieza adicional» desde la primera versión). Conserva LABDEN RL-100 (gancho por diente:
@@ -4200,10 +4220,13 @@ que se extraerán ni los cobra, y V-157 avisa si los trae.
 
 La sobredentadura va por arcada, sin tamaño, en el tipo donde el laboratorio ponga su concepto (Removible o
 Implantes). Sus dientes sobre implantes se capturan Implante más diente repuesto (válido), y sus aditamentos, si se
-cobran, como líneas de anclaje o componente.
+cobran, como líneas de anclaje o componente cobradas por cantidad (una por aditamento). En Removible, el papel Implante
+solo se admite en conceptos de sobredentadura y en el aditamento (extra cobrado por cantidad); el catálogo rechaza
+cualquier otro concepto de Removible que lo admita. Las versiones ya guardadas no cambian.
 
 - **Origen:** Decisión de David (2026-10-04, radiografía §9.5: «Donde el laboratorio ponga el concepto»). Investigación de mercado
-  DP23 R12 y DP24 §2.1 C.
+  DP23 R12 y DP24 §2.1 C. Decisión de David (2026-10-21, cierre de Captura punto 12): Removible acepta implantes solo en
+  conceptos de sobredentadura; el aditamento va por cantidad.
 - **Marca:** [O] · **Cumple:** C5, C7 · **Decisiones:** DP23, DP24.
 
 ##### R-79 · Avisos del removible
@@ -4213,7 +4236,9 @@ para reponer y con gancho; una total con ganchos o dientes presentes; un conecto
 conector mayor declara su arcada: Decisión de David, 2026-10-05, DEC-CAP-103; V-358; mientras el catálogo no tenga conectores con su
 arcada, la lista no se filtra por arcada); un dato que el tipo declara como mínimo y falta (por ejemplo una esquelética sin conector
 mayor). El aviso clínico de la unilateral (riesgo de tragarla o aspirarla) sale solo si el laboratorio lo activó en su
-configuración, sin valor por defecto. Si un mínimo clínico debe bloquear queda pendiente (ORD-01).
+configuración, sin valor por defecto. Mientras ese ajuste no tenga valor, la captura muestra un aviso muy visible de que
+el laboratorio no lo ha llenado y no frena el guardado (decisión 13 de cierre, David 2026-10-21; V-162 no se emite sin
+valor). Si un mínimo clínico debe bloquear queda pendiente (ORD-01).
 
 - **Origen:** Decisión de David (2026-10-04, radiografía §9.5: el conector con unilateral sugiere «diseño bilateral»; el aviso
   clínico es opción de cada laboratorio). Investigación de mercado DP23 R9. Corrige RL-95 (ninguna validación de
@@ -4269,7 +4294,8 @@ una se cobra. Un aparato que cubre las dos arcadas con precio propio es un conce
 
 Cada concepto de guarda declara las arcadas que admite; sin esa declaración no se puede capturar. Una arcada que el
 concepto no admite se bloquea. Todo diente de la guarda es de su arcada y de la dentición de la orden: el servidor rechaza
-los demás. Si el usuario marca dientes antes de elegir la arcada, la pantalla la propone por el primer dígito FDI (1, 2, 5
+los demás: con la arcada elegida, cada diente de la otra arcada bloquea en pantalla y en el servidor (V-173, 422 ›
+`DIENTE_DE_OTRA_ARCADA`) (decisión 14 de cierre, David 2026-10-21); V-174 queda como sugerencia solo para dientes marcados antes de elegir la arcada. Si el usuario marca dientes antes de elegir la arcada, la pantalla la propone por el primer dígito FDI (1, 2, 5
 y 6 superiores; 3, 4, 7 y 8 inferiores); si marca dientes de las dos arcadas, propone dos guardas. Los extras por pieza
 solo van en dientes de la guarda. El concepto se valida activo y del tipo Guarda; si no tiene precio, la línea se marca «Sin
 precio» y bloquea la aceptación (R-102), no el guardado: en el portal, quien ve precios ve la línea «Sin precio». En guardas, la arcada entra
@@ -4392,7 +4418,8 @@ Un concepto de Servicios puede declarar el papel «sitio planeado»; por ejemplo
 marca en el odontograma dónde se planea cada implante. Ese papel solo admite el estado Ausente: un diente Normal o
 Implante con ese papel se bloquea (V-356). Solo lo usan los conceptos de Servicios que lo declaran; en otro concepto se
 bloquea como papel no admitido (V-106). Un sitio planeado no fabrica pieza: no cuenta para el anti doble cobro (R-46).
-El servicio se cobra según su unidad (R-88).
+El servicio se cobra según su unidad (R-88): con unidad pieza, cada sitio planeado es una pieza al cobrar, aunque no ocupe
+el diente (confirmado por David el 2026-10-21).
 
 - **Origen:** Decisión de David (2026-10-05, DEC-CAP-63). Investigación de mercado DP24, que propone el papel «sitio planeado»
   admitido en Ausente (`_analisis/captura-orden-20261004/mercado/dp24-estados-diente-decision.md` §7). Decisión de David
@@ -4726,19 +4753,19 @@ precio:
 | Marca en el desglose | Qué es | Efecto |
 |---|---|---|
 | «Sin precio» | No hay fila vigente en la lista, el precio está retirado, es un 0 no declarado o la celda del removible está inactiva | No suma; bloquea la aceptación (R-102) |
-| «$0.00 · sin cargo» | Precio 0 declarado a propósito en el catálogo, con motivo (1 a 500) y confirmación | Suma 0 a propósito y se ve |
+| «Sin cargo» | Precio 0 declarado a propósito en el catálogo, con motivo (1 a 500) y confirmación | Suma 0 a propósito y se ve |
 | «Incluido en {concepto}» | Lo declara el concepto con la unidad «incluido»; nunca se captura como precio 0 (R-93) | No suma ni admite descuento |
 | «No se cobra» | Colores, elementos enviados y pruebas: no son conceptos con precio | — |
 | «Sin cotizar» | Importe de la orden o del trabajo que aún no existe | Nunca se muestra $0.00 |
 
-- Un precio 0 sin la marca «sin cargo» cuenta como sin precio. Lo que va dentro de otro concepto no es «sin cargo»: es
+- «Sin cargo» se muestra sin importe: no se escribe «$0.00» junto a la marca, porque R-76 pide no mostrar un precio cero (decisión 20 de cierre, David 2026-10-21). Un precio 0 sin la marca «sin cargo» cuenta como sin precio. Lo que va dentro de otro concepto no es «sin cargo»: es
   «incluido».
 - La lista rechaza un precio para un concepto cuya versión vigente es «incluido», y un disparador lo repite.
 - Las filas de hoy con precio 0 no se declaran solas: la migración las retira con el retiro lógico que ya existe (037),
   con motivo, y cuentan como faltantes hasta que el laboratorio haga una de tres cosas (V-081): ponerles precio,
   declararlas «sin cargo» o, si van dentro de otro concepto, declararlas «incluido» con una versión nueva del concepto con
   unidad «incluido» (R-93). Lo que §7.10 muestra «incluido» (dientes de stock, material de provisional, cera, ganchos
-  forjados, conectores) es esta tercera salida, no «$0.00 · sin cargo».
+  forjados, conectores) es esta tercera salida, no «Sin cargo».
 
 - **Origen:** Decisión de David C2 y DP23 («lo incluido se declara "incluido", no con precio cero»). Investigación de
   mercado DP23 (R5: un precio cero pide confirmación explícita; R13: «incluido» es una unidad, no un precio cero).
@@ -4765,6 +4792,7 @@ precio:
   al código del concepto ni a la línea de trabajo entera: no puede caer sobre otra línea del mismo concepto. Así, en
   CASO-021 el 16.7 % apunta a (puente, material, único) y no toca la mano de obra; aplicado a toda la línea de trabajo
   daría 5,400 × 16.7 % = 901.80. Si la línea desaparece, su descuento desaparece con ella.
+- El descuento aparece en «Historia» solo para el laboratorio y para quien ve importes, leído de la bitácora de la cotización (decisión 19 de cierre, David 2026-10-21).
 - Se guarda en la línea de la cotización con su monto calculado y pasa igual a la cotización siguiente mientras la línea
   de precio exista.
 - Al guardar o recotizar, si un descuento o un ajuste heredado deja la línea por debajo de 0 (por ejemplo, CASO-069 con
@@ -5030,6 +5058,8 @@ guardar o enviar se guarda la que aceptaron (R-22, R-233).
   papel; línea de la que depende su material; precio unitario; origen y referencias (lista, cliente, segmento con
   revisión, % y paso); importe; descuentos (tipo, valor, importe, motivo, quién, cuándo); ajuste; trato de repetición;
   neto; estado (con precio, sin cargo, sin precio, incluido).
+- Rótulos de la comparación de cotizaciones: cada línea se rotula «{concepto} · versión N»; las dos cotizaciones, «Cotización
+  inicial» y «Cotización actual»; el desglose tiene las columnas «Trabajo» y «Repetición» (decisión 21 de cierre, David 2026-10-21).
 - Hay una línea de precio por concepto cobrable y clave de precio: la mano de obra y su material son dos líneas, la del
   material ligada a la que lo pide; un puente por papel son dos (pilares y pónticos). El descuento del dentista y el
   recargo son de cada trabajo y van en sus totales (R-108).
@@ -5414,7 +5444,7 @@ o propone otra (R-170).
 - No puede ser anterior a hoy ni a la fecha de recepción: se bloquea (V-055), también CASO-064 tal como viene, que en las
   pruebas espera el bloqueo (A-14) (Decisión de David, 2026-10-05, DEC-CAP-99).
 - Si es distinta de la propuesta, o si no hay propuesta, pide motivo: uno de la lista del sistema y un texto de hasta 500
-  caracteres, obligatorio con «Otro» (R-236; DEC-CAP-83).
+  caracteres, obligatorio con «Otro» (R-236; DEC-CAP-83). Los motivos son «Urgencia», «Petición de la clínica», «Llegó el trabajo físico», «Falta de material», «Cambio en el trabajo» y «Otro», este último siempre al final (decisión 48 de cierre, David 2026-10-21).
 - En un trabajo urgente, su urgencia sí puede mover la fecha compromiso (Decisión de David, 2026-10-05, DEC-CAP-84):
   el laboratorio puede fijarla antes de la propuesta, con la urgencia como motivo de la lista (R-234, R-236) [I]; la
   propuesta no cambia sola [I].
@@ -5459,11 +5489,12 @@ sistema, igual para todos los laboratorios, más un texto de hasta 500 caractere
   propuesta, y al cambiarla después.
 - Se guardan el código, la etiqueta que se mostró y el texto, con quién y cuándo, y van a la bitácora. Los indicadores
   cuentan los motivos por código.
-- Contenido inicial, propuesta [I] por confirmar con David (sale de la explicación que David vio en la página de
+- Contenido inicial, confirmado por David el 2026-10-21 (sale de la explicación que David vio en la página de
   decisiones y de las situaciones de esta SPEC):
   - descuento por línea: «Cortesía», «Cliente frecuente» y «Otro»;
   - fecha compromiso: «Urgencia» (DEC-CAP-84), «Petición de la clínica», «Llegó el trabajo físico» (DEC-CAP-78),
     «Falta de material», «Cambio en el trabajo» y «Otro».
+  «Otro» va siempre al final de cada lista, y las dos listas se siembran con la migración 198 (decisión 48 de cierre, David 2026-10-21).
 
 - **Origen:** Decisión de David (2026-10-05, DEC-CAP-83): «Una lista de motivos general propuesta por el sistema, más un
   campo de texto de hasta 500 caracteres.» Conserva el límite de 500 de DP25. Corrige H-21 (el descuento no lleva motivo;
@@ -5542,7 +5573,7 @@ defecto ni en el código ni en la configuración.
 - Un trabajo urgente sin % no deja aceptar la orden ni pasarla a producción (409 `ACEPTACION_INCOMPLETA` ›
   `URGENCIA_SIN_PORCENTAJE`); la orden se ve «Sin cotizar» y la pantalla lista los trabajos urgentes que aún no tienen %.
 - Fijar o cambiar el % deja el evento `urgencia_fijada` y una entrada de auditoría con el valor anterior y el nuevo, y
-  avisa a quien ve importes en la clínica, con el total real guardado.
+  avisa a quien ve importes de esa orden, con el total real guardado. Fijar o cambiar el % guarda una cotización nueva (recotiza: con 30 % los totales pasan a 1,170 y 2,470) (decisión 22 de cierre, David 2026-10-21). El aviso lleva el título «Urgencia fijada · {folio}» y el cuerpo «{n} % en {trabajo}» (decisión 23 de cierre, David 2026-10-21).
 - El recargo se calcula al final, sobre el importe ya calculado completo del trabajo, después de todos los descuentos, y
   se redondea al mostrar la cotización (R-108 y R-109; DEC-CAP-50).
 - Antes de producción, el laboratorio puede marcar o quitar la urgencia de un trabajo al editar la orden, con motivo, y
@@ -5574,7 +5605,7 @@ defecto ni en el código ni en la configuración.
 ##### R-131 · Destajo: urgencia por trabajo y una palabra para cada cosa
 
 Destajo debe leer la urgencia del trabajo, no la de la orden. «Repetición» se reserva para la orden de repetición (C19);
-la visita repetida a un nodo se nombra de otra forma.
+la visita repetida a un nodo se llama «Reproceso» (decisión 24 de cierre, David 2026-10-21).
 
 - **Origen:** Decisión de David (2026-10-04, DP14; C19). Corrige H-173 (cuatro «volver a hacer» con nombres que se cruzan).
 - **Marca:** [O] · **Cumple:** C11, C19.
@@ -5771,7 +5802,7 @@ cancelada. Cada evento guarda fecha y hora, quién lo hizo, en nombre de qué de
 dentista actúa en el portal; `laboratorio` cuando el laboratorio captura, con el canal del catálogo `canales_contacto`) y
 el intento. El estado de la prueba es el de su último evento; reenviar después de un ajuste abre un intento nuevo. Con los
 eventos «enviada» y «de regreso» se mide aparte el tiempo con el dentista y el tiempo en el laboratorio. La pantalla
-muestra la línea de tiempo con los intentos, y los nombres de estado dicen lo que pasa («Aprobada», no «Completada»).
+muestra la línea de tiempo con los intentos y rotula los dos tiempos: «Con el dentista: 3 días · En el laboratorio: 2 días» (decisión 27 de cierre, David 2026-10-21), y los nombres de estado dicen lo que pasa («Aprobada», no «Completada»).
 Cambiar el plan es agregar pruebas o cancelar con motivo las que sobran (el plan no tiene versiones propias, §5.10): un paso ya enviado no se borra, se cancela con un evento. Ninguna tabla
 de pruebas tiene columnas de dinero ni de fecha compromiso.
 
@@ -6137,7 +6168,9 @@ Cada diente lleva `MesialConnector=true` cuando su vecino hacia la línea media 
 estructura y están unidos por conector; los dientes sin estructura llevan `false`. La regla reproduce el único puente
 observado (12-11-21: los tres en `true`; el conector 11|21 se cuenta dos veces), pero **no está confirmada** para un
 puente posterior (predice 16 y 15 en `true` y 14 en `false`). Hasta confirmarla con el puente posterior real que pide DEC-CAP-59 (R-157; DEC-CAP-108), el sistema no
-exporta estructuras: puentes, coronas ferulizadas, Maryland ni puentes de incrustación.
+exporta estructuras: puentes, coronas ferulizadas, Maryland ni puentes de incrustación. Mientras tanto `MesialConnector`
+va siempre en `false` y el rechazo de la estructura dice por qué (decisión de David, 2026-10-21: esperar a DEC-CAP-59).
+Las estructuras se liberan solo cuando la regla de `MesialConnector` esté programada con el puente posterior real del piloto, aunque las dos pruebas de R-157 ya estén aprobadas: aprobar las pruebas no libera nada por sí solo (decisión 30 de cierre, David 2026-10-21).
 
 - **Origen:** EXO-FMT §2.1 (EXO-FMT:94 — «NO CONFIRMADO: falta un puente posterior»; «No construir el import sobre esto
   sin ese archivo»). Decisión de David (2026-10-04, radiografía §9.0: «confirmar la regla de conectores en un puente posterior»). Decisión de David (2026-10-05, DEC-CAP-59 y DEC-CAP-108):
@@ -6150,7 +6183,9 @@ exporta estructuras: puentes, coronas ferulizadas, Maryland ni puentes de incrus
 Por cada diente restaurado, el archivo lleva su antagonista: el mismo número de posición en el cuadrante
 espejado (1↔4, 2↔3), con `ReconstructionType=Antagonist`, `PreparationType=Antagonist` y `Material=Healthy`, justo
 después de su restauración. Si el diente opuesto también se restaura, no se escribe como antagonista. La captura no pide
-antagonistas. Los dientes temporales no se exportan hasta probarlos.
+antagonistas. Los dientes temporales no se exportan hasta probarlos: si la orden los trae junto con permanentes, el
+archivo lleva los permanentes y la pantalla avisa qué temporales quedaron fuera (decisión de David, 2026-10-21); solo con
+temporales no hay nada que exportar.
 
 - **Origen:** EXO-FMT §2.3 (determinista: 12→42, 21→31, 11→41, 16→46, 35→25; EXO-FMT:117). EXO-GEN:166 (no repite un
   diente que ya se restaura).
@@ -6182,6 +6217,8 @@ de ejemplo o anonimizados:
 2. que un puente posterior real confirme la regla de `MesialConnector`: el laboratorio piloto entrega un `.dentalProject`
    de un puente posterior real, sin datos del paciente ni del consultorio, y los conectores no se construyen sobre la
    regla hasta verlo (DEC-CAP-59).
+
+Administración registra cada prueba en el sistema, con su archivo y su resultado (tabla nueva, migración 197), y no fuera de él (decisión 32 de cierre, David 2026-10-21). Aunque las dos queden aprobadas, las estructuras se liberan solo cuando la regla de `MesialConnector` esté programada con el puente real (R-154; decisión 30 de cierre). Las coronas sueltas siguen exportándose como hoy.
 
 Hasta entonces la función se muestra «pendiente de verificación», y las estructuras (puentes, coronas ferulizadas,
 Maryland, puentes de incrustación) no se exportan (R-154). Decisión de David (2026-10-05, DEC-CAP-108): mientras no
@@ -6322,13 +6359,15 @@ archivos) y es privado de su autor.
   (`src/orders.js:61-62`); el folio y el evento «Orden recibida para revisión» nacen al insertar
   (`migrations/022_flujo.sql:120, 187-200`); inovatech-modelo-H22.
 - **Modelo:** §5.3.
-- **Marca:** [O], también que no consuma folio (DEC-CAP-79) y que no cuente para duplicados (DEC-CAP-52 g); la fase
+- **Marca:** [O], también que no consuma folio (DEC-CAP-79) y que no cuente para duplicados (DEC-CAP-52 g), salvo la copia explícita de «Duplicar orden», que al guardarse se compara con su original (R-212b; decisión 47 de cierre, David 2026-10-21); la fase
   como `borrador` más `published_at` es [I] · **Cumple:** C13, C16 · **Decisiones:** DEC-CAP-52, DEC-CAP-79.
 
 ##### R-164 · Bandeja «Por aceptar»
 
 Los pedidos enviados y las órdenes registradas sin aceptar entran a una bandeja propia del laboratorio, separada de las
-órdenes en curso, que muestra su origen (portal o laboratorio), quién envió, cuándo y el dentista. Un borrador nunca
+órdenes en curso, que muestra su origen (portal o laboratorio), quién envió, cuándo y el dentista, y además el paciente, los
+trabajos, los urgentes y la fecha deseada, con filtros por cliente (el del contexto se conserva), dentista, canal, urgencia y
+fecha (§10.21) (decisión 33 de cierre, David 2026-10-21). Un borrador nunca
 entra. La pantalla de aceptación junta en una vista lo que hay que decidir y una lista viva de lo que falta para aceptar;
 el botón «Aceptar orden» se activa solo cuando esa lista está vacía, y su confirmación explica qué pasará (§10.21).
 
@@ -6346,7 +6385,7 @@ el botón «Aceptar orden» se activa solo cuando esa lista está vacía, y su c
 Un presupuesto es una orden en fase presupuesto: tiene folio, contenido y una cotización guardada, y la clínica lo ve en
 su portal. Un borrador del laboratorio es privado (R-163); al publicarlo se vuelve presupuesto: queda quién lo publicó
 y cuándo, recibe su folio y la clínica lo ve con la cotización que guardó el laboratorio, y en la clínica lo ve, con sus
-importes, quien fija su política «Quién ve los presupuestos» (R-231). Publicar exige poder ver importes (R-160). Convertirlo no crea otra orden: la misma orden pasa a
+importes, quien fija su política «Quién ve los presupuestos» (R-231). Publicar exige poder ver importes (R-160); quien no puede publicar recibe 403 «No autorizado», y V-312 queda solo para la vigencia sin configurar (decisión 34 de cierre, David 2026-10-21). Convertirlo no crea otra orden: la misma orden pasa a
 pedido enviado y conserva su historia. Un presupuesto no reserva material, no entra a producción y no genera cargo; sí
 cuenta para duplicados (R-211). Caduca: vence al terminar la vigencia que fija el laboratorio en
 `ordenes.presupuestos`, sin valor por defecto (sin ella no se publica: V-312); vencido, nadie lo convierte (V-311) y se
@@ -6649,7 +6688,7 @@ demanda de material al aceptar el pedido (también con «Registrar y aceptar» y
 vez por versión aceptada, con la receta del concepto de cada trabajo, como hoy. Cuando Inventarios acuerde una versión
 nueva del esquema del evento, la demanda sumará también la receta del concepto de material de sus líneas; mientras tanto
 no cambia. Una versión nueva de la orden aceptada que cambia producto o cantidad la vuelve a emitir y una cancelación
-libera las reservas pendientes. Al reabrir la revisión, la captura avisa a Inventarios que la demanda de esa orden deja
+libera las reservas pendientes. La ruta heredada `POST /orders` no emite `orden_enviada` al crear la orden: la demanda nace cuando el tablero la aprueba o cuando Captura la acepta, y no antes (decisión 35 de cierre, David 2026-10-21). Al reabrir la revisión, la captura avisa a Inventarios que la demanda de esa orden deja
 de valer y la nueva aceptación la vuelve a emitir (R-198) [I]. Inventarios usa esa demanda como lo «estimado» de D20.
 
 - **Origen:** Decisión de David (2026-10-04: INV-10 y D20; C1 para las líneas de concepto). Decisión de David
@@ -6779,8 +6818,8 @@ DEC-CAP-37 aplican esas decisiones de David (2026-10-04), y las que citan DEC-CA
 
 ##### R-187 · Comandos por estado
 
-El servidor aplica la tabla de comandos por estado de §9.6 y la entrega con cada orden (R-14): para cada comando y
-cada estado, si se permite, a quién y con qué condición.
+El servidor aplica la tabla de comandos por estado de §9.6 y la entrega con cada orden (R-14) en `allowed_actions`: para cada comando y
+cada estado, si se permite, a quién y con qué condición; la pantalla solo ofrece esas acciones y no las deduce (decisión 37 de cierre, David 2026-10-21). Sin permiso, el rechazo es 403 y llega antes que cualquier 409 o 422 (decisión 36 de cierre, David 2026-10-21).
 
 - **Origen:** cada celda viene de una regla de esta SPEC o de las decisiones de David que esas reglas citan (DP18, DP19,
   DP22, DP26, DP27). Corrige H-135 (reglas distintas para chat, archivos y edición en orden cerrada) y H-123.
@@ -6845,7 +6884,7 @@ taller; y la referencia a la orden y al caso.
 ##### R-190 · Documento para la clínica
 
 El presupuesto y la orden se imprimen o se descargan para la clínica con su
-cotización guardada. Los importes salen solo para quien puede verlos. El documento dice «sin validez fiscal» y no lleva
+cotización guardada. Los importes salen solo para quien puede verlos; quien no está autorizado a ver el presupuesto tampoco lo imprime: el documento responde 403 (V-310) (decisión 38 de cierre, David 2026-10-21). El documento dice «sin validez fiscal» y no lleva
 datos fiscales.
 
 - **Origen:** Adopta de Vevidental: VEVI-11 (Trabajos › 2.1: el presupuesto se descarga en PDF de una página) [O]. Decisión
@@ -6960,7 +6999,7 @@ cancela él, con el motivo, y queda que fue a petición de la clínica.
 - Su desglose y sus cotizaciones **deben** quedar en la historia.
 - Al cancelar una orden con cargo y sin pagos, el saldo del cargo queda en cero, en la misma transacción, con una nota de
   crédito «orden cancelada». Si tiene pagos aplicados, la captura **debe** avisar a cobranza y no toca el dinero: cobranza
-  decide el reembolso o el saldo a favor (fuera de alcance; FIN-04).
+  decide el reembolso o el saldo a favor (fuera de alcance; FIN-04). El pago sigue aplicado como estaba (decisión 39 de cierre, David 2026-10-21).
 - Ventas, rentabilidad, antigüedad de saldos e indicadores dejan fuera las órdenes canceladas.
 - **En los informes (decisión de David del 2026-10-06, AUD-25):** la orden cancelada sale de ventas, rentabilidad e
   indicadores en todos los periodos, también si se aprobó en uno y se canceló en otro, y se muestra aparte como
@@ -6975,7 +7014,7 @@ cancela él, con el motivo, y queda que fue a petición de la clínica.
   anticipo que el sistema aplicó se desaplica al cancelar antes de producción y vuelve a ser saldo a favor; después sale
   la nota «orden cancelada». Un pago aplicado por una persona sigue el camino de arriba.
 - Al descancelar (solo con `ordenes.administrar`, con motivo, mientras la orden no esté terminada; R-197) vuelve su última
-  cotización: congelada si ya había pasado a producción; si no, el laboratorio puede recotizar.
+  cotización: congelada si ya había pasado a producción; si no, el laboratorio puede recotizar. `amount_source` vuelve al origen de esa última cotización, y un pago aplicado sigue aplicado como estaba (decisión 39 de cierre, David 2026-10-21).
 - **Ejemplo:** CASO-037. Su cotización de 1,300 queda en la historia. LABDEN le deja un saldo de 1,300.
 
 - **Origen:** Decisión de David DP7 (con la lectura confirmada en la radiografía §9.0: «el desglose de la orden cancelada
@@ -7176,9 +7215,10 @@ la original (Decisión de David, 2026-10-05, DEC-CAP-89).
 ##### R-204 · Se crea desde la original y marca lo que cambia
 
 La repetición propone, editables, el paciente, el
-dentista (puede cambiar dentro del mismo cliente), los trabajos y las líneas elegidos con su odontograma y materiales,
+dentista (puede cambiar dentro del mismo cliente; uno de otro cliente se rechaza con V-043, 422 `DENTISTA_NO_VINCULADO` (decisión 40 de cierre, David 2026-10-21)), los trabajos y las líneas elegidos con su odontograma y materiales,
 los elementos enviados y las pruebas de la original. Los archivos y los enlaces de escaneo de la original no se copian:
-la repetición los muestra por referencia. La pantalla marca lo que difiere de la original. Sus líneas se congelan con su
+la repetición los muestra por referencia. La pantalla marca cada campo cambiado con «Difiere de la original», y el
+encabezado de la orden muestra, junto al folio, la referencia a la orden original (decisiones 41 y 42 de cierre, David 2026-10-21). Sus líneas se congelan con su
 propio nombre y precio (C2). Su fecha deseada es nueva, no la de la original, y su fecha compromiso se propone con la
 regla de fechas, desde la llegada del trabajo físico de la repetición (DP16).
 
@@ -7196,7 +7236,7 @@ se repite (V-352). Una reparación por falla del laboratorio se trata según su 
 de cobro (R-203). Duplicado: la misma orden capturada dos veces, que se bloquea (R-209). Una
 repetición nunca se bloquea como duplicado de su original. Un trabajo entregado no se rehace dentro de su UP: está
 cerrada. La repetición guarda, si existe, la no conformidad o el retrabajo de Calidad que la originó, para que Calidad
-mida repeticiones y retrabajos por separado. Captura y Calidad usan las mismas palabras: ajuste de prueba, retrabajo,
+mida repeticiones y retrabajos por separado: las repeticiones se cuentan en Calidad › Retrabajos, por mes y por motivo, sin pesar el trato de cobro (decisión 43 de cierre, David 2026-10-21). Captura y Calidad usan las mismas palabras: ajuste de prueba, retrabajo,
 repetición y reparación (§10.3).
 
 - **Origen:** Decisión de David C19 («enlaza con reworks») y DP13. Corrige H-173 (cuatro «volver a hacer» con nombres que
@@ -7354,7 +7394,7 @@ guarde es una orden nueva, con su folio cuando deje de ser privada, y sigue toda
   pedidos para ese cliente (R-26), solo desde órdenes que puede ver.
 - **No es una repetición:** la repetición referencia la original, lleva motivo de catálogo, se cobra según el motivo y la
   inicia el laboratorio (R-202, R-205). Una orden duplicada no guarda vínculo con la original. Si la copia queda igual a
-  la original dentro de la ventana, la pantalla avisa (V-224) y el servidor la bloquea como duplicado (R-209).
+  la original dentro de la ventana, la pantalla avisa (V-224) y el servidor la bloquea como duplicado (R-209), también al guardarla como borrador: solo la copia explícita hecha con «Duplicar orden» se compara con su original al guardar, y los demás borradores siguen sin contar como orden existente para nadie (CA-163) (decisión 47 de cierre, David 2026-10-21).
 
 - **Origen:** Conserva Inovatech: `ERP-MATRIZ-COBERTURA.md`, fila «Duplicar orden» (`/ordenes?duplicar=…` lee la orden y
   envía un alta nueva con paciente y trabajos precargados; verificado; solo con contexto de captura del cliente, ACC-01).
@@ -7412,7 +7452,7 @@ entrega, cancelación con motivo y correcciones de estado. No ve los eventos int
 ve. Cada tipo de evento declara si lo ve la clínica (`order_events.portal_audience`, §5.3). El catálogo de eventos de §9.8
 es la única lista de eventos de la orden, y qué ve el portal es su columna «La clínica lo ve» (Decisión de David,
 2026-10-05, DEC-CAP-70). Archivar no es un evento de la orden
-(R-200). Los eventos ya escritos con `orden_enviada` u `orden_aprobada` conservan su tipo y la historia los muestra con
+(R-200). El descuento y el ajuste de una línea aparecen en «Historia» solo para el laboratorio y para quien ve importes (decisión 19 de cierre, David 2026-10-21); guardar la cotización no escribe evento: «Historia» la lee de la bitácora de cotizaciones y solo la ve quien ve importes (decisión 45 de cierre, David 2026-10-21). La clínica ve de los borradores solo los eventos de sus propios borradores; los del laboratorio nunca le aparecen (decisión 46 de cierre, David 2026-10-21). Los eventos ya escritos con `orden_enviada` u `orden_aprobada` conservan su tipo y la historia los muestra con
 su título.
 
 - **Origen:** Decisión de David C16 (bitácora completa). Corrige H-52 (la bitácora no registra estados, cancelación,
@@ -7626,7 +7666,7 @@ como vacío. Se guarda lo recortado. Los espacios internos, las mayúsculas y lo
 - Un porcentaje de descuento es texto de 0 a 100 con hasta 4 decimales: el tipo `percent` del proyecto, igual en
   pantalla, servidor y base. El % de urgencia admite hasta 2 decimales (Decisión de David, 2026-10-05, DEC-CAP-62;
   R-130).
-- Un importe que teclea el laboratorio (descuento en monto) es texto con hasta 2 decimales y sin signo. Un tercer
+- Un importe que teclea el laboratorio (descuento en monto, precio) es texto con hasta 2 decimales y sin signo: se aceptan 450, 450.5 y 450.50 (decisión 28 de cierre, David 2026-10-21). Un tercer
   decimal se rechaza; no se redondea.
 - La pantalla nunca convierte dinero a número de punto flotante. Muestra el texto que envía el servidor, con formato
   es-MX.
@@ -7893,7 +7933,7 @@ Por cada prótesis (una por arcada):
    celda       = tabla(tipo, variante)[extensión deducida][rango de piezas deducido]      (C5, DP23)
    base        = precio(celda)                si la celda cobra «por prótesis»
                = precio(celda) × piezas       si la celda cobra «por pieza»
-   + piezas por encima de las incluidas × precio(pieza adicional)
+   + piezas por encima de las incluidas × precio(concepto «pieza adicional» del mismo tipo)   (decisión 11 de cierre, David 2026-10-21)
    + ganchos no incluidos × precio(gancho)
    + dientes de alta estética × precio(diente)       (parcial: por pieza deducida)
    + extras por prótesis o por cantidad (malla, rebase, reparaciones…)
@@ -8215,7 +8255,7 @@ Cada diferencia es una corrección intencional:
 | Recotizar | laboratorio con `ordenes.revisar` y economía | Cotiza toda la orden con los precios vigentes, viendo la cotización inicial, con motivo; solo antes de producción | 409 `PRECIO_CONGELADO`, 409 `REVISION_CAMBIO`, 422 › `DESCUENTO_MAYOR_QUE_LINEA` (descuento heredado, R-105; sonda S-41) |
 | Fijar % de urgencia de un trabajo | laboratorio con `ordenes.revisar` y economía | Fija o cambia el %, de 0 a 100 con hasta 2 decimales; al quitar la marca, el % se quita (R-130) | 400 › `FORMATO_INVALIDO` (V-089), 422 › `URGENCIA_NO_MARCADA` (V-088), 409 `PRECIO_CONGELADO` |
 | Aplicar o quitar descuento de línea | laboratorio con `ordenes.revisar` y economía | % o monto, con motivo de la lista del sistema y texto (R-236) | 422 › `MOTIVO_REQUERIDO` (V-324, V-326), 422 › `MOTIVO_FUERA_DE_LISTA` (V-325), 422 › `DESCUENTO_DOBLE` (V-082), 422 › `DESCUENTO_MAYOR_QUE_LINEA` (V-083) |
-| Aplicar ajuste de línea | laboratorio con `ordenes.revisar` y economía | ± monto, con motivo | 422 › `MOTIVO_REQUERIDO`, 422 › `DESCUENTO_MAYOR_QUE_LINEA` |
+| Aplicar ajuste de línea | laboratorio con `ordenes.revisar` y economía | ± monto, con motivo | 422 › `MOTIVO_REQUERIDO` con «Escriba el motivo del ajuste.» (decisión 20 de cierre), 422 › `DESCUENTO_MAYOR_QUE_LINEA` |
 | Pasar a producción (§4.7) | revisor | En el primer paso congela la cotización de toda la orden y crea el cargo único (R-117 y R-119) | 409 `ACEPTACION_INCOMPLETA` › `PRECIOS_PENDIENTES` o `URGENCIA_SIN_PORCENTAJE`; no espera ninguna aprobación de la clínica: solo el laboratorio aprueba cargos (Decisión de David, 2026-10-05; V-309 retirada) |
 
 Los permisos de cada comando los decidió David (2026-10-05, DEC-CAP-101): `ordenes.revisar` y ver importes (R-120).
@@ -8242,7 +8282,7 @@ están en §6; aquí se nombran con «Regla:».
 | **Dónde** | **P** pantalla (avisa antes de enviar) · **S** servidor (manda) · **B** base de datos (CHECK o disparador). |
 | **Tipo** | **Bloqueo** (no se guarda) · **Aviso con motivo** (se guarda solo con motivo) · **Aviso** (se muestra y no detiene) · **Sugerencia** (propone un cambio que el usuario acepta o ignora). |
 | **HTTP · código** | Estado HTTP y código de negocio. Con «›» va el sub-código dentro de `field_errors` o `work_errors` (R-218). «—» = no es un error HTTP. |
-| **Mensaje exacto** | Texto para el usuario. `{llaves}` = dato que pone el servidor. `{concepto}` es el nombre congelado de la línea; va entre comillas angulares cuando no abre la frase. Si el texto cambia por audiencia: **[L]** laboratorio, **[C]** portal (clínica o dentista independiente). |
+| **Mensaje exacto** | Texto para el usuario. `{llaves}` = dato que pone el servidor. `{concepto}` es el nombre congelado de la línea; va entre comillas angulares cuando no abre la frase. Si el texto cambia por audiencia: **[L]** laboratorio, **[C]** portal (clínica o dentista independiente). Formato de las llaves (decisiones de David, 2026-10-21): una lista separa con comas y une el último con «y» («13, 14 y 15»); los dientes van en orden de boca, del 18 al 28 y del 38 al 48; un estado va en minúscula («ausente»); un papel lleva artículo («un póntico»); una fecha va escrita («21 de octubre de 2026»); un importe va siempre con signo, separador de miles y dos decimales («$1,900.00»). |
 | **Regla** | Regla de §6 que la sostiene; su origen y evidencia están en la regla. |
 
 ### 8.1 Reglas generales
@@ -8373,7 +8413,7 @@ V-354 y V-355; el máximo de los datos clínicos de texto es [I]). La tabla anot
 | V-047 | **Retirada por decisión de David (2026-10-05, DEC-CAP-72):** no existe campo de cédula; no se valida nada | — | — | — | — | R-30 |
 | V-048 | Alta rápida de un dentista parecido a otro del mismo cliente | P, S | Aviso | — | [L] «Ya existe un dentista parecido en {cliente}: {nombre}. ¿Es el mismo?» (sin cédula: DEC-CAP-72) | R-30 |
 | V-049 | Quien captura en el portal según la política del portal de la clínica (quién crea pedidos) | S | Bloqueo | 403 · NO_AUTORIZADO | «No tiene permiso para esta acción.» | R-26 y R-30 |
-| V-304 | Políticas del portal de la clínica elegidas (R-229), al pedir o convertir | S | Bloqueo | 409 · CONFIGURACION_PENDIENTE | [L] «Falta elegir en el portal de {clínica}: {políticas}.» [C] V-007 | R-26 y R-229 |
+| V-304 | Políticas del portal de la clínica elegidas (R-229), al pedir o convertir desde el portal | S | Bloqueo en el portal; aviso para el laboratorio | 409 · CONFIGURACION_PENDIENTE | [L] «Falta elegir en el portal de {clínica}: {políticas}.» (aviso en la ficha de la clínica; el laboratorio sigue capturando para ella, decisión de David, 2026-10-21) [C] V-007 | R-26 y R-229 |
 | V-305 | Políticas del portal o personal en una cuenta que no es clínica | S, B | Bloqueo | 422 › SOLO_CLINICA | [L] «{cliente} es un dentista independiente: no lleva políticas del portal ni personal. Si trabaja con personal, dé de alta una clínica.» | R-25 y R-229 |
 | V-306 | Opción de una política que contradice una decisión vigente (quitar «Órdenes»; «Quién aprueba cargos» ya no se elige: quedó fija en el laboratorio, 2026-10-05) | P, S | Bloqueo | 422 › OPCION_NO_DISPONIBLE | [L] «Esta opción no se ofrece: {motivo}.» | R-229 |
 | V-307 | Rechazar en la clínica un pedido sin motivo (el rechazo de importes se retiró, 2026-10-05) | P, S | Bloqueo | 422 › MOTIVO_REQUERIDO | [C] «Escriba el motivo del rechazo.» | R-230 |
@@ -8382,7 +8422,7 @@ V-354 y V-355; el máximo de los datos clínicos de texto es [I]). La tabla anot
 | V-313 | Sucursal obligatoria: vínculo del dentista sin sucursal, o clínica con sucursales que aún no decide si la exige | S | Bloqueo | 409 · CONFIGURACION_PENDIENTE | [L] «{clínica} exige sucursal y {dentista} no tiene una en su vínculo. Asígnela en Dentistas.» o «Falta decidir si {clínica} exige sucursal.» [C] V-007 | R-33 |
 | V-314 | Dar de alta a un dentista independiente como cliente con `clientes.independientes.permitir_independientes` apagada | S | Bloqueo | 422 › OPCION_NO_DISPONIBLE | [L] «Este laboratorio no da de alta dentistas independientes como clientes. Dé de alta una clínica o cambie la configuración de Clientes.» | R-229 |
 | V-323 | **Sustituida por AUD-24 (2026-10-06); número conservado.** Antes exigía 403 al exportar un CSV con el nombre del paciente sin `ordenes.exportar_pacientes`. Ahora el CSV y «Imprimir / PDF» del listado se generan sin la columna Paciente; con el permiso, la incluyen. | — | — | 200 · listado con las columnas permitidas | — | R-34 |
-| V-317 | Crear la cuenta del portal de un dentista independiente con `clientes.independientes.portal_independientes` apagada | S | Bloqueo | 422 › OPCION_NO_DISPONIBLE | [L] «Este laboratorio no ofrece el portal a sus dentistas independientes: el laboratorio captura sus pedidos.» | R-28 y R-229 |
+| V-317 | Crear la cuenta del portal de un dentista independiente con `clientes.independientes.portal_independientes` apagada | S | Bloqueo | 422 › OPCION_NO_DISPONIBLE | [L] «Este laboratorio no ofrece el portal a sus dentistas independientes: el laboratorio captura sus pedidos.» | R-28 y R-229; el texto literal rige también al crear la cuenta del portal, no el de la migración 166 (decisión 3 de cierre, David 2026-10-21) |
 
 Notas de la tabla: V-048 conserva el alta rápida de LABDEN (H-109, `apps/app/src/app/lab/orders/new/page.tsx:547` —
 «+ Nuevo dentista (no está en la lista)») y su aviso de parecido es la propuesta de H-134 [I]. V-049 aplica la política
@@ -8445,7 +8485,8 @@ capturar la orden y al cambiar la cabecera, con la fecha del laboratorio: 422 `F
 | V-077 | Concepto incompleto en el catálogo | S | Bloqueo | 409 · CONFIGURACION_PENDIENTE | [L] «{concepto} no tiene {unidad de cobro, días hábiles o arcadas admitidas} en el catálogo. Pida a quien administra el catálogo que lo complete.» [C] V-007 | R-05 y R-61 |
 | V-078 | Tipo sin conceptos activos | P, S | Bloqueo | 409 · CONFIGURACION_PENDIENTE | [L] «El laboratorio no tiene conceptos activos de {tipo}. Quien administra el catálogo puede darlos de alta en Configuración › Catálogo.» [C] «Por ahora el laboratorio no recibe pedidos de {tipo}.» | R-05 y R-61 |
 | V-079 | Versión del concepto cambió durante la captura | S | Bloqueo | 409 · CATALOGO_CAMBIO | V-011 | R-61 |
-| V-357 | Alta o edición de un concepto con el mismo nombre normalizado que otro del mismo tipo, o con un nombre parecido según el umbral configurado | P, S | Aviso | — | [L] «Ya hay en {tipo} un concepto con el mismo nombre o uno parecido: «{concepto existente}». Revise que no sea el mismo; puede guardar.» | R-62 |
+| V-359 | Cambio del tipo de un trabajo de una orden ya enviada | P, S | Bloqueo | 422 › TIPO_NO_EDITABLE | «Después de enviar, el tipo de un trabajo no cambia: retire el trabajo y agregue otro.» | R-61 (decisión de David, 2026-10-21) |
+| V-357 | Alta o edición de un concepto con el mismo nombre normalizado que otro del mismo tipo, o con un nombre parecido (uno contiene al otro, sin acentos ni mayúsculas) | P, S | Aviso | — | [L] «Ya hay en {tipo} un concepto con el mismo nombre o uno parecido: «{concepto existente}». Revise que no sea el mismo; puede guardar.» | R-62 |
 
 Notas: el enlace de V-078 lleva a una ruta que existe; LABDEN enlazaba a una página inexistente (H-151,
 `apps/app/src/app/lab/orders/new/page.tsx:827` — `catalogHref="/lab/configuracion?tab=catalogo"`). En ortodoncia el
@@ -8598,7 +8639,7 @@ V-157 avisa si los trae (Decisión de David, 2026-10-05, DEC-CAP-106).
 | V-170 | Arcada de la guarda | P, S | Bloqueo | 422 › ARCADA_REQUERIDA | «Elija la arcada de la guarda: superior o inferior.» | R-80 |
 | V-171 | Arcada que el concepto no admite | P, S | Bloqueo | 422 › ARCADA_NO_ADMITIDA | «{concepto} no se hace para la arcada {arcada}. Admite: {lista}.» | R-82 |
 | V-172 | Concepto de guarda sin arcadas declaradas | S | Bloqueo | 409 · CONFIGURACION_PENDIENTE | [L] «{concepto} no tiene arcadas admitidas en el catálogo; no se puede capturar.» [C] V-007 | R-05 y R-82 |
-| V-173 | Diente de la otra arcada | P, S | Bloqueo | 422 › DIENTE_DE_OTRA_ARCADA | «El diente {n} es {superior o inferior} y esta guarda es {la otra}. Quítelo o páselo a una guarda de esa arcada.» | R-82 |
+| V-173 | Diente de la otra arcada | P, S | Bloqueo | 422 › DIENTE_DE_OTRA_ARCADA | «El diente {n} es {superior o inferior} y esta guarda es {la otra}. Quítelo o páselo a una guarda de esa arcada.» | R-82 (decisión 14 de cierre) |
 | V-174 | Dientes marcados antes de elegir la arcada | P | Sugerencia | — | Una arcada: «Por los dientes marcados, esta guarda es {superior o inferior}.» Dos arcadas: «Marcó dientes de las dos arcadas: se proponen dos guardas, una superior y una inferior.» | R-83 |
 | V-175 | Atajo «Ambas arcadas» | P | Aviso | — | «Ambas arcadas son dos guardas, una superior y una inferior. Cada una se cobra.» | R-81 |
 | V-176 | Cantidad | P, S | Bloqueo | 422 › CANTIDAD_INVALIDA | «La cantidad debe ser un número entero mayor que cero.» | R-80 y R-222 |
@@ -8696,12 +8737,12 @@ la orden son [I] (R-135).
 
 | V | Qué se valida | Dónde | Tipo | HTTP · código | Mensaje exacto | Regla |
 |---|---|---|---|---|---|---|
-| V-230 | Prueba que no está en el catálogo del tipo o subtipo | P, S | Bloqueo | 422 › PRUEBA_NO_VALIDA | «{prueba} no está en el catálogo de pruebas de {tipo y subtipo}.» | R-136 |
+| V-230 | Prueba que no está en el catálogo del tipo o subtipo | P, S | Bloqueo | 422 › PRUEBA_NO_VALIDA | «{prueba} no está en el catálogo de pruebas de {tipo y subtipo}.» con «tipo y subtipo» escrito «Fija · Corona» (decisión 26 de cierre) | R-136 |
 | V-231 | Catálogo de pruebas sin configurar para el tipo (al agregar una prueba) | S | Bloqueo | 409 · CONFIGURACION_PENDIENTE | [L] «No hay catálogo de pruebas para {tipo}. Quien administra el catálogo puede crearlo.» [C] V-007 | R-05 y R-136 |
 | V-232 | Retirada por decisión de David (2026-10-05, DEC-CAP-107): no hay espera obligatoria entre pruebas y el plan no marca «espera a la anterior». No se valida nada | — | — | — | — | R-138 |
 | V-233 | Pedir ajuste sin nota | P, S | Bloqueo | 422 › MOTIVO_REQUERIDO | «Escriba qué hay que ajustar.» | R-138 |
 | V-234 | Aprobar o pedir ajuste sin ser el dentista solicitante (el laboratorio solo registra la respuesta de un dentista sin cuenta activa en el portal: V-335) | S | Bloqueo | 403 · NO_AUTORIZADO | V-003 | R-140 |
-| V-235 | Cambio de estado de una prueba que ya no aplica | S | Bloqueo | 409 · TRANSICION_INVALIDA | «La prueba ya está {estado}: no se puede {acción}. Actualice la pantalla.» | R-138 |
+| V-235 | Cambio de estado de una prueba que ya no aplica | S | Bloqueo | 409 · TRANSICION_INVALIDA | «La prueba ya está {estado}: no se puede {acción}. Actualice la pantalla.» (texto tal como está, decisión 26 de cierre) | R-138 |
 | V-236 | Prueba en una orden cerrada | S | Bloqueo | 409 · ORDEN_CERRADA | V-013 | R-185 |
 | V-331 | «Otro» en el plan de pruebas cuando el laboratorio no lo admite | P, S | Bloqueo | 422 › OTRO_NO_ADMITIDO | «El laboratorio no admite «Otro» en las pruebas. Elija una prueba de su catálogo.» | R-136 |
 | V-332 | «Otro» en el plan de pruebas sin la política configurada | S | Bloqueo | 409 · CONFIGURACION_PENDIENTE | [L] «Falta configurar si las pruebas admiten «Otro».» [C] V-007 | R-05 y R-136 |
@@ -8777,11 +8818,11 @@ DEC-CAP-49 b (la devolución señala trabajos de la orden) y reutiliza el sub-c�
 | V-282 | Trabajo repetido que no es de la original | P, S | Bloqueo | 422 › TRABAJO_AJENO | «El trabajo elegido no es de la orden {folio}.» | R-202 |
 | V-351 | Repetición de un trabajo que aún no se entrega | P, S | Bloqueo | 409 · TRANSICION_INVALIDA | «El trabajo {n} de la orden {folio} aún no se entrega: rehacerlo es un retrabajo de Producción, no una repetición.» | R-205 |
 | V-352 | Repetición de una orden cancelada | P, S | Bloqueo | 409 · TRANSICION_INVALIDA | «La orden {folio} está cancelada: no se puede repetir.» | R-205 |
-| V-283 | Repetición sin motivo de catálogo | P, S | Bloqueo | 422 › CAMPO_OBLIGATORIO | «Elija el motivo de la repetición.» | R-202 |
+| V-283 | Repetición sin motivo de catálogo | P, S | Bloqueo | 422 › CAMPO_OBLIGATORIO | «Escriba el motivo de la repetición.» (decisión 20 de cierre, David 2026-10-21) | R-202 |
 | V-284 | Motivos de repetición o su regla de cobro sin configurar | S | Bloqueo | 409 · CONFIGURACION_PENDIENTE | [L] «Falta configurar los motivos de repetición y su regla de cobro.» | R-05 y R-202 |
 | V-285 | Agrupar una orden de otro paciente | P, S | Bloqueo | 422 › PACIENTE_DISTINTO | «La orden {folio} es de otro paciente ({paciente}). Un caso junta órdenes del mismo paciente.» | R-208 |
 | V-286 | Agrupar una orden de otro cliente | P, S | Bloqueo | 422 › CLIENTE_DISTINTO | «La orden {folio} es de otro cliente.» | R-208 |
-| V-287 | Cancelar una orden que está en un caso | P | Aviso | — | «Esta orden es parte de un caso con {n} órdenes más. Cancelarla no toca las demás.» | R-191 y R-208 |
+| V-287 | Cancelar una orden que está en un caso | P | Aviso | — | «Esta orden es parte de un caso con {n} órdenes más. Cancelarla no toca las demás.» | R-191 y R-208; sale también en el portal cuando la clínica pide cancelar una orden que es parte de un caso (decisión 44 de cierre, David 2026-10-21); con n = 1: «1 orden más» (decisión 16, listas y concordancia); en el portal sale también al pedir la cancelación de una orden aprobada (decisión 44) |
 | V-288 | Convertir un presupuesto sin permiso para crear pedidos | S | Bloqueo | 403 · NO_AUTORIZADO | V-003 | R-166 |
 | V-289 | Presupuesto cambiado mientras la clínica lo revisaba | S | Bloqueo | 409 · REVISION_CAMBIO | [C] «El laboratorio cambió este presupuesto mientras lo revisaba. Revise la versión nueva antes de convertirlo.» | R-166 |
 | V-290 | Presupuesto que ya se convirtió | S | Bloqueo | 409 · TRANSICION_INVALIDA | [C] «Este presupuesto ya se convirtió en el pedido {folio}.» | R-166 |
@@ -8789,7 +8830,7 @@ DEC-CAP-49 b (la devolución señala trabajos de la orden) y reutiliza el sub-c�
 | V-311 | Convertir un presupuesto vencido | S | Bloqueo | 409 · TRANSICION_INVALIDA | [C] «Este presupuesto venció el {fecha}. Pida al laboratorio uno nuevo.» [L] «El presupuesto {folio} venció el {fecha}: ya no se convierte.» | R-165 y R-166 |
 | V-312 | Publicar un presupuesto sin vigencia configurada | S | Bloqueo | 409 · CONFIGURACION_PENDIENTE | [L] «Falta configurar la vigencia de los presupuestos.» | R-05 y R-165 |
 | V-291 | Duplicado al convertir | S | Bloqueo | 409 · DUPLICADO | V-221 o V-222 | R-166 y R-209 |
-| V-292 | Datos del pedido que faltan al convertir (por ejemplo, ningún elemento enviado) | P, S | Bloqueo | 422 · DATOS_INVALIDOS | Mensajes de cada campo (por ejemplo, V-200) | R-166 |
+| V-292 | Datos del pedido que faltan al convertir (por ejemplo, ningún elemento enviado) | P, S | Bloqueo | 422 · DATOS_INVALIDOS | Mensajes de cada campo (por ejemplo, V-200); sin ningún elemento enviado, el campo lleva el subcódigo `ELEMENTO_REQUERIDO` (decisión 25 de cierre, David 2026-10-21) | R-166 |
 
 Notas: CLIENTE_DISTINTO ya existe en Inovatech con 422 (`src/modulos/logistica/comandos-caja.js:23`).
 V-287 aplica la propuesta de H-176 («toda cancelación dice qué trabajos afecta») [I]. DEC-CAP-48 (Decisión de David,
@@ -8958,7 +8999,7 @@ dice dónde las recoge §5.
 | T08 | Por aceptar | Devuelta | devolver | revisor (`ordenes.revisar`) | observaciones, 1 a 4,000 | — | — | `pedido_devuelto` | Inovatech hoy |
 | T09 | Devuelta | Por aceptar | corregir y reenviar | quien capturó, en su contexto | sí, hasta 500 (DP25) | si corrige quien ve precios, ve los recalculados y los acepta al reenviar (R-173, R-233); si corrige el personal o un dentista de la clínica, el precio se oculta a la clínica hasta que el laboratorio guarde | sin demanda de material: nace al aceptar (R-178; DEC-CAP-38); hoy la corrección la vuelve a emitir | `orden_corregida` (como hoy) | Inovatech hoy |
 | T10 | Por aceptar | Aceptada | aceptar | revisor | no; confirmación | no se congela (DP22) | se emite la demanda de material (evento de negocio `orden_enviada`; R-178) | `pedido_aceptado` (reemplaza `orden_aprobada`) | C13, DEC-CAP-38 |
-| T11 | Por aceptar | En producción | aceptar y pasar a producción | revisor | no; confirmación | se congela toda la orden (líneas y total) y nace el cargo único (DEC-CAP-36); se ofrece en toda clínica: solo el laboratorio aprueba cargos (Decisión de David, 2026-10-05) | se emite la demanda de material (R-178; DEC-CAP-38) y se crean las unidades | `pedido_aceptado`, `orden_en_produccion`, `precio_congelado` | C13, DP22, DEC-CAP-36 |
+| T11 | Por aceptar | En producción | aceptar y pasar a producción | revisor | no; confirmación | se congela toda la orden (líneas y total) y nace el cargo único (DEC-CAP-36); se ofrece en toda clínica: solo el laboratorio aprueba cargos (Decisión de David, 2026-10-05) | se emite la demanda de material (R-178; DEC-CAP-38) y se crean las unidades. En «Por trabajos» el revisor elige qué trabajos pasan; los demás quedan aceptados (decisión 5 de cierre, David 2026-10-21) | `pedido_aceptado`, `orden_en_produccion`, `precio_congelado` | C13, DP22, DEC-CAP-36 |
 | T12 | Aceptada | En producción | pasar a producción | revisor | no; confirmación | ídem; no espera ninguna aprobación de la clínica (V-309 retirada, 2026-10-05) | se crean las unidades; la demanda ya se emitió al aceptar (R-178) | `orden_en_produccion`, `precio_congelado` | DP22, DEC-CAP-36 |
 | T13 | Presupuesto | Cancelada | retirar presupuesto | captura o revisor | sí | — | — | `orden_cancelada` | DEC-CAP-37 |
 | T14 | Por aceptar, Devuelta | Cancelada | retirar pedido | clínica que crea pedidos para ese cliente y dentista | sí | sin importe ni saldo (DP7) | sin reservas: la demanda nace al aceptar (R-178; DEC-CAP-38) | `orden_cancelada` | DEC-CAP-37 |
@@ -9040,13 +9081,14 @@ Nombres conforme al sistema (decisión de David, 2026-10-21): Captura escribe `p
 
 | Evento | Cuándo | Hoy en Inovatech | La clínica lo ve |
 |---|---|---|---|
-| `borrador_descartado`, `borrador_restaurado` | descartar o restaurar un borrador; guardar no escribe evento, solo la auditoría `borrador_captura_guardado` (decisión de David, 2026-10-21) | existen (`src/dominio/captura-ciclo.js`) | solo si el borrador es de la clínica |
+| `borrador_descartado`, `borrador_restaurado` | descartar o restaurar un borrador; guardar no escribe evento, solo la auditoría `borrador_captura_guardado` (decisión de David, 2026-10-21) | existen (`src/dominio/captura-ciclo.js`) | solo si el borrador es de la clínica (la clínica ve solo los de sus propios borradores; los del laboratorio nunca le aparecen; decisión 46 de cierre, David 2026-10-21) |
 | `presupuesto_publicado`, `presupuesto_convertido` | publicar y convertir un presupuesto | no existen | quien ve el presupuesto (R-231), con importes |
 | `pedido_por_aprobar`, `pedido_aprobado_clinica`, `pedido_rechazado_clinica` | un dentista o el personal envía un pedido que la clínica aprueba; su administrador lo aprueba o lo rechaza con motivo (R-230) | no existen | sí; mientras espera, solo la clínica |
 | `importe_aprobado_clinica`, `importe_rechazado_clinica` | **Retirados por decisión de David (2026-10-05):** la clínica ya no aprueba ni rechaza importes; no se escriben | no existen | — |
 | `pedido_enviado` · `orden_registrada` | enviar desde el portal · registrar en el laboratorio | al insertar se escribe `orden_enviada`, «Orden recibida para revisión» (`migrations/022_flujo.sql:190-191`) | sí |
 | `orden_editada` | editar el contenido | no existe | sí, con las diferencias |
-| `cotizacion_guardada`, `orden_recotizada` | guardar la cotización o recotizar | no existen | solo los roles con importes |
+| `orden_recotizada` | recotizar | no existe | solo los roles con importes |
+| Cotización guardada, descuento y ajuste (no son evento) | guardar la cotización, aplicar o quitar un descuento o un ajuste: no escriben `order_events`; «Historia» los lee de la bitácora de cotizaciones (`capture_commercial_versions`), con quién y cuándo (decisiones 19 y 45 de cierre, David 2026-10-21) | existen en la bitácora (S40) | solo el laboratorio y los roles con importes |
 | `costo_aceptado` [I] | quien ve precios en el portal guarda o envía y acepta el costo que vio (R-233) | no existe | solo los roles con importes |
 | `pedido_devuelto` | devolver | existe (`src/dominio/captura-revision.js`); la ruta heredada escribe `revision_con_observaciones` (`src/modulos/tablero-ordenes.js`) | sí |
 | `orden_corregida` | corregir y reenviar | existe (`src/modulos/correccion-ordenes.js:318`) | sí |
@@ -9096,7 +9138,7 @@ la orden del laboratorio las muestra [I].
 | `importe_aprobado_clinica`, `importe_rechazado_clinica` | Retirados por decisión de David (2026-10-05): no avisan | — |
 | `pedido_devuelto` | quien capturó, si capturó el laboratorio | quien capturó, si capturó la clínica |
 | `pedido_aceptado` | — | quien envió, dentista y administrador |
-| `cotizacion_guardada`, `orden_recotizada` (si cambia el total) | — | roles con importes, con las diferencias y sin pedirles aprobación (R-116) |
+| `orden_recotizada` (si cambia el total) | — | roles con importes, con las diferencias y sin pedirles aprobación (R-116); guardar la cotización no es evento y no dispara este aviso (decisión 45 de cierre) |
 | `orden_editada` | quien revisa, si editó la clínica | quien envió y dentista, si editó el laboratorio |
 | `cambio_solicitado`, `cambio_retirado` | quien revisa | — |
 | `cambio_aplicado`, `cambio_rechazado` | — | quien solicitó |
@@ -9219,7 +9261,7 @@ orden los fija §9.2 (C12). Completa el glosario de §2.
 | Volver a hacer | Ajuste de prueba · Retrabajo · Repetición · Reparación | Mezclarlos |
 | Pedido y orden | «Pedido»: lo que envía el portal mientras espera la aceptación · «Orden»: lo que trabaja el laboratorio | — |
 | Archivo de la vista | Archivar · Restaurar · «Archivadas» | «Desarchivar», «Historial», «ARCHIVO» |
-| Marcas de precio | «Sin precio» · «$0.00 · sin cargo» · «Incluido en {concepto}» · «No se cobra» · «Sin cotizar» | «$0.00» para lo que no tiene precio |
+| Marcas de precio | «Sin precio» · «Sin cargo» · «Incluido en {concepto}» · «No se cobra» · «Sin cotizar» | «$0.00» para lo que no tiene precio |
 
 Origen: Corrige H-155, RL-107 y RL-244 (nombres distintos por pantalla), H-121 (tres nombres para una fecha), H-116 (los
 elementos enviados se llaman «servicios»), H-173 (cuatro «volver a hacer» que se cruzan). Investigación de mercado DP24
@@ -9390,7 +9432,7 @@ el estado común de la boca), y la casilla «Diseño bilateral».
 | Ganchos | No | Odontograma, modo «Gancho»: un concepto de gancho por diente | Extensión (dientes o ganchos en los dos lados = bilateral); ganchos incluidos o cobrados | V-161 |
 | Arcada | Parcial: se deduce; total y sobredentadura: Sí, se elige | Primer dígito FDI | Una prótesis por arcada | V-152, V-154 |
 | Diseño bilateral | No | Casilla visible | Lleva la prótesis a la columna bilateral | V-160 |
-| Conector mayor | Si el tipo lo usa (obligatoriedad: ORD-01) | Conectores del laboratorio; cada uno declara su arcada (DEC-CAP-103) | — | V-160, V-358 |
+| Conector mayor | Si el tipo lo usa (obligatoriedad: ORD-01; no obligatorio mientras tanto) | Conectores del laboratorio, vacío de fábrica; cada uno declara su arcada (DEC-CAP-103; decisión 10 de cierre, David 2026-10-21) | — | V-160, V-358 |
 | Dientes que se extraerán (parcial inmediata) | No | Diente presente marcado para reponer, con el motivo «se extraerá» | Cuentan como piezas | V-108, V-164 |
 | Color de diente y de encía | Según el concepto (ORD-01) | Catálogo del laboratorio; marca «No se cobra» | — | — |
 | Extras | No | Extras de la variante, con unidad cerrada | Por gancho o por pieza: la cantidad sale del odontograma; por prótesis: 1; por unidad: se teclea | V-163 |
@@ -9504,7 +9546,7 @@ personal de la clínica, nunca, salvo en el presupuesto si la política de su cl
 | Ajuste (motivo) | Ajuste con signo y su motivo (R-106) |
 | Neto | Importe − repetición − descuento ± ajuste, al centavo, mitad hacia arriba (por ejemplo, 2,998.80 en CASO-021 y 1,910 en CASO-022) |
 
-**Marcas** (R-103): «Sin precio» · «$0.00 · sin cargo» · «Incluido en {concepto}» · «No se cobra» · «Sin cotizar».
+**Marcas** (R-103): «Sin precio» · «Sin cargo» · «Incluido en {concepto}» · «No se cobra» · «Sin cotizar».
 
 **Pie:** Subtotal · Descuento del dentista ({x} %), solo si el laboratorio lo activó · «Urgencia {x} % sobre ${base}» por
 cada trabajo urgente · Total. Sin impuestos (sin reglas fiscales). El importe manual que hoy permite Inovatech no tiene
@@ -9687,7 +9729,9 @@ canal, urgencia y fecha.
   compromiso: {lista}. La clínica recibirá el aviso.» Aceptar no congela el precio ni crea el cargo (R-118, R-119), así
   que la confirmación no habla de cobranza; el efecto en cobranza va en «Pasar a producción» (§10.22).
 - «Aceptar y pasar a producción» (T11 de §9.5), con las condiciones de R-171 y R-176, en toda clínica: solo el
-  laboratorio aprueba cargos (Decisión de David, 2026-10-05).
+  laboratorio aprueba cargos (Decisión de David, 2026-10-05). Con el modo «Por trabajos», la confirmación lista los
+  trabajos de la orden marcados y el revisor desmarca los que aún no entran; debe quedar al menos uno. Los desmarcados
+  quedan aceptados, sin unidad, y pasan después con «Pasar a producción» *(decisión de David, 2026-10-21)*.
 - «Devolver para corrección», con observaciones obligatorias (V-256) y, si hace falta, los trabajos que se corrigen, cada uno con su nota opcional; los demás no cambian (R-169; DEC-CAP-49 b; V-316). Confirmación: «La clínica verá sus observaciones y
   podrá corregir el pedido.»
 
@@ -9769,7 +9813,7 @@ Datos: Laboratorio Vértice, marcado «(ejemplo)». Los importes son de Vértice
 | T-CLI-05 | CASO-009, CASO-040 y CASO-055 | total sin dientes, con tipo y arcada: se guarda | R-74 |
 | T-CLI-06 | CASO-006 con gancho en el 18; CASO-006 con el 18 marcado para reponer | con el gancho, no sugiere total (queda parcial de 8 o más); con el 18 marcado, sugiere total y, si se deja como parcial, el 18 cuenta como pieza y avisa | R-74 |
 | T-CLI-07 | CASO-019 con la celda B 1–3 inactiva y «diseño bilateral» | se abre el modal; quien no administra el catálogo no la activa; la orden no se aprueba | R-75 |
-| T-CLI-08 | CASO-050 sin conector mayor, como en el original | aviso de dato mínimo; con barra lingual, B 4–7 con el conector incluido | R-79 |
+| T-CLI-08 | CASO-050 sin conector mayor, como en el original | aviso de dato mínimo; con barra lingual, B 4–7 con el conector incluido (el conector sale del catálogo del laboratorio, vacío de fábrica; decisión 10 de cierre) | R-79 |
 | T-CLI-09 | CASO-029 | por diente, una línea definitiva (corona y zirconia monolítica) y una provisional (PMMA, material incluido); no bloquea | R-45 y R-46 |
 | T-CLI-10 | dos coronas definitivas en el 11 | bloquea | R-46 |
 | T-CLI-11 | CASO-010 con el 14 Ausente y corona | bloquea (LABDEN lo cobraba: 3,300 en vez de 2,200) | R-43 |
@@ -9835,12 +9879,12 @@ dice «la pantalla», también se prueba en la interfaz.
 | CA-009 | R-09 | Pantallas del laboratorio y del portal, hoja de producción, mensajes de §8 y ayuda | Una prueba compara sus textos con el glosario (§2 y §10.3) | Cada tipo, arcada, papel, acción y estado se llama igual en todos lados; ningún mensaje muestra un código crudo («registro_oclusal»); ningún estado se muestra como «Aprobada» o «Pendiente»; los mensajes usan el nombre congelado del concepto de la línea | AC-FLU-01 |
 | CA-010 | R-10 | Los mismos textos | Se buscan «pilar», «revisión», «cuenta» y «sede» a secas | No aparecen: se lee «pilar de puente», «pilar de removible» o «pilar del implante»; «revisión del laboratorio» o «número de revisión»; «cuenta» solo para dinero; «sede» solo del laboratorio y «sucursal» de la clínica | — |
 | CA-011 | R-11 | Un usuario con un contexto de recepción del laboratorio y otro de una clínica | Envía un pedido con el contexto de la clínica y con `rol`, `customer_id` o `dentist_id` en el cuerpo | Cliente y dentista salen del contexto guardado; los campos de autoridad se rechazan (400 › `CAMPO_NO_PERMITIDO`); el pedido no gana ninguna facultad del contexto del laboratorio | V-086 |
-| CA-012 | R-12 | Un usuario del portal de la clínica A y una orden de la clínica B | Pide el detalle sin sesión, con sesión y sin permiso, y con permiso pero con un parámetro inválido | 401, después 403 sin decir si la orden existe, después 400; nunca 404 antes de 403. Ningún mensaje nombra la orden, el dentista ni el cliente ajenos | V-001 a V-004 |
+| CA-012 | R-12 | Un usuario del portal de la clínica A y una orden de la clínica B | Pide el detalle sin sesión, con sesión y sin permiso, y con permiso pero con un parámetro inválido | 401, después 403 sin decir si la orden existe, después 400; nunca 404 antes de 403 ni 409 o 422 antes de 403 (decisión 36 de cierre, David 2026-10-21). Ningún mensaje nombra la orden, el dentista ni el cliente ajenos | V-001 a V-004 |
 | CA-013 | R-13 | Un pedido del portal con un trabajo de Guarda | El cuerpo trae `precio`, `descuento`, `porcentaje_urgencia`, `fecha_compromiso`, `fecha_recepcion`, `nota_interna` o un campo de Removible | 400 `DATOS_INVALIDOS` › `CAMPO_NO_PERMITIDO`, con el nombre del campo; nada se guarda. Una edición válida no cambia estado, cliente, aceptación ni importe congelado | V-086 |
 | CA-014 | R-14 | CASO-005 aceptada, leída por un revisor sin `ordenes.administrar` | Lee el detalle y llama directo a «reabrir la revisión» | La lista de acciones permitidas no trae «Reabrir» ni «Descancelar» y la pantalla no las ofrece; la llamada directa responde 403. Ninguna pantalla ofrece «Eliminar» una orden | §9.6 |
 | CA-015 | R-15 | La tabla de permisos de §3.3 a §3.5 | Se cambia una fila (por ejemplo, quién archiva) | Cambian a la vez la autorización del servidor, las acciones permitidas y el texto de la ayuda; la prueba de coherencia falla si uno de los tres no coincide | — |
 | CA-016 | R-16 | Cada fila de §3.3, §3.4 y §3.5 | Corre la batería de pruebas de API | Hay una prueba por fila: éxito para quien tiene el permiso, 403 para quien no y ningún campo oculto en la respuesta de quien no debe verlo | `test/order-access.test.js` |
-| CA-017 | R-17 | Un usuario del portal que entró por OIDC; un administrador de la clínica y un dentista independiente con cuenta creada con el procedimiento manual documentado | Deja pasar el tiempo de inactividad configurado; envía un comando sin `Origin` válido; envía otro sin `Idempotency-Key`; abre el portal en el navegador donde ya hay una sesión del laboratorio; el administrador de la clínica y el dentista independiente intentan entrar sin segundo factor | La sesión caduca; 403 por CSRF; 400; la sesión del laboratorio sigue vigente y no se mezclan facultades. No existe selector de laboratorio. El administrador de la clínica y el dentista independiente no entran al portal sin segundo factor; la cuenta se crea con el procedimiento manual documentado mientras TRV-04 siga abierta (DEC-CAP-39) | V-002 |
+| CA-017 | R-17 | Un usuario del portal que entró por OIDC; un administrador de la clínica y un dentista independiente con cuenta creada con el procedimiento manual documentado | Deja la sesión sin actividad más de una hora con el equipo encendido; envía un comando sin `Origin` válido; envía otro sin `Idempotency-Key`; abre el portal en el navegador donde ya hay una sesión del laboratorio; el administrador de la clínica y el dentista independiente entran sin segundo factor | La sesión sigue vigente; 403 por CSRF; 400; la sesión del laboratorio sigue vigente y no se mezclan facultades. No existe selector de laboratorio. Nadie pide segundo factor; la cuenta se crea con el procedimiento manual documentado mientras TRV-04 siga abierta (DEC-CAP-39). *(Decisión de David, 2026-10-21: sin segundo factor y sin caducidad por inactividad.)* | V-002 |
 | CA-018 | R-18 | DOC-01, dentista de Vértice; un dentista con dos vínculos activos (dos clínicas) | Entra al portal y crea un pedido; se intenta vincular a DOC-01 con una segunda clínica; se pide por el dentista de los dos vínculos | No ve selector de laboratorio ni de clínica; el pedido es del único laboratorio de la instalación. El segundo vínculo activo se rechaza (índice único parcial, R-30). El dentista de los dos vínculos no puede ser solicitante: 409 `CONFIGURACION_PENDIENTE` hasta que el laboratorio deje uno | — |
 | CA-019 | R-19 | CASO-049 con una nota interna, un archivo interno y un evento `exportacion_exocad` | El dentista solicitante lee el detalle, la lista, los avisos y la historia | Cada respuesta trae solo los campos declarados para su audiencia; ni la nota, ni el archivo interno, ni el evento viajan, tampoco en conteos, sumas o exportaciones | §5.13 |
 | CA-020 | R-20 | CASO-022 aceptada (1,910), cargada como orden de una clínica de ejemplo con usuarios de personal, administrador y dentista de clínica; CASO-004 cargada como orden de un dentista independiente (ejemplo); un técnico del laboratorio sin economía | Cada uno lee lista, detalle, impresión, avisos y cuenta | Personal y dentista de clínica: ningún precio, total, descuento, recargo, pago ni saldo, aunque se les conceda economía por error. Administrador: desglose, total y cuentas por orden, agrupadas por dentista. Independiente: su total y su cuenta. Técnico: líneas y cantidades sin importe | A-19; AC-FLU-07; §14.13 |
@@ -9884,7 +9928,7 @@ dice «la pantalla», también se prueba en la interfaz.
 | CA-046 | R-46 | Una orden con dos trabajos de fija | Dos coronas definitivas en el 11; corona definitiva en el 21 en un trabajo y el 21 como pilar de puente en otro; gancho y corona en el 21 | Las dos primeras se bloquean (`PIEZA_DUPLICADA`), también entre trabajos; el gancho con la corona se acepta | T-CLI-10; V-111 |
 | CA-047 | R-47 | Un pedido con `details` que trae una clave desconocida, un diente o un precio | Se envía; después corre la prueba de ida y vuelta de cada tipo | El pedido da 400 y nada se guarda. Todo campo visible en la edición vuelve igual del servidor. Un color que falta se muestra «Sin especificar», nunca «0», «---» ni «$0.00» | V-005 |
 | CA-048 | R-48 | Un concepto con símbolo y color declarados que pide material | Se aplica a un diente sin material | El odontograma lo dibuja con ese símbolo y color y marca en el diente que falta el material. Ningún texto dice «pilar» a secas | — |
-| CA-049 | R-49 | Un trabajo de fija capturado sin guardar | Se usa «Limpiar», se quita una estructura y se cambia el tipo del trabajo | Antes de cada acción la pantalla dice qué se borrará; «Deshacer» lo restaura. Lo ya guardado cambia con una versión nueva y la anterior queda en la historia | — |
+| CA-049 | R-49 | Un trabajo de fija capturado sin guardar | Se usa «Limpiar», se quita un puente con «Quitar puente» y se cambia el tipo del trabajo | Antes de cada acción la pantalla dice qué se borrará; «Deshacer» lo restaura; «Quitar puente» borra la línea entera con confirmación (decisión 6 de cierre, David 2026-10-21). Lo ya guardado cambia con una versión nueva y la anterior queda en la historia; en una orden enviada, cambiar el tipo responde 422 › TIPO_NO_EDITABLE (V-359) | V-359 |
 | CA-050 | R-50 | El odontograma de Fija | Se recorren sus herramientas | Hay selección múltiple con «Aplicar a la selección», rango con Shift y arrastre, cuadrante, arcada y todos, «Copiar a», tipo de póntico, tipo de pilar, conectores a mano, implante y color por diente; respeta la dentición; el puente se dibuja unido; toda acción se deshace | §10.14 |
 | CA-051 | R-51 | 13 Ausente; 14 y 15 Normales; los tres seleccionados | Se aplica «Corona» con zirconia monolítica | Se crean las líneas de 14 y 15; la pantalla dice «Se aplicó a 2 de 3 dientes» y que el 13 no se aplicó por estar ausente. Nunca aplica a una parte sin decirlo | V-127 |
 | CA-052 | R-52 | Dentición adulta | Shift + clic de 13 a 23; de 13 a 33 | Se seleccionan 13, 12, 11, 21, 22 y 23; el segundo rango no salta de arcada. En infantil solo se toman dientes temporales | — |
@@ -9901,8 +9945,8 @@ dice «la pantalla», también se prueba en la interfaz.
 |---|---|---|---|---|---|
 | CA-059 | R-59 | CASO-004 cotizada en 1,100 con metal-porcelana | Se desactiva metal-porcelana; se recotiza CASO-004; se captura una orden nueva con él; un usuario sin `catalogo.gestionar` crea un concepto | Desactivar crea una versión con `enabled` falso. CASO-004 conserva su precio y marca «concepto desactivado»; la orden nueva da `CONCEPTO_INACTIVO`; no existe borrar un concepto en uso; el usuario sin permiso recibe 403 | S-29; V-075 |
 | CA-060 | R-60 | El catálogo | Se listan los tipos y se intenta guardar un concepto en dos tipos | Hay seis tipos: Fija, Implantes, Removible, Guarda, Ortodoncia y Servicios; cada concepto tiene uno y su clase (principal, material o extra) | — |
-| CA-061 | R-61 | Ortodoncia sin aparatos activos; la guía quirúrgica en Servicios; un trabajo de fija con datos | Se elige Ortodoncia; se pide la guía en Ortodoncia; se cambia el trabajo de fija a Removible antes de enviar y después de enviar | Ortodoncia: mensaje con el nombre del tipo y un enlace que funciona, sin guardar. La guía: `CONCEPTO_DE_OTRO_TIPO`. Antes de enviar, la pantalla lista lo que se descarta, pide confirmar y deja deshacer; después de enviar, el tipo no cambia: se retira el trabajo y se agrega otro | A-09; S-26; V-073; V-078 |
-| CA-062 | R-62 | Un trabajo de Fija | Se escribe «guia»; en Servicios se escribe «GUIA quirurgica»; se da de alta «corona » existiendo «Corona» | En Fija aparece «Guía quirúrgica impresa (1 a 2 implantes) está en Servicios»; en Servicios la encuentra sin acentos ni mayúsculas; el alta avisa del nombre repetido; con un umbral configurado, el alta de «Corona zirconia» existiendo «Corona zirconio» en Fija avisa del nombre parecido; en los dos casos se puede guardar | V-357 |
+| CA-061 | R-61 | Ortodoncia sin aparatos activos; la guía quirúrgica en Servicios; un trabajo de fija con datos | Se elige Ortodoncia; se pide la guía en Ortodoncia; se cambia el trabajo de fija a Removible antes de enviar y después de enviar | Ortodoncia: mensaje con el nombre del tipo y un enlace que funciona, sin guardar. La guía: `CONCEPTO_DE_OTRO_TIPO`. Antes de enviar, la pantalla lista lo que se descarta, pide confirmar y deja deshacer; después de enviar, el tipo no cambia: 422 › `TIPO_NO_EDITABLE` (V-359) sin escritura; se retira el trabajo y se agrega otro | A-09; S-26; V-073; V-078; V-359 |
+| CA-062 | R-62 | Un trabajo de Fija | Se escribe «guia»; en Servicios se escribe «GUIA quirurgica»; se da de alta «corona » existiendo «Corona» | En Fija aparece «Guía quirúrgica impresa (1 a 2 implantes) está en Servicios»; en Servicios la encuentra sin acentos ni mayúsculas; el alta avisa del nombre repetido; el alta de «Corona de zirconia monolítica» existiendo «corona de ZIRCONIA» en Fija avisa del nombre parecido (lo contiene); en los dos casos se puede guardar. El alta en pantalla pide en el paso 1 tipo, nombre, unidad, precio por lista y motivo, guarda el concepto deshabilitado con su precio y abre el paso 2 en el editor completo | V-357 |
 | CA-063 | R-63 | Un concepto de guarda sin arcadas; «Corona sobre implante» que solo admite Implante | Se intenta activar la guarda; se declara que un papel «unidad» admite Ausente; se pone la corona sobre implante en un diente Normal | La guarda no se activa (`CONFIGURACION_PENDIENTE`); la declaración del Ausente se rechaza; el diente Normal se bloquea con sugerencia de cambiar el estado o el concepto | V-105; V-172; §14.13 |
 | CA-064 | R-64 | Una guarda capturada en el alta, en el portal, en el presupuesto y en la edición | Se compara cada pantalla, el detalle y la impresión | Usan la misma definición de campos; ninguna muestra bloques de otro tipo; la prueba de ida y vuelta pasa | — |
 | CA-065 | R-65 | CASO-019, CASO-009, CASO-046 en «ambas», un concepto de doble arcada, CASO-048 y CASO-033 | Se guardan | Removible: celda, deducción y diseño bilateral en la línea principal, dientes con papel diente repuesto y cada gancho como línea extra. Total: concepto y arcada, sin dientes. Guarda: dos trabajos; la de doble arcada con arcada «ambas». Ortodoncia: concepto y cantidad. Servicios: concepto y arcadas | §5.7 |
@@ -9912,14 +9956,14 @@ dice «la pantalla», también se prueba en la interfaz.
 | CA-069 | R-69 | 34 Implante, 35 Ausente, 36 Implante; CASO-017 | Se arma un puente sobre implantes en Implantes; se busca «Corona sobre implante» en Fija | El puente se guarda sin avisos; «Corona sobre implante» solo aparece en Implantes; CASO-017 cotiza 6,300 | §7.4 |
 | CA-070 | R-70 | CASO-017 con un concepto que no fija la retención | Se guarda sin retención; se guarda «atornillada directa»; se agrega un pilar personalizado que se cobra aparte | Sin retención: `CAMPO_OBLIGATORIO`. Con ella se guarda. El pilar va en otra línea del mismo diente con papel «anclaje o componente» y usa el sistema y la conexión del diente | V-145 |
 | CA-071 | R-71 | CASO-063 | Se captura «ambas»; se deja sin variante la inferior; se marcan dientes de las dos arcadas en una sola prótesis | Dos trabajos de removible, uno por arcada: 2,600 + placa base 300 cada uno, total 5,800. Sin variante: `CAMPO_OBLIGATORIO` (no se copia la superior). Dos arcadas: la pantalla propone dos prótesis y el servidor rechaza una con dientes de las dos (422 › `DIENTE_DE_OTRA_ARCADA`) | A-05; S-33; T-CLI-04; V-151; V-154 |
-| CA-072 | R-72 | Un trabajo de Removible | Se abre la captura | Pide tipo, variante de base, dientes a reponer con su material, ganchos con su concepto y, si el tipo lo usa, conector mayor. No hay campo para extensión ni tamaño; tipos, variantes y materiales salen del catálogo | §10.10 |
+| CA-072 | R-72 | Un trabajo de Removible | Se abre la captura | Pide tipo, variante de base, dientes a reponer con su material, ganchos con su concepto y, si el tipo lo usa, conector mayor, que se elige del catálogo de conectores del laboratorio (vacío de fábrica; no obligatorio hasta ORD-01; decisión 10 de cierre, David 2026-10-21). No hay campo para extensión ni tamaño; tipos, variantes y materiales salen del catálogo | §10.10 |
 | CA-073 | R-73 | La plantilla de Vértice con sus precios de ejemplo | Se capturan CASO-019, CASO-022 y CASO-025; CASO-019 con «diseño bilateral»; CASO-019 marcado como en el original («bilateral hasta 3») | CASO-019: superior, unilateral, 2 piezas → parcial acrílica U 1–3, 1,500; con diseño bilateral, B 1–3, 1,900. CASO-022: inferior, bilateral, 5 piezas → B 4–7. CASO-025: superior, bilateral, 12 piezas (8 o más), no es total → provisional 4 o más, 1,300. Como en el original: avisa y cotiza la celda deducida | T-CLI-01 a T-CLI-03; A-11 a A-13; S-14; S-15 |
 | CA-074 | R-74 | CASO-006, CASO-056 y CASO-063 (14 dientes); CASO-009, CASO-040 y CASO-055 | Se marcan sus dientes; se agrega un gancho en el 18 a CASO-006; se marca el 18 para reponer; se capturan las totales sin dientes | Sugieren «total» sin imponerla; con el gancho en el 18 no hay sugerencia y queda parcial de 8 o más (2,700 en la sonda); con el 18 marcado sugiere total y, si queda parcial, cuenta el 18 como pieza y avisa. Las totales sin dientes se guardan con tipo y arcada | T-CLI-04 a T-CLI-06; S-35; V-158; V-159 |
 | CA-075 | R-75 | Parcial acrílica unilateral de 14 a 17 (celda U 4–7 inactiva); CASO-019 con la celda B 1–3 inactiva | Se captura; abre el modal; un usuario sin administrar el catálogo intenta activar; después lo hace quien lo administra | La prótesis queda «sin precio» y la orden no se acepta (`ACEPTACION_INCOMPLETA` › `PRECIOS_PENDIENTES`, con la celda en el detalle). El usuario sin permiso no activa; quien administra activa la celda con una versión nueva del concepto y su precio en la lista | S-16; T-CLI-07; §14.13; V-155; V-156 |
-| CA-076 | R-76 | CASO-025 y una parcial acrílica con dos ganchos colados adicionales y 3 dientes de alta estética | Se cotizan | El gancho forjado de CASO-025 se muestra «incluido», sin $0; la parcial suma 2 × 300 por gancho y 3 × 120 por pieza, contados en el odontograma; una cantidad tecleada para esos extras se rechaza | §7.5; V-163 |
+| CA-076 | R-76 | CASO-025 y una parcial acrílica con dos ganchos colados adicionales y 3 dientes de alta estética | Se cotizan | El gancho forjado de CASO-025 se muestra «incluido», sin $0; la pieza adicional sobre las incluidas se cobra con el concepto «pieza adicional» configurado en el tipo, y el saldo incluido se reparte en orden de captura (decisión 11 de cierre, David 2026-10-21); la parcial suma 2 × 300 por gancho y 3 × 120 por pieza, contados en el odontograma; una cantidad tecleada para esos extras se rechaza | §7.5; V-163 |
 | CA-077 | R-77 | Una parcial inmediata con el 11 y el 21 que se extraerán; una total provisional inmediata superior (ejemplo) | Se capturan Normal + diente repuesto con motivo «se extraerá»; en la total se marcan el 11 y el 21 | Parcial: cuentan como piezas para la celda; si el laboratorio cobra el diente por extraer, la cantidad es 2; sin motivo, `AVISO_SIN_MOTIVO`. Total: V-157 avisa; no hay cantidad de dientes por extraer y el importe es el de la total por arcada | V-164; V-157 |
-| CA-078 | R-78 | Una sobredentadura inferior (6,500 en Vértice) con 33 y 43 en Implante | Se captura Implante + diente repuesto y sus aditamentos | Va por arcada, sin tamaño; los dientes sobre implante no avisan; cada aditamento cobrado es una línea de anclaje o componente | §7.5 |
-| CA-079 | R-79 | CASO-050 sin conector mayor; una parcial unilateral con conector mayor; un diente con gancho y marcado para reponer; el aviso clínico desactivado y luego activado; una parcial inferior con un conector mayor declarado superior | Se capturan | Avisos sin bloquear: dato mínimo faltante, «¿diseño bilateral?», diente con gancho, conector de la otra arcada; el aviso clínico de la unilateral solo sale cuando el laboratorio lo activa | T-CLI-08; A-16; V-160 a V-162; V-358 |
+| CA-078 | R-78 | Una sobredentadura inferior (6,500 en Vértice) con 33 y 43 en Implante | Se captura Implante + diente repuesto y sus aditamentos | Va por arcada, sin tamaño, en Removible o en Implantes; los dientes sobre implante no avisan; cada aditamento cobrado es una línea de anclaje o componente cobrada por cantidad; en Removible, un concepto que no es sobredentadura ni aditamento por cantidad no admite Implante | §7.5 |
+| CA-079 | R-79 | CASO-050 sin conector mayor; una parcial unilateral con conector mayor; un diente con gancho y marcado para reponer; el aviso clínico desactivado y luego activado; una parcial inferior con un conector mayor declarado superior | Se capturan | Avisos sin bloquear: dato mínimo faltante, «¿diseño bilateral?», diente con gancho, conector de la otra arcada; el aviso clínico de la unilateral solo sale cuando el laboratorio lo activa; mientras el ajuste no tenga valor, un aviso muy visible dice que el laboratorio no lo ha llenado y la captura sigue (decisión 13 de cierre, David 2026-10-21); V-160 y V-358 se calculan con el conector del catálogo (decisión 10) | T-CLI-08; A-16; V-160 a V-162; V-358 |
 | CA-080 | R-80 | CASO-020 | Se captura la guarda tipo Michigan; se intenta cantidad 0 | Una guarda superior, cantidad 1, 1,170 (Convenio), con la fórmula en su línea; cantidad 0 se rechaza | T-CLI-17; V-176 |
 | CA-081 | R-81 | CASO-046 | Se usa «Ambas arcadas»; se intenta «ambas» en un concepto de una sola arcada | Dos guardas, dos trabajos (superior e inferior), cada uno con una línea, su material, su urgencia, su fecha compromiso y su UP; 1,800 cada una, total 3,600; no hay multiplicador ni «material inferior». En el concepto de una arcada no se guarda | S-18; A-07; V-175 |
 | CA-082 | R-82 | Una férula configurada solo superior; una guarda superior | Se pide la férula inferior; se marca el 36 en la guarda superior; se marcan 16 antes de elegir arcada; se marcan 16 y 36 | Arcada no admitida: `ARCADA_NO_ADMITIDA`; el 36: `DIENTE_DE_OTRA_ARCADA`; con el 16 propone superior; con 16 y 36 propone dos guardas | S-19; A-17; V-171; V-173; V-174 |
@@ -9949,8 +9993,8 @@ dice «la pantalla», también se prueba en la interfaz.
 | CA-100 | R-100 | Un concepto de puente «por papel» con precio de pilar y sin precio de póntico | Se cotiza un puente; se crea una versión que lo cambia a «por unidad» | Sin precio de póntico: `PRECIOS_PENDIENTES`. La versión nueva lista los precios que hay que revisar; la celda o clave nueva no tiene precio hasta capturarlo | V-092 |
 | CA-101 | R-101 | CASO-054 de un cliente de Convenio | Se desactiva Convenio y se cotiza | 400 + 900 = 1,300; desactivar mostró los clientes afectados; el segmento aplicado siempre es el del cliente responsable | S-13 |
 | CA-102 | R-102 | CASO-004 sin precio de metal-porcelana; parcial acrílica unilateral 14–17 (celda inactiva) | Se guarda, se ve y se intenta aceptar | Se guarda como pedido con importe «Sin cotizar»; quien ve importes ve la línea «Sin precio», quien no, «faltan precios: Metal-porcelana»; nunca $0.00. Aceptar y pasar a producción dan 409 `ACEPTACION_INCOMPLETA` › `PRECIOS_PENDIENTES` con la lista | S-01; S-16; A-03; V-080 |
-| CA-103 | R-103 | Una corona de 400 y metal-porcelana con precio 0 sin marca, después marcado «sin cargo» con motivo | Se cotiza | Con 0 sin marca: «Sin precio» y no se acepta. «Sin cargo»: «$0.00 · sin cargo», suma 400. Las filas en 0 que trae la migración quedan retiradas, con motivo, como faltantes | S-02; S-03; V-081 |
-| CA-104 | R-104 | CASO-007 y un usuario con `ordenes.revisar` y economía | Aplica 10 % a la línea con motivo; aplica % y monto a la vez; 10.12345 %; sin motivo; lo intenta un usuario sin economía | 10 %: línea 810, motivo, quién y cuándo en la bitácora. Los otros: `DESCUENTO_DOBLE`, formato inválido, `MOTIVO_REQUERIDO` y 403. En CASO-021, el 16.7 % apunta a la línea de precio del material del puente: 2,998.80, y la mano de obra no cambia | S-08; V-082; V-084 |
+| CA-103 | R-103 | Una corona de 400 y metal-porcelana con precio 0 sin marca, después marcado «sin cargo» con motivo | Se cotiza | Con 0 sin marca: «Sin precio» y no se acepta. «Sin cargo»: se ve «Sin cargo» sin importe, suma 400 (decisión 20 de cierre). Las filas en 0 que trae la migración quedan retiradas, con motivo, como faltantes | S-02; S-03; V-081 |
+| CA-104 | R-104 | CASO-007 y un usuario con `ordenes.revisar` y economía | Aplica 10 % a la línea con motivo; aplica % y monto a la vez; 10.12345 %; sin motivo; lo intenta un usuario sin economía | 10 %: línea 810, motivo, quién y cuándo en la bitácora y en «Historia» para el laboratorio y quien ve importes (decisión 19 de cierre). Los otros: `DESCUENTO_DOBLE`, formato inválido, `MOTIVO_REQUERIDO` y 403. En CASO-021, el 16.7 % apunta a la línea de precio del material del puente: 2,998.80, y la mano de obra no cambia | S-08; V-082; V-084 |
 | CA-105 | R-105 | CASO-069 (Hyrax 1,400, con su descuento de 800) | Se aplica un descuento de 1,500; después, con el descuento de 800, el precio del Hyrax baja a 700 en el catálogo (ejemplo) y se recotiza | Las dos: 422 › `DESCUENTO_MAYOR_QUE_LINEA`, con la línea, lo que queda de ella y el descuento; nada se recorta | S-09; S-41; A-08; V-083 |
 | CA-235 | R-235 | CASO-069 (Hyrax 1,400, con su descuento de 800) y CASO-021 (16.7 % en la zirconia del puente) | Se cambia el aparato de CASO-069 por otro de 700 (ejemplo) y se guarda; se cambia el material del puente de CASO-021 | Antes de guardar, la pantalla avisa «El descuento de {línea} se quitará porque cambió {qué}»; al guardar, el descuento no pasa a la cotización nueva: CASO-069 queda en 700, sin descuento ni bloqueo; el laboratorio puede volver a aplicarlo con su motivo | S-44; V-319 |
 | CA-106 | R-106 | CASO-048 (Placa Hawley 900) | Se aplica un ajuste de +150 con motivo; sin motivo; se envía un `total` libre | 1,050 con «ajuste» visible en la línea; sin motivo, `MOTIVO_REQUERIDO`; el `total` se rechaza (400 › `CAMPO_NO_PERMITIDO`) | S-37 |
@@ -9961,7 +10005,7 @@ dice «la pantalla», también se prueba en la interfaz.
 | CA-111 | R-111 | `comercial.precios` sin `precio_por_segmento`; `ordenes.repeticion` vacío | Se cotiza; se crea una repetición | 409 `CONFIGURACION_PENDIENTE` en los dos; ninguno supone un valor | S-22; S-31 |
 | CA-112 | R-112 | CASO-021 (puente de 4 con descuento de 16.7 % en zirconia) | La pantalla pide la vista previa; la clínica envía su pedido con `importe` | La vista previa del servidor da 4,798.80 y la pantalla muestra ese texto sin calcular; el pedido de la clínica con importe se rechaza (400) | §7.2 |
 | CA-113 | R-113 | Un pedido de la clínica que el laboratorio guardó con cotización | La clínica lo edita; el catálogo sube un precio; el laboratorio guarda de nuevo; se cambia la recepción con `registrarCambioCabecera`; un presupuesto con cotización se convierte; se intenta aceptar con una cotización que no cotiza la versión vigente de un trabajo; un revisor sin economía acepta con la cotización guardada completa y actualizada | Tras la edición del personal la clínica deja de ver el precio; el cambio de catálogo no cambia la cotización guardada; al guardar, el laboratorio ve la cotización inicial junto a la nueva, la nueva toma el precio vigente (R-115) y la clínica ve la nueva; el cambio de recepción y la conversión suben `orders.revision` pero **no** desactualizan la cotización (la clínica sigue viendo el precio); con la cotización desactualizada no se acepta (`COTIZACION_DESACTUALIZADA`); el revisor sin economía acepta sin ver importes ni guardar cotización (DEC-CAP-76) | AC-FLU-12 |
-| CA-114 | R-114 | CASO-001 aceptado | Se lee la cotización guardada, se cambia el catálogo y se reimprime; se fuerza en la base un neto negativo | Dos líneas: incrustación y su material ligado a ella, cada una con concepto y versión, unidad, cantidad, precio, origen, importe, descuentos y neto; detalle, portal e impresión leen la línea guardada; el CHECK rechaza el neto negativo | — |
+| CA-114 | R-114 | CASO-001 aceptado | Se lee la cotización guardada, se cambia el catálogo y se reimprime; se fuerza en la base un neto negativo | Rótulos «{concepto} · versión N», «Cotización inicial» y «Cotización actual», columnas «Trabajo» y «Repetición» (decisión 21 de cierre). Dos líneas: incrustación y su material ligado a ella, cada una con concepto y versión, unidad, cantidad, precio, origen, importe, descuentos y neto; detalle, portal e impresión leen la línea guardada; el CHECK rechaza el neto negativo | — |
 | CA-115 | R-115 | CASO-004 por aceptar, cotizado en 1,100 (cotización inicial); la corona sube a 450 | El laboratorio edita la orden y elige «Guardar cotización» sin motivo y con motivo; después agrega una línea del catálogo y guarda; la clínica intenta recotizar | La pantalla muestra la cotización inicial (1,100) junto a la nueva (1,150), línea por línea, con el total anterior y el nuevo; sin motivo: `MOTIVO_REQUERIDO`; con motivo: versión nueva de la cotización con los precios vigentes; la línea nueva también toma su precio vigente; la cotización inicial se conserva y sigue visible; la clínica recibe 403 | S-28; V-090 |
 | CA-116 | R-116 | CASO-004 visible para el administrador de la clínica en 1,100 | El laboratorio recotiza a 1,150 | El administrador recibe un aviso con las diferencias, «1,100 → 1,150»; el personal no lo recibe; no se pide aprobación de la clínica y la orden puede pasar a producción sin ella | — |
 | CA-233 | R-233 | CASO-004 (corona 1,100) en el portal; el administrador de la clínica, el dentista independiente y el personal | El administrador captura y envía; el independiente guarda un borrador; antes de enviar, sube el precio de la corona a 1,150 y el independiente envía sin volver a ver; el personal envía otro pedido; el laboratorio edita el del administrador | Al enviar, queda la cotización `aceptada_portal` de 1,100 con quién y cuándo, y es la cotización inicial que el laboratorio ve junto a la nueva (R-115); el borrador también guarda la aceptación; con el precio cambiado, 409 `COTIZACION_CAMBIO` con la lista y nada se guarda hasta que acepte los 1,150; el pedido del personal llega sin precio a la vista y sin aceptación; ningún comando del portal lleva importes; el administrador recibe aviso con las diferencias, sin aprobarlas | V-318; AC-FLU-08 |
@@ -9982,11 +10026,11 @@ dice «la pantalla», también se prueba en la interfaz.
 | CA-125 | R-125 | Un concepto sin días hábiles y otro con 0 | Se intenta activar el primero; se usa el segundo; se cambia `produccion.plazos` | El primero no se activa ni se ofrece; 0 es válido; `produccion.plazos` no cambia ninguna propuesta | V-059; §14.13 |
 | CA-126 | R-126 | Calendario lunes a viernes (ejemplo) | Se proponen CASO-020; CASO-049 y CASO-050 en una orden; un concepto de 0 días recibido el sábado 2026-09-19; CASO-007 urgente con una prueba; una orden sin recepción | CASO-020: 2026-08-14. CASO-049 (7 días) y CASO-050 (10 días) desde el sábado 2026-09-19: 2026-09-29 y 2026-10-02. 0 días el sábado: lunes 2026-09-21. La urgencia y la prueba no la mueven. Sin recepción: «Falta registrar la recepción». La propuesta muestra base, concepto, días y versiones | T-CLI-21 |
 | CA-127 | R-127 | CASO-064 (recepción 2026-09-29, compromiso 2026-09-14) y CASO-049/050 en una orden | Se acepta CASO-064 con su compromiso; se fija otro compromiso distinto de la propuesta sin motivo; se cambia después de aceptar con motivo; se acepta un pedido sin recepción con un compromiso escrito a mano, sin motivo y con motivo, y después se registra su recepción | CASO-064: `COMPROMISO_ANTES_DE_RECEPCION`: se bloquea (DEC-CAP-99). Distinto de la propuesta sin motivo: `AVISO_SIN_MOTIVO`. El cambio con motivo guarda fecha anterior, nueva, propuesta y autor, y avisa a la clínica. `order_admin.committed_due_date` de la orden de dos trabajos es 2026-10-02. Sin recepción y sin motivo: `MOTIVO_REQUERIDO`; con motivo, se acepta; al registrar la recepción, la pantalla muestra la propuesta junto a la fecha vigente y la fecha no cambia sola | A-14; T-CLI-19; V-055 a V-057; V-061; V-327; V-330 |
-| CA-236 | R-236 | CASO-007 con un descuento de 10 % en una línea; CASO-049 y CASO-050 aceptados en una orden; dos laboratorios | Se aplica el descuento sin motivo, con un código fuera de la lista, con «Otro» sin texto, con «Otro» y 501 caracteres y con un motivo de la lista sin texto; se cambia la fecha compromiso de CASO-050 sin motivo y con un motivo de la lista; se leen las listas en los dos laboratorios | Sin motivo: `MOTIVO_REQUERIDO`; fuera de la lista: `MOTIVO_FUERA_DE_LISTA`; «Otro» sin texto: `MOTIVO_REQUERIDO`; 501 caracteres: `TEXTO_DEMASIADO_LARGO`; con un motivo de la lista se guarda con su código, su etiqueta, quién y cuándo, sin texto. El cambio de fecha sin motivo: `MOTIVO_REQUERIDO`; con motivo guarda código, texto, fecha anterior, nueva y propuesta. Las dos listas son las mismas en los dos laboratorios, incluyen «Otro» y ninguno las edita | V-034; V-061; V-324 a V-326 |
+| CA-236 | R-236 | CASO-007 con un descuento de 10 % en una línea; CASO-049 y CASO-050 aceptados en una orden; dos laboratorios | Se aplica el descuento sin motivo, con un código fuera de la lista, con «Otro» sin texto, con «Otro» y 501 caracteres y con un motivo de la lista sin texto; se cambia la fecha compromiso de CASO-050 sin motivo y con un motivo de la lista; se leen las listas en los dos laboratorios | Sin motivo: `MOTIVO_REQUERIDO`; fuera de la lista: `MOTIVO_FUERA_DE_LISTA`; «Otro» sin texto: `MOTIVO_REQUERIDO`; 501 caracteres: `TEXTO_DEMASIADO_LARGO`; con un motivo de la lista se guarda con su código, su etiqueta, quién y cuándo, sin texto. El cambio de fecha sin motivo: `MOTIVO_REQUERIDO`; con motivo guarda código, texto, fecha anterior, nueva y propuesta. Las dos listas son las mismas en los dos laboratorios, incluyen «Otro» y ninguno las edita; «Otro» va siempre al final de cada lista (decisión 48 de cierre, David 2026-10-21) | V-034; V-061; V-324 a V-326 |
 | CA-128 | R-128 | CASO-049 y CASO-050 en una orden, con sus compromisos | Se leen tablero, Producción, Logística e Inteligencia; Producción calcula un pronóstico; se entrega la fija | Todos usan el compromiso de cada trabajo; el pronóstico se llama «fecha estimada»; la fecha de la orden es la más tardía (2026-10-02); el indicador de puntualidad compara la entrega de la fija con su propio compromiso | — |
 | CA-129 | R-129 | Un dentista que marca urgente su pedido; el personal de la clínica que lo marca en nombre de su dentista; recepción que captura un pedido telefónico | Se envían y se leen | Cada trabajo urgente guarda quién marcó la urgencia, también cuando la marca el personal; el portal no puede enviar un %. Con la urgencia del cliente apagada (por defecto) no hay casilla y una urgencia nueva da 422 `URGENCIA_NO_HABILITADA`; la urgencia ya puesta se conserva (Decisión de David, 2026-10-19) | V-086 |
-| CA-130 | R-130 | CASO-007 y CASO-024 urgentes | Se aceptan sin %; se fija 30 %; se fija 30.5 % en CASO-007; se fija % en un trabajo no urgente; se fija 100.01 o 30.125; antes de producción, el laboratorio quita la urgencia de CASO-024 | Sin %: 409 `ACEPTACION_INCOMPLETA` › `URGENCIA_SIN_PORCENTAJE` y la orden se ve «Sin cotizar». Con 30 %: 1,170 y 2,470, evento `urgencia_fijada` y aviso a quien ve importes. Con 30.5 %: 1,174.50. No urgente: `URGENCIA_NO_MARCADA`. Fuera de rango o con más de 2 decimales: se rechaza sin recortar. Al quitar la urgencia: aviso antes de guardar; la cotización nueva no lleva % ni recargo (1,900), la versión anterior de la cotización conserva el 30 % y la auditoría guarda el 30 % anterior (DEC-CAP-93) | S-05; S-43; A-04; T-CLI-22; V-087 a V-089; V-320 |
-| CA-131 | R-131 | CASO-057 con urgencia solo en el trabajo de implantes | Destajo calcula sus pagos; se revisan los textos de Producción | Destajo trata como urgente solo la UP de implantes; la palabra «repetición» solo nombra la orden de repetición | — |
+| CA-130 | R-130 | CASO-007 y CASO-024 urgentes | Se aceptan sin %; se fija 30 %; se fija 30.5 % en CASO-007; se fija % en un trabajo no urgente; se fija 100.01 o 30.125; antes de producción, el laboratorio quita la urgencia de CASO-024 | Sin %: 409 `ACEPTACION_INCOMPLETA` › `URGENCIA_SIN_PORCENTAJE` y la orden se ve «Sin cotizar». Con 30 %: 1,170 y 2,470, evento `urgencia_fijada`, cotización nueva y aviso «Urgencia fijada · {folio}» / «{n} % en {trabajo}» a quien ve importes de esa orden (decisiones 22 y 23 de cierre). Con 30.5 %: 1,174.50. No urgente: `URGENCIA_NO_MARCADA`. Fuera de rango o con más de 2 decimales: se rechaza sin recortar. Al quitar la urgencia: aviso antes de guardar; la cotización nueva no lleva % ni recargo (1,900), la versión anterior de la cotización conserva el 30 % y la auditoría guarda el 30 % anterior (DEC-CAP-93) | S-05; S-43; A-04; T-CLI-22; V-087 a V-089; V-320 |
+| CA-131 | R-131 | CASO-057 con urgencia solo en el trabajo de implantes | Destajo calcula sus pagos; se revisan los textos de Producción | Destajo trata como urgente solo la UP de implantes; la palabra «repetición» solo nombra la orden de repetición y la visita repetida se rotula «Reproceso» (decisión 24 de cierre) | — |
 | CA-234 | R-234 | CASO-057 con urgencia solo en el trabajo de implantes, aceptado con sus compromisos | El laboratorio adelanta el compromiso del trabajo urgente por debajo de la propuesta, con la urgencia como motivo; la orden pasa a producción y se lee la fila de Producción | El cambio guarda fecha anterior, nueva, propuesta, motivo y autor, y avisa a la clínica; la propuesta no cambia; la UP de implantes llega a Producción con su urgencia y Producción la atiende antes que cualquier trabajo normal; el trabajo de fija conserva su compromiso | §14.3 |
 
 ### 11.7 Elementos enviados y pruebas (R-132 a R-143)
@@ -9994,13 +10038,13 @@ dice «la pantalla», también se prueba en la interfaz.
 | CA | Regla | Dado | Cuando | Entonces | Base |
 |---|---|---|---|---|---|
 | CA-132 | R-132 | Los 11 elementos de Vértice con sus tipos (ejemplo); una orden con fija y removible | Se capturan los 13 casos con «Otro»; un «Otro» de 101 caracteres y uno vacío; un elemento que solo aplica a Guardas; un tipo sin lista | La orden ofrece la unión de las listas de sus tipos. Los 13 casos guardan el código «otro» y su texto aparte; 101 caracteres y vacío se rechazan; el elemento de Guardas da `ELEMENTO_NO_VALIDO`; el tipo sin lista, 409 `CONFIGURACION_PENDIENTE` | T-CLI-20; V-037; V-201 a V-203 |
-| CA-133 | R-133 | Un pedido sin elementos; otro solo con enlace de escaneo; otro solo con un archivo de escaneo; un borrador y un presupuesto sin elementos | Se envían los tres pedidos; se guarda el borrador; se publica y se convierte el presupuesto | El primero: `ELEMENTO_REQUERIDO`; el segundo y el tercero se envían (DEC-CAP-94); el borrador se guarda y el presupuesto se publica sin elementos (DEC-CAP-82); la conversión pide completar los elementos | T-CLI-20; V-200; V-292 |
+| CA-133 | R-133 | Un pedido sin elementos; otro solo con enlace de escaneo; otro solo con un archivo de escaneo; un borrador y un presupuesto sin elementos | Se envían los tres pedidos; se guarda el borrador; se publica y se convierte el presupuesto | El primero: 422 `DATOS_INVALIDOS` con subcódigo `ELEMENTO_REQUERIDO` en el campo (decisión 25 de cierre); el segundo y el tercero se envían (DEC-CAP-94); el borrador se guarda y el presupuesto se publica sin elementos (DEC-CAP-82); la conversión pide completar los elementos | T-CLI-20; V-200; V-292 |
 | CA-134 | R-134 | CASO-001 con los 11 elementos, entre ellos «Componentes de implante (análogo, transfer, tornillo)» | Se cotiza, se envía y se lee la tabla de elementos | Total 1,550; los elementos no están en el desglose ni en la base del recargo; su tabla no tiene columnas de dinero; la pantalla los titula «Lo que envía la clínica»; enviar no agrega nada a la demanda de material del evento `orden_enviada` por esos elementos ni crea ningún registro en Inventarios | S-25 |
 | CA-135 | R-135 | CASO-020 sin antagonista y el elemento «Antagonista» declarado como esperado en Guardas; otra orden con la recepción registrada | Se guarda; después se corrigen sus elementos. En la orden recibida: la clínica cambia sus elementos; el laboratorio los corrige sin decir quién lo pidió, a petición del dentista, a petición de una cuenta de personal de la clínica con acceso a la orden, a petición del administrador de la clínica y a petición de alguien que no es el dentista, el administrador de la clínica ni personal de la clínica con acceso a la orden | Aviso que no bloquea; la corrección crea versión con autor; sin la declaración no hay aviso. En la orden recibida: la clínica, `ELEMENTOS_RECIBIDOS`; sin solicitante, `CAMPO_OBLIGATORIO`; a petición del dentista, del personal de la clínica con acceso a la orden o del administrador de la clínica, versión nueva con autor, solicitante y canal; el otro, `SOLICITANTE_NO_VALIDO` | V-179; V-338 a V-340 |
 | CA-136 | R-136 | El catálogo `pruebas` con «Prueba de estructura» para Fija, escrita por el laboratorio; `ordenes.pruebas` sin configurar y después con «Otro» admitido y un máximo de 2 por trabajo (ejemplo) | Se agrega a CASO-049; se agrega una prueba de Removible; se agrega una prueba a un tipo sin catálogo; se intenta ponerle precio; se agrega «Otro» sin configuración, sin texto y con texto; se agrega una tercera prueba al trabajo; se quita el máximo | Se agrega la sugerida por el concepto, con el nombre que escribió el laboratorio y sin código a la vista; la de otro tipo da `PRUEBA_NO_VALIDA`; sin catálogo, 409 `CONFIGURACION_PENDIENTE`; el catálogo no tiene campo de precio. «Otro»: sin configuración, 409 `CONFIGURACION_PENDIENTE`; sin texto, `CAMPO_OBLIGATORIO`; con texto, se guarda. La tercera, `LIMITE_PRUEBAS`; sin máximo, no hay tope | S-24; V-230; V-231; V-331 a V-334 |
 | CA-137 | R-137 | Un alta con plan de pruebas y un elemento inválido; un plan editado a mano | Se envía el alta; se cambia el concepto principal; se quita un paso ya enviado | El alta falla completa, plan incluido. Antes de reemplazar el plan editado, el sistema pregunta. El paso enviado no se borra: se cancela con un evento. En una orden con dos trabajos, cada trabajo lleva su propio plan y la orden no tiene plan propio (DEC-CAP-98) | — |
 | CA-138 | R-138 | CASO-029 con prueba de estructura y de bizcocho | Se envían las dos a la vez | Se permite; el orden del plan es solo de presentación; no hay espera obligatoria (DEC-CAP-107) | T-CLI-23 |
-| CA-139 | R-139 | La prueba de estructura de CASO-029 | El dentista pide ajuste sin nota y con nota; se reenvía; pide un segundo ajuste; aprueba | Sin nota: `MOTIVO_REQUERIDO`. Cada evento queda con hora, quién, en nombre de qué dentista, canal e intento; el segundo ajuste no borra el primero; el estado final se ve «Aprobada»; se miden aparte el tiempo con el dentista y en el laboratorio | T-CLI-23; V-233 |
+| CA-139 | R-139 | La prueba de estructura de CASO-029 | El dentista pide ajuste sin nota y con nota; se reenvía; pide un segundo ajuste; aprueba | Sin nota: `MOTIVO_REQUERIDO`. Cada evento queda con hora, quién, en nombre de qué dentista, canal e intento; el segundo ajuste no borra el primero; el estado final se ve «Aprobada»; se miden aparte el tiempo con el dentista y en el laboratorio y la pantalla los rotula «Con el dentista: 3 días · En el laboratorio: 2 días» (decisión 27 de cierre) | T-CLI-23; V-233 |
 | CA-140 | R-140 | Una prueba enviada de un pedido de clínica cuyo dentista tiene cuenta activa en el portal; otra de un dentista sin cuenta en el portal | En la primera responden el personal, el administrador, el laboratorio y el dentista solicitante; en la segunda, el laboratorio registra la respuesta sin canal y con canal | El personal y el administrador reciben 403; el laboratorio, `DENTISTA_CON_PORTAL`; el dentista aprueba desde el portal y eso no le da acceso a dinero ni a otros trabajos. En la segunda: sin canal, `CAMPO_OBLIGATORIO`; con canal, el evento guarda en nombre de qué dentista, quién lo capturó, cuándo, el canal y la nota | V-234; V-335; V-336 |
 | CA-141 | R-141 | La prueba de estructura de CASO-049 | El laboratorio la envía; el dentista pide ajuste | El dentista recibe un aviso con la prueba y el intento; el laboratorio recibe uno con la nota | §9.9 |
 | CA-142 | R-142 | CASO-049 aceptada con una prueba enviada | Se registran eventos de la prueba; se cancela la orden; en otra orden se termina y después se entrega un trabajo con una prueba sin aprobar, sin motivo y con motivo | Los eventos no cambian el estado de la orden ni su compromiso; al cancelar, la prueba recibe `prueba_cerrada_por_cancelacion`; en una orden cerrada, 409 `ORDEN_CERRADA`. Terminar o entregar sin motivo: `AVISO_SIN_MOTIVO`; con motivo, se termina o se entrega, el motivo queda y quien revisa recibe el aviso; nada se bloquea | AC-FLU-13; V-236; V-337 |
@@ -10018,13 +10062,13 @@ dice «la pantalla», también se prueba en la interfaz.
 | CA-149 | R-149 | El enlace de CASO-001 (`https://escaneos.laboratorio-vertice.test/1`) | Se agregan ese, uno `http://`, uno con usuario y contraseña, uno con puerto, uno con barra invertida y uno de 2,049 caracteres; se retira el primero | Solo el primero se acepta, con autor y fecha; los demás se rechazan con un mensaje por causa; agregar y retirar no suben la versión y dejan `enlace_agregado` y `enlace_retirado`; el enlace cuenta como elemento enviado | V-038; V-204 |
 | CA-246 | R-246 | CASO-001 con su enlace vigente (`https://escaneos.laboratorio-vertice.test/1`) | Se carga `https://escaneos.laboratorio-vertice.test/2` sin marcar la opción; luego `https://escaneos.laboratorio-vertice.test/3` marcando «Agregar como enlace adicional»; luego se intenta reemplazar el primero | Al cargar el segundo se muestra V-347; el segundo reemplaza al primero, que deja de estar vigente y queda en el historial con autor y fecha; el tercero queda vigente junto al segundo; reemplazar el primero responde 409 `ENLACE_NO_VIGENTE`; ninguno sube la versión y cada uno deja `enlace_agregado` | V-346; V-347 |
 | CA-150 | R-150 | Un presupuesto, CASO-037 cancelada y CASO-043 en producción (coronas sueltas de 13 a 17) | Se exporta cada una; se edita CASO-043; se intenta exportar desde el portal y con un usuario del laboratorio sin el permiso de exportación | Presupuesto y cancelada: 409. CASO-043: archivo con un `<Tooth>` por restauración y su antagonista, guardado como adjunto interno con su huella, y evento con la versión. Tras editar CASO-043, el detalle avisa que el archivo quedó viejo. El portal no tiene la acción; sin el permiso, 403 (V-302). La exportación queda en `order_exports` y no en el registro de impresiones y descargas | AC-FLU-20; V-302 |
-| CA-151 | R-151 | Un archivo generado | Se lee el XML | UTF-8 con BOM, saltos CRLF, sangría de 2; raíz `<Treatment>` con sus hijos en el orden de R-151, con el bloque `WorkParams` solo si la prueba de apertura lo exige (DEC-CAP-57); `PatientName` vacío y el nombre en `PatientFirstName`; `ToothColor` común o «---» | — |
+| CA-151 | R-151 | Un archivo generado | Se lee el XML | UTF-8 con BOM, saltos CRLF, sangría de 2; raíz `<Treatment>` con sus hijos en el orden de R-151, con el bloque `WorkParams` omitido hasta que la prueba con la DentalDB diga que hace falta (DEC-CAP-57; decisión 29 de cierre); `PatientName` vacío y el nombre en `PatientFirstName`; `ToothColor` común o «---» | — |
 | CA-152 | R-152 | Una cofia en el 35 y un póntico | Se exporta | `<Tooth>` del 35 con `Coping`, seguido del antagonista 25; el póntico sin `ImplantType` ni `ScanAbutmentScan`; ningún número repetido | T-CLI-25 |
 | CA-153 | R-153 | Un concepto sin mapeo; una corona cementada sobre implante; un material sin par exocad | Se exporta | La exportación no sale y dice qué falta y en qué diente; la corona cementada no se exporta; `Material` y `MaterialName` solo salen de la configuración; un mapeo «por probar» no se ofrece | §14.13; V-300 |
-| CA-154 | R-154 | El puente 12-11-21 del archivo observado; una orden con un puente 16-15-14 | Se generan los conectores; se exporta la orden | 12-11-21 da `MesialConnector` verdadero en los tres; mientras el puente posterior real no confirme la regla (DEC-CAP-59), ninguna estructura se exporta y el sistema dice por qué (DEC-CAP-108) | §14.13 |
-| CA-155 | R-155 | Restauraciones en 35 y en 25 y 12 | Se exporta | El 12 lleva su antagonista 42 justo después; 35 y 25 no se escriben como antagonistas uno del otro porque los dos se restauran; los dientes temporales no se exportan | T-CLI-25 |
+| CA-154 | R-154 | El puente 12-11-21 del archivo observado; una orden con un puente 16-15-14 | Se generan los conectores; se exporta la orden | 12-11-21 da `MesialConnector` verdadero en los tres; mientras el puente posterior real no confirme la regla (DEC-CAP-59), ninguna estructura se exporta y el sistema dice por qué (DEC-CAP-108); aunque las dos pruebas estén aprobadas, solo se liberan cuando la regla esté programada con el puente real (decisión 30 de cierre) | §14.13 |
+| CA-155 | R-155 | Restauraciones en 35 y en 25 y 12 | Se exporta | El 12 lleva su antagonista 42 justo después; 35 y 25 no se escriben como antagonistas uno del otro porque los dos se restauran; los dientes temporales no se exportan: con permanentes, se exporta el resto y se avisa cuáles temporales quedaron fuera (decisión 31 de cierre) | T-CLI-25 |
 | CA-156 | R-156 | Sin configuración exocad; con configuración que lleva el bloque `WorkParams` (la prueba de apertura lo exigió, DEC-CAP-57) y un `WorkParamsSHA` que no coincide | Se exporta | Sin configuración: 409 `CONFIGURACION_PENDIENTE`. SHA distinto: se rechaza. `WorkParamsSignature` va vacío | T-CLI-25 |
-| CA-157 | R-157 | La función antes de las dos pruebas con el laboratorio piloto | Se abre la exportación; luego la DentalDB abre un archivo generado y un puente posterior real confirma la regla | Antes: se muestra «pendiente de verificación», nada se presenta como terminado y no se exportan estructuras. Después de cada prueba queda su evidencia; con una sola prueba nada cambia; cuando pasan las dos, se liberan las estructuras y deja de mostrarse «pendiente de verificación» (DEC-CAP-58, DEC-CAP-59 y DEC-CAP-108) | §14.13 |
+| CA-157 | R-157 | La función antes de las dos pruebas con el laboratorio piloto | Se abre la exportación; luego la DentalDB abre un archivo generado y un puente posterior real confirma la regla | Antes: se muestra «pendiente de verificación», nada se presenta como terminado y no se exportan estructuras. Después de cada prueba queda su evidencia, registrada por Administración en el sistema (decisión 32 de cierre); con una sola prueba nada cambia; cuando pasan las dos y la regla de `MesialConnector` está programada con el puente real (decisión 30 de cierre), se liberan las estructuras y deja de mostrarse «pendiente de verificación» (DEC-CAP-58, DEC-CAP-59 y DEC-CAP-108) | §14.13 |
 | CA-158 | R-158 | El repositorio y un archivo exportado | Se revisan los fixtures y el archivo | El archivo lleva el consultorio y el nombre del paciente o el folio, según configure el laboratorio (DEC-CAP-45); en el repositorio no hay ningún `.dentalProject` con datos reales; el portal no ofrece exportar | — |
 
 ### 11.9 Estados, edición y versiones (R-159 a R-190 y R-231)
@@ -10036,11 +10080,11 @@ dice «la pantalla», también se prueba en la interfaz.
 | CA-161 | R-161 | CASO-049 y CASO-050 en una orden, con un archivo listado que no existe | Se registra | No se guarda nada (ni cabecera, ni trabajos, ni plan de pruebas, ni elementos) y la pantalla señala el campo. Sin el error, la confirmación muestra el folio y los dos trabajos | — |
 | CA-162 | R-162 | Recepción registra CASO-001 a nombre de DOC-01 | Se registra | La orden aparece en el portal de DOC-01, que recibe el aviso `orden_registrada`; el canal queda «captura del laboratorio» | §9.9 |
 | CA-163 | R-163 | Un borrador de la clínica y otro del laboratorio | El otro lado consulta listas, bandeja y duplicados; el autor descarta y restaura; se envía | Ninguno aparece al otro lado, ni en «Por aceptar», ni cuenta para duplicados; no tiene folio ni reserva material; descartar y restaurar no piden motivo y quedan registrados; al enviar nace el folio; la demanda de material nace al aceptar (R-178) | AC-FLU-21; §14.13 |
-| CA-164 | R-164 | Un pedido del portal y una orden registrada sin aceptar | El revisor abre la bandeja «Por aceptar» y una orden con faltantes | Aparecen los dos con origen, quién envió, cuándo y dentista; ningún borrador; el botón «Aceptar orden» se activa solo cuando la lista de faltantes queda vacía | §10.21 |
-| CA-165 | R-165 | Un borrador del laboratorio con cotización | Se publica como presupuesto | Recibe folio y su vigencia; quedan quién lo publicó y cuándo; en la clínica lo ve, con precio, quien fija su política (R-231); no reserva material, no entra a producción ni crea cargo; sí cuenta para duplicados. Sin `ordenes.presupuestos`, publicar responde 409 (V-312); vencido, convertirlo responde 409 (V-311) y la clínica solo lo archiva | V-311; V-312 |
+| CA-164 | R-164 | Un pedido del portal y una orden registrada sin aceptar | El revisor abre la bandeja «Por aceptar» y una orden con faltantes | Aparecen los dos con origen, quién envió, cuándo, dentista, paciente, trabajos, urgentes y fecha deseada, y se filtran por cliente, dentista, canal, urgencia y fecha (decisión 33 de cierre, David 2026-10-21); ningún borrador; el botón «Aceptar orden» se activa solo cuando la lista de faltantes queda vacía | §10.21 |
+| CA-165 | R-165 | Un borrador del laboratorio con cotización | Se publica como presupuesto | Recibe folio y su vigencia; quedan quién lo publicó y cuándo; en la clínica lo ve, con precio, quien fija su política (R-231); no reserva material, no entra a producción ni crea cargo; sí cuenta para duplicados. Sin permiso para publicar responde 403 «No autorizado»; sin la vigencia de `ordenes.presupuestos` configurada responde 409 (V-312) *(decisión de David, 2026-10-21: antes decía 409 V-312 también para la falta de permiso)*; vencido, convertirlo responde 409 (V-311) y la clínica solo lo archiva | V-311; V-312 |
 | CA-166 | R-166 | Un presupuesto publicado | Lo convierte la clínica; un usuario sin permiso de pedir; la clínica después de que el laboratorio lo cambió; otra vez ya convertido; uno que duplica otra orden; el laboratorio por teléfono | La misma orden pasa a «Por aceptar» con su historia. Los demás: 403, 409 `REVISION_CAMBIO`, 409 `TRANSICION_INVALIDA`, 409 `DUPLICADO`; el laboratorio lo convierte registrando el canal y quién confirmó | V-288 a V-292 |
 | CA-167 | R-167 | Un presupuesto con cotización de 1,100 | Se convierte sin cambios; otro lo convierte con un trabajo más el administrador de la clínica; otro, con un trabajo más, el personal al que la política deja ver presupuestos | El primero conserva 1,100 visible; el del administrador muestra los precios recalculados y queda aceptado al convertir (R-233); el del personal llega sin precio visible para la clínica hasta que el laboratorio guarde | AC-FLU-12 |
-| CA-231 | R-231 | Dos clínicas, una con «todos los usuarios con acceso a la orden» y otra con «una persona designada», con un presupuesto publicado en cada una; un dentista independiente con su presupuesto | Lo leen el administrador, el personal, la persona designada y un dentista de clínica; lo convierten; el personal de la segunda lo pide por su id | Primera clínica: quienes alcanzan la orden lo ven con importes, y lo convierte quien además puede crear pedidos. Segunda: lo ven con importes el administrador y la persona designada; los demás no lo ven en su lista y su lectura responde 403 (V-310). Convertido en pedido, el personal y el dentista de clínica ya no ven importes (R-20). El independiente ve y convierte el suyo | V-310 |
+| CA-231 | R-231 | Dos clínicas, una con «todos los usuarios con acceso a la orden» y otra con «una persona designada», con un presupuesto publicado en cada una; un dentista independiente con su presupuesto | Lo leen el administrador, el personal, la persona designada y un dentista de clínica; lo convierten; el personal de la segunda lo pide por su id | Primera clínica: quienes alcanzan la orden lo ven con importes, y lo convierte quien además puede crear pedidos. Segunda: lo ven con importes el administrador y la persona designada; los demás no lo ven en su lista y su lectura responde 403 (V-310), igual que abrirlo por su id o imprimirlo (decisión 38 de cierre, David 2026-10-21). Convertido en pedido, el personal y el dentista de clínica ya no ven importes (R-20). El independiente ve y convierte el suyo | V-310 |
 | CA-168 | R-168 | Un pedido con un concepto sin precio y fecha deseada | El revisor abre la revisión | Ve en una sola vista la versión vigente, la cotización con el origen de cada precio y la lista de faltantes, la fecha deseada, la propuesta por trabajo y la situación comercial según su permiso | — |
 | CA-169 | R-169 | Un pedido de la clínica por aceptar; otro pedido de la clínica con dos trabajos (CASO-049 y CASO-050 capturados como una orden) | Se devuelve sin observaciones y con observaciones; la clínica corrige y reenvía sin motivo y con motivo; el segundo se devuelve señalando solo el trabajo de CASO-050, con una nota para ese trabajo; luego se intenta devolver señalando un trabajo de otra orden | Sin observaciones: `CAMPO_OBLIGATORIO`. Con ellas, «Devuelta para corrección»; la clínica las ve. Reenviar sin motivo: `MOTIVO_REQUERIDO`; con motivo (hasta 500), la corrección es una versión nueva y la orden vuelve a «Por aceptar». En el segundo, `order_review_works` guarda una fila del trabajo de CASO-050 marcada «señalado en la devolución» con su nota [I]; se corrige ese trabajo y el de CASO-049 no cambia (DEC-CAP-49 b). El trabajo de otra orden: 422 › `TRABAJO_AJENO` (V-316) y no se guarda nada | V-256; V-271; V-316 |
 | CA-170 | R-170 | CASO-049 y CASO-050 en una orden por aceptar | Un usuario del portal (de la clínica o un dentista independiente) intenta aceptar; el revisor acepta; acepta otra vez; acepta con la revisión vieja | 403 y la orden sigue «Por aceptar» (DEC-CAP-100); aceptada con quién, cuándo, revisión de cabecera y trabajos, versión de cotización, compromiso de cada trabajo y respuesta a la fecha deseada de cada trabajo, con una fila por trabajo si la orden trae fechas deseadas por trabajo (DEC-CAP-95; R-237), y un solo aviso a la clínica con los dos trabajos; 409 `YA_APROBADA`; 409 `REVISION_CAMBIO` | AC-FLU-10; AC-FLU-22; V-251 |
@@ -10051,7 +10095,7 @@ dice «la pantalla», también se prueba en la interfaz.
 | CA-175 | R-175 | CASO-004 en producción | Se cambia el paciente o el dentista; la fecha compromiso con motivo; las instrucciones comunes; un concepto; un dato de fabricación | Paciente y dentista: rechazo. Fecha e instrucciones: se guardan con motivo e impacto. Concepto: 409 `PRECIO_CONGELADO` (el precio no cambia; lo que falte se pide en otra orden, R-175). Dato de fabricación: con la revisión del laboratorio, producción lo aplica desde el siguiente paso no iniciado y avisa a la estación (ORD-02) | V-262; V-263 |
 | CA-176 | R-176 | CASO-005 aceptada | Se pasa a producción con una solicitud de cambio abierta; con la cotización desactualizada; sin modo de incorporación; sin ruta | Cada intento se rechaza; no se congela nada, no nace el cargo ni se crea ninguna unidad | — |
 | CA-177 | R-177 | Una orden con guarda, aparato de ortodoncia, implante y servicio | Pasa a producción; después, con un concepto sin ruta | Se crea una UP por trabajo; con el concepto sin ruta, el servidor dice cuál y no pasa ninguno | — |
-| CA-178 | R-178 | Un borrador, un presupuesto y un pedido | Se guardan; se envía el pedido dos veces con la misma clave; se acepta dos veces con la misma clave; se edita la orden aceptada cambiando una cantidad; se cancela | El borrador, el presupuesto y el pedido enviado no reservan; la aceptación emite la demanda una sola vez (DEC-CAP-38), con la receta del concepto de cada trabajo mientras Inventarios no acuerde el esquema nuevo (DEC-CAP-88); la versión nueva la vuelve a emitir; la cancelación libera las reservas pendientes | §14.13 |
+| CA-178 | R-178 | Un borrador, un presupuesto y un pedido | Se guardan; se envía el pedido dos veces con la misma clave; se acepta dos veces con la misma clave; se edita la orden aceptada cambiando una cantidad; se cancela | El borrador, el presupuesto y el pedido enviado no reservan; la aceptación emite la demanda una sola vez (DEC-CAP-38), con la receta del concepto de cada trabajo mientras Inventarios no acuerde el esquema nuevo (DEC-CAP-88); la versión nueva la vuelve a emitir; la cancelación libera las reservas pendientes; la ruta heredada `POST /orders` no emite `orden_enviada` al crear: la demanda nace al aprobar en el tablero o al aceptar en Captura (decisión 35 de cierre, David 2026-10-21) | §14.13 |
 | CA-179 | R-179 | La API y el esquema de la captura | Se buscan comandos o columnas que escriban un estado; se registra una cancelación | No hay ninguno; el estado se deriva y pasa a «Cancelada» por el registro de la cancelación | — |
 | CA-180 | R-180 | Los 70 casos llevados a su estado final | Se leen en el laboratorio y en el portal y se compara con la ayuda | 6 Por aceptar, 8 Aceptada, 16 En producción, 5 Terminada, 34 Entregada y 1 Cancelada; ninguna pantalla dice «Aprobada» ni «Pendiente»; el portal muestra «Devuelto · corrige y reenvía» y «Aceptado por el laboratorio»; la prueba falla si la ayuda nombra otro estado | AC-FLU-01 |
 | CA-181 | R-181 | Una orden entregada | Se inserta directo en la base una cancelación y una transición no declarada | El disparador rechaza las dos; cada transición válida deja su fila de historia en la misma transacción | — |
@@ -10059,11 +10103,11 @@ dice «la pantalla», también se prueba en la interfaz.
 | CA-183 | R-183 | CASO-049 con una prueba enviada; una orden con 1 de 2 trabajos entregado | Se leen | El estado no cambia; se muestran «Prueba enviada al dentista» y «Entregada en parte, 1 de 2» como indicadores | — |
 | CA-184 | R-184 | CASO-049 y CASO-050 en una orden «Por trabajos», solo la fija en producción | Se abre el detalle | Cada trabajo muestra su estado, su urgencia y su compromiso; el removible se ve aceptado y no queda oculto | AC-FLU-03 |
 | CA-185 | R-185 | CASO-001 entregada y CASO-037 cancelada | Cualquier actor edita, sube un archivo, agrega nota interna o prueba, cambia una fecha, exporta o escribe un mensaje; después lee, imprime, archiva, agrupa y repite | Todas las escrituras: 409 `ORDEN_CERRADA`. Leer, imprimir, archivar en la propia vista y agrupar: sí. Repetición: solo desde la entregada | AC-FLU-15; V-270 |
-| CA-186 | R-186 | Cada transición T01 a T21 y dos no listadas (Entregada → Cancelada; Terminada → Cancelada) | Se ejecutan | Cada una deja su evento y su efecto en dinero, producción e inventario de §9.5; la de la entregada da 409 `TRANSICION_INVALIDA` y la de la terminada 409 `ORDEN_TERMINADA` (V-348: una orden terminada no se cancela); la pantalla no ofrece ninguna | §9.5; V-012; V-348 |
-| CA-187 | R-187 | Una orden en cada estado de §9.6 | Cada actor lee sus acciones permitidas y ejecuta las demás | Las acciones permitidas coinciden con la tabla; lo no permitido responde 403 o 409 | §9.6 |
+| CA-186 | R-186 | Cada transición T01 a T21 y dos no listadas (Entregada → Cancelada; Terminada → Cancelada) | Se ejecutan | Cada una deja su evento y su efecto en dinero, producción e inventario de §9.5; la de la entregada da 409 `TRANSICION_INVALIDA` y la de la terminada 409 `ORDEN_TERMINADA` (V-348: una orden terminada no se cancela); la pantalla no ofrece ninguna; quien no tiene permiso recibe 403 antes que estos 409 (decisión 36 de cierre, David 2026-10-21) | §9.5; V-012; V-348 |
+| CA-187 | R-187 | Una orden en cada estado de §9.6 | Cada actor lee sus acciones permitidas (`allowed_actions` en cada orden) y ejecuta las demás | Las acciones permitidas coinciden con la tabla y la pantalla solo ofrece esas (decisión 37 de cierre, David 2026-10-21); sin permiso responde 403 «No autorizado» antes que cualquier 409 o 422, sin revelar el estado (decisión 36 de cierre, David 2026-10-21); con permiso y estado que no lo admite, 409 | §9.6 |
 | CA-188 | R-188 | Una orden en cada estado de §9.7 | Cada actor la lee | Ve lo que dice la tabla y nada más se oculta | §9.7 |
 | CA-189 | R-189 | CASO-007 urgente con su nota interna, y CASO-049 y CASO-050 en un caso | Se imprime la hoja de producción | Una hoja por trabajo en un solo documento, con orden y caso; nombres congelados, dientes, papeles, materiales, colores, instrucciones, fechas, elementos por su nombre y avisos con su motivo; «URGENTE» solo en el trabajo urgente; sin precios, % de urgencia ni notas internas; donde no hay dato, sin relleno. La impresión queda registrada con quién, cuándo, qué orden y qué salió, y se ve en la historia de la orden; abrir el detalle sin imprimir no deja registro (CLI-04) | §10.23 |
-| CA-190 | R-190 | Un presupuesto publicado | Lo imprimen el administrador y el personal de la clínica | Sale con la cotización guardada y «sin validez fiscal», sin datos fiscales; el del personal, con importes si la política de su clínica se lo deja ver (R-231); si no, el personal no lo ve ni lo imprime | — |
+| CA-190 | R-190 | Un presupuesto publicado | Lo imprimen el administrador y el personal de la clínica | Sale con la cotización guardada y «sin validez fiscal», sin datos fiscales; el del personal, con importes si la política de su clínica se lo deja ver (R-231); si no, el personal no lo ve ni lo imprime y el documento responde 403 (V-310; decisión 38 de cierre, David 2026-10-21) | — |
 
 ### 11.10 Cancelación, archivo, repetición, caso y duplicados (R-191 a R-212b)
 
@@ -10072,7 +10116,7 @@ dice «la pantalla», también se prueba en la interfaz.
 | CA-191 | R-191 | CASO-049 aceptada, en un caso; `motivos_cancelacion` vacío y luego configurado | Se cancela sin catálogo; sin motivo; con motivo | Sin catálogo: 409 `CONFIGURACION_PENDIENTE`; sin motivo: `MOTIVO_REQUERIDO`; con motivo: la confirmación dice qué trabajos se cancelan, qué pasa con material, pruebas y dinero, y que CASO-050 no cambia, sin decir «no se puede deshacer»; nada se borra y queda una fila en `order_state_changes` | AC-FLU-13; V-264 |
 | CA-192 | R-192 | Órdenes en cada estado de la tabla de R-192, entre ellas CASO-052 terminada, con una solicitud de cancelación que la clínica envió cuando estaba en producción | La clínica y el laboratorio intentan cancelar | La clínica retira su pedido por aceptar con motivo y solicita la cancelación de una aceptada o en producción; el laboratorio cancela la aceptada y la que está en producción con motivo y aviso y, si viene de una solicitud, queda «a petición de la clínica». En CASO-052 terminada, el laboratorio intenta cancelarla, la clínica intenta solicitar su cancelación, el laboratorio intenta aplicar la solicitud de cancelación que quedó abierta y cancelar uno de sus trabajos: todos dan 409 `ORDEN_TERMINADA` (V-348), la orden sigue terminada y la solicitud abierta solo se puede rechazar con motivo; en una entregada nadie cancela: 409 `TRANSICION_INVALIDA`. Antes de producción, el laboratorio retira un trabajo con motivo y la aceptación se actualiza; un trabajo suelto se cancela si la orden conserva otro vigente; el único trabajo vigente no se cancela suelto (409 `TRANSICION_INVALIDA`) (DEC-CAP-37). El laboratorio deshace el retiro de un trabajo con motivo: el trabajo vuelve a estar vigente y el retiro sigue en la historia (DEC-CAP-74) | V-265; V-348 |
 | CA-193 | R-193 | CASO-049 aceptada con una prueba enviada y material reservado | Se cancela | Sin importe ni saldo; reservas pendientes canceladas; prueba cerrada con evento; orden cerrada; aviso a la otra parte con el motivo | AC-FLU-13 |
-| CA-194 | R-194 | CASO-037 (1,300, sin pagos) y otra orden cancelada con un pago aplicado | Se leen finanzas, cartera e indicadores; se descancela CASO-037 | CASO-037 no suma importe ni saldo y su desglose de 1,300 sigue en la historia; la del pago avisa a cobranza sin tocar el dinero; al descancelar vuelve su última cotización | S-23; AC-FLU-02; §14.13 |
+| CA-194 | R-194 | CASO-037 (1,300, sin pagos) y otra orden cancelada con un pago aplicado | Se leen finanzas, cartera e indicadores; se descancela CASO-037 | CASO-037 no suma importe ni saldo y su desglose de 1,300 sigue en la historia; la del pago avisa a cobranza sin tocar el dinero; al descancelar vuelve su última cotización y `amount_source` vuelve a su origen, con el pago aplicado como estaba (decisión 39 de cierre, David 2026-10-21) | S-23; AC-FLU-02; §14.13 |
 | CA-195 | R-195 | Una orden con un trabajo ya en una UP | La clínica intenta cancelarla; el laboratorio la cancela con motivo, a petición de la clínica | La clínica recibe 409 `TRANSICION_INVALIDA` y solo puede solicitar la cancelación; al cancelar el laboratorio, la UP se cierra con un evento propio, sin marcarse entregada, se liberan sus reservas pendientes, el material entregado queda por resolver con INV-10, la clínica recibe el aviso con el motivo, y la cancelación queda en la bitácora de la orden y de la UP (DEC-CAP-37) | V-265 |
 | CA-196 | R-196 | CASO-002 capturada otra vez por error | Se cancela con motivo «duplicada» sin original; con una original de otro cliente; con CASO-002 | Las dos primeras se rechazan; la tercera guarda el vínculo, visible en las dos órdenes | AC-FLU-13 |
 | CA-197 | R-197 | CASO-037 cancelada; una orden aceptada en producción; CASO-052 terminada | Descancela un usuario sin `ordenes.administrar`; el administrador con motivo; un usuario de otro rol al que el administrador dio `ordenes.administrar`, con motivo; se reabre la que está en producción; se corrige la terminada | 403; vuelve al estado anterior derivado, también con el rol designado (DEC-CAP-101); 409 `TRANSICION_INVALIDA` (restricción aprobada por David, DEC-CAP-71); 409 `ORDEN_TERMINADA` | AC-FLU-14; V-266 a V-268 |
@@ -10082,8 +10126,8 @@ dice «la pantalla», también se prueba en la interfaz.
 | CA-201 | R-201 | Un pedido de la clínica por aceptar; un pedido de un dentista independiente por aceptar | El usuario de la clínica lo archiva; el dentista independiente archiva el suyo; el laboratorio lo acepta; la clínica archiva la aceptada; restaura la que archivó | Se archiva; el del dentista independiente sale solo de su vista y el laboratorio lo sigue viendo en «Por aceptar» (DEC-CAP-69); después, 409 `PEDIDO_ACEPTADO`; restaurar siempre se permite. Un pedido que la clínica retiró antes de la aceptación (cancelado, T14) sí se archiva desde el portal | AC-FLU-16; V-269 |
 | CA-202 | R-202 | CASO-004 entregada; `motivos_repeticion` vacío y después configurado | La clínica pide una repetición; un usuario del laboratorio sin la autoridad de captura del cliente de la original la intenta; el laboratorio la crea sin catálogo; con catálogo | Clínica: 403. Usuario sin la autoridad de captura del cliente: 403 (DEC-CAP-101). Sin catálogo: 409 `CONFIGURACION_PENDIENTE`. Con catálogo: orden nueva con su folio, mismo cliente y paciente, ligada a la original y a su trabajo; la original no cambia y no hay bloqueo por duplicado | AC-FLU-17; V-280 a V-284 |
 | CA-203 | R-203 | La repetición de CASO-004 (1,100) con motivos de ejemplo | Se cotiza con «sin cargo», «cobro completo» y «descuento 50 %»; con un motivo sin trato; con «cobro completo» después de que la corona sube a 450 | 0 explicado por línea, 1,100 y 550, cada línea con «Repetición de #V-0004 · motivo · trato»; sin trato, 409 `CONFIGURACION_PENDIENTE`; con la corona en 450, «cobro completo» da 1,150: toma el precio vigente, no el congelado de la original (DEC-CAP-89) | S-20 a S-22 |
-| CA-204 | R-204 | CASO-004 entregada, con archivos y un enlace de escaneo | Se crea la repetición de una de sus líneas y se cambia el dentista por otro del mismo cliente y por uno de otro cliente | Propone, editables, paciente, dentista, el trabajo y la línea elegidos con odontograma y materiales, elementos enviados y pruebas; los archivos y el enlace se ven por referencia, sin copiarse; marca lo que difiere; la fecha deseada es nueva y el compromiso se propone desde la llegada del trabajo físico; el dentista del mismo cliente se acepta y el de otro cliente se rechaza | V-043 |
-| CA-205 | R-205 | Un retrabajo en la UP de CASO-039, una repetición de CASO-004 entregada y CASO-037 cancelada | Se registran y se cuentan en Calidad; se intenta repetir CASO-039 antes de entregar y repetir CASO-037 | El retrabajo no crea orden; la repetición sí y nunca se bloquea como duplicado de su original; Calidad cuenta los dos por separado con los mismos nombres. Repetir CASO-039 antes de entregar da 409 `TRANSICION_INVALIDA` (es retrabajo); CASO-037 no se repite | V-351; V-352 |
+| CA-204 | R-204 | CASO-004 entregada, con archivos y un enlace de escaneo | Se crea la repetición de una de sus líneas y se cambia el dentista por otro del mismo cliente y por uno de otro cliente | Propone, editables, paciente, dentista, el trabajo y la línea elegidos con odontograma y materiales, elementos enviados y pruebas; los archivos y el enlace se ven por referencia, sin copiarse; marca lo que difiere; la fecha deseada es nueva y el compromiso se propone desde la llegada del trabajo físico; el dentista del mismo cliente se acepta y el de otro cliente se rechaza con 422 `DENTISTA_NO_VINCULADO` (V-043), no con `CLIENTE_DISTINTO` (decisión 40 de cierre, David 2026-10-21); lo que difiere lleva «Difiere de la original» y la referencia a la original va junto al folio (decisiones 41 y 42) | V-043 |
+| CA-205 | R-205 | Un retrabajo en la UP de CASO-039, una repetición de CASO-004 entregada y CASO-037 cancelada | Se registran y se cuentan en Calidad; se intenta repetir CASO-039 antes de entregar y repetir CASO-037 | El retrabajo no crea orden; la repetición sí y nunca se bloquea como duplicado de su original; Calidad cuenta los dos por separado con los mismos nombres; las repeticiones, en Calidad › Retrabajos, por mes y por motivo, sin pesar el trato de cobro (decisión 43 de cierre, David 2026-10-21); si la clínica pide cancelar una orden de un caso, el portal también muestra V-287 (decisión 44). Repetir CASO-039 antes de entregar da 409 `TRANSICION_INVALIDA` (es retrabajo); CASO-037 no se repite | V-351; V-352 |
 | CA-206 | R-206 | CASO-004 entregada; después de la entrega, Calidad registra una no conformidad ligada a su trabajo | Se crea su repetición | Calidad acepta la no conformidad aunque la UP ya se entregó: queda ligada al trabajo original y no a una UP activa; la repetición guarda su motivo y esa no conformidad (DEC-CAP-54) | — |
 | CA-207 | R-207 | CASO-049 y CASO-050 (mismo paciente, entrada 2026-09-19) | Se capturan como una orden con dos trabajos | Un solo comando crea, envía y acepta; cada trabajo tiene su urgencia, compromiso, desglose, pruebas, UP y su fecha deseada, que parte de la de la orden (R-237; DEC-CAP-95) [I]; la aceptación responde a la fecha deseada de cada trabajo (R-170); cliente, dentista, paciente, la fecha deseada de la orden, elementos y enlaces están una vez | AC-FLU-03 |
 | CA-208 | R-208 | CASO-049 y CASO-050 como dos órdenes | Se agrupan en el caso GRUPO-1; se agrega una orden de otro paciente y otra de otro cliente; se quita una sin motivo; se agrupa una entregada | Caso con las dos y su suma de 4,900 solo para quien ve importes; `PACIENTE_DISTINTO`; `CLIENTE_DISTINTO`; sin motivo se rechaza; la entregada se agrupa; ninguna orden cambia ni está en dos casos | AC-FLU-03; §7.9; V-285; V-286 |
@@ -10091,7 +10135,7 @@ dice «la pantalla», también se prueba en la interfaz.
 | CA-210 | R-210 | Un duplicado de CASO-001 | Lo intenta el laboratorio; un usuario del portal que ve la original; uno que no la ve | El laboratorio ve folio, fecha, estado, quién capturó, canal y trabajos; el portal con acceso ve lo mismo sin importes si no ve dinero; sin acceso, solo que ya existe una orden igual. En la original queda `duplicado_bloqueado`, que solo ve el laboratorio | V-220 a V-222 |
 | CA-211 | R-211 | CASO-037 cancelada, un borrador, un presupuesto y una orden enviada que quien la envió archivó en su vista, todos del mismo paciente | Se envía otra orden igual a cada uno; se envía sin ventana configurada | Contra la cancelada y el borrador no bloquea; contra el presupuesto y la archivada sí (DEC-CAP-52 b); sin ventana, 409 `CONFIGURACION_PENDIENTE` | AC-FLU-05; AC-FLU-21; V-223 |
 | CA-212 | R-212 | Un pedido enviado | Se reenvía con la misma clave | Devuelve la misma orden, sin aviso de duplicado | AC-FLU-06 |
-| CA-212b | R-212b | CASO-001 entregada, con archivos y una cotización guardada | Se usa «Duplicar orden» desde el laboratorio y desde el portal del mismo cliente; se intenta guardar sin cambios dentro de la ventana; se cambia el paciente y se guarda | La captura nueva trae paciente, dentista, trabajos, estado de la boca e instrucciones, editables, sin archivos, enlaces, cotización, descuentos, fechas, elementos enviados, pruebas ni vínculo; sin cambios: aviso V-224 y 409 `DUPLICADO`; con otro paciente: orden nueva con su folio y precio del catálogo vigente | V-224 |
+| CA-212b | R-212b | CASO-001 entregada, con archivos y una cotización guardada | Se usa «Duplicar orden» desde el laboratorio y desde el portal del mismo cliente; se intenta guardar sin cambios dentro de la ventana; se cambia el paciente y se guarda | La captura nueva trae paciente, dentista, trabajos, estado de la boca e instrucciones, editables, sin archivos, enlaces, cotización, descuentos, fechas, elementos enviados, pruebas ni vínculo; sin cambios: aviso V-224 y 409 `DUPLICADO`, también al guardar la copia como borrador (decisión 47 de cierre, David 2026-10-21); con otro paciente: orden nueva con su folio y precio del catálogo vigente | V-224 |
 
 ### 11.11 Bitácora y chat de la orden (R-213 a R-216; R-238 a R-240)
 
@@ -10099,7 +10143,7 @@ dice «la pantalla», también se prueba en la interfaz.
 |---|---|---|---|---|---|
 | CA-213 | R-213 | Versiones, cotizaciones, eventos, cambios de estado, cambios de fecha y marcas de archivo | Se intenta UPDATE y DELETE en la base; se edita una orden con la revisión vigente y con una vieja | El disparador rechaza el UPDATE y el DELETE; la revisión sube exactamente 1; la vieja da 409 `REVISION_CAMBIO` | V-008 |
 | CA-214 | R-214 | Un comando de edición | Se fuerza un fallo al escribir la auditoría | El comando falla y no cambia nada; ningún aviso sale; con éxito, evento y auditoría quedan en la misma transacción y el aviso sale después | — |
-| CA-215 | R-215 | CASO-049 con envío, edición, devolución, aceptación, cotización guardada, nota interna, exportación y un duplicado bloqueado; eventos viejos `orden_enviada` | La clínica (personal y administrador) y el laboratorio abren «Historia» | El laboratorio ve todo con antes y después, quién, cuándo y por qué. La clínica ve envío, edición con diferencias, devolución, aceptación con fechas; no ve nota, exportación ni duplicado; el personal no ve la cotización. Lo que ve cada uno es la columna «La clínica lo ve» de §9.8 (DEC-CAP-70). Los eventos viejos se muestran con su título. Archivar no aparece | §9.8 |
+| CA-215 | R-215 | CASO-049 con envío, edición, devolución, aceptación, cotización guardada, nota interna, exportación y un duplicado bloqueado; eventos viejos `orden_enviada` | La clínica (personal y administrador) y el laboratorio abren «Historia» | El laboratorio ve todo con antes y después, quién, cuándo y por qué. La clínica ve envío, edición con diferencias, devolución, aceptación con fechas; no ve nota, exportación ni duplicado; el personal no ve la cotización ni el descuento ni el ajuste (decisiones 19 y 45 de cierre); de los borradores, la clínica ve solo los de sus propios borradores (decisión 46). Lo que ve cada uno es la columna «La clínica lo ve» de §9.8 (DEC-CAP-70). Los eventos viejos se muestran con su título. Archivar no aparece | §9.8 |
 | CA-216 | R-216 | Un pedido aceptado por API, sin pantalla, con dos trabajos | Se acepta | Sale un solo aviso, que lista los dos trabajos, al portal según contexto; el laboratorio puede desactivar ese aviso en sus reglas; no se envía correo ni WhatsApp | AC-FLU-22; §9.9 |
 | CA-238 | R-238 | Un pedido de clínica enviado, con su dentista, un personal y el administrador; un borrador; una orden entregada; un usuario de otra clínica | El dentista, el personal, el administrador y un usuario del laboratorio escriben en el chat del pedido; se intenta escribir en el borrador y en la entregada; el usuario de otra clínica lo intenta | Los cuatro escriben en el mismo hilo y todos ven los mensajes de todos; en el borrador, 409 `TRANSICION_INVALIDA`; en la entregada, 409 `ORDEN_CERRADA` y el hilo se sigue leyendo; el de otra clínica, 403, sin que la respuesta diga si la orden existe (R-12); ningún mensaje sale por correo ni WhatsApp | V-343; V-344; V-270 |
 | CA-239 | R-239 | Una orden aceptada | Se envía un mensaje de 2,000 caracteres, uno de 2,001 y uno de solo espacios; se reenvía el primero con la misma clave; se intenta UPDATE y DELETE en la base; se cambia el nombre del autor | El de 2,000 se guarda con el autor, el lado y la hora que pone el servidor; el de 2,001, 400 › `TEXTO_DEMASIADO_LARGO`, sin recortarlo; el vacío, `CAMPO_OBLIGATORIO`; el reenvío deja un solo mensaje; la base rechaza UPDATE y DELETE; el mensaje conserva el nombre que tenía el autor al escribir | V-341; V-342; V-345 |
@@ -10114,7 +10158,7 @@ dice «la pantalla», también se prueba en la interfaz.
 | CA-219 | R-219 | Un Normal como póntico; las posiciones 1 a 7 marcadas en removible | Se envía sin el motivo; con el motivo; se ignora la sugerencia | Sin motivo: 422 `AVISO_SIN_MOTIVO` con la lista; con él, se guarda y la respuesta trae los avisos vigentes; la sugerencia de «total» no cambia ningún dato | V-107; V-158 |
 | CA-220 | R-220 | Los siete campos de DP25 que siguen vigentes (el folio externo se retiró, DEC-CAP-81), la descripción y los datos clínicos de texto de un trabajo y las observaciones al devolver | Se teclea y se pega el máximo y el máximo + 1 en cada uno; se envía directo a la API y se inserta en la base | En pantalla, contador «actual / máximo» sin cortar lo pegado; el máximo se guarda; el máximo + 1 da 400 › `TEXTO_DEMASIADO_LARGO` con campo y límite, y la base lo rechaza con su CHECK; un motivo de 501 se rechaza | A-18; V-030 a V-035; V-037; V-038; V-354; V-355 |
 | CA-221 | R-221 | El paciente | Se envían «   » y «  Ana  López  » | El primero cuenta como vacío (`CAMPO_OBLIGATORIO`); el segundo se guarda «Ana  López» | V-045 |
-| CA-222 | R-222 | Un aparato, un % de descuento y un monto de descuento | Se envían 1.5 aparatos, 30.12345 % y 10.005 | Los tres se rechazan, sin redondear; ningún dinero viaja como número flotante; sin tope configurado, solo se valida el formato (R-248) | V-084; V-085; V-181 |
+| CA-222 | R-222 | Un aparato, un % de descuento y un monto de descuento | Se envían 1.5 aparatos, 30.12345 % y 10.005 | Los tres se rechazan, sin redondear; 450, 450.5 y 450.50 se aceptan (decisión 28 de cierre); ningún dinero viaja como número flotante; sin tope configurado, solo se valida el formato (R-248) | V-084; V-085; V-181 |
 | CA-248 | R-248 | Un laboratorio con tope de 50 «(ejemplo)» para la cantidad por línea; otro sin tope | Se teclean 50 y 51 aparatos en un trabajo de ortodoncia, en la pantalla y directo por la API; en el laboratorio sin tope, 120 | 50 se guarda; 51 se rechaza con «La cantidad máxima es 50.», sin recortar ni redondear, igual en pantalla y servidor; sin tope, 120 se guarda | V-353; V-181 |
 | CA-223 | R-223 | Un usuario del portal sin acceso a la original; un pedido del portal sin ventana de duplicados | Se envían | El mensaje del portal no revela folio, dentistas, otros clientes ni el nombre del ámbito; el del laboratorio sí lo nombra | V-007; V-222 |
 | CA-224 | R-224 | Las pantallas de Removible, Fija y la revisión | Se buscan campos editables de extensión, piezas, cantidades por gancho o por pieza, papel inicial, orden de boca, propuesta de fecha y recargo | Se muestran con su origen y no se pueden teclear; se cambian sus entradas | V-163 |
@@ -11117,9 +11161,9 @@ un archivo compartido, descríbelo en tu informe (archivo, cambio y motivo) en l
   (`src/oidc.js:4` — `secure:false`) y dura 4, 8 o 24 horas según `accesos.politica` (`src/oidc.js:65`); el contexto se resuelve
   en el servidor (`src/customer-access.js:5-29`). Crear la cuenta en Keycloak es un paso manual del propietario
   (`migrations/020_administracion_accesos.sql:10-11`; E-11). [O]
-- **Pedir a:** Configuración → Usuarios y accesos; infraestructura, fuera del entorno local: segundo factor para quien ve
-  dinero en el portal (administrador de la clínica y dentista independiente) y procedimiento documentado de alta manual en
-  Keycloak (DEC-CAP-39), hasta conectar la captura con TRV-04, ya creada (cuentas en Keycloak; §14.0).
+- **Pedir a:** Configuración → Usuarios y accesos; infraestructura, fuera del entorno local: procedimiento documentado de
+  alta manual en Keycloak (DEC-CAP-39), hasta conectar la captura con TRV-04, ya creada (cuentas en Keycloak; §14.0). Sin
+  segundo factor (decisión de David, 2026-10-21).
 
 **Roles del portal y quién envía pedidos** · regla R-25
 
@@ -11300,7 +11344,7 @@ La función y su registro están en §4.15 (R-150 y R-157). Aquí va lo que nece
 | Destajo | Urgencia por trabajo; otro nombre para la visita repetida | R-131 |
 | Calidad | Vocabulario; no conformidad posterior a la entrega, ligada al trabajo original (DEC-CAP-54) | R-205 y R-206 |
 | Núcleo (Archivos) | 60 MiB en STL, PLY y DICOM; limpieza de metadatos de las fotos; prueba de foto; portal; orden cerrada; restaurar; reclasificar la visibilidad con motivo en `attachment_visibility_changes` (CLI-03); registrar las descargas (CLI-04); tope bajo bloqueo | R-145 a R-148 y R-189 |
-| Usuarios y accesos; infraestructura | Acceso externo; contexto de personal de clínica con restricción opcional; alta de cuentas por el laboratorio; segundo factor para quien ve dinero; contexto de recepción para todos los clientes activos (A8); permiso `ordenes.exportar_pacientes` (A11) | R-17, R-25, R-27, R-28 y R-34 |
+| Usuarios y accesos; infraestructura | Acceso externo; contexto de personal de clínica con restricción opcional; alta de cuentas por el laboratorio; sin segundo factor (2026-10-21); contexto de recepción para todos los clientes activos (A8); permiso `ordenes.exportar_pacientes` (A11) | R-17, R-25, R-27, R-28 y R-34 |
 | Núcleo (Avisos) | Audiencia por cliente o contexto; aviso de mensaje del chat, sin el texto | R-216 y R-240 |
 | Inventarios | Demanda al aceptar el pedido (DEC-CAP-38); esquema nuevo del evento para sumar la receta del concepto de material de las líneas (DEC-CAP-88); liberar al cancelar | R-178 |
 | Logística | Recolección como llegada física; entrega en la sucursal | R-123 |
@@ -11317,7 +11361,7 @@ La función y su registro están en §4.15 (R-150 y R-157). Aquí va lo que nece
 | Archivo STL sintético de 45 MiB | Se acepta; uno de más de 60 MiB (62,914,560 bytes) se rechaza con el límite (DEC-CAP-61) | R-145 |
 | Foto JPEG con Orientation=6 | Se ve derecha en visor, miniatura, impresión y descarga, y se guarda sin metadatos (DEC-CAP-43) | R-146 |
 | Usuario de personal de clínica | Envía un pedido; ninguna respuesta lleva importes | R-20 y R-25 |
-| Administrador de clínica | Ve importe, pagos y saldo por orden, agrupados por dentista | R-20 |
+| Administrador de clínica | Ve importe, pagos y saldo por orden, agrupados por el dentista solicitante con un subtotal por dentista (decisión de David, 2026-10-21) | R-20 |
 | Dentista de clínica | No recibe campos comerciales (prueba R04 de hoy) | R-20 |
 | Orden cerrada | Subir o retirar un archivo responde 409 | R-148 |
 | Presupuesto, borrador o pedido sin aceptar | No reserva material; la demanda nace al aceptar (DEC-CAP-38) | R-178 |
@@ -11820,7 +11864,8 @@ requisito, no como pregunta»). No llevan ficha propia: las fichas aprobadas las
   puede pedir; el personal ve las órdenes de los dentistas por los que puede pedir (sin asignación, toda la clínica); alta manual documentada
   en Keycloak mientras TRV-04 siga abierta (hoy ya está creada en su módulo y se conecta al construir el módulo de
   Órdenes, §14.0); segundo factor para el administrador de la clínica y el dentista independiente,
-  que ven dinero. Delegar el alta al administrador de la clínica, después.
+  que ven dinero. Delegar el alta al administrador de la clínica, después. *(2026-10-21: David retiró el segundo factor
+  para todos; ver R-17.)*
 - **Alternativa:** que el administrador de la clínica invite a su personal desde el portal.
 - **Cambio:** Código + migración; configuración del proveedor de identidad.
 - **Relación:** R-17, R-25 y R-28; §3.6 (A1, A2 y A9); TRV-04 (ya creada en su módulo: se investiga al construir el
@@ -11887,7 +11932,7 @@ decide el dueño de cada una. La regla que toca cada una dice qué hace la captu
 
 | Dónde | Ficha abierta | Qué queda abierto | Dónde la toca la SPEC |
 |---|---|---|---|
-| Registro del ERP | E-11 | Crear la cuenta en Keycloak es un paso manual del propietario; mientras tanto, alta manual documentada y segundo factor para quien ve dinero (DEC-CAP-39) | R-17 |
+| Registro del ERP | E-11 | Crear la cuenta en Keycloak es un paso manual del propietario; mientras tanto, alta manual documentada (DEC-CAP-39); sin segundo factor desde la decisión de David del 2026-10-21 | R-17 |
 | Registro del ERP | TRV-05, en la retención y la disociación | Pendientes de criterio legal, sin plazo (Decisión de David, 2026-10-05); lo demás de TRV-05 y CLI-05 quedó decidido | R-34 |
 | Registro del ERP | FIN-04 | Reembolso o saldo a favor de una orden cancelada con pagos | R-194 |
 | Producción | RUT-06 | Catálogo real de rutas | §14.3 |
@@ -12245,7 +12290,7 @@ Tipo de cambio: Configuración (y código mínimo para que exista el ámbito).
 | DEC-CAP-61 [O] | 60 MB: ¿MB o MiB? ¿Qué extensiones son «de escaneo»? ¿El laboratorio puede fijar un límite menor? | Todo el sistema mide en MiB (`src/ajustes/base.js:91`; `production-board-v2/apps/web/src/components/configuracion/estructura.js:873`); STL, PLY y DICOM comparten hoy el límite de 30 MiB (`src/semillas/010_base_erp.js:164`) | Rechazo de escaneos de entre 57.2 y 60 MiB si se lee como MB | **Aprobada por David (2026-10-05).** 60 MiB (62,914,560 bytes), que cubre cualquier archivo que un sistema operativo muestre como «60 MB»; aplica a STL, PLY y DICOM; el laboratorio puede fijar menos en `archivos.politica` | Código + migración | R-145 |
 | DEC-CAP-62 [O] | DP1: ¿qué precisión tiene el % de urgencia? | El servidor ya tiene un formato de porcentaje con hasta 4 decimales (`src/comun.js:104`); en LABDEN el % se recorta distinto en cada pieza (H-161) | Recargo | **Decisión de David (2026-10-05):** «Aceptar hasta 2 decimales.». Lectura aplicada: [O] El % de urgencia admite de 0 a 100 con hasta 2 decimales, igual en el servidor y en la pantalla; uno con más decimales o fuera de rango se rechaza con mensaje y nunca se recorta. Recomendación original: Usar ese formato en el servidor y en la pantalla, sin recortes | Código | DEC-CAP-04, DEC-CAP-05 |
 | DEC-CAP-63 [O] | ¿Cómo se marca un sitio de implante planeado para una guía quirúrgica (Servicios)? | La investigación de DP24 no lo revisó; propone un papel «sitio planeado» admitido en Ausente (`mercado/dp24-estados-diente-decision.md` §7) | Servicios digitales | **Aprobada por David (2026-10-05).** Agregar el papel «sitio planeado», solo en Ausente, para conceptos de Servicios que lo declaren | Código | R-63 y R-250; DEC-CAP-24, DEC-CAP-28 |
-| DEC-CAP-64 [O] | ¿Con qué criterio avisa el catálogo de un nombre de concepto «parecido»? | H-122 deja el criterio como decisión pendiente; en LABDEN hay 12 pares casi iguales en 5 laboratorios (PV-01) | Catálogo limpio | **Aprobada por David (2026-10-05).** Avisar del nombre igual normalizado (RL-335) y de una distancia de edición pequeña dentro del mismo tipo, sin impedir guardar; el umbral, configurable | Código | R-62 |
+| DEC-CAP-64 [O] | ¿Con qué criterio avisa el catálogo de un nombre de concepto «parecido»? | H-122 deja el criterio como decisión pendiente; en LABDEN hay 12 pares casi iguales en 5 laboratorios (PV-01) | Catálogo limpio | **Aprobada por David (2026-10-05).** Avisar del nombre igual normalizado (RL-335) y de un nombre parecido dentro del mismo tipo, sin impedir guardar. **Precisada por David (2026-10-21):** parecido = uno contiene al otro, sin contar acentos ni mayúsculas; sin umbral configurable | Código | R-62 |
 
 #### 15.3.5 Material [M]: preguntas que traían los demás borradores
 
@@ -12579,7 +12624,7 @@ dice de qué pendientes viene (correspondencia completa en §15.6).
 | DEC-CAP-99 [O] | Una fecha compromiso anterior a la recepción, ¿se bloquea? ¿Cómo se captura CASO-064 en las pruebas? | CASO-064 tiene compromiso anterior a la entrada y LABDEN lo acepta (RL-207) | Pruebas con los casos | **Aprobada por David (2026-10-05).** Bloquear (V-055); en las pruebas, CASO-064 espera el bloqueo (A-14) | Código | R-127 | P-VAL-11 |
 | DEC-CAP-100 [O] | Las capturas del laboratorio, ¿pasan por aceptación o nacen aceptadas? | Todo nace en revisión en LABDEN (H-113) | Bandeja | **Decisión de David (2026-10-05):** «El estado de una orden creada por cualquier canal de la clínica o del dentista independiente es «En revisión». El único que puede pasar una orden de «En revisión» a «Aceptada» es el laboratorio. Y el único que puede pasar de capturar la orden a «Aceptada» inmediatamente después de salvar es el laboratorio, por medio de quien está autorizado a capturar. Es el laboratorio quien tiene la prerrogativa en todo momento de que la orden pase de «En revisión» a «Aceptada». Aun los dentistas cometen errores al capturar y su único filtro es el laboratorio.». Lectura aplicada: [O] Toda orden que crea la clínica o el dentista independiente, por cualquier canal, nace «Por aceptar»; solo el laboratorio la pasa a «Aceptada»; nadie del portal acepta. [O] Solo el laboratorio puede registrar y aceptar en el mismo paso, por medio de quien está autorizado a capturar. [I] Se conservan las cuatro maneras de guardar de R-160; «Registrar y aceptar» la tiene el personal del laboratorio autorizado a capturar, según los roles que fija el laboratorio. Recomendación original: las cuatro maneras de R-160: «Registrar orden» espera en la bandeja; «Registrar y aceptar», con `ordenes.revisar` | Código | R-160 | P-VAL-14 |
 | DEC-CAP-102 [O] | ¿El personal de la clínica marca la urgencia en nombre del dentista? | El dentista no marca urgencia en Inovatech | Recargo | **Aprobada por David (2026-10-05).** Sí, y queda registrado quién. Desde el 2026-10-19 (Decisión de David) solo si el laboratorio habilitó la urgencia para ese cliente (R-129) | Código | R-129 | P-VAL-17 |
-| DEC-CAP-103 [O] | ¿Cada conector mayor del removible declara su arcada? | No hay conectores en el catálogo (H-14, RL-105) | Avisos del removible | **Aprobada por David (2026-10-05).** Sí (R-79); mientras tanto no se filtra por arcada | Código | R-79 | P-VAL-24 |
+| DEC-CAP-103 [O] | ¿Cada conector mayor del removible declara su arcada? | No hay conectores en el catálogo (H-14, RL-105) | Avisos del removible | **Aprobada por David (2026-10-05).** Sí (R-79); mientras tanto no se filtra por arcada. **Precisada por David (2026-10-21, decisión 10 de cierre):** catálogo de conectores mayores por arcada, que da de alta el laboratorio, sin valores de fábrica; no obligatorio hasta ORD-01 | Código | R-79 | P-VAL-24 |
 | DEC-CAP-104 [O] | ¿Cada concepto declara los materiales que admite? | CASO-031 y CASO-044: incrustación metálica con cerómero | Validación | **Aprobada por David (2026-10-05).** Mientras tanto, solo se exige material activo de su tipo | Código | R-66 | P-VAL-25 |
 | DEC-CAP-105 [O] | ¿Qué datos pide un servicio sobre un trabajo existente? | No existe | Servicios | **Aprobada por David (2026-10-05).** La orden y el trabajo originales, si los hizo el laboratorio, o una descripción (R-89); V-184 pide la descripción | Código | R-89 | P-VAL-28 |
 | DEC-CAP-107 [O] | ¿El plan de pruebas puede marcar que una prueba espera a la anterior? | Las secciones de la SPEC difieren: sin orden impuesto (R-138 y R-139) o con la marca «espera a la anterior» (propuesta de R-138, V-232) | Pruebas | **Aprobada por David (2026-10-05).** Las dos cumplen DP27; mientras tanto, sin espera obligatoria | Código | R-138 | Diferencia entre borradores |

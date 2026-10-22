@@ -41,4 +41,24 @@ test('V-078: un tipo sin conceptos activos responde 409 CONFIGURACION_PENDIENTE 
  assert.equal(r.body.message,`El laboratorio no tiene conceptos activos de ${nombre}. Quien administra el catálogo puede darlos de alta en Configuración › Catálogo.`);
  assert.equal(await ordenes(),antes);
 });
-// Bloqueo del cambio de tipo después de enviar: sin código ni texto en la SPEC (R-61 solo lo enuncia); el servidor hoy responde 200. Pendiente de decisión.
+// V-359 (R-61, decisión de David 2026-10-21): después de enviar, el tipo de un trabajo conservado no cambia.
+test('V-359: en una orden enviada, cambiar el concepto de un trabajo a otro tipo da 422 TIPO_NO_EDITABLE y no crea versión',async()=>{
+ const unidad=[{role:'unidad',admits_normal:true,admits_ausente:false,admits_implante:false}],base={material_mode:'no_aplica',restoration_kind:'definitiva',charge_unit:'pieza',roles:unidad};
+ const corona=await conceptoSonda(env,definicionSonda({...base,category:'fija',display_name:'Corona V359 SINTÉTICA'}),{prices:{unico:'400.00'}});
+ const implante=await conceptoSonda(env,definicionSonda({...base,category:'implante',display_name:'Implante V359 SINTÉTICO'}),{prices:{unico:'1200.00'}});
+ const sent=await env.post('/api/v1/configuracion/catalogos/elementos_enviados',{code:'v359-modelo',label:'Modelo V359 SINTÉTICO',description:null,attributes:{tipos_trabajo:['fija','implante'],avisar_si_falta_en:[]}});
+ assert.equal(sent.status,201,JSON.stringify(sent.body));
+ const linea=lineaSonda(corona,{teeth:[{tooth:11,role:'unidad'}]}),trabajo={...trabajoSonda(corona,linea),selected_type:'fija'};
+ const body=cuerpoSonda(env,[trabajo],{items:[{kind:'catalogo',item_code:'v359-modelo'}]});
+ const created=await env.post('/api/v1/captura/ordenes',body);assert.equal(created.status,201,JSON.stringify(created.body));
+ const id=created.body.order_id,work=created.body.works[0].work_id;
+ let dto=await env.dto(id);
+ const enviado=await env.post(`/api/v1/captura/ordenes/${id}/enviar`,{context_id:env.context,expected_revision:dto.revision});assert.equal(enviado.status,200,JSON.stringify(enviado.body));
+ dto=await env.dto(id);
+ const trabImp={...trabajoSonda(implante,lineaSonda(implante,{teeth:[{tooth:11,role:'unidad'}]})),client_work_key:trabajo.client_work_key,work_id:work,selected_type:'implante'};
+ const r=await env.post(`/api/v1/captura/ordenes/${id}/edicion`,{edit:{...body,expected_revision:dto.revision,reason:'Cambio de tipo V359 SINTÉTICO',works:[trabImp]},expected_admin_revision:dto.admin_revision,reenviar:false,quote_reference:null});
+ assert.equal(r.status,422,JSON.stringify(r.body));assert.equal(r.body.code,'TIPO_NO_EDITABLE');
+ assert.equal(r.body.message,'Después de enviar, el tipo de un trabajo no cambia: retire el trabajo y agregue otro.');
+ const w=(await owner.query('SELECT work_revision::text r FROM works WHERE laboratory_id=$1 AND id=$2',[config.labId,work])).rows[0];assert.equal(w.r,'1');
+ const despues=await env.dto(id);assert.equal(despues.revision,dto.revision);assert.equal(despues.works[0].selected_type,'fija');
+});

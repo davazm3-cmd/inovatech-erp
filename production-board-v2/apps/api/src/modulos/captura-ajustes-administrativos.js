@@ -42,7 +42,7 @@ async function metadata(c,config,auth,id,contextId){
  const works=(await c.query(`SELECT wa.work_id,wa.committed_due_date::text FROM work_admin wa JOIN works w ON(w.laboratory_id,w.id)=(wa.laboratory_id,wa.work_id)
   WHERE wa.laboratory_id=$1 AND wa.order_id=$2 AND w.retired_at IS NULL ORDER BY w.position`,[config.labId,id])).rows;
  const sites=(await c.query('SELECT id,display_name FROM sites WHERE laboratory_id=$1 AND active ORDER BY display_name,id',[config.labId])).rows;
- const date_reasons=(await c.query("SELECT code,label FROM capture_system_reasons WHERE kind='fecha_compromiso' ORDER BY code")).rows;
+ const date_reasons=(await c.query("SELECT code,label FROM capture_system_reasons WHERE kind='fecha_compromiso' ORDER BY code='otro',label")).rows;
  return {order_id:id,revision:dto.revision,admin_revision:dto.admin_revision,header_revision:dto.header_revision,header:dto.header,
   cycle:dto.cycle,priority:admin.priority,site_id:admin.site_id,committed_due_date:admin.committed_due_date,works,sites,date_reasons,
   laboratory_today:await labToday(c,config),...await puedeCambiar(c,config,dto,id)};

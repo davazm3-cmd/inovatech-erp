@@ -4,9 +4,8 @@ export const CAPTURA_EJEMPLOS={
  'laboratorio.calendario':{vigente_desde:'2026-10-01',dias_laborables:[1,2,3,4,5],dias_no_laborables:[{fecha:'2026-11-02',descripcion:'Cierre sintético'}],dias_abiertos_extraordinarios:[{fecha:'2026-10-17',descripcion:'Apertura sintética'}]},
  'comercial.descuento_dentista':{activo:true,aplica_sobre_precio_especial:false,tope_pct:'25.1250'},
  'ordenes.presupuestos':{vigencia_dias:7},'ordenes.duplicados':{valor:24,unidad:'horas'},
- 'captura.cantidades':{tope_por_linea:12},'captura.removible':{mostrar_aviso_unilateral:true},
+ 'captura.cantidades':{tope_por_linea:12},'captura.removible':{mostrar_aviso_unilateral:true},'captura.pieza_adicional':{concepto_id:'c0c0c0c0-0000-4000-8000-000000000011'},
  'ordenes.pruebas':{admite_otro:true,maximo_por_trabajo:null},
  'ordenes.repeticion':{motivos:[{codigo:'sintetico-sin-cargo',trato:'sin_cargo',pct:null},{codigo:'sintetico-descuento',trato:'descuento',pct:'50.1250'},{codigo:'sintetico-completo',trato:'cobro_completo',pct:null}]},
  'ordenes.alertas':{dias_por_aceptar:3},
- 'catalogo.nombres_parecidos':{umbral:40}
 };

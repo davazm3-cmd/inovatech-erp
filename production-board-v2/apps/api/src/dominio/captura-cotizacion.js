@@ -1,12 +1,14 @@
 import {ApiError} from '../security.js';
 import {longitudTexto} from '../../../../shared/captura-textos.mjs';
 import {textoPrecioCeroSinDeclarar, textoDescuentoDoble, textoDescuentoHeredadoMayorQueLinea, textoDescuentoMayorQueLinea, textoDescuentoSeQuitara,
-  textoDescuentoSinMotivo, textoPorcentajeInvalido, textoMontoDescuentoInvalido, textoUrgenciaNoMarcada} from '../../../../shared/captura-textos-cotizacion.mjs';
+  textoDescuentoSinMotivo, textoPorcentajeInvalido, textoMontoDescuentoInvalido, textoUrgenciaNoMarcada, textoPiezaAdicionalSinConcepto} from '../../../../shared/captura-textos-cotizacion.mjs';
 
 // Componente interno de F3, SPEC §7.0 / R-96 a R-111. Todavía no registra rutas HTTP:
 // un adaptador autorizado debe resolver catálogo, precios y cantidades clínicas en el servidor.
 // No escribe tablas, crea cargos o reservas, ni importa el oráculo de pruebas.
-const MONEY = /^(?:0|[1-9][0-9]{0,11})\.[0-9]{2}$/;
+// Decisión de David (2026-10-21), punto 28: precios y montos «hasta 2 decimales» (450, 450.5, 450.50); se normaliza a 2 decimales.
+const MONEY = /^(?:0|[1-9][0-9]{0,11})(?:\.[0-9]{1,2})?$/;
+const dosDecimales = v => { const [e, d = ''] = v.split('.'); return `${e}.${d.padEnd(2, '0')}`; };
 const PCT = /^(?:0|[1-9][0-9]{0,2})(?:\.[0-9]{1,4})?$/;
 const URGENCY = /^(?:0|[1-9][0-9]{0,2})(?:\.[0-9]{1,2})?$/;
 const STEPS = {centavo: '0.01', peso: '1.00', decena: '10.00'};
@@ -15,13 +17,13 @@ const UNITS = new Set(['pieza', 'unidad_puente', 'papel_puente', 'arcada', 'apar
 const reject = (code, message = code, status = 422) => {throw new ApiError(status, code, message);};
 const text = v => typeof v === 'string' && v.trim().length > 0;
 function money(v) {
-  if (typeof v !== 'string' || !MONEY.test(v)) reject('FORMATO_INVALIDO', 'El importe debe ser texto decimal con dos decimales.');
-  return v;
+  if (typeof v !== 'string' || !MONEY.test(v)) reject('FORMATO_INVALIDO', 'El importe debe ser texto decimal con hasta 2 decimales.');
+  return dosDecimales(v);
 }
 // V-085: el monto de un descuento mal escrito es 400 FORMATO_INVALIDO con su texto literal; no se redondea.
 function montoDescuento(v) {
   if (typeof v !== 'string' || !MONEY.test(v)) reject('FORMATO_INVALIDO', textoMontoDescuentoInvalido(), 400);
-  return v;
+  return dosDecimales(v);
 }
 function pct(v, urgency = false) {
   if (typeof v !== 'string' || !(urgency ? URGENCY : PCT).test(v)
@@ -136,6 +138,9 @@ export async function cotizarCaptura(c, entrada) {
       !text(l.concepto_id)||!text(l.concepto_revision)||!text(l.work_line_key)||!text(l.nombre)
       ||!['incluido','gancho'].includes(l.unidad))))reject('DATOS_INVALIDOS');
     workIds.add(work.id);
+    // R-76 (decisión de David, 2026-10-21): pieza adicional sin concepto configurado = faltante explícito, sin precio inventado.
+    if(work.faltantes!=null&&(!Array.isArray(work.faltantes)||work.faltantes.some(f=>f.codigo!=='PIEZA_ADICIONAL_SIN_CONCEPTO'||!text(f.work_line_key)||!/^[1-9][0-9]{0,11}$/.test(f.cantidad??''))))reject('DATOS_INVALIDOS');
+    for(const f of work.faltantes??[])pending.push({codigo:f.codigo,trabajo_id:work.id,work_line_key:f.work_line_key,cantidad:f.cantidad,mensaje:textoPiezaAdicionalSinConcepto({n:wi+1,cantidad:f.cantidad})});
     if (!work.urgente && work.urgencia_pct != null) reject('URGENCIA_NO_MARCADA', textoUrgenciaNoMarcada({n: wi + 1}));
     if (work.urgente && work.urgencia_pct == null) pending.push({codigo: 'URGENCIA_SIN_PORCENTAJE', trabajo_id: work.id});
     if (work.urgencia_pct != null) pct(work.urgencia_pct, true);
@@ -179,7 +184,7 @@ export async function cotizarCaptura(c, entrada) {
       if (repetition) reason(repetition.motivo);
       const adjustments = line.ajustes ?? [];
       if (!Array.isArray(adjustments)) reject('DATOS_INVALIDOS');
-      for (const a of adjustments) {money(a.monto); reason(a.motivo); if (!['mas', 'menos'].includes(a.signo)) reject('DATOS_INVALIDOS');}
+      for (const a of adjustments) {a.monto = money(a.monto); reason(a.motivo); if (!['mas', 'menos'].includes(a.signo)) reject('DATOS_INVALIDOS');}
       if (line.sin_cargo) reason(line.motivo_sin_cargo);
       rows.push({idx: rows.length, trabajo: wi, lista, especial, excepcion, conservado:carried?money(carried.precio):null,
         segmento_pct: inScope ? segment.pct : null, paso: inScope ? STEPS[segment.paso] : '0.01',

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {conceptosEnOtrosTipos,avisosNombreConcepto,nombreRepetido,distanciaEdicion,NOMBRE_TIPO_CAPTURA} from '../shared/captura-busqueda-nombre.mjs';
+import {conceptosEnOtrosTipos,avisosNombreConcepto,nombreRepetido,NOMBRE_TIPO_CAPTURA} from '../shared/captura-busqueda-nombre.mjs';
 
 const lista=[
   {id:'a',category:'servicios',definition:{display_name:'Guía quirúrgica impresa (1 a 2 implantes)',enabled:true}},
@@ -27,11 +27,15 @@ test('CA-062 / V-357: «corona » con «Corona» existente es nombre repetido',(
   assert.deepEqual(nombreRepetido('corona','fija',lista,'b'),[]);
   assert.deepEqual(nombreRepetido('corona','removible',lista),[]);
 });
-test('CA-062 / V-357: parecido sin umbral no avisa; con umbral dado en la prueba sí',()=>{
-  assert.equal(distanciaEdicion('corona zirconia','corona zirconio'),1);
-  assert.deepEqual(avisosNombreConcepto('Corona zirconia','fija',lista),[]);
-  assert.deepEqual(avisosNombreConcepto('Corona zirconia','fija',lista,{umbral:null}),[]);
-  assert.deepEqual(avisosNombreConcepto('Corona zirconia','fija',lista,{umbral:0}),[]);
-  const r=avisosNombreConcepto('Corona zirconia','fija',lista,{umbral:1});
-  assert.equal(r.length,1);assert.equal(r[0].motivo,'parecido');assert.match(r[0].texto,/«Corona zirconio»/);
+// Decisión de David (2026-10-21): parecido = uno contiene al otro, sin acentos ni mayúsculas; sin umbral.
+test('CA-062 / V-357: «Corona de zirconia monolítica» con «corona de ZIRCONIA» es parecido; sin contención no avisa',()=>{
+  const l=[...lista,{id:'e',category:'fija',definition:{display_name:'corona de ZIRCONIA',enabled:true}}];
+  const r=avisosNombreConcepto('Corona de zirconia monolítica','fija',l);
+  assert.deepEqual(r.map(x=>[x.id,x.motivo]),[['b','parecido'],['e','parecido']]);
+  assert.match(r[1].texto,/«corona de ZIRCONIA»/);
+  assert.deepEqual(avisosNombreConcepto('Puente','fija',l),[]);
+  assert.deepEqual(avisosNombreConcepto('Corona zirconia','fija',l).map(x=>x.id),['b']);
+  assert.deepEqual(avisosNombreConcepto('ZIRCONIO','fija',l).map(x=>x.id),['c']);
+  assert.deepEqual(avisosNombreConcepto('corona','fija',l).map(x=>[x.id,x.motivo]),[['b','igual'],['e','parecido'],['c','parecido']]);
+  assert.deepEqual(nombreRepetido('corona','fija',l).map(x=>x.id),['b']);
 });

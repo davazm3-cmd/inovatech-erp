@@ -132,6 +132,17 @@ const aislados = [
   ['api_s36_edicion', 'captura-s36-edicion.test.js'],
   // Enciende y apaga la urgencia del primer cliente de la base: no comparte base con quien marca «Urgente».
   ['api_urgencia_cliente', 'captura-urgencia-cliente.test.js'],
+  // Cierre de Captura (decisiones de David, 2026-10-21): cada una cambia un dato global del laboratorio.
+  // Da de alta conectores mayores del laboratorio (catálogo global de Removible).
+  ['api_cierre3_g10_conectores', 'captura-cierre3-g10-conectores.test.js'],
+  // Elige y quita el concepto de pieza adicional (ajuste global captura.pieza_adicional).
+  ['api_cierre3_g11_pieza_adicional', 'captura-cierre3-g11-pieza-adicional.test.js'],
+  // Crea una recepción global propia: choca con order_contexts_one_global_reception_per_user si comparte base.
+  ['api_cierre4_g4a', 'captura-cierre4-g4a.test.js'],
+  // Exige una base sin pruebas exocad del piloto y registra las suyas (historial que no se borra).
+  ['api_cierre4_g4x_pruebas_exocad', 'captura-cierre4-g4x-pruebas-exocad.test.js'],
+  // Cambia políticas y catálogos de motivos del laboratorio para las repeticiones y cancelaciones.
+  ['api_cierre5_remates', 'captura-cierre5-remates.test.js'],
   // Deja órdenes enviadas sin aprobar y una OC en borrador del disco de zirconio: no mueve Reorden ni KPI vecinos.
   ['api_material_por_faltar', 'material-por-faltar.test.js'],
   // S4: montaje de Captura s30 (configuración global) y un pedido en revisión con receta propia.

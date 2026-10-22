@@ -162,6 +162,9 @@ test('CA-231/V-310: política «designada» — los demás no lo ven en su lista
       assert.equal(r.body.code, 'NO_AUTORIZADO'); // V-310 = V-003: el texto «No tiene permiso para esta acción.» lo resuelve el cliente por el 403
       assert.ok(!('current' in r.body)); sinImportes(r.body);
     }
+    // Decisión 38 a (David, 2026-10-21): el documento impreso también responde 403 a quien no está autorizado.
+    const doc = await read(staffS, context, p.id, '/documento-clinica');
+    assert.equal(doc.status, 403, `${context} documento: ${JSON.stringify(doc.body)}`); assert.equal(doc.body.code, 'NO_AUTORIZADO'); sinImportes(doc.body);
     // El personal que lo pide por su id para convertirlo recibe 403 y el presupuesto sigue intacto.
     const conv = await convertir(staffS, context, p);
     assert.equal(conv.status, 403, JSON.stringify(conv.body)); assert.equal(await reviewStatus(p.id), 'borrador');
@@ -172,6 +175,7 @@ test('CA-231/V-310: política «designada» — los demás no lo ven en su lista
     const detail = await read(session, context, p.id), saved = await read(session, context, p.id, '/cotizacion');
     assert.equal(detail.status, 200, JSON.stringify(detail.body)); assert.equal(detail.body.commercial_access, true);
     assert.equal(saved.status, 200, JSON.stringify(saved.body)); assert.equal(saved.body.current.quote.total, '100.00');
+    assert.equal((await read(session, context, p.id, '/documento-clinica')).status, 200); // la persona designada sí imprime
   }
   // La designada que además no puede crear pedidos lo ve pero no lo convierte.
   await owner.query("DELETE FROM order_context_grants WHERE laboratory_id=$1 AND context_id=$2 AND permission='orders.create'", [config.labId, ctx.designated]);

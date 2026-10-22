@@ -41,15 +41,15 @@ try {
   assert.equal(sql(`SELECT count(DISTINCT scope) FROM settings_versions WHERE reason='Ajuste de producción ${sufijo}'`), '3');
   ok('3 ámbitos guardados con un solo motivo: tablero (interruptor), plazos (registro + grupo) y restricciones (decimal); revisión +1 cada uno');
 
-  // 2. Selector numérico (accesos.politica), entero (finanzas.credito) y selector de texto (laboratorio.operacion).
-  await irA(page, 'Usuarios, roles y permisos');
-  await page.getByRole('region', { name: 'Política de acceso' }).getByLabel('Caducidad de sesión').selectOption('24');
-  await page.getByLabel('Motivo del cambio').fill(`Política ${sufijo}`);
+  // 2. Selector numérico (seguridad.privacidad), entero (finanzas.credito) y selector de texto (laboratorio.operacion).
+  await irA(page, 'Seguridad y auditoría');
+  await page.getByRole('region', { name: 'Privacidad y datos' }).getByLabel('Retención de historial de órdenes').selectOption('7');
+  await page.getByLabel('Motivo del cambio').fill(`Privacidad ${sufijo}`);
   await page.getByRole('button', { name: 'Guardar cambios' }).click();
   await page.getByRole('region', { name: 'Cambios sin guardar' }).waitFor({ state: 'detached' });
   await page.getByText('Configuración guardada').first().waitFor();
-  assert.match(vigente('accesos.politica'), /"expira_sesion_horas": 24/);
-  ok('accesos.politica: caducidad 24 h guardada como número (BD)');
+  assert.match(vigente('seguridad.privacidad'), /"retencion_anios": 7/);
+  ok('seguridad.privacidad: retención de 7 años guardada como número (BD)');
   await irA(page, 'Finanzas y cobranza');
   await page.getByRole('region', { name: 'Política de crédito' }).getByLabel('Días de crédito por defecto').fill('45');
   await page.getByLabel('Motivo del cambio').fill(`Crédito ${sufijo}`);

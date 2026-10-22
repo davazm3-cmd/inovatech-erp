@@ -9,13 +9,13 @@ export const ACCIONES_PRUEBA = Object.freeze({enviada:'Enviar al dentista',de_re
 export const NOMBRE_AJUSTE_PRUEBA = 'Ajuste de prueba';
 export const tituloAccionPrueba = accion => accion === 'requiere_ajuste' ? NOMBRE_AJUSTE_PRUEBA : (ACCIONES_PRUEBA[accion] ?? accion);
 
-// V-230 · 422 PRUEBA_NO_VALIDA. `tipoYSubtipo`: texto ya armado (la SPEC no fija su formato).
+// V-230 · 422 PRUEBA_NO_VALIDA. `tipoYSubtipo` se escribe «Fija · Corona» (decisión de David, 2026-10-21).
 export const textoPruebaNoValida = ({prueba, tipoYSubtipo}) => `${prueba} no está en el catálogo de pruebas de ${tipoYSubtipo}.`;
 // V-231 [L] · 409 CONFIGURACION_PENDIENTE (tipo sin catálogo de pruebas).
 export const textoSinCatalogoPruebas = ({tipo}) => `No hay catálogo de pruebas para ${tipo}. Quien administra el catálogo puede crearlo.`;
 // V-233 · 422 MOTIVO_REQUERIDO (pedir ajuste sin nota).
 export const textoAjusteSinNota = () => 'Escriba qué hay que ajustar.';
-// V-235 · 409 TRANSICION_INVALIDA. `estado` y `accion` son claves de ESTADOS_PRUEBA_OPERATIVA y ACCIONES_PRUEBA.
+// V-235 · 409 TRANSICION_INVALIDA, literal de la SPEC (decisión de David, 2026-10-21). `estado` y `accion` son claves de ESTADOS_PRUEBA_OPERATIVA y ACCIONES_PRUEBA.
 export const textoTransicionPrueba = ({estado, accion}) => {
   const e = (ESTADOS_PRUEBA_OPERATIVA[estado] ?? estado).toLowerCase();
   const a = ACCIONES_PRUEBA[accion] ?? accion;

@@ -25,9 +25,6 @@ el gestor de secretos del servicio donde corre, nunca en el repositorio ni en un
 | `OIDC_ISSUER` | sí | `https://<proveedor>/realms/<realm>` | Emisor OIDC (https). |
 | `OIDC_CLIENT_ID` | sí | — | Cliente del portal en el proveedor. |
 | `OIDC_CLIENT_SECRET` | sí, secreto | — | Secreto de ese cliente. |
-| `OIDC_SEGUNDO_FACTOR` | no | `exigir` en producción (no se puede apagar); `no` en desarrollo | Segundo factor para Administración y para quien ve dinero o costos (§4.4). En desarrollo, `exigir` lo enciende para probarlo. |
-| `OIDC_AMR_SEGUNDO_FACTOR` | no | `mfa,otp,hwk,swk,sms,tel,sc,fpt,face,iris,retina,vbm` | Valores de `amr` del token que acreditan el segundo factor. |
-| `OIDC_ACR_SEGUNDO_FACTOR` | no | vacío | Valores de `acr` que también lo acreditan (si el proveedor usa niveles). |
 | `OIDC_TIMEOUT_SEGUNDOS` | no | `5` | Tiempo de espera del descubrimiento del proveedor (§4.6). |
 | `DB_HOST` | sí | — | Servidor de PostgreSQL. |
 | `DB_PORT` | no | `5432` | |
@@ -40,8 +37,8 @@ el gestor de secretos del servicio donde corre, nunca en el repositorio ni en un
 | `API_HOST` / `API_PORT` | no | `127.0.0.1` / `3120` | Dónde escucha la API. |
 | `LAB_TIMEZONE` | no | `America/Mexico_City` | Zona horaria del laboratorio (confirmada por el responsable). |
 
-Las cuatro variables `OIDC_SEGUNDO_FACTOR`, `OIDC_AMR_SEGUNDO_FACTOR`, `OIDC_ACR_SEGUNDO_FACTOR` y `OIDC_TIMEOUT_SEGUNDOS`
-las lee `apps/api/src/config.js`. Sin ellas, la API usa los valores de la tabla.
+`OIDC_TIMEOUT_SEGUNDOS` la lee `apps/api/src/config.js`; sin ella, la API usa el valor de la tabla. Las variables de
+segundo factor (`OIDC_SEGUNDO_FACTOR`, `OIDC_AMR_SEGUNDO_FACTOR`, `OIDC_ACR_SEGUNDO_FACTOR`) se retiraron (§4.4).
 
 Comportamiento en producción:
 - las cookies llevan `Secure`, `HttpOnly` y `SameSite=Lax`;
@@ -110,8 +107,6 @@ Seguridad del vínculo:
   proveedor, una sola vez y bajo bloqueo (función controlada `accept_user_invitation`, migración 057);
 - se rechaza si quien invitó ya no administra accesos, si un rol cambió a permisos que solo concede el propietario, si la
   cuenta ya está vinculada a otra persona o si el código venció;
-- con segundo factor exigido, una invitación con roles de administración, dinero o costos no se acepta sin él, y sigue
-  pendiente.
 
 Las cuentas del **portal de clientes** son otro trabajo (A9 / DEC-CAP-39).
 
@@ -149,40 +144,19 @@ A los demás, la entrada les dice qué importes se ocultan, sin el valor.
 La entrada «carga_inicial» dice de dónde salió el costo de cada línea (capturado, referencia o desconocido), sin montos:
 la lee cualquiera con `auditoria.leer` (AUD-22).
 
-### 4.4 Segundo factor y bloqueo por intentos (AUD-18)
+### 4.4 Sesión y bloqueo por intentos (AUD-18)
 
-**La API** exige el segundo factor a Administración (`configuracion.usuarios`, `configuracion.gestionar`) y a quien ve
-dinero o costos:
-- nómina y destajo;
-- costos de inventario;
-- Finanzas;
-- economía de órdenes;
-- Caja.
+Nadie entra con segundo factor y la sesión no vence por tiempo ni por inactividad: dura mientras el navegador siga
+abierto, hasta que la computadora o la tablet se apaga o entra en suspensión (David, 2026-10-21, punto 1 de
+`docs/tareas/CAPTURA-DECISIONES-CIERRE.md`; SPEC de Captura R-17). La cookie de sesión no tiene `maxAge` y
+`sessions.expires_at` se guarda como `infinity`. La sesión se corta al:
+- cerrar sesión;
+- suspender o dar de baja a la persona (usuario inactivo o usuario del portal suspendido o dado de baja);
+- revocar el contexto con el que trabaja (403 en cada petición de ese contexto).
 
-Lo comprueba en el token del inicio de sesión: un `amr` de `OIDC_AMR_SEGUNDO_FACTOR` o un `acr` de
-`OIDC_ACR_SEGUNDO_FACTOR`.
-- Sin segundo factor, esa persona no abre sesión y ve «Su cuenta necesita segundo factor».
-- Una sesión abierta sin segundo factor no ejerce esos permisos aunque se los den después: los recupera al volver a
-  entrar con él (`/api/v1/session` → `segundo_factor.permisos_retenidos`).
-- En desarrollo está apagado, para que la pila local y las pruebas entren con contraseña.
-
-**El proveedor** pide el segundo factor y bloquea los intentos fallidos. En Keycloak:
-1. Bloqueo por intentos: Realm settings › Security defenses › Brute force detection. Modo temporal, nunca permanente;
-   10 fallos; espera que crece de 1 a 15 minutos. Son los valores del realm de desarrollo (`dev/erp/preparar.mjs`).
-2. Segundo factor (OTP): a las cuentas de Administración, Finanzas, «Pagos y costos» y Dirección, la acción requerida
-   «Configure OTP» (o un grupo con esa exigencia). El flujo «browser» de Keycloak pide el OTP a quien lo tiene configurado.
-3. Que el token lo declare, de una de dos formas:
-   - **`amr`:** al cliente del portal, el mapeador «Authentication Method Reference (AMR)». En el flujo «browser», la
-     referencia `pwd` en «Username Password Form» y `otp` en «OTP Form».
-   - **`acr`:** en Realm settings › General, «ACR to LoA Mapping» (por ejemplo `mfa` → 2) y el flujo con condiciones de
-     nivel. Después, `OIDC_ACR_SEGUNDO_FACTOR=mfa`.
-4. Probar antes de abrir el servicio:
-   - una cuenta de Administración sin OTP no entra;
-   - con OTP, entra;
-   - un técnico entra con contraseña.
-
-Con otro proveedor, el equivalente: segundo factor para esas cuentas, bloqueo temporal por intentos y `amr`/`acr` en el
-id_token.
+**El proveedor** bloquea los intentos fallidos. En Keycloak: Realm settings › Security defenses › Brute force detection.
+Modo temporal, nunca permanente; 10 fallos; espera que crece de 1 a 15 minutos. Son los valores del realm de desarrollo
+(`dev/erp/preparar.mjs`). Con otro proveedor, el equivalente.
 
 ### 4.5 Registro de operación y salud
 
@@ -865,7 +839,7 @@ Decisiones de David del 2026-10-07 y del 2026-10-08.
 ## 5. Pendiente antes de salir a producción
 
 - Elegir y contratar la nube, el dominio y el proveedor de identidad (con el OK de David).
-- Configurar en el proveedor el segundo factor y el bloqueo por intentos (§4.4) y probarlos.
+- Configurar en el proveedor el bloqueo por intentos (§4.4) y probarlo.
 - Definir cómo se crean los dos roles en la base administrada. Las migraciones crean `innovatech_api` si el dueño puede
   crear roles; si no, lo crea antes quien administra la base (§4.7). El migrador exige una base **vacía**, sin
   extensiones salvo `plpgsql` y sin privilegios por defecto.

@@ -19,6 +19,10 @@ export const CAPTURA_CATEGORIAS=[{id:'captura-ordenes',label:'Captura de órdene
   {id:'unidad',type:'select',label:'Unidad',options:opciones([['horas','Horas'],['dias_calendario','Días calendario'],['dias_habiles','Días hábiles']])}]),
  seccion('captura.cantidades','Tope de cantidad por línea',[{...integer('tope_por_linea','Máximo por línea',true),nullLabel:'Sin tope',microcopy:'Déjelo vacío para aplicar solo el formato. Si se fija, una cantidad mayor se rechaza sin recortarla.',aplica:'Captura de orden'}]),
  seccion('ordenes.alertas','Alerta de órdenes por aceptar',[{...integer('dias_por_aceptar','Días en «Por aceptar» antes de avisar',true),nullLabel:'Sin alerta',microcopy:'Déjelo vacío para mostrar solo los días que lleva cada orden. Si se fija, Órdenes de trabajo resalta las que lleguen a ese número de días naturales.',aplica:'Órdenes de trabajo'}]),
+ {...seccion('captura.pieza_adicional','Concepto de pieza adicional',[{id:'concepto_id',type:'select',label:'Concepto que cobra cada pieza adicional',nullable:true,nullLabel:'Sin concepto elegido',
+  options:ctx=>(ctx.catalogos?.conceptos_pieza??[]).map(x=>({value:x.code,label:x.active?x.label:`${x.label} (inactivo)`,disabled:!x.active})),
+  microcopy:'Solo aparecen los conceptos de Captura que cobran por pieza. Sin concepto elegido, la cotización con piezas por encima de las incluidas queda pendiente.',
+  aplica:'Cotización de la orden (R-76).'}]),fuentes:['conceptos']},
  seccion('captura.removible','Aviso de removible unilateral',[{id:'mostrar_aviso_unilateral',type:'toggle',label:'Mostrar aviso de diseño unilateral',aplica:'Aviso clínico del odontograma y del reporte clínico (V-162).'}]),
  seccion('ordenes.pruebas','Plan de pruebas',[
   {id:'admite_otro',type:'toggle',label:'Permitir prueba «Otro»',aplica:'Se valida al registrar una prueba.'},
@@ -27,5 +31,4 @@ export const CAPTURA_CATEGORIAS=[{id:'captura-ordenes',label:'Captura de órdene
   {id:'codigo',type:'text',label:'Código del catálogo motivos_repeticion',required:true,max:80,pattern:/^[a-z0-9][a-z0-9_.-]{0,79}$/,patternHint:'Código técnico estable del catálogo del laboratorio.'},
   {id:'trato',type:'select',label:'Trato de cobro',options:opciones([['cobro_completo','Cobro completo'],['sin_cargo','Sin cargo'],['descuento','Descuento']])},
   {id:'pct',type:'texto-num',label:'Porcentaje (sólo descuento)',nullable:true,...porcentaje,microcopy:'Déjelo vacío para cobro completo o sin cargo. Es obligatorio para descuento.'}]}]),
- seccion('catalogo.nombres_parecidos','Umbral de nombres parecidos',[{id:'umbral',type:'int',label:'Umbral',min:0,max:200,pendiente:true,microcopy:'El ámbito se guarda; falta conectar el umbral al aviso de nombres similares.'}])
 ]}];

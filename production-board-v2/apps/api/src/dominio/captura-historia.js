@@ -4,8 +4,18 @@ import {isoText} from '../comun.js';
 import {leerOrdenCaptura} from './captura-ordenes.js';
 
 const LAB=new Set(['lab_staff','lab_admin','technician']);
-const TITLES={pedido_enviado:'Pedido enviado',orden_registrada:'Orden registrada',orden_editada:'Orden editada',orden_corregida:'Pedido corregido y reenviado',pedido_devuelto:'Pedido devuelto para corrección',revision_con_observaciones:'Pedido devuelto para corrección',pedido_aceptado:'Pedido aceptado',orden_en_produccion:'Orden en producción',orden_incorporada:'Orden incorporada a producción',orden_cancelada:'Orden cancelada',orden_descancelada:'Orden reactivada',orden_entregada:'Orden entregada',trabajo_cancelado:'Trabajo cancelado',trabajo_retirado:'Trabajo retirado',trabajo_restaurado:'Trabajo restaurado',archivo_subido:'Archivo subido',archivo_retirado:'Archivo retirado',archivo_restaurado:'Archivo restaurado',archivo_reclasificado:'Archivo reclasificado',nota_creada:'Nota interna',exportacion_exocad:'Exportación exocad',duplicado_bloqueado:'Intento de duplicado bloqueado'};
+const TITLES={pedido_enviado:'Pedido enviado',orden_registrada:'Orden registrada',orden_editada:'Orden editada',orden_corregida:'Pedido corregido y reenviado',pedido_devuelto:'Pedido devuelto para corrección',revision_con_observaciones:'Pedido devuelto para corrección',pedido_aceptado:'Pedido aceptado',orden_en_produccion:'Orden en producción',orden_incorporada:'Orden incorporada a producción',orden_cancelada:'Orden cancelada',orden_descancelada:'Orden reactivada',orden_entregada:'Orden entregada',trabajo_cancelado:'Trabajo cancelado',trabajo_retirado:'Trabajo retirado',trabajo_restaurado:'Trabajo restaurado',archivo_subido:'Archivo subido',archivo_retirado:'Archivo retirado',archivo_restaurado:'Archivo restaurado',archivo_reclasificado:'Archivo reclasificado',nota_creada:'Nota interna',exportacion_exocad:'Exportación exocad',duplicado_bloqueado:'Intento de duplicado bloqueado',comercial_modificado:'Descuento o ajuste de línea',cotizacion_guardada:'Cotización guardada'};
 const LABELS={patient_reference:'Nombre o referencia del paciente',requesting_dentist_id:'Dentista solicitante',dentition:'Dentición',received_at:'Recepción',requested_due_date:'Fecha deseada',requested_due_time:'Hora deseada',instructions:'Instrucciones',description:'Descripción',quantity:'Cantidad',urgent:'Urgente',urgent_marked_by:'Urgencia marcada por',lines:'Líneas clínicas',sent_items:'Elementos enviados',tooth_states:'Estado dental'};
+// Texto de la entrada de bitácora comercial: qué se hizo y con qué motivo (sin inventar reglas: solo lo registrado).
+const ACCIONES_COMERCIALES={descuento:'Descuento aplicado',retirar_descuento:'Descuento retirado',ajuste:'Ajuste aplicado',retirar_ajuste:'Ajuste retirado'};
+function detalleComercial(type,data){
+ if(type==='cotizacion_guardada')return data?.reason??null;
+ const d=data?.discount,a=data?.adjustments?.[0],partes=[ACCIONES_COMERCIALES[data?.action]??'Cambio comercial'];
+ if(data?.action==='descuento'&&d)partes.push(d.pct!=null?`${d.pct} %`:d.monto!=null?`monto ${d.monto}`:'');
+ if(data?.action==='ajuste'&&a)partes.push(`${a.signo==='mas'?'+':'-'}${a.monto}`);
+ const motivo=data?.action==='descuento'?d?.motivo??d?.motivo_etiqueta:data?.action==='ajuste'?a?.motivo:null;
+ return partes.filter(Boolean).join(' · ')+(motivo?`. Motivo: ${motivo}`:'');
+}
 const eq=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
 export function diferenciasHistoriaCaptura(before,after){
  if(!before||!after)return [];
@@ -27,21 +37,35 @@ export async function leerHistoriaCaptura(c,config,auth,{orderId,contextId,befor
  const {context}=await customerContext(c,auth,contextId),lab=LAB.has(context.kind),money=dto.commercial_access===true;
  if(Boolean(beforeAt)!==Boolean(beforeId)||Boolean(outputBeforeAt)!==Boolean(outputBeforeId))throw new ApiError(400,'DATOS_INVALIDOS');
  if(onlyOutputs&&!lab)throw new ApiError(403,'NO_AUTORIZADO');
- const rows=onlyOutputs?[]:(await c.query(`SELECT e.id,e.type,e.title,e.detail,e.data,e.portal_audience,${isoText('e.at')} AS at,e.actor_id,u.display_name AS actor,
-  h.before_data,h.after_data
+ // Decisiones de David (2026-10-21): descuento, ajuste y cotización guardada se leen de la bitácora (audit_entries) y solo los ve el
+ // laboratorio o quien ve importes (19, 45); la clínica ve los eventos de borrador solo si el borrador lo movió la clínica (46).
+ const rows=onlyOutputs?[]:(await c.query(`SELECT * FROM (
+  SELECT e.id,e.type,e.title,e.detail,e.data,e.portal_audience,${isoText('e.at')} AS at,e.at AS at_raw,e.actor_id,u.display_name AS actor,
+   h.before_data,h.after_data
   FROM order_events e LEFT JOIN users u ON(u.laboratory_id,u.id)=(e.laboratory_id,e.actor_id)
   LEFT JOIN capture_order_history_edits h ON(h.laboratory_id,h.order_id,h.actor_id,h.operation_id::text)=
    (e.laboratory_id,e.order_id,e.actor_id,e.data->>'operation_id')
   WHERE e.laboratory_id=$1 AND e.order_id=$2
-   AND($3::timestamptz IS NULL OR(e.at,e.id)<($3::timestamptz,$4::uuid))
    AND($5::boolean OR e.portal_audience='clinica' OR($6::boolean AND e.portal_audience='clinica_importes'))
-  ORDER BY e.at DESC,e.id DESC LIMIT $7`,[config.labId,orderId,beforeAt,beforeId,lab,money,limit+1])).rows;
+   AND($5::boolean OR e.type NOT IN('borrador_creado','borrador_guardado','borrador_descartado','borrador_restaurado')
+    OR EXISTS(SELECT 1 FROM order_state_changes s WHERE s.laboratory_id=e.laboratory_id AND s.order_id=e.order_id
+     AND s.operation_id::text=e.data->>'operation_id' AND s.side='clinica'))
+  UNION ALL
+  SELECT a.id,a.action AS type,CASE a.action WHEN 'cotizacion_guardada' THEN 'Cotización guardada' ELSE 'Descuento o ajuste de línea' END AS title,
+   NULL::text AS detail,a.data,'clinica_importes' AS portal_audience,${isoText('a.occurred_at')} AS at,a.occurred_at AS at_raw,a.actor_id,u.display_name AS actor,
+   NULL::jsonb AS before_data,NULL::jsonb AS after_data
+  FROM audit_entries a LEFT JOIN users u ON(u.laboratory_id,u.id)=(a.laboratory_id,a.actor_id)
+  WHERE a.laboratory_id=$1 AND a.module='ordenes' AND a.entity='orden' AND a.entity_id=$2
+   AND a.action IN('comercial_modificado','cotizacion_guardada') AND($5::boolean OR $6::boolean)
+ ) x WHERE($3::timestamptz IS NULL OR(x.at_raw,x.id)<($3::timestamptz,$4::uuid))
+  ORDER BY x.at_raw DESC,x.id DESC LIMIT $7`,[config.labId,orderId,beforeAt,beforeId,lab,money,limit+1])).rows;
  const page=rows.slice(0,limit),items=[];
  for(const e of page){
+  if(e.type==='comercial_modificado'||e.type==='cotizacion_guardada')e.detail=detalleComercial(e.type,e.data);
   const item={id:e.id,type:e.type,title:lab?e.title:TITLES[e.type]??'Cambio en la orden',at:e.at,actor:e.actor??'Sistema',actor_id:e.actor_id,
    audience:e.portal_audience,changes:diferenciasHistoriaCaptura(e.before_data,e.after_data)};
   if(lab){item.detail=e.detail;item.data=e.data;}
-  else if(['pedido_devuelto','revision_con_observaciones','trabajo_cancelado'].includes(e.type))item.detail=e.detail;
+  else if(['pedido_devuelto','revision_con_observaciones','trabajo_cancelado','comercial_modificado','cotizacion_guardada'].includes(e.type))item.detail=e.detail;
   else if(typeof e.data?.reason==='string'&&['orden_editada','orden_corregida','orden_cancelada','orden_descancelada','estado_corregido','trabajo_retirado','trabajo_restaurado','archivo_retirado','archivo_restaurado','archivo_reclasificado'].includes(e.type))item.detail=e.data.reason;
   if(e.type==='pedido_aceptado'&&typeof e.data?.review_id==='string'){
    item.commitments=(await c.query(`SELECT w.position,rw.committed_due_date::text AS committed_due_date FROM order_review_works rw

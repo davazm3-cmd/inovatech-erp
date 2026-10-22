@@ -5,14 +5,16 @@ import {validarPrincipalDeclarado}from './captura-declaraciones.mjs';
 // No precios, materiales ni dientes en JSON clínico; catálogo resuelto por el servidor.
 export const PAPELES=Object.freeze(['unidad','pilar_puente','pontico','diente_repuesto','pilar_removible','anclaje_componente','sitio_planeado']);
 const PAPEL_ETIQUETA=Object.freeze({unidad:'una unidad',pilar_puente:'un pilar de puente',pontico:'un póntico',diente_repuesto:'un diente repuesto',pilar_removible:'un pilar de removible',anclaje_componente:'un anclaje o componente',sitio_planeado:'un sitio planeado'});
-// V-105: nombres de los estados como los muestra la pantalla.
-const ESTADO_ETIQUETA=Object.freeze({normal:'Normal',ausente:'Ausente',implante:'Implante'});
+// V-105/V-356: estados en minúsculas dentro de la frase (decisión 16 de David, 2026-10-21).
+const ESTADO_ETIQUETA=Object.freeze({normal:'normal',ausente:'ausente',implante:'implante'});
 const FABRICA=new Set(['unidad','pilar_puente','pontico','diente_repuesto']);
 const ARCADAS={superior:[1,2,5,6],inferior:[3,4,7,8]};
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const text=v=>typeof v==='string'&&v.trim().length>0;
 const closed=(o,keys)=>o&&typeof o==='object'&&!Array.isArray(o)&&Object.keys(o).every(k=>keys.includes(k));
 export function fdiValido(n){if(!Number.isInteger(n))return false;const q=Math.floor(n/10),p=n%10;return q>=1&&q<=8&&p>=1&&p<=(q<5?8:5);}
+// V-173 (bloqueo): diente de la otra arcada en una guarda; lo comparten servidor y pantalla (decisión de David, 2026-10-21).
+export const mensajeDienteOtraArcadaGuarda=(n,arch)=>`El diente ${n} es ${arcadaFDI(n)} y esta guarda es ${arch}. Quítelo o páselo a una guarda de esa arcada.`;
 export function arcadaFDI(n){return fdiValido(n)?(ARCADAS.superior.includes(Math.floor(n/10))?'superior':'inferior'):null;}
 export function posicionFDI(n){return fdiValido(n)?`${((Math.floor(n/10)-1)%4)+1}/${n%10}`:null;}
 export function dientesDenticion(d){return ['adulta','infantil','mixta'].includes(d)?Array.from({length:88},(_,n)=>n).filter(n=>fdiValido(n)&&(d==='mixta'||(d==='adulta'?n<50:n>50))):[];}
@@ -29,7 +31,7 @@ export function deducirRemovible(repuestos,ganchos=[],bilateral=false){const ns=
  return {arch:arches.length===1?arches[0]:null,extension:bilateral||sides.size>1?'bilateral':'unilateral',pieces:new Set(repuestos).size};}
 const STATE_KEYS=['tooth','state','implant_system_catalog','implant_system_code','implant_connection_catalog','implant_connection_code'];
 const WORK_KEYS=['id','revision','selected_type','catalog_item_id','catalog_item_version','lines'];
-const LINE_KEYS=['line_no','line_key','catalog_item_id','catalog_item_version','material_item_id','material_item_version','restoration_kind','arch','quantity','coverage','clinical_data','retention','cell_extension','cell_from_pieces','deduced_arch','deduced_extension','deduced_pieces','bilateral_design','declared_extension','target_order_id','target_work_id','target_description','teeth','connectors'];
+const LINE_KEYS=['line_no','line_key','catalog_item_id','catalog_item_version','material_item_id','material_item_version','restoration_kind','arch','quantity','coverage','clinical_data','retention','cell_extension','cell_from_pieces','deduced_arch','deduced_extension','deduced_pieces','bilateral_design','declared_extension','major_connector_id','target_order_id','target_work_id','target_description','teeth','connectors'];
 const TOOTH_KEYS=['replacement_material_item_id','replacement_material_item_version','tooth','role','mouth_order','pontic_type','abutment_type','shade_catalog','shade_code','shade_other','tooth_mark','mark_text'];
 const CLINICAL=['grosor','esquema_oclusal','borde','ganchos','color','nivel_proteccion','espacio_interoclusal'];
 const TECH_FIELDS={esquema_oclusal:'guarda_esquemas',borde:'guarda_bordes',ganchos:'guarda_ganchos',color:'colores',nivel_proteccion:'guarda_niveles'};
@@ -80,6 +82,8 @@ export function validarCapturaOdontograma(captura,catalogo,{tope_por_linea=null,
    const mode=meta.restoration_kind==='ambas'?l.restoration_kind:meta.restoration_kind;
    if(meta.restoration_kind==='ambas'&&!['definitiva','provisional'].includes(l.restoration_kind)||l.restoration_kind!=null&&l.restoration_kind!==mode)error('MODALIDAD_INCOMPATIBLE','La modalidad no corresponde al concepto.',extra);
    if(['total','sobredentadura'].includes(meta.removable_clinical_mode)&&!['superior','inferior'].includes(l.arch))error('ARCADA_REQUERIDA',`La prótesis ${meta.display_name??'seleccionada'} pide su arcada: superior o inferior.`,extra);
+   // Decisión 10 (2026-10-21): el conector mayor es opcional y solo lo lleva una línea de Removible.
+   if(l.major_connector_id!=null&&(typeof l.major_connector_id!=='string'||meta.category!=='removible'))error('CONECTOR_NO_APLICA','El conector mayor solo corresponde a una prótesis removible.',extra);
    if(l.declared_extension!=null&&(!['unilateral','bilateral'].includes(l.declared_extension)||meta.category!=='removible'))error('DECLARACION_NO_APLICA','La declaración de extensión sólo corresponde a una prótesis removible.',extra);
    if(l.arch!=null&&!['superior','inferior','ambas'].includes(l.arch)||l.arch==='ambas'&&!meta.double_arch&&meta.charge_unit!=='arcada'||meta.category==='removible'&&l.arch==='ambas')error('ARCADA_INVALIDA','Cada prótesis tiene una sola arcada.',extra);
    if(meta.category==='implante'&&['arcada','protesis'].includes(meta.charge_unit)&&!l.arch&&new Set(l.teeth.map(t=>arcadaFDI(t.tooth))).size!==1)error('ARCADA_REQUERIDA',`Elija la arcada de «${meta.display_name??'el concepto'}»: superior o inferior.`,extra);
@@ -105,7 +109,7 @@ export function validarCapturaOdontograma(captura,catalogo,{tope_por_linea=null,
    const ns=new Set(),mouthorders=new Set();for(const t of l.teeth){if(!closed(t,TOOTH_KEYS)||ns.has(t.tooth)){error('DATOS_INVALIDOS','No repita dientes ni claves desconocidas en una línea.',extra);continue;}ns.add(t.tooth);position(t.tooth);
     if(meta.category!=='removible'&&l.arch&&l.arch!=='ambas'&&arcadaFDI(t.tooth)!==l.arch){
      if(meta.category==='guardas'&&meta.concept_class==='extra'&&['pieza','gancho'].includes(meta.charge_unit))error('EXTRA_FUERA_DE_LINEA',`El extra «${meta.display_name??'el extra'}» va en dientes de esta guarda; el ${t.tooth} no está en ella.`,{...extra,diente:t.tooth});
-     else if(meta.category==='guardas')error('DIENTE_DE_OTRA_ARCADA',`El diente ${t.tooth} es ${arcadaFDI(t.tooth)} y esta guarda es ${l.arch}. Quítelo o páselo a una guarda de esa arcada.`,{...extra,diente:t.tooth});
+     else if(meta.category==='guardas')error('DIENTE_DE_OTRA_ARCADA',mensajeDienteOtraArcadaGuarda(t.tooth,l.arch),{...extra,diente:t.tooth});
      else error('DIENTE_FUERA_DE_ARCADA','El diente no pertenece a la arcada de la línea.',{...extra,diente:t.tooth});
     }
     for(const e of erroresMaterialReposicion(t,meta,catalogo))error(e.codigo,e.mensaje,{...extra,diente:t.tooth});
@@ -114,7 +118,7 @@ export function validarCapturaOdontograma(captura,catalogo,{tope_por_linea=null,
      error('CAMPO_OBLIGATORIO',`Indique la retención de «${meta.display_name??'el concepto'}» en el diente ${t.tooth}: atornillada directa, sobre pilar personalizado, sobre pilar prefabricado o cementada.`,{...extra,diente:t.tooth});
     const exceptionOnly=!role&&meta.category==='guardas';
     if(!exceptionOnly&&!PAPELES.includes(role)){error('PAPEL_NO_ADMITIDO','Seleccione un papel admitido por el concepto.',extra);continue;}
-    if(!exceptionOnly&&(role==='sitio_planeado'&&state!=='ausente'||state==='ausente'&&!['pontico','diente_repuesto','sitio_planeado'].includes(role))){error('ESTADO_PAPEL_IMPOSIBLE',role==='sitio_planeado'?`El diente ${t.tooth} está ${state}: un sitio planeado de «${meta.display_name??'el concepto'}» va en un diente ausente. Cambie el estado del diente.`:`El diente ${t.tooth} está ${state}: no puede ser ${PAPEL_ETIQUETA[role]} en «${meta.display_name??'el concepto'}». Cambie el estado del diente o el concepto.`,{...extra,diente:t.tooth});continue;}
+    if(!exceptionOnly&&(role==='sitio_planeado'&&state!=='ausente'||state==='ausente'&&!['pontico','diente_repuesto','sitio_planeado'].includes(role))){error('ESTADO_PAPEL_IMPOSIBLE',role==='sitio_planeado'?`El diente ${t.tooth} está ${ESTADO_ETIQUETA[state]??state}: un sitio planeado de «${meta.display_name??'el concepto'}» va en un diente ausente. Cambie el estado del diente.`:`El diente ${t.tooth} está ${ESTADO_ETIQUETA[state]??state}: no puede ser ${PAPEL_ETIQUETA[role]} en «${meta.display_name??'el concepto'}». Cambie el estado del diente o el concepto.`,{...extra,diente:t.tooth});continue;}
     const allowed=meta.roles?.find(r=>r.role===role&&(role!=='sitio_planeado'||meta.category==='servicios'));if(!exceptionOnly&&!allowed)error('PAPEL_NO_ADMITIDO',`${meta.display_name??'El concepto'} no se usa como ${PAPEL_ETIQUETA[role]}.`,extra);else if(!exceptionOnly&&!allowed[`admits_${state}`])error('ESTADO_NO_ADMITIDO',`${meta.display_name??'El concepto'} solo se usa en dientes ${['normal','ausente','implante'].filter(e=>allowed[`admits_${e}`]).map(e=>ESTADO_ETIQUETA[e]).join(' o ')||'sin estado admitido'}; el ${t.tooth} está ${ESTADO_ETIQUETA[state]??state}. Cambie el estado del diente o el concepto.`,{...extra,diente:t.tooth});
     if((state==='normal'&&['pontico','diente_repuesto'].includes(role))||(state==='implante'&&role==='pontico')){
      const msg=state==='normal'?role==='pontico'?`El diente ${t.tooth} está presente y lo marcó como póntico. ¿Se extraerá? Escriba el motivo.`:`El diente ${t.tooth} está presente y lo marcó para reponer. ¿Se extraerá o es una sobredentadura sobre raíz? Escriba el motivo.`:`El diente ${t.tooth} tiene implante y lo marcó como póntico. ¿Es un implante dormido o en cicatrización? Escriba el motivo.`;

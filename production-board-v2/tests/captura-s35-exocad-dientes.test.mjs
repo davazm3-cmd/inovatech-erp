@@ -1,4 +1,4 @@
-import test from'node:test';import assert from'node:assert/strict';import{construirDentalProjectCaptura as generate}from'../shared/captura-exocad-xml.mjs';
+import test from'node:test';import assert from'node:assert/strict';import{construirDentalProjectCaptura as generate,avisoTemporalesOmitidos}from'../shared/captura-exocad-xml.mjs';
 const id=n=>`f3500000-0000-4000-8000-${String(n).padStart(12,'0')}`;
 const ids={order:id(1),work:id(2),crown:id(3),coping:id(4),pontic:id(5),matA:id(6),matB:id(7),db:id(8)};
 const settings={patient_label:'folio',dental_db_build_date:'2026-01-01',dental_db_product_name:'DentalDB SINTÉTICO',database_guid:ids.db,work_params_required:false,antagonist_material_name:'Antagonista SINTÉTICO',implant_types:{atornillada_directa:'WithoutAbutment'},color_codes:{}};
@@ -75,6 +75,17 @@ test('CA-155 35, 25 y 12 juntos: 12 lleva 42 justo después; 35 y 25 no son anta
 });
 
 test('CA-155 temporales (>=50) no se exportan ni salen en el archivo',async()=>{
+ // Si TODOS son temporales el rechazo se queda (decisión 31 de David, 2026-10-21).
  for(const n of[51,85]){const m=await causas(orden([linea(ids.crown,[pieza(n)])]));assert.deepEqual(m.map(x=>[x.tooth,x.cause]),[[n,'DIENTE_TEMPORAL_SIN_MUESTRA']]);}
- const mixto=await causas(orden([linea(ids.crown,[pieza(11),pieza(51)])]));assert.ok(mixto.some(x=>x.tooth===51));
+ const solos=await causas(orden([linea(ids.crown,[pieza(55),pieza(51)])]));assert.deepEqual(solos.map(x=>x.tooth).sort(),[51,55]);
+});
+test('CA-155 decisión 31: con temporales mezclados se exportan los permanentes y se avisa cuáles quedaron fuera',async()=>{
+ const r=await run(orden([linea(ids.crown,[pieza(11),pieza(55),pieza(51)])]));
+ const t=dientes(r.content.toString());assert.deepEqual(t.map(x=>x.n),[11,41]);
+ assert.ok(!/<Number>(51|55)</.test(r.content.toString()));
+ assert.deepEqual(r.omitted_temporary.map(x=>x.tooth),[55,51]);
+ assert.equal(avisoTemporalesOmitidos(r.omitted_temporary),'Los dientes temporales 55 y 51 no se exportaron a exocad: los temporales no se exportan. El archivo incluye el resto de los dientes.');
+ assert.match(avisoTemporalesOmitidos([{tooth:85}]),/^El diente temporal 85 no se exportó /);
+ assert.equal(avisoTemporalesOmitidos([]),null);
+ const sin=await run(orden([linea(ids.crown,[pieza(11)])]));assert.deepEqual(sin.omitted_temporary,[]);
 });

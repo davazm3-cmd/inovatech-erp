@@ -34,6 +34,12 @@ const RetrabajosResumen = ({ resumen, repeticiones, model }) => {
         El costo usa el costo de referencia por retrabajo configurado por el laboratorio ({FLOW_COSTS.disponible ? fmtMXN(FLOW_COSTS.costoRetrabajoPU) : '—'}); el tiempo se mide con las fechas registradas.
         «Unidades en retrabajo» es el número de UP con un retrabajo abierto; el KPI global de Retrabajo usa el mismo conteo.
       </FlowNote>
+      {/* decisión de David, 2026-10-21 (43): repeticiones por mes y por motivo; el trato de cobro no pesa el conteo. */}
+      {repeticiones?.porMes?.length > 0 && (
+        <FlowNote>
+          Repeticiones por mes: {repeticiones.porMes.map((m) => `${m.mes} · ${m.total} (${m.porMotivo.map((r) => `${r.reason_label} ${r.total}`).join(', ')})`).join(' — ')}.
+        </FlowNote>
+      )}
     </div>
   );
 };

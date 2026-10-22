@@ -7,9 +7,7 @@ import {storedOrderProjection,operationReceipt} from './order-projections.js';
 import {authorizeNewCustomerOrder,authorizeStoredOperation,customerContext,customerReadScope,customerScopeSql,requireCustomerRead} from './customer-access.js';
 import {authorizeOrder,authorizeClinicalDetails} from './order-access.js';
 import {commandRunner} from './commands.js';
-import {demandSnapshot} from './inventory.js';
 import {avisarMaterialPorFaltarOrden} from './dominio/inventarios.js';
-import {almacenPredeterminado} from './almacen.js';
 import {exigirCatalogoDentalPermitido} from './dental-contract.js';
 import {ESTADO_GENERAL_SQL,UNIDADES_LATERAL,validarFechasCabecera} from './dominio/ordenes.js';
 import {estadoParaClinica} from './dominio/crm.js';
@@ -78,10 +76,8 @@ export function registerOrders(app,pool,config,{afterWork}={}) {
      // Test seam supplied only to an in-process test instance; no HTTP/environment fault switch.
      if(afterWork) await afterWork({index:i,orderId,client:c});
     }
-    // Demanda congelada en el evento (schema 2): el inventario reacciona a esta instantánea,
-    // nunca a la receta que esté vigente cuando se procese.
-    const demand=await demandSnapshot(c,config,works);
-    await c.query("INSERT INTO business_events(laboratory_id,id,order_id,actor_id,operation_id,type,revision,schema_version,content) VALUES($1,$2,$3,$4,$5,'orden_enviada',1,'2',$6)",[config.labId,randomUUID(),orderId,auth.user_id,key,{work_ids:works.map(w=>w.work_id),demand,warehouse_id:await almacenPredeterminado(c,config,{requerido:true}),contract_version:'2',customer_id:body.customer_id,context_id:body.context_id}]);
+    // (decisión de David, 2026-10-21 · decisión 35) La ruta heredada ya no emite `orden_enviada` al crear: la demanda de
+    // material nace una sola vez, al aprobar en el tablero o al aceptar en Captura (R-178).
     // Paso 5: se avisa a Surtido si el material de los trabajos de la orden no alcanza (mismo aviso que Captura).
     await avisarMaterialPorFaltarOrden(c,config,orderId);
     return {status:201,result:{operation_id:key,order_id:orderId,revision:'1',header_revision:'1',works:works.map(w=>({client_work_key:w.client_work_key,work_id:w.work_id,work_revision:w.work_revision}))},reference:orderId};

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import React from 'react';
 import {renderToStaticMarkup} from 'react-dom/server';
 import {createServer} from 'vite';
-import {sugerenciaArcadaGuarda,arcadasVisiblesGuarda,arcadasMarcadas,AVISO_DOS_ARCADAS} from '../apps/web/src/components/captura/guardaArcadaCaptura.mjs';
+import {sugerenciaArcadaGuarda,bloqueosArcadaGuarda,arcadasVisiblesGuarda,arcadasMarcadas,AVISO_DOS_ARCADAS} from '../apps/web/src/components/captura/guardaArcadaCaptura.mjs';
 
 let vite,ui;
 before(async()=>{vite=await createServer({root:'apps/web',server:{middlewareMode:true,hmr:false,ws:false},appType:'custom'});ui=await vite.ssrLoadModule('/src/components/captura/OdontogramaCaptura.jsx');});
@@ -14,15 +14,27 @@ const catalog=[{id:id(3),category:'guardas',revision:'1',definition:{display_nam
 const render=v=>renderToStaticMarkup(React.createElement(ui.default,{value:v,catalog,onChange(){}}));
 const botones=html=>[...html.matchAll(/aria-label="Diente (\d+),/g)].map(m=>Number(m[1]));
 
-test('V-174: función pura propone la arcada o dos guardas, sin bloquear',()=>{
+test('V-174: antes de elegir la arcada, la función pura propone la arcada o dos guardas, sin bloquear',()=>{
  assert.equal(sugerenciaArcadaGuarda({arch:null,teeth:[{tooth:16}]}).mensaje,'Por los dientes marcados, esta guarda es superior.');
- assert.equal(sugerenciaArcadaGuarda({arch:'superior',teeth:[36]}).mensaje,'Por los dientes marcados, esta guarda es inferior.');
  assert.equal(sugerenciaArcadaGuarda({arch:null,teeth:[16,36]}).mensaje,'Marcó dientes de las dos arcadas: se proponen dos guardas, una superior y una inferior.');
- assert.equal(AVISO_DOS_ARCADAS,sugerenciaArcadaGuarda({arch:'superior',teeth:[16,36]}).mensaje);
+ assert.equal(AVISO_DOS_ARCADAS,sugerenciaArcadaGuarda({arch:null,teeth:[16,36]}).mensaje);
+ assert.equal(sugerenciaArcadaGuarda({arch:'superior',teeth:[36]}),null);
  assert.equal(sugerenciaArcadaGuarda({arch:'superior',teeth:[16]}),null);
  assert.equal(sugerenciaArcadaGuarda({arch:'ambas',teeth:[16,36]}),null);
  assert.equal(sugerenciaArcadaGuarda({arch:null,teeth:[]}),null);
  assert.deepEqual(arcadasMarcadas([51,85]),['superior','inferior']);
+});
+
+test('V-173: con la arcada elegida, cada diente de la otra arcada bloquea con su texto (decisión de David, 2026-10-21)',()=>{
+ assert.deepEqual(bloqueosArcadaGuarda({arch:'superior',teeth:[36]}),[{diente:36,mensaje:'El diente 36 es inferior y esta guarda es superior. Quítelo o páselo a una guarda de esa arcada.'}]);
+ assert.deepEqual(bloqueosArcadaGuarda({arch:'inferior',teeth:[{tooth:16},{tooth:46}]}).map(b=>b.diente),[16]);
+ assert.deepEqual(bloqueosArcadaGuarda({arch:'superior',teeth:[16]}),[]);
+ assert.deepEqual(bloqueosArcadaGuarda({arch:null,teeth:[36]}),[]);
+ assert.deepEqual(bloqueosArcadaGuarda({arch:'ambas',teeth:[16,36]}),[]);
+ const html=render(value('superior',[36]));
+ assert.match(html,/role="alert" aria-label="Dientes de la otra arcada"/);
+ assert.match(html,/El diente 36 es inferior y esta guarda es superior\. Quítelo o páselo a una guarda de esa arcada\./);
+ assert.doesNotMatch(html,/Por los dientes marcados/);
 });
 
 test('R-83: arcadas visibles de la guarda',()=>{
@@ -44,12 +56,12 @@ test('R-83: guarda inferior solo inferior; ambas muestra las dos',()=>{
  assert.equal(botones(render(value('ambas'))).length,32);
 });
 
-test('CA-082/V-174: con el 16 sin arcada propone superior; con 16 y 36 propone dos guardas; role=status',()=>{
+test('CA-082/V-174/V-173: con el 16 sin arcada propone superior; con 16 y 36 propone dos guardas; el 36 en superior bloquea',()=>{
  const uno=render(value(null,[16]));
  assert.match(uno,/role="status"[^>]*aria-label="Sugerencia de arcada"[^>]*><p[^>]*>Por los dientes marcados, esta guarda es superior\./);
  assert.match(render(value(null,[16,36])),/Marcó dientes de las dos arcadas: se proponen dos guardas, una superior y una inferior\./);
  const otra=render(value('superior',[36]));
- assert.match(otra,/esta guarda es inferior\./);
+ assert.match(otra,/El diente 36 es inferior y esta guarda es superior\./);
  assert.ok(botones(otra).includes(36));
 });
 

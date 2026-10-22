@@ -9,6 +9,7 @@ import {ambito} from '../ajustes/index.js';
 import {REGLA_AUTOCONCESION, reglaAutoconcesion} from '../manual-payment-grants.js';
 import {registrarRutasPlanificador} from '../planificador.js';
 import {CAPTURA_CATALOGOS,guardarCatalogoCaptura,registrarHistoriaCatalogosCaptura} from '../dominio/captura-catalogos-config.js';
+import {TEXTO_V317} from '../customer-access.js';
 
 // Configuración (fase 1): usuarios e invitaciones, roles, personal operativo, sedes, catálogos técnicos, reglas de aviso,
 // auditoría, segmentos, listas de precios y precios. La configuración versionada por ámbito vive en modulos/ajustes.js
@@ -156,6 +157,8 @@ const CODIGOS_BD = {NO_AUTORIZADO: 403, AUTOMODIFICACION_NO_PERMITIDA: 403, PERM
 async function controlada(fn) {
   try {return await fn();} catch (e) {
     const m = e?.code === 'P0001' ? /^([A-Z_]+): ?([\s\S]*)$/.exec(String(e.message)) : null;
+    // V-317 (decisión de David, 2026-10-21): el alta en el portal de un independiente con el portal apagado usa su texto.
+    if (m && m[1] === 'OPCION_NO_DISPONIBLE' && m[2].startsWith('portal independiente apagado')) throw new ApiError(422, m[1], TEXTO_V317);
     if (m && CODIGOS_BD[m[1]]) throw new ApiError(CODIGOS_BD[m[1]], m[1], `${m[1]}: ${m[2]}`);
     throw e;
   }

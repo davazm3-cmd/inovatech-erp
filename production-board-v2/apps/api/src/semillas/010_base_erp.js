@@ -106,7 +106,7 @@ export async function sembrar(c, config) {
   await ajuste(c, config, 'laboratorio.operacion', {moneda: 'MXN', dia_inicio_semana: 'lunes'});
   await ajuste(c, config, 'ordenes.folio', {prefijo: 'OT-', relleno: 4});
   await ajuste(c, config, 'identidad.marca', {color_primario: '#1a73e8', color_secundario: '#0f4c81', fuente: 'inter'});
-  await ajuste(c, config, 'accesos.politica', {invitar_usuarios: true, verificacion_automatica: false, expira_sesion_horas: 8});
+  await ajuste(c, config, 'accesos.politica', {invitar_usuarios: true, verificacion_automatica: false});
   await ajuste(c, config, 'clientes.matriz', {activar_matriz: true, matriz_aprueba_ordenes: false});
   await ajuste(c, config, 'clientes.independientes', {permitir_independientes: true, portal_independientes: false});
   await ajuste(c, config, 'clientes.estados', {

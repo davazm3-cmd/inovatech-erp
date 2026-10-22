@@ -81,7 +81,7 @@ test('CA-133 DEC-CAP-82: el presupuesto sin elementos se publica y su conversió
  const f=await crear({send:false,quote:true});const s=await dto(f.id);
  const pub=OK(await post(`${U(f.id)}/presupuesto/publicar`,{context_id:context,expected_revision:s.revision,quote_revision:f.quoteRevision}));
  const conv=body=>post(`${U(f.id)}/presupuesto/convertir`,{context_id:context,expected_revision:pub.revision,quote_revision:f.quoteRevision,confirmed:true,confirmation_channel:'telefono',confirmed_by:'Contacto S31 SINTÉTICO',edit:null,quote_reference:null,attachment_ids:[],scan_link_ids:[],...body});
- const r=await conv({});assert.equal(r.status,422,JSON.stringify(r.body));assert.equal(r.body.code,'ELEMENTO_REQUERIDO');
+ const r=await conv({});assert.equal(r.status,422,JSON.stringify(r.body));assert.equal(r.body.code,'DATOS_INVALIDOS');assert.equal(r.body.subcode,'ELEMENTO_REQUERIDO');assert.equal(r.body.field_errors[0].codigo,'ELEMENTO_REQUERIDO');
  const scan=OK(await post(`${U(f.id)}/escaneos`,{context_id:context,url:'https://example.com/escaneo-s31-conv',replaces_link_id:null}),201);
  const ok=await conv({scan_link_ids:[scan.link_id]});assert.equal(ok.status,200,JSON.stringify(ok.body));
 });

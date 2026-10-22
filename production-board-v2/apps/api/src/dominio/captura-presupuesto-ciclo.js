@@ -92,7 +92,11 @@ export async function convertirPresupuestoCaptura(c,config,{auth,key,orderId,bod
   if(!quoteRevision||quoteRevision!==body.quote_revision)fail('REVISION_CAMBIO');
   await comprobarVigenciaCotizacionCaptura(c,config,{orderId,quoteRevision,complete:false});
  }
- await exigirElementoCaptura(c,config,{orderId,auth,contextId:body.context_id});
+ // (decisión de David, 2026-10-21) V-292: sin elementos, 422 DATOS_INVALIDOS con subcódigo ELEMENTO_REQUERIDO en el campo.
+ try{await exigirElementoCaptura(c,config,{orderId,auth,contextId:body.context_id});}catch(e){
+  if(e instanceof ApiError&&e.code==='ELEMENTO_REQUERIDO'){const error=new ApiError(422,'DATOS_INVALIDOS',e.message);Object.assign(error,{subcode:'ELEMENTO_REQUERIDO',field_errors:[{campo:'sent_items',codigo:'ELEMENTO_REQUERIDO',mensaje:e.message}],work_errors:[]});throw error;}
+  throw e;
+ }
  const duplicate=await comprobarDuplicadosCaptura(c,config,auth,{orderId,contextId:body.context_id});
  if(duplicate){const error=new ApiError(duplicate.status,duplicate.code);error.duplicate=duplicate.details;error.duplicateRejection=duplicate.rejection;throw error;}
  const awaitingClinic=authority.policy?.clinic_approves_orders===true&&['clinic_staff','clinic_dentist'].includes(context.kind);

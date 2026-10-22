@@ -67,20 +67,21 @@ async function destinatario(f,{economia}){
  return {user,ctx};
 }
 const avisos=(f,user)=>owner.query("SELECT n.title,n.body,m.requires_economy FROM notifications n JOIN capture_change_notice_contexts m ON(m.laboratory_id,m.notification_id)=(n.laboratory_id,n.id) WHERE m.laboratory_id=$1 AND m.order_id=$2 AND m.user_id=$3 ORDER BY n.created_at",[f.lab,f.order,user]).then(r=>r.rows);
-test('CA-130: marcar % avisa solo a la clínica que ve importes, con el total guardado; sin permiso económico no recibe',async()=>{
+test('CA-130: marcar % avisa solo a la clínica que ve importes (decisión 23); sin permiso económico no recibe',async()=>{
  const f=await prepararApi(900,true);
  const con=await destinatario(f,{economia:true}),sin=await destinatario(f,{economia:false});
  const ok=await http.post(admin,urgencia(f),cuerpoUrg(f));assert.equal(ok.status,200,JSON.stringify(ok.body));
  const a=await avisos(f,con.user);assert.equal(a.length,1,JSON.stringify(a));
- assert.equal(a[0].title,'Urgencia actualizada por el laboratorio');assert.equal(a[0].requires_economy,true);
- assert.equal(a[0].body,'Recargo por urgencia del trabajo 1: sin fijar → 30.5 %. Total guardado de la cotización: Sin cotizar.');
+ // Decisión 23 de cierre (David, 2026-10-21): «Urgencia fijada · {folio}» / «{n} % en {trabajo}».
+ assert.match(a[0].title,/^Urgencia fijada · \S+$/);assert.equal(a[0].requires_economy,true);
+ assert.equal(a[0].body,'30.5 % en Trabajo 1');
  assert.deepEqual(await avisos(f,sin.user),[]);
 });
-test('CA-130: cambiar el % de nuevo avisa con el % anterior y el nuevo',async()=>{
+test('CA-130: cambiar el % de nuevo avisa otra vez con el % nuevo (decisión 23)',async()=>{
  const f=await prepararApi(900,true);
  const con=await destinatario(f,{economia:true});
  const uno=await http.post(admin,urgencia(f),cuerpoUrg(f,{pct:'30'}));assert.equal(uno.status,200,JSON.stringify(uno.body));const rev=uno.body.revision;
  const dos=await http.post(admin,urgencia(f),cuerpoUrg(f,{pct:'25',expected_revision:rev}));assert.equal(dos.status,200,JSON.stringify(dos.body));
  const a=await avisos(f,con.user);assert.equal(a.length,2,JSON.stringify(a));
- assert.match(a[1].body,/^Recargo por urgencia del trabajo 1: 30(\.00)? % → 25(\.00)? %\./);
+ assert.equal(a[0].body,'30 % en Trabajo 1');assert.equal(a[1].body,'25 % en Trabajo 1');assert.match(a[1].title,/^Urgencia fijada · \S+$/);
 });

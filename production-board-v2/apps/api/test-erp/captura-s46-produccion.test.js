@@ -57,8 +57,21 @@ test('CA-175/V-263: en producción, cambiar el paciente se rechaza sin tocar la 
  await intentarEdicion(b=>{b.header.patient_reference='Otro paciente SINTÉTICO S46';});
 });
 test('CA-175/V-263: en producción, cambiar el dentista se rechaza sin tocar la orden',async()=>{
- const otro=(await owner.query('SELECT id FROM dentists WHERE laboratory_id=$1 AND id<>$2 ORDER BY id LIMIT 1',[config.labId,dentist])).rows[0];assert.ok(otro,'Se requiere otro dentista SINTÉTICO');
- await intentarEdicion(b=>{b.header.requesting_dentist_id=otro.id;});
+ // Decisión 36 (David, 2026-10-21): la autorización del actor va antes del 409 de producción. Para que siga probándose el 409 PRECIO_CONGELADO el nuevo dentista es uno vinculado a la clínica.
+ const otro=randomUUID();
+ await owner.query("INSERT INTO dentists(laboratory_id,id,display_name,active)VALUES($1,$2,'S46 Dentista vinculado SINTÉTICO',true)",[config.labId,otro]);
+ await owner.query('INSERT INTO customer_dentists(laboratory_id,customer_id,dentist_id,active)VALUES($1,$2,$3,true)',[config.labId,customer,otro]);
+ await intentarEdicion(b=>{b.header.requesting_dentist_id=otro;});
+});
+test('CA-175/V-263: en producción, un dentista no vinculado a la clínica da 422 DENTISTA_NO_VINCULADO antes que el 409 y no toca la orden',async()=>{
+ // Decisión 36 (David, 2026-10-21): permiso y autoridad del actor antes de cualquier 409 de estado.
+ const noVinculado=randomUUID();
+ await owner.query("INSERT INTO dentists(laboratory_id,id,display_name,active)VALUES($1,$2,'S46 Dentista no vinculado SINTÉTICO',true)",[config.labId,noVinculado]);
+ const{f}=await enProduccion();const d=await dto(f.id);const antes=await historiaEdiciones(f.id);
+ const body=await cuerpoOrden(f,d);body.header.requesting_dentist_id=noVinculado;
+ const r=await editar(f,d,body);
+ assert.equal(r.status,422,JSON.stringify(r.body));assert.equal(codigo(r),'DENTISTA_NO_VINCULADO');
+ const despues=await dto(f.id);assert.equal(despues.revision,d.revision);assert.equal(despues.header.requesting_dentist_id,d.header.requesting_dentist_id);assert.equal(await historiaEdiciones(f.id),antes);
 });
 test('CA-175/V-262: en producción, cambiar el concepto da 409 PRECIO_CONGELADO y el precio del trabajo no cambia',async()=>{
  const{f}=await enProduccion();const d=await dto(f.id);const nuevo=(await create({count:1})).items[0];

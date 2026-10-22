@@ -205,7 +205,6 @@ export const CATEGORIAS = [
         fields: [
           { id: 'invitar_usuarios', type: 'toggle', label: 'Permitir invitaciones', microcopy: 'Si se desactiva, el servidor rechaza invitaciones nuevas. Este entorno no envía correos: la invitación queda registrada.', aplica: 'Lo aplica el servidor al invitar.' },
           { id: 'verificacion_automatica', type: 'toggle', label: 'Verificar correo al registrarse', microcopy: 'No hay autorregistro: la verificación la gestiona el proveedor de identidad.', pendiente: 'Se guarda como política; no se aplica desde el ERP.' },
-          { id: 'expira_sesion_horas', type: 'select', label: 'Caducidad de sesión', numeric: true, options: opciones([[4, '4 horas'], [8, '8 horas'], [24, '24 horas']]), microcopy: 'Vigencia máxima de la sesión. La inactividad máxima sigue fija en 30 minutos.', aplica: 'Lo aplica el servidor a las sesiones nuevas.' },
         ],
       },
     ],
@@ -261,6 +260,7 @@ export const CATEGORIAS = [
     sections: [
       EXOCAD_PARAMETROS,
       {id:'exocad',kind:'vista',view:'exocad',leer:['configuracion.leer','catalogo.gestionar'],title:'Archivos y equivalencias exocad',description:'WorkParams propio y equivalencias versionadas; apertura DentalDB pendiente.'},
+      {id:'exocad-pruebas',kind:'vista',view:'exocad-pruebas',leer:['configuracion.leer'],title:'Pruebas de exocad con el laboratorio piloto',description:'Registro de las dos pruebas que liberan las estructuras.',datosLaboratorio:{texto:'Las pruebas con el laboratorio piloto las hace y las da el laboratorio.',mientras:'no hay ninguna registrada y las estructuras (puentes) no se exportan.'}},
       {id:'removible-clinico',kind:'vista',view:'removible-clinico',leer:['configuracion.leer','catalogo.gestionar'],title:'Conceptos removibles: comportamiento clínico',description:'Declaración versionada del laboratorio: parcial, total o sobredentadura, sin valor de fábrica.'},
       {id:'conceptos-captura',kind:'vista',view:'conceptos-captura',leer:['configuracion.leer','catalogo.gestionar'],title:'Conceptos de captura',description:'Alta y edición completa de cada concepto que ofrece la Captura de orden; cada guardado es una versión nueva.',datosLaboratorio:{texto:'El laboratorio declara sus conceptos: nombre, clase, unidad de cobro, días hábiles, tamaños y dónde se marcan. Nada viene precargado.',mientras:'la Captura solo ofrece los conceptos ya declarados y habilitados.'}},
       {id:'servicios-grupo',kind:'vista',view:'servicios-grupo',leer:['configuracion.leer','catalogo.gestionar'],title:'Servicios: grupo del concepto',description:'Clasificación versionada: digital o sobre un trabajo existente, sin valor de fábrica.'},
@@ -280,6 +280,7 @@ export const CATEGORIAS = [
       {id:'captura-guarda-bordes',kind:'catalogo',catalogKey:'guarda_bordes',title:'Bordes de guarda',description:'Lista definida por el laboratorio, sin valores de fábrica.',datosLaboratorio:{texto:'La lista y sus reglas las define el laboratorio.',mientras:'la opción queda pendiente de configurar.'}},
       {id:'captura-guarda-ganchos',kind:'catalogo',catalogKey:'guarda_ganchos',title:'Ganchos de guarda',description:'Lista definida por el laboratorio, sin valores de fábrica.',datosLaboratorio:{texto:'La lista y sus reglas las define el laboratorio.',mientras:'la opción queda pendiente de configurar.'}},
       {id:'captura-guarda-niveles',kind:'catalogo',catalogKey:'guarda_niveles',title:'Niveles de protección de guarda',description:'Lista definida por el laboratorio, sin valores de fábrica.',datosLaboratorio:{texto:'La lista y sus reglas las define el laboratorio.',mientras:'la opción queda pendiente de configurar.'}},
+      {id:'captura-conectores-mayores',kind:'vista',view:'captura-conectores-mayores',title:'Conectores mayores del removible',description:'Conectores por arcada que se eligen en la línea de Removible.',datosLaboratorio:{texto:'Los conectores mayores y su arcada los define el laboratorio.',mientras:'la lista queda vacía y la línea de Removible no ofrece ninguno.'}},
       {id:'captura-colores',kind:'vista',view:'captura-colores',title:'Guías y tonos de captura',description:'Lista clínica versionada de guías y tonos; conserva referencias de órdenes históricas.'},
       { id: 'colores', datosLaboratorio: { texto: 'Las escalas y tonos de color que usa el laboratorio los define el laboratorio.', mientras: 'la lista queda vacía y no se puede elegir un color donde se pide.' }, kind: 'catalogo', catalogKey: 'colores', title: 'Colores dentales', description: 'Escalas de color (VITA, etc.) usadas en los casos.' },
     ],
@@ -486,7 +487,7 @@ export const CATEGORIAS = [
               { id: 'codigo', type: 'text', label: 'Clave', max: 41, required: true, pattern: /^[a-z][a-z0-9-]{1,40}$/, patternHint: 'Minúsculas, números y guiones (2 a 41).' },
               { id: 'etiqueta', type: 'text', label: 'Nombre', max: 120, required: true },
               { id: 'tipo', type: 'select', label: 'Tipo', options: opciones([['bono', 'Bono'], ['penalizacion', 'Penalización']]) },
-              { id: 'condicion', type: 'select', label: 'Condición', options: opciones([['prioridad_urgente', 'Orden urgente'], ['prioridad_alta', 'Orden de prioridad alta'], ['marca_bono_calidad', 'Marca de bono de calidad'], ['marca_penalizacion_retrabajo', 'Marca de retrabajo imputable'], ['marca_penalizacion_nc', 'Marca de no conformidad imputable'], ['repeticion', 'Repetición de estación']]) },
+              { id: 'condicion', type: 'select', label: 'Condición', options: opciones([['prioridad_urgente', 'Orden urgente'], ['prioridad_alta', 'Orden de prioridad alta'], ['marca_bono_calidad', 'Marca de bono de calidad'], ['marca_penalizacion_retrabajo', 'Marca de retrabajo imputable'], ['marca_penalizacion_nc', 'Marca de no conformidad imputable'], ['repeticion', 'Reproceso de estación']]) },
               { id: 'porcentaje', type: 'texto-num', label: 'Porcentaje', ...FORMATO.porcentaje },
               { id: 'aplica_a', type: 'select', label: 'Aplica a', options: opciones([['todos', 'Todos'], ['responsable', 'Responsable'], ['colaboradores', 'Colaboradores']]) },
               { id: 'activo', type: 'toggle', label: 'Activa' },

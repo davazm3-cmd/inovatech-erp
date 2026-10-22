@@ -57,7 +57,9 @@ test('CA174 propuesta portal aplicada: nueva versión aceptada enlazada, replay 
  const proposal=edit(f.dto);for(const field of ['context_id','customer_id','expected_revision','reason'])delete proposal[field];proposal.header.instructions='Propuesta clínica SINTÉTICA CA174';
  const clinicSession=await sesion('tecnico'),requestsPath=`${path}/${f.id}/solicitudes-cambio`;
  const direct=await http.post(clinicSession,`${path}/${f.id}/edicion`,{edit:{...edit(f.dto),context_id:clinicContext},expected_admin_revision:f.dto.admin_revision,reenviar:false,quote_reference:null},{extraHeaders:{'x-order-context':clinicContext}});
- assert.deepEqual([direct.status,direct.body.code],[409,'PEDIDO_ACEPTADO']);
+ // Decisión 36 (David, 2026-10-21): la orden la envió el laboratorio, así que la clínica no tiene autoridad para editarla directamente y
+ // recibe 403 antes que el 409 PEDIDO_ACEPTADO; el camino para ella es la solicitud de cambio.
+ assert.deepEqual([direct.status,direct.body.code],[403,'NO_AUTORIZADO']);
  const first=await http.post(clinicSession,requestsPath,{context_id:clinicContext,expected_order_revision:f.dto.revision,request_kind:'cambio',reason:'x'.repeat(500),requested_changes:proposal});assert.equal(first.status,201,JSON.stringify(first.body));
  const quoteRevision=(await owner.query('SELECT current_quote_revision::text FROM order_admin WHERE laboratory_id=$1 AND order_id=$2',[config.labId,f.id])).rows[0].current_quote_revision;
  const blocked=await http.post(adminSession,`${path}/${f.id}/incorporacion`,{context_id:adminContext,expected_revision:f.dto.admin_revision,expected_order_revision:f.dto.revision,quote_revision:quoteRevision,work_ids:null});

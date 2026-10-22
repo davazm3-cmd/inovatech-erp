@@ -1150,3 +1150,15 @@ fija de forma literal y deja como externo lo que exige DentalDB, el puente poste
   sin ejemplos con la 193 y auditoría 36/36 sin errores ni avisos. `npm run test:db-isolation` 37/37 + 4/4 + 31/31, clúster retirado. Bases eliminadas.
 - Migración 193 en esta rama; 192 es de `feat/escaneo-up` y 194 de `feat/up-espera`: a `dev` deben llegar en ese orden.
   Siguiente libre: **195**.
+
+## Cierre con las 48 decisiones de David · 2026-10-21/22
+- Fuente: `docs/tareas/CAPTURA-DECISIONES-CIERRE.md`, «Respuestas de David (2026-10-21)». Las 48 quedan aplicadas en
+  código, pruebas, SPEC y CONCILIACION.
+- La 30 queda como decisión definitiva: los puentes se liberan solo con la regla de MesialConnector programada.
+- Migraciones 195–199. Entra a `dev` después de #71 (192), #76 (193), #73 (194), #78 y #79.
+- Verificación y avisos: corte homónimo en `docs/tareas/CAPTURA-ACTIVA.md`.
+- Abierto, no bloquea:
+  - Decisión 5: falta el texto literal de confirmación.
+  - Decisión 13: queda sin V nueva.
+  - V-286 queda con CLIENTE_DISTINTO.
+  - Filas duplicadas en CONCILIACION para CA-116 y CA-212b.

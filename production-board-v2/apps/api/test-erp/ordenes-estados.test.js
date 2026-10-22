@@ -80,8 +80,9 @@ async function llevarALista(unitId) {
 async function ordenEnProduccion({trabajos = 1, listas = 0, customerCode = 'CLN-003', variant = 'Modelo de trabajo · EJEMPLO', procesar = false} = {}) {
   const ctx = await ctxRecepcion(customerCode);
   const r = ok(await alta(S.recepcion, ctx, await dentistaDe(ctx.customer_id), {variant, trabajos}), 201);
-  if (procesar) await procesarEventos(runtime, r.order_id);
   await aprobar(r.order_id);
+  // Decisión 35 (David, 2026-10-21; CA-178): la demanda nace al aprobar; Inventarios la procesa (y reserva) después.
+  if (procesar) await procesarEventos(runtime, r.order_id);
   const units = (await owner.query('SELECT id,code FROM production_units WHERE laboratory_id=$1 AND order_id=$2 ORDER BY unit_number', [lab, r.order_id])).rows;
   for (const u of units.slice(0, listas)) await llevarALista(u.id);
   return {orderId: r.order_id, units};

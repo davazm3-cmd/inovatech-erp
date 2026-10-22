@@ -278,7 +278,8 @@ test('CA-187 Recepción (sin ordenes.gestionar): editar 403 en todos los estados
   await celda(`recepción subir ${st}`,f,()=>intentoSubir(f,recepcion),st==='borrador'?NOA:['entregada','cancelada'].includes(st)?CERR:null);}
 });
 // Clínica (administrador, dentista, personal) sobre órdenes que NO envió: no edita ni cambia compromiso; sube solo en Por aceptar y Devuelta.
-const CLINICA_EDITAR={borrador:'NO_ENCONTRADO',presupuesto:T2,por_aceptar:NOA,devuelta:NOA,aceptada:ACE,produccion:ACE,terminada:ACE,entregada:CERR,cancelada:CERR};
+// Decisión 36 (David, 2026-10-21; CA-012): sin autoridad sobre la orden (la envió otro contexto) solo hay 403; el estado no se revela.
+const CLINICA_EDITAR={borrador:'NO_ENCONTRADO',presupuesto:T2,por_aceptar:NOA,devuelta:NOA,aceptada:NOA,produccion:NOA,terminada:NOA,entregada:NOA,cancelada:NOA};
 const CLINICA_SUBIR={borrador:NOA,presupuesto:T2,por_aceptar:null,devuelta:null,aceptada:ACE,produccion:ACE,terminada:ACE,entregada:CERR,cancelada:CERR};
 test('CA-187 clínica sobre órdenes de otro autor: editar, compromiso y subir por estado',async()=>{await ready();await actores();
  for(const[nombre,actor]of[['administrador',clinicaAdmin],['dentista',clinicaDentista],['personal',clinicaPersonal]])for(const st of ESTADOS){const f=fixtures[st];

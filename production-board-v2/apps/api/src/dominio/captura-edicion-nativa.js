@@ -32,13 +32,9 @@ export async function autorizarEdicionNativa(c,config,auth,{orderId,contextId,bo
  if(!context.permissions.includes('orders.create'))fail('NO_AUTORIZADO',403);
  const dto=await leerOrdenCaptura(c,config,auth,orderId,contextId,{lock});
  const lab=context.kind==='lab_staff';if(lab)requireAny(auth,'ordenes.gestionar');
- if(dto.cycle.cancelled_at||dto.cycle.delivered_at)fail('ORDEN_CERRADA');
- if(dto.awaiting_clinic_approval)fail('APROBACION_CLINICA_PENDIENTE');
- if(dto.cycle.approved_at&&!lab)fail('PEDIDO_ACEPTADO');
- if(!['en_revision','requiere_correccion','revisada_conforme'].includes(dto.cycle.review_status)||dto.cycle.cancelled_at||dto.cycle.delivered_at||dto.cycle.discarded_at)fail('TRANSICION_INVALIDA');
- if((await c.query('SELECT 1 FROM production_units WHERE laboratory_id=$1 AND order_id=$2 LIMIT 1',[config.labId,orderId])).rowCount)fail('PRECIO_CONGELADO');
+ // Decisión 36 (David, 2026-10-21): toda comprobación de permiso y autoridad va antes de cualquier 409 de estado (CA-012).
  const sent=(await c.query('SELECT o.submitted_at,ctx.kind FROM orders o LEFT JOIN order_contexts ctx ON(ctx.laboratory_id,ctx.id)=(o.laboratory_id,o.submitted_context_id) WHERE o.laboratory_id=$1 AND o.id=$2',[config.labId,orderId])).rows[0];
- if(!sent?.submitted_at||!lab&&!['independent_dentist','clinic_admin','clinic_staff','clinic_dentist'].includes(sent.kind))fail('NO_AUTORIZADO',403);
+ if(sent?.submitted_at&&!lab&&!['independent_dentist','clinic_admin','clinic_staff','clinic_dentist'].includes(sent.kind))fail('NO_AUTORIZADO',403);
  if(body){
   if(dto.customer_id!==body.customer_id)fail('NO_AUTORIZADO',403);
   await autorizarActorCaptura(c,config,auth,{context_id:contextId,customer_id:body.customer_id,requesting_dentist_id:body.header.requesting_dentist_id},{lock});
@@ -46,6 +42,13 @@ export async function autorizarEdicionNativa(c,config,auth,{orderId,contextId,bo
   if(!lab&&dto.header.received_at&&body.sent_items!==undefined&&canonical(elementosComparables(body.sent_items))!==canonical(elementosComparables(dto.sent_items)))fail('ELEMENTOS_RECIBIDOS',422,TEXTO_ELEMENTOS_RECIBIDOS);
   // Plan changes use the command-bound109 adapter within the same native transaction.
  }
+ if(dto.cycle.cancelled_at||dto.cycle.delivered_at)fail('ORDEN_CERRADA');
+ if(dto.awaiting_clinic_approval)fail('APROBACION_CLINICA_PENDIENTE');
+ if(dto.cycle.approved_at&&!lab)fail('PEDIDO_ACEPTADO');
+ if(!['en_revision','requiere_correccion','revisada_conforme'].includes(dto.cycle.review_status)||dto.cycle.cancelled_at||dto.cycle.delivered_at||dto.cycle.discarded_at)fail('TRANSICION_INVALIDA');
+ if((await c.query('SELECT 1 FROM production_units WHERE laboratory_id=$1 AND order_id=$2 LIMIT 1',[config.labId,orderId])).rowCount)fail('PRECIO_CONGELADO');
+ // Un borrador sin enviar no se edita por esta vía (estado, no autoridad): conserva su 403 tras los 409.
+ if(!sent?.submitted_at||!lab&&!['independent_dentist','clinic_admin','clinic_staff','clinic_dentist'].includes(sent.kind))fail('NO_AUTORIZADO',403);
  return {dto,context,lab};
 }
 export async function editarOrdenCapturaNativa(c,config,{auth,key,orderId,body,expectedAdminRevision,reenviar=false,quoteReference=null,cotizarEdicion=null,actualizarAceptacion=null,avisarContraparte=null,acceptanceCommitments=[]}){

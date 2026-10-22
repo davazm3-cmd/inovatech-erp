@@ -67,7 +67,11 @@ test('CA185: orden cancelada bloquea comandos de Captura con ORDEN_CERRADA y sin
   [`/api/v1/captura/ordenes/${accepted.id}/cabecera-productiva`,{context_id:f.laboratory,expected_order_revision:dto.revision,expected_admin_revision:dto.admin_revision,instructions:'Cambio SINTÉTICO',reason:'Cierre SINTÉTICO'}],
   [`/api/v1/captura/ordenes/${accepted.id}/trabajos/${work.work_id}/cambio-productivo`,{context_id:f.laboratory,expected_order_revision:dto.revision,expected_admin_revision:dto.admin_revision,expected_work_revision:work.work_revision,expected_unit_revision:'1',instructions:'Cambio SINTÉTICO',reason:'Cierre SINTÉTICO'}],
  ];
- for(const [url,body] of commands){const result=await post(admin,url,body);assert.deepEqual([result.status,result.body.code],[409,'ORDEN_CERRADA'],`${url}: ${JSON.stringify(result.body)}`);}
+ // Decisión 36 (David, 2026-10-21): la autoridad (autor de la papelera) se comprueba antes del 409; el administrador que no capturó la orden recibe 403 y no se entera del estado.
+ for(const [url,body] of commands){const result=await post(admin,url,body),papelera=url.endsWith('/descartar');assert.deepEqual([result.status,result.body.code],papelera?[403,'NO_AUTORIZADO']:[409,'ORDEN_CERRADA'],`${url}: ${JSON.stringify(result.body)}`);}
+ // El autor real (portal) sí tiene la autoridad: ahí el 409 ORDEN_CERRADA sigue probándose.
+ const descarteAutor=await post(portal,`/api/v1/captura/ordenes/${accepted.id}/descartar`,{context_id:f.staff,expected_revision:dto.revision});
+ assert.deepEqual([descarteAutor.status,descarteAutor.body.code],[409,'ORDEN_CERRADA'],JSON.stringify(descarteAutor.body));
  const request=await post(portal,`/api/v1/captura/ordenes/${accepted.id}/solicitudes-cambio`,{context_id:f.staff,expected_order_revision:dto.revision,request_kind:'cambio',reason:'Cierre SINTÉTICO'});
  assert.deepEqual([request.status,request.body.code],[409,'ORDEN_CERRADA'],JSON.stringify(request.body));
  const requests=await get(portal,`/api/v1/captura/ordenes/${accepted.id}/solicitudes-cambio`,f.staff);assert.equal(requests.status,200);assert.equal(requests.body.actor.can_request,false);

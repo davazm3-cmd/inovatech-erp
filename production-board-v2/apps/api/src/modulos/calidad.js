@@ -150,7 +150,16 @@ export async function registrar({app, pool, config}) {
       // no suma a `retrabajos`. Sin periodo propio: igual que `retrabajos`, cuenta todo el historial. Motivo tal como quedó guardado.
       const reps = (await c.query(`SELECT reason_code,reason_label,count(*)::int AS n FROM order_repetitions WHERE laboratory_id=$1
         GROUP BY reason_code,reason_label ORDER BY count(*) DESC,reason_code`, [config.labId])).rows;
-      resumen.repeticiones = {total: reps.reduce((a,r) => a+r.n,0), porMotivo: reps.map(r => ({reason_code: r.reason_code, reason_label: r.reason_label, total: r.n}))};
+      // (decisión de David, 2026-10-21 · 43) También por mes (zona del laboratorio) y por motivo; cada repetición cuenta 1, sin pesar el trato de cobro.
+      const repsMes = (await c.query(`SELECT to_char(date_trunc('month',at AT TIME ZONE $2),'YYYY-MM') AS mes,reason_code,reason_label,count(*)::int AS n
+        FROM order_repetitions WHERE laboratory_id=$1 GROUP BY 1,reason_code,reason_label ORDER BY 1 DESC,count(*) DESC,reason_code`, [config.labId, config.laboratoryTimezone])).rows;
+      const porMes = [];
+      for (const r of repsMes) {
+        let m = porMes.find(x => x.mes === r.mes);
+        if (!m) { m = {mes: r.mes, total: 0, porMotivo: []}; porMes.push(m); }
+        m.total += r.n; m.porMotivo.push({reason_code: r.reason_code, reason_label: r.reason_label, total: r.n});
+      }
+      resumen.repeticiones = {total: reps.reduce((a,r) => a+r.n,0), porMotivo: reps.map(r => ({reason_code: r.reason_code, reason_label: r.reason_label, total: r.n})), porMes};
       const cut = await guardarConsulta(c, config, auth, 'retrabajos', filters, {items, summary: resumen});
       return {status: 201, result: {operation_id: key, ...cut}};
     },

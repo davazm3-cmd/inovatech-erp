@@ -186,8 +186,6 @@ export async function createApp(config,options={}) {
     // Permisos con alcance laboratorio: la interfaz los usa solo para presentar; el servidor los vuelve a evaluar.
     lab_capabilities:labPermissions(a),laboratory_timezone:config.laboratoryTimezone,environment:config.environment,roles,position,
     laboratory_name:ajustes['laboratorio.general']?.nombre??null,
-    // AUD-18: si la sesión se abrió sin segundo factor, los permisos que lo exigen quedan retenidos hasta volver a entrar.
-    segundo_factor:{presente:Boolean(a.second_factor),permisos_retenidos:a.permisos_retenidos??[]},
     branding:marca?{color_primario:marca.color_primario??null,color_secundario:marca.color_secundario??null,fuente:marca.fuente??null}:null};
   });
   app.get('/api/v1/alta/solicitantes',async req=>{
