@@ -221,6 +221,8 @@ export const esAlertaMantenimiento = a => (a.origin === 'calendario' && a.kind =
 // ── Inventarios (API del módulo) ───────────────────────────────────────────────────────────────────────────────
 export const inventarioValor = ctx => leerModulo(ctx, '/api/v1/inventario/valor');
 export const inventarioReorden = ctx => leerModulo(ctx, '/api/v1/inventario/reorden');
+// Material por faltar (paso 5): Inventarios ya entrega solo las claves cuya necesidad rebasa lo disponible.
+export const inventarioPorFaltar = ctx => leerModulo(ctx, '/api/v1/inventario/material-por-faltar');
 export const inventarioProveedores = ctx => leerModulo(ctx, '/api/v1/inventario/proveedores');
 // AUD-34 (David, 2026-10-07): la excepción de AUD-21 (quien aprueba compras ve precios y totales) se queda en Compras. Aquí los
 // totales de las órdenes de compra siguen exigiendo el permiso de costos (DEC-5): sin él llegan vacíos, aunque Inventarios se los

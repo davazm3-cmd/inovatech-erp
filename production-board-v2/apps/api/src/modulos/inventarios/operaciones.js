@@ -6,7 +6,7 @@ import {parse, uuid} from '../../contracts.js';
 import {receiptFrom, revision, shortText, optionalText, fail, audit, notify, isoText, atText, cursorFor, page, cursorParam, limitParam, AT, ID,
   quantity, positiveQuantity, labScope} from '../../comun.js';
 import {MODULO, LEER, verCostos, verPacientes, folio, fechaLaboratorio, metodoCosteo, bloquearClaves, disponibilidad, loteEnAlmacen, almacenActivo,
-  compara, calcula, insertarMovimiento, existeActivo, codigoCatalogo, unidadProduccion, avisarReorden, heldSql, enCuarentenaSql, estadoSql,
+  compara, calcula, insertarMovimiento, existeActivo, codigoCatalogo, unidadProduccion, avisarReorden, avisarMaterialPorFaltar, heldSql, enCuarentenaSql, estadoSql,
   ESTADOS_PERDIDA, RESERVA_SATISFECHA_SQL, proyeccionMaterialValida} from '../../dominio/inventarios.js';
 import {anotar, moverCustodia, reponerNecesidad, diferenciaPorExcedente, consumoDeCustodia, exigirSinRestricciones, NECESIDAD_SQL} from '../../dominio/custodia.js';
 import {excesoDeConsumo, motivoDeExceso, constanciaDeCobertura} from '../../dominio/diferencias.js';
@@ -197,6 +197,7 @@ export function registrarOperaciones({read, command, config, app}) {
       await audit(c, config, {actor: auth.user_id, operation: key, module: MODULO, entity: 'transferencia', entityId: t.id, action: 'transferencia_registrada',
         data: {folio: t.folio, lot_id: body.lot_id, from: origen.code, to: destino.code, quantity: t.quantity}});
       await avisarReorden(c, config, [{sku_id: t.sku_id, warehouse_id: origen.id}], t.fecha);
+      await avisarMaterialPorFaltar(c, config, [{sku_id: t.sku_id, warehouse_id: origen.id}], t.fecha);
       return {status: 201, result: {operation_id: key, transfer_id: t.id, folio: t.folio, quantity: t.quantity, unit: t.unit, out_movement_id: t.out, in_movement_id: t.in}};
     },
   });
@@ -284,6 +285,7 @@ export function registrarOperaciones({read, command, config, app}) {
       await audit(c, config, {actor: auth.user_id, operation: key, module: MODULO, entity: 'merma', entityId: loss.id, action: `${body.kind}_registrada`,
         data: {folio: loss.folio, lot_id: body.lot_id, warehouse: w.code, quantity: loss.quantity, reason_code: body.reason_code}});
       await avisarReorden(c, config, [{sku_id: loss.sku_id, warehouse_id: w.id}], loss.fecha);
+      await avisarMaterialPorFaltar(c, config, [{sku_id: loss.sku_id, warehouse_id: w.id}], loss.fecha);
       return {status: 201, result: {operation_id: key, loss_id: loss.id, folio: loss.folio, kind: body.kind, quantity: loss.quantity, unit: loss.unit, movement_id: loss.movement_id}};
     },
   });
@@ -374,6 +376,7 @@ export function registrarOperaciones({read, command, config, app}) {
       await audit(c, config, {actor: auth.user_id, operation: key, module: MODULO, entity: 'unidad', entityId: up.id, action: 'material_consumido',
         data: {unit: up.code, warehouse: w.code, lines: r.lineas.map(l => ({lot: l.lot_code, quantity: l.quantity})), rework: reworkCode}});
       await avisarReorden(c, config, r.claves, r.fecha);
+      await avisarMaterialPorFaltar(c, config, r.claves, r.fecha);
       return {status: 201, result: {operation_id: key, unit_id: up.id, unit_code: up.code, lines: r.lineas, reservations: r.reservas, open_unit_id: null, remaining: null}};
     },
   });

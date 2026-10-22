@@ -904,6 +904,7 @@ export const CATEGORIAS = [
               { id: 'equipos_falla', type: 'grupo', label: 'Equipos con falla o bloqueados (alertas de Equipos)', opcional: true, fields: [ACTIVA, SEVERIDAD] },
               { id: 'mantenimiento_vencido', type: 'grupo', label: 'Mantenimiento vencido (Equipos)', opcional: true, fields: [ACTIVA, SEVERIDAD] },
               { id: 'skus_reorden', type: 'grupo', label: 'Materiales bajo su punto de reorden (Inventarios)', opcional: true, fields: [ACTIVA, SEVERIDAD] },
+              { id: 'material_por_faltar', type: 'grupo', label: 'Material por faltar para órdenes sin aprobar (Inventarios)', opcional: true, fields: [ACTIVA, SEVERIDAD] },
             ],
             validar: (p) => (p.reglas?.clientes_inactivos?.rango && Array.isArray(p.rangos_inactividad) && !p.rangos_inactividad.some((r) => r.id === p.reglas.clientes_inactivos.rango)
               ? { 'reglas.clientes_inactivos.rango': 'Ese rango no existe en «Rangos de inactividad».' } : null),
@@ -1055,6 +1056,7 @@ export const AVISOS = {
   'inventario.compra_precios': 'Orden de compra con precios por capturar',
   'inventario.diferencia_revision': 'Diferencia de material por revisar',
   'inventario.reserva_faltante': 'Reserva que pasó a faltante por existencia insuficiente',
+  'inventario.material_por_faltar': 'Material que no alcanza para órdenes enviadas sin aprobar',
   'inventario.evento_cuarentena': 'Demanda de material en cuarentena (Inventarios no la procesó)',
   'inventario.orden_cancelada': 'Orden cancelada con material reservado o entregado',
   'inventario.custodia_sobrante': 'Material en custodia de un trabajo entregado',

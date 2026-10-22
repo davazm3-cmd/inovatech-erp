@@ -55,6 +55,7 @@ export const AMBITOS = {
         equipos_falla: z.strictObject({activa: z.boolean(), severidad}).optional(),
         mantenimiento_vencido: z.strictObject({activa: z.boolean(), severidad}).optional(),
         skus_reorden: z.strictObject({activa: z.boolean(), severidad}).optional(),
+        material_por_faltar: z.strictObject({activa: z.boolean(), severidad}).optional(),
       }),
       rangos_inactividad: rangos,
       rangos_cartera: rangos,
