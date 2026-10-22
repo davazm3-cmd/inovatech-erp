@@ -8,7 +8,7 @@ import {authorizeNewCustomerOrder,authorizeStoredOperation,customerContext,custo
 import {authorizeOrder,authorizeClinicalDetails} from './order-access.js';
 import {commandRunner} from './commands.js';
 import {demandSnapshot} from './inventory.js';
-import {avisarMaterialPorFaltar,fechaLaboratorio} from './dominio/inventarios.js';
+import {avisarMaterialPorFaltarOrden} from './dominio/inventarios.js';
 import {almacenPredeterminado} from './almacen.js';
 import {exigirCatalogoDentalPermitido} from './dental-contract.js';
 import {ESTADO_GENERAL_SQL,UNIDADES_LATERAL,validarFechasCabecera} from './dominio/ordenes.js';
@@ -82,8 +82,8 @@ export function registerOrders(app,pool,config,{afterWork}={}) {
     // nunca a la receta que esté vigente cuando se procese.
     const demand=await demandSnapshot(c,config,works);
     await c.query("INSERT INTO business_events(laboratory_id,id,order_id,actor_id,operation_id,type,revision,schema_version,content) VALUES($1,$2,$3,$4,$5,'orden_enviada',1,'2',$6)",[config.labId,randomUUID(),orderId,auth.user_id,key,{work_ids:works.map(w=>w.work_id),demand,warehouse_id:await almacenPredeterminado(c,config,{requerido:true}),contract_version:'2',customer_id:body.customer_id,context_id:body.context_id}]);
-    // Paso 5: la demanda vigente ya existe (disparador del evento); se avisa a Surtido si el material no alcanza.
-    await avisarMaterialPorFaltar(c,config,demand.flatMap(d=>d.lines),await fechaLaboratorio(c,config));
+    // Paso 5: se avisa a Surtido si el material de los trabajos de la orden no alcanza (mismo aviso que Captura).
+    await avisarMaterialPorFaltarOrden(c,config,orderId);
     return {status:201,result:{operation_id:key,order_id:orderId,revision:'1',header_revision:'1',works:works.map(w=>({client_work_key:w.client_work_key,work_id:w.work_id,work_revision:w.work_revision}))},reference:orderId};
    },
   });

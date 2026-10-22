@@ -92,7 +92,7 @@ function MaterialPorFaltar({ q, warehouse, onSelectSku }) {
       <p className="mx-4 mt-2 rounded-md border bg-muted/30 px-2.5 py-1.5 text-[11px] text-muted-foreground sm:mx-5" data-testid="inv-mpf-recuadro">
         Necesidad: material de las órdenes enviadas que aún no se aprueban (su receta) más las reservas en faltante de las ya aprobadas.
         Disponible: existencia libre (vigente, sin retenciones, menos reservas) más lo pendiente de recibir en OC en borrador, enviadas o parciales.
-        No usa fechas: no dice cuándo se consumirá ni cuándo llegará la compra. Los pedidos de Captura cuentan desde que se aceptan.
+        Los pedidos de Captura en revisión cuentan con la receta vigente de sus trabajos, en el almacén predeterminado. No usa fechas: no dice cuándo se consumirá ni cuándo llegará la compra.
       </p>
       {x?.lineas_sin_dato > 0 && (
         <p className="mx-4 mt-2 rounded-md border border-amber-300 bg-amber-50 px-2.5 py-1.5 text-[11px] text-amber-900 sm:mx-5" data-testid="inv-mpf-sin-dato">
@@ -123,7 +123,7 @@ function MaterialPorFaltar({ q, warehouse, onSelectSku }) {
                       <div className="truncate text-[12px] font-medium text-foreground">{r.sku_name}</div>
                     </TableCell>
                     <TableCell className="text-[11px] text-foreground/80">{r.warehouse_code}</TableCell>
-                    <TableCell className="text-right font-mono text-[12px] tabular-nums" title={`Órdenes sin aprobar ${fmtQty(r.demand)} + faltantes ${fmtQty(r.shortages)}`}>
+                    <TableCell className="text-right font-mono text-[12px] tabular-nums" title={`Órdenes sin aprobar ${fmtQty(r.demand)}${Number(r.review_demand) > 0 ? ` (pedidos de Captura en revisión ${fmtQty(r.review_demand)})` : ''} + faltantes ${fmtQty(r.shortages)}`}>
                       {fmtQty(r.need)} <span className="text-muted-foreground">{r.unit}</span>
                     </TableCell>
                     <TableCell className="text-right font-mono text-[12px] tabular-nums" title={`Libre ${fmtQty(r.l)} + en OC ${fmtQty(r.on_order)}`}>

@@ -10,6 +10,7 @@ import {registrarHistoriaCiclo} from './captura-ciclo.js';
 import {exigirElementoCaptura} from './captura-elementos.js';
 import {comprobarDuplicadosCaptura} from './captura-duplicados.js';
 import {eventoOrden} from './ordenes.js';
+import {avisarMaterialPorFaltarOrden} from './inventarios.js';
 const fail=(code,status=409,message=code)=>{throw new ApiError(status,code,message);};
 export const pendingClinicSQL=`SELECT r.* FROM order_clinic_approval_requests r WHERE r.laboratory_id=$1 AND r.order_id=$2
  AND NOT EXISTS(SELECT 1 FROM order_clinic_approvals a WHERE a.laboratory_id=r.laboratory_id AND a.request_id=r.id) ORDER BY r.requested_at DESC,r.id DESC LIMIT 1`;
@@ -68,6 +69,7 @@ export async function resolverAprobacionClinica(c,config,{auth,key,orderId,body}
  let updated;
  if(body.result==='aprobada'){
   await c.query("UPDATE order_admin SET review_status='en_revision',revision=revision+1 WHERE laboratory_id=$1 AND order_id=$2",[config.labId,orderId]);
+  await avisarMaterialPorFaltarOrden(c,config,orderId);// S4: entra a revisión con su receta.
   updated=(await c.query('UPDATE orders SET revision=revision+1,submitted_by=$3,submitted_at=clock_timestamp(),submitted_context_id=$4 WHERE laboratory_id=$1 AND id=$2 RETURNING *',[config.labId,orderId,auth.user_id,context.id])).rows[0];
   await registrarHistoriaCiclo(c,config,{auth,key,item:updated,context,kind:'envio',from:'borrador',to:'en_revision'});
   const digital=await registrarRecepcionDigital(c,config,{orderId,actor:auth.user_id});if(digital){if(digital.revision)updated.revision=digital.revision;updated.header_revision=digital.header_revision;}

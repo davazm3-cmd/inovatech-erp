@@ -340,6 +340,18 @@ export async function avisarMaterialPorFaltar(c, config, claves, fecha) {
       entity: 'articulo', entityId: skuId, audience: 'inventario.surtir'});
   }
 }
+// S4: un pedido de Captura que entra a revisión (o se edita en ella) suma su receta vigente a la necesidad sin evento todavía;
+// se evalúan los artículos de esa receta. Bajar la necesidad (devolver, cancelar) no evalúa: el aviso se resuelve en la
+// siguiente evaluación del artículo, como en S3.
+export async function avisarMaterialPorFaltarOrden(c, config, orderId) {
+  const claves = (await c.query(`SELECT DISTINCT l.sku_id FROM works w
+    JOIN work_versions v ON (v.laboratory_id,v.work_id,v.work_revision)=(w.laboratory_id,w.id,w.work_revision)
+    JOIN recipes rc ON (rc.laboratory_id,rc.catalog_item_id,rc.catalog_item_version)=(v.laboratory_id,v.catalog_item_id,v.catalog_item_version)
+    JOIN recipe_lines l ON (l.laboratory_id,l.catalog_item_id,l.catalog_item_version,l.recipe_version)
+      =(rc.laboratory_id,rc.catalog_item_id,rc.catalog_item_version,rc.current_recipe_version)
+    WHERE w.laboratory_id=$1 AND w.order_id=$2 AND w.retired_at IS NULL`, [config.labId, orderId])).rows;
+  if (claves.length) await avisarMaterialPorFaltar(c, config, claves, await fechaLaboratorio(c, config));
+}
 
 // Estado de materiales de un trabajo o de una orden (040: surtir entrega a custodia; consumir descuenta de ella). `ref` es el
 // alias de la tabla de la consulta exterior y `filtro` la condición sobre sr (p. ej. `sr.work_id=pu.work_id`):
