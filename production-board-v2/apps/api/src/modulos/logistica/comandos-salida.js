@@ -599,7 +599,7 @@ export function registrarComandosSalida({command, config}) {
 
   // ── Mensajero: carga, entrega, incidencias y devolución ────────────────────────────────────────────────────────
   // Material que dejó la clínica (HR-1, migración 202): por cada pieza de la revisión vigente de la orden, «regresa» o
-  // «va_en_trabajo». Solo constancia (sin inventario ni custodia); una pieza se registra una vez y no se corrige.
+  // «va_en_trabajo». Solo constancia (sin inventario ni custodia); una pieza se registra una vez y se corrige con la 208.
   command('/api/v1/logistica/envios/:id/material-regreso', {
     name: 'registrarMaterialRegreso', params: idParam, permissions: OPERAR,
     schema: z.strictObject({expected_revision: revision, items: z.array(z.strictObject({order_id: uuid, item_no: z.number().int().min(1).max(32767),
@@ -630,6 +630,46 @@ export function registrarComandosSalida({command, config}) {
       await audit(c, config, {actor: auth.user_id, operation: key, module: 'logistica', entity: 'envio', entityId: env.id, action: 'material_regreso_registrado',
         data: {code: env.code, piezas: body.items.map(i => `${i.order_id}/${i.item_no}:${i.outcome}`)}});
       return {status: 200, result: {operation_id: key, shipment_id: env.id, registered: body.items.length, revision: rev}};
+    }),
+  });
+
+  // Corrección del resultado (HR-1b, migración 208): cualquiera con logistica.operar, solo con el envío en que se registró la pieza
+  // abierto y con motivo obligatorio. Cada corrección es una fila nueva (quién, cuándo, anterior, nuevo); nada se sobrescribe.
+  command('/api/v1/logistica/envios/:id/material-regreso/correccion', {
+    name: 'corregirMaterialRegreso', params: idParam, permissions: OPERAR,
+    schema: z.strictObject({expected_revision: revision, items: z.array(z.strictObject({order_id: uuid, item_no: z.number().int().min(1).max(32767),
+      outcome: z.enum(['regresa', 'va_en_trabajo']), reason: z.string()})).min(1).max(200)}),
+    receipt: r({shipment_id: z.string(), corrected: z.number(), revision: z.string()}),
+    execute: async ({client: c, auth, key, params, body}) => guarded(MAPA_BD, async () => {
+      const {env} = await envioConRutaBloqueada(c, config, params.id, body.expected_revision);
+      if (env.status !== 'abierta') fail(409, 'ENVIO_NO_ABIERTO', 'el resultado solo se corrige con el envío abierto; cargado en la ruta queda fijo');
+      if (!unicos(body.items.map(i => `${i.order_id}/${i.item_no}`))) fail(422, 'DATOS_INVALIDOS', 'piezas repetidas');
+      // Mismo cómputo que el CHECK de la base (char_length + caracteres fuera del plano básico = unidades UTF-16 tras btrim).
+      for (const i of body.items) if (!i.reason.trim().length || i.reason.trim().length > 500) fail(422, 'MOTIVO_INVALIDO', 'el motivo es obligatorio y admite hasta 500 caracteres');
+      const ordenes = [...new Set(body.items.map(i => i.order_id))].sort();
+      await c.query('SELECT 1 FROM orders WHERE laboratory_id=$1 AND id=ANY($2::uuid[]) ORDER BY id FOR SHARE', [config.labId, ordenes]);
+      const mat = await materialPorOrden(c, config, ordenes);
+      for (const i of body.items) {
+        const pieza = mat.get(i.order_id)?.find(p => p.item_no === i.item_no);
+        if (!pieza) fail(422, 'PIEZA_NO_VIGENTE', `la pieza ${i.item_no} no es de la revisión vigente de la orden`);
+        if (!pieza.outcome) fail(409, 'MATERIAL_SIN_REGISTRO', `la pieza ${pieza.label} aún no tiene resultado: primero se registra`);
+        if (pieza.shipment_id !== env.id) fail(409, 'MATERIAL_DE_OTRO_ENVIO', `la pieza ${pieza.label} se registró en otro envío y ya no se corrige desde este`);
+        if (pieza.outcome === i.outcome) fail(409, 'RESULTADO_SIN_CAMBIO', `la pieza ${pieza.label} ya tiene ese resultado`);
+      }
+      for (const i of body.items) {
+        const pieza = mat.get(i.order_id).find(p => p.item_no === i.item_no);
+        // Sin FOR UPDATE sobre la fila original (innovatech_api no tiene UPDATE ahí): el envío ya está bloqueado arriba y la pieza
+        // solo se corrige desde el envío donde se registró, así que dos correcciones de la misma pieza se serializan por ese bloqueo.
+        await c.query(`INSERT INTO logistics_sent_item_outcome_corrections(laboratory_id,order_id,header_revision,item_no,correction_no,previous_outcome,new_outcome,reason,shipment_id,corrected_by,operation_id)
+          SELECT o.laboratory_id,o.id,o.header_revision,$3,(SELECT coalesce(max(k.correction_no),0)+1 FROM logistics_sent_item_outcome_corrections k
+              WHERE (k.laboratory_id,k.order_id,k.header_revision,k.item_no)=(o.laboratory_id,o.id,o.header_revision,$3)),$4,$5,$6,$7,$8,$9
+          FROM orders o WHERE o.laboratory_id=$1 AND o.id=$2`,
+          [config.labId, i.order_id, i.item_no, pieza.outcome, i.outcome, i.reason.trim(), env.id, auth.user_id, key]);
+      }
+      const rev = await bump(c, config, 'logistics_shipments', env.id);
+      await audit(c, config, {actor: auth.user_id, operation: key, module: 'logistica', entity: 'envio', entityId: env.id, action: 'material_regreso_corregido',
+        data: {code: env.code, piezas: body.items.map(i => `${i.order_id}/${i.item_no}:${mat.get(i.order_id).find(p => p.item_no === i.item_no).outcome}->${i.outcome}`)}});
+      return {status: 200, result: {operation_id: key, shipment_id: env.id, corrected: body.items.length, revision: rev}};
     }),
   });
 
