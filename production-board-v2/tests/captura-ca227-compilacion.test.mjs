@@ -58,13 +58,13 @@ test('CA-227: las guías de pruebas y ajustes mantienen sus restricciones del se
 
 test('CA-227: los límites en prosa concuerdan con los validadores del servidor',()=>{
  const wrong=structuredClone(GUIAS_CAPTURA);
- wrong.find(guide=>guide.id==='captura.archivos').text=wrong.find(guide=>guide.id==='captura.archivos').text.replace('60 MiB','200 MiB');
+ wrong.find(guide=>guide.id==='captura.archivos').text=wrong.find(guide=>guide.id==='captura.archivos').text.replace('70 MiB','200 MiB');
  rejected(wrong);
  const missing=structuredClone(GUIAS_CAPTURA);
  delete missing.find(guide=>guide.id==='captura.chat').limits;
  rejected(missing);
  const originals=Object.fromEntries(Object.entries({attachments:'apps/api/src/modulos/archivos.js',messages:'apps/api/src/dominio/captura-mensajes.js',odontogram:'shared/captura-odontograma.mjs'}).map(([key,file])=>[key,readFileSync(path.join(root,file),'utf8')]));
- assert.throws(()=>verificarAyudaCapturaEnFuentes(root,{serverLimitSources:{...originals,attachments:originals.attachments.replace('const MAX_BYTES = 62914560','const MAX_BYTES = 52428800')}}),/Límite de ayuda distinto del servidor/);
+ assert.throws(()=>verificarAyudaCapturaEnFuentes(root,{serverLimitSources:{...originals,attachments:originals.attachments.replace('const MAX_BYTES = 73400320','const MAX_BYTES = 52428800')}}),/Límite de ayuda distinto del servidor/);
 });
 
 test('CA-227: una nueva ancla visible exige referencia exacta de una guía',()=>{

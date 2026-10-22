@@ -32,7 +32,7 @@ server {
 
     # The API owns its own security headers. Keep proxy headers out of this level.
     location = /api/v1/archivos {
-        client_max_body_size 64m;
+        client_max_body_size 76m;
         limit_req zone=upload_per_ip burst=3 nodelay;
         proxy_pass $api_upstream;
         proxy_set_header Host $host;

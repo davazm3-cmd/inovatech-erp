@@ -153,3 +153,30 @@ test('VL05: la cuenta interna conserva su DTO solo para el permiso financiero',a
  assert.equal(revoked.status,403,'revocación de finanzas.leer');
  assert.ok(!('resumen' in revoked.body)&&!('cargos' in revoked.body)&&!('movimientos' in revoked.body));
 });
+
+// Decisión de David (2026-10-22, pendiente 1): la casilla «Mis dentistas ven los precios» (27c) abre el estado de cuenta de la
+// clínica a su personal y dentistas, con la misma política de portal; apagada, vuelven a recibir solo 403.
+const casilla=visible=>owner.query(`INSERT INTO customer_price_visibility_versions(laboratory_id,customer_id,revision,dentists_see_prices,context_id,actor_id)
+ SELECT $1,$2,COALESCE(MAX(revision),0)+1,$3,$4,$5 FROM customer_price_visibility_versions WHERE laboratory_id=$1 AND customer_id=$2`,
+ [config.labId,clinic,visible,actors.admin.context,actors.admin.user]);
+test('27c: con la casilla encendida el personal y el dentista de la clínica ven el estado de cuenta; apagada, 403',async()=>{
+ await policy(['ordenes','estado_cuenta']);
+ try{
+  await casilla(true);
+  const interna=await http.get(internal,`/api/v1/dentistas/estado-cuenta/clientes/${clinic}`);assert.equal(interna.status,200);
+  for(const name of ['staff','dentist']){
+   const r=await read(actors[name]);
+   assert.equal(r.status,200,`${name}: ${JSON.stringify(r.body)}`);
+   assert.equal(r.body.customer.id,clinic);
+   assert.equal(r.body.summary.saldo,interna.body.resumen.saldo,`${name}: el mismo saldo de la clínica`);
+   assert.ok(r.body.orders.length>0&&Array.isArray(r.body.payments),`${name}: órdenes y pagos de la clínica`);
+  }
+  await policy(['ordenes']);
+  for(const name of ['staff','dentist']){
+   const r=await read(actors[name]);assert.equal(r.status,403,`${name}: la política de la clínica también los alcanza`);
+   assert.doesNotMatch(JSON.stringify(r.body),/saldo|payments|orders|monto/i);
+  }
+  await policy(['ordenes','estado_cuenta']);
+ }finally{await casilla(false);}
+ for(const name of ['staff','dentist'])assert.equal((await read(actors[name])).status,403,`${name}: casilla apagada`);
+});

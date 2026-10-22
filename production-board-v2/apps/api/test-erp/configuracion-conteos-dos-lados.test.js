@@ -37,7 +37,7 @@ test('AUD-111: matriz de fábrica de compras y conteos (quién compra, aprueba, 
     'inventario.recibir': ['Administración del laboratorio', 'Almacén', 'Dirección'],
     [AJUSTAR_INVENTARIO]: ['Administración del laboratorio', 'Almacén', 'Dirección'],
     [POLITICA_CONTEOS]: ['Administración del laboratorio', 'Dirección'],  // Dirección = todos los permisos de Administración (respuesta 42)
-    'inventario.costos': ['Pagos y costos'],
+    'inventario.costos': ['Dirección', 'Pagos y costos'],  // Dirección trae también Pagos y costos (David, 2026-10-22, pendiente 2)
   });
 });
 

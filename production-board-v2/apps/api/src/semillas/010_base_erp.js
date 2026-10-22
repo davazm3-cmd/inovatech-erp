@@ -1,7 +1,7 @@
 import {randomUUID} from 'node:crypto';
 import {IDENTIDADES} from './identidades.js';
 import {ADMIN_ID, FINANZAS_ID, sid, ajuste} from './_util.js';
-import {ROLES, permisosAdministracion} from '../roles-propuestos.js';
+import {ROLES, permisosAdministracion, permisosDeRol} from '../roles-propuestos.js';
 import {crearReglasDeFabrica} from '../avisos-catalogo.js';
 import {asegurarUsuarioSistema} from '../usuario-sistema.js';
 
@@ -19,7 +19,7 @@ export async function sembrar(c, config) {
   for (const [key, rol] of Object.entries(ROLES)) {
     const roleId = sid(`rol:${key}`);
     await c.query('INSERT INTO roles(laboratory_id,id,label) VALUES($1,$2,$3)', [lab, roleId, rol.label]);
-    for (const p of rol.permisos ?? todos) {
+    for (const p of permisosDeRol(rol, todos)) {
       await c.query("INSERT INTO role_permissions(id,laboratory_id,role_id,permission,scope,dentist_id) VALUES($1,$2,$3,$4,'laboratorio',NULL)", [randomUUID(), lab, roleId, p]);
     }
   }
@@ -144,8 +144,8 @@ export async function sembrar(c, config) {
   await ajuste(c, config, 'calidad.no_conformidades', {exigir_causa: false, retrabajo_regresa_a_estacion: true, materiales_incompletos: 'advertir'});
   // Sin requisitos técnicos registrados (dato operativo pendiente): la receta estimada no es un mínimo obligatorio (D20).
   await ajuste(c, config, 'calidad.requisitos_tecnicos', {requisitos: []}, 'Sin requisitos técnicos registrados: el laboratorio los define (D20)');
-  await ajuste(c, config, 'archivos.politica', {limites_mib: {png: 10, jpg: 10, jpeg: 10, webp: 10, pdf: 10, stl: 60, ply: 60, dcm: 60}, maximo_por_entidad: 20},
-    'Escaneos (STL, PLY y DICOM) de hasta 60 MB: decisión de David del 2026-10-05');
+  await ajuste(c, config, 'archivos.politica', {limites_mib: {png: 10, jpg: 10, jpeg: 10, webp: 10, pdf: 10, stl: 70, ply: 70, dcm: 70}, maximo_por_entidad: 20},
+    'Escaneos (STL, PLY y DICOM) de hasta 70 MiB: decisión de David, 2026-10-22 (antes 60 MB, 2026-10-05)');
   await ajuste(c, config, 'notificaciones.canales', {panel: true, correo: false, push: false});
   await ajuste(c, config, 'seguridad.privacidad', {retencion_anios: 3, anonimizar_pacientes: false, permitir_exportacion: true});
 }

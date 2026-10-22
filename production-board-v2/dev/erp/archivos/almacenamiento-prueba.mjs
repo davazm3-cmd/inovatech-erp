@@ -6,7 +6,7 @@ import {resolve} from 'node:path';
 
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const HASH=/^[0-9a-f]{64}$/;
-const MAX=62914560;
+const MAX=73400320;
 const fail=message=>{throw new Error(`ARCHIVO_PRUEBA_INVALIDO: ${message}`);};
 const hash=content=>createHash('sha256').update(content).digest('hex');
 export async function crearAlmacenamientoPrueba({config,root,target='prueba_recuperacion'}) {

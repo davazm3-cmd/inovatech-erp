@@ -2,7 +2,7 @@
 // Uso: npm run erp:respaldo [-- <directorio>]   → <directorio>/innovatech_erp_local-AAAAMMDD-HHMMSS-mmm.dump
 //                                                 y su huella <…>.dump.sha256 (formato de `shasum -a 256`).
 // No detiene servicios ni modifica datos. Se ejecuta dentro del contenedor postgres del proyecto.
-// OPE-11: la salida de pg_dump va por flujo al archivo (sin tope de memoria: los adjuntos llegan a 60 MiB cada uno) y la
+// OPE-11: la salida de pg_dump va por flujo al archivo (sin tope de memoria: los adjuntos llegan a 70 MiB cada uno) y la
 // huella se calcula al vuelo; el archivo solo toma su nombre final si pg_dump terminó bien. `erp:restaurar` exige la huella.
 import {spawn, spawnSync} from 'node:child_process';
 import {createWriteStream, existsSync} from 'node:fs';
