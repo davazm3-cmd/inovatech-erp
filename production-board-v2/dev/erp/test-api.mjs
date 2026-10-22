@@ -149,6 +149,9 @@ const aislados = [
   ['api_material_captura', 'material-por-faltar-captura.test.js'],
   // Cambia inteligencia.alertas y ordenes.alertas (globales) y deja órdenes con compromiso cercano: base propia.
   ['api_inteligencia_atencion', 'inteligencia-atencion.test.js'],
+  // Dejan envíos abiertos con bultos ubicados (celdas de capacidad 1): en la base común agotan las celdas de logistica.test.js.
+  ['api_logistica_material_regreso', 'logistica-material-regreso.test.js'],
+  ['api_logistica_material_correccion', 'logistica-material-correccion.test.js'],
 ];
 const todos = readdirSync(new URL('../../apps/api/test-erp/', import.meta.url))
   .filter(nombre => nombre.endsWith('.test.js')).sort();
