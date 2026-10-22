@@ -148,7 +148,8 @@ test('AUD-23: «Política de nómina» existe, ningún rol de fábrica que ajust
   // En la base sembrada: de fábrica solo Administración (recibe los permisos que no son protegidos ni de «Pagos y costos»).
   const deFabrica = (await owner.query(`SELECT r.label FROM role_permissions rp JOIN roles r ON (r.laboratory_id,r.id)=(rp.laboratory_id,rp.role_id)
     WHERE rp.laboratory_id=$1 AND rp.permission='nomina.politica' AND r.label=ANY($2::text[]) ORDER BY 1`, [lab, Object.values(ROLES).map(r => r.label)])).rows.map(r => r.label);
-  assert.deepEqual(deFabrica.sort(), [ROLES.administracion.label, ROLES.direccion.label].sort(), 'de fábrica Administración y Dirección (respuesta 42)');
+  // Dirección aprueba y paga nómina (trae «Pagos y costos», David 2026-10-22), así que de fábrica solo Administración.
+  assert.deepEqual(deFabrica, [ROLES.administracion.label], 'de fábrica solo Administración');
   const ajustaApruebaOPaga = (await owner.query(`SELECT DISTINCT r.label FROM role_permissions rp JOIN roles r ON (r.laboratory_id,r.id)=(rp.laboratory_id,rp.role_id)
     WHERE rp.laboratory_id=$1 AND rp.permission='nomina.politica' AND EXISTS(SELECT 1 FROM role_permissions o WHERE (o.laboratory_id,o.role_id)=(rp.laboratory_id,rp.role_id)
       AND o.permission IN ('nomina.aprobar','nomina.pagar'))`, [lab])).rows;

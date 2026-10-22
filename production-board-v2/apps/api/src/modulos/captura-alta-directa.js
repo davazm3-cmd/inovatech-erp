@@ -16,13 +16,14 @@ import {aceptarPedidoCaptura} from '../dominio/captura-revision.js';
 import {aplicarAccionCiclo,ERRORES_CICLO_CAPTURA} from '../dominio/captura-ciclo.js';
 import {exigirElementoCaptura} from '../dominio/captura-elementos.js';
 import {requireSettingsCaptura} from '../dominio/captura-configuracion.js';
+import {crearAlmacenamientoArchivos} from '../dominio/almacenamiento-archivos.js';
 import {bloquearClaveDuplicadoCaptura,comprobarDuplicadosCaptura,registrarRechazoDuplicadoCaptura,rechazarDuplicadoCaptura} from '../dominio/captura-duplicados.js';
 import {TIPOS,extension} from '../dominio/archivos.js';
 import {procesarFotoCaptura} from '../dominio/procesarFotoCaptura.js';
 import {textoContenidoNoCoincide,textoLimiteArchivos} from '../../../../shared/captura-textos-archivos.mjs';
 import {validarEnlaceEscaneo} from '../dominio/captura-archivos.js';
 
-const MAX_BYTES=62914560;
+const MAX_BYTES=73400320;
 const prepParams=z.strictObject({id:uuid});
 const prepBody=z.strictObject({context_id:uuid,customer_id:uuid,requesting_dentist_id:uuid});
 const fileMeta=z.strictObject({nombre:textoCaptura(200,mensajeNombreArchivoLargo).min(1).refine(v=>!/[\\/]/.test(v)&&!v.startsWith('.')),visibilidad:z.enum(['compartida','comercial','interna']),categoria:z.string().regex(/^[a-z0-9][a-z0-9_.-]{0,39}$/).optional()});
@@ -68,11 +69,19 @@ async function completeSuboperation(c,config,auth,id,orderId,result){
  await c.query(`UPDATE operations SET status='confirmed',http_status=200,result=$4,order_id=$5 WHERE laboratory_id=$1 AND actor_id=$2 AND operation_id=$3`,
   [config.labId,auth.user_id,id,result,orderId]);
 }
-async function copyMedia(c,config,{auth,key,body,orderId,files,links}){
+async function copyMedia(c,config,{auth,key,body,orderId,files,links,storage=null}){
  for(const f of files){
   await c.query(`INSERT INTO attachments(laboratory_id,id,entity,entity_id,file_name,media_type,byte_size,sha256,visibility,category,uploaded_by,operation_id,context_id)
    VALUES($1,$2,'orden',$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,[config.labId,f.id,orderId,f.file_name,f.media_type,f.byte_size,f.sha256,f.visibility,f.category,auth.user_id,key,body.context_id]);
-  await c.query(`INSERT INTO attachment_contents(laboratory_id,attachment_id,content)
+  if(storage){
+   // Con almacenamiento externo (disco o S3) el archivo preparado pasa al mismo destino que una subida directa; el staging
+   // sigue en la base solo mientras dura la preparación. Un objeto huérfano por reversión no se borra aquí (misma política).
+   const staged=(await c.query('SELECT content FROM capture_prepared_file_contents WHERE laboratory_id=$1 AND preparation_id=$2 AND attachment_id=$3',[config.labId,body.preparation_id,f.id])).rows[0]?.content;
+   if(!staged)throw mediaError(['attachment_ids']);
+   const o=await storage.put({laboratoryId:config.labId,content:staged,sha256:f.sha256});
+   await c.query(`INSERT INTO attachment_objects(laboratory_id,attachment_id,storage_target,object_key,version_id,byte_size,sha256)
+    VALUES($1,$2,$3,$4,$5,$6,$7)`,[config.labId,f.id,o.storage_target,o.object_key,o.version_id,o.byte_size,o.sha256]);
+  }else await c.query(`INSERT INTO attachment_contents(laboratory_id,attachment_id,content)
    SELECT laboratory_id,attachment_id,content FROM capture_prepared_file_contents WHERE laboratory_id=$1 AND preparation_id=$2 AND attachment_id=$3`,[config.labId,body.preparation_id,f.id]);
  }
  for(const l of links){
@@ -83,7 +92,9 @@ async function copyMedia(c,config,{auth,key,body,orderId,files,links}){
  }
 }
 
-export async function registrar({app,pool,config}){
+export async function registrar({app,pool,config,options={}}){
+ const storage=options.almacenamientoArchivos??await crearAlmacenamientoArchivos(config.almacenamientoArchivos);
+ if(storage)app.addHook('onClose',async()=>storage.close());
  const command=commandRoute(app,pool,config),read=readRoute(app,pool,config),run=commandRunner(pool,config);
  const bodyContextRoutes=new Set(['/api/v1/captura/preparaciones','/api/v1/captura/preparaciones/:id/escaneos',
   '/api/v1/captura/preparaciones/:id/descartar','/api/v1/captura/ordenes/alta-directa']);
@@ -149,7 +160,7 @@ export async function registrar({app,pool,config}){
     const economy=portal?['independent_dentist','clinic_admin'].includes(ctx.kind)&&ctx.permissions.includes('orders.economy.read'):
      Boolean(labScope(auth,'ordenes.economia')||labScope(auth,'finanzas.leer'));
     if(meta.visibilidad==='comercial'&&!economy)throw new ApiError(403,'NO_AUTORIZADO');
-    const policy=(await requireSettingsCaptura(c,config,'archivos.politica')).payload,ext=extension(meta.nombre),type=TIPOS[ext],configured=policy.limites_mib?.[ext],limit=configured?Math.min(configured,60):null;
+    const policy=(await requireSettingsCaptura(c,config,'archivos.politica')).payload,ext=extension(meta.nombre),type=TIPOS[ext],configured=policy.limites_mib?.[ext],limit=configured?Math.min(configured,70):null;
     if(!type)throw new ApiError(415,'TIPO_NO_ADMITIDO');
     if(!limit)throw new ApiError(409,'CONFIGURACION_PENDIENTE');
     if(content.length>limit*1048576)throw new ApiError(413,'ARCHIVO_DEMASIADO_GRANDE');
@@ -198,14 +209,14 @@ export async function registrar({app,pool,config}){
    if(files.length>policy.maximo_por_entidad)throw new ApiError(409,'LIMITE_ARCHIVOS',textoLimiteArchivos({maximo:policy.maximo_por_entidad}));
    for(const f of files){const ext=extension(f.file_name),limit=policy.limites_mib?.[ext];
     if(!limit)throw new ApiError(409,'CONFIGURACION_PENDIENTE');
-    if(f.byte_size>Math.min(limit,60)*1048576)throw new ApiError(413,'ARCHIVO_DEMASIADO_GRANDE');}
+    if(f.byte_size>Math.min(limit,70)*1048576)throw new ApiError(413,'ARCHIVO_DEMASIADO_GRANDE');}
    const {preparation_id,attachment_ids,scan_link_ids,action,quote_reference,acceptance,...clinicalRaw}=body;
    const clinical=await validarSolicitudCaptura(c,config,cuerpoBorradorCaptura,clinicalRaw);
    await bloquearClaveDuplicadoCaptura(c,config,{dentistId:body.header.requesting_dentist_id,patientReference:body.header.patient_reference});
    const draftOp=await suboperation(c,config,{auth,key,command:'guardarBorradorCaptura',body:clinical});
    const draft=action==='enviar'?await guardarNuevoPedidoPortal(c,config,{auth,key:draftOp,body:clinical,quoteReference:quote_reference}):
     await guardarOrdenCaptura(c,config,{auth,key:draftOp,body:clinical});
-   await copyMedia(c,config,{auth,key,body,orderId:draft.order_id,files,links});
+   await copyMedia(c,config,{auth,key,body,orderId:draft.order_id,files,links,storage});
    if(action!=='publicar')await exigirElementoCaptura(c,config,{orderId:draft.order_id,auth,contextId:body.context_id});
    const authority=await autoridadCostoNuevoPortal(c,config,auth,clinical,{lock:true});
    const waiting=action==='enviar'&&authority.policy?.clinic_approves_orders===true&&['clinic_staff','clinic_dentist'].includes(authority.context.kind);

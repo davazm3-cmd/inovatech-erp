@@ -2,11 +2,12 @@
 
 Implementación opcional, sin activación de nube. La API de archivos mantiene sus
 recibos, permisos por entidad, visibilidad comercial, retiro y límite técnico de
-60 MiB. El proveedor predeterminado es PostgreSQL `bytea`.
+70 MiB (decisión de David, 2026-10-22; antes 60 MiB). El proveedor predeterminado sigue siendo PostgreSQL `bytea`;
+los archivos de las órdenes pasan a una carpeta del servidor con el proveedor `disco` (sección siguiente).
 
 ## Configuración y compatibilidad
 
-`ERP_ARCHIVOS_PROVEEDOR=bytea|s3` decide dónde se publican las nuevas subidas.
+`ERP_ARCHIVOS_PROVEEDOR=bytea|s3|disco` decide dónde se publican las nuevas subidas.
 Para S3 deben especificarse todas estas variables, sin valores predeterminados:
 
 | Variable | Significado |
@@ -27,6 +28,60 @@ Es posible conservar la configuración del destino con proveedor `bytea`: nuevas
 subidas vuelven a PostgreSQL y los objetos ya publicados siguen siendo legibles.
 Volver a una API anterior sin lector de objetos no es una reversión compatible para
 archivos nuevos externos. La migración 098 no modifica ni elimina contenido histórico.
+
+## Proveedor «disco» (decisión de David, 2026-10-22)
+
+Los archivos de las órdenes van fuera de la base, en una carpeta del servidor; en Railway, un volumen montado en esa
+ruta. El máximo es de 70 MiB por archivo. S3 queda como está, sin activar. Variables, sin valores de fábrica:
+
+| Variable | Significado |
+| --- | --- |
+| `ERP_ARCHIVOS_PROVEEDOR=disco` | Publica las nuevas subidas en la carpeta |
+| `ERP_ARCHIVOS_DISCO_DIR` | Ruta absoluta y normalizada de una carpeta existente con lectura y escritura (el volumen) |
+| `ERP_ARCHIVOS_DISCO_DESTINO` | Identidad lógica estable (`^[a-z][a-z0-9_-]{0,59}# Contenido privado de archivos
+
+Implementación opcional, sin activación de nube. La API de archivos mantiene sus
+recibos, permisos por entidad, visibilidad comercial, retiro y límite técnico de
+70 MiB (decisión de David, 2026-10-22; antes 60 MiB). El proveedor predeterminado sigue siendo PostgreSQL `bytea`;
+los archivos de las órdenes pasan a una carpeta del servidor con el proveedor `disco` (sección siguiente).
+
+## Configuración y compatibilidad
+
+`ERP_ARCHIVOS_PROVEEDOR=bytea|s3|disco` decide dónde se publican las nuevas subidas.
+Para S3 deben especificarse todas estas variables, sin valores predeterminados:
+
+| Variable | Significado |
+| --- | --- |
+| `ERP_ARCHIVOS_S3_DESTINO` | Identidad lógica estable del almacenamiento |
+| `ERP_ARCHIVOS_S3_BUCKET` | Bucket privado existente |
+| `ERP_ARCHIVOS_S3_REGION` | Región decidida por el laboratorio |
+| `ERP_ARCHIVOS_S3_CIFRADO` | `AES256` o `aws:kms` |
+| `ERP_ARCHIVOS_S3_KMS_KEY` | Clave explícita cuando se usa KMS |
+
+Las credenciales se resuelven con el SDK oficial, fuera del código y del navegador.
+No se crean buckets, políticas, claves, copias ni servicios. La privacidad efectiva,
+versionado, IAM, cifrado y copia independiente deben verificarse posteriormente en
+AWS antes de activar este proveedor. El backend rechaza una subida que no devuelva
+una versión real; no usa ETag como checksum de contenido.
+
+Es posible conservar la configuración del destino con proveedor `bytea`: nuevas
+subidas vuelven a PostgreSQL y los objetos ya publicados siguen siendo legibles.
+Volver a una API anterior sin lector de objetos no es una reversión compatible para
+archivos nuevos externos. La migración 098 no modifica ni elimina contenido histórico.
+
+), guardada en `attachment_objects.storage_target` |
+
+- Mezclar disco con S3 es un error de arranque; una carpeta ausente o sin permisos también falla al arrancar.
+- Cada archivo se guarda como `<laboratorio>/<uuid>`: se escribe un temporal, se sincroniza, se enlaza al nombre final
+  (nunca sobrescribe) y se sincroniza la carpeta. La descarga verifica tamaño y SHA-256 y rechaza enlaces simbólicos;
+  si el archivo cambió, responde 503 `INTEGRIDAD_ARCHIVO`.
+- Lo ya guardado en `bytea` se sigue leyendo: la descarga decide por el registro de `attachment_objects`.
+- Las preparaciones de alta directa de Captura conservan su staging temporal en la base y, al crear la orden, copian
+  los archivos al mismo destino externo.
+- **Respaldo:** la carpeta no entra en `pg_dump`. Su copia, junto con la de la base, es responsabilidad de la operación
+  (por ejemplo, copias del volumen coordinadas con el respaldo de la base) y debe poder restaurarse junta.
+- La subida sigue leyéndose completa en memoria, con el límite de 70 MiB; la transferencia en streaming queda pendiente.
+- El proxy debe admitir al menos 70 MiB más el encabezado en `POST /api/v1/archivos` (nginx de Railway: 76m).
 
 ## Publicación y fallos
 

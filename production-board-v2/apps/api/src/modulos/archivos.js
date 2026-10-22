@@ -17,8 +17,8 @@ import {crearAlmacenamientoArchivos} from '../dominio/almacenamiento-archivos.js
 
 // Archivos adjuntos de cualquier entidad registrada (órdenes, clientes, dentistas, equipos…). Metadatos y contenido en
 // PostgreSQL por omisión, o contenido privado externo configurado; subida binaria con metadatos en la consulta y descarga re-autorizada.
-// Tope técnico del cuerpo = máximo del esquema de `archivos.politica` (60 MiB, decisión de David del 2026-10-05).
-const MAX_BYTES = 62914560;
+// Tope técnico del cuerpo = máximo del esquema de `archivos.politica` (70 MiB, decisión de David del 2026-10-22; antes 60 MiB).
+const MAX_BYTES = 73400320;
 const ECONOMIA = ['ordenes.economia', 'finanzas.leer'];
 const meta = z.strictObject({
   entidad: z.string().regex(/^[a-z_]{1,60}$/), id: uuid,
@@ -69,7 +69,7 @@ export async function registrar({app, pool, config,options={}}) {
     });
   });
   // H-32 (SEG-04): sesión, permiso y CSRF ANTES de leer el cuerpo (gancho onRequest de la ruta): una petición sin sesión
-  // o de otro origen recibe 401/403 sin que el servidor reciba ni guarde en memoria hasta 60 MiB. El límite de frecuencia
+  // o de otro origen recibe 401/403 sin que el servidor reciba ni guarde en memoria hasta 70 MiB. El límite de frecuencia
   // y de tamaño en el borde lo pone el proxy (docs/ERP-PRODUCCION.md §5).
   app.post('/api/v1/archivos', {bodyLimit: MAX_BYTES, onRequest: async req => {
     if(req.query?.entidad!=='orden')return preautorizar(pool,config,req,()=>permisosArchivo('subir'));
@@ -127,7 +127,7 @@ export async function registrar({app, pool, config,options={}}) {
       return {def,tipo,category,stored,storedHash};
     };
     let object=null,preparedValidationError=null;
-    if(config.almacenamientoArchivos?.provider==='s3'){
+    if(['s3','disco'].includes(config.almacenamientoArchivos?.provider)){
       if(!storage)throw new ApiError(503,'ALMACENAMIENTO_NO_DISPONIBLE');
       const c=await pool.connect();let necesitaObjeto=true;
       // Las entidades pueden comprobar su estado con FOR SHARE (p. ej. una

@@ -58,7 +58,7 @@ test('S2-A P6/P9: retiro enviado y adjunto ligado a solicitud aceptada en navega
   const linked=await query(db,'SELECT a.file_name FROM order_change_request_attachments l JOIN attachments a ON(a.laboratory_id,a.id)=(l.laboratory_id,l.attachment_id) WHERE l.laboratory_id=$1 AND l.request_id=$2',[LAB_ID,request.id]);assert.equal(linked.length,1);assert.equal(linked[0].file_name,'P9-navegador.pdf');
   await page.getByText('Ayuda de captura').click();const help=page.getByRole('navigation',{name:'Temas de captura'});
   await help.getByText('Solicitar cambios después de la aceptación').click();assert.match(await help.innerText(),/archivos compartidos únicamente dentro de una solicitud de cambio abierta/);
-  await help.getByText('Archivos y privacidad').click();assert.match(await help.innerText(),/60 MiB o el límite menor configurado/);
+  await help.getByText('Archivos y privacidad').click();assert.match(await help.innerText(),/70 MiB o el límite menor configurado/);
   await help.getByText('Cancelación, corrección y producción').click();assert.match(await help.innerText(),/portal retira su pedido enviado con motivo/);
   assert.deepEqual(logged.errors,[]);
  }finally{await logged?.context.close();await browser?.close();await db.end();}

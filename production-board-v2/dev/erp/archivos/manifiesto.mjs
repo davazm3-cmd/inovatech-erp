@@ -27,7 +27,7 @@ export function validarManifiesto(m) {
     check(exact(a,['laboratory_id','id','byte_size','sha256','storage','object']), 'campos de adjunto');
     check(UUID.test(a.laboratory_id) && UUID.test(a.id), 'identidad de adjunto');
     check(a.laboratory_id===m.sources.laboratory_id, 'adjunto de otro laboratorio');
-    check(Number.isSafeInteger(a.byte_size) && a.byte_size > 0 && a.byte_size<=62914560 && HASH.test(a.sha256), 'integridad de adjunto');
+    check(Number.isSafeInteger(a.byte_size) && a.byte_size > 0 && a.byte_size<=73400320 && HASH.test(a.sha256), 'integridad de adjunto');
     const key = `${a.laboratory_id}/${a.id}`;
     check(!ids.has(key), 'adjunto duplicado'); ids.add(key);
     check(a.storage === 'bytea' || a.storage === 'object', 'proveedor');

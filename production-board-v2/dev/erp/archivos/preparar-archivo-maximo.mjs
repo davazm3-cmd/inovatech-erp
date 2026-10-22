@@ -1,4 +1,4 @@
-// STL binario sintético cercano a 60 MiB, exclusivamente con el proveedor FS inyectado del arnés.
+// STL binario sintético cercano a 70 MiB, exclusivamente con el proveedor FS inyectado del arnés.
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {createApp} from '../../../apps/api/src/app.js';
@@ -39,7 +39,7 @@ export async function prepararArchivoMaximo({config,client,storage}) {
   const token=secret(),csrf=secret();
   await client.query(`INSERT INTO sessions(token_hash,laboratory_id,user_id,csrf_token,expires_at,second_factor)
     VALUES($1,$2,$3,$4,clock_timestamp()+interval '1 hour',true)`,[digest(token),lab[0].id,'a0000000-0000-4000-8000-000000000001',csrf]);
-  const triangles=Math.floor((62914560-84)/50),bytes=84+triangles*50;
+  const triangles=Math.floor((73400320-84)/50),bytes=84+triangles*50;
   const content=Buffer.alloc(bytes);content.write('STL SINTETICO - prueba de limite, sin uso clinico');content.writeUInt32LE(triangles,80);
   const app=await createApp({...config,almacenamientoArchivos:{provider:'s3'}},{almacenamientoArchivos:storage});
   try {

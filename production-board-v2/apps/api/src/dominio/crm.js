@@ -40,6 +40,16 @@ export const preferencias = z.strictObject({
 const CON = 'áàäâãéèëêíìïîóòöôõúùüûñç', SIN = 'aaaaaeeeeiiiiooooouuuunc';
 export const fold = expr => `translate(lower(${expr}),'${CON}','${SIN}')`;
 export const foldText = s => String(s).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
+// Una sola regla de cliente repetido para el alta individual, su edición y la importación desde Excel (decisión de David,
+// 2026-10-22, pendiente 4: «Unifica»): el código no se repite y el nombre tampoco, comparado sin acentos ni mayúsculas, contra
+// todos los clientes del laboratorio. `excluir` deja fuera al propio cliente cuando se edita.
+export async function clientesExistentes(c, lab, excluir = null) {
+  const codigos = new Set((await c.query('SELECT code FROM customer_profiles WHERE laboratory_id=$1 AND code IS NOT NULL AND customer_id IS DISTINCT FROM $2',
+    [lab, excluir])).rows.map(r => r.code));
+  const nombres = new Set((await c.query('SELECT display_name FROM customers WHERE laboratory_id=$1 AND id IS DISTINCT FROM $2', [lab, excluir])).rows
+    .map(r => foldText(r.display_name)));
+  return {codigos, nombres, nombreRepetido: n => nombres.has(foldText(n)), codigoRepetido: k => !!k && codigos.has(k)};
+}
 
 // ── Consultas derivadas ───────────────────────────────────────────────────────────────────────────────────────
 // Órdenes con estado general DERIVADO (mismo criterio que el tablero), sin importes ni detalle clínico. $1 = laboratorio.

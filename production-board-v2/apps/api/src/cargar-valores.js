@@ -9,6 +9,7 @@ import {assertAdminTarget, readMigrations, checkDatabaseIdentity, checkRuntimePr
 import {ambito} from './ajustes/index.js';
 import {CAPTURA_CATALOGOS, atributosCatalogoCaptura} from './dominio/captura-catalogos-config.js';
 import {usuarioSistema} from './usuario-sistema.js';
+import {TIPOS_CAPTURA, claveBusquedaConcepto} from '../../../shared/captura-catalogo.mjs';
 
 // Carga de valores que da el laboratorio (ajustes, catálogos técnicos de Captura y conectores mayores) sobre una instalación
 // ya hecha, como dueño de la base y en UNA transacción: o entra todo o no entra nada. Los valores reales viven FUERA del
@@ -16,6 +17,10 @@ import {usuarioSistema} from './usuario-sistema.js';
 // Usa los mismos esquemas que Configuración (ámbitos de ajustes/ y atributos de CAPTURA_CATALOGOS). Actor: la cuenta
 // «Sistema (planificador)». Las versiones de catálogo quedan sin actor (la guarda de la base solo admite uno con permiso de
 // catálogo y esta cuenta no tiene permisos); la bitácora sí nombra a la cuenta del sistema.
+// Conceptos del catálogo de Captura (sección `conceptos`): SIEMPRE borradores apagados (enabled=false), sin unidad de cobro,
+// arcadas, material ni precios, hasta que el laboratorio complete esos datos. Se insertan directo (la función
+// captura_guardar_concepto exige una cuenta con catalogo.gestionar); es lo mismo que guarda con enabled=false: catalog_items +
+// versión 1 con roles vacíos. Uno existente (misma categoría y clave de búsqueda) cuenta como igual y NO se toca ni se enciende.
 // Uso: npm run cargar-valores -- <ruta.json>
 const MOTIVO_BASE = 'Respuestas del laboratorio (David, 2026-10-22)';
 const codigo = z.string().regex(/^[a-z0-9][a-z0-9_.-]{0,39}$/);
@@ -25,6 +30,7 @@ const ENTRADA = z.strictObject({
   motivo: z.string().trim().min(1).max(500).optional(),
   ajustes: z.record(z.string(), z.record(z.string(), z.unknown())).optional(),
   catalogos: z.record(z.string(), z.array(elemento)).optional(),
+  conceptos: z.array(z.strictObject({category: z.enum(TIPOS_CAPTURA), display_name: z.string().trim().min(1).max(200), description: z.string().max(1000).nullable().optional()})).optional(),
   conectores_mayores: z.array(z.strictObject({arch: z.enum(['superior', 'inferior']), name: z.string().trim().min(1).max(120), active: z.boolean().optional()})).optional(),
 });
 
@@ -36,7 +42,7 @@ export async function cargarValores(config, entrada) {
   const motivo = datos.motivo ?? MOTIVO_BASE;
   const pool = new pg.Pool(ownerDb(config));
   let c;
-  const resumen = {ajustes_nuevos: 0, ajustes_iguales: 0, catalogo_altas: 0, catalogo_cambios: 0, catalogo_iguales: 0, conectores_altas: 0, conectores_cambios: 0, conectores_iguales: 0};
+  const resumen = {ajustes_nuevos: 0, ajustes_iguales: 0, catalogo_altas: 0, catalogo_cambios: 0, catalogo_iguales: 0, conectores_altas: 0, conectores_cambios: 0, conectores_iguales: 0, conceptos_altas: 0, conceptos_iguales: 0};
   try {
     c = await pool.connect();
     await c.query('BEGIN');
@@ -110,6 +116,22 @@ export async function cargarValores(config, entrada) {
       }
     }
 
+    const vistos = new Set();
+    for (const it of datos.conceptos ?? []) {
+      const clave = claveBusquedaConcepto(it.display_name), llave = `${it.category}|${clave}`;
+      const cur = vistos.has(llave) ? true : (await c.query(`SELECT i.id FROM catalog_items i JOIN catalog_item_versions v ON (v.laboratory_id,v.item_id,v.version)=(i.laboratory_id,i.id,i.current_version)
+        WHERE i.laboratory_id=$1 AND i.category=$2 AND v.search_key=$3 LIMIT 1`, [lab, it.category, clave])).rows[0];
+      vistos.add(llave);
+      if (cur) {resumen.conceptos_iguales++; continue;}
+      const id = randomUUID(), nombre = it.display_name.trim();
+      await c.query('INSERT INTO catalog_items(laboratory_id,id,category,current_version) VALUES($1,$2,$3,1)', [lab, id, it.category]);
+      await c.query(`INSERT INTO catalog_item_versions(laboratory_id,item_id,version,display_name,unit,details_schema_version,synthetic,enabled,search_key,
+        allowed_arches,coverages,clinical_fields,cut_points,suggested_proof_codes)
+        VALUES($1,$2,1,$3,$4,'sin-detalles-v1',false,false,$5,'{}','{}','{}','{}','{}')`, [lab, id, nombre, it.category === 'ortodoncia' ? 'aparato' : 'conjunto', clave]);
+      await bitacora('concepto_borrador_alta', 'catalogo', id, {category: it.category, display_name: nombre, enabled: false, ...(it.description ? {description: it.description} : {})});
+      resumen.conceptos_altas++;
+    }
+
     for (const k of datos.conectores_mayores ?? []) {
       const activo = k.active ?? true;
       const cur = (await c.query('SELECT id,name,active FROM removable_major_connectors WHERE laboratory_id=$1 AND arch=$2 AND lower(btrim(name))=lower($3) FOR UPDATE', [lab, k.arch, k.name])).rows[0];
@@ -142,5 +164,6 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1
   if (!ruta) {console.error('uso: npm run cargar-valores -- <ruta.json>'); process.exit(2);}
   const r = await cargarValores(cargarConfig(), JSON.parse(readFileSync(ruta, 'utf8')));
   console.log(`Valores cargados: ajustes ${r.ajustes_nuevos} nuevos/${r.ajustes_iguales} sin cambio; catálogos ${r.catalogo_altas} altas, ${r.catalogo_cambios} cambios, ${r.catalogo_iguales} sin cambio;`
-    + ` conectores ${r.conectores_altas} altas, ${r.conectores_cambios} cambios, ${r.conectores_iguales} sin cambio.`);
+    + ` conectores ${r.conectores_altas} altas, ${r.conectores_cambios} cambios, ${r.conectores_iguales} sin cambio;`
+    + ` conceptos borrador ${r.conceptos_altas} altas, ${r.conceptos_iguales} sin cambio.`);
 }
