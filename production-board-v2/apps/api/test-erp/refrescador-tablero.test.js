@@ -162,9 +162,13 @@ test('versión precalculada: el refrescador la deja lista y el primer corte de l
   const {estadisticasVersiones}=await import('../src/dominio/version-tablero.js');
   const app=await nuevaApp({refrescador:true}),http=cliente(app),admin=await sesion('admin'),recepcion=await sesion('recepcion');
   try {
+    // La aprobación es la que se mide (decisión 35: la demanda nace al aprobar); la captura se asienta antes para no
+    // competir con su refresco.
+    const o=await capturarOrden(http,recepcion,{patient:'Versión precalculada · SINTÉTICO',emitirEvento:false});
+    await app.refrescador.esperar();
     assert.equal((await http.post(admin,'/api/v1/produccion/tablero/consultas',{})).status,201);
     const r0=app.refrescador.contadores,v0=estadisticasVersiones();
-    await capturarYAprobar(http,recepcion,{patient:'Versión precalculada · SINTÉTICO'});
+    await aprobarOrden(http,await sesion('coordinador'),o.orderId);
     await app.refrescador.esperar();
     const r1=app.refrescador.contadores;
     assert.ok((r1.versiones_precalculadas??0)-(r0.versiones_precalculadas??0)>=1,'precalculó al menos una versión');
