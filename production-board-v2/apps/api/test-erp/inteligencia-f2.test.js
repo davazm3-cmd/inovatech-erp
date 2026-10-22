@@ -287,15 +287,15 @@ test('alertas de la fase 2: reglas opcionales, «sin configurar» sin evaluar, e
   const esquema = ambito('inteligencia.alertas').esquema;
   const cur = await uno("SELECT s.revision::text AS revision,v.payload,v.reason FROM settings_current s JOIN settings_versions v USING (laboratory_id,scope,revision) WHERE s.laboratory_id=$1 AND s.scope='inteligencia.alertas'", [lab]);
   assert.ok(esquema.safeParse(cur.payload).success);
-  for (const id of ['equipos_falla', 'mantenimiento_vencido', 'skus_reorden', 'material_por_faltar']) assert.ok(cur.payload.reglas[id], `la semilla 096 configuró ${id}`);
-  const {equipos_falla, mantenimiento_vencido, skus_reorden, material_por_faltar, ...fase1} = cur.payload.reglas;
+  for (const id of ['equipos_falla', 'mantenimiento_vencido', 'skus_reorden', 'material_por_faltar', 'ordenes_por_vencer', 'ordenes_revision_vieja']) assert.ok(cur.payload.reglas[id], `la semilla 096 configuró ${id}`);
+  const {equipos_falla, mantenimiento_vencido, skus_reorden, material_por_faltar, ordenes_por_vencer, ordenes_revision_vieja, ...fase1} = cur.payload.reglas;
   assert.ok(esquema.safeParse({...cur.payload, reglas: fase1}).success, 'una versión de la fase 1 sigue siendo válida');
   assert.ok(!esquema.safeParse({...cur.payload, reglas: {...cur.payload.reglas, otra: {activa: true, severidad: 'info'}}}).success);
   assert.ok(!esquema.safeParse({...cur.payload, reglas: {...cur.payload.reglas, skus_reorden: {activa: true, severidad: 'urgente'}}}).success);
   // Configuración de la fase 1 (sin reglas nuevas): las reglas se informan «sin configurar» y no se evalúan.
   const inactivas = Object.fromEntries(Object.entries(fase1).map(([k, v]) => [k, {...v, activa: false}]));
   const r = await alertas(null, {alertasCfg: {...cur.payload, reglas: inactivas}});
-  assert.deepEqual(r.sin_configurar.map(x => x.id).sort(), ['equipos_falla', 'mantenimiento_vencido', 'material_por_faltar', 'skus_reorden']);
+  assert.deepEqual(r.sin_configurar.map(x => x.id).sort(), ['equipos_falla', 'mantenimiento_vencido', 'material_por_faltar', 'ordenes_por_vencer', 'ordenes_revision_vieja', 'skus_reorden']);
   assert.deepEqual(r.items, []);
   // Cambio real por la ruta genérica de Configuración: desactivar la regla de equipos la quita de Hoy; se restituye.
   const w = ok(await http.post(S.admin, '/api/v1/configuracion/ajustes/inteligencia.alertas', {expected_revision: cur.revision,
