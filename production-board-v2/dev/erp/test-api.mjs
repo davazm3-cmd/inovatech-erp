@@ -16,6 +16,8 @@ const aislados = [
   ['api_sin_duplicados', 'captura-duplicados.test.js'],
   // Carga de valores del laboratorio: crea revisiones de ajustes y filas de catálogo globales (valores SINTÉTICOS).
   ['api_cargar_valores', 'cargar-valores.test.js'],
+  // Respuesta 27c: casilla «Mis dentistas ven los precios» (administración de la clínica); crea versiones y bitácora de una clínica.
+  ['api_s4_admin_clinica', 'captura-s4-admin-clinica.test.js'],
   ['api_duplicados_mixto', 'captura-duplicados-contexto-mixto.test.js'],
   ['api_sin_pruebas', 'captura-pruebas.test.js'],
   ['api_paridad70', 'captura-paridad-clinica-api-70.test.js'],

@@ -6,7 +6,7 @@ import {GUIAS_CAPTURA} from '../shared/captura-ayuda.mjs';
 
 const order={capture_schema:'captura-v1',review_status:'borrador',published_at:'2026-10-13T12:00:00Z',discarded_at:null,customer_kind:'clinic'};
 const visible={capture_confirmed_at:'2026-10-13T12:00:00Z',budget_visibility:'todos',budget_user_id:null};
-const context=(kind,permissions=['orders.read','orders.economy.read'])=>({kind,active:true,permissions});
+const context=(kind,permissions=['orders.read','orders.economy.read'])=>({kind,active:true,permissions,prices_visible:true});// 27c: casilla de la administración encendida
 const allowed=(kind,policy=visible,permissions)=>autoridadPresupuestoCaptura({order,context:context(kind,permissions),userId:'staff-user',policy,orderReadAllowed:true});
 
 test('P10: presupuesto publicado usa política actual y no convierte una excepción en permiso económico general',()=>{

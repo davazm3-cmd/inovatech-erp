@@ -405,3 +405,9 @@ Regresión final: build y lint salida 0, `npm test` **496/496**, `npm run test:a
 |---|---|---|
 | Retención `cemento_atornillada` y 12 campos clínicos opcionales por concepto | migración 203, `shared/captura-formato-implante.mjs`, contrato y dominio de Captura, interfaz de captura, detalle y hoja | `captura-s3-formato-implante.test.js`, `captura-formato-implante.test.mjs`, `captura-s3-formato-implante.e2e.mjs` |
 | CA-064 compara la guarda sin los 12 campos nuevos | `tests/captura-s24-ca064-definicion.test.mjs` | mismo archivo (ajustado citando la respuesta 4) |
+
+### Casilla «Mis dentistas ven los precios» (respuesta 27c del cuestionario, David 2026-10-22)
+| Regla | Dónde vive | Prueba |
+|---|---|---|
+| Solo el administrador de la clínica ve y cambia la casilla; apagada de fábrica; versionada con actor y bitácora; se suma (AND) a `budget_visibility` | migración 206, `captura-precios-dentistas.js`, `customer-access.js` (permiso virtual `orders.economy.read`), `order-access.js` (`verImportes`), `PreciosDentistasCaptura.jsx` | `captura-s4-admin-clinica.test.js`, `tests/captura-s4-precios-dentistas.e2e.mjs` |
+| R-231 y las pruebas de presupuesto ajustadas: personal y dentista ven importes solo con la casilla encendida | `captura-presupuesto-policy.js` | `captura-s39-presupuesto-politica.test.js`, `captura-presupuesto-policy.test.js`, `tests/captura-presupuesto-policy.test.mjs`, `tests/captura-s2a-p10-matriz.test.mjs` |

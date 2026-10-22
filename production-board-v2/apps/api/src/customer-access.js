@@ -2,6 +2,10 @@ import {ApiError} from './security.js';
 import {requireSettings,labScope} from './comun.js';
 import {validarPoliticaActor,dentroAlcancePersonal,rechazoCaptura} from './dominio/captura-actores.js';
 import {resolveOrderContext,authorizeCapture,authorizeCaptureReferences,authorizeOrder} from './order-access.js';
+// Respuesta 27c: casilla «Mis dentistas ven los precios». Sin fila vigente equivale a apagada.
+export async function preciosDentistasVisibles(db,labId,customerId) {
+ return (await db.query('SELECT dentists_see_prices FROM customer_price_visibility_versions WHERE laboratory_id=$1 AND customer_id=$2 ORDER BY revision DESC LIMIT 1',[labId,customerId])).rows[0]?.dentists_see_prices===true;
+}
 // V-317: el portal de los dentistas independientes está apagado.
 export const TEXTO_V317='Este laboratorio no ofrece el portal a sus dentistas independientes: el laboratorio captura sus pedidos.';
 
@@ -23,11 +27,14 @@ export async function customerContext(db,auth,id,{lock=false}={}) {
  if(row.kind==='independent_dentist' && customer?.kind!=='independent_dentist'
   || ['clinic_dentist','clinic_admin','clinic_staff'].includes(row.kind) && customer?.kind!=='clinic') throw new ApiError(403,'NO_AUTORIZADO');
  const permissions=(await db.query(`SELECT permission FROM order_context_grants WHERE laboratory_id=$1 AND context_id=$2 ${lock?'FOR SHARE':''}`,[auth.laboratory_id,id])).rows.map(r=>r.permission);
+ // El permiso es virtual: la base nunca lo concede a dentistas ni asistentes (migración 182); lo enciende la casilla de su clínica.
+ const prices_visible=['clinic_dentist','clinic_staff'].includes(row.kind)&&row.customer_id?await preciosDentistasVisibles(db,auth.laboratory_id,row.customer_id):false;
+ if(prices_visible&&!permissions.includes('orders.economy.read'))permissions.push('orders.economy.read');
  const orders=(await db.query(`SELECT order_id FROM order_context_orders WHERE laboratory_id=$1 AND context_id=$2 ${lock?'FOR SHARE':''}`,[auth.laboratory_id,id])).rows.map(r=>r.order_id);
  const allowed_dentist_ids=row.kind==='clinic_staff'?(await db.query('SELECT dentist_id FROM order_context_dentist_scope WHERE laboratory_id=$1 AND context_id=$2',[auth.laboratory_id,id])).rows.map(r=>r.dentist_id):[];
  const allowed_branch_ids=row.kind==='clinic_staff'?(await db.query('SELECT branch_id FROM order_context_branch_scope WHERE laboratory_id=$1 AND context_id=$2',[auth.laboratory_id,id])).rows.map(r=>r.branch_id):[];
  const context=resolveOrderContext({active:true,user_id:auth.user_id,laboratory_id:auth.laboratory_id,contexts:[{
-  ...row,active:true,permissions,order_ids:orders,allowed_dentist_ids,allowed_branch_ids,
+  ...row,active:true,permissions,prices_visible,order_ids:orders,allowed_dentist_ids,allowed_branch_ids,
   // Internal context checks may carry only identity; missing grants never imply read authority.
   lab_order_read_allowed:row.kind!=='lab_staff'||Array.isArray(auth.grants)&&labScope(auth,'ordenes.leer'),
   // Reception is an explicit server-side duty; a lab_staff context alone cannot grant capture.
