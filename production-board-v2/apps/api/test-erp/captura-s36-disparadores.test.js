@@ -36,7 +36,7 @@ async function entregar(f){
  const inc=await incorporate(f);const unit=inc.units[0].unit_id;
  const end=(await owner.query(`SELECT n.ordinal,n.station_id FROM production_units pu JOIN route_nodes n ON(n.laboratory_id,n.route_id,n.version)=(pu.laboratory_id,pu.route_id,pu.route_version)JOIN stations s ON(s.laboratory_id,s.id)=(n.laboratory_id,n.station_id)WHERE pu.laboratory_id=$1 AND pu.id=$2 AND s.kind='entrega' ORDER BY n.ordinal DESC LIMIT 1`,[config.labId,unit])).rows[0];assert.ok(end,'ruta sintética con nodo Entrega');
  await owner.query("UPDATE production_units SET node_ordinal=$3,station_id=$4,status='lista',quality_status='aprobada',revision=revision+1 WHERE laboratory_id=$1 AND id=$2",[config.labId,unit,end.ordinal,end.station_id]);
- await owner.query("UPDATE production_units SET status='entregada',delivered_at=clock_timestamp(),revision=revision+1 WHERE laboratory_id=$1 AND id=$2",[config.labId,unit]);
+ await owner.query("UPDATE production_units SET status='entregada',quality_status='aprobada',delivered_at=clock_timestamp(),revision=revision+1 WHERE laboratory_id=$1 AND id=$2",[config.labId,unit]);
  await owner.query('UPDATE order_admin SET delivered_at=clock_timestamp(),revision=revision+1 WHERE laboratory_id=$1 AND order_id=$2',[config.labId,f.id]);
  assert.equal((await dto(f.id)).cycle.status,'entregada');return unit;
 }
