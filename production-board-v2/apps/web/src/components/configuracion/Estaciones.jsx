@@ -116,6 +116,82 @@ function EstacionDialog({ estacion, users, sites, onClose, onDone }) {
 }
 
 // Flujo por línea: nodos de la versión publicada (o del borrador si aún no hay publicada) de cada ruta de la línea.
+// Tablets de una estación (paso 4 de la hoja de ruta): la tablet se registra abriendo este diálogo EN ella, porque el
+// servidor le deja una cookie propia; desde otro equipo solo se consultan y revocan. El escáner toma la estación de esa
+// cookie, nunca de lo que mande el navegador.
+function TabletsDialog({ estacion, onClose }) {
+  const { enviarComando } = useCommand();
+  const lista = useApiQuery(`/produccion/estaciones/${estacion.id}/dispositivos`);
+  const [etiqueta, setEtiqueta] = useState('');
+  const [revocar, setRevocar] = useState(null);
+  const [motivo, setMotivo] = useState('');
+  const [ocupado, setOcupado] = useState(false);
+  const [error, setError] = useState('');
+  const registrar = async () => {
+    setOcupado(true); setError('');
+    try {
+      await enviarComando(`/produccion/estaciones/${estacion.id}/dispositivos`, { etiqueta: etiqueta.trim() });
+      toast.success('Tablet registrada', { description: `${etiqueta.trim()} · ${estacion.label}. Abre /estacion en esta tablet.` });
+      setEtiqueta(''); lista.reload();
+    } catch (e) { setError(mensajeError(e)); } finally { setOcupado(false); }
+  };
+  const confirmarRevocacion = async () => {
+    setOcupado(true); setError('');
+    try {
+      await enviarComando(`/produccion/dispositivos/${revocar.id}/revocacion`, { motivo: motivo.trim() });
+      toast.success('Tablet revocada', { description: revocar.label });
+      setRevocar(null); setMotivo(''); lista.reload();
+    } catch (e) { setError(mensajeError(e)); if (e.status === 404) lista.reload(); } finally { setOcupado(false); }
+  };
+  return (
+    <Dialog open onOpenChange={(v) => { if (!v && !ocupado) onClose(); }}>
+      <DialogContent className="max-h-[90vh] max-w-lg overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle className="text-base">Tablets de {estacion.label}</DialogTitle>
+          <DialogDescription className="text-xs">Para registrar una tablet, abre este diálogo en la propia tablet: queda ligada a esta estación en ese navegador. Revocarla la desconecta del escáner.</DialogDescription>
+        </DialogHeader>
+        {lista.loading && !lista.data && <p role="status" className="text-xs text-muted-foreground">Cargando tablets…</p>}
+        {lista.error && <Aviso tono="ambar">No se pudieron consultar las tablets: {mensajeError(lista.error)}</Aviso>}
+        {lista.data && (
+          <ul aria-label="Tablets registradas" className="space-y-1.5">
+            {!lista.data.items.length && <li className="text-[11px] text-muted-foreground">Ninguna tablet registrada en esta estación.</li>}
+            {lista.data.items.map((d) => (
+              <li key={d.id} className={cn('flex items-center justify-between gap-2 rounded-md border px-2.5 py-1.5 text-xs', !d.active && 'opacity-60')}>
+                <span className="min-w-0">
+                  <span className="font-medium">{d.label}</span>
+                  {!d.active && <span className="ml-1.5"><EstadoPill estado="inactivo" label="Revocada" /></span>}
+                  {!d.active && d.revoke_reason && <span className="block text-[10px] text-muted-foreground">Motivo: {d.revoke_reason}</span>}
+                </span>
+                {d.active && <Button size="sm" variant="ghost" className="h-7 text-xs text-destructive" disabled={ocupado} onClick={() => { setRevocar(d); setMotivo(''); setError(''); }}>Revocar…</Button>}
+              </li>
+            ))}
+          </ul>
+        )}
+        {revocar ? (
+          <div className="space-y-2 rounded-md border border-red-200 bg-red-50/50 p-3">
+            <Campo label={`Motivo para revocar «${revocar.label}»`} htmlFor="tablet-motivo">
+              <Textarea id="tablet-motivo" value={motivo} onChange={(e) => setMotivo(e.target.value)} maxLength={500} rows={2} className="text-xs" />
+            </Campo>
+            <div className="flex justify-end gap-2">
+              <Button size="sm" variant="ghost" disabled={ocupado} onClick={() => setRevocar(null)}>Cancelar</Button>
+              <Button size="sm" variant="destructive" disabled={ocupado || !motivo.trim()} onClick={confirmarRevocacion}>{ocupado ? 'Revocando…' : 'Revocar tablet'}</Button>
+            </div>
+          </div>
+        ) : (
+          <Campo label="Registrar esta tablet" htmlFor="tablet-etiqueta" hint="Nombre para reconocerla, por ejemplo «Tablet Diseño 1».">
+            <div className="flex gap-2">
+              <Input id="tablet-etiqueta" value={etiqueta} onChange={(e) => setEtiqueta(e.target.value)} maxLength={120} className="h-8 text-xs" />
+              <Button size="sm" className="h-8 text-xs" disabled={ocupado || !etiqueta.trim()} onClick={registrar}>{ocupado ? 'Registrando…' : 'Registrar'}</Button>
+            </div>
+          </Campo>
+        )}
+        {error && <p role="alert" className="text-xs text-destructive">{error}</p>}
+        <DialogFooter><Button variant="ghost" size="sm" onClick={onClose} disabled={ocupado}>Cerrar</Button></DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 function FlujoPorLinea({ rutas, estaciones, onNavigateModule }) {
   const { can } = useSession();
   const lineas = useMemo(() => {
@@ -194,6 +270,7 @@ export function EstacionesView({ onNavigateModule }) {
   useRecargaAlCambiar(() => { query.reload(); rutas.reload(); });
   const [dialogo, setDialogo] = useState(null);
   const [estado, setEstado] = useState(null);
+  const [tablets, setTablets] = useState(null);
   const [orden, setOrden] = useState(null); // ids en el orden propuesto (borrador local)
   const [ocupado, setOcupado] = useState(false);
 
@@ -278,6 +355,7 @@ export function EstacionesView({ onNavigateModule }) {
                         className="flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground hover:bg-muted disabled:opacity-30"><ArrowDown className="h-3.5 w-3.5" /></button>
                       <RowMenu label={`Acciones de ${s.label}`} acciones={[
                         { label: 'Editar…', disabled: Boolean(orden), onSelect: () => setDialogo({ estacion: s }) },
+                        { label: 'Tablets…', disabled: Boolean(orden), onSelect: () => setTablets(s) },
                         { label: s.active ? 'Desactivar' : 'Reactivar', destructive: s.active, disabled: Boolean(orden), onSelect: () => setEstado(s) },
                       ]} />
                     </div>
@@ -317,6 +395,7 @@ export function EstacionesView({ onNavigateModule }) {
               </div>
             </div>
 
+            {tablets && <TabletsDialog estacion={tablets} onClose={() => setTablets(null)} />}
             {dialogo && <EstacionDialog estacion={dialogo.estacion} users={data.users} sites={data.sites} onClose={() => setDialogo(null)} onDone={() => setDialogo(null)} />}
             <Confirmar abierto={Boolean(estado)} titulo={estado?.active ? 'Desactivar estación' : 'Reactivar estación'} accion={estado?.active ? 'Desactivar' : 'Reactivar'}
               destructiva={estado?.active} ocupado={ocupado} onConfirmar={cambiarEstado} onCancelar={() => setEstado(null)}
