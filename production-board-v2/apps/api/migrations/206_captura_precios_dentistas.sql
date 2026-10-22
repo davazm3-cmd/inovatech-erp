@@ -13,6 +13,12 @@ CREATE TABLE public.customer_price_visibility_versions(
  FOREIGN KEY(laboratory_id,actor_id) REFERENCES public.users(laboratory_id,id));
 CREATE TRIGGER immutable_customer_price_visibility BEFORE UPDATE OR DELETE ON public.customer_price_visibility_versions
  FOR EACH ROW EXECUTE FUNCTION public.immutable_record();
+CREATE TRIGGER health_record_change AFTER INSERT OR UPDATE OR DELETE ON public.customer_price_visibility_versions
+ FOR EACH ROW EXECUTE FUNCTION public.health_record_change();
+ALTER TABLE public.customer_price_visibility_versions ENABLE ALWAYS TRIGGER health_record_change;
+CREATE TRIGGER health_record_truncate AFTER TRUNCATE ON public.customer_price_visibility_versions
+ FOR EACH STATEMENT EXECUTE FUNCTION public.health_record_change();
+ALTER TABLE public.customer_price_visibility_versions ENABLE ALWAYS TRIGGER health_record_truncate;
 INSERT INTO public.commands(name) VALUES('fijarPreciosDentistasCaptura') ON CONFLICT DO NOTHING;
 
 CREATE FUNCTION public.capture_set_dentists_see_prices(actor uuid,operation uuid,context uuid,visible boolean,expected bigint,why text)

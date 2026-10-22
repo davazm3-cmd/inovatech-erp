@@ -107,6 +107,10 @@ before(async () => {
     {extraHeaders:{'x-order-context':contexts.lab}});
   assert.equal(published.status,200,JSON.stringify(published.body));
 });
+// Respuesta 27c: la casilla «Mis dentistas ven los precios» es versionada e inmutable; se agrega una versión nueva.
+const casilla = async visible => owner.query(`INSERT INTO customer_price_visibility_versions(laboratory_id,customer_id,revision,dentists_see_prices,context_id,actor_id)
+  SELECT $1,$2,COALESCE(MAX(revision),0)+1,$3,$4,$5 FROM customer_price_visibility_versions WHERE laboratory_id=$1 AND customer_id=$2`,
+  [config.labId,customer,visible,contexts.admin,USERS.admin]);
 after(async () => {
   await restaurarConfiguracion(owner,config.labId,USERS.admin,previousSettings??[]);
   await app?.close(); await owner.end();
@@ -208,6 +212,9 @@ test('CA-015/016 P10: revocar economía en contexto administrador corta precio s
 test('CA-015/016 P10/R231: presupuesto publicado concede solo lectura según política vigente', async () => {
   await owner.query("DELETE FROM order_context_grants WHERE laboratory_id=$1 AND context_id=ANY($2::uuid[]) AND permission='orders.economy.read'",
     [config.labId,[contexts.staff,contexts.dentist]]);
+  // Respuesta 27c (David 2026-10-22): con la casilla de la administración apagada el personal y el dentista de la clínica no ven importes.
+  for(const ctx of [contexts.staff,contexts.dentist]) assert.equal((await budgetRead(staff,ctx,'')).body.commercial_access,false);
+  await casilla(true);
   for(const ctx of [contexts.staff,contexts.dentist]) {
     const detail=await budgetRead(staff,ctx,'');const saved=await budgetRead(staff,ctx,'/cotizacion');
     assert.equal(detail.status,200,JSON.stringify(detail.body));assert.equal(detail.body.commercial_access,true);
@@ -224,4 +231,5 @@ test('CA-015/016 P10/R231: presupuesto publicado concede solo lectura según pol
   await owner.query("DELETE FROM order_context_grants WHERE laboratory_id=$1 AND context_id=$2 AND permission='orders.read'", [config.labId,contexts.staff]);
   assert.equal((await budgetRead(staff,contexts.staff,'')).status,403);
   assert.equal((await budgetRead(staff,contexts.staff,'/cotizacion')).status,403);
+  await casilla(false);
 });

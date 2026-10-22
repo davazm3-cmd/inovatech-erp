@@ -130,3 +130,41 @@ test('27c: los avisos con importes llegan a dentistas y asistentes solo con la c
  const off=await fijar(actores.admin,false,'3');assert.equal(off.status,200,JSON.stringify(off.body));
  assert.equal(await ve('dentist'),false,'apagada de nuevo: deja de verlo');
 });
+
+test('27c: la casilla abre la LECTURA de la cotización y el DTO de Captura; cotizar y aceptar siguen cerrados',async()=>{
+ const base='/api/v1/captura/ordenes';
+ const get=(a,ruta='')=>http.raw(a.session,{url:`${base}/${orden.order_id}${ruta}`,headers:{'x-order-context':a.context}});
+ const escribir=async a=>[
+  (await http.post(a.session,`${base}/${orden.order_id}/cotizacion`,{context_id:a.context,expected_revision:'1',kind:'guardada',reason:null},{extraHeaders:{'x-order-context':a.context}})).status,
+  (await http.post(a.session,`${base}/${orden.order_id}/cotizacion-portal/preview`,{context_id:a.context,expected_revision:'1'},{extraHeaders:{'x-order-context':a.context}})).status];
+ for(const name of ['dentist','staff']){
+  const cot=await get(actores[name],'/cotizacion');
+  assert.equal(cot.status,403,`apagada: ${name} no lee la cotización`);
+  assert.equal(cot.body.code??cot.body.error?.code,'NO_AUTORIZADO');
+  const dto=await detalle(actores[name],orden.order_id);
+  if(dto.status===200)assert.notEqual(dto.body.commercial_access.authorized,true,`apagada: ${name} sin acceso comercial`);
+ }
+ const on=await fijar(actores.admin,true,'4');assert.equal(on.status,200,JSON.stringify(on.body));
+ try{
+  // El dentista solo ve las órdenes que solicitó: la sembrada es suya; el asistente sin restricción de alcance ve la de su clínica.
+  for(const name of ['dentist','staff']){
+   const cot=await get(actores[name],'/cotizacion');
+   assert.equal(cot.status,200,`encendida: ${name} lee la cotización: ${JSON.stringify(cot.body)}`);
+   // El DTO de /captura/ordenes/:id (commercial_access booleano) lo cubre CA-188 *_casilla de captura-s37-matrices; la orden sembrada es previa a Captura.
+   const dto=await detalle(actores[name],orden.order_id);
+   assert.equal(dto.status,200,JSON.stringify(dto.body));
+   assert.equal(dto.body.commercial_access.authorized,true,`encendida: ${name} DTO con commercial_access`);
+   // Cotizar es 403 estricto; la vista previa de la aceptación lee solo órdenes de Captura (la sembrada es previa: 404), y su 403 con casilla
+   // encendida lo cubren las matrices CA-188 de captura-s37-matrices y captura-portal-cotizacion.
+   const [cotizar,previa]=await escribir(actores[name]);
+   assert.equal(cotizar,403,`${name} sigue sin cotizar`);assert.ok([403,404].includes(previa),`${name} sigue sin aceptar: ${previa}`);
+  }
+  const ajena=await http.raw(actores.otraDentist.session,{url:`${base}/${orden.order_id}/cotizacion`,headers:{'x-order-context':actores.otraDentist.context}});
+  assert.ok([403,404].includes(ajena.status),'otra clínica no lee la cotización');
+ }finally{
+  const off=await fijar(actores.admin,false,'5');assert.equal(off.status,200,JSON.stringify(off.body));
+ }
+ const cot=await get(actores.dentist,'/cotizacion');
+ assert.equal(cot.status,403,'apagada de nuevo: 403');
+ assert.ok(!JSON.stringify(cot.body).match(/unit_price|"total"/),'sin importes');
+});

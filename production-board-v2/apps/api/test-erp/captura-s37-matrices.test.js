@@ -170,13 +170,19 @@ const VISIBILIDAD={
  lab_econ:{quien:()=>({session:admin,id:context}),orden:'todas',importes:CON,etiquetas:{por_aceptar:'Por aceptar',entregada:'Entregada',cancelada:'Cancelada',produccion:'En producción'}},
  lab_sin_econ:{quien:()=>recepcion,orden:'sin_borrador_ajeno',importes:new Set(),etiquetas:{por_aceptar:'Por aceptar',entregada:'Entregada'}},
  clinica_admin:{quien:()=>clinicaAdmin,orden:'sin_borrador_ajeno',importes:CON,etiquetas:{por_aceptar:'Enviado · en revisión del laboratorio',aceptada:'Aceptado por el laboratorio',entregada:'Entregada',devuelta:'En corrección del laboratorio'}},
- clinica_dentista:{quien:()=>clinicaDentista,orden:'sin_borrador_ajeno',importes:new Set(['presupuesto']),etiquetas:{por_aceptar:'Enviado · en revisión del laboratorio',entregada:'Entregada'}},
- clinica_personal:{quien:()=>clinicaPersonal,orden:'sin_borrador_ajeno',importes:new Set(['presupuesto']),etiquetas:{por_aceptar:'Enviado · en revisión del laboratorio',entregada:'Entregada'}},
+ // Respuesta 27c (David 2026-10-22): con la casilla «Mis dentistas ven los precios» apagada (de fábrica) el dentista y el personal de la
+ // clínica no ven importes ni del presupuesto; encendida, los ven como la administración de la clínica.
+ clinica_dentista:{quien:()=>clinicaDentista,orden:'sin_borrador_ajeno',importes:new Set(),etiquetas:{por_aceptar:'Enviado · en revisión del laboratorio',entregada:'Entregada'}},
+ clinica_personal:{quien:()=>clinicaPersonal,orden:'sin_borrador_ajeno',importes:new Set(),etiquetas:{por_aceptar:'Enviado · en revisión del laboratorio',entregada:'Entregada'}},
+ clinica_dentista_casilla:{quien:()=>clinicaDentista,casilla:true,orden:'sin_borrador_ajeno',importes:CON,etiquetas:{por_aceptar:'Enviado · en revisión del laboratorio',entregada:'Entregada'}},
+ clinica_personal_casilla:{quien:()=>clinicaPersonal,casilla:true,orden:'sin_borrador_ajeno',importes:CON,etiquetas:{por_aceptar:'Enviado · en revisión del laboratorio',entregada:'Entregada'}},
 };
+const casilla=visible=>owner.query(`INSERT INTO customer_price_visibility_versions(laboratory_id,customer_id,revision,dentists_see_prices,context_id,actor_id)
+ SELECT $1,$2,COALESCE(MAX(revision),0)+1,$3,$4,$5 FROM customer_price_visibility_versions WHERE laboratory_id=$1 AND customer_id=$2`,[config.labId,customer,visible,clinicaAdmin.id,USERS.admin]);
 const hayImportes=body=>/"total"|unit_price|"price"/.test(JSON.stringify(body));
 for(const[actor,def]of Object.entries(VISIBILIDAD))test(`CA-188 ${actor}: importes y existencia de la orden en los nueve estados`,async()=>{await ready();await actores();
- const{session,id:ctx}=def.quien();
- for(const st of ESTADOS){const get=ruta=>http.raw(session,{url:`${base}/${fixtures[st].id}${ruta}`,headers:{'x-order-context':ctx}});
+ const{session,id:ctx}=def.quien();if(def.casilla)await casilla(true);
+ try{for(const st of ESTADOS){const get=ruta=>http.raw(session,{url:`${base}/${fixtures[st].id}${ruta}`,headers:{'x-order-context':ctx}});
   const o=await get('');
   if(st==='borrador'&&def.orden==='sin_borrador_ajeno'){assert.equal(o.status,404,`${actor} no ve el borrador ajeno`);continue;}
   assert.equal(o.status,200,`${actor} ${st}`);
@@ -184,8 +190,9 @@ for(const[actor,def]of Object.entries(VISIBILIDAD))test(`CA-188 ${actor}: import
   const cot=await get('/cotizacion'),doc=await get('/documento-clinica'),con=def.importes.has(st);
   assert.equal(doc.status,200,`${actor} ${st} documento`);
   if(con){assert.equal(cot.status,200,`${actor} ${st} cotización`);assert.equal(hayImportes(cot.body),true,`${actor} ${st} debe ver importes`);assert.equal(hayImportes(doc.body),true,`${actor} ${st} documento con importes`);assert.equal(o.body.commercial_access,true);}
-  else{assert.equal(hayImportes(doc.body),false,`${actor} ${st} documento sin importes`);if(actor==='lab_econ'||actor==='clinica_admin'){assert.equal(cot.status,200);assert.equal(hayImportes(cot.body),false,`${actor} ${st} sin importe`);}else{assert.equal(cot.status,403,`${actor} ${st} cotización`);assert.equal(code(cot),'NO_AUTORIZADO');assert.notEqual(o.body.commercial_access,true);}}
+  else{assert.equal(hayImportes(doc.body),false,`${actor} ${st} documento sin importes`);if(actor==='lab_econ'||actor==='clinica_admin'||def.casilla){assert.equal(cot.status,200);assert.equal(hayImportes(cot.body),false,`${actor} ${st} sin importe`);}else{assert.equal(cot.status,403,`${actor} ${st} cotización`);assert.equal(code(cot),'NO_AUTORIZADO');assert.notEqual(o.body.commercial_access,true);}}
   if(!con)assert.equal(/unit_price|"total"|"price"/.test(JSON.stringify(o.body)),false,`${actor} ${st}: la orden no expone importes`);}
+ }finally{if(def.casilla)await casilla(false);}
 });
 
 // ---------- S43-T3: CA-187 (§9.6) por la API que ejecuta cada acción; CA-188 dentista independiente y R-233 ----------
