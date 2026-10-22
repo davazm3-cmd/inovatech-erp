@@ -111,6 +111,9 @@ export async function capturarOrden(http, recepcion, {customerCode = 'CLN-001', 
   const ctx = (await owner.query(`SELECT oc.id AS context_id,cp.customer_id FROM order_contexts oc JOIN customer_profiles cp ON cp.laboratory_id=oc.laboratory_id
     WHERE oc.laboratory_id=$1 AND oc.user_id=$2 AND oc.kind='lab_staff' AND oc.capture_duty='reception' AND oc.customer_id IS NULL AND cp.code=$3`, [config.labId, USERS.recepcion, customerCode])).rows[0];
   const dentist = (await owner.query('SELECT dentist_id FROM customer_dentists WHERE laboratory_id=$1 AND customer_id=$2 AND active ORDER BY dentist_id LIMIT 1', [config.labId, ctx.customer_id])).rows[0].dentist_id;
+  // Respuesta 26 (David 2026-10-22): con sucursales activas la sucursal del dentista es obligatoria. Otras pruebas de la suite comparten la base y pueden
+  // haber dado de alta sucursales en las clínicas de la semilla; el ayudante vincula al dentista a una vigente solo si le falta (si no hay sucursales no toca nada).
+  await owner.query('UPDATE customer_dentists SET customer_branch_id=(SELECT id FROM customer_branches WHERE laboratory_id=$1 AND customer_id=$2 AND active ORDER BY id LIMIT 1) WHERE laboratory_id=$1 AND customer_id=$2 AND dentist_id=$3 AND customer_branch_id IS NULL AND EXISTS(SELECT 1 FROM customer_branches WHERE laboratory_id=$1 AND customer_id=$2 AND active)', [config.labId, ctx.customer_id, dentist]);
   // Uno o varios trabajos, cada uno por el nombre visible de su variante (la semilla tiene varias con el mismo esquema).
   const pedidos = works ?? [{variant, quantity}];
   const lineas = [];
