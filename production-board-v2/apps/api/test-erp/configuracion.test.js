@@ -12,7 +12,7 @@ const sufijo = () => randomUUID().slice(0, 8);
 before(async () => {
   app = await nuevaApp();
   http = cliente(app);
-  for (const u of ['admin', 'direccion', 'tecnico', 'calidad', 'finanzas', 'coordinador', 'almacen', 'recepcion']) S[u] = await sesion(u);
+  for (const u of ['admin', 'lectura', 'tecnico', 'calidad', 'finanzas', 'coordinador', 'almacen', 'recepcion']) S[u] = await sesion(u);
 });
 after(async () => {await app.close(); await owner.end();});
 
@@ -73,7 +73,7 @@ test('Mi cuenta: cualquier usuario autenticado lee y guarda su perfil propio (si
 });
 
 test('Mi cuenta: preferencias con revisión y cierre de las demás sesiones propias', async () => {
-  const id = await usuario('Dirección Mi cuenta', {roles: ['Dirección (solo lectura)']});
+  const id = await usuario('Dirección Mi cuenta', {roles: ['Dirección']});
   const s = await sesion(id), otra = await sesion(id);
   const payload = {tema: 'oscuro', idioma: 'es-MX', zona_horaria: 'America/Mexico_City', atajos_teclado: false};
   let r = await http.post(s, '/api/v1/cuenta/preferencias', {expected_revision: '0', payload});
@@ -99,27 +99,27 @@ test('Ajustes versionados: lectura por permiso, revisión esperada, motivo, 409/
   const scope = 'laboratorio.general';
   const inicial = await ajuste(S.admin, scope);
   assert.equal(inicial.puede_editar, true);
-  const dir = await http.get(S.direccion, `/api/v1/configuracion/ajustes/${scope}`);
+  const dir = await http.get(S.lectura, `/api/v1/configuracion/ajustes/${scope}`);
   assert.deepEqual([dir.status, dir.body.puede_editar], [200, false]);
   assert.equal((await http.get(S.tecnico, `/api/v1/configuracion/ajustes/${scope}`)).status, 403);
   const payload = {...inicial.payload, razon_social: 'Razón social de prueba · SINTÉTICA'};
-  assert.equal((await http.post(S.direccion, `/api/v1/configuracion/ajustes/${scope}`, {expected_revision: inicial.revision, payload, reason: 'Prueba'})).status, 403);
+  assert.equal((await http.post(S.lectura, `/api/v1/configuracion/ajustes/${scope}`, {expected_revision: inicial.revision, payload, reason: 'Prueba'})).status, 403);
   assert.equal((await http.post(S.admin, `/api/v1/configuracion/ajustes/${scope}`, {expected_revision: inicial.revision, payload})).status, 400, 'motivo obligatorio');
   assert.equal((await http.post(S.admin, `/api/v1/configuracion/ajustes/${scope}`, {expected_revision: inicial.revision, payload: {razon_social: null}, reason: 'Prueba'})).status, 422);
   let r = await http.post(S.admin, `/api/v1/configuracion/ajustes/${scope}`, {expected_revision: String(Number(inicial.revision) + 5), payload, reason: 'Prueba'});
   assert.deepEqual([r.status, r.body.code], [409, 'REVISION_CAMBIO']);
   r = await http.post(S.admin, `/api/v1/configuracion/ajustes/${scope}`, {expected_revision: inicial.revision, payload, reason: 'Prueba de Configuración'});
   assert.equal(r.status, 200, JSON.stringify(r.body));
-  const despues = await ajuste(S.direccion, scope);
+  const despues = await ajuste(S.lectura, scope);
   assert.equal(despues.revision, String(Number(inicial.revision) + 1));
   assert.deepEqual(despues.payload, payload);
   assert.equal(despues.versiones[0].reason, 'Prueba de Configuración');
   // Versión anterior completa (para consultar o restaurar como versión nueva).
-  const v = await http.get(S.direccion, `/api/v1/configuracion/ambitos/${scope}/versiones/${inicial.revision}`);
+  const v = await http.get(S.lectura, `/api/v1/configuracion/ambitos/${scope}/versiones/${inicial.revision}`);
   assert.deepEqual([v.status, v.body.payload], [200, inicial.payload]);
   assert.equal((await http.get(S.tecnico, `/api/v1/configuracion/ambitos/${scope}/versiones/1`)).status, 403);
-  assert.equal((await http.get(S.direccion, `/api/v1/configuracion/ambitos/${scope}/versiones/999999`)).status, 404);
-  assert.equal((await http.get(S.direccion, '/api/v1/configuracion/ambitos/no.existe/versiones/1')).status, 403);
+  assert.equal((await http.get(S.lectura, `/api/v1/configuracion/ambitos/${scope}/versiones/999999`)).status, 404);
+  assert.equal((await http.get(S.lectura, '/api/v1/configuracion/ambitos/no.existe/versiones/1')).status, 403);
   // H-104: «Datos de contacto» se retiró: ni se lee ni se guarda.
   assert.equal((await http.get(S.admin, '/api/v1/configuracion/ajustes/identidad.contacto')).status, 403);
   assert.equal((await http.post(S.admin, '/api/v1/configuracion/ajustes/identidad.contacto', {expected_revision: '0',
@@ -132,7 +132,7 @@ test('Ajustes versionados: lectura por permiso, revisión esperada, motivo, 409/
 });
 
 test('Usuarios: lista con permisos, invitación registrada, duplicado, política y cancelación', async () => {
-  let r = await http.get(S.direccion, '/api/v1/configuracion/usuarios?estado=activos');
+  let r = await http.get(S.lectura, '/api/v1/configuracion/usuarios?estado=activos');
   assert.equal(r.status, 200);
   const admin = r.body.items.find(u => u.id === USERS.admin);
   assert.ok(admin.administra_accesos);
@@ -150,7 +150,7 @@ test('Usuarios: lista con permisos, invitación registrada, duplicado, política
   const email = `invitada-${sufijo()}@example.invalid`;
   const calidad = (await owner.query("SELECT id FROM roles WHERE laboratory_id=$1 AND label='Calidad'", [lab])).rows[0].id;
   const body = {email, display_name: 'Persona invitada · SINTÉTICA', role_ids: [calidad]};
-  assert.equal((await http.post(S.direccion, '/api/v1/configuracion/invitaciones', body)).status, 403);
+  assert.equal((await http.post(S.lectura, '/api/v1/configuracion/invitaciones', body)).status, 403);
   r = await http.post(S.admin, '/api/v1/configuracion/invitaciones', body);
   assert.equal(r.status, 201, JSON.stringify(r.body));
   const inv = r.body.invitation_id;
@@ -172,10 +172,10 @@ test('Usuarios: lista con permisos, invitación registrada, duplicado, política
   r = await http.post(S.admin, '/api/v1/configuracion/ajustes/accesos.politica', {expected_revision: r.body.revision, payload: politica.payload, reason: 'Restaurar (prueba)'});
   assert.equal(r.status, 200);
 
-  const lista = await http.get(S.direccion, '/api/v1/configuracion/invitaciones');
+  const lista = await http.get(S.lectura, '/api/v1/configuracion/invitaciones');
   assert.ok(lista.body.items.some(i => i.id === inv && i.roles[0].label === 'Calidad'));
   assert.equal(lista.body.politica.invitar_usuarios, true);
-  assert.equal((await http.post(S.direccion, `/api/v1/configuracion/invitaciones/${inv}/cancelacion`, {})).status, 403);
+  assert.equal((await http.post(S.lectura, `/api/v1/configuracion/invitaciones/${inv}/cancelacion`, {})).status, 403);
   r = await http.post(S.admin, `/api/v1/configuracion/invitaciones/${inv}/cancelacion`, {});
   assert.deepEqual([r.status, r.body.status], [200, 'cancelada']);
   assert.equal((await http.post(S.admin, `/api/v1/configuracion/invitaciones/${inv}/cancelacion`, {})).body.code, 'INVITACION_NO_PENDIENTE');
@@ -190,7 +190,7 @@ test('Usuarios: suspender, reactivar y asignar roles solo por las funciones cont
   const id = await usuario('Usuario gestionado', {roles: ['Técnico de producción']});
   let s = await sesion(id);
   const calidad = (await owner.query("SELECT id FROM roles WHERE laboratory_id=$1 AND label='Calidad'", [lab])).rows[0].id;
-  assert.equal((await http.post(S.direccion, `/api/v1/configuracion/usuarios/${id}/estado`, {activo: false})).status, 403);
+  assert.equal((await http.post(S.lectura, `/api/v1/configuracion/usuarios/${id}/estado`, {activo: false})).status, 403);
   let r = await http.post(S.admin, `/api/v1/configuracion/usuarios/${id}/estado`, {activo: false});
   assert.deepEqual([r.status, r.body.changed, r.body.revoked_sessions], [200, true, '1'], JSON.stringify(r.body));
   assert.equal((await one('SELECT active FROM users WHERE laboratory_id=$1 AND id=$2', [lab, id])).active, false);
@@ -208,7 +208,7 @@ test('Usuarios: suspender, reactivar y asignar roles solo por las funciones cont
   s = await sesion(id);
   assert.ok(!(await http.get(s, '/api/v1/session')).body.lab_capabilities.includes('calidad.inspeccionar'));
   const antes = (await one('SELECT auth_revision::text AS r FROM users WHERE laboratory_id=$1 AND id=$2', [lab, id])).r;
-  assert.equal((await http.post(S.direccion, `/api/v1/configuracion/usuarios/${id}/roles`, {role_id: calidad, miembro: true})).status, 403);
+  assert.equal((await http.post(S.lectura, `/api/v1/configuracion/usuarios/${id}/roles`, {role_id: calidad, miembro: true})).status, 403);
   r = await http.post(S.admin, `/api/v1/configuracion/usuarios/${id}/roles`, {role_id: calidad, miembro: true});
   assert.deepEqual([r.status, r.body.changed, r.body.auth_revision], [200, true, String(Number(antes) + 1)], JSON.stringify(r.body));
   assert.ok((await http.get(s, '/api/v1/session')).body.lab_capabilities.includes('calidad.inspeccionar'));
@@ -225,7 +225,7 @@ test('Usuarios: suspender, reactivar y asignar roles solo por las funciones cont
 
 test('Roles: alta, firma optimista, etiqueta única, permisos protegidos y automodificación', async () => {
   const label = `Rol de prueba ${sufijo()}`;
-  assert.equal((await http.post(S.direccion, '/api/v1/configuracion/roles', {label, permisos: ['ordenes.leer']})).status, 403);
+  assert.equal((await http.post(S.lectura, '/api/v1/configuracion/roles', {label, permisos: ['ordenes.leer']})).status, 403);
   let r = await http.post(S.admin, '/api/v1/configuracion/roles', {label, permisos: ['ordenes.leer', 'calidad.leer']});
   assert.equal(r.status, 201, JSON.stringify(r.body));
   const roleId = r.body.role_id;
@@ -237,7 +237,7 @@ test('Roles: alta, firma optimista, etiqueta única, permisos protegidos y autom
   assert.equal((await http.post(S.admin, '/api/v1/configuracion/roles', {label: `${label} d`, permisos: ['ordenes.leer', 'ordenes.leer']})).status, 400);
 
   const miembro = await usuario('Miembro de rol', {roles: [label]});
-  const roles = (await http.get(S.direccion, '/api/v1/configuracion/roles')).body;
+  const roles = (await http.get(S.lectura, '/api/v1/configuracion/roles')).body;
   assert.ok(roles.permisos.some(p => p.code === 'configuracion.usuarios' && p.protegido));
   const rol = roles.items.find(x => x.id === roleId);
   assert.deepEqual([rol.administrable, rol.miembros.length], [true, 1]);
@@ -259,11 +259,11 @@ test('Roles: alta, firma optimista, etiqueta única, permisos protegidos y autom
 });
 
 test('Personal operativo: alta, revisión optimista, vínculo único con usuario y baja lógica', async () => {
-  const sedes = (await http.get(S.direccion, '/api/v1/configuracion/personal')).body.opciones.sedes;
+  const sedes = (await http.get(S.lectura, '/api/v1/configuracion/personal')).body.opciones.sedes;
   const norte = sedes.find(x => x.code === 'norte').id;
   const code = `TST-${sufijo()}`;
   const body = {employee_code: code, display_name: 'Persona de prueba · SINTÉTICA', position: 'Técnico', operational_roles: ['tecnico'], specialties: ['fija'], site_id: norte};
-  assert.equal((await http.post(S.direccion, '/api/v1/configuracion/personal', body)).status, 403);
+  assert.equal((await http.post(S.lectura, '/api/v1/configuracion/personal', body)).status, 403);
   assert.equal((await http.post(S.admin, '/api/v1/configuracion/personal', {...body, operational_roles: ['piloto']})).status, 400);
   let r = await http.post(S.admin, '/api/v1/configuracion/personal', body);
   assert.equal(r.status, 201, JSON.stringify(r.body));
@@ -288,14 +288,14 @@ test('Personal operativo: alta, revisión optimista, vínculo único con usuario
   assert.equal(r.status, 200);
   r = await http.post(S.admin, `/api/v1/configuracion/personal/${staffId}`, {...upd, expected_revision: '3', active: true, site_id: sede});
   assert.equal(r.body.code, 'SEDE_INACTIVA');
-  const lista = (await http.get(S.direccion, '/api/v1/configuracion/personal?estado=bajas')).body.items;
+  const lista = (await http.get(S.lectura, '/api/v1/configuracion/personal?estado=bajas')).body.items;
   assert.ok(lista.some(p => p.id === staffId));
   assert.equal((await http.get(S.tecnico, '/api/v1/configuracion/personal')).status, 403);
 });
 
 test('Sedes: alta, código único e inmutable, edición con revisión y baja lógica', async () => {
   const code = `s${sufijo()}`;
-  assert.equal((await http.post(S.direccion, '/api/v1/configuracion/sedes', {code, display_name: 'Sede de prueba'})).status, 403);
+  assert.equal((await http.post(S.lectura, '/api/v1/configuracion/sedes', {code, display_name: 'Sede de prueba'})).status, 403);
   assert.equal((await http.post(S.admin, '/api/v1/configuracion/sedes', {code: 'Con Espacios', display_name: 'X'})).status, 400);
   let r = await http.post(S.admin, '/api/v1/configuracion/sedes', {code, display_name: 'Sede de prueba · SINTÉTICA', address: 'Dirección de ensayo'});
   assert.equal(r.status, 201, JSON.stringify(r.body));
@@ -307,18 +307,18 @@ test('Sedes: alta, código único e inmutable, edición con revisión y baja ló
   assert.equal((await http.post(S.admin, `/api/v1/configuracion/sedes/${id}`, {expected_revision: '1', display_name: 'X', address: null, active: true})).body.code, 'REVISION_CAMBIO');
   assert.deepEqual(await one('SELECT code,display_name,address,active FROM sites WHERE laboratory_id=$1 AND id=$2', [lab, id]),
     {code, display_name: 'Sede renombrada · SINTÉTICA', address: null, active: false});
-  assert.ok((await http.get(S.direccion, '/api/v1/configuracion/sedes')).body.items.some(x => x.id === id && !x.active));
+  assert.ok((await http.get(S.lectura, '/api/v1/configuracion/sedes')).body.items.some(x => x.id === id && !x.active));
   assert.equal((await http.get(S.tecnico, '/api/v1/configuracion/sedes')).status, 403);
 });
 
 test('Catálogos técnicos: permisos por catálogo, código único, revisión y desactivación', async () => {
-  const lista = await http.get(S.direccion, '/api/v1/configuracion/catalogos');
+  const lista = await http.get(S.lectura, '/api/v1/configuracion/catalogos');
   assert.equal(lista.status, 200);
   assert.ok(lista.body.items.some(x => x.clave === 'materiales' && x.puede_editar === false));
   assert.equal((await http.get(S.tecnico, '/api/v1/configuracion/catalogos/tipos_trabajo')).status, 403);
   assert.equal((await http.get(S.admin, '/api/v1/configuracion/catalogos/no_existe')).status, 403);
   const code = `tst-${sufijo()}`;
-  assert.equal((await http.post(S.direccion, '/api/v1/configuracion/catalogos/materiales', {code, label: 'Material de prueba'})).status, 403);
+  assert.equal((await http.post(S.lectura, '/api/v1/configuracion/catalogos/materiales', {code, label: 'Material de prueba'})).status, 403);
   let r = await http.post(S.admin, '/api/v1/configuracion/catalogos/materiales', {code, label: 'Material de prueba · SINTÉTICO', description: 'Ensayo'});
   assert.equal(r.status, 201, JSON.stringify(r.body));
   const id = r.body.item_id;
@@ -328,9 +328,9 @@ test('Catálogos técnicos: permisos por catálogo, código único, revisión y 
   assert.deepEqual([r.status, r.body.revision], [200, '2']);
   assert.equal((await http.post(S.admin, `/api/v1/configuracion/catalogos/materiales/${id}`, {expected_revision: '1', label: 'X', description: null, active: true})).body.code, 'REVISION_CAMBIO');
   assert.equal((await http.post(S.admin, `/api/v1/configuracion/catalogos/colores/${id}`, {expected_revision: '2', label: 'X', description: null, active: true})).status, 404, 'el elemento pertenece a otro catálogo');
-  const items = (await http.get(S.direccion, '/api/v1/configuracion/catalogos/materiales')).body.items;
+  const items = (await http.get(S.lectura, '/api/v1/configuracion/catalogos/materiales')).body.items;
   assert.ok(items.some(x => x.id === id && x.active === false));
-  assert.ok(!(await http.get(S.direccion, '/api/v1/configuracion/catalogos/materiales?inactivos=0')).body.items.some(x => x.id === id));
+  assert.ok(!(await http.get(S.lectura, '/api/v1/configuracion/catalogos/materiales?inactivos=0')).body.items.some(x => x.id === id));
   // Calidad administra su catálogo (calidad.configurar) pero no los demás.
   r = await http.post(S.calidad, '/api/v1/configuracion/catalogos/categorias_nc', {code: `nc-${sufijo()}`, label: 'Categoría de prueba · SINTÉTICA'});
   assert.equal(r.status, 201, JSON.stringify(r.body));
@@ -339,12 +339,12 @@ test('Catálogos técnicos: permisos por catálogo, código único, revisión y 
 
 test('Reglas de aviso: canales y audiencia con revisión; correo solo como preferencia', async () => {
   const kind = 'orden.entregada';
-  const lista = await http.get(S.direccion, '/api/v1/configuracion/avisos/reglas');
+  const lista = await http.get(S.lectura, '/api/v1/configuracion/avisos/reglas');
   assert.equal(lista.status, 200);
   assert.ok(!lista.body.audiencias.includes('configuracion.usuarios'));
   const rule = lista.body.items.find(x => x.kind === kind);
   const body = {expected_revision: rule.revision, panel: true, email: !rule.email, audience_permission: 'dentistas.leer'};
-  assert.equal((await http.post(S.direccion, `/api/v1/configuracion/avisos/reglas/${kind}`, body)).status, 403);
+  assert.equal((await http.post(S.lectura, `/api/v1/configuracion/avisos/reglas/${kind}`, body)).status, 403);
   assert.equal((await http.post(S.admin, `/api/v1/configuracion/avisos/reglas/${kind}`, {...body, audience_permission: 'no.existe'})).body.code, 'PERMISO_INEXISTENTE');
   assert.equal((await http.post(S.admin, `/api/v1/configuracion/avisos/reglas/${kind}`, {...body, audience_permission: 'configuracion.usuarios'})).status, 422);
   assert.equal((await http.post(S.admin, '/api/v1/configuracion/avisos/reglas/no.existe', body)).status, 404);
@@ -358,28 +358,28 @@ test('Reglas de aviso: canales y audiencia con revisión; correo solo como prefe
 
 test('Auditoría: consulta filtrable con cursor, solo con auditoria.leer', async () => {
   assert.equal((await http.get(S.tecnico, '/api/v1/configuracion/auditoria')).status, 403);
-  let r = await http.get(S.direccion, '/api/v1/configuracion/auditoria?modulo=configuracion&limit=2');
+  let r = await http.get(S.lectura, '/api/v1/configuracion/auditoria?modulo=configuracion&limit=2');
   assert.equal(r.status, 200, JSON.stringify(r.body));
   assert.equal(r.body.items.length, 2);
   assert.ok(r.body.opciones.modulos.includes('configuracion'));
   assert.ok(r.body.items.every(x => x.module === 'configuracion' && x.actor_name));
-  const next = await http.get(S.direccion, `/api/v1/configuracion/auditoria?modulo=configuracion&limit=2&cursor=${r.body.next_cursor}`);
+  const next = await http.get(S.lectura, `/api/v1/configuracion/auditoria?modulo=configuracion&limit=2&cursor=${r.body.next_cursor}`);
   assert.equal(next.status, 200);
   assert.ok(next.body.items.length > 0 && next.body.items.every(x => !r.body.items.some(y => y.id === x.id)));
   assert.equal(next.body.opciones, undefined, 'las opciones solo viajan en la primera página');
-  assert.equal((await http.get(S.direccion, `/api/v1/configuracion/auditoria?modulo=calidad&limit=2&cursor=${r.body.next_cursor}`)).body.code, 'CURSOR_INCOMPATIBLE');
-  r = await http.get(S.direccion, `/api/v1/configuracion/auditoria?accion=usuario_invitado&actor=${USERS.admin}`);
+  assert.equal((await http.get(S.lectura, `/api/v1/configuracion/auditoria?modulo=calidad&limit=2&cursor=${r.body.next_cursor}`)).body.code, 'CURSOR_INCOMPATIBLE');
+  r = await http.get(S.lectura, `/api/v1/configuracion/auditoria?accion=usuario_invitado&actor=${USERS.admin}`);
   assert.ok(r.body.items.length >= 1 && r.body.items.every(x => x.action === 'usuario_invitado'));
   const hoy = (await one('SELECT (clock_timestamp() AT TIME ZONE $1)::date::text AS d', [config.laboratoryTimezone])).d;
-  r = await http.get(S.direccion, `/api/v1/configuracion/auditoria?desde=${hoy}&hasta=${hoy}&entidad=invitacion`);
+  r = await http.get(S.lectura, `/api/v1/configuracion/auditoria?desde=${hoy}&hasta=${hoy}&entidad=invitacion`);
   assert.ok(r.body.items.length >= 1);
-  assert.equal((await http.get(S.direccion, '/api/v1/configuracion/auditoria?desde=2026-10-02&hasta=2026-01-01')).status, 400);
-  assert.equal((await http.get(S.direccion, '/api/v1/configuracion/auditoria?desde=2026-02-30')).status, 400);
+  assert.equal((await http.get(S.lectura, '/api/v1/configuracion/auditoria?desde=2026-10-02&hasta=2026-01-01')).status, 400);
+  assert.equal((await http.get(S.lectura, '/api/v1/configuracion/auditoria?desde=2026-02-30')).status, 400);
 });
 
 test('Segmentos, listas y precios: predeterminada única, uso, economía, atomicidad y revisión', async () => {
   const code = `TST-${sufijo()}`;
-  assert.equal((await http.post(S.direccion, '/api/v1/configuracion/listas-precios', {code, name: 'Lista de prueba'})).status, 403);
+  assert.equal((await http.post(S.lectura, '/api/v1/configuracion/listas-precios', {code, name: 'Lista de prueba'})).status, 403);
   let r = await http.post(S.admin, '/api/v1/configuracion/listas-precios', {code, name: 'Lista de prueba · SINTÉTICA'});
   assert.equal(r.status, 201, JSON.stringify(r.body));
   const listId = r.body.price_list_id;
@@ -407,17 +407,17 @@ test('Segmentos, listas y precios: predeterminada única, uso, economía, atomic
   r = await http.post(S.admin, `/api/v1/configuracion/segmentos/${segId}`, {expected_revision: '1', name: 'Segmento de prueba · SINTÉTICO', description: null, discount_pct: '12.50', price_list_id: listId, active: true});
   assert.deepEqual([r.status, r.body.revision], [200, '2'], 'cambia la descripción; el descuento numéricamente igual no cuenta');
   assert.equal((await http.post(S.admin, `/api/v1/configuracion/segmentos/${segId}`, {expected_revision: '1', name: 'X', description: null, discount_pct: '0', price_list_id: null, active: true})).body.code, 'REVISION_CAMBIO');
-  const segs = (await http.get(S.direccion, '/api/v1/configuracion/segmentos')).body;
+  const segs = (await http.get(S.lectura, '/api/v1/configuracion/segmentos')).body;
   assert.ok(segs.items.some(x => x.id === segId && x.price_list_name === 'Lista de prueba · SINTÉTICA'));
 
   // Precios: solo con economía; lote atómico con revisión por renglón.
   const sinEconomia = await sesion(await usuario('Gestión sin economía', {grants: ['configuracion.leer', 'configuracion.gestionar']}));
   assert.equal((await http.get(sinEconomia, '/api/v1/configuracion/precios')).status, 403);
-  const matriz = await http.get(S.direccion, '/api/v1/configuracion/precios');
+  const matriz = await http.get(S.lectura, '/api/v1/configuracion/precios');
   assert.deepEqual([matriz.status, matriz.body.puede_editar], [200, false]);
   const [v1, v2] = matriz.body.variantes;
   const cambio = {price_list_id: listId, catalog_item_id: v1.catalog_item_id, expected_revision: '0', price: '123.45'};
-  assert.equal((await http.post(S.direccion, '/api/v1/configuracion/precios', {reason: 'Prueba', cambios: [cambio]})).status, 403);
+  assert.equal((await http.post(S.lectura, '/api/v1/configuracion/precios', {reason: 'Prueba', cambios: [cambio]})).status, 403);
   assert.equal((await http.post(sinEconomia, '/api/v1/configuracion/precios', {reason: 'Prueba', cambios: [cambio]})).status, 403);
   assert.equal((await http.post(S.admin, '/api/v1/configuracion/precios', {reason: 'Prueba', cambios: [{...cambio, price: '1.234'}]})).status, 400);
   assert.equal((await http.post(S.admin, '/api/v1/configuracion/precios', {cambios: [cambio]})).status, 400, 'motivo obligatorio');
@@ -451,7 +451,7 @@ test('Checklist de calidad (API existente): Configuración lo lee; solo calidad.
   const cl = r.body.items[0];
   assert.ok(cl.items.some(i => i.id === 'ajuste' && i.required));
   const body = {expected_revision: cl.revision, items: cl.items, reason: 'Nueva versión sin cambios (prueba de Configuración)'};
-  assert.equal((await http.post(S.direccion, `/api/v1/calidad/checklists/${cl.id}/version`, body)).status, 403);
+  assert.equal((await http.post(S.lectura, `/api/v1/calidad/checklists/${cl.id}/version`, body)).status, 403);
   assert.equal((await http.get(S.tecnico, '/api/v1/calidad/checklists')).status, 200, 'el técnico lo consulta para operar (calidad.leer)');
   const v = await http.post(S.admin, `/api/v1/calidad/checklists/${cl.id}/version`, body);
   assert.deepEqual([v.status, v.body.version], [200, String(cl.current_version + 1)], JSON.stringify(v.body));
@@ -467,7 +467,7 @@ test('Fase 2 · catálogos de Equipos y Logística: lectura con el permiso del m
   assert.equal((await http.get(S.tecnico, '/api/v1/configuracion/catalogos/incidencias_logistica')).status, 403, 'sin logistica.leer ni configuracion.leer');
   const code = `tipo-${sufijo()}`;
   assert.equal((await http.post(S.tecnico, '/api/v1/configuracion/catalogos/tipos_equipo', {code, label: 'Tipo de prueba'})).status, 403);
-  assert.equal((await http.post(S.direccion, '/api/v1/configuracion/catalogos/tipos_equipo', {code, label: 'Tipo de prueba'})).status, 403);
+  assert.equal((await http.post(S.lectura, '/api/v1/configuracion/catalogos/tipos_equipo', {code, label: 'Tipo de prueba'})).status, 403);
   let r = await http.post(S.admin, '/api/v1/configuracion/catalogos/tipos_equipo', {code, label: 'Tipo de equipo de prueba · SINTÉTICO'});
   assert.equal(r.status, 201, JSON.stringify(r.body));
   r = await http.post(S.admin, `/api/v1/configuracion/catalogos/tipos_equipo/${r.body.item_id}`, {expected_revision: '1', label: 'Tipo editado · SINTÉTICO', description: null, active: false});
@@ -475,7 +475,7 @@ test('Fase 2 · catálogos de Equipos y Logística: lectura con el permiso del m
   assert.deepEqual(await one("SELECT label,active FROM tech_catalog_items WHERE laboratory_id=$1 AND catalog_key='tipos_equipo' AND code=$2", [lab, code]), {label: 'Tipo editado · SINTÉTICO', active: false});
   r = await http.post(S.admin, '/api/v1/configuracion/catalogos/incidencias_logistica', {code: `inc-${sufijo()}`, label: 'Incidencia de prueba · SINTÉTICA'});
   assert.equal(r.status, 201, JSON.stringify(r.body));
-  const lista = (await http.get(S.direccion, '/api/v1/configuracion/catalogos')).body.items.map(x => x.clave);
+  const lista = (await http.get(S.lectura, '/api/v1/configuracion/catalogos')).body.items.map(x => x.clave);
   assert.ok(lista.includes('tipos_equipo') && lista.includes('incidencias_logistica'));
 });
 
@@ -496,10 +496,10 @@ test('Fase 2 · ámbitos de Destajo, nómina, Equipos y Producción por el endpo
     'equipos.mantenimiento', 'equipos.vida_util', 'produccion.costos', 'produccion.acciones_restriccion']) assert.ok(listado.includes(scope), scope);
   // El técnico no lee destajo (remuneraciones ajenas) ni configuración.
   assert.equal((await http.get(S.tecnico, '/api/v1/configuracion/ajustes/destajo.tarifas')).status, 403);
-  const dir = (await http.get(S.direccion, '/api/v1/configuracion/ajustes/destajo.reglas_estacion')).body;
+  const dir = (await http.get(S.lectura, '/api/v1/configuracion/ajustes/destajo.reglas_estacion')).body;
   assert.equal(dir.puede_editar, false);
   const est = await ajuste(S.admin, 'destajo.reglas_estacion');
-  let r = await http.post(S.direccion, '/api/v1/configuracion/ajustes/destajo.reglas_estacion', {expected_revision: est.revision, payload: est.payload, reason: 'Prueba'});
+  let r = await http.post(S.lectura, '/api/v1/configuracion/ajustes/destajo.reglas_estacion', {expected_revision: est.revision, payload: est.payload, reason: 'Prueba'});
   assert.equal(r.status, 403);
   r = await http.post(S.admin, '/api/v1/configuracion/ajustes/destajo.reglas_estacion', {expected_revision: est.revision, payload: {...est.payload, tiempo_como_trabajo: true}, reason: 'Prueba'});
   assert.equal(r.status, 422, 'el pago por minuto no puede activarse');
@@ -550,7 +550,7 @@ test('Fase 3 · categorías de inventario: lectura con inventario.leer, edición
   assert.equal(tecnico.body.puede_editar, false);
   assert.ok(tecnico.body.items.some(x => x.code === 'consumibles'));
   const code = `cat-${sufijo()}`;
-  assert.equal((await http.post(S.direccion, '/api/v1/configuracion/catalogos/categorias_inventario', {code, label: 'Categoría'})).status, 403);
+  assert.equal((await http.post(S.lectura, '/api/v1/configuracion/catalogos/categorias_inventario', {code, label: 'Categoría'})).status, 403);
   const r = await http.post(S.almacen, '/api/v1/configuracion/catalogos/categorias_inventario', {code, label: 'Categoría de prueba · SINTÉTICA'});
   assert.equal(r.status, 201, JSON.stringify(r.body));
   assert.equal((await one("SELECT label FROM tech_catalog_items WHERE laboratory_id=$1 AND catalog_key='categorias_inventario' AND code=$2", [lab, code])).label, 'Categoría de prueba · SINTÉTICA');

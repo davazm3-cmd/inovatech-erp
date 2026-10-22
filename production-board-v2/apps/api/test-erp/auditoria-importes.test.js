@@ -14,7 +14,7 @@ const lab = config.labId;
 before(async () => {
   app = await nuevaApp();
   http = cliente(app);
-  for (const u of ['admin', 'direccion', 'coordinador', 'finanzas']) S[u] = await sesion(u);
+  for (const u of ['admin', 'lectura', 'coordinador', 'finanzas']) S[u] = await sesion(u);
 });
 after(async () => {await app.close(); await owner.end();});
 
@@ -65,7 +65,7 @@ test('AUD-03 · sin «Pagos y costos», Dirección y Administración no reciben 
   // Coordinación no lee la auditoría (sin auditoria.leer).
   assert.equal((await http.get(S.coordinador, '/api/v1/configuracion/auditoria')).status, 403);
 
-  for (const quien of ['direccion', 'admin']) {
+  for (const quien of ['lectura', 'admin']) {
     // AUD-40: Administración tiene de fábrica el permiso de cuentas por pagar (Dirección, no): ve los precios de compra.
     const cxp = quien === 'admin';
     const items = await todasLasPaginas(S[quien]);
@@ -100,9 +100,9 @@ test('AUD-03 · sin «Pagos y costos», Dirección y Administración no reciben 
 
   // Con «Pagos y costos», Dirección sí los recibe (y Finanzas sin auditoria.leer sigue sin leer la auditoría).
   assert.equal((await http.get(S.finanzas, '/api/v1/configuracion/auditoria')).status, 403);
-  await pagosYCostos(http, S.admin, ['direccion']);
+  await pagosYCostos(http, S.admin, ['lectura']);
   try {
-    const items = await todasLasPaginas(S.direccion);
+    const items = await todasLasPaginas(S.lectura);
     const propias = new Map(items.filter(e => ids.includes(e.id)).map(e => [e.action, e]));
     assert.equal(propias.get('ajuste_registrado').data.monto, '4321.09');
     assert.equal(propias.get('periodo_calculado').data.total, '9876.54');
@@ -111,7 +111,7 @@ test('AUD-03 · sin «Pagos y costos», Dirección y Administración no reciben 
     assert.deepEqual(propias.get('orden_compra_creada').data.lines, [{line: '1', unit_cost: '10.00', quantity: '2'}]);
     for (const e of propias.values()) assert.equal(e.data.importes_ocultos, undefined, e.action);
   } finally {
-    await pagosYCostos(http, S.admin, ['direccion'], false);
+    await pagosYCostos(http, S.admin, ['lectura'], false);
   }
 });
 

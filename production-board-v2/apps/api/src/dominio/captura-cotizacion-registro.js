@@ -40,7 +40,9 @@ export async function autorizarCotizacionCaptura(c,config,auth,{orderId,contextI
  // Global finance grants belong to the current LAB context only. R231 is a
  // read-only exception for an actual published budget, never permission to quote.
  const budgetRead=!write&&budget.isBudget&&budget.canReadAmounts;
- const financialRole=['clinic_admin','independent_dentist'].includes(kind),portal=financialRole&&authorizeOrder(resolved.context,'orders.economy.read',model).allowed;
+ // Respuesta 27c (David 2026-10-22): con la casilla «Mis dentistas ven los precios» encendida el dentista y el personal de la clínica
+ // leen la cotización de sus órdenes; cotizar o aceptar sigue siendo de la administración.
+ const financialRole=['clinic_admin','independent_dentist'].includes(kind)||(!write&&['clinic_staff','clinic_dentist'].includes(kind)&&resolved.context.prices_visible===true),portal=financialRole&&authorizeOrder(resolved.context,'orders.economy.read',model).allowed;
  if(!portal&&!budgetRead)fail('NO_AUTORIZADO',403);
  return {order,resolved,budget,portal:true};
 }

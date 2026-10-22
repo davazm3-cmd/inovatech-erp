@@ -1,3 +1,4 @@
+import {verImportes} from '../order-access.js';
 import {ApiError} from '../security.js';
 import {notify} from '../comun.js';
 import {importeEnPesos,textoAvisoUrgenciaFijadaTitulo,textoAvisoUrgenciaFijadaCuerpo} from '../../../../shared/captura-textos-cotizacion.mjs';
@@ -45,7 +46,7 @@ export async function avisarCambioCaptura(c,config,{auth,key,orderId,side='labor
  const sent=new Set();for(const p of candidates){
   if(sent.has(p.user_id)||p.user_id===auth.user_id)continue;
   if(intent.command==='aceptarPedidoCaptura'&&p.kind!=='clinic_admin'&&p.user_id!==order.submitted_by&&!(p.dentist_id&&p.dentist_id===order.requesting_dentist_id))continue;
-  try{const access=await autorizarChat(c,config,{laboratory_id:config.labId,user_id:p.user_id},{orderId,contextId:p.id,lock:true});if(financial&&(!['clinic_admin','independent_dentist'].includes(access.resolved.context.kind)||!access.resolved.context.permissions.includes('orders.economy.read')))continue;}catch(e){if(e instanceof ApiError&&[403,404,409].includes(e.status))continue;throw e;}
+  try{const access=await autorizarChat(c,config,{laboratory_id:config.labId,user_id:p.user_id},{orderId,contextId:p.id,lock:true});if(financial&&(!verImportes(access.resolved.context)))continue;}catch(e){if(e instanceof ApiError&&[403,404,409].includes(e.status))continue;throw e;}
   const title=compromiso?'Fecha compromiso actualizada por el laboratorio':intent.command==='cancelarTrabajoCaptura'?'Trabajo cancelado por el laboratorio':intent.command==='aceptarPedidoCaptura'?'Pedido aceptado por el laboratorio':urgencia?textoAvisoUrgenciaFijadaTitulo({folio}):financial?'Cotización actualizada por el laboratorio':'Orden actualizada por el laboratorio';
   const kind = intent.command==='aceptarPedidoCaptura'?'captura.pedido_aceptado':'captura.cambio_clinica';
   const id=await notify(c,config,{kind,module:'orden',title,body:compromisoBody??workCancellation?.reason_text??acceptanceBody??financialBody,entity:'orden',entityId:orderId,audienceUserId:p.user_id});

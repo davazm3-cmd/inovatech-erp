@@ -1,4 +1,6 @@
 import {fail, labScope, currentSettings, isoText} from '../comun.js';
+import {leerCalendarioPlazos} from './captura-fechas.js';
+import {diasHabilesAtrasoCaptura} from '../../../../shared/captura-fechas.mjs';
 import {visibilidad as visibilidadRentabilidad, costoDirectoPeriodo} from './rentabilidad.js';
 import {movimientosIngreso, netoPorCliente, resumenCanceladas, porDecidir, fueraDelDso, ETIQUETA_POR_DECIDIR, KIND_SE_COBRA, ETIQUETA_SE_COBRA} from './ingreso-neto.js';
 import {metodoCosteo} from './inventarios.js';
@@ -362,10 +364,13 @@ export async function alertas(c, ctx) {
   }
   const vencidas = reglas.ordenes_vencidas;
   if (vencidas.activa) {
-    const x = await fila(c, `SELECT count(*)::int AS n FROM order_admin WHERE laboratory_id=$1 AND review_status='revisada_conforme' AND delivered_at IS NULL
-      AND cancelled_at IS NULL AND committed_due_date<$2::date`, [ctx.lab, ctx.hoy]);
+    // Respuesta 18 del cuestionario (David 2026-10-22): con calendario laboral el vencimiento se cuenta en días hábiles
+    // (al menos un día hábil después de la fecha compromiso); sin calendario se conserva «anterior a hoy».
+    const calendario = await leerCalendarioPlazos(c, {labId: ctx.lab}, ctx.hoy);
+    const x = {n: (await vencidasHabiles(c, ctx, calendario)).length};
     if (x.n > 0) items.push({id: 'ordenes_vencidas', tipo: 'ordenes_vencidas', severidad: vencidas.severidad, modulo: 'Órdenes', accion: 'Ver órdenes',
-      titulo: `${x.n} orden(es) con fecha compromiso vencida sin entregar`, conteo: x.n, detalle: 'Fecha compromiso confirmada al aprobar, anterior a hoy.'});
+      titulo: `${x.n} orden(es) con fecha compromiso vencida sin entregar`, conteo: x.n,
+      detalle: calendario ? 'Fecha compromiso confirmada al aprobar, con al menos un día hábil de atraso.' : 'Fecha compromiso confirmada al aprobar, anterior a hoy.'});
   }
   const porVencer = reglas.ordenes_por_vencer;
   if (porVencer?.activa) {
@@ -445,6 +450,11 @@ export async function alertas(c, ctx) {
   return {configurada: true, items, pendientes: ALERTAS_PENDIENTES, sin_configurar: sinConfigurar, no_disponibles: noDisponibles};
 }
 
+async function vencidasHabiles(c, ctx, calendario) {
+  const rows = await filas(c, `SELECT committed_due_date::text AS compromiso FROM order_admin WHERE laboratory_id=$1 AND review_status='revisada_conforme'
+    AND delivered_at IS NULL AND cancelled_at IS NULL AND committed_due_date<$2::date`, [ctx.lab, ctx.hoy]);
+  return calendario ? rows.filter(r => diasHabilesAtrasoCaptura({vencimiento: r.compromiso, hoy: ctx.hoy, calendar: calendario}) > 0) : rows;
+}
 export const TIPOS_ALERTA = ['cartera_vencida', 'clientes_inactivos', 'clientes_nuevos', 'ordenes_vencidas', 'materiales_faltantes', 'equipos_falla',
   'mantenimiento_vencido', 'skus_reorden', 'material_por_faltar', 'ordenes_por_vencer', 'ordenes_revision_vieja'];
 // Lectura de un módulo para el detalle de una alerta: sin acceso o sin configuración se responde como el módulo dueño.
@@ -519,8 +529,11 @@ export async function detalleAlerta(c, ctx, tipo, rangoId) {
         WHERE pu.laboratory_id=oa.laboratory_id AND pu.order_id=oa.order_id AND pu.status IN ('en_flujo','lista')) AS estaciones
       FROM order_admin oa JOIN orders o ON (o.laboratory_id,o.id)=(oa.laboratory_id,oa.order_id) LEFT JOIN customers cu ON (cu.laboratory_id,cu.id)=(o.laboratory_id,o.customer_id)
       WHERE oa.laboratory_id=$1 AND oa.review_status='revisada_conforme' AND oa.delivered_at IS NULL AND oa.cancelled_at IS NULL AND oa.committed_due_date<$2::date
-      ORDER BY oa.committed_due_date,oa.folio LIMIT ${TOPE_FILAS}`, [ctx.lab, ctx.hoy]);
-    return {tipo, items: rows};
+      ORDER BY oa.committed_due_date,oa.folio`, [ctx.lab, ctx.hoy]);
+    // Respuesta 18 (David 2026-10-22): atraso en días hábiles del calendario del laboratorio; sin calendario, naturales.
+    const calendario = await leerCalendarioPlazos(c, {labId: ctx.lab}, ctx.hoy);
+    const items = calendario ? rows.map(r => ({...r, dias_atraso: diasHabilesAtrasoCaptura({vencimiento: r.compromiso, hoy: ctx.hoy, calendar: calendario})})).filter(r => r.dias_atraso > 0) : rows;
+    return {tipo, items: items.slice(0, TOPE_FILAS), atraso_habiles: Boolean(calendario)};
   }
   if (tipo === 'ordenes_por_vencer') {
     const regla = cfg?.reglas?.ordenes_por_vencer;

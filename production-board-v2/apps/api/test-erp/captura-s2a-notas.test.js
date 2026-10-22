@@ -11,7 +11,7 @@ before(async () => {
   app = await nuevaApp({dispatcher:false});
   http = cliente(app);
   sessions = Object.fromEntries(await Promise.all(
-    ['admin','recepcion','coordinador','tecnico','calidad','finanzas','logistica','direccion']
+    ['admin','recepcion','coordinador','tecnico','calidad','finanzas','logistica','lectura']
       .map(async name => [name, await sesion(name)])));
   order = await capturarOrden(http,sessions.recepcion,{patient:'Notas S2-A SINTÉTICO'});
   const independentCode=(await owner.query(`SELECT cp.code FROM customer_profiles cp JOIN customers cu
@@ -60,7 +60,7 @@ test('CA-015/016 VL06/L15/VP08: notas privadas según permiso, sin escritura en 
     expectedCount++;
     assert.equal(await rowCount(),expectedCount,`${name}: nota persistida`);
   }
-  for(const name of ['finanzas','logistica','direccion']){
+  for(const name of ['finanzas','logistica','lectura']){
     const result = await http.post(sessions[name],path(),note);
     assert.equal(result.status,403,`${name}: ${JSON.stringify(result.body)}`);
     assert.ok(!('note_id' in result.body),name);

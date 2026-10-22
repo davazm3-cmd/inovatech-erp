@@ -70,7 +70,7 @@ const bitacora = async (id, action = 'excedente_factura_recalculado') => (await 
 before(async () => {
   app = await nuevaApp();
   http = cliente(app);
-  for (const u of ['admin', 'almacen', 'recepcion', 'finanzas', 'direccion']) S[u] = await sesion(u);
+  for (const u of ['admin', 'almacen', 'recepcion', 'finanzas', 'lectura']) S[u] = await sesion(u);
   S.otraCxp = await usuarioCon('Otra persona de cuentas por pagar AUD-117', ['finanzas.leer', 'finanzas.cxp']);
   C.proveedor = ok(await http.post(S.almacen, '/api/v1/inventario/proveedores', {code: `PRVAV-${sufijo}`, name: `Proveedor vigente ${sufijo} · EJEMPLO`}), 201).supplier_id;
   sku = (await uno("SELECT id FROM skus WHERE laboratory_id=$1 AND code='SKU-TORNILLO'", [lab])).id;
@@ -104,7 +104,7 @@ test('AUD-117: corregir una recepción que ampara una factura recalcula su exced
   assert.deepEqual([r.status, r.body.code], [409, 'EXCEDENTE_SIN_AUTORIZACION']);
   ok(await pagar(f.invoice_id, '1268.22'), 201);
   // Quien solo lee Finanzas ve que pide autorización, sin importes.
-  const d = await factura(f.invoice_id, S.direccion);
+  const d = await factura(f.invoice_id, S.lectura);
   assert.deepEqual([d.requiere_autorizacion, d.excess, d.excess_pending, d.excess_authorized_amount], [true, null, null, null]);
 });
 

@@ -1,5 +1,6 @@
 import {ApiError} from '../security.js';
 import {labScope} from '../comun.js';
+import {verImportes} from '../order-access.js';
 
 const message='Los archivos o enlaces de la orden cambiaron. Vuelva a consultarlos antes de continuar.';
 const iguales=(declared,current)=>declared.length===current.size&&new Set(declared).size===declared.length&&declared.every(id=>current.has(id));
@@ -8,7 +9,7 @@ const iguales=(declared,current)=>declared.length===current.size&&new Set(declar
 // Todas las mutaciones de adjuntos/enlaces de Captura toman ese mismo bloqueo.
 export async function confirmarArchivosCaptura(c,config,{orderId,auth,context,attachment_ids=[],scan_link_ids=[]}){
  const portal=['independent_dentist','clinic_dentist','clinic_admin','clinic_staff'].includes(context.kind);
- const economy=portal?['independent_dentist','clinic_admin'].includes(context.kind)&&context.permissions.includes('orders.economy.read'):
+ const economy=portal?verImportes(context): // respuesta 27c: misma lectura que el listado de archivos
   Boolean(labScope(auth,'ordenes.economia')||labScope(auth,'finanzas.leer'));
  const [attachments,links]=await Promise.all([
   c.query(`SELECT a.id FROM attachments a LEFT JOIN LATERAL

@@ -26,7 +26,7 @@ export default function UrgenciaClientes(){
   {!lista.error&&!items.length&&!lista.loading&&<p role="status">No hay clientes activos.</p>}
   {items.length>0&&<table className="w-full border-collapse"><thead><tr className="text-left"><th className="border-b p-2">Cliente</th><th className="border-b p-2">Tipo</th><th className="border-b p-2">Urgencia</th><th className="border-b p-2"><span className="sr-only">Acción</span></th></tr></thead>
    <tbody>{items.map(item=><tr key={item.id}><td className="border-b p-2">{item.display_name}</td><td className="border-b p-2">{TIPO_CLIENTE_URGENCIA[item.kind]??item.kind}</td>
-    <td className="border-b p-2">{item.urgent_allowed?'Encendida':'Apagada'}</td>
+    <td className="border-b p-2">{item.urgent_allowed?'Encendida':item.por_segmento?'Por segmento':'Apagada'}</td>
     <td className="border-b p-2 text-right"><button type="button" className="rounded border px-2 py-1" onClick={()=>abrir(item)}>{item.urgent_allowed?'Apagar':'Encender'}</button></td></tr>)}</tbody></table>}
   {editando&&<form onSubmit={guardar} className="space-y-2 rounded border p-3" aria-label={`Cambiar urgencia de ${editando.display_name}`}>
    <p>{editando.urgent_allowed?'Apagar':'Encender'} la urgencia para <strong>{editando.display_name}</strong>.</p>

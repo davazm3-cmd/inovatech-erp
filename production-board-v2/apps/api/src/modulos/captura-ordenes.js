@@ -14,6 +14,7 @@ import {dentroAlcancePersonal} from '../dominio/captura-actores.js';
 import {cuerpoBorradorCaptura,cuerpoEditarBorradorCaptura,cuerpoAccionBorradorCaptura,archivosDeclaradosCaptura} from '../dominio/captura-ordenes-contrato.js';
 import {guardarNuevoPedidoPortal,autoridadCostoNuevoPortal,aceptarCostoAlEnviarNuevoPortal}from '../dominio/captura-portal-cotizacion.js';
 import {leerOrdenCaptura,guardarOrdenCaptura} from '../dominio/captura-ordenes.js';
+import {agregarImplanteCaptura,CATALOGOS_ALTA_CAPTURA} from '../dominio/captura-catalogos-config.js';
 import {aplicarAccionCiclo,ERRORES_CICLO_CAPTURA} from '../dominio/captura-ciclo.js';
 const idParams=z.strictObject({id:uuid});
 const receipt=receiptFrom({...reporteClinicoReceiptShape,operation_id:z.string(),order_id:z.string(),revision:z.string(),awaiting_clinic_approval:z.boolean().optional(),request_id:z.string().optional(),header_revision:z.string(),works:z.array(z.object({client_work_key:z.string(),work_id:z.string(),work_revision:z.string()})),review_status:z.string(),folio:z.string().nullable(),published_at:z.unknown(),quote_valid_until:z.string().nullable(),discarded_at:z.unknown()});
@@ -169,4 +170,13 @@ export async function registrar({app,pool,config}){
    }
   });
  }
+ // Respuesta 9 del cuestionario (David 2026-10-22): quien captura en el laboratorio (ordenes.crear) agrega una marca o una conexión de implante;
+ // la clínica del portal no (403). Solo alta: no edita ni desactiva.
+ command('/api/v1/captura/implante-catalogo',{
+  name:'agregarImplanteCaptura',permissions:['ordenes.crear'],
+  authorize:async({auth})=>{if(!labScope(auth,'ordenes.crear'))throw new ApiError(403,'NO_AUTORIZADO');},
+  schema:z.strictObject({catalog:z.enum(CATALOGOS_ALTA_CAPTURA),label:z.string().trim().min(1).max(160),attributes:z.record(z.string(),z.unknown()).optional()}),
+  receipt:receiptFrom({operation_id:z.string(),item_id:z.string(),item_code:z.string(),revision:z.string()}),
+  execute:({client:c,auth,key,body})=>agregarImplanteCaptura(c,config,{auth,key,clave:body.catalog,body})
+ });
 }

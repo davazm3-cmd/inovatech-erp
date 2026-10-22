@@ -19,7 +19,7 @@ before(async () => {
   app = await nuevaApp();
   http = cliente(app);
   runtime = new pg.Pool(config.db);
-  for (const u of ['admin', 'almacen', 'tecnico', 'direccion', 'recepcion', 'coordinador', 'finanzas', 'calidad', 'logistica']) S[u] = await sesion(u);
+  for (const u of ['admin', 'almacen', 'tecnico', 'lectura', 'recepcion', 'coordinador', 'finanzas', 'calidad', 'logistica']) S[u] = await sesion(u);
   S.almacen2 = await sesion('almacen');   // segunda sesión del mismo usuario para las carreras (TRX-04)
   // DEC-5: de fábrica solo Recepción ve pagos y costos; estas pruebas usan los perfiles a los que el administrador del laboratorio
   // se lo daría (comando real). Los valores de fábrica se prueban en pagos-costos.test.js.
@@ -41,7 +41,7 @@ before(async () => {
   CAT.personal = cat.personal[0].id;
 });
 after(async () => {await pagosYCostos(http, S.admin, CON_PAGOS, false); await app.close(); await runtime.end(); await owner.end();});
-const CON_PAGOS = ['admin', 'almacen', 'direccion', 'finanzas'];
+const CON_PAGOS = ['admin', 'almacen', 'lectura', 'finanzas'];
 
 // ── Utilidades ─────────────────────────────────────────────────────────────────────────────────────────────────────
 const fecha = async (dias = 0) => (await owner.query("SELECT ((clock_timestamp() AT TIME ZONE 'America/Mexico_City')::date+$1::int)::text AS d", [dias])).rows[0].d;
@@ -122,12 +122,12 @@ test('permisos: sesión obligatoria, lectura por rol y costos solo con inventari
   const art = (await http.get(S.tecnico, '/api/v1/inventario/articulos')).body.items.find(a => a.code === 'SKU-ZIR-DISCO');
   assert.equal(art.reference_cost, null, 'sin inventario.costos no se proyecta el costo de referencia');
   // Dirección: lee con costos (método vigente) pero no ejecuta comandos.
-  const dir = await http.get(S.direccion, '/api/v1/inventario/existencias');
+  const dir = await http.get(S.lectura, '/api/v1/inventario/existencias');
   assert.equal(dir.body.costs.visible, true);
   assert.ok(dir.body.costs.method);
   assert.ok(dir.body.items.some(i => i.value !== null));
-  assert.equal((await http.get(S.direccion, '/api/v1/inventario/valor')).status, 200);
-  assert.equal((await http.post(S.direccion, '/api/v1/inventario/transferencias', {lot_id: randomUUID(), from_warehouse_id: W.principal, to_warehouse_id: W.produccion, quantity: '1'})).status, 403);
+  assert.equal((await http.get(S.lectura, '/api/v1/inventario/valor')).status, 200);
+  assert.equal((await http.post(S.lectura, '/api/v1/inventario/transferencias', {lot_id: randomUUID(), from_warehouse_id: W.principal, to_warehouse_id: W.produccion, quantity: '1'})).status, 403);
   assert.equal((await http.post(S.coordinador, '/api/v1/inventario/almacenes', {code: 'X', name: 'X', kind: 'otro'})).status, 403);
   // Compras: solo comprar o costos.
   assert.equal((await http.get(S.tecnico, '/api/v1/inventario/compras/ordenes')).status, 403);
@@ -282,7 +282,7 @@ test('merma y baja: motivo del catálogo, referencias estructuradas y nunca sald
   const b = await http.post(S.almacen, '/api/v1/inventario/mermas', {kind: 'baja', lot_id: venc, warehouse_id: W.principal, quantity: '3', reason_code: 'caducidad'});
   assert.equal(b.status, 201, JSON.stringify(b.body));
   assert.equal(await saldo(venc, W.principal), '0.0000');
-  const lista = (await http.get(S.direccion, '/api/v1/inventario/mermas?motivo=manipulacion')).body;
+  const lista = (await http.get(S.lectura, '/api/v1/inventario/mermas?motivo=manipulacion')).body;
   assert.ok(lista.items.some(i => i.id === r.body.loss_id && i.value !== null && i.station === 'Producción'));
   assert.ok(lista.by_reason.some(x => x.key === 'manipulacion'));
   const sinCostos = (await http.get(S.tecnico, '/api/v1/inventario/mermas')).body;
@@ -646,12 +646,12 @@ test('compras: cotizaciones, aprobación, OC y recepción parcial/total contra O
   assert.equal(r.body.status, 'recibida');
   assert.equal(await saldo(lotId, W.principal), '30.0000');
   assert.equal((await http.post(S.almacen, `/api/v1/inventario/compras/ordenes/${oc}/cancelacion`, {expected_revision: '5', reason: 'x'})).body.code, 'TRANSICION_INVALIDA');
-  const det = (await http.get(S.direccion, `/api/v1/inventario/compras/ordenes/${oc}`)).body;
+  const det = (await http.get(S.lectura, `/api/v1/inventario/compras/ordenes/${oc}`)).body;
   assert.deepEqual([det.status, det.lines_list[0].received_qty, det.receipts.length, det.total], ['recibida', '30.0000', 2, '2715.00']);
   // El costo de compra entra al costeo: con identificación por lote, el valor del lote es 30 × 90.5.
   const previo = await ajuste('inventario.costeo', {metodo: 'identificado_por_lote'});
   try {
-    const l = (await http.get(S.direccion, `/api/v1/inventario/lotes/${lotId}`)).body;
+    const l = (await http.get(S.lectura, `/api/v1/inventario/lotes/${lotId}`)).body;
     assert.equal(l.value, '2715.00');
   } finally {await ajuste('inventario.costeo', previo);}
 });
@@ -763,7 +763,7 @@ test('reservas: cancelación con motivo y protección de faltantes cuando ya hay
 test('valor e informes: método de costeo configurable, totales exactos y economía solo con permiso', async () => {
   const previo = await ajuste('inventario.costeo', {metodo: 'estandar'});
   try {
-    const v = (await http.get(S.direccion, '/api/v1/inventario/valor')).body;
+    const v = (await http.get(S.lectura, '/api/v1/inventario/valor')).body;
     assert.equal(v.method, 'estandar');
     const esperado = (await owner.query(`SELECT sum(round(b.on_hand*p.reference_cost,2))::text AS v FROM stock_balances b JOIN inventory_sku_profiles p
       ON (p.laboratory_id,p.sku_id)=(b.laboratory_id,b.sku_id) WHERE b.laboratory_id=$1 AND b.on_hand>0`, [lab])).rows[0].v;
@@ -771,7 +771,7 @@ test('valor e informes: método de costeo configurable, totales exactos y econom
     const sumaEstados = v.by_state.reduce((acc, s) => acc + BigInt(s.valor.replace('.', '')), 0n);
     assert.equal(sumaEstados, BigInt(v.totals.total.replace('.', '')), 'el valor por estado reparte el total sin perder centavos (posiciones a centavos)');
   } finally {await ajuste('inventario.costeo', previo);}
-  const prom = (await http.get(S.direccion, '/api/v1/inventario/valor')).body;
+  const prom = (await http.get(S.lectura, '/api/v1/inventario/valor')).body;
   const esperado = (await owner.query(`SELECT sum(round(b.on_hand*lc.unit_cost,2))::text AS v FROM stock_balances b JOIN inventory_lot_costs($1,'promedio_ponderado') lc ON lc.lot_id=b.lot_id
     WHERE b.laboratory_id=$1 AND b.on_hand>0`, [lab])).rows[0].v;
   assert.equal(prom.totals.total, esperado);
@@ -779,7 +779,7 @@ test('valor e informes: método de costeo configurable, totales exactos y econom
   assert.equal(tec.costo_por_orden, null);
   assert.equal(tec.valor, null);
   assert.ok(tec.consumo_por_articulo.length > 0 && tec.consumo_por_articulo.every(x => !('valor' in x)));
-  const dir = (await http.get(S.direccion, '/api/v1/inventario/reportes')).body;
+  const dir = (await http.get(S.lectura, '/api/v1/inventario/reportes')).body;
   assert.equal(dir.economy_visible, true);
   assert.ok(Array.isArray(dir.costo_por_orden));
   const res = (await http.get(S.tecnico, '/api/v1/inventario/resumen')).body;
@@ -791,7 +791,7 @@ test('kardex del lote e invariante del libro mayor: el saldo es la suma de sus m
   const lot = await recibir('SKU-PORC-OPACA', '40');
   await http.post(S.almacen, '/api/v1/inventario/transferencias', {lot_id: lot, from_warehouse_id: W.principal, to_warehouse_id: W.produccion, quantity: '15'});
   await http.post(S.almacen, '/api/v1/inventario/mermas', {kind: 'merma', lot_id: lot, warehouse_id: W.produccion, quantity: '2.5', reason_code: 'contaminacion'});
-  const d = (await http.get(S.direccion, `/api/v1/inventario/lotes/${lot}`)).body;
+  const d = (await http.get(S.lectura, `/api/v1/inventario/lotes/${lot}`)).body;
   assert.equal(d.total, '37.5000');
   // El saldo de cada línea del kardex es el del lote EN ESE ALMACÉN (DEF-INV-12): la última es la merma en Producción (15 − 2.5).
   assert.deepEqual([d.kardex[0].warehouse_code, d.kardex[0].saldo_anterior, d.kardex[0].saldo_posterior], ['PRODUCCION', '15.0000', '12.5000']);
@@ -815,7 +815,7 @@ test('lecturas del módulo: 200 con inventario.leer (con o sin costos), 403 sin 
   const rutas = ['resumen', 'existencias', 'kardex', 'lotes?q=L', 'articulos', 'almacenes', 'catalogos', 'por-caducar', 'reorden', 'reservas', 'consumo-up',
     'surtido-consumo', 'ordenes-surtido', 'mermas', 'conteos', 'proveedores', 'recalls', 'unidades-abiertas', 'reportes', 'retenciones', 'transferencias'];
   for (const ruta of rutas) {
-    for (const u of ['almacen', 'tecnico', 'direccion', 'admin']) assert.equal((await http.get(S[u], `/api/v1/inventario/${ruta}`)).status, 200, `${u} ${ruta}`);
+    for (const u of ['almacen', 'tecnico', 'lectura', 'admin']) assert.equal((await http.get(S[u], `/api/v1/inventario/${ruta}`)).status, 200, `${u} ${ruta}`);
     assert.equal((await http.get(S.recepcion, `/api/v1/inventario/${ruta}`)).status, 403, `recepcion ${ruta}`);
   }
   const lote = (await http.get(S.tecnico, '/api/v1/inventario/lotes?con_existencia=1')).body.items[0];

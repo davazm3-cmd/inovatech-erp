@@ -14,6 +14,12 @@ const root = fileURLToPath(new URL('../../', import.meta.url));
 const dir = 'apps/api/test-erp';
 const aislados = [
   ['api_sin_duplicados', 'captura-duplicados.test.js'],
+  // Carga de valores del laboratorio: crea revisiones de ajustes y filas de catálogo globales (valores SINTÉTICOS).
+  ['api_cargar_valores', 'cargar-valores.test.js'],
+  // Respuesta 27c: casilla «Mis dentistas ven los precios» (administración de la clínica); crea versiones y bitácora de una clínica.
+  ['api_s4_admin_clinica', 'captura-s4-admin-clinica.test.js'],
+  // Respuesta 25: importación de clientes desde Excel con filtro de seguridad (crea clínicas SINTÉTICAS y bitácora).
+  ['api_s5_importar_clientes', 'captura-s5-importar-clientes.test.js'],
   ['api_duplicados_mixto', 'captura-duplicados-contexto-mixto.test.js'],
   ['api_sin_pruebas', 'captura-pruebas.test.js'],
   ['api_paridad70', 'captura-paridad-clinica-api-70.test.js'],
@@ -44,10 +50,14 @@ const aislados = [
   ['api_ca015_p9', 'captura-ca015-p9.test.js'],
   ['api_ca015_p10', 'captura-ca015-p10.test.js'],
   ['api_ca015_p7', 'captura-ca015-p7.test.js'],
+  ['api_resp_fechas_cobros', 'captura-resp-fechas-cobros.test.js'],
   ['api_ca248_cantidades', 'captura-ca248-cantidades.test.js'],
   ['api_ca086_ortodoncia', 'captura-ca086-ortodoncia.test.js'],
   ['api_ca026_matrix', 'captura-ca026-matrix.test.js'],
   ['api_ca033_sucursal', 'captura-ca033-sucursal.test.js'],
+  ['api_s2c_dias_heredados', 'captura-s2c-dias-heredados.test.js'],
+  ['api_s2b_implante', 'captura-s2b-implante-alta.test.js'],
+  ['api_s2b_sucursal_urgencia', 'captura-s2b-sucursal-urgencia.test.js'],
   ['api_ca027_ca033_legacy', 'ca027-ca033-legacy-orders.test.js'],
   ['api_captura_actores', 'captura-actores.test.js'],
   ['api_ca027_recepcion', 'captura-ca027-recepcion.test.js'],
@@ -117,6 +127,7 @@ const aislados = [
   ['api_tablero_captura', 'tablero-cotizacion-captura.test.js'],
   ['api_captura_borradores', 'captura-borradores-lista.test.js'],
   ['api_segmento_precio', 'captura-segmento-precio.test.js'],
+  ['api_s3_formato_implante', 'captura-s3-formato-implante.test.js'],
   ['api_s42_elementos', 'captura-s42-elementos.test.js'],
   ['api_s42_portal_recepcion', 'captura-s42-portal-recepcion.test.js'],
   ['api_s42_revision', 'captura-s42-revision.test.js'],

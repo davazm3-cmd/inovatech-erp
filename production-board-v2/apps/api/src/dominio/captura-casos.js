@@ -1,3 +1,4 @@
+import {verImportes} from '../order-access.js';
 import {randomUUID} from 'node:crypto';import {ApiError} from '../security.js';
 import {labScope,audit,isoText} from '../comun.js';import {autorizarArchivosCaptura} from './captura-archivos.js';import {eventoOrden} from './ordenes.js';
 import {validarCasoCaptura,errorArchivoVistaCaptura} from '../../../../shared/captura-casos.mjs';
@@ -42,7 +43,7 @@ export async function leerCasoCaptura(c,config,auth,{groupId,contextId}){
  let total=0n,economy=false;
  for(const m of members){try{const a=await autorizarVistaCaptura(c,config,auth,{orderId:m.order_id,contextId});const state=(await c.query('SELECT folio,review_status,incorporation_status,delivered_at,cancelled_at,(amount*100)::bigint::text AS cents FROM order_admin WHERE laboratory_id=$1 AND order_id=$2',[config.labId,m.order_id])).rows[0];const {cents,...rest}=state;
   // R-208: la suma es un dato derivado, solo para quien ve importes; la cancelada no tiene importe (R-194).
-  const sees=a.portal?['clinic_admin','independent_dentist'].includes(a.resolved?.context.kind)&&a.resolved.context.permissions.includes('orders.economy.read'):Boolean(labScope(auth,'ordenes.economia')||labScope(auth,'finanzas.leer'));
+  const sees=a.portal?verImportes(a.resolved?.context):Boolean(labScope(auth,'ordenes.economia')||labScope(auth,'finanzas.leer'));
   economy=economy||sees;if(sees&&cents!==null)total+=BigInt(cents);
   items.push({order_id:m.order_id,...rest,customer_id:a.order.customer_id});}catch(e){if(e instanceof ApiError&&[403,404].includes(e.status))continue;throw e;}}
  if(!items.length)throw new ApiError(404,'NO_ENCONTRADO');return {group_id:group.id,group_number:group.group_number,items,...(economy?{total:`${total/100n}.${String(total%100n).padStart(2,'0')}`}:{})};

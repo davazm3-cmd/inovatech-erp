@@ -16,7 +16,7 @@ export async function registrar({app,pool,config}){
     const meta=catalog.get(`${id}/${version}`);let businessDays=meta?.business_days??null;
     if(meta?.charge_unit==='celda'){const cell=(await c.query('SELECT active,business_days FROM removable_size_cells WHERE laboratory_id=$1 AND item_id=$2 AND version=$3 AND extension=$4 AND from_pieces=$5',[config.labId,id,version,line.cell_extension,line.cell_from_pieces])).rows[0];if(!cell?.active)throw new ApiError(409,'CELDA_INACTIVA');businessDays=cell.business_days;}
     conceptos.push({item_id:id,item_version:version,business_days:businessDays,item_name:meta?.display_name??null});
-   }trabajos.push({id:work.work_id,conceptos});}
+   }trabajos.push({id:work.work_id,tipo:work.category,conceptos});}
    proposals=await proponerFechasCaptura(c,config,{received_at:order.header.received_at,trabajos});
   }catch(e){if(!(e instanceof ApiError)||![409,422].includes(e.status))throw e;constraints.push({code:e.code,message:e.message});}
   // R-164/R-168: la misma lista que usa la aceptación (sin duplicar reglas); solo aplica a una orden que aún espera aceptación.

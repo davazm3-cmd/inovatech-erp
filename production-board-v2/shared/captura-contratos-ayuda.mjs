@@ -7,6 +7,7 @@ export const REGLAS_POR_GUIA_CAPTURA=Object.freeze({
  "captura.editor":Object.freeze(["R-163"]),
  "captura.solicitante":Object.freeze(["R-15","R-16","R-32"]),
  "captura.cuenta":Object.freeze(["R-15","R-16"]),
+ "captura.precios-dentistas":Object.freeze(["R-20"]),
  "captura.paciente":Object.freeze(["R-34","R-221"]),
  "captura.instrucciones":Object.freeze(["R-36"]),
  "captura.trabajos":Object.freeze(["R-29"]),

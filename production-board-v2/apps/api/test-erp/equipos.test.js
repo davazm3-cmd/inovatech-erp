@@ -16,7 +16,7 @@ const ids = {};
 before(async () => {
   app = await nuevaApp();
   http = cliente(app);
-  for (const u of ['admin', 'tecnico', 'almacen', 'finanzas', 'direccion', 'recepcion', 'coordinador']) S[u] = await sesion(u);
+  for (const u of ['admin', 'tecnico', 'almacen', 'finanzas', 'lectura', 'recepcion', 'coordinador']) S[u] = await sesion(u);
   const q = async (sql, args = []) => (await owner.query(sql, args)).rows;
   ids.today = (await q('SELECT (now() AT TIME ZONE $1)::date::text AS d', [config.laboratoryTimezone]))[0].d;
   for (const r of await q('SELECT code,id FROM stations WHERE laboratory_id=$1', [lab])) ids[`st_${r.code}`] = r.id;
@@ -56,7 +56,7 @@ test('lectura: 403 sin permiso de Equipos, economía solo con permiso de Finanza
   assert.equal(tec.status, 200);
   assert.equal(tec.body.economy_visible, false);
   assert.ok(tec.body.items.length >= 8 && tec.body.items.every(i => !('acquisition_cost' in i)));
-  const dir = await http.get(S.direccion, '/api/v1/equipos');
+  const dir = await http.get(S.lectura, '/api/v1/equipos');
   assert.equal(dir.body.economy_visible, true);
   assert.ok(dir.body.items.some(i => i.acquisition_cost !== null));
   // Estado DERIVADO: la proyección del API coincide, equipo por equipo, con los hechos de la base (bloqueo vigente,
@@ -68,7 +68,7 @@ test('lectura: 403 sin permiso de Equipos, economía solo con permiso de Finanza
     FROM equipment e WHERE e.laboratory_id=$1`, [lab])).rows;
   assert.deepEqual(Object.fromEntries(dir.body.items.map(i => [i.code, i.status])), Object.fromEntries(hechos.map(h => [h.code, h.status])));
   assert.equal((await http.get(S.tecnico, '/api/v1/equipos/financiero')).status, 403);
-  assert.equal((await http.get(S.direccion, '/api/v1/equipos/financiero')).status, 200);
+  assert.equal((await http.get(S.lectura, '/api/v1/equipos/financiero')).status, 200);
   assert.equal((await http.get(S.admin, `/api/v1/equipos/${randomUUID()}`)).status, 404);
   assert.equal((await http.get(S.admin, '/api/v1/equipos/no-es-uuid')).status, 400);
   assert.equal((await http.get(S.recepcion, '/api/v1/equipos/no-es-uuid')).status, 403, '403 antes que 400');
@@ -116,7 +116,7 @@ test('catálogo: alta idempotente, validaciones, edición con revisión, econom�
   assert.equal(u.status, 200, JSON.stringify(u.body));
   assert.deepEqual(u.body.changed.sort(), ['name', 'station_id']);
   assert.equal(u.body.revision, '2');
-  e = await equipo(id, S.direccion);
+  e = await equipo(id, S.lectura);
   assert.equal(e.station_code, 'acabado');
   assert.equal(e.acquisition_cost, '123456.78', 'el importe no cambió');
   const ev = (await owner.query("SELECT type,data FROM equipment_events WHERE laboratory_id=$1 AND equipment_id=$2 ORDER BY event_number", [lab, id])).rows;
@@ -191,7 +191,7 @@ test('mantenimiento: plan preventivo, orden única por plan, cierre con evidenci
   assert.equal(tec.status, 'cerrada');
   assert.equal(tec.evidence_count, 1);
   assert.ok(tec.lines.length === 2 && tec.lines.every(l => !('amount' in l)) && !('total_cost' in tec));
-  assert.equal((await orden(otId, S.direccion)).total_cost, '350.00');
+  assert.equal((await orden(otId, S.lectura)).total_cost, '350.00');
   const tipos = (await owner.query('SELECT type FROM equipment_events WHERE laboratory_id=$1 AND work_order_id=$2 ORDER BY event_number', [lab, otId])).rows.map(x => x.type);
   assert.deepEqual(tipos, ['orden_abierta', 'orden_iniciada', 'mantenimiento']);
   // Reprogramar exige motivo y fecha no pasada; deja historial.
@@ -221,7 +221,7 @@ test('costos: Finanzas valora, la anulación es un contramovimiento único y los
   assert.equal((await http.post(S.admin, `/api/v1/equipos/ordenes/${ot}/costos/${anul.body.line_id}/anulacion`, {reason: 'anular anulación'})).body.code, 'LINEA_DE_ANULACION');
   const lineas = (await owner.query('SELECT amount::text AS a,reverses_line_id FROM equipment_work_order_lines WHERE laboratory_id=$1 AND work_order_id=$2 ORDER BY created_at,id', [lab, ot])).rows;
   assert.deepEqual(lineas.map(l => l.a).sort(), ['-1200.50', '1200.50', null].sort());
-  const w = await orden(ot, S.direccion);
+  const w = await orden(ot, S.lectura);
   assert.equal(w.total_cost, '0.00');
   assert.equal(w.lines_without_cost, 1);
   // Las líneas son inmutables en la base.
@@ -349,7 +349,7 @@ test('alertas: vencido y próximo derivados, avisos una sola vez con audiencia e
 
 test('vida útil (estimación operativa) y financiero con costos reales', async () => {
   const {id} = await crearEquipo({purchase_date: '2020-01-15', useful_life_years: 10, acquisition_cost: '100000.00'});
-  let vu = (await http.get(S.direccion, '/api/v1/equipos/vida-util')).body;
+  let vu = (await http.get(S.lectura, '/api/v1/equipos/vida-util')).body;
   let v = vu.items.find(x => x.id === id);
   assert.equal(v.life_source, 'equipo');
   const usados = (await owner.query("SELECT round(($1::date-'2020-01-15'::date)::numeric/365.25,1)::text AS y", [ids.today])).rows[0].y;
@@ -370,7 +370,7 @@ test('vida útil (estimación operativa) y financiero con costos reales', async 
   const ot = (await http.post(S.admin, `/api/v1/equipos/${id}/ordenes`, {kind: 'correctivo', title: 'Ajuste (prueba)'})).body.work_order_id;
   await http.post(S.admin, `/api/v1/equipos/ordenes/${ot}/costos`, {concept: 'refaccion', description: 'Pieza (prueba)', quantity: '1', amount: '0.10'});
   await http.post(S.admin, `/api/v1/equipos/ordenes/${ot}/costos`, {concept: 'otro', description: 'Traslado (prueba)', amount: '0.20'});
-  const fin = (await http.get(S.direccion, '/api/v1/equipos/financiero')).body;
+  const fin = (await http.get(S.lectura, '/api/v1/equipos/financiero')).body;
   const f = fin.items.find(x => x.id === id);
   assert.equal(f.costo_periodo, '0.30', 'suma exacta en numeric (sin flotantes)');
   assert.equal(f.correctivo_periodo, '0.30');

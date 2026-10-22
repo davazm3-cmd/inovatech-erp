@@ -5,6 +5,7 @@ import {parse, uuid, textoCaptura,motivoCaptura} from '../contracts.js';
 import {commandRunner} from '../commands.js';
 import {readRoute, readOnly, commandRoute, receiptFrom, requireAny, labScope, fail, audit, requireSettings, isoText, preautorizar} from '../comun.js';
 import {customerContext} from '../customer-access.js';
+import {verImportes} from '../order-access.js';
 import {autorizarArchivosCaptura} from '../dominio/captura-archivos.js';
 import {leerEstadoAdjuntoCaptura,aplicarAccionAdjuntoCaptura,autorizarAccionAdjuntoCaptura} from '../dominio/captura-adjuntos.js';
 import {puedeLeerAdjuntoCaptura} from '../../../../shared/captura-adjuntos.mjs';
@@ -184,7 +185,7 @@ export async function registrar({app, pool, config,options={}}) {
     if(q.entidad==='orden')capture=await autorizarArchivosCaptura(c,config,auth,{orderId:q.id,contextId:contextFrom(req),laboratoryPermissions:definicion('orden').leer});
     else requireAny(auth,...definicion(q.entidad).leer);
     if(capture){
-      const economy=capture.portal?['independent_dentist','clinic_admin'].includes(capture.resolved.context.kind)&&capture.resolved.context.permissions.includes('orders.economy.read'):verEconomia(auth);
+      const economy=capture.portal?verImportes(capture.resolved.context):verEconomia(auth);
       const rows=(await c.query(`SELECT a.id,a.file_name,a.media_type,a.byte_size::text AS byte_size,a.sha256,
        coalesce(cls.visibility,a.visibility) AS visibility,a.category,a.uploader_side,a.uploaded_by AS uploaded_by_id,
        ${isoText('a.uploaded_at')} AS uploaded_at,u.display_name AS uploaded_by,
@@ -223,7 +224,7 @@ export async function registrar({app, pool, config,options={}}) {
     if(row.entity==='orden'){
       let access;try{access=await autorizarArchivosCaptura(c,config,auth,{orderId:row.entity_id,contextId:contextFrom(req),lock,laboratoryPermissions:definicion('orden').leer});}catch(e){if(e instanceof ApiError&&[403,404].includes(e.status))throw new ApiError(404,'NO_ENCONTRADO');throw e;}
       const current=await leerEstadoAdjuntoCaptura(c,config,{orderId:row.entity_id,attachmentId:id});
-      const economy=access.portal?['independent_dentist','clinic_admin'].includes(access.resolved.context.kind)&&access.resolved.context.permissions.includes('orders.economy.read'):verEconomia(auth);
+      const economy=access.portal?verImportes(access.resolved.context):verEconomia(auth);
       if(!puedeLeerAdjuntoCaptura(current.state,{portal:access.portal,commercialAccess:economy}))throw new ApiError(404,'NO_ENCONTRADO');
       if(current.state.withdrawn)throw new ApiError(410,'ARCHIVO_RETIRADO');
     }else{

@@ -10,7 +10,7 @@ const lab = config.labId;
 before(async () => {
   app = await nuevaApp();
   http = cliente(app);
-  for (const u of ['finanzas', 'coordinador', 'direccion', 'tecnico', 'admin']) S[u] = await sesion(u);
+  for (const u of ['finanzas', 'coordinador', 'lectura', 'tecnico', 'admin']) S[u] = await sesion(u);
 });
 after(async () => {await app.close(); await owner.end();});
 
@@ -40,7 +40,7 @@ test('saldo vencido bajo demanda: con finanzas.cobranza; un aviso por cliente y 
   assert.ok(nuevos.length > 0, 'hay clientes con saldo vencido sin aviso de hoy');
 
   // Sin permiso de cobranza: 403 antes de reservar la operación.
-  for (const quien of [S.coordinador, S.direccion, S.tecnico]) {
+  for (const quien of [S.coordinador, S.lectura, S.tecnico]) {
     const r = await http.post(quien, '/api/v1/finanzas/avisos-vencidos/evaluacion', {});
     assert.equal(r.status, 403, JSON.stringify(r.body));
     assert.equal(await operaciones(r.key), 0);

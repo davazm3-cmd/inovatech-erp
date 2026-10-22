@@ -9,7 +9,8 @@ export function autoridadPresupuestoCaptura({order,context,userId,policy,orderRe
  if(!['clinic_admin','clinic_staff','clinic_dentist'].includes(context.kind)||order.customer_kind!=='clinic'||!policy?.capture_confirmed_at)return result;
  if(context.kind==='clinic_admin')return {...result,canViewBudget:true,canReadAmounts:true};
  const allowed=policy.budget_visibility==='todos'||policy.budget_visibility==='designada'&&policy.budget_user_id===userId;
- return {...result,canViewBudget:allowed,canReadAmounts:allowed};
+ // Respuesta 27c (David, 2026-10-22): ver el presupuesto sigue la regla de la clínica; ver sus importes exige además la casilla «Mis dentistas ven los precios».
+ return {...result,canViewBudget:allowed,canReadAmounts:allowed&&context.prices_visible===true};
 }
 export async function leerAutoridadPresupuestoCaptura(c,config,{order,context,userId,orderReadAllowed,lock=false}){
  let policy=null;

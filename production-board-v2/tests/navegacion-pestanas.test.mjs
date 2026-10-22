@@ -54,7 +54,7 @@ async function perfiles() {
   return {
     ...p,
     recepcion_fabrica: [...ROLES.recepcion.permisos, ...PAGOS_Y_COSTOS],
-    direccion_pagos: [...ROLES.direccion.permisos, ...PAGOS_Y_COSTOS],
+    direccion_pagos: [...admin, ...PAGOS_Y_COSTOS],
     pagos_equipos: [...PAGOS_Y_COSTOS, 'equipos.leer'],
     // Ve la cartera vencida de Inteligencia › Hoy (economía de órdenes) y entra a Finanzas solo por «Pagos y costos».
     economia_pagos_bi: [...PAGOS_Y_COSTOS, 'ordenes.economia', 'inteligencia.leer'],
@@ -81,7 +81,7 @@ test('Administración (de fábrica) tiene todos los permisos menos accesos, dife
 // [perfil, módulo, pestaña (null = el módulo), ¿la abre?, por qué]. Cada punto con su caso positivo y su caso negativo.
 const CASOS = [
   // Inteligencia › Inventario/Compras y Finanzas › Compras y CxP llevan a Inventarios › Compras y › Valor.
-  ['direccion', 'inventarios', 'compras', false, 'Dirección no compra, no aprueba compras ni ve costos'],
+  ['direccion', 'inventarios', 'compras', true, 'respuesta 42: Dirección tiene los permisos de Administración (compra), sin costos'],
   ['direccion', 'inventarios', 'valor', false, 'sin «Pagos y costos» no abre Valor'],
   ['direccion', 'inventarios', 'reorden', true, 'consulta el inventario'],
   ['direccion', 'inventarios', 'proveedores', true, 'consulta el inventario'],

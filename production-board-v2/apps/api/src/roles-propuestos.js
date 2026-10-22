@@ -7,8 +7,6 @@
 // (registra cotizaciones, elige la cotización y captura precios); no recibe inventario.leer, que le abriría existencias, lotes
 // y movimientos.
 export const PAGOS_Y_COSTOS = ['destajo.leer', 'nomina.leer', 'nomina.aprobar', 'nomina.pagar', 'inventario.costos'];
-const LECTURAS = ['ordenes.leer', 'produccion.leer', 'calidad.leer', 'inventario.leer', 'equipos.leer',
-  'logistica.leer', 'finanzas.leer', 'dentistas.leer', 'inteligencia.leer', 'configuracion.leer', 'auditoria.leer'];
 export const ROLES = {
   administracion: {label: 'Administración del laboratorio', permisos: null},
   coordinacion: {label: 'Coordinación de producción', permisos: ['ordenes.leer', 'ordenes.crear', 'ordenes.revisar', 'ordenes.gestionar', 'produccion.leer',
@@ -28,7 +26,10 @@ export const ROLES = {
   // Finanzas lee Logística para confirmar en Caja el efectivo que entregan los mensajeros (finanzas.cobranza).
   finanzas: {label: 'Finanzas', permisos: ['finanzas.leer', 'finanzas.facturar', 'finanzas.cobranza', 'finanzas.cxp', 'finanzas.activos', 'finanzas.reversar',
     'finanzas.configurar', 'ordenes.leer', 'ordenes.economia', 'dentistas.leer', 'inventario.leer', 'equipos.leer', 'inteligencia.leer', 'logistica.leer']},
-  direccion: {label: 'Dirección (solo lectura)', permisos: [...LECTURAS, 'ordenes.economia']},
+  // Respuesta 42 (David, 2026-10-22): Dirección ya no es solo lectura; tiene todos los permisos de Administración (mismas
+  // exclusiones: accesos, liberar material, diferencias de material y «Pagos y costos»). Recepción recibe y captura;
+  // Coordinación acepta o devuelve (ordenes.revisar); Administración cotiza, descuenta, da crédito, cancela y reabre.
+  direccion: {label: 'Dirección', permisos: null},
   recepcion: {label: 'Atención a clientes', permisos: ['ordenes.leer', 'ordenes.crear', 'ordenes.gestionar', 'dentistas.leer', 'dentistas.gestionar', 'dentistas.notas', 'logistica.leer']},
   pagos_costos: {label: 'Pagos y costos', permisos: PAGOS_Y_COSTOS},
 };

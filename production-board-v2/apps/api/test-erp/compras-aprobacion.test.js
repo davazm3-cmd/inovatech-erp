@@ -26,7 +26,7 @@ before(async () => {
   app = await nuevaApp();
   http = cliente(app);
   runtime = new pg.Pool(config.db);
-  for (const u of ['admin', 'almacen', 'finanzas', 'direccion', 'tecnico']) S[u] = await sesion(u);
+  for (const u of ['admin', 'almacen', 'finanzas', 'lectura', 'tecnico']) S[u] = await sesion(u);
   // Aprobador sintético: solo consulta inventario y aprueba compras (ni compra ni administra la política).
   const uid = randomUUID(), rid = randomUUID();
   await owner.query('INSERT INTO users(laboratory_id,id,display_name) VALUES($1,$2,$3)', [lab, uid, `Aprobador de compras ${sufijo} · SINTÉTICO`]);
@@ -79,7 +79,7 @@ test('OC manual con aprobación obligatoria: el borrador se edita; no se envía 
   let r = await enviar(S.almacen, c.purchase_order_id, '1');
   assert.deepEqual([r.status, r.body.code], [409, 'APROBACION_REQUERIDA']);
   // Comprar no da permiso de aprobar; Finanzas, Dirección y Técnico tampoco aprueban. Nada queda registrado.
-  for (const who of [S.almacen, S.finanzas, S.direccion, S.tecnico]) {
+  for (const who of [S.almacen, S.finanzas, S.lectura, S.tecnico]) {
     r = await aprobar(who, c.purchase_order_id, '1');
     assert.equal(r.status, 403);
     assert.equal(await ops(r.key), 0);

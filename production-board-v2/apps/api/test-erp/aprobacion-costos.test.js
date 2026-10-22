@@ -24,7 +24,7 @@ const uno = async (sql, params = []) => (await owner.query(sql, params)).rows[0]
 before(async () => {
   app = await nuevaApp();
   http = cliente(app);
-  for (const u of ['admin', 'almacen', 'recepcion', 'tecnico', 'coordinador', 'direccion']) S[u] = await sesion(u);
+  for (const u of ['admin', 'almacen', 'recepcion', 'tecnico', 'coordinador', 'lectura']) S[u] = await sesion(u);
 });
 after(async () => {await app.close(); await owner.end();});
 
@@ -67,7 +67,7 @@ test('H-06: el CSV de órdenes sale sin la columna Paciente a quien solo lee ór
   assert.deepEqual(Object.entries(ROLES).filter(([, r]) => r.permisos?.includes('ordenes.exportar_pacientes')), []);
   const deFabrica = (await owner.query(`SELECT r.label FROM role_permissions rp JOIN roles r ON (r.laboratory_id,r.id)=(rp.laboratory_id,rp.role_id)
     WHERE rp.laboratory_id=$1 AND rp.permission='ordenes.exportar_pacientes' AND r.label=ANY($2::text[])`, [lab, Object.values(ROLES).map(r => r.label)])).rows.map(r => r.label);
-  assert.deepEqual(deFabrica, [ROLES.administracion.label]);
+  assert.deepEqual(deFabrica.sort(), [ROLES.administracion.label, ROLES.direccion.label].sort(), 'Administración y Dirección (respuesta 42)');
 });
 
 // ── H-24 y DAT-03 · Importe manual ──────────────────────────────────────────────────────────────────────────────────

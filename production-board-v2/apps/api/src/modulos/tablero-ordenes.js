@@ -12,6 +12,7 @@ const CORTE_BLOQUES_POR_ACTOR=process.env.ORDENES_CORTE_BLOQUES==='1';
 import {compactarCorteOrdenes,expandirCorteOrdenes,compactarBloqueOrdenes,expandirBloqueOrdenes} from '../dominio/corte-ordenes.js';
 import {coincideOrden, contarOrdenes} from '../dominio/filtros-ordenes.js';
 import {separarHechosOrden, proyectarHechosOrden} from '../dominio/ordenes-hechos.js';
+import {leerCalendarioPlazos} from '../dominio/captura-fechas.js';
 import {parse, uuid, textoCaptura,motivoCaptura} from '../contracts.js';
 import {readRoute, commandRoute, receiptFrom, requireAny, labScope, revision, shortText, optionalText, fail, audit, notify,
   isoDate, labToday, currentSettings, isoText, marcarLeidoParaTodos, readOnly, cursorParam, limitParam} from '../comun.js';
@@ -117,9 +118,9 @@ const LISTA_SQL = baseSql({materiales: 'abiertas'});
 
 // AUD-87 (David, 2026-10-08): `por_decidir` (orden cancelada antes de producción con saldo y sin «se cobra») solo sirve al estado
 // de cobro: es información económica y nunca sale del servidor por sí sola; sin economía tampoco el estado (como hoy).
-function proyectar(row, auth, today, tz) {
+function proyectar(row, auth, today, tz, calendario = null) {
   const {publico, economico} = separarHechosOrden(row);
-  return proyectarHechosOrden(publico, economico, verEconomia(auth), today, tz);
+  return proyectarHechosOrden(publico, economico, verEconomia(auth), today, tz, calendario);
 }
 
 async function cargarOrden(c, config, orderId, {lock = false} = {}) {
@@ -210,7 +211,7 @@ export async function leerOrdenesTablero(c, config, req, auth) {
     const q = parse(z.strictObject({dias_historial: z.coerce.number().int().min(0).max(3650).optional().default(30),
       cobranza: z.literal('por-decidir').optional()}), req.query ?? {});
     if (q.cobranza && !verEconomia(auth)) throw new ApiError(403, 'NO_AUTORIZADO');
-    const today = await labToday(c, config);
+    const today = await labToday(c, config), calendario = await leerCalendarioPlazos(c, config, today);
     // Por decidir exige una orden cancelada: `oa.cancelled_at IS NOT NULL` solo acota antes de evaluar la definición.
     const rows = (q.cobranza
       ? await c.query(`${LISTA_SQL} WHERE o.laboratory_id=$1 AND oa.cancelled_at IS NOT NULL AND ${POR_DECIDIR_SQL}
@@ -222,7 +223,7 @@ export async function leerOrdenesTablero(c, config, req, auth) {
       || (await c.query(`SELECT EXISTS(SELECT 1 FROM orders o JOIN order_admin oa
         ON (oa.laboratory_id,oa.order_id)=(o.laboratory_id,o.id)
         WHERE o.laboratory_id=$1 AND o.submitted_at IS NOT NULL AND oa.cancelled_at IS NULL) AS hay`, [config.labId])).rows[0].hay;
-    return {items: rows.map(r => proyectar(r, auth, today, config.laboratoryTimezone)), truncated: false, today, economy_visible: verEconomia(auth),
+    return {items: rows.map(r => proyectar(r, auth, today, config.laboratoryTimezone, calendario)), truncated: false, today, economy_visible: verEconomia(auth),
       hay_ordenes: hayOrdenes};
 }
 
@@ -272,7 +273,7 @@ export async function registrar({app, pool, config}) {
   // Corte compartido por generación, filtros y faceta de economía (caché refrescable). Lo usan el POST de corte y el
   // calentador de arranque (sprint 3 de P7), con la misma clave.
   const corteCompartido=async(c,auth,q,trace=null)=>{
-      const today = await labToday(c, config);
+      const today = await labToday(c, config), calendario = await leerCalendarioPlazos(c, config, today);
       const {ahora}=(await c.query('SELECT (extract(epoch FROM transaction_timestamp())*1000)::text AS ahora')).rows[0];
       trace?.mark('preparar_contexto');
       return leerCorteOrdenes(c,{lab:config.labId,tz:config.laboratoryTimezone,filtros:q,today,economia:verEconomia(auth),ahora},async c=>{
@@ -346,7 +347,7 @@ export async function registrar({app, pool, config}) {
         desde_ms:bounds.desde===null?-Infinity:Math.ceil(Number(bounds.desde))+1});
       });
       const proyectarComprimir=()=>{
-      const candidates = fuente.rows.map(r => proyectar(r, auth, today, config.laboratoryTimezone));
+      const candidates = fuente.rows.map(r => proyectar(r, auth, today, config.laboratoryTimezone, calendario));
       const items = candidates.filter(o => coincideOrden(o, q, today));
       const hayOrdenes = fuente.hayOrdenes;
       const data=compactarCorteOrdenes(items,{counts:contarOrdenes(candidates),today,economy_visible:verEconomia(auth),hay_ordenes:hayOrdenes});
@@ -393,13 +394,14 @@ export async function registrar({app, pool, config}) {
   const leerResumenOrdenes=crearCacheLectura({nombre:'resumen_ordenes',limite:4,frescuraMs:config.frescura.panelMs,
     vigencia:value=>value.vence_ms,vigenciaDesde:value=>value.desde_ms,refrescables:app.lecturasRefrescables??null,
     calcular:async(c,{economia,today})=>{
+      const calendario=await leerCalendarioPlazos(c,config,today);
       const bounds=(await c.query(`SELECT
         (extract(epoch FROM min(coalesce(delivered_at,cancelled_at)+make_interval(days=>$2)) FILTER(WHERE coalesce(delivered_at,cancelled_at)>clock_timestamp()-make_interval(days=>$2)))*1000)::text AS vence,
         (extract(epoch FROM max(coalesce(delivered_at,cancelled_at)+make_interval(days=>$2)) FILTER(WHERE coalesce(delivered_at,cancelled_at)<=clock_timestamp()-make_interval(days=>$2)))*1000)::text AS desde
         FROM order_admin WHERE laboratory_id=$1`,[config.labId,60])).rows[0];
       const rows=(await listaOrdenes(c,config,60)).rows;
       const hayOrdenes=rows.length>0||(await c.query('SELECT EXISTS(SELECT 1 FROM orders WHERE laboratory_id=$1) AS hay',[config.labId])).rows[0].hay;
-      const items=rows.map(r=>{const {publico,economico}=separarHechosOrden(r);return proyectarHechosOrden(publico,economico,economia,today,config.laboratoryTimezone);});
+      const items=rows.map(r=>{const {publico,economico}=separarHechosOrden(r);return proyectarHechosOrden(publico,economico,economia,today,config.laboratoryTimezone,calendario);});
       const centavos = v => {const [entero,decimal=''] = String(v).split('.'); return BigInt(entero)*100n+BigInt(decimal.padEnd(2,'0'));};
       const saldo = economia ? items.reduce((a,o)=>a+centavos(o.economy?.balance ?? o.economy?.amount ?? '0'),0n) : null;
       return congelarLectura({today,hay_ordenes:hayOrdenes,economy_visible:economia,
@@ -426,7 +428,7 @@ export async function registrar({app, pool, config}) {
 
   read('/api/v1/tablero/ordenes/:id', LEER, async (c, req, auth) => {
     const {id} = parse(idParam, req.params);
-    const today = await labToday(c, config);
+    const today = await labToday(c, config), calendario = await leerCalendarioPlazos(c, config, today);
     const row = (await c.query(`${BASE_SQL} WHERE o.laboratory_id=$1 AND o.id=$2`, [config.labId, id])).rows[0];
     if (!row) throw new ApiError(404, 'NO_ENCONTRADO');
     const units = (await c.query(`SELECT pu.id,pu.code,pu.work_id,pu.status,pu.quality_status,pu.node_ordinal,${isoText('pu.entered_at')} AS entered_at,
@@ -457,7 +459,7 @@ export async function registrar({app, pool, config}) {
     // clínico y se leen con el mismo permiso del detalle (ordenes.leer), igual que lo ve Logística en el despacho.
     const material_dejado = (await materialPorOrden(c, config, [id])).get(id).map(p => ({item_no: p.item_no, label: p.label, other_text: p.other_text,
       outcome: p.outcome ?? null, corregido: p.corregido}));
-    const detail = {...proyectar(row, auth, today, config.laboratoryTimezone), units, reviews, deliveries, reservations, demand, material_dejado, counts,
+    const detail = {...proyectar(row, auth, today, config.laboratoryTimezone, calendario), units, reviews, deliveries, reservations, demand, material_dejado, counts,
       cancellation: row.cancelled_at ? {at: row.cancelled_at, reason: row.cancel_reason, actor: cancelacion?.actor ?? null} : null,
       clinical_details: {status: 'pending_read_policy'}, puede: {
         revisar: labScope(auth, 'ordenes.revisar'), gestionar: labScope(auth, 'ordenes.gestionar'), entregar: labScope(auth, 'ordenes.gestionar') || labScope(auth, 'logistica.operar'),
@@ -1189,7 +1191,7 @@ export async function registrar({app, pool, config}) {
         if (q.dia_desde && q.dia_hasta && q.dia_desde > q.dia_hasta) fail(400, 'DATOS_INVALIDOS', 'El intervalo de fechas es inválido.');
         if (exportando) fail(429, 'EXPORTACION_EN_CURSO', 'Hay otra exportación en curso; inténtelo al terminar.');
         exportando = true; acquired = true;
-        const today = await labToday(c, config);
+        const today = await labToday(c, config), calendario = await leerCalendarioPlazos(c, config, today);
         const economia = verEconomia(auth), pacientes = labScope(auth, EXPORTAR_PACIENTES);
         await c.query(`DECLARE ordenes_csv NO SCROLL CURSOR FOR ${baseSql({materiales: false})} WHERE o.laboratory_id=$1
           AND ($2::date IS NULL OR o.submitted_at>=($2::date::timestamp AT TIME ZONE $4))
@@ -1202,7 +1204,7 @@ export async function registrar({app, pool, config}) {
             const batch = (await c.query('FETCH FORWARD 500 FROM ordenes_csv')).rows;
             if (!batch.length) break;
             for (const row of batch) {
-              const r = proyectar(row, auth, today, config.laboratoryTimezone);
+              const r = proyectar(row, auth, today, config.laboratoryTimezone, calendario);
               yield [r.folio, ...(pacientes ? [r.patient_reference] : []), r.dentist_name, r.customer_name,
                 r.works.map(w => `${w.name} x${w.quantity}`).join(' | '), r.priority, r.estado_general,
                 fmtIngreso.format(new Date(r.submitted_at)), r.committed_due_date,

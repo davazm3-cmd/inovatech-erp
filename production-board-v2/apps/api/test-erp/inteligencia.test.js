@@ -22,13 +22,13 @@ const LECTURAS = ['/api/v1/inteligencia/resumen', '/api/v1/inteligencia/hoy', '/
 before(async () => {
   app = await nuevaApp();
   http = cliente(app);
-  for (const u of ['admin', 'coordinador', 'tecnico', 'direccion', 'recepcion', 'finanzas']) S[u] = await sesion(u);
+  for (const u of ['admin', 'coordinador', 'tecnico', 'lectura', 'recepcion', 'finanzas']) S[u] = await sesion(u);
   // DEC-5: de fábrica solo Recepción ve pagos y costos; estas pruebas usan los perfiles a los que el administrador del laboratorio
   // se lo daría (comando real). Los valores de fábrica se prueban en pagos-costos.test.js.
   await pagosYCostos(http, S.admin, CON_PAGOS);
 });
 after(async () => {await pagosYCostos(http, S.admin, CON_PAGOS, false); await app.close(); await owner.end();});
-const CON_PAGOS = ['admin', 'direccion', 'finanzas'];
+const CON_PAGOS = ['admin', 'lectura', 'finanzas'];
 
 test('CA-002: un borrador privado no suma a por revisar ni al historial de clientes BI', async () => {
   const customer = (await uno("SELECT customer_id FROM customer_profiles WHERE laboratory_id=$1 AND code='CLN-001'", [lab])).customer_id;
@@ -98,7 +98,7 @@ test('permisos: 401 sin sesión, 403 sin inteligencia.leer o sin inteligencia.ge
   }
   for (const url of LECTURAS.filter(u => !/rentabilidad|finanzas/.test(u))) assert.equal((await http.get(S.coordinador, url)).status, 200, `coordinación: ${url}`);
   // Sin inteligencia.gestionar (cuerpos válidos para que la respuesta sea la autorización, no la validación).
-  for (const s of [S.tecnico, S.coordinador, S.direccion]) {
+  for (const s of [S.tecnico, S.coordinador, S.lectura]) {
     assert.equal((await http.post(s, '/api/v1/inteligencia/estrategias', estrategiaBase())).status, 403);
     assert.equal((await http.post(s, '/api/v1/inteligencia/metas', {expected_revision: '1', metas: {'calidad.fpy': '90'}, motivo: 'prueba'})).status, 403);
     assert.equal((await http.post(s, '/api/v1/inteligencia/pronosticos', {semana_inicio: '2030-01-07'})).status, 403);
@@ -126,7 +126,7 @@ test('economía: sin ordenes.economia ni finanzas.leer el servidor omite importe
     assert.doesNotMatch(JSON.stringify((await http.get(S.coordinador, url)).body), /CAR-\d|PAG-\d/, `${url} no expone cargos ni pagos`);
   }
   // Con economía: valores presentes.
-  const dir = (await http.get(S.direccion, '/api/v1/inteligencia/hoy')).body;
+  const dir = (await http.get(S.lectura, '/api/v1/inteligencia/hoy')).body;
   assert.equal(kpi(dir, 'hoy.cobranza_dia').estado, 'ok');
   assert.match(kpi(dir, 'hoy.cobranza_dia').valor, /^\d+\.\d{2}$/);
   const fin = await http.get(S.finanzas, '/api/v1/inteligencia/finanzas?periodo=30d');
@@ -135,7 +135,7 @@ test('economía: sin ordenes.economia ni finanzas.leer el servidor omite importe
 });
 
 test('exactitud: los indicadores cuadran con consultas independientes a la base', async () => {
-  const r = (await http.get(S.direccion, '/api/v1/inteligencia/produccion?periodo=30d')).body;
+  const r = (await http.get(S.lectura, '/api/v1/inteligencia/produccion?periodo=30d')).body;
   const d = `(now() AT TIME ZONE '${tz}')::date-29`;
   const x = await uno(`SELECT
     (SELECT count(*) FROM orders o JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(o.laboratory_id,o.id)
@@ -155,7 +155,7 @@ test('exactitud: los indicadores cuadran con consultas independientes a la base'
   assert.equal(rec.comparador.delta, String(Number(rec.valor) - Number(rec.comparador.valor_anterior)));
   assert.equal(rec.comparador.etiqueta, 'vs. 30 días previos');
 
-  const cal = (await http.get(S.direccion, '/api/v1/inteligencia/calidad?periodo=30d')).body;
+  const cal = (await http.get(S.lectura, '/api/v1/inteligencia/calidad?periodo=30d')).body;
   const y = await uno(`SELECT CASE WHEN count(*)>0 THEN round(100.0*count(*) FILTER (WHERE outcome='aprobada')/count(*),1)::text END AS fpy
     FROM quality_inspections WHERE laboratory_id=$1 AND attempt=1 AND (at AT TIME ZONE $2)::date>=${d}`, [lab, tz]);
   const z = await uno(`SELECT (SELECT count(*) FROM nonconformities WHERE laboratory_id=$1 AND (created_at AT TIME ZONE $2)::date>=${d})::text AS nc,
@@ -164,7 +164,7 @@ test('exactitud: los indicadores cuadran con consultas independientes a la base'
   assert.equal(kpi(cal, 'calidad.nc').valor, z.nc);
   assert.equal(kpi(cal, 'calidad.retrabajos').valor, z.rt);
 
-  const fin = (await http.get(S.direccion, '/api/v1/inteligencia/finanzas?periodo=30d')).body;
+  const fin = (await http.get(S.lectura, '/api/v1/inteligencia/finanzas?periodo=30d')).body;
   // AUD-68: el saldo vencido no cuenta lo por decidir (orden cancelada sin unidades de producción, sin decisión «se cobra» vigente:
   // una revertida no cuenta, AUD-81).
   const f = await uno(`WITH s AS (SELECT ch.due_date,ch.amount-coalesce(a.s,0)-coalesce(x.s,0) AS saldo,
@@ -184,11 +184,11 @@ test('exactitud: los indicadores cuadran con consultas independientes a la base'
   assert.equal((await uno('SELECT sum(x::numeric)::numeric(14,2)::text AS t FROM unnest($1::text[]) x', [[...fin.aging.tramos.map(b => b.monto), fin.aging.por_decidir.monto]])).t,
     f.saldo);
 
-  const hoy = (await http.get(S.direccion, '/api/v1/inteligencia/hoy')).body;
+  const hoy = (await http.get(S.lectura, '/api/v1/inteligencia/hoy')).body;
   const h = await uno("SELECT count(DISTINCT order_id)::text AS n FROM production_units WHERE laboratory_id=$1 AND status IN ('en_flujo','lista')", [lab]);
   assert.equal(kpi(hoy, 'hoy.ot_en_produccion').valor, h.n);
 
-  const inv = (await http.get(S.direccion, '/api/v1/inteligencia/inventario')).body;
+  const inv = (await http.get(S.lectura, '/api/v1/inteligencia/inventario')).body;
   const i = await uno(`SELECT (SELECT count(*) FROM skus WHERE laboratory_id=$1 AND active)::text AS articulos,
     (SELECT count(*) FROM (SELECT lot_id FROM stock_balances WHERE laboratory_id=$1 GROUP BY lot_id HAVING sum(on_hand)>0) t)::text AS lotes`, [lab]);
   assert.equal(kpi(inv, 'inventario.articulos').valor, i.articulos);
@@ -225,19 +225,19 @@ test('detalle de hechos: las filas cuadran con el indicador y respetan filtros',
   assert.equal(pasosFija.truncado, pasosValor > TOPE_FILAS);
   assert.equal((await http.get(S.coordinador, '/api/v1/inteligencia/hechos?kpi=no.existe')).status, 400);
   // El margen es el cálculo de Finanzas fase 2 (órdenes con costos completos); dirección ve ventas, costos y nómina.
-  assert.equal((await http.get(S.direccion, '/api/v1/inteligencia/hechos?kpi=rentabilidad.margen_pct')).body.estado, 'ok');
+  assert.equal((await http.get(S.lectura, '/api/v1/inteligencia/hechos?kpi=rentabilidad.margen_pct')).body.estado, 'ok');
 });
 
 test('hoy: una orden capturada y un pago recibido hoy mueven los indicadores del día', async () => {
-  const antes = (await http.get(S.direccion, '/api/v1/inteligencia/hoy')).body;
+  const antes = (await http.get(S.lectura, '/api/v1/inteligencia/hoy')).body;
   const {orderId} = await capturarOrden(http, S.recepcion, {patient: 'Paciente BI · SINTÉTICO'});
   await pagoHoy('1234.56');
-  const despues = (await http.get(S.direccion, '/api/v1/inteligencia/hoy')).body;
+  const despues = (await http.get(S.lectura, '/api/v1/inteligencia/hoy')).body;
   assert.equal(Number(kpi(despues, 'hoy.ordenes_ingresadas').valor), Number(kpi(antes, 'hoy.ordenes_ingresadas').valor) + 1);
   const esperado = (await uno('SELECT ($1::numeric+1234.56)::numeric(14,2)::text AS v', [kpi(antes, 'hoy.cobranza_dia').valor])).v;
   assert.equal(kpi(despues, 'hoy.cobranza_dia').valor, esperado);
   const folio = (await uno('SELECT folio FROM order_admin WHERE laboratory_id=$1 AND order_id=$2', [lab, orderId])).folio;
-  const h = (await http.get(S.direccion, '/api/v1/inteligencia/hechos?kpi=hoy.ordenes_ingresadas')).body;
+  const h = (await http.get(S.lectura, '/api/v1/inteligencia/hechos?kpi=hoy.ordenes_ingresadas')).body;
   assert.ok(h.filas.some(f => f.folio === folio), 'la orden nueva aparece en los hechos del día');
   // La base compartida puede superar el tope de este detalle; el indicador sigue
   // siendo completo y el contrato existente debe declarar el recorte.
@@ -268,7 +268,7 @@ test('periodos: validación y ventanas comparables (mismo tramo transcurrido)', 
 });
 
 test('alertas: reglas configuradas, detalle por rango y estado sin configuración', async () => {
-  const hoy = (await http.get(S.direccion, '/api/v1/inteligencia/hoy')).body;
+  const hoy = (await http.get(S.lectura, '/api/v1/inteligencia/hoy')).body;
   assert.equal(hoy.alertas.configurada, true);
   // Fase 2: ya no hay alertas pendientes de módulo; las de Equipos e Inventarios son reglas configuradas (096).
   assert.deepEqual(hoy.alertas.pendientes, []);
@@ -276,16 +276,16 @@ test('alertas: reglas configuradas, detalle por rango y estado sin configuració
   // Una orden cancelada (D2 (a), D27) ya no está vencida.
   const venc = await uno(`SELECT count(*)::int AS n FROM order_admin WHERE laboratory_id=$1 AND review_status='revisada_conforme' AND delivered_at IS NULL
     AND cancelled_at IS NULL AND committed_due_date<(now() AT TIME ZONE $2)::date`, [lab, tz]);
-  const det = (await http.get(S.direccion, '/api/v1/inteligencia/alertas/ordenes_vencidas')).body;
+  const det = (await http.get(S.lectura, '/api/v1/inteligencia/alertas/ordenes_vencidas')).body;
   assert.equal(det.items.length, venc.n);
   assert.equal(hoy.alertas.items.find(a => a.id === 'ordenes_vencidas')?.conteo ?? 0, venc.n);
   const inact = (await http.get(S.coordinador, '/api/v1/inteligencia/alertas/clientes_inactivos?rango=1-30')).body;
   assert.equal(inact.rango, '1-30');
   assert.equal(inact.items.length, inact.rangos.find(r => r.id === '1-30').conteo);
   assert.ok(inact.items.length > 0 && inact.items.every(x => x.dias >= 1 && x.dias <= 30 && x.historico === null), 'sin importes para coordinación');
-  const cart = (await http.get(S.direccion, '/api/v1/inteligencia/alertas/cartera_vencida?rango=1-30')).body;
+  const cart = (await http.get(S.lectura, '/api/v1/inteligencia/alertas/cartera_vencida?rango=1-30')).body;
   assert.equal((await uno('SELECT coalesce(sum(x::numeric),0)::numeric(14,2)::text AS t FROM unnest($1::text[]) x', [cart.items.map(x => x.saldo)])).t, cart.total);
-  assert.equal((await http.get(S.direccion, '/api/v1/inteligencia/alertas/no_existe')).status, 400);
+  assert.equal((await http.get(S.lectura, '/api/v1/inteligencia/alertas/no_existe')).status, 400);
   // Sin reglas configuradas: no se inventan alertas.
   const sinCfg = await alertas(null, {alertasCfg: null});
   assert.deepEqual({configurada: sinCfg.configurada, items: sinCfg.items}, {configurada: false, items: []});
@@ -403,7 +403,7 @@ test('estrategias con indicador económico: solo con permiso de economía y con 
   const hist = (await http.get(S.coordinador, `/api/v1/inteligencia/estrategias/${alta.body.estrategia_id}/historial`)).body;
   assert.equal(hist.economia_oculta, true);
   assert.equal(hist.items[0].data.linea_base, null);
-  const dir = (await http.get(S.direccion, '/api/v1/inteligencia/estrategias')).body.items.find(x => x.id === alta.body.estrategia_id);
+  const dir = (await http.get(S.lectura, '/api/v1/inteligencia/estrategias')).body.items.find(x => x.id === alta.body.estrategia_id);
   assert.equal(dir.linea_base, '6000.0000');
   assert.match(dir.valor_actual, /^\d+\.\d{2}$/);
   // Un gestor sin economía no edita una estrategia económica.
@@ -461,13 +461,13 @@ test('pronóstico: registro ex ante, sin duplicados y precisión solo con semana
 
 test('salud del dato: coberturas medidas y conciliaciones que detectan registros contradictorios', async () => {
   // Lecturas exactas («Actualizar», P7 frescura): cada una debe reflejar la inconsistencia recién escrita.
-  const antes = (await http.get(S.direccion, '/api/v1/inteligencia/salud?actualizar=1')).body;
+  const antes = (await http.get(S.lectura, '/api/v1/inteligencia/salud?actualizar=1')).body;
   const regla = id => antes.conflictos.find(c => c.id === id);
   // Orden aprobada con importe pero sin cargo (inconsistencia creada a propósito fuera de la aplicación).
   const {orderId} = await capturarOrden(http, S.recepcion, {patient: 'Paciente conciliación · SINTÉTICO'});
   await owner.query(`UPDATE order_admin SET review_status='revisada_conforme',amount=100,amount_source='manual',approved_at=now(),approved_by=$3,revision=revision+1
     WHERE laboratory_id=$1 AND order_id=$2`, [lab, orderId, USERS.admin]);
-  const despues = (await http.get(S.direccion, '/api/v1/inteligencia/salud?actualizar=1')).body;
+  const despues = (await http.get(S.lectura, '/api/v1/inteligencia/salud?actualizar=1')).body;
   assert.equal(despues.conflictos.find(c => c.id === 'orden_aprobada_sin_cargo').conteo, regla('orden_aprobada_sin_cargo').conteo + 1);
   assert.equal(Number(kpi(despues, 'salud.conflictos').valor), Number(kpi(antes, 'salud.conflictos').valor) + 1);
   const cobertura = despues.coberturas.find(c => c.id === 'finanzas_cargo');
@@ -489,7 +489,7 @@ test('salud del dato: coberturas medidas y conciliaciones que detectan registros
   const opId = randomUUID();
   await owner.query(`INSERT INTO operations(laboratory_id,actor_id,operation_id,command,request_hash,status,http_status,result)
     VALUES($1,$2,$3,'registrarMerma',$4,'confirmed',201,$5)`, [lab, USERS.admin, opId, `prueba-${opId}`, {operation_id: opId}]);
-  const conDiferencia = (await http.get(S.direccion, '/api/v1/inteligencia/salud?actualizar=1')).body;
+  const conDiferencia = (await http.get(S.lectura, '/api/v1/inteligencia/salud?actualizar=1')).body;
   const inv = conDiferencia.conflictos.find(c => c.id === 'inventario_operacion_sin_bitacora');
   assert.deepEqual([inv.conteo, inv.fuentes], [1, 'Inventarios (conciliación)']);
   assert.match(inv.ejemplos[0], /^registrarMerma · \d{4}-\d{2}-\d{2} \d{2}:\d{2} UTC$/);
@@ -498,7 +498,7 @@ test('salud del dato: coberturas medidas y conciliaciones que detectan registros
   // Con su entrada en la bitácora, la operación deja de ser una diferencia.
   await owner.query(`INSERT INTO audit_entries(laboratory_id,id,actor_id,operation_id,module,entity,entity_id,action,data)
     VALUES($1,$2,$3,$4,'inventarios','merma',NULL,'merma_registrada','{}')`, [lab, randomUUID(), USERS.admin, opId]);
-  assert.equal((await http.get(S.direccion, '/api/v1/inteligencia/salud?actualizar=1')).body.conflictos.find(c => c.id === 'inventario_conciliacion')?.conteo, 0);
+  assert.equal((await http.get(S.lectura, '/api/v1/inteligencia/salud?actualizar=1')).body.conflictos.find(c => c.id === 'inventario_conciliacion')?.conteo, 0);
 });
 
 test('configuración: los ámbitos de Inteligencia validan y la semilla cumple su esquema', async () => {
