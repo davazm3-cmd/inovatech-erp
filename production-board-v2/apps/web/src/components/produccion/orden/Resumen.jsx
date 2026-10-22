@@ -136,6 +136,23 @@ const Resumen = ({ detalle: d, orden, onGoTab, onChanged, onEntregar }) => {
         </div>
       )}
 
+      {/* HR-1: lo que dejó la clínica es logístico, no clínico; Logística registra si se regresa o va en el trabajo. */}
+      {d.material_dejado?.length > 0 && (
+        <div className="mt-4 rounded-lg border px-3 py-2 text-xs" data-testid="material-dejado">
+          <p className="flex items-center gap-1.5 font-medium"><Package className="h-3.5 w-3.5" /> Lo que deja la clínica</p>
+          <ul className="mt-1 grid gap-0.5">
+            {d.material_dejado.map((p) => (
+              <li key={p.item_no} className="flex gap-2" data-testid="material-dejado-pieza">
+                <span>{p.other_text ? `${p.label} (${p.other_text})` : p.label}</span>
+                <span className="ml-auto text-muted-foreground" data-testid="material-dejado-destino">
+                  {p.outcome === 'regresa' ? 'Se regresa' : p.outcome === 'va_en_trabajo' ? 'Va en el trabajo' : 'Sin registrar'}{p.corregido ? ' · corregido' : ''}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
       {ultimaRevision && (
         <div className={cn('mt-4 rounded-lg border px-3 py-2 text-xs', ultimaRevision.outcome === 'conforme' ? 'border-emerald-200 bg-emerald-50/50' : 'border-amber-200 bg-amber-50/60')}>
           <p className="font-medium">{ultimaRevision.outcome === 'conforme' ? 'Aprobada' : 'Requiere corrección'} · {ultimaRevision.actor} · {fmtFechaHora(ultimaRevision.at)}</p>
