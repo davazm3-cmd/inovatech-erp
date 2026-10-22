@@ -197,6 +197,7 @@ test('CA-004: todo importe de las tablas de Captura se guarda numeric (nada flot
     'order_quotes.priced_customer_id':'uuid: referencia a cliente',
     'order_quotes.priced_dentist_id':'uuid: referencia a dentista',
     'order_quotes.dentist_discount_settings_revision':'bigint: revisión de configuración',
+    'customer_price_visibility_versions.dentists_see_prices':'boolean: casilla «Mis dentistas ven los precios» (respuesta 27c)',
   };
   const nombre=/(price|amount|total|importe|discount|surcharge|cost|fee|rate|pct|money|monto)/;
   const importes=cols.filter(x=>nombre.test(x.c));
