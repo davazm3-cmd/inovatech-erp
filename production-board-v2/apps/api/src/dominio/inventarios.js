@@ -1,6 +1,6 @@
 import {randomUUID} from 'node:crypto';
 import {ApiError} from '../security.js';
-import {labScope, currentSettings, requireSettings, fail, notify} from '../comun.js';
+import {labScope, currentSettings, requireSettings, fail, notify, marcarLeidoParaTodos} from '../comun.js';
 
 // Dominio del módulo Inventarios (migración 026). Reglas comunes:
 //  - El saldo solo cambia por stock_movements (el disparador heredado mantiene stock_balances). Cada movimiento que crea
@@ -313,6 +313,44 @@ export async function avisarReorden(c, config, claves, fecha) {
       body: `${p.sku_name}: libre ${p.l} · en pedido ${p.on_order} · faltantes ${p.shortages} · mínimo ${p.min}`, entity: 'articulo', entityId: k.sku_id,
       audience: 'inventario.leer'});
   }
+}
+
+// Material por faltar (paso 5, David 2026-10-21): tras un comando que cambia la necesidad o lo disponible de unos artículos, se
+// evalúan en todos sus almacenes con la misma consulta que la lista (materialPorFaltarSql). Si alguno no alcanza y el artículo no
+// tiene un aviso abierto (sin resolver), se avisa a Surtido con los folios; si ya no le falta nada, sus avisos quedan resueltos.
+export async function avisarMaterialPorFaltar(c, config, claves, fecha) {
+  const {materialPorFaltarSql} = await import('../modulos/inventarios/abastecimiento-sql.js');
+  const kind = 'inventario.material_por_faltar';
+  for (const skuId of [...new Set(claves.map(x => x.sku_id).filter(Boolean))]) {
+    const faltan = (await materialPorFaltarSql(c, config, fecha, {skuId, sinDato: false})).items.filter(x => x.short);
+    if (!faltan.length) {
+      await marcarLeidoParaTodos(c, config, {kind, entity: 'articulo', entityId: skuId});
+      continue;
+    }
+    const abierto = (await c.query(`SELECT 1 FROM notifications n WHERE n.laboratory_id=$1 AND n.kind=$2 AND n.entity='articulo' AND n.entity_id=$3
+      AND NOT EXISTS (SELECT 1 FROM notification_resolutions s WHERE (s.laboratory_id,s.notification_id)=(n.laboratory_id,n.id)) LIMIT 1`,
+    [config.labId, kind, skuId])).rowCount > 0;
+    if (abierto) continue;
+    const p = faltan[0];
+    const folios = [...new Set(faltan.flatMap(x => x.folios))].sort();
+    await notify(c, config, {kind: 'inventario.material_por_faltar', severity: 'advertencia', module: MODULO,
+      title: `${p.sku_code}: el material no alcanza (${faltan.map(x => x.warehouse_code).join(', ')})`.slice(0, 200),
+      body: [...faltan.map(x => `${x.warehouse_code}: necesidad ${x.need} · disponible ${x.available} · falta ${x.missing} ${x.unit}`),
+        `Órdenes: ${folios.join(', ') || 'sin folio'}`].join('\n').slice(0, 2000),
+      entity: 'articulo', entityId: skuId, audience: 'inventario.surtir'});
+  }
+}
+// S4: un pedido de Captura que entra a revisión (o se edita en ella) suma su receta vigente a la necesidad sin evento todavía;
+// se evalúan los artículos de esa receta. Bajar la necesidad (devolver, cancelar) no evalúa: el aviso se resuelve en la
+// siguiente evaluación del artículo, como en S3.
+export async function avisarMaterialPorFaltarOrden(c, config, orderId) {
+  const claves = (await c.query(`SELECT DISTINCT l.sku_id FROM works w
+    JOIN work_versions v ON (v.laboratory_id,v.work_id,v.work_revision)=(w.laboratory_id,w.id,w.work_revision)
+    JOIN recipes rc ON (rc.laboratory_id,rc.catalog_item_id,rc.catalog_item_version)=(v.laboratory_id,v.catalog_item_id,v.catalog_item_version)
+    JOIN recipe_lines l ON (l.laboratory_id,l.catalog_item_id,l.catalog_item_version,l.recipe_version)
+      =(rc.laboratory_id,rc.catalog_item_id,rc.catalog_item_version,rc.current_recipe_version)
+    WHERE w.laboratory_id=$1 AND w.order_id=$2 AND w.retired_at IS NULL`, [config.labId, orderId])).rows;
+  if (claves.length) await avisarMaterialPorFaltar(c, config, claves, await fechaLaboratorio(c, config));
 }
 
 // Estado de materiales de un trabajo o de una orden (040: surtir entrega a custodia; consumir descuenta de ella). `ref` es el

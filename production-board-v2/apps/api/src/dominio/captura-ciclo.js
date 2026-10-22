@@ -6,6 +6,7 @@ import {fechaLargaCaptura} from '../../../../shared/captura-formato.mjs';
 import {customerContext,autorizarActorCaptura} from '../customer-access.js';
 import {requireAny,labToday,currentSettings} from '../comun.js';
 import {eventoOrden} from './ordenes.js';
+import {avisarMaterialPorFaltarOrden} from './inventarios.js';
 import {confirmarArchivosCaptura} from './captura-archivos-confirmacion.js';
 const ACCIONES=new Set(['publicar','enviar','descartar','restaurar']);
 const accionesHistoria={publicar:'publicacion',enviar:'envio',descartar:'descarte',restaurar:'restauracion'};
@@ -76,6 +77,7 @@ export async function aplicarAccionCiclo(c,config,{auth,key,orderId,expected_rev
   await c.query(`UPDATE order_admin SET published_at=clock_timestamp(),published_by=$3,quote_valid_until=$4::date+$5::integer,revision=revision+1 WHERE laboratory_id=$1 AND order_id=$2`,[config.labId,orderId,auth.user_id,today,days]);
  }else if(action==='enviar'){
   await c.query("UPDATE order_admin SET review_status='en_revision',revision=revision+1 WHERE laboratory_id=$1 AND order_id=$2",[config.labId,orderId]);
+  await avisarMaterialPorFaltarOrden(c,config,orderId);// S4: la receta del pedido en revisión ya cuenta en la necesidad.
  }else{
   await c.query(`UPDATE order_admin SET discarded_at=${action==='descartar'?'clock_timestamp()':'NULL'},discarded_by=$3,revision=revision+1 WHERE laboratory_id=$1 AND order_id=$2`,[config.labId,orderId,action==='descartar'?auth.user_id:null]);
  }

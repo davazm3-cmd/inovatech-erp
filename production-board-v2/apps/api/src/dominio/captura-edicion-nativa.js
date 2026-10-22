@@ -8,6 +8,7 @@ import {requireAny,audit} from '../comun.js';
 import {autorizarActorCaptura,customerContext} from '../customer-access.js';
 import {leerOrdenCaptura,guardarOrdenCaptura} from './captura-ordenes.js';
 import {eventoOrden} from './ordenes.js';
+import {avisarMaterialPorFaltarOrden} from './inventarios.js';
 import {comprobarDuplicadosCaptura} from './captura-duplicados.js';
 import {errorDientesFueraAlCambiarDenticion} from '../captura-errors.js';
 import {dientesDenticion,fdiValido} from '../../../../shared/captura-odontograma.mjs';
@@ -69,6 +70,7 @@ export async function editarOrdenCapturaNativa(c,config,{auth,key,orderId,body,e
  else if(requiresQuote)await c.query('UPDATE order_admin SET current_quote_revision=NULL,amount=NULL,amount_source=NULL,revision=revision+1 WHERE laboratory_id=$1 AND order_id=$2',[config.labId,orderId]);
  if(dto.cycle.approved_at){let resolved;try{resolved=resolverCompromisosEdicion(acceptanceCommitments,result.works);}catch(e){if(e.message==='COMPROMISOS_INCOMPLETOS')throw new ApiError(409,'COMPROMISOS_INCOMPLETOS');throw e;}await actualizarAceptacion(c,config,{auth,key,orderId,dto,result,body,acceptanceCommitments:resolved});}
  if(reenviar)await c.query("UPDATE order_admin SET review_status='en_revision',revision=revision+1 WHERE laboratory_id=$1 AND order_id=$2",[config.labId,orderId]);
+ if(!dto.cycle.approved_at)await avisarMaterialPorFaltarOrden(c,config,orderId);// S4: la edición sin aceptar cambia la receta que cuenta.
  const type=reenviar?'orden_corregida':'orden_editada';
  await c.query(`INSERT INTO capture_order_history_edits(laboratory_id,order_id,actor_id,operation_id,before_data,after_data)
   VALUES($1,$2,$3,$4,$5,$6)`,[config.labId,orderId,auth.user_id,key,historiaClinica(dto),historiaClinica(currentDto)]);

@@ -26,5 +26,6 @@ export async function sembrar(c, config) {
     equipos_falla: {activa: true, severidad: 'critica'},
     mantenimiento_vencido: {activa: true, severidad: 'advertencia'},
     skus_reorden: {activa: true, severidad: 'advertencia'},
+    material_por_faltar: {activa: true, severidad: 'advertencia'},
   }}), MOTIVO);
 }

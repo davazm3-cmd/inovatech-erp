@@ -6,7 +6,7 @@ import {trazaSalud} from './salud-trace.js';
 import {auditarInventario} from './consistencia-inventario.js';
 import {KPIS, FUENTES, MODULOS_PENDIENTES, PERIODOS} from './inteligencia-kpis.js';
 import {PERSONAS, bultosEnRuta, equiposAlertas, equiposResumen, equiposBloqueos, equiposLista, inventarioReorden, inventarioValor, inventarioProveedores, inventarioReportes,
-  esAlertaFalla, esAlertaMantenimiento, esReordenAlerta, conteosDestajo, hechosLogistica} from './inteligencia-modulos.js';
+  esAlertaFalla, esAlertaMantenimiento, esReordenAlerta, inventarioPorFaltar, conteosDestajo, hechosLogistica} from './inteligencia-modulos.js';
 
 // Inteligencia de Negocios: capa DERIVADA de solo lectura. Cada cifra sale de una consulta agregada sobre hechos
 // registrados por los módulos fuente (órdenes, producción, calidad, cuentas por cobrar, clientes, inventario y, desde la
@@ -310,6 +310,7 @@ export const REGLAS_FASE2 = {
   equipos_falla: 'Equipos con falla abierta o bloqueados',
   mantenimiento_vencido: 'Mantenimiento de equipos vencido',
   skus_reorden: 'SKU bajo punto de reorden',
+  material_por_faltar: 'Material por faltar para órdenes sin aprobar',
 };
 const distintos = (lista, campo) => new Set(lista.map(x => x[campo])).size;
 export async function alertas(c, ctx) {
@@ -401,12 +402,23 @@ export async function alertas(c, ctx) {
       }
     }
   }
+  // Inventarios: la necesidad (órdenes enviadas sin aprobar + faltantes) rebasa lo libre más lo pedido.
+  if (reglas.material_por_faltar?.activa) {
+    const pf = await inventarioPorFaltar(ctx);
+    if (pf.estado !== 'ok') noDisponibles.push({id: 'material_por_faltar', titulo: REGLAS_FASE2.material_por_faltar, estado: pf.estado, detalle: pf.detalle});
+    else if (pf.datos.items.length) {
+      const folios = new Set(pf.datos.items.flatMap(x => x.folios));
+      items.push({id: 'material_por_faltar', tipo: 'material_por_faltar', severidad: reglas.material_por_faltar.severidad, modulo: 'Inventarios', accion: 'Ver material por faltar',
+        titulo: `${distintos(pf.datos.items, 'sku_id')} material(es) no alcanzan para ${folios.size} orden(es)`, conteo: pf.datos.items.length,
+        detalle: 'Necesidad (órdenes enviadas sin aprobar + faltantes) mayor que lo libre más lo pedido en OC abiertas (cálculo de Inventarios).'});
+    }
+  }
   items.sort((a, b) => SEVERIDAD_ORDEN[a.severidad] - SEVERIDAD_ORDEN[b.severidad]);
   return {configurada: true, items, pendientes: ALERTAS_PENDIENTES, sin_configurar: sinConfigurar, no_disponibles: noDisponibles};
 }
 
 export const TIPOS_ALERTA = ['cartera_vencida', 'clientes_inactivos', 'clientes_nuevos', 'ordenes_vencidas', 'materiales_faltantes', 'equipos_falla',
-  'mantenimiento_vencido', 'skus_reorden'];
+  'mantenimiento_vencido', 'skus_reorden', 'material_por_faltar'];
 // Lectura de un módulo para el detalle de una alerta: sin acceso o sin configuración se responde como el módulo dueño.
 function exigirLectura(res, modulo) {
   if (res.estado === 'restringido') fail(403, 'NO_AUTORIZADO', `requiere permiso de lectura de ${modulo}`);
@@ -501,6 +513,12 @@ export async function detalleAlerta(c, ctx, tipo, rangoId) {
     return {tipo, items: datos.items.filter(esReordenAlerta).map(x => ({sku: x.sku_code, material: x.sku_name, almacen: x.warehouse_name, estado: x.status, libre: x.l,
       minimo: x.min, maximo: x.max, pedido: x.on_order, sugerido: x.suggestion, unidad: x.unit, cobertura_dias: x.coverage_days, proveedor: x.default_supplier ?? null})),
     nota: 'Estado de reorden calculado por Inventarios; las solicitudes y compras se gestionan en ese módulo.'};
+  }
+  if (tipo === 'material_por_faltar') {
+    const datos = exigirLectura(await inventarioPorFaltar(ctx), 'Inventarios');
+    return {tipo, items: datos.items.map(x => ({sku: x.sku_code, material: x.sku_name, almacen: x.warehouse_name, necesidad: x.need, disponible: x.available,
+      falta: x.missing, unidad: x.unit, folios: x.folios})),
+    nota: 'Proyección sin fechas calculada por Inventarios: necesidad = órdenes enviadas sin aprobar (con pedidos de Captura en revisión) + faltantes; disponible = libre + OC abiertas.'};
   }
   fail(400, 'DATOS_INVALIDOS', 'tipo de alerta desconocido');
 }

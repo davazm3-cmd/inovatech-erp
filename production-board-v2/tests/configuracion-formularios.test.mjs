@@ -119,6 +119,7 @@ const EJEMPLOS = {
       clientes_inactivos: { activa: true, severidad: 'advertencia', rango: '31-60' },
       clientes_nuevos: { activa: true, severidad: 'info' }, ordenes_vencidas: { activa: true, severidad: 'critica' }, materiales_faltantes: { activa: false, severidad: 'advertencia' },
       equipos_falla: { activa: true, severidad: 'critica' }, mantenimiento_vencido: { activa: true, severidad: 'advertencia' }, skus_reorden: { activa: false, severidad: 'advertencia' },
+      material_por_faltar: { activa: false, severidad: 'advertencia' },
     },
     rangos_inactividad: [{ id: '1-30', etiqueta: '1–30 días', min: 1, max: 30 }, { id: '31-60', etiqueta: '31–60 días', min: 31, max: 60 }, { id: '61+', etiqueta: '61+ días', min: 61, max: null }],
     rangos_cartera: [{ id: '1-30', etiqueta: '1–30 días', min: 1, max: 30 }, { id: '31-90', etiqueta: '31–90 días', min: 31, max: 90 }, { id: '91+', etiqueta: '91+ días', min: 91, max: null }],

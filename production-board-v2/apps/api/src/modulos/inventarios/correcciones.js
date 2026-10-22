@@ -3,7 +3,7 @@ import {z} from 'zod';
 import {ApiError} from '../../security.js';
 import {parse, uuid} from '../../contracts.js';
 import {receiptFrom, fail, audit, notify, isoText, positiveQuantity, shortText} from '../../comun.js';
-import {MODULO, folio, bloquearClaves, insertarMovimiento, compara, calcula, fechaLaboratorio, avisarReorden} from '../../dominio/inventarios.js';
+import {MODULO, folio, bloquearClaves, insertarMovimiento, compara, calcula, fechaLaboratorio, avisarReorden, avisarMaterialPorFaltar} from '../../dominio/inventarios.js';
 import {degradarReservas} from '../../dominio/reservas.js';
 import {anotar, moverCustodia, reponerNecesidad} from '../../dominio/custodia.js';
 import {avanzarProveedor} from '../../dominio/finanzas-cxp.js';
@@ -247,7 +247,9 @@ export function registrarCorrecciones({config, read, command}) {
       if (k.entry_warehouse_id) {
         // D3: revertir una entrada reduce la existencia utilizable; las reservas que pierdan cobertura pasan a faltante.
         await degradarReservas(c, config, {claves: [{sku_id: k.sku_id, warehouse_id: k.entry_warehouse_id}], motivo: `corrección ${f}`, actor: auth.user_id, operation: key});
-        await avisarReorden(c, config, [{sku_id: k.sku_id, warehouse_id: k.entry_warehouse_id}], await fechaLaboratorio(c, config));
+        const claves = [{sku_id: k.sku_id, warehouse_id: k.entry_warehouse_id}], fecha = await fechaLaboratorio(c, config);
+        await avisarReorden(c, config, claves, fecha);
+        await avisarMaterialPorFaltar(c, config, claves, fecha);
       }
       return {status: 201, result: {operation_id: key, correction_id: id, folio: f, kind: k.kind, quantity: await calcula(c, '$1::numeric(14,4)', [body.quantity]), unit: k.unit,
         purchase_order: oc}};
