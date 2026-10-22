@@ -77,6 +77,32 @@ const HOJAS = {
       { id: 'estaciones', etiqueta: 'Estaciones', render: (r) => r.estaciones || '—' },
     ],
   },
+  ordenes_por_vencer: {
+    titulo: 'Órdenes por vencer',
+    descripcion: 'Órdenes aprobadas sin entregar cuya fecha compromiso es hoy o cae dentro de los días configurados en Inteligencia. Se gestionan en Órdenes y Producción.',
+    modulo: 'ordenes', moduloLabel: 'Órdenes',
+    columnas: [
+      { id: 'folio', etiqueta: 'Orden', render: (r) => <span className="font-mono text-[11px]">{r.folio}</span> },
+      { id: 'cliente', etiqueta: 'Cliente', render: (r) => r.cliente || '—' },
+      { id: 'prioridad', etiqueta: 'Prioridad', render: (r) => r.prioridad },
+      { id: 'compromiso', etiqueta: 'Compromiso', render: (r) => fechaCorta(r.compromiso) },
+      { id: 'dias_restantes', etiqueta: 'Días restantes', num: true, render: (r) => r.dias_restantes },
+      { id: 'up_pendientes', etiqueta: 'UP pendientes', num: true, render: (r) => r.up_pendientes },
+      { id: 'estaciones', etiqueta: 'Estaciones', render: (r) => r.estaciones || '—' },
+    ],
+  },
+  ordenes_revision_vieja: {
+    titulo: 'Pedidos en revisión sin aceptar',
+    descripcion: 'Pedidos enviados que siguen en revisión con más días que el umbral de Órdenes (Configuración → Órdenes). Se aceptan o rechazan en Órdenes.',
+    modulo: 'ordenes', moduloLabel: 'Órdenes',
+    columnas: [
+      { id: 'folio', etiqueta: 'Orden', render: (r) => <span className="font-mono text-[11px]">{r.folio}</span> },
+      { id: 'cliente', etiqueta: 'Cliente', render: (r) => r.cliente || '—' },
+      { id: 'prioridad', etiqueta: 'Prioridad', render: (r) => r.prioridad },
+      { id: 'enviada', etiqueta: 'Enviada', render: (r) => instante(r.enviada) },
+      { id: 'dias_en_revision', etiqueta: 'Días en revisión', num: true, render: (r) => r.dias_en_revision },
+    ],
+  },
   materiales_faltantes: {
     titulo: 'Materiales faltantes',
     descripcion: 'Reservas de material sin existencia para surtir de órdenes no entregadas. Se resuelven en Inventarios.',
@@ -260,7 +286,7 @@ const Hoy = ({ onDrilldown, onNavigateModule }) => {
           </Section>
 
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-            <Section title="Alertas ejecutivas" description="Reglas configuradas en Inteligencia · requieren atención del dueño" className="lg:col-span-2">
+            <Section title="Necesita atención" description="Lo que requiere acción hoy: órdenes vencidas o por vencer, pedidos sin aceptar, material, cartera y equipos · reglas de Inteligencia" className="lg:col-span-2">
               {!data.alertas.configurada ? (
                 <AvisoSinDatos>Las reglas de alerta no están configuradas (Configuración → Inteligencia de negocios). No se muestran alertas supuestas.</AvisoSinDatos>
               ) : (

@@ -56,6 +56,10 @@ export const AMBITOS = {
         mantenimiento_vencido: z.strictObject({activa: z.boolean(), severidad}).optional(),
         skus_reorden: z.strictObject({activa: z.boolean(), severidad}).optional(),
         material_por_faltar: z.strictObject({activa: z.boolean(), severidad}).optional(),
+        // Bandeja «Necesita atención» (hoja de ruta, paso 6): órdenes aprobadas cuyo compromiso vence dentro de `dias`
+        // naturales (hoy incluido) y pedidos en revisión más antiguos que el umbral de Órdenes (`ordenes.alertas`).
+        ordenes_por_vencer: z.strictObject({activa: z.boolean(), severidad, dias: entero(0, 365)}).optional(),
+        ordenes_revision_vieja: z.strictObject({activa: z.boolean(), severidad}).optional(),
       }),
       rangos_inactividad: rangos,
       rangos_cartera: rangos,

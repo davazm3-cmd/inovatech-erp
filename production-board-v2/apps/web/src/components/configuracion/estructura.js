@@ -906,6 +906,10 @@ export const CATEGORIAS = [
               { id: 'mantenimiento_vencido', type: 'grupo', label: 'Mantenimiento vencido (Equipos)', opcional: true, fields: [ACTIVA, SEVERIDAD] },
               { id: 'skus_reorden', type: 'grupo', label: 'Materiales bajo su punto de reorden (Inventarios)', opcional: true, fields: [ACTIVA, SEVERIDAD] },
               { id: 'material_por_faltar', type: 'grupo', label: 'Material por faltar para órdenes sin aprobar (Inventarios)', opcional: true, fields: [ACTIVA, SEVERIDAD] },
+              { id: 'ordenes_por_vencer', type: 'grupo', label: 'Órdenes por vencer (Órdenes)', opcional: true, aplica: 'Órdenes aprobadas sin entregar con compromiso entre hoy y los días indicados.',
+                fields: [ACTIVA, SEVERIDAD, { id: 'dias', type: 'int', label: 'Días antes del compromiso', min: 0, max: 365 }] },
+              { id: 'ordenes_revision_vieja', type: 'grupo', label: 'Pedidos en revisión sin aceptar (Órdenes)', opcional: true, aplica: 'El umbral de días es el de Configuración → Órdenes («Días en Por aceptar antes de avisar»); sin ese valor la regla se muestra como no disponible.',
+                fields: [ACTIVA, SEVERIDAD] },
             ],
             validar: (p) => (p.reglas?.clientes_inactivos?.rango && Array.isArray(p.rangos_inactividad) && !p.rangos_inactividad.some((r) => r.id === p.reglas.clientes_inactivos.rango)
               ? { 'reglas.clientes_inactivos.rango': 'Ese rango no existe en «Rangos de inactividad».' } : null),

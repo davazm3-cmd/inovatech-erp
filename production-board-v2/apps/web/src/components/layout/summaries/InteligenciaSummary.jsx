@@ -46,7 +46,7 @@ const InteligenciaSummary = ({ activeKey, onNav }) => {
       </InfoCard>
 
       <div>
-        <SectionLabel>Alertas ejecutivas</SectionLabel>
+        <SectionLabel>Necesita atención</SectionLabel>
         <ul className="mt-2.5 space-y-2">
           {alertas.map((a) => {
             const s = SEV_ICON[a.severidad] || SEV_ICON.info;
