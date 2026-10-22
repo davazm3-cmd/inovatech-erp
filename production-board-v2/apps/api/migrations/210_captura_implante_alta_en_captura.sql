@@ -1,4 +1,4 @@
--- 204 · Marca y conexión de implante como «lista que crece» (respuesta 9 del cuestionario, David 2026-10-22).
+-- 210 · Marca y conexión de implante como «lista que crece» (respuesta 9 del cuestionario, David 2026-10-22).
 -- Quien captura (permiso ordenes.crear) da de alta en el momento un sistema o una conexión de implante que no está en la
 -- lista. Solo alta: no edita, no desactiva y no toca ningún otro catálogo; la edición sigue siendo de catalogo.gestionar.
 -- Reutiliza el mismo candado de atributos (capture_guard_tech_attributes) y deja la versión 1 con actor y operación.

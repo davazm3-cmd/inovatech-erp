@@ -1,4 +1,4 @@
--- 205 · Los días hábiles del concepto dejan de ser obligatorios (respuesta 5 del cuestionario, David 2026-10-22).
+-- 211 · Los días hábiles del concepto dejan de ser obligatorios (respuesta 5 del cuestionario, David 2026-10-22).
 -- Un concepto activo puede quedar sin días y hereda los de su tipo de trabajo (ajuste captura.dias_habiles_tipo). La función
 -- no lee ajustes: acepta el concepto sin días y la fecha propuesta da CONFIGURACION_PENDIENTE (409) mientras falten los del
 -- concepto y los del tipo. Mismo cuerpo que la 195 sin la exigencia de business_days; las versiones guardadas no cambian.

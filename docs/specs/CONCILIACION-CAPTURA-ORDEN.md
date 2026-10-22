@@ -321,8 +321,8 @@ La tabla de 244 filas sigue siendo un inventario histórico; las porciones anter
 | CA-145/146 | Límite de archivo y falta de configuración 15/15; CA-145 exacto DICOM 61 MiB y STL con política 40/45 MiB 15/15 (`cap_ca145_exact_a2.log`); foto corregida en miniatura, visor, impresión y descarga 1/1. | Conciliar el resto de subcasos de §14.13 y conservar prueba real de exocad fuera de este entorno. |
 | CA-172/175 | ORD-02 API 7/7; navegador Captura→estación con odontograma 1/1; revisión UP y contenido efectivo por paso. | Cambio de material en curso condicionado a contrato de Inventarios. |
 | CA-178/195 | Demanda esquema 2 y cancelación completa de orden en producción. | Esquema nuevo DEC-CAP-88 y cancelación de trabajo individual con UP. |
-| Respuestas 5, 16, 18 y 22 (David 2026-10-22) | Cubiertas: ajuste `captura.dias_habiles_tipo`, urgencia sin acortar fecha, atraso en días hábiles, repetición a precio de hoy. Pruebas: `captura-resp-fechas-cobros.test.js` y `tests/captura-resp18-atraso-habiles.test.mjs`. Días heredados del tipo sin días en el concepto: migración 205, prueba `captura-s2c-dias-heredados.test.js`; la columna «Días de atraso» de Hoy pasa a «hábiles» cuando el servidor lo marca. | Ninguna. |
-| Respuestas 26, 33 y 9 (David 2026-10-22) | Cubiertas: sucursal obligatoria derivada de sucursales activas; ajuste `captura.urgencia` (segmentos, vacío) combinado con la versión por cliente; alta de sistema/conexión de implante en captura (migración 204). Pruebas: `captura-s2b-sucursal-urgencia.test.js`, `captura-s2b-implante-alta.test.js` y e2e `tests/captura-s2b-implante-alta.e2e.mjs` (Chromium y Firefox). | Ninguna. |
+| Respuestas 5, 16, 18 y 22 (David 2026-10-22) | Cubiertas: ajuste `captura.dias_habiles_tipo`, urgencia sin acortar fecha, atraso en días hábiles, repetición a precio de hoy. Pruebas: `captura-resp-fechas-cobros.test.js` y `tests/captura-resp18-atraso-habiles.test.mjs`. Días heredados del tipo sin días en el concepto: migración 211, prueba `captura-s2c-dias-heredados.test.js`; la columna «Días de atraso» de Hoy pasa a «hábiles» cuando el servidor lo marca. | Ninguna. |
+| Respuestas 26, 33 y 9 (David 2026-10-22) | Cubiertas: sucursal obligatoria derivada de sucursales activas; ajuste `captura.urgencia` (segmentos, vacío) combinado con la versión por cliente; alta de sistema/conexión de implante en captura (migración 210). Pruebas: `captura-s2b-sucursal-urgencia.test.js`, `captura-s2b-implante-alta.test.js` y e2e `tests/captura-s2b-implante-alta.e2e.mjs` (Chromium y Firefox). | Ninguna. |
 
 ## S2-A · evidencia incremental de CA-015/016 (2026-10-13)
 
@@ -403,17 +403,17 @@ Regresión final: build y lint salida 0, `npm test` **496/496**, `npm run test:a
 ### Formato de prótesis sobre implante (respuesta 4 del cuestionario, David 2026-10-22)
 | Regla | Dónde vive | Prueba |
 |---|---|---|
-| Retención `cemento_atornillada` y 12 campos clínicos opcionales por concepto | migración 203, `shared/captura-formato-implante.mjs`, contrato y dominio de Captura, interfaz de captura, detalle y hoja | `captura-s3-formato-implante.test.js`, `captura-formato-implante.test.mjs`, `captura-s3-formato-implante.e2e.mjs` |
+| Retención `cemento_atornillada` y 12 campos clínicos opcionales por concepto | migración 209, `shared/captura-formato-implante.mjs`, contrato y dominio de Captura, interfaz de captura, detalle y hoja | `captura-s3-formato-implante.test.js`, `captura-formato-implante.test.mjs`, `captura-s3-formato-implante.e2e.mjs` |
 | CA-064 compara la guarda sin los 12 campos nuevos | `tests/captura-s24-ca064-definicion.test.mjs` | mismo archivo (ajustado citando la respuesta 4) |
 
 ### Casilla «Mis dentistas ven los precios» (respuesta 27c del cuestionario, David 2026-10-22)
 | Regla | Dónde vive | Prueba |
 |---|---|---|
-| Solo el administrador de la clínica ve y cambia la casilla; apagada de fábrica; versionada con actor y bitácora; se suma (AND) a `budget_visibility` | migración 206, `captura-precios-dentistas.js`, `customer-access.js` (permiso virtual `orders.economy.read`), `order-access.js` (`verImportes`), `PreciosDentistasCaptura.jsx` | `captura-s4-admin-clinica.test.js`, `tests/captura-s4-precios-dentistas.e2e.mjs` |
+| Solo el administrador de la clínica ve y cambia la casilla; apagada de fábrica; versionada con actor y bitácora; se suma (AND) a `budget_visibility` | migración 212, `captura-precios-dentistas.js`, `customer-access.js` (permiso virtual `orders.economy.read`), `order-access.js` (`verImportes`), `PreciosDentistasCaptura.jsx` | `captura-s4-admin-clinica.test.js`, `tests/captura-s4-precios-dentistas.e2e.mjs` |
 | R-231 y las pruebas de presupuesto ajustadas: personal y dentista ven importes solo con la casilla encendida | `captura-presupuesto-policy.js` | `captura-s39-presupuesto-politica.test.js`, `captura-presupuesto-policy.test.js`, `tests/captura-presupuesto-policy.test.mjs`, `tests/captura-s2a-p10-matriz.test.mjs` |
 
 ### Importación de clientes desde Excel (respuesta 25 del cuestionario, David 2026-10-22)
 | Regla | Dónde vive | Prueba |
 |---|---|---|
 | Filtro de seguridad del .xlsx (sin macros ni código; 422 `ARCHIVO_RECHAZADO` con bitácora, sin guardar el archivo) | `dominio/xlsx-seguro.js` | `tests/xlsx-seguro.test.mjs`, `captura-s5-importar-clientes.test.js` |
-| Vista previa por fila y carga todo o nada con bitácora; permiso `dentistas.gestionar`; migración 207 | `modulos/clientes-importacion.js` | `captura-s5-importar-clientes.test.js`, `tests/erp-captura-s5-importar-clientes.e2e.mjs` |
+| Vista previa por fila y carga todo o nada con bitácora; permiso `dentistas.gestionar`; migración 213 | `modulos/clientes-importacion.js` | `captura-s5-importar-clientes.test.js`, `tests/erp-captura-s5-importar-clientes.e2e.mjs` |

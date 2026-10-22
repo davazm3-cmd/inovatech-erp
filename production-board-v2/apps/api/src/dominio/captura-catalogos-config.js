@@ -26,7 +26,7 @@ export async function guardarCatalogoCaptura(c,config,{auth,key,clave,id=null,bo
 
 // Respuesta 9 del cuestionario (David 2026-10-22): marca y conexión de implante son una lista que crece; quien captura da de
 // alta un elemento nuevo, sin editar ni desactivar. Reutiliza la validación de atributos de arriba y la función
-// capture_add_implant_item (migración 204), que exige ordenes.crear y deja la versión 1 con actor y operación.
+// capture_add_implant_item (migración 210), que exige ordenes.crear y deja la versión 1 con actor y operación.
 export const CATALOGOS_ALTA_CAPTURA=Object.freeze(['implante_sistemas','implante_conexiones']);
 export const claveDeEtiquetaCaptura=label=>label.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'').slice(0,40).replace(/-+$/,'');
 export async function agregarImplanteCaptura(c,config,{auth,key,clave,body}){

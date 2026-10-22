@@ -1,4 +1,4 @@
--- 203 · Formato de prótesis sobre implante (respuesta 4 del cuestionario de Captura, David 2026-10-22).
+-- 209 · Formato de prótesis sobre implante (respuesta 4 del cuestionario de Captura, David 2026-10-22).
 -- Retención «cemento_atornillada» y los campos clínicos del formato del laboratorio que un concepto puede pedir. Ningún concepto
 -- los pide de fábrica: el laboratorio los elige en Configuración. Las pruebas, el pilar personalizado y el material siguen
 -- siendo conceptos y catálogos existentes; aquí solo se amplía el esquema cerrado de la línea.

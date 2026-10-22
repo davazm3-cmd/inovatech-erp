@@ -5,7 +5,7 @@ import {config,owner,USERS,nuevaApp,cliente,sesion} from './helpers.js';
 import {instalarCalendarioSintetico} from './captura-configuracion-fixture.js';
 import {proponerFechasCaptura} from '../src/dominio/captura-fechas.js';
 import {TIPOS_CAPTURA} from '../../../shared/captura-catalogo.mjs';
-// Respuesta 5 (David 2026-10-22), migración 205: un concepto activo puede guardarse sin días y la fecha propuesta usa los de su
+// Respuesta 5 (David 2026-10-22), migración 211: un concepto activo puede guardarse sin días y la fecha propuesta usa los de su
 // tipo. Datos SINTÉTICOS. 2026-10-23 es viernes (calendario lunes a viernes).
 let app,http,admin;
 const RECIBIDO='2026-10-23T18:00:00Z',path='/api/v1/captura/catalogo';
