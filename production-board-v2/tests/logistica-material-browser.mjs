@@ -165,9 +165,17 @@ try {
   await p.getByTestId(`material-regresa-${E.code}-${E.folio}-1`).waitFor({state: 'detached'});
   await p.getByTestId(`material-va_en_trabajo-${E.code}-${E.folio}-2`).click();
   await p.getByTestId(`material-aviso-${E.code}`).waitFor({state: 'detached'});
+  paso('2b · Se corrige la primera pieza con motivo (HR-1b) y Despacho muestra «corregido»');
+  await p.getByTestId(`material-corregir-${E.code}-${E.folio}-1`).click();
+  const enviar = p.getByRole('button', {name: 'Guardar corrección'});
+  assert.equal(await enviar.isDisabled(), true, 'sin motivo no se guarda');
+  await p.getByTestId('material-correccion-motivo').fill('Se marcó la pieza equivocada (SINTÉTICO)');
+  await enviar.click();
+  await p.getByTestId(`material-corregido-${E.code}-${E.folio}-1`).waitFor();
+  await foto(p, '02b-corregido');
   const lect = await envio(E.id);
+  assert.deepEqual(lect.material[0].material_regreso.map((x) => [x.outcome, x.corregido]), [['va_en_trabajo', true], ['va_en_trabajo', false]]);
   assert.equal(lect.material_pendiente, false);
-  assert.deepEqual(lect.material[0].material_regreso.map((x) => x.outcome), ['regresa', 'va_en_trabajo']);
   ok(await L.api.post(`/logistica/envios/${E.id}/carga`, {expected_revision: lect.revision}));
   assert.equal((await envio(E.id)).status, 'en_ruta');
   log('Carga permitida tras registrar ambas piezas');
