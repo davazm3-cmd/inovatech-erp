@@ -59,3 +59,52 @@ test('cancelación llega al SDK y al stream sin borrar contenido confirmado',asy
  await assert.rejects(reader.get(locator,{signal:second.signal}),e=>e.code==='ALMACENAMIENTO_NO_DISPONIBLE');
  assert.equal(body.destroyed,true);
 });
+
+// Proveedor «disco» (decisión de David, 2026-10-22): carpeta del servidor, misma interfaz que S3.
+const LAB='11111111-1111-4111-8111-111111111111',OTRO='22222222-2222-4222-8222-222222222222';
+const envDisco=dir=>({ERP_ARCHIVOS_PROVEEDOR:'disco',ERP_ARCHIVOS_DISCO_DESTINO:'disco-prueba',ERP_ARCHIVOS_DISCO_DIR:dir});
+const conCarpeta=async fn=>{
+ const {mkdtemp,rm}=await import('node:fs/promises'),{tmpdir}=await import('node:os'),{join}=await import('node:path');
+ const dir=await mkdtemp(join(tmpdir(),'erp-disco-prueba-'));
+ try{await fn(dir);}finally{await rm(dir,{recursive:true,force:true});}
+};
+test('disco: configuración exige ruta absoluta y destino, y no se mezcla con S3',()=>{
+ const ok=envDisco('/tmp/erp-archivos');
+ assert.equal(configAlmacenamientoArchivos(ok).dir,'/tmp/erp-archivos');
+ for(const key of ['ERP_ARCHIVOS_DISCO_DIR','ERP_ARCHIVOS_DISCO_DESTINO'])assert.throws(()=>configAlmacenamientoArchivos({...ok,[key]:''}),/incompleta/);
+ assert.throws(()=>configAlmacenamientoArchivos({...ok,ERP_ARCHIVOS_DISCO_DIR:'relativa/carpeta'}),/absoluta/);
+ assert.throws(()=>configAlmacenamientoArchivos({...ok,ERP_ARCHIVOS_DISCO_DIR:'/tmp/../etc'}),/absoluta/);
+ assert.throws(()=>configAlmacenamientoArchivos({...ok,ERP_ARCHIVOS_DISCO_DESTINO:'Con Espacios'}),/Destino/);
+ assert.throws(()=>configAlmacenamientoArchivos({...ok,...env}),/solo almacenamiento|un solo/);
+});
+test('disco: put y get conservan el contenido, no sobrescriben y se rechaza una carpeta inexistente',async()=>{
+ await assert.rejects(crearAlmacenamientoArchivos(configAlmacenamientoArchivos(envDisco('/tmp/erp-no-existe-'+process.pid))),/ERP_ARCHIVOS_DISCO_DIR/);
+ await conCarpeta(async dir=>{
+  const adapter=await crearAlmacenamientoArchivos(configAlmacenamientoArchivos(envDisco(dir)));
+  const [a,b]=await Promise.all([adapter.put({laboratoryId:LAB,content,sha256}),adapter.put({laboratoryId:LAB,content,sha256})]);
+  assert.notEqual(a.object_key,b.object_key);assert.ok(a.object_key.startsWith(`${LAB}/`));assert.equal(a.storage_target,'disco-prueba');assert.ok(a.version_id);
+  assert.deepEqual(await adapter.get({...a,laboratory_id:LAB}),content);
+  assert.deepEqual(await adapter.get({...b,laboratory_id:LAB}),content);
+  await assert.rejects(adapter.put({laboratoryId:LAB,content,sha256:'0'.repeat(64)}),e=>e.code==='INTEGRIDAD_ARCHIVO');
+  const {readdir}=await import('node:fs/promises');assert.equal((await readdir(`${dir}/${LAB}`)).filter(n=>n.startsWith('.tmp-')).length,0,'sin temporales residuales');
+ });
+});
+test('disco: contenido alterado, ausente, tamaño distinto o clave ajena no entregan bytes',async()=>{
+ await conCarpeta(async dir=>{
+  const {writeFile,rm,symlink}=await import('node:fs/promises');
+  const adapter=await crearAlmacenamientoArchivos(configAlmacenamientoArchivos(envDisco(dir)));
+  const o={...await adapter.put({laboratoryId:LAB,content,sha256}),laboratory_id:LAB},file=`${dir}/${o.object_key}`;
+  await writeFile(file,Buffer.alloc(content.length));
+  await assert.rejects(adapter.get(o),e=>e.code==='INTEGRIDAD_ARCHIVO');
+  await writeFile(file,Buffer.concat([content,Buffer.from('x')]));
+  await assert.rejects(adapter.get(o),e=>e.code==='INTEGRIDAD_ARCHIVO');
+  await rm(file);
+  await assert.rejects(adapter.get(o),e=>e.code==='ALMACENAMIENTO_NO_DISPONIBLE');
+  await assert.rejects(adapter.get({...o,object_key:`${LAB}/../../etc/passwd`}),e=>e.code==='ALMACENAMIENTO_NO_DISPONIBLE');
+  await assert.rejects(adapter.get({...o,laboratory_id:OTRO}),e=>e.code==='ALMACENAMIENTO_NO_DISPONIBLE');
+  await assert.rejects(adapter.get({...o,storage_target:'otro'}),e=>e.code==='ALMACENAMIENTO_NO_DISPONIBLE');
+  await assert.rejects(adapter.get({...o,version_id:null}),e=>e.code==='ALMACENAMIENTO_NO_DISPONIBLE');
+  await symlink('/etc/hosts',file);
+  await assert.rejects(adapter.get(o),e=>e.code==='ALMACENAMIENTO_NO_DISPONIBLE');
+ });
+});

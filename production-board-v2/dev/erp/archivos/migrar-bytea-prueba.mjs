@@ -26,7 +26,7 @@ export async function migrarByteaPrueba({client,config,storage,max=null}) {
           if(locator.byte_size!==String(row.byte_size) || locator.sha256!==row.sha256)throw new Error('Localizador histórico inconsistente');
           await storage.get(locator);existing++;
         } else {
-          // Una sola carga binaria, como máximo 60 MiB; no 50 cuerpos juntos.
+          // Una sola carga binaria, como máximo 70 MiB; no 50 cuerpos juntos.
           const content=(await client.query('SELECT content FROM attachment_contents WHERE laboratory_id=$1 AND attachment_id=$2',[lab,row.id])).rows[0]?.content;
           if(!Buffer.isBuffer(content) || content.length!==row.byte_size || createHash('sha256').update(content).digest('hex')!==row.sha256)throw new Error('Bytea histórico inconsistente');
           const out=await storage.put({laboratoryId:lab,content,sha256:row.sha256});

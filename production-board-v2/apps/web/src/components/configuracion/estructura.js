@@ -972,7 +972,7 @@ export const CATEGORIAS = [
         id: 'archivos', kind: 'ambito', scope: 'archivos.politica', title: 'Archivos adjuntos',
         description: 'Tamaño máximo por tipo de archivo y número máximo de archivos por registro.',
         fields: [
-          { id: 'limites_mib', type: 'grupo', label: 'Tamaño máximo por tipo (MiB)', fields: ['png', 'jpg', 'jpeg', 'webp', 'pdf', 'stl', 'ply', 'dcm'].map((ext) => ({ id: ext, type: 'int', label: ext.toUpperCase(), min: 1, max: 60, sufijo: 'MiB' })), aplica: 'Lo aplica el servidor al subir un archivo.' },
+          { id: 'limites_mib', type: 'grupo', label: 'Tamaño máximo por tipo (MiB)', fields: ['png', 'jpg', 'jpeg', 'webp', 'pdf', 'stl', 'ply', 'dcm'].map((ext) => ({ id: ext, type: 'int', label: ext.toUpperCase(), min: 1, max: 70, sufijo: 'MiB' })), aplica: 'Lo aplica el servidor al subir un archivo.' },
           { id: 'maximo_por_entidad', type: 'int', label: 'Archivos por registro', min: 1, max: 200, aplica: 'Lo aplica el servidor al subir un archivo.' },
         ],
       },

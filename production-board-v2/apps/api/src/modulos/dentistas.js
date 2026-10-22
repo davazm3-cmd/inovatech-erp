@@ -12,7 +12,7 @@ import {registrarEntidadArchivo} from '../dominio/archivos.js';
 import {movimientosIngreso, resumenCanceladas, fechaNota, ETIQUETA_POR_DECIDIR} from '../dominio/ingreso-neto.js';
 import {ESTADOS, CANALES, ESPECIALIDADES, CLASIFICACIONES, VISIBILIDAD, QUIEN_CREA, QUIEN_APRUEBA, ESTADOS_ORDEN, blank, texto, correo, telefono,
   codigo, zona, unicos, contacto, preferencias, fold, foldText, ORDENES_SQL, TRABAJO_SQL, CATEGORIAS_SQL, CARGOS_SQL, dinero, estadoCobro,
-  estadoParaClinica, sql, transicionPermitida} from '../dominio/crm.js';
+  estadoParaClinica, sql, transicionPermitida, clientesExistentes} from '../dominio/crm.js';
 
 // Dentistas: CRM de clínicas (cuentas matriz) y doctores. Directorios, fichas, alta/edición, vínculos N:M, contactos,
 // preferencias, notas y alertas (append-only), archivos, historial y estadísticas DERIVADOS de órdenes reales, estado de
@@ -825,6 +825,13 @@ export async function registrar({app, pool, config}) {
     horario: texto(200), canales: unicos(z.enum(CANALES)).max(4).optional().default([]), sede_id: uuid.nullable().optional().default(null), zona};
   // Las condiciones comerciales (segmento, lista, crédito) son economía: solo con ordenes.economia | finanzas.leer.
   const autorizarCondiciones = async ({auth, body}) => {if (body.condiciones && !verEconomia(auth)) throw new ApiError(403, 'NO_AUTORIZADO');};
+  // Misma regla de repetidos que la importación desde Excel (pendiente 4, David 2026-10-22).
+  const rechazarRepetido = async (c, body, excluir = null) => {
+    await c.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`importarClientes:${lab}`]); // la misma cola que la importación
+    const ya = await clientesExistentes(c, lab, excluir);
+    if (ya.codigoRepetido(body.codigo)) fail(409, 'CODIGO_DUPLICADO', 'ya existe un cliente con ese código');
+    if (ya.nombreRepetido(body.nombre)) fail(409, 'NOMBRE_DUPLICADO', 'ya existe un cliente con ese nombre');
+  };
 
   command('/api/v1/dentistas/clientes', {
     name: 'guardarCliente', permissions: GESTIONAR,
@@ -840,6 +847,7 @@ export async function registrar({app, pool, config}) {
       if (!cfg.estados_iniciales.includes(body.estado)) fail(422, 'ESTADO_INICIAL_NO_PERMITIDO', `estado inicial ${body.estado} no admitido por la configuración`);
       const cond = body.condiciones ?? {segmento_id: null, lista_precios_id: null, dias_credito: null, limite_credito: null};
       await validarReferencias(c, {sede_id: body.sede_id, zona: body.zona, segmento_id: cond.segmento_id, lista_precios_id: cond.lista_precios_id});
+      await rechazarRepetido(c, body);
       const dentistas = body.dentistas.length ? (await c.query('SELECT id,active FROM dentists WHERE laboratory_id=$1 AND id=ANY($2::uuid[])', [lab, body.dentistas])).rows : [];
       if (dentistas.length !== body.dentistas.length) fail(422, 'DENTISTA_INEXISTENTE', 'algún dentista no existe');
       if (dentistas.some(d => !d.active)) fail(409, 'DENTISTA_INACTIVO', 'no se vinculan dentistas inactivos');
@@ -875,6 +883,7 @@ export async function registrar({app, pool, config}) {
       const perfil = await perfilCliente(c, params.id, body.expected_revision);
       const cond = body.condiciones;
       await validarReferencias(c, {sede_id: body.sede_id, zona: body.zona, segmento_id: cond?.segmento_id, lista_precios_id: cond?.lista_precios_id});
+      await rechazarRepetido(c, body, params.id);
       if (cu.display_name !== body.nombre) await sql(c, 'SELECT created FROM public.crm_upsert_customer($1,$2,$3,$4,$5,$6)', [auth.user_id, key, params.id, cu.kind, body.nombre, cu.active]);
       const values = [lab, params.id, body.codigo ?? null, body.razon_social ?? null, body.direccion ?? null, body.telefono ?? null, body.email ?? null, body.horario ?? null,
         body.canales, body.sede_id, body.zona ?? null, !!cond, cond?.segmento_id ?? null, cond?.lista_precios_id ?? null, cond?.dias_credito ?? null, cond?.limite_credito ?? null];

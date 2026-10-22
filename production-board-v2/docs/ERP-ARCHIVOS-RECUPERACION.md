@@ -174,7 +174,7 @@ ERP_COMPOSE_PROJECT=inovatech-escala-20261009 ERP_DB_PORT=55465 ERP_OIDC_PORT=58
 ```
 
 `migrar-bytea-prueba.mjs <FS-privado> [máximo-adjuntos]` recorre metadatos por páginas
-de cincuenta, carga un único binario a la vez (máximo técnico actual 60 MiB), verifica
+de cincuenta, carga un único binario a la vez (máximo técnico actual 70 MiB; 60 MiB hasta el 2026-10-22), verifica
 put/get y registra su localizador en una transacción. Reanudar verifica referencias
 existentes sin sobrescribirlas. Conserva los bytea originales. Un máximo explícito
 produce un resultado parcial, marcado como tal; no purga huérfanos tras fallos.
@@ -204,7 +204,7 @@ El modo `prueba-objetos-aislada.mjs --anual` exige una copia marcada de al menos
 26 000 órdenes; no genera ni clona datos por sí solo. Ejecutarlo después del
 copiador de evidencias existente, comprobando espacio antes. Exige CSV superior a
 20 000, pendiente antigua y cola vaciada al intervalo habitual en quince minutos.
-`--archivo-maximo` añade una carga STL binaria sintética próxima a 60 MiB (26 bytes
+`--archivo-maximo` añade una carga STL binaria sintética próxima a 70 MiB (26 bytes
 por debajo), guardada exclusivamente como objeto, para verificar recuperación sin
 un bytea duplicado. Este caso no representa el volumen anual de adjuntos del laboratorio.
 

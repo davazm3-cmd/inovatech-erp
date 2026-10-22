@@ -152,6 +152,19 @@ test('alta de clínica: persistencia completa, idempotencia, permisos y validaci
   const dup = await http.post(S.recepcion, '/api/v1/dentistas/clientes', {...body, nombre: `${body.nombre} B`});
   assert.equal(dup.status, 409);
   assert.equal(dup.body.code, 'CODIGO_DUPLICADO');
+  // Pendiente 4 (David, 2026-10-22, «Unifica»): la misma regla de la importación; el nombre no se repite, sin acentos ni mayúsculas.
+  const mismoNombre = await http.post(S.recepcion, '/api/v1/dentistas/clientes',
+    {...body, codigo: `TST-${sufijo()}`, nombre: body.nombre.toUpperCase().replace('Clínica', 'CLINICA')});
+  assert.equal(mismoNombre.status, 409, JSON.stringify(mismoNombre.body));
+  assert.equal(mismoNombre.body.code, 'NOMBRE_DUPLICADO');
+  const otraClinica = await http.post(S.recepcion, '/api/v1/dentistas/clientes', altaClinica());
+  assert.equal(otraClinica.status, 201, JSON.stringify(otraClinica.body));
+  const detOtra = await detalleCliente(otraClinica.body.customer_id);
+  const renombre = await http.post(S.recepcion, `/api/v1/dentistas/clientes/${otraClinica.body.customer_id}`, {nombre: body.nombre, codigo: detOtra.codigo,
+    razon_social: null, direccion: detOtra.direccion, telefono: detOtra.telefono, email: detOtra.email, horario: detOtra.horario, canales: ['email'],
+    sede_id: null, zona: null, expected_revision: detOtra.revision});
+  assert.equal(renombre.status, 409, JSON.stringify(renombre.body));
+  assert.equal(renombre.body.code, 'NOMBRE_DUPLICADO', 'tampoco al editar');
 
   const db = (await owner.query(`SELECT cu.kind,cu.display_name,cu.active,cp.code,cp.status,cp.email,cp.preferred_channels,ps.visibility,ps.who_creates_orders,
       bc.name AS responsable,bc.is_billing,(SELECT count(*)::int FROM customer_contacts x WHERE x.laboratory_id=cu.laboratory_id AND x.customer_id=cu.id) AS contactos,
@@ -491,7 +504,7 @@ test('archivos de clientes y dentistas: subida, listado, descarga reautorizada y
   assert.deepEqual(aud.map(a => a.action), ['cliente_creado', 'archivo_subido', 'archivo_retirado']);
 });
 
-test('archivos: escaneos de hasta 60 MiB (decisión de David del 2026-10-05); uno más grande se rechaza', async () => {
+test('archivos: escaneos de hasta 70 MiB (decisión de David, 2026-10-22; antes 60 MiB); uno más grande se rechaza', async () => {
   const id = await crearClinica();
   const stl = bytes => {
     const content = Buffer.alloc(bytes, 0x20);
@@ -502,21 +515,21 @@ test('archivos: escaneos de hasta 60 MiB (decisión de David del 2026-10-05); un
     url: `/api/v1/archivos?${new URLSearchParams({entidad: 'cliente', id, nombre, visibilidad: 'interna'})}`, payload,
     headers: {'content-type': 'application/octet-stream', 'idempotency-key': randomUUID()}});
   const politica = (await http.get(S.admin, '/api/v1/configuracion/ajustes/archivos.politica')).body;
-  assert.deepEqual([politica.payload.limites_mib.stl, politica.payload.limites_mib.ply, politica.payload.limites_mib.dcm], [60, 60, 60]);
+  assert.deepEqual([politica.payload.limites_mib.stl, politica.payload.limites_mib.ply, politica.payload.limites_mib.dcm], [70, 70, 70]);
   const sobreTopeAnterior = await subir(stl(31 * 1048576), 'escaneo-31-mib.stl');
   assert.equal(sobreTopeAnterior.status, 201, `31 MiB se rechazaba con el tope anterior de 30 MiB: ${JSON.stringify(sobreTopeAnterior.body)}`);
-  const justo = await subir(stl(60 * 1048576), 'escaneo-60-mib.stl');
+  const justo = await subir(stl(70 * 1048576), 'escaneo-70-mib.stl');
   assert.equal(justo.status, 201, JSON.stringify(justo.body));
   // El parser corta el cuerpo antes de leer la política; el contrato sigue indicando el límite y la extensión.
-  const grande = await subir(stl(60 * 1048576 + 1), 'escaneo-60-mib-mas-uno.stl');
+  const grande = await subir(stl(70 * 1048576 + 1), 'escaneo-70-mib-mas-uno.stl');
   assert.deepEqual([grande.status, grande.body.code], [413, 'ARCHIVO_DEMASIADO_GRANDE']);
-  assert.match(grande.body.message, /60 MiB.*\.stl/);
+  assert.match(grande.body.message, /70 MiB.*\.stl/);
   // DICOM también comparte el tope técnico, aunque el parser lo rechace antes de examinar la firma.
-  const dicom = Buffer.alloc(61 * 1048576, 0x20);
+  const dicom = Buffer.alloc(71 * 1048576, 0x20);
   dicom.write('DICM', 128, 'ascii');
-  const grandeDicom = await subir(dicom, 'escaneo-61-mib.dcm');
+  const grandeDicom = await subir(dicom, 'escaneo-71-mib.dcm');
   assert.deepEqual([grandeDicom.status, grandeDicom.body.code], [413, 'ARCHIVO_DEMASIADO_GRANDE']);
-  assert.match(grandeDicom.body.message, /60 MiB.*\.dcm/);
+  assert.match(grandeDicom.body.message, /70 MiB.*\.dcm/);
 });
 
 test('archivos (049, REQ-23): el rechazo por tamaño viene de la política por tipo y respeta el límite menor que fije el laboratorio', async () => {
@@ -533,7 +546,7 @@ test('archivos (049, REQ-23): el rechazo por tamaño viene de la política por t
     headers: {'content-type': 'application/octet-stream', 'idempotency-key': randomUUID()}});
   const ruta = '/api/v1/configuracion/ajustes/archivos.politica';
   const cur = (await http.get(S.admin, ruta)).body;
-  // Límite por tipo: el PDF tiene 10 MiB en la semilla. 10 MiB + 1 cabe en el tope técnico (60 MiB): lo rechaza la política.
+  // Límite por tipo: el PDF tiene 10 MiB en la semilla. 10 MiB + 1 cabe en el tope técnico (70 MiB): lo rechaza la política.
   assert.equal(cur.payload.limites_mib.pdf, 10);
   let r = await subir(pdf(10 * MiB), 'informe-10-mib.pdf');
   assert.equal(r.status, 201, JSON.stringify(r.body));

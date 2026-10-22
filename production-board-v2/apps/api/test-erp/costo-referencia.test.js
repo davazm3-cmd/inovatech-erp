@@ -162,9 +162,9 @@ test('AUD-35: sin el permiso de costos no se fija (403, sin registrar la operaci
     const fila = cat.articulos.find(x => x.id === a.id);
     assert.ok(fila && !('reference_cost' in fila) && !('profile_revision' in fila), JSON.stringify(fila));
   }
-  // La bitácora: Dirección (auditoria.leer) y Administración (auditoria.leer y cuentas por pagar, que no abre la referencia: no es
-  // un precio de compra, AUD-40) leen quién, qué y cuándo, sin el monto; con «Pagos y costos», Dirección lo ve.
-  for (const who of [S.direccion, S.admin]) {
+  // La bitácora: Administración (auditoria.leer y cuentas por pagar, que no abre la referencia: no es un precio de compra,
+  // AUD-40) lee quién, qué y cuándo, sin el monto; Dirección trae «Pagos y costos» de fábrica (David, 2026-10-22) y lo ve.
+  for (const who of [S.admin]) {
     const entradas = await bitacora(who, a.id, 'costo_referencia_fijado');
     assert.equal(entradas.length, 3);
     for (const e of entradas) {
@@ -173,11 +173,8 @@ test('AUD-35: sin el permiso de costos no se fija (403, sin registrar la operaci
       assert.equal(e.actor_id, S.pyc.user);
     }
   }
-  await pagosYCostos(http, S.admin, ['direccion']);
-  try {
-    const entradas = await bitacora(S.direccion, a.id, 'costo_referencia_fijado');
-    assert.deepEqual(entradas.map(e => e.data.reference_cost).sort(), ['21.4', '21.4', null].sort());
-  } finally {await pagosYCostos(http, S.admin, ['direccion'], false);}
+  const entradas = await bitacora(S.direccion, a.id, 'costo_referencia_fijado');
+  assert.deepEqual(entradas.map(e => e.data.reference_cost).sort(), ['21.4', '21.4', null].sort());
 });
 
 test('AUD-35: un artículo sin perfil (revisión 0): «Pagos y costos» le fija la referencia, el perfil nace solo con ese dato y otra captura con la revisión 0 responde 409', async () => {

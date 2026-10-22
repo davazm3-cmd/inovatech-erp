@@ -3,6 +3,7 @@ import {z} from 'zod';
 import {uuid,parse,textoCaptura,motivoCaptura} from '../contracts.js';
 import {readRoute,commandRoute,receiptFrom,audit,fail,labToday,currentSettings} from '../comun.js';
 import {customerContext} from '../customer-access.js';
+import {verImportes} from '../order-access.js';
 import {CARGOS_SQL,dinero,estadoCobro} from '../dominio/crm.js';
 import {ApiError} from '../security.js';
 const ids=z.array(uuid).max(200).refine(a=>new Set(a).size===a.length);
@@ -35,9 +36,10 @@ export async function registrar({app,pool,config}){
  }));
  read('/api/v1/captura/cuenta',null,async(c,req,auth)=>{
   const {context,customer}=await customerContext(c,auth,req.headers['x-order-context']);
-  if(!customer||!['clinic_admin','independent_dentist'].includes(context.kind)||
-    !['orders.read','orders.economy.read'].every(p=>context.permissions.includes(p)))throw new ApiError(403,'NO_AUTORIZADO');
-  if(context.kind==='clinic_admin'){
+  // Decisión de David (2026-10-22, pendiente 1): la casilla «Mis dentistas ven los precios» (27c) abre también el estado de
+  // cuenta de la clínica a su personal y dentistas; sin ella solo lo ven la administración y el dentista independiente.
+  if(!customer||!verImportes(context)||!context.permissions.includes('orders.read'))throw new ApiError(403,'NO_AUTORIZADO');
+  if(context.kind!=='independent_dentist'){
    const policy=(await c.query('SELECT capture_confirmed_at,visibility FROM customer_portal_settings WHERE laboratory_id=$1 AND customer_id=$2',
     [config.labId,customer.id])).rows[0];
    if(!policy?.capture_confirmed_at||!policy.visibility?.includes('estado_cuenta'))throw new ApiError(403,'NO_AUTORIZADO');

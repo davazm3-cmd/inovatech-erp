@@ -11,6 +11,17 @@ Rama `feat/captura-respuestas-lab` desde dev 65b5089. Un sprint en curso a la ve
 | S3 Formato de Implantología | campos propios del formato (pilar, angulación, retención, guía de color, dimensión cervical, diseño digital, ruta, extras Zi y cerámica rosa, manchas, caracterización), migración 209 (la 202 es de Logística) | Si el modelo de detalles por tipo no cabe sin romper Fija, parar y presentar opciones |
 | S4 Administrador de la clínica | casilla en el portal: el administrador decide si el dentista ve precios (por defecto no) | Enmienda de SPEC (:511) registrada |
 | S5 Importación de clientes por Excel | plantilla e importación con filtro de seguridad (sin macros, solo .xlsx válido, tamaño y estructura) | Biblioteca validada con Context7 |
-| S6 Archivos de 100 MB | depende de sacar los archivos de la base (tanda de rendimiento); se planea, no se construye sin acuerdo | — |
+| S6 Archivos fuera de la base (David, 2026-10-22: máximo 70 MiB, en disco del servidor) | proveedor `disco` (carpeta del servidor / volumen) con la misma interfaz que S3; tope de 70 MiB en API, base (214), proxy, política y UI; lo ya guardado en `bytea` se sigue leyendo | La subida sigue en memoria con el límite; la transferencia en streaming queda como paso propio |
 
 Material que deja (HR-1 ampliada): usa `order_sent_items` existente; la sesión de Logística registra el regreso (migración 202).
+
+## Pendientes resueltos por David (2026-10-22)
+
+Texto literal: «Si hazlo tú. 1. Si 2. SI 3. si 4. Unifica 5. si 6 que se guarden fuera de la base y que sean máximo de 70»; en el 6 eligió «Disco del servidor». Rama `feat/captura-pendientes-20261022`.
+
+1. La casilla «Mis dentistas ven los precios» (27c) abre también el estado de cuenta de la clínica (`/captura/cuenta`) a su personal y dentistas, con la misma política de portal (`estado_cuenta`) que ya aplicaba a la administración.
+2. Dirección («todo») incluye los permisos de «Pagos y costos»: es el único rol de partida que los trae además de ese rol (excepción a DEC-5). Como así aprueba y paga nómina, no trae «Política de nómina» (AUD-23: quien aprueba o paga no apaga los cuatro ojos); de fábrica ese permiso queda solo en Administración (David, 2026-10-22).
+3. La importación de clientes se queda como está: solo clínicas, nombre repetido = error, sin condiciones comerciales, máximo 2000 filas.
+4. Alta individual de clínica, su edición y la importación usan una sola regla de repetidos (`clientesExistentes`): código y nombre (sin acentos ni mayúsculas) no se repiten; 409 `CODIGO_DUPLICADO` / `NOMBRE_DUPLICADO`.
+5. Los 57 conceptos del catálogo (Notion + LABDEN, sin precios) se cargan con `cargar-valores` (sección `conceptos`) como borradores apagados; no aparecen en captura hasta que el laboratorio complete unidad, arcadas y material y los encienda.
+6. Archivos: ver S6.

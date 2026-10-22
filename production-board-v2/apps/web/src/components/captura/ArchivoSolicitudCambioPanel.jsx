@@ -2,13 +2,13 @@ import {useState} from 'react';
 import {useCommand} from '@/lib/useApi';
 import {describeError} from '@/lib/api';
 
-const MAX_BYTES=60*1048576;
+const MAX_BYTES=70*1048576;
 export default function ArchivoSolicitudCambioPanel({orderId,contextId,request,reload,disabled=false}){
  const [file,setFile]=useState(null),[busy,setBusy]=useState(false),[error,setError]=useState(''),[uncertain,setUncertain]=useState(false);
  const {subirArchivo}=useCommand();
  const send=async()=>{
   if(!file||busy)return;
-  if(file.size>MAX_BYTES){setError('El archivo supera 60 MiB; consulte el límite menor configurado por el laboratorio.');return;}
+  if(file.size>MAX_BYTES){setError('El archivo supera 70 MiB; consulte el límite menor configurado por el laboratorio.');return;}
   setBusy(true);setError('');
   try{await subirArchivo({entidad:'orden',id:orderId,file,visibilidad:'compartida',solicitudCambio:request.id,headers:{'X-Order-Context':contextId}});setUncertain(false);setFile(null);await reload();}
   catch(e){setUncertain(Boolean(e.incierto));setError(describeError(e));}

@@ -3,7 +3,7 @@ import {z} from 'zod';
 import {ApiError, authFor, csrf} from '../security.js';
 import {parse} from '../contracts.js';
 import {readOnly, requireAny, receiptFrom, commandRoute, fail, audit, requireSettings} from '../comun.js';
-import {ESTADOS, CANALES, texto, correo, telefono, codigo, zona, contacto, foldText, sql} from '../dominio/crm.js';
+import {ESTADOS, CANALES, texto, correo, telefono, codigo, zona, contacto, foldText, sql, clientesExistentes} from '../dominio/crm.js';
 import {leerLibroSeguro, construirPlantilla, RechazoArchivo, LIMITES} from '../dominio/xlsx-seguro.js';
 
 // Importación de clientes (clínicas) desde Excel. Respuesta 25 del cuestionario de Captura (David, 2026-10-22): los clientes
@@ -102,8 +102,7 @@ export async function registrar({app, pool, config}) {
     const val = (f, k) => (idx[k] < 0 ? '' : String(f[idx[k]] ?? '').trim());
     const cfg = (await requireSettings(c, config, 'clientes.transiciones')).payload;
     const zonas = new Set((await c.query("SELECT code FROM tech_catalog_items WHERE laboratory_id=$1 AND catalog_key='zonas' AND active", [lab])).rows.map(r => r.code));
-    const codigos = new Set((await c.query('SELECT code FROM customer_profiles WHERE laboratory_id=$1 AND code IS NOT NULL', [lab])).rows.map(r => r.code));
-    const nombres = new Set((await c.query('SELECT display_name FROM customers WHERE laboratory_id=$1', [lab])).rows.map(r => foldText(r.display_name)));
+    const {codigoRepetido, nombreRepetido} = await clientesExistentes(c, lab);
     const vistosCodigo = new Set(), vistosNombre = new Set();
     const lineas = datos.map(({n, f}) => {
       const l = {line: n, nombre: val(f, 'nombre'), estado: val(f, 'estado'), codigo: val(f, 'codigo'), errors: [], warnings: []};
@@ -120,12 +119,12 @@ export async function registrar({app, pool, config}) {
         if (!cfg.estados_iniciales.includes(r.data.estado)) l.errors.push(`Estado inicial «${r.data.estado}» no admitido por la configuración de Clientes.`);
         if (r.data.zona && !zonas.has(r.data.zona)) l.errors.push(`La zona «${r.data.zona}» no existe o está inactiva en el catálogo de zonas.`);
         if (r.data.codigo) {
-          if (codigos.has(r.data.codigo)) l.errors.push(`El código «${r.data.codigo}» ya existe.`);
+          if (codigoRepetido(r.data.codigo)) l.errors.push(`El código «${r.data.codigo}» ya existe.`);
           else if (vistosCodigo.has(r.data.codigo)) l.errors.push(`El código «${r.data.codigo}» se repite en el archivo.`);
           vistosCodigo.add(r.data.codigo);
         }
         const nf = foldText(r.data.nombre);
-        if (nombres.has(nf)) l.errors.push(`Ya existe un cliente con el nombre «${r.data.nombre}».`);
+        if (nombreRepetido(r.data.nombre)) l.errors.push(`Ya existe un cliente con el nombre «${r.data.nombre}».`);
         else if (vistosNombre.has(nf)) l.errors.push(`El nombre «${r.data.nombre}» se repite en el archivo.`);
         vistosNombre.add(nf);
       }

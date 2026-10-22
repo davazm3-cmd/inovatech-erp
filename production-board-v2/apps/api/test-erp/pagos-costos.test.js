@@ -32,11 +32,13 @@ test('de fábrica: «Pagos y costos» tiene sus permisos y, entre las cuentas se
   assert.ok(rol, 'el rol de fábrica existe');
   const permisos = (await owner.query('SELECT permission FROM role_permissions WHERE laboratory_id=$1 AND role_id=$2 ORDER BY permission', [lab, rol])).rows;
   assert.deepEqual(permisos.map(r => r.permission), [...PAGOS_Y_COSTOS].sort());
-  // Ningún otro rol sembrado los incluye; tampoco Administración, que recibe todos los demás permisos.
+  // Ningún otro rol sembrado los incluye, salvo Dirección (David, 2026-10-22: «todo» incluye Pagos y costos); tampoco
+  // Administración, que recibe todos los demás permisos.
   const etiquetas = Object.values(ROLES).map(r => r.label).filter(l => l !== 'Pagos y costos');
   const otros = (await owner.query(`SELECT r.label,rp.permission FROM role_permissions rp JOIN roles r ON (r.laboratory_id,r.id)=(rp.laboratory_id,rp.role_id)
     WHERE rp.laboratory_id=$1 AND r.label=ANY($2::text[]) AND rp.permission=ANY($3::text[])`, [lab, etiquetas, PAGOS_Y_COSTOS])).rows;
-  assert.deepEqual(otros, []);
+  assert.deepEqual(otros.filter(r => r.label !== ROLES.direccion.label), []);
+  assert.deepEqual(otros.filter(r => r.label === ROLES.direccion.label).map(r => r.permission).sort(), [...PAGOS_Y_COSTOS].sort());
   for (const who of SEMBRADOS) assert.deepEqual(await pagosDe(S[who]), who === 'recepcion' ? PAGOS_Y_COSTOS : [], who);
   // Configuración → Usuarios, filtrado por el rol, muestra a quién se le asignó; el rol se puede asignar (no es protegido).
   const con = (await http.get(S.admin, `/api/v1/configuracion/usuarios?rol=${rol}&limit=200`)).body.items.map(u => u.id);

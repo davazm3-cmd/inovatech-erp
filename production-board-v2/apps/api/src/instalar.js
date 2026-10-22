@@ -5,7 +5,7 @@ import {fileURLToPath} from 'node:url';
 import {resolve} from 'node:path';
 import {cargarConfig, ownerDb} from './config.js';
 import {assertAdminTarget, readMigrations, checkDatabaseIdentity, checkRuntimePrivilegeBoundary} from './database-identity.js';
-import {ROLES, permisosAdministracion} from './roles-propuestos.js';
+import {ROLES, permisosAdministracion, permisosDeRol} from './roles-propuestos.js';
 import {crearReglasDeFabrica} from './avisos-catalogo.js';
 import {asegurarUsuarioSistema} from './usuario-sistema.js';
 
@@ -49,7 +49,7 @@ export async function instalar(config, {adminNombre, adminSubject, adminCorreo =
       roles[key] = randomUUID();
       const label = key === 'administracion' ? rol.label : `${rol.label} · propuesta`;
       await c.query('INSERT INTO roles(laboratory_id,id,label) VALUES($1,$2,$3)', [lab, roles[key], label]);
-      for (const p of rol.permisos ?? todos) {
+      for (const p of permisosDeRol(rol, todos)) {
         await c.query("INSERT INTO role_permissions(id,laboratory_id,role_id,permission,scope,dentist_id) VALUES($1,$2,$3,$4,'laboratorio',NULL)",
           [randomUUID(), lab, roles[key], p]);
       }
