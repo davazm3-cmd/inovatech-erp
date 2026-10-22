@@ -2,6 +2,8 @@ import {ApiError} from './security.js';
 import {requireSettings,labScope} from './comun.js';
 import {validarPoliticaActor,dentroAlcancePersonal,rechazoCaptura} from './dominio/captura-actores.js';
 import {resolveOrderContext,authorizeCapture,authorizeCaptureReferences,authorizeOrder} from './order-access.js';
+// V-317: el portal de los dentistas independientes está apagado.
+export const TEXTO_V317='Este laboratorio no ofrece el portal a sus dentistas independientes: el laboratorio captura sus pedidos.';
 
 // Authority is fetched afresh on each request, never from browser role attributes.
 export async function customerContext(db,auth,id,{lock=false}={}) {
@@ -21,9 +23,6 @@ export async function customerContext(db,auth,id,{lock=false}={}) {
  if(row.kind==='independent_dentist' && customer?.kind!=='independent_dentist'
   || ['clinic_dentist','clinic_admin','clinic_staff'].includes(row.kind) && customer?.kind!=='clinic') throw new ApiError(403,'NO_AUTORIZADO');
  const permissions=(await db.query(`SELECT permission FROM order_context_grants WHERE laboratory_id=$1 AND context_id=$2 ${lock?'FOR SHARE':''}`,[auth.laboratory_id,id])).rows.map(r=>r.permission);
- if(row.kind==='clinic_admin'||row.kind==='independent_dentist') {
-  if(permissions.includes('orders.economy.read')&&auth.portal_economia_bloqueada)throw new ApiError(403,'SEGUNDO_FACTOR_REQUERIDO');
- }
  const orders=(await db.query(`SELECT order_id FROM order_context_orders WHERE laboratory_id=$1 AND context_id=$2 ${lock?'FOR SHARE':''}`,[auth.laboratory_id,id])).rows.map(r=>r.order_id);
  const allowed_dentist_ids=row.kind==='clinic_staff'?(await db.query('SELECT dentist_id FROM order_context_dentist_scope WHERE laboratory_id=$1 AND context_id=$2',[auth.laboratory_id,id])).rows.map(r=>r.dentist_id):[];
  const allowed_branch_ids=row.kind==='clinic_staff'?(await db.query('SELECT branch_id FROM order_context_branch_scope WHERE laboratory_id=$1 AND context_id=$2',[auth.laboratory_id,id])).rows.map(r=>r.branch_id):[];
@@ -128,7 +127,7 @@ export async function autorizarActorCaptura(db,config,auth,{context_id,customer_
  if(n!==1)rechazoCaptura(409,'VINCULO_MULTIPLE','El dentista tiene más de un cliente activo; el laboratorio debe dejar uno solo.');
  if(customer.kind==='independent_dentist'&&ctx.kind==='independent_dentist'){
   const independientes=(await requireSettings(db,config,'clientes.independientes')).payload;
-  if(!independientes.portal_independientes)rechazoCaptura(422,'OPCION_NO_DISPONIBLE','Este laboratorio no ofrece el portal a sus dentistas independientes: el laboratorio captura sus pedidos.');
+  if(!independientes.portal_independientes)rechazoCaptura(422,'OPCION_NO_DISPONIBLE',TEXTO_V317);
  }
  let policy=null,branch=null;
  if(customer.kind==='clinic') {

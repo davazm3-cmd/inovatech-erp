@@ -102,7 +102,16 @@ test('CA-104: descuento y ajuste quedan con quién y cuándo en bitácora inmuta
  const sinEconomia=await leer(await sesion('logistica'),f,(await contextoSinEconomia(f)),'/cotizacion');assert.equal(sinEconomia.status,403,JSON.stringify(sinEconomia.body));assert.doesNotMatch(JSON.stringify(sinEconomia.body),/Descuento SINTÉTICO|line_discount/);
  const tecnico=await http.post(tech,path,descuento(f));assert.equal(tecnico.status,403,JSON.stringify(tecnico.body));
  const historia=await leer(admin,f,f.context,'/historia');assert.equal(historia.status,200,JSON.stringify(historia.body));
- assert.ok(historia.body.items.every(e=>e.type!=='comercial_modificado'),'hoy la historia no trae el descuento (ver brecha B-1 del informe)');
+ // Decisiones 19 y 45 (David, 2026-10-21): descuento, ajuste y cotización guardada salen de la bitácora en «Historia» para quien ve importes.
+ const comerciales=historia.body.items.filter(e=>e.type==='comercial_modificado');
+ assert.equal(comerciales.length,2,'la historia trae el descuento y el ajuste');
+ assert.ok(comerciales.some(e=>/Descuento aplicado · 10 %.*Descuento SINTÉTICO S40/.test(e.detail)),JSON.stringify(comerciales));
+ assert.ok(comerciales.some(e=>/Ajuste aplicado · \+50.*Ajuste SINTÉTICO S40/.test(e.detail)),JSON.stringify(comerciales));
+ assert.ok(comerciales.every(e=>e.actor_id===USERS.admin&&e.audience==='clinica_importes'&&e.at));
+ const guardadas=historia.body.items.filter(e=>e.type==='cotizacion_guardada');
+ assert.equal(guardadas.length,1);assert.match(guardadas[0].detail,/Cotización SINTÉTICA S40/);
+ assert.equal((await owner.query("SELECT count(*)::int n FROM order_events WHERE laboratory_id=$1 AND order_id=$2 AND type='cotizacion_guardada'",[f.lab,f.order])).rows[0].n,0,'cotizacion_guardada no se escribe como evento');
+ // La clínica sin importes no los ve: se comprueba en captura-s38-historia-visible (esta orden no tiene política de portal).
 });
 
 let ctx,staffCtx,customer,dentist,item,list,prefix='Paciente SINTÉTICO233 ';

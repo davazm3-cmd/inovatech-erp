@@ -27,7 +27,7 @@ async function create({count=2,price='100.00',routing=true}={}){
 }
 const date7=async()=>(await owner.query("SELECT((clock_timestamp()AT TIME ZONE $1)::date+7)::text AS date",[config.laboratoryTimezone])).rows[0].date;
 async function body(f,extra={}){const state=await dto(f.id),date=await date7();return{context_id:context,expected_revision:state.admin_revision,expected_order_revision:state.revision,quote_revision:f.quoteRevision,priority:'normal',site_id:null,observations:null,
- commitments:state.works.map(w=>({work_id:w.work_id,committed_due_date:date,requested_due_date_response:null,reason_code:'otro',reason:'Fecha manual SINTÉTICA sin recepción'})),...extra};}
+ commitments:state.works.map(w=>({work_id:w.work_id,committed_due_date:date,requested_due_date_response:null,reason_code:'otro',reason:'Fecha manual SINTÉTICA sin recepción'})),...(extra.pasar_a_produccion?{work_ids:state.works.map(w=>w.work_id)}:{}),...extra};}
 const conteos=async id=>(await owner.query(`SELECT (SELECT count(*)::int FROM order_reviews WHERE laboratory_id=$1 AND order_id=$2)AS reviews,(SELECT count(*)::int FROM production_units WHERE laboratory_id=$1 AND order_id=$2)AS units,(SELECT count(*)::int FROM charges WHERE laboratory_id=$1 AND order_id=$2)AS charges,(SELECT count(*)::int FROM business_events WHERE laboratory_id=$1 AND order_id=$2 AND type='orden_enviada')AS events`,[config.labId,id])).rows[0];
 // S36-T3 (CA-164, 168, 169, 170, 171, 176, 177). Reutiliza el montaje de s34. Cobertura ya existente: portal 403 y atomicidad en
 // captura-s34-aceptar-producir.test.js; YA_APROBADA/REVISION_CAMBIO/TRABAJO_AJENO en captura-revision-dos-trabajos.test.js:105-167;

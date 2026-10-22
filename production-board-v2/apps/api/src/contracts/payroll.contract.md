@@ -60,7 +60,6 @@ El código cita esta sección como «payroll.contract.md §3» (`src/ajustes/des
 | Registrar y reversar pagos | `POST …/periodos/:id/pagos`, `…/pagos/:pagoId/reverso` | `nomina.pagar` |
 
 - **Montos.** Solo los ve `destajo.leer` (DEC-5, rol «Pagos y costos»). Quien solo registra (`destajo.registrar`, Coordinación) ve unidades, visitas y participaciones sin montos ni tarifas.
-- **Segundo factor.** `nomina.leer`, `nomina.aprobar`, `nomina.pagar` y `destajo.leer` están en `PERMISOS_SEGUNDO_FACTOR` (`src/security.js`): si la política de segundo factor lo exige, una sesión sin él no los ejerce.
 - **Rol de partida.** «Pagos y costos» trae `destajo.leer`, `nomina.leer`, `nomina.aprobar`, `nomina.pagar` e `inventario.costos` (`PAGOS_Y_COSTOS`, `src/roles-propuestos.js`).
 
 ## 5. Política de cuatro ojos (ámbito `nomina.politica`)

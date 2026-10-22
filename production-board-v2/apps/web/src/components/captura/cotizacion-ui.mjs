@@ -50,19 +50,20 @@ export function origenLineaCaptura(l){
 export function cantidadPrecioCaptura(l){
  if(l?.charge_unit==='incluido'||l?.price_status==='incluido')return '';
  const q=numeroCaptura(l?.quantity);
- if(l?.price_status==='sin_precio'||l?.unit_price==null)return q;
+ if(l?.price_status==='sin_precio'||l?.price_status==='sin_cargo'||l?.unit_price==null)return q;
  // R-80, decisión de David (2026-10-21, D-CAP-32): la fórmula de la línea es «cantidad × precio unitario = importe».
  const importe=l.gross_amount??l.line_amount;
  return importe==null?`${q} \u00d7 ${dineroCaptura(l.unit_price)}`:`${q} \u00d7 ${dineroCaptura(l.unit_price)} = ${dineroCaptura(importe)}`;
 }
-// Importe de la línea: «Sin precio», «$0.00 · sin cargo», «Incluido en {concepto}» o el importe bruto del servidor.
+// Importe de la línea: «Sin precio», «Sin cargo», «Incluido en {concepto}» o el importe bruto del servidor.
 export function importeLineaCaptura(l,incluidoEn=null){
  if(l?.price_status==='sin_precio')return 'Sin precio';
- if(l?.price_status==='sin_cargo')return `${dineroCaptura('0.00')} · sin cargo`;
+ // Punto 20 (decisión de David, 2026-10-21): «Sin cargo» va sin importe.
+ if(l?.price_status==='sin_cargo')return 'Sin cargo';
  if(l?.price_status==='incluido')return incluidoEn?`Incluido en ${incluidoEn}`:'Incluido';
  return dineroCaptura(l?.gross_amount??l?.line_amount);
 }
-export const netoLineaCaptura=l=>l?.price_status==='sin_precio'?'Sin precio':l?.price_status==='sin_cargo'?`${dineroCaptura('0.00')} · sin cargo`:l?.price_status==='incluido'?'':dineroCaptura(l?.line_amount);
+export const netoLineaCaptura=l=>l?.price_status==='sin_precio'?'Sin precio':l?.price_status==='sin_cargo'?'Sin cargo':l?.price_status==='incluido'?'':dineroCaptura(l?.line_amount);
 // Anotaciones de lo incluido: «{nombre}: incluido en {concepto}», con el concepto de la misma línea de trabajo.
 export function incluidosCaptura(work,lines){
  return (work?.included_annotations??[]).map(a=>{
@@ -96,6 +97,13 @@ export function comparacionCotizacionCaptura(initial,current){
  for(const[k,a]of antes)if(!vistas.has(k))filas.push({clave:k,nombre:nombreLineaCaptura(a),version:a.catalog_item_version??null,inicial:netoLineaCaptura(a),actual:null,estado:'quitada'});
  return {filas,totalInicial:pedidoSinCotizarCaptura(initial)?'Sin cotizar':dineroCaptura(initial.quote?.total),totalActual:pedidoSinCotizarCaptura(current)?'Sin cotizar':dineroCaptura(current.quote?.total)};
 }
+// Punto 21 (decisión de David, 2026-10-21): columna «Trabajo» del desglose; el número sale del orden de los trabajos de la orden.
+export function trabajoDeLineaCaptura(l,works=[]){
+ const i=(works??[]).findIndex(w=>(w.id??w.work_id)===l?.work_id);
+ if(i<0)return '—';
+ const nombre=works[i].display_name??works[i].description;
+ return nombre?`Trabajo ${i+1}: ${nombre}`:`Trabajo ${i+1}`;
+}
 export const textoVersionConceptoCaptura=l=>l?.catalog_item_version==null||l.catalog_item_version===''?'':`versión ${l.catalog_item_version}`;
 const ESTADOS_COMPARACION={nueva:'línea nueva',quitada:'línea quitada',cambio:'cambió',igual:''};
 export const textoEstadoComparacionCaptura=estado=>ESTADOS_COMPARACION[estado]??'';
@@ -114,3 +122,13 @@ export function etiquetaRepeticionCaptura(r){
 }
 // Monto del trato en la línea (importe − neto): «−$1,100.00»; en cero, «$0.00». Importe del servidor.
 export const montoRepeticionLineaCaptura=l=>l?.repetition_adjustment_amount==null?'—':/^-?0(\.0+)?$/.test(String(l.repetition_adjustment_amount))?dineroCaptura('0.00'):`\u2212${dineroCaptura(String(l.repetition_adjustment_amount).replace(/^-/,''))}`;
+
+// Punto 37 (decisión de David, 2026-10-21): la pantalla ofrece solo las acciones de order.allowed_actions (lista cerrada del servidor).
+// La lista no autoriza: cada comando se vuelve a autorizar en el servidor. Sin lista (respuesta anterior a la lectura completa) no se oculta nada.
+export const accionPermitidaCaptura=(order,...nombres)=>!Array.isArray(order?.allowed_actions)||nombres.some(n=>order.allowed_actions.includes(n));
+// Punto 42 (decisión de David, 2026-10-21): referencia a la original junto al folio. Con enlace solo si el servidor dice que se puede abrir.
+export function referenciaRepeticionEncabezadoCaptura(origin){
+ if(!origin)return null;
+ if(origin.can_open===true&&origin.original_order_id)return{texto:`Repetición de ${origin.original_folio?`#${origin.original_folio}`:'la orden original'}`,orderId:origin.original_order_id};
+ return{texto:'Repetición de la orden original',orderId:null};
+}

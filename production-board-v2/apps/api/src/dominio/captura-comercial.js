@@ -1,9 +1,11 @@
 import {ApiError} from '../security.js';
 import {labScope,audit,guarded} from '../comun.js';
-import {autorizarCotizacionCaptura,construirEntradaCotizacionCaptura} from './captura-cotizacion-registro.js';
+import {autorizarCotizacionCaptura,construirEntradaCotizacionCaptura,guardarCotizacionCaptura} from './captura-cotizacion-registro.js';
 import {cotizarCaptura} from './captura-cotizacion.js';
 import {avisarCambioCaptura} from './captura-avisos-cambio.js';
-import {textoDescuentoDoble,textoDescuentoSinMotivo,textoMotivoFueraDeLista,textoOtroSinTexto,textoUrgenciaNoMarcada} from '../../../../shared/captura-textos-cotizacion.mjs';
+import {textoAjusteSinMotivo,textoDescuentoDoble,textoDescuentoSinMotivo,textoMotivoFueraDeLista,textoOtroSinTexto,textoUrgenciaNoMarcada} from '../../../../shared/captura-textos-cotizacion.mjs';
+// Punto 28 (decisión de David, 2026-10-21): los montos aceptan hasta 2 decimales y se guardan con 2.
+const dosDecimales=v=>{if(v==null)return v;const [e,d='']=String(v).split('.');return `${e}.${d.padEnd(2,'0')}`;};
 const fail=(code,status=422,message=code)=>{throw new ApiError(status,code,message);};
 export function permisosComerciales(auth){
  if(!labScope(auth,'ordenes.revisar')||!(labScope(auth,'ordenes.economia')||labScope(auth,'finanzas.leer')))fail('NO_AUTORIZADO',403);
@@ -36,12 +38,13 @@ export async function guardarComercial(c,config,{auth,key,orderId,contextId,body
   const motif=(await c.query("SELECT code,label FROM capture_system_reasons WHERE kind='descuento' AND code=$1",[body.reason_code])).rows[0];
   if(!motif)fail('MOTIVO_FUERA_DE_LISTA',422,textoMotivoFueraDeLista());
   if(motif.code==='otro'&&!text)fail('MOTIVO_REQUERIDO',422,textoOtroSinTexto());
-  discount={pct:body.pct,monto:body.amount,motivo_codigo:motif.code,motivo_etiqueta:motif.label,motivo:text,
+  discount={pct:body.pct,monto:dosDecimales(body.amount),motivo_codigo:motif.code,motivo_etiqueta:motif.label,motivo:text,
    actor_id:auth.user_id,registrado_en:new Date().toISOString()};
  }else if(body.action==='retirar_descuento')discount=null;
  else if(body.action==='ajuste'){
-  if(!body.reason?.trim())fail('MOTIVO_REQUERIDO');
-  adjustments=[{monto:body.amount,signo:body.sign==='+'?'mas':'menos',motivo:body.reason,actor_id:auth.user_id,registrado_en:new Date().toISOString()}];
+  if(!body.reason?.trim())fail('MOTIVO_REQUERIDO',422,textoAjusteSinMotivo());
+  const monto=dosDecimales(body.amount);
+  adjustments=[{monto,signo:body.sign==='+'?'mas':'menos',motivo:body.reason,actor_id:auth.user_id,registrado_en:new Date().toISOString()}];
  }else if(body.action==='retirar_ajuste')adjustments=[];
  else fail('DATOS_INVALIDOS');
  const identity={id:entry.id,concepto_id:entry.concepto_id,material_id:entry.material_id??null,celda_id:entry.celda_id??null};
@@ -68,6 +71,8 @@ export async function guardarUrgencia(c,config,{auth,key,orderId,contextId,body}
  await audit(c,config,{actor:auth.user_id,operation:key,module:'ordenes',entity:'trabajo',entityId:body.work_id,action:'urgencia_porcentaje_modificado',data:{order_id:orderId,pct:body.pct,reason:body.reason,revision:result.rows[0].revision,antes,despues}});
  await c.query(`INSERT INTO order_events(laboratory_id,id,order_id,actor_id,type,title,detail,data) VALUES($1,gen_random_uuid(),$2,$3,'urgencia_fijada','Porcentaje de urgencia fijado',$4,$5)`,
   [config.labId,orderId,auth.user_id,body.reason,JSON.stringify({work_id:body.work_id,antes,despues})]);
+ // Decisión de David (2026-10-21), punto 22: fijar el % de urgencia guarda una cotización nueva (misma transacción y misma operación).
+ await guardarCotizacionCaptura(c,config,{orderId,auth,key,contextId,kind:'guardada',reason:body.reason});
  // R-130: avisa a quien ve importes en la clínica, con el total real guardado (una orden sin enviar no llega aquí: 404).
  await avisarCambioCaptura(c,config,{auth,key,orderId,urgencia:{n:idx+1,antes:antes.pct,despues:despues.pct}});
  return {operation_id:key,revision:result.rows[0].revision};

@@ -4,7 +4,7 @@ const computed=['cell_extension','cell_from_pieces','deduced_arch','deduced_exte
 const clear=line=>{for(const field of computed)line[field]=null;};
 const key=(id,version)=>`${id}/${version}`;
 // Pure, no prices, material defaults, gancho inclusion, mutation of caller or inference from names.
-export function deducirCapturaRemovible(captura,catalogo,{avisoUnilateral=false}={}){
+export function deducirCapturaRemovible(captura,catalogo,{avisoUnilateral=false,conectores=null}={}){
  const normalized=structuredClone(captura),errors=[],warnings=[],suggestions=[];
  for(const[wi,work]of normalized.works.entries()){
   const main=catalogo.get(key(work.catalog_item_id,work.catalog_item_version));
@@ -36,6 +36,15 @@ export function deducirCapturaRemovible(captura,catalogo,{avisoUnilateral=false}
   }
   // V-162 (R-79): solo si el laboratorio activó el aviso clínico; sin valor de fábrica. No aplica a total ni sobredentadura.
   if(avisoUnilateral===true&&geometry.arch&&geometry.extension==='unilateral'&&!['total','sobredentadura'].includes(main.removable_clinical_mode))warnings.push({id:'V-162',mensaje:'Prótesis unilateral: hay riesgo de que el paciente la trague o la aspire. Considere el diseño bilateral.',trabajo:wi+1});
+  // Conector mayor (decisión 10 de David, 2026-10-21; R-79): lo da de alta el laboratorio y cada uno declara su arcada.
+  // `conectores` es un Map id → {arch,name}; ausente, no se valida nada (los datos no se inventan).
+  if(conectores)for(const line of work.lines){if(line.major_connector_id==null)continue;
+   const conector=conectores.get(line.major_connector_id);
+   if(!conector){errors.push({codigo:'CONECTOR_INEXISTENTE',mensaje:'El conector mayor elegido no existe en el catálogo del laboratorio.',trabajo:wi+1,linea:line.line_no});continue;}
+   if(geometry.arch&&geometry.extension==='unilateral')warnings.push({id:'V-160',mensaje:'La prótesis lleva conector mayor y resultó unilateral. ¿Quiere marcar «diseño bilateral»?',trabajo:wi+1,linea:line.line_no});
+   const arcadaProtesis=geometry.arch??(['superior','inferior'].includes(line.arch)?line.arch:null);
+   if(arcadaProtesis&&conector.arch!==arcadaProtesis)warnings.push({id:'V-358',mensaje:`El conector «${conector.name}» es de la arcada ${conector.arch} y esta prótesis es ${arcadaProtesis}. Revise.`,trabajo:wi+1,linea:line.line_no});
+  }
   for(const n of replacing){if(n%10===8)warnings.push({id:'V-159',mensaje:`El tercer molar ${n} cuenta como pieza para el tamaño de la prótesis.`,trabajo:wi+1});if(clasps.has(n))warnings.push({id:'V-161',mensaje:`El diente ${n} está marcado para reponer y también lleva gancho. Revise.`,trabajo:wi+1});}
   const quadrants=geometry.arch==='superior'?[1,2]:geometry.arch==='inferior'?[3,4]:[];
   // Adult positions1..7 or corresponding temporal positions when present are not assumed interchangeable.
@@ -51,9 +60,12 @@ export async function leerAvisoUnilateral(c,config){
  return row?.payload?.mostrar_aviso_unilateral===true;
 }
 export async function normalizarDeduccionesCaptura(c,config,captura,catalogo,{avisoUnilateral}={}){
+ // Conectores mayores elegidos en las líneas: se leen del catálogo del laboratorio (nunca del navegador).
+ const ids=[...new Set(captura.works.flatMap(w=>w.lines).map(l=>l.major_connector_id).filter(id=>typeof id==='string'))];
+ const conectores=new Map(ids.length?(await c.query('SELECT id,arch,name FROM removable_major_connectors WHERE laboratory_id=$1 AND id=ANY($2::uuid[])',[config.labId,ids])).rows.map(r=>[r.id,{arch:r.arch,name:r.name}]):[]);
  const keys=[...catalogo].filter(([,meta])=>meta.category==='removible'&&meta.charge_unit==='celda').map(([id])=>id);
  if(keys.length){const rows=(await c.query(`SELECT item_id,version::text,extension,from_pieces,to_pieces,active FROM removable_size_cells WHERE laboratory_id=$1 AND(item_id::text||'/'||version::text)=ANY($2::text[])ORDER BY item_id,version,extension,from_pieces`,[config.labId,keys])).rows;
   for(const k of keys)catalogo.get(k).cells=rows.filter(row=>key(row.item_id,row.version)===k);
  }
- return deducirCapturaRemovible(captura,catalogo,{avisoUnilateral:avisoUnilateral===true});
+ return deducirCapturaRemovible(captura,catalogo,{avisoUnilateral:avisoUnilateral===true,conectores});
 }

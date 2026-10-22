@@ -50,7 +50,9 @@ test('CA-108 por API: trabajo de 1,500 con urgencia fijada al 20 % guarda por tr
  const f=await crear({prices:['1500.00'],urgent:[true],quote:false});OK(await urgencia(f,'20'));const r=OK(await cotizar(f),201);
  assert.equal(r.total,'1800.00');const [w]=await qw(f.id,f.quoteRevision);
  assert.deepEqual([w.subtotal,w.upct,w.ubase,w.uamount,w.total],['1500.00','20.00','1500.00','300.00','1800.00']);assert.equal(w.urgency_set_by,USERS.admin,'queda quién fijó el %');
- assert.equal((await owner.query("SELECT count(*)::int n FROM order_quote_works WHERE laboratory_id=$1 AND order_id=$2 AND urgency_set_at IS NOT NULL",[config.labId,f.id])).rows[0].n,1);
+ // Decisión 21 (David, 2026-10-21): fijar el % guarda su propia cotización; cada cotización lleva un solo renglón con urgencia.
+ assert.equal((await owner.query("SELECT count(*)::int n FROM order_quote_works WHERE laboratory_id=$1 AND order_id=$2 AND quote_revision=$3 AND urgency_set_at IS NOT NULL",[config.labId,f.id,f.quoteRevision])).rows[0].n,1);
+ assert.equal((await owner.query("SELECT count(DISTINCT quote_revision)::int n FROM order_quote_works WHERE laboratory_id=$1 AND order_id=$2 AND urgency_set_at IS NOT NULL",[config.labId,f.id])).rows[0].n,2,'la del % y la de cotizar');
 });
 test('CA-108 CASO-007: descuento de 10 % y urgencia de 30 % dan base 900, recargo 270 y total 1,170 (recargo sobre la base posterior a los descuentos)',async()=>{
  const f=await crear({prices:['1000.00'],urgent:[true],quote:false});OK(await descuento(f,'10'));OK(await urgencia(f,'30'));const r=OK(await cotizar(f),201);

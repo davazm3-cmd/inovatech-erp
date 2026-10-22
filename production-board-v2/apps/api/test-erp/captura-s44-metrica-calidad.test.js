@@ -97,6 +97,12 @@ test('CA-205: una repetición y un retrabajo cuentan cada uno en su contador y l
  assert.equal(motivo.total,(previo?.total??0)+1);
  assert.equal(motivo.reason_label,(await owner.query("SELECT reason_label FROM order_repetitions WHERE laboratory_id=$1 AND order_id=$2",[config.labId,r.body.order_id])).rows[0].reason_label,'rótulo tal como se guardó');
  assert.equal(trasRepeticion.repeticiones.total,trasRepeticion.repeticiones.porMotivo.reduce((a,m)=>a+m.total,0));
+ // Decisión 43: por mes y por motivo; el trato de cobro (aquí «descuento») no pesa: cada repetición cuenta 1.
+ const mes=(await owner.query("SELECT to_char(date_trunc('month',at AT TIME ZONE $2),'YYYY-MM') AS mes FROM order_repetitions WHERE laboratory_id=$1 AND order_id=$3",[config.labId,config.laboratoryTimezone,r.body.order_id])).rows[0].mes;
+ const filaMes=trasRepeticion.repeticiones.porMes.find(m=>m.mes===mes),filaPrevia=antes.repeticiones.porMes.find(m=>m.mes===mes);
+ assert.equal(filaMes.total,(filaPrevia?.total??0)+1);assert.equal(filaMes.total,filaMes.porMotivo.reduce((a,m)=>a+m.total,0));
+ assert.equal(filaMes.porMotivo.find(m=>m.reason_code===REASONS.descuento).total,((filaPrevia?.porMotivo.find(m=>m.reason_code===REASONS.descuento))?.total??0)+1,'el descuento no pondera el conteo');
+ assert.equal(trasRepeticion.repeticiones.total,trasRepeticion.repeticiones.porMes.reduce((a,m)=>a+m.total,0));
  const g=await create({count:1});await accept(g);const request=await incorporation(g),inc=await post(request.path,request.body);assert.equal(inc.status,200,JSON.stringify(inc.body));
  const technician=await sesion('tecnico'),quality=await sesion('calidad');
  const unit=async()=>(await owner.query("SELECT id,revision::text FROM production_units WHERE laboratory_id=$1 AND order_id=$2 AND status<>'entregada' ORDER BY id LIMIT 1",[config.labId,g.id])).rows[0];

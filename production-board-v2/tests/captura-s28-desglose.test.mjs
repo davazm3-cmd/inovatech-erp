@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import React from 'react';
 import {renderToStaticMarkup} from 'react-dom/server';
 import {createServer} from 'vite';
-import {origenLineaCaptura,unidadCobroCaptura,cantidadPrecioCaptura,importeLineaCaptura,textoUrgenciaCaptura,textoFaltanPreciosCaptura,avisosDescuentoRetiradoCaptura,nombreLineaCaptura,dientesLineaCaptura} from '../apps/web/src/components/captura/cotizacion-ui.mjs';
+import {origenLineaCaptura,unidadCobroCaptura,cantidadPrecioCaptura,importeLineaCaptura,netoLineaCaptura,dineroCaptura,trabajoDeLineaCaptura,textoUrgenciaCaptura,textoFaltanPreciosCaptura,avisosDescuentoRetiradoCaptura,nombreLineaCaptura,dientesLineaCaptura} from '../apps/web/src/components/captura/cotizacion-ui.mjs';
 import {PARRAFO_COMUN_COMO_SE_CALCULA,TEXTO_COMO_SE_CALCULA_POR_TIPO} from '../apps/web/src/components/captura/textos-como-se-calcula.mjs';
-import {textoDescuentoSeQuitara,textoPreciosFaltantes} from '../shared/captura-textos-cotizacion.mjs';
+import {importeEnPesos,textoAjusteSinMotivo,textoRotuloVersionConcepto,textoCotizacionInicial,textoCotizacionActual,textoAvisoUrgenciaFijadaTitulo,textoAvisoUrgenciaFijadaCuerpo,textoDescuentoSeQuitara,textoPreciosFaltantes} from '../shared/captura-textos-cotizacion.mjs';
 
 let vite,CotizacionCaptura,PanelComoSeCalcula,AvisosDescuentoRetirado;
 before(async()=>{
@@ -60,7 +60,9 @@ test('CA-102 y CA-103: sin precio, sin cargo, incluido y sin cotizar; nunca $0.0
  const sinPrecio=linea({display_name:'Metal-porcelana',price_status:'sin_precio',price_origin:null,unit_price:null,gross_amount:null,line_amount:null,material_mode:null});
  const sinCargo=linea({line_no:2,display_name:'Corona de cortesía',price_status:'sin_cargo',unit_price:'0.00',gross_amount:'0.00',line_amount:'0.00',material_mode:null});
  assert.equal(importeLineaCaptura(sinPrecio),'Sin precio');
- assert.equal(importeLineaCaptura(sinCargo),'$0.00 · sin cargo');
+ assert.equal(importeLineaCaptura(sinCargo),'Sin cargo');// punto 20: sin importe
+ assert.equal(netoLineaCaptura(sinCargo),'Sin cargo');
+ assert.equal(cantidadPrecioCaptura(sinCargo),'2');
  assert.equal(importeLineaCaptura({price_status:'incluido'},'Corona zirconia'),'Incluido en Corona zirconia');
  assert.equal(unidadCobroCaptura('incluido'),'incluido');
  assert.equal(cantidadPrecioCaptura({price_status:'incluido',charge_unit:'incluido',quantity:'1'}),'');
@@ -69,7 +71,8 @@ test('CA-102 y CA-103: sin precio, sin cargo, incluido y sin cotizar; nunca $0.0
  assert.match(out,/Total: Sin cotizar/);
  assert.match(out,/Subtotal: Sin cotizar/);
  assert.match(out,/<td>Sin precio<\/td>/);
- assert.match(out,/\$0\.00 · sin cargo/);
+ assert.match(out,/<td>Sin cargo<\/td>/);
+ assert.doesNotMatch(out,/\$0\.00 · sin cargo|sin cargo[^<]*\$0\.00/);
  assert.match(out,/Material zirconia: incluido en Metal-porcelana/);
  assert.doesNotMatch(out,/Sin precio[^<]*\$0\.00/);
 });
@@ -100,4 +103,23 @@ test('funciones puras del desglose',()=>{
  assert.equal(nombreLineaCaptura({display_name:'Puente provisional (incluye material)',material_mode:'incluye_material'}),'Puente provisional (incluye material)');
  assert.equal(dientesLineaCaptura({teeth:[21,11,12]}),'12, 11, 21');
  assert.equal(textoPreciosFaltantes({conceptos:['A'],economia:false}),'No se puede aceptar: falta el precio de A. Avise a quien administra los precios.');
+});
+
+// Decisiones de cierre de David (2026-10-21), puntos 17, 20, 21 y 23: textos y columnas de la cotización.
+test('punto 17: los importes siempre llevan dos decimales y signo de pesos',()=>{
+ for(const [v,t] of [['1900','$1,900.00'],['1900.5','$1,900.50'],['1900.00','$1,900.00'],['0','$0.00']]){assert.equal(dineroCaptura(v),t);assert.equal(importeEnPesos(v),t);}
+ assert.equal(importeLineaCaptura(linea({gross_amount:'1900.00'})),'$1,900.00');
+});
+test('punto 20: el ajuste sin motivo tiene su texto literal',()=>{assert.equal(textoAjusteSinMotivo(),'Escriba el motivo del ajuste.');});
+test('punto 21: rótulos «{concepto} · versión N», cotización inicial/actual y columna Trabajo',()=>{
+ assert.equal(textoRotuloVersionConcepto({concepto:'Corona',version:3}),'Corona · versión 3');
+ assert.equal(textoCotizacionInicial(),'Cotización inicial');assert.equal(textoCotizacionActual(),'Cotización actual');
+ const works=[{work_id:'w0',display_name:'Puente'},{work_id:'w1',display_name:'Corona'}];
+ assert.equal(trabajoDeLineaCaptura({work_id:'w1'},works),'Trabajo 2: Corona');
+ const out=html({quote:{total:'900.00'},lines:[linea({catalog_item_version:'3'})],works:[{work_id:'w1',work_type:'fija',subtotal:'900.00'}]},{works});
+ assert.match(out,/<th>Trabajo<\/th><th>Concepto<\/th>/);assert.match(out,/<td>Trabajo 2: Corona<\/td>/);assert.match(out,/ · versión 3/);
+});
+test('punto 23: aviso de urgencia «Urgencia fijada · {folio}» / «{n} % en {trabajo}»',()=>{
+ assert.equal(textoAvisoUrgenciaFijadaTitulo({folio:'ORD-0042'}),'Urgencia fijada · ORD-0042');
+ assert.equal(textoAvisoUrgenciaFijadaCuerpo({pct:'30.5',trabajo:'Trabajo 1'}),'30.5 % en Trabajo 1');
 });

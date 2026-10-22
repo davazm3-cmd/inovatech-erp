@@ -55,21 +55,22 @@ test('una lectura del tablero toma dos conexiones del pool, una tras otra: el re
   }
 });
 
-test('el refresco valida la sesión antes de moverla: inactiva o revocada responde 401 y no se refresca', async () => {
+test('el refresco valida la sesión antes de moverla: la inactividad no la corta (decisión 1) y la revocada responde 401 sin refrescarse', async () => {
   const s = await sesion('coordinador');
   const hash = digest(s.token);
   const visto = async () => (await owner.query('SELECT last_seen_at FROM sessions WHERE token_hash=$1', [hash])).rows[0].last_seen_at;
   await owner.query("UPDATE sessions SET last_seen_at=now()-interval '10 minutes' WHERE token_hash=$1", [hash]);
   const antes = await visto();
   assert.equal((await http.get(s, '/api/v1/produccion/estructura')).status, 200);
-  assert.ok((await visto()) > antes, 'una petición válida refresca la inactividad');
+  assert.ok((await visto()) > antes, 'una petición válida refresca el último uso');
+  // Decisión 1 de cierre (David, 2026-10-21): la sesión no se cierra por inactividad.
   await owner.query("UPDATE sessions SET last_seen_at=now()-interval '31 minutes' WHERE token_hash=$1", [hash]);
   const inactiva = await visto();
-  const r = await http.get(s, '/api/v1/produccion/estructura');
-  assert.equal(r.status, 401); assert.equal(r.body.code, 'SESION_REQUERIDA');
-  assert.equal((await visto()).getTime(), inactiva.getTime(), 'una sesión inactiva no se revive');
+  assert.equal((await http.get(s, '/api/v1/produccion/estructura')).status, 200, '31 minutos sin uso no cortan la sesión');
+  assert.ok((await visto()) > inactiva, 'y el uso la refresca');
   await owner.query('UPDATE sessions SET last_seen_at=now(),revoked=true WHERE token_hash=$1', [hash]);
   const revocada = await visto();
-  assert.equal((await http.get(s, '/api/v1/produccion/estructura')).status, 401);
+  const r = await http.get(s, '/api/v1/produccion/estructura');
+  assert.equal(r.status, 401); assert.equal(r.body.code, 'SESION_REQUERIDA');
   assert.equal((await visto()).getTime(), revocada.getTime(), 'una sesión revocada no se refresca');
 });

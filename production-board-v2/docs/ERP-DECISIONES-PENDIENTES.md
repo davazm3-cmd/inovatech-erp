@@ -177,8 +177,9 @@ matriz separa la parte de decisión (CFG-01, INV-02) de la de alcance por confir
 Pendientes de los informes que **ya no son decisiones** (se verificó en el código):
 - «Interfaz para capturar capacidad y plazos de estaciones y líneas nuevas» (informe Rutas §6): resuelta en
   Configuración fase 2 (clave desde catálogo y «Otras líneas»).
-- «Caducidad de sesión configurable» (informe Configuración f1 §6): implementada, 4, 8 o 24 h según
-  `accesos.politica` (`apps/api/src/oidc.js:60-65`); queda solo el valor (CFG-06).
+- «Caducidad de sesión configurable» (informe Configuración f1 §6): retirada el 2026-10-21. La sesión no vence por tiempo
+  ni por inactividad (David, punto 1 de `docs/tareas/CAPTURA-DECISIONES-CIERRE.md`); que la duración sea configurable
+  queda como opcional, sin construir.
 - «Solicitar repuesto» (informe Equipos, entonces fuera de alcance): implementado (matriz :192).
 
 ### 2.3 Pendientes P1–P7 de SPEC-02 §10.3

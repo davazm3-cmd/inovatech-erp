@@ -58,7 +58,7 @@ const dia=async(mas=7)=>(await owner.query("SELECT((clock_timestamp()AT TIME ZON
 async function aceptar(id,quoteRevision,{produce=false,solo=null}={}){
  const d=await env.dto(id),day=await dia(),works=solo?d.works.filter(w=>solo.includes(w.work_id)):d.works;
  return env.post(`${base}/${id}/aceptacion`,{context_id:env.context,expected_revision:d.admin_revision,expected_order_revision:d.revision,quote_revision:quoteRevision,priority:'normal',site_id:null,observations:null,
-  commitments:works.map(w=>({work_id:w.work_id,committed_due_date:day,requested_due_date_response:null,reason_code:'otro',reason:'Compromiso SINTÉTICO sin recepción'})),...(produce?{pasar_a_produccion:true}:{})});
+  commitments:works.map(w=>({work_id:w.work_id,committed_due_date:day,requested_due_date_response:null,reason_code:'otro',reason:'Compromiso SINTÉTICO sin recepción'})),...(produce?{pasar_a_produccion:true,work_ids:works.map(w=>w.work_id)}:{})});
 }
 const codigos=r=>(r.body.acceptance_errors??[]).map(e=>e.code);
 const fija=(prices={unico:'100.00'},patch={})=>conceptoSonda(env,definicionSonda({display_name:'Concepto S39 SINTÉTICO',...patch}),prices?{prices}:{});

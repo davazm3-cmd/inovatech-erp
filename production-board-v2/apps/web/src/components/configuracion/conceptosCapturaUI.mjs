@@ -73,7 +73,7 @@ export function leerCortes(texto){
   return{cortes:n};
 }
 
-// Lo que falta o no cuadra, en palabras de la pantalla. Replica las reglas de captura_guardar_concepto (165) para avisar
+// Lo que falta o no cuadra, en palabras de la pantalla. Replica las reglas de captura_guardar_concepto (165 y 195) para avisar
 // antes de enviar; la base sigue siendo quien decide.
 export function faltantes(c){
   const f=[];
@@ -84,6 +84,8 @@ export function faltantes(c){
   if(c.roles.some(r=>r.role==='sitio_planeado')&&c.category!=='servicios')f.push('«Sitio planeado» solo se usa en Servicios.');
   if(implante&&!c.implant_data_policy)f.push('Indique si los datos del implante son obligatorios o solo un aviso.');
   if(!implante&&c.implant_data_policy)f.push('La política de datos del implante solo aplica si algún papel admite implante.');
+  // Decisión de David (2026-10-21), igual que la migración 195.
+  if(implante&&c.category==='removible'&&c.removable_clinical_mode!=='sobredentadura'&&!(c.concept_class==='extra'&&c.charge_unit==='cantidad'))f.push('En Removible solo la sobredentadura (o su aditamento, extra cobrado por cantidad) admite implante.');
   if(c.service_group&&(c.category!=='servicios'||!['principal','extra'].includes(c.concept_class)))f.push('El grupo de servicio solo aplica a servicios principales o extras.');
   if(c.orthodontic_subgroup_code&&c.category!=='ortodoncia')f.push('El subgrupo solo aplica a Ortodoncia.');
   if(c.cut_points.some((n,i)=>n<1||(i>0&&n<=c.cut_points[i-1])))f.push('Los cortes de tamaño deben ir de menor a mayor.');
@@ -137,6 +139,29 @@ export function cuerpoConcepto(c,item,motivo){
   concept.roles=c.roles.map(r=>({...r}));
   concept.cells=c.charge_unit==='celda'?c.cells.map(celdaLimpia):[];
   return{path:'/captura/catalogo',body:{item_id:item?.id??null,expected_revision:item?String(item.revision):null,reason:text,concept}};
+}
+
+// Alta mínima en dos pasos (decisión de David, 2026-10-21, R-62): primero nombre, tipo, unidad de cobro y precio; el
+// concepto nace deshabilitado y el resto se completa después en el editor completo. El cobro por tamaño (celdas) se arma
+// en el segundo paso porque cada celda lleva su propio precio; un concepto «Incluido» no lleva precio propio.
+export const PRECIO_VALIDO=/^(0|[1-9][0-9]{0,11})(\.[0-9]{1,2})?$/;
+export const UNIDADES_ALTA_RAPIDA=Object.fromEntries(Object.entries(UNIDADES).filter(([k])=>k!=='celda'));
+export function altaRapidaConcepto({category,display_name,charge_unit,precios={}},motivo){
+  const text=String(motivo??'').trim();
+  if(!text||longitudTexto(text)>500)return{error:'Explique el alta en 1 a 500 caracteres.'};
+  const nombre=String(display_name??'').trim();
+  if(!nombre)return{error:'Escriba el nombre del concepto.'};
+  if(longitudTexto(nombre)>200)return{error:'El nombre admite hasta 200 caracteres.'};
+  if(!UNIDADES_ALTA_RAPIDA[charge_unit])return{error:'Elija la unidad de cobro.'};
+  const c={...conceptoNuevo(category),enabled:false,display_name:nombre,charge_unit};
+  const cambios=[];
+  if(charge_unit!=='incluido')for(const [price_list_id,valor] of Object.entries(precios)){
+    const price=String(valor??'').trim();if(!price)continue;
+    if(!PRECIO_VALIDO.test(price))return{error:'Escriba cada precio con hasta 2 decimales, sin signos ni separadores (por ejemplo 1250.50).'};
+    cambios.push({price_list_id,expected_revision:'0',price});
+  }
+  const p=cuerpoConcepto(c,null,text);if(p.error)return p;
+  return{...p,cambios};
 }
 
 // Códigos de la base, en palabras de la pantalla.

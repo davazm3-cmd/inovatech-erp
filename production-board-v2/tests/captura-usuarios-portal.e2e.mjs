@@ -30,13 +30,13 @@ function proveedorFalso(){
   urlAutorizacion:(_config,params)=>{attempts.set(params.state,params.nonce);return new URL(`http://proveedor.invalid/auth?state=${params.state}`);},
   canjear:async(_config,url,{expectedState,expectedNonce})=>{
    const state=url.searchParams.get('state');assert.equal(state,expectedState);assert.equal(attempts.get(state),expectedNonce);
-   attempts.delete(state);return{sub:`ca028-browser-${randomUUID()}`,amr:['otp']};
+   attempts.delete(state);return{sub:`ca028-browser-${randomUUID()}`,amr:['pwd']};
   },
   urlCierre:()=>new URL('http://proveedor.invalid/logout'),
  };
 }
 async function aceptarConOidcFalso(code){
- const app=await createApp({...config,segundoFactor:{exigir:true}},{oidc:proveedorFalso()});
+ const app=await createApp(config,{oidc:proveedorFalso()});
  try{
   const form=await app.inject({method:'POST',url:'/auth/invitacion',payload:`codigo=${encodeURIComponent(code)}`,
    headers:{'content-type':'application/x-www-form-urlencoded',origin:config.origin}});

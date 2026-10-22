@@ -1,7 +1,9 @@
 import ColoresCapturaView from './ColoresCapturaView';
+import ConectoresMayoresView from './ConectoresMayoresView';
 import PoliticasCaptura from './PoliticasCaptura';
 import UrgenciaClientes from './UrgenciaClientes';
 import ExocadConfiguracion from './ExocadConfiguracion';
+import ExocadPruebasView from './ExocadPruebasView';
 import RemovibleConceptosConfig from './RemovibleConceptosConfig';
 import ServiciosConceptosConfig from './ServiciosConceptosConfig';
 import ConceptosCapturaConfig from './ConceptosCapturaConfig';
@@ -65,7 +67,9 @@ const ICONS = {
 
 const VISTAS = {
   'exocad':ExocadConfiguracion,
+  'exocad-pruebas':ExocadPruebasView,
   'captura-colores':ColoresCapturaView,
+  'captura-conectores-mayores':ConectoresMayoresView,
   'captura-politicas':PoliticasCaptura,
   'captura-urgencia':UrgenciaClientes,
   'removible-clinico':RemovibleConceptosConfig,

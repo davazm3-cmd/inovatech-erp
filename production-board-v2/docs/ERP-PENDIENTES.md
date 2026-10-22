@@ -3207,8 +3207,8 @@ verificaron juntas. Migraciones nuevas: 054 a 059.
   - no se guarda el código, solo su huella.
 - **H-54:** `vincular-identidad` reemplaza la cuenta anterior, cierra sus sesiones y deja rastro.
 - **SEG-07:**
-  - el segundo factor se exige a Administración y a quien ve dinero o costos: siempre en producción y, en desarrollo, con
-    `OIDC_SEGUNDO_FACTOR=exigir`;
+  - el segundo factor se exigía a Administración y a quien ve dinero o costos; se retiró el 2026-10-21: nadie entra con
+    segundo factor (David, punto 1 de `docs/tareas/CAPTURA-DECISIONES-CIERRE.md`);
   - el realm de desarrollo trae el bloqueo por intentos, que se aplica al recrearlo.
 - **H-07:** la bitácora de auditoría oculta los importes a quien no los ve en su módulo.
 - **H-25:** la política de nómina exige a Finanzas «Pagos y costos».

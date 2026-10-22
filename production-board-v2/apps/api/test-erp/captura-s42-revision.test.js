@@ -79,8 +79,15 @@ test('CA-113 V-252: la pantalla de revisión (/revision) trae el mismo texto en 
  OK(await cotizar(f),201);const d1=await dto(f.id);
  OK(await post(`${base}/${f.id}/urgencia`,{context_id:context,expected_revision:d1.works[0].admin_revision,work_id:d1.works[0].work_id,pct:'35',reason:'Cambio de urgencia S42 SINTÉTICO'}));
  sinEconomia=await usuarioSinEconomia();const{who,ctx}=sinEconomia;
- const r=await leer(who,ctx,`${f.id}/revision`);assert.equal(r.status,200,JSON.stringify(r.body));
- const m=r.body.missing.find(x=>x.message.endsWith(V252_SIN));assert.ok(m,JSON.stringify({m:r.body.missing,q:r.body.quote}));assert.match(m.message,/% de urgencia/);
+ // Decisión 22 de cierre (David, 2026-10-21): fijar o cambiar el % de urgencia guarda una cotización nueva; no la deja desactualizada.
+ const fresca=await leer(who,ctx,`${f.id}/revision`);assert.equal(fresca.status,200,JSON.stringify(fresca.body));
+ assert.equal(fresca.body.quote.fresh,true);assert.ok(!fresca.body.missing.some(x=>x.message.endsWith(V252_SIN)),JSON.stringify(fresca.body.missing));
+ // Lo que sí la desactualiza: retirar un trabajo tras cotizar (la edición del laboratorio recotiza, el retiro de una orden sin aceptar no): sale V-252.
+ await owner.query("INSERT INTO tech_catalog_items(laboratory_id,id,catalog_key,code,label,attributes)VALUES($1,$2,'motivos_cancelacion','retiro-s42','Retiro SINTÉTICO S42',jsonb_build_object('exige_orden_relacionada',false))ON CONFLICT DO NOTHING",[config.labId,randomUUID()]);
+ const g=await crear({prices:['100.00','100.00']});const dg=await dto(g.id);
+ OK(await post(`${base}/${g.id}/trabajos/${dg.works[1].work_id}/retiro`,{context_id:context,expected_revision:dg.admin_revision,expected_order_revision:dg.revision,expected_work_revision:dg.works[1].work_revision,reason_code:'retiro-s42',reason:'Retiro SINTÉTICO tras cotizar',acceptance_commitments:[]}));
+ const r=await leer(who,ctx,`${g.id}/revision`);assert.equal(r.status,200,JSON.stringify(r.body));
+ const m=r.body.missing.find(x=>x.message.endsWith(V252_SIN));assert.ok(m,JSON.stringify({m:r.body.missing,q:r.body.quote}));assert.match(m.message,/versión de un trabajo/);
  assert.equal(r.body.quote.fresh,false);assert.equal(r.body.economy,null);assert.doesNotMatch(JSON.stringify(r.body),/"(unit_price|line_amount|gross_amount|total)"/);
 });
 test('CA-113 V-252: quien sí ve importes recibe «Guarde la cotización otra vez.»',async()=>{

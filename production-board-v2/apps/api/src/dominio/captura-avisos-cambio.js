@@ -1,5 +1,6 @@
 import {ApiError} from '../security.js';
 import {notify} from '../comun.js';
+import {importeEnPesos,textoAvisoUrgenciaFijadaTitulo,textoAvisoUrgenciaFijadaCuerpo} from '../../../../shared/captura-textos-cotizacion.mjs';
 import {autorizarChat} from './captura-mensajes.js';
 /** Revalidates current reading/economic authority; financial totals come solely from saved quotations. */
 export async function avisarCambioCaptura(c,config,{auth,key,orderId,side='laboratorio',financial=false,urgencia=null,compromiso=null}){
@@ -12,16 +13,16 @@ export async function avisarCambioCaptura(c,config,{auth,key,orderId,side='labor
   JOIN order_header_versions h ON(h.laboratory_id,h.order_id,h.header_revision)=(o.laboratory_id,o.id,o.header_revision)
   WHERE o.laboratory_id=$1 AND o.id=$2`,[config.labId,orderId])).rows[0];
  if(!order)throw new ApiError(404,'NO_ENCONTRADO');
- let financialBody=null;
+ let financialBody=null,folio='';
  if(financial&&urgencia){
-  // R-130: avisa a quien ve importes con el total real guardado (la última cotización), nunca un total calculado aquí.
-  const total=(await c.query('SELECT total::text FROM order_quotes WHERE laboratory_id=$1 AND order_id=$2 ORDER BY quote_revision DESC LIMIT 1',[config.labId,orderId])).rows[0]?.total??null;
-  const pct=v=>v==null?'sin fijar':`${String(v).replace(/(\.\d*?)0+$/,'$1').replace(/\.$/,'')} %`,monto=total===null?'Sin cotizar':'$'+total.replace(/\B(?=(\d{3})+(?!\d))/g,',');
-  financialBody=`Recargo por urgencia del trabajo ${urgencia.n}: ${pct(urgencia.antes)} → ${pct(urgencia.despues)}. Total guardado de la cotización: ${monto}.`;
+  // Punto 23 (decisión de David, 2026-10-21): «Urgencia fijada · {folio}» / «{n} % en {trabajo}», solo a quien ve importes de la orden.
+  folio=(await c.query('SELECT folio FROM order_admin WHERE laboratory_id=$1 AND order_id=$2',[config.labId,orderId])).rows[0]?.folio??'';
+  const pctTexto=String(urgencia.despues??'').replace(/(\.\d*?)0+$/,'$1').replace(/\.$/,'');
+  financialBody=textoAvisoUrgenciaFijadaCuerpo({pct:pctTexto,trabajo:`Trabajo ${urgencia.n}`});
  }else if(financial){
   const quotes=(await c.query('SELECT total::text FROM order_quotes WHERE laboratory_id=$1 AND order_id=$2 ORDER BY quote_revision DESC LIMIT 2',[config.labId,orderId])).rows;
   if(quotes.length!==2||quotes[0].total===quotes[1].total)return {recipients:0};
-  const amount=v=>{if(v===null)return 'Sin cotizar';const [integer,decimal]=v.split('.');return integer.replace(/\B(?=(\d{3})+(?!\d))/g,',')+(decimal?'.'+decimal:'');};
+  const amount=v=>v===null?'Sin cotizar':importeEnPesos(v);// punto 17: siempre $1,900.00
   financialBody=`Cotización anterior y nueva: ${amount(quotes[1].total)} → ${amount(quotes[0].total)}. No requiere aprobación de la clínica.`;
  }
  const compromisoBody=compromiso?`Trabajo ${compromiso.n}: la fecha compromiso pasó del ${compromiso.antes??'sin fecha'} al ${compromiso.despues}.${compromiso.motivo?` Motivo: ${compromiso.texto??compromiso.motivo}.`:compromiso.texto?` Motivo: ${compromiso.texto}.`:''}`:null;
@@ -45,7 +46,7 @@ export async function avisarCambioCaptura(c,config,{auth,key,orderId,side='labor
   if(sent.has(p.user_id)||p.user_id===auth.user_id)continue;
   if(intent.command==='aceptarPedidoCaptura'&&p.kind!=='clinic_admin'&&p.user_id!==order.submitted_by&&!(p.dentist_id&&p.dentist_id===order.requesting_dentist_id))continue;
   try{const access=await autorizarChat(c,config,{laboratory_id:config.labId,user_id:p.user_id},{orderId,contextId:p.id,lock:true});if(financial&&(!['clinic_admin','independent_dentist'].includes(access.resolved.context.kind)||!access.resolved.context.permissions.includes('orders.economy.read')))continue;}catch(e){if(e instanceof ApiError&&[403,404,409].includes(e.status))continue;throw e;}
-  const title=compromiso?'Fecha compromiso actualizada por el laboratorio':intent.command==='cancelarTrabajoCaptura'?'Trabajo cancelado por el laboratorio':intent.command==='aceptarPedidoCaptura'?'Pedido aceptado por el laboratorio':urgencia?'Urgencia actualizada por el laboratorio':financial?'Cotización actualizada por el laboratorio':'Orden actualizada por el laboratorio';
+  const title=compromiso?'Fecha compromiso actualizada por el laboratorio':intent.command==='cancelarTrabajoCaptura'?'Trabajo cancelado por el laboratorio':intent.command==='aceptarPedidoCaptura'?'Pedido aceptado por el laboratorio':urgencia?textoAvisoUrgenciaFijadaTitulo({folio}):financial?'Cotización actualizada por el laboratorio':'Orden actualizada por el laboratorio';
   const kind = intent.command==='aceptarPedidoCaptura'?'captura.pedido_aceptado':'captura.cambio_clinica';
   const id=await notify(c,config,{kind,module:'orden',title,body:compromisoBody??workCancellation?.reason_text??acceptanceBody??financialBody,entity:'orden',entityId:orderId,audienceUserId:p.user_id});
   if(id)await c.query('INSERT INTO capture_change_notice_contexts(laboratory_id,notification_id,order_id,user_id,context_id,actor_id,operation_id,requires_economy)VALUES($1,$2,$3,$4,$5,$6,$7,$8)',[config.labId,id,orderId,p.user_id,p.id,auth.user_id,key,financial]);

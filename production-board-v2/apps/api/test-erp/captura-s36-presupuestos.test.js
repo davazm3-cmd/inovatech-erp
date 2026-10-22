@@ -1,5 +1,6 @@
 // S36-T1 · CA-165, CA-166 por HTTP. CA-167 (conversión sin cambios, con un trabajo más del administrador y del personal)
 // ya está cubierto en captura-conversion-cambios.test.js ('CA-167: ...'); no se duplica aquí.
+import {fechaLargaCaptura} from '../../../shared/captura-formato.mjs';
 import {test,before,after} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
@@ -119,13 +120,13 @@ test('CA-165/V-311: convertir un presupuesto vencido responde 409 TRANSICION_INV
  const row=(await owner.query("SELECT folio,quote_valid_until::text d FROM order_admin WHERE laboratory_id=$1 AND order_id=$2",[f.lab,f.order])).rows[0];
  const v=await convertir(f,'2');
  assert.equal(v.status,409,JSON.stringify(v.body));assert.equal(v.body.code,'TRANSICION_INVALIDA');
- assert.equal(v.body.message,`El presupuesto ${row.folio} venció el ${row.d}: ya no se convierte.`);
+ assert.equal(v.body.message,`El presupuesto ${row.folio} venció el ${fechaLargaCaptura(row.d)}: ya no se convierte.`);
  assert.equal((await owner.query('SELECT review_status FROM order_admin WHERE laboratory_id=$1 AND order_id=$2',[f.lab,f.order])).rows[0].review_status,'borrador');
 });
 test('V-311: el texto para la clínica nombra la fecha y no cita folio; vence el día siguiente a la vigencia',()=>{
  const item={capture_schema:'captura-v1',revision:'3',review_status:'borrador',published_at:'2026-10-01T00:00:00Z',quote_valid_until:'2026-10-11',folio:'PRE-1',discarded_at:null,cancelled_at:null,delivered_at:null};
  const input={expectedRevision:'3',today:'2026-10-12',confirmed:true,side:'clinica',channel:null,confirmedBy:null};
- assert.throws(()=>validarConversionPresupuesto(item,input),e=>e.status===409&&e.code==='TRANSICION_INVALIDA'&&e.message==='Este presupuesto venció el 2026-10-11. Pida al laboratorio uno nuevo.');
+ assert.throws(()=>validarConversionPresupuesto(item,input),e=>e.status===409&&e.code==='TRANSICION_INVALIDA'&&e.message==='Este presupuesto venció el 11 de octubre de 2026. Pida al laboratorio uno nuevo.');
 });
 test('CA-166: sin permiso de pedir, 403; revisión vieja, REVISION_CAMBIO; ya convertido, TRANSICION_INVALIDA',async()=>{
  const f=await preparar(),r=await publicar(f);assert.equal(r.status,200,JSON.stringify(r.body));

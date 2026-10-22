@@ -99,3 +99,32 @@ test('selector de contexto: recepción primero, consulta aparte y elección auto
   assert.equal(contextoUnico([recepcion,dentista]),null);
   assert.equal(contextoUnico([viejo]),null);
 });
+
+test('alta mínima en dos pasos (decisión 9): concepto deshabilitado con nombre, tipo y unidad, y un precio por lista', async () => {
+  const {altaRapidaConcepto,UNIDADES_ALTA_RAPIDA}=await import('../apps/web/src/components/configuracion/conceptosCapturaUI.mjs');
+  const p=altaRapidaConcepto({category:'fija',display_name:'  Corona  ',charge_unit:'pieza',precios:{L1:'1250.5',L2:'',L3:' 0 '}},' Alta corta ');
+  assert.equal(p.error,undefined);
+  assert.equal(p.path,'/captura/catalogo');assert.equal(p.body.item_id,null);assert.equal(p.body.reason,'Alta corta');
+  assert.equal(p.body.concept.enabled,false);assert.equal(p.body.concept.display_name,'Corona');assert.equal(p.body.concept.charge_unit,'pieza');
+  for(const k of ['concept_class','material_mode','restoration_kind','business_days'])assert.equal(p.body.concept[k],null,k);
+  assert.deepEqual(p.cambios,[{price_list_id:'L1',expected_revision:'0',price:'1250.5'},{price_list_id:'L3',expected_revision:'0',price:'0'}]);
+  assert.deepEqual(altaRapidaConcepto({category:'fija',display_name:'X',charge_unit:'incluido',precios:{L1:'10'}},'m').cambios,[]);
+  assert.equal(UNIDADES_ALTA_RAPIDA.celda,undefined,'el cobro por tamaño se arma en el segundo paso');
+  assert.match(altaRapidaConcepto({category:'fija',display_name:'X',charge_unit:'pieza',precios:{L1:'1,250'}},'m').error,/2 decimales/);
+  assert.match(altaRapidaConcepto({category:'fija',display_name:'X',charge_unit:'pieza',precios:{L1:'1.255'}},'m').error,/2 decimales/);
+  assert.match(altaRapidaConcepto({category:'fija',display_name:'',charge_unit:'pieza'},'m').error,/nombre/);
+  assert.match(altaRapidaConcepto({category:'fija',display_name:'X',charge_unit:null},'m').error,/unidad de cobro/);
+  assert.match(altaRapidaConcepto({category:'fija',display_name:'X',charge_unit:'pieza'},'').error,/1 a 500/);
+});
+
+test('Removible: solo la sobredentadura o su aditamento por cantidad admiten implante (decisión 12, 2026-10-21)', () => {
+  const imp=[{role:'unidad',admits_normal:true,admits_ausente:true,admits_implante:true}];
+  const remo=p=>({...conceptoNuevo('removible'),display_name:'Prótesis',unit:'pieza',concept_class:'principal',charge_unit:'arcada',material_mode:'pide_material',
+    restoration_kind:'definitiva',business_days:5,size_axis:'sin_tamano',implant_data_policy:'aviso',roles:imp,...p});
+  const aviso=x=>x.includes('solo la sobredentadura');
+  assert.ok(faltantes(remo({removable_clinical_mode:'total'})).some(aviso));
+  assert.ok(!faltantes(remo({removable_clinical_mode:'sobredentadura'})).some(aviso));
+  assert.ok(!faltantes(remo({concept_class:'extra',charge_unit:'cantidad',removable_clinical_mode:null})).some(aviso));
+  assert.ok(faltantes(remo({concept_class:'extra',charge_unit:'pieza',removable_clinical_mode:null})).some(aviso));
+  assert.ok(!faltantes(remo({category:'implante',removable_clinical_mode:null,charge_unit:'pieza'})).some(aviso));
+});

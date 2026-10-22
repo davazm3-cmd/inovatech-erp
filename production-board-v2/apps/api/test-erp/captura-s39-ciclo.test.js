@@ -81,7 +81,7 @@ test('CA-194: descancelar devuelve la última cotización vigente (importe y fue
  const c=await cancel(f);assert.equal(c.status,200,JSON.stringify(c.body));
  const cancelada=await row();assert.equal(cancelada.amount,null);assert.equal(cancelada.amount_source,null);assert.ok(cancelada.cancelled_at);assert.equal(cancelada.quote,antes.quote,'la cotización queda en la historia');
  const d=await post(`${U(f.id)}/descancelacion`,await reasonBody(f));assert.equal(d.status,200,JSON.stringify(d.body));
- const viva=await row();assert.equal(viva.amount,antes.amount);assert.ok(viva.amount_source);/* Decisión anotada: descancelarCaptura escribe 'lista' y la aceptación 'cotizacion'; la SPEC no fija el valor al descancelar. */assert.equal(viva.cancelled_at,null);assert.equal(viva.quote,antes.quote);
+ const viva=await row();assert.equal(viva.amount,antes.amount);assert.equal(viva.amount_source,antes.amount_source,'amount_source vuelve al origen de la última cotización (decisión 39)');assert.equal(viva.cancelled_at,null);assert.equal(viva.quote,antes.quote);
  const s=await dto(f.id);assert.equal(s.cycle.cancelled_at,null);
  const kinds=(await owner.query("SELECT kind FROM order_state_changes WHERE laboratory_id=$1 AND order_id=$2 AND kind IN('cancelacion','descancelacion')ORDER BY at",[config.labId,f.id])).rows.map(x=>x.kind);assert.deepEqual(kinds,['cancelacion','descancelacion']);
  const cot=await http.raw(admin,{url:`${U(f.id)}/cotizacion`,headers:{'x-order-context':context}});assert.equal(cot.status,200,JSON.stringify(cot.body));

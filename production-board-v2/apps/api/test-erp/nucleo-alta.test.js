@@ -4,7 +4,7 @@ import {randomUUID} from 'node:crypto';
 import {spawn} from 'node:child_process';
 import {once} from 'node:events';
 import pg from 'pg';
-import {owner, sesion, nuevaApp, cliente, config, USERS} from './helpers.js';
+import {owner, sesion, nuevaApp, cliente, config, USERS, aprobarOrden} from './helpers.js';
 import {digest} from '../src/security.js';
 import {resolveOrderContext, authorizeClinicalDetails} from '../src/order-access.js';
 import {requireCustomerRead} from '../src/customer-access.js';
@@ -272,21 +272,47 @@ test('dato real (R-59): un concepto sin la marca de ensayo se ofrece en el catá
   const asignacion = (await owner.query(`SELECT a.reason FROM work_assignments a JOIN works w ON (w.laboratory_id,w.id)=(a.laboratory_id,a.work_id)
     WHERE w.laboratory_id=$1 AND w.order_id=$2`, [lab, r.json().order_id])).rows;
   assert.deepEqual(asignacion, [{reason: 'RUTA_OPERATIVA_PENDIENTE'}]);
-  const evento = (await owner.query("SELECT content FROM business_events WHERE laboratory_id=$1 AND order_id=$2 AND type='orden_enviada'", [lab, r.json().order_id])).rows[0].content;
-  assert.equal('synthetic' in evento, false, 'el evento no se marca como sintético');
+  // Decisión 35 (David, 2026-10-21; CA-178): la demanda nace al aprobar, no al crear.
+  const enviada = () => owner.query("SELECT content FROM business_events WHERE laboratory_id=$1 AND order_id=$2 AND type='orden_enviada'", [lab, r.json().order_id]);
+  assert.equal((await enviada()).rowCount, 0, 'el alta heredada ya no emite orden_enviada');
 });
 
-test('sin almacén predeterminado el alta se rechaza (409) y no deja evento; el predeterminado es una marca de la base', async () => {
+test('decisión 35 (CA-178): la aprobación del tablero emite orden_enviada una vez, con la demanda y sin marca sintética', async () => {
+  const r = await send(randomUUID());
+  assert.equal(r.statusCode, 201, r.body);
+  const orderId = r.json().order_id;
+  const enviada = async () => (await owner.query("SELECT content,actor_id FROM business_events WHERE laboratory_id=$1 AND order_id=$2 AND type='orden_enviada'", [lab, orderId])).rows;
+  assert.deepEqual(await enviada(), [], 'sin evento al crear');
+  await aprobarOrden(http, S.coordinador, orderId);
+  const eventos = await enviada();
+  assert.equal(eventos.length, 1, 'la aprobación emite orden_enviada una sola vez');
+  const works = (await owner.query('SELECT id FROM works WHERE laboratory_id=$1 AND order_id=$2 ORDER BY position', [lab, orderId])).rows.map(x => x.id);
+  const {content} = eventos[0];
+  assert.equal('synthetic' in content, false, 'el evento no se marca como sintético');
+  assert.deepEqual(content.work_ids, works);
+  assert.deepEqual(content.demand.map(d => d.work_id), works, 'la demanda se congela por trabajo al aprobar');
+  assert.equal(content.contract_version, '2');
+  assert.equal(eventos[0].actor_id, USERS.coordinador, 'la emite quien aprueba');
+  assert.ok(content.warehouse_id, 'con el almacén predeterminado');
+});
+
+test('sin almacén predeterminado la aprobación se rechaza (409) y no deja evento; el alta ya no lo pide (decisión 35); el predeterminado es una marca de la base', async () => {
   const principal = (await owner.query('SELECT id FROM warehouses WHERE laboratory_id=$1 AND is_default', [lab])).rows;
   assert.equal(principal.length, 1, 'la semilla marca un almacén predeterminado');
   // Aún no hay comando para cambiar el predeterminado: el propietario retira la marca y la repone al terminar.
   await owner.query('UPDATE warehouses SET is_default=false WHERE laboratory_id=$1 AND id=$2', [lab, principal[0].id]);
   try {
-    const antes = await counts();
     const r = await send(randomUUID());
-    assert.deepEqual([r.statusCode, r.json().code], [409, 'ALMACEN_PREDETERMINADO_AUSENTE']);
-    const despues = await counts();
-    assert.deepEqual({...despues, operations: antes.operations}, antes, 'sin orden ni evento (solo la operación rechazada)');
+    assert.equal(r.statusCode, 201, r.body);
+    const orderId = r.json().order_id;
+    const d = (await http.get(S.coordinador, `/api/v1/tablero/ordenes/${orderId}`)).body;
+    const q = (await http.get(S.coordinador, `/api/v1/tablero/ordenes/${orderId}/cotizacion`)).body;
+    const a = await http.post(S.coordinador, `/api/v1/tablero/ordenes/${orderId}/aprobacion`, {expected_revision: d.revision, priority: 'normal',
+      committed_due_date: q.suggested_committed_due_date, incorporar: false});
+    assert.deepEqual([a.status, a.body.code], [409, 'ALMACEN_PREDETERMINADO_AUSENTE']);
+    const fila = (await owner.query(`SELECT oa.review_status,(SELECT count(*)::int FROM business_events e WHERE e.laboratory_id=oa.laboratory_id AND e.order_id=oa.order_id
+      AND e.type='orden_enviada') AS eventos FROM order_admin oa WHERE oa.laboratory_id=$1 AND oa.order_id=$2`, [lab, orderId])).rows[0];
+    assert.deepEqual(fila, {review_status: 'en_revision', eventos: 0}, 'ni aprobada ni con evento');
   } finally {
     await owner.query('UPDATE warehouses SET is_default=true WHERE laboratory_id=$1 AND id=$2', [lab, principal[0].id]);
   }
@@ -462,10 +488,10 @@ test('O2-6 contexto ajeno, sin contexto y revocaciones: rechazo y sin datos dent
   const exp = (await owner.query('SELECT expires_at FROM sessions WHERE token_hash=$1', [token])).rows[0].expires_at;
   await owner.query("UPDATE sessions SET expires_at=now()-interval '1 second' WHERE token_hash=$1", [token]);
   try {await assertDenied(S.dA, fx.A.context_id, o.id, 401, 'sesión vencida');} finally {await owner.query('UPDATE sessions SET expires_at=$2 WHERE token_hash=$1', [token, exp]);}
+  // Punto 1 de CAPTURA-DECISIONES-CIERRE (David, 2026-10-21): la inactividad ya no corta la sesión.
   await owner.query("UPDATE sessions SET last_seen_at=now()-interval '31 minutes' WHERE token_hash=$1", [token]);
-  await assertDenied(S.dA, fx.A.context_id, o.id, 401, 'sesión inactiva más de 30 minutos');
+  await assertAuthorized(S.dA, fx.A.context_id, o.id, 'sesión inactiva más de 30 minutos sigue vigente');
   await owner.query('UPDATE sessions SET last_seen_at=now() WHERE token_hash=$1', [token]);
-  await assertAuthorized(S.dA, fx.A.context_id, o.id, 'restaurado tras sesión inactiva');
   // Sin comando real ni datos propios con qué hacerlo (no portados aquí; su decisión pura está en O2-D): contexto sin
   // orders.read, contexto inactivo, cliente inactivo, dentista inactivo y orders.read retirado.
 });

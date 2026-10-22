@@ -3,18 +3,17 @@ import assert from 'node:assert/strict';
 import {randomUUID, createHash} from 'node:crypto';
 import pg from 'pg';
 import {owner, sesion, nuevaApp, config, USERS} from './helpers.js';
-import {createApp} from '../src/app.js';
 
-// Alta por invitación (AUD-18; H-03, OPE-02) y segundo factor (SEG-07), con un proveedor OIDC falso que entrega las claims
+// Alta por invitación (AUD-18; H-03, OPE-02) y entrada sin segundo factor (SEG-07, retirado el 2026-10-21), con un proveedor OIDC falso que entrega las claims
 // de cada intento (la vía con el Keycloak de desarrollo la cubre tests/erp-invitacion.e2e.mjs sobre una base --instalar).
 //   invitar → el código se muestra una sola vez y la base guarda su huella → /auth/invitacion → proveedor → callback →
 //   usuario con su cuenta (issuer, sub), solo los permisos de sus roles, invitación «vinculada» y bitácora.
 const lab = config.labId;
 const sha = v => createHash('sha256').update(v).digest('hex');
 const NAV = {accept: 'text/html,application/xhtml+xml', 'sec-fetch-mode': 'navigate'};
-let app, appSF, runtime;
+let app, runtime;
 const S = {};
-const P = proveedorFalso(), PSF = proveedorFalso();
+const P = proveedorFalso();
 
 // Proveedor falso con el contrato de proveedorOidc (oidc.js): cada URL de autorización lleva el estado del intento y el
 // canje devuelve las claims fijadas para ese intento (con el nonce y el estado que la API espera).
@@ -46,19 +45,15 @@ const cookieDe = (r, nombre) => [].concat(r.headers['set-cookie'] ?? []).find(c 
 
 before(async () => {
   app = await nuevaApp({oidc: P});
-  // Segundo factor exigido (como en producción) sobre la misma base.
-  appSF = await createApp({...config, segundoFactor: {exigir: true}}, {oidc: PSF});
   runtime = new pg.Pool({...config.db, max: 2});
   for (const u of ['admin', 'tecnico', 'direccion']) S[u] = await sesion(u);
-  // La sesión de Administración se abrió con segundo factor (para la app que lo exige).
-  await owner.query('UPDATE sessions SET second_factor=true WHERE token_hash=$1', [sha(S.admin.token)]);
 });
 after(async () => {
   // Las personas dadas de alta aquí (cuentas «sub-…») no deben alterar a las suites siguientes: sin roles y suspendidas.
   const altas = "SELECT user_id FROM user_identities WHERE laboratory_id=$1 AND subject LIKE 'sub-%'";
   await owner.query(`DELETE FROM user_roles WHERE laboratory_id=$1 AND user_id IN (${altas})`, [lab]);
   await owner.query(`UPDATE users SET active=false WHERE laboratory_id=$1 AND id IN (${altas})`, [lab]);
-  await app.close(); await appSF.close(); await runtime.end(); await owner.end();
+  await app.close(); await runtime.end(); await owner.end();
 });
 
 const post = (a, s, url, payload, key = randomUUID()) => a.inject({method: 'POST', url, payload,
@@ -219,47 +214,36 @@ test('H-03 · el runtime solo registra invitaciones pendientes sin código; emit
   await assert.rejects(runtime.query('SELECT * FROM accept_user_invitation($1,$2,$3)', [sha('inexistente'), config.issuer, 'sub-x']), /INVITACION_INVALIDA/);
 });
 
-test('SEG-07 · con segundo factor exigido: Administración y dinero no abren sesión sin él; el resto sí; la invitación queda pendiente', async () => {
+test('SEG-07 · sin segundo factor para nadie: Administración, dinero y una invitación de Finanzas entran con contraseña', async () => {
+  // Punto 1 de CAPTURA-DECISIONES-CIERRE (David, 2026-10-21): ningún usuario entra con segundo factor.
   const subAdmin = (await owner.query('SELECT subject FROM user_identities WHERE user_id=$1', [USERS.admin])).rows[0].subject;
-  const subTecnico = (await owner.query('SELECT subject FROM user_identities WHERE user_id=$1', [USERS.tecnico])).rows[0].subject;
-  const login = async (claims, headers = {}) => {
-    PSF.claims(claims);
-    const l = await appSF.inject({url: '/auth/login'});
-    const cb = await callback(appSF, l, headers);
+  const login = async claims => {
+    P.claims(claims);
+    const l = await app.inject({url: '/auth/login'});
+    const cb = await callback(app, l, NAV);
     return {cb, sesion: cookieDe(cb, 'innovatech_session')};
   };
-  const sinSF = await login({sub: subAdmin, acr: '1', amr: ['pwd']}, NAV);
-  assert.equal(sinSF.cb.statusCode, 403);
-  assert.ok(sinSF.cb.body.includes('Su cuenta necesita segundo factor'));
-  assert.ok(!sinSF.sesion);
-  assert.deepEqual([(await login({sub: subAdmin})).cb.json().code], ['SEGUNDO_FACTOR_REQUERIDO']);
-  const conSF = await login({sub: subAdmin, amr: ['pwd', 'otp']});
-  assert.equal(conSF.cb.statusCode, 302);
-  const s1 = (await appSF.inject({url: '/api/v1/session', headers: {cookie: conSF.sesion}})).json();
+  const adm = await login({sub: subAdmin, acr: '1', amr: ['pwd']});
+  assert.equal(adm.cb.statusCode, 302, adm.cb.body);
+  assert.ok(!adm.cb.body.includes('segundo factor'));
+  const s1 = (await app.inject({url: '/api/v1/session', headers: {cookie: adm.sesion}})).json();
   assert.ok(s1.lab_capabilities.includes('configuracion.usuarios'));
-  assert.deepEqual(s1.segundo_factor, {presente: true, permisos_retenidos: []});
-  const tec = await login({sub: subTecnico, amr: ['pwd']});
-  assert.equal(tec.cb.statusCode, 302, 'sin permisos de administración ni dinero, basta la contraseña');
+  assert.equal('segundo_factor' in s1, false, 'la sesión ya no informa segundo factor ni permisos retenidos');
 
-  // Una sesión abierta sin segundo factor no ejerce permisos que lo exigen aunque se los den después.
+  // Una sesión sin segundo factor ejerce Finanzas.
   const s = await sesion('direccion');
-  const d = (await appSF.inject({url: '/api/v1/session', headers: {cookie: `innovatech_session=${s.token}`}})).json();
-  assert.ok(d.segundo_factor.permisos_retenidos.includes('finanzas.leer'));
-  assert.ok(!d.lab_capabilities.includes('finanzas.leer'));
-  assert.ok(d.lab_capabilities.includes('auditoria.leer'), 'conserva lo que no exige segundo factor');
-  const fin = await appSF.inject({url: '/api/v1/finanzas/resumen', headers: {cookie: `innovatech_session=${s.token}`}});
-  assert.deepEqual([fin.statusCode, fin.json().code], [403, 'NO_AUTORIZADO'], 'Finanzas retenido sin segundo factor');
+  const d = (await app.inject({url: '/api/v1/session', headers: {cookie: `innovatech_session=${s.token}`}})).json();
+  assert.ok(d.lab_capabilities.includes('finanzas.leer'));
+  const fin = await app.inject({url: '/api/v1/finanzas/resumen', headers: {cookie: `innovatech_session=${s.token}`}});
+  assert.equal(fin.statusCode, 200, fin.body);
 
-  // Invitación con un rol de dinero (Finanzas) aceptada sin segundo factor: no se crea nada y sigue pendiente.
-  const f = await invitar(appSF, {roles: ['Finanzas']});
+  // Invitación con un rol de dinero (Finanzas) aceptada con contraseña sola: queda vinculada.
+  const f = await invitar(app, {roles: ['Finanzas']});
   assert.equal(f.r.statusCode, 201, f.r.body);
   const sub = `sub-finanzas-${randomUUID()}`;
-  const sinSegundo = await aceptar(appSF, PSF, f.body.codigo, {sub, amr: ['pwd']}, {headers: {}});
-  assert.deepEqual([sinSegundo.cb.statusCode, sinSegundo.cb.json().code], [403, 'SEGUNDO_FACTOR_REQUERIDO']);
-  assert.equal((await owner.query('SELECT status FROM user_invitations WHERE id=$1', [f.body.invitation_id])).rows[0].status, 'pendiente');
-  assert.equal((await owner.query('SELECT count(*)::int n FROM user_identities WHERE subject=$1', [sub])).rows[0].n, 0);
-  const conSegundo = await aceptar(appSF, PSF, f.body.codigo, {sub, amr: ['otp']});
-  assert.equal(conSegundo.cb.statusCode, 302);
-  const sf = (await appSF.inject({url: '/api/v1/session', headers: {cookie: conSegundo.sesion}})).json();
+  const ok = await aceptar(app, P, f.body.codigo, {sub, amr: ['pwd']});
+  assert.equal(ok.cb.statusCode, 302, ok.cb.body);
+  assert.equal((await owner.query('SELECT status FROM user_invitations WHERE id=$1', [f.body.invitation_id])).rows[0].status, 'vinculada');
+  const sf = (await app.inject({url: '/api/v1/session', headers: {cookie: ok.sesion}})).json();
   assert.ok(sf.lab_capabilities.includes('finanzas.leer'));
 });

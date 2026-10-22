@@ -6,7 +6,7 @@ import {comprobarReferenciaCotizacionCaptura} from './captura-cotizacion-referen
 import {cargarEsperaClinica,exigirAccesoEsperaClinica} from './captura-espera-clinica.js';
 import {leerAutoridadPresupuestoCaptura} from './captura-presupuesto-policy.js';
 import {ApiError} from '../security.js';
-import {labScope,requireAny,audit} from '../comun.js';
+import {labScope,requireAny,audit,currentSettings} from '../comun.js';
 import {requireSettingsCaptura} from './captura-configuracion.js';
 import {customerContext,requireCustomerRead} from '../customer-access.js';
 import {authorizeOrder} from '../order-access.js';
@@ -72,6 +72,7 @@ export async function construirEntradaCotizacionCaptura(c,config,orderId) {
  const commercialLines=(await c.query('SELECT DISTINCT ON(work_line_key,line_kind,price_key) * FROM capture_commercial_versions WHERE laboratory_id=$1 AND order_id=$2 ORDER BY work_line_key,line_kind,price_key,revision DESC',[config.labId,orderId])).rows;
  const repetition=(await c.query('SELECT *,discount_pct::text,settings_revision::text FROM order_repetitions WHERE laboratory_id=$1 AND order_id=$2',[config.labId,orderId])).rows[0]??null;
  const entries=[],metadata=new Map();
+ let adicionalCfg;
  for(const work of works){
   if(typeof work.urgent!=='boolean')fail('CONFIGURACION_PENDIENTE',409,'Falta declarar urgencia del trabajo.');
   const lines=(await c.query(`SELECT l.*,l.quantity::text,coalesce((SELECT jsonb_agg(to_jsonb(t)-'laboratory_id'-'work_id'-'work_revision'-'line_no') FROM work_line_teeth t
@@ -79,6 +80,18 @@ export async function construirEntradaCotizacionCaptura(c,config,orderId) {
    FROM work_lines l WHERE l.laboratory_id=$1 AND l.work_id=$2 AND l.work_revision=$3 ORDER BY l.line_no`,[config.labId,work.id,work.revision])).rows;
   if(!lines.length)fail('CONFIGURACION_PENDIENTE',409,'Faltan las líneas clínicas del trabajo.');
   const financial=[],included=[];
+  const faltantes=[];
+  // R-76 (decisión de David, 2026-10-21): la pieza por encima de las incluidas de la celda se cobra con el concepto «pieza adicional»
+  // que el laboratorio elige en el ajuste captura.pieza_adicional (sin valor de fábrica). Sin él o inservible, queda como faltante explícito.
+  const piezaAdicional=async()=>{
+   if(adicionalCfg===undefined){
+    const id=(await currentSettings(c,config,'captura.pieza_adicional'))?.payload?.concepto_id??null;
+    const row=id?(await c.query(`SELECT i.current_version::text AS version FROM catalog_items i JOIN catalog_item_versions v ON(v.laboratory_id,v.item_id,v.version)=(i.laboratory_id,i.id,i.current_version)
+     WHERE i.laboratory_id=$1 AND i.id=$2 AND v.enabled AND v.charge_unit='pieza'`,[config.labId,id])).rows[0]:null;
+    adicionalCfg=row?{item:id,version:row.version}:null;
+   }
+   return adicionalCfg;
+  };
   // R-76: los ganchos incluidos los declara la celda activa de la prótesis del trabajo; se reparten entre las líneas incluibles en orden.
   let claspsLeft;
   const ganchosIncluidos=async()=>{
@@ -108,7 +121,13 @@ export async function construirEntradaCotizacionCaptura(c,config,orderId) {
      includedClasps=0;
      if(meta.clasp_includable){includedClasps=Math.min(marcados,await ganchosIncluidos());claspsLeft-=includedClasps;}
     }
-    let quantities;try{quantities=cantidadesCobro(def.replacement?{...line,teeth:def.teeth}:line,meta,{cell,includedClasps});}catch(e){throw new ApiError(422,e.code,e.message);}
+    if(!def.adicional&&def.kind==='concepto'&&cell?.active&&cell.charge_unit==='protesis'&&!cell.all_pieces_included){
+     const sobran=new Set(line.teeth.filter(t=>t.role==='diente_repuesto').map(t=>t.tooth)).size-(cell.included_pieces??0);
+     if(sobran>0){const adic=await piezaAdicional();
+      if(adic)defs.push({kind:'concepto',item:adic.item,version:adic.version,adicional:true,cantidadFija:sobran});
+      else faltantes.push({codigo:'PIEZA_ADICIONAL_SIN_CONCEPTO',work_line_key:line.line_key,cantidad:String(sobran)});}
+    }
+    let quantities;try{quantities=def.cantidadFija!=null?[{price_key:'unico',quantity:String(def.cantidadFija)}]:cantidadesCobro(def.replacement?{...line,teeth:def.teeth}:line,meta,{cell,includedClasps});}catch(e){throw new ApiError(422,e.code,e.message);}
     if(!quantities.length){included.push({concepto_id:def.item,concepto_revision:meta.version,unidad:meta.charge_unit,
       nombre:meta.display_name,work_line_key:line.line_key});continue;}
     for(const quantity of quantities){
@@ -137,7 +156,7 @@ export async function construirEntradaCotizacionCaptura(c,config,orderId) {
    }
   }
   entries.push({id:work.id,revision:work.revision,tipo:work.tipo,urgente:work.urgent,urgencia_pct:work.urgency_pct,
-   urgencia_actor_id:work.urgency_set_by,lineas:financial,incluidas:included,urgency_set_at:work.urgency_set_at});
+   urgencia_actor_id:work.urgency_set_by,lineas:financial,incluidas:included,faltantes,urgency_set_at:work.urgency_set_at});
  }
  return {input:{politicas:{precios:{...pricing.payload,revision:pricing.revision},descuento_dentista:{...dentistPolicy.payload,revision:dentistPolicy.revision}},
   cliente:{id:order.customer_id},dentista:{id:order.requesting_dentist_id,descuento_pct:order.dentist_pct},segmento:segment,trabajos:entries},

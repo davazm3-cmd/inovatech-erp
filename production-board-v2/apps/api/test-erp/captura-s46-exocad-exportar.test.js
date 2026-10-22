@@ -126,11 +126,13 @@ test('CA-151 (R-151): UTF-8 con BOM, CRLF, sangría de 2, raíz Treatment con hi
  const ls=lineas(xml).slice(0,-1);for(const l of ls){const sp=l.match(/^ */)[0].length;assert.equal(sp%2,0,`sangría de 2: «${l}»`);}
  assert.equal(ls[1],'<Treatment>');assert.equal(ls[0],'<?xml version="1.0" encoding="utf-8"?>');
  assert.ok(ls.includes('  <Teeth>')&&ls.includes('    <Tooth>')&&ls.some(l=>l==='      <Number>13</Number>'),'Teeth a 2, Tooth a 4, campos a 6');
- assert.deepEqual(hijos(xml),['DateTime','TrayNo','Notes','WorkParamsSHA','WorkParamsSignature','WorkParams','ProjectGUID','ProjectUniqueId','Teeth','Practice','Patient','DentalDBBuildDate','DentalDBProductName','DatabaseGUID','ToothColor','AntagonistType']);
+ assert.deepEqual(hijos(xml),['DateTime','TrayNo','Notes','WorkParamsSHA','WorkParamsSignature','ProjectGUID','ProjectUniqueId','Teeth','Practice','Patient','DentalDBBuildDate','DentalDBProductName','DatabaseGUID','ToothColor','AntagonistType']);
  // PatientName vacío y nombre en PatientFirstName
  assert.ok(ls.includes('    <PatientName />'));const dto=await read(comun.id,admin,f.laboratory);assert.ok(xml.includes(`<PatientFirstName>${dto.header.patient_reference}</PatientFirstName>`));
  // TrayNo y firma vacíos; sin WorkParams en la configuración, ni huella ni bloque con contenido
- for(const t of['TrayNo','WorkParamsSignature','WorkParamsSHA','WorkParams'])assert.ok(ls.includes(`  <${t} />`),t+' vacío');
+ for(const t of['TrayNo','WorkParamsSignature','WorkParamsSHA'])assert.ok(ls.includes(`  <${t} />`),t+' vacío');
+ // Sin WorkParams el bloque se omite, no sale vacío (decisión 29 de David, 2026-10-21).
+ assert.ok(!/<WorkParams[ >]/.test(xml),'WorkParams omitido');
  // GUID y base32
  assert.ok(xml.includes(`<ProjectGUID>${comun.id}</ProjectGUID>`));assert.match(xml,/<ProjectUniqueId>[A-Z2-7]{26}<\/ProjectUniqueId>/);assert.match(xml,/<DatabaseGUID>f0000000-0000-4000-8000-000000000004<\/DatabaseGUID>/);assert.match(xml,/<AntagonistType>RegisteredJaws<\/AntagonistType>/);
  // ToothColor: común si todos los dientes lo comparten, «---» si no

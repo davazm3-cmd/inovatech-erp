@@ -27,6 +27,8 @@ import {copiarElementosCaptura} from '../dominio/captura-elementos.js';
 import {registrarEntidadArchivo} from '../dominio/archivos.js';
 import {estadoMaterialesSql} from '../dominio/inventarios.js';
 import {reservarAlAprobar, cancelarOrdenInventario, ordenesSinAvance} from '../dominio/reservas.js';
+import {demandSnapshot} from '../inventory.js';
+import {almacenPredeterminado} from '../almacen.js';
 import {SALDOS_CTE, bloquearCuenta, avanzarCuenta, comprobarSaldos} from '../dominio/finanzas.js';
 import {porDecidir} from '../dominio/ingreso-neto.js';
 import {crearCacheLectura,congelarLectura} from '../dominio/salud-cache.js';
@@ -157,6 +159,24 @@ function exigirOrdenDelTablero(order) {
   if (order.capture_schema === 'captura-v1') {
     fail(409, 'REVISION_EN_CAPTURA', `la orden ${order.folio} se capturó en Captura de orden: se acepta o se devuelve desde su revisión en Captura`);
   }
+}
+async function emitirDemandaAlAprobar(c, config, {orderId, order, actor, key}) {
+  const previo = (await c.query("SELECT 1 FROM business_events WHERE laboratory_id=$1 AND order_id=$2 AND type='orden_enviada' LIMIT 1",
+    [config.labId, orderId])).rowCount;
+  if (previo) return;
+  const works = (await c.query(`SELECT w.id AS work_id,w.id AS client_work_key,v.work_revision::text AS work_revision,i.category,v.catalog_item_id,
+    v.catalog_item_version,v.quantity::text AS quantity FROM works w
+    JOIN work_versions v ON (v.laboratory_id,v.work_id,v.work_revision)=(w.laboratory_id,w.id,w.work_revision)
+    JOIN catalog_items i ON (i.laboratory_id,i.id)=(v.laboratory_id,v.catalog_item_id)
+    WHERE w.laboratory_id=$1 AND w.order_id=$2 AND w.retired_at IS NULL ORDER BY w.position`, [config.labId, orderId])).rows;
+  const demand = await demandSnapshot(c, config, works);
+  const contexto = (await c.query('SELECT capture_context_id FROM orders WHERE laboratory_id=$1 AND id=$2', [config.labId, orderId])).rows[0].capture_context_id;
+  const rev = (await c.query('SELECT (coalesce(max(revision),0)+1)::text AS revision FROM business_events WHERE laboratory_id=$1 AND order_id=$2',
+    [config.labId, orderId])).rows[0].revision;
+  await c.query(`INSERT INTO business_events(laboratory_id,id,order_id,actor_id,operation_id,type,revision,schema_version,content)
+    VALUES($1,$2,$3,$4,$5,'orden_enviada',$6,'2',$7)`, [config.labId, randomUUID(), orderId, actor, key, rev,
+    {work_ids: works.map(w => w.work_id), demand, warehouse_id: await almacenPredeterminado(c, config, {requerido: true}), contract_version: '2',
+      customer_id: order.customer_id, context_id: contexto}]);
 }
 function revisionEsperada(row, expected) {
   if (row.revision_text !== expected) fail(409, 'REVISION_CAMBIO', `la orden cambió (revisión vigente ${row.revision_text})`);
@@ -647,6 +667,9 @@ export async function registrar({app, pool, config}) {
         [config.labId, params.id, body.priority, body.committed_due_date, body.site_id, amount, source, quote.price_list_id, quote.discount_pct, auth.user_id]);
       let cargo = null;
       if (Number(amount) > 0) cargo = await crearCargoDeOrden(c, config, {orderId: params.id, customerId: order.customer_id, folio: order.folio, amount, actor: auth.user_id, operation: key});
+      // Decisión 35 (David, 2026-10-21; R-178, CA-178): la ruta heredada ya no emite `orden_enviada` al crear; la demanda nace
+      // aquí, al aprobar, con la forma de la aceptación de Captura. La orden que ya lo trae (anterior a la decisión) no lo repite.
+      await emitirDemandaAlAprobar(c, config, {orderId: params.id, order, actor: auth.user_id, key});
       // D1 (David, 2026-10-04): la reserva de material nace al aprobar. Lo que Inventarios aún procesa lo reservará al procesarlo.
       const reservas = await reservarAlAprobar(c, config, {orderId: params.id});
       await eventoOrden(c, config, {orderId: params.id, actor: auth.user_id, type: 'orden_aprobada', title: 'Orden aprobada (revisión conforme)',

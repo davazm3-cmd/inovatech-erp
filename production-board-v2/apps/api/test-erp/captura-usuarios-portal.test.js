@@ -78,7 +78,7 @@ test('CA-028: personal restringido no recibe economía; referencias ajenas se re
  assert.equal(alien.body.code,'ALCANCE_INVALIDO');
 });
 
-test('CA-028: administrador de clínica requiere segundo factor antes de consumir invitación OIDC',async()=>{
+test('CA-028: administrador de clínica consume la invitación OIDC sin segundo factor; suspender corta la sesión',async()=>{
  const clinic=await one(`SELECT id FROM customers WHERE laboratory_id=$1 AND kind='clinic' AND active ORDER BY id LIMIT 1`,[lab]);
  const attempts=new Map();let nextClaims={};
  const provider={actual:()=>({}),obtener:async()=>({}),calentar(){},cerrar(){},
@@ -87,11 +87,10 @@ test('CA-028: administrador de clínica requiere segundo factor antes de consumi
    const state=url.searchParams.get('state'),a=attempts.get(state);
    assert.equal(state,expectedState);assert.equal(a.nonce,expectedNonce);attempts.delete(state);return a.claims;
   },urlCierre:()=>new URL('http://proveedor.invalid/logout')};
- const strict=await createApp({...config,segundoFactor:{exigir:true}},{oidc:provider});
+ const strict=await createApp(config,{oidc:provider});
  const cookie=(r,name)=>[].concat(r.headers['set-cookie']??[]).find(x=>x.startsWith(`${name}=`))?.split(';')[0];
  const post=(url,payload,headers={})=>strict.inject({method:'POST',url,payload,headers});
  try{
-  await owner.query('UPDATE sessions SET second_factor=true WHERE token_hash=$1',[hash(admin.token)]);
   const portal={customer_id:clinic.id,kind:'clinic_admin',dentist_id:null,dentist_ids:[],branch_ids:[],
    dentist_restricted:false,branch_restricted:false,reason:'Seguridad CA-028 · SINTÉTICO'};
   const invitation=await post('/api/v1/configuracion/invitaciones',{
@@ -108,10 +107,8 @@ test('CA-028: administrador de clínica requiere segundo factor antes de consumi
    return strict.inject({url:`/auth/callback?code=falso&state=${encodeURIComponent(state)}`,
     headers:{cookie:cookie(form,'innovatech_oidc'),'sec-fetch-mode':'navigate',accept:'text/html'}});
   };
-  const rejected=await attempt({});
-  assert.equal(rejected.statusCode,403,'sin segundo factor no se abre sesión');
-  assert.equal((await one('SELECT status FROM user_invitations WHERE laboratory_id=$1 AND id=$2',[lab,inv.invitation_id])).status,'pendiente','tampoco se consume la invitación');
-  const accepted=await attempt({amr:['otp']});
+  // Punto 1 de CAPTURA-DECISIONES-CIERRE: nadie entra con segundo factor; basta la contraseña del proveedor.
+  const accepted=await attempt({amr:['pwd']});
   assert.equal(accepted.statusCode,302,accepted.body);
   assert.equal((await one('SELECT status FROM user_invitations WHERE laboratory_id=$1 AND id=$2',[lab,inv.invitation_id])).status,'vinculada');
   const acceptedCookie=cookie(accepted,'innovatech_session');assert.ok(acceptedCookie);
@@ -122,7 +119,7 @@ test('CA-028: administrador de clínica requiere segundo factor antes de consumi
   assert.equal(suspended.statusCode,200,suspended.body);
   assert.equal((await strict.inject({url:'/api/v1/session',headers:{cookie:acceptedCookie}})).statusCode,401,'la sesión anterior se revoca');
   const login=async()=>{
-   nextClaims={sub:subject,amr:['otp']};
+   nextClaims={sub:subject,amr:['pwd']};
    const start=await strict.inject({url:'/auth/login',headers:{'sec-fetch-mode':'navigate',accept:'text/html'}});
    assert.equal(start.statusCode,302,start.body);
    const state=new URL(start.headers.location).searchParams.get('state');
@@ -232,6 +229,7 @@ test('CA-028: independiente con portal de independientes apagado se rechaza sin 
    portal:portalBase(indep.id,{kind:'independent_dentist',dentist_id:indep.dentist_id})});
   assert.equal(r.status,422,JSON.stringify(r.body));
   assert.equal(r.body.code,'OPCION_NO_DISPONIBLE');
+  assert.equal(r.body.message,'Este laboratorio no ofrece el portal a sus dentistas independientes: el laboratorio captura sus pedidos.','V-317 literal');
   assert.equal(await intentCount(),intents0);
   assert.equal(await invitationCount(),invitations0,'la invitación se revierte con la intención');
  }finally{await restaurarConfiguracion(owner,lab,admin.user,snapshot);}

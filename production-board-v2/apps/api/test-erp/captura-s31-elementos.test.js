@@ -179,5 +179,5 @@ async function budgetP({quoteTotal='100.00',initialPrice='150'}={}){
 test('V-200/V-292: convertir un presupuesto sin elementos da ELEMENTO_REQUERIDO; el presupuesto sin elementos sí se publica',async()=>{
  const f=await budgetP({quoteTotal:'100.00',initialPrice:'100'});
  const r=await http.post(portal,`${path(f.order)}/presupuesto/convertir`,{context_id:portalContext,expected_revision:f.revision,quote_revision:'1',confirmed:true,confirmation_channel:null,confirmed_by:null,edit:null,quote_reference:null},{extraHeaders:{'x-order-context':portalContext}});
- assert.equal(r.status,422,JSON.stringify(r.body));assert.equal(r.body.code,'ELEMENTO_REQUERIDO');assert.equal(r.body.message,TEXTO_ELEMENTO_REQUERIDO);
+ assert.equal(r.status,422,JSON.stringify(r.body));assert.equal(r.body.code,'DATOS_INVALIDOS');assert.equal(r.body.subcode,'ELEMENTO_REQUERIDO');assert.equal(r.body.message,TEXTO_ELEMENTO_REQUERIDO);assert.equal(r.body.field_errors[0].mensaje,TEXTO_ELEMENTO_REQUERIDO);
 });

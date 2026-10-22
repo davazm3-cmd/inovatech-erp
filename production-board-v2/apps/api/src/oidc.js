@@ -1,6 +1,6 @@
 import * as oidc from 'openid-client';
 import {createHash} from 'node:crypto';
-import {digest,secret,ApiError,authFor,csrf,politicaSegundoFactor,segundoFactorPresente,requiereSegundoFactor} from './security.js';
+import {digest,secret,ApiError,authFor,csrf} from './security.js';
 // Cookies HttpOnly y SameSite=Lax. Secure en producción (https); en desarrollo la pila local es http en 127.0.0.1.
 let cookieOptions={httpOnly:true,sameSite:'lax',secure:true,path:'/'};
 const isNavigation=req=>req.headers['sec-fetch-mode']==='navigate'||String(req.headers.accept||'').includes('text/html');
@@ -34,9 +34,6 @@ const PAGINAS={
  IDENTIDAD_NO_VINCULADA:[403,pagina('Su cuenta no tiene acceso al sistema',[
   'Inició sesión en el proveedor de identidad, pero esa cuenta no está dada de alta en el sistema del laboratorio, o su acceso está suspendido.',
   'Si Administración le dio un enlace de invitación, ábralo y siga sus pasos. Si no, pida acceso a Administración del laboratorio.'],{acciones:[['/','Volver al inicio']]})],
- SEGUNDO_FACTOR_REQUERIDO:[403,pagina('Su cuenta necesita segundo factor',[
-  'Su cuenta administra el laboratorio o ve dinero o costos, y por eso debe entrar con un segundo factor (por ejemplo, un código de una aplicación de autenticación).',
-  'No se abrió ninguna sesión. Pida a quien opera el proveedor de identidad que le active el segundo factor y vuelva a iniciar sesión.'],{acciones:[['/auth/login','Iniciar sesión de nuevo'],['/','Volver al inicio']]})],
  INVITACION_INVALIDA:[400,pagina('La invitación no es válida',[
   'El código de invitación no existe, ya se usó o la invitación fue cancelada. Cada código sirve una sola vez.',
   'Pida a Administración del laboratorio un enlace nuevo.'],{acciones:[['/','Volver al inicio']]})],
@@ -52,7 +49,6 @@ const PAGINAS={
 const MENSAJES={
  PROVEEDOR_IDENTIDAD_NO_DISPONIBLE:'El proveedor de identidad no responde; las sesiones abiertas siguen funcionando. Intente de nuevo en unos minutos.',
  IDENTIDAD_NO_VINCULADA:'La cuenta del proveedor no está dada de alta en el laboratorio.',
- SEGUNDO_FACTOR_REQUERIDO:'La cuenta debe entrar con segundo factor.',
  INVITACION_INVALIDA:'El código de invitación no existe, ya se usó o la invitación fue cancelada.',
  INVITACION_VENCIDA:'El código de invitación venció.',
  IDENTIDAD_YA_VINCULADA:'La cuenta ya está vinculada a otra persona del sistema.',
@@ -130,7 +126,6 @@ const safeReturn=value=>typeof value==='string'&&RETURN_TO.test(value)&&!value.i
 // línea de registro por cada rechazo de inicio de sesión (H-18, SEG-14), sin token, cuenta ni código.
 export async function registerOidc(app,pool,config,{proveedor=proveedorOidc(config),seguridad=()=>{}}={}) {
  cookieOptions={...cookieOptions,secure:config.environment!=='desarrollo'};
- const politica=politicaSegundoFactor(config);
  const issuerOrigin=new URL(config.issuer).origin;
  // Responde un rechazo: página fija en navegación, JSON fuera de ella. Siempre deja su línea de registro.
  function rechazar(req,reply,code,evento='inicio_sesion_rechazado') {
@@ -183,7 +178,6 @@ export async function registerOidc(app,pool,config,{proveedor=proveedorOidc(conf
     expectedState:attempt.state,expectedNonce:attempt.nonce,pkceCodeVerifier:attempt.verifier,idTokenExpected:true,
    });
   } catch {return rejectCallback(req,reply,'CANJE_FALLIDO');}
-  const conSegundoFactor=segundoFactorPresente(claims,politica);
   const c=await pool.connect();
   let aceptada=null;
   try {
@@ -216,29 +210,15 @@ export async function registerOidc(app,pool,config,{proveedor=proveedorOidc(conf
     EXISTS(SELECT 1 FROM user_roles r WHERE r.laboratory_id=$1 AND r.user_id=$2) AS internal_role`,[config.labId,user.id])).rows[0];
    if(access.managed_portal&&!access.active_context&&!access.internal_grant&&!access.internal_role)
     throw new ApiError(403,'IDENTIDAD_NO_VINCULADA',MENSAJES.IDENTIDAD_NO_VINCULADA);
-   // Segundo factor (AUD-18): Administración y quien ve dinero o costos. Si falta, no se abre sesión y la invitación (si
-   // la había) queda pendiente: todo se revierte.
-   if(politica.exigir&&!conSegundoFactor) {
-    const permisos=(await c.query(`SELECT permission FROM user_grants WHERE laboratory_id=$1 AND user_id=$2 AND scope='laboratorio'
-     UNION SELECT p.permission FROM user_roles r JOIN role_permissions p ON (p.laboratory_id,p.role_id)=(r.laboratory_id,r.role_id)
-     WHERE r.laboratory_id=$1 AND r.user_id=$2 AND p.scope='laboratorio'`,[config.labId,user.id])).rows.map(r=>r.permission);
-    const portalEconomia=(await c.query(`SELECT 1 FROM order_contexts ctx JOIN order_context_grants g
-      ON(g.laboratory_id,g.context_id)=(ctx.laboratory_id,ctx.id)
-      WHERE ctx.laboratory_id=$1 AND ctx.user_id=$2 AND ctx.active AND g.permission='orders.economy.read' LIMIT 1`,
-      [config.labId,user.id])).rowCount>0;
-    if(requiereSegundoFactor(permisos)||portalEconomia) throw new ApiError(403,'SEGUNDO_FACTOR_REQUERIDO',MENSAJES.SEGUNDO_FACTOR_REQUERIDO);
-   }
    if(req.cookies.innovatech_session) await c.query('UPDATE sessions SET revoked=true WHERE token_hash=$1',[digest(req.cookies.innovatech_session)]);
    const session=secret();
-   // Vigencia de la sesión: 8 h, salvo que `accesos.politica` configure otra (4, 8 o 24 h).
-   let horas=8;
-   const politicaAcceso=(await c.query(`SELECT v.payload FROM settings_current s JOIN settings_versions v ON (v.laboratory_id,v.scope,v.revision)=(s.laboratory_id,s.scope,s.revision)
-    WHERE s.laboratory_id=$1 AND s.scope='accesos.politica'`,[config.labId])).rows[0]?.payload;
-   if([4,8,24].includes(politicaAcceso?.expira_sesion_horas)) horas=politicaAcceso.expira_sesion_horas;
-   await c.query('INSERT INTO sessions(token_hash,laboratory_id,user_id,csrf_token,expires_at,second_factor) VALUES($1,$2,$3,$4,now()+make_interval(hours=>$5),$6)',
-    [digest(session),config.labId,user.id,secret(),horas,conSegundoFactor]);
+   // La sesión no vence por tiempo ni por inactividad y nadie entra con segundo factor (David, 2026-10-21, punto 1 de
+   // CAPTURA-DECISIONES-CIERRE): expires_at queda en 'infinity' y la cookie es de sesión (sin maxAge), así que dura mientras
+   // el navegador siga abierto. La cortan cerrar sesión, suspender, dar de baja y revocar el contexto.
+   await c.query("INSERT INTO sessions(token_hash,laboratory_id,user_id,csrf_token,expires_at) VALUES($1,$2,$3,$4,'infinity')",
+    [digest(session),config.labId,user.id,secret()]);
    await c.query('COMMIT');
-   reply.setCookie('innovatech_session',session,{...cookieOptions,maxAge:horas*60*60});
+   reply.setCookie('innovatech_session',session,cookieOptions);
   } catch(e) {
    await c.query('ROLLBACK');
    if(e instanceof ApiError&&PAGINAS[e.code]) return rechazar(req,reply,e.code);

@@ -18,7 +18,12 @@ export function errorOrigenRepeticionCaptura({cancelled,folio=null,works}){
  const pending=works.findIndex(w=>!w.delivered);
  if(pending>=0)return {status:409,code:'TRANSICION_INVALIDA',message:`El trabajo ${works[pending].number??pending+1} de la orden ${label} aún no se entrega: rehacerlo es un retrabajo de Producción, no una repetición.`};return null;
 }
+// V-287 (SPEC §8): aviso al cancelar una orden que es parte de un caso; lo usan laboratorio y portal (decisión de David, 2026-10-21).
+export const textoCasoCancelacion=n=>`Esta orden es parte de un caso con ${n} ${n===1?'orden':'órdenes'} más. Cancelarla no toca las demás.`;
+export const TEXTO_MOTIVO_REPETICION_REQUERIDO='Escriba el motivo de la repetición.';
 export function resolverTratoRepeticion({reasonCode,reasonCatalog,settings,settingsRevision}){
+ // Sin motivo: MOTIVO_REQUERIDO con el texto fijo (decisión de David, 2026-10-21).
+ if(reasonCode==null||String(reasonCode).trim()==='')return {error:{status:422,code:'MOTIVO_REQUERIDO',message:TEXTO_MOTIVO_REPETICION_REQUERIDO}};
  const reason=reasonCatalog.find(r=>r.code===reasonCode&&r.active!==false);
  if(!reason||!['laboratorio','clinica','paciente'].includes(reason.attributes?.causa))return {error:{status:422,code:'MOTIVO_REPETICION_INVALIDO',message:'Seleccione un motivo de repetición configurado.'}};
  const policy=settings?.motivos?.find(r=>r.codigo===reasonCode);

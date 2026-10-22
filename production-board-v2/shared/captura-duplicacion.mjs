@@ -1,6 +1,6 @@
 import {coincideTrabajoDuplicado} from './captura-casos.mjs';
 // R212b: closed new-capture proposal, no history/link/commercial copying.
-const lineKeys=['line_no','catalog_item_id','catalog_item_version','material_item_id','material_item_version','restoration_kind','arch','quantity','coverage','clinical_data','retention','bilateral_design','declared_extension'];
+const lineKeys=['line_no','catalog_item_id','catalog_item_version','material_item_id','material_item_version','restoration_kind','arch','quantity','coverage','clinical_data','retention','bilateral_design','declared_extension','major_connector_id'];
 const toothKeys=['replacement_material_item_id','replacement_material_item_version','tooth','role','mouth_order','pontic_type','abutment_type','shade_catalog','shade_code','shade_other','tooth_mark','mark_text'];
 const stateKeys=['tooth','state','implant_system_catalog','implant_system_code','implant_connection_catalog','implant_connection_code'];
 const select=(value,keys)=>Object.fromEntries(keys.filter(k=>value[k]!==undefined).map(k=>[k,structuredClone(value[k])]));

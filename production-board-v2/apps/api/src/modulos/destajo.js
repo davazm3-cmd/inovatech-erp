@@ -103,7 +103,7 @@ function vistaParticipacion(h, e, mapa, reglasEmp) {
   return {
     id: h.id, participation_code: h.code, unit_id: h.unit_id, unit_code: h.unit_code, order_id: h.order_id, folio: h.folio, visita_id: h.source_event_id,
     estacion: {code: h.station_code, label: h.station_label}, nodo: {ordinal: h.node_ordinal, code: h.node_code, label: h.node_label},
-    linea: {code: h.line_code, label: h.line_label}, visita_numero: h.visit_number, repeticion: h.visit_number > 1, origen: h.origin,
+    linea: {code: h.line_code, label: h.line_label}, visita_numero: h.visit_number, /* decisión de David, 2026-10-21: «Reproceso» (R-131 reserva «repetición» para la orden de repetición) */ reproceso: h.visit_number > 1, origen: h.origin,
     trabajado_en: h.work_at, fecha_trabajo: h.work_date, prioridad: h.priority, revision: String(h.revision),
     responsable: persona(mapa, h.responsible_staff_id),
     colaboradores: (h.collaborators ?? []).map(x => ({...persona(mapa, x.staff_id), porcentaje: x.percent})),
@@ -253,7 +253,7 @@ export async function registrar({app, pool, config}) {
       unidad: vistaUnidad(u, auth),
       visitas: visitas.map(v => ({visita_id: v.visita_id, seq: v.seq, salida_en: v.at, fecha: v.fecha, nodo: {ordinal: v.node_ordinal, code: v.node_code, label: v.node_label},
         cantidad_trabajo: u.quantity,
-        estacion: {code: v.station_code, label: v.station_label}, visita_numero: v.visita_numero, repeticion: v.visita_numero > 1, tecnico: v.tecnico,
+        estacion: {code: v.station_code, label: v.station_label}, visita_numero: v.visita_numero, reproceso: v.visita_numero > 1, tecnico: v.tecnico,
         registrado_por: v.registrado_por, cuarentena: v.participation_id ? null : v.cuarentena,
         sin_destajo: v.sin_destajo ? {origen: v.sin_destajo, texto: SIN_DESTAJO[v.sin_destajo]} : null,
         participacion: v.participation_id ? porId.get(v.participation_id) : null})),

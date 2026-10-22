@@ -56,6 +56,18 @@ export function textoDescuentoSeQuitara({ linea, que }) {
   return `El descuento de ${linea} se quitará porque cambió ${Array.isArray(que) ? que.join(' y ') : que}.`;
 }
 
+// Ajuste de línea sin motivo · 422 MOTIVO_REQUERIDO (decisión de David, 2026-10-21, punto 20).
+export const textoAjusteSinMotivo = () => 'Escriba el motivo del ajuste.';
+
+// Punto 21 (decisión de David, 2026-10-21): rótulos de la cotización.
+export const textoRotuloVersionConcepto = ({ concepto, version }) => `${concepto} · versión ${version}`;
+export const textoCotizacionInicial = () => 'Cotización inicial';
+export const textoCotizacionActual = () => 'Cotización actual';
+
+// Punto 23 (decisión de David, 2026-10-21): aviso de urgencia fijada para quien ve los importes de la orden.
+export const textoAvisoUrgenciaFijadaTitulo = ({ folio }) => `Urgencia fijada · ${folio}`;
+export const textoAvisoUrgenciaFijadaCuerpo = ({ pct, trabajo }) => `${pct} % en ${trabajo}`;
+
 // V-325 · 422 MOTIVO_FUERA_DE_LISTA: el código no está en la lista del sistema (descuento por línea o fecha compromiso).
 export const textoMotivoFueraDeLista = () => 'Ese motivo no está en la lista. Elija uno de la lista o «Otro».';
 
@@ -65,6 +77,10 @@ export const textoOtroSinTexto = () => 'Eligió «Otro»: escriba el motivo (has
 // V-087 · 409 ACEPTACION_INCOMPLETA › URGENCIA_SIN_PORCENTAJE. `n` es el número del trabajo en la orden.
 export const textoUrgenciaSinPorcentaje = ({ n }) =>
   `El trabajo ${n} es urgente y no tiene % de recargo. Escriba el % de este trabajo; no hay un % por defecto.`;
+
+// R-76 (decisión 11, 2026-10-21) · pendiente PIEZA_ADICIONAL_SIN_CONCEPTO: el laboratorio no ha elegido el concepto de pieza adicional.
+export const textoPiezaAdicionalSinConcepto = ({ n, cantidad }) =>
+  `El trabajo ${n} lleva ${cantidad} ${cantidad === '1' ? 'pieza' : 'piezas'} por encima de las incluidas y el laboratorio no ha elegido el concepto de pieza adicional en Configuración.`;
 
 // V-088 · 422 URGENCIA_NO_MARCADA.
 export const textoUrgenciaNoMarcada = ({ n }) => `El trabajo ${n} no está marcado como urgente; no lleva recargo.`;

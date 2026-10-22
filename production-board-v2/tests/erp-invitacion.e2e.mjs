@@ -71,7 +71,7 @@ async function permitirInvitaciones(s) {
   const actual = await (await s.a.ir(`${BASE}/api/v1/configuracion/ajustes/accesos.politica`)).json();
   if (actual.payload?.invitar_usuarios === true) return;
   const r = await postApi(s, '/configuracion/ajustes/accesos.politica', {expected_revision: actual.revision,
-    payload: {invitar_usuarios: true, verificacion_automatica: false, expira_sesion_horas: 8}, reason: 'Prueba de alta por invitación'});
+    payload: {invitar_usuarios: true, verificacion_automatica: false}, reason: 'Prueba de alta por invitación'});
   assert.equal(r.status, 200, await r.text());
 }
 const permisosDe = async labels => (await q(`SELECT DISTINCT p.permission FROM role_permissions p JOIN roles r ON (r.laboratory_id,r.id)=(p.laboratory_id,p.role_id)
@@ -135,8 +135,7 @@ test('Interfaz · Administración invita al técnico, le entrega el enlace y él
     const a = await (await fetch('/api/v1/configuracion/ajustes/accesos.politica')).json();
     if (a.payload?.invitar_usuarios === true) return 200;
     return (await fetch('/api/v1/configuracion/ajustes/accesos.politica', {method: 'POST', headers: {'Content-Type': 'application/json', 'X-CSRF-Token': s.csrf_token,
-      'Idempotency-Key': crypto.randomUUID()}, body: JSON.stringify({expected_revision: a.revision, payload: {invitar_usuarios: true, verificacion_automatica: false,
-      expira_sesion_horas: 8}, reason: 'Prueba de alta por invitación'})})).status;
+      'Idempotency-Key': crypto.randomUUID()}, body: JSON.stringify({expected_revision: a.revision, payload: {invitar_usuarios: true, verificacion_automatica: false}, reason: 'Prueba de alta por invitación'})})).status;
   });
   assert.equal(pol, 200);
   await page.getByRole('button', {name: 'Configuración', exact: true}).click();

@@ -30,3 +30,9 @@ export function tiemposPrueba({creada,events=[]},{ahora=null}={}){
  });
  return {intentos:[...intentos.values()].sort((a,b)=>a.attempt-b.attempt),...totales};
 }
+
+// (decisión de David, 2026-10-21 · decisión 27) Rótulo de la pantalla: «Con el dentista: 3 días · En el laboratorio: 2 días».
+// Días completos (86 400 s, hacia abajo); singular «1 día». La API sigue entregando segundos.
+const dias = segundos => { const n = Math.floor(Math.max(0, Number(segundos) || 0) / 86400); return `${n} ${n === 1 ? 'día' : 'días'}`; };
+export const rotuloTiemposPrueba = ({con_dentista_segundos = 0, en_laboratorio_segundos = 0} = {}) =>
+  `Con el dentista: ${dias(con_dentista_segundos)} · En el laboratorio: ${dias(en_laboratorio_segundos)}`;

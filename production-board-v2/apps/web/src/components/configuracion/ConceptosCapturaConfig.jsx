@@ -1,5 +1,6 @@
 import {useCallback,useEffect,useMemo,useState} from 'react';
 import {api} from '@/lib/api';
+import {useCommand} from '@/lib/useApi';
 import {useSession} from '@/lib/session';
 import {Button} from '@/components/ui/button';
 import {Input} from '@/components/ui/input';
@@ -7,7 +8,8 @@ import {useAccionOrdenPendiente} from '../captura/useAccionOrdenPendiente.mjs';
 import {longitudTexto} from '../../../../../shared/captura-textos.mjs';
 import {Aviso,Campo,NativeSelect} from './shared';
 import {TIPOS,CLASES,UNIDADES,MATERIAL,RESTAURACION,PAPELES,CAMPOS,COBERTURAS,RETENCION,MODO_REMOVIBLE,
-  conceptoNuevo,conceptoDesdeItem,celdasPara,rangoCelda,leerCortes,faltantes,estadoConcepto,cuerpoConcepto,mensajeError} from './conceptosCapturaUI.mjs';
+  conceptoNuevo,conceptoDesdeItem,celdasPara,rangoCelda,leerCortes,faltantes,estadoConcepto,cuerpoConcepto,mensajeError,
+  altaRapidaConcepto,UNIDADES_ALTA_RAPIDA} from './conceptosCapturaUI.mjs';
 
 // Configuración › Catálogos técnicos › Conceptos de captura (David, 2026-10-18): alta y edición completa de los conceptos
 // que ofrece la Captura de orden. Cada guardado es una versión nueva; las órdenes ya capturadas conservan la suya.
@@ -23,12 +25,16 @@ function Marcas({mapa,valor,onChange,disabled,etiqueta}){
 }
 
 export default function ConceptosCapturaConfig(){
- const{can}=useSession(),editable=can('catalogo.gestionar');
+ const{can}=useSession(),editable=can('catalogo.gestionar'),conPrecio=can('configuracion.gestionar')&&can('finanzas.leer','ordenes.economia');
+ const{enviarComando}=useCommand();
  const[items,setItems]=useState(null),[subgrupos,setSubgrupos]=useState([]),[pruebas,setPruebas]=useState([]),[filtro,setFiltro]=useState('');
  const[editando,setEditando]=useState(null),[c,setC]=useState(null),[cortes,setCortes]=useState(''),[motivo,setMotivo]=useState(''),[error,setError]=useState(''),[avisos,setAvisos]=useState([]);
+ // Alta mínima en dos pasos (decisión de David, 2026-10-21, R-62): paso 1 con nombre, tipo, unidad de cobro y precio.
+ const[alta,setAlta]=useState(null),[listas,setListas]=useState(null),[altaOcupada,setAltaOcupada]=useState(false);
  const reload=useCallback(async()=>{
   const[cat,sub,pru]=await Promise.all([api('/captura/catalogo'),api('/configuracion/catalogos/ortodoncia_subgrupos'),api('/configuracion/catalogos/pruebas')]);
-  setItems(cat.items);setSubgrupos(sub.items??[]);setPruebas(pru.items??[]);setEditando(null);setC(null);setMotivo('');setError('');
+  setItems(cat.items);setSubgrupos(sub.items??[]);setPruebas(pru.items??[]);setEditando(null);setC(null);setAlta(null);setMotivo('');setError('');
+  return cat.items;
  },[]);
  const action=useAccionOrdenPendiente({reload,disabled:!editable,onCompleted:r=>setAvisos([...(r?.warnings??[]).map(w=>w.message),
   ...(r?.precios_por_revisar?.length?[`Revise en Listas de precios: ${r.precios_por_revisar.map(p=>`${p.list_name} (${p.price_key})`).join(', ')}.`]:[])])});
@@ -43,6 +49,22 @@ export default function ConceptosCapturaConfig(){
   const nuevo={...actual,[k]:v};return{...prev,roles:nuevo.admits_normal||nuevo.admits_ausente||nuevo.admits_implante?[...otros,nuevo]:otros};});
  const bloqueado=!editable||action.blocked;
  const item=editando&&editando!=='nuevo'?editando:null;
+ const nuevo=()=>{setAlta({category:filtro||'fija',display_name:'',charge_unit:'',precios:{}});setMotivo('');setError('');setAvisos([]);
+  if(conPrecio&&listas===null)api('/configuracion/precios').then(r=>setListas(r.listas.filter(l=>l.active))).catch(e=>setError(e.message||e.code));};
+ const guardarAlta=async()=>{
+  const p=altaRapidaConcepto(alta,motivo);if(p.error){setError(p.error);return;}
+  setError('');setAltaOcupada(true);
+  try{
+   const r=await enviarComando(p.path,p.body);
+   const notas=[...(r?.warnings??[]).map(w=>w.message)];
+   if(p.cambios.length)try{await enviarComando('/configuracion/precios',{reason:p.body.reason,cambios:p.cambios.map(x=>({...x,catalog_item_id:r.item_id}))});}
+   catch(e){notas.push(`El concepto se guardó, pero el precio no (${mensajeError(e.message||e.code)}). Escríbalo en Configuración › Listas de precios.`);}
+   const actuales=await reload(),item=actuales.find(i=>i.id===r.item_id);
+   if(item)abrir(item);
+   setAvisos([`Paso 2 de 2: «${p.body.concept.display_name}» quedó dado de alta y deshabilitado. Complete el resto aquí; nada viene precargado.`,...notas]);
+  }catch(e){setError(e.incierto?'No hubo respuesta definitiva del servidor. Vuelva a pulsar «Dar de alta y seguir» para comprobar el mismo alta.':mensajeError(e.message||e.code));}
+  finally{setAltaOcupada(false);}
+ };
  const guardar=()=>{const p=cuerpoConcepto(c,item,motivo);if(p.error){setError(p.error);return;}setError('');action.start(p);};
 
  if(items===null)return <p className="py-3 text-xs text-muted-foreground">{error||'Cargando conceptos…'}</p>;
@@ -53,10 +75,30 @@ export default function ConceptosCapturaConfig(){
   {action.uncertain&&<Button size="sm" variant="outline" disabled={action.busy} onClick={action.retry}>Comprobar el mismo guardado</Button>}
   {action.confirmed&&<Button size="sm" variant="outline" disabled={action.busy} onClick={action.recover}>Recuperar el catálogo actualizado</Button>}
 
-  {!c&&<>
+  {alta&&!c&&<fieldset disabled={altaOcupada} className="space-y-3" aria-label="Alta de concepto, paso 1">
+   <div className="flex items-center justify-between"><h3 className="text-sm font-semibold">Nuevo concepto · paso 1 de 2</h3>
+    <Button size="sm" variant="ghost" onClick={()=>{setAlta(null);setError('');}}>Volver a la lista</Button></div>
+   <Aviso tono="ambar">Primero el nombre, el tipo, la unidad de cobro y el precio. El concepto queda deshabilitado; en el paso 2 se completan clase, material, días y papeles. Nada viene precargado.</Aviso>
+   <div className="grid gap-3 sm:grid-cols-3">
+    <Campo label="Tipo"><NativeSelect value={alta.category} onChange={e=>setAlta(a=>({...a,category:e.target.value}))}><Opciones mapa={TIPOS}/></NativeSelect></Campo>
+    <Campo label="Nombre"><Input value={alta.display_name} maxLength={400} onChange={e=>setAlta(a=>({...a,display_name:e.target.value}))}/></Campo>
+    <Campo label="Unidad de cobro"><NativeSelect value={alta.charge_unit} onChange={e=>setAlta(a=>({...a,charge_unit:e.target.value}))}><Opciones mapa={UNIDADES_ALTA_RAPIDA} vacio="Elija…"/></NativeSelect></Campo>
+   </div>
+   <p className="text-[11px] text-muted-foreground">El cobro por tamaño (tabla de celdas) se arma en el paso 2, porque cada celda lleva su precio.</p>
+   {alta.charge_unit==='incluido'?<p className="text-muted-foreground">Un concepto «Incluido» no lleva precio propio.</p>:
+    !conPrecio?<Aviso tono="ambar">Su usuario no puede escribir precios: el concepto se guarda sin precio y alguien con permiso lo escribe en Listas de precios.</Aviso>:
+    listas===null?<p className="text-muted-foreground">Cargando listas de precios…</p>:
+    !listas.length?<Aviso tono="ambar">No hay listas de precios activas: el concepto se guarda sin precio.</Aviso>:
+    <div className="grid gap-3 sm:grid-cols-3">{listas.map(l=><Campo key={l.id} label={`Precio · ${l.name}`}>
+     <Input inputMode="decimal" placeholder="Sin precio" value={alta.precios[l.id]??''} onChange={e=>setAlta(a=>({...a,precios:{...a.precios,[l.id]:e.target.value}}))}/></Campo>)}</div>}
+   <Campo label="Motivo del alta" hint={`${longitudTexto(motivo)} / 500 caracteres`}><textarea className="min-h-16 w-full rounded-md border bg-card p-2 text-xs" value={motivo} onChange={e=>setMotivo(e.target.value)}/></Campo>
+   <Button size="sm" onClick={guardarAlta}>Dar de alta y seguir</Button>
+  </fieldset>}
+
+  {!c&&!alta&&<>
    <div className="flex flex-wrap items-end gap-2">
     <Campo label="Tipo" className="w-48"><NativeSelect value={filtro} onChange={e=>setFiltro(e.target.value)}><Opciones mapa={TIPOS} vacio="Todos los tipos"/></NativeSelect></Campo>
-    {editable&&<Button size="sm" onClick={()=>abrir(null)}>Nuevo concepto</Button>}
+    {editable&&<Button size="sm" onClick={nuevo}>Nuevo concepto</Button>}
    </div>
    {!lista.length?<p className="text-muted-foreground">No hay conceptos{filtro?` de ${TIPOS[filtro]}`:''}. El catálogo no trae conceptos de fábrica: los declara el laboratorio.</p>:
    <table className="w-full border-collapse"><thead><tr className="border-b text-left text-[11px] text-muted-foreground"><th className="py-1 pr-2">Concepto</th><th className="pr-2">Tipo</th><th className="pr-2">Estado</th><th/></tr></thead>

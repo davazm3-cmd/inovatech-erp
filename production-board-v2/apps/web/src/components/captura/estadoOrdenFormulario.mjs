@@ -1,4 +1,5 @@
 import {longitudTexto} from '../../../../../shared/captura-textos.mjs';
+import {textoCasoCancelacion} from '../../../../../shared/captura-casos.mjs';
 export const RUTAS_ESTADO_CAPTURA={cancelar:'cancelacion',descancelar:'descancelacion',reabrir:'reabrir-revision',anular_devolucion:'anular-devolucion',incorporar:'incorporacion'};
 export function prepararAccionEstadoCaptura({metadata,action,reasonCode='',reasonText='',relatedOrderId='',selectedWorkIds=[]}){
  if(!metadata?.capabilities?.[action]?.allowed)return{error:'La acción no está disponible en el estado actual.'};
@@ -16,7 +17,7 @@ export function prepararAccionEstadoCaptura({metadata,action,reasonCode='',reaso
 // R-191 / SPEC §10.22 «Cancelar»: texto exacto de la confirmación. Sin «no se puede deshacer».
 export function textoConfirmacionCancelacion(metadata){
  const folio=metadata?.folio||'sin folio',partes=[`Cancelar la orden ${folio}. Dejará de contar para finanzas y su desglose quedará en la historia. Un administrador puede descancelarla mientras no esté terminada.`];
- if(metadata?.case_other_orders>0)partes.push('Las demás órdenes del caso no cambian.');
+ if(metadata?.case_other_orders>0)partes.push(textoCasoCancelacion(metadata.case_other_orders));
  if(metadata?.in_production)partes.push('Sus unidades de producción se cerrarán sin marcarse entregadas.');
  return partes.join(' ');
 }

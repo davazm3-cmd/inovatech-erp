@@ -3,9 +3,9 @@ import{textoConfirmacionCancelacion}from'../apps/web/src/components/captura/esta
 const base='Cancelar la orden OT-1. Dejará de contar para finanzas y su desglose quedará en la historia. Un administrador puede descancelarla mientras no esté terminada.';
 test('R-191 §10.22: texto exacto base',()=>assert.equal(textoConfirmacionCancelacion({folio:'OT-1'}),base));
 test('caso y producción agregan su frase literal',()=>{
- assert.equal(textoConfirmacionCancelacion({folio:'OT-1',case_other_orders:2}),base+' Las demás órdenes del caso no cambian.');
+ assert.equal(textoConfirmacionCancelacion({folio:'OT-1',case_other_orders:2}),base+' Esta orden es parte de un caso con 2 órdenes más. Cancelarla no toca las demás.');
  assert.equal(textoConfirmacionCancelacion({folio:'OT-1',in_production:true}),base+' Sus unidades de producción se cerrarán sin marcarse entregadas.');
- assert.equal(textoConfirmacionCancelacion({folio:'OT-1',case_other_orders:1,in_production:true}),base+' Las demás órdenes del caso no cambian. Sus unidades de producción se cerrarán sin marcarse entregadas.');
+ assert.equal(textoConfirmacionCancelacion({folio:'OT-1',case_other_orders:1,in_production:true}),base+' Esta orden es parte de un caso con 1 orden más. Cancelarla no toca las demás. Sus unidades de producción se cerrarán sin marcarse entregadas.');
 });
 test('nunca dice «no se puede deshacer»',()=>assert.ok(!/deshacer|no se deshace/i.test(textoConfirmacionCancelacion({folio:'X',case_other_orders:1,in_production:true}))));
 test('el panel pide la confirmación antes de enviar la cancelación',()=>{

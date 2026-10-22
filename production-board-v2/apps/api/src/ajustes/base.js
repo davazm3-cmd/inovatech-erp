@@ -23,8 +23,10 @@ export const AMBITOS = {
       fuente: z.enum(['inter', 'plex', 'system'])})},
   // H-104 (restos de la etapa 6): «Datos de contacto» (identidad.contacto) se retiró: ninguna pantalla ni documento lo mostraba.
   // Una versión ya guardada queda en settings_versions sin ámbito que la lea; nada la valida ni la usa.
+  // «Caducidad de sesión» (expira_sesion_horas) se retiró: la sesión no vence por tiempo ni por inactividad (David, 2026-10-21,
+  // punto 1 de CAPTURA-DECISIONES-CIERRE). Una versión ya guardada con esa clave queda en settings_versions; nada la lee.
   'accesos.politica': {modulo: 'configuracion', titulo: 'Política de acceso', leer: LEER, escribir: ['configuracion.usuarios'],
-    esquema: z.strictObject({invitar_usuarios: z.boolean(), verificacion_automatica: z.boolean(), expira_sesion_horas: z.union([z.literal(4), z.literal(8), z.literal(24)])})},
+    esquema: z.strictObject({invitar_usuarios: z.boolean(), verificacion_automatica: z.boolean()})},
   'clientes.matriz': {modulo: 'dentistas', titulo: 'Cuentas matriz', leer: [...LEER, 'dentistas.leer'], escribir: GESTIONAR,
     // «Dentistas ven precios» y «ven órdenes de otros» no existen: contradicen ACC-03 (SPEC-02 §9.1.1).
     esquema: z.strictObject({activar_matriz: z.boolean(), matriz_aprueba_ordenes: z.boolean()})},

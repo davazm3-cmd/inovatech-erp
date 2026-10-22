@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {tiemposPrueba} from '../shared/captura-pruebas.mjs';
+import {tiemposPrueba,rotuloTiemposPrueba} from '../shared/captura-pruebas.mjs';
 import * as T from '../shared/captura-textos-pruebas.mjs';
 
 const t = (min, seg = 0) => new Date(Date.UTC(2026, 9, 15, 10, min, seg)).toISOString();
@@ -43,4 +43,13 @@ test('V-230..V-236 y V-331..V-336: textos literales de la SPEC', () => {
   assert.equal(T.textoDentistaConPortal({dentista: 'Dra. Ana'}), 'Dra. Ana tiene cuenta en el portal: solo él puede aprobar o pedir ajuste de sus pruebas.');
   assert.equal(T.textoCanalRespuesta({dentista: 'Dra. Ana'}), 'Elija por qué canal respondió Dra. Ana.');
   assert.equal(T.textoTransicionPrueba({estado: 'aprobada', accion: 'enviada'}), 'La prueba ya está aprobada: no se puede enviar al dentista. Actualice la pantalla.');
+});
+
+test('decisión 27: rótulo de los tiempos de prueba en días, singular «1 día»', () => {
+  assert.equal(rotuloTiemposPrueba({con_dentista_segundos: 3 * 86400 + 100, en_laboratorio_segundos: 2 * 86400}), 'Con el dentista: 3 días · En el laboratorio: 2 días');
+  assert.equal(rotuloTiemposPrueba({con_dentista_segundos: 86400, en_laboratorio_segundos: 0}), 'Con el dentista: 1 día · En el laboratorio: 0 días');
+});
+test('decisión 26: V-230 con «Fija · Corona» y V-235 literal de la SPEC', () => {
+  assert.equal(T.textoPruebaNoValida({prueba: 'Metal', tipoYSubtipo: 'Fija · Corona'}), 'Metal no está en el catálogo de pruebas de Fija · Corona.');
+  assert.equal(T.textoTransicionPrueba({estado: 'aprobada', accion: 'de_regreso'}), 'La prueba ya está aprobada: no se puede registrar regreso al laboratorio. Actualice la pantalla.');
 });

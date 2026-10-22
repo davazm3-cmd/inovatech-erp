@@ -17,7 +17,7 @@ before(async()=>{
 after(async()=>{if(app)await app.close();await owner.end();});
 const save=async(c,id,rev)=>{const r=await http.post(admin,path,body(c,id,rev));assert.equal(r.status,201,JSON.stringify(r.body));return r.body;};
 
-test('CA-062 / V-357: alta con nombre repetido guarda y trae el aviso; parecido solo con umbral configurado',async()=>{
+test('CA-062 / V-357: alta con nombre repetido guarda y trae el aviso; parecido cuando uno contiene al otro',async()=>{
   const nombre='Corona CA062 SINTÉTICA';
   const primero=await save(complete({display_name:nombre}));
   assert.deepEqual(primero.warnings,[]);
@@ -29,17 +29,12 @@ test('CA-062 / V-357: alta con nombre repetido guarda y trae el aviso; parecido 
   assert.equal(filas.rows[0].n,2);
   // otro tipo: sin aviso
   assert.deepEqual((await save(complete({category:'servicios',service_group:'digital',display_name:nombre,charge_unit:'cantidad',material_mode:'no_aplica',restoration_kind:'no_aplica',roles:[]}))).warnings,[]);
-  // parecido sin umbral: sin aviso
-  const parecido=complete({display_name:'Corona CA062 SINTÉTICO'});
-  assert.deepEqual((await save(parecido)).warnings.filter(w=>w.reason==='parecido'),[]);
-  // con umbral configurado: aviso de parecido y se guarda
-  const scope='/api/v1/configuracion/ajustes/catalogo.nombres_parecidos';
-  const cur=await http.get(admin,scope);assert.equal(cur.status,200,JSON.stringify(cur.body));
-  const cfg=await http.post(admin,scope,{expected_revision:cur.body.revision,payload:{umbral:1},reason:'Umbral CA-062 SINTÉTICO'});
-  assert.equal(cfg.status,200,JSON.stringify(cfg.body));
-  const con=await save(complete({display_name:'Corona CA062 SINTÉTICE'}));
-  assert.ok(con.warnings.some(w=>w.reason==='parecido'),JSON.stringify(con.warnings));
+  // parecido (uno contiene al otro, sin umbral; decisión de David 2026-10-21): avisa y se guarda
+  const con=await save(complete({display_name:'corona ca062 sintética de ZIRCONIA'}));
+  assert.ok(con.warnings.some(w=>w.reason==='parecido'&&w.item_id===primero.item_id),JSON.stringify(con.warnings));
+  // sin contención: sin aviso de parecido
+  assert.deepEqual((await save(complete({display_name:'Puente CA062 SINTÉTICO'}))).warnings,[]);
   // edición sin cambiar el nombre: sin aviso
-  const ed=await save(complete({display_name:'Corona CA062 SINTÉTICE',business_days:2}),con.item_id,con.revision);
+  const ed=await save(complete({display_name:'corona ca062 sintética de ZIRCONIA',business_days:2}),con.item_id,con.revision);
   assert.deepEqual(ed.warnings,[]);
 });

@@ -43,12 +43,12 @@ export async function comprobarReferenciaNuevoPedidoPortal(c,config,{auth,contex
  }
  return current;
 }
-export async function guardarNuevoPedidoPortal(c,config,{auth,key,body,quoteReference}){
+export async function guardarNuevoPedidoPortal(c,config,{auth,key,body,quoteReference,duplicateSourceId=null}){
  const allowed=await autoridadCostoNuevoPortal(c,config,auth,body,{lock:true});
  if(!['clinic_admin','clinic_staff','clinic_dentist','independent_dentist'].includes(allowed.context.kind))throw new ApiError(403,'NO_AUTORIZADO');
  if(!allowed.monetary&&quoteReference!=null)throw new ApiError(403,'NO_AUTORIZADO');
  if(allowed.monetary&&!quoteReference)throw new ApiError(409,'COTIZACION_REQUERIDA');
- const draft=await guardarOrdenCaptura(c,config,{auth,key,body});
+ const draft=await guardarOrdenCaptura(c,config,{auth,key,body,duplicateSourceId});
  if(allowed.monetary){
   const accepted=await guardarCotizacionNuevoPedidoPortalCaptura(c,config,{auth,key,orderId:draft.order_id,contextId:body.context_id,reference:quoteReference,body,mapping:draft.works});
   await c.query(`INSERT INTO capture_new_order_quote_acceptances(laboratory_id,order_id,quote_revision,reference_hash,body_snapshot,mapping,actor_id,operation_id)VALUES($1,$2,$3,$4,$5,$6,$7,$8)`,[config.labId,draft.order_id,accepted.quote_revision,digest(quoteReference),JSON.stringify(body),JSON.stringify(draft.works),auth.user_id,key]);

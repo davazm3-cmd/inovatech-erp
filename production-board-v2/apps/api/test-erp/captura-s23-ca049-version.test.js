@@ -4,7 +4,7 @@ import {owner,config,nuevaApp,cliente,sesion} from './helpers.js';
 import {prepararContextoSondas,conceptoSonda,definicionSonda,lineaSonda,trabajoSonda,cuerpoSonda} from './captura-paridad-clinica-builder.mjs';
 
 // S23-T4: CA-049 (R-49). Lo ya guardado cambia con una versión nueva y la anterior queda en la historia con sus dientes.
-// «Limpiar», «Quitar diente de esta línea» y «cambiar el tipo» son acciones del editor (sin guardar, con «Deshacer»; las cubre
+// «Limpiar» y «Quitar diente de esta línea» son acciones del editor (sin guardar, con «Deshacer»; las cubre
 // tests/captura-odontograma-acciones.e2e.mjs); en el servidor su efecto guardado es una edición con versión nueva.
 // Solo datos sintéticos del arnés aislado.
 let app,http,admin,env,corona,implante,elemento;
@@ -28,7 +28,7 @@ const editar=async(id,original,works,reason,header={})=>{const d=await env.dto(i
  return env.post(`/api/v1/captura/ordenes/${id}/edicion`,{edit:{...original,header:{...original.header,...header},expected_revision:d.revision,reason,works},expected_admin_revision:d.admin_revision,reenviar:false,quote_reference:null});};
 const historia=async id=>{const r=await http.raw(admin,{url:`/api/v1/captura/ordenes/${id}/historia`,headers:{'x-order-context':env.context}});assert.equal(r.status,200,JSON.stringify(r.body));return r.body;};
 
-test('CA-049 S23: orden enviada con fija de 3 dientes; quitar un diente y cambiar el tipo crean versiones y la anterior queda con sus dientes',async()=>{
+test('CA-049 S23: orden enviada con fija de 3 dientes; quitar un diente crea versión, la anterior queda con sus dientes y el tipo no cambia',async()=>{
  const linea=lineaSonda(corona,{teeth:[{tooth:11,role:'unidad'},{tooth:12,role:'unidad'},{tooth:13,role:'unidad'}]});
  const trabajo=trabajoSonda(corona,linea);trabajo.selected_type='fija';
  const body=cuerpoSonda(env,[trabajo],{items:[elemento]});
@@ -48,30 +48,27 @@ test('CA-049 S23: orden enviada con fija de 3 dientes; quitar un diente y cambia
  assert.deepEqual(dto2.works[0].lines[0].teeth.map(t=>t.tooth),[11,12]);
  assert.equal(dto2.works[0].lines[0].line_key,linea.line_key);
 
- // Edición 2: cambia el tipo del trabajo (fija -> implante) con otro concepto y otra línea.
+ // Edición 2: cambiar el tipo (fija -> implante) después de enviar ya no se admite (V-359, decisión de David 2026-10-21).
  const lineaImp=lineaSonda(implante,{teeth:[{tooth:11,role:'unidad'}]});
  const trabImp={...trabajoSonda(implante,lineaImp),client_work_key:trabajo.client_work_key,work_id:work,selected_type:'implante'};
  const e2=await editar(id,original,[trabImp],'Cambio de tipo fija a implante S23 SINTÉTICO');
- assert.equal(e2.status,200,JSON.stringify(e2.body));
+ assert.equal(e2.status,422,JSON.stringify(e2.body));assert.equal(e2.body.code,'TIPO_NO_EDITABLE');
  const v=await versiones(work);
- assert.deepEqual(v.map(x=>[x.work_revision,x.category]),[['1','fija'],['2','fija'],['3','implante']]);
- assert.deepEqual((await dientes(work,'3')).map(d=>d.tooth),[11]);
+ assert.deepEqual(v.map(x=>[x.work_revision,x.category]),[['1','fija'],['2','fija']]);
  assert.deepEqual((await dientes(work,'2')).map(d=>d.tooth),[11,12]);
  assert.deepEqual((await dientes(work,'1')).map(d=>d.tooth),[11,12,13],'La versión original sigue consultable con sus tres dientes');
- const w=(await owner.query('SELECT work_revision::text r FROM works WHERE laboratory_id=$1 AND id=$2',[config.labId,work])).rows[0];assert.equal(w.r,'3');
- // Nada se borró: la orden sigue con el mismo trabajo y el encabezado avanzó.
+ const w=(await owner.query('SELECT work_revision::text r FROM works WHERE laboratory_id=$1 AND id=$2',[config.labId,work])).rows[0];assert.equal(w.r,'2');
  // El encabezado también avanza con cada edición: versión 1 (alta) + una por edición; ninguna se borra.
  const hdr=(await owner.query('SELECT header_revision::text r FROM order_header_versions WHERE laboratory_id=$1 AND order_id=$2 ORDER BY header_revision',[config.labId,id])).rows.map(r=>r.r);
- assert.ok(hdr.length>=3&&hdr[0]==='1',JSON.stringify(hdr));
+ assert.ok(hdr.length>=2&&hdr[0]==='1',JSON.stringify(hdr));
 
- // Historia: dos eventos «orden_editada» con el motivo, y en «Líneas clínicas» el antes (con sus dientes) y el después.
+ // Historia: un evento «orden_editada» con el motivo, y en «Líneas clínicas» el antes (con sus dientes) y el después.
  const h=await historia(id);
- const ediciones=h.items.filter(x=>x.type==='orden_editada');assert.equal(ediciones.length,2,JSON.stringify(h.items.map(x=>x.type)));
+ const ediciones=h.items.filter(x=>x.type==='orden_editada');assert.equal(ediciones.length,1,JSON.stringify(h.items.map(x=>x.type)));
  const dientesDe=l=>l[0].teeth.map(t=>t.tooth);
  const cambio=e=>e.changes.find(c=>c.field==='Líneas clínicas');
- const [nueva,vieja]=ediciones; // más reciente primero
- assert.equal(vieja.data.reason,'Quitar diente 13 S23 SINTÉTICO');assert.equal(nueva.data.reason,'Cambio de tipo fija a implante S23 SINTÉTICO');
+ const [vieja]=ediciones;
+ assert.equal(vieja.data.reason,'Quitar diente 13 S23 SINTÉTICO');
  assert.deepEqual([dientesDe(cambio(vieja).before),dientesDe(cambio(vieja).after)],[[11,12,13],[11,12]],'La historia guarda los tres dientes de antes');
- assert.deepEqual([dientesDe(cambio(nueva).before),dientesDe(cambio(nueva).after)],[[11,12],[11]]);
- assert.equal(cambio(vieja).before[0].catalog_item_id,corona.id);assert.equal(cambio(nueva).after[0].catalog_item_id,implante.id);
+ assert.equal(cambio(vieja).before[0].catalog_item_id,corona.id);
 });

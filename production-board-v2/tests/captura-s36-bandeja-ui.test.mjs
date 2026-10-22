@@ -21,4 +21,7 @@ test('CA-164 la bandeja Por aceptar existe, está en la ruta y se enlaza desde C
  assert.match(captura,/ordenes\.revisar/);assert.match(captura,/to="\/captura\/por-aceptar"/);
  assert.match(bandeja,/\/captura\/bandeja\/por-aceptar/);assert.match(bandeja,/x-order-context/i);
  for(const t of ['Folio','Enviado','Canal','Enviado por','Cliente','Dentista','Lista para aceptar'])assert.ok(bandeja.includes(t),t);
+ // Decisión 33 (2026-10-21), §10.21: columnas y filtros nuevos.
+ for(const t of ['Paciente','Trabajos','Urgentes','Fecha deseada','Filtros de la bandeja','Con trabajos urgentes'])assert.ok(bandeja.includes(t),t);
+ for(const k of ['cliente','dentista','canal','urgentes','enviado_desde','enviado_hasta','deseada_desde','deseada_hasta'])assert.match(bandeja,new RegExp(k));
 });

@@ -5,6 +5,8 @@ import {createApp} from '../src/app.js';
 import {createDispatcher} from '../src/dispatcher.js';
 import {cargarConfig, ownerDb, DEFAULT_WAREHOUSE_ID, LAB_ID} from '../src/config.js';
 import {digest, secret} from '../src/security.js';
+import {demandSnapshot} from '../src/inventory.js';
+import {almacenPredeterminado} from '../src/almacen.js';
 
 // Pruebas del perfil erp sobre PostgreSQL real. Solo se ejecutan contra una base de PRUEBA ya migrada y sembrada
 // (innovatech_erp_local_test_<caso>): nunca contra la base de trabajo innovatech_erp_local.
@@ -88,7 +90,7 @@ export function cliente(app) {
 }
 // Alta real de una orden (contrato v2) capturada por Recepción para el cliente indicado.
 export async function capturarOrden(http, recepcion, {customerCode = 'CLN-001', patient = 'Paciente de prueba · SINTÉTICO', variant = 'Corona de zirconio · EJEMPLO', quantity = '1',
-  works = null} = {}) {
+  works = null, emitirEvento = true} = {}) {
   const ctx = (await owner.query(`SELECT oc.id AS context_id,cp.customer_id FROM order_contexts oc JOIN customer_profiles cp ON cp.laboratory_id=oc.laboratory_id
     WHERE oc.laboratory_id=$1 AND oc.user_id=$2 AND oc.kind='lab_staff' AND oc.capture_duty='reception' AND oc.customer_id IS NULL AND cp.code=$3`, [config.labId, USERS.recepcion, customerCode])).rows[0];
   const dentist = (await owner.query('SELECT dentist_id FROM customer_dentists WHERE laboratory_id=$1 AND customer_id=$2 AND active ORDER BY dentist_id LIMIT 1', [config.labId, ctx.customer_id])).rows[0].dentist_id;
@@ -106,6 +108,16 @@ export async function capturarOrden(http, recepcion, {customerCode = 'CLN-001', 
     header: {patient_reference: patient, requesting_dentist_id: dentist}, works: lineas}, {extraHeaders: {'x-order-context': ctx.context_id}});
   if (r.status !== 201) throw new Error(`alta fallida ${r.status} ${JSON.stringify(r.body)}`);
   const workIds = (await owner.query('SELECT id FROM works WHERE laboratory_id=$1 AND order_id=$2 ORDER BY id', [config.labId, r.body.order_id])).rows.map(x => x.id);
+  // (decisión 35, 2026-10-21) La ruta heredada ya no emite `orden_enviada`: el ayudante lo registra con la misma forma y la misma
+  // demanda congelada que emitía la ruta, para que las pruebas de inventario, custodia y surtido sigan teniendo su punto de partida.
+  if (!emitirEvento) return {orderId: r.body.order_id, customerId: ctx.customer_id, contextId: ctx.context_id, workIds, operationId: r.key};
+  const porPosicion = (await owner.query('SELECT id FROM works WHERE laboratory_id=$1 AND order_id=$2 ORDER BY position', [config.labId, r.body.order_id])).rows.map(x => x.id);
+  const cong = lineas.map((l, i) => ({client_work_key: l.client_work_key, work_id: porPosicion[i], work_revision: '1', category: l.category, catalog_item_id: l.catalog_item_id,
+    catalog_item_version: l.catalog_item_version, quantity: l.quantity}));
+  const demand = await demandSnapshot(owner, config, cong);
+  await owner.query("INSERT INTO business_events(laboratory_id,id,order_id,actor_id,operation_id,type,revision,schema_version,content) VALUES($1,$2,$3,$4,$5,'orden_enviada',1,'2',$6)",
+    [config.labId, randomUUID(), r.body.order_id, USERS.recepcion, r.key, {work_ids: porPosicion, demand, warehouse_id: await almacenPredeterminado(owner, config, {requerido: true}),
+      contract_version: '2', customer_id: ctx.customer_id, context_id: ctx.context_id}]);
   return {orderId: r.body.order_id, customerId: ctx.customer_id, contextId: ctx.context_id, workIds, operationId: r.key};
 }
 
