@@ -83,7 +83,7 @@ export async function avisosLlegadaTrabajo(c,config,{dto}){
   const meta=catalog.get(`${id}/${version}`);let businessDays=meta?.business_days??null;
   if(meta?.charge_unit==='celda')businessDays=(await c.query('SELECT active,business_days FROM removable_size_cells WHERE laboratory_id=$1 AND item_id=$2 AND version=$3 AND extension=$4 AND from_pieces=$5',[config.labId,id,version,line.cell_extension,line.cell_from_pieces])).rows[0]?.business_days??null;
   conceptos.push({item_id:id,item_version:version,business_days:businessDays,item_name:meta?.display_name??null});
- }trabajos.push({id:work.work_id,conceptos});}
+ }trabajos.push({id:work.work_id,tipo:work.category,conceptos});}
  let propuestas;try{propuestas=await proponerFechasCaptura(c,config,{received_at:dto.header.received_at,trabajos});}catch(e){if([409,422].includes(e.status))return [];throw e;}
  const vigentes=new Map((await c.query('SELECT work_id,committed_due_date::text AS fecha FROM work_admin WHERE laboratory_id=$1 AND order_id=$2',[config.labId,dto.order_id])).rows.map(r=>[r.work_id,r.fecha]));
  return propuestas.map((p,i)=>({work_id:p.work_id,n:i+1,proposed_due_date:p.proposed_due_date,committed_due_date:vigentes.get(p.work_id)??null,message:textoLlegadaTrabajo({n:i+1,propuesta:p.proposed_due_date,fecha:vigentes.get(p.work_id)})}));

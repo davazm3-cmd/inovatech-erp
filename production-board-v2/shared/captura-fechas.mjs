@@ -40,6 +40,15 @@ export function proponerFechaCaptura({received_date,business_days,calendar}) {
   while(left>0){date=nextDay(date);if(isOpen(date))left--;}
   return date;
 }
+// Respuesta 18 del cuestionario (David 2026-10-22): el atraso se cuenta en días hábiles del calendario del laboratorio.
+// Cuenta los días abiertos en (vencimiento, hoy]: una orden que vence el viernes y se mira el sábado lleva 0 (no está atrasada).
+export function diasHabilesAtrasoCaptura({vencimiento,hoy,calendar}) {
+  validarCalendarioCaptura(calendar);fechaCivilCaptura(vencimiento);fechaCivilCaptura(hoy);
+  const closed=new Set(calendar.dias_no_laborables.map(i=>i.fecha)),opened=new Set(calendar.dias_abiertos_extraordinarios.map(i=>i.fecha));
+  const abierto=d=>opened.has(d)||(!closed.has(d)&&calendar.dias_laborables.includes(new Date(`${d}T00:00:00.000Z`).getUTCDay()||7));
+  let n=0;for(let d=nextDay(vencimiento);d<=hoy;d=nextDay(d))if(abierto(d))n++;
+  return n;
+}
 // Textos literales de la SPEC (§8.3): V-054, V-055, V-056, V-057, V-061, V-325, V-326, V-327 y V-034.
 export const mensajeCompromisoPasado=hoy=>`La fecha compromiso no puede ser anterior a hoy (${hoy}).`;
 export const mensajeCompromisoAntesDeRecepcion=(fecha,recepcion)=>`La fecha compromiso (${fecha}) es anterior a la recepción (${recepcion}). Revise las dos fechas.`;

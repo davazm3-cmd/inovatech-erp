@@ -1,7 +1,7 @@
 import {randomUUID} from 'node:crypto';
 import {z} from 'zod';
 import {uuid,parse,textoCaptura,motivoCaptura} from '../contracts.js';
-import {readRoute,commandRoute,receiptFrom,audit,fail,labToday} from '../comun.js';
+import {readRoute,commandRoute,receiptFrom,audit,fail,labToday,currentSettings} from '../comun.js';
 import {customerContext} from '../customer-access.js';
 import {CARGOS_SQL,dinero,estadoCobro} from '../dominio/crm.js';
 import {ApiError} from '../security.js';
@@ -72,7 +72,7 @@ export async function registrar({app,pool,config}){
   const {id}=parse(params,req.params);
   if(!(await c.query('SELECT 1 FROM customers WHERE laboratory_id=$1 AND id=$2',[config.labId,id])).rowCount)fail(404,'NO_ENCONTRADO','Cliente no encontrado.');
   const row=(await c.query(`SELECT p.who_creates_orders,p.clinic_approves_orders,p.visibility,p.budget_visibility,p.budget_user_id,p.revision::text AS revision,p.capture_confirmed_at,
-   cp.branch_required FROM customer_portal_settings p JOIN customer_profiles cp USING(laboratory_id,customer_id) WHERE p.laboratory_id=$1 AND p.customer_id=$2`,[config.labId,id])).rows[0];
+   EXISTS(SELECT 1 FROM customer_branches b WHERE b.laboratory_id=p.laboratory_id AND b.customer_id=p.customer_id AND b.active) AS branch_required FROM customer_portal_settings p JOIN customer_profiles cp USING(laboratory_id,customer_id) WHERE p.laboratory_id=$1 AND p.customer_id=$2`,[config.labId,id])).rows[0];
   return {policy:row??null};
  });
  const acuse=receiptFrom({operation_id:z.string(),customer_id:z.string(),revision:z.string()});
@@ -89,24 +89,29 @@ export async function registrar({app,pool,config}){
  });
  command('/api/v1/captura/clientes/:id/politicas',{
   name:'guardarPoliticasCaptura',params,permissions:['configuracion.gestionar'],
-  schema:z.strictObject({who_creates_orders:z.enum(['dentistas','solo_clinica','ambos']),clinic_approves_orders:z.boolean(),visibility:z.array(z.enum(['ordenes','estado_cuenta','historial','tipos_trabajo','alertas'])).max(5).refine(xs=>new Set(xs).size===xs.length),budget_visibility:z.enum(['todos','designada']),budget_user_id:uuid.nullable(),branch_required:z.boolean(),expected_revision:expected,reason}).refine(b=>(b.budget_visibility==='designada')===(b.budget_user_id!==null)),
+  schema:z.strictObject({who_creates_orders:z.enum(['dentistas','solo_clinica','ambos']),clinic_approves_orders:z.boolean(),visibility:z.array(z.enum(['ordenes','estado_cuenta','historial','tipos_trabajo','alertas'])).max(5).refine(xs=>new Set(xs).size===xs.length),budget_visibility:z.enum(['todos','designada']),budget_user_id:uuid.nullable(),branch_required:z.boolean().optional(),expected_revision:expected,reason}).refine(b=>(b.budget_visibility==='designada')===(b.budget_user_id!==null)),
   receipt:acuse,execute:async({client:c,auth,key,params,body})=>{
    const cli=(await c.query('SELECT kind,display_name FROM customers WHERE laboratory_id=$1 AND id=$2',[config.labId,params.id])).rows[0];
    if(cli&&cli.kind!=='clinic')throw new ApiError(422,'SOLO_CLINICA',textoSoloClinica(cli.display_name));
    // V-306: quitar «Órdenes» contradice DEC-CAP-39; 422 con el texto literal de la SPEC.
    if(!body.visibility.includes('ordenes'))throw new ApiError(422,'OPCION_NO_DISPONIBLE',textoOpcionNoDisponible(MOTIVO_ORDENES));
-   const row=(await controlada(c,'SELECT capture_save_policy($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)::text AS revision',[auth.user_id,key,params.id,body.who_creates_orders,body.clinic_approves_orders,body.visibility,body.budget_visibility,body.budget_user_id,body.branch_required,body.expected_revision,body.reason],cli?.display_name)).rows[0];
+   // Respuesta 26 (David 2026-10-22): obligatoria = la clínica tiene sucursales activas; el valor del cuerpo se ignora.
+   const sucursalObligatoria=(await c.query('SELECT 1 FROM customer_branches WHERE laboratory_id=$1 AND customer_id=$2 AND active LIMIT 1',[config.labId,params.id])).rowCount>0;
+   const row=(await controlada(c,'SELECT capture_save_policy($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)::text AS revision',[auth.user_id,key,params.id,body.who_creates_orders,body.clinic_approves_orders,body.visibility,body.budget_visibility,body.budget_user_id,sucursalObligatoria,body.expected_revision,body.reason],cli?.display_name)).rows[0];
    await audit(c,config,{actor:auth.user_id,operation:key,module:'dentistas',entity:'cliente',entityId:params.id,action:'politicas_captura_guardadas',data:{revision:row.revision,reason:body.reason}});
    return {status:200,result:{operation_id:key,customer_id:params.id,revision:row.revision}};
   }
  });
  // Decisión de David (2026-10-19): «Urgente» se habilita por cliente; la clínica cubre a sus dentistas y el dentista
  // independiente lleva la suya. Sin versión está apagada. Cada cambio exige motivo y crea una versión.
- read('/api/v1/captura/urgencia-clientes',['configuracion.gestionar'],async c=>({
-  items:(await c.query(`SELECT c.id,c.display_name,c.kind,coalesce(u.urgent_allowed,false) AS urgent_allowed,coalesce(u.revision,0)::text AS revision
+ read('/api/v1/captura/urgencia-clientes',['configuracion.gestionar'],async c=>{
+  const segmentos=(await currentSettings(c,config,'captura.urgencia'))?.payload?.segmentos_permiten??[];
+  return {items:(await c.query(`SELECT c.id,c.display_name,c.kind,coalesce(u.urgent_allowed,false) AS urgent_allowed,coalesce(u.revision,0)::text AS revision,
+   (cp.segment_id IS NOT NULL AND cp.segment_id=ANY($2::uuid[]) AND coalesce(sg.active,false)) AS por_segmento
    FROM customers c LEFT JOIN LATERAL(SELECT urgent_allowed,revision FROM customer_urgency_versions v WHERE (v.laboratory_id,v.customer_id)=(c.laboratory_id,c.id) ORDER BY revision DESC LIMIT 1)u ON true
-   WHERE c.laboratory_id=$1 AND c.active ORDER BY c.kind,c.display_name,c.id`,[config.labId])).rows,
- }));
+   LEFT JOIN customer_profiles cp ON(cp.laboratory_id,cp.customer_id)=(c.laboratory_id,c.id) LEFT JOIN customer_segments sg ON(sg.laboratory_id,sg.id)=(cp.laboratory_id,cp.segment_id)
+   WHERE c.laboratory_id=$1 AND c.active ORDER BY c.kind,c.display_name,c.id`,[config.labId,segmentos])).rows};
+ });
  command('/api/v1/captura/clientes/:id/urgencia',{
   name:'guardarUrgenciaClienteCaptura',params,permissions:['configuracion.gestionar'],
   schema:z.strictObject({urgent_allowed:z.boolean(),expected_revision:expected,reason}),receipt:acuse,

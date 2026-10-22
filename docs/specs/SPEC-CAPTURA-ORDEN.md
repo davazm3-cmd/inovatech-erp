@@ -1185,7 +1185,7 @@ Los principios del modelo son reglas de §6:
 | `order_events` | 022:170-185 | Bitácora visible de la orden | Tipos nuevos; audiencia del portal en cada evento | R-172 |
 | `order_deliveries`, `order_delivery_units` | 022:288-305 | Fecha real de entrega (interfaz) | Nada | §5.14 |
 | `customers` | 002:2-7; 021:182-199 | Cliente responsable: clínica o dentista independiente | Nada | R-33 |
-| `customer_profiles` | 021:53-87 | `segment_id`; `price_list_id` (lista especial del cliente); `status` (bloqueo por `clientes.estados`) | `branch_required`: si la clínica exige sucursal (DEC-CAP-80) | R-33, R-96 y R-101 |
+| `customer_profiles` | 021:53-87 | `segment_id`; `price_list_id` (lista especial del cliente); `status` (bloqueo por `clientes.estados`) | `branch_required`: si la clínica exige sucursal (DEC-CAP-80; **Reemplazada por la respuesta 26 (David 2026-10-22): sucursal obligatoria cuando la clínica tiene sucursales activas.**) | R-33, R-96 y R-101 |
 | `customer_contacts` | 021:89-101 | La captura no la usa (contactos y responsable de cobro del cliente) | Nada | — |
 | `customer_portal_settings` | 021:104-117 | Políticas del portal de la clínica: quién crea pedidos y qué ve la clínica; «quién aprueba cargos» se retiró (Decisión de David, 2026-10-05: solo el laboratorio aprueba cargos) | Tienen efecto, solo en clínicas y sin valores por defecto; columnas nuevas de R-229 a R-231 (DEC-CAP-40, DEC-CAP-41) | R-26 y R-229 a R-231 |
 | `dentists` | 001:14-17 | Dentista solicitante | Nada | — |
@@ -1467,13 +1467,13 @@ Las referencias de la columna «Migración» son `migrations/<número>_*.sql:lí
 - Cada dentista de clínica queda fijo en una sucursal de su clínica, en su vínculo: no la elige en cada pedido (Decisión de
   David, 2026-10-05, DEC-CAP-55). La orden copia la sucursal del vínculo del dentista solicitante al guardar; cambiarla es
   un cambio del vínculo que hace el laboratorio, con auditoría, y las órdenes ya enviadas conservan la sucursal copiada.
-- Cada clínica decide si la sucursal es obligatoria, sin valor por defecto (Decisión de David, 2026-10-05, DEC-CAP-80).
+- Cada clínica decide si la sucursal es obligatoria, sin valor por defecto (Decisión de David, 2026-10-05, DEC-CAP-80). **Reemplazada por la respuesta 26 (David 2026-10-22): la sucursal es obligatoria siempre que la clínica tenga sucursales activas; la casilla `branch_required` ya no se elige y se deriva de las sucursales (409 SUCURSAL_PENDIENTE sin sucursal en el vínculo).**
   Si lo es, cada vínculo dentista-clínica lleva sucursal.
 
 | Tabla | Columna | Tipo | Restricción | Escribe | Por qué |
 |---|---|---|---|---|---|
 | `customer_dentists` | `customer_branch_id` | `uuid`, FK `customer_branches` | Sucursal de la misma clínica del vínculo (disparador de restricción); vacía si la clínica no tiene sucursales o no la exige | Gestión de dentistas de Dentistas, con auditoría | El dentista queda fijo en su sucursal (DEC-CAP-55) |
-| `customer_profiles` | `branch_required` | `boolean` | Sin valor por defecto; solo en clínicas | Gestión de clientes de Dentistas, con auditoría | Si la clínica exige sucursal (DEC-CAP-80) |
+| `customer_profiles` | `branch_required` | `boolean` | Sin valor por defecto; solo en clínicas | Gestión de clientes de Dentistas, con auditoría | Si la clínica exige sucursal (DEC-CAP-80; **Reemplazada por la respuesta 26 (David 2026-10-22): sucursal obligatoria cuando la clínica tiene sucursales activas.**) |
 
 #### Cédula profesional del dentista (R-33): retirada
 
@@ -2530,7 +2530,7 @@ capturó. Va ligada a la versión de cabecera que crea la corrección: una fila 
 | Comando controlado A9: alta, suspensión y baja de usuarios del portal con su rol y sus concesiones (DEC-CAP-39); alta manual documentada en Keycloak hasta conectar la captura con TRV-04, ya creada (§14.0) | Función de la base, como las de 020 y 021 | `guardarUsuarioPortal` | R-17, R-25 y R-28 |
 | `customer_portal_settings`: políticas sin valores por defecto y solo para clínicas; `clinic_approves_orders`, `quote_viewers`, `quote_viewer_context_id`, `policy_confirmed_at`, `policy_confirmed_by` | Cambio, columnas nuevas y disparador | `guardarAccesoPortal` | R-26, R-229 y R-231 (DEC-CAP-40, DEC-CAP-41) |
 | `order_clinic_approvals` | Tabla nueva, de solo alta; solo pedidos (la aprobación de importes se retiró el 2026-10-05) | `resolverAprobacionClinica` | R-230 (DEC-CAP-40) |
-| `customer_dentists.customer_branch_id`; `customer_profiles.branch_required` | Columnas nuevas | Gestión de dentistas y de clientes | R-33 (DEC-CAP-55, DEC-CAP-80) |
+| `customer_dentists.customer_branch_id`; `customer_profiles.branch_required` | Columnas nuevas | Gestión de dentistas y de clientes | R-33 (DEC-CAP-55, DEC-CAP-80, reemplazada por la respuesta 26, David 2026-10-22) |
 | Contexto de recepción para todos los clientes activos (A8) | Cambio en `order_contexts` | Funciones controladas | R-27 (DEC-CAP-66) |
 | `order_admin.quote_valid_until`; ámbito `ordenes.presupuestos` | Columna y ámbito nuevos | `publicarPresupuesto` | R-165 (DEC-CAP-75) |
 | `customer_dentists`: a lo sumo un vínculo activo por dentista (índice único parcial) | Índice nuevo | Gestión de dentistas | R-30 (DP30) |
@@ -3375,7 +3375,7 @@ si ya hay uno parecido. Darle acceso al portal es otro paso (R-28).
   el laboratorio [I]. Cambiarla es un cambio del vínculo que hace el laboratorio, con auditoría; las órdenes ya enviadas
   conservan la sucursal copiada (DEC-CAP-55). Un dentista sigue pidiendo por una sola clínica (DP30).
 - Cada clínica decide si la sucursal es obligatoria, sin valor por defecto; lo fija el laboratorio en la ficha de la
-  clínica (DEC-CAP-80). Si es obligatoria, cada vínculo dentista-clínica lleva sucursal y un dentista sin ella no puede
+  clínica (DEC-CAP-80). **Reemplazada por la respuesta 26 (David 2026-10-22): sucursal obligatoria cuando la clínica tiene sucursales activas.** Si es obligatoria, cada vínculo dentista-clínica lleva sucursal y un dentista sin ella no puede
   ser solicitante (V-313). Si la clínica tiene sucursales activas y aún no lo decide, sus órdenes responden 409
   `CONFIGURACION_PENDIENTE` (V-313) [I]. Si no es obligatoria, un vínculo sin sucursal deja la orden sin sucursal.
 - **Retirada por decisión de David (2026-10-05, DEC-CAP-72):** no existe ningún campo de cédula profesional: ni en la
@@ -3385,7 +3385,7 @@ si ya hay uno parecido. Darle acceso al portal es otro paso (R-28).
 - **Origen:** Decisión de David C13 (clínica → dentista → sucursal; usuario y dentista; la parte de la cédula la retiró
   David el 2026-10-05, DEC-CAP-72). Decisión de David (2026-10-05, DEC-CAP-55): «Cada dentista queda fijo en cada
   clínica», leída como sucursal [I]. Decisión de David (2026-10-05, DEC-CAP-80): cada clínica decide si la sucursal es
-  obligatoria, sin valor por defecto. Corrige H-61. Adopta de Vevidental VEVI-23 (Laboratorio › 2.1: centros con
+  obligatoria, sin valor por defecto. **Reemplazada por la respuesta 26 (David 2026-10-22): sucursal obligatoria cuando la clínica tiene sucursales activas.** Corrige H-61. Adopta de Vevidental VEVI-23 (Laboratorio › 2.1: centros con
   dirección y contacto propios) [O], pero el trabajo no elige centro: lo fija el vínculo del dentista (DEC-CAP-55). No
   copia la cédula de VEVI-18 (Trabajos › 2.1) ni de VEVI-20 (Laboratorio › 2.1), por decisión de David (§13.2).
 - **Inovatech hoy:** el cliente es clínica o dentista independiente (`migrations/002_order_customers.sql:4`) y
@@ -3394,7 +3394,7 @@ si ya hay uno parecido. Darle acceso al portal es otro paso (R-28).
   (`migrations/021_clientes.sql:120-139`; inovatech-modelo-H17).
 - **Modelo:** §5.4.
 - **Marca:** [O] (DEC-CAP-55, DEC-CAP-72 y DEC-CAP-80); [I] que «clínica» se lea como sucursal, que valga también para la
-  captura del laboratorio y el 409 mientras la clínica no decide · **Cumple:** C13 · **Decisiones:** DP30, DEC-CAP-55,
+  captura del laboratorio y el 409 mientras la clínica no decide (el 409 por «no decide» queda reemplazado por la respuesta 26: la sucursal se exige si hay sucursales activas) · **Cumple:** C13 · **Decisiones:** DP30, DEC-CAP-55,
   DEC-CAP-72, DEC-CAP-80.
 
 ##### R-34 · Paciente: texto con llave de comparación
@@ -8429,7 +8429,7 @@ Notas de la tabla: V-048 conserva el alta rápida de LABDEN (H-109, `apps/app/sr
 `who_creates_orders` que Inovatech ya guarda (`migrations/021_clientes.sql:105`) y que hoy
 no se aplica (radiografía B.3, C13). V-047 quedó retirada por decisión de David (2026-10-05, DEC-CAP-72); V-309, por
 decisión de David (2026-10-05, segunda ronda: solo el laboratorio aprueba cargos). V-304 a V-308 y
-V-313 aplican R-229, R-230 y R-33 (DEC-CAP-40, DEC-CAP-55, DEC-CAP-68 y DEC-CAP-80); SOLO_CLINICA y OPCION_NO_DISPONIBLE
+V-313 aplican R-229, R-230 y R-33 (DEC-CAP-40, DEC-CAP-55, DEC-CAP-68 y DEC-CAP-80, esta última reemplazada por la respuesta 26, David 2026-10-22); SOLO_CLINICA y OPCION_NO_DISPONIBLE
 son sub-códigos nuevos de esta área [I]. V-314 y V-317 dan efecto a las casillas de todo el laboratorio
 `permitir_independientes` y `portal_independientes` (R-229, resolución [I] de DEC-CAP-40) y reutilizan
 OPCION_NO_DISPONIBLE [I]. V-323 conserva el número de la validación sustituida por AUD-24: el listado sale sin
@@ -9334,7 +9334,7 @@ marcados **[L]** solo existen en el laboratorio.
 |---|---|---|---|---|
 | Cliente (clínica o dentista independiente) | Sí | Laboratorio: búsqueda entre los clientes activos de su contexto de recepción. Portal: el cliente del contexto de la sesión (no se elige) | — | V-040, V-041 |
 | Dentista solicitante | Sí | Laboratorio: dentistas activos vinculados al cliente, con clínica y sucursal a la vista. Portal: el propio dentista, o la lista de los dentistas de la clínica para el personal y el administrador | La sucursal de su vínculo (DEC-CAP-55); sin cédula (DEC-CAP-72) | V-042, V-043 |
-| Sucursal de la clínica | Si la clínica la exige (DEC-CAP-80) | No se elige: la del vínculo del dentista solicitante (DEC-CAP-55) | Se copia a la orden | V-044, V-313 |
+| Sucursal de la clínica | Si la clínica tiene sucursales activas (respuesta 26, David 2026-10-22; reemplaza a DEC-CAP-80) | No se elige: la del vínculo del dentista solicitante (DEC-CAP-55) | Se copia a la orden | V-044, V-313 |
 | Folio | — | Servidor (configuración `ordenes.folio`), cuando la orden deja de ser privada; un borrador no lo tiene (R-35; DEC-CAP-79) | — | — |
 | Folio externo | No existe | Retirado por decisión de David (2026-10-05, DEC-CAP-81): si la hoja del dentista trae un folio anterior, no se captura | — | — |
 | Canal | — | Servidor: captura del laboratorio, pedido del portal, presupuesto convertido o repetición | — | — |
@@ -11188,7 +11188,7 @@ un archivo compartido, descríbelo en tu informe (archivo, cambio y motivo) en l
 - **Pedir a:** Dentistas (CRM), con sus funciones controladas `crm_*`: sucursales, la sucursal de cada vínculo y si la
   clínica la exige.
 - **Queda abierto:** nada. David decidió el 2026-10-05 que cada dentista queda fijo en una sucursal (DEC-CAP-55), que cada
-  clínica decide si la sucursal es obligatoria (DEC-CAP-80) y que no hay cédula (DEC-CAP-72).
+  clínica decide si la sucursal es obligatoria (DEC-CAP-80, Reemplazada por la respuesta 26 (David 2026-10-22): sucursal obligatoria cuando la clínica tiene sucursales activas.) y que no hay cédula (DEC-CAP-72).
 
 **El portal muestra el estado real** · regla R-180
 
@@ -12265,7 +12265,7 @@ aprobar».
   sucursal: cuando la clínica tiene sucursales, cada dentista queda ligado a una sucursal en su vínculo con la clínica
   y el pedido toma esa sucursal; cambiarla es un cambio del vínculo que hace el laboratorio, con auditoría, y las
   órdenes ya enviadas conservan la sucursal copiada. Con DEC-CAP-80 (aprobada: cada clínica decide si la sucursal es
-  obligatoria, sin valor de fábrica): si es obligatoria, cada vínculo dentista-clínica lleva sucursal. DP30 (un
+  obligatoria, sin valor de fábrica; **Reemplazada por la respuesta 26 (David 2026-10-22): sucursal obligatoria cuando la clínica tiene sucursales activas.**): si es obligatoria, cada vínculo dentista-clínica lleva sucursal. DP30 (un
   dentista, una sola clínica) no cambia.
   Se aplica en R-30 y R-33.
 - **Cambio:** Código + migración (el vínculo único ya lo pide R-30).
@@ -12597,7 +12597,7 @@ dice de qué pendientes viene (correspondencia completa en §15.6).
 | ID | Pregunta | Hoy | Impacto | Recomendación o decisión | Reglas | Viene de |
 |---|---|---|---|---|---|---|
 | DEC-CAP-75 [C] | Presupuesto: ¿caduca? ¿La clínica lo rechaza de forma explícita o basta con archivarlo? ¿Lo puede copiar? | No hay presupuesto (inovatech-modelo-H22); Vevidental deja a la clínica editar, eliminar o copiar el presupuesto (VEVI-12) | Presupuestos viejos en el portal | **Aprobada por David (2026-10-05).** Vigencia configurable por laboratorio, sin valor por defecto; la clínica solo archiva | R-165 y R-166 | P-FLU-13, P-VAL-21 |
-| DEC-CAP-80 [C] | Si la clínica tiene sucursales, ¿la orden debe indicar una? | Una sola dirección por cliente (`migrations/021_clientes.sql:58`) | Entrega en la sucursal correcta | **Aprobada por David (2026-10-05).** Configurable por cliente, sin valor por defecto; mientras tanto se valida si se elige (V-044). Ya no hay «mientras tanto»: la sucursal no se elige en el pedido, sale del vínculo del dentista (DEC-CAP-55); V-044 valida esa sucursal y V-313, la que exige la clínica (R-33) | R-33 | P-DAT-02, P-VAL-02 |
+| DEC-CAP-80 [C] | Si la clínica tiene sucursales, ¿la orden debe indicar una? | Una sola dirección por cliente (`migrations/021_clientes.sql:58`) | Entrega en la sucursal correcta | **Aprobada por David (2026-10-05); reemplazada por la respuesta 26 (David 2026-10-22): sucursal obligatoria cuando la clínica tiene sucursales activas.** Configurable por cliente, sin valor por defecto; mientras tanto se valida si se elige (V-044). Ya no hay «mientras tanto»: la sucursal no se elige en el pedido, sale del vínculo del dentista (DEC-CAP-55); V-044 valida esa sucursal y V-313, la que exige la clínica (R-33) | R-33 | P-DAT-02, P-VAL-02 |
 | DEC-CAP-89 [C] | En una repetición con «cobro completo», ¿el precio de referencia es el vigente o el congelado de la original? | No hay repetición | Dinero de la repetición | **Aprobada por David (2026-10-05).** El vigente, como en cualquier orden nueva; la repetición congela sus propias líneas | R-203 | DEC-CAP-PRE-3 |
 | DEC-CAP-91 [C] | Pruebas: ¿hay «Otro» libre, una plantilla inicial del catálogo y un máximo de pruebas por trabajo? | No hay lista ni límite (H-114, RL-188); en LABDEN el tope de 5 vive solo en la pantalla (H-125) | Catálogo de pruebas | **Decisión de David (2026-10-05):** «Que cada laboratorio lo configure, sin valores puestos de antemano. Y que los campos de pruebas que ofrece el laboratorio sean campos libres de texto.» Lectura aplicada: [O] «Otro», la lista inicial y el máximo de pruebas por trabajo los configura cada laboratorio, sin valores de fábrica. [O] Las pruebas que ofrece el laboratorio son textos libres que él escribe (no códigos ni lista del sistema), dentro del catálogo por tipo y subtipo de C15. [I] Sin máximo configurado no hay tope. Recomendación original: Configurable por laboratorio, sin valor por defecto (R-05) | R-136 | PEND-CLI-10 |
 
@@ -12770,3 +12770,15 @@ estados), P-DAT (modelo), DEC-CAP-PRE (precio), PEND-CLI (captura clínica), P-V
 | DEC-CAP-106 | P-VAL-31 |
 | DEC-CAP-109 a DEC-CAP-112 | Revisión final de la SPEC (cálculo, modelo y cobertura); no vienen de un borrador de sección |
 | Resuelto en §6, sin ficha | PEND-CLI-24 (las secciones coincidieron: el % de urgencia admite 0; R-130) |
+
+### Notas de reglas por respuestas del laboratorio (S2-A, fechas y cobros)
+- Días hábiles por tipo (respuesta 5 del cuestionario, David 2026-10-22): el ajuste `captura.dias_habiles_tipo` guarda días por tipo de trabajo y nace sin valor. La fecha propuesta usa los días del concepto; si no los tiene, los de su tipo; si ninguno, `CONFIGURACION_PENDIENTE` (409). Sin migración: hoy los conceptos activos siguen exigiendo días (CHECK de 105), de modo que la herencia actúa cuando esa exigencia se relaje.
+- Urgencia (respuesta 16 del cuestionario, David 2026-10-22): marcar una orden urgente no acorta la fecha compromiso propuesta; fijado con prueba.
+- Atraso (respuesta 18 del cuestionario, David 2026-10-22): se cuenta en días hábiles del calendario del laboratorio (días abiertos entre el vencimiento, sin incluirlo, y hoy); con varios trabajos manda el compromiso más tardío de la orden. Sin calendario válido se conservan los días naturales.
+- Repetición (respuesta 22 del cuestionario, David 2026-10-22): se cobra con la lista de precios vigente hoy, no con la de la orden original; ya era así y lo fija la prueba s37.
+
+### Respuestas 26, 33 y 9 del cuestionario (S2-B, David 2026-10-22)
+
+- **R26 · Sucursal.** Obligatoria cuando la clínica tiene sucursales activas; `branch_required` se deriva, ya no se elige (respuesta 26 del cuestionario, David 2026-10-22). Sustituye a DEC-CAP-80 en lo que decía «cada clínica decide».
+- **R33 · Urgencia solo Premium.** El cliente puede pedir urgencia si su segmento está en el ajuste `captura.urgencia` (`segmentos_permiten`, lista vacía de fábrica) o si tiene activa la versión por cliente (migración 190); si no, solo el laboratorio la marca al aceptar (respuesta 33 del cuestionario, David 2026-10-22). Qué segmentos van en la lista lo decide el laboratorio.
+- **R9 · Lista que crece.** Quien captura (`ordenes.crear`) agrega un sistema o una conexión de implante desde la captura («Agregar…»), con la validación de atributos de `captura-catalogos-config.js` y auditoría `catalogo_alta_en_captura`; sin editar ni desactivar; la clínica del portal no puede (403) (respuesta 9 del cuestionario, David 2026-10-22). Migración 204.

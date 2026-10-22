@@ -62,7 +62,7 @@ test('Función no acepta operación no reservada ni laboratorio ajeno',async()=>
       [lab,USERS.admin,randomUUID(),randomUUID(),null,JSON.stringify(complete())]),/NO_AUTORIZADO/);
   }
 });
-test('Concepto incompleto puede estar inactivo, pero no activarse sin días y unidad',async()=>{
+test('Concepto incompleto puede estar inactivo, pero no activarse sin unidad de cobro (los días ya son opcionales: respuesta 5, David 2026-10-22)',async()=>{
   const inactive=complete({enabled:false,business_days:null,charge_unit:null});const a=await create(inactive);
   const r=await http.post(admin,path,body({...inactive,enabled:true},a.item_id,'1'));
   assert.equal(r.status,409,JSON.stringify(r.body));assert.equal(r.body.code,'CONFIGURACION_PENDIENTE');

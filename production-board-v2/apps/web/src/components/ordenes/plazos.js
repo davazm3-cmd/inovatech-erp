@@ -4,9 +4,12 @@
 
 const dias = (n) => `${n} ${n === 1 ? 'día' : 'días'}`;
 
+// Respuesta 18 (David 2026-10-22): el servidor marca atraso_habiles cuando contó el atraso con el calendario laboral.
+export const etiquetaDiasAtraso = (habiles) => (habiles ? 'Días hábiles de atraso' : 'Días de atraso');
+
 export function marcaPlazo(order, umbralPorAceptar = null) {
   if (order?.diasAtraso != null) {
-    return { tipo: 'atraso', dias: order.diasAtraso, texto: `${dias(order.diasAtraso)} de atraso`, alerta: true };
+    return { tipo: 'atraso', dias: order.diasAtraso, texto: `${dias(order.diasAtraso)}${order.atrasoHabiles ? ' hábiles' : ''} de atraso`, alerta: true };
   }
   if (order?.diasPorAceptar != null) {
     const n = order.diasPorAceptar;

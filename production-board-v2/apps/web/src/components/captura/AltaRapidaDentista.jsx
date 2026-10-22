@@ -13,8 +13,8 @@ export default function AltaRapidaDentista({customerId,customerName,contextId,de
   const openForm=async()=>{
     setOpen(true);setBusy(true);markPending(true);setError('');
     try{
-      const [policies,branches]=await Promise.all([api(`/captura/clientes/${customerId}/politicas`),api(`/captura/clientes/${customerId}/sucursales`)]);
-      setMeta({required:policies.policy?.branch_required??null,branches:branches.items.filter(b=>b.active)});
+      const branches=await api(`/captura/clientes/${customerId}/sucursales`);
+      setMeta({required:branches.items.some(b=>b.active),branches:branches.items.filter(b=>b.active)});
     }catch(e){setError(describeError(e));}
     finally{setBusy(false);markPending(false);}
   };
@@ -48,7 +48,6 @@ export default function AltaRapidaDentista({customerId,customerName,contextId,de
     if(pending||!meta)return;
     const value=name.trim();if(!value||value.length>160){setError('Escriba el nombre del dentista (1 a 160 caracteres).');return;}
     if(meta.required===true&&!branchId){setError('Seleccione la sucursal obligatoria de este dentista.');return;}
-    if(meta.required===null&&meta.branches.length){setError('Defina primero en Dentistas si la sucursal de esta clínica es obligatoria.');return;}
     const similar=dentistaParecido(value,dentists);
     if(similar&&!window.confirm(`Ya existe un dentista parecido en ${customerName??'este cliente'}: ${similar.display_name}. ¿Es el mismo?`))return;
     attempt.current={nombre:value,codigo:null,especialidad:null,telefono:null,email:null,canal:null,segmento:null,clinicas:[customerId],cuenta_independiente:null};

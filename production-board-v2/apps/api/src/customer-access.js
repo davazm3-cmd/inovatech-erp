@@ -90,9 +90,9 @@ export const customerScopeSql=`(o.contract_version=2 AND (
  OR ($2::text='technician' AND o.id=ANY($5::uuid[]))))`;
 
 async function sucursalDeSolicitante(db,auth,customerId,link,{lock=false}={}) {
- const required=(await db.query('SELECT branch_required FROM customer_profiles WHERE laboratory_id=$1 AND customer_id=$2',[auth.laboratory_id,customerId])).rows[0]?.branch_required;
+ // Respuesta 26 del cuestionario (David 2026-10-22): la sucursal se exige siempre que la clínica tenga alguna activa; ya no es una elección del laboratorio.
  const hasBranches=(await db.query('SELECT 1 FROM customer_branches WHERE laboratory_id=$1 AND customer_id=$2 AND active LIMIT 1',[auth.laboratory_id,customerId])).rowCount>0;
- if(required===true&&!link.customer_branch_id||hasBranches&&typeof required!=='boolean')rechazoCaptura(409,'SUCURSAL_PENDIENTE','Falta configurar la sucursal del dentista solicitante.');
+ if(hasBranches&&!link.customer_branch_id)rechazoCaptura(409,'SUCURSAL_PENDIENTE','Falta configurar la sucursal del dentista solicitante.');
  if(!link.customer_branch_id)return null;
  const branch=(await db.query(`SELECT * FROM customer_branches WHERE laboratory_id=$1 AND customer_id=$2 AND id=$3 AND active ${lock?'FOR SHARE':''}`,[auth.laboratory_id,customerId,link.customer_branch_id])).rows[0];
  if(!branch)throw new ApiError(422,'SUCURSAL_INVALIDA','La sucursal del dentista no está activa.');
