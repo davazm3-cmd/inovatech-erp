@@ -2,7 +2,7 @@ import {DEFAULT_WAREHOUSE_ID} from '../config.js';
 import {randomUUID} from 'node:crypto';
 import {demandSnapshot} from '../inventory.js';
 import {cotizar} from '../dominio/ordenes.js';
-import {ADMIN_ID, RECEPCION_ID, FINANZAS_ID, sid, operacion} from './_util.js';
+import {ADMIN_ID, RECEPCION_ID, FINANZAS_ID, sid, operacion, ajuste} from './_util.js';
 
 // Historia SINTÉTICA de ~1 mes para que el tablero, la analítica y las finanzas tengan hechos que mostrar. Las filas
 // se escriben como las escribirían los comandos (mismas tablas, estados y eventos), con marcas de tiempo pasadas.
@@ -61,6 +61,8 @@ const ESCENARIOS = [
 function rnd(key) {let h = 2166136261; for (const ch of key) {h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619);} return ((h >>> 0) % 10000) / 10000;}
 
 export async function sembrar(c, config) {
+  // Días en «Por aceptar» antes de avisar: valor confirmado por David (decisión del 2026-10-22), no de fábrica; la instalación real no lo siembra.
+  await ajuste(c, config, 'ordenes.alertas', {dias_por_aceptar: 1}, 'Decisión de David del 2026-10-22: avisar tras 1 día en Por aceptar');
   const lab = config.labId, nowMs = Date.now(), H = 3600000;
   const iso = ms => new Date(ms).toISOString();
   const capacidad = (await c.query("SELECT v.payload FROM settings_current s JOIN settings_versions v ON (v.laboratory_id,v.scope,v.revision)=(s.laboratory_id,s.scope,s.revision) WHERE s.laboratory_id=$1 AND s.scope='produccion.capacidad'", [lab])).rows[0].payload.estaciones;

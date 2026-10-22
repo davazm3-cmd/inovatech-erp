@@ -36,3 +36,10 @@ Cada ficha dice primero lo que ya existe hoy.
 
 ## HR-5 · Minutos sin actividad de la tablet (sigue abierta desde el piloto de Diseño)
 - **Hoy:** la tablet conserva al técnico hasta el siguiente gafete; sin valor de fábrica.
+
+## Respuestas de David (2026-10-22)
+- **HR-1:** se construye, pero solo como constancia, sin custodia. Recepción ya marca en el alta lo que deja la clínica (`order_sent_items`, R-132–R-135). Las 12 casillas del formato «Material que deja» se cargan en el catálogo `elementos_enviados`. Antes de que salga el envío, Logística registra por cada pieza si «se regresa» o «va dentro del trabajo»; sin ese registro el envío no se carga en la ruta ni se entrega. Palabras de David: «Recepción debe dar clic en check: "lo que deja" y Logística debe habilitar que se regresa; si no, no lo deja capturar su envío». Se hace en la migración 202, acordada con Captura.
+- **HR-2:** la orden se da por entregada al confirmar la llegada.
+- **HR-3:** «Solo dejar ruta propia, este LAB no usa paquetería externa, tiene sus propios mensajeros». Se quitaron la paquetería y «recoge la clínica»; el manifiesto del día se queda. Las columnas de la 201 se quedan en la base sin uso.
+- **HR-4:** se empieza con 1 día en «Por aceptar» y 2 días para «Órdenes por vencer». La semilla de ejemplo ya los trae. En la instalación real se capturan en Configuración al ponerla en marcha.
+- **HR-5:** se mide en el piloto de Diseño.

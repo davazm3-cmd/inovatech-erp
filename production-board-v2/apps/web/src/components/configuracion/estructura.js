@@ -784,21 +784,6 @@ export const CATEGORIAS = [
           { id: 'minutos_por_defecto', type: 'int', label: 'Minutos por defecto', min: 1, max: 1440, nullable: true, nullLabel: 'Sin valor', microcopy: 'Para zonas sin valor propio. Vacío: sin estimación.' },
         ],
       },
-      {
-        id: 'paqueterias', kind: 'ambito', scope: 'logistica.paqueterias', title: 'Paqueterías',
-        description: 'Paqueterías con las que el laboratorio envía bultos. Es información que solo da el laboratorio: nada viene precargado y, sin ella, un envío no puede salir por paquetería.',
-        fields: [
-          {
-            id: 'paqueterias', type: 'lista', label: 'Paqueterías', agregar: 'Agregar paquetería', min: 0, max: 30, vacio: 'Sin paqueterías.',
-            unico: (v) => v.id, unicoMensaje: 'Clave de paquetería repetida.', etiquetaFila: (f) => f.nombre || f.id || null,
-            fields: [
-              { id: 'id', type: 'text', label: 'Clave', max: 40, required: true, pattern: CODIGO_LOG, patternHint: 'Minúsculas, números, guion o guion bajo.' },
-              { id: 'nombre', type: 'text', label: 'Nombre', max: 80, required: true },
-              { id: 'url_rastreo', type: 'text', label: 'Enlace de rastreo', max: 300, nullable: true, ancho: true, pattern: /^https:\/\/[^\s{}]+\{guia\}[^\s{}]*$/, patternHint: 'URL https que contenga {guia}, que se sustituye por el número de guía.', microcopy: 'Opcional. Ejemplo de forma: https://sitio.ejemplo/rastreo?guia={guia}' },
-            ],
-          },
-        ],
-      },
       { id: 'incidencias', datosLaboratorio: { texto: 'Los tipos de incidencia de entrega los define el laboratorio.', mientras: 'la lista queda vacía y no se puede clasificar una incidencia de entrega.' }, kind: 'catalogo', catalogKey: 'incidencias_logistica', title: 'Tipos de incidencia de entrega', description: 'Motivos que se registran cuando una entrega no se completa.' },
     ],
   },

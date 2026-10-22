@@ -1,11 +1,10 @@
-// Envío por paquetería o recogida desde la interfaz (Paso 7; Playwright + login OIDC real + consultas a PostgreSQL).
-// AUTOPREPARADA: crea sus propias UP listas y envíos empacados con comandos reales del API; el recorrido se hace en
-// Logística › Despacho: elegir paquetería, registrar la guía, ver el enlace de rastreo, confirmar la entrega (con evidencia),
-// entregar a quien recoge y descargar el manifiesto del día. Solo contra una base de PRUEBA. NAVEGADOR=firefox para Firefox.
+// Despacho de solo ruta propia y manifiesto del día (Paso 7 reducido por HR-3; Playwright + login OIDC real + consultas a PostgreSQL).
+// AUTOPREPARADA: crea sus UP listas y envíos empacados con comandos reales del API; comprueba que Despacho NO ofrece selector de
+// método de entrega y que «Manifiesto del día» descarga un CSV. Solo contra una base de PRUEBA. NAVEGADOR=firefox para Firefox.
 //   ERP_COMPOSE_PROJECT=... ERP_DB_PORT=... ERP_OIDC_PORT=... \
-//   node dev/erp/entorno-prueba.mjs --caso log7_ui_c --web 3029 --api 3129 -- node tests/logistica-externo-browser.mjs [carpeta-capturas]
+//   node dev/erp/entorno-prueba.mjs --caso log7_ui_c --web 3029 --api 3129 -- node tests/logistica-manifiesto-browser.mjs [carpeta-capturas]
 import assert from 'node:assert/strict';
-import {mkdirSync, mkdtempSync, writeFileSync} from 'node:fs';
+import {mkdirSync, mkdtempSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {randomUUID} from 'node:crypto';
@@ -20,10 +19,8 @@ const shots = process.argv[2] ?? null;
 if (shots) mkdirSync(shots, {recursive: true});
 const db = new pg.Pool(ownerDb(config));
 const q1 = async (sql, args = []) => (await db.query(sql, args)).rows[0];
-const qn = async (sql, args = []) => (await db.query(sql, args)).rows;
 const log = (...x) => console.log('·', ...x);
 const paso = (t) => console.log(`\n── ${t}`);
-const PNG = Buffer.from('89504e470d0a1a0a0000000d4948445200000001000000010806000000' + '1f15c4890000000d49444154789c6360000002000154a24f5d0000000049454e44ae426082', 'hex');
 
 // Errores de página y de consola, y respuestas de error del API vistas por las páginas (los rechazos ESPERADOS se declaran).
 const errores = [];
@@ -72,24 +69,12 @@ function clienteApi(context) {
 const ok = (r, status = 200) => { assert.equal(r.status, status, JSON.stringify(r.body)); return r.body; };
 const modulo = (page, name) => page.getByRole('navigation', {name: 'Módulos principales'}).getByRole('button', {name, exact: true});
 const tab = (page, id) => page.getByTestId(`tab-${id}`).click();
-const toast = (page, text) => page.locator('[data-sonner-toast]').filter({hasText: text}).first().waitFor();
-async function opcion(page, trigger, name) {
-  await trigger.click();
-  await page.getByRole('option', {name}).first().click();
-}
 // Captura opcional (solo con carpeta): espera la animación de entrada de los avisos para que queden legibles.
 const foto = async (page, name) => {
   if (!shots) return;
   await page.waitForTimeout(500);
   await page.screenshot({path: join(shots, `${name}.png`), fullPage: false});
 };
-async function esperarFila(sql, args = [], intentos = 100) {
-  for (let i = 0; i < intentos; i++) { const r = await q1(sql, args); if (r) return r; await new Promise((ok2) => setTimeout(ok2, 100)); }
-  throw new Error(`Sin fila tras esperar: ${sql} ${JSON.stringify(args)}`);
-}
-// Respuesta del API a una acción de la interfaz (para leer su estado, código y clave de idempotencia).
-const respuesta = (page, fin) => page.waitForResponse((r) => r.request().method() === 'POST' && new URL(r.url()).pathname.endsWith(fin));
-
 
 const MOTOR = process.env.NAVEGADOR === 'firefox' ? firefox : chromium;
 const browser = await MOTOR.launch();
@@ -128,7 +113,7 @@ try {
     }
     const ins = ok(await Q.api.post(`/calidad/unidades/${unitId}/inspeccion`, {expected_revision: revision, checklist_id: checklist.id, checklist_version: checklist.current_version,
       results: checklist.items.map((i) => ({item_id: i.id, ...(i.type === 'check' ? {checked: true} : {value: 'ok'})})), outcome: 'aprobada',
-      materials_justification: 'Recorrido de envío externo (sin materiales)'}));
+      materials_justification: 'Recorrido de manifiesto (sin materiales)'}));
     assert.equal(ins.status, 'lista');
     return {orderId, unitId, folio: d.folio, unitCode: d.units[0].code};
   }
@@ -148,80 +133,47 @@ try {
     ok(await L.api.post(`/logistica/bultos/${p.id}/ubicacion`, {expected_revision: p.revision, cell_id: celda.id}));
     return {...up, id: cr.shipment_id, code: cr.shipment_code};
   }
-  const P = await envioEmpacado('paquetería'), K = await envioEmpacado('recogida');
-  log('Envíos:', `paquetería=${P.code}`, `recogida=${K.code}`);
-  async function evidencia(id) {
-    const params = new URLSearchParams({entidad: 'envio', id, nombre: 'firma-recibe.png', visibilidad: 'operacional', categoria: 'evidencia_entrega'});
-    const csrf = (await (await L.context.request.get(`${origin}/api/v1/session`)).json()).csrf_token;
-    const r = await L.context.request.post(`${origin}/api/v1/archivos?${params}`, {data: PNG,
-      headers: {Origin: origin, 'X-CSRF-Token': csrf, 'Idempotency-Key': randomUUID(), 'Content-Type': 'application/octet-stream'}});
-    assert.equal(r.status(), 201);
-  }
+  const A = await envioEmpacado('abierto'), M = await envioEmpacado('manifiesto');
+  log('Envíos:', `abierto=${A.code}`, `cargado=${M.code}`);
+  // El envío M sale por ruta propia (asignar, publicar, cargar) para entrar al manifiesto del día.
+  const courier = (await q1("SELECT id FROM staff_members WHERE employee_code='MEN-02'")).id;
+  const ru = ok(await L.api.post('/logistica/rutas', {route_date: hoy, courier_staff_id: courier, zone_code: 'sur'}), 201);
+  ok(await L.api.post(`/logistica/envios/${M.id}/ruta`, {expected_revision: (await envio(M.id)).revision, route_id: ru.route_id}));
+  const rutas = ok(await L.api.get('/logistica/rutas')).rutas;
+  ok(await L.api.post(`/logistica/rutas/${ru.route_id}/publicacion`, {expected_revision: rutas.find((x) => x.id === ru.route_id).revision}));
+  ok(await L.api.post(`/logistica/envios/${M.id}/carga`, {expected_revision: (await envio(M.id)).revision}));
 
   const p = L.page;
   await modulo(p, 'Logística').click();
   await tab(p, 'despacho');
-  const buscar = async (code) => { await p.getByPlaceholder('Buscar envío, destino, folio o ruta…').fill(code); await p.getByTestId(`solicitud-${code}`).waitFor(); };
 
-  paso('1 · Paquetería: elegir paquetería, registrar guía, ver el enlace de rastreo');
-  await buscar(P.code);
-  await opcion(p, p.getByTestId(`metodo-${P.code}`), 'Paquetería');
-  await opcion(p, p.getByTestId(`paqueteria-${P.code}`), 'Paquetería de ejemplo · SINTÉTICA');
-  await esperarFila("SELECT 1 AS x FROM logistics_shipments WHERE id=$1 AND delivery_method='paqueteria' AND carrier_code='paqueteria-ejemplo'", [P.id]);
-  const guia = `GUIA-UI-${randomUUID().slice(0, 6)}`;
-  await p.getByTestId(`guia-${P.code}`).fill(guia);
-  await p.getByTestId(`salida-${P.code}`).click();
-  await p.getByTestId(`guia-registrada-${P.code}`).waitFor();
-  const fila = await esperarFila('SELECT tracking_number,handed_over_at FROM logistics_shipments WHERE id=$1 AND handed_over_at IS NOT NULL', [P.id]);
-  assert.equal(fila.tracking_number, guia);
-  const enlace = p.getByTestId(`rastreo-${P.code}`);
-  assert.equal(await enlace.getAttribute('href'), `https://paqueteria.ejemplo.invalid/rastreo?guia=${guia}`);
-  assert.equal((await q1('SELECT status FROM logistics_packages WHERE shipment_id=$1', [P.id])).status, 'en_ruta');
-  log('Guía', guia, 'registrada; enlace de rastreo visible; bulto en_ruta; BD con handed_over_at');
-  await foto(p, '01-paqueteria');
+  paso('1 · Despacho solo ofrece ruta propia: no hay selector de método de entrega');
+  await p.getByPlaceholder('Buscar envío, destino, folio o ruta…').fill(A.code);
+  await p.getByTestId(`solicitud-${A.code}`).waitFor();
+  await p.getByTestId(`asignar-${A.code}`).waitFor();
+  assert.equal(await p.locator('[data-testid^="metodo-"]').count(), 0, 'no debe haber selector de método');
+  assert.equal(await p.locator('[data-testid^="paqueteria-"], [data-testid^="guia-"]').count(), 0, 'no debe haber controles de paquetería');
+  log('Sin selector de método ni controles de paquetería');
+  await foto(p, '01-despacho');
 
-  paso('2 · Confirmar entrega: sin evidencia el servidor rechaza; con evidencia entrega');
-  await p.getByTestId(`recibe-${P.code}`).fill('Recepción de la clínica (prueba UI)');
-  await p.getByTestId(`entrega-externa-${P.code}`).click();
-  await toast(p, 'adjunte la foto');
-  assert.equal((await q1('SELECT status FROM logistics_shipments WHERE id=$1', [P.id])).status, 'abierta');
-  await evidencia(P.id);
-  await p.getByTestId(`entrega-externa-${P.code}`).click();
-  await toast(p, 'entregado');
-  const ent = await esperarFila("SELECT received_by FROM logistics_shipments WHERE id=$1 AND status='entregada'", [P.id]);
-  assert.equal(ent.received_by, 'Recepción de la clínica (prueba UI)');
-  assert.equal((await q1('SELECT status FROM production_units WHERE id=$1', [P.unitId])).status, 'entregada');
-  log('Envío', P.code, 'entregado con received_by; UP entregada');
-
-  paso('3 · Recoge la clínica: entregar directo');
-  await buscar(K.code);
-  await opcion(p, p.getByTestId(`metodo-${K.code}`), 'Recoge la clínica');
-  await esperarFila("SELECT 1 AS x FROM logistics_shipments WHERE id=$1 AND delivery_method='recoge_cliente'", [K.id]);
-  await evidencia(K.id);
-  await p.getByTestId(`recibe-${K.code}`).fill('Dra. Ejemplo (prueba UI)');
-  await p.getByTestId(`entrega-externa-${K.code}`).click();
-  const ent2 = await esperarFila("SELECT received_by FROM logistics_shipments WHERE id=$1 AND status='entregada'", [K.id]);
-  assert.equal(ent2.received_by, 'Dra. Ejemplo (prueba UI)');
-  assert.equal((await q1('SELECT status FROM production_units WHERE id=$1', [K.unitId])).status, 'entregada');
-  log('Envío', K.code, 'entregado a quien recoge');
-
-  paso('4 · Manifiesto del día (CSV)');
+  paso('2 · Manifiesto del día (CSV)');
   const href = await p.getByTestId('manifiesto-descarga').getAttribute('href');
   assert.match(href, /formato=csv/);
   const csv = await L.context.request.get(`${origin}${href}`);
   assert.equal(csv.status(), 200);
   const texto = await csv.text();
-  assert.ok(texto.includes(guia) && texto.includes('Guía'), 'el CSV incluye la guía');
-  log('Manifiesto CSV con la guía', guia);
+  assert.ok(texto.includes(M.code) && texto.includes('Método') && texto.includes('Ruta propia'), 'el CSV incluye el envío cargado y su método');
+  assert.ok(!texto.includes('Guía') && !texto.includes('Paquetería'), 'sin columnas de paquetería');
+  log('Manifiesto CSV con', M.code);
 
-  const esperados = [{usuario: 'logistica', status: 409, ruta: `/api/v1/logistica/envios/${P.id}/entrega-externa`, code: 'EVIDENCIA_REQUERIDA'}];
+  const esperados = [];
   const clave = (x) => `${x.usuario} ${x.status} ${x.ruta} ${x.code}`;
   if (errores.length) { console.log(errores.join('\n')); throw new Error(`${errores.length} error(es) de página o consola`); }
-  assert.deepEqual(rechazos.map(clave).sort(), esperados.map(clave).sort(), 'solo el rechazo provocado');
+  assert.deepEqual(rechazos.map(clave).sort(), esperados.map(clave).sort(), 'sin rechazos del API');
   for (const s of [R, C, T, Q, L]) await s.context.close();
-  console.log('\nENVÍO EXTERNO OK');
+  console.log('\nMANIFIESTO OK');
 } catch (e) {
-  const dir = shots ?? mkdtempSync(join(tmpdir(), 'logistica-externo-fallo-'));
+  const dir = shots ?? mkdtempSync(join(tmpdir(), 'logistica-manifiesto-fallo-'));
   let i = 0;
   for (const cx of browser.contexts()) for (const pg2 of cx.pages()) await pg2.screenshot({path: join(dir, `fallo-${++i}.png`)}).catch(() => {});
   console.log(`Fallo: ${i} captura(s) en ${dir}; rechazos vistos: ${JSON.stringify(rechazos)}`);

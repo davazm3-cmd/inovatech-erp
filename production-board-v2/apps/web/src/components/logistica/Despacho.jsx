@@ -28,7 +28,6 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { useApiQuery } from '@/lib/useApi';
-import EnvioExterno from './EnvioExterno';
 import { useConfirmar } from '@/components/ui/confirmar';
 import { useEntorno } from '@/lib/session';
 import { cn } from '@/lib/utils';
@@ -67,7 +66,6 @@ const Despacho = () => {
   const [form, setForm] = useState({});
   const operar = Boolean(permisos.operar);
   const despacho = opciones?.settings?.['logistica.despacho'];
-  const paqueterias = opciones?.settings?.['logistica.paqueterias']?.paqueterias ?? [];
   const [manFecha, setManFecha] = useState('');
   const [manCliente, setManCliente] = useState('');
 
@@ -157,7 +155,35 @@ const Despacho = () => {
                         {s.cobro && <span className="inline-flex items-center gap-1 text-amber-700"><Banknote className="h-3 w-3" /> Cobro en entrega</span>}
                       </div>
                       {!listo && <p className="mt-1.5 text-[10px] text-amber-700">No listo: falta {s.faltantes.join(', ')}</p>}
-                      {(s.delivery_method ?? 'ruta') === 'ruta' && (
+                      {(s.material ?? []).some((o) => o.material_regreso.length > 0) && (
+                        <div className="mt-2 rounded-md border border-amber-200 bg-amber-50/50 p-2" data-testid={`material-${s.code}`}>
+                          <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Material que dejó el dentista</p>
+                          {s.material_pendiente && <p className="mt-1 text-[11px] font-medium text-amber-700" data-testid={`material-aviso-${s.code}`}>Falta registrar el material del dentista</p>}
+                          {s.material.filter((o) => o.material_regreso.length > 0).map((o) => (
+                            <div key={o.order_id} className="mt-1.5">
+                              <p className="font-mono text-[10px] text-muted-foreground">{o.folio}</p>
+                              {o.material_regreso.map((pz) => (
+                                <div key={pz.item_no} className="mt-1 flex flex-wrap items-center gap-1.5">
+                                  <span className="min-w-0 flex-1 text-[11px]">{pz.other_text ? `${pz.label} (${pz.other_text})` : pz.label}</span>
+                                  {pz.outcome ? (
+                                    <DotBadge tone={pz.outcome === 'regresa' ? 'sky' : 'emerald'}>{pz.outcome === 'regresa' ? 'Se regresa' : 'Va en el trabajo'}</DotBadge>
+                                  ) : (
+                                    ['regresa', 'va_en_trabajo'].map((outcome) => (
+                                      <Button key={outcome} size="sm" variant="outline" className="h-9 bg-card px-2 text-[11px] sm:h-7" disabled={!operar || busy}
+                                        data-testid={`material-${outcome}-${s.code}-${o.folio}-${pz.item_no}`}
+                                        onClick={() => ejecutar(`/logistica/envios/${s.shipment_id}/material-regreso`,
+                                          { expected_revision: s.revision, items: [{ order_id: o.order_id, item_no: pz.item_no, outcome }] },
+                                          { success: `${pz.label}: ${outcome === 'regresa' ? 'se regresa' : 'va en el trabajo'}` })}>
+                                        {outcome === 'regresa' ? 'Se regresa' : 'Va en el trabajo'}
+                                      </Button>
+                                    ))
+                                  )}
+                                </div>
+                              ))}
+                            </div>
+                          ))}
+                        </div>
+                      )}
                       <div className="mt-2.5 flex min-w-0 items-center gap-2">
                         <span className="shrink-0 text-[10px] text-muted-foreground">Asignar a ruta:</span>
                         <Select value={s.route_id ?? 'none'} disabled={!operar || busy || (!listo && !s.route_id)}
@@ -171,8 +197,6 @@ const Despacho = () => {
                           </SelectContent>
                         </Select>
                       </div>
-                      )}
-                      <EnvioExterno s={s} paqueterias={paqueterias} operar={operar} busy={busy} listo={listo} ejecutar={ejecutar} />
                     </div>
                   );
                 })}
