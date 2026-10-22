@@ -416,7 +416,8 @@ export function registrarLecturas({read, config}) {
       return {shipment_id: s.id, code: s.code, destino: s.destination_name, sede: s.site_name, zone_code: s.zone_code, bultos: s.packages.length,
         ventana: s.window_start ? `${s.window_start}–${s.window_end}` : null, window_date: s.window_date, cobro: s.collect_on_delivery,
         route_id: s.route_id, route_code: s.route_code, route_status: s.route_status, etapa: s.etapa, faltantes, revision: s.revision,
-        estado: !s.route_id ? 'pendiente' : s.route_status === 'borrador' ? 'asignada' : 'publicada', folios: [...new Set(s.units.map(u => u.folio))]};
+        estado: !s.route_id ? 'pendiente' : s.route_status === 'borrador' ? 'asignada' : 'publicada', folios: [...new Set(s.units.map(u => u.folio))],
+        material: s.material, material_pendiente: s.material_pendiente};
     });
     return {today, fecha, rutas, solicitudes, despacho: await ajusteOpcional(c, config, 'logistica.despacho')};
   });
@@ -452,7 +453,7 @@ export function registrarLecturas({read, config}) {
           bultos_en_ruta: s.packages.filter(p => p.status === 'en_ruta').map(p => ({id: p.id, code: p.code})),
           bultos_entregados: s.packages.filter(p => p.status === 'entregado').length, cobro: s.collect_on_delivery, estado, status: s.status,
           preparacion: preparacion(s), dispatch: s.dispatch, incidencias: s.incidents, evidencias: evidMap.get(s.id) ?? 0, revision: s.revision,
-          folios: [...new Set(s.units.map(u => u.folio))], stop_sequence: s.stop_sequence};
+          folios: [...new Set(s.units.map(u => u.folio))], stop_sequence: s.stop_sequence, material_pendiente: s.material_pendiente};
       });
     }
     const recolecciones = staffId ? (await c.query(`SELECT p.id,p.code,p.origin_name,p.address,to_char(p.window_start,'HH24:MI') AS window_start,

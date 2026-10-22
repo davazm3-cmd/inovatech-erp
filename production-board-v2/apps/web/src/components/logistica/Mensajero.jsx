@@ -187,10 +187,13 @@ const Mensajero = () => {
                           )}
                           {/* Cargar, entregar (total o parcial), incidencia y devolución exigen logistica.operar: sin el permiso
                               solo queda «Navegar» (consulta). El servidor vuelve a autorizar cada comando (403). */}
+                          {p.material_pendiente && (
+                            <p className="mt-2 text-[11px] text-amber-700" data-testid={`material-pendiente-${p.code}`}>Falta registrar el material del dentista (en Despacho).</p>
+                          )}
                           <div className="mt-3 flex flex-wrap gap-2">
                             {operar && (
                               <Button variant="outline" size="sm" className="h-9 gap-1.5 sm:h-7 bg-card" data-testid={`escanear-${p.code}`}
-                                disabled={p.estado !== 'pendiente' || busy || ruta.status === 'cerrada'}
+                                disabled={p.estado !== 'pendiente' || busy || ruta.status === 'cerrada' || p.material_pendiente}
                                 onClick={() => ejecutar(`/logistica/envios/${p.shipment_id}/carga`, { expected_revision: p.revision },
                                   { success: (x) => `${x.packages.length} bulto(s) cargados · ${x.dispatch_code}` })}>
                                 <ScanLine className="h-3.5 w-3.5" /> Escanear
@@ -201,7 +204,7 @@ const Mensajero = () => {
                             </Button>
                             {operar && (
                               <>
-                                <Button size="sm" className="h-9 gap-1.5 sm:h-7" disabled={!enCurso} onClick={() => abrirEntrega(p)} data-testid={`entregar-${p.code}`}>
+                                <Button size="sm" className="h-9 gap-1.5 sm:h-7" disabled={!enCurso || p.material_pendiente} onClick={() => abrirEntrega(p)} data-testid={`entregar-${p.code}`}>
                                   <CheckCircle2 className="h-3.5 w-3.5" /> Confirmar entrega
                                 </Button>
                                 <Button variant="outline" size="sm" className="h-9 gap-1.5 sm:h-7 bg-card text-red-700 hover:bg-red-50" disabled={!['en_ruta', 'parcial'].includes(p.estado)}

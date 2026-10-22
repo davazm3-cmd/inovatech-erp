@@ -6,7 +6,8 @@ import {receiptFrom, revision, shortText, optionalText, fail, audit, notify, gua
 import {entregarUnidades} from '../../dominio/flujo.js';
 import {eventoOrden} from '../../dominio/ordenes.js';
 import {OPERAR, CAJA, CONFIGURAR, hora, idParam, tipoIncidencia, ajuste, hoy, mensajeroValido, catalogoValido, sedeValida,
-  rutaBloqueada, envioBloqueado, envioConRutaBloqueada, bultoBloqueado, eventoCustodia, eventoEfectivo, recetaVigente, cargarEnvios, preparacion, efectivoPositivo} from './base.js';
+  rutaBloqueada, envioBloqueado, envioConRutaBloqueada, bultoBloqueado, eventoCustodia, eventoEfectivo, recetaVigente, cargarEnvios, preparacion, efectivoPositivo,
+  materialPendienteDelEnvio, materialPorOrden, exigirMaterialRegistrado} from './base.js';
 
 // Comandos de salida: consolidación → empaque → almacén de salida → despacho → mensajero → acuse. Cada comando vuelve a
 // validar en el servidor lo que la interfaz solo presenta; las restricciones de la base repiten las reglas.
@@ -597,6 +598,41 @@ export function registrarComandosSalida({command, config}) {
   });
 
   // ── Mensajero: carga, entrega, incidencias y devolución ────────────────────────────────────────────────────────
+  // Material que dejó la clínica (HR-1, migración 202): por cada pieza de la revisión vigente de la orden, «regresa» o
+  // «va_en_trabajo». Solo constancia (sin inventario ni custodia); una pieza se registra una vez y no se corrige.
+  command('/api/v1/logistica/envios/:id/material-regreso', {
+    name: 'registrarMaterialRegreso', params: idParam, permissions: OPERAR,
+    schema: z.strictObject({expected_revision: revision, items: z.array(z.strictObject({order_id: uuid, item_no: z.number().int().min(1).max(32767),
+      outcome: z.enum(['regresa', 'va_en_trabajo'])})).min(1).max(200)}),
+    receipt: r({shipment_id: z.string(), registered: z.number(), revision: z.string()}),
+    execute: async ({client: c, auth, key, params, body}) => guarded(MAPA_BD, async () => {
+      const {env} = await envioConRutaBloqueada(c, config, params.id, body.expected_revision);
+      if (env.status !== 'abierta') fail(409, 'ENVIO_NO_ABIERTO', 'el material solo se registra con el envío abierto');
+      const enEnvio = new Set((await c.query('SELECT DISTINCT pu.order_id FROM logistics_shipment_units su JOIN production_units pu ON (pu.laboratory_id,pu.id)=(su.laboratory_id,su.unit_id) WHERE su.laboratory_id=$1 AND su.shipment_id=$2 AND su.removed_at IS NULL',
+        [config.labId, env.id])).rows.map(x => x.order_id));
+      if (!unicos(body.items.map(i => `${i.order_id}/${i.item_no}`))) fail(422, 'DATOS_INVALIDOS', 'piezas repetidas');
+      const ordenes = [...new Set(body.items.map(i => i.order_id))].sort();
+      if (ordenes.some(o => !enEnvio.has(o))) fail(422, 'ORDEN_FUERA_DEL_ENVIO', 'la orden no está en este envío');
+      // La revisión vigente no cambia mientras se registra (Captura la modifica bajo el mismo bloqueo de la orden).
+      await c.query('SELECT 1 FROM orders WHERE laboratory_id=$1 AND id=ANY($2::uuid[]) ORDER BY id FOR SHARE', [config.labId, ordenes]);
+      const mat = await materialPorOrden(c, config, ordenes);
+      for (const i of body.items) {
+        const pieza = mat.get(i.order_id).find(p => p.item_no === i.item_no);
+        if (!pieza) fail(422, 'PIEZA_NO_VIGENTE', `la pieza ${i.item_no} no es de la revisión vigente de la orden`);
+        if (pieza.outcome) fail(409, 'MATERIAL_YA_REGISTRADO', `la pieza ${pieza.label} ya tiene su resultado registrado`);
+      }
+      for (const i of body.items) {
+        await c.query(`INSERT INTO logistics_sent_item_outcomes(laboratory_id,order_id,header_revision,item_no,outcome,shipment_id,recorded_by,operation_id)
+          SELECT o.laboratory_id,o.id,o.header_revision,$3,$4,$5,$6,$7 FROM orders o WHERE o.laboratory_id=$1 AND o.id=$2`,
+          [config.labId, i.order_id, i.item_no, i.outcome, env.id, auth.user_id, key]);
+      }
+      const rev = await bump(c, config, 'logistics_shipments', env.id);
+      await audit(c, config, {actor: auth.user_id, operation: key, module: 'logistica', entity: 'envio', entityId: env.id, action: 'material_regreso_registrado',
+        data: {code: env.code, piezas: body.items.map(i => `${i.order_id}/${i.item_no}:${i.outcome}`)}});
+      return {status: 200, result: {operation_id: key, shipment_id: env.id, registered: body.items.length, revision: rev}};
+    }),
+  });
+
   // Escanear/cargar: los bultos salen del almacén y quedan en custodia del mensajero de la ruta; nace el acuse.
   command('/api/v1/logistica/envios/:id/carga', {
     name: 'cargarEnvio', params: idParam, permissions: OPERAR,
@@ -614,6 +650,7 @@ export function registrarComandosSalida({command, config}) {
       if (!p.liberacion_tecnica) fail(409, 'UNIDAD_NO_LISTA', `${p.unidades_no_liberadas.join(', ') || 'el envío no tiene partidas'} sin liberación técnica`);
       if (p.entregadas_por_otro_canal.length) fail(409, 'UNIDAD_YA_ENTREGADA', `${p.entregadas_por_otro_canal.join(', ')} ya se entregó desde el tablero: retírela del envío`);
       if (!p.empacado) fail(409, 'EMPAQUE_PENDIENTE', 'todas las partidas deben estar en bultos sellados');
+      exigirMaterialRegistrado(await materialPendienteDelEnvio(c, config, env.id));
       if (despacho.exigir_ubicacion_antes_de_ruta && !p.ubicado) fail(409, 'UBICACION_PENDIENTE', 'ubique los bultos sellados en el almacén de salida');
       const pkgs = (await bultosDelEnvio(c, config, env.id)).filter(x => x.status === 'sellado');
       if (!pkgs.length) fail(409, 'SIN_BULTOS', 'el envío no tiene bultos sellados por cargar');
@@ -663,6 +700,7 @@ export function registrarComandosSalida({command, config}) {
       const elegidos = body.package_ids ? pkgs.filter(x => body.package_ids.includes(x.id)) : pkgs;
       if (body.package_ids && elegidos.length !== body.package_ids.length) fail(422, 'DATOS_INVALIDOS', 'bulto ajeno al envío o que no está en ruta');
       if (!elegidos.length) fail(409, 'SIN_BULTOS', 'no hay bultos en ruta por entregar');
+      exigirMaterialRegistrado(await materialPendienteDelEnvio(c, config, env.id));
       if (elegidos.length < pkgs.length && !entrega.permitir_entrega_parcial) fail(409, 'ENTREGA_PARCIAL_NO_PERMITIDA', 'la configuración exige entregar todos los bultos en ruta');
       const evidencias = Number((await c.query(`SELECT count(*) FROM attachments a WHERE a.laboratory_id=$1 AND a.entity='envio' AND a.entity_id=$2 AND a.withdrawn_at IS NULL
         AND a.category='evidencia_entrega' AND a.uploaded_at>=(SELECT s.loaded_at FROM logistics_shipments s WHERE s.laboratory_id=$1 AND s.id=$2)`,
