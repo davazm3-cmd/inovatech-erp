@@ -46,4 +46,14 @@ export const AMBITOS = {
   'logistica.transito': {modulo: 'logistica', titulo: 'Tránsito estimado por zona', leer: LEER, escribir: ESCRIBIR,
     // Estimación para la ETA del seguimiento (no hay GPS en este entorno). Zona = código del catálogo técnico `zonas`.
     esquema: z.strictObject({minutos_por_zona: z.record(codigo, entero(1, 1440)), minutos_por_defecto: entero(1, 1440).nullable()})},
+  'logistica.paqueterias': {modulo: 'logistica', titulo: 'Paqueterías', leer: LEER, escribir: ESCRIBIR,
+    // Paqueterías con las que el laboratorio envía bultos (método «paqueteria» del envío). SIN valor de fábrica: cuáles usa y su
+    // enlace de rastreo los da el laboratorio. url_rastreo es opcional; si existe, debe ser https y llevar «{guia}», que se
+    // sustituye por el número de guía del envío.
+    esquema: z.strictObject({
+      paqueterias: z.array(z.strictObject({
+        id: codigo, nombre: texto(80),
+        url_rastreo: z.string().trim().max(300).regex(/^https:\/\/[^\s{}]+\{guia\}[^\s{}]*$/, 'Debe ser una URL https que contenga {guia}').nullable(),
+      })).max(30).refine(unicos, 'paqueterías repetidas'),
+    })},
 };
