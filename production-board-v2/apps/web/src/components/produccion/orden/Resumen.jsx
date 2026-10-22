@@ -8,6 +8,7 @@ import {
   ShieldAlert,
   Ban,
   Package,
+  Printer,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Separator } from '@/components/ui/separator';
@@ -17,6 +18,7 @@ import { TONE_BADGE, TONE_DOT, fmtFecha, fmtFechaHora } from '@/lib/calidad';
 import { formatCurrency } from '@/lib/format';
 import { stationLabel, categoriaDeLinea } from '@/lib/flow';
 import { AccionesOrden } from '@/components/ordenes/AccionesOrden';
+import { imprimirEtiquetasUnidad } from '@/components/produccion/imprimirEtiqueta';
 
 const toneBadge = (tone) => TONE_BADGE[tone] || TONE_BADGE.slate;
 const toneDot = (tone) => TONE_DOT[tone] || TONE_DOT.slate;
@@ -61,6 +63,9 @@ const Pipeline = ({ d }) => {
 };
 
 const Resumen = ({ detalle: d, orden, onGoTab, onChanged, onEntregar }) => {
+  // Etiqueta para el escáner de estación: solo folio y trabajo, sin paciente ni dentista.
+  const datosEtiqueta = (u) => ({ code: u.code, folio: d.folio, trabajo: (d.works || []).find((w) => w.work_id === u.work_id)?.name });
+  const etiquetables = (d.units || []).filter((u) => u.status !== 'entregada' && u.status !== 'cancelada');
   const eg = ESTADOS_GENERALES[d.estado_general];
   const ultimaRevision = d.reviews?.at(-1);
   const nextAction = (() => {
@@ -141,7 +146,14 @@ const Resumen = ({ detalle: d, orden, onGoTab, onChanged, onEntregar }) => {
       {d.units?.length > 0 && (
         <>
           <Separator className="my-4" />
-          <h3 className="text-sm font-semibold">Unidades de Producción · {d.units.length}</h3>
+          <div className="flex items-center gap-2">
+            <h3 className="text-sm font-semibold">Unidades de Producción · {d.units.length}</h3>
+            {etiquetables.length > 1 && (
+              <Button variant="outline" size="sm" className="ml-auto h-7 text-xs" data-testid="etiquetas-ups" onClick={() => imprimirEtiquetasUnidad(etiquetables.map(datosEtiqueta))}>
+                <Printer className="h-3.5 w-3.5" /> Etiquetas ({etiquetables.length})
+              </Button>
+            )}
+          </div>
           <ul className="mt-2 divide-y rounded-lg border">
             {d.units.map((u) => (
               <li key={u.id} className="flex items-center gap-2.5 px-3 py-2 text-xs">
@@ -151,6 +163,11 @@ const Resumen = ({ detalle: d, orden, onGoTab, onChanged, onEntregar }) => {
                 <span className={cn('rounded-full border px-1.5 py-0.5 text-[10px]', u.quality_status === 'aprobada' ? toneBadge('emerald') : u.quality_status === 'rechazada' ? toneBadge('red') : toneBadge('slate'))}>
                   Calidad {u.quality_status}
                 </span>
+                {u.status !== 'entregada' && u.status !== 'cancelada' && (
+                  <Button variant="ghost" size="sm" className="h-6 px-1.5 text-[11px]" aria-label={`Imprimir etiqueta de ${u.code}`} data-testid="etiqueta-up" onClick={() => imprimirEtiquetasUnidad([datosEtiqueta(u)])}>
+                    <Printer className="h-3.5 w-3.5" /> Etiqueta
+                  </Button>
+                )}
               </li>
             ))}
           </ul>
