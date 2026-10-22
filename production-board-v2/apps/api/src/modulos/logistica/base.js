@@ -167,14 +167,22 @@ export const ENVIO_SQL = `SELECT s.id,s.code,s.status,s.customer_id,cu.kind AS c
 
 // Material que dejó la clínica (HR-1): piezas de la revisión de cabecera VIGENTE de cada orden (orders.header_revision) con el
 // resultado que Logística registró (regresa / va_en_trabajo) o null. Solo es constancia: sin inventario ni custodia.
+// HR-1b (208): el resultado vigente es el de la corrección de mayor correction_no, o el original; `corregido` lo anuncia y
+// `shipment_id` es el envío en que se registró la pieza. Una sola consulta, sin una por pieza.
 export async function materialPorOrden(c, config, orderIds) {
   const porOrden = new Map(orderIds.map(id => [id, []]));
   if (!orderIds.length) return porOrden;
-  const rows = (await c.query(`SELECT e.order_id,e.item_no,e.label,e.other_text,x.outcome FROM orders o
+  const rows = (await c.query(`SELECT e.order_id,e.item_no,e.label,e.other_text,x.outcome AS outcome_original,x.shipment_id,k.new_outcome,
+      coalesce(k.n,0)::int AS correcciones FROM orders o
     JOIN order_sent_items e ON (e.laboratory_id,e.order_id,e.header_revision)=(o.laboratory_id,o.id,o.header_revision)
     LEFT JOIN logistics_sent_item_outcomes x ON (x.laboratory_id,x.order_id,x.header_revision,x.item_no)=(e.laboratory_id,e.order_id,e.header_revision,e.item_no)
+    LEFT JOIN LATERAL (SELECT (array_agg(k.new_outcome ORDER BY k.correction_no DESC))[1] AS new_outcome,count(*) AS n
+      FROM logistics_sent_item_outcome_corrections k
+      WHERE (k.laboratory_id,k.order_id,k.header_revision,k.item_no)=(x.laboratory_id,x.order_id,x.header_revision,x.item_no)) k ON true
     WHERE o.laboratory_id=$1 AND o.id=ANY($2::uuid[]) ORDER BY e.order_id,e.item_no`, [config.labId, orderIds])).rows;
-  for (const x of rows) porOrden.get(x.order_id).push({item_no: x.item_no, label: x.label, other_text: x.other_text, outcome: x.outcome});
+  for (const x of rows) porOrden.get(x.order_id).push({item_no: x.item_no, label: x.label, other_text: x.other_text,
+    outcome: x.new_outcome ?? x.outcome_original, outcome_original: x.outcome_original, corregido: x.correcciones > 0, correcciones: x.correcciones,
+    shipment_id: x.shipment_id});
   return porOrden;
 }
 // Única consulta del candado: órdenes vigentes del envío con piezas sin registrar. Sirve a cargarEnvio y a entregarEnvio.

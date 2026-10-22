@@ -166,7 +166,17 @@ const Despacho = () => {
                                 <div key={pz.item_no} className="mt-1 flex flex-wrap items-center gap-1.5">
                                   <span className="min-w-0 flex-1 text-[11px]">{pz.other_text ? `${pz.label} (${pz.other_text})` : pz.label}</span>
                                   {pz.outcome ? (
-                                    <DotBadge tone={pz.outcome === 'regresa' ? 'sky' : 'emerald'}>{pz.outcome === 'regresa' ? 'Se regresa' : 'Va en el trabajo'}</DotBadge>
+                                    <>
+                                      <DotBadge tone={pz.outcome === 'regresa' ? 'sky' : 'emerald'}>{pz.outcome === 'regresa' ? 'Se regresa' : 'Va en el trabajo'}</DotBadge>
+                                      {pz.corregido && <span className="text-[10px] italic text-muted-foreground" data-testid={`material-corregido-${s.code}-${o.folio}-${pz.item_no}`}>corregido</span>}
+                                      {pz.shipment_id === s.shipment_id && (
+                                        <Button size="sm" variant="ghost" className="h-9 px-2 text-[11px] sm:h-7" disabled={!operar || busy}
+                                          data-testid={`material-corregir-${s.code}-${o.folio}-${pz.item_no}`}
+                                          onClick={() => abrir('corregir', { shipment_id: s.shipment_id, order_id: o.order_id, item_no: pz.item_no, label: pz.label, actual: pz.outcome })}>
+                                          Corregir
+                                        </Button>
+                                      )}
+                                    </>
                                   ) : (
                                     ['regresa', 'va_en_trabajo'].map((outcome) => (
                                       <Button key={outcome} size="sm" variant="outline" className="h-9 bg-card px-2 text-[11px] sm:h-7" disabled={!operar || busy}
@@ -356,6 +366,16 @@ const Despacho = () => {
               <Campo label="Salida desde"><Input type="time" value={form.inicio ?? ''} onChange={(e) => setForm((f) => ({ ...f, inicio: e.target.value }))} className="h-9 text-xs" /></Campo>
               <Campo label="Hasta"><Input type="time" value={form.fin ?? ''} onChange={(e) => setForm((f) => ({ ...f, fin: e.target.value }))} className="h-9 text-xs" /></Campo>
             </div>
+          </FormDialog>
+
+          <FormDialog open={dialog === 'corregir'} onOpenChange={(o) => !o && setDialog(null)} title={`Corregir: ${form.label ?? ''}`} busy={busy} submitLabel="Guardar corrección"
+            description={form.actual ? `Hoy: ${form.actual === 'regresa' ? 'se regresa' : 'va en el trabajo'}. Pasa a: ${form.actual === 'regresa' ? 'va en el trabajo' : 'se regresa'}. Queda guardado quién, cuándo y por qué; solo se puede corregir mientras el envío siga abierto.` : ''}
+            disabled={!form.motivo?.trim()}
+            onSubmit={async () => cerrar(await ejecutar(`/logistica/envios/${form.shipment_id}/material-regreso/correccion`,
+              { expected_revision: (query.data?.solicitudes ?? []).find((x) => x.shipment_id === form.shipment_id)?.revision,
+                items: [{ order_id: form.order_id, item_no: form.item_no, outcome: form.actual === 'regresa' ? 'va_en_trabajo' : 'regresa', reason: form.motivo.trim() }] },
+              { success: `${form.label}: resultado corregido` }))}>
+            <Campo label="Motivo (obligatorio)"><Textarea value={form.motivo ?? ''} maxLength={500} onChange={(e) => setForm((f) => ({ ...f, motivo: e.target.value }))} className="min-h-[60px] text-xs" data-testid="material-correccion-motivo" /></Campo>
           </FormDialog>
 
           <FormDialog open={dialog === 'cancelar'} onOpenChange={(o) => !o && setDialog(null)} title={`Cancelar ${rutaSel?.code ?? ''}`} busy={busy} destructive submitLabel="Cancelar ruta"
