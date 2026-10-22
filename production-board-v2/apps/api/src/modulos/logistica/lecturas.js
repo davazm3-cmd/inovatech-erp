@@ -340,6 +340,8 @@ export function registrarLecturas({read, config}) {
     const fmt = new Intl.DateTimeFormat('sv-SE', {timeZone: config.laboratoryTimezone, year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric'});
     const local = ts => (ts ? fmt.format(new Date(ts)).slice(0, 16) : null);
     const METODO = {ruta: 'Ruta propia'};
+    // Etiquetas del estado del envío en el CSV: las mismas palabras de la web (Consolidador/Despacho de Logística). El JSON conserva el código.
+    const ESTADO_TEXTO = {abierta: 'Por cargar', en_ruta: 'En ruta', entregada: 'Entregado'};
     const items = envios.map(s => ({customer_id: s.customer_id, clinica: s.destination_name, shipment_id: s.id, envio: s.code, destino: s.delivery_address,
       metodo: s.delivery_method, metodo_texto: METODO[s.delivery_method], bultos: s.packages.length, ordenes: [...new Set(s.units.map(u => u.folio))], unidades: s.units.map(u => u.unit_code), estado: s.status,
       salida: local(s.loaded_at),
@@ -347,7 +349,7 @@ export function registrarLecturas({read, config}) {
     if (q.formato === 'csv') {
       return enviarCsv(reply, `manifiesto-${fecha}.csv`,
         ['Clínica', 'Envío', 'Destino', 'Método', 'Bultos', 'Órdenes', 'UP', 'Estado', 'Salida', 'Entregada', 'Recibe'],
-        items.map(i => [i.clinica, i.envio, i.destino, i.metodo_texto, i.bultos, i.ordenes.join(' '), i.unidades.join(' '), i.estado, i.salida, i.entregada, i.recibe]));
+        items.map(i => [i.clinica, i.envio, i.destino, i.metodo_texto, i.bultos, i.ordenes.join(' '), i.unidades.join(' '), ESTADO_TEXTO[i.estado] ?? i.estado, i.salida, i.entregada, i.recibe]));
     }
     const clinicas = [...new Map(items.map(i => [i.customer_id, {customer_id: i.customer_id, clinica: i.clinica}])).values()]
       .map(k => ({...k, envios: items.filter(i => i.customer_id === k.customer_id).length}));

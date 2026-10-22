@@ -1095,6 +1095,11 @@ export async function registrar({app, pool, config}) {
         WHERE su.laboratory_id=$1 AND pu.order_id=$2 AND su.removed_at IS NULL AND s.status IN ('abierta','en_ruta')
           AND ($3::uuid[] IS NULL OR su.unit_id=ANY($3::uuid[]))`, [config.labId, params.id, body.unit_ids ?? null])).rows;
       if (enEnvio.length) fail(409, 'UNIDAD_EN_ENVIO_LOGISTICO', enEnvio.map(x => `${x.code} está en ${x.envio}`).join(', '));
+      // Decisión de David (2026-10-22): una orden con material del dentista en su revisión vigente no se entrega aquí; se entrega por
+      // Logística (envío), que registra por pieza si se regresa o va en el trabajo. Sin piezas, la entrega directa sigue igual.
+      const conMaterial = (await c.query(`SELECT EXISTS(SELECT 1 FROM orders o JOIN order_sent_items e ON (e.laboratory_id,e.order_id,e.header_revision)=(o.laboratory_id,o.id,o.header_revision)
+        WHERE o.laboratory_id=$1 AND o.id=$2) AS hay`, [config.labId, params.id])).rows[0].hay;
+      if (conMaterial) fail(409, 'MATERIAL_DEL_DENTISTA_REQUIERE_ENVIO', 'Esta orden trae material del dentista: se entrega por Logística (envío) para registrar si se regresa o va en el trabajo.');
       const r = await entregarUnidades(c, config, {orderId: params.id, auth, operation: key, unitIds: body.unit_ids ?? null, recibe: body.received_by, evidencia: body.evidence, motivoPruebas: body.motivo_pruebas});
       await audit(c, config, {actor: auth.user_id, operation: key, module: 'ordenes', entity: 'orden', entityId: params.id, action: 'entrega_registrada', data: {units: r.units, received_by: body.received_by}});
       if (r.order_delivered) await notify(c, config, {kind: 'orden.entregada', module: 'orden', title: `Orden ${order.folio} entregada`, entity: 'orden', entityId: params.id, audience: 'ordenes.leer'});

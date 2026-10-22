@@ -116,6 +116,7 @@ test('manifiesto: JSON y CSV por fecha y por clínica (salida = carga a ruta); e
   const ia = dia.items.find(i => i.shipment_id === a.shipmentId);
   assert.ok(ia && dia.items.find(i => i.shipment_id === b.shipmentId));
   assert.equal(ia.metodo, 'ruta');
+  assert.equal(ia.estado, 'en_ruta');
   assert.equal(ia.metodo_texto, 'Ruta propia');
   assert.ok(ia.salida);
   for (const k of ['guia', 'paqueteria', 'tracking_url', 'carrier_code']) assert.ok(!(k in ia), k);
@@ -136,6 +137,7 @@ test('manifiesto: JSON y CSV por fecha y por clínica (salida = carga a ruta); e
   assert.ok(raw.includes('Clínica') && raw.includes('Método') && raw.includes('Recibe'), raw.slice(0, 200));
   assert.ok(!raw.includes('Guía') && !raw.includes('Paquetería'));
   assert.ok(raw.includes(a.code) && !raw.includes(b.code));
+  assert.ok(raw.includes('En ruta') && !raw.includes('en_ruta'), raw.slice(0, 400));
   assert.equal((await http.get(S.logistica, `${L}/manifiesto?formato=xml`)).status, 400);
   assert.equal((await http.get(S.logistica, `${L}/manifiesto?fecha=ayer`)).status, 400);
 });

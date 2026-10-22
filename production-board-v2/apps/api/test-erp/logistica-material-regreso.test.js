@@ -207,3 +207,24 @@ test('guarda de base: la tabla de resultados es inmutable (UPDATE y DELETE falla
     await c.query('ROLLBACK');
   } finally {c.release();}
 });
+
+// Decisión de David (2026-10-22): con material del dentista en la revisión vigente, la entrega directa del tablero se rechaza; se entrega por Logística.
+const entregaTablero = (orderId, who = S.coordinador) => http.post(who, `/api/v1/tablero/ordenes/${orderId}/entrega`, {received_by: 'Recepción de la clínica (prueba)'});
+const estadoUnidad = async (id) => (await owner.query('SELECT status FROM production_units WHERE laboratory_id=$1 AND id=$2', [config.labId, id])).rows[0].status;
+
+test('entrega directa del tablero: con piezas del dentista 409 MATERIAL_DEL_DENTISTA_REQUIERE_ENVIO y la UP sigue lista; sin piezas entrega como siempre', async () => {
+  const con = await ordenLista();
+  await dejar(con.orderId, ['Modelo SINTÉTICO A']);
+  const r = await entregaTablero(con.orderId);
+  assert.equal(r.status, 409, JSON.stringify(r.body));
+  assert.equal(r.body.code, 'MATERIAL_DEL_DENTISTA_REQUIERE_ENVIO');
+  assert.match(r.body.message, /se entrega por Logística \(envío\) para registrar si se regresa o va en el trabajo/);
+  assert.equal(await estadoUnidad(con.unitId), 'lista');
+  // Con una UP indicada se rechaza igual.
+  assert.equal((await http.post(S.coordinador, `/api/v1/tablero/ordenes/${con.orderId}/entrega`, {unit_ids: [con.unitId], received_by: 'Clínica (prueba)'})).body.code, 'MATERIAL_DEL_DENTISTA_REQUIERE_ENVIO');
+  assert.equal(await estadoUnidad(con.unitId), 'lista');
+  // Sin piezas: igual que antes.
+  const sin = await ordenLista();
+  ok(await entregaTablero(sin.orderId));
+  assert.equal(await estadoUnidad(sin.unitId), 'entregada');
+});

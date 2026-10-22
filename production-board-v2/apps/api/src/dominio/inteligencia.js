@@ -388,7 +388,7 @@ export async function alertas(c, ctx) {
         [ctx.lab, ctx.hoy, ctx.tz, ctx.diasPorAceptar]);
       if (x.n > 0) items.push({id: 'ordenes_revision_vieja', tipo: 'ordenes_revision_vieja', severidad: revisionVieja.severidad, modulo: 'Órdenes', accion: 'Ver por aceptar',
         titulo: `${x.n} pedido(s) en revisión con ${ctx.diasPorAceptar} día(s) o más sin aceptar`, conteo: x.n,
-        detalle: `Días naturales desde el envío · umbral de Órdenes (Configuración → Órdenes): ${ctx.diasPorAceptar} día(s).`});
+        detalle: `Días naturales desde el envío · umbral de Órdenes (Configuración → Captura de órdenes): ${ctx.diasPorAceptar} día(s).`});
     }
   }
   const faltantes = reglas.materiales_faltantes;
