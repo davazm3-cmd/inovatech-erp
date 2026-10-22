@@ -123,6 +123,7 @@ const aislados = [
   ['api_tablero_captura', 'tablero-cotizacion-captura.test.js'],
   ['api_captura_borradores', 'captura-borradores-lista.test.js'],
   ['api_segmento_precio', 'captura-segmento-precio.test.js'],
+  ['api_s3_formato_implante', 'captura-s3-formato-implante.test.js'],
   ['api_s42_elementos', 'captura-s42-elementos.test.js'],
   ['api_s42_portal_recepcion', 'captura-s42-portal-recepcion.test.js'],
   ['api_s42_revision', 'captura-s42-revision.test.js'],

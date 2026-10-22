@@ -399,3 +399,9 @@ La [focal API](../../production-board-v2/apps/api/test-erp/captura-ca086-ortodon
 Regresión final: build y lint salida 0, `npm test` **496/496**, `npm run test:api` **1550/1553 aprobadas en 46 grupos**, cero fallidas/canceladas y tres subpruebas Playwright omitidas por `--sin-servidores`; el navegador focal corrió aparte y pasó. No cambió el esquema, por lo que aislamiento de BD e instalación sin ejemplos no eran condición de S3 y no se repitieron. Se verificó `git diff --check` y **155 enlaces relativos** del plan, corte y matriz. La condición de dientes dependiente del concepto no se probó con estos aparatos sin dientes; no se amplió CA-087/092/248. Sin bloqueos de S3. Logs: `/private/tmp/captura-s3-{npm-run-build,npm-run-lint,npm-test,api-global}.log`.
 
 
+
+### Formato de prótesis sobre implante (respuesta 4 del cuestionario, David 2026-10-22)
+| Regla | Dónde vive | Prueba |
+|---|---|---|
+| Retención `cemento_atornillada` y 12 campos clínicos opcionales por concepto | migración 203, `shared/captura-formato-implante.mjs`, contrato y dominio de Captura, interfaz de captura, detalle y hoja | `captura-s3-formato-implante.test.js`, `captura-formato-implante.test.mjs`, `captura-s3-formato-implante.e2e.mjs` |
+| CA-064 compara la guarda sin los 12 campos nuevos | `tests/captura-s24-ca064-definicion.test.mjs` | mismo archivo (ajustado citando la respuesta 4) |

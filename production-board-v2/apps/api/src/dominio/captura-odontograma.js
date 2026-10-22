@@ -2,6 +2,7 @@ import {normalizarDeduccionesCaptura,leerAvisoUnilateral} from './captura-deducc
 import {ApiError} from '../security.js';
 import {currentSettings} from '../comun.js';
 import {validarCapturaOdontograma,claveCantidadLineaCaptura} from '../../../../shared/captura-odontograma.mjs';
+import {esCampoFormatoImplante,valorFormatoImplanteValido} from '../../../../shared/captura-formato-implante.mjs';
 export {validarCapturaOdontograma};
 // Componentes internos: caller autorizado, misma transacción de la versión y sus hijos.
 // No BEGIN/COMMIT, no rutas, no SQL interpolado desde petición, no UPDATE de historia.
@@ -37,6 +38,7 @@ export async function persistirOdontograma(c,config,{orderId,headerRevision,capt
  const h=(await c.query('SELECT dentition FROM order_header_versions WHERE laboratory_id=$1 AND order_id=$2 AND header_revision=$3',[config.labId,orderId,headerRevision])).rows[0];
  if(!h||h.dentition!==captura.dentition)throw new ApiError(422,'DENTICION_INCOMPATIBLE','La cabecera debe guardar la misma dentición que el odontograma.');
  for(const w of captura.works)if(!skipWorkIds.has(w.id))for(const l of w.lines)for(const [field,v] of Object.entries(l.clinical_data??{})){
+  if(esCampoFormatoImplante(field)){if(!valorFormatoImplanteValido(field,v))throw new ApiError(422,'DETALLE_CLINICO_INVALIDO','Revise el valor del campo del formato sobre implante.');continue;}
   if(v&&typeof v==='object'&&v.code!=='otro'&&!(await c.query('SELECT 1 FROM tech_catalog_items WHERE laboratory_id=$1 AND catalog_key=$2 AND code=$3 AND active',[config.labId,v.catalog_key,v.code])).rowCount){
    const retained=allowRetainedClinicalCodes&&(await c.query(`SELECT old.clinical_data->$5=$6::jsonb AS retained FROM works w JOIN work_lines old
      ON(old.laboratory_id,old.work_id,old.work_revision)=(w.laboratory_id,w.id,w.work_revision)
