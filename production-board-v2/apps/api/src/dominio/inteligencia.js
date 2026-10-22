@@ -518,7 +518,7 @@ export async function detalleAlerta(c, ctx, tipo, rangoId) {
     const datos = exigirLectura(await inventarioPorFaltar(ctx), 'Inventarios');
     return {tipo, items: datos.items.map(x => ({sku: x.sku_code, material: x.sku_name, almacen: x.warehouse_name, necesidad: x.need, disponible: x.available,
       falta: x.missing, unidad: x.unit, folios: x.folios})),
-    nota: 'Proyección sin fechas calculada por Inventarios: necesidad = órdenes enviadas sin aprobar + faltantes; disponible = libre + OC abiertas.'};
+    nota: 'Proyección sin fechas calculada por Inventarios: necesidad = órdenes enviadas sin aprobar (con pedidos de Captura en revisión) + faltantes; disponible = libre + OC abiertas.'};
   }
   fail(400, 'DATOS_INVALIDOS', 'tipo de alerta desconocido');
 }

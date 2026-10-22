@@ -134,6 +134,8 @@ const aislados = [
   ['api_urgencia_cliente', 'captura-urgencia-cliente.test.js'],
   // Deja órdenes enviadas sin aprobar y una OC en borrador del disco de zirconio: no mueve Reorden ni KPI vecinos.
   ['api_material_por_faltar', 'material-por-faltar.test.js'],
+  // S4: montaje de Captura s30 (configuración global) y un pedido en revisión con receta propia.
+  ['api_material_captura', 'material-por-faltar-captura.test.js'],
 ];
 const todos = readdirSync(new URL('../../apps/api/test-erp/', import.meta.url))
   .filter(nombre => nombre.endsWith('.test.js')).sort();
