@@ -72,7 +72,7 @@ test('CA-128: la puntualidad se mide por trabajo contra su propio compromiso en 
  await directo('UPDATE work_admin SET committed_due_date=$3 WHERE laboratory_id=$1 AND work_id=$2',[config.labId,units[0].work_id,tarde]);
  await directo('UPDATE work_admin SET committed_due_date=$3 WHERE laboratory_id=$1 AND work_id=$2',[config.labId,units[1].work_id,lejos]);
  await directo('UPDATE order_admin SET committed_due_date=$3 WHERE laboratory_id=$1 AND order_id=$2',[config.labId,f.id,lejos]);
- await directo("UPDATE production_units SET status='entregada',delivered_at=clock_timestamp() WHERE laboratory_id=$1 AND order_id=$2",[config.labId,f.id]);
+ await directo("UPDATE production_units SET status='entregada',quality_status='aprobada',delivered_at=clock_timestamp() WHERE laboratory_id=$1 AND order_id=$2",[config.labId,f.id]);
  const [f1,s1,i1]=[await ficha(),await stats(),await inte()];
  assert.equal(f1.entregadas_con_compromiso-f0.entregadas_con_compromiso,2);assert.equal(f1.entregadas_a_tiempo-f0.entregadas_a_tiempo,1);
  assert.equal(s1.con_compromiso-s0.con_compromiso,2);assert.equal(s1.a_tiempo-s0.a_tiempo,1);

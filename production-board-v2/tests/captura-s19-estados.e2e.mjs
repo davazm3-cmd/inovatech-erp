@@ -1,4 +1,4 @@
-import {capturarConfiguracion,restaurarConfiguracion,habilitarUrgenciaClientesSintetica} from '../apps/api/test-erp/captura-configuracion-fixture.js';
+import {capturarConfiguracion,restaurarConfiguracion,habilitarUrgenciaClientesSintetica,instalarCalendarioSintetico} from '../apps/api/test-erp/captura-configuracion-fixture.js';
 import test,{before,after}from'node:test';import{chromium}from'playwright';import assert from'node:assert/strict';import{randomUUID}from'node:crypto';import{owner,config,USERS,nuevaApp,cliente,sesion}from'../apps/api/test-erp/helpers.js';
 const env=process.env;
 if(!/^innovatech_erp_local_test_[a-z0-9_]{1,40}$/.test(env.ERP_DB_NAME??'')||!/^302[1-9]$/.test(env.ERP_WEB_PORT??'')||!env.ERP_OIDC_PORT)
@@ -7,6 +7,8 @@ const base=`http://127.0.0.1:${env.ERP_WEB_PORT}`;
 let app,http,admin,context,customer,dentist,route,list;
 let configuracionPrevia,incorporationConfigBefore;
 before(async()=>{
+ // Aceptar propone fechas y necesita calendario (decisión de David, 2026-10-19).
+ await instalarCalendarioSintetico(owner,config.labId,USERS.admin);
  // La urgencia está apagada por cliente hasta encenderla en Configuración (Decisión de David, 2026-10-19).
  await habilitarUrgenciaClientesSintetica(owner,config.labId,USERS.admin);
  configuracionPrevia=await capturarConfiguracion(owner,config.labId,['comercial.precios','comercial.descuento_dentista','clientes.estados','finanzas.credito','ordenes.duplicados']);
@@ -55,7 +57,7 @@ test('S19 CA183/CA184 navegador: indicadores sin cambio de estado y estado, urge
   const end=(await owner.query(`SELECT n.ordinal,n.station_id FROM production_units pu JOIN route_nodes n ON(n.laboratory_id,n.route_id,n.version)=(pu.laboratory_id,pu.route_id,pu.route_version)JOIN stations s ON(s.laboratory_id,s.id)=(n.laboratory_id,n.station_id)WHERE pu.laboratory_id=$1 AND pu.id=$2 AND s.kind='entrega' ORDER BY n.ordinal DESC LIMIT 1`,[config.labId,unit])).rows[0];assert.ok(end);
   // Atajo de lectura (mismo que captura-indicadores.test.js): avanza solo la UP real creada por la incorporación nativa.
   await owner.query("UPDATE production_units SET node_ordinal=$3,station_id=$4,status='lista',quality_status='aprobada',revision=revision+1 WHERE laboratory_id=$1 AND id=$2",[config.labId,unit,end.ordinal,end.station_id]);
-  await owner.query("UPDATE production_units SET status='entregada',delivered_at=clock_timestamp(),revision=revision+1 WHERE laboratory_id=$1 AND id=$2",[config.labId,unit]);
+  await owner.query("UPDATE production_units SET status='entregada',quality_status='aprobada',delivered_at=clock_timestamp(),revision=revision+1 WHERE laboratory_id=$1 AND id=$2",[config.labId,unit]);
   const before=await dto(f.id);
   const sent=await post(`/api/v1/captura/ordenes/${f.id}/pruebas/${added.body.proof_id}/eventos`,{context_id:context,expected_revision:'0',kind:'enviada',channel_code:channel});assert.equal(sent.status,200,JSON.stringify(sent.body));
   const state=await dto(f.id);

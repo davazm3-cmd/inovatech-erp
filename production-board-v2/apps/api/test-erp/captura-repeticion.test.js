@@ -128,7 +128,7 @@ test('CA202/CA204/CA206: repetición con NC de trabajo entregado y rechazo de NC
  assert.deepEqual((await http.post(admin,incPath,incBody,{key:incKey})).body,inc.body);
  assert.equal((await owner.query("SELECT count(*)::int n FROM charges WHERE laboratory_id=$1 AND order_id=$2 AND kind='orden'",[f.lab,f.order])).rows[0].n,1);
  assert.ok((await owner.query('SELECT frozen_at FROM order_admin WHERE laboratory_id=$1 AND order_id=$2',[f.lab,f.order])).rows[0].frozen_at);
- await owner.query("UPDATE production_units SET status='entregada',delivered_at=clock_timestamp(),revision=revision+1 WHERE laboratory_id=$1 AND order_id=$2",[f.lab,f.order]);
+ await owner.query("UPDATE production_units SET status='entregada',quality_status='aprobada',delivered_at=clock_timestamp(),revision=revision+1 WHERE laboratory_id=$1 AND order_id=$2",[f.lab,f.order]);
  const firstUnit=(await owner.query('SELECT id FROM production_units WHERE laboratory_id=$1 AND work_id=$2',[f.lab,f.work])).rows[0].id;
  const otherUnit=(await owner.query('SELECT id FROM production_units WHERE laboratory_id=$1 AND work_id=$2',[f.lab,otherWork])).rows[0].id;
  const nc=await http.post(calidad,'/api/v1/calidad/no-conformidades',

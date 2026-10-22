@@ -315,7 +315,7 @@ test('la corrección de fecha no pierde un commit posterior al entregar una UP',
     await a.query(`UPDATE order_admin SET committed_due_date=current_date-30,revision=revision+1
       WHERE laboratory_id=$1 AND order_id=$2`,[config.labId,fila.order_id]);
     await b.query('BEGIN');
-    await b.query(`UPDATE production_units SET status='entregada',delivered_at=clock_timestamp(),revision=revision+1
+    await b.query(`UPDATE production_units SET status='entregada',quality_status='aprobada',delivered_at=clock_timestamp(),revision=revision+1
       WHERE laboratory_id=$1 AND id=$2`,[config.labId,fila.unit_id]);
     await b.query('COMMIT');
     const antes=await leer(config);

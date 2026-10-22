@@ -35,7 +35,7 @@ test('Salud conserva JSON y todos los errores; la auditoría completa sigue cont
   await c.query('UPDATE stock_movements SET created_at=$3::timestamptz-interval \'1 second\' WHERE laboratory_id=$1 AND id=$2',[config.labId,pair.movement_id,pair.prev_created]);
   const custody=(await c.query('SELECT work_id FROM inventory_delivery_custody WHERE laboratory_id=$1 AND assigned>0 ORDER BY work_id LIMIT 1',[config.labId])).rows[0];
   assert.ok(custody,'semilla con material asignado');
-  await c.query("UPDATE production_units SET status='entregada',delivered_at=transaction_timestamp(),revision=revision+1 WHERE laboratory_id=$1 AND work_id=$2",[config.labId,custody.work_id]);
+  await c.query("UPDATE production_units SET status='entregada',quality_status='aprobada',delivered_at=transaction_timestamp(),revision=revision+1 WHERE laboratory_id=$1 AND work_id=$2",[config.labId,custody.work_id]);
   await c.query('SET LOCAL session_replication_role=origin');
   await c.query(`INSERT INTO business_events(laboratory_id,id,order_id,actor_id,operation_id,type,revision,content)
     SELECT laboratory_id,gen_random_uuid(),order_id,actor_id,operation_id,'orden_enviada',revision,
