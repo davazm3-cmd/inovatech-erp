@@ -128,8 +128,8 @@ export const ENVIO_SQL = `SELECT s.id,s.code,s.status,s.customer_id,cu.kind AS c
   to_char(s.window_end,'HH24:MI') AS window_end,s.collect_on_delivery,s.notes,s.route_id,r.code AS route_code,r.status AS route_status,
   r.route_date::text AS route_date,s.stop_sequence,r.courier_staff_id,cs.display_name AS courier_name,s.revision::text AS revision,
   ${isoText('s.created_at')} AS created_at,${isoText('s.loaded_at')} AS loaded_at,${isoText('s.delivered_at')} AS delivered_at,
-  ${isoText('s.cancelled_at')} AS cancelled_at,s.cancel_reason,s.delivery_method,s.carrier_code,s.tracking_number,${isoText('s.handed_over_at')} AS handed_over_at,
-  s.received_by,coalesce(un.items,'[]') AS units,coalesce(pk.items,'[]') AS packages,coalesce(inc.items,'[]') AS incidents,dp.dispatch
+  ${isoText('s.cancelled_at')} AS cancelled_at,s.cancel_reason,s.delivery_method,
+  coalesce(un.items,'[]') AS units,coalesce(pk.items,'[]') AS packages,coalesce(inc.items,'[]') AS incidents,dp.dispatch
  FROM logistics_shipments s
  JOIN customers cu ON (cu.laboratory_id,cu.id)=(s.laboratory_id,s.customer_id)
  LEFT JOIN sites si ON (si.laboratory_id,si.id)=(s.laboratory_id,s.site_id)
@@ -165,26 +165,42 @@ export const ENVIO_SQL = `SELECT s.id,s.code,s.status,s.customer_id,cu.kind AS c
      'delivered_at',${isoText('d.delivered_at')},'closed',d.closed_at IS NOT NULL,'revision',d.revision::text) AS dispatch
    FROM logistics_dispatches d WHERE d.laboratory_id=s.laboratory_id AND d.shipment_id=s.id ORDER BY d.dispatch_number DESC LIMIT 1) dp ON true`;
 
-export async function cargarEnvios(c, config, where = 'TRUE', params = []) {
-  const rows = (await c.query(`${ENVIO_SQL} WHERE s.laboratory_id=$1 AND (${where}) ORDER BY s.shipment_number DESC LIMIT 500`, [config.labId, ...params])).rows;
-  return conPaqueteria(c, config, rows);
+// Material que dejó la clínica (HR-1): piezas de la revisión de cabecera VIGENTE de cada orden (orders.header_revision) con el
+// resultado que Logística registró (regresa / va_en_trabajo) o null. Solo es constancia: sin inventario ni custodia.
+export async function materialPorOrden(c, config, orderIds) {
+  const porOrden = new Map(orderIds.map(id => [id, []]));
+  if (!orderIds.length) return porOrden;
+  const rows = (await c.query(`SELECT e.order_id,e.item_no,e.label,e.other_text,x.outcome FROM orders o
+    JOIN order_sent_items e ON (e.laboratory_id,e.order_id,e.header_revision)=(o.laboratory_id,o.id,o.header_revision)
+    LEFT JOIN logistics_sent_item_outcomes x ON (x.laboratory_id,x.order_id,x.header_revision,x.item_no)=(e.laboratory_id,e.order_id,e.header_revision,e.item_no)
+    WHERE o.laboratory_id=$1 AND o.id=ANY($2::uuid[]) ORDER BY e.order_id,e.item_no`, [config.labId, orderIds])).rows;
+  for (const x of rows) porOrden.get(x.order_id).push({item_no: x.item_no, label: x.label, other_text: x.other_text, outcome: x.outcome});
+  return porOrden;
+}
+// Única consulta del candado: órdenes vigentes del envío con piezas sin registrar. Sirve a cargarEnvio y a entregarEnvio.
+export async function materialPendienteDelEnvio(c, config, shipmentId) {
+  const ordenes = (await c.query(`SELECT DISTINCT pu.order_id,oa.folio FROM logistics_shipment_units su
+    JOIN production_units pu ON (pu.laboratory_id,pu.id)=(su.laboratory_id,su.unit_id)
+    JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(pu.laboratory_id,pu.order_id)
+    WHERE su.laboratory_id=$1 AND su.shipment_id=$2 AND su.removed_at IS NULL ORDER BY oa.folio`, [config.labId, shipmentId])).rows;
+  const mat = await materialPorOrden(c, config, ordenes.map(o => o.order_id));
+  return ordenes.map(o => ({order_id: o.order_id, folio: o.folio, piezas: mat.get(o.order_id).filter(p => !p.outcome)})).filter(o => o.piezas.length);
+}
+export function exigirMaterialRegistrado(pendientes) {
+  if (!pendientes.length) return;
+  const txt = pendientes.map(o => `${o.folio}: ${o.piezas.map(p => (p.other_text ? `${p.label} (${p.other_text})` : p.label)).join(', ')}`).join('; ');
+  fail(409, 'MATERIAL_REGRESO_PENDIENTE', `registre si se regresa o va en el trabajo el material que dejó el dentista (${txt})`);
 }
 
-// Paquetería del envío: nombre y enlace de rastreo salen del ajuste `logistica.paqueterias` (sin valor de fábrica; si falta, solo queda el código).
-export async function conPaqueteria(c, config, rows) {
-  if (!rows.some(s => s.carrier_code)) return rows.map(s => ({...s, carrier_name: null, tracking_url: null}));
-  const lista = (await ajusteOpcional(c, config, 'logistica.paqueterias'))?.paqueterias ?? [];
-  return rows.map(s => {
-    const q = s.carrier_code ? lista.find(x => x.id === s.carrier_code) : null;
-    return {...s, carrier_name: q?.nombre ?? null,
-      tracking_url: q?.url_rastreo && s.tracking_number ? q.url_rastreo.replaceAll('{guia}', encodeURIComponent(s.tracking_number)) : null};
-  });
-}
-// La paquetería elegida debe existir en la configuración vigente: sin el ajuste responde 409 CONFIGURACION_PENDIENTE.
-export async function paqueteriaValida(c, config, code) {
-  const q = (await ajuste(c, config, 'logistica.paqueterias')).paqueterias.find(x => x.id === code);
-  if (!q) fail(422, 'PAQUETERIA_DESCONOCIDA', 'la paquetería no está en la configuración de Logística');
-  return q;
+export async function cargarEnvios(c, config, where = 'TRUE', params = []) {
+  const rows = (await c.query(`${ENVIO_SQL} WHERE s.laboratory_id=$1 AND (${where}) ORDER BY s.shipment_number DESC LIMIT 500`, [config.labId, ...params])).rows;
+  const mat = await materialPorOrden(c, config, [...new Set(rows.flatMap(s => s.units.map(u => u.order_id)))]);
+  for (const s of rows) {
+    const vistas = new Map(s.units.map(u => [u.order_id, u.folio]));
+    s.material = [...vistas].map(([order_id, folio]) => ({order_id, folio, material_regreso: mat.get(order_id) ?? []}));
+    s.material_pendiente = s.material.some(o => o.material_regreso.some(p => !p.outcome));
+  }
+  return rows;
 }
 
 // Preparación del envío (readiness): la liberación técnica es el estado `lista` de sus UP; la logística exige bultos
@@ -212,7 +228,6 @@ export function etapaEnvio(s) {
   if (p.incidencias_abiertas || !p.liberacion_tecnica || p.entregadas_por_otro_canal.length) return 'resolver';
   if (s.status === 'en_ruta') return 'entregar';
   if (!p.empacado) return 'empacar';
-  if (s.delivery_method && s.delivery_method !== 'ruta') return p.ubicado ? 'entregar' : 'ubicar';
   if (s.route_id && s.route_status && s.route_status !== 'borrador') return 'entregar';
   if (!p.ubicado) return 'ubicar';
   return 'rutear';
@@ -227,10 +242,7 @@ export function siguienteAccion(s, etapa) {
     case 'empacar': return 'Completar la receta y sellar los bultos';
     case 'ubicar': return 'Ubicar los bultos sellados en una celda del almacén de salida';
     case 'rutear': return p.ventana ? 'Asignar a una ruta y publicarla' : 'Confirmar la ventana de entrega y asignar ruta';
-    case 'entregar':
-      if (s.delivery_method === 'paqueteria') return s.handed_over_at ? 'Confirmar la recepción de la clínica' : 'Entregar a la paquetería y registrar la guía';
-      if (s.delivery_method === 'recoge_cliente') return 'Entregar a quien recoge';
-      return s.status === 'en_ruta' ? 'Confirmar la entrega en la parada' : 'Cargar en la salida del mensajero';
+    case 'entregar': return s.status === 'en_ruta' ? 'Confirmar la entrega en la parada' : 'Cargar en la salida del mensajero';
     default: return null;
   }
 }
@@ -243,6 +255,5 @@ export function custodioDe(s) {
   if (k.kind === 'mensajero') return `Mensajero · ${k.staff}`;
   if (k.kind === 'cliente') return `Cliente · recibe ${k.received_by}`;
   if (k.kind === 'laboratorio') return 'Laboratorio · área de empaque';
-  if (k.kind === 'ninguno' && s.delivery_method === 'paqueteria' && s.handed_over_at) return `Paquetería · ${s.carrier_name ?? s.carrier_code} · guía ${s.tracking_number}`;
   return null;
 }

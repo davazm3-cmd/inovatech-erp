@@ -6756,9 +6756,14 @@ Para declarar la SPEC terminada todavía faltan: fuentes clínicas aprobadas de 
 
 **Corte posterior a67:** la auditoría estática individual de los 244 CA está en `../../docs/tareas/CAPTURA-TRAZABILIDAD-CA-001.md` a `003.md`; muchas filas conservan evidencia parcial. CA-206 corrigió NC posterior a entrega y vínculo de NC/retrabajo al trabajo original de una repetición, con migración 156; CA-016/022 cerró una lectura de catálogo sin concesión contextual; K-10 ahora tiene prueba HTTP/BD de 1,250. CA-137 verifica cancelación por evento de una prueba enviada y CA-161 verifica rollback tardío, pero CA-161 sigue sin contrato para la lista de archivos del comando. CA-027 conserva compatibilidad de `capture_duty` implícito de contextos antiguos, pendiente de conciliar con DEC-CAP-66. Regresión final: build/lint salida 0, unitarias 456/456, API **1427/1427**, aislamiento de BD 37/37 + 4/4 + 30/30 e instalación sin semillas 1/1, cero fallidas/omitidas/canceladas en esas corridas. Registros en `inovatech-captura-evidencia`; detalles y límites en `../../docs/tareas/CAPTURA-ACTIVA.md`.
 
-### Logística · envío por paquetería o recogida (Paso 7, migración 201) · decisiones pendientes de David
+### Logística · solo ruta propia (Paso 7, migración 201) · decidido por David el 2026-10-22
 
-Construido: método de entrega por envío, guía, entrega externa con evidencia y manifiesto por clínica. Sin valor de fábrica: la lista de paqueterías vive en Configuración › Logística (`logistica.paqueterias`) y queda vacía hasta que el laboratorio la capture.
+David decidió el 2026-10-22 «solo ruta propia»: este laboratorio no usa paquetería externa, tiene sus propios mensajeros. Se quitaron los comandos de método, salida a paquetería y entrega externa, el ajuste `logistica.paqueterias` y la UI de envío externo. Se conserva el manifiesto del día por clínica (JSON y CSV, salida `loaded_at`) y el botón «Manifiesto del día» en Despacho. Las columnas y la guarda de la migración 201 quedan en la base sin uso (`delivery_method` siempre `ruta`); los comandos de 201 siguen registrados en `commands` sin manejador. Cierra HR-2 y HR-3 de `../../docs/DECISIONES-HOJA-RUTA-20261021.md`.
 
-- ¿Una orden enviada por paquetería se da por entregada al confirmar la recepción (lo construido) o al entregarla a la paquetería? Hoy el envío sigue «abierta» con `handed_over_at` y los bultos pasan a «en_ruta» con custodio «ninguno» hasta la confirmación con evidencia.
-- ¿Qué paqueterías usa el laboratorio (nombre y enlace de rastreo) y si la clínica recoge en el laboratorio? Sin esa respuesta no hay opciones precargadas.
+### Logística · material que deja el dentista (HR-1, migración 202) · decidido por David el 2026-10-22
+
+David decidió: «Recepción debe dar clic en check "lo que deja" y Logística debe habilitar que se regresa; si no, no lo deja capturar su envío». Por cada pieza de `order_sent_items` de la revisión vigente de la orden, Logística registra «se regresa» o «va en el trabajo» (`logistics_sent_item_outcomes`, `POST /logistica/envios/:id/material-regreso`). Sin ese registro, cargar y entregar el envío responden 409 `MATERIAL_REGRESO_PENDIENTE`. Es solo constancia: sin custodia, inventario, valor ni consumo (la decisión del 2026-10-04 sigue vigente). El registro es inmutable y no hay corrección de un registro hecho: queda pendiente si el laboratorio la pide. Una revisión nueva de la cabecera copia las piezas y vuelven a quedar sin registrar.
+
+### Puesta en marcha · días de las alertas (HR-4, David, 2026-10-22)
+
+Al poner en marcha, capturar en Configuración › Órdenes «Días en Por aceptar antes de avisar» = 1 y en Inteligencia «Órdenes por vencer» = 2 días. La instalación real no siembra ajustes; las semillas de ejemplo ya traen estos valores.

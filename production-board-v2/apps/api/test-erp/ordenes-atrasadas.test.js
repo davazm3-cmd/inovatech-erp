@@ -6,7 +6,7 @@ import {exigirBaseDePrueba} from '../../../dev/erp/volumen/comun.mjs';
 import {expandirCorteOrdenes} from '../src/dominio/corte-ordenes.js';
 
 // Hoja de ruta, rama 1 (fix/ordenes-atrasadas, David 2026-10-20): días de atraso, días en «Por aceptar», filtro y
-// contador de atrasadas, y el ajuste `ordenes.alertas` sin valor de fábrica. Grupo aislado: cambia configuración global.
+// contador de atrasadas, y el ajuste `ordenes.alertas` (la semilla de ejemplo trae 1 día desde el 2026-10-22). Grupo aislado: cambia configuración global.
 let app, http, admin, coordinador, recepcion, tecnico, hoy;
 const ord = {};
 const ok = (r, status = 200) => {assert.equal(r.status, status, JSON.stringify(r.body)); return r.body;};
@@ -100,11 +100,12 @@ test('resumen del panel cuenta las atrasadas', async () => {
   assert.ok(r.counts.atrasadas >= 1);
 });
 
-test('ajuste ordenes.alertas: sin valor de fábrica, lo leen quienes leen órdenes y solo lo cambia Configuración', async () => {
+test('ajuste ordenes.alertas: la semilla de ejemplo trae 1 día (decisión de David, 2026-10-22), lo leen quienes leen órdenes y solo lo cambia Configuración', async () => {
   const ruta = '/api/v1/configuracion/ajustes/ordenes.alertas';
   const inicial = ok(await http.get(tecnico, ruta));
-  assert.equal(inicial.configurado, false);
-  assert.equal(inicial.payload, null);
+  // La instalación real no lo siembra (se captura al poner en marcha); la semilla de ejemplo trae el valor confirmado por David.
+  assert.equal(inicial.configurado, true);
+  assert.deepEqual(inicial.payload, {dias_por_aceptar: 1});
   assert.equal(ok(await http.post(tecnico, ruta, {expected_revision: inicial.revision, payload: {dias_por_aceptar: 3},
     reason: 'Prueba sin permiso'}), 403).code, 'NO_AUTORIZADO');
   for (const malo of [{dias_por_aceptar: 0}, {dias_por_aceptar: 2.5}, {dias_por_aceptar: '3'}, {}, {dias_por_aceptar: 3, extra: 1}]) {
