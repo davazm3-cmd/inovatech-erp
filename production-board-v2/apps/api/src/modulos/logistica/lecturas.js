@@ -83,7 +83,7 @@ export async function datosCentro(c, config) {
       destino: s.destination_name, customer_id: s.customer_id, sede: s.site_name, zona: s.zone_code,
       ventana: s.window_start ? {date: s.window_date, start: s.window_start, end: s.window_end} : null,
       bultos: s.packages.length, custodio: custodioDe(s),
-      ubicacion: s.handed_over_at ? `Entregado a ${s.carrier_name ?? s.carrier_code}` : s.status === 'en_ruta' ? `Ruta ${s.route_code}` : celdas.length ? `Celda ${celdas.join(', ')}` : s.route_code ? `Asignado a ${s.route_code}` : null,
+      ubicacion: s.status === 'en_ruta' ? `Ruta ${s.route_code}` : celdas.length ? `Celda ${celdas.join(', ')}` : s.route_code ? `Asignado a ${s.route_code}` : null,
       etapa, prioridad: maxPrioridad(s.units.map(u => u.priority)),
       liberacion_tecnica: prep.liberacion_tecnica, readiness_logistica: prep.empacado && prep.ubicado && prep.ventana, readiness: prep,
       bloqueo: s.incidents.length ? `${s.incidents[0].code} · ${s.incidents[0].type_label ?? s.incidents[0].type_code}: ${s.incidents[0].description}`
@@ -206,7 +206,7 @@ export function registrarLecturas({read, config}) {
       FROM customers cu LEFT JOIN customer_profiles cp ON (cp.laboratory_id,cp.customer_id)=(cu.laboratory_id,cu.id)
       WHERE cu.laboratory_id=$1 AND cu.active ORDER BY cu.display_name`, [config.labId])).rows;
     const settings = {};
-    for (const scope of ['logistica.empaque', 'logistica.despacho', 'logistica.entrega', 'logistica.alertas', 'logistica.transito', 'logistica.paqueterias']) settings[scope] = await ajusteOpcional(c, config, scope);
+    for (const scope of ['logistica.empaque', 'logistica.despacho', 'logistica.entrega', 'logistica.alertas', 'logistica.transito']) settings[scope] = await ajusteOpcional(c, config, scope);
     const me = (await c.query("SELECT id FROM staff_members WHERE laboratory_id=$1 AND user_id=$2 AND active AND 'mensajero'=ANY(operational_roles)", [config.labId, auth.user_id])).rows[0];
     return {today: await hoy(c, config), timezone: config.laboratoryTimezone, couriers, zones, incident_types, sites, customers, settings,
       my_courier_id: me?.id ?? null,
@@ -328,27 +328,26 @@ export function registrarLecturas({read, config}) {
   });
 
   // Manifiesto del día por clínica: los envíos cuya salida cae en la fecha (zona del laboratorio). La salida es la carga al mensajero
-  // (ruta), la entrega a la paquetería o la entrega a quien recoge. JSON por defecto; formato=csv descarga el mismo contenido.
+  // (loaded_at; el laboratorio solo entrega por ruta propia). JSON por defecto; formato=csv descarga el mismo contenido.
   read('/api/v1/logistica/manifiesto', LEER, async (c, req, auth, reply) => {
     const q = parse(z.strictObject({fecha: isoDate.optional(), cliente: uuid.optional(), formato: z.enum(['json', 'csv']).optional().default('json')}), req.query ?? {});
     const fecha = q.fecha ?? await hoy(c, config);
-    const salida = "CASE s.delivery_method WHEN 'ruta' THEN s.loaded_at WHEN 'paqueteria' THEN s.handed_over_at ELSE s.delivered_at END";
+    const salida = 's.loaded_at';
     const params = [config.laboratoryTimezone, fecha];
     if (q.cliente) params.push(q.cliente);
     const envios = (await cargarEnvios(c, config, `s.status<>'cancelada' AND (${salida} AT TIME ZONE $2)::date=$3::date${q.cliente ? ' AND s.customer_id=$4' : ''}`, params))
       .sort((a, b) => a.destination_name.localeCompare(b.destination_name, 'es') || a.code.localeCompare(b.code));
     const fmt = new Intl.DateTimeFormat('sv-SE', {timeZone: config.laboratoryTimezone, year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric'});
     const local = ts => (ts ? fmt.format(new Date(ts)).slice(0, 16) : null);
-    const METODO = {ruta: 'Ruta propia', paqueteria: 'Paquetería', recoge_cliente: 'Recoge la clínica'};
+    const METODO = {ruta: 'Ruta propia'};
     const items = envios.map(s => ({customer_id: s.customer_id, clinica: s.destination_name, shipment_id: s.id, envio: s.code, destino: s.delivery_address,
-      metodo: s.delivery_method, metodo_texto: METODO[s.delivery_method], carrier_code: s.carrier_code, paqueteria: s.carrier_name ?? s.carrier_code, guia: s.tracking_number,
-      tracking_url: s.tracking_url, bultos: s.packages.length, ordenes: [...new Set(s.units.map(u => u.folio))], unidades: s.units.map(u => u.unit_code), estado: s.status,
-      salida: local(s.delivery_method === 'ruta' ? s.loaded_at : s.delivery_method === 'paqueteria' ? s.handed_over_at : s.delivered_at),
-      entregada: local(s.delivered_at), recibe: s.received_by ?? s.dispatch?.received_by ?? null}));
+      metodo: s.delivery_method, metodo_texto: METODO[s.delivery_method], bultos: s.packages.length, ordenes: [...new Set(s.units.map(u => u.folio))], unidades: s.units.map(u => u.unit_code), estado: s.status,
+      salida: local(s.loaded_at),
+      entregada: local(s.delivered_at), recibe: s.dispatch?.received_by ?? null}));
     if (q.formato === 'csv') {
       return enviarCsv(reply, `manifiesto-${fecha}.csv`,
-        ['Clínica', 'Envío', 'Destino', 'Método', 'Paquetería', 'Guía', 'Bultos', 'Órdenes', 'UP', 'Estado', 'Salida', 'Entregada', 'Recibe'],
-        items.map(i => [i.clinica, i.envio, i.destino, i.metodo_texto, i.paqueteria, i.guia, i.bultos, i.ordenes.join(' '), i.unidades.join(' '), i.estado, i.salida, i.entregada, i.recibe]));
+        ['Clínica', 'Envío', 'Destino', 'Método', 'Bultos', 'Órdenes', 'UP', 'Estado', 'Salida', 'Entregada', 'Recibe'],
+        items.map(i => [i.clinica, i.envio, i.destino, i.metodo_texto, i.bultos, i.ordenes.join(' '), i.unidades.join(' '), i.estado, i.salida, i.entregada, i.recibe]));
     }
     const clinicas = [...new Map(items.map(i => [i.customer_id, {customer_id: i.customer_id, clinica: i.clinica}])).values()]
       .map(k => ({...k, envios: items.filter(i => i.customer_id === k.customer_id).length}));
@@ -417,8 +416,6 @@ export function registrarLecturas({read, config}) {
       return {shipment_id: s.id, code: s.code, destino: s.destination_name, sede: s.site_name, zone_code: s.zone_code, bultos: s.packages.length,
         ventana: s.window_start ? `${s.window_start}–${s.window_end}` : null, window_date: s.window_date, cobro: s.collect_on_delivery,
         route_id: s.route_id, route_code: s.route_code, route_status: s.route_status, etapa: s.etapa, faltantes, revision: s.revision,
-        delivery_method: s.delivery_method, carrier_code: s.carrier_code, carrier_name: s.carrier_name, tracking_number: s.tracking_number,
-        tracking_url: s.tracking_url, handed_over_at: s.handed_over_at,
         estado: !s.route_id ? 'pendiente' : s.route_status === 'borrador' ? 'asignada' : 'publicada', folios: [...new Set(s.units.map(u => u.folio))]};
     });
     return {today, fecha, rutas, solicitudes, despacho: await ajusteOpcional(c, config, 'logistica.despacho')};

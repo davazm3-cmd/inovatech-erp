@@ -31,9 +31,6 @@ export async function sembrar(c, config) {
   await ajuste(c, config, 'logistica.alertas', {horas_bulto_sin_ubicar: 4, horas_en_ruta_sin_acuse: 8, horas_efectivo_en_custodia: 24,
     horas_riesgo_entrega: 6, dias_recoleccion_sin_vincular: 1});
   await ajuste(c, config, 'logistica.transito', {minutos_por_zona: {norte: 95, centro: 40, sur: 120}, minutos_por_defecto: 60});
-  // Paquetería de EJEMPLO sintética (el laboratorio declara las suyas; este ámbito no tiene valor de fábrica).
-  await ajuste(c, config, 'logistica.paqueterias', {paqueterias: [{id: 'paqueteria-ejemplo', nombre: 'Paquetería de ejemplo · SINTÉTICA',
-    url_rastreo: 'https://paqueteria.ejemplo.invalid/rastreo?guia={guia}'}]});
 
   // 3. Catálogo técnico de tipos de incidencia (del prototipo). Las reglas de aviso de Logística las crea 010_base_erp.js desde el
   //    catálogo de avisos (AUD-47).
