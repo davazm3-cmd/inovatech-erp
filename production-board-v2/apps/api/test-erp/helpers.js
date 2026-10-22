@@ -121,6 +121,22 @@ export async function capturarOrden(http, recepcion, {customerCode = 'CLN-001', 
   return {orderId: r.body.order_id, customerId: ctx.customer_id, contextId: ctx.context_id, workIds, operationId: r.key};
 }
 
+// Decisión 35 (David, 2026-10-21): la demanda nace al aprobar. Las pruebas de corrección y de material surtido a una orden devuelta
+// necesitan el estado previo (demanda emitida al capturar, orden aún en revisión): este ayudante registra `orden_enviada` con la
+// demanda congelada de los trabajos vigentes de la orden, igual que lo hacía la ruta heredada.
+export async function emitirDemandaLegada(orderId, operationId) {
+  const {rows: ws} = await owner.query(`SELECT w.id,w.position,v.catalog_item_id,v.catalog_item_version::text AS catalog_item_version,v.quantity::text AS quantity,
+    (SELECT i.category FROM catalog_items i WHERE i.laboratory_id=w.laboratory_id AND i.id=v.catalog_item_id) AS category,v.work_revision::text AS work_revision FROM works w JOIN work_versions v ON (v.laboratory_id,v.work_id,v.work_revision)=(w.laboratory_id,w.id,w.work_revision)
+    WHERE w.laboratory_id=$1 AND w.order_id=$2 AND w.retired_at IS NULL ORDER BY w.position`, [config.labId, orderId]);
+  const cong = ws.map(w => ({client_work_key: randomUUID(), work_id: w.id, work_revision: w.work_revision, category: w.category, catalog_item_id: w.catalog_item_id,
+    catalog_item_version: w.catalog_item_version, quantity: w.quantity}));
+  const demand = await demandSnapshot(owner, config, cong);
+  const {rows: [o]} = await owner.query('SELECT customer_id,capture_context_id AS context_id FROM orders WHERE laboratory_id=$1 AND id=$2', [config.labId, orderId]);
+  await owner.query("INSERT INTO business_events(laboratory_id,id,order_id,actor_id,operation_id,type,revision,schema_version,content) VALUES($1,$2,$3,$4,$5,'orden_enviada',1,'2',$6)",
+    [config.labId, randomUUID(), orderId, USERS.recepcion, operationId, {work_ids: ws.map(w => w.id), demand, warehouse_id: await almacenPredeterminado(owner, config, {requerido: true}),
+      contract_version: '2', customer_id: o?.customer_id ?? null, context_id: o?.context_id ?? null}]);
+}
+
 // Aprobación de la orden por Coordinación con la fecha compromiso sugerida (D1: la reserva nace aquí).
 export async function aprobarOrden(http, coordinador, orderId, {incorporar = false, fecha = null, priority = 'normal'} = {}) {
   const d = (await http.get(coordinador, `/api/v1/tablero/ordenes/${orderId}`)).body;

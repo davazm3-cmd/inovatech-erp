@@ -133,10 +133,13 @@ test('H-04: más de dos decimales, más de 8 enteros o cero se rechazan con 422 
   // El tope: 8 enteros y 2 decimales se capturan y su demanda cabe en el formato del inventario.
   const r = await alta('99999999.99');
   assert.equal(r.status, 201, JSON.stringify(r.body));
+  // Decisión 35 (David, 2026-10-21): la demanda nace al aprobar. Al crear no hay evento; al aprobar por el tablero se congela.
+  assert.deepEqual(await eventosDe(r.body.order_id), [], 'al crear no nace la demanda');
+  await aprobarOrden(http, S.coordinador, r.body.order_id);
   const [ev] = await eventosDe(r.body.order_id);
   assert.deepEqual(lineasDe(ev), {'SKU-COLORANTE': '19999999.9980', 'SKU-ZIR-DISCO': '99999999.9900'});
   await procesarOrden(r.body.order_id);
-  assert.equal((await eventosDe(r.body.order_id))[0].outcome.status, 'pendiente_aprobacion', 'se valida y publica (D1: sin aprobar no reserva)');
+  assert.deepEqual((({status, lines, shortages}) => ({status, lines, shortages}))((await eventosDe(r.body.order_id))[0].outcome), {status: 'reserved', lines: 2, shortages: 2}, 'aprobada, se valida y reserva (sin existencias: dos faltantes)');
   // La orden del tope se cancela (D2 a) para no dejar en revisión una cantidad atípica que otras suites sumarían.
   const c = await http.post(S.coordinador, `/api/v1/tablero/ordenes/${r.body.order_id}/cancelacion`, {expected_revision: (await detalle(r.body.order_id)).revision,
     reason: 'Orden de la prueba del tope de cantidad (sintética)'});

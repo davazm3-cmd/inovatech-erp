@@ -2,7 +2,7 @@ import {test, before, after} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import pg from 'pg';
-import {owner, sesion, nuevaApp, cliente, capturarOrden, config} from './helpers.js';
+import {owner, sesion, nuevaApp, cliente, capturarOrden, config, emitirDemandaLegada} from './helpers.js';
 import {createDispatcher} from '../src/dispatcher.js';
 
 // Bloque B (docs/ERP-PENDIENTES.md, IMP-01): corregir y reenviar una orden devuelta, PATCH /api/v1/orders/:id (`corregirOrden`,
@@ -250,6 +250,8 @@ async function capturarVarios(variantes, patient) {
   const r = await http.post(S.recepcion, '/api/v1/orders', {contract_version: '2', customer_id: ctx.customer_id, context_id: ctx.context_id,
     header: {patient_reference: patient, requesting_dentist_id: dentist_id}, works}, {extraHeaders: {'x-order-context': ctx.context_id}});
   assert.equal(r.status, 201, JSON.stringify(r.body));
+  // Decisión 35 (David, 2026-10-21): la demanda nace al aprobar. Estas pruebas parten del estado previo (demanda emitida al capturar).
+  await emitirDemandaLegada(r.body.order_id, r.key);
   return r.body.order_id;
 }
 const vigentes = async orderId => (await owner.query(`SELECT id,position,work_revision::text AS rev FROM works WHERE laboratory_id=$1 AND order_id=$2 AND retired_at IS NULL

@@ -2,7 +2,7 @@ import {test, before, after} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import pg from 'pg';
-import {owner, sesion, nuevaApp, cliente, config, ALMACEN_PRINCIPAL} from './helpers.js';
+import {owner, sesion, nuevaApp, cliente, config, ALMACEN_PRINCIPAL, emitirDemandaLegada} from './helpers.js';
 import {createDispatcher} from '../src/dispatcher.js';
 import {availabilitySql} from '../src/stock-availability.js';
 
@@ -47,6 +47,8 @@ async function capturar(trabajos, patient) {
   const r = await http.post(S.recepcion, '/api/v1/orders', {contract_version: '2', customer_id: ctx.customer_id, context_id: ctx.context_id,
     header: {patient_reference: `${patient} ${sufijo} · SINTÉTICO`, requesting_dentist_id: dentist_id}, works}, {extraHeaders: {'x-order-context': ctx.context_id}});
   assert.equal(r.status, 201, JSON.stringify(r.body));
+  // Decisión 35 (David, 2026-10-21): la demanda nace al aprobar. Estas pruebas parten del estado previo (demanda emitida al capturar).
+  await emitirDemandaLegada(r.body.order_id, r.key);
   return r.body.order_id;
 }
 // Procesa la demanda pendiente de la orden (orden_enviada). material_surtido es un tipo diferido: el despachador no lo publica.

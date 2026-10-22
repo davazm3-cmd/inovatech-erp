@@ -1,9 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {owner,config,nuevaApp,cliente,sesion,capturarOrden,USERS} from './helpers.js';
+import {owner,config,nuevaApp,cliente,sesion,capturarOrden,aprobarOrden,USERS} from './helpers.js';
 import {estadisticasCache} from '../src/dominio/salud-cache.js';
 
 const tablero=()=>{const t=estadisticasCache().tablero??{productores:0,hit:0,wait:0,miss:{},fallback:{}};return {productores:t.productores,hit:t.hit,wait:t.wait,esperas_reserva:t.esperas_reserva??0};};
+// Decisión 35 (David, 2026-10-21): la demanda nace al aprobar. El cambio que mueve las lecturas es el de la aprobación real del
+// tablero (comando con marca que emite la demanda), no el alta heredada, que ya no escribe inventario.
+const capturarYAprobar=async(http,recepcion,opciones)=>{
+  const o=await capturarOrden(http,recepcion,{...opciones,emitirEvento:false});
+  await aprobarOrden(http,await sesion('coordinador'),o.orderId);
+  return o;
+};
 const delta=(a,b)=>Object.fromEntries(Object.keys(a).map(k=>[k,b[k]-a[k]]));
 // Lectura exacta («Actualizar» del panel): el resumen sirve una foto de hasta 1 min (P7 frescura); estas pruebas miden el
 // tablero, que sigue exacto, así que leen por el camino que lo consulta.
@@ -16,8 +23,13 @@ test('una marca, un productor: el refrescador reconstruye al confirmar y los lec
   try{
     assert.ok(app.refrescador?.activo,'el refrescador está encendido por la opción');
     const calentar=await http.get(admin,'/api/v1/produccion/resumen?actualizar=1');assert.equal(calentar.status,200);
+    // Decisión 35 (David, 2026-10-21): la demanda nace al aprobar. La orden se captura antes de medir; el comando con marca
+    // que se mide es la aprobación del tablero.
+    const o1=await capturarOrden(http,recepcion,{patient:'Refrescador 1 · SINTÉTICO',emitirEvento:false});
+    await app.refrescador.esperar();
+    const calentar2=await http.get(admin,'/api/v1/produccion/resumen?actualizar=1');assert.equal(calentar2.status,200);
     const antes=tablero(),refrescosAntes=app.refrescador.contadores.refrescos;
-    await capturarOrden(http,recepcion,{patient:'Refrescador 1 · SINTÉTICO'});
+    await aprobarOrden(http,await sesion('coordinador'),o1.orderId);
     await app.refrescador.esperar();
     assert.equal(app.refrescador.contadores.refrescos-refrescosAntes,1,'un refresco por el commit');
     const trasRefresco=tablero();
@@ -34,9 +46,13 @@ test('lectores que llegan mientras el refresco está en curso esperan la reserva
   const app=await nuevaApp({refrescador:true}),http=cliente(app),recepcion=await sesion('recepcion'),admin=await sesion('admin');
   try{
     await http.get(admin,'/api/v1/produccion/resumen?actualizar=1');
+    // Decisión 35 (David, 2026-10-21): la demanda nace al aprobar; se mide la aprobación del tablero, no la captura.
+    const o2=await capturarOrden(http,recepcion,{patient:'Refrescador 2 · SINTÉTICO',emitirEvento:false});
+    await app.refrescador.esperar();
+    await http.get(admin,'/api/v1/produccion/resumen?actualizar=1');
     const antes=tablero();
-    // La captura responde después de su COMMIT y del aviso al refrescador: las lecturas siguientes ven la marca.
-    await capturarOrden(http,recepcion,{patient:'Refrescador 2 · SINTÉTICO'});
+    // La aprobación responde después de su COMMIT y del aviso al refrescador: las lecturas siguientes ven la marca.
+    await aprobarOrden(http,await sesion('coordinador'),o2.orderId);
     const lecturas=await leer(http,admin,20);
     assert.ok(lecturas.every(r=>r.status===200));
     await app.refrescador.esperar();
@@ -148,7 +164,7 @@ test('versión precalculada: el refrescador la deja lista y el primer corte de l
   try {
     assert.equal((await http.post(admin,'/api/v1/produccion/tablero/consultas',{})).status,201);
     const r0=app.refrescador.contadores,v0=estadisticasVersiones();
-    await capturarOrden(http,recepcion,{patient:'Versión precalculada · SINTÉTICO'});
+    await capturarYAprobar(http,recepcion,{patient:'Versión precalculada · SINTÉTICO'});
     await app.refrescador.esperar();
     const r1=app.refrescador.contadores;
     assert.ok((r1.versiones_precalculadas??0)-(r0.versiones_precalculadas??0)>=1,'precalculó al menos una versión');

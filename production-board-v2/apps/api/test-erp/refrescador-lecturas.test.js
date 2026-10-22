@@ -1,11 +1,18 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {owner,config,nuevaApp,cliente,sesion,capturarOrden} from './helpers.js';
+import {owner,config,nuevaApp,cliente,sesion,capturarOrden,aprobarOrden} from './helpers.js';
 import {createApp} from '../src/app.js';
 import {estadisticasCache} from '../src/dominio/salud-cache.js';
 
 // P7 opción A, sprint 4a: el refrescador de lecturas (extensión de D-A5b) produce tras un COMMIT con marca las claves
 // recientes de consumo por UP, diferencias y auditoría de inventario; los lectores siguientes aciertan sin producir.
+// Decisión 35 (David, 2026-10-21): la demanda nace al aprobar. El cambio que mueve las lecturas es el de la aprobación real del
+// tablero (comando con marca que emite la demanda), no el alta heredada, que ya no escribe inventario.
+const capturarYAprobar=async(http,recepcion,opciones)=>{
+  const o=await capturarOrden(http,recepcion,{...opciones,emitirEvento:false});
+  await aprobarOrden(http,await sesion('coordinador'),o.orderId);
+  return o;
+};
 const de=nombre=>{const t=estadisticasCache()[nombre]??{productores:0,hit:0,wait:0};return {productores:t.productores,hit:t.hit,wait:t.wait};};
 const delta=(a,b)=>Object.fromEntries(Object.keys(a).map(k=>[k,b[k]-a[k]]));
 const ok=(r,status=200)=>{assert.equal(r.status,status,JSON.stringify(r.body));return r.body;};
@@ -26,7 +33,7 @@ test('tras una captura, el refrescador produce consumo y diferencias recientes y
     ok(await http.get(admin,diferenciasDe(propia)));
     await app.refrescador.esperar();await app.refrescadorLecturas.esperar();
     const r0=app.refrescadorLecturas.contadores;
-    await capturarOrden(http,recepcion,{patient:'Refrescador lecturas · SINTÉTICO'});
+    await capturarYAprobar(http,recepcion,{patient:'Refrescador lecturas · SINTÉTICO'});
     await app.refrescador.esperar();await app.refrescadorLecturas.esperar();
     const r1=app.refrescadorLecturas.contadores;
     assert.ok(r1.refrescos>r0.refrescos,'hubo refresco tras el commit');
@@ -73,7 +80,7 @@ test('corte de Órdenes: tras una captura el refrescador produce el corte recien
   const app=await nuevaApp({refrescador:true}),http=cliente(app),admin=await sesion('admin'),recepcion=await sesion('recepcion');
   try{
     const antes=ok(await http.post(admin,'/api/v1/tablero/ordenes/consultas',{}),201);
-    await capturarOrden(http,recepcion,{patient:'Corte órdenes refresco · SINTÉTICO'});
+    await capturarYAprobar(http,recepcion,{patient:'Corte órdenes refresco · SINTÉTICO'});
     await app.refrescador.esperar();await app.refrescadorLecturas.esperar();
     const o0=de('corte_ordenes');
     const despues=ok(await http.post(admin,'/api/v1/tablero/ordenes/consultas',{}),201);

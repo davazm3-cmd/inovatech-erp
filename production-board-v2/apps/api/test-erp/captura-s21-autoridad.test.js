@@ -137,6 +137,8 @@ test('CA-013 S21 edición: la edición desde el portal no cambia estado, cliente
  const quotesAntes=(await owner.query('SELECT count(*)::int n FROM order_quotes WHERE laboratory_id=$1 AND order_id=$2',[lab,oid])).rows[0].n;
  d=await dto(sess,clinAdminCtx);
  const edit={...pb,expected_revision:d.revision,reason:'Edición SINTÉTICA S21',works:pb.works.map((w,i)=>({...w,work_id:d.works[i].work_id}))};edit.header.instructions='Cambio portal tras aceptación';
+ // Decisión 36 (David, 2026-10-21): la autoridad (la clínica no cambia la hora de recepción) se comprueba antes del 409 de estado; el actor conserva la recepción para que siga probándose el 409 PEDIDO_ACEPTADO.
+ edit.header.received_at=d.header.received_at;
  const prev=await post(sess,clinAdminCtx,`${create}/${oid}/edicion/vista-previa`,{edit});
  // V-017/V-315: aceptada, la clínica ya no edita (409 PEDIDO_ACEPTADO).
  assert.equal(prev.status,409,JSON.stringify(prev.body));assert.equal(prev.body.code,'PEDIDO_ACEPTADO');
