@@ -8,7 +8,7 @@
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import pg from 'pg';
-import {chromium} from 'playwright';
+import {chromium, firefox} from 'playwright';
 import {cargarConfig, ownerDb, LAB_ID} from '../apps/api/src/config.js';
 import {nuevaApp, cliente, sesion, owner as ownerApi} from '../apps/api/test-erp/helpers.js';
 import {envioListo, rutaYCarga} from '../apps/api/test-erp/inteligencia-flujos.js';
@@ -31,7 +31,7 @@ async function esperar(condicion, descripcion, ms = 10000) {
   throw new Error(`no se cumplió: ${descripcion}`);
 }
 
-const browser = await chromium.launch();
+const browser = await (process.env.NAVEGADOR === 'firefox' ? firefox : chromium).launch();
 async function entrar(usuario) {
   const context = await browser.newContext({viewport: {width: 1500, height: 1000}, locale: 'es-MX'});
   const page = await context.newPage();
@@ -86,6 +86,9 @@ try {
     const dbCob = await uno(`SELECT coalesce(sum(amount),0)::numeric(14,2)::text AS v FROM payments WHERE laboratory_id=$1 AND reversed_at IS NULL AND received_on=(now() AT TIME ZONE $2)::date`, [lab, tz]);
     assert.equal(cobranza, dbCob.v);
     paso(`dirección · Hoy: órdenes ingresadas ${ingresadas} y cobranza ${cobranza} = consulta a la base`);
+    // La bandeja de alertas se titula «Necesita atención».
+    await page.getByRole('heading', {name: 'Necesita atención'}).waitFor();
+    paso('dirección · Hoy: la bandeja de alertas se titula «Necesita atención»');
     // Hechos autorizados de «OT en producción».
     await page.locator('[data-kpi="hoy.ot_en_produccion"]').getByRole('button', {name: /Ver hechos autorizados/}).click();
     const filas = page.locator('table[data-hechos="hoy.ot_en_produccion"] tbody tr');

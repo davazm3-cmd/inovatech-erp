@@ -35,7 +35,7 @@ const RESTRINGIDO = {
   costos: 'Costos de inventario: requiere el permiso de costos de Inventarios.',
 };
 export const TOPE_FILAS = 200;
-const AMBITOS_LEIDOS = ['inteligencia.tablero', 'inteligencia.alertas', 'inteligencia.metas', 'laboratorio.operacion', 'produccion.restricciones'];
+const AMBITOS_LEIDOS = ['inteligencia.tablero', 'inteligencia.alertas', 'inteligencia.metas', 'laboratorio.operacion', 'produccion.restricciones', 'ordenes.alertas'];
 const fila = async (c, sql, args) => (await c.query(sql, args)).rows[0];
 const filas = async (c, sql, args) => (await c.query(sql, args)).rows;
 
@@ -59,6 +59,8 @@ export async function contexto(c, config, auth, leer = null) {
     personas: PERSONAS.some(p => labScope(auth, p)), inventario: labScope(auth, 'inventario.leer'), leer,
     tablero: s['inteligencia.tablero']?.payload ?? null,
     alertasCfg: s['inteligencia.alertas']?.payload ?? null,
+    // Umbral de «Por aceptar» de Órdenes (sin valor de fábrica): la misma cifra que marca la pantalla de Órdenes.
+    diasPorAceptar: s['ordenes.alertas']?.payload?.dias_por_aceptar ?? null,
     metas: s['inteligencia.metas']?.payload?.metas ?? {},
     metasRevision: s['inteligencia.metas']?.revision ?? '0',
     metaOtd: s['produccion.restricciones']?.payload?.meta_otd ?? null,
@@ -311,7 +313,14 @@ export const REGLAS_FASE2 = {
   mantenimiento_vencido: 'Mantenimiento de equipos vencido',
   skus_reorden: 'SKU bajo punto de reorden',
   material_por_faltar: 'Material por faltar para órdenes sin aprobar',
+  ordenes_por_vencer: 'Órdenes por vencer',
+  ordenes_revision_vieja: 'Pedidos en revisión sin aceptar',
 };
+// Hechos de la bandeja «Necesita atención» que nacen en Órdenes (mismos filtros en el conteo y en el detalle).
+const POR_VENCER_SQL = `oa.laboratory_id=$1 AND oa.review_status='revisada_conforme' AND oa.delivered_at IS NULL AND oa.cancelled_at IS NULL
+  AND oa.committed_due_date BETWEEN $2::date AND $2::date+$3::int`;
+const REVISION_VIEJA_SQL = `oa.laboratory_id=$1 AND oa.review_status='en_revision' AND oa.cancelled_at IS NULL AND o.submitted_at IS NOT NULL
+  AND $2::date-(o.submitted_at AT TIME ZONE $3)::date>=$4::int`;
 const distintos = (lista, campo) => new Set(lista.map(x => x[campo])).size;
 export async function alertas(c, ctx) {
   const cfg = ctx.alertasCfg;
@@ -357,6 +366,25 @@ export async function alertas(c, ctx) {
       AND cancelled_at IS NULL AND committed_due_date<$2::date`, [ctx.lab, ctx.hoy]);
     if (x.n > 0) items.push({id: 'ordenes_vencidas', tipo: 'ordenes_vencidas', severidad: vencidas.severidad, modulo: 'Órdenes', accion: 'Ver órdenes',
       titulo: `${x.n} orden(es) con fecha compromiso vencida sin entregar`, conteo: x.n, detalle: 'Fecha compromiso confirmada al aprobar, anterior a hoy.'});
+  }
+  const porVencer = reglas.ordenes_por_vencer;
+  if (porVencer?.activa) {
+    const x = await fila(c, `SELECT count(*)::int AS n FROM order_admin oa WHERE ${POR_VENCER_SQL}`, [ctx.lab, ctx.hoy, porVencer.dias]);
+    if (x.n > 0) items.push({id: 'ordenes_por_vencer', tipo: 'ordenes_por_vencer', severidad: porVencer.severidad, modulo: 'Órdenes', accion: 'Ver órdenes',
+      titulo: `${x.n} orden(es) con fecha compromiso ${porVencer.dias ? `en los próximos ${porVencer.dias} día(s)` : 'hoy'} sin entregar`, conteo: x.n,
+      detalle: `Fecha compromiso entre hoy y ${porVencer.dias} día(s) naturales · umbral configurado en Inteligencia.`});
+  }
+  const revisionVieja = reglas.ordenes_revision_vieja;
+  if (revisionVieja?.activa) {
+    if (ctx.diasPorAceptar == null) noDisponibles.push({id: 'ordenes_revision_vieja', titulo: REGLAS_FASE2.ordenes_revision_vieja, estado: 'configuracion_pendiente',
+      detalle: 'Órdenes no tiene configurados los días en «Por aceptar» antes de avisar (ordenes.alertas).'});
+    else {
+      const x = await fila(c, `SELECT count(*)::int AS n FROM order_admin oa JOIN orders o ON (o.laboratory_id,o.id)=(oa.laboratory_id,oa.order_id) WHERE ${REVISION_VIEJA_SQL}`,
+        [ctx.lab, ctx.hoy, ctx.tz, ctx.diasPorAceptar]);
+      if (x.n > 0) items.push({id: 'ordenes_revision_vieja', tipo: 'ordenes_revision_vieja', severidad: revisionVieja.severidad, modulo: 'Órdenes', accion: 'Ver por aceptar',
+        titulo: `${x.n} pedido(s) en revisión con ${ctx.diasPorAceptar} día(s) o más sin aceptar`, conteo: x.n,
+        detalle: `Días naturales desde el envío · umbral de Órdenes (Configuración → Órdenes): ${ctx.diasPorAceptar} día(s).`});
+    }
   }
   const faltantes = reglas.materiales_faltantes;
   if (faltantes.activa) {
@@ -418,7 +446,7 @@ export async function alertas(c, ctx) {
 }
 
 export const TIPOS_ALERTA = ['cartera_vencida', 'clientes_inactivos', 'clientes_nuevos', 'ordenes_vencidas', 'materiales_faltantes', 'equipos_falla',
-  'mantenimiento_vencido', 'skus_reorden', 'material_por_faltar'];
+  'mantenimiento_vencido', 'skus_reorden', 'material_por_faltar', 'ordenes_por_vencer', 'ordenes_revision_vieja'];
 // Lectura de un módulo para el detalle de una alerta: sin acceso o sin configuración se responde como el módulo dueño.
 function exigirLectura(res, modulo) {
   if (res.estado === 'restringido') fail(403, 'NO_AUTORIZADO', `requiere permiso de lectura de ${modulo}`);
@@ -493,6 +521,25 @@ export async function detalleAlerta(c, ctx, tipo, rangoId) {
       WHERE oa.laboratory_id=$1 AND oa.review_status='revisada_conforme' AND oa.delivered_at IS NULL AND oa.cancelled_at IS NULL AND oa.committed_due_date<$2::date
       ORDER BY oa.committed_due_date,oa.folio LIMIT ${TOPE_FILAS}`, [ctx.lab, ctx.hoy]);
     return {tipo, items: rows};
+  }
+  if (tipo === 'ordenes_por_vencer') {
+    const regla = cfg?.reglas?.ordenes_por_vencer;
+    if (!regla) fail(409, 'CONFIGURACION_PENDIENTE', 'la regla «Órdenes por vencer» no está configurada en inteligencia.alertas');
+    const rows = await filas(c, `SELECT oa.folio,cu.display_name AS cliente,oa.priority AS prioridad,oa.committed_due_date::text AS compromiso,(oa.committed_due_date-$2::date) AS dias_restantes,
+      (SELECT count(*) FROM production_units pu WHERE pu.laboratory_id=oa.laboratory_id AND pu.order_id=oa.order_id AND pu.status IN ('en_flujo','lista'))::int AS up_pendientes,
+      (SELECT string_agg(DISTINCT s.label,', ') FROM production_units pu JOIN stations s ON (s.laboratory_id,s.id)=(pu.laboratory_id,pu.station_id)
+        WHERE pu.laboratory_id=oa.laboratory_id AND pu.order_id=oa.order_id AND pu.status IN ('en_flujo','lista')) AS estaciones
+      FROM order_admin oa JOIN orders o ON (o.laboratory_id,o.id)=(oa.laboratory_id,oa.order_id) LEFT JOIN customers cu ON (cu.laboratory_id,cu.id)=(o.laboratory_id,o.customer_id)
+      WHERE ${POR_VENCER_SQL} ORDER BY oa.committed_due_date,oa.folio LIMIT ${TOPE_FILAS}`, [ctx.lab, ctx.hoy, regla.dias]);
+    return {tipo, items: rows, dias: regla.dias};
+  }
+  if (tipo === 'ordenes_revision_vieja') {
+    if (ctx.diasPorAceptar == null) fail(409, 'CONFIGURACION_PENDIENTE', 'Órdenes no tiene configurados los días en «Por aceptar» antes de avisar (ordenes.alertas)');
+    const rows = await filas(c, `SELECT oa.folio,cu.display_name AS cliente,oa.priority AS prioridad,${isoText('o.submitted_at')} AS enviada,
+      ($2::date-(o.submitted_at AT TIME ZONE $3)::date) AS dias_en_revision
+      FROM order_admin oa JOIN orders o ON (o.laboratory_id,o.id)=(oa.laboratory_id,oa.order_id) LEFT JOIN customers cu ON (cu.laboratory_id,cu.id)=(o.laboratory_id,o.customer_id)
+      WHERE ${REVISION_VIEJA_SQL} ORDER BY o.submitted_at,oa.folio LIMIT ${TOPE_FILAS}`, [ctx.lab, ctx.hoy, ctx.tz, ctx.diasPorAceptar]);
+    return {tipo, items: rows, dias: ctx.diasPorAceptar};
   }
   if (tipo === 'materiales_faltantes') {
     const rows = await filas(c, `SELECT oa.folio,sk.code AS sku,sk.display_name AS material,(sr.quantity-sr.fulfilled)::text AS pendiente,sr.unit AS unidad,wh.display_name AS almacen
