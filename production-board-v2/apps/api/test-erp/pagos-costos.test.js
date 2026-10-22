@@ -10,7 +10,7 @@ import {PAGOS_Y_COSTOS, ROLES} from '../src/semillas/010_base_erp.js';
 let app, http, rol;
 const S = {};
 const lab = config.labId;
-const SEMBRADOS = ['admin', 'recepcion', 'coordinador', 'tecnico', 'calidad', 'almacen', 'logistica', 'finanzas', 'direccion'];
+const SEMBRADOS = ['admin', 'recepcion', 'coordinador', 'tecnico', 'calidad', 'almacen', 'logistica', 'finanzas', 'lectura'];
 before(async () => {
   app = await nuevaApp();
   http = cliente(app);
@@ -73,7 +73,7 @@ test('de fábrica: Recepción ve nómina, valuación y destajo con montos; Coord
     // Las personas que generan pago sí se ven (para registrar), sin su importe.
     assert.ok(calculos.some(k => k.lineas.length > 0));
   }
-  for (const who of ['tecnico', 'calidad', 'almacen', 'logistica', 'finanzas', 'direccion']) assert.equal(await estado(S[who], '/api/v1/destajo/unidades'), 403, who);
+  for (const who of ['tecnico', 'calidad', 'almacen', 'logistica', 'finanzas', 'lectura']) assert.equal(await estado(S[who], '/api/v1/destajo/unidades'), 403, who);
   // Finanzas, que de fábrica ya no lee Destajo, sigue nombrando las líneas en sus estimaciones (catálogo sin importes).
   assert.equal(await estado(S.finanzas, '/api/v1/produccion/lineas'), 200);
   // Inteligencia: sin «Pagos y costos», la productividad por persona se restringe y lo dice.

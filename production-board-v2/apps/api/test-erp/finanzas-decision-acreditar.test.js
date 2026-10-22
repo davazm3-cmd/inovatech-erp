@@ -33,7 +33,7 @@ async function usuarioCon(nombre, permisos) {
 before(async () => {
   app = await nuevaApp();
   http = cliente(app);
-  for (const u of ['admin', 'finanzas', 'recepcion', 'coordinador', 'direccion']) S[u] = await sesion(u);
+  for (const u of ['admin', 'finanzas', 'recepcion', 'coordinador', 'lectura']) S[u] = await sesion(u);
   S.cobranza = await usuarioCon('Cobranza sin facturar', ['finanzas.leer', 'finanzas.cobranza']);
   S.facturar = await usuarioCon('Facturar sin cobranza', ['finanzas.leer', 'finanzas.facturar']);
 });
@@ -109,7 +109,7 @@ test('AUD-74: el servidor dice quién puede elegir «se acredita» (solo present
   assert.deepEqual(await leer(S.finanzas), [true, true, true, true], 'cobranza y facturar');
   assert.deepEqual(await leer(S.cobranza), [true, false, true, false], 'cobranza sin facturar: decide «se cobra», no acredita');
   assert.deepEqual(await leer(S.facturar), [false, false, false, false], 'facturar sin cobranza: no decide');
-  assert.deepEqual(await leer(S.direccion), [false, false, false, false], 'solo lectura');
+  assert.deepEqual(await leer(S.lectura), [false, false, false, false], 'solo lectura');
   // Aunque la pantalla no le ofrezca la opción, el comando la rechaza si alguien la pide.
   const o = await porDecidir();
   const r = await decidir(S.cobranza, o.cargo.id, {decision: 'se_acredita', reason: 'Prueba AUD-74 directa · SINTÉTICO',

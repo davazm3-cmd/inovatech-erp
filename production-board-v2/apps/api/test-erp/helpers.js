@@ -22,9 +22,26 @@ export const USERS = {
   admin: 'a0000000-0000-4000-8000-000000000001', coordinador: 'a0000000-0000-4000-8000-000000000002', tecnico: 'a0000000-0000-4000-8000-000000000003',
   calidad: 'a0000000-0000-4000-8000-000000000004', almacen: 'a0000000-0000-4000-8000-000000000005', logistica: 'a0000000-0000-4000-8000-000000000006',
   finanzas: 'a0000000-0000-4000-8000-000000000007', direccion: 'a0000000-0000-4000-8000-000000000008', recepcion: 'a0000000-0000-4000-8000-000000000009',
+  // Solo de pruebas: cuenta de SOLO LECTURA (el antiguo perfil de Dirección, antes de la respuesta 42 del 2026-10-22, cuando
+  // Dirección pasó a tener todos los permisos). Sirve para probar que quien solo consulta no puede escribir ni decidir.
+  lectura: 'a0000000-0000-4000-8000-0000000000fe',
 };
+const PERMISOS_LECTURA = ['ordenes.leer', 'produccion.leer', 'calidad.leer', 'inventario.leer', 'equipos.leer', 'logistica.leer', 'finanzas.leer',
+  'dentistas.leer', 'inteligencia.leer', 'configuracion.leer', 'auditoria.leer', 'ordenes.economia'];
+async function asegurarLectura() {
+  const rol = 'a0000000-0000-4000-8000-0000000000ff';
+  await owner.query("INSERT INTO roles(laboratory_id,id,label) VALUES($1,$2,'Solo lectura (prueba)') ON CONFLICT DO NOTHING", [config.labId, rol]);
+  for (const p of PERMISOS_LECTURA) {
+    await owner.query(`INSERT INTO role_permissions(id,laboratory_id,role_id,permission,scope,dentist_id)
+      SELECT $1,$2,$3,$4,'laboratorio',NULL WHERE NOT EXISTS (SELECT 1 FROM role_permissions WHERE laboratory_id=$2 AND role_id=$3 AND permission=$4)`,
+      [randomUUID(), config.labId, rol, p]);
+  }
+  await owner.query("INSERT INTO users(laboratory_id,id,display_name) VALUES($1,$2,'Lectura (prueba)') ON CONFLICT DO NOTHING", [config.labId, USERS.lectura]);
+  await owner.query('INSERT INTO user_roles(laboratory_id,user_id,role_id) VALUES($1,$2,$3) ON CONFLICT DO NOTHING', [config.labId, USERS.lectura, rol]);
+}
 // Sesión sintética explícita para un usuario sembrado (no sustituye la prueba OIDC del navegador).
 export async function sesion(user) {
+  if (user === 'lectura') await asegurarLectura();
   const token = secret(), csrf = secret();
   await owner.query("INSERT INTO sessions(token_hash,laboratory_id,user_id,csrf_token,expires_at) VALUES($1,$2,$3,$4,now()+interval '1 hour')",
     [digest(token), config.labId, USERS[user] ?? user, csrf]);
@@ -94,6 +111,9 @@ export async function capturarOrden(http, recepcion, {customerCode = 'CLN-001', 
   const ctx = (await owner.query(`SELECT oc.id AS context_id,cp.customer_id FROM order_contexts oc JOIN customer_profiles cp ON cp.laboratory_id=oc.laboratory_id
     WHERE oc.laboratory_id=$1 AND oc.user_id=$2 AND oc.kind='lab_staff' AND oc.capture_duty='reception' AND oc.customer_id IS NULL AND cp.code=$3`, [config.labId, USERS.recepcion, customerCode])).rows[0];
   const dentist = (await owner.query('SELECT dentist_id FROM customer_dentists WHERE laboratory_id=$1 AND customer_id=$2 AND active ORDER BY dentist_id LIMIT 1', [config.labId, ctx.customer_id])).rows[0].dentist_id;
+  // Respuesta 26 (David 2026-10-22): con sucursales activas la sucursal del dentista es obligatoria. Otras pruebas de la suite comparten la base y pueden
+  // haber dado de alta sucursales en las clínicas de la semilla; el ayudante vincula al dentista a una vigente solo si le falta (si no hay sucursales no toca nada).
+  await owner.query('UPDATE customer_dentists SET customer_branch_id=(SELECT id FROM customer_branches WHERE laboratory_id=$1 AND customer_id=$2 AND active ORDER BY id LIMIT 1) WHERE laboratory_id=$1 AND customer_id=$2 AND dentist_id=$3 AND customer_branch_id IS NULL AND EXISTS(SELECT 1 FROM customer_branches WHERE laboratory_id=$1 AND customer_id=$2 AND active)', [config.labId, ctx.customer_id, dentist]);
   // Uno o varios trabajos, cada uno por el nombre visible de su variante (la semilla tiene varias con el mismo esquema).
   const pedidos = works ?? [{variant, quantity}];
   const lineas = [];
@@ -173,6 +193,7 @@ export async function pagosYCostos(http, admin, users, miembro = true) {
   const rol = (await owner.query("SELECT id FROM roles WHERE laboratory_id=$1 AND label='Pagos y costos'", [config.labId])).rows[0]?.id;
   if (!rol) throw new Error('falta el rol de fábrica «Pagos y costos»');
   for (const u of users) {
+    if (u === 'lectura') await asegurarLectura();
     const id = USERS[u] ?? u;
     // Nadie se asigna roles a sí mismo (AUTOMODIFICACION_NO_PERMITIDA): a la cuenta de Administración se lo daría otro
     // administrador; la prueba lo deja así directamente.

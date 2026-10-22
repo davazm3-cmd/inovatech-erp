@@ -16,7 +16,7 @@ const vectores={
   tecnico:authDe(ROLES.tecnico.permisos),
   calidad:authDe(ROLES.calidad.permisos),
   finanzas:authDe(ROLES.finanzas.permisos),
-  direccion:authDe(ROLES.direccion.permisos),
+  direccion:authDe(todos), // Dirección = todos los permisos (respuesta 42)
   recepcion:authDe(ROLES.recepcion.permisos),
   logistica:authDe(ROLES.logistica.permisos),
   economia_sin_comercial:authDe(['produccion.leer','ordenes.economia']),

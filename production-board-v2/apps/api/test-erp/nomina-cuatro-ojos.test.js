@@ -45,7 +45,7 @@ const nombre = async id => (await owner.query('SELECT display_name FROM users WH
 before(async () => {
   app = await nuevaApp();
   http = cliente(app);
-  for (const u of ['admin', 'recepcion', 'finanzas', 'coordinador', 'direccion']) S[u] = await sesion(u);
+  for (const u of ['admin', 'recepcion', 'finanzas', 'coordinador', 'lectura']) S[u] = await sesion(u);
   for (const code of ['EMP-01', 'EMP-05', 'EMP-06', 'EMP-07']) P[code] = await staff(code);
   for (const u of ['admin', 'recepcion', 'finanzas', 'coordinador']) N[u] = await nombre(USERS[u]);
   // Tres personas que preparan la nómina (nomina.aprobar): Recepción de fábrica; Finanzas y Coordinación con «Pagos y costos», como
@@ -140,7 +140,7 @@ async function periodoNuevo(etiqueta) {
 
 // ── 1. Permiso propio «Política de nómina» ───────────────────────────────────────────────────────────────────────────
 let rolPolitica;
-test('AUD-23: «Política de nómina» existe, ningún rol de fábrica que ajuste, apruebe o pague lo trae (de fábrica solo Administración) y Administración lo asigna desde Configuración', async () => {
+test('AUD-23: «Política de nómina» existe, ningún rol de fábrica que ajuste, apruebe o pague lo trae (de fábrica solo Administración y Dirección) y Administración lo asigna desde Configuración', async () => {
   assert.ok((await owner.query("SELECT 1 FROM permissions WHERE code='nomina.politica'")).rowCount, 'el permiso existe');
   // Roles propuestos: ninguno lo trae en su lista; los que ajustan, aprueban o pagan («Pagos y costos») y Finanzas, tampoco.
   assert.deepEqual(Object.entries(ROLES).filter(([, r]) => r.permisos?.includes('nomina.politica')).map(([k]) => k), []);
@@ -148,7 +148,7 @@ test('AUD-23: «Política de nómina» existe, ningún rol de fábrica que ajust
   // En la base sembrada: de fábrica solo Administración (recibe los permisos que no son protegidos ni de «Pagos y costos»).
   const deFabrica = (await owner.query(`SELECT r.label FROM role_permissions rp JOIN roles r ON (r.laboratory_id,r.id)=(rp.laboratory_id,rp.role_id)
     WHERE rp.laboratory_id=$1 AND rp.permission='nomina.politica' AND r.label=ANY($2::text[]) ORDER BY 1`, [lab, Object.values(ROLES).map(r => r.label)])).rows.map(r => r.label);
-  assert.deepEqual(deFabrica, [ROLES.administracion.label]);
+  assert.deepEqual(deFabrica.sort(), [ROLES.administracion.label, ROLES.direccion.label].sort(), 'de fábrica Administración y Dirección (respuesta 42)');
   const ajustaApruebaOPaga = (await owner.query(`SELECT DISTINCT r.label FROM role_permissions rp JOIN roles r ON (r.laboratory_id,r.id)=(rp.laboratory_id,rp.role_id)
     WHERE rp.laboratory_id=$1 AND rp.permission='nomina.politica' AND EXISTS(SELECT 1 FROM role_permissions o WHERE (o.laboratory_id,o.role_id)=(rp.laboratory_id,rp.role_id)
       AND o.permission IN ('nomina.aprobar','nomina.pagar'))`, [lab])).rows;
@@ -336,7 +336,7 @@ test('AUD-23: con ajustes de otra persona, cancelar deja una solicitud y el peri
   r = await autorizar(S.finanzas, p.id);
   assert.deepEqual([r.status, r.body.code], [409, 'SEGREGACION_FUNCIONES']);
   assert.match(r.body.message, /la autoriza otra persona/);
-  assert.equal((await autorizar(S.direccion, p.id)).status, 403);
+  assert.equal((await autorizar(S.lectura, p.id)).status, 403);
   r = await http.post(S.recepcion, url(p.id, '/cancelacion/autorizacion'), {expected_revision: String(Number(await revisionDe(p.id)) - 1)});
   assert.deepEqual([r.status, r.body.code], [409, 'REVISION_CAMBIO']);
   assert.equal((await solicitudes(p.id))[0].status, 'pendiente', 'sigue pendiente');
@@ -373,7 +373,7 @@ test('AUD-23: con ajustes de otra persona, cancelar deja una solicitud y el peri
   const panel = async who => (await http.get(who, '/api/v1/avisos?tipo=nomina&limit=100')).body.items.filter(n => n.entity_id === p.id && n.kind === 'nomina.ajustes_descartados');
   const delCoordinador = await panel(S.coordinador);
   assert.deepEqual(delCoordinador.map(n => [n.dirigido, n.read, n.title]), [[true, false, `Nómina ${p.code} cancelada`]]);
-  for (const who of ['recepcion', 'admin', 'direccion']) assert.deepEqual(await panel(S[who]), [], who);
+  for (const who of ['recepcion', 'admin', 'lectura']) assert.deepEqual(await panel(S[who]), [], who);
   assert.equal((await panel(S.finanzas)).length, 1);
   let m = await http.post(S.recepcion, '/api/v1/avisos/lectura', {ids: [delCoordinador[0].id], leido: true});
   assert.deepEqual([m.status, m.body.changed], [200, '0'], 'un aviso ajeno no se marca');
@@ -395,7 +395,7 @@ test('AUD-23: quien pidió la cancelación la retira (otra persona no) y el peri
   r = await retirar(S.recepcion, p.id);
   assert.deepEqual([r.status, r.body.code], [409, 'RETIRO_NO_PERMITIDO']);
   assert.match(r.body.message, new RegExp(`solo quien pidió cancelar ${p.code} \\(${N.finanzas}\\)`));
-  assert.equal((await retirar(S.direccion, p.id)).status, 403);
+  assert.equal((await retirar(S.lectura, p.id)).status, 403);
   r = await http.post(S.finanzas, url(p.id, '/cancelacion/retiro'), {expected_revision: String(Number(await revisionDe(p.id)) - 1)});
   assert.deepEqual([r.status, r.body.code], [409, 'REVISION_CAMBIO']);
   r = await retirar(S.finanzas, p.id);
@@ -619,7 +619,7 @@ test('AUD-29: otra persona con permiso de aprobar nómina rechaza la solicitud c
   r = await rechazar(S.finanzas, p.id, 'Me arrepentí (prueba AUD-29)');
   assert.deepEqual([r.status, r.body.code], [409, 'RECHAZO_NO_PERMITIDO'], JSON.stringify(r.body));
   assert.match(r.body.message, new RegExp(`usted pidió cancelar ${p.code}: no la rechaza, la retira`));
-  assert.equal((await rechazar(S.direccion, p.id, 'Sin permiso (prueba AUD-29)')).status, 403);
+  assert.equal((await rechazar(S.lectura, p.id, 'Sin permiso (prueba AUD-29)')).status, 403);
   for (const motivo of [undefined, '', '   ']) {
     r = await rechazar(S.recepcion, p.id, motivo);
     assert.equal(r.status, 400, `motivo ${JSON.stringify(motivo)}: ${JSON.stringify(r.body)}`);
@@ -666,7 +666,7 @@ test('AUD-29: otra persona con permiso de aprobar nómina rechaza la solicitud c
   assert.equal(avisos[0].body, `${N.recepcion} rechazó tu solicitud de cancelar ${p.code}: el periodo sigue abierto. El motivo está en Finanzas › Nómina productiva.`);
   assert.doesNotMatch(`${avisos[0].title} ${avisos[0].body}`, /\$|25\.00|6\.00|las correctas/, 'sin montos ni el motivo');
   assert.deepEqual((await panelDe(S.finanzas, p.id, 'nomina.cancelacion_rechazada')).map(n => [n.dirigido, n.read]), [[true, false]]);
-  for (const who of ['recepcion', 'coordinador', 'admin', 'direccion']) assert.deepEqual(await panelDe(S[who], p.id, 'nomina.cancelacion_rechazada'), [], who);
+  for (const who of ['recepcion', 'coordinador', 'admin', 'lectura']) assert.deepEqual(await panelDe(S[who], p.id, 'nomina.cancelacion_rechazada'), [], who);
 
   // Ya resuelta: rechazar, autorizar o retirar no tienen solicitud. Se puede volver a pedir: mientras está pendiente, la lectura ya no
   // muestra el rechazo anterior; retirada la nueva, tampoco (la última solicitud ya no es una rechazada).
@@ -801,7 +801,7 @@ test('AUD-31: al pedir la cancelación, aviso en el panel a quienes pueden aprob
   for (const who of ['recepcion', 'coordinador']) {
     assert.deepEqual((await panelDe(S[who], p.id, KIND)).map(n => [n.dirigido, n.read, n.severity]), [[false, false, 'advertencia']], who);
   }
-  for (const who of ['finanzas', 'direccion', 'admin']) assert.deepEqual(await panelDe(S[who], p.id, KIND), [], who);
+  for (const who of ['finanzas', 'lectura', 'admin']) assert.deepEqual(await panelDe(S[who], p.id, KIND), [], who);
   assert.deepEqual([await sinLeer(S.finanzas), await sinLeer(S.recepcion)], [antes.finanzas, antes.recepcion + 1]);
   const id = (await panelDe(S.recepcion, p.id, KIND))[0].id;
   let m = await http.post(S.finanzas, '/api/v1/avisos/lectura', {ids: [id], leido: true});
@@ -833,7 +833,7 @@ test('AUD-31: al pedir la cancelación, aviso en el panel a quienes pueden aprob
     assert.deepEqual([r.status, r.body.cancelacion], [200, 'solicitada'], JSON.stringify(r.body));
     const ultimo = (await avisosDe(p.id, KIND)).at(-1);
     assert.deepEqual([ultimo.audience_permission, ultimo.audience_except_user_id], ['finanzas.leer', USERS.finanzas]);
-    assert.equal((await panelDe(S.direccion, p.id, KIND)).length, 1, 'Dirección (finanzas.leer) lo ve');
+    assert.equal((await panelDe(S.lectura, p.id, KIND)).length, 1, 'Dirección (finanzas.leer) lo ve');
     assert.equal((await panelDe(S.finanzas, p.id, KIND)).length, 0, 'quien la pidió sigue sin verlo');
   } finally {
     await guardarRegla({panel: inicial.panel, email: inicial.email, audience_permission: inicial.audience_permission});
@@ -969,7 +969,7 @@ test('AUD-48: al rechazar la solicitud, su aviso queda leído para todos sus des
   assert.doesNotMatch(`${res[0].title} ${res[0].body}`, /\$|18\.00|Fechas equivocadas|correctas/, 'sin montos ni motivos');
   // En el panel: Coordinación lo ve sin leer; quien la pidió, quien la rechazó y quien no aprueba la nómina, no.
   assert.deepEqual(await leidos(S.coordinador, p.id, RESUELTA), [false]);
-  for (const who of ['finanzas', 'recepcion', 'direccion', 'admin']) assert.deepEqual(await panelDe(S[who], p.id, RESUELTA), [], who);
+  for (const who of ['finanzas', 'recepcion', 'lectura', 'admin']) assert.deepEqual(await panelDe(S[who], p.id, RESUELTA), [], who);
   // Contadores: Recepción tiene uno menos sin leer (la solicitud); Coordinación, igual (la solicitud leída, la resolución nueva);
   // Finanzas, uno más (el aviso dirigido de AUD-29, que sigue saliendo).
   assert.deepEqual([await sinLeerDe(S.recepcion), await sinLeerDe(S.coordinador), await sinLeerDe(S.finanzas)],
@@ -1048,7 +1048,7 @@ test('AUD-48: el aviso de la resolución se configura en Configuración › Avis
     assert.equal(r.status, 200, JSON.stringify(r.body));
     const [res] = await avisosDe(p.id, RESUELTA);
     assert.deepEqual([res.audience_permission, res.audience_except_user_id, res.audience_except_user_id_2], ['finanzas.leer', USERS.finanzas, null]);
-    assert.equal((await panelDe(S.direccion, p.id, RESUELTA)).length, 1, 'Dirección (finanzas.leer) lo ve');
+    assert.equal((await panelDe(S.lectura, p.id, RESUELTA)).length, 1, 'Dirección (finanzas.leer) lo ve');
     assert.deepEqual(await panelDe(S.finanzas, p.id, RESUELTA), [], 'quien la pidió y la retiró, no');
   } finally {
     await guardarRegla({panel: inicial.panel, email: inicial.email, audience_permission: inicial.audience_permission});

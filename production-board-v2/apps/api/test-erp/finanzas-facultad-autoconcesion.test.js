@@ -33,7 +33,7 @@ async function usuarioCon(nombre, permisos) {
 before(async () => {
   app = await nuevaApp();
   http = cliente(app);
-  for (const u of ['admin', 'finanzas', 'direccion']) S[u] = await sesion(u);
+  for (const u of ['admin', 'finanzas', 'lectura']) S[u] = await sesion(u);
   // AUD-107: quien gestiona la configuración sin el permiso propio, quien tiene solo el permiso propio y quien tiene los dos.
   S.gestor = await usuarioCon('Gestiona la configuración', ['configuracion.leer', 'configuracion.gestionar']);
   S.soloPolitica = await usuarioCon('Solo política de pagos manuales', ['configuracion.leer', POLITICA]);
@@ -95,7 +95,7 @@ test('AUD-09: con la regla encendida (de fábrica), quien delega no se concede n
 
 test('AUD-09: apagar o encender la regla exige configuracion.gestionar, motivo y la revisión vigente', async () => {
   // Finanzas (no gestiona la configuración) y Dirección reciben 403; Finanzas tampoco la lee si no tiene configuracion.leer.
-  for (const who of [S.finanzas, S.direccion]) assert.equal((await guardarRegla(false, 'Prueba AUD-09 · SINTÉTICO', who)).status, 403);
+  for (const who of [S.finanzas, S.lectura]) assert.equal((await guardarRegla(false, 'Prueba AUD-09 · SINTÉTICO', who)).status, 403);
   for (const body of [{reason: ''}, {reason: '   '}, {reason: 'x'.repeat(501)}]) {
     assert.equal((await http.post(S.admin, REGLA, {expected_revision: '0', activa: false, ...body})).status, 400, JSON.stringify(body));
   }
@@ -142,10 +142,10 @@ test('AUD-107: el permiso «Política de pagos manuales» existe y de fábrica l
   const conPermiso = async code => (await owner.query(`SELECT r.label FROM role_permissions rp JOIN roles r ON (r.laboratory_id,r.id)=(rp.laboratory_id,rp.role_id)
     WHERE rp.laboratory_id=$1 AND rp.permission=$2 AND r.label=ANY($3::text[]) ORDER BY 1`, [lab, code, Object.values(ROLES).map(r => r.label)])).rows.map(r => r.label);
   const nomina = await conPermiso('nomina.politica');
-  assert.deepEqual(nomina, [ROLES.administracion.label]);
+  assert.deepEqual(nomina.sort(), [ROLES.administracion.label, ROLES.direccion.label].sort(), 'Administración y Dirección (respuesta 42)');
   assert.deepEqual(await conPermiso(POLITICA), nomina, 'los mismos roles de fábrica que «Política de nómina»');
   assert.ok((await caps(S.admin)).has(POLITICA), 'Administración lo tiene');
-  for (const who of [S.finanzas, S.direccion, S.gestor]) assert.ok(!(await caps(who)).has(POLITICA));
+  for (const who of [S.finanzas, S.lectura, S.gestor]) assert.ok(!(await caps(who)).has(POLITICA));
   // Configuración › Roles lo ofrece como permiso asignable (no protegido).
   const roles = ok(await http.get(S.admin, '/api/v1/configuracion/roles'));
   assert.deepEqual(roles.permisos.find(x => x.code === POLITICA), {code: POLITICA, protegido: false});

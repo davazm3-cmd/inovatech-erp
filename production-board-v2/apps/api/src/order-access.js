@@ -30,6 +30,12 @@ export function resolveOrderContext(authority, selectedId) {
  contexts.add(context);
  return context;
 }
+// Respuesta 27c del cuestionario (David, 2026-10-22): la administración de la clínica decide si sus dentistas y asistentes ven
+// importes. customerContext deja prices_visible según la casilla vigente de la clínica; nunca viene del navegador.
+export function verImportes(c) {
+ return !!c && Array.isArray(c.permissions) && c.permissions.includes('orders.economy.read')
+  && (['independent_dentist', 'clinic_admin'].includes(c.kind) || ['clinic_dentist', 'clinic_staff'].includes(c.kind) && c.prices_visible === true);
+}
 function valid(c) { return !!c && contexts.has(c); }
 function has(c, action) { return Array.isArray(c.permissions) && c.permissions.includes(action); }
 function customerMatches(c, order) {
@@ -60,7 +66,7 @@ export function authorizeOrder(c, action, order, resource) {
  if (action === 'orders.read') return permit();
  if (!has(c, 'orders.read')) return deny('READ_REQUIRED');
  if (action === 'orders.economy.read') {
-  return ['independent_dentist', 'clinic_admin'].includes(c.kind) && customerMatches(c, order)
+  return verImportes(c) && customerMatches(c, order)
    ? permit() : deny('COMMERCIAL_VISIBILITY_DENIED');
  }
  if (action === 'payments.manual.record') {

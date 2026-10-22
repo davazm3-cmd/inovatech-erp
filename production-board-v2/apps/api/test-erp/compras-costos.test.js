@@ -26,7 +26,7 @@ before(async () => {
   app = await nuevaApp();
   http = cliente(app);
   runtime = new pg.Pool(config.db);
-  for (const u of ['admin', 'almacen', 'recepcion', 'tecnico', 'coordinador', 'direccion']) S[u] = await sesion(u);
+  for (const u of ['admin', 'almacen', 'recepcion', 'tecnico', 'coordinador', 'lectura']) S[u] = await sesion(u);
 });
 after(async () => {await app.close(); await runtime.end(); await owner.end();});
 
@@ -135,7 +135,7 @@ test('H-74: Almacén prepara la OC sin precio y la recibe; el precio lo captura 
   assert.deepEqual(cap.data.lines, [{line: '1', unit_cost: '12.5'}]);
   let vista = null;
   for (let cursor = null, i = 0; !vista && i < 500; i++) {
-    const r2 = await http.get(S.direccion, `/api/v1/configuracion/auditoria?limit=100${cursor ? `&cursor=${cursor}` : ''}`);
+    const r2 = await http.get(S.lectura, `/api/v1/configuracion/auditoria?limit=100${cursor ? `&cursor=${cursor}` : ''}`);
     assert.equal(r2.status, 200, JSON.stringify(r2.body));
     vista = r2.body.items.find(e => String(e.id) === cap.id) ?? null;
     cursor = r2.body.next_cursor;
@@ -315,7 +315,7 @@ test('R17: la bitácora de la aprobación de una OC no guarda la huella (con ell
   assert.deepEqual([aprobada.data.folio, aprobada.data.note, aprobada.actor_id], [c.folio, 'Precio conforme (prueba)', S.admin.user]);
   const datos = JSON.stringify(api.body.items.map(e => e.data));
   assert.ok(!datos.includes(huella) && datos.includes('37.25'), datos);
-  const dir = await http.get(S.direccion, `/api/v1/configuracion/auditoria?entidad_id=${id}`);
+  const dir = await http.get(S.lectura, `/api/v1/configuracion/auditoria?entidad_id=${id}`);
   assert.equal(dir.status, 200, JSON.stringify(dir.body));
   const datosDir = JSON.stringify(dir.body.items.map(e => e.data));
   assert.ok(!datosDir.includes(huella) && !datosDir.includes('37.25'), datosDir);

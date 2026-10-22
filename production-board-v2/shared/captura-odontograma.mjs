@@ -1,4 +1,6 @@
 import {longitudTexto} from './captura-textos.mjs';
+import {CLAVES_FORMATO_IMPLANTE,esCampoFormatoImplante,valorFormatoImplanteValido} from './captura-formato-implante.mjs';
+export const RETENCIONES=Object.freeze(['atornillada_directa','sobre_pilar_personalizado','sobre_pilar_prefabricado','cementada','cemento_atornillada']);
 import{erroresMaterialReposicion}from './captura-material-reposicion.mjs';
 import {validarPrincipalDeclarado}from './captura-declaraciones.mjs';
 // Captura F2: modelo normalizado compartido, R-39 a R-47, R-57, R-67, R-73 y R-250.
@@ -33,12 +35,13 @@ const STATE_KEYS=['tooth','state','implant_system_catalog','implant_system_code'
 const WORK_KEYS=['id','revision','selected_type','catalog_item_id','catalog_item_version','lines'];
 const LINE_KEYS=['line_no','line_key','catalog_item_id','catalog_item_version','material_item_id','material_item_version','restoration_kind','arch','quantity','coverage','clinical_data','retention','cell_extension','cell_from_pieces','deduced_arch','deduced_extension','deduced_pieces','bilateral_design','declared_extension','major_connector_id','target_order_id','target_work_id','target_description','teeth','connectors'];
 const TOOTH_KEYS=['replacement_material_item_id','replacement_material_item_version','tooth','role','mouth_order','pontic_type','abutment_type','shade_catalog','shade_code','shade_other','tooth_mark','mark_text'];
-const CLINICAL=['grosor','esquema_oclusal','borde','ganchos','color','nivel_proteccion','espacio_interoclusal'];
+const CLINICAL=['grosor','esquema_oclusal','borde','ganchos','color','nivel_proteccion','espacio_interoclusal',...CLAVES_FORMATO_IMPLANTE];
 const TECH_FIELDS={esquema_oclusal:'guarda_esquemas',borde:'guarda_bordes',ganchos:'guarda_ganchos',color:'colores',nivel_proteccion:'guarda_niveles'};
 export function datosClinicosValidos(data,meta){
  if(!closed(data,CLINICAL)||Object.keys(data).some(k=>!meta.clinical_fields?.includes(k)))return false;
  return Object.entries(data).every(([k,v])=>{
   if(k==='espacio_interoclusal')return typeof v==='string'&&longitudTexto(v)<=10000;
+  if(esCampoFormatoImplante(k))return valorFormatoImplanteValido(k,v);
   if(k==='grosor')return typeof v==='string'&&(/^(?:0|[1-9][0-9]*)(?:\.[0-9]+)?$/).test(v);
   if(!closed(v,['catalog_key','code','other'])||v.catalog_key!==TECH_FIELDS[k]||!text(v.code))return false;
   if(v.code==='otro')return text(v.other)&&longitudTexto(v.other)<=100;
@@ -104,7 +107,7 @@ export function validarCapturaOdontograma(captura,catalogo,{tope_por_linea=null,
    const hasTarget=l.target_order_id!=null||l.target_work_id!=null,hasDescription=l.target_description!=null;
    if((l.target_order_id!=null)!==(l.target_work_id!=null)||hasTarget&&hasDescription||hasDescription&&(!text(l.target_description)||longitudTexto(l.target_description)>10000)||(hasTarget||hasDescription)&&(meta.category!=='servicios'||meta.service_group!=='trabajo_existente'))error('TRABAJO_OBJETIVO_INVALIDO','El trabajo objetivo debe ser una orden y trabajo originales, o la descripción de un aparato externo.',extra);
    if(meta.service_group==='trabajo_existente'&&!hasTarget&&!hasDescription)error('CAMPO_OBLIGATORIO',`Describa el trabajo sobre el que se hace «${meta.display_name??'el servicio'}».`,extra);
-   if(l.retention!=null&&!['atornillada_directa','sobre_pilar_personalizado','sobre_pilar_prefabricado','cementada'].includes(l.retention)||l.retention!=null&&meta.retention!=null&&l.retention!==meta.retention)error('RETENCION_INCOMPATIBLE','La retención no corresponde al concepto.',extra);
+   if(l.retention!=null&&!RETENCIONES.includes(l.retention)||l.retention!=null&&meta.retention!=null&&l.retention!==meta.retention)error('RETENCION_INCOMPATIBLE','La retención no corresponde al concepto.',extra);
    const cd=l.clinical_data??{};if(!datosClinicosValidos(cd,meta))error('DETALLE_CLINICO_INVALIDO','Los datos clínicos deben corresponder al esquema cerrado del concepto.',extra);
    const ns=new Set(),mouthorders=new Set();for(const t of l.teeth){if(!closed(t,TOOTH_KEYS)||ns.has(t.tooth)){error('DATOS_INVALIDOS','No repita dientes ni claves desconocidas en una línea.',extra);continue;}ns.add(t.tooth);position(t.tooth);
     if(meta.category!=='removible'&&l.arch&&l.arch!=='ambas'&&arcadaFDI(t.tooth)!==l.arch){
@@ -115,7 +118,7 @@ export function validarCapturaOdontograma(captura,catalogo,{tope_por_linea=null,
     for(const e of erroresMaterialReposicion(t,meta,catalogo))error(e.codigo,e.mensaje,{...extra,diente:t.tooth});
     const state=states.get(t.tooth)?.state??'normal',role=t.role;
     if(state==='implante'&&['fija','implante'].includes(meta.category)&&['unidad','pilar_puente'].includes(role)&&meta.retention==null&&l.retention==null)
-     error('CAMPO_OBLIGATORIO',`Indique la retención de «${meta.display_name??'el concepto'}» en el diente ${t.tooth}: atornillada directa, sobre pilar personalizado, sobre pilar prefabricado o cementada.`,{...extra,diente:t.tooth});
+     error('CAMPO_OBLIGATORIO',`Indique la retención de «${meta.display_name??'el concepto'}» en el diente ${t.tooth}: atornillada directa, sobre pilar personalizado, sobre pilar prefabricado, cementada o cemento-atornillada.`,{...extra,diente:t.tooth});
     const exceptionOnly=!role&&meta.category==='guardas';
     if(!exceptionOnly&&!PAPELES.includes(role)){error('PAPEL_NO_ADMITIDO','Seleccione un papel admitido por el concepto.',extra);continue;}
     if(!exceptionOnly&&(role==='sitio_planeado'&&state!=='ausente'||state==='ausente'&&!['pontico','diente_repuesto','sitio_planeado'].includes(role))){error('ESTADO_PAPEL_IMPOSIBLE',role==='sitio_planeado'?`El diente ${t.tooth} está ${ESTADO_ETIQUETA[state]??state}: un sitio planeado de «${meta.display_name??'el concepto'}» va en un diente ausente. Cambie el estado del diente.`:`El diente ${t.tooth} está ${ESTADO_ETIQUETA[state]??state}: no puede ser ${PAPEL_ETIQUETA[role]} en «${meta.display_name??'el concepto'}». Cambie el estado del diente o el concepto.`,{...extra,diente:t.tooth});continue;}

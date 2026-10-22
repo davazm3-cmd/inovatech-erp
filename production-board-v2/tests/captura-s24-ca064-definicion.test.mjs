@@ -5,6 +5,7 @@ import React from 'react';
 import {renderToStaticMarkup} from 'react-dom/server';
 import {createServer} from 'vite';
 import {CAMPOS_CLINICOS,TIPOS_CAPTURA} from '../shared/captura-catalogo.mjs';
+import {CLAVES_FORMATO_IMPLANTE,ETIQUETAS_FORMATO_IMPLANTE} from '../shared/captura-formato-implante.mjs';
 import {datosClinicosValidos} from '../shared/captura-odontograma.mjs';
 import {ETIQUETAS_CAMPOS_CLINICOS} from '../shared/captura-etiquetas-clinicas.mjs';
 import {htmlHojaProduccion} from '../apps/web/src/components/captura/hojaProduccion.mjs';
@@ -68,14 +69,15 @@ test('CA-064: la edición devuelve al servidor todo campo visible de guarda (ida
 test('CA-064: las tres listas de campos clínicos (contrato, editor, impresión) coinciden para guarda',()=>{
  const html=render(guarda,{arch:'superior'});
  const visibles=camposGuarda.filter(l=>html.includes(l));
- assert.equal(visibles.length,CAMPOS_CLINICOS.length,'el editor ofrece un campo por cada campo del contrato');
+ // Los 12 campos del formato sobre implante (respuesta 4 del cuestionario, David 2026-10-22) los ofrece el concepto que los pide, no la guarda.
+ assert.equal(visibles.length,CAMPOS_CLINICOS.length-CLAVES_FORMATO_IMPLANTE.length,'el editor ofrece un campo por cada campo del contrato de guarda');
  const clinical_data={grosor:'2.5',esquema_oclusal:'Plana',borde:'Recto',ganchos:'Sin ganchos',color:'A2',nivel_proteccion:'Alto',espacio_interoclusal:'Nota SINTÉTICA'};
  const doc={folio:'O-1',patient:'P',identity:{},sent_items:[],scan_links:[],works:[{work_id:'w',name:'Guarda SINTÉTICA',quantity:'1',urgent:false,lines:[{concept:'Guarda SINTÉTICA',arch:'superior',coverage:'completa',clinical_data,teeth:[{tooth:16,role:null,warning:'Excepción SINTÉTICA'}],connectors:[]}],proofs:[]}]};
  const out=htmlHojaProduccion(doc,{printedAt:'hoy'});
  for(const [k,v] of Object.entries(clinical_data))assert.ok(out.includes(v),`la impresión muestra ${k}`);
  for(const label of camposGuarda)assert.ok(out.includes(`<strong>${label}:`),label);
  for(const label of ['Diseño bilateral','Retención','Arcada deducida','Trabajo original','Aparato externo','Material de reposición'])assert.ok(!out.includes(`<strong>${label}:`),`la hoja de guarda no imprime «${label}»`);
- for(const k of CAMPOS_CLINICOS)assert.ok(Object.hasOwn(clinical_data,k),`el contrato incluye ${k}`);
+ for(const k of CAMPOS_CLINICOS.filter(k=>!CLAVES_FORMATO_IMPLANTE.includes(k)))assert.ok(Object.hasOwn(clinical_data,k),`el contrato incluye ${k}`);
 });
 
 test('CA-064: la impresión no despacha por tipo; imprime solo lo capturado, igual para guarda y fija',()=>{
@@ -89,11 +91,11 @@ test('CA-064: la impresión no despacha por tipo; imprime solo lo capturado, igu
 
 test('CA-064: una sola fuente de etiquetas clínicas; editor e impresión muestran las mismas, campo por campo',()=>{
  assert.deepEqual(Object.keys(ETIQUETAS_CAMPOS_CLINICOS),[...CAMPOS_CLINICOS]);
- assert.deepEqual(Object.values(ETIQUETAS_CAMPOS_CLINICOS),camposGuarda);
+ assert.deepEqual(Object.values(ETIQUETAS_CAMPOS_CLINICOS),[...camposGuarda,...Object.values(ETIQUETAS_FORMATO_IMPLANTE)]);
  for(const f of ['apps/web/src/components/captura/OdontogramaCaptura.jsx','apps/web/src/components/captura/hojaProduccion.mjs']){const t=src(f);
   assert.match(t,/shared\/captura-etiquetas-clinicas\.mjs/,f);assert.ok(!/Grosor objetivo en mm|Ganchos clínicos|Esquema oclusal|Nivel de protección/.test(t),`${f} no duplica etiquetas`);}
  const html=render(guarda,{arch:'superior'});
  const clinical_data={grosor:'2.5',esquema_oclusal:'Plana',borde:'Recto',ganchos:'Sin ganchos',color:'A2',nivel_proteccion:'Alto',espacio_interoclusal:'Nota SINTÉTICA'};
  const out=htmlHojaProduccion({folio:'O-3',patient:'P',identity:{},sent_items:[],scan_links:[],works:[{work_id:'w',name:'G',quantity:'1',urgent:false,lines:[{concept:'G',arch:'superior',clinical_data,teeth:[],connectors:[]}],proofs:[]}]},{printedAt:'hoy'});
- for(const [k,label] of Object.entries(ETIQUETAS_CAMPOS_CLINICOS)){assert.ok(html.includes(label),`editor: ${k}`);assert.ok(out.includes(`<strong>${label}:</strong>`),`impresión: ${k}`);}
+ for(const [k,label] of Object.entries(ETIQUETAS_CAMPOS_CLINICOS).filter(([k])=>!CLAVES_FORMATO_IMPLANTE.includes(k))){assert.ok(html.includes(label),`editor: ${k}`);assert.ok(out.includes(`<strong>${label}:</strong>`),`impresión: ${k}`);}
 });

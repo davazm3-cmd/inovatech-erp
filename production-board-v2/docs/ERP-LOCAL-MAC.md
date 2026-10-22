@@ -84,7 +84,7 @@ y pulsar «Iniciar sesión». Usuarios sintéticos (contraseña común `Sintetic
 | `almacen` | Almacén | inventarios |
 | `logistica` | Logística | entregas, rutas de reparto |
 | `finanzas` | Finanzas | cuentas por cobrar, pagos |
-| `direccion` | Dirección (solo lectura) | indicadores con economía |
+| `direccion` | Dirección | indicadores con economía |
 | `recepcion` | Atención a clientes | captura de órdenes (`/ordenes`), Dentistas |
 
 Para cambiar de usuario: menú del usuario → «Cerrar sesión» (Keycloak pide confirmar) → «Iniciar sesión».

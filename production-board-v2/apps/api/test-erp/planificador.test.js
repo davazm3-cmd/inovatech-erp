@@ -24,7 +24,7 @@ const T1 = '2026-10-08T15:05:00Z', T1_MAS = '2026-10-08T15:50:00Z', T2 = '2026-1
 before(async () => {
   app = await nuevaApp({planificador: {iniciar: false}});
   http = cliente(app);
-  for (const u of ['admin', 'direccion', 'tecnico', 'finanzas', 'recepcion', 'coordinador']) S[u] = await sesion(u);
+  for (const u of ['admin', 'lectura', 'tecnico', 'finanzas', 'recepcion', 'coordinador']) S[u] = await sesion(u);
   SISTEMA = (await owner.query("SELECT id FROM users WHERE laboratory_id=$1 AND system_kind='planificador'", [lab])).rows[0]?.id;
 });
 after(async () => {await app.close(); await owner.end();});
@@ -73,10 +73,10 @@ test('apagado de fábrica: sin ajuste no corre ni registra, con todas las tareas
   assert.equal((await ejecuciones()).length, 0);
 
   assert.equal((await http.get(S.tecnico, URL_P)).status, 403, 'sin configuracion.leer no lo ve');
-  const dir = await http.get(S.direccion, URL_P);
+  const dir = await http.get(S.lectura, URL_P);
   assert.equal(dir.status, 200);
   assert.equal(dir.body.puede_gestionar, false, 'Dirección lo ve en solo lectura');
-  const r = await guardar({encendido: true, frecuencia_minutos: 60, tareas: TRES}, S.direccion);
+  const r = await guardar({encendido: true, frecuencia_minutos: 60, tareas: TRES}, S.lectura);
   assert.equal(r.status, 403, 'sin configuracion.gestionar no lo enciende');
   assert.equal((await owner.query('SELECT count(*)::int AS n FROM scheduler_settings_versions WHERE laboratory_id=$1', [lab])).rows[0].n, 0);
 });
@@ -174,7 +174,7 @@ test('encendido con frecuencia: dos ejecuciones a la vez corren una sola vez y n
   }
 
   // Visible en Configuración (y para Dirección, en solo lectura): actor «Sistema (planificador)» y quién lo encendió.
-  const d = (await http.get(S.direccion, URL_P)).body;
+  const d = (await http.get(S.lectura, URL_P)).body;
   assert.equal(d.estado, 'encendido');
   assert.deepEqual(d.ejecuciones.map(e => [e.id, e.estado, e.frecuencia_minutos, e.revision, e.tareas.length, e.actor, e.encendido_por]),
     [[run.id, 'completa', 60, r.body.revision, 3, USUARIO_SISTEMA.nombre, admin]]);

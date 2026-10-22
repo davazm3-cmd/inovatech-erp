@@ -18,7 +18,7 @@ const CORREO_DE_EJEMPLO = ['calidad.rechazo', 'equipos.falla', 'finanzas.vencido
 before(async () => {
   app = await nuevaApp();
   http = cliente(app);
-  for (const u of ['admin', 'direccion']) S[u] = await sesion(u);
+  for (const u of ['admin', 'lectura']) S[u] = await sesion(u);
 });
 after(async () => {await app.close(); await owner.end();});
 
@@ -41,7 +41,7 @@ test('AUD-47: Configuración › Avisos lista todas las reglas del catálogo; qu
   for (const t of Object.values(CATALOGO_AVISOS)) {
     for (const p of [t.audiencia, ...(t.audiencias ?? [])].filter(Boolean)) assert.ok(r.body.audiencias.includes(p), p);
   }
-  const lectura = await http.get(S.direccion, '/api/v1/configuracion/avisos/reglas');
+  const lectura = await http.get(S.lectura, '/api/v1/configuracion/avisos/reglas');
   assert.deepEqual([lectura.status, lectura.body.items.length, lectura.body.puede_gestionar], [200, Object.keys(CATALOGO_AVISOS).length, false]);
 });
 

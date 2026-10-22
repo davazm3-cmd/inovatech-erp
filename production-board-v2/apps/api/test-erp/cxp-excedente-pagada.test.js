@@ -86,7 +86,7 @@ const guardarCxp = async (who, cambios, reason) => {
 before(async () => {
   app = await nuevaApp();
   http = cliente(app);
-  for (const u of ['admin', 'almacen', 'recepcion', 'finanzas', 'direccion']) S[u] = await sesion(u);
+  for (const u of ['admin', 'almacen', 'recepcion', 'finanzas', 'lectura']) S[u] = await sesion(u);
   S.otraCxp = await usuarioCon('Otra persona de cuentas por pagar AUD-127', ['finanzas.leer', 'finanzas.cxp']);
   S.politica = await usuarioCon('Finanzas con política de pagos manuales AUD-127', ['finanzas.leer', 'finanzas.cxp', 'finanzas.configurar', 'finanzas.politica_pagos_manuales']);
   C.proveedor = ok(await http.post(S.almacen, '/api/v1/inventario/proveedores', {code: `PRVAP-${sufijo}`, name: `Proveedor pagada ${sufijo} · EJEMPLO`}), 201).supplier_id;
@@ -130,7 +130,7 @@ test('AUD-126: el excedente sube → aviso propio a quien autoriza excedentes, s
   // Lo ve otra persona de CxP; quien registró la factura y quien solo lee Finanzas, no.
   assert.ok((await avisosApi(S.otraCxp)).some(x => x.entity_id === f.invoice_id));
   assert.ok(!(await avisosApi(S.finanzas)).some(x => x.entity_id === f.invoice_id));
-  assert.ok(!(await avisosApi(S.direccion)).some(x => x.entity_id === f.invoice_id));
+  assert.ok(!(await avisosApi(S.lectura)).some(x => x.entity_id === f.invoice_id));
   // Se autoriza: el aviso ya no pide nada.
   ok(await autorizar(S.otraCxp, f.invoice_id));
   assert.equal((await avisosDe(f.invoice_id))[0].resuelto, true);
@@ -179,7 +179,7 @@ test('AUD-127: factura pagada cuyo excedente sube después → no se revierte na
     [true, true, 'pendiente', true, '0.00', '0.00']);
   assert.ok(v.pagada_sobre_autorizado_at);
   // Quien solo lee Finanzas ve la marca y que pide autorización posterior, sin importes.
-  const d = await factura(f.invoice_id, S.direccion);
+  const d = await factura(f.invoice_id, S.lectura);
   assert.deepEqual([d.pagada_sobre_autorizado, d.autorizacion_posterior, d.excess, d.excess_pending, d.pagable], [true, 'pendiente', null, null, null]);
   // Bitácora: la marca, sin importes y sin revertir pagos.
   const [b] = await bitacora(f.invoice_id, 'factura_pagada_por_encima_de_lo_autorizado');
@@ -315,7 +315,7 @@ test('AUD-40: «Registrar factura» devuelve lo recibido, el total de la OC, lo 
   // Cuentas por pagar ve precios de compra; la rama sin precios no se alcanza (el comando exige finanzas.cxp).
   assert.deepEqual([f.received_value, f.difference, f.order_total, f.invoiced_before, f.excess, f.requires_authorization],
     ['845.48', '1268.22', TOTAL_OC, '0.00', '1268.22', true]);
-  const d = await http.post(S.direccion, '/api/v1/finanzas/cxp/facturas', {purchase_order_id: oc.id, receipt_ids: [], supplier_folio: `FAP-${sufijo}-D`,
+  const d = await http.post(S.lectura, '/api/v1/finanzas/cxp/facturas', {purchase_order_id: oc.id, receipt_ids: [], supplier_folio: `FAP-${sufijo}-D`,
     invoice_date: await hoyMas(0), amount: '1.00', expected_supplier_revision: (await detalle(oc.id)).supplier_revision});
   assert.equal(d.status, 403);
 });
@@ -327,7 +327,7 @@ test('AUD-40: «Amparar recepciones» devuelve lo recibido y el excedente a quie
   const r6 = await recibir(oc, '6');
   const cuerpo = async () => ({receipt_ids: [r6.receipt_id], expected_supplier_revision: await revProveedor()});
   // Quien solo lee Finanzas (no ve precios de compra) no ampara: el comando exige cuentas por pagar.
-  const d = await http.post(S.direccion, `/api/v1/finanzas/cxp/facturas/${f.invoice_id}/recepciones`, await cuerpo());
+  const d = await http.post(S.lectura, `/api/v1/finanzas/cxp/facturas/${f.invoice_id}/recepciones`, await cuerpo());
   assert.equal(d.status, 403);
   assert.equal(JSON.stringify(d.body).includes('1268.22'), false);
   // Cuentas por pagar ve precios de compra (AUD-40): recibe lo recibido y el excedente antes y después.

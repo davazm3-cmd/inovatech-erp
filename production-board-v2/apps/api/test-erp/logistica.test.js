@@ -36,7 +36,7 @@ const PNG = Buffer.from('89504e470d0a1a0a0000000d4948445200000001000000010806000
 before(async () => {
   app = await nuevaApp();
   http = cliente(app);
-  for (const u of ['admin', 'coordinador', 'tecnico', 'calidad', 'finanzas', 'recepcion', 'logistica', 'direccion']) S[u] = await sesion(u);
+  for (const u of ['admin', 'coordinador', 'tecnico', 'calidad', 'finanzas', 'recepcion', 'logistica', 'lectura']) S[u] = await sesion(u);
 });
 after(async () => {await app.close(); await owner.end();});
 
@@ -121,11 +121,11 @@ test('permisos: sin logística 403; dirección y finanzas leen sin operar; la ca
   }
   assert.equal((await http.post(S.tecnico, `${L}/envios`, {unit_ids: [randomUUID()]})).status, 403);
   assert.equal((await http.post(S.tecnico, `${L}/alertas/evaluacion`, {})).status, 403);
-  ok(await http.get(S.direccion, `${L}/centro`));
-  ok(await http.get(S.direccion, `${L}/caja`));
+  ok(await http.get(S.lectura, `${L}/centro`));
+  ok(await http.get(S.lectura, `${L}/caja`));
   const customer = (await owner.query("SELECT customer_id FROM customer_profiles WHERE laboratory_id=$1 AND code='CLN-001'", [config.labId])).rows[0].customer_id;
   const today = await hoy();
-  assert.equal((await http.post(S.direccion, `${L}/recolecciones`, {customer_id: customer, pickup_date: today})).status, 403);
+  assert.equal((await http.post(S.lectura, `${L}/recolecciones`, {customer_id: customer, pickup_date: today})).status, 403);
   // Finanzas: abre Logística (logistica.leer de la semilla 065) y la caja, pero no registra ni entrega efectivo.
   ok(await http.get(S.finanzas, `${L}/centro`));
   const caja = ok(await http.get(S.finanzas, `${L}/caja`));
@@ -234,7 +234,7 @@ test('salida completa: consolidar → empacar → sellar → ubicar → rutear �
   // Entrega: sin evidencia (configuración exigir_evidencia) → 409; con foto/firma adjunta → entregarUnidades.
   r = await http.post(S.logistica, `${L}/envios/${s.id}/entrega`, {expected_revision: s.revision, received_by: 'Recepción de la clínica (prueba)'});
   assert.equal(r.body.code, 'EVIDENCIA_REQUERIDA');
-  assert.equal((await subirEvidencia(s.id, S.direccion)).status, 403, 'subir evidencia exige logistica.operar');
+  assert.equal((await subirEvidencia(s.id, S.lectura)).status, 403, 'subir evidencia exige logistica.operar');
   ok(await subirEvidencia(s.id), 201);
   const ent = ok(await http.post(S.logistica, `${L}/envios/${s.id}/entrega`, {expected_revision: s.revision, received_by: 'Recepción de la clínica (prueba)',
     cobro: {amount: '350.00', receipt_reference: 'RCB-PRUEBA'}}));
@@ -267,7 +267,7 @@ test('salida completa: consolidar → empacar → sellar → ubicar → rutear �
   route = ok(await http.get(S.logistica, `${L}/rutas`)).rutas.find(x => x.id === ru.route_id);
   ok(await http.post(S.logistica, `${L}/rutas/${ru.route_id}/cierre`, {expected_revision: route.revision}));
   // Cadena de custodia append-only del bulto, de la creación a la entrega.
-  const ev = ok(await http.get(S.direccion, `${L}/custodia/bultos/${pkg.id}/eventos`)).items.map(e => e.type);
+  const ev = ok(await http.get(S.lectura, `${L}/custodia/bultos/${pkg.id}/eventos`)).items.map(e => e.type);
   assert.deepEqual(ev, ['creado', 'unidad_agregada', 'sellado', 'ubicado', 'retirado_celda', 'cargado', 'entregado']);
   await assert.rejects(owner.query("UPDATE logistics_custody_events SET detail='x' WHERE laboratory_id=$1 AND package_id=$2", [config.labId, pkg.id]));
   await assert.rejects(owner.query("UPDATE logistics_packages SET status='abierto',sealed_at=NULL,sealed_by=NULL,seal_number=NULL,delivered_at=NULL,revision=revision+1 WHERE laboratory_id=$1 AND id=$2",
@@ -586,7 +586,7 @@ test('configuración logistica.*: versionada, validada y con permisos', async ()
   const cur = ok(await http.get(S.logistica, '/api/v1/configuracion/ajustes/logistica.empaque'));
   assert.equal(cur.configurado, true);
   assert.equal((await http.get(S.tecnico, '/api/v1/configuracion/ajustes/logistica.empaque')).status, 403);
-  assert.equal((await http.post(S.direccion, '/api/v1/configuracion/ajustes/logistica.empaque', {expected_revision: cur.revision, payload: cur.payload, reason: 'x'})).status, 403);
+  assert.equal((await http.post(S.lectura, '/api/v1/configuracion/ajustes/logistica.empaque', {expected_revision: cur.revision, payload: cur.payload, reason: 'x'})).status, 403);
   const malo = await http.post(S.logistica, '/api/v1/configuracion/ajustes/logistica.empaque', {expected_revision: cur.revision,
     payload: {...cur.payload, receta: []}, reason: 'Receta vacía (prueba)'});
   assert.equal(malo.status, 422);
@@ -729,7 +729,7 @@ test('consolidador y almacén: bultos N:M, excepción que bloquea la ruta, celda
   ok(await http.post(S.logistica, `${L}/envios/${s.id}/ruta`, {expected_revision: s.revision, route_id: ru.route_id}));
   // Celdas: crear (configurar), código duplicado, bloquear ocupada → 409, bloquear libre con motivo, desbloquear.
   const code = `T-${randomUUID().slice(0, 4).toUpperCase()}`;
-  assert.equal((await http.post(S.direccion, `${L}/celdas`, {code, capacity: 2})).status, 403);
+  assert.equal((await http.post(S.lectura, `${L}/celdas`, {code, capacity: 2})).status, 403);
   const cel = ok(await http.post(S.logistica, `${L}/celdas`, {code, capacity: 2}), 201);
   assert.equal((await http.post(S.logistica, `${L}/celdas`, {code, capacity: 1})).body.code, 'CODIGO_DUPLICADO');
   const ocupada = (await owner.query('SELECT c.id,c.revision::text AS revision FROM logistics_cells c JOIN logistics_packages p ON p.cell_id=c.id WHERE p.id=$1', [pkg.id])).rows[0];
@@ -796,7 +796,7 @@ test('incidencia de entrega resuelta para reintentar, ETA del seguimiento y canc
 // cuerpo válido; formato inválido → 400; referencia ajena → 422; revisión vencida o estado que ya no lo permite → 409; la
 // entrega parcial depende de la configuración vigente `logistica.entrega` (se restaura al terminar).
 test('contenido/peso del bulto, secuencia de paradas y entrega parcial: 403 sin logistica.operar, 400/422, 409 de revisión y de estado, y entrega parcial según la configuración', async () => {
-  const lectores = [S.direccion, S.finanzas, S.coordinador];
+  const lectores = [S.lectura, S.finanzas, S.coordinador];
   const today = await hoy();
   const o1 = await ordenLista('CLN-003'), o2 = await ordenLista('CLN-003');
   const cr = ok(await http.post(S.logistica, `${L}/envios`, {unit_ids: [o1.unitId, o2.unitId], window_date: today, window_start: '16:00', window_end: '18:00'}), 201);

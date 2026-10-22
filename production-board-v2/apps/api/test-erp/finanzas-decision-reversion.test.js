@@ -20,7 +20,7 @@ before(async () => {
   app = await nuevaApp();
   http = cliente(app);
   runtime = new pg.Pool(config.db);
-  for (const u of ['admin', 'finanzas', 'recepcion', 'coordinador', 'direccion']) S[u] = await sesion(u);
+  for (const u of ['admin', 'finanzas', 'recepcion', 'coordinador', 'lectura']) S[u] = await sesion(u);
 });
 after(async () => {await app.close(); await runtime.end(); await owner.end();});
 
@@ -73,7 +73,7 @@ test('AUD-81: permisos, datos y estado: solo finanzas.cobranza, con motivo, sobr
   const motivo = 'Prueba AUD-81: la decisión fue equivocada · SINTÉTICO';
   const rev = async () => (await cuentaDe(o.cliente.id)).revision;
   // Permisos: Dirección (lee Finanzas, sin cobranza) y Recepción reciben 403; nada cambia.
-  for (const who of [S.direccion, S.recepcion]) {
+  for (const who of [S.lectura, S.recepcion]) {
     assert.equal((await revertir(who, o.decision.decision_id, {reason: motivo, expected_account_revision: await rev()})).status, 403);
   }
   // Datos: motivo obligatorio (sin él, vacío, solo espacios o de más de 500), sin campos extra; la decisión debe existir.

@@ -12,13 +12,13 @@ const S = {};
 before(async () => {
   app = await nuevaApp();
   http = cliente(app);
-  for (const u of ['admin', 'coordinador', 'tecnico', 'finanzas', 'direccion', 'recepcion']) S[u] = await sesion(u);
+  for (const u of ['admin', 'coordinador', 'tecnico', 'finanzas', 'lectura', 'recepcion']) S[u] = await sesion(u);
   // DEC-5: de fábrica solo Recepción ve pagos y costos; estas pruebas usan los perfiles a los que el administrador del laboratorio
   // se lo daría (comando real). Los valores de fábrica se prueban en pagos-costos.test.js.
   await pagosYCostos(http, S.admin, CON_PAGOS);
 });
 after(async () => {await pagosYCostos(http, S.admin, CON_PAGOS, false); await app.close(); await owner.end();});
-const CON_PAGOS = ['finanzas', 'direccion', 'admin'];
+const CON_PAGOS = ['finanzas', 'lectura', 'admin'];
 
 const num = v => Number(v);
 const hoy = async () => (await owner.query('SELECT (clock_timestamp() AT TIME ZONE $1)::date::text AS d', [config.laboratoryTimezone])).rows[0].d;
@@ -56,7 +56,7 @@ test('lecturas: finanzas y dirección leen; coordinación y técnico reciben 403
   const urls = ['/api/v1/finanzas/contadores', '/api/v1/finanzas/resumen', '/api/v1/finanzas/cuentas', '/api/v1/finanzas/cargos', '/api/v1/finanzas/aging',
     '/api/v1/finanzas/pagos', '/api/v1/finanzas/notas', '/api/v1/finanzas/cobranza', '/api/v1/finanzas/cobranza/responsables'];
   for (const url of urls) {
-    for (const who of ['finanzas', 'direccion', 'admin']) assert.equal((await http.get(S[who], url)).status, 200, `${who} ${url}`);
+    for (const who of ['finanzas', 'lectura', 'admin']) assert.equal((await http.get(S[who], url)).status, 200, `${who} ${url}`);
     for (const who of ['coordinador', 'tecnico']) assert.equal((await http.get(S[who], url)).status, 403, `${who} ${url}`);
   }
   const sinSesion = await app.inject({url: '/api/v1/finanzas/resumen'});
@@ -66,8 +66,8 @@ test('lecturas: finanzas y dirección leen; coordinación y técnico reciben 403
   assert.deepEqual(fin.puede, {aplicar: true, reversar: true, notas: true, cobranza: true, acreditar: true, configurar: true, comprobantes: true,
     cxp: true, reversar_cxp: true, activos: true, costos_inventario: true, nomina: true, equipos: true});
   assert.ok(fin.contextos_pago.length >= 1 && fin.contextos_pago.every(x => ['lab_admin', 'lab_staff', 'technician'].includes(x.kind)));
-  const dir = (await http.get(S.direccion, '/api/v1/finanzas/contadores')).body;
-  // Dirección (solo lectura): sin facultades de escritura; lee costos de inventario, nómina y equipos.
+  const dir = (await http.get(S.lectura, '/api/v1/finanzas/contadores')).body;
+  // Dirección: lee costos de inventario, nómina y equipos.
   assert.deepEqual(dir.puede, {aplicar: false, reversar: false, notas: false, cobranza: false, acreditar: false, configurar: false, comprobantes: false,
     cxp: false, reversar_cxp: false, activos: false, costos_inventario: true, nomina: true, equipos: true});
   assert.equal(dir.contextos_pago.length, 0, 'dirección no tiene la concesión de pago manual');
@@ -107,7 +107,7 @@ test('pagos: registrar con aplicación, idempotencia, conflictos y validaciones 
   // Autorización: sin finanzas (403); con finanzas pero sin la concesión de pago manual (dirección, 403); el contexto
   // ajeno no se puede usar; recepción tiene contextos internos pero no la concesión ni finanzas.leer.
   assert.equal((await http.post(S.coordinador, '/api/v1/finanzas/pagos', {...base, amount: '10.00'})).status, 403);
-  assert.equal((await http.post(S.direccion, '/api/v1/finanzas/pagos', {...base, amount: '10.00'})).status, 403);
+  assert.equal((await http.post(S.lectura, '/api/v1/finanzas/pagos', {...base, amount: '10.00'})).status, 403);
   const ctxRecepcion = (await owner.query("SELECT id FROM order_contexts WHERE laboratory_id=$1 AND user_id=$2 AND kind='lab_staff' LIMIT 1", [config.labId, USERS.recepcion])).rows[0].id;
   assert.equal((await http.post(S.recepcion, '/api/v1/finanzas/pagos', {...base, context_id: ctxRecepcion, amount: '10.00'})).status, 403);
   // Ningún rechazo escribió un pago.
@@ -135,7 +135,7 @@ test('pagos: registrar con aplicación, idempotencia, conflictos y validaciones 
   // Aplicar el remanente (finanzas.cobranza): dirección 403; excedente 422; correcto 200 → aplicado.
   c = await cuenta(customerId);
   assert.equal(c.anticipos, '0.20');
-  assert.equal((await http.post(S.direccion, `/api/v1/finanzas/pagos/${pagoId}/aplicacion`, {expected_account_revision: c.revision,
+  assert.equal((await http.post(S.lectura, `/api/v1/finanzas/pagos/${pagoId}/aplicacion`, {expected_account_revision: c.revision,
     applications: [{charge_id: cargo.charge_id, amount: '0.20'}]})).status, 403);
   r = await http.post(S.finanzas, `/api/v1/finanzas/pagos/${pagoId}/aplicacion`, {expected_account_revision: c.revision, applications: [{charge_id: cargo.charge_id, amount: '0.21'}]});
   assert.equal(r.status, 422);
@@ -148,7 +148,7 @@ test('pagos: registrar con aplicación, idempotencia, conflictos y validaciones 
 
   // Reversar (finanzas.reversar, motivo obligatorio): contramovimiento que restituye el saldo; nunca borra.
   c = await cuenta(customerId);
-  assert.equal((await http.post(S.direccion, `/api/v1/finanzas/pagos/${pagoId}/reverso`, {expected_account_revision: c.revision, reason: 'Prueba'})).status, 403);
+  assert.equal((await http.post(S.lectura, `/api/v1/finanzas/pagos/${pagoId}/reverso`, {expected_account_revision: c.revision, reason: 'Prueba'})).status, 403);
   assert.equal((await http.post(S.finanzas, `/api/v1/finanzas/pagos/${pagoId}/reverso`, {expected_account_revision: c.revision, reason: '  '})).status, 400);
   r = await http.post(S.finanzas, `/api/v1/finanzas/pagos/${pagoId}/reverso`, {expected_account_revision: c.revision, reason: 'Transferencia devuelta por el banco (prueba)'});
   assert.equal(r.status, 200, JSON.stringify(r.body));
@@ -167,7 +167,7 @@ test('pagos: registrar con aplicación, idempotencia, conflictos y validaciones 
   assert.deepEqual(audit, ['pago_registrado', 'pago_aplicado', 'pago_reversado']);
   assert.equal((await owner.query("SELECT count(*)::int AS n FROM notifications WHERE kind='finanzas.pago_reversado' AND entity_id=$1", [pagoId])).rows[0].n, 1);
   // Lista de pagos filtrada por estado y cliente.
-  const lista = (await http.get(S.direccion, `/api/v1/finanzas/pagos?estado=reversado&customer_id=${customerId}`)).body;
+  const lista = (await http.get(S.lectura, `/api/v1/finanzas/pagos?estado=reversado&customer_id=${customerId}`)).body;
   assert.deepEqual(lista.items.map(p => p.id), [pagoId]);
 });
 
@@ -201,7 +201,7 @@ test('notas de crédito y de cargo: permiso, límites y efecto en el saldo', asy
   // Nota de cargo: coordinación y dirección 403; concepto obligatorio; vence hoy + días de crédito del cliente.
   const body = {customer_id: customerId, concept: 'Reposición de modelo de trabajo (prueba)', amount: '480.00', expected_account_revision: c.revision};
   assert.equal((await http.post(S.coordinador, '/api/v1/finanzas/notas-cargo', body)).status, 403);
-  assert.equal((await http.post(S.direccion, '/api/v1/finanzas/notas-cargo', body)).status, 403);
+  assert.equal((await http.post(S.lectura, '/api/v1/finanzas/notas-cargo', body)).status, 403);
   assert.equal((await http.post(S.finanzas, '/api/v1/finanzas/notas-cargo', {...body, concept: ''})).status, 400);
   let r = await http.post(S.finanzas, '/api/v1/finanzas/notas-cargo', body);
   assert.equal(r.status, 201, JSON.stringify(r.body));
@@ -214,7 +214,7 @@ test('notas de crédito y de cargo: permiso, límites y efecto en el saldo', asy
   // Nota de crédito: no excede el saldo; motivo obligatorio; reduce el saldo.
   c = await cuenta(customerId);
   const nc = {charge_id: cargoId, amount: '480.01', reason: 'Descuento por retraso (prueba)', expected_account_revision: c.revision};
-  assert.equal((await http.post(S.direccion, '/api/v1/finanzas/notas-credito', nc)).status, 403);
+  assert.equal((await http.post(S.lectura, '/api/v1/finanzas/notas-credito', nc)).status, 403);
   assert.equal((await http.post(S.finanzas, '/api/v1/finanzas/notas-credito', {...nc, reason: ''})).status, 400);
   r = await http.post(S.finanzas, '/api/v1/finanzas/notas-credito', nc);
   assert.equal(r.status, 422); assert.equal(r.body.code, 'NOTA_EXCEDE_SALDO');
@@ -225,7 +225,7 @@ test('notas de crédito y de cargo: permiso, límites y efecto en el saldo', asy
   assert.equal(await saldoCargo(cargoId), '400.00');
   r = await http.post(S.finanzas, '/api/v1/finanzas/notas-credito', {...nc, amount: '1.00'});
   assert.equal(r.status, 409, 'revisión vieja'); assert.equal(r.body.code, 'SALDO_CAMBIO');
-  const notas = (await http.get(S.direccion, `/api/v1/finanzas/notas?customer_id=${customerId}`)).body.items;
+  const notas = (await http.get(S.lectura, `/api/v1/finanzas/notas?customer_id=${customerId}`)).body.items;
   assert.deepEqual(notas.map(n => n.tipo).sort(), ['cargo', 'credito']);
   assert.equal(notas.find(n => n.tipo === 'cargo').balance, '400.00');
 });
@@ -241,7 +241,7 @@ test('estado de cuenta: movimientos con signo, saldo corrido e invariante; antig
   c = await cuenta(customerId);
   r = await http.post(S.finanzas, '/api/v1/finanzas/notas-credito', {charge_id: cargo.charge_id, amount: '50.00', reason: 'Ajuste (prueba)', expected_account_revision: c.revision});
   assert.equal(r.status, 201);
-  const e = (await http.get(S.direccion, `/api/v1/finanzas/estados-cuenta/${customerId}`)).body;
+  const e = (await http.get(S.lectura, `/api/v1/finanzas/estados-cuenta/${customerId}`)).body;
   assert.equal(e.cuadra, true);
   assert.deepEqual(e.movimientos.map(m => [m.tipo, m.importe]), [['nota_cargo', '900.00'], ['pago', '-1000.00'], ['nota_credito', '-50.00']]);
   assert.equal(e.saldo_inicial, '0');
@@ -270,13 +270,13 @@ test('cobranza: caso por cliente, gestiones con catálogo, compromiso derivado d
   const customerId = await clienteNuevo();
   const cargo = await notaCargo(customerId, '1500.00');
   const caso = {customer_id: customerId, priority: 'alta', responsible_id: USERS.finanzas, expected_revision: '0'};
-  assert.equal((await http.post(S.direccion, '/api/v1/finanzas/cobranza/casos', caso)).status, 403);
+  assert.equal((await http.post(S.lectura, '/api/v1/finanzas/cobranza/casos', caso)).status, 403);
   let r = await http.post(S.finanzas, '/api/v1/finanzas/cobranza/casos', {...caso, responsible_id: USERS.tecnico});
   assert.equal(r.status, 422); assert.equal(r.body.code, 'RESPONSABLE_INVALIDO');
-  r = await http.post(S.finanzas, '/api/v1/finanzas/cobranza/casos', {...caso, responsible_id: USERS.direccion});
+  r = await http.post(S.finanzas, '/api/v1/finanzas/cobranza/casos', {...caso, responsible_id: USERS.lectura});
   assert.equal(r.status, 422, 'dirección solo lee: no puede ser responsable de gestiones');
-  const resp = (await http.get(S.direccion, '/api/v1/finanzas/cobranza/responsables')).body.items.map(u => u.id).sort();
-  assert.deepEqual(resp, [USERS.admin, USERS.finanzas].sort());
+  const resp = (await http.get(S.lectura, '/api/v1/finanzas/cobranza/responsables')).body.items.map(u => u.id).filter(id => id.startsWith('a0000000-')).sort(); // solo cuentas sembradas: otras pruebas crean usuarios propios
+  assert.deepEqual(resp, [USERS.admin, USERS.finanzas, USERS.direccion].sort(), 'Dirección (respuesta 42) tiene todos los permisos: puede ser responsable');
   r = await http.post(S.finanzas, '/api/v1/finanzas/cobranza/casos', caso);
   assert.equal(r.status, 201, JSON.stringify(r.body));
   assert.match(r.body.folio, /^COB-\d{5}$/);
@@ -289,7 +289,7 @@ test('cobranza: caso por cliente, gestiones con catálogo, compromiso derivado d
   const hoyLab = await hoy();
   const g = {expected_revision: '2', kind: 'llamada', outcome: 'promesa', note: 'Promete pagar (prueba)', promise_date: await masDias(hoyLab, 3),
     promise_amount: '1000.00', next_action: 'Confirmar el depósito (prueba)', next_action_date: await masDias(hoyLab, 3)};
-  assert.equal((await http.post(S.direccion, `/api/v1/finanzas/cobranza/casos/${caseId}/gestiones`, g)).status, 403);
+  assert.equal((await http.post(S.lectura, `/api/v1/finanzas/cobranza/casos/${caseId}/gestiones`, g)).status, 403);
   assert.equal((await http.post(S.finanzas, `/api/v1/finanzas/cobranza/casos/${caseId}/gestiones`, {...g, promise_amount: undefined})).status, 400);
   assert.equal((await http.post(S.finanzas, `/api/v1/finanzas/cobranza/casos/${caseId}/gestiones`, {...g, outcome: 'pagado'})).status, 400, '«pagado» no se captura');
   r = await http.post(S.finanzas, `/api/v1/finanzas/cobranza/casos/${caseId}/gestiones`, {...g, kind: 'paloma-mensajera'});
@@ -302,7 +302,7 @@ test('cobranza: caso por cliente, gestiones con catálogo, compromiso derivado d
   r = await http.post(S.finanzas, `/api/v1/finanzas/cobranza/casos/${caseId}/gestiones`, g);
   assert.equal(r.status, 409, 'revisión vieja');
 
-  let fila = (await http.get(S.direccion, '/api/v1/finanzas/cobranza')).body.items.find(x => x.customer_id === customerId);
+  let fila = (await http.get(S.lectura, '/api/v1/finanzas/cobranza')).body.items.find(x => x.customer_id === customerId);
   assert.deepEqual([fila.case_folio, fila.priority, fila.responsible_id, fila.estado, fila.promesa_estado, fila.proxima_accion_fecha, fila.gestiones],
     [fila.case_folio, 'media', USERS.admin, 'promesa', 'vigente', g.next_action_date, 1]);
   // Un pago que cubre el compromiso lo deja «cumplida» (derivado; nadie lo marca a mano).
@@ -329,10 +329,10 @@ test('comprobantes de pago: archivo comercial adjunto al pago, lectura reautoriz
   const pdf = Buffer.from('%PDF-1.4\n% comprobante de prueba SINTÉTICO\n');
   const subir = who => http.raw(who, {method: 'POST', url: `/api/v1/archivos?entidad=pago&id=${r.body.payment_id}&nombre=comprobante.pdf&visibilidad=comercial`,
     payload: pdf, headers: {'content-type': 'application/octet-stream', 'idempotency-key': randomUUID()}});
-  assert.equal((await subir(S.direccion)).status, 403, 'dirección solo lee');
+  assert.equal((await subir(S.lectura)).status, 403, 'dirección solo lee');
   const up = await subir(S.finanzas);
   assert.equal(up.status, 201, JSON.stringify(up.body));
-  const lista = await http.get(S.direccion, `/api/v1/archivos?entidad=pago&id=${r.body.payment_id}`);
+  const lista = await http.get(S.lectura, `/api/v1/archivos?entidad=pago&id=${r.body.payment_id}`);
   assert.equal(lista.status, 200); assert.equal(lista.body.items.length, 1);
   assert.equal((await http.get(S.coordinador, `/api/v1/archivos?entidad=pago&id=${r.body.payment_id}`)).status, 403);
   const pagos = (await http.get(S.finanzas, `/api/v1/finanzas/pagos?customer_id=${customerId}`)).body.items;
@@ -351,7 +351,7 @@ test('contadores y resumen derivados del estado vigente', async () => {
   assert.equal(despues.cuentas_con_saldo, antes.cuentas_con_saldo + 1);
   assert.equal(despues.pagos_con_remanente, antes.pagos_con_remanente + 1);
   assert.equal(num(despues.saldo_total) - num(antes.saldo_total), 300);
-  const res = (await http.get(S.direccion, '/api/v1/finanzas/resumen')).body;
+  const res = (await http.get(S.lectura, '/api/v1/finanzas/resumen')).body;
   assert.equal(res.saldo_total, despues.saldo_total);
   assert.equal(res.tendencia.length, 6);
   assert.ok(res.recientes.length <= 5 && res.recientes.length > 0);

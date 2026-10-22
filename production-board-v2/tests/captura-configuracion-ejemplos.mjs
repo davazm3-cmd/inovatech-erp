@@ -8,4 +8,6 @@ export const CAPTURA_EJEMPLOS={
  'ordenes.pruebas':{admite_otro:true,maximo_por_trabajo:null},
  'ordenes.repeticion':{motivos:[{codigo:'sintetico-sin-cargo',trato:'sin_cargo',pct:null},{codigo:'sintetico-descuento',trato:'descuento',pct:'50.1250'},{codigo:'sintetico-completo',trato:'cobro_completo',pct:null}]},
  'ordenes.alertas':{dias_por_aceptar:3},
+ 'captura.urgencia':{segmentos_permiten:[]},
+ 'captura.dias_habiles_tipo':{fija:5,removible:7,implante:null,ortodoncia:10,guardas:3,servicios:null},
 };

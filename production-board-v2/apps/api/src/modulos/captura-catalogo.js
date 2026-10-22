@@ -6,6 +6,7 @@ import {uuid,parse,textoCaptura,motivoCaptura} from '../contracts.js';
 import {commandRoute,receiptFrom,readOnly,labScope,requireAny,revision,audit,guarded,fail} from '../comun.js';
 import {TIPOS_CAPTURA,UNIDADES_COBRO,PAPELES_CAPTURA,CAMPOS_CLINICOS,claveBusquedaConcepto} from '../../../../shared/captura-catalogo.mjs';
 import {avisosNombreConcepto} from '../../../../shared/captura-busqueda-nombre.mjs';
+import {RETENCIONES} from '../../../../shared/captura-odontograma.mjs';
 
 const optText = z.string().trim().min(1).max(100).nullable();
 const nonNegative = z.number().int().min(0).max(2147483647).nullable();
@@ -19,7 +20,7 @@ const concept = z.strictObject({category:z.enum(TIPOS_CAPTURA),display_name:z.st
   concept_class:z.enum(['principal','material','extra']).nullable(),charge_unit:z.enum(UNIDADES_COBRO).nullable(),
   material_mode:z.enum(['pide_material','incluye_material','no_aplica']).nullable(),
   restoration_kind:z.enum(['definitiva','provisional','ambas','no_aplica']).nullable(),business_days:nonNegative,
-  implant_data_policy:z.enum(['obligatorio','aviso']).nullable(),retention:z.enum(['atornillada_directa','sobre_pilar_personalizado','sobre_pilar_prefabricado','cementada']).nullable(),
+  implant_data_policy:z.enum(['obligatorio','aviso']).nullable(),retention:z.enum(RETENCIONES).nullable(),
   odontogram_symbol:optText,odontogram_color:z.string().regex(/^#[0-9A-Fa-f]{6}$/).nullable(),
   allowed_arches:z.array(z.enum(['superior','inferior'])),double_arch:z.boolean().nullable(),
   coverages:z.array(z.enum(['completa','parcial_anterior','parcial_posterior'])),clinical_fields:z.array(z.enum(CAMPOS_CLINICOS)),

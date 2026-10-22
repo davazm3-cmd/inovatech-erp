@@ -1,3 +1,4 @@
+import {verImportes} from '../order-access.js';
 import{reporteClinicoReceiptShape}from'../dominio/captura-motivos-contrato.js';
 import {z} from 'zod';
 import {uuid,parse} from '../contracts.js';
@@ -23,7 +24,7 @@ export async function registrar({app,pool,config}){
  commandRoute(app,pool,config)(path,{name:'vistaPreviaConversionPresupuesto',isolation:'repeatable-read',params,schema,permissions:null,receipt,csrfPrimero:true,
   authorize:async({client:c,auth,params:p,body,lock,operation})=>{
    const {context}=await autorizarPresupuestoCaptura(c,config,auth,{orderId:p.id,contextId:body.context_id,lock});
-   if(operation?.result?.canReadAmounts===true&&(!['clinic_admin','independent_dentist'].includes(context.kind)||!context.permissions.includes('orders.economy.read')))throw new ApiError(403,'NO_AUTORIZADO');
+   if(operation?.result?.canReadAmounts===true&&(!verImportes(context)))throw new ApiError(403,'NO_AUTORIZADO');
   },
   record:async({client:c,params:p,body})=>{
    const item=await leerCicloCaptura(c,config,p.id);

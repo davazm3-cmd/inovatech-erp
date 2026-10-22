@@ -24,6 +24,20 @@ export async function guardarCatalogoCaptura(c,config,{auth,key,clave,id=null,bo
  return {status:row.created?201:200,result:{operation_id:key,item_id:row.item_id,revision:String(row.revision)}};
 }
 
+// Respuesta 9 del cuestionario (David 2026-10-22): marca y conexión de implante son una lista que crece; quien captura da de
+// alta un elemento nuevo, sin editar ni desactivar. Reutiliza la validación de atributos de arriba y la función
+// capture_add_implant_item (migración 210), que exige ordenes.crear y deja la versión 1 con actor y operación.
+export const CATALOGOS_ALTA_CAPTURA=Object.freeze(['implante_sistemas','implante_conexiones']);
+export const claveDeEtiquetaCaptura=label=>label.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'').slice(0,40).replace(/-+$/,'');
+export async function agregarImplanteCaptura(c,config,{auth,key,clave,body}){
+ if(!CATALOGOS_ALTA_CAPTURA.includes(clave))throw new ApiError(403,'NO_AUTORIZADO');
+ const attributes=atributosCatalogoCaptura(clave,body.attributes),code=claveDeEtiquetaCaptura(body.label);
+ if(!code)throw new ApiError(400,'DATOS_INVALIDOS','El nombre debe tener letras o números.');
+ const row=(await guarded({capture_tech_duplicate:[409,'DUPLICADO','Ese elemento ya está en la lista.'],capture_tech_attributes:[422,'ATRIBUTOS_NO_VALIDOS','Revise los atributos del catálogo.']},()=>c.query('SELECT * FROM capture_add_implant_item($1,$2,$3,$4,$5,$6)',[auth.user_id,key,clave,code,body.label,attributes]))).rows[0];
+ await audit(c,config,{actor:auth.user_id,operation:key,module:'ordenes',entity:'catalogo',entityId:row.item_id,action:'catalogo_alta_en_captura',data:{catalogo:clave,code}});
+ return {status:201,result:{operation_id:key,item_id:row.item_id,item_code:code,revision:'1'}};
+}
+
 export async function registrarHistoriaCatalogosCaptura({app,pool,config}){
  readRoute(app,pool,config)('/api/v1/configuracion/catalogos/:clave/:id/versiones',null,async(c,req,auth)=>{
   const def=CAPTURA_CATALOGOS[req.params.clave];if(!def||!def.leer.some(p=>labScope(auth,p)))throw new ApiError(403,'NO_AUTORIZADO');

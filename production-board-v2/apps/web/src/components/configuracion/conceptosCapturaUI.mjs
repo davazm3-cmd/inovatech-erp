@@ -2,6 +2,7 @@
 // (POST /captura/catalogo, comando guardarConceptoCaptura). Aquí vive la lógica pura: valores iniciales sin datos
 // comerciales de fábrica, lectura de un concepto existente, lo que falta para dejarlo listo para capturar (las mismas
 // reglas que aplica captura_guardar_concepto en la base) y el cuerpo del comando.
+import {ETIQUETAS_FORMATO_IMPLANTE} from '../../../../../shared/captura-formato-implante.mjs';
 import {TIPOS_CAPTURA,UNIDADES_COBRO,PAPELES_CAPTURA,CAMPOS_CLINICOS} from '../../../../../shared/captura-catalogo.mjs';
 import {longitudTexto} from '../../../../../shared/captura-textos.mjs';
 
@@ -14,10 +15,10 @@ export const RESTAURACION = {definitiva:'Definitiva',provisional:'Provisional',a
 export const PAPELES = {unidad:'Pieza individual',pilar_puente:'Pilar de puente',pontico:'Póntico',diente_repuesto:'Diente de repuesto',
   pilar_removible:'Pilar de removible',anclaje_componente:'Anclaje de componente',sitio_planeado:'Sitio planeado (solo Servicios)'};
 export const CAMPOS = {grosor:'Grosor',esquema_oclusal:'Esquema oclusal',borde:'Borde',ganchos:'Ganchos',color:'Color',
-  nivel_proteccion:'Nivel de protección',espacio_interoclusal:'Espacio interoclusal'};
+  nivel_proteccion:'Nivel de protección',espacio_interoclusal:'Espacio interoclusal',...ETIQUETAS_FORMATO_IMPLANTE};
 export const COBERTURAS = {completa:'Completa',parcial_anterior:'Parcial anterior',parcial_posterior:'Parcial posterior'};
 export const RETENCION = {atornillada_directa:'Atornillada directa',sobre_pilar_personalizado:'Sobre pilar personalizado',
-  sobre_pilar_prefabricado:'Sobre pilar prefabricado',cementada:'Cementada'};
+  sobre_pilar_prefabricado:'Sobre pilar prefabricado',cementada:'Cementada',cemento_atornillada:'Cemento-atornillada'};
 export const MODO_REMOVIBLE = {parcial:'Parcial',total:'Total',sobredentadura:'Sobredentadura'};
 export const ESQUEMA_COLORES = 'captura-colores-v1', ESQUEMA_SIN_DETALLES = 'sin-detalles-v1';
 

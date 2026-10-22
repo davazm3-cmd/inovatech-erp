@@ -16,6 +16,9 @@ import {
   VistaConsulta, AvisoSinDatos, LoadingState, ErrorState, RestrictedState,
 } from './shared.jsx';
 import { describeError } from '@/lib/api';
+import { etiquetaDiasAtraso } from '@/components/ordenes/plazos';
+
+const etiquetaColumna = (c, data) => (data?.atraso_habiles && c.etiquetaHabiles ? c.etiquetaHabiles : c.etiqueta);
 
 const TIPO_CLIENTE = { clinic: 'Clínica', independent_dentist: 'Dentista independiente' };
 const ESTADO_CLIENTE = { activo: 'Activo', prospecto: 'Prospecto', suspendido: 'Suspendido', inactivo: 'Inactivo' };
@@ -72,7 +75,7 @@ const HOJAS = {
       { id: 'cliente', etiqueta: 'Cliente', render: (r) => r.cliente || '—' },
       { id: 'prioridad', etiqueta: 'Prioridad', render: (r) => r.prioridad },
       { id: 'compromiso', etiqueta: 'Compromiso', render: (r) => fechaCorta(r.compromiso) },
-      { id: 'dias_atraso', etiqueta: 'Días de atraso', num: true, render: (r) => r.dias_atraso },
+      { id: 'dias_atraso', etiqueta: etiquetaDiasAtraso(false), etiquetaHabiles: etiquetaDiasAtraso(true), num: true, render: (r) => r.dias_atraso },
       { id: 'up_pendientes', etiqueta: 'UP pendientes', num: true, render: (r) => r.up_pendientes },
       { id: 'estaciones', etiqueta: 'Estaciones', render: (r) => r.estaciones || '—' },
     ],
@@ -220,7 +223,7 @@ const AlertaSheet = ({ alerta, open, onOpenChange, onNavigateModule }) => {
                   <div className="grid grid-cols-2 gap-3 rounded-xl border bg-muted/30 p-3 text-[12px]">
                     {hoja.columnas.map((c) => (
                       <div key={c.id}>
-                        <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">{c.etiqueta}</p>
+                        <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">{etiquetaColumna(c, data)}</p>
                         <div className="mt-0.5 font-medium">{c.render(detalle)}</div>
                       </div>
                     ))}
@@ -250,7 +253,7 @@ const AlertaSheet = ({ alerta, open, onOpenChange, onNavigateModule }) => {
                     <table className="w-full min-w-[560px] border-collapse text-left" data-alerta={alerta.tipo}>
                       <thead className="sticky top-0 z-10 bg-card">
                         <tr className="border-b text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
-                          {hoja.columnas.map((c) => <th key={c.id} className={cn('px-3 py-2.5 font-semibold', c.num && 'text-right')}>{c.etiqueta}</th>)}
+                          {hoja.columnas.map((c) => <th key={c.id} className={cn('px-3 py-2.5 font-semibold', c.num && 'text-right')}>{etiquetaColumna(c, data)}</th>)}
                         </tr>
                       </thead>
                       <tbody className="divide-y">

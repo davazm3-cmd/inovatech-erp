@@ -125,7 +125,7 @@ export async function comprobarAceptacionCaptura(c,config,auth,{dto,contextId,qu
     items.push({item_id:id,item_version:ver,business_days:cell?.business_days??null,item_name:meta?.display_name??null});
    }else items.push({item_id:id,item_version:ver,business_days:meta?.business_days??null,item_name:meta?.display_name??null});
   }
- }concepts.push({id:work.work_id,conceptos:items});}
+ }concepts.push({id:work.work_id,tipo:work.category,conceptos:items});}
  const proposals=dto.header.received_at?await proponerFechasCaptura(c,config,{received_at:dto.header.received_at,trabajos:concepts}):
   dto.works.map(w=>({work_id:w.work_id,proposed_due_date:null,proposal_base_date:null,proposal_business_days:null,proposal_item_id:null,proposal_item_version:null,proposal_calendar_revision:null}));
  const motives=(await c.query("SELECT code,label FROM capture_system_reasons WHERE kind='fecha_compromiso'")).rows;

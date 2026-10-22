@@ -12,7 +12,7 @@ const L = '/api/v1/logistica';
 before(async () => {
   app = await nuevaApp();
   http = cliente(app);
-  for (const u of ['admin', 'coordinador', 'tecnico', 'calidad', 'recepcion', 'logistica', 'direccion']) S[u] = await sesion(u);
+  for (const u of ['admin', 'coordinador', 'tecnico', 'calidad', 'recepcion', 'logistica', 'lectura']) S[u] = await sesion(u);
 });
 after(async () => {await app.close(); await owner.end();});
 
@@ -183,7 +183,7 @@ test('sin logistica.operar: 403; sin sesión: 401; revisión vieja: 409', async 
   const e = await envioEmpacado();
   await dejar(e.orderId, ['Modelo SINTÉTICO A']);
   const rev = (await envio(e.shipmentId)).revision;
-  for (const who of [S.tecnico, S.recepcion, S.direccion]) {
+  for (const who of [S.tecnico, S.recepcion, S.lectura]) {
     assert.equal((await registrar(e, [[e.orderId, 1, 'regresa']], who)).status, 403);
   }
   assert.equal((await app.inject({method: 'POST', url: `${L}/envios/${e.shipmentId}/material-regreso`, payload: {}})).statusCode, 401);

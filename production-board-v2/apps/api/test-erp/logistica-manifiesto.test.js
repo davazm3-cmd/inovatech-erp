@@ -12,7 +12,7 @@ const L = '/api/v1/logistica';
 before(async () => {
   app = await nuevaApp();
   http = cliente(app);
-  for (const u of ['admin', 'coordinador', 'tecnico', 'calidad', 'recepcion', 'logistica', 'direccion']) S[u] = await sesion(u);
+  for (const u of ['admin', 'coordinador', 'tecnico', 'calidad', 'recepcion', 'logistica', 'lectura']) S[u] = await sesion(u);
 });
 after(async () => {await app.close(); await owner.end();});
 
@@ -80,7 +80,7 @@ async function rutaCargada(e) {
 test('permisos: el manifiesto exige logistica.leer (403 sin permiso, 401 sin sesión)', async () => {
   assert.equal((await http.get(S.tecnico, `${L}/manifiesto`)).status, 403);
   assert.equal((await app.inject({url: `${L}/manifiesto`})).statusCode, 401);
-  assert.equal((await http.get(S.direccion, `${L}/manifiesto`)).status, 200);
+  assert.equal((await http.get(S.lectura, `${L}/manifiesto`)).status, 200);
 });
 
 test('los comandos de paquetería y recogida ya no existen (404) y la lectura del envío no trae campos de paquetería', async () => {

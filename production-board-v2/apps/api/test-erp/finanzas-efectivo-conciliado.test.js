@@ -17,7 +17,7 @@ const lab = config.labId;
 before(async () => {
   app = await nuevaApp();
   http = cliente(app);
-  for (const u of ['admin', 'finanzas', 'logistica', 'direccion']) S[u] = await sesion(u);
+  for (const u of ['admin', 'finanzas', 'logistica', 'lectura']) S[u] = await sesion(u);
 });
 after(async () => {await app.close(); await owner.end();});
 
@@ -89,7 +89,7 @@ test('AUD-02: «Reabrir conciliación» exige cobranza, motivo, la revisión vig
   const {custody, pago: p} = await conciliado('222.00');
   const motivo = 'Prueba AUD-02: el pago se registró por error · SINTÉTICO';
   // Permisos: Logística (custodia, sin cobranza) y Dirección (lee Finanzas) reciben 403.
-  for (const who of [S.logistica, S.direccion]) assert.equal((await reabrir(who, custody, {reason: motivo})).status, 403);
+  for (const who of [S.logistica, S.lectura]) assert.equal((await reabrir(who, custody, {reason: motivo})).status, 403);
   // Datos: motivo obligatorio, no vacío y de hasta 500; sin campos extra.
   for (const body of [{}, {reason: ''}, {reason: '   '}, {reason: 'x'.repeat(501)}, {reason: motivo, payment_id: p.payment_id}]) {
     assert.equal((await reabrir(S.finanzas, custody, body)).status, 400, JSON.stringify(body));

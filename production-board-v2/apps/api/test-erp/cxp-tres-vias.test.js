@@ -60,7 +60,7 @@ const pagos = async () => (await uno('SELECT count(*)::int AS n FROM supplier_pa
 before(async () => {
   app = await nuevaApp();
   http = cliente(app);
-  for (const u of ['admin', 'almacen', 'recepcion', 'finanzas', 'direccion']) S[u] = await sesion(u);
+  for (const u of ['admin', 'almacen', 'recepcion', 'finanzas', 'lectura']) S[u] = await sesion(u);
   S.otraCxp = await usuarioCon('Otra persona de cuentas por pagar', ['finanzas.leer', 'finanzas.cxp']);
   C.proveedor = ok(await http.post(S.almacen, '/api/v1/inventario/proveedores', {code: `PRV3V-${sufijo}`, name: `Proveedor tres vías ${sufijo} · EJEMPLO`}), 201).supplier_id;
   sku = (await uno("SELECT id FROM skus WHERE laboratory_id=$1 AND code='SKU-TORNILLO'", [lab])).id;
@@ -96,7 +96,7 @@ test('AUD-14 (b): el excedente lo autoriza otra persona con cuentas por pagar y 
   let r = await autorizar(S.finanzas, id);
   assert.deepEqual([r.status, r.body.code], [409, 'AUTORIZA_OTRA_PERSONA'], JSON.stringify(r.body));
   assert.equal((await autorizar(S.otraCxp, id, ' ')).status, 400, 'sin motivo');
-  assert.equal((await autorizar(S.direccion, id)).status, 403, 'quien solo lee Finanzas no autoriza');
+  assert.equal((await autorizar(S.lectura, id)).status, 403, 'quien solo lee Finanzas no autoriza');
   // La base repite la regla: quien registró la factura no la autoriza aunque se salte el comando.
   const reg = await uno('SELECT created_by,operation_id FROM supplier_invoices WHERE laboratory_id=$1 AND id=$2', [lab, id]);
   await assert.rejects(owner.query('INSERT INTO supplier_invoice_excess_authorizations(laboratory_id,invoice_id,reason,authorized_by,operation_id) VALUES($1,$2,$3,$4,$5)',
@@ -114,7 +114,7 @@ test('AUD-14 (b): el excedente lo autoriza otra persona con cuentas por pagar y 
   // el excedente): Dirección (auditoria.leer y finanzas.leer, sin cuentas por pagar ni costos) la lee y en CxP no los ve.
   const registro = await uno(`SELECT data FROM audit_entries WHERE laboratory_id=$1 AND entity_id=$2 AND action='factura_proveedor_registrada'`, [lab, id]);
   assert.deepEqual([registro.data.requires_authorization, registro.data.tolerance_pct], [true, null]);
-  const vistaDireccion = ok(await http.get(S.direccion, `/api/v1/configuracion/auditoria?entidad_id=${id}`)).items;
+  const vistaDireccion = ok(await http.get(S.lectura, `/api/v1/configuracion/auditoria?entidad_id=${id}`)).items;
   assert.deepEqual(vistaDireccion.map(e => e.action).sort(), ['excedente_factura_autorizado', 'factura_proveedor_registrada']);
   for (const e of vistaDireccion) {
     for (const k of ['order_total', 'received_value', 'invoiced_before', 'excess']) assert.equal(k in e.data, false, `${e.action} no lleva ${k}`);
@@ -142,7 +142,7 @@ test('AUD-14 (b): con recepción, lo que cuadra se paga sin autorización; lo qu
   const segunda = ok(await facturar(oc2, '10.00', {conRecepciones: false}), 201);
   assert.deepEqual([segunda.invoiced_before, segunda.excess], ['3100.00', '10.00']);
   // DEC-5 / AUD-40: quien solo lee Finanzas ve que pide autorización, sin el excedente ni lo pagable (salen de precios de compra).
-  const vista = await factura(S.direccion, f.invoice_id);
+  const vista = await factura(S.lectura, f.invoice_id);
   assert.deepEqual([vista.requiere_autorizacion, vista.excess, vista.pagable, vista.order_total], [true, null, null, null]);
 });
 

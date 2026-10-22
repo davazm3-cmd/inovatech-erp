@@ -8,7 +8,7 @@ const path = '/api/v1/logistica/recolecciones';
 before(async () => {
   app = await nuevaApp({dispatcher: false});
   http = cliente(app);
-  [logistica, direccion, admin] = await Promise.all([sesion('logistica'), sesion('direccion'), sesion('admin')]);
+  [logistica, direccion, admin] = await Promise.all([sesion('logistica'), sesion('lectura'), sesion('admin')]);
 });
 after(async () => {await app?.close(); await owner.end();});
 

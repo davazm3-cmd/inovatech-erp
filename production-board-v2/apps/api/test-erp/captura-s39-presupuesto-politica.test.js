@@ -24,6 +24,9 @@ const setPolicy = async (visibility, designated = null) => {
     budget_user_id: designated, branch_required: false, expected_revision: revision, reason: 'Política S39 SINTÉTICA'});
   assert.equal(r.status, 200, JSON.stringify(r.body));
 };
+// Respuesta 27c (2026-10-22): los importes solo llegan al personal y al dentista de la clínica si su administración enciende la casilla.
+const casilla = async visible => owner.query(`INSERT INTO customer_price_visibility_versions(laboratory_id,customer_id,revision,dentists_see_prices,context_id,actor_id)
+  SELECT $1,$2,COALESCE(MAX(revision),0)+1,$3,$4,$5 FROM customer_price_visibility_versions WHERE laboratory_id=$1 AND customer_id=$2`, [config.labId, customer, visible, ctx.staff, USERS.admin]);
 async function addOrder(c, {tag, customerId, dentistId, labContext}) {
   const order = randomUUID(), work = randomUUID(), line = randomUUID();
   await c.query(`INSERT INTO orders(laboratory_id,id,captured_by,submitted_by,submitted_at,contract_version,customer_id,capture_context_id,submitted_context_id,capture_schema)
@@ -129,6 +132,9 @@ after(async () => {
 test('CA-231: política «todos» — personal y dentista de clínica lo listan y leen con importes; convierte quien puede crear pedidos; luego ya no ven importes (R-20)', async () => {
   await setPolicy('todos');
   const p = await presupuesto('todos');
+  const sinCasilla = await read(staffS, ctx.staff, p.id);
+  assert.equal(sinCasilla.status, 200, JSON.stringify(sinCasilla.body)); assert.equal(sinCasilla.body.commercial_access, false);
+  await casilla(true);
   for (const [session, context] of [[staffS, ctx.staff], [staffS, ctx.dentist], [lab, ctx.admin]]) {
     assert.ok((await listed(session, context, 'todos')).includes(p.id), 'aparece en la lista');
     const detail = await read(session, context, p.id), saved = await read(session, context, p.id, '/cotizacion');
@@ -142,7 +148,8 @@ test('CA-231: política «todos» — personal y dentista de clínica lo listan 
   await owner.query("INSERT INTO order_context_grants(laboratory_id,context_id,permission) VALUES($1,$2,'orders.create')", [config.labId, ctx.dentist]);
   const ok = await convertir(staffS, ctx.staff, p);
   assert.equal(ok.status, 200, JSON.stringify(ok.body)); assert.equal(ok.body.review_status, 'en_revision');
-  // Convertido en pedido: ni el personal ni el dentista de clínica ven importes (R-20).
+  // Convertido en pedido: ni el personal ni el dentista de clínica ven importes (R-20) mientras la administración tenga apagada la casilla (27c).
+  await casilla(false);
   for (const context of [ctx.staff, ctx.dentist]) {
     const detail = await read(staffS, context, p.id), saved = await read(staffS, context, p.id, '/cotizacion');
     assert.equal(detail.status, 200, JSON.stringify(detail.body)); assert.equal(detail.body.commercial_access, false);
@@ -154,6 +161,7 @@ test('CA-231: política «todos» — personal y dentista de clínica lo listan 
 test('CA-231/V-310: política «designada» — los demás no lo ven en su lista y leerlo o convertirlo responde 403 con código de V-003', async () => {
   await setPolicy('designada', USERS.coordinador);
   const p = await presupuesto('designada');
+  await casilla(true);
   for (const context of [ctx.staff, ctx.dentist]) {
     assert.ok(!(await listed(staffS, context, 'designada')).includes(p.id), 'no aparece en su lista');
     for (const suffix of ['', '/cotizacion']) {
@@ -185,7 +193,8 @@ test('CA-231/V-310: política «designada» — los demás no lo ven en su lista
   await owner.query("INSERT INTO order_context_grants(laboratory_id,context_id,permission) VALUES($1,$2,'orders.create')", [config.labId, ctx.designated]);
   const ok = await convertir(designatedS, ctx.designated, p);
   assert.equal(ok.status, 200, JSON.stringify(ok.body));
-  // Convertido, la designada (personal) ya no ve importes (R-20).
+  // Convertido, la designada (personal) ya no ve importes (R-20) con la casilla apagada (27c).
+  await casilla(false);
   const after = await read(designatedS, ctx.designated, p.id);
   assert.equal(after.status, 200, JSON.stringify(after.body)); assert.equal(after.body.commercial_access, false); sinImportes(after.body);
   assert.equal((await read(designatedS, ctx.designated, p.id, '/cotizacion')).status, 403);
