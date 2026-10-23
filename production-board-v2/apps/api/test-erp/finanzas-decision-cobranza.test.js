@@ -26,7 +26,7 @@ before(async () => {
   app = await nuevaApp();
   http = cliente(app);
   runtime = new pg.Pool(config.db);
-  for (const u of ['admin', 'finanzas', 'recepcion', 'coordinador', 'direccion']) S[u] = await sesion(u);
+  for (const u of ['admin', 'finanzas', 'recepcion', 'coordinador', 'lectura']) S[u] = await sesion(u);
 });
 after(async () => {await app.close(); await runtime.end(); await owner.end();});
 
@@ -85,11 +85,11 @@ test('AUD-69: permisos, datos y estado: solo finanzas.cobranza, con motivo, sobr
   const base = {decision: 'se_cobra', reason: 'Prueba AUD-69: se cobra la cuota de cancelación · SINTÉTICO'};
   const rev = async () => (await cuentaDe(o.cliente.id)).revision;
   // Permisos: Dirección (lee Finanzas, sin cobranza) y Recepción reciben 403; nada cambia.
-  assert.equal((await decidir(S.direccion, o.cargo.id, {...base, expected_account_revision: await rev()})).status, 403);
+  assert.equal((await decidir(S.lectura, o.cargo.id, {...base, expected_account_revision: await rev()})).status, 403);
   assert.equal((await decidir(S.recepcion, o.cargo.id, {...base, expected_account_revision: await rev()})).status, 403);
   // El servidor dice quién puede decidir (solo presentación): Finanzas sí, Dirección no.
   assert.equal((await enAging(o.cargo.folio)).puede, true);
-  assert.equal(ok(await http.get(S.direccion, '/api/v1/finanzas/aging')).puede_decidir, false);
+  assert.equal(ok(await http.get(S.lectura, '/api/v1/finanzas/aging')).puede_decidir, false);
   // Datos: motivo obligatorio (sin él, vacío o solo espacios), decisión conocida, sin campos extra.
   for (const body of [{decision: 'se_cobra'}, {...base, reason: ''}, {...base, reason: '   '}, {...base, decision: 'se_devuelve'}, {...base, monto: '1.00'},
     {...base, reason: 'x'.repeat(501)}]) {

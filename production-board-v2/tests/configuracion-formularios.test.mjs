@@ -1,3 +1,4 @@
+import {CAPTURA_EJEMPLOS} from './captura-configuracion-ejemplos.mjs';
 import assert from 'node:assert/strict';
 import { test, before, after } from 'node:test';
 import { existsSync } from 'node:fs';
@@ -18,11 +19,12 @@ import { CATALOGO_AVISOS } from '../apps/api/src/avisos-catalogo.js';
 // queda cubierto por las mismas comprobaciones. Sin base de datos: los payloads son los valores SINTÉTICOS de las semillas.
 const UUID_A = 'b1b1b1b1-0000-4000-8000-000000000001', UUID_B = 'b1b1b1b1-0000-4000-8000-000000000002';
 const EJEMPLOS = {
+  ...CAPTURA_EJEMPLOS,
   'laboratorio.general': { nombre: 'LAB INOVATECH · ensayo sintético', razon_social: null, rfc: null },
   'laboratorio.operacion': { moneda: 'MXN', dia_inicio_semana: 'lunes' },
   'ordenes.folio': { prefijo: 'OT-', relleno: 4 },
   'identidad.marca': { color_primario: '#1a73e8', color_secundario: '#0f4c81', fuente: 'inter' },
-  'accesos.politica': { invitar_usuarios: true, verificacion_automatica: false, expira_sesion_horas: 8 },
+  'accesos.politica': { invitar_usuarios: true, verificacion_automatica: false },
   'clientes.matriz': { activar_matriz: true, matriz_aprueba_ordenes: false },
   'clientes.independientes': { permitir_independientes: true, portal_independientes: false },
   'clientes.estados': {
@@ -117,6 +119,7 @@ const EJEMPLOS = {
       clientes_inactivos: { activa: true, severidad: 'advertencia', rango: '31-60' },
       clientes_nuevos: { activa: true, severidad: 'info' }, ordenes_vencidas: { activa: true, severidad: 'critica' }, materiales_faltantes: { activa: false, severidad: 'advertencia' },
       equipos_falla: { activa: true, severidad: 'critica' }, mantenimiento_vencido: { activa: true, severidad: 'advertencia' }, skus_reorden: { activa: false, severidad: 'advertencia' },
+      material_por_faltar: { activa: false, severidad: 'advertencia' },
     },
     rangos_inactividad: [{ id: '1-30', etiqueta: '1–30 días', min: 1, max: 30 }, { id: '31-60', etiqueta: '31–60 días', min: 31, max: 60 }, { id: '61+', etiqueta: '61+ días', min: 61, max: null }],
     rangos_cartera: [{ id: '1-30', etiqueta: '1–30 días', min: 1, max: 30 }, { id: '31-90', etiqueta: '31–90 días', min: 31, max: 90 }, { id: '91+', etiqueta: '91+ días', min: 91, max: null }],
@@ -345,7 +348,8 @@ test('ajustes sin efecto: todo campo de un ámbito cuya clave no lee ningún có
   };
   const api = await leer('apps/api/src', ['ajustes/', 'semillas/']);
   const web = await leer('apps/web/src', ['configuracion/estructura.js', 'configuracion/Ambitos.jsx']);
-  const usada = (clave) => new RegExp(`\\b${clave}\\b`).test(api) || new RegExp(`\\b${clave}\\b`).test(web);
+  const compartido = await leer('shared', []);
+  const usada = (clave) => new RegExp(`\\b${clave}\\b`).test(api) || new RegExp(`\\b${clave}\\b`).test(web) || new RegExp(`\\b${clave}\\b`).test(compartido);
   const sinMarca = secciones().flatMap((s) => (s.fields || []).map((f) => ({ ...f, scope: s.scope })))
     // `info` solo muestra un dato; `const` es un valor fijo que no se puede cambiar (lo explica su constHint).
     .filter((f) => !['info', 'const'].includes(f.type) && !f.pendiente && !/no lo valida ni lo usa/.test(f.microcopy ?? '') && !usada(f.id))

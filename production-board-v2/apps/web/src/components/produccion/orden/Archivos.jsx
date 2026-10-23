@@ -23,6 +23,7 @@ import { describeError } from '@/lib/api';
 import { useSession } from '@/lib/session';
 import { fmtFechaHora } from '@/lib/calidad';
 import { LoadingState, ErrorState, EmptyState } from '../StateViews';
+import { longitudTexto } from '../../../../../../shared/captura-textos.mjs';
 
 const VISIBILIDAD = { operacional: 'Operacional', interna: 'Interna', comercial: 'Comercial (con economía)' };
 const tamano = (b) => (Number(b) >= 1048576 ? `${(Number(b) / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(Number(b) / 1024))} KB`);
@@ -109,10 +110,12 @@ const Archivos = ({ ordenId, economia, onChanged, cerrada = false }) => {
             <DialogTitle>Retirar {retirar?.file_name}</DialogTitle>
             <DialogDescription>El archivo deja de estar disponible, pero el registro (quién, cuándo y por qué) se conserva.</DialogDescription>
           </DialogHeader>
-          <Input value={motivo} maxLength={500} onChange={(e) => setMotivo(e.target.value)} placeholder="Motivo" />
+          <Input value={motivo} aria-invalid={longitudTexto(motivo)>500} onChange={(e) => setMotivo(e.target.value)} placeholder="Motivo" />
+          <small className={longitudTexto(motivo)>500?'text-red-700':'text-muted-foreground'}>{longitudTexto(motivo)} / 500 caracteres{longitudTexto(motivo)>500?' · Acorte el motivo para guardar.':''}</small>
           <DialogFooter>
             <Button variant="outline" onClick={() => setRetirar(null)}>Cancelar</Button>
-            <Button variant="destructive" disabled={!motivo.trim()} onClick={async () => {
+            <Button variant="destructive" disabled={!motivo.trim() || longitudTexto(motivo)>500} onClick={async () => {
+              if (!motivo.trim() || longitudTexto(motivo)>500) return;
               try {
                 await enviarComando(`/archivos/${retirar.id}/retiro`, { reason: motivo.trim() });
                 toast.success('Archivo retirado');

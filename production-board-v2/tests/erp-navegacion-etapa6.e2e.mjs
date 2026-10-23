@@ -118,7 +118,8 @@ test('H-47 · positivo: un dentista que entra por la raíz llega a su captura de
   await s.page.getByRole('heading', {name: /Órdenes/}).first().waitFor({timeout: 30000});
   await s.page.waitForTimeout(800);
   assert.deepEqual(s.prohibidas.filter(p => p === '/api/v1/avisos'), [], 'no pide los avisos del laboratorio');
-  assert.equal(await s.page.getByText('Usuario del laboratorio').count(), 0);
+  // El rótulo de la barra del tablero, exacto: la ayuda de la Captura (plegada) dice «Todo usuario del laboratorio con acceso…».
+  assert.equal(await s.page.getByText('Usuario del laboratorio', {exact: true}).count(), 0);
   assert.deepEqual(s.errores, []);
   await s.context.close();
 });
@@ -193,14 +194,16 @@ test('H-47 · negativo: una cuenta sin permisos ni contexto de captura se queda 
 
 // ── H-49 ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
-// Un laboratorio sin capacidad, plazos ni inicio de semana, simulado sobre la respuesta real de la estructura (la base no cambia).
+// Un laboratorio sin capacidad, plazos ni inicio de semana, simulado sobre la respuesta real del resumen de Producción, que
+// trae la estructura desde 067d408 (la base no cambia).
 async function sinAjustes(page) {
-  await page.route('**/api/v1/produccion/estructura', async (route) => {
+  await page.route(u => new URL(u).pathname === '/api/v1/produccion/resumen', async (route) => {
     const r = await route.fetch();
     const body = await r.json();
-    body.settings['produccion.capacidad'] = null;
-    body.settings['produccion.plazos'] = null;
-    body.settings['laboratorio.operacion'] = {moneda: 'MXN'};
+    const settings = body.estructura.settings;
+    settings['produccion.capacidad'] = null;
+    settings['produccion.plazos'] = null;
+    settings['laboratorio.operacion'] = {moneda: 'MXN'};
     await route.fulfill({response: r, json: body});
   });
   await page.reload();
@@ -269,7 +272,7 @@ test('H-113 · Órdenes: sin órdenes, el recuadro de datos del laboratorio; con
     const r = await route.fetch();
     const body = await r.json();
     assert.equal(body.hay_ordenes, true, 'la semilla tiene órdenes');
-    await route.fulfill({response: r, json: {...body, items: []}});
+    await route.fulfill({response: r, json: {...body, items: [], total: 0, counts: {all: 0, historial: 0}}});
   });
   await s.page.reload();
   await s.page.getByTestId('ordenes-vacio-sin-recientes').waitFor({timeout: 30000});
@@ -281,7 +284,12 @@ test('H-113 · Órdenes: sin órdenes, el recuadro de datos del laboratorio; con
   await s.page.route('**/api/v1/tablero/ordenes?*', async (route) => {
     const r = await route.fetch();
     const body = await r.json();
-    await route.fulfill({response: r, json: {...body, items: [], hay_ordenes: false}});
+    await route.fulfill({response: r, json: {...body, items: [], total: 0, counts: {all: 0, historial: 0}, hay_ordenes: false}});
+  });
+  // El tablero toma `hay_ordenes` de su resumen; en un laboratorio sin órdenes el servidor también lo da falso ahí.
+  await s.page.route(u => new URL(u).pathname === '/api/v1/tablero/ordenes/resumen', async (route) => {
+    const r = await route.fetch();
+    await route.fulfill({response: r, json: {...(await r.json()), hay_ordenes: false}});
   });
   await s.page.reload();
   await s.page.getByTestId('ordenes-vacio-sin-ordenes').waitFor({timeout: 30000});

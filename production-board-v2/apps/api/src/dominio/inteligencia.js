@@ -1,11 +1,14 @@
 import {fail, labScope, currentSettings, isoText} from '../comun.js';
+import {leerCalendarioPlazos} from './captura-fechas.js';
+import {diasHabilesAtrasoCaptura} from '../../../../shared/captura-fechas.mjs';
 import {visibilidad as visibilidadRentabilidad, costoDirectoPeriodo} from './rentabilidad.js';
 import {movimientosIngreso, netoPorCliente, resumenCanceladas, porDecidir, fueraDelDso, ETIQUETA_POR_DECIDIR, KIND_SE_COBRA, ETIQUETA_SE_COBRA} from './ingreso-neto.js';
 import {metodoCosteo} from './inventarios.js';
+import {trazaSalud} from './salud-trace.js';
 import {auditarInventario} from './consistencia-inventario.js';
 import {KPIS, FUENTES, MODULOS_PENDIENTES, PERIODOS} from './inteligencia-kpis.js';
 import {PERSONAS, bultosEnRuta, equiposAlertas, equiposResumen, equiposBloqueos, equiposLista, inventarioReorden, inventarioValor, inventarioProveedores, inventarioReportes,
-  esAlertaFalla, esAlertaMantenimiento, esReordenAlerta, conteosDestajo, hechosLogistica} from './inteligencia-modulos.js';
+  esAlertaFalla, esAlertaMantenimiento, esReordenAlerta, inventarioPorFaltar, conteosDestajo, hechosLogistica} from './inteligencia-modulos.js';
 
 // Inteligencia de Negocios: capa DERIVADA de solo lectura. Cada cifra sale de una consulta agregada sobre hechos
 // registrados por los módulos fuente (órdenes, producción, calidad, cuentas por cobrar, clientes, inventario y, desde la
@@ -34,15 +37,18 @@ const RESTRINGIDO = {
   costos: 'Costos de inventario: requiere el permiso de costos de Inventarios.',
 };
 export const TOPE_FILAS = 200;
-const AMBITOS_LEIDOS = ['inteligencia.tablero', 'inteligencia.alertas', 'inteligencia.metas', 'laboratorio.operacion', 'produccion.restricciones'];
+const AMBITOS_LEIDOS = ['inteligencia.tablero', 'inteligencia.alertas', 'inteligencia.metas', 'laboratorio.operacion', 'produccion.restricciones', 'ordenes.alertas'];
 const fila = async (c, sql, args) => (await c.query(sql, args)).rows[0];
 const filas = async (c, sql, args) => (await c.query(sql, args)).rows;
 
 // ── Contexto y ventanas ────────────────────────────────────────────────────────────────────────────
 // `leer` (opcional): lector de la API de otros módulos con la sesión de quien consulta (lo arma la ruta HTTP).
 export async function contexto(c, config, auth, leer = null) {
-  const s = {};
-  for (const scope of AMBITOS_LEIDOS) s[scope] = await currentSettings(c, config, scope);
+  const s=Object.fromEntries(AMBITOS_LEIDOS.map(scope=>[scope,null]));
+  const ajustes=await filas(c,`SELECT s.scope,v.revision::text AS revision,v.payload,v.created_at FROM settings_current s
+    JOIN settings_versions v ON (v.laboratory_id,v.scope,v.revision)=(s.laboratory_id,s.scope,s.revision)
+    WHERE s.laboratory_id=$1 AND s.scope=ANY($2::text[])`,[config.labId,AMBITOS_LEIDOS]);
+  for(const {scope,...version} of ajustes)s[scope]=version;
   const b = await fila(c, `SELECT (clock_timestamp() AT TIME ZONE $1)::date::text AS hoy,${isoText('clock_timestamp()')} AS ahora`, [config.laboratoryTimezone]);
   const dia = s['laboratorio.operacion']?.payload?.dia_inicio_semana;
   // Costo directo y margen: misma visibilidad que Finanzas · Rentabilidad (material con inventario.costos y método de
@@ -55,6 +61,8 @@ export async function contexto(c, config, auth, leer = null) {
     personas: PERSONAS.some(p => labScope(auth, p)), inventario: labScope(auth, 'inventario.leer'), leer,
     tablero: s['inteligencia.tablero']?.payload ?? null,
     alertasCfg: s['inteligencia.alertas']?.payload ?? null,
+    // Umbral de «Por aceptar» de Órdenes (sin valor de fábrica): la misma cifra que marca la pantalla de Órdenes.
+    diasPorAceptar: s['ordenes.alertas']?.payload?.dias_por_aceptar ?? null,
     metas: s['inteligencia.metas']?.payload?.metas ?? {},
     metasRevision: s['inteligencia.metas']?.revision ?? '0',
     metaOtd: s['produccion.restricciones']?.payload?.meta_otd ?? null,
@@ -193,8 +201,10 @@ const DIA_SQL = `WITH b AS (SELECT clock_timestamp() AS ahora,(clock_timestamp()
     (b.hoy-1)::timestamp AT TIME ZONE $2 AS ini_ayer,b.hoy FROM b)`;
 export async function kpisHoy(c, ctx) {
   const t = await fila(c, `${DIA_SQL} SELECT
-    (SELECT count(*) FROM orders o WHERE o.laboratory_id=$1 AND o.submitted_at>=v.ini_hoy AND o.submitted_at<=v.ahora)::text AS ing,
-    (SELECT count(*) FROM orders o WHERE o.laboratory_id=$1 AND o.submitted_at>=v.ini_ayer AND o.submitted_at<=v.ayer_ahora)::text AS ing_p,
+    (SELECT count(*) FROM orders o JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(o.laboratory_id,o.id)
+      WHERE o.laboratory_id=$1 AND oa.cancelled_at IS NULL AND o.submitted_at>=v.ini_hoy AND o.submitted_at<=v.ahora)::text AS ing,
+    (SELECT count(*) FROM orders o JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(o.laboratory_id,o.id)
+      WHERE o.laboratory_id=$1 AND oa.cancelled_at IS NULL AND o.submitted_at>=v.ini_ayer AND o.submitted_at<=v.ayer_ahora)::text AS ing_p,
     (SELECT count(*) FROM order_admin oa WHERE oa.laboratory_id=$1 AND oa.delivered_at>=v.ini_hoy AND oa.delivered_at<=v.ahora)::text AS ent,
     (SELECT count(*) FROM order_admin oa WHERE oa.laboratory_id=$1 AND oa.delivered_at>=v.ini_ayer AND oa.delivered_at<=v.ayer_ahora)::text AS ent_p,
     (SELECT count(DISTINCT pu.order_id) FROM production_units pu WHERE pu.laboratory_id=$1 AND pu.delivered_at IS NULL AND pu.cancelled_at IS NULL)::text AS prod,
@@ -223,7 +233,8 @@ export async function kpisHoy(c, ctx) {
 // Agenda del día: pendientes con fecha de hoy derivados de los hechos (no hay horarios inventados).
 export async function agendaHoy(c, ctx) {
   const x = await fila(c, `SELECT
-    (SELECT count(*) FROM order_admin WHERE laboratory_id=$1 AND review_status<>'revisada_conforme' AND cancelled_at IS NULL)::int AS por_revisar,
+    (SELECT count(*) FROM order_admin oa JOIN orders o ON (o.laboratory_id,o.id)=(oa.laboratory_id,oa.order_id)
+      WHERE oa.laboratory_id=$1 AND o.submitted_at IS NOT NULL AND oa.review_status<>'revisada_conforme' AND oa.cancelled_at IS NULL)::int AS por_revisar,
     (SELECT count(*) FROM order_admin WHERE laboratory_id=$1 AND review_status='revisada_conforme' AND delivered_at IS NULL AND cancelled_at IS NULL
       AND committed_due_date=$2::date)::int AS compromisos_hoy,
     (SELECT count(*) FROM production_units pu JOIN stations s ON (s.laboratory_id,s.id)=(pu.laboratory_id,pu.station_id)
@@ -291,7 +302,8 @@ export function notaCanceladas(k) {
     .filter(Boolean).join(' ');
 }
 export const ULTIMAS_SQL = `SELECT o.customer_id,max(o.submitted_at) AS ultima,min(o.submitted_at) AS primera,count(*) AS total
-  FROM orders o WHERE o.laboratory_id=$1 AND o.customer_id IS NOT NULL GROUP BY o.customer_id`;
+  FROM orders o JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(o.laboratory_id,o.id)
+  WHERE o.laboratory_id=$1 AND o.customer_id IS NOT NULL AND o.submitted_at IS NOT NULL AND oa.cancelled_at IS NULL GROUP BY o.customer_id`;
 const enRango = (dias, rg) => dias >= rg.min && (rg.max === null || dias <= rg.max);
 const rangoDe = (lista, dias) => lista.find(rg => enRango(dias, rg)) ?? null;
 // Alertas que aún dependen de un módulo sin conectar (ninguna desde la fase 2; se conserva la clave en la respuesta).
@@ -302,7 +314,15 @@ export const REGLAS_FASE2 = {
   equipos_falla: 'Equipos con falla abierta o bloqueados',
   mantenimiento_vencido: 'Mantenimiento de equipos vencido',
   skus_reorden: 'SKU bajo punto de reorden',
+  material_por_faltar: 'Material por faltar para órdenes sin aprobar',
+  ordenes_por_vencer: 'Órdenes por vencer',
+  ordenes_revision_vieja: 'Pedidos en revisión sin aceptar',
 };
+// Hechos de la bandeja «Necesita atención» que nacen en Órdenes (mismos filtros en el conteo y en el detalle).
+const POR_VENCER_SQL = `oa.laboratory_id=$1 AND oa.review_status='revisada_conforme' AND oa.delivered_at IS NULL AND oa.cancelled_at IS NULL
+  AND oa.committed_due_date BETWEEN $2::date AND $2::date+$3::int`;
+const REVISION_VIEJA_SQL = `oa.laboratory_id=$1 AND oa.review_status='en_revision' AND oa.cancelled_at IS NULL AND o.submitted_at IS NOT NULL
+  AND $2::date-(o.submitted_at AT TIME ZONE $3)::date>=$4::int`;
 const distintos = (lista, campo) => new Set(lista.map(x => x[campo])).size;
 export async function alertas(c, ctx) {
   const cfg = ctx.alertasCfg;
@@ -344,10 +364,32 @@ export async function alertas(c, ctx) {
   }
   const vencidas = reglas.ordenes_vencidas;
   if (vencidas.activa) {
-    const x = await fila(c, `SELECT count(*)::int AS n FROM order_admin WHERE laboratory_id=$1 AND review_status='revisada_conforme' AND delivered_at IS NULL
-      AND cancelled_at IS NULL AND committed_due_date<$2::date`, [ctx.lab, ctx.hoy]);
+    // Respuesta 18 del cuestionario (David 2026-10-22): con calendario laboral el vencimiento se cuenta en días hábiles
+    // (al menos un día hábil después de la fecha compromiso); sin calendario se conserva «anterior a hoy».
+    const calendario = await leerCalendarioPlazos(c, {labId: ctx.lab}, ctx.hoy);
+    const x = {n: (await vencidasHabiles(c, ctx, calendario)).length};
     if (x.n > 0) items.push({id: 'ordenes_vencidas', tipo: 'ordenes_vencidas', severidad: vencidas.severidad, modulo: 'Órdenes', accion: 'Ver órdenes',
-      titulo: `${x.n} orden(es) con fecha compromiso vencida sin entregar`, conteo: x.n, detalle: 'Fecha compromiso confirmada al aprobar, anterior a hoy.'});
+      titulo: `${x.n} orden(es) con fecha compromiso vencida sin entregar`, conteo: x.n,
+      detalle: calendario ? 'Fecha compromiso confirmada al aprobar, con al menos un día hábil de atraso.' : 'Fecha compromiso confirmada al aprobar, anterior a hoy.'});
+  }
+  const porVencer = reglas.ordenes_por_vencer;
+  if (porVencer?.activa) {
+    const x = await fila(c, `SELECT count(*)::int AS n FROM order_admin oa WHERE ${POR_VENCER_SQL}`, [ctx.lab, ctx.hoy, porVencer.dias]);
+    if (x.n > 0) items.push({id: 'ordenes_por_vencer', tipo: 'ordenes_por_vencer', severidad: porVencer.severidad, modulo: 'Órdenes', accion: 'Ver órdenes',
+      titulo: `${x.n} orden(es) con fecha compromiso ${porVencer.dias ? `en los próximos ${porVencer.dias} día(s)` : 'hoy'} sin entregar`, conteo: x.n,
+      detalle: `Fecha compromiso entre hoy y ${porVencer.dias} día(s) naturales · umbral configurado en Inteligencia.`});
+  }
+  const revisionVieja = reglas.ordenes_revision_vieja;
+  if (revisionVieja?.activa) {
+    if (ctx.diasPorAceptar == null) noDisponibles.push({id: 'ordenes_revision_vieja', titulo: REGLAS_FASE2.ordenes_revision_vieja, estado: 'configuracion_pendiente',
+      detalle: 'Órdenes no tiene configurados los días en «Por aceptar» antes de avisar (ordenes.alertas).'});
+    else {
+      const x = await fila(c, `SELECT count(*)::int AS n FROM order_admin oa JOIN orders o ON (o.laboratory_id,o.id)=(oa.laboratory_id,oa.order_id) WHERE ${REVISION_VIEJA_SQL}`,
+        [ctx.lab, ctx.hoy, ctx.tz, ctx.diasPorAceptar]);
+      if (x.n > 0) items.push({id: 'ordenes_revision_vieja', tipo: 'ordenes_revision_vieja', severidad: revisionVieja.severidad, modulo: 'Órdenes', accion: 'Ver por aceptar',
+        titulo: `${x.n} pedido(s) en revisión con ${ctx.diasPorAceptar} día(s) o más sin aceptar`, conteo: x.n,
+        detalle: `Días naturales desde el envío · umbral de Órdenes (Configuración → Captura de órdenes): ${ctx.diasPorAceptar} día(s).`});
+    }
   }
   const faltantes = reglas.materiales_faltantes;
   if (faltantes.activa) {
@@ -393,12 +435,28 @@ export async function alertas(c, ctx) {
       }
     }
   }
+  // Inventarios: la necesidad (órdenes enviadas sin aprobar + faltantes) rebasa lo libre más lo pedido.
+  if (reglas.material_por_faltar?.activa) {
+    const pf = await inventarioPorFaltar(ctx);
+    if (pf.estado !== 'ok') noDisponibles.push({id: 'material_por_faltar', titulo: REGLAS_FASE2.material_por_faltar, estado: pf.estado, detalle: pf.detalle});
+    else if (pf.datos.items.length) {
+      const folios = new Set(pf.datos.items.flatMap(x => x.folios));
+      items.push({id: 'material_por_faltar', tipo: 'material_por_faltar', severidad: reglas.material_por_faltar.severidad, modulo: 'Inventarios', accion: 'Ver material por faltar',
+        titulo: `${distintos(pf.datos.items, 'sku_id')} material(es) no alcanzan para ${folios.size} orden(es)`, conteo: pf.datos.items.length,
+        detalle: 'Necesidad (órdenes enviadas sin aprobar + faltantes) mayor que lo libre más lo pedido en OC abiertas (cálculo de Inventarios).'});
+    }
+  }
   items.sort((a, b) => SEVERIDAD_ORDEN[a.severidad] - SEVERIDAD_ORDEN[b.severidad]);
   return {configurada: true, items, pendientes: ALERTAS_PENDIENTES, sin_configurar: sinConfigurar, no_disponibles: noDisponibles};
 }
 
+async function vencidasHabiles(c, ctx, calendario) {
+  const rows = await filas(c, `SELECT committed_due_date::text AS compromiso FROM order_admin WHERE laboratory_id=$1 AND review_status='revisada_conforme'
+    AND delivered_at IS NULL AND cancelled_at IS NULL AND committed_due_date<$2::date`, [ctx.lab, ctx.hoy]);
+  return calendario ? rows.filter(r => diasHabilesAtrasoCaptura({vencimiento: r.compromiso, hoy: ctx.hoy, calendar: calendario}) > 0) : rows;
+}
 export const TIPOS_ALERTA = ['cartera_vencida', 'clientes_inactivos', 'clientes_nuevos', 'ordenes_vencidas', 'materiales_faltantes', 'equipos_falla',
-  'mantenimiento_vencido', 'skus_reorden'];
+  'mantenimiento_vencido', 'skus_reorden', 'material_por_faltar', 'ordenes_por_vencer', 'ordenes_revision_vieja'];
 // Lectura de un módulo para el detalle de una alerta: sin acceso o sin configuración se responde como el módulo dueño.
 function exigirLectura(res, modulo) {
   if (res.estado === 'restringido') fail(403, 'NO_AUTORIZADO', `requiere permiso de lectura de ${modulo}`);
@@ -436,8 +494,10 @@ export async function detalleAlerta(c, ctx, tipo, rangoId) {
       SELECT cu.id,cu.display_name AS cliente,cu.kind AS tipo_cliente,cp.status AS estado,seg.name AS segmento,
       ${isoText('u.ultima')} AS ultima_orden_at,($2::date-(u.ultima AT TIME ZONE $3)::date) AS dias,u.total::int AS ordenes_total,
       (SELECT oa.folio FROM orders o JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(o.laboratory_id,o.id) WHERE o.laboratory_id=$1 AND o.customer_id=u.customer_id
+        AND o.submitted_at IS NOT NULL AND oa.cancelled_at IS NULL
         ORDER BY o.submitted_at DESC LIMIT 1) AS ultima_orden,
-      CASE WHEN $4::int IS NULL THEN NULL ELSE (SELECT count(*) FROM orders o WHERE o.laboratory_id=$1 AND o.customer_id=u.customer_id
+      CASE WHEN $4::int IS NULL THEN NULL ELSE (SELECT count(*) FROM orders o JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(o.laboratory_id,o.id)
+        WHERE o.laboratory_id=$1 AND o.customer_id=u.customer_id AND oa.cancelled_at IS NULL
         AND o.submitted_at>=(($2::date-($4::int-1))::timestamp AT TIME ZONE $3))::int END AS ordenes_ventana,
       CASE WHEN $5::boolean THEN coalesce(hist.s,0)::numeric(14,2)::text END AS historico
       FROM u JOIN customers cu ON (cu.laboratory_id,cu.id)=($1,u.customer_id) LEFT JOIN customer_profiles cp ON (cp.laboratory_id,cp.customer_id)=(cu.laboratory_id,cu.id)
@@ -452,6 +512,7 @@ export async function detalleAlerta(c, ctx, tipo, rangoId) {
   if (tipo === 'clientes_nuevos') {
     const rows = await filas(c, `WITH u AS (${ULTIMAS_SQL}), p AS (SELECT DISTINCT ON (o.customer_id) o.customer_id,o.id AS order_id,oa.folio,o.submitted_at,oa.amount
         FROM orders o JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(o.laboratory_id,o.id) WHERE o.laboratory_id=$1 AND o.customer_id IS NOT NULL
+          AND o.submitted_at IS NOT NULL AND oa.cancelled_at IS NULL
         ORDER BY o.customer_id,o.submitted_at,o.id)
       SELECT cu.display_name AS cliente,cu.kind AS tipo_cliente,${isoText('cu.created_at')} AS alta,p.folio AS primera_orden,${isoText('p.submitted_at')} AS primera_orden_at,
         (SELECT string_agg(DISTINCT ci.category,', ') FROM works w JOIN work_versions wv ON (wv.laboratory_id,wv.work_id,wv.work_revision)=(w.laboratory_id,w.id,w.work_revision)
@@ -468,8 +529,30 @@ export async function detalleAlerta(c, ctx, tipo, rangoId) {
         WHERE pu.laboratory_id=oa.laboratory_id AND pu.order_id=oa.order_id AND pu.status IN ('en_flujo','lista')) AS estaciones
       FROM order_admin oa JOIN orders o ON (o.laboratory_id,o.id)=(oa.laboratory_id,oa.order_id) LEFT JOIN customers cu ON (cu.laboratory_id,cu.id)=(o.laboratory_id,o.customer_id)
       WHERE oa.laboratory_id=$1 AND oa.review_status='revisada_conforme' AND oa.delivered_at IS NULL AND oa.cancelled_at IS NULL AND oa.committed_due_date<$2::date
-      ORDER BY oa.committed_due_date,oa.folio LIMIT ${TOPE_FILAS}`, [ctx.lab, ctx.hoy]);
-    return {tipo, items: rows};
+      ORDER BY oa.committed_due_date,oa.folio`, [ctx.lab, ctx.hoy]);
+    // Respuesta 18 (David 2026-10-22): atraso en días hábiles del calendario del laboratorio; sin calendario, naturales.
+    const calendario = await leerCalendarioPlazos(c, {labId: ctx.lab}, ctx.hoy);
+    const items = calendario ? rows.map(r => ({...r, dias_atraso: diasHabilesAtrasoCaptura({vencimiento: r.compromiso, hoy: ctx.hoy, calendar: calendario})})).filter(r => r.dias_atraso > 0) : rows;
+    return {tipo, items: items.slice(0, TOPE_FILAS), atraso_habiles: Boolean(calendario)};
+  }
+  if (tipo === 'ordenes_por_vencer') {
+    const regla = cfg?.reglas?.ordenes_por_vencer;
+    if (!regla) fail(409, 'CONFIGURACION_PENDIENTE', 'la regla «Órdenes por vencer» no está configurada en inteligencia.alertas');
+    const rows = await filas(c, `SELECT oa.folio,cu.display_name AS cliente,oa.priority AS prioridad,oa.committed_due_date::text AS compromiso,(oa.committed_due_date-$2::date) AS dias_restantes,
+      (SELECT count(*) FROM production_units pu WHERE pu.laboratory_id=oa.laboratory_id AND pu.order_id=oa.order_id AND pu.status IN ('en_flujo','lista'))::int AS up_pendientes,
+      (SELECT string_agg(DISTINCT s.label,', ') FROM production_units pu JOIN stations s ON (s.laboratory_id,s.id)=(pu.laboratory_id,pu.station_id)
+        WHERE pu.laboratory_id=oa.laboratory_id AND pu.order_id=oa.order_id AND pu.status IN ('en_flujo','lista')) AS estaciones
+      FROM order_admin oa JOIN orders o ON (o.laboratory_id,o.id)=(oa.laboratory_id,oa.order_id) LEFT JOIN customers cu ON (cu.laboratory_id,cu.id)=(o.laboratory_id,o.customer_id)
+      WHERE ${POR_VENCER_SQL} ORDER BY oa.committed_due_date,oa.folio LIMIT ${TOPE_FILAS}`, [ctx.lab, ctx.hoy, regla.dias]);
+    return {tipo, items: rows, dias: regla.dias};
+  }
+  if (tipo === 'ordenes_revision_vieja') {
+    if (ctx.diasPorAceptar == null) fail(409, 'CONFIGURACION_PENDIENTE', 'Órdenes no tiene configurados los días en «Por aceptar» antes de avisar (ordenes.alertas)');
+    const rows = await filas(c, `SELECT oa.folio,cu.display_name AS cliente,oa.priority AS prioridad,${isoText('o.submitted_at')} AS enviada,
+      ($2::date-(o.submitted_at AT TIME ZONE $3)::date) AS dias_en_revision
+      FROM order_admin oa JOIN orders o ON (o.laboratory_id,o.id)=(oa.laboratory_id,oa.order_id) LEFT JOIN customers cu ON (cu.laboratory_id,cu.id)=(o.laboratory_id,o.customer_id)
+      WHERE ${REVISION_VIEJA_SQL} ORDER BY o.submitted_at,oa.folio LIMIT ${TOPE_FILAS}`, [ctx.lab, ctx.hoy, ctx.tz, ctx.diasPorAceptar]);
+    return {tipo, items: rows, dias: ctx.diasPorAceptar};
   }
   if (tipo === 'materiales_faltantes') {
     const rows = await filas(c, `SELECT oa.folio,sk.code AS sku,sk.display_name AS material,(sr.quantity-sr.fulfilled)::text AS pendiente,sr.unit AS unidad,wh.display_name AS almacen
@@ -491,6 +574,12 @@ export async function detalleAlerta(c, ctx, tipo, rangoId) {
       minimo: x.min, maximo: x.max, pedido: x.on_order, sugerido: x.suggestion, unidad: x.unit, cobertura_dias: x.coverage_days, proveedor: x.default_supplier ?? null})),
     nota: 'Estado de reorden calculado por Inventarios; las solicitudes y compras se gestionan en ese módulo.'};
   }
+  if (tipo === 'material_por_faltar') {
+    const datos = exigirLectura(await inventarioPorFaltar(ctx), 'Inventarios');
+    return {tipo, items: datos.items.map(x => ({sku: x.sku_code, material: x.sku_name, almacen: x.warehouse_name, necesidad: x.need, disponible: x.available,
+      falta: x.missing, unidad: x.unit, folios: x.folios})),
+    nota: 'Proyección sin fechas calculada por Inventarios: necesidad = órdenes enviadas sin aprobar (con pedidos de Captura en revisión) + faltantes; disponible = libre + OC abiertas.'};
+  }
   fail(400, 'DATOS_INVALIDOS', 'tipo de alerta desconocido');
 }
 
@@ -498,7 +587,8 @@ export async function detalleAlerta(c, ctx, tipo, rangoId) {
 export const PRIMERA_CALIDAD_SQL = `(SELECT e.unit_id,min(e.at) AS t FROM production_unit_events e JOIN stations s ON (s.laboratory_id,s.id)=(e.laboratory_id,e.to_station_id)
   WHERE e.laboratory_id=$1 AND e.type='entrada' AND s.kind='calidad' GROUP BY e.unit_id) f`;
 export async function kpisProduccion(c, ctx, w) {
-  const rec = await dosVentanas(c, ctx, w, {desde: 'orders o', col: 'o.submitted_at', donde: 'o.laboratory_id=$1'});
+  const rec = await dosVentanas(c, ctx, w, {desde: 'orders o JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(o.laboratory_id,o.id)',
+    col: 'o.submitted_at', donde: 'o.laboratory_id=$1 AND oa.cancelled_at IS NULL'});
   const prod = await dosVentanas(c, ctx, w, {desde: PRIMERA_CALIDAD_SQL, col: 'f.t'});
   const lib = await dosVentanas(c, ctx, w, {desde: 'quality_inspections qi', col: 'qi.at', agg: 'count(DISTINCT qi.unit_id) %F', donde: "qi.laboratory_id=$1 AND qi.outcome='aprobada'"});
   const ent = await dosVentanas(c, ctx, w, {desde: 'order_admin oa', col: 'oa.delivered_at', donde: 'oa.laboratory_id=$1'});
@@ -792,14 +882,19 @@ export async function kpisClientes(c, ctx, w) {
       SELECT count(DISTINCT o.customer_id) FILTER (WHERE o.submitted_at>=v.ini AND o.submitted_at<v.fin)::text AS v,
         count(DISTINCT o.customer_id) FILTER (WHERE o.submitted_at>=v.pini AND o.submitted_at<v.pfin)::text AS p,
         (SELECT count(*) FROM customers cu WHERE cu.laboratory_id=$1)::int AS total
-      FROM v,orders o WHERE o.laboratory_id=$1 AND o.customer_id IS NOT NULL AND o.submitted_at>=v.pini`, [ctx.lab, ctx.tz, dias]);
+      FROM v,orders o JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(o.laboratory_id,o.id)
+      WHERE o.laboratory_id=$1 AND o.customer_id IS NOT NULL AND oa.cancelled_at IS NULL AND o.submitted_at>=v.pini`, [ctx.lab, ctx.tz, dias]);
     out.push(r('clientes.activos', a.v, a.p, {periodo: `Últimos ${dias} días`, comparador: `vs. ${dias} días previos`, cobertura: `De ${a.total} clientes registrados`}));
   }
-  const n = await dosVentanas(c, ctx, w, {desde: `(SELECT o.customer_id,min(o.submitted_at) AS t FROM orders o WHERE o.laboratory_id=$1 AND o.customer_id IS NOT NULL GROUP BY o.customer_id) f`, col: 'f.t'});
+  const n = await dosVentanas(c, ctx, w, {desde: `(SELECT o.customer_id,min(o.submitted_at) AS t FROM orders o
+    JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(o.laboratory_id,o.id)
+    WHERE o.laboratory_id=$1 AND o.customer_id IS NOT NULL AND o.submitted_at IS NOT NULL AND oa.cancelled_at IS NULL GROUP BY o.customer_id) f`, col: 'f.t'});
   out.push(r('clientes.nuevos', n.v, n.p, {cobertura: 'Primera orden registrada del cliente responsable'}));
   const ret = await fila(c, `WITH cw AS (SELECT DISTINCT o.customer_id,CASE WHEN o.submitted_at>=$2::timestamptz AND o.submitted_at<$3::timestamptz THEN 0
       WHEN o.submitted_at>=$4::timestamptz AND o.submitted_at<$5::timestamptz THEN 1 WHEN o.submitted_at>=$6::timestamptz AND o.submitted_at<$7::timestamptz THEN 2 END AS w
-    FROM orders o WHERE o.laboratory_id=$1 AND o.customer_id IS NOT NULL AND o.submitted_at>=$6::timestamptz AND o.submitted_at<$3::timestamptz)
+    FROM orders o JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(o.laboratory_id,o.id)
+    WHERE o.laboratory_id=$1 AND o.customer_id IS NOT NULL AND oa.cancelled_at IS NULL
+      AND o.submitted_at>=$6::timestamptz AND o.submitted_at<$3::timestamptz)
     SELECT n1,r0,n2,r1,CASE WHEN n1>0 THEN round(100.0*r0/n1,1)::text END AS v,CASE WHEN n2>0 THEN round(100.0*r1/n2,1)::text END AS p FROM (SELECT
       (SELECT count(*) FROM cw WHERE w=1)::int AS n1,(SELECT count(*) FROM cw a WHERE a.w=1 AND EXISTS(SELECT 1 FROM cw b WHERE b.w=0 AND b.customer_id=a.customer_id))::int AS r0,
       (SELECT count(*) FROM cw WHERE w=2)::int AS n2,(SELECT count(*) FROM cw a WHERE a.w=2 AND EXISTS(SELECT 1 FROM cw b WHERE b.w=1 AND b.customer_id=a.customer_id))::int AS r1) t`,
@@ -822,7 +917,8 @@ export async function kpisClientes(c, ctx, w) {
 }
 export async function topClientes(c, ctx, w) {
   return filas(c, `WITH oc AS (SELECT o.customer_id,count(*) FILTER (WHERE o.submitted_at>=$2::timestamptz AND o.submitted_at<$3::timestamptz)::int AS ot_periodo,
-      count(*)::int AS ot_total,max(o.submitted_at) AS ultima FROM orders o WHERE o.laboratory_id=$1 AND o.customer_id IS NOT NULL GROUP BY o.customer_id),
+      count(*)::int AS ot_total,max(o.submitted_at) AS ultima FROM orders o JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(o.laboratory_id,o.id)
+      WHERE o.laboratory_id=$1 AND o.customer_id IS NOT NULL AND o.submitted_at IS NOT NULL AND oa.cancelled_at IS NULL GROUP BY o.customer_id),
     ch AS (SELECT customer_id,sum(importe) AS cargado FROM (${ingresoEn('$4', '$5', '$7')}) m WHERE $6::boolean GROUP BY customer_id),
     ve AS (SELECT s.customer_id,sum(s.saldo) AS vencido FROM (${SALDOS_SQL}) s WHERE $6::boolean AND s.saldo>0 AND s.due_date<$5::date AND NOT s.por_decidir
       GROUP BY s.customer_id)
@@ -1009,11 +1105,11 @@ export async function existenciasPorAlmacen(c, ctx) {
 }
 
 // ── Logística (fase 1: entregas registradas y cumplimiento de la fecha compromiso) ───────────────
-const A_TIEMPO_SQL = `SELECT %S count(*) FILTER (WHERE pu.delivered_at>=$2::timestamptz AND pu.delivered_at<$3::timestamptz AND oa.committed_due_date IS NOT NULL)::int AS n,
-  count(*) FILTER (WHERE pu.delivered_at>=$2::timestamptz AND pu.delivered_at<$3::timestamptz AND (pu.delivered_at AT TIME ZONE $6)::date<=oa.committed_due_date)::int AS ok,
-  count(*) FILTER (WHERE pu.delivered_at>=$4::timestamptz AND pu.delivered_at<$5::timestamptz AND oa.committed_due_date IS NOT NULL)::int AS pn,
-  count(*) FILTER (WHERE pu.delivered_at>=$4::timestamptz AND pu.delivered_at<$5::timestamptz AND (pu.delivered_at AT TIME ZONE $6)::date<=oa.committed_due_date)::int AS pok
-  FROM production_units pu JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(pu.laboratory_id,pu.order_id) LEFT JOIN sites si ON (si.laboratory_id,si.id)=(oa.laboratory_id,oa.site_id)
+const A_TIEMPO_SQL = `SELECT %S count(*) FILTER (WHERE pu.delivered_at>=$2::timestamptz AND pu.delivered_at<$3::timestamptz AND (CASE WHEN o.capture_schema='captura-v1' THEN wa.committed_due_date ELSE oa.committed_due_date END) IS NOT NULL)::int AS n,
+  count(*) FILTER (WHERE pu.delivered_at>=$2::timestamptz AND pu.delivered_at<$3::timestamptz AND (pu.delivered_at AT TIME ZONE $6)::date<=(CASE WHEN o.capture_schema='captura-v1' THEN wa.committed_due_date ELSE oa.committed_due_date END))::int AS ok,
+  count(*) FILTER (WHERE pu.delivered_at>=$4::timestamptz AND pu.delivered_at<$5::timestamptz AND (CASE WHEN o.capture_schema='captura-v1' THEN wa.committed_due_date ELSE oa.committed_due_date END) IS NOT NULL)::int AS pn,
+  count(*) FILTER (WHERE pu.delivered_at>=$4::timestamptz AND pu.delivered_at<$5::timestamptz AND (pu.delivered_at AT TIME ZONE $6)::date<=(CASE WHEN o.capture_schema='captura-v1' THEN wa.committed_due_date ELSE oa.committed_due_date END))::int AS pok
+  FROM production_units pu JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(pu.laboratory_id,pu.order_id) JOIN orders o ON (o.laboratory_id,o.id)=(pu.laboratory_id,pu.order_id) LEFT JOIN work_admin wa ON (wa.laboratory_id,wa.work_id)=(pu.laboratory_id,pu.work_id) LEFT JOIN sites si ON (si.laboratory_id,si.id)=(oa.laboratory_id,oa.site_id)
   WHERE pu.laboratory_id=$1 AND pu.delivered_at>=$4::timestamptz AND pu.delivered_at<$3::timestamptz`;
 export async function kpisLogistica(c, ctx, w) {
   const ent = await dosVentanas(c, ctx, w, {desde: 'order_deliveries d', col: 'd.delivered_at', donde: 'd.laboratory_id=$1'});
@@ -1070,28 +1166,26 @@ export async function entregasPorSede(c, ctx, w) {
 // Coberturas medidas (numerador / denominador) por fuente: qué tan completos están los registros que usan los KPI.
 const COBERTURAS = [
   {id: 'ordenes_sede', fuente: 'ordenes', titulo: 'Órdenes aprobadas con sede asignada', afecta: 'Ingreso y entregas por sede',
-    sql: `SELECT count(*) FILTER (WHERE site_id IS NOT NULL)::int AS num,count(*)::int AS den FROM order_admin WHERE laboratory_id=$1 AND review_status='revisada_conforme'`},
+    sql: `SELECT count(*) FILTER (WHERE site_id IS NOT NULL)::int AS num,count(*)::int AS den FROM order_admin
+      WHERE laboratory_id=$1 AND review_status='revisada_conforme' AND cancelled_at IS NULL`},
   {id: 'pasos_tecnico', fuente: 'produccion', titulo: 'Salidas de estación con técnico registrado', afecta: 'Productividad por persona (Destajo)',
-    sql: `SELECT count(*) FILTER (WHERE technician_staff_id IS NOT NULL)::int AS num,count(*)::int AS den FROM production_unit_events WHERE laboratory_id=$1 AND type='salida'`},
-  // Una salida tiene inicio si el último «inicio» anterior de su UP es posterior a su última «entrada» anterior: un solo recorrido
-  // de los eventos por UP en orden (H-09), en lugar de dos búsquedas por cada salida.
+    salidas: 'tecnico'},
   {id: 'pasos_inicio', fuente: 'produccion', titulo: 'Salidas de estación con inicio registrado', afecta: 'Tiempo trabajado vs. espera',
-    sql: `SELECT count(*) FILTER (WHERE x.type='salida' AND x.ult_inicio>coalesce(x.ult_entrada,0))::int AS num,count(*) FILTER (WHERE x.type='salida')::int AS den
-      FROM (SELECT e.type,max(e.seq) FILTER (WHERE e.type='inicio') OVER w AS ult_inicio,max(e.seq) FILTER (WHERE e.type='entrada') OVER w AS ult_entrada
-        FROM production_unit_events e WHERE e.laboratory_id=$1 AND e.type IN ('salida','inicio','entrada')
-        WINDOW w AS (PARTITION BY e.unit_id ORDER BY e.seq ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING)) x`},
+    salidas: 'inicio'},
   {id: 'calidad_liberacion', fuente: 'calidad', titulo: 'UP liberadas o entregadas con inspección aprobada registrada', afecta: 'Rendimiento a primera pasada',
-    sql: `SELECT count(*) FILTER (WHERE EXISTS(SELECT 1 FROM quality_inspections qi WHERE qi.laboratory_id=pu.laboratory_id AND qi.unit_id=pu.id AND qi.outcome='aprobada'))::int AS num,
-      count(*)::int AS den FROM production_units pu WHERE pu.laboratory_id=$1 AND (pu.status IN ('lista','entregada'))`},
+    sql: `SELECT count(*) FILTER (WHERE qi.unit_id IS NOT NULL)::int AS num,count(*)::int AS den
+      FROM production_units pu LEFT JOIN (SELECT DISTINCT laboratory_id,unit_id FROM quality_inspections
+        WHERE laboratory_id=$1 AND outcome='aprobada') qi ON (qi.laboratory_id,qi.unit_id)=(pu.laboratory_id,pu.id)
+      WHERE pu.laboratory_id=$1 AND pu.status IN ('lista','entregada')`},
   {id: 'finanzas_cargo', fuente: 'finanzas', titulo: 'Órdenes aprobadas con importe que tienen cargo', afecta: 'Ingreso cargado y cartera',
     sql: `SELECT count(*) FILTER (WHERE EXISTS(SELECT 1 FROM charges ch WHERE ch.laboratory_id=oa.laboratory_id AND ch.order_id=oa.order_id AND ch.kind='orden'))::int AS num,
-      count(*)::int AS den FROM order_admin oa WHERE oa.laboratory_id=$1 AND oa.review_status='revisada_conforme' AND oa.amount>0`},
+      count(*)::int AS den FROM order_admin oa WHERE oa.laboratory_id=$1 AND oa.review_status='revisada_conforme' AND oa.amount>0
+      AND oa.cancelled_at IS NULL`},
   {id: 'entregas_evidencia', fuente: 'ordenes', titulo: 'Entregas con evidencia registrada', afecta: 'Confirmación de entrega',
     sql: `SELECT count(*) FILTER (WHERE evidence IS NOT NULL)::int AS num,count(*)::int AS den FROM order_deliveries WHERE laboratory_id=$1`},
   // Fase 2
   {id: 'destajo_participacion', fuente: 'destajo', titulo: 'Salidas de estación con participación en Destajo', afecta: 'Productividad por persona',
-    sql: `SELECT count(*) FILTER (WHERE EXISTS(SELECT 1 FROM piecework_participations pp WHERE pp.laboratory_id=e.laboratory_id AND pp.source_event_id=e.id))::int AS num,
-      count(*)::int AS den FROM production_unit_events e WHERE e.laboratory_id=$1 AND e.type='salida'`},
+    salidas: 'participacion'},
   {id: 'destajo_tiempo', fuente: 'destajo', titulo: 'Participaciones con tiempo de trabajo registrado', afecta: 'Tiempo trabajado por persona',
     sql: `SELECT count(*) FILTER (WHERE v.work_minutes IS NOT NULL)::int AS num,count(*)::int AS den FROM piecework_participations p
       JOIN piecework_participation_versions v ON (v.laboratory_id,v.participation_id,v.revision)=(p.laboratory_id,p.id,p.revision) WHERE p.laboratory_id=$1 AND NOT v.voided`},
@@ -1103,6 +1197,24 @@ const COBERTURAS = [
   // Desde la API de Equipos (estado derivado del módulo): equipos operativos con estación asignada.
   {id: 'equipos_estacion', fuente: 'equipos', titulo: 'Equipos operativos con estación asignada', afecta: 'Disponibilidad de equipos por estación', api: true},
 ];
+// Coberturas y brechas comparten el recorrido de salidas. UNIQUE(laboratory_id,source_event_id)
+// impide multiplicar eventos al unir participaciones. Las FK validan unidad y estación;
+// una estación nula cuenta en la cobertura, pero no en la brecha (antes era un INNER JOIN).
+async function salidasSalud(c, ctx) {
+  const {valida}=await fila(c,'SELECT public.health_production_valid($1) AS valida',[ctx.lab]);
+  const desde=valida?'public.health_production_facts WHERE laboratory_id=$1':'public.health_production_canonical($1,NULL)';
+  return fila(c,`SELECT coalesce(sum(den),0)::int AS den,coalesce(sum(tecnico),0)::int AS tecnico,
+    coalesce(sum(participacion),0)::int AS participacion,coalesce(sum(inicio),0)::int AS inicio,
+    coalesce(sum(salidas_sin_tecnico),0)::int AS salidas_sin_tecnico,
+    coalesce(sum(salidas_sin_participacion),0)::int AS salidas_sin_participacion FROM ${desde}`,[ctx.lab]);
+}
+// Solo construye y ordena los cinco ejemplos; el conteo viene del recorrido compartido.
+const hallazgoSalidas = condicion => {
+  const seleccion = `FROM production_unit_events e JOIN production_units pu ON (pu.laboratory_id,pu.id)=(e.laboratory_id,e.unit_id)
+    JOIN stations s ON (s.laboratory_id,s.id)=(e.laboratory_id,e.from_station_id)
+    WHERE e.laboratory_id=$1 AND e.type='salida' AND ${condicion}`;
+  return {sql: `SELECT pu.code||' · '||s.label AS ref ${seleccion} ORDER BY e.at DESC,e.id DESC`};
+};
 // Reglas de conciliación entre módulos: cada una es una consulta de registros contradictorios con ejemplos.
 const CONFLICTOS = [
   {id: 'up_entregada_sin_registro', severidad: 'alta', fuentes: 'Producción ↔ Entregas', descripcion: 'UP marcadas como entregadas sin registro de entrega',
@@ -1113,10 +1225,12 @@ const CONFLICTOS = [
       AND EXISTS(SELECT 1 FROM production_units pu WHERE pu.laboratory_id=oa.laboratory_id AND pu.order_id=oa.order_id AND pu.status<>'entregada') ORDER BY oa.folio`},
   {id: 'orden_aprobada_sin_cargo', severidad: 'alta', fuentes: 'Órdenes ↔ Cuentas por cobrar', descripcion: 'Órdenes aprobadas con importe y sin cargo',
     sql: `SELECT oa.folio AS ref FROM order_admin oa WHERE oa.laboratory_id=$1 AND oa.review_status='revisada_conforme' AND oa.amount>0
+      AND oa.cancelled_at IS NULL
       AND NOT EXISTS(SELECT 1 FROM charges ch WHERE ch.laboratory_id=oa.laboratory_id AND ch.order_id=oa.order_id AND ch.kind='orden') ORDER BY oa.folio`},
   {id: 'cargo_distinto_importe', severidad: 'alta', fuentes: 'Órdenes ↔ Cuentas por cobrar', descripcion: 'Cargos cuyo importe difiere del importe congelado de la orden',
     sql: `SELECT ch.folio AS ref FROM charges ch JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(ch.laboratory_id,ch.order_id)
-      WHERE ch.laboratory_id=$1 AND ch.kind='orden' AND oa.amount IS DISTINCT FROM ch.amount ORDER BY ch.folio`},
+      WHERE ch.laboratory_id=$1 AND ch.kind='orden' AND oa.cancelled_at IS NULL
+      AND oa.amount IS DISTINCT FROM ch.amount ORDER BY ch.folio`},
   {id: 'liberada_sin_inspeccion', severidad: 'alta', fuentes: 'Calidad ↔ Producción', descripcion: 'UP liberadas sin inspección aprobada registrada',
     sql: `SELECT pu.code AS ref FROM production_units pu WHERE pu.laboratory_id=$1 AND (pu.quality_status='aprobada' OR pu.status IN ('lista','entregada'))
       AND NOT EXISTS(SELECT 1 FROM quality_inspections qi WHERE qi.laboratory_id=pu.laboratory_id AND qi.unit_id=pu.id AND qi.outcome='aprobada') ORDER BY pu.unit_number`},
@@ -1137,10 +1251,10 @@ const BRECHAS = [
     sql: `SELECT pu.code AS ref FROM production_units pu JOIN stations s ON (s.laboratory_id,s.id)=(pu.laboratory_id,pu.station_id)
       WHERE pu.laboratory_id=$1 AND pu.status='en_flujo' AND s.kind='calidad' AND pu.quality_status='pendiente' ORDER BY pu.unit_number`},
   {id: 'salidas_sin_tecnico', modulo: 'Producción', detalle: 'Salidas de estación sin técnico registrado', afecta: 'Productividad por persona y Destajo',
-    sql: `SELECT pu.code||' · '||s.label AS ref FROM production_unit_events e JOIN production_units pu ON (pu.laboratory_id,pu.id)=(e.laboratory_id,e.unit_id)
-      JOIN stations s ON (s.laboratory_id,s.id)=(e.laboratory_id,e.from_station_id) WHERE e.laboratory_id=$1 AND e.type='salida' AND e.technician_staff_id IS NULL ORDER BY e.at DESC`},
+    ...hallazgoSalidas('e.technician_staff_id IS NULL')},
   {id: 'ordenes_sin_sede', modulo: 'Órdenes', detalle: 'Órdenes aprobadas sin sede asignada', afecta: 'Indicadores por sede',
-    sql: `SELECT oa.folio AS ref FROM order_admin oa WHERE oa.laboratory_id=$1 AND oa.review_status='revisada_conforme' AND oa.site_id IS NULL ORDER BY oa.folio`},
+    sql: `SELECT oa.folio AS ref FROM order_admin oa WHERE oa.laboratory_id=$1 AND oa.review_status='revisada_conforme'
+      AND oa.cancelled_at IS NULL AND oa.site_id IS NULL ORDER BY oa.folio`},
   {id: 'entregas_sin_evidencia', modulo: 'Órdenes', detalle: 'Entregas registradas sin evidencia', afecta: 'Confirmación de entrega',
     sql: `SELECT oa.folio AS ref FROM order_deliveries d JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(d.laboratory_id,d.order_id)
       WHERE d.laboratory_id=$1 AND d.evidence IS NULL ORDER BY d.delivered_at DESC`},
@@ -1166,10 +1280,8 @@ const BRECHAS = [
       WHERE ml.duplicated>0 ORDER BY oa.folio,w.position,s.code`},
   // Fase 2
   {id: 'salidas_sin_participacion', modulo: 'Producción ↔ Destajo', detalle: 'Salidas de estación sin participación registrada en Destajo', afecta: 'Productividad por persona',
-    sql: `SELECT pu.code||' · '||s.label AS ref FROM production_unit_events e JOIN production_units pu ON (pu.laboratory_id,pu.id)=(e.laboratory_id,e.unit_id)
-      JOIN stations s ON (s.laboratory_id,s.id)=(e.laboratory_id,e.from_station_id) WHERE e.laboratory_id=$1 AND e.type='salida'
-      AND public.origen_sin_destajo(e.data) IS NULL
-      AND NOT EXISTS(SELECT 1 FROM piecework_participations pp WHERE pp.laboratory_id=e.laboratory_id AND pp.source_event_id=e.id) ORDER BY e.at DESC`},
+    ...hallazgoSalidas(`public.origen_sin_destajo(e.data) IS NULL
+      AND NOT EXISTS(SELECT 1 FROM piecework_participations pp WHERE pp.laboratory_id=e.laboratory_id AND pp.source_event_id=e.id)`)},
   {id: 'participaciones_sin_tiempo', modulo: 'Destajo', detalle: 'Participaciones sin tiempo de trabajo registrado', afecta: 'Tiempo trabajado por persona',
     sql: `SELECT p.code AS ref FROM piecework_participations p JOIN piecework_participation_versions v ON (v.laboratory_id,v.participation_id,v.revision)=(p.laboratory_id,p.id,p.revision)
       WHERE p.laboratory_id=$1 AND NOT v.voided AND v.work_minutes IS NULL ORDER BY p.work_at DESC`},
@@ -1190,22 +1302,32 @@ const BRECHAS_INVENTARIO = {
   SOBRANTE_ENTREGADO: 'Valor en custodia y cierre del material de órdenes entregadas',
   EVENTOS_PENDIENTES: 'Reservas y disponibilidad de material',
 };
-async function hallazgos(c, ctx, reglas) {
+async function hallazgos(c, ctx, reglas, conteos = {}) {
   const out = [];
   for (const regla of reglas) {
-    const rows = await filas(c, `SELECT count(*) OVER ()::int AS total,ref FROM (${regla.sql}) q LIMIT 5`, [ctx.lab]);
+    let rows, total;
+    if (Object.hasOwn(conteos, regla.id)) {
+      total = conteos[regla.id];
+      rows = total ? await filas(c, `${regla.sql} LIMIT 5`, [ctx.lab]) : [];
+    } else {
+      rows = await filas(c, `SELECT count(*) OVER ()::int AS total,ref FROM (${regla.sql}) q LIMIT 5`, [ctx.lab]);
+      total = rows[0]?.total ?? 0;
+    }
     const {sql, ...meta} = regla;
-    out.push({...meta, conteo: rows[0]?.total ?? 0, ejemplos: rows.map(x => x.ref)});
+    out.push({...meta, conteo: total, ejemplos: rows.map(x => x.ref)});
   }
   return out;
 }
 // Coberturas medidas con su estado contra el umbral configurado (sin la conciliación de Inventarios).
-export async function coberturasSalud(c, ctx) {
+export async function coberturasSalud(c, ctx, salidas = null) {
+  salidas ??= await salidasSalud(c, ctx);
   const coberturas = [];
   for (const cb of COBERTURAS) {
     if (cb.fuente === 'finanzas' && !ctx.economia) {coberturas.push({id: cb.id, fuente: cb.fuente, titulo: cb.titulo, afecta: cb.afecta, restringida: true}); continue;}
     let x;
-    if (cb.api) {
+    if (cb.salidas) {
+      x = await fila(c, 'SELECT $1::int AS num,$2::int AS den,CASE WHEN $2::int>0 THEN round(100.0*$1::int/$2::int,1)::text END AS pct', [salidas[cb.salidas], salidas.den]);
+    } else if (cb.api) {
       // Equipos operativos (no retirados) con estación, según la lista de Equipos con la sesión de quien consulta.
       const eq = await equiposLista(ctx);
       if (eq.estado !== 'ok') {coberturas.push({id: cb.id, fuente: cb.fuente, titulo: cb.titulo, afecta: cb.afecta, restringida: eq.estado === 'restringido',
@@ -1233,16 +1355,20 @@ async function kpisCobertura(c, coberturas, fts) {
     r('salud.fuentes_conectadas', String(conectadas), undefined, {periodo: 'Al corte', cobertura: `${conectadas} de ${totalFuentes} fuentes previstas`}),
   ]};
 }
-export async function saludDato(c, ctx) {
-  const coberturas = await coberturasSalud(c, ctx);
-  const conflictos = await hallazgos(c, ctx, CONFLICTOS.filter(x => ctx.economia || !x.fuentes.includes('Cuentas por cobrar')));
-  const brechas = await hallazgos(c, ctx, BRECHAS);
+export async function saludDato(c, ctx, {lecturasConcurrentes=false,auditoriaInventario=null}={}) {
+  const traza=trazaSalud(ctx),medir=(nombre,fn)=>traza?traza.medir(nombre,fn):fn();
+  const salidas = await medir('salidas',()=>salidasSalud(c, ctx));
+  const coberturas = await medir('coberturas',()=>coberturasSalud(c, ctx, salidas));
+  const conflictos = await medir('conflictos',()=>hallazgos(c, ctx, CONFLICTOS.filter(x => ctx.economia || !x.fuentes.includes('Cuentas por cobrar'))));
+  const brechas = await medir('brechas',()=>hallazgos(c, ctx, BRECHAS, {salidas_sin_tecnico: salidas.salidas_sin_tecnico,
+    salidas_sin_participacion: salidas.salidas_sin_participacion}));
   // Conciliación de Inventarios (auditoría de consistencia, dominio/consistencia-inventario.js): sus comprobaciones de error
   // son conflictos (libro ↔ saldo, custodia ↔ bitácora, reservas, devoluciones, cargos, costos congelados, bitácora de
   // comandos); el sobrante de trabajos entregados y la demanda sin procesar son brechas que se corrigen en Inventarios.
   // Cada comprobación con diferencias es su propio conflicto; si todas cuadran, una sola fila lo dice. Los ejemplos (folio,
   // artículo, lote, almacén) solo se muestran a quien consulta Inventarios.
-  const inventario = await auditarInventario(c, {labId: ctx.lab});
+  const inventario = await medir('inventario',()=>auditoriaInventario ? auditoriaInventario(c,{lab:ctx.lab})
+    : auditarInventario(c, {labId: ctx.lab},{lecturasConcurrentes}));
   const errores = inventario.checks.filter(x => x.level === 'error');
   const refs = x => (ctx.inventario ? x.examples.map(e => e.ref) : []);
   for (const x of errores.filter(e => e.failures)) {
@@ -1259,8 +1385,8 @@ export async function saludDato(c, ctx) {
       conteo: x.failures, ejemplos: refs(x)});
   }
   const reglasConciliacion = conflictos.filter(x => !x.id.startsWith('inventario_')).length + errores.length;
-  const fts = await fuentes(c, ctx);
-  const base = await kpisCobertura(c, coberturas, fts);
+  const fts = await medir('fuentes',()=>fuentes(c, ctx));
+  const base = await medir('kpis',()=>kpisCobertura(c, coberturas, fts));
   const kpis = [
     ...base.kpis,
     r('salud.conflictos', String(conflictos.reduce((a, x) => a + x.conteo, 0)), undefined, {periodo: 'Al corte', cobertura: `${reglasConciliacion} regla(s) de conciliación evaluadas`}),

@@ -80,8 +80,8 @@ test('surtido a custodia → consumo parcial desde lo entregado (con respuesta p
   // Recepción captura (3 coronas); Coordinación aprueba e incorpora (nace la UP).
   const rec = await login('recepcion');
   const yo = (await lectura(rec.page, '/session')).body.user_id;
-  const [ctx] = await q(`SELECT oc.id AS context_id,oc.customer_id FROM order_contexts oc JOIN customer_profiles cp ON (cp.laboratory_id,cp.customer_id)=(oc.laboratory_id,oc.customer_id)
-    WHERE oc.user_id=$1 AND oc.kind='lab_staff' AND cp.code='CLN-001'`, [yo]);
+  const [ctx] = await q(`SELECT oc.id AS context_id,cp.customer_id FROM order_contexts oc JOIN customer_profiles cp ON cp.laboratory_id=oc.laboratory_id
+    WHERE oc.user_id=$1 AND oc.kind='lab_staff' AND oc.capture_duty='reception' AND cp.code='CLN-001'`, [yo]);
   const [dentista] = await q('SELECT dentist_id FROM customer_dentists WHERE customer_id=$1 AND active ORDER BY dentist_id LIMIT 1', [ctx.customer_id]);
   const [it] = await q(`SELECT i.id,i.category,i.current_version::text AS version,v.unit,v.details_schema_version FROM catalog_items i
     JOIN catalog_item_versions v ON (v.laboratory_id,v.item_id,v.version)=(i.laboratory_id,i.id,i.current_version) WHERE v.display_name='Corona de zirconio · EJEMPLO'`);
@@ -99,6 +99,8 @@ test('surtido a custodia → consumo parcial desde lo entregado (con respuesta p
   const ap = await comando(coord.page, `/tablero/ordenes/${orderId}/aprobacion`, {expected_revision: det.revision, priority: 'normal',
     committed_due_date: cot.suggested_committed_due_date, incorporar: true});
   assert.equal(ap.status, 200, JSON.stringify(ap.body));
+  // Decisión 35 (2026-10-21): la demanda de material nace al aprobar; el despachador crea las reservas después.
+  await demandaProcesada(orderId);
   await coord.context.close();
   const [up] = await q('SELECT id,code,work_id FROM production_units WHERE order_id=$1', [orderId]);
 

@@ -32,12 +32,12 @@ test('AUD-111: matriz de fábrica de compras y conteos (quién compra, aprueba, 
   const ACCIONES = ['inventario.comprar', 'inventario.aprobar_compras', 'inventario.recibir', AJUSTAR_INVENTARIO, POLITICA_CONTEOS, 'inventario.costos'];
   const matriz = Object.fromEntries(ACCIONES.map(p => [p, items.filter(r => r.permisos.includes(p)).map(r => r.label).sort()]));
   assert.deepEqual(matriz, {
-    'inventario.comprar': ['Administración del laboratorio', 'Almacén'],
-    'inventario.aprobar_compras': ['Administración del laboratorio'],
-    'inventario.recibir': ['Administración del laboratorio', 'Almacén'],
-    [AJUSTAR_INVENTARIO]: ['Administración del laboratorio', 'Almacén'],
-    [POLITICA_CONTEOS]: ['Administración del laboratorio'],
-    'inventario.costos': ['Pagos y costos'],
+    'inventario.comprar': ['Administración del laboratorio', 'Almacén', 'Dirección'],
+    'inventario.aprobar_compras': ['Administración del laboratorio', 'Dirección'],
+    'inventario.recibir': ['Administración del laboratorio', 'Almacén', 'Dirección'],
+    [AJUSTAR_INVENTARIO]: ['Administración del laboratorio', 'Almacén', 'Dirección'],
+    [POLITICA_CONTEOS]: ['Administración del laboratorio', 'Dirección'],  // Dirección = todos los permisos de Administración (respuesta 42)
+    'inventario.costos': ['Dirección', 'Pagos y costos'],  // Dirección trae también Pagos y costos (David, 2026-10-22, pendiente 2)
   });
 });
 

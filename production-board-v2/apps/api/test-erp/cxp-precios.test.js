@@ -34,7 +34,7 @@ const hoyMas = async dias => (await uno("SELECT ((clock_timestamp() AT TIME ZONE
 before(async () => {
   app = await nuevaApp();
   http = cliente(app);
-  for (const u of ['admin', 'almacen', 'recepcion', 'finanzas', 'direccion']) S[u] = await sesion(u);
+  for (const u of ['admin', 'almacen', 'recepcion', 'finanzas', 'lectura']) S[u] = await sesion(u);
   S.lectorCostos = await usuarioCon('Lee Finanzas con costos', ['finanzas.leer', 'inventario.costos']);
   S.cxpBitacora = await usuarioCon('Cuentas por pagar y bitácora', ['finanzas.cxp', 'auditoria.leer']);
   // Compra real: Almacén arma la OC sin precio, «Pagos y costos» (Recepción) lo captura, Administración la aprueba y Almacén la
@@ -89,33 +89,33 @@ test('AUD-40: quien tiene el permiso de cuentas por pagar (Finanzas) ve los prec
 });
 
 test('AUD-40: quien solo lee Finanzas (Dirección) recibe vacíos los precios de compra y lo que sale de ellos, en listas, detalle, facturas y resumen; las facturas, pagos y saldos los sigue viendo', async () => {
-  const caps = new Set((await http.get(S.direccion, '/api/v1/session')).body.lab_capabilities);
+  const caps = new Set((await http.get(S.lectura, '/api/v1/session')).body.lab_capabilities);
   assert.ok(caps.has('finanzas.leer') && !caps.has('finanzas.cxp') && !caps.has('inventario.costos'), 'Dirección de fábrica');
-  const compras = ok(await http.get(S.direccion, `/api/v1/finanzas/cxp/compras?supplier_id=${C.proveedor}`));
+  const compras = ok(await http.get(S.lectura, `/api/v1/finanzas/cxp/compras?supplier_id=${C.proveedor}`));
   assert.equal(compras.precios_visibles, false);
   assert.deepEqual(compras.items.map(o => [o.id, o.ordered_value, o.received_value]).sort(), [[C.oc.id, null, null], [C.enviada.id, null, null]].sort());
   assert.equal(compras.items.find(o => o.id === C.oc.id).invoiced_amount, FACTURA, 'lo facturado es el importe de la factura del proveedor');
   sinPrecios('compras', compras);
-  const det = ok(await http.get(S.direccion, `/api/v1/finanzas/cxp/compras/${C.oc.id}`));
+  const det = ok(await http.get(S.lectura, `/api/v1/finanzas/cxp/compras/${C.oc.id}`));
   assert.equal(det.precios_visibles, false);
   assert.deepEqual(det.lines.map(l => [l.quantity, l.unit_cost, l.amount]), [['10.0000', null, null]]);
   assert.deepEqual(det.receipts.map(r => [r.value, r.lines.map(l => [l.quantity, l.unit_cost])]), [[null, [['10.0000', null]]]]);
   assert.deepEqual(det.invoices.map(i => [i.amount, i.balance]), [[FACTURA, FACTURA]]);
   sinPrecios('detalle', det);
-  const fac = ok(await http.get(S.direccion, `/api/v1/finanzas/cxp/facturas?estado=todas`));
+  const fac = ok(await http.get(S.lectura, `/api/v1/finanzas/cxp/facturas?estado=todas`));
   assert.equal(fac.precios_visibles, false);
   assert.ok(fac.items.length > 0 && fac.items.every(f => f.received_value === null && f.difference === null && f.conciliacion === null), 'ninguna factura dice lo recibido');
   const f = fac.items.find(x => x.id === C.factura);
   assert.deepEqual([f.amount, f.balance, f.receipts, f.estado], [FACTURA, FACTURA, 1, 'abierta']);
   sinPrecios('facturas', fac);
-  const res = ok(await http.get(S.direccion, '/api/v1/finanzas/cxp/resumen'));
+  const res = ok(await http.get(S.lectura, '/api/v1/finanzas/cxp/resumen'));
   assert.deepEqual([res.comprometido, res.recibido_sin_factura, res.por_conciliar], [null, null, null]);
   assert.ok(/^\d+\.\d{2}$/.test(res.saldo) && Number.isInteger(res.facturas_abiertas) && Number.isInteger(res.oc_abiertas), JSON.stringify(res));
   // Cuentas del proveedor, pagos y antigüedad: importes de CxP, sin precios de compra.
   for (const url of [`/api/v1/finanzas/cxp/proveedores/${C.proveedor}`, '/api/v1/finanzas/cxp/proveedores', '/api/v1/finanzas/cxp/pagos']) {
-    sinPrecios(url, ok(await http.get(S.direccion, url)));
+    sinPrecios(url, ok(await http.get(S.lectura, url)));
   }
-  assert.equal(ok(await http.get(S.direccion, `/api/v1/finanzas/cxp/proveedores/${C.proveedor}`)).saldo, FACTURA);
+  assert.equal(ok(await http.get(S.lectura, `/api/v1/finanzas/cxp/proveedores/${C.proveedor}`)).saldo, FACTURA);
 });
 
 test('AUD-40: el permiso de cuentas por pagar no abre los costos de lotes, la valuación, el kardex ni Compras de Inventarios', async () => {
@@ -151,10 +151,10 @@ test('AUD-40 en la bitácora: los precios de compra (cotización y OC) los ve ta
     assert.deepEqual([cot.data.unit_cost, cot.data.importes_ocultos], [PRECIO, undefined]);
   }
   // Quien solo lee Finanzas (Dirección, con auditoria.leer): quién, qué y cuándo, sin el precio.
-  const oc = (await entradas(S.direccion, C.oc.id)).find(e => e.action === 'orden_compra_precios_capturados');
+  const oc = (await entradas(S.lectura, C.oc.id)).find(e => e.action === 'orden_compra_precios_capturados');
   assert.deepEqual(oc.data.lines, [{line: '1'}]);
   assert.equal(oc.data.importes_ocultos, 'unit_cost: requiere «Pagos y costos» o el permiso de cuentas por pagar');
-  const cot = (await entradas(S.direccion, sol.request_id)).find(e => e.action === 'cotizacion_registrada');
+  const cot = (await entradas(S.lectura, sol.request_id)).find(e => e.action === 'cotizacion_registrada');
   assert.ok(!('unit_cost' in cot.data) && cot.actor_id === S.recepcion.user, JSON.stringify(cot));
   // La proyección: los precios de compra con costos o con cuentas por pagar; la referencia y los costos de lotes, solo con costos.
   const lector = permisos => ({grants: permisos.map(permission => ({permission, scope: 'laboratorio', dentist_id: null}))});

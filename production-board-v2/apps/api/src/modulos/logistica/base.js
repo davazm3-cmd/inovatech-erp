@@ -128,7 +128,7 @@ export const ENVIO_SQL = `SELECT s.id,s.code,s.status,s.customer_id,cu.kind AS c
   to_char(s.window_end,'HH24:MI') AS window_end,s.collect_on_delivery,s.notes,s.route_id,r.code AS route_code,r.status AS route_status,
   r.route_date::text AS route_date,s.stop_sequence,r.courier_staff_id,cs.display_name AS courier_name,s.revision::text AS revision,
   ${isoText('s.created_at')} AS created_at,${isoText('s.loaded_at')} AS loaded_at,${isoText('s.delivered_at')} AS delivered_at,
-  ${isoText('s.cancelled_at')} AS cancelled_at,s.cancel_reason,
+  ${isoText('s.cancelled_at')} AS cancelled_at,s.cancel_reason,s.delivery_method,
   coalesce(un.items,'[]') AS units,coalesce(pk.items,'[]') AS packages,coalesce(inc.items,'[]') AS incidents,dp.dispatch
  FROM logistics_shipments s
  JOIN customers cu ON (cu.laboratory_id,cu.id)=(s.laboratory_id,s.customer_id)
@@ -165,8 +165,50 @@ export const ENVIO_SQL = `SELECT s.id,s.code,s.status,s.customer_id,cu.kind AS c
      'delivered_at',${isoText('d.delivered_at')},'closed',d.closed_at IS NOT NULL,'revision',d.revision::text) AS dispatch
    FROM logistics_dispatches d WHERE d.laboratory_id=s.laboratory_id AND d.shipment_id=s.id ORDER BY d.dispatch_number DESC LIMIT 1) dp ON true`;
 
+// Material que dejó la clínica (HR-1): piezas de la revisión de cabecera VIGENTE de cada orden (orders.header_revision) con el
+// resultado que Logística registró (regresa / va_en_trabajo) o null. Solo es constancia: sin inventario ni custodia.
+// HR-1b (208): el resultado vigente es el de la corrección de mayor correction_no, o el original; `corregido` lo anuncia y
+// `shipment_id` es el envío en que se registró la pieza. Una sola consulta, sin una por pieza.
+export async function materialPorOrden(c, config, orderIds) {
+  const porOrden = new Map(orderIds.map(id => [id, []]));
+  if (!orderIds.length) return porOrden;
+  const rows = (await c.query(`SELECT e.order_id,e.item_no,e.label,e.other_text,x.outcome AS outcome_original,x.shipment_id,k.new_outcome,
+      coalesce(k.n,0)::int AS correcciones FROM orders o
+    JOIN order_sent_items e ON (e.laboratory_id,e.order_id,e.header_revision)=(o.laboratory_id,o.id,o.header_revision)
+    LEFT JOIN logistics_sent_item_outcomes x ON (x.laboratory_id,x.order_id,x.header_revision,x.item_no)=(e.laboratory_id,e.order_id,e.header_revision,e.item_no)
+    LEFT JOIN LATERAL (SELECT (array_agg(k.new_outcome ORDER BY k.correction_no DESC))[1] AS new_outcome,count(*) AS n
+      FROM logistics_sent_item_outcome_corrections k
+      WHERE (k.laboratory_id,k.order_id,k.header_revision,k.item_no)=(x.laboratory_id,x.order_id,x.header_revision,x.item_no)) k ON true
+    WHERE o.laboratory_id=$1 AND o.id=ANY($2::uuid[]) ORDER BY e.order_id,e.item_no`, [config.labId, orderIds])).rows;
+  for (const x of rows) porOrden.get(x.order_id).push({item_no: x.item_no, label: x.label, other_text: x.other_text,
+    outcome: x.new_outcome ?? x.outcome_original, outcome_original: x.outcome_original, corregido: x.correcciones > 0, correcciones: x.correcciones,
+    shipment_id: x.shipment_id});
+  return porOrden;
+}
+// Única consulta del candado: órdenes vigentes del envío con piezas sin registrar. Sirve a cargarEnvio y a entregarEnvio.
+export async function materialPendienteDelEnvio(c, config, shipmentId) {
+  const ordenes = (await c.query(`SELECT DISTINCT pu.order_id,oa.folio FROM logistics_shipment_units su
+    JOIN production_units pu ON (pu.laboratory_id,pu.id)=(su.laboratory_id,su.unit_id)
+    JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(pu.laboratory_id,pu.order_id)
+    WHERE su.laboratory_id=$1 AND su.shipment_id=$2 AND su.removed_at IS NULL ORDER BY oa.folio`, [config.labId, shipmentId])).rows;
+  const mat = await materialPorOrden(c, config, ordenes.map(o => o.order_id));
+  return ordenes.map(o => ({order_id: o.order_id, folio: o.folio, piezas: mat.get(o.order_id).filter(p => !p.outcome)})).filter(o => o.piezas.length);
+}
+export function exigirMaterialRegistrado(pendientes) {
+  if (!pendientes.length) return;
+  const txt = pendientes.map(o => `${o.folio}: ${o.piezas.map(p => (p.other_text ? `${p.label} (${p.other_text})` : p.label)).join(', ')}`).join('; ');
+  fail(409, 'MATERIAL_REGRESO_PENDIENTE', `registre si se regresa o va en el trabajo el material que dejó el dentista (${txt})`);
+}
+
 export async function cargarEnvios(c, config, where = 'TRUE', params = []) {
-  return (await c.query(`${ENVIO_SQL} WHERE s.laboratory_id=$1 AND (${where}) ORDER BY s.shipment_number DESC LIMIT 500`, [config.labId, ...params])).rows;
+  const rows = (await c.query(`${ENVIO_SQL} WHERE s.laboratory_id=$1 AND (${where}) ORDER BY s.shipment_number DESC LIMIT 500`, [config.labId, ...params])).rows;
+  const mat = await materialPorOrden(c, config, [...new Set(rows.flatMap(s => s.units.map(u => u.order_id)))]);
+  for (const s of rows) {
+    const vistas = new Map(s.units.map(u => [u.order_id, u.folio]));
+    s.material = [...vistas].map(([order_id, folio]) => ({order_id, folio, material_regreso: mat.get(order_id) ?? []}));
+    s.material_pendiente = s.material.some(o => o.material_regreso.some(p => !p.outcome));
+  }
+  return rows;
 }
 
 // Preparación del envío (readiness): la liberación técnica es el estado `lista` de sus UP; la logística exige bultos

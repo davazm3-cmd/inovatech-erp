@@ -4,7 +4,7 @@ import {randomUUID} from 'node:crypto';
 import {spawn} from 'node:child_process';
 import {once} from 'node:events';
 import pg from 'pg';
-import {owner, sesion, nuevaApp, cliente, config, USERS} from './helpers.js';
+import {owner, sesion, nuevaApp, cliente, config, USERS, aprobarOrden} from './helpers.js';
 import {digest} from '../src/security.js';
 import {resolveOrderContext, authorizeClinicalDetails} from '../src/order-access.js';
 import {requireCustomerRead} from '../src/customer-access.js';
@@ -126,8 +126,8 @@ before(async () => {
   http = cliente(app);
   for (const u of ['admin', 'recepcion', 'coordinador']) S[u] = await sesion(u);
   // Alta: contexto de Recepción para CLN-001 y el primer dentista activo vinculado (igual que capturarOrden).
-  const ctx = (await owner.query(`SELECT oc.id AS context_id,oc.customer_id FROM order_contexts oc JOIN customer_profiles cp ON (cp.laboratory_id,cp.customer_id)=(oc.laboratory_id,oc.customer_id)
-    WHERE oc.laboratory_id=$1 AND oc.user_id=$2 AND oc.kind='lab_staff' AND cp.code='CLN-001'`, [lab, USERS.recepcion])).rows[0];
+  const ctx = (await owner.query(`SELECT oc.id AS context_id,cp.customer_id FROM order_contexts oc JOIN customer_profiles cp ON cp.laboratory_id=oc.laboratory_id
+    WHERE oc.laboratory_id=$1 AND oc.user_id=$2 AND oc.kind='lab_staff' AND oc.capture_duty='reception' AND oc.customer_id IS NULL AND cp.code='CLN-001'`, [lab, USERS.recepcion])).rows[0];
   ALTA.contextId = ctx.context_id; ALTA.customerId = ctx.customer_id;
   ALTA.dentistId = (await owner.query('SELECT dentist_id FROM customer_dentists WHERE laboratory_id=$1 AND customer_id=$2 AND active ORDER BY dentist_id LIMIT 1', [lab, ctx.customer_id])).rows[0].dentist_id;
   // Catálogo del alta: la semilla erp tiene más variantes sin-detalles-v1 que las 6 heredadas; lo que la API ofrece se compara con
@@ -148,7 +148,7 @@ before(async () => {
     [lab, dentist])).rows[0];
   fx.A = await indep(DA); fx.B = await indep(DB);
   assert.ok(fx.A && fx.B, 'contextos independent_dentist de los dentistas A y B en la semilla');
-  const recepcionDe = async customer => (await owner.query("SELECT id FROM order_contexts WHERE laboratory_id=$1 AND user_id=$2 AND kind='lab_staff' AND customer_id=$3 AND active",
+  const recepcionDe = async customer => (await owner.query("SELECT id FROM order_contexts WHERE laboratory_id=$1 AND user_id=$2 AND kind='lab_staff' AND customer_id IS NULL AND capture_duty='reception' AND active AND EXISTS(SELECT 1 FROM customers cu WHERE cu.laboratory_id=order_contexts.laboratory_id AND cu.id=$3 AND cu.active)",
     [lab, USERS.recepcion, customer])).rows[0].id;
   fx.recIA = await recepcionDe(fx.A.customer_id); fx.recCLN = ALTA.contextId;
   fx.adminCtx = (await owner.query("SELECT id FROM order_contexts WHERE laboratory_id=$1 AND user_id=$2 AND kind='lab_admin'", [lab, USERS.admin])).rows[0].id;
@@ -160,9 +160,9 @@ before(async () => {
   fx.OI = await createOrder(S.dA, fx.A.context_id, fx.A.customer_id, DA);                 // capturada por el propio dentista A en su cuenta
   fx.OR = await createOrder(S.recepcion, fx.recIA, fx.A.customer_id, DA);                 // capturada por Recepción para el dentista A
   fx.OB = await createOrder(S.dB, fx.B.context_id, fx.B.customer_id, DB);                 // otro dentista, otra cuenta
-  // Mismo dentista A en una clínica (CLN-001): vínculo creado por la prueba con el comando real; se retira al terminar.
-  await vincular(ALTA.customerId, DA, true);
-  fx.OC = await createOrder(S.recepcion, fx.recCLN, ALTA.customerId, DA);
+  // Clínica: un dentista propio de la prueba preserva el vínculo activo único de A con su cuenta independiente.
+  fx.DC = await nuevoDentista(`Dentista clínica ${TAG} · SINTÉTICO`, [ALTA.customerId]);
+  fx.OC = await createOrder(S.recepcion, fx.recCLN, ALTA.customerId, fx.DC);
   // Misma cuenta del dentista A con otro solicitante: la cuenta independiente admite un solo dentista vinculado, así que el
   // vínculo de A se retira, se vincula un dentista propio de la prueba, Recepción captura y se repone el vínculo de A.
   fx.DX = await nuevoDentista(`Dentista X ${TAG} · SINTÉTICO`);
@@ -177,7 +177,7 @@ before(async () => {
 });
 after(async () => {
   try {
-    if (fx.OC) await vincular(ALTA.customerId, DA, false);
+    if (fx.DC) await vincular(ALTA.customerId, fx.DC, false);
   } finally {
     await app?.close(); await owner.end();
   }
@@ -249,8 +249,20 @@ test('dato real (R-59): un concepto sin la marca de ensayo se ofrece en el catá
       [lab, id, `Servicio real ${TAG}`]);
     await c.query('COMMIT');
   } catch (e) {await c.query('ROLLBACK'); throw e;} finally {c.release();}
-  // Como las demás variantes de prueba: se deshabilita al terminar (Rutas exige ruta a toda variante vigente).
-  t.after(() => owner.query('UPDATE catalog_item_versions SET enabled=false WHERE laboratory_id=$1 AND item_id=$2', [lab, id]));
+  // La versión capturada es histórica e inmutable. Al terminar, publicar una versión 2 deshabilitada y mover solo el puntero vigente.
+  t.after(async () => {
+    const c = await owner.connect();
+    try {
+      await c.query('BEGIN');
+      const version = await c.query(`INSERT INTO catalog_item_versions(laboratory_id,item_id,version,display_name,unit,details_schema_version,synthetic,enabled)
+        SELECT laboratory_id,item_id,2,display_name,unit,details_schema_version,synthetic,false
+        FROM catalog_item_versions WHERE laboratory_id=$1 AND item_id=$2 AND version=1`, [lab, id]);
+      assert.equal(version.rowCount, 1, 'se conserva la versión histórica y nace la inactiva');
+      const pointer = await c.query('UPDATE catalog_items SET current_version=2 WHERE laboratory_id=$1 AND id=$2 AND current_version=1', [lab, id]);
+      assert.equal(pointer.rowCount, 1, 'la versión vigente pasa a la inactiva');
+      await c.query('COMMIT');
+    } catch (e) {await c.query('ROLLBACK'); throw e;} finally {c.release();}
+  });
   assert.equal((await owner.query('SELECT synthetic FROM catalog_item_versions WHERE laboratory_id=$1 AND item_id=$2', [lab, id])).rows[0].synthetic, false);
   const item = JSON.parse((await leer('/api/v1/alta/catalogo')).body).items.find(i => i.catalog_item_id === id);
   assert.ok(item, 'el catálogo de captura ofrece el concepto real');
@@ -260,21 +272,47 @@ test('dato real (R-59): un concepto sin la marca de ensayo se ofrece en el catá
   const asignacion = (await owner.query(`SELECT a.reason FROM work_assignments a JOIN works w ON (w.laboratory_id,w.id)=(a.laboratory_id,a.work_id)
     WHERE w.laboratory_id=$1 AND w.order_id=$2`, [lab, r.json().order_id])).rows;
   assert.deepEqual(asignacion, [{reason: 'RUTA_OPERATIVA_PENDIENTE'}]);
-  const evento = (await owner.query("SELECT content FROM business_events WHERE laboratory_id=$1 AND order_id=$2 AND type='orden_enviada'", [lab, r.json().order_id])).rows[0].content;
-  assert.equal('synthetic' in evento, false, 'el evento no se marca como sintético');
+  // Decisión 35 (David, 2026-10-21; CA-178): la demanda nace al aprobar, no al crear.
+  const enviada = () => owner.query("SELECT content FROM business_events WHERE laboratory_id=$1 AND order_id=$2 AND type='orden_enviada'", [lab, r.json().order_id]);
+  assert.equal((await enviada()).rowCount, 0, 'el alta heredada ya no emite orden_enviada');
 });
 
-test('sin almacén predeterminado el alta se rechaza (409) y no deja evento; el predeterminado es una marca de la base', async () => {
+test('decisión 35 (CA-178): la aprobación del tablero emite orden_enviada una vez, con la demanda y sin marca sintética', async () => {
+  const r = await send(randomUUID());
+  assert.equal(r.statusCode, 201, r.body);
+  const orderId = r.json().order_id;
+  const enviada = async () => (await owner.query("SELECT content,actor_id FROM business_events WHERE laboratory_id=$1 AND order_id=$2 AND type='orden_enviada'", [lab, orderId])).rows;
+  assert.deepEqual(await enviada(), [], 'sin evento al crear');
+  await aprobarOrden(http, S.coordinador, orderId);
+  const eventos = await enviada();
+  assert.equal(eventos.length, 1, 'la aprobación emite orden_enviada una sola vez');
+  const works = (await owner.query('SELECT id FROM works WHERE laboratory_id=$1 AND order_id=$2 ORDER BY position', [lab, orderId])).rows.map(x => x.id);
+  const {content} = eventos[0];
+  assert.equal('synthetic' in content, false, 'el evento no se marca como sintético');
+  assert.deepEqual(content.work_ids, works);
+  assert.deepEqual(content.demand.map(d => d.work_id), works, 'la demanda se congela por trabajo al aprobar');
+  assert.equal(content.contract_version, '2');
+  assert.equal(eventos[0].actor_id, USERS.coordinador, 'la emite quien aprueba');
+  assert.ok(content.warehouse_id, 'con el almacén predeterminado');
+});
+
+test('sin almacén predeterminado la aprobación se rechaza (409) y no deja evento; el alta ya no lo pide (decisión 35); el predeterminado es una marca de la base', async () => {
   const principal = (await owner.query('SELECT id FROM warehouses WHERE laboratory_id=$1 AND is_default', [lab])).rows;
   assert.equal(principal.length, 1, 'la semilla marca un almacén predeterminado');
   // Aún no hay comando para cambiar el predeterminado: el propietario retira la marca y la repone al terminar.
   await owner.query('UPDATE warehouses SET is_default=false WHERE laboratory_id=$1 AND id=$2', [lab, principal[0].id]);
   try {
-    const antes = await counts();
     const r = await send(randomUUID());
-    assert.deepEqual([r.statusCode, r.json().code], [409, 'ALMACEN_PREDETERMINADO_AUSENTE']);
-    const despues = await counts();
-    assert.deepEqual({...despues, operations: antes.operations}, antes, 'sin orden ni evento (solo la operación rechazada)');
+    assert.equal(r.statusCode, 201, r.body);
+    const orderId = r.json().order_id;
+    const d = (await http.get(S.coordinador, `/api/v1/tablero/ordenes/${orderId}`)).body;
+    const q = (await http.get(S.coordinador, `/api/v1/tablero/ordenes/${orderId}/cotizacion`)).body;
+    const a = await http.post(S.coordinador, `/api/v1/tablero/ordenes/${orderId}/aprobacion`, {expected_revision: d.revision, priority: 'normal',
+      committed_due_date: q.suggested_committed_due_date, incorporar: false});
+    assert.deepEqual([a.status, a.body.code], [409, 'ALMACEN_PREDETERMINADO_AUSENTE']);
+    const fila = (await owner.query(`SELECT oa.review_status,(SELECT count(*)::int FROM business_events e WHERE e.laboratory_id=oa.laboratory_id AND e.order_id=oa.order_id
+      AND e.type='orden_enviada') AS eventos FROM order_admin oa WHERE oa.laboratory_id=$1 AND oa.order_id=$2`, [lab, orderId])).rows[0];
+    assert.deepEqual(fila, {review_status: 'en_revision', eventos: 0}, 'ni aprobada ni con evento');
   } finally {
     await owner.query('UPDATE warehouses SET is_default=true WHERE laboratory_id=$1 AND id=$2', [lab, principal[0].id]);
   }
@@ -450,10 +488,10 @@ test('O2-6 contexto ajeno, sin contexto y revocaciones: rechazo y sin datos dent
   const exp = (await owner.query('SELECT expires_at FROM sessions WHERE token_hash=$1', [token])).rows[0].expires_at;
   await owner.query("UPDATE sessions SET expires_at=now()-interval '1 second' WHERE token_hash=$1", [token]);
   try {await assertDenied(S.dA, fx.A.context_id, o.id, 401, 'sesión vencida');} finally {await owner.query('UPDATE sessions SET expires_at=$2 WHERE token_hash=$1', [token, exp]);}
+  // Punto 1 de CAPTURA-DECISIONES-CIERRE (David, 2026-10-21): la inactividad ya no corta la sesión.
   await owner.query("UPDATE sessions SET last_seen_at=now()-interval '31 minutes' WHERE token_hash=$1", [token]);
-  await assertDenied(S.dA, fx.A.context_id, o.id, 401, 'sesión inactiva más de 30 minutos');
+  await assertAuthorized(S.dA, fx.A.context_id, o.id, 'sesión inactiva más de 30 minutos sigue vigente');
   await owner.query('UPDATE sessions SET last_seen_at=now() WHERE token_hash=$1', [token]);
-  await assertAuthorized(S.dA, fx.A.context_id, o.id, 'restaurado tras sesión inactiva');
   // Sin comando real ni datos propios con qué hacerlo (no portados aquí; su decisión pura está en O2-D): contexto sin
   // orders.read, contexto inactivo, cliente inactivo, dentista inactivo y orders.read retirado.
 });
@@ -518,7 +556,7 @@ test('O2-D decisión clínica de los contextos que la semilla erp no tiene (de O
   const row = (await owner.query(`SELECT o.id,o.laboratory_id,o.customer_id,c.kind AS customer_kind,h.requesting_dentist_id FROM orders o
     JOIN customers c ON (c.laboratory_id,c.id)=(o.laboratory_id,o.customer_id)
     JOIN order_header_versions h ON (h.laboratory_id,h.order_id,h.header_revision)=(o.laboratory_id,o.id,o.header_revision) WHERE o.laboratory_id=$1 AND o.id=$2`, [lab, fx.OC.id])).rows[0];
-  assert.deepEqual([row.customer_id, row.customer_kind, row.requesting_dentist_id], [ALTA.customerId, 'clinic', DA]);
+  assert.deepEqual([row.customer_id, row.customer_kind, row.requesting_dentist_id], [ALTA.customerId, 'clinic', fx.DC]);
   const order = {...row, header: {requesting_dentist_id: row.requesting_dentist_id}};
   const otraClinica = (await owner.query("SELECT customer_id FROM customer_profiles WHERE laboratory_id=$1 AND code='CLN-002'", [lab])).rows[0].customer_id;
   const contexto = props => {
@@ -533,12 +571,12 @@ test('O2-D decisión clínica de los contextos que la semilla erp no tiene (de O
     } catch (e) {return {status: e.status};}
   };
   const clinica = {customer_id: ALTA.customerId};
-  assert.deepEqual(lectura(contexto({kind: 'clinic_dentist', ...clinica, dentist_id: DA})), {status: 200, dental: true}, 'O2-1 clinic_dentist');
-  assert.deepEqual(lectura(contexto({kind: 'clinic_dentist', ...clinica, dentist_id: DA, user: randomUUID()})), {status: 200, dental: true}, 'O2-2 otro usuario, mismo dentista y clínica');
+  assert.deepEqual(lectura(contexto({kind: 'clinic_dentist', ...clinica, dentist_id: fx.DC})), {status: 200, dental: true}, 'O2-1 clinic_dentist');
+  assert.deepEqual(lectura(contexto({kind: 'clinic_dentist', ...clinica, dentist_id: fx.DC, user: randomUUID()})), {status: 200, dental: true}, 'O2-2 otro usuario, mismo dentista y clínica');
   assert.deepEqual(lectura(contexto({kind: 'clinic_dentist', ...clinica, dentist_id: DB})), {status: 404}, 'O2-3 otro dentista de la misma clínica');
-  assert.deepEqual(lectura(contexto({kind: 'clinic_dentist', customer_id: otraClinica, dentist_id: DA})), {status: 404}, 'O2-4 mismo dentista, otra clínica');
-  assert.deepEqual(lectura(contexto({kind: 'clinic_dentist', ...clinica, dentist_id: DA, permissions: ['orders.create']})), {status: 403}, 'O2-6 sin orders.read');
-  assert.equal(contexto({kind: 'clinic_dentist', ...clinica, dentist_id: DA, active: false}), null, 'O2-6 contexto inactivo: no se resuelve');
+  assert.deepEqual(lectura(contexto({kind: 'clinic_dentist', customer_id: otraClinica, dentist_id: fx.DC})), {status: 404}, 'O2-4 mismo dentista, otra clínica');
+  assert.deepEqual(lectura(contexto({kind: 'clinic_dentist', ...clinica, dentist_id: fx.DC, permissions: ['orders.create']})), {status: 403}, 'O2-6 sin orders.read');
+  assert.equal(contexto({kind: 'clinic_dentist', ...clinica, dentist_id: fx.DC, active: false}), null, 'O2-6 contexto inactivo: no se resuelve');
   assert.deepEqual(lectura(contexto({kind: 'clinic_admin', ...clinica, permissions: ['orders.read', 'orders.economy.read']})), {status: 200, dental: false}, 'O2-7 administrador de clínica');
   assert.deepEqual(lectura(contexto({kind: 'technician', permissions: ['orders.read'], order_ids: [fx.OC.id]})), {status: 200, dental: false}, 'O2-7 técnico con la orden asignada');
   assert.deepEqual(lectura(contexto({kind: 'lab_admin', permissions: ['orders.read'], order_ids: [fx.OC.id]})), {status: 200, dental: false}, 'O2-7 lab_admin con la orden en alcance');

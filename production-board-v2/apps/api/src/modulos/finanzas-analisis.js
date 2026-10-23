@@ -8,6 +8,7 @@ import {visibilidad, rentabilidadOrdenes, rentabilidadUnidades, detalleOrden, aj
   costoPosteriorCanceladas} from '../dominio/rentabilidad.js';
 import {fechaNota, llegoAProduccion} from '../dominio/ingreso-neto.js';
 import {patronBusqueda} from '../dominio/finanzas.js';
+import {crearCacheLectura} from '../dominio/salud-cache.js';
 
 // Finanzas · análisis (fase 2): rentabilidad por orden y por UP, valuación de inventario y activos (depreciación). Solo
 // lecturas; ninguna cifra se supone. Fuentes (sin copiar datos):
@@ -62,6 +63,18 @@ const ACTIVOS_CTE = `WITH b AS (SELECT e.id,e.code,e.name,e.type_code,e.brand,e.
 
 export async function registrar({app, pool, config}) {
   const read = readRoute(app, pool, config);
+  // Solo DTO financiero: misma fecha civil, filtros y visibilidad; autorización
+  // actual en cada petición. Foto compartida de hasta 15 min (P7 frescura); con `actualizar=1`, exacta al momento.
+  const leerRentabilidad=crearCacheLectura({nombre:'rentabilidad',limite:16,frescuraMs:config.frescura.reportesMs,calcular:async(c,{ventana,vis,orden,hoy,busqueda})=>{
+    const r=await rentabilidadOrdenes(c,{...ventana,vis,orden});
+    const {ingreso_neto,...ajustes}=await ajustesIngreso(c,ventana);
+    const k=await canceladasDelPeriodo(c,ventana);
+    return {hoy,periodo:{desde:ventana.desde,hasta:ventana.hasta,
+      criterio:'cada orden en la fecha de emisión de su cargo, con las notas de crédito registradas en el periodo; cada nota en su propia fecha'},
+      busqueda,visibilidad:vis,...r,ajustes,ingreso_neto,canceladas:k.canceladas,canceladas_en_produccion:k.en_produccion,
+      canceladas_se_cobra:k.se_cobra,costo_canceladas:await costoCanceladas(c,{...ventana,vis}),
+      costo_posterior_canceladas_en_produccion:await costoPosteriorCanceladas(c,{...ventana,vis})};
+  }});
 
   // ── Rentabilidad por orden ──────────────────────────────────────────────────────────────────────────────────────
   // AUD-25: cada orden en el periodo de su cargo con las notas de crédito registradas en el periodo; las notas de periodos
@@ -75,20 +88,17 @@ export async function registrar({app, pool, config}) {
   // decidió cobrar en el periodo de canceladas antes de producción (menos lo revertido en él) es venta: va en `ajustes.se_cobra`
   // (órdenes + ajustes = ingreso neto) y, con sus decisiones y reversiones, aparte en `canceladas_se_cobra`.
   read('/api/v1/finanzas/rentabilidad/ordenes', LEER, async (c, req, auth) => {
-    const q = parse(rango, req.query ?? {});
+    const {actualizar, ...consulta} = parse(rango.extend({actualizar: z.literal('1').optional()}), req.query ?? {});
+    const q = consulta;
     const p = await periodo(c, config, q);
     const vis = visibilidad(auth, await metodoCosteo(c, config, auth));
     const ventana = {lab: config.labId, tz: config.laboratoryTimezone, desde: p.desde, hasta: p.hasta, busqueda: patronBusqueda(q.q)};
-    const r = await rentabilidadOrdenes(c, {...ventana, vis, orden: q.orden});
-    const {ingreso_neto, ...ajustes} = await ajustesIngreso(c, ventana);
-    const k = await canceladasDelPeriodo(c, ventana);
     // `busqueda`: la que se aplicó a filas, ajustes y canceladas (null sin búsqueda). Con ella el ingreso neto es solo de lo que
     // coincide y ya no es el total de Inteligencia y Dentistas; la pantalla lo dice con el mismo dato que recibió.
-    return {hoy: p.hoy, periodo: {desde: p.desde, hasta: p.hasta,
-      criterio: 'cada orden en la fecha de emisión de su cargo, con las notas de crédito registradas en el periodo; cada nota en su propia fecha'},
-    busqueda: ventana.busqueda ? q.q : null, visibilidad: vis, ...r, ajustes, ingreso_neto, canceladas: k.canceladas, canceladas_en_produccion: k.en_produccion,
-    canceladas_se_cobra: k.se_cobra,
-    costo_canceladas: await costoCanceladas(c, {...ventana, vis}), costo_posterior_canceladas_en_produccion: await costoPosteriorCanceladas(c, {...ventana, vis})};
+    const meta = {};
+    const r = await leerRentabilidad(c,{lab:config.labId,ventana,vis,orden:q.orden,hoy:p.hoy,busqueda:ventana.busqueda?q.q:null},undefined,
+      {exacta: actualizar === '1', meta});
+    return {...r, calculado_en: meta.calculado_en};
   });
 
   // Desglose de una orden. Con `desde` y `hasta` (el periodo de la vista), el ingreso es el de ese periodo y las notas de

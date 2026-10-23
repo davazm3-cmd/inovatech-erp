@@ -13,14 +13,12 @@ import { Faltan } from '@/components/ui/campo';
 import { useSession } from '@/lib/session';
 import { Aviso, AvisoVersionVigente, Campo, CompactTable, Confirmar, Consulta, EstadoPill, NativeSelect, RestrictedState, RowMenu, avisarCambio, leerDeLista, mensajeError, pesos, useRecargaAlCambiar, useVersionVigente } from './shared';
 
-const PORCENTAJE = /^(100(\.0{1,4})?|[1-9]?[0-9](\.[0-9]{1,4})?)$/;
 const PRECIO = /^(0|[1-9][0-9]{0,11})(\.[0-9]{1,2})?$/;
 // Texto numérico sin ceros sobrantes ('10.0000' → '10'), sin pasar por flotante.
 const limpio = (t) => (String(t).includes('.') ? String(t).replace(/\.?0+$/, '') : String(t));
 // H-111: tras un 409 de revisión el diálogo conserva lo escrito y adopta la versión vigente (useVersionVigente).
 const CAMPOS_SEGMENTO = [
   { k: 'name', f: 'name', label: 'Nombre' }, { k: 'description', f: 'description', label: 'Descripción' },
-  { k: 'discount_pct', f: 'discount_pct', v: (s) => limpio(s.discount_pct), label: 'Descuento', fmt: (v) => `${limpio(v)}%` },
   { k: 'price_list_id', f: 'price_list_id', label: 'Lista de precios', fmt: (_, s) => s.price_list_name || 'Predeterminada' },
   { k: 'active', label: 'Estado', fmt: (v) => (v ? 'activo' : 'de baja') },
 ];
@@ -35,18 +33,19 @@ function SegmentoDialog({ segmento, listas, onClose, onDone }) {
   const version = useVersionVigente(segmento, { leer: leerDeLista('/configuracion/segmentos', segmento?.id), campos: CAMPOS_SEGMENTO });
   const [form, setForm] = useState({
     code: segmento?.code ?? '', name: segmento?.name ?? '', description: segmento?.description ?? '',
-    discount_pct: segmento ? limpio(segmento.discount_pct) : '0', price_list_id: segmento?.price_list_id ?? '',
+    price_list_id: segmento?.price_list_id ?? '',
   });
   const [ocupado, setOcupado] = useState(false);
   const [error, setError] = useState('');
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
   const codigoOk = /^[a-z0-9][a-z0-9_-]{0,39}$/.test(form.code.trim());
-  const descuentoOk = PORCENTAJE.test(form.discount_pct.trim());
-  const valido = (segmento || codigoOk) && form.name.trim() && form.name.trim().length <= 120 && form.description.length <= 500 && descuentoOk;
+  // David (2026-10-19): el descuento del segmento va en el precio de su lista; un porcentaje anterior queda en 0 al guardar.
+  const heredado = segmento && Number(segmento.discount_pct) !== 0 ? limpio(segmento.discount_pct) : null;
+  const valido = (segmento || codigoOk) && form.name.trim() && form.name.trim().length <= 120 && form.description.length <= 500;
   const opciones = listas.filter((l) => l.active || l.id === segmento?.price_list_id);
   const enviar = async () => {
     setOcupado(true); setError('');
-    const campos = { name: form.name.trim(), description: form.description.trim() || null, discount_pct: form.discount_pct.trim(), price_list_id: form.price_list_id || null };
+    const campos = { name: form.name.trim(), description: form.description.trim() || null, discount_pct: '0', price_list_id: form.price_list_id || null };
     try {
       if (segmento) await enviarComando(`/configuracion/segmentos/${segmento.id}`, { ...campos, expected_revision: version.revision, active: version.actual?.active ?? segmento.active });
       else await enviarComando('/configuracion/segmentos', { ...campos, code: form.code.trim() });
@@ -60,10 +59,11 @@ function SegmentoDialog({ segmento, listas, onClose, onDone }) {
       <DialogContent className="max-w-md">
         <DialogHeader>
           <DialogTitle className="text-base">{segmento ? `Editar segmento ${segmento.name}` : 'Nuevo segmento'}</DialogTitle>
-          <DialogDescription className="text-xs">El descuento se aplica sobre la lista del segmento al cotizar la orden, si la regla «Precio según segmento» está activa.</DialogDescription>
+          <DialogDescription className="text-xs">Cada concepto se cobra al precio que tenga en la lista del segmento (Listas de precios), que ya trae el descuento; si ahí no tiene precio, al de la lista predeterminada.</DialogDescription>
         </DialogHeader>
         {error && <Aviso tono="rojo" role="alert">{error}</Aviso>}
         <AvisoVersionVigente cambiados={version.cambiados} />
+        {heredado && <div data-testid="segmento-pct-heredado"><Aviso tono="ambar">Este segmento descontaba además {heredado}% sobre la lista. Al guardar queda en 0 y se cobra el precio de su lista.</Aviso></div>}
         {!segmento && (
           <Campo label="Clave" htmlFor="seg-code" required hint="Minúsculas, números, guion o guion bajo." error={form.code && !codigoOk ? 'Formato no válido.' : null}>
             <Input id="seg-code" value={form.code} onChange={set('code')} maxLength={40} className="h-8 font-mono text-xs" />
@@ -71,20 +71,15 @@ function SegmentoDialog({ segmento, listas, onClose, onDone }) {
         )}
         <Campo label="Nombre" htmlFor="seg-nombre" required><Input id="seg-nombre" value={form.name} onChange={set('name')} maxLength={120} className="h-8 text-xs" /></Campo>
         <Campo label="Descripción (opcional)" htmlFor="seg-desc"><Textarea id="seg-desc" value={form.description} onChange={set('description')} maxLength={500} rows={2} className="text-xs" /></Campo>
-        <div className="grid gap-3 sm:grid-cols-2">
-          <Campo label="Descuento (%)" htmlFor="seg-desc-pct" error={descuentoOk ? null : 'De 0 a 100, hasta 4 decimales.'}>
-            <Input id="seg-desc-pct" value={form.discount_pct} onChange={set('discount_pct')} inputMode="decimal" className="h-8 w-28 font-mono text-xs" />
-          </Campo>
-          <Campo label="Lista de precios" htmlFor="seg-lista">
-            <NativeSelect id="seg-lista" value={form.price_list_id} onChange={set('price_list_id')}>
-              <option value="">Sin lista propia (usa la predeterminada)</option>
-              {opciones.map((l) => <option key={l.id} value={l.id}>{l.name}{l.active ? '' : ' (baja)'}</option>)}
-            </NativeSelect>
-          </Campo>
-        </div>
+        <Campo label="Lista de precios del segmento" htmlFor="seg-lista">
+          <NativeSelect id="seg-lista" value={form.price_list_id} onChange={set('price_list_id')}>
+            <option value="">Sin lista propia (paga la predeterminada)</option>
+            {opciones.map((l) => <option key={l.id} value={l.id}>{l.name}{l.active ? '' : ' (baja)'}</option>)}
+          </NativeSelect>
+        </Campo>
         {/* H-51: con el botón apagado se dice qué falta. */}
         {!valido && <Faltan lista={[!segmento && (!form.code.trim() ? 'la clave' : !codigoOk && 'una clave válida'), !form.name.trim() && 'el nombre',
-          !descuentoOk && 'un descuento válido (de 0 a 100)']} />}
+]} />}
         <DialogFooter className="gap-2">
           <Button variant="ghost" size="sm" onClick={onClose} disabled={ocupado}>Cancelar</Button>
           <Button size="sm" onClick={enviar} disabled={ocupado || !valido}>{ocupado ? 'Guardando…' : segmento ? 'Guardar segmento' : 'Crear segmento'}</Button>
@@ -126,9 +121,10 @@ export function SegmentosView() {
             rows={data.items}
             rowClassName={(r) => (r.active ? undefined : 'opacity-60')}
             columns={[
-              { key: 'name', label: 'Segmento', render: (r) => (<div><p className="font-medium text-foreground">{r.name}</p><p className="font-mono text-[10px] text-muted-foreground">{r.code}</p></div>) },
+              { key: 'name', label: 'Segmento', render: (r) => (<div><p className="font-medium text-foreground">{r.name}</p><p className="font-mono text-[10px] text-muted-foreground">{r.code}</p>
+                {Number(r.discount_pct) !== 0 && <p className="text-[10px] font-medium text-amber-700" data-pct-heredado="si">Descuenta además {limpio(r.discount_pct)}% sobre la lista: edítelo para quitarlo.</p>}
+                {r.excepciones_por_revisar?.length > 0 && <p className="text-[10px] font-medium text-amber-700" data-excepciones-por-revisar="si">Excepciones por revisar: {r.excepciones_por_revisar.map((e) => `${e.concepto} (excepción ${limpio(e.excepcion)}, lista ${limpio(e.lista)})`).join('; ')}</p>}</div>) },
               { key: 'description', label: 'Descripción', render: (r) => <span className="text-muted-foreground">{r.description || '—'}</span> },
-              { key: 'discount', label: 'Descuento', render: (r) => <span className="font-mono text-foreground/80">{limpio(r.discount_pct)}%</span> },
               { key: 'lista', label: 'Lista de precios', render: (r) => <span className="text-foreground/80">{r.price_list_name || 'Predeterminada'}</span> },
               { key: 'clientes', label: 'Clientes', render: (r) => <span className="text-muted-foreground">{r.clientes}</span> },
               { key: 'estado', label: 'Estado', render: (r) => <EstadoPill estado={r.active ? 'activo' : 'baja'} /> },
@@ -144,7 +140,7 @@ export function SegmentosView() {
           <Confirmar abierto={Boolean(estado)} titulo={estado?.active ? 'Dar de baja el segmento' : 'Reactivar el segmento'} accion={estado?.active ? 'Dar de baja' : 'Reactivar'}
             destructiva={estado?.active} ocupado={ocupado} onConfirmar={cambiarEstado} onCancelar={() => setEstado(null)}
             descripcion={estado?.active
-              ? <p>{estado?.clientes} cliente(s) tienen este segmento. Mientras esté de baja, sus órdenes se cotizan con su lista propia o la predeterminada, sin el descuento del segmento.</p>
+              ? <><p>{estado?.clientes} cliente(s) tienen este segmento{estado?.clientes_afectados?.length ? `: ${estado.clientes_afectados.join(', ')}` : ''}. Mientras esté de baja, sus órdenes se cotizan con su precio especial o la lista predeterminada, sin los precios del segmento.</p></>
               : <p>{estado?.name} volverá a aplicarse a sus clientes.</p>} />
         </div>
       )}
@@ -373,7 +369,8 @@ function MatrizPrecios({ onListasChanged, version }) {
               rowClassName={(r) => (r.enabled ? undefined : 'opacity-60')}
               columns={[
                 { key: 'variante', label: 'Tipo de trabajo', render: (r) => (
-                  <div><p className="font-medium text-foreground">{r.display_name}</p><p className="text-[10px] text-muted-foreground">{r.category} · {r.unit}{r.enabled ? '' : ' · deshabilitada en el catálogo'}</p></div>
+                  <div><p className="font-medium text-foreground">{r.display_name}</p><p className="text-[10px] text-muted-foreground">{r.category} · {r.unit}{r.enabled ? '' : ' · deshabilitada en el catálogo'}</p>
+                    {r.por_revisar && <p className="text-[10px] font-medium text-amber-700" data-por-revisar="si">Por revisar: la unidad de cobro cambió de {r.por_revisar_de} a {r.por_revisar_a}</p>}</div>
                 ) },
                 ...listas.map((l) => ({
                   key: l.id, label: `${l.name}${l.is_default ? ' ★' : ''}`, render: (r) => {

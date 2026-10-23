@@ -5,7 +5,7 @@ Captura de orden en `docs/specs/`; convenciones técnicas en `production-board-v
 
 ## Ramas y sesiones
 - Siempre existen `main` y `dev`. Todo cambio va a `dev`; a `main` solo se pasa con el OK de David, por pull request
-  desde `dev`. `main` está protegida: sin forzar ni borrar, y el pull request exige los cinco jobs de CI en verde.
+  desde `dev`. `main` está protegida: sin forzar ni borrar, y solo se llega por pull request.
 - Cada característica trabaja en su rama o worktree que sale de `dev`; al terminarla se fusiona en `dev` y se elimina.
 - Una sola sesión escribe mientras dura la limpieza previa a la primera subida a GitHub. Después, como máximo 2 o 3
   sesiones en paralelo, cada una con su área y su rama; nunca dos sobre el mismo archivo o la misma migración.
@@ -36,5 +36,26 @@ Captura de orden en `docs/specs/`; convenciones técnicas en `production-board-v
 - Registrar aprobadas, fallidas, omitidas y no ejecutadas. No desactivar pruebas ni rebajar reglas para obtener verde.
 
 ## Infraestructura
-- El CI de verificación está autorizado (David, 2026-10-05). Despliegues, tareas programadas, servicios pagados o
-  recursos de nube requieren autorización explícita de David.
+- El CI de verificación está autorizado (David, 2026-10-05), pero desde el 2026-10-20 solo corre a mano: sus minutos se
+  pagan. Cada PR lleva en su descripción la verificación local con el arnés (§Verificación). Despliegues, tareas
+  programadas, servicios pagados o recursos de nube requieren autorización explícita de David.
+
+## Continuidad y herramientas de IA
+- Al retomar, leer `docs/CONTINUIDAD-IA.md`: distingue antecedentes, decisiones vigentes y estado comprobable. Confirmar
+  rama, commit y cambios con Git; una nota histórica no acredita el estado actual ni amplía una autorización.
+- El verificador puede inspeccionar y ejecutar pruebas pertinentes con el aislamiento de §Verificación. Solo puede
+  producir resultados y temporales propios de las pruebas; no modifica fuentes, debilita pruebas ni corrige hallazgos.
+  Para cambios documentales, verificar lectura, referencias y diff; no ejecutar suites del ERP sin una razón funcional.
+- Un commit solicitado incluye solo archivos o fragmentos de la tarea previamente revisados. Conservar el índice y
+  trabajo ajenos; si no se puede separar con seguridad, detener solo el commit. No incrementar versiones ni hacer push
+  o abrir PR sin petición explícita. En Claude, `mycommit` está desactivada en este proyecto: usar `erp-commit`.
+- Antes de usar una biblioteca o modificar una integración, identificar la versión del proyecto y consultar Context7;
+  si no está disponible, usar documentación oficial y señalar la incertidumbre. Enviar solo consultas públicas, sin
+  código, rutas, datos ni secretos del ERP. `.mcp.json` declara el Context7 existente para Claude, sin credenciales.
+
+## Tarea activa de captura
+- Antes de continuar trabajo en este worktree, leer `docs/specs/PLAN-CIERRE-CAPTURA-ORDEN.md`, luego el corte más reciente de `docs/tareas/CAPTURA-ACTIVA.md`, y contrastar rama, HEAD, índice y diff.
+- Estado al 2026-10-15: S1–S9 están cerrados; S9 verificó CA-228 con 4/4 tareas y evidencia en el último corte de `CAPTURA-ACTIVA.md`. CA-015/016, CA-086, CA-167, CA-174, CA-227, CA-228 y CA-239 constan verificadas. La primera API global de S8 se detuvo por un timeout de `lecturas` ajeno a Captura; el segundo reintento focal pasó y el grupo principal pasó. Confirmar Git antes de atribuir estado y checkpoint al árbol actual; al iniciar otro sprint, mantener solo uno y una tarea en curso.
+- Ese registro es la única fuente del estado de captura; no usar el registro de performance ni memoria histórica como
+  relevo. Respetar el rol pedido: revisión no autoriza implementación. Solo tomar el relevo si indica disponible.
+- David autorizó el 2026-10-14 un commit local por cada sprint de Captura terminado desde S8, sin esperar otra orden. Aplicar la selección y revisión de archivos de la sección «Continuidad y herramientas de IA»; no hacer push, merge, PR ni despliegue por esta autorización.

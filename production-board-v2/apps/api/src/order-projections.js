@@ -1,3 +1,4 @@
+import {proyectarRechazo} from './captura-errors.js';
 import {operationalOrder} from './order-access.js';
 import {dentalVariant} from '../../../shared/dental-model.mjs';
 import {projectDentalRead} from './dental-contract.js';
@@ -47,7 +48,7 @@ export function storedOrderProjection(auth, order, works, resolved, clinical=nul
 // Stored JSON is never forwarded verbatim, including on replay/recovery.
 export function operationReceipt(result) {
  const pick = (source, names) => Object.fromEntries(names.filter(k => typeof source?.[k] === 'string').map(k => [k, source[k]]));
- if (result?.code) return pick(result, ['code', 'operation_id']);
+ if (result?.code) {const r=proyectarRechazo(result,{message:typeof result.message==='string'&&Array.isArray(result.field_errors)});if(r.operation_id===null)delete r.operation_id;return r;}
  return {...pick(result, ['operation_id', 'order_id', 'revision', 'header_revision']),
   works: (result?.works || []).map(w => pick(w, ['client_work_key', 'work_id', 'work_revision'])),
  };

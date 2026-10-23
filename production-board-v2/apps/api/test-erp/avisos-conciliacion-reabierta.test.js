@@ -30,7 +30,7 @@ async function usuarioCon(nombre, permisos) {
 before(async () => {
   app = await nuevaApp();
   http = cliente(app);
-  for (const u of ['admin', 'finanzas', 'logistica', 'direccion']) S[u] = await sesion(u);
+  for (const u of ['admin', 'finanzas', 'logistica', 'lectura']) S[u] = await sesion(u);
   // Otra persona que concilia efectivo en Caja (cobranza) y lee Finanzas, sin ver importes de órdenes ni costos.
   S.cobranza = await usuarioCon('Cobranza en Caja', ['finanzas.leer', 'finanzas.cobranza', 'logistica.leer']);
 });
@@ -103,7 +103,7 @@ test('AUD-108: reabrir avisa «Conciliación de CJ-… reabierta» a quien conci
   assert.ok(!n.body.includes(importe) && !n.title.includes(importe) && !/\$/.test(`${n.title} ${n.body}`), `sin montos: ${n.title} · ${n.body}`);
   // Administración (tiene cobranza) también; quien la reabrió no (ya lo sabe); Logística y Dirección (sin cobranza) no.
   assert.equal((await avisos(S.admin, custody.id)).length, 1);
-  for (const who of [S.finanzas, S.logistica, S.direccion]) assert.deepEqual(await avisos(who, custody.id), []);
+  for (const who of [S.finanzas, S.logistica, S.lectura]) assert.deepEqual(await avisos(who, custody.id), []);
   await reversar(pago.payment_id);
 });
 

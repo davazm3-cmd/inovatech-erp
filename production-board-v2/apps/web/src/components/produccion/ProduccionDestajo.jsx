@@ -128,7 +128,7 @@ const ParticipacionCard = ({ visita, canEdit, onAccion }) => {
         <div className="flex flex-wrap items-center gap-2">
           <span className="rounded-md bg-primary/10 px-2 py-0.5 text-[11px] font-semibold text-primary">{visita.estacion.label}</span>
           <span className="text-[11px] text-muted-foreground">{visita.nodo.label} · {p.linea.label}</span>
-          {visita.repeticion && <Chip tone="orange" title="La UP volvió a pasar por este nodo">{visita.visita_numero}ª pasada</Chip>}
+          {/* decisión de David, 2026-10-21: «Reproceso» (R-131 reserva «repetición» para la orden de repetición) */}{visita.reproceso && <Chip tone="orange" title="La UP volvió a pasar por este nodo">Reproceso {visita.visita_numero}</Chip>}
           {p.complejidad && p.complejidad !== 'simple' && (
             <span className="rounded-full border border-violet-200 bg-violet-50 px-1.5 py-0.5 text-[10px] font-medium text-violet-700">
               Complejidad {COMPLEJIDAD_LABEL[p.complejidad].toLowerCase()}
@@ -486,7 +486,8 @@ const ProduccionDestajo = ({ canInspect, model, onOpenTimeline }) => {
   useEffect(() => { setExtra({ items: [], cursor: null }); }, [data]);
   const unidades = useMemo(() => [...(data?.items ?? []), ...extra.items], [data, extra]);
   const nextCursor = extra.cursor ?? data?.next_cursor ?? null;
-  const flowUnitDe = (u) => (model?.units || []).find((x) => (x.uuid && x.uuid === u.unit_id) || (!x.uuid && x.id === u.unit_code)) || null;
+  const unidadDetalle = useApiQuery(selectedId ? `/produccion/tablero/unidades/${selectedId}` : null);
+  const flowUnitDe = (u) => unidadDetalle.data?.unit?.uuid === u.unit_id ? unidadDetalle.data.unit : (model?.units || []).find((x) => (x.uuid && x.uuid === u.unit_id) || (!x.uuid && x.id === u.unit_code)) || null;
 
   const cargarMas = async () => {
     if (!nextCursor) return;

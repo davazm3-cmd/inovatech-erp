@@ -10,7 +10,7 @@ const S = {};
 before(async () => {
   app = await nuevaApp();
   http = cliente(app);
-  for (const u of ['tecnico', 'direccion', 'recepcion']) S[u] = await sesion(u);
+  for (const u of ['tecnico', 'lectura', 'recepcion']) S[u] = await sesion(u);
 });
 after(async () => {await app.close(); await owner.end();});
 
@@ -18,7 +18,7 @@ test('comandos: sin sesión 401, sin permiso o sin CSRF 403 y solo después 400,
   const url = '/api/v1/inventario/consumos', malo = {campo_desconocido: true};
   const anonimo = await app.inject({method: 'POST', url, payload: malo, headers: {origin: config.origin, 'idempotency-key': randomUUID()}});
   assert.equal(anonimo.statusCode, 401, anonimo.body);
-  const sinPermiso = await http.post(S.direccion, url, malo);
+  const sinPermiso = await http.post(S.lectura, url, malo);
   assert.deepEqual([sinPermiso.status, sinPermiso.body.code], [403, 'NO_AUTORIZADO']);
   const sinCsrf = await http.post(S.tecnico, url, malo, {extraHeaders: {'x-csrf-token': 'no-es-el-token'}});
   assert.deepEqual([sinCsrf.status, sinCsrf.body.code], [403, 'CSRF_INVALIDO']);

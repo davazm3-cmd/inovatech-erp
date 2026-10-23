@@ -1,6 +1,6 @@
 // Decisiones del 2026-10-08 (AUD-123, AUD-125), contraste (H-109) y restos de la etapa 6 de la auditoría del 2026-10-06, en el
 // navegador (perfil erp) con inicio de sesión real en Keycloak y usuarios sintéticos:
-//  · AUD-125: a 1366×768 la tabla de Órdenes muestra Folio, Trabajo, Clínica, Estado, Compromiso, Ingreso y (con economía)
+//  · AUD-125: a 1366×768 la tabla de Órdenes muestra Folio, Trabajo, Clínica, Estado, Fecha compromiso, Ingreso y (con economía)
 //    Cobranza; «Columnas» muestra las demás y la elección se recuerda; sin economía no hay columnas de dinero; a 1500 px, todas.
 //  · AUD-123: un rechazo del servidor se lee sin el código técnico (el código sigue en la respuesta).
 //  · H-109: el texto gris de Órdenes, Inventarios y Finanzas llega a 4.5:1 y no hay letra de menos de 10 px.
@@ -298,13 +298,15 @@ test('H-113 · Tablero de Flujo vacío: filtros sin resultado, laboratorio sin �
   // Respuestas simuladas: sin unidades y con órdenes, y sin ninguna orden.
   for (const [hay, testid, texto] of [[true, 'tablero-vacio-sin-unidades', /Ninguna orden está aprobada e incorporada/], [false, 'tablero-vacio-sin-ordenes', /Todavía no hay órdenes/]]) {
     await s.page.unrouteAll({behavior: 'wait'});
-    await s.page.route('**/api/v1/produccion/unidades?*', async (route) => {
+    // El tablero pagina desde un corte (067d408): su página llega vacía.
+    await s.page.route('**/api/v1/produccion/tablero?*', async (route) => {
       const r = await route.fetch();
-      await route.fulfill({response: r, json: {...(await r.json()), items: [], pending: []}});
+      await route.fulfill({response: r, json: {...(await r.json()), items: [], total: 0, next_cursor: null}});
     });
-    await s.page.route('**/api/v1/tablero/ordenes?*', async (route) => {
+    // La pantalla toma hay_ordenes del resumen de Órdenes (foto compartida, 05a2d22).
+    await s.page.route('**/api/v1/tablero/ordenes/resumen*', async (route) => {
       const r = await route.fetch();
-      await route.fulfill({response: r, json: {...(await r.json()), items: [], hay_ordenes: hay}});
+      await route.fulfill({response: r, json: {...(await r.json()), hay_ordenes: hay}});
     });
     await s.page.reload();
     const vacio = s.page.getByTestId(testid);

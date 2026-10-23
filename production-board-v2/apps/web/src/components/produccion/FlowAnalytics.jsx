@@ -15,7 +15,7 @@ import {
 } from 'recharts';
 import { STATIONS } from '@/lib/orderConfig';
 import { THROUGHPUT_TODAY, RESTRICCIONES } from '@/data/flow';
-import { flowTrends, constraintTrend, flowEfficiencyTrend } from '@/lib/flow';
+import { flowTrends, constraintTrend } from '@/lib/flow';
 import { cn } from '@/lib/utils';
 import { CHART, FlowKpi, SectionHeader, FlowNote, ChartTip } from '@/components/flow/shared';
 
@@ -42,7 +42,7 @@ const FlowAnalytics = ({ model }) => {
     [model.kpis],
   );
   // Eficiencia por día: medida (UP con inicio en todas sus visitas) y estimada (minutos estándar), nunca mezcladas.
-  const eficiencia = useMemo(() => flowEfficiencyTrend(model.units), [model.units]);
+  const eficiencia = useMemo(() => model.eficienciaSerie ?? [], [model.eficienciaSerie]);
   const kEf = model.kpis.find((k) => k.id === 'flowEff');
   const wipNow = model.kpis.find((k) => k.id === 'wip')?.value;
   const metaOtd = RESTRICCIONES.metaOtd;

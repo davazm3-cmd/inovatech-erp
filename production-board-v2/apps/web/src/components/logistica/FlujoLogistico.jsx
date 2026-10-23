@@ -181,7 +181,7 @@ const FlujoLogistico = () => {
                                 buffer {t.buffer_h < 0 ? '−' : ''}{fmtHours(Math.abs(t.buffer_h))}
                               </span>
                             )}
-                            {t.due_date ? <span className="text-[10px] text-muted-foreground">Compromiso {t.due_date}</span> : <span className="text-[10px] text-muted-foreground">Sin fecha compromiso</span>}
+                            {t.due_date ? <span className="text-[10px] text-muted-foreground">Fecha compromiso {t.due_date}</span> : <span className="text-[10px] text-muted-foreground">Sin fecha compromiso</span>}
                             {t.impacto && !t.vencida && <Badge tone="amber">Tránsito consume buffer</Badge>}
                           </div>
                         </TableCell>

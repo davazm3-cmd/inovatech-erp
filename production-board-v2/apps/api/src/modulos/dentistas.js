@@ -5,12 +5,14 @@ import {parse, uuid} from '../contracts.js';
 import {readRoute, commandRoute, receiptFrom, requireAny, labScope, revision, shortText, fail, audit, notify, currentSettings, requireSettings,
   labToday, isoText, atText, cursorFor, page, cursorParam, limitParam, AT, ID, KEY} from '../comun.js';
 import {MONEY2} from './finanzas.js';
+// V-314 (SPEC, texto literal): `permitir_independientes` apagada.
+const TEXTO_INDEPENDIENTES_NO_PERMITIDOS = 'Este laboratorio no da de alta dentistas independientes como clientes. Dé de alta una clínica o cambie la configuración de Clientes.';
 import {ESTADO_GENERAL_SQL, UNIDADES_LATERAL, COBRO_LATERAL, POR_DECIDIR_SQL} from '../dominio/ordenes.js';
 import {registrarEntidadArchivo} from '../dominio/archivos.js';
 import {movimientosIngreso, resumenCanceladas, fechaNota, ETIQUETA_POR_DECIDIR} from '../dominio/ingreso-neto.js';
 import {ESTADOS, CANALES, ESPECIALIDADES, CLASIFICACIONES, VISIBILIDAD, QUIEN_CREA, QUIEN_APRUEBA, ESTADOS_ORDEN, blank, texto, correo, telefono,
   codigo, zona, unicos, contacto, preferencias, fold, foldText, ORDENES_SQL, TRABAJO_SQL, CATEGORIAS_SQL, CARGOS_SQL, dinero, estadoCobro,
-  estadoParaClinica, sql, transicionPermitida} from '../dominio/crm.js';
+  estadoParaClinica, sql, transicionPermitida, clientesExistentes} from '../dominio/crm.js';
 
 // Dentistas: CRM de clínicas (cuentas matriz) y doctores. Directorios, fichas, alta/edición, vínculos N:M, contactos,
 // preferencias, notas y alertas (append-only), archivos, historial y estadísticas DERIVADOS de órdenes reales, estado de
@@ -41,6 +43,16 @@ export async function registrar({app, pool, config}) {
   if (!/^[A-Za-z_]+(\/[A-Za-z_+-]+)+$/.test(config.laboratoryTimezone)) throw new Error('Zona horaria del laboratorio inválida');
   // Fecha del laboratorio de un instante (zona IANA del servidor, validada arriba).
   const fecha = col => `((${col}) AT TIME ZONE '${config.laboratoryTimezone}')::date`;
+  // CA-128: en órdenes de captura la puntualidad se mide por trabajo entregado (su UP) contra el compromiso propio de ese trabajo;
+  // en las heredadas, por orden contra su fecha compromiso. Requiere el CTE `ord` y el laboratorio en $1.
+  const PUNTUALIDAD = `(count(*) FILTER (WHERE capture_schema IS DISTINCT FROM 'captura-v1' AND delivered_at IS NOT NULL AND committed_due_date IS NOT NULL)
+      + (SELECT count(*) FROM production_units pu JOIN work_admin wa ON (wa.laboratory_id,wa.work_id)=(pu.laboratory_id,pu.work_id)
+         WHERE pu.laboratory_id=$1 AND pu.delivered_at IS NOT NULL AND wa.committed_due_date IS NOT NULL
+           AND pu.order_id IN (SELECT order_id FROM ord WHERE capture_schema='captura-v1')))::int`;
+  const PUNTUALIDAD_OK = `(count(*) FILTER (WHERE capture_schema IS DISTINCT FROM 'captura-v1' AND delivered_at IS NOT NULL AND committed_due_date IS NOT NULL AND ${fecha('delivered_at')}<=committed_due_date)
+      + (SELECT count(*) FROM production_units pu JOIN work_admin wa ON (wa.laboratory_id,wa.work_id)=(pu.laboratory_id,pu.work_id)
+         WHERE pu.laboratory_id=$1 AND pu.delivered_at IS NOT NULL AND wa.committed_due_date IS NOT NULL AND ${fecha('pu.delivered_at')}<=wa.committed_due_date
+           AND pu.order_id IN (SELECT order_id FROM ord WHERE capture_schema='captura-v1')))::int`;
   const inicioAnio = p => `date_trunc('year',${p}::date)::date`;
   // Facturado = ingreso neto con el cálculo único de dominio/ingreso-neto.js (AUD-25), el mismo de Inteligencia y de Finanzas ›
   // Rentabilidad: cada cargo en su fecha de emisión, cada nota de crédito en su propia fecha (no reexpresa periodos ya
@@ -112,7 +124,7 @@ export async function registrar({app, pool, config}) {
   }
   async function crearCuentaIndependiente(c, auth, key, dentistId, cuenta, datos) {
     const indep = (await requireSettings(c, config, 'clientes.independientes')).payload;
-    if (!indep.permitir_independientes) fail(409, 'INDEPENDIENTES_NO_PERMITIDOS', 'la configuración vigente no admite doctores independientes');
+    if (!indep.permitir_independientes) throw new ApiError(422, 'OPCION_NO_DISPONIBLE', TEXTO_INDEPENDIENTES_NO_PERMITIDOS);
     const cfg = await transiciones(c);
     if (!cfg.estados_iniciales.includes(cuenta.estado)) fail(422, 'ESTADO_INICIAL_NO_PERMITIDO', `estado inicial ${cuenta.estado} no admitido por la configuración`);
     const cid = randomUUID();
@@ -376,7 +388,7 @@ export async function registrar({app, pool, config}) {
       JOIN order_header_versions h ON (h.laboratory_id,h.order_id,h.header_revision)=(o.laboratory_id,o.id,o.header_revision)
       JOIN dentists d ON (d.laboratory_id,d.id)=(h.laboratory_id,h.requesting_dentist_id)
       ${UNIDADES_LATERAL} ${COBRO_LATERAL}
-      WHERE o.laboratory_id=$1 AND o.customer_id=$2 ORDER BY o.submitted_at DESC,o.id LIMIT 500`, [lab, id])).rows : [];
+      WHERE o.laboratory_id=$1 AND o.customer_id=$2 AND o.submitted_at IS NOT NULL AND oa.cancelled_at IS NULL ORDER BY o.submitted_at DESC,o.id LIMIT 500`, [lab, id])).rows : [];
     const ordenes = filas.filter(r => (['entregada', 'cancelada'].includes(r.estado_general) ? ve.historial : ve.ordenes))
       .map(({patient_reference, monto, saldo, vence, saldo_en_revision: enRevision, review_status, ...r}) => ({
         ...r, paciente: pacientes ? patient_reference : null, estado_externo: estadoParaClinica(r.estado_general, review_status),
@@ -386,13 +398,15 @@ export async function registrar({app, pool, config}) {
     if (ve.tipos_trabajo) {
       // AUD-39 (David, 2026-10-07): sin las órdenes canceladas (ni sus trabajos ni su importe de lista). Las no aprobadas siguen.
       tipos = (await c.query(`SELECT ci.category AS categoria,count(*)::int AS trabajos,count(DISTINCT w.order_id)::int AS ordenes,
-          ${dinero('sum(pl.line_amount)')} AS monto
+          ${dinero('sum(qw.subtotal)')} AS monto
         FROM works w JOIN orders o ON (o.laboratory_id,o.id)=(w.laboratory_id,w.order_id)
+        JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(w.laboratory_id,w.order_id)
         JOIN work_versions v ON (v.laboratory_id,v.work_id,v.work_revision)=(w.laboratory_id,w.id,w.work_revision)
         JOIN catalog_items ci ON (ci.laboratory_id,ci.id)=(v.laboratory_id,v.catalog_item_id)
-        LEFT JOIN order_price_lines pl ON (pl.laboratory_id,pl.order_id,pl.work_id)=(w.laboratory_id,w.order_id,w.id)
-        WHERE w.laboratory_id=$1 AND o.customer_id=$2 AND w.retired_at IS NULL
-          AND NOT EXISTS(SELECT 1 FROM order_admin oa WHERE oa.laboratory_id=w.laboratory_id AND oa.order_id=w.order_id AND oa.cancelled_at IS NOT NULL)
+        LEFT JOIN order_quote_works qw ON (qw.laboratory_id,qw.order_id,qw.quote_revision,qw.work_id)=
+          (w.laboratory_id,w.order_id,coalesce(oa.frozen_quote_revision,oa.current_quote_revision),w.id)
+        WHERE w.laboratory_id=$1 AND o.customer_id=$2 AND o.submitted_at IS NOT NULL AND w.retired_at IS NULL
+          AND oa.cancelled_at IS NULL
         GROUP BY ci.category ORDER BY 2 DESC,1`, [lab, id])).rows.map(({monto, ...t}) => (verCuenta ? {...t, monto} : t));
     }
     // AUD-73 (David, 2026-10-08): la clínica ve lo por decidir dentro de su saldo como «en revisión» (`saldo_en_revision` y
@@ -503,8 +517,8 @@ export async function registrar({app, pool, config}) {
         count(*) FILTER (WHERE estado_general NOT IN ('entregada','cancelada'))::int AS casos_activos,${fecha('max(submitted_at)')}::text AS ultima_orden,
         count(*) FILTER (WHERE delivered_at IS NOT NULL)::int AS entregadas,
         round(avg(extract(epoch FROM delivered_at-submitted_at)/86400) FILTER (WHERE delivered_at IS NOT NULL),1)::text AS entrega_promedio_dias,
-        count(*) FILTER (WHERE delivered_at IS NOT NULL AND committed_due_date IS NOT NULL)::int AS entregadas_con_compromiso,
-        count(*) FILTER (WHERE delivered_at IS NOT NULL AND committed_due_date IS NOT NULL AND ${fecha('delivered_at')}<=committed_due_date)::int AS entregadas_a_tiempo,
+        ${PUNTUALIDAD} AS entregadas_con_compromiso,
+        ${PUNTUALIDAD_OK} AS entregadas_a_tiempo,
         (SELECT count(DISTINCT pu.order_id) FROM production_units pu WHERE pu.laboratory_id=$1 AND pu.order_id IN (SELECT order_id FROM ord))::int AS ordenes_incorporadas,
         (SELECT count(*) FROM reworks r WHERE r.laboratory_id=$1 AND r.order_id IN (SELECT order_id FROM ord))::int AS retrabajos,
         (SELECT count(DISTINCT r.order_id) FROM reworks r WHERE r.laboratory_id=$1 AND r.order_id IN (SELECT order_id FROM ord))::int AS ordenes_con_retrabajo
@@ -515,7 +529,7 @@ export async function registrar({app, pool, config}) {
       FROM orders o JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(o.laboratory_id,o.id)
       JOIN order_header_versions h ON (h.laboratory_id,h.order_id,h.header_revision)=(o.laboratory_id,o.id,o.header_revision)
       LEFT JOIN customers cu ON (cu.laboratory_id,cu.id)=(o.laboratory_id,o.customer_id) ${UNIDADES_LATERAL}
-      WHERE o.laboratory_id=$1 AND h.requesting_dentist_id=$2 ORDER BY o.submitted_at DESC,o.id LIMIT 20`, [lab, id])).rows;
+      WHERE o.laboratory_id=$1 AND h.requesting_dentist_id=$2 AND o.submitted_at IS NOT NULL AND oa.cancelled_at IS NULL ORDER BY o.submitted_at DESC,o.id LIMIT 20`, [lab, id])).rows;
     let economia = {visible: false};
     if (eco) {
       // Saldo de sus órdenes: CxC. Facturación (año e histórica), órdenes con cargo y promedio: ingreso neto de sus órdenes con
@@ -550,7 +564,7 @@ export async function registrar({app, pool, config}) {
       FROM orders o JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(o.laboratory_id,o.id)
       JOIN order_header_versions h ON (h.laboratory_id,h.order_id,h.header_revision)=(o.laboratory_id,o.id,o.header_revision)
       JOIN dentists d ON (d.laboratory_id,d.id)=(h.laboratory_id,h.requesting_dentist_id)
-      LEFT JOIN customers cu ON (cu.laboratory_id,cu.id)=(o.laboratory_id,o.customer_id) ${UNIDADES_LATERAL} WHERE o.laboratory_id=$1)`;
+      LEFT JOIN customers cu ON (cu.laboratory_id,cu.id)=(o.laboratory_id,o.customer_id) ${UNIDADES_LATERAL} WHERE o.laboratory_id=$1 AND o.submitted_at IS NOT NULL AND oa.cancelled_at IS NULL)`;
     const filtro = `($2::uuid IS NULL OR customer_id=$2) AND ($3::boolean IS NOT TRUE OR cliente_tipo='independent_dentist') AND ($4::uuid IS NULL OR dentista_id=$4)
       AND ($5::text IS NULL OR estado_general=$5) AND ($6::text IS NULL OR strpos(${fold("concat_ws(' ',folio,trabajo,dentista,cliente)")},$6)>0)`;
     const params = [lab, clienteId, q.cliente === 'independientes', q.dentista ?? null, q.estado ?? null, term];
@@ -585,8 +599,8 @@ export async function registrar({app, pool, config}) {
         count(*) FILTER (WHERE estado_general='entregada')::int AS entregadas FROM ord GROUP BY 1 ORDER BY 1`, params)).rows;
     const entrega = (await c.query(`${cte} SELECT count(*) FILTER (WHERE delivered_at IS NOT NULL)::int AS entregadas,
         round(avg(extract(epoch FROM delivered_at-submitted_at)/86400) FILTER (WHERE delivered_at IS NOT NULL),1)::text AS promedio_dias,
-        count(*) FILTER (WHERE delivered_at IS NOT NULL AND committed_due_date IS NOT NULL)::int AS con_compromiso,
-        count(*) FILTER (WHERE delivered_at IS NOT NULL AND committed_due_date IS NOT NULL AND ${fecha('delivered_at')}<=committed_due_date)::int AS a_tiempo FROM ord`, params)).rows[0];
+        ${PUNTUALIDAD} AS con_compromiso,
+        ${PUNTUALIDAD_OK} AS a_tiempo FROM ord`, params)).rows[0];
     entrega.tasa_a_tiempo = entrega.con_compromiso ? (Math.round((entrega.a_tiempo / entrega.con_compromiso) * 1000) / 10).toFixed(1) : null;
     const calidad = (await c.query(`${cte}, up AS (SELECT pu.id,pu.order_id FROM production_units pu JOIN ord ON ord.order_id=pu.order_id WHERE pu.laboratory_id=$1)
       SELECT (SELECT count(*) FROM up)::int AS unidades,(SELECT count(DISTINCT order_id) FROM up)::int AS ordenes_incorporadas,
@@ -642,7 +656,7 @@ export async function registrar({app, pool, config}) {
       economia, definiciones: {
         ordenes: 'Órdenes enviadas en el periodo (fecha de envío, zona del laboratorio); estado derivado igual que el tablero.',
         entrega_promedio: 'Días naturales entre el envío y la entrega registrada.',
-        a_tiempo: 'Entregadas cuya fecha de entrega (zona del laboratorio) no supera la fecha compromiso confirmada.',
+        a_tiempo: 'Entregas cuya fecha (zona del laboratorio) no supera la fecha compromiso confirmada: por trabajo entregado contra su propio compromiso en las órdenes de captura y por orden en las heredadas.',
         retrabajo: 'Unidades de producción con al menos un retrabajo / unidades incorporadas.',
         facturado: 'Cargos emitidos en el periodo menos notas de crédito registradas en el periodo, cada uno en su fecha (una nota no cambia un periodo ya informado); '
           + 'las órdenes canceladas antes de producción no cuentan en ningún periodo y las canceladas en producción cuentan por lo que no se acredite; '
@@ -673,7 +687,7 @@ export async function registrar({app, pool, config}) {
       .map(r => ({...r, estado_cobro: estadoCobro(r)}));
     // Por doctor solicitante: facturación de sus órdenes con el mismo cálculo (las notas de cargo no tienen doctor).
     const doctores = (await c.query(`WITH ord AS (SELECT o.id,h.requesting_dentist_id AS dentist_id,o.submitted_at FROM orders o
-        JOIN order_header_versions h ON (h.laboratory_id,h.order_id,h.header_revision)=(o.laboratory_id,o.id,o.header_revision) WHERE o.laboratory_id=$1),
+        JOIN order_header_versions h ON (h.laboratory_id,h.order_id,h.header_revision)=(o.laboratory_id,o.id,o.header_revision) WHERE o.laboratory_id=$1 AND o.submitted_at IS NOT NULL AND NOT EXISTS(SELECT 1 FROM order_admin oa WHERE (oa.laboratory_id,oa.order_id)=(o.laboratory_id,o.id) AND oa.cancelled_at IS NOT NULL)),
       cnt AS (SELECT dentist_id,count(*) FILTER (WHERE ${fecha('submitted_at')}>=${inicioAnio('$2')})::int AS ordenes_anio FROM ord GROUP BY dentist_id),
       fac AS (SELECT dentist_id,sum(importe) FILTER (WHERE fecha>=${inicioAnio('$2')}) AS anio,sum(importe) AS total FROM (${ingresoDoctor(ingreso('$3', 'NULL', '$2'))}) f
         GROUP BY dentist_id)
@@ -703,7 +717,7 @@ export async function registrar({app, pool, config}) {
       FROM x LEFT JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=($1,x.order_id) ORDER BY x.issued_on DESC,x.created_at DESC LIMIT 200`, [lab, id, today])).rows;
     // Doctores que ordenaron para este cliente, con la facturación de esas órdenes (cálculo único de ingreso, AUD-25).
     const doctores = (await c.query(`WITH ord AS (SELECT o.id,h.requesting_dentist_id AS dentist_id,o.submitted_at FROM orders o
-        JOIN order_header_versions h ON (h.laboratory_id,h.order_id,h.header_revision)=(o.laboratory_id,o.id,o.header_revision) WHERE o.laboratory_id=$1 AND o.customer_id=$2),
+        JOIN order_header_versions h ON (h.laboratory_id,h.order_id,h.header_revision)=(o.laboratory_id,o.id,o.header_revision) WHERE o.laboratory_id=$1 AND o.customer_id=$2 AND o.submitted_at IS NOT NULL AND NOT EXISTS(SELECT 1 FROM order_admin oa WHERE (oa.laboratory_id,oa.order_id)=(o.laboratory_id,o.id) AND oa.cancelled_at IS NOT NULL)),
       fac AS (SELECT dentist_id,sum(importe) FILTER (WHERE fecha>=${inicioAnio('$3')}) AS anio,sum(importe) AS total FROM (${ingresoDoctor(ingreso('$4', 'NULL', '$3'))}) f
         WHERE f.customer_id=$2 GROUP BY dentist_id)
       SELECT d.id,d.display_name AS nombre,count(*) FILTER (WHERE ${fecha('ord.submitted_at')}>=${inicioAnio('$3')})::int AS ordenes_anio,
@@ -811,6 +825,13 @@ export async function registrar({app, pool, config}) {
     horario: texto(200), canales: unicos(z.enum(CANALES)).max(4).optional().default([]), sede_id: uuid.nullable().optional().default(null), zona};
   // Las condiciones comerciales (segmento, lista, crédito) son economía: solo con ordenes.economia | finanzas.leer.
   const autorizarCondiciones = async ({auth, body}) => {if (body.condiciones && !verEconomia(auth)) throw new ApiError(403, 'NO_AUTORIZADO');};
+  // Misma regla de repetidos que la importación desde Excel (pendiente 4, David 2026-10-22).
+  const rechazarRepetido = async (c, body, excluir = null) => {
+    await c.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`importarClientes:${lab}`]); // la misma cola que la importación
+    const ya = await clientesExistentes(c, lab, excluir);
+    if (ya.codigoRepetido(body.codigo)) fail(409, 'CODIGO_DUPLICADO', 'ya existe un cliente con ese código');
+    if (ya.nombreRepetido(body.nombre)) fail(409, 'NOMBRE_DUPLICADO', 'ya existe un cliente con ese nombre');
+  };
 
   command('/api/v1/dentistas/clientes', {
     name: 'guardarCliente', permissions: GESTIONAR,
@@ -826,6 +847,7 @@ export async function registrar({app, pool, config}) {
       if (!cfg.estados_iniciales.includes(body.estado)) fail(422, 'ESTADO_INICIAL_NO_PERMITIDO', `estado inicial ${body.estado} no admitido por la configuración`);
       const cond = body.condiciones ?? {segmento_id: null, lista_precios_id: null, dias_credito: null, limite_credito: null};
       await validarReferencias(c, {sede_id: body.sede_id, zona: body.zona, segmento_id: cond.segmento_id, lista_precios_id: cond.lista_precios_id});
+      await rechazarRepetido(c, body);
       const dentistas = body.dentistas.length ? (await c.query('SELECT id,active FROM dentists WHERE laboratory_id=$1 AND id=ANY($2::uuid[])', [lab, body.dentistas])).rows : [];
       if (dentistas.length !== body.dentistas.length) fail(422, 'DENTISTA_INEXISTENTE', 'algún dentista no existe');
       if (dentistas.some(d => !d.active)) fail(409, 'DENTISTA_INACTIVO', 'no se vinculan dentistas inactivos');
@@ -861,6 +883,7 @@ export async function registrar({app, pool, config}) {
       const perfil = await perfilCliente(c, params.id, body.expected_revision);
       const cond = body.condiciones;
       await validarReferencias(c, {sede_id: body.sede_id, zona: body.zona, segmento_id: cond?.segmento_id, lista_precios_id: cond?.lista_precios_id});
+      await rechazarRepetido(c, body, params.id);
       if (cu.display_name !== body.nombre) await sql(c, 'SELECT created FROM public.crm_upsert_customer($1,$2,$3,$4,$5,$6)', [auth.user_id, key, params.id, cu.kind, body.nombre, cu.active]);
       const values = [lab, params.id, body.codigo ?? null, body.razon_social ?? null, body.direccion ?? null, body.telefono ?? null, body.email ?? null, body.horario ?? null,
         body.canales, body.sede_id, body.zona ?? null, !!cond, cond?.segmento_id ?? null, cond?.lista_precios_id ?? null, cond?.dias_credito ?? null, cond?.limite_credito ?? null];
@@ -995,7 +1018,7 @@ export async function registrar({app, pool, config}) {
       // «Aceptar doctores sin clínica» (clientes.independientes.permitir_independientes): apagado, el doctor se registra en al
       // menos una clínica. La cuenta propia, también rechazada en ese caso, la valida crearCuentaIndependiente.
       if (!body.clinicas.length && !body.cuenta_independiente && !(await requireSettings(c, config, 'clientes.independientes')).payload.permitir_independientes) {
-        fail(409, 'DOCTOR_SIN_CLINICA', 'la configuración vigente no admite doctores sin clínica: elija al menos una clínica');
+        throw new ApiError(422, 'OPCION_NO_DISPONIBLE', TEXTO_INDEPENDIENTES_NO_PERMITIDOS);
       }
       const clinicas = body.clinicas.length ? (await c.query('SELECT id,kind FROM customers WHERE laboratory_id=$1 AND id=ANY($2::uuid[])', [lab, body.clinicas])).rows : [];
       if (clinicas.length !== body.clinicas.length || clinicas.some(x => x.kind !== 'clinic')) fail(422, 'DATOS_INVALIDOS', 'alguna clínica no existe o no es clínica');

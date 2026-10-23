@@ -57,9 +57,14 @@ test('cambio administrativo de fechas: permiso, motivo y cobertura por trabajo; 
   assert.equal(r.status, 400, 'cobertura vacía: formato inválido');
   r = await http.post(S.coordinador, `/api/v1/tablero/ordenes/${orderId}/cabecera`, {expected_revision: d.revision, reason: 'x', coverage: cobertura(ws)});
   assert.equal(r.status, 400, 'sin campos de fecha: formato inválido');
+  const justificacionMaxima = '😀'.repeat(1000);
+  r = await http.post(S.coordinador, `/api/v1/tablero/ordenes/${orderId}/cabecera`, {
+    ...valido, coverage: ws.map(work_id => ({work_id, affected: false, justification: `${justificacionMaxima}x`}))});
+  assert.equal(r.status, 400, '1001 puntos de código se rechazan sin guardar');
   assert.deepEqual(await huella(orderId), h);
 
   // Permitido.
+  valido.coverage = ws.map(work_id => ({work_id, affected: false, justification: justificacionMaxima}));
   r = await http.post(S.coordinador, `/api/v1/tablero/ordenes/${orderId}/cabecera`, valido);
   assert.equal(r.status, 200, JSON.stringify(r.body));
   assert.equal(r.body.header_revision, '2');
@@ -72,6 +77,7 @@ test('cambio administrativo de fechas: permiso, motivo y cobertura por trabajo; 
     ['administrativa', '1', '2', d.revision, S.coordinador.user, r.key]);
   const cob = (await owner.query('SELECT work_id,work_revision::text AS rev,affected,justification FROM order_header_change_works WHERE change_id=$1', [cambio.id])).rows;
   assert.deepEqual(cob.map(x => [x.work_id, x.rev, x.affected]), ws.map(w => [w, '1', false]));
+  assert.ok(cob.every(x => x.justification === justificacionMaxima), '1000 puntos de código llegan íntegros a PostgreSQL');
   const versiones = (await owner.query(`SELECT header_revision::text AS r,patient_reference,requesting_dentist_id,requested_due_date::text AS f,
     to_char(received_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI') AS rec FROM order_header_versions WHERE order_id=$1 ORDER BY header_revision`, [orderId])).rows;
   assert.deepEqual(versiones.map(v => [v.r, v.f, v.rec]), [['1', null, null], ['2', '2099-02-01', '2026-10-01T15:30']], 'la versión anterior queda intacta');

@@ -230,8 +230,10 @@ test('H-12: el historial de Producci√≥n por ventana da lo mismo que la definici√
        (SELECT count(*) FROM nonconformities x WHERE x.laboratory_id=$1 AND (x.created_at AT TIME ZONE $2)::date=d.day)::int AS nonconformities,
        (SELECT round(avg(extract(epoch FROM pu.delivered_at-pu.created_at)/86400)::numeric,2)::text FROM production_units pu
          WHERE pu.laboratory_id=$1 AND (pu.delivered_at AT TIME ZONE $2)::date=d.day) AS lead_time_days,
-       (SELECT count(*) FILTER (WHERE (pu.delivered_at AT TIME ZONE $2)::date<=oa.committed_due_date)::int FROM production_units pu
+       (SELECT count(*) FILTER (WHERE (pu.delivered_at AT TIME ZONE $2)::date<=CASE WHEN o.capture_schema='captura-v1' THEN wa.committed_due_date ELSE oa.committed_due_date END)::int FROM production_units pu
+         JOIN orders o ON (o.laboratory_id,o.id)=(pu.laboratory_id,pu.order_id)
          JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(pu.laboratory_id,pu.order_id)
+         LEFT JOIN work_admin wa ON (wa.laboratory_id,wa.work_id)=(pu.laboratory_id,pu.work_id)
          WHERE pu.laboratory_id=$1 AND (pu.delivered_at AT TIME ZONE $2)::date=d.day) AS delivered_on_time,
        (SELECT count(*) FROM production_units pu WHERE pu.laboratory_id=$1
         AND pu.created_at<((d.day+1)::timestamp AT TIME ZONE $2) AND (pu.delivered_at IS NULL OR pu.delivered_at>=((d.day+1)::timestamp AT TIME ZONE $2))

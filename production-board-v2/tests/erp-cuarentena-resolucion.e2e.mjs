@@ -22,6 +22,8 @@ import assert from 'node:assert/strict';
 import {randomUUID, createHash} from 'node:crypto';
 import pg from 'pg';
 import {chromium} from 'playwright';
+import {demandSnapshot} from '../apps/api/src/inventory.js';
+import {almacenPredeterminado} from '../apps/api/src/almacen.js';
 
 const env = process.env;
 const DB = env.ERP_DB_NAME || '';
@@ -36,6 +38,24 @@ const OIDC_PORT = String(env.ERP_OIDC_PORT || 58091);
 const PASSWORD = 'Sintetico-local-123!';
 const db = new pg.Pool({host: '127.0.0.1', port: Number(env.ERP_DB_PORT || 55441), database: DB, user: 'innovatech_owner', password: 'innovatech_local_owner', max: 8});
 const q = async (sql, params = []) => (await db.query(sql, params)).rows;
+// Decisión 35 (David, 2026-10-21): la alta de la orden ya no emite `orden_enviada` (la demanda nace al aprobar). Estas pruebas parten
+// del estado previo (demanda emitida al capturar): se registra el evento con la misma forma y la demanda congelada que emitía la ruta
+// heredada, como emitirDemandaLegada de apps/api/test-erp/helpers.js.
+async function emitirDemandaLegada(orderId, operationId, actorId) {
+  const [o] = await q('SELECT laboratory_id,customer_id,capture_context_id AS context_id FROM orders WHERE id=$1', [orderId]);
+  const cfg = {labId: o.laboratory_id};
+  const ws = await q(`SELECT w.id,v.catalog_item_id,v.catalog_item_version::text AS catalog_item_version,v.quantity::text AS quantity,v.work_revision::text AS work_revision,
+    (SELECT i.category FROM catalog_items i WHERE i.laboratory_id=w.laboratory_id AND i.id=v.catalog_item_id) AS category
+    FROM works w JOIN work_versions v ON (v.laboratory_id,v.work_id,v.work_revision)=(w.laboratory_id,w.id,w.work_revision)
+    WHERE w.laboratory_id=$1 AND w.order_id=$2 AND w.retired_at IS NULL ORDER BY w.position`, [o.laboratory_id, orderId]);
+  const demand = await demandSnapshot(db, cfg, ws.map(w => ({client_work_key: randomUUID(), work_id: w.id, work_revision: w.work_revision, category: w.category,
+    catalog_item_id: w.catalog_item_id, catalog_item_version: w.catalog_item_version, quantity: w.quantity})));
+  const id = randomUUID();
+  await db.query("INSERT INTO business_events(laboratory_id,id,order_id,actor_id,operation_id,type,revision,schema_version,content) VALUES($1,$2,$3,$4,$5,'orden_enviada',1,'2',$6)",
+    [o.laboratory_id, id, orderId, actorId, operationId, {work_ids: ws.map(w => w.id), demand, warehouse_id: await almacenPredeterminado(db, cfg, {requerido: true}),
+      contract_version: '2', customer_id: o.customer_id, context_id: o.context_id}]);
+  return id;
+}
 const TAG = randomUUID().slice(0, 6).toUpperCase();
 const U = {admin: 'a0000000-0000-4000-8000-000000000001', almacen: 'a0000000-0000-4000-8000-000000000005', logistica: 'a0000000-0000-4000-8000-000000000006',
   recepcion: 'a0000000-0000-4000-8000-000000000009'};
@@ -123,8 +143,8 @@ async function articulo(alm, code) {
 let alta = null;
 async function capturar(rec, trabajos, paciente) {
   if (!alta) {
-    const [ctx] = await q(`SELECT oc.id AS context_id,oc.customer_id FROM order_contexts oc JOIN customer_profiles cp ON (cp.laboratory_id,cp.customer_id)=(oc.laboratory_id,oc.customer_id)
-      WHERE oc.laboratory_id=$1 AND oc.user_id=$2 AND oc.kind='lab_staff' AND cp.code='CLN-001'`, [L, U.recepcion]);
+    const [ctx] = await q(`SELECT oc.id AS context_id,cp.customer_id FROM order_contexts oc JOIN customer_profiles cp ON cp.laboratory_id=oc.laboratory_id
+      WHERE oc.laboratory_id=$1 AND oc.user_id=$2 AND oc.kind='lab_staff' AND oc.capture_duty='reception' AND cp.code='CLN-001'`, [L, U.recepcion]);
     const [d] = await q('SELECT dentist_id FROM customer_dentists WHERE laboratory_id=$1 AND customer_id=$2 AND active ORDER BY dentist_id LIMIT 1', [L, ctx.customer_id]);
     alta = {...ctx, dentist: d.dentist_id};
   }
@@ -133,6 +153,7 @@ async function capturar(rec, trabajos, paciente) {
   const r = await comando(rec.page, '/orders', {contract_version: '2', customer_id: alta.customer_id, context_id: alta.context_id,
     header: {patient_reference: `${paciente} · e2e resolución ${TAG} · SINTÉTICO`, requesting_dentist_id: alta.dentist}, works}, {headers: {'X-Order-Context': alta.context_id}});
   assert.equal(r.status, 201, JSON.stringify(r.body));
+  await emitirDemandaLegada(r.body.order_id, r.body.operation_id, U.recepcion);
   const [ev] = await q("SELECT id,order_id,content FROM business_events WHERE laboratory_id=$1 AND order_id=$2 AND type='orden_enviada'", [L, r.body.order_id]);
   const critico = ev.content.demand.findIndex(d => d.category === 'removible' && !d.lines.length);
   return {orderId: r.body.order_id, id: ev.id, content: ev.content, works: ev.content.demand.map(d => d.work_id), critico, ordinal: critico + 1};

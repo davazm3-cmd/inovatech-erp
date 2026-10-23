@@ -1,13 +1,10 @@
-# Verificación continua de Inovatech ERP (autorizada por David el 2026-10-05). Sin despliegues, sin tareas programadas
-# y sin servicios externos: solo comprueba cada push y cada pull request a main y dev. Los recorridos de navegador y la
-# prueba de volumen solo corren a mano (workflow_dispatch).
+# Verificación de Inovatech ERP (autorizada por David el 2026-10-05). Sin despliegues, sin tareas programadas y sin
+# servicios externos. Solo corre a mano (workflow_dispatch): en un repositorio privado cada job gasta minutos pagados de
+# GitHub Actions, y David decidió el 2026-10-20 dejar de correrlo en cada pull request. La verificación de cada PR se
+# hace en local con el arnés aislado y su evidencia va en la descripción del PR.
 name: CI
 
 on:
-  push:
-    branches: [main, dev]
-  pull_request:
-    branches: [main, dev]
   workflow_dispatch:
     inputs:
       navegador:
@@ -55,7 +52,7 @@ jobs:
   api:
     name: Suite de API (PostgreSQL y Keycloak reales, base de prueba nueva)
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 60
     env:
       ERP_COMPOSE_PROJECT: labden-erp-ci
     steps:
@@ -67,7 +64,8 @@ jobs:
           cache-dependency-path: production-board-v2/package-lock.json
       - run: npm ci --ignore-scripts --no-audit --no-fund
       - run: npm run erp:up
-      - run: node dev/erp/entorno-prueba.mjs --caso ci --sin-servidores -- npm run erp:test
+      - name: Suite de API por particiones (las pruebas que cambian configuración global van en su propia base)
+        run: npm run test:api
       # H-26 (REQ-12; revisión de la etapa 3, R9 y R27): sobre un laboratorio recién instalado (npm run instalar, sin datos de
       # ejemplo), aprobar sin la configuración comercial responde 409 CONFIGURACION_PENDIENTE. Base de prueba propia.
       - name: Instalación real sin datos de ejemplo, aprobar sin configuración comercial responde 409 (H-26)

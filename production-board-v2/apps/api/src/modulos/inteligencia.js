@@ -1,4 +1,6 @@
 import {randomUUID} from 'node:crypto';
+import pg from 'pg';
+import {vigilarConexiones} from '../conexiones.js';
 import {z} from 'zod';
 import {ApiError, authFor} from '../security.js';
 import {parse, uuid} from '../contracts.js';
@@ -9,9 +11,13 @@ import {KPIS, KPI_META, KPI_ESTRATEGIA, PERIODOS, PERIODO_IDS, esEconomico} from
 import {ECONOMIA, verEconomia, verCostos, permisosEconomia, puedeVer, contexto, ventana, periodoPublico, periodoPorDefecto, fuentes, finalizar, kpisHoy, agendaHoy, alertas, detalleAlerta, TIPOS_ALERTA,
   kpisProduccion, embudoProduccion, kpisCalidad, tendenciaCalidad, calidadPorLinea, ncPorSeveridad, kpisProductividad, productividadPorEstacion, regresosPorTipo,
   advertenciasProductividad, kpisRentabilidad, ingresoPorSede, ingresoPorLinea, canceladasEn, kpisClientes, topClientes, kpisFinanzas, agingCartera, cargadoCobradoMensual,
-  kpisInventario, existenciasPorAlmacen, kpisLogistica, entregasPorSede, saludDato, pronostico, precisionPronostico, retrabajosActivos, indicadores, fueraDeMeta,
+  kpisInventario, existenciasPorAlmacen, kpisLogistica, entregasPorSede, pronostico, precisionPronostico, retrabajosActivos, indicadores, fueraDeMeta,
   METODO_PRONOSTICO} from '../dominio/inteligencia.js';
 import {hechos} from '../dominio/inteligencia-hechos.js';
+import {crearCacheSalud,crearCacheLectura} from '../dominio/salud-cache.js';
+import {auditarInventario} from '../dominio/consistencia-inventario.js';
+import {calcularSaludParalela} from '../dominio/salud-paralela.js';
+import {crearTrazaSalud,asociarTrazaSalud} from '../dominio/salud-trace.js';
 import {rentabilidadOrdenes, costoCanceladas, costoPosteriorCanceladas} from '../dominio/rentabilidad.js';
 import {resumenCxp} from '../dominio/finanzas-cxp.js';
 import {kpisEquipos} from '../dominio/inteligencia.js';
@@ -150,6 +156,23 @@ class LecturaPendiente extends Error {}
 
 export async function registrar({app, pool, config}) {
   const command = commandRoute(app, pool, config);
+  const auxiliarSalud=vigilarConexiones(new pg.Pool({...config.db,max:1,min:0}));
+  app.addHook('onClose',async()=>{await auxiliarSalud.end();});
+  // Refrescable (sprint 4a): la auditoría depende solo del laboratorio; el refrescador de lecturas la produce al arrancar.
+  // Con la frescura de los reportes (P7 frescura) no se rehace tras cada COMMIT; Salud la lee exacta al calcular su foto.
+  const auditoriaInventario=crearCacheLectura({nombre:'auditoria_inventario',limite:4,refrescables:app.lecturasRefrescables??null,
+    semillas:[{lab:config.labId}],frescuraMs:config.frescura.reportesMs,
+    calcular:(c,{lab})=>auditarInventario(c,{labId:lab},{lecturasConcurrentes:true,avisos:['SOBRANTE_ENTREGADO','EVENTOS_PENDIENTES']})});
+  // Refrescable (P7, sprint 3): el refresco reutiliza las lecturas de otros módulos que hizo la petición original (su
+  // lector solo sirve lo ya leído) y aborta sin guardar nada si alguna faltaba; la clave de Salud incluye el estado de
+  // Equipos, así que si Equipos cambió el lector no encuentra la entrada refrescada y calcula con su propia lectura.
+  // Frescura de reportes (P7 frescura, decisión de David 2026-10-17): Salud sirve su última foto hasta 15 min.
+  const leerSalud=crearCacheSalud({calcular:(c,ctx)=>calcularSaludParalela(c,ctx,auxiliarSalud,
+    {auditoriaInventario:(c2,q)=>auditoriaInventario(c2,q,undefined,{exacta:true})}),
+    refrescables:app.lecturasRefrescables??null,frescuraMs:config.frescura.reportesMs,
+    prepararRefresco:ctx=>({...ctx,leer:url=>Promise.resolve(ctx.leer(url)).then(r=>{
+      if(r===PENDIENTE||r?.detalle===PENDIENTE.detalle)throw new Error(`Lectura de módulo no disponible para el refresco: ${url}`);
+      return r;})})});
   // Una lectura de la API de otro módulo con la sesión de quien consulta (sin conexión de BI tomada).
   const inyectar = (req, url) => app.inject({method: 'GET', url, headers: {cookie: req.headers.cookie ?? ''}}).then(res => {
     let body = null;
@@ -162,10 +185,10 @@ export async function registrar({app, pool, config}) {
   // URL de módulo que pidió cada ruta (con sus parámetros) la última vez: se leen antes del primer intento.
   const previstas = new Map();
   // Ruta de lectura de BI: sesión (401) → permiso (403) → manejador, como readRoute, con el lector de módulos de esta petición.
-  const read = (path, permissions, handler) => app.get(path, async (req, reply) => {
+  const read = (path, permissions, handler, dependencias = []) => app.get(path, async (req, reply) => {
     const leidas = new Map();
     const leerFuera = async urls => {for (const url of urls) if (!leidas.has(url)) leidas.set(url, await inyectar(req, url));};
-    await leerFuera(previstas.get(req.url) ?? []);
+    await leerFuera(previstas.get(req.url) ?? dependencias);
     for (let intento = 1; ; intento++) {
       const faltan = new Set(), usadas = new Set(), ultimo = intento === INTENTOS_BI;
       // En el último intento (nunca en la operación normal) lo que falte se lee como antes, para responder siempre.
@@ -182,7 +205,9 @@ export async function registrar({app, pool, config}) {
           return out;
         });
         if (previstas.size >= MAX_PREVISTAS && !previstas.has(req.url)) previstas.clear();
-        previstas.set(req.url, [...usadas]);
+        // Unión con las anteriores: una respuesta servida desde la foto de Salud usa menos lecturas que su cálculo, y el
+        // refresco por temporizador necesita todas las del cálculo en el contexto del último lector.
+        previstas.set(req.url, [...new Set([...(previstas.get(req.url) ?? []), ...usadas])]);
         return res;
       } catch (e) {
         if (!faltan.size) throw e;
@@ -374,12 +399,28 @@ export async function registrar({app, pool, config}) {
   });
 
   read('/api/v1/inteligencia/salud', LEER, async (c, req, auth) => {
-    parse(z.strictObject({}), req.query ?? {});
-    const ctx = await contexto(c, config, auth, lector(req));
-    const s = await saludDato(c, ctx);
-    return {...cabecera(ctx), kpis: await finalizar(c, ctx, s.kpis, null), coberturas: s.coberturas, conflictos: s.conflictos, brechas: s.brechas,
+    const traza=crearTrazaSalud();
+    try {
+    // actualizar=1 (botón «Actualizar»): lectura exacta al momento; recalcula solo si algo cambió desde la última foto.
+    const q = parse(z.strictObject({actualizar: z.literal('1').optional()}), req.query ?? {});
+    const ctx = asociarTrazaSalud(await (traza?traza.medir('contexto',()=>contexto(c, config, auth, lector(req)))
+      :contexto(c, config, auth, lector(req))),traza);
+    if(traza){
+      // Solo eventos atendibles por el dispatcher; material_surtido se difiere
+      // deliberadamente. La sonda acota trabajo y no expone filas ni IDs.
+      const pendientes=await traza.medir('cola',()=>c.query(`SELECT count(*)::int AS n FROM (
+        SELECT 1 FROM business_events WHERE laboratory_id=$1 AND type='orden_enviada'
+          AND published_at IS NULL AND quarantined_at IS NULL LIMIT 1001) q`,[ctx.lab]));
+      traza.cola(pendientes.rows[0].n);
+    }
+    const meta = {};
+    const s = await leerSalud(c, ctx, undefined, {exacta: q.actualizar === '1', meta});
+    return {...cabecera(ctx), calculado_en: meta.calculado_en ?? new Date().toISOString(), kpis: await (traza?traza.medir('finalizar',()=>finalizar(c, ctx, s.kpis, null)):finalizar(c, ctx, s.kpis, null)), coberturas: s.coberturas, conflictos: s.conflictos, brechas: s.brechas,
       fuentes: s.fuentes, cobertura_minima_pct: s.cobertura_minima_pct};
-  });
+    }finally{traza?.finish();}
+  // Salud siempre mide Equipos. Leerlo antes evita descartar y repetir toda la
+  // conciliación en la primera apertura, sin tomar una segunda conexión anidada.
+  }, ['/api/v1/equipos']);
 
   read('/api/v1/inteligencia/operacional', LEER, async (c, req, auth) => {
     parse(z.strictObject({}), req.query ?? {});

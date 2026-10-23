@@ -9,6 +9,8 @@ import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import pg from 'pg';
 import {chromium} from 'playwright';
+import {demandSnapshot} from '../apps/api/src/inventory.js';
+import {almacenPredeterminado} from '../apps/api/src/almacen.js';
 import {availabilitySql} from '../apps/api/src/stock-availability.js';
 
 const env = process.env;
@@ -23,6 +25,24 @@ const BASE = `http://127.0.0.1:${env.ERP_WEB_PORT}`;
 const OIDC_PORT = String(env.ERP_OIDC_PORT || 58091);
 const db = new pg.Pool({host: '127.0.0.1', port: Number(env.ERP_DB_PORT || 55441), database: DB, user: 'innovatech_owner', password: 'innovatech_local_owner', max: 2});
 const q = async (sql, params = []) => (await db.query(sql, params)).rows;
+// Decisión 35 (David, 2026-10-21): la alta de la orden ya no emite `orden_enviada` (la demanda nace al aprobar). Estas pruebas parten
+// del estado previo (demanda emitida al capturar): se registra el evento con la misma forma y la demanda congelada que emitía la ruta
+// heredada, como emitirDemandaLegada de apps/api/test-erp/helpers.js.
+async function emitirDemandaLegada(orderId, operationId, actorId) {
+  const [o] = await q('SELECT laboratory_id,customer_id,capture_context_id AS context_id FROM orders WHERE id=$1', [orderId]);
+  const cfg = {labId: o.laboratory_id};
+  const ws = await q(`SELECT w.id,v.catalog_item_id,v.catalog_item_version::text AS catalog_item_version,v.quantity::text AS quantity,v.work_revision::text AS work_revision,
+    (SELECT i.category FROM catalog_items i WHERE i.laboratory_id=w.laboratory_id AND i.id=v.catalog_item_id) AS category
+    FROM works w JOIN work_versions v ON (v.laboratory_id,v.work_id,v.work_revision)=(w.laboratory_id,w.id,w.work_revision)
+    WHERE w.laboratory_id=$1 AND w.order_id=$2 AND w.retired_at IS NULL ORDER BY w.position`, [o.laboratory_id, orderId]);
+  const demand = await demandSnapshot(db, cfg, ws.map(w => ({client_work_key: randomUUID(), work_id: w.id, work_revision: w.work_revision, category: w.category,
+    catalog_item_id: w.catalog_item_id, catalog_item_version: w.catalog_item_version, quantity: w.quantity})));
+  const id = randomUUID();
+  await db.query("INSERT INTO business_events(laboratory_id,id,order_id,actor_id,operation_id,type,revision,schema_version,content) VALUES($1,$2,$3,$4,$5,'orden_enviada',1,'2',$6)",
+    [o.laboratory_id, id, orderId, actorId, operationId, {work_ids: ws.map(w => w.id), demand, warehouse_id: await almacenPredeterminado(db, cfg, {requerido: true}),
+      contract_version: '2', customer_id: o.customer_id, context_id: o.context_id}]);
+  return id;
+}
 const tag = randomUUID().slice(0, 6).toUpperCase();
 let browser;
 before(async () => {browser = await chromium.launch();});
@@ -82,8 +102,8 @@ async function materialEntregado(page) {
 }
 async function contexto(page) {
   const yo = (await lectura(page, '/session')).body.user_id;
-  const [ctx] = await q(`SELECT oc.id AS context_id,oc.customer_id FROM order_contexts oc JOIN customer_profiles cp ON (cp.laboratory_id,cp.customer_id)=(oc.laboratory_id,oc.customer_id)
-    WHERE oc.user_id=$1 AND oc.kind='lab_staff' AND cp.code='CLN-001'`, [yo]);
+  const [ctx] = await q(`SELECT oc.id AS context_id,cp.customer_id FROM order_contexts oc JOIN customer_profiles cp ON cp.laboratory_id=oc.laboratory_id
+    WHERE oc.user_id=$1 AND oc.kind='lab_staff' AND oc.capture_duty='reception' AND cp.code='CLN-001'`, [yo]);
   return ctx;
 }
 const corona = async () => (await q(`SELECT i.id,i.category,i.current_version::text AS version,v.unit,v.details_schema_version FROM catalog_items i
@@ -127,6 +147,7 @@ async function capturar(page, {trabajos, patient}) {
     header: {patient_reference: patient, requesting_dentist_id: dentista.dentist_id}, works}, {headers: {'X-Order-Context': ctx.context_id}});
   assert.equal(r.status, 201, JSON.stringify(r.body));
   const [oa] = await q('SELECT folio FROM order_admin WHERE order_id=$1', [r.body.order_id]);
+  await emitirDemandaLegada(r.body.order_id, r.body.operation_id, (await lectura(page, '/session')).body.user_id);
   await demandaProcesada(r.body.order_id);
   return {id: r.body.order_id, folio: oa.folio};
 }

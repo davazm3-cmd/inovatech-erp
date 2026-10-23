@@ -75,37 +75,37 @@ export async function reservarAlAprobar(c, config, {orderId}) {
 // Efecto en Inventarios de cancelar una orden: el material entregado a sus trabajos pasa a «por resolver» (causa
 // «cancelacion»: conservar, consumido, perdido o devolución lo decide Almacén, como con un trabajo retirado) y sus reservas
 // pendientes se cancelan con acción registrada. Nada vuelve solo al almacén. Devuelve lo hecho para el aviso inmediato.
-export async function cancelarOrdenInventario(c, config, {orderId, folio, reason, auth, key}) {
+export async function cancelarOrdenInventario(c, config, {orderId, folio, reason, auth, key, workId = null}) {
   // TRX-05 (a): la nota de crédito de D28 bloquea la cuenta del cliente después de esto; tomarla aquí, antes que las claves,
   // evita el interbloqueo con la aprobación de otra orden del mismo cliente y del mismo material (cuenta → claves).
   const cargo = (await c.query("SELECT customer_id FROM charges WHERE laboratory_id=$1 AND order_id=$2 AND kind='orden' ORDER BY created_at LIMIT 1",
     [config.labId, orderId])).rows[0];
   if (cargo) await bloquearCuenta(c, config, cargo.customer_id);
-  const trabajos = (await c.query('SELECT id,position,work_revision FROM works WHERE laboratory_id=$1 AND order_id=$2 ORDER BY id FOR UPDATE',
-    [config.labId, orderId])).rows;
+  const trabajos = (await c.query('SELECT id,position,work_revision FROM works WHERE laboratory_id=$1 AND order_id=$2 AND ($3::uuid IS NULL OR id=$3) ORDER BY id FOR UPDATE',
+    [config.labId, orderId, workId])).rows;
   const ids = trabajos.map(t => t.id);
   const custodia = await bloquearCustodias(c, config, ids);
-  const claves = (await c.query(`SELECT sku_id,warehouse_id FROM stock_reservations WHERE laboratory_id=$1 AND order_id=$2 AND status IN ('reservada','faltante')`,
-    [config.labId, orderId])).rows;
+  const claves = (await c.query(`SELECT sku_id,warehouse_id FROM stock_reservations WHERE laboratory_id=$1 AND order_id=$2 AND ($3::uuid IS NULL OR work_id=$3) AND status IN ('reservada','faltante')`,
+    [config.labId, orderId, workId])).rows;
   await bloquearClaves(c, config, claves);
   const material = [];
   for (const r of custodia) {
     if (/^0+(\.0+)?$/.test(r.assigned)) continue;
     const t = trabajos.find(x => x.id === r.work_id);
     await anotar(c, config, {delivery: r.delivery_movement_id, kind: 'por_resolver', quantity: r.assigned, cause: 'cancelacion', workRevision: t.work_revision,
-      note: `Orden ${folio} cancelada: ${reason}`.slice(0, 1000), auth, key});
+    note: `${workId ? 'Trabajo de la orden' : 'Orden'} ${folio} cancelad${workId ? 'o' : 'a'}: ${reason}`, auth, key});
     await moverCustodia(c, config, r.delivery_movement_id, {assigned: `-${r.assigned}`, pending: r.assigned});
     material.push({work_id: r.work_id, position: t.position, sku_id: r.sku_id, quantity: r.assigned, unit: r.unit});
   }
   const reservas = (await c.query(`SELECT r.id,r.status,r.sku_id,s.code AS sku_code,(r.quantity-r.fulfilled)::text AS pending,r.unit,w.position
     FROM stock_reservations r JOIN skus s ON (s.laboratory_id,s.id)=(r.laboratory_id,r.sku_id) JOIN works w ON (w.laboratory_id,w.id)=(r.laboratory_id,r.work_id)
-    WHERE r.laboratory_id=$1 AND r.order_id=$2 AND r.status IN ('reservada','faltante') ORDER BY r.id FOR UPDATE OF r`, [config.labId, orderId])).rows;
-  // H-105: el motivo llega acotado a MOTIVO_CANCELACION_MAX (dominio/ordenes.js) y con su prefijo cabe entero en los 500 caracteres
-  // de la acción de la reserva: no se recorta en silencio.
+    WHERE r.laboratory_id=$1 AND r.order_id=$2 AND ($3::uuid IS NULL OR r.work_id=$3) AND r.status IN ('reservada','faltante') ORDER BY r.id FOR UPDATE OF r`, [config.labId, orderId, workId])).rows;
+  // R-220: la acción ya identifica la reserva y la operación; guardar el motivo
+  // íntegro evita que el prefijo consuma el límite de 500 caracteres.
   for (const r of reservas) {
     await c.query("UPDATE stock_reservations SET status='cancelada' WHERE laboratory_id=$1 AND id=$2", [config.labId, r.id]);
     await c.query(`INSERT INTO inventory_reservation_actions(laboratory_id,id,reservation_id,action,previous_status,reason,actor_id,operation_id)
-      VALUES($1,$2,$3,'cancelada',$4,$5,$6,$7)`, [config.labId, randomUUID(), r.id, r.status, `Orden ${folio} cancelada (trabajo ${r.position}): ${reason}`,
+      VALUES($1,$2,$3,'cancelada',$4,$5,$6,$7)`, [config.labId, randomUUID(), r.id, r.status, reason,
       auth.user_id, key]);
   }
   const codigos = new Map((await c.query('SELECT id,code FROM skus WHERE laboratory_id=$1 AND id=ANY($2::uuid[])', [config.labId, material.map(m => m.sku_id)])).rows

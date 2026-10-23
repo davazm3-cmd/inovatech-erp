@@ -1,3 +1,4 @@
+import {verificarAyudaCapturaEnFuentes} from '../../dev/erp/verificar-ayuda-captura.mjs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import react from '@vitejs/plugin-react';
@@ -23,7 +24,7 @@ export default defineConfig(({ mode }) => {
     '/auth': { target: `http://127.0.0.1:${ports.api}` },
   };
   return {
-    plugins: [react()],
+    plugins: [react(),{name:'captura-ayuda-consistente',apply:'build',buildStart(){verificarAyudaCapturaEnFuentes(path.join(root,'../..'));}}],
     resolve: { alias: { '@': path.join(root, 'src') }, extensions: ['.jsx', '.js', '.json'] },
     server: { host: '127.0.0.1', port: ports.web, strictPort: true, cors: false, proxy },
     preview: { host: '127.0.0.1', port: ports.web, strictPort: true, proxy },

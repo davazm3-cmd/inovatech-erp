@@ -41,8 +41,8 @@ const SlaEngine = ({ model, onOpenTimeline }) => {
   const { atRisk, ordersAtRisk, committedPct, committedMin, prediccion, live } = sla;
 
   const buckets = useMemo(
-    () => BUCKETS.map((b) => ({ ...b, count: live.filter((u) => b.test(u.bufferH)).length })),
-    [live],
+    () => BUCKETS.map((b) => ({ ...b, count: sla.buckets?.[BUCKETS.indexOf(b)] ?? live.filter((u) => b.test(u.bufferH)).length })),
+    [live, sla.buckets],
   );
 
   return (
@@ -52,9 +52,16 @@ const SlaEngine = ({ model, onOpenTimeline }) => {
         description="Fecha compromiso vs ETA real · buffer disponible por Unidad de Producción · probabilidad de cumplimiento"
       />
 
+      {sla.incompletas > 0 && (
+        <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] leading-relaxed text-amber-800" data-testid="aviso-estimacion-incompleta">
+          <span className="font-semibold">Estimación incompleta en {sla.incompletas} {sla.incompletas === 1 ? 'unidad' : 'unidades'}:</span> algún paso que les falta no tiene
+          tiempo en Configuración → Estaciones y rutas → Tiempos de producción. Su ETA usa el tiempo estándar de la estación.
+        </p>
+      )}
+
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <FlowKpi label="Órdenes en riesgo" value={ordersAtRisk.length} sub="contexto comercial" icon={ClipboardList} tone={ordersAtRisk.length ? 'amber' : 'emerald'} />
-        <FlowKpi label="Unidades en riesgo" value={atRisk.length} sub={`de ${live.length} en flujo`} icon={Boxes} tone={atRisk.length ? 'amber' : 'emerald'} />
+        <FlowKpi label="Órdenes en riesgo" value={sla.counts?.ordersAtRisk ?? ordersAtRisk.length} sub="contexto comercial" icon={ClipboardList} tone={ordersAtRisk.length ? 'amber' : 'emerald'} />
+        <FlowKpi label="Unidades en riesgo" value={sla.counts?.atRisk ?? atRisk.length} sub={`de ${sla.counts?.live ?? live.length} en flujo`} icon={Boxes} tone={atRisk.length ? 'amber' : 'emerald'} />
         <FlowKpi label="Capacidad comprometida" value={`${committedPct}%`} sub={`${fmtMin(committedMin)} de proceso pendiente`} icon={Gauge} tone={committedPct >= 50 ? 'red' : committedPct >= 25 ? 'amber' : 'sky'} />
         <FlowKpi
           label="Probabilidad de Cumplimiento"
@@ -103,7 +110,7 @@ const SlaEngine = ({ model, onOpenTimeline }) => {
                 <TableHead className="text-[11px]">Dentista</TableHead>
                 <TableHead className="text-[11px]">Estación actual</TableHead>
                 <TableHead className="text-[11px]">ETA</TableHead>
-                <TableHead className="text-[11px]">Fecha Compromiso</TableHead>
+                <TableHead className="text-[11px]">Fecha compromiso</TableHead>
                 <TableHead className="text-right text-[11px]">Buffer Disponible</TableHead>
                 <TableHead className="text-[11px]">Estado de Compromiso</TableHead>
                 <TableHead className="w-[90px]" />
@@ -122,7 +129,10 @@ const SlaEngine = ({ model, onOpenTimeline }) => {
                       <span className="inline-flex items-center gap-1"><Stethoscope className="h-3 w-3" />{u.dentista}</span>
                     </TableCell>
                     <TableCell className="py-2 text-[11px]">{st?.label || u.station}</TableCell>
-                    <TableCell className={cn('py-2 font-mono text-[11px]', neg && 'text-red-700')}>{fmtDateTime(u.etaTs)}</TableCell>
+                    <TableCell className={cn('py-2 font-mono text-[11px]', neg && 'text-red-700')}>
+                      {fmtDateTime(u.etaTs)}
+                      {u.estimacionIncompleta && <span className="block font-sans text-[10px] text-amber-700">estimación incompleta</span>}
+                    </TableCell>
                     <TableCell className="py-2 font-mono text-[11px] text-muted-foreground">{fmtDateTime(u.dueTs)}</TableCell>
                     <TableCell className={cn('py-2 text-right font-mono text-[12px] font-semibold tabular-nums', neg ? 'text-red-700' : 'text-amber-700')}>
                       {neg ? '−' : ''}{fmtHours(Math.abs(u.bufferH))}
@@ -190,7 +200,7 @@ const SlaEngine = ({ model, onOpenTimeline }) => {
 
       <FlowNote>
         ETA (estimación) = ahora + Σ (espera base configurada + minutos estándar) de los nodos que faltan, incluido el actual.
-        Buffer Disponible = Fecha Compromiso − ETA. En riesgo cuando el buffer es menor a {PLAZOS.umbralRiesgoH ?? '—'} h
+        Buffer Disponible = Fecha compromiso − ETA. En riesgo cuando el buffer es menor a {PLAZOS.umbralRiesgoH ?? '—'} h
         (configuración de plazos); incumplido cuando es negativo. UP y fechas registradas en la base.
       </FlowNote>
     </div>

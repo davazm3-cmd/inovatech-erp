@@ -23,8 +23,10 @@ export const AMBITOS = {
       fuente: z.enum(['inter', 'plex', 'system'])})},
   // H-104 (restos de la etapa 6): «Datos de contacto» (identidad.contacto) se retiró: ninguna pantalla ni documento lo mostraba.
   // Una versión ya guardada queda en settings_versions sin ámbito que la lea; nada la valida ni la usa.
+  // «Caducidad de sesión» (expira_sesion_horas) se retiró: la sesión no vence por tiempo ni por inactividad (David, 2026-10-21,
+  // punto 1 de CAPTURA-DECISIONES-CIERRE). Una versión ya guardada con esa clave queda en settings_versions; nada la lee.
   'accesos.politica': {modulo: 'configuracion', titulo: 'Política de acceso', leer: LEER, escribir: ['configuracion.usuarios'],
-    esquema: z.strictObject({invitar_usuarios: z.boolean(), verificacion_automatica: z.boolean(), expira_sesion_horas: z.union([z.literal(4), z.literal(8), z.literal(24)])})},
+    esquema: z.strictObject({invitar_usuarios: z.boolean(), verificacion_automatica: z.boolean()})},
   'clientes.matriz': {modulo: 'dentistas', titulo: 'Cuentas matriz', leer: [...LEER, 'dentistas.leer'], escribir: GESTIONAR,
     // «Dentistas ven precios» y «ven órdenes de otros» no existen: contradicen ACC-03 (SPEC-02 §9.1.1).
     esquema: z.strictObject({activar_matriz: z.boolean(), matriz_aprueba_ordenes: z.boolean()})},
@@ -91,10 +93,10 @@ export const AMBITOS = {
       .refine(x => x.tipo !== 'minimo' || x.producto !== null, 'una cantidad mínima se define para un producto')).max(200)})
       .refine(v => new Set(v.requisitos.map(x => x.codigo)).size === v.requisitos.length, 'hay dos requisitos con el mismo código')},
   'archivos.politica': {modulo: 'configuracion', titulo: 'Archivos adjuntos', leer: [...LEER], escribir: GESTIONAR,
-    // Límites por extensión en MiB (máximo absoluto del esquema: 60 MiB, decisión de David del 2026-10-05: escaneos de
+    // Límites por extensión en MiB (máximo absoluto del esquema: 70 MiB, decisión de David, 2026-10-22; antes 60 MiB por decisión del 2026-10-05: escaneos de
     // hasta 60 MB; en MiB, un archivo de 60 MB cabe). Cómo se mide y a qué archivos aplica sigue en DEC-CAP-61 (SPEC de
     // captura). Antes: 30 MiB, evidencia legacy SPEC-02:130-132.
-    esquema: z.strictObject({limites_mib: z.record(z.enum(['png', 'jpg', 'jpeg', 'webp', 'pdf', 'stl', 'ply', 'dcm']), entero(1, 60)), maximo_por_entidad: entero(1, 200)})},
+    esquema: z.strictObject({limites_mib: z.partialRecord(z.enum(['png', 'jpg', 'jpeg', 'webp', 'pdf', 'stl', 'ply', 'dcm']), entero(1, 70)), maximo_por_entidad: entero(1, 200)})},
   'notificaciones.canales': {modulo: 'configuracion', titulo: 'Canales de notificación', leer: LEER, escribir: GESTIONAR,
     // Este entorno no envía correo ni push: solo se guarda la preferencia.
     esquema: z.strictObject({panel: z.boolean(), correo: z.boolean(), push: z.boolean()})},

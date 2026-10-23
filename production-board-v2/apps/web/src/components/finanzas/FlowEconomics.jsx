@@ -1,10 +1,11 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { ArrowUpDown, TrendingUp, RotateCcw, Hourglass, AlertTriangle, Coins, Settings2 } from 'lucide-react';
 import { BarChart, Bar, CartesianGrid, XAxis, YAxis, Tooltip, ResponsiveContainer } from 'recharts';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { useApiQuery } from '@/lib/useApi';
+import { api, command } from '@/lib/api';
 import { FLOW_COSTS } from '@/data/flow';
 import { fmtMXN, fmtHours } from '@/lib/flow';
 import { FlowKpi, SectionHeader, FlowNote, ChartTip, CHART, SlaChip } from '@/components/flow/shared';
@@ -24,7 +25,34 @@ const Origen = ({ real }) => (
     title={real ? 'Costo real registrado a la fecha' : 'Estimación configurada (finanzas.estimaciones_flujo)'}>{real ? 'real' : 'est.'}</span>
 );
 
+// El modelo del tablero ya no trae las UP (paginación de Producción, 067d408): se pide el corte del tablero completo,
+// página por página, con los mismos filtros de fábrica (sin entregadas).
+function useUnidadesTablero() {
+  const [unidades, setUnidades] = useState(null);
+  useEffect(() => {
+    const abort = new AbortController();
+    (async () => {
+      try {
+        const cut = await command('/produccion/tablero/consultas', {}, { signal: abort.signal });
+        const items = [];
+        let cursor = null;
+        do {
+          const p = await api(`/produccion/tablero?consulta_id=${cut.consulta_id}&limit=50${cursor ? `&cursor=${cursor}` : ''}`, { signal: abort.signal });
+          items.push(...(p.items ?? []));
+          cursor = p.next_cursor;
+        } while (cursor);
+        if (!abort.signal.aborted) setUnidades(items);
+      } catch {
+        if (!abort.signal.aborted) setUnidades([]);
+      }
+    })();
+    return () => abort.abort();
+  }, []);
+  return unidades;
+}
+
 const FlowEconomics = ({ model, onConfigurar }) => {
+  const unidades = useUnidadesTablero();
   const [sortDir, setSortDir] = useState('desc');
   const est = useApiQuery('/configuracion/ajustes/finanzas.estimaciones_flujo');
   const estimaciones = est.data?.configurado ? est.data.payload : null;
@@ -35,8 +63,8 @@ const FlowEconomics = ({ model, onConfigurar }) => {
 
   // Cálculo de cada fila en economiaFlujo.js (probado sin navegador). Retraso: solo días de atraso real × costo de demora;
   // una UP en riesgo no suma un costo supuesto (DEF-05, H-72).
-  const rows = useMemo(() => (model?.units || []).filter((u) => u.uuid && !u.delivered)
-    .map((u) => filaEconomia(u, { estimaciones, costos, real: realPorUp.get(u.uuid) || null })), [model, estimaciones, costos, realPorUp]);
+  const rows = useMemo(() => (unidades || []).filter((u) => u.uuid && !u.delivered)
+    .map((u) => filaEconomia(u, { estimaciones, costos, real: realPorUp.get(u.uuid) || null })), [unidades, estimaciones, costos, realPorUp]);
 
   const sorted = useMemo(() => [...rows].sort((a, b) => {
     const x = a.margen ?? -Infinity, y = b.margen ?? -Infinity;

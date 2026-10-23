@@ -41,6 +41,20 @@ before(async () => {
 });
 after(async () => {await browser?.close(); await app?.close(); await owner.end();});
 
+// Rol de prueba sin costos ni cuentas por pagar: desde la respuesta 42 (2026-10-22) Administración y Dirección traen todo, así que
+// el actor «solo lee» es Calidad con este rol, que el administrador asignaría por usuario; se retira al terminar.
+async function conRolSoloLectura(permisos, fn) {
+  const rol = randomUUID(), usuario = 'a0000000-0000-4000-8000-000000000004';
+  await owner.query('INSERT INTO roles(laboratory_id,id,label) VALUES($1,$2,$3)', [config.labId, rol, `Solo lectura ${rol.slice(0, 6)} · SINTÉTICO`]);
+  for (const p of permisos) await owner.query("INSERT INTO role_permissions(id,laboratory_id,role_id,permission,scope,dentist_id) VALUES($1,$2,$3,$4,'laboratorio',NULL)", [randomUUID(), config.labId, rol, p]);
+  await owner.query('INSERT INTO user_roles(laboratory_id,user_id,role_id) VALUES($1,$2,$3)', [config.labId, usuario, rol]);
+  try {return await fn();} finally {
+    await owner.query('DELETE FROM user_roles WHERE laboratory_id=$1 AND role_id=$2', [config.labId, rol]);
+    await owner.query('DELETE FROM role_permissions WHERE laboratory_id=$1 AND role_id=$2', [config.labId, rol]);
+    await owner.query('DELETE FROM roles WHERE laboratory_id=$1 AND id=$2', [config.labId, rol]);
+  }
+}
+
 async function login(usuario, {viewport = {width: 1500, height: 950}, ruta = '/'} = {}) {
   const context = await browser.newContext({viewport, locale: 'es-MX'});
   const page = await context.newPage();
@@ -126,10 +140,20 @@ test('AUD-126 y AUD-127: factura pagada cuyo excedente sube: aviso propio, marca
     assert.match(texto, /no se revierte ningún pago/);
     assert.ok(!texto.includes('370.00') && !texto.includes('$370'), 'el aviso no lleva importes');
     await adm.page.keyboard.press('Escape');
-    // Quien solo lee Finanzas ve la marca, sin importes.
+    // Quien solo lee Finanzas (rol de prueba: sin «Pagos y costos») ve la marca, sin importes. Dirección ya no es solo lectura:
+    // desde la respuesta 42 (2026-10-22) trae «Pagos y costos» y ve el excedente.
     await abrirFacturas(dir.page);
     assert.match(await dir.page.getByTestId(`cxp-pagada-sobre-autorizado-${f.folio}`).innerText(), /Pagada por encima de lo autorizado/);
-    assert.ok(!(await dir.page.getByTestId(`cxp-factura-${f.folio}`).innerText()).includes('370.00'));
+    assert.ok((await dir.page.getByTestId(`cxp-factura-${f.folio}`).innerText()).includes('370.00'), 'Dirección, con Pagos y costos, ve el excedente');
+    await conRolSoloLectura(['finanzas.leer', 'inventario.leer'], async () => {
+      const lec = await login('calidad');
+      try {
+        await abrirFacturas(lec.page);
+        assert.match(await lec.page.getByTestId(`cxp-pagada-sobre-autorizado-${f.folio}`).innerText(), /Pagada por encima de lo autorizado/);
+        assert.ok(!(await lec.page.getByTestId(`cxp-factura-${f.folio}`).innerText()).includes('370.00'));
+      } finally {await lec.context.close();}
+    });
+
     // Otra persona (Administración) autoriza después desde el diálogo, que dice que es la autorización posterior.
     await abrirFacturas(adm.page);
     await adm.page.getByTestId(`cxp-autorizar-${f.folio}`).click();

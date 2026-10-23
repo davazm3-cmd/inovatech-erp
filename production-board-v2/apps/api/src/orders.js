@@ -1,3 +1,4 @@
+import {cargarEsperaClinica,exigirAccesoEsperaClinica,ESPERA_CLINICA_SQL,SOLICITANTE_ESPERA_SQL} from './dominio/captura-espera-clinica.js';
 import {randomUUID} from 'node:crypto';
 import {ApiError,authFor} from './security.js';
 import {parse,customerOrderBody,uuid,pageQuery,validarCantidadTrabajo} from './contracts.js';
@@ -6,8 +7,7 @@ import {storedOrderProjection,operationReceipt} from './order-projections.js';
 import {authorizeNewCustomerOrder,authorizeStoredOperation,customerContext,customerReadScope,customerScopeSql,requireCustomerRead} from './customer-access.js';
 import {authorizeOrder,authorizeClinicalDetails} from './order-access.js';
 import {commandRunner} from './commands.js';
-import {demandSnapshot} from './inventory.js';
-import {almacenPredeterminado} from './almacen.js';
+import {avisarMaterialPorFaltarOrden} from './dominio/inventarios.js';
 import {exigirCatalogoDentalPermitido} from './dental-contract.js';
 import {ESTADO_GENERAL_SQL,UNIDADES_LATERAL,validarFechasCabecera} from './dominio/ordenes.js';
 import {estadoParaClinica} from './dominio/crm.js';
@@ -39,6 +39,7 @@ export function registerOrders(app,pool,config,{afterWork}={}) {
     if(!(await client.query(`SELECT id FROM dentists WHERE laboratory_id=$1 AND id=$2 AND active ${lock?'FOR SHARE':''}`,[config.labId,dentist])).rowCount) throw new ApiError(403,'NO_AUTORIZADO');
    },
    execute:async({client:c,auth,key})=>{
+    const authority=await authorizeNewCustomerOrder(c,auth,body,{lock:true});
     // AUD-01: escala y rango de la cantidad, después de autorizar (rechazo terminal 422; contracts.js).
     body.works.forEach((work,i)=>validarCantidadTrabajo(work.quantity,`trabajo ${i+1}`));
     // FUN-12 (H-23): fuera de desarrollo no se guardan datos dentales del catálogo de prueba (dental-contract.js).
@@ -62,8 +63,8 @@ export function registerOrders(app,pool,config,{afterWork}={}) {
     const orderId=randomUUID(),h=body.header;
     await c.query('INSERT INTO orders(laboratory_id,id,captured_by,submitted_by,contract_version,customer_id,capture_context_id) VALUES($1,$2,$3,$3,2,$4,$5)',[config.labId,orderId,auth.user_id,body.customer_id,body.context_id]);
     await c.query(`INSERT INTO order_header_versions(laboratory_id,order_id,header_revision,patient_reference,requesting_dentist_id,
-     origin_channel,origin_reference,received_at,requested_due_date,instructions) VALUES($1,$2,1,$3,$4,$5,$6,$7,$8,$9)`,
-     [config.labId,orderId,h.patient_reference,h.requesting_dentist_id,h.origin_channel,h.origin_reference,h.received_at,h.requested_due_date,h.instructions]);
+     origin_channel,origin_reference,received_at,requested_due_date,instructions,customer_branch_id) VALUES($1,$2,1,$3,$4,$5,$6,$7,$8,$9,$10)`,
+     [config.labId,orderId,h.patient_reference,h.requesting_dentist_id,h.origin_channel,h.origin_reference,h.received_at,h.requested_due_date,h.instructions,authority.customer_branch_id]);
     const works=[];
     for(let i=0;i<body.works.length;i++) {
      const w=body.works[i],id=randomUUID();
@@ -75,10 +76,10 @@ export function registerOrders(app,pool,config,{afterWork}={}) {
      // Test seam supplied only to an in-process test instance; no HTTP/environment fault switch.
      if(afterWork) await afterWork({index:i,orderId,client:c});
     }
-    // Demanda congelada en el evento (schema 2): el inventario reacciona a esta instantánea,
-    // nunca a la receta que esté vigente cuando se procese.
-    const demand=await demandSnapshot(c,config,works);
-    await c.query("INSERT INTO business_events(laboratory_id,id,order_id,actor_id,operation_id,type,revision,schema_version,content) VALUES($1,$2,$3,$4,$5,'orden_enviada',1,'2',$6)",[config.labId,randomUUID(),orderId,auth.user_id,key,{work_ids:works.map(w=>w.work_id),demand,warehouse_id:await almacenPredeterminado(c,config,{requerido:true}),contract_version:'2',customer_id:body.customer_id,context_id:body.context_id}]);
+    // (decisión de David, 2026-10-21 · decisión 35) La ruta heredada ya no emite `orden_enviada` al crear: la demanda de
+    // material nace una sola vez, al aprobar en el tablero o al aceptar en Captura (R-178).
+    // Paso 5: se avisa a Surtido si el material de los trabajos de la orden no alcanza (mismo aviso que Captura).
+    await avisarMaterialPorFaltarOrden(c,config,orderId);
     return {status:201,result:{operation_id:key,order_id:orderId,revision:'1',header_revision:'1',works:works.map(w=>({client_work_key:w.client_work_key,work_id:w.work_id,work_revision:w.work_revision}))},reference:orderId};
    },
   });
@@ -106,16 +107,27 @@ export function registerOrders(app,pool,config,{afterWork}={}) {
    // H-34: el estado de cada orden es el del tablero (ESTADO_GENERAL_SQL), con el nombre que ve la clínica. AUD-106 (David,
    // 2026-10-08; R-188): «Devuelta» y «Aceptada» separadas de «En revisión» (estadoParaClinica, con el estado de la revisión).
    const rows=(await pool.query(`SELECT o.*,c.kind AS customer_kind,h.patient_reference,h.requesting_dentist_id,${ESTADO_GENERAL_SQL} AS estado_general,
-    oa.review_status FROM orders o
+    oa.review_status,oa.discarded_at,oa.published_at,CASE WHEN ${ESPERA_CLINICA_SQL} THEN NULL ELSE oa.folio END AS folio_lista,d.display_name AS dentist_name FROM orders o
     JOIN customers c ON (c.laboratory_id,c.id)=(o.laboratory_id,o.customer_id)
     JOIN order_header_versions h ON (h.laboratory_id,h.order_id,h.header_revision)=(o.laboratory_id,o.id,o.header_revision)
+    LEFT JOIN dentists d ON (d.laboratory_id,d.id)=(o.laboratory_id,h.requesting_dentist_id)
     JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(o.laboratory_id,o.id)
     ${UNIDADES_LATERAL}
     WHERE o.laboratory_id=$1 AND ${customerScopeSql}
-    AND ($6::uuid IS NULL OR o.id>$6) AND h.patient_reference ILIKE $7 ORDER BY o.id LIMIT $8`,
-    [config.labId,...customerReadScope(resolved),query.cursor||null,`%${query.q}%`,query.limit+1])).rows;
+    AND(NOT ${ESPERA_CLINICA_SQL} OR($14::text IN('clinic_admin','clinic_staff','clinic_dentist')AND o.customer_id=$3::uuid AND($14::text='clinic_admin' OR ${SOLICITANTE_ESPERA_SQL}=$13::uuid)))
+    AND(o.capture_schema IS DISTINCT FROM 'captura-v1' OR(
+     (oa.discarded_at IS NULL OR o.captured_by=$13)
+     AND(oa.review_status<>'borrador' OR(${ESPERA_CLINICA_SQL} AND($14::text='clinic_admin' OR ${SOLICITANTE_ESPERA_SQL}=$13::uuid)) OR o.captured_by=$13 OR oa.published_at IS NOT NULL AND(
+      $14::text=ANY(ARRAY['lab_staff','lab_admin','technician']) OR c.kind='independent_dentist'
+      OR EXISTS(SELECT 1 FROM customer_portal_settings ps WHERE ps.laboratory_id=o.laboratory_id AND ps.customer_id=o.customer_id
+       AND ps.capture_confirmed_at IS NOT NULL AND 'ordenes'=ANY(ps.visibility)
+       AND($14::text='clinic_admin' OR ps.budget_visibility='todos' OR ps.budget_visibility='designada' AND ps.budget_user_id=$13))))))
+    AND ($15::text='todas' OR ($15::text='descartada' AND oa.discarded_at IS NOT NULL) OR ($15::text IN('activa','archivada') AND oa.discarded_at IS NULL))
+    AND ($15::text IN('todas','descartada') OR ($15::text='archivada')=coalesce((SELECT ar.action='archivar' FROM order_archive_events ar WHERE(ar.laboratory_id,ar.order_id,ar.user_id)=(o.laboratory_id,o.id,$13::uuid)ORDER BY ar.seq DESC LIMIT 1),false))
+    AND ($10::uuid IS NULL OR o.id>$10) AND h.patient_reference ILIKE $11 ORDER BY o.id LIMIT $12`,
+    [config.labId,...customerReadScope(resolved),query.cursor||null,`%${query.q}%`,query.limit+1,auth.user_id,resolved.context.kind,query.vista])).rows;
    const page=rows.slice(0,query.limit);
-   return {items:page.map(r=>({order_id:r.id,submitted_at:r.submitted_at,customer:{id:r.customer_id,kind:r.customer_kind},header:{patient_reference:r.patient_reference,requesting_dentist_id:r.requesting_dentist_id},aggregate_state:estadoParaClinica(r.estado_general,r.review_status)})),next_cursor:rows.length>query.limit?page.at(-1).id:null};
+   return {items:page.map(r=>({order_id:r.id,capture_schema:r.capture_schema,submitted_at:r.submitted_at,customer:{id:r.customer_id,kind:r.customer_kind},folio:r.folio_lista,header:{patient_reference:r.patient_reference,requesting_dentist_id:r.requesting_dentist_id},dentist_name:r.dentist_name,aggregate_state:estadoParaClinica(r.estado_general,r.review_status)})),next_cursor:rows.length>query.limit?page.at(-1).id:null};
   }
  });
  app.get('/api/v1/orders/:id',async(req)=>{
@@ -124,14 +136,21 @@ export function registerOrders(app,pool,config,{afterWork}={}) {
    await c.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
    const auth=await authFor(c,config,req.cookies.innovatech_session);
    const resolved=await customerContext(c,auth,contextoRequerido(req));
-   const order=(await c.query(`SELECT o.*,cu.kind AS customer_kind,to_jsonb(h)-'laboratory_id'-'order_id'-'header_revision' AS header,
-    ${ESTADO_GENERAL_SQL} AS estado_general,oa.review_status FROM orders o
+   let order=(await c.query(`SELECT o.*,cu.kind AS customer_kind,to_jsonb(h)-'laboratory_id'-'order_id'-'header_revision' AS header,
+    ${ESTADO_GENERAL_SQL} AS estado_general,oa.review_status,oa.discarded_at,oa.published_at FROM orders o
     LEFT JOIN customers cu ON (cu.laboratory_id,cu.id)=(o.laboratory_id,o.customer_id)
     JOIN order_header_versions h ON (h.laboratory_id,h.order_id,h.header_revision)=(o.laboratory_id,o.id,o.header_revision)
     JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(o.laboratory_id,o.id)
     ${UNIDADES_LATERAL}
     WHERE o.laboratory_id=$1 AND o.id=$2 AND o.contract_version=2`,[config.labId,id])).rows[0];
    if(!order) throw new ApiError(404,'NO_ENCONTRADO');
+   order=await cargarEsperaClinica(c,config,order);exigirAccesoEsperaClinica(order,resolved.context,auth.user_id);if(order.clinic_approval_pending)order.folio=null;
+   if(!order.clinic_approval_pending&&order.capture_schema==='captura-v1'&&order.review_status==='borrador'&&order.published_at
+    &&!['lab_staff','lab_admin','technician','independent_dentist'].includes(resolved.context.kind)){
+    const p=(await c.query('SELECT capture_confirmed_at,visibility,budget_visibility,budget_user_id FROM customer_portal_settings WHERE laboratory_id=$1 AND customer_id=$2',[config.labId,order.customer_id])).rows[0];
+    if(!p?.capture_confirmed_at||!p.visibility?.includes('ordenes'))throw new ApiError(404,'NO_ENCONTRADO');
+    if(!(resolved.context.kind==='clinic_admin'||p.budget_visibility==='todos'||p.budget_visibility==='designada'&&p.budget_user_id===auth.user_id))throw new ApiError(403,'NO_AUTORIZADO'); // V-310 (CA-231): como V-003; el texto lo pone el cliente
+   }
    const model=requireCustomerRead(resolved,order);
    const works=(await c.query(`SELECT w.id AS work_id,w.position,w.work_revision,v.catalog_item_id,v.catalog_item_version,
     i.category,v.description,v.quantity::text,v.unit,v.instructions,v.details_schema_version,v.details FROM works w

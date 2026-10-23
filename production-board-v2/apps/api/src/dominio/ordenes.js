@@ -23,10 +23,8 @@ export const UNIDADES_LATERAL = `LEFT JOIN LATERAL (SELECT count(*)::int AS tota
 export async function llegoATerminada(c, config, orderId) {
   return (await c.query('SELECT 1 FROM order_terminations WHERE laboratory_id=$1 AND order_id=$2', [config.labId, orderId])).rowCount === 1;
 }
-// H-105 (auditoría del 2026-10-06): tope del motivo de una cancelación. Con su prefijo («Orden <folio> cancelada: », y el código de la
-// unidad en la custodia del bulto, o el trabajo en la acción de la reserva: menos de 100 caracteres con el folio más largo posible)
-// cabe entero en cada registro de 500 caracteres donde se copia; antes se aceptaban 1000 y se recortaban en silencio.
-export const MOTIVO_CANCELACION_MAX = 400;
+// R-220: el motivo completo se conserva en la orden y en los hechos asociados.
+export const MOTIVO_CANCELACION_MAX = 500;
 
 // V-050 y V-051 (SPEC R-122 y R-123; H-92): la fecha deseada no puede ser anterior a hoy y la de recepción no puede ser posterior a
 // hoy, las dos en la zona del laboratorio. Se comprueban al capturar (orders.js) y al cambiarlas (registrarCambioCabecera).

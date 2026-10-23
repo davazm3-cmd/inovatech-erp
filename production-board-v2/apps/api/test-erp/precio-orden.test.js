@@ -14,15 +14,32 @@ import {precioPorRegla, aCentavos, aPct, fmt} from '../../../tests/oraculo/calc-
 // El precio unitario esperado lo da el oráculo (tests/oraculo/calc-spec.mjs, precioPorRegla con paso «centavo»), no un cálculo
 // de la prueba. La SPEC pide cantidades enteras y el oráculo no modela decimales; con la cantidad con decimales del ERP (AUD-01)
 // la línea se redondea al centavo, mitad hacia arriba (DP1), en centavos enteros (importeLinea).
-let app, http;
+let app, http, configuracionPrecioPrevia;
 const S = {};
 const lab = config.labId;
 before(async () => {
   app = await nuevaApp();
   http = cliente(app);
   for (const u of ['admin', 'recepcion']) S[u] = await sesion(u);
+  // La suite completa comparte una base: este contrato exige la regla de precio por segmento de la semilla.
+  const ruta = '/api/v1/configuracion/ajustes/comercial.precios';
+  const actual = await http.get(S.admin, ruta);
+  assert.equal(actual.status, 200, JSON.stringify(actual.body));
+  if (actual.body.payload.precio_por_segmento !== true) {
+    configuracionPrecioPrevia = actual.body.payload;
+    const r = await http.post(S.admin, ruta, {expected_revision: actual.body.revision,
+      payload: {...actual.body.payload, precio_por_segmento: true}, reason: 'Precondición de precios SINTÉTICA'});
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+  }
 });
-after(async () => {await app.close(); await owner.end();});
+after(async () => {
+  try {
+    if (configuracionPrecioPrevia) {
+      const {r} = await ajustar('comercial.precios', configuracionPrecioPrevia, 'Restaurar precio previo tras prueba SINTÉTICA');
+      assert.equal(r.status, 200, JSON.stringify(r.body));
+    }
+  } finally {await app.close(); await owner.end();}
+});
 
 const uno = async (sql, args) => (await owner.query(sql, args)).rows[0];
 // Precio unitario de segmento según el oráculo (R-96: lista × (100 − %) / 100, al centavo, mitad hacia arriba).

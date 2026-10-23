@@ -5,7 +5,7 @@
 //  · AUD-88: en la revisión de otra orden del cliente, quien ve importes lee «· saldo por decidir $Y (orden cancelada; no
 //    bloquea)» en el recuadro del cliente; sin importes, nada.
 //  · AUD-89: en la vista previa del portal, «incluye $Y de saldo en revisión», también en el saldo del doctor que lo incluye
-//    (pestaña «Por doctor»); el estado de orden «En revisión» no cambia.
+//    (pestaña «Por doctor»); el estado de orden «Por aceptar» no cambia.
 //  · AUD-98: con el filtro Cobranza › Por decidir, Órdenes trae también las canceladas por decidir de más de 60 días (G, de otra
 //    clínica, cancelada hace 90 días); sin el filtro, la lista sigue con sus 60 días. Sin economía, ni el filtro ni la petición.
 //  · AUD-99: «Por decidir» va en ámbar con borde punteado e icono de pausa delante (en la lista, el filtro y el detalle); «Por
@@ -237,7 +237,7 @@ test('Sin permiso de economía: ni «Por decidir» en Órdenes ni el saldo por d
   await context.close();
 });
 
-test('Portal: «incluye $Y de saldo en revisión», también en el saldo del doctor que lo incluye; el estado «En revisión» de las órdenes no cambia (AUD-89)', async () => {
+test('Portal: «incluye $Y de saldo en revisión», también en el saldo del doctor que lo incluye; el estado «Por aceptar» de las órdenes no cambia (AUD-89)', async () => {
   const {context, page, errores} = await login('finanzas');
   const portal = await api(page, `/dentistas/clientes/${cli.id}/portal`);
   assert.deepEqual(portal.saldos_en_revision_por_doctor, {[O.docX]: O.saldoA}, 'el servidor da la parte en revisión solo del doctor X');
@@ -263,11 +263,11 @@ test('Portal: «incluye $Y de saldo en revisión», también en el saldo del doc
   const y = vista.getByTestId(`portal-doctor-${O.docY}`);
   assert.ok((await texto(y)).includes(dinero(portal.saldos_por_doctor[O.docY])), await texto(y));
   assert.equal(await vista.getByTestId(`portal-doctor-revision-${O.docY}`).count(), 0, 'Y no tiene saldo en revisión');
-  // La orden C sigue «En revisión» (estado de orden, sin cambio); A dice «saldo en revisión».
+  // La orden C sigue «Por aceptar» (estado de orden, sin cambio). A está cancelada: no se lista (CA-002), pero su saldo por
+  // decidir sigue en la tarjeta del doctor X y en el saldo de la clínica.
   const filaC = vista.getByTestId(`portal-orden-${O.c.folio}`);
-  assert.ok((await texto(filaC)).includes('En revisión') && !(await texto(filaC)).includes('saldo en revisión'), await texto(filaC));
-  const filaA = vista.getByTestId(`portal-orden-${O.a.orden}`);
-  assert.ok((await texto(filaA)).includes(`${dinero(O.saldoA)} saldo en revisión`), await texto(filaA));
+  assert.ok((await texto(filaC)).includes('Por aceptar') && !(await texto(filaC)).includes('saldo en revisión'), await texto(filaC));
+  assert.equal(await vista.getByTestId(`portal-orden-${O.a.orden}`).count(), 0, 'la cancelada no se lista (CA-002)');
   assert.deepEqual(errores, []);
   await context.close();
 });
@@ -285,9 +285,11 @@ test('Portal sin permiso de economía: ni saldos por doctor ni lo «en revisión
   const vista = page.getByRole('dialog', {name: 'Vista previa del portal de la clínica'});
   await vista.getByTestId('portal-kpi-saldo').waitFor({timeout: 20000});
   await vista.getByRole('tab', {name: /Por doctor/}).click();
-  const x = vista.getByTestId(`portal-doctor-${O.docX}`);
-  await x.waitFor({timeout: 20000});
-  assert.ok((await texto(x)).includes('No visible'), await texto(x));
+  // Sin economía no llegan saldos: Y (vínculo activo) sale con «No visible»; X, cuya única orden está cancelada (CA-002), no sale.
+  const y = vista.getByTestId(`portal-doctor-${O.docY}`);
+  await y.waitFor({timeout: 20000});
+  assert.ok((await texto(y)).includes('No visible'), await texto(y));
+  assert.equal(await vista.getByTestId(`portal-doctor-${O.docX}`).count(), 0);
   assert.equal(await vista.getByText(/saldo en revisión/).count(), 0);
   assert.deepEqual(errores, []);
   await context.close();

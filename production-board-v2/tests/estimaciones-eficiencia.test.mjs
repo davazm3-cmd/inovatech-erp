@@ -76,6 +76,39 @@ test('estimación del periodo: promedio redondeado de los promedios diarios redo
   ]);
 });
 
+// Oráculo del recorrido original, independiente del agrupamiento nuevo.
+const serieCanonica=(unidades,dias,jornadaH)=>dias.map(d=>({iso:d,
+  medida:eficienciaMedida(unidades,[d]).valor,estimada:eficienciaEstimada(unidades,[d],jornadaH).valor}));
+
+test('serie diaria conserva orden, duplicados, fronteras y aritmética exacta',()=>{
+  const dias=['2026-10-11','2026-10-12','2026-10-13','2026-10-12',null,NaN];
+  const xs=[
+    up({entregaDia:'2026-10-11',visitas:2,visitasConInicio:2,segundosProceso:0.1,segundosCiclo:1,
+      minutosEstandar:71,horasDesdeIngreso:23.99}),
+    up({entregaDia:'2026-10-12',visitas:1,visitasConInicio:1,segundosProceso:0.2,segundosCiclo:2,
+      minutosEstandar:89,horasDesdeIngreso:24}),
+    up({entregaDia:'2026-10-12',visitas:1,visitasConInicio:0,segundosProceso:0.3,segundosCiclo:3,
+      minutosEstandar:30,horasDesdeIngreso:24.01}),
+    up({entregaDia:'2026-10-13',visitas:1,visitasConInicio:1,segundosProceso:1,segundosCiclo:0,
+      minutosEstandar:120,horasDesdeIngreso:-1}),
+    up({entregaDia:null,visitas:1,visitasConInicio:1,segundosProceso:4,segundosCiclo:5}),
+    up({entregaDia:NaN,visitas:1,visitasConInicio:1,segundosProceso:1,segundosCiclo:2,
+      minutosEstandar:10,horasDesdeIngreso:1}),
+  ];
+  for(const jornadaH of [null,0,8])assert.deepEqual(serieEficiencia(xs,dias,jornadaH),serieCanonica(xs,dias,jornadaH));
+  assert.deepEqual(serieEficiencia(xs,[],8),[]);
+});
+
+test('serie de 26 000 UP conserva el resultado canónico tras agrupar por día',()=>{
+  const dias=Array.from({length:30},(_,i)=>`2026-10-${String(i+1).padStart(2,'0')}`);
+  const xs=Array.from({length:26000},(_,i)=>up({
+    entregaDia:i%19===0?null:dias[i%30],visitas:i%5===0?0:2,visitasConInicio:i%7===0?1:2,
+    segundosProceso:(i%137)*0.1,segundosCiclo:i%17===0?0:100+i%31,
+    minutosEstandar:30+i%83,horasDesdeIngreso:i%11===0?null:1+i%89,
+  }));
+  assert.deepEqual(serieEficiencia(xs,dias,8),serieCanonica(xs,dias,8));
+});
+
 test('indicador: la medida tiene prioridad y declara su cobertura; el delta compara solo la misma fuente', () => {
   const previas = [up({ entregaDia: D0, visitas: 2, visitasConInicio: 2, segundosProceso: 2 * H, segundosCiclo: 20 * H, minutosEstandar: 60, horasDesdeIngreso: 30 })];
   const k = kpiEficienciaFlujo({ unidades: [...DATOS, ...previas], dias: [D1, D2], diasPrevios: [D0], jornadaH: 8 });

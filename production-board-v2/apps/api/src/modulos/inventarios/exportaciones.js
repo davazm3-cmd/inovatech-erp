@@ -19,7 +19,7 @@ export const celda = v => {
   if (!NUMERO.test(s) && /^[=+\-@\t\r]/.test(s)) s = `'${s}`;
   return /[",;\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 };
-function enviarCsv(reply, nombre, encabezado, filas) {
+export function enviarCsv(reply, nombre, encabezado, filas) {
   if (filas.length > MAX_FILAS) fail(422, 'EXPORTACION_EXCEDIDA', `la exportación excede ${MAX_FILAS} filas; acótala con filtros (almacén, artículo o días)`);
   const lineas = [encabezado.map(celda).join(','), ...filas.map(f => f.map(celda).join(','))];
   reply.header('Content-Type', 'text/csv; charset=utf-8').header('Content-Disposition', `attachment; filename="${nombre}"`);
@@ -62,7 +62,11 @@ async function saldosConsulta(c, config, q) {
 }
 
 export function registrarExportaciones({read, config}) {
-  const fechaHora = ts => new Date(ts).toLocaleString('sv-SE', {timeZone: config.laboratoryTimezone}).slice(0, 16);
+  // Un formateador por exportación: crearlo por fila cuesta CPU y memoria.
+  const formateadorFechaHora = () => {
+    const fmt = new Intl.DateTimeFormat('sv-SE', {timeZone: config.laboratoryTimezone, year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', second: 'numeric'});
+    return ts => fmt.format(new Date(ts)).slice(0, 16);
+  };
 
   // Existencias vigentes con los filtros de la pestaña Existencias.
   read('/api/v1/inventario/existencias.csv', LEER, async (c, req, auth, reply) => {
@@ -93,6 +97,7 @@ export function registrarExportaciones({read, config}) {
     [...k.args, costeo.metodo])).rows.filter(r => ocultos.visible(r.sku_id));
     const costos = !!costeo.metodo;
     const fecha = await fechaLaboratorio(c, config);
+    const fechaHora = formateadorFechaHora();
     return enviarCsv(reply, `kardex-${fecha}.csv`,
       ['Fecha y hora', 'Tipo', 'Código', 'Artículo', 'Lote', 'Almacén', 'Cantidad', 'Unidad', 'Documento', 'Orden', 'UP', 'Estación', 'Registró', 'Motivo',
         ...(costos ? ['Costo unitario', 'Importe', 'Procedencia del costo', 'Método de costeo'] : [])],
@@ -145,6 +150,7 @@ export function registrarExportaciones({read, config}) {
     const {args} = await saldosConsulta(c, config, q);
     const ocultos = await ocultosPorConteo(c, config, auth);
     const rows = (await c.query(`${SALDOS_SQL} ORDER BY x.sku_code,x.lot_code,x.warehouse_code LIMIT ${MAX_FILAS + 1}`, args)).rows.filter(r => ocultos.visible(r.sku_id));
+    const fechaHora = formateadorFechaHora();
     return enviarCsv(reply, `saldos-al-${q.fecha}.csv`, ['Saldo al cierre del día', 'Código', 'Artículo', 'Unidad', 'Lote', 'Vence', 'Almacén', 'Existencia', 'Último movimiento'],
       rows.map(r => [q.fecha, r.sku_code, r.sku_name, r.unit, r.lot_code, caducidadCsv(r.expires_at), r.warehouse_code, String(r.q), fechaHora(r.ultimo)]));
   });

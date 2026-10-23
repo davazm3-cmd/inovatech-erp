@@ -10,6 +10,7 @@ import FinanzasSummary from './summaries/FinanzasSummary';
 import InteligenciaSummary from './summaries/InteligenciaSummary';
 import DentistasSummary from './summaries/DentistasSummary';
 import ConfiguracionSummary from './summaries/ConfiguracionSummary';
+import ActualizadoHace from './ActualizadoHace';
 
 // Sidebar contextual global: mantiene cabecera (logo + nombre del laboratorio)
 // consistente y cambia solo el cuerpo del resumen según el módulo activo.
@@ -18,11 +19,13 @@ import ConfiguracionSummary from './summaries/ConfiguracionSummary';
 const ContextualSidebar = ({
   activeModule,
   orders,
+  ordersSummary,
   summaryFilter,
   onSummaryFilter,
   onQuickNav,
   quickNav,
   flowModel,
+  calculadoEn,
 }) => {
   const { session } = useSession();
   const moduleLabel = MODULES.find((m) => m.id === activeModule)?.label || 'Laboratorio';
@@ -34,6 +37,7 @@ const ContextualSidebar = ({
         return (
           <OrdenesSummary
             orders={orders}
+            summary={ordersSummary}
             summaryFilter={summaryFilter}
             onSummaryFilter={onSummaryFilter}
           />
@@ -77,6 +81,11 @@ const ContextualSidebar = ({
 
       {/* Cuerpo contextual por módulo */}
       {renderBody()}
+      {/* Los resúmenes del panel son una foto compartida con hasta 1 minuto de atraso (P7 frescura). */}
+      <ActualizadoHace
+        iso={activeModule === 'ordenes' ? calculadoEn?.ordenes : activeModule === 'produccion' ? calculadoEn?.produccion : null}
+        className="shrink-0 px-5 pb-2 text-[11px] text-muted-foreground"
+      />
 
       <div className="shrink-0 border-t px-5 py-3.5">
         <p className="text-[11px] text-muted-foreground">LABDEN 2.0 · Sistema Operativo de Flujo · v2.5.0</p>

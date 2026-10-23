@@ -2,7 +2,7 @@ import {test, before, after} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import pg from 'pg';
-import {owner, sesion, nuevaApp, cliente, capturarOrden, config} from './helpers.js';
+import {owner, sesion, nuevaApp, cliente, capturarOrden, config, emitirDemandaLegada} from './helpers.js';
 import {createDispatcher} from '../src/dispatcher.js';
 
 // Bloque B (docs/ERP-PENDIENTES.md, IMP-01): corregir y reenviar una orden devuelta, PATCH /api/v1/orders/:id (`corregirOrden`,
@@ -20,9 +20,9 @@ before(async () => {
 });
 after(async () => {await app.close(); await runtime.end(); await owner.end();});
 
-const ctxDe = async code => (await owner.query(`SELECT oc.id AS context_id,oc.customer_id FROM order_contexts oc
-  JOIN customer_profiles cp ON (cp.laboratory_id,cp.customer_id)=(oc.laboratory_id,oc.customer_id)
-  WHERE oc.laboratory_id=$1 AND oc.user_id=$2 AND oc.kind='lab_staff' AND cp.code=$3`, [lab, S.recepcion.user, code])).rows[0];
+const ctxDe = async code => (await owner.query(`SELECT oc.id AS context_id,cp.customer_id FROM order_contexts oc
+  JOIN customer_profiles cp ON cp.laboratory_id=oc.laboratory_id
+  WHERE oc.laboratory_id=$1 AND oc.user_id=$2 AND oc.kind='lab_staff' AND oc.capture_duty='reception' AND oc.customer_id IS NULL AND cp.code=$3`, [lab, S.recepcion.user, code])).rows[0];
 const item = async name => (await owner.query(`SELECT i.id,i.category,i.current_version::text AS version,v.unit,v.details_schema_version FROM catalog_items i
   JOIN catalog_item_versions v ON (v.laboratory_id,v.item_id,v.version)=(i.laboratory_id,i.id,i.current_version) WHERE i.laboratory_id=$1 AND v.display_name=$2`,
 [lab, name])).rows[0];
@@ -94,13 +94,13 @@ test('corregir y reenviar: solo una orden devuelta y con autoridad de captura; e
   h = await huella(orderId);
   const valido = await cuerpo(orderId, ctx, d, {quantity: '2', header: {patient_reference: `Paciente ${sufijo} corregido · SINTÉTICO`}});
 
-  // Denegados: sin contexto de captura, contexto de otro cliente, orden de otro cliente, solicitante ajeno al cliente.
+  // Denegados: sin facultad de captura, contexto inexistente, orden de otro cliente, solicitante ajeno al cliente.
   const otro = await ctxDe('CLN-002');
   const ajeno = (await owner.query(`SELECT d.id FROM dentists d WHERE d.laboratory_id=$1 AND d.active AND NOT EXISTS(SELECT 1 FROM customer_dentists cd
     WHERE cd.laboratory_id=d.laboratory_id AND cd.customer_id=$2 AND cd.dentist_id=d.id) LIMIT 1`, [lab, ctx.customer_id])).rows[0].id;
   for (const [quien, body, esperado] of [
     [S.tecnico, valido, 403], [S.coordinador, valido, 403],
-    [S.recepcion, {...valido, context_id: otro.context_id}, 403],
+    [S.recepcion, {...valido, context_id: randomUUID()}, 403],
     [S.recepcion, {...valido, context_id: otro.context_id, customer_id: otro.customer_id}, 404],
     [S.recepcion, {...valido, header: {requesting_dentist_id: ajeno}}, 403],
   ]) {
@@ -250,6 +250,8 @@ async function capturarVarios(variantes, patient) {
   const r = await http.post(S.recepcion, '/api/v1/orders', {contract_version: '2', customer_id: ctx.customer_id, context_id: ctx.context_id,
     header: {patient_reference: patient, requesting_dentist_id: dentist_id}, works}, {extraHeaders: {'x-order-context': ctx.context_id}});
   assert.equal(r.status, 201, JSON.stringify(r.body));
+  // Decisión 35 (David, 2026-10-21): la demanda nace al aprobar. Estas pruebas parten del estado previo (demanda emitida al capturar).
+  await emitirDemandaLegada(r.body.order_id, r.key);
   return r.body.order_id;
 }
 const vigentes = async orderId => (await owner.query(`SELECT id,position,work_revision::text AS rev FROM works WHERE laboratory_id=$1 AND order_id=$2 AND retired_at IS NULL
@@ -330,9 +332,11 @@ test('agregar y retirar trabajos al corregir: el retiro conserva la historia y c
     reason: 'Prueba de cobertura', coverage: cobertura([w1.id, agregado.work_id])});
   assert.equal(r.status, 200, JSON.stringify(r.body));
 
-  // El retiro no se deshace, y la base impide dejar la orden sin vigentes aunque el runtime lo intente.
+  // R192/DEC-CAP-74: restaurar exige comando/contexto/historia autorizados; SQL directo no basta.
+  // La base también impide dejar una orden sin trabajos vigentes.
   await assert.rejects(runtime.query('UPDATE works SET retired_at=NULL,retired_by=NULL,retire_reason=NULL,retire_operation_id=NULL WHERE laboratory_id=$1 AND id=$2', [lab, w2.id]),
-    /retired work is immutable/);
+    e=>e.code==='23514'&&e.constraint==='NO_AUTORIZADO');
+  assert.equal((await owner.query('SELECT retired_at IS NOT NULL AS retired FROM works WHERE laboratory_id=$1 AND id=$2',[lab,w2.id])).rows[0].retired,true);
   const cx = await runtime.connect();
   try {
     await cx.query('BEGIN');

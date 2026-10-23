@@ -28,7 +28,7 @@ const q = async (sql, params = []) => (await db.query(sql, params)).rows;
 const tag = randomUUID().slice(0, 6).toUpperCase();
 const LAB = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const DIRECCION = 'a0000000-0000-4000-8000-000000000008';
-const DIRECCION_ROL = 'Dirección (solo lectura)';
+const DIRECCION_ROL = 'Dirección';
 const SOLO_APRUEBA = 'Solo aprueba compras · SINTÉTICO';
 const PDF = `%PDF-1.4\n% evidencia de prueba SINTETICA AUD-86 ${tag}\n1 0 obj\n<<>>\nendobj\ntrailer\n<<>>\n%%EOF\n`;
 let browser;

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { longitudTexto } from '../../../../../shared/captura-textos.mjs';
 import {
   SearchX,
   Loader2,
@@ -299,11 +300,12 @@ export const ConfigSection = ({ section, children, defaultOpen = true, meta }) =
 };
 
 // ── Barra de guardado con motivo obligatorio (configuración versionada) ─────────────────────────────────────────────
+const FALTA_MOTIVO = 'Escribe el motivo del cambio para guardar';
 export const SaveBar = ({ dirtyCount, onSave, onDiscard, saving }) => {
   const [motivo, setMotivo] = useState('');
   const visible = dirtyCount > 0;
   useEffect(() => { if (!visible) setMotivo(''); }, [visible]);
-  const motivoValido = motivo.trim().length > 0 && motivo.trim().length <= 500;
+  const motivoValido = longitudTexto(motivo) > 0 && longitudTexto(motivo) <= 500;
   // Sin cambios no se pinta: botones ocultos pero enfocables con el teclado serían una trampa de accesibilidad.
   if (!visible) return null;
   return (
@@ -320,16 +322,18 @@ export const SaveBar = ({ dirtyCount, onSave, onDiscard, saving }) => {
         <Input
           value={motivo}
           onChange={(e) => setMotivo(e.target.value)}
-          maxLength={500}
+          aria-invalid={longitudTexto(motivo)>500}
           placeholder="Motivo del cambio (obligatorio)"
           aria-label="Motivo del cambio"
           className="h-8 min-w-[220px] max-w-md flex-1 text-xs"
           disabled={saving}
         />
+        <small className={longitudTexto(motivo)>500?'text-red-700':'text-muted-foreground'}>{longitudTexto(motivo)} / 500 caracteres{longitudTexto(motivo)>500?' · Acorte el motivo para guardar.':''}</small>
         <Button variant="ghost" size="sm" className="h-8 text-xs" onClick={onDiscard} disabled={saving}>
           Descartar
         </Button>
-        <Button size="sm" className="h-8 gap-1.5 text-xs" onClick={() => onSave(motivo.trim())} disabled={saving || !motivoValido}>
+        {!saving && longitudTexto(motivo) === 0 && <small className="text-amber-700" data-testid="guardar-falta-motivo">{FALTA_MOTIVO}</small>}
+        <Button size="sm" className="h-8 gap-1.5 text-xs" onClick={() => onSave(motivo.trim())} disabled={saving || !motivoValido} title={!saving && longitudTexto(motivo) === 0 ? FALTA_MOTIVO : undefined}>
           {saving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5" />}
           {saving ? 'Guardando…' : 'Guardar cambios'}
         </Button>

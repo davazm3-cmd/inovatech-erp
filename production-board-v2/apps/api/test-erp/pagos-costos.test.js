@@ -10,7 +10,7 @@ import {PAGOS_Y_COSTOS, ROLES} from '../src/semillas/010_base_erp.js';
 let app, http, rol;
 const S = {};
 const lab = config.labId;
-const SEMBRADOS = ['admin', 'recepcion', 'coordinador', 'tecnico', 'calidad', 'almacen', 'logistica', 'finanzas', 'direccion'];
+const SEMBRADOS = ['admin', 'recepcion', 'coordinador', 'tecnico', 'calidad', 'almacen', 'logistica', 'finanzas', 'lectura'];
 before(async () => {
   app = await nuevaApp();
   http = cliente(app);
@@ -32,11 +32,13 @@ test('de fábrica: «Pagos y costos» tiene sus permisos y, entre las cuentas se
   assert.ok(rol, 'el rol de fábrica existe');
   const permisos = (await owner.query('SELECT permission FROM role_permissions WHERE laboratory_id=$1 AND role_id=$2 ORDER BY permission', [lab, rol])).rows;
   assert.deepEqual(permisos.map(r => r.permission), [...PAGOS_Y_COSTOS].sort());
-  // Ningún otro rol sembrado los incluye; tampoco Administración, que recibe todos los demás permisos.
+  // Ningún otro rol sembrado los incluye, salvo Dirección (David, 2026-10-22: «todo» incluye Pagos y costos); tampoco
+  // Administración, que recibe todos los demás permisos.
   const etiquetas = Object.values(ROLES).map(r => r.label).filter(l => l !== 'Pagos y costos');
   const otros = (await owner.query(`SELECT r.label,rp.permission FROM role_permissions rp JOIN roles r ON (r.laboratory_id,r.id)=(rp.laboratory_id,rp.role_id)
     WHERE rp.laboratory_id=$1 AND r.label=ANY($2::text[]) AND rp.permission=ANY($3::text[])`, [lab, etiquetas, PAGOS_Y_COSTOS])).rows;
-  assert.deepEqual(otros, []);
+  assert.deepEqual(otros.filter(r => r.label !== ROLES.direccion.label), []);
+  assert.deepEqual(otros.filter(r => r.label === ROLES.direccion.label).map(r => r.permission).sort(), [...PAGOS_Y_COSTOS].sort());
   for (const who of SEMBRADOS) assert.deepEqual(await pagosDe(S[who]), who === 'recepcion' ? PAGOS_Y_COSTOS : [], who);
   // Configuración → Usuarios, filtrado por el rol, muestra a quién se le asignó; el rol se puede asignar (no es protegido).
   const con = (await http.get(S.admin, `/api/v1/configuracion/usuarios?rol=${rol}&limit=200`)).body.items.map(u => u.id);
@@ -73,7 +75,7 @@ test('de fábrica: Recepción ve nómina, valuación y destajo con montos; Coord
     // Las personas que generan pago sí se ven (para registrar), sin su importe.
     assert.ok(calculos.some(k => k.lineas.length > 0));
   }
-  for (const who of ['tecnico', 'calidad', 'almacen', 'logistica', 'finanzas', 'direccion']) assert.equal(await estado(S[who], '/api/v1/destajo/unidades'), 403, who);
+  for (const who of ['tecnico', 'calidad', 'almacen', 'logistica', 'finanzas', 'lectura']) assert.equal(await estado(S[who], '/api/v1/destajo/unidades'), 403, who);
   // Finanzas, que de fábrica ya no lee Destajo, sigue nombrando las líneas en sus estimaciones (catálogo sin importes).
   assert.equal(await estado(S.finanzas, '/api/v1/produccion/lineas'), 200);
   // Inteligencia: sin «Pagos y costos», la productividad por persona se restringe y lo dice.

@@ -13,6 +13,7 @@ import { useApiQuery } from '@/lib/useApi';
 import { describeError } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { SlaChip, Metric, TONE } from './shared';
+import ContenidoProductivoUnidad from './ContenidoProductivoUnidad';
 
 const EVENT_TONE = (type) => {
   if (type === 'Delivered' || type === 'QualityReleased') return 'emerald';
@@ -34,6 +35,7 @@ const fmtDue = (ts) =>
 const UnitTimelineSheet = ({ unit, open, onOpenChange }) => {
   // Eventos reales de la UP (servidor); se vuelven a leer cada vez que se abre.
   const eventos = useApiQuery(open && unit?.uuid ? `/produccion/unidades/${unit.uuid}/eventos` : null, { keepPrevious: false });
+  const contenido = useApiQuery(open && unit?.uuid ? `/produccion/unidades/${unit.uuid}/contenido` : null, { keepPrevious: false });
   if (!unit) return null;
   const route = (unit.nodes || []).map((n) => ({ id: n.ordinal, label: `${n.label} · ${stationLabel(n.station_code)}`, done: n.ordinal < unit.nodeOrdinal || unit.delivered, current: n.ordinal === unit.nodeOrdinal && !unit.delivered }));
   const timeline = (eventos.data?.items || []).map((e) => eventoDeUnidad(e, unit.id));
@@ -67,6 +69,9 @@ const UnitTimelineSheet = ({ unit, open, onOpenChange }) => {
             <span>Paciente: <span className="text-foreground">{unit.paciente}</span></span>
             {unit.monto != null && <span>Monto UP: <span className="font-mono text-foreground">{fmtMXN(unit.monto)}</span></span>}
           </div>
+          <button type="button" className="mt-2 self-start text-xs font-medium text-primary underline" onClick={()=>{contenido.reload();eventos.reload();}}>
+            Actualizar contenido y eventos
+          </button>
         </SheetHeader>
 
         <div className="min-h-0 flex-1 overflow-y-auto">
@@ -92,11 +97,15 @@ const UnitTimelineSheet = ({ unit, open, onOpenChange }) => {
               ))}
             </ol>
             <p className="mt-1.5 text-[11px] text-muted-foreground">
-              Estación actual: <span className="font-medium text-foreground">{stationLabel(unit.station)}</span> · ruta {unit.routeCode} v{unit.routeVersion}
-              {' · '}Fecha Compromiso: <span className="font-medium text-foreground">{fmtDue(unit.dueTs)}</span>
+              Estación actual: <span className="font-medium text-foreground">{stationLabel(unit.station)}</span> · {unit.routeCode ? `ruta ${unit.routeCode} v${unit.routeVersion}` : 'ruta por asignar'}
+              {' · '}Fecha compromiso: <span className="font-medium text-foreground">{fmtDue(unit.dueTs)}</span>
               {' · '}{unit.delivered ? 'Entregada' : 'ETA estimada'}: <span className={cn('font-medium', unit.bufferH < 0 ? 'text-red-700' : 'text-foreground')}>{fmtDue(unit.etaTs)}</span>
             </p>
           </div>
+
+          {contenido.loading&&<p className="border-b px-5 py-3 text-xs" role="status">Leyendo contenido vigente para la estación…</p>}
+          {contenido.error&&<p className="border-b px-5 py-3 text-xs text-destructive" role="alert">{describeError(contenido.error)}</p>}
+          <ContenidoProductivoUnidad contenido={contenido.data}/>
 
           {/* Métricas de flujo */}
           <div className="grid grid-cols-3 gap-3 border-b px-5 py-3 sm:grid-cols-6">

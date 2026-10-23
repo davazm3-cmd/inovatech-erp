@@ -1,0 +1,124 @@
+{
+  "commit": "a99dd4b89d43dc5bbc116865cd8fbbf826631926",
+  "artifact_sha256": "d0405678e3f1cb881fb4f88908bd5f6ca3fb305cfec94c50a665eb2d02635e48",
+  "status": "SUCCESS",
+  "duration_seconds": 300,
+  "actors": 20,
+  "pause_ms": 60000,
+  "https": true,
+  "volume": {
+    "orders": 26038,
+    "works": 132075,
+    "units": 126814,
+    "unit_events": 2241715,
+    "movements": 140056
+  },
+  "routes": {
+    "/api/v1/produccion/resumen": {
+      "n": 11,
+      "p95_ms": 3512.5072499999987,
+      "errores": 0,
+      "primera_n": 1,
+      "primera_p95_ms": 3512.5072499999987,
+      "presupuesto_ms": 2000
+    },
+    "/api/v1/produccion/tablero/consultas": {
+      "n": 14,
+      "p95_ms": 5899.8551670000015,
+      "errores": 0,
+      "primera_n": 4,
+      "primera_p95_ms": 5899.8551670000015,
+      "presupuesto_ms": 2000
+    },
+    "/api/v1/produccion/tablero": {
+      "n": 14,
+      "p95_ms": 821.177874999994,
+      "errores": 0,
+      "primera_n": 4,
+      "primera_p95_ms": 248.70874999999796,
+      "presupuesto_ms": 2000
+    },
+    "/api/v1/tablero/ordenes/consultas": {
+      "n": 18,
+      "p95_ms": 3781.067417000002,
+      "errores": 0,
+      "primera_n": 6,
+      "primera_p95_ms": 3781.067417000002,
+      "presupuesto_ms": 600
+    },
+    "/api/v1/tablero/ordenes": {
+      "n": 18,
+      "p95_ms": 1786.1725420000002,
+      "errores": 0,
+      "primera_n": 6,
+      "primera_p95_ms": 1786.1725420000002,
+      "presupuesto_ms": 2000
+    },
+    "/api/v1/inteligencia/salud": {
+      "n": 13,
+      "p95_ms": 6063.811540999999,
+      "errores": 0,
+      "primera_n": 4,
+      "primera_p95_ms": 6063.811540999999,
+      "presupuesto_ms": 2000
+    },
+    "/api/v1/inventario/diferencias": {
+      "n": 21,
+      "p95_ms": 3452.102458000001,
+      "errores": 0,
+      "primera_n": 3,
+      "primera_p95_ms": 3481.243291999999,
+      "presupuesto_ms": 4000
+    },
+    "/api/v1/finanzas/rentabilidad/ordenes": {
+      "n": 8,
+      "p95_ms": 1237.9198749999996,
+      "errores": 0,
+      "primera_n": 1,
+      "primera_p95_ms": 1237.9198749999996,
+      "presupuesto_ms": 1500
+    },
+    "/api/v1/inventario/consumo-up/lista/consultas": {
+      "n": 16,
+      "p95_ms": 6345.464250000001,
+      "errores": 0,
+      "primera_n": 1,
+      "primera_p95_ms": 6345.464250000001,
+      "presupuesto_ms": 1000
+    },
+    "/api/v1/inventario/consumo-up/lista": {
+      "n": 16,
+      "p95_ms": 400.61683399998583,
+      "errores": 0,
+      "primera_n": 1,
+      "primera_p95_ms": 109.73087499999747,
+      "presupuesto_ms": 2000
+    }
+  },
+  "write_cycle": [
+    {
+      "capture": 201,
+      "correction": 200,
+      "cancellation": 200,
+      "visible": true
+    }
+  ],
+  "rss_max_bytes": 701591552,
+  "rss_samples": 21,
+  "db_samples": 61,
+  "measurement_errors": 0,
+  "accepted": false,
+  "failures": [
+    "p95 fuera de SLA: /api/v1/produccion/resumen",
+    "Primera lectura fuera de SLA: /api/v1/produccion/resumen",
+    "p95 fuera de SLA: /api/v1/produccion/tablero/consultas",
+    "Primera lectura fuera de SLA: /api/v1/produccion/tablero/consultas",
+    "p95 fuera de SLA: /api/v1/tablero/ordenes/consultas",
+    "Primera lectura fuera de SLA: /api/v1/tablero/ordenes/consultas",
+    "p95 fuera de SLA: /api/v1/inteligencia/salud",
+    "Primera lectura fuera de SLA: /api/v1/inteligencia/salud",
+    "p95 fuera de SLA: /api/v1/inventario/consumo-up/lista/consultas",
+    "Primera lectura fuera de SLA: /api/v1/inventario/consumo-up/lista/consultas",
+    "RSS API >512 MiB"
+  ]
+}

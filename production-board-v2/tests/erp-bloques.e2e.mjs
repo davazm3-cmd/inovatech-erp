@@ -8,6 +8,8 @@ import {randomUUID} from 'node:crypto';
 import pg from 'pg';
 import {chromium} from 'playwright';
 import {hexAHsl} from '../apps/web/src/lib/marca.js';
+import {demandSnapshot} from '../apps/api/src/inventory.js';
+import {almacenPredeterminado} from '../apps/api/src/almacen.js';
 
 const env = process.env;
 const DB = env.ERP_DB_NAME || '';
@@ -21,6 +23,24 @@ const BASE = `http://127.0.0.1:${env.ERP_WEB_PORT}`;
 const OIDC_PORT = String(env.ERP_OIDC_PORT || 58091);
 const db = new pg.Pool({host: '127.0.0.1', port: Number(env.ERP_DB_PORT || 55441), database: DB, user: 'innovatech_owner', password: 'innovatech_local_owner', max: 2});
 const q = async (sql, params = []) => (await db.query(sql, params)).rows;
+// Decisión 35 (David, 2026-10-21): la alta de la orden ya no emite `orden_enviada` (la demanda nace al aprobar). Estas pruebas parten
+// del estado previo (demanda emitida al capturar): se registra el evento con la misma forma y la demanda congelada que emitía la ruta
+// heredada, como emitirDemandaLegada de apps/api/test-erp/helpers.js.
+async function emitirDemandaLegada(orderId, operationId, actorId) {
+  const [o] = await q('SELECT laboratory_id,customer_id,capture_context_id AS context_id FROM orders WHERE id=$1', [orderId]);
+  const cfg = {labId: o.laboratory_id};
+  const ws = await q(`SELECT w.id,v.catalog_item_id,v.catalog_item_version::text AS catalog_item_version,v.quantity::text AS quantity,v.work_revision::text AS work_revision,
+    (SELECT i.category FROM catalog_items i WHERE i.laboratory_id=w.laboratory_id AND i.id=v.catalog_item_id) AS category
+    FROM works w JOIN work_versions v ON (v.laboratory_id,v.work_id,v.work_revision)=(w.laboratory_id,w.id,w.work_revision)
+    WHERE w.laboratory_id=$1 AND w.order_id=$2 AND w.retired_at IS NULL ORDER BY w.position`, [o.laboratory_id, orderId]);
+  const demand = await demandSnapshot(db, cfg, ws.map(w => ({client_work_key: randomUUID(), work_id: w.id, work_revision: w.work_revision, category: w.category,
+    catalog_item_id: w.catalog_item_id, catalog_item_version: w.catalog_item_version, quantity: w.quantity})));
+  const id = randomUUID();
+  await db.query("INSERT INTO business_events(laboratory_id,id,order_id,actor_id,operation_id,type,revision,schema_version,content) VALUES($1,$2,$3,$4,$5,'orden_enviada',1,'2',$6)",
+    [o.laboratory_id, id, orderId, actorId, operationId, {work_ids: ws.map(w => w.id), demand, warehouse_id: await almacenPredeterminado(db, cfg, {requerido: true}),
+      contract_version: '2', customer_id: o.customer_id, context_id: o.context_id}]);
+  return id;
+}
 const tag = randomUUID().slice(0, 6).toUpperCase();
 let browser;
 before(async () => {browser = await chromium.launch();});
@@ -74,8 +94,8 @@ async function esperar(condicion, mensaje, ms = 30000) {
 // Alta real (contrato 2) con la sesión de Recepción en su contexto del cliente; el despachador de la API reserva la receta.
 async function capturar(page, {customerCode = 'CLN-001', variant = 'Corona de zirconio · EJEMPLO', variants = [variant], patient}) {
   const yo = (await lectura(page, '/session')).body.user_id;
-  const [ctx] = await q(`SELECT oc.id AS context_id,oc.customer_id FROM order_contexts oc JOIN customer_profiles cp ON (cp.laboratory_id,cp.customer_id)=(oc.laboratory_id,oc.customer_id)
-    WHERE oc.user_id=$1 AND oc.kind='lab_staff' AND cp.code=$2`, [yo, customerCode]);
+  const [ctx] = await q(`SELECT oc.id AS context_id,cp.customer_id FROM order_contexts oc JOIN customer_profiles cp ON cp.laboratory_id=oc.laboratory_id
+    WHERE oc.user_id=$1 AND oc.kind='lab_staff' AND oc.capture_duty='reception' AND cp.code=$2`, [yo, customerCode]);
   const [dentista] = await q('SELECT dentist_id FROM customer_dentists WHERE customer_id=$1 AND active ORDER BY dentist_id LIMIT 1', [ctx.customer_id]);
   const works = [];
   for (const v of variants) {
@@ -88,6 +108,7 @@ async function capturar(page, {customerCode = 'CLN-001', variant = 'Corona de zi
     header: {patient_reference: patient, requesting_dentist_id: dentista.dentist_id}, works}, {headers: {'X-Order-Context': ctx.context_id}});
   assert.equal(r.status, 201, JSON.stringify(r.body));
   const [oa] = await q('SELECT folio FROM order_admin WHERE order_id=$1', [r.body.order_id]);
+  await emitirDemandaLegada(r.body.order_id, r.body.operation_id, yo);
   await esperar(async () => (await q('SELECT count(*)::int AS n FROM business_events WHERE order_id=$1 AND published_at IS NULL', [r.body.order_id]))[0].n === 0,
     'el despachador procesa la demanda de la orden');
   return {id: r.body.order_id, folio: oa.folio, ctx};
@@ -168,7 +189,7 @@ test('B · corregir y reenviar: Recepción corrige desde el tablero la orden dev
   await coord.context.close();
 });
 
-test('C · cambiar fechas: Coordinación cambia la fecha solicitada y la de recepción con cobertura por trabajo y motivo; el técnico no ve la acción y la API lo rechaza', async () => {
+test('C · cambiar fechas: Coordinación cambia la fecha deseada y la de recepción con cobertura por trabajo y motivo; el técnico no ve la acción y la API lo rechaza', async () => {
   const [orden] = await q(`SELECT oa.order_id AS id,oa.folio FROM order_admin oa WHERE oa.review_status='en_revision' AND oa.delivered_at IS NULL
     ORDER BY (SELECT count(*) FROM works w WHERE w.order_id=oa.order_id) DESC,oa.folio_number LIMIT 1`);
   assert.ok(orden, 'una orden en revisión');
@@ -195,8 +216,8 @@ test('C · cambiar fechas: Coordinación cambia la fecha solicitada y la de rece
   await abrirOrden(coord.page, orden.folio);
   await coord.page.getByRole('button', {name: 'Cambiar fechas'}).click();
   const dlg = coord.page.getByRole('dialog').filter({hasText: `Cambiar fechas de ${orden.folio}`});
-  await dlg.getByLabel('Fecha solicitada por el cliente').fill('2099-04-15');
-  await dlg.getByLabel('Fecha de recepción declarada (hora local)').fill('2026-10-02T10:15');
+  await dlg.getByLabel('Fecha deseada', {exact: true}).fill('2099-04-15');
+  await dlg.getByLabel('Fecha de recepción (hora local)').fill('2026-10-02T10:15');
   const guardar = dlg.getByRole('button', {name: 'Guardar fechas'});
   await dlg.getByLabel('Motivo', {exact: true}).fill(`El cliente aclaró la fecha que pidió (e2e ${tag})`);
   await dlg.getByLabel('Justificación del impacto').fill('Las fechas no cambian el diseño, el material ni la ruta');
@@ -211,7 +232,7 @@ test('C · cambiar fechas: Coordinación cambia la fecha solicitada y la de rece
   const [cambio] = await q(`SELECT c.classification,c.reason,(SELECT count(*)::int FROM order_header_change_works x WHERE x.change_id=c.id AND NOT x.affected) AS cubiertos
     FROM order_header_changes c WHERE c.order_id=$1`, [orden.id]);
   assert.deepEqual(cambio, {classification: 'administrativa', reason: `El cliente aclaró la fecha que pidió (e2e ${tag})`, cubiertos: works.length});
-  // Visible: la hoja muestra la fecha solicitada nueva y la actividad registra el cambio.
+  // Visible: la hoja muestra la fecha deseada nueva y la actividad registra el cambio.
   await coord.page.getByRole('dialog').filter({hasText: orden.folio}).getByText('2099-04-15').waitFor();
   const act = await lectura(coord.page, `/tablero/ordenes/${orden.id}/actividad`);
   assert.ok(act.body.items.some(e => e.type === 'cabecera_actualizada' && e.detail.includes(tag)));
@@ -283,7 +304,7 @@ test('E · retirar precio: Administración lo retira con motivo desde Configurac
   await adm.context.close();
 });
 
-test('F · saldo vencido bajo demanda: Finanzas evalúa y avisa desde Cuentas por cobrar; el aviso llega a su panel sin importes; Dirección no puede evaluar', async () => {
+test('F · saldo vencido bajo demanda: Finanzas evalúa y avisa desde Cuentas por cobrar; el aviso llega a su panel sin importes; quien solo lee Finanzas no puede evaluar', async () => {
   const hoy = (await q("SELECT (clock_timestamp() AT TIME ZONE 'America/Mexico_City')::date::text AS d"))[0].d;
   const vencidos = await q(`SELECT DISTINCT ch.customer_id FROM charges ch WHERE ch.due_date<$1::date
     AND ch.amount>coalesce((SELECT sum(a.amount) FROM payment_applications a WHERE a.charge_id=ch.id),0)+coalesce((SELECT sum(x.amount) FROM charge_credits x WHERE x.charge_id=ch.id),0)`, [hoy]);
@@ -292,8 +313,14 @@ test('F · saldo vencido bajo demanda: Finanzas evalúa y avisa desde Cuentas po
   const nuevos = vencidos.filter(v => !yaHoy.has(v.customer_id));
   const cuantos = async () => (await q("SELECT count(*)::int AS n FROM notifications WHERE kind='finanzas.vencido'"))[0].n;
 
-  // Denegado: Dirección ve Cuentas por cobrar pero no gestiona la cobranza: sin botón y 403 sin registrar la operación.
-  const dir = await login('direccion');
+  // Denegado: quien lee Cuentas por cobrar pero no gestiona la cobranza: sin botón y 403 sin registrar la operación. Desde la respuesta 42
+  // (2026-10-22) Dirección trae también finanzas.cobranza: se usa Técnico con un rol sintético que solo lee Finanzas.
+  const [lab] = await q('SELECT laboratory_id AS id FROM roles LIMIT 1');
+  const rolLectura = randomUUID();
+  await q('INSERT INTO roles(laboratory_id,id,label) VALUES($1,$2,$3)', [lab.id, rolLectura, `Finanzas lectura ${rolLectura.slice(0, 6)} · SINTÉTICO`]);
+  await q("INSERT INTO role_permissions(id,laboratory_id,role_id,permission,scope,dentist_id) VALUES($1,$2,$3,'finanzas.leer','laboratorio',NULL)", [randomUUID(), lab.id, rolLectura]);
+  await q('INSERT INTO user_roles(laboratory_id,user_id,role_id) VALUES($1,$2,$3)', [lab.id, 'a0000000-0000-4000-8000-000000000003', rolLectura]);
+  const dir = await login('tecnico');
   await dir.page.getByRole('button', {name: 'Finanzas'}).first().click();
   await dir.page.getByRole('tab', {name: /Cuentas por cobrar/}).first().click();
   await dir.page.getByLabel('Buscar en cuentas por cobrar').waitFor();
@@ -403,6 +430,14 @@ test('G · Producción: «Mostrar entregadas» las deja en el tablero solo para 
     await adm.page.getByRole('button', {name: 'Producción'}).first().click();
     await adm.page.waitForSelector('section[aria-label^="Estación"]');
   };
+  // El tablero pagina (25 por página, 2026-10-10): se busca la UP por su código para no depender de la página.
+  const buscarUP = async () => {
+    // La lista pide un corte (POST …/consultas con los filtros) y luego su página (GET con consulta_id).
+    const corte = adm.page.waitForResponse(r => new URL(r.url()).pathname === '/api/v1/produccion/tablero/consultas' && r.request().postDataJSON()?.q === ent.code);
+    await adm.page.getByPlaceholder('Buscar orden, paciente o dentista…').first().fill(ent.code);
+    const {consulta_id} = await (await corte).json();
+    await adm.page.waitForResponse(r => {const u = new URL(r.url()); return u.pathname === '/api/v1/produccion/tablero' && u.searchParams.get('consulta_id') === consulta_id;});
+  };
   const cabeceraHoy = async (primero, hoy) => {
     await adm.page.getByRole('button', {name: 'Capacidad', exact: true}).click();
     await adm.page.getByTestId('heatmap-dia-0').waitFor();
@@ -411,6 +446,7 @@ test('G · Producción: «Mostrar entregadas» las deja en el tablero solo para 
   };
   try {
     await aProduccion();
+    await buscarUP();
     assert.equal(await tarjeta().count(), 0, 'apagado: la UP entregada no está en el tablero');
     await cabeceraHoy('Lun', (dow + 6) % 7);
     await irAConfiguracion(adm.page, 'Estaciones y rutas');
@@ -421,6 +457,11 @@ test('G · Producción: «Mostrar entregadas» las deja en el tablero solo para 
     await guardarConfiguracion(adm.page, `Semana desde el domingo (e2e ${tag})`);
     await recargar(adm.page);
     await aProduccion();
+    // El resumen es una foto con atraso acotado (60 s, 05a2d22): «Actualizar» lo relee exacto con los ajustes recién guardados.
+    const exacto = adm.page.waitForResponse(r => {const u = new URL(r.url()); return u.pathname === '/api/v1/produccion/resumen' && u.searchParams.get('actualizar') === '1';});
+    await adm.page.getByTitle('Volver a leer del servidor').click();
+    await exacto;
+    await buscarUP();
     await tarjeta().waitFor();
     assert.equal(await tarjeta().locator('button:disabled').filter({hasText: 'Entregada'}).count(), 1, 'acción «Entregada» deshabilitada: solo consulta');
     assert.equal(await tarjeta().locator('button:enabled').filter({hasText: /Completar estación|Inspeccionar|Entregar$/}).count(), 0);
@@ -471,8 +512,8 @@ test('G · «Aceptar doctores sin clínica» apagado: el alta exige una clínica
     const nombre = `Dra. Sin clínica ${tag} · SINTÉTICA`;
     const no = await comando(rec.page, '/dentistas/doctores', {nombre, codigo: `DSC-${tag}`, especialidad: null, segmento: null, telefono: null, email: null, canal: null,
       clinicas: [], cuenta_independiente: null});
-    assert.equal(no.status, 409, JSON.stringify(no.body));
-    assert.equal(no.body.code, 'DOCTOR_SIN_CLINICA');
+    assert.equal(no.status, 422, JSON.stringify(no.body));
+    assert.equal(no.body.code, 'OPCION_NO_DISPONIBLE');
     assert.equal((await q('SELECT count(*)::int AS n FROM dentists WHERE display_name=$1', [nombre]))[0].n, 0);
     await rec.page.getByRole('navigation', {name: 'Módulos principales'}).getByRole('button', {name: /Dentistas/}).click();
     await rec.page.getByRole('tablist').first().getByRole('tab', {name: /^Doctores/}).click();
@@ -482,7 +523,7 @@ test('G · «Aceptar doctores sin clínica» apagado: el alta exige una clínica
     await dlg.getByTestId('doctor-exige-clinica').waitFor();
     const registrar = dlg.getByRole('button', {name: 'Registrar doctor'});
     // El estado del botón se lee después de que la pantalla lo calcula: con la máquina cargada, la lectura inmediata llegaba
-    // antes del render (falla intermitente en la corrida de tres carriles del 2026-10-07; el servidor ya había respondido 409).
+    // antes del render (falla intermitente en la corrida de tres carriles del 2026-10-07; el servidor ya había respondido 422).
     await rec.page.waitForFunction(b => b.disabled, await registrar.elementHandle(), {timeout: 5000}).catch(() => {});
     assert.equal(await registrar.isDisabled(), true, 'sin clínica no se registra');
     await dlg.locator('label').filter({has: rec.page.locator('input[type="checkbox"]')}).first().click();
@@ -502,12 +543,23 @@ test('G · «Aceptar doctores sin clínica» apagado: el alta exige una clínica
 
 test('G · sin plazos ni restricciones configurados, Producción no supone valores (DEF-05): «configuración pendiente» y «—»', async () => {
   const coord = await login('coordinador');
-  // Se simula un laboratorio sin esos dos ámbitos quitándolos de la respuesta real de la estructura (la base no cambia).
-  await coord.page.route('**/api/v1/produccion/estructura', async (route) => {
+  // Se simula un laboratorio sin esos dos ámbitos quitándolos del resumen que lee el tablero (la base no cambia).
+  await coord.page.route('**/api/v1/produccion/resumen', async (route) => {
     const r = await route.fetch();
     const body = await r.json();
-    body.settings['produccion.plazos'] = null;
-    body.settings['produccion.restricciones'] = null;
+    body.estructura.settings['produccion.plazos'] = null;
+    body.estructura.settings['produccion.restricciones'] = null;
+    body.parametros.plazos = null;
+    body.parametros.restricciones = null;
+    for (const station of body.model.stations) station.constraintScore = null;
+    body.model.sla.prediccion = {...body.model.sla.prediccion, predichas: null, total: null, probabilidad: null, umbral: null};
+    await route.fulfill({response: r, json: body});
+  });
+  await coord.page.route('**/api/v1/produccion/tablero*', async (route) => {
+    const r = await route.fetch();
+    const body = await r.json();
+    for (const station of body.model.stations) station.constraintScore = null;
+    body.model.sla.prediccion = {...body.model.sla.prediccion, predichas: null, total: null, probabilidad: null, umbral: null};
     await route.fulfill({response: r, json: body});
   });
   await recargar(coord.page);
@@ -521,7 +573,8 @@ test('G · sin plazos ni restricciones configurados, Producción no supone valor
   await coord.page.getByRole('button', {name: /^Riesgo de Entrega\s*\d*$/}).first().click();
   await coord.page.getByText('umbral de incumplimiento sin configurar').first().waitFor();
   // Con la configuración real vuelven los valores calculados.
-  await coord.page.unroute('**/api/v1/produccion/estructura');
+  await coord.page.unroute('**/api/v1/produccion/resumen');
+  await coord.page.unroute('**/api/v1/produccion/tablero*');
   await recargar(coord.page);
   await coord.page.getByRole('button', {name: 'Producción'}).first().click();
   await coord.page.waitForSelector('section[aria-label^="Estación"]');

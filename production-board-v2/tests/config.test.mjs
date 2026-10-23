@@ -9,9 +9,8 @@ const original = {...process.env};
 afterEach(() => {for (const k of Object.keys(process.env)) if (!(k in original)) delete process.env[k]; Object.assign(process.env, original);});
 const limpio = vars => {
   for (const k of ['APP_ENV', 'APP_MODE', 'APP_PROFILE', 'APP_H021_DATABASE', 'APP_ORIGIN', 'OIDC_ISSUER', 'OIDC_CLIENT_ID', 'OIDC_CLIENT_SECRET', 'DB_HOST',
-    'DB_PORT', 'DB_NAME', 'DB_PASSWORD', 'DB_OWNER_PASSWORD', 'DB_SSL', 'API_HOST', 'API_PORT', 'LAB_TIMEZONE', 'ERP_DB_NAME', 'ERP_WEB_PORT',
-    'ERP_API_PORT', 'ERP_DB_PORT', 'ERP_OIDC_PORT', 'OIDC_SEGUNDO_FACTOR', 'OIDC_AMR_SEGUNDO_FACTOR', 'OIDC_ACR_SEGUNDO_FACTOR',
-    'OIDC_TIMEOUT_SEGUNDOS']) delete process.env[k];
+    'DB_PORT', 'DB_NAME', 'DB_PASSWORD', 'DB_OWNER_PASSWORD', 'DB_SSL', 'DB_SSL_CA', 'API_HOST', 'API_PORT', 'LAB_TIMEZONE', 'ERP_DB_NAME', 'ERP_WEB_PORT',
+    'ERP_API_PORT', 'ERP_DB_PORT', 'ERP_OIDC_PORT', 'OIDC_TIMEOUT_SEGUNDOS']) delete process.env[k];
   Object.assign(process.env, vars);
 };
 const PROD = {APP_ENV: 'produccion', APP_ORIGIN: 'https://portal.ejemplo.test', OIDC_ISSUER: 'https://id.ejemplo.test/realms/lab',
@@ -65,6 +64,14 @@ test('producción: origen y emisor OIDC solo por https; el origen no lleva ruta'
   assert.throws(cargarConfig, /sin ruta/);
 });
 
+test('producción: una CA propia conserva la verificación TLS hacia PostgreSQL', () => {
+  const ca = '-----BEGIN CERTIFICATE-----\ncertificado-de-prueba\n-----END CERTIFICATE-----';
+  limpio({...PROD, DB_SSL_CA: ca});
+  assert.deepEqual(cargarConfig().db.ssl, {rejectUnauthorized: true, ca});
+  limpio({...PROD, DB_SSL: 'disable', DB_SSL_CA: ca});
+  assert.throws(cargarConfig, /DB_SSL_CA exige DB_SSL=require/);
+});
+
 test('el laboratorio sale de la base y su entorno debe coincidir con APP_ENV', async () => {
   const db = rows => ({query: async () => ({rows})});
   limpio(PROD);
@@ -78,19 +85,14 @@ test('el laboratorio sale de la base y su entorno debe coincidir con APP_ENV', a
   assert.equal((await resolverLaboratorio(db([{id: 'INSTALADO', environment: 'desarrollo'}]), cargarConfig())).labId, 'INSTALADO');
 });
 
-test('segundo factor (AUD-18): siempre en producción, apagado en desarrollo salvo «exigir»; tiempo de espera OIDC acotado', () => {
+test('tiempo de espera OIDC acotado; el segundo factor ya no se configura (punto 1 de CAPTURA-DECISIONES-CIERRE)', () => {
   limpio({APP_ENV: 'desarrollo'});
-  assert.deepEqual(cargarConfig().segundoFactor, {exigir: false});
   assert.equal(cargarConfig().oidcTimeoutSegundos, 5);
-  limpio({APP_ENV: 'desarrollo', OIDC_SEGUNDO_FACTOR: 'exigir', OIDC_AMR_SEGUNDO_FACTOR: 'otp, hwk', OIDC_TIMEOUT_SEGUNDOS: '12'});
-  assert.deepEqual(cargarConfig().segundoFactor, {exigir: true, amr: ['otp', 'hwk']});
+  assert.equal('segundoFactor' in cargarConfig(), false);
+  limpio({APP_ENV: 'desarrollo', OIDC_TIMEOUT_SEGUNDOS: '12'});
   assert.equal(cargarConfig().oidcTimeoutSegundos, 12);
-  limpio({APP_ENV: 'desarrollo', OIDC_SEGUNDO_FACTOR: 'a-veces'});
-  assert.throws(cargarConfig, /OIDC_SEGUNDO_FACTOR inválido/);
   limpio({APP_ENV: 'desarrollo', OIDC_TIMEOUT_SEGUNDOS: '0'});
   assert.throws(cargarConfig, /OIDC_TIMEOUT_SEGUNDOS inválido/);
   limpio({...PROD});
-  assert.equal(cargarConfig().segundoFactor.exigir, true);
-  limpio({...PROD, OIDC_SEGUNDO_FACTOR: 'no'});
-  assert.throws(cargarConfig, /no se admite en producción/);
+  assert.equal('segundoFactor' in cargarConfig(), false);
 });

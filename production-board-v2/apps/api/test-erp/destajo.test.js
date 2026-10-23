@@ -17,7 +17,7 @@ const P = {};
 before(async () => {
   app = await nuevaApp();
   http = cliente(app);
-  for (const u of ['admin', 'coordinador', 'tecnico', 'calidad', 'finanzas', 'recepcion', 'direccion']) S[u] = await sesion(u);
+  for (const u of ['admin', 'coordinador', 'tecnico', 'calidad', 'finanzas', 'recepcion', 'lectura']) S[u] = await sesion(u);
   for (const code of ['EMP-01', 'EMP-02', 'EMP-03', 'EMP-05', 'EMP-06', 'EMP-07']) P[code] = await staff(code);
   // DEC-5: de fábrica solo Recepción ve pagos. Estas pruebas de nómina usan Finanzas como si el administrador del laboratorio le
   // hubiera dado «Pagos y costos»; los valores de fábrica se prueban abajo y en pagos-costos.test.js.
@@ -141,9 +141,9 @@ test('permisos de lectura por rol con los valores de fábrica de DEC-5 (el servi
     assert.equal(b.montos_visibles, false, who);
     assert.ok(b.items.length > 0 && b.items.every(x => x.destajo.estimado === null) && b.resumen.estimado_total === null, `${who} no ve montos`);
   }
-  for (const who of ['tecnico', 'calidad', 'finanzas', 'direccion']) assert.equal((await http.get(S[who], '/api/v1/destajo/unidades')).status, 403, who);
+  for (const who of ['tecnico', 'calidad', 'finanzas', 'lectura']) assert.equal((await http.get(S[who], '/api/v1/destajo/unidades')).status, 403, who);
   assert.equal((await http.get(S.recepcion, '/api/v1/nomina/periodos')).status, 200);
-  for (const who of ['admin', 'finanzas', 'direccion', 'coordinador', 'tecnico', 'calidad']) {
+  for (const who of ['admin', 'finanzas', 'lectura', 'coordinador', 'tecnico', 'calidad']) {
     assert.equal((await http.get(S[who], '/api/v1/nomina/periodos')).status, 403, who);
     assert.equal((await http.get(S[who], '/api/v1/nomina/pagos')).status, 403, who);
   }
@@ -152,7 +152,7 @@ test('permisos de lectura por rol con los valores de fábrica de DEC-5 (el servi
   assert.equal((await http.get(S.coordinador, '/api/v1/destajo/unidades?filtro=otro')).status, 400);
   assert.equal((await http.get(S.coordinador, '/api/v1/destajo/unidades/00000000-0000-4000-8000-000000000000')).status, 404);
   // Dirección (sin «Pagos y costos») no crea periodos de nómina.
-  const r = await http.post(S.direccion, '/api/v1/nomina/periodos', {desde: '2099-01-01', hasta: '2099-01-15', etiqueta: 'x'});
+  const r = await http.post(S.lectura, '/api/v1/nomina/periodos', {desde: '2099-01-01', hasta: '2099-01-15', etiqueta: 'x'});
   assert.equal(r.status, 403);
   await pagosYCostos(http, S.admin, CON_PAGOS);
 });
@@ -257,7 +257,7 @@ test('registro posterior de una visita sin participación: validaciones, idempot
   assert.equal(visita.participacion, null);
   assert.equal(d.unidad.visitas_sin_registro, 1);
   const url = '/api/v1/destajo/participaciones';
-  for (const who of ['tecnico', 'finanzas', 'direccion', 'recepcion']) assert.equal((await http.post(S[who], url, {visita_id: visita.visita_id, ...contenido()})).status, 403, who);
+  for (const who of ['tecnico', 'finanzas', 'lectura', 'recepcion']) assert.equal((await http.post(S[who], url, {visita_id: visita.visita_id, ...contenido()})).status, 403, who);
   // Visita inexistente, evento que no es salida, persona inactiva, porcentajes y duplicados.
   assert.equal((await http.post(S.coordinador, url, {visita_id: '00000000-0000-4000-8000-000000000000', ...contenido()})).status, 404);
   const entrada = (await owner.query("SELECT id FROM production_unit_events WHERE laboratory_id=$1 AND unit_id=$2 AND type='entrada' LIMIT 1", [config.labId, u.unitId])).rows[0].id;
@@ -397,7 +397,7 @@ test('nómina: cálculo trazable, incidencias, frescura, aprobación inmutable, 
   const mia = (await detalleUnidad(u)).visitas[0].participacion;
   let p = await periodoAbierto();
   const url = `/api/v1/nomina/periodos/${p.id}`;
-  for (const who of ['coordinador', 'tecnico', 'direccion']) assert.equal((await http.post(S[who], `${url}/calculo`, {expected_revision: p.revision})).status, 403, who);
+  for (const who of ['coordinador', 'tecnico', 'lectura']) assert.equal((await http.post(S[who], `${url}/calculo`, {expected_revision: p.revision})).status, 403, who);
   let r = await http.post(S.finanzas, `${url}/calculo`, {expected_revision: p.revision});
   assert.equal(r.status, 200, JSON.stringify(r.body));
   let det = await leerPeriodo(p.id);

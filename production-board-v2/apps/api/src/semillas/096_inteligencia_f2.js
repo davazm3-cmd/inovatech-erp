@@ -5,7 +5,7 @@ import {ambito} from '../ajustes/index.js';
 // (Equipos e Inventarios). Se guardan como una NUEVA versión de `inteligencia.alertas` (la 1 la creó 090) para no
 // reescribir el historial. BI no siembra datos de otros módulos: Destajo, Inventarios, Logística y Equipos ya traen los
 // suyos en sus semillas, y BI solo los lee.
-const MOTIVO = 'Reglas de alerta de la fase 2 (Equipos e Inventarios) con valores de EJEMPLO SINTÉTICOS; confirmar con el laboratorio';
+const MOTIVO = 'Reglas de alerta de la fase 2 (Equipos, Inventarios y Órdenes) con valores de EJEMPLO SINTÉTICOS; confirmar con el laboratorio';
 
 // Nueva versión de un ámbito a partir de la vigente (mismo registro que hace /api/v1/configuracion/ajustes/:scope).
 async function nuevaVersion(c, config, scope, cambio, reason) {
@@ -26,5 +26,8 @@ export async function sembrar(c, config) {
     equipos_falla: {activa: true, severidad: 'critica'},
     mantenimiento_vencido: {activa: true, severidad: 'advertencia'},
     skus_reorden: {activa: true, severidad: 'advertencia'},
+    material_por_faltar: {activa: true, severidad: 'advertencia'},
+    ordenes_por_vencer: {activa: true, severidad: 'advertencia', dias: 2},
+    ordenes_revision_vieja: {activa: true, severidad: 'advertencia'},
   }}), MOTIVO);
 }

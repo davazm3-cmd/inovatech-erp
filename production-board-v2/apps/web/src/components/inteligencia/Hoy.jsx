@@ -16,6 +16,9 @@ import {
   VistaConsulta, AvisoSinDatos, LoadingState, ErrorState, RestrictedState,
 } from './shared.jsx';
 import { describeError } from '@/lib/api';
+import { etiquetaDiasAtraso } from '@/components/ordenes/plazos';
+
+const etiquetaColumna = (c, data) => (data?.atraso_habiles && c.etiquetaHabiles ? c.etiquetaHabiles : c.etiqueta);
 
 const TIPO_CLIENTE = { clinic: 'Clínica', independent_dentist: 'Dentista independiente' };
 const ESTADO_CLIENTE = { activo: 'Activo', prospecto: 'Prospecto', suspendido: 'Suspendido', inactivo: 'Inactivo' };
@@ -72,9 +75,35 @@ const HOJAS = {
       { id: 'cliente', etiqueta: 'Cliente', render: (r) => r.cliente || '—' },
       { id: 'prioridad', etiqueta: 'Prioridad', render: (r) => r.prioridad },
       { id: 'compromiso', etiqueta: 'Compromiso', render: (r) => fechaCorta(r.compromiso) },
-      { id: 'dias_atraso', etiqueta: 'Días de atraso', num: true, render: (r) => r.dias_atraso },
+      { id: 'dias_atraso', etiqueta: etiquetaDiasAtraso(false), etiquetaHabiles: etiquetaDiasAtraso(true), num: true, render: (r) => r.dias_atraso },
       { id: 'up_pendientes', etiqueta: 'UP pendientes', num: true, render: (r) => r.up_pendientes },
       { id: 'estaciones', etiqueta: 'Estaciones', render: (r) => r.estaciones || '—' },
+    ],
+  },
+  ordenes_por_vencer: {
+    titulo: 'Órdenes por vencer',
+    descripcion: 'Órdenes aprobadas sin entregar cuya fecha compromiso es hoy o cae dentro de los días configurados en Inteligencia. Se gestionan en Órdenes y Producción.',
+    modulo: 'ordenes', moduloLabel: 'Órdenes',
+    columnas: [
+      { id: 'folio', etiqueta: 'Orden', render: (r) => <span className="font-mono text-[11px]">{r.folio}</span> },
+      { id: 'cliente', etiqueta: 'Cliente', render: (r) => r.cliente || '—' },
+      { id: 'prioridad', etiqueta: 'Prioridad', render: (r) => r.prioridad },
+      { id: 'compromiso', etiqueta: 'Compromiso', render: (r) => fechaCorta(r.compromiso) },
+      { id: 'dias_restantes', etiqueta: 'Días restantes', num: true, render: (r) => r.dias_restantes },
+      { id: 'up_pendientes', etiqueta: 'UP pendientes', num: true, render: (r) => r.up_pendientes },
+      { id: 'estaciones', etiqueta: 'Estaciones', render: (r) => r.estaciones || '—' },
+    ],
+  },
+  ordenes_revision_vieja: {
+    titulo: 'Pedidos en revisión sin aceptar',
+    descripcion: 'Pedidos enviados que siguen en revisión con más días que el umbral de Órdenes (Configuración → Captura de órdenes). Se aceptan o rechazan en Órdenes.',
+    modulo: 'ordenes', moduloLabel: 'Órdenes',
+    columnas: [
+      { id: 'folio', etiqueta: 'Orden', render: (r) => <span className="font-mono text-[11px]">{r.folio}</span> },
+      { id: 'cliente', etiqueta: 'Cliente', render: (r) => r.cliente || '—' },
+      { id: 'prioridad', etiqueta: 'Prioridad', render: (r) => r.prioridad },
+      { id: 'enviada', etiqueta: 'Enviada', render: (r) => instante(r.enviada) },
+      { id: 'dias_en_revision', etiqueta: 'Días en revisión', num: true, render: (r) => r.dias_en_revision },
     ],
   },
   materiales_faltantes: {
@@ -123,6 +152,18 @@ const HOJAS = {
       { id: 'minimo', etiqueta: 'Mínimo', num: true, render: (r) => num(r.minimo) },
       { id: 'pedido', etiqueta: 'En pedido', num: true, render: (r) => num(r.pedido) },
       { id: 'sugerido', etiqueta: 'Sugerido', num: true, render: (r) => num(r.sugerido) },
+    ],
+  },
+  material_por_faltar: {
+    titulo: 'Material por faltar para órdenes sin aprobar',
+    descripcion: 'Artículos cuya necesidad (demanda de las órdenes enviadas y aún sin aprobar más los faltantes) supera lo disponible (libre más lo pendiente de las órdenes de compra abiertas), según Inventarios.',
+    modulo: 'inventarios', moduloKey: 'reorden', moduloLabel: 'Inventarios',
+    columnas: [
+      { id: 'material', etiqueta: 'Material', render: (r) => <><p className="font-medium">{r.material}</p><p className="font-mono text-[10px] text-muted-foreground">{r.sku} · {r.almacen}</p></> },
+      { id: 'necesidad', etiqueta: 'Necesidad', num: true, render: (r) => `${num(r.necesidad)} ${r.unidad}` },
+      { id: 'disponible', etiqueta: 'Disponible', num: true, render: (r) => num(r.disponible) },
+      { id: 'falta', etiqueta: 'Falta', num: true, render: (r) => <span className="font-medium text-red-700">{num(r.falta)}</span> },
+      { id: 'folios', etiqueta: 'Órdenes', render: (r) => <span className="text-[11px] text-muted-foreground">{r.folios.join(', ')}</span> },
     ],
   },
 };
@@ -182,7 +223,7 @@ const AlertaSheet = ({ alerta, open, onOpenChange, onNavigateModule }) => {
                   <div className="grid grid-cols-2 gap-3 rounded-xl border bg-muted/30 p-3 text-[12px]">
                     {hoja.columnas.map((c) => (
                       <div key={c.id}>
-                        <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">{c.etiqueta}</p>
+                        <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">{etiquetaColumna(c, data)}</p>
                         <div className="mt-0.5 font-medium">{c.render(detalle)}</div>
                       </div>
                     ))}
@@ -212,7 +253,7 @@ const AlertaSheet = ({ alerta, open, onOpenChange, onNavigateModule }) => {
                     <table className="w-full min-w-[560px] border-collapse text-left" data-alerta={alerta.tipo}>
                       <thead className="sticky top-0 z-10 bg-card">
                         <tr className="border-b text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
-                          {hoja.columnas.map((c) => <th key={c.id} className={cn('px-3 py-2.5 font-semibold', c.num && 'text-right')}>{c.etiqueta}</th>)}
+                          {hoja.columnas.map((c) => <th key={c.id} className={cn('px-3 py-2.5 font-semibold', c.num && 'text-right')}>{etiquetaColumna(c, data)}</th>)}
                         </tr>
                       </thead>
                       <tbody className="divide-y">
@@ -248,7 +289,7 @@ const Hoy = ({ onDrilldown, onNavigateModule }) => {
           </Section>
 
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-            <Section title="Alertas ejecutivas" description="Reglas configuradas en Inteligencia · requieren atención del dueño" className="lg:col-span-2">
+            <Section title="Necesita atención" description="Lo que requiere acción hoy: órdenes vencidas o por vencer, pedidos sin aceptar, material, cartera y equipos · reglas de Inteligencia" className="lg:col-span-2">
               {!data.alertas.configurada ? (
                 <AvisoSinDatos>Las reglas de alerta no están configuradas (Configuración → Inteligencia de negocios). No se muestran alertas supuestas.</AvisoSinDatos>
               ) : (

@@ -5,6 +5,7 @@
 //    nunca se consume DATABASE_URL. La tabla de variables está en .env.example y en docs/ERP-LOCAL-MAC.md.
 // Laboratorio de la semilla de desarrollo (y de las pruebas que la usan). La configuración no trae laboratorio: la API lo
 // lee de laboratory_context (src/laboratorio.js), en desarrollo y en producción.
+import {configAlmacenamientoArchivos} from './dominio/almacenamiento-archivos.js';
 export const LAB_ID = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 // Almacén principal de la semilla de desarrollo (inventario de ejemplo). En una instalación real el predeterminado es el
 // que la base marca is_default (src/almacen.js).
@@ -40,17 +41,6 @@ function httpsUrl(name) {
   return url;
 }
 
-// Segundo factor (AUD-18, SEG-07): en producción siempre (la API lo impone y no se apaga); en desarrollo, apagado salvo
-// OIDC_SEGUNDO_FACTOR=exigir. OIDC_AMR_SEGUNDO_FACTOR y OIDC_ACR_SEGUNDO_FACTOR: listas, separadas por comas, de los amr o
-// acr del token que lo acreditan (sin ellas, los amr de security.js).
-const lista = name => env(name)?.split(',').map(v => v.trim()).filter(Boolean);
-function segundoFactor(entorno) {
-  const v = env('OIDC_SEGUNDO_FACTOR');
-  if (v !== undefined && !['exigir', 'no'].includes(v)) throw new Error('OIDC_SEGUNDO_FACTOR inválido: exigir o no');
-  if (entorno === 'produccion' && v === 'no') throw new Error('OIDC_SEGUNDO_FACTOR=no no se admite en producción (AUD-18).');
-  const amr = lista('OIDC_AMR_SEGUNDO_FACTOR'), acr = lista('OIDC_ACR_SEGUNDO_FACTOR');
-  return Object.freeze({exigir: entorno === 'produccion' || v === 'exigir', ...(amr ? {amr} : {}), ...(acr ? {acr} : {})});
-}
 // Tiempo de espera de cada petición al proveedor OIDC (H-17), de 1 a 60 s.
 function segundos(name, fallback) {
   const raw = env(name);
@@ -72,7 +62,7 @@ function desarrollo() {
     issuer: `http://127.0.0.1:${oidcPort}/realms/innovatech-local`,
     clientId: 'innovatech-web', clientSecret: 'synthetic-local-client-secret',
     redirectUri: `${origin}/auth/callback`,
-    segundoFactor: segundoFactor('desarrollo'), oidcTimeoutSegundos: segundos('OIDC_TIMEOUT_SEGUNDOS', 5),
+    oidcTimeoutSegundos: segundos('OIDC_TIMEOUT_SEGUNDOS', 5),
     db: {host: '127.0.0.1', port: dbPort, database, user: 'innovatech_api', password: 'innovatech_local_api', max: Number(process.env.ERP_DB_POOL_MAX || 20),
       connectionTimeoutMillis: 5000, statement_timeout: 10000, options: SIN_JIT},
     owner: {user: 'innovatech_owner', password: 'innovatech_local_owner'},
@@ -85,20 +75,36 @@ function produccion() {
   const issuer = httpsUrl('OIDC_ISSUER');
   const ssl = env('DB_SSL') ?? 'require';
   if (!['require', 'disable'].includes(ssl)) throw new Error('DB_SSL inválido: require o disable');
+  const dbCa = env('DB_SSL_CA');
+  if (dbCa && ssl !== 'require') throw new Error('DB_SSL_CA exige DB_SSL=require');
   return Object.freeze({
     environment: 'produccion', apiHost: env('API_HOST') || '127.0.0.1', apiPort: puerto('API_PORT', ERP_DEFAULTS.api),
     labId: null, laboratoryTimezone: env('LAB_TIMEZONE') || LAB_TIMEZONE, origin: origin.origin,
     issuer: issuer.href.replace(/\/$/, ''),
     clientId: requerida('OIDC_CLIENT_ID'), clientSecret: requerida('OIDC_CLIENT_SECRET'),
     redirectUri: `${origin.origin}/auth/callback`,
-    segundoFactor: segundoFactor('produccion'), oidcTimeoutSegundos: segundos('OIDC_TIMEOUT_SEGUNDOS', 5),
+    oidcTimeoutSegundos: segundos('OIDC_TIMEOUT_SEGUNDOS', 5),
     db: {host: requerida('DB_HOST'), port: Number(env('DB_PORT') || 5432), database: requerida('DB_NAME'),
       user: 'innovatech_api', password: requerida('DB_PASSWORD'), max: Number(env('DB_POOL_MAX') || 20),
-      connectionTimeoutMillis: 5000, statement_timeout: 10000, options: SIN_JIT, ...(ssl === 'require' ? {ssl: {rejectUnauthorized: true}} : {})},
+      connectionTimeoutMillis: 5000, statement_timeout: 10000, options: SIN_JIT,
+      ...(ssl === 'require' ? {ssl: {rejectUnauthorized: true, ...(dbCa ? {ca: dbCa} : {})}} : {})},
     // Credenciales del dueño: solo para los comandos de administración (migrar, instalar, auditar). La API no las usa.
     // Los nombres de los roles son fijos: los GRANT de las migraciones y la identidad de la base los nombran.
     owner: {user: 'innovatech_owner', password: env('DB_OWNER_PASSWORD') ?? null},
   });
+}
+
+// Atraso máximo de los resúmenes compartidos (P7 frescura; decisión de David 2026-10-17, provisional hasta que el
+// laboratorio la confirme, PRO-36): panel principal 60 s, reportes de gestión 900 s. ERP_FRESCURA_PANEL_S y
+// ERP_FRESCURA_REPORTES_S los cambian, de 1 a 3600 s.
+function frescura() {
+  const valor = (name, fallback) => {
+    const raw = env(name);
+    if (raw === undefined) return fallback * 1000;
+    if (!/^[0-9]{1,4}$/.test(raw) || Number(raw) < 1 || Number(raw) > 3600) throw new Error(`${name} inválido: de 1 a 3600 segundos`);
+    return Number(raw) * 1000;
+  };
+  return Object.freeze({panelMs: valor('ERP_FRESCURA_PANEL_S', 60), reportesMs: valor('ERP_FRESCURA_REPORTES_S', 900)});
 }
 
 export function cargarConfig() {
@@ -108,7 +114,7 @@ export function cargarConfig() {
   for (const retirada of ['APP_MODE', 'APP_PROFILE', 'APP_H021_DATABASE']) {
     if (env(retirada)) throw new Error(`${retirada} ya no se usa: la configuración sale de APP_ENV y sus variables.`);
   }
-  return entorno === 'produccion' ? produccion() : desarrollo();
+  return Object.freeze({... (entorno === 'produccion' ? produccion() : desarrollo()),almacenamientoArchivos:configAlmacenamientoArchivos(),frescura:frescura()});
 }
 
 export function ownerDb(config) {

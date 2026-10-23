@@ -8,6 +8,7 @@ import {
   ShieldAlert,
   Ban,
   Package,
+  Printer,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Separator } from '@/components/ui/separator';
@@ -17,6 +18,7 @@ import { TONE_BADGE, TONE_DOT, fmtFecha, fmtFechaHora } from '@/lib/calidad';
 import { formatCurrency } from '@/lib/format';
 import { stationLabel, categoriaDeLinea } from '@/lib/flow';
 import { AccionesOrden } from '@/components/ordenes/AccionesOrden';
+import { imprimirEtiquetasUnidad } from '@/components/produccion/imprimirEtiqueta';
 
 const toneBadge = (tone) => TONE_BADGE[tone] || TONE_BADGE.slate;
 const toneDot = (tone) => TONE_DOT[tone] || TONE_DOT.slate;
@@ -61,6 +63,9 @@ const Pipeline = ({ d }) => {
 };
 
 const Resumen = ({ detalle: d, orden, onGoTab, onChanged, onEntregar }) => {
+  // Etiqueta para el escáner de estación: solo folio y trabajo, sin paciente ni dentista.
+  const datosEtiqueta = (u) => ({ code: u.code, folio: d.folio, trabajo: (d.works || []).find((w) => w.work_id === u.work_id)?.name });
+  const etiquetables = (d.units || []).filter((u) => u.status !== 'entregada' && u.status !== 'cancelada');
   const eg = ESTADOS_GENERALES[d.estado_general];
   const ultimaRevision = d.reviews?.at(-1);
   const nextAction = (() => {
@@ -93,7 +98,7 @@ const Resumen = ({ detalle: d, orden, onGoTab, onChanged, onEntregar }) => {
         <Field label="Dentista" value={d.dentist_name} />
         <Field label="Cliente responsable" value={d.customer_name} />
         <Field label="Ingreso" value={fmtFechaHora(d.submitted_at)} />
-        <Field label="Fecha solicitada" value={d.requested_due_date ? fmtFecha(`${d.requested_due_date}T12:00:00`) : null} />
+        <Field label="Fecha deseada" value={d.requested_due_date ? fmtFecha(`${d.requested_due_date}T12:00:00`) : 'Sin fecha'} />
         <Field label="Fecha compromiso" value={d.committed_due_date ? fmtFecha(`${d.committed_due_date}T12:00:00`) : 'Se confirma al aprobar'} />
         <Field label="Sede" value={d.site_name} />
         <Field label="Materiales" value={{ 'sin-demanda': 'Sin demanda de material', 'por-reservar': 'Se reserva al aprobar',
@@ -131,6 +136,23 @@ const Resumen = ({ detalle: d, orden, onGoTab, onChanged, onEntregar }) => {
         </div>
       )}
 
+      {/* HR-1: lo que dejó la clínica es logístico, no clínico; Logística registra si se regresa o va en el trabajo. */}
+      {d.material_dejado?.length > 0 && (
+        <div className="mt-4 rounded-lg border px-3 py-2 text-xs" data-testid="material-dejado">
+          <p className="flex items-center gap-1.5 font-medium"><Package className="h-3.5 w-3.5" /> Lo que deja la clínica</p>
+          <ul className="mt-1 grid gap-0.5">
+            {d.material_dejado.map((p) => (
+              <li key={p.item_no} className="flex gap-2" data-testid="material-dejado-pieza">
+                <span>{p.other_text ? `${p.label} (${p.other_text})` : p.label}</span>
+                <span className="ml-auto text-muted-foreground" data-testid="material-dejado-destino">
+                  {p.outcome === 'regresa' ? 'Se regresa' : p.outcome === 'va_en_trabajo' ? 'Va en el trabajo' : 'Sin registrar'}{p.corregido ? ' · corregido' : ''}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
       {ultimaRevision && (
         <div className={cn('mt-4 rounded-lg border px-3 py-2 text-xs', ultimaRevision.outcome === 'conforme' ? 'border-emerald-200 bg-emerald-50/50' : 'border-amber-200 bg-amber-50/60')}>
           <p className="font-medium">{ultimaRevision.outcome === 'conforme' ? 'Aprobada' : 'Requiere corrección'} · {ultimaRevision.actor} · {fmtFechaHora(ultimaRevision.at)}</p>
@@ -141,7 +163,14 @@ const Resumen = ({ detalle: d, orden, onGoTab, onChanged, onEntregar }) => {
       {d.units?.length > 0 && (
         <>
           <Separator className="my-4" />
-          <h3 className="text-sm font-semibold">Unidades de Producción · {d.units.length}</h3>
+          <div className="flex items-center gap-2">
+            <h3 className="text-sm font-semibold">Unidades de Producción · {d.units.length}</h3>
+            {etiquetables.length > 1 && (
+              <Button variant="outline" size="sm" className="ml-auto h-7 text-xs" data-testid="etiquetas-ups" onClick={() => imprimirEtiquetasUnidad(etiquetables.map(datosEtiqueta))}>
+                <Printer className="h-3.5 w-3.5" /> Etiquetas ({etiquetables.length})
+              </Button>
+            )}
+          </div>
           <ul className="mt-2 divide-y rounded-lg border">
             {d.units.map((u) => (
               <li key={u.id} className="flex items-center gap-2.5 px-3 py-2 text-xs">
@@ -151,6 +180,11 @@ const Resumen = ({ detalle: d, orden, onGoTab, onChanged, onEntregar }) => {
                 <span className={cn('rounded-full border px-1.5 py-0.5 text-[10px]', u.quality_status === 'aprobada' ? toneBadge('emerald') : u.quality_status === 'rechazada' ? toneBadge('red') : toneBadge('slate'))}>
                   Calidad {u.quality_status}
                 </span>
+                {u.status !== 'entregada' && u.status !== 'cancelada' && (
+                  <Button variant="ghost" size="sm" className="h-6 px-1.5 text-[11px]" aria-label={`Imprimir etiqueta de ${u.code}`} data-testid="etiqueta-up" onClick={() => imprimirEtiquetasUnidad([datosEtiqueta(u)])}>
+                    <Printer className="h-3.5 w-3.5" /> Etiqueta
+                  </Button>
+                )}
               </li>
             ))}
           </ul>
@@ -197,8 +231,8 @@ const Resumen = ({ detalle: d, orden, onGoTab, onChanged, onEntregar }) => {
           <Lock className="mt-0.5 h-3.5 w-3.5 shrink-0" />
           <span>Las notas internas son privadas del laboratorio y no se exponen al dentista.</span>
         </div>
-        <Button variant="outline" size="sm" className="gap-1.5 bg-card" disabled title="Sin mensajería con el dentista en este entorno">
-          <MessageCircle className="h-4 w-4" /> Chat con el dentista (no disponible)
+        <Button variant="outline" size="sm" className="gap-1.5 bg-card" onClick={() => onGoTab?.('chat')}>
+          <MessageCircle className="h-4 w-4" /> Chat con el dentista
         </Button>
       </div>
     </div>

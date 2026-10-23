@@ -45,8 +45,31 @@ before(async () => {
 });
 after(async () => {await browser?.close(); await db.end();});
 
+// Cuenta que solo LEE Finanzas (sin escribir ni «Pagos y costos»): desde la respuesta 42 (2026-10-22) Dirección trae todos los permisos de
+// Administración, también los de escritura de Finanzas; la prueba de solo lectura usa Técnico con un rol sintético de lectura, que se
+// retira al terminar (S2-A VL05 comprueba que Técnico, sin él, no ve Finanzas).
+const TECNICO = 'a0000000-0000-4000-8000-000000000003';
+async function conLecturaFinanzas(fn) {
+  const rolLectura = randomUUID();
+  await q('INSERT INTO roles(laboratory_id,id,label) VALUES($1,$2,$3)', [LAB, rolLectura, `Finanzas lectura ${rolLectura.slice(0, 6)} · SINTÉTICO`]);
+  for (const permiso of ['finanzas.leer', 'ordenes.leer', 'dentistas.leer', 'inventario.leer', 'equipos.leer', 'inteligencia.leer', 'logistica.leer']) {
+    await q("INSERT INTO role_permissions(id,laboratory_id,role_id,permission,scope,dentist_id) VALUES($1,$2,$3,$4,'laboratorio',NULL)", [randomUUID(), LAB, rolLectura, permiso]);
+  }
+  await q('INSERT INTO user_roles(laboratory_id,user_id,role_id) VALUES($1,$2,$3)', [LAB, TECNICO, rolLectura]);
+  try {return await fn();} finally {
+    await q('DELETE FROM user_roles WHERE laboratory_id=$1 AND user_id=$2 AND role_id=$3', [LAB, TECNICO, rolLectura]);
+    await q('DELETE FROM role_permissions WHERE laboratory_id=$1 AND role_id=$2', [LAB, rolLectura]);
+    await q('DELETE FROM roles WHERE laboratory_id=$1 AND id=$2', [LAB, rolLectura]);
+  }
+}
+
 async function login(usuario) {
   const context = await browser.newContext({viewport: {width: 1500, height: 950}, locale: 'es-MX'});
+  // «Imprimir» abre una ventana y llama a su print(); en Firefox el diálogo detiene la página (como en etiqueta-unidad).
+  await context.addInitScript(() => {
+    const abrir = window.open;
+    window.open = (...a) => {const w = abrir.apply(window, a); if (w) w.print = () => {}; return w;};
+  });
   const page = await context.newPage();
   const errores = [];
   page.on('pageerror', e => errores.push(String(e)));
@@ -202,6 +225,27 @@ test('finanzas: nota de cargo, pago con aplicación y comprobante, nota de créd
   await context.close();
 });
 
+test('S2-A VL05: pestaña de cuenta para Administración, Finanzas y Dirección; oculta a Recepción y Técnico',async()=>{
+  for(const [role,allowed] of [['admin-lab',true],['finanzas',true],['direccion',true],['recepcion',false],['tecnico',false]]){
+    const {context,page,errores}=await login(role);
+    try{
+      const finance=page.getByRole('button',{name:'Finanzas'}).first();
+      if(await finance.count())await finance.click();
+      const statement=page.getByRole('tab',{name:/Estados de cuenta/}).first();
+      if(allowed){
+        await statement.waitFor();
+        await statement.click();
+        await page.getByRole('heading',{name:'Finanzas'}).waitFor();
+      }else{
+        // Sin esperar a que la pantalla termine de cargar, el conteo daba 0 aunque la pestaña fuera a aparecer.
+        await page.waitForLoadState('networkidle');
+        assert.equal(await statement.count(),0,`${role}: sin cuenta interna`);
+      }
+      assert.deepEqual(errores,[],role);
+    }finally{await context.close();}
+  }
+});
+
 test('administración: anticipo con conflicto real (409) y nueva confirmación; finanzas aplica el remanente', async () => {
   const admin = await login('admin-lab');
   await irAFinanzas(admin.page);
@@ -284,8 +328,8 @@ test('configuración financiera: guardar una versión con motivo desde la interf
   await context.close();
 });
 
-test('dirección: lee Finanzas sin facultades de escritura; el servidor responde 403 a sus comandos', async () => {
-  const {context, page, errores} = await login('direccion');
+test('solo lectura: quien lee Finanzas sin facultades de escritura ve los controles apagados; el servidor responde 403 a sus comandos', () => conLecturaFinanzas(async () => {
+  const {context, page, errores} = await login('tecnico');
   await irAFinanzas(page);
   assert.match(await page.getByTestId('fin-facultades').innerText(), /Solo lectura/);
   // Panel lateral con datos del servidor; cada métrica abre su pestaña (navegación rápida).
@@ -335,7 +379,7 @@ test('dirección: lee Finanzas sin facultades de escritura; el servidor responde
   for (const url of ['/api/v1/finanzas/inventario/valuacion', '/api/v1/nomina/periodos']) assert.equal(await page.evaluate(async (u) => (await fetch(u)).status, url), 403, url);
   assert.deepEqual(errores, []);
   await context.close();
-});
+}));
 
 test('coordinación: no ve el módulo Finanzas y el servidor responde 403', async () => {
   const {context, page, errores} = await login('coordinador');

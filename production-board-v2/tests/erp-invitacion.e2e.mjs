@@ -71,7 +71,7 @@ async function permitirInvitaciones(s) {
   const actual = await (await s.a.ir(`${BASE}/api/v1/configuracion/ajustes/accesos.politica`)).json();
   if (actual.payload?.invitar_usuarios === true) return;
   const r = await postApi(s, '/configuracion/ajustes/accesos.politica', {expected_revision: actual.revision,
-    payload: {invitar_usuarios: true, verificacion_automatica: false, expira_sesion_horas: 8}, reason: 'Prueba de alta por invitación'});
+    payload: {invitar_usuarios: true, verificacion_automatica: false}, reason: 'Prueba de alta por invitación'});
   assert.equal(r.status, 200, await r.text());
 }
 const permisosDe = async labels => (await q(`SELECT DISTINCT p.permission FROM role_permissions p JOIN roles r ON (r.laboratory_id,r.id)=(p.laboratory_id,p.role_id)
@@ -135,8 +135,7 @@ test('Interfaz · Administración invita al técnico, le entrega el enlace y él
     const a = await (await fetch('/api/v1/configuracion/ajustes/accesos.politica')).json();
     if (a.payload?.invitar_usuarios === true) return 200;
     return (await fetch('/api/v1/configuracion/ajustes/accesos.politica', {method: 'POST', headers: {'Content-Type': 'application/json', 'X-CSRF-Token': s.csrf_token,
-      'Idempotency-Key': crypto.randomUUID()}, body: JSON.stringify({expected_revision: a.revision, payload: {invitar_usuarios: true, verificacion_automatica: false,
-      expira_sesion_horas: 8}, reason: 'Prueba de alta por invitación'})})).status;
+      'Idempotency-Key': crypto.randomUUID()}, body: JSON.stringify({expected_revision: a.revision, payload: {invitar_usuarios: true, verificacion_automatica: false}, reason: 'Prueba de alta por invitación'})})).status;
   });
   assert.equal(pol, 200);
   await page.getByRole('button', {name: 'Configuración', exact: true}).click();
@@ -177,7 +176,10 @@ test('Interfaz · Administración invita al técnico, le entrega el enlace y él
   assert.equal(ses.display_name, 'Jorge Rivas · Técnico invitado SINTÉTICO');
   assert.deepEqual(ses.roles, ['Técnico de producción · propuesta']);
   assert.deepEqual(ses.lab_capabilities, await permisosDe(['Técnico de producción · propuesta']));
-  assert.deepEqual(erroresTec.filter(e => !/401|Failed to load resource/.test(e)), [], 'sin errores de página ni de CSP');
+  // Firefox registra, además, que la CSP deliberada de las páginas de acceso de la API (default-src 'none', apps/api/src/oidc.js) le bloqueó
+  // /favicon.ico (img-src); es el mismo aviso que Chromium da como «Failed to load resource». Solo se tolera ese favicon: toda otra violación de CSP falla.
+  const faviconBloqueado = /Content-Security-Policy:.*\(img-src\) at \S+\/favicon\.ico /;
+  assert.deepEqual(erroresTec.filter(e => !/401|Failed to load resource/.test(e) && !faviconBloqueado.test(e)), [], 'sin errores de página ni de CSP');
 
   // Administración lo ve dado de alta, con su cuenta vinculada, y la invitación vinculada.
   await page.reload();

@@ -45,6 +45,10 @@ const ProductionUnitCard = ({ unit, onComplete, onMove, onOpenTimeline, onReturn
   const earlierNodes = nodos.filter((n) => n.ordinal < (unit.nodeOrdinal ?? 0));
   const enCalidad = unit.stationKind === 'calidad';
   const lista = unit.status === 'lista';
+  // Paso de la ruta a la vista: una estación puede repetirse en la ruta (p. ej. cuatro «Ajuste»), y la columna sola no
+  // dice en cuál va la UP. Las pendientes de incorporar aún no tienen paso; las entregadas ya terminaron la ruta.
+  const paso = !unit.pendiente && !unit.delivered && unit.nodeOrdinal && unit.nodesTotal && unit.nodeLabel
+    ? { n: unit.nodeOrdinal, total: unit.nodesTotal, label: unit.nodeLabel } : null;
   const priority = PRIORITIES[unit.priority] || PRIORITIES.normal;
   const WorkIcon = getWorkIcon(unit.order || { category: unit.category });
   const risk = unit.sla === 'en-riesgo';
@@ -57,7 +61,7 @@ const ProductionUnitCard = ({ unit, onComplete, onMove, onOpenTimeline, onReturn
     : lista
       ? { label: 'Entregar', icon: Check, run: () => onDeliver?.(unit), disabled: !(can('ordenes.gestionar', 'logistica.operar')), className: 'bg-emerald-600 hover:bg-emerald-700' }
       : enCalidad
-        ? { label: unit.calidad?.paso === 'RECHAZADO' ? 'Rechazada · ver calidad' : 'Inspeccionar', icon: ShieldCheck, run: () => onInspect?.(unit), disabled: !can('calidad.leer', 'calidad.inspeccionar') }
+        ? { label: unit.calidad?.paso === 'RECHAZADO' ? 'Rechazada · ver calidad' : inspeccionar ? 'Inspeccionar' : 'Ver inspección', icon: ShieldCheck, run: () => onInspect?.(unit), disabled: !can('calidad.leer', 'calidad.inspeccionar'), variant: inspeccionar ? undefined : 'secondary' }
         : { label: 'Completar estación', icon: ArrowRight, run: () => onComplete(unit), disabled: !operar };
   return (
     <article
@@ -85,6 +89,16 @@ const ProductionUnitCard = ({ unit, onComplete, onMove, onOpenTimeline, onReturn
             )}
             <SpecialtyBadge category={unit.category} />
           </div>
+          {/* Contexto comercial bajo el código de la UP (David, 2026-10-18): Paciente · Dentista · Orden */}
+          <div className="mb-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-muted-foreground">
+            <span className="truncate font-medium text-foreground/80">{unit.paciente}</span>
+            <span className="inline-flex w-full items-center gap-1 truncate">
+              <Stethoscope className="h-3 w-3 shrink-0" />
+              <span className="truncate">{unit.dentista}</span>
+              <span aria-hidden="true" className="mx-1">·</span>
+              <span className="font-mono">{unit.orderCode}</span>
+            </span>
+          </div>
           <p className="flex items-center gap-1.5 text-[10px] uppercase tracking-[0.08em] text-muted-foreground">
             Unidad de Producción
             {unit.estadoCodigo && (
@@ -95,6 +109,12 @@ const ProductionUnitCard = ({ unit, onComplete, onMove, onOpenTimeline, onReturn
           </p>
           <h3 className="mt-1 truncate text-[13px] font-semibold leading-snug">{unit.tipo}</h3>
           {unit.detalle && <p className="truncate text-[11px] text-muted-foreground">{unit.detalle}</p>}
+          {paso && (
+            <p className="mt-1 flex items-center gap-1.5 text-[11px] text-foreground/80" title={`Paso ${paso.n} de ${paso.total} de su ruta: ${paso.label}`}>
+              <span className="shrink-0 rounded border bg-muted/60 px-1 font-mono text-[10px] font-semibold">Paso {paso.n}/{paso.total}</span>
+              <span className="truncate">{paso.label}</span>
+            </p>
+          )}
         </div>
         <div className="flex shrink-0 flex-col items-end gap-1.5">
           <WorkIcon className="h-9 w-9 drop-shadow-sm" />
@@ -134,21 +154,12 @@ const ProductionUnitCard = ({ unit, onComplete, onMove, onOpenTimeline, onReturn
         </button>
       )}
 
-      {/* Contexto comercial: Paciente · Dentista · Orden (después de la UP) */}
-      <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-0.5 border-t border-dashed pt-2 text-[11px] text-muted-foreground">
-        <span className="truncate font-medium text-foreground/80">{unit.paciente}</span>
-        <span className="inline-flex w-full items-center gap-1 truncate">
-          <Stethoscope className="h-3 w-3 shrink-0" />
-          <span className="truncate">{unit.dentista}</span>
-          <span aria-hidden="true" className="mx-1">·</span>
-          <span className="font-mono">{unit.orderCode}</span>
-        </span>
-      </div>
 
       {/* Acciones (el servidor vuelve a validar permiso, revisión y compuertas) */}
       <div className="mt-2.5 flex items-center gap-2 border-t border-dashed pt-2.5">
         <Button
           size="sm"
+          variant={principal.variant}
           className={cn('h-8 flex-1 gap-1.5 text-xs font-medium', principal.className)}
           onClick={principal.run}
           disabled={principal.disabled}

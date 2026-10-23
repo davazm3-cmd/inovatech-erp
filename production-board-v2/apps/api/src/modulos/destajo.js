@@ -103,7 +103,7 @@ function vistaParticipacion(h, e, mapa, reglasEmp) {
   return {
     id: h.id, participation_code: h.code, unit_id: h.unit_id, unit_code: h.unit_code, order_id: h.order_id, folio: h.folio, visita_id: h.source_event_id,
     estacion: {code: h.station_code, label: h.station_label}, nodo: {ordinal: h.node_ordinal, code: h.node_code, label: h.node_label},
-    linea: {code: h.line_code, label: h.line_label}, visita_numero: h.visit_number, repeticion: h.visit_number > 1, origen: h.origin,
+    linea: {code: h.line_code, label: h.line_label}, visita_numero: h.visit_number, /* decisión de David, 2026-10-21: «Reproceso» (R-131 reserva «repetición» para la orden de repetición) */ reproceso: h.visit_number > 1, origen: h.origin,
     trabajado_en: h.work_at, fecha_trabajo: h.work_date, prioridad: h.priority, revision: String(h.revision),
     responsable: persona(mapa, h.responsible_staff_id),
     colaboradores: (h.collaborators ?? []).map(x => ({...persona(mapa, x.staff_id), porcentaje: x.percent})),
@@ -121,7 +121,7 @@ function vistaParticipacion(h, e, mapa, reglasEmp) {
 }
 const idsDe = lista => lista.flatMap(h => [h.responsible_staff_id, ...(h.collaborators ?? []).map(x => x.staff_id)]);
 
-const UNIDAD_SQL = `SELECT pu.id,pu.code,pu.unit_number::text AS unit_number,pu.order_id,oa.folio,oa.priority,pu.status,pu.quality_status,
+const UNIDAD_SQL = `SELECT pu.id,pu.code,pu.unit_number::text AS unit_number,pu.order_id,oa.folio,CASE WHEN o.capture_schema='captura-v1' THEN CASE WHEN wv.urgent IS TRUE THEN 'urgente' ELSE 'normal' END ELSE oa.priority END AS priority,pu.status,pu.quality_status,
   s.code AS station_code,s.label AS station_label,n.label AS node_label,pl.code AS line_code,pl.label AS line_label,cv.display_name AS work_name,
   wv.quantity::text AS quantity,h.patient_reference,d.display_name AS dentist_name,${isoText('pu.delivered_at')} AS delivered_at,
   (SELECT count(*) FROM production_unit_events e WHERE e.laboratory_id=pu.laboratory_id AND e.unit_id=pu.id AND e.type='salida')::int AS visitas,
@@ -253,7 +253,7 @@ export async function registrar({app, pool, config}) {
       unidad: vistaUnidad(u, auth),
       visitas: visitas.map(v => ({visita_id: v.visita_id, seq: v.seq, salida_en: v.at, fecha: v.fecha, nodo: {ordinal: v.node_ordinal, code: v.node_code, label: v.node_label},
         cantidad_trabajo: u.quantity,
-        estacion: {code: v.station_code, label: v.station_label}, visita_numero: v.visita_numero, repeticion: v.visita_numero > 1, tecnico: v.tecnico,
+        estacion: {code: v.station_code, label: v.station_label}, visita_numero: v.visita_numero, reproceso: v.visita_numero > 1, tecnico: v.tecnico,
         registrado_por: v.registrado_por, cuarentena: v.participation_id ? null : v.cuarentena,
         sin_destajo: v.sin_destajo ? {origen: v.sin_destajo, texto: SIN_DESTAJO[v.sin_destajo]} : null,
         participacion: v.participation_id ? porId.get(v.participation_id) : null})),
@@ -358,12 +358,13 @@ export async function registrar({app, pool, config}) {
     receipt: participacionReceipt,
     execute: async ({client: c, auth, key, body}) => {
       const ev = (await c.query(`SELECT e.id,e.unit_id,e.type,e.from_node,e.from_station_id,e.seq,e.at,(e.at AT TIME ZONE $3)::date::text AS fecha,
-        ${ORIGEN_VISITA('e')} AS sin_destajo,pu.order_id,pu.work_id,pu.line_id,pu.route_id,pu.route_version,pl.code AS line_code,s.code AS station_code,s.label AS station_label,oa.priority,
+        ${ORIGEN_VISITA('e')} AS sin_destajo,pu.order_id,pu.work_id,pu.line_id,pu.route_id,pu.route_version,pl.code AS line_code,s.code AS station_code,s.label AS station_label,CASE WHEN o.capture_schema='captura-v1' THEN CASE WHEN wv.urgent IS TRUE THEN 'urgente' ELSE 'normal' END ELSE oa.priority END AS priority,
         wv.quantity::text AS quantity,pu.code AS unit_code
         FROM production_unit_events e JOIN production_units pu ON (pu.laboratory_id,pu.id)=(e.laboratory_id,e.unit_id)
         JOIN production_lines pl ON (pl.laboratory_id,pl.id)=(pu.laboratory_id,pu.line_id)
         LEFT JOIN stations s ON (s.laboratory_id,s.id)=(e.laboratory_id,e.from_station_id)
         JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(pu.laboratory_id,pu.order_id)
+        JOIN orders o ON (o.laboratory_id,o.id)=(pu.laboratory_id,pu.order_id)
         JOIN works w ON (w.laboratory_id,w.id)=(pu.laboratory_id,pu.work_id)
         JOIN work_versions wv ON (wv.laboratory_id,wv.work_id,wv.work_revision)=(w.laboratory_id,w.id,w.work_revision)
         WHERE e.laboratory_id=$1 AND e.id=$2`, [config.labId, body.visita_id, config.laboratoryTimezone])).rows[0];

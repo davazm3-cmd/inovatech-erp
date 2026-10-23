@@ -1,3 +1,14 @@
+import ColoresCapturaView from './ColoresCapturaView';
+import ConectoresMayoresView from './ConectoresMayoresView';
+import PoliticasCaptura from './PoliticasCaptura';
+import UrgenciaClientes from './UrgenciaClientes';
+import ImportarClientes from './ImportarClientes';
+import ExocadConfiguracion from './ExocadConfiguracion';
+import ExocadPruebasView from './ExocadPruebasView';
+import RemovibleConceptosConfig from './RemovibleConceptosConfig';
+import ServiciosConceptosConfig from './ServiciosConceptosConfig';
+import ConceptosCapturaConfig from './ConceptosCapturaConfig';
+import OrtodonciaSubgruposConfig from './OrtodonciaSubgruposConfig';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Helmet } from 'react-helmet';
 import { toast } from 'sonner';
@@ -32,6 +43,7 @@ import { ChecklistView } from './Checklist';
 import { EventosNotifView } from './Avisos';
 import { AuditoriaView } from './Auditoria';
 import { EstacionesView, LineasView } from './Estaciones';
+import { TiemposView } from './Tiempos';
 import { AlmacenesView } from './Almacenes';
 import { PlanificadorView } from './Planificador';
 
@@ -55,6 +67,17 @@ const ICONS = {
 };
 
 const VISTAS = {
+  'exocad':ExocadConfiguracion,
+  'exocad-pruebas':ExocadPruebasView,
+  'captura-colores':ColoresCapturaView,
+  'captura-conectores-mayores':ConectoresMayoresView,
+  'captura-politicas':PoliticasCaptura,
+  'captura-urgencia':UrgenciaClientes,
+  'importar-clientes':ImportarClientes,
+  'removible-clinico':RemovibleConceptosConfig,
+  'conceptos-captura':ConceptosCapturaConfig,
+  'servicios-grupo':ServiciosConceptosConfig,
+  'ortodoncia-subgrupos':OrtodonciaSubgruposConfig,
   usuarios: UsuariosView,
   roles: RolesView,
   sedes: SedesView,
@@ -66,6 +89,7 @@ const VISTAS = {
   auditoria: AuditoriaView,
   estaciones: EstacionesView,
   lineas: LineasView,
+  tiempos: TiemposView,
   almacenes: AlmacenesView,
   planificador: PlanificadorView,
 };

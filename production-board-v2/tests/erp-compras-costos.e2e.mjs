@@ -91,6 +91,19 @@ async function almacenConCostos(adm, fn) {
   ok(await comando(adm.page, `/configuracion/usuarios/${ALMACEN}/roles`, {role_id: rol, miembro: true}));
   try {return await fn();} finally {ok(await comando(adm.page, `/configuracion/usuarios/${ALMACEN}/roles`, {role_id: rol, miembro: false}));}
 }
+// Rol de prueba sin costos ni cuentas por pagar: desde la respuesta 42 (2026-10-22) Administración y Dirección traen todo, así que
+// el actor «solo lee» es Calidad con este rol, que el administrador asignaría por usuario; se retira al terminar.
+async function conRolSoloLectura(permisos, fn) {
+  const rol = randomUUID(), usuario = 'a0000000-0000-4000-8000-000000000004';
+  await q('INSERT INTO roles(laboratory_id,id,label) VALUES($1,$2,$3)', [LAB, rol, `Solo lectura ${rol.slice(0, 6)} · SINTÉTICO`]);
+  for (const p of permisos) await q("INSERT INTO role_permissions(id,laboratory_id,role_id,permission,scope,dentist_id) VALUES($1,$2,$3,$4,'laboratorio',NULL)", [randomUUID(), LAB, rol, p]);
+  await q('INSERT INTO user_roles(laboratory_id,user_id,role_id) VALUES($1,$2,$3)', [LAB, usuario, rol]);
+  try {return await fn();} finally {
+    await q('DELETE FROM user_roles WHERE laboratory_id=$1 AND role_id=$2', [LAB, rol]);
+    await q('DELETE FROM role_permissions WHERE laboratory_id=$1 AND role_id=$2', [LAB, rol]);
+    await q('DELETE FROM roles WHERE laboratory_id=$1 AND id=$2', [LAB, rol]);
+  }
+}
 const datos = async () => {
   const [prov] = await q('SELECT id,code,name FROM inventory_suppliers WHERE active ORDER BY code LIMIT 1');
   const [w] = await q("SELECT id FROM warehouses WHERE code='ALMACEN-PRINCIPAL'");
@@ -452,7 +465,7 @@ test('AUD-36 · el lote de un artículo con referencia cero sale «Sin costo» c
   }
 });
 
-test('AUD-34 y AUD-40 · Administración ve «Restringido» el total de una OC en Inteligencia › Inventario; Dirección ve en Finanzas › Compras y CxP la explicación de los precios ocultos; Finanzas, los precios', async () => {
+test('AUD-34 y AUD-40 · Administración ve «Restringido» el total de una OC en Inteligencia › Inventario; Administración ve en Finanzas › Compras y CxP la explicación de los precios ocultos; Finanzas, los precios', async () => {
   const alm = await login('almacen');
   const rec = await login('recepcion');
   const {prov, w, sku} = await datos();
@@ -472,8 +485,9 @@ test('AUD-34 y AUD-40 · Administración ve «Restringido» el total de una OC e
   await adm.page.getByText('el total solo con «Pagos y costos»').first().waitFor();
   assert.deepEqual(adm.errores, []);
   await adm.context.close();
-  // AUD-40: Dirección (solo lee Finanzas) ve la explicación y «Restringido»; Finanzas (cuentas por pagar) ve el valor pedido.
-  const dir = await login('direccion');
+  // AUD-40: un rol de prueba que solo lee Finanzas (Administración; Dirección ya trae «Pagos y costos», respuesta 42 del 2026-10-22) ve la explicación y «Restringido»; Finanzas (cuentas por pagar) ve el valor pedido.
+  await conRolSoloLectura(['finanzas.leer', 'inventario.leer', 'inventario.comprar'], async () => {
+  const dir = await login('calidad');
   await dir.page.getByRole('button', {name: 'Finanzas'}).first().click();
   await dir.page.waitForSelector('[data-testid="fin-facultades"]', {timeout: 15000});
   await dir.page.getByRole('tab', {name: /Compras y CxP/}).first().click();
@@ -486,6 +500,7 @@ test('AUD-34 y AUD-40 · Administración ve «Restringido» el total de una OC e
   assert.ok(!/123\.75/.test(await filaDir.innerText()));
   assert.deepEqual(dir.errores, []);
   await dir.context.close();
+  });
   const fin = await login('finanzas');
   await fin.page.getByRole('button', {name: 'Finanzas'}).first().click();
   await fin.page.waitForSelector('[data-testid="fin-facultades"]', {timeout: 15000});

@@ -1,4 +1,5 @@
 import {ADMIN_ID, RECEPCION_ID, sid, operacion} from './_util.js';
+import {IDENTIDADES} from './identidades.js';
 
 // Clientes, dentistas y precios de EJEMPLO (nombres ficticios del prototipo; teléfonos, correos y direcciones de
 // ensayo). Precios SINTÉTICOS (Configuración → Precios y segmentos del prototipo); el laboratorio los define.
@@ -135,14 +136,28 @@ export async function sembrar(c, config) {
     await c.query("INSERT INTO order_contexts(laboratory_id,id,user_id,kind,customer_id,dentist_id) VALUES($1,$2,$3,'independent_dentist',$4,$5)", [lab, ctx, d.user_id, customer, d.dentist_id]);
     for (const p of ['orders.create', 'orders.read', 'orders.economy.read']) await c.query('INSERT INTO order_context_grants(laboratory_id,context_id,permission) VALUES($1,$2,$3)', [lab, ctx, p]);
   }
-  // Recepción del laboratorio: un contexto de captura por cliente (ACC-01: cliente explícito). El estado del cliente
-  // se evalúa al aprobar (configuración clientes.estados), no al capturar.
-  const customers = (await c.query('SELECT cu.id FROM customers cu WHERE cu.laboratory_id=$1', [lab])).rows;
-  for (const cu of customers) {
-    const ctx = sid(`contexto:recepcion:${cu.id}`);
-    await c.query("INSERT INTO order_contexts(laboratory_id,id,user_id,kind,customer_id) VALUES($1,$2,$3,'lab_staff',$4)", [lab, ctx, RECEPCION_ID, cu.id]);
-    for (const p of ['orders.create', 'orders.read']) await c.query('INSERT INTO order_context_grants(laboratory_id,context_id,permission) VALUES($1,$2,$3)', [lab, ctx, p]);
+  // Portal de CL-01 confirmado para Captura (R-26): la clínica entra con los usuarios de ejemplo de identidades.js. Se
+  // escribe lo mismo que capture_save_policy (siguiente versión de la política y su confirmación), sin cambiar quién crea órdenes.
+  const portalCl01 = CLINICAS.find((cl) => cl.key === 'CL-01').portal;
+  const revCl01 = Number((await c.query('SELECT revision FROM customer_portal_settings WHERE laboratory_id=$1 AND customer_id=$2', [lab, sid('cliente:CL-01')])).rows[0].revision) + 1;
+  await c.query(`INSERT INTO customer_portal_policy_versions(laboratory_id,customer_id,revision,who_creates_orders,clinic_approves_orders,visibility,budget_visibility,budget_user_id,branch_required,actor_id,reason)
+    VALUES($1,$2,$6,$3,false,$4,'todos',NULL,false,$5,'Política de EJEMPLO SINTÉTICA para probar el portal; confirmar con el laboratorio')`, [lab, sid('cliente:CL-01'), portalCl01[0], portalCl01[2], ADMIN_ID, revCl01]);
+  await c.query("UPDATE customer_portal_settings SET revision=$3,capture_confirmed_at=clock_timestamp(),clinic_approves_orders=false,budget_visibility='todos' WHERE laboratory_id=$1 AND customer_id=$2",
+    [lab, sid('cliente:CL-01'), revCl01]);
+  for (const u of IDENTIDADES.filter((x) => x.portal)) {
+    await c.query('INSERT INTO users(laboratory_id,id,display_name) VALUES($1,$2,$3)', [lab, u.userId, `${u.nombre} ${u.apellido}`]);
+    await c.query('INSERT INTO user_identities(laboratory_id,user_id,issuer,subject) VALUES($1,$2,$3,$4)', [lab, u.userId, config.issuer, u.subject]);
+    const ctx = sid(`contexto:portal:${u.username}`);
+    await c.query('INSERT INTO order_contexts(laboratory_id,id,user_id,kind,customer_id,dentist_id) VALUES($1,$2,$3,$4,$5,$6)',
+      [lab, ctx, u.userId, u.portal.kind, sid(`cliente:${u.portal.cliente}`), u.portal.dentista ? sid(`dentista:${u.portal.dentista}`) : null]);
+    for (const p of u.portal.permisos) await c.query('INSERT INTO order_context_grants(laboratory_id,context_id,permission) VALUES($1,$2,$3)', [lab, ctx, p]);
   }
+  // DEC-CAP-66: una recepción explícita para todos los clientes activos, incluidos los dados de alta después.
+  // Cada orden conserva el cliente elegido y el servidor valida su vínculo activo con el dentista.
+  const receptionContext = sid('contexto:recepcion:global');
+  await c.query("INSERT INTO order_contexts(laboratory_id,id,user_id,kind,customer_id,capture_duty) VALUES($1,$2,$3,'lab_staff',NULL,'reception')",
+    [lab, receptionContext, RECEPCION_ID]);
+  for (const p of ['orders.create', 'orders.read']) await c.query('INSERT INTO order_context_grants(laboratory_id,context_id,permission) VALUES($1,$2,$3)', [lab, receptionContext, p]);
   // Notas y alertas CRM de ejemplo.
   const notas = [['cliente', 'CL-01', 'nota', null, 'Prefiere entregas antes del mediodía (ejemplo).'],
     ['cliente', 'CL-06', 'alerta', 'critica', 'Cuenta suspendida: revisar saldo antes de aceptar nuevas órdenes (ejemplo).'],

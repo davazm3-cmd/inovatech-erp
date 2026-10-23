@@ -1,0 +1,2 @@
+import {z} from 'zod';import {uuid,parse} from '../contracts.js';import {readRoute} from '../comun.js';import {leerPropuestaDuplicacionCaptura} from '../dominio/captura-duplicacion.js';
+export async function registrar({app,pool,config}){readRoute(app,pool,config)('/api/v1/captura/ordenes/:id/duplicacion',null,(c,req,auth)=>leerPropuestaDuplicacionCaptura(c,config,auth,{orderId:parse(z.strictObject({id:uuid}),req.params).id,contextId:parse(uuid,req.headers['x-order-context'])}));}

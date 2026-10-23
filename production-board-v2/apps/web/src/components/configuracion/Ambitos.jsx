@@ -718,14 +718,22 @@ const FUENTES = {
     articulos: d.articulos.map((a) => ({ code: a.code, label: `${a.code} · ${a.name}`, active: a.active })),
     productos: (d.productos ?? []).map((p) => ({ code: p.id, label: p.name, active: p.active })),
   })],
+  // R-76 (decisión 11): conceptos de Captura que cobran por pieza, para elegir el de «pieza adicional».
+  conceptos: ['/captura/catalogo', (d) => ({
+    conceptos_pieza: d.items.filter((i) => i.definition?.charge_unit === 'pieza')
+      .map((i) => ({ code: i.id, label: i.definition.display_name, active: i.definition.enabled !== false })),
+  })],
 };
+FUENTES.segmentos = ['/configuracion/segmentos', (d) => ({ segmentos: d.items.map((x) => ({ code: x.id, label: x.name, active: x.active })) })];
 const LEE_FUENTE = {
+  segmentos: ['configuracion.leer'],
   destajo: ['configuracion.leer', 'destajo.leer', 'destajo.configurar', 'nomina.leer'],
   estaciones: ['produccion.leer', 'configuracion.leer'],
   lineas: ['produccion.leer', 'configuracion.leer', 'finanzas.configurar'],
   zonas: ['configuracion.leer', 'logistica.leer'],
   proveedores: ['inventario.leer'],
   inventario: ['inventario.leer'],
+  conceptos: ['catalogo.gestionar', 'configuracion.leer'],
 };
 function useCatalogos(fuentes = []) {
   const { can } = useSession();
@@ -737,7 +745,9 @@ function useCatalogos(fuentes = []) {
   const zonas = useApiQuery(pide('zonas') ? FUENTES.zonas[0] : null);
   const proveedores = useApiQuery(pide('proveedores') ? FUENTES.proveedores[0] : null);
   const inventario = useApiQuery(pide('inventario') ? FUENTES.inventario[0] : null);
-  useRecargaAlCambiar(() => [destajo, estaciones, lineas, zonas, proveedores, inventario].forEach((q) => q.data && q.reload()));
+  const conceptos = useApiQuery(pide('conceptos') ? FUENTES.conceptos[0] : null);
+  const segmentos = useApiQuery(pide('segmentos') ? FUENTES.segmentos[0] : null);
+  useRecargaAlCambiar(() => [destajo, estaciones, lineas, zonas, proveedores, inventario, conceptos, segmentos].forEach((q) => q.data && q.reload()));
   return {
     ...(destajo.data ? FUENTES.destajo[1](destajo.data) : {}),
     ...(estaciones.data ? FUENTES.estaciones[1](estaciones.data) : {}),
@@ -745,6 +755,8 @@ function useCatalogos(fuentes = []) {
     ...(zonas.data ? FUENTES.zonas[1](zonas.data) : {}),
     ...(proveedores.data ? FUENTES.proveedores[1](proveedores.data) : {}),
     ...(inventario.data ? FUENTES.inventario[1](inventario.data) : {}),
+    ...(conceptos.data ? FUENTES.conceptos[1](conceptos.data) : {}),
+    ...(segmentos.data ? FUENTES.segmentos[1](segmentos.data) : {}),
   };
 }
 

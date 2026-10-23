@@ -1,3 +1,5 @@
+import {EXOCAD_PARAMETROS} from './exocadSecciones';
+import {CAPTURA_CATEGORIAS} from './capturaSecciones';
 // Estructura del módulo Configuración: categorías y secciones del prototipo, cada una ligada a su fuente real.
 // No contiene valores: los datos y la autoridad vienen del servidor. Los ids de categoría se conservan del prototipo
 // porque el resumen lateral global navega por ellos.
@@ -124,6 +126,7 @@ const RANGOS = {
 const rangosDelFormulario = (ctx) => (ctx.form?.rangos_inactividad ?? []).filter((r) => r.id).map((r) => ({ value: r.id, label: r.etiqueta ? `${r.etiqueta} (${r.id})` : r.id }));
 
 export const CATEGORIAS = [
+  ...CAPTURA_CATEGORIAS,
   {
     id: 'mi-cuenta', label: 'Mi cuenta', icon: 'UserRound',
     description: 'Tu perfil, preferencias personales y sesión dentro del laboratorio.',
@@ -189,6 +192,10 @@ export const CATEGORIAS = [
     description: 'Quién accede al sistema, con qué rol y qué puede hacer.',
     sections: [
       { id: 'usuarios-lista', kind: 'vista', view: 'usuarios', leer: LEER_ACCESOS, title: 'Usuarios del laboratorio', description: 'Personas con acceso al panel e invitaciones registradas.' },
+      { id: 'captura-politicas', kind: 'vista', view: 'captura-politicas', leer: ['configuracion.gestionar'], title: 'Políticas de captura por clínica', description: 'Quién crea órdenes, qué ve el portal y si se exige sucursal. Cada cambio conserva motivo y versión.' },
+      { id: 'captura-urgencia', kind: 'vista', view: 'captura-urgencia', leer: ['configuracion.gestionar'], title: 'Urgencia por cliente', description: 'Qué clínicas (con sus dentistas) y qué dentistas independientes pueden marcar un trabajo como urgente. Cada cambio conserva motivo y versión.',
+        datosLaboratorio: { texto: 'A quién se le permite pedir urgencia lo decide el laboratorio: nada viene encendido. Mientras no la encienda para un cliente, la casilla «Urgente» no se ofrece en sus órdenes.' },
+      },
       { id: 'roles', kind: 'vista', view: 'roles', leer: LEER_ACCESOS, title: 'Roles y permisos', description: 'Qué puede ver y hacer cada rol, módulo por módulo, y quién lo tiene.',
         datosLaboratorio: { texto: 'Quién revisa técnicamente las diferencias de material y quién libera material en cuarentena lo decide el laboratorio: asigne «Revisión técnica de diferencias de material» y «Liberar material» a los roles que correspondan. Quién ve pagos y costos (destajo, nómina y costos internos) lo decide el administrador del laboratorio con el rol «Pagos y costos»: de fábrica solo lo tiene Recepción; quíteselo o déselo a otro usuario, incluidos supervisores de estación.', mientras: 'nadie puede confirmar diferencias en revisión ni liberar material retenido.' },
       },
@@ -198,7 +205,6 @@ export const CATEGORIAS = [
         fields: [
           { id: 'invitar_usuarios', type: 'toggle', label: 'Permitir invitaciones', microcopy: 'Si se desactiva, el servidor rechaza invitaciones nuevas. Este entorno no envía correos: la invitación queda registrada.', aplica: 'Lo aplica el servidor al invitar.' },
           { id: 'verificacion_automatica', type: 'toggle', label: 'Verificar correo al registrarse', microcopy: 'No hay autorregistro: la verificación la gestiona el proveedor de identidad.', pendiente: 'Se guarda como política; no se aplica desde el ERP.' },
-          { id: 'expira_sesion_horas', type: 'select', label: 'Caducidad de sesión', numeric: true, options: opciones([[4, '4 horas'], [8, '8 horas'], [24, '24 horas']]), microcopy: 'Vigencia máxima de la sesión. La inactividad máxima sigue fija en 30 minutos.', aplica: 'Lo aplica el servidor a las sesiones nuevas.' },
         ],
       },
     ],
@@ -245,6 +251,9 @@ export const CATEGORIAS = [
           },
         ],
       },
+      { id: 'importar-clientes', kind: 'vista', view: 'importar-clientes', leer: ['dentistas.gestionar'], title: 'Importar clientes desde Excel', description: 'Alta masiva de clínicas desde un libro .xlsx, con revisión de seguridad del archivo y vista previa por fila. Lo que usted confirma entra completo o no entra.',
+        datosLaboratorio: { texto: 'El Excel con los clientes existentes (nombre, estado, código, contacto y zona de cada clínica) lo da el laboratorio.', mientras: 'los clientes se dan de alta uno por uno en Dentistas.' },
+      },
       { id: 'tipos-archivo-cliente', datosLaboratorio: { texto: 'Los tipos de archivo que se guardan de cada clínica o doctor los define el laboratorio.', mientras: 'la lista queda vacía y los archivos de clientes no se pueden clasificar.' }, kind: 'catalogo', catalogKey: 'tipos_archivo_cliente', title: 'Tipos de archivo de cliente', description: 'Clasificación de los documentos que se adjuntan a un cliente.' },
     ],
   },
@@ -252,8 +261,30 @@ export const CATEGORIAS = [
     id: 'catalogos', label: 'Catálogos técnicos', icon: 'BookOpen',
     description: 'Tipos de trabajo, materiales, colores dentales y más.',
     sections: [
+      EXOCAD_PARAMETROS,
+      {id:'exocad',kind:'vista',view:'exocad',leer:['configuracion.leer','catalogo.gestionar'],title:'Archivos y equivalencias exocad',description:'WorkParams propio y equivalencias versionadas; apertura DentalDB pendiente.'},
+      {id:'exocad-pruebas',kind:'vista',view:'exocad-pruebas',leer:['configuracion.leer'],title:'Pruebas de exocad con el laboratorio piloto',description:'Registro de las dos pruebas que liberan las estructuras.',datosLaboratorio:{texto:'Las pruebas con el laboratorio piloto las hace y las da el laboratorio.',mientras:'no hay ninguna registrada y las estructuras (puentes) no se exportan.'}},
+      {id:'removible-clinico',kind:'vista',view:'removible-clinico',leer:['configuracion.leer','catalogo.gestionar'],title:'Conceptos removibles: comportamiento clínico',description:'Declaración versionada del laboratorio: parcial, total o sobredentadura, sin valor de fábrica.'},
+      {id:'conceptos-captura',kind:'vista',view:'conceptos-captura',leer:['configuracion.leer','catalogo.gestionar'],title:'Conceptos de captura',description:'Alta y edición completa de cada concepto que ofrece la Captura de orden; cada guardado es una versión nueva.',datosLaboratorio:{texto:'El laboratorio declara sus conceptos: nombre, clase, unidad de cobro, días hábiles, tamaños y dónde se marcan. Nada viene precargado.',mientras:'la Captura solo ofrece los conceptos ya declarados y habilitados.'}},
+      {id:'servicios-grupo',kind:'vista',view:'servicios-grupo',leer:['configuracion.leer','catalogo.gestionar'],title:'Servicios: grupo del concepto',description:'Clasificación versionada: digital o sobre un trabajo existente, sin valor de fábrica.'},
+      {id:'captura-ortodoncia-subgrupos',kind:'catalogo',catalogKey:'ortodoncia_subgrupos',title:'Subgrupos de aparatos de ortodoncia',description:'Nombres y orden definidos por el laboratorio, sin valores de fábrica.',datosLaboratorio:{texto:'El laboratorio configura los subgrupos de sus aparatos.',mientras:'los aparatos no pueden clasificarse en un subgrupo.'}},
+      {id:'ortodoncia-subgrupos',kind:'vista',view:'ortodoncia-subgrupos',leer:['configuracion.leer','catalogo.gestionar'],title:'Aparatos de ortodoncia: subgrupo',description:'Asignación versionada de cada aparato a un subgrupo activo del laboratorio.'},
       { id: 'tipos-trabajo', datosLaboratorio: { texto: 'Los tipos de trabajo que fabrica el laboratorio los define el laboratorio.', mientras: 'la lista queda vacía y no se puede elegir un tipo de trabajo donde se pide.' }, kind: 'catalogo', catalogKey: 'tipos_trabajo', title: 'Tipos de trabajo', description: 'Categorías principales de las órdenes.' },
       { id: 'materiales', datosLaboratorio: { texto: 'Los materiales con que trabaja el laboratorio los define el laboratorio.', mientras: 'la lista queda vacía y no se puede elegir un material donde se pide.' }, kind: 'catalogo', catalogKey: 'materiales', title: 'Materiales', description: 'Insumos y materiales utilizados en producción.' },
+      {id:'captura-elementos-enviados',kind:'catalogo',catalogKey:'elementos_enviados',title:'Lo que envía la clínica',description:'Lista definida por el laboratorio, sin valores de fábrica.',datosLaboratorio:{texto:'La lista y sus reglas las define el laboratorio.',mientras:'la opción queda pendiente de configurar.'}},
+      {id:'captura-pruebas',kind:'catalogo',catalogKey:'pruebas',title:'Pruebas',description:'Lista definida por el laboratorio, sin valores de fábrica.',datosLaboratorio:{texto:'La lista y sus reglas las define el laboratorio.',mientras:'la opción queda pendiente de configurar.'}},
+      {id:'captura-canales-contacto',kind:'catalogo',catalogKey:'canales_contacto',title:'Canales de contacto',description:'Lista definida por el laboratorio, sin valores de fábrica.',datosLaboratorio:{texto:'La lista y sus reglas las define el laboratorio.',mientras:'la opción queda pendiente de configurar.'}},
+      {id:'captura-motivos-repeticion',kind:'catalogo',catalogKey:'motivos_repeticion',title:'Motivos de repetición',description:'Lista definida por el laboratorio, sin valores de fábrica.',datosLaboratorio:{texto:'La lista y sus reglas las define el laboratorio.',mientras:'la opción queda pendiente de configurar.'}},
+      {id:'captura-motivos-cancelacion',kind:'catalogo',catalogKey:'motivos_cancelacion',title:'Motivos de cancelación',description:'Lista definida por el laboratorio, sin valores de fábrica.',datosLaboratorio:{texto:'La lista y sus reglas las define el laboratorio.',mientras:'la opción queda pendiente de configurar.'}},
+      {id:'captura-motivos-correccion-estado',kind:'catalogo',catalogKey:'motivos_correccion_estado',title:'Motivos de corrección de estado',description:'Lista definida por el laboratorio, sin valores de fábrica.',datosLaboratorio:{texto:'La lista y sus reglas las define el laboratorio.',mientras:'la opción queda pendiente de configurar.'}},
+      {id:'captura-implante-sistemas',kind:'catalogo',catalogKey:'implante_sistemas',title:'Sistemas de implante',description:'Lista definida por el laboratorio, sin valores de fábrica.',datosLaboratorio:{texto:'La lista y sus reglas las define el laboratorio.',mientras:'la opción queda pendiente de configurar.'}},
+      {id:'captura-implante-conexiones',kind:'catalogo',catalogKey:'implante_conexiones',title:'Conexiones de implante',description:'Lista definida por el laboratorio, sin valores de fábrica.',datosLaboratorio:{texto:'La lista y sus reglas las define el laboratorio.',mientras:'la opción queda pendiente de configurar.'}},
+      {id:'captura-guarda-esquemas',kind:'catalogo',catalogKey:'guarda_esquemas',title:'Esquemas oclusales de guarda',description:'Lista definida por el laboratorio, sin valores de fábrica.',datosLaboratorio:{texto:'La lista y sus reglas las define el laboratorio.',mientras:'la opción queda pendiente de configurar.'}},
+      {id:'captura-guarda-bordes',kind:'catalogo',catalogKey:'guarda_bordes',title:'Bordes de guarda',description:'Lista definida por el laboratorio, sin valores de fábrica.',datosLaboratorio:{texto:'La lista y sus reglas las define el laboratorio.',mientras:'la opción queda pendiente de configurar.'}},
+      {id:'captura-guarda-ganchos',kind:'catalogo',catalogKey:'guarda_ganchos',title:'Ganchos de guarda',description:'Lista definida por el laboratorio, sin valores de fábrica.',datosLaboratorio:{texto:'La lista y sus reglas las define el laboratorio.',mientras:'la opción queda pendiente de configurar.'}},
+      {id:'captura-guarda-niveles',kind:'catalogo',catalogKey:'guarda_niveles',title:'Niveles de protección de guarda',description:'Lista definida por el laboratorio, sin valores de fábrica.',datosLaboratorio:{texto:'La lista y sus reglas las define el laboratorio.',mientras:'la opción queda pendiente de configurar.'}},
+      {id:'captura-conectores-mayores',kind:'vista',view:'captura-conectores-mayores',title:'Conectores mayores del removible',description:'Conectores por arcada que se eligen en la línea de Removible.',datosLaboratorio:{texto:'Los conectores mayores y su arcada los define el laboratorio.',mientras:'la lista queda vacía y la línea de Removible no ofrece ninguno.'}},
+      {id:'captura-colores',kind:'vista',view:'captura-colores',title:'Guías y tonos de captura',description:'Lista clínica versionada de guías y tonos; conserva referencias de órdenes históricas.'},
       { id: 'colores', datosLaboratorio: { texto: 'Las escalas y tonos de color que usa el laboratorio los define el laboratorio.', mientras: 'la lista queda vacía y no se puede elegir un color donde se pide.' }, kind: 'catalogo', catalogKey: 'colores', title: 'Colores dentales', description: 'Escalas de color (VITA, etc.) usadas en los casos.' },
     ],
   },
@@ -281,6 +312,7 @@ export const CATEGORIAS = [
     sections: [
       { id: 'flujo', datosLaboratorio: { texto: 'Las estaciones del flujo productivo, su orden y sus responsables los define el laboratorio.', mientras: 'no hay estaciones: el tablero de producción y la capacidad quedan vacíos.' }, kind: 'vista', view: 'estaciones', leer: LEER_PRODUCCION, title: 'Estaciones del flujo productivo', description: 'Estaciones del laboratorio (comunes a todas las líneas), su orden, responsables y el flujo de cada tipo de trabajo según su ruta publicada.' },
       { id: 'lineas', datosLaboratorio: { texto: 'Las líneas de producción (tipos de trabajo a los que se asignan rutas) las define el laboratorio.', mientras: 'las variantes del catálogo no tienen línea ni ruta.' }, kind: 'vista', view: 'lineas', leer: LEER_PRODUCCION, title: 'Líneas de producción', description: 'Tipos de trabajo (Fija, Removible, Implantología…) a los que se asignan rutas y variantes del catálogo.' },
+      { id: 'tiempos', datosLaboratorio: { texto: 'Los tiempos de cada paso de Fija, Removible e Implantología (y los propios de cada producto) los da el laboratorio.', mientras: 'el tablero usa el tiempo estándar de cada estación y Riesgo de entrega avisa «estimación incompleta».' }, kind: 'vista', view: 'tiempos', leer: LEER_PRODUCCION, title: 'Tiempos de producción', description: 'Tiempo de cada paso de las rutas, por producto cuando depende del material. Se usa el máximo del rango; un día es una jornada.' },
       {
         id: 'reglas-kanban', kind: 'ambito', scope: 'produccion.tablero', title: 'Reglas del tablero',
         description: 'Comportamiento del tablero de Producción.',
@@ -458,7 +490,7 @@ export const CATEGORIAS = [
               { id: 'codigo', type: 'text', label: 'Clave', max: 41, required: true, pattern: /^[a-z][a-z0-9-]{1,40}$/, patternHint: 'Minúsculas, números y guiones (2 a 41).' },
               { id: 'etiqueta', type: 'text', label: 'Nombre', max: 120, required: true },
               { id: 'tipo', type: 'select', label: 'Tipo', options: opciones([['bono', 'Bono'], ['penalizacion', 'Penalización']]) },
-              { id: 'condicion', type: 'select', label: 'Condición', options: opciones([['prioridad_urgente', 'Orden urgente'], ['prioridad_alta', 'Orden de prioridad alta'], ['marca_bono_calidad', 'Marca de bono de calidad'], ['marca_penalizacion_retrabajo', 'Marca de retrabajo imputable'], ['marca_penalizacion_nc', 'Marca de no conformidad imputable'], ['repeticion', 'Repetición de estación']]) },
+              { id: 'condicion', type: 'select', label: 'Condición', options: opciones([['prioridad_urgente', 'Orden urgente'], ['prioridad_alta', 'Orden de prioridad alta'], ['marca_bono_calidad', 'Marca de bono de calidad'], ['marca_penalizacion_retrabajo', 'Marca de retrabajo imputable'], ['marca_penalizacion_nc', 'Marca de no conformidad imputable'], ['repeticion', 'Reproceso de estación']]) },
               { id: 'porcentaje', type: 'texto-num', label: 'Porcentaje', ...FORMATO.porcentaje },
               { id: 'aplica_a', type: 'select', label: 'Aplica a', options: opciones([['todos', 'Todos'], ['responsable', 'Responsable'], ['colaboradores', 'Colaboradores']]) },
               { id: 'activo', type: 'toggle', label: 'Activa' },
@@ -876,6 +908,11 @@ export const CATEGORIAS = [
               { id: 'equipos_falla', type: 'grupo', label: 'Equipos con falla o bloqueados (alertas de Equipos)', opcional: true, fields: [ACTIVA, SEVERIDAD] },
               { id: 'mantenimiento_vencido', type: 'grupo', label: 'Mantenimiento vencido (Equipos)', opcional: true, fields: [ACTIVA, SEVERIDAD] },
               { id: 'skus_reorden', type: 'grupo', label: 'Materiales bajo su punto de reorden (Inventarios)', opcional: true, fields: [ACTIVA, SEVERIDAD] },
+              { id: 'material_por_faltar', type: 'grupo', label: 'Material por faltar para órdenes sin aprobar (Inventarios)', opcional: true, fields: [ACTIVA, SEVERIDAD] },
+              { id: 'ordenes_por_vencer', type: 'grupo', label: 'Órdenes por vencer (Órdenes)', opcional: true, aplica: 'Órdenes aprobadas sin entregar con compromiso entre hoy y los días indicados.',
+                fields: [ACTIVA, SEVERIDAD, { id: 'dias', type: 'int', label: 'Días antes del compromiso', min: 0, max: 365 }] },
+              { id: 'ordenes_revision_vieja', type: 'grupo', label: 'Pedidos en revisión sin aceptar (Órdenes)', opcional: true, aplica: 'El umbral de días es el de Configuración → Captura de órdenes («Días en Por aceptar antes de avisar»); sin ese valor la regla se muestra como no disponible.',
+                fields: [ACTIVA, SEVERIDAD] },
             ],
             validar: (p) => (p.reglas?.clientes_inactivos?.rango && Array.isArray(p.rangos_inactividad) && !p.rangos_inactividad.some((r) => r.id === p.reglas.clientes_inactivos.rango)
               ? { 'reglas.clientes_inactivos.rango': 'Ese rango no existe en «Rangos de inactividad».' } : null),
@@ -935,7 +972,7 @@ export const CATEGORIAS = [
         id: 'archivos', kind: 'ambito', scope: 'archivos.politica', title: 'Archivos adjuntos',
         description: 'Tamaño máximo por tipo de archivo y número máximo de archivos por registro.',
         fields: [
-          { id: 'limites_mib', type: 'grupo', label: 'Tamaño máximo por tipo (MiB)', fields: ['png', 'jpg', 'jpeg', 'webp', 'pdf', 'stl', 'ply', 'dcm'].map((ext) => ({ id: ext, type: 'int', label: ext.toUpperCase(), min: 1, max: 60, sufijo: 'MiB' })), aplica: 'Lo aplica el servidor al subir un archivo.' },
+          { id: 'limites_mib', type: 'grupo', label: 'Tamaño máximo por tipo (MiB)', fields: ['png', 'jpg', 'jpeg', 'webp', 'pdf', 'stl', 'ply', 'dcm'].map((ext) => ({ id: ext, type: 'int', label: ext.toUpperCase(), min: 1, max: 70, sufijo: 'MiB' })), aplica: 'Lo aplica el servidor al subir un archivo.' },
           { id: 'maximo_por_entidad', type: 'int', label: 'Archivos por registro', min: 1, max: 200, aplica: 'Lo aplica el servidor al subir un archivo.' },
         ],
       },
@@ -963,7 +1000,7 @@ export const MODULO_LABELS = {
 const MODULOS_PERMISO = {
   ordenes: 'Órdenes', produccion: 'Producción', calidad: 'Calidad', destajo: 'Destajo', nomina: 'Nómina', inventario: 'Inventario',
   equipos: 'Equipos', logistica: 'Logística', finanzas: 'Finanzas', dentistas: 'Dentistas', inteligencia: 'Inteligencia',
-  configuracion: 'Configuración', auditoria: 'Auditoría',
+  configuracion: 'Configuración', auditoria: 'Auditoría', catalogo: 'Catálogo',
 };
 const ACCIONES_PERMISO = {
   leer: 'Consultar', crear: 'Crear', revisar: 'Revisar', gestionar: 'Gestionar', economia: 'Ver importes', operar: 'Operar',
@@ -982,6 +1019,8 @@ const PERMISOS_PROPIOS = {
   'nomina.politica': 'Política de nómina (apagar reglas de cuatro ojos)',
   // AUD-107: solo hace falta para apagar la regla «nadie se concede ni se retira a sí mismo la facultad de pago manual».
   'finanzas.politica_pagos_manuales': 'Política de pagos manuales (apagar la regla de autoconcesión)',
+  // 189: declarar los conceptos de la Captura de orden (Configuración › Catálogos técnicos › Conceptos de captura).
+  'catalogo.gestionar': 'Administrar los conceptos de captura',
 };
 export const moduloPermiso = (code) => MODULOS_PERMISO[code.split('.')[0]] ?? code.split('.')[0];
 export const accionPermiso = (code) => PERMISOS_PROPIOS[code] ?? ACCIONES_PERMISO[code.split('.').slice(1).join('.')] ?? code.split('.').slice(1).join('.');
@@ -990,6 +1029,20 @@ export const etiquetaPermiso = (code) => `${moduloPermiso(code)} · ${accionPerm
 // Tipos de aviso que emite el código, con su etiqueta. AUD-47 (David, 2026-10-07): uno por cada tipo del catálogo de la API
 // (apps/api/src/avisos-catalogo.js), que también crea sus reglas de fábrica; la prueba de formularios exige que coincidan.
 export const AVISOS = {
+  'inventario.orden_reabierta':'Revisión reabierta: revisar reservas',
+ 'finanzas.orden_descancelada':'Orden descancelada: revisar cobranza',
+ 'captura.prueba_enviada': 'Prueba enviada al dentista',
+  'captura.prueba_respuesta': 'Respuesta del dentista a una prueba',
+  'captura.mensaje_laboratorio': 'Mensaje de la clínica en una orden',
+  'captura.mensaje_clinica': 'Mensaje del laboratorio en una orden',
+  'captura.cambio_clinica': 'Cambio del laboratorio en una orden',
+  'captura.pedido_aceptado': 'Pedido aceptado por el laboratorio',
+  'captura.pedido_por_aprobar':'Pedido pendiente de aprobación clínica',
+  'captura.pedido_rechazado_clinica':'Pedido rechazado por la clínica',
+  'captura.solicitud_cambio_abierta':'Solicitud de cambio o cancelación por revisar',
+  'captura.solicitud_cambio_aplicada':'Solicitud aplicada',
+  'captura.solicitud_cambio_rechazada':'Solicitud rechazada',
+  'captura.solicitud_cambio_retirada':'Solicitud retirada',
   'orden.aprobada': 'Orden aprobada',
   'orden.requiere_correccion': 'Orden requiere corrección',
   'orden.corregida': 'Orden corregida, lista para revisión',
@@ -999,6 +1052,7 @@ export const AVISOS = {
   'calidad.retrabajo': 'Retrabajo abierto',
   'calidad.orden_cancelada': 'Orden cancelada con trabajo en Calidad',
   'produccion.ruta_publicada': 'Ruta de producción publicada (versión nueva)',
+  'produccion.contenido_cambiado': 'Cambio clínico de una UP para la estación',
   'inventario.reorden': 'Material bajo reorden',
   'inventario.recall': 'Retiro de lote (recall)',
   'inventario.conteo': 'Conteo con diferencias por aprobar',
@@ -1010,6 +1064,7 @@ export const AVISOS = {
   'inventario.compra_precios': 'Orden de compra con precios por capturar',
   'inventario.diferencia_revision': 'Diferencia de material por revisar',
   'inventario.reserva_faltante': 'Reserva que pasó a faltante por existencia insuficiente',
+  'inventario.material_por_faltar': 'Material que no alcanza para órdenes enviadas sin aprobar',
   'inventario.evento_cuarentena': 'Demanda de material en cuarentena (Inventarios no la procesó)',
   'inventario.orden_cancelada': 'Orden cancelada con material reservado o entregado',
   'inventario.custodia_sobrante': 'Material en custodia de un trabajo entregado',
@@ -1020,6 +1075,7 @@ export const AVISOS = {
   'inventario.no_apto': 'Material no apto por dar de baja',
   'orden.sin_avance': 'Orden sin avance con material reservado',
   'finanzas.orden_cancelada': 'Orden cancelada con cargo',
+  'finanzas.trabajo_cancelado': 'Trabajo cancelado en producción',
   'finanzas.pago_reversado': 'Pago de cliente reversado',
   'finanzas.recepcion_corregida': 'Recepción de compra corregida (cuentas por pagar)',
   'finanzas.excedente_subio': 'Excedente de una factura de proveedor subió (quien autoriza excedentes)',
@@ -1060,6 +1116,15 @@ export const AVISOS = {
 // AUD-47: destinatario que la regla no cambia; Configuración › Avisos lo muestra en lugar del selector (la regla sí enciende o apaga
 // el aviso). Los avisos dirigidos a una persona y el que emite la base de datos; la prueba de formularios los compara con el catálogo.
 export const AVISOS_DESTINATARIO_FIJO = {
+  'captura.prueba_enviada': 'Dentista solicitante con acceso vigente a la orden (aviso dirigido)',
+  'captura.mensaje_clinica': 'Personas de la clínica con acceso vigente a la orden (aviso dirigido)',
+  'captura.cambio_clinica': 'Personas de la clínica con acceso vigente a la orden (aviso dirigido)',
+  'captura.pedido_aceptado': 'Personas de la clínica con acceso vigente a la orden (aviso dirigido)',
+  'captura.pedido_por_aprobar':'Administradores clínicos con lectura vigente (aviso dirigido)',
+  'captura.pedido_rechazado_clinica':'Autor con lectura vigente en su contexto original (aviso dirigido)',
+  'captura.solicitud_cambio_aplicada':'Solicitante (aviso dirigido)',
+  'captura.solicitud_cambio_rechazada':'Solicitante (aviso dirigido)',
+  'captura.solicitud_cambio_retirada':'Solicitante (aviso dirigido)',
   'nomina.ajustes_descartados': 'Cada persona que registró los ajustes descartados (aviso dirigido)',
   'nomina.cancelacion_rechazada': 'Quien pidió la cancelación (aviso dirigido)',
   'destajo.cuarentena': 'Destajo · Registrar (lo genera el sistema al registrar una salida en el tablero)',

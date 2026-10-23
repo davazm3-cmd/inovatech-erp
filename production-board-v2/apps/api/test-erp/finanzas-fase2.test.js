@@ -13,7 +13,7 @@ const lab = config.labId;
 before(async () => {
   app = await nuevaApp();
   http = cliente(app);
-  for (const u of ['admin', 'coordinador', 'tecnico', 'finanzas', 'direccion', 'almacen', 'recepcion']) S[u] = await sesion(u);
+  for (const u of ['admin', 'coordinador', 'tecnico', 'finanzas', 'lectura', 'almacen', 'recepcion']) S[u] = await sesion(u);
   // DEC-5: de fábrica solo Recepción ve pagos y costos; estas pruebas usan los perfiles a los que el administrador del laboratorio
   // se lo daría (comando real). Los valores de fábrica se prueban en pagos-costos.test.js.
   await pagosYCostos(http, S.admin, CON_PAGOS);
@@ -26,7 +26,7 @@ before(async () => {
   S.lector = await sesion(user);
 });
 after(async () => {await pagosYCostos(http, S.admin, CON_PAGOS, false); await app.close(); await owner.end();});
-const CON_PAGOS = ['finanzas', 'direccion', 'admin'];
+const CON_PAGOS = ['finanzas', 'lectura', 'admin'];
 
 const hoy = async () => (await owner.query('SELECT (clock_timestamp() AT TIME ZONE $1)::date::text AS d', [config.laboratoryTimezone])).rows[0].d;
 const masDias = async (d, n) => (await owner.query('SELECT ($1::date+$2::int)::text AS d', [d, n])).rows[0].d;
@@ -84,7 +84,7 @@ test('fase 2 · lecturas: finanzas, dirección y administración leen; coordinac
     '/api/v1/finanzas/cxp/pagos', '/api/v1/finanzas/cxp/aging', '/api/v1/finanzas/rentabilidad/ordenes', '/api/v1/finanzas/rentabilidad/unidades',
     '/api/v1/finanzas/inventario/valuacion', '/api/v1/finanzas/activos'];
   for (const url of urls) {
-    for (const who of ['finanzas', 'direccion', 'admin']) assert.equal((await http.get(S[who], url)).status, 200, `${who} ${url}`);
+    for (const who of ['finanzas', 'lectura', 'admin']) assert.equal((await http.get(S[who], url)).status, 200, `${who} ${url}`);
     for (const who of ['coordinador', 'tecnico', 'almacen']) assert.equal((await http.get(S[who], url)).status, 403, `${who} ${url}`);
     // DEC-5: Recepción («Pagos y costos» de fábrica) ve la valuación del inventario (costos) y nada más de Finanzas.
     assert.equal((await http.get(S.recepcion, url)).status, url === '/api/v1/finanzas/inventario/valuacion' ? 200 : 403, `recepcion ${url}`);
@@ -94,13 +94,13 @@ test('fase 2 · lecturas: finanzas, dirección y administración leen; coordinac
   assert.equal((await http.get(S.lector, '/api/v1/finanzas/cxp/facturas')).status, 200);
   assert.equal((await http.get(S.lector, '/api/v1/finanzas/inventario/valuacion')).status, 403);
   assert.equal((await http.get(S.lector, '/api/v1/finanzas/activos')).status, 403);
-  const rl = (await http.get(S.lector, '/api/v1/finanzas/rentabilidad/ordenes')).body;
+  const rl = (await http.get(S.lector, '/api/v1/finanzas/rentabilidad/ordenes?actualizar=1')).body;
   assert.equal(rl.visibilidad.material, false);
   assert.equal(rl.visibilidad.mano_obra, false);
   assert.ok(rl.items.length > 0 && rl.items.every(i => i.material === null && i.mano_obra === null && i.margen === null && i.motivos.some(m => /permiso/.test(m))));
   // Parámetros inválidos → 400; detalle inexistente → 404.
   assert.equal((await http.get(S.finanzas, '/api/v1/finanzas/cxp/facturas?estado=rara')).status, 400);
-  assert.equal((await http.get(S.finanzas, '/api/v1/finanzas/rentabilidad/ordenes?desde=2026-02-30')).status, 400);
+  assert.equal((await http.get(S.finanzas, '/api/v1/finanzas/rentabilidad/ordenes?actualizar=1&desde=2026-02-30')).status, 400);
   assert.equal((await http.get(S.finanzas, `/api/v1/finanzas/cxp/pagos/${randomUUID()}`)).status, 404);
   assert.equal((await http.get(S.finanzas, `/api/v1/finanzas/cxp/compras/${randomUUID()}`)).status, 404);
   // Contadores: CxP y efectivo de Logística por recibir; facultades de fase 2 evaluadas por el servidor.
@@ -109,7 +109,7 @@ test('fase 2 · lecturas: finanzas, dirección y administración leen; coordinac
   assert.match(k.efectivo_por_recibir.monto, /^\d+\.\d{2}$/);
   assert.equal(k.puede.cxp, true);
   assert.equal(k.puede.reversar_cxp, true);
-  const d = (await http.get(S.direccion, '/api/v1/finanzas/contadores')).body;
+  const d = (await http.get(S.lectura, '/api/v1/finanzas/contadores')).body;
   assert.equal(d.puede.cxp, false);
   assert.equal(d.puede.activos, false);
 });
@@ -117,7 +117,7 @@ test('fase 2 · lecturas: finanzas, dirección y administración leen; coordinac
 test('CxP · factura de proveedor contra OC y recepciones: vencimiento por días de crédito, conciliación y rechazos', async () => {
   const c = await compra();
   const base = {purchase_order_id: c.oc, receipt_ids: c.receipts, supplier_folio: 'FAC-100', invoice_date: await masDias(await hoy(), -3), amount: '1073.00'};
-  assert.equal((await http.post(S.direccion, '/api/v1/finanzas/cxp/facturas', {...base, expected_supplier_revision: '0'})).status, 403);
+  assert.equal((await http.post(S.lectura, '/api/v1/finanzas/cxp/facturas', {...base, expected_supplier_revision: '0'})).status, 403);
   assert.equal((await http.post(S.coordinador, '/api/v1/finanzas/cxp/facturas', {...base, expected_supplier_revision: '0'})).status, 403);
   assert.equal((await http.post(S.finanzas, '/api/v1/finanzas/cxp/facturas', {...base, iva: '16', expected_supplier_revision: '0'})).status, 400);
   assert.equal((await http.post(S.finanzas, '/api/v1/finanzas/cxp/facturas', {...base, amount: '10.001', expected_supplier_revision: '0'})).status, 400);
@@ -214,7 +214,7 @@ test('CxP · pagos a proveedor: aplicaciones, anticipo, reverso con motivo, anul
   r = await http.post(S.finanzas, '/api/v1/finanzas/cxp/pagos', {...pagoBase, amount: '100.00', expected_supplier_revision: await revision(c.prv.id),
     applications: [{invoice_id: fx.invoice_id, amount: '100.00'}]});
   assert.equal(r.body.code, 'FACTURA_AJENA');
-  assert.equal((await http.post(S.direccion, '/api/v1/finanzas/cxp/pagos', {...pagoBase, amount: '1.00', expected_supplier_revision: '0'})).status, 403);
+  assert.equal((await http.post(S.lectura, '/api/v1/finanzas/cxp/pagos', {...pagoBase, amount: '1.00', expected_supplier_revision: '0'})).status, 403);
   // Pago aplicado a dos facturas (A completa, B parcial).
   r = await http.post(S.finanzas, '/api/v1/finanzas/cxp/pagos', {...pagoBase, amount: '1000.00', expected_supplier_revision: await revision(c.prv.id),
     applications: [{invoice_id: fa.invoice_id, amount: '925.00'}, {invoice_id: fb.invoice_id, amount: '75.00'}]});
@@ -243,7 +243,7 @@ test('CxP · pagos a proveedor: aplicaciones, anticipo, reverso con motivo, anul
   assert.equal(r.body.code, 'FACTURA_CON_PAGOS');
   // Reverso: dirección 403; sin motivo 400; revisión vieja 409; correcto restituye los saldos de A y B.
   let rev = await revision(c.prv.id);
-  assert.equal((await http.post(S.direccion, `/api/v1/finanzas/cxp/pagos/${p1.payment_id}/reverso`, {expected_supplier_revision: rev, reason: 'x'})).status, 403);
+  assert.equal((await http.post(S.lectura, `/api/v1/finanzas/cxp/pagos/${p1.payment_id}/reverso`, {expected_supplier_revision: rev, reason: 'x'})).status, 403);
   assert.equal((await http.post(S.finanzas, `/api/v1/finanzas/cxp/pagos/${p1.payment_id}/reverso`, {expected_supplier_revision: rev, reason: ' '})).status, 400);
   assert.equal((await http.post(S.finanzas, `/api/v1/finanzas/cxp/pagos/${p1.payment_id}/reverso`, {expected_supplier_revision: '1', reason: 'Prueba'})).body.code, 'SALDO_CAMBIO');
   r = await http.post(S.finanzas, `/api/v1/finanzas/cxp/pagos/${p1.payment_id}/reverso`, {expected_supplier_revision: rev, reason: 'Transferencia devuelta por el banco (prueba)'});
@@ -347,7 +347,7 @@ test('activos: depreciación en línea recta y por saldos decrecientes según fi
   assert.equal(a.totales.depreciacion_acumulada, sumar(activos.map(i => i.depreciacion_acumulada)));
   // Saldos decrecientes (configuración versionada): valor en libros = costo × (1 − factor ÷ vida)^(meses ÷ 12), mínimo el residual.
   const cfg = (await http.get(S.finanzas, '/api/v1/configuracion/ajustes/finanzas.depreciacion')).body;
-  assert.equal((await http.post(S.direccion, '/api/v1/configuracion/ajustes/finanzas.depreciacion', {expected_revision: cfg.revision, payload: cfg.payload, reason: 'x'})).status, 403);
+  assert.equal((await http.post(S.lectura, '/api/v1/configuracion/ajustes/finanzas.depreciacion', {expected_revision: cfg.revision, payload: cfg.payload, reason: 'x'})).status, 403);
   let w = await http.post(S.finanzas, '/api/v1/configuracion/ajustes/finanzas.depreciacion', {expected_revision: cfg.revision,
     payload: {...cfg.payload, metodo: 'saldos_decrecientes'}, reason: 'Prueba de método (prueba)'});
   assert.equal(w.status, 200, JSON.stringify(w.body));
@@ -367,7 +367,7 @@ test('activos: depreciación en línea recta y por saldos decrecientes según fi
 
 test('rentabilidad por orden: material = costo de Inventarios, mano de obra = líneas de destajo, notas de crédito y margen', async () => {
   const desde = await masDias(await hoy(), -90);
-  const r = await http.get(S.finanzas, `/api/v1/finanzas/rentabilidad/ordenes?desde=${desde}`);
+  const r = await http.get(S.finanzas, `/api/v1/finanzas/rentabilidad/ordenes?actualizar=1&desde=${desde}`);
   assert.equal(r.status, 200, JSON.stringify(r.body));
   const {items, totales, visibilidad} = r.body;
   assert.equal(visibilidad.material, true);
@@ -439,7 +439,7 @@ test('rentabilidad por orden: material = costo de Inventarios, mano de obra = l�
   assert.equal(sumar(det.participaciones.map(x => x.monto)), det.orden.mano_obra);
   assert.equal((await http.get(S.finanzas, `/api/v1/finanzas/rentabilidad/ordenes/${randomUUID()}`)).status, 404);
   // Dirección lee lo mismo (economía, costos y nómina en lectura).
-  const dir = (await http.get(S.direccion, `/api/v1/finanzas/rentabilidad/ordenes/${objetivo.order_id}`)).body;
+  const dir = (await http.get(S.lectura, `/api/v1/finanzas/rentabilidad/ordenes/${objetivo.order_id}`)).body;
   assert.equal(dir.orden.margen, det.orden.margen);
   // UP en proceso: costos reales a la fecha por unidad.
   const up = (await http.get(S.finanzas, '/api/v1/finanzas/rentabilidad/unidades')).body;

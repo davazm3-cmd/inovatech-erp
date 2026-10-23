@@ -9,7 +9,7 @@
 // se nombra «un dato del formulario»: nunca se muestra el nombre técnico.
 export const NOMBRES_CAMPO = Object.freeze({
   patient_reference: 'Referencia del paciente',
-  requested_due_date: 'Fecha solicitada',
+  requested_due_date: 'Fecha deseada',
   committed_due_date: 'Fecha compromiso',
   due_date: 'Fecha de vencimiento',
   received_at: 'Fecha de recepción',
@@ -161,7 +161,7 @@ const SIN_TEXTO = Object.freeze({
   NO_ENCONTRADO: 'No se encontró el registro; puede que ya no exista. Actualice la pantalla.',
   NO_AUTORIZADO: 'No tiene permiso para esta acción.',
   SESION_REQUERIDA: 'La sesión expiró. Vuelva a iniciar sesión.',
-  CSRF_INVALIDO: 'La sesión cambió. Actualice la página e inténtelo de nuevo.',
+  CSRF_INVALIDO: 'La página quedó desactualizada. Recárguela y vuelva a intentarlo.',
   OPERACION_REUTILIZADA: 'Esta operación ya se usó con otros datos. Vuelva a abrir el formulario e inténtelo de nuevo.',
   OPERACION_EN_CURSO: 'La operación sigue en curso. Espere un momento y actualice.',
   ORDEN_INCONSISTENTE: 'La orden cambió mientras la editaba. Actualice e inténtelo de nuevo.',

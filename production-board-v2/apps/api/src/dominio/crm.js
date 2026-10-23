@@ -40,15 +40,25 @@ export const preferencias = z.strictObject({
 const CON = 'áàäâãéèëêíìïîóòöôõúùüûñç', SIN = 'aaaaaeeeeiiiiooooouuuunc';
 export const fold = expr => `translate(lower(${expr}),'${CON}','${SIN}')`;
 export const foldText = s => String(s).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
+// Una sola regla de cliente repetido para el alta individual, su edición y la importación desde Excel (decisión de David,
+// 2026-10-22, pendiente 4: «Unifica»): el código no se repite y el nombre tampoco, comparado sin acentos ni mayúsculas, contra
+// todos los clientes del laboratorio. `excluir` deja fuera al propio cliente cuando se edita.
+export async function clientesExistentes(c, lab, excluir = null) {
+  const codigos = new Set((await c.query('SELECT code FROM customer_profiles WHERE laboratory_id=$1 AND code IS NOT NULL AND customer_id IS DISTINCT FROM $2',
+    [lab, excluir])).rows.map(r => r.code));
+  const nombres = new Set((await c.query('SELECT display_name FROM customers WHERE laboratory_id=$1 AND id IS DISTINCT FROM $2', [lab, excluir])).rows
+    .map(r => foldText(r.display_name)));
+  return {codigos, nombres, nombreRepetido: n => nombres.has(foldText(n)), codigoRepetido: k => !!k && codigos.has(k)};
+}
 
 // ── Consultas derivadas ───────────────────────────────────────────────────────────────────────────────────────
 // Órdenes con estado general DERIVADO (mismo criterio que el tablero), sin importes ni detalle clínico. $1 = laboratorio.
 export const ORDENES_SQL = `SELECT o.id AS order_id,o.customer_id,h.requesting_dentist_id AS dentist_id,o.submitted_at,oa.folio,oa.delivered_at,
-  oa.committed_due_date,oa.review_status,${ESTADO_GENERAL_SQL} AS estado_general
+  oa.committed_due_date,o.capture_schema,oa.review_status,${ESTADO_GENERAL_SQL} AS estado_general
  FROM orders o JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(o.laboratory_id,o.id)
  JOIN order_header_versions h ON (h.laboratory_id,h.order_id,h.header_revision)=(o.laboratory_id,o.id,o.header_revision)
  ${UNIDADES_LATERAL}
- WHERE o.laboratory_id=$1`;
+ WHERE o.laboratory_id=$1 AND o.submitted_at IS NOT NULL AND oa.cancelled_at IS NULL`;
 
 // Trabajos de la orden (alias o): resumen legible y categorías distintas.
 export const TRABAJO_SQL = `(SELECT string_agg(cv.display_name||CASE WHEN v.quantity<>1 THEN ' ×'||v.quantity::text ELSE '' END,' · ' ORDER BY w.position)
@@ -104,6 +114,8 @@ const RECHAZOS = {NO_AUTORIZADO: 403, DATOS_INVALIDOS: 422, TIPO_INMUTABLE: 409,
 const RESTRICCIONES = {
   customer_profiles_code: [409, 'CODIGO_DUPLICADO', 'ya existe un cliente con ese código'],
   dentist_profiles_code: [409, 'CODIGO_DUPLICADO', 'ya existe un dentista con ese código'],
+  // R-30/CA-018 (104): un dentista tiene a lo más un cliente activo.
+  capture_dentist_one_active_customer: [409, 'DENTISTA_CON_CLIENTE_ACTIVO', 'el dentista ya tiene un cliente activo'],
 };
 export async function sql(c, text, params) {
   try {return await c.query(text, params);}

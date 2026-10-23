@@ -18,6 +18,20 @@
 //  · dirigido: va a una persona (audienceUserId, 065); la audiencia de una regla no lo redirige: la regla lo enciende o lo apaga;
 //  · base: lo emite la base de datos y no notify(); la regla lo enciende o lo apaga, y la audiencia es la que fija la base.
 export const CATALOGO_AVISOS = Object.freeze({
+  'captura.solicitud_cambio_abierta':{audiencia:'ordenes.revisar'},
+  'captura.pedido_por_aprobar':{dirigido:true},
+  'captura.pedido_rechazado_clinica':{dirigido:true},
+  'captura.solicitud_cambio_aplicada':{dirigido:true},
+  'captura.solicitud_cambio_rechazada':{dirigido:true},
+  'captura.solicitud_cambio_retirada':{dirigido:true},
+  'inventario.orden_reabierta':{audiencia:'inventario.surtir'},
+  'finanzas.orden_descancelada':{audiencia:'finanzas.cobranza'},
+  'captura.prueba_enviada': {dirigido: true},
+  'captura.prueba_respuesta': {audiencia: 'ordenes.gestionar'},
+  'captura.mensaje_laboratorio': {audiencia: 'ordenes.revisar'},
+  'captura.mensaje_clinica': {dirigido: true},
+  'captura.cambio_clinica': {dirigido: true},
+  'captura.pedido_aceptado': {dirigido: true},
   // Órdenes (tablero-ordenes.js, correccion-ordenes.js y la entrega de logistica/comandos-salida.js)
   // AUD-105 (David, 2026-10-08): «Regresar a revisión» (T19) avisa a quien revisa órdenes, con el motivo.
   'orden.regresada_revision': {audiencia: 'ordenes.revisar'},
@@ -28,6 +42,7 @@ export const CATALOGO_AVISOS = Object.freeze({
   'orden.sin_avance': {audiencia: 'ordenes.cancelar'},
   // Producción y Calidad
   'produccion.ruta_publicada': {audiencia: 'produccion.leer'},
+  'produccion.contenido_cambiado': {audiencia: 'produccion.leer'},
   'calidad.rechazo': {audiencia: 'calidad.leer'},
   'calidad.retrabajo': {audiencia: 'produccion.leer'},
   'calidad.orden_cancelada': {audiencia: 'calidad.gestionar'},
@@ -52,6 +67,7 @@ export const CATALOGO_AVISOS = Object.freeze({
   'inventario.compra_precios': {audiencia: 'inventario.costos'},
   'inventario.evento_cuarentena': {audiencia: 'inventario.resolver'},
   'inventario.reserva_faltante': {audiencia: 'inventario.surtir'},
+  'inventario.material_por_faltar': {audiencia: 'inventario.surtir'},
   'inventario.custodia_sobrante': {audiencia: 'inventario.surtir'},
   'inventario.material_por_resolver': {audiencia: 'inventario.surtir'},
   'inventario.orden_cancelada': {audiencia: 'inventario.surtir'},
@@ -84,6 +100,7 @@ export const CATALOGO_AVISOS = Object.freeze({
   'finanzas.vencido': {audiencia: 'finanzas.leer'},
   'finanzas.pago_reversado': {audiencia: 'finanzas.leer'},
   'finanzas.orden_cancelada': {audiencia: 'finanzas.cobranza'},
+  'finanzas.trabajo_cancelado': {audiencia: 'finanzas.cobranza'},
   'finanzas.recepcion_corregida': {audiencia: 'finanzas.cxp'},
   // AUD-126 (2026-10-08): el excedente de una factura de proveedor subió al recalcularse (AUD-117) y lo nuevo pide autorización;
   // va a quien autoriza excedentes (con «lo autoriza otra persona» encendida, menos quien registró la factura), sin importes.

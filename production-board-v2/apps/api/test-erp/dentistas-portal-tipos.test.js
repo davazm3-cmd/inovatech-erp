@@ -30,10 +30,10 @@ const importeLista = async orderId => (await uno('SELECT coalesce(sum(line_amoun
 
 test('AUD-39: «Tipos de trabajo» del portal deja fuera las órdenes canceladas (antes y en producción); las no aprobadas siguen', async () => {
   // Una clínica de la semilla en la que Recepción captura (contexto de laboratorio), con su configuración del portal.
-  const cli = await uno(`SELECT cu.id,cp.code FROM order_contexts oc JOIN customers cu ON (cu.laboratory_id,cu.id)=(oc.laboratory_id,oc.customer_id)
+  const cli = await uno(`SELECT cu.id,cp.code FROM order_contexts oc JOIN customers cu ON cu.laboratory_id=oc.laboratory_id
     JOIN customer_profiles cp ON (cp.laboratory_id,cp.customer_id)=(cu.laboratory_id,cu.id)
     JOIN customer_portal_settings ps ON (ps.laboratory_id,ps.customer_id)=(cu.laboratory_id,cu.id)
-    WHERE oc.laboratory_id=$1 AND oc.user_id=$2 AND oc.kind='lab_staff' AND cu.kind='clinic' ORDER BY cp.code LIMIT 1`, [lab, USERS.recepcion]);
+    WHERE oc.laboratory_id=$1 AND oc.user_id=$2 AND oc.kind='lab_staff' AND oc.capture_duty='reception' AND oc.customer_id IS NULL AND cu.kind='clinic' ORDER BY cp.code LIMIT 1`, [lab, USERS.recepcion]);
   assert.ok(cli, 'la semilla tiene una clínica en la que captura Recepción');
   const categoria = (await uno(`SELECT i.category FROM catalog_items i JOIN catalog_item_versions v ON (v.laboratory_id,v.item_id,v.version)=(i.laboratory_id,i.id,i.current_version)
     WHERE i.laboratory_id=$1 AND v.display_name=$2`, [lab, VARIANTE])).category;

@@ -39,7 +39,7 @@ export function imprimirOrden(o, units = []) {
 // permiso, el nombre del paciente no viaja en el documento. Sin indicarlo, sale sin la columna. La hoja de una orden
 // (imprimirOrden) no cambia.
 export function htmlListado(orders, { economia = false, pacientes = false, titulo = '' } = {}) {
-  const cab = ['Folio', ...(pacientes ? ['Paciente'] : []), 'Dentista', 'Cliente', 'Trabajos', 'Estado', 'Ingreso', 'Compromiso', ...(economia ? ['Importe', 'Saldo'] : [])];
+  const cab = ['Folio', ...(pacientes ? ['Paciente'] : []), 'Dentista', 'Cliente', 'Trabajos', 'Estado', 'Ingreso', 'Fecha compromiso', ...(economia ? ['Importe', 'Saldo'] : [])];
   const filas = orders.map((o) => [o.code, ...(pacientes ? [o.patient] : []), o.doctor, o.customerName || '—', o.work, o.estadoGeneral, o.fecha, o.committedDueDate || '—',
     ...(economia ? [dinero(o.monto), dinero(o.saldo)] : [])]);
   return `<h1>Órdenes de trabajo · ${esc(titulo)}</h1><p class="sub">${orders.length} órdenes</p><table><tr>${cab

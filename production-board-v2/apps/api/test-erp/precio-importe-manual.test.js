@@ -100,7 +100,7 @@ test('AUD-28 · en producción: con todos los precios el importe manual se recha
     // Negativos: sin importe manual (409 que nombra el concepto), sin motivo (400) y sin economía (403); nada se aprueba.
     r = await aprobar(httpProd, S.admin, o.orderId);
     assert.deepEqual([r.status, r.body.code], [409, 'PRECIOS_PENDIENTES'], JSON.stringify(r.body));
-    assert.match(r.body.message, /sin precio de lista para: Guarda oclusal · EJEMPLO \(trabajo 2\)$/);
+    assert.match(r.body.message, /No se puede aceptar: 1 concepto\(s\) no tienen precio: Guarda oclusal · EJEMPLO \(trabajo 2\)\. Complete sus precios en el catálogo\.$/);
     assert.equal((await aprobar(httpProd, S.admin, o.orderId, {manual_amount: '1500.00'})).status, 400, 'sin motivo');
     assert.equal((await aprobar(httpProd, S.coordinador, o.orderId, {manual_amount: '1500.00', manual_reason: 'Sin economía (prueba AUD-28)'})).status, 403);
     assert.equal((await uno('SELECT review_status FROM order_admin WHERE laboratory_id=$1 AND order_id=$2', [lab, o.orderId])).review_status, 'en_revision');
@@ -144,6 +144,6 @@ test('AUD-28 · la cotización nombra el trabajo agregado al corregir que no tie
     assert.deepEqual(q.pricing.lines.map(l => [l.position, l.display_name, l.added, l.unit_price === null]), [[1, CON_PRECIO, false, false], [2, SIN_PRECIO, true, true]]);
     const r = await aprobar(http, S.admin, o.orderId);
     assert.deepEqual([r.status, r.body.code], [409, 'PRECIOS_PENDIENTES'], JSON.stringify(r.body));
-    assert.match(r.body.message, /sin precio de lista para: Guarda oclusal · EJEMPLO \(trabajo 2 agregado al corregir\)$/);
+    assert.match(r.body.message, /No se puede aceptar: 1 concepto\(s\) no tienen precio: Guarda oclusal · EJEMPLO \(trabajo 2 agregado al corregir\)\. Complete sus precios en el catálogo\.$/);
   });
 });

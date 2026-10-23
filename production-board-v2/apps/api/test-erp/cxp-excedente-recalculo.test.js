@@ -74,7 +74,7 @@ let original;
 before(async () => {
   app = await nuevaApp();
   http = cliente(app);
-  for (const u of ['admin', 'almacen', 'recepcion', 'finanzas', 'direccion']) S[u] = await sesion(u);
+  for (const u of ['admin', 'almacen', 'recepcion', 'finanzas', 'lectura']) S[u] = await sesion(u);
   S.otraCxp = await usuarioCon('Otra persona de cuentas por pagar', ['finanzas.leer', 'finanzas.cxp']);
   // AUD-116: quien configura Finanzas y tiene «Política de pagos manuales».
   S.politica = await usuarioCon('Finanzas con política de pagos manuales', ['finanzas.leer', 'finanzas.cxp', 'finanzas.configurar', 'finanzas.politica_pagos_manuales']);
@@ -142,7 +142,7 @@ test('AUD-110: si llegan recepciones después y se amparan en la factura, el exc
   ok(await pagar(f.invoice_id, TOTAL_OC), 201);
   assert.equal((await factura(f.invoice_id)).balance, '0.00');
   // Quien solo lee Finanzas ve que ya no pide autorización, sin lo recibido ni el excedente.
-  const d = await factura(f.invoice_id, S.direccion);
+  const d = await factura(f.invoice_id, S.lectura);
   assert.deepEqual([d.requiere_autorizacion, d.excess, d.recepciones_sin_factura], [false, null, 0]);
 });
 
@@ -183,7 +183,7 @@ test('AUD-110: amparar exige cuentas por pagar, recepciones libres de la misma O
   const ajena = await libres(otra.id);
   const sigue = async () => assert.deepEqual(await fila(f.invoice_id), {received_value: '0.00', excess: '500.00'});
   // Permisos: quien solo lee Finanzas no ampara.
-  assert.equal((await amparar(S.direccion, f.invoice_id, propia)).status, 403);
+  assert.equal((await amparar(S.lectura, f.invoice_id, propia)).status, 403);
   // Datos: al menos una, sin repetir, sin campos extra.
   assert.equal((await amparar(S.finanzas, f.invoice_id, [])).status, 400);
   assert.equal((await amparar(S.finanzas, f.invoice_id, [propia[0], propia[0]])).status, 400);

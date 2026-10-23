@@ -21,27 +21,40 @@ import {
 } from '@/components/ui/select';
 import { describeError } from '@/lib/api';
 import { useApiQuery, useCommand } from '@/lib/useApi';
+import {useConsultaLista} from '@/lib/useConsultaLista';
+import {Input} from '@/components/ui/input';
+import Paginacion from './Paginacion';
 import { stationLabel } from '@/lib/flow';
 import { useSession } from '@/lib/session';
 import { SEVERIDAD_NC, ORIGEN_RETRABAJO } from '@/lib/calidad';
 
-// Selector de UP activas (en flujo) del modelo real.
-const UnidadSelect = ({ units, value, onChange, id }) => (
+// Se consulta al abrir el diálogo; una selección conserva su detalle al pasar de página.
+function useUnidades(open, unitId) {
+  const [q,setQ] = useState('');
+  const pagina = useConsultaLista(open ? '/produccion/tablero' : null, {q,solo_incorporadas:true});
+  const detalle = useApiQuery(open && unitId ? `/produccion/tablero/unidades/${unitId}` : null);
+  return {pagina,q,setQ,units: (pagina.data?.items ?? []).filter(u => u.uuid && !u.delivered), unit: detalle.data?.unit ?? null,
+    error: pagina.error ?? detalle.error};
+}
+const UnidadSelect = ({ selection, value, onChange, id }) => <div className="space-y-2">
+  <Input aria-label="Buscar unidad de producción" placeholder="Buscar por UP, orden o paciente…" value={selection.q} onChange={e=>selection.setQ(e.target.value)} />
   <Select value={value} onValueChange={onChange}>
     <SelectTrigger id={id} className="h-9 text-xs"><SelectValue placeholder="Selecciona la unidad de producción" /></SelectTrigger>
     <SelectContent className="max-h-72">
-      {units.map((u) => (
-        <SelectItem key={u.uuid} value={u.uuid}>{u.id} · {u.orderCode} · {u.tipo} · {stationLabel(u.station)}</SelectItem>
-      ))}
+      {[...selection.units, ...(selection.unit && !selection.units.some(u=>u.uuid===selection.unit.uuid) ? [selection.unit] : [])].map(u =>
+        <SelectItem key={u.uuid} value={u.uuid}>{u.id} · {u.orderCode} · {u.tipo} · {stationLabel(u.station)}</SelectItem>)}
     </SelectContent>
   </Select>
-);
+  {selection.error && <p role="alert" className="text-xs text-red-700">{describeError(selection.error)}</p>}
+  <Paginacion pagina={selection.pagina} />
+</div>;
 
 // Registrar una no conformidad fuera de una inspección (p. ej. detectada en otra estación).
-export function RegistrarNcDialog({ open, onOpenChange, units, onDone }) {
+export function RegistrarNcDialog({ open, onOpenChange, onDone }) {
   const { enviarComando } = useCommand();
   const cats = useApiQuery(open ? '/catalogos-tecnicos/categorias_nc' : null);
   const [unitId, setUnitId] = useState('');
+  const selection = useUnidades(open,unitId);
   const [severity, setSeverity] = useState('menor');
   const [category, setCategory] = useState('');
   const [description, setDescription] = useState('');
@@ -69,7 +82,7 @@ export function RegistrarNcDialog({ open, onOpenChange, units, onDone }) {
         </DialogHeader>
         <div className="grid gap-3">
           {/* H-50: cada etiqueta queda conectada a su control (htmlFor e id). */}
-          <div className="grid gap-1.5"><Label className="text-xs" htmlFor="nc-unidad">Unidad de producción</Label><UnidadSelect id="nc-unidad" units={units} value={unitId} onChange={setUnitId} /></div>
+          <div className="grid gap-1.5"><Label className="text-xs" htmlFor="nc-unidad">Unidad de producción</Label><UnidadSelect id="nc-unidad" selection={selection} value={unitId} onChange={setUnitId} /></div>
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="grid gap-1.5">
               <Label className="text-xs" htmlFor="nc-severidad">Severidad</Label>
@@ -104,10 +117,11 @@ export function RegistrarNcDialog({ open, onOpenChange, units, onDone }) {
 // AUD-103 (David, 2026-10-08): rehacer una unidad lista desde Calidad con su no conformidad no pide supervisión; sin no conformidad
 // la pide (produccion.supervisar), y el diálogo lo avisa antes de enviar (el servidor lo vuelve a comprobar). AUD-104: si la unidad
 // estaba en un envío abierto, el acuse dice de cuál salió.
-export function CrearRetrabajoDialog({ open, onOpenChange, units, preset, onDone, staff = [] }) {
+export function CrearRetrabajoDialog({ open, onOpenChange, preset, onDone, staff = [] }) {
   const { enviarComando } = useCommand();
   const { can } = useSession();
   const [unitId, setUnitId] = useState('');
+  const selection = useUnidades(open,unitId);
   const [origin, setOrigin] = useState('no-conformidad');
   const [reason, setReason] = useState('');
   const [toNode, setToNode] = useState('');
@@ -121,7 +135,7 @@ export function CrearRetrabajoDialog({ open, onOpenChange, units, preset, onDone
     setToNode('');
     setAssigned('');
   }, [open, preset]);
-  const unit = units.find((u) => u.uuid === unitId);
+  const unit = selection.unit;
   const anteriores = useMemo(() => (unit?.nodes || []).filter((n) => n.ordinal < unit.nodeOrdinal), [unit]);
   const conNc = !!preset?.ncId && origin === 'no-conformidad' && preset?.unitId === unitId;
   const listaSinNc = unit?.estadoCodigo === 'COMPLETADA' && !conNc && !can('produccion.supervisar');
@@ -153,7 +167,7 @@ export function CrearRetrabajoDialog({ open, onOpenChange, units, preset, onDone
         </DialogHeader>
         <div className="grid gap-3">
           <div className="grid gap-1.5"><Label className="text-xs">Unidad de producción</Label>
-            <UnidadSelect units={units} value={unitId} onChange={(v) => { setUnitId(v); setToNode(''); }} /></div>
+            <UnidadSelect selection={selection} value={unitId} onChange={(v) => { setUnitId(v); setToNode(''); }} /></div>
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="grid gap-1.5">
               <Label className="text-xs">Origen</Label>

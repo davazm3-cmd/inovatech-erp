@@ -59,7 +59,7 @@ try {
   assert.equal(a.reglas.clientes_inactivos.rango, '61-90');
   assert.equal(a.reglas.cartera_vencida.monto_minimo, 7500);
   // Las reglas opcionales de la fase 2 (semilla 096) se conservan al guardar desde Configuración: el formulario las conoce.
-  assert.deepEqual(['equipos_falla', 'mantenimiento_vencido', 'skus_reorden'].map((r) => a.reglas[r]?.severidad), ['critica', 'advertencia', 'advertencia']);
+  assert.deepEqual(['equipos_falla', 'mantenimiento_vencido', 'skus_reorden', 'material_por_faltar'].map((r) => a.reglas[r]?.severidad), ['critica', 'advertencia', 'advertencia', 'advertencia']);
   const m = vigente('inteligencia.metas').metas;
   assert.equal(m['calidad.fpy'], 97.5);
   assert.equal(m['rentabilidad.margen_pct'], 40);

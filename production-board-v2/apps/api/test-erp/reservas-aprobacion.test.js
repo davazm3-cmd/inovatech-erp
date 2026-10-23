@@ -159,7 +159,7 @@ test('D2 (a): Coordinación cancela una orden aprobada sin producción: libera r
   assert.deepEqual(rs.filter(x => ['reservada', 'faltante'].includes(x.status)), []);
   const acciones = (await owner.query(`SELECT a.action,a.reason FROM inventory_reservation_actions a JOIN stock_reservations r ON (r.laboratory_id,r.id)=(a.laboratory_id,a.reservation_id)
     WHERE r.laboratory_id=$1 AND r.order_id=$2`, [lab, orderId])).rows;
-  assert.ok(acciones.length === abiertas.length && acciones.every(a => a.action === 'cancelada' && /cancelada/.test(a.reason)), JSON.stringify(acciones));
+  assert.ok(acciones.length === abiertas.length && acciones.every(a => a.action === 'cancelada' && a.reason === 'El dentista no volvió con el caso (prueba)'), JSON.stringify(acciones));
   const custodia = (await owner.query(`SELECT k.assigned::text AS assigned,k.pending::text AS pending,(SELECT string_agg(e.cause,',') FROM inventory_custody_entries e
     WHERE e.laboratory_id=k.laboratory_id AND e.delivery_movement_id=k.delivery_movement_id AND e.kind='por_resolver') AS causas
     FROM inventory_delivery_custody k WHERE k.laboratory_id=$1 AND k.order_id=$2`, [lab, orderId])).rows;
@@ -210,8 +210,8 @@ test('D2 (a): una orden en revisión se cancela sin aviso a Almacén; su demanda
   r = await http.post(S.coordinador, `/api/v1/tablero/ordenes/${b.orderId}/revision`, {expected_revision: (await detalle(b.orderId)).revision, observations: 'Falta información (prueba)'});
   assert.equal(r.status, 200, JSON.stringify(r.body));
   assert.equal((await cancelar(S.coordinador, b.orderId)).status, 200);
-  const ctx = (await owner.query(`SELECT oc.id AS context_id,oc.customer_id FROM order_contexts oc JOIN customer_profiles cp ON (cp.laboratory_id,cp.customer_id)=(oc.laboratory_id,oc.customer_id)
-    WHERE oc.laboratory_id=$1 AND oc.user_id=$2 AND oc.kind='lab_staff' AND cp.code='CLN-001'`, [lab, S.recepcion.user])).rows[0];
+  const ctx = (await owner.query(`SELECT oc.id AS context_id,cp.customer_id FROM order_contexts oc JOIN customer_profiles cp ON cp.laboratory_id=oc.laboratory_id
+    WHERE oc.laboratory_id=$1 AND oc.user_id=$2 AND oc.kind='lab_staff' AND oc.capture_duty='reception' AND oc.customer_id IS NULL AND cp.code='CLN-001'`, [lab, S.recepcion.user])).rows[0];
   r = await http.raw(S.recepcion, {method: 'PATCH', url: `/api/v1/orders/${b.orderId}`, headers: {'idempotency-key': randomUUID(), 'x-order-context': ctx.context_id},
     payload: {contract_version: '2', customer_id: ctx.customer_id, context_id: ctx.context_id, expected_revision: (await detalle(b.orderId)).revision,
       reason: 'Corrección después de cancelar (prueba)', header: {patient_reference: paciente('Paciente corregido')}}});

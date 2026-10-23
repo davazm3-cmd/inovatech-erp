@@ -1,9 +1,18 @@
 import {z} from 'zod';
 import {validateWorkDetails} from './dental-contract.js';
 import {ApiError} from './security.js';
+import {longitudTexto,mensajeLimiteCaptura,mensajeMotivoLargo} from '../../../shared/captura-textos.mjs';
 export const uuid=z.uuid();
 const version=z.string().regex(/^[1-9][0-9]*$/).max(18);
-const text=z.string().max(10000).nullable().optional().default(null);
+const text=z.string().trim().max(10000).nullable().optional().default(null);
+// Zod 4.4.3 mide .max() en unidades UTF-16; R-220 exige puntos de código.
+// mensaje: texto de la SPEC para ese campo (p. ej. V-033, V-355); sin él se usa el mensaje genérico con la ruta.
+export const textoCaptura=(max,mensaje=null)=>z.string().trim().superRefine((value,ctx)=>{
+ if(longitudTexto(value)>max)ctx.addIssue({code:'too_big',origin:'string',maximum:max,inclusive:true,message:'texto demasiado largo',...(mensaje?{mensaje_limite:mensaje(longitudTexto(value))}:{})});
+});
+// V-034: cualquier motivo admite hasta 500 caracteres, con el texto literal de la SPEC.
+export const motivoCaptura=()=>textoCaptura(500,mensajeMotivoLargo);
+const textoLargoCaptura=textoCaptura(10000).nullable().optional().default(null);
 // ── Cantidad de un trabajo (AUD-01, David, 2026-10-06) ─────────────────────────────────────────────────────────────────
 // Como máximo dos decimales: es el tope técnico del formato y lo demás se rechaza con 422. Hasta 8 enteros: el tope de la
 // columna más estrecha que la recibe (piecework_participation_versions.units, numeric(12,4)); la demanda de material que
@@ -30,15 +39,15 @@ export function validarCantidadTrabajo(value,trabajo) {
 }
 export const orderBody=z.strictObject({
  header:z.strictObject({
-  patient_reference:z.string().trim().min(1).max(300),requesting_dentist_id:uuid,
+  patient_reference:textoCaptura(300).min(1),requesting_dentist_id:uuid,
   origin_channel:text,origin_reference:text,received_at:z.iso.datetime({offset:true}).nullable().optional().default(null),
-  requested_due_date:z.iso.date().nullable().optional().default(null),instructions:text,
+  requested_due_date:z.iso.date().nullable().optional().default(null),instructions:textoLargoCaptura,
  }),
  works:z.array(z.strictObject({
   client_work_key:uuid,category:z.enum(['fija','removible','implante','ortodoncia','guardas','servicios']),
-  catalog_item_id:uuid,catalog_item_version:version,description:text,
+  catalog_item_id:uuid,catalog_item_version:version,description:textoLargoCaptura,
   quantity:workQuantity,
-  unit:z.string().min(1).max(100),instructions:text,details_schema_version:z.string().min(1).max(100),
+  unit:z.string().min(1).max(100),instructions:textoLargoCaptura,details_schema_version:z.string().min(1).max(100),
   // Validate each version explicitly; sin-detalles-v1 (trabajo sin datos dentales) admite solo details vacío.
   details:z.record(z.string(),z.unknown()),
  }).superRefine(validateWorkDetails)).min(1).refine(v=>new Set(v.map(w=>w.client_work_key)).size===v.length),
@@ -79,12 +88,31 @@ function motivoCampo(issue,value) {
 export function mensajeDatosInvalidos(error,value) {
  const issue=error?.issues?.[0];
  if(!issue) return 'Formato de solicitud inválido.';
+ // Captura F1, SPEC V-030: informar el límite sin reproducir el nombre ni truncarlo.
+ // El esquema ya aplica trim antes de max; contar el mismo valor normalizado.
+ if(issue.code==='too_big'&&issue.origin==='string'&&issue.maximum===300
+   &&issue.path?.length===2&&issue.path[0]==='header'&&issue.path[1]==='patient_reference') {
+  const nombre=valorEn(value,issue.path);
+  if(typeof nombre==='string') return `El nombre del paciente admite hasta 300 caracteres; lleva ${longitudTexto(nombre)}. Acórtelo para guardar.`;
+ }
+ const limite=issue.code==='too_big'&&issue.origin==='string'?mensajeLimiteCaptura(issue.path,valorEn(value,issue.path)):null;
+ if(limite) return limite;
+ if(issue.mensaje_limite) return issue.mensaje_limite;
+ if(issue.code==='too_big'&&issue.origin==='string'&&issue.message==='texto demasiado largo') {
+  const ruta=rutaCampo(issue.path), actual=longitudTexto(valorEn(value,issue.path));
+  return `El campo «${ruta}» admite hasta ${issue.maximum} caracteres; lleva ${actual}. Acórtelo para guardar.`;
+ }
  const ruta=rutaCampo(issue.path), motivo=motivoCampo(issue,value);
  return ruta?`Formato de solicitud inválido: el campo «${ruta}» ${motivo}.`:`Formato de solicitud inválido: la solicitud ${motivo}.`;
 }
 export function parse(schema,value) {
  const result=schema.safeParse(value);
- if(!result.success) throw new ApiError(400,'DATOS_INVALIDOS',mensajeDatosInvalidos(result.error,value));
+ if(!result.success) {
+  const error=new ApiError(400,'DATOS_INVALIDOS',mensajeDatosInvalidos(result.error,value));
+  const issue=result.error.issues[0];
+  if(issue?.code==='too_big'&&issue.origin==='string'&&(mensajeLimiteCaptura(issue.path,valorEn(value,issue.path))||issue.message==='texto demasiado largo')) error.subcode='TEXTO_DEMASIADO_LARGO';
+  throw error;
+ }
  return result.data;
 }
 export function canonical(value) {
@@ -92,5 +120,5 @@ export function canonical(value) {
  if(value && typeof value==='object') return `{${Object.keys(value).sort().map(k=>`${JSON.stringify(k)}:${canonical(value[k])}`).join(',')}}`;
  return JSON.stringify(value);
 }
-export const pageQuery=z.strictObject({q:z.string().max(200).optional().default(''),cursor:uuid.optional(),limit:z.coerce.number().int().min(1).max(100).optional().default(30)});
+export const pageQuery=z.strictObject({vista:z.enum(['activa','archivada','descartada','todas']).optional().default('activa'),q:z.string().max(200).optional().default(''),cursor:uuid.optional(),limit:z.coerce.number().int().min(1).max(100).optional().default(30)});
 export const customerOrderBody=orderBody.extend({contract_version:z.literal('2'),customer_id:uuid,context_id:uuid});

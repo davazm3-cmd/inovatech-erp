@@ -1,0 +1,77 @@
+.captura-orden-page{max-width:1440px;margin:auto;padding:1.5rem;color:var(--foreground)}.captura-orden-page h1{font-size:1.5rem;font-weight:700;letter-spacing:-.01em;color:hsl(var(--foreground))}.captura-orden-page h2{font-size:1.2rem;font-weight:600}.captura-orden-page h3{font-weight:600}.captura-orden-page header,.captura-orden-page section,.captura-orden-page article{margin-bottom:1rem}.captura-orden-page label{display:flex;flex-direction:column;gap:.3rem;margin:.6rem 0}.captura-orden-page input,.captura-orden-page select,.captura-orden-page textarea{border:1px solid hsl(var(--border));border-radius:.5rem;background:hsl(var(--card));padding:.55rem .7rem;max-width:100%;color:inherit;transition:border-color .15s,box-shadow .15s}
+.captura-orden-page input:hover:not(:disabled),.captura-orden-page select:hover:not(:disabled),.captura-orden-page textarea:hover:not(:disabled){border-color:hsl(var(--captura-acento-hsl)/.45)}.captura-orden-page textarea{width:100%;resize:vertical}.captura-orden-page button{padding:.5rem .85rem;border:1px solid hsl(var(--border));border-radius:.5rem;background:hsl(var(--card));margin:.25rem .25rem .25rem 0;font-weight:500;transition:background-color .15s,border-color .15s}
+.captura-orden-page button:hover:not(:disabled){background:hsl(var(--captura-acento-hsl)/.07);border-color:hsl(var(--captura-acento-hsl)/.4)}.captura-orden-page button:disabled{opacity:.55;cursor:not-allowed}.captura-orden-page button:focus-visible,.captura-orden-page input:focus-visible,.captura-orden-page select:focus-visible,.captura-orden-page textarea:focus-visible{outline:2px solid hsl(var(--ring));outline-offset:2px}.captura-contexto,.captura-campos{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:.75rem}.captura-trabajos article,.captura-acuse,.captura-reintento{border:1px solid hsl(var(--border));border-radius:.5rem;padding:1rem}.captura-error{color:hsl(var(--destructive));overflow-wrap:anywhere}.captura-error ul{list-style:disc;margin-left:1.2rem}.captura-orden-page small{font-size:.8rem}.captura-orden-page .captura-checkbox{flex-direction:row;align-items:center}.captura-orden-page fieldset{min-width:0}.captura-orden-page legend{font-size:1.2rem;font-weight:600}
+/* David (2026-10-20): títulos de sección con barra de acento, al estilo sencillo de LABDEN. */
+.captura-orden-page h2,.captura-orden-page legend{border-left:4px solid var(--captura-acento);padding-left:.6rem;line-height:1.25}
+.captura-orden-page aside[data-help-id="captura.ayuda"] h2{border-left:0;padding-left:0}.captura-orden-page [aria-invalid=true]{border-color:hsl(var(--destructive))}
+/* Campos bloqueados (David, 2026-10-18): se ven bloqueados, no como campos vacíos que no responden. */
+.captura-orden-page input:disabled,.captura-orden-page select:disabled,.captura-orden-page textarea:disabled{background:hsl(var(--muted)/.6);color:hsl(var(--muted-foreground));opacity:.7;cursor:not-allowed}
+.captura-orden-page .captura-bloqueo{border:1px solid hsl(38 92% 50%);background:hsl(48 100% 96%);color:hsl(26 83% 25%);border-radius:.5rem;padding:.6rem .8rem;margin:.6rem 0}
+/* Rediseño opción 2 (David, 2026-10-18): datos arriba, trabajos a la izquierda, odontograma fijo a la derecha y barra de acciones abajo. */
+.captura-orden-page{--captura-acento-hsl:186 72% 30%;--captura-acento:hsl(var(--captura-acento-hsl))}
+.captura-orden-page .captura-tarjeta{background:hsl(var(--card,var(--background)));border:1px solid hsl(var(--border));border-radius:.85rem;padding:.9rem 1.1rem;box-shadow:0 1px 2px hsl(220 30% 20%/.05)}
+.captura-orden-page .captura-contexto.captura-tarjeta{margin-bottom:.75rem}
+.captura-orden-page .captura-datos{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:0 1rem;margin-bottom:1rem}
+.captura-orden-page .captura-datos>.captura-campos{grid-column:span 2;grid-template-columns:repeat(auto-fit,minmax(180px,1fr))}
+.captura-orden-page .captura-datos>p,.captura-orden-page .captura-datos>div:not(.captura-campos){grid-column:1/-1}
+.captura-orden-page .captura-contexto label,.captura-orden-page .captura-datos label{font-size:.72rem;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:hsl(var(--muted-foreground))}
+.captura-orden-page .captura-contexto label>*,.captura-orden-page .captura-datos label>*{font-size:.9rem;font-weight:400;letter-spacing:0;text-transform:none;color:hsl(var(--foreground))}
+.captura-orden-page .captura-contexto label>small,.captura-orden-page .captura-datos label>small{font-size:.78rem;color:hsl(var(--muted-foreground))}
+.captura-orden-page .captura-cuerpo{display:grid;grid-template-columns:minmax(0,1fr);gap:1rem;align-items:start}
+.captura-orden-page .captura-columna{min-width:0}
+.captura-orden-page .captura-lateral{min-width:0;background:hsl(var(--card,var(--background)));border:1px solid hsl(var(--border));border-radius:1rem;padding:1rem 1.1rem}
+@media (min-width:1100px){
+ .captura-orden-page .captura-cuerpo{grid-template-columns:minmax(0,1fr) minmax(460px,560px)}
+ .captura-orden-page .captura-lateral{position:sticky;top:1rem;max-height:calc(100vh - 2.5rem - var(--captura-barra-alto,4.5rem));overflow:auto}
+}
+.captura-orden-page .captura-trabajos>article{background:hsl(var(--card,var(--background)));border-radius:.85rem;margin-bottom:.75rem;border-left-width:1px}
+.captura-orden-page .captura-trabajos>h2,.captura-orden-page .captura-lateral h2,.captura-orden-page .captura-lateral h3{display:flex;align-items:center;gap:.5rem}
+.captura-orden-page .captura-barra{position:sticky;bottom:0;z-index:5;display:flex;flex-wrap:wrap;align-items:center;gap:.5rem 1rem;margin-top:1rem;padding:.75rem 1rem;border-radius:.85rem;background:hsl(183 55% 96%);color:hsl(188 65% 17%);border:1px solid hsl(184 45% 80%);box-shadow:0 -6px 18px hsl(190 40% 30%/.10)}
+.captura-orden-page .captura-barra-resumen{flex:1 1 220px;margin:0;font-weight:600}
+.captura-orden-page .captura-barra>label{flex:1 1 320px;margin:0;color:inherit}
+.captura-orden-page .captura-barra>label textarea{color:hsl(var(--foreground))}
+.captura-orden-page .captura-barra button{background:hsl(var(--card));color:inherit;border-color:hsl(184 40% 70%)}
+.captura-orden-page .captura-barra button[data-testid^="captura-alta-directa"]{background:var(--captura-acento);border-color:var(--captura-acento);color:#fff;font-weight:700}
+.captura-orden-page .captura-barra button[data-testid^="captura-alta-directa"]:hover:not(:disabled){background:hsl(186 72% 25%)}
+.captura-orden-page .captura-barra button:disabled{opacity:.5}
+/* Etapa 3: tarjetas de trabajo con color propio; el activo es el que se marca en el odontograma. */
+.captura-trabajo-tarjeta {border:1px solid #e2e8f0;border-left:5px solid var(--color-trabajo,#2563eb);border-radius:.75rem;padding:.75rem 1rem;margin-block:.75rem;background:#fff;}
+.captura-trabajo-tarjeta.activo {box-shadow:0 0 0 2px color-mix(in srgb,var(--color-trabajo,#2563eb) 35%,transparent);}
+.captura-trabajo-cabecera {display:flex;flex-wrap:wrap;align-items:center;gap:.35rem .75rem;}
+.captura-trabajo-titulo {display:flex;align-items:center;gap:.45rem;margin:0 0 .25rem;}
+.captura-trabajo-color {width:.8rem;height:.8rem;border-radius:999px;background:var(--color-trabajo,#2563eb);}
+.captura-trabajo-resumen {margin:0;color:#475569;font-size:.9rem;flex:1 1 12rem;}
+.captura-trabajo-marca {font-size:.8rem;font-weight:600;color:var(--color-trabajo,#2563eb);}
+.captura-trabajo-piezas {display:flex;flex-wrap:wrap;gap:.35rem;list-style:none;padding:0;margin:.25rem 0 0;flex-basis:100%;}
+.captura-trabajo-piezas li {font-size:.8rem;font-weight:600;border-radius:.45rem;padding:.2rem .55rem;color:var(--color-trabajo,#2563eb);background:color-mix(in srgb,var(--color-trabajo,#2563eb) 12%,#fff);}
+.captura-trabajo-piezas li.falta {color:#92400e;background:#fffbeb;box-shadow:inset 0 0 0 1px #f59e0b;}
+/* Etapa 4: secciones plegables; abiertas por defecto para no esconder campos obligatorios. */
+.captura-plegable {border:1px solid #e2e8f0;border-radius:.75rem;padding:.5rem 1rem;margin-block:.75rem;background:#fff;}
+.captura-plegable > summary {cursor:pointer;font-weight:600;padding-block:.35rem;}
+/* David (2026-10-18): resultados de «Buscar concepto» visibles al escribir; un clic elige el concepto (y su tipo). */
+.captura-orden-page .captura-busqueda-resultados{list-style:none;margin:-.2rem 0 .6rem;padding:.25rem;border:1px solid hsl(var(--border));border-radius:.5rem;background:hsl(var(--background));max-height:16rem;overflow:auto;box-shadow:0 4px 14px hsl(215 25% 20% / .08)}
+.captura-orden-page .captura-busqueda-resultados button{display:flex;width:100%;justify-content:space-between;align-items:baseline;gap:.75rem;margin:0;border:0;border-radius:.35rem;background:transparent;padding:.45rem .6rem;text-align:left;cursor:pointer}
+.captura-orden-page .captura-busqueda-resultados button:hover,.captura-orden-page .captura-busqueda-resultados button:focus-visible{background:hsl(var(--secondary))}
+.captura-orden-page .captura-busqueda-resultados small{color:hsl(var(--muted-foreground));font-size:.78rem;white-space:nowrap}
+.captura-orden-page .captura-campos>.captura-busqueda-resultados{grid-column:1/-1}
+.captura-orden-page .captura-campos>.captura-boton-deshacer-tipo{justify-self:start;align-self:end;width:auto;min-height:0;padding:.35rem .75rem;font-size:.85rem}
+.captura-orden-page .captura-mas-opciones{grid-column:1/-1}.captura-orden-page .captura-mas-opciones>summary{cursor:pointer;width:max-content;font-size:.9rem;color:var(--muted-foreground)}.captura-orden-page .captura-mas-opciones[open]>summary{margin-bottom:.5rem}.captura-orden-page .captura-mas-opciones>label{max-width:24rem}
+.captura-orden-page .captura-recepcion{display:flex;flex-direction:column;gap:.3rem}.captura-orden-page .captura-recepcion-titulo{font-weight:600}.captura-orden-page .captura-recepcion small{color:var(--muted-foreground)}
+
+/* Hora opcional junto a la fecha deseada de cada trabajo (2026-10-19). */
+.captura-fecha-trabajo{display:flex;gap:.75rem;flex-wrap:wrap;align-items:end}
+.captura-orden-page .captura-urgencia-apagada{align-self:end;color:var(--muted-foreground)}
+
+/* David (2026-10-20): ayuda como botón discreto a la derecha; abierta ocupa el ancho como tarjeta. */
+.captura-orden-page aside[data-help-id="captura.ayuda"]{display:flex;flex-direction:column;align-items:flex-end;margin-bottom:.25rem}
+.captura-orden-page aside[data-help-id="captura.ayuda"]>details[open]{align-self:stretch;border:1px solid hsl(var(--border));border-radius:.85rem;padding:.75rem 1rem;background:hsl(var(--card))}
+.captura-orden-page aside[data-help-id="captura.ayuda"]>details>summary{list-style:none;cursor:pointer;display:inline-flex;align-items:center;gap:.4rem;font-size:.85rem;font-weight:500;color:var(--captura-acento);border:1px solid hsl(var(--captura-acento-hsl)/.35);border-radius:999px;padding:.3rem .8rem;background:hsl(var(--card))}
+.captura-orden-page aside[data-help-id="captura.ayuda"]>details>summary::-webkit-details-marker{display:none}
+.captura-orden-page aside[data-help-id="captura.ayuda"]>details>summary::before{content:"?";display:inline-flex;align-items:center;justify-content:center;width:1.1rem;height:1.1rem;border-radius:999px;background:var(--captura-acento);color:#fff;font-size:.72rem;font-weight:700}
+.captura-orden-page aside[data-help-id="captura.ayuda"]>details[open]>summary{margin-bottom:.5rem}
+.captura-orden-page nav[aria-label="Navegación de Captura"] a{display:inline-flex;font-size:.85rem;font-weight:500;color:var(--captura-acento);border:1px solid hsl(var(--captura-acento-hsl)/.35);border-radius:999px;padding:.3rem .8rem;text-decoration:none}
+.captura-orden-page nav[aria-label="Navegación de Captura"] a:hover{background:hsl(var(--captura-acento-hsl)/.07)}
+.captura-orden-page>header>p{color:hsl(var(--muted-foreground));margin-top:.2rem}
+.captura-orden-page>header>small{color:hsl(var(--muted-foreground))}
+.captura-orden-page aside[data-help-id="captura.ayuda"] nav[aria-label="Temas de captura"]{columns:2 18rem;column-gap:2rem}
+.captura-orden-page aside[data-help-id="captura.ayuda"] nav[aria-label="Temas de captura"]>details{break-inside:avoid}

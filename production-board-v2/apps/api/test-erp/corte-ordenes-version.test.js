@@ -1,0 +1,59 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {randomUUID} from 'node:crypto';
+import {owner,config,nuevaApp,cliente,sesion} from './helpers.js';
+import {reintentosTransitorios} from '../src/commands.js';
+import {olvidarVersionesLectura} from '../src/dominio/version-lectura.js';
+
+// P7 opción A, sprint 4b: el corte de Órdenes referencia una versión de lectura compartida (migración 103) en vez de
+// copiar sus bloques por actor; el contrato público de páginas no cambia.
+const ok=(r,status=200)=>{assert.equal(r.status,status,JSON.stringify(r.body));return r.body;};
+async function actores(n){
+  const rol=randomUUID(),s=[];
+  await owner.query('INSERT INTO roles(laboratory_id,id,label) VALUES($1,$2,$3)',[config.labId,rol,`Corte órdenes ${rol.slice(0,8)} · SINTÉTICO`]);
+  for(const p of ['ordenes.leer','ordenes.economia'])
+    await owner.query("INSERT INTO role_permissions(id,laboratory_id,role_id,permission,scope,dentist_id) VALUES($1,$2,$3,$4,'laboratorio',NULL)",[randomUUID(),config.labId,rol,p]);
+  for(let i=0;i<n;i++){const id=randomUUID();
+    await owner.query('INSERT INTO users(laboratory_id,id,display_name) VALUES($1,$2,$3)',[config.labId,id,`Corte órdenes ${i+1} · SINTÉTICO`]);
+    await owner.query('INSERT INTO user_roles(laboratory_id,user_id,role_id) VALUES($1,$2,$3)',[config.labId,id,rol]);
+    s.push(await sesion(id));}
+  return s;
+}
+async function todas(http,s,id,limit=17){
+  const items=[];let cursor=null;
+  do{const p=ok(await http.get(s,`/api/v1/tablero/ordenes?consulta_id=${id}&limit=${limit}${cursor?'&cursor='+cursor:''}`));items.push(...p.items);cursor=p.next_cursor;}while(cursor);
+  return items;
+}
+const reintentos=()=>['40001','23505','40P01'].map(k=>reintentosTransitorios.get(k)??0);
+
+test('10 cortes simultáneos de Órdenes: una versión, ningún bloque por actor, páginas iguales y sin reintentos',async()=>{
+  const app=await nuevaApp(),http=cliente(app);
+  try{
+    const sesiones=await actores(10),antes=reintentos();
+    const cortes=await Promise.all(sesiones.map(s=>http.post(s,'/api/v1/tablero/ordenes/consultas',{})));
+    for(const r of cortes)ok(r,201);
+    const ids=cortes.map(r=>r.body.consulta_id);
+    const v=(await owner.query('SELECT DISTINCT version_id FROM read_queries WHERE laboratory_id=$1 AND id=ANY($2::uuid[])',[config.labId,ids])).rows;
+    assert.equal(v.length,1,'todos referencian la misma versión');
+    assert.equal((await owner.query('SELECT count(*)::int AS n FROM read_versions WHERE laboratory_id=$1 AND id=$2',[config.labId,v[0].version_id])).rows[0].n,1);
+    assert.equal((await owner.query('SELECT count(*)::int AS n FROM read_query_items WHERE laboratory_id=$1 AND query_id=ANY($2::uuid[])',[config.labId,ids])).rows[0].n,0);
+    assert.deepEqual(reintentos(),antes,'sin reintentos 40001, 23505 ni 40P01');
+    const a=await todas(http,sesiones[0],ids[0]),b=await todas(http,sesiones[9],ids[9],50);
+    assert.deepEqual(a,b);assert.ok(a.length>0);
+  }finally{await app.close();}
+});
+
+test('expulsada la versión de memoria las páginas salen de la tabla, iguales; sin versión, CONSULTA_VENCIDA',async()=>{
+  const app=await nuevaApp(),http=cliente(app),admin=await sesion('admin');
+  try{
+    const id=ok(await http.post(admin,'/api/v1/tablero/ordenes/consultas',{}),201).consulta_id;
+    const antes=await todas(http,admin,id);
+    olvidarVersionesLectura();
+    assert.deepEqual(await todas(http,admin,id,50),antes);
+    const {version_id}=(await owner.query('SELECT version_id FROM read_queries WHERE laboratory_id=$1 AND id=$2',[config.labId,id])).rows[0];
+    await owner.query('DELETE FROM read_versions WHERE laboratory_id=$1 AND id=$2',[config.labId,version_id]);
+    olvidarVersionesLectura();
+    const r=await http.get(admin,`/api/v1/tablero/ordenes?consulta_id=${id}&limit=5`);
+    assert.equal(r.status,409);assert.equal(r.body.code,'CONSULTA_VENCIDA');
+  }finally{await app.close();}
+});

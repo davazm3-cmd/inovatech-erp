@@ -1,0 +1,3 @@
+import{MODOS_CLINICOS_REMOVIBLE}from'../../../../../shared/captura-declaraciones.mjs';
+const labels={parcial:'Parcial: tamaño por dientes',total:'Total: por arcada, sin dientes marcados',sobredentadura:'Sobredentadura: por arcada, sin tamaño'};
+export default function RemovibleComportamientoCampo({value=null,onChange,disabled=false}){return<label>Comportamiento clínico del concepto<select disabled={disabled} value={value??''} onChange={e=>onChange(e.target.value||null)}><option value=''>Sin configuración clínica</option>{MODOS_CLINICOS_REMOVIBLE.map(mode=><option key={mode} value={mode}>{labels[mode]}</option>)}</select><small>El subtipo y la variante siguen siendo el concepto del laboratorio. No se asigna ningún valor por defecto.</small></label>;}

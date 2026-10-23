@@ -66,6 +66,8 @@ const Despacho = () => {
   const [form, setForm] = useState({});
   const operar = Boolean(permisos.operar);
   const despacho = opciones?.settings?.['logistica.despacho'];
+  const [manFecha, setManFecha] = useState('');
+  const [manCliente, setManCliente] = useState('');
 
   const rutas = useMemo(() => query.data?.rutas ?? [], [query.data]);
   useEffect(() => {
@@ -112,6 +114,20 @@ const Despacho = () => {
               <CalendarDays className="h-3.5 w-3.5" />
               <Input type="date" value={fecha} onChange={(e) => setFecha(e.target.value)} className="h-8 w-[150px] text-xs" aria-label="Fecha de las rutas" data-testid="despacho-fecha" />
             </label>
+            <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
+              Manifiesto
+              <Input type="date" value={manFecha || fecha} onChange={(e) => setManFecha(e.target.value)} className="h-8 w-[150px] text-xs" aria-label="Fecha del manifiesto" data-testid="manifiesto-fecha" />
+              <Select value={manCliente || 'todas'} onValueChange={(v) => setManCliente(v === 'todas' ? '' : v)}>
+                <SelectTrigger aria-label="Clínica del manifiesto" className="h-8 w-[160px] max-w-full text-xs" data-testid="manifiesto-clinica"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="todas">Todas las clínicas</SelectItem>
+                  {(opciones?.customers ?? []).map((c) => <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>)}
+                </SelectContent>
+              </Select>
+              <Button asChild variant="outline" size="sm" className="h-8 text-xs">
+                <a data-testid="manifiesto-descarga" href={`/api/v1/logistica/manifiesto?formato=csv&fecha=${manFecha || fecha}${manCliente ? `&cliente=${manCliente}` : ''}`}>Manifiesto del día</a>
+              </Button>
+            </div>
           </div>
 
           <ReglasAviso reglas={[`Capacidad por ruta${despacho ? ` (${despacho.capacidad_bultos_ruta} bultos por defecto, ${despacho.exceder_capacidad})` : ''}`,
@@ -139,6 +155,45 @@ const Despacho = () => {
                         {s.cobro && <span className="inline-flex items-center gap-1 text-amber-700"><Banknote className="h-3 w-3" /> Cobro en entrega</span>}
                       </div>
                       {!listo && <p className="mt-1.5 text-[10px] text-amber-700">No listo: falta {s.faltantes.join(', ')}</p>}
+                      {(s.material ?? []).some((o) => o.material_regreso.length > 0) && (
+                        <div className="mt-2 rounded-md border border-amber-200 bg-amber-50/50 p-2" data-testid={`material-${s.code}`}>
+                          <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Material que dejó el dentista</p>
+                          {s.material_pendiente && <p className="mt-1 text-[11px] font-medium text-amber-700" data-testid={`material-aviso-${s.code}`}>Falta registrar el material del dentista</p>}
+                          {s.material.filter((o) => o.material_regreso.length > 0).map((o) => (
+                            <div key={o.order_id} className="mt-1.5">
+                              <p className="font-mono text-[10px] text-muted-foreground">{o.folio}</p>
+                              {o.material_regreso.map((pz) => (
+                                <div key={pz.item_no} className="mt-1 flex flex-wrap items-center gap-1.5">
+                                  <span className="min-w-0 flex-1 text-[11px]">{pz.other_text ? `${pz.label} (${pz.other_text})` : pz.label}</span>
+                                  {pz.outcome ? (
+                                    <>
+                                      <DotBadge tone={pz.outcome === 'regresa' ? 'sky' : 'emerald'}>{pz.outcome === 'regresa' ? 'Se regresa' : 'Va en el trabajo'}</DotBadge>
+                                      {pz.corregido && <span className="text-[10px] italic text-muted-foreground" data-testid={`material-corregido-${s.code}-${o.folio}-${pz.item_no}`}>corregido</span>}
+                                      {pz.shipment_id === s.shipment_id && (
+                                        <Button size="sm" variant="ghost" className="h-9 px-2 text-[11px] sm:h-7" disabled={!operar || busy}
+                                          data-testid={`material-corregir-${s.code}-${o.folio}-${pz.item_no}`}
+                                          onClick={() => abrir('corregir', { shipment_id: s.shipment_id, order_id: o.order_id, item_no: pz.item_no, label: pz.label, actual: pz.outcome })}>
+                                          Corregir
+                                        </Button>
+                                      )}
+                                    </>
+                                  ) : (
+                                    ['regresa', 'va_en_trabajo'].map((outcome) => (
+                                      <Button key={outcome} size="sm" variant="outline" className="h-9 bg-card px-2 text-[11px] sm:h-7" disabled={!operar || busy}
+                                        data-testid={`material-${outcome}-${s.code}-${o.folio}-${pz.item_no}`}
+                                        onClick={() => ejecutar(`/logistica/envios/${s.shipment_id}/material-regreso`,
+                                          { expected_revision: s.revision, items: [{ order_id: o.order_id, item_no: pz.item_no, outcome }] },
+                                          { success: `${pz.label}: ${outcome === 'regresa' ? 'se regresa' : 'va en el trabajo'}` })}>
+                                        {outcome === 'regresa' ? 'Se regresa' : 'Va en el trabajo'}
+                                      </Button>
+                                    ))
+                                  )}
+                                </div>
+                              ))}
+                            </div>
+                          ))}
+                        </div>
+                      )}
                       <div className="mt-2.5 flex min-w-0 items-center gap-2">
                         <span className="shrink-0 text-[10px] text-muted-foreground">Asignar a ruta:</span>
                         <Select value={s.route_id ?? 'none'} disabled={!operar || busy || (!listo && !s.route_id)}
@@ -311,6 +366,16 @@ const Despacho = () => {
               <Campo label="Salida desde"><Input type="time" value={form.inicio ?? ''} onChange={(e) => setForm((f) => ({ ...f, inicio: e.target.value }))} className="h-9 text-xs" /></Campo>
               <Campo label="Hasta"><Input type="time" value={form.fin ?? ''} onChange={(e) => setForm((f) => ({ ...f, fin: e.target.value }))} className="h-9 text-xs" /></Campo>
             </div>
+          </FormDialog>
+
+          <FormDialog open={dialog === 'corregir'} onOpenChange={(o) => !o && setDialog(null)} title={`Corregir: ${form.label ?? ''}`} busy={busy} submitLabel="Guardar corrección"
+            description={form.actual ? `Hoy: ${form.actual === 'regresa' ? 'se regresa' : 'va en el trabajo'}. Pasa a: ${form.actual === 'regresa' ? 'va en el trabajo' : 'se regresa'}. Queda guardado quién, cuándo y por qué; solo se puede corregir mientras el envío siga abierto.` : ''}
+            disabled={!form.motivo?.trim()}
+            onSubmit={async () => cerrar(await ejecutar(`/logistica/envios/${form.shipment_id}/material-regreso/correccion`,
+              { expected_revision: (query.data?.solicitudes ?? []).find((x) => x.shipment_id === form.shipment_id)?.revision,
+                items: [{ order_id: form.order_id, item_no: form.item_no, outcome: form.actual === 'regresa' ? 'va_en_trabajo' : 'regresa', reason: form.motivo.trim() }] },
+              { success: `${form.label}: resultado corregido` }))}>
+            <Campo label="Motivo (obligatorio)"><Textarea value={form.motivo ?? ''} maxLength={500} onChange={(e) => setForm((f) => ({ ...f, motivo: e.target.value }))} className="min-h-[60px] text-xs" data-testid="material-correccion-motivo" /></Campo>
           </FormDialog>
 
           <FormDialog open={dialog === 'cancelar'} onOpenChange={(o) => !o && setDialog(null)} title={`Cancelar ${rutaSel?.code ?? ''}`} busy={busy} destructive submitLabel="Cancelar ruta"

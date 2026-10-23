@@ -1,4 +1,5 @@
 import {randomUUID,createHash} from 'node:crypto';
+import {emisorDe} from './cambios.js';
 import {z} from 'zod';
 import {ApiError,authFor,csrf} from './security.js';
 import {parse,uuid} from './contracts.js';
@@ -214,7 +215,11 @@ export function registerRecepcion(app,pool,config,{afterReceptionMovement,clock}
     const row=(await c.query('SELECT closed_at FROM recepcion_intent_closures WHERE laboratory_id=$1 AND actor_id=$2 AND operation_id=$3',args)).rows[0];
     result={status:'closed',operation_id:key,closed_at:row.closed_at};
    }
-   await c.query('COMMIT');return result;
+   // El cierre de una clave deja marca (tabla con laboratory_id): se anuncia antes del COMMIT y se confirma después.
+   const anunciado=result.status==='closed';if(anunciado)emisorDe(pool).anunciar();
+   try {await c.query('COMMIT');} catch(e) {if(anunciado)emisorDe(pool).cancelar();throw e;}
+   if(anunciado)emisorDe(pool).confirmar();
+   return result;
   } catch(e) {await c.query('ROLLBACK');throw e;} finally {c.release();}
  });
 

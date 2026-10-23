@@ -108,9 +108,11 @@ export function registrarComandosEntrada({command, config}) {
     execute: async ({client: c, auth, key, params, body}) => {
       const p = await recoleccionBloqueada(c, config, params.id, body.expected_revision);
       if (p.status === 'cancelada') fail(409, 'RECOLECCION_CANCELADA', 'la recolección está cancelada');
-      const o = (await c.query(`SELECT o.customer_id,oa.folio FROM orders o JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(o.laboratory_id,o.id)
+      const o = (await c.query(`SELECT o.customer_id,o.submitted_at,oa.cancelled_at,oa.folio FROM orders o JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(o.laboratory_id,o.id)
         WHERE o.laboratory_id=$1 AND o.id=$2`, [config.labId, body.order_id])).rows[0];
       if (!o) fail(422, 'DATOS_INVALIDOS', 'orden inexistente (las órdenes se capturan en Órdenes)');
+      if (body.accion === 'vincular' && (o.submitted_at === null || o.cancelled_at !== null))
+        fail(422, 'DATOS_INVALIDOS', 'orden inexistente (las órdenes se capturan en Órdenes)');
       const actual = (await c.query('SELECT id FROM logistics_pickup_orders WHERE laboratory_id=$1 AND pickup_id=$2 AND order_id=$3 AND unlinked_at IS NULL',
         [config.labId, p.id, body.order_id])).rows[0];
       if (body.accion === 'vincular') {

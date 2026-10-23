@@ -138,11 +138,10 @@ test('Dentistas: lo por decidir sale de los vencidos y se muestra aparte; el por
     await texto(alerta));
   assert.equal(await vista.getByTestId('portal-alerta-vencido').count(), 0, 'sin «Saldo vencido con el laboratorio»');
   await captura(page, '6-portal-alertas');
+  // CA-002 (6251f9d): la cancelada sale de las listas del portal; su saldo sigue «en revisión» en la cuenta.
   await vista.getByRole('tab', {name: /Historial/}).click();
-  const orden = vista.getByTestId(`portal-orden-${pd.orden}`);
-  await orden.waitFor({timeout: 20000});
-  const o = await texto(orden);
-  assert.ok(o.includes('Cancelada') && o.includes(`${dinero(pd.saldo)} saldo en revisión`), o);
+  await vista.getByLabel('Buscar en el historial').waitFor({timeout: 20000});
+  assert.equal(await vista.getByTestId(`portal-orden-${pd.orden}`).count(), 0, 'la cancelada no se lista en el Historial');
   await captura(page, '7-portal-historial');
   await vista.getByRole('button', {name: 'Cerrar portal'}).click();
 
@@ -183,9 +182,9 @@ test('Sin permiso de economía: ni lo por decidir ni lo «en revisión» aparece
   await kpi.waitFor({timeout: 20000});
   assert.ok((await texto(kpi)).includes('No visible') && !(await texto(kpi)).includes('en revisión'), await texto(kpi));
   await vista.getByRole('tab', {name: /Historial/}).click();
-  const orden = vista.getByTestId(`portal-orden-${pd.orden}`);
-  await orden.waitFor({timeout: 20000});
-  assert.ok(!(await texto(orden)).includes('en revisión') && !(await texto(orden)).includes(dinero(pd.saldo)), await texto(orden));
+  await vista.getByLabel('Buscar en el historial').waitFor({timeout: 20000});
+  assert.equal(await vista.getByTestId(`portal-orden-${pd.orden}`).count(), 0, 'la cancelada no se lista (CA-002)');
+  assert.equal(await vista.getByText(/en revisión/).count(), 0);
   await vista.getByRole('tab', {name: /Estado de cuenta/}).click();
   await vista.getByText('Sin permiso para esta vista').waitFor({timeout: 20000});
   assert.equal(await vista.getByText(/en revisión/).count(), 0);

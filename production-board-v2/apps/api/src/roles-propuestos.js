@@ -7,8 +7,6 @@
 // (registra cotizaciones, elige la cotización y captura precios); no recibe inventario.leer, que le abriría existencias, lotes
 // y movimientos.
 export const PAGOS_Y_COSTOS = ['destajo.leer', 'nomina.leer', 'nomina.aprobar', 'nomina.pagar', 'inventario.costos'];
-const LECTURAS = ['ordenes.leer', 'produccion.leer', 'calidad.leer', 'inventario.leer', 'equipos.leer',
-  'logistica.leer', 'finanzas.leer', 'dentistas.leer', 'inteligencia.leer', 'configuracion.leer', 'auditoria.leer'];
 export const ROLES = {
   administracion: {label: 'Administración del laboratorio', permisos: null},
   coordinacion: {label: 'Coordinación de producción', permisos: ['ordenes.leer', 'ordenes.crear', 'ordenes.revisar', 'ordenes.gestionar', 'produccion.leer',
@@ -28,7 +26,14 @@ export const ROLES = {
   // Finanzas lee Logística para confirmar en Caja el efectivo que entregan los mensajeros (finanzas.cobranza).
   finanzas: {label: 'Finanzas', permisos: ['finanzas.leer', 'finanzas.facturar', 'finanzas.cobranza', 'finanzas.cxp', 'finanzas.activos', 'finanzas.reversar',
     'finanzas.configurar', 'ordenes.leer', 'ordenes.economia', 'dentistas.leer', 'inventario.leer', 'equipos.leer', 'inteligencia.leer', 'logistica.leer']},
-  direccion: {label: 'Dirección (solo lectura)', permisos: [...LECTURAS, 'ordenes.economia']},
+  // Respuesta 42 (David, 2026-10-22): Dirección ya no es solo lectura; tiene todos los permisos de Administración (mismas
+  // exclusiones: accesos, liberar material y diferencias de material). Recepción recibe y captura; Coordinación acepta o
+  // devuelve (ordenes.revisar); Administración cotiza, descuenta, da crédito, cancela y reabre. Decisión de David
+  // (2026-10-22, pendiente 2): «todo» incluye Pagos y costos, así que Dirección es el único rol de partida que, además de
+  // «Pagos y costos», trae esos permisos (excepción a DEC-5). Como aprueba y paga nómina, no trae «Política de nómina»
+  // (AUD-23: quien aprueba o paga no apaga los cuatro ojos); de fábrica solo Administración (David, 2026-10-22). Tampoco
+  // «Política de pagos manuales»: AUD-107 la da de fábrica al mismo rol que «Política de nómina».
+  direccion: {label: 'Dirección', permisos: null, conPagosYCostos: true, sin: ['nomina.politica', 'finanzas.politica_pagos_manuales']},
   recepcion: {label: 'Atención a clientes', permisos: ['ordenes.leer', 'ordenes.crear', 'ordenes.gestionar', 'dentistas.leer', 'dentistas.gestionar', 'dentistas.notas', 'logistica.leer']},
   pagos_costos: {label: 'Pagos y costos', permisos: PAGOS_Y_COSTOS},
 };
@@ -42,3 +47,8 @@ export async function permisosAdministracion(c) {
   return (await c.query(`SELECT code FROM permissions WHERE code NOT IN ('configuracion.usuarios','calidad.liberar_material','produccion.aceptar_diferencias',
     'calidad.revisar_diferencias') AND NOT code=ANY($1::text[]) ORDER BY code`, [PAGOS_Y_COSTOS])).rows.map(r => r.code);
 }
+
+// Permisos de partida de un rol: los suyos o, con `permisos: null`, los de Administración (más «Pagos y costos» si el rol lo
+// trae, menos los de `sin`). Lo usan la semilla de desarrollo y la instalación real.
+export const permisosDeRol = (rol, administracion) => rol.permisos
+  ?? [...administracion.filter(p => !rol.sin?.includes(p)), ...(rol.conPagosYCostos ? PAGOS_Y_COSTOS : [])];

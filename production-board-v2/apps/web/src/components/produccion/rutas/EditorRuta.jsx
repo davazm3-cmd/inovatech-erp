@@ -303,6 +303,9 @@ const EditorRuta = ({ routeId, lines, puedeEditar, onBack, onCreated, onVersione
             <p className="mt-0.5 text-[11px] text-muted-foreground">
               {editableNodos ? 'Ordena con las flechas. ' : ''}El tipo (obligatorio, opcional, condicional, paralelo o decisión) queda registrado; el motor actual recorre todos los nodos en secuencia.
             </p>
+            <p className="mt-0.5 text-[11px] text-muted-foreground">
+              El tiempo de cada paso se carga en Configuración → Estaciones y rutas → Tiempos de producción, sin sacar otra versión de la ruta.
+            </p>
           </div>
           {editableNodos && (
             <div className="flex flex-wrap gap-1.5">
@@ -340,7 +343,7 @@ const EditorRuta = ({ routeId, lines, puedeEditar, onBack, onCreated, onVersione
                     )}
                   </div>
 
-                  <div className="grid min-w-0 flex-1 gap-2 sm:grid-cols-[1fr_170px_130px_90px]">
+                  <div className="grid min-w-0 flex-1 gap-2 sm:grid-cols-[1fr_170px_130px]">
                     <div className="grid min-w-0 gap-1">
                       <Label className="text-[10px] text-muted-foreground">Etiqueta del nodo</Label>
                       <Input value={n.label} disabled={!editableNodos} maxLength={120} aria-label={`Etiqueta del nodo ${i + 1}`}
@@ -368,11 +371,6 @@ const EditorRuta = ({ routeId, lines, puedeEditar, onBack, onCreated, onVersione
                           {Object.entries(TIPOS_NODO).map(([k, v]) => <SelectItem key={k} value={k}>{v.label}</SelectItem>)}
                         </SelectContent>
                       </Select>
-                    </div>
-                    <div className="grid min-w-0 gap-1">
-                      <Label className="text-[10px] text-muted-foreground">Tiempo (min)</Label>
-                      <Input inputMode="numeric" value={n.estimated_minutes} disabled={!editableNodos} placeholder="—" aria-label={`Tiempo del nodo ${i + 1}`}
-                        onChange={(e) => updateNodo(n.key, 'estimated_minutes', e.target.value.replace(/[^\d]/g, '').slice(0, 6))} className="h-8 text-xs" />
                     </div>
                   </div>
 

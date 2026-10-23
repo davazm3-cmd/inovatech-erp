@@ -96,7 +96,7 @@ test('D27 · orden en producción con material: la unidad pasa a cancelada y sal
   assert.deepEqual([u.status, u.cancelada, u.cancel_reason], ['cancelada', true, 'El dentista canceló el caso (prueba D27)']);
   const ev = await uno(`SELECT type,cause FROM production_unit_events WHERE laboratory_id=$1 AND unit_id=$2 ORDER BY seq DESC LIMIT 1`, [lab, o.unitId]);
   assert.equal(ev.type, 'cancelada');
-  assert.match(ev.cause, /cancelada: El dentista canceló/);
+  assert.equal(ev.cause, 'El dentista canceló el caso (prueba D27)');
   const tablero = (await http.get(S.coordinador, '/api/v1/produccion/unidades')).body.items;
   assert.ok(!tablero.some(x => x.id === o.unitId), 'la unidad cancelada sale del tablero');
   r = await http.post(S.coordinador, `/api/v1/produccion/unidades/${o.unitId}/avance`, {expected_revision: u.revision});
@@ -140,7 +140,7 @@ test('D27 · el destajo de los pasos hechos no cambia y el retrabajo abierto se 
   assert.deepEqual(await destajo(), antes, 'las participaciones quedan como estaban: se pagan normal');
   const rw2 = await uno('SELECT status,cancel_reason FROM reworks WHERE laboratory_id=$1 AND id=$2', [lab, rw.id]);
   assert.equal(rw2.status, 'cancelado');
-  assert.match(rw2.cancel_reason, /Orden OT-0018 cancelada/);
+  assert.equal(rw2.cancel_reason, 'El dentista canceló el caso (prueba D27)');
   assert.equal(await avisos('calidad.orden_cancelada'), n + 1);
   // Un retrabajo cancelado ya no cambia de estado.
   const x = await http.post(S.calidad, `/api/v1/calidad/retrabajos/${rw.id}/estado`, {expected_revision: (await uno('SELECT revision::text AS r FROM reworks WHERE laboratory_id=$1 AND id=$2',
@@ -155,8 +155,8 @@ test('D27 · el destajo de los pasos hechos no cambia y el retrabajo abierto se 
 // Orden de dos trabajos aprobada e incorporada (dos unidades). La primera avanza hasta que Calidad la libera y queda lista; la
 // segunda sigue en flujo, así que la orden sigue «En producción».
 async function ordenConUnaLista() {
-  const ctx = await uno(`SELECT oc.id AS context_id,oc.customer_id FROM order_contexts oc JOIN customer_profiles cp ON (cp.laboratory_id,cp.customer_id)=(oc.laboratory_id,oc.customer_id)
-    WHERE oc.laboratory_id=$1 AND oc.user_id=$2 AND oc.kind='lab_staff' AND cp.code='CLN-003'`, [lab, USERS.recepcion]);
+  const ctx = await uno(`SELECT oc.id AS context_id,cp.customer_id FROM order_contexts oc JOIN customer_profiles cp ON cp.laboratory_id=oc.laboratory_id
+    WHERE oc.laboratory_id=$1 AND oc.user_id=$2 AND oc.kind='lab_staff' AND oc.capture_duty='reception' AND oc.customer_id IS NULL AND cp.code='CLN-003'`, [lab, USERS.recepcion]);
   const dentista = await uno('SELECT dentist_id FROM customer_dentists WHERE laboratory_id=$1 AND customer_id=$2 AND active ORDER BY dentist_id LIMIT 1', [lab, ctx.customer_id]);
   const item = await uno(`SELECT i.id,i.category,i.current_version,v.unit,v.details_schema_version FROM catalog_items i
     JOIN catalog_item_versions v ON (v.laboratory_id,v.item_id,v.version)=(i.laboratory_id,i.id,i.current_version) WHERE i.laboratory_id=$1 AND v.display_name=$2`,
@@ -210,7 +210,7 @@ test('D27 · Logística: la partida de un envío abierto sale del envío; un bul
   const su = await uno('SELECT removed_at IS NOT NULL AS fuera,remove_reason FROM logistics_shipment_units WHERE laboratory_id=$1 AND shipment_id=$2 AND unit_id=$3',
     [lab, abierto.shipment_id, a.lista.id]);
   assert.equal(su.fuera, true);
-  assert.match(su.remove_reason, /cancelada/);
+  assert.equal(su.remove_reason, 'El dentista canceló el caso (prueba D27)');
   const ce = await uno('SELECT type FROM logistics_custody_events WHERE laboratory_id=$1 AND package_id=$2 ORDER BY seq DESC LIMIT 1', [lab, abierto.package_id]);
   assert.equal(ce.type, 'unidad_retirada');
   assert.equal(await avisos('logistica.orden_cancelada'), n + 1);

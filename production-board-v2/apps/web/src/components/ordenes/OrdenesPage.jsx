@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Helmet } from 'react-helmet';
 import { toast } from 'sonner';
 import {
@@ -28,6 +28,7 @@ import {
   Maximize2,
   Hourglass,
   Columns3,
+  MessageCircle,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -54,6 +55,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { claseColumna, columnasOpcionales, guardarColumnas, leerColumnas } from './columnas';
+import { marcaPlazo } from './plazos';
 import {
   Table,
   TableBody,
@@ -88,6 +90,8 @@ import { MaterialStatusChip } from '@/components/shared/MaterialStatusChip';
 import { fmtHours, fmtDays, stationLabel as flowStationLabel } from '@/lib/flow';
 import { SlaChip } from '@/components/flow/shared';
 import { useSession } from '@/lib/session';
+import {useApiQuery} from '@/lib/useApi';
+import BorradoresLista from './BorradoresLista';
 import { api, download, describeError } from '@/lib/api';
 import { ordenDesdeApi } from '@/lib/operacion';
 import { AccionesOrden } from '@/components/ordenes/AccionesOrden';
@@ -172,11 +176,15 @@ const OrdenesPage = ({ orders, summaryFilter, onClearSummaryFilter, onOpenProduc
   const [clinica, setClinica] = useState('all');
   const [onlyHighPriority, setOnlyHighPriority] = useState(false);
   const [onlyToday, setOnlyToday] = useState(false);
+  const [onlyOverdue, setOnlyOverdue] = useState(false);
+  // Umbral de alerta de «Por aceptar» (ajuste ordenes.alertas, sin valor de fábrica): sin él solo se ven los días.
+  const alertas = useApiQuery('/configuracion/ajustes/ordenes.alertas');
+  const umbralPorAceptar = alertas.data?.configurado ? alertas.data.payload?.dias_por_aceptar ?? null : null;
   const [filtersOpen, setFiltersOpen] = useState(false);
   const pedirPorDecidir = economia && admin === 'por-decidir';
-  const pagina = useConsultaLista('/tablero/ordenes', {dias_historial: 60, estado: tab, categoria: category, q: search,
+  const pagina = useConsultaLista('/tablero/ordenes', {dias_historial: 60, estado: tab === 'borradores' ? 'all' : tab, categoria: category, q: search,
     prioridad: priority, ...(doctor !== 'all' ? {dentista: doctor} : {}), cobranza: admin,
-    ...(clinica !== 'all' ? {clinica} : {}), solo_prioritarias: onlyHighPriority, solo_hoy: onlyToday});
+    ...(clinica !== 'all' ? {clinica} : {}), solo_prioritarias: onlyHighPriority, solo_hoy: onlyToday, solo_atrasadas: onlyOverdue});
   const lista = useMemo(() => (pagina.data?.items || []).map(o => ordenDesdeApi(o, pagina.data.today)), [pagina.data]);
 
   // Alternar vista: tabla/listado o tarjetas tipo Trello.
@@ -188,6 +196,8 @@ const OrdenesPage = ({ orders, summaryFilter, onClearSummaryFilter, onOpenProduc
 
   // Detalle de orden abierto (drawer) — móvil y escritorio; y detalle completo (hoja ancha).
   const [selectedId, setSelectedId] = useState(null);
+  const selectedRecord = useRef(null);
+  const selectedUnits = useApiQuery(selectedId ? `/produccion/ordenes/${selectedId}/unidades` : null, {keepPrevious:false});
   const [sinAvance, setSinAvance] = useState(false);
   const [completoId, setCompletoId] = useState(null);
   const [entrega, setEntrega] = useState(null);
@@ -214,7 +224,19 @@ const OrdenesPage = ({ orders, summaryFilter, onClearSummaryFilter, onOpenProduc
     }
   }, [orderFilter]);
 
-  const counts = pagina.data?.counts || {all: 0};
+  // Borradores propios: consulta aparte, siempre cargada para el contador de su pestaña.
+  const borradores = useApiQuery('/captura/borradores');
+  const counts = {...(pagina.data?.counts || {all: 0}), borradores: borradores.data?.total ?? 0};
+  // Mensajes del chat de la orden sin leer por esta persona, solo para las órdenes de la página visible. La consulta no
+  // marca nada como leído; el servidor omite las órdenes sin chat (anteriores a la Captura de orden) o fuera de alcance.
+  const idsVisibles = lista.slice(0, 100).map((o) => o.id).join(',');
+  const noLeidos = useApiQuery(idsVisibles ? `/captura/mensajes/no-leidos?order_ids=${idsVisibles}` : null);
+  const chatPendiente = useMemo(() => new Map((noLeidos.data?.items ?? []).filter((i) => i.unread_count > 0).map((i) => [i.order_id, i.unread_count])), [noLeidos.data]);
+  const marcaChat = (id) => chatPendiente.get(id) ? (
+    <span className="inline-flex items-center gap-0.5 rounded-full bg-teal-600 px-1.5 py-0.5 text-[10px] font-semibold text-white" title={`${chatPendiente.get(id)} mensaje(s) sin leer en el chat`} data-testid="orden-chat-pendiente">
+      <MessageCircle className="h-3 w-3" />{chatPendiente.get(id)}
+    </span>
+  ) : null;
   const filtered = lista;
 
   // Estado de materiales por orden (reservas reales de la demanda congelada). AUD-131: la lista no lo calcula para una orden
@@ -233,15 +255,19 @@ const OrdenesPage = ({ orders, summaryFilter, onClearSummaryFilter, onOpenProduc
     admin !== 'all' ||
     clinica !== 'all' ||
     onlyHighPriority ||
-    onlyToday;
+    onlyToday ||
+    onlyOverdue;
 
-  // H-113: qué estado vacío se muestra si la lista filtrada queda sin órdenes.
-  const vacio = estadoVacioOrdenes({ total: pagina.data?.total ?? 0, hayFiltros: hasActiveFilters, pestana: tab, hayOrdenes });
+  // H-113: qué estado vacío se muestra si la lista filtrada queda sin órdenes. `total` son las órdenes de la ventana antes de
+  // búsqueda y filtros (counts.all del servidor), no las de la página filtrada: con una búsqueda sin resultados hay que decir
+  // «Ninguna orden coincide», no «No hay órdenes recientes».
+  const vacio = estadoVacioOrdenes({ total: counts.all ?? 0, hayFiltros: hasActiveFilters, pestana: tab, hayOrdenes });
 
   const extraFiltersCount =
     [priority, doctor, admin, clinica].filter((v) => v !== 'all').length +
     (onlyHighPriority ? 1 : 0) +
-    (onlyToday ? 1 : 0);
+    (onlyToday ? 1 : 0) +
+    (onlyOverdue ? 1 : 0);
 
   const clearFilters = () => {
     onClearOrderFilter?.();
@@ -253,9 +279,10 @@ const OrdenesPage = ({ orders, summaryFilter, onClearSummaryFilter, onOpenProduc
     setClinica('all');
     setOnlyHighPriority(false);
     setOnlyToday(false);
+    setOnlyOverdue(false);
   };
 
-  // Nueva orden: la captura real (contrato v2, cliente responsable explícito) vive en /ordenes.
+  // Nueva orden: abre la Captura de orden (/ordenes), con contexto de captura y cliente responsable explícitos.
   const handleNewOrder = () => { window.location.href = '/ordenes'; };
 
   // Exportación: CSV del servidor (Excel lo abre; importes solo con permiso de economía; la columna Paciente solo con
@@ -287,15 +314,21 @@ const OrdenesPage = ({ orders, summaryFilter, onClearSummaryFilter, onOpenProduc
 
   // Duplicar: abre la captura con los datos de la orden como borrador nuevo (no copia estados ni importes).
   const handleDuplicate = (o) => { window.location.href = `/ordenes?duplicar=${encodeURIComponent(o.id)}&cliente=${encodeURIComponent(o.customerId || '')}`; };
-  const abrirEntrega = (o) => {
-    const unidades = flowModel?.units.filter((u) => u.orderId === o.id && !u.pendiente) || [];
+  const abrirEntrega = async o => {
+    let unidades;
+    try {unidades = (await api(`/produccion/ordenes/${o.id}/unidades`)).items.filter(u => !u.pendiente);}
+    catch(error) {toast.error(describeError(error));return;}
     setEntrega({ orderId: o.id, orderCode: o.code, listas: unidades.filter((u) => u.status === 'lista'), pendientes: unidades.filter((u) => u.status === 'en_flujo').length });
   };
 
   const activeTabLabel = ESTADO_GENERAL_TABS.find((t) => t.id === tab)?.label || 'Todas';
   const selected = useMemo(
-    () => lista.find((o) => o.id === selectedId) || null,
-    [lista, selectedId],
+    () => {
+      const current = lista.find(o=>o.id===selectedId);
+      if (current) selectedRecord.current=current;
+      return current ?? (pagina.loading && selectedRecord.current?.id===selectedId ? selectedRecord.current : null);
+    },
+    [lista, selectedId, pagina.loading],
   );
 
   const retry = () => {pagina.refresh(); onReload?.();};
@@ -380,6 +413,13 @@ const OrdenesPage = ({ orders, summaryFilter, onClearSummaryFilter, onOpenProduc
           <p className="text-[11px] text-muted-foreground">Órdenes recibidas en el día</p>
         </div>
         <Switch checked={onlyToday} onCheckedChange={setOnlyToday} aria-label="Ingresadas hoy" />
+      </div>
+      <div className="flex items-center justify-between gap-3 rounded-lg border p-3">
+        <div>
+          <p className="text-xs font-medium">Atrasadas{counts.atrasadas != null ? ` · ${counts.atrasadas}` : ''}</p>
+          <p className="text-[11px] text-muted-foreground">Compromiso vencido sin entregar</p>
+        </div>
+        <Switch checked={onlyOverdue} onCheckedChange={setOnlyOverdue} aria-label="Solo atrasadas" data-testid="filtro-atrasadas" />
       </div>
       {hasActiveFilters && (
         <Button variant="ghost" size="sm" className="h-8 w-full gap-1.5 text-xs text-muted-foreground" onClick={clearFilters}>
@@ -501,8 +541,8 @@ const OrdenesPage = ({ orders, summaryFilter, onClearSummaryFilter, onOpenProduc
                 className={cn(
                   'whitespace-nowrap rounded-md border border-transparent px-3 py-1.5 text-xs font-medium transition-colors',
                   tab === t.id
-                    ? (t.id === 'all' ? 'bg-primary text-primary-foreground shadow-sm' : ESTADOS_GENERALES[t.id]?.tabActive)
-                    : (t.id === 'all'
+                    ? (t.id === 'all' || t.id === 'borradores' ? 'bg-primary text-primary-foreground shadow-sm' : ESTADOS_GENERALES[t.id]?.tabActive)
+                    : (t.id === 'all' || t.id === 'borradores'
                       ? 'text-muted-foreground hover:bg-muted hover:text-foreground'
                       : ESTADOS_GENERALES[t.id]?.tab),
                 )}
@@ -547,7 +587,9 @@ const OrdenesPage = ({ orders, summaryFilter, onClearSummaryFilter, onOpenProduc
 
         <div className={`flex items-center justify-between gap-2 rounded-t-xl border border-b-0 bg-card px-4 py-2.5 ${doctor !== 'all' || clinica !== 'all' ? 'mt-2' : 'mt-3 sm:mt-4'}`}>
           <p className="text-xs font-semibold">
-            {pagina.data?.total ?? 0} {pagina.data?.total === 1 ? 'orden' : 'órdenes'}
+            {tab === 'borradores'
+              ? `${counts.borradores} ${counts.borradores === 1 ? 'borrador' : 'borradores'}`
+              : `${pagina.data?.total ?? 0} ${pagina.data?.total === 1 ? 'orden' : 'órdenes'}`}
             <span className="ml-1.5 font-normal text-muted-foreground">· {activeTabLabel}</span>
             {pedirPorDecidir && (
               <span className="ml-1.5 font-normal text-muted-foreground" data-testid="por-decidir-sin-ventana">
@@ -601,7 +643,7 @@ const OrdenesPage = ({ orders, summaryFilter, onClearSummaryFilter, onOpenProduc
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end" className="w-60">
                   <DropdownMenuLabel className="text-[11px] font-normal text-muted-foreground">
-                    Folio, Trabajo, Clínica, Estado, Compromiso, Ingreso{economia ? ' y Cobranza' : ''} siempre se ven. Muestra también:
+                    Folio, Trabajo, Clínica, Estado, Fecha compromiso, Ingreso{economia ? ' y Cobranza' : ''} siempre se ven. Muestra también:
                   </DropdownMenuLabel>
                   <DropdownMenuSeparator />
                   {columnasOpcionales(economia).map((c) => (
@@ -644,6 +686,11 @@ const OrdenesPage = ({ orders, summaryFilter, onClearSummaryFilter, onOpenProduc
           </div>
         </div>
 
+        {tab === 'borradores' ? (
+        <div className="flex flex-wrap items-center justify-end gap-2 border bg-card px-4 py-2 text-xs">
+          <Button size="sm" variant="outline" onClick={borradores.reload} disabled={borradores.loading}>Actualizar borradores</Button>
+        </div>
+        ) : (
         <div className="flex flex-wrap items-center justify-between gap-2 border bg-card px-4 py-2 text-xs" aria-label="Paginación de órdenes">
           <span>{pagina.data ? `Página ${pagina.index + 1} · ${lista.length} de ${pagina.data.total} · Corte ${new Date(pagina.data.corte).toLocaleTimeString('es-MX')}` : 'Consultando órdenes…'}</span>
           <div className="flex gap-2">
@@ -653,11 +700,14 @@ const OrdenesPage = ({ orders, summaryFilter, onClearSummaryFilter, onOpenProduc
           </div>
           {pagina.error && <p role="alert">{describeError(pagina.error)}</p>}
         </div>
+        )}
 
         {/* ───────── Cuerpo del listado ───────── */}
         <div className="overflow-hidden rounded-b-xl border bg-card">
           {/* Estado de error */}
-          {error ? (
+          {tab === 'borradores' ? (
+            <BorradoresLista consulta={borradores} />
+          ) : error ? (
             <div className="flex min-h-[260px] flex-col items-center justify-center px-6 py-10 text-center">
               <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl border bg-background text-red-700">
                 <AlertTriangle className="h-5 w-5" />
@@ -746,7 +796,7 @@ const OrdenesPage = ({ orders, summaryFilter, onClearSummaryFilter, onOpenProduc
               </div>
             )
           ) : viewMode === 'cards' ? (
-            <OrderCardGrid orders={filtered} onSelect={setSelectedId} materialMap={materialMap} />
+            <OrderCardGrid orders={filtered} onSelect={setSelectedId} materialMap={materialMap} umbralPorAceptar={umbralPorAceptar} />
           ) : (
             <>
               {/* ── Tabla de escritorio (md+) ── */}
@@ -764,7 +814,7 @@ const OrdenesPage = ({ orders, summaryFilter, onClearSummaryFilter, onOpenProduc
                         <TableHead className={col('clinica')} data-columna="clinica">Clínica</TableHead>
                         <TableHead className={col('tipo')} data-columna="tipo">Tipo</TableHead>
                         <TableHead className={col('estado')} data-columna="estado">Estado general</TableHead>
-                        <TableHead className={col('compromiso')} data-columna="compromiso">Compromiso</TableHead>
+                        <TableHead className={col('compromiso')} data-columna="compromiso">Fecha compromiso</TableHead>
                         {economia && <TableHead className={col('cobranza')} data-columna="cobranza">Cobranza</TableHead>}
                         <TableHead className={col('materiales')} data-columna="materiales">Materiales</TableHead>
                         {economia && <TableHead className={col('monto', 'text-right')} data-columna="monto">Monto</TableHead>}
@@ -783,7 +833,7 @@ const OrdenesPage = ({ orders, summaryFilter, onClearSummaryFilter, onOpenProduc
                             className="cursor-pointer text-xs"
                             onClick={() => setSelectedId(o.id)}
                           >
-                            <TableCell className={col('folio', 'font-mono font-semibold')}>{o.code}</TableCell>
+                            <TableCell className={col('folio', 'font-mono font-semibold')}><span className="inline-flex items-center gap-1.5">{o.code}{marcaChat(o.id)}</span></TableCell>
                             <TableCell className={col('paciente')}>
                               <div className="flex items-center gap-1.5">
                                 <span className={cn('h-1.5 w-1.5 shrink-0 rounded-full', pr.dot)} title={`Prioridad ${pr.label}`} />
@@ -794,7 +844,7 @@ const OrdenesPage = ({ orders, summaryFilter, onClearSummaryFilter, onOpenProduc
                               <span className="line-clamp-1">{o.work}</span>
                             </TableCell>
                             <TableCell className={col('up')}>
-                              <PuCell units={unitsByOrder[o.id]} />
+                              <PuCell units={unitsByOrder[o.id]} total={o.unidades} />
                             </TableCell>
                             <TableCell className={col('dentista', 'text-muted-foreground')}>
                               <span className="inline-flex items-center gap-1.5">
@@ -816,6 +866,7 @@ const OrdenesPage = ({ orders, summaryFilter, onClearSummaryFilter, onOpenProduc
                             </TableCell>
                             <TableCell className={col('compromiso', 'whitespace-nowrap font-mono text-muted-foreground')} data-testid="orden-compromiso">
                               {o.committedDueDate || '—'}
+                              <MarcaPlazo order={o} umbral={umbralPorAceptar} className="mt-1 flex" />
                             </TableCell>
                             {economia && (
                               <TableCell className={col('cobranza')}>
@@ -872,6 +923,7 @@ const OrdenesPage = ({ orders, summaryFilter, onClearSummaryFilter, onOpenProduc
                         <div className="flex items-center gap-1.5">
                           <span className={cn('h-2 w-2 shrink-0 rounded-full', pr.dot)} title={`Prioridad ${pr.label}`} />
                           <span className="font-mono text-xs font-semibold">{o.code}</span>
+                          {marcaChat(o.id)}
                           <SpecialtyBadge category={o.category} />
                         </div>
                         {/* Menú de tres puntos — acciones secundarias */}
@@ -901,7 +953,7 @@ const OrdenesPage = ({ orders, summaryFilter, onClearSummaryFilter, onOpenProduc
                                 <Copy className="mr-2 h-4 w-4" /> Duplicar orden
                               </DropdownMenuItem>
                             )}
-                            <DropdownMenuItem onClick={() => imprimirOrden(o, unitsByOrder[o.id] || [])}>
+                            <DropdownMenuItem onClick={async () => {try {const data=await api(`/produccion/ordenes/${o.id}/unidades`); imprimirOrden(o,data.items);} catch(error) {toast.error(describeError(error));}}}>
                               <Printer className="mr-2 h-4 w-4" /> Imprimir
                             </DropdownMenuItem>
                           </DropdownMenuContent>
@@ -928,6 +980,7 @@ const OrdenesPage = ({ orders, summaryFilter, onClearSummaryFilter, onOpenProduc
                         {economia && (
                           <ChipCobranza ad={ad} className="px-2 py-0.5 text-[10px]" data-testid="movil-cobranza" />
                         )}
+                        <MarcaPlazo order={o} umbral={umbralPorAceptar} />
                       </div>
 
                       {/* Estado de materiales */}
@@ -983,7 +1036,7 @@ const OrdenesPage = ({ orders, summaryFilter, onClearSummaryFilter, onOpenProduc
           {selected && (
             <DetalleOrden
               order={selected}
-              units={unitsByOrder[selected.id] || []}
+              units={selectedUnits.data?.items || []}
               economia={economia}
               onClose={() => setSelectedId(null)}
               onOpenProduccion={can('produccion.leer') ? onOpenProduccion : null}
@@ -991,6 +1044,7 @@ const OrdenesPage = ({ orders, summaryFilter, onClearSummaryFilter, onOpenProduc
               onOpenCompleto={() => { setCompletoId(selected.id); setSelectedId(null); }}
               onChanged={retry}
               onEntregar={abrirEntrega}
+              umbralPorAceptar={umbralPorAceptar}
             />
           )}
         </SheetContent>
@@ -1012,7 +1066,7 @@ const OrdenesPage = ({ orders, summaryFilter, onClearSummaryFilter, onOpenProduc
 };
 
 /* ───────── Vista de tarjetas tipo Trello ───────── */
-const OrderCardGrid = ({ orders, onSelect, materialMap }) => (
+const OrderCardGrid = ({ orders, onSelect, materialMap, umbralPorAceptar = null }) => (
   <div className="kanban-col-scroll max-h-[calc(100dvh-22rem)] overflow-auto p-3 sm:p-4">
     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
       {orders.map((o) => {
@@ -1060,6 +1114,7 @@ const OrderCardGrid = ({ orders, onSelect, materialMap }) => (
                 <CalendarDays className="h-3 w-3" />
                 {o.entered}
               </span>
+              <MarcaPlazo order={o} umbral={umbralPorAceptar} />
             </div>
 
             {/* Estado de materiales */}
@@ -1085,20 +1140,20 @@ const OrderCardGrid = ({ orders, onSelect, materialMap }) => (
 );
 
 /* ───────── Unidades de Producción de la orden (celda compacta) ───────── */
-const PuCell = ({ units = [] }) => {
-  if (!units.length) return <span className="text-muted-foreground">—</span>;
+const PuCell = ({ units = [], total = units.length }) => {
+  if (!total) return <span className="text-muted-foreground">—</span>;
   const live = units.filter((u) => !u.delivered);
   const worst = live.find((u) => u.sla === 'incumplido') ? 'incumplido' : live.find((u) => u.sla === 'en-riesgo') ? 'en-riesgo' : null;
   return (
-    <span className="inline-flex items-center gap-1.5" title={units.map((u) => `${u.id} · ${u.tipo}`).join('\n')}>
-      <span className="rounded-full border bg-card px-1.5 py-0.5 font-mono text-[10px] font-semibold">{units.length} UP</span>
+    <span className="inline-flex items-center gap-1.5" title={units.length ? units.map((u) => `${u.id} · ${u.tipo}`).join('\n') : 'Consulta el detalle para ver las UP y su riesgo de entrega'}>
+      <span className="rounded-full border bg-card px-1.5 py-0.5 font-mono text-[10px] font-semibold">{total} UP</span>
       {worst && <span className={cn('h-1.5 w-1.5 rounded-full', worst === 'incumplido' ? 'bg-red-500' : 'bg-amber-500')} title={`Riesgo de entrega: ${worst}`} />}
     </span>
   );
 };
 
 /* ───────── Detalle de orden (drawer) ───────── */
-const DetalleOrden = ({ order, units = [], economia, onClose, onOpenProduccion, onDuplicate, onOpenCompleto, onChanged, onEntregar }) => {
+const DetalleOrden = ({ order, units = [], economia, onClose, onOpenProduccion, onDuplicate, onOpenCompleto, onChanged, onEntregar, umbralPorAceptar = null }) => {
   const eg = ESTADOS_GENERALES[order.estadoGeneral];
   const ad = adminDe(order);
   const pr = PRIORITIES[order.priority];
@@ -1156,9 +1211,13 @@ const DetalleOrden = ({ order, units = [], economia, onClose, onOpenProduccion, 
           <Fila icon={Building2} label="Cliente responsable" value={order.customerName || '—'} />
           <Fila icon={FileText} label="Trabajo" value={order.work} />
           <Fila icon={CalendarDays} label="Ingreso" value={order.entered} />
-          <Fila icon={CalendarDays} label="Fecha solicitada" value={order.requestedDueDate || 'Sin indicar'} />
-          {order.receivedAt && <Fila icon={CalendarDays} label="Recepción declarada" value={new Date(order.receivedAt).toLocaleString('es-MX', { dateStyle: 'medium', timeStyle: 'short' })} />}
+          <Fila icon={CalendarDays} label="Fecha deseada" value={order.requestedDueDate || 'Sin fecha'} />
+          {order.receivedAt && <Fila icon={CalendarDays} label="Fecha de recepción" value={new Date(order.receivedAt).toLocaleString('es-MX', { dateStyle: 'medium', timeStyle: 'short' })} />}
           <Fila icon={CalendarDays} label="Fecha compromiso" value={order.committedDueDate || 'Se confirma al aprobar'} />
+          {marcaPlazo(order, umbralPorAceptar) && (
+            <Fila icon={marcaPlazo(order).tipo === 'atraso' ? AlertTriangle : Hourglass} label="Plazo"
+              value={<MarcaPlazo order={order} umbral={umbralPorAceptar} />} />
+          )}
         </dl>
 
         {units.length > 0 && (
@@ -1218,6 +1277,26 @@ const DetalleOrden = ({ order, units = [], economia, onClose, onOpenProduccion, 
         </div>
       </div>
     </div>
+  );
+};
+
+// Hoja de ruta, rama 1: días de atraso (siempre en alerta) o días en «Por aceptar» (en alerta solo si el laboratorio
+// configuró un umbral y se alcanzó). Los días vienen del servidor; ver plazos.js.
+const MarcaPlazo = ({ order, umbral = null, className }) => {
+  const marca = marcaPlazo(order, umbral);
+  if (!marca) return null;
+  const Icono = marca.tipo === 'atraso' ? AlertTriangle : Hourglass;
+  return (
+    <span
+      data-testid={marca.tipo === 'atraso' ? 'orden-dias-atraso' : 'orden-dias-por-aceptar'}
+      data-alerta={marca.alerta ? 'si' : 'no'}
+      className={cn('inline-flex w-fit items-center gap-1 whitespace-nowrap rounded-full border px-2 py-0.5 font-sans text-[10px] font-medium',
+        marca.alerta ? 'border-red-200 bg-red-50 text-red-700 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300'
+          : 'border-border bg-muted text-muted-foreground', className)}
+    >
+      <Icono className="h-3 w-3 shrink-0" />
+      {marca.texto}
+    </span>
   );
 };
 

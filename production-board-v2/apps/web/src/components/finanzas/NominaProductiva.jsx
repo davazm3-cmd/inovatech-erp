@@ -185,7 +185,7 @@ const CorteDetalle = ({ periodoId, staffId, presentar, onPagar, onReversar, onCh
                   </p>
                   <p className="text-[10px] text-muted-foreground">
                     {l.participation_code} v{l.version} · {fecha(l.fecha_trabajo)} · {l.linea} · {cantidad(l.unidades)} ud(s) · {l.tiempo_min ?? '—'} min · {COMPLETITUD_LABEL[l.completitud]?.label}
-                    {l.visita_numero > 1 ? ` · ${l.visita_numero}ª pasada` : ''}
+                    {l.visita_numero > 1 ? ` · ${l.visita_numero}ª visita (reproceso)` : ''}
                   </p>
                   <p className="text-[10px] text-muted-foreground">
                     {l.rol === 'responsable' ? 'Responsable' : 'Colaborador'} {porcentaje(l.porcentaje)} · tarifa {dinero(l.tarifa)} × {cantidad(l.multiplicador)}

@@ -65,9 +65,9 @@ async function auditoriaErrores() {
   try {return (await auditarInventario(c, config)).checks.filter(x => x.level === 'error' && x.failures).map(x => `${x.code}: ${JSON.stringify(x.examples)}`);}
   finally {c.release();}
 }
-const ctxDe = async code => q1(`SELECT oc.id AS context_id,oc.customer_id FROM order_contexts oc
-  JOIN customer_profiles cp ON (cp.laboratory_id,cp.customer_id)=(oc.laboratory_id,oc.customer_id)
-  WHERE oc.laboratory_id=$1 AND oc.user_id=$2 AND oc.kind='lab_staff' AND cp.code=$3`, [lab, S.recepcion.user, code]);
+const ctxDe = async code => q1(`SELECT oc.id AS context_id,cp.customer_id FROM order_contexts oc
+  JOIN customer_profiles cp ON cp.laboratory_id=oc.laboratory_id
+  WHERE oc.laboratory_id=$1 AND oc.user_id=$2 AND oc.kind='lab_staff' AND oc.capture_duty='reception' AND oc.customer_id IS NULL AND cp.code=$3`, [lab, S.recepcion.user, code]);
 const variante = async name => q1(`SELECT i.id,i.category,i.current_version::text AS version,v.unit,v.details_schema_version FROM catalog_items i
   JOIN catalog_item_versions v ON (v.laboratory_id,v.item_id,v.version)=(i.laboratory_id,i.id,i.current_version) WHERE i.laboratory_id=$1 AND v.display_name=$2`, [lab, name]);
 // Alta con el cuerpo real de la captura (contrato 2), para probar cantidades que capturarOrden no deja pasar.
@@ -133,10 +133,13 @@ test('H-04: más de dos decimales, más de 8 enteros o cero se rechazan con 422 
   // El tope: 8 enteros y 2 decimales se capturan y su demanda cabe en el formato del inventario.
   const r = await alta('99999999.99');
   assert.equal(r.status, 201, JSON.stringify(r.body));
+  // Decisión 35 (David, 2026-10-21): la demanda nace al aprobar. Al crear no hay evento; al aprobar por el tablero se congela.
+  assert.deepEqual(await eventosDe(r.body.order_id), [], 'al crear no nace la demanda');
+  await aprobarOrden(http, S.coordinador, r.body.order_id);
   const [ev] = await eventosDe(r.body.order_id);
   assert.deepEqual(lineasDe(ev), {'SKU-COLORANTE': '19999999.9980', 'SKU-ZIR-DISCO': '99999999.9900'});
   await procesarOrden(r.body.order_id);
-  assert.equal((await eventosDe(r.body.order_id))[0].outcome.status, 'pendiente_aprobacion', 'se valida y publica (D1: sin aprobar no reserva)');
+  assert.deepEqual((({status, lines, shortages}) => ({status, lines, shortages}))((await eventosDe(r.body.order_id))[0].outcome), {status: 'reserved', lines: 2, shortages: 2}, 'aprobada, se valida y reserva (sin existencias: dos faltantes)');
   // La orden del tope se cancela (D2 a) para no dejar en revisión una cantidad atípica que otras suites sumarían.
   const c = await http.post(S.coordinador, `/api/v1/tablero/ordenes/${r.body.order_id}/cancelacion`, {expected_revision: (await detalle(r.body.order_id)).revision,
     reason: 'Orden de la prueba del tope de cantidad (sintética)'});

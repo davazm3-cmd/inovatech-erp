@@ -23,6 +23,16 @@ export function useApiQuery(path, { keepPrevious = true } = {}) {
   return { ...state, reload: load };
 }
 
+// Reportes con foto compartida (P7 frescura): la primera carga recibe la foto del servidor (hasta 15 min de atraso);
+// `actualizar()` pide la lectura exacta al momento y la pantalla sigue exacta desde entonces.
+export function useLecturaConFoto(path, opciones) {
+  const [exacta, setExacta] = useState(false);
+  const consulta = useApiQuery(path && exacta ? `${path}${path.includes('?') ? '&' : '?'}actualizar=1` : path, opciones);
+  const { reload } = consulta;
+  const actualizar = useCallback(() => { if (exacta) reload(); else setExacta(true); }, [exacta, reload]);
+  return { ...consulta, actualizar };
+}
+
 // Comandos de la web. Todo comando (y toda subida de archivo) pasa por este gancho, que conserva la clave de idempotencia
 // por intención (lib/intentos.js, H-01): mientras el resultado sea incierto (red caída o 5xx), reenviar desde la misma
 // pantalla el mismo cuerpo lleva la misma clave y el servidor reproduce el acuse en lugar de registrar otra vez. Un acuse

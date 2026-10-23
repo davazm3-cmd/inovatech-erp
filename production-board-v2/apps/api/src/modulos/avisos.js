@@ -1,4 +1,6 @@
+import {CLINIC_APPROVAL_NOTICE_VISIBLE_SQL}from '../dominio/captura-aprobacion-aviso-visible.js';
 import {z} from 'zod';
+import {CHAT_NOTICE_VISIBLE_SQL,puedeAbrirAvisosChat} from '../dominio/captura-mensajes.js';
 import {ApiError} from '../security.js';
 import {parse, uuid} from '../contracts.js';
 import {readRoute, commandRoute, receiptFrom, labPermissions, cursorFor, page, AT, ID, atText, isoText, limitParam, cursorParam} from '../comun.js';
@@ -17,7 +19,8 @@ import {readRoute, commandRoute, receiptFrom, labPermissions, cursorFor, page, A
 // cualquiera que lo vea, también para quien recibió el permiso después de resolverse. Nada se borra. Quien lo deja «no leído» deja su
 // marca propia (notification_unread_marks), que se retira al volver a marcarlo leído.
 const VISIBLE = `(n.audience_permission=ANY($3::text[]) OR n.audience_user_id=$2) AND n.audience_except_user_id IS DISTINCT FROM $2
-  AND n.audience_except_user_id_2 IS DISTINCT FROM $2`;
+  AND n.audience_except_user_id_2 IS DISTINCT FROM $2
+ AND(cardinality($3::text[])>0 OR n.kind IN('captura.mensaje_clinica','captura.cambio_clinica','captura.pedido_aceptado','captura.solicitud_cambio_aplicada','captura.solicitud_cambio_rechazada','captura.solicitud_cambio_retirada','captura.pedido_por_aprobar','captura.pedido_rechazado_clinica')) AND ${CHAT_NOTICE_VISIBLE_SQL} AND ${CLINIC_APPROVAL_NOTICE_VISIBLE_SQL}`;
 // Leído para el actor ($2): con su marca de lectura, o resuelto sin su marca «no leído».
 const LECTURAS = `LEFT JOIN notification_reads r ON (r.laboratory_id,r.notification_id,r.user_id)=(n.laboratory_id,n.id,$2)
       LEFT JOIN notification_resolutions s ON (s.laboratory_id,s.notification_id)=(n.laboratory_id,n.id)
@@ -35,7 +38,7 @@ export async function registrar({app, pool, config}) {
   read('/api/v1/avisos', null, async (c, req, auth) => {
     const q = parse(query, req.query ?? {});
     const audiencia = labPermissions(auth);
-    if (!audiencia.length) throw new ApiError(403, 'NO_AUTORIZADO');
+    if (!audiencia.length&&!await puedeAbrirAvisosChat(c,config,auth)) throw new ApiError(403, 'NO_AUTORIZADO');
     const codec = cursorFor({route: 'avisos', tipo: q.tipo, solo: q.solo_no_leidos});
     const after = codec.decode(q.cursor, [AT, ID]);
     const rows = (await c.query(`SELECT n.id,n.kind,n.severity,n.module,n.title,n.body,n.entity,n.entity_id,${isoText('n.created_at')} AS created_at,
@@ -58,7 +61,7 @@ export async function registrar({app, pool, config}) {
     schema: z.strictObject({ids: z.array(uuid).max(200).optional(), todos: z.boolean().optional(), leido: z.boolean()})
       .refine(v => (v.todos === true) !== Boolean(v.ids?.length), 'indique ids o todos'),
     receipt: receiptFrom({operation_id: z.string(), changed: z.string()}),
-    authorize: async ({auth}) => {if (!labPermissions(auth).length) throw new ApiError(403, 'NO_AUTORIZADO');},
+    authorize: async ({client:c,auth}) => {if (!labPermissions(auth).length&&!await puedeAbrirAvisosChat(c,config,auth)) throw new ApiError(403, 'NO_AUTORIZADO');},
     execute: async ({client: c, auth, key, body}) => {
       const audiencia = labPermissions(auth);
       // Solo avisos visibles para el actor (por permiso o dirigidos a él, y no excluido de ellos); ids ajenos se ignoran sin revelar

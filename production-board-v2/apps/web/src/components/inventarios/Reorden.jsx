@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Search, RotateCcw, RefreshCw, AlertTriangle, ShoppingCart, Pencil, Plus, Loader2 } from 'lucide-react';
+import { Search, RotateCcw, RefreshCw, AlertTriangle, ShoppingCart, Pencil, Plus, Loader2, PackageX } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
@@ -75,6 +75,73 @@ function PuntoDialog({ punto, onOpenChange }) {
   );
 }
 
+// Material por faltar: necesidad de órdenes enviadas sin aprobar más faltantes frente a lo libre y lo pedido en OC abiertas.
+function MaterialPorFaltar({ q, warehouse, onSelectSku }) {
+  const params = new URLSearchParams();
+  if (q) params.set('q', q);
+  if (warehouse !== 'all') params.set('warehouse_id', warehouse);
+  const query = useInvQuery(`/inventario/material-por-faltar?${params}`);
+  const x = query.data;
+  return (
+    <section className="border-b" data-testid="inv-mpf">
+      <div className="flex items-center gap-2 px-4 pt-3 sm:px-5">
+        <PackageX className="h-3.5 w-3.5 text-amber-700" />
+        <h3 className="text-[12px] font-semibold text-foreground">Material por faltar</h3>
+        {x && <span className="text-[11px] text-muted-foreground" data-testid="inv-mpf-total">{x.items.length} artículo(s)</span>}
+      </div>
+      <p className="mx-4 mt-2 rounded-md border bg-muted/30 px-2.5 py-1.5 text-[11px] text-muted-foreground sm:mx-5" data-testid="inv-mpf-recuadro">
+        Necesidad: material de las órdenes enviadas que aún no se aprueban (su receta) más las reservas en faltante de las ya aprobadas.
+        Disponible: existencia libre (vigente, sin retenciones, menos reservas) más lo pendiente de recibir en OC en borrador, enviadas o parciales.
+        Los pedidos de Captura en revisión cuentan con la receta vigente de sus trabajos, en el almacén predeterminado. No usa fechas: no dice cuándo se consumirá ni cuándo llegará la compra.
+      </p>
+      {x?.lineas_sin_dato > 0 && (
+        <p className="mx-4 mt-2 rounded-md border border-amber-300 bg-amber-50 px-2.5 py-1.5 text-[11px] text-amber-900 sm:mx-5" data-testid="inv-mpf-sin-dato">
+          {x.lineas_sin_dato} línea(s) de receta de órdenes sin aprobar no tienen artículo, cantidad o almacén: no se suman. Revisa sus recetas.
+        </p>
+      )}
+      <div className="pb-2 pt-1">
+        <QueryState query={query} loadingLabel="Calculando material por faltar…">
+          {(d) => d.items.length === 0 ? (
+            <p className="px-4 py-2 text-[11px] text-muted-foreground sm:px-5" data-testid="inv-mpf-vacio">Lo disponible cubre la necesidad de todos los artículos{q || warehouse !== 'all' ? ' filtrados' : ''}.</p>
+          ) : (
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead className="text-xs">Artículo</TableHead>
+                  <TableHead className="text-xs">Almacén</TableHead>
+                  <TableHead className="text-right text-xs">Necesidad</TableHead>
+                  <TableHead className="text-right text-xs">Disponible</TableHead>
+                  <TableHead className="text-right text-xs">Falta</TableHead>
+                  <TableHead className="text-xs">Órdenes</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {d.items.map((r) => (
+                  <TableRow key={`${r.sku_id}|${r.warehouse_id}`} data-testid="inv-mpf-fila">
+                    <TableCell className="cursor-pointer" onClick={() => onSelectSku && onSelectSku(r.sku_id)}>
+                      <div className="font-mono text-[11px] text-muted-foreground">{r.sku_code}</div>
+                      <div className="truncate text-[12px] font-medium text-foreground">{r.sku_name}</div>
+                    </TableCell>
+                    <TableCell className="text-[11px] text-foreground/80">{r.warehouse_code}</TableCell>
+                    <TableCell className="text-right font-mono text-[12px] tabular-nums" title={`Órdenes sin aprobar ${fmtQty(r.demand)}${Number(r.review_demand) > 0 ? ` (pedidos de Captura en revisión ${fmtQty(r.review_demand)})` : ''} + faltantes ${fmtQty(r.shortages)}`}>
+                      {fmtQty(r.need)} <span className="text-muted-foreground">{r.unit}</span>
+                    </TableCell>
+                    <TableCell className="text-right font-mono text-[12px] tabular-nums" title={`Libre ${fmtQty(r.l)} + en OC ${fmtQty(r.on_order)}`}>
+                      {fmtQty(r.available)} <span className="text-muted-foreground">{r.unit}</span>
+                    </TableCell>
+                    <TableCell className="text-right font-mono text-[12px] font-medium tabular-nums text-amber-800" data-testid="inv-mpf-falta">{fmtQty(r.missing, r.unit)}</TableCell>
+                    <TableCell className="max-w-[240px] text-[11px] text-foreground/80">{r.folios.join(', ') || '—'}</TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          )}
+        </QueryState>
+      </div>
+    </section>
+  );
+}
+
 // AUD-65: `puedeIr(pestaña)` (InventariosPage) dice si la sesión puede abrir una pestaña: «Ver compras» se ofrece solo si abre Compras.
 const Reorden = ({ onSelectSku, onNavigate, puedeIr = () => false }) => {
   const permisos = usePermisos();
@@ -145,6 +212,7 @@ const Reorden = ({ onSelectSku, onNavigate, puedeIr = () => false }) => {
 
       <div className="min-h-0 flex-1 overflow-auto">
         <AvisoConteoCiego aviso={query.data?.blind_count} />
+        <MaterialPorFaltar q={q} warehouse={warehouse} onSelectSku={onSelectSku} />
         <QueryState query={query}>
           {(x) => (
             <>

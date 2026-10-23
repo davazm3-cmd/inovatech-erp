@@ -19,4 +19,10 @@ export const IDENTIDADES = Object.freeze([
   {username: 'finanzas', subject: '55555555-5555-4555-8555-555555555507', userId: 'a0000000-0000-4000-8000-000000000007', nombre: 'Marta', apellido: 'Ruiz · Finanzas SINTÉTICA', rol: 'finanzas'},
   {username: 'direccion', subject: '55555555-5555-4555-8555-555555555508', userId: 'a0000000-0000-4000-8000-000000000008', nombre: 'Sofía', apellido: 'Lima · Dirección SINTÉTICA', rol: 'direccion'},
   {username: 'recepcion', subject: '55555555-5555-4555-8555-555555555509', userId: 'a0000000-0000-4000-8000-000000000009', nombre: 'Paola', apellido: 'Ríos · Recepción SINTÉTICA', rol: 'recepcion'},
+  // Usuarios del portal de una clínica (sin rol del laboratorio): dentista y personal de CL-01, para probar el chat por
+  // orden y la Captura desde el lado de la clínica. 020_clientes.js les crea su contexto de portal.
+  {username: 'dentista-clinica', subject: '55555555-5555-4555-8555-555555555510', userId: 'a0000000-0000-4000-8000-000000000010', nombre: 'María', apellido: 'Fernández · Dentista de clínica SINTÉTICA',
+    portal: {cliente: 'CL-01', kind: 'clinic_dentist', dentista: 'DOC-01', permisos: ['orders.create', 'orders.read']}},
+  {username: 'personal-clinica', subject: '55555555-5555-4555-8555-555555555511', userId: 'a0000000-0000-4000-8000-000000000011', nombre: 'Andrea', apellido: 'Vega · Personal de clínica SINTÉTICA',
+    portal: {cliente: 'CL-01', kind: 'clinic_staff', dentista: null, permisos: ['orders.read']}},
 ]);

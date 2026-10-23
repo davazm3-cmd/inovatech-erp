@@ -7,10 +7,23 @@ _analisis/
 *.dump
 *.dump.parcial
 
-# Configuración local de agentes y skills de terceros.
+# Skills externas y configuración personal: se conserva fuera del repositorio.
 .agents/
-.claude/
-skills-lock.json
+.claude/*
+# Solo configuración compartida y SKILL.md propios del ERP; no habilitar árboles completos.
+!.claude/settings.json
+!.claude/skills/
+.claude/skills/*
+!.claude/skills/my-deploy/
+!.claude/skills/myreview/
+!.claude/skills/erp-commit/
+.claude/skills/my-deploy/*
+.claude/skills/myreview/*
+.claude/skills/erp-commit/*
+!.claude/skills/my-deploy/SKILL.md
+!.claude/skills/myreview/SKILL.md
+!.claude/skills/erp-commit/SKILL.md
+# skills-lock.json registra fuentes/hashes externos sin incluir sus árboles ni credenciales.
 
 # Sistema, dependencias, compilados y configuración local.
 .DS_Store

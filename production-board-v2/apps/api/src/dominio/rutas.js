@@ -2,11 +2,16 @@
 // modulos/rutas.js. Las reglas de publicación son las DECIDIDAS para el ERP:
 //  - toda versión publicada termina en el nodo de Entrega (única estación de Entrega en la versión) y tiene al menos un
 //    nodo de Calidad antes; Calidad y Entrega son obligatorios (la UP no sale de Calidad sin inspección aprobada);
-//  - todas las estaciones de la versión están activas y cada nodo tiene tiempo estimado (> 0 min, fórmula del prototipo).
-// Advertencias (no bloquean): ruta inactiva, sin variantes del catálogo asignadas, recetas que apuntan a nodos que no
-// existen en la versión, ningún nodo operativo antes de Calidad.
+//  - todas las estaciones de la versión están activas.
+// Advertencias (no bloquean): pasos sin tiempo (Configuración → Tiempos de producción; decisión de David del 2026-10-18:
+// la ruta se publica y Riesgo de entrega avisa «estimación incompleta»), ruta inactiva, sin variantes del catálogo
+// asignadas, recetas que apuntan a nodos que no existen en la versión, ningún nodo operativo antes de Calidad.
 // El tipo de nodo (opcional, condicional, paralelo, decisión) se guarda como referencia: el motor actual
 // (dominio/flujo.js) recorre todos los nodos en secuencia.
+
+import {minutosEfectivos} from '../../../../shared/flujo/tiempos.js';
+import {leerTiempos, tiempoDeRuta} from './tiempos.js';
+import {currentSettings} from '../comun.js';
 
 export const TIPOS_NODO = ['obligatorio', 'opcional', 'condicional', 'paralelo', 'decision'];
 export const TIPOS_ESTACION = ['operativa', 'calidad', 'entrega'];
@@ -78,8 +83,9 @@ export async function catalogoDeRuta(c, config, routeId) {
 const nombre = n => `«${n.label}»`;
 const lista = (xs, max = 4) => xs.slice(0, max).join(', ') + (xs.length > max ? ` y ${xs.length - max} más` : '');
 
-// Evaluación pura de las reglas de publicación. `nodes` ordenados por ordinal con station_kind/station_active.
-export function evaluarReglas({nodes, routeActive = true, catalogItems = [], materials = []}) {
+// Evaluación pura de las reglas de publicación. `nodes` ordenados por ordinal con station_kind/station_active. `tiempos`:
+// juego guardado de la ruta (o null: minutos de los nodos) y jornada en horas, para «día».
+export function evaluarReglas({nodes, routeActive = true, catalogItems = [], materials = [], tiempos = {juego: null, jornadaH: null}}) {
   const reglas = [];
   const add = (id, label, severidad, ok, detalle = null) => reglas.push({id, label, severidad, ok, detalle: ok ? null : detalle});
   const last = nodes.at(-1);
@@ -102,9 +108,10 @@ export function evaluarReglas({nodes, routeActive = true, catalogItems = [], mat
   add('estaciones_activas', 'Todos los nodos usan estaciones físicas activas', 'bloqueante', inactivas.length === 0,
     `Estación inactiva en ${lista(inactivas.map(n => `${nombre(n)} (${n.station_label})`))}.`);
 
-  const sinTiempo = nodes.filter(n => !(Number.isInteger(n.estimated_minutes) && n.estimated_minutes > 0));
-  add('tiempos_definidos', 'Los tiempos estimados por nodo están definidos (mayores que cero)', 'bloqueante', nodes.length > 0 && sinTiempo.length === 0,
-    nodes.length ? `Sin tiempo estimado: ${lista(sinTiempo.map(nombre))}.` : 'La ruta no tiene nodos.');
+  const sinTiempo = nodes.filter(n => minutosEfectivos(tiempoDeRuta(tiempos.juego, n), tiempos.jornadaH) === null);
+  add('tiempos_definidos', 'Todos los pasos tienen tiempo en Configuración → Tiempos de producción', 'advertencia', nodes.length > 0 && sinTiempo.length === 0,
+    nodes.length ? `Sin tiempo: ${lista(sinTiempo.map(nombre))}. La ruta se publica; Riesgo de entrega marcará sus trabajos con «estimación incompleta».`
+      : 'La ruta no tiene nodos.');
 
   const primeraCalidad = nodes.find(n => n.station_kind === 'calidad');
   const operativos = nodes.filter(n => n.station_kind === 'operativa' && (!primeraCalidad || n.ordinal < primeraCalidad.ordinal));
@@ -125,10 +132,16 @@ export function evaluarReglas({nodes, routeActive = true, catalogItems = [], mat
   return {reglas, publicable: reglas.every(r => r.severidad !== 'bloqueante' || r.ok)};
 }
 
+// Juego de tiempos de la ruta y jornada, para la regla tiempos_definidos.
+export async function tiemposDeRuta(c, config, routeId) {
+  const {rutas} = await leerTiempos(c, config.labId, {routeId});
+  return {juego: rutas[routeId] ?? null, jornadaH: (await currentSettings(c, config, 'produccion.plazos'))?.payload?.jornada_horas ?? null};
+}
+
 export async function validarVersion(c, config, route, version) {
   const nodes = await nodosVersion(c, config, route.id, version);
   const {items, materials} = await catalogoDeRuta(c, config, route.id);
-  return evaluarReglas({nodes, routeActive: route.active, catalogItems: items, materials});
+  return evaluarReglas({nodes, routeActive: route.active, catalogItems: items, materials, tiempos: await tiemposDeRuta(c, config, route.id)});
 }
 
 // Resumen legible de las reglas bloqueantes que fallan (mensaje de 422 al publicar).

@@ -154,6 +154,14 @@ test('semilla no inicializa ni siquiera una base vacía; migrador+semilla propio
   } finally { await runtime.end(); }
 });
 
+test('el migrador usa un plazo propio sin cambiar el límite de consultas de la API',async()=>{
+  const f=await fixture('migration_timeout');
+  const config={...f.config,db:{...f.config.db,statement_timeout:1}};
+  await migrate(config);
+  assert.equal(config.db.statement_timeout,1);
+  assert.equal((await f.db.query('SELECT count(*)::int AS n FROM schema_migrations')).rows[0].n,(await readMigrations()).length);
+});
+
 test('marcador propio no legitima lectura ajena por PUBLIC ni privilegios por defecto',async()=>{
   const f=await fixture('wide_acl');await migrate(f.config);await seed(f.config);
   await f.db.query('CREATE TABLE foreign_business(id integer); GRANT SELECT ON foreign_business TO PUBLIC');

@@ -1,0 +1,16 @@
+-- Corrección append-only de118/123/127: toda referencia a sesión conserva el laboratorio.
+-- token_hash sigue siendo PK global; la unicidad adicional permite FK compuestas sin cambiar autenticación.
+ALTER TABLE public.sessions ADD CONSTRAINT sessions_laboratory_token_hash_key UNIQUE(laboratory_id,token_hash);
+ALTER TABLE public.capture_quote_previews ADD CONSTRAINT capture_quote_previews_session_scope_fkey FOREIGN KEY(laboratory_id,session_hash) REFERENCES public.sessions(laboratory_id,token_hash) NOT VALID;
+ALTER TABLE public.capture_new_order_quote_previews ADD CONSTRAINT capture_new_order_quote_previews_session_scope_fkey FOREIGN KEY(laboratory_id,session_hash) REFERENCES public.sessions(laboratory_id,token_hash) NOT VALID;
+ALTER TABLE public.capture_edit_order_quote_previews ADD CONSTRAINT capture_edit_order_quote_previews_session_scope_fkey FOREIGN KEY(laboratory_id,session_hash) REFERENCES public.sessions(laboratory_id,token_hash) NOT VALID;
+-- Validar antes de retirar protección anterior: inconsistencias históricas abortan la instalación, nunca se corrigen datos.
+ALTER TABLE public.capture_quote_previews VALIDATE CONSTRAINT capture_quote_previews_session_scope_fkey;
+ALTER TABLE public.capture_new_order_quote_previews VALIDATE CONSTRAINT capture_new_order_quote_previews_session_scope_fkey;
+ALTER TABLE public.capture_edit_order_quote_previews VALIDATE CONSTRAINT capture_edit_order_quote_previews_session_scope_fkey;
+ALTER TABLE public.capture_quote_previews DROP CONSTRAINT capture_quote_previews_session_hash_fkey;
+ALTER TABLE public.capture_new_order_quote_previews DROP CONSTRAINT capture_new_order_quote_previews_session_hash_fkey;
+ALTER TABLE public.capture_edit_order_quote_previews DROP CONSTRAINT capture_edit_order_quote_previews_session_hash_fkey;
+CREATE INDEX capture_quote_previews_session_scope ON public.capture_quote_previews(laboratory_id,session_hash);
+CREATE INDEX capture_new_order_quote_previews_session_scope ON public.capture_new_order_quote_previews(laboratory_id,session_hash);
+CREATE INDEX capture_edit_order_quote_previews_session_scope ON public.capture_edit_order_quote_previews(laboratory_id,session_hash);

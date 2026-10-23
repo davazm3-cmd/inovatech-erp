@@ -7,7 +7,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { cn } from '@/lib/utils';
-import { useApiQuery } from '@/lib/useApi';
+import { useApiQuery, useLecturaConFoto } from '@/lib/useApi';
+import ActualizadoHace from '@/components/layout/ActualizadoHace';
 import { money, ApiEstado, EmptyState, DotBadge, Badge, useAlCambiarFinanzas } from './shared';
 
 // Rentabilidad por orden (fase 2): ingreso = cargo congelado de la orden − notas de crédito registradas en el periodo (el
@@ -198,8 +199,9 @@ const Rentabilidad = ({ hoy }) => {
   if (r.desde) params.set('desde', r.desde);
   if (r.hasta) params.set('hasta', r.hasta);
   if (q) params.set('q', q);
-  const datos = useApiQuery(`/finanzas/rentabilidad/ordenes?${params}`);
-  useAlCambiarFinanzas(datos.reload);
+  // Foto compartida de hasta 15 min; «Actualizar» de Finanzas (o un cambio hecho aquí) la pide exacta al momento.
+  const datos = useLecturaConFoto(`/finanzas/rentabilidad/ordenes?${params}`);
+  useAlCambiarFinanzas(datos.actualizar);
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-testid="fin-rentabilidad">
       <div className="flex shrink-0 flex-wrap items-center gap-2 border-b bg-card px-4 py-2.5 sm:px-5">
@@ -220,6 +222,7 @@ const Rentabilidad = ({ hoy }) => {
             <SelectItem value="negativo">Margen negativo</SelectItem>
           </SelectContent>
         </Select>
+        <ActualizadoHace iso={datos.data?.calculado_en} className="text-[11px] text-muted-foreground" />
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto">
         <ApiEstado query={datos} loadingLabel="Calculando rentabilidad por orden…" restrictedTitle="Rentabilidad restringida">
