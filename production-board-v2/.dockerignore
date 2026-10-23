@@ -8,6 +8,9 @@
 **/node_modules
 dist
 dev
+# vite.config.js verifica la ayuda de Captura al construir: el portal necesita estos dos archivos de dev/erp.
+!dev/erp/verificar-ayuda-captura.mjs
+!dev/erp/inventariar-ayuda-captura.mjs
 docs
 tests
 ops
