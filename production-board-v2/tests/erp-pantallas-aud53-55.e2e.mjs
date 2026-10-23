@@ -375,10 +375,10 @@ test('AUD-55 · con un precio faltante, Coordinación (sin la economía) ve «Ap
     const aprobarAdm = dialogo.getByRole('button', {name: 'Aprobar orden'});
     await hasta(() => aprobarAdm.isEnabled(), 'con la economía, «Aprobar orden» sigue habilitado aunque falte un precio');
     await aprobarAdm.click();
-    const avisoAdm = adm.page.locator('[data-sonner-toast]').filter({hasText: `Sin precio de lista para: ${concepto}`}).first();
+    const avisoAdm = adm.page.locator('[data-sonner-toast]').filter({hasText: `no tienen precio: ${concepto}`}).first();
     await avisoAdm.waitFor({timeout: 15000});
     const textoAdm = await avisoAdm.innerText();
-    assert.ok(textoAdm.includes(`Sin precio de lista para: ${concepto}`), textoAdm);
+    assert.ok(textoAdm.includes(`no tienen precio: ${concepto}`), textoAdm);
     assert.ok(!textoAdm.includes('PRECIOS_PENDIENTES'), `sin el código a la vista: ${textoAdm}`);
     assert.ok(textoAdm.includes('captúralos o indica un importe manual con motivo'), textoAdm);
     assert.deepEqual(adm.errores, []);

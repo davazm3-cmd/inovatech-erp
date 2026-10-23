@@ -176,7 +176,10 @@ test('Interfaz · Administración invita al técnico, le entrega el enlace y él
   assert.equal(ses.display_name, 'Jorge Rivas · Técnico invitado SINTÉTICO');
   assert.deepEqual(ses.roles, ['Técnico de producción · propuesta']);
   assert.deepEqual(ses.lab_capabilities, await permisosDe(['Técnico de producción · propuesta']));
-  assert.deepEqual(erroresTec.filter(e => !/401|Failed to load resource/.test(e)), [], 'sin errores de página ni de CSP');
+  // Firefox registra, además, que la CSP deliberada de las páginas de acceso de la API (default-src 'none', apps/api/src/oidc.js) le bloqueó
+  // /favicon.ico (img-src); es el mismo aviso que Chromium da como «Failed to load resource». Solo se tolera ese favicon: toda otra violación de CSP falla.
+  const faviconBloqueado = /Content-Security-Policy:.*\(img-src\) at \S+\/favicon\.ico /;
+  assert.deepEqual(erroresTec.filter(e => !/401|Failed to load resource/.test(e) && !faviconBloqueado.test(e)), [], 'sin errores de página ni de CSP');
 
   // Administración lo ve dado de alta, con su cuenta vinculada, y la invitación vinculada.
   await page.reload();

@@ -99,6 +99,8 @@ test('surtido a custodia → consumo parcial desde lo entregado (con respuesta p
   const ap = await comando(coord.page, `/tablero/ordenes/${orderId}/aprobacion`, {expected_revision: det.revision, priority: 'normal',
     committed_due_date: cot.suggested_committed_due_date, incorporar: true});
   assert.equal(ap.status, 200, JSON.stringify(ap.body));
+  // Decisión 35 (2026-10-21): la demanda de material nace al aprobar; el despachador crea las reservas después.
+  await demandaProcesada(orderId);
   await coord.context.close();
   const [up] = await q('SELECT id,code,work_id FROM production_units WHERE order_id=$1', [orderId]);
 

@@ -11,6 +11,7 @@
 import {test, before, after} from 'node:test';
 import assert from 'node:assert/strict';
 import {chromium, firefox} from 'playwright';
+import {randomUUID} from 'node:crypto';
 import {nuevaApp, owner, config} from '../apps/api/test-erp/helpers.js';
 
 if (!/^302[1-9]$/.test(process.env.ERP_WEB_PORT ?? '')) {
@@ -105,8 +106,15 @@ test('AUD-100: el planificador se ve apagado con su recuadro, se enciende con fr
   }
 });
 
-test('H-48: Dirección ve el planificador en solo lectura; las secciones con datos del laboratorio llevan su recuadro', {timeout: 120000}, async () => {
-  const dir = await login('direccion');
+test('H-48: quien solo lee la configuración ve el planificador en solo lectura; las secciones con datos del laboratorio llevan su recuadro', {timeout: 120000}, async () => {
+  // Desde la respuesta 42 (2026-10-22) Dirección trae todos los permisos de Administración (también gestionar la configuración),
+  // así que ningún rol de partida solo lee Configuración: una cuenta sin ese permiso (Técnico) recibe un rol de prueba con
+  // configuracion.leer, como lo asignaría el administrador, y se le retira al terminar.
+  const rol = randomUUID();
+  await owner.query('INSERT INTO roles(laboratory_id,id,label) VALUES($1,$2,$3)', [lab, rol, `Configuración lectura ${rol.slice(0, 6)} · SINTÉTICO`]);
+  await owner.query("INSERT INTO role_permissions(id,laboratory_id,role_id,permission,scope,dentist_id) VALUES($1,$2,$3,'configuracion.leer','laboratorio',NULL)", [randomUUID(), lab, rol]);
+  await owner.query('INSERT INTO user_roles(laboratory_id,user_id,role_id) VALUES($1,$2,$3)', [lab, 'a0000000-0000-4000-8000-000000000003', rol]);
+  const dir = await login('tecnico');
   const {page} = dir;
   try {
     await categoria(page, 'Notificaciones');
@@ -121,6 +129,9 @@ test('H-48: Dirección ve el planificador en solo lectura; las secciones con dat
     assert.deepEqual(dir.errores, []);
   } finally {
     await dir.context.close();
+    await owner.query('DELETE FROM user_roles WHERE role_id=$1', [rol]);
+    await owner.query('DELETE FROM role_permissions WHERE role_id=$1', [rol]);
+    await owner.query('DELETE FROM roles WHERE id=$1', [rol]);
   }
 });
 

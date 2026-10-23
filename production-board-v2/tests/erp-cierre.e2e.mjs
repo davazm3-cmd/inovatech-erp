@@ -132,6 +132,8 @@ test('avisos (campana): el aviso de una revisión llega a su audiencia, se marca
   const campana = page.getByRole('button', {name: 'Notificaciones'});
   const antes = await noLeidos();
   assert.ok(antes >= 1);
+  // La insignia se dibuja cuando llega /avisos: se espera a que muestre los no leídos de la base (no se lee al instante).
+  await campana.getByText(String(antes > 99 ? '99+' : antes), {exact: true}).waitFor({timeout: 15000});
   assert.ok((await campana.innerText()).includes(String(antes > 99 ? '99+' : antes)), 'la insignia muestra los no leídos de la base');
   await campana.click();
   const item = page.locator('li').filter({hasText: titulo}).getByRole('button');
@@ -310,7 +312,8 @@ test('trazabilidad de materiales por UP: la pestaña muestra los movimientos con
   // (Sin UP elegida, el bloque lista la demanda pendiente de todo el laboratorio: la búsqueda filtra solo los movimientos.)
   await page.getByRole('combobox').filter({hasText: 'Todas las unidades'}).click();
   await Promise.all([
-    page.waitForResponse(r => r.url().includes('/api/v1/produccion/trazabilidad?') && r.url().includes('unit_id=') && r.status() === 200),
+    // La interfaz crea un corte (POST .../materiales/consultas con unit_id) y lo pagina desde /produccion/materiales.
+    page.waitForResponse(r => r.url().includes('/api/v1/produccion/materiales/consultas') && (r.request().postData() ?? '').includes('unit_id') && r.status() === 201),
     page.getByRole('option').filter({hasText: new RegExp(`^${u.code} · `)}).click(),
   ]);
   await page.waitForTimeout(300); // la respuesta ya llegó; se deja dibujar el resultado
@@ -550,9 +553,11 @@ const PAGOS_Y_COSTOS_SQL = {
   dar: "INSERT INTO user_roles(laboratory_id,user_id,role_id) SELECT laboratory_id,$1,id FROM roles WHERE label='Pagos y costos' ON CONFLICT DO NOTHING",
   quitar: "DELETE FROM user_roles WHERE user_id=$1 AND role_id=(SELECT id FROM roles WHERE label='Pagos y costos')",
 };
-const LECTORES_DESTAJO = ['a0000000-0000-4000-8000-000000000008', 'a0000000-0000-4000-8000-000000000007'];
+// Lectores sin destajo.registrar: Calidad (con «Pagos y costos» y produccion.leer entra a Producción) y Finanzas. Dirección ya no lo es:
+// desde la respuesta 42 (2026-10-22) tiene todos los permisos de Administración, también destajo.registrar.
+const LECTORES_DESTAJO = ['a0000000-0000-4000-8000-000000000004', 'a0000000-0000-4000-8000-000000000007'];
 
-test('evidencia de destajo: adjuntar, descargar con el mismo contenido y retirar con motivo desde la interfaz; dirección y finanzas solo leen', async () => {
+test('evidencia de destajo: adjuntar, descargar con el mismo contenido y retirar con motivo desde la interfaz; calidad con «Pagos y costos» y finanzas solo leen, dirección también registra', async () => {
   for (const id of LECTORES_DESTAJO) await q(PAGOS_Y_COSTOS_SQL.dar, [id]);
   const [p] = await q(`SELECT p.id,p.code,pu.code AS unit_code FROM piecework_participations p JOIN production_units pu ON pu.id=p.unit_id
     JOIN piecework_participation_versions v ON v.participation_id=p.id AND v.revision=p.revision
@@ -580,8 +585,8 @@ test('evidencia de destajo: adjuntar, descargar con el mismo contenido y retirar
   const destino = join(carpeta, `bajada-${tag}.png`);
   await descarga.saveAs(destino);
   assert.equal(Buffer.compare(readFileSync(destino), png), 0, 'contenido descargado = contenido subido');
-  // Dirección (destajo.leer sin destajo.registrar): ve y descarga la evidencia, sin «Adjuntar» ni «Retirar»; el servidor le niega el retiro.
-  const dir = await login('direccion');
+  // Calidad con «Pagos y costos» (destajo.leer sin destajo.registrar): ve y descarga la evidencia, sin «Adjuntar» ni «Retirar»; el servidor le niega el retiro.
+  const dir = await login('calidad');
   await dir.page.getByRole('button', {name: 'Producción'}).first().click();
   await dir.page.getByRole('button', {name: /^Destajo/}).first().click();
   await dir.page.getByTestId(`unidad-${p.unit_code}`).click();
@@ -591,6 +596,17 @@ test('evidencia de destajo: adjuntar, descargar con el mismo contenido y retirar
   assert.equal(await soloLectura.getByRole('button', {name: `Retirar evidencia-${tag}.png`}).count(), 0);
   assert.equal(await soloLectura.getByRole('button', {name: 'Adjuntar evidencia'}).count(), 0);
   assert.equal((await comando(dir.page, `/archivos/${adj.id}/retiro`, {reason: 'x'})).status, 403);
+  // Dirección (todos los permisos de Administración, respuesta 42): también registra destajo, así que sí ve «Adjuntar» y «Retirar».
+  const dirx = await login('direccion');
+  await dirx.page.getByRole('button', {name: 'Producción'}).first().click();
+  await dirx.page.getByRole('button', {name: /^Destajo/}).first().click();
+  await dirx.page.getByTestId(`unidad-${p.unit_code}`).click();
+  await dirx.page.getByTestId(`participacion-${p.code}`).getByRole('button', {name: 'Evidencia'}).click();
+  const conEscritura = dirx.page.getByRole('dialog').filter({hasText: 'Evidencia de la participación'});
+  await conEscritura.getByRole('button', {name: `Retirar evidencia-${tag}.png`}).waitFor();
+  assert.equal(await conEscritura.getByRole('button', {name: 'Adjuntar evidencia'}).count(), 1);
+  assert.deepEqual(dirx.errores, []);
+  await dirx.context.close();
   // Finanzas lee destajo por su API (no tiene el módulo Producción, que exige produccion.leer o calidad.leer): lista el
   // archivo y no puede retirarlo.
   const fin = await login('finanzas');

@@ -114,6 +114,8 @@ const RECHAZOS = {NO_AUTORIZADO: 403, DATOS_INVALIDOS: 422, TIPO_INMUTABLE: 409,
 const RESTRICCIONES = {
   customer_profiles_code: [409, 'CODIGO_DUPLICADO', 'ya existe un cliente con ese código'],
   dentist_profiles_code: [409, 'CODIGO_DUPLICADO', 'ya existe un dentista con ese código'],
+  // R-30/CA-018 (104): un dentista tiene a lo más un cliente activo.
+  capture_dentist_one_active_customer: [409, 'DENTISTA_CON_CLIENTE_ACTIVO', 'el dentista ya tiene un cliente activo'],
 };
 export async function sql(c, text, params) {
   try {return await c.query(text, params);}

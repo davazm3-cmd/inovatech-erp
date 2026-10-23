@@ -655,3 +655,11 @@ test('resumen y directorios: conteos coherentes con la base y búsqueda sin acen
   const pag2 = (await http.get(S.recepcion, `/api/v1/dentistas/doctores?limit=2&cursor=${pag.next_cursor}`)).body;
   assert.ok(pag2.items.length > 0 && pag2.items.every(i => !pag.items.some(j => j.id === i.id)));
 });
+
+test('R-30/CA-018: dar de alta un doctor con dos clínicas activas se rechaza con 409 y no deja ni el doctor ni sus vínculos', async () => {
+  const [a, b] = [await crearClinica(), await crearClinica()];
+  const nombre = `Dr. Dos clínicas ${sufijo()} · SINTÉTICO`;
+  const r = await http.post(S.recepcion, '/api/v1/dentistas/doctores', {nombre, clinicas: [a, b]});
+  assert.deepEqual([r.status, r.body.code], [409, 'DENTISTA_CON_CLIENTE_ACTIVO'], JSON.stringify(r.body));
+  assert.equal((await owner.query('SELECT 1 FROM dentists WHERE laboratory_id=$1 AND display_name=$2', [lab, nombre])).rowCount, 0, 'la operación no deja nada');
+});

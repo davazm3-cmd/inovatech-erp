@@ -35,7 +35,9 @@ test('L18 navegador: Administración edita política versionada con motivo; Rece
   await form.getByText(`Versión vigente: ${original}`).waitFor();
   await form.getByLabel('¿La clínica aprueba órdenes?').selectOption('false');
   await form.getByLabel('Quién ve presupuestos').selectOption('todos');
-  await form.getByLabel('¿Exigir sucursal?').selectOption('false');
+  // Decisión 5 (S2): la sucursal es automática; ya no se elige en la política.
+  assert.equal(await form.getByLabel('¿Exigir sucursal?').count(),0,'la política ya no ofrece elegir la sucursal');
+  await form.getByText('Sucursal: automática.').waitFor();
   await form.getByLabel('Motivo del cambio').fill('Cambio de política L18 SINTÉTICO');
   await form.getByRole('button',{name:'Guardar nueva versión'}).click();
   await form.getByRole('status').getByText(`Política guardada en versión ${Number(original)+1}.`).waitFor({timeout:8000}).catch(async()=>assert.fail(`Sin acuse: ${await form.innerText()} · cuerpo ${command}`));

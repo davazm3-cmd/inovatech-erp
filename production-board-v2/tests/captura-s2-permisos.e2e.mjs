@@ -156,8 +156,10 @@ test('S2 L4/L5/L9/L10 y S2-A VL06: acciones por permiso y notas internas privada
    await quotation.getByText(new Intl.NumberFormat('es-MX',{style:'currency',currency:'MXN'}).format(Number(quotedTotal)),{exact:false}).first().waitFor();
    assert.match(await quotation.getByRole('table',{name:'Desglose de cotización actual'}).innerText(),/lista[\s\S]*\$10\.00/);
    assert.match(await quotation.innerText(),/Urgencia [\d.]+ % sobre \$[\d,.]+ = \$[1-9]/);
-   assert.equal(await quotation.getByRole('region',{name:'Vista previa'}).count(),0,
-    `${role}: consulta el importe guardado sin vista previa`);
+   // Respuesta 42 (2026-10-22): Dirección tiene los permisos de Administración y cotiza, así que ve la vista previa;
+   // Finanzas solo consulta el importe guardado.
+   assert.equal(await quotation.getByRole('region',{name:'Vista previa'}).count(),role==='direccion'?1:0,
+    role==='direccion'?'direccion: cotiza como Administración y ve la vista previa':`${role}: consulta el importe guardado sin vista previa`);
    assert.equal(await quotation.getByRole('alert').count(),0,'sin error al cargar cotización guardada');
    assert.deepEqual(finance.errors,[]);
   }finally{await finance.context.close();}

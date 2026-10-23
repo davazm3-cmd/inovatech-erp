@@ -6,7 +6,7 @@
 //  · AUD-71: Inteligencia › Rentabilidad muestra aparte lo decidido «se cobra» («cancelada · se cobra (decisión de cobranza)»), en
 //    su recuadro y en su propio renglón por sede.
 // Inicia sesión real en Keycloak. MODIFICA datos: crea órdenes SINTÉTICAS de CLN-008, las aprueba, registra pagos, las cancela y
-// decide su saldo con los comandos reales (app en proceso sobre la misma base); a la cuenta de Dirección le asigna, con SQL de dueño
+// decide su saldo con los comandos reales (app en proceso sobre la misma base); a la cuenta de Técnico le asigna, con SQL de dueño
 // en la base del arnés, un rol de prueba con el permiso de cobranza (sin facturar). Solo corre con el arnés aislado. Uso (desde
 // production-board-v2):
 //   env ERP_COMPOSE_PROJECT=labden-erp-dev ERP_DB_PORT=55442 ERP_OIDC_PORT=58092 node dev/erp/entorno-prueba.mjs --caso <c> \
@@ -69,11 +69,14 @@ before(async () => {
   Object.assign(enAging, await cancelada(true));
   Object.assign(enCuentas, await cancelada(true));
   Object.assign(porDecidir, await cancelada(false));
-  // AUD-74: Dirección (lee Finanzas) recibe un rol de prueba con cobranza y sin facturar, como lo asignaría el administrador.
+  // AUD-74: una cuenta sin permisos de Finanzas (Técnico) recibe un rol de prueba que lee Finanzas y tiene cobranza sin facturar, como lo
+  // asignaría el administrador. Desde la respuesta 42 (2026-10-22) Dirección trae todos los permisos de Administración (también facturar).
   const rol = randomUUID();
   await owner.query('INSERT INTO roles(laboratory_id,id,label) VALUES($1,$2,$3)', [lab, rol, `Cobranza sin facturar ${rol.slice(0, 6)} · SINTÉTICO`]);
-  await owner.query("INSERT INTO role_permissions(id,laboratory_id,role_id,permission,scope,dentist_id) VALUES($1,$2,$3,'finanzas.cobranza','laboratorio',NULL)", [randomUUID(), lab, rol]);
-  await owner.query('INSERT INTO user_roles(laboratory_id,user_id,role_id) VALUES($1,$2,$3)', [lab, USERS.direccion, rol]);
+  for (const p of ['finanzas.leer', 'finanzas.cobranza']) {
+    await owner.query("INSERT INTO role_permissions(id,laboratory_id,role_id,permission,scope,dentist_id) VALUES($1,$2,$3,$4,'laboratorio',NULL)", [randomUUID(), lab, rol, p]);
+  }
+  await owner.query('INSERT INTO user_roles(laboratory_id,user_id,role_id) VALUES($1,$2,$3)', [lab, USERS.tecnico, rol]);
   browser = await MOTOR.launch();
 });
 after(async () => {await browser?.close(); await app?.close(); await owner.end();});
@@ -118,7 +121,7 @@ async function cargoEnCuentas(page, folio, estado) {
 }
 
 test('AUD-74: cobranza sin facturar ve «Se acredita» deshabilitada, con la explicación; «Se cobra» sigue disponible (Aging y Cuentas por cobrar)', async () => {
-  const {context, page, errores} = await login('direccion');
+  const {context, page, errores} = await login('tecnico');
   const a = await api(page, '/finanzas/aging');
   assert.deepEqual([a.puede_decidir, a.puede_acreditar], [true, false], 'el servidor: decide, no acredita');
   await irAFinanzas(page);
