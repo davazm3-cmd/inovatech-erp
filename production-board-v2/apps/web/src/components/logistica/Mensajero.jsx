@@ -37,7 +37,7 @@ import {
 import { useApiQuery, useCommand } from '@/lib/useApi';
 import { describeError } from '@/lib/api';
 import { DotBadge, EntregaBadge, VistaApi, Field, ReglasAviso, EmptyState, FormDialog, Campo, NoDisponible, useLogistica, useAccion } from './shared';
-import { RECOLECCION_ESTADOS } from './constantes';
+import { RECOLECCION_ESTADOS, RUTA_ESTADOS } from './constantes';
 
 // Vista del mensajero: rutas publicadas o en curso, paradas en orden y recolecciones asignadas. Escanear = cargar los
 // bultos (salen del almacén y quedan en custodia del mensajero); confirmar entrega exige quién recibe y, si la
@@ -138,7 +138,7 @@ const Mensajero = () => {
                     <div className="flex items-center justify-between">
                       <div>
                         <p className="font-mono text-[13px] font-bold text-foreground">Ruta {ruta.code}</p>
-                        <p className="text-[11px] text-muted-foreground">{ruta.site_name ?? 'Sin sede'} · {ruta.zone_code ? `zona ${ruta.zone_code}` : 'sin zona'} · {ruta.status}</p>
+                        <p className="text-[11px] text-muted-foreground">{ruta.site_name ?? 'Sin sede'} · {ruta.zone_code ? `zona ${ruta.zone_code}` : 'sin zona'} · {RUTA_ESTADOS[ruta.status]?.label ?? ruta.status}</p>
                       </div>
                       <span className="font-mono text-[11px] text-muted-foreground">{ruta.paradas.filter((p) => p.estado === 'entregado').length}/{ruta.paradas.length} paradas</span>
                     </div>

@@ -96,7 +96,7 @@ const HOJAS = {
   },
   ordenes_revision_vieja: {
     titulo: 'Pedidos en revisión sin aceptar',
-    descripcion: 'Pedidos enviados que siguen en revisión con más días que el umbral de Órdenes (Configuración → Captura de órdenes). Se aceptan o rechazan en Órdenes.',
+    descripcion: 'Pedidos enviados que siguen en revisión con más días que el umbral en Configuración → Captura de órdenes. Se aceptan o rechazan en Órdenes.',
     modulo: 'ordenes', moduloLabel: 'Órdenes',
     columnas: [
       { id: 'folio', etiqueta: 'Orden', render: (r) => <span className="font-mono text-[11px]">{r.folio}</span> },
