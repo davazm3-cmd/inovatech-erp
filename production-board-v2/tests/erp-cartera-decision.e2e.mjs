@@ -13,8 +13,9 @@ import {test, before, after} from 'node:test';
 import assert from 'node:assert/strict';
 import {mkdirSync} from 'node:fs';
 import {join} from 'node:path';
+import {randomUUID} from 'node:crypto';
 import {chromium, firefox} from 'playwright';
-import {nuevaApp, cliente, sesion, capturarOrden, aprobarOrden, owner, config} from '../apps/api/test-erp/helpers.js';
+import {nuevaApp, cliente, sesion, capturarOrden, aprobarOrden, owner, config, USERS} from '../apps/api/test-erp/helpers.js';
 
 if (!/^302[1-9]$/.test(process.env.ERP_WEB_PORT ?? '')) {
   throw new Error('Esta suite escribe datos: exige ERP_WEB_PORT 3021–3029 (la web del arnés aislado); 3020 es la aplicación de trabajo.');
@@ -71,6 +72,12 @@ before(async () => {
   for (const u of ['admin', 'recepcion', 'coordinador', 'finanzas']) S[u] = await sesion(u);
   Object.assign(vencida, await porDecidir(true));
   Object.assign(corriente, await porDecidir(false));
+  // Quien lee Finanzas pero no gestiona la cobranza: una cuenta sin permisos de Finanzas (Técnico) con un rol de prueba de solo lectura. Desde la
+  // respuesta 42 (2026-10-22) Dirección trae todos los permisos de Administración, también finanzas.cobranza.
+  const rolLectura = randomUUID();
+  await owner.query('INSERT INTO roles(laboratory_id,id,label) VALUES($1,$2,$3)', [lab, rolLectura, `Finanzas lectura ${rolLectura.slice(0, 6)} · SINTÉTICO`]);
+  await owner.query("INSERT INTO role_permissions(id,laboratory_id,role_id,permission,scope,dentist_id) VALUES($1,$2,$3,'finanzas.leer','laboratorio',NULL)", [randomUUID(), lab, rolLectura]);
+  await owner.query('INSERT INTO user_roles(laboratory_id,user_id,role_id) VALUES($1,$2,$3)', [lab, USERS.tecnico, rolLectura]);
   browser = await MOTOR.launch();
 });
 after(async () => {await browser?.close(); await app?.close(); await owner.end();});
@@ -153,7 +160,7 @@ test('Finanzas e Inteligencia: lo por decidir sale de los vencidos y se muestra 
 });
 
 test('Aging: quien no gestiona la cobranza ve lo por decidir sin la acción de decidir (AUD-69)', async () => {
-  const {context, page, errores} = await login('direccion');
+  const {context, page, errores} = await login('tecnico');
   const a = await api(page, '/finanzas/aging');
   assert.equal(a.puede_decidir, false);
   await irAFinanzas(page);

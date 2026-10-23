@@ -16,6 +16,7 @@
 //   node dev/erp/entorno-prueba.mjs --caso j65_nav --web 3024 --api 3124 -- node --test --test-concurrency=1 tests/erp-pantallas-aud65-66.e2e.mjs
 import {test, before, after} from 'node:test';
 import assert from 'node:assert/strict';
+import {randomUUID} from 'node:crypto';
 import pg from 'pg';
 import {chromium, firefox} from 'playwright';
 
@@ -134,12 +135,27 @@ async function comprasFinanzas(page) {
     {fn: () => Boolean(document.querySelector('input[placeholder="Buscar OC o proveedor…"]')), arg: null}, 'Compras (OC) muestra su barra de búsqueda');
 }
 
-test('AUD-65 · Dirección no ve «Ver compras», «Ver en Inventarios» ni «Compras en Inventarios» si no puede abrir esas pestañas; con «Pagos y costos» los ve y cada uno abre la suya', async () => {
+// Rol de prueba sin costos, compras ni cuentas por pagar: desde la respuesta 42 (2026-10-22) Administración y Dirección traen todo, así que
+// el actor «solo lee» es Calidad con este rol, que el administrador asignaría por usuario; se retira al terminar.
+async function conRolSoloLectura(permisos, fn) {
+  const rol = randomUUID(), usuario = 'a0000000-0000-4000-8000-000000000004';
+  await q('INSERT INTO roles(laboratory_id,id,label) VALUES($1,$2,$3)', [LAB, rol, `Solo lectura ${rol.slice(0, 6)} · SINTÉTICO`]);
+  for (const p of permisos) await q("INSERT INTO role_permissions(id,laboratory_id,role_id,permission,scope,dentist_id) VALUES($1,$2,$3,$4,'laboratorio',NULL)", [randomUUID(), LAB, rol, p]);
+  await q('INSERT INTO user_roles(laboratory_id,user_id,role_id) VALUES($1,$2,$3)', [LAB, usuario, rol]);
+  try {return await fn();} finally {
+    await q('DELETE FROM user_roles WHERE laboratory_id=$1 AND role_id=$2', [LAB, rol]);
+    await q('DELETE FROM role_permissions WHERE laboratory_id=$1 AND role_id=$2', [LAB, rol]);
+    await q('DELETE FROM roles WHERE laboratory_id=$1 AND id=$2', [LAB, rol]);
+  }
+}
+
+test('AUD-65 · Administración no ve «Ver compras», «Ver en Inventarios» ni «Compras en Inventarios» si no puede abrir esas pestañas; Dirección, que trae «Pagos y costos» (respuesta 42, 2026-10-22), los ve y cada uno abre la suya', async () => {
   assert.deepEqual(await rolesDe(DIRECCION), [DIRECCION_ROL], 'de fábrica, Dirección solo tiene su rol');
   const adm = await login('admin-lab');
   try {
-    // 1. Dirección de fábrica: lee el inventario, pero no compra ni ve costos.
-    const dir = await login('direccion');
+    // 1. Rol de prueba: lee el inventario, pero no ve costos (Administración ya trae todo).
+    await conRolSoloLectura(['inventario.leer', 'inteligencia.leer', 'finanzas.leer'], async () => {
+    const dir = await login('calidad');
     const caps = ok(await lectura(dir.page, '/session')).lab_capabilities;
     assert.ok(caps.includes('inventario.leer') && !caps.some(p => ['inventario.comprar', 'inventario.costos', 'inventario.aprobar_compras'].includes(p)));
     await irModulo(dir.page, 'Inteligencia de Negocios');
@@ -155,9 +171,9 @@ test('AUD-65 · Dirección no ve «Ver compras», «Ver en Inventarios» ni «Co
     assert.equal(await dir.page.getByRole('button', {name: /Compras en Inventarios/}).count(), 0, 'Finanzas › Compras y CxP sin «Compras en Inventarios»');
     assert.deepEqual(dir.errores, []);
     await dir.context.close();
+    });
 
-    // 2. Administración le asigna «Pagos y costos» con el comando real: ahora abre Compras y Valor, y ve los tres enlaces.
-    await fijarRoles(adm, DIRECCION, [DIRECCION_ROL, PAGOS_Y_COSTOS]);
+    // 2. Dirección ya trae «Pagos y costos» con su rol: abre Compras y Valor, y ve los tres enlaces.
     const con = await login('direccion');
     await irModulo(con.page, 'Inteligencia de Negocios');
     assert.deepEqual(await enlacesInventario(con.page), {'Ver en Inventarios': 1, 'Ver reorden': 1, 'Ver compras': 1, 'Ver proveedores': 1});

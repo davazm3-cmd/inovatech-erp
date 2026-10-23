@@ -85,6 +85,7 @@ const ProduccionPage = ({
   onStartUnit,
   onDeliverUnits,
   onReload: reloadGlobal,
+  onReloadExacto,
   headerCompact = false,
   onHeaderCompact,
   onOpenInventarios,
@@ -212,10 +213,14 @@ const ProduccionPage = ({
       sla: {...base.sla, atRisk: risk, ordersAtRisk, live: units.filter(u => !u.pendiente && !u.delivered)}};
   }, [globalModel, pagina.data]);
   const onReload = () => {pagina.refresh(); reloadGlobal?.();};
+  // «Actualizar» pide la lectura exacta (como en Órdenes); tras un comando basta la foto compartida (onReload).
+  const actualizarExacto = () => {pagina.refresh(); (onReloadExacto ?? reloadGlobal)?.();};
   const boardUnits = flowModel.units;
-  const unidadesTablero = {length: pagina.data?.total ?? 0};
   const hayFiltrosTablero = Boolean(kbSearch.trim()) || kbPriority !== 'all' || kbCategory !== 'all' || kbDoctor !== 'all' || kbClinica !== 'all'
     || kbSla !== 'all' || kbOnlyUrgent || kbOnlyToday;
+  // H-113: el total de la página ya viene filtrado; con filtros, «hay UP en el tablero» se mide con el contador global
+  // de la pestaña (el mismo número que muestra), no con lo que quedó tras filtrar.
+  const unidadesTablero = {length: hayFiltrosTablero ? (counts.tablero ?? 0) : (pagina.data?.total ?? 0)};
   const vacioTablero = estadoVacioTablero({ total: unidadesTablero.length, hayFiltros: hayFiltrosTablero, hayOrdenes });
   const limpiarFiltrosTablero = () => {
     setKbSearch(''); setKbPriority('all'); setKbCategory('all'); setKbDoctor('all'); setKbClinica('all'); setKbSla('all');
@@ -288,7 +293,7 @@ const ProduccionPage = ({
           </Button>
         )}
         right={(
-          <Button variant="ghost" size="sm" className="h-8 gap-1.5 px-2 text-xs text-muted-foreground" onClick={onReload} title="Volver a leer del servidor">
+          <Button variant="ghost" size="sm" className="h-8 gap-1.5 px-2 text-xs text-muted-foreground" onClick={actualizarExacto} title="Volver a leer del servidor">
             <RefreshCw className="h-3.5 w-3.5" /> <span className="hidden sm:inline">Actualizar</span>
           </Button>
         )}

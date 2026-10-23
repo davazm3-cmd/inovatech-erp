@@ -114,11 +114,11 @@ const Despacho = () => {
               <CalendarDays className="h-3.5 w-3.5" />
               <Input type="date" value={fecha} onChange={(e) => setFecha(e.target.value)} className="h-8 w-[150px] text-xs" aria-label="Fecha de las rutas" data-testid="despacho-fecha" />
             </label>
-            <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+            <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
               Manifiesto
               <Input type="date" value={manFecha || fecha} onChange={(e) => setManFecha(e.target.value)} className="h-8 w-[150px] text-xs" aria-label="Fecha del manifiesto" data-testid="manifiesto-fecha" />
               <Select value={manCliente || 'todas'} onValueChange={(v) => setManCliente(v === 'todas' ? '' : v)}>
-                <SelectTrigger aria-label="Clínica del manifiesto" className="h-8 w-[160px] text-xs" data-testid="manifiesto-clinica"><SelectValue /></SelectTrigger>
+                <SelectTrigger aria-label="Clínica del manifiesto" className="h-8 w-[160px] max-w-full text-xs" data-testid="manifiesto-clinica"><SelectValue /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="todas">Todas las clínicas</SelectItem>
                   {(opciones?.customers ?? []).map((c) => <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>)}

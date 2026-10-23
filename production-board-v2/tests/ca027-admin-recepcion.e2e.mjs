@@ -33,6 +33,11 @@ async function usuarios(page){
   .getByRole('button',{name:'Usuarios, roles y permisos'}).click();
  await page.getByRole('textbox',{name:'Buscar usuarios'}).waitFor();
 }
+async function buscar(page,search,texto){
+ // La búsqueda va al servidor tras 300 ms: se espera su respuesta para no actuar sobre la lista anterior.
+ const listo=page.waitForResponse(r=>{const u=new URL(r.url());return u.pathname==='/api/v1/configuracion/usuarios'&&u.searchParams.get('q')===texto.trim();});
+ await search.fill(texto);await listo;
+}
 async function abrirAcciones(page,name){
  const row=page.getByRole('row').filter({hasText:name});
  await row.getByRole('button',{name:`Acciones de ${name}`}).click();
@@ -57,12 +62,12 @@ test('CA-027 navegador: asignar y retirar recepción global exige permiso de cre
   const admin=await login(browser,'admin-lab');
   await usuarios(admin.page);
   const search=admin.page.getByRole('textbox',{name:'Buscar usuarios'});
-  await search.fill(adminName);
+  await buscar(admin.page,search,adminName);
   const selfRow=admin.page.getByRole('row').filter({hasText:adminName});
   await selfRow.waitFor();
   assert.equal(await selfRow.getByRole('button',{name:`Acciones de ${adminName}`}).isDisabled(),true,
    'el administrador no puede cambiar su propia recepción');
-  await search.fill(targetName);
+  await buscar(admin.page,search,targetName);
   const row=admin.page.getByRole('row').filter({hasText:targetName});
   await row.waitFor();
   assert.equal(await row.getByText(/Recepción global:/).count(),0);

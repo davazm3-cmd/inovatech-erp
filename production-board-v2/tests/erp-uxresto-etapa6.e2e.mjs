@@ -298,13 +298,15 @@ test('H-113 · Tablero de Flujo vacío: filtros sin resultado, laboratorio sin �
   // Respuestas simuladas: sin unidades y con órdenes, y sin ninguna orden.
   for (const [hay, testid, texto] of [[true, 'tablero-vacio-sin-unidades', /Ninguna orden está aprobada e incorporada/], [false, 'tablero-vacio-sin-ordenes', /Todavía no hay órdenes/]]) {
     await s.page.unrouteAll({behavior: 'wait'});
-    await s.page.route('**/api/v1/produccion/unidades?*', async (route) => {
+    // El tablero pagina desde un corte (067d408): su página llega vacía.
+    await s.page.route('**/api/v1/produccion/tablero?*', async (route) => {
       const r = await route.fetch();
-      await route.fulfill({response: r, json: {...(await r.json()), items: [], pending: []}});
+      await route.fulfill({response: r, json: {...(await r.json()), items: [], total: 0, next_cursor: null}});
     });
-    await s.page.route('**/api/v1/tablero/ordenes?*', async (route) => {
+    // La pantalla toma hay_ordenes del resumen de Órdenes (foto compartida, 05a2d22).
+    await s.page.route('**/api/v1/tablero/ordenes/resumen*', async (route) => {
       const r = await route.fetch();
-      await route.fulfill({response: r, json: {...(await r.json()), items: [], hay_ordenes: hay}});
+      await route.fulfill({response: r, json: {...(await r.json()), hay_ordenes: hay}});
     });
     await s.page.reload();
     const vacio = s.page.getByTestId(testid);

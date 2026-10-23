@@ -41,7 +41,9 @@ const medir = page => page.evaluate(() => {
   return {nativaH: el.offsetHeight - el.clientHeight, nativaV: el.offsetWidth - el.clientWidth, x: Math.round(el.scrollLeft), y: Math.round(el.scrollTop),
     desborda: el.scrollWidth > el.clientWidth && el.scrollHeight > el.clientHeight,
     propiaH: h ? Math.round(h.getBoundingClientRect().height) : null, propiaV: v ? Math.round(v.getBoundingClientRect().width) : null,
-    propiaHAbajo: h ? Math.round(h.getBoundingClientRect().bottom) : null, ventana: innerHeight};
+    propiaHAbajo: h ? Math.round(h.getBoundingClientRect().bottom) : null,
+    // Área del tablero: el contenedor de la rejilla y su barra; debajo va la paginación (desde 2026-10-10), que no es parte del área.
+    areaAbajo: Math.round(el.parentElement.parentElement.getBoundingClientRect().bottom), ventana: innerHeight};
 });
 async function arrastrar(page, selector, dx, dy) {
   const caja = await page.locator(selector).boundingBox();
@@ -64,7 +66,8 @@ test('sin ::-webkit-scrollbar (Firefox): barras propias siempre visibles, arrast
   const s = await tablero({propias: true});
   let m = await medir(s.page);
   assert.deepEqual([m.nativaH, m.nativaV, m.propiaH, m.propiaV], [0, 0, 20, 12], 'las nativas se ocultan y las propias miden lo mismo');
-  assert.equal(m.propiaHAbajo, m.ventana, 'la barra horizontal queda al pie del área visible');
+  assert.equal(m.propiaHAbajo, m.areaAbajo, 'la barra horizontal queda al pie del área visible del tablero');
+  assert.ok(m.areaAbajo <= m.ventana, 'el área del tablero cabe en la ventana');
   await arrastrar(s.page, '[data-testid="barra-tablero-h"] .barra-propia-pulgar', 300, 0);
   m = await medir(s.page);
   assert.ok(m.x > 0, `arrastrar la barra horizontal desplaza el tablero (${m.x})`);

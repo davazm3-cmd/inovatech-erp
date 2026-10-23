@@ -80,6 +80,16 @@ const irModulo = async (page, nombre) => {
 };
 const seleccionada = async (page, testId) => page.waitForFunction(id => document.querySelector(`[data-testid="${id}"]`)?.getAttribute('aria-selected') === 'true',
   testId, {timeout: 15000});
+// Desde la migración 104 un dentista nuevo solo puede tener un cliente activo (el trigger lo rechaza); los vínculos con varias
+// clínicas son el estado heredado que la pantalla debe seguir mostrando. Se reproduce con el propietario, sin disparadores.
+const vinculoHeredado = async (dentistaId, clienteId) => {
+  const c = await db.connect();
+  try {
+    await c.query('BEGIN'); await c.query('SET LOCAL session_replication_role=replica');
+    await c.query('INSERT INTO customer_dentists(laboratory_id,customer_id,dentist_id,active) VALUES($1,$2,$3,true)', [LAB, clienteId, dentistaId]);
+    await c.query('COMMIT');
+  } catch (e) {await c.query('ROLLBACK'); throw e;} finally {c.release();}
+};
 const clienteId = async nombre => (await q('SELECT id FROM customers WHERE laboratory_id=$1 AND display_name=$2', [LAB, nombre]))[0].id;
 
 // ── AUD-75 ──────────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -136,8 +146,10 @@ test('AUD-75 · con varias clínicas, o con clínica y cuenta propia, primero ap
   const cl01 = await clienteId('Dental Premium Norte'), cl02 = await clienteId('Centro Dental Sonrisa Centro');
   const varias = `Dra. Varias Clínicas AUD-75 ${tag} · SINTÉTICO`, mixto = `Dr. Clínica y Cuenta Propia AUD-75 ${tag} · SINTÉTICO`;
   const propia = `Consultorio AUD-75 ${tag} · SINTÉTICO`;
-  ok(await comando(adm.page, '/dentistas/doctores', {nombre: varias, clinicas: [cl01, cl02]}), 201);
-  const conPropia = ok(await comando(adm.page, '/dentistas/doctores', {nombre: mixto, clinicas: [cl02], cuenta_independiente: {nombre: propia, estado: 'activo'}}), 201);
+  const dVarias = ok(await comando(adm.page, '/dentistas/doctores', {nombre: varias, clinicas: [cl01]}), 201);
+  await vinculoHeredado(dVarias.dentist_id, cl02);
+  const conPropia = ok(await comando(adm.page, '/dentistas/doctores', {nombre: mixto, cuenta_independiente: {nombre: propia, estado: 'activo'}}), 201);
+  await vinculoHeredado(conPropia.dentist_id, cl02);
   await adm.context.close();
 
   // 1. Dos clínicas: el botón abre la lista y nada se abre hasta elegir.
@@ -217,7 +229,8 @@ test('AUD-90 · «Ver estado de cuenta» del resumen de la ficha del doctor se c
   const adm = await login('admin-lab');
   const cl01 = await clienteId('Dental Premium Norte'), cl02 = await clienteId('Centro Dental Sonrisa Centro');
   const varias = `Dra. Varias Clínicas AUD-90 ${tag} · SINTÉTICO`, sinVinculo = `Dr. Sin Vínculo AUD-90 ${tag} · SINTÉTICO`;
-  ok(await comando(adm.page, '/dentistas/doctores', {nombre: varias, clinicas: [cl01, cl02]}), 201);
+  const dVarias = ok(await comando(adm.page, '/dentistas/doctores', {nombre: varias, clinicas: [cl01]}), 201);
+  await vinculoHeredado(dVarias.dentist_id, cl02);
   const d = ok(await comando(adm.page, '/dentistas/doctores', {nombre: sinVinculo, clinicas: [cl01]}), 201);
   ok(await comando(adm.page, '/dentistas/vinculos', {cliente_id: cl01, dentista_id: d.dentist_id, activo: false}));
   await adm.context.close();

@@ -50,7 +50,15 @@ before(async () => {
     await c.query('COMMIT');
   } catch (e) {await c.query('ROLLBACK'); throw e;} finally {c.release();}
   for (const o of Object.values(O)) o.folio = (await uno('SELECT folio FROM order_admin WHERE laboratory_id=$1 AND order_id=$2', [config.labId, o.id])).folio;
-  // Punto de partida: el ajuste sin valor (solo días).
+  // Punto de partida: el ajuste sin valor. La semilla de ejemplo ya trae 1 día (decisión de David del 2026-10-22); se retira para
+  // probar el estado de fábrica de la instalación real, que no lo siembra.
+  const d = await owner.connect();
+  try {
+    await d.query('BEGIN'); await d.query('SET LOCAL session_replication_role=replica');
+    await d.query("DELETE FROM settings_current WHERE laboratory_id=$1 AND scope='ordenes.alertas'", [config.labId]);
+    await d.query("DELETE FROM settings_versions WHERE laboratory_id=$1 AND scope='ordenes.alertas'", [config.labId]);
+    await d.query('COMMIT');
+  } catch (e) {await d.query('ROLLBACK'); throw e;} finally {d.release();}
   assert.equal(await uno("SELECT 1 AS x FROM settings_current WHERE laboratory_id=$1 AND scope='ordenes.alertas'", [config.labId]), undefined);
   browser = await MOTOR.launch();
 });

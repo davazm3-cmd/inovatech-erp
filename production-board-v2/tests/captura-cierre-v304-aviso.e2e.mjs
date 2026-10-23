@@ -35,7 +35,9 @@ test('V-304 navegador: la ficha de la clínica avisa qué políticas del portal 
   await form.getByLabel('Quién crea órdenes').selectOption('dentistas');
   await form.getByLabel('¿La clínica aprueba órdenes?').selectOption('false');
   await form.getByLabel('Quién ve presupuestos').selectOption('todos');
-  await form.getByLabel('¿Exigir sucursal?').selectOption('false');
+  // Decisión 5 (S2): la sucursal es automática; ya no se elige en la política.
+  assert.equal(await form.getByLabel('¿Exigir sucursal?').count(),0,'la política ya no ofrece elegir la sucursal');
+  await form.getByText('Sucursal: automática.').waitFor();
   await form.getByLabel('Motivo del cambio').fill('Políticas del portal V-304 SINTÉTICO');
   await form.getByRole('button',{name:'Guardar nueva versión'}).click();
   await form.getByRole('status').getByText(/Política guardada en versión \d+\./).waitFor({timeout:8000});

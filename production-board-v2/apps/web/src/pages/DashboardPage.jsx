@@ -364,6 +364,7 @@ const DashboardPage = () => {
             onStartUnit={startUnit}
             onDeliverUnits={deliverUnits}
             onReload={reload}
+            onReloadExacto={op.recargarExacto}
             headerCompact={headerCompact}
             onHeaderCompact={setHeaderCompact}
             onOpenInventarios={abrirConsumoPU}
