@@ -86,7 +86,7 @@ const OrdenDetalle = ({ orderId: fijo, orders: ordenesDadas, onBack, canSeeCosts
             </p>
           </div>
         </div>
-        <div className="flex items-center gap-2">
+        <div className={cn('flex items-center gap-2', fijo && 'pr-8')}>
           {!fijo && (
             <div className="space-y-2"><Input aria-label="Buscar orden para detalle" value={busqueda} onChange={e=>setBusqueda(e.target.value)} placeholder="Buscar orden o paciente…" /><Select value={ordenId} onValueChange={(v) => { setOrdenId(v); setTab('resumen'); }}>
               <SelectTrigger className="h-8 w-[180px] text-xs"><SelectValue /></SelectTrigger>
