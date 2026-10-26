@@ -81,21 +81,24 @@ da de alta por invitación (§4.1): ninguna herramienta del dueño crea usuarios
 
 ### 4.1 Alta del personal: por invitación
 
-Decisión de David del 2026-10-06 (AUD-18). La persona ya tiene su cuenta en el proveedor de identidad: quien opera el
-proveedor la crea ahí. El sistema no envía correos.
+Decisión de David del 2026-10-06 (AUD-18). El sistema no envía correos. Desde el 2026-10-23 (David), la persona que no
+tiene cuenta en el proveedor de identidad la crea desde la invitación: el proveedor debe permitir el registro (en
+Keycloak, Realm settings › Login › User registration). Una cuenta registrada sin invitación vigente no entra al ERP: la
+API solo abre sesión a cuentas ya vinculadas.
 
-1. Configuración › Política de acceso: «Permitir invitaciones». En una instalación nueva no viene configurada.
-2. Configuración › Usuarios, roles y permisos › «Invitar usuario»: correo de contacto, nombre y roles.
-3. La pantalla muestra **una sola vez** un enlace de un solo uso, `https://<origen>/auth/invitacion#<código>`, que vence a
+1. Configuración › Usuarios, roles y permisos › «Invitar usuario»: correo de contacto, nombre y roles. Las invitaciones
+   vienen encendidas desde la instalación (David, 2026-10-23); se apagan en Configuración › Política de acceso. Un rol con
+   «crear órdenes» basta para capturar para cualquier cliente: no hay que asignar nada más.
+2. La pantalla muestra **una sola vez** un enlace de un solo uso, `https://<origen>/auth/invitacion#<código>`, que vence a
    las 72 horas. Administración lo copia y lo entrega a la persona por un medio confiable, en persona o por mensaje directo.
-4. La persona abre el enlace y pulsa «Continuar con mi cuenta». Entra en el proveedor con su propia cuenta. Al volver,
-   el sistema:
+3. La persona abre el enlace y pulsa «Entrar con mi cuenta», o «Crear mi cuenta» si no tiene una (la API pide al
+   proveedor su registro con `prompt=create`). Al volver, el sistema:
    - crea su usuario y lo vincula a esa cuenta (emisor + `sub`);
    - le asigna los roles de la invitación;
    - marca la invitación «vinculada»;
    - abre su sesión;
    - deja la entrada «invitacion_aceptada» en la bitácora.
-5. Si el enlace se perdió, venció o se entregó a quien no era: en la lista de invitaciones, «Enlace nuevo». El anterior
+4. Si el enlace se perdió, venció o se entregó a quien no era: en la lista de invitaciones, «Enlace nuevo». El anterior
    deja de servir. «Cancelar» invalida la invitación y su enlace.
 
 Seguridad del vínculo:

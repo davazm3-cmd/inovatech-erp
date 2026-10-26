@@ -3,7 +3,7 @@
   "displayName": "Inovatech ERP · pruebas",
   "enabled": true,
   "sslRequired": "external",
-  "registrationAllowed": false,
+  "registrationAllowed": true,
   "resetPasswordAllowed": false,
   "loginWithEmailAllowed": false,
   "duplicateEmailsAllowed": false,

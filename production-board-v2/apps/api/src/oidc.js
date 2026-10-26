@@ -140,14 +140,15 @@ export async function registerOidc(app,pool,config,{proveedor=proveedorOidc(conf
   return enviarPagina(reply,400,RECOVERY_PAGE);
  }
  // Intento de inicio de sesión ligado a este navegador (cookie HttpOnly de 5 min): estado, nonce y PKCE; con invitación,
- // la huella de su código (nunca el código).
- async function iniciarIntento(reply,client,{invitacion=null}={}) {
+ // la huella de su código (nunca el código). `crearCuenta` pide al proveedor su registro (prompt=create, OIDC Initiating
+ // User Registration) en vez del inicio de sesión: solo lo ofrece la página de invitación (David, 2026-10-23).
+ async function iniciarIntento(reply,client,{invitacion=null,crearCuenta=false}={}) {
   const token=secret(),state=oidc.randomState(),nonce=oidc.randomNonce(),verifier=oidc.randomPKCECodeVerifier();
   await pool.query('DELETE FROM oidc_attempts WHERE expires_at<now()');
   await pool.query("INSERT INTO oidc_attempts(token_hash,state,nonce,verifier,expires_at,invitation_code_hash) VALUES($1,$2,$3,$4,now()+interval '5 minutes',$5)",
    [digest(token),state,nonce,verifier,invitacion]);
   const url=proveedor.urlAutorizacion(client,{redirect_uri:config.redirectUri,scope:'openid profile',state,nonce,
-   code_challenge:await oidc.calculatePKCECodeChallenge(verifier),code_challenge_method:'S256',prompt:'login'});
+   code_challenge:await oidc.calculatePKCECodeChallenge(verifier),code_challenge_method:'S256',prompt:crearCuenta?'create':'login'});
   reply.setCookie('innovatech_oidc',token,{...cookieOptions,maxAge:300});
   return url;
  }
@@ -235,12 +236,13 @@ export async function registerOidc(app,pool,config,{proveedor=proveedorOidc(conf
   const formulario=`
 <form method="post" action="/auth/invitacion"><p><label for="codigo">Código de invitación</label><br>
 <input id="codigo" name="codigo" type="text" autocomplete="off" spellcheck="false" size="50" maxlength="60" required></p>
-<p><button type="submit">Continuar con mi cuenta</button></p></form>`;
+<p><button type="submit" name="cuenta" value="existente">Entrar con mi cuenta</button>
+<button type="submit" name="cuenta" value="nueva">Crear mi cuenta</button></p></form>`;
   // Con «no-referrer» el navegador envía `Origin: null` en el POST del formulario; «same-origin» conserva el origen propio
   // (que se comprueba) y no lo revela al proveedor.
   reply.header('Referrer-Policy','same-origin');
   return enviarPagina(reply,200,pagina('Aceptar la invitación',[
-   'Administración del laboratorio le dio este enlace para entrar al sistema. Continúe con su cuenta del proveedor de identidad: al terminar, su cuenta queda vinculada con los roles de la invitación y se abre su sesión.',
+   'Administración del laboratorio le dio este enlace para entrar al sistema. Si ya tiene cuenta de acceso, entre con ella; si no, créela: al terminar, su cuenta queda vinculada con los roles de la invitación y se abre su sesión.',
    'El código sirve una sola vez y vence a las 72 horas. Si ya no funciona, pida uno nuevo a Administración.'],
   {formulario,script:SCRIPT_INVITACION,formAction:`'self' ${issuerOrigin}`}));
  });
@@ -261,7 +263,7 @@ export async function registerOidc(app,pool,config,{proveedor=proveedorOidc(conf
    if(!inv.vigente) return rechazar(req,reply,'INVITACION_VENCIDA','invitacion_rechazada');
    let client;
    try {client=await proveedor.obtener();} catch(e) {if(e instanceof ApiError) return rechazar(req,reply,e.code,'proveedor_no_disponible'); throw e;}
-   const url=await iniciarIntento(reply,client,{invitacion:huella});
+   const url=await iniciarIntento(reply,client,{invitacion:huella,crearCuenta:req.body?.cuenta==='nueva'});
    if(req.cookies?.innovatech_return) reply.clearCookie('innovatech_return',cookieOptions);
    return reply.redirect(url.href,303);
   });
