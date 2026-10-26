@@ -3125,7 +3125,11 @@ servidor valida cliente, dentista y sucursal contra vínculos activos; el navega
 sucursal sale del vínculo del dentista (DEC-CAP-55). Quien captura, quien
 solicita y quien paga son relaciones distintas, y las tres quedan en la orden (R-30). El contexto de recepción es
 uno para todos los clientes activos, con el cliente elegido de forma explícita y validado en cada alta (Decisión de
-David, 2026-10-05, DEC-CAP-66; A8): un cliente nuevo se captura sin crear otro contexto.
+David, 2026-10-05, DEC-CAP-66; A8): un cliente nuevo se captura sin crear otro contexto. Desde el 2026-10-23 (decisión
+de David) ese contexto no se asigna aparte ni existe la acción «Recepción global»: lo recibe toda persona del laboratorio
+cuyo rol o concesión del laboratorio trae `ordenes.crear`, la primera vez que la API lista sus contextos, y Administración
+captura desde la instalación. Quitar el permiso basta para retirar la captura: cada alta vuelve a exigir `ordenes.crear`
+(migración 215, `capture_ensure_role_reception`).
 
 - **Origen:** Decisión de David ACC-01 y ACC-07 (2026-09-25, `lab-inovatech/docs/SPEC-02-ALTA-ORDENES-LEGACY.md` §9.1.1)
   y DP20 (2026-10-04: no hay órdenes sin dentista). Conserva Inovatech `authorizeCaptureReferences`
@@ -3135,7 +3139,7 @@ David, 2026-10-05, DEC-CAP-66; A8): un cliente nuevo se captura sin crear otro c
   LABDEN acepta cualquier `doctorId` en el alta del laboratorio (`apps/api/src/modules/orders/service.ts:441`).
   ERP-PENDIENTES, pendientes técnicos, punto 2 («Acceso coherente a la captura (ACC-01)»). Decisión de David (2026-10-05,
   DEC-CAP-66): un contexto de recepción para todos los clientes activos, en lugar del contexto por cliente de la semilla.
-- **Marca:** [O] (con DEC-CAP-66); [I] la forma del contexto (A8) · **Cumple:** C13 · **Decisiones:** DP20, DEC-CAP-66.
+- **Marca:** [O] (con DEC-CAP-66 y la decisión de David del 2026-10-23); [I] la forma del contexto (A8) · **Cumple:** C13 · **Decisiones:** DP20, DEC-CAP-66, captura por rol (2026-10-23).
 
 ##### R-28 · Los usuarios del portal los da de alta el laboratorio
 

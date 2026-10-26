@@ -70,6 +70,14 @@ export async function instalar(config, {adminNombre, adminSubject, adminCorreo =
       await c.query('INSERT INTO order_context_grants(laboratory_id,context_id,permission) VALUES($1,$2,$3)', [lab, ctx, p]);
     }
     await c.query('INSERT INTO manual_payment_grant_state(laboratory_id,context_id,revision) VALUES($1,$2,1)', [lab, ctx]);
+    // Invitaciones encendidas desde la instalación (David, 2026-10-23): Administración invita sin pasar antes por la
+    // Política de acceso. La captura del administrador nace de su rol (215) al entrar.
+    const opPolitica = randomUUID();
+    await c.query(`INSERT INTO operations(laboratory_id,actor_id,operation_id,command,request_hash,status,http_status,result)
+      VALUES($1,$2,$3,'guardarConfiguracion',$4,'confirmed',200,$5)`, [lab, admin, opPolitica, `instalar-${opPolitica}`, {operation_id: opPolitica}]);
+    await c.query('INSERT INTO settings_versions(laboratory_id,scope,revision,payload,actor_id,operation_id,reason) VALUES($1,$2,1,$3,$4,$5,$6)',
+      [lab, 'accesos.politica', {invitar_usuarios: true, verificacion_automatica: false}, admin, opPolitica, 'Valor de la instalación: invitaciones encendidas']);
+    await c.query("INSERT INTO settings_current(laboratory_id,scope,revision) VALUES($1,'accesos.politica',1)", [lab]);
 
     const almacen = randomUUID();
     await c.query("INSERT INTO warehouses(laboratory_id,id,code,display_name,is_default) VALUES($1,$2,'ALMACEN-PRINCIPAL','Almacén principal',true)", [lab, almacen]);
@@ -106,6 +114,6 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1
   console.log(`Laboratorio instalado (${r.laboratory_id}): ${r.roles} roles (9 propuestos), administrador ${r.admin_user_id}, almacén predeterminado ${r.warehouse_id},`
     + ` ${r.reglas_aviso} reglas de aviso de fábrica (Configuración › Avisos).`);
   console.log('Siguiente: el administrador entra con su cuenta y completa Configuración (laboratorio, catálogo, clientes).');
-  console.log('Alta del personal: en Configuración › Política de acceso, «Permitir invitaciones»; después, en Usuarios › «Invitar usuario», con sus roles.');
-  console.log('El sistema muestra una sola vez un enlace de un solo uso (vence en 72 h) que Administración entrega a mano; la persona lo abre, entra con su cuenta del proveedor de identidad y queda vinculada.');
+  console.log('Alta del personal: Configuración › Usuarios › «Invitar usuario», con sus roles (un rol que crea órdenes captura para cualquier cliente).');
+  console.log('El sistema muestra una sola vez un enlace de un solo uso (vence en 72 h) que Administración entrega a mano; la persona lo abre, entra con su cuenta o la crea ahí, y queda vinculada.');
 }

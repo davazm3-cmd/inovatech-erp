@@ -53,9 +53,13 @@ test('instalar: laboratorio, Administración y 9 roles propuestos, primer admini
     assert.deepEqual(await q('SELECT id,code,is_default,active FROM warehouses'), [{id: r.warehouse_id, code: 'ALMACEN-PRINCIPAL', is_default: true, active: true}]);
     assert.deepEqual(await q('SELECT v.mode FROM incorporation_config c JOIN incorporation_config_versions v USING (laboratory_id,config_revision)'), [{mode: 'orden_completa'}]);
     // Nada que solo da el laboratorio: ni catálogo, ni clientes, ni artículos, ni recetas, ni ajustes, ni más usuarios.
-    for (const t of ['catalog_items', 'customers', 'dentists', 'skus', 'recipe_versions', 'settings_versions', 'orders']) {
+    for (const t of ['catalog_items', 'customers', 'dentists', 'skus', 'recipe_versions', 'orders']) {
       assert.equal((await q(`SELECT count(*)::int AS n FROM ${t}`))[0].n, 0, `${t} vacío`);
     }
+    // El único ajuste es de acceso, no de negocio: invitaciones encendidas desde la instalación (David, 2026-10-23).
+    assert.deepEqual(await q(`SELECT v.scope,v.payload FROM settings_versions v JOIN settings_current c USING (laboratory_id,scope,revision)`),
+      [{scope: 'accesos.politica', payload: {invitar_usuarios: true, verificacion_automatica: false}}]);
+    assert.equal((await q('SELECT count(*)::int AS n FROM settings_versions'))[0].n, 1);
     // Una sola persona: el primer administrador. AUD-121 (078): además, la cuenta «Sistema (planificador)» (users.system_kind), a
     // cuyo nombre corre el planificador; no es una persona: inactiva, sin identidad, sesiones, roles, concesiones ni vínculos.
     assert.equal((await q('SELECT count(*)::int AS n FROM users WHERE system_kind IS NULL'))[0].n, 1);
@@ -69,7 +73,16 @@ test('instalar: laboratorio, Administración y 9 roles propuestos, primer admini
       system_kind: USUARIO_SISTEMA.kind, identidad: false, sesiones: false, roles: false, concesiones: false, dentistas: false}]);
     // El runtime arranca sobre esta base: resuelve el laboratorio con sus propias credenciales y la frontera se cumple.
     const runtime = new pg.Pool({...target.db, max: 1});
-    try {assert.equal((await resolverLaboratorio(runtime, target)).labId, r.laboratory_id);} finally {await runtime.end();}
+    try {
+      assert.equal((await resolverLaboratorio(runtime, target)).labId, r.laboratory_id);
+      // Captura por rol (215): Administración trae ordenes.crear, así que el administrador captura desde que entra.
+      const [{ctx}] = (await runtime.query('SELECT public.capture_ensure_role_reception($1) AS ctx', [r.admin_user_id])).rows;
+      assert.match(ctx, /^[0-9a-f-]{36}$/);
+      assert.deepEqual(await q(`SELECT c.kind,c.customer_id,c.capture_duty,c.active,array_agg(g.permission ORDER BY g.permission) AS grants
+        FROM order_contexts c JOIN order_context_grants g ON (g.laboratory_id,g.context_id)=(c.laboratory_id,c.id) WHERE c.id=$1
+        GROUP BY c.kind,c.customer_id,c.capture_duty,c.active`, [ctx]),
+        [{kind: 'lab_staff', customer_id: null, capture_duty: 'reception', active: true, grants: ['orders.create', 'orders.read']}]);
+    } finally {await runtime.end();}
     const c = await db.connect();
     try {await c.query('BEGIN READ ONLY'); await checkRuntimePrivilegeBoundary(c);} finally {await c.query('ROLLBACK'); c.release();}
   } finally {await db.end();}

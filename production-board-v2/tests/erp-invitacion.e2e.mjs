@@ -165,7 +165,7 @@ test('Interfaz · Administración invita al técnico, le entrega el enlace y él
   await tec.getByRole('heading', {name: 'Aceptar la invitación'}).waitFor();
   assert.equal(await tec.getByLabel('Código de invitación').inputValue(), enlace.split('#')[1], 'el código del enlace llena el campo');
   assert.equal(new URL(tec.url()).hash, '', 'el código sale de la barra de direcciones');
-  await tec.getByRole('button', {name: 'Continuar con mi cuenta'}).click();
+  await tec.getByRole('button', {name: 'Entrar con mi cuenta'}).click();
   await tec.waitForURL(u => new URL(u).port === OIDC_PORT);
   await tec.fill('#username', 'tecnico');
   await tec.fill('#password', PASSWORD);

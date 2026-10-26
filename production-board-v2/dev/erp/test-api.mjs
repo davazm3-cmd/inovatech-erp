@@ -61,7 +61,8 @@ const aislados = [
   ['api_ca027_ca033_legacy', 'ca027-ca033-legacy-orders.test.js'],
   ['api_captura_actores', 'captura-actores.test.js'],
   ['api_ca027_recepcion', 'captura-ca027-recepcion.test.js'],
-  ['api_ca027_admin', 'ca027-admin-recepcion.test.js'],
+  // Captura por rol (215): crea su contexto de recepción al listar contextos.
+  ['api_captura_por_rol', 'captura-por-rol.test.js'],
   ['api_ca027_sin_crear', 'ca027-sin-crear.test.js'],
   ['api_revision_dos', 'captura-revision-dos-trabajos.test.js'],
   ['api_ca240_cuatro', 'captura-ca240-cuatro-usuarios.test.js'],

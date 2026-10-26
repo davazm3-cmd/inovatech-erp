@@ -2,7 +2,7 @@
 // Cobertura que ya existe y no se repite aquí:
 //  CA-021 y CA-024 -> captura-permisos-dto-contextos.test.js ('CA-016…' y 'CA-015/016 VL01–02': mismo detalle clínico en lab_staff, clinic_admin,
 //                     clinic_staff y clinic_dentist; 404 fuera del alcance).
-//  CA-027          -> captura-ca027-recepcion.test.js, ca027-sin-crear.test.js, ca027-admin-recepcion.test.js, captura-ca026-matrix.test.js.
+//  CA-027          -> captura-ca027-recepcion.test.js, ca027-sin-crear.test.js, captura-por-rol.test.js, captura-ca026-matrix.test.js.
 //  CA-230          -> captura-aprobacion-integracion.test.js ('CA230/P14' y '117 integrado').
 //  CA-022 (1 renglón de 100.00) -> captura-ca015-p10.test.js; aquí se agrega el caso 700 + 400 = 1,100 y el catálogo sin precios.
 import {before, after, test} from 'node:test';
