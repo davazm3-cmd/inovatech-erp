@@ -221,6 +221,9 @@ export async function createApp(config,options={}) {
   app.get('/api/v1/entorno',async()=>({environment:config.environment}));
   app.get('/api/v1/order-contexts',async req=>{
    const auth=await authFor(pool,config,req.cookies.innovatech_session);
+   // Captura por rol (215): con ordenes.crear, el contexto de recepción nace (o se reactiva) al listar; la función vuelve a
+   // comprobar la autoridad en la base.
+   if(labScope(auth,'ordenes.crear')) await pool.query('SELECT public.capture_ensure_role_reception($1)',[auth.user_id]);
    const rows=(await pool.query('SELECT id FROM order_contexts WHERE laboratory_id=$1 AND user_id=$2 AND active ORDER BY id',[config.labId,auth.user_id])).rows;
    const items=[];
    for(const row of rows) {

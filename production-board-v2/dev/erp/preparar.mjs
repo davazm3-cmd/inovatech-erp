@@ -20,7 +20,8 @@ const realm = {
   displayName: 'Innovatech · ensayo sintético local (erp)',
   enabled: true,
   sslRequired: 'external',
-  registrationAllowed: false,
+  // Registro encendido: «Crear mi cuenta» de la invitación (docs/ERP-PRODUCCION.md §4.1).
+  registrationAllowed: true,
   resetPasswordAllowed: false,
   loginWithEmailAllowed: false,
   duplicateEmailsAllowed: false,

@@ -639,25 +639,26 @@ test('B · agregar y retirar trabajos al corregir: Recepción retira uno y agreg
   await rec.context.close();
 });
 
-test('B · solo quien captura para el cliente ve «Corregir y reenviar», «Duplicar» y «Nueva orden» (ACC-01): Coordinación no tiene contexto de captura', async () => {
+test('B · solo quien captura ve «Corregir y reenviar», «Duplicar» y «Nueva orden» (ACC-01): un rol sin crear órdenes no captura', async () => {
   const rec = await login('recepcion');
   const orden = await capturar(rec.page, {patient: `Paciente ${tag} B3 · SINTÉTICO`});
   const coord = await login('coordinador');
   await devolverPorApi(coord.page, orden.id, `Revisar la cantidad (e2e ${tag})`);
-  const contextos = (await lectura(coord.page, '/order-contexts')).body.items;
-  assert.deepEqual(contextos.filter(c => c.permissions.includes('orders.create')), [], 'Coordinación no tiene contextos de captura');
-  await coord.page.reload();
-  await coord.page.waitForSelector('[data-testid="aviso-entorno"]');
-  await abrirOrden(coord.page, orden.folio);
-  // AUD-06 (David, 2026-10-06): una orden devuelta ya no ofrece «Revisar» (aprobar o devolver solo desde «En revisión»).
-  await coord.page.getByRole('dialog').filter({hasText: orden.folio}).getByRole('button', {name: /Cambiar fechas/}).first().waitFor();
-  assert.equal(await coord.page.getByRole('button', {name: 'Revisar', exact: true}).count(), 0, 'sin «Revisar» en una orden devuelta');
-  assert.equal(await coord.page.getByTestId('corregir-reenviar').count(), 0, 'sin «Corregir y reenviar»');
-  const hoja = coord.page.getByRole('dialog').filter({hasText: orden.folio});
-  assert.equal(await hoja.getByRole('button', {name: 'Duplicar'}).count(), 0, 'sin «Duplicar»');
-  assert.equal(await coord.page.getByRole('button', {name: /Nueva orden|^Nueva$/}).count(), 0, 'sin «Nueva orden»');
-  assert.deepEqual(coord.errores, []);
   await coord.context.close();
+  // Captura por rol (David, 2026-10-23; 215): Coordinación trae ordenes.crear y captura; el Técnico solo lee órdenes.
+  const tec = await login('tecnico');
+  const contextos = (await lectura(tec.page, '/order-contexts')).body.items;
+  assert.deepEqual(contextos.filter(c => c.permissions.includes('orders.create')), [], 'el Técnico no tiene contextos de captura');
+  await tec.page.reload();
+  await tec.page.waitForSelector('[data-testid="aviso-entorno"]');
+  await abrirOrden(tec.page, orden.folio);
+  assert.equal(await tec.page.getByRole('button', {name: 'Revisar', exact: true}).count(), 0, 'sin «Revisar» en una orden devuelta');
+  assert.equal(await tec.page.getByTestId('corregir-reenviar').count(), 0, 'sin «Corregir y reenviar»');
+  const hoja = tec.page.getByRole('dialog').filter({hasText: orden.folio});
+  assert.equal(await hoja.getByRole('button', {name: 'Duplicar'}).count(), 0, 'sin «Duplicar»');
+  assert.equal(await tec.page.getByRole('button', {name: /Nueva orden|^Nueva$/}).count(), 0, 'sin «Nueva orden»');
+  assert.deepEqual(tec.errores, []);
+  await tec.context.close();
   // Recepción, con contexto del cliente, sí ve las tres.
   await rec.page.reload();
   await rec.page.waitForSelector('[data-testid="aviso-entorno"]');

@@ -247,19 +247,6 @@ export async function registrar({app, pool, config}) {
     },
   });
 
-  // CA-027: la asignación explícita del contexto global es independiente del rol ordenes.crear.
-  command('/api/v1/configuracion/usuarios/:id/recepcion-global', {
-    name: 'asignarRecepcionGlobal', params: idParam, permissions: ACCESOS,
-    schema: z.strictObject({active: z.boolean(), reason: z.string().trim().min(1).max(500)}),
-    receipt: receiptFrom({operation_id: uuid, user_id: uuid, context_id: uuid.nullable(), active: z.boolean(), changed: z.boolean()}),
-    execute: async ({client: c, auth, key, params, body}) => {
-      const row = (await controlada(() => c.query(
-        'SELECT context_id,changed,active FROM admin_set_global_reception($1,$2,$3,$4,$5)',
-        [auth.user_id,key,params.id,body.active,body.reason]))).rows[0];
-      return {status: 200, result: {operation_id: key, user_id: params.id, ...row}};
-    },
-  });
-
   // ── Invitaciones (AUD-18, H-03): Administración invita y el sistema da un CÓDIGO de un solo uso (vence a las 72 h) que
   //    Administración entrega a mano (no hay correo autorizado). La persona abre /auth/invitacion#<código>, entra con su
   //    cuenta del proveedor de identidad y el callback la vincula con accept_user_invitation (057): usuario, identidad,
@@ -313,7 +300,6 @@ export async function registrar({app, pool, config}) {
   comandoConCodigo('/api/v1/configuracion/invitaciones', {
     name: 'invitarUsuario',
     schema: z.strictObject({email: z.string().trim().max(255).regex(EMAIL), display_name: shortText(160), role_ids: z.array(uuid).max(20).optional().default([]),
-      recepcion_global: z.boolean().optional().default(false),
       portal: z.strictObject({customer_id: uuid, kind: z.enum(['clinic_admin','clinic_dentist','clinic_staff','independent_dentist']),
         dentist_id: uuid.nullable().default(null), dentist_ids: z.array(uuid).max(100).default([]), branch_ids: z.array(uuid).max(100).default([]),
         dentist_restricted: z.boolean().default(false), branch_restricted: z.boolean().default(false), reason: shortText(500)}).nullable().optional().default(null)})
@@ -329,12 +315,10 @@ export async function registrar({app, pool, config}) {
         if (roles.length !== body.role_ids.length) fail(422, 'ROL_INEXISTENTE', 'algún rol propuesto no existe');
         if (roles.some(r => r.restringido)) fail(403, 'PERMISO_PROTEGIDO', 'un rol propuesto incluye permisos que solo concede el propietario');
       }
-      // CA-027 (188): la recepción global se propone como los roles y se activa al aceptar; nunca en una cuenta del portal.
-      if (body.portal && body.recepcion_global) fail(403, 'PERMISO_PROTEGIDO', 'una cuenta del portal no recibe la recepción global');
       const id = randomUUID();
       await guarded({user_invitations_pending_email: [409, 'INVITACION_DUPLICADA', 'ya hay una invitación pendiente para ese correo'], ...DB},
-        () => c.query('INSERT INTO user_invitations(laboratory_id,id,email,display_name,proposed_role_ids,invited_by,operation_id,proposed_global_reception) VALUES($1,$2,$3,$4,$5,$6,$7,$8)',
-          [lab, id, body.email, body.display_name, body.role_ids, auth.user_id, key, body.recepcion_global]));
+        () => c.query('INSERT INTO user_invitations(laboratory_id,id,email,display_name,proposed_role_ids,invited_by,operation_id) VALUES($1,$2,$3,$4,$5,$6,$7)',
+          [lab, id, body.email, body.display_name, body.role_ids, auth.user_id, key]));
       if (body.portal) {
         if (body.role_ids.length) fail(403, 'PERMISO_PROTEGIDO', 'una cuenta del portal no recibe roles internos');
         const p = body.portal;
@@ -342,7 +326,7 @@ export async function registrar({app, pool, config}) {
           [auth.user_id,key,id,randomUUID(),p.customer_id,p.kind,p.dentist_id,p.dentist_ids,p.branch_ids,p.dentist_restricted,p.branch_restricted,p.reason]));
       }
       await audit(c, config, {actor: auth.user_id, operation: key, module: 'configuracion', entity: 'invitacion', entityId: id, action: 'usuario_invitado',
-        data: {roles_propuestos: String(body.role_ids.length), recepcion_global: String(body.recepcion_global)}});
+        data: {roles_propuestos: String(body.role_ids.length)}});
       const vence = await emitirCodigo(c, auth, key, id, huella);
       return {status: 201, result: {operation_id: key, invitation_id: id, status: 'pendiente', vence_en: vence}};
     },

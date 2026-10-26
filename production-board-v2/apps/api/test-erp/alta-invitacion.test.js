@@ -20,13 +20,16 @@ const P = proveedorFalso();
 function proveedorFalso() {
   const intentos = new Map();
   let proximas = null;
+  const prompts = [];
   return {
+    prompts,
     claims(c) {proximas = c;},
     actual: () => ({falso: true}),
     obtener: async () => ({falso: true}),
     calentar() {}, cerrar() {},
     urlAutorizacion: (_c, p) => {
-      assert.equal(p.prompt, 'login');
+      assert.ok(['login', 'create'].includes(p.prompt), p.prompt);
+      prompts.push(p.prompt);
       assert.equal(p.code_challenge_method, 'S256');
       intentos.set(p.state, {nonce: p.nonce, claims: proximas});
       return new URL(`http://proveedor.invalid/auth?state=${encodeURIComponent(p.state)}`);
@@ -102,7 +105,8 @@ test('H-03 · invitar → aceptar con la cuenta del proveedor: usuario, identida
   assert.match(pagina.headers['content-security-policy'], /script-src 'sha256-[A-Za-z0-9+/=]+'/);
   assert.match(pagina.headers['content-security-policy'], new RegExp(`form-action 'self' ${new URL(config.issuer).origin}`));
   assert.match(pagina.headers['content-security-policy'], /frame-ancestors 'none'/);
-  assert.ok(pagina.body.includes('Continuar con mi cuenta'));
+  assert.ok(pagina.body.includes('Entrar con mi cuenta'));
+  assert.ok(pagina.body.includes('name="cuenta" value="nueva">Crear mi cuenta'), 'ofrece crear la cuenta en el proveedor');
   assert.equal(pagina.headers['referrer-policy'], 'same-origin', 'el formulario conserva su Origin (con no-referrer sería null)');
 
   // Formulario de otro origen o código mal formado: rechazados sin iniciar nada.
@@ -113,9 +117,16 @@ test('H-03 · invitar → aceptar con la cuenta del proveedor: usuario, identida
     headers: {'content-type': 'application/x-www-form-urlencoded', origin: config.origin}});
   assert.deepEqual([malo.statusCode, malo.json().code], [400, 'INVITACION_INVALIDA']);
 
+  // «Crear mi cuenta» pide el registro al proveedor (prompt=create); no consume la invitación, que se consume en el callback.
+  const crear = await app.inject({method: 'POST', url: '/auth/invitacion', payload: `codigo=${body.codigo}&cuenta=nueva`,
+    headers: {...NAV, 'content-type': 'application/x-www-form-urlencoded', origin: config.origin}});
+  assert.equal(crear.statusCode, 303);
+  assert.equal(P.prompts.at(-1), 'create');
+
   const sub = `sub-invitada-${randomUUID()}`;
   const a = await aceptar(app, P, body.codigo, {sub});
   assert.equal(a.form.statusCode, 303);
+  assert.equal(P.prompts.at(-1), 'login', 'sin elegir, el formulario entra con una cuenta existente');
   assert.equal(a.cb.statusCode, 302, a.cb.body);
   assert.equal(a.cb.headers.location, '/');
   assert.ok(a.sesion, 'se abre la sesión de la persona invitada');

@@ -130,11 +130,9 @@ export function crearEscritorUsoReal({db,labId,zona,almacenPrincipal,call,captur
     ctxPago=f.body?.contextos_pago?.[0]?.context_id;
     if(f.status!==200||!ctxPago)throw Error(`Uso real: sin contexto de pago (${f.status})`);
     // La copia de un año es anterior a Captura (104–189): Recepción solo tiene contextos por cliente y el alta v2 exige el
-    // contexto global (CA-027). Se lo asigna Administración con el comando real, antes de medir; si ya lo tiene, no cambia.
-    const recepcion=await con('recepcion',async s=>s.user);
-    const g=await con('admin',s=>call(s,`/api/v1/configuracion/usuarios/${recepcion}/recepcion-global`,
-      {active:true,reason:'Uso real: recepción global en la copia anterior a Captura'}));
-    if(g.status!==200)throw Error(`Uso real: recepción global fallida (${g.status} ${g.body?.code??''})`);
+    // contexto global (CA-027). Desde 215 nace de su rol al listar sus contextos, antes de medir; si ya lo tiene, no cambia.
+    const g=await con('recepcion',s=>call(s,'/api/v1/order-contexts'));
+    if(g.status!==200||!g.body?.items?.some(i=>i.capture_all_customers))throw Error(`Uso real: recepción por rol fallida (${g.status} ${g.body?.code??''})`);
     // Lotes conocidos para los surtidos: una recepción general antes de la fase medida, como en generar.mjs.
     const skus=(await db.query('SELECT id FROM skus WHERE laboratory_id=$1 AND active ORDER BY code',[labId])).rows;
     const vence=(await db.query('SELECT ((now() AT TIME ZONE $1)::date+700)::text AS d',[zona])).rows[0].d;
