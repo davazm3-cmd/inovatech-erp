@@ -27,7 +27,8 @@ let app, lab, admin, sesion;
 
 before(async () => {
   const [{usuarios, catalogo, ajustes}] = await q(`SELECT (SELECT count(*) FROM users WHERE system_kind IS NULL)::int AS usuarios,(SELECT count(*) FROM catalog_items)::int AS catalogo,
-    (SELECT count(*) FROM settings_versions)::int AS ajustes`);
+    (SELECT count(*) FROM settings_versions WHERE scope<>'accesos.politica')::int AS ajustes`);
+  // La instalación solo deja «accesos.politica» (invitaciones encendidas, 2026-10-23); ningún otro ajuste.
   if (usuarios !== 1 || catalogo !== 0 || ajustes !== 0) throw new Error('Esta suite exige un laboratorio recién instalado: arnés con --instalar.');
   [{id: lab}] = await q('SELECT id FROM laboratory_context');
   [{id: admin}] = await q('SELECT id FROM users WHERE system_kind IS NULL');

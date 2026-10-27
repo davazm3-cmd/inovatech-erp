@@ -1,13 +1,14 @@
-// Fase 2 · permisos en el navegador: dirección (solo lectura), técnico, finanzas y coordinación.
+// Fase 2 · permisos en el navegador: solo lectura (Técnico con rol sintético; Dirección ya edita, respuesta 42), técnico, finanzas y coordinación.
 import assert from 'node:assert/strict';
-import { chromium, abrir, irA, shot } from './pw.mjs';
+import { chromium, abrir, irA, shot, sql, altaLectura, bajaLectura } from './pw.mjs';
 const browser = await chromium.launch({ headless: true });
 const ok = (m) => console.log(`✔ ${m}`);
 const leer = (page, path) => page.evaluate(async (p) => { const r = await fetch(`/api/v1${p}`); return { status: r.status, body: r.status === 200 ? await r.json() : null }; }, path);
 try {
-  // 1. Dirección: ve todo lo nuevo en solo lectura.
+  // 1. Solo lectura (Técnico + rol sintético): ve todo lo nuevo sin poder modificarlo.
+  altaLectura();
   {
-    const { page, errores, context } = await abrir(browser, 'direccion');
+    const { page, errores, context } = await abrir(browser, 'tecnico');
     await page.getByRole('button', { name: 'Configuración', exact: true }).click();
     await irA(page, 'Estaciones y rutas');
     const est = page.getByRole('region', { name: 'Estaciones del flujo productivo' });
@@ -25,7 +26,7 @@ try {
       assert.equal(await reg.locator('input:not([disabled]), select:not([disabled])').count(), 0, r);
       assert.equal(await reg.getByRole('button', { name: /^Agregar/ }).count(), 0, r);
     }
-    ok('dirección: estaciones, líneas, costos y acciones en solo lectura; el flujo por línea sí se consulta');
+    ok('solo lectura: estaciones, líneas, costos y acciones en solo lectura; el flujo por línea sí se consulta');
     await irA(page, 'Nómina por destajo');
     for (const r of ['Tarifas por destajo', 'Reglas por especialidad', 'Reglas por estación', 'Reglas por empleado / rol', 'Bonos y penalizaciones', 'Política de nómina productiva']) {
       const reg = page.getByRole('region', { name: r });
@@ -35,7 +36,7 @@ try {
       assert.equal(await reg.getByRole('button', { name: /^(Agregar|Nueva|Quitar)/ }).count(), 0, r);
     }
     await shot(page, 'f2-direccion-destajo');
-    ok('dirección: los 6 ámbitos de destajo y nómina se leen con candado y sin controles editables');
+    ok('solo lectura: los 6 ámbitos de destajo y nómina se leen con candado y sin controles editables');
     await irA(page, 'Equipos y activos');
     for (const r of ['Mantenimiento preventivo', 'Vida útil y reposición']) {
       const reg = page.getByRole('region', { name: r });
@@ -43,11 +44,12 @@ try {
       assert.equal(await reg.locator('input:not([disabled]), button[role="switch"]:not([disabled])').count(), 0, r);
     }
     assert.equal(await page.getByRole('region', { name: 'Tipos de equipo' }).getByRole('button', { name: 'Agregar' }).isDisabled(), true);
-    ok('dirección: Equipos y activos y el catálogo de tipos de equipo en solo lectura');
+    ok('solo lectura: Equipos y activos y el catálogo de tipos de equipo en solo lectura');
     assert.equal(await page.getByRole('region', { name: 'Cambios sin guardar' }).count(), 0);
-    console.log('errores de página (dirección):', errores.filter((e) => !e.includes('401')).join('\n') || 'ninguno');
+    console.log('errores de página (solo lectura):', errores.filter((e) => !e.includes('401')).join('\n') || 'ninguno');
     await context.close();
   }
+  bajaLectura();
   // 2. Técnico: sin el módulo; la API de destajo le niega la configuración (remuneraciones ajenas).
   {
     const { page, context } = await abrir(browser, 'tecnico');
@@ -70,4 +72,4 @@ try {
     ok(`${usuario}: ${ruta} → 200 con puede_editar=true; ${sinPagos} → 403 (DEC-5); el módulo Configuración aparece en su navegación`);
     await context.close();
   }
-} finally { await browser.close(); }
+} finally { try { bajaLectura(); } catch {} await browser.close(); }
