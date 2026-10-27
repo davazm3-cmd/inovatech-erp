@@ -31,7 +31,8 @@ let browser, app, sesion, vite, CATEGORIAS;
 
 before(async () => {
   const [{usuarios, catalogo, ajustes}] = await q(`SELECT (SELECT count(*) FROM users WHERE system_kind IS NULL)::int AS usuarios,(SELECT count(*) FROM catalog_items)::int AS catalogo,
-    (SELECT count(*) FROM settings_versions)::int AS ajustes`);
+    (SELECT count(*) FROM settings_versions WHERE scope<>'accesos.politica')::int AS ajustes`);
+  // La instalación solo deja «accesos.politica» (invitaciones encendidas, 2026-10-23); ningún otro ajuste.
   if (usuarios !== 1 || catalogo !== 0 || ajustes !== 0) throw new Error('Esta suite exige un laboratorio recién instalado: arnés con --instalar.');
   const [{id: lab}] = await q('SELECT id FROM laboratory_context');
   const [{id: admin}] = await q('SELECT id FROM users WHERE system_kind IS NULL');
@@ -69,6 +70,8 @@ async function entrar() {
 const modulo = (page, nombre) => page.locator('nav[aria-label="Módulos principales"]').getByRole('button', {name: nombre, exact: true}).click();
 // Recuadro que debe llevar cada sección en una instalación nueva; null = la sección no está vacía (usuarios, avisos, bitácora…).
 function recuadroEsperado(s) {
+  // La instalación deja la política de acceso con las invitaciones encendidas (2026-10-23): ya trae valor, sin recuadro.
+  if (s.id === 'politica-acceso') return null;
   if (s.kind === 'ambito') return `aviso-datos-${s.id}`;
   if (s.kind === 'vista' && s.view === 'planificador') return 'aviso-datos-planificador';
   if ((s.kind === 'vista' || s.kind === 'catalogo') && s.datosLaboratorio) return `aviso-datos-${s.id}`;

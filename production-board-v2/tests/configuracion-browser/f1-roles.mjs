@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { chromium, abrir, irA, shot, sql, ORIGIN } from './pw.mjs';
+import { chromium, abrir, irA, shot, sql, altaLectura, bajaLectura, ORIGIN } from './pw.mjs';
 const sufijo = Date.now().toString(36).slice(-5);
 const browser = await chromium.launch({ headless: true });
 const ok = (m) => console.log(`✔ ${m}`);
@@ -10,8 +10,10 @@ const post = (page, path, body) => page.evaluate(async ({ path, body }) => {
   return { status: r.status, body: await r.json() };
 }, { path, body });
 try {
-  // ── Dirección: consulta todo, no modifica nada ──
-  const d = await abrir(browser, 'direccion');
+  // ── Solo lectura (Técnico + rol sintético): consulta todo, no modifica nada ──
+  // Dirección ya no es de solo lectura (respuesta 42, 2026-10-22): su comprobación breve de edición va al final de este bloque.
+  altaLectura();
+  const d = await abrir(browser, 'tecnico');
   await d.page.getByRole('button', { name: 'Configuración', exact: true }).click();
   await d.page.getByText('Solo lectura', { exact: true }).waitFor();
   await d.page.getByText(/Solo lectura: tu perfil puede consultar la configuración/).waitFor();
@@ -20,15 +22,15 @@ try {
   await nombre.waitFor();
   assert.equal(await nombre.isDisabled(), true);
   assert.equal(await d.page.getByRole('region', { name: 'Sedes' }).getByRole('button', { name: 'Agregar sede' }).isDisabled(), true);
-  ok('Dirección: campos y altas deshabilitados en la interfaz (solo lectura)');
+  ok('Solo lectura: campos y altas deshabilitados en la interfaz (solo lectura)');
   await irA(d.page, 'Usuarios, roles y permisos');
   await d.page.getByRole('region', { name: 'Usuarios del laboratorio' }).getByText('Ana García · Admin SINTÉTICA').first().waitFor();
   assert.equal(await d.page.getByRole('button', { name: 'Invitar usuario' }).isDisabled(), true);
   assert.equal(await d.page.getByRole('button', { name: 'Nuevo rol' }).isDisabled(), true);
-  ok('Dirección: ve usuarios y roles; invitar y crear rol deshabilitados');
+  ok('Solo lectura: ve usuarios y roles; invitar y crear rol deshabilitados');
   await irA(d.page, 'Precios y segmentos');
   await d.page.getByRole('region', { name: 'Listas de precios' }).getByText('$2,400.00').first().waitFor();
-  ok('Dirección (con economía): ve los importes en solo lectura');
+  ok('Solo lectura (con economía): ve los importes en solo lectura');
   let r = await post(d.page, '/configuracion/ajustes/laboratorio.general', { expected_revision: '1', payload: { nombre: 'X', razon_social: null, rfc: null }, reason: 'intento' });
   assert.deepEqual([r.status, r.body.code], [403, 'NO_AUTORIZADO']);
   r = await post(d.page, '/configuracion/invitaciones', { email: `x-${sufijo}@example.invalid`, display_name: 'X', role_ids: [] });
@@ -36,13 +38,25 @@ try {
   r = await post(d.page, '/configuracion/sedes', { code: `x${sufijo}`, display_name: 'X' });
   assert.deepEqual([r.status, r.body.code], [403, 'NO_AUTORIZADO']);
   assert.equal(sql(`SELECT count(*) FROM sites WHERE code='x${sufijo}'`), '0');
-  ok('Dirección: el servidor responde 403 NO_AUTORIZADO a comandos de ajustes, invitaciones y sedes (nada se escribe)');
+  ok('Solo lectura: el servidor responde 403 NO_AUTORIZADO a comandos de ajustes, invitaciones y sedes (nada se escribe)');
   const tiles = await d.page.getByRole('group', { name: 'Métricas de configuración' }).locator('button').allInnerTexts();
   assert.equal(tiles.length, 4);
   await d.page.getByText('Solo lectura: puedes consultar la configuración, pero no modificarla.').waitFor();
-  ok('Dirección: el resumen lateral muestra sus 4 métricas y «Tu acceso: solo lectura»');
+  ok('Solo lectura: el resumen lateral muestra sus 4 métricas y «Tu acceso: solo lectura»');
   await shot(d.page, 'r4-direccion');
   await d.context.close();
+  bajaLectura();
+  // Dirección = Administración: edita (campos habilitados, sin aviso de solo lectura) y el servidor no le niega el comando.
+  const adm = await abrir(browser, 'direccion');
+  await adm.page.getByRole('button', { name: 'Configuración', exact: true }).click();
+  await irA(adm.page, 'Laboratorio');
+  const nombreDir = adm.page.getByRole('region', { name: 'Datos generales' }).getByLabel('Nombre del laboratorio');
+  await nombreDir.waitFor();
+  assert.equal(await nombreDir.isDisabled(), false);
+  assert.equal(await adm.page.getByText(/Solo lectura: tu perfil puede consultar la configuración/).count(), 0);
+  assert.equal(await adm.page.getByRole('region', { name: 'Sedes' }).getByRole('button', { name: 'Agregar sede' }).isDisabled(), false);
+  ok('Dirección (respuesta 42, 2026-10-22): edita como Administración (campos y altas habilitados, sin aviso de solo lectura)');
+  await adm.context.close();
 
   // ── Técnico: sin Configuración, pero con Mi cuenta ──
   const t = await abrir(browser, 'tecnico');
@@ -91,4 +105,4 @@ try {
   await shot(t.page, 'r5-tecnico-mi-cuenta');
   console.log('errores de página:', [...t.errores, ...otra.errores].filter((e) => !e.includes('401')).join('\n') || 'ninguno');
   await otra.context.close();
-} finally { await browser.close(); }
+} finally { try { bajaLectura(); } catch {} await browser.close(); }
