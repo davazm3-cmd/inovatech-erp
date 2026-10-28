@@ -8,7 +8,7 @@ import {listarConectoresMayores} from './captura-conectores-mayores.js';
 import {z} from 'zod';
 import {ApiError,authFor} from '../security.js';
 import {uuid,parse} from '../contracts.js';
-import {readRoute,commandRoute,receiptFrom,labToday,audit,guarded,readOnly,currentSettings,labScope} from '../comun.js';
+import {readRoute,commandRoute,receiptFrom,labToday,audit,guarded,readOnly,currentSettings,labScope,asegurarRecepcionPorRol} from '../comun.js';
 import {customerContext,autorizarActorCaptura,autorizarContextoClienteCaptura} from '../customer-access.js';
 import {dentroAlcancePersonal} from '../dominio/captura-actores.js';
 import {cuerpoBorradorCaptura,cuerpoEditarBorradorCaptura,cuerpoAccionBorradorCaptura,archivosDeclaradosCaptura} from '../dominio/captura-ordenes-contrato.js';
@@ -35,6 +35,12 @@ export async function registrar({app,pool,config}){
    const permission=req.method==='POST'?'orders.create':'orders.read';
    if(!ctx?.permissions.includes(permission))throw new ApiError(403,'NO_AUTORIZADO');
   });
+ });
+ // Captura por rol (215): como /order-contexts, la recepción nace (o se reactiva) antes de la lectura de contextos. Si no,
+ // la primera visita a Captura (que pide ambas listas a la vez) podía leer antes de que naciera y no ofrecerla.
+ app.addHook('preValidation',async req=>{
+  if(req.routeOptions.url!=='/api/v1/captura/contextos')return;
+  await asegurarRecepcionPorRol(pool,await authFor(pool,config,req.cookies.innovatech_session));
  });
  const read=readRoute(app,pool,config),command=commandRoute(app,pool,config);
  read('/api/v1/captura/contextos',null,async(c,req,auth)=>{

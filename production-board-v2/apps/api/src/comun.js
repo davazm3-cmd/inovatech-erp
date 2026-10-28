@@ -28,6 +28,14 @@ export function labScope(auth,permission) {return auth.grants.some(g=>g.permissi
 // Permisos con alcance laboratorio del actor (para la sesión y las proyecciones).
 export function labPermissions(auth) {return [...new Set(auth.grants.filter(g=>g.scope==='laboratorio').map(g=>g.permission))].sort();}
 export function requireAny(auth,...permissions) {if(!permissions.some(p=>labScope(auth,p))) throw new ApiError(403,'NO_AUTORIZADO');}
+// Captura por rol (215): con ordenes.crear, el contexto de recepción nace (o se reactiva) al listar contextos; la función
+// vuelve a comprobar la autoridad en la base. Captura pide /order-contexts y /captura/contextos a la vez: si ambas lo crean
+// al mismo tiempo, la segunda choca con el índice único y la primera ya lo dejó confirmado.
+export async function asegurarRecepcionPorRol(pool,auth) {
+ if(!labScope(auth,'ordenes.crear')) return;
+ try {await pool.query('SELECT public.capture_ensure_role_reception($1)',[auth.user_id]);}
+ catch(e) {if(e.code!=='23505'||e.constraint!=='order_contexts_one_global_reception_per_user') throw e;}
+}
 
 // Ruta de lectura: abre la transacción de solo lectura, autentica y exige alguno de los permisos antes de
 // llamar al manejador handler(c,req,auth,reply). Los parámetros se validan dentro del manejador.
