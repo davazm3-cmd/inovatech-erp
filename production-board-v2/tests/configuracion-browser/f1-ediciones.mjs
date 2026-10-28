@@ -53,23 +53,25 @@ try {
   assert.equal(sql("SELECT description FROM tech_catalog_items WHERE catalog_key='colores' AND code='blanco'"), `Tonos de blanqueamiento (${sufijo})`);
   ok('elemento de catálogo editado (BD)');
 
-  // Segmento: cambiar descuento; lista: marcar otra como predeterminada y devolverla; precio manual.
+  // Segmento: cambiar la descripción y restaurarla (sin «Descuento (%)», David 2026-10-19: el descuento va en el precio de su
+  // lista); lista: marcar otra como predeterminada y devolverla; precio manual.
   await irA(page, 'Precios y segmentos');
   const segs = page.getByRole('region', { name: 'Segmentos de cliente' });
+  const descOriginal = sql("SELECT coalesce(description,'') FROM customer_segments WHERE code='estandar'");
   await segs.getByRole('button', { name: 'Acciones de Estándar' }).click();
   await page.getByRole('menuitem', { name: 'Editar…' }).click();
-  await page.getByRole('dialog').getByLabel('Descuento (%)').fill('2.5');
+  await page.getByRole('dialog').getByLabel('Descripción (opcional)').fill(`Segmento editado ${sufijo}`);
   await page.getByRole('dialog').getByRole('button', { name: 'Guardar segmento' }).click();
   await page.locator('[data-sonner-toast]').getByText('Segmento actualizado').first().waitFor();
-  assert.equal(sql("SELECT discount_pct FROM customer_segments WHERE code='estandar'"), '2.5000');
+  assert.equal(sql("SELECT description FROM customer_segments WHERE code='estandar'"), `Segmento editado ${sufijo}`);
   await segs.getByRole('button', { name: 'Acciones de Estándar' }).click();
   await page.getByRole('menuitem', { name: 'Editar…' }).click();
-  await page.getByRole('dialog').getByLabel('Descuento (%)').fill('0');
+  await page.getByRole('dialog').getByLabel('Descripción (opcional)').fill(descOriginal);
   await page.getByRole('dialog').getByRole('button', { name: 'Guardar segmento' }).click();
   await page.getByText('Segmento actualizado').first().waitFor();
   await page.waitForFunction(() => !document.querySelector('[role="dialog"]'));
-  assert.equal(sql("SELECT discount_pct FROM customer_segments WHERE code='estandar'"), '0.0000');
-  ok('segmento: descuento editado y restaurado (BD)');
+  assert.equal(sql("SELECT coalesce(description,'') FROM customer_segments WHERE code='estandar'"), descOriginal);
+  ok('segmento: descripción editada y restaurada (BD)');
   const listas = page.getByRole('region', { name: 'Listas de precios' });
   await listas.getByRole('button', { name: 'Editar lista Lista Premium · EJEMPLO' }).click();
   await page.getByRole('dialog').getByRole('switch', { name: 'Lista predeterminada' }).click();

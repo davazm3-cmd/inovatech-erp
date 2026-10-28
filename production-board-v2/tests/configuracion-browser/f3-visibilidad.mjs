@@ -1,8 +1,9 @@
 // Fase 3 · visibilidad del módulo por permisos (sin ampliar permisos): coordinador, finanzas, almacén, dirección y técnico.
+// Respuesta 42 (2026-10-22): Dirección = Administración (edita, 18 categorías); la solo lectura usa Técnico + rol sintético.
 // DEC-5 (David, 2026-10-05): las tarifas y la nómina las ve «Pagos y costos» (de fábrica, Recepción). Coordinación ya no las
 // ve; Finanzas las ve solo cuando el administrador le da el rol (paso 2).
 import assert from 'node:assert/strict';
-import { chromium, abrir, irA, shot, sql } from './pw.mjs';
+import { chromium, abrir, irA, shot, sql, altaLectura, bajaLectura } from './pw.mjs';
 const sufijo = Date.now().toString(36).slice(-5);
 const browser = await chromium.launch({ headless: true });
 const ok = (m) => console.log(`✔ ${m}`);
@@ -115,16 +116,29 @@ try {
     ok('almacén: administra almacenes y edita las políticas de Inventarios, salvo la de conteos y la de compras (solo lectura)');
     await context.close();
   }
-  // 4. Dirección (configuracion.leer): todas las categorías, solo lectura.
+  // 4. Dirección = Administración (respuesta 42, 2026-10-22): todas las categorías (18) y edita.
   {
     const { page, context, nav } = await entrar('direccion');
-    assert.equal(nav.length, 17);
+    assert.equal(nav.length, 18);
+    assert.equal(await page.getByText('Solo lectura', { exact: true }).count(), 0, 'Dirección ya no está en solo lectura');
+    await irA(page, 'Laboratorio');
+    assert.equal(await page.getByRole('region', { name: 'Datos generales' }).getByLabel('Nombre del laboratorio').isDisabled(), false);
+    ok('dirección: 18 categorías y edita (sin «Solo lectura»), como Administración');
+    await context.close();
+  }
+  // 4b. Solo lectura (configuracion.leer): todas las categorías, sin editar. Usuario sintético: Técnico + rol de lectura.
+  altaLectura();
+  {
+    const { page, context, nav } = await entrar('tecnico');
+    // 18 categorías, no 17: la lista creció con «Captura de órdenes» y la lectura (configuracion.leer) las abre todas.
+    assert.equal(nav.length, 18);
     await page.getByText('Solo lectura', { exact: true }).first().waitFor();
     const tiles = await page.getByRole('group', { name: 'Métricas de configuración' }).locator('button').allInnerTexts();
     assert.ok(!tiles.some((t) => t.includes('Secciones que puedes editar')));
-    ok('dirección: 17 categorías en solo lectura (sin la cifra de secciones editables)');
+    ok('solo lectura (rol sintético): 18 categorías en solo lectura (sin la cifra de secciones editables)');
     await context.close();
   }
+  bajaLectura();
   // 5. Técnico (sin permisos de configuración): el módulo no aparece.
   {
     const { page, context } = await abrir(browser, 'tecnico');
@@ -132,4 +146,4 @@ try {
     ok('técnico: sin el módulo Configuración (Mi cuenta sigue en el menú de cuenta)');
     await context.close();
   }
-} finally { await browser.close(); }
+} finally { try { bajaLectura(); } catch {} await browser.close(); }

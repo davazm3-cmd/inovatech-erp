@@ -53,3 +53,14 @@ export async function irA(page, categoria) {
   await page.getByRole('complementary').filter({ has: page.getByPlaceholder('Buscar configuración…') }).getByRole('button', { name: categoria, exact: true }).click();
 }
 export const shot = (page, nombre) => page.screenshot({ path: `${DIR}/${nombre}.png`, fullPage: false });
+
+// Cuenta de solo lectura sintética (respuesta 42, 2026-10-22): Dirección ya trae los permisos de Administración, así que la
+// «solo lectura» se prueba con Técnico más un rol `· SINTÉTICO` con las lecturas que Dirección tenía antes (LECTURAS +
+// ordenes.economia, git 99a4b84^); se retira al terminar (mismo patrón que tests/erp-finanzas.e2e.mjs).
+const TECNICO_ID = 'a0000000-0000-4000-8000-000000000003';
+const ROL_LECTURA = 'af258f3d-7987-495a-a5a9-2e922c0bee55';
+const PERMISOS_LECTURA = ['ordenes.leer', 'produccion.leer', 'calidad.leer', 'inventario.leer', 'equipos.leer', 'logistica.leer', 'finanzas.leer', 'dentistas.leer', 'inteligencia.leer', 'configuracion.leer', 'auditoria.leer', 'ordenes.economia'];
+export const altaLectura = () => sql(`INSERT INTO roles(laboratory_id,id,label) SELECT laboratory_id,'${ROL_LECTURA}','Solo lectura configuración · SINTÉTICO' FROM users WHERE id='${TECNICO_ID}';
+  INSERT INTO role_permissions(id,laboratory_id,role_id,permission,scope,dentist_id) SELECT gen_random_uuid(),laboratory_id,'${ROL_LECTURA}',p,'laboratorio',NULL FROM users, unnest(ARRAY[${PERMISOS_LECTURA.map((p) => `'${p}'`).join(',')}]) p WHERE id='${TECNICO_ID}';
+  INSERT INTO user_roles(laboratory_id,user_id,role_id) SELECT laboratory_id,id,'${ROL_LECTURA}' FROM users WHERE id='${TECNICO_ID}'`);
+export const bajaLectura = () => sql(`DELETE FROM user_roles WHERE user_id='${TECNICO_ID}' AND role_id='${ROL_LECTURA}'; DELETE FROM role_permissions WHERE role_id='${ROL_LECTURA}'; DELETE FROM roles WHERE id='${ROL_LECTURA}'`);

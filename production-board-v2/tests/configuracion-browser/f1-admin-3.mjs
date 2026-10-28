@@ -41,12 +41,12 @@ try {
   const ds = page.getByRole('dialog');
   await ds.getByLabel('Clave').fill(`rec-${sufijo}`);
   await ds.getByLabel('Nombre').fill(`Segmento recorrido ${sufijo}`);
-  await ds.getByLabel('Descuento (%)').fill('7.5');
+  // Sin «Descuento (%)» (David, 2026-10-19): el descuento del segmento va en el precio de su lista.
   await ds.getByLabel('Lista de precios').selectOption({ label: `Lista recorrido ${sufijo}` });
   await ds.getByRole('button', { name: 'Crear segmento' }).click();
   await page.locator('[data-sonner-toast]').getByText('Segmento creado').first().waitFor();
-  assert.equal(sql(`SELECT s.discount_pct||' | '||pl.code FROM customer_segments s JOIN price_lists pl ON pl.id=s.price_list_id WHERE s.code='rec-${sufijo}'`), `7.5000 | REC-${sufijo}`);
-  ok('segmento creado con descuento 7.5 % y lista propia (BD)');
+  assert.equal(sql(`SELECT pl.code FROM customer_segments s JOIN price_lists pl ON pl.id=s.price_list_id WHERE s.code='rec-${sufijo}'`), `REC-${sufijo}`);
+  ok('segmento creado con lista propia (BD)');
   // Precio en la nueva lista (columna de la matriz), con motivo obligatorio.
   const variante = 'Corona de zirconio · EJEMPLO';
   const celda = listas.getByLabel(`Precio de ${variante} en Lista recorrido ${sufijo}`);
