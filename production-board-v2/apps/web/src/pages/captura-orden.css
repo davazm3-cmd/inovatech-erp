@@ -181,7 +181,8 @@
 .captura-orden-page .captura-seccion-trabajos .captura-cuerpo{container-type:inline-size}
 @media (min-width:1100px){.captura-orden-page .captura-seccion-trabajos .captura-cuerpo{grid-template-columns:minmax(0,1fr) minmax(440px,540px)}}
 /* 5 Archivos: clase y archivos a la izquierda, enlace de escaneo a la derecha. */
-.captura-orden-page .captura-bajo-formulario{margin-top:1rem;border:0;padding:0}
+.captura-orden-page .captura-bajo-formulario{margin-top:1rem}
+.captura-orden-page fieldset.captura-bajo-formulario{border:0;padding:0}
 .captura-orden-page .captura-seccion-archivos>section{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.75rem 1.5rem;align-items:start}
 .captura-orden-page .captura-seccion-archivos>section>:not(label,form){grid-column:1/-1}
 .captura-orden-page .captura-seccion-archivos>section>form{grid-column:2;grid-row:span 2}
@@ -222,3 +223,18 @@
 .captura-orden-page .captura-linea-datos-titulo{margin:1.1rem 0 .5rem;padding-top:.9rem;border-top:1px solid var(--cap-borde);font-size:.95rem;font-weight:700}
 .captura-orden-page .captura-barra>section[data-help-id="captura.cotizacion"]{border:1px solid var(--cap-borde);border-radius:.65rem;padding:.75rem;background:#fafcff}
 .captura-orden-page .captura-barra>section[data-help-id="captura.cotizacion"] h2::before{display:none}
+/* Maqueta, secciones 5 y 6 (David, 2026-10-28): rótulos en mayúsculas, zona punteada para elegir archivos, enlace a la derecha y notas sin caja doble. */
+.captura-orden-page .captura-seccion-archivos label{display:grid;gap:.35rem;font-size:.72rem;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:var(--cap-suave)}
+.captura-orden-page .captura-seccion-archivos label>*{font-size:.9rem;font-weight:400;letter-spacing:0;text-transform:none;color:var(--cap-texto)}
+.captura-orden-page .captura-seccion-archivos label>small{font-size:.78rem;color:var(--cap-suave)}
+.captura-orden-page .captura-seccion-archivos label:has(>input[type=file]){position:relative;place-items:center;min-height:5.5rem;padding:1rem;border:1.5px dashed #9cc0ee;border-radius:.75rem;background:#f2f7fe;color:var(--cap-primario-osc);font-size:.92rem;letter-spacing:0;text-transform:none;font-weight:700;cursor:pointer}
+.captura-orden-page .captura-seccion-archivos label:has(>input[type=file])::before{content:'';width:1.3rem;height:1.3rem;background:currentColor;-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M12 16V4M6 10l6-6 6 6M4 20h16'/%3E%3C/svg%3E") center/contain no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M12 16V4M6 10l6-6 6 6M4 20h16'/%3E%3C/svg%3E") center/contain no-repeat}
+.captura-orden-page .captura-seccion-archivos label:has(>input[type=file]:disabled){opacity:.6;cursor:not-allowed}
+.captura-orden-page .captura-seccion-archivos label:has(>input[type=file]:focus-visible){outline:2px solid var(--cap-primario);outline-offset:2px}
+.captura-orden-page .captura-seccion-archivos label>input[type=file]{position:absolute;inset:0;opacity:0;cursor:inherit;width:100%;height:100%;border:0;padding:0;min-height:0}
+.captura-orden-page .captura-seccion-archivos form fieldset{border:0;padding:0;margin:0;display:grid;gap:.6rem;justify-items:start}
+.captura-orden-page .captura-seccion-archivos form label{justify-self:stretch}
+.captura-orden-page .captura-seccion-archivos>section>p{margin:0;color:var(--cap-suave);font-size:.88rem}
+.captura-orden-page .captura-seccion-archivos>section>h2{margin-bottom:-.5rem}
+.captura-orden-page .captura-seccion-notas>div[data-help-id="captura.notas-internas"]{border:0;padding:0;background:none}
+.captura-orden-page .captura-seccion-notas textarea{border:1px solid var(--cap-campo);border-radius:.6rem;min-height:4.5rem}
