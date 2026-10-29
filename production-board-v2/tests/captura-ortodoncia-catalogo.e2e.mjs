@@ -36,7 +36,7 @@ test('CA-087: buscar Hyrax en Ortodoncia y abrir catálogos desde el estado sin 
   await contexto.waitFor();
   await page.waitForFunction(()=>[...document.querySelectorAll('select')].some(s=>s.closest('label')?.textContent.startsWith('Contexto de captura')&&s.options.length>1));
   await contexto.selectOption(adminContext);
-  const tipo=page.getByRole('combobox',{name:/^Tipo/});await tipo.selectOption('ortodoncia');
+  const tipo=page.getByRole('radiogroup',{name:'Tipo',exact:true}).getByRole('radio',{name:'Ortodoncia',exact:true});await tipo.check();
   const concepto=page.getByRole('combobox',{name:/Concepto principal/});
   await page.waitForFunction(id=>[...document.querySelectorAll('select')].some(s=>s.closest('label')?.textContent.startsWith('Concepto principal')&&[...s.options].some(o=>o.value===id)),hyrax);
   await page.getByRole('searchbox',{name:'Buscar concepto'}).fill('hyrax');
@@ -58,7 +58,7 @@ test('CA-087: buscar Hyrax en Ortodoncia y abrir catálogos desde el estado sin 
   await page.reload();await contexto.waitFor();
   await page.waitForFunction(()=>[...document.querySelectorAll('select')].some(s=>s.closest('label')?.textContent.startsWith('Contexto de captura')&&s.options.length>1));
   await contexto.selectOption(adminContext);
-  await tipo.selectOption('ortodoncia');
+  await tipo.check();
   await page.getByText('Aún no hay aparatos de ortodoncia en el catálogo.').waitFor();
   const link=page.getByRole('link',{name:'Abrir configuración de catálogos'});
   assert.equal(await link.getAttribute('href'),'/?modulo=configuracion&pestana=catalogos');

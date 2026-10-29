@@ -35,7 +35,7 @@ test('CA-049–054/224: selección y resultados deducidos de puente y removible 
    await page.waitForURL(u=>u.port===String(env.ERP_OIDC_PORT));await page.fill('#username','recepcion');await page.fill('#password','Sintetico-local-123!');await page.click('#kc-login');await page.waitForURL(u=>u.toString().startsWith(base));
    const context=page.getByRole('combobox',{name:/Contexto de captura/});await context.waitFor();await context.selectOption(capture.id);
    await page.getByRole('combobox',{name:/Cliente responsable/}).selectOption(capture.customer_id);
-   await page.getByRole('combobox',{name:'Tipo',exact:true}).selectOption('fija');
+   await page.getByRole('radiogroup',{name:'Tipo',exact:true}).getByRole('radio',{name:'Fija',exact:true}).check();
    await page.getByRole('combobox',{name:/Concepto principal/}).selectOption(corona);
    const odont=page.getByRole('region',{name:'Odontograma de captura'});
    await odont.getByRole('group',{name:'Dentición'}).getByRole('button',{name:'Adulta',exact:true}).click();
@@ -93,13 +93,13 @@ test('CA-049–054/224: selección y resultados deducidos de puente y removible 
    const drawing=odont.getByRole('img',{name:/Puente con dientes/});await drawing.waitFor();assert.equal(await drawing.locator('line').count(),2);assert.match(await drawing.getAttribute('aria-label'),/conectores/);
    assert.match(await odont.locator('[data-capture-id="captura.odontograma-captura.mensaje-16"]').textContent(),/Orden de boca: 16–15–14/);
    assert.equal(await odont.getByRole('textbox',{name:/Orden de boca/}).count(),0,'el orden deducido no se teclea');
-   const type=page.getByRole('combobox',{name:'Tipo',exact:true});
+   const type=page.getByRole('radiogroup',{name:'Tipo',exact:true}),tipo=v=>type.getByRole('radio',{name:{fija:'Fija',removible:'Removible'}[v],exact:true}),tipoActual=async()=>(await type.getByRole('radio',{checked:true}).getAttribute('value'));
    page.once('dialog',async dialog=>{assert.match(dialog.message(),/el concepto principal/);assert.match(dialog.message(),/3 diente\(s\), 2 papel\(es\) de diente/);assert.match(dialog.message(),/podrá deshacerlo antes de guardar/);await dialog.dismiss();});
-   await type.selectOption('removible');assert.equal(await type.inputValue(),'fija');assert.match(await tooth(14).getAttribute('aria-label'),/en línea activa/);
+   await tipo('removible').click();assert.equal(await tipoActual(),'fija');assert.match(await tooth(14).getAttribute('aria-label'),/en línea activa/);
    page.once('dialog',async dialog=>{assert.match(dialog.message(),/podrá deshacerlo antes de guardar/);await dialog.accept();});
-   await type.selectOption('removible');assert.equal(await type.inputValue(),'removible');assert.doesNotMatch(await tooth(14).getAttribute('aria-label'),/en línea activa/);
-   await page.getByRole('button',{name:'Volver a Fija'}).click();assert.equal(await type.inputValue(),'fija');assert.match(await tooth(14).getAttribute('aria-label'),/en línea activa/);
-   page.once('dialog',dialog=>dialog.accept());await type.selectOption('removible');await page.getByRole('combobox',{name:/Concepto principal/}).selectOption(removible);
+   await tipo('removible').click();assert.equal(await tipoActual(),'removible');assert.doesNotMatch(await tooth(14).getAttribute('aria-label'),/en línea activa/);
+   await page.getByRole('button',{name:'Volver a Fija'}).click();assert.equal(await tipoActual(),'fija');assert.match(await tooth(14).getAttribute('aria-label'),/en línea activa/);
+   page.once('dialog',dialog=>dialog.accept());await tipo('removible').click();await page.getByRole('combobox',{name:/Concepto principal/}).selectOption(removible);
    await odont.getByRole('group',{name:'Estado de la boca'}).getByRole('button',{name:'Ausente',exact:true}).click();await tooth(16).click();await tooth(17).click();
    await odont.getByRole('group',{name:'Acción en el trabajo'}).getByRole('button',{name:'Seleccionar varios',exact:true}).click();await odont.getByRole('combobox',{name:'Papel al seleccionar'}).selectOption('diente_repuesto');await tooth(16).click();await tooth(17).click();await odont.getByRole('button',{name:'Aplicar a la selección'}).click();
    const deduced=odont.locator('[data-capture-id="captura.odontograma-captura.mensaje-18"]');assert.match(await deduced.textContent(),/Deducido de dientes repuestos, ganchos y diseño bilateral: superior · unilateral · 2 piezas repuestas/);

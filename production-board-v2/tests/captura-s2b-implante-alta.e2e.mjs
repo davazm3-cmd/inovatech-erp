@@ -31,7 +31,7 @@ test('R9 navegador: agregar sistema y conexión de implante desde la captura',{t
    await page.waitForURL(u=>u.port===String(env.ERP_OIDC_PORT));await page.fill('#username','recepcion');await page.fill('#password','Sintetico-local-123!');await page.click('#kc-login');await page.waitForURL(u=>u.toString().startsWith(base));
    const context=page.getByRole('combobox',{name:/Contexto de captura/});await context.waitFor();await context.selectOption(capture.id);
    await page.getByRole('combobox',{name:/Cliente responsable/}).selectOption(capture.customer_id);
-   await page.getByRole('combobox',{name:'Tipo',exact:true}).selectOption('fija');
+   await page.getByRole('radiogroup',{name:'Tipo',exact:true}).getByRole('radio',{name:'Fija',exact:true}).check();
    await page.getByRole('combobox',{name:/Concepto principal/}).selectOption(item);
    const odont=page.getByRole('region',{name:'Odontograma de captura'});
    await odont.getByRole('button',{name:'Adulta',exact:true}).click();
