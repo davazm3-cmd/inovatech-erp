@@ -104,6 +104,16 @@ Railway comprueba `/api/v1/salud` antes de activar una nueva API, `/` en el port
 
 Comprobaciones remotas: Keycloak inició, creó su esquema y el realm; la API inició tras `npm run instalar`; `https://app.devlop.sbs/api/v1/salud` respondió con `base=ok` y `proveedor_identidad=disponible`; `/auth/login` devolvió 302 hacia el emisor correcto con PKCE. La cuenta `piloto-admin` exigió cambio de contraseña y configuración de OTP en el primer acceso. El 12 de octubre, una captura del navegador mostró al administrador de pruebas dentro del ERP en `/alta-local` tras el flujo de acceso. Eso acredita la navegación autenticada, pero aún no verifica directamente el contenido `amr=otp` del token ni los permisos de una sesión iniciada solo con contraseña.
 
+## Sincronizar después de cada fusión
+
+`npm run erp:sincronizar` (David, 2026-10-29) deja las ramas locales al día, el portal local en `dev` y Railway en
+`main`, y compara la huella del código (árbol de Git de `production-board-v2`) que informan la página
+(`<meta name="erp-huella">`) y la API (`GET /api/v1/version`, con la última migración). Termina con código 1 si algún
+lugar no coincide. No fusiona ni abre PR: si `main` va atrás de `dev`, Railway se queda en `main`. Tampoco migra la base
+de Railway: si `main` trae migraciones nuevas, no despliega la API y lo informa. `--revisar` solo compara;
+`--sin-railway` no despliega. La configuración de la máquina va en `dev/erp/generado/sincronizar.json` (plantilla:
+`dev/erp/sincronizar.ejemplo.json`).
+
 ## Para completar el entorno
 
 1. El responsable de `piloto-admin` completó el primer acceso y confirmó que enroló OTP con un QR nuevo. Verificar en un inicio nuevo que el token contiene `amr=otp`; una contraseña sola debe quedar sin permisos administrativos. La contraseña temporal se guardó solo en un archivo privado local, fuera de Git.
