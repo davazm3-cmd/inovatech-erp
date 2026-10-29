@@ -97,7 +97,7 @@ export function validarCapturaOdontograma(captura,catalogo,{tope_por_linea=null,
    if(meta.category==='servicios'&&meta.charge_unit==='pieza'&&!l.teeth.length)error('TRABAJO_SIN_DIENTES',`Marque los dientes de «${meta.display_name??'el servicio'}»: se cobra por pieza.`,extra);
    if(l.coverage!=null&&!meta.coverages?.includes(l.coverage))error('COBERTURA_INVALIDA','La cobertura no corresponde al concepto.',extra);
    if(['aparato','cantidad'].includes(meta.charge_unit)){
-    if(typeof l.quantity!=='string'||!(/^[1-9][0-9]*$/).test(l.quantity))error('CANTIDAD_INVALIDA','La cantidad debe ser un número entero mayor que cero.',extra);
+    if(typeof l.quantity!=='string'||!(/^[1-9][0-9]*$/).test(l.quantity))error('CANTIDAD_INVALIDA',`Cantidad de «${meta.display_name??'la línea'}»: escriba un número entero mayor que cero (1, 2, 3…).`,extra);
     else if(tope_por_linea!=null&&!cantidades_sin_cambio.has(claveCantidadLineaCaptura(w,l))&&BigInt(l.quantity)>BigInt(tope_por_linea))error('CANTIDAD_INVALIDA',`La cantidad máxima es ${tope_por_linea}.`,extra);
    }
    else if(l.quantity!=null){
