@@ -43,7 +43,7 @@ test('CA-161 navegador: archivo listado inexistente marca campo y revierte; rein
    if(number===2)await page.getByRole('button',{name:'Agregar trabajo',exact:true}).click();
    await work(number).getByRole('radiogroup',{name:'Tipo',exact:true}).getByRole('radio',{name:'Servicios',exact:true}).check();
    await work(number).getByRole('combobox',{name:'Concepto principal'}).selectOption(item);
-   await odont.getByRole('group',{name:'Trabajo activo'}).getByRole('button',{name:new RegExp(`^${`Trabajo ${number}`}( ·|$)`)}).click();
+   await odont.getByRole('combobox',{name:'Trabajo activo'}).selectOption({index:number-1});
    await odont.getByLabel('Cantidad de esta línea',{exact:false}).fill('1');
   }
   const panel=page.getByRole('region',{name:'Archivos y escaneos de la nueva orden'});

@@ -86,10 +86,11 @@ test('CA-227/228 navegador: ayuda contextual y asistente sin datos privados',{ti
   await page.getByRole('button',{name:'Agregar trabajo'}).click();
   await page.getByRole('heading',{name:'Trabajo 2',exact:true}).waitFor();
   // David (2026-10-18): el trabajo recién agregado queda activo en el odontograma.
-  await page.getByRole('heading',{name:'Trabajo 2',exact:true}).locator('..').getByText('Se marca en el odontograma').waitFor();
-  assert.equal(await page.getByRole('group',{name:'Trabajo activo'}).getByRole('button',{pressed:true}).count(),1);assert.match(await page.getByRole('group',{name:'Trabajo activo'}).getByRole('button',{pressed:true}).textContent(),/^Trabajo 2( ·|$)/);
+  assert.match(await page.getByRole('heading',{name:'Trabajo 2',exact:true}).locator('..').getAttribute('class'),/\bactivo\b/);
+  assert.match(await page.getByRole('combobox',{name:'Trabajo activo'}).locator('option:checked').textContent(),/^Trabajo 2( ·|$)/);
+  assert.equal(await page.locator('.captura-trabajo-tarjeta.activo').count(),1,'un solo trabajo activo');
   assert.deepEqual(await duplicateIds(page),[],'dos trabajos tienen claves de instancia distintas');
-  await page.getByRole('button',{name:'Guardar borrador privado',exact:true}).click();
+  await page.locator('.captura-barra').getByRole('button',{name:'Guardar borrador privado',exact:true}).click();
   const validation=page.locator('[data-capture-id="captura.captura-orden-page.error-02"][role="alert"]');
   await validation.waitFor();
   assert.ok(await validation.locator('[data-capture-id="captura.captura-orden-page.error-detalle"]').count());
@@ -109,13 +110,13 @@ test('CA-227/228 navegador: ayuda contextual y asistente sin datos privados',{ti
   const works=page.locator('.captura-trabajos article');
   const odont=page.getByRole('region',{name:'Odontograma de captura'});
   for(const [index,work] of (await works.all()).entries()){
+   await odont.getByRole('combobox',{name:'Trabajo activo'}).selectOption({index});// solo el trabajo activo va abierto (maqueta)
    await work.getByRole('radiogroup',{name:'Tipo',exact:true}).getByRole('radio',{name:'Servicios',exact:true}).check();
    await work.getByRole('combobox',{name:'Concepto principal'}).selectOption(item);
-   await odont.getByRole('group',{name:'Trabajo activo'}).getByRole('button',{name:new RegExp(`^${`Trabajo ${index+1}`}( ·|$)`)}).click();
    await odont.getByLabel('Cantidad de esta línea',{exact:false}).fill('1');
   }
   const saveResponse=page.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname==='/api/v1/captura/ordenes');
-  await page.getByRole('button',{name:'Guardar borrador privado',exact:true}).click();
+  await page.locator('.captura-barra').getByRole('button',{name:'Guardar borrador privado',exact:true}).click();
   const saved=await saveResponse;assert.equal(saved.status(),201,await saved.text());
   await page.getByRole('heading',{name:'Borrador guardado'}).waitFor();
   assert.equal(await page.getByRole('textbox',{name:/Nombre o referencia del paciente/}).inputValue(),privatePatient);

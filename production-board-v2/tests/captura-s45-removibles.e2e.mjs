@@ -61,7 +61,7 @@ test('CA-071/R-71: dientes de las dos arcadas en una sola prótesis; la pantalla
   await dentista.selectOption({index:1});
   await page.getByRole('combobox',{name:'Arcada de la línea'}).selectOption('superior');
   const antes=(await db.query('SELECT count(*)::int n FROM orders WHERE laboratory_id=$1',[LAB_ID])).rows[0].n;
-  await page.getByRole('button',{name:'Guardar borrador privado'}).click();
+  await page.locator('.captura-barra').getByRole('button',{name:'Guardar borrador privado'}).click();
   const alerta=page.locator('[data-capture-id="captura.captura-orden-page.error-01"]');await alerta.waitFor();
   const texto=await alerta.textContent();
   assert.ok(texto.includes('Marcó dientes de las dos arcadas en una sola prótesis. ¿Son dos prótesis? Use «Ambas» para separarlas.'),texto);
@@ -112,20 +112,21 @@ test('CA-071/R-71: «Ambas» en removible crea dos trabajos (superior e inferior
   assert.equal(await obras.count(),2);
   await obras.first().getByText('Ambas arcadas son dos prótesis, una superior y una inferior.').waitFor();
   const concepto=i=>obras.nth(i).getByRole('combobox',{name:/Concepto principal/});
-  assert.equal(await concepto(0).inputValue(),removible);
-  assert.equal(await concepto(1).inputValue(),'','la segunda prótesis no hereda tipo ni variante');
+  const activo=page.getByRole('combobox',{name:'Trabajo activo'});// solo el trabajo activo va abierto (maqueta)
+  await activo.selectOption({index:0});assert.equal(await concepto(0).inputValue(),removible);
+  await activo.selectOption({index:1});assert.equal(await concepto(1).inputValue(),'','la segunda prótesis no hereda tipo ni variante');
   assert.equal(await obras.nth(1).getByRole('radiogroup',{name:'Tipo',exact:true}).getByRole('radio',{checked:true}).getAttribute('value'),'removible');
-  await page.getByRole('group',{name:'Trabajo activo'}).getByRole('button').first().click();
+  await page.getByRole('combobox',{name:'Trabajo activo'}).selectOption({index:0});
   assert.equal(await page.getByRole('combobox',{name:'Arcada de la línea'}).inputValue(),'superior');
   await page.getByLabel('Nombre o referencia del paciente').fill('Paciente SINTÉTICO S45');
   await page.getByRole('combobox',{name:/Dentista solicitante/}).selectOption({index:1});
   await page.getByRole('region',{name:'Odontograma de captura'}).getByRole('group',{name:'Dentición'}).getByRole('button',{name:'Adulta',exact:true}).click();
   const antes=(await db.query('SELECT count(*)::int n FROM orders WHERE laboratory_id=$1',[LAB_ID])).rows[0].n;
-  await page.getByRole('button',{name:'Guardar borrador privado'}).click();
+  await page.locator('.captura-barra').getByRole('button',{name:'Guardar borrador privado'}).click();
   const alerta=page.locator('[data-capture-id="captura.captura-orden-page.error-01"],[data-capture-id="captura.captura-orden-page.error-detalle"]');await alerta.first().waitFor();
   assert.match((await alerta.allTextContents()).join(' | '),/Seleccione el concepto principal del trabajo 2\./);
   assert.equal((await db.query('SELECT count(*)::int n FROM orders WHERE laboratory_id=$1',[LAB_ID])).rows[0].n,antes,'no se crea orden ni se copia la superior a la inferior');
-  assert.equal(await concepto(1).inputValue(),'');
+  await activo.selectOption({index:1});assert.equal(await concepto(1).inputValue(),'');
   assert.deepEqual(errors,[]);
  }finally{await browser.close();await db.end();}
 });

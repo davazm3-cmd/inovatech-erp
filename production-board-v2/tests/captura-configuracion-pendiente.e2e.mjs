@@ -32,7 +32,7 @@ test('CA-005 navegador: recepción ve lo que falta configurar, también la lista
   for(const scope of faltan)assert.ok(texto.includes(queAmbitoCaptura(scope)),`${scope}: ${texto}`);
   assert.deepEqual(configuracion,[],'el aviso no depende de leer la configuración');
   await page.getByLabel('Cliente responsable').selectOption({index:1});
-  const tipo=page.locator('label[data-help-id="captura.trabajo.tipo"] select').first();await tipo.selectOption({label:fija});
+  await page.locator('.captura-trabajos > article').first().getByRole('radiogroup',{name:'Tipo',exact:true}).getByRole('radio',{name:fija,exact:true}).check();
   const elementos=page.locator('fieldset[data-help-id="captura.elementos"]');
   await elementos.getByRole('alert').filter({hasText:textoElementosSinLista({tipo:[fija],laboratorio:true})}).waitFor();
   assert.deepEqual(errors,[]);

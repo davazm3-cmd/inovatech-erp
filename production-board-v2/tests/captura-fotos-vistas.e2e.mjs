@@ -45,7 +45,7 @@ test('CA-146: Orientation=6 queda derecha en miniatura, visor, impresión y desc
   await page.getByRole('group',{name:'Dentición'}).getByRole('button',{name:'Adulta',exact:true}).click();
   await page.getByLabel('Cantidad de esta línea',{exact:false}).fill('1');
   const saveResponse=page.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname==='/api/v1/captura/ordenes');
-  await page.getByRole('button',{name:'Guardar borrador privado',exact:true}).click();
+  await page.locator('.captura-barra').getByRole('button',{name:'Guardar borrador privado',exact:true}).click();
   const saved=await saveResponse;assert.equal(saved.status(),201,await saved.text());const orderId=(await saved.json()).order_id;
   const pixels=Buffer.alloc(64*32*3);for(let y=0;y<32;y++)for(let x=0;x<64;x++){const i=(y*64+x)*3;pixels[i]=x<32?255:0;pixels[i+2]=x<32?0:255;}
   const original=await sharp(pixels,{raw:{width:64,height:32,channels:3}}).jpeg({quality:100,chromaSubsampling:'4:4:4'}).withMetadata({orientation:6}).toBuffer();
