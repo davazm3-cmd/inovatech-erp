@@ -147,3 +147,69 @@
 .captura-orden-page .captura-tipo-pastilla:has(input:checked){background:var(--cap-primario);border-color:var(--cap-primario);color:#fff}
 .captura-orden-page .captura-tipo-pastilla:has(input:focus-visible){outline:2px solid var(--cap-primario);outline-offset:2px}
 .captura-orden-page .captura-tipo-pastilla:has(input:disabled){opacity:.55;cursor:not-allowed}
+/* Estructura de la maqueta (David, 2026-10-28): encabezado con ruta y pestañas, secciones numeradas 1–6, trabajos con el odontograma en una sola tarjeta y resumen a la derecha en pantallas anchas. */
+.captura-orden-page{max-width:1640px;counter-reset:captura-seccion;background:var(--cap-fondo)}
+.captura-orden-page .captura-solo-lector{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
+.captura-orden-page .captura-encabezado{margin-bottom:1rem}
+.captura-orden-page .captura-encabezado-ruta{margin:0;font-size:.78rem;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--cap-suave)}
+.captura-orden-page .captura-encabezado h1{font-size:1.75rem;margin:.1rem 0 .2rem}
+.captura-orden-page .captura-encabezado>p{margin:0;color:var(--cap-suave)}
+.captura-orden-page .captura-pestanas{display:flex;gap:1.5rem;margin-top:1rem;border-bottom:1px solid var(--cap-borde)}
+.captura-orden-page .captura-pestanas>*{padding:.55rem 0;font-weight:600;color:var(--cap-suave);border-bottom:2px solid transparent;margin-bottom:-1px;text-decoration:none}
+.captura-orden-page .captura-pestanas>[aria-current=page]{color:var(--cap-primario);border-bottom-color:var(--cap-primario)}
+.captura-orden-page .captura-formulario{border:0;padding:0;margin:0;min-width:0;display:grid;grid-template-columns:minmax(0,1fr);gap:1rem;align-items:start}
+.captura-orden-page .captura-principal{min-width:0;display:grid;gap:1rem}
+.captura-orden-page .captura-principal>*{margin:0}
+.captura-orden-page .captura-seccion-cabecera{display:flex;flex-wrap:wrap;align-items:baseline;gap:.15rem .75rem;margin-bottom:1rem}
+.captura-orden-page .captura-seccion-cabecera>p{margin:0;flex:1 1 14rem;color:var(--cap-suave);font-size:.88rem}
+.captura-orden-page .captura-seccion-cabecera>h2{margin:0}
+.captura-orden-page :is(.captura-seccion-cabecera>h2,.captura-seccion-elementos legend,.captura-seccion-archivos>section>h2){counter-increment:captura-seccion}
+.captura-orden-page :is(.captura-seccion-cabecera>h2,.captura-seccion-elementos legend,.captura-seccion-archivos>section>h2)::before{content:counter(captura-seccion);width:1.75rem;height:1.75rem;border-radius:.55rem;box-shadow:none;background:var(--cap-tinte);color:var(--cap-primario);display:inline-grid;place-items:center;font-size:.85rem;font-weight:800}
+.captura-orden-page .captura-seccion-notas .captura-seccion-cabecera>h2::before{background:#f1eafd;color:#6b3fc9}
+.captura-orden-page .captura-agregar-trabajo{margin-left:auto;background:var(--cap-primario);border-color:var(--cap-primario);color:#fff;font-weight:700}
+.captura-orden-page .captura-agregar-trabajo:hover:not(:disabled){background:var(--cap-primario-osc)}
+/* 1 Datos: tres columnas; paciente en una línea; fecha de recepción en recuadro punteado. */
+.captura-orden-page .captura-datos{grid-template-columns:repeat(3,minmax(0,1fr));gap:.9rem 1.25rem}
+.captura-orden-page .captura-datos>.captura-seccion-cabecera{grid-column:1/-1;margin-bottom:0}
+.captura-orden-page .captura-datos>.captura-campos{grid-column:1/-1;grid-template-columns:repeat(3,minmax(0,1fr))}
+.captura-orden-page .captura-datos textarea[rows="1"]{min-height:2.75rem;resize:none}
+.captura-orden-page .captura-recepcion{border:1.5px dashed var(--cap-campo);border-radius:.75rem;padding:.6rem .85rem;background:#fafcff}
+@media (max-width:900px){.captura-orden-page .captura-datos,.captura-orden-page .captura-datos>.captura-campos{grid-template-columns:minmax(0,1fr)}}
+/* 2 Trabajos: los trabajos y el odontograma comparten la tarjeta; el odontograma ya no lleva su propia caja. */
+.captura-orden-page .captura-seccion-trabajos .captura-trabajos{background:transparent;border:0;box-shadow:none;padding:0;margin:0}
+.captura-orden-page .captura-seccion-trabajos .captura-lateral{background:#f8fafd;border-color:var(--cap-borde);box-shadow:none}
+.captura-orden-page .captura-seccion-trabajos .captura-cuerpo{container-type:inline-size}
+@media (min-width:1100px){.captura-orden-page .captura-seccion-trabajos .captura-cuerpo{grid-template-columns:minmax(0,1fr) minmax(440px,540px)}}
+/* 5 Archivos: clase y archivos a la izquierda, enlace de escaneo a la derecha. */
+.captura-orden-page .captura-bajo-formulario{margin-top:1rem;border:0;padding:0}
+.captura-orden-page .captura-seccion-archivos>section{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.75rem 1.5rem;align-items:start}
+.captura-orden-page .captura-seccion-archivos>section>:not(label,form){grid-column:1/-1}
+.captura-orden-page .captura-seccion-archivos>section>form{grid-column:2;grid-row:span 2}
+@media (max-width:900px){.captura-orden-page .captura-seccion-archivos>section{grid-template-columns:minmax(0,1fr)}.captura-orden-page .captura-seccion-archivos>section>form{grid-column:auto}}
+/* Resumen: abajo y fijo en pantallas medianas; columna derecha fija en pantallas anchas. */
+.captura-orden-page .captura-barra-titulo,.captura-orden-page .captura-barra-trabajos,.captura-orden-page .captura-barra-pendientes{display:none}
+@media (min-width:1400px){
+ .captura-orden-page .captura-formulario{grid-template-columns:minmax(0,1fr) 19rem}
+ .captura-orden-page .captura-barra{position:sticky;top:1rem;bottom:auto;margin:0;flex-direction:column;align-items:stretch;gap:.75rem;padding:1.25rem;border-radius:1rem;box-shadow:0 1px 3px rgb(20 32 51/.06);max-height:calc(100vh - 2rem);overflow:auto}
+ .captura-orden-page .captura-barra>*{flex:none}
+ .captura-orden-page .captura-barra-titulo,.captura-orden-page .captura-barra-trabajos,.captura-orden-page .captura-barra-pendientes{display:block}
+ .captura-orden-page .captura-barra-titulo{display:flex}
+ .captura-orden-page .captura-barra-resumen{font-size:.88rem;color:var(--cap-suave);font-weight:500}
+ .captura-orden-page .captura-barra-trabajos{list-style:none;margin:0;padding:0;display:grid;gap:.5rem}
+ .captura-orden-page .captura-barra-trabajos>li{display:grid;gap:.1rem;padding:.6rem .75rem;border-radius:.65rem;border:1px solid var(--cap-borde);border-left:4px solid var(--color-trabajo,var(--cap-primario))}
+ .captura-orden-page .captura-barra-trabajos strong{display:flex;gap:.5rem;align-items:center;font-size:.9rem}
+ .captura-orden-page .captura-barra-trabajos em{font-style:normal;font-size:.7rem;font-weight:700;color:#b42318;background:#fdecea;border-radius:999px;padding:0 .45rem}
+ .captura-orden-page .captura-barra-trabajos span{font-size:.85rem}
+ .captura-orden-page .captura-barra-trabajos small{color:var(--cap-suave);font-size:.78rem}
+ .captura-orden-page .captura-barra-pendientes{border:1px solid #f5d48a;background:#fff8e6;border-radius:.65rem;padding:.65rem .8rem;color:#7a4b00}
+ .captura-orden-page .captura-barra-pendientes h3{margin:0 0 .3rem;font-size:.85rem;font-weight:700}
+ .captura-orden-page .captura-barra-pendientes ul{margin:0;padding-left:1.1rem;font-size:.82rem}
+ .captura-orden-page .captura-barra button{width:100%;min-height:2.75rem}
+ .captura-orden-page .captura-seccion-trabajos .captura-lateral{max-height:calc(100vh - 2rem)}
+}
+.captura-orden-page .captura-datos>[data-testid="captura-alta-rapida-dentista"]:not(:has(input,select,textarea)){grid-column:auto;align-self:center;padding-top:1.1rem}
+.captura-orden-page [data-testid="captura-alta-rapida-dentista"]>button:only-child{border:0;background:none;padding:0;min-height:auto;color:var(--cap-primario);font-weight:600}
+.captura-orden-page [data-testid="captura-alta-rapida-dentista"]>button:only-child:hover:not(:disabled){background:none;text-decoration:underline}
+.captura-orden-page .captura-seccion-archivos>section{grid-auto-flow:row dense}
+.captura-orden-page .captura-seccion-archivos>section>label{grid-column:1}
+.captura-orden-page .captura-seccion-archivos>section>form{grid-row:auto/span 2}

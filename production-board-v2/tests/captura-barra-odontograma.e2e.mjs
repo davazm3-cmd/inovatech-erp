@@ -1,5 +1,5 @@
 // Navegador real: solo base y puertos desechables del arnés ERP.
-// La barra de acciones fija abajo no debe tapar el odontograma (la arcada inferior) en pantallas bajas.
+// La barra de acciones (fija abajo, o columna derecha en pantallas anchas) no debe tapar el odontograma (la arcada inferior) en pantallas bajas.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {chromium} from 'playwright';
@@ -31,11 +31,13 @@ test('Captura: la barra fija de acciones no tapa el odontograma en pantallas baj
     await page.evaluate(()=>{const s=document.scrollingElement;s.scrollTop=Math.floor((s.scrollHeight-s.clientHeight)/2);});
     await page.waitForTimeout(150);
     const a=await aside.boundingBox(),b=await barra.boundingBox();assert.ok(a&&b);
-    assert.ok(a.y+a.height<=b.y+0.5,`${etapa} ${width}×${height}: el odontograma termina en ${Math.round(a.y+a.height)} y la barra empieza en ${Math.round(b.y)}`);
+    // En pantallas anchas la barra es la columna derecha (maqueta 2026-10-28): basta con que no se encimen.
+    const aparte=(r,q)=>r.y+r.height<=q.y+0.5||r.x+r.width<=q.x+0.5;
+    assert.ok(aparte(a,b),`${etapa} ${width}×${height}: el odontograma (${Math.round(a.x)},${Math.round(a.y)} ${Math.round(a.width)}×${Math.round(a.height)}) y la barra (${Math.round(b.x)},${Math.round(b.y)}) se enciman`);
     // El diente más bajo de la arcada inferior se alcanza desplazando el odontograma y queda visible sobre la barra.
     const diente=odont.getByRole('button',{name:/^Diente 41,/});await diente.scrollIntoViewIfNeeded();
     const d=await diente.boundingBox();assert.ok(d);
-    assert.ok(d.y+d.height<=b.y+0.5,`${etapa} ${width}×${height}: el diente 41 termina en ${Math.round(d.y+d.height)} y la barra empieza en ${Math.round(b.y)}`);
+    assert.ok(aparte(d,b),`${etapa} ${width}×${height}: el diente 41 termina en ${Math.round(d.y+d.height)} y la barra empieza en ${Math.round(b.y)}`);
    }};
    await medir('orden nueva');
    // Borrador guardado: la barra suma «Motivo del cambio» y crece.
