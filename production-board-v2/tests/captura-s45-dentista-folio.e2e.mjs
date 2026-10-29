@@ -112,7 +112,7 @@ test('CA-035 navegador: ninguna pantalla de captura pide folio externo; el folio
   assert.equal(await page.getByRole('textbox',{name:/folio/i}).count(),0);
   await page.getByRole('textbox',{name:/Nombre o referencia del paciente/}).fill(patient);
   await page.getByRole('group',{name:'Dentición'}).getByRole('button',{name:'Adulta',exact:true}).click();
-  await page.getByRole('heading',{name:'Trabajo 1',exact:true}).locator('..').getByRole('combobox',{name:'Tipo',exact:true}).selectOption('servicios');
+  await page.getByRole('heading',{name:'Trabajo 1',exact:true}).locator('..').getByRole('radiogroup',{name:'Tipo',exact:true}).getByRole('radio',{name:'Servicios',exact:true}).check();
   await page.getByRole('heading',{name:'Trabajo 1',exact:true}).locator('..').getByRole('combobox',{name:'Concepto principal'}).selectOption(item);
   const odont=page.getByRole('region',{name:'Odontograma de captura'});
   await odont.getByLabel('Cantidad de esta línea',{exact:false}).fill('1');

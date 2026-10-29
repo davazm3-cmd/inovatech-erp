@@ -52,7 +52,7 @@ test('S3 navegador: corona sobre implante con los campos del formato, capturada 
   const dentist=page.getByRole('combobox',{name:/Dentista solicitante/});await dentist.locator('option[value]:not([value=""])').first().waitFor({state:'attached'});
   await dentist.selectOption(await dentist.locator('option[value]:not([value=""])').first().getAttribute('value'));
   await page.getByRole('textbox',{name:/Nombre o referencia del paciente/}).fill(`Paciente S3 SINTÉTICO ${item.slice(0,6)}`);
-  await page.getByRole('combobox',{name:'Tipo',exact:true}).selectOption('implante');
+  await page.getByRole('radiogroup',{name:'Tipo',exact:true}).getByRole('radio',{name:'Implantes',exact:true}).check();
   await page.getByRole('combobox',{name:/Concepto principal/}).selectOption(item);
   const odont=page.getByRole('region',{name:'Odontograma de captura'});
   await page.getByRole('group',{name:'Dentición'}).getByRole('button',{name:'Adulta',exact:true}).click();

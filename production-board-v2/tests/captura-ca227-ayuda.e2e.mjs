@@ -109,7 +109,7 @@ test('CA-227/228 navegador: ayuda contextual y asistente sin datos privados',{ti
   const works=page.locator('.captura-trabajos article');
   const odont=page.getByRole('region',{name:'Odontograma de captura'});
   for(const [index,work] of (await works.all()).entries()){
-   await work.getByRole('combobox',{name:'Tipo',exact:true}).selectOption('servicios');
+   await work.getByRole('radiogroup',{name:'Tipo',exact:true}).getByRole('radio',{name:'Servicios',exact:true}).check();
    await work.getByRole('combobox',{name:'Concepto principal'}).selectOption(item);
    await odont.getByRole('group',{name:'Trabajo activo'}).getByRole('button',{name:new RegExp(`^${`Trabajo ${index+1}`}( ·|$)`)}).click();
    await odont.getByLabel('Cantidad de esta línea',{exact:false}).fill('1');

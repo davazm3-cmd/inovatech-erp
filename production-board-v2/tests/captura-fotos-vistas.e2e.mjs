@@ -40,7 +40,7 @@ test('CA-146: Orientation=6 queda derecha en miniatura, visor, impresión y desc
   const dentist=page.getByRole('combobox',{name:/Dentista solicitante/});await page.waitForFunction(()=>[...document.querySelectorAll('select')].some(s=>s.closest('label')?.textContent.startsWith('Dentista solicitante')&&s.options.length>1));
   await dentist.selectOption(await dentist.locator('option').evaluateAll(xs=>xs.find(x=>x.value)?.value));
   await page.getByRole('textbox',{name:/Nombre o referencia del paciente/}).fill('Foto paciente SINTÉTICO '+randomUUID());
-  await page.getByRole('combobox',{name:/^Tipo/}).selectOption('servicios');
+  await page.getByRole('radiogroup',{name:'Tipo',exact:true}).getByRole('radio',{name:'Servicios',exact:true}).check();
   await page.getByRole('combobox',{name:/Concepto principal/}).selectOption(item);
   await page.getByRole('group',{name:'Dentición'}).getByRole('button',{name:'Adulta',exact:true}).click();
   await page.getByLabel('Cantidad de esta línea',{exact:false}).fill('1');

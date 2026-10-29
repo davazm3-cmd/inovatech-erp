@@ -36,7 +36,7 @@ test('CA-237: la ventana «Fecha deseada por trabajo» solo aparece con varios t
   await contexts.selectOption(context);
   await page.getByRole('combobox',{name:/Cliente responsable/}).selectOption(selected.customer_id);
   const first=page.locator('.captura-trabajos > article').first();
-  await first.getByRole('combobox',{name:/^Tipo/}).selectOption('guardas');
+  await first.getByRole('radiogroup',{name:'Tipo',exact:true}).getByRole('radio',{name:'Guarda',exact:true}).check();
   const main=first.getByRole('combobox',{name:/Concepto principal/});
   await page.waitForFunction(id=>[...document.querySelectorAll('select')].some(select=>select.closest('label')?.textContent.startsWith('Concepto principal')&&[...select.options].some(option=>option.value===id)),concept);
   const fecha=page.getByLabel('Fecha deseada',{exact:true}),boton=page.getByRole('button',{name:'Fecha deseada por trabajo'}),ventana=page.getByRole('dialog',{name:'Fecha deseada por trabajo'});

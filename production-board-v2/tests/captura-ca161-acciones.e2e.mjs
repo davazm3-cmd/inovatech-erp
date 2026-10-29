@@ -56,7 +56,7 @@ async function fillOrder(page,f,context,patient){
  const odont=page.getByRole('region',{name:'Odontograma de captura'});
  for(const number of [1,2]){
   if(number===2)await page.getByRole('button',{name:'Agregar trabajo',exact:true}).click();
-  await work(number).getByRole('combobox',{name:'Tipo',exact:true}).selectOption('servicios');
+  await work(number).getByRole('radiogroup',{name:'Tipo',exact:true}).getByRole('radio',{name:'Servicios',exact:true}).check();
   await work(number).getByRole('combobox',{name:'Concepto principal'}).selectOption(f.item);
   await odont.getByRole('group',{name:'Trabajo activo'}).getByRole('button',{name:new RegExp(`^${`Trabajo ${number}`}( ·|$)`)}).click();
   await odont.getByLabel('Cantidad de esta línea',{exact:false}).fill('1');

@@ -122,3 +122,17 @@
 .captura-implante {display:grid;grid-template-columns:repeat(auto-fit,minmax(10rem,1fr));gap:0 .75rem;margin-block:.5rem;}
 .captura-implante > h4 {grid-column:1/-1;margin:0 0 .1rem;font-size:.85rem;}
 .captura-odontograma [role=alertdialog] {margin-block:.6rem;padding:.7rem .8rem;border:1px solid #f5c77e;border-radius:.6rem;background:#fffbeb;}
+
+/* Rediseño visual (David, 2026-10-28): arcadas más amplias en recuadro blanco, números de cuadrante al fondo y azul de Inovatech. */
+.captura-odontograma .captura-seg>button[aria-pressed=true]{background:#0b63ce}
+.captura-odontograma-boca{background:#fff;border-color:#e6ebf2;padding:.8rem .6rem .5rem}
+.captura-dientes-arco{height:12rem;max-width:34rem}
+.captura-dientes-arco::before,.captura-dientes-arco::after{position:absolute;top:50%;transform:translateY(-50%);font-size:3.5rem;font-weight:700;line-height:1;color:#e3e9f1;pointer-events:none}
+.captura-dientes-arco::before{left:27%}.captura-dientes-arco::after{right:27%}
+.captura-dientes-arco.arco-superior::before{content:'1'}.captura-dientes-arco.arco-superior::after{content:'2'}
+.captura-dientes-arco.arco-inferior::before{content:'4'}.captura-dientes-arco.arco-inferior::after{content:'3'}
+.captura-dientes-arco .captura-diente{z-index:1;min-width:2.3rem;width:2.3rem;min-height:2.3rem;border-color:#d3dbe6;border-radius:.6rem}
+.captura-odontograma .captura-diente:hover:not(:disabled){border-color:#0b63ce}
+.captura-odontograma-aplicar>button:first-of-type{background:#0b63ce;border-color:#0b63ce}
+.captura-odontograma-aplicar>button:first-of-type:hover:not(:disabled){background:#0a4f9f}
+.captura-odontograma .captura-zona-boton{color:#0a4f9f}
