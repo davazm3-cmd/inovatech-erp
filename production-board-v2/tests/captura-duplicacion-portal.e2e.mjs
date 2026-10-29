@@ -85,13 +85,13 @@ test('CA212b portal: fuente Entregada, V-224 y 409 al guardar copia idéntica',{
   assert.equal(await page.getByRole('region',{name:'Costo antes de guardar o enviar'}).count(),0);
   assert.equal((await owner.query('SELECT count(*)::int n FROM orders WHERE laboratory_id=$1',[config.labId])).rows[0].n,orderCount,'abrir Duplicar no guarda nada');
   const saveResponse=page.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname==='/api/v1/captura/ordenes');
-  await page.getByRole('button',{name:'Guardar borrador privado',exact:true}).click();const savedHttp=await saveResponse;
+  await page.locator('.captura-barra').getByRole('button',{name:'Guardar borrador privado',exact:true}).click();const savedHttp=await saveResponse;
   assert.equal(savedHttp.status(),409,await savedHttp.text());assert.equal((await savedHttp.json()).code,'DUPLICADO');
   assert.equal(savedHttp.request().postDataJSON().duplicate_source_id,original.id);
   assert.equal((await owner.query('SELECT count(*)::int n FROM orders WHERE laboratory_id=$1',[config.labId])).rows[0].n,orderCount);
   await patient.fill(source.header.patient_reference+' nueva SINTÉTICA');
   const changedResponse=page.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname==='/api/v1/captura/ordenes');
-  await page.getByRole('button',{name:'Guardar borrador privado',exact:true}).click();const changedHttp=await changedResponse;
+  await page.locator('.captura-barra').getByRole('button',{name:'Guardar borrador privado',exact:true}).click();const changedHttp=await changedResponse;
   assert.equal(changedHttp.status(),201,await changedHttp.text());const saved=await changedHttp.json();assert.notEqual(saved.order_id,original.id);
   await page.waitForURL(u=>u.searchParams.get('orden')===saved.order_id);
   const scan=await http.post(portal,`/api/v1/captura/ordenes/${saved.order_id}/escaneos`,{context_id:portalContext,url:'https://example.com/copia-portal-sintetica',replaces_link_id:null},{extraHeaders:{'x-order-context':portalContext}});

@@ -64,8 +64,8 @@ test('CA-049–054/224: selección y resultados deducidos de puente y removible 
    await odont.getByRole('button',{name:'Cuadrante 1',exact:true}).click();for(const n of [11,12,18])assert.equal(await tooth(n).getAttribute('aria-pressed'),'true');assert.equal(await tooth(21).getAttribute('aria-pressed'),'false');
    await tooth(18).click();assert.equal(await tooth(18).getAttribute('aria-pressed'),'false');
    await odont.getByRole('button',{name:'Borrar selección'}).last().click();
-   // Arcada completa (David, 2026-10-28): inferior = 31 a 48, sin tocar la superior.
-   await odont.getByRole('button',{name:'Toda la arcada inferior',exact:true}).click();for(const n of [31,38,41,48])assert.equal(await tooth(n).getAttribute('aria-pressed'),'true');assert.equal(await tooth(11).getAttribute('aria-pressed'),'false');
+   // Arcada completa (maqueta, 2026-10-28): «Arcada inferior» = 31 a 48, sin tocar la superior.
+   await odont.getByRole('button',{name:'Arcada inferior',exact:true}).click();for(const n of [31,38,41,48])assert.equal(await tooth(n).getAttribute('aria-pressed'),'true');assert.equal(await tooth(11).getAttribute('aria-pressed'),'false');
    await odont.getByRole('button',{name:'Borrar selección'}).last().click();
    await tooth(13).click();await tooth(33).click({modifiers:['Shift']});assert.equal(await tooth(33).getAttribute('aria-pressed'),'false');assert.equal(await tooth(13).getAttribute('aria-pressed'),'true');assert.equal(await tooth(22).getAttribute('aria-pressed'),'false','13 a 33 no cruza de arcada');
    await odont.getByRole('button',{name:'Borrar selección'}).last().click();
@@ -82,7 +82,7 @@ test('CA-049–054/224: selección y resultados deducidos de puente y removible 
    // David (2026-10-18): en «Marcar», cuadrante y rango marcan directo en el trabajo activo; «Borrar selección» quita sus dientes.
    await odont.getByRole('group',{name:'Acción en el trabajo'}).getByRole('button',{name:'Marcar en el trabajo',exact:true}).click();
    await odont.getByRole('button',{name:'Cuadrante 2',exact:true}).click();for(const n of [21,24,28])assert.match(await tooth(n).getAttribute('aria-label'),/en línea activa/,`cuadrante 2 marca ${n}`);
-   await odont.getByRole('combobox',{name:'Desde'}).selectOption('31');await odont.getByRole('combobox',{name:'Hasta'}).selectOption('33');
+   await odont.getByRole('combobox',{name:'Desde',exact:true}).selectOption('31');await odont.getByRole('combobox',{name:'Hasta',exact:true}).selectOption('33');
    for(const n of [31,32,33])assert.match(await tooth(n).getAttribute('aria-label'),/en línea activa/,`rango marca ${n}`);
    await odont.getByRole('button',{name:'Borrar selección'}).last().click();await odont.getByText(/Se quitaron 14 dientes/).waitFor();assert.equal(await warning.count(),0,'sin confirmación');
    for(const n of [14,21,33])assert.doesNotMatch(await tooth(n).getAttribute('aria-label'),/en línea activa/);
