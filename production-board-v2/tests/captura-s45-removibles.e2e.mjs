@@ -38,7 +38,7 @@ async function entrar(browser,capture){
  return{page,errors};
 }
 const elegirConcepto=async(page,tipo,id)=>{
- await page.getByRole('combobox',{name:'Tipo',exact:true}).selectOption(tipo);
+ await page.getByRole('radiogroup',{name:'Tipo',exact:true}).locator(`input[value="${tipo}"]`).check();
  await page.waitForFunction(i=>[...document.querySelectorAll('select')].some(s=>s.closest('label')?.textContent.startsWith('Concepto principal')&&[...s.options].some(o=>o.value===i)),id);
  await page.getByRole('combobox',{name:/Concepto principal/}).selectOption(id);
 };
@@ -114,7 +114,7 @@ test('CA-071/R-71: «Ambas» en removible crea dos trabajos (superior e inferior
   const concepto=i=>obras.nth(i).getByRole('combobox',{name:/Concepto principal/});
   assert.equal(await concepto(0).inputValue(),removible);
   assert.equal(await concepto(1).inputValue(),'','la segunda prótesis no hereda tipo ni variante');
-  assert.equal(await obras.nth(1).getByRole('combobox',{name:/^Tipo/}).inputValue(),'removible');
+  assert.equal(await obras.nth(1).getByRole('radiogroup',{name:'Tipo',exact:true}).getByRole('radio',{checked:true}).getAttribute('value'),'removible');
   await page.getByRole('group',{name:'Trabajo activo'}).getByRole('button').first().click();
   assert.equal(await page.getByRole('combobox',{name:'Arcada de la línea'}).inputValue(),'superior');
   await page.getByLabel('Nombre o referencia del paciente').fill('Paciente SINTÉTICO S45');

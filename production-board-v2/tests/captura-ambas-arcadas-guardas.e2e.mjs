@@ -38,7 +38,7 @@ test('CA-081: el botón Ambas arcadas crea dos trabajos editables y muestra dos 
   await contexts.selectOption(context);
   await page.getByRole('combobox',{name:/Cliente responsable/}).selectOption(selected.customer_id);
   const first=page.locator('.captura-trabajos > article').first();
-  await first.getByRole('combobox',{name:/^Tipo/}).selectOption('guardas');
+  await first.getByRole('radiogroup',{name:'Tipo',exact:true}).getByRole('radio',{name:'Guarda',exact:true}).check();
   const main=first.getByRole('combobox',{name:/Concepto principal/});
   await page.waitForFunction(id=>[...document.querySelectorAll('select')].some(select=>select.closest('label')?.textContent.startsWith('Concepto principal')&&[...select.options].some(option=>option.value===id)),concept);
   await main.selectOption(single);assert.equal(await first.getByRole('button',{name:'Ambas arcadas: crear dos guardas'}).count(),0);
