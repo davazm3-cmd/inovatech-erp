@@ -1,0 +1,16 @@
+{
+  "portal": {
+    "dir": "/ruta/al/worktree/del/portal",
+    "web": "http://127.0.0.1:3020",
+    "web_puerto": 3020,
+    "api_puerto": 3120,
+    "web_log": "/ruta/portal-web.log",
+    "api_log": "/ruta/portal-api.log"
+  },
+  "railway": {
+    "url": "https://dominio-del-portal",
+    "home": "/ruta/al/HOME/aislado/de/railway",
+    "project": "id-del-proyecto",
+    "environment": "id-del-entorno"
+  }
+}
