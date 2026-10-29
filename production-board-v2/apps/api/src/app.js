@@ -25,6 +25,7 @@ import {asegurarRecepcionPorRol,labPermissions,labScope,readOnly} from './comun.
 import {resolverLaboratorio} from './laboratorio.js';
 import {vigilarConexiones,calentarConexiones} from './conexiones.js';
 import {verificarVersionEsquema} from './database-identity.js';
+import {huellaCodigo} from './huella.js';
 import {extension} from './dominio/archivos.js';
 
 // Módulos del tablero (019+): cada archivo de src/modulos/ exporta registrar({app,pool,config,options}).
@@ -59,11 +60,12 @@ export async function createApp(config,options={}) {
  // calentarConexiones (server.js y la prueba de volumen): el pool conserva sus `max` conexiones (min = max) y al arrancar se
  // calientan con las lecturas que registran los módulos (conexiones.js). Ni pool.max ni connectionTimeoutMillis cambian.
  const calentar=Boolean(options.calentarConexiones);
+ let esquema;const huella=huellaCodigo();
  const pool=vigilarConexiones(new pg.Pool(calentar?{...config.db,min:config.db.max,keepAlive:true}:config.db));
  try {
   config=await resolverLaboratorio(pool,config);
   // H-29 (OPE-04): la base debe tener exactamente las migraciones de este código; si no, la API no arranca.
-  await verificarVersionEsquema(pool);
+  esquema=await verificarVersionEsquema(pool);
  } catch(e) {await pool.end();throw e;}
  const registro=registroDe(options.registro);
  const registrar=linea=>{if(registro) registro({momento:new Date().toISOString(),...linea});};
@@ -171,6 +173,8 @@ export async function createApp(config,options={}) {
    catch {return reply.code(503).send({code:'BASE_NO_DISPONIBLE',message:'La base de datos no responde.',request_id:req.id});}
    return {estado:'ok',base:'ok',proveedor_identidad:proveedor.actual()?'disponible':'no_disponible'};
   });
+  // Huella del código y última migración (David, 2026-10-29): npm run erp:sincronizar compara local, dev, main y Railway.
+  app.get('/api/v1/version',async()=>({huella,migracion:esquema.ultima}));
   app.get('/api/v1/session',async req=>{
    const a=await authFor(pool,config,req.cookies.innovatech_session);
    // Roles y puesto: solo presentación (la autorización usa los permisos efectivos).

@@ -20,6 +20,7 @@
     "erp:estado": "node --env-file-if-exists=.env dev/erp/compose.mjs ps",
     "erp:migrate": "APP_ENV=desarrollo node --env-file-if-exists=.env apps/api/src/migrate.js",
     "erp:seed": "APP_ENV=desarrollo node --env-file-if-exists=.env apps/api/src/seed.js",
+    "erp:sincronizar": "node dev/erp/sincronizar.mjs",
     "erp:api": "APP_ENV=desarrollo node --env-file-if-exists=.env apps/api/src/server.js",
     "erp:web": "npm run dev --prefix apps/web",
     "erp:test": "APP_ENV=desarrollo node --env-file-if-exists=.env --test --test-concurrency=1 apps/api/test-erp/*.test.js",
