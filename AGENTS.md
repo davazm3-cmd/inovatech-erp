@@ -39,6 +39,10 @@ Captura de orden en `docs/specs/`; convenciones técnicas en `production-board-v
 - El CI de verificación está autorizado (David, 2026-10-05), pero desde el 2026-10-20 solo corre a mano: sus minutos se
   pagan. Cada PR lleva en su descripción la verificación local con el arnés (§Verificación). Despliegues, tareas
   programadas, servicios pagados o recursos de nube requieren autorización explícita de David.
+- Tras cada fusión en `dev` o `main`, correr `npm run erp:sincronizar` desde `production-board-v2` (David,
+  2026-10-29); no mover el portal, reiniciar la API ni desplegar a mano. El portal local sigue a `dev` y Railway sigue a
+  `main`, nunca a `dev`. Solo despliega con autorización vigente; si no la hay, `--revisar` o `--sin-railway`. No migra la
+  base de Railway: si `main` trae migraciones nuevas, pedir OK a David. No se da por terminado sin su tabla final en ✓.
 
 ## Continuidad y herramientas de IA
 - Al retomar, leer `docs/CONTINUIDAD-IA.md`: distingue antecedentes, decisiones vigentes y estado comprobable. Confirmar
