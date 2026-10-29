@@ -34,7 +34,7 @@ test('CA-174 navegador: propuesta, bloqueo, retiro, aplicación y rechazo con hi
   await proposalButton.waitFor().catch(async()=>{assert.fail(`No apareció la propuesta: ${await panel.textContent()}`);});
   await proposalButton.click();
   await page.getByRole('textbox',{name:'Instrucciones generales'}).fill('Primer cambio propuesto SINTÉTICO CA174');
-  assert.equal(await page.getByRole('button',{name:'Guardar cambios del borrador'}).isDisabled(),true);
+  assert.equal(await page.locator('.captura-barra').getByRole('button',{name:'Guardar cambios del borrador'}).isDisabled(),true);
   await panel.getByRole('textbox',{name:'Motivo',exact:true}).fill('x'.repeat(500));await panel.getByRole('button',{name:'Registrar solicitud'}).click();
   await panel.getByRole('heading',{name:'Cambio solicitado · Abierta'}).waitFor();let requests=await requestRows(db,f.id);assert.equal(requests.length,1);assert.equal(requests[0].reason.length,500);assert.equal(requests[0].requested_changes.header.instructions,'Primer cambio propuesto SINTÉTICO CA174');
   assert.equal((await db.query('SELECT revision::text FROM orders WHERE laboratory_id=$1 AND id=$2',[LAB_ID,f.id])).rows[0].revision,f.revision);

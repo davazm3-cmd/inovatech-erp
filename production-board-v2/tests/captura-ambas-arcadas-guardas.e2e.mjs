@@ -46,14 +46,15 @@ test('CA-081: el botón Ambas arcadas crea dos trabajos editables y muestra dos 
   const shortcut=first.getByRole('button',{name:'Ambas arcadas: crear dos guardas'});await shortcut.waitFor();await shortcut.click();
   const works=page.locator('.captura-trabajos > article');assert.equal(await works.count(),2);
   await works.first().getByText('Ambas arcadas son dos guardas, una superior y una inferior. Cada una se cobra.').waitFor();
-  const active=page.getByRole('group',{name:'Trabajo activo'}).getByRole('button');
+  const activeSelect=page.getByRole('combobox',{name:'Trabajo activo'}),active=activeSelect.locator('option');
   assert.equal(await active.count(),2);assert.notEqual(await active.nth(0).textContent(),await active.nth(1).textContent());
-  await active.nth(0).click();assert.equal(await page.getByRole('combobox',{name:'Arcada de la línea'}).inputValue(),'superior');
-  await active.nth(1).click();assert.equal(await page.getByRole('combobox',{name:'Arcada de la línea'}).inputValue(),'inferior');
-  await works.nth(0).getByRole('checkbox',{name:'Urgente'}).check();
+  await activeSelect.selectOption({index:0});assert.equal(await page.getByRole('combobox',{name:'Arcada de la línea'}).inputValue(),'superior');
+  await activeSelect.selectOption({index:1});assert.equal(await page.getByRole('combobox',{name:'Arcada de la línea'}).inputValue(),'inferior');
+  // Solo el trabajo activo va abierto (maqueta): se activa cada uno antes de tocar sus campos.
+  await activeSelect.selectOption({index:0});await works.nth(0).getByRole('checkbox',{name:'Urgente'}).check();
+  await activeSelect.selectOption({index:1});assert.equal(await works.nth(1).getByRole('checkbox',{name:'Urgente'}).isChecked(),false);
   await page.getByRole('button',{name:'Fecha deseada por trabajo'}).click();const ventana=page.getByRole('dialog',{name:'Fecha deseada por trabajo'});
   await ventana.getByLabel('Trabajo 1',{exact:true}).fill('2026-11-20');
-  assert.equal(await works.nth(1).getByRole('checkbox',{name:'Urgente'}).isChecked(),false);
   assert.equal(await ventana.getByLabel('Trabajo 2',{exact:true}).inputValue(),'');
   await ventana.getByLabel('Trabajo 2',{exact:true}).fill('2026-11-25');
   assert.equal(await ventana.getByLabel('Trabajo 1',{exact:true}).inputValue(),'2026-11-20');

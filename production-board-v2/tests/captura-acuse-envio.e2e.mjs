@@ -44,7 +44,7 @@ test('CA226 portal: archivo incierto impide enviar; recuperación confirmada mue
  try{await fixture(db);browser=await chromium.launch();const{page,errors}=await login(browser,'logistica');
  const draft={contract_version:'2',context_id:f.staff,customer_id:f.customer,header:{patient_reference:patient(),requesting_dentist_id:f.dentist,dentition:'adulta',received_at:null,requested_due_date:null,instructions:null},tooth_states:[],sent_items:[],works:[{client_work_key:randomUUID(),catalog_item_id:f.item,catalog_item_version:'1',quantity:'1',description:null,instructions:null,urgent:false,requested_due_date:null,lines:[{line_no:1,line_key:randomUUID(),catalog_item_id:f.item,catalog_item_version:'1',quantity:'1',restoration_kind:null,clinical_data:{},teeth:[],connectors:[]}]}]};
  const created=await post(page,'/captura/ordenes',draft),id=created.order_id;
- await page.goto(base+'/captura/ordenes/'+id+'?context='+f.staff);await page.getByRole('button',{name:'Guardar cambios del borrador',exact:true}).waitFor();
+ await page.goto(base+'/captura/ordenes/'+id+'?context='+f.staff);await page.locator('.captura-barra').getByRole('button',{name:'Guardar cambios del borrador',exact:true}).waitFor();
  const panel=page.getByRole('region',{name:'Archivos y escaneos'}),send=page.getByRole('button',{name:'Enviar esta orden para revisión del laboratorio',exact:true});
  await panel.getByRole('combobox',{name:/Clase de los archivos a agregar/}).selectOption('compartida');const filename='Documento cierre PORTAL SINTÉTICO.pdf';
  await panel.getByLabel('Elegir archivos').setInputFiles({name:filename,mimeType:'application/pdf',buffer:Buffer.from('%PDF-1.4\nDocumento cierre SINTÉTICO\n%%EOF')});

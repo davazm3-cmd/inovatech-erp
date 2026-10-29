@@ -47,8 +47,8 @@ test('Captura: la barra fija de acciones no tapa el odontograma en pantallas baj
    const concepto=page.getByRole('combobox',{name:/Concepto principal/});const valor=await concepto.locator('option:not([value=""])').first().getAttribute('value');await concepto.selectOption(valor);
    await odont.getByRole('button',{name:/^Diente 11,/}).click();
    const guardado=page.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname==='/api/v1/captura/ordenes');
-   await page.getByRole('button',{name:'Guardar borrador privado'}).click();assert.equal((await guardado).status(),201);
-   await page.getByRole('button',{name:'Guardar cambios del borrador'}).waitFor();
+   await page.locator('.captura-barra').getByRole('button',{name:'Guardar borrador privado'}).click();assert.equal((await guardado).status(),201);
+   await page.locator('.captura-barra').getByRole('button',{name:'Guardar cambios del borrador'}).waitFor();
    await medir('borrador guardado');
    assert.deepEqual(errors,[]);
   }finally{await browser.close();}

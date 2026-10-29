@@ -58,24 +58,24 @@ test('CA-086/248 navegador: aparato obligatorio, tope visible, edición y cantid
   await page.goto(`${base}/captura/ordenes`);await page.getByRole('button',{name:'Iniciar sesión',exact:true}).click();await page.waitForURL(u=>u.port===String(env.ERP_OIDC_PORT));
   await page.fill('#username','admin-lab');await page.fill('#password','Sintetico-local-123!');await page.click('#kc-login');await page.waitForURL(u=>u.toString().startsWith(base));
   const before=(await db.query('SELECT count(*)::int AS n FROM orders WHERE laboratory_id=$1',[LAB_ID])).rows[0].n;
-  await fill(page,f,null,{withApparatus:false});await page.getByRole('button',{name:'Guardar borrador privado'}).click();
+  await fill(page,f,null,{withApparatus:false});await page.locator('.captura-barra').getByRole('button',{name:'Guardar borrador privado'}).click();
   await page.getByRole('region',{name:'Odontograma de captura'}).getByText('El trabajo 1 de ortodoncia necesita al menos un aparato.',{exact:true}).waitFor();
   const work=page.getByRole('heading',{name:'Trabajo 1',exact:true}).locator('..');await work.getByRole('combobox',{name:'Concepto principal'}).selectOption(f.item);
   const quantity=page.getByRole('region',{name:'Odontograma de captura'}).getByLabel('Cantidad de esta línea',{exact:false});
   await quantity.fill('51');assert.match(await page.getByRole('region',{name:'Odontograma de captura'}).innerText(),/La cantidad máxima es 50\./);
-  await page.getByRole('button',{name:'Guardar borrador privado'}).click();
+  await page.locator('.captura-barra').getByRole('button',{name:'Guardar borrador privado'}).click();
   await page.getByRole('region',{name:'Odontograma de captura'}).getByRole('alert').getByText('La cantidad máxima es 50.',{exact:true}).waitFor();
   assert.equal((await db.query('SELECT count(*)::int AS n FROM orders WHERE laboratory_id=$1',[LAB_ID])).rows[0].n,before);
   await page.getByRole('region',{name:'Odontograma de captura'}).getByLabel('Cantidad de esta línea',{exact:false}).fill('50');
   const firstResponse=page.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname==='/api/v1/captura/ordenes');
-  await page.getByRole('button',{name:'Guardar borrador privado'}).click();const first=await firstResponse;assert.equal(first.status(),201,await first.text());
+  await page.locator('.captura-barra').getByRole('button',{name:'Guardar borrador privado'}).click();const first=await firstResponse;assert.equal(first.status(),201,await first.text());
   const firstId=(await first.json()).order_id;assert.equal((await db.query('SELECT quantity::text FROM work_lines WHERE laboratory_id=$1 AND order_id=$2',[LAB_ID,firstId])).rows[0].quantity,'50');
-  await page.getByRole('button',{name:'Guardar cambios del borrador',exact:true}).waitFor();
+  await page.locator('.captura-barra').getByRole('button',{name:'Guardar cambios del borrador',exact:true}).waitFor();
   assert.equal(await page.getByRole('region',{name:'Odontograma de captura'}).getByLabel('Cantidad de esta línea',{exact:false}).inputValue(),'50');
   await page.getByRole('region',{name:'Odontograma de captura'}).getByLabel('Cantidad de esta línea',{exact:false}).fill('2');
   await page.getByLabel('Motivo del cambio',{exact:false}).fill('Edición de aparato CA-086 SINTÉTICA');
   const editResponse=page.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname===`/api/v1/captura/ordenes/${firstId}`);
-  await page.getByRole('button',{name:'Guardar cambios del borrador',exact:true}).click();assert.equal((await editResponse).status(),200);
+  await page.locator('.captura-barra').getByRole('button',{name:'Guardar cambios del borrador',exact:true}).click();assert.equal((await editResponse).status(),200);
   await page.getByText('Borrador privado guardado. Aún no está enviado.',{exact:true}).waitFor();
   assert.equal((await db.query('SELECT quantity::text FROM work_lines WHERE laboratory_id=$1 AND order_id=$2 ORDER BY work_revision DESC LIMIT 1',[LAB_ID,firstId])).rows[0].quantity,'2');
   await page.goto(`${base}/captura/ordenes/${firstId}?context=${f.context}`);
@@ -92,7 +92,7 @@ test('CA-086/248 navegador: aparato obligatorio, tope visible, edición y cantid
   assert.match(await breakdown.innerText(),/Aparato CA248 SINTÉTICO[\s\S]*2[\s\S]*\$900\.00[\s\S]*\$1,800\.00/);
   await configure(db,null);await fill(page,f,'120');
   const secondResponse=page.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname==='/api/v1/captura/ordenes');
-  await page.getByRole('button',{name:'Guardar borrador privado'}).click();const second=await secondResponse;assert.equal(second.status(),201,await second.text());
+  await page.locator('.captura-barra').getByRole('button',{name:'Guardar borrador privado'}).click();const second=await secondResponse;assert.equal(second.status(),201,await second.text());
   const secondId=(await second.json()).order_id;assert.equal((await db.query('SELECT quantity::text FROM work_lines WHERE laboratory_id=$1 AND order_id=$2',[LAB_ID,secondId])).rows[0].quantity,'120');
   assert.deepEqual(errors,[]);
  }finally{await browser?.close();await db.end();}
