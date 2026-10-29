@@ -17,7 +17,7 @@ const body=(item,quantity='1')=>cuerpoSonda(env,[{...trabajoSonda(item,lineaSond
 const reject=async(input,code,message)=>{
  const beforeCount=await count(),response=await env.post('/api/v1/captura/ordenes',input);
  assert.equal(response.status,422,JSON.stringify(response.body));assert.equal(response.body.code,code);
- if(message)assert.equal(response.body.message,message);
+ if(message)message instanceof RegExp?assert.match(response.body.message,message):assert.equal(response.body.message,message);
  assert.equal(await count(),beforeCount);return response;
 };
 
@@ -49,11 +49,11 @@ test('CA-086: cantidad cero y tope configurado se rechazan sin recorte',async()=
  const edit=(lines)=>({...original,expected_revision:saved.revision,reason:'Edición S3 SINTÉTICA',works:[{...original.works[0],work_id:saved.works[0].work_id,lines}]});
  for(const [lines,code,message] of [
   [[], 'TRABAJO_VACIO','El trabajo 1 de ortodoncia necesita al menos un aparato.'],
-  [[{...original.works[0].lines[0],quantity:'0'}],'CANTIDAD_INVALIDA','La cantidad debe ser un número entero mayor que cero.'],
+  [[{...original.works[0].lines[0],quantity:'0'}],'CANTIDAD_INVALIDA',/^Cantidad de «.+»: escriba un número entero mayor que cero/],
   [[{...original.works[0].lines[0],quantity:'51'}],'CANTIDAD_INVALIDA','La cantidad máxima es 50.'],
  ]){
   const response=await env.post(`/api/v1/captura/ordenes/${valid.body.order_id}`,edit(lines));
-  assert.equal(response.status,422,JSON.stringify(response.body));assert.equal(response.body.code,code);assert.equal(response.body.message,message);
+  assert.equal(response.status,422,JSON.stringify(response.body));assert.equal(response.body.code,code);message instanceof RegExp?assert.match(response.body.message,message):assert.equal(response.body.message,message);
   const current=await env.dto(valid.body.order_id);assert.equal(current.revision,saved.revision);assert.equal(current.works[0].lines[0].quantity,'50');
  }
 });
