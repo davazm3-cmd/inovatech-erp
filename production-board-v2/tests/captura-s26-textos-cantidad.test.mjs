@@ -25,5 +25,5 @@ test('V-163: pieza con 3 dientes marcados',()=>{
 
 test('V-176/V-181: cantidad 0 y 1.5 en un aparato',()=>{
  const meta={category:'ortodoncia',concept_class:'principal',material_mode:'incluye_material',restoration_kind:'no_aplica',charge_unit:'aparato',orthodontic_subgroup_code:'ejemplo',roles:[]};
- for(const q of ['0','1.5'])assert.deepEqual(msgs(run(meta,q,[]),'CANTIDAD_INVALIDA'),['La cantidad debe ser un número entero mayor que cero.']);
+ for(const q of ['0','1.5'])assert.deepEqual(msgs(run(meta,q,[]),'CANTIDAD_INVALIDA'),['Cantidad de «la línea»: escriba un número entero mayor que cero (1, 2, 3…).']);
 });

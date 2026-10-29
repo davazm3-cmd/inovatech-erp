@@ -45,8 +45,6 @@ test('Estado nativo: acción confirmada y fallo GET requiere recuperación sin d
   await page.getByRole('combobox',{name:/Concepto principal/}).selectOption(item);
   await page.getByRole('group',{name:'Dentición'}).getByRole('button',{name:'Adulta',exact:true}).click();
   await page.getByLabel('Cantidad de esta línea',{exact:false}).fill('3');
-  await page.locator('summary',{hasText:'Más opciones'}).first().click();
-  await page.getByLabel('Conjuntos de producción',{exact:false}).fill('2');
   await page.getByLabel('Instrucciones generales',{exact:false}).fill('  Instrucciones  íntegras  ');
   const savedPromise=page.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname==='/api/v1/captura/ordenes');
   await page.getByRole('button',{name:'Guardar borrador privado',exact:true}).click();
@@ -58,7 +56,6 @@ test('Estado nativo: acción confirmada y fallo GET requiere recuperación sin d
   await page.reload();await page.getByRole('button',{name:'Guardar cambios del borrador',exact:true}).waitFor();
   assert.equal(await page.getByRole('textbox',{name:/Nombre o referencia del paciente/}).inputValue(),'Paciente navegador SINTÉTICO');
   assert.equal(await page.getByLabel('Cantidad de esta línea',{exact:false}).inputValue(),'3');
-  assert.equal(await page.getByLabel('Conjuntos de producción',{exact:false}).inputValue(),'2');
   await page.getByLabel('Instrucciones generales',{exact:false}).fill('');
   await page.getByLabel('Motivo del cambio',{exact:false}).fill('Vaciar instrucciones SINTÉTICAS');
   const editPromise=page.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname===`/api/v1/captura/ordenes/${receipt.order_id}`);

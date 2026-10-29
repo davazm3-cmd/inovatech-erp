@@ -1796,6 +1796,8 @@ Sin valor por defecto, para que la captura funcione (R-59, R-60, R-63, R-75, R-8
   prótesis por arcada. Así cada uno lleva su urgencia y su fecha.
 - `work_versions.quantity` sigue siendo la cantidad de conjuntos de producción. La cantidad que se cobra sale de las
   líneas.
+- David (2026-10-28): «Conjuntos de producción» no se muestra en Captura; una orden nueva lleva siempre 1. Un valor
+  distinto de 1 heredado de una orden anterior se muestra como aviso.
 
 #### Dentición por orden (R-39)
 
@@ -8646,7 +8648,7 @@ V-157 avisa si los trae (Decisión de David, 2026-10-05, DEC-CAP-106).
 | V-173 | Diente de la otra arcada | P, S | Bloqueo | 422 › DIENTE_DE_OTRA_ARCADA | «El diente {n} es {superior o inferior} y esta guarda es {la otra}. Quítelo o páselo a una guarda de esa arcada.» | R-82 (decisión 14 de cierre) |
 | V-174 | Dientes marcados antes de elegir la arcada | P | Sugerencia | — | Una arcada: «Por los dientes marcados, esta guarda es {superior o inferior}.» Dos arcadas: «Marcó dientes de las dos arcadas: se proponen dos guardas, una superior y una inferior.» | R-83 |
 | V-175 | Atajo «Ambas arcadas» | P | Aviso | — | «Ambas arcadas son dos guardas, una superior y una inferior. Cada una se cobra.» | R-81 |
-| V-176 | Cantidad | P, S | Bloqueo | 422 › CANTIDAD_INVALIDA | «La cantidad debe ser un número entero mayor que cero.» | R-80 y R-222 |
+| V-176 | Cantidad | P, S | Bloqueo | 422 › CANTIDAD_INVALIDA | «Cantidad de «<concepto>»: escriba un número entero mayor que cero (1, 2, 3…).» (David, 2026-10-28: el mensaje nombra la línea) | R-80 y R-222 |
 | V-177 | Cobertura, cuando el concepto admite varias | P, S | Bloqueo | 422 › CAMPO_OBLIGATORIO | «Elija la cobertura de la guarda: {lista}.» | R-84 |
 | V-178 | Extra por pieza en un diente que no es de la guarda | P, S | Bloqueo | 422 › EXTRA_FUERA_DE_LINEA | «El extra «{extra}» va en dientes de esta guarda; el {n} no está en ella.» | R-83 y R-85 |
 | V-179 | Elementos que el laboratorio pide para guardas y no vienen marcados (si activó el aviso) | P, S | Aviso | — | «Para guardas, el laboratorio pide {lista}. Este pedido no los marca como enviados.» | R-132 y R-135 |
@@ -8661,7 +8663,7 @@ estrecho) no producen errores (DP12 §2.1: «Ninguno bloquea la orden»). V-179 
 | V | Qué se valida | Dónde | Tipo | HTTP · código | Mensaje exacto | Regla |
 |---|---|---|---|---|---|---|
 | V-180 | Ortodoncia sin aparatos | P, S | Bloqueo | 422 › TRABAJO_VACIO | «El trabajo {n} de ortodoncia necesita al menos un aparato.» | R-86 |
-| V-181 | Cantidad de un aparato o de un servicio | P, S | Bloqueo | 422 › CANTIDAD_INVALIDA | «La cantidad debe ser un número entero mayor que cero.» | R-86, R-88 y R-222 |
+| V-181 | Cantidad de un aparato o de un servicio | P, S | Bloqueo | 422 › CANTIDAD_INVALIDA | «Cantidad de «<concepto>»: escriba un número entero mayor que cero (1, 2, 3…).» | R-86, R-88 y R-222 |
 | V-353 | Cantidad tecleada de una línea, de cualquier tipo de trabajo, mayor que el tope que fijó el laboratorio | P, S | Bloqueo | 422 › CANTIDAD_INVALIDA | «La cantidad máxima es {tope}.» | R-248 |
 | V-182 | Servicio por arcada sin arcadas elegidas | P, S | Bloqueo | 422 › ARCADA_REQUERIDA | «Elija las arcadas de «{servicio}»: se cobra por arcada.» | R-88 |
 | V-183 | Servicio por pieza sin dientes | P, S | Bloqueo | 422 › TRABAJO_SIN_DIENTES | «Marque los dientes de «{servicio}»: se cobra por pieza.» | R-88 |

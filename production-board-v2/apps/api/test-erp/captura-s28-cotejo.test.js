@@ -48,7 +48,7 @@ test('CA-092 aparato de ortodoncia: cantidad 0 se rechaza con CANTIDAD_INVALIDA;
 test('CA-092 / V-181: el aparato con cantidad 1.5 se rechaza con 422 CANTIDAD_INVALIDA y el texto literal',async()=>{
  const item=await conceptoSonda(env,definicionSonda({category:'ortodoncia',display_name:'Aparato S28 decimal SINTÉTICO',charge_unit:'aparato',restoration_kind:'no_aplica',roles:[]}),{prices:{unico:'100.00'}});
  const r=await rechazar(env,cuerpoSonda(env,[trabajoSonda(item,lineaSonda(item,{quantity:'1.5'}))]),422,'CANTIDAD_INVALIDA');
- assert.equal(r.body.message,'La cantidad debe ser un número entero mayor que cero.');
+ assert.match(r.body.message,/^Cantidad de «.+»: escriba un número entero mayor que cero/);
 });
 test('CA-092 el rechazo de cantidad 0 nombra el campo (trabajo y línea)',async()=>{
  const item=await conceptoSonda(env,definicionSonda({category:'ortodoncia',display_name:'Aparato S28 campo SINTÉTICO',charge_unit:'aparato',restoration_kind:'no_aplica',roles:[]}),{prices:{unico:'100.00'}});
