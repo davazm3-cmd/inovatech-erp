@@ -98,7 +98,7 @@ test('CA-049–054/224: selección y resultados deducidos de puente y removible 
    await type.selectOption('removible');assert.equal(await type.inputValue(),'fija');assert.match(await tooth(14).getAttribute('aria-label'),/en línea activa/);
    page.once('dialog',async dialog=>{assert.match(dialog.message(),/podrá deshacerlo antes de guardar/);await dialog.accept();});
    await type.selectOption('removible');assert.equal(await type.inputValue(),'removible');assert.doesNotMatch(await tooth(14).getAttribute('aria-label'),/en línea activa/);
-   await page.getByRole('button',{name:'Deshacer cambio de tipo'}).click();assert.equal(await type.inputValue(),'fija');assert.match(await tooth(14).getAttribute('aria-label'),/en línea activa/);
+   await page.getByRole('button',{name:'Volver a Fija'}).click();assert.equal(await type.inputValue(),'fija');assert.match(await tooth(14).getAttribute('aria-label'),/en línea activa/);
    page.once('dialog',dialog=>dialog.accept());await type.selectOption('removible');await page.getByRole('combobox',{name:/Concepto principal/}).selectOption(removible);
    await odont.getByRole('group',{name:'Estado de la boca'}).getByRole('button',{name:'Ausente',exact:true}).click();await tooth(16).click();await tooth(17).click();
    await odont.getByRole('group',{name:'Acción en el trabajo'}).getByRole('button',{name:'Seleccionar varios',exact:true}).click();await odont.getByRole('combobox',{name:'Papel al seleccionar'}).selectOption('diente_repuesto');await tooth(16).click();await tooth(17).click();await odont.getByRole('button',{name:'Aplicar a la selección'}).click();
