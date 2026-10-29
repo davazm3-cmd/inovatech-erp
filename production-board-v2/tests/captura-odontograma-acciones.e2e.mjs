@@ -64,6 +64,9 @@ test('CA-049–054/224: selección y resultados deducidos de puente y removible 
    await odont.getByRole('button',{name:'Cuadrante 1',exact:true}).click();for(const n of [11,12,18])assert.equal(await tooth(n).getAttribute('aria-pressed'),'true');assert.equal(await tooth(21).getAttribute('aria-pressed'),'false');
    await tooth(18).click();assert.equal(await tooth(18).getAttribute('aria-pressed'),'false');
    await odont.getByRole('button',{name:'Borrar selección'}).last().click();
+   // Arcada completa (David, 2026-10-28): inferior = 31 a 48, sin tocar la superior.
+   await odont.getByRole('button',{name:'Toda la arcada inferior',exact:true}).click();for(const n of [31,38,41,48])assert.equal(await tooth(n).getAttribute('aria-pressed'),'true');assert.equal(await tooth(11).getAttribute('aria-pressed'),'false');
+   await odont.getByRole('button',{name:'Borrar selección'}).last().click();
    await tooth(13).click();await tooth(33).click({modifiers:['Shift']});assert.equal(await tooth(33).getAttribute('aria-pressed'),'false');assert.equal(await tooth(13).getAttribute('aria-pressed'),'true');assert.equal(await tooth(22).getAttribute('aria-pressed'),'false','13 a 33 no cruza de arcada');
    await odont.getByRole('button',{name:'Borrar selección'}).last().click();
 
