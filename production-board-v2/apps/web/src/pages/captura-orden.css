@@ -102,7 +102,7 @@
 .captura-trabajo-tarjeta.activo{border-color:var(--color-trabajo,#2563eb);box-shadow:0 4px 14px color-mix(in srgb,var(--color-trabajo,#2563eb) 18%,transparent)}
 .captura-trabajo-tarjeta>.captura-trabajo-titulo{margin:0;padding:.7rem 1rem 0;background:color-mix(in srgb,var(--color-trabajo,#2563eb) 9%,#fff);font-size:1rem}
 .captura-trabajo-tarjeta>.captura-trabajo-cabecera{padding:.3rem 1rem .7rem;background:color-mix(in srgb,var(--color-trabajo,#2563eb) 9%,#fff);border-bottom:1px solid color-mix(in srgb,var(--color-trabajo,#2563eb) 20%,#fff)}
-.captura-trabajo-tarjeta>:not(.captura-trabajo-titulo):not(.captura-trabajo-cabecera){margin-inline:1rem}
+.captura-trabajo-tarjeta>:not(.captura-trabajo-titulo):not(.captura-trabajo-cabecera):not(.captura-trabajo-quitar){margin-inline:1rem}
 .captura-trabajo-tarjeta>:last-child{margin-bottom:1rem}
 .captura-trabajo-tarjeta .captura-trabajo-cabecera button{min-height:2.1rem;padding:.3rem .7rem;font-size:.8rem;background:#fff}
 .captura-orden-page .captura-subseccion{margin-top:1rem;padding-top:1rem;border-top:1px solid #e6ebf2}
@@ -213,3 +213,12 @@
 .captura-orden-page .captura-seccion-archivos>section{grid-auto-flow:row dense}
 .captura-orden-page .captura-seccion-archivos>section>label{grid-column:1}
 .captura-orden-page .captura-seccion-archivos>section>form{grid-row:auto/span 2}
+/* Maqueta: «Quitar trabajo» en la cabecera de cada trabajo; datos de la línea activa con su título; cotización del portal dentro del resumen. */
+.captura-orden-page .captura-trabajo-tarjeta{position:relative}
+.captura-orden-page .captura-trabajo-tarjeta>.captura-trabajo-titulo:has(+.captura-trabajo-quitar){padding-right:9rem}
+.captura-orden-page .captura-trabajo-tarjeta>.captura-trabajo-quitar{position:absolute;top:.55rem;right:.75rem}
+.captura-orden-page .captura-trabajo-quitar{border:0;background:none;min-height:auto;padding:.2rem .4rem;color:#b42318;font-weight:600;font-size:.85rem}
+.captura-orden-page .captura-trabajo-quitar:hover:not(:disabled){background:#fdecea}
+.captura-orden-page .captura-linea-datos-titulo{margin:1.1rem 0 .5rem;padding-top:.9rem;border-top:1px solid var(--cap-borde);font-size:.95rem;font-weight:700}
+.captura-orden-page .captura-barra>section[data-help-id="captura.cotizacion"]{border:1px solid var(--cap-borde);border-radius:.65rem;padding:.75rem;background:#fafcff}
+.captura-orden-page .captura-barra>section[data-help-id="captura.cotizacion"] h2::before{display:none}
