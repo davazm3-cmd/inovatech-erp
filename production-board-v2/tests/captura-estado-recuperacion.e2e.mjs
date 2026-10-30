@@ -66,7 +66,7 @@ test('Estado nativo: acción confirmada y fallo GET requiere recuperación sin d
   await filesPanel.getByRole('combobox',{name:/Clase de los archivos a agregar/}).selectOption('compartida');
   const pdf=Buffer.from('%PDF-1.4\nDocumento navegador SINTÉTICO\n%%EOF');
   await filesPanel.getByLabel('Elegir archivos').setInputFiles({name:'Documento navegador SINTÉTICO.pdf',mimeType:'application/pdf',buffer:pdf});
-  await page.waitForFunction(()=>[...document.querySelectorAll('button')].find(b=>b.textContent==='Enviar esta orden para revisión del laboratorio')?.disabled===true);
+  await page.waitForFunction(()=>[...document.querySelectorAll('.captura-barra button')].find(b=>b.textContent==='Registrar orden')?.disabled===true);
   const uploadPromise=page.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname==='/api/v1/archivos');
   await filesPanel.getByRole('button',{name:'Subir archivo',exact:true}).click();
   const upload=await uploadPromise;assert.equal(upload.status(),201,await upload.text());const uploadReceipt=await upload.json();
@@ -77,7 +77,7 @@ test('Estado nativo: acción confirmada y fallo GET requiere recuperación sin d
   await filesPanel.getByRole('button',{name:'Agregar enlace de escaneo',exact:true}).click();
   const scan=await scanPromise;assert.equal(scan.status(),201,await scan.text());
   const sentPromise=page.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname===`/api/v1/captura/ordenes/${receipt.order_id}/enviar`);
-  await page.getByRole('button',{name:'Enviar esta orden para revisión del laboratorio',exact:true}).click();
+  await page.locator('.captura-barra').getByRole('button',{name:'Registrar orden',exact:true}).click();
   const sent=await sentPromise;assert.equal(sent.status(),200,await sent.text());assert.ok((await sent.json()).folio);
   row=(await db.query(`SELECT o.submitted_at,a.review_status,h.instructions,
    (SELECT count(*)::int FROM order_events e WHERE e.laboratory_id=o.laboratory_id AND e.order_id=o.id AND e.kind='recibido')received,

@@ -56,6 +56,12 @@ test('Captura nativa: OIDC, borrador privado, recarga, edición de la misma orde
   assert.equal(await page.getByLabel('Cantidad de esta línea',{exact:false}).inputValue(),'3');
   await page.getByLabel('Instrucciones generales',{exact:false}).fill('');
   await page.getByLabel('Motivo del cambio',{exact:false}).fill('Vaciar instrucciones SINTÉTICAS');
+  // El borrador guardado se registra desde el encabezado y el resumen; con cambios sin guardar, se avisa.
+  const registrarBarra=page.locator('.captura-barra').getByRole('button',{name:'Registrar orden',exact:true});
+  assert.equal(await page.locator('.captura-encabezado').getByRole('button',{name:'Registrar orden',exact:true}).count(),1);
+  assert.equal(await registrarBarra.isDisabled(),true);
+  await page.locator('.captura-barra').getByText('Guarde los cambios del borrador para registrarla.',{exact:true}).waitFor();
+  assert.equal(await page.getByRole('button',{name:'Enviar esta orden para revisión del laboratorio',exact:true}).count(),0);
   const editPromise=page.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname===`/api/v1/captura/ordenes/${receipt.order_id}`);
   await page.locator('.captura-barra').getByRole('button',{name:'Guardar cambios del borrador',exact:true}).click();
   const edit=await editPromise;assert.equal(edit.status(),200,await edit.text());const editReceipt=await edit.json();
@@ -64,7 +70,7 @@ test('Captura nativa: OIDC, borrador privado, recarga, edición de la misma orde
   await filesPanel.getByRole('combobox',{name:/Clase de los archivos a agregar/}).selectOption('compartida');
   const pdf=Buffer.from('%PDF-1.4\nDocumento navegador SINTÉTICO\n%%EOF');
   await filesPanel.getByLabel('Elegir archivos').setInputFiles({name:'Documento navegador SINTÉTICO.pdf',mimeType:'application/pdf',buffer:pdf});
-  await page.waitForFunction(()=>[...document.querySelectorAll('button')].find(b=>b.textContent==='Enviar esta orden para revisión del laboratorio')?.disabled===true);
+  await page.waitForFunction(()=>[...document.querySelectorAll('.captura-barra button')].find(b=>b.textContent==='Registrar orden')?.disabled===true);
   const uploadPromise=page.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname==='/api/v1/archivos');
   await filesPanel.getByRole('button',{name:'Subir archivo',exact:true}).click();
   const upload=await uploadPromise;assert.equal(upload.status(),201,await upload.text());const uploadReceipt=await upload.json();
@@ -93,7 +99,7 @@ test('Captura nativa: OIDC, borrador privado, recarga, edición de la misma orde
   const third=await thirdPromise;assert.equal(third.status(),201,await third.text());
   for(const url of [secondUrl,thirdUrl]){const row=filesPanel.getByRole('link',{name:url,exact:true}).locator('..');await row.waitFor();assert.match(await row.innerText(),/Vigente/);assert.match(await row.innerText(),/Paola Ríos/);assert.equal(await row.locator('time[datetime]').count(),1);}
   const sentPromise=page.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname===`/api/v1/captura/ordenes/${receipt.order_id}/enviar`);
-  await page.getByRole('button',{name:'Enviar esta orden para revisión del laboratorio',exact:true}).click();
+  await page.locator('.captura-barra').getByRole('button',{name:'Registrar orden',exact:true}).click();
   const sent=await sentPromise;assert.equal(sent.status(),200,await sent.text());assert.ok((await sent.json()).folio);
   row=(await db.query(`SELECT o.submitted_at,a.review_status,h.instructions,
    (SELECT count(*)::int FROM order_events e WHERE e.laboratory_id=o.laboratory_id AND e.order_id=o.id AND e.kind='recibido')received,
