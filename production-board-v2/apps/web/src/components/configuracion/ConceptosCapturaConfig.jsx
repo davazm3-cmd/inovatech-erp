@@ -179,7 +179,10 @@ export default function ConceptosCapturaConfig(){
     <Marcas etiqueta="Coberturas" mapa={COBERTURAS} valor={c.coverages} onChange={v=>set('coverages',v)}/>
     <Marcas etiqueta="Datos clínicos que pide" mapa={CAMPOS} valor={c.clinical_fields} onChange={v=>set('clinical_fields',v)}/>
    </div>
-   {pruebas.length>0&&<Marcas etiqueta="Pruebas sugeridas" mapa={Object.fromEntries(pruebas.filter(p=>p.active!==false||c.suggested_proof_codes.includes(p.code)).map(p=>[p.code,p.label]))} valor={c.suggested_proof_codes} onChange={v=>set('suggested_proof_codes',v)}/>}
+   {/* 216 · Pruebas por material (David, 2026-10-30): el principal declara sus pruebas o que no lleva; un extra por cantidad puede cobrar una prueba. */}
+   {c.concept_class==='principal'&&<label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={Boolean(c.no_proofs)} onChange={e=>setC(prev=>({...prev,no_proofs:e.target.checked,suggested_proof_codes:e.target.checked?[]:prev.suggested_proof_codes}))}/>No lleva pruebas</label>}
+   {pruebas.length>0&&!c.no_proofs&&<Marcas etiqueta="Pruebas sugeridas" mapa={Object.fromEntries(pruebas.filter(p=>p.active!==false&&p.attributes?.tipos_trabajo?.includes(c.category)||c.suggested_proof_codes.includes(p.code)).map(p=>[p.code,p.label]))} valor={c.suggested_proof_codes} onChange={v=>set('suggested_proof_codes',v)}/>}
+   {c.concept_class==='extra'&&c.charge_unit==='cantidad'&&<Campo label="Cobra la prueba"><NativeSelect aria-label="Cobra la prueba" value={c.charged_proof_code??''} onChange={e=>set('charged_proof_code',e.target.value||null)}><option value="">No cobra pruebas</option>{pruebas.filter(p=>p.active!==false&&p.attributes?.tipos_trabajo?.includes(c.category)||p.code===c.charged_proof_code).map(p=><option key={p.code} value={p.code}>{p.label}</option>)}</NativeSelect><small className="text-muted-foreground">Cada prueba de este tipo que el doctor pide suma este concepto a la cotización; su precio se edita en Precios.</small></Campo>}
 
    {pendientes.length>0?<Aviso tono="ambar" role="status"><p className="font-medium">Falta para guardar{c.enabled?' y dejarlo listo para capturar':''}:</p><ul className="list-disc pl-4">{pendientes.map(p=><li key={p}>{p}</li>)}</ul></Aviso>
     :<Aviso tono="verde" role="status">{c.enabled?'Listo para capturar.':'Completo; queda deshabilitado en la Captura.'}</Aviso>}

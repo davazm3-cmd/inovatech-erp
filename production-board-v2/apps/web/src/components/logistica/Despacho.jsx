@@ -33,6 +33,7 @@ import { useEntorno } from '@/lib/session';
 import { cn } from '@/lib/utils';
 import { DotBadge, VistaApi, ReglasAviso, FormDialog, Campo, EmptyState, useLogistica, useAccion } from './shared';
 import { RUTA_ESTADOS } from './constantes';
+import { textoTrabajosEnviado } from '../../../../../shared/captura-textos-elementos.mjs';
 
 const SOL_ESTADO = {
   pendiente: { label: 'Sin ruta', tone: 'amber' },
@@ -164,7 +165,7 @@ const Despacho = () => {
                               <p className="font-mono text-[10px] text-muted-foreground">{o.folio}</p>
                               {o.material_regreso.map((pz) => (
                                 <div key={pz.item_no} className="mt-1 flex flex-wrap items-center gap-1.5">
-                                  <span className="min-w-0 flex-1 text-[11px]">{pz.other_text ? `${pz.label} (${pz.other_text})` : pz.label}</span>
+                                  <span className="min-w-0 flex-1 text-[11px]">{pz.other_text ? `${pz.label} (${pz.other_text})` : pz.label}{textoTrabajosEnviado(pz.trabajos)}</span>
                                   {pz.outcome ? (
                                     <>
                                       <DotBadge tone={pz.outcome === 'regresa' ? 'sky' : 'emerald'}>{pz.outcome === 'regresa' ? 'Se regresa' : 'Va en el trabajo'}</DotBadge>

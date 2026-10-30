@@ -29,6 +29,7 @@ const concept = z.strictObject({category:z.enum(TIPOS_CAPTURA),display_name:z.st
   orthodontic_subgroup_code:z.string().regex(/^[a-z0-9][a-z0-9_.-]{0,39}$/).nullable().optional().default(null),
   size_axis:z.enum(['piezas','sin_tamano']).nullable(),cut_points:z.array(z.number().int().min(1)),
   separates_extension:z.boolean().nullable(),clasp_includable:z.boolean().nullable(),suggested_proof_codes:z.array(z.string().trim().min(1).max(100)),
+  no_proofs:z.boolean().optional().default(false),charged_proof_code:z.string().trim().min(1).max(100).nullable().optional().default(null),
   roles:z.array(role),cells:z.array(cell)});
 const bodySchema=z.strictObject({item_id:uuid.nullable(),expected_revision:revision.nullable(),reason:motivoCaptura().min(1),concept});
 const detailSql=`SELECT i.id,i.category,i.current_version::text AS revision,to_jsonb(v)-'laboratory_id'-'item_id' AS definition,

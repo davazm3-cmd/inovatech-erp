@@ -17,11 +17,16 @@ async function entrar(browser,db){
  await page.goto(`${base}/captura/ordenes?context=${selected.context_id}`);
  await page.getByRole('button',{name:'Iniciar sesión',exact:true}).click();await page.waitForURL(u=>u.port===String(env.ERP_OIDC_PORT),{timeout:90000});
  await page.fill('#username','recepcion');await page.fill('#password','Sintetico-local-123!');await page.click('#kc-login');await page.waitForURL(u=>u.toString().startsWith(base),{timeout:90000});
- const context=page.getByRole('combobox',{name:/Contexto de captura/});await context.waitFor();
- await page.waitForFunction(()=>[...document.querySelectorAll('select')].some(s=>s.closest('label')?.textContent.startsWith('Contexto de captura')&&s.options.length>1));
- await context.selectOption(selected.context_id);
- await page.getByRole('combobox',{name:/Cliente responsable/}).selectOption(selected.customer_id);
+ await seleccionarClinica(page,selected);
  return {page,errors,selected};
+}
+
+// Pantalla simplificada: el doctor se elige entre los de todos los clientes (valor «cliente|dentista»); elegirlo fija el cliente.
+async function seleccionarClinica(page,selected){
+ const doctor=page.getByRole('combobox',{name:/Dentista solicitante/}),opcion=doctor.locator(`option[value^="${selected.customer_id}|"]`).first();
+ await opcion.waitFor({state:'attached'});
+ const contexto=page.getByRole('combobox',{name:/Contexto de captura/});if(await contexto.count())await contexto.selectOption(selected.context_id);
+ await doctor.selectOption(await opcion.getAttribute('value'));
 }
 
 // Campos que piden o permiten editar un folio/referencia externa: por etiqueta, nombre accesible, id, name, placeholder o marca de captura.
@@ -45,11 +50,10 @@ test('CA-032 navegador: dentista parecido avisa (V-048), cancelar no crea, confi
   await db.query("INSERT INTO customer_branches(laboratory_id,id,customer_id,name,address,phone,email,active,revision) VALUES($1,$2,$3,'Sucursal S45 SINTÉTICA',NULL,NULL,NULL,true,1)",[LAB_ID,branchId,selected.customer_id]);
   await db.query('UPDATE customer_profiles SET branch_required=true,revision=revision+1 WHERE laboratory_id=$1 AND customer_id=$2',[LAB_ID,selected.customer_id]);
   await page.reload();
-  await page.getByRole('combobox',{name:/Contexto de captura/}).selectOption(selected.context_id);
-  await page.getByRole('combobox',{name:/Cliente responsable/}).selectOption(selected.customer_id);
-  const patient=page.getByRole('textbox',{name:/Nombre o referencia del paciente/}),instr=page.getByLabel('Instrucciones generales');
+  await seleccionarClinica(page,selected);
+  const patient=page.getByRole('textbox',{name:/Nombre o referencia del paciente/}),instr=page.getByRole('textbox',{name:/Instrucciones del trabajo 1/});
+  await page.getByRole('radiogroup',{name:'Tipo del trabajo 1'}).getByRole('radio',{name:'Fija',exact:true}).check();
   await patient.fill('Paciente S45 dentista SINTÉTICO');await instr.fill('Instrucciones S45 que no deben perderse');
-  await page.getByRole('group',{name:'Dentición'}).getByRole('button',{name:'Adulta',exact:true}).click();
   const nombre=`Ana S45 ${sufijo} López SINTÉTICA`,parecido=`Dra. ${nombre}`;
   const abrir=async valor=>{
    await page.getByRole('button',{name:'+ Nuevo dentista'}).click();
@@ -64,7 +68,7 @@ test('CA-032 navegador: dentista parecido avisa (V-048), cancelar no crea, confi
   page.off('dialog',contar);assert.equal(dialogosPrevios,0,'el primer alta no debe avisar');
   await conservado();
   const dentista=page.getByRole('combobox',{name:/Dentista solicitante/});
-  assert.equal(await dentista.locator('option:checked').textContent(),nombre);
+  assert.equal((await dentista.locator('option:checked').textContent()).split(' · ')[0],nombre);
   const cuenta=async()=>(await db.query("SELECT count(*)::int AS n FROM dentists WHERE laboratory_id=$1 AND display_name=ANY($2::text[])",[LAB_ID,[nombre,parecido]])).rows[0].n;
   assert.equal(await cuenta(),1);
   // 2) Parecido y se rechaza el aviso: no se crea otro y la captura queda intacta.
@@ -75,13 +79,13 @@ test('CA-032 navegador: dentista parecido avisa (V-048), cancelar no crea, confi
   assert.equal(texto,`Ya existe un dentista parecido en ${cliente}: ${nombre}. ¿Es el mismo?`); // V-048 literal
   assert.equal(await cuenta(),1,'rechazar el aviso no crea dentista');
   await conservado();
-  assert.equal(await dentista.locator('option:checked').textContent(),nombre);
+  assert.equal((await dentista.locator('option:checked').textContent()).split(' · ')[0],nombre);
   // 3) Parecido y se acepta: se crea, queda elegido y la captura conserva lo escrito.
   page.once('dialog',d=>d.accept());
   await page.getByRole('button',{name:'Crear y seleccionar dentista'}).click();
   await page.getByText('Dentista vinculado y seleccionado. Los datos de la orden permanecen en pantalla.').waitFor();
-  await page.waitForFunction(esperado=>[...document.querySelectorAll('select')].some(x=>x.closest('label')?.textContent.startsWith('Dentista solicitante')&&x.selectedOptions[0]?.textContent===esperado),parecido);
-  assert.equal(await dentista.locator('option:checked').textContent(),parecido);
+  await page.waitForFunction(esperado=>[...document.querySelectorAll('select')].some(x=>x.getAttribute('aria-label')==='Dentista solicitante'&&x.selectedOptions[0]?.textContent.split(' · ')[0]===esperado),parecido);
+  assert.equal((await dentista.locator('option:checked').textContent()).split(' · ')[0],parecido);
   await conservado();
   const filas=(await db.query("SELECT d.display_name,dp.email,cd.customer_id,cd.customer_branch_id FROM dentists d JOIN customer_dentists cd ON(cd.laboratory_id,cd.dentist_id)=(d.laboratory_id,d.id) LEFT JOIN dentist_profiles dp ON(dp.laboratory_id,dp.dentist_id)=(d.laboratory_id,d.id) WHERE d.laboratory_id=$1 AND d.display_name=ANY($2::text[])",[LAB_ID,[nombre,parecido]])).rows;
   assert.equal(filas.length,2);assert.ok(filas.every(f=>f.customer_id===selected.customer_id&&f.email===null));
@@ -90,13 +94,11 @@ test('CA-032 navegador: dentista parecido avisa (V-048), cancelar no crea, confi
 });
 
 test('CA-035 navegador: ninguna pantalla de captura pide folio externo; el folio solo se muestra asignado por el sistema',{timeout:180000},async()=>{
- const db=new pg.Pool(ownerDb(cargarConfig())),browser=await chromium.launch(),item=randomUUID(),patient=`CA035 navegador SINTÉTICO ${randomUUID()}`;
+ const db=new pg.Pool(ownerDb(cargarConfig())),browser=await chromium.launch(),patient=`CA035 navegador SINTÉTICO ${randomUUID()}`;
  try{
-  const c=await db.connect();
+  let item;const c=await db.connect();
   try{await c.query('BEGIN');
-   await c.query("INSERT INTO catalog_items(laboratory_id,id,category)VALUES($1,$2,'servicios')",[LAB_ID,item]);
-   await c.query(`INSERT INTO catalog_item_versions(laboratory_id,item_id,version,display_name,unit,details_schema_version,synthetic,enabled,concept_class,search_key,charge_unit,material_mode,restoration_kind,business_days,service_group)
-    VALUES($1,$2,1,'Servicio CA035 SINTÉTICO','conjunto','sin-detalles-v1',true,true,'principal','servicio ca035 sintetico','cantidad','no_aplica','no_aplica',0,'digital')`,[LAB_ID,item]);
+   item=(await c.query("SELECT i.id FROM catalog_items i JOIN catalog_item_versions v ON(v.laboratory_id,v.item_id,v.version)=(i.laboratory_id,i.id,i.current_version) WHERE i.laboratory_id=$1 AND v.display_name='Corona (ejemplo)'",[LAB_ID])).rows[0].id;
    const op=randomUUID(),revision=(await c.query("SELECT (coalesce(max(revision),0)+1)::text AS revision FROM settings_versions WHERE laboratory_id=$1 AND scope='ordenes.duplicados'",[LAB_ID])).rows[0].revision;
    await c.query("INSERT INTO operations(laboratory_id,actor_id,operation_id,command,request_hash)VALUES($1,'a0000000-0000-4000-8000-000000000001',$2,'guardarConfiguracion','CA035-BROWSER-SINTETICO')",[LAB_ID,op]);
    await c.query("INSERT INTO settings_versions(laboratory_id,scope,revision,payload,actor_id,operation_id,reason)VALUES($1,'ordenes.duplicados',$2,$3,'a0000000-0000-4000-8000-000000000001',$4,'Ventana CA035 SINTÉTICA')",[LAB_ID,revision,{valor:72,unidad:'horas'},op]);
@@ -105,17 +107,13 @@ test('CA-035 navegador: ninguna pantalla de captura pide folio externo; el folio
    await c.query('COMMIT');
   }catch(error){await c.query('ROLLBACK');throw error;}finally{c.release();}
   const {page,errors,selected}=await entrar(browser,db);
-  const dentist=page.getByRole('combobox',{name:/Dentista solicitante/});await dentist.locator('option[value]:not([value=""])').first().waitFor({state:'attached'});
-  await dentist.selectOption(await dentist.locator('option[value]:not([value=""])').first().getAttribute('value'));
   // Pantalla 1: captura nueva vacía. Sin campo de folio; el único rótulo de folio, si hay, no es editable.
   assert.deepEqual(await camposDeFolio(page),[],'captura nueva');
   assert.equal(await page.getByRole('textbox',{name:/folio/i}).count(),0);
   await page.getByRole('textbox',{name:/Nombre o referencia del paciente/}).fill(patient);
-  await page.getByRole('group',{name:'Dentición'}).getByRole('button',{name:'Adulta',exact:true}).click();
-  await page.getByRole('heading',{name:'Trabajo 1',exact:true}).locator('..').getByRole('radiogroup',{name:'Tipo',exact:true}).getByRole('radio',{name:'Servicios',exact:true}).check();
-  await page.getByRole('heading',{name:'Trabajo 1',exact:true}).locator('..').getByRole('combobox',{name:'Concepto principal'}).selectOption(item);
-  const odont=page.getByRole('region',{name:'Odontograma de captura'});
-  await odont.getByLabel('Cantidad de esta línea',{exact:false}).fill('1');
+  await page.getByRole('radiogroup',{name:'Tipo del trabajo 1'}).getByRole('radio',{name:'Fija',exact:true}).check();
+  await page.getByRole('combobox',{name:'Material del trabajo 1'}).selectOption(item);
+  await page.getByRole('button',{name:'11',exact:true}).click();
   const panel=page.getByRole('region',{name:'Archivos y escaneos de la nueva orden'});
   await panel.getByRole('combobox',{name:'Clase de los archivos a agregar'}).selectOption('interna');
   await panel.getByLabel('Elegir archivos').setInputFiles({name:'CA035-navegador.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF-1.4\nCA035 SINTÉTICO\n%%EOF')});

@@ -23,10 +23,10 @@ test('CA-032 · alta rápida avisa homónimo y conserva la orden escrita',{timeo
   await page.goto(`${base}/captura/ordenes`);await page.getByRole('button',{name:'Iniciar sesión',exact:true}).click();
   await page.waitForURL(u=>u.port===String(env.ERP_OIDC_PORT));await page.fill('#username','recepcion');await page.fill('#password','Sintetico-local-123!');await page.click('#kc-login');
   await page.waitForURL(u=>u.toString().startsWith(base));await page.goto(`${base}/captura/ordenes?context=${selected.context_id}`);
-  await page.getByRole('combobox',{name:/Contexto de captura/}).waitFor();
-  await page.getByRole('combobox',{name:/Cliente responsable/}).selectOption(selected.customer_id);
+  await page.getByRole('combobox',{name:/Dentista solicitante/}).waitFor();
+  const existente=(await db.query('SELECT cd.dentist_id FROM customer_dentists cd WHERE cd.laboratory_id=$1 AND cd.customer_id=$2 AND cd.active ORDER BY cd.dentist_id LIMIT 1',[LAB_ID,selected.customer_id])).rows[0];assert.ok(existente,'Dentista SINTÉTICO de CLN-001');
+  await page.getByRole('combobox',{name:/Dentista solicitante/}).selectOption(`${selected.customer_id}|${existente.dentist_id}`);
   const patient=page.getByRole('textbox',{name:/Nombre o referencia del paciente/});await patient.fill('Paciente alta rápida SINTÉTICO');
-  await page.getByRole('group',{name:'Dentición'}).getByRole('button',{name:'Adulta',exact:true}).click();
   const name=`Ana Captura ${randomUUID().slice(0,8)} López SINTÉTICA`;
   const create=async value=>{await page.getByRole('button',{name:'+ Nuevo dentista'}).click();await page.getByRole('textbox',{name:'Nombre del nuevo dentista'}).fill(value);await page.getByRole('combobox',{name:'Sucursal del nuevo dentista'}).selectOption(branchId);await page.getByRole('button',{name:'Crear y seleccionar dentista'}).click();await page.getByText('Dentista vinculado y seleccionado. Los datos de la orden permanecen en pantalla.').waitFor();};
   await create(name);
@@ -36,9 +36,9 @@ test('CA-032 · alta rápida avisa homónimo y conserva la orden escrita',{timeo
   await page.getByRole('combobox',{name:'Sucursal del nuevo dentista'}).selectOption(branchId);
   await page.getByRole('button',{name:'Crear y seleccionar dentista'}).click();
   assert.match(warningText,/Ya existe un dentista parecido/);assert.match(warningText,new RegExp(name));
-  await page.waitForFunction(expected=>[...document.querySelectorAll('select')].some(s=>s.closest('label')?.textContent.startsWith('Dentista solicitante')&&s.selectedOptions[0]?.textContent===expected),`Dra. ${name}`);
+  await page.waitForFunction(expected=>[...document.querySelectorAll('select')].some(s=>s.closest('label')?.textContent.includes('Nombre del doctor')&&s.selectedOptions[0]?.textContent.startsWith(`${expected} · `)),`Dra. ${name}`);
   assert.equal(await patient.inputValue(),'Paciente alta rápida SINTÉTICO');
-  assert.equal(await page.getByRole('combobox',{name:/Dentista solicitante/}).locator('option:checked').textContent(),`Dra. ${name}`);
+  assert.ok((await page.getByRole('combobox',{name:/Dentista solicitante/}).locator('option:checked').textContent()).startsWith(`Dra. ${name} · `));
   const rows=(await db.query(`SELECT d.id,d.display_name,dp.email,cd.customer_id,cd.customer_branch_id FROM dentists d JOIN customer_dentists cd ON(cd.laboratory_id,cd.dentist_id)=(d.laboratory_id,d.id)
    LEFT JOIN dentist_profiles dp ON(dp.laboratory_id,dp.dentist_id)=(d.laboratory_id,d.id) WHERE d.laboratory_id=$1 AND d.display_name=ANY($2::text[]) ORDER BY d.display_name`,[LAB_ID,[name,`Dra. ${name}`]])).rows;
   assert.equal(rows.length,2);assert.ok(rows.every(r=>r.customer_id===selected.customer_id&&r.customer_branch_id===branchId&&r.email===null),JSON.stringify(rows));

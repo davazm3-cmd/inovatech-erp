@@ -1,0 +1,103 @@
+import {test} from 'node:test';import assert from 'node:assert/strict';
+import {modoToqueCaptura,tocarDienteCaptura,fijarRetencionCaptura,pideRetencionCaptura,fijarArcadaCaptura,estadosBocaCaptura,choquesBocaCaptura,fijarNumeroPruebasCaptura,numeroPruebasCaptura,elegirPruebaCaptura,erroresPruebasSimplesCaptura,marcarEnviadoCaptura,repartirEnviadosCaptura,pruebasDelTrabajoCaptura,ajustarPruebasAlMaterialCaptura,cobrarPruebasCaptura,pideCantidadCaptura,fijarCantidadCaptura} from '../apps/web/src/components/captura/capturaSimple.mjs';
+import {validarCapturaOdontograma} from '../shared/captura-odontograma.mjs';
+
+const rol=(role,n,a,i)=>({role,admits_normal:n,admits_ausente:a,admits_implante:i});
+const corona={id:'c',category:'fija',definition:{display_name:'Zirconio · unidad monolítica',concept_class:'principal',charge_unit:'pieza',material_mode:'incluye_material',restoration_kind:'definitiva',roles:[rol('unidad',true,false,false)]}};
+const coronaImp={id:'ci',category:'implante',definition:{display_name:'Zirconio · corona sobre implantes',concept_class:'principal',charge_unit:'pieza',material_mode:'incluye_material',restoration_kind:'definitiva',implant_data_policy:'aviso',roles:[rol('unidad',false,false,true)]}};
+const barra={id:'b',category:'implante',definition:{display_name:'Barra',concept_class:'principal',charge_unit:'arcada',material_mode:'incluye_material',restoration_kind:'definitiva',allowed_arches:['superior','inferior'],implant_data_policy:'aviso',roles:[rol('anclaje_componente',false,false,true),rol('diente_repuesto',false,true,false)]}};
+const placa={id:'p',category:'removible',definition:{display_name:'Placa bilateral',concept_class:'principal',charge_unit:'protesis',material_mode:'incluye_material',restoration_kind:'definitiva',allowed_arches:['superior','inferior'],roles:[rol('diente_repuesto',false,true,false),rol('pilar_removible',true,false,false)]}};
+const total={id:'t',category:'removible',definition:{display_name:'Placa total',concept_class:'principal',charge_unit:'arcada',material_mode:'incluye_material',restoration_kind:'definitiva',allowed_arches:['superior','inferior'],roles:[rol('diente_repuesto',false,true,false)]}};
+const trabajo=(id,item)=>({id,category:item.category,catalog_item_id:item.id,lines:[{line_key:`${id}-l`,line_no:1,catalog_item_id:item.id,teeth:[],connectors:[]}]});
+const form=(...works)=>({header:{dentition:'adulta'},tooth_states:[],sent_items:[],works});
+const catalogo=[corona,coronaImp,barra,placa,total];
+
+test('El tipo y el concepto deciden qué hace cada toque',()=>{
+ assert.deepEqual([corona,coronaImp,barra,placa,total].map(modoToqueCaptura),['unidad','implante','barra','removible','arcada']);
+});
+test('Fija: un toque agrega la corona, otro la quita, y la arcada se deduce',()=>{
+ let f=form(trabajo('w',corona));f=tocarDienteCaptura(f,'w',11,corona).form;f=tocarDienteCaptura(f,'w',21,corona).form;
+ assert.deepEqual(f.works[0].lines[0].teeth.map(t=>[t.tooth,t.role]),[[11,'unidad'],[21,'unidad']]);assert.equal(f.works[0].lines[0].arch,'superior');
+ f=tocarDienteCaptura(f,'w',11,corona).form;assert.deepEqual(f.works[0].lines[0].teeth.map(t=>t.tooth),[21]);
+});
+test('Removible: pide arcada; un toque repone, dos ponen gancho, tres quitan',()=>{
+ let f=form(trabajo('w',placa));assert.match(tocarDienteCaptura(f,'w',36,placa).aviso,/arcada/);
+ f=fijarArcadaCaptura(f,'w','inferior');assert.match(tocarDienteCaptura(f,'w',11,placa).aviso,/no es de la arcada/);
+ f=tocarDienteCaptura(f,'w',36,placa).form;assert.equal(f.works[0].lines[0].teeth[0].role,'diente_repuesto');
+ f=tocarDienteCaptura(f,'w',36,placa).form;assert.equal(f.works[0].lines[0].teeth[0].role,'pilar_removible');
+ f=tocarDienteCaptura(f,'w',36,placa).form;assert.equal(f.works[0].lines[0].teeth.length,0);
+});
+test('Placa total no lleva dientes; cambiar de arcada quita los de la otra',()=>{
+ assert.match(tocarDienteCaptura(form(trabajo('w',total)),'w',11,total).aviso,/solo elija la arcada/);
+ let f=fijarArcadaCaptura(form(trabajo('w',barra)),'w','superior');f=tocarDienteCaptura(f,'w',14,barra).form;f=fijarArcadaCaptura(f,'w','inferior');
+ assert.equal(f.works[0].lines[0].teeth.length,0);
+});
+test('Los estados en boca salen de los trabajos y el validador compartido los acepta',()=>{
+ const U=n=>`00000000-0000-4000-8000-${String(n).padStart(12,'0')}`,v=item=>({...item,id:U(item.id.charCodeAt(0)+item.id.length)});
+ const [ci,pl,co]=[coronaImp,placa,corona].map(v),cat=[ci,pl,co],t=(id,item)=>({id,revision:'1',category:item.category,catalog_item_id:item.id,catalog_item_version:'1',lines:[{line_key:U(id.length+100+item.id.length),line_no:1,catalog_item_id:item.id,catalog_item_version:'1',teeth:[],connectors:[]}]});
+ let f=form(t(U(1),ci),t(U(2),pl),t(U(3),co));f.works[1].lines[0].line_key=U(201);f.works[2].lines[0].line_key=U(202);
+ assert.equal(pideRetencionCaptura(ci),true);assert.equal(pideRetencionCaptura(co),false);
+ f=tocarDienteCaptura(f,U(1),14,ci).form;f=fijarRetencionCaptura(f,U(1),'cementada');f=fijarArcadaCaptura(f,U(2),'inferior');f=tocarDienteCaptura(f,U(2),36,pl).form;f=tocarDienteCaptura(f,U(2),34,pl).form;f=tocarDienteCaptura(f,U(2),34,pl).form;f=tocarDienteCaptura(f,U(3),11,co).form;
+ const previo={tooth:14,state:'implante',implant_system_catalog:'implante_sistemas',implant_system_code:'x'};
+ const estados=estadosBocaCaptura(f.works,cat,[previo]);
+ assert.deepEqual(estados.map(s=>[s.tooth,s.state]),[[14,'implante'],[36,'ausente']]);assert.equal(estados[0].implant_system_code,'x');
+ const mapa=new Map(cat.map(i=>[`${i.id}/1`,{...i.definition,id:i.id,category:i.category,roles:i.definition.roles,cells:[]}]));
+ const r=validarCapturaOdontograma({dentition:'adulta',tooth_states:estados,works:f.works.map(w=>({id:w.id,revision:w.revision,catalog_item_id:w.catalog_item_id,catalog_item_version:w.catalog_item_version,selected_type:w.category,lines:w.lines}))},mapa);
+ assert.deepEqual(r.errors,[]);
+});
+test('Un diente con estados distintos en dos trabajos se avisa',()=>{
+ let f=form(trabajo('a',corona),trabajo('b',coronaImp));f=tocarDienteCaptura(f,'a',11,corona).form;f=tocarDienteCaptura(f,'b',11,coronaImp).form;
+ assert.equal(choquesBocaCaptura(f.works,catalogo).length,1);
+});
+test('Pruebas por número: crecen y bajan sin tocar las guardadas',()=>{
+ let plan=fijarNumeroPruebasCaptura([],3,'w');assert.equal(numeroPruebasCaptura(plan),3);
+ plan=elegirPruebaCaptura(plan,plan[0].client_key,'resina',[{code:'resina',label:'Prueba de resina'}]);plan=elegirPruebaCaptura(plan,plan[1].client_key,'__otra',[]);
+ assert.deepEqual(erroresPruebasSimplesCaptura([{planned_proofs:plan}]),['Trabajo 1: escriba cuál es la prueba 2.','Trabajo 1: elija la prueba 3.']);
+ plan=fijarNumeroPruebasCaptura(plan,1,'w');assert.deepEqual(plan.map(p=>p.name),['Prueba de resina']);
+ assert.equal(numeroPruebasCaptura(fijarNumeroPruebasCaptura([{id:'x',kind:'catalogo',proof_code:'a',state:'creada'}],0,'w')),1);
+});
+test('Lo enviado se marca por trabajo y viaja como unión de la orden',()=>{
+ let f=form({...trabajo('a',corona),sent_items:[]},{...trabajo('b',coronaImp),sent_items:[]});
+ f=marcarEnviadoCaptura(f,'a',{kind:'catalogo',item_code:'modelo_fisico'},true);f=marcarEnviadoCaptura(f,'b',{kind:'catalogo',item_code:'modelo_fisico'},true);f=marcarEnviadoCaptura(f,'b',{kind:'catalogo',item_code:'analogo'},true);
+ assert.deepEqual(f.sent_items.map(e=>e.item_code),['modelo_fisico','analogo']);
+ f=marcarEnviadoCaptura(f,'a',{kind:'catalogo',item_code:'modelo_fisico'},false);assert.deepEqual(f.sent_items.map(e=>e.item_code),['modelo_fisico','analogo']);
+ const disp=[{code:'modelo_fisico',attributes:{tipos_trabajo:['fija','implante']}},{code:'analogo',attributes:{tipos_trabajo:['implante']}}];
+ const r=repartirEnviadosCaptura({...f,works:f.works.map(w=>({...w,sent_items:undefined}))},disp);
+ assert.deepEqual(r.works.map(w=>w.sent_items.map(e=>e.item_code)),[['modelo_fisico'],['modelo_fisico','analogo']]);
+ // Orden guardada con 217: cada elemento vuelve a los trabajos donde se marcó, no a todos los que lo admiten.
+ const g=repartirEnviadosCaptura({...f,sent_items:[{kind:'catalogo',item_code:'modelo_fisico',work_ids:['b']},{kind:'otro',other_text:'Llave',work_ids:['b']}],works:f.works.map(w=>({...w,sent_items:undefined}))},disp);
+ assert.deepEqual(g.works.map(w=>w.sent_items.map(e=>e.item_code??e.other_text)),[[],['modelo_fisico','Llave']]);
+});
+test('La lista de pruebas sale del tipo y, si el material las declara, solo de sus pruebas sugeridas',()=>{
+ const pr=(code,tipos)=>({catalog_key:'pruebas',code,label:code,active:true,attributes:{tipos_trabajo:tipos}});
+ const tecnico=[pr('resina',['fija']),pr('metal',['fija']),pr('color',['fija']),pr('cera',['removible'])];
+ assert.deepEqual(pruebasDelTrabajoCaptura(tecnico,'fija',corona).map(t=>t.code),['resina','metal','color']);
+ const mp={...corona,definition:{...corona.definition,suggested_proof_codes:['metal','color']}};
+ assert.deepEqual(pruebasDelTrabajoCaptura(tecnico,'fija',mp).map(t=>t.code),['metal','color']);
+ const plan=[{client_key:'a',kind:'catalogo',proof_code:'resina',name:'resina'},{client_key:'b',kind:'catalogo',proof_code:'metal',name:'metal'},{id:'g',kind:'catalogo',proof_code:'resina',name:'resina'}];
+ assert.deepEqual(ajustarPruebasAlMaterialCaptura(plan,pruebasDelTrabajoCaptura(tecnico,'fija',mp)).map(p=>p.proof_code),['','metal','resina']);
+});
+test('Material sin pruebas: lista vacía y se quitan las pruebas sin guardar',()=>{
+ const sin={...corona,definition:{...corona.definition,no_proofs:true}},tecnico=[{catalog_key:'pruebas',code:'resina',label:'Resina',active:true,attributes:{tipos_trabajo:['fija']}}];
+ assert.deepEqual(pruebasDelTrabajoCaptura(tecnico,'fija',sin),[]);
+ assert.deepEqual(ajustarPruebasAlMaterialCaptura([{client_key:'a',kind:'catalogo',proof_code:'resina'},{id:'g',kind:'catalogo',proof_code:'resina'}],[],sin).map(p=>p.id??p.client_key),['g']);
+});
+test('Cada prueba que se cobra suma una unidad al extra que la cobra y se quita al quedar en cero',()=>{
+ const cargo={id:'r',category:'fija',revision:'2',definition:{display_name:'Prueba de resina',concept_class:'extra',charge_unit:'cantidad',enabled:true,charged_proof_code:'resina'}};
+ const cat=[corona,cargo];let f=form({...trabajo('w',corona),planned_proofs:[{client_key:'a',kind:'catalogo',proof_code:'resina'},{client_key:'b',kind:'catalogo',proof_code:'metal'}]});
+ f=cobrarPruebasCaptura(f,'w',cat);let extra=f.works[0].lines.filter(l=>l.line_no>1);
+ assert.deepEqual(extra.map(l=>[l.catalog_item_id,l.catalog_item_version,l.quantity,l.line_no]),[['r','2','1',2]]);
+ f.works[0].planned_proofs.push({client_key:'c',kind:'catalogo',proof_code:'resina'},{id:'x',kind:'catalogo',proof_code:'resina',state:'cancelada'});
+ f=cobrarPruebasCaptura(f,'w',cat);assert.equal(f.works[0].lines.find(l=>l.line_no>1).quantity,'2');
+ f.works[0].planned_proofs=[];f=cobrarPruebasCaptura(f,'w',cat);assert.equal(f.works[0].lines.length,1);
+});
+
+test('solo el material principal que se cobra por cantidad pide la cantidad y se guarda en su línea (David, 2026-10-30)',()=>{
+ assert.equal(pideCantidadCaptura({definition:{concept_class:'principal',charge_unit:'cantidad'}}),true);
+ assert.equal(pideCantidadCaptura({definition:{concept_class:'principal',charge_unit:'pieza'}}),false);
+ assert.equal(pideCantidadCaptura({definition:{concept_class:'extra',charge_unit:'cantidad'}}),false);
+ const form={works:[{id:'w1',lines:[{line_no:1,quantity:'1',teeth:[]},{line_no:2,quantity:'1',teeth:[]}]}]};
+ const f=fijarCantidadCaptura(form,'w1',' 2 ');
+ assert.deepEqual(f.works[0].lines.map(l=>l.quantity),['2','1']);
+ assert.equal(form.works[0].lines[0].quantity,'1');
+});

@@ -50,7 +50,8 @@ test('CA-064: alta, portal, presupuesto y edición montan los mismos componentes
  const campos=h=>[...h.matchAll(/data-capture-id="([^"]+)"/g)].map(m=>m[1]).sort();
  assert.deepEqual(campos(portal),campos(alta));assert.deepEqual(campos(edicion),campos(alta));
  const p=src('apps/web/src/pages/CapturaOrdenPage.jsx'),app=src('apps/web/src/App.jsx'),ordenes=src('apps/web/src/pages/OrdenesCapturaPage.jsx');
- for(const tag of ['<OdontogramaCaptura','<ColoresTrabajoCaptura','<ElementosCaptura','<EdicionPublicaOrdenPanel','<ImpresionOrdenPanel'])assert.equal(p.split(tag).length-1,1,`${tag} se monta una sola vez`);
+ // Captura simplificada (David, 2026-10-30): cada trabajo se edita con TrabajoCapturaSimple, montado en un solo lugar.
+ for(const tag of ['<TrabajoCapturaSimple','<EdicionPublicaOrdenPanel','<ImpresionOrdenPanel'])assert.equal(p.split(tag).length-1,1,`${tag} se monta una sola vez`);
  assert.equal((app.match(/element=\{<Ordenes \/>\}/g)||[]).length,2,'alta (/ordenes) y detalle (/ordenes/:id) usan la misma página');
  assert.equal((ordenes.match(/<CapturaOrdenPage \/>/g)||[]).length,1,'que monta la Captura una sola vez');
 });

@@ -105,7 +105,7 @@ test('D37 navegador: la orden en revisión ofrece Aceptar y Devolver solo a quie
   assert.ok(Array.isArray(dtoDen?.allowed_actions),'la clínica lee la orden');
   assert.equal(dtoDen.allowed_actions.some(a=>['aceptar','devolver'].includes(a)),false,JSON.stringify(dtoDen.allowed_actions));
   await den.page.goto(`${base}/captura/ordenes?context=${f.ctx_dentista}&orden=${id}`);
-  const selD=den.page.getByRole('combobox',{name:/Contexto de captura/});await selD.locator(`option[value="${f.ctx_dentista}"]`).waitFor({state:'attached'});if(await selD.inputValue()!==f.ctx_dentista)await selD.selectOption(f.ctx_dentista);
+  const selD=den.page.getByRole('combobox',{name:/Contexto de captura/});if(await selD.count()&&await selD.inputValue()!==f.ctx_dentista)await selD.selectOption(f.ctx_dentista);
   await den.page.getByRole('region',{name:'Acciones de estado de la orden'}).waitFor({timeout:30000});
   assert.equal(await den.page.getByRole('region',{name:'Revisión del laboratorio'}).count(),0);
   assert.equal(await den.page.getByRole('button',{name:'Aceptar orden'}).count(),0);assert.equal(await den.page.getByRole('button',{name:'Devolver para corrección'}).count(),0);

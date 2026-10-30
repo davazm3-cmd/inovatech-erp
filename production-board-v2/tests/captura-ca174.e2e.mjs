@@ -33,15 +33,15 @@ test('CA-174 navegador: propuesta, bloqueo, retiro, aplicación y rechazo con hi
   const proposalButton=panel.getByRole('button',{name:'Preparar propuesta clínica'});
   await proposalButton.waitFor().catch(async()=>{assert.fail(`No apareció la propuesta: ${await panel.textContent()}`);});
   await proposalButton.click();
-  await page.getByRole('textbox',{name:'Instrucciones generales'}).fill('Primer cambio propuesto SINTÉTICO CA174');
+  await page.getByRole('textbox',{name:/Instrucciones del trabajo 1/}).fill('Primer cambio propuesto SINTÉTICO CA174');
   assert.equal(await page.locator('.captura-barra').getByRole('button',{name:'Guardar cambios del borrador'}).isDisabled(),true);
   await panel.getByRole('textbox',{name:'Motivo',exact:true}).fill('x'.repeat(500));await panel.getByRole('button',{name:'Registrar solicitud'}).click();
-  await panel.getByRole('heading',{name:'Cambio solicitado · Abierta'}).waitFor();let requests=await requestRows(db,f.id);assert.equal(requests.length,1);assert.equal(requests[0].reason.length,500);assert.equal(requests[0].requested_changes.header.instructions,'Primer cambio propuesto SINTÉTICO CA174');
+  await panel.getByRole('heading',{name:'Cambio solicitado · Abierta'}).waitFor();let requests=await requestRows(db,f.id);assert.equal(requests.length,1);assert.equal(requests[0].reason.length,500);assert.equal(requests[0].requested_changes.works[0].instructions,'Primer cambio propuesto SINTÉTICO CA174');
   assert.equal((await db.query('SELECT revision::text FROM orders WHERE laboratory_id=$1 AND id=$2',[LAB_ID,f.id])).rows[0].revision,f.revision);
   const admin=(await db.query('SELECT revision::text,current_quote_revision::text FROM order_admin WHERE laboratory_id=$1 AND order_id=$2',[LAB_ID,f.id])).rows[0];
   const blocked=await post(page,`/captura/ordenes/${f.id}/incorporacion`,{context_id:f.lab_context,expected_revision:admin.revision,expected_order_revision:f.revision,quote_revision:admin.current_quote_revision,work_ids:null});assert.equal(blocked.status(),409);assert.equal((await blocked.json()).code,'SOLICITUD_CAMBIO_ABIERTA');
   await panel.getByRole('button',{name:'Retirar mi solicitud'}).click();await panel.getByRole('heading',{name:'Cambio solicitado · Retirada'}).waitFor();
-  await panel.getByRole('button',{name:'Preparar propuesta clínica'}).click();await page.getByRole('textbox',{name:'Instrucciones generales'}).fill('Cambio aplicado SINTÉTICO CA174');
+  await panel.getByRole('button',{name:'Preparar propuesta clínica'}).click();await page.getByRole('textbox',{name:/Instrucciones del trabajo 1/}).fill('Cambio aplicado SINTÉTICO CA174');
   await panel.getByRole('textbox',{name:'Motivo',exact:true}).fill('Aplicar propuesta SINTÉTICA');await panel.getByRole('button',{name:'Registrar solicitud'}).click();
   await panel.getByRole('heading',{name:'Cambio solicitado · Abierta'}).waitFor();requests=await requestRows(db,f.id);assert.equal(requests.length,2);
   await laboratory();panel=page.locator('section[data-help-id="captura.solicitudes-cambio"]');await panel.getByRole('heading',{name:'Cambio solicitado · Abierta'}).waitFor();
@@ -50,7 +50,7 @@ test('CA-174 navegador: propuesta, bloqueo, retiro, aplicación y rechazo con hi
   await open.getByRole('textbox',{name:'Motivo del resultado'}).fill('Aplicación revisada SINTÉTICA');await open.getByRole('button',{name:'Aplicar mediante el circuito autorizado'}).click();
   await panel.getByRole('heading',{name:'Cambio solicitado · Aplicada'}).waitFor();requests=await requestRows(db,f.id);assert.equal(requests[1].status,'aplicada');
   const revised=(await db.query('SELECT revision::text FROM orders WHERE laboratory_id=$1 AND id=$2',[LAB_ID,f.id])).rows[0].revision;assert.equal(BigInt(revised),BigInt(f.revision)+1n);assert.equal(requests[1].applied_order_revision,revised);
-  await clinic();panel=page.locator('section[data-help-id="captura.solicitudes-cambio"]');await panel.getByRole('button',{name:'Registrar solicitud'}).waitFor();await page.getByRole('textbox',{name:'Instrucciones generales'}).inputValue().then(value=>assert.equal(value,'Cambio aplicado SINTÉTICO CA174'));
+  await clinic();panel=page.locator('section[data-help-id="captura.solicitudes-cambio"]');await panel.getByRole('button',{name:'Registrar solicitud'}).waitFor();await page.getByRole('textbox',{name:/Instrucciones del trabajo 1/}).inputValue().then(value=>assert.equal(value,'Cambio aplicado SINTÉTICO CA174'));
   await panel.getByRole('textbox',{name:'Motivo',exact:true}).fill('Tercer cambio SINTÉTICO');await panel.getByRole('button',{name:'Registrar solicitud'}).click();await panel.getByRole('heading',{name:'Cambio solicitado · Abierta'}).waitFor();
   await laboratory();panel=page.locator('section[data-help-id="captura.solicitudes-cambio"]');const third=panel.getByRole('heading',{name:'Cambio solicitado · Abierta'}).locator('..');await third.getByRole('textbox',{name:'Motivo del resultado'}).fill('No procede SINTÉTICO');await third.getByRole('button',{name:'Rechazar con motivo'}).click();await panel.getByRole('heading',{name:'Cambio solicitado · Rechazada'}).waitFor();
   assert.equal((await db.query('SELECT revision::text FROM orders WHERE laboratory_id=$1 AND id=$2',[LAB_ID,f.id])).rows[0].revision,revised);

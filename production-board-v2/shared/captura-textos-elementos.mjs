@@ -41,3 +41,6 @@ export const TEXTO_CORRECCION_SIN_SOLICITANTE = 'Indique quién pidió corregir 
 // V-340 · 422 SOLICITANTE_NO_VALIDO. `persona`: nombre de quien se indicó.
 export const textoSolicitanteNoValido = ({ persona }) =>
   `${persona} no puede pedir esta corrección: la pide el dentista de la orden, el administrador de la clínica o el personal de la clínica que tiene acceso a la orden.`;
+// 217: en qué trabajos de la orden se marcó un objeto que envió la clínica (vacío en órdenes anteriores).
+export const textoTrabajosEnviado = (trabajos) => !trabajos?.length ? ''
+  : ` · ${trabajos.length === 1 ? 'trabajo' : 'trabajos'} ${trabajos.length === 1 ? trabajos[0] : `${trabajos.slice(0, -1).join(', ')} y ${trabajos.at(-1)}`}`;

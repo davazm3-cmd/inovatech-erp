@@ -16,7 +16,7 @@ import {mismoTrabajo} from '../../../../shared/captura-edicion-comparacion.mjs';
 import {autorUrgenciaVersion} from '../../../../shared/captura-autor-urgencia.mjs';
 import {cargarEsperaClinica,exigirAccesoEsperaClinica} from './captura-espera-clinica.js';
 import {leerAutoridadPresupuestoCaptura} from './captura-presupuesto-policy.js';
-import {persistirElementosCaptura,copiarElementosCaptura} from './captura-elementos.js';
+import {persistirElementosCaptura,copiarElementosCaptura,unirEnviadosPorTrabajo} from './captura-elementos.js';
 import {agregarPruebaCaptura,listarPruebasCaptura,cancelarPruebaPlanCaptura} from './captura-pruebas.js';
 import {randomUUID} from 'node:crypto';
 import {ApiError} from '../security.js';
@@ -73,7 +73,7 @@ export async function leerOrdenCaptura(c,config,auth,id,contextId,{lock=false}={
   }
  }
  const tooth_states=(await c.query('SELECT tooth,state,implant_system_catalog,implant_system_code,implant_connection_catalog,implant_connection_code FROM order_tooth_states WHERE laboratory_id=$1 AND order_id=$2 AND header_revision=$3 ORDER BY tooth',[config.labId,id,order.header_revision])).rows;
- const sent_items=(await c.query('SELECT kind,item_code,other_text,label FROM order_sent_items WHERE laboratory_id=$1 AND order_id=$2 AND header_revision=$3 ORDER BY item_no',[config.labId,id,order.header_revision])).rows;
+ const sent_items=(await c.query('SELECT e.kind,e.item_code,e.other_text,e.label,coalesce((SELECT array_agg(l.work_id ORDER BY w.position) FROM order_sent_item_works l JOIN works w ON(w.laboratory_id,w.id)=(l.laboratory_id,l.work_id) WHERE (l.laboratory_id,l.order_id,l.header_revision,l.item_no)=(e.laboratory_id,e.order_id,e.header_revision,e.item_no)),\'{}\') AS work_ids FROM order_sent_items e WHERE e.laboratory_id=$1 AND e.order_id=$2 AND e.header_revision=$3 ORDER BY e.item_no',[config.labId,id,order.header_revision])).rows;
  const commercialAccess=!order.clinic_approval_pending&&(kindLab(context)?labScope(auth,'ordenes.economia')||labScope(auth,'finanzas.leer'):authorizeOrder(context,'orders.economy.read',model).allowed||budget.canReadAmounts);
  const replacement_material_catalog=[];const replacementKeys=new Set(works.flatMap(w=>w.lines.flatMap(l=>l.teeth.filter(t=>t.replacement_material_item_id).map(t=>`${t.replacement_material_item_id}/${t.replacement_material_item_version}`))));
  for(const key of replacementKeys){const[item,version]=key.split('/'),m=(await c.query('SELECT v.item_id AS id,v.version::text AS revision,i.category,v.display_name,v.concept_class,v.charge_unit FROM catalog_item_versions v JOIN catalog_items i ON(i.laboratory_id,i.id)=(v.laboratory_id,v.item_id)WHERE(v.laboratory_id,v.item_id,v.version)=($1,$2,$3)',[config.labId,item,version])).rows[0];if(m)replacement_material_catalog.push({id:m.id,revision:m.revision,category:m.category,definition:{display_name:m.display_name,category:m.category,concept_class:m.concept_class,charge_unit:m.charge_unit,enabled:false,historical:true}});}
@@ -195,7 +195,10 @@ export async function guardarOrdenCaptura(c,config,{auth,key,body,orderId=null,s
  }
  await persistirOdontograma(c,config,{orderId:id,headerRevision:head,captura,skipWorkIds:edicionEnviada?new Set(mapping.filter(m=>existing?.works.some(old=>old.work_id===m.work_id&&old.work_revision===m.work_revision)).map(m=>m.work_id)):new Set()});
  const clinicalReport=await persistirReporteClinicoCaptura(c,config,{orderId:id,headerRevision:head,auth,key,contextId:body.context_id,captura,mapping,report:reporteClinicoCaptura(validation,deductions),motivos:reasons});
- if(body.sent_items!==undefined)await persistirElementosCaptura(c,config,{orderId:id,headerRevision:head,items:body.sent_items,sourceOrderId:sourceElementOrderId,esLaboratorio:kindLab(authority.context)});
+ if(body.sent_items!==undefined&&body.works.some(w=>w.sent_items!==undefined))throw new ApiError(400,'DATOS_INVALIDOS','Lo que envía la clínica va por orden o por trabajo, no de las dos formas.');
+ const porTrabajo=body.works.some(w=>w.sent_items!==undefined)?unirEnviadosPorTrabajo(body.works.map((w,i)=>({work_id:mapping[i].work_id,sent_items:w.sent_items}))):null;
+ if(porTrabajo)await persistirElementosCaptura(c,config,{orderId:id,headerRevision:head,items:porTrabajo.map(x=>x.item),workIds:porTrabajo.map(x=>x.work_ids),sourceOrderId:sourceElementOrderId,esLaboratorio:kindLab(authority.context)});
+ else if(body.sent_items!==undefined)await persistirElementosCaptura(c,config,{orderId:id,headerRevision:head,items:body.sent_items,sourceOrderId:sourceElementOrderId,esLaboratorio:kindLab(authority.context)});
  else if(existing)await copiarElementosCaptura(c,config,{orderId:id,fromHeader:existing.header_revision,toHeader:head});
  if(edicionEnviada)await aplicarPlanEdicionCaptura(c,config,auth,{orderId:id,contextId:body.context_id,key,works:body.works,mapping});
  else{

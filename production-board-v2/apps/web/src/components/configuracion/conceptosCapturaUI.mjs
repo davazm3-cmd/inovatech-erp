@@ -26,7 +26,7 @@ export const ESQUEMA_COLORES = 'captura-colores-v1', ESQUEMA_SIN_DETALLES = 'sin
 export const CAMPOS_CONCEPTO = ['category','display_name','unit','details_schema_version','synthetic','enabled','concept_class','charge_unit',
   'material_mode','restoration_kind','business_days','implant_data_policy','retention','odontogram_symbol','odontogram_color','allowed_arches',
   'double_arch','coverages','clinical_fields','removable_clinical_mode','service_group','orthodontic_subgroup_code','size_axis','cut_points',
-  'separates_extension','clasp_includable','suggested_proof_codes'];
+  'separates_extension','clasp_includable','suggested_proof_codes','no_proofs','charged_proof_code'];
 
 // Concepto nuevo: sin clase, unidad de cobro ni días (los define el laboratorio); habilitado para que la base exija lo necesario.
 export function conceptoNuevo(category='fija'){
@@ -35,7 +35,7 @@ export function conceptoNuevo(category='fija'){
     enabled:true,concept_class:null,charge_unit:null,material_mode:null,restoration_kind:null,business_days:null,implant_data_policy:null,
     retention:null,odontogram_symbol:null,odontogram_color:null,allowed_arches:[],double_arch:null,coverages:[],clinical_fields:[],
     removable_clinical_mode:null,service_group:null,orthodontic_subgroup_code:null,size_axis:null,cut_points:[],separates_extension:null,
-    clasp_includable:null,suggested_proof_codes:[],roles:[],cells:[]};
+    clasp_includable:null,suggested_proof_codes:[],no_proofs:false,charged_proof_code:null,roles:[],cells:[]};
 }
 
 // Concepto existente (GET /captura/catalogo): su versión vigente completa, para editarla sin perder ningún campo.
@@ -43,7 +43,7 @@ export function conceptoDesdeItem(item){
   const d=item?.definition??{};
   const c=Object.fromEntries(CAMPOS_CONCEPTO.map(k=>[k,structuredClone(k==='category'?item.category:d[k]??null)]));
   for(const k of ['allowed_arches','coverages','clinical_fields','cut_points','suggested_proof_codes'])c[k]=Array.isArray(c[k])?c[k]:[];
-  c.synthetic=Boolean(d.synthetic);c.enabled=d.enabled!==false;
+  c.synthetic=Boolean(d.synthetic);c.enabled=d.enabled!==false;c.no_proofs=Boolean(d.no_proofs);
   c.roles=structuredClone(item.roles??[]).map(({role,admits_normal,admits_ausente,admits_implante})=>({role,admits_normal,admits_ausente,admits_implante}));
   c.cells=structuredClone(item.cells??[]).map(celdaLimpia);
   return c;
