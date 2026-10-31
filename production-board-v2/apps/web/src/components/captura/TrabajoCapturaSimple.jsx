@@ -14,9 +14,9 @@ const MARCA={unidad:'Corona',anclaje_componente:'Implante',diente_repuesto:'Falt
 const def=i=>i?.definition??i;
 const activa=p=>!p.cancel_reason&&!['cancelada','cerrada_por_cancelacion'].includes(p.state);
 
-export default function TrabajoCapturaSimple({work,index,color,catalog,technical,policy,form,setForm,estado,urgencia,instrucciones,onType,onPrincipal,onRemove,puedeQuitar,disabled,ranuraArchivos,puedeAgregarImplante=false,onImplanteAgregado,guias=[]}){
+export default function TrabajoCapturaSimple({work,index,color,catalog,technical,policy,form,setForm,estado,urgencia,instrucciones,onType,onPrincipal,onRemove,puedeQuitar,disabled,ranuraArchivos,onArchivosAqui,puedeAgregarImplante=false,onImplanteAgregado,guias=[]}){
  const [aviso,setAviso]=useState(null),[otro,setOtro]=useState('');
- const n=index+1,item=catalog.find(c=>c.id===work.catalog_item_id),modo=modoToqueCaptura(item),line=work.lines.find(l=>l.line_no===1)??work.lines[0];
+ const guardado=Boolean(work.work_id),n=index+1,item=catalog.find(c=>c.id===work.catalog_item_id),modo=modoToqueCaptura(item),line=work.lines.find(l=>l.line_no===1)??work.lines[0];
  const materiales=catalog.filter(c=>c.category===work.category&&def(c).concept_class==='principal'&&def(c).enabled!==false).sort((a,b)=>def(a).display_name.localeCompare(def(b).display_name,'es'));
  const pruebasDisponibles=pruebasDelTrabajoCaptura(technical,work.category,item);
  const enviables=technical.filter(t=>t.catalog_key==='elementos_enviados'&&t.active!==false&&t.attributes?.tipos_trabajo?.includes(work.category));
@@ -98,7 +98,10 @@ export default function TrabajoCapturaSimple({work,index,color,catalog,technical
    :<p className="captura-extras-vacio">{work.category?'El laboratorio no ha configurado qué se envía para este tipo.':'La lista sale del tipo del trabajo.'}</p>}
   </section>
   <section className="captura-simple-paso" data-capture-id="captura.trabajo-simple.archivos" data-help-id="captura.trabajo.archivos"><Paso num={9}>Subir archivo</Paso>
-   {ranuraArchivos?<div className="captura-simple-archivos" ref={ranuraArchivos}/>:<p className="captura-simple-ayuda" data-capture-id="captura.trabajo-simple.archivos-orden" data-capture-kind="mensaje">Por ahora los archivos se guardan con la orden: súbalos en el paso 9 del trabajo 1.</p>}
+   {ranuraArchivos?<div className="captura-simple-archivos" ref={ranuraArchivos}/>
+    :!onArchivosAqui?<p className="captura-simple-ayuda" data-capture-id="captura.trabajo-simple.archivos-orden" data-capture-kind="mensaje">Los archivos de la orden están en «Archivos y escaneos».</p>
+    :guardado?<button type="button" data-capture-id="captura.trabajo-simple.archivos-aqui" onClick={onArchivosAqui}>Subir archivos de este trabajo</button>
+    :<p className="captura-simple-ayuda" data-capture-id="captura.trabajo-simple.archivos-sin-guardar" data-capture-kind="mensaje">Los archivos de este trabajo se suben después de guardar el borrador.</p>}
   </section>
 
  </article>;

@@ -50,9 +50,12 @@ function FotoAdjuntaCaptura({file,contextId}){
  </div>;
 }
 const labels={compartida:'Compartida con la clínica',comercial:'Comercial, sólo quien ve dinero',interna:'Interna del laboratorio',operacional:'Operacional histórica'};
-export default function CapturaArchivosPanel({orderId,contextId=null,cycle={},commercialAccess=false,permissions={lab:[],context:[]},actorSide='clinica',actorUserId=null,filePolicy=null,onPendingChange,initialFiles=null,initialLinks=null,trabajos=[]}){
- // 217: con más de un trabajo se elige para cuál es el archivo; sin elegir, es de toda la orden.
- const [trabajo,setTrabajo]=useState('');
+export default function CapturaArchivosPanel({orderId,contextId=null,cycle={},commercialAccess=false,permissions={lab:[],context:[]},actorSide='clinica',actorUserId=null,filePolicy=null,onPendingChange,initialFiles=null,initialLinks=null,trabajos=[],trabajoElegido=''}){
+ // 217: con más de un trabajo se elige para cuál es el archivo; sin elegir, es de toda la orden. El panel llega con el
+ // trabajo en cuyo paso 9 se abrió.
+ // Se ajusta en el mismo render en que el panel cambia de trabajo (sin esperar a un efecto).
+ const [trabajo,setTrabajo]=useState(trabajoElegido),[elegidoAntes,setElegidoAntes]=useState(trabajoElegido);
+ if(elegidoAntes!==trabajoElegido){setElegidoAntes(trabajoElegido);setTrabajo(trabajoElegido);}
  const [files,setFiles]=useState(initialFiles??[]),[links,setLinks]=useState(initialLinks??[]),[queue,setQueue]=useState([]),[visibility,setVisibility]=useState(''),[scan,setScan]=useState(''),[additional,setAdditional]=useState(false),[replacement,setReplacement]=useState(''),[action,setAction]=useState(null),[reason,setReason]=useState(''),[nextClass,setNextClass]=useState(''),[busy,setBusy]=useState(false),[loading,setLoading]=useState(false),[error,setError]=useState(''),[uncertain,setUncertain]=useState(false);
  const seq=useRef(0),attempt=useRef(null),sending=useRef(false);const {enviarComando,subirArchivo}=useCommand();
  const headers=contextId?{'X-Order-Context':contextId}:{};
