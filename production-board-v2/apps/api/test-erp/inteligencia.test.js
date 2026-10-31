@@ -5,6 +5,8 @@ import {owner, sesion, nuevaApp, cliente, capturarOrden, config, USERS, pagosYCo
 import {operacion, sid, FINANZAS_ID} from '../src/semillas/_util.js';
 import {ambito} from '../src/ajustes/index.js';
 import {alertas, TOPE_FILAS, ULTIMAS_SQL} from '../src/dominio/inteligencia.js';
+import {leerCalendarioPlazos} from '../src/dominio/captura-fechas.js';
+import {diasHabilesAtrasoCaptura} from '../../../shared/captura-fechas.mjs';
 
 // Inteligencia de Negocios sobre PostgreSQL real. Cada prueba crea sus propios datos y compara los indicadores con
 // consultas INDEPENDIENTES a la base (otra formulación, misma definición). No dependen del orden de ejecución.
@@ -274,9 +276,15 @@ test('alertas: reglas configuradas, detalle por rango y estado sin configuració
   assert.deepEqual(hoy.alertas.pendientes, []);
   assert.deepEqual(hoy.alertas.sin_configurar, []);
   // Una orden cancelada (D2 (a), D27) ya no está vencida.
-  const venc = await uno(`SELECT count(*)::int AS n FROM order_admin WHERE laboratory_id=$1 AND review_status='revisada_conforme' AND delivered_at IS NULL
-    AND cancelled_at IS NULL AND committed_due_date<(now() AT TIME ZONE $2)::date`, [lab, tz]);
+  // Respuesta 18: con calendario laboral vigente (otra prueba del grupo lo configura) solo cuenta un día hábil de atraso o
+  // más; sin calendario, toda fecha compromiso anterior a hoy. En fin de semana las dos reglas dan números distintos.
+  const fechaHoy = (await uno('SELECT (now() AT TIME ZONE $1)::date::text AS d', [tz])).d;
+  const compromisos = (await q(`SELECT committed_due_date::text AS f FROM order_admin WHERE laboratory_id=$1 AND review_status='revisada_conforme'
+    AND delivered_at IS NULL AND cancelled_at IS NULL AND committed_due_date<$2::date`, [lab, fechaHoy])).map(r => r.f);
+  const calendario = await leerCalendarioPlazos(owner, {labId: lab}, fechaHoy);
+  const venc = {n: calendario ? compromisos.filter(f => diasHabilesAtrasoCaptura({vencimiento: f, hoy: fechaHoy, calendar: calendario}) > 0).length : compromisos.length};
   const det = (await http.get(S.lectura, '/api/v1/inteligencia/alertas/ordenes_vencidas')).body;
+  assert.equal(det.atraso_habiles, Boolean(calendario));
   assert.equal(det.items.length, venc.n);
   assert.equal(hoy.alertas.items.find(a => a.id === 'ordenes_vencidas')?.conteo ?? 0, venc.n);
   const inact = (await http.get(S.coordinador, '/api/v1/inteligencia/alertas/clientes_inactivos?rango=1-30')).body;
