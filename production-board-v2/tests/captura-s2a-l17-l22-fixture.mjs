@@ -15,7 +15,7 @@ export async function ordenNativaL20L21(owner,config,user,adminUser){
   await c.query("INSERT INTO order_contexts(laboratory_id,id,user_id,kind,customer_id,capture_duty) VALUES($1,$2,$3,'lab_staff',$4,'reception')",[lab,adminContext,adminUser,context.customer_id]);
   for(const permission of ['orders.read','orders.create'])await c.query('INSERT INTO order_context_grants(laboratory_id,context_id,permission) VALUES($1,$2,$3)',[lab,adminContext,permission]);
   await c.query("INSERT INTO tech_catalog_items(laboratory_id,id,catalog_key,code,label,attributes) VALUES($1,$2,'motivos_cancelacion',$3,'Cierre L20 L21 SINTÉTICO','{\"exige_orden_relacionada\":false}')",[lab,randomUUID(),reasonCode]);
-  await c.query("INSERT INTO catalog_items(laboratory_id,id,category) VALUES($1,$2,'servicios')",[lab,item]);
+  await c.query("INSERT INTO catalog_items(laboratory_id,id,category) VALUES($1,$2,'removible')",[lab,item]);
   await c.query(`INSERT INTO catalog_item_versions(laboratory_id,item_id,version,display_name,unit,details_schema_version,
    synthetic,enabled,concept_class,search_key,charge_unit,material_mode,restoration_kind,business_days,service_group)
    VALUES($1,$2,1,'L20 L21 SINTÉTICO','conjunto','sin-detalles-v1',true,true,'principal',

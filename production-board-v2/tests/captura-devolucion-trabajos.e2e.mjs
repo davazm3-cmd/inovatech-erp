@@ -24,7 +24,7 @@ async function fixture(db){const c=await db.connect();try{await c.query('BEGIN')
  const policy=randomUUID();await c.query("INSERT INTO operations(laboratory_id,actor_id,operation_id,command,request_hash)VALUES($1,$2,$3,'guardarPoliticasCaptura','CA169-BROWSER-SINTETICO')",[lab,users.admin,policy]);
  await c.query("SELECT capture_save_policy($1,$2,$3,'ambos',false,ARRAY['ordenes']::text[],'todos',NULL,false,0,'Política CA169 SINTÉTICA')",[users.admin,policy,f.customer]);
  await c.query("UPDATE operations SET status='confirmed',http_status=200,result='{}'WHERE laboratory_id=$1 AND actor_id=$2 AND operation_id=$3",[lab,users.admin,policy]);
- await c.query("INSERT INTO catalog_items(laboratory_id,id,category)VALUES($1,$2,'servicios')",[lab,f.item]);
+ await c.query("INSERT INTO catalog_items(laboratory_id,id,category)VALUES($1,$2,'removible')",[lab,f.item]);
  await c.query("INSERT INTO catalog_item_versions(laboratory_id,item_id,version,display_name,unit,details_schema_version,synthetic,enabled,concept_class,search_key,charge_unit,material_mode,restoration_kind,business_days,service_group)VALUES($1,$2,1,'Servicio devolución SINTÉTICO','conjunto','sin-detalles-v1',true,true,'principal',$3,'cantidad','no_aplica','no_aplica',0,'digital')",[lab,f.item,`servicio-devolucion-${run}`]);
  const operation=randomUUID();await c.query("INSERT INTO operations(laboratory_id,actor_id,operation_id,command,request_hash)VALUES($1,$2,$3,'guardarConfiguracion','CA169-BROWSER-CONFIG')",[lab,users.admin,operation]);
  const revision=(await c.query("SELECT(coalesce(max(revision),0)+1)::text revision FROM settings_versions WHERE laboratory_id=$1 AND scope='ordenes.duplicados'",[lab])).rows[0].revision;

@@ -48,7 +48,7 @@ async function fixture(db){
     'INSERT INTO order_context_grants(laboratory_id,context_id,permission) VALUES($1,$2,$3)',[LAB_ID,context,permission]);
   }
   const item=randomUUID();
-  await c.query("INSERT INTO catalog_items(laboratory_id,id,category) VALUES($1,$2,'servicios')",[LAB_ID,item]);
+  await c.query("INSERT INTO catalog_items(laboratory_id,id,category) VALUES($1,$2,'removible')",[LAB_ID,item]);
   await c.query(`INSERT INTO catalog_item_versions(laboratory_id,item_id,version,display_name,unit,details_schema_version,
    synthetic,enabled,concept_class,search_key,charge_unit,material_mode,restoration_kind,business_days,service_group)
    VALUES($1,$2,1,'Archivos S2-A SINTÉTICO','conjunto','captura-colores-v1',true,true,'principal',
@@ -72,7 +72,7 @@ async function fixture(db){
     [LAB_ID,work,item,JSON.stringify({colors:{work:{other:'A2'}}}),
      `Descripción ${name} SINTÉTICA`,`Instrucción del trabajo ${name} SINTÉTICA`]);
    await c.query(`INSERT INTO work_lines(laboratory_id,order_id,header_revision,work_id,work_revision,line_no,
-    line_key,catalog_item_id,catalog_item_version,quantity) VALUES($1,$2,1,$3,1,1,$4,$5,1,1)`,
+    line_key,catalog_item_id,catalog_item_version,quantity,deduced_pieces) VALUES($1,$2,1,$3,1,1,$4,$5,1,1,0)`, // removible sin dientes: el servidor deduce 0 piezas
     [LAB_ID,order,work,line,item]);
    await c.query("INSERT INTO order_sent_items(laboratory_id,order_id,header_revision,item_no,kind,label,other_text) VALUES($1,$2,1,1,'otro','Otro','Archivo S2-A SINTÉTICO')",[LAB_ID,order]);
   }
@@ -155,7 +155,7 @@ test('S2-A datos clínicos, archivos, notas, historia y chat: cada audiencia ve 
   }
   const proofCode=`s2a-${randomUUID().slice(0,8)}`;
   await owner.query("INSERT INTO tech_catalog_items(laboratory_id,id,catalog_key,code,label,attributes) VALUES($1,$2,'pruebas',$3,'Prueba S2-A SINTÉTICA',$4)",
-   [LAB_ID,randomUUID(),proofCode,JSON.stringify({tipos_trabajo:['servicios']})]);
+   [LAB_ID,randomUUID(),proofCode,JSON.stringify({tipos_trabajo:['removible']})]);
   for(const scope of ['clinic','independent']){
    const proof=await http.post(lab,`/api/v1/captura/ordenes/${orders[scope]}/pruebas`,
     {context_id:contexts.lab,kind:'catalogo',proof_code:proofCode,work_id:workIds[scope]});
