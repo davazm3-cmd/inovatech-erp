@@ -19,7 +19,8 @@ const vigentes = async () => (await owner.query(
 
 test('CA-006: todo lo sembrado lleva «(ejemplo)»', async () => {
   const filas = await vigentes();
-  assert.ok(filas.length >= 15, `conceptos de ejemplo: ${filas.length}`);
+  // E3 (218): sin las 8 guardas de Vértice quedan la Corona y los 6 removibles de ejemplo.
+  assert.equal(filas.length, 7, `conceptos de ejemplo: ${filas.length}`);
   assert.ok(filas.every(f => f.enabled === true || f.enabled === false));
 });
 
@@ -31,7 +32,7 @@ test('CA-006: los precios sembrados salen solo del JSON de Vértice', async () =
      JOIN price_lists l ON (l.laboratory_id,l.id)=(p.laboratory_id,p.price_list_id) AND l.is_default
      WHERE p.laboratory_id=$1 AND v.display_name LIKE '%(ejemplo)'`, [config.labId])).rows;
   const permitidos = new Set(fuente.catalogo.filter(x => x.precio !== null).map(x => Number(x.precio)));
-  assert.ok(precios.length === 26);
+  assert.equal(precios.length, 18); // 26 antes de E3, menos el precio único de cada una de las 8 guardas
   for (const p of precios) assert.ok(permitidos.has(Number(p.price)), `${p.display_name} ${p.price_key} ${p.price}`);
   const corona = precios.find(p => p.display_name === 'Corona (ejemplo)');
   assert.equal(Number(corona.price), precioFuente('corona'));
