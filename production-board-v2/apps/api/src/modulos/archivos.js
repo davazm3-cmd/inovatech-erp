@@ -26,6 +26,8 @@ const meta = z.strictObject({
   categoria: z.string().regex(/^[a-z0-9][a-z0-9_.-]{0,39}$/).optional(),
   visibilidad: z.enum(['operacional', 'comercial', 'interna', 'compartida']),
   solicitud_cambio: uuid.optional(),
+  // 217: el trabajo de la orden para el que se sube (sin él, es de toda la orden).
+  trabajo: uuid.optional(),
 });
 const listQuery = z.strictObject({entidad: z.string().regex(/^[a-z_]{1,60}$/), id: uuid, incluir_retirados: z.enum(['0', '1']).optional()});
 const receipt = receiptFrom({operation_id: z.string(), attachment_id: z.string(), file_name: z.string(), byte_size: z.string(), sha256: z.string()});
@@ -83,7 +85,7 @@ export async function registrar({app, pool, config,options={}}) {
   }}, async (req, reply) => {
     const m = parse(meta, req.query ?? {});
     if(m.entidad!=='orden'&&m.visibilidad==='compartida')fail(400,'DATOS_INVALIDOS','Esta entidad no admite la clase compartida.');
-    if(m.entidad!=='orden'&&m.solicitud_cambio)fail(400,'DATOS_INVALIDOS');
+    if(m.entidad!=='orden'&&(m.solicitud_cambio||m.trabajo))fail(400,'DATOS_INVALIDOS');
     const key = parse(uuid, req.headers['idempotency-key']),contextId=m.entidad==='orden'?contextFrom(req):null;
     const content = req.body;
     if (!Buffer.isBuffer(content) || !content.length) throw new ApiError(400, 'DATOS_INVALIDOS', 'El archivo está vacío.');
@@ -169,6 +171,8 @@ export async function registrar({app, pool, config,options={}}) {
         if(object)await c.query(`INSERT INTO attachment_objects(laboratory_id,attachment_id,storage_target,object_key,version_id,byte_size,sha256)
           VALUES($1,$2,$3,$4,$5,$6,$7)`,[config.labId,id,object.storage_target,object.object_key,object.version_id,object.byte_size,object.sha256]);
         else await c.query('INSERT INTO attachment_contents(laboratory_id,attachment_id,content) VALUES($1,$2,$3)', [config.labId, id, stored]);
+        if(m.trabajo){if(!(await c.query('SELECT 1 FROM works WHERE laboratory_id=$1 AND order_id=$2 AND id=$3',[config.labId,m.id,m.trabajo])).rowCount)fail(422,'TRABAJO_AJENO','El trabajo no es de esta orden.');
+          await c.query('INSERT INTO order_attachment_works(laboratory_id,attachment_id,order_id,work_id) VALUES($1,$2,$3,$4)',[config.labId,id,m.id,m.trabajo]);}
         if(m.solicitud_cambio)await c.query('INSERT INTO order_change_request_attachments(laboratory_id,order_id,request_id,attachment_id,actor_id,context_id,operation_id) VALUES($1,$2,$3,$4,$5,$6,$7)',[config.labId,m.id,m.solicitud_cambio,id,auth.user_id,contextId,op]);
         await audit(c, config, {actor: auth.user_id, operation: op, module: def.modulo ?? 'archivos', entity: m.entidad, entityId: m.id,
           action: 'archivo_subido', data: {attachment_id: id, file_name: m.nombre, byte_size: String(stored.length), visibility: m.visibilidad}});
@@ -191,8 +195,11 @@ export async function registrar({app, pool, config,options={}}) {
        ${isoText('a.uploaded_at')} AS uploaded_at,u.display_name AS uploaded_by,
        coalesce(w.kind='retiro',a.withdrawn_at IS NOT NULL) AS withdrawn,
        CASE WHEN w.kind='restauracion' THEN NULL ELSE coalesce(w.at,a.withdrawn_at) END AS withdrawn_at,
-       CASE WHEN w.kind='restauracion' THEN NULL ELSE coalesce(w.reason,a.withdraw_reason) END AS withdraw_reason
+       CASE WHEN w.kind='restauracion' THEN NULL ELSE coalesce(w.reason,a.withdraw_reason) END AS withdraw_reason,
+       aw.work_id,wk.position AS work_position
        FROM attachments a JOIN users u ON(u.laboratory_id,u.id)=(a.laboratory_id,a.uploaded_by)
+       LEFT JOIN order_attachment_works aw ON(aw.laboratory_id,aw.attachment_id)=(a.laboratory_id,a.id)
+       LEFT JOIN works wk ON(wk.laboratory_id,wk.id)=(aw.laboratory_id,aw.work_id)
        LEFT JOIN LATERAL(SELECT visibility FROM attachment_visibility_changes WHERE(laboratory_id,attachment_id)=(a.laboratory_id,a.id)ORDER BY seq DESC LIMIT 1)cls ON true
        LEFT JOIN LATERAL(SELECT kind,reason,at FROM attachment_withdrawals WHERE(laboratory_id,attachment_id)=(a.laboratory_id,a.id)ORDER BY seq DESC LIMIT 1)w ON true
        WHERE a.laboratory_id=$1 AND a.entity='orden' AND a.entity_id=$2

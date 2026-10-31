@@ -7,12 +7,12 @@ import {casosReferencia} from './captura-paridad-clinica-api-70-casos.mjs';
 // S29-T3: CA-121, CA-122 y CA-237 (V-050, V-328, V-329) sobre la API de captura.
 let app,http,admin,fixture;
 before(async()=>{app=await nuevaApp({dispatcher:false});http=cliente(app);admin=await sesion('admin');fixture=await prepararParidad70(http,admin,await sesion('logistica'));
- const{env}=await uno(),r=await env.post('/api/v1/configuracion/catalogos/elementos_enviados',{code:'s29-modelo',label:'Modelo SINTÉTICO S29',description:null,attributes:{tipos_trabajo:['guardas'],avisar_si_falta_en:[]}});assert.equal(r.status,201,JSON.stringify(r.body));});
+ const{env}=await uno(),r=await env.post('/api/v1/configuracion/catalogos/elementos_enviados',{code:'s29-modelo',label:'Modelo SINTÉTICO S29',description:null,attributes:{tipos_trabajo:['removible'],avisar_si_falta_en:[]}});assert.equal(r.status,201,JSON.stringify(r.body));});
 after(async()=>{await app?.close();await owner.end();});
 const dia=async n=>(await owner.query("SELECT((clock_timestamp() AT TIME ZONE $1)::date+$2::int)::text AS d",[config.laboratoryTimezone,n])).rows[0].d;
 const unico=r=>{r.body.header.patient_reference='Fechas S29 SINTÉTICO '+randomUUID();return r;};
-const uno=async()=>unico(await fixture.bodyFor(casosReferencia.find(c=>c.id==='CASO-046')));
-const dos=async()=>{const o=casosReferencia.find(c=>c.id==='CASO-046');return unico(await fixture.bodyFor({...o,trabajo:{...o.trabajo,arcada:'ambas',material_base_inferior:structuredClone(o.trabajo.material_base)}}));};
+const uno=async()=>unico(await fixture.bodyFor(casosReferencia.find(c=>c.id==='CASO-056')));
+const dos=async()=>{const o=casosReferencia.find(c=>c.id==='CASO-056');return unico(await fixture.bodyFor({...o,trabajo:{...o.trabajo,arcada:'ambas',material_base_inferior:structuredClone(o.trabajo.material_base)}}));};
 
 test('CA-122: fecha deseada de ayer se rechaza con FECHA_DESEADA_PASADA y el texto V-050',async()=>{
  const{env,body}=await uno(),ayer=await dia(-1);body.header.requested_due_date=ayer;

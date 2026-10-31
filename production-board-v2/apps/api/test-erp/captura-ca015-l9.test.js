@@ -30,7 +30,7 @@ before(async()=>{
       [lab,orderId,USERS.recepcion,source.customer_id,contexts.recepcion]);
     await c.query(`INSERT INTO order_header_versions(laboratory_id,order_id,header_revision,patient_reference,
       requesting_dentist_id,dentition) VALUES($1,$2,1,'L9 SINTÉTICA',$3,'adulta')`,[lab,orderId,source.dentist_id]);
-    await c.query("INSERT INTO catalog_items(laboratory_id,id,category) VALUES($1,$2,'servicios')",[lab,item]);
+    await c.query("INSERT INTO catalog_items(laboratory_id,id,category) VALUES($1,$2,'removible')",[lab,item]);
     await c.query(`INSERT INTO catalog_item_versions(laboratory_id,item_id,version,display_name,unit,details_schema_version,
       synthetic,enabled,concept_class,search_key,charge_unit,material_mode,restoration_kind,business_days)
       VALUES($1,$2,1,'Servicio L9 SINTÉTICO','conjunto','sin-detalles-v1',true,true,'principal',

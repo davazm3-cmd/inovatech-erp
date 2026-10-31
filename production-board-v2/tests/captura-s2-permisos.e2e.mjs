@@ -24,7 +24,7 @@ async function fixture(db){
   const item=randomUUID(),work=randomUUID(),line=randomUUID();
   await c.query("INSERT INTO orders(laboratory_id,id,captured_by,submitted_by,submitted_at,contract_version,customer_id,capture_context_id,submitted_context_id,capture_schema) VALUES($1,$2,$3,$3,clock_timestamp(),2,$4,$5,$5,'captura-v1')",[LAB_ID,orderId,users.recepcion,source.customer_id,contexts.recepcion]);
   await c.query("INSERT INTO order_header_versions(laboratory_id,order_id,header_revision,patient_reference,requesting_dentist_id,dentition) VALUES($1,$2,1,'S2 permisos SINTÉTICOS',$3,'adulta')",[LAB_ID,orderId,source.dentist_id]);
-  await c.query("INSERT INTO catalog_items(laboratory_id,id,category) VALUES($1,$2,'servicios')",[LAB_ID,item]);
+  await c.query("INSERT INTO catalog_items(laboratory_id,id,category) VALUES($1,$2,'removible')",[LAB_ID,item]);
   await c.query("INSERT INTO catalog_item_versions(laboratory_id,item_id,version,display_name,unit,details_schema_version,synthetic,enabled,concept_class,search_key,charge_unit,material_mode,restoration_kind,business_days) VALUES($1,$2,1,'Servicio S2 SINTÉTICO','conjunto','sin-detalles-v1',true,true,'principal','servicio-s2-sintetico','cantidad','no_aplica','no_aplica',0)",[LAB_ID,item]);
   const priceList=(await c.query('SELECT id FROM price_lists WHERE laboratory_id=$1 AND active AND is_default LIMIT 1',[LAB_ID])).rows[0]?.id;
   assert.ok(priceList,'lista de precios sintética');

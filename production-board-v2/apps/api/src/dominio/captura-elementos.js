@@ -21,9 +21,18 @@ async function avisosElementos(c,config,{types,list,items}){
 }
 export async function copiarElementosCaptura(c,config,{orderId,fromHeader,toHeader}){
  await c.query('INSERT INTO order_sent_items(laboratory_id,order_id,header_revision,item_no,kind,item_catalog,item_code,label,other_text)SELECT laboratory_id,order_id,$4,item_no,kind,item_catalog,item_code,label,other_text FROM order_sent_items WHERE laboratory_id=$1 AND order_id=$2 AND header_revision=$3',[config.labId,orderId,fromHeader,toHeader]);
+ await c.query('INSERT INTO order_sent_item_works(laboratory_id,order_id,header_revision,item_no,work_id)SELECT laboratory_id,order_id,$4,item_no,work_id FROM order_sent_item_works WHERE laboratory_id=$1 AND order_id=$2 AND header_revision=$3',[config.labId,orderId,fromHeader,toHeader]);
+}
+// Captura simplificada (217): lo marcado en cada trabajo se guarda como un solo objeto por orden (Logística lo regresa una
+// vez) con los trabajos en que se marcó. `trabajos` es [{work_id,sent_items}] en el orden de la captura.
+const claveEnviado=e=>e.kind==='otro'?`otro:${e.other_text.trim().toLowerCase()}`:`cat:${e.item_code}`;
+export function unirEnviadosPorTrabajo(trabajos){
+ const m=new Map();
+ for(const w of trabajos)for(const e of w.sent_items??[]){const k=claveEnviado(e);if(!m.has(k))m.set(k,{item:e,work_ids:[]});const x=m.get(k);if(!x.work_ids.includes(w.work_id))x.work_ids.push(w.work_id);}
+ return [...m.values()];
 }
 // Se llama dentro del MISMO comando que crea/edita la cabecera, después de persistir sus trabajos.
-export async function persistirElementosCaptura(c,config,{orderId,headerRevision,items,sourceOrderId=null,esLaboratorio=false}){
+export async function persistirElementosCaptura(c,config,{orderId,headerRevision,items,workIds=null,sourceOrderId=null,esLaboratorio=false}){
  const types=await tiposOrden(c,config,orderId),catalog=(await c.query("SELECT code,label,attributes FROM tech_catalog_items WHERE laboratory_id=$1 AND catalog_key='elementos_enviados' AND active",[config.labId])).rows;
  const prior=(await c.query('SELECT kind,item_code,label FROM order_sent_items WHERE laboratory_id=$1 AND order_id=$2 AND header_revision=(SELECT max(header_revision) FROM order_header_versions WHERE laboratory_id=$1 AND order_id=$2 AND header_revision<$3)',[config.labId,orderId,headerRevision])).rows;
  if(sourceOrderId)prior.push(...(await c.query('SELECT e.kind,e.item_code,e.label FROM order_sent_items e JOIN orders o ON(o.laboratory_id,o.id,o.header_revision)=(e.laboratory_id,e.order_id,e.header_revision)WHERE e.laboratory_id=$1 AND e.order_id=$2',[config.labId,sourceOrderId])).rows);
@@ -34,6 +43,7 @@ export async function persistirElementosCaptura(c,config,{orderId,headerRevision
   const found=item.kind==='catalogo'?(historical?{code:historical.item_code,label:historical.label}:catalog.find(t=>t.code===item.item_code&&types.some(type=>t.attributes.tipos_trabajo?.includes(type)))):null;
   if(item.kind==='catalogo'&&!found){const names=await nombresTipos(c,config,types),known=(await c.query("SELECT label FROM tech_catalog_items WHERE laboratory_id=$1 AND catalog_key='elementos_enviados' AND code=$2",[config.labId,item.item_code])).rows[0];throw new ApiError(422,'ELEMENTO_NO_VALIDO',textoElementoNoValido({elemento:known?.label??item.item_code,tipo:types.map(t=>names.get(t)).join(', ')}));}
   await c.query('INSERT INTO order_sent_items(laboratory_id,order_id,header_revision,item_no,kind,item_catalog,item_code,label,other_text)VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)',[config.labId,orderId,headerRevision,i+1,item.kind,item.kind==='catalogo'?'elementos_enviados':null,found?.code??null,found?.label??'Otro',item.kind==='otro'?item.other_text:null]);
+  for(const workId of workIds?.[i]??[])await c.query('INSERT INTO order_sent_item_works(laboratory_id,order_id,header_revision,item_no,work_id)VALUES($1,$2,$3,$4,$5)',[config.labId,orderId,headerRevision,i+1,workId]);
  }
 }
 export async function exigirElementoCaptura(c,config,{orderId,auth=null,contextId=null}){

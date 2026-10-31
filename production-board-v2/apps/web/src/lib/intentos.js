@@ -18,8 +18,8 @@ export const huellaComando = (path, body) => `${path} ${JSON.stringify(body ?? {
 
 // Cuerpo con el que se calcula la huella de una subida: el destino y la identidad del archivo elegido (el contenido lo
 // compara el servidor por su SHA-256).
-export const firmaArchivo = ({ entidad, id, file, visibilidad = 'interna', categoria = null, solicitudCambio = null }) => ({
-  entidad, id, visibilidad, categoria, solicitudCambio, nombre: file?.name ?? null, bytes: file?.size ?? null, modificado: file?.lastModified ?? null, tipo: file?.type ?? null,
+export const firmaArchivo = ({ entidad, id, file, visibilidad = 'interna', categoria = null, solicitudCambio = null, trabajo = null }) => ({
+  entidad, id, visibilidad, categoria, solicitudCambio, trabajo, nombre: file?.name ?? null, bytes: file?.size ?? null, modificado: file?.lastModified ?? null, tipo: file?.type ?? null,
 });
 
 // Un error es definitivo solo si trae un estado 4xx del servidor; sin estado (red, respuesta ilegible) o con 5xx, es incierto.

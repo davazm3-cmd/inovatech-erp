@@ -99,8 +99,8 @@ export async function command(path, body, { key = newKey(), headers = {}, signal
 
 // Subida binaria de un archivo a una entidad (metadatos en la consulta). Las pantallas la envían por
 // `useCommand().subirArchivo`, con la misma retención de clave que los comandos.
-export async function upload({ entidad, id, file, visibilidad = 'interna', categoria, solicitudCambio, key = newKey(), headers = {} }) {
-  const params = new URLSearchParams({ entidad, id, nombre: file.name, visibilidad, ...(categoria ? { categoria } : {}), ...(solicitudCambio ? { solicitud_cambio: solicitudCambio } : {}) });
+export async function upload({ entidad, id, file, visibilidad = 'interna', categoria, solicitudCambio, trabajo, key = newKey(), headers = {} }) {
+  const params = new URLSearchParams({ entidad, id, nombre: file.name, visibilidad, ...(categoria ? { categoria } : {}), ...(solicitudCambio ? { solicitud_cambio: solicitudCambio } : {}), ...(trabajo ? { trabajo } : {}) });
   const token = await tokenVigente();
   const response = await fetch(`/api/v1/archivos?${params}`, {
     method: 'POST',

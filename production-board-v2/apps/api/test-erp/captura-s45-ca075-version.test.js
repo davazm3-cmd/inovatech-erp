@@ -13,7 +13,7 @@ async function ordenSinPrecio(item,teeth=[14,15,16,17]){
  const made=await crearSonda(env,cuerpoSonda(env,[trabajoSonda(item,lineaSonda(item,{arch:'superior',teeth:rep(teeth)}))],{states:ausentes(teeth)}));
  const quote=await cotizarSonda(env,made.order_id);return{id:made.order_id,quote};
 }
-const CLAVES=['display_name','unit','details_schema_version','synthetic','enabled','concept_class','charge_unit','material_mode','restoration_kind','business_days','implant_data_policy','retention','odontogram_symbol','odontogram_color','allowed_arches','double_arch','coverages','clinical_fields','removable_clinical_mode','service_group','orthodontic_subgroup_code','size_axis','cut_points','separates_extension','clasp_includable','suggested_proof_codes'];
+const CLAVES=['display_name','unit','details_schema_version','synthetic','enabled','concept_class','charge_unit','material_mode','restoration_kind','business_days','implant_data_policy','retention','odontogram_symbol','odontogram_color','clinical_fields','removable_clinical_mode','size_axis','cut_points','separates_extension','clasp_includable','suggested_proof_codes'];
 const conceptoConCelda=async(item,activa)=>{
  const r=await http.raw(admin,{url:`/api/v1/captura/catalogo/${item.id}`});assert.equal(r.status,200,JSON.stringify(r.body));
  const def=r.body.definition,cells=r.body.cells.map(({active,...c})=>({extension:c.extension,from_pieces:c.from_pieces,to_pieces:c.to_pieces,active:c.extension==='unilateral'&&c.from_pieces===4?activa:active,charge_unit:c.charge_unit,business_days:c.business_days,

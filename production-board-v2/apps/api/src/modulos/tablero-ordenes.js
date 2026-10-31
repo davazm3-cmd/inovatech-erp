@@ -458,7 +458,7 @@ export async function registrar({app, pool, config}) {
     // «Lo que deja la clínica» (HR-1): piezas logísticas de la revisión vigente con el destino que Logística registró; no son detalle
     // clínico y se leen con el mismo permiso del detalle (ordenes.leer), igual que lo ve Logística en el despacho.
     const material_dejado = (await materialPorOrden(c, config, [id])).get(id).map(p => ({item_no: p.item_no, label: p.label, other_text: p.other_text,
-      outcome: p.outcome ?? null, corregido: p.corregido}));
+      outcome: p.outcome ?? null, corregido: p.corregido, trabajos: p.trabajos}));
     const detail = {...proyectar(row, auth, today, config.laboratoryTimezone, calendario), units, reviews, deliveries, reservations, demand, material_dejado, counts,
       cancellation: row.cancelled_at ? {at: row.cancelled_at, reason: row.cancel_reason, actor: cancelacion?.actor ?? null} : null,
       clinical_details: {status: 'pending_read_policy'}, puede: {

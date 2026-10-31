@@ -1,5 +1,5 @@
-import{catalogoReferencia,casosReferencia,esperadoCaso}from '../../../tests/captura-paridad-binding.mjs';
-export{casosReferencia,esperadoCaso};
+import{catalogoReferencia,casosReferencia as casosOraculo,esperadoCaso}from '../../../tests/captura-paridad-binding.mjs';
+export{esperadoCaso};
 export const sourceConcept=(code,type=null)=>{const candidates=catalogoReferencia.catalogo.filter(c=>c.codigo===code&&(type===null||c.tipo_trabajo===type));if(!candidates.length)throw new Error('Concepto fuente ausente: '+code);return candidates[0];};
 export const doctorSource=c=>catalogoReferencia.doctores.find(d=>d.id===c.doctor);
 export const refs={CA:'CA000',config:'§7.10',missing:'SPEC-CAPTURA-ORDEN.md:8015–8021',clinical:'R29/R45/R65/R67/R71/R72/R88/R130/R219',source:'tests/oraculo/vertice/2_casos.json'};
@@ -14,4 +14,7 @@ export function planClinicoFuente(c){const t=c.trabajo,works=[],states=new Map((
  for(const a of t.aparatos??[])works.push({type:'ortodoncia',code:a.codigo,quantity:String(a.cantidad),teeth:[],extras:[]});
  for(const e of t.servicios_extra??[]){if(c.id==='CASO-063'&&e.codigo==='placa_base_rodillos'){for(const w of works.filter(w=>w.type==='removible'))w.extras.push({code:e.codigo,quantity:'1',unit:'protesis'});continue;}works.push({type:'servicios',code:e.codigo,quantity:String(e.cantidad),unit:/por arcada/.test(e.nombre)?'arcada':'cantidad',arch:null,teeth:[],extras:[]});}
  return{works,states:[...states].map(([tooth,state])=>({tooth,state})),details:coloresFuente(c),missing:faltantesFuente(c),implantsInferred:(t.dientes??[]).filter(d=>d.tratamientos?.some(tr=>tr.codigo.includes('implante'))).map(d=>d.diente),historicalNotRecreated:['fechas de estado/recepción sin hora','estado_final','pagos','estado de realización de pruebas','archivos originales sin contenido']};}
+// E3: el sistema ya no tiene guardas, ortodoncia ni servicios; los casos de la fuente que los usan (CASO-015, 020, 023, 024, 027, 033, 034, 036, 040, 046, 048, 059, 064 y 069) quedan fuera.
+const fueraDeE3=w=>['guardas','ortodoncia','servicios'].includes(w.type);
+export const casosReferencia=casosOraculo.filter(c=>!planClinicoFuente(c).works.some(fueraDeE3));
 export const matriz70=casosReferencia.map(c=>({id:c.id,plan:planClinicoFuente(c),expected:esperadoCaso(c),segment:doctorSource(c).segmento??null}));

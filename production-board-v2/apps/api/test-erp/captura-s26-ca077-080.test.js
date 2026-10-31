@@ -1,15 +1,10 @@
 import{before,after,test}from'node:test';import assert from'node:assert/strict';
 import{nuevaApp,cliente,sesion,owner,config}from'./helpers.js';
 import{prepararContextoSondas,conceptoSonda,definicionSonda,lineaSonda,trabajoSonda,cuerpoSonda,crearSonda,cotizarSonda,parcialAcrilicaSonda}from'./captura-paridad-clinica-builder.mjs';
-import{prepararParidad70}from'./captura-paridad-clinica-api-70-fixture.mjs';
-import{casosReferencia}from'./captura-paridad-clinica-api-70-casos.mjs';
-import{cantidadPrecioCaptura}from'../../web/src/components/captura/cotizacion-ui.mjs';
-// S26-T4: CA-077, CA-078 y CA-080. Conceptos SINTÉTICOS; precios de la SPEC §7.5 cuando existen. Los que la SPEC no fija
+// S26-T4: CA-077 y CA-078 (CA-080 era de guardas y se quitó con ellas). Conceptos SINTÉTICOS; precios de la SPEC §7.5 cuando existen. Los que la SPEC no fija
 // (diente por extraer, aditamento) llevan un precio de ejemplo propio de la prueba.
-let app,http,admin,env,fixture;
+let app,http,admin,env;
 before(async()=>{app=await nuevaApp({dispatcher:false});http=cliente(app);admin=await sesion('admin');env=await prepararContextoSondas(http,admin);});
-// El arnés de paridad fija precio por segmento: se prepara solo al llegar a CA-080 para no alterar las sondas de CA-077/078.
-const paridad=async()=>fixture??=await prepararParidad70(http,admin,await sesion('logistica'));
 after(async()=>{await app?.close();await owner.end();});
 const role=(name,normal=false,absent=false,implant=false)=>({role:name,admits_normal:normal,admits_ausente:absent,admits_implante:implant});
 const nOrdenes=async()=>(await owner.query('SELECT count(*)::int n FROM orders WHERE laboratory_id=$1',[config.labId])).rows[0].n;
@@ -93,38 +88,3 @@ test('CA-078 sobredentadura sin arcada: 422 ARCADA_REQUERIDA (V-152) y no crea o
  const r=await rechazar(env,body,422,'ARCADA_REQUERIDA');assert.equal(r.body.message,'La prótesis Sobredentadura con retención S26 SINTÉTICA pide su arcada: superior o inferior.');
 });
 
-// ------------------------------------------------------------------ CA-080 (CASO-020, Convenio)
-const caso020=()=>{const c=casosReferencia.find(x=>x.id==='CASO-020');assert.ok(c);return c;};
-test('CA-080 CASO-020: una guarda superior, cantidad 1, 1,170 con Convenio (1,300 − 10 %)',async()=>{
- const{env:e,body}=await(await paridad()).bodyFor(caso020());assert.equal(body.works.length,1);assert.equal(body.works[0].lines[0].arch,'superior');
- const r=await e.post('/api/v1/captura/ordenes',body);assert.equal(r.status,201,JSON.stringify(r.body));
- const d=await e.dto(r.body.order_id);assert.equal(d.works.length,1);assert.equal(d.works[0].lines.length,1);assert.equal(d.works[0].lines[0].arch,'superior');
- const q=await e.post(`/api/v1/captura/ordenes/${r.body.order_id}/cotizacion`,{context_id:e.context,expected_revision:d.admin_revision,kind:'guardada',reason:null});assert.equal(q.status,201,JSON.stringify(q.body));
- assert.equal(q.body.total,'1170.00');const f=await lineasPrecio(r.body.order_id,q.body.quote_revision);assert.equal(f.length,1);assert.equal(f[0].q,'1');assert.equal(f[0].amount,'1170.00');
-});
-test('CA-080 guarda sin arcada: 422 ARCADA_REQUERIDA con el texto de V-170',async()=>{
- const{env:e,body}=await(await paridad()).bodyFor(caso020());body.works[0].lines[0].arch=null;
- const r=await rechazar(e,body,422,'ARCADA_REQUERIDA');assert.equal(r.body.message,'Elija la arcada de la guarda: superior o inferior.');
-});
-test('CA-080 cantidad 0: 422 CANTIDAD_INVALIDA (solo el código; el texto V-176 lo cambia otra tarea)',async()=>{
- const{env:e,body}=await(await paridad()).bodyFor(caso020());
- // La guarda de CASO-020 cobra por arcada (cantidad deducida): la cantidad capturada 0 va en el trabajo.
- body.works[0].quantity='0';
- await rechazar(e,body,422,'CANTIDAD_INVALIDA');
-});
-test('CA-080 guarda cobrada por aparato con cantidad 0 en la línea: 422 CANTIDAD_INVALIDA',async()=>{
- const{env:e,body}=await(await paridad()).bodyFor(caso020());
- const g=await conceptoSonda(e,definicionSonda({category:'guardas',display_name:'Guarda por aparato S26 SINTÉTICA',charge_unit:'aparato',material_mode:'incluye_material',restoration_kind:'no_aplica',allowed_arches:['superior','inferior'],double_arch:false,coverages:[],roles:[]}),{prices:{unico:'1300.00'}});
- const linea=lineaSonda(g,{arch:'superior',quantity:'0'}),b=cuerpoSonda(e,[{...trabajoSonda(g,linea),selected_type:'guardas'}]);
- await rechazar(e,b,422,'CANTIDAD_INVALIDA');
-});
-// Decisión de David (2026-10-21, D-CAP-32): la fórmula por línea es «cantidad × precio unitario = importe».
-test('CA-080 la línea de la guarda lleva su fórmula: 1 × $1,170.00 = $1,170.00 (CASO-020)',async()=>{
- const{env:e,body}=await(await paridad()).bodyFor(caso020());
- const r=await e.post('/api/v1/captura/ordenes',body);assert.equal(r.status,201,JSON.stringify(r.body));
- const d=await e.dto(r.body.order_id);
- const q=await e.post(`/api/v1/captura/ordenes/${r.body.order_id}/cotizacion`,{context_id:e.context,expected_revision:d.admin_revision,kind:'guardada',reason:null});assert.equal(q.status,201,JSON.stringify(q.body));
- const l=(await owner.query('SELECT quantity::text,unit_price::text,gross_amount::text,line_amount::text,price_status,charge_unit FROM order_price_lines WHERE laboratory_id=$1 AND order_id=$2 AND quote_revision=$3',[config.labId,r.body.order_id,q.body.quote_revision])).rows;
- assert.equal(l.length,1,'una línea por aparato');
- assert.equal(cantidadPrecioCaptura(l[0]),'1 × $1,170.00 = $1,170.00');
-});

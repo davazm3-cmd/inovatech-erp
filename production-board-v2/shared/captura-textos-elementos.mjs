@@ -7,7 +7,7 @@ const lista = (v) => (Array.isArray(v) ? v.join(', ') : String(v));
 // V-037 · límite de «Otro» (100 caracteres).
 export const textoLimiteOtro = (actual) => `Lo que escriba en «Otro» admite hasta 100 caracteres; lleva ${actual}.`;
 
-// V-179 · aviso (no bloquea). `tipo`: nombre del tipo de trabajo (la SPEC lo da en minúscula: «guardas»); `elementos`: lista.
+// V-179 · aviso (no bloquea). `tipo`: nombre del tipo de trabajo (la SPEC lo da en minúscula); `elementos`: lista.
 export const textoElementosEsperados = ({ tipo, elementos }) =>
   `Para ${String(tipo).toLowerCase()}, el laboratorio pide ${lista(elementos)}. Este pedido no los marca como enviados.`;
 
@@ -41,3 +41,6 @@ export const TEXTO_CORRECCION_SIN_SOLICITANTE = 'Indique quién pidió corregir 
 // V-340 · 422 SOLICITANTE_NO_VALIDO. `persona`: nombre de quien se indicó.
 export const textoSolicitanteNoValido = ({ persona }) =>
   `${persona} no puede pedir esta corrección: la pide el dentista de la orden, el administrador de la clínica o el personal de la clínica que tiene acceso a la orden.`;
+// 217: en qué trabajos de la orden se marcó un objeto que envió la clínica (vacío en órdenes anteriores).
+export const textoTrabajosEnviado = (trabajos) => !trabajos?.length ? ''
+  : ` · ${trabajos.length === 1 ? 'trabajo' : 'trabajos'} ${trabajos.length === 1 ? trabajos[0] : `${trabajos.slice(0, -1).join(', ')} y ${trabajos.at(-1)}`}`;

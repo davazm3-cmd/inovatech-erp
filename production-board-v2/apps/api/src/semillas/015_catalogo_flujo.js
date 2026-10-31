@@ -29,10 +29,6 @@ const RUTAS = [
     {status: 'publicada', notes: 'Añade prueba de dientes antes del procesado.', nodes: [['recepcion', 'Recepción de modelos', 'recepcion', 'obligatorio', 15],
       ['diseno', 'Planeación y montaje', 'diseno', 'obligatorio', 30], ['prueba-dientes', 'Prueba de dientes', 'acabado', 'decision', 20],
       ['procesado', 'Procesado acrílico', 'produccion', 'obligatorio', 70], ['pulido', 'Acabado y pulido', 'acabado', 'obligatorio', 25]]}]},
-  {code: 'R-REM-002', name: 'Aparatos removibles', line: 'removible', variant: 'Guardas y ortodoncia', versions: [
-    {status: 'publicada', notes: 'Ruta genérica de ensayo para guardas y aparatos.', nodes: [['escaneo', 'Escaneo', 'escaneo', 'obligatorio', 15],
-      ['recepcion', 'Recepción', 'recepcion', 'obligatorio', 10], ['termoformado', 'Termoformado / procesado', 'produccion', 'obligatorio', 40],
-      ['pulido', 'Recorte y pulido', 'acabado', 'obligatorio', 20]]}]},
   {code: 'R-IMP-001', name: 'Barra de fijación sobre implantes', line: 'implanto', variant: 'Barra · 4 implantes · titanio', versions: [
     {status: 'publicada', notes: 'Incluye verificación de tornillos tras fresado.', nodes: [['escaneo', 'Escaneo de modelo', 'escaneo', 'obligatorio', 30],
       ['recepcion', 'Recepción de componentes', 'recepcion', 'obligatorio', 15], ['diseno-barra', 'Diseño CAD de barra', 'diseno', 'obligatorio', 50],
@@ -44,9 +40,6 @@ const RUTAS = [
       ['fresado', 'Fresado', 'produccion', 'obligatorio', 50], ['prueba-ajuste', 'Prueba de ajuste', 'acabado', 'obligatorio', 15]]},
     {status: 'borrador', notes: 'Borrador: falta definir el nodo de prueba en boca.', nodes: [['escaneo', 'Escaneo de modelo', 'escaneo', 'obligatorio', 25],
       ['diseno-cad', 'Diseño CAD', 'diseno', 'obligatorio', 40], ['fresado', 'Fresado', 'produccion', 'obligatorio', 50]]}]},
-  {code: 'R-SRV-001', name: 'Servicios de modelo', line: 'fija', variant: 'Modelos y servicios', versions: [
-    {status: 'publicada', notes: 'Ruta genérica de ensayo para servicios.', nodes: [['recepcion', 'Recepción', 'recepcion', 'obligatorio', 10],
-      ['vaciado', 'Vaciado y recorte', 'produccion', 'obligatorio', 30], ['acabado', 'Acabado', 'acabado', 'obligatorio', 10]]}]},
 ];
 // Variantes de catálogo SINTÉTICAS (nombres del prototipo) → ruta propuesta. Receta: [SKU, cantidad por unidad, nodo].
 export const VARIANTES = [
@@ -66,11 +59,8 @@ export const VARIANTES = [
   ['implante', 'Corona sobre implante', 'R-IMP-002', [['SKU-ZIR-DISCO', '1', 'fresado'], ['SKU-TORNILLO', '1', 'prueba-ajuste']]],
   ['implante', 'Barra de fijación', 'R-IMP-001', [['SKU-COCR', '8', 'fresado-ti'], ['SKU-TORNILLO', '4', 'tornillos']]],
   ['implante', 'Prótesis híbrida', 'R-IMP-001', [['SKU-RESINA', '25', 'revestimiento'], ['SKU-TORNILLO', '4', 'tornillos']]],
-  ['ortodoncia', 'Retenedor', 'R-REM-002', []],
-  ['guardas', 'Guarda oclusal', 'R-REM-002', [['SKU-RESINA', '8', 'termoformado']]],
-  ['servicios', 'Modelo de trabajo', 'R-SRV-001', []],
 ];
-const RUTA_BASE = {fija: 'R-FIJA-001', removible: 'R-REM-001', implante: 'R-IMP-001', ortodoncia: 'R-REM-002', guardas: 'R-REM-002', servicios: 'R-SRV-001'};
+const RUTA_BASE = {fija: 'R-FIJA-001', removible: 'R-REM-001', implante: 'R-IMP-001'};
 const RUTA_DENTAL = {'dental-v1/bridge': 'R-FIJA-002', 'dental-v1/total': 'R-REM-001', 'dental-v1/mixed': 'R-FIJA-001'};
 
 export async function sembrar(c, config) {

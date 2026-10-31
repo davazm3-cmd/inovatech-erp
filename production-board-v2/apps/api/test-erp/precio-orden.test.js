@@ -112,35 +112,35 @@ test('la semilla trae un segmento con descuento y un cliente con lista propia en
 });
 
 test('AUD-26 · segmento con descuento y sin lista propia: el precio unitario con descuento al centavo (mitad hacia arriba) × la cantidad, como la SPEC y el oráculo; total = suma de líneas', async () => {
-  // Guarda 950 × (1 − 7.25 %) = 881.125 → 881.13 × 1 = 881.13; modelo 350 × (1 − 7.25 %) = 324.625 → 324.63 × 3 = 973.89.
-  // Total 1855.02. (Redondeando la línea completa, 350 × 3 × 0.9275 = 973.875 → 973.88 y el total 1855.01, como antes de
-  // AUD-26; sin el descuento serían 950 + 1050 = 2000.00.)
-  assert.deepEqual([oraculo('950.00', '7.2500'), oraculo('350.00', '7.2500')], ['881.13', '324.63'], 'el oráculo de la SPEC');
-  const r = await cotizarYAprobar('CLN-007', [{variant: 'Guarda oclusal · EJEMPLO', quantity: '1'}, {variant: 'Modelo de trabajo · EJEMPLO', quantity: '3'}]);
+  // Rebase 1500 × (1 − 7.25 %) = 1391.25 × 1 = 1391.25; corona metal-cerámica 1850 × (1 − 7.25 %) = 1715.875 → 1715.88 × 3 = 5147.64.
+  // Total 6538.89. (Redondeando la línea completa, 1850 × 3 × 0.9275 = 5147.625 → 5147.63 y el total 6538.88, como antes de
+  // AUD-26; sin el descuento serían 1500 + 5550 = 7050.00.)
+  assert.deepEqual([oraculo('1500.00', '7.2500'), oraculo('1850.00', '7.2500')], ['1391.25', '1715.88'], 'el oráculo de la SPEC');
+  const r = await cotizarYAprobar('CLN-007', [{variant: 'Rebase de prótesis · EJEMPLO', quantity: '1'}, {variant: 'Corona metal-cerámica · EJEMPLO', quantity: '3'}]);
   assert.equal(r.pricing.price_source, 'segmento');
   assert.equal(r.pricing.discount_pct, '7.2500');
   assert.equal(r.orden.discount_pct, '7.2500', 'el descuento aplicado queda en la orden');
-  assert.deepEqual(r.pricing.lines.map(l => l.discounted_unit_price), [oraculo('950.00', '7.2500'), oraculo('350.00', '7.2500')], 'precio unitario del oráculo');
-  afirmarImporte(r, '1855.02', [['Guarda oclusal · EJEMPLO', '1', '950.00', importeLinea('881.13', '1')], ['Modelo de trabajo · EJEMPLO', '3', '350.00', importeLinea('324.63', '3')]]);
-  assert.deepEqual(r.lineas.map(l => l.line_amount), ['881.13', '973.89']);
-  // Negativo: el importe ya no es el de redondear la línea completa (973.88).
-  assert.notEqual(r.lineas[1].line_amount, '973.88');
+  assert.deepEqual(r.pricing.lines.map(l => l.discounted_unit_price), [oraculo('1500.00', '7.2500'), oraculo('1850.00', '7.2500')], 'precio unitario del oráculo');
+  afirmarImporte(r, '6538.89', [['Rebase de prótesis · EJEMPLO', '1', '1500.00', importeLinea('1391.25', '1')], ['Corona metal-cerámica · EJEMPLO', '3', '1850.00', importeLinea('1715.88', '3')]]);
+  assert.deepEqual(r.lineas.map(l => l.line_amount), ['1391.25', '5147.64']);
+  // Negativo: el importe ya no es el de redondear la línea completa (5147.63).
+  assert.notEqual(r.lineas[1].line_amount, '5147.63');
   assert.equal(await lineasFueraDeRegla(r.orderId), 0, 'cada línea congelada cumple la regla con el descuento de la orden');
 });
 
 test('AUD-26 · cantidad con decimales: la línea es el precio unitario con descuento × la cantidad, al centavo, mitad hacia arriba; sin descuento el precio unitario es el de la lista', async () => {
-  // CLN-007 (7.25 %): guarda 881.13 × 1.5 = 1321.695 → 1321.70; modelo 324.63 × 2.5 = 811.575 → 811.58. Total 2133.28.
-  // (Redondeando la línea completa: 950 × 1.5 × 0.9275 = 1321.6875 → 1321.69 y 350 × 2.5 × 0.9275 = 811.5625 → 811.56.)
-  const r = await cotizarYAprobar('CLN-007', [{variant: 'Guarda oclusal · EJEMPLO', quantity: '1.5'}, {variant: 'Modelo de trabajo · EJEMPLO', quantity: '2.5'}]);
-  assert.deepEqual([importeLinea(oraculo('950.00', '7.2500'), '1.5'), importeLinea(oraculo('350.00', '7.2500'), '2.5')], ['1321.70', '811.58']);
-  afirmarImporte(r, '2133.28', [['Guarda oclusal · EJEMPLO', '1.5', '950.00', '1321.70'], ['Modelo de trabajo · EJEMPLO', '2.5', '350.00', '811.58']]);
-  assert.deepEqual(r.lineas.map(l => l.line_amount).filter(a => ['1321.69', '811.56'].includes(a)), [], 'negativo: no es el redondeo de la línea completa');
+  // CLN-007 (7.25 %): rebase 1391.25 × 1.5 = 2086.875 → 2086.88; corona metal-cerámica 1715.88 × 2.5 = 4289.70. Total 6376.58.
+  // (Redondeando la línea completa: 1850 × 2.5 × 0.9275 = 4289.6875 → 4289.69.)
+  const r = await cotizarYAprobar('CLN-007', [{variant: 'Rebase de prótesis · EJEMPLO', quantity: '1.5'}, {variant: 'Corona metal-cerámica · EJEMPLO', quantity: '2.5'}]);
+  assert.deepEqual([importeLinea(oraculo('1500.00', '7.2500'), '1.5'), importeLinea(oraculo('1850.00', '7.2500'), '2.5')], ['2086.88', '4289.70']);
+  afirmarImporte(r, '6376.58', [['Rebase de prótesis · EJEMPLO', '1.5', '1500.00', '2086.88'], ['Corona metal-cerámica · EJEMPLO', '2.5', '1850.00', '4289.70']]);
+  assert.deepEqual(r.lineas.map(l => l.line_amount).filter(a => ['4289.69'].includes(a)), [], 'negativo: no es el redondeo de la línea completa');
   assert.equal(await lineasFueraDeRegla(r.orderId), 0);
   // Negativo del descuento: con lista propia (CLN-008, R-98) no hay descuento de segmento y el precio unitario no cambia.
-  // Guarda en ESPECIAL-CL08: 902.50 × 1.25 = 1128.125 → 1128.13.
-  const propia = await cotizarYAprobar('CLN-008', [{variant: 'Guarda oclusal · EJEMPLO', quantity: '1.25'}]);
-  assert.deepEqual(propia.pricing.lines.map(l => [l.unit_price, l.discounted_unit_price]), [['902.50', '902.50']]);
-  afirmarImporte(propia, '1128.13', [['Guarda oclusal · EJEMPLO', '1.25', '902.50', importeLinea('902.50', '1.25')]]);
+  // Corona metal-cerámica en ESPECIAL-CL08: 1757.50 × 1.25 = 2196.875 → 2196.88.
+  const propia = await cotizarYAprobar('CLN-008', [{variant: 'Corona metal-cerámica · EJEMPLO', quantity: '1.25'}]);
+  assert.deepEqual(propia.pricing.lines.map(l => [l.unit_price, l.discounted_unit_price]), [['1757.50', '1757.50']]);
+  afirmarImporte(propia, '2196.88', [['Corona metal-cerámica · EJEMPLO', '1.25', '1757.50', importeLinea('1757.50', '1.25')]]);
 });
 
 test('lista propia del cliente y segmento con descuento (7.25 % de la semilla y 10 %): el total es el precio de su lista, sin el % del segmento (R-98)', async () => {
@@ -152,9 +152,9 @@ test('lista propia del cliente y segmento con descuento (7.25 % de la semilla y 
   afirmarImporte(r, '2280.00', [['Corona de zirconio · EJEMPLO', '1', '2280.00', '2280.00']]);
   const previo = await descuentoSegmento('convenio', '10');
   try {
-    r = await cotizarYAprobar('CLN-008', [{variant: 'Corona de zirconio · EJEMPLO', quantity: '1'}, {variant: 'Guarda oclusal · EJEMPLO', quantity: '2'}]);
-    // Guarda en ESPECIAL-CL08: 950 × 0.95 = 902.50; × 2 = 1805.00. Total 2280.00 + 1805.00 = 4085.00.
-    afirmarImporte(r, '4085.00', [['Corona de zirconio · EJEMPLO', '1', '2280.00', '2280.00'], ['Guarda oclusal · EJEMPLO', '2', '902.50', '1805.00']]);
+    r = await cotizarYAprobar('CLN-008', [{variant: 'Corona de zirconio · EJEMPLO', quantity: '1'}, {variant: 'Rebase de prótesis · EJEMPLO', quantity: '2'}]);
+    // Rebase en ESPECIAL-CL08: 1500 × 0.95 = 1425.00; × 2 = 2850.00. Total 2280.00 + 2850.00 = 5130.00.
+    afirmarImporte(r, '5130.00', [['Corona de zirconio · EJEMPLO', '1', '2280.00', '2280.00'], ['Rebase de prótesis · EJEMPLO', '2', '1425.00', '2850.00']]);
     // Un cliente del mismo segmento sin lista propia sí recibe el 10 %: 2400 × 0.9 = 2160.00.
     const sinLista = await cotizarYAprobar('CLN-007', [{variant: 'Corona de zirconio · EJEMPLO', quantity: '1'}]);
     afirmarImporte(sinLista, '2160.00', [['Corona de zirconio · EJEMPLO', '1', '2400.00', '2160.00']]);
@@ -167,12 +167,12 @@ test('precio_por_segmento = false: ni la lista ni el descuento del segmento; lis
   const {r: cambio, antes} = await ajustar('comercial.precios', {precio_por_segmento: false}, 'Prueba: precio sin segmento');
   assert.equal(cambio.status, 200, JSON.stringify(cambio.body));
   try {
-    // CLN-007: lista general sin el 7.25 %: 950 + 3 × 350 = 2000.00.
-    const conv = await cotizarYAprobar('CLN-007', [{variant: 'Guarda oclusal · EJEMPLO', quantity: '1'}, {variant: 'Modelo de trabajo · EJEMPLO', quantity: '3'}]);
+    // CLN-007: lista general sin el 7.25 %: 1500 + 3 × 1850 = 7050.00.
+    const conv = await cotizarYAprobar('CLN-007', [{variant: 'Rebase de prótesis · EJEMPLO', quantity: '1'}, {variant: 'Corona metal-cerámica · EJEMPLO', quantity: '3'}]);
     assert.equal(conv.pricing.price_source, 'predeterminada');
     assert.equal(conv.pricing.discount_pct, '0');
     assert.equal(conv.orden.discount_pct, '0.0000');
-    afirmarImporte(conv, '2000.00', [['Guarda oclusal · EJEMPLO', '1', '950.00', '950.00'], ['Modelo de trabajo · EJEMPLO', '3', '350.00', '1050.00']]);
+    afirmarImporte(conv, '7050.00', [['Rebase de prótesis · EJEMPLO', '1', '1500.00', '1500.00'], ['Corona metal-cerámica · EJEMPLO', '3', '1850.00', '5550.00']]);
     // CLN-001: la lista general (2400.00), no la Premium de su segmento (2160.00).
     const prem = await cotizarYAprobar('CLN-001', [{variant: 'Corona de zirconio · EJEMPLO', quantity: '1'}]);
     afirmarImporte(prem, '2400.00', [['Corona de zirconio · EJEMPLO', '1', '2400.00', '2400.00']]);
@@ -192,20 +192,20 @@ test('redondeo (DP1, H-73): la configuración solo admite «ninguno»; peso y de
     assert.equal(r.status, 422, `«${redondeo}» ya no es un redondeo válido: ${JSON.stringify(r.body)}`);
   }
   assert.equal((await http.get(S.admin, '/api/v1/configuracion/ajustes/comercial.precios')).body.payload.redondeo, 'ninguno');
-  // Con el único redondeo válido, dos líneas de 350 × (1 − 7.25 %) = 324.625: cada una 324.63 y el total 649.26
-  // (redondeando solo el total serían 649.25; truncando cada línea, 649.24).
-  const r = await cotizarYAprobar('CLN-007', [{variant: 'Modelo de trabajo · EJEMPLO', quantity: '1'}, {variant: 'Modelo de trabajo · EJEMPLO', quantity: '1'}]);
-  afirmarImporte(r, '649.26', [['Modelo de trabajo · EJEMPLO', '1', '350.00', '324.63'], ['Modelo de trabajo · EJEMPLO', '1', '350.00', '324.63']]);
+  // Con el único redondeo válido, dos líneas de 1850 × (1 − 7.25 %) = 1715.875: cada una 1715.88 y el total 3431.76
+  // (redondeando solo el total serían 3431.75; truncando cada línea, 3431.74).
+  const r = await cotizarYAprobar('CLN-007', [{variant: 'Corona metal-cerámica · EJEMPLO', quantity: '1'}, {variant: 'Corona metal-cerámica · EJEMPLO', quantity: '1'}]);
+  afirmarImporte(r, '3431.76', [['Corona metal-cerámica · EJEMPLO', '1', '1850.00', '1715.88'], ['Corona metal-cerámica · EJEMPLO', '1', '1850.00', '1715.88']]);
 });
 
 test('Rentabilidad (H-71): el ingreso de las UP de una orden con descuento y medios centavos suma su cargo y el ingreso de la orden', async () => {
-  const r = await cotizarYAprobar('CLN-007', [{variant: 'Guarda oclusal · EJEMPLO', quantity: '1'}, {variant: 'Modelo de trabajo · EJEMPLO', quantity: '3'}], {incorporar: true});
+  const r = await cotizarYAprobar('CLN-007', [{variant: 'Rebase de prótesis · EJEMPLO', quantity: '1'}, {variant: 'Corona metal-cerámica · EJEMPLO', quantity: '3'}], {incorporar: true});
   assert.equal(r.acuse.units.length, 2, JSON.stringify(r.acuse.units));
-  assert.equal(r.cargo, '1855.02');
+  assert.equal(r.cargo, '6538.89');
   const ups = (await http.get(S.admin, '/api/v1/finanzas/rentabilidad/unidades')).body.items.filter(u => u.order_id === r.orderId);
-  assert.deepEqual(ups.map(u => u.ingreso).sort(), ['881.13', '973.89']);
+  assert.deepEqual(ups.map(u => u.ingreso).sort(), ['1391.25', '5147.64']);
   const suma = await uno('SELECT sum(x::numeric)::numeric(14,2)::text AS s FROM unnest($1::text[]) x', [ups.map(u => u.ingreso)]);
   assert.equal(suma.s, r.cargo, 'la suma del ingreso por UP es el cargo de la orden');
   const orden = (await http.get(S.admin, `/api/v1/finanzas/rentabilidad/ordenes/${r.orderId}`)).body.orden;
-  assert.deepEqual([orden.cargo, orden.ingreso], ['1855.02', '1855.02']);
+  assert.deepEqual([orden.cargo, orden.ingreso], ['6538.89', '6538.89']);
 });

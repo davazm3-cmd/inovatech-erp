@@ -30,12 +30,12 @@ test('INV02 demand snapshot multiplies in SQL, distinguishes empty recipe from n
  const works=[{work_id:'W1',client_work_key:'K1',category:'fija',catalog_item_id:'with-recipe',catalog_item_version:'1',quantity:'2'},
   {work_id:'W2',client_work_key:'K2',category:'removible',catalog_item_id:'empty-recipe',catalog_item_version:'1',quantity:'1'},
   {work_id:'W3',client_work_key:'K3',category:'implante',catalog_item_id:'no-recipe',catalog_item_version:'3',quantity:'1'},
-  {work_id:'W4',client_work_key:'K4',category:'servicios',catalog_item_id:'no-recipe',catalog_item_version:'1',quantity:'1'}];
+  {work_id:'W4',client_work_key:'K4',category:'implante',catalog_item_id:'no-recipe',catalog_item_version:'1',quantity:'1'}];
  const demand=await demandSnapshot(client,{labId:'L'},works);
  assert.deepEqual(calls.map(c=>c.args),[['L','with-recipe','1','2',DEMANDA_MAXIMA],['L','empty-recipe','1','1',DEMANDA_MAXIMA],['L','no-recipe','3','1',DEMANDA_MAXIMA],
   ['L','no-recipe','1','1',DEMANDA_MAXIMA]]);
  assert.deepEqual(demand.map(d=>[d.work_id,d.recipe_version,d.lines.length,d.warnings]),[
-  ['W1','1',1,[]],['W2','2',0,['empty_recipe_detected']],['W3',null,0,['empty_recipe_detected']],['W4',null,0,[]]]);
+  ['W1','1',1,[]],['W2','2',0,['empty_recipe_detected']],['W3',null,0,['empty_recipe_detected']],['W4',null,0,['empty_recipe_detected']]]);
  assert.deepEqual(demand[0].lines,[{sku_id:'S1',sku_code:'SKU-A',quantity:'10.0000',unit:'g',per_unit:'5.0000',route_node:'colado'}]);
  assert.equal(demand[0].work_quantity,'2');assert.equal(demand[0].category,'fija');
 });
@@ -78,8 +78,7 @@ const event=(demand,extra={})=>({id:U(9),laboratory_id:'L',order_id:U(8),type:'o
 test('INV03 snapshot-only event: locks by sku order once, reserves every line, postcondition runs, resolution_version null',async()=>{
  const c=consumerClient();
  const out=await inventoryReservationConsumer(c,cfg,event([
-  snapshotWork(U(3),'fija',[{sku_id:U(2),quantity:'1.0000',unit:'disco'},{sku_id:U(1),quantity:'2.0000',unit:'g'}]),
-  snapshotWork(U(4),'servicios',[])]));
+  snapshotWork(U(3),'fija',[{sku_id:U(2),quantity:'1.0000',unit:'disco'},{sku_id:U(1),quantity:'2.0000',unit:'g'}])]));
  assert.deepEqual(c.log,['works','warehouse '+W,'skus','orden','cierres','lock '+U(1),'lock '+U(2),'availability '+U(1),'reserve '+U(3)+' '+U(1)+' 2.0000 '+W,'availability '+U(2),'reserve '+U(3)+' '+U(2)+' 1.0000 '+W,'postcondition 2']);
  assert.equal(out.resolution_version,null);assert.equal(out.lines,2);assert.equal(out.resolution,null);assert.equal(out.lab_date,'2026-09-26');
 });

@@ -1,7 +1,7 @@
 export function firmaTrabajoDuplicado(work){
  const teeth=[...new Set((work.lines??[]).flatMap(l=>(l.teeth??[]).map(t=>t.tooth)))].sort((a,b)=>a-b);
  const concepts=teeth.length?[]:[...new Set((work.lines??[]).flatMap(l=>[l.catalog_item_id,...(l.material_item_id?[l.material_item_id]:[])]))].sort();
- const arches=work.category==='guardas'?[...new Set((work.lines??[]).map(l=>l.arch).filter(Boolean))].sort():[];
+ const arches=teeth.length?[]:[...new Set((work.lines??[]).map(l=>l.arch).filter(Boolean))].sort();
  return JSON.stringify({category:work.category,teeth,concepts,arches});
 }
 export function coincideTrabajoDuplicado(left,right){return firmaTrabajoDuplicado(left)===firmaTrabajoDuplicado(right);}

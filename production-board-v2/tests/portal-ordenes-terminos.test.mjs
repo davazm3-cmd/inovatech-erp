@@ -16,7 +16,7 @@ test('Portal: los tipos de trabajo de la lista son los de R-60', () => {
   const m = fuente.match(/const categories = (\{[^}]*\})/);
   assert.ok(m, 'se encontró el mapa de tipos');
   const tipos = Function(`return ${m[1]}`)();
-  assert.deepEqual(Object.values(tipos), ['Fija', 'Removible', 'Implantes', 'Ortodoncia', 'Guarda', 'Servicios']);
+  assert.deepEqual(Object.values(tipos), ['Fija', 'Removible', 'Implantes']);
   assert.ok(!/Implantolog|'Guardas'|En revisión/.test(fuente));
 });
 

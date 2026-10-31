@@ -13,7 +13,7 @@ const S = {};
 const lab = config.labId;
 const sufijo = randomUUID().slice(0, 6).toUpperCase();
 let seq = 0;
-const SIN_PRECIO = 'Guarda oclusal · EJEMPLO', CON_PRECIO = 'Corona de zirconio · EJEMPLO';
+const SIN_PRECIO = 'Prótesis parcial acrílica · EJEMPLO', CON_PRECIO = 'Corona de zirconio · EJEMPLO';
 const uno = async (sql, params = []) => (await owner.query(sql, params)).rows[0];
 const paciente = () => `Paciente AUD-55 ${sufijo}-${++seq} · SINTÉTICO`;
 const faltaPrecio = conceptos => `PRECIOS_PENDIENTES: No se puede aceptar: falta el precio de ${conceptos}. Avise a quien administra los precios.`;

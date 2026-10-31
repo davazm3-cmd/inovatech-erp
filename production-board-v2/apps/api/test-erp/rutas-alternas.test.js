@@ -104,7 +104,7 @@ test('declarar y retirar rutas alternas: permisos, validaciones, advertencia de 
 
 test('aprobar e incorporar con ajuste autorizado: solo hacia una alterna declarada y con motivo; queda la asignación original y la efectiva', async () => {
   const item = await variante(VARIANTE);
-  const [propuesta, implante, servicios] = [await ruta('R-FIJA-001'), await ruta('R-IMP-002'), await ruta('R-SRV-001')];
+  const [propuesta, implante, removible] = [await ruta('R-FIJA-001'), await ruta('R-IMP-002'), await ruta('R-REM-001')];
   const alternaId = await alternaVigente(item, implante.id);
   const o = await ordenParaRevisar();
 
@@ -115,7 +115,7 @@ test('aprobar e incorporar con ajuste autorizado: solo hacia una alterna declara
   assert.ok(vista.works[0].alternates.some(a => a.alternate_id === alternaId && a.code === 'R-IMP-002'));
 
   // BRE-01 cerrado: una ruta publicada que no es alterna declarada se rechaza y la aprobación no ocurre.
-  let r = await aprobar(o, {incorporar: true, rutas: [{work_id: o.workId, route_id: servicios.id, reason: 'Ruta no declarada'}]});
+  let r = await aprobar(o, {incorporar: true, rutas: [{work_id: o.workId, route_id: removible.id, reason: 'Ruta no declarada'}]});
   assert.deepEqual([r.status, r.body.code], [422, 'RUTA_NO_COMPATIBLE']);
   assert.equal((await one('SELECT review_status FROM order_admin WHERE laboratory_id=$1 AND order_id=$2', [lab, o.orderId])).review_status, 'en_revision');
   r = await aprobar(o, {incorporar: true, rutas: [{work_id: o.workId, route_id: implante.id}]});

@@ -44,7 +44,7 @@ export const orderBody=z.strictObject({
   requested_due_date:z.iso.date().nullable().optional().default(null),instructions:textoLargoCaptura,
  }),
  works:z.array(z.strictObject({
-  client_work_key:uuid,category:z.enum(['fija','removible','implante','ortodoncia','guardas','servicios']),
+  client_work_key:uuid,category:z.enum(['fija','removible','implante']),
   catalog_item_id:uuid,catalog_item_version:version,description:textoLargoCaptura,
   quantity:workQuantity,
   unit:z.string().min(1).max(100),instructions:textoLargoCaptura,details_schema_version:z.string().min(1).max(100),

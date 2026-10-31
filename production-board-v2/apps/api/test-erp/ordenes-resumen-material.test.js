@@ -26,7 +26,7 @@ const hoy = async () => (await owner.query('SELECT (now() AT TIME ZONE $1)::date
 async function envio(id, who = S.logistica) {return ok(await http.get(who, `${L}/envios/${id}`));}
 
 async function ordenLista(customerCode = 'CLN-003') {
-  const {orderId, customerId} = await capturarOrden(http, S.recepcion, {customerCode, variant: 'Modelo de trabajo · EJEMPLO'});
+  const {orderId, customerId} = await capturarOrden(http, S.recepcion, {customerCode, variant: 'Rebase de prótesis · EJEMPLO'});
   let d = ok(await http.get(S.coordinador, `/api/v1/tablero/ordenes/${orderId}`));
   const q = ok(await http.get(S.coordinador, `/api/v1/tablero/ordenes/${orderId}/cotizacion`));
   ok(await http.post(S.coordinador, `/api/v1/tablero/ordenes/${orderId}/aprobacion`, {expected_revision: d.revision, priority: 'normal',

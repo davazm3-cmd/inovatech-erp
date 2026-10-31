@@ -7,7 +7,7 @@ const path='/api/v1/captura/catalogo';
 const complete=(changes={})=>({category:'fija',display_name:'Concepto SINTÉTICO de captura',unit:'conjunto',details_schema_version:'sin-detalles-v1',
   synthetic:true,enabled:true,concept_class:'principal',charge_unit:'pieza',material_mode:'pide_material',restoration_kind:'definitiva',
   business_days:0,implant_data_policy:null,retention:null,odontogram_symbol:null,odontogram_color:null,
-  allowed_arches:[],double_arch:null,coverages:[],clinical_fields:[],size_axis:null,cut_points:[],separates_extension:null,clasp_includable:null,
+ clinical_fields:[],size_axis:null,cut_points:[],separates_extension:null,clasp_includable:null,
   suggested_proof_codes:[],roles:[{role:'unidad',admits_normal:true,admits_ausente:false,admits_implante:false}],cells:[],...changes});
 const body=(concept=complete(),id=null,rev=null)=>({item_id:id,expected_revision:rev,reason:'Ensayo de catálogo',concept});
 before(async()=>{
@@ -68,16 +68,13 @@ test('Concepto incompleto puede estar inactivo, pero no activarse sin unidad de 
   assert.equal(r.status,409,JSON.stringify(r.body));assert.equal(r.body.code,'CONFIGURACION_PENDIENTE');
   const d=await http.get(admin,`${path}/${a.item_id}`);assert.equal(d.body.revision,'1');
 });
-test('R63: ausente en unidad rechaza; sitio planeado solo Servicios; implante exige política',async()=>{
+test('R63: ausente en unidad rechaza; implante exige política',async()=>{
   for(const def of [complete({roles:[{role:'unidad',admits_normal:false,admits_ausente:true,admits_implante:false}]}),
-    complete({roles:[{role:'sitio_planeado',admits_normal:false,admits_ausente:true,admits_implante:false}]}),
     complete({roles:[{role:'unidad',admits_normal:false,admits_ausente:false,admits_implante:true}]})]) {
     const r=await http.post(admin,path,body(def));assert.equal(r.status,422,JSON.stringify(r.body));
   }
 });
-test('Guardas exigen arcada y double_arch; unidad libre/camposprecio se rechazan',async()=>{
-  const r=await http.post(admin,path,body(complete({category:'guardas',charge_unit:'aparato'})));
-  assert.equal(r.status,409,JSON.stringify(r.body));assert.equal(r.body.code,'CONFIGURACION_PENDIENTE');
+test('Unidad libre y campos de precio se rechazan',async()=>{
   for(const extra of [{charge_unit:'libre'},{precio:'100.00'}]) {
     const invalid=await http.post(admin,path,body(complete(extra)));assert.equal(invalid.status,400);
   }
@@ -117,24 +114,10 @@ test('R136: prueba sugerida inexistente no se acepta por coincidir con otro cód
   const valid=await http.post(admin,path,body(complete({suggested_proof_codes:[proofCode]})));
   assert.equal(valid.status,201,JSON.stringify(valid.body));
 });
-test('R87: aparato exige subgrupo activo del laboratorio y conserva versiones',async()=>{
+test('R87: el catálogo rechaza la categoría ortodoncia, que ya no se captura',async()=>{
   const def=complete({category:'ortodoncia',display_name:'Hyrax con 2 bandas SINTÉTICO',unit:'aparato',charge_unit:'aparato',material_mode:'no_aplica',restoration_kind:'no_aplica',roles:[]});
-  const absent=await http.post(admin,path,body(def));
-  assert.equal(absent.status,422,JSON.stringify(absent.body));assert.equal(absent.body.code,'CONCEPTO_INCOMPLETO');
-  const key='expansores-'+randomUUID().slice(0,8),group=await http.post(admin,'/api/v1/configuracion/catalogos/ortodoncia_subgrupos',
-    {code:key,label:'Expansores SINTÉTICOS',description:null,attributes:{}});
-  assert.equal(group.status,201,JSON.stringify(group.body));
-  const invalid=await http.post(admin,path,body({...def,orthodontic_subgroup_code:'grupo-inexistente'}));
-  assert.equal(invalid.status,422,JSON.stringify(invalid.body));assert.equal(invalid.body.code,'SUBGRUPO_NO_VALIDO');
-  const hyrax=await create({...def,orthodontic_subgroup_code:key});
-  const found=await http.get(admin,`${path}?category=ortodoncia&q=hyrax`);
-  assert.equal(found.status,200);assert.equal(found.body.items.find(i=>i.id===hyrax.item_id).subgroup_label,'Expansores SINTÉTICOS');
-  const wrongType=await http.post(admin,path,body(complete({orthodontic_subgroup_code:key})));
-  assert.equal(wrongType.status,422);assert.equal(wrongType.body.code,'DATOS_INVALIDOS');
-  const retired=await http.post(admin,`/api/v1/configuracion/catalogos/ortodoncia_subgrupos/${group.body.item_id}`,
-    {expected_revision:'1',label:'Expansores SINTÉTICOS',description:null,active:false,attributes:{}});
-  assert.equal(retired.status,200,JSON.stringify(retired.body));
-  const blocked=await http.post(admin,path,body({...def,orthodontic_subgroup_code:key,display_name:'Hyrax versión 2 SINTÉTICO'},hyrax.item_id,'1'));
-  assert.equal(blocked.status,422);assert.equal(blocked.body.code,'SUBGRUPO_NO_VALIDO');
-  assert.equal((await http.get(admin,`${path}/${hyrax.item_id}`)).body.revision,'1');
+  const res=await http.post(admin,path,body(def));
+  assert.equal(res.status,400,JSON.stringify(res.body));
+  const found=await http.get(admin,`${path}?category=ortodoncia`);
+  assert.ok(found.status===400||(found.status===200&&found.body.items.length===0),JSON.stringify(found.body));
 });

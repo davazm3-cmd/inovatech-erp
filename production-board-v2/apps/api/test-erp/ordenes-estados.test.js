@@ -77,7 +77,7 @@ async function llevarALista(unitId) {
   assert.equal(r.status, 'lista');
 }
 // Orden capturada por Recepción, aprobada e incorporada, con `listas` de sus unidades listas y las demás en flujo.
-async function ordenEnProduccion({trabajos = 1, listas = 0, customerCode = 'CLN-003', variant = 'Modelo de trabajo · EJEMPLO', procesar = false} = {}) {
+async function ordenEnProduccion({trabajos = 1, listas = 0, customerCode = 'CLN-003', variant = 'Rebase de prótesis · EJEMPLO', procesar = false} = {}) {
   const ctx = await ctxRecepcion(customerCode);
   const r = ok(await alta(S.recepcion, ctx, await dentistaDe(ctx.customer_id), {variant, trabajos}), 201);
   await aprobar(r.order_id);
@@ -391,7 +391,7 @@ test('H-55 (R-185): en una orden entregada o cancelada no se crean, editan ni ca
   await comprobarCerrada(a.orderId, pa, 'entregada');
   // Cancelada (en revisión, sin producción).
   const ctx = await ctxRecepcion('CLN-003');
-  const b = ok(await alta(S.recepcion, ctx, await dentistaDe(ctx.customer_id), {variant: 'Modelo de trabajo · EJEMPLO'}), 201);
+  const b = ok(await alta(S.recepcion, ctx, await dentistaDe(ctx.customer_id), {variant: 'Rebase de prótesis · EJEMPLO'}), 201);
   const pb = await preparar(b.order_id);
   ok(await cancelar(b.order_id));
   await comprobarCerrada(b.order_id, pb, 'cancelada');

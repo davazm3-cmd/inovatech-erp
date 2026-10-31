@@ -13,7 +13,7 @@ before(async()=>{
  await c.query("INSERT INTO orders(laboratory_id,id,captured_by,submitted_by,contract_version,customer_id,capture_context_id,submitted_context_id,capture_schema)VALUES($1,$2,$3,$3,2,$4,$5,$5,'captura-v1')",[lab,orderId,USERS.admin,customer,contextId]);
  await c.query("INSERT INTO order_header_versions(laboratory_id,order_id,header_revision,patient_reference,requesting_dentist_id,dentition)VALUES($1,$2,1,'Cancelación SINTÉTICA',$3,'adulta')",[lab,orderId,dentist]);
  const item=randomUUID(),work=randomUUID(),line=randomUUID();
- await c.query("INSERT INTO catalog_items(laboratory_id,id,category)VALUES($1,$2,'servicios')",[lab,item]);
+ await c.query("INSERT INTO catalog_items(laboratory_id,id,category)VALUES($1,$2,'removible')",[lab,item]);
  await c.query("INSERT INTO catalog_item_versions(laboratory_id,item_id,version,display_name,unit,details_schema_version,synthetic,enabled,concept_class,search_key,charge_unit,material_mode,restoration_kind,business_days)VALUES($1,$2,1,'Servicio SINTÉTICO','conjunto','sin-detalles-v1',true,true,'principal','servicio sintetico','cantidad','no_aplica','no_aplica',0)",[lab,item]);
  await c.query('INSERT INTO works(laboratory_id,id,order_id,position)VALUES($1,$2,$3,1)',[lab,work,orderId]);
  await c.query("INSERT INTO work_versions(laboratory_id,work_id,work_revision,catalog_item_id,catalog_item_version,quantity,unit,details_schema_version,details,urgent)VALUES($1,$2,1,$3,1,1,'conjunto','sin-detalles-v1','{}',false)",[lab,work,item]);

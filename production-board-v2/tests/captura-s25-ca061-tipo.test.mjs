@@ -11,34 +11,29 @@ after(async()=>vite?.close());
 
 test('R-60: cada tipo de captura tiene su nombre y la pantalla usa la misma tabla',()=>{
  assert.deepEqual(Object.keys(NOMBRES_TIPO_CAPTURA).sort(),[...TIPOS_CAPTURA].sort());
- assert.deepEqual(Object.values(NOMBRES_TIPO_CAPTURA),['Fija','Removible','Implantes','Guarda','Ortodoncia','Servicios']);// David (2026-10-29): Removible antes que Implantes.
- assert.deepEqual(page.TIPOS_EDITOR,NOMBRES_TIPO_CAPTURA);assert.equal(nombreTipoCaptura('guardas'),'Guarda');
+ assert.deepEqual(Object.values(NOMBRES_TIPO_CAPTURA),['Fija','Removible','Implantes']);// David (2026-10-29): Removible antes que Implantes.
+ assert.deepEqual(page.TIPOS_EDITOR,NOMBRES_TIPO_CAPTURA);assert.equal(nombreTipoCaptura('implante'),'Implantes');
 });
 
 test('V-073 / A-09: texto literal con los nombres de tipo',()=>{
- assert.equal(mensajeConceptoDeOtroTipo('Guía quirúrgica SINTÉTICA','servicios','ortodoncia'),'Guía quirúrgica SINTÉTICA es de Servicios y este trabajo es de Ortodoncia. Búsquelo en su tipo o cambie el tipo del trabajo.');
- const works=[{client_work_key:'w1',selected_type:'ortodoncia',catalog_item_id:'p',catalog_item_version:'1',lines:[{line_no:1,catalog_item_id:'p',catalog_item_version:'1'}]}];
- const e=validarPrincipalDeclarado(works,new Map([['p/1',{category:'servicios',display_name:'Guía quirúrgica SINTÉTICA'}]]));
- assert.equal(e[0].codigo,'CONCEPTO_DE_OTRO_TIPO');assert.match(e[0].mensaje,/^Guía quirúrgica SINTÉTICA es de Servicios y este trabajo es de Ortodoncia\./);
+ assert.equal(mensajeConceptoDeOtroTipo('Corona SINTÉTICA','fija','removible'),'Corona SINTÉTICA es de Fija y este trabajo es de Removible. Búsquelo en su tipo o cambie el tipo del trabajo.');
+ const works=[{client_work_key:'w1',selected_type:'removible',catalog_item_id:'p',catalog_item_version:'1',lines:[{line_no:1,catalog_item_id:'p',catalog_item_version:'1'}]}];
+ const e=validarPrincipalDeclarado(works,new Map([['p/1',{category:'fija',display_name:'Corona SINTÉTICA'}]]));
+ assert.equal(e[0].codigo,'CONCEPTO_DE_OTRO_TIPO');assert.match(e[0].mensaje,/^Corona SINTÉTICA es de Fija y este trabajo es de Removible\./);
 });
 
 test('V-078: variantes [L] y [C] con el nombre del tipo',()=>{
  assert.equal(mensajeTipoSinConceptos('removible',true),'El laboratorio no tiene conceptos activos de Removible. Quien administra el catálogo puede darlos de alta en Configuración › Catálogo.');
- assert.equal(mensajeTipoSinConceptos('guardas',false),'Por ahora el laboratorio no recibe pedidos de Guarda.');
-});
-
-test('V-185 (R-87): ortodoncia usa su texto específico en lugar del genérico de V-078',()=>{
- assert.equal(mensajeTipoSinConceptos('ortodoncia',true),'Aún no hay aparatos de ortodoncia en el catálogo. Quien administra el catálogo puede darlos de alta en Configuración › Catálogo.');
- assert.equal(mensajeTipoSinConceptos('ortodoncia',false),'Por ahora el laboratorio no recibe pedidos de ortodoncia.');
+ assert.equal(mensajeTipoSinConceptos('implante',false),'Por ahora el laboratorio no recibe pedidos de Implantes.');
 });
 
 test('V-078: la pantalla no deja guardar un trabajo cuyo tipo no tiene conceptos y el enlace apunta a una ruta de Configuración',()=>{
- const form={header:{patient_reference:'Paciente SINTÉTICO',requesting_dentist_id:'d',dentition:'adulta'},works:[{...page.nuevoTrabajoCaptura(),category:'guardas'}],sent_items:[]};
+ const form={header:{patient_reference:'Paciente SINTÉTICO',requesting_dentist_id:'d',dentition:'adulta'},works:[{...page.nuevoTrabajoCaptura(),category:'implante'}],sent_items:[]};
  const catalog=[{id:'c1',category:'fija',definition:{display_name:'Corona SINTÉTICA'}}];
- assert.equal(page.tipoSinConceptosCaptura(catalog,'guardas'),true);assert.equal(page.tipoSinConceptosCaptura(catalog,'fija'),false);assert.equal(page.tipoSinConceptosCaptura([],'guardas'),false);
+ assert.equal(page.tipoSinConceptosCaptura(catalog,'implante'),true);assert.equal(page.tipoSinConceptosCaptura(catalog,'fija'),false);assert.equal(page.tipoSinConceptosCaptura([],'implante'),false);
  const errores=page.erroresFormularioCaptura(form,catalog,{contextId:'c',customerId:'u'});
- assert.ok(errores.includes(mensajeTipoSinConceptos('guardas',true)),errores.join('|'));
- assert.ok(page.erroresFormularioCaptura(form,catalog,{contextId:'c',customerId:'u',esLaboratorio:false}).includes(mensajeTipoSinConceptos('guardas',false)));
+ assert.ok(errores.includes(mensajeTipoSinConceptos('implante',true)),errores.join('|'));
+ assert.ok(page.erroresFormularioCaptura(form,catalog,{contextId:'c',customerId:'u',esLaboratorio:false}).includes(mensajeTipoSinConceptos('implante',false)));
  assert.equal(page.ENLACE_CATALOGO_CAPTURA,'/?modulo=configuracion&pestana=catalogos');
 });
 

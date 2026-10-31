@@ -20,7 +20,7 @@ const lab = config.labId;
 const PRINCIPAL = ALMACEN_PRINCIPAL;
 const sufijo = randomUUID().slice(0, 6).toUpperCase();
 let seq = 0;
-const ZIRCONIO = 'Corona de zirconio · EJEMPLO', CARILLA = 'Carilla de porcelana · EJEMPLO', GUARDA = 'Guarda oclusal · EJEMPLO';
+const ZIRCONIO = 'Corona de zirconio · EJEMPLO', CARILLA = 'Carilla de porcelana · EJEMPLO', GUARDA = 'Prótesis parcial acrílica · EJEMPLO';
 
 before(async () => {
   app = await nuevaApp();

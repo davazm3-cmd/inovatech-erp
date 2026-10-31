@@ -56,7 +56,7 @@ before(async()=>{
   reason:'Concepto CA033 SINTÉTICO',concept:{category:'fija',display_name:'Corona CA033 SINTÉTICA',unit:'conjunto',
    details_schema_version:'sin-detalles-v1',synthetic:true,enabled:true,concept_class:'principal',charge_unit:'pieza',
    material_mode:'incluye_material',restoration_kind:'definitiva',business_days:1,implant_data_policy:null,
-   retention:null,odontogram_symbol:null,odontogram_color:null,allowed_arches:[],double_arch:null,coverages:[],
+   retention:null,odontogram_symbol:null,odontogram_color:null,
    clinical_fields:[],size_axis:null,cut_points:[],separates_extension:null,clasp_includable:null,
    suggested_proof_codes:[],roles:[{role:'unidad',admits_normal:true,admits_ausente:false,admits_implante:false}],cells:[]}});
  assert.equal(concept.status,201,JSON.stringify(concept.body));item=concept.body;

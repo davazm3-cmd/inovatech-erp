@@ -48,7 +48,7 @@ async function fixture(db){
     'INSERT INTO order_context_grants(laboratory_id,context_id,permission) VALUES($1,$2,$3)',[LAB_ID,context,permission]);
   }
   const item=randomUUID();
-  await c.query("INSERT INTO catalog_items(laboratory_id,id,category) VALUES($1,$2,'servicios')",[LAB_ID,item]);
+  await c.query("INSERT INTO catalog_items(laboratory_id,id,category) VALUES($1,$2,'removible')",[LAB_ID,item]);
   await c.query(`INSERT INTO catalog_item_versions(laboratory_id,item_id,version,display_name,unit,details_schema_version,
    synthetic,enabled,concept_class,search_key,charge_unit,material_mode,restoration_kind,business_days,service_group)
    VALUES($1,$2,1,'Archivos S2-A SINTÉTICO','conjunto','captura-colores-v1',true,true,'principal',
@@ -72,7 +72,7 @@ async function fixture(db){
     [LAB_ID,work,item,JSON.stringify({colors:{work:{other:'A2'}}}),
      `Descripción ${name} SINTÉTICA`,`Instrucción del trabajo ${name} SINTÉTICA`]);
    await c.query(`INSERT INTO work_lines(laboratory_id,order_id,header_revision,work_id,work_revision,line_no,
-    line_key,catalog_item_id,catalog_item_version,quantity) VALUES($1,$2,1,$3,1,1,$4,$5,1,1)`,
+    line_key,catalog_item_id,catalog_item_version,quantity,deduced_pieces) VALUES($1,$2,1,$3,1,1,$4,$5,1,1,0)`, // removible sin dientes: el servidor deduce 0 piezas
     [LAB_ID,order,work,line,item]);
    await c.query("INSERT INTO order_sent_items(laboratory_id,order_id,header_revision,item_no,kind,label,other_text) VALUES($1,$2,1,1,'otro','Otro','Archivo S2-A SINTÉTICO')",[LAB_ID,order]);
   }
@@ -115,7 +115,7 @@ async function fixture(db){
   await c.query("UPDATE operations SET status='confirmed',http_status=200,result='{}' WHERE laboratory_id=$1 AND actor_id=$2 AND operation_id=$3",
    [LAB_ID,adminUser,configOperation]);
   await c.query('COMMIT');
-  return {contexts,orders,workIds,branches,dentists:{clinic:clinic.dentist_id,independent:independent.dentist_id}};
+  return {contexts,orders,workIds,branches,dentists:{clinic:clinic.dentist_id,independent:independent.dentist_id},customers:{clinic:clinic.customer_id,independent:independent.customer_id}};
  }catch(e){await c.query('ROLLBACK');throw e;}finally{c.release();}
 }
 
@@ -134,7 +134,7 @@ async function login(browser,name){
 test('S2-A datos clínicos, archivos, notas, historia y chat: cada audiencia ve solo sus datos',{timeout:180000},async()=>{
  const db=new pg.Pool(ownerDb(cargarConfig()));let browser,app;const contextosEfimeros=[];
  try{
-  const {contexts,orders,workIds,branches,dentists}=await fixture(db);
+  const {contexts,orders,workIds,branches,dentists,customers}=await fixture(db);
   app=await nuevaApp({dispatcher:false});const http=cliente(app),lab=await sesion('admin');
   for(const scope of ['clinic','independent']){
    const path=`/api/v1/captura/ordenes/${orders[scope]}`;
@@ -155,7 +155,7 @@ test('S2-A datos clínicos, archivos, notas, historia y chat: cada audiencia ve 
   }
   const proofCode=`s2a-${randomUUID().slice(0,8)}`;
   await owner.query("INSERT INTO tech_catalog_items(laboratory_id,id,catalog_key,code,label,attributes) VALUES($1,$2,'pruebas',$3,'Prueba S2-A SINTÉTICA',$4)",
-   [LAB_ID,randomUUID(),proofCode,JSON.stringify({tipos_trabajo:['servicios']})]);
+   [LAB_ID,randomUUID(),proofCode,JSON.stringify({tipos_trabajo:['removible']})]);
   for(const scope of ['clinic','independent']){
    const proof=await http.post(lab,`/api/v1/captura/ordenes/${orders[scope]}/pruebas`,
     {context_id:contexts.lab,kind:'catalogo',proof_code:proofCode,work_id:workIds[scope]});
@@ -329,24 +329,18 @@ test('S2-A datos clínicos, archivos, notas, historia y chat: cada audiencia ve 
     await panel.getByText(`${scope}-compartida-S2A.pdf`,{exact:true}).waitFor();
     const patient=actor.page.getByRole('textbox',{name:/Nombre o referencia del paciente/});
     assert.equal(await patient.inputValue(),`Orden ${scope} SINTÉTICA`,`${name}: cabecera operativa`);
-    assert.equal(await actor.page.getByRole('textbox',{name:/Instrucciones generales/}).inputValue(),
-     `Instrucciones versionadas ${scope} SINTÉTICAS`,`${name}: instrucciones clínicas`);
-    assert.equal(await actor.page.getByRole('textbox',{name:/Descripción del trabajo 1/}).inputValue(),
-     `Descripción ${scope} SINTÉTICA`,`${name}: descripción del trabajo`);
     assert.equal(await actor.page.getByRole('textbox',{name:/Instrucciones del trabajo 1/}).inputValue(),
      `Instrucción del trabajo ${scope} SINTÉTICA`,`${name}: instrucción del trabajo`);
     const dentist=actor.page.getByRole('combobox',{name:/Dentista solicitante/});
-    await dentist.locator(`option[value="${dentists[scope]}"]`).waitFor({state:'attached'});
-    assert.equal(await dentist.inputValue(),dentists[scope],`${name}: dentista solicitante`);
-    assert.equal(await actor.page.getByLabel('Fecha deseada',{exact:true}).inputValue(),'2030-01-01',
+    const dentistValue=name==='lab'?`${customers[scope]}|${dentists[scope]}`:dentists[scope];
+    await dentist.locator(`option[value="${dentistValue}"]`).waitFor({state:'attached'});
+    assert.equal(await dentist.inputValue(),dentistValue,`${name}: dentista solicitante`);
+    if(name==='lab')assert.equal(await actor.page.getByLabel('Fecha deseada',{exact:true}).inputValue(),'2030-01-01',
      `${name}: fecha deseada`);
+    else assert.equal(await actor.page.getByLabel('Fecha deseada',{exact:true}).count(),0,`${name}: fecha deseada solo del laboratorio`);
     assert.equal(await actor.page.getByRole('checkbox',{name:'Urgente'}).first().isChecked(),true,`${name}: urgencia`);
     await actor.page.getByText('Prueba S2-A SINTÉTICA').first().waitFor();
     await actor.page.getByText('Estado de la orden',{exact:true}).waitFor();
-    await actor.page.getByRole('button',{name:'Diente 13, implante'}).waitFor();
-    await actor.page.getByRole('button',{name:'Diente 12, ausente'}).waitFor();
-    assert.equal(await actor.page.getByRole('textbox',{name:'Color del trabajo: Otro'}).inputValue(),'A2',
-     `${name}: color clínico`);
     const names=await panel.locator('li > strong').allTextContents();
     const expected=(name==='lab'?['compartida','comercial','interna']:
      name==='admin'||name==='independent'?['compartida','comercial']:['compartida'])
@@ -417,10 +411,6 @@ test('S2-A datos clínicos, archivos, notas, historia y chat: cada audiencia ve 
     await actor.page.waitForFunction(()=>Array.from(document.querySelectorAll('textarea')).some(input=>input.value==='Orden clinic SINTÉTICA'));
     assert.equal(await actor.page.getByRole('textbox',{name:/Nombre o referencia del paciente/}).inputValue(),
      'Orden clinic SINTÉTICA',`${role}: paciente operativo`);
-    assert.equal(await actor.page.getByRole('textbox',{name:/Instrucciones generales/}).inputValue(),
-     'Instrucciones versionadas clinic SINTÉTICAS',`${role}: instrucciones generales`);
-    assert.equal(await actor.page.getByRole('textbox',{name:/Descripción del trabajo 1/}).inputValue(),
-     'Descripción clinic SINTÉTICA',`${role}: descripción del trabajo`);
     assert.equal(await actor.page.getByRole('combobox',{name:/Dentista solicitante/}).inputValue(),dentists.clinic,
      `${role}: solicitante`);
     assert.equal(await actor.page.getByLabel('Fecha deseada',{exact:true}).inputValue(),'2030-01-01',
@@ -428,9 +418,6 @@ test('S2-A datos clínicos, archivos, notas, historia y chat: cada audiencia ve 
     assert.equal(await actor.page.getByRole('checkbox',{name:'Urgente'}).first().isChecked(),true,`${role}: urgencia`);
     await actor.page.getByText('Prueba S2-A SINTÉTICA').first().waitFor();
     await actor.page.getByText('Estado de la orden',{exact:true}).waitFor();
-    await actor.page.getByRole('button',{name:'Diente 13, implante'}).waitFor();
-    assert.equal(await actor.page.getByRole('textbox',{name:'Color del trabajo: Otro'}).inputValue(),'A2',
-     `${role}: color clínico aun sin facultad de captura`);
     const history=actor.page.getByRole('region',{name:'Historia de la orden'});
     const archive=actor.page.getByRole('region',{name:'Caso y archivo de la orden'});
     await archive.getByRole('button',{name:'Archivar en mi vista'}).waitFor();

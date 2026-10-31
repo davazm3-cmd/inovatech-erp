@@ -79,7 +79,7 @@ test('CA212b portal: fuente Entregada, V-224 y 409 al guardar copia idéntica',{
   const warning=page.locator('[data-validation-code="V-224"]');await warning.waitFor();
   assert.equal(await warning.textContent(),`Esta copia es igual a la orden ${source.cycle.folio}. Cambie el paciente, los dientes o los conceptos antes de enviarla; si no, no se podrá guardar.`);
   assert.equal(await patient.isDisabled(),false);assert.equal(await patient.inputValue(),source.header.patient_reference);
-  assert.equal(await page.getByRole('textbox',{name:/^Instrucciones generales/}).inputValue(),source.header.instructions??'');
+  assert.equal(await page.getByRole('textbox',{name:/Instrucciones del trabajo 1/}).inputValue(),source.works[0].instructions??'');
   assert.deepEqual(proposal.proposal.sent_items,[]);assert.deepEqual(proposal.proposal.works[0].planned_proofs,[]);
   assert.doesNotMatch(JSON.stringify(proposal),/unit_price|quote_revision|urgency_pct|attachment_id|original_order_id|target_order_id/);
   assert.equal(await page.getByRole('region',{name:'Costo antes de guardar o enviar'}).count(),0);

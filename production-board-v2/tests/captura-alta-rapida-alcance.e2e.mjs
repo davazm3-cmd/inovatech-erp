@@ -50,7 +50,7 @@ test('CA-032 · sucursal obligatoria y personal con alcance restringido',{timeou
   browser=await chromium.launch();
   const receptionPage=await signIn(browser,'recepcion');
   await receptionPage.goto(`${base}/captura/ordenes?context=${selected.context_id}`);
-  await receptionPage.getByRole('combobox',{name:/Cliente responsable/}).selectOption(selected.customer_id);
+  await receptionPage.getByRole('combobox',{name:/Dentista solicitante/}).selectOption(`${selected.customer_id}|${dentist.dentist_id}`);
   await receptionPage.getByRole('button',{name:'+ Nuevo dentista'}).click();
   await receptionPage.getByRole('textbox',{name:'Nombre del nuevo dentista'}).fill(newName);
   const branch=receptionPage.getByRole('combobox',{name:'Sucursal del nuevo dentista'});

@@ -82,6 +82,11 @@ export async function registrar({app,pool,config}){
   const target=ctx.customer_id??q.customer_id;
   const customers=global?(await c.query('SELECT id,display_name,kind FROM customers WHERE laboratory_id=$1 AND active ORDER BY display_name,id',[config.labId])).rows:[];
   let dentists=[];
+  // Captura simplificada (David, 2026-10-30): en la recepción global el cliente sale del doctor; se listan los doctores de todos los clientes.
+  const doctors=global?(await c.query(`SELECT d.id,d.display_name,cd.customer_id,cu.display_name AS customer_name,cu.kind AS customer_kind,b.name AS branch_name FROM customer_dentists cd
+    JOIN dentists d ON(d.laboratory_id,d.id)=(cd.laboratory_id,cd.dentist_id) JOIN customers cu ON(cu.laboratory_id,cu.id)=(cd.laboratory_id,cd.customer_id)
+    LEFT JOIN customer_branches b ON(b.laboratory_id,b.customer_id,b.id)=(cd.laboratory_id,cd.customer_id,cd.customer_branch_id)
+    WHERE cd.laboratory_id=$1 AND cd.active AND d.active AND cu.active ORDER BY d.display_name,cu.display_name,d.id`,[config.labId])).rows:[];
   if(target){
    if(!(await c.query('SELECT 1 FROM customers WHERE laboratory_id=$1 AND id=$2 AND active',[config.labId,target])).rowCount)throw new ApiError(404,'NO_ENCONTRADO');
    dentists=(await c.query(`SELECT d.id,d.display_name,cd.customer_branch_id,b.name AS branch_name FROM customer_dentists cd JOIN dentists d ON(d.laboratory_id,d.id)=(cd.laboratory_id,cd.dentist_id)
@@ -90,7 +95,7 @@ export async function registrar({app,pool,config}){
     .filter(d=>(!ctx.dentist_id||ctx.dentist_id===d.id)&&dentroAlcancePersonal(ctx,d.id,d.customer_branch_id));
   }
   const technical_catalog=(await c.query(`SELECT catalog_key,code,label,attributes FROM tech_catalog_items WHERE laboratory_id=$1 AND active
-   AND catalog_key=ANY($2::text[]) ORDER BY catalog_key,ordinal,code`,[config.labId,['colores','implante_sistemas','implante_conexiones','guarda_esquemas','guarda_bordes','guarda_ganchos','guarda_niveles','elementos_enviados','pruebas','canales_contacto']])).rows;
+   AND catalog_key=ANY($2::text[]) ORDER BY catalog_key,ordinal,code`,[config.labId,['colores','implante_sistemas','implante_conexiones','elementos_enviados','pruebas','canales_contacto','terminaciones_cervicales']])).rows;
   const proof_policy=(await currentSettings(c,config,'ordenes.pruebas'))?.payload??null;
   const tope_por_linea=(await currentSettings(c,config,'captura.cantidades'))?.payload?.tope_por_linea??null;
   const canReview=['lab_staff','lab_admin','technician'].includes(ctx.kind)&&labScope(auth,'ordenes.revisar');
@@ -106,7 +111,7 @@ export async function registrar({app,pool,config}){
   // Decisión 10 y 13 de David (2026-10-21): conectores mayores activos del laboratorio y si falta llenar el aviso unilateral.
   const conectores_mayores=await listarConectoresMayores(c,config,{soloActivos:true});
   const aviso_unilateral_pendiente=typeof (await currentSettings(c,config,'captura.removible'))?.payload?.mostrar_aviso_unilateral!=='boolean';
-  return {customers,dentists,technical_catalog,proof_policy,tope_por_linea,conectores_mayores,aviso_unilateral_pendiente,sites,date_reasons,configuracion_pendiente,urgent_allowed,laboratory_today:await labToday(c,config)};
+  return {customers,doctors,dentists,technical_catalog,proof_policy,tope_por_linea,conectores_mayores,aviso_unilateral_pendiente,sites,date_reasons,configuracion_pendiente,urgent_allowed,laboratory_today:await labToday(c,config)};
  });
  read('/api/v1/captura/ordenes/:id',null,async(c,req,auth)=>{
   const selected=contextId(req);await customerContext(c,auth,selected);

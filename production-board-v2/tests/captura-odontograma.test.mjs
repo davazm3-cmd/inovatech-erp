@@ -30,11 +30,10 @@ test('CA046: definitiva/provisional compatibles; dos piezas de igual modalidad b
  c.works[1].catalog_item_id=uid(5);c.works[1].lines[0].catalog_item_id=uid(5);assert.deepEqual(validarCapturaOdontograma(c,m).errors,[]);
  m.get(`${uid(5)}/1`).restoration_kind='no_aplica';assert.deepEqual(validarCapturaOdontograma(c,m).errors,[]);
 });
-test('CA043: raro real requiere motivo; ausente no fabrica unidad; sitio planeado sólo Servicios ausente',()=>{
+test('CA043: raro real requiere motivo; ausente no fabrica unidad',()=>{
  const c=capture();c.works[0].lines[0].teeth=[{tooth:11,role:'pontico'}];const meta=concept({roles:[{role:'pontico',admits_normal:true,admits_ausente:true,admits_implante:true}]});
  assert.ok(codes(validate(c,meta)).includes('AVISO_SIN_MOTIVO'));c.works[0].lines[0].teeth[0].mark_text='Se extraerá (ejemplo)';assert.deepEqual(validate(c,meta).errors,[]);
- c.works[0].lines[0].teeth[0].role='sitio_planeado';assert.ok(codes(validate(c,meta)).includes('ESTADO_PAPEL_IMPOSIBLE'));
- c.tooth_states=[{tooth:11,state:'ausente'}];assert.deepEqual(validate(c,concept({category:'servicios',service_group:'digital',restoration_kind:'no_aplica',roles:[{role:'sitio_planeado',admits_normal:false,admits_ausente:true,admits_implante:false}]})).errors,[]);
+ c.tooth_states=[{tooth:11,state:'ausente'}];c.works[0].lines[0].teeth[0].role='unidad';assert.ok(codes(validate(c,concept({roles:[{role:'unidad',admits_normal:true,admits_ausente:true,admits_implante:false}]}))).includes('ESTADO_PAPEL_IMPOSIBLE'));
 });
 test('CA057/067: puente medianoche clínica con conectores confirmados; separado/sinpilar bloquea',()=>{
  const c=capture({tooth_states:[{tooth:11,state:'ausente'}]});c.works[0].lines[0]=line({teeth:[{tooth:12,role:'pilar_puente',mouth_order:1},{tooth:11,role:'pontico',mouth_order:2},{tooth:21,role:'pilar_puente',mouth_order:3}],connectors:[{tooth_a:12,tooth_b:11},{tooth_a:11,tooth_b:21}]});
@@ -47,15 +46,14 @@ test('CA073: remoción usa dientes repuestos y ganchos sin cobrarlos como piezas
  assert.deepEqual(deducirRemovible([36,37,45,46,47]),{arch:'inferior',extension:'bilateral',pieces:5});
  assert.deepEqual(deducirRemovible([11,12,13,14,15,16,17,21,22,23,24,25],[26]),{arch:'superior',extension:'bilateral',pieces:12});
 });
-test('CA047/082: JSON clínico rechaza precios y datos fuera del concepto; guarda no cambia arcada',()=>{
+test('CA047/082: JSON clínico rechaza precios y datos fuera del concepto',()=>{
  const c=capture();c.works[0].lines[0].clinical_data={precio:'0'};assert.ok(codes(validate(c)).includes('DETALLE_CLINICO_INVALIDO'));
- c.works[0].lines[0].clinical_data={};c.works[0].lines[0].arch='inferior';assert.ok(codes(validate(c,concept({category:'guardas',allowed_arches:['inferior']}))).includes('DIENTE_DE_OTRA_ARCADA'));
  c.works[0].lines[0].quantity='2';assert.ok(codes(validate(c)).includes('CANTIDAD_DEDUCIDA'));
 });
 
-test('CA083/084: excepción sin papel no cobra; dato clínico Otro es cerrado y configurable',()=>{
- const c=capture({tooth_states:[{tooth:11,state:'ausente'}]}),meta=concept({category:'guardas',allowed_arches:['superior'],clinical_fields:['esquema_oclusal','espacio_interoclusal']});
- c.works[0].lines[0].teeth=[{tooth:11}];c.works[0].lines[0].clinical_data={esquema_oclusal:{catalog_key:'guarda_esquemas',code:'otro',other:'Diseño EJEMPLO'},espacio_interoclusal:''};assert.deepEqual(validate(c,meta).errors,[]);
- c.works[0].lines[0].clinical_data.esquema_oclusal.precio='0';assert.ok(codes(validate(c,meta)).includes('DETALLE_CLINICO_INVALIDO'));
- delete c.works[0].lines[0].clinical_data.esquema_oclusal.precio;c.works[0].lines[0].clinical_data.esquema_oclusal.other='';assert.ok(codes(validate(c,meta)).includes('DETALLE_CLINICO_INVALIDO'));
+test('CA084: dato clínico Otro es cerrado y configurable',()=>{
+ const c=capture(),meta=concept({clinical_fields:['color','espacio_interoclusal']});
+ c.works[0].lines[0].clinical_data={color:{catalog_key:'colores',code:'otro',other:'Tono EJEMPLO'},espacio_interoclusal:''};assert.deepEqual(validate(c,meta).errors,[]);
+ c.works[0].lines[0].clinical_data.color.precio='0';assert.ok(codes(validate(c,meta)).includes('DETALLE_CLINICO_INVALIDO'));
+ delete c.works[0].lines[0].clinical_data.color.precio;c.works[0].lines[0].clinical_data.color.other='';assert.ok(codes(validate(c,meta)).includes('DETALLE_CLINICO_INVALIDO'));
 });

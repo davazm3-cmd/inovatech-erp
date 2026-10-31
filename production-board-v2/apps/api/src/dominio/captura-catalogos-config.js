@@ -2,17 +2,17 @@ import {z} from 'zod';
 import {parse,uuid} from '../contracts.js';
 import {ApiError} from '../security.js';
 import {guarded,audit,readRoute,labScope} from '../comun.js';
-const types=z.array(z.enum(['fija','removible','implante','ortodoncia','guardas','servicios'])).min(1).max(6).refine(a=>new Set(a).size===a.length);
+const types=z.array(z.enum(['fija','removible','implante'])).min(1).max(3).refine(a=>new Set(a).size===a.length);
 const empty=z.strictObject({}),read=['configuracion.leer','catalogo.gestionar'],write=['catalogo.gestionar'];
 const definition=(titulo,schema=empty,codeInterno=false)=>({titulo,leer:read,escribir:write,attributes:schema,codeInterno});
 export const CAPTURA_CATALOGOS=Object.freeze({
- elementos_enviados:definition('Lo que envía la clínica',z.strictObject({tipos_trabajo:types,avisar_si_falta_en:z.array(z.enum(['fija','removible','implante','ortodoncia','guardas','servicios'])).max(6).refine(a=>new Set(a).size===a.length)}).refine(v=>v.avisar_si_falta_en.every(t=>v.tipos_trabajo.includes(t)))),
+ elementos_enviados:definition('Lo que envía la clínica',z.strictObject({tipos_trabajo:types,avisar_si_falta_en:z.array(z.enum(['fija','removible','implante'])).max(3).refine(a=>new Set(a).size===a.length)}).refine(v=>v.avisar_si_falta_en.every(t=>v.tipos_trabajo.includes(t)))),
  pruebas:definition('Pruebas',z.strictObject({tipos_trabajo:types}),true),
  canales_contacto:definition('Canales de contacto'),motivos_repeticion:definition('Motivos de repetición',z.strictObject({causa:z.enum(['laboratorio','clinica','paciente'])})),
  motivos_cancelacion:definition('Motivos de cancelación',z.strictObject({exige_orden_relacionada:z.boolean()})),motivos_correccion_estado:definition('Motivos de corrección de estado'),
+ // 219: hombro, chaflán y filo de cuchillo vienen de fábrica (npm run instalar); el laboratorio los edita aquí.
+ terminaciones_cervicales:definition('Terminaciones cervicales'),
  implante_sistemas:definition('Sistemas de implante'),implante_conexiones:definition('Conexiones de implante',z.strictObject({sistema:z.string().regex(/^[a-z0-9][a-z0-9_.-]{0,39}$/)})),
- guarda_esquemas:definition('Esquemas oclusales de guarda'),guarda_bordes:definition('Bordes de guarda'),guarda_ganchos:definition('Ganchos de guarda'),guarda_niveles:definition('Niveles de protección de guarda'),
- ortodoncia_subgrupos:definition('Subgrupos de aparatos de ortodoncia')
 });
 export function atributosCatalogoCaptura(key,value){const def=CAPTURA_CATALOGOS[key];if(!def)throw new ApiError(403,'NO_AUTORIZADO');return parse(def.attributes,value??{});}
 export async function guardarCatalogoCaptura(c,config,{auth,key,clave,id=null,body}){

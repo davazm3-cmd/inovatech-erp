@@ -8,7 +8,7 @@ const path='/api/v1/captura/catalogo';
 const complete=(changes={})=>({category:'fija',display_name:'Concepto S24T4 SINTÉTICO',unit:'conjunto',details_schema_version:'sin-detalles-v1',
   synthetic:true,enabled:true,concept_class:'principal',charge_unit:'pieza',material_mode:'pide_material',restoration_kind:'definitiva',
   business_days:0,implant_data_policy:null,retention:null,odontogram_symbol:null,odontogram_color:null,
-  allowed_arches:[],double_arch:null,coverages:[],clinical_fields:[],size_axis:null,cut_points:[],separates_extension:null,clasp_includable:null,
+ clinical_fields:[],size_axis:null,cut_points:[],separates_extension:null,clasp_includable:null,
   suggested_proof_codes:[],roles:[{role:'unidad',admits_normal:true,admits_ausente:false,admits_implante:false}],cells:[],...changes});
 const body=(concept=complete(),id=null,rev=null)=>({item_id:id,expected_revision:rev,reason:'Ensayo S24-T4',concept});
 before(async()=>{
@@ -49,33 +49,27 @@ test('CA-059: un usuario sin catalogo.gestionar recibe 403 al crear un concepto'
   const other=await sesion('tecnico');
   const r=await http.post(other,path,body());assert.equal(r.status,403,JSON.stringify(r.body));
 });
-test('CA-060: seis tipos cerrados con su clase; tipo fuera de la lista se rechaza',async()=>{
-  const tipos={fija:{},implante:{},removible:{category:'removible',charge_unit:'protesis',material_mode:'no_aplica',business_days:0,roles:[]},
-    ortodoncia:{category:'ortodoncia',unit:'aparato',charge_unit:'aparato',material_mode:'no_aplica',restoration_kind:'no_aplica',roles:[]},
-    guardas:{category:'guardas',charge_unit:'arcada',material_mode:'incluye_material',restoration_kind:'no_aplica',allowed_arches:['superior'],double_arch:false,coverages:['completa'],roles:[]},
-    servicios:{category:'servicios',service_group:'digital',charge_unit:'cantidad',material_mode:'no_aplica',restoration_kind:'no_aplica',roles:[]}};
+test('CA-060: tres tipos cerrados con su clase; tipo fuera de la lista se rechaza',async()=>{
+  const tipos={fija:{},implante:{},removible:{category:'removible',charge_unit:'protesis',material_mode:'no_aplica',business_days:0,roles:[]}};
   const clases=['principal','material','extra'];
-  assert.deepEqual(Object.keys(tipos).sort(),['fija','guardas','implante','ortodoncia','removible','servicios']);
+  assert.deepEqual(Object.keys(tipos).sort(),['fija','implante','removible']);
   for(const [tipo,patch] of Object.entries(tipos)){
     const def=complete({category:tipo,display_name:`Tipo ${tipo} S24T4 SINTÉTICO`,...patch});
     const probe=await http.post(admin,path,body(def));
-    if(tipo==='ortodoncia'){assert.equal(probe.status,422,JSON.stringify(probe.body));assert.equal(probe.body.code,'CONCEPTO_INCOMPLETO');continue;}
     assert.equal(probe.status,201,`${tipo}: ${JSON.stringify(probe.body)}`);
     const d=await http.get(admin,`${path}/${probe.body.item_id}`);
     assert.equal(d.body.category,tipo);assert.ok(clases.includes(d.body.definition.concept_class));
   }
-  const fuera=await http.post(admin,path,body(complete({category:'implantologia'})));
-  assert.equal(fuera.status,400,JSON.stringify(fuera.body));
+  for(const quitado of['ortodoncia','guardas','servicios','implantologia']){
+    const fuera=await http.post(admin,path,body(complete({category:quitado,display_name:`Tipo ${quitado} S24T4 SINTÉTICO`})));
+    assert.equal(fuera.status,400,`${quitado}: ${JSON.stringify(fuera.body)}`);
+  }
   const lista=await http.get(admin,`${path}?category=implantologia`);assert.equal(lista.status,400,JSON.stringify(lista.body));
   const clase=await http.post(admin,path,body(complete({concept_class:'otra'})));assert.equal(clase.status,400,JSON.stringify(clase.body));
 });
 test('CA-060: un concepto no puede pasar a otro tipo',async()=>{
   const a=await create();
-  const r=await http.post(admin,path,body(complete({category:'servicios',charge_unit:'cantidad',material_mode:'no_aplica',restoration_kind:'no_aplica',roles:[]}),a.item_id,a.revision));
+  const r=await http.post(admin,path,body(complete({category:'removible',charge_unit:'protesis',material_mode:'no_aplica',roles:[]}),a.item_id,a.revision));
   assert.equal(r.status,422,JSON.stringify(r.body));assert.equal(r.body.code,'DATOS_INVALIDOS');
   const d=await http.get(admin,`${path}/${a.item_id}`);assert.equal(d.body.category,'fija');assert.equal(d.body.revision,a.revision);
-});
-test('CA-063: guarda activa sin arcadas no se guarda como activa',async()=>{
-  const r=await http.post(admin,path,body(complete({category:'guardas',display_name:'Guarda S24T4 SINTÉTICA',charge_unit:'arcada',material_mode:'incluye_material',restoration_kind:'no_aplica',allowed_arches:[],double_arch:null,coverages:[],roles:[]})));
-  assert.equal(r.status,409,JSON.stringify(r.body));assert.equal(r.body.code,'CONFIGURACION_PENDIENTE');
 });

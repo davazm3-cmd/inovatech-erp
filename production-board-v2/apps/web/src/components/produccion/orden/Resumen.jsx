@@ -19,6 +19,7 @@ import { formatCurrency } from '@/lib/format';
 import { stationLabel, categoriaDeLinea } from '@/lib/flow';
 import { AccionesOrden } from '@/components/ordenes/AccionesOrden';
 import { imprimirEtiquetasUnidad } from '@/components/produccion/imprimirEtiqueta';
+import { textoTrabajosEnviado } from '../../../../../../shared/captura-textos-elementos.mjs';
 
 const toneBadge = (tone) => TONE_BADGE[tone] || TONE_BADGE.slate;
 const toneDot = (tone) => TONE_DOT[tone] || TONE_DOT.slate;
@@ -143,7 +144,7 @@ const Resumen = ({ detalle: d, orden, onGoTab, onChanged, onEntregar }) => {
           <ul className="mt-1 grid gap-0.5">
             {d.material_dejado.map((p) => (
               <li key={p.item_no} className="flex gap-2" data-testid="material-dejado-pieza">
-                <span>{p.other_text ? `${p.label} (${p.other_text})` : p.label}</span>
+                <span>{p.other_text ? `${p.label} (${p.other_text})` : p.label}{textoTrabajosEnviado(p.trabajos)}</span>
                 <span className="ml-auto text-muted-foreground" data-testid="material-dejado-destino">
                   {p.outcome === 'regresa' ? 'Se regresa' : p.outcome === 'va_en_trabajo' ? 'Va en el trabajo' : 'Sin registrar'}{p.corregido ? ' · corregido' : ''}
                 </span>

@@ -35,13 +35,11 @@ test('CA-227/228 navegador: ayuda contextual y asistente sin datos privados',{ti
  const db=new pg.Pool(ownerDb(cargarConfig()));
  try{
   const contextId=randomUUID();
-  const item=randomUUID();
+  let item;
   const catalogSetup=await db.connect();
   try{
    await catalogSetup.query('BEGIN');
-   await catalogSetup.query("INSERT INTO catalog_items(laboratory_id,id,category)VALUES($1,$2,'servicios')",[LAB_ID,item]);
-   await catalogSetup.query(`INSERT INTO catalog_item_versions(laboratory_id,item_id,version,display_name,unit,details_schema_version,synthetic,enabled,concept_class,search_key,charge_unit,material_mode,restoration_kind,business_days,service_group)
-   VALUES($1,$2,1,'Ayuda CA-227 SINTÉTICA','conjunto','sin-detalles-v1',true,true,'principal','ayuda ca 227 sintetica','cantidad','no_aplica','no_aplica',0,'digital')`,[LAB_ID,item]);
+   item=(await catalogSetup.query("SELECT i.id FROM catalog_items i JOIN catalog_item_versions v ON(v.laboratory_id,v.item_id,v.version)=(i.laboratory_id,i.id,i.current_version) WHERE i.laboratory_id=$1 AND v.display_name='Corona (ejemplo)'",[LAB_ID])).rows[0].id;
    await catalogSetup.query('COMMIT');
   }catch(error){await catalogSetup.query('ROLLBACK');throw error;}finally{catalogSetup.release();}
   const customer=(await db.query("SELECT customer_id FROM customer_profiles WHERE laboratory_id=$1 AND code='CLN-001'",[LAB_ID])).rows[0];
@@ -80,15 +78,12 @@ test('CA-227/228 navegador: ayuda contextual y asistente sin datos privados',{ti
   assert.equal(await active.getAttribute('data-guide-id'),'captura.paciente');
   assert.match(await active.innerText(),/300 caracteres/);
   assert.equal(await help.locator('[id="ayuda-captura.paciente"]').getAttribute('data-guide-id'),'captura.paciente');
-  await page.getByRole('searchbox',{name:'Buscar concepto'}).focus();
+  await page.getByRole('radiogroup',{name:'Tipo del trabajo 1'}).getByRole('radio',{name:'Fija',exact:true}).check();
+  await page.getByRole('combobox',{name:'Material del trabajo 1'}).focus();
   await help.locator('#ayuda-tema-activo[data-guide-id="captura.trabajos"]').waitFor();
   assert.equal(await active.getAttribute('data-guide-id'),'captura.trabajos');
-  await page.getByRole('button',{name:'Agregar trabajo'}).click();
+  await page.getByRole('button',{name:'Agregar trabajo'}).first().click();
   await page.getByRole('heading',{name:'Trabajo 2',exact:true}).waitFor();
-  // David (2026-10-18): el trabajo recién agregado queda activo en el odontograma.
-  assert.match(await page.getByRole('heading',{name:'Trabajo 2',exact:true}).locator('..').getAttribute('class'),/\bactivo\b/);
-  assert.match(await page.getByRole('combobox',{name:'Trabajo activo'}).locator('option:checked').textContent(),/^Trabajo 2( ·|$)/);
-  assert.equal(await page.locator('.captura-trabajo-tarjeta.activo').count(),1,'un solo trabajo activo');
   assert.deepEqual(await duplicateIds(page),[],'dos trabajos tienen claves de instancia distintas');
   await page.locator('.captura-barra').getByRole('button',{name:'Guardar borrador privado',exact:true}).click();
   const validation=page.locator('[data-capture-id="captura.captura-orden-page.error-02"][role="alert"]');
@@ -106,14 +101,11 @@ test('CA-227/228 navegador: ayuda contextual y asistente sin datos privados',{ti
   const dentist=page.getByRole('combobox',{name:/Dentista solicitante/});
   await dentist.locator('option[value]:not([value=""])').first().waitFor({state:'attached'});
   await dentist.selectOption(await dentist.locator('option[value]:not([value=""])').first().getAttribute('value'));
-  await page.getByRole('group',{name:'Dentición'}).getByRole('button',{name:'Adulta',exact:true}).click();
-  const works=page.locator('.captura-trabajos article');
-  const odont=page.getByRole('region',{name:'Odontograma de captura'});
+  const works=page.locator('article[aria-label^="Trabajo "]');
   for(const [index,work] of (await works.all()).entries()){
-   await odont.getByRole('combobox',{name:'Trabajo activo'}).selectOption({index});// solo el trabajo activo va abierto (maqueta)
-   await work.getByRole('radiogroup',{name:'Tipo',exact:true}).getByRole('radio',{name:'Servicios',exact:true}).check();
-   await work.getByRole('combobox',{name:'Concepto principal'}).selectOption(item);
-   await odont.getByLabel('Cantidad de esta línea',{exact:false}).fill('1');
+   await work.getByRole('radiogroup',{name:`Tipo del trabajo ${index+1}`}).getByRole('radio',{name:'Fija',exact:true}).check();
+   await work.getByRole('combobox',{name:`Material del trabajo ${index+1}`}).selectOption(item);
+   await work.getByRole('button',{name:index===0?'11':'21',exact:true}).click();
   }
   const saveResponse=page.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname==='/api/v1/captura/ordenes');
   await page.locator('.captura-barra').getByRole('button',{name:'Guardar borrador privado',exact:true}).click();

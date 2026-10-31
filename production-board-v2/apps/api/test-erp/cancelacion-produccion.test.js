@@ -160,7 +160,7 @@ async function ordenConUnaLista() {
   const dentista = await uno('SELECT dentist_id FROM customer_dentists WHERE laboratory_id=$1 AND customer_id=$2 AND active ORDER BY dentist_id LIMIT 1', [lab, ctx.customer_id]);
   const item = await uno(`SELECT i.id,i.category,i.current_version,v.unit,v.details_schema_version FROM catalog_items i
     JOIN catalog_item_versions v ON (v.laboratory_id,v.item_id,v.version)=(i.laboratory_id,i.id,i.current_version) WHERE i.laboratory_id=$1 AND v.display_name=$2`,
-  [lab, 'Modelo de trabajo · EJEMPLO']);
+  [lab, 'Rebase de prótesis · EJEMPLO']);
   const trabajo = () => ({client_work_key: randomUUID(), category: item.category, catalog_item_id: item.id, catalog_item_version: String(item.current_version),
     quantity: '1', unit: item.unit, details_schema_version: item.details_schema_version, details: {}});
   let r = await http.post(S.recepcion, '/api/v1/orders', {contract_version: '2', customer_id: ctx.customer_id, context_id: ctx.context_id,

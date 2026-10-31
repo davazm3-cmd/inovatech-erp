@@ -2,7 +2,7 @@
 // la demanda efectiva. Sin acceso a base de datos, sin Number/parseFloat sobre cantidades: las
 // magnitudes se validan como texto y la igualdad final la decide PostgreSQL en numeric(14,4).
 export const CRITICAL_CATEGORIES=new Set(['fija','removible','implante']);
-export const CATEGORIES=new Set(['fija','removible','implante','ortodoncia','guardas','servicios']);
+export const CATEGORIES=new Set(['fija','removible','implante']);
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 // Máximo diez enteros y cuatro decimales (numeric(14,4)); sin signo, exponente ni ceros a la
 // izquierda salvo el "0" de "0.5"; el exceso de precisión se rechaza, nunca se redondea.
