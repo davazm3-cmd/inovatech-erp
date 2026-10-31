@@ -7,6 +7,7 @@ import {assertAdminTarget, readMigrations, checkDatabaseIdentity, initializeIden
 import {resolverLaboratorio} from './laboratorio.js';
 import {crearReglasDeFabrica} from './avisos-catalogo.js';
 import {USUARIO_SISTEMA, asegurarUsuarioSistema} from './usuario-sistema.js';
+import {crearTerminacionesDeFabrica} from './terminaciones-fabrica.js';
 
 // Verificador SCRAM-SHA-256 de PostgreSQL (RFC 5802 / RFC 7677), calculado aquí con node:crypto (H-30, OPE-06): la
 // contraseña del runtime nunca viaja ni queda en el texto de una sentencia (que la base puede registrar con
@@ -78,6 +79,20 @@ async function completarUsuarioSistema(client, config) {
   return sistema.id;
 }
 
+// 219 (David, 2026-10-30): una instalación existente recibe las terminaciones cervicales de fábrica si su catálogo no tiene
+// ninguna (terminaciones-fabrica.js), como las reglas de AUD-64. Si las crea, lo deja en la bitácora («catalogo_alta»).
+async function completarTerminaciones(client, config) {
+  if (!(await client.query('SELECT 1 FROM laboratory_context')).rowCount) return 0;
+  const {labId} = await resolverLaboratorio(client, config);
+  const creadas = await crearTerminacionesDeFabrica(client, labId);
+  if (!creadas) return 0;
+  const actor = await actorDeLaActualizacion(client, labId, '219: faltan las terminaciones cervicales de fábrica');
+  await client.query(`INSERT INTO audit_entries(laboratory_id,id,actor_id,operation_id,module,entity,entity_id,action,data)
+    VALUES($1,$2,$3,NULL,'configuracion','catalogo',NULL,'catalogo_alta',$4)`, [labId, randomUUID(), actor, {
+    herramienta: 'migrar', ejecutada_por: await dueno(client), entorno: config.environment, catalogo: 'terminaciones_cervicales', altas: String(creadas)}]);
+  return creadas;
+}
+
 // Un solo migrador a la vez por CLÚSTER: el bloqueo consultivo 7130301 es por base, pero `innovatech_api` es un rol del
 // clúster; dos `migrar` simultáneos (en dos bases del mismo clúster) chocan al cambiar su contraseña con «tuple
 // concurrently updated» y el que pierde se revierte entero. Basta con volver a ejecutarlo.
@@ -110,6 +125,8 @@ export async function migrate(config = cargarConfig()) {
     if (reglas.length) console.log(`Reglas de aviso de fábrica creadas (AUD-64): ${reglas.length} (${reglas.join(', ')}). Quedan en la bitácora («reglas_aviso_creadas»).`);
     // AUD-121: la cuenta del sistema a cuyo nombre corre el planificador, si falta (completarUsuarioSistema).
     if (await completarUsuarioSistema(client, config)) console.log(`Cuenta «${USUARIO_SISTEMA.nombre}» creada (AUD-121). Queda en la bitácora («usuario_sistema_creado»).`);
+    const terminaciones = await completarTerminaciones(client, config);
+    if (terminaciones) console.log(`Terminaciones cervicales de fábrica creadas (219): ${terminaciones}. Quedan en la bitácora («catalogo_alta»).`);
     // Contraseña del runtime: la de la configuración (en producción, DB_PASSWORD), como verificador SCRAM. Nunca vive en una
     // migración ni en el texto de la sentencia.
     const sql = (await client.query("SELECT format('ALTER ROLE innovatech_api PASSWORD %L', $1::text) AS q", [verificador])).rows[0].q;

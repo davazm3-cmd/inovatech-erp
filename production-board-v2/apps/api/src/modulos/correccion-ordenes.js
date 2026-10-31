@@ -195,10 +195,13 @@ export async function registrar({app, pool, config}) {
     const trabajos = [];
     for (const {cur, nuevo} of cambios) {
       const rev = String(BigInt(cur.work_revision) + 1n);
+      // Los pasos 4 a 6 de la captura (219) no se corrigen aquí: se conservan los de la revisión anterior.
       await c.query(`INSERT INTO work_versions(laboratory_id,work_id,work_revision,catalog_item_id,catalog_item_version,description,quantity,unit,instructions,
-        details_schema_version,details,urgent,urgent_marked_by,requested_due_date) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`, [config.labId, cur.id, rev, nuevo.catalog_item_id, nuevo.catalog_item_version,
+        details_schema_version,details,urgent,urgent_marked_by,requested_due_date,shade,cervical_finish_code,requires_design,design_note)
+        SELECT $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,shade,cervical_finish_code,requires_design,design_note
+        FROM work_versions WHERE laboratory_id=$1 AND work_id=$2 AND work_revision=$15`, [config.labId, cur.id, rev, nuevo.catalog_item_id, nuevo.catalog_item_version,
         nuevo.description, nuevo.quantity, nuevo.unit, nuevo.instructions, nuevo.details_schema_version, nuevo.details,
-        cur.urgent, cur.urgent_marked_by, cur.requested_due_date]);
+        cur.urgent, cur.urgent_marked_by, cur.requested_due_date, cur.work_revision]);
       await c.query("INSERT INTO work_assignments VALUES($1,$2,$3,'pendiente','RUTA_OPERATIVA_PENDIENTE')", [config.labId, cur.id, rev]);
       await c.query('UPDATE works SET work_revision=$3 WHERE laboratory_id=$1 AND id=$2', [config.labId, cur.id, rev]);
       trabajos.push({work_id: cur.id, position: cur.position, work_revision: rev});

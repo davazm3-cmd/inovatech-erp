@@ -161,3 +161,27 @@ export function repartirEnviadosCaptura(form,disponibles){
  const items=form.sent_items??[];
  return {...form,works:form.works.map((w,i)=>({...w,sent_items:items.filter(e=>e.work_ids?.length?e.work_ids.includes(w.work_id??w.id):e.kind==='otro'?i===0:disponibles.some(d=>d.code===e.item_code&&d.attributes?.tipos_trabajo?.includes(w.category)))}))};
 }
+// Pasos 4 a 6 del trabajo (David, 2026-10-30; 219): colorímetro con las guías de Configuración, terminación cervical del
+// catálogo del laboratorio y si el doctor pide diseño antes de hacer el trabajo. Cambiar la guía vacía el tono; quitar el
+// diseño quita la nota. Ningún valor se elige por fábrica.
+export function fijarColorimetroCaptura(form,workId,{guide,tone,other}={}){
+ const next=structuredClone(form),w=next.works.find(x=>x.id===workId);if(!w)return form;
+ if(other!==undefined)w.shade={other};
+ else if(guide!==undefined)w.shade=guide?{guide,tone:''}:null;
+ else if(tone!==undefined&&w.shade?.guide)w.shade={guide:w.shade.guide,tone,...(w.shade.guide_revision?{guide_revision:w.shade.guide_revision}:{})};
+ return next;
+}
+export function fijarTerminacionCaptura(form,workId,code){
+ const next=structuredClone(form),w=next.works.find(x=>x.id===workId);if(w)w.cervical_finish_code=code||null;return next;
+}
+export function fijarDisenoCaptura(form,workId,{requiere,nota}={}){
+ const next=structuredClone(form),w=next.works.find(x=>x.id===workId);if(!w)return form;
+ if(requiere!==undefined){w.requires_design=requiere;if(requiere!==true)w.design_note=null;}
+ if(nota!==undefined&&w.requires_design===true)w.design_note=nota;
+ return next;
+}
+// Lo que viaja al guardar: un color a medias (guía sin tono, Otro vacío) no se manda y el servidor conserva lo guardado.
+export function dtoPasosTrabajoCaptura(w){
+ const s=w.shade,shade=s==null?null:s.other!==undefined?(s.other.trim()?{other:s.other.trim()}:undefined):(s.guide&&s.tone?{guide:s.guide,tone:s.tone,...(s.guide_revision?{guide_revision:s.guide_revision}:{})}:undefined);
+ return {...(shade!==undefined?{shade}:{}),cervical_finish_code:w.cervical_finish_code??null,requires_design:w.requires_design??null,design_note:w.requires_design===true?(w.design_note?.trim()||null):null};
+}

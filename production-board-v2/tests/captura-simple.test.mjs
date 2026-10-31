@@ -101,3 +101,22 @@ test('solo el material principal que se cobra por cantidad pide la cantidad y se
  assert.deepEqual(f.works[0].lines.map(l=>l.quantity),['2','1']);
  assert.equal(form.works[0].lines[0].quantity,'1');
 });
+
+test('pasos 4 a 6: colorímetro, terminación y diseño se fijan por trabajo y solo viaja lo completo',async()=>{
+ const {fijarColorimetroCaptura,fijarTerminacionCaptura,fijarDisenoCaptura,dtoPasosTrabajoCaptura}=await import('../apps/web/src/components/captura/capturaSimple.mjs');
+ let f=form(trabajo('w1',corona),trabajo('w2',corona));
+ f=fijarColorimetroCaptura(f,'w1',{guide:'g1'});
+ assert.deepEqual(f.works[0].shade,{guide:'g1',tone:''});assert.equal(f.works[1].shade,undefined);
+ assert.equal('shade' in dtoPasosTrabajoCaptura(f.works[0]),false,'guía sin tono no se manda');
+ f=fijarColorimetroCaptura(f,'w1',{tone:'A2'});assert.deepEqual(dtoPasosTrabajoCaptura(f.works[0]).shade,{guide:'g1',tone:'A2'});
+ f=fijarColorimetroCaptura(f,'w1',{guide:'g2'});assert.deepEqual(f.works[0].shade,{guide:'g2',tone:''},'cambiar la guía vacía el tono');
+ f=fijarColorimetroCaptura(f,'w1',{other:' Bleach '});assert.deepEqual(dtoPasosTrabajoCaptura(f.works[0]).shade,{other:'Bleach'});
+ f=fijarColorimetroCaptura(f,'w1',{guide:''});assert.equal(dtoPasosTrabajoCaptura(f.works[0]).shade,null,'sin color quita el guardado');
+ f=fijarTerminacionCaptura(f,'w2','hombro');assert.equal(dtoPasosTrabajoCaptura(f.works[1]).cervical_finish_code,'hombro');
+ f=fijarTerminacionCaptura(f,'w2','');assert.equal(dtoPasosTrabajoCaptura(f.works[1]).cervical_finish_code,null);
+ f=fijarDisenoCaptura(f,'w1',{nota:'antes'});assert.equal(f.works[0].design_note,undefined,'sin Sí no hay nota');
+ f=fijarDisenoCaptura(f,'w1',{requiere:true});f=fijarDisenoCaptura(f,'w1',{nota:'  Mandar diseño  '});
+ assert.deepEqual(dtoPasosTrabajoCaptura(f.works[0]),{shade:null,cervical_finish_code:null,requires_design:true,design_note:'Mandar diseño'});
+ f=fijarDisenoCaptura(f,'w1',{requiere:false});assert.deepEqual({r:f.works[0].requires_design,n:f.works[0].design_note},{r:false,n:null});
+ assert.deepEqual(dtoPasosTrabajoCaptura(f.works[1]),{shade:null,cervical_finish_code:null,requires_design:null,design_note:null},'sin tocar: nada elegido por fábrica');
+});

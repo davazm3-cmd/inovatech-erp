@@ -10,6 +10,8 @@ export const CAPTURA_CATALOGOS=Object.freeze({
  pruebas:definition('Pruebas',z.strictObject({tipos_trabajo:types}),true),
  canales_contacto:definition('Canales de contacto'),motivos_repeticion:definition('Motivos de repetición',z.strictObject({causa:z.enum(['laboratorio','clinica','paciente'])})),
  motivos_cancelacion:definition('Motivos de cancelación',z.strictObject({exige_orden_relacionada:z.boolean()})),motivos_correccion_estado:definition('Motivos de corrección de estado'),
+ // 219: hombro, chaflán y filo de cuchillo vienen de fábrica (npm run instalar); el laboratorio los edita aquí.
+ terminaciones_cervicales:definition('Terminaciones cervicales'),
  implante_sistemas:definition('Sistemas de implante'),implante_conexiones:definition('Conexiones de implante',z.strictObject({sistema:z.string().regex(/^[a-z0-9][a-z0-9_.-]{0,39}$/)})),
 });
 export function atributosCatalogoCaptura(key,value){const def=CAPTURA_CATALOGOS[key];if(!def)throw new ApiError(403,'NO_AUTORIZADO');return parse(def.attributes,value??{});}

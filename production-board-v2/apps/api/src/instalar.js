@@ -8,6 +8,7 @@ import {assertAdminTarget, readMigrations, checkDatabaseIdentity, checkRuntimePr
 import {ROLES, permisosAdministracion, permisosDeRol} from './roles-propuestos.js';
 import {crearReglasDeFabrica} from './avisos-catalogo.js';
 import {asegurarUsuarioSistema} from './usuario-sistema.js';
+import {crearTerminacionesDeFabrica} from './terminaciones-fabrica.js';
 
 // Instalación de un laboratorio real (o de uno de desarrollo sin datos de ejemplo), como dueño y en una sola transacción,
 // sobre una base ya migrada (npm run erp:migrate o su equivalente en producción). Una sola vez: si ya hay laboratorio, se
@@ -20,6 +21,7 @@ import {asegurarUsuarioSistema} from './usuario-sistema.js';
 //  · AUD-47 (David, 2026-10-07): una regla por cada tipo de aviso que emite el código (avisos-catalogo.js), con el comportamiento
 //    de hoy: panel encendido, correo apagado y la audiencia de fábrica. No es un dato del laboratorio: solo hace visible y
 //    ajustable en Configuración › Avisos lo que ya pasa;
+//  · 219 (David, 2026-10-30): las terminaciones cervicales de fábrica (hombro, chaflán, filo de cuchillo), editables;
 //  · AUD-121 (David, 2026-10-08): la cuenta «Sistema (planificador)», a cuyo nombre corre el planificador; no inicia sesión ni
 //    tiene roles, y no aparece en Usuarios ni en los selectores de personas (usuario-sistema.js, 078);
 //  · su entrada en la bitácora («laboratorio_instalado»).
@@ -89,13 +91,15 @@ export async function instalar(config, {adminNombre, adminSubject, adminCorreo =
     // AUD-47: reglas de aviso de fábrica (las mismas que crean las semillas de desarrollo, sin la preferencia de correo de ejemplo).
     // crearReglasDeFabrica devuelve los tipos creados (AUD-64 los anota al actualizar); aquí basta cuántas.
     const reglasAviso = (await crearReglasDeFabrica(c, lab)).length;
+    // 219: terminaciones cervicales de fábrica (hombro, chaflán, filo de cuchillo; David, 2026-10-30), editables en Configuración.
+    const terminaciones = await crearTerminacionesDeFabrica(c, lab);
     // Rastro de la instalación (OPE-16): la bitácora exige un actor del laboratorio; es el primer administrador, y
     // `ejecutada_por` dice qué rol de la base la corrió.
     const dueno = (await c.query('SELECT current_user AS u')).rows[0].u;
     await c.query(`INSERT INTO audit_entries(laboratory_id,id,actor_id,operation_id,module,entity,entity_id,action,data)
       VALUES($1,$2,$3,NULL,'configuracion','laboratorio',$1,'laboratorio_instalado',$4)`, [lab, randomUUID(), admin, {
       herramienta: 'instalar', ejecutada_por: `${dueno} (dueño de la base)`, entorno: config.environment, issuer: config.issuer,
-      subject_administrador: adminSubject.trim(), roles: String(Object.keys(roles).length), reglas_aviso: String(reglasAviso), usuario_sistema: sistema}]);
+      subject_administrador: adminSubject.trim(), roles: String(Object.keys(roles).length), reglas_aviso: String(reglasAviso), terminaciones_cervicales: String(terminaciones), usuario_sistema: sistema}]);
     await checkRuntimePrivilegeBoundary(c);
     await c.query('COMMIT');
     return {laboratory_id: lab, admin_user_id: admin, warehouse_id: almacen, roles: Object.keys(roles).length, reglas_aviso: reglasAviso, usuario_sistema: sistema};

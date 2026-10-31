@@ -3,6 +3,7 @@ import {IDENTIDADES} from './identidades.js';
 import {ADMIN_ID, FINANZAS_ID, sid, ajuste} from './_util.js';
 import {ROLES, permisosAdministracion, permisosDeRol} from '../roles-propuestos.js';
 import {crearReglasDeFabrica} from '../avisos-catalogo.js';
+import {crearTerminacionesDeFabrica} from '../terminaciones-fabrica.js';
 import {asegurarUsuarioSistema} from '../usuario-sistema.js';
 
 // Semilla base del entorno de desarrollo: roles, personal, sedes, catálogos técnicos y configuración de EJEMPLO. Los roles
@@ -100,6 +101,8 @@ export async function sembrar(c, config) {
   // instalación real, src/avisos-catalogo.js; las demás semillas ya no crean reglas). De EJEMPLO, la preferencia de correo
   // encendida en cinco tipos (canal correo: solo preferencia, este entorno no envía).
   await crearReglasDeFabrica(c, lab, {correo: ['orden.requiere_correccion', 'orden.entregada', 'calidad.rechazo', 'equipos.falla', 'finanzas.vencido']});
+  // 219: las terminaciones cervicales de fábrica, las mismas de la instalación real (terminaciones-fabrica.js).
+  await crearTerminacionesDeFabrica(c, lab);
 
   // Configuración de EJEMPLO SINTÉTICA (valores del prototipo); el laboratorio los confirma o cambia en Configuración.
   await ajuste(c, config, 'laboratorio.general', {nombre: 'LAB INOVATECH · ensayo sintético', razon_social: null, rfc: null});
