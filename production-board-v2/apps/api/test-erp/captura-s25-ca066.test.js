@@ -7,15 +7,15 @@ before(async()=>{app=await nuevaApp({dispatcher:false});http=cliente(app);admin=
 after(async()=>{await app?.close();await owner.end();});
 const nOrdenes=async()=>(await owner.query('SELECT count(*)::int n FROM orders WHERE laboratory_id=$1',[config.labId])).rows[0].n;
 const rechazar=async(body,codigo)=>{const antes=await nOrdenes(),r=await env.post('/api/v1/captura/ordenes',body);assert.equal(r.status,422,JSON.stringify(r.body));assert.equal(r.body.code,codigo,JSON.stringify(r.body));assert.equal(await nOrdenes(),antes,'no debe crear orden');return r;};
-const MSG_V140='Marque al menos un diente en el trabajo 1. Si el pedido es solo un servicio (guía, modelo, diseño o escaneo), use el apartado de Servicios.';
+const MSG_V140='Marque al menos un diente en el trabajo 1.';
 
-test('CA-066 / A-10: CASO-024 capturado como Fija se rechaza con TRABAJO_SIN_DIENTES; en Servicios se guarda en 1,900',async()=>{
+test('CA-066 / A-10: CASO-024 capturado como Fija se rechaza con TRABAJO_SIN_DIENTES; como concepto por cantidad con diente se guarda en 1,900',async()=>{
  const guiaFija=await conceptoSonda(env,definicionSonda({display_name:'Guía quirúrgica en Fija A10 SINTÉTICA'}),{prices:{unico:'1900.00'}});
  const r=await rechazar(cuerpoSonda(env,[trabajoSonda(guiaFija,lineaSonda(guiaFija,{teeth:[]}))]),'TRABAJO_SIN_DIENTES');
  assert.equal(r.body.message,MSG_V140);assert.equal(r.body.work_errors[0].codigo,'TRABAJO_SIN_DIENTES');assert.equal(r.body.work_errors[0].trabajo,1);
  assert.ok(!JSON.stringify(r.body).includes('CANTIDAD_CLINICA_REQUERIDA'),'el error de dientes no lo tapa el de cantidad clínica');
- const guiaServicio=await conceptoSonda(env,definicionSonda({category:'servicios',service_group:'digital',display_name:'Guía quirúrgica A10 SINTÉTICA',charge_unit:'cantidad',material_mode:'no_aplica',restoration_kind:'no_aplica',roles:[]}),{prices:{unico:'1900.00'}});
- const creada=await crearSonda(env,cuerpoSonda(env,[trabajoSonda(guiaServicio,lineaSonda(guiaServicio,{quantity:'1'}))]));
+ const guiaServicio=await conceptoSonda(env,definicionSonda({category:'fija',display_name:'Guía quirúrgica A10 SINTÉTICA',charge_unit:'cantidad',material_mode:'no_aplica',restoration_kind:'no_aplica'}),{prices:{unico:'1900.00'}});
+ const creada=await crearSonda(env,cuerpoSonda(env,[trabajoSonda(guiaServicio,lineaSonda(guiaServicio,{quantity:'1',teeth:[{tooth:11,role:'unidad'}]}))]));
  assert.equal((await cotizarSonda(env,creada.order_id)).total,'1900.00');
 });
 

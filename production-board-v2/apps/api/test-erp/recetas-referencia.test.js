@@ -60,9 +60,9 @@ test('las recetas investigadas se cargan como «referencia»: artículos propios
       }
     });
     const r = await enTransaccion(c => cargarRecetasReferencia(c, config));
-    assert.equal(r.recetas.length, 15);
+    assert.equal(r.recetas.length, 14);
     assert.deepEqual(Object.entries(Object.groupBy(r.recetas, x => x.categoria)).map(([k, v]) => [k, v.length]).sort(),
-      [['fija', 6], ['guardas', 1], ['implante', 3], ['removible', 5]]);
+      [['fija', 6], ['implante', 3], ['removible', 5]]);
     assert.equal(r.articulos_creados + r.articulos_reutilizados, datos.materiales.length);
     assert.deepEqual(r.unidades, ['cartucho', 'jeringa', 'juego', 'mm', 'pastilla', 'tablilla']);
     assert.deepEqual(r.categorias, ['alambres', 'cementos', 'ceras_revestimientos', 'dientes', 'yesos']);
@@ -99,7 +99,7 @@ test('las recetas investigadas se cargan como «referencia»: artículos propios
 
     // Volver a correr la carga con los mismos datos no publica nada ni cambia artículos.
     const otra = await enTransaccion(c => cargarRecetasReferencia(c, config));
-    assert.deepEqual([otra.recetas.length, otra.recetas_sin_cambio.length, otra.articulos_creados, otra.articulos_actualizados], [0, 15, 0, 0]);
+    assert.deepEqual([otra.recetas.length, otra.recetas_sin_cambio.length, otra.articulos_creados, otra.articulos_actualizados], [0, 14, 0, 0]);
 
     // Si el laboratorio ya publicó su receta, la carga no la pisa. Con un dato distinto solo se publica lo que cambió, y el
     // perfil de un artículo de referencia se actualiza.

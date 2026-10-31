@@ -8,10 +8,8 @@ const PRECIOS = {
   'Puente de zirconio · EJEMPLO': '2400.00', 'Carilla de porcelana · EJEMPLO': '2600.00', 'Inlay de composite · EJEMPLO': '1200.00',
   'Prótesis total · EJEMPLO': '5200.00', 'Prótesis parcial acrílica · EJEMPLO': '4200.00', 'Esquelético · EJEMPLO': '4800.00',
   'Rebase de prótesis · EJEMPLO': '1500.00', 'Prótesis parcial flexible · EJEMPLO': '4500.00', 'Corona sobre implante · EJEMPLO': '3200.00',
-  'Barra de fijación · EJEMPLO': '9500.00', 'Prótesis híbrida · EJEMPLO': '18000.00', 'Retenedor · EJEMPLO': '1400.00',
-  'Guarda oclusal · EJEMPLO': '950.00', 'Modelo de trabajo · EJEMPLO': '350.00',
+  'Barra de fijación · EJEMPLO': '9500.00', 'Prótesis híbrida · EJEMPLO': '18000.00',
   'fija · EJEMPLO SINTÉTICO': '2000.00', 'removible · EJEMPLO SINTÉTICO': '4000.00', 'implante · EJEMPLO SINTÉTICO': '3000.00',
-  'ortodoncia · EJEMPLO SINTÉTICO': '1500.00', 'guardas · EJEMPLO SINTÉTICO': '900.00', 'servicios · EJEMPLO SINTÉTICO': '300.00',
   'Puente fijo · ensayo dental': '1850.00', 'Prótesis total superior convencional · ensayo dental': '5200.00', 'Coronas · soportes mixtos · ensayo dental': '2400.00',
 };
 export const CLINICAS = [

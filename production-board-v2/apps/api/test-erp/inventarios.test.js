@@ -249,7 +249,7 @@ test('transferencia: par de movimientos ligados, sin saldo negativo, cobertura d
   // Cobertura: la salida de un lote elegible no puede tomar existencia protegida por una reserva del mismo almacén.
   const a = await nuevoArticulo();
   const loteA = await recibir(a.code, '5');
-  const o = await ordenConUP('Retenedor · EJEMPLO');
+  const o = await ordenConUP('Rebase de prótesis · EJEMPLO');
   // El evento de la orden se procesa antes de agregar la reserva de prueba: así su postcondición (reservas = demanda del
   // evento) no ve filas ajenas si otro proceso publica el evento después.
   await reservar(o.eventId);
@@ -740,7 +740,7 @@ test('adjuntos del artículo y de la recepción general (C1.12, C3.09): adjunta 
 
 test('reservas: cancelación con motivo y protección de faltantes cuando ya hay existencia libre', async () => {
   const a = await nuevoArticulo();
-  const o = await ordenConUP('Retenedor · EJEMPLO');
+  const o = await ordenConUP('Rebase de prótesis · EJEMPLO');
   await reservar(o.eventId);
   const rid = randomUUID();
   await owner.query(`INSERT INTO stock_reservations(laboratory_id,id,order_id,work_id,sku_id,warehouse_id,quantity,unit,status,source_event_id)

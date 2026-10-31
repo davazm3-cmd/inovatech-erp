@@ -19,7 +19,7 @@ const detalle = async orderId => (await http.get(S.coordinador, `/api/v1/tablero
 
 // Orden capturada, aprobada e incorporada; la UP avanza nodo a nodo hasta quedar detenida en Calidad, sin inspección.
 async function ordenEnCalidad(etiqueta) {
-  const {orderId} = await capturarOrden(http, S.recepcion, {customerCode: 'CLN-003', variant: 'Modelo de trabajo · EJEMPLO', patient: `${etiqueta} · SINTÉTICO`});
+  const {orderId} = await capturarOrden(http, S.recepcion, {customerCode: 'CLN-003', variant: 'Rebase de prótesis · EJEMPLO', patient: `${etiqueta} · SINTÉTICO`});
   const d = await detalle(orderId);
   const q = (await http.get(S.coordinador, `/api/v1/tablero/ordenes/${orderId}/cotizacion`)).body;
   const ap = await http.post(S.coordinador, `/api/v1/tablero/ordenes/${orderId}/aprobacion`,

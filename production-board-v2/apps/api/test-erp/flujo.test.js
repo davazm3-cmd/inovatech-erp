@@ -287,7 +287,7 @@ test('revisión con observaciones y cambios controlados con motivo', async () =>
 });
 
 test('cliente suspendido: la política configurada bloquea la aprobación', async () => {
-  const {orderId} = await capturarOrden(http, S.recepcion, {customerCode: 'CLN-006', variant: 'Retenedor · EJEMPLO'});
+  const {orderId} = await capturarOrden(http, S.recepcion, {customerCode: 'CLN-006', variant: 'Rebase de prótesis · EJEMPLO'});
   const d = await detalle(orderId);
   const r = await http.post(S.coordinador, `/api/v1/tablero/ordenes/${orderId}/aprobacion`, {expected_revision: d.revision, priority: 'normal', committed_due_date: '2099-01-01'});
   assert.equal(r.status, 409);

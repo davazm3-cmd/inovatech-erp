@@ -1,5 +1,5 @@
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const roles={unidad:'Unidad',pilar_puente:'Pilar de puente',pontico:'Póntico',diente_repuesto:'Diente repuesto',pilar_removible:'Pilar de removible',anclaje_componente:'Anclaje de componente',sitio_planeado:'Sitio planeado'};
+const roles={unidad:'Unidad',pilar_puente:'Pilar de puente',pontico:'Póntico',diente_repuesto:'Diente repuesto',pilar_removible:'Pilar de removible',anclaje_componente:'Anclaje de componente'};
 export function svgOdontogramaImpresion(document,work){
  const rows=document.mouth_rows??[],states=new Map((document.tooth_states??[]).map(t=>[t.tooth,t]));
  const cell=48,left=24,rowHeight=84,width=left*2+Math.max(1,...rows.map(r=>r.teeth.length))*cell;

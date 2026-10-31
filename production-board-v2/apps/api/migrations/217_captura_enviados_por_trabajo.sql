@@ -20,4 +20,29 @@ CREATE TABLE public.order_attachment_works(
 );
 CREATE INDEX order_attachment_works_work ON public.order_attachment_works(laboratory_id,order_id,work_id);
 CREATE TRIGGER immutable_attachment_work BEFORE UPDATE OR DELETE ON public.order_attachment_works FOR EACH ROW EXECUTE FUNCTION public.immutable_record();
+-- Salud y las lecturas compartidas exigen el registro de cambios en toda tabla con laboratory_id.
+CREATE TRIGGER health_record_change AFTER INSERT OR UPDATE OR DELETE ON public.order_sent_item_works
+ FOR EACH ROW EXECUTE FUNCTION public.health_record_change();
+ALTER TABLE public.order_sent_item_works ENABLE ALWAYS TRIGGER health_record_change;
+CREATE TRIGGER health_record_truncate AFTER TRUNCATE ON public.order_sent_item_works
+ FOR EACH STATEMENT EXECUTE FUNCTION public.health_record_change();
+ALTER TABLE public.order_sent_item_works ENABLE ALWAYS TRIGGER health_record_truncate;
+CREATE TRIGGER health_record_change AFTER INSERT OR UPDATE OR DELETE ON public.order_attachment_works
+ FOR EACH ROW EXECUTE FUNCTION public.health_record_change();
+ALTER TABLE public.order_attachment_works ENABLE ALWAYS TRIGGER health_record_change;
+CREATE TRIGGER health_record_truncate AFTER TRUNCATE ON public.order_attachment_works
+ FOR EACH STATEMENT EXECUTE FUNCTION public.health_record_change();
+ALTER TABLE public.order_attachment_works ENABLE ALWAYS TRIGGER health_record_truncate;
 GRANT SELECT,INSERT ON public.order_sent_item_works,public.order_attachment_works TO innovatech_api;
+
+-- Esta migración altera tablas fuente de Historial (100) y Unidades (101): se recertifican como en la 186.
+SELECT public.history_change_rebuild();
+DO $$
+DECLARE signature text;
+BEGIN
+ LOCK TABLE public.unit_changes,public.unit_change_state IN SHARE ROW EXCLUSIVE MODE;
+ signature:=public.unit_change_fingerprint();
+ IF signature IS NULL THEN RAISE EXCEPTION 'Productores de Unidades incompletos'; END IF;
+ UPDATE public.unit_change_state SET fingerprint=signature WHERE id='unidades';
+ IF NOT FOUND THEN RAISE EXCEPTION 'Certificado de Unidades ausente'; END IF;
+END $$;

@@ -95,7 +95,7 @@ export async function registrar({app,pool,config}){
     .filter(d=>(!ctx.dentist_id||ctx.dentist_id===d.id)&&dentroAlcancePersonal(ctx,d.id,d.customer_branch_id));
   }
   const technical_catalog=(await c.query(`SELECT catalog_key,code,label,attributes FROM tech_catalog_items WHERE laboratory_id=$1 AND active
-   AND catalog_key=ANY($2::text[]) ORDER BY catalog_key,ordinal,code`,[config.labId,['colores','implante_sistemas','implante_conexiones','guarda_esquemas','guarda_bordes','guarda_ganchos','guarda_niveles','elementos_enviados','pruebas','canales_contacto']])).rows;
+   AND catalog_key=ANY($2::text[]) ORDER BY catalog_key,ordinal,code`,[config.labId,['colores','implante_sistemas','implante_conexiones','elementos_enviados','pruebas','canales_contacto']])).rows;
   const proof_policy=(await currentSettings(c,config,'ordenes.pruebas'))?.payload??null;
   const tope_por_linea=(await currentSettings(c,config,'captura.cantidades'))?.payload?.tope_por_linea??null;
   const canReview=['lab_staff','lab_admin','technician'].includes(ctx.kind)&&labScope(auth,'ordenes.revisar');

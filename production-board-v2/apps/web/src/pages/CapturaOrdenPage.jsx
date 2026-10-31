@@ -108,7 +108,7 @@ export function erroresFormularioCaptura(form,catalog,{contextId,customerId,toda
  if(!form.works.length)errors.push('Agregue al menos un trabajo.');
  for(const [i,w]of form.works.entries()){
   if(!w.catalog_item_id&&tipoSinConceptosCaptura(catalog,w.category))errors.push(mensajeTipoSinConceptos(w.category,esLaboratorio)); // V-078: no deja guardar
-  else if(!w.catalog_item_id)errors.push(w.category==='ortodoncia'&&!w.lines.length?`El trabajo ${i+1} de ortodoncia necesita al menos un aparato.`:`Seleccione el concepto principal del trabajo ${i+1}.`);
+  else if(!w.catalog_item_id)errors.push(`Seleccione el concepto principal del trabajo ${i+1}.`);
   const qty=errorCantidadTrabajo(w.quantity);if(qty)errors.push(`Trabajo ${i+1}: ${qty}`);
   if(w.requested_due_date&&today&&w.requested_due_date<today)errors.push(`La fecha deseada del trabajo ${i+1} (${w.requested_due_date}) ya pasó. Elija hoy o una fecha posterior.`);
  }
@@ -131,12 +131,12 @@ export function piezasTrabajoCaptura(work){
 export function pendientesBarraCaptura(form){
  return (form.works??[]).flatMap((w,i)=>piezasTrabajoCaptura(w).filter(p=>p.falta).map(p=>`tipo de póntico del ${p.tooth} (trabajo ${i+1})`));
 }
-// «Revise antes de guardar» de la maqueta: piezas sin marcar (salvo Servicios y Ortodoncia), dentista sin elegir y pónticos sin tipo.
+// «Revise antes de guardar» de la maqueta: piezas sin marcar, dentista sin elegir y pónticos sin tipo.
 // `conEscaneo`: la orden nueva ya tiene un archivo o enlace preparado; el servidor exige algo enviado o un escaneo.
 export function avisosRevisionCaptura(form,{nueva=false,conEscaneo=false}={}){
  const enviado=nueva&&!conEscaneo&&!(form.sent_items??[]).length?['Marque lo que envía la clínica (paso 6) o agregue un escaneo o archivo (paso 7).']:[];
  const conceptos=(form.works??[]).flatMap((w,i)=>w.catalog_item_id?[]:[`Trabajo ${i+1}: elija ${w.category?'':'el tipo y '}el concepto principal.`]);
- const piezas=(form.works??[]).flatMap((w,i)=>w.category&&!['servicios','ortodoncia'].includes(w.category)&&!piezasTrabajoCaptura(w).length?[`Trabajo ${i+1}: marque sus piezas en el odontograma.`]:[]);
+ const piezas=(form.works??[]).flatMap((w,i)=>w.category&&!piezasTrabajoCaptura(w).length?[`Trabajo ${i+1}: marque sus piezas en el odontograma.`]:[]);
  return [...conceptos,...piezas,...(form.header?.requesting_dentist_id?[]:['Elija el dentista solicitante.']),...pendientesBarraCaptura(form).map(x=>`Falta el ${x}.`),...enviado];
 }
 export function resumenBarraCaptura(form){

@@ -45,9 +45,9 @@ test('S-17: total declarada inferior con dientes superiores y gancho avisa ambos
 test('S-26: un concepto seleccionado para otro tipo se identifica explícitamente', () => {
   const expected = expectedS('S-26');
   assert.equal(expected.bloqueo, 'CONCEPTO_INEXISTENTE');
-  const works = [{catalog_item_id: id(1), catalog_item_version: '1', selected_type: 'ortodoncia',
+  const works = [{catalog_item_id: id(1), catalog_item_version: '1', selected_type: 'fija',
     lines: [{line_no: 1, catalog_item_id: id(1), catalog_item_version: '1'}]}];
-  const catalog = new Map([[`${id(1)}/1`, {category: 'servicios'}]]);
+  const catalog = new Map([[`${id(1)}/1`, {category: 'removible'}]]);
   assert.deepEqual(validarPrincipalDeclarado(works, catalog).map(e => e.codigo), ['CONCEPTO_DE_OTRO_TIPO']);
 });
 

@@ -6,17 +6,16 @@ import {ETIQUETAS_FORMATO_IMPLANTE} from '../../../../../shared/captura-formato-
 import {TIPOS_CAPTURA,UNIDADES_COBRO,PAPELES_CAPTURA,CAMPOS_CLINICOS} from '../../../../../shared/captura-catalogo.mjs';
 import {longitudTexto} from '../../../../../shared/captura-textos.mjs';
 
-export const TIPOS = {fija:'Fija',removible:'Removible',implante:'Implantología',ortodoncia:'Ortodoncia',guardas:'Guardas',servicios:'Servicios'};
+export const TIPOS = {fija:'Fija',removible:'Removible',implante:'Implantología'};
 export const CLASES = {principal:'Principal (el trabajo)',material:'Material',extra:'Extra (se agrega a un trabajo)'};
 export const UNIDADES = {pieza:'Por pieza',unidad_puente:'Por unidad de puente',papel_puente:'Por papel en el puente',aparato:'Por aparato',
   arcada:'Por arcada',protesis:'Por prótesis',gancho:'Por gancho',cantidad:'Por cantidad',celda:'Por tamaño (tabla de celdas)',incluido:'Incluido (sin precio propio)'};
 export const MATERIAL = {pide_material:'Pide elegir el material',incluye_material:'Incluye el material',no_aplica:'No aplica'};
 export const RESTAURACION = {definitiva:'Definitiva',provisional:'Provisional',ambas:'Definitiva o provisional',no_aplica:'No aplica'};
 export const PAPELES = {unidad:'Pieza individual',pilar_puente:'Pilar de puente',pontico:'Póntico',diente_repuesto:'Diente de repuesto',
-  pilar_removible:'Pilar de removible',anclaje_componente:'Anclaje de componente',sitio_planeado:'Sitio planeado (solo Servicios)'};
-export const CAMPOS = {grosor:'Grosor',esquema_oclusal:'Esquema oclusal',borde:'Borde',ganchos:'Ganchos',color:'Color',
-  nivel_proteccion:'Nivel de protección',espacio_interoclusal:'Espacio interoclusal',...ETIQUETAS_FORMATO_IMPLANTE};
-export const COBERTURAS = {completa:'Completa',parcial_anterior:'Parcial anterior',parcial_posterior:'Parcial posterior'};
+  pilar_removible:'Pilar de removible',anclaje_componente:'Anclaje de componente'};
+export const CAMPOS = {grosor:'Grosor',color:'Color',
+  espacio_interoclusal:'Espacio interoclusal',...ETIQUETAS_FORMATO_IMPLANTE};
 export const RETENCION = {atornillada_directa:'Atornillada directa',sobre_pilar_personalizado:'Sobre pilar personalizado',
   sobre_pilar_prefabricado:'Sobre pilar prefabricado',cementada:'Cementada',cemento_atornillada:'Cemento-atornillada'};
 export const MODO_REMOVIBLE = {parcial:'Parcial',total:'Total',sobredentadura:'Sobredentadura'};
@@ -24,17 +23,17 @@ export const ESQUEMA_COLORES = 'captura-colores-v1', ESQUEMA_SIN_DETALLES = 'sin
 
 // Campos del concepto que acepta el comando (apps/api/src/modulos/captura-catalogo.js), sin roles ni celdas.
 export const CAMPOS_CONCEPTO = ['category','display_name','unit','details_schema_version','synthetic','enabled','concept_class','charge_unit',
-  'material_mode','restoration_kind','business_days','implant_data_policy','retention','odontogram_symbol','odontogram_color','allowed_arches',
-  'double_arch','coverages','clinical_fields','removable_clinical_mode','service_group','orthodontic_subgroup_code','size_axis','cut_points',
+  'material_mode','restoration_kind','business_days','implant_data_policy','retention','odontogram_symbol','odontogram_color',
+  'clinical_fields','removable_clinical_mode','size_axis','cut_points',
   'separates_extension','clasp_includable','suggested_proof_codes','no_proofs','charged_proof_code'];
 
 // Concepto nuevo: sin clase, unidad de cobro ni días (los define el laboratorio); habilitado para que la base exija lo necesario.
 export function conceptoNuevo(category='fija'){
   if(!TIPOS_CAPTURA.includes(category))throw new Error('Tipo de concepto desconocido');
-  return {category,display_name:'',unit:category==='ortodoncia'?'aparato':'conjunto',details_schema_version:ESQUEMA_SIN_DETALLES,synthetic:false,
+  return {category,display_name:'',unit:'conjunto',details_schema_version:ESQUEMA_SIN_DETALLES,synthetic:false,
     enabled:true,concept_class:null,charge_unit:null,material_mode:null,restoration_kind:null,business_days:null,implant_data_policy:null,
-    retention:null,odontogram_symbol:null,odontogram_color:null,allowed_arches:[],double_arch:null,coverages:[],clinical_fields:[],
-    removable_clinical_mode:null,service_group:null,orthodontic_subgroup_code:null,size_axis:null,cut_points:[],separates_extension:null,
+    retention:null,odontogram_symbol:null,odontogram_color:null,clinical_fields:[],
+    removable_clinical_mode:null,size_axis:null,cut_points:[],separates_extension:null,
     clasp_includable:null,suggested_proof_codes:[],no_proofs:false,charged_proof_code:null,roles:[],cells:[]};
 }
 
@@ -42,7 +41,7 @@ export function conceptoNuevo(category='fija'){
 export function conceptoDesdeItem(item){
   const d=item?.definition??{};
   const c=Object.fromEntries(CAMPOS_CONCEPTO.map(k=>[k,structuredClone(k==='category'?item.category:d[k]??null)]));
-  for(const k of ['allowed_arches','coverages','clinical_fields','cut_points','suggested_proof_codes'])c[k]=Array.isArray(c[k])?c[k]:[];
+  for(const k of ['clinical_fields','cut_points','suggested_proof_codes'])c[k]=Array.isArray(c[k])?c[k]:[];
   c.synthetic=Boolean(d.synthetic);c.enabled=d.enabled!==false;c.no_proofs=Boolean(d.no_proofs);
   c.roles=structuredClone(item.roles??[]).map(({role,admits_normal,admits_ausente,admits_implante})=>({role,admits_normal,admits_ausente,admits_implante}));
   c.cells=structuredClone(item.cells??[]).map(celdaLimpia);
@@ -82,13 +81,10 @@ export function faltantes(c){
   else if(longitudTexto(c.display_name.trim())>200)f.push('El nombre admite hasta 200 caracteres.');
   if(!c.unit?.trim())f.push('Escriba la unidad de producción (por ejemplo «conjunto» o «aparato»).');
   const implante=c.roles.some(r=>r.admits_implante);
-  if(c.roles.some(r=>r.role==='sitio_planeado')&&c.category!=='servicios')f.push('«Sitio planeado» solo se usa en Servicios.');
   if(implante&&!c.implant_data_policy)f.push('Indique si los datos del implante son obligatorios o solo un aviso.');
   if(!implante&&c.implant_data_policy)f.push('La política de datos del implante solo aplica si algún papel admite implante.');
   // Decisión de David (2026-10-21), igual que la migración 195.
   if(implante&&c.category==='removible'&&c.removable_clinical_mode!=='sobredentadura'&&!(c.concept_class==='extra'&&c.charge_unit==='cantidad'))f.push('En Removible solo la sobredentadura (o su aditamento, extra cobrado por cantidad) admite implante.');
-  if(c.service_group&&(c.category!=='servicios'||!['principal','extra'].includes(c.concept_class)))f.push('El grupo de servicio solo aplica a servicios principales o extras.');
-  if(c.orthodontic_subgroup_code&&c.category!=='ortodoncia')f.push('El subgrupo solo aplica a Ortodoncia.');
   if(c.cut_points.some((n,i)=>n<1||(i>0&&n<=c.cut_points[i-1])))f.push('Los cortes de tamaño deben ir de menor a mayor.');
   const modo=c.removable_clinical_mode;
   if(modo&&(c.concept_class!=='principal'||!['removible','implante'].includes(c.category)||(c.category==='implante'&&modo!=='sobredentadura')
@@ -111,10 +107,7 @@ export function faltantes(c){
   if(!c.material_mode)f.push('Indique si el concepto pide, incluye o no usa material.');
   if(!c.restoration_kind)f.push('Elija el tipo de restauración (o «No aplica»).');
   if(c.charge_unit!=='celda'&&(c.business_days===null||c.business_days===undefined||c.business_days===''))f.push('Escriba los días hábiles de fabricación.');
-  if(c.category==='guardas'&&(!c.allowed_arches.length||c.double_arch===null))f.push('Guardas: marque las arcadas permitidas e indique si un trabajo cubre ambas.');
   if(c.charge_unit==='gancho'&&c.clasp_includable===null)f.push('Indique si el gancho puede ir incluido.');
-  if(c.category==='servicios'&&['principal','extra'].includes(c.concept_class)&&!c.service_group)f.push('Clasifique el servicio: digital o sobre un trabajo existente.');
-  if(c.category==='ortodoncia'&&['principal','extra'].includes(c.concept_class)&&!c.orthodontic_subgroup_code)f.push('Elija el subgrupo de ortodoncia.');
   if(c.concept_class==='principal'&&['removible','implante'].includes(c.category)&&c.size_axis==='sin_tamano'&&!modo)f.push('Sin tamaño: elija el comportamiento clínico (total o sobredentadura).');
   return f;
 }
@@ -170,7 +163,7 @@ const ERRORES={CONCEPTO_INCOMPLETO:'Faltan datos para dejar el concepto listo pa
   PRECIO_CELDA_PENDIENTE:'Una celda activa no tiene precio: dele precio en Configuración › Listas de precios antes de activarla.',
   PRECIO_INCLUIDO:'Un concepto «Incluido» no lleva precio propio: retire sus precios en Listas de precios.',
   REVISION_CAMBIO:'Otra persona guardó este concepto mientras lo editaba. Vuelva a abrirlo para ver la versión vigente.',
-  SUBGRUPO_NO_VALIDO:'El subgrupo de ortodoncia no existe o está inactivo.',PRUEBA_NO_VALIDA:'Una prueba sugerida no existe o está inactiva.',
+  PRUEBA_NO_VALIDA:'Una prueba sugerida no existe o está inactiva.',
   DATOS_INVALIDOS:'Algún dato no es válido para este tipo de concepto.',NO_AUTORIZADO:'Su usuario no tiene el permiso «Administrar los conceptos de captura».'};
 export function mensajeError(texto){
   const code=Object.keys(ERRORES).find(k=>String(texto??'').includes(k));

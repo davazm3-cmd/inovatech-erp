@@ -9,7 +9,7 @@ const catalogo='/api/v1/captura/catalogo',precios='/api/v1/captura/precios';
 const complete=(changes={})=>({category:'fija',display_name:'Concepto SINTÉTICO S28',unit:'conjunto',details_schema_version:'sin-detalles-v1',
   synthetic:true,enabled:true,concept_class:'principal',charge_unit:'pieza',material_mode:'pide_material',restoration_kind:'definitiva',
   business_days:0,implant_data_policy:null,retention:null,odontogram_symbol:null,odontogram_color:null,
-  allowed_arches:[],double_arch:null,coverages:[],clinical_fields:[],size_axis:null,cut_points:[],separates_extension:null,clasp_includable:null,
+ clinical_fields:[],size_axis:null,cut_points:[],separates_extension:null,clasp_includable:null,
   suggested_proof_codes:[],roles:[{role:'unidad',admits_normal:true,admits_ausente:false,admits_implante:false}],cells:[],...changes});
 const body=(concept,id=null,rev=null)=>({item_id:id,expected_revision:rev,reason:'Ensayo S28',concept});
 const nombre=()=>`Concepto S28 ${randomUUID().slice(0,8)}`;

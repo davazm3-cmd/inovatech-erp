@@ -44,7 +44,7 @@ const ok = (r, status = 200) => {assert.equal(r.status, status, JSON.stringify(r
 const hoy = async () => (await owner.query('SELECT (now() AT TIME ZONE $1)::date::text AS d', [config.laboratoryTimezone])).rows[0].d;
 
 // Orden nueva hasta que su UP queda lista (liberada por Calidad, en Entrega).
-async function ordenLista(customerCode = 'CLN-003', variant = 'Modelo de trabajo · EJEMPLO') {
+async function ordenLista(customerCode = 'CLN-003', variant = 'Rebase de prótesis · EJEMPLO') {
   const {orderId, customerId} = await capturarOrden(http, S.recepcion, {customerCode, variant});
   let d = ok(await http.get(S.coordinador, `/api/v1/tablero/ordenes/${orderId}`));
   const q = ok(await http.get(S.coordinador, `/api/v1/tablero/ordenes/${orderId}/cotizacion`));
@@ -442,8 +442,8 @@ test('recolecciones: programar, salir, recolectar, recibir con diferencia y vinc
   assert.equal(p.received_cases, 2);
   assert.equal((await http.post(S.logistica, `${L}/recolecciones/${p.id}/estado`, {expected_revision: p.revision, status: 'cancelada', motivo: 'x'})).body.code, 'TRANSICION_INVALIDA');
   // Vincular: solo órdenes ya capturadas del mismo cliente.
-  const propia = await capturarOrden(http, S.recepcion, {customerCode: 'CLN-001', variant: 'Modelo de trabajo · EJEMPLO'});
-  const ajena = await capturarOrden(http, S.recepcion, {customerCode: 'CLN-002', variant: 'Modelo de trabajo · EJEMPLO'});
+  const propia = await capturarOrden(http, S.recepcion, {customerCode: 'CLN-001', variant: 'Rebase de prótesis · EJEMPLO'});
+  const ajena = await capturarOrden(http, S.recepcion, {customerCode: 'CLN-002', variant: 'Rebase de prótesis · EJEMPLO'});
   const cands = ok(await http.get(S.logistica, `${L}/recolecciones/${p.id}/ordenes-candidatas`)).items;
   assert.ok(cands.some(x => x.order_id === propia.orderId));
   assert.ok(!cands.some(x => x.order_id === ajena.orderId));

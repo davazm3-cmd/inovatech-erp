@@ -41,7 +41,7 @@ const TEXTO = z.string().max(10000).nullable();
 const TEXTO_CAPTURA = textoCaptura(10000).nullable();
 export const motivoCorreccionOrden = motivoCaptura().min(1);
 const trabajo = z.strictObject({
-  work_id: uuid, category: z.enum(['fija', 'removible', 'implante', 'ortodoncia', 'guardas', 'servicios']),
+  work_id: uuid, category: z.enum(['fija', 'removible', 'implante']),
   catalog_item_id: uuid, catalog_item_version: z.string().regex(/^[1-9][0-9]*$/).max(18),
   quantity: workQuantity,
   unit: z.string().min(1).max(100), details_schema_version: z.string().min(1).max(100),

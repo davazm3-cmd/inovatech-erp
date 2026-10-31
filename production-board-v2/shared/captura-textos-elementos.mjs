@@ -7,7 +7,7 @@ const lista = (v) => (Array.isArray(v) ? v.join(', ') : String(v));
 // V-037 · límite de «Otro» (100 caracteres).
 export const textoLimiteOtro = (actual) => `Lo que escriba en «Otro» admite hasta 100 caracteres; lleva ${actual}.`;
 
-// V-179 · aviso (no bloquea). `tipo`: nombre del tipo de trabajo (la SPEC lo da en minúscula: «guardas»); `elementos`: lista.
+// V-179 · aviso (no bloquea). `tipo`: nombre del tipo de trabajo (la SPEC lo da en minúscula); `elementos`: lista.
 export const textoElementosEsperados = ({ tipo, elementos }) =>
   `Para ${String(tipo).toLowerCase()}, el laboratorio pide ${lista(elementos)}. Este pedido no los marca como enviados.`;
 

@@ -6,9 +6,7 @@ import ImportarClientes from './ImportarClientes';
 import ExocadConfiguracion from './ExocadConfiguracion';
 import ExocadPruebasView from './ExocadPruebasView';
 import RemovibleConceptosConfig from './RemovibleConceptosConfig';
-import ServiciosConceptosConfig from './ServiciosConceptosConfig';
 import ConceptosCapturaConfig from './ConceptosCapturaConfig';
-import OrtodonciaSubgruposConfig from './OrtodonciaSubgruposConfig';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Helmet } from 'react-helmet';
 import { toast } from 'sonner';
@@ -76,8 +74,6 @@ const VISTAS = {
   'importar-clientes':ImportarClientes,
   'removible-clinico':RemovibleConceptosConfig,
   'conceptos-captura':ConceptosCapturaConfig,
-  'servicios-grupo':ServiciosConceptosConfig,
-  'ortodoncia-subgrupos':OrtodonciaSubgruposConfig,
   usuarios: UsuariosView,
   roles: RolesView,
   sedes: SedesView,

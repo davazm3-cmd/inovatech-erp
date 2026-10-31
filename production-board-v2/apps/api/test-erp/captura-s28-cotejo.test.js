@@ -33,26 +33,26 @@ test('CA-092 CASO-043: corona en 13 a 17 cobra 5 contadas en el odontograma (6,5
  const c=f.find(x=>x.line_kind==='concepto'),m=f.find(x=>x.line_kind==='material');
  assert.deepEqual([c.q,c.unit_price,c.amount],['5','400.00','2000.00']);assert.deepEqual([m.q,m.unit_price,m.amount],['5','900.00','4500.00']);
 });
-test('CA-092 aparato de ortodoncia: cantidad 0 se rechaza con CANTIDAD_INVALIDA; 1.5 y otros formatos se rechazan nombrando el campo, sin redondear ni guardar',async()=>{
- const item=await conceptoSonda(env,definicionSonda({category:'ortodoncia',display_name:'Aparato S28 SINTÉTICO',charge_unit:'aparato',restoration_kind:'no_aplica',roles:[]}),{prices:{unico:'100.00'}});
- await rechazar(env,cuerpoSonda(env,[trabajoSonda(item,lineaSonda(item,{quantity:'0'}))]),422,'CANTIDAD_INVALIDA');
+test('CA-092 concepto por cantidad: cantidad 0 se rechaza con CANTIDAD_INVALIDA; 1.5 y otros formatos se rechazan nombrando el campo, sin redondear ni guardar',async()=>{
+ const item=await conceptoSonda(env,definicionSonda({category:'fija',display_name:'Concepto por cantidad S28 SINTÉTICO',charge_unit:'cantidad',restoration_kind:'no_aplica'}),{prices:{unico:'100.00'}});
+ await rechazar(env,cuerpoSonda(env,[trabajoSonda(item,lineaSonda(item,{quantity:'0',teeth:[{tooth:11,role:'unidad'}]}))]),422,'CANTIDAD_INVALIDA');
  for(const quantity of['1.5','1,5','-1','']){
-  const antes=await nOrdenes(),r=await env.post('/api/v1/captura/ordenes',cuerpoSonda(env,[trabajoSonda(item,lineaSonda(item,{quantity}))]));
+  const antes=await nOrdenes(),r=await env.post('/api/v1/captura/ordenes',cuerpoSonda(env,[trabajoSonda(item,lineaSonda(item,{quantity,teeth:[{tooth:11,role:'unidad'}]}))]));
   assert.ok(r.status>=400&&r.status<500,JSON.stringify(r.body));
   assert.ok(r.body.code==='CANTIDAD_INVALIDA'||r.body.work_errors?.some(e=>e.campo==='works[0].lines[0].quantity'||e.codigo==='CANTIDAD_INVALIDA'),'el rechazo señala la cantidad: '+JSON.stringify(r.body));
   assert.equal(await nOrdenes(),antes,'no se guarda ni se redondea a 1 o 2');
  }
- const valida=await crearSonda(env,cuerpoSonda(env,[trabajoSonda(item,lineaSonda(item,{quantity:'2'}))]));
+ const valida=await crearSonda(env,cuerpoSonda(env,[trabajoSonda(item,lineaSonda(item,{quantity:'2',teeth:[{tooth:11,role:'unidad'}]}))]));
  assert.equal((await env.dto(valida.order_id)).works[0].lines[0].quantity,'2');
 });
-test('CA-092 / V-181: el aparato con cantidad 1.5 se rechaza con 422 CANTIDAD_INVALIDA y el texto literal',async()=>{
- const item=await conceptoSonda(env,definicionSonda({category:'ortodoncia',display_name:'Aparato S28 decimal SINTÉTICO',charge_unit:'aparato',restoration_kind:'no_aplica',roles:[]}),{prices:{unico:'100.00'}});
- const r=await rechazar(env,cuerpoSonda(env,[trabajoSonda(item,lineaSonda(item,{quantity:'1.5'}))]),422,'CANTIDAD_INVALIDA');
+test('CA-092 / V-181: el concepto por cantidad con 1.5 se rechaza con 422 CANTIDAD_INVALIDA y el texto literal',async()=>{
+ const item=await conceptoSonda(env,definicionSonda({category:'fija',display_name:'Concepto por cantidad S28 decimal SINTÉTICO',charge_unit:'cantidad',restoration_kind:'no_aplica'}),{prices:{unico:'100.00'}});
+ const r=await rechazar(env,cuerpoSonda(env,[trabajoSonda(item,lineaSonda(item,{quantity:'1.5',teeth:[{tooth:11,role:'unidad'}]}))]),422,'CANTIDAD_INVALIDA');
  assert.match(r.body.message,/^Cantidad de «.+»: escriba un número entero mayor que cero/);
 });
 test('CA-092 el rechazo de cantidad 0 nombra el campo (trabajo y línea)',async()=>{
- const item=await conceptoSonda(env,definicionSonda({category:'ortodoncia',display_name:'Aparato S28 campo SINTÉTICO',charge_unit:'aparato',restoration_kind:'no_aplica',roles:[]}),{prices:{unico:'100.00'}});
- const r=await env.post('/api/v1/captura/ordenes',cuerpoSonda(env,[trabajoSonda(item,lineaSonda(item,{quantity:'0'}))]));
+ const item=await conceptoSonda(env,definicionSonda({category:'fija',display_name:'Concepto por cantidad S28 campo SINTÉTICO',charge_unit:'cantidad',restoration_kind:'no_aplica'}),{prices:{unico:'100.00'}});
+ const r=await env.post('/api/v1/captura/ordenes',cuerpoSonda(env,[trabajoSonda(item,lineaSonda(item,{quantity:'0',teeth:[{tooth:11,role:'unidad'}]}))]));
  assert.equal(r.status,422,JSON.stringify(r.body));
  assert.ok(r.body.work_errors?.some(e=>e.codigo==='CANTIDAD_INVALIDA'&&e.trabajo===1&&e.linea===1),JSON.stringify(r.body));
 });

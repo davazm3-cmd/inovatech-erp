@@ -1,14 +1,12 @@
 import{TIPOS_CAPTURA}from'./captura-catalogo.mjs';
 // Semantic clinical behavior, not a fixed list of laboratory subtypes: the concept remains type+base variant.
 // R-60/R-61: nombres de tipo tal como los muestra la SPEC (misma tabla que TIPOS_EDITOR de la pantalla).
-export const NOMBRES_TIPO_CAPTURA=Object.freeze({fija:'Fija',removible:'Removible',implante:'Implantes',guardas:'Guarda',ortodoncia:'Ortodoncia',servicios:'Servicios'});
+export const NOMBRES_TIPO_CAPTURA=Object.freeze({fija:'Fija',removible:'Removible',implante:'Implantes'});
 export const nombreTipoCaptura=tipo=>NOMBRES_TIPO_CAPTURA[tipo]??String(tipo);
 // V-073.
 export const mensajeConceptoDeOtroTipo=(concepto,tipoConcepto,tipoTrabajo)=>`${concepto} es de ${nombreTipoCaptura(tipoConcepto)} y este trabajo es de ${nombreTipoCaptura(tipoTrabajo)}. Búsquelo en su tipo o cambie el tipo del trabajo.`;
-// V-185 (R-87): ortodoncia sin aparatos es el caso específico de V-078 y la sustituye para ese tipo. [L] para el laboratorio, [C] para la clínica.
-export const mensajeOrtodonciaSinAparatos=(esLaboratorio=true)=>esLaboratorio?'Aún no hay aparatos de ortodoncia en el catálogo. Quien administra el catálogo puede darlos de alta en Configuración › Catálogo.':'Por ahora el laboratorio no recibe pedidos de ortodoncia.';
-// V-078: [L] para el laboratorio, [C] para la clínica. Ortodoncia usa V-185 (más específico).
-export const mensajeTipoSinConceptos=(tipo,esLaboratorio=true)=>tipo==='ortodoncia'?mensajeOrtodonciaSinAparatos(esLaboratorio):esLaboratorio?`El laboratorio no tiene conceptos activos de ${nombreTipoCaptura(tipo)}. Quien administra el catálogo puede darlos de alta en Configuración › Catálogo.`:`Por ahora el laboratorio no recibe pedidos de ${nombreTipoCaptura(tipo)}.`;
+// V-078: [L] para el laboratorio, [C] para la clínica.
+export const mensajeTipoSinConceptos=(tipo,esLaboratorio=true)=>esLaboratorio?`El laboratorio no tiene conceptos activos de ${nombreTipoCaptura(tipo)}. Quien administra el catálogo puede darlos de alta en Configuración › Catálogo.`:`Por ahora el laboratorio no recibe pedidos de ${nombreTipoCaptura(tipo)}.`;
 // R-61 / R-49: lo que descartaría cambiar el tipo de un trabajo con datos, por categoría. Solo cuenta lo que el trabajo trae; no inventa categorías vacías.
 export function resumenDescarteTipo(work){
  const lines=Array.isArray(work?.lines)?work.lines:[],teeth=lines.flatMap(l=>Array.isArray(l?.teeth)?l.teeth:[]),roles=new Set(teeth.map(t=>t?.role).filter(Boolean));
@@ -28,7 +26,6 @@ function mensajeFaltaProtesis(work,works){
 }
 export function validarPrincipalDeclarado(works,catalogo=null){
  const errors=[];for(const[i,w]of works.entries()){
-  if(w.selected_type==='ortodoncia'&&Array.isArray(w.lines)&&w.lines.length===0){errors.push({codigo:'TRABAJO_VACIO',mensaje:`El trabajo ${i+1} de ortodoncia necesita al menos un aparato.`,trabajo:i+1});continue;}
   if(!w.catalog_item_id||!w.catalog_item_version||!w.lines?.some(l=>l.line_no===1&&l.catalog_item_id&&l.catalog_item_version)){errors.push({codigo:'CAMPO_OBLIGATORIO',mensaje:w.selected_type==='removible'?mensajeFaltaProtesis(w,works):'Elija el tipo de prótesis y su variante.',trabajo:i+1});continue;}
   if(w.selected_type!=null&&!TIPOS_CAPTURA.includes(w.selected_type))errors.push({codigo:'DATOS_INVALIDOS',mensaje:'Seleccione un tipo de trabajo válido.',trabajo:i+1});
   const main=catalogo?.get(`${w.catalog_item_id}/${w.catalog_item_version}`);

@@ -65,13 +65,13 @@ const fija=(prices={unico:'100.00'},patch={})=>conceptoSonda(env,definicionSonda
 const fijaLinea=(item,tooth,extra={})=>lineaSonda(item,{arch:'superior',teeth:[{tooth,role:'unidad'}],...extra});
 
 // ================= CA-177: una UP por trabajo, con los cuatro tipos =================
-test('CA-177 guarda, aparato de ortodoncia, implante y servicio: una unidad de producción por trabajo',async()=>{
- const guarda=await conRuta(await conceptoSonda(env,definicionSonda({category:'guardas',display_name:'Guarda S39 SINTÉTICA',charge_unit:'arcada',material_mode:'incluye_material',restoration_kind:'no_aplica',allowed_arches:['superior'],double_arch:false,coverages:['completa'],roles:[]}),{prices:{unico:'300.00'}}));
- const orto=await conRuta(await conceptoSonda(env,definicionSonda({category:'ortodoncia',display_name:'Aparato S39 SINTÉTICO',unit:'aparato',charge_unit:'aparato',restoration_kind:'no_aplica',roles:[]}),{prices:{unico:'400.00'}}));
+test('CA-177 prótesis total, concepto por cantidad, implante y otro concepto por cantidad: una unidad de producción por trabajo',async()=>{
+ const guarda=await conRuta(await conceptoSonda(env,definicionSonda({category:'removible',display_name:'Prótesis total S39 SINTÉTICA',charge_unit:'arcada',size_axis:'sin_tamano',removable_clinical_mode:'total',material_mode:'incluye_material',restoration_kind:'no_aplica',roles:[]}),{prices:{unico:'300.00'}}));
+ const orto=await conRuta(await conceptoSonda(env,definicionSonda({category:'fija',display_name:'Concepto por cantidad S39 SINTÉTICO',charge_unit:'cantidad',restoration_kind:'no_aplica'}),{prices:{unico:'400.00'}}));
  const implante=await conRuta(await conceptoSonda(env,definicionSonda({category:'implante',display_name:'Corona sobre implante S39 SINTÉTICA',implant_data_policy:'aviso',roles:[{role:'unidad',admits_normal:false,admits_ausente:false,admits_implante:true}]}),{prices:{unico:'500.00'}}));
- const servicio=await conRuta(await conceptoSonda(env,definicionSonda({category:'servicios',service_group:'digital',display_name:'Servicio S39 SINTÉTICO',charge_unit:'cantidad',restoration_kind:'no_aplica',roles:[]}),{prices:{unico:'50.00'}}));
- const works=[trabajoSonda(guarda,lineaSonda(guarda,{arch:'superior',coverage:'completa'})),trabajoSonda(orto,lineaSonda(orto,{quantity:'1'})),
-  trabajoSonda(implante,lineaSonda(implante,{arch:'inferior',retention:'atornillada_directa',teeth:[{tooth:35,role:'unidad'}]})),trabajoSonda(servicio,lineaSonda(servicio,{quantity:'1'}))];
+ const servicio=await conRuta(await conceptoSonda(env,definicionSonda({category:'fija',display_name:'Otro concepto por cantidad S39 SINTÉTICO',charge_unit:'cantidad',restoration_kind:'no_aplica'}),{prices:{unico:'50.00'}}));
+ const works=[trabajoSonda(guarda,lineaSonda(guarda,{arch:'superior'})),trabajoSonda(orto,lineaSonda(orto,{quantity:'1',teeth:[{tooth:11,role:'unidad'}]})),
+  trabajoSonda(implante,lineaSonda(implante,{arch:'inferior',retention:'atornillada_directa',teeth:[{tooth:35,role:'unidad'}]})),trabajoSonda(servicio,lineaSonda(servicio,{quantity:'1',teeth:[{tooth:21,role:'unidad'}]}))];
  const made=await crearSonda(env,cuerpoSonda(env,works,{states:[{tooth:35,state:'implante'}]})),id=made.order_id;
  const quote=await cotizarSonda(env,id);assert.equal(quote.total,'1250.00',JSON.stringify(quote));await enviar(id);
  const r=await aceptar(id,quote.quote_revision,{produce:true});assert.equal(r.status,200,JSON.stringify(r.body));

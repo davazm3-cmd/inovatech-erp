@@ -11,8 +11,8 @@ let app,http,admin;
 const RECIBIDO='2026-10-23T18:00:00Z',path='/api/v1/captura/catalogo';
 const concepto=()=>({category:'fija',display_name:'Concepto sin días SINTÉTICO',unit:'conjunto',details_schema_version:'sin-detalles-v1',
   synthetic:true,enabled:true,concept_class:'principal',charge_unit:'pieza',material_mode:'pide_material',restoration_kind:'definitiva',
-  business_days:null,implant_data_policy:null,retention:null,odontogram_symbol:null,odontogram_color:null,allowed_arches:[],double_arch:null,
-  coverages:[],clinical_fields:[],size_axis:null,cut_points:[],separates_extension:null,clasp_includable:null,suggested_proof_codes:[],
+  business_days:null,implant_data_policy:null,retention:null,odontogram_symbol:null,odontogram_color:null,
+ clinical_fields:[],size_axis:null,cut_points:[],separates_extension:null,clasp_includable:null,suggested_proof_codes:[],
   roles:[{role:'unidad',admits_normal:true,admits_ausente:false,admits_implante:false}],cells:[]});
 before(async()=>{
   await owner.query(`INSERT INTO user_grants(id,laboratory_id,user_id,permission,scope) VALUES($1,$2,$3,'catalogo.gestionar','laboratorio') ON CONFLICT DO NOTHING`,[randomUUID(),config.labId,USERS.admin]);

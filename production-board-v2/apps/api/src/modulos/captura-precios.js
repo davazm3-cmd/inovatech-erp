@@ -79,7 +79,7 @@ export async function registrar({app,pool,config}){
   }});
  command('/api/v1/captura/segmentos/:id/politica',{...common,name:'guardarSegmentoCaptura',params:z.strictObject({id:uuid}),
   schema:z.strictObject({expected_revision:revision,discount_pct:pct,rounding_step:z.enum(['centavo','peso','decena']),reason,
-   scopes:z.array(z.strictObject({work_type:z.enum(['fija','removible','implante','ortodoncia','guardas','servicios']),concept_class:z.enum(['principal','material','extra'])})).min(1)
+   scopes:z.array(z.strictObject({work_type:z.enum(['fija','removible','implante']),concept_class:z.enum(['principal','material','extra'])})).min(1)
     .refine(a=>new Set(a.map(s=>s.work_type+':'+s.concept_class)).size===a.length)}),
   execute:async({client:c,auth,key,params,body:b})=>{
    const old=(await c.query('SELECT revision::text,discount_pct::text,rounding_step FROM customer_segments WHERE laboratory_id=$1 AND id=$2 FOR UPDATE',[config.labId,params.id])).rows[0];

@@ -1,4 +1,4 @@
-const lineKeys=['line_no','line_key','catalog_item_id','catalog_item_version','material_item_id','material_item_version','restoration_kind','arch','quantity','coverage','retention','cell_extension','cell_from_pieces','deduced_arch','deduced_extension','deduced_pieces','bilateral_design','declared_extension','major_connector_id','target_order_id','target_work_id','target_description'];
+const lineKeys=['line_no','line_key','catalog_item_id','catalog_item_version','material_item_id','material_item_version','restoration_kind','arch','quantity','retention','cell_extension','cell_from_pieces','deduced_arch','deduced_extension','deduced_pieces','bilateral_design','declared_extension','major_connector_id'];
 const toothKeys=['replacement_material_item_id','replacement_material_item_version','tooth','role','mouth_order','pontic_type','abutment_type','shade_catalog','shade_code','shade_other','tooth_mark','mark_text'];
 const select=(o,keys)=>Object.fromEntries(keys.map(k=>[k,o[k]??null]));
 const decimal=v=>typeof v==='string'?v.replace(/\.0+$/,'').replace(/(\.[0-9]*?[1-9])0+$/,'$1'):v;

@@ -16,12 +16,12 @@ const rejected=(guides,sourcesOverride=sources)=>assert.throws(
 
 test('CA-227: el corpus publicado pasa la misma puerta que usa Vite',()=>{
  const result=verificarAyudaCapturaEnFuentes(root);
- assert.ok(result.guides>=35);
+ assert.ok(result.guides>=33);
  assert.ok(result.ids>=45);
 });
 
 test('CA-227: la compilación rechaza las tres mutaciones del criterio',()=>{
- rejected(GUIAS_CAPTURA.filter(guide=>guide.type!=='guardas'));
+ rejected(GUIAS_CAPTURA.filter(guide=>guide.type!=='implante'));
  const missing=structuredClone(GUIAS_CAPTURA);
  missing[0].refs.push('captura.no-existe');
  rejected(missing);

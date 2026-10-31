@@ -53,7 +53,7 @@ try {
     else await c.query('INSERT INTO user_grants VALUES($1,$2,$3,$4,$5,null)',[randomUUID(),config.labId,id,permission,'solicitante_vinculado']);
    }
   }
-  for(const category of ['fija','removible','implante','ortodoncia','guardas','servicios']) {
+  for(const category of ['fija','removible','implante']) {
    const id=randomUUID();
    await c.query('INSERT INTO catalog_items(laboratory_id,id,category) VALUES($1,$2,$3)',[config.labId,id,category]);
    await c.query('INSERT INTO catalog_item_versions(laboratory_id,item_id,version,display_name,unit,details_schema_version,synthetic) VALUES($1,$2,1,$3,$4,$5,true)',[config.labId,id,`${category} · EJEMPLO SINTÉTICO`,'unidad_sintetica','sin-detalles-v1']);

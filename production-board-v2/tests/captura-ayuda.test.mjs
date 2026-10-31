@@ -7,7 +7,7 @@ import {GUIAS_CAPTURA,validarAyudaCaptura,responderAyudaCaptura,VERSION_AYUDA_CA
 const root=fileURLToPath(new URL('../',import.meta.url));
 const knownIds=new Set(fuentesAyudaCaptura(root).flatMap(({source})=>[...source.matchAll(/(?:data-help-id|helpId)="([a-z0-9.-]+)"/g)].map(m=>m[1])));
 test('R227: todas guías publicadas y tipos del contrato tienen referencias reales',()=>assert.deepEqual(validarAyudaCaptura({knownIds,enabledTypes:TIPOS_AYUDA_CAPTURA,limits:LIMITES_AYUDA_CAPTURA}),[]));
-test('CA227: falla si tipo habilitado no tiene guía',()=>assert.ok(validarAyudaCaptura({guides:GUIAS_CAPTURA.filter(g=>g.type!=='guardas'),knownIds}).some(e=>e.includes('Tipo sin guía: guardas'))));
+test('CA227: falla si tipo habilitado no tiene guía',()=>assert.ok(validarAyudaCaptura({guides:GUIAS_CAPTURA.filter(g=>g.type!=='implante'),knownIds}).some(e=>e.includes('Tipo sin guía: implante'))));
 test('CA227: falla una referencia inexistente',()=>{const guides=structuredClone(GUIAS_CAPTURA);guides[0].refs.push('captura.no-existe');assert.ok(validarAyudaCaptura({guides,knownIds}).some(e=>e.includes('Referencia inexistente')));});
 test('CA227: paciente200 contradice límite servidor300; guía/texto y versión deben coincidir',()=>{
  const guides=structuredClone(GUIAS_CAPTURA),g=guides.find(g=>g.id==='captura.paciente');g.limits.patient_reference=200;g.text=g.text.replace('300','200');assert.ok(validarAyudaCaptura({guides,knownIds}).some(e=>e.includes('Límite distinto')));

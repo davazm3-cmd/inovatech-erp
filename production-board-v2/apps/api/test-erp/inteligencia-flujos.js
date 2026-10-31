@@ -14,7 +14,7 @@ export const hoyLab = async ({owner}) => (await owner.query('SELECT (now() AT TI
 
 // Orden capturada, aprobada e incorporada, avanzada hasta Calidad y liberada: su UP queda lista para entregar.
 export async function ordenLista({http, S}, customerCode = 'CLN-003') {
-  const {orderId} = await capturarOrden(http, S.recepcion, {customerCode, variant: 'Modelo de trabajo · EJEMPLO'});
+  const {orderId} = await capturarOrden(http, S.recepcion, {customerCode, variant: 'Rebase de prótesis · EJEMPLO'});
   let d = ok(await http.get(S.coordinador, `/api/v1/tablero/ordenes/${orderId}`));
   const cot = ok(await http.get(S.coordinador, `/api/v1/tablero/ordenes/${orderId}/cotizacion`));
   ok(await http.post(S.coordinador, `/api/v1/tablero/ordenes/${orderId}/aprobacion`, {expected_revision: d.revision, priority: 'normal',

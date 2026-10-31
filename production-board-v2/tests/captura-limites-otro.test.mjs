@@ -24,11 +24,11 @@ test('R-220: motivo de cancelación de prueba acepta 500 emojis y bloquea 501',(
  assert.ok(cancelarPasoPlanCaptura(items,id(4),'😀'.repeat(501)).error);
 });
 test('R-220: color de trabajo y dato clínico Otro aceptan 100 emojis y bloquean 101',()=>{
- const metadata={clinical_fields:['esquema_oclusal']};
+ const metadata={clinical_fields:['color']};
  for(const length of [100,101]){
   const value='😀'.repeat(length),accepted=length===100;
   assert.equal(validarDetallesColoresCaptura({colors:{work:{other:value}}}).length===0,accepted);
-  assert.equal(datosClinicosValidos({esquema_oclusal:{catalog_key:'guarda_esquemas',code:'otro',other:value}},metadata),accepted);
+  assert.equal(datosClinicosValidos({color:{catalog_key:'colores',code:'otro',other:value}},metadata),accepted);
  }
 });
 test('R-220: color Otro dental 100 y motivo dental 500 usan puntos de código',()=>{

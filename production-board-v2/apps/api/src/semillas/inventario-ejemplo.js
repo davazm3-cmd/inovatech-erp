@@ -23,7 +23,6 @@ DECLARE sku record; item record; lot uuid; line record; ts timestamptz := coales
   {"match":{"schema":"dental-v1/bridge"},"lines":[{"sku":"SKU-COCR","qty":"5","node":"colado"},{"sku":"SKU-PORC-OPACA","qty":"10","node":"estratificacion"},{"sku":"SKU-COLORANTE","qty":"0.2","node":"caracterizacion"}]},
   {"match":{"schema":"dental-v1/total"},"lines":[{"sku":"SKU-RESINA","qty":"20","node":"acrilizado"}]},
   {"match":{"schema":"dental-v1/mixed"},"lines":[{"sku":"SKU-ZIR-DISCO","qty":"1","node":"fresado"}]}]';
- -- ortodoncia, guardas y servicios quedan SIN receta a propósito: ejercitan la demanda vacía.
 BEGIN
  IF NOT EXISTS(SELECT 1 FROM laboratory_context WHERE id=lab AND environment='desarrollo') THEN
   RAISE EXCEPTION 'El inventario de ejemplo solo se siembra en un laboratorio de desarrollo';
