@@ -180,8 +180,13 @@ export function fijarDisenoCaptura(form,workId,{requiere,nota}={}){
  if(nota!==undefined&&w.requires_design===true)w.design_note=nota;
  return next;
 }
+// Metal del trabajo (220, PRO-57): impreso, colado cerámico o colado NPG; solo en conceptos que lo piden. Elige la ruta.
+export const METALES_SIMPLES=[['impreso','Impreso'],['colado_ceramico','Colado cerámico'],['colado_npg','Colado NPG']];
+export function fijarMetalCaptura(form,workId,metal){
+ const next=structuredClone(form),w=next.works.find(x=>x.id===workId);if(w)w.metal_process=metal||null;return next;
+}
 // Lo que viaja al guardar: un color a medias (guía sin tono, Otro vacío) no se manda y el servidor conserva lo guardado.
 export function dtoPasosTrabajoCaptura(w){
  const s=w.shade,shade=s==null?null:s.other!==undefined?(s.other.trim()?{other:s.other.trim()}:undefined):(s.guide&&s.tone?{guide:s.guide,tone:s.tone,...(s.guide_revision?{guide_revision:s.guide_revision}:{})}:undefined);
- return {...(shade!==undefined?{shade}:{}),cervical_finish_code:w.cervical_finish_code??null,requires_design:w.requires_design??null,design_note:w.requires_design===true?(w.design_note?.trim()||null):null};
+ return {...(shade!==undefined?{shade}:{}),cervical_finish_code:w.cervical_finish_code??null,requires_design:w.requires_design??null,design_note:w.requires_design===true?(w.design_note?.trim()||null):null,metal_process:w.metal_process??null};
 }

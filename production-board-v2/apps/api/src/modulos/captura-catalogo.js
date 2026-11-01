@@ -30,6 +30,7 @@ const concept = z.strictObject({category:z.enum(TIPOS_CAPTURA),display_name:z.st
   roles:z.array(role),cells:z.array(cell)});
 const bodySchema=z.strictObject({item_id:uuid.nullable(),expected_revision:revision.nullable(),reason:motivoCaptura().min(1),concept});
 const detailSql=`SELECT i.id,i.category,i.current_version::text AS revision,to_jsonb(v)-'laboratory_id'-'item_id' AS definition,
+  EXISTS(SELECT 1 FROM catalog_item_route_alternates a WHERE (a.laboratory_id,a.catalog_item_id)=(i.laboratory_id,i.id) AND a.retired_at IS NULL AND a.when_metal IS NOT NULL) AS asks_metal,
   coalesce((SELECT jsonb_agg(to_jsonb(r)-'laboratory_id'-'item_id'-'version' ORDER BY role) FROM catalog_item_version_roles r
     WHERE (r.laboratory_id,r.item_id,r.version)=(v.laboratory_id,v.item_id,v.version)),'[]'::jsonb) AS roles,
   coalesce((SELECT jsonb_agg(to_jsonb(s)-'laboratory_id'-'item_id'-'version' ORDER BY extension,from_pieces) FROM removable_size_cells s
