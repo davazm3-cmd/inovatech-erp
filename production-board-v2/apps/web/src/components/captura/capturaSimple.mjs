@@ -180,8 +180,10 @@ export function fijarDisenoCaptura(form,workId,{requiere,nota}={}){
  if(nota!==undefined&&w.requires_design===true)w.design_note=nota;
  return next;
 }
-// Metal del trabajo (220, PRO-57): impreso, colado cerámico o colado NPG; solo en conceptos que lo piden. Elige la ruta.
-export const METALES_SIMPLES=[['impreso','Impreso'],['colado_ceramico','Colado cerámico'],['colado_npg','Colado NPG']];
+// Metal del trabajo (220, PRO-57): solo en conceptos que lo piden; elige la ruta. El dentista indica la aleación y si es
+// corona o incrustación, nunca el proceso: la hoja 3 del laboratorio imprime la corona de metal cerámico y cuela la
+// incrustación de metal cerámico y todo el NPG (David, 2026-11-03).
+export const METALES_SIMPLES=[['impreso','Metal cerámico · corona'],['colado_ceramico','Metal cerámico · incrustación'],['colado_npg','NPG · corona o incrustación']];
 export function fijarMetalCaptura(form,workId,metal){
  const next=structuredClone(form),w=next.works.find(x=>x.id===workId);if(w)w.metal_process=metal||null;return next;
 }

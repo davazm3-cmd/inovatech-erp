@@ -72,7 +72,7 @@ test('a) declarar alternas con condición: validaciones y lectura del ruteo; el 
 test('b) el metal se guarda solo en el concepto que lo pide y viaja en la lectura',async()=>{
  const a=await guardar(item,{metal_process:'colado_npg'}),b=await guardar(simple,{metal_process:'impreso'});
  const [da,db]=[await env.dto(a.order_id),await env.dto(b.order_id)];
- assert.deepEqual([da.works[0].metal_process,da.works[0].metal_label],['colado_npg','Colado NPG']);
+ assert.deepEqual([da.works[0].metal_process,da.works[0].metal_label],['colado_npg','NPG · corona o incrustación (metal colado)']);
  assert.equal(db.works[0].metal_process,null,'un concepto sin alternas de metal no guarda el metal');
  const r=await env.post('/api/v1/captura/ordenes',{...cuerpoSonda(env,[trabajo(item,11,{metal_process:'oro'})])});
  assert.deepEqual([r.status,r.body.code],[400,'DATOS_INVALIDOS'],JSON.stringify(r.body));
@@ -87,7 +87,7 @@ test('c) al incorporar, la ruta sale del metal y de la prueba; la más específi
   const aj=await ajuste(made.order_id);
   if(esperada===R.base.code){assert.equal(aj,undefined,'con la ruta propuesta no hay ajuste');continue;}
   assert.deepEqual([aj.catalog_route_id,aj.actor_id],[R.base.id,USERS.admin]);
-  assert.match(aj.reason,/^Ruta automática: metal /);
+  assert.match(aj.reason,/^Ruta automática: (Metal cerámico|NPG) /);
   const ev=await one("SELECT title,detail,data FROM order_events WHERE laboratory_id=$1 AND order_id=$2 AND type='ruta_ajustada'",[lab,made.order_id]);
   assert.match(ev.title,/^Ruta elegida · trabajo 1/);assert.equal(ev.data.automatica,true);
   assert.doesNotMatch(ev.detail,/Motivo:/);

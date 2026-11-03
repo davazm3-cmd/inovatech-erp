@@ -6,7 +6,9 @@ import {ApiError} from '../security.js';
 import {audit} from '../comun.js';
 import {eventoOrden} from './ordenes.js';
 
-export const METALES_CAPTURA = {impreso: 'Impreso', colado_ceramico: 'Colado cerámico', colado_npg: 'Colado NPG'};
+// La aleación y el tipo los indica el dentista; el proceso se deduce (hoja 3 del laboratorio, David 2026-11-03).
+export const METALES_CAPTURA = {impreso: 'Metal cerámico · corona (metal impreso)', colado_ceramico: 'Metal cerámico · incrustación (metal colado)',
+  colado_npg: 'NPG · corona o incrustación (metal colado)'};
 const familiaMetal = m => m === 'impreso' ? 'impreso' : m ? 'colado' : null;
 
 // ¿El concepto pide el metal en la captura? Sí, si alguna alterna vigente depende del metal.
@@ -41,7 +43,7 @@ export async function rutaAutomaticaTrabajo(c, config, {workId, position, catalo
   }
   const a = candidatas[0];
   const prueba = a.when_proof_code ? `; ${a.when_with_proof ? 'con' : 'sin'} la prueba indicada` : '';
-  return {alternate_id: a.id, route_id: a.route_id, code: a.code, automatica: true, reason: `Ruta automática: metal ${METALES_CAPTURA[metal] ?? 'sin indicar'}${prueba}.`};
+  return {alternate_id: a.id, route_id: a.route_id, code: a.code, automatica: true, reason: `Ruta automática: ${METALES_CAPTURA[metal] ?? 'metal sin indicar'}${prueba}.`};
 }
 
 // Registra cada ajuste de ruta (manual o automático) con la asignación original y la efectiva (050), en la actividad de la
