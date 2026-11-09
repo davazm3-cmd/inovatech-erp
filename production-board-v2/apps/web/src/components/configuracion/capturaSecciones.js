@@ -10,7 +10,7 @@ export const CAPTURA_CATEGORIAS=[{id:'captura-ordenes',label:'Captura de órdene
   {id:'dias_laborables',type:'multi',label:'Días laborables',max:7,options:opciones([[1,'Lunes'],[2,'Martes'],[3,'Miércoles'],[4,'Jueves'],[5,'Viernes'],[6,'Sábado'],[7,'Domingo']])},
   fechas('dias_no_laborables','Días cerrados'),fechas('dias_abiertos_extraordinarios','Aperturas extraordinarias')]),
  seccion('comercial.descuento_dentista','Descuento del dentista',[
-  {id:'activo',type:'toggle',label:'Aplicar descuento del dentista',aplica:'Lo aplica el motor de cotización.'},
+  {id:'activo',type:'toggle',label:'Aplicar descuento del dentista',microcopy:'Apagado, ningún doctor recibe descuento. Encendido, solo lo reciben los doctores a los que el laboratorio les dé un porcentaje en su ficha (Clientes › Doctores › Descuento del dentista).',aplica:'Lo aplica el motor de cotización.'},
   {id:'aplica_sobre_precio_especial',type:'toggle',label:'Aplicar también sobre precio especial'},
   {id:'tope_pct',type:'texto-num',label:'Porcentaje máximo',...porcentaje}]),
  seccion('ordenes.presupuestos','Vigencia de presupuestos',[{...integer('vigencia_dias','Días de vigencia'),aplica:'Lo usa la publicación del presupuesto.'}]),

@@ -15,7 +15,7 @@ import {
   SegmentoBadge, CanalBadge, EspecialidadBadge, Avatar, Field, money, QueryState, Badge, ClinicaEstadoBadge, EstadoGeneralBadge, Restringido,
 } from './shared';
 import { SeccionNotas, SeccionArchivos, severidadMeta, useResolverAlerta } from './Secciones';
-import { DoctorFormDialog, PreferenciasDialog, VincularDialog, CuentaIndependienteDialog, ConfirmarDialog, NotaDialog, useEnvio } from './Dialogos';
+import { DoctorFormDialog, PreferenciasDialog, VincularDialog, CuentaIndependienteDialog, ConfirmarDialog, NotaDialog, DescuentoDoctorDialog, useEnvio } from './Dialogos';
 
 // Ficha de doctor: datos, vínculos con clínicas (N:M) y cuenta independiente, preferencias, casos reales (órdenes donde
 // es solicitante), estadísticas derivadas, alertas, notas y archivos. Importes solo con permiso de economía.
@@ -27,6 +27,7 @@ const FichaDoctor = ({ doctorId, onClose, perms, opciones, onOpenOrdenes, onOpen
   const [cuenta, setCuenta] = useState(false);
   const [desvincular, setDesvincular] = useState(null);
   const [nota, setNota] = useState(false);
+  const [descuento, setDescuento] = useState(false);
   const [notasVersion, setNotasVersion] = useState(0);
   const envio = useEnvio();
   const refrescar = () => { q.reload(); onChanged?.(); };
@@ -232,6 +233,25 @@ const FichaDoctor = ({ doctorId, onClose, perms, opciones, onOpenOrdenes, onOpen
                     </p>
                   </section>
 
+                  {d.descuento && (
+                    <>
+                      <Separator className="my-4" />
+                      <section data-seccion="descuento-dentista">
+                        <div className="flex items-center justify-between">
+                          <h4 className="text-sm font-semibold">Descuento del dentista</h4>
+                          {d.descuento.perfil && <Button variant="outline" size="sm" className="h-7 text-[11px]" onClick={() => setDescuento(true)}>Cambiar</Button>}
+                        </div>
+                        <p className="mt-2 text-[12px]">{d.descuento.pct != null ? `${Number(d.descuento.pct)} %` : 'Sin descuento'}</p>
+                        <p className="mt-1 text-[10px] text-muted-foreground">
+                          {d.descuento.politica?.activo
+                            ? `Encendido en Configuración: lo reciben solo los doctores con porcentaje${d.descuento.politica.tope_pct != null ? ` (máximo ${Number(d.descuento.politica.tope_pct)} %)` : ''}.`
+                            : 'Apagado en Configuración › Captura de órdenes › Descuento del dentista: este porcentaje no se aplica hasta que el laboratorio lo encienda.'}
+                          {!d.descuento.perfil && ' Guarde primero los datos del doctor para poder darle descuento.'}
+                        </p>
+                      </section>
+                    </>
+                  )}
+
                   <Separator className="my-4" />
 
                   <section>
@@ -297,6 +317,7 @@ const FichaDoctor = ({ doctorId, onClose, perms, opciones, onOpenOrdenes, onOpen
                     const r = await envio.enviar('/dentistas/vinculos', { cliente_id: desvincular.cliente_id, dentista_id: d.id, activo: false });
                     if (r) { toast.success('Vínculo desactivado'); setDesvincular(null); refrescar(); }
                   }} />
+                <DescuentoDoctorDialog open={descuento} onClose={() => setDescuento(false)} doctor={d} onSaved={refrescar} />
                 <NotaDialog open={nota} onClose={() => setNota(false)} entidadFija={{ entidad: 'dentista', id: d.id, nombre: d.nombre }} opciones={opciones}
                   onSaved={() => { setNotasVersion((v) => v + 1); refrescar(); }} />
                 {resolverDialog}
