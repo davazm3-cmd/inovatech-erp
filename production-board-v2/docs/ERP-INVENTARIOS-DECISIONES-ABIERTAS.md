@@ -620,6 +620,22 @@ La parte de compras ya está decidida y construida. Quedan tres preguntas:
   - E-15: refacciones de mantenimiento.
   - Ninguna bloquea el código.
 
+
+## Respuestas del laboratorio del 2026-11-09 (compras)
+
+El documento [`docs/DECISIONES-RESPUESTAS-LABORATORIO-20261109.md`](../../docs/DECISIONES-RESPUESTAS-LABORATORIO-20261109.md)
+(§5, mapa en §9.3) **prevalece** sobre este. Lo que cambia aquí:
+
+- **D6:** las aprobaciones de compra son solo de los dos directores, sin suplentes. Falta crear esos roles (N5).
+- **D16 y D21:** el proveedor hace el descuento sobre la factura cuando hay devolución o reposición. Hace falta la nota de
+  crédito o devolución al proveedor, que hoy no existe (`supplier_invoices.amount > 0`).
+- **D22:** cada proveedor lleva un segmento (de un día para otro, más de un día, retrasos recurrentes) y sus días
+  habituales (`lead_time_days`), y hay alarma cuando un pedido rebasa esos días. Datos en el Excel COM-01.
+- **D24 y DEC-INV-10:** nada se hace en otro taller. Queda por decidir si el mantenimiento externo de equipos se oculta (N6).
+- **Nuevo:** compras de emergencia (COM-02), compras ordinarias del director 1 y extraordinarias de la asistente de
+  dirección (COM-03), confirmación y factura previa del proveedor por WhatsApp, precio con fecha de inicio, y compras que
+  no son de producción, como el mobiliario (N7).
+
 ## Fuera de Inventarios
 
 Rutas y Logística, y los demás módulos, se mantienen en sus secciones de `ERP-DECISIONES-PENDIENTES.md` y no se tocaron en esta
