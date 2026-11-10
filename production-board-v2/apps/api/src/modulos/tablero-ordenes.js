@@ -151,9 +151,8 @@ async function cotizarOrden(c, config, order) {
     const m = built.metadata.get(p.linea_id) ?? nombres.get(p.trabajo_id);
     return {work_id: p.trabajo_id, position: posiciones.get(p.trabajo_id), display_name: m?.display_name ?? null, added: false};
   });
-  const segmento = built.input.segmento?.activo && built.pricing.payload?.precio_por_segmento !== false ? built.input.segmento : null;
-  return {customer_id: built.order.customer_id, price_list_id: built.order.customer_list ?? segmento?.price_list_id ?? built.defaultList,
-    price_source: built.order.customer_list ? 'cliente' : segmento ? 'segmento' : 'predeterminada', discount_pct: '0', segment_name: segmento?.name ?? null,
+  return {customer_id: built.order.customer_id, price_list_id: built.order.customer_list ?? built.defaultList,
+    price_source: built.order.customer_list ? 'cliente' : 'predeterminada', discount_pct: '0',
     lines, missing_prices: missing, total: quote.estado === 'cotizada' ? quote.total : null, reglas_configuradas: true};
 }
 // La base solo acepta o devuelve una orden de Captura con los comandos de Captura (capture_guard_review): compromiso por trabajo,

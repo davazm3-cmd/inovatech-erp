@@ -20,7 +20,7 @@ before(async () => {
   configuracionPrevia = await capturarConfiguracion(owner, config.labId, scopes);
   assert.equal(configuracionPrevia.length, scopes.length, 'los tres ámbitos pertenecen a la semilla sintética');
   for (const [scope, payload] of [
-    ['comercial.precios', {precio_por_segmento: true, redondeo: 'ninguno', mostrar_iva_incluido: false}],
+    ['comercial.precios', {redondeo: 'ninguno', mostrar_iva_incluido: false}],
     ['clientes.estados', {
       prospecto: {descripcion: 'Sin órdenes aún', bloquea_aprobacion: false},
       activo: {descripcion: 'Operación normal', bloquea_aprobacion: false},
@@ -90,7 +90,7 @@ test('orden de punta a punta con compuertas del servidor', async () => {
   assert.equal(r.status, 200, JSON.stringify(r.body));
   assert.match(r.body.charge_folio, /^CAR-\d{5}$/);
   assert.equal(r.body.units.length, 1);
-  // Lista Premium del cliente CLN-001: 2400 × 0.9 = 2160.00, congelado en la orden y en el cargo (se comprueba abajo).
+  // Lista especial del cliente CLN-001: 2400.00 (C1, David 2026-11-09: sin segmentos no hay descuento; precio de la lista propia del cliente), congelado en la orden y en el cargo (se comprueba abajo).
   // Coordinación no ve la economía de las órdenes: el acuse no trae el importe (SPEC §3.3.1; H-07).
   assert.equal(r.body.amount, null);
   const replay = await http.post(S.coordinador, `/api/v1/tablero/ordenes/${orderId}/aprobacion`, body, {key: r.key});
@@ -99,7 +99,7 @@ test('orden de punta a punta con compuertas del servidor', async () => {
   assert.equal(otra.status, 409);
   assert.equal(otra.body.code, 'OPERACION_REUTILIZADA');
   const charge = (await owner.query('SELECT amount::text,customer_id FROM charges WHERE laboratory_id=$1 AND order_id=$2', [config.labId, orderId])).rows[0];
-  assert.deepEqual(charge, {amount: '2160.00', customer_id: customerId});
+  assert.deepEqual(charge, {amount: '2400.00', customer_id: customerId});
   // Receta de la corona (disco de zirconio y colorante): el consumidor crea reservas que nadie surte en esta prueba.
   await procesarEventosDeOrden(orderId);
   const reservas = (await owner.query(`SELECT count(*)::int AS n,count(*) FILTER (WHERE status='surtida')::int AS surtidas FROM stock_reservations
@@ -109,7 +109,7 @@ test('orden de punta a punta con compuertas del servidor', async () => {
   d = await detalle(orderId, S.finanzas);
   assert.equal(d.estado_general, 'en-proceso');
   assert.equal(d.economy.payment_status, 'pendiente');
-  assert.equal(d.economy.balance, '2160.00');
+  assert.equal(d.economy.balance, '2400.00');
   let unit = d.units[0];
   const unitId = unit.id;
   let revision = unit.revision;

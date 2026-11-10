@@ -182,7 +182,7 @@ Pasos:
 
 ### F3 · Precio y cotización
 - **SPEC:** R-90 a R-120, R-233 (guardar es aceptar el costo en el portal), R-235 y cálculo §7.
-  - Segmento como regla con excepciones.
+  - Segmento como regla con excepciones (**retirado por C1, David 2026-11-09:** una sola lista).
   - «Incluido» sin renglones de $0.
   - Sin precio manual.
   - Descuento del dentista solo si el laboratorio lo activa.

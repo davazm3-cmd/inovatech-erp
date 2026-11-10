@@ -2,7 +2,7 @@
 // Clave: categoría del trabajo (catalog_items.category). Un tipo sin texto en la SPEC no recibe uno inventado.
 export const TITULO_COMO_SE_CALCULA = '¿Cómo se calcula?';
 
-export const PARRAFO_COMUN_COMO_SE_CALCULA = 'Cada línea toma su precio de la lista, de su segmento o de un precio especial, y la columna "Origen" dice cuál. Después se restan los descuentos: el de la línea y, si el laboratorio lo activó, el del dentista. Al final, después de todos los descuentos, se suma el recargo de urgencia de cada trabajo urgente. Cada línea se redondea al centavo, mitad hacia arriba; el recargo, al mostrar la cotización.';
+export const PARRAFO_COMUN_COMO_SE_CALCULA = 'Cada línea toma su precio de la lista del cliente o de un precio especial, y la columna "Origen" dice cuál. Después se restan los descuentos: el de la línea y, si el laboratorio lo activó, el del dentista. Al final, después de todos los descuentos, se suma el recargo de urgencia de cada trabajo urgente. Cada línea se redondea al centavo, mitad hacia arriba; el recargo, al mostrar la cotización.';
 
 export const TEXTO_COMO_SE_CALCULA_POR_TIPO = {
   fija: {nombre: 'Fija', texto: 'Cada pieza se cobra con su mano de obra más su material. Los provisionales y los pilares de puente ya incluyen su material. En un puente, cada unidad se cobra con su precio por unidad más el material; si el laboratorio definió un precio por papel, el pilar de puente y el póntico tienen precio propio. Un diente ausente solo se cobra como póntico.'},

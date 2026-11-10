@@ -513,7 +513,7 @@ export const EVENTO_CAMBIO = 'labden:configuracion-cambio';
 export function avisarCambio() {
   try { window.dispatchEvent(new Event(EVENTO_CAMBIO)); } catch { /* sin ventana (SSR): nada que avisar */ }
 }
-// Vuelve a consultar cuando otra vista confirma un cambio (p. ej. una lista nueva debe aparecer en el diálogo de segmentos).
+// Vuelve a consultar cuando otra vista confirma un cambio (p. ej. una lista nueva debe aparecer en otro diálogo).
 export function useRecargaAlCambiar(recargar) {
   const ref = useRef(recargar);
   ref.current = recargar;

@@ -12,7 +12,7 @@ import {CAPTURA_CATALOGOS,guardarCatalogoCaptura,registrarHistoriaCatalogosCaptu
 import {TEXTO_V317} from '../customer-access.js';
 
 // Configuración (fase 1): usuarios e invitaciones, roles, personal operativo, sedes, catálogos técnicos, reglas de aviso,
-// auditoría, segmentos, listas de precios y precios. La configuración versionada por ámbito vive en modulos/ajustes.js
+// auditoría, listas de precios y precios. La configuración versionada por ámbito vive en modulos/ajustes.js
 // (aquí solo se añade la lectura del payload de una versión anterior) y el checklist en modulos/calidad.js.
 // Reglas:
 //  - Autoridad del servidor: lectura con permisos de alcance laboratorio; toda escritura por commandRoute.
@@ -672,85 +672,10 @@ export async function registrar({app, pool, config}) {
     return {...result, laboratory_timezone: config.laboratoryTimezone};
   });
 
-  // ── Segmentos de cliente ──────────────────────────────────────────────────────────────────────────────────────────
-  async function listaUsable(c, listId, anterior = null) {
-    if (!listId || listId === anterior) return;
-    const l = (await c.query('SELECT active FROM price_lists WHERE laboratory_id=$1 AND id=$2', [lab, listId])).rows[0];
-    if (!l) fail(422, 'REFERENCIA_INEXISTENTE', 'la lista de precios no existe');
-    if (!l.active) fail(422, 'LISTA_INACTIVA', 'la lista de precios está dada de baja');
-  }
-  read('/api/v1/configuracion/segmentos', COMERCIAL_LEER, async (c, req, auth) => {
-    const items = (await c.query(`SELECT s.id,s.code,s.name,s.description,s.discount_pct::text AS discount_pct,s.price_list_id,pl.name AS price_list_name,
-        s.active,s.revision::text AS revision,
-        (SELECT count(*) FROM customer_profiles cp WHERE cp.laboratory_id=s.laboratory_id AND cp.segment_id=s.id)::text AS clientes
-      FROM customer_segments s LEFT JOIN price_lists pl ON (pl.laboratory_id,pl.id)=(s.laboratory_id,s.price_list_id)
-      WHERE s.laboratory_id=$1 ORDER BY s.active DESC,s.name`, [lab])).rows;
-    const listas = (await c.query('SELECT id,code,name,is_default,active FROM price_lists WHERE laboratory_id=$1 ORDER BY is_default DESC,name', [lab])).rows;
-    // R-101: clientes que perderían el segmento al darlo de baja (el segmento aplicado es el del cliente responsable).
-    const afectados = (await c.query(`SELECT cp.segment_id,cu.display_name FROM customer_profiles cp JOIN customers cu ON (cu.laboratory_id,cu.id)=(cp.laboratory_id,cp.customer_id)
-      WHERE cp.laboratory_id=$1 AND cp.segment_id IS NOT NULL ORDER BY cu.display_name`, [lab])).rows;
-    // R-97: excepción = precio propio en la lista del segmento; si la lista predeterminada baja por debajo, queda por revisar.
-    const excepciones = (await c.query(`SELECT s.id AS segment_id,v.display_name,e.price::text AS excepcion,d.price::text AS lista,(d.price<e.price) AS por_revisar
-      FROM customer_segments s
-      JOIN price_list_items e ON (e.laboratory_id,e.price_list_id)=(s.laboratory_id,s.price_list_id) AND e.retired_at IS NULL
-      JOIN catalog_items i ON (i.laboratory_id,i.id)=(e.laboratory_id,e.catalog_item_id)
-      JOIN catalog_item_versions v ON (v.laboratory_id,v.item_id,v.version)=(i.laboratory_id,i.id,i.current_version)
-      LEFT JOIN price_lists dl ON dl.laboratory_id=s.laboratory_id AND dl.is_default AND dl.active
-      LEFT JOIN price_list_items d ON (d.laboratory_id,d.price_list_id,d.catalog_item_id,d.price_key)=(e.laboratory_id,dl.id,e.catalog_item_id,e.price_key) AND d.retired_at IS NULL
-      WHERE s.laboratory_id=$1 AND s.price_list_id IS NOT NULL AND (s.price_list_id<>dl.id OR dl.id IS NULL) ORDER BY v.display_name`, [lab])).rows;
-    for (const s of items) {
-      s.clientes_afectados = afectados.filter(a => a.segment_id === s.id).map(a => a.display_name);
-      const ex = excepciones.filter(e => e.segment_id === s.id);
-      s.excepciones = ex.length;
-      s.excepciones_por_revisar = ex.filter(e => e.por_revisar).map(e => ({concepto: e.display_name, excepcion: e.excepcion, lista: e.lista}));
-    }
-    return {items, listas, puede_gestionar: puede(auth, GESTIONAR)};
-  });
-
-  const segmentoCampos = {name: shortText(120), description: nulo(500), discount_pct: percent, price_list_id: uuid.nullable().optional().default(null)};
-  command('/api/v1/configuracion/segmentos', {
-    name: 'guardarSegmento', permissions: GESTIONAR,
-    schema: z.strictObject({code: z.string().trim().regex(/^[a-z0-9][a-z0-9_-]{0,39}$/), ...segmentoCampos}),
-    receipt: receiptFrom({operation_id: z.string(), segment_id: z.string(), revision: z.string()}),
-    execute: async ({client: c, auth, key, body}) => {
-      await listaUsable(c, body.price_list_id);
-      const id = randomUUID();
-      await guarded(DB, () => c.query('INSERT INTO customer_segments(laboratory_id,id,code,name,description,discount_pct,price_list_id) VALUES($1,$2,$3,$4,$5,$6::numeric,$7)',
-        [lab, id, body.code, body.name, body.description, body.discount_pct, body.price_list_id]));
-      await audit(c, config, {actor: auth.user_id, operation: key, module: 'configuracion', entity: 'segmento', entityId: id, action: 'segmento_alta',
-        data: {code: body.code, discount_pct: body.discount_pct, price_list_id: body.price_list_id}});
-      return {status: 201, result: {operation_id: key, segment_id: id, revision: '1'}};
-    },
-  });
-
-  command('/api/v1/configuracion/segmentos/:id', {
-    name: 'guardarSegmento', params: idParam, permissions: GESTIONAR,
-    schema: z.strictObject({expected_revision: revision, ...segmentoCampos, active: z.boolean()}),
-    receipt: receiptFrom({operation_id: z.string(), segment_id: z.string(), revision: z.string()}),
-    execute: async ({client: c, auth, key, params, body}) => {
-      const cur = (await c.query(`SELECT code,name,description,discount_pct,price_list_id,active,revision::text AS revision FROM customer_segments
-        WHERE laboratory_id=$1 AND id=$2 FOR UPDATE`, [lab, params.id])).rows[0];
-      if (!cur) fail(404, 'NO_ENCONTRADO');
-      if (cur.revision !== body.expected_revision) fail(409, 'REVISION_CAMBIO', `el segmento cambió (revisión vigente ${cur.revision})`);
-      await listaUsable(c, body.price_list_id, cur.price_list_id);
-      const mismoDescuento = (await c.query('SELECT $1::numeric=$2::numeric AS igual', [cur.discount_pct, body.discount_pct])).rows[0].igual;
-      const campos = ['name', 'description', 'price_list_id', 'active'].filter(k => (cur[k] ?? null) !== (body[k] ?? null)).concat(mismoDescuento ? [] : ['discount_pct']);
-      if (!campos.length) return {status: 200, result: {operation_id: key, segment_id: params.id, revision: cur.revision}};
-      await guarded(DB, () => c.query(`UPDATE customer_segments SET name=$3,description=$4,discount_pct=$5::numeric,price_list_id=$6,active=$7,revision=revision+1
-        WHERE laboratory_id=$1 AND id=$2`, [lab, params.id, body.name, body.description, body.discount_pct, body.price_list_id, body.active]));
-      const next = String(Number(cur.revision) + 1);
-      await audit(c, config, {actor: auth.user_id, operation: key, module: 'configuracion', entity: 'segmento', entityId: params.id,
-        action: cur.active && !body.active ? 'segmento_baja' : !cur.active && body.active ? 'segmento_reactivado' : 'segmento_actualizado',
-        data: {code: cur.code, campos, discount_pct: body.discount_pct, revision: next}});
-      return {status: 200, result: {operation_id: key, segment_id: params.id, revision: next}};
-    },
-  });
-
   // ── Listas de precios y precios ───────────────────────────────────────────────────────────────────────────────────
   read('/api/v1/configuracion/listas-precios', COMERCIAL_LEER, async (c, req, auth) => {
     const items = (await c.query(`SELECT pl.id,pl.code,pl.name,pl.currency,pl.is_default,pl.active,pl.revision::text AS revision,
         (SELECT count(*) FROM price_list_items i WHERE i.laboratory_id=pl.laboratory_id AND i.price_list_id=pl.id AND i.retired_at IS NULL)::text AS precios,
-        (SELECT count(*) FROM customer_segments s WHERE s.laboratory_id=pl.laboratory_id AND s.price_list_id=pl.id AND s.active)::text AS segmentos,
         (SELECT count(*) FROM customer_profiles cp WHERE cp.laboratory_id=pl.laboratory_id AND cp.price_list_id=pl.id)::text AS clientes
       FROM price_lists pl WHERE pl.laboratory_id=$1 ORDER BY pl.is_default DESC,pl.active DESC,pl.name`, [lab])).rows;
     return {items, puede_gestionar: puede(auth, GESTIONAR), puede_ver_precios: puede(auth, ECONOMIA)};
@@ -792,10 +717,9 @@ export async function registrar({app, pool, config}) {
       // La predeterminada no se retira directamente: se marca otra (evita quedarse sin lista de respaldo por descuido).
       if (cur.is_default && !body.is_default) fail(409, 'LISTA_PREDETERMINADA_REQUERIDA', 'marque otra lista como predeterminada');
       if (cur.active && !body.active) {
-        // La cotización usa la lista del cliente o del segmento aunque esté inactiva: no se da de baja mientras se use.
-        const uso = (await c.query(`SELECT (SELECT count(*) FROM customer_segments s WHERE s.laboratory_id=$1 AND s.price_list_id=$2 AND s.active)::int AS segmentos,
-          (SELECT count(*) FROM customer_profiles cp WHERE cp.laboratory_id=$1 AND cp.price_list_id=$2)::int AS clientes`, [lab, params.id])).rows[0];
-        if (uso.segmentos || uso.clientes) fail(409, 'LISTA_EN_USO', `la usan ${uso.segmentos} segmento(s) activo(s) y ${uso.clientes} cliente(s)`);
+        // La cotización usa la lista del cliente aunque esté inactiva: no se da de baja mientras se use.
+        const uso = (await c.query('SELECT count(*)::int AS clientes FROM customer_profiles cp WHERE cp.laboratory_id=$1 AND cp.price_list_id=$2', [lab, params.id])).rows[0];
+        if (uso.clientes) fail(409, 'LISTA_EN_USO', `la usan ${uso.clientes} cliente(s)`);
       }
       const campos = ['name', 'is_default', 'active'].filter(k => cur[k] !== body[k]);
       if (!campos.length) return {status: 200, result: {operation_id: key, price_list_id: params.id, revision: cur.revision}};

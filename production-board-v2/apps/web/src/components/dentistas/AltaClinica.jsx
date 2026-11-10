@@ -31,7 +31,7 @@ const inicial = (estado) => ({
   nombreComercial: '', codigo: '', razonSocial: '', estado, telefono: '', email: '', horarios: '', canales: [],
   direccion: '', sede: null, zona: null, contactos: [emptyContacto()], dentistasAsociados: [], visualizacion: ['ordenes'],
   respNombre: '', respRol: '', respEmail: '', respTelefono: '',
-  segmento: null, lista: null, diasCredito: '', limiteCredito: '', quienCreaOrdenes: 'dentistas', quienApruebaCargos: 'laboratorio',
+  lista: null, diasCredito: '', limiteCredito: '', quienCreaOrdenes: 'dentistas', quienApruebaCargos: 'laboratorio',
 });
 
 const AltaClinica = ({ open, onOpenChange, perms, opciones, onCreated }) => {
@@ -81,8 +81,8 @@ const AltaClinica = ({ open, onOpenChange, perms, opciones, onCreated }) => {
       email: form.email || null, horario: form.horarios || null, direccion: form.direccion || null, canales: form.canales, sede_id: form.sede, zona: form.zona,
       contactos, responsable: form.respNombre.trim() ? { nombre: form.respNombre, rol: form.respRol || null, email: form.respEmail || null, telefono: form.respTelefono || null } : null,
       dentistas: form.dentistasAsociados, portal: { visibilidad: form.visualizacion, quien_crea: form.quienCreaOrdenes, quien_aprueba: form.quienApruebaCargos },
-      ...(perms.economia && (form.segmento || form.lista || form.diasCredito !== '' || form.limiteCredito !== '')
-        ? { condiciones: { segmento_id: form.segmento, lista_precios_id: form.lista, dias_credito: form.diasCredito === '' ? null : Number(form.diasCredito),
+      ...(perms.economia && (form.lista || form.diasCredito !== '' || form.limiteCredito !== '')
+        ? { condiciones: { lista_precios_id: form.lista, dias_credito: form.diasCredito === '' ? null : Number(form.diasCredito),
           limite_credito: form.limiteCredito === '' ? null : form.limiteCredito } } : {}),
     };
     const r = await envio.enviar('/dentistas/clientes', body);
@@ -95,7 +95,6 @@ const AltaClinica = ({ open, onOpenChange, perms, opciones, onCreated }) => {
   };
 
   const StepIcon = STEPS[step].icon;
-  const segmentoNombre = opciones?.segmentos?.find((s) => s.id === form.segmento)?.name;
   const listaNombre = opciones?.listas_precios?.find((l) => l.id === form.lista)?.name;
 
   return (
@@ -262,17 +261,15 @@ const AltaClinica = ({ open, onOpenChange, perms, opciones, onCreated }) => {
                 <fieldset className="space-y-3 rounded-lg border p-3">
                   <legend className="px-1 text-[11px] font-semibold">Condiciones comerciales (economía)</legend>
                   <div className="grid gap-3 sm:grid-cols-2">
-                    <Campo label="Segmento comercial">
-                      <Selector value={form.segmento} onChange={(v) => set('segmento', v)} ninguno="Sin segmento" options={(opciones?.segmentos ?? []).map((s) => ({ value: s.id, label: s.name }))} /></Campo>
                     <Campo label="Lista de precios">
-                      <Selector value={form.lista} onChange={(v) => set('lista', v)} ninguno="La del segmento o la general" options={(opciones?.listas_precios ?? []).map((l) => ({ value: l.id, label: l.name }))} /></Campo>
+                      <Selector value={form.lista} onChange={(v) => set('lista', v)} ninguno="La general" options={(opciones?.listas_precios ?? []).map((l) => ({ value: l.id, label: l.name }))} /></Campo>
                     <FieldInput label="Días de crédito" value={form.diasCredito} onChange={(v) => set('diasCredito', v.replace(/[^0-9]/g, '').slice(0, 3))} placeholder="Por defecto de la política" />
                     <FieldInput label="Límite de crédito (MXN)" value={form.limiteCredito} onChange={(v) => set('limiteCredito', v)} placeholder="0.00" />
                   </div>
                   <p className="text-[11px] text-muted-foreground">Referencia comercial; la ratifica Finanzas. Sin cálculo de impuestos.</p>
                 </fieldset>
               ) : (
-                <p className="flex items-center gap-1.5 text-[11px] text-muted-foreground"><Lock className="h-3 w-3" /> Las condiciones comerciales (segmento, lista de precios y crédito) requieren permiso de economía; se pueden registrar después desde la ficha.</p>
+                <p className="flex items-center gap-1.5 text-[11px] text-muted-foreground"><Lock className="h-3 w-3" /> Las condiciones comerciales (lista de precios y crédito) requieren permiso de economía; se pueden registrar después desde la ficha.</p>
               )}
             </div>
           )}
@@ -305,7 +302,7 @@ const AltaClinica = ({ open, onOpenChange, perms, opciones, onCreated }) => {
               <ReviewBlock title="Dentistas asociados" rows={form.dentistasAsociados.map((id) => { const d = dentistas.find((x) => x.id === id); return [d?.nombre || id, ESPECIALIDADES[d?.especialidad] || '—']; })} empty="Sin dentistas asociados." />
               <ReviewBlock title="Permisos de visualización" rows={form.visualizacion.map((k) => [VIS_OPCIONES.find((o) => o.key === k)?.label || k, ''])} empty="Sin permisos de visualización." />
               <ReviewBlock title="Responsable financiero" rows={form.respNombre.trim() ? [['Nombre', form.respNombre], ['Rol', form.respRol || '—'], ['Correo', form.respEmail || '—'], ['Teléfono', form.respTelefono || '—']] : []} empty="Sin responsable financiero." />
-              {perms.economia && <ReviewBlock title="Condiciones comerciales" rows={[['Segmento', segmentoNombre || '—'], ['Lista de precios', listaNombre || 'La del segmento o la general'],
+              {perms.economia && <ReviewBlock title="Condiciones comerciales" rows={[['Lista de precios', listaNombre || 'La general'],
                 ['Días de crédito', form.diasCredito || 'Por defecto'], ['Límite de crédito', form.limiteCredito ? money(form.limiteCredito) : '—']]} />}
               <ReviewBlock title="Creación y aprobación" rows={[['Quién crea órdenes', QUIEN_CREA_ORDENES[form.quienCreaOrdenes]], ['Quién aprueba', QUIEN_APRUEBA[form.quienApruebaCargos]]]} />
               <div className="flex items-start gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2.5 text-[11px] text-emerald-700">

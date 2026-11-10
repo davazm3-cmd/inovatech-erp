@@ -20,7 +20,8 @@ Este documento es la referencia de la implementación. La matriz de cobertura vi
 
 ### 2.1 Confirmadas por el usuario en esta intervención
 - **Cargo (CxC):** nace al **aprobar** la orden (revisión conforme). Importe = Σ, por trabajo, de (precio de lista
-  vigente del cliente con el descuento del segmento, redondeado al centavo, mitad hacia arriba) × cantidad, con cada línea
+  vigente del cliente con el descuento del segmento, redondeado al centavo, mitad hacia arriba) × cantidad (**sustituido por C1,
+  David 2026-11-09:** sin segmentos; precio conservado > lista propia del cliente > lista predeterminada), con cada línea
   al centavo; el total es la suma de las líneas (AUD-26, decidida por David el 2026-10-06; la lista propia del cliente no
   lleva el descuento del segmento, H-05). Queda **congelado** en la aprobación. Si falta algún precio, el revisor con
   permiso de economía captura el importe con motivo obligatorio, también en producción, y queda en la bitácora; puede
@@ -118,7 +119,7 @@ Navegador (React/Vite :3020) ──/api, /auth──▶ API Fastify (:3120, mono
 |---|---|
 | 019 base_modulos | sedes, personal operativo, configuración versionada, preferencias personales, catálogos técnicos, auditoría, avisos, archivos |
 | 020 administracion_accesos | lectura de roles/permisos, funciones controladas de roles y usuarios, invitaciones, **catálogo completo de permisos** |
-| 021 clientes | perfil de cliente (estado, segmento, lista de precios, crédito), contactos, perfil y preferencias de dentista, notas CRM, configuración del portal, segmentos, listas de precios por variante; funciones controladas de alta/edición |
+| 021 clientes | perfil de cliente (estado, segmento [sin uso desde C1, David 2026-11-09], lista de precios, crédito), contactos, perfil y preferencias de dentista, notas CRM, configuración del portal, segmentos, listas de precios por variante; funciones controladas de alta/edición |
 | 022 flujo | estaciones, líneas/rutas versionadas con nodos, asignación por variante; administración de la orden (folio, prioridad, sede, fecha compromiso, revisión, incorporación, importe congelado), **UP por trabajo** con eventos append-only, entregas, notas internas y bitácora de la orden |
 | 023 calidad | plantillas de checklist versionadas, intentos de inspección, no conformidades, retrabajos |
 | 024 cxc | cargos, pagos (efectivo/transferencia), aplicaciones con signo (reverso = contramovimiento), revisión por cuenta |

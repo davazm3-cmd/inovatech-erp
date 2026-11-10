@@ -105,12 +105,11 @@ export async function registrar({app, pool, config}) {
     if (expected !== undefined && actual !== expected) fail(409, 'REVISION_CAMBIO', `la ficha del dentista cambió (revisión vigente ${actual})`);
     return p;
   }
-  async function validarReferencias(c, {sede_id, zona: zonaCode, segmento_id, lista_precios_id}) {
+  async function validarReferencias(c, {sede_id, zona: zonaCode, lista_precios_id}) {
     if (sede_id && !(await c.query('SELECT 1 FROM sites WHERE laboratory_id=$1 AND id=$2 AND active', [lab, sede_id])).rowCount) fail(422, 'DATOS_INVALIDOS', 'sede inexistente o inactiva');
     if (zonaCode && !(await c.query("SELECT 1 FROM tech_catalog_items WHERE laboratory_id=$1 AND catalog_key='zonas' AND code=$2 AND active", [lab, zonaCode])).rowCount) {
       fail(422, 'DATOS_INVALIDOS', 'zona inexistente en el catálogo');
     }
-    if (segmento_id && !(await c.query('SELECT 1 FROM customer_segments WHERE laboratory_id=$1 AND id=$2 AND active', [lab, segmento_id])).rowCount) fail(422, 'DATOS_INVALIDOS', 'segmento inexistente o inactivo');
     if (lista_precios_id && !(await c.query('SELECT 1 FROM price_lists WHERE laboratory_id=$1 AND id=$2 AND active', [lab, lista_precios_id])).rowCount) {
       fail(422, 'DATOS_INVALIDOS', 'lista de precios inexistente o inactiva');
     }
@@ -193,7 +192,6 @@ export async function registrar({app, pool, config}) {
   read('/api/v1/dentistas/opciones', LEER, async (c, req, auth) => {
     const eco = verEconomia(auth);
     const ajuste = async scope => (await currentSettings(c, config, scope))?.payload ?? null;
-    const segmentos = (await c.query('SELECT id,code,name FROM customer_segments WHERE laboratory_id=$1 AND active ORDER BY name', [lab])).rows;
     const listas = eco ? (await c.query('SELECT id,code,name,is_default FROM price_lists WHERE laboratory_id=$1 AND active ORDER BY name', [lab])).rows : [];
     const sedes = (await c.query('SELECT id,code,display_name AS name FROM sites WHERE laboratory_id=$1 AND active ORDER BY code', [lab])).rows;
     const catalogo = (await c.query(`SELECT catalog_key,code,label FROM tech_catalog_items WHERE laboratory_id=$1 AND active
@@ -207,7 +205,7 @@ export async function registrar({app, pool, config}) {
       LEFT JOIN customer_profiles cp ON (cp.laboratory_id,cp.customer_id)=(cu.laboratory_id,cu.id) WHERE cu.laboratory_id=$1 ORDER BY cu.kind,lower(cu.display_name),cu.id`, [lab])).rows;
     return {economia_visible: eco, puede: {gestionar: labScope(auth, 'dentistas.gestionar'), notas: labScope(auth, 'dentistas.notas'), economia: eco},
       estados: await ajuste('clientes.estados'), transiciones: await ajuste('clientes.transiciones'), independientes: await ajuste('clientes.independientes'),
-      matriz: await ajuste('clientes.matriz'), segmentos, listas_precios: listas, sedes,
+      matriz: await ajuste('clientes.matriz'), listas_precios: listas, sedes,
       zonas: catalogo.filter(x => x.catalog_key === 'zonas').map(({catalog_key, ...x}) => x),
       categorias_archivo: catalogo.filter(x => x.catalog_key === 'tipos_archivo_cliente').map(({catalog_key, ...x}) => x),
       dentistas, clientes, catalogos: {estados: ESTADOS, canales: CANALES, especialidades: ESPECIALIDADES, segmentos_doctor: CLASIFICACIONES,
@@ -317,11 +315,9 @@ export async function registrar({app, pool, config}) {
     const today = await labToday(c, config);
     const base = (await c.query(`SELECT cu.id,cu.kind AS tipo,cu.display_name AS nombre,cu.active AS activo,${isoText('cu.created_at')} AS creado,
         cp.code AS codigo,cp.legal_name AS razon_social,cp.status AS estado,cp.address AS direccion,cp.phone AS telefono,cp.email,cp.schedule AS horario,
-        coalesce(cp.preferred_channels,'{}') AS canales,cp.segment_id,cs.code AS segment_code,cs.name AS segment_name,cs.discount_pct::text AS segment_discount,
-        cp.price_list_id,pl.code AS price_list_code,pl.name AS price_list_name,cp.credit_days,cp.credit_limit::text AS credit_limit,
+        coalesce(cp.preferred_channels,'{}') AS canales,cp.price_list_id,pl.code AS price_list_code,pl.name AS price_list_name,cp.credit_days,cp.credit_limit::text AS credit_limit,
         cp.site_id,si.code AS site_code,si.display_name AS site_name,cp.zone_code,coalesce(cp.revision::text,'0') AS revision
       FROM customers cu LEFT JOIN customer_profiles cp ON (cp.laboratory_id,cp.customer_id)=(cu.laboratory_id,cu.id)
-      LEFT JOIN customer_segments cs ON (cs.laboratory_id,cs.id)=(cp.laboratory_id,cp.segment_id)
       LEFT JOIN price_lists pl ON (pl.laboratory_id,pl.id)=(cp.laboratory_id,cp.price_list_id)
       LEFT JOIN sites si ON (si.laboratory_id,si.id)=(cp.laboratory_id,cp.site_id)
       WHERE cu.laboratory_id=$1 AND cu.id=$2`, [lab, id])).rows[0];
@@ -344,15 +340,15 @@ export async function registrar({app, pool, config}) {
     const alertas = (await c.query(`SELECT count(*)::int AS n FROM crm_notes WHERE laboratory_id=$1 AND entity='cliente' AND entity_id=$2 AND kind='alerta'
       AND resolved_at IS NULL`, [lab, id])).rows[0].n;
     const estados = (await currentSettings(c, config, 'clientes.estados'))?.payload ?? null;
-    const {segment_id, segment_code, segment_name, segment_discount, price_list_id, price_list_code, price_list_name, credit_days, credit_limit, ...general} = base;
+    const {price_list_id, price_list_code, price_list_name, credit_days, credit_limit, ...general} = base;
     let economia = {visible: false};
     if (eco) {
       const cuenta = await cuentaDeCliente(c, id, today, {movimientos: 0});
       const {movimientos, ...resto} = cuenta;
       economia = {visible: true, ...resto};
     }
-    return {...general, segmento: segment_id ? {id: segment_id, code: segment_code, name: segment_name} : null,
-      condiciones: eco ? {visible: true, segmento_id: segment_id, descuento_segmento: segment_discount,
+    return {...general,
+      condiciones: eco ? {visible: true,
         lista_precios: price_list_id ? {id: price_list_id, code: price_list_code, name: price_list_name} : null, dias_credito: credit_days, limite_credito: credit_limit} : {visible: false},
       estado_info: base.estado ? estados?.[base.estado] ?? null : null, contactos, doctores, portal, ordenes, alertas_abiertas: alertas, economia, today,
       puede: {gestionar: labScope(auth, 'dentistas.gestionar'), notas: labScope(auth, 'dentistas.notas'), economia: eco}};
@@ -829,11 +825,11 @@ export async function registrar({app, pool, config}) {
   // ── Comandos de clientes ───────────────────────────────────────────────────────────────────────────────
   // Límite de crédito en pesos con hasta 2 decimales, como su columna numeric(14,2): un tercer decimal se rechaza, nunca se
   // redondea en silencio (H-22, auditoría del 2026-10-06).
-  const condiciones = z.strictObject({segmento_id: uuid.nullable(), lista_precios_id: uuid.nullable(),
+  const condiciones = z.strictObject({lista_precios_id: uuid.nullable(),
     dias_credito: z.number().int().min(0).max(365).nullable(), limite_credito: z.string().max(15).regex(MONEY2).nullable()});
   const datosCliente = {nombre: z.string().trim().min(1).max(200), codigo, razon_social: texto(200), direccion: texto(500), telefono, email: correo,
     horario: texto(200), canales: unicos(z.enum(CANALES)).max(4).optional().default([]), sede_id: uuid.nullable().optional().default(null), zona};
-  // Las condiciones comerciales (segmento, lista, crédito) son economía: solo con ordenes.economia | finanzas.leer.
+  // Las condiciones comerciales (lista, crédito) son economía: solo con ordenes.economia | finanzas.leer.
   const autorizarCondiciones = async ({auth, body}) => {if (body.condiciones && !verEconomia(auth)) throw new ApiError(403, 'NO_AUTORIZADO');};
   // Misma regla de repetidos que la importación desde Excel (pendiente 4, David 2026-10-22).
   const rechazarRepetido = async (c, body, excluir = null) => {
@@ -855,18 +851,18 @@ export async function registrar({app, pool, config}) {
     execute: async ({client: c, auth, key, body}) => {
       const cfg = await transiciones(c);
       if (!cfg.estados_iniciales.includes(body.estado)) fail(422, 'ESTADO_INICIAL_NO_PERMITIDO', `estado inicial ${body.estado} no admitido por la configuración`);
-      const cond = body.condiciones ?? {segmento_id: null, lista_precios_id: null, dias_credito: null, limite_credito: null};
-      await validarReferencias(c, {sede_id: body.sede_id, zona: body.zona, segmento_id: cond.segmento_id, lista_precios_id: cond.lista_precios_id});
+      const cond = body.condiciones ?? {lista_precios_id: null, dias_credito: null, limite_credito: null};
+      await validarReferencias(c, {sede_id: body.sede_id, zona: body.zona, lista_precios_id: cond.lista_precios_id});
       await rechazarRepetido(c, body);
       const dentistas = body.dentistas.length ? (await c.query('SELECT id,active FROM dentists WHERE laboratory_id=$1 AND id=ANY($2::uuid[])', [lab, body.dentistas])).rows : [];
       if (dentistas.length !== body.dentistas.length) fail(422, 'DENTISTA_INEXISTENTE', 'algún dentista no existe');
       if (dentistas.some(d => !d.active)) fail(409, 'DENTISTA_INACTIVO', 'no se vinculan dentistas inactivos');
       const id = randomUUID();
       await sql(c, "SELECT created FROM public.crm_upsert_customer($1,$2,$3,'clinic',$4,true)", [auth.user_id, key, id, body.nombre]);
-      await sql(c, `INSERT INTO customer_profiles(laboratory_id,customer_id,code,legal_name,status,address,phone,email,schedule,preferred_channels,segment_id,price_list_id,
-        credit_days,credit_limit,site_id,zone_code) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)`,
+      await sql(c, `INSERT INTO customer_profiles(laboratory_id,customer_id,code,legal_name,status,address,phone,email,schedule,preferred_channels,price_list_id,
+        credit_days,credit_limit,site_id,zone_code) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)`,
       [lab, id, body.codigo ?? null, body.razon_social ?? null, body.estado, body.direccion ?? null, body.telefono ?? null, body.email ?? null, body.horario ?? null,
-        body.canales, cond.segmento_id, cond.lista_precios_id, cond.dias_credito, cond.limite_credito, body.sede_id, body.zona ?? null]);
+        body.canales, cond.lista_precios_id, cond.dias_credito, cond.limite_credito, body.sede_id, body.zona ?? null]);
       let billing = null;
       for (const ct of body.contactos) {
         const cid = await insertarContacto(c, id, ct);
@@ -892,19 +888,19 @@ export async function registrar({app, pool, config}) {
       const cu = await clienteBase(c, params.id, {lock: true});
       const perfil = await perfilCliente(c, params.id, body.expected_revision);
       const cond = body.condiciones;
-      await validarReferencias(c, {sede_id: body.sede_id, zona: body.zona, segmento_id: cond?.segmento_id, lista_precios_id: cond?.lista_precios_id});
+      await validarReferencias(c, {sede_id: body.sede_id, zona: body.zona, lista_precios_id: cond?.lista_precios_id});
       await rechazarRepetido(c, body, params.id);
       if (cu.display_name !== body.nombre) await sql(c, 'SELECT created FROM public.crm_upsert_customer($1,$2,$3,$4,$5,$6)', [auth.user_id, key, params.id, cu.kind, body.nombre, cu.active]);
       const values = [lab, params.id, body.codigo ?? null, body.razon_social ?? null, body.direccion ?? null, body.telefono ?? null, body.email ?? null, body.horario ?? null,
-        body.canales, body.sede_id, body.zona ?? null, !!cond, cond?.segmento_id ?? null, cond?.lista_precios_id ?? null, cond?.dias_credito ?? null, cond?.limite_credito ?? null];
+        body.canales, body.sede_id, body.zona ?? null, !!cond, cond?.lista_precios_id ?? null, cond?.dias_credito ?? null, cond?.limite_credito ?? null];
       const rev = perfil
         ? (await sql(c, `UPDATE customer_profiles SET code=$3,legal_name=$4,address=$5,phone=$6,email=$7,schedule=$8,preferred_channels=$9,site_id=$10,zone_code=$11,
-            segment_id=CASE WHEN $12::boolean THEN $13::uuid ELSE segment_id END,price_list_id=CASE WHEN $12::boolean THEN $14::uuid ELSE price_list_id END,
-            credit_days=CASE WHEN $12::boolean THEN $15::int ELSE credit_days END,credit_limit=CASE WHEN $12::boolean THEN $16::numeric ELSE credit_limit END,
+            price_list_id=CASE WHEN $12::boolean THEN $13::uuid ELSE price_list_id END,
+            credit_days=CASE WHEN $12::boolean THEN $14::int ELSE credit_days END,credit_limit=CASE WHEN $12::boolean THEN $15::numeric ELSE credit_limit END,
             revision=revision+1 WHERE laboratory_id=$1 AND customer_id=$2 RETURNING revision::text AS revision`, values)).rows[0].revision
         // Cliente sin perfil comercial (creado fuera de este módulo): se crea con el estado por defecto de la tabla (021).
         : (await sql(c, `INSERT INTO customer_profiles(laboratory_id,customer_id,code,legal_name,address,phone,email,schedule,preferred_channels,site_id,zone_code,
-            segment_id,price_list_id,credit_days,credit_limit) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15) RETURNING revision::text AS revision`,
+            price_list_id,credit_days,credit_limit) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) RETURNING revision::text AS revision`,
           [...values.slice(0, 11), ...values.slice(12)])).rows[0].revision;
       await audit(c, config, {actor: auth.user_id, operation: key, module: 'dentistas', entity: 'cliente', entityId: params.id, action: 'cliente_editado',
         data: {revision: rev, nombre_cambiado: cu.display_name !== body.nombre, condiciones: !!cond}});

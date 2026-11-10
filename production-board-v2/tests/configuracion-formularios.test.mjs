@@ -35,7 +35,7 @@ const EJEMPLOS = {
     estados_iniciales: ['prospecto', 'activo'],
     transiciones: { prospecto: ['activo', 'inactivo'], activo: ['suspendido', 'inactivo'], suspendido: ['activo', 'inactivo'], inactivo: ['activo'] },
   },
-  'comercial.precios': { precio_por_segmento: true, redondeo: 'ninguno', mostrar_iva_incluido: false },
+  'comercial.precios': { redondeo: 'ninguno', mostrar_iva_incluido: false },
   'finanzas.credito': { dias_credito_default: 30, avisar_tope_credito: true, bloquear_con_vencido: false },
   'finanzas.aging': { limites_dias: [30, 60, 90] },
   'finanzas.estimaciones_flujo': { material_pct_por_linea: { fija: 34, removible: 28, implanto: 40, otros: 32 }, mano_obra_por_minuto: 1.8 },
@@ -276,7 +276,7 @@ test('visibilidad: cada perfil ve solo las categorías y secciones que puede lee
     'Coordinación ve el destajo pero no la política de nómina (exige nomina.leer)');
   for (const oculta of ['usuarios', 'laboratorio', 'identidad', 'seguridad', 'notificaciones']) assert.ok(!coord.ids.includes(oculta), `coordinación no ve ${oculta}`);
   assert.deepEqual(coord.secciones('finanzas'), ['finanzas.credito'], 'de Finanzas solo la política de crédito (la usa al revisar órdenes)');
-  assert.deepEqual(coord.secciones('precios'), ['segmentos', 'listas-precios', 'comercial.precios'], 'precios en lectura por revisar órdenes (ordenes.revisar)');
+  assert.deepEqual(coord.secciones('precios'), ['listas-precios', 'comercial.precios'], 'precios en lectura por revisar órdenes (ordenes.revisar)');
   assert.ok(coord.ids.includes('estaciones') && coord.secciones('estaciones').includes('estaciones'), 'estaciones y líneas (produccion.leer)');
   assert.ok(!coord.secciones('inventarios').includes('inventario.costeo'), 'sin inventario.costos no ve el método de costeo');
 

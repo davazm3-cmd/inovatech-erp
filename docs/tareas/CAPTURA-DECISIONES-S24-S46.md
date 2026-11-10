@@ -132,6 +132,7 @@ Cómo usarlo: la tabla resume todo; cada tarjeta dice primero qué hace hoy el s
 **D-CAP-03** · Textos de las señales «precio por revisar» en Configuración · CA-099 a CA-102 (catálogo y segmentos)
 
 - Hoy: Hay precios «por revisar», excepciones de segmento por revisar y lista de clientes afectados al desactivar (migración 172).
+- **Sustituida por C1 (David, 2026-11-09):** los segmentos ya no existen; solo sigue vigente la señal de «precio por revisar».
 - Qué falta decidir: Redacción de las señales «por revisar» que ve el laboratorio en Configuración.
 - Fuente: S28
 
@@ -154,6 +155,7 @@ Cómo usarlo: la tabla resume todo; cada tarjeta dice primero qué hace hoy el s
 - Hoy: El desglose dice «segmento (regla): …».
 - Qué falta decidir: Si se deja así o se usa la redacción de §10.15.
 - Opciones: «segmento (regla): …» frente a «Segmento {nombre}: {regla}» y «Precio especial» (§10.15).
+- **Sustituida por C1 (David, 2026-11-09):** el origen del precio es solo «lista», «especial» o «sin precio»; el de segmento solo se muestra en cotizaciones guardadas.
 - Fuente: S29
 
 **D-CAP-07** · Palabra «pilar» o «pilar de puente» · CA-067 (R-67), CA-010

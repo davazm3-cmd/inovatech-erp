@@ -312,7 +312,7 @@ export function construirConfiguracion(cambios = {}, lab = LAB) {
         ['Maquila laboratorios', { nombre: 'Maquila laboratorios', revision: 1, activo: true, pct: aPct('20'), paso: 'decena',
             alcance: new Set(['fija/principal', 'fija/material', 'implantes/principal', 'implantes/material']), excepciones: excepcionesHibridas() }],
     ]);
-    const doctores = new Map(lab.doctores.map((d) => [d.id, { id: d.id, nombre: d.nombre, segmento: d.segmento,
+    const doctores = new Map(lab.doctores.map((d) => [d.id, { id: d.id, nombre: d.nombre, segmento: null, // C1: el segmento del dato de Vértice ya no cotiza
         descuentoPct: aPct(d.descuento_pct ?? 0) }]));
     // R-107 · DP3 (ejemplo): Vértice no usa descuento del dentista (32 de 32 en 0 %): el laboratorio lo deja desactivado.
     const descuentoDentista = { activo: false, aplicaSobrePrecioEspecial: null };
@@ -341,15 +341,7 @@ function resolverPrecio(ctx, c, pk = 'unico') {
     const esp = ctx.especiales?.get(id) ?? (pk === 'unico' ? ctx.especiales?.get(c.key) : undefined);
     if (esp != null) return { estado: 'precio', centavos: esp, origen: 'especial', ref: { cliente: ctx.doctor.id } }; // R-98
     const lista = c.precios.get(pk) ?? null;
-    const seg = ctx.segmento;
-    if (seg && seg.activo) { // R-101: inactivo no aplica
-        const exc = seg.excepciones.get(id) ?? (pk === 'unico' ? seg.excepciones.get(c.key) : undefined);
-        if (exc != null) return { estado: 'precio', centavos: exc, origen: 'segmento (excepción)', ref: { segmento: seg.nombre, revision: seg.revision } }; // R-97
-        if (seg.alcance.has(`${c.tipo}/${c.clase}`) && lista != null && lista > 0n) { // R-96: alcance por (tipo, clase)
-            return { estado: 'precio', centavos: precioPorRegla(lista, seg.pct, seg.paso), origen: 'segmento (regla)',
-                ref: { segmento: seg.nombre, revision: seg.revision, alcance: `${c.tipo}/${c.clase}`, pct: `-${fmtPct(seg.pct)} %`, paso: seg.paso, lista: fmt(lista) } };
-        }
-    }
+    // C1 (David, 2026-11-09): los segmentos ya no cotizan; precio = especial del cliente > lista (la propia del cliente o la predeterminada).
     if (lista == null) return { estado: 'sin_precio', motivo: pk === 'unico' ? 'el concepto no tiene precio en la lista (R-102)' : `no hay precio para la clave ${pk} (R-100, V-092)` };
     if (lista === 0n) return c.sinCargo.has(pk) ? { estado: 'sin_cargo', centavos: 0n, origen: 'lista (sin cargo declarado)', ref: {} }
         : { estado: 'sin_precio', motivo: 'precio 0 no declarado «sin cargo» (R-103, C2)' };
@@ -775,9 +767,7 @@ export function calcularCaso(caso, cfg, opciones = {}) {
     if (!doctor) throw new Bloqueo('DENTISTA_REQUERIDO', `Dentista inexistente: ${caso.doctor} (R-31, DP20: no hay órdenes sin dentista)`);
     if (!cfg.descuentoDentista) throw new Bloqueo('CONFIGURACION_PENDIENTE', 'comercial.descuento_dentista no está configurado (R-111)');
     if (opciones.congelado) throw new Bloqueo('PRECIO_CONGELADO', 'La orden ya pasó a producción: su precio está congelado (R-117, DP22)');
-    const segmento = doctor.segmento ? cfg.segmentos.get(doctor.segmento) : null;
-    if (doctor.segmento && !segmento) throw new Bloqueo('SEGMENTO_INEXISTENTE', `Segmento inexistente: ${doctor.segmento}`);
-    const ctx = { cfg, doctor, segmento, especiales: cfg.especiales.get(doctor.id) ?? null, opciones,
+    const ctx = { cfg, doctor, segmento: null, especiales: cfg.especiales.get(doctor.id) ?? null, opciones,
         trabajos: [], porClave: new Map(), raices: new Map(), avisos: [], datosFaltantes: [], piezas: new Map(), implanteDeducido: new Set() };
     if (!(caso.elementos_enviados ?? []).length) throw new Bloqueo('ELEMENTO_REQUERIDO', 'Al menos un elemento enviado (R-132, DP28)');
     for (const e of caso.elementos_enviados) if (!cfg.elementos.has(e.codigo)) throw new Bloqueo('ELEMENTO_INVALIDO', `Elemento enviado fuera de la lista: ${e.codigo} (C4)`);
@@ -1170,11 +1160,11 @@ function sondas() {
         const r = ejecutar(caso('CASO-007'), cfg);
         return r.ok ? { descuento_dentista: fmt(r.res.descuento_dentista), recargo: fmt(r.res.recargo), total: fmt(r.res.total) } : bloqueo(r);
     }, { descuento_dentista: '90.00', recargo: '243.00', total: '1053.00' });
-    add('S-07', 'R-108 · DP2 · C3', 'Recargo después del precio de segmento: CASO-007 de un dentista de Convenio → 2 × 410 = 820; 30 % = 246; total 1,066', () => {
-        const cfg = construirConfiguracion(); cfg.doctores.get('DOC-01').segmento = 'Convenio clínicas';
+    add('S-07', 'R-108 · DP2 · C3', 'C1 · Recargo sobre el precio de lista (los segmentos ya no rebajan): CASO-007 → 900; 30 % = 270; total 1,170', () => {
+        const cfg = construirConfiguracion(); 
         const r = ejecutar(caso('CASO-007'), cfg);
         return r.ok ? { subtotal: fmt(r.res.subtotal), recargo: fmt(r.res.recargo), total: fmt(r.res.total) } : bloqueo(r);
-    }, { subtotal: '820.00', recargo: '246.00', total: '1066.00' });
+    }, { subtotal: '900.00', recargo: '270.00', total: '1170.00' });
     add('S-08', 'R-108 · DP2', 'Recargo después del descuento por línea: CASO-007 con 10 % en la línea de provisionales → 810; 30 % = 243; total 1,053', () => {
         const r = ejecutar(caso('CASO-007'), construirConfiguracion(), { descuentosExtra: [{ concepto: { codigo: 'provisional_pmma' }, porcentaje: 10, motivo: 'sonda' }] });
         return r.ok ? { subtotal: fmt(r.res.subtotal), recargo: fmt(r.res.recargo), total: fmt(r.res.total) } : bloqueo(r);
@@ -1192,16 +1182,16 @@ function sondas() {
         const ra = ejecutar(a, cfg), rb = ejecutar(b, cfg);
         return { descuento: fmt(precios(ra)[0].descuento), neto: fmt(ra.res.total), recargo: fmt(rb.res.recargo) };
     }, { descuento: '4.02', neto: '50.98', recargo: '2.18' });
-    add('S-11', 'R-98 y R-99 · C3', 'Precio especial gana sobre el segmento: CASO-008 (Convenio) con zirconia especial 850 → 3 × 850 (especial) + 3 × 410 (segmento) = 3,780', () => {
+    add('S-11', 'R-98 y R-99 · C3', 'C1 · Precio especial gana sobre la lista: CASO-008 con zirconia especial 850 → 3 × 850 (especial) + 3 × 450 (lista) = 3,900', () => {
         const cfg = construirConfiguracion(); cfg.especiales.set('DOC-04', new Map([['fija/zirconia_monolitica', aCentavos('850')]]));
         const r = ejecutar(caso('CASO-008'), cfg);
         return r.ok ? { total: fmt(r.res.total), origenes: precios(r).map((l) => `${l.codigo}:${l.origen}`) } : bloqueo(r);
-    }, { total: '3780.00', origenes: ['puente:segmento (regla)', 'zirconia_monolitica:especial'] });
-    add('S-12', 'R-97 · C3', 'Excepción del segmento gana sobre la regla: CASO-054 (Convenio) con corona en 350 → 350 + 810 = 1,160', () => {
-        const cfg = construirConfiguracion(); cfg.segmentos.get('Convenio clínicas').excepciones.set('fija/corona#unico', aCentavos('350'));
+    }, { total: '3900.00', origenes: ['puente:lista', 'zirconia_monolitica:especial'] });
+    add('S-12', 'R-97 · C3', 'C1 · Una excepción de segmento heredada ya no existe: CASO-054 sigue a precio de lista, 400 + 900 = 1,300', () => {
+        const cfg = construirConfiguracion();
         return total(ejecutar(caso('CASO-054'), cfg));
-    }, { estado: 'cotizada', total: '1160.00' });
-    add('S-13', 'R-101 · H-17', 'Un segmento inactivo no aplica: CASO-054 con Convenio desactivado → 400 + 900 = 1,300', () => {
+    }, { estado: 'cotizada', total: '1300.00' });
+    add('S-13', 'R-101 · H-17', 'C1 · El estado de un segmento no cambia el precio: CASO-054 con Convenio desactivado → 400 + 900 = 1,300', () => {
         const cfg = construirConfiguracion(); cfg.segmentos.get('Convenio clínicas').activo = false;
         return total(ejecutar(caso('CASO-054'), cfg));
     }, { estado: 'cotizada', total: '1300.00' });
@@ -1287,7 +1277,7 @@ function sondas() {
     }, { orden_en_produccion: { bloqueo: 'PRECIO_CONGELADO' }, trabajo_que_aun_no_entra: { bloqueo: 'PRECIO_CONGELADO' } });
     add('S-31', 'R-111', 'Sin la política del descuento del dentista configurada, no se cotiza (409 CONFIGURACION_PENDIENTE)', () => total(ejecutar(caso('CASO-004'), construirConfiguracion({ descuentoDentista: null }))),
         { bloqueo: 'CONFIGURACION_PENDIENTE' });
-    add('S-32', 'R-107 · DP3', 'Descuento del dentista con precio especial: si no aplica sobre el especial, la base excluye esas líneas (S-11 + 10 % → 3,780 − 123 = 3,657; si aplica: 3,780 − 378 = 3,402)', () => {
+    add('S-32', 'R-107 · DP3', 'Descuento del dentista con precio especial: si no aplica sobre el especial, la base excluye esas líneas (S-11 + 10 % → 3,900 − 135 = 3,765; si aplica: 3,900 − 390 = 3,510)', () => {
         const run = (sobreEspecial) => {
             const cfg = construirConfiguracion({ descuentoDentista: { activo: true, aplicaSobrePrecioEspecial: sobreEspecial } });
             cfg.especiales.set('DOC-04', new Map([['fija/zirconia_monolitica', aCentavos('850')]]));
@@ -1295,7 +1285,7 @@ function sondas() {
             return fmt(ejecutar(caso('CASO-008'), cfg).res.total);
         };
         return { no_aplica_sobre_especial: run(false), aplica_sobre_especial: run(true) };
-    }, { no_aplica_sobre_especial: '3657.00', aplica_sobre_especial: '3402.00' });
+    }, { no_aplica_sobre_especial: '3765.00', aplica_sobre_especial: '3510.00' });
     add('S-33', '§7.5 · H-24', '«Ambas» sin base inferior se bloquea: cada prótesis lleva sus datos (CASO-063 sin base inferior; LABDEN copiaba la superior, sonda S7)', () => {
         const c = caso('CASO-063'); delete c.trabajo.material_base_inferior;
         return total(ejecutar(c, construirConfiguracion()));
@@ -1329,7 +1319,6 @@ function sondas() {
         const cfg = construirConfiguracion();
         const p = cfg.catalogo.get('fija/puente'); p.unidad = 'papel_puente';
         p.precios = new Map([['pilar_puente', aCentavos('450')], ...(pontico ? [['pontico', aCentavos('400')]] : [])]);
-        cfg.doctores.get('DOC-04').segmento = null; // a precio de lista, sin el segmento Convenio
         return ejecutar(caso('CASO-008'), cfg);
     };
     add('S-39', 'R-100 y R-99 · DP24', 'CASO-008 a precio de lista, con el puente cobrado por papel: pilar 450 y póntico 400 (ejemplo); 46 y 48 pilares, 47 póntico: 2 × 450 + 1 × 400 + 3 × 900 de zirconia = 4,000', () => {
@@ -1344,13 +1333,13 @@ function sondas() {
         const c = caso('CASO-069'); c.trabajo.descuentos_por_linea = [];
         return total(ejecutar(c, cfg, { descuentosHeredados: previo.descuentos }));
     }, { bloqueo: 'DESCUENTO_MAYOR_QUE_LINEA' });
-    add('S-42', 'R-108 y R-109 · DP2, DEC-CAP-50', 'Un trabajo urgente cuyo importe ya calculado es 1,500 (CASO-054 de Convenio: corona 360 + zirconia 810 por segmento, + 330 de ajuste con motivo, ejemplo), con 20 %: 1,500 + 300 = 1,800, con el renglón «Urgencia 20 % sobre $1,500» al final (forma de R-109: «… = $300»)', () => {
+    add('S-42', 'R-108 y R-109 · DP2, DEC-CAP-50', 'Un trabajo urgente cuyo importe ya calculado es 1,630 (CASO-054 a precio de lista, C1: corona 400 + zirconia 900, + 330 de ajuste con motivo, ejemplo), con 20 %: 1,630 + 326 = 1,956, con el renglón «Urgencia 20 % sobre $1,630» al final (forma de R-109: «… = $326»)', () => {
         const r = ejecutar(caso('CASO-054'), construirConfiguracion(), { urgencia: () => ({ pct: 20 }), ajustes: [{ codigo: 'corona', monto: '330', motivo: 'ejemplo de David (DEC-CAP-50)' }] });
         if (!r.ok) return bloqueo(r);
         const w = r.res.trabajos[0], rf = w.renglones_finales;
         return { base: fmt(w.base_recargo), recargo: fmt(w.recargo), total: fmt(r.res.total), renglon: w.recargo_regla,
             al_final: rf.at(-2).renglon === w.recargo_regla && rf.at(-1).renglon === 'Total del trabajo' };
-    }, { base: '1500.00', recargo: '300.00', total: '1800.00', renglon: 'Urgencia 20 % sobre $1,500.00 = $300.00', al_final: true });
+    }, { base: '1630.00', recargo: '326.00', total: '1956.00', renglon: 'Urgencia 20 % sobre $1,630.00 = $326.00', al_final: true });
     add('S-43', 'R-130 · DP1, DEC-CAP-62', 'CASO-007 con 30.5 % y con 30.125 %: 900 × 30.5 % = 274.50 → 1,174.50; 30.125 se rechaza, sin recortar', () => {
         const a = caso('CASO-007'); a.recargo_urgencia_pct = '30.5';
         const b = caso('CASO-007'); b.recargo_urgencia_pct = '30.125';

@@ -3132,7 +3132,7 @@ Sigue:
 - En la primera de 15 corridas de `npm test` de esa rama falló una prueba que no se pudo identificar. No volvió a fallar.
 
 **Lo que queda de la etapa 0:**
-- H-62: datos de ejemplo con segmento con descuento, lista propia y redondeo;
+- H-62: datos de ejemplo con segmento con descuento, lista propia y redondeo (Sustituido por C1 (David, 2026-11-09): las semillas ya no traen segmentos con descuento);
 - H-63 y H-64;
 - de REQ-23, los casos límite de D27, D28, DEC-5/nómina, D3, D2 (b), D6 (c) y D17;
 - concurrencias con una sola sesión fuera de la lista: `material-correcciones.test.js:381/386/627`,
@@ -3246,14 +3246,14 @@ existe ni existirá (R30, abajo).
 
 **3 A · precio y dinero** (sin migración).
 - **H-05:** la lista propia del cliente gana al segmento, y en esa línea no se aplica el descuento del segmento (R-98 y
-  DEC-CAP-51 b).
+  DEC-CAP-51 b). **Sustituida por C1 (David, 2026-11-09):** sin segmentos; la lista propia gana a la predeterminada.
 - **H-71 y H-73:** cada línea se redondea al centavo y el total es la suma de las líneas, sin redondearlo otra vez (DP1); el
   ingreso por UP suma el cargo.
 - **H-15:** los ingresos de Inteligencia restan las notas de crédito, con el criterio del KPI «ingreso cargado».
 - **H-22:** el límite de crédito admite hasta dos decimales (MONEY2) y rechaza un tercero sin redondearlo.
 - **H-72:** Economía de flujo ya no resta medio día de demora a las UP en riesgo, y Cuellos de botella ya no menciona ese
   factor (DEF-05).
-- **H-62:** la semilla trae el segmento Convenio (7.25 %) y dos clínicas nuevas, una con lista propia (CLN-007 y CLN-008).
+- **H-62:** la semilla trae el segmento Convenio (7.25 %) y dos clínicas nuevas, una con lista propia (CLN-007 y CLN-008). **Sustituida por C1 (David, 2026-11-09):** el segmento Convenio ya no existe en las semillas.
 
 **3 B · aprobación, CSV y costos de compra** (061).
 - **H-06:** el CSV de órdenes lleva la columna Paciente solo con `ordenes.exportar_pacientes`; de fábrica la tiene solo
@@ -3453,7 +3453,7 @@ de Configuración, en 1599bff.
 
 Rama `aud/precio`, sin migración. Fusionada en 704fcf5; el acuse sin importe y los textos del redondeo, en d372749.
 
-- **Redondeo con descuento de segmento (AUD-26):**
+- **Redondeo con descuento de segmento (AUD-26):** (Sustituido por C1 (David, 2026-11-09): el segmento ya no descuenta; queda el redondeo al centavo por línea)
   - `cotizar` (`dominio/ordenes.js`) redondea al centavo, mitad hacia arriba, el precio unitario con el descuento del
     segmento y lo multiplica por la cantidad. Con una cantidad con decimales (AUD-01), la línea también se redondea al
     centavo. El total es la suma de las líneas;
@@ -3491,7 +3491,7 @@ Rama `aud/precio`, sin migración. Fusionada en 704fcf5; el acuse sin importe y 
   10/10, `erp-rutas-alternas` 1/1, `erp-cuarentena` 18/18 y `erp-cabeceras` 2/2; en Firefox, `erp-precio-aprobacion`
   3/3 y `erp-bloques` 11/11.
 - **Queda abierto:**
-  - el paso de redondeo propio de cada segmento (centavo, peso o decena; R-96) es de la SPEC y llega con la captura nueva;
+  - el paso de redondeo propio de cada segmento (centavo, peso o decena; R-96) es de la SPEC y llega con la captura nueva (Sustituido por C1 (David, 2026-11-09): R-96 se retiró; no habrá paso por segmento);
     hoy el tablero redondea al centavo;
   - si el navegador bloquea la ventana de impresión, no se imprime nada y aun así sale el aviso «Listado sin la columna
     Paciente». La hoja de una orden tampoco avisa del bloqueo;
@@ -5913,7 +5913,7 @@ y f05050c. Fusionada en 2b49403.
     decide un usuario «Sistema (planificador)».
 - **Recuadros de datos del laboratorio (H-48, AUD-19):**
   - el recuadro de siempre, `AvisoDatosLaboratorio`, en 19 secciones más de Configuración (`datosLaboratorio` en
-    `estructura.js`): sedes, personal, segmentos, listas de precios, estaciones, líneas, checklist y 12 catálogos técnicos;
+    `estructura.js`): sedes, personal, segmentos (retirados por C1, David 2026-11-09), listas de precios, estaciones, líneas, checklist y 12 catálogos técnicos;
   - en `Ambitos.jsx`, el aviso genérico «aún no ha configurado» se reemplazó por el recuadro en todo ámbito sin versión
     guardada, sin repetirlo si la sección ya trae el suyo;
   - recuadro en los directorios vacíos de Clínicas, Doctores, Catálogo de artículos y Proveedores, y en el planificador (la
@@ -6119,7 +6119,7 @@ Se descartó el cambio opcional de las pestañas de Producción (H-45): va a la 
 - **Para la undécima tanda:** *(construido el 2026-10-08, con el clic en Firefox y el aviso doble: §13.15)*
   - **H-111 en Configuración:** Almacenes, Precios y Estaciones siguen pidiendo «Cierra y vuelve a abrir» tras un 409. Se
     puede aplicar el patrón de la ficha de Equipos;
-  - **H-51 en tres formularios:** Nota de crédito, Nuevo doctor y Nuevo segmento siguen con el botón apagado sin decir qué
+  - **H-51 en tres formularios:** Nota de crédito, Nuevo doctor y Nuevo segmento (este ya no existe, C1 David 2026-11-09) siguen con el botón apagado sin decir qué
     falta. Pueden usar `Faltan` y `useControlAsociado`;
   - **H-104:** retirar `ModulePlaceholder`, `DefaultSummary` e `identidad.contacto`, después de confirmarlo con knip;
   - **H-114 en el teléfono:** la barra ejecutiva sigue visible fuera de Producción, y Mensajero y Despacho siguen con partes
@@ -6272,7 +6272,7 @@ Rama `aud11/uxresto`: a2faccd (H-113), 91270d2 (H-109), 8f8b0f5 (AUD-123), 48fde
 - **Contraste (H-109):** `--muted-foreground` al 38 % y 66 %; letra mínima de 10 px; colores de bajo contraste subidos de
   tono; Identidad visual avisa si el color de la marca no llega a 4.5:1, sin impedir guardar.
 - **Restos de la etapa 6:**
-  - H-111: 409 sin perder lo escrito en Almacenes, ubicaciones, segmentos, precios, estaciones y líneas;
+  - H-111: 409 sin perder lo escrito en Almacenes, ubicaciones, segmentos (retirados por C1, David 2026-11-09), precios, estaciones y líneas;
   - H-51: Nota de crédito y de cargo, Nuevo doctor y Nuevo segmento dicen qué falta;
   - H-104: se retiraron `ModulePlaceholder` y `DefaultSummary` (y en el cierre, `identidad.contacto`);
   - H-45: Producción restaura sus 13 pestañas desde la dirección;

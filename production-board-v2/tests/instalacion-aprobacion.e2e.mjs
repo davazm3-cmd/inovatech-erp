@@ -98,7 +98,7 @@ test('instalación real: sin comercial.precios ni clientes.estados la aprobació
     'la orden sigue sin aprobar');
 
   // Con uno solo configurado sigue pendiente el otro.
-  await ajuste('comercial.precios', {precio_por_segmento: true, redondeo: 'ninguno', mostrar_iva_incluido: false});
+  await ajuste('comercial.precios', {redondeo: 'ninguno', mostrar_iva_incluido: false});
   r = await aprobar();
   assert.deepEqual([r.status, r.body.code], [409, 'CONFIGURACION_PENDIENTE'], JSON.stringify(r.body));
   assert.doesNotMatch(r.body.message, /comercial\.precios/);

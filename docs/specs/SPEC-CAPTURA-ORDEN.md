@@ -17,6 +17,12 @@ que ese documento marca «Decide David» (§3 de ese documento) esperan su respu
   para odontólogos sin adeudo, y el sistema hace cumplir esa condición. Sustituye al descuento del dentista (R-107, que
   se retira junto con lo hecho en el PR #135), a los descuentos de segmento (R-101 y siguientes: una sola lista de
   precios) y [I] al descuento manual por línea (DP6). El recargo de urgencia se queda.
+- **Una sola lista y urgencia por casilla (C1 y N1, David 2026-11-09):** los segmentos de cliente (Premium, pronto pago,
+  estándar, convenio, riesgo, independiente) dejan de existir como herramienta comercial: no cotizan, no descuentan, no
+  se configuran ni se asignan. La prioridad del precio es: precio conservado > lista propia del cliente («precio
+  especial») > lista predeterminada. La urgencia se habilita solo con la casilla por cliente (`urgent_allowed`); se
+  retira el ámbito `captura.urgencia` (`segmentos_permiten`) y Premium no la hereda. Las reglas de segmento (R-96, R-97
+  y R-101) quedaron marcadas como retiradas en el cuerpo, con sus criterios CA-096, CA-097 y CA-101.
 - **Forma de pago e IVA (C3 y C4):** en efectivo, sin IVA; por transferencia, más IVA sobre el total de la orden. El pago
   registra su forma. El cobro mensual es un beneficio que se asigna a mano por cliente en Configuración.
 - **Prueba de resina (CAP-02):** en Implantología es un prototipo de la restauración final, ligada al trabajo de esa
@@ -76,7 +82,8 @@ captura:
   Dentistas y Finanzas › Rentabilidad usan un solo cálculo.
 - **Redondeo (AUD-26):** en el tablero actual se aplica R-96 y §7.0 con paso de centavo: el precio unitario con descuento
   se redondea al centavo, mitad hacia arriba, y se multiplica por la cantidad; el total es la suma de las líneas. El paso
-  configurable por segmento (centavo, peso o decena) sigue siendo de esta SPEC.
+  configurable por segmento (centavo, peso o decena) quedó retirado (C1, David 2026-11-09): no hay segmentos y el
+  redondeo es al centavo.
 - **Importe manual (AUD-27 y AUD-28):** el tablero actual conserva en producción el importe manual de toda la orden.
   - Solo cuando falta un precio, con motivo, con permiso de economía y en la bitácora.
   - Puede ser 0, y entonces la orden se aprueba sin cargo. No admite negativos ni más de dos decimales.
@@ -206,7 +213,7 @@ Inovatech es el piloto: se probará con un laboratorio real y será la base de L
 | 5 | Cliente, dentista, sucursal y paciente | Clínica → dentista → sucursal; dentista independiente; paciente por nombre, sin directorio. Ninguna orden sin dentista. | C13; DP20; DP30; ACC-01 |
 | 6 | Tipos de trabajo y Servicios | Fija, removible, guarda oclusal, ortodoncia e implantes; apartado de Servicios (digitales y sobre un trabajo existente). | C9; DP12; DP29 |
 | 7 | Odontograma estilo exocad | Estado del diente y papel en cada línea; dentición; selección múltiple, por rango, por cuadrante, arcada o todos; «copiar a»; póntico, pilar, conectores, implante y color por diente. | C7; C8; DP24; radiografía §9.0 |
-| 8 | Conceptos y cálculo | Un solo modelo de precio con unidad de cobro por concepto; desglose con origen; segmento como regla; descuentos; recargo de urgencia; redondeo; edición con precios vigentes antes de producción; congelamiento. | C1–C3; C5; C6; C11; DP1–DP4; DP6; DP12; DP22; DP23; DEC-CAP-36 |
+| 8 | Conceptos y cálculo | Un solo modelo de precio con unidad de cobro por concepto; desglose con origen; una sola lista, sin segmentos (C1); descuentos; recargo de urgencia; redondeo; edición con precios vigentes antes de producción; congelamiento. | C1–C3; C5; C6; C11; DP1–DP4; DP6; DP12; DP22; DP23; DEC-CAP-36 |
 | 9 | Elementos enviados | Lista cerrada por tipo de trabajo con «Otro»; al menos uno; nunca se cobran. | C4; DP28 |
 | 10 | Pruebas | Catálogo por tipo y subtipo; parte de la orden; nunca se cobran. | C15; DP27 |
 | 11 | Fechas y urgencia | Fecha deseada, de recepción y compromiso; días hábiles; urgencia y fecha por trabajo. | C10; C11; DP2; DP10; DP14; DP16 |
@@ -391,7 +398,7 @@ como lo pide esta SPEC.
 |---|---|---|---|
 | **Lista de precios** | Precio vigente de cada concepto en la lista predeterminada del laboratorio. | `price_lists`, `price_list_items` (`migrations/021_clientes.sql:8-35`) | C3 |
 | **Precio especial** | Precio pactado con un cliente para un concepto. | Lista especial del cliente (`customer_profiles.price_list_id`) | C3; VEVI-50 |
-| **Segmento** | Regla de precio de un grupo de clínicas y dentistas: %, alcance por tipo y categoría y redondeo, más excepciones por concepto. | `customer_segments` (% y lista opcional): cambia | C3; DP3; H-15 |
+| **Segmento** | **Retirado (C1, David 2026-11-09):** ya no existe como herramienta comercial; había sido la regla de precio de un grupo de clínicas y dentistas. No cotiza, no descuenta, no se configura ni se asigna. | `customer_segments` y `customer_segment_scopes` se conservan sin uso, para lo histórico | C3; DP3; H-15 |
 | **Descuento del dentista** | Descuento propio de un dentista. Se suma solo si el laboratorio lo activa. | No existe | DP3 |
 | **Descuento por línea** | Descuento que el laboratorio pone en una línea. Nunca mayor que la línea. | No existe | DP6; H-43 |
 | **Recargo de urgencia** | % que el laboratorio fija en cada trabajo urgente, con hasta 2 decimales. Va al final, sobre el importe ya calculado completo del trabajo, como renglón propio del desglose. | No existe (solo `order_admin.priority`) | C11; DP2; DEC-CAP-50; DEC-CAP-62 |
@@ -399,7 +406,7 @@ como lo pide esta SPEC.
 | **Cotización** | Cálculo del importe con el catálogo y las reglas vigentes, hecho por el servidor. | `cotizar` (`src/dominio/ordenes.js:32`) | H-2 |
 | **Cotización previa** | La cotización que el servidor calcula antes de guardarla. En el portal la ven, mientras capturan, el dentista independiente y quien en la clínica ve precios, y guardar o enviar es aceptarla (R-22, R-233); el personal y los dentistas de la clínica no la ven. | Lectura `…/cotizacion`, solo con `ordenes.revisar` | DP26; decisión de David (2026-10-05) |
 | **Desglose** | Las líneas con unidad, cantidad, precio, origen, descuentos, recargo y total. | `order_price_lines`, sin nombre ni origen: cambia | C3 |
-| **Origen del precio** | De dónde sale cada precio: lista, segmento (regla o excepción) o precio especial. No hay precio manual por línea (DEC-CAP-86): lo que falte se resuelve en el catálogo. | Solo por orden (`order_admin.amount_source`, `price_list_id`, `discount_pct`): cambia | C3; H-62 |
+| **Origen del precio** | De dónde sale cada precio: lista o precio especial (lista propia del cliente); las cotizaciones guardadas con origen «segmento» se siguen mostrando tal cual (C1, David 2026-11-09). No hay precio manual por línea (DEC-CAP-86): lo que falte se resuelve en el catálogo. | Solo por orden (`order_admin.amount_source`, `price_list_id`, `discount_pct`): cambia | C3; H-62 |
 | **Redondeo** | Al centavo por línea, mitad hacia arriba. El recargo se redondea al mostrar la cotización. | `comercial.precios.redondeo`, sobre el total: cambia | DP1 |
 | **Recotizar** | Volver a calcular con el catálogo, los precios, los descuentos y el recargo vigentes, viendo la cotización inicial junto a la nueva. Solo el laboratorio y solo antes de producción. | — | DP22; DEC-CAP-36 |
 | **Congelamiento** | Al pasar a producción el precio de toda la orden queda fijo para siempre, también con incorporación «Por trabajos» (en el primer paso); cada línea conserva su nombre y su precio. | Hoy se congela al aprobar (`migrations/022_flujo.sql:158-160`): cambia | C2; DP22; DEC-CAP-36 |
@@ -1204,16 +1211,16 @@ Los principios del modelo son reglas de §6:
 | `order_events` | 022:170-185 | Bitácora visible de la orden | Tipos nuevos; audiencia del portal en cada evento | R-172 |
 | `order_deliveries`, `order_delivery_units` | 022:288-305 | Fecha real de entrega (interfaz) | Nada | §5.14 |
 | `customers` | 002:2-7; 021:182-199 | Cliente responsable: clínica o dentista independiente | Nada | R-33 |
-| `customer_profiles` | 021:53-87 | `segment_id`; `price_list_id` (lista especial del cliente); `status` (bloqueo por `clientes.estados`) | `branch_required`: si la clínica exige sucursal (DEC-CAP-80; **Reemplazada por la respuesta 26 (David 2026-10-22): sucursal obligatoria cuando la clínica tiene sucursales activas.**) | R-33, R-96 y R-101 |
+| `customer_profiles` | 021:53-87 | `segment_id` (sin uso desde C1, David 2026-11-09: se conserva para lo histórico y el campo se retira de las condiciones comerciales); `price_list_id` (lista especial del cliente); `status` (bloqueo por `clientes.estados`) | `branch_required`: si la clínica exige sucursal (DEC-CAP-80; **Reemplazada por la respuesta 26 (David 2026-10-22): sucursal obligatoria cuando la clínica tiene sucursales activas.**) | R-33, R-96 y R-101 |
 | `customer_contacts` | 021:89-101 | La captura no la usa (contactos y responsable de cobro del cliente) | Nada | — |
 | `customer_portal_settings` | 021:104-117 | Políticas del portal de la clínica: quién crea pedidos y qué ve la clínica; «quién aprueba cargos» se retiró (Decisión de David, 2026-10-05: solo el laboratorio aprueba cargos) | Tienen efecto, solo en clínicas y sin valores por defecto; columnas nuevas de R-229 a R-231 (DEC-CAP-40, DEC-CAP-41) | R-26 y R-229 a R-231 |
 | `dentists` | 001:14-17 | Dentista solicitante | Nada | — |
 | `dentist_profiles` | 021:120-139 | Ficha del dentista | Descuento del dentista; sin cédula (DEC-CAP-72) | R-107 |
 | `customer_dentists` | 002:8-13; 021:219-240 | Vínculo activo clínica–dentista que la captura exige | Un vínculo activo por dentista (R-30) y la sucursal fija del dentista (DEC-CAP-55) | R-25, R-30 y R-33 |
 | `order_contexts`, `order_context_grants`, `order_context_orders` | 002:14-37; 003:1-8; 004 | Contexto de captura y permisos `orders.create`, `orders.read`, `orders.economy.read` | Tipo «personal de la clínica»; contexto de recepción para todos los clientes activos (A8, DEC-CAP-66) | R-25 y R-27 |
-| `price_lists` | 021:8-18 | Lista predeterminada, lista especial del cliente, lista del segmento | La lista del segmento pasa a ser su lista de excepciones | R-96 |
+| `price_lists` | 021:8-18 | Lista predeterminada, lista especial del cliente (y, solo en lo histórico, lista del segmento) | Sin cambio; la lista del segmento queda sin uso (C1, David 2026-11-09) | R-96 (retirada) |
 | `price_list_items` | 021:20-35; 037:7-23 | Precio por concepto con retiro lógico | Clave de precio; «sin cargo» declarado | R-100 y R-103 |
-| `customer_segments` | 021:38-49 | `discount_pct` (porcentaje de la regla), `price_list_id`, `active` | Redondeo y alcance; quitar el 0 por defecto | R-96 |
+| `customer_segments` | 021:38-49 | `discount_pct` (porcentaje de la regla), `price_list_id`, `active` | **Sin uso desde C1 (David 2026-11-09):** se conserva para lo histórico; no se agregan redondeo ni alcance | R-96 (retirada) |
 | `catalog_items`, `catalog_item_versions` | 001:57-72; conceptos de ejemplo en `src/seed.js:56-69` | Tipo de trabajo (`category`), versión vigente, `display_name`, `unit`, `details_schema_version`, `enabled` | Lo que declara cada concepto (§5.5); catálogo administrable | R-59, R-60, R-63, R-75, R-82, R-91, R-125 y R-136 |
 | `catalog_item_routing` | 022:102-113 | Ruta del concepto principal (interfaz con producción) | Ya no da la fecha compromiso | R-127 |
 | `tech_catalog_items` | 019:116-128 | Listas configurables | Catálogos nuevos (§5.12) | R-08 |
@@ -1554,11 +1561,11 @@ tenga, pero no recibe altas nuevas; lo que sigue describe lo que era.
   `ordenes.exportar_pacientes` [I nombre] (Decisión de David, 2026-10-05, CLI-05 y TRV-05; R-34). La retención y la
   disociación quedan pendientes de criterio legal, sin plazo.
 
-#### El segmento que aplica es el del cliente (R-101)
-- El segmento que cotiza es el del cliente responsable (`customer_profiles.segment_id`): la clínica o el dentista
-  independiente. Así dentistas y clínicas pertenecen a segmentos.
-- Un dentista de clínica no tiene un segmento propio que prevalezca sobre el de la clínica: aporta solo su descuento, que
-  se suma si el laboratorio lo activa (DP3; DEC-CAP-51).
+#### El segmento que aplica es el del cliente (R-101) · Retirada (C1, David 2026-11-09)
+- **Retirada (C1, David 2026-11-09):** ya no hay segmentos que cotizan. El precio sale del cliente responsable por una
+  sola lista: precio conservado > lista propia del cliente > lista predeterminada. `customer_profiles.segment_id` queda
+  sin uso. Antes (2026-10-04, DEC-CAP-51): cotizaba el segmento del cliente responsable y el dentista de clínica
+  aportaba solo su descuento.
 
 #### Descuento del dentista (R-107)
 - El descuento del dentista se guarda en su perfil y **solo** aplica si el laboratorio lo activa en
@@ -1602,7 +1609,7 @@ vive en su versión, que no cambia una vez creada. Las tablas de esta sección d
 
 | Columna nueva de `catalog_item_versions` | Tipo | Restricción | Por qué |
 |---|---|---|---|
-| `concept_class` | lista cerrada: `principal`, `material`, `extra` | Obligatoria | Qué hace el concepto en un trabajo (R-29) y alcance del segmento (R-96) |
+| `concept_class` | lista cerrada: `principal`, `material`, `extra` | Obligatoria | Qué hace el concepto en un trabajo (R-29); antes fijaba el alcance del segmento (R-96, retirada por C1) |
 | `search_key` | `text` | Obligatoria; la calcula el servidor con el criterio de R-34 | Búsqueda por nombre dentro del tipo (C9) |
 
 #### Unidad de cobro cerrada, material y tipo de restauración (R-91)
@@ -1724,7 +1731,7 @@ Sin valor por defecto, para que la captura funcione (R-59, R-60, R-63, R-75, R-8
 
 ---
 
-### 5.6 Precios: listas, segmento como regla, excepciones y descuentos
+### 5.6 Precios: una sola lista, lista propia del cliente y descuentos (C1, David 2026-11-09)
 
 #### Precio por concepto y clave de precio (R-100)
 - Un concepto puede tener más de un precio: uno por papel (puente por papel) o uno por celda (removible). La clave de
@@ -1757,24 +1764,14 @@ Sin valor por defecto, para que la captura funcione (R-59, R-60, R-63, R-75, R-8
   unidad «incluido» (R-93). Lo que §7.10 muestra «incluido» (dientes de stock, material de provisional, cera, ganchos
   forjados, conectores) es esta tercera salida, no «Sin cargo».
 
-#### Segmento como regla más excepciones (R-96)
-- El segmento es una regla: porcentaje, alcance por tipo de trabajo y clase de concepto, y redondeo. Sus excepciones son
-  precios fijos por concepto.
-
-| Tabla | Cambio | Restricción | Escribe | Por qué |
-|---|---|---|---|---|
-| `customer_segments` | `discount_pct` deja de tener 0 por defecto | El segmento declara su porcentaje | `guardarSegmento` | Sin valores por defecto (R-05) |
-| `customer_segments` | Columna `rounding_step` | Lista cerrada: `centavo`, `peso`, `decena`; mitad hacia arriba; obligatoria | `guardarSegmento` | Redondeo propio del segmento (C3) |
-| `customer_segment_scopes` (nueva) | Llave (`laboratory_id`, `segment_id`, `work_type`, `concept_class`) | `work_type` en la lista de tipos; `concept_class` en la de R-60 | `guardarSegmento`, con auditoría | Alcance por tipo y categoría (C3) |
-| `price_lists` del segmento | La lista propia del segmento (`customer_segments.price_list_id`) guarda solo las excepciones | Deja de ser una copia de la lista general | `guardarPrecio` | Excepciones explícitas, sin listas que envejecen (H-15) |
-
-- **Procedencia de cada precio**, en este orden: precio especial del cliente → excepción del segmento → regla del
-  segmento, si el concepto entra en su alcance → lista predeterminada. Cada línea tiene **una** procedencia: un precio
-  especial no recibe el porcentaje del segmento.
-- Un segmento inactivo no aplica (como hoy).
-- Una excepción se da de alta con `guardarPrecio` en la lista del segmento y de baja con el retiro lógico con motivo
-  que ya existe (037). Vaciar un campo **no** la borra. Al cambiar la lista predeterminada, las excepciones no se
-  recalculan (R-97).
+#### Segmento como regla más excepciones (R-96) · Retirada (C1, David 2026-11-09)
+- **Retirada (C1, David 2026-11-09):** hay una sola lista de precios y el 10% por pago anticipado es la única promoción.
+  No hay segmentos con porcentaje, alcance, redondeo ni excepciones; `guardarSegmento` y sus tablas nuevas
+  (`customer_segment_scopes`, `rounding_step`) no se construyen. `customer_segments` y `customer_segment_scopes` se
+  conservan sin uso, para lo histórico.
+- **Procedencia de cada precio**, en este orden: precio conservado > lista propia del cliente (precio especial,
+  `customer_profiles.price_list_id`) > lista predeterminada. Cada línea tiene **una** procedencia. Una cotización
+  guardada que muestra origen «segmento» se sigue mostrando tal cual.
 
 #### Descuento y ajuste por línea (R-104)
 - Solo el laboratorio, con permiso de economía, pone descuentos por línea. Es un porcentaje (0 a 100, hasta 4
@@ -1792,10 +1789,10 @@ Sin valor por defecto, para que la captura funcione (R-59, R-60, R-63, R-75, R-8
   (Decisión de David, 2026-10-05, DEC-CAP-83; R-236).
 
 #### Reglas de precio sin valores por defecto (R-111)
-- En `comercial.precios`, `precio_por_segmento` **debe** estar configurado: sin configuración, la cotización responde
-  409 `CONFIGURACION_PENDIENTE` (hoy el código lo da por verdadero).
+- El ajuste `precio_por_segmento` de `comercial.precios` se retira (C1, David 2026-11-09): ya no hay segmentos que
+  cotizar y la cotización no pide ese dato.
 - El `redondeo` del total **deja de aplicarse** en la captura: choca con DP1 (redondeo por línea, total = suma). El
-  redondeo del segmento vive en el segmento (R-96).
+  redondeo es al centavo; el paso por segmento se retiró (R-96, C1).
 
 ---
 
@@ -1949,9 +1946,9 @@ Sin valor por defecto, para que la captura funcione (R-59, R-60, R-63, R-75, R-8
 | `kind` | lista cerrada: `guardada`, `recotizacion`, `aceptada_portal` [I], `legado` | `legado` solo para las filas que trae la migración; `aceptada_portal`, la que acepta en el portal quien ve precios al guardar o enviar (R-233) |
 | `accepted_by`, `accepted_context_id`, `accepted_at` [I] | `uuid`, `uuid`, `timestamptz` | Obligatorias con `aceptada_portal` y vacías en las demás: quién aceptó el costo y cuándo, con la hora del servidor (R-233) |
 | `base_order_revision` | `bigint` | `orders.revision` cuando se cotizó; solo informativa: **no** decide la vigencia |
-| `priced_customer_id`, `priced_dentist_id` | `uuid` | Cliente y dentista solicitante de la cabecera que se cotizó: lo que de la cabecera cambia el precio (segmento, precio especial, descuento del dentista) |
+| `priced_customer_id`, `priced_dentist_id` | `uuid` | Cliente y dentista solicitante de la cabecera que se cotizó: lo que de la cabecera cambia el precio (precio especial, descuento del dentista; el segmento ya no, C1) |
 | `default_price_list_id`, `customer_price_list_id` | `uuid` | FK `price_lists` usadas |
-| `segment_id`, `segment_revision`, `segment_discount_pct`, `segment_rounding_step` | | Copia de la regla del segmento usada |
+| `segment_id`, `segment_revision`, `segment_discount_pct`, `segment_rounding_step` | | Copia de la regla del segmento usada: solo en cotizaciones guardadas antes de C1 (David 2026-11-09); ahora quedan vacías |
 | `pricing_settings_revision`, `dentist_discount_settings_revision`, `repetition_settings_revision` | `bigint` | Revisiones de los ámbitos usados |
 | `total` | `numeric(14,2)` | Suma de los totales de sus trabajos (R-108); vacío si alguna línea no tiene precio o algún trabajo urgente no tiene % |
 | `missing_count` | `integer` | 0 o más: líneas sin precio y trabajos urgentes sin % |
@@ -2000,9 +1997,9 @@ Sin valor por defecto, para que la captura funcione (R-59, R-60, R-63, R-75, R-8
 | `quantity` | `numeric` | Mayor que 0 (existe) |
 | `teeth`, `tooth_roles` | `smallint[]`, `text[]` | Dientes que cobra la línea y su papel, copiados |
 | `price_status` | lista cerrada: `con_precio`, `sin_precio`, `sin_cargo`, `incluido` | Obligatoria salvo en filas `legado` |
-| `price_origin` | lista cerrada: `lista`, `especial`, `segmento`, `segmento_excepcion` | Vacío con `sin_precio` e `incluido` y en filas `legado` |
+| `price_origin` | lista cerrada: `lista`, `especial`, `segmento`, `segmento_excepcion` (los dos últimos solo en lo histórico: desde C1, David 2026-11-09, no se generan) | Vacío con `sin_precio` e `incluido` y en filas `legado` |
 | `price_list_id` | `uuid`, FK `price_lists` | La lista de la que salió el precio |
-| `list_unit_price`, `unit_price` | `numeric(14,2)` | Precio de lista y precio aplicado tras la procedencia y el redondeo del segmento; `unit_price` existe |
+| `list_unit_price`, `unit_price` | `numeric(14,2)` | Precio de lista y precio aplicado tras la procedencia (al centavo; el redondeo del segmento se retiró, C1); `unit_price` existe |
 | `carried_from_quote_revision` | `bigint` | La cotización de la que la línea conserva su precio: solo un concepto desactivado (R-59); las demás líneas toman el precio vigente al guardar (R-115) |
 | `concept_inactive` | `boolean` | Obligatoria; verdadera si el concepto estaba desactivado y la línea conservó su precio (R-59) |
 | `gross_amount` | `numeric(14,2)` | `unit_price` × `quantity`, al centavo |
@@ -2467,7 +2464,7 @@ capturó. Va ligada a la versión de cabecera que crea la corrección: una fila 
 | `captura.removible` (nuevo) | Si se muestra el aviso clínico de la unilateral | `configuracion.gestionar` | Captura del removible (R-75) | Sin valor no frena el guardado: la captura muestra un aviso muy visible de que el laboratorio no lo ha llenado (R-79; decisión 13 de cierre, David 2026-10-21) |
 | `ordenes.pruebas` (nuevo) | Si el plan de pruebas admite «Otro» (sí o no) y el máximo de pruebas por trabajo (entero de 2 en adelante, CAP-02 2026-11-09) o sin máximo. Sin valores de fábrica (DEC-CAP-91) | `configuracion.gestionar` | Planear pruebas (R-136) | «Otro»: 409 al agregarlo [I]. Máximo: sin tope [I] |
 | `exocad.exportacion` (nuevo; lo define R-156) | Nombre del paciente o folio de la orden en el archivo (DEC-CAP-45); `WorkParams` y su SHA, solo si la prueba de apertura lo exige (DEC-CAP-57); datos de la instalación; par de material por material; `ImplantType` por retención | `configuracion.gestionar` | Exportar (R-150) | 409 al exportar |
-| `comercial.precios` (existe, cambia) | `precio_por_segmento` obligatorio; `redondeo` del total deja de aplicarse en la captura | igual que hoy | Cotizar (R-111) | 409 al cotizar (hoy se asume verdadero) |
+| `comercial.precios` (existe, cambia) | `precio_por_segmento` se retira (C1, David 2026-11-09); `redondeo` del total deja de aplicarse en la captura | igual que hoy | Cotizar (R-111) | Sin 409 por ese dato |
 | `archivos.politica` (existe, cambia) | Máximo de STL, PLY y DICOM hasta 60 MiB; el laboratorio puede fijar menos (DEC-CAP-61) | igual que hoy | Subir archivos (R-144) | Como hoy |
 | `ordenes.folio` (existe, cambia) | Prefijo y relleno del folio. Un prefijo fuera de `^[A-Za-z0-9-]{0,10}$` o un relleno fuera de 1 a 10 se **rechazan al guardar la configuración** (422), no se corrigen al usarlos | igual que hoy | Folio (R-35) | 409 `CONFIGURACION_PENDIENTE` al publicar, enviar o registrar. Hoy el disparador `order_folio` usa relleno 4 sin configuración y cambia en silencio un prefijo inválido por vacío (`migrations/022_flujo.sql:139-149`): se corrige (R-05, R-222) |
 | `clientes.estados` (existe, cambia) | Qué estado del cliente bloquea la aceptación | igual que hoy | Aceptar (R-171) | 409 `CONFIGURACION_PENDIENTE` al aceptar, igual que hoy con `finanzas.credito`. Hoy, sin configuración, no bloquea nada (`src/modulos/tablero-ordenes.js:203-204`): se corrige |
@@ -2562,8 +2559,8 @@ capturó. Va ligada a la versión de cabecera que crea la corrección: una fila 
 | `catalog_item_version_roles` | Tabla nueva, inmutable | `guardarConcepto` | R-63 |
 | `removable_size_cells` | Tabla nueva, inmutable | `guardarConcepto`, `activarCeldaRemovible` | R-75 |
 | `price_list_items.price_key` (en la llave), `zero_declared`, `zero_reason` | Columnas nuevas | `guardarPrecio` | R-100 y R-103 |
-| `customer_segments.rounding_step`; `discount_pct` sin 0 por defecto | Columna nueva y cambio | `guardarSegmento` | R-96 |
-| `customer_segment_scopes` | Tabla nueva | `guardarSegmento` | R-96 |
+| `customer_segments.rounding_step`; `discount_pct` sin 0 por defecto | **Retirado (C1, David 2026-11-09):** no se agrega; el segmento queda sin uso | — | R-96 (retirada) |
+| `customer_segment_scopes` | **Retirado (C1):** la tabla se conserva sin uso | — | R-96 (retirada) |
 | `order_tooth_states` | Tabla nueva, inmutable | Alta, envío, corrección | R-40 |
 | `work_lines` (con `line_key` estable), `work_line_teeth`, `work_line_connectors` | Tablas nuevas, inmutables | Alta, envío, corrección | R-29, R-42 y R-57 |
 | `work_versions.urgency_requested`; CHECK de instrucciones y descripción | Columna nueva y CHECK | Alta, envío, corrección; la urgencia, también la edición del laboratorio antes de producción (R-115) | R-36 y R-130 |
@@ -2598,7 +2595,7 @@ capturó. Va ligada a la versión de cabecera que crea la corrección: una fila 
   `fijarCompromiso`, `cancelarOrden`, `descancelarOrden`, `corregirEstado`, `solicitarCambio`, `retirarSolicitudCambio`,
   `resolverSolicitudCambio`, `planearPrueba`, `registrarEventoPrueba`, `escribirMensaje`, `marcarMensajesLeidos` (DEC-CAP-44), `agregarEnlaceEscaneo`, `retirarEnlaceEscaneo`,
   `restaurarArchivo`, `reclasificarArchivo` (CLI-03), `archivarOrden`, `restaurarOrdenArchivada`, `crearRepeticion`, `agruparOrdenes`, `quitarDeGrupo`,
-  `exportarExocad`, `activarCeldaRemovible`, `guardarSucursal`, `guardarSegmento`, `guardarAccesoPortal`, `resolverAprobacionClinica` (R-230),
+  `exportarExocad`, `activarCeldaRemovible`, `guardarSucursal`, `guardarAccesoPortal`, `resolverAprobacionClinica` (R-230),
   `guardarUsuarioPortal` (A9; DEC-CAP-39), `retirarTrabajo` y `cancelarTrabajo` (DEC-CAP-37), `restaurarTrabajo`
   (DEC-CAP-74 [I]) (nombres
   propuestos; los que ya
@@ -2620,7 +2617,7 @@ Rellenarlas sería inventar valores (R-05). Por eso, en cada tabla:
 | `catalog_item_versions` | `charge_unit`, `material_mode`, `restoration_kind`, `business_days`, `concept_class` y las demás de §5.5 | Quedan vacías; la versión se marca legado (`capture_contract` vacío) | Un CHECK las exige cuando `capture_contract` tiene valor. Un concepto cuya versión vigente es legado responde 409 `CONFIGURACION_PENDIENTE` al capturarse o cotizarse hasta que el laboratorio guarde una versión nueva con todo declarado |
 | `order_header_versions` | `dentition` | Vacía, también en las versiones nuevas de esas órdenes (036, 035), que copian el vacío; su odontograma sigue validándose con `dental-v1` | Obligatoria en toda orden creada con esta SPEC |
 | `work_versions` | `urgency_requested` | Vacía: **no** se deduce de `order_admin.priority`, que es otro dato (§5.9); el detalle muestra «sin dato» | Obligatoria |
-| `customer_segments` | `rounding_step`; alcance en `customer_segment_scopes` | Vacío y sin alcance | Sin paso se redondea al centavo y sin alcance aplica a todo (decisión de David del 2026-10-19, R-96); antes respondía 409 `CONFIGURACION_PENDIENTE` |
+| `customer_segments` | `rounding_step`; alcance en `customer_segment_scopes` | Vacío y sin alcance | **Retirado (C1, David 2026-11-09):** los segmentos ya no cotizan y la tabla queda sin uso. Antes: sin paso se redondeaba al centavo y sin alcance aplicaba a todo (decisión del 2026-10-19, R-96) |
 | `order_price_lines` (cotización `legado`) | `charge_unit`, `price_status`, `price_origin`, `work_line_key`, `list_unit_price`, `gross_amount` y las de descuento, ajuste y repetición | Vacías: la unidad de cobro no se puede deducir. `display_name` se copia del nombre de la versión del concepto que la fila ya cita | Obligatorias, salvo `kind = 'legado'` |
 | `order_events` | `portal_audience` | `ninguna` (§5.3) | Obligatoria, sin valor por defecto |
 | `order_reviews` | `reviewed_order_revision` | Vacía | Obligatoria (§5.3) |
@@ -2746,8 +2743,8 @@ como decisión pendiente con su ficha (§15). Ningún valor de negocio vive en e
 - **Inovatech hoy:** el mecanismo existe: ámbitos que se registran solos (`src/ajustes/index.js`), versiones con
   motivo (`migrations/019_base_modulos.sql:59-82`), formularios en
   `production-board-v2/apps/web/src/components/configuracion/estructura.js`, catálogos técnicos (`src/modulos/configuracion.js:36-56`)
-  y catálogo de permisos (`migrations/020_administracion_accesos.sql:16-26`). Pero `cotizar` aplica el segmento
-  y un redondeo «ninguno» cuando falta `comercial.precios` (`src/dominio/ordenes.js:41`; inovatech-modelo-H3).
+  y catálogo de permisos (`migrations/020_administracion_accesos.sql:16-26`). Pero `cotizar` aplicaba el segmento
+  y un redondeo «ninguno» cuando falta `comercial.precios` (`src/dominio/ordenes.js:41`; inovatech-modelo-H3; el segmento se retiró por C1, David 2026-11-09).
 - **Marca:** [O]; la excepción de la lista de motivos del sistema es [O] (DEC-CAP-83) y su contenido inicial es [I]; la
   forma del contenido de cada ámbito es [I], la mínima que cumple la decisión · **Cumple:** C2, C3, C9, C10, C11, C14,
   C15, C16, C19 · **Decisiones:** DEC-CAP-83.
@@ -4419,7 +4416,7 @@ menos una línea.
 
 - **Ejemplo (Vértice, configuración de ejemplo) [I]:** Vértice tiene la reparación de guarda como extra de Guardas y la
   reparación de aparato como extra de Ortodoncia. En la SPEC las dos son conceptos de Servicios, por cantidad (400 cada
-  una); la rebaja que la lista de Convenio da a la reparación de aparato es una excepción del segmento (R-96, R-97).
+  una); la rebaja que la lista de Convenio daba a la reparación de aparato era una excepción del segmento (R-96, R-97; retiradas por C1, David 2026-11-09).
 - **Origen:** Decisión de David (2026-10-04, DP29; radiografía §9.5 de DP12: una orden puede ser solo un servicio sobre
   una guarda existente), C1 y C9. Conserva LABDEN RL-121 (`packages/shared/src/domain/orders/work-details.ts:139`).
   Corrige H-115 y RL-138 (`apps/api/src/modules/catalog/servicios-catalog.data.ts:18-24`: servicios digitales solo como
@@ -4479,8 +4476,8 @@ el diente (confirmado por David el 2026-10-21).
   por aparato; servicios = por su unidad.
 - La pantalla **debe** mostrar el desglose que calcula el servidor; no calcula dinero, y lo que se muestra es lo que se
   guarda. Cada línea dice: concepto (nombre congelado), dientes o arcada, unidad de cobro (las de R-91, también
-  «incluido» y la celda «por prótesis» o «por pieza» del removible), cantidad, precio unitario, origen del precio (lista,
-  segmento con su regla o su excepción, o precio especial), importe bruto, trato de repetición, descuento, ajuste con su
+  «incluido» y la celda «por prótesis» o «por pieza» del removible), cantidad, precio unitario, origen del precio (lista o
+  precio especial; en cotizaciones anteriores a C1, también segmento con su regla o su excepción), importe bruto, trato de repetición, descuento, ajuste con su
   motivo y neto (§10.15). Abajo:
   subtotal; descuento del dentista, si el laboratorio lo activó; recargo de urgencia de cada trabajo urgente, como
   «Urgencia {x} % sobre ${base}»; y total. Un panel «¿Cómo se calcula?» explica el modelo del tipo en frases cortas
@@ -4612,6 +4609,11 @@ el diente (confirmado por David el 2026-10-21).
 
 ##### R-96 · El segmento es una regla: porcentaje, alcance y redondeo
 
+- **Retirada (C1, David 2026-11-09):** hay una sola lista de precios y el 10% por pago anticipado es la única promoción.
+  El segmento ya no cotiza, no descuenta, no se configura ni se asigna; el precio sale de la lista propia del cliente o
+  de la predeterminada. `customer_segments` y `customer_segment_scopes` se conservan sin uso.
+  *El texto que sigue es el de la regla del 2026-10-19 y se conserva solo como antecedente: ya no rige.*
+
 - **Decisión de David del 2026-10-19 (prevalece sobre lo que sigue):** el laboratorio solo da descuento por segmento
   (Premium y pronto pago) y no por dentista (R-107 queda apagado). Cada concepto tiene su precio de lista y el de cada
   segmento, ya con el descuento, en la lista propia del segmento; sin precio ahí, o sin segmento, se cobra el de lista.
@@ -4671,6 +4673,10 @@ el diente (confirmado por David el 2026-10-21).
 
 ##### R-97 · Excepciones del segmento
 
+- **Retirada (C1, David 2026-11-09):** sin segmentos no hay excepciones de segmento. Un precio distinto para un cliente
+  se pacta con su lista propia (precio especial, R-98).
+  *El texto que sigue es el de la regla del 2026-10-19 y se conserva solo como antecedente: ya no rige.*
+
 - Un segmento **puede** tener excepciones: un precio fijo para un concepto. La excepción **debe** ganar sobre la regla.
 - Una excepción **debe** darse de alta y de baja de forma explícita, con motivo, quién y cuándo. Vaciar un campo **no
   debe** borrarla en silencio.
@@ -4688,8 +4694,8 @@ el diente (confirmado por David el 2026-10-21).
 ##### R-98 · Precio especial del cliente
 
 - El laboratorio **puede** fijar el precio especial de un concepto para un cliente (clínica o dentista independiente).
-- El precio especial **debe** ganar sobre el segmento: en esa línea no se aplican ni la regla ni la excepción del
-  segmento. Así no se acumulan dos rebajas que nadie pactó.
+- El precio especial **debe** ganar sobre la lista predeterminada (C1, David 2026-11-09: ya no hay segmento que
+  acumular). Así no se acumulan dos rebajas que nadie pactó.
 
 - **Origen:** Decisión de David, C3 («lista, segmento, especial»). Adopta de Vevidental VEVI-44 [O] («El precio especial
   gana sobre la tarifa», informe Laboratorio › 3.2) y VEVI-50 [O]. Corrige inovatech-modelo-H2. Decisión de David
@@ -4706,12 +4712,11 @@ el diente (confirmado por David el 2026-10-21).
 | Paso | Fuente | Origen que muestra la línea |
 |---|---|---|
 | 1 | Precio especial del cliente | «especial» |
-| 2 | Excepción del segmento del cliente | «segmento (excepción): <nombre>» |
-| 3 | Regla del segmento, si el concepto está en su alcance | «segmento (regla): <nombre>, −x % a la <paso> sobre lista $y» |
-| 4 | Lista predeterminada | «lista» |
+| 2 | Lista predeterminada | «lista» |
 | — | Ninguna | «sin precio» (R-102) |
 
-- La línea **debe** congelar el origen y sus referencias: lista, cliente, segmento con su revisión, % y paso (R-114).
+- La línea **debe** congelar el origen y sus referencias: lista y cliente (R-114). Retirados (C1, David 2026-11-09) los pasos de
+  segmento (excepción y regla): las cotizaciones guardadas con origen «segmento» se muestran tal cual.
 
 - **Origen:** Decisión de David, C3. Corrige H-62, H-20 e inovatech-modelo-H9. Adopta de Vevidental VEVI-43 [O] («Cadena
   de precio con origen visible», informe Laboratorio › 1). Sustituye FIN-16 (a) por la regla del segmento con excepciones
@@ -4736,6 +4741,10 @@ precio hasta que se capture.
   **Cumple:** C1, C2 · **Decisiones:** DP23, DP24.
 
 ##### R-101 · Qué segmento aplica
+
+- **Retirada (C1, David 2026-11-09):** ya no se aplica ningún segmento. El precio sale del cliente responsable por una
+  sola lista: precio conservado > lista propia del cliente > lista predeterminada.
+  *El texto que sigue es el de la regla del 2026-10-19 y se conserva solo como antecedente: ya no rige.*
 
 - **Debe** aplicar el segmento del **cliente responsable** de la orden (clínica o dentista independiente), como ya hace
   Inovatech. Un dentista independiente es cliente, así que su segmento es el suyo: así dentistas y clínicas pertenecen a
@@ -4763,7 +4772,7 @@ precio hasta que se capture.
   **Nunca** debe mostrarse ni sumarse como $0.00.
 - La orden **no debe** aceptarse ni pasar a producción mientras tenga líneas sin precio: 409 `ACEPTACION_INCOMPLETA` ›
   `PRECIOS_PENDIENTES`, con la lista de líneas (V-080).
-- El precio se resuelve en el catálogo por quien lo administra: precio de lista, precio especial o excepción de segmento.
+- El precio se resuelve en el catálogo por quien lo administra: precio de lista o precio especial.
   En removible, activando la celda desde el modal de DP9.
 - **No** hay precio manual por línea para aceptar sin esperar al catálogo (DEC-CAP-86): lo que falte se resuelve en el
   catálogo, como DP9.
@@ -4857,7 +4866,7 @@ precio:
 - Si un descuento, o la suma de los descuentos y ajustes a la baja, deja la línea por debajo de 0, el comando **debe**
   rechazarse con un mensaje que diga la línea, lo que queda de ella y el descuento (V-083).
 - Vale también para un descuento o ajuste **heredado**: al guardar una edición o al recotizar, si el nuevo precio, la
-  nueva cantidad o el segmento dejan la línea por debajo de 0, el comando se rechaza con 422 ›
+  nueva cantidad o la lista dejan la línea por debajo de 0, el comando se rechaza con 422 ›
   `DESCUENTO_MAYOR_QUE_LINEA` y la lista de líneas (R-104, §7.11).
 - **Nunca** debe recortarse en silencio.
 
@@ -4873,7 +4882,7 @@ precio:
 - La pantalla **debe** decirlo antes de guardar: «El descuento de {línea} se quitará porque cambió {qué}.» (V-319).
 - El laboratorio lo vuelve a aplicar, si procede, con su motivo (R-104).
 - Un descuento cuya línea conserva concepto, material y celda pasa a la cotización siguiente (R-104); si el nuevo precio,
-  la nueva cantidad o el segmento lo dejan por debajo de 0, se rechaza (R-105).
+  la nueva cantidad o la lista lo dejan por debajo de 0, se rechaza (R-105).
 - **Ejemplo:** CASO-069 con su descuento de 800 sobre el Hyrax (1,400); se cambia el aparato por otro de 700 (ejemplo):
   el descuento se quita con aviso y la línea queda en 700, sin bloqueo (sonda S-44).
 
@@ -4911,8 +4920,7 @@ precio:
 - Cada dentista **puede** tener su % en su ficha (vacío = sin descuento; si existe, mayor que 0 y hasta 100), que cambia
   quien tiene permiso de economía, con auditoría del antes y el después. Sin % no hay descuento.
 - Activo: el % del **dentista solicitante** **debe** aplicarse sobre el subtotal de cada trabajo (después del precio de
-  segmento, los descuentos y los ajustes de línea), como línea propia: «Descuento del dentista x % sobre $s». Se acumula
-  con el segmento: «se suma». Se guarda en los totales del trabajo de cada cotización: %, base y monto (R-108).
+  lista o especial, los descuentos y los ajustes de línea), como línea propia: «Descuento del dentista x % sobre $s». Ya no hay segmento con el que acumularse (C1, David 2026-11-09). Se guarda en los totales del trabajo de cada cotización: %, base y monto (R-108).
 - Inactivo: **no debe** aplicarse, aunque el dentista tenga %.
 - [I] Se aplica por trabajo, no sobre la orden, porque la urgencia es por trabajo (DP14) y su base va después de este
   descuento (DP2). Con un mismo % el total solo puede diferir por redondeo.
@@ -4931,10 +4939,10 @@ precio:
 ##### R-108 · El recargo va al final
 
 - Base del recargo de un trabajo = subtotal del trabajo − descuento del dentista. Es decir, la suma de los netos de sus
-  líneas, ya con precio de segmento o especial, descuentos, ajustes y trato de repetición, menos el descuento del
+  líneas, ya con precio de lista o especial, descuentos, ajustes y trato de repetición, menos el descuento del
   dentista.
 - Ninguna línea del trabajo urgente se excluye de la base: es el importe ya calculado completo, después de todo
-  (precio del segmento o precio especial, descuento del dentista si está activo, descuentos y ajustes por línea)
+  (precio de lista o precio especial, descuento del dentista si está activo, descuentos y ajustes por línea)
   (Decisión de David, 2026-10-05, DEC-CAP-50). [I] Como la urgencia es por trabajo (DP14), la base es el importe
   completo de cada trabajo urgente; en una orden de un solo trabajo, o si todos sus trabajos son urgentes, es toda la
   orden.
@@ -4944,7 +4952,7 @@ precio:
   recibe cobranza. El total de la cotización es la suma exacta de los totales de sus trabajos. Después del
   congelamiento de la orden no hay cotizaciones nuevas (R-117).
 - **Ejemplos:** CASO-007: 900 × 30 % = 270 → 1,170. CASO-024: 1,900 × 30 % = 570 → 2,470. Variantes de CASO-007: con 10 %
-  del dentista, 1,053; con el segmento Convenio, 1,066; con 10 % de descuento en la línea, 1,053. Ejemplo de David
+  del dentista, 1,053; con el segmento Convenio, 1,066 (retirado por C1, David 2026-11-09: sin segmento ese total ya no se da); con 10 % de descuento en la línea, 1,053. Ejemplo de David
   (DEC-CAP-50): importe calculado 1,500 con 20 %: se agregan 300 y el total es 1,800 (sonda S-42).
 - Diferencia con LABDEN: LABDEN calcula el recargo antes del descuento del dentista (1,080 en la sonda S4).
 
@@ -4994,7 +5002,7 @@ precio:
   guarda −2.18, nunca −2.17. Equivale a «mitad alejándose de cero», como `round(numeric)` de PostgreSQL.
 - El total **no debe** volver a redondearse: es la suma exacta de los totales de sus trabajos. El recargo se redondea al
   mostrar la cotización: lo que se muestra es lo que se guarda.
-- El precio de segmento se redondea al paso de su regla (R-96).
+- El precio de segmento se redondeaba al paso de su regla (R-96); retirado por C1 (David 2026-11-09): el precio sale de la lista, al centavo.
 - **Ejemplos** (radiografía §6.11): 55 × 7.3 % = 4.015 → 4.02 (LABDEN da 4.01); 13.45 × 30 % = 4.035 → 4.04 (LABDEN
   4.03); 4.35 × 50 % = 2.175 → 2.18.
 - Este redondeo sustituye al redondeo del total de `comercial.precios` y responde FIN-16 (b).
@@ -5011,12 +5019,12 @@ Las políticas de precio **deben** vivir en configuración versionada, sin valor
 
 | Política | Dónde | Campos | Sin configuración |
 |---|---|---|---|
-| Reglas de precio | `comercial.precios` (existe, cambia) | `precio_por_segmento`, obligatorio; `mostrar_iva_incluido` (sin efecto). El redondeo del total deja de aplicarse a la cotización (R-110) | 409 `CONFIGURACION_PENDIENTE` al cotizar (hoy el código da por verdadero `precio_por_segmento`) |
+| Reglas de precio | `comercial.precios` (existe, cambia) | `precio_por_segmento` retirado (C1, David 2026-11-09); `mostrar_iva_incluido` (sin efecto). El redondeo del total deja de aplicarse a la cotización (R-110) | 409 `CONFIGURACION_PENDIENTE` al cotizar (hoy el código da por verdadero `precio_por_segmento`) |
 | Descuento del dentista | `comercial.descuento_dentista` (nuevo) | `activo`; `aplica_sobre_precio_especial`; tope en porcentaje | 409 `CONFIGURACION_PENDIENTE` al cotizar |
 | Trato de cobro de la repetición | `ordenes.repeticion` (nuevo) | por cada código del catálogo técnico `motivos_repeticion`: trato (cobro completo, sin cargo o descuento) y su % si es descuento | 409 `CONFIGURACION_PENDIENTE` al crear una repetición con un motivo sin trato |
 
-- Segmentos, precios especiales, excepciones y la tabla del removible **son datos del catálogo**, versionados y con
-  bitácora, no constantes de código. El redondeo del segmento vive en el segmento (R-96).
+- Listas de precios, precios especiales y la tabla del removible **son datos del catálogo**, versionados y con
+  bitácora, no constantes de código. Los segmentos y su redondeo se retiraron (R-96, C1, David 2026-11-09).
 - **Ningún** valor de política **debe** vivir en el código.
 
 - **Origen:** Reglas del proyecto (ERP-GUIA-MODULOS §1; R-05). Decisión de David DP1 (redondeo por línea, total =
@@ -5061,7 +5069,7 @@ guardar o enviar se guarda la que aceptaron (R-22, R-233).
 - Antes de producción, al guardar, el laboratorio cotiza la orden con el catálogo, los precios, los descuentos y el
   recargo vigentes, en una versión nueva, viendo la cotización inicial junto a la nueva, línea por línea; si el total
   cambia, indica el motivo (R-115). Desde producción nada se recotiza (R-117).
-- Un cambio del catálogo, del segmento o de las reglas no cambia una cotización ya guardada: llega a la orden solo
+- Un cambio del catálogo, de la lista o de las reglas no cambia una cotización ya guardada: llega a la orden solo
   cuando el laboratorio guarda una cotización nueva antes de producción.
 - Una cotización está desactualizada si cambió algo que cotiza: la versión de un trabajo, el cliente o el dentista
   solicitante, o el % de urgencia (§5.8). Con ella no se acepta la orden ni pasa a producción, y la clínica deja de
@@ -5088,8 +5096,7 @@ guardar o enviar se guarda la que aceptaron (R-22, R-233).
 ##### R-114 · Cada línea congela lo que cotizó
 
 - Cada línea de una cotización **debe** guardar: concepto y versión; nombre; tipo de trabajo; unidad; cantidad; dientes y
-  papel; línea de la que depende su material; precio unitario; origen y referencias (lista, cliente, segmento con
-  revisión, % y paso); importe; descuentos (tipo, valor, importe, motivo, quién, cuándo); ajuste; trato de repetición;
+  papel; línea de la que depende su material; precio unitario; origen y referencias (lista y cliente; el segmento, con revisión, % y paso, solo en cotizaciones anteriores a C1); importe; descuentos (tipo, valor, importe, motivo, quién, cuándo); ajuste; trato de repetición;
   neto; estado (con precio, sin cargo, sin precio, incluido).
 - Rótulos de la comparación de cotizaciones: cada línea se rotula «{concepto} · versión N»; las dos cotizaciones, «Cotización
   inicial» y «Cotización actual»; el desglose tiene las columnas «Trabajo» y «Repetición» (decisión 21 de cierre, David 2026-10-21).
@@ -5167,7 +5174,7 @@ En el portal, el dentista independiente y quien en la clínica ve precios (su ad
 precio del laboratorio de cada renglón de la orden, antes de guardar (R-22). Guardar o enviar la orden es aceptar ese
 costo.
 
-- La cotización la calcula el servidor con el catálogo, los precios, los segmentos y las reglas del laboratorio, igual
+- La cotización la calcula el servidor con el catálogo, los precios y las reglas del laboratorio, igual
   que para el laboratorio (R-112). La clínica no fija precios ni los cambia (R-120): el comando de guardar o enviar no
   lleva importes; lleva la referencia de la cotización que se vio [I].
 - Al guardar o enviar, el servidor guarda la cotización que se vio, con quién la aceptó y cuándo (clase
@@ -5579,7 +5586,8 @@ encenderlo»).** El laboratorio enciende o apaga la urgencia por cliente en Conf
 motivo y versión (`customer_urgency_versions`). Para una clínica vale para todos sus dentistas. Sin versión la urgencia
 está apagada. Apagada, la casilla «Urgente» no aparece para nadie que capture para ese cliente, laboratorio incluido, y
 el servidor rechaza una urgencia nueva con 422 `URGENCIA_NO_HABILITADA`. Un trabajo que ya era urgente conserva la
-marca y se puede quitar; apagarla no borra urgencias existentes.
+marca y se puede quitar; apagarla no borra urgencias existentes. **N1 (David, 2026-11-09, «Solo casilla por cliente»):** esta casilla
+es la única vía; el ajuste `captura.urgencia` (`segmentos_permiten`) se retiró y ningún segmento hereda urgencia.
 
 - **Origen:** Decisión de David C11 («el dentista marca la urgencia») y DP14 (urgencia por trabajo), 2026-10-04. Conserva
   LABDEN H-42 y RL-158 (el dentista marca; el laboratorio puede marcarla al crear a nombre del dentista; el % nunca entra
@@ -7825,7 +7833,7 @@ sus trabajos. El servidor calcula todo, en PostgreSQL, y la orden congela cada l
 | Paso | Qué se hace | Regla |
 |---|---|---|
 | 1 | Se arman las líneas desde la captura clínica: concepto, unidad, cantidad y dientes. | R-45 y R-91 a R-94 |
-| 2 | Cada línea busca su precio: especial del cliente → excepción del segmento → regla del segmento → lista. | R-95 a R-99 y R-101 |
+| 2 | Cada línea busca su precio: especial del cliente → lista (C1, David 2026-11-09: sin segmento). | R-95, R-98 y R-99 |
 | 3 | Sin precio: la línea queda «sin precio» y la orden «sin cotizar». Nunca $0. | R-102 y R-103 |
 | 4 | Importe de la línea = precio × cantidad. | R-91 |
 | 5 | Trato de repetición, descuento y ajuste de la línea. El % del descuento se calcula sobre el importe menos el trato de repetición. Si el neto quedaría por debajo de 0, el comando se rechaza (R-105); nunca se recorta. | R-104 a R-106 y R-203 |
@@ -7840,7 +7848,7 @@ precios del catálogo de Vértice sin caso que los traiga.
 ### 7.0 Cálculo de una orden
 
 ```text
-Línea ℓ        precio(ℓ)   = especial ▸ excepción de segmento ▸ regla de segmento ▸ lista       (R-99)
+Línea ℓ        precio(ℓ)   = especial ▸ lista                                                  (R-99; C1)
                importe(ℓ)  = precio(ℓ) × cantidad(ℓ)                                            (R-91 y R-92)
                restante(ℓ) = importe(ℓ) − trato de repetición                                    (R-203)
                neto(ℓ)     = restante(ℓ) − descuento(ℓ) ± ajuste(ℓ)                              (R-104 a R-106)
@@ -7861,7 +7869,7 @@ Cada importe que sale de un % se calcula en positivo, se redondea al centavo, mi
 y 45; material de provisional «incluido»). Subtotal 900. Sin descuento del dentista. Urgencia 30 % sobre 900 = 270.
 Total 1,170.
 
-**Ejemplo de David (DEC-CAP-50):** un trabajo urgente cuyo importe ya calculado es 1,500 (con su segmento o precio
+**Ejemplo de David (DEC-CAP-50):** un trabajo urgente cuyo importe ya calculado es 1,500 (con su precio de lista o
 especial y sus descuentos ya aplicados), con 20 %: se agregan 300 y el total es 1,800 (sonda S-42).
 
 ### 7.1 Fija
@@ -7880,7 +7888,7 @@ Por cada línea de unidad (concepto sobre uno o más dientes):
 | CASO-043 | Corona × 5 (13–17) × 400 = 2,000; Zirconia monolítica × 5 × 900 = 4,500 | 6,500 |
 | CASO-010 | Corona × 2 (13, 16) × 400 = 800; Metal-porcelana × 2 × 700 = 1,400; 14 y 15 ausentes, sin cobro | 2,200 |
 | CASO-029 | Trabajo fija definitiva: corona × 6 × 400 = 2,400; Zirconia monolítica × 6 × 900 = 5,400 → 7,800. Trabajo fija provisional: Provisional PMMA fresado × 6 × 450 = 2,700 (material incluido) | 10,500 |
-| CASO-054 (Convenio) | Corona × 1 × 360 (segmento); Zirconia monolítica × 1 × 810 (segmento) | 1,170 |
+| CASO-054 (Convenio) | Corona × 1 × 360 (segmento); Zirconia monolítica × 1 × 810 (segmento) | 1,170 (**Retirado (C1, David 2026-11-09):** sin segmento, el caso se cotiza a lista: 400 + 900 = 1,300) |
 
 ### 7.2 Puentes
 
@@ -7996,7 +8004,7 @@ Reparaciones del removible, por cantidad: rebase 800 (por arcada), cambio de bas
 | CASO-025 | superior · 12 piezas · gancho en 26 | Provisional 4+ = 1,300; gancho forjado incluido; no se sugiere total | 1,300 |
 | CASO-050 | inferior · bilateral · 4 piezas | Esquelético Cr-Co B 4–7 = 3,800; barra lingual incluida | 3,800 |
 | CASO-012 | superior · bilateral · 2 piezas | Flexible con estructura B hasta 3 = 3,900 | 3,900 |
-| CASO-006 (Convenio) | total superior | Total termocurable 2,600 → 2,340 (segmento) | 2,340 |
+| CASO-006 (Convenio) | total superior | Total termocurable 2,600 → 2,340 (segmento) | 2,340 (**Retirado (C1, David 2026-11-09):** el segmento ya no rebaja; el total es el de lista, 2,600) |
 | CASO-063 | total superior y total inferior | Dos trabajos: total superior 2,600 + placa base con rodillos 300 (extra por prótesis); total inferior 2,600 + placa base con rodillos 300 | 5,800 |
 | CASO-019 con «diseño bilateral» (sonda S-15) | superior · bilateral por diseño · 2 piezas | Parcial acrílica B hasta 3 = 1,900 | 1,900 |
 
@@ -8015,7 +8023,7 @@ Extras:                            por su unidad (por aparato, por arcada, por p
 | Caso | Líneas | Total |
 |---|---|---|
 | CASO-046 | Férula de descarga fresada en PMMA · superior × 1 × 1,800 | 1,800 |
-| CASO-020 (Convenio) | Guarda tipo Michigan · superior × 1 × 1,170 (segmento: 1,300 − 10 %) | 1,170 |
+| CASO-020 (Convenio) | Guarda tipo Michigan · superior × 1 × 1,170 (segmento: 1,300 − 10 %) | 1,170 (**Retirado (C1, David 2026-11-09):** sin segmento se cobra la lista, 1,300) |
 | CASO-046 en «ambas» (sonda S-18) | dos guardas (dos trabajos): superior 1,800 + inferior 1,800 | 3,600 |
 
 ### 7.7 Ortodoncia
@@ -8039,8 +8047,9 @@ importe = Σ cantidad × precio(servicio)
 
 - Servicios digitales (escaneo, diseño, modelo impreso, guía quirúrgica) y servicios sobre un trabajo existente
   (reparación, rebase, ajuste de una guarda) van en el apartado de Servicios (DP29), sin diente obligatorio.
-- El segmento aplica solo si su alcance incluye el servicio. En Vértice no lo incluye; la rebaja de Convenio a la
-  reparación de aparato (400 → 360) es una excepción del segmento (R-97) [I].
+- **Retirado (C1, David 2026-11-09):** el segmento (alcance y excepciones) ya no existe; el servicio se cobra a precio de
+  lista o con la lista propia del cliente. Antes: la rebaja de Convenio a la reparación de aparato (400 → 360) era una
+  excepción del segmento (R-97), retirada por C1 (David 2026-11-09).
 
 | Caso | Líneas | Total |
 |---|---|---|
@@ -8073,7 +8082,7 @@ node production-board-v2/tests/oraculo/calc-spec.mjs
 
 **Configuración de Vértice que usa (ejemplo) [I].** Unidad de cobro deducida del catálogo y del LEEME; provisionales, pilares
 y encerado incluyen su material; el encerado declara `restoration_kind` = `no_aplica`, porque no fabrica la pieza del
-diente, y no cuenta para el anti doble cobro (R-46); segmentos como regla (R-96) en lugar de sus listas explícitas, con el
+diente, y no cuenta para el anti doble cobro (R-46); segmentos como regla (R-96, retirada por C1, David 2026-11-09) en lugar de sus listas explícitas, con el
 alcance escrito en las clases de la SPEC y los materiales de fija dados de alta también en Implantes (R-96, §7.4);
 Convenio con 3 excepciones: las dos híbridas a precio de lista y la reparación de aparato a 360 (R-97); tabla del
 removible de §7.5; las 8 guardas admiten las dos arcadas (Vértice no lo declara); descuento del dentista desactivado (los
@@ -8089,7 +8098,7 @@ aparato, por cantidad; R-88) en el trabajo de Servicios, e implantes como tipo p
 | Total | **70/70** |
 | Suma por concepto del desglose (cantidad, importe y neto) | 70/70 |
 | Saldo | 69/70 (CASO-037, intencional) |
-| Segmento como regla contra la lista explícita | Con las categorías de Vértice: Convenio 93/93 y Maquila 26/26, cero excepciones. Con las clases de la SPEC (R-96), corrido en la calculadora v2 (2026-10-05, DEC-CAP-109): Convenio 93/93 con 3 excepciones (las dos híbridas a precio de lista y la reparación de aparato a 360, de Servicios) y Maquila 26/26 con 2 (las híbridas) [I] |
+| Segmento como regla contra la lista explícita (**retirada por C1, David 2026-11-09:** una sola lista; la fila queda como antecedente) | Con las categorías de Vértice: Convenio 93/93 y Maquila 26/26, cero excepciones. Con las clases de la SPEC (R-96), corrido en la calculadora v2 (2026-10-05, DEC-CAP-109): Convenio 93/93 con 3 excepciones (las dos híbridas a precio de lista y la reparación de aparato a 360, de Servicios) y Maquila 26/26 con 2 (las híbridas) [I] |
 | Bloqueos en los 70 casos | 0 |
 | Sondas | 44/44 corridas en la calculadora v2 (2026-10-05, DEC-CAP-109) |
 | Comprobaciones K-01 a K-10 de la calculadora (no son sondas de esta tabla) | 10/10; K-10: un encerado (`restoration_kind` = `no_aplica`) y una corona en el mismo diente no se bloquean (R-46) |
@@ -8141,7 +8150,7 @@ precios especiales de ejemplo)
 | S-08 | R-108 · DP2 | CASO-007 con 10 % de descuento en la línea: 810; 30 % = 243 | 1,053 | sí |
 | S-09 | R-105 · DP6 | CASO-069 con descuento de 1,500 sobre 1,400 | bloquea `DESCUENTO_EXCEDE_LINEA` | sí |
 | S-10 | R-110 · DP1 | 55 × 7.3 % = 4.015 → 4.02; 4.35 × 50 % = 2.175 → 2.18 | 4.02 · neto 50.98 · 2.18 | sí |
-| S-11 | R-98 y R-99 · C3 | CASO-008 (Convenio) con zirconia especial 850: 3 × 850 (especial) + 3 × 410 (segmento) | 3,780 | sí |
+| S-11 | R-98 y R-99 · C3 | CASO-008 (Convenio) con zirconia especial 850: 3 × 850 (especial) + 3 × 410 (segmento) | 3,780 (**Retirado en su parte de segmento (C1, David 2026-11-09):** el puente ya no cotiza 410 sino 450 de lista; el precio especial sigue ganando) | sí |
 | S-12 | R-97 · C3 | CASO-054 con excepción de corona en 350: 350 + 810 | 1,160 | sí |
 | S-13 | R-101 · H-17 | CASO-054 con Convenio inactivo: 400 + 900 | 1,300 | sí |
 | S-14 | §7.5 · C5 | CASO-019 capturado como en el original («bilateral hasta 3»): avisa y cotiza la celda deducida | 1,500 y aviso | sí |
@@ -8169,10 +8178,10 @@ precios especiales de ejemplo)
 | S-36 | R-92 · C17 | Aparato con cantidad 0 | bloquea `CANTIDAD_INVALIDA` | sí |
 | S-37 | R-106 · H-13 | CASO-048 + ajuste de 150 con motivo (ejemplo); sin motivo | 1,050 · `MOTIVO_REQUERIDO` | sí |
 | S-38 | R-29 y R-130 · C8, DP14 | CASO-029 como dos trabajos, con 30 % de urgencia solo en la provisional: 2,700 × 30 % = 810 | 7,800 + 3,510 = 11,310 | sí |
-| S-39 | R-100 y R-99 · DP24 | CASO-008 a precio de lista (sin el segmento Convenio), con el puente cobrado por papel: pilar 450 y póntico 400 (ejemplo); 46 y 48 pilares, 47 póntico: 2 × 450 + 1 × 400 + 3 × 900 de zirconia | 4,000 | sí |
+| S-39 | R-100 y R-99 · DP24 | CASO-008 a precio de lista (sin el segmento Convenio, que C1 retiró), con el puente cobrado por papel: pilar 450 y póntico 400 (ejemplo); 46 y 48 pilares, 47 póntico: 2 × 450 + 1 × 400 + 3 × 900 de zirconia | 4,000 | sí |
 | S-40 | R-100 y R-102 · C2, DP24 | S-39 sin precio de póntico | sin cotizar · `PRECIOS_PENDIENTES` (V-092) | sí |
 | S-41 | R-104 y R-105 · DP6 | CASO-069 con su descuento de 800; el precio del Hyrax baja a 700 en el catálogo (ejemplo) y se recotiza | bloquea `DESCUENTO_EXCEDE_LINEA`; el descuento no se recorta | sí |
-| S-42 | R-108 y R-109 · DP2, DEC-CAP-50 | Un trabajo urgente cuyo importe ya calculado es 1,500 (segmento o precio especial, descuentos y ajustes ya aplicados), con 20 % (ejemplo de David) | 1,500 + 300 = 1,800, con el renglón «Urgencia 20 % sobre $1,500.00 = $300.00» al final (R-109) | sí |
+| S-42 | R-108 y R-109 · DP2, DEC-CAP-50 | Un trabajo urgente cuyo importe ya calculado es 1,500 (precio de lista o especial, descuentos y ajustes ya aplicados), con 20 % (ejemplo de David) | 1,500 + 300 = 1,800, con el renglón «Urgencia 20 % sobre $1,500.00 = $300.00» al final (R-109) | sí |
 | S-43 | R-130 · DP1, DEC-CAP-62 | CASO-007 con 30.5 % y con 30.125 % | 900 × 30.5 % = 274.50 → 1,174.50; 30.125 se rechaza `FORMATO_INVALIDO`, sin recortar | sí |
 | S-44 | R-235 · DP6, DEC-CAP-110 | CASO-069 con su descuento de 800; se cambia el aparato por otro de 700 (ejemplo) y se guarda | el descuento se quita con aviso (V-319); 700, sin bloqueo | sí |
 
@@ -8289,7 +8298,7 @@ Los permisos de cada comando los decidió David (2026-10-05, DEC-CAP-101): `orde
 
 - El cálculo en PostgreSQL con numeric y el dinero como texto (`src/dominio/ordenes.js:44-47`).
 - El bloqueo con `PRECIOS_PENDIENTES` y la lista de conceptos (`src/modulos/tablero-ordenes.js:218`).
-- La lista especial del cliente, el segmento del cliente y el retiro lógico de precios con motivo (021, 037).
+- La lista especial del cliente, el segmento del cliente (sin uso desde C1, David 2026-11-09) y el retiro lógico de precios con motivo (021, 037).
 - La inmutabilidad del desglose y del importe congelado (`migrations/022_flujo.sql:158-160`, `:226`).
 - La política de visibilidad económica ACC-03 (`src/order-access.js:57-58`).
 
@@ -9562,7 +9571,7 @@ personal de la clínica, nunca, salvo en el presupuesto con la casilla «Mis den
 | Unidad de cobro | Las de R-91: por pieza · por unidad de puente · por papel · por aparato · por arcada · por prótesis · por gancho · por cantidad · celda «por prótesis» o «por pieza» (removible con tamaño) · incluido |
 | Cantidad | Deducida o tecleada, según la unidad; vacía con «incluido» |
 | Precio unitario | Texto del servidor, con formato es-MX |
-| Origen del precio | «Lista» · «Segmento {nombre}: {regla}» (por ejemplo, el segmento Convenio de Vértice: «−10 %, redondeo a la decena») · «Segmento {nombre}: excepción» · «Precio especial» |
+| Origen del precio | «Lista» · «Precio especial». Las cotizaciones guardadas antes de C1 (David 2026-11-09) siguen mostrando «Segmento {nombre}: {regla}» o «Segmento {nombre}: excepción» tal cual |
 | Importe | Bruto: precio × cantidad, al centavo |
 | Repetición | Trato de la repetición, si la orden lo es: «Repetición · {motivo} · {trato}» y su monto (R-203) |
 | Descuento | Porcentaje o monto de la línea, con su motivo de la lista y su texto (R-236) |
@@ -9577,7 +9586,7 @@ lugar en este desglose: R-106 retira el importe manual de toda la orden, y no ha
 lo que falte se resuelve en el catálogo.
 
 **Panel «¿Cómo se calcula?»:** el texto fijo del tipo de cada trabajo (§10.8 a §10.13) y este párrafo común: «Cada línea
-toma su precio de la lista, de su segmento o de un precio especial, y la columna "Origen" dice cuál. Después se restan
+toma su precio de la lista o de un precio especial, y la columna "Origen" dice cuál. Después se restan
 los descuentos: el de la línea y, si el laboratorio lo activó, el del dentista. Al final, después de todos los
 descuentos, se suma el recargo de urgencia de cada trabajo urgente. Cada línea se redondea al centavo, mitad hacia
 arriba; el recargo, al mostrar la cotización.»
@@ -9867,8 +9876,7 @@ dice «la pantalla», también se prueba en la interfaz.
   que se debe observar). Cada regla R-01 a R-250 en uso, y R-212b (243 reglas), tiene al menos un criterio con su mismo
   número; la columna «Criterios» de §12.1 da la vuelta.
 - **Datos.** Laboratorio Vértice con su catálogo y sus 70 casos (`~/Downloads/lab-inovatech-casos-prueba/`), cargados como
-  ejemplo y marcados «(ejemplo)». Sus precios son inventados. La configuración que cada criterio necesita (segmentos como
-  regla, ventana de duplicados, calendario, catálogos de motivos, de pruebas y de elementos, arcadas de las guardas, días
+  ejemplo y marcados «(ejemplo)». Sus precios son inventados. La configuración que cada criterio necesita (ventana de duplicados, calendario, catálogos de motivos, de pruebas y de elementos, arcadas de las guardas, días
   hábiles de los conceptos que no los traen) también se carga como ejemplo. Lo que dice «sin configuración» se prueba con
   ese ámbito o catálogo vacío.
 - **Base.** Reúsa las pruebas ya escritas en cada sección: sondas S-01 a S-44 (§7.10), A-01 a A-19 (§8.20), AC-FLU-01 a
@@ -9882,7 +9890,7 @@ dice «la pantalla», también se prueba en la interfaz.
 
 | CA | Regla | Dado | Cuando | Entonces | Base |
 |---|---|---|---|---|---|
-| CA-000 | R-90 a R-120; R-75; R-130; R-194; R-203 | El catálogo de Vértice cargado como ejemplo, con la configuración de §7.10: unidad de cobro por concepto, provisionales y pilares con su material incluido, segmentos Convenio y Maquila como regla con el alcance de R-96 en las clases de la SPEC, tabla del removible de §7.5, las 8 guardas con las dos arcadas, descuento del dentista desactivado, servicios en su apartado, implantes como tipo propio con sus materiales dados de alta en Implantes y «Puente provisional (incluye material)» (ejemplo) para CASO-003 y CASO-028 | Se capturan los 70 casos de `2_casos.json` tal como vienen, el laboratorio fija el 30 % de urgencia donde el caso lo trae y se cotizan | **El cálculo reproduce `esperado.total` de los 70 casos (70/70)**, y también su subtotal y su recargo de urgencia. Las únicas diferencias son las correcciones intencionales que lista §7.10: el saldo de CASO-037 (cancelada: sin importe ni saldo para finanzas; su cotización de 1,300 queda en la historia; DP7, R-194) y las de forma, con el mismo dinero: renglones de $0 que se muestran «incluido» (18 casos, R-93), el renglón de material de provisional que deja de existir en CASO-003 y CASO-028 (forma a, §7.3), CASO-063 en dos trabajos de 2,600 más su placa base (R-71), nueve órdenes con más de un trabajo (CASO-015, 023, 027, 034, 036, 040 y 057 por DP29; CASO-029 por C8; CASO-063 por R-71) y los puentes con sus dientes en orden de boca y su material en su línea de precio (R-45, R-67). Ningún caso queda bloqueado. Las sondas S-01 a S-44 dan el resultado de su tabla; corren en la calculadora v2, rehecha el 2026-10-05 como aprobó David (DEC-CAP-109) | §7.10; `resultados-spec.json` |
+| CA-000 | R-90 a R-120; R-75; R-130; R-194; R-203 | El catálogo de Vértice cargado como ejemplo, con la configuración de §7.10: unidad de cobro por concepto, provisionales y pilares con su material incluido, sin segmentos Convenio ni Maquila (retirados por C1, David 2026-11-09: una sola lista), tabla del removible de §7.5, las 8 guardas con las dos arcadas, descuento del dentista desactivado, servicios en su apartado, implantes como tipo propio con sus materiales dados de alta en Implantes y «Puente provisional (incluye material)» (ejemplo) para CASO-003 y CASO-028 | Se capturan los 70 casos de `2_casos.json` tal como vienen, el laboratorio fija el 30 % de urgencia donde el caso lo trae y se cotizan | **El cálculo reproduce `esperado.total` de los 70 casos (70/70)**, y también su subtotal y su recargo de urgencia. Las únicas diferencias son las correcciones intencionales que lista §7.10: el saldo de CASO-037 (cancelada: sin importe ni saldo para finanzas; su cotización de 1,300 queda en la historia; DP7, R-194) y las de forma, con el mismo dinero: renglones de $0 que se muestran «incluido» (18 casos, R-93), el renglón de material de provisional que deja de existir en CASO-003 y CASO-028 (forma a, §7.3), CASO-063 en dos trabajos de 2,600 más su placa base (R-71), nueve órdenes con más de un trabajo (CASO-015, 023, 027, 034, 036, 040 y 057 por DP29; CASO-029 por C8; CASO-063 por R-71) y los puentes con sus dientes en orden de boca y su material en su línea de precio (R-45, R-67). Ningún caso queda bloqueado. Las sondas S-01 a S-44 dan el resultado de su tabla; corren en la calculadora v2, rehecha el 2026-10-05 como aprobó David (DEC-CAP-109) | §7.10; `resultados-spec.json` |
 
 ### 11.1 Actores y acceso (R-01 a R-28, R-229 y R-230)
 
@@ -9992,7 +10000,7 @@ dice «la pantalla», también se prueba en la interfaz.
 | CA-085 | R-85 | CASO-046 | Se agregan un ajuste por aparato, un modelo impreso por arcada y un gancho por pieza en el 17 y en el 37 | El ajuste queda ligado a la guarda; el modelo va en Servicios con las arcadas elegidas a mano; el gancho en el 17 cuenta 1; en el 37 se rechaza | V-178 |
 | CA-086 | R-86 | CASO-048 y CASO-064 | Se capturan; se intenta un trabajo sin aparatos y uno con cantidad 0; se pasa el máximo que fija el laboratorio | 1 × 900 y 1 × 1,800. Sin aparatos: `TRABAJO_VACIO`. Cantidad 0: `CANTIDAD_INVALIDA`. Sobre el tope del laboratorio: «La cantidad máxima es {tope}.», sin recortar | S-36; V-180; V-181; V-353 |
 | CA-087 | R-87 | El catálogo de ortodoncia de Vértice; luego sin aparatos activos | Se busca «hyrax» | Aparece «Hyrax con 2 bandas» en su subgrupo. Sin aparatos: «Aún no tienes aparatos de ortodoncia», con un enlace que funciona | V-185 |
-| CA-088 | R-88 | CASO-024 y CASO-033 | Se piden en Servicios; un servicio por arcada sin arcadas; una orden de Servicios sin líneas | Guía quirúrgica sin dientes; modelo impreso por arcada × 1 arcada, 350 − 250 de descuento de línea = 100, sin segmento porque el servicio está fuera de su alcance; sin arcadas: `ARCADA_REQUERIDA`; sin líneas, se rechaza | T-CLI-18; V-182 |
+| CA-088 | R-88 | CASO-024 y CASO-033 | Se piden en Servicios; un servicio por arcada sin arcadas; una orden de Servicios sin líneas | Guía quirúrgica sin dientes; modelo impreso por arcada × 1 arcada, 350 − 250 de descuento de línea = 100, sin segmento (C1, David 2026-11-09); sin arcadas: `ARCADA_REQUERIDA`; sin líneas, se rechaza | T-CLI-18; V-182 |
 | CA-089 | R-89 | CASO-046 entregada | Se pide el ajuste de esa guarda; otro ajuste de una guarda hecha en otro laboratorio; otro sin describir el aparato | El primero guarda la orden y el trabajo originales; el segundo, la descripción; el tercero se rechaza. Ninguno crea vínculo de repetición ni de retrabajo | V-184 |
 | CA-250 | R-250 | Un concepto de Servicios «Guía quirúrgica (ejemplo)» que declara el papel «sitio planeado» y un «Modelo impreso (ejemplo)» que no lo declara | Se marcan el 36 y el 46 ausentes como sitios planeados en la guía; se marca el 11 Normal como sitio planeado; se usa el papel en el modelo impreso; se intenta declarar el papel en un concepto de Fija | La guía se guarda con el 36 y el 46 con su papel y se cobra según su unidad; el 11 se bloquea (`ESTADO_PAPEL_IMPOSIBLE`); en el modelo impreso, `PAPEL_NO_ADMITIDO`; la declaración en Fija se rechaza | V-106; V-356 |
 
@@ -10005,13 +10013,13 @@ dice «la pantalla», también se prueba en la interfaz.
 | CA-092 | R-92 | CASO-043 y un aparato de ortodoncia | Se captura la corona en 13 a 17 enviando además una cantidad; se pide el aparato con cantidad 0 y con 1.5 | La cantidad cobrable de la corona es 5, contada en el odontograma; la cantidad enviada para una línea por pieza se rechaza. El aparato con 0 o 1.5 se rechaza con el nombre del campo, sin redondear | S-36; V-163; V-181 |
 | CA-093 | R-93 | «Material de provisional (incluido en el tratamiento)» con unidad «incluido» | Se carga un precio para él en la lista; se le aplica un descuento; se cotiza CASO-007 | La lista rechaza el precio y un disparador lo repite; el descuento se rechaza; el desglose dice «incluido en Provisional PMMA fresado», sin importe | §7.10 |
 | CA-094 | R-94 | CASO-001; una prueba del catálogo; CASO-010 con el 14 Ausente | Se marcan los 11 elementos enviados de Vértice; se intenta poner precio a la prueba; se pone corona en el 14 | CASO-001 sigue en 1,550; la prueba no admite precio; el 14 se bloquea. Cambiar tipo de póntico, de pilar, conectores o color no cambia ningún importe | S-04; S-24; S-25 |
-| CA-095 | R-95 | CASO-001, sin segmento ni precio especial | Se cotiza | Incrustación 250 y disilicato maquillado 1,300 salen de la lista predeterminada activa, con origen «lista» | — |
-| CA-096 | R-96 | Convenio como regla: −10 % a la decena, con el alcance de R-96 escrito en las clases de la SPEC; Maquila: −20 % a la decena (ejemplo) | Se cotizan los casos de los dos segmentos; después la corona de lista sube de 400 a 450 | Convenio reproduce 93 de 93 precios de su lista explícita, con 3 excepciones (las 2 híbridas a precio de lista y la reparación de aparato a 360, de Servicios), y Maquila 26 de 26, con las 2 de las híbridas (R-96, R-97; ejemplo [I]); ningún concepto fuera del alcance recibe precio de segmento por la regla (la reparación de aparato lo recibe solo por su excepción). Con la corona en 450, una cotización nueva da 410 (405 redondeado a la decena, mitad hacia arriba) sin capturar nada en el segmento | §7.10 |
-| CA-097 | R-97 | CASO-054 (Convenio) | Se da de alta una excepción de corona en 350 con motivo; se quita sin motivo; la lista baja la corona a 300 | Total 350 + 810 = 1,160 con origen «segmento (excepción): Convenio»; quitarla sin motivo se rechaza; con la lista en 300 la pantalla de segmentos la señala para revisión | S-12 |
-| CA-098 | R-98 | CASO-008 (Convenio) | Se fija zirconia monolítica especial de 850 para su cliente | 3 × 850 (especial) + 3 × 410 (segmento) = 3,780; en la línea especial no se aplica la regla ni la excepción del segmento | S-11 |
-| CA-099 | R-99 | S-11 y un concepto sin ningún precio | Se abre el desglose | Cada línea dice su origen: «especial»; «segmento (regla): Convenio, −10 % a la decena sobre lista $450» (puente, 410); «sin precio». La línea congela lista, cliente, segmento con su revisión, % y paso | S-11; S-01 |
+| CA-095 | R-95 | CASO-001, sin precio especial | Se cotiza | Incrustación 250 y disilicato maquillado 1,300 salen de la lista predeterminada activa, con origen «lista» | — |
+| CA-096 | R-96 | Convenio como regla: −10 % a la decena, con el alcance de R-96 escrito en las clases de la SPEC; Maquila: −20 % a la decena (ejemplo) | Se cotizan los casos de los dos segmentos; después la corona de lista sube de 400 a 450 | **Retirado (C1, David 2026-11-09): ahora se verifica que el segmento ya no cambia el precio: la corona de un cliente que era Convenio se cotiza a lista.** Texto anterior, que ya no rige: Convenio reproduce 93 de 93 precios de su lista explícita, con 3 excepciones (las 2 híbridas a precio de lista y la reparación de aparato a 360, de Servicios), y Maquila 26 de 26, con las 2 de las híbridas (R-96, R-97; ejemplo [I]); ningún concepto fuera del alcance recibe precio de segmento por la regla (la reparación de aparato lo recibe solo por su excepción). Con la corona en 450, una cotización nueva da 410 (405 redondeado a la decena, mitad hacia arriba) sin capturar nada en el segmento | §7.10 |
+| CA-097 | R-97 | CASO-054 (Convenio) | Se da de alta una excepción de corona en 350 con motivo; se quita sin motivo; la lista baja la corona a 300 | **Retirado (C1, David 2026-11-09): la pantalla y la ruta de segmentos ya no existen; no hay excepciones de segmento.** Texto anterior, que ya no rige: Total 350 + 810 = 1,160 con origen «segmento (excepción): Convenio»; quitarla sin motivo se rechaza; con la lista en 300 la pantalla de segmentos la señala para revisión | S-12 |
+| CA-098 | R-98 | CASO-008 | Se fija zirconia monolítica especial de 850 para su cliente | **C1 (David 2026-11-09):** 3 × 850 (especial) + 3 × 450 (lista) = 3,900; el precio especial gana sobre la lista. Antes: 3 × 410 (segmento) = 3,780 y la regla y la excepción del segmento no se aplicaban en la línea especial | S-11 |
+| CA-099 | R-99 | S-11 y un concepto sin ningún precio | Se abre el desglose | Cada línea dice su origen: «especial»; «lista» (puente, 450; antes de C1: «segmento (regla): Convenio, −10 % a la decena sobre lista $450», 410); «sin precio». La línea congela lista y cliente (el segmento, solo en cotizaciones anteriores a C1) | S-11; S-01 |
 | CA-100 | R-100 | Un concepto de puente «por papel» con precio de pilar y sin precio de póntico | Se cotiza un puente; se crea una versión que lo cambia a «por unidad» | Sin precio de póntico: `PRECIOS_PENDIENTES`. La versión nueva lista los precios que hay que revisar; la celda o clave nueva no tiene precio hasta capturarlo | V-092 |
-| CA-101 | R-101 | CASO-054 de un cliente de Convenio | Se desactiva Convenio y se cotiza | 400 + 900 = 1,300; desactivar mostró los clientes afectados; el segmento aplicado siempre es el del cliente responsable | S-13 |
+| CA-101 | R-101 | CASO-054 de un cliente de Convenio | Se desactiva Convenio y se cotiza | **Retirado (C1, David 2026-11-09): ahora se verifica que ningún segmento se aplica; el precio sale de la lista propia del cliente o de la predeterminada.** Texto anterior, que ya no rige: 400 + 900 = 1,300; desactivar mostró los clientes afectados; el segmento aplicado siempre es el del cliente responsable | S-13 |
 | CA-102 | R-102 | CASO-004 sin precio de metal-porcelana; parcial acrílica unilateral 14–17 (celda inactiva) | Se guarda, se ve y se intenta aceptar | Se guarda como pedido con importe «Sin cotizar»; quien ve importes ve la línea «Sin precio», quien no, «faltan precios: Metal-porcelana»; nunca $0.00. Aceptar y pasar a producción dan 409 `ACEPTACION_INCOMPLETA` › `PRECIOS_PENDIENTES` con la lista | S-01; S-16; A-03; V-080 |
 | CA-103 | R-103 | Una corona de 400 y metal-porcelana con precio 0 sin marca, después marcado «sin cargo» con motivo | Se cotiza | Con 0 sin marca: «Sin precio» y no se acepta. «Sin cargo»: se ve «Sin cargo» sin importe, suma 400 (decisión 20 de cierre). Las filas en 0 que trae la migración quedan retiradas, con motivo, como faltantes | S-02; S-03; V-081 |
 | CA-104 | R-104 | CASO-007 y un usuario con `ordenes.revisar` y economía | Aplica 10 % a la línea con motivo; aplica % y monto a la vez; 10.12345 %; sin motivo; lo intenta un usuario sin economía | 10 %: línea 810, motivo, quién y cuándo en la bitácora y en «Historia» para el laboratorio y quien ve importes (decisión 19 de cierre). Los otros: `DESCUENTO_DOBLE`, formato inválido, `MOTIVO_REQUERIDO` y 403. En CASO-021, el 16.7 % apunta a la línea de precio del material del puente: 2,998.80, y la mano de obra no cambia | S-08; V-082; V-084 |
@@ -10019,10 +10027,10 @@ dice «la pantalla», también se prueba en la interfaz.
 | CA-235 | R-235 | CASO-069 (Hyrax 1,400, con su descuento de 800) y CASO-021 (16.7 % en la zirconia del puente) | Se cambia el aparato de CASO-069 por otro de 700 (ejemplo) y se guarda; se cambia el material del puente de CASO-021 | Antes de guardar, la pantalla avisa «El descuento de {línea} se quitará porque cambió {qué}»; al guardar, el descuento no pasa a la cotización nueva: CASO-069 queda en 700, sin descuento ni bloqueo; el laboratorio puede volver a aplicarlo con su motivo | S-44; V-319 |
 | CA-106 | R-106 | CASO-048 (Placa Hawley 900) | Se aplica un ajuste de +150 con motivo; sin motivo; se envía un `total` libre | 1,050 con «ajuste» visible en la línea; sin motivo, `MOTIVO_REQUERIDO`; el `total` se rechaza (400 › `CAMPO_NO_PERMITIDO`) | S-37 |
 | CA-107 | R-107 | CASO-007, su dentista con 10 % en la ficha; `comercial.descuento_dentista` activo, inactivo y sin configurar | Se cotiza en los tres casos; en S-11 con 10 % y `aplica_sobre_precio_especial` falso y verdadero | Activo: 900 − 90 = 810, 30 % = 243, total 1,053, con la línea «Descuento del dentista 10 % sobre $900». Inactivo: 1,170. Sin configurar: 409 `CONFIGURACION_PENDIENTE`. S-32: 3,657 y 3,402 | S-06; S-31; S-32 |
-| CA-108 | R-108 | CASO-007 urgente al 30 % y CASO-057 con 30 % solo en implantes; un trabajo urgente con importe ya calculado de 1,500 (ejemplo de David) | Se cotiza con descuento del dentista, con segmento Convenio y con descuento de línea; se cotiza CASO-057; se fija 20 % en el de 1,500 | La base del recargo va después de todos los descuentos: 1,053, 1,066 y 1,053. CASO-057: implantes 2,100 + 630, fija 1,700, total 4,430. Cada cotización guarda por trabajo subtotal, descuento del dentista, base, %, recargo, quién fijó el % y total. El de 1,500: renglón «Urgencia 20 % sobre $1,500.00 = $300.00» y total 1,800; ninguna línea queda fuera de la base | S-06; S-07; S-08; S-27; S-42 |
+| CA-108 | R-108 | CASO-007 urgente al 30 % y CASO-057 con 30 % solo en implantes; un trabajo urgente con importe ya calculado de 1,500 (ejemplo de David) | Se cotiza con descuento del dentista, con segmento Convenio (retirado por C1, David 2026-11-09) y con descuento de línea; se cotiza CASO-057; se fija 20 % en el de 1,500 | La base del recargo va después de todos los descuentos: 1,053, 1,066 y 1,053. CASO-057: implantes 2,100 + 630, fija 1,700, total 4,430. Cada cotización guarda por trabajo subtotal, descuento del dentista, base, %, recargo, quién fijó el % y total. El de 1,500: renglón «Urgencia 20 % sobre $1,500.00 = $300.00» y total 1,800; ninguna línea queda fuera de la base | S-06; S-07; S-08; S-27; S-42 |
 | CA-109 | R-109 | CASO-024 urgente | Se fija 30 %, se cambia a 25 % | El desglose del trabajo tiene una línea «Urgencia 30 % sobre $1,900 = $570», total 2,470; al cambiar a 25 % la cotización nueva lleva una sola línea de recargo, 475, total 2,375 | T-CLI-22 |
 | CA-110 | R-110 | Una línea de 55 con 7.3 % de descuento y otra de 4.35 con 50 % | Se cotiza y se lee la respuesta JSON | 4.015 → 4.02 (neto 50.98) y 2.175 → 2.18, mitad hacia arriba al calcular; el total es la suma exacta; todo importe viaja como texto con 2 decimales y se guarda `numeric(14,2)`; ningún campo de dinero es número flotante | S-10 |
-| CA-111 | R-111 | `comercial.precios` sin `precio_por_segmento`; `ordenes.repeticion` vacío | Se cotiza; se crea una repetición | 409 `CONFIGURACION_PENDIENTE` en los dos; ninguno supone un valor | S-22; S-31 |
+| CA-111 | R-111 | `ordenes.repeticion` vacío (`precio_por_segmento` retirado por C1, David 2026-11-09) | Se crea una repetición | 409 `CONFIGURACION_PENDIENTE`; no supone un valor | S-22; S-31 |
 | CA-112 | R-112 | CASO-021 (puente de 4 con descuento de 16.7 % en zirconia) | La pantalla pide la vista previa; la clínica envía su pedido con `importe` | La vista previa del servidor da 4,798.80 y la pantalla muestra ese texto sin calcular; el pedido de la clínica con importe se rechaza (400) | §7.2 |
 | CA-113 | R-113 | Un pedido de la clínica que el laboratorio guardó con cotización | La clínica lo edita; el catálogo sube un precio; el laboratorio guarda de nuevo; se cambia la recepción con `registrarCambioCabecera`; un presupuesto con cotización se convierte; se intenta aceptar con una cotización que no cotiza la versión vigente de un trabajo; un revisor sin economía acepta con la cotización guardada completa y actualizada | Tras la edición del personal la clínica deja de ver el precio; el cambio de catálogo no cambia la cotización guardada; al guardar, el laboratorio ve la cotización inicial junto a la nueva, la nueva toma el precio vigente (R-115) y la clínica ve la nueva; el cambio de recepción y la conversión suben `orders.revision` pero **no** desactualizan la cotización (la clínica sigue viendo el precio); con la cotización desactualizada no se acepta (`COTIZACION_DESACTUALIZADA`); el revisor sin economía acepta sin ver importes ni guardar cotización (DEC-CAP-76) | AC-FLU-12 |
 | CA-114 | R-114 | CASO-001 aceptado | Se lee la cotización guardada, se cambia el catálogo y se reimprime; se fuerza en la base un neto negativo | Rótulos «{concepto} · versión N», «Cotización inicial» y «Cotización actual», columnas «Trabajo» y «Repetición» (decisión 21 de cierre). Dos líneas: incrustación y su material ligado a ella, cada una con concepto y versión, unidad, cantidad, precio, origen, importe, descuentos y neto; detalle, portal e impresión leen la línea guardada; el CHECK rechaza el neto negativo | — |
@@ -10314,12 +10322,12 @@ C1 a C19, las decisiones DP1 a DP32 y los elementos del alcance tienen reglas qu
 | R-93 · «Incluido» es una unidad, no un precio | corrige · decisión de David | RL-103; H-3; H-118; DP23; C1, C2, C5 | [O] | CA-000, CA-093 |
 | R-94 · Lo que nunca se cobra | corrige · decisión de David | H-46; RL-196; H-51; H-25; radiografía §9.0; DP12, DP23, DP24, DP27, DP28; C4, C7, C15 | [O] | CA-000, CA-094 |
 | R-95 · Precio de lista | conserva LABDEN · conserva Inovatech | RL-143; C2 | [O] | CA-000, CA-095 |
-| R-96 · El segmento es una regla: porcentaje, alcance y redondeo | corrige · adopta de Vevidental · decisión de David | H-15; RL-144; H-17; H-34; H-62; VEVI-49 (Laboratorio › 2.4); VEVI-43 (Laboratorio › 1); VEVI-44 (Laboratorio › 3.2); VEVI-50 (Laboratorio › 2.3); no copia VEVI-F03 (Laboratorio › 1); radiografía §6.8; `src/dominio/ordenes.js:42-43`; DP1, DP3; C3, C11 | [O] | CA-000, CA-096 |
-| R-97 · Excepciones del segmento | corrige · decisión de David | H-15; H-17; C3, C16 | [O] | CA-000, CA-097 |
+| R-96 · El segmento es una regla: porcentaje, alcance y redondeo (**Retirada, C1 David 2026-11-09**) | corrige · adopta de Vevidental · decisión de David | H-15; RL-144; H-17; H-34; H-62; VEVI-49 (Laboratorio › 2.4); VEVI-43 (Laboratorio › 1); VEVI-44 (Laboratorio › 3.2); VEVI-50 (Laboratorio › 2.3); no copia VEVI-F03 (Laboratorio › 1); radiografía §6.8; `src/dominio/ordenes.js:42-43`; DP1, DP3; C3, C11 | [O] | CA-000, CA-096 |
+| R-97 · Excepciones del segmento (**Retirada, C1 David 2026-11-09**) | corrige · decisión de David | H-15; H-17; C3, C16 | [O] | CA-000, CA-097 |
 | R-98 · Precio especial del cliente | corrige · adopta de Vevidental · decisión de David | VEVI-44 (Laboratorio › 3.2); VEVI-50 (Laboratorio › 2.3); DEC-CAP-51; C3 | [O] | CA-000, CA-098 |
 | R-99 · Orden de búsqueda del precio y origen visible por línea | corrige · adopta de Vevidental · decisión de David | H-62; H-20; VEVI-43 (Laboratorio › 1); DEC-CAP-51; C3 | [O] | CA-000, CA-099 |
 | R-100 · Precio por concepto y clave de precio | decisión de David · investigación de mercado | mercado DP23; `migrations/021_clientes.sql:24`; DP23, DP24; C1, C2 | [I] | CA-000, CA-100 |
-| R-101 · Qué segmento aplica | corrige · decisión de David · conserva Inovatech | H-17; RL-145; DP3, DP20; DEC-CAP-51; C3 | [O] | CA-000, CA-101 |
+| R-101 · Qué segmento aplica (**Retirada, C1 David 2026-11-09**) | corrige · decisión de David · conserva Inovatech | H-17; RL-145; DP3, DP20; DEC-CAP-51; C3 | [O] | CA-000, CA-101 |
 | R-102 · Nada sin precio suma $0 | corrige · decisión de David | H-1; H-3; H-18; H-44; RL-170; RL-173; H-40; `apps/api/src/modules/orders/recompute.ts:65`; `apps/api/src/modules/catalog/seed.ts:12`; radiografía §9.5; `src/modulos/tablero-ordenes.js:229`; DP9; DEC-CAP-86; C2, C3, C11, C18 | [O] | CA-000, CA-102 |
 | R-103 · Sin precio, sin cargo e incluido son cosas distintas y se ven distintas | conserva LABDEN · corrige · decisión de David · investigación de mercado | H-40; RL-169; RL-115; H-1; H-3; H-18; H-118; RL-174; RL-173; PV-05; `apps/app/src/components/orders/OclusalDetailsView.tsx:49-50`; `apps/app/src/components/orders/OrderDetailModal.tsx:558`; mercado DP23; DP23; C2 | [O] | CA-000, CA-103 |
 | R-104 · Descuento por línea | corrige · adopta de Vevidental · decisión de David | H-21; RL-153; H-43; RL-152; RL-154; H-13; VEVI-48 (Laboratorio › 2.3); `src/modulos/tablero-ordenes.js:217`; DP6, DP25; DEC-CAP-83, DEC-CAP-110; C2, C3, C16, C17 | [O] | CA-000, CA-104 |
@@ -10469,7 +10477,7 @@ cuenta una vez.
 |---|---|---|---|
 | C1 | Un solo modelo de precio, explicado en pantalla, con unidad de cobro por concepto | R-01; R-03, R-06, R-29, R-45, R-46, R-57, R-59, R-61, R-66 a R-68, R-71, R-73, R-75, R-76, R-80, R-81, R-85, R-86, R-88, R-90 a R-93, R-100, R-110, R-112, R-114, R-178 | 30 |
 | C2 | Nada sin precio suma $0; desactivar, nunca borrar; la orden congela nombre y precio | R-01; R-02 a R-06, R-09, R-22, R-45, R-59, R-61, R-67, R-75, R-76, R-93, R-95, R-100, R-102 a R-104, R-106, R-108, R-109, R-112 a R-115, R-117 a R-120, R-167, R-171, R-172, R-176, R-189, R-202 a R-204, R-213, R-233 | 41 |
-| C3 | Origen de cada precio; segmento como regla con excepciones | R-01; R-04, R-05, R-90, R-96 a R-99, R-101, R-102, R-104 a R-117, R-120, R-168, R-203, R-233, R-235, R-236 | 30 |
+| C3 | Origen de cada precio; segmento como regla con excepciones (la parte de segmento, retirada por C1, David 2026-11-09) | R-01; R-04, R-05, R-90, R-96 a R-99, R-101, R-102, R-104 a R-117, R-120, R-168, R-203, R-233, R-235, R-236 | 30 |
 | C4 | Elementos enviados en lista cerrada por tipo, con «Otro»; al menos uno; nunca se cobran | R-01; R-08, R-24, R-64, R-94, R-132 a R-135, R-149, R-171, R-189, R-246 | 13 |
 | C5 | Removible: arcada, extensión y piezas deducidas de dientes y ganchos; tabla por tipo y variante | R-01; R-29, R-44, R-65, R-71 a R-79, R-92, R-93, R-171, R-219, R-224 | 18 |
 | C6 | Guardas: un aparato por arcada, arcada coherente con los dientes | R-01; R-29, R-63 a R-65, R-79 a R-85, R-91, R-209 | 14 |
@@ -10494,8 +10502,8 @@ Sale de las DP-n que nombra cada regla. Estado según la radiografía §9.3 (col
 | DP | Estado | Qué decidió David | Reglas que la aplican |
 |---|---|---|---|
 | DP1 | Decidida | Redondeo al centavo por línea, mitad hacia arriba; el recargo se redondea al mostrar la cotización | R-05, R-90, R-96, R-108 a R-111, R-113, R-114, R-117, R-130, R-222 |
-| DP2 | Decidida | El recargo va al final, después del segmento, del descuento del dentista y del descuento por línea | R-90, R-107 a R-109, R-114, R-120, R-130 |
-| DP3 | Decidida | Dentistas y clínicas en segmentos; el descuento del dentista se suma solo si el laboratorio lo activa | R-05, R-90, R-96, R-101, R-107, R-108, R-111, R-114 |
+| DP2 | Decidida | El recargo va al final, después del precio (el segmento ya no existe, C1 David 2026-11-09), del descuento del dentista y del descuento por línea | R-90, R-107 a R-109, R-114, R-120, R-130 |
+| DP3 | Decidida; **sustituida por C1 (David, 2026-11-09):** sin segmentos; el 10 % de pago anticipado es la única promoción | Dentistas y clínicas en segmentos; el descuento del dentista se suma solo si el laboratorio lo activa | R-05, R-90, R-96, R-101, R-107, R-108, R-111, R-114 |
 | DP4 | Decidida | Puente provisional de las dos formas | R-45, R-66 a R-68, R-91 |
 | DP5 | Retirada | Se retiró; quedó confirmado que cada concepto declara sus días hábiles y el calendario es configuración (C10) | R-05, R-61, R-121, R-124 a R-127 (aplican la confirmación que acompañó el retiro, con base en C10) |
 | DP6 | Decidida | Un descuento mayor que la línea se bloquea con mensaje | R-104, R-105, R-114, R-120, R-171, R-235 |
@@ -10851,7 +10859,7 @@ un archivo compartido, descríbelo en tu informe (archivo, cambio y motivo) en l
 | Vecino | Dueño hoy | Qué necesita la captura | Hoy | ¿Bloquea a la captura? | Reglas |
 |---|---|---|---|---|---|
 | Catálogo de conceptos | Sin dueño: solo migraciones y semillas | Conceptos con tipo, unidad de cobro, días hábiles, declaraciones clínicas, tabla del removible y búsqueda | Tres variantes dentales de ejemplo fijas (semilla); unidad en texto libre | Sí: sin catálogo no hay qué capturar | R-06, R-59, R-60, R-62, R-63, R-75, R-91, R-103, R-125, R-132, R-136 y R-199 |
-| Precios y segmentos | Configuración; `comercial.precios` es de Finanzas | Segmento como regla, descuento del dentista, nada por defecto | % y lista por cliente; valores por defecto en la cotización | Sí, para cotizar | R-96 y R-103 |
+| Precios (los segmentos se retiraron, C1 David 2026-11-09) | Configuración; `comercial.precios` es de Finanzas | Una sola lista y lista propia del cliente; nada por defecto | % y lista por cliente; valores por defecto en la cotización | Sí, para cotizar | R-96 y R-103 |
 | Producción y Rutas | Producción y Rutas; la incorporación vive en el tablero de Órdenes | UP y ruta por trabajo, congelar al pasar a producción, fecha y urgencia por trabajo, lectura del detalle | UP por trabajo; congela al aprobar; fecha y prioridad por orden; sin lectura interna del detalle | Sí, para fabricar | R-24, R-117, R-128, R-143, R-177, R-189, R-195 y R-234 |
 | Destajo | Destajo | Urgencia por trabajo; vocabulario | Lee la prioridad de la orden | No | R-131 |
 | Cobranza | Finanzas | Cargo con el importe congelado; cancelada sin saldo; cuentas para el administrador de la clínica | Cargo al aprobar; sin cancelación; economía del portal sin contenido | No para capturar; sí para cerrar el ciclo | R-20, R-119, R-128 y R-194 |
@@ -10863,7 +10871,7 @@ un archivo compartido, descríbelo en tu informe (archivo, cambio y motivo) en l
 | Ayuda y asistente | Sin dueño (no existen) | Puntos de ayuda estables, ayuda atada al código, asistente que solo responde con la ayuda publicada (DEC-CAP-46) | No existen | No | R-227 y R-228 |
 | Configuración | Configuración | Ámbitos, catálogos y permisos nuevos | El mecanismo funciona | Sí: sin configuración, 409 | R-05 |
 
-### 14.2 Catálogo de conceptos, precios y segmentos
+### 14.2 Catálogo de conceptos y precios (sin segmentos desde C1, David 2026-11-09)
 
 **Conceptos administrables, con versión y baja lógica** · regla R-59
 
@@ -10871,7 +10879,7 @@ un archivo compartido, descríbelo en tu informe (archivo, cambio y motivo) en l
   (`migrations/001_capture.sql:177` — `RAISE EXCEPTION 'runtime cannot edit authorization/catalog'`). Cada versión
   tiene `enabled` (`migrations/001_capture.sql:64`), pero ningún comando lo cambia. Los precios ya siguen el patrón buscado: retiro
   lógico con quién, cuándo y por qué (`migrations/037_retiro_precios.sql:2`). [O]
-- **Pedir a:** sin dueño. Se propone Configuración, que ya administra precios, segmentos y catálogos técnicos. Si entra
+- **Pedir a:** sin dueño. Se propone Configuración, que ya administra precios y catálogos técnicos (los segmentos se retiraron, C1). Si entra
   una carga masiva (E-12 y CFG-02 siguen «alcance por confirmar»), conserva la vista previa y la decisión del servidor
   (H-50) y no adivina precios (H-35).
 
@@ -10950,6 +10958,9 @@ un archivo compartido, descríbelo en tu informe (archivo, cambio y motivo) en l
 
 **Segmentos como regla, descuento del dentista y cotización sin valores por defecto** · regla R-96
 
+- **Sustituida por C1 (David, 2026-11-09):** los segmentos de cliente ya no existen; la ficha de abajo es el estado del 2026-10-04 y se
+  conserva como antecedente. Una sola lista; el 10 % de pago anticipado es la única promoción.
+
 - **Hoy:**
   - el segmento es un porcentaje con lista opcional, sin alcance, redondeo ni excepciones (`migrations/021_clientes.sql:38-49`); vive
     en el perfil del cliente (`migrations/021_clientes.sql:63`); el dentista no tiene segmento ni descuento;
@@ -10961,6 +10972,7 @@ un archivo compartido, descríbelo en tu informe (archivo, cambio y motivo) en l
 - **Decidido (DEC-CAP-51, aprobada por David el 2026-10-04):** en un pedido de dentista de clínica cotiza el segmento del
   cliente que paga y el dentista aporta solo su descuento, si el laboratorio lo activa (R-101, R-107); el precio especial
   excluye el segmento (R-98); FIN-16 (a) queda sustituida por la regla del segmento con excepciones y (b) por DP1.
+  **Sustituida por C1 (David, 2026-11-09):** sin segmentos; el precio especial gana sobre la lista.
 
 **Semillas y plantillas de ejemplo** · regla R-06
 
@@ -11355,9 +11367,9 @@ La función y su registro están en §4.15 (R-150 y R-157). Aquí va lo que nece
 | Dueño | Cambio | Reglas |
 |---|---|---|
 | Catálogo de conceptos (sin dueño; se propone Configuración) | Alta, versión y desactivación; unidad de cobro cerrada; cero solo «incluido»; días hábiles; tabla del removible; declaraciones clínicas, también el papel «sitio planeado» de Servicios (DEC-CAP-63) y la arcada de cada conector mayor (DEC-CAP-103); búsqueda por tipo; aviso, sin impedir guardar, al dar de alta un concepto con un nombre igual o parecido dentro del tipo (DEC-CAP-64); equivalencias exocad | R-59, R-62, R-63, R-75, R-79, R-91, R-103, R-125, R-153 y R-250 |
-| Configuración | Una sola lista de tipos; catálogos de pruebas, motivos, elementos enviados, canales de contacto e implantes; ámbitos y permisos nuevos; segmentos como regla; formulario de archivos | R-05, R-60, R-96, R-132, R-136, R-145 y R-199 |
+| Configuración | Una sola lista de tipos; catálogos de pruebas, motivos, elementos enviados, canales de contacto e implantes; ámbitos y permisos nuevos; segmentos como regla (retirados por C1, David 2026-11-09); formulario de archivos | R-05, R-60, R-96, R-132, R-136, R-145 y R-199 |
 | Finanzas | `comercial.precios` sin valores por defecto ni redondeo del total; cargo al congelar; saldo cero de canceladas; canceladas fuera de reportes; cuentas para el portal | R-20, R-96, R-119 y R-194 |
-| Dentistas (CRM) | Segmento y descuento del dentista; sucursales, sucursal de cada vínculo y si la clínica la exige; políticas del portal de la clínica con efecto; vista previa del portal con estado real | R-33, R-96, R-180 y R-229 a R-231 |
+| Dentistas (CRM) | Segmento (retirado por C1, David 2026-11-09) y descuento del dentista; sucursales, sucursal de cada vínculo y si la clínica la exige; políticas del portal de la clínica con efecto; vista previa del portal con estado real | R-33, R-96, R-180 y R-229 a R-231 |
 | Núcleo de Órdenes | Folio solo al dejar de ser privada (DEC-CAP-79); sin folio externo: `origin_reference` deja de usarse para eso (DEC-CAP-81); congelar al pasar a producción; línea congelada completa; proyecciones del portal, con el precio de cada renglón al capturar para quien ve dinero y la cotización aceptada al guardar o enviar; hoja de producción; registro de impresiones y descargas; CSV con el nombre del paciente solo con `ordenes.exportar_pacientes`; chat de la orden | R-20, R-22, R-34, R-35, R-117, R-147, R-180, R-189, R-233 y R-238 a R-240 |
 | Producción y Rutas | Rutas para todos los tipos; fecha y urgencia por trabajo; el trabajo urgente pasa antes que cualquier trabajo normal; sin segunda promesa; cierre de UP por cancelación; trabajo en prueba; confirmar con motivo al terminar o entregar con una prueba abierta; aplicar un cambio a un trabajo en producción desde el siguiente paso no iniciado, con la revisión del laboratorio y aviso a la estación (ORD-02, decidida por David el 2026-10-05) | R-128, R-142, R-143, R-172, R-175, R-177, R-195 y R-234 |
 | Destajo | Urgencia por trabajo; otro nombre para la visita repetida | R-131 |
@@ -11426,7 +11438,7 @@ requisito, no como pregunta»). No llevan ficha propia: las fichas aprobadas las
 |---|---|---|---|
 | C1 | Un solo modelo de precio, explicado en pantalla, con unidad de cobro por concepto | DEC-CAP-04, 05, 07, 11, 15, 24 | R-45, R-75, R-76, R-80, R-86, R-90 a R-93 y R-110 |
 | C2 | Nada sin precio suma $0; desactivar, nunca borrar; la orden congela nombre y precio | DEC-CAP-23 | R-59, R-102, R-103, R-114 y R-117 |
-| C3 | Origen de cada precio; segmento como regla con excepciones | DEC-CAP-06, 09 | R-96 a R-99, R-101 y R-104 a R-107 |
+| C3 | Origen de cada precio; segmento como regla con excepciones (segmento retirado por C1, David 2026-11-09) | DEC-CAP-06, 09 | R-96 a R-99, R-101 y R-104 a R-107 |
 | C4 | Elementos enviados en lista cerrada, aparte de lo cobrable | DEC-CAP-27 | R-132 a R-135 |
 | C5 | Removible: arcada, extensión y piezas deducidas de dientes y ganchos | DEC-CAP-11, 12 | R-71 a R-79 |
 | C6 | Arcada coherente con los dientes también en guardas | DEC-CAP-15 | R-80 a R-85 |
@@ -11522,6 +11534,7 @@ requisito, no como pregunta»). No llevan ficha propia: las fichas aprobadas las
 **DEC-CAP-06 [M] · Segmentos y descuento del dentista**
 - **Decisión: aprobada por David (2026-10-04).** Dentistas y clínicas pertenecen a segmentos, como en LABDEN. El descuento del
   dentista se suma solo si el laboratorio lo activa.
+- **Sustituida por C1 (David, 2026-11-09):** los segmentos ya no existen; el descuento del dentista no se acumula con nada (10 % único).
 - **Pregunta:** DP3: si el descuento del dentista y el segmento se acumulan o uno reemplaza al otro.
 - **Fuente:** radiografía §9.3 DP3; `ERP-DECISIONES-PENDIENTES.md` §0.1 punto 7.
 - **Hoy:** el segmento está en el perfil del cliente (`migrations/021_clientes.sql:63`); no hay descuento del dentista.
@@ -12209,6 +12222,7 @@ aprobar».
 - **Relación:** DEC-CAP-05; §5.8 y §5.9; H-8, H-11, H-160, H-163.
 
 **DEC-CAP-51 [M] · Segmentos: qué segmento manda y cómo se combina con el precio especial; FIN-16**
+- **Sustituida por C1 (David, 2026-11-09):** sin segmentos; precio conservado > lista propia del cliente > lista predeterminada.
 - **Estado (2026-10-04):** **aprobada por David**: se acepta la recomendación.
 - **Preguntas:** (a) en un pedido de un dentista de clínica, si la clínica y el dentista tienen segmentos distintos, ¿cuál
   manda? ¿Un dentista de clínica puede tener un segmento propio que prevalezca sobre el de la clínica?; (b) ¿el precio
@@ -12664,7 +12678,7 @@ Nada de esto se edita hoy. Es lo que se anota, al insertar las fichas (§15.5), 
 | E-04 y DEN-01 (aprobación por la clínica) | Quedan resueltas para la captura por la Decisión de David (2026-10-05, DEC-CAP-40): las casillas tienen efecto solo en clínicas (R-229); la aprobación de pedidos por la clínica (R-230) se retiró después (decisión de David, 2026-11-09, CAP-12). Los cargos los aprueba solo el laboratorio: «Quién aprueba cargos» quedó fija en el laboratorio y la clínica no aprueba importes (Decisión de David, 2026-10-05, segunda ronda). Se pide al registro anotarlo; aquí no se editan sus fichas | DEC-CAP-40 |
 | DEN-02 (cuenta independiente con un solo dentista) | Resuelta para la captura por DEC-CAP-68 (aprobada, 2026-10-05): el dentista independiente no tiene personal; si trabaja con personal, se da de alta como clínica | DEC-CAP-68 |
 | E-01 (chat con el dentista) | Resuelta para la captura por decisión de David (2026-10-05, DEC-CAP-44): entra el chat de la orden (R-238 a R-240). Se pide al registro del ERP anotarla así; esta SPEC no lo edita | DEC-CAP-44 |
-| FIN-16 (aplicación del cargo) | (a) queda sustituida por la regla del segmento con excepciones (C3) y (b) por DP1: no se redondea el total (DEC-CAP-51, aprobada); (c), anticipos, sin cambio; (d) lo resuelve DEC-CAP-86 (aprobada): no hay precio manual, ni de toda la orden (R-106) ni por línea; el cargo nace al pasar a producción (DEC-CAP-36, aprobada) | DEC-CAP-36, DEC-CAP-51, DEC-CAP-86 |
+| FIN-16 (aplicación del cargo) | (a) queda sustituida por la regla del segmento con excepciones (C3; **sustituida por C1, David 2026-11-09:** sin segmentos) y (b) por DP1: no se redondea el total (DEC-CAP-51, aprobada); (c), anticipos, sin cambio; (d) lo resuelve DEC-CAP-86 (aprobada): no hay precio manual, ni de toda la orden (R-106) ni por línea; el cargo nace al pasar a producción (DEC-CAP-36, aprobada) | DEC-CAP-36, DEC-CAP-51, DEC-CAP-86 |
 | FIN-04 (reembolsos) | La necesitan las canceladas con pagos | DEC-CAP-10 |
 | PRO-01 (`produccion.plazos`) | Deja de proponer la fecha compromiso de las órdenes de la SPEC; `factor_prioridad` tampoco la propone: la urgencia no cambia sola la propuesta; el laboratorio puede adelantar el compromiso de un trabajo urgente con motivo, y ese trabajo pasa antes que cualquier trabajo normal en producción (DEC-CAP-84, R-234) | DEC-CAP-08, DEC-CAP-14, DEC-CAP-84 |
 | ORD-01 (mínimos por variante) | Cubierta en parte: cada concepto declara los datos clínicos que pide y si los del implante son obligatorios; V-253 aplica lo que el concepto declare y, sin declaración, nada bloquea. Que un mínimo bloquee requiere criterios clínicos del laboratorio | DEC-CAP-15, DEC-CAP-24 |
@@ -12802,7 +12816,7 @@ estados), P-DAT (modelo), DEC-CAP-PRE (precio), PEND-CLI (captura clínica), P-V
 ### Respuestas 26, 33 y 9 del cuestionario (S2-B, David 2026-10-22)
 
 - **R26 · Sucursal.** Obligatoria cuando la clínica tiene sucursales activas; `branch_required` se deriva, ya no se elige (respuesta 26 del cuestionario, David 2026-10-22). Sustituye a DEC-CAP-80 en lo que decía «cada clínica decide».
-- **R33 · Urgencia solo Premium.** El cliente puede pedir urgencia si su segmento está en el ajuste `captura.urgencia` (`segmentos_permiten`, lista vacía de fábrica) o si tiene activa la versión por cliente (migración 190); si no, solo el laboratorio la marca al aceptar (respuesta 33 del cuestionario, David 2026-10-22). Qué segmentos van en la lista lo decide el laboratorio.
+- **R33 · Urgencia solo Premium. Sustituida por N1 (David, 2026-11-09, «Solo casilla por cliente»):** la urgencia se habilita solo con la casilla por cliente (`urgent_allowed`); `captura.urgencia` (`segmentos_permiten`) se retiró y Premium no hereda urgencia. Texto del 2026-10-22: El cliente puede pedir urgencia si su segmento está en el ajuste `captura.urgencia` (`segmentos_permiten`, lista vacía de fábrica) o si tiene activa la versión por cliente (migración 190); si no, solo el laboratorio la marca al aceptar (respuesta 33 del cuestionario, David 2026-10-22). Qué segmentos van en la lista lo decide el laboratorio.
 - **R9 · Lista que crece.** Quien captura (`ordenes.crear`) agrega un sistema o una conexión de implante desde la captura («Agregar…»), con la validación de atributos de `captura-catalogos-config.js` y auditoría `catalogo_alta_en_captura`; sin editar ni desactivar; la clínica del portal no puede (403) (respuesta 9 del cuestionario, David 2026-10-22). Migración 204.
 
 ### Formato de prótesis sobre implante (respuesta 4 del cuestionario, David 2026-10-22)

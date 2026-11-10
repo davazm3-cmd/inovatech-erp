@@ -166,7 +166,7 @@ test('P7/P8 navegador: archivo cerrado tras aceptar y solo dentistas ven accione
  {skip:process.env.ERP_WEB_PORT!=='3029',timeout:180000},async()=>{
  const operation=randomUUID();
  await owner.query("INSERT INTO operations(laboratory_id,actor_id,operation_id,command,request_hash,status,http_status,result) VALUES($1,$2,$3,'guardarConfiguracion','P8-UI-SINTETICO','confirmed',200,'{}')",[lab,USERS.admin,operation]);
- for(const [scope,payload] of [['comercial.precios',{precio_por_segmento:false}],['comercial.descuento_dentista',{activo:false,aplica_sobre_precio_especial:false,tope_pct:'100'}],['ordenes.duplicados',{valor:24,unidad:'horas'}]]){
+ for(const [scope,payload] of [['comercial.precios',{redondeo:'ninguno',mostrar_iva_incluido:false}],['comercial.descuento_dentista',{activo:false,aplica_sobre_precio_especial:false,tope_pct:'100'}],['ordenes.duplicados',{valor:24,unidad:'horas'}]]){
   const revision=(await owner.query('SELECT (coalesce(max(revision),0)+1)::text revision FROM settings_versions WHERE laboratory_id=$1 AND scope=$2',[lab,scope])).rows[0].revision;
   await owner.query('INSERT INTO settings_versions(laboratory_id,scope,revision,payload,actor_id,operation_id,reason) VALUES($1,$2,$3,$4,$5,$6,$7)',[lab,scope,revision,payload,USERS.admin,operation,'P8 UI SINTÉTICO']);
   await owner.query('INSERT INTO settings_current(laboratory_id,scope,revision) VALUES($1,$2,$3) ON CONFLICT(laboratory_id,scope) DO UPDATE SET revision=excluded.revision',[lab,scope,revision]);

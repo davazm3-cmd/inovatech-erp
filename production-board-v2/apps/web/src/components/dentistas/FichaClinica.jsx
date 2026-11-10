@@ -84,7 +84,6 @@ const FichaClinica = ({ clienteId, onClose, perms, opciones, onOpenPortal, onOpe
                       <Field label="Órdenes (90 días)" value={`${c.ordenes.ultimos_90_dias}`} />
                       <Field label="Órdenes totales" value={`${c.ordenes.total}`} />
                       <Field label="Sede" value={c.site_name} />
-                      <Field label="Segmento comercial" value={c.segmento?.name} />
                     </dl>
                   </section>
 

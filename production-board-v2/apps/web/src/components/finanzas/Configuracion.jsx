@@ -22,7 +22,7 @@ const EDITABLES_AQUI = new Set(['finanzas.credito', 'finanzas.aging', 'finanzas.
 const METODOS_DEPRECIACION = { linea_recta: 'Línea recta', saldos_decrecientes: 'Saldos decrecientes' };
 const ETIQUETAS = {
   dias_credito_default: 'Días de crédito por defecto (si el cliente no tiene los suyos)', avisar_tope_credito: 'Avisar cuando el saldo excede el límite de crédito del cliente',
-  bloquear_con_vencido: 'Bloquear la aprobación de órdenes de clientes con cargos vencidos', precio_por_segmento: 'Precio por segmento', redondeo: 'Redondeo de precios',
+  bloquear_con_vencido: 'Bloquear la aprobación de órdenes de clientes con cargos vencidos', redondeo: 'Redondeo de precios',
   mostrar_iva_incluido: 'Mostrar IVA incluido (solo preferencia; sin cálculo fiscal)', costo_demora_up_dia: 'Costo de demora por UP y día', costo_hora_espera_wip: 'Costo por hora de espera en proceso',
   margen_promedio_up: 'Margen promedio por UP', costo_retrabajo_up: 'Costo de un retrabajo', costo_hora_restriccion: 'Costo de una hora de la restricción',
   'finanzas.cxp.dias_credito_default': 'Días de crédito de proveedores por defecto', dias_por_proveedor: 'Días de crédito por proveedor (código)',
@@ -236,7 +236,7 @@ function AmbitoCard({ item }) {
 }
 
 const FUERA = [
-  { icon: Tags, titulo: 'Listas de precios', texto: 'Las listas por cliente y segmento viven en Configuración y Dentistas; Finanzas usa el importe congelado al aprobar la orden.' },
+  { icon: Tags, titulo: 'Listas de precios', texto: 'La lista de precios y las listas propias de cada cliente viven en Configuración y Dentistas; Finanzas usa el importe congelado al aprobar la orden.' },
   { icon: CreditCard, titulo: 'Métodos de pago', texto: 'Fijados por la política ACC-04: solo efectivo y transferencia, por usuarios internos con la concesión de pago manual (se concede en Configuración). Sin cuentas bancarias ni pasarela.' },
   { icon: Percent, titulo: 'Anticipos y parcialidades', texto: 'Regla confirmada: un pago sin aplicar es anticipo y se aplica (FIFO por fecha) al nacer el cargo de la orden. No hay porcentajes de anticipo configurables.' },
   { icon: FileText, titulo: 'Comprobantes', texto: 'El estado de cuenta se imprime desde su pestaña. No hay plantillas ni envío por correo en este entorno.' },

@@ -46,7 +46,7 @@ async function prepararApi(precio,urgente=false){
   for(const permission of['orders.read','orders.economy.read'])await c.query('INSERT INTO order_context_grants(laboratory_id,context_id,permission) VALUES($1,$2,$3)',[f.lab,f.context,permission]);
   const list=(await c.query('SELECT id FROM price_lists WHERE laboratory_id=$1 AND active AND is_default',[f.lab])).rows[0].id;
   await c.query("INSERT INTO price_list_items(laboratory_id,price_list_id,catalog_item_id,price_key,price) VALUES($1,$2,$3,'unico',$4)",[f.lab,list,f.item,precio]);
-  for(const [scope,payload]of[['comercial.precios',{precio_por_segmento:false}],['comercial.descuento_dentista',{activo:false,aplica_sobre_precio_especial:false,tope_pct:'100'}]]){
+  for(const [scope,payload]of[['comercial.precios',{redondeo:'ninguno',mostrar_iva_incluido:false}],['comercial.descuento_dentista',{activo:false,aplica_sobre_precio_especial:false,tope_pct:'100'}]]){
    const rev=(await c.query('SELECT(coalesce(max(revision),0)+1)::text AS revision FROM settings_versions WHERE laboratory_id=$1 AND scope=$2',[f.lab,scope])).rows[0].revision;
    await c.query('INSERT INTO settings_versions(laboratory_id,scope,revision,payload,actor_id,operation_id,reason) VALUES($1,$2,$3,$4,$5,$6,$7)',[f.lab,scope,rev,JSON.stringify(payload),USERS.admin,f.operation,'Ensayo S29 SINTÉTICO']);
    await c.query('INSERT INTO settings_current(laboratory_id,scope,revision) VALUES($1,$2,$3) ON CONFLICT(laboratory_id,scope) DO UPDATE SET revision=excluded.revision',[f.lab,scope,rev]);
@@ -69,13 +69,13 @@ async function ajustar(scope,payload){
   await c.query('COMMIT');
  }catch(e){await c.query('ROLLBACK');throw e;}finally{c.release();}
 }
-test('CA-111: sin precio_por_segmento la cotización da 409 CONFIGURACION_PENDIENTE y no se supone un valor',async()=>{
+test('CA-111: con comercial.precios vacío la cotización da 409 CONFIGURACION_PENDIENTE y no se supone un valor',async()=>{
  const f=await prepararApi(900);
  await ajustar('comercial.precios',{});
  const url=`/api/v1/captura/ordenes/${f.order}/cotizacion/preview`;
  const vista=await http.raw(admin,{method:'GET',url,headers:{'x-order-context':f.context}});
  assert.equal(vista.status,409,JSON.stringify(vista.body));assert.equal(vista.body.code,'CONFIGURACION_PENDIENTE');
- await ajustar('comercial.precios',{precio_por_segmento:false});
+ await ajustar('comercial.precios',{redondeo:'ninguno',mostrar_iva_incluido:false});
  const ok=await http.raw(admin,{method:'GET',url,headers:{'x-order-context':f.context}});
  assert.equal(ok.status,200,JSON.stringify(ok.body));
 });

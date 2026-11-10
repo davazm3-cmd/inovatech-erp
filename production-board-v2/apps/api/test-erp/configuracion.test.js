@@ -395,20 +395,12 @@ test('Segmentos, listas y precios: predeterminada única, uso, economía, atomic
   assert.equal(r.status, 200, 'la lista general vuelve a ser la predeterminada');
   assert.deepEqual((await owner.query('SELECT code FROM price_lists WHERE laboratory_id=$1 AND is_default', [lab])).rows.map(x => x.code), ['GENERAL']);
 
-  // Segmento ligado a la lista: la lista no se da de baja mientras la use.
-  const seg = `seg-${sufijo()}`;
-  assert.equal((await http.post(S.admin, '/api/v1/configuracion/segmentos', {code: seg, name: 'Segmento de prueba', discount_pct: '120', price_list_id: listId})).status, 400);
-  r = await http.post(S.admin, '/api/v1/configuracion/segmentos', {code: seg, name: 'Segmento de prueba · SINTÉTICO', description: 'Ensayo', discount_pct: '12.5', price_list_id: listId});
-  assert.equal(r.status, 201, JSON.stringify(r.body));
-  const segId = r.body.segment_id;
-  assert.equal((await one('SELECT discount_pct::text AS d FROM customer_segments WHERE laboratory_id=$1 AND id=$2', [lab, segId])).d, '12.5000');
+  // Cliente con la lista propia: la lista no se da de baja mientras la use (C1: ya no hay segmentos).
+  const cli = await one('SELECT customer_id,price_list_id FROM customer_profiles WHERE laboratory_id=$1 ORDER BY code LIMIT 1', [lab]);
+  await owner.query('UPDATE customer_profiles SET price_list_id=$3,revision=revision+1 WHERE laboratory_id=$1 AND customer_id=$2', [lab, cli.customer_id, listId]);
   const lr = await one('SELECT revision::text AS revision FROM price_lists WHERE laboratory_id=$1 AND id=$2', [lab, listId]);
   assert.equal((await http.post(S.admin, `/api/v1/configuracion/listas-precios/${listId}`, {expected_revision: lr.revision, name: 'X', is_default: false, active: false})).body.code, 'LISTA_EN_USO');
-  r = await http.post(S.admin, `/api/v1/configuracion/segmentos/${segId}`, {expected_revision: '1', name: 'Segmento de prueba · SINTÉTICO', description: null, discount_pct: '12.50', price_list_id: listId, active: true});
-  assert.deepEqual([r.status, r.body.revision], [200, '2'], 'cambia la descripción; el descuento numéricamente igual no cuenta');
-  assert.equal((await http.post(S.admin, `/api/v1/configuracion/segmentos/${segId}`, {expected_revision: '1', name: 'X', description: null, discount_pct: '0', price_list_id: null, active: true})).body.code, 'REVISION_CAMBIO');
-  const segs = (await http.get(S.lectura, '/api/v1/configuracion/segmentos')).body;
-  assert.ok(segs.items.some(x => x.id === segId && x.price_list_name === 'Lista de prueba · SINTÉTICA'));
+  assert.equal((await http.get(S.lectura, '/api/v1/configuracion/segmentos')).status, 404, 'los segmentos ya no tienen pantalla ni API');
 
   // Precios: solo con economía; lote atómico con revisión por renglón.
   const sinEconomia = await sesion(await usuario('Gestión sin economía', {grants: ['configuracion.leer', 'configuracion.gestionar']}));
@@ -437,8 +429,8 @@ test('Segmentos, listas y precios: predeterminada única, uso, economía, atomic
   assert.deepEqual([r.status, r.body.aplicados], [200, '0'], 'mismo importe: no avanza la revisión');
   const aud = (await owner.query("SELECT data FROM audit_entries WHERE laboratory_id=$1 AND entity='lista_precios' AND entity_id=$2 AND action='precio_actualizado'", [lab, listId])).rows;
   assert.deepEqual([aud[0].data.antes, aud[0].data.despues, aud[0].data.motivo], ['123.45', '130', 'Actualización de prueba']);
-  // Lista inactiva: no admite precios (se libera el segmento primero).
-  await http.post(S.admin, `/api/v1/configuracion/segmentos/${segId}`, {expected_revision: '2', name: 'Segmento de prueba · SINTÉTICO', description: null, discount_pct: '12.5', price_list_id: null, active: false});
+  // Lista inactiva: no admite precios (se libera el cliente primero).
+  await owner.query('UPDATE customer_profiles SET price_list_id=$3,revision=revision+1 WHERE laboratory_id=$1 AND customer_id=$2', [lab, cli.customer_id, cli.price_list_id]);
   const lr2 = await one('SELECT revision::text AS revision FROM price_lists WHERE laboratory_id=$1 AND id=$2', [lab, listId]);
   r = await http.post(S.admin, `/api/v1/configuracion/listas-precios/${listId}`, {expected_revision: lr2.revision, name: 'Lista de prueba · SINTÉTICA', is_default: false, active: false});
   assert.equal(r.status, 200, JSON.stringify(r.body));

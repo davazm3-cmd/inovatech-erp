@@ -51,7 +51,7 @@ const HOJAS = {
       { id: 'ordenes_total', etiqueta: 'Órdenes (total)', num: true, render: (r) => r.ordenes_total },
       // Histórico = cargos del cliente menos sus notas de crédito, sin órdenes canceladas antes de producción (cálculo único de ingreso, AUD-25, AUD-37).
       { id: 'historico', etiqueta: 'Histórico (neto)', num: true, render: (r) => (r.historico == null ? '—' : money(r.historico)) },
-      { id: 'segmento', etiqueta: 'Segmento · estado', render: (r) => `${r.segmento || 'Sin segmento'} · ${ESTADO_CLIENTE[r.estado] || '—'}` },
+      { id: 'estado', etiqueta: 'Estado', render: (r) => ESTADO_CLIENTE[r.estado] || '—' },
     ],
   },
   clientes_nuevos: {
