@@ -24,7 +24,6 @@ export const REGLAS_POR_GUIA_CAPTURA=Object.freeze({
  "captura.historia":Object.freeze(["R-215"]),
  "captura.cotizacion":Object.freeze(["R-90","R-231"]),
  "captura.presupuesto":Object.freeze(["R-165","R-166"]),
- "captura.aprobacion-clinica":Object.freeze(["R-230"]),
  "captura.revision":Object.freeze(["R-170","R-171"]),
  "captura.ajustes-administrativos":Object.freeze(["R-127","R-236"]),
  "captura.estado":Object.freeze(["R-192","R-197","R-198"]),

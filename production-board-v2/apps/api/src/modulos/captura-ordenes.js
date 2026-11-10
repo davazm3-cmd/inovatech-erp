@@ -17,7 +17,7 @@ import {leerOrdenCaptura,guardarOrdenCaptura} from '../dominio/captura-ordenes.j
 import {agregarImplanteCaptura,CATALOGOS_ALTA_CAPTURA} from '../dominio/captura-catalogos-config.js';
 import {aplicarAccionCiclo,ERRORES_CICLO_CAPTURA} from '../dominio/captura-ciclo.js';
 const idParams=z.strictObject({id:uuid});
-const receipt=receiptFrom({...reporteClinicoReceiptShape,operation_id:z.string(),order_id:z.string(),revision:z.string(),awaiting_clinic_approval:z.boolean().optional(),request_id:z.string().optional(),header_revision:z.string(),works:z.array(z.object({client_work_key:z.string(),work_id:z.string(),work_revision:z.string()})),review_status:z.string(),folio:z.string().nullable(),published_at:z.unknown(),quote_valid_until:z.string().nullable(),discarded_at:z.unknown()});
+const receipt=receiptFrom({...reporteClinicoReceiptShape,operation_id:z.string(),order_id:z.string(),revision:z.string(),request_id:z.string().optional(),header_revision:z.string(),works:z.array(z.object({client_work_key:z.string(),work_id:z.string(),work_revision:z.string()})),review_status:z.string(),folio:z.string().nullable(),published_at:z.unknown(),quote_valid_until:z.string().nullable(),discarded_at:z.unknown()});
 const contextId=(req,body=null)=>{
  const selected=req.headers['x-order-context'];
  if(body&&selected&&selected!==body.context_id)throw new ApiError(403,'NO_AUTORIZADO');
@@ -167,11 +167,10 @@ export async function registrar({app,pool,config}){
     if(action==='enviar'){
      await exigirElementoCaptura(c,config,{orderId:params.id,auth,contextId:body.context_id});
      const authority=await autorizarActorCaptura(c,config,auth,{context_id:body.context_id,customer_id:current.customer_id,requesting_dentist_id:current.header.requesting_dentist_id},{lock:true});
-     const waiting=authority.policy?.clinic_approves_orders===true&&['clinic_staff','clinic_dentist'].includes(authority.context.kind);
      const monetary=['clinic_admin','independent_dentist'].includes(authority.context.kind)&&authority.context.permissions.includes('orders.economy.read');
      if(monetary)costo=await aceptarCostoAlEnviarNuevoPortal(c,config,{auth,key,orderId:params.id,contextId:body.context_id,reference:body.quote_reference??null});
      else if(body.quote_reference!=null)throw new ApiError(403,'NO_AUTORIZADO');
-     if(!waiting)rechazarDuplicadoCaptura(await comprobarDuplicadosCaptura(c,config,auth,{orderId:params.id,contextId:body.context_id}));
+     rechazarDuplicadoCaptura(await comprobarDuplicadosCaptura(c,config,auth,{orderId:params.id,contextId:body.context_id}));
     }
     const context=(await customerContext(c,auth,body.context_id)).context;
     const result=await guarded(ERRORES_CICLO_CAPTURA,()=>aplicarAccionCiclo(c,config,{auth,key,orderId:params.id,expected_revision:body.expected_revision,action,context_id:body.context_id,attachment_ids:body.attachment_ids,scan_link_ids:body.scan_link_ids}));

@@ -27,7 +27,7 @@ before(async()=>{await habilitarUrgenciaClientesSintetica(owner,config.labId,USE
  const sameClinic=clinicRows.filter(row=>row.customer_id===clinic.customer_id);assert.ok(sameClinic.length>=3);
  accepted={clinic_admin:sameClinic[0].id,clinic_staff:sameClinic[1].id,clinic_dentist:sameClinic[2].id,independent_dentist:independent.id};
  const revision=(await owner.query('SELECT revision::text FROM customer_portal_settings WHERE laboratory_id=$1 AND customer_id=$2',[lab,clinic.customer_id])).rows[0]?.revision??'0';
- const policy=await http.post(session,`/api/v1/captura/clientes/${clinic.customer_id}/politicas`,{who_creates_orders:'ambos',clinic_approves_orders:false,visibility:['ordenes'],budget_visibility:'todos',budget_user_id:null,branch_required:false,expected_revision:revision,reason:'P1–P5 SINTÉTICO'});assert.equal(policy.status,200,JSON.stringify(policy.body));
+ const policy=await http.post(session,`/api/v1/captura/clientes/${clinic.customer_id}/politicas`,{who_creates_orders:'ambos',visibility:['ordenes'],branch_required:false,expected_revision:revision,reason:'P1–P5 SINTÉTICO'});assert.equal(policy.status,200,JSON.stringify(policy.body));
  const c=await owner.connect();try{await c.query('BEGIN');item=randomUUID();
  await c.query("INSERT INTO catalog_items(laboratory_id,id,category)VALUES($1,$2,'fija')",[lab,item]);
  await c.query(`INSERT INTO catalog_item_versions(laboratory_id,item_id,version,display_name,unit,details_schema_version,synthetic,enabled,concept_class,search_key,charge_unit,material_mode,restoration_kind,business_days)

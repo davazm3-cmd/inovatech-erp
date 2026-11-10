@@ -37,7 +37,7 @@ after(async()=>{await app?.close();await owner.end();});
 async function policy(visibility){
  const current=(await owner.query('SELECT revision::text FROM customer_portal_settings WHERE laboratory_id=$1 AND customer_id=$2',[config.labId,clinic])).rows[0];
  const result=await http.post(internal,`/api/v1/captura/clientes/${clinic}/politicas`,{
-  who_creates_orders:'ambos',clinic_approves_orders:false,visibility,budget_visibility:'todos',budget_user_id:null,branch_required:false,
+  who_creates_orders:'ambos',visibility,branch_required:false,
   expected_revision:current?.revision??'0',reason:'Prueba de cuenta SINTÉTICA'});
  assert.equal(result.status,200,JSON.stringify(result.body));
 }
@@ -106,8 +106,7 @@ test('VP07/P11: una cancelada con saldo se muestra en revisión, sale de vencido
  const current=(await owner.query('SELECT revision::text FROM customer_portal_settings WHERE laboratory_id=$1 AND customer_id=$2',
   [config.labId,customer.id])).rows[0];
  const policyResult=await http.post(internal,`/api/v1/captura/clientes/${customer.id}/politicas`,{
-  who_creates_orders:'ambos',clinic_approves_orders:false,visibility:['ordenes','estado_cuenta'],budget_visibility:'todos',
-  budget_user_id:null,branch_required:false,expected_revision:current?.revision??'0',reason:'Cuenta en revisión SINTÉTICA'});
+  who_creates_orders:'ambos',visibility:['ordenes','estado_cuenta'],branch_required:false,expected_revision:current?.revision??'0',reason:'Cuenta en revisión SINTÉTICA'});
  assert.equal(policyResult.status,200,JSON.stringify(policyResult.body));
  const portal={session:await sesion(user),context};
  const order=await capturarOrden(http,reception,{customerCode:customer.code,patient:'Cuenta por decidir SINTÉTICA'});

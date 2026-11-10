@@ -29,7 +29,7 @@ export const AMBITOS = {
     esquema: z.strictObject({invitar_usuarios: z.boolean(), verificacion_automatica: z.boolean()})},
   'clientes.matriz': {modulo: 'dentistas', titulo: 'Cuentas matriz', leer: [...LEER, 'dentistas.leer'], escribir: GESTIONAR,
     // «Dentistas ven precios» y «ven órdenes de otros» no existen: contradicen ACC-03 (SPEC-02 §9.1.1).
-    esquema: z.strictObject({activar_matriz: z.boolean(), matriz_aprueba_ordenes: z.boolean()})},
+    esquema: z.strictObject({activar_matriz: z.boolean()})},
   'clientes.independientes': {modulo: 'dentistas', titulo: 'Doctores independientes', leer: [...LEER, 'dentistas.leer'], escribir: GESTIONAR,
     esquema: z.strictObject({permitir_independientes: z.boolean(), portal_independientes: z.boolean()})},
   'clientes.estados': {modulo: 'dentistas', titulo: 'Estados de clínica', leer: [...LEER, 'dentistas.leer', 'ordenes.revisar'], escribir: GESTIONAR,

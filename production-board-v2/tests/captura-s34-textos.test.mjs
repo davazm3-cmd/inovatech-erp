@@ -4,12 +4,12 @@ import {readFileSync} from 'node:fs';
 import {politicasPortalPendientes,textoPoliticasPortalPendientes,TEXTO_CONFIGURACION_PENDIENTE_C} from '../shared/captura-textos-configuracion.mjs';
 import {validarPoliticaActor} from '../apps/api/src/dominio/captura-actores.js';
 import {mensajeVisible} from '../apps/web/src/lib/mensajesError.js';
-const completa={capture_confirmed_at:'2026-10-11',clinic_approves_orders:false,who_creates_orders:'ambos',budget_visibility:'todos'};
+const completa={capture_confirmed_at:'2026-10-11',who_creates_orders:'ambos'};
 test('V-304 [L]: nombra la clínica y las políticas faltantes',()=>{
  assert.equal(textoPoliticasPortalPendientes({clinica:'Clínica Sol',politicas:politicasPortalPendientes({...completa,capture_confirmed_at:null,who_creates_orders:null}),laboratorio:true}),
-  'Falta elegir en el portal de Clínica Sol: Quién pide, La clínica aprueba sus pedidos, Quién ve los presupuestos.');
+  'Falta elegir en el portal de Clínica Sol: Quién pide.');
  assert.deepEqual(politicasPortalPendientes(completa),[]);
- assert.deepEqual(politicasPortalPendientes({...completa,budget_visibility:null}),['Quién ve los presupuestos']);
+ assert.deepEqual(politicasPortalPendientes({...completa,who_creates_orders:null}),['Quién pide']);
 });
 test('V-304 [C]: es el texto de V-007 y la validación lo usa',()=>{
  assert.equal(textoPoliticasPortalPendientes({clinica:'X',politicas:['a']}),TEXTO_CONFIGURACION_PENDIENTE_C);

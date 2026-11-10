@@ -100,7 +100,7 @@ const portalOrden=async({kind,user,extra={}})=>{
  return{s,ctx,body,h,prev,crear:b=>e.http.post(s,'/api/v1/captura/ordenes',{...b,...(prev.status===200&&prev.body?.quote_reference?{quote_reference:prev.body.quote_reference}:{})},{...h,key:randomUUID()})};
 };
 const politicaAmbos=async()=>{const rev=(await e.owner.query('SELECT revision::text FROM customer_portal_settings WHERE laboratory_id=$1 AND customer_id=$2',[e.config.labId,e.customer])).rows[0]?.revision??'0';
- OK(await e.http.post(e.admin,`/api/v1/captura/clientes/${e.customer}/politicas`,{who_creates_orders:'ambos',clinic_approves_orders:false,visibility:['ordenes'],budget_visibility:'todos',budget_user_id:null,branch_required:false,expected_revision:rev,reason:'Política SINTÉTICA S30'}));};
+ OK(await e.http.post(e.admin,`/api/v1/captura/clientes/${e.customer}/politicas`,{who_creates_orders:'ambos',visibility:['ordenes'],branch_required:false,expected_revision:rev,reason:'Política SINTÉTICA S30'}));};
 const autores=async work=>(await e.owner.query('SELECT v.urgent_marked_by,wa.urgency_set_by,wa.urgency_pct::text pct FROM works w JOIN work_versions v ON(v.laboratory_id,v.work_id,v.work_revision)=(w.laboratory_id,w.id,w.work_revision)LEFT JOIN work_admin wa ON(wa.laboratory_id,wa.work_id)=(w.laboratory_id,w.id)WHERE w.laboratory_id=$1 AND w.id=$2',[e.config.labId,work])).rows[0];
 for(const [titulo,kind,user] of [['dentista (clinic_dentist)','clinic_dentist','finanzas'],['personal de la clínica (clinic_staff)','clinic_staff','logistica'],['recepción telefónica del laboratorio (lab_staff)','lab_staff','recepcion']]){
  test(`CA-129 urgente marcada por ${titulo}: urgent_marked_by es el usuario real y no se fija ningún porcentaje`,async()=>{

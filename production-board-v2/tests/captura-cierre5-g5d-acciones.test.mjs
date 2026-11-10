@@ -53,10 +53,8 @@ test('sin permiso de captura ni de laboratorio: solo lectura, no solicita ni can
  const a=calc('aceptada',ctxSolo,sinPermiso);assert.deepEqual(a.filter(x=>!['leer','imprimir','ver_historia','escribir_chat','archivar_en_mi_vista'].includes(x)),[]);
  const lab0=calc('enviada',ctxLab,sinPermiso);for(const x of['aceptar','devolver','cancelar','subir_archivo','agrupar_en_caso'])assert.ok(!lab0.includes(x),x);
 });
-test('pedido que espera aprobación de la clínica: solo el administrador de clínica aprueba',()=>{
- const order={...base,clinic_approval_pending:true};
- assert.ok(accionesPermitidasCaptura({order,context:ctxAdminClinica,auth:sinPermiso,estado:'borrador'}).includes('aprobar_pedido_clinica'));
- assert.ok(!accionesPermitidasCaptura({order,context:ctxDentista,auth:sinPermiso,estado:'borrador'}).includes('aprobar_pedido_clinica'));
+test('CAP-12: ninguna acción permite aprobar pedidos de la clínica (R-230 retirada)',()=>{
+ for(const context of[ctxAdminClinica,ctxDentista])assert.ok(!accionesPermitidasCaptura({order:base,context,auth:sinPermiso,estado:'borrador'}).includes('aprobar_pedido_clinica'));
 });
 test('la pantalla muestra solo las acciones de la lista y el encabezado de repetición',async()=>{
  const {accionPermitidaCaptura,referenciaRepeticionEncabezadoCaptura}=await import('../apps/web/src/components/captura/cotizacion-ui.mjs');

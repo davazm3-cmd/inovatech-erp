@@ -48,7 +48,7 @@ before(async()=>{
  await owner.query("INSERT INTO order_contexts(laboratory_id,id,user_id,kind,customer_id)VALUES($1,$2,$3,'clinic_admin',$4)",[config.labId,portalContext,USERS.logistica,customer]);
  for(const p of['orders.read','orders.create','orders.economy.read'])await owner.query('INSERT INTO order_context_grants(laboratory_id,context_id,permission)VALUES($1,$2,$3)',[config.labId,portalContext,p]);
  const revision=(await owner.query('SELECT revision::text FROM customer_portal_settings WHERE laboratory_id=$1 AND customer_id=$2',[config.labId,customer])).rows[0]?.revision??'0';
- const policy=await http.post(admin,`/api/v1/captura/clientes/${customer}/politicas`,{who_creates_orders:'ambos',clinic_approves_orders:false,visibility:['ordenes'],budget_visibility:'todos',budget_user_id:null,branch_required:false,expected_revision:revision,reason:'Política SINTÉTICA S31'});assert.equal(policy.status,200,JSON.stringify(policy.body));
+ const policy=await http.post(admin,`/api/v1/captura/clientes/${customer}/politicas`,{who_creates_orders:'ambos',visibility:['ordenes'],branch_required:false,expected_revision:revision,reason:'Política SINTÉTICA S31'});assert.equal(policy.status,200,JSON.stringify(policy.body));
 });
 after(async()=>{await restaurarConfiguracion(owner,config.labId,USERS.admin,previa??[]);await app?.close();await owner.end();});
 

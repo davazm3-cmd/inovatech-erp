@@ -4,7 +4,7 @@ let app,http,lab,portal,order,ctx,user,dentist,code,channel;
 before(async()=>{
  app=await nuevaApp({dispatcher:false});http=cliente(app);lab=await sesion('admin');const recep=await sesion('recepcion');order=await capturarOrden(http,recep,{patient:'Pruebas P8 SINTÉTICAS'});
  const revision=(await owner.query('SELECT revision::text FROM customer_portal_settings WHERE laboratory_id=$1 AND customer_id=$2',[config.labId,order.customerId])).rows[0].revision;
- const policy=await http.post(lab,`/api/v1/captura/clientes/${order.customerId}/politicas`,{who_creates_orders:'ambos',clinic_approves_orders:false,visibility:['ordenes'],budget_visibility:'todos',budget_user_id:null,branch_required:false,expected_revision:revision,reason:'Política P8 SINTÉTICA'});assert.equal(policy.status,200,JSON.stringify(policy.body));
+ const policy=await http.post(lab,`/api/v1/captura/clientes/${order.customerId}/politicas`,{who_creates_orders:'ambos',visibility:['ordenes'],branch_required:false,expected_revision:revision,reason:'Política P8 SINTÉTICA'});assert.equal(policy.status,200,JSON.stringify(policy.body));
  await aprobarOrden(http,lab,order.orderId);
  dentist=(await owner.query('SELECT requesting_dentist_id FROM orders o JOIN order_header_versions h ON(h.laboratory_id,h.order_id,h.header_revision)=(o.laboratory_id,o.id,o.header_revision)WHERE o.laboratory_id=$1 AND o.id=$2',[config.labId,order.orderId])).rows[0].requesting_dentist_id;
  user=randomUUID();ctx=randomUUID();await owner.query("INSERT INTO users(laboratory_id,id,display_name)VALUES($1,$2,'Dentista P8 SINTÉTICO')",[config.labId,user]);

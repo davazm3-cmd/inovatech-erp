@@ -7,7 +7,7 @@ import {errorArchivoVistaCaptura} from '../../../../shared/captura-casos.mjs';
 // Punto 37 (decisión de David, 2026-10-21): R-187 / SPEC §9.6. Lista cerrada de acciones que el servidor entrega con cada orden.
 // La lista NO autoriza nada: cada comando vuelve a autorizar por su cuenta. Aquí solo se reutilizan sus mismos predicados
 // (errorCancelacionCaptura, errorArchivoVistaCaptura, los permisos de laboratorio de cada ruta y editing_access/commercialAccess).
-export const ACCIONES_PERMITIDAS_CAPTURA=Object.freeze(['leer','imprimir','ver_historia','editar_borrador','descartar_borrador','editar_contenido','guardar_cotizacion','recotizar','devolver','aceptar','pasar_a_produccion','aprobar_pedido_clinica','solicitar_cambio','solicitar_cancelacion','responder_solicitud','cambiar_fecha_compromiso','cancelar','descancelar','reabrir','anular_devolucion','archivar_en_mi_vista','restaurar_en_mi_vista','subir_archivo','retirar_archivo','enviar_prueba','escribir_chat','exportar_exocad','crear_repeticion','agrupar_en_caso']);
+export const ACCIONES_PERMITIDAS_CAPTURA=Object.freeze(['leer','imprimir','ver_historia','editar_borrador','descartar_borrador','editar_contenido','guardar_cotizacion','recotizar','devolver','aceptar','pasar_a_produccion','solicitar_cambio','solicitar_cancelacion','responder_solicitud','cambiar_fecha_compromiso','cancelar','descancelar','reabrir','anular_devolucion','archivar_en_mi_vista','restaurar_en_mi_vista','subir_archivo','retirar_archivo','enviar_prueba','escribir_chat','exportar_exocad','crear_repeticion','agrupar_en_caso']);
 const kindLab=ctx=>['lab_staff','lab_admin','technician'].includes(ctx.kind);
 const EN_VIDA=['aceptada','en_produccion','terminada'];
 
@@ -17,8 +17,7 @@ export function accionesPermitidasCaptura({order,context,auth,estado,works=[],ed
  const scope=p=>lab&&labScope(auth,p),autor=order.captured_by===auth.user_id,out=new Set(['leer','imprimir','ver_historia']);
  const add=(name,ok)=>{if(ok)out.add(name);};
  if(order.discarded_at)return [...out];
- if(order.clinic_approval_pending){add('aprobar_pedido_clinica',context.kind==='clinic_admin');return ACCIONES_PERMITIDAS_CAPTURA.filter(a=>out.has(a));}
- const aprobada=Boolean(order.approved_at),revisor=scope('ordenes.revisar'),gestor=scope('ordenes.gestionar');
+  const aprobada=Boolean(order.approved_at),revisor=scope('ordenes.revisar'),gestor=scope('ordenes.gestionar');
  add('editar_borrador',estado==='borrador'&&autor&&create);
  add('descartar_borrador',estado==='borrador'&&autor&&create);
  add('editar_contenido',editingAccess?.can_edit===true);

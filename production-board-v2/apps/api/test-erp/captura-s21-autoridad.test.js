@@ -28,7 +28,7 @@ before(async()=>{
  await ctxRow(clinAdminCtx,USERS.logistica,'clinic_admin',custA,['orders.read','orders.create','orders.economy.read']);
  await ctxRow(adminLabCtx,USERS.admin,'lab_staff',custA,['orders.read','orders.create','orders.economy.read'],'reception');
  const rev=(await owner.query('SELECT revision::text FROM customer_portal_settings WHERE laboratory_id=$1 AND customer_id=$2',[lab,custA])).rows[0]?.revision??'0';
- const pol=await http.post(admin,`/api/v1/captura/clientes/${custA}/politicas`,{who_creates_orders:'ambos',clinic_approves_orders:false,visibility:['ordenes'],budget_visibility:'todos',budget_user_id:null,branch_required:false,expected_revision:rev,reason:'Política SINTÉTICA S21'});
+ const pol=await http.post(admin,`/api/v1/captura/clientes/${custA}/politicas`,{who_creates_orders:'ambos',visibility:['ordenes'],branch_required:false,expected_revision:rev,reason:'Política SINTÉTICA S21'});
  assert.equal(pol.status,200,JSON.stringify(pol.body));
  const r=await http.post(admin,'/api/v1/captura/catalogo',{item_id:null,expected_revision:null,reason:'Prueba SINTÉTICA',concept:{category:'removible',display_name:'Prótesis total S21 SINTÉTICA',unit:'conjunto',details_schema_version:'sin-detalles-v1',synthetic:true,enabled:true,concept_class:'principal',charge_unit:'arcada',material_mode:'incluye_material',restoration_kind:'no_aplica',business_days:1,implant_data_policy:null,retention:null,odontogram_symbol:null,odontogram_color:null,clinical_fields:[],size_axis:'sin_tamano',removable_clinical_mode:'total',cut_points:[],separates_extension:null,clasp_includable:null,suggested_proof_codes:[],roles:[],cells:[]}});
  assert.equal(r.status,201,JSON.stringify(r.body));item=r.body.item_id;

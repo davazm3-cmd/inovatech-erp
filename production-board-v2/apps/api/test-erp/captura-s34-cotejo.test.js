@@ -3,7 +3,7 @@
 //  CA-021 y CA-024 -> captura-permisos-dto-contextos.test.js ('CA-016…' y 'CA-015/016 VL01–02': mismo detalle clínico en lab_staff, clinic_admin,
 //                     clinic_staff y clinic_dentist; 404 fuera del alcance).
 //  CA-027          -> captura-ca027-recepcion.test.js, ca027-sin-crear.test.js, captura-por-rol.test.js, captura-ca026-matrix.test.js.
-//  CA-230          -> captura-aprobacion-integracion.test.js ('CA230/P14' y '117 integrado').
+//  CA-230          -> retirada por CAP-12 (R-230): la clínica ya no aprueba pedidos; ver captura-cap12-sin-aprobacion.test.js.
 //  CA-022 (1 renglón de 100.00) -> captura-ca015-p10.test.js; aquí se agrega el caso 700 + 400 = 1,100 y el catálogo sin precios.
 import {before, after, test} from 'node:test';
 import assert from 'node:assert/strict';
@@ -98,7 +98,7 @@ before(async () => {
   other = await sesion('logistica');
   const revision = (await owner.query('SELECT revision::text FROM customer_portal_settings WHERE laboratory_id=$1 AND customer_id=$2', [config.labId, clinic.customer_id])).rows[0]?.revision ?? '0';
   const policy = await http.post(lab, `/api/v1/captura/clientes/${clinic.customer_id}/politicas`, {
-    who_creates_orders: 'ambos', clinic_approves_orders: false, visibility: ['ordenes'], budget_visibility: 'todos', budget_user_id: null,
+    who_creates_orders: 'ambos',  visibility: ['ordenes'], 
     branch_required: false, expected_revision: revision, reason: 'Política S34 SINTÉTICA'});
   assert.equal(policy.status, 200, JSON.stringify(policy.body));
 });

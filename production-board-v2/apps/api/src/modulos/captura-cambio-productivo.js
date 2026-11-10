@@ -31,7 +31,6 @@ async function autoridad(c,config,auth,{orderId,contextId,lock=false}) {
  const dto=await leerOrdenCaptura(c,config,auth,orderId,contextId,{lock});
  if(dto.cycle.cancelled_at||dto.cycle.delivered_at)fail('ORDEN_CERRADA');
  if(!dto.cycle.frozen_at||dto.cycle.discarded_at)fail('TRANSICION_INVALIDA');
- if(dto.awaiting_clinic_approval)fail('APROBACION_CLINICA_PENDIENTE');
  return dto;
 }
 

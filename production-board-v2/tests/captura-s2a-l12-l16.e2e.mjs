@@ -38,7 +38,7 @@ test('S2-A L12–L16: acciones y ayuda visibles según facultad y contexto',{tim
   }catch(e){await c.query('ROLLBACK');throw e;}finally{c.release();}
   app=await nuevaApp({dispatcher:false});const http=cliente(app),adminSession=await sesion('admin');
   const policyRevision=(await db.query('SELECT revision::text FROM customer_portal_settings WHERE laboratory_id=$1 AND customer_id=$2',[LAB_ID,ref.customer_id])).rows[0]?.revision??'0';
-  const policy=await http.post(adminSession,`/api/v1/captura/clientes/${ref.customer_id}/politicas`,{who_creates_orders:'ambos',clinic_approves_orders:false,visibility:['ordenes'],budget_visibility:'todos',budget_user_id:null,branch_required:false,expected_revision:policyRevision,reason:'Política L12–L16 SINTÉTICA'});
+  const policy=await http.post(adminSession,`/api/v1/captura/clientes/${ref.customer_id}/politicas`,{who_creates_orders:'ambos',visibility:['ordenes'],branch_required:false,expected_revision:policyRevision,reason:'Política L12–L16 SINTÉTICA'});
   assert.equal(policy.status,200,JSON.stringify(policy.body));
   const made=await http.post(adminSession,`/api/v1/captura/ordenes/${order}/pruebas`,{context_id:contexts.admin,kind:'catalogo',proof_code:proofCode,work_id:work});
   assert.equal(made.status,201,JSON.stringify(made.body));

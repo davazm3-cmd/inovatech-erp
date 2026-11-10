@@ -218,7 +218,6 @@ export const CATEGORIAS = [
         description: 'Cómo una clínica administra a sus dentistas. La visibilidad de importes no es configurable: solo la tienen el administrador de la clínica y el dentista independiente.',
         fields: [
           { id: 'activar_matriz', type: 'toggle', label: 'Activar cuentas matriz', afecta: 'dentistas', microcopy: 'Permite que una clínica funcione como cuenta padre de sus dentistas.', pendiente: 'La relación clínica–dentistas ya existe en el servidor; este ajuste aún no la condiciona.' },
-          { id: 'matriz_aprueba_ordenes', type: 'toggle', label: 'Matriz aprueba órdenes de sus dentistas', afecta: 'ordenes', microcopy: 'Las órdenes de los dentistas requerirían aprobación de la clínica.', pendiente: 'El flujo de aprobación por la clínica no existe todavía.' },
         ],
       },
       {
@@ -1032,8 +1031,6 @@ export const AVISOS = {
   'captura.mensaje_clinica': 'Mensaje del laboratorio en una orden',
   'captura.cambio_clinica': 'Cambio del laboratorio en una orden',
   'captura.pedido_aceptado': 'Pedido aceptado por el laboratorio',
-  'captura.pedido_por_aprobar':'Pedido pendiente de aprobación clínica',
-  'captura.pedido_rechazado_clinica':'Pedido rechazado por la clínica',
   'captura.solicitud_cambio_abierta':'Solicitud de cambio o cancelación por revisar',
   'captura.solicitud_cambio_aplicada':'Solicitud aplicada',
   'captura.solicitud_cambio_rechazada':'Solicitud rechazada',
@@ -1115,8 +1112,6 @@ export const AVISOS_DESTINATARIO_FIJO = {
   'captura.mensaje_clinica': 'Personas de la clínica con acceso vigente a la orden (aviso dirigido)',
   'captura.cambio_clinica': 'Personas de la clínica con acceso vigente a la orden (aviso dirigido)',
   'captura.pedido_aceptado': 'Personas de la clínica con acceso vigente a la orden (aviso dirigido)',
-  'captura.pedido_por_aprobar':'Administradores clínicos con lectura vigente (aviso dirigido)',
-  'captura.pedido_rechazado_clinica':'Autor con lectura vigente en su contexto original (aviso dirigido)',
   'captura.solicitud_cambio_aplicada':'Solicitante (aviso dirigido)',
   'captura.solicitud_cambio_rechazada':'Solicitante (aviso dirigido)',
   'captura.solicitud_cambio_retirada':'Solicitante (aviso dirigido)',

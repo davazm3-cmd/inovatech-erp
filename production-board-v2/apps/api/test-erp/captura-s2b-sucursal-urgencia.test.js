@@ -27,7 +27,7 @@ after(async()=>{
 test('R26 la casilla es automática: se deriva de las sucursales activas y el valor enviado se ignora',async()=>{
   const url=`/api/v1/captura/clientes/${customer}/politicas`;
   const body=async br=>{const g=await http.get(admin,url);assert.equal(g.status,200,JSON.stringify(g.body));
-    return {who_creates_orders:'ambos',clinic_approves_orders:false,visibility:['ordenes'],budget_visibility:'todos',budget_user_id:null,branch_required:br,expected_revision:g.body.policy?.revision??'0',reason:'Política S2B SINTÉTICA'};};
+    return {who_creates_orders:'ambos',visibility:['ordenes'],branch_required:br,expected_revision:g.body.policy?.revision??'0',reason:'Política S2B SINTÉTICA'};};
   const made=await http.post(admin,`/api/v1/captura/clientes/${customer}/sucursales`,{name:'Sucursal S2B SINTÉTICA',address:null,phone:null,email:null,active:true,expected_revision:'0',reason:'Sucursal S2B SINTÉTICA'});
   assert.equal(made.status,200,JSON.stringify(made.body));branch=made.body.branch_id;
   const a=await http.post(admin,url,await body(false));assert.equal(a.status,200,JSON.stringify(a.body));

@@ -5,7 +5,7 @@ import {validarPoliticaActor,dentroAlcancePersonal} from '../apps/api/src/domini
 const lab='lab',user='user',customer={id:'clinic',kind:'clinic',active:true,laboratory_id:lab,dentist_ids:['dentist']};
 const dentist={id:'dentist',active:true,laboratory_id:lab,customer_branch_id:'branch'};
 const ctx=(kind,extra={})=>resolveOrderContext({active:true,user_id:user,laboratory_id:lab,contexts:[{id:'ctx',active:true,kind,customer_id:'clinic',dentist_id:kind==='clinic_dentist'?'dentist':null,permissions:['orders.read','orders.create','orders.economy.read'],order_ids:[],...extra}]},'ctx');
-const policy={capture_confirmed_at:'2026-10-11',clinic_approves_orders:false,who_creates_orders:'ambos',budget_visibility:'todos'};
+const policy={capture_confirmed_at:'2026-10-11',who_creates_orders:'ambos',budget_visibility:'todos'};
 test('R25: administrador y personal capturan solo por su clínica y alcance vigente',()=>{
  for(const kind of ['clinic_admin','clinic_staff'])assert.ok(authorizeCaptureReferences(ctx(kind),{customer,dentist}).allowed);
  const staff=ctx('clinic_staff',{dentist_scope_restricted:true,allowed_dentist_ids:['different']});

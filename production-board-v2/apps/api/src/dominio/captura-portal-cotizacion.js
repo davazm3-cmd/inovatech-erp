@@ -77,7 +77,7 @@ export async function previsualizarCostoEnvioPortal(c,config,{auth,key,orderId,b
  const allowed=await autoridadCostoNuevoPortal(c,config,auth,{context_id:body.context_id,customer_id:dto.customer_id,header:dto.header},{lock:true});
  if(!allowed.monetary)throw new ApiError(403,'NO_AUTORIZADO');
  if(dto.revision!==body.expected_revision)throw new ApiError(409,'REVISION_CAMBIO');
- if(dto.cycle.review_status!=='borrador'||dto.cycle.published_at||dto.cycle.discarded_at||dto.awaiting_clinic_approval)throw new ApiError(409,'TRANSICION_INVALIDA');
+ if(dto.cycle.review_status!=='borrador'||dto.cycle.published_at||dto.cycle.discarded_at)throw new ApiError(409,'TRANSICION_INVALIDA');
  const source=(await c.query(`SELECT a.body_snapshot,a.mapping,q.base_order_revision::text FROM capture_new_order_quote_acceptances a JOIN order_quotes q ON(q.laboratory_id,q.order_id,q.quote_revision)=(a.laboratory_id,a.order_id,a.quote_revision)WHERE a.laboratory_id=$1 AND a.order_id=$2 ORDER BY a.quote_revision DESC LIMIT 1`,[config.labId,orderId])).rows[0];
  if(!source||source.base_order_revision!==dto.revision)throw new ApiError(409,'COTIZACION_REQUERIDA');
  const proposal={...source.body_snapshot,context_id:body.context_id},preview=await vistaPreviaCotizacionCaptura(c,config,orderId,{portal:true}),snapshot=snapshotFinancieroCotizacion({...preview,mapping:source.mapping}),reference=secret();

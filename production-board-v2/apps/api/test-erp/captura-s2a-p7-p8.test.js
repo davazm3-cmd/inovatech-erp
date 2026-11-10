@@ -71,7 +71,7 @@ before(async()=>{
  for(const permission of ['orders.read','orders.create'])await owner.query('INSERT INTO order_context_grants(laboratory_id,context_id,permission) VALUES($1,$2,$3)',[lab,labCtx,permission]);
  const revision=(await owner.query('SELECT revision::text FROM customer_portal_settings WHERE laboratory_id=$1 AND customer_id=$2',[lab,clinic.customerId])).rows[0]?.revision??'0';
  const policy=await http.post(laboratory,`/api/v1/captura/clientes/${clinic.customerId}/politicas`,{
-  who_creates_orders:'ambos',clinic_approves_orders:false,visibility:['ordenes'],budget_visibility:'todos',budget_user_id:null,
+  who_creates_orders:'ambos',visibility:['ordenes'],
   branch_required:false,expected_revision:revision,reason:'Política P7 P8 SINTÉTICA'});
  assert.equal(policy.status,200,JSON.stringify(policy.body));
  code=`s2a-p8-${randomUUID().slice(0,8)}`;channel=`s2a-p8-${randomUUID().slice(0,8)}`;

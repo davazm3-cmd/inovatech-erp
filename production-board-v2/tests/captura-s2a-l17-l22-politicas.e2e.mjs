@@ -33,8 +33,6 @@ test('L18 navegador: Administración edita política versionada con motivo; Rece
   const original=(await owner.query('SELECT revision::text FROM customer_portal_settings WHERE laboratory_id=$1 AND customer_id=$2',[config.labId,client.id])).rows[0].revision;
   await form.getByLabel('Clínica').selectOption(client.id);
   await form.getByText(`Versión vigente: ${original}`).waitFor();
-  await form.getByLabel('¿La clínica aprueba órdenes?').selectOption('false');
-  await form.getByLabel('Quién ve presupuestos').selectOption('todos');
   // Decisión 5 (S2): la sucursal es automática; ya no se elige en la política.
   assert.equal(await form.getByLabel('¿Exigir sucursal?').count(),0,'la política ya no ofrece elegir la sucursal');
   await form.getByText('Sucursal: automática.').waitFor();

@@ -31,7 +31,7 @@ async function accept(f){const state=await dto(f.id),date=(await owner.query("SE
 async function incorporation(f,workIds=null){const state=await dto(f.id);return{path:`/api/v1/captura/ordenes/${f.id}/incorporacion`,body:{context_id:context,expected_revision:state.admin_revision,expected_order_revision:state.revision,quote_revision:f.quoteRevision,work_ids:workIds}};}
 async function enableClinic(){
  const r=(await owner.query('SELECT revision::text FROM customer_portal_settings WHERE laboratory_id=$1 AND customer_id=$2',[config.labId,customer])).rows[0]?.revision??'0';
- const response=await http.post(admin,`/api/v1/captura/clientes/${customer}/politicas`,{who_creates_orders:'ambos',clinic_approves_orders:false,visibility:['ordenes'],budget_visibility:'todos',budget_user_id:null,branch_required:false,expected_revision:r,reason:'Política SINTÉTICA cancelación'});assert.equal(response.status,200,JSON.stringify(response.body));
+ const response=await http.post(admin,`/api/v1/captura/clientes/${customer}/politicas`,{who_creates_orders:'ambos',visibility:['ordenes'],branch_required:false,expected_revision:r,reason:'Política SINTÉTICA cancelación'});assert.equal(response.status,200,JSON.stringify(response.body));
 }
 
 async function makeReady(unitId){
@@ -123,6 +123,9 @@ test('CA-187 laboratorio sin ordenes.administrar (Recepción): reabrir, anular d
 test('CA-187 clínica: solo cancela en Por aceptar y Devuelta; las demás acciones son 403; sus bloqueos dan 409 sin escribir',async()=>{await ready();await actores();
  for(const[nombre,actor]of[['administrador',clinicaAdmin],['personal',clinicaPersonal]]){
   for(const[accion,def]of Object.entries(ACCIONES))for(const st of ESTADOS){if(st==='borrador')continue;
+   // R-231 / V-310: sin la casilla «Mis dentistas ven los precios» el personal no ve el presupuesto publicado: 403 antes que cualquier 409.
+   if(st==='presupuesto'&&actor===clinicaPersonal){const sin=await capacidades(actor.session,actor.id,fixtures[st].id);assert.equal(sin.status,403,`${nombre} ${accion} en ${st}: ${JSON.stringify(sin.body)}`);assert.equal(code(sin),'NO_AUTORIZADO');
+    const before=await snapshot(fixtures[st].id),r=await http.post(actor.session,`${base}/${fixtures[st].id}/${def.ruta}`,await reasonBody(fixtures[st].id,actor.id,accion),{extraHeaders:{'x-order-context':actor.id}});assert.equal(r.status,403,`${nombre} ${accion} en ${st}: ${JSON.stringify(r.body)}`);assert.equal(code(r),'NO_AUTORIZADO');assert.deepEqual(await snapshot(fixtures[st].id),before);continue;}
    const cap=(await capacidades(actor.session,actor.id,fixtures[st].id)).body.capabilities[def.cap];
    if(accion==='cancelar'){assert.equal(cap.allowed,CANCELAR_CLINICA[st]===null,`${nombre} cancelar en ${st}: ${JSON.stringify(cap)}`);
     if(CANCELAR_CLINICA[st]!==null){assert.equal(cap.reason,CANCELAR_CLINICA[st],`${nombre} cancelar en ${st}`);const before=await snapshot(fixtures[st].id),r=await http.post(actor.session,`${base}/${fixtures[st].id}/cancelacion`,await reasonBody(fixtures[st].id,actor.id,'cancelar'),{extraHeaders:{'x-order-context':actor.id}});
@@ -164,7 +167,7 @@ for(const cerrada of['entregada','cancelada'])test(`CA-185 orden ${cerrada}: agr
 // entregar o desde una cancelada).
 
 // ---------- CA-188 (R-188, §9.7): qué ve cada actor en cada estado ----------
-// Importes visibles (cotización y documento de la clínica) y existencia de la orden, por actor y estado. Política del fixture: presupuesto visible a todos (R-231).
+// Importes visibles (cotización y documento de la clínica) y existencia de la orden, por actor y estado. Casilla «Mis dentistas ven los precios» apagada de fábrica: el presupuesto publicado solo lo ve el administrador de la clínica (R-231; V-310).
 const CON=new Set(['presupuesto','por_aceptar','devuelta','aceptada','produccion','terminada','entregada']);
 const VISIBILIDAD={
  lab_econ:{quien:()=>({session:admin,id:context}),orden:'todas',importes:CON,etiquetas:{por_aceptar:'Por aceptar',entregada:'Entregada',cancelada:'Cancelada',produccion:'En producción'}},
@@ -172,8 +175,8 @@ const VISIBILIDAD={
  clinica_admin:{quien:()=>clinicaAdmin,orden:'sin_borrador_ajeno',importes:CON,etiquetas:{por_aceptar:'Enviado · en revisión del laboratorio',aceptada:'Aceptado por el laboratorio',entregada:'Entregada',devuelta:'En corrección del laboratorio'}},
  // Respuesta 27c (David 2026-10-22): con la casilla «Mis dentistas ven los precios» apagada (de fábrica) el dentista y el personal de la
  // clínica no ven importes ni del presupuesto; encendida, los ven como la administración de la clínica.
- clinica_dentista:{quien:()=>clinicaDentista,orden:'sin_borrador_ajeno',importes:new Set(),etiquetas:{por_aceptar:'Enviado · en revisión del laboratorio',entregada:'Entregada'}},
- clinica_personal:{quien:()=>clinicaPersonal,orden:'sin_borrador_ajeno',importes:new Set(),etiquetas:{por_aceptar:'Enviado · en revisión del laboratorio',entregada:'Entregada'}},
+ clinica_dentista:{quien:()=>clinicaDentista,sinPresupuesto:true,orden:'sin_borrador_ajeno',importes:new Set(),etiquetas:{por_aceptar:'Enviado · en revisión del laboratorio',entregada:'Entregada'}},
+ clinica_personal:{quien:()=>clinicaPersonal,sinPresupuesto:true,orden:'sin_borrador_ajeno',importes:new Set(),etiquetas:{por_aceptar:'Enviado · en revisión del laboratorio',entregada:'Entregada'}},
  clinica_dentista_casilla:{quien:()=>clinicaDentista,casilla:true,orden:'sin_borrador_ajeno',importes:CON,etiquetas:{por_aceptar:'Enviado · en revisión del laboratorio',entregada:'Entregada'}},
  clinica_personal_casilla:{quien:()=>clinicaPersonal,casilla:true,orden:'sin_borrador_ajeno',importes:CON,etiquetas:{por_aceptar:'Enviado · en revisión del laboratorio',entregada:'Entregada'}},
 };
@@ -185,6 +188,7 @@ for(const[actor,def]of Object.entries(VISIBILIDAD))test(`CA-188 ${actor}: import
  try{for(const st of ESTADOS){const get=ruta=>http.raw(session,{url:`${base}/${fixtures[st].id}${ruta}`,headers:{'x-order-context':ctx}});
   const o=await get('');
   if(st==='borrador'&&def.orden==='sin_borrador_ajeno'){assert.equal(o.status,404,`${actor} no ve el borrador ajeno`);continue;}
+  if(st==='presupuesto'&&def.sinPresupuesto){assert.equal(o.status,403,`${actor} no ve el presupuesto sin la casilla (V-310): ${JSON.stringify(o.body)}`);assert.equal(code(o),'NO_AUTORIZADO');const imp=await get('/cotizacion'),docu=await get('/documento-clinica');assert.equal(imp.status,403);assert.equal(docu.status,403);continue;}
   assert.equal(o.status,200,`${actor} ${st}`);
   const etiqueta=def.etiquetas[st];if(etiqueta)assert.equal(o.body.cycle.status_label,etiqueta,`${actor} ${st}`);
   const cot=await get('/cotizacion'),doc=await get('/documento-clinica'),con=def.importes.has(st);
@@ -290,9 +294,11 @@ const CLINICA_EDITAR={borrador:'NO_ENCONTRADO',presupuesto:T2,por_aceptar:NOA,de
 const CLINICA_SUBIR={borrador:NOA,presupuesto:T2,por_aceptar:null,devuelta:null,aceptada:ACE,produccion:ACE,terminada:ACE,entregada:CERR,cancelada:CERR};
 test('CA-187 clínica sobre órdenes de otro autor: editar, compromiso y subir por estado',async()=>{await ready();await actores();
  for(const[nombre,actor]of[['administrador',clinicaAdmin],['dentista',clinicaDentista],['personal',clinicaPersonal]])for(const st of ESTADOS){const f=fixtures[st];
-  await celda(`${nombre} editar ${st}`,f,()=>intentoEditar(f,actor),CLINICA_EDITAR[st]);
+  // V-310: sin la casilla, el dentista y el personal no ven el presupuesto publicado: 403 (decisión 36).
+  const sinVer=st==='presupuesto'&&actor!==clinicaAdmin;
+  await celda(`${nombre} editar ${st}`,f,()=>intentoEditar(f,actor),sinVer?NOA:CLINICA_EDITAR[st]);
   await celda(`${nombre} compromiso ${st}`,f,()=>intentoCompromiso(f,actor),NOA);
-  await celda(`${nombre} subir ${st}`,f,()=>intentoSubir(f,actor,'compartida'),CLINICA_SUBIR[st]);}
+  await celda(`${nombre} subir ${st}`,f,()=>intentoSubir(f,actor,'compartida'),sinVer?NOA:CLINICA_SUBIR[st]);}
 });
 test('CA-187 clínica que envió la orden: edita en Por aceptar y Devuelta; en Aceptada solo sube dentro de una solicitud de cambio abierta (R-174)',async()=>{await ready();await actores();
  const by={ctx:clinicaPersonal,customer,dentist,list,economy:false};
