@@ -99,7 +99,7 @@ Orden de trabajo. El detalle de cada punto (SPEC, archivos, pruebas, choques) es
 8. **Aviso de privacidad (ARR-09):** pedir al laboratorio su razón social, domicilio y un contacto para solicitudes sobre
    datos personales; con eso Inovatech redacta el aviso conforme a la ley mexicana vigente y se construye que el sistema
    lo muestre en el acceso (`WEB/auth/LoginGate.jsx`) y en «Crear mi cuenta», tomado de Configuración y sin texto de
-   fábrica (§9). El plazo de conservación de los datos se responde aparte (PLA-08, del artefacto de Plataforma; aún sin respuesta en este documento).
+   fábrica (§9). El plazo de conservación de los datos (PLA-08) ya lo respondió David el 2026-10-30: se conserva todo, sin anonimizar (ver `DECISIONES-RESPUESTAS-LABORATORIO-20261030.md` §1); el aviso de privacidad debe decirlo.
 
 Lo que no es de Captura queda también anotado, con enlace a este documento, en
 `production-board-v2/docs/ERP-DECISIONES-PENDIENTES.md` (§4.15) y, lo de compras, en
