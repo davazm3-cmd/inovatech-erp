@@ -208,6 +208,7 @@ Van agrupadas por dependencia, primero cantidades, disponibilidad, reservas, dis
   3. Protección parcial.
 - **Recomendación:** solo la 1, con permiso de Almacén y la acción registrada.
 - **Bloquea:** no bloquea.
+**Decidida por David el 2026-10-30:** opción A — [texto de la opción: ver artefacto]; la auditoría la lee como «solo cancelar, como hoy» (rótulo por confirmar). Ver `docs/DECISIONES-RESPUESTAS-LABORATORIO-20261030.md` §3.
 
 ### D5 · Precisión de las unidades discretas (DEC-INV-7)
 - **Hoy:** toda cantidad admite 4 decimales. Se puede consumir 0.5 de un tornillo o de un disco sin abrir una unidad.
@@ -216,6 +217,7 @@ Van agrupadas por dependencia, primero cantidades, disponibilidad, reservas, dis
   - el perfil del artículo marcaría si es discreto;
   - los comandos rechazarían las fracciones fuera de una unidad abierta.
 - **Bloquea:** no bloquea.
+**Decidida por David el 2026-10-30:** opción B — marca «pieza entera»; fracción solo con unidad abierta. Ver `docs/DECISIONES-RESPUESTAS-LABORATORIO-20261030.md` §3.
 
 ### D6 · Roles todavía sin decidir (resto de DEC-INV-12)
 La parte de compras ya está decidida y construida. Quedan tres preguntas:
@@ -244,6 +246,7 @@ La parte de compras ya está decidida y construida. Quedan tres preguntas:
     - «Pagos y costos» fija el costo de referencia sin configurar Inventarios;
     - una referencia cero deja el lote «sin costo» también en la valuación, nunca en cero.
 - **Bloquea:** no bloquea. Es control interno.
+**Decidida por David el 2026-10-30:** opción B — consumo libre; Coordinación devuelve pero no traspasa; traspaso solo Almacén. Ver `docs/DECISIONES-RESPUESTAS-LABORATORIO-20261030.md` §3.
 
 ### D20 · Consumo distinto de lo estimado en la receta — decidida (2026-10-04)
 > **Estado:** aprobada por David el 2026-10-04 con E1-2, E2-1, E3-2, E4-2 y E5-2 y sus reglas: aceptación y permisos,
@@ -302,6 +305,7 @@ La parte de compras ya está decidida y construida. Quedan tres preguntas:
 - **Recomendación** (no aprobada): la 2. Mientras no se revise, rige el ajuste derivado de la 1 (como hoy) y se avisa a
   quien aceptó.
 - **Bloquea:** no bloquea; afecta la exactitud de lo aceptado como no consumido.
+**Decidida por David el 2026-10-30:** opción B — revisión obligatoria: ratificar o revocar con motivo. Ver `docs/DECISIONES-RESPUESTAS-LABORATORIO-20261030.md` §3.
 
 ### D26 · Correcciones del trabajo que no afectan el material (nace del punto 4 de la fase 15) — decidida y probada (2026-10-04)
 > **Decidida por David el 2026-10-04:** opción 1. Todo cambio del contenido del trabajo reevalúa lo aceptado, también el de
@@ -346,6 +350,7 @@ La parte de compras ya está decidida y construida. Quedan tres preguntas:
 - **Si se aprueba:** la 2 agregaría los días de seguridad a `inventario.reorden` y una propuesta de mínimo en el punto de
   reorden. La 3 agregaría sugerencias de traspaso.
 - **Bloquea:** no bloquea.
+**Decidida por David el 2026-10-30:** opción B — mínimo calculado = consumo diario × entrega + días de seguridad; Almacén acepta o ajusta. Ver `docs/DECISIONES-RESPUESTAS-LABORATORIO-20261030.md` §3.
 
 ### D23 · FEFO: ¿sugerencia u obligación? (C7.08, C12.15 b)
 - **Hoy** (desde la fase 13):
@@ -364,6 +369,7 @@ La parte de compras ya está decidida y construida. Quedan tres preguntas:
 - **Si se aprueba la 2:** el consumo y el traspaso aceptarían un motivo y el servidor lo exigiría cuando el lote no sea el
   primero en vencer.
 - **Bloquea:** no bloquea.
+**Decidida por David el 2026-10-30:** opción A — FEFO solo sugerencia, como hoy. Ver `docs/DECISIONES-RESPUESTAS-LABORATORIO-20261030.md` §3.
 
 ## Grupo 2 · Discos y rendimiento (DEC-INV-4)
 
@@ -439,6 +445,7 @@ La parte de compras ya está decidida y construida. Quedan tres preguntas:
   - la función de costos aplicaría la corrección desde su fecha;
   - en Valor inventario, la procedencia se vería «corregida».
 - **Bloquea:** solo esa función.
+**Decidida por David el 2026-10-30:** opción A — corrección hacia adelante. Ver `docs/DECISIONES-RESPUESTAS-LABORATORIO-20261030.md` §3.
 
 ### D11 · Método de costeo y su cambio (INV-01, DEC-INV-5 (a)) — decidida y construida (2026-10-04)
 > **Decidida por David el 2026-10-04:** promedio ponderado como valor inicial, y **el laboratorio elige su método en
@@ -480,6 +487,7 @@ La parte de compras ya está decidida y construida. Quedan tres preguntas:
   - con promedio ponderado, cada movimiento conserva el promedio vigente después de él;
   - con el método estándar, el costo de referencia vigente en una fecha pasada no se conserva como historial propio.
 - **Bloquea:** no bloquea. Solo el valor a una fecha y el cierre.
+**Decidida por David el 2026-10-30:** opción B — cierre mensual. Ver `docs/DECISIONES-RESPUESTAS-LABORATORIO-20261030.md` §3.
 
 ### D13 · A quién se imputan la merma y el remanente de disco (DEC-INV-5 (d))
 - **Hoy:** la merma no se carga a ninguna orden; es un gasto general implícito.
@@ -489,11 +497,13 @@ La parte de compras ya está decidida y construida. Quedan tres preguntas:
   3. Dejarla como gasto general.
 - **Recomendación:** la 1.
 - **Bloquea:** no bloquea. Cambia la rentabilidad por orden.
+**Decidida por David el 2026-10-30:** opción B — repartir la merma entre los trabajos que usaron el disco. Ver `docs/DECISIONES-RESPUESTAS-LABORATORIO-20261030.md` §3.
 
 ### D14 · Fletes y gastos de importación (DEC-INV-5 (e))
 - **Hoy:** no se capitalizan.
 - **Recomendación:** solo si son relevantes y constan en un documento.
 - **Bloquea:** no bloquea.
+**Decidida por David el 2026-10-30:** opción B — sumar fletes e importación al costo si son relevantes y hay documento. Ver `docs/DECISIONES-RESPUESTAS-LABORATORIO-20261030.md` §3.
 
 ## Grupo 4 · Correcciones y devoluciones (DEC-INV-6)
 
@@ -522,6 +532,7 @@ La parte de compras ya está decidida y construida. Quedan tres preguntas:
 - **Hoy:** no existe.
 - **Recomendación:** ligada a la OC y a CxP, solo si el laboratorio devuelve material a proveedores.
 - **Bloquea:** no bloquea.
+**Decidida por David el 2026-10-30:** respondió «no hay devoluciones a proveedor»; choca con el laboratorio del 2026-11-09 §5; decide David. Ver `docs/DECISIONES-RESPUESTAS-LABORATORIO-20261030.md` §3.
 
 ### D21 · Diferencias en la recepción (C3.05)
 - **Hoy:**
@@ -545,6 +556,7 @@ La parte de compras ya está decidida y construida. Quedan tres preguntas:
 - **Si se aprueba:** una tabla de diferencias por línea de recepción, su comando y su pantalla. Con la 2, la recepción
   enviaría lo dañado aceptado a CUARENTENA.
 - **Bloquea:** no bloquea. Mientras tanto, la evidencia se adjunta a la recepción o a la OC.
+**Decidida por David el 2026-10-30:** opción B — diferencias con efectos (dañado aceptado a cuarentena; rechazado queda pendiente). Ver `docs/DECISIONES-RESPUESTAS-LABORATORIO-20261030.md` §3.
 
 ### D19 · ¿El sobrante devuelto desde producción pasa por los criterios de reutilización?
 - **Hoy:** hay dos vías para devolver lo entregado a un trabajo.
@@ -566,6 +578,7 @@ La parte de compras ya está decidida y construida. Quedan tres preguntas:
 - **Si se aprueba:** la devolución por UP consultaría el criterio del material y rechazaría un destino que no sea cuarentena
   cuando el criterio lo exija.
 - **Bloquea:** no bloquea. Hoy todavía no hay criterios configurados.
+**Decidida por David el 2026-10-30:** opción A — elige Almacén el destino del sobrante, como hoy. Ver `docs/DECISIONES-RESPUESTAS-LABORATORIO-20261030.md` §3.
 
 ## Grupo 5 · Datos de arranque
 
