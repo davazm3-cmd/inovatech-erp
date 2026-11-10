@@ -72,7 +72,7 @@ interpretación de la sesión, no decisión, y se confirma en la revisión del s
 | C7 | 30% de descuento al trabajador que generó el retrabajo (§6). | Es una regla laboral: la Ley Federal del Trabajo limita los descuentos al salario. La nómina es solo destajo (2026-10-29). | Confirmar con el contador o el abogado del laboratorio. Definir si el 30% se calcula sobre el precio del trabajo o sobre el destajo de esa pieza. Mientras tanto no se descuenta nada del destajo de forma automática. |
 | C8 | Retrabajo que no es culpa del laboratorio: el laboratorio descuenta 30% del trabajo (§6). | Las reposiciones que ya existen en el sistema. | Quién decide si el error fue del laboratorio o no, y en qué momento. Si el 30% sale del precio de lista o del precio que pagó ese cliente. |
 | C9 | Los técnicos tienen una semana al año de vacaciones pagadas, con pago de emergencia o sueldo base (§7). | Es una regla laboral: desde 2023 la Ley Federal del Trabajo da al menos 12 días de vacaciones pagadas desde el primer año, con prima vacacional. | Confirmar con el contador o el abogado del laboratorio. Si se paga el «pago de emergencia» (salario de garantía) o el sueldo base, y a quién le toca cada uno. Mientras tanto el sistema no fija días de vacaciones de fábrica. |
-| C10 | COB-04 (a), respuesta del laboratorio del 2026-11-10: marcó la opción A («sin saldo vencido») pero en el inciso escribió «Sin ningún saldo pendiente». | Las dos cosas vienen en la misma respuesta. Hoy el sistema solo distingue a los clientes con saldo vencido. | Decide David: si «sin adeudo» es sin saldo vencido (opción A) o sin ningún saldo pendiente (inciso). Mientras tanto no se programa esa condición del 10 %. |
+| C10 | COB-04 (a), respuesta del laboratorio del 2026-11-10: marcó la opción A («sin saldo vencido») pero en el inciso escribió «Sin ningún saldo pendiente». | Las dos cosas vienen en la misma respuesta. Hoy el sistema solo distingue a los clientes con saldo vencido. | **Decisión (David, 2026-11-10):** «No debe deber NADA». El 10 % solo aplica si el cliente no tiene ningún saldo pendiente, vencido o no. |
 
 ## 4. Qué se modifica por este documento
 
@@ -357,6 +357,7 @@ Prevalecen sobre lo anterior donde lo contradigan; los detalles y su orden de tr
 - Alta de usuarios: **corrige N5** de la tabla de arriba. La da solo el director 1; el director 2 no.
 
 Correcciones a este documento: solo N5. A C1–C9 no se corrigió nada (ninguna).
+- C10 (COB-04 a): «No debe deber NADA». Para el 10 % el cliente no puede tener ningún saldo pendiente, vencido o no (precisa C2).
 
 ### Respuestas del laboratorio del 2026-11-10 (seguimiento en Arranque)
 
@@ -364,5 +365,5 @@ Contestadas en el cuestionario de Arranque el 2026-11-10 (rol laboratorio).
 
 | Pregunta | Respuesta | Qué se hace | Estado |
 |---|---|---|---|
-| COB-04 · 10 % por pago anticipado | Opción A. Incisos: (a) «Sin ningún saldo pendiente»; (b) «Orden completa». | (b) queda decidido: para tener el 10 % el pago anticipado cubre la orden completa; un anticipo parcial no da el descuento. (a) choca con la opción marcada: va a §3 como C10 y decide David. | (b) por construir con C2; (a) por decidir (C10) |
+| COB-04 · 10 % por pago anticipado | Opción A. Incisos: (a) «Sin ningún saldo pendiente»; (b) «Orden completa». | (b) queda decidido: para tener el 10 % el pago anticipado cubre la orden completa; un anticipo parcial no da el descuento. (a) chocaba con la opción marcada (C10); David, 2026-11-10: «No debe deber NADA», sin ningún saldo pendiente. | por construir con C2 |
 | ACC-05 · Qué hace cada puesto | Opción A (la propuesta); incisos sin texto. | Director 2 con el rol Dirección; asistente de dirección con Finanzas más Atención a clientes; jefa de producción con Coordinación de producción; mensajero con Logística, solo con sus envíos y los cobros que registra. Dar de alta usuarios sigue siendo solo del director 1 (2026-11-10). | por construir con N4/N5 |
