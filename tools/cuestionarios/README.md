@@ -8,4 +8,4 @@ Generador de los cuestionarios web a partir de `docs/PREGUNTAS-LABORATORIO.md`.
 4. Respuestas: colección `respuestas`, documentos `ID--laboratorio` y entregas `ENT-<id>--laboratorio`.
 
 Urls (https://claude.ai/artifact/...): Producción PpfJ2138kTs9q7azifWX66 · Inventario AGjb3vfE7YjJHJCgmLccWM
-Logística Cojf1sAbJHAx3wKfikdP1U · Operación SJN314JyJvt99iisQzCwAA · Arranque VtGCSR7HHrmDtX7VLjCXi6
+Logística Cojf1sAbJHAx3wKfikdP1U · Operación SJN314JyJvt99iisQzCwAA (Arranque se borró el 2026-11-10: sin preguntas abiertas; sus entregas están en Entregas del laboratorio RAJdLA2uRqwVMrUL8n5MYT)

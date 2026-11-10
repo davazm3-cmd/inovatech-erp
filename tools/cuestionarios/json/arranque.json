@@ -1,113 +1,9 @@
 {
  "slug": "arranque",
  "area": "Arranque",
- "intro": "Lo necesario para arrancar el sistema: tres preguntas y la lista de archivos y datos que el laboratorio debe mandar. Marque «Ya lo mandé» cuando envíe cada uno; se guarda solo.",
+ "intro": "Lo necesario para arrancar el sistema: la lista y la lista de archivos y datos que el laboratorio debe mandar. Marque «Ya lo mandé» cuando envíe cada uno; se guarda solo.",
  "generado": "2026-11-10",
- "abiertas": [
-  {
-   "id": "ARR-09",
-   "docId": "ARR-09",
-   "prioridad": "P1",
-   "titulo": "Aviso de privacidad",
-   "pregunta": "¿El laboratorio ya tiene aviso de privacidad? Si lo tiene, ¿lo comparte? Si no, necesitamos razón social, domicilio y un contacto para solicitudes de datos, y Inovatech redacta el aviso.",
-   "incisos": [],
-   "hoy": "El sistema no tiene aviso de privacidad; se agregará. PLA-08 ya se respondió (conservar todo, ver 10-30 §1) y el aviso debe decirlo.",
-   "opciones": [
-    {
-     "clave": "A",
-     "titulo": "Usar el aviso que ya tienen",
-     "sugerida": false
-    },
-    {
-     "clave": "B",
-     "titulo": "redactar uno nuevo con su asesor (Inovatech lo redacta con los datos)",
-     "sugerida": false
-    }
-   ],
-   "notaOpciones": "",
-   "relacionadas": "GEN-09",
-   "nota": ""
-  },
-  {
-   "id": "COB-04",
-   "docId": "COB-04",
-   "prioridad": "P1",
-   "titulo": "10 % por pago anticipado",
-   "pregunta": "",
-   "incisos": [
-    {
-     "k": "a",
-     "texto": "«Sin adeudo» ¿quiere decir sin ningún saldo pendiente, o solo sin saldo vencido (fuera de su plazo de crédito)?"
-    },
-    {
-     "k": "b",
-     "texto": "Para tener el 10 %, ¿el pago anticipado debe cubrir la orden completa o basta un anticipo parcial?"
-    }
-   ],
-   "hoy": "El 10 % todavía no existe en el sistema (C2, por construir). Hoy el sistema solo distingue a los clientes con saldo vencido, y los anticipos se registran sin ligarse a una orden. Ya está decidido: el 10 % se descuenta en la cotización, el anticipo se aplica a la orden que lo paga y el adeudo se revisa al cotizar y otra vez al registrar el pago (N2, I-1).",
-   "opciones": [
-    {
-     "clave": "A",
-     "titulo": "Sin saldo vencido; el anticipo cubre la orden completa",
-     "sugerida": false
-    },
-    {
-     "clave": "B",
-     "titulo": "Sin ningún saldo pendiente; el anticipo cubre la orden completa",
-     "sugerida": false
-    },
-    {
-     "clave": "C",
-     "titulo": "Otra regla (escríbala en el comentario)",
-     "sugerida": false
-    }
-   ],
-   "notaOpciones": "",
-   "relacionadas": "C2, N2, I-1, ARR-02",
-   "nota": ""
-  },
-  {
-   "id": "ACC-05",
-   "docId": "ACC-05",
-   "prioridad": "P1",
-   "titulo": "Qué hace cada puesto en el sistema",
-   "pregunta": "Ya se decidió crear los roles director, asistente de dirección y jefa de producción (N5).",
-   "incisos": [
-    {
-     "k": "a",
-     "texto": "¿Qué hace en el sistema el director 2?"
-    },
-    {
-     "k": "b",
-     "texto": "¿Qué hace la asistente de dirección, además de capturar el efectivo que recibe el mensajero?"
-    },
-    {
-     "k": "c",
-     "texto": "¿Qué hace la jefa de producción?"
-    },
-    {
-     "k": "d",
-     "texto": "¿El mensajero solo ve sus envíos y los cobros que registra, o algo más?"
-    }
-   ],
-   "hoy": "Hay 10 roles de partida propuestos (Administración, Dirección, Coordinación de producción, Técnico de producción, Calidad, Almacén, Logística, Finanzas, Atención a clientes y Pagos y costos) que el laboratorio ajusta en Configuración. Los tres roles nuevos y la cuenta del mensajero aún no existen. Dar de alta usuarios es solo del director 1 (2026-11-10).",
-   "opciones": [
-    {
-     "clave": "A",
-     "titulo": "Director 2 como Dirección; asistente de dirección como Finanzas más Atención a clientes; jefa de producción como Coordinación de producción; mensajero como Logística, solo con sus envíos",
-     "sugerida": true
-    },
-    {
-     "clave": "B",
-     "titulo": "El laboratorio indica los permisos de cada puesto",
-     "sugerida": false
-    }
-   ],
-   "notaOpciones": "",
-   "relacionadas": "N4, N5, PLA-07, ACC-01, COB-01",
-   "nota": ""
-  }
- ],
+ "abiertas": [],
  "entregas": [
   {
    "key": "ENT-ARR-01",
@@ -175,11 +71,6 @@
    "texto": "Una hoja de cobro de Diseño de muestra (columnas y quién la revisa)"
   },
   {
-   "key": "ENT-FIN-06",
-   "id": "FIN-06",
-   "texto": "Costo de un minuto de trabajo y gastos fijos mensuales (los da el contador o el laboratorio)"
-  },
-  {
    "key": "ENT-INV-03",
    "id": "INV-03 (+INV-04, INV-06, INV-07, INV-08, INV-13, INV-20, INV-21, INV-31, SUP-11, SUP-15, 3.3-02, X9)",
    "texto": "Lista de artículos en una sola plantilla de Excel, un renglón por artículo y por variante (tono, translucidez, espesor; polímero, monómero, acrílico claro, nylon y composite por separado; los de uso general como fresas, abrasivos, separadores y agua destilada solo si quieren controlarlos). Columnas: nombre y marca; familia; unidad de uso; presentación de compra y cuántas unidades de uso trae (caja de 5 discos, bolsa de 1 kg); proveedor principal y alternos; último costo de factura con fecha; si caduca; si Calidad lo revisa al recibirlo; si siempre se usa como pieza entera; si no puede faltar nunca. Las facturas recientes sirven en lugar de las marcas"
@@ -245,6 +136,21 @@
    "id": "ARR-10",
    "decision": "Tarifas de destajo: se entregan en Excel (desglose integral del pago, ver la lista de entregas).",
    "estado": "por construir; espera el archivo"
+  },
+  {
+   "id": "COB-04",
+   "decision": "Laboratorio, 2026-11-10: el pago anticipado cubre la orden completa. «Sin adeudo» choca (marcó la opción A, sin saldo vencido, y escribió «sin ningún saldo pendiente»): C10, decide David",
+   "estado": "por decidir (C10)"
+  },
+  {
+   "id": "ACC-05",
+   "decision": "Laboratorio, 2026-11-10: opción A. Director 2 = Dirección; asistente de dirección = Finanzas + Atención a clientes; jefa de producción = Coordinación de producción; mensajero = Logística, solo sus envíos",
+   "estado": "por construir"
+  },
+  {
+   "id": "FIN-06",
+   "decision": "Costo por minuto y gastos fijos: 2026-11-10: no se pide por ahora (el laboratorio no lo sabe; no hace falta para arrancar porque la nómina es solo destajo)",
+   "estado": "pendiente (después)"
   },
   {
    "id": "C1 a C9",
