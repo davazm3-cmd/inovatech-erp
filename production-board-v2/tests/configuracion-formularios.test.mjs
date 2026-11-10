@@ -25,7 +25,7 @@ const EJEMPLOS = {
   'ordenes.folio': { prefijo: 'OT-', relleno: 4 },
   'identidad.marca': { color_primario: '#1a73e8', color_secundario: '#0f4c81', fuente: 'inter' },
   'accesos.politica': { invitar_usuarios: true, verificacion_automatica: false },
-  'clientes.matriz': { activar_matriz: true, matriz_aprueba_ordenes: false },
+  'clientes.matriz': { activar_matriz: true },
   'clientes.independientes': { permitir_independientes: true, portal_independientes: false },
   'clientes.estados': {
     prospecto: { descripcion: 'Sin órdenes aún', bloquea_aprobacion: false }, activo: { descripcion: 'Operación normal', bloquea_aprobacion: false },

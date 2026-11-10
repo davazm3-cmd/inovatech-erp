@@ -33,16 +33,12 @@ export const textoAvisoConfiguracionCaptura = (faltan, tiposSinElementos = []) =
 // V-304 · 409 CONFIGURACION_PENDIENTE: políticas del portal de la clínica sin elegir (R-229). [L] nombra clínica y políticas; [C] es el de V-007.
 export const POLITICAS_PORTAL_ETIQUETAS = Object.freeze({
   who_creates_orders: 'Quién pide',
-  clinic_approves_orders: 'La clínica aprueba sus pedidos',
-  budget_visibility: 'Quién ve los presupuestos',
 });
 export const politicasPortalPendientes = policy => {
   const p = policy ?? {};
   if (!p.capture_confirmed_at) return Object.values(POLITICAS_PORTAL_ETIQUETAS);
   const faltan = [];
   if (!['dentistas', 'solo_clinica', 'ambos'].includes(p.who_creates_orders)) faltan.push(POLITICAS_PORTAL_ETIQUETAS.who_creates_orders);
-  if (typeof p.clinic_approves_orders !== 'boolean') faltan.push(POLITICAS_PORTAL_ETIQUETAS.clinic_approves_orders);
-  if (!['todos', 'designada'].includes(p.budget_visibility)) faltan.push(POLITICAS_PORTAL_ETIQUETAS.budget_visibility);
   return faltan;
 };
 export const textoPoliticasPortalPendientesL = ({ clinica, politicas }) => `Falta elegir en el portal de ${clinica}: ${politicas.join(', ')}.`;

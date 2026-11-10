@@ -12,7 +12,7 @@ before(async()=>{
  app=await nuevaApp({dispatcher:false});http=cliente(app);lab=await sesion('admin');
  order=await capturarOrden(http,await sesion('recepcion'),{patient:`P9 solicitud SINTÉTICA ${randomUUID()}`});
  const policyRevision=(await owner.query('SELECT revision::text FROM customer_portal_settings WHERE laboratory_id=$1 AND customer_id=$2',[config.labId,order.customerId])).rows[0].revision;
- const policy=await http.post(lab,`/api/v1/captura/clientes/${order.customerId}/politicas`,{who_creates_orders:'ambos',clinic_approves_orders:false,visibility:['ordenes'],budget_visibility:'todos',budget_user_id:null,branch_required:false,expected_revision:policyRevision,reason:'P9 solicitud SINTÉTICA'});
+ const policy=await http.post(lab,`/api/v1/captura/clientes/${order.customerId}/politicas`,{who_creates_orders:'ambos',visibility:['ordenes'],branch_required:false,expected_revision:policyRevision,reason:'P9 solicitud SINTÉTICA'});
  assert.equal(policy.status,200,JSON.stringify(policy.body));
  await aprobarOrden(http,lab,order.orderId);
  const user=randomUUID(),other=randomUUID();context=randomUUID();otherContext=randomUUID();

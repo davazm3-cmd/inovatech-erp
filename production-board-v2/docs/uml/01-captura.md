@@ -103,7 +103,6 @@ flowchart TB
   subgraph Rev["Revisión y aprobación"]
     R7["route captura-revision.js"]
     R8["route captura-incorporacion.js"]
-    R9["route captura-aprobacion-clinica.js"]
     D5["domain captura-revision.js"]
     D6["domain captura-incorporacion.js"]
   end
@@ -137,7 +136,6 @@ flowchart TB
   R8 --> D6
   D6 --> X1
   D5 --> X2
-  R9 --> D1
   R10 --> D7
   D7 --> D8
   R11 --> D8

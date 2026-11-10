@@ -1,4 +1,3 @@
-import {CLINIC_APPROVAL_NOTICE_VISIBLE_SQL}from '../dominio/captura-aprobacion-aviso-visible.js';
 import {z} from 'zod';
 import {CHAT_NOTICE_VISIBLE_SQL,puedeAbrirAvisosChat} from '../dominio/captura-mensajes.js';
 import {ApiError} from '../security.js';
@@ -18,9 +17,11 @@ import {readRoute, commandRoute, receiptFrom, labPermissions, cursorFor, page, A
 // AUD-96 (David, 2026-10-08; 071): ese aviso queda además resuelto (notification_resolutions) y se lista y se cuenta como leído para
 // cualquiera que lo vea, también para quien recibió el permiso después de resolverse. Nada se borra. Quien lo deja «no leído» deja su
 // marca propia (notification_unread_marks), que se retira al volver a marcarlo leído.
+// CAP-12 (2026-11-09): los avisos del paso de aprobación de la clínica (retirado) quedan en la historia y ya no se muestran.
+const AVISOS_APROBACION_RETIRADOS_SQL = `n.kind NOT IN('captura.pedido_por_aprobar','captura.pedido_rechazado_clinica')`;
 const VISIBLE = `(n.audience_permission=ANY($3::text[]) OR n.audience_user_id=$2) AND n.audience_except_user_id IS DISTINCT FROM $2
   AND n.audience_except_user_id_2 IS DISTINCT FROM $2
- AND(cardinality($3::text[])>0 OR n.kind IN('captura.mensaje_clinica','captura.cambio_clinica','captura.pedido_aceptado','captura.solicitud_cambio_aplicada','captura.solicitud_cambio_rechazada','captura.solicitud_cambio_retirada','captura.pedido_por_aprobar','captura.pedido_rechazado_clinica')) AND ${CHAT_NOTICE_VISIBLE_SQL} AND ${CLINIC_APPROVAL_NOTICE_VISIBLE_SQL}`;
+ AND(cardinality($3::text[])>0 OR n.kind IN('captura.mensaje_clinica','captura.cambio_clinica','captura.pedido_aceptado','captura.solicitud_cambio_aplicada','captura.solicitud_cambio_rechazada','captura.solicitud_cambio_retirada')) AND ${CHAT_NOTICE_VISIBLE_SQL} AND ${AVISOS_APROBACION_RETIRADOS_SQL}`;
 // Leído para el actor ($2): con su marca de lectura, o resuelto sin su marca «no leído».
 const LECTURAS = `LEFT JOIN notification_reads r ON (r.laboratory_id,r.notification_id,r.user_id)=(n.laboratory_id,n.id,$2)
       LEFT JOIN notification_resolutions s ON (s.laboratory_id,s.notification_id)=(n.laboratory_id,n.id)

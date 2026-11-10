@@ -139,7 +139,7 @@ test('CA-141: enviar una prueba avisa al dentista con nombre e intento; la respu
  await owner.query("INSERT INTO order_contexts(laboratory_id,id,user_id,kind,customer_id,dentist_id)VALUES($1,$2,$3,'clinic_dentist',$4,$5)",[config.labId,ctx,user,customer,dentist]);
  for(const p of['orders.read','proofs.approve','proofs.request_adjustments'])await owner.query('INSERT INTO order_context_grants(laboratory_id,context_id,permission)VALUES($1,$2,$3)',[config.labId,ctx,p]);
  const rev=(await owner.query('SELECT revision::text FROM customer_portal_settings WHERE laboratory_id=$1 AND customer_id=$2',[config.labId,customer])).rows[0].revision;
- OK(await http.post(admin,`/api/v1/captura/clientes/${customer}/politicas`,{who_creates_orders:'ambos',clinic_approves_orders:false,visibility:['ordenes'],budget_visibility:'todos',budget_user_id:null,branch_required:false,expected_revision:rev,reason:'Política S31 SINTÉTICA'}));
+ OK(await http.post(admin,`/api/v1/captura/clientes/${customer}/politicas`,{who_creates_orders:'ambos',visibility:['ordenes'],branch_required:false,expected_revision:rev,reason:'Política S31 SINTÉTICA'}));
  const portal=await sesion(user);const p=OK(await agregarPrueba(f,pruebaA),201);
  OK(await evento(f,p.proof_id,'enviada','0'));
  const avisos=async kind=>(await owner.query('SELECT body,audience_user_id,audience_permission FROM notifications WHERE laboratory_id=$1 AND kind=$2 AND entity_id=$3',[config.labId,kind,f.id])).rows;

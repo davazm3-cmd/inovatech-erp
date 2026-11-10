@@ -67,7 +67,7 @@ export async function publicarPresupuestoCaptura(c,config,{auth,key,orderId,body
 }
 // Optional edit/portal-accept dependencies are injected by the server, never by HTTP.
 // They must reuse the native editor and R233 reference validator; no parallel clinical persistence.
-export async function convertirPresupuestoCaptura(c,config,{auth,key,orderId,body,editarPresupuesto,aceptarCotizacionPortal,registrarPendienteAprobacion}){
+export async function convertirPresupuestoCaptura(c,config,{auth,key,orderId,body,editarPresupuesto,aceptarCotizacionPortal}){
  const {context,authority}=await autorizarPresupuestoCaptura(c,config,auth,{orderId,contextId:body.context_id,lock:true});
  const item=await leerCicloCaptura(c,config,orderId,{lock:true}),side=lab(context)?'laboratorio':'clinica';
  validarConversionPresupuesto(item,{expectedRevision:body.expected_revision,today:await labToday(c,config),confirmed:body.confirmed,side,channel:body.confirmation_channel,confirmedBy:body.confirmed_by});
@@ -99,10 +99,7 @@ export async function convertirPresupuestoCaptura(c,config,{auth,key,orderId,bod
  }
  const duplicate=await comprobarDuplicadosCaptura(c,config,auth,{orderId,contextId:body.context_id});
  if(duplicate){const error=new ApiError(duplicate.status,duplicate.code);error.duplicate=duplicate.details;error.duplicateRejection=duplicate.rejection;throw error;}
- const awaitingClinic=authority.policy?.clinic_approves_orders===true&&['clinic_staff','clinic_dentist'].includes(context.kind);
- if(awaitingClinic&&typeof registrarPendienteAprobacion!=='function')fail('CONFIGURACION_PENDIENTE',409,'El pedido requiere el circuito de aprobación de la clínica.');
- const result=awaitingClinic?await registrarPendienteAprobacion(c,config,{auth,key,orderId,contextId:body.context_id,expectedRevision:revision,quoteRevision}):
-  await aplicarAccionCiclo(c,config,{auth,key,orderId,expected_revision:revision,action:'enviar',context_id:body.context_id,attachment_ids:body.attachment_ids,scan_link_ids:body.scan_link_ids});
+ const result=await aplicarAccionCiclo(c,config,{auth,key,orderId,expected_revision:revision,action:'enviar',context_id:body.context_id,attachment_ids:body.attachment_ids,scan_link_ids:body.scan_link_ids});
  const data={source_order_revision:body.expected_revision,initial_quote_revision:quoteRevision,confirmation_channel:side==='laboratorio'?body.confirmation_channel:'portal',confirmed_by:side==='laboratorio'?body.confirmed_by:null,edited:body.edit!==null};
  await audit(c,config,{actor:auth.user_id,operation:key,module:'ordenes',entity:'orden',entityId:orderId,action:'presupuesto_convertido',data});
  await eventoOrden(c,config,{orderId,actor:auth.user_id,type:'presupuesto_convertido',title:'Presupuesto convertido en pedido',data});

@@ -43,7 +43,6 @@ export async function autorizarEdicionNativa(c,config,auth,{orderId,contextId,bo
   // Plan changes use the command-bound109 adapter within the same native transaction.
  }
  if(dto.cycle.cancelled_at||dto.cycle.delivered_at)fail('ORDEN_CERRADA');
- if(dto.awaiting_clinic_approval)fail('APROBACION_CLINICA_PENDIENTE');
  if(dto.cycle.approved_at&&!lab)fail('PEDIDO_ACEPTADO');
  if(!['en_revision','requiere_correccion','revisada_conforme'].includes(dto.cycle.review_status)||dto.cycle.cancelled_at||dto.cycle.delivered_at||dto.cycle.discarded_at)fail('TRANSICION_INVALIDA');
  if((await c.query('SELECT 1 FROM production_units WHERE laboratory_id=$1 AND order_id=$2 LIMIT 1',[config.labId,orderId])).rowCount)fail('PRECIO_CONGELADO');

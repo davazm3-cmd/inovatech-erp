@@ -5,7 +5,7 @@ import {contextoMonetarioPortal} from '../apps/web/src/components/captura/portal
 import {GUIAS_CAPTURA} from '../shared/captura-ayuda.mjs';
 
 const order={capture_schema:'captura-v1',review_status:'borrador',published_at:'2026-10-13T12:00:00Z',discarded_at:null,customer_kind:'clinic'};
-const visible={capture_confirmed_at:'2026-10-13T12:00:00Z',budget_visibility:'todos',budget_user_id:null};
+const visible={capture_confirmed_at:'2026-10-13T12:00:00Z'};
 const context=(kind,permissions=['orders.read','orders.economy.read'])=>({kind,active:true,permissions,prices_visible:true});// 27c: casilla de la administración encendida
 const allowed=(kind,policy=visible,permissions)=>autoridadPresupuestoCaptura({order,context:context(kind,permissions),userId:'staff-user',policy,orderReadAllowed:true});
 
@@ -14,15 +14,13 @@ test('P10: presupuesto publicado usa política actual y no convierte una excepci
   assert.equal(allowed(kind).canReadAmounts,true,kind);
   assert.equal(allowed(kind,visible,['orders.read']).canReadAmounts,true,`${kind}: presupuesto sin economía`);
  }
- const designated={...visible,budget_visibility:'designada',budget_user_id:'staff-user'};
- assert.equal(allowed('clinic_staff',designated,['orders.read']).canReadAmounts,true);
- assert.equal(allowed('clinic_dentist',designated,['orders.read']).canReadAmounts,true);
- const other={...designated,budget_user_id:'other-user'};
+ // CAP-12 (R-231): sin la casilla «Mis dentistas ven los precios» el personal y los dentistas no ven el presupuesto.
+ const apagada=(kind,permissions=['orders.read'])=>autoridadPresupuestoCaptura({order,context:{...context(kind,permissions),prices_visible:false},userId:'staff-user',policy:visible,orderReadAllowed:true});
  for(const kind of ['clinic_staff','clinic_dentist']){
-  assert.equal(allowed(kind,other).canViewBudget,false,kind);
-  assert.equal(allowed(kind,other).canReadAmounts,false,kind);
+  assert.equal(apagada(kind).canViewBudget,false,kind);
+  assert.equal(apagada(kind).canReadAmounts,false,kind);
  }
- assert.equal(allowed('clinic_admin',other).canReadAmounts,true,'administrador conserva presupuesto de su clínica');
+ assert.equal(apagada('clinic_admin').canReadAmounts,true,'administrador conserva presupuesto de su clínica');
  assert.equal(autoridadPresupuestoCaptura({order:{...order,customer_kind:'independent_dentist'},
   context:context('independent_dentist',['orders.read']),userId:'independent',policy:null,orderReadAllowed:true}).canReadAmounts,true);
 });

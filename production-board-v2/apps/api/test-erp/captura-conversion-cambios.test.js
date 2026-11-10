@@ -42,6 +42,10 @@ async function quote(c,f,{total='100.00',lineAmount='100.00'}={}){
   VALUES($1,$2,1,1,$3,1,$4,1,$5,'concepto','unico',1,$6,$6,'con_precio')`,[f.lab,f.order,f.work,f.item,f.line,lineAmount]);
  await c.query("UPDATE operations SET status='confirmed',http_status=201,result='{}' WHERE laboratory_id=$1 AND actor_id=$2 AND operation_id=$3",[f.lab,USERS.admin,f.operation]);
 }
+// CAP-12 (R-231, V-310): el personal solo ve y convierte un presupuesto con la casilla «Mis dentistas ven los precios» encendida; la tabla es inmutable y se restaura con otra versión.
+const casilla=visible=>owner.query(`INSERT INTO customer_price_visibility_versions(laboratory_id,customer_id,revision,dentists_see_prices,context_id,actor_id)
+ SELECT $1,$2,COALESCE(MAX(revision),0)+1,$3,$4,$5 FROM customer_price_visibility_versions WHERE laboratory_id=$1 AND customer_id=$2`,[config.labId,customer,visible,staffContext,USERS.admin]);
+async function conCasilla(fn){await casilla(true);try{return await fn();}finally{await casilla(false);}}
 let configuracionPrevia;
 before(async()=>{
  configuracionPrevia=await capturarConfiguracion(owner,config.labId,['comercial.precios','comercial.descuento_dentista','clientes.estados','finanzas.credito']);
@@ -51,7 +55,7 @@ before(async()=>{
  await owner.query("INSERT INTO order_contexts(laboratory_id,id,user_id,kind,customer_id)VALUES($1,$2,$3,'clinic_admin',$4),($1,$5,$3,'clinic_staff',$4)",[config.labId,portalContext,USERS.logistica,customer,staffContext]);
  for(const ctx of[portalContext,staffContext])for(const p of['orders.read','orders.create',...(ctx===portalContext?['orders.economy.read']:[])])await owner.query('INSERT INTO order_context_grants(laboratory_id,context_id,permission)VALUES($1,$2,$3)',[config.labId,ctx,p]);
  const revision=(await owner.query('SELECT revision::text FROM customer_portal_settings WHERE laboratory_id=$1 AND customer_id=$2',[config.labId,customer])).rows[0]?.revision??'0';
- const policy=await http.post(admin,`/api/v1/captura/clientes/${customer}/politicas`,{who_creates_orders:'ambos',clinic_approves_orders:false,visibility:['ordenes'],budget_visibility:'todos',budget_user_id:null,branch_required:false,expected_revision:revision,reason:'Configuración SINTÉTICA de conversión118'});assert.equal(policy.status,200,JSON.stringify(policy.body));
+ const policy=await http.post(admin,`/api/v1/captura/clientes/${customer}/politicas`,{who_creates_orders:'ambos',visibility:['ordenes'],branch_required:false,expected_revision:revision,reason:'Configuración SINTÉTICA de conversión118'});assert.equal(policy.status,200,JSON.stringify(policy.body));
 });
 after(async()=>{
  await restaurarConfiguracion(owner,config.labId,USERS.admin,configuracionPrevia??[]);if(app)await app.close();await owner.end();});
@@ -118,9 +122,14 @@ test('CA-167: administración agrega un trabajo y acepta el nuevo total 2200',as
 });
 test('CA-167: personal agrega un trabajo, no ve importes y laboratorio cotiza después',async()=>{
  const f=await budget({quoteTotal:'1100.00',initialPrice:'1100'}),candidate=editWithAnotherWork(f,staffContext),headers={'x-order-context':staffContext};
- const path=`/api/v1/captura/ordenes/${f.order}/presupuesto`,preview=await http.post(portal,`${path}/conversion-preview`,{context_id:staffContext,expected_revision:f.revision,edit:candidate},{extraHeaders:headers});
+ const path=`/api/v1/captura/ordenes/${f.order}/presupuesto`;
+ // Sin la casilla el personal no ve el presupuesto: V-310.
+ const sinCasilla=await http.post(portal,`${path}/conversion-preview`,{context_id:staffContext,expected_revision:f.revision,edit:candidate},{extraHeaders:headers});assert.equal(sinCasilla.status,403,JSON.stringify(sinCasilla.body));assert.equal(sinCasilla.body.code,'NO_AUTORIZADO');
+ const{preview,converted}=await conCasilla(async()=>{
+ const preview=await http.post(portal,`${path}/conversion-preview`,{context_id:staffContext,expected_revision:f.revision,edit:candidate},{extraHeaders:headers});
  assert.equal(preview.status,200,JSON.stringify(preview.body));assert.equal(preview.body.canReadAmounts,false);assert.equal(preview.body.quote_reference,null);assert.ok(!('quote'in preview.body));
  const converted=await http.post(portal,`${path}/convertir`,{context_id:staffContext,expected_revision:f.revision,quote_revision:'1',confirmed:true,edit:candidate,quote_reference:null},{extraHeaders:headers});
+ return{preview,converted};});
  assert.equal(converted.status,200,JSON.stringify(converted.body));assert.equal(converted.body.initial_quote_revision,null);assert.ok(!('total'in converted.body));
  const state=(await owner.query('SELECT current_quote_revision,amount FROM order_admin WHERE laboratory_id=$1 AND order_id=$2',[f.lab,f.order])).rows[0];assert.deepEqual(state,{current_quote_revision:null,amount:null});
  const staffRead=await http.raw(portal,{url:`/api/v1/captura/ordenes/${f.order}`,headers});assert.equal(staffRead.status,200,JSON.stringify(staffRead.body));assert.equal(staffRead.body.works.length,2);assert.equal(staffRead.body.commercial_access,false);
@@ -152,8 +161,10 @@ test('R233/CA167: price changes reject atomically; new viewed price persists acc
 });
 test('R167: staff edited preview/conversion never receives prices or financial reference',async()=>{
  const f=await budget(),candidate=edit(f,staffContext),path=`/api/v1/captura/ordenes/${f.order}/presupuesto`,headers={'x-order-context':staffContext};
+ const{preview,converted}=await conCasilla(async()=>{
  const preview=await http.post(portal,`${path}/conversion-preview`,{context_id:staffContext,expected_revision:f.revision,edit:candidate},{extraHeaders:headers});assert.equal(preview.status,200,JSON.stringify(preview.body));assert.equal(preview.body.canReadAmounts,false);assert.equal(preview.body.quote_reference,null);assert.ok(!('quote'in preview.body));
  const converted=await http.post(portal,`${path}/convertir`,{context_id:staffContext,expected_revision:f.revision,quote_revision:'1',confirmed:true,edit:candidate,quote_reference:null},{extraHeaders:headers});assert.equal(converted.status,200,JSON.stringify(converted.body));assert.equal(converted.body.initial_quote_revision,null);assert.ok(!('total'in converted.body));
+ return{preview,converted};});
  const state=(await owner.query('SELECT current_quote_revision,amount FROM order_admin WHERE laboratory_id=$1 AND order_id=$2',[f.lab,f.order])).rows[0];assert.deepEqual(state,{current_quote_revision:null,amount:null});
  assert.equal((await owner.query('SELECT count(*)::int n FROM order_quotes WHERE laboratory_id=$1 AND order_id=$2',[f.lab,f.order])).rows[0].n,1);
 });

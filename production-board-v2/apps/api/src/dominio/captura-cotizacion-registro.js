@@ -3,7 +3,6 @@ import {comprobarReferenciaEdicionPortalCaptura,registrarAceptacionEdicionPortal
 import {comprobarReferenciaNuevoPedidoPortal}from './captura-portal-cotizacion.js';
 import {eventoOrden} from './ordenes.js';
 import {comprobarReferenciaCotizacionCaptura} from './captura-cotizacion-referencia.js';
-import {cargarEsperaClinica,exigirAccesoEsperaClinica} from './captura-espera-clinica.js';
 import {leerAutoridadPresupuestoCaptura} from './captura-presupuesto-policy.js';
 import {ApiError} from '../security.js';
 import {labScope,requireAny,audit,currentSettings} from '../comun.js';
@@ -18,12 +17,11 @@ const economy=auth=>labScope(auth,'ordenes.economia')||labScope(auth,'finanzas.l
 
 export async function autorizarCotizacionCaptura(c,config,auth,{orderId,contextId,write=false}) {
  const resolved=await customerContext(c,auth,contextId,{lock:write});
- let order=(await c.query(`SELECT o.*,cu.kind AS customer_kind,h.requesting_dentist_id,h.customer_branch_id,a.frozen_at,a.current_quote_revision,a.review_status,a.published_at,a.discarded_at,a.cancelled_at
+ const order=(await c.query(`SELECT o.*,cu.kind AS customer_kind,h.requesting_dentist_id,h.customer_branch_id,a.frozen_at,a.current_quote_revision,a.review_status,a.published_at,a.discarded_at,a.cancelled_at
   FROM orders o JOIN customers cu ON(cu.laboratory_id,cu.id)=(o.laboratory_id,o.customer_id)
   JOIN order_header_versions h ON(h.laboratory_id,h.order_id,h.header_revision)=(o.laboratory_id,o.id,o.header_revision)
   JOIN order_admin a ON(a.laboratory_id,a.order_id)=(o.laboratory_id,o.id) WHERE o.laboratory_id=$1 AND o.id=$2 ${write?'FOR UPDATE OF o,a':''}`, [config.labId,orderId])).rows[0];
  if(!order)fail('NO_ENCONTRADO',404);
- order=await cargarEsperaClinica(c,config,order);exigirAccesoEsperaClinica(order,resolved.context,auth.user_id,{write});if(order.clinic_approval_pending)fail('APROBACION_CLINICA_PENDIENTE',409);
  // An economy permission never grants visibility into another author private draft.
  if(order.capture_schema==='captura-v1' && (order.discarded_at || (order.review_status==='borrador' && !order.published_at && order.captured_by!==auth.user_id)))fail('NO_ENCONTRADO',404);
  const model=requireCustomerRead(resolved,{...order,header:{requesting_dentist_id:order.requesting_dentist_id,customer_branch_id:order.customer_branch_id}});
@@ -52,7 +50,6 @@ export async function construirEntradaCotizacionCaptura(c,config,orderId) {
   LEFT JOIN dentist_profiles dp ON(dp.laboratory_id,dp.dentist_id)=(h.laboratory_id,h.requesting_dentist_id)
   WHERE o.laboratory_id=$1 AND o.id=$2`,[config.labId,orderId])).rows[0];
  if(!order)fail('NO_ENCONTRADO',404);
- if((await cargarEsperaClinica(c,config,{id:orderId})).clinic_approval_pending)fail('APROBACION_CLINICA_PENDIENTE',409);
  const pricing=await requireSettingsCaptura(c,config,'comercial.precios'),dentistPolicy=await requireSettingsCaptura(c,config,'comercial.descuento_dentista');
  // CA-111: sin las reglas de precio vigentes no se cotiza ni se supone un valor (C1 quitó `precio_por_segmento`, que lo exigía).
  if(pricing.payload?.redondeo!=='ninguno'||typeof pricing.payload?.mostrar_iva_incluido!=='boolean')fail('CONFIGURACION_PENDIENTE',409);

@@ -8,7 +8,7 @@ import {config,owner,USERS,nuevaApp,cliente,sesion} from './helpers.js';
 
 // 'S' = «sí» (personal y administrador de la clínica); 'I' = «solo los roles con importes»; 'N' = «no».
 const EXPECTED={
- // pedido_por_aprobar: «sí; mientras espera, solo la clínica» (el laboratorio siempre ve todo).
+ // CAP-12: pedido_por_aprobar y pedido_rechazado_clinica ya no se generan (R-230 retirada); quedan por la historia previa.
  pedido_por_aprobar:'S',pedido_aprobado_clinica:'S',pedido_rechazado_clinica:'S',
  presupuesto_publicado:'I',presupuesto_convertido:'I',
  pedido_enviado:'S',orden_registrada:'S',orden_editada:'S',
@@ -72,7 +72,7 @@ before(async()=>{
  staffSession=await sesion(staffUser);
  portalPrevia=(await owner.query('SELECT who_creates_orders,who_approves_charges,visibility,capture_confirmed_at,clinic_approves_orders,budget_visibility,budget_user_id FROM customer_portal_settings WHERE laboratory_id=$1 AND customer_id=$2',[config.labId,customer])).rows[0];
  const revision=(await owner.query('SELECT revision::text FROM customer_portal_settings WHERE laboratory_id=$1 AND customer_id=$2',[config.labId,customer])).rows[0]?.revision??'0';
- const policy=await http.post(admin,`/api/v1/captura/clientes/${customer}/politicas`,{who_creates_orders:'ambos',clinic_approves_orders:false,visibility:['ordenes'],budget_visibility:'todos',budget_user_id:null,branch_required:false,expected_revision:revision,reason:'Historia S38 SINTÉTICA'});
+ const policy=await http.post(admin,`/api/v1/captura/clientes/${customer}/politicas`,{who_creates_orders:'ambos',visibility:['ordenes'],branch_required:false,expected_revision:revision,reason:'Historia S38 SINTÉTICA'});
  assert.equal(policy.status,200,JSON.stringify(policy.body));
 });
 after(async()=>{try{

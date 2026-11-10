@@ -94,62 +94,7 @@ test('P12/P13: los cuatro contextos portal no aceptan, fijan dinero ni exportan 
  }
 });
 
-test('P14: sólo administrador resuelve con política activa; rechazo exige motivo y aprobación no acepta ni cobra',async()=>{
- const withoutPolicyOrder=orders.clinic,withoutPolicy=`/api/v1/captura/ordenes/${withoutPolicyOrder}/aprobacion-clinica`;
- const noPolicy=await http.raw(portal,{url:`${withoutPolicy}?context_id=${contexts.admin}`,headers:{'x-order-context':contexts.admin}});
- assert.ok([200,404,409].includes(noPolicy.status),JSON.stringify(noPolicy.body));
- if(noPolicy.status===200)assert.equal(noPolicy.body.canResolve,false);
- const noPolicyDecision=await http.post(portal,`${withoutPolicy}/resolver`,{context_id:contexts.admin,expected_revision:'1',request_id:randomUUID(),result:'aprobada',reason:null},{extraHeaders:{'x-order-context':contexts.admin}});
- assert.ok([403,404,409].includes(noPolicyDecision.status),JSON.stringify(noPolicyDecision.body));
- assert.equal(await count('order_clinic_approvals',withoutPolicyOrder),0,'sin decisión sin política');
- const adminSession=await sesion('admin'),revision=(await owner.query('SELECT revision::text FROM customer_portal_settings WHERE laboratory_id=$1 AND customer_id=$2',[lab,clinicInfo.customer_id])).rows[0].revision;
- const policy=await http.post(adminSession,`/api/v1/captura/clientes/${clinicInfo.customer_id}/politicas`,{
-  who_creates_orders:'ambos',clinic_approves_orders:true,visibility:['ordenes'],budget_visibility:'todos',budget_user_id:null,
-  branch_required:false,expected_revision:revision,reason:'Aprobación P14 SINTÉTICA'});
- assert.equal(policy.status,200,JSON.stringify(policy.body));
- const body={contract_version:'2',context_id:contexts.staff,customer_id:clinicInfo.customer_id,
-  header:{patient_reference:`Paciente P14 SINTÉTICO ${randomUUID()}`,requesting_dentist_id:clinicInfo.dentist_id,
-   dentition:'adulta',received_at:null,requested_due_date:null,instructions:null},sent_items:[],tooth_states:[],
-  works:[{client_work_key:randomUUID(),catalog_item_id:item,catalog_item_version:'1',quantity:'1',urgent:false,
-   lines:[{line_no:1,line_key:randomUUID(),catalog_item_id:item,catalog_item_version:'1',quantity:'1',teeth:[],connectors:[]}]}]};
- const draft=await http.post(portal,'/api/v1/captura/ordenes',body,{extraHeaders:{'x-order-context':contexts.staff}});
- assert.equal(draft.status,201,JSON.stringify(draft.body));pendingOrder=draft.body.order_id;
- const scan=await http.post(portal,`/api/v1/captura/ordenes/${pendingOrder}/escaneos`,{context_id:contexts.staff,url:'https://example.com/p14-sintetico',replaces_link_id:null},{extraHeaders:{'x-order-context':contexts.staff}});
- assert.equal(scan.status,201,JSON.stringify(scan.body));
- const request=await http.post(portal,`/api/v1/captura/ordenes/${pendingOrder}/aprobacion-clinica/solicitar`,{context_id:contexts.staff,expected_revision:draft.body.revision},{extraHeaders:{'x-order-context':contexts.staff}});
- assert.equal(request.status,200,JSON.stringify(request.body));
- const path=`/api/v1/captura/ordenes/${pendingOrder}/aprobacion-clinica`,make=(name)=>({context_id:contexts[name],expected_revision:request.body.revision,request_id:request.body.request_id,result:'aprobada',reason:null});
- for(const name of ['admin','staff','dentist','independent']){
-  const metadata=await http.raw(portal,{url:`${path}?context_id=${contexts[name]}`,headers:{'x-order-context':contexts[name]}});
-  if(['dentist','independent'].includes(name)){assert.ok([403,404].includes(metadata.status),JSON.stringify(metadata.body));assert.ok(!('canResolve' in metadata.body));}
-  else{assert.equal(metadata.status,200,`${name}: ${JSON.stringify(metadata.body)}`);assert.equal(metadata.body.canResolve,name==='admin');}
-  if(name!=='admin'){
-   const denied=await http.post(portal,`${path}/resolver`,make(name),{extraHeaders:{'x-order-context':contexts[name]}});
-   assert.ok([403,404].includes(denied.status),`${name}: ${JSON.stringify(denied.body)}`);
-   assert.ok(!('order_id' in denied.body)&&!('works' in denied.body));
-  }
- }
- const missing=await http.post(portal,`${path}/resolver`,{...make('admin'),result:'rechazada',reason:null},{extraHeaders:{'x-order-context':contexts.admin}});
- assert.deepEqual([missing.status,missing.body.code],[422,'MOTIVO_REQUERIDO']);
- const operation=randomUUID(),duplicateRevision=(await owner.query("SELECT (coalesce(max(revision),0)+1)::text revision FROM settings_versions WHERE laboratory_id=$1 AND scope='ordenes.duplicados'",[lab])).rows[0].revision;
- await owner.query("INSERT INTO operations(laboratory_id,actor_id,operation_id,command,request_hash,status,http_status,result) VALUES($1,$2,$3,'guardarConfiguracion','P14-SINTETICO','confirmed',200,'{}')",[lab,USERS.admin,operation]);
- await owner.query("INSERT INTO settings_versions(laboratory_id,scope,revision,payload,actor_id,operation_id,reason) VALUES($1,'ordenes.duplicados',$2,$3,$4,$5,'P14 SINTÉTICO')",[lab,duplicateRevision,{valor:24,unidad:'horas'},USERS.admin,operation]);
- await owner.query("INSERT INTO settings_current(laboratory_id,scope,revision) VALUES($1,'ordenes.duplicados',$2) ON CONFLICT(laboratory_id,scope) DO UPDATE SET revision=excluded.revision",[lab,duplicateRevision]);
- const approved=await http.post(portal,`${path}/resolver`,make('admin'),{extraHeaders:{'x-order-context':contexts.admin}});
- assert.equal(approved.status,200,JSON.stringify(approved.body));
- const state=(await owner.query('SELECT approved_at,frozen_at FROM order_admin WHERE laboratory_id=$1 AND order_id=$2',[lab,pendingOrder])).rows[0];
- assert.deepEqual(state,{approved_at:null,frozen_at:null});
- for(const table of ['charges','production_units','business_events'])assert.equal(await count(table,pendingOrder),0,table);
- const otherBody={...body,header:{...body.header,patient_reference:`Paciente P14 UI SINTÉTICO ${randomUUID()}`},
-  works:body.works.map(work=>({...work,client_work_key:randomUUID(),lines:work.lines.map(line=>({...line,line_key:randomUUID()}))}))};
- const uiDraft=await http.post(portal,'/api/v1/captura/ordenes',otherBody,{extraHeaders:{'x-order-context':contexts.staff}});
- assert.equal(uiDraft.status,201,JSON.stringify(uiDraft.body));pendingUiOrder=uiDraft.body.order_id;
- const uiScan=await http.post(portal,`/api/v1/captura/ordenes/${pendingUiOrder}/escaneos`,{context_id:contexts.staff,url:'https://example.com/p14-ui-sintetico',replaces_link_id:null},{extraHeaders:{'x-order-context':contexts.staff}});
- assert.equal(uiScan.status,201,JSON.stringify(uiScan.body));
- const uiRequest=await http.post(portal,`/api/v1/captura/ordenes/${pendingUiOrder}/aprobacion-clinica/solicitar`,{context_id:contexts.staff,expected_revision:uiDraft.body.revision},{extraHeaders:{'x-order-context':contexts.staff}});
- assert.equal(uiRequest.status,200,JSON.stringify(uiRequest.body));
-});
-
+// CAP-12: la prueba P14 (aprobación interna de la clínica, R-230) se retiró junto con la función.
 test('P15: cuatro contextos conservan lectura tras cierre, pero no escriben',async()=>{
  const labSession=await sesion('admin');
  for(const order of Object.values(orders)){
@@ -192,23 +137,6 @@ test('P12/P13/P15 navegador: acciones prohibidas ausentes y chat cerrado de sól
    assert.equal(await page.getByRole('region',{name:'Exportación a exocad'}).count(),0,`${name}: sin exportar`);
    assert.equal(await page.getByRole('button',{name:/Aceptar orden|Aceptar y pasar a producción|Generar archivo exocad|Guardar urgencia|Guardar descuento/}).count(),0,
     `${name}: sin facultades del laboratorio`);
-  }
-  for(const name of ['admin','staff','dentist','independent']){
-   await page.goto(`${base}/captura/ordenes/${pendingUiOrder}?context=${contexts[name]}`);
-   if(['dentist','independent'].includes(name)){
-    assert.equal(await page.getByRole('button',{name:'Aprobar pedido'}).count(),0,`${name}: sin pedido ajeno`);
-    continue;
-   }
-   const approval=page.getByRole('region',{name:'Aprobación de la clínica'});
-   await approval.waitFor();
-   if(name==='admin'){
-    await approval.getByRole('button',{name:'Aprobar pedido'}).waitFor();
-    await approval.getByRole('button',{name:'Rechazar pedido'}).waitFor();
-    assert.match(await approval.innerText(),/No es la aceptación del laboratorio/);
-   }else{
-    await approval.getByText('Esperando la aprobación de la clínica').waitFor();
-    assert.equal(await approval.getByRole('button',{name:'Aprobar pedido'}).count(),0);
-   }
   }
   await page.getByText('Ayuda de captura').click();
   const help=page.getByRole('navigation',{name:'Temas de captura'});

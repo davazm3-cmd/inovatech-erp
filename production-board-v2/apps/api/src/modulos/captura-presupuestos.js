@@ -1,6 +1,5 @@
 import{reporteClinicoReceiptShape}from'../dominio/captura-motivos-contrato.js';
 import {editarPresupuestoParaConversion,aceptarCotizacionConversionPortal} from '../dominio/captura-conversion-cambios.js';
-import {registrarPendienteAprobacionClinica} from '../dominio/captura-aprobacion-clinica.js';
 import {z} from 'zod';
 import {uuid,parse,textoCaptura} from '../contracts.js';
 import {ApiError,authFor} from '../security.js';
@@ -16,8 +15,8 @@ const conversion=z.strictObject({context_id:uuid,expected_revision:version,quote
  confirmation_channel:z.enum(['telefono','presencial']).nullable().default(null),confirmed_by:textoCaptura(500).min(1).nullable().default(null),
  edit:cuerpoEditarBorradorCaptura.nullable().default(null),quote_reference:z.string().min(1).max(4096).nullable().default(null),...archivosDeclaradosCaptura});
 const receipt=receiptFrom({...reporteClinicoReceiptShape,operation_id:z.string(),order_id:z.string(),revision:z.string(),folio:z.string().nullable(),review_status:z.string(),
- published_at:z.unknown(),quote_valid_until:z.string().nullable(),discarded_at:z.unknown(),initial_quote_revision:z.string().nullable(),awaiting_clinic_approval:z.boolean().optional(),request_id:z.string().optional()});
-export async function registrar({app,pool,config,editarPresupuesto=editarPresupuestoParaConversion,aceptarCotizacionPortal=aceptarCotizacionConversionPortal,registrarPendienteAprobacion=registrarPendienteAprobacionClinica}){
+ published_at:z.unknown(),quote_valid_until:z.string().nullable(),discarded_at:z.unknown(),initial_quote_revision:z.string().nullable(),request_id:z.string().optional()});
+export async function registrar({app,pool,config,editarPresupuesto=editarPresupuestoParaConversion,aceptarCotizacionPortal=aceptarCotizacionConversionPortal}){
  readRoute(app,pool,config)('/api/v1/captura/ordenes/:id/presupuesto/acciones',null,async(c,req,auth)=>{
   const p=parse(params,req.params),q=parse(z.strictObject({context_id:uuid}),req.query);
   if(req.headers['x-order-context']&&req.headers['x-order-context']!==q.context_id)throw new ApiError(403,'NO_AUTORIZADO');
@@ -51,7 +50,7 @@ export async function registrar({app,pool,config,editarPresupuesto=editarPresupu
     return{contract_version:2,customer_id:item.customer_id,context_id:body.context_id,requesting_dentist_id:dentist,capture_schema:'captura-v1',order_id:p.id};
    },
    execute:async({client:c,auth,key,params:p,body})=>{
-    const result=publishing?await publicarPresupuestoCaptura(c,config,{auth,key,orderId:p.id,body}):await convertirPresupuestoCaptura(c,config,{auth,key,orderId:p.id,body,editarPresupuesto,aceptarCotizacionPortal,registrarPendienteAprobacion});
+    const result=publishing?await publicarPresupuestoCaptura(c,config,{auth,key,orderId:p.id,body}):await convertirPresupuestoCaptura(c,config,{auth,key,orderId:p.id,body,editarPresupuesto,aceptarCotizacionPortal});
     return{status:200,result,reference:p.id};
    },
    onRejected:async({client:c,auth,key,error})=>{if(error instanceof ApiError&&error.duplicateRejection)await registrarRechazoDuplicadoCaptura(c,config,auth,{key,rejection:error.duplicateRejection});},

@@ -14,7 +14,7 @@ before(async()=>{
  await owner.query("INSERT INTO order_contexts(laboratory_id,id,user_id,kind,customer_id,dentist_id)VALUES($1,$2,$3,'clinic_dentist',$4,$5)",[lab,context,user,orden.customerId,dentist]);
  await owner.query("INSERT INTO order_context_grants(laboratory_id,context_id,permission)VALUES($1,$2,'orders.read'),($1,$2,'orders.create')",[lab,context]);portal=await sesion(user);
  const rev=(await owner.query('SELECT revision::text revision FROM customer_portal_settings WHERE laboratory_id=$1 AND customer_id=$2',[lab,orden.customerId])).rows[0].revision;
- const saved=await http.post(admin,`/api/v1/captura/clientes/${orden.customerId}/politicas`,{who_creates_orders:'ambos',clinic_approves_orders:false,visibility:['ordenes'],budget_visibility:'todos',budget_user_id:null,branch_required:false,expected_revision:rev,reason:'Política S31 SINTÉTICA'});assert.equal(saved.status,200,JSON.stringify(saved.body));
+ const saved=await http.post(admin,`/api/v1/captura/clientes/${orden.customerId}/politicas`,{who_creates_orders:'ambos',visibility:['ordenes'],branch_required:false,expected_revision:rev,reason:'Política S31 SINTÉTICA'});assert.equal(saved.status,200,JSON.stringify(saved.body));
 });
 after(async()=>{await app?.close();await owner.end();});
 test('CA-147/148: reclasificar, retirar y restaurar sin motivo dan 422 MOTIVO_REQUERIDO y no escriben',async()=>{

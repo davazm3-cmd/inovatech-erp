@@ -23,7 +23,7 @@ after(async () => { await app?.close(); await owner.end(); });
 test('L18: solo configuración gestiona la política con motivo, versión y rechazo sin escritura', async () => {
   const path = `/api/v1/captura/clientes/${customerId}/politicas`;
   const original = await row('SELECT revision::text,who_creates_orders,clinic_approves_orders,visibility,budget_visibility,budget_user_id FROM customer_portal_settings WHERE laboratory_id=$1 AND customer_id=$2', [lab,customerId]);
-  const body = {who_creates_orders:'ambos',clinic_approves_orders:false,visibility:['ordenes'],budget_visibility:'todos',budget_user_id:null,branch_required:false,expected_revision:original.revision,reason:'Política L18 SINTÉTICA'};
+  const body = {who_creates_orders:'ambos',visibility:['ordenes'],branch_required:false,expected_revision:original.revision,reason:'Política L18 SINTÉTICA'};
   const denied = await http.post(gestionarDentistas,path,body);
   assert.equal(denied.status,403,JSON.stringify(denied.body));
   assert.equal(denied.body.code,'NO_AUTORIZADO');

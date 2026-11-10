@@ -31,8 +31,7 @@ async function setPolicy(who_creates_orders){
  const revision=(await owner.query('SELECT revision::text FROM customer_portal_settings WHERE laboratory_id=$1 AND customer_id=$2',
  [config.labId,customer])).rows[0]?.revision??'0';
  const r=await http.post(admin,`/api/v1/captura/clientes/${customer}/politicas`,{
-  who_creates_orders,clinic_approves_orders:false,visibility:['ordenes'],budget_visibility:'todos',
-  budget_user_id:null,branch_required:false,expected_revision:revision,reason:'Matriz CA-026 SINTÉTICA'});
+  who_creates_orders,visibility:['ordenes'],branch_required:false,expected_revision:revision,reason:'Matriz CA-026 SINTÉTICA'});
  assert.equal(r.status,200,JSON.stringify(r.body));
 }
 const attempt=(session,context_id)=>http.post(session,'/api/v1/captura/ordenes',{

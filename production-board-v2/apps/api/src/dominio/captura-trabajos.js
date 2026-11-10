@@ -11,7 +11,6 @@ export async function cambiarVigenciaTrabajoCaptura(c,config,{auth,key,orderId,w
  const dto=await leerOrdenCaptura(c,config,auth,orderId,body.context_id,{lock:true});
  if(dto.cycle.cancelled_at||dto.cycle.delivered_at)fail('ORDEN_CERRADA');
  if(dto.revision!==body.expected_order_revision||dto.admin_revision!==body.expected_revision)fail('REVISION_CAMBIO');
- if(dto.awaiting_clinic_approval)fail('APROBACION_CLINICA_PENDIENTE');
  if(await llegoATerminada(c,config,orderId))fail('ORDEN_TERMINADA');
  if(dto.cycle.discarded_at)fail('TRANSICION_INVALIDA');
  const work=(await c.query('SELECT work_revision::text,retired_at FROM works WHERE laboratory_id=$1 AND order_id=$2 AND id=$3 FOR UPDATE',[config.labId,orderId,workId])).rows[0];

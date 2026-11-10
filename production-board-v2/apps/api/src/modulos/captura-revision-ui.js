@@ -1,4 +1,4 @@
-import{uuid,parse}from'../contracts.js';import{z}from'zod';import{readRoute,requireAny,labToday,labScope,cursorFor,cursorParam,limitParam,page,atText}from'../comun.js';import{faltantesAceptacionCaptura}from'../dominio/captura-revision.js';import{ESPERA_CLINICA_SQL}from'../dominio/captura-espera-clinica.js';import{ApiError}from'../security.js';import{customerContext}from'../customer-access.js';import{leerOrdenCaptura}from'../dominio/captura-ordenes.js';import{cargarCatalogoOdontograma}from'../dominio/captura-odontograma.js';import{proponerFechasCaptura}from'../dominio/captura-fechas.js';
+import{uuid,parse}from'../contracts.js';import{z}from'zod';import{readRoute,requireAny,labToday,labScope,cursorFor,cursorParam,limitParam,page,atText}from'../comun.js';import{faltantesAceptacionCaptura}from'../dominio/captura-revision.js';import{ApiError}from'../security.js';import{customerContext}from'../customer-access.js';import{leerOrdenCaptura}from'../dominio/captura-ordenes.js';import{cargarCatalogoOdontograma}from'../dominio/captura-odontograma.js';import{proponerFechasCaptura}from'../dominio/captura-fechas.js';
 export async function registrar({app,pool,config}){
  const read=readRoute(app,pool,config);
  read('/api/v1/captura/ordenes/:id/revision',['ordenes.revisar'],async(c,req,auth)=>{
@@ -59,7 +59,7 @@ export async function registrar({app,pool,config}){
        WHERE w2.laboratory_id=o.laboratory_id AND w2.order_id=o.id GROUP BY i2.category)g) AS work_types
      FROM works w JOIN work_versions v ON(v.laboratory_id,v.work_id,v.work_revision)=(w.laboratory_id,w.id,w.work_revision) WHERE w.laboratory_id=o.laboratory_id AND w.order_id=o.id)t ON true
    WHERE o.laboratory_id=$1 AND o.capture_schema='captura-v1' AND o.submitted_at IS NOT NULL AND a.review_status='en_revision'
-    AND a.approved_at IS NULL AND a.cancelled_at IS NULL AND a.delivered_at IS NULL AND a.discarded_at IS NULL AND NOT ${ESPERA_CLINICA_SQL}
+    AND a.approved_at IS NULL AND a.cancelled_at IS NULL AND a.delivered_at IS NULL AND a.discarded_at IS NULL
     AND($5::uuid IS NULL OR o.customer_id=$5::uuid)
     AND($6::text IS NULL OR position(lower($6::text) IN lower(cu.display_name))>0)
     AND($7::text IS NULL OR position(lower($7::text) IN lower(coalesce(d.display_name,'')))>0)

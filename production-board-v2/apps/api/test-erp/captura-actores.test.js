@@ -9,7 +9,7 @@ import {authFor} from '../src/security.js';
 let app,http,admin,recepcion,receptionAuth,customer,dentist,staffContext,adminContext,globalContext,labWithoutDuty,branch;
 const staffAuth={laboratory_id:config.labId,user_id:USERS.tecnico};
 const args=()=>({context_id:staffContext,customer_id:customer,requesting_dentist_id:dentist});
-const policy=()=>({who_creates_orders:'ambos',clinic_approves_orders:false,visibility:['ordenes'],budget_visibility:'todos',budget_user_id:null,branch_required:false,expected_revision:'0',reason:'Configuración SINTÉTICA para pruebas de captura'});
+const policy=()=>({who_creates_orders:'ambos',visibility:['ordenes'],branch_required:false,expected_revision:'0',reason:'Configuración SINTÉTICA para pruebas de captura'});
 before(async()=>{
  app=await nuevaApp({dispatcher:false});http=cliente(app);admin=await sesion('admin');recepcion=await sesion('recepcion');
  const row=(await owner.query(`SELECT cd.customer_id,cd.dentist_id FROM customer_dentists cd JOIN customer_profiles cp USING(laboratory_id,customer_id)

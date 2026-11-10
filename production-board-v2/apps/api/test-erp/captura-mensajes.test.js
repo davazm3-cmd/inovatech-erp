@@ -53,7 +53,7 @@ test('F8: portal contextual y avisos revalidan permisos al listar, contar y marc
  await owner.query("INSERT INTO order_contexts(laboratory_id,id,user_id,kind,customer_id,dentist_id) VALUES($1,$2,$3,'clinic_dentist',$4,$5)",[config.labId,ctx,user,orden.customerId,dentist]);
  await owner.query("INSERT INTO order_context_grants(laboratory_id,context_id,permission) VALUES($1,$2,'orders.read')",[config.labId,ctx]);
  const portal=await sesion(user),revision=(await owner.query('SELECT revision::text revision FROM customer_portal_settings WHERE laboratory_id=$1 AND customer_id=$2',[config.labId,orden.customerId])).rows[0].revision;
- const policy=await http.post(admin,`/api/v1/captura/clientes/${orden.customerId}/politicas`,{who_creates_orders:'ambos',clinic_approves_orders:false,visibility:['ordenes'],budget_visibility:'todos',budget_user_id:null,branch_required:false,expected_revision:revision,reason:'Política Chat SINTÉTICA'});assert.equal(policy.status,200,JSON.stringify(policy.body));
+ const policy=await http.post(admin,`/api/v1/captura/clientes/${orden.customerId}/politicas`,{who_creates_orders:'ambos',visibility:['ordenes'],branch_required:false,expected_revision:revision,reason:'Política Chat SINTÉTICA'});assert.equal(policy.status,200,JSON.stringify(policy.body));
  const sent=await http.post(recepcion,url(),{text:'Mensaje para dentista SINTÉTICO'});assert.equal(sent.status,201,JSON.stringify(sent.body));
  const avisos=await http.get(portal,'/api/v1/avisos');assert.equal(avisos.status,200,JSON.stringify(avisos.body));
  const notice=avisos.body.items.find(x=>x.kind==='captura.mensaje_clinica'&&x.entity_id===orden.orderId);assert.ok(notice,JSON.stringify(avisos.body));assert.equal(avisos.body.counts.total,'1');
@@ -105,9 +105,8 @@ test('F8: borrador nativo privado y presupuesto publicado respetan dueño y pol�
  await c.query(`INSERT INTO order_contexts(laboratory_id,id,user_id,kind,customer_id)VALUES($1,$2,$3,'clinic_admin',$4)`,[config.labId,ctx,user,orden.customerId]);
  await c.query(`INSERT INTO order_context_grants(laboratory_id,context_id,permission)VALUES($1,$2,'orders.read')`,[config.labId,ctx]);
  const portalAuth={laboratory_id:config.labId,user_id:user};
- await c.query("UPDATE customer_portal_settings SET capture_confirmed_at=clock_timestamp(),budget_visibility='designada',budget_user_id=$3,revision=revision+1 WHERE laboratory_id=$1 AND customer_id=$2",[config.labId,orden.customerId,USERS.recepcion]);
- assert.equal((await autorizarChat(c,config,portalAuth,{orderId:id,contextId:ctx})).side,'clinica','R231 administrador siempre ve presupuesto');
- await c.query("UPDATE customer_portal_settings SET capture_confirmed_at=clock_timestamp(),budget_visibility='todos',budget_user_id=NULL,revision=revision+1 WHERE laboratory_id=$1 AND customer_id=$2",[config.labId,orden.customerId]);
+ assert.equal((await autorizarChat(c,config,portalAuth,{orderId:id,contextId:ctx})).side,'clinica','R-231 administrador siempre ve presupuesto');
+ await c.query("UPDATE customer_portal_settings SET capture_confirmed_at=clock_timestamp(),revision=revision+1 WHERE laboratory_id=$1 AND customer_id=$2",[config.labId,orden.customerId]);
  assert.equal((await autorizarChat(c,config,portalAuth,{orderId:id,contextId:ctx})).side,'clinica');
  }finally{await c.query('ROLLBACK');c.release();}
 });

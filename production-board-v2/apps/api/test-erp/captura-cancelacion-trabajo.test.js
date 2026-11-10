@@ -56,7 +56,7 @@ test('R195 cancela una UP sin tocar el trabajo vecino, cotización ni cargo cong
  await setupReason();const clinicContext=randomUUID();await owner.query("INSERT INTO order_contexts(laboratory_id,id,user_id,kind,customer_id)VALUES($1,$2,$3,'clinic_admin',$4)",[config.labId,clinicContext,USERS.logistica,customer]);
  await owner.query("INSERT INTO order_context_grants(laboratory_id,context_id,permission)VALUES($1,$2,'orders.read')",[config.labId,clinicContext]);
  const rev=(await owner.query('SELECT revision::text FROM customer_portal_settings WHERE laboratory_id=$1 AND customer_id=$2',[config.labId,customer])).rows[0]?.revision??'0';
- const policy=await http.post(admin,`/api/v1/captura/clientes/${customer}/politicas`,{who_creates_orders:'ambos',clinic_approves_orders:false,visibility:['ordenes'],budget_visibility:'todos',budget_user_id:null,branch_required:false,expected_revision:rev,reason:'Aviso R195 SINTÉTICO'});assert.equal(policy.status,200,JSON.stringify(policy.body));
+ const policy=await http.post(admin,`/api/v1/captura/clientes/${customer}/politicas`,{who_creates_orders:'ambos',visibility:['ordenes'],branch_required:false,expected_revision:rev,reason:'Aviso R195 SINTÉTICO'});assert.equal(policy.status,200,JSON.stringify(policy.body));
  const f=await create({withProof:true}),sku=await materialDemand(f),accepted=await accept(f);
  for(const w of accepted.works){const inc=await incorporation(f,[w.work_id]);const r=await post(inc.path,inc.body);assert.equal(r.status,200,JSON.stringify(r.body));}
  const before=await dto(f.id),target=accepted.works[0],neighbor=accepted.works[1],base=`/api/v1/captura/ordenes/${f.id}/trabajos/${target.work_id}/cancelacion`;

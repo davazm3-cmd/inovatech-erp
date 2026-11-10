@@ -153,7 +153,7 @@ async function portalContext(customerId,{economia=false}={}){
  await owner.query("INSERT INTO order_contexts(laboratory_id,id,user_id,kind,customer_id)VALUES($1,$2,$3,'clinic_staff',$4)",[config.labId,c.id,u,customerId]);
  for(const p of ['orders.read','orders.create',...(economia?['orders.economy.read']:[])])await owner.query('INSERT INTO order_context_grants(laboratory_id,context_id,permission)VALUES($1,$2,$3)',[config.labId,c.id,p]);
  const rev=(await owner.query('SELECT revision::text FROM customer_portal_settings WHERE laboratory_id=$1 AND customer_id=$2',[config.labId,customerId])).rows[0]?.revision??'0';
- const pol=await http.post(admin,`/api/v1/captura/clientes/${customerId}/politicas`,{who_creates_orders:'ambos',clinic_approves_orders:false,visibility:['ordenes'],budget_visibility:'todos',budget_user_id:null,branch_required:false,expected_revision:rev,reason:'Portal S37 SINTÉTICO'});assert.equal(pol.status,200,JSON.stringify(pol.body));
+ const pol=await http.post(admin,`/api/v1/captura/clientes/${customerId}/politicas`,{who_creates_orders:'ambos',visibility:['ordenes'],branch_required:false,expected_revision:rev,reason:'Portal S37 SINTÉTICO'});assert.equal(pol.status,200,JSON.stringify(pol.body));
  return {c,session:await sesion(u)};
 }
 const sinImportes=value=>assert.ok(!/(price|precio|total|importe|amount|subtotal|monto)/i.test(JSON.stringify(value)),'la proyección no debe traer importes: '+JSON.stringify(value));

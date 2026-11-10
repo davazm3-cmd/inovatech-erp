@@ -15,7 +15,7 @@ export async function registrar({app,pool,config,workChangeAdapterCapabilities=a
    JOIN catalog_item_versions cv ON(cv.laboratory_id,cv.item_id,cv.version)=(v.laboratory_id,v.catalog_item_id,v.catalog_item_version)
    WHERE w.laboratory_id=$1 AND w.order_id=$2 ORDER BY w.position`,[config.labId,orderId])).rows;
   const adapter=typeof workChangeAdapterCapabilities==='function'?await workChangeAdapterCapabilities({client:c,config,auth,orderId,contextId,order:dto}):{acceptance:false,notice:false};
-  const closed=Boolean(dto.awaiting_clinic_approval||terminated||dto.cycle.delivered_at||dto.cycle.cancelled_at||dto.cycle.discarded_at);
+  const closed=Boolean(terminated||dto.cycle.delivered_at||dto.cycle.cancelled_at||dto.cycle.discarded_at);
   const adapterMissing=Boolean(dto.cycle.approved_at&&adapter.acceptance!==true||dto.cycle.review_status!=='borrador'&&adapter.notice!==true);
   const activeCount=works.filter(w=>!w.retired_at).length;
   const reasons=async key=>(await c.query('SELECT code,label FROM tech_catalog_items WHERE laboratory_id=$1 AND catalog_key=$2 AND active ORDER BY ordinal,code',[config.labId,key])).rows;

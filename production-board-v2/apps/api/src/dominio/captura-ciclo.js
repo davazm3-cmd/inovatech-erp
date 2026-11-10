@@ -1,4 +1,3 @@
-import {registrarPendienteAprobacionClinica} from './captura-aprobacion-clinica.js';
 import {registrarRecepcionDigital,registrarRecepcionLaboratorio} from './captura-recepcion-digital.js';
 import {randomUUID} from 'node:crypto';
 import {ApiError} from '../security.js';
@@ -32,7 +31,7 @@ export function validarAccionCiclo(item,action,{userId,side,today}){
 }
 export function validarVisibilidadPresupuesto(context,item,policy){
  if(!item.published_at||context.kind==='lab_staff'||context.kind==='independent_dentist'||context.kind==='clinic_admin')return;
- if(!policy?.capture_confirmed_at||policy.budget_visibility==='designada'&&policy.budget_user_id!==context.user_id)
+ if(!policy?.capture_confirmed_at||context.prices_visible!==true)
   throw new ApiError(403,'NO_AUTORIZADO','Este contexto no puede convertir el presupuesto.');
 }
 export async function leerCicloCaptura(c,config,orderId,{lock=false}={}){
@@ -64,7 +63,6 @@ export async function aplicarAccionCiclo(c,config,{auth,key,orderId,expected_rev
  const today=await labToday(c,config),side=['lab_staff','lab_admin','technician'].includes(context.kind)?'laboratorio':'clinica';
  validarAccionCiclo(item,action,{userId:auth.user_id,side,today});
  if(['publicar','enviar'].includes(action))await confirmarArchivosCaptura(c,config,{orderId,auth,context,attachment_ids,scan_link_ids});
- if(action==='enviar'&&authority.policy?.clinic_approves_orders===true&&['clinic_staff','clinic_dentist'].includes(context.kind))return registrarPendienteAprobacionClinica(c,config,{auth,key,orderId,contextId:context_id,expectedRevision:expected_revision});
  if(action==='publicar'){
   // Adaptador105 verifica la cotización guardada y vigente sin volver a calcularla.
   // Es dependencia del servidor, nunca un dato del cuerpo HTTP.

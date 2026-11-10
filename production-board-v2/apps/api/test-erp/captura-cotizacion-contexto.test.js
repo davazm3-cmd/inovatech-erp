@@ -19,7 +19,7 @@ before(async()=>{
  }catch(e){await c.query('ROLLBACK');throw e;}finally{c.release();}
 
  const rev=(await owner.query('SELECT revision::text FROM customer_portal_settings WHERE laboratory_id=$1 AND customer_id=$2',[f.lab,f.customer])).rows[0]?.revision??'0';
- const policy=await http.post(admin,`/api/v1/captura/clientes/${f.customer}/politicas`,{who_creates_orders:'ambos',clinic_approves_orders:false,visibility:['ordenes'],budget_visibility:'todos',budget_user_id:null,branch_required:false,expected_revision:rev,reason:'Política SINTÉTICA CA020'});assert.equal(policy.status,200,JSON.stringify(policy.body));
+ const policy=await http.post(admin,`/api/v1/captura/clientes/${f.customer}/politicas`,{who_creates_orders:'ambos',visibility:['ordenes'],branch_required:false,expected_revision:rev,reason:'Política SINTÉTICA CA020'});assert.equal(policy.status,200,JSON.stringify(policy.body));
  const revision=(await owner.query('SELECT revision::text FROM order_admin WHERE laboratory_id=$1 AND order_id=$2',[f.lab,f.order])).rows[0].revision;const q=await http.post(admin,`/api/v1/captura/ordenes/${f.order}/cotizacion`,{context_id:f.context,expected_revision:revision,kind:'guardada',reason:null});assert.equal(q.status,201,JSON.stringify(q.body));
 });after(async()=>{
  await restaurarConfiguracion(owner,config.labId,USERS.admin,configuracionPrevia??[]);await app?.close();await owner.end();});

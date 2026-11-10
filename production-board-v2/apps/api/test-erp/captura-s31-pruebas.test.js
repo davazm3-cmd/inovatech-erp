@@ -87,7 +87,7 @@ test('CA-140: DENTISTA_CON_PORTAL con texto literal y aprobar no abre dinero ni 
  assert.equal(r.status,422);assert.equal(r.body.code,'CAMPO_OBLIGATORIO');assert.equal(r.body.message,T.textoCanalRespuesta({dentista:dentist.display_name}));
  // El dentista con portal aprueba por sí mismo: el permiso de lectura de su contexto no se amplía.
  const rev=(await owner.query('SELECT revision::text FROM customer_portal_settings WHERE laboratory_id=$1 AND customer_id=$2',[lab,o.customerId])).rows[0].revision;
- const pol=await http.post(admin,`/api/v1/captura/clientes/${o.customerId}/politicas`,{who_creates_orders:'ambos',clinic_approves_orders:false,visibility:['ordenes'],budget_visibility:'todos',budget_user_id:null,branch_required:false,expected_revision:rev,reason:'Política CA-140 SINTÉTICA'});assert.equal(pol.status,200,JSON.stringify(pol.body));
+ const pol=await http.post(admin,`/api/v1/captura/clientes/${o.customerId}/politicas`,{who_creates_orders:'ambos',visibility:['ordenes'],branch_required:false,expected_revision:rev,reason:'Política CA-140 SINTÉTICA'});assert.equal(pol.status,200,JSON.stringify(pol.body));
  const portal=await sesion(portalUser);
  const before=(await owner.query('SELECT count(*)::int n FROM order_context_grants WHERE laboratory_id=$1 AND context_id=$2',[lab,portalContext])).rows[0].n;
  const ajenaAntes=(await http.raw(portal,{url:base(otra),headers:{'x-order-context':portalContext}})).status;

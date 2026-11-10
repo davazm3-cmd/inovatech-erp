@@ -1,4 +1,3 @@
-import {cargarEsperaClinica,exigirAccesoEsperaClinica} from './captura-espera-clinica.js';
 import {leerAutoridadPresupuestoCaptura} from './captura-presupuesto-policy.js';
 import {randomUUID} from 'node:crypto';
 import {ApiError} from '../security.js';
@@ -20,15 +19,14 @@ export async function autorizarArchivosCaptura(c,config,auth,{orderId,contextId=
  JOIN customers cu ON(cu.laboratory_id,cu.id)=(o.laboratory_id,o.customer_id)
  JOIN order_admin a ON(a.laboratory_id,a.order_id)=(o.laboratory_id,o.id) WHERE o.laboratory_id=$1 AND o.id=$2 ${lock?'FOR SHARE OF o':''}`,[config.labId,orderId])).rows[0];
  if(!row)throw new ApiError(portal?403:404,portal?'NO_AUTORIZADO':'NO_ENCONTRADO');
- row=await cargarEsperaClinica(c,config,row);exigirAccesoEsperaClinica(row,resolved?.context,auth.user_id,{write});
  const order={...row,laboratory_id:config.labId,header:{requesting_dentist_id:row.requesting_dentist_id,customer_branch_id:row.customer_branch_id}};
  if(resolved){try{requireCustomerRead(resolved,order);}catch(e){if(e instanceof ApiError)throw new ApiError(403,'NO_AUTORIZADO');throw e;}}
- if(!row.clinic_approval_pending&&(row.review_status==='borrador'&&!row.published_at&&row.captured_by!==auth.user_id||row.discarded_at&&row.captured_by!==auth.user_id))throw new ApiError(403,'NO_AUTORIZADO');
+ if((row.review_status==='borrador'&&!row.published_at&&row.captured_by!==auth.user_id||row.discarded_at&&row.captured_by!==auth.user_id))throw new ApiError(403,'NO_AUTORIZADO');
  if(portal&&row.customer_kind==='clinic'){
-  const p=(await c.query(`SELECT capture_confirmed_at,visibility,budget_visibility,budget_user_id FROM customer_portal_settings WHERE laboratory_id=$1 AND customer_id=$2 ${lock?'FOR SHARE':''}`,[config.labId,row.customer_id])).rows[0];
+  const p=(await c.query(`SELECT capture_confirmed_at,visibility FROM customer_portal_settings WHERE laboratory_id=$1 AND customer_id=$2 ${lock?'FOR SHARE':''}`,[config.labId,row.customer_id])).rows[0];
   if(!p?.capture_confirmed_at||!p.visibility?.includes('ordenes'))throw new ApiError(409,'CONFIGURACION_PENDIENTE','El laboratorio aún no termina de configurar esta función. Comuníquese con el laboratorio.');
   const budget=await leerAutoridadPresupuestoCaptura(c,config,{order:row,context:resolved.context,userId:auth.user_id,orderReadAllowed:true,lock});
-  if(!row.clinic_approval_pending&&budget.isBudget&&!budget.canViewBudget)throw new ApiError(403,'NO_AUTORIZADO');
+  if(budget.isBudget&&!budget.canViewBudget)throw new ApiError(403,'NO_AUTORIZADO');
  }
  if(write){
   const state=(await c.query(`SELECT cancelled_at,delivered_at,approved_at,discarded_at FROM order_admin WHERE laboratory_id=$1 AND order_id=$2 ${lock?'FOR UPDATE':''}`,[config.labId,orderId])).rows[0];

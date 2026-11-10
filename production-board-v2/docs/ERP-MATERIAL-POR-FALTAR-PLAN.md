@@ -70,7 +70,7 @@ por la demanda vigente. S4 lo cuenta al vuelo, sin escribir nada:
 - **Se suma a `D`** con el folio del pedido y se entrega aparte como `review_demand` (la pantalla lo muestra en el detalle de
   la necesidad). No se resta `inventory_demand_differences`: antes del evento no hay diferencias aceptadas.
 - **Aviso:** se evalúa con los artículos de la receta del pedido cuando entra a revisión (`enviar` en `captura-ciclo.js`, la
-  aprobación clínica en `captura-aprobacion-clinica.js`) y tras una edición sin aceptar (`captura-edicion-nativa.js`).
+  aprobación clínica, retirada por CAP-12, ya no existe) y tras una edición sin aceptar (`captura-edicion-nativa.js`).
   Devolver o cancelar bajan la necesidad sin evaluar: el aviso se resuelve en la siguiente evaluación del artículo, como en
   S3.
 - **Al aceptar** el pedido deja de estar sin aprobar: sale de `review_demand` y lo que no quepa vuelve como faltante por `F`.

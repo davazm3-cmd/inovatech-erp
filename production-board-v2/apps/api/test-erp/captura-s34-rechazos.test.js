@@ -10,7 +10,7 @@ const lab=config.labId;
 let app,http,admin,recepcion;
 before(async()=>{app=await nuevaApp();http=cliente(app);admin=await sesion('admin');recepcion=await sesion('recepcion');});
 after(async()=>{await app.close();await owner.end();});
-const politica=(cambios={})=>({who_creates_orders:'ambos',clinic_approves_orders:false,visibility:['ordenes'],budget_visibility:'todos',budget_user_id:null,branch_required:false,expected_revision:'0',reason:'Prueba S34 SINTÉTICA',...cambios});
+const politica=(cambios={})=>({who_creates_orders:'ambos',visibility:['ordenes'],branch_required:false,expected_revision:'0',reason:'Prueba S34 SINTÉTICA',...cambios});
 
 test('V-305: políticas en una cuenta que no es clínica → 422 SOLO_CLINICA con el nombre del cliente',async()=>{
  const ind=(await owner.query("SELECT id,display_name FROM customers WHERE laboratory_id=$1 AND kind='independent_dentist' LIMIT 1",[lab])).rows[0];

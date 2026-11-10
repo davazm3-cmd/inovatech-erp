@@ -12,7 +12,7 @@ export const LIMITES_CAPTURA=Object.freeze([
   'order_state_changes.reason_text','order_reviews.reason_text','order_reviews.update_reason','order_repetitions.reason_text','work_commitment_changes.reason',
   'order_change_requests.reason','order_change_requests.decision_reason','order_header_changes.reason','works.retire_reason','work_line_teeth.mark_text',
   'order_proof_events.note','order_scan_links.withdraw_reason','attachment_withdrawals.reason','attachments.withdraw_reason','order_group_members.removed_reason',
-  'order_sent_item_corrections.note','order_quotes.reason','order_clinic_approvals.reason','price_list_items.zero_reason'],
+  'order_sent_item_corrections.note','order_quotes.reason','price_list_items.zero_reason'],
   pantalla:[['apps/web/src/components/captura/CapturaArchivosPanel.jsx','/ 500 caracteres'],['apps/web/src/components/captura/EstadoOrdenPanel.jsx','/500'],['apps/web/src/components/captura/SolicitudAltaPortal.jsx','/ 500 caracteres']]},
  {v:'V-035',campo:'Nombre de archivo',max:200,columnas:['attachments.file_name'],pantalla:[['apps/web/src/components/captura/CapturaArchivosPanel.jsx','/ 200 caracteres']]},
  {v:'V-037',campo:'Texto de «Otro» en elementos enviados',max:100,columnas:['order_sent_items.other_text'],pantalla:[['apps/web/src/components/captura/captura-plan-editor.mjs','>100']]},

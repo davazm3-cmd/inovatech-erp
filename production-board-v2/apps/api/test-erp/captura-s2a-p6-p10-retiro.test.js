@@ -32,7 +32,7 @@ before(async () => {
   const source=(await q("SELECT cp.customer_id,cd.dentist_id FROM customer_profiles cp JOIN customer_dentists cd ON(cd.laboratory_id,cd.customer_id)=(cp.laboratory_id,cp.customer_id) WHERE cp.laboratory_id=$1 AND cp.code='CLN-001' AND cd.active ORDER BY cd.dentist_id LIMIT 1",[config.labId]))[0];
   assert.ok(source); customer=source.customer_id; dentist=source.dentist_id;
   const revision=(await q('SELECT revision::text FROM customer_portal_settings WHERE laboratory_id=$1 AND customer_id=$2',[config.labId,customer]))[0].revision;
-  const policy=await http.post(lab,`/api/v1/captura/clientes/${customer}/politicas`,{who_creates_orders:'ambos',clinic_approves_orders:false,visibility:['ordenes'],budget_visibility:'todos',budget_user_id:null,branch_required:false,expected_revision:revision,reason:'P6 SINTÉTICO'});
+  const policy=await http.post(lab,`/api/v1/captura/clientes/${customer}/politicas`,{who_creates_orders:'ambos',visibility:['ordenes'],branch_required:false,expected_revision:revision,reason:'P6 SINTÉTICO'});
   assert.equal(policy.status,200,JSON.stringify(policy.body));
   await owner.query("INSERT INTO tech_catalog_items(laboratory_id,id,catalog_key,code,label,attributes) VALUES($1,$2,'motivos_cancelacion','p6-retiro-sintetico','Retiro P6 SINTÉTICO','{\"exige_orden_relacionada\":false}') ON CONFLICT(laboratory_id,catalog_key,code) DO NOTHING",[config.labId,randomUUID()]);
   for(const [kind,name,withDentist] of [['clinic_admin','admin',false],['clinic_staff','staff',false],['clinic_dentist','dentist',true]]){
