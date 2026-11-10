@@ -2596,7 +2596,7 @@ capturó. Va ligada a la versión de cabecera que crea la corrección: una fila 
   `fijarCompromiso`, `cancelarOrden`, `descancelarOrden`, `corregirEstado`, `solicitarCambio`, `retirarSolicitudCambio`,
   `resolverSolicitudCambio`, `planearPrueba`, `registrarEventoPrueba`, `escribirMensaje`, `marcarMensajesLeidos` (DEC-CAP-44), `agregarEnlaceEscaneo`, `retirarEnlaceEscaneo`,
   `restaurarArchivo`, `reclasificarArchivo` (CLI-03), `archivarOrden`, `restaurarOrdenArchivada`, `crearRepeticion`, `agruparOrdenes`, `quitarDeGrupo`,
-  `exportarExocad`, `activarCeldaRemovible`, `guardarSucursal`, `guardarSegmento`, `guardarAccesoPortal`, `resolverAprobacionClinica` (R-230, retirado por CAP-12),
+  `exportarExocad`, `activarCeldaRemovible`, `guardarSucursal`, `guardarSegmento`, `guardarAccesoPortal`, `resolverAprobacionClinica` (R-230),
   `guardarUsuarioPortal` (A9; DEC-CAP-39), `retirarTrabajo` y `cancelarTrabajo` (DEC-CAP-37), `restaurarTrabajo`
   (DEC-CAP-74 [I]) (nombres
   propuestos; los que ya
