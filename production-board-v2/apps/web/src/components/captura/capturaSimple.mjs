@@ -180,8 +180,15 @@ export function fijarDisenoCaptura(form,workId,{requiere,nota}={}){
  if(nota!==undefined&&w.requires_design===true)w.design_note=nota;
  return next;
 }
+// Metal del trabajo (220, PRO-57): solo en conceptos que lo piden; elige la ruta. El dentista indica la aleación y si es
+// corona o incrustación, nunca el proceso: la hoja 3 del laboratorio imprime la corona de metal cerámico y cuela la
+// incrustación de metal cerámico y todo el NPG (David, 2026-11-03).
+export const METALES_SIMPLES=[['impreso','Metal cerámico · corona'],['colado_ceramico','Metal cerámico · incrustación'],['colado_npg','NPG · corona o incrustación']];
+export function fijarMetalCaptura(form,workId,metal){
+ const next=structuredClone(form),w=next.works.find(x=>x.id===workId);if(w)w.metal_process=metal||null;return next;
+}
 // Lo que viaja al guardar: un color a medias (guía sin tono, Otro vacío) no se manda y el servidor conserva lo guardado.
 export function dtoPasosTrabajoCaptura(w){
  const s=w.shade,shade=s==null?null:s.other!==undefined?(s.other.trim()?{other:s.other.trim()}:undefined):(s.guide&&s.tone?{guide:s.guide,tone:s.tone,...(s.guide_revision?{guide_revision:s.guide_revision}:{})}:undefined);
- return {...(shade!==undefined?{shade}:{}),cervical_finish_code:w.cervical_finish_code??null,requires_design:w.requires_design??null,design_note:w.requires_design===true?(w.design_note?.trim()||null):null};
+ return {...(shade!==undefined?{shade}:{}),cervical_finish_code:w.cervical_finish_code??null,requires_design:w.requires_design??null,design_note:w.requires_design===true?(w.design_note?.trim()||null):null,metal_process:w.metal_process??null};
 }

@@ -46,6 +46,7 @@ const mapaRestricciones = {
   route_version_closing: [422, 'VALIDACION_FALLIDA', 'la versión debe terminar en Entrega con un nodo obligatorio de Calidad antes'],
   route_nodes_laboratory_id_route_id_version_node_code_key: [422, 'CODIGO_NODO_DUPLICADO', 'hay códigos de nodo repetidos'],
   catalog_item_route_alternates_vigente: [409, 'ALTERNA_EXISTENTE', 'esa ruta ya es una alterna vigente de la variante'],
+  catalog_item_route_alternates_condicion: [409, 'CONDICION_EXISTENTE', 'otra alterna vigente de la variante ya tiene esa misma condición'],
 };
 const conGuardas = fn => guarded(mapaRestricciones, fn);
 
@@ -324,7 +325,8 @@ export async function registrar({app, pool, config}) {
     // Rutas alternas vigentes que declaró el laboratorio (bloque D, opción c): quien revisa solo puede ajustar hacia ellas.
     const alternas = (await c.query(`SELECT a.id,a.catalog_item_id,a.route_id,r.code,r.name,r.active,pl.code AS line_code,pl.label AS line_label,
       (SELECT v.version FROM route_versions v WHERE (v.laboratory_id,v.route_id)=(r.laboratory_id,r.id) AND v.status='publicada') AS published_version,
-      a.reason,${isoText('a.declared_at')} AS declared_at,u.display_name AS declared_by
+      a.reason,${isoText('a.declared_at')} AS declared_at,u.display_name AS declared_by,a.when_metal,a.when_proof_code,a.when_with_proof,
+      (SELECT t.label FROM tech_catalog_items t WHERE t.laboratory_id=a.laboratory_id AND t.catalog_key='pruebas' AND t.code=a.when_proof_code) AS when_proof_label
       FROM catalog_item_route_alternates a JOIN production_routes r ON (r.laboratory_id,r.id)=(a.laboratory_id,a.route_id)
       JOIN production_lines pl ON (pl.laboratory_id,pl.id)=(r.laboratory_id,r.line_id)
       LEFT JOIN users u ON (u.laboratory_id,u.id)=(a.laboratory_id,a.declared_by)
@@ -792,7 +794,9 @@ export async function registrar({app, pool, config}) {
   // borran. Las UP ya incorporadas conservan su ruta.
   command('/api/v1/produccion/ruteo/:id/alternas', {
     name: 'declararRutaAlterna', params: idParam, permissions: CONFIGURAR,
-    schema: z.strictObject({route_id: uuid, reason: texto(500)}),
+    // Condición opcional (220, PRO-57): con ella la alterna se usa sola al pasar a producción cuando el trabajo la cumple.
+    schema: z.strictObject({route_id: uuid, reason: texto(500), when_metal: z.enum(['impreso', 'colado']).nullable().optional(),
+      when_proof_code: z.string().trim().min(1).max(100).nullable().optional(), when_with_proof: z.boolean().nullable().optional()}),
     receipt: receiptFrom({operation_id: z.string(), alternate_id: z.string(), catalog_item_id: z.string(), route_id: z.string(),
       missing_recipe_nodes: z.array(z.string())}),
     execute: ({client: c, auth, key, params, body}) => conGuardas(async () => {
@@ -809,12 +813,18 @@ export async function registrar({app, pool, config}) {
       if (route.id === propuesta.route_id) fail(422, 'RUTA_YA_PROPUESTA', `${route.code} ya es la ruta propuesta de ${item.display_name}`);
       if (!route.active) fail(409, 'RUTA_INACTIVA', `la ruta ${route.code} está inactiva`);
       if (route.published === null) fail(409, 'RUTA_NO_PUBLICADA', `la ruta ${route.code} no tiene versión publicada; no se declaran borradores`);
+      const metal = body.when_metal ?? null, prueba = body.when_proof_code ?? null, conPrueba = body.when_with_proof ?? null;
+      if ((prueba === null) !== (conPrueba === null)) fail(422, 'CONDICION_INCOMPLETA', 'la condición de prueba indica la prueba y si el trabajo la lleva o no');
+      if (prueba && !(await c.query("SELECT 1 FROM tech_catalog_items WHERE laboratory_id=$1 AND catalog_key='pruebas' AND code=$2 AND active", [lab, prueba])).rowCount) {
+        fail(422, 'PRUEBA_NO_VALIDA', 'la prueba de la condición no está activa en el catálogo de pruebas');
+      }
       const id = randomUUID();
-      await c.query(`INSERT INTO catalog_item_route_alternates(laboratory_id,id,catalog_item_id,route_id,reason,declared_by,declare_operation_id)
-        VALUES($1,$2,$3,$4,$5,$6,$7)`, [lab, id, item.id, route.id, reason, auth.user_id, key]);
+      await c.query(`INSERT INTO catalog_item_route_alternates(laboratory_id,id,catalog_item_id,route_id,reason,declared_by,declare_operation_id,when_metal,when_proof_code,when_with_proof)
+        VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`, [lab, id, item.id, route.id, reason, auth.user_id, key, metal, prueba, conPrueba]);
       const faltantes = await nodosFaltantesReceta(c, item.id, route.id);
       await audit(c, config, {actor: auth.user_id, operation: key, module: MODULO, entity: 'ruteo_catalogo', entityId: item.id, action: 'ruta_alterna_declarada',
-        data: {variante: item.display_name, ruta: route.code, linea: route.line_code, motivo: reason, nodos_de_receta_faltantes: faltantes}});
+        data: {variante: item.display_name, ruta: route.code, linea: route.line_code, motivo: reason, nodos_de_receta_faltantes: faltantes,
+          ...(metal || prueba ? {condicion: {metal, prueba, con_prueba: conPrueba}} : {})}});
       return {status: 201, result: {operation_id: key, alternate_id: id, catalog_item_id: item.id, route_id: route.id, missing_recipe_nodes: faltantes}};
     }),
   });

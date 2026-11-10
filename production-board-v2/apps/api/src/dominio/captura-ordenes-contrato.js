@@ -24,7 +24,9 @@ const detailsTrabajo=z.strictObject({colors:z.strictObject({work:colorTrabajo.op
 // Pasos 4 a 6 del trabajo (219, David 2026-10-30): colorímetro con las guías de Configuración, terminación cervical del
 // catálogo técnico y si el doctor pide diseño antes de hacer el trabajo. Sin enviarlos, el trabajo conserva lo guardado.
 const pasosTrabajo={shade:colorTrabajo.nullable().optional(),cervical_finish_code:z.string().regex(/^[a-z0-9][a-z0-9_.-]{0,39}$/).nullable().optional(),
- requires_design:z.boolean().nullable().optional(),design_note:textoCaptura(2000).nullable().optional()};
+ requires_design:z.boolean().nullable().optional(),design_note:textoCaptura(2000).nullable().optional(),
+ // Metal del trabajo (220, PRO-57): solo en conceptos cuya ruta depende del metal.
+ metal_process:z.enum(['impreso','colado_ceramico','colado_npg']).nullable().optional()};
 const state=z.strictObject({tooth:z.number().int(),state:z.enum(['ausente','implante']),implant_system_catalog:txt(100),implant_system_code:txt(100),implant_connection_catalog:txt(100),implant_connection_code:txt(100)});
 export const cuerpoBorradorCaptura=z.strictObject({contract_version:z.literal('2'),context_id:uuid,customer_id:uuid,
  motivos:z.array(motivo).max(5200).optional().default([]),

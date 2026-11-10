@@ -16,17 +16,33 @@ const CATEGORIAS = { fija: 'Fija', removible: 'Removible', implante: 'Implante' 
 
 // Alta de una ruta alterna de la variante (bloque D, opción c; decisión de David del 2026-10-05). Solo rutas activas con
 // versión publicada, distintas de la propuesta y de las alternas vigentes. El servidor lo vuelve a validar y avisa si la receta
-// usa pasos que la ruta no tiene.
+// usa pasos que la ruta no tiene. Con condición (220, PRO-57: metal y prueba que indica el dentista) la alterna se usa sola al
+// pasar a producción cuando el trabajo la cumple; sin condición, solo la elige quien revisa.
+const SIN = '__sin__';
+const METALES = { impreso: 'Impreso', colado: 'Colado (cerámico o NPG)' };
+function textoCondicion(alt) {
+  const partes = [];
+  if (alt.when_metal) partes.push(`metal ${METALES[alt.when_metal].toLowerCase()}`);
+  if (alt.when_proof_code) partes.push(`${alt.when_with_proof ? 'con' : 'sin'} ${alt.when_proof_label ?? 'la prueba indicada'}`);
+  return partes.join(', ');
+}
 function AltaAlternaDialog({ item, routes, lines, onOpenChange, onDone }) {
   const { ejecutar, busy } = useAccion();
   const [routeId, setRouteId] = useState('');
   const [motivo, setMotivo] = useState('');
+  const [metal, setMetal] = useState(SIN);
+  const [prueba, setPrueba] = useState(SIN);
+  const [conPrueba, setConPrueba] = useState('si');
+  const pruebas = useApiQuery('/catalogos-tecnicos/pruebas');
   const propuesta = item.assignment;
   const opciones = routes.filter((r) => r.active && r.published_version !== null && r.id !== propuesta?.route.id
     && !item.alternates.some((a) => a.route_id === r.id));
   const linea = (id) => lines.find((l) => l.id === id)?.label ?? '—';
   const guardar = async () => {
-    const res = await ejecutar(`/produccion/ruteo/${item.catalog_item_id}/alternas`, { route_id: routeId, reason: motivo.trim() });
+    const res = await ejecutar(`/produccion/ruteo/${item.catalog_item_id}/alternas`, {
+      route_id: routeId, reason: motivo.trim(), when_metal: metal === SIN ? null : metal,
+      when_proof_code: prueba === SIN ? null : prueba, when_with_proof: prueba === SIN ? null : conPrueba === 'si',
+    });
     if (!res) return;
     const ruta = routes.find((r) => r.id === routeId);
     toast.success(`Ruta alterna ${ruta?.code ?? ''} declarada para ${item.display_name}`, res.missing_recipe_nodes?.length ? {
@@ -40,8 +56,9 @@ function AltaAlternaDialog({ item, routes, lines, onOpenChange, onDone }) {
         <DialogHeader>
           <DialogTitle>Ruta alterna de {item.display_name}</DialogTitle>
           <DialogDescription>
-            Ruta propuesta: {propuesta ? `${propuesta.route.code} · ${propuesta.route.name}` : '—'}. Quien revisa una orden podrá elegir la alterna por trabajo,
-            con motivo. Si es de otra línea, el trabajo toma la línea de esa ruta.
+            Ruta propuesta: {propuesta ? `${propuesta.route.code} · ${propuesta.route.name}` : '—'}. Sin condición, quien revisa una orden podrá elegir la
+            alterna por trabajo, con motivo. Con condición, el trabajo que la cumple pasa a producción por ella solo. Si es de otra línea, el trabajo toma
+            la línea de esa ruta.
           </DialogDescription>
         </DialogHeader>
         <div className="grid gap-3">
@@ -57,6 +74,34 @@ function AltaAlternaDialog({ item, routes, lines, onOpenChange, onDone }) {
                 ))}
               </SelectContent>
             </Select>
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div className="grid gap-1.5">
+              <Label className="text-xs">Cuando el metal es</Label>
+              <Select value={metal} onValueChange={setMetal}>
+                <SelectTrigger className="h-9 text-xs" aria-label="Condición de metal" data-testid="alterna-metal"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={SIN}>Sin condición de metal</SelectItem>
+                  {Object.entries(METALES).map(([v, l]) => <SelectItem key={v} value={v}>{l}</SelectItem>)}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="grid gap-1.5">
+              <Label className="text-xs">Cuando el trabajo</Label>
+              <div className="flex gap-1.5">
+                <Select value={conPrueba} onValueChange={setConPrueba} disabled={prueba === SIN}>
+                  <SelectTrigger className="h-9 w-[92px] text-xs" aria-label="Lleva o no la prueba"><SelectValue /></SelectTrigger>
+                  <SelectContent><SelectItem value="si">lleva</SelectItem><SelectItem value="no">no lleva</SelectItem></SelectContent>
+                </Select>
+                <Select value={prueba} onValueChange={setPrueba}>
+                  <SelectTrigger className="h-9 text-xs" aria-label="Condición de prueba" data-testid="alterna-prueba"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value={SIN}>Sin condición de prueba</SelectItem>
+                    {(pruebas.data?.items ?? []).map((p) => <SelectItem key={p.code} value={p.code}>{p.label}</SelectItem>)}
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
           </div>
           <div className="grid gap-1.5">
             <Label className="text-xs" htmlFor="alterna-motivo">Motivo</Label>
@@ -171,7 +216,8 @@ const RuteoCatalogo = ({ onChanged }) => {
         </AvisoDatosLaboratorio>
         <p className="mb-3 text-[11px] text-muted-foreground">
           Cada variante del catálogo propone su línea y su ruta al incorporar el trabajo. Solo se asignan rutas activas con versión publicada de la misma línea.
-          Quien revisa la orden puede cambiar la ruta de un trabajo solo a una de sus rutas alternas, con motivo.
+          Quien revisa la orden puede cambiar la ruta de un trabajo solo a una de sus rutas alternas, con motivo. Una alterna con condición (metal o
+          prueba que indica el dentista) se usa sola cuando el trabajo la cumple.
         </p>
         <div className="overflow-x-auto rounded-lg border bg-card">
           <table className="w-full text-xs">
@@ -223,8 +269,9 @@ const RuteoCatalogo = ({ onChanged }) => {
                       <div className="flex max-w-[260px] flex-wrap items-center gap-1">
                         {i.alternates.map((alt) => (
                           <Chip key={alt.id} tone={alt.active && alt.published_version !== null ? 'violet' : 'orange'} className="gap-0.5"
-                            title={`${alt.code} · ${alt.name} · línea ${alt.line_label}. Motivo: ${alt.reason}${alt.declared_by ? ` (${alt.declared_by})` : ''}`}>
+                            title={`${alt.code} · ${alt.name} · línea ${alt.line_label}.${textoCondicion(alt) ? ` Se usa sola cuando: ${textoCondicion(alt)}.` : ''} Motivo: ${alt.reason}${alt.declared_by ? ` (${alt.declared_by})` : ''}`}>
                             <span data-testid="ruta-alterna" className="font-mono">{alt.code}</span>
+                            {textoCondicion(alt) && <span data-testid="ruta-alterna-condicion">· {textoCondicion(alt)}</span>}
                             {!(alt.active && alt.published_version !== null) && <span>· no utilizable</span>}
                             {puedeEditar && (
                               <button type="button" className="ml-0.5 rounded-full p-0.5 hover:bg-violet-100" aria-label={`Retirar la ruta alterna ${alt.code} de ${i.display_name}`}
