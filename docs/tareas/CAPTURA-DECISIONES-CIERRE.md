@@ -394,6 +394,7 @@ textos de CA-010.
 - Fuente: S43.
 
 **38 · Presupuesto con política «una persona designada»** · CA-231 (R-231), CA-190 (R-190) · D-CAP-46
+- **Sustituida en parte por decisión de David (2026-11-09, CAP-12):** ya no hay política «todos» ni «una persona designada»; el 403 (V-310) se queda y aplica al personal y a los dentistas de la clínica cuando la casilla «Mis dentistas ven los precios» está apagada (SPEC R-231).
 - Hoy: quien no está autorizado y lo pide por id recibe 403. El presupuesto impreso muestra importes a quien tiene
   política «todos».
 - La SPEC ya lo dice: CA-231 pide 403 (V-310), y CA-190 dice que quien no lo ve tampoco lo imprime.

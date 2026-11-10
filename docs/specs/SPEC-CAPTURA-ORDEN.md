@@ -25,6 +25,11 @@ que ese documento marca «Decide David» (§3 de ese documento) esperan su respu
 - **Dentistas (ARR-06):** se cargan desde Excel, los independientes y los de clínica, hasta 2000; el laboratorio sí da
   de alta dentistas independientes (`clientes.independientes.permitir_independientes`).
 - **Órdenes en proceso el día de arranque (ARR-03):** no se cargan; solo las órdenes nuevas entran al sistema.
+- **Portal de la clínica (CAP-12, David 2026-11-09):** se retiran «La clínica aprueba sus pedidos» (R-230, con P14,
+  V-307, V-308, `order_clinic_approvals`, la bandeja «Por aprobar» y sus avisos) y la política «Quién ve los
+  presupuestos» con su «persona designada». Los pedidos de una clínica llegan directo a «Por aceptar». Los presupuestos
+  con importes los ven el administrador de la clínica y, solo con la casilla «Mis dentistas ven los precios» encendida, su
+  personal y sus dentistas (R-231). Lo retirado conserva su número con la marca de retiro.
 
 **Citas actualizadas el 2026-10-06 (con el OK de David).** La limpieza previa a la primera subida a GitHub volvió falsas
 algunas citas del «Inovatech hoy». Se corrigieron sin cambiar ninguna regla:
@@ -228,8 +233,8 @@ La captura no ejecuta estos procesos. Con cada uno solo intercambia lo que dice 
 | Integraciones con escáneres | Conectores con escáneres o con su nube. | — | Archivos (STL, PLY, DICOM y fotos) y enlace de escaneo. Una integración futura usaría los mismos comandos de archivos. | VEVI-65; PV-28 |
 
 El chat de la orden ya no está fuera: entra al alcance por decisión de David (2026-10-05, DEC-CAP-44; §1.2, tema 21).
-También entra la aprobación de la clínica antes que el laboratorio: la clínica aprueba sus pedidos si su política lo pide
-(Decisión de David, 2026-10-05, DEC-CAP-40; R-230), lo que resuelve E-04 y DEN-01 para la captura (§15.4). Los cargos los
+La aprobación de la clínica antes que el laboratorio (Decisión de David, 2026-10-05, DEC-CAP-40; R-230) se retiró por
+decisión de David (2026-11-09, CAP-12): los pedidos de la clínica llegan directo al laboratorio, lo que resuelve E-04 y DEN-01 para la captura (§15.4). Los cargos los
 aprueba solo el laboratorio: la aprobación de importes por la clínica se retiró por decisión de David (2026-10-05).
 Tampoco entran, mientras su alcance esté por confirmar:
 
@@ -303,9 +308,9 @@ como lo pide esta SPEC.
 | **Dentista solicitante** | Dentista que pide el trabajo y responde por lo clínico. Toda orden tiene uno. | `order_header_versions.requesting_dentist_id` | DP20 |
 | **Cédula profesional** | **Retirada por decisión de David (2026-10-05, DEC-CAP-72):** no existe ningún campo de cédula profesional, ni en la ficha del dentista ni en la orden. | No existe, y no se agrega | DEC-CAP-72 |
 | **Dentista independiente** | Dentista que es su propio cliente: pide y paga a su nombre. No tiene personal ni políticas del portal; si trabaja con personal, se da de alta como clínica (DEC-CAP-68, DEC-CAP-40). | `customers.kind='independent_dentist'` y contexto `independent_dentist` | ACC-02; DEN-05 |
-| **Dentista de clínica** | Dentista vinculado a una clínica que pide a nombre de ella. Solo sigue sus órdenes y nunca ve dinero, salvo en su presupuesto si la política de su clínica «Quién ve los presupuestos» se lo permite (R-231). | Contexto `clinic_dentist` | ACC-03 |
-| **Administrador de la clínica** | Usuario del portal que administra la cuenta de la clínica. Es el único de la clínica que ve precios y cuentas, salvo los presupuestos que la política de su clínica deja ver a otros (R-231). Si la política lo pide, aprueba los pedidos de su clínica (R-230); los cargos los aprueba solo el laboratorio (Decisión de David, 2026-10-05). | Contexto `clinic_admin` | ACC-02; DP21 |
-| **Personal de la clínica** | Usuario del portal de la clínica que no es dentista ni administrador; por ejemplo, una asistente. Pide por un dentista de su clínica y nunca ve precios, salvo los del presupuesto si la política de su clínica se lo permite (R-231). | No existe: adición (contexto `clinic_staff`, 3.6) | PV-27; DP21 |
+| **Dentista de clínica** | Dentista vinculado a una clínica que pide a nombre de ella. Solo sigue sus órdenes y nunca ve dinero, salvo si el administrador de su clínica enciende la casilla «Mis dentistas ven los precios» (respuesta 27c; R-231). | Contexto `clinic_dentist` | ACC-03 |
+| **Administrador de la clínica** | Usuario del portal que administra la cuenta de la clínica. Ve precios y cuentas; su personal y sus dentistas ven precios, también los del presupuesto, solo si él enciende la casilla «Mis dentistas ven los precios» (respuesta 27c; R-231). No aprueba pedidos: llegan directo al laboratorio (R-230, retirada por decisión de David (2026-11-09, CAP-12)); los cargos los aprueba solo el laboratorio (Decisión de David, 2026-10-05). | Contexto `clinic_admin` | ACC-02; DP21 |
+| **Personal de la clínica** | Usuario del portal de la clínica que no es dentista ni administrador; por ejemplo, una asistente. Pide por un dentista de su clínica y nunca ve precios, salvo si el administrador de su clínica enciende la casilla «Mis dentistas ven los precios» (R-231). | No existe: adición (contexto `clinic_staff`, 3.6) | PV-27; DP21 |
 | **Usuario del portal** | Persona con acceso desde fuera del laboratorio que actúa por un cliente: administrador o personal de la clínica, dentista de clínica o dentista independiente. | `users`, `user_identities`, `order_contexts` | E-10, sustituida el 2026-10-04 |
 | **Portal** | Acceso externo del cliente para pedir, convertir presupuestos, seguir sus órdenes, responder pruebas y, quien puede, ver su cuenta. | Hoy, vista previa interna (`customer_portal_settings`) y captura por contexto | E-10; DEN-05 |
 | **Contexto** | Relación guardada en el servidor que dice por qué cliente y dentista actúa un usuario y qué concesiones tiene. El navegador solo elige su id. | `order_contexts` (`migrations/002_order_customers.sql:14-24`; clases en `migrations/004_manual_payment_grants.sql:3`) | ACC-07 |
@@ -326,7 +331,7 @@ como lo pide esta SPEC.
 | **Orden** | Documento de trabajo para un cliente, un dentista solicitante y un paciente, con uno o varios trabajos. Tiene folio, versiones, bitácora y estado. | `orders`, `order_header_versions`, `order_admin` | — |
 | **Canal** | Por dónde entró la orden: captura del laboratorio, pedido del portal o presupuesto convertido. | `order_header_versions.origin_channel` (texto libre): cambia | H-61 |
 | **Pedido** | Orden que el cliente envía desde el portal, o presupuesto que convierte. Espera la aceptación del laboratorio. | No se distingue: toda orden nace enviada | C13 |
-| **Presupuesto** | Orden en borrador que el laboratorio publica para que la clínica la vea y la convierta en pedido. Vence según la vigencia que fija el laboratorio (DEC-CAP-75); en la clínica lo ve quien fija su política (R-231). | No existe: adición | C13; VEVI-08; VEVI-09 |
+| **Presupuesto** | Orden en borrador que el laboratorio publica para que la clínica la vea y la convierta en pedido. Vence según la vigencia que fija el laboratorio (DEC-CAP-75); en la clínica lo ve su administrador y, con la casilla «Mis dentistas ven los precios» encendida, su personal y sus dentistas (R-231). | No existe: adición | C13; VEVI-08; VEVI-09 |
 | **Borrador** | Orden sin enviar que solo ve quien la guardó. Un borrador del laboratorio no se publica solo. | No existe: adición | H-87; VEVI-F14 |
 | **Aceptación** | Acto explícito con que el laboratorio declara conforme un pedido. Registra quién, cuándo y qué versión. Inovatech y DP18 dicen «aprobar»: es lo mismo. | `order_reviews` con `outcome='conforme'`; `order_admin.approved_at`, `approved_by` | C13; H-141 |
 | **Devolución** | El laboratorio regresa el pedido con observaciones para que se corrija. | `order_reviews` con `outcome='requiere_correccion'` | — |
@@ -467,9 +472,9 @@ desde fuera del laboratorio con su propio usuario.
 | **Técnico** | Laboratorio | Consulta la orden, adjunta archivos y escribe notas internas. No captura ni ve dinero. | `ordenes.leer`, `produccion.operar`; ACC-03 | `tecnico` |
 | **Finanzas** | Laboratorio | Lee importes y cuentas. Resuelve los pagos de una orden cancelada (cobranza, fuera de la captura). | `finanzas.leer`, `ordenes.economia` | `finanzas` |
 | **Otros del laboratorio** | Laboratorio | Calidad, Logística, Almacén y Dirección leen la orden según su permiso y actúan en su propio módulo. No capturan ni aceptan. | Sus permisos | `calidad`, `logistica`, `almacen`, `direccion` |
-| **Administrador de la clínica** | Portal | Sigue todas las órdenes de su clínica, pide (DEC-CAP-39), convierte presupuestos, solicita al laboratorio las altas de su personal, aprueba los pedidos de su clínica si su política lo pide (R-230), ve el precio de cada renglón mientras captura (R-22, R-233) y ve los precios guardados y la cuenta de la clínica. | Contexto `clinic_admin` | — |
-| **Personal de la clínica** | Portal | Pide por un dentista de su clínica, convierte presupuestos y sigue las órdenes; si el laboratorio lo restringe a ciertos dentistas o sucursales, solo por ellos y sus órdenes (DEC-CAP-39). Nunca ve precios, salvo los del presupuesto si la política de su clínica se lo permite (R-231). | Adición: contexto `clinic_staff` | — |
-| **Dentista de clínica** | Portal | Pide para sí, sigue sus órdenes y responde sus pruebas. Nunca ve dinero, salvo los importes de su presupuesto si la política de su clínica se lo permite (R-231). | Contexto `clinic_dentist` | — |
+| **Administrador de la clínica** | Portal | Sigue todas las órdenes de su clínica, pide (DEC-CAP-39), convierte presupuestos, solicita al laboratorio las altas de su personal, ve el precio de cada renglón mientras captura (R-22, R-233) y ve los precios guardados y la cuenta de la clínica. | Contexto `clinic_admin` | — |
+| **Personal de la clínica** | Portal | Pide por un dentista de su clínica, sigue las órdenes y, si ve el presupuesto, lo convierte; si el laboratorio lo restringe a ciertos dentistas o sucursales, solo por ellos y sus órdenes (DEC-CAP-39). Nunca ve precios, salvo si el administrador de su clínica enciende la casilla «Mis dentistas ven los precios» (R-231). | Adición: contexto `clinic_staff` | — |
+| **Dentista de clínica** | Portal | Pide para sí, sigue sus órdenes y responde sus pruebas. Nunca ve dinero, salvo si el administrador de su clínica enciende la casilla «Mis dentistas ven los precios» (R-231). | Contexto `clinic_dentist` | — |
 | **Dentista independiente** | Portal | Pide, sigue sus órdenes, responde sus pruebas y ve los precios guardados y su cuenta. No tiene personal ni políticas del portal (DEC-CAP-68, DEC-CAP-40). | Contexto `independent_dentist` | — |
 
 El propietario de la base (migraciones y semillas) no es un actor del módulo: no captura, no corrige y no cambia estados
@@ -522,11 +527,11 @@ lee el detalle clínico (O-2, D5); los contextos solo los crean el propietario o
 
 | Dato | Administrador de la clínica | Personal de la clínica | Dentista de clínica | Dentista independiente | Base |
 |---|---|---|---|---|---|
-| Órdenes que alcanza | Todas las de su clínica | Todas las de su clínica; si el laboratorio le asigna ciertos dentistas o sucursales, solo las de ellos (DEC-CAP-39); los presupuestos, solo si «Quién ve los presupuestos» se lo permite (R-231) | Solo las suyas (es el dentista solicitante); sus presupuestos, solo si «Quién ve los presupuestos» se lo permite (R-231) | Todas las de su cuenta | `src/customer-access.js:63-66`; `src/ajustes/base.js:29` |
+| Órdenes que alcanza | Todas las de su clínica | Todas las de su clínica; si el laboratorio le asigna ciertos dentistas o sucursales, solo las de ellos (DEC-CAP-39); los presupuestos, solo con la casilla «Mis dentistas ven los precios» encendida (R-231) | Solo las suyas (es el dentista solicitante); sus presupuestos, solo con esa casilla encendida (R-231) | Todas las de su cuenta | `src/customer-access.js:63-66`; `src/ajustes/base.js:29` |
 | Datos de la orden (los de §3.3.1, primera fila) | Sí | Sí | Sí | Sí | DP21 («No se oculta nada más») |
 | Detalle clínico estructurado (odontograma, colores, implantes) | Sí, de las órdenes de su clínica (DEC-CAP-65) | Igual que el administrador, en las órdenes que alcanza (DEC-CAP-39) | Sí, de sus órdenes | Sí | Decisión de David (2026-10-05, DEC-CAP-65), que en el portal sustituye a O-2 (D1–D7). DP21 se lee sobre dinero (R-21) |
 | Instrucciones (texto libre) | Sí, de las órdenes de su clínica, con autor y versiones (DEC-CAP-65) | Igual que el administrador, en las órdenes que alcanza (DEC-CAP-39) | Sí, las de sus órdenes | Igual que el dentista de clínica | Decisión de David (2026-10-05, DEC-CAP-65). Hoy no se proyectan a nadie (`lab-inovatech/docs/SPEC-02-ALTA-ORDENES-LEGACY.md:273`); CLI-02, resuelta para el laboratorio (R-24) |
-| Precio guardado por el laboratorio: desglose, descuentos, recargo y total | Sí | **Nunca**, salvo en el presupuesto si la política de su clínica se lo permite (R-231); con la casilla del administrador de la clínica «Mis dentistas ven los precios» encendida (apagada de fábrica, con actor y bitácora; se suma a la política de presupuestos), sí (respuesta 27c del cuestionario, David 2026-10-22). | **Nunca**, salvo en su presupuesto, igual que el personal (R-231); con la casilla del administrador encendida, sí (respuesta 27c del cuestionario, David 2026-10-22). | Sí | ACC-02; ACC-03; DP21; DP26; DEC-CAP-41 |
+| Precio guardado por el laboratorio: desglose, descuentos, recargo y total | Sí | **Nunca**, salvo con la casilla del administrador de la clínica «Mis dentistas ven los precios» encendida (apagada de fábrica, con actor y bitácora): entonces sí, también en el presupuesto (respuesta 27c del cuestionario, David 2026-10-22; R-231, CAP-12). | **Nunca**, salvo con la casilla del administrador encendida, igual que el personal (respuesta 27c del cuestionario, David 2026-10-22; R-231). | Sí | ACC-02; ACC-03; DP21; DP26; DEC-CAP-41 |
 | Cotización previa: el precio del laboratorio de cada renglón mientras captura | Sí (R-22, R-233) | No | No | Sí (R-22, R-233) | Decisión de David (2026-10-05), que cambia DP26 en esta parte; DP21 |
 | Cuenta: cargos, pagos y saldo | Sí, de toda la clínica y por dentista (cargos por orden agrupados por el dentista solicitante, con subtotal; decisión de David, 2026-10-21), si la política «Qué ve la clínica» incluye «Estado de cuenta» (R-229) [I] | **Nunca** | **Nunca** | Sí, la suya | DP21; ACC-02; ACC-03 |
 | Notas internas del laboratorio | No | No | No | No | DP26 |
@@ -607,7 +612,7 @@ laboratorio o de quien él designe en roles (L10). Qué rol de ejemplo recibe ca
 | # | Acción | Concesión | Administrador de la clínica | Personal | Dentista de clínica | Dentista independiente | Condiciones | Regla |
 |---|---|---|---|---|---|---|---|---|
 | P1 | Ver sus órdenes | `orders.read` | Sí | Sí | Sí, solo las suyas | Sí | Alcance de §3.3.2 | R-19 |
-| P2 | Pedir, guardar un borrador o convertir un presupuesto en pedido | `orders.create` | Sí (DEC-CAP-39) | Sí | Sí, para sí | Sí | Dentista solicitante vinculado y activo; política de la clínica sobre quién pide; un presupuesto lo convierte solo quien lo ve según «Quién ve los presupuestos» (R-231); si la clínica aprueba sus pedidos, el de un dentista o del personal espera esa aprobación (R-230) | R-25, R-26, R-30, R-230 y R-231 |
+| P2 | Pedir, guardar un borrador o convertir un presupuesto en pedido | `orders.create` | Sí (DEC-CAP-39) | Sí | Sí, para sí | Sí | Dentista solicitante vinculado y activo; política de la clínica sobre quién pide; un presupuesto lo convierte solo quien lo ve (R-231); el pedido llega directo al laboratorio (R-230, retirada por CAP-12) | R-25, R-26, R-30 y R-231 |
 | P3 | Marcar urgencia y fecha deseada al pedir | `orders.create` | Sí | Sí | Sí | Sí | El % lo fija el laboratorio; queda registrado quién marcó la urgencia (DEC-CAP-102); con varios trabajos, la fecha deseada de cada uno va en su ventana (R-237) | R-129 y R-237 |
 | P4 | Corregir un pedido devuelto | `orders.create`, con autoridad de captura para ese cliente y dentista | Sí (A2; DEC-CAP-39) | Sí | Sí, si es su pedido | Sí | Solo si fue devuelto | R-13 |
 | P5 | Solicitar un cambio o la cancelación después de la aceptación | `orders.create` [I], con autoridad de captura para ese cliente y dentista | Sí | Sí (si el laboratorio lo restringe, solo en las órdenes de sus dentistas o sucursales asignados) | Sí, si es su pedido | Sí | De Aceptada a Terminada; en Terminada solo un cambio: la cancelación se rechaza (V-348); el laboratorio aplica o rechaza (DEC-CAP-37; DEC-CAP-67); nunca en una orden cerrada | R-174 y R-192 |
@@ -615,11 +620,11 @@ laboratorio o de quien él designe en roles (L10). Qué rol de ejemplo recibe ca
 | P7 | Archivar en su propia vista | `orders.read` | Sí | Sí [I] | Sí [I] | Sí, como la clínica, sin afectar la vista del laboratorio (DEC-CAP-69) | Solo antes de que el laboratorio acepte | R-201 |
 | P8 | Aprobar una prueba o pedir ajuste | Adición: `proofs.approve`, `proofs.request_adjustments` | No | No | Sí, en sus órdenes | Sí | Prueba enviada; el ajuste exige motivo. Si el dentista tiene cuenta activa en el portal, solo él responde: ni el laboratorio, ni el personal, ni el administrador de la clínica responden por él (Decisión de David, 2026-10-05, DEC-CAP-47; V-335) | R-140 |
 | P9 | Adjuntar archivos | `orders.create` [I] | Sí | Sí | Sí | Sí | Antes de la aceptación, directo; después, solo dentro de una solicitud de cambio (R-174, §9.6); nunca en una orden cerrada; hasta 60 MiB por archivo de escaneo, o el límite menor del laboratorio (DEC-CAP-61) | R-174 y R-185 |
-| P10 | Ver los precios: al capturar, el de cada renglón; después, los de la cotización vigente | `orders.economy.read` | Sí | Nunca, salvo en el presupuesto si la política de su clínica se lo permite (R-231) | Nunca, salvo en su presupuesto, igual que el personal (R-231) | Sí | Al capturar, el precio del laboratorio de cada renglón, y guardar o enviar es aceptarlo (R-22, R-233); después, la cotización vigente de la orden; la excepción del presupuesto no concede `orders.economy.read` [I] | R-20, R-22, R-231 y R-233 |
+| P10 | Ver los precios: al capturar, el de cada renglón; después, los de la cotización vigente | `orders.economy.read` | Sí | Nunca, salvo con la casilla «Mis dentistas ven los precios» encendida (respuesta 27c; R-231) | Nunca, salvo con esa casilla encendida, igual que el personal (R-231) | Sí | Al capturar, el precio del laboratorio de cada renglón, y guardar o enviar es aceptarlo (R-22, R-233); después, la cotización vigente de la orden; la excepción del presupuesto no concede `orders.economy.read` [I] | R-20, R-22, R-231 y R-233 |
 | P11 | Ver la cuenta | `orders.economy.read` | Sí, de la clínica, si la política «Qué ve la clínica» incluye «Estado de cuenta» (R-229) [I] | Nunca | Nunca | Sí, la suya | Vista de solo lectura con datos de cobranza | R-20 y R-229 |
 | P12 | Aceptar su propio pedido, fijar el % de urgencia, poner descuentos o precios | — | Nunca | Nunca | Nunca | Nunca | Solo el laboratorio (decisión de David, 2026-10-05: DEC-CAP-100 y DEC-CAP-101) | R-120 y R-170 |
 | P13 | Exportar a exocad | — | No | No | No | No | Solo personal del laboratorio con lectura del detalle clínico y además el permiso de exportación `ordenes.exportar` (A10); nunca un usuario del portal (decisión de David, 2026-10-05, DEC-CAP-101 y DEC-CAP-45) | R-150 |
-| P14 | Aprobar o rechazar los pedidos de su clínica | Contexto `clinic_admin` [I] | Sí, si la política de su clínica lo pide | No | No | No: no tiene estas políticas (DEC-CAP-40) | Pedido: antes de que llegue al laboratorio; rechazar exige motivo (V-307); aprobar no es aceptar. La parte de importes: **retirada por decisión de David (2026-10-05)**: solo el laboratorio aprueba cargos | R-230 |
+| P14 | **Retirada por decisión de David (2026-11-09, CAP-12).** Era: aprobar o rechazar los pedidos de su clínica | — | — | — | — | — | Los pedidos de la clínica llegan directo al laboratorio; la parte de importes ya se había retirado (2026-10-05) | R-230 |
 | P15 | Leer y escribir en el chat de la orden | Alcance de §3.3.2 [I] | Sí, en las órdenes que alcanza | Sí, en las órdenes que alcanza | Sí, en sus órdenes | Sí | Desde que la orden deja de ser privada (un borrador no tiene chat); en una orden cerrada solo se lee; escribir no da acceso a dinero ni a otras órdenes (Decisión de David, 2026-10-05, DEC-CAP-44) | R-238 a R-240 |
 
 ### 3.6 Adiciones al modelo de permisos
@@ -754,13 +759,11 @@ catálogo completo de eventos está en §9.8.
 3. Puede guardar un borrador y retomarlo después. Para quien ve precios, guardar o enviar es aceptar el costo que vio:
    la cotización se guarda con quién la aceptó y cuándo, y la que queda al enviar es la cotización inicial (R-233).
 4. Envía. El servidor valida, busca duplicados (§4.13), congela quién pidió y pone el pedido en la bandeja «Por aceptar».
-   Si la clínica aprueba sus pedidos (R-230) y quien envía es un dentista o el personal de la clínica, antes el pedido
-   espera la aprobación del administrador de la clínica: aprobarlo es el envío; rechazarlo lo regresa a quien lo
-   capturó, con motivo.
+   El pedido de una clínica llega directo: la clínica no lo aprueba antes (R-230, retirada por decisión de David (2026-11-09, CAP-12)).
 
 - Regla R-26 · Quién pide desde el portal.
 - Regla R-229 · Las políticas del portal de cada clínica tienen efecto y se eligen al darla de alta.
-- Regla R-230 · La clínica aprueba sus pedidos antes que el laboratorio, si su política lo pide.
+- Regla R-230 · **Retirada (CAP-12, 2026-11-09):** la clínica ya no aprueba sus pedidos.
 - Regla R-22 · Precios al capturar en el portal: solo para quien ve dinero.
 - Regla R-233 · En el portal, guardar o enviar es aceptar el costo que se vio.
 - Regla R-163 · Borrador: privado de su autor, sin folio ni demanda de material.
@@ -775,9 +778,7 @@ catálogo completo de eventos está en §9.8.
 | Guardar borrador | O, V, A `borrador_captura_guardado` (sin evento en la historia; decisión de David, 2026-10-21) | solo la clínica |
 | Enviar | O, V (versión enviada), E `pedido_enviado` (usuario, dentista, canal), A, N a quien revisa | ambos |
 | Aceptar el costo (quien ve precios, al guardar o enviar; R-233) | cotización `aceptada_portal` con quién y cuándo; E `costo_aceptado` [I] | quien ve importes en la clínica; el laboratorio cuando la orden deja de ser privada |
-| Esperar la aprobación de la clínica (R-230) | O, V, E `pedido_por_aprobar`, N al administrador de la clínica | solo la clínica |
-| Aprobar en la clínica (R-230) | lo de «Enviar», con quién aprobó; E `pedido_aprobado_clinica` | ambos |
-| Rechazar en la clínica (R-230) | O, E `pedido_rechazado_clinica` con motivo, N a quien capturó | solo la clínica |
+| Esperar, aprobar o rechazar en la clínica (R-230) | **Retirado por decisión de David (2026-11-09, CAP-12)**: el pedido no espera a la clínica | — |
 | Envío bloqueado por duplicado | O rechazada (409 `DUPLICADO` con candidatas, §4.13); E `duplicado_bloqueado` y A en la orden que ya existía | laboratorio |
 | Interfaz con Inventarios | ninguna al enviar: la demanda de material nace cuando el laboratorio acepta el pedido (Decisión de David, 2026-10-05, DEC-CAP-38), con el evento de negocio `orden_enviada` y la demanda congelada (R-178) | — |
 
@@ -788,9 +789,8 @@ catálogo completo de eventos está en §9.8.
 **Pasos**
 
 1. El laboratorio captura y publica el presupuesto (R-160).
-2. La clínica lo ve en su portal: lo ve, con sus importes, quien fija la política de la clínica «Quién ve los
-   presupuestos» (todos los usuarios con acceso a la orden o una persona designada) y siempre su administrador (R-231). El
-   dentista independiente ve los suyos.
+2. La clínica lo ve en su portal, con sus importes: siempre su administrador y, si él encendió la casilla «Mis dentistas ven los precios»,
+   también su personal y sus dentistas (R-231). El dentista independiente ve los suyos.
 3. La clínica lo convierte en pedido, tal cual o con cambios: lo convierte quien lo ve y además puede crear pedidos (R-26). Si la clínica lo confirmó por otro medio, el laboratorio
    lo convierte en su nombre.
 4. El pedido sigue el camino normal: revisión y aceptación del laboratorio (§4.4).
@@ -1427,7 +1427,7 @@ Las referencias de la columna «Migración» son `migrations/<número>_*.sql:lí
 
 | Tabla | Columna | Tipo | Restricción | Escribe | Por qué |
 |---|---|---|---|---|---|
-| `order_events` | `portal_audience` | lista cerrada: `ninguna`, `clinica`, `clinica_importes` | Obligatoria en filas nuevas, sin valor por defecto; las filas de hoy pasan a `ninguna`. `clinica_importes`: solo los roles de la clínica que ven importes y, en los eventos del presupuesto, quien lo ve según R-231 [I] | Cada comando que escribe el evento | La clínica ve la historia de su orden, sin eventos internos ni importes que su rol no ve (R-215; §9.4, adición 10) |
+| `order_events` | `portal_audience` | lista cerrada: `ninguna`, `clinica`, `clinica_importes` | Obligatoria en filas nuevas, sin valor por defecto; las filas de hoy pasan a `ninguna`. `clinica_importes`: solo los roles de la clínica que ven importes y, con la casilla «Mis dentistas ven los precios» encendida, su personal y sus dentistas (R-231) [I] | Cada comando que escribe el evento | La clínica ve la historia de su orden, sin eventos internos ni importes que su rol no ve (R-215; §9.4, adición 10) |
 
 #### Solicitud de cambio después de aceptar (R-174)
 - Después de aceptado, la clínica **no** edita: pide un cambio. La solicitud guarda lo pedido sin tocar la versión
@@ -1505,10 +1505,9 @@ Las referencias de la columna «Migración» son `migrations/<número>_*.sql:lí
 - El laboratorio puede restringir un contexto `clinic_staff` a ciertos dentistas o sucursales de su clínica: entonces
   solo pide por ellos y solo ve sus órdenes; sin asignación, toda la clínica (DEC-CAP-39). La restricción se guarda con
   el contexto y la escribe el comando controlado de A9; su forma de tabla es [I].
-- El administrador de la clínica (`clinic_admin`) también pide, aprueba los pedidos si su política lo pide (R-230) y es el único de
-  la clínica que ve importes y las cuentas de sus dentistas, salvo los importes del presupuesto que la política deja ver a
-  otros (R-231). El dentista de clínica (`clinic_dentist`) no ve importes fuera de ese caso. Esa excepción la proyecta el
-  servidor solo en el presupuesto, sin dar `orders.economy.read` [I].
+- El administrador de la clínica (`clinic_admin`) también pide y ve importes y las cuentas de sus dentistas. Su personal
+  y el dentista de clínica (`clinic_dentist`) ven importes, también los del presupuesto, solo si él enciende la casilla «Mis dentistas ven los precios»
+  (respuesta 27c; R-231). La clínica ya no aprueba pedidos (R-230, retirada por decisión de David (2026-11-09, CAP-12)).
 - Un contexto `clinic_staff` solo existe en una clínica: el dentista independiente no tiene personal que pida por él; si
   trabaja con personal, se da de alta como clínica (Decisión de David, 2026-10-05, DEC-CAP-68; V-305).
 
@@ -1516,9 +1515,12 @@ Las referencias de la columna «Migración» son `migrations/<número>_*.sql:lí
 |---|---|---|---|---|
 | `order_contexts` | `kind` admite `clinic_staff` | `dentist_id` vacío; `customer_id` de una clínica | Funciones controladas (hoy, solo el propietario o la semilla) | Personal que pide sin ver precios (DP21) |
 | `order_context_grants` | Un contexto `clinic_staff` no admite `orders.economy.read` | Disparador de restricción en la base (no un CHECK: el tipo de contexto vive en `order_contexts`, otra tabla); se dispara al insertar la concesión y al cambiar el tipo del contexto | Igual | C18 en la base, no solo en la pantalla |
-| `customer_portal_settings` | `who_creates_orders` y `visibility` pierden sus valores por defecto (`migrations/021_clientes.sql:106-109`) y admiten vacío; columnas nuevas `clinic_approves_orders` (la clínica aprueba sus pedidos; hoy es el ajuste de todo el laboratorio `clientes.matriz.matriz_aprueba_ordenes`), `quote_viewers` (`todos` o `designada`), `quote_viewer_context_id`, `policy_confirmed_at` y `policy_confirmed_by` | Solo para clientes clínica (disparador de restricción, como el de `customer_branches`); `who_approves_charges` (`migrations/021_clientes.sql:107`) deja de usarse: la política quedó fija en el laboratorio y sale de la pantalla (Retirada por decisión de David (2026-10-05)); la captura no la lee ni la escribe [I]; `visibility` siempre incluye `ordenes`; `quote_viewer_context_id` lleno solo con `designada`, de un contexto activo de esa clínica. Las filas de hoy quedan sin confirmar; una fila sin confirmar no deja pedir ni convertir por el portal (409 `CONFIGURACION_PENDIENTE`) | `guardarAccesoPortal` del laboratorio, con motivo | Que cada política tenga efecto y la elija el laboratorio al dar de alta la clínica (R-26 y R-229 a R-231; DEC-CAP-40 y DEC-CAP-41) |
+| `customer_portal_settings` | `who_creates_orders` y `visibility` pierden sus valores por defecto (`migrations/021_clientes.sql:106-109`) y admiten vacío; columnas nuevas `policy_confirmed_at` y `policy_confirmed_by`. `clinic_approves_orders`, `quote_viewers` y `quote_viewer_context_id` (en el código, `clinic_approves_orders`, `budget_visibility` y `budget_user_id`, migración 104) se **retiraron por decisión de David (2026-11-09, CAP-12)**: una migración nueva deja de usarlas | Solo para clientes clínica (disparador de restricción, como el de `customer_branches`); `who_approves_charges` (`migrations/021_clientes.sql:107`) deja de usarse: la política quedó fija en el laboratorio y sale de la pantalla (Retirada por decisión de David (2026-10-05)); la captura no la lee ni la escribe [I]; `visibility` siempre incluye `ordenes`. Las filas de hoy quedan sin confirmar; una fila sin confirmar no deja pedir ni convertir por el portal (409 `CONFIGURACION_PENDIENTE`) | `guardarAccesoPortal` del laboratorio, con motivo | Que cada política tenga efecto y la elija el laboratorio al dar de alta la clínica (R-26 y R-229 a R-231; DEC-CAP-40 y DEC-CAP-41) |
 
 #### Aprobación de la clínica (R-230)
+**Retirada por decisión de David (2026-11-09, CAP-12).** La clínica ya no aprueba pedidos. La tabla (migración 124) conserva las filas que ya
+tenga, pero no recibe altas nuevas; lo que sigue describe lo que era.
+
 - `order_clinic_approvals` (nueva, de solo alta) guarda cada aprobación o rechazo de un pedido por la clínica. La
   aprobación de importes se retiró por decisión de David (2026-10-05): solo el laboratorio aprueba cargos.
 
@@ -2469,7 +2471,7 @@ capturó. Va ligada a la versión de cabecera que crea la corrección: una fila 
 | `clientes.estados` (existe, cambia) | Qué estado del cliente bloquea la aceptación | igual que hoy | Aceptar (R-171) | 409 `CONFIGURACION_PENDIENTE` al aceptar, igual que hoy con `finanzas.credito`. Hoy, sin configuración, no bloquea nada (`src/modulos/tablero-ordenes.js:203-204`): se corrige |
 | `produccion.plazos` (existe) | Deja de dar la fecha compromiso de la captura (R-127) | — | Producción | — |
 | `clientes.independientes` (existe, cambia) [I] | `permitir_independientes`: apagada, el laboratorio no da de alta dentistas independientes como clientes. `portal_independientes`: apagada, sus dentistas independientes no tienen cuenta en el portal y el laboratorio captura sus pedidos (DEC-CAP-40; DEN-05). Sin valor de fábrica (R-05) | igual que hoy | Alta de un dentista independiente como cliente y de su usuario del portal (R-28, R-229; V-314, V-317) | Sin valor de fábrica: el laboratorio las elige (R-05) |
-| `clientes.matriz` (existe, cambia) [I] | `matriz_aprueba_ordenes` pasa a la política por clínica «La clínica aprueba sus pedidos» (`customer_portal_settings.clinic_approves_orders`, R-229); `activar_matriz` se quita de la pantalla (DEC-CAP-40) | — | — | — |
+| `clientes.matriz` (existe, cambia) [I] | `matriz_aprueba_ordenes` se retira, igual que la política por clínica «La clínica aprueba sus pedidos» que la sustituía (decisión de David, 2026-11-09, CAP-12); `activar_matriz` se quita de la pantalla (DEC-CAP-40) | — | — | — |
 
 #### Catálogos técnicos nuevos (R-08)
 
@@ -2503,7 +2505,7 @@ capturó. Va ligada a la versión de cabecera que crea la corrección: una fila 
 | Notas internas; archivos con visibilidad `interna`; borradores del laboratorio; auditoría | Interna | Sí | No | No | No |
 | Directorio de dentistas y clientes del laboratorio | Interna | Sí | Solo los de su clínica | Solo los de su clínica | No |
 | Paciente, trabajos, dientes, elementos, pruebas, fechas, estados, instrucciones, archivos `compartida` | Compartida | Sí, con el detalle clínico: igual que el dentista (R-24) | Sí, con el detalle clínico (DEC-CAP-65) | El dentista, sus órdenes; el personal, las que alcanza (DEC-CAP-39); los dos con el detalle clínico (DEC-CAP-65) | Sí |
-| Eventos de la orden (`order_events`) | Según `portal_audience` | Todos | `clinica` y `clinica_importes` | Solo `clinica`; en un presupuesto que R-231 les deja ver, también `clinica_importes` [I] | `clinica` y `clinica_importes` |
+| Eventos de la orden (`order_events`) | Según `portal_audience` | Todos | `clinica` y `clinica_importes` | Solo `clinica`; con la casilla «Mis dentistas ven los precios» encendida (R-231), también `clinica_importes` [I] | `clinica` y `clinica_importes` |
 | Mensajes del chat de la orden (R-238) | Compartida | Quien ve la orden | Sí, en las órdenes que alcanza | El dentista, sus órdenes; el personal, las que alcanza | Sí |
 | Archivo de la orden (marca de vista) | De cada usuario | Solo la propia | Solo la propia | Solo la propia | Solo la propia |
 | Registro de impresiones y descargas (R-189) | Interna [I] | Con `ordenes.leer`, en la historia de la orden [I] | No | No | No |
@@ -2548,8 +2550,8 @@ capturó. Va ligada a la versión de cabecera que crea la corrección: una fila 
 | `order_contexts.kind` con `clinic_staff`; disparador de restricción en `order_context_grants` (sin `orders.economy.read`) | Valor nuevo, CHECK y disparador | Funciones controladas | R-25 |
 | Restricción opcional del personal de la clínica a ciertos dentistas y sucursales, guardada con el contexto `clinic_staff` (sin asignación, toda la clínica; DEC-CAP-39); forma de tabla [I] | Tabla o columnas nuevas | `guardarUsuarioPortal` (A9) | R-25 |
 | Comando controlado A9: alta, suspensión y baja de usuarios del portal con su rol y sus concesiones (DEC-CAP-39); alta manual documentada en Keycloak hasta conectar la captura con TRV-04, ya creada (§14.0) | Función de la base, como las de 020 y 021 | `guardarUsuarioPortal` | R-17, R-25 y R-28 |
-| `customer_portal_settings`: políticas sin valores por defecto y solo para clínicas; `clinic_approves_orders`, `quote_viewers`, `quote_viewer_context_id`, `policy_confirmed_at`, `policy_confirmed_by` | Cambio, columnas nuevas y disparador | `guardarAccesoPortal` | R-26, R-229 y R-231 (DEC-CAP-40, DEC-CAP-41) |
-| `order_clinic_approvals` | Tabla nueva, de solo alta; solo pedidos (la aprobación de importes se retiró el 2026-10-05) | `resolverAprobacionClinica` | R-230 (DEC-CAP-40) |
+| `customer_portal_settings`: políticas sin valores por defecto y solo para clínicas; `policy_confirmed_at`, `policy_confirmed_by` (`clinic_approves_orders`, `quote_viewers` y `quote_viewer_context_id` retiradas, CAP-12) | Cambio, columnas nuevas y disparador | `guardarAccesoPortal` | R-26, R-229 y R-231 (DEC-CAP-40, DEC-CAP-41) |
+| `order_clinic_approvals` | **Retirada por decisión de David (2026-11-09, CAP-12)**; era tabla nueva, de solo alta | `resolverAprobacionClinica` | R-230 (DEC-CAP-40) |
 | `customer_dentists.customer_branch_id`; `customer_profiles.branch_required` | Columnas nuevas | Gestión de dentistas y de clientes | R-33 (DEC-CAP-55, DEC-CAP-80, reemplazada por la respuesta 26, David 2026-10-22) |
 | Contexto de recepción para todos los clientes activos (A8) | Cambio en `order_contexts` | Funciones controladas | R-27 (DEC-CAP-66) |
 | `order_admin.quote_valid_until`; ámbito `ordenes.presupuestos` | Columna y ámbito nuevos | `publicarPresupuesto` | R-165 (DEC-CAP-75) |
@@ -2594,7 +2596,7 @@ capturó. Va ligada a la versión de cabecera que crea la corrección: una fila 
   `fijarCompromiso`, `cancelarOrden`, `descancelarOrden`, `corregirEstado`, `solicitarCambio`, `retirarSolicitudCambio`,
   `resolverSolicitudCambio`, `planearPrueba`, `registrarEventoPrueba`, `escribirMensaje`, `marcarMensajesLeidos` (DEC-CAP-44), `agregarEnlaceEscaneo`, `retirarEnlaceEscaneo`,
   `restaurarArchivo`, `reclasificarArchivo` (CLI-03), `archivarOrden`, `restaurarOrdenArchivada`, `crearRepeticion`, `agruparOrdenes`, `quitarDeGrupo`,
-  `exportarExocad`, `activarCeldaRemovible`, `guardarSucursal`, `guardarSegmento`, `guardarAccesoPortal`, `resolverAprobacionClinica` (R-230),
+  `exportarExocad`, `activarCeldaRemovible`, `guardarSucursal`, `guardarSegmento`, `guardarAccesoPortal`, `resolverAprobacionClinica` (R-230, retirado por CAP-12),
   `guardarUsuarioPortal` (A9; DEC-CAP-39), `retirarTrabajo` y `cancelarTrabajo` (DEC-CAP-37), `restaurarTrabajo`
   (DEC-CAP-74 [I]) (nombres
   propuestos; los que ya
@@ -2974,13 +2976,13 @@ Cada actor debe ver el dinero así, y nada más:
 | Laboratorio sin ese permiso, incluido el técnico | Las líneas y sus cantidades, y «faltan precios: …». Ningún importe. |
 | Portal: administrador de la clínica | Mientras captura, el precio del laboratorio de cada renglón (R-22, R-233). Después, el desglose y el total de la cotización vigente de las órdenes de su clínica (la que aceptó al capturar o la que guardó el laboratorio), y las cuentas: importe, pagos y saldo por orden, agrupados por dentista. Las cuentas, solo si la política de su clínica «Qué ve la clínica» incluye «Estado de cuenta» (R-229) [I]. |
 | Portal: dentista independiente | Mientras captura, el precio del laboratorio de cada renglón (R-22, R-233). Después, el desglose y el total de la cotización vigente (la que aceptó al capturar o la que guardó el laboratorio), y su propia cuenta. |
-| Portal: personal de la clínica y dentista de clínica | Ningún precio, total, descuento, recargo, pago, saldo ni documento que los revele, aunque tengan una concesión por error. Hacen pedidos sin ver precios. Única excepción: el presupuesto con sus importes, si la política de su clínica «Quién ve los presupuestos» se lo permite (R-231). |
+| Portal: personal de la clínica y dentista de clínica | Ningún precio, total, descuento, recargo, pago, saldo ni documento que los revele, aunque tengan una concesión por error. Hacen pedidos sin ver precios. Única excepción: con la casilla «Mis dentistas ven los precios» encendida por su administrador, los ven, también en el presupuesto (respuesta 27c; R-231). |
 | Hoja de producción | Sin precios. |
 
 En el portal, solo el dentista independiente y el administrador de la clínica ven el precio al capturar; guardar o enviar
 es aceptarlo (R-22, R-233). La proyección la hace el servidor:
-la respuesta no trae lo que el rol no ve. Ninguna configuración amplía esta regla, salvo la política de presupuestos que
-decidió David (DEC-CAP-41, R-231), y solo dentro del presupuesto.
+la respuesta no trae lo que el rol no ve. Ninguna configuración amplía esta regla, salvo la casilla «Mis dentistas ven los precios» del administrador de la
+clínica (respuesta 27c; R-231, CAP-12): encendida, su personal y sus dentistas ven precios, también en el presupuesto.
 
 - **Origen:** Decisión de David ACC-02 y ACC-03 (SPEC-02 §9.1.1, 2026-09-25;
   `lab-inovatech/docs/SPEC-02-ALTA-ORDENES-LEGACY.md:262-263`) y DP21 (2026-10-04: «El personal de la clínica no ve
@@ -2990,11 +2992,11 @@ decidió David (DEC-CAP-41, R-231), y solo dentro del presupuesto.
   `src/modulos/tablero-ordenes.js:15-17, 158-162`. Conserva LABDEN H-153 y RL-323 (proyección por audiencia) y
   H-171 (pagos por una ruta propia, sin nota interna). Adopta de Vevidental VEVI-04, VEVI-57 y VEVI-58 (Laboratorio ›
   2.2 y 3.6: un rol del portal sin precios no ve importes en ninguna vista) [O]. Corrige H-66, H-68, RL-13, RL-14, RL-18
-  y RL-179. Decisión de David (2026-10-05, DEC-CAP-41): la excepción del presupuesto. Decisión de David (2026-10-05,
+  y RL-179. Decisión de David (2026-10-05, DEC-CAP-41): la excepción del presupuesto, sustituida por la casilla del administrador (respuesta 27c; CAP-12, 2026-11-09). Decisión de David (2026-10-05,
   segunda ronda): el dentista independiente y quien en la clínica ve precios ven el precio de cada renglón al capturar.
 - **Inovatech hoy:** el contenido económico del portal no existe (`src/orders.js:126` —
   `content_status:'not_implemented'`).
-- **Marca:** [O], también el precio al capturar (Decisión de David, 2026-10-05); [I] que la excepción del presupuesto incluya sus importes (DEC-CAP-41, R-231) y que el administrador de la clínica vea las cuentas solo si su política muestra «Estado de cuenta» (R-229) · **Cumple:** C13, C18 ·
+- **Marca:** [O], también el precio al capturar (Decisión de David, 2026-10-05); [O] la casilla del administrador, también en el presupuesto (respuesta 27c; CAP-12, R-231) y que el administrador de la clínica vea las cuentas solo si su política muestra «Estado de cuenta» (R-229) · **Cumple:** C13, C18 ·
   **Decisiones:** DP21, DP26, DEC-CAP-41.
 
 ##### R-21 · Nada más se oculta
@@ -3019,7 +3021,7 @@ las instrucciones las ven la clínica y el laboratorio, con autor y versiones (R
 
 ##### R-22 · Precios al capturar en el portal: solo para quien ve dinero
 
-Mientras captura en el portal, el dentista independiente y quien en la clínica ve precios (su administrador) deben ver
+Mientras captura en el portal, el dentista independiente y quien en la clínica ve precios (su administrador o, con la casilla «Mis dentistas ven los precios», su personal y sus dentistas) deben ver
 el precio del laboratorio de cada renglón de la orden, antes de guardar. Guardar o enviar la orden es aceptar ese costo
 (R-233). El personal y los dentistas de la clínica no ven precios, importes ni descuentos al capturar, en ninguna
 respuesta: si capturan ellos, la orden se envía sin precios a la vista y sin aceptación de costo [I]. Los precios los da
@@ -3082,8 +3084,8 @@ El portal debe tener cuatro clases de usuario, cada una con su contexto:
 | Clase | Contexto | Pide | Ve dinero |
 |---|---|---|---|
 | Administrador de la clínica | `clinic_admin` | Por un dentista vinculado de su clínica (A2 de §3.6; DEC-CAP-39) | Sí: los precios que guardó el laboratorio y las cuentas de su clínica, si su política muestra «Estado de cuenta» (R-229) [I] |
-| Personal de la clínica | `clinic_staff` (adición A1) | Por un dentista vinculado y activo de su clínica; si el laboratorio lo restringe, solo por los dentistas o sucursales asignados | Nunca, salvo en el presupuesto si la política de su clínica se lo permite (R-231) |
-| Dentista de clínica | `clinic_dentist` | Para sí | Nunca, salvo en su presupuesto, igual que el personal (R-231) |
+| Personal de la clínica | `clinic_staff` (adición A1) | Por un dentista vinculado y activo de su clínica; si el laboratorio lo restringe, solo por los dentistas o sucursales asignados | Nunca, salvo con la casilla «Mis dentistas ven los precios» encendida (respuesta 27c; R-231) |
+| Dentista de clínica | `clinic_dentist` | Para sí | Nunca, salvo con esa casilla encendida, igual que el personal (R-231) |
 | Dentista independiente | `independent_dentist` | Para sí; no tiene personal (DEC-CAP-68) | Sí: los precios que guardó el laboratorio y su cuenta |
 
 El personal de la clínica guarda borradores, convierte presupuestos, adjunta archivos y sigue las órdenes de su clínica;
@@ -3121,8 +3123,8 @@ de alta la clínica, sin valor de fábrica (R-229): el valor que hoy pone la tab
 clínica no pide por el portal (409 `CONFIGURACION_PENDIENTE`, V-304). La elección queda en
 `customer_portal_settings.policy_confirmed_*` y la columna pierde su valor por defecto (§5.4). Las políticas solo rigen
 quién pide desde el portal: el laboratorio sigue capturando para esa clínica lo que llega por teléfono o en persona, y
-el texto [L] de V-304 es un aviso en la ficha de la clínica (decisión de David, 2026-10-21). Si la clínica aprueba sus
-pedidos, el de un dentista o del personal espera esa aprobación antes de llegar al laboratorio (R-230). El dentista sale
+el texto [L] de V-304 es un aviso en la ficha de la clínica (decisión de David, 2026-10-21). Los pedidos de la clínica llegan
+directo al laboratorio: la clínica no los aprueba antes (R-230, retirada por CAP-12). El dentista sale
 de la sesión y del vínculo, nunca del navegador.
 
 - **Origen:** Decisión de David (2026-10-04): el alcance incluye los pedidos desde el portal, con acceso externo (E-10
@@ -3195,13 +3197,13 @@ portal, sin valor de fábrica; mientras falte alguna, esa clínica no pide ni co
 | Política | Opciones | Efecto |
 |---|---|---|
 | Quién crea pedidos (`who_creates_orders`) | Los dentistas · Solo la clínica · Ambos | Quién pide por el portal (R-26) |
-| La clínica aprueba sus pedidos (hoy `clientes.matriz.matriz_aprueba_ordenes`) | Sí · No | El pedido de un dentista o del personal espera la aprobación del administrador de la clínica antes de llegar al laboratorio (R-230) |
+| La clínica aprueba sus pedidos | **Retirada por decisión de David (2026-11-09, CAP-12)** | Los pedidos llegan directo al laboratorio (R-230) |
 | Quién aprueba cargos (`who_approves_charges`) | **Retirada por decisión de David (2026-10-05):** queda fija en el laboratorio y sale de la pantalla | Solo el laboratorio aprueba cargos (R-170); la clínica no aprueba importes (R-230) |
 | Qué ve la clínica en su portal (`visibility`) | Estado de cuenta · Historial de trabajos · Tipos de trabajo solicitados · Alertas operativas; «Órdenes» va siempre | Muestra u oculta esas secciones del portal de la clínica |
-| Quién ve los presupuestos | Todos los usuarios de la clínica con acceso a la orden · Una persona designada | R-231 |
+| Quién ve los presupuestos | **Retirada por decisión de David (2026-11-09, CAP-12):** ya no se elige | Lo decide la casilla «Mis dentistas ven los precios» del administrador de la clínica (R-231) |
 
 - El efecto de cada casilla sale de su significado en Inovatech y nunca contradice una decisión de David: el personal no
-  ve precios salvo en el presupuesto (R-231); solo el administrador de la clínica ve las cuentas (DP21); el detalle
+  ve precios salvo con la casilla «Mis dentistas ven los precios» (R-231); solo el administrador de la clínica ve las cuentas (DP21); el detalle
   clínico se lee según R-21 (DEC-CAP-65); la restricción opcional del personal sigue DEC-CAP-39; y solo el laboratorio
   acepta (DEC-CAP-100, R-170).
 - Una opción que contradiría una de esas decisiones no se ofrece, y la pantalla dice por qué (V-306): quitar «Órdenes»,
@@ -3216,8 +3218,8 @@ portal, sin valor de fábrica; mientras falte alguna, esa clínica no pide ni co
 **Casillas de todo el laboratorio que no son de una clínica [I] (DEC-CAP-40).** Ninguna se queda como interruptor sin
 efecto:
 
-- `clientes.matriz.matriz_aprueba_ordenes` pasa a la política por clínica «La clínica aprueba sus pedidos» (tabla de
-  arriba).
+- `clientes.matriz.matriz_aprueba_ordenes` se retira: la política por clínica que la sustituía también se retiró
+  (decisión de David, 2026-11-09, CAP-12).
 - `clientes.matriz.activar_matriz` se quita de la pantalla, porque ya no le queda nada que encender.
 - `clientes.independientes.permitir_independientes`: apagada, el laboratorio no da de alta dentistas independientes como
   clientes (V-314).
@@ -3240,12 +3242,17 @@ efecto:
   (`production-board-v2/apps/web/src/components/dentistas/Dialogos.jsx:453`).
 - **Modelo:** §5.4.
 - **Marca:** [O] que las casillas tengan efecto, solo en clínicas y elegidas al darla de alta sin valor de fábrica
-  (DEC-CAP-40), y la política de presupuestos (DEC-CAP-41); [I] el efecto de cada casilla, leído de su significado en
+  (DEC-CAP-40); la política de presupuestos (DEC-CAP-41) y «La clínica aprueba sus pedidos» se retiraron (CAP-12, 2026-11-09); [I] el efecto de cada casilla, leído de su significado en
   Inovatech, las opciones que no se ofrecen y qué pasa con las casillas de todo el laboratorio; [O] que «Quién aprueba
   cargos» quede fija en el laboratorio (Decisión de David, 2026-10-05) · **Cumple:** C13, C18 · **Decisiones:** DP21, DEC-CAP-39, DEC-CAP-40,
   DEC-CAP-41.
 
 ##### R-230 · La clínica aprueba sus pedidos antes que el laboratorio, si su política lo pide
+
+**Retirada por decisión de David (2026-11-09, CAP-12):** «Quitar la aprobación interna y dejar casilla del administrador». Los pedidos
+de los dentistas y del personal de una clínica llegan directo a «Por aceptar», como los de su administrador. Ya no hay
+paso de la clínica, ni su indicador, sus avisos, la bandeja «Por aprobar», P14, V-307 ni V-308. Lo que sigue queda como
+historia de la regla.
 
 - **Pedidos («La clínica aprueba sus pedidos»).** Con esta política, el pedido que envía un dentista de la clínica o su
   personal no llega al laboratorio hasta que el administrador de la clínica lo aprueba en el portal. Mientras espera es
@@ -3343,7 +3350,7 @@ cliente, y un paciente.
 - Al enviar o registrar, la orden guarda: quién capturó y su contexto; quién envió y su contexto; el cliente; la
   sucursal, copiada del vínculo del dentista (R-33); el dentista solicitante; el canal (captura del laboratorio, pedido
   del portal, presupuesto convertido o repetición); y la fecha del servidor. No se guarda cédula del dentista: David la
-  retiró (2026-10-05, DEC-CAP-72). Si la clínica aprueba sus pedidos, queda también quién lo aprobó (R-230).
+  retiró (2026-10-05, DEC-CAP-72).
 - La versión enviada no cambia nunca; un cambio crea otra versión.
 - El servidor nunca deduce el cliente del nombre del paciente ni de quien capturó.
 - Un dentista trabaja con un solo laboratorio (DP30): ya se cumple, porque cada instalación atiende a un laboratorio.
@@ -5154,7 +5161,7 @@ vale al guardarse, y solo el laboratorio aprueba cargos (R-230).
 
 ##### R-233 · En el portal, guardar o enviar es aceptar el costo que se vio
 
-En el portal, el dentista independiente y quien en la clínica ve precios (su administrador) ven, mientras capturan, el
+En el portal, el dentista independiente y quien en la clínica ve precios (su administrador o, con la casilla «Mis dentistas ven los precios», su personal y sus dentistas) ven, mientras capturan, el
 precio del laboratorio de cada renglón de la orden, antes de guardar (R-22). Guardar o enviar la orden es aceptar ese
 costo.
 
@@ -6306,15 +6313,14 @@ clínica: el borrador es privado hasta que alguien lo publica o lo registra.
 | Botón | Resultado | Quién puede | La clínica lo ve |
 |---|---|---|---|
 | Guardar borrador | Borrador | captura | no |
-| Publicar presupuesto | Presupuesto | captura con permiso de economía | sí; con precio, quien autoriza la política «Quién ve los presupuestos» de la clínica y su administrador (R-231); el dentista independiente, los suyos |
+| Publicar presupuesto | Presupuesto | captura con permiso de economía | sí; con precio, el administrador de la clínica y, con la casilla «Mis dentistas ven los precios» encendida, su personal y sus dentistas (R-231); el dentista independiente, los suyos |
 | Registrar orden | Por aceptar | captura | sí; con precio desde ese momento, solo los roles que ven importes |
 | Registrar y aceptar | Aceptada, en el mismo comando | solo el laboratorio: captura que además tiene, por sus roles, `ordenes.revisar` (DEC-CAP-100) | sí; ídem |
 
 «Registrar y aceptar» deja dos registros en el mismo comando, el alta y la aceptación (R-170), con todas las
 condiciones de aceptar (R-171). Si quien captura no puede revisar, la orden espera en la bandeja «Por aceptar».
 Ningún usuario del portal registra y acepta: lo que crea la clínica o el dentista independiente, por cualquier canal,
-nace «Por aceptar» y solo el laboratorio lo pasa a «Aceptada» (R-170). Si la política de la clínica pide aprobar sus
-pedidos, el pedido de un dentista o del personal primero espera esa aprobación, que no es aceptar (R-230). «Registrar y aceptar» lo usa el personal del
+nace «Por aceptar» y solo el laboratorio lo pasa a «Aceptada» (R-170). «Registrar y aceptar» lo usa el personal del
 laboratorio autorizado a capturar, según los roles que fija el laboratorio (decisión de David, 2026-10-05, DEC-CAP-100).
 
 - **Origen:** Adopta de Vevidental: VEVI-17 (Trabajos › 2.2: «Crear y aceptar», «Guardar borrador», «Crear y enviar») [O];
@@ -6371,9 +6377,6 @@ archivos) y es privado de su autor.
   motivo; ambos hechos quedan registrados. Un borrador no se borra.
 - Al enviar se llenan una sola vez quién y cuándo envió y su contexto. Ningún estado vuelve a «borrador».
 - Todo consumidor de órdenes excluye los borradores con un filtro explícito (R-02).
-- Un pedido que espera la aprobación de la clínica (R-230) es privado de la clínica, como un borrador: sin folio, sin
-  demanda de material, sin contar para duplicados y fuera de la bandeja «Por aceptar», hasta que su administrador lo
-  aprueba [I].
 
 - **Origen:** Decisión de David (2026-10-04, alcance: presupuesto; C13) y C16 (sin acciones irreversibles). Adopta de
   Vevidental VEVI-02 (Trabajos › 2.1: la clínica puede «Guardar borrador» en lugar de enviar) [O]. Corrige H-87 (salir de
@@ -6409,7 +6412,7 @@ el botón «Aceptar orden» se activa solo cuando esa lista está vacía, y su c
 Un presupuesto es una orden en fase presupuesto: tiene folio, contenido y una cotización guardada, y la clínica lo ve en
 su portal. Un borrador del laboratorio es privado (R-163); al publicarlo se vuelve presupuesto: queda quién lo publicó
 y cuándo, recibe su folio y la clínica lo ve con la cotización que guardó el laboratorio, y en la clínica lo ve, con sus
-importes, quien fija su política «Quién ve los presupuestos» (R-231). Publicar exige poder ver importes (R-160); quien no puede publicar recibe 403 «No autorizado», y V-312 queda solo para la vigencia sin configurar (decisión 34 de cierre, David 2026-10-21). Convertirlo no crea otra orden: la misma orden pasa a
+importes, quien indica R-231: su administrador y, con la casilla «Mis dentistas ven los precios», su personal y sus dentistas. Publicar exige poder ver importes (R-160); quien no puede publicar recibe 403 «No autorizado», y V-312 queda solo para la vigencia sin configurar (decisión 34 de cierre, David 2026-10-21). Convertirlo no crea otra orden: la misma orden pasa a
 pedido enviado y conserva su historia. Un presupuesto no reserva material, no entra a producción y no genera cargo; sí
 cuenta para duplicados (R-211). Caduca: vence al terminar la vigencia que fija el laboratorio en
 `ordenes.presupuestos`, sin valor por defecto (sin ella no se publica: V-312); vencido, nadie lo convierte (V-311) y se
@@ -6435,24 +6438,23 @@ dentista. Si la clínica confirmó por teléfono o en persona, el laboratorio lo
 quién confirmó. La conversión es el envío del pedido: registra quién, cuándo, desde qué versión y por qué canal; pide
 completar lo que falte del pedido (por ejemplo, los elementos enviados); pasa por la regla de duplicados; no vuelve a
 cotizar (R-167); y deja el pedido esperando la aceptación del laboratorio. Si el laboratorio cambió el presupuesto
-mientras la clínica lo veía, la conversión se rechaza con 409 `REVISION_CAMBIO`. Lo convierte quien lo ve según la
-política de su clínica y además puede crear pedidos (R-231, DEC-CAP-41); un presupuesto vencido no se convierte (V-311).
+mientras la clínica lo veía, la conversión se rechaza con 409 `REVISION_CAMBIO`. Lo convierte quien lo ve según
+R-231 y además puede crear pedidos (CAP-12); un presupuesto vencido no se convierte (V-311).
 
 - **Origen:** Decisión de David C13, DP22 y DP26. Adopta de Vevidental VEVI-09 y VEVI-10 (Trabajos › 3.8: el registro de
   cambios muestra «borrador → pedido» con el usuario de la clínica) y VEVI-11 (Trabajos › 2.1: el laboratorio tiene
   «Aceptar trabajo» sobre el presupuesto) [O]; no copia VEVI-F10 (confirmación distinta según la pantalla). Aplica el
   criterio de H-89: separar quién decide de quién captura (en LABDEN el laboratorio no puede registrar lo que un dentista
   sin portal respondió a una prueba, `apps/api/src/modules/orders/order-tests.build.ts:56-58`).
-- **Marca:** [O]; [I] que en la clínica lo convierta quien lo ve y además puede crear pedidos (DEC-CAP-41, R-231) ·
+- **Marca:** [O]; [I] que en la clínica lo convierta quien lo ve y además puede crear pedidos (DEC-CAP-41, CAP-12, R-231) ·
   **Cumple:** C13, C14, C16, C18 · **Decisiones:** DP22, DP26, DEC-CAP-41, DEC-CAP-75.
 
 ##### R-167 · Si la clínica cambia el presupuesto, la cotización que vio deja de valer
 
 La clínica puede editar el presupuesto al convertirlo. Si lo cambia, la cotización que vio deja de valer. Si lo
-convierte el dentista independiente o quien en la clínica ve precios (su administrador), ve los precios recalculados y
-los acepta al convertir (R-233). Si lo convierte el personal o un dentista de la clínica, el pedido llega sin precio
-visible para la clínica hasta que el laboratorio lo guarde de nuevo: la excepción del presupuesto (R-231) vale solo
-dentro del presupuesto. Si lo convierte sin cambios, conserva la cotización guardada, que el laboratorio todavía puede
+convierte el dentista independiente o quien en la clínica ve precios (su administrador o, con la casilla «Mis dentistas ven los precios», su personal y sus dentistas), ve los precios recalculados y
+los acepta al convertir (R-233). Con la casilla apagada, el personal y los dentistas de la
+clínica no ven el presupuesto (R-231), así que no lo convierten. Si lo convierte sin cambios, conserva la cotización guardada, que el laboratorio todavía puede
 recotizar antes de producción (§4.6).
 
 - **Origen:** Consecuencia de tres decisiones de David (2026-10-04): DP26 (la clínica ve el precio cuando el laboratorio
@@ -6464,28 +6466,27 @@ recotizar antes de producción (§4.6).
 
 ##### R-231 · Quién ve los presupuestos en la clínica
 
-El laboratorio fija, en la configuración del portal de cada clínica, quién de la clínica ve sus presupuestos: todos los
-usuarios de la clínica con acceso a la orden, o una sola persona designada. No hay valor de fábrica: se elige al dar de
-alta la clínica (R-229).
+**Reescrita por decisión de David (2026-11-09, CAP-12):** «Quitar la aprobación interna y dejar casilla del
+administrador». Ya no hay política «Quién ve los presupuestos» ni persona designada: los presupuestos siguen la casilla
+«Mis dentistas ven los precios» del administrador de la clínica (respuesta 27c del cuestionario, David 2026-10-22).
 
-- Quien la política autoriza ve el presupuesto con sus importes. Es la única excepción a que el personal y los dentistas
-  de la clínica no vean precios (R-20), y vale solo dentro del presupuesto: convertido en pedido, cada uno ve el dinero
-  según R-20. El servidor proyecta esos importes solo en el presupuesto, sin dar `orders.economy.read` [I].
-- El administrador de la clínica siempre lo ve, con importes: ya ve las cuentas (DP21).
-- Con «una persona designada», los demás usuarios de la clínica no lo ven: no aparece en su lista y leerlo responde como
-  lo ajeno (403, V-310). La persona designada es un usuario del portal de esa clínica con contexto activo; si deja de
-  estarlo, solo el administrador ve los presupuestos hasta que el laboratorio designe a otra [I].
+- El administrador de la clínica siempre ve los presupuestos de su clínica, con importes: ya ve las cuentas (DP21).
+- Con la casilla encendida, el personal y los dentistas de la clínica ven los presupuestos que alcanzan (§3.3.2), con
+  importes, igual que ven los precios del resto de sus órdenes.
+- Con la casilla apagada (así viene de fábrica), el personal y los dentistas de la clínica no ven los presupuestos: no
+  aparecen en su lista, y leerlos, abrirlos por su id o imprimirlos responde 403 (V-310; decisión 38 de cierre, David
+  2026-10-21).
 - Lo convierte en pedido quien lo ve y además puede crear pedidos según «Quién crea pedidos» (R-26, R-166).
 - No aplica al dentista independiente: él ve y convierte los suyos.
+- Se retiran la política y su opción «una persona designada» (`customer_portal_settings.quote_viewers` y
+  `quote_viewer_context_id`; en el código, `budget_visibility` y `budget_user_id`).
 
-- **Origen:** Decisión de David (2026-10-05, DEC-CAP-41): «Debe existir en configuración del portal del laboratorio si
-  autoriza que todos sus colaboradores vean el presupuesto o si designa quién es la única persona encargada de ver
-  presupuestos.» Adopta de Vevidental VEVI-08 (Trabajos › 2.1: el presupuesto lleva precios) [O]. C13 (la clínica
-  convierte el presupuesto) y C18.
-- **Modelo:** §5.4 (`customer_portal_settings.quote_viewers`).
-- **Marca:** [O] la política, sus dos opciones sin valor de fábrica y que no aplique al independiente (DEC-CAP-41); [I] que
-  lo autorizado incluya los importes, que el administrador siempre lo vea, quién lo convierte y la persona que deja de
-  estar activa · **Cumple:** C13, C18 · **Decisiones:** DP21, DEC-CAP-40, DEC-CAP-41.
+- **Origen:** Decisión de David (2026-11-09, CAP-12), que sustituye a DEC-CAP-41 (2026-10-05). Respuesta 27c del
+  cuestionario (David, 2026-10-22): la casilla del administrador. Adopta de Vevidental VEVI-08 (Trabajos › 2.1: el
+  presupuesto lleva precios) [O]. C13 (la clínica convierte el presupuesto) y C18.
+- **Modelo:** la casilla vive en `customer_price_visibility_versions` (migración 212).
+- **Marca:** [O] que los presupuestos sigan solo la casilla, sin persona designada, y que no aplique al independiente
+  (CAP-12); [I] quién lo convierte · **Cumple:** C13, C18 · **Decisiones:** DP21, DEC-CAP-41 (sustituida), CAP-12.
 
 #### 6.9.3 Revisión y aceptación
 
@@ -6528,9 +6529,7 @@ orden se rechaza (V-316).
 Solo el laboratorio, con `ordenes.revisar`, acepta un pedido, con un comando propio y una confirmación que dice qué se
 acepta. Ningún usuario del portal acepta su propio pedido: toda orden que crea la clínica o el dentista independiente, por
 cualquier canal, nace «Por aceptar» y solo el laboratorio la pasa a «Aceptada», al revisarla o, si la captura él, con
-«Registrar y aceptar» (R-160). Si la política de la clínica pide aprobar sus pedidos, el pedido de un dentista o del
-personal llega a «Por aceptar» cuando el administrador de la clínica lo aprueba; antes es privado de la clínica, como un
-borrador (R-230). Esa aprobación no es aceptar. Una orden ya aceptada no se vuelve a aceptar (409 `YA_APROBADA`). La aceptación registra quién aceptó, cuándo, la revisión de la orden aceptada (la cabecera y cada
+«Registrar y aceptar» (R-160). Una orden ya aceptada no se vuelve a aceptar (409 `YA_APROBADA`). La aceptación registra quién aceptó, cuándo, la revisión de la orden aceptada (la cabecera y cada
 trabajo), la versión de la cotización que se mostró, la fecha compromiso de cada trabajo y la respuesta a la fecha
 deseada: aceptada o contrapropuesta. Si la orden tiene fechas deseadas por trabajo (R-237; DEC-CAP-95), el laboratorio
 responde a la fecha deseada de cada trabajo, con una fila por trabajo dentro de la revisión [I]; si la orden tiene un
@@ -6619,7 +6618,7 @@ evento y su auditoría (R-214). La pantalla muestra qué cambió entre versiones
 
 Antes de la aceptación edita la clínica (el
 pedido que ella envió, salvo los elementos enviados una vez registrada la recepción, que ya solo corrige el laboratorio cuando se lo piden: R-135 [I]) y edita el laboratorio. Una orden que registró el laboratorio la edita el laboratorio; la clínica
-le pide los cambios. Si edita el dentista independiente o quien en la clínica ve precios (su administrador), ve los
+le pide los cambios. Si edita el dentista independiente o quien en la clínica ve precios (su administrador o, con la casilla «Mis dentistas ven los precios», su personal y sus dentistas), ve los
 precios recalculados y los vuelve a aceptar al guardar (R-233). Si edita el personal o un dentista de la clínica, la
 cotización guardada deja de mostrarse hasta que el laboratorio guarde de nuevo o quien ve precios la vuelva a aceptar.
 Si edita el laboratorio, la clínica recibe aviso y ve las diferencias. Un trabajo capturado en el tipo
@@ -7498,9 +7497,8 @@ El aviso sale del evento, después de confirmar el comando, y no depende de la p
 por orden y lista sus trabajos. Los avisos del laboratorio van por permiso; los del portal, a los usuarios de la clínica
 según su contexto. El laboratorio elige qué eventos avisan (reglas de aviso). Al laboratorio se avisa, entre otros, cuando
 llega un pedido y cuando el dentista responde una prueba; al usuario del portal, cuando su pedido se acepta o se devuelve.
-Si la clínica aprueba sus pedidos (R-230), se avisa al administrador de la clínica cuando hay un pedido por aprobar y a
-quien capturó cuando la clínica rechaza su pedido; los avisos de importes aprobados o rechazados por la clínica se
-retiraron con esa aprobación (Decisión de David, 2026-10-05). Un presupuesto publicado se avisa a quien lo ve según R-231.
+Los avisos de la aprobación de la clínica (pedido por aprobar y pedido rechazado por la clínica) se retiraron con R-230
+(decisión de David, 2026-11-09, CAP-12), como antes los de importes (2026-10-05). Un presupuesto publicado se avisa a quien lo ve según R-231.
 Hoy un aviso solo lo ve quien tiene su permiso de audiencia, así que un usuario del portal no puede recibirlo: la audiencia
 por cliente y contexto se pide al núcleo de Avisos (§14.7). Los canales externos (correo, WhatsApp) quedan fuera mientras
 E-05 y TRV-02 no se confirmen. La tabla de destinatarios está en §9.9.
@@ -8440,8 +8438,8 @@ V-354 y V-355; el máximo de los datos clínicos de texto es [I]). La tabla anot
 | V-304 | Políticas del portal de la clínica elegidas (R-229), al pedir o convertir desde el portal | S | Bloqueo en el portal; aviso para el laboratorio | 409 · CONFIGURACION_PENDIENTE | [L] «Falta elegir en el portal de {clínica}: {políticas}.» (aviso en la ficha de la clínica; el laboratorio sigue capturando para ella, decisión de David, 2026-10-21) [C] V-007 | R-26 y R-229 |
 | V-305 | Políticas del portal o personal en una cuenta que no es clínica | S, B | Bloqueo | 422 › SOLO_CLINICA | [L] «{cliente} es un dentista independiente: no lleva políticas del portal ni personal. Si trabaja con personal, dé de alta una clínica.» | R-25 y R-229 |
 | V-306 | Opción de una política que contradice una decisión vigente (quitar «Órdenes»; «Quién aprueba cargos» ya no se elige: quedó fija en el laboratorio, 2026-10-05) | P, S | Bloqueo | 422 › OPCION_NO_DISPONIBLE | [L] «Esta opción no se ofrece: {motivo}.» | R-229 |
-| V-307 | Rechazar en la clínica un pedido sin motivo (el rechazo de importes se retiró, 2026-10-05) | P, S | Bloqueo | 422 › MOTIVO_REQUERIDO | [C] «Escriba el motivo del rechazo.» | R-230 |
-| V-308 | Aprobar o rechazar quien no es administrador de la clínica de la orden, o algo que no espera aprobación | S | Bloqueo | 403 · NO_AUTORIZADO o 409 · TRANSICION_INVALIDA | V-003 o [C] «Esta orden no espera la aprobación de la clínica.» | R-230 |
+| V-307 | **Retirada por decisión de David (2026-11-09, CAP-12).** Era: rechazar en la clínica un pedido sin motivo. No se valida nada | — | — | — | — | R-230 |
+| V-308 | **Retirada por decisión de David (2026-11-09, CAP-12).** Era: aprobar o rechazar quien no es administrador de la clínica de la orden, o algo que no espera aprobación. No se valida nada | — | — | — | — | R-230 |
 | V-309 | **Retirada por decisión de David (2026-10-05):** solo el laboratorio aprueba cargos. Era: pasar a producción, o «Aceptar y pasar a producción» (T11), sin la aprobación de la clínica de la cotización vigente. No se valida nada | — | — | — | — | R-176 y R-230 |
 | V-313 | Sucursal obligatoria: vínculo del dentista sin sucursal, o clínica con sucursales que aún no decide si la exige | S | Bloqueo | 409 · CONFIGURACION_PENDIENTE | [L] «{clínica} exige sucursal y {dentista} no tiene una en su vínculo. Asígnela en Dentistas.» o «Falta decidir si {clínica} exige sucursal.» [C] V-007 | R-33 |
 | V-314 | Dar de alta a un dentista independiente como cliente con `clientes.independientes.permitir_independientes` apagada | S | Bloqueo | 422 › OPCION_NO_DISPONIBLE | [L] «Este laboratorio no da de alta dentistas independientes como clientes. Dé de alta una clínica o cambie la configuración de Clientes.» | R-229 |
@@ -8452,8 +8450,8 @@ Notas de la tabla: V-048 conserva el alta rápida de LABDEN (H-109, `apps/app/sr
 «+ Nuevo dentista (no está en la lista)») y su aviso de parecido es la propuesta de H-134 [I]. V-049 aplica la política
 `who_creates_orders` que Inovatech ya guarda (`migrations/021_clientes.sql:105`) y que hoy
 no se aplica (radiografía B.3, C13). V-047 quedó retirada por decisión de David (2026-10-05, DEC-CAP-72); V-309, por
-decisión de David (2026-10-05, segunda ronda: solo el laboratorio aprueba cargos). V-304 a V-308 y
-V-313 aplican R-229, R-230 y R-33 (DEC-CAP-40, DEC-CAP-55, DEC-CAP-68 y DEC-CAP-80, esta última reemplazada por la respuesta 26, David 2026-10-22); SOLO_CLINICA y OPCION_NO_DISPONIBLE
+decisión de David (2026-10-05, segunda ronda: solo el laboratorio aprueba cargos); V-307 y V-308, por decisión de David (2026-11-09, CAP-12). V-304 a V-306 y
+V-313 aplican R-229 y R-33 (DEC-CAP-40, DEC-CAP-55, DEC-CAP-68 y DEC-CAP-80, esta última reemplazada por la respuesta 26, David 2026-10-22); SOLO_CLINICA y OPCION_NO_DISPONIBLE
 son sub-códigos nuevos de esta área [I]. V-314 y V-317 dan efecto a las casillas de todo el laboratorio
 `permitir_independientes` y `portal_independientes` (R-229, resolución [I] de DEC-CAP-40) y reutilizan
 OPCION_NO_DISPONIBLE [I]. V-323 conserva el número de la validación sustituida por AUD-24: el listado sale sin
@@ -8850,7 +8848,7 @@ DEC-CAP-49 b (la devolución señala trabajos de la orden) y reutiliza el sub-c�
 | V-288 | Convertir un presupuesto sin permiso para crear pedidos | S | Bloqueo | 403 · NO_AUTORIZADO | V-003 | R-166 |
 | V-289 | Presupuesto cambiado mientras la clínica lo revisaba | S | Bloqueo | 409 · REVISION_CAMBIO | [C] «El laboratorio cambió este presupuesto mientras lo revisaba. Revise la versión nueva antes de convertirlo.» | R-166 |
 | V-290 | Presupuesto que ya se convirtió | S | Bloqueo | 409 · TRANSICION_INVALIDA | [C] «Este presupuesto ya se convirtió en el pedido {folio}.» | R-166 |
-| V-310 | Ver o convertir un presupuesto quien la política «Quién ve los presupuestos» no autoriza | S | Bloqueo | 403 · NO_AUTORIZADO | V-003 | R-231 |
+| V-310 | Ver, convertir o imprimir un presupuesto el personal o un dentista de la clínica con la casilla «Mis dentistas ven los precios» apagada | S | Bloqueo | 403 · NO_AUTORIZADO | V-003 | R-231 |
 | V-311 | Convertir un presupuesto vencido | S | Bloqueo | 409 · TRANSICION_INVALIDA | [C] «Este presupuesto venció el {fecha}. Pida al laboratorio uno nuevo.» [L] «El presupuesto {folio} venció el {fecha}: ya no se convierte.» | R-165 y R-166 |
 | V-312 | Publicar un presupuesto sin vigencia configurada | S | Bloqueo | 409 · CONFIGURACION_PENDIENTE | [L] «Falta configurar la vigencia de los presupuestos.» | R-05 y R-165 |
 | V-291 | Duplicado al convertir | S | Bloqueo | 409 · DUPLICADO | V-221 o V-222 | R-166 y R-209 |
@@ -8942,11 +8940,9 @@ siempre visible en la caja del mensaje. Las validaciones del chat aplican DEC-CA
 Un borrador descartado no es un estado de la orden: queda en la papelera de su autor, fuera de toda lista, hasta que lo
 restaura (§4.8).
 
-Un pedido que espera la aprobación de la clínica (R-230) todavía no está «Por aceptar» ni es un estado nuevo: es privado
-de la clínica, como un borrador, y la clínica lo ve con el indicador «Esperando la aprobación de la clínica» (R-183); el
-laboratorio no lo ve. Llega a «Por aceptar» cuando el administrador de la clínica lo aprueba, que es el envío; si lo
-rechaza, vuelve como borrador a quien lo capturó. El indicador «Importe por aprobar en la clínica» se retiró por decisión
-de David (2026-10-05): solo el laboratorio aprueba cargos.
+El indicador «Esperando la aprobación de la clínica» se retiró con R-230 (decisión de David, 2026-11-09, CAP-12): el pedido enviado por la
+clínica llega directo a «Por aceptar». El indicador «Importe por aprobar en la clínica» se retiró por decisión de David
+(2026-10-05): solo el laboratorio aprueba cargos.
 
 - Regla R-182 · Cómo se deriva el estado de la orden.
 - Regla R-183 · Lo que no es estado se muestra como indicador.
@@ -9016,10 +9012,10 @@ dice dónde las recoge §5.
 | T01 | — | Borrador | guardar borrador | captura (contexto de captura) · usuario del portal que crea pedidos | no | portal: quien ve precios acepta el costo que vio (R-233) | — | ninguno en la historia; auditoría `borrador_captura_guardado` (decisión de David, 2026-10-21) | propuesta (VEVI-02, VEVI-17) |
 | T02 | Borrador | papelera del autor | descartar | su autor | no | — | — | `borrador_descartado` | propuesta (C16) |
 | T03 | papelera del autor | Borrador | restaurar | su autor | no | — | — | `borrador_restaurado` | propuesta (C16) |
-| T04 | —, Borrador | Presupuesto | publicar presupuesto | captura con economía | no | cotización guardada; la ven con importes quien autoriza la política «Quién ve los presupuestos» y el administrador de la clínica (R-231) | — | `presupuesto_publicado` | C13 |
-| T05 | —, Borrador | Por aceptar | enviar pedido · registrar orden | usuario del portal que crea pedidos (si la clínica aprueba sus pedidos, el de un dentista o del personal llega aquí al aprobarlo su administrador: R-230) · captura | no | portal: quien ve precios acepta el costo que vio, que queda como la cotización inicial (R-233); si envía el personal o un dentista de la clínica, sin precio visible; laboratorio: cotización guardada | sin demanda de material: nace al aceptar (R-178; DEC-CAP-38) | `pedido_enviado` · `orden_registrada` | C13 |
+| T04 | —, Borrador | Presupuesto | publicar presupuesto | captura con economía | no | cotización guardada; la ven con importes el administrador de la clínica y, con la casilla «Mis dentistas ven los precios», su personal y sus dentistas (R-231) | — | `presupuesto_publicado` | C13 |
+| T05 | —, Borrador | Por aceptar | enviar pedido · registrar orden | usuario del portal que crea pedidos · captura | no | portal: quien ve precios acepta el costo que vio, que queda como la cotización inicial (R-233); si envía el personal o un dentista de la clínica con la casilla apagada, sin precio visible; laboratorio: cotización guardada | sin demanda de material: nace al aceptar (R-178; DEC-CAP-38) | `pedido_enviado` · `orden_registrada` | C13 |
 | T06 | —, Borrador | Aceptada | registrar y aceptar | captura con `ordenes.revisar` | no | cotización guardada; no se congela | demanda de material al aceptar (evento de negocio `orden_enviada`; R-178; DEC-CAP-38) | `orden_registrada` y `pedido_aceptado` | C13, DP22 |
-| T07 | Presupuesto | Por aceptar | convertir en pedido | quien ve el presupuesto y además crea pedidos (R-231, R-26); si la clínica aprueba sus pedidos, espera esa aprobación (R-230) · laboratorio en su nombre | no | sin cambios, conserva la cotización; con cambios, quien ve precios acepta los recalculados (R-167, R-233); si no, el precio se oculta | sin demanda de material: nace al aceptar (R-178; DEC-CAP-38) | `presupuesto_convertido` | C13 |
+| T07 | Presupuesto | Por aceptar | convertir en pedido | quien ve el presupuesto y además crea pedidos (R-231, R-26) · laboratorio en su nombre | no | sin cambios, conserva la cotización; con cambios, quien ve precios acepta los recalculados (R-167, R-233); si no, el precio se oculta | sin demanda de material: nace al aceptar (R-178; DEC-CAP-38) | `presupuesto_convertido` | C13 |
 | T08 | Por aceptar | Devuelta | devolver | revisor (`ordenes.revisar`) | observaciones, 1 a 4,000 | — | — | `pedido_devuelto` | Inovatech hoy |
 | T09 | Devuelta | Por aceptar | corregir y reenviar | quien capturó, en su contexto | sí, hasta 500 (DP25) | si corrige quien ve precios, ve los recalculados y los acepta al reenviar (R-173, R-233); si corrige el personal o un dentista de la clínica, el precio se oculta a la clínica hasta que el laboratorio guarde | sin demanda de material: nace al aceptar (R-178; DEC-CAP-38); hoy la corrección la vuelve a emitir | `orden_corregida` (como hoy) | Inovatech hoy |
 | T10 | Por aceptar | Aceptada | aceptar | revisor | no; confirmación | no se congela (DP22) | se emite la demanda de material (evento de negocio `orden_enviada`; R-178) | `pedido_aceptado` (reemplaza `orden_aprobada`) | C13, DEC-CAP-38 |
@@ -9055,7 +9051,7 @@ cambia.)*
 | Guardar cotización (laboratorio con economía) o recotizar (además con `ordenes.revisar`: R-120; DEC-CAP-101) | sí, privada | sí | sí | sí | sí | no (409 `PRECIO_CONGELADO`) | no | no | no |
 | Devolver, aceptar (revisor) | no | no | sí | no | no | no | no | no | no |
 | Pasar a producción (revisor) | no | no | junto con aceptar (T11) | no | sí | trabajos que faltan, en modo «Por trabajos» | no | no | no |
-| Aprobar o rechazar el pedido, si la política de la clínica lo pide (administrador de la clínica, R-230) | el pedido que espera su aprobación | no | no | no | no: la aprobación de importes se retiró (2026-10-05) | no | no | no | no |
+| Aprobar o rechazar el pedido en la clínica (R-230): **retirado por decisión de David (2026-11-09, CAP-12)** | — | no | no | no | no: la aprobación de importes se retiró (2026-10-05) | no | no | no | no |
 | Solicitar un cambio o la cancelación (clínica) | no | no | no | no | sí | sí | solo un cambio: no se cancela (R-192, V-348) | no | no |
 | Responder una solicitud (laboratorio) | — | — | — | — | sí | sí | sí; la de cancelación solo se rechaza (R-192, V-348) | no | no |
 | Cambiar la fecha compromiso (laboratorio, con motivo) | no | no | no | no | sí | sí | sí | no | no |
@@ -9084,7 +9080,7 @@ cambia.)*
 | Estado | Laboratorio con economía | Laboratorio sin economía | Dentista independiente | Administrador de la clínica | Dentista de clínica | Personal de la clínica |
 |---|---|---|---|---|---|---|
 | Borrador | el suyo, con cotización viva | el suyo, sin importes | el suyo, con el precio de cada renglón (R-22) | el suyo, con el precio de cada renglón (R-22) | el suyo, sin precio | el suyo, sin precio |
-| Presupuesto | todo | todo sin importes | con precio | con precio | con precio, si la política de su clínica se lo deja ver (R-231); si no, no lo ve | ídem |
+| Presupuesto | todo | todo sin importes | con precio | con precio | con precio, si la casilla «Mis dentistas ven los precios» está encendida (R-231); si no, no lo ve | ídem |
 | Por aceptar | «Por aceptar», cotización viva y guardada | sin importes | «Enviado», con el precio que aceptó al enviar (R-233); si lo envió alguien que no ve precios, sin precio hasta que el laboratorio guarde; luego con precio | ídem | sin precio | sin precio |
 | Devuelta | observaciones y versiones | ídem | observaciones si debe corregir | ídem | ídem, sin precio | ídem, sin precio |
 | Aceptada | cotización guardada; fecha compromiso por trabajo | sin importes | «Aceptado», fechas compromiso, precio | ídem | fechas, sin precio | fechas, sin precio |
@@ -9107,7 +9103,7 @@ Nombres conforme al sistema (decisión de David, 2026-10-21): Captura escribe `p
 |---|---|---|---|
 | `borrador_descartado`, `borrador_restaurado` | descartar o restaurar un borrador; guardar no escribe evento, solo la auditoría `borrador_captura_guardado` (decisión de David, 2026-10-21) | existen (`src/dominio/captura-ciclo.js`) | solo si el borrador es de la clínica (la clínica ve solo los de sus propios borradores; los del laboratorio nunca le aparecen; decisión 46 de cierre, David 2026-10-21) |
 | `presupuesto_publicado`, `presupuesto_convertido` | publicar y convertir un presupuesto | no existen | quien ve el presupuesto (R-231), con importes |
-| `pedido_por_aprobar`, `pedido_aprobado_clinica`, `pedido_rechazado_clinica` | un dentista o el personal envía un pedido que la clínica aprueba; su administrador lo aprueba o lo rechaza con motivo (R-230) | no existen | sí; mientras espera, solo la clínica |
+| `pedido_por_aprobar`, `pedido_aprobado_clinica`, `pedido_rechazado_clinica` | **Retirados por decisión de David (2026-11-09, CAP-12)**, con R-230: no se emiten | no existen | sí; mientras espera, solo la clínica |
 | `importe_aprobado_clinica`, `importe_rechazado_clinica` | **Retirados por decisión de David (2026-10-05):** la clínica ya no aprueba ni rechaza importes; no se escriben | no existen | — |
 | `pedido_enviado` · `orden_registrada` | enviar desde el portal · registrar en el laboratorio | al insertar se escribe `orden_enviada`, «Orden recibida para revisión» (`migrations/022_flujo.sql:190-191`) | sí |
 | `orden_editada` | editar el contenido | no existe | sí, con las diferencias |
@@ -9156,9 +9152,9 @@ la orden del laboratorio las muestra [I].
 |---|---|---|
 | `pedido_enviado`, `presupuesto_convertido`, `orden_corregida` | quien revisa | — |
 | `orden_registrada` | — | dentista solicitante y administrador de la clínica |
-| `presupuesto_publicado` | — | quien ve el presupuesto según «Quién ve los presupuestos» y el administrador de la clínica (R-231) |
-| `pedido_por_aprobar` | — | administrador de la clínica (R-230) |
-| `pedido_rechazado_clinica` | — | quien capturó el pedido, con el motivo (R-230) |
+| `presupuesto_publicado` | — | el administrador de la clínica y, con la casilla «Mis dentistas ven los precios», su personal y sus dentistas (R-231) |
+| `pedido_por_aprobar` | — | **Retirado (CAP-12, 2026-11-09)** |
+| `pedido_rechazado_clinica` | — | **Retirado (CAP-12, 2026-11-09)** |
 | `importe_aprobado_clinica`, `importe_rechazado_clinica` | Retirados por decisión de David (2026-10-05): no avisan | — |
 | `pedido_devuelto` | quien capturó, si capturó el laboratorio | quien capturó, si capturó la clínica |
 | `pedido_aceptado` | — | quien envió, dentista y administrador |
@@ -9259,7 +9255,7 @@ Cada prueba corre contra el servidor y la base; donde aplica, también desde la 
 |---|---|---|---|---|
 | Alta en el laboratorio | Personal del laboratorio con contexto de recepción para ese cliente | Capturar la orden que llega en papel, por teléfono o por mensajería | «Guardar borrador» · «Publicar presupuesto» · «Registrar orden» · «Registrar y aceptar» | §10.16 |
 | Pedido en el portal | Dentista independiente; en una clínica, sus dentistas, su personal y su administrador, según la política del portal | Pedir un trabajo al laboratorio | «Guardar borrador» · «Enviar pedido» | §10.17 |
-| Por aprobar | Administrador de la clínica, si su política pide aprobar pedidos (R-230) | Aprobar o rechazar los pedidos de su clínica antes de que lleguen al laboratorio (los importes ya no: solo el laboratorio aprueba cargos, 2026-10-05) | «Aprobar» · «Rechazar» | §10.17 |
+| Por aprobar | **Retirada por decisión de David (2026-11-09, CAP-12)**: la clínica ya no aprueba pedidos | — | — | §10.17 |
 | Presupuesto | El laboratorio lo crea; la clínica lo ve y lo convierte | Cotizar antes del pedido | «Publicar presupuesto» · «Convertir en pedido» | §10.18 |
 | Detalle de la orden | Todo actor, según su alcance | Consultar y actuar | Las acciones que permite el servidor | §10.19 |
 | Edición | Laboratorio; portal mientras no se acepte | Corregir con una versión nueva | «Guardar cambios» | §10.20 |
@@ -9300,10 +9296,10 @@ para administrar órdenes (DP19; DEC-CAP-101).
 
 | Qué | Personal de la clínica | Dentista de la clínica | Administrador de la clínica | Dentista independiente | Lab-captura | Lab-revisión | Lab-economía | Administrador |
 |---|---|---|---|---|---|---|---|---|
-| Crear pedido u orden | Sí, si la política del portal lo permite; si la clínica aprueba sus pedidos, espera esa aprobación (R-230) | Sí, a su nombre, si la política lo permite; ídem | Sí, si la política lo permite | Sí, a su nombre | Sí | — | — | — |
+| Crear pedido u orden | Sí, si la política del portal lo permite | Sí, a su nombre, si la política lo permite | Sí, si la política lo permite | Sí, a su nombre | Sí | — | — | — |
 | Elegir al dentista | Entre los de su clínica; al personal que el laboratorio restringió, solo los dentistas asignados o los de las sucursales asignadas (sin asignación, toda la clínica; DEC-CAP-39) | No: es él | Entre los de su clínica | No: es él | Entre los del cliente | — | — | — |
 | Marcar «urgente» | Sí, en nombre del dentista; queda registrado quién (DEC-CAP-102, aprobada) | Sí | Sí | Sí | Sí, transcribe lo que pidió el dentista | Antes de producción, al editar y con motivo, marca o quita la urgencia si además ve importes; al quitarla se borra su % (R-129, R-130; DEC-CAP-93) | Igual, si además tiene `ordenes.revisar` (R-120) | — |
-| Ver precios y desglose | No, salvo en el presupuesto si la política lo permite (R-231) | No, salvo en su presupuesto si la política lo permite (R-231) | Sí: al capturar, el precio de cada renglón, y guardar o enviar es aceptarlo (R-233); después, la cotización vigente | Sí: al capturar, el precio de cada renglón, y guardar o enviar es aceptarlo (R-233); después, la cotización vigente | Sin importes: ve «Sin precio» en las líneas que no lo tienen | Igual que Lab-captura | Sí | Según sus permisos |
+| Ver precios y desglose | No, salvo con la casilla «Mis dentistas ven los precios» encendida (R-231) | No, salvo con esa casilla encendida (R-231) | Sí: al capturar, el precio de cada renglón, y guardar o enviar es aceptarlo (R-233); después, la cotización vigente | Sí: al capturar, el precio de cada renglón, y guardar o enviar es aceptarlo (R-233); después, la cotización vigente | Sin importes: ve «Sin precio» en las líneas que no lo tienen | Igual que Lab-captura | Sí | Según sus permisos |
 | Ver cuentas (saldos y pagos) | No | No | Sí, de los dentistas de su clínica, si su política muestra «Estado de cuenta» (R-229) | Sí, la suya | No | No | Con `finanzas.leer` | Según sus permisos |
 | Fijar recepción y fecha compromiso | No | No | No | No | Registra la recepción y ve la propuesta | Sí | — | — |
 | Fijar % de urgencia y descuentos; volver a cotizar antes de producción | No | No | No | No | No | Sí, si además ve importes (R-120) | Sí, si además tiene `ordenes.revisar` (R-120) | — |
@@ -9315,7 +9311,7 @@ para administrar órdenes (DP19; DEC-CAP-101).
 | Descancelar, reabrir o corregir un estado | No | No | No | No | No | No | No | Sí, con motivo, mientras no esté terminada; reabrir la revisión, solo antes de producción (DEC-CAP-71) |
 | Iniciar una repetición | No | No | No | No | Sí, con la autoridad de captura del cliente (R-202) | — | — | — |
 | Convertir un presupuesto | Sí, si lo ve (R-231) y puede crear pedidos | Sí, si es suyo, lo ve y puede crear pedidos | Sí | Sí | — | — | — | — |
-| Aprobar los pedidos de la clínica (R-230); los importes ya no (solo el laboratorio aprueba cargos, 2026-10-05) | No | No | Sí, si la política de su clínica lo pide | No: no tiene estas políticas | — | — | — | — |
+| Aprobar los pedidos de la clínica (R-230): **retirado por decisión de David (2026-11-09, CAP-12)** | No | No | No | No: no tiene estas políticas | — | — | — | — |
 | Aprobar una prueba o pedir ajuste | No | Sí, si es el dentista solicitante | No | Sí | Solo registra la respuesta de un dentista sin cuenta activa en el portal (R-140; DEC-CAP-47) | — | — | — |
 | Escribir en el chat de la orden (R-238; DEC-CAP-44) | Sí, en las órdenes que alcanza | Sí, en sus órdenes | Sí | Sí | Sí, si ve la orden [I] | Sí, si ve la orden [I] | Sí, si ve la orden [I] | Sí, si ve la orden [I] |
 | Leer el detalle clínico | Sí, de las órdenes que alcanza (DEC-CAP-65) | Sí, de sus órdenes | Sí, de las órdenes de su clínica (DEC-CAP-65) | Sí | Sí, igual que el dentista (R-24) | Sí, igual que el dentista (R-24) | Sí, igual que el dentista (R-24) | Sí, igual que el dentista (R-24) |
@@ -9551,7 +9547,7 @@ completo: mientras capturan, la cotización de lo que capturan, con «el recargo
 urgente [I] (R-22, R-233); después, la cotización vigente (la que aceptaron al enviar o la que guardó el laboratorio). Si
 el pedido lo envió alguien que no ve precios, antes de que el laboratorio guarde ven «El precio lo verá cuando el
 laboratorio revise su pedido.»; el dentista y el
-personal de la clínica, nunca, salvo en el presupuesto si la política de su clínica «Quién ve los presupuestos» se lo permite (R-231).
+personal de la clínica, nunca, salvo en el presupuesto con la casilla «Mis dentistas ven los precios» encendida (R-231).
 
 **Líneas:**
 
@@ -9621,8 +9617,8 @@ la clínica o el dentista independiente siempre pasa por la bandeja (decisión d
 ### 10.17 Pedido en el portal
 
 **Quién:** el dentista independiente; en una clínica, sus dentistas, su personal y su administrador, según la política
-del portal de la clínica (quién crea pedidos: dentistas, solo la clínica o ambos; V-049; sin las políticas elegidas, V-304). Si la clínica aprueba sus
-pedidos, el de un dentista o del personal espera la aprobación de su administrador antes de llegar al laboratorio (R-230).
+del portal de la clínica (quién crea pedidos: dentistas, solo la clínica o ambos; V-049; sin las políticas elegidas, V-304). El pedido llega directo al
+laboratorio: la clínica no lo aprueba antes (R-230, retirada por CAP-12).
 
 **Sin selector de laboratorio:** un dentista trabaja con un solo laboratorio (DP30; corrige H-146 —
 `apps/app/src/components/providers/DoctorSessionProvider.tsx:123` — un selector que no cambia nada).
@@ -9649,18 +9645,15 @@ pedido: {total}. Si el laboratorio cambia la cotización antes de producción, r
 laboratorio no lo acepte (V-261; DEC-CAP-67) y se archiva en la vista propia antes de la aceptación (DP18). La clínica
 puede guardar un borrador con «Guardar borrador» (R-163).
 
-**Aprobación de la clínica** (R-230). Si el pedido espera la aprobación de la clínica, el cierre dice: «Su pedido quedó
-esperando la aprobación de {administrador}. Llegará al laboratorio cuando la apruebe.» El administrador ve «Por aprobar»
-con los pedidos que esperan, y los botones «Aprobar» y «Rechazar» (motivo hasta 500, V-307). Confirmación: «Aprobar el
-pedido. Llegará al laboratorio para su revisión.» La aprobación de importes y su confirmación se retiraron por decisión de
-David (2026-10-05): solo el laboratorio aprueba cargos.
+**Aprobación de la clínica** (R-230): **retirada por decisión de David (2026-11-09, CAP-12)**. El cierre del envío es el mismo para
+todos los usuarios del portal; no hay bandeja «Por aprobar» ni botones «Aprobar» y «Rechazar».
 
 ### 10.18 Presupuesto
 
 | Quién | Qué ve y qué hace |
 |---|---|
 | Laboratorio | «Crear presupuesto» con el formulario del alta. «Guardar borrador» lo deja privado; «Publicar presupuesto» lo muestra en el portal del cliente, en «Presupuestos» (VEVI-08; R-160 y R-165). Ve si sigue como presupuesto o ya es el pedido {folio}. Al publicar ve hasta cuándo vale (vigencia de `ordenes.presupuestos`, DEC-CAP-75); vencido, se muestra «Vencido» y ya no se convierte. |
-| Clínica | Lista «Presupuestos» con folio, fecha, vigencia, dentista, paciente, trabajos y precios, solo para quien fija la política «Quién ve los presupuestos» y para el administrador (R-231). No hay «Rechazar»: el que no le interesa, lo archiva en su vista (DEC-CAP-75). «Convertir en pedido» pide completar lo que falte del pedido (por ejemplo, los elementos enviados) y confirma: «Convertir el presupuesto {folio} en pedido. El laboratorio lo revisará y lo aceptará.» |
+| Clínica | Lista «Presupuestos» con folio, fecha, vigencia, dentista, paciente, trabajos y precios, para el administrador y, con la casilla «Mis dentistas ven los precios» encendida, para su personal y sus dentistas (R-231). No hay «Rechazar»: el que no le interesa, lo archiva en su vista (DEC-CAP-75). «Convertir en pedido» pide completar lo que falte del pedido (por ejemplo, los elementos enviados) y confirma: «Convertir el presupuesto {folio} en pedido. El laboratorio lo revisará y lo aceptará.» |
 | Servidor | Registra quién convirtió (VEVI-10), revisa duplicados (V-291), no vuelve a cotizar (DP22) y deja el pedido esperando la aceptación. |
 
 Validaciones: V-288 a V-292 y V-310 a V-312.
@@ -9739,7 +9732,7 @@ canal, urgencia y fecha.
 
 | Sección | Qué se ve | Qué se decide |
 |---|---|---|
-| Quién pide | Cliente, dentista, sucursal, quién capturó, quién aprobó en la clínica (R-230) y canal | — |
+| Quién pide | Cliente, dentista, sucursal, quién capturó y canal | — |
 | Paciente y trabajos | Cada trabajo con sus avisos y motivos | Devolver para corrección si algo está mal |
 | Lo enviado | Elementos, enlaces y archivos | — |
 | Pruebas | Plan propuesto | Ajustar el plan antes de aceptar (corrige H-88) |
@@ -9921,7 +9914,7 @@ dice «la pantalla», también se prueba en la interfaz.
 | CA-027 | R-27 | Un usuario con `ordenes.crear` sin contexto de recepción; otro con el contexto de recepción para todos los clientes activos (DEC-CAP-66); un cliente recién dado de alta y otro inactivo | El primero registra CASO-001; el segundo registra CASO-001, una orden del cliente nuevo y otra del inactivo | El primero: 403. El segundo registra CASO-001 y la del cliente nuevo sin crear otro contexto, con el cliente elegido de forma explícita; la del inactivo se rechaza. La orden guarda por separado quién capturó, quién solicita y el cliente responsable | V-041 |
 | CA-028 | R-28 | Un administrador del laboratorio; el administrador de la clínica | Da de alta, con su rol, suspende y da de baja a un usuario del portal; da de alta a un personal restringido a ciertos dentistas o sucursales; intenta darle un permiso interno o economía a un contexto de personal; el administrador de la clínica intenta dar de alta a su personal | Cada paso queda con motivo en la bitácora; la restricción queda en el contexto; el comando rechaza el permiso interno y la economía; el administrador de la clínica no da de alta: solo solicita el alta al laboratorio (DEC-CAP-39) | — |
 | CA-229 | R-229 | Una clínica nueva sin políticas elegidas; un dentista independiente; la pantalla de acceso al portal; un laboratorio con `permitir_independientes` apagada y otro con `portal_independientes` apagada | Pide su personal; el laboratorio intenta guardar políticas en la cuenta del independiente; busca «Quién aprueba cargos» y quita «Órdenes»; elige todas las políticas y apaga «Estado de cuenta»; en el primer laboratorio se intenta dar de alta a un dentista independiente como cliente; en el segundo, crear la cuenta del portal de un dentista independiente | 409 `CONFIGURACION_PENDIENTE` (V-304); las políticas del independiente, 422 › `SOLO_CLINICA` (V-305); «Quién aprueba cargos» no aparece en la pantalla (queda fija en el laboratorio, 2026-10-05) y quitar «Órdenes» no se ofrece y la pantalla dice por qué (V-306). Con todo elegido, cada casilla cambia lo que hace el servidor: nadie de la clínica ve el estado de cuenta, y el personal sigue viendo las órdenes que alcanza. El alta del independiente: 422 › `OPCION_NO_DISPONIBLE` (V-314). La cuenta del portal del independiente: 422 › `OPCION_NO_DISPONIBLE` (V-317); el laboratorio sí captura sus pedidos | V-304 a V-306, V-314, V-317 |
-| CA-230 | R-230 | Una clínica con «La clínica aprueba sus pedidos» | Su personal envía un pedido; el administrador lo rechaza sin motivo y luego con motivo; el personal lo reenvía y el administrador lo aprueba; el laboratorio lo acepta y lo pasa a producción, también con «Aceptar y pasar a producción»; el personal intenta aprobar | Mientras espera, el laboratorio no lo ve, no tiene folio ni reserva material. Sin motivo: 422 (V-307); con motivo, vuelve como borrador a quien lo capturó. Aprobado, entra a «Por aceptar» con quién lo aprobó. El paso a producción no espera ninguna aprobación de la clínica ni existe «Importe por aprobar» (solo el laboratorio aprueba cargos, 2026-10-05). El personal: 403 (V-308) | V-307 y V-308 |
+| CA-230 | R-230 | **R-230 retirada por decisión de David (2026-11-09, CAP-12).** Una clínica: su personal envía un pedido | El laboratorio lo acepta y lo pasa a producción, también con «Aceptar y pasar a producción» | El pedido llega directo a «Por aceptar», con folio y visible para el laboratorio; no existe aprobar ni rechazar en la clínica, ni «Importe por aprobar» | — |
 
 ### 11.2 Datos de la orden y paciente (R-29 a R-38)
 
@@ -10105,10 +10098,10 @@ dice «la pantalla», también se prueba en la interfaz.
 | CA-162 | R-162 | Recepción registra CASO-001 a nombre de DOC-01 | Se registra | La orden aparece en el portal de DOC-01, que recibe el aviso `orden_registrada`; el canal queda «captura del laboratorio» | §9.9 |
 | CA-163 | R-163 | Un borrador de la clínica y otro del laboratorio | El otro lado consulta listas, bandeja y duplicados; el autor descarta y restaura; se envía | Ninguno aparece al otro lado, ni en «Por aceptar», ni cuenta para duplicados; no tiene folio ni reserva material; descartar y restaurar no piden motivo y quedan registrados; al enviar nace el folio; la demanda de material nace al aceptar (R-178) | AC-FLU-21; §14.13 |
 | CA-164 | R-164 | Un pedido del portal y una orden registrada sin aceptar | El revisor abre la bandeja «Por aceptar» y una orden con faltantes | Aparecen los dos con origen, quién envió, cuándo, dentista, paciente, trabajos, urgentes y fecha deseada, y se filtran por cliente, dentista, canal, urgencia y fecha (decisión 33 de cierre, David 2026-10-21); ningún borrador; el botón «Aceptar orden» se activa solo cuando la lista de faltantes queda vacía | §10.21 |
-| CA-165 | R-165 | Un borrador del laboratorio con cotización | Se publica como presupuesto | Recibe folio y su vigencia; quedan quién lo publicó y cuándo; en la clínica lo ve, con precio, quien fija su política (R-231); no reserva material, no entra a producción ni crea cargo; sí cuenta para duplicados. Sin permiso para publicar responde 403 «No autorizado»; sin la vigencia de `ordenes.presupuestos` configurada responde 409 (V-312) *(decisión de David, 2026-10-21: antes decía 409 V-312 también para la falta de permiso)*; vencido, convertirlo responde 409 (V-311) y la clínica solo lo archiva | V-311; V-312 |
+| CA-165 | R-165 | Un borrador del laboratorio con cotización | Se publica como presupuesto | Recibe folio y su vigencia; quedan quién lo publicó y cuándo; en la clínica lo ve, con precio, su administrador y, con la casilla «Mis dentistas ven los precios», su personal y sus dentistas (R-231); no reserva material, no entra a producción ni crea cargo; sí cuenta para duplicados. Sin permiso para publicar responde 403 «No autorizado»; sin la vigencia de `ordenes.presupuestos` configurada responde 409 (V-312) *(decisión de David, 2026-10-21: antes decía 409 V-312 también para la falta de permiso)*; vencido, convertirlo responde 409 (V-311) y la clínica solo lo archiva | V-311; V-312 |
 | CA-166 | R-166 | Un presupuesto publicado | Lo convierte la clínica; un usuario sin permiso de pedir; la clínica después de que el laboratorio lo cambió; otra vez ya convertido; uno que duplica otra orden; el laboratorio por teléfono | La misma orden pasa a «Por aceptar» con su historia. Los demás: 403, 409 `REVISION_CAMBIO`, 409 `TRANSICION_INVALIDA`, 409 `DUPLICADO`; el laboratorio lo convierte registrando el canal y quién confirmó | V-288 a V-292 |
 | CA-167 | R-167 | Un presupuesto con cotización de 1,100 | Se convierte sin cambios; otro lo convierte con un trabajo más el administrador de la clínica; otro, con un trabajo más, el personal al que la política deja ver presupuestos | El primero conserva 1,100 visible; el del administrador muestra los precios recalculados y queda aceptado al convertir (R-233); el del personal llega sin precio visible para la clínica hasta que el laboratorio guarde | AC-FLU-12 |
-| CA-231 | R-231 | Dos clínicas, una con «todos los usuarios con acceso a la orden» y otra con «una persona designada», con un presupuesto publicado en cada una; un dentista independiente con su presupuesto | Lo leen el administrador, el personal, la persona designada y un dentista de clínica; lo convierten; el personal de la segunda lo pide por su id | Primera clínica: quienes alcanzan la orden lo ven con importes, y lo convierte quien además puede crear pedidos. Segunda: lo ven con importes el administrador y la persona designada; los demás no lo ven en su lista y su lectura responde 403 (V-310), igual que abrirlo por su id o imprimirlo (decisión 38 de cierre, David 2026-10-21). Convertido en pedido, el personal y el dentista de clínica ya no ven importes (R-20). El independiente ve y convierte el suyo | V-310 |
+| CA-231 | R-231 | Dos clínicas, una con la casilla «Mis dentistas ven los precios» encendida y otra con ella apagada, con un presupuesto publicado en cada una; un dentista independiente con su presupuesto | Lo leen el administrador, el personal y un dentista de clínica; lo convierten; el personal de la segunda lo pide por su id y lo imprime | Primera clínica: quienes alcanzan la orden lo ven con importes, y lo convierte quien además puede crear pedidos. Segunda: solo el administrador lo ve; los demás no lo ven en su lista, y su lectura, abrirlo por su id o imprimirlo responde 403 (V-310; decisión 38 de cierre, David 2026-10-21). El independiente ve y convierte el suyo | V-310 |
 | CA-168 | R-168 | Un pedido con un concepto sin precio y fecha deseada | El revisor abre la revisión | Ve en una sola vista la versión vigente, la cotización con el origen de cada precio y la lista de faltantes, la fecha deseada, la propuesta por trabajo y la situación comercial según su permiso | — |
 | CA-169 | R-169 | Un pedido de la clínica por aceptar; otro pedido de la clínica con dos trabajos (CASO-049 y CASO-050 capturados como una orden) | Se devuelve sin observaciones y con observaciones; la clínica corrige y reenvía sin motivo y con motivo; el segundo se devuelve señalando solo el trabajo de CASO-050, con una nota para ese trabajo; luego se intenta devolver señalando un trabajo de otra orden | Sin observaciones: `CAMPO_OBLIGATORIO`. Con ellas, «Devuelta para corrección»; la clínica las ve. Reenviar sin motivo: `MOTIVO_REQUERIDO`; con motivo (hasta 500), la corrección es una versión nueva y la orden vuelve a «Por aceptar». En el segundo, `order_review_works` guarda una fila del trabajo de CASO-050 marcada «señalado en la devolución» con su nota [I]; se corrige ese trabajo y el de CASO-049 no cambia (DEC-CAP-49 b). El trabajo de otra orden: 422 › `TRABAJO_AJENO` (V-316) y no se guarda nada | V-256; V-271; V-316 |
 | CA-170 | R-170 | CASO-049 y CASO-050 en una orden por aceptar | Un usuario del portal (de la clínica o un dentista independiente) intenta aceptar; el revisor acepta; acepta otra vez; acepta con la revisión vieja | 403 y la orden sigue «Por aceptar» (DEC-CAP-100); aceptada con quién, cuándo, revisión de cabecera y trabajos, versión de cotización, compromiso de cada trabajo y respuesta a la fecha deseada de cada trabajo, con una fila por trabajo si la orden trae fechas deseadas por trabajo (DEC-CAP-95; R-237), y un solo aviso a la clínica con los dos trabajos; 409 `YA_APROBADA`; 409 `REVISION_CAMBIO` | AC-FLU-10; AC-FLU-22; V-251 |
@@ -10131,7 +10124,7 @@ dice «la pantalla», también se prueba en la interfaz.
 | CA-187 | R-187 | Una orden en cada estado de §9.6 | Cada actor lee sus acciones permitidas (`allowed_actions` en cada orden) y ejecuta las demás | Las acciones permitidas coinciden con la tabla y la pantalla solo ofrece esas (decisión 37 de cierre, David 2026-10-21); sin permiso responde 403 «No autorizado» antes que cualquier 409 o 422, sin revelar el estado (decisión 36 de cierre, David 2026-10-21); con permiso y estado que no lo admite, 409 | §9.6 |
 | CA-188 | R-188 | Una orden en cada estado de §9.7 | Cada actor la lee | Ve lo que dice la tabla y nada más se oculta | §9.7 |
 | CA-189 | R-189 | CASO-007 urgente con su nota interna, y CASO-049 y CASO-050 en un caso | Se imprime la hoja de producción | Una hoja por trabajo en un solo documento, con orden y caso; nombres congelados, dientes, papeles, materiales, colores, instrucciones, fechas, elementos por su nombre y avisos con su motivo; «URGENTE» solo en el trabajo urgente; sin precios, % de urgencia ni notas internas; donde no hay dato, sin relleno. La impresión queda registrada con quién, cuándo, qué orden y qué salió, y se ve en la historia de la orden; abrir el detalle sin imprimir no deja registro (CLI-04) | §10.23 |
-| CA-190 | R-190 | Un presupuesto publicado | Lo imprimen el administrador y el personal de la clínica | Sale con la cotización guardada y «sin validez fiscal», sin datos fiscales; el del personal, con importes si la política de su clínica se lo deja ver (R-231); si no, el personal no lo ve ni lo imprime y el documento responde 403 (V-310; decisión 38 de cierre, David 2026-10-21) | — |
+| CA-190 | R-190 | Un presupuesto publicado | Lo imprimen el administrador y el personal de la clínica | Sale con la cotización guardada y «sin validez fiscal», sin datos fiscales; el del personal, con importes si la casilla «Mis dentistas ven los precios» está encendida (R-231); si no, el personal no lo ve ni lo imprime y el documento responde 403 (V-310; decisión 38 de cierre, David 2026-10-21) | — |
 
 ### 11.10 Cancelación, archivo, repetición, caso y duplicados (R-191 a R-212b)
 
@@ -10249,7 +10242,7 @@ C1 a C19, las decisiones DP1 a DP32 y los elementos del alcance tienen reglas qu
 | R-27 · Quién captura en el laboratorio | corrige · decisión de David · conserva Inovatech | RL-27; H-74; `apps/api/src/modules/orders/service.ts:441`; ACC-01; ACC-07; SPEC-02 §9.1.1; `src/order-access.js:101-113`; DP20; DEC-CAP-66; C13 | [O] · [I] (en parte) | CA-027 |
 | R-28 · Los usuarios del portal los da de alta el laboratorio | adopta de Vevidental · decisión de David | VEVI-21 (Laboratorio › 2.2); ACC-04; `migrations/002_order_customers.sql:61-66`; DEC-CAP-39; DEC-CAP-68; C13, C18 | [O] · [I] (en parte) | CA-028 |
 | R-229 · Las políticas del portal de cada clínica tienen efecto y se eligen al darla de alta | decisión de David · conserva Inovatech · corrige | DEC-CAP-40; DEC-CAP-41; inovatech-modelo-H21; `migrations/021_clientes.sql:104-117`; `src/ajustes/base.js:28-30`; `src/modulos/dentistas.js:313`; DP21; C13, C18 | [O] · [I] (en parte) | CA-229 |
-| R-230 · La clínica aprueba sus pedidos antes que el laboratorio, si su política lo pide | decisión de David · conserva Inovatech | DEC-CAP-40; decisión de David (2026-10-05, segunda ronda: solo el laboratorio aprueba cargos); DEC-CAP-36; DEC-CAP-100; DEN-01; `migrations/021_clientes.sql:107`; `production-board-v2/apps/web/src/components/configuracion/estructura.js:221`; C13, C18 | [O] · [I] (en parte) | CA-230 |
+| R-230 · La clínica aprueba sus pedidos antes que el laboratorio, si su política lo pide (**retirada**, CAP-12, 2026-11-09) | decisión de David · conserva Inovatech | CAP-12; DEC-CAP-40; decisión de David (2026-10-05, segunda ronda: solo el laboratorio aprueba cargos); DEC-CAP-36; DEC-CAP-100; DEN-01; `migrations/021_clientes.sql:107`; `production-board-v2/apps/web/src/components/configuracion/estructura.js:221`; C13, C18 | [O] · [I] (en parte) | CA-230 |
 | R-29 · Orden, trabajo y línea | corrige · adopta de Vevidental · decisión de David · investigación de mercado · regla del proyecto | H-96; H-56; H-82; RL-83; VEVI-41 (Trabajos › 4); `packages/shared/src/schema.ts:285`; `packages/shared/src/domain/orders/computeOrderCost.ts:109`; mercado DP12 §1; SPEC-02 v0.5; SPEC-02; DP12, DP14, DP23; C1, C5, C6, C8, C9 | [O] · [I] (en parte) | CA-029 |
 | R-30 · Quién pidió y para quién queda en la orden | conserva LABDEN · corrige · adopta de Vevidental · decisión de David · conserva Inovatech | RL-25; H-61; H-59; H-74; RL-27; VEVI-18 (Trabajos › 2.1); VEVI-24 (Trabajos › 2.2); `apps/api/src/modules/orders/service.ts:419`; `packages/shared/src/schema.ts:274`; ACC-01; `src/order-access.js:99-122`; DP20, DP30; DEC-CAP-55, DEC-CAP-72; C13, C14, C16, C18 | [O] · [I] (en parte) | CA-030 |
 | R-31 · Ninguna orden sin dentista | corrige · decisión de David | H-29; RL-28; H-181; `apps/app/src/app/lab/orders/new/page.tsx:532`; DP20; C13, C14 | [O] | CA-031 |
@@ -10396,7 +10389,7 @@ C1 a C19, las decisiones DP1 a DP32 y los elementos del alcance tienen reglas qu
 | R-165 · El presupuesto es la misma orden, publicada a la clínica | corrige · adopta de Vevidental · decisión de David | H-87; VEVI-08 (Trabajos › 2.1); VEVI-09 (Trabajos › 3.8); no copia VEVI-F14 (Trabajos › 2.1); `migrations/001_capture.sql:84`; DP26; DEC-CAP-41, DEC-CAP-75; C13 | [O] · [I] (en parte) | CA-165 |
 | R-166 · Convertir el presupuesto en pedido | adopta de Vevidental · decisión de David | H-89; VEVI-09 (Trabajos › 3.8); VEVI-10 (Trabajos › 3.8); VEVI-11 (Trabajos › 2.1); no copia VEVI-F10 (Trabajos › Anexo B); `apps/api/src/modules/orders/order-tests.build.ts:56-58`; DP22, DP26; DEC-CAP-41, DEC-CAP-75; C13, C14, C16, C18 | [O] · [I] (en parte) | CA-166 |
 | R-167 · Si la clínica cambia el presupuesto, la cotización que vio deja de valer | adopta de Vevidental · decisión de David | VEVI-12 (Trabajos › 2.1); DP22, DP26; decisión de David (2026-10-05, segunda ronda); C2, C13 | [O] · [I] (en parte) | CA-167 |
-| R-231 · Quién ve los presupuestos en la clínica | decisión de David · adopta de Vevidental | DEC-CAP-41; VEVI-08 (Trabajos › 2.1); DP21; C13, C18 | [O] · [I] (en parte) | CA-231 |
+| R-231 · Quién ve los presupuestos en la clínica | decisión de David · adopta de Vevidental | CAP-12 (sustituye a DEC-CAP-41); respuesta 27c; VEVI-08 (Trabajos › 2.1); DP21; C13, C18 | [O] · [I] (en parte) | CA-231 |
 | R-168 · Qué ve el revisor antes de decidir | adopta de Vevidental · conserva Inovatech | VEVI-14 (Trabajos › 2.1); `src/modulos/tablero-ordenes.js:135-163`; C3, C10, C13 | [O] | CA-168 |
 | R-169 · Devolver para corrección | corrige · conserva Inovatech · decisión de David | H-113; RL-221; `src/modulos/tablero-ordenes.js:165-182`; C12, C13, C16, C17; DP25 (motivo de 500); DEC-CAP-49 | [O] · [I] (en parte) | CA-169 |
 | R-170 · Aceptar es explícito, solo del laboratorio, y deja quién, cuándo y qué versión | conserva LABDEN · corrige · adopta de Vevidental · decisión de David | RL-217; H-141; H-59; H-176; VEVI-14 (Trabajos › 2.1); VEVI-15 (Trabajos › 2.1); VEVI-19 (Trabajos › 4); `packages/shared/src/domain/orders/order.rules.ts:22`; `apps/api/src/lib/emailService.ts:138`; DP10, DP14; DEC-CAP-95; DEC-CAP-100; C10, C12, C13 | [O] · [I] (en parte) | CA-170 |
@@ -10599,7 +10592,7 @@ las decisiones DP1 a DP31 tienen al menos una regla. Quedan estos puntos para re
      R-202, R-204, R-205, R-207 a R-210, R-212b, R-215, R-219, R-220, R-222, R-225, R-227, R-229 a R-231, R-233, R-234, R-236 a
      R-240, R-246, R-248 y R-250.
    - **Partes [I] nuevas del cierre del 2026-10-05** (además de las de R-229 a R-250, abajo):
-     - R-20, que la excepción del presupuesto incluya sus importes (R-231), y R-20 y R-25, que el administrador de la
+     - R-20 y R-25, que el administrador de la
        clínica vea las cuentas solo si su política muestra «Estado de cuenta» (R-229);
      - R-126, que la urgencia no cambie sola la propuesta de fecha (DEC-CAP-84);
      - R-135, el registro de la corrección de los elementos enviados en `order_sent_item_corrections`;
@@ -10651,9 +10644,8 @@ las decisiones DP1 a DP31 tienen al menos una regla. Quedan estos puntos para re
        revisar al crear una repetición y al aceptar; R-212b, el uso desde el portal y el resto de lo que no se copia.
    - **Reglas nuevas del 2026-10-05.** R-235 es [O] en todo su enunciado. R-233 (segunda ronda) es [O] en lo que decidió
      David, con las partes [I] de arriba. Las demás son [O] en lo que decidió David y
-     tienen partes [I] rotuladas en su Marca: R-229, R-230 y R-231 (el efecto de cada política de la clínica y de las
-     casillas de todo el laboratorio, el paso del portal antes de «Por aceptar»,
-     quién convierte el presupuesto), R-234, R-236, R-237, R-238 a R-240, R-246, R-248 y
+     tienen partes [I] rotuladas en su Marca: R-229 y R-231 (el efecto de cada política de la clínica y de las
+     casillas de todo el laboratorio, quién convierte el presupuesto; R-230 se retiró por CAP-12), R-234, R-236, R-237, R-238 a R-240, R-246, R-248 y
      R-250. También R-33 conserva partes [I] (que «clínica» se lea como sucursal, que valga en la captura del laboratorio
      y el 409 mientras la clínica no decide).
    - Lo que es [I] es interpretación de esta SPEC, no decisión de David: él lo confirma con el OK final del documento. La
@@ -10812,7 +10804,7 @@ Solo cuentan los puntos que el analista vio en pantalla [O] (radiografía §7.4)
 - **VEVI-12:** la clínica elimina un presupuesto. Aquí nada se borra: se archiva o se cancela (C16); la clínica solo lo
   archiva (Decisión de David, 2026-10-05, DEC-CAP-75) [O].
 - **VEVI-57:** el rol intermedio «Gestión de trabajos», que ve precios pero no facturas. En la clínica solo el administrador ve
-  dinero (DP21), salvo los importes del presupuesto para quien la política de la clínica lo permite (R-231).
+  dinero (DP21), salvo con la casilla «Mis dentistas ven los precios» encendida por su administrador (R-231).
 - **VEVI-26 y VEVI-59:** casillas por cliente para mostrar u ocultar precios y otros datos del portal. En Inovatech,
   `customer_portal_settings.visibility` no puede dar dinero a quien R-20 no se lo da ni ocultar lo que R-21 deja
   visible [I]; dentro de esos límites, sus casillas tienen efecto (R-229, DEC-CAP-40).
@@ -11936,7 +11928,7 @@ que es detalle de diseño va [I]:
 
 1. **Solo el laboratorio aprueba cargos.** Se retira «Quién aprueba cargos» (`who_approves_charges`), que queda fija en
    el laboratorio, y todo el paso de la clínica que aprobaba importes; lo retirado conserva su número con la marca de
-   retiro. Se conserva «La matriz aprueba órdenes» (DEC-CAP-40; R-229, R-230).
+   retiro. Se conserva «La matriz aprueba órdenes» (DEC-CAP-40; R-229, R-230); David la retiró después (decisión de David, 2026-11-09, CAP-12).
 2. **Precios visibles al capturar en el portal** para el dentista independiente y para quien en la clínica ve precios;
    guardar o enviar es aceptar ese costo, y la cotización que vio queda como la inicial. Cambia DP26 en la parte de la
    cotización previa (DEC-CAP-03; R-22, R-116, R-167, R-173 y la regla nueva R-233).
@@ -12014,7 +12006,7 @@ DEC-CAP-36 (cargo), DEC-CAP-37 (cancelar) y DEC-CAP-39 (usuarios del portal), qu
   intermediarios entre él y el laboratorio (él pide, ve y responde lo suyo). [O, recomendación no objetada] Cada
   política se elige al dar de alta la clínica, sin valor de fábrica. [I] El efecto de cada casilla se define desde su
   significado en Inovatech (migración 021, src/ajustes/base.js, ERP-DISENO, DEN-01 y E-04) y nunca contradice una
-  decisión explícita de David: el personal no ve precios salvo la excepción de presupuestos de DEC-CAP-41; solo el
+  decisión explícita de David: el personal no ve precios salvo la excepción de presupuestos de DEC-CAP-41 (sustituida por la casilla del administrador, CAP-12); solo el
   administrador de la clínica ve las cuentas (DP21); detalle clínico según DEC-CAP-65; restricción opcional del
   personal (DEC-CAP-39); solo el laboratorio acepta (DEC-CAP-100). Si una opción de una casilla contradijera una de
   esas decisiones, esa opción no se ofrece y se dice por qué. [I] «La matriz aprueba órdenes»: activa, un pedido de un
@@ -12030,7 +12022,8 @@ DEC-CAP-36 (cargo), DEC-CAP-37 (cancelar) y DEC-CAP-39 (usuarios del portal), qu
   que aprobaba importes: la parte de importes de R-230 y de P14, V-309, la restricción a T11, los eventos
   `importe_aprobado_clinica` e `importe_rechazado_clinica`, la parte de importes de `order_clinic_approvals` y lo que
   R-116 decía sobre volver a aprobar. Lo retirado conserva su número, con la marca de retiro. [O] Se conserva «La matriz
-  aprueba órdenes»: la clínica aprueba sus pedidos antes de que lleguen al laboratorio (R-230).
+  aprueba órdenes»: la clínica aprueba sus pedidos antes de que lleguen al laboratorio (R-230). **Retirada después por
+  decisión de David (2026-11-09, CAP-12):** la clínica ya no aprueba pedidos.
 - **Cambio:** Código + migración.
 - **Relación:** R-25; DEN-01, E-04, DEN-05. Reúne P-DAT-14 y PEND-ACT-13.
 
@@ -12053,6 +12046,8 @@ DEC-CAP-36 (cargo), DEC-CAP-37 (cancelar) y DEC-CAP-39 (usuarios del portal), qu
   DP21). [I] Lo convierte en pedido quien lo ve y además puede enviar pedidos según la política «quién crea pedidos»
   (DEC-CAP-40). [O] No aplica al dentista independiente: él ve y convierte los suyos.
   Se aplica en R-231.
+- **Sustituida por decisión de David (2026-11-09, CAP-12):** se retiran la política y la persona designada; los presupuestos siguen la
+  casilla «Mis dentistas ven los precios» del administrador de la clínica (R-231).
 - **Cambio:** Código.
 - **Relación:** §4.3 (R-165 y R-166); DEC-CAP-02.
 
@@ -12663,7 +12658,7 @@ Nada de esto se edita hoy. Es lo que se anota, al insertar las fichas (§15.5), 
 |---|---|---|
 | E-10 (acceso externo al portal) | Ya sustituida el 2026-10-04; agregar la referencia | DEC-CAP-01 |
 | DEN-05 (portal para independientes) | Ya decidida; agregar la referencia | DEC-CAP-01 |
-| E-04 y DEN-01 (aprobación por la clínica) | Quedan resueltas para la captura por la Decisión de David (2026-10-05, DEC-CAP-40): las casillas tienen efecto solo en clínicas, y la clínica aprueba sus pedidos antes que el laboratorio si su política lo pide (R-229, R-230). Los cargos los aprueba solo el laboratorio: «Quién aprueba cargos» quedó fija en el laboratorio y la clínica no aprueba importes (Decisión de David, 2026-10-05, segunda ronda). Se pide al registro anotarlo; aquí no se editan sus fichas | DEC-CAP-40 |
+| E-04 y DEN-01 (aprobación por la clínica) | Quedan resueltas para la captura por la Decisión de David (2026-10-05, DEC-CAP-40): las casillas tienen efecto solo en clínicas (R-229); la aprobación de pedidos por la clínica (R-230) se retiró después (decisión de David, 2026-11-09, CAP-12). Los cargos los aprueba solo el laboratorio: «Quién aprueba cargos» quedó fija en el laboratorio y la clínica no aprueba importes (Decisión de David, 2026-10-05, segunda ronda). Se pide al registro anotarlo; aquí no se editan sus fichas | DEC-CAP-40 |
 | DEN-02 (cuenta independiente con un solo dentista) | Resuelta para la captura por DEC-CAP-68 (aprobada, 2026-10-05): el dentista independiente no tiene personal; si trabaja con personal, se da de alta como clínica | DEC-CAP-68 |
 | E-01 (chat con el dentista) | Resuelta para la captura por decisión de David (2026-10-05, DEC-CAP-44): entra el chat de la orden (R-238 a R-240). Se pide al registro del ERP anotarla así; esta SPEC no lo edita | DEC-CAP-44 |
 | FIN-16 (aplicación del cargo) | (a) queda sustituida por la regla del segmento con excepciones (C3) y (b) por DP1: no se redondea el total (DEC-CAP-51, aprobada); (c), anticipos, sin cambio; (d) lo resuelve DEC-CAP-86 (aprobada): no hay precio manual, ni de toda la orden (R-106) ni por línea; el cargo nace al pasar a producción (DEC-CAP-36, aprobada) | DEC-CAP-36, DEC-CAP-51, DEC-CAP-86 |
