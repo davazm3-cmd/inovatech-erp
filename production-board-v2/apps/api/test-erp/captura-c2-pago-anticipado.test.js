@@ -90,6 +90,11 @@ test('Caja rechaza antes de producción: el pago se reversa y la orden pasa sin 
  const cargo=await incorporar(f);assert.equal(cargo.amount,'100.00');assert.equal(cargo.balance,'100.00','el pago reversado no se aplica');
  assert.equal((await estado(f.id)).motivo_codigo,'ANTICIPO_RECHAZADO');
  await liquidar(cargo);
+ // R-251: tras el rechazo, antes de producción y sin deuda, se registra otro anticipo y ese es el vigente.
+ const g=await create({count:1}),g1=await anticipo(g,{amount:'90.00'});assert.equal(g1.status,201,JSON.stringify(g1.body));
+ assert.equal((await caja(g1.body.prepayment_id,'rechazar','Efectivo incompleto · SINTÉTICO')).status,200);
+ const g2=await anticipo(g,{amount:'90.00'});assert.equal(g2.status,201,JSON.stringify(g2.body));assert.notEqual(g2.body.prepayment_id,g1.body.prepayment_id);
+ const cg=await incorporar(g);assert.equal(cg.amount,'90.00');assert.equal(cg.balance,'0.00');
 });
 
 test('adeudo: el que aparece entre cotizar y pagar bloquea el registro; vencido o no; Caja rechaza ya en producción y el cargo conserva el 10 %',async()=>{
