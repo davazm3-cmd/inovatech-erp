@@ -139,8 +139,8 @@
   },
   {
    "id": "COB-04",
-   "decision": "Laboratorio, 2026-11-10: el pago anticipado cubre la orden completa. «Sin adeudo» choca (marcó la opción A, sin saldo vencido, y escribió «sin ningún saldo pendiente»): C10, decide David",
-   "estado": "por decidir (C10)"
+   "decision": "Laboratorio, 2026-11-10: el pago anticipado cubre la orden completa. «Sin adeudo» = sin ningún saldo pendiente, vencido o no (C10; 2026-11-10: «No debe deber NADA»)",
+   "estado": "por construir con C2"
   },
   {
    "id": "ACC-05",

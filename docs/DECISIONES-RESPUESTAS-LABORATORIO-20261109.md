@@ -359,6 +359,20 @@ Prevalecen sobre lo anterior donde lo contradigan; los detalles y su orden de tr
 Correcciones a este documento: solo N5. A C1–C9 no se corrigió nada (ninguna).
 - C10 (COB-04 a): «No debe deber NADA». Para el 10 % el cliente no puede tener ningún saldo pendiente, vencido o no (precisa C2).
 
+### PRO-33 · Lo que ya tenemos de las hojas del laboratorio (2026-11-10)
+
+Fuente: «Flujos de producción del laboratorio» (https://claude.ai/artifact/238e0367-673c-4ea3-b112-9a2fae95fdfb), transcripción de las 6 hojas manuscritas fotografiadas el 2026-11-03, y la lista de precios (`DECISIONES-RESPUESTAS-LABORATORIO-20261030.md` §6). Las hojas traen el flujo, paso por paso, de zirconio y disilicato (monolítico y estratificado), metal-porcelana (prueba de metal, luego color y terminado), metal-cerámico y NPG (incrustaciones por colado y coronas por impresión de metal), cerómero, sobre implante (la única con tiempos aproximados), removibles (prueba de esqueleto, luego área de placas) y placas (rodillos, dientes y terminado).
+
+| Producto que pregunta PRO-33 | Lo que ya dicen las hojas | Lo que falta |
+|---|---|---|
+| Carilla de porcelana | Nada. | Confirmar si sigue el flujo de disilicato (a). |
+| Inlay | Solo las incrustaciones de metal (colado), en la hoja de metal-cerámico y NPG. | Confirmar si el de cerámica o resina sigue el de disilicato (b). |
+| Prótesis totales y parciales | La hoja de «Placas» (rodillos, dientes, terminado) parece ser su flujo; la lista de precios llama «placa total» a la prótesis total. | Confirmar que siguen el de «Placas» (c). |
+| Flexibles y rebases | Nada. | Su flujo (d). |
+| Encerado y diseño diagnóstico | Nada; el encerado para prótesis solo aparece en la lista de precios. | Si tienen flujo propio o van dentro del trabajo principal (e). |
+
+Para completar la respuesta esperamos las respuestas del cuestionario de Producción (https://claude.ai/artifact/PpfJ2138kTs9q7azifWX66, pregunta PRO-33).
+
 ### Respuestas del laboratorio del 2026-11-10 (seguimiento en Arranque)
 
 Contestadas en el cuestionario de Arranque el 2026-11-10 (rol laboratorio).
