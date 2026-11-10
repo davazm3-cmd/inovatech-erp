@@ -1230,7 +1230,10 @@ const CONFLICTOS = [
   {id: 'cargo_distinto_importe', severidad: 'alta', fuentes: 'Órdenes ↔ Cuentas por cobrar', descripcion: 'Cargos cuyo importe difiere del importe congelado de la orden',
     sql: `SELECT ch.folio AS ref FROM charges ch JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(ch.laboratory_id,ch.order_id)
       WHERE ch.laboratory_id=$1 AND ch.kind='orden' AND oa.cancelled_at IS NULL
-      AND oa.amount IS DISTINCT FROM ch.amount ORDER BY ch.folio`},
+      AND oa.amount IS DISTINCT FROM ch.amount
+      -- C2: el cargo con el descuento del pago anticipado de su orden no es un importe distinto (se conserva aunque Caja lo rechace).
+      AND NOT EXISTS(SELECT 1 FROM order_prepayments op WHERE op.laboratory_id=ch.laboratory_id AND op.order_id=ch.order_id
+        AND ch.amount=oa.amount-round(oa.amount*op.pct/100,2)) ORDER BY ch.folio`},
   {id: 'liberada_sin_inspeccion', severidad: 'alta', fuentes: 'Calidad ↔ Producción', descripcion: 'UP liberadas sin inspección aprobada registrada',
     sql: `SELECT pu.code AS ref FROM production_units pu WHERE pu.laboratory_id=$1 AND (pu.quality_status='aprobada' OR pu.status IN ('lista','entregada'))
       AND NOT EXISTS(SELECT 1 FROM quality_inspections qi WHERE qi.laboratory_id=pu.laboratory_id AND qi.unit_id=pu.id AND qi.outcome='aprobada') ORDER BY pu.unit_number`},

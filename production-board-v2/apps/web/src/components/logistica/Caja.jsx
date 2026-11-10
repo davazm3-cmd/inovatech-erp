@@ -33,6 +33,7 @@ import { useApiQuery } from '@/lib/useApi';
 import { cn } from '@/lib/utils';
 import { VistaApi, CobroBadge, EmptyState, ReglasAviso, FormDialog, Campo, money, fechaHora, useLogistica, useAccion, motivoImporte } from './shared';
 import { COBRO_ESTADOS } from './constantes';
+import AnticiposCaja from './AnticiposCaja';
 
 // Caja = CUSTODIA DE EFECTIVO recibido por mensajeros y su entrega a Finanzas. No es un pago: Finanzas confirma lo
 // contado (finanzas.cobranza) y, cuando registre el pago en su módulo, lo vincula aquí (conciliación). Quien entrega el
@@ -69,6 +70,7 @@ const Caja = () => {
       restrictedDescription="La custodia de efectivo la ven Logística con permiso de caja (logistica.caja) y Finanzas (finanzas.leer).">
       {(d) => (
         <div className="flex min-h-0 flex-1 flex-col">
+          <AnticiposCaja />
           <div className="grid shrink-0 grid-cols-2 gap-3 border-b bg-card px-4 py-3 sm:px-6 lg:grid-cols-4">
             <div className="rounded-lg border bg-card p-3">
               <p className="flex items-center gap-1.5 text-[10px] font-medium uppercase tracking-wide text-muted-foreground"><Banknote className="h-3.5 w-3.5 text-amber-700" /> Efectivo en custodia</p>

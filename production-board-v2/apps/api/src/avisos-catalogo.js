@@ -97,6 +97,10 @@ export const CATALOGO_AVISOS = Object.freeze({
   // Finanzas y Dentistas
   'finanzas.vencido': {audiencia: 'finanzas.leer'},
   'finanzas.pago_reversado': {audiencia: 'finanzas.leer'},
+  // C2 (David, 2026-11-10): Caja valida el anticipo con 10 % que registró recepción; si lo rechaza, se reversa y se avisa a
+  // Dirección. Ningún permiso es solo de Dirección: de fábrica va a quien puede reversar pagos y se ajusta en Configuración › Avisos.
+  'finanzas.anticipo_por_validar': {audiencia: 'logistica.caja'},
+  'finanzas.anticipo_rechazado': {audiencia: 'finanzas.reversar'},
   'finanzas.orden_cancelada': {audiencia: 'finanzas.cobranza'},
   'finanzas.trabajo_cancelado': {audiencia: 'finanzas.cobranza'},
   'finanzas.recepcion_corregida': {audiencia: 'finanzas.cxp'},

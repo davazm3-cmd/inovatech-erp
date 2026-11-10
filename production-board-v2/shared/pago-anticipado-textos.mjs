@@ -1,0 +1,16 @@
+// Textos del 10 % por pago anticipado (C2, C10, COB-04 (b); decisiones de David del 2026-11-10). Los usan la API y la pantalla.
+export const ETIQUETA_PAGO_ANTICIPADO = pct => `${pct} % por pago anticipado`;
+export const MOTIVOS_PAGO_ANTICIPADO = Object.freeze({
+  SIN_PORCENTAJE: () => 'El porcentaje del pago anticipado no está configurado (Configuración › Precios › Pago anticipado): no se aplica ningún descuento.',
+  SIN_COTIZACION: () => 'La orden aún no tiene una cotización completa: el descuento se calcula sobre su total.',
+  ORDEN_CERRADA: () => 'La orden está cancelada o entregada.',
+  EN_PRODUCCION: ({pct}) => `La orden ya pasó a producción: el ${pct} % solo aplica si se paga completa antes de producción.`,
+  ADEUDO: ({pct, saldo}) => `El cliente tiene saldo pendiente de $${saldo}: el ${pct} % solo aplica si no debe nada.`,
+  ANTICIPO_RECHAZADO: ({pct}) => `Caja rechazó el anticipo: el pago se reversó y la orden ya no lleva el ${pct} %.`,
+});
+export const textoMotivoPagoAnticipado = (codigo, datos = {}) => MOTIVOS_PAGO_ANTICIPADO[codigo]?.(datos) ?? codigo;
+export const textoAnticipoNoCubre = ({total}) => `El anticipo debe cubrir la orden completa ya con el descuento: $${total}.`;
+export const textoAnticipoExistente = () => 'La orden ya tiene un anticipo registrado.';
+export const textoCotizacionCambio = () => 'La cotización cambió: vuelva a leer el total antes de registrar el anticipo.';
+export const textoAnticipoYaRevisado = () => 'Caja ya revisó este anticipo.';
+export const textoAnticipoEfectivoConciliado = ({folio}) => `El pago concilia el efectivo ${folio} de Caja: primero reabra la conciliación y después rechace el anticipo.`;

@@ -2,6 +2,7 @@ import {useCallback,useEffect,useRef,useState} from 'react';
 import {api,describeError} from '@/lib/api';
 import {useCommand} from '@/lib/useApi';
 import CotizacionCaptura from './CotizacionCaptura';
+import AnticipoCotizacion from './AnticipoCotizacion';
 export default function CotizacionOrdenPanel({order,contextId,onOrderChange,disabled=false}){
  const [records,setRecords]=useState(null),[preview,setPreview]=useState(null),[error,setError]=useState(''),[notice,setNotice]=useState(''),[busy,setBusy]=useState(false),[uncertain,setUncertain]=useState(false),[stale,setStale]=useState(false);
  const {enviarComando}=useCommand(),intent=useRef(null),inFlight=useRef(false),seq=useRef(0),access=order?.commercialAccess;
@@ -24,5 +25,6 @@ export default function CotizacionOrdenPanel({order,contextId,onOrderChange,disa
  const command=(suffix,body)=>{if(disabled||busy||uncertain||stale)return;intent.current={path:`/captura/ordenes/${orderId}/${suffix}`,body:structuredClone(body),headers:{'X-Order-Context':contextId}};perform();};
  if(access?.canRead!==true)return null;
  return <section>{notice&&<p data-capture-id="captura.cotizacion-orden-panel.estado-01" data-help-id="captura.cotizacion" role="status">{notice}</p>}{uncertain&&<button disabled={busy} onClick={perform}>Comprobar la misma acción de cotización</button>}{stale&&<button disabled={busy||uncertain} onClick={()=>refresh().catch(e=>setError(describeError(e)))}>Volver a cargar la cotización</button>}
- <CotizacionCaptura commercialAccess={access} current={records?.current} initial={records?.initial} preview={preview} adminRevision={order.admin_revision} contextId={contextId} works={order.works} busy={disabled||busy||uncertain||stale} error={error} onSaveQuote={records?body=>command('cotizacion',body):undefined} onCommercial={body=>command('comercial',body)} onUrgency={body=>command('urgencia',body)}/></section>;
+ <CotizacionCaptura commercialAccess={access} current={records?.current} initial={records?.initial} preview={preview} adminRevision={order.admin_revision} contextId={contextId} works={order.works} busy={disabled||busy||uncertain||stale} error={error} onSaveQuote={records?body=>command('cotizacion',body):undefined} onCommercial={body=>command('comercial',body)} onUrgency={body=>command('urgencia',body)}/>
+ <AnticipoCotizacion order={order} disabled={disabled||busy||uncertain||stale} onRegistered={()=>refresh().catch(e=>setError(describeError(e)))}/></section>;
 }
