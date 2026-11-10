@@ -1,0 +1,82 @@
+{
+ "slug": "operacion",
+ "area": "Operación",
+ "intro": "Etiquetas y colores por día de entrega. Elija la opción que mejor describa cómo trabajan o escriba su propia respuesta en «Otra / comentario». Todo se guarda solo.",
+ "generado": "2026-11-10",
+ "abiertas": [
+  {
+   "id": "ESC-C1",
+   "docId": "ESC-C1",
+   "prioridad": "P2",
+   "titulo": "Etiquetas",
+   "pregunta": "",
+   "incisos": [
+    {
+     "k": "a",
+     "texto": "¿Qué impresora y qué rollo de etiquetas usarán?"
+    },
+    {
+     "k": "b",
+     "texto": "¿Dónde se pega la etiqueta y quién la imprime?"
+    },
+    {
+     "k": "c",
+     "texto": "Si una caja lleva varios trabajos, ¿una etiqueta por caja o por trabajo?"
+    }
+   ],
+   "hoy": "La etiqueta sale en 50 x 25 mm (etiquetaUnidad.js). Lo demás, sin definir.",
+   "opciones": [
+    {
+     "clave": "A",
+     "titulo": "Una por caja",
+     "sugerida": false
+    },
+    {
+     "clave": "B",
+     "titulo": "Una por trabajo",
+     "sugerida": false
+    }
+   ],
+   "notaOpciones": "impresora, rollo y lugar: respuesta abierta",
+   "relacionadas": "ESC-C2, ESC-C3, LOG-05",
+   "nota": ""
+  },
+  {
+   "id": "ESC-C4",
+   "docId": "ESC-C4",
+   "prioridad": "P3",
+   "titulo": "Colores por día y por ruta",
+   "pregunta": "¿Qué color lleva cada día de entrega (lunes naranja, martes rosa, miércoles azul cielo, jueves verde, viernes morado) y cómo se marca la etiqueta por ruta?",
+   "incisos": [],
+   "hoy": "La etiqueta del paquete se ve en pantalla (folio, destino y ventana; etiquetaUnidad.js, 50 x 25 mm) sin color por día ni por ruta. No imprime directo. La fuente de esos colores no está en el repo.",
+   "opciones": [
+    {
+     "clave": "A",
+     "titulo": "Construir color por día y etiqueta por ruta",
+     "sugerida": true
+    },
+    {
+     "clave": "B",
+     "titulo": "Dejarlo en papel",
+     "sugerida": false
+    }
+   ],
+   "notaOpciones": "",
+   "relacionadas": "LOG-05, LOG-21, ESC-C1",
+   "nota": ""
+  }
+ ],
+ "entregas": [],
+ "resueltas": [
+  {
+   "id": "ESC-G1",
+   "decision": "El escáner se prueba al final, cuando ya pasaron todas las demás pruebas; es un piloto aparte del de Diseño (HR-5) (2026-11-10). Técnico, acompañante y fecha se fijan cuando llegue ese momento. Relacionadas: ESC-G2, ESC-G3",
+   "estado": "por construir"
+  },
+  {
+   "id": "Respaldos automáticos",
+   "decision": "Autorizados (2026-11-10); docs/ERP-PRODUCCION.md:229-233 los exige; paso 15 de 11-09 §4",
+   "estado": "por construir"
+  }
+ ]
+}
