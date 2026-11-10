@@ -73,9 +73,9 @@ const AREAS = {
   inventario: { n: 4, area: 'Inventario', intro: 'Almacenes, valuación, recetas de consumo, conteos, mermas y alertas. Elija la opción que mejor describa cómo trabajan o escriba su propia respuesta en «Otra / comentario». Todo se guarda solo.' },
   logistica: { n: 6, area: 'Logística', intro: 'Devoluciones y avisos de paquetes. Elija la opción que mejor describa cómo trabajan o escriba su propia respuesta en «Otra / comentario». Todo se guarda solo.' },
   operacion: { n: 7, area: 'Operación', intro: 'Etiquetas y colores por día de entrega. Elija la opción que mejor describa cómo trabajan o escriba su propia respuesta en «Otra / comentario». Todo se guarda solo.' },
-  arranque: { n: 1, area: 'Arranque', intro: 'Lo necesario para arrancar el sistema: una pregunta y la lista de archivos y datos que el laboratorio debe mandar. Marque «Ya lo mandé» cuando envíe cada uno; se guarda solo.' },
+  arranque: { n: 1, area: 'Arranque', intro: 'Lo necesario para arrancar el sistema: tres preguntas y la lista de archivos y datos que el laboratorio debe mandar. Marque «Ya lo mandé» cuando envíe cada uno; se guarda solo.' },
 };
-const esperado = { produccion: 20, inventario: 16, logistica: 2, operacion: 2, arranque: 1 };
+const esperado = { produccion: 20, inventario: 16, logistica: 2, operacion: 2, arranque: 3 };
 fs.mkdirSync(path.join(D, 'json'), { recursive: true });
 for (const [slug, a] of Object.entries(AREAS)) {
   const s = seccion(a.n);
