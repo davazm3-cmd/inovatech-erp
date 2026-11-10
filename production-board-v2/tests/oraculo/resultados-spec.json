@@ -106,8 +106,8 @@
     "bloqueos": 0,
     "trabajos": 79,
     "ordenes_con_varios_trabajos": 9,
-    "sondas": "41/41",
-    "comprobaciones_dec_cap_109": "10/10",
+    "sondas": "39/39",
+    "comprobaciones_dec_cap_109": "8/8",
     "segmentos": "Convenio clínicas 93/93 con 3 excepciones · Maquila laboratorios 26/26 con 2 excepciones"
   },
   "diferencias_de_total": [
@@ -348,22 +348,6 @@
         "CASO-017 · Diente 46: «Corona sobre implante atornillada» va en un diente con estado Implante; el caso no trae el estado (RL-73) y la calculadora lo toma del concepto",
         "CASO-017 · Diente 47: «Corona sobre implante atornillada» va en un diente con estado Implante; el caso no trae el estado (RL-73) y la calculadora lo toma del concepto",
         "CASO-057 · Diente 15: «Corona sobre implante atornillada» va en un diente con estado Implante; el caso no trae el estado (RL-73) y la calculadora lo toma del concepto"
-      ]
-    },
-    "motivo del descuento": {
-      "regla": "R-104 · R-236 · V-324",
-      "casos": [
-        "CASO-021",
-        "CASO-022",
-        "CASO-033",
-        "CASO-069"
-      ],
-      "renglones": 4,
-      "detalle": [
-        "CASO-021 · descuento de zirconia_monolitica",
-        "CASO-022 · descuento de pa_bi_4_7",
-        "CASO-033 · descuento de modelo_impreso",
-        "CASO-069 · descuento de hyrax_2_bandas"
       ]
     }
   },
@@ -704,45 +688,30 @@
     },
     {
       "id": "S-08",
-      "reglas": "R-108 · DP2",
-      "que_prueba": "Recargo después del descuento por línea: CASO-007 con 10 % en la línea de provisionales → 810; 30 % = 243; total 1,053",
+      "reglas": "R-108 · C5",
+      "que_prueba": "C5 (David, 2026-11-10): un descuento propio por línea no se aplica y avisa (DESCUENTO_RETIRADO): CASO-007 con 10 % en la línea de provisionales sigue en 900; 30 % = 270; total 1,170 (antes S-08 daba 810 / 243 / 1,053)",
       "esperado": {
-        "subtotal": "810.00",
-        "recargo": "243.00",
-        "total": "1053.00"
+        "subtotal": "900.00",
+        "recargo": "270.00",
+        "total": "1170.00",
+        "aviso": true
       },
       "obtenido": {
-        "subtotal": "810.00",
-        "recargo": "243.00",
-        "total": "1053.00"
-      },
-      "pasa": true
-    },
-    {
-      "id": "S-09",
-      "reglas": "R-105 · DP6",
-      "que_prueba": "Descuento mayor que la línea se bloquea con mensaje (CASO-069 con 1,500 sobre 1,400)",
-      "esperado": {
-        "bloqueo": "DESCUENTO_EXCEDE_LINEA"
-      },
-      "obtenido": {
-        "bloqueo": "DESCUENTO_EXCEDE_LINEA",
-        "bloqueo_spec": "422 › DESCUENTO_MAYOR_QUE_LINEA"
+        "subtotal": "900.00",
+        "recargo": "270.00",
+        "total": "1170.00",
+        "aviso": true
       },
       "pasa": true
     },
     {
       "id": "S-10",
       "reglas": "R-110 · DP1",
-      "que_prueba": "Redondeo al centavo, mitad hacia arriba: 55.00 × 7.3 % = 4.015 → 4.02; recargo 4.35 × 50 % = 2.175 → 2.18",
+      "que_prueba": "Redondeo al centavo, mitad hacia arriba: recargo 4.35 × 50 % = 2.175 → 2.18 (C5: sin la parte del descuento 55.00 × 7.3 %)",
       "esperado": {
-        "descuento": "4.02",
-        "neto": "50.98",
         "recargo": "2.18"
       },
       "obtenido": {
-        "descuento": "4.02",
-        "neto": "50.98",
         "recargo": "2.18"
       },
       "pasa": true
@@ -1190,19 +1159,6 @@
       "pasa": true
     },
     {
-      "id": "S-41",
-      "reglas": "R-104 y R-105 · DP6",
-      "que_prueba": "CASO-069 con su descuento de 800; el precio del Hyrax baja a 700 en el catálogo (ejemplo) y se recotiza: el descuento heredado no se recorta",
-      "esperado": {
-        "bloqueo": "DESCUENTO_MAYOR_QUE_LINEA"
-      },
-      "obtenido": {
-        "bloqueo": "DESCUENTO_EXCEDE_LINEA",
-        "bloqueo_spec": "422 › DESCUENTO_MAYOR_QUE_LINEA"
-      },
-      "pasa": true
-    },
-    {
       "id": "S-42",
       "reglas": "R-108 y R-109 · DP2, DEC-CAP-50",
       "que_prueba": "Un trabajo urgente cuyo importe ya calculado es 1,630 (CASO-054 a precio de lista, C1: corona 400 + zirconia 900, + 330 de ajuste con motivo, ejemplo), con 20 %: 1,630 + 326 = 1,956, con el renglón «Urgencia 20 % sobre $1,630» al final (forma de R-109: «… = $326»)",
@@ -1249,17 +1205,17 @@
     },
     {
       "id": "S-44",
-      "reglas": "R-235 · DP6, DEC-CAP-110",
-      "que_prueba": "CASO-069 con su descuento de 800; se cambia el aparato por otro de 700 (Placa Hawley simple, ejemplo) y se guarda: el descuento se quita con aviso (V-319); 700, sin bloqueo",
+      "reglas": "R-235 · C5",
+      "que_prueba": "C5 (David, 2026-11-10): un descuento heredado de la cotización anterior no se aplica y avisa (DESCUENTO_RETIRADO): CASO-069 recotizado con un descuento heredado de 800 en el Hyrax queda en 1,400 (antes S-44 daba 700 al quitarlo por cambio de concepto)",
       "esperado": {
-        "total": "700.00",
+        "total": "1400.00",
         "descuento_quitado": true,
-        "aviso": "El descuento de Hyrax con 2 bandas se quitará porque cambió el concepto. (R-235, V-319, aviso)"
+        "aviso": "DESCUENTO_RETIRADO: Se quitó el descuento de Hyrax con 2 bandas: el descuento por línea ya no existe. La única rebaja es el 10 % por pago anticipado. (C5)"
       },
       "obtenido": {
-        "total": "700.00",
+        "total": "1400.00",
         "descuento_quitado": true,
-        "aviso": "El descuento de Hyrax con 2 bandas se quitará porque cambió el concepto. (R-235, V-319, aviso)"
+        "aviso": "DESCUENTO_RETIRADO: Se quitó el descuento de Hyrax con 2 bandas: el descuento por línea ya no existe. La única rebaja es el 10 % por pago anticipado. (C5)"
       },
       "pasa": true
     }
@@ -1314,42 +1270,6 @@
       "pasa": true
     },
     {
-      "id": "K-04",
-      "reglas": "R-235 · R-104 · CA-235",
-      "que_prueba": "CASO-021 con su 16.7 % en la zirconia del puente; se cambia el material a zirconia multicapa: el descuento se quita con aviso «cambió el material»; 1,800 + 4 × 1,200 = 6,600",
-      "esperado": {
-        "total": "6600.00",
-        "quitado_porque": [
-          "el material"
-        ]
-      },
-      "obtenido": {
-        "total": "6600.00",
-        "quitado_porque": [
-          "el material"
-        ]
-      },
-      "pasa": true
-    },
-    {
-      "id": "K-05",
-      "reglas": "R-235 · R-29 · §5.7",
-      "que_prueba": "CASO-004 con 10 % en el metal-porcelana (ejemplo); se cambia a zirconia monolítica: la línea conserva su clave y el descuento se quita «porque cambió el material»; 400 + 900 = 1,300",
-      "esperado": {
-        "total": "1300.00",
-        "quitado_porque": [
-          "el material"
-        ]
-      },
-      "obtenido": {
-        "total": "1300.00",
-        "quitado_porque": [
-          "el material"
-        ]
-      },
-      "pasa": true
-    },
-    {
       "id": "K-06",
       "reglas": "R-45 · V-142",
       "que_prueba": "CASO-002 con zirconia en el provisional impreso (que incluye su material): se bloquea, no se ignora",
@@ -1390,15 +1310,13 @@
     },
     {
       "id": "K-09",
-      "reglas": "R-114 · R-104 · §7.0",
-      "que_prueba": "Repetición de CASO-004 con «descuento 50 %» (ejemplo) y 60 % de descuento en la corona: el 60 % es de la mitad que queda (200 → 120); 400 − 200 − 120 + 700 − 350 = 430",
+      "reglas": "R-114 · §7.0",
+      "que_prueba": "C5 (David, 2026-11-10): repetición de CASO-004 con «descuento 50 %» (ejemplo), sin descuento por línea: corona 400 − 200 + 700 − 350 = 550 (antes, con 60 % en la corona, 430)",
       "esperado": {
-        "descuento_corona": "120.00",
-        "total": "430.00"
+        "total": "550.00"
       },
       "obtenido": {
-        "descuento_corona": "120.00",
-        "total": "430.00"
+        "total": "550.00"
       },
       "pasa": true
     },
@@ -3916,10 +3834,10 @@
       "tipo_vertice": "fija",
       "estado_final": "entregada",
       "esperado": {
-        "subtotal": "4798.80",
+        "subtotal": "5400.00",
         "recargo": "0.00",
-        "total": "4798.80",
-        "saldo": "0.00"
+        "total": "5400.00",
+        "saldo": "601.20"
       },
       "spec": {
         "estado": "cotizada",
@@ -4003,45 +3921,37 @@
                 "precio_unitario": "900.00",
                 "origen": "lista",
                 "importe": "3600.00",
-                "descuentos": [
-                  {
-                    "tipo": "por línea",
-                    "regla": "16.7 %",
-                    "importe": "601.20",
-                    "motivo": "(el caso no trae motivo; la SPEC lo exige al capturar: R-104, V-324)"
-                  }
-                ],
-                "neto": "2998.80"
+                "neto": "3600.00"
               }
             ],
             "renglones_finales": [
               {
                 "renglon": "Subtotal",
-                "importe": "4798.80"
+                "importe": "5400.00"
               },
               {
                 "renglon": "Total del trabajo",
-                "importe": "4798.80"
+                "importe": "5400.00"
               }
             ],
-            "subtotal": "4798.80",
-            "base_recargo": "4798.80",
+            "subtotal": "5400.00",
+            "base_recargo": "5400.00",
             "urgente": false,
             "recargo": "0.00",
-            "total_trabajo": "4798.80",
+            "total_trabajo": "5400.00",
             "avisos": [
               "Puente 42-41-31-32: póntico en extremo (extensión) (R-67, V-124, aviso)"
             ]
           }
         ],
-        "subtotal": "4798.80",
+        "subtotal": "5400.00",
         "recargo": "0.00",
-        "total": "4798.80"
+        "total": "5400.00"
       },
       "finanzas": {
-        "importe_para_finanzas": "4798.80",
+        "importe_para_finanzas": "5400.00",
         "pagado": "4798.80",
-        "saldo": "0.00"
+        "saldo": "601.20"
       },
       "coincide": {
         "subtotal": true,
@@ -4056,23 +3966,17 @@
       "diferencias_de_dinero": [],
       "diferencias_de_forma": [],
       "cambios_frente_a_v1": [],
-      "datos_que_el_caso_no_trae": [
-        {
-          "dato": "motivo del descuento",
-          "regla": "R-104 · R-236 · V-324",
-          "detalle": "descuento de zirconia_monolitica"
-        }
-      ]
+      "datos_que_el_caso_no_trae": []
     },
     {
       "id": "CASO-022",
       "tipo_vertice": "removible",
       "estado_final": "entregada",
       "esperado": {
-        "subtotal": "1910.00",
+        "subtotal": "2300.00",
         "recargo": "0.00",
-        "total": "1910.00",
-        "saldo": "0.00"
+        "total": "2300.00",
+        "saldo": "390.00"
       },
       "spec": {
         "estado": "cotizada",
@@ -4141,32 +4045,24 @@
                 "precio_unitario": "2300.00",
                 "origen": "lista",
                 "importe": "2300.00",
-                "descuentos": [
-                  {
-                    "tipo": "por línea",
-                    "regla": "monto 390",
-                    "importe": "390.00",
-                    "motivo": "(el caso no trae motivo; la SPEC lo exige al capturar: R-104, V-324)"
-                  }
-                ],
-                "neto": "1910.00"
+                "neto": "2300.00"
               }
             ],
             "renglones_finales": [
               {
                 "renglon": "Subtotal",
-                "importe": "1910.00"
+                "importe": "2300.00"
               },
               {
                 "renglon": "Total del trabajo",
-                "importe": "1910.00"
+                "importe": "2300.00"
               }
             ],
-            "subtotal": "1910.00",
-            "base_recargo": "1910.00",
+            "subtotal": "2300.00",
+            "base_recargo": "2300.00",
             "urgente": false,
             "recargo": "0.00",
-            "total_trabajo": "1910.00",
+            "total_trabajo": "2300.00",
             "deduccion_removible": [
               {
                 "arcada": "inferior",
@@ -4182,14 +4078,14 @@
             ]
           }
         ],
-        "subtotal": "1910.00",
+        "subtotal": "2300.00",
         "recargo": "0.00",
-        "total": "1910.00"
+        "total": "2300.00"
       },
       "finanzas": {
-        "importe_para_finanzas": "1910.00",
+        "importe_para_finanzas": "2300.00",
         "pagado": "1910.00",
-        "saldo": "0.00"
+        "saldo": "390.00"
       },
       "coincide": {
         "subtotal": true,
@@ -4210,13 +4106,7 @@
         }
       ],
       "cambios_frente_a_v1": [],
-      "datos_que_el_caso_no_trae": [
-        {
-          "dato": "motivo del descuento",
-          "regla": "R-104 · R-236 · V-324",
-          "detalle": "descuento de pa_bi_4_7"
-        }
-      ]
+      "datos_que_el_caso_no_trae": []
     },
     {
       "id": "CASO-023",
@@ -5749,10 +5639,10 @@
       "tipo_vertice": "fija",
       "estado_final": "entregada",
       "esperado": {
-        "subtotal": "100.00",
+        "subtotal": "350.00",
         "recargo": "0.00",
-        "total": "100.00",
-        "saldo": "0.00"
+        "total": "350.00",
+        "saldo": "250.00"
       },
       "spec": {
         "estado": "cotizada",
@@ -5790,42 +5680,34 @@
                 "precio_unitario": "350.00",
                 "origen": "lista",
                 "importe": "350.00",
-                "descuentos": [
-                  {
-                    "tipo": "por línea",
-                    "regla": "monto 250",
-                    "importe": "250.00",
-                    "motivo": "(el caso no trae motivo; la SPEC lo exige al capturar: R-104, V-324)"
-                  }
-                ],
-                "neto": "100.00"
+                "neto": "350.00"
               }
             ],
             "renglones_finales": [
               {
                 "renglon": "Subtotal",
-                "importe": "100.00"
+                "importe": "350.00"
               },
               {
                 "renglon": "Total del trabajo",
-                "importe": "100.00"
+                "importe": "350.00"
               }
             ],
-            "subtotal": "100.00",
-            "base_recargo": "100.00",
+            "subtotal": "350.00",
+            "base_recargo": "350.00",
             "urgente": false,
             "recargo": "0.00",
-            "total_trabajo": "100.00"
+            "total_trabajo": "350.00"
           }
         ],
-        "subtotal": "100.00",
+        "subtotal": "350.00",
         "recargo": "0.00",
-        "total": "100.00"
+        "total": "350.00"
       },
       "finanzas": {
-        "importe_para_finanzas": "100.00",
+        "importe_para_finanzas": "350.00",
         "pagado": "100.00",
-        "saldo": "0.00"
+        "saldo": "250.00"
       },
       "coincide": {
         "subtotal": true,
@@ -5841,11 +5723,6 @@
       "diferencias_de_forma": [],
       "cambios_frente_a_v1": [],
       "datos_que_el_caso_no_trae": [
-        {
-          "dato": "motivo del descuento",
-          "regla": "R-104 · R-236 · V-324",
-          "detalle": "descuento de modelo_impreso"
-        },
         {
           "dato": "arcada",
           "regla": "R-88 · R-92",
@@ -10357,10 +10234,10 @@
       "tipo_vertice": "ortodoncia",
       "estado_final": "pendiente",
       "esperado": {
-        "subtotal": "600.00",
+        "subtotal": "1400.00",
         "recargo": "0.00",
-        "total": "600.00",
-        "saldo": "600.00"
+        "total": "1400.00",
+        "saldo": "1400.00"
       },
       "spec": {
         "estado": "cotizada",
@@ -10397,42 +10274,34 @@
                 "precio_unitario": "1400.00",
                 "origen": "lista",
                 "importe": "1400.00",
-                "descuentos": [
-                  {
-                    "tipo": "por línea",
-                    "regla": "monto 800",
-                    "importe": "800.00",
-                    "motivo": "(el caso no trae motivo; la SPEC lo exige al capturar: R-104, V-324)"
-                  }
-                ],
-                "neto": "600.00"
+                "neto": "1400.00"
               }
             ],
             "renglones_finales": [
               {
                 "renglon": "Subtotal",
-                "importe": "600.00"
+                "importe": "1400.00"
               },
               {
                 "renglon": "Total del trabajo",
-                "importe": "600.00"
+                "importe": "1400.00"
               }
             ],
-            "subtotal": "600.00",
-            "base_recargo": "600.00",
+            "subtotal": "1400.00",
+            "base_recargo": "1400.00",
             "urgente": false,
             "recargo": "0.00",
-            "total_trabajo": "600.00"
+            "total_trabajo": "1400.00"
           }
         ],
-        "subtotal": "600.00",
+        "subtotal": "1400.00",
         "recargo": "0.00",
-        "total": "600.00"
+        "total": "1400.00"
       },
       "finanzas": {
-        "importe_para_finanzas": "600.00",
+        "importe_para_finanzas": "1400.00",
         "pagado": "0.00",
-        "saldo": "600.00"
+        "saldo": "1400.00"
       },
       "coincide": {
         "subtotal": true,
@@ -10447,13 +10316,7 @@
       "diferencias_de_dinero": [],
       "diferencias_de_forma": [],
       "cambios_frente_a_v1": [],
-      "datos_que_el_caso_no_trae": [
-        {
-          "dato": "motivo del descuento",
-          "regla": "R-104 · R-236 · V-324",
-          "detalle": "descuento de hyrax_2_bandas"
-        }
-      ]
+      "datos_que_el_caso_no_trae": []
     },
     {
       "id": "CASO-070",

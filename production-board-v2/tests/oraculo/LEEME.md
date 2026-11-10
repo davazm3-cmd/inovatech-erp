@@ -11,8 +11,10 @@ precio de lista; `calc-spec.mjs` y `resultados-spec.json` están por actualizar 
 node tests/oraculo/calc-spec.mjs          # lee vertice/ y reescribe resultados-spec.json
 ```
 
-Resultado de referencia: total 70/70, recargo 70/70, desglose 70/70, saldo 69/70, sondas S-01 a S-44 (sin S-06, S-31 ni S-32, retiradas con el descuento del dentista) 41/41 y
-comprobaciones K 10/10. Un cambio en `resultados-spec.json` que no venga de un cambio aprobado en la SPEC es un error.
+C5 (David, 2026-11-10): sin descuento por línea. Los totales esperados de CASO-021 (antes 4,798.80, ahora 5,400.00), CASO-022 (1,910 → 2,300), CASO-033 (100 → 350) y CASO-069 (600 → 1,400) se corrigieron en `vertice/2_casos.json`, con saldo recalculado contra lo pagado; sus `descuentos_por_linea` siguen como entrada y prueban que se ignoran con el aviso DESCUENTO_RETIRADO (S-08, S-44).
+
+Resultado de referencia: total 70/70, recargo 70/70, desglose 70/70, saldo 69/70, sondas S-01 a S-44 (sin S-06, S-09, S-31, S-32 ni S-41; retiradas con el descuento del dentista o el descuento por línea) 39/39 y
+comprobaciones K 8/8 (sin K-04 ni K-05). Un cambio en `resultados-spec.json` que no venga de un cambio aprobado en la SPEC es un error.
 
 ## Datos de Vértice (`vertice/`)
 
@@ -26,5 +28,5 @@ Anonimización (decisión de David del 2026-10-05: «en la superficie, no en la 
 - sin cambios: contenido clínico (dientes, tipos, arcadas, colores, cantidades), estados, pruebas, forma de pago y la
   proporción pagada, y la estructura de cada caso.
 
-Rarezas que se dejaron a propósito: CASO-064 (compromiso anterior a la entrada), CASO-033 y CASO-069 (descuentos por
-línea grandes) y CASO-026, 049 y 050 (pendientes ya pagadas).
+Rarezas que se dejaron a propósito: CASO-064 (compromiso anterior a la entrada), CASO-033 y CASO-069 (traen descuentos por
+línea que desde C5 se ignoran con aviso) y CASO-026, 049 y 050 (pendientes ya pagadas).

@@ -65,7 +65,7 @@ test('urgencia no acepta trabajo sin marca; 100/0 explícitos permitidos y conse
  await c.query('SELECT capture_guardar_urgencia($1,$2,$3,$4,$5,1,0,$6)',[f.lab,USERS.admin,operation,f.order,f.work,'Urgencia sin recargo SINTÉTICA']);
  assert.equal((await c.query('SELECT count(*)::int AS n FROM capture_urgency_changes WHERE laboratory_id=$1 AND work_id=$2',[f.lab,f.work])).rows[0].n,2);
 }));
-test('API descuento con motivo explícito, replay y rechazo negativo sin guardar estado',async()=>{
+test('API ajuste «+» con motivo explícito, replay y rechazo del descuento retirado sin guardar estado',async()=>{
  const c=await owner.connect();let f;
  try{await c.query('BEGIN');f=await fixture(c);
   for(const permission of['orders.read','orders.economy.read'])await c.query('INSERT INTO order_context_grants(laboratory_id,context_id,permission) VALUES($1,$2,$3)',[f.lab,f.context,permission]);
@@ -80,13 +80,14 @@ test('API descuento con motivo explícito, replay y rechazo negativo sin guardar
   await c.query('COMMIT');
  }catch(e){await c.query('ROLLBACK');throw e;}finally{c.release();}
  const path=`/api/v1/captura/ordenes/${f.order}/comercial`,key=randomUUID();
- const body={context_id:f.context,expected_revision:'0',work_line_key:f.line,line_kind:'concepto',price_key:'unico',action:'descuento',pct:null,amount:'10.00',reason_code:'otro',reason:'Descuento SINTÉTICO'};
+ const body={context_id:f.context,expected_revision:'0',work_line_key:f.line,line_kind:'concepto',price_key:'unico',action:'ajuste',sign:'+',amount:'10.00',reason:'Ajuste SINTÉTICO'};
  const saved=await http.post(admin,path,body,{key});assert.equal(saved.status,200,JSON.stringify(saved.body));assert.equal(saved.body.revision,'1');
  const replay=await http.post(admin,path,body,{key});assert.equal(replay.status,200);assert.deepEqual(replay.body,saved.body);
- const negative=await http.post(admin,path,{...body,expected_revision:'1',amount:'150.00'});assert.equal(negative.status,422,JSON.stringify(negative.body));assert.equal(negative.body.code,'DESCUENTO_MAYOR_QUE_LINEA');
+ // C5 (David, 2026-11-10): el descuento por línea ya no existe; la acción retirada da 400 y no guarda nada.
+ const retired=await http.post(admin,path,{...body,expected_revision:'1',action:'descuento',pct:null,amount:'10.00',reason_code:'otro'});assert.equal(retired.status,400,JSON.stringify(retired.body));assert.equal(retired.body.code,'DATOS_INVALIDOS');
  assert.equal((await owner.query('SELECT count(*)::int AS n FROM capture_commercial_versions WHERE laboratory_id=$1 AND order_id=$2',[f.lab,f.order])).rows[0].n,1);
  const preview=await http.raw(admin,{method:'GET',url:`/api/v1/captura/ordenes/${f.order}/cotizacion/preview`,headers:{'x-order-context':f.context}});
- assert.equal(preview.status,200,JSON.stringify(preview.body));assert.equal(preview.body.total,'90.00');
+ assert.equal(preview.status,200,JSON.stringify(preview.body));assert.equal(preview.body.total,'110.00');/* 100 + ajuste «+» de 10 */
 });
 test('R220/DB: ajuste comercial conserva motivo de 500 emojis y rechaza 501',()=>tx(async c=>{
  const f=await fixture(c),operation=await op(c,f,'guardarComercialCaptura'),adjustment=value=>[{monto:'1.00',signo:'mas',motivo:value,actor_id:USERS.admin}];

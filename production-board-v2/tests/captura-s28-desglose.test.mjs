@@ -5,7 +5,7 @@ import {renderToStaticMarkup} from 'react-dom/server';
 import {createServer} from 'vite';
 import {origenLineaCaptura,unidadCobroCaptura,cantidadPrecioCaptura,importeLineaCaptura,netoLineaCaptura,dineroCaptura,trabajoDeLineaCaptura,textoUrgenciaCaptura,textoFaltanPreciosCaptura,avisosDescuentoRetiradoCaptura,nombreLineaCaptura,dientesLineaCaptura} from '../apps/web/src/components/captura/cotizacion-ui.mjs';
 import {PARRAFO_COMUN_COMO_SE_CALCULA,TEXTO_COMO_SE_CALCULA_POR_TIPO} from '../apps/web/src/components/captura/textos-como-se-calcula.mjs';
-import {importeEnPesos,textoAjusteSinMotivo,textoRotuloVersionConcepto,textoCotizacionInicial,textoCotizacionActual,textoAvisoUrgenciaFijadaTitulo,textoAvisoUrgenciaFijadaCuerpo,textoDescuentoSeQuitara,textoPreciosFaltantes} from '../shared/captura-textos-cotizacion.mjs';
+import {importeEnPesos,textoAjusteSinMotivo,textoRotuloVersionConcepto,textoCotizacionInicial,textoCotizacionActual,textoAvisoUrgenciaFijadaTitulo,textoAvisoUrgenciaFijadaCuerpo,textoDescuentoLineaRetirado,textoPreciosFaltantes} from '../shared/captura-textos-cotizacion.mjs';
 
 let vite,CotizacionCaptura,PanelComoSeCalcula,AvisosDescuentoRetirado;
 before(async()=>{
@@ -85,13 +85,13 @@ test('CA-102: quien no ve importes lee «faltan precios: …» y ninguna cifra',
  assert.equal(textoFaltanPreciosCaptura({lines:[linea()]}),null);
 });
 
-test('CA-235: antes de guardar, la pantalla avisa que el descuento se quitará (V-319)',()=>{
- const mensaje=textoDescuentoSeQuitara({linea:'Hyrax',que:'el concepto'});
- assert.equal(mensaje,'El descuento de Hyrax se quitará porque cambió el concepto.');
+test('CA-235 (C5): la pantalla muestra el aviso de que el descuento de la línea se quitó',()=>{
+ const mensaje=textoDescuentoLineaRetirado({linea:'Hyrax'});
+ assert.equal(mensaje,'Se quitó el descuento de Hyrax: el descuento por línea ya no existe. La única rebaja es el 10 % por pago anticipado.');
  const preview={total:'700.00',avisos:[{codigo:'DESCUENTO_RETIRADO',linea_id:'l1',mensaje},{codigo:'OTRO',mensaje:'Otro aviso'}]};
  assert.deepEqual(avisosDescuentoRetiradoCaptura(preview),[{linea_id:'l1',mensaje}]);
- assert.match(renderToStaticMarkup(React.createElement(AvisosDescuentoRetirado,{preview})),/El descuento de Hyrax se quitará porque cambió el concepto\./);
- assert.match(html(null,{preview}),/El descuento de Hyrax se quitará porque cambió el concepto\./);
+ assert.match(renderToStaticMarkup(React.createElement(AvisosDescuentoRetirado,{preview})),/Se quitó el descuento de Hyrax/);
+ assert.match(html(null,{preview}),/Se quitó el descuento de Hyrax/);
  assert.match(html(null,{preview}),/Otro aviso/);
 });
 

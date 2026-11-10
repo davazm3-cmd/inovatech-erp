@@ -175,8 +175,8 @@ test('Portal123/118 real: costo explícito, cambio de precio, conversión clíni
  const independentLine=independentLabDto.works[0].lines[0];
  const discountReceipt=await post(admin.page,`${independentOrderPath}/comercial`,{
   context_id:f.laboratoryIndependent,expected_revision:'0',work_line_key:independentLine.line_key,
-  line_kind:'concepto',price_key:'unico',action:'descuento',pct:null,amount:'10.00',
-  reason_code:'otro',reason:'Descuento independiente S2-A SINTÉTICO'});
+  line_kind:'concepto',price_key:'unico',action:'ajuste',amount:'10.00',sign:'+',
+  reason:'Ajuste independiente S2-A SINTÉTICO'});
  assert.ok(discountReceipt);
  const discountedDto=await(await admin.page.request.get(`${base}/api/v1${independentOrderPath}`,
   {headers:{'x-order-context':f.laboratoryIndependent}})).json();

@@ -44,45 +44,12 @@ test('K-03 financiero: puente provisional y puente genérico tienen precios inde
   assert.equal((await quote(generic)).total, e.generico_500['CASO-042']);
 });
 
-test('K-04 financiero: descuento heredado del puente se retira al cambiar material', async () => {
-  const value = input('CASO-021'), e = expected('K-04');
-  const line = priced(value, 'fija', 'zirconia_monolitica')[0];
-  assert.ok(line?.descuento);
-  const inherited = line.descuento;
-  delete line.descuento;
-  line.material_id = 'zirconia_multicapa';
-  line.concepto_id = 'zirconia_multicapa';
-  line.precio_lista = '1200.00';
-  line.descuento_heredado = {...inherited, objetivo: {id: line.id, concepto_id: 'zirconia_monolitica', material_id: 'zirconia_monolitica'}};
-  const result = await quote(value);
-  assert.equal(result.total, e.total);
-  assert.deepEqual(result.avisos.map(a => a.codigo), ['DESCUENTO_RETIRADO']);
-  assert.equal(result.trabajos.flatMap(w => w.lineas).find(l => l.id === line.id).descuento, '0.00');
-});
-
-test('K-05 financiero: clave de línea estable no conserva descuento si cambia material', async () => {
-  const value = input('CASO-004'), e = expected('K-05');
-  const line = priced(value, 'fija', 'metal_porcelana')[0];
-  assert.ok(line);
-  const prior = {id: line.id, concepto_id: line.concepto_id, material_id: 'metal_porcelana'};
-  line.concepto_id = 'zirconia_monolitica';
-  line.material_id = 'zirconia_monolitica';
-  line.precio_lista = '900.00';
-  line.descuento_heredado = {pct: '10', motivo: 'Descuento K-05 SINTÉTICO', objetivo: prior};
-  const result = await quote(value);
-  assert.equal(result.total, e.total);
-  assert.deepEqual(result.avisos.map(a => a.codigo), ['DESCUENTO_RETIRADO']);
-  assert.equal(result.trabajos.flatMap(w => w.lineas).find(l => l.id === line.id).descuento, '0.00');
-});
-
-test('K-09 financiero: descuento por línea se aplica tras trato de repetición', async () => {
+test('K-09 financiero: trato de repetición sin descuento por línea', async () => {
+  // C5 (David, 2026-11-10): sin descuento por línea; antes 430 (corona con 60 % extra), ahora 400 − 200 + 700 − 350 = 550.
   const value = input('CASO-004'), e = expected('K-09');
   for (const line of value.trabajos.flatMap(w => w.lineas))
     line.repeticion = {trato: 'descuento', pct: '50', motivo: 'Ajuste compartido K-09 SINTÉTICO'};
-  const crown = priced(value, 'fija', 'corona')[0];
-  crown.descuento = {pct: '60', motivo: 'Descuento corona K-09 SINTÉTICO'};
   const result = await quote(value);
-  assert.equal(result.trabajos.flatMap(w => w.lineas).find(l => l.id === crown.id).descuento, e.descuento_corona);
   assert.equal(result.total, e.total);
 });
 

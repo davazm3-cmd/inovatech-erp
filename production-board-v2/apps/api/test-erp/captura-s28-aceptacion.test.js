@@ -3,8 +3,8 @@ import{nuevaApp,cliente,sesion,owner,config,USERS}from'./helpers.js';
 import{prepararContextoSondas,lineaSonda,trabajoSonda,cuerpoSonda,crearSonda,cotizarSonda,parcialAcrilicaSonda}from'./captura-paridad-clinica-builder.mjs';
 import{capturarConfiguracion,restaurarConfiguracion,instalarCalendarioSintetico}from'./captura-configuracion-fixture.js';
 import{cotizarCaptura}from'../src/dominio/captura-cotizacion.js';
-import{textoPreciosFaltantes,textoDescuentoSeQuitara}from'../../../shared/captura-textos-cotizacion.mjs';
-// S28-T3 · V-080 (aceptar con precio faltante, con y sin economía) y V-319 (descuento retirado nombra la línea). Datos SINTÉTICOS.
+import{textoPreciosFaltantes,textoDescuentoLineaRetirado}from'../../../shared/captura-textos-cotizacion.mjs';
+// S28-T3 · V-080 (aceptar con precio faltante, con y sin economía) y C5 (descuento retirado nombra la línea). Datos SINTÉTICOS.
 let app,http,admin,sinEconomia,env,previa;
 const ALCANCES=['clientes.estados','finanzas.credito','ordenes.duplicados'];
 async function configurarAceptacion(){
@@ -67,11 +67,12 @@ test('V-080: aceptar con un precio faltante da el texto con economía y el de «
  assert.doesNotMatch(eSin.message,/catálogo/);
  assert.equal((await owner.query("SELECT count(*)::int n FROM order_reviews WHERE laboratory_id=$1 AND order_id=$2 AND outcome='conforme'",[config.labId,o.id])).rows[0].n,0);
 });
-test('V-319: el descuento retirado nombra la línea y lo que cambió',async()=>{
+test('C5: el descuento heredado ya no se aplica y el aviso nombra la línea',async()=>{
  const l={id:'l1',concepto_id:'c1',nombre:'Corona de zirconio',concepto_revision:'1',clase:'principal',unidad:'pieza',cantidad:'1',precio_lista:'1400.00',precio_especial:null,sin_cargo:false,referencias:{lista_id:'lista',lista_revision:'1'},
   descuento_heredado:{objetivo:{id:'l1',concepto_id:'otro'},monto:'100.00',motivo:'Ensayo'}};
  const r=await cotizarCaptura(owner,{politicas:{precios:{revision:'1'}},
   dentista:{id:'d1'},segmento:null,trabajos:[{id:'w1',revision:'1',tipo:'fija',urgente:false,urgencia_pct:null,lineas:[l]}]});
  const w=(r.avisos??r.warnings??[]).find(x=>x.codigo==='DESCUENTO_RETIRADO');assert.ok(w,JSON.stringify(r));
- assert.equal(w.linea_id,'l1');assert.match(w.mensaje,/Corona de zirconio/);
+ assert.equal(w.linea_id,'l1');assert.equal(w.mensaje,textoDescuentoLineaRetirado({linea:'Corona de zirconio'}));
+ const li=r.trabajos[0].lineas[0];assert.equal(li.descuento,'0.00');assert.equal(li.descuento_aplicado,null);assert.equal(li.neto,'1400.00');
 });

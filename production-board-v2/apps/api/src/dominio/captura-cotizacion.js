@@ -1,7 +1,7 @@
 import {ApiError} from '../security.js';
 import {longitudTexto} from '../../../../shared/captura-textos.mjs';
-import {textoPrecioCeroSinDeclarar, textoDescuentoDoble, textoDescuentoHeredadoMayorQueLinea, textoDescuentoMayorQueLinea, textoDescuentoSeQuitara,
-  textoDescuentoSinMotivo, textoPorcentajeInvalido, textoMontoDescuentoInvalido, textoUrgenciaNoMarcada, textoPiezaAdicionalSinConcepto} from '../../../../shared/captura-textos-cotizacion.mjs';
+import {textoPrecioCeroSinDeclarar, textoDescuentoLineaRetirado, textoAjusteMenosRetirado,
+  textoPorcentajeInvalido, textoUrgenciaNoMarcada, textoPiezaAdicionalSinConcepto} from '../../../../shared/captura-textos-cotizacion.mjs';
 
 // Componente interno de F3, SPEC §7.0 / R-96 a R-111. Todavía no registra rutas HTTP:
 // un adaptador autorizado debe resolver catálogo, precios y cantidades clínicas en el servidor.
@@ -19,11 +19,6 @@ function money(v) {
   if (typeof v !== 'string' || !MONEY.test(v)) reject('FORMATO_INVALIDO', 'El importe debe ser texto decimal con hasta 2 decimales.');
   return dosDecimales(v);
 }
-// V-085: el monto de un descuento mal escrito es 400 FORMATO_INVALIDO con su texto literal; no se redondea.
-function montoDescuento(v) {
-  if (typeof v !== 'string' || !MONEY.test(v)) reject('FORMATO_INVALIDO', textoMontoDescuentoInvalido(), 400);
-  return dosDecimales(v);
-}
 function pct(v, urgency = false) {
   if (typeof v !== 'string' || !(urgency ? URGENCY : PCT).test(v)
     || BigInt(v.split('.')[0]) > 100n || (v.split('.')[0] === '100' && /[1-9]/.test(v.split('.')[1] ?? ''))) {
@@ -38,28 +33,7 @@ function reason(v, mensaje) {
   const actual = longitudTexto(v);
   if (actual > 500) reject('TEXTO_DEMASIADO_LARGO', `El motivo admite hasta 500 caracteres; lleva ${actual}.`, 400);
 }
-function discount(d, concepto) {
-  if (!d) return {pct: null, monto: null};
-  if ((d.pct != null) === (d.monto != null)) reject('DESCUENTO_DOBLE', textoDescuentoDoble());
-  if (d.motivo_codigo && d.motivo_codigo !== 'otro' && !text(d.motivo)) {/* R-236: el texto es opcional con motivo de la lista */}
-  else reason(d.motivo, textoDescuentoSinMotivo({concepto}));
-  return {pct: d.pct == null ? null : pct(d.pct), monto: d.monto == null ? null : montoDescuento(d.monto)};
-}
-const identity = l => [l.id, l.concepto_id, l.material_id ?? null, l.celda_id ?? null];
-// V-319: qué cambió de la identidad del descuento (concepto, material o celda del removible).
-function cambios(a, b) {
-  const q = [];
-  if ((a.concepto_id ?? null) !== (b.concepto_id ?? null)) q.push('el concepto');
-  if ((a.material_id ?? null) !== (b.material_id ?? null)) q.push('el material');
-  if ((a.celda_id ?? null) !== (b.celda_id ?? null)) q.push('la celda del removible');
-  return q.length ? q : ['el concepto, el material o la celda'];
-}
 const cents = v => BigInt(v.replace('.', ''));
-const fromCents = c => `${c < 0n ? '-' : ''}${(c < 0n ? -c : c) / 100n}.${String((c < 0n ? -c : c) % 100n).padStart(2, '0')}`;
-const sameIdentity = (a, b) => identity(a).every((v, i) => v === identity(b)[i]);
-const discountMetadata = d => d ? {pct: d.pct ?? null, monto: d.monto ?? null,
-  motivo: d.motivo, motivo_codigo: d.motivo_codigo ?? null, motivo_etiqueta: d.motivo_etiqueta ?? null, actor_id: d.actor_id ?? null, revision: d.revision ?? null,
-  registrado_en: d.registrado_en ?? null} : null;
 async function numericQuery(c, sql, values) {
   try {return await c.query(sql, values);} catch (e) {
     if (e.code === '22003') reject('DATOS_INVALIDOS', 'El resultado excede el rango técnico de dinero numeric(14,2).');
@@ -112,7 +86,7 @@ export async function cotizarCaptura(c, entrada) {
   if (!Array.isArray(entrada.trabajos) || !entrada.trabajos.length) reject('ORDEN_SIN_TRABAJOS');
   // C1 (David, 2026-11-09): una sola lista de precios; el segmento ya no cotiza. Un precio conservado de una cotización
   // anterior puede traer origen «segmento (…)»: se respeta tal cual, con sus referencias congeladas.
-  const rows = [], descriptors = [], warnings = [], pending = [], workIds = new Set(), inheritedRows = new Set(), nombres = [];
+  const rows = [], descriptors = [], warnings = [], pending = [], workIds = new Set(), nombres = [];
   entrada.trabajos.forEach((work, wi) => {
     if (!text(work.id) || workIds.has(work.id) || typeof work.urgente !== 'boolean'
       || !Array.isArray(work.lineas) || (!work.lineas.length && !work.incluidas?.length)) reject('DATOS_INVALIDOS');
@@ -144,31 +118,27 @@ export async function cotizarCaptura(c, entrada) {
       const especial = pendingCell||line.precio_especial == null ? null : money(line.precio_especial);
       const lista = pendingCell||line.precio_lista == null ? null : money(line.precio_lista);
       const origen = carried?.origen ?? (especial != null ? 'especial' : 'lista');
-      let d = line.descuento;
-      const inherited = line.descuento_heredado;
       const nombre = line.nombre ?? line.concepto_id;
-      if (inherited) {
-        if (d) reject('DESCUENTO_DOBLE', textoDescuentoDoble());
-        if (!sameIdentity(line, inherited.objetivo ?? {})) {
-          warnings.push({codigo: 'DESCUENTO_RETIRADO', linea_id: line.id,
-            mensaje: textoDescuentoSeQuitara({linea: nombre, que: cambios(line, inherited.objetivo ?? {})})});
-        } else {d = inherited; inheritedRows.add(rows.length);}
-      }
-      const dis = discount(d, nombre);
+      // C5 (David, 2026-11-10: el 10 % sustituye el descuento manual por línea, DP6; del ajuste solo queda «+»): un descuento
+      // guardado o heredado, o un ajuste «−», ya no se aplican; se quitan y se avisa en la cotización.
+      if (line.descuento || line.descuento_heredado) warnings.push({codigo: 'DESCUENTO_RETIRADO', linea_id: line.id,
+        mensaje: textoDescuentoLineaRetirado({linea: nombre})});
       const repetition = line.repeticion;
       if (repetition && !['completo', 'descuento', 'sin_cargo'].includes(repetition.trato)) reject('CONFIGURACION_PENDIENTE', undefined, 409);
       if (repetition?.trato === 'descuento' && repetition.pct == null) reject('CONFIGURACION_PENDIENTE', undefined, 409);
       if (repetition) reason(repetition.motivo);
-      const adjustments = line.ajustes ?? [];
-      if (!Array.isArray(adjustments)) reject('DATOS_INVALIDOS');
-      for (const a of adjustments) {a.monto = money(a.monto); reason(a.motivo); if (!['mas', 'menos'].includes(a.signo)) reject('DATOS_INVALIDOS');}
+      if (line.ajustes != null && !Array.isArray(line.ajustes)) reject('DATOS_INVALIDOS');
+      if ((line.ajustes ?? []).some(a => a?.signo === 'menos')) warnings.push({codigo: 'DESCUENTO_RETIRADO', linea_id: line.id,
+        mensaje: textoAjusteMenosRetirado({linea: nombre})});
+      const adjustments = (line.ajustes ?? []).filter(a => a?.signo !== 'menos');
+      for (const a of adjustments) {a.monto = money(a.monto); reason(a.motivo); if (a.signo !== 'mas') reject('DATOS_INVALIDOS');}
       if (line.sin_cargo) reason(line.motivo_sin_cargo);
       rows.push({idx: rows.length, trabajo: wi, lista, especial, excepcion: null, conservado:carried?money(carried.precio):null,
         segmento_pct: null, paso: '0.01',
         cantidad: line.cantidad, sin_cargo: line.sin_cargo === true,
         repeticion_pct: repetition?.trato === 'descuento' ? pct(repetition.pct) : null,
-        repeticion_sin_cargo: repetition?.trato === 'sin_cargo', descuento_pct: dis.pct,
-        descuento_monto: dis.monto, ajustes: adjustments});
+        repeticion_sin_cargo: repetition?.trato === 'sin_cargo', descuento_pct: null,
+        descuento_monto: null, ajustes: adjustments});
       nombres.push(nombre);
       descriptors.push({id: line.id, concepto_id: line.concepto_id, concepto_revision: line.concepto_revision,
         unidad: line.unidad, clave_precio: line.clave_precio ?? null,
@@ -177,7 +147,7 @@ export async function cotizarCaptura(c, entrada) {
         cantidad: line.cantidad, sin_cargo: line.sin_cargo,
         motivo_sin_cargo: line.sin_cargo ? line.motivo_sin_cargo : null,
         sin_cargo_actor_id: line.sin_cargo ? line.sin_cargo_actor_id ?? null : null,
-        descuento_aplicado: discountMetadata(d),
+        descuento_aplicado: null,
         trato_aplicado: repetition ? {trato: repetition.trato, pct: repetition.pct ?? null,
           motivo: repetition.motivo, actor_id: repetition.actor_id ?? null,
           revision: repetition.revision ?? null, original_id: repetition.original_id ?? null} : null,
@@ -199,13 +169,8 @@ export async function cotizarCaptura(c, entrada) {
   const computed = (await numericQuery(c, LINES_SQL, [JSON.stringify(rows)])).rows;
   for (const r of computed) {
     if (r.negativo) {
-      // V-083: la línea, lo que queda de ella (antes del descuento) y el descuento. Si lo que deja negativa la línea son
-      // solo los ajustes (descuento en 0), la SPEC no da texto: queda el aviso técnico.
-      const nombre = nombres[r.idx], restante = fromCents(cents(r.importe) - cents(r.trato_repeticion) + cents(r.ajuste));
-      if (cents(r.descuento) === 0n) reject('DESCUENTO_MAYOR_QUE_LINEA', `La línea «${nombre}» quedaría negativa: importe ${r.importe}, trato ${r.trato_repeticion}, ajuste ${r.ajuste}.`);
-      reject('DESCUENTO_MAYOR_QUE_LINEA', inheritedRows.has(r.idx)
-        ? textoDescuentoHeredadoMayorQueLinea({descuento: r.descuento, concepto: nombre})
-        : textoDescuentoMayorQueLinea({descuento: r.descuento, concepto: nombre, restante}));
+      // Sin descuento por línea ni ajuste «−» (C5), una línea no puede quedar negativa: si pasa, es un dato inválido.
+      reject('DESCUENTO_MAYOR_QUE_LINEA', `La línea «${nombres[r.idx]}» quedaría negativa: importe ${r.importe}, trato ${r.trato_repeticion}, ajuste ${r.ajuste}.`);
     }
     if (r.neto == null) {
       // V-081 (R-103): un precio $0 que el concepto no declara «sin cargo» se trata como sin precio y se dice con su texto.

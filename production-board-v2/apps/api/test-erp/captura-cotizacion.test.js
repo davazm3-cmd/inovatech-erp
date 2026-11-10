@@ -2,6 +2,7 @@ import {test, after} from 'node:test';
 import assert from 'node:assert/strict';
 import {owner} from './helpers.js';
 import {cotizarCaptura} from '../src/dominio/captura-cotizacion.js';
+import {textoDescuentoLineaRetirado} from '../../../shared/captura-textos-cotizacion.mjs';
 
 // Sondas financieras independientes de SPEC §7.0; no importar ni copiar calc-spec.
 // No acreditan la transformación clínica de los 70 casos ni las 41 sondas completas.
@@ -82,38 +83,40 @@ test('R-220: motivo de sin cargo acepta 500 puntos de código y rechaza 501 sin 
   i.trabajos[0].lineas[0].motivo_sin_cargo += 'x';
   await assert.rejects(quote(i), e => e.code === 'TEXTO_DEMASIADO_LARGO' && e.status === 400 && /501/.test(e.message));
 });
-test('R104/105 / S08–09: monto XOR pct, descuento mayor rechaza sin piso0', async () => {
+test('C5 / S08–09: el descuento propio no se aplica, avisa y no rechaza ningún monto', async () => {
+  // C5 (David, 2026-11-10): sin descuento por línea; antes 1,053.00 con 10 % y rechazo de 20 con el %; ahora 900 + 30 % = 1,170.
   const i = input(); i.trabajos[0].lineas[0].descuento = {pct: '10', motivo: 'Ensayo'};
-  assert.equal((await quote(i)).total, '1053.00');
-  i.trabajos[0].lineas[0].descuento.monto = '20.00';
-  await rejects(i, 'DESCUENTO_DOBLE');
+  let r = await quote(i);
+  assert.equal(r.total, '1170.00'); assert.equal(r.trabajos[0].lineas[0].descuento, '0.00');
+  const a = r.avisos.find(x => x.codigo === 'DESCUENTO_RETIRADO');
+  assert.equal(a.linea_id, 'l1'); assert.equal(a.mensaje, textoDescuentoLineaRetirado({linea: 'c1'}));
   i.trabajos[0].lineas[0].descuento = {monto: '901.00', motivo: 'Ensayo'};
-  await rejects(i, 'DESCUENTO_MAYOR_QUE_LINEA');
+  r = await quote(i); assert.equal(r.total, '1170.00');
 });
-test('§7.0: repetición → descuento → ajuste → urgencia', async () => {
+test('§7.0: repetición → ajuste «+» → urgencia', async () => {
   const i = input(); i.trabajos[0].lineas = [line({cantidad: '1', precio_lista: '100.00',
     repeticion: {trato: 'descuento', pct: '20', motivo: 'Ensayo'},
-    descuento: {pct: '10', motivo: 'Ensayo'}, ajustes: [{monto: '8.00', signo: 'mas', motivo: 'Ensayo'}]})];
+    ajustes: [{monto: '8.00', signo: 'mas', motivo: 'Ensayo'}]})];
   i.trabajos[0].urgencia_pct = '20';
   const r = await quote(i), l = r.trabajos[0].lineas[0];
-  assert.deepEqual([l.importe, l.trato_repeticion, l.descuento, l.ajuste, l.neto], ['100.00', '20.00', '8.00', '8.00', '80.00']);
-  // Urgencia sobre el subtotal (sin descuento del dentista): subtotal 80.00; 80.00 × 20 % = 16.00; total 80.00 + 16.00 = 96.00.
-  assert.deepEqual([r.recargo, r.total], ['16.00', '96.00']);
+  assert.deepEqual([l.importe, l.trato_repeticion, l.descuento, l.ajuste, l.neto], ['100.00', '20.00', '0.00', '8.00', '88.00']);
+  // C5 (David, 2026-11-10): sin descuento por línea; antes neto 80.00 y total 96.00. Ahora 100 − 20 + 8 = 88.00; 88.00 × 20 % = 17.60; total 105.60.
+  assert.deepEqual([r.recargo, r.total], ['17.60', '105.60']);
 });
 test('R110 / S10: porcentajes positivos mitadarriba antes de restar/sumar', async () => {
   const i = input(); i.trabajos[0].urgente = false; i.trabajos[0].urgencia_pct = null;
-  i.trabajos[0].lineas = [line({cantidad: '1', precio_lista: '55.00', descuento: {pct: '7.3', motivo: 'Ensayo'}})];
-  assert.equal((await quote(i)).total, '50.98');
-  i.trabajos[0].lineas[0].precio_lista = '4.35'; i.trabajos[0].lineas[0].descuento = null;
+  i.trabajos[0].lineas = [line({cantidad: '1', precio_lista: '4.35'})];
   i.trabajos[0].urgente = true; i.trabajos[0].urgencia_pct = '50';
   assert.deepEqual([(await quote(i)).recargo, (await quote(i)).total], ['2.18', '6.53']);
 });
-test('R235 / S41/44: heredado se quita por identidad; caída precio no recorta', async () => {
+test('R235 / C5 S41/44: el descuento heredado no se aplica y avisa, sea cual sea su objetivo', async () => {
+  // C5 (David, 2026-11-10): antes el heredado se quitaba por identidad y, si coincidía, rechazaba; ahora siempre avisa y la línea queda en su precio.
   const i = input(), l = i.trabajos[0].lineas[0];
   l.descuento_heredado = {objetivo: {id: 'l1', concepto_id: 'anterior'}, monto: '1000.00', motivo: 'Ensayo'};
-  const r = await quote(i); assert.equal(r.total, '1170.00'); assert.equal(r.avisos[0].codigo, 'DESCUENTO_RETIRADO');
+  let r = await quote(i); assert.equal(r.total, '1170.00'); assert.equal(r.avisos[0].codigo, 'DESCUENTO_RETIRADO');
+  assert.equal(r.avisos[0].mensaje, textoDescuentoLineaRetirado({linea: 'c1'}));
   l.descuento_heredado.objetivo.concepto_id = 'c1';
-  await rejects(i, 'DESCUENTO_MAYOR_QUE_LINEA');
+  r = await quote(i); assert.equal(r.total, '1170.00'); assert.equal(r.avisos[0].codigo, 'DESCUENTO_RETIRADO');
 });
 test('R108 / S27: urgencia y redondeo por trabajo, suma exacta sin redondeo final', async () => {
   const i = input(); i.trabajos[0].lineas = [line({cantidad: '1', precio_lista: '2100.00'})];
@@ -133,20 +136,16 @@ test('R114: conserva metadatos explícitos, sin propagar campos libres', async (
   const i = input(); i.cliente = {id: 'cliente', revision: '4'};
   Object.assign(i.trabajos[0].lineas[0], {material_id: 'm', material_revision: '3',
     celda_id: 'celda', celda_revision: '5', clave_precio: 'pilar', dato_no_permitido: 'no propagar',
-    descuento: {pct: '10', motivo: 'Ensayo', actor_id: 'actor', revision: '2', secreto: 'no propagar'},
     repeticion: {trato: 'completo', motivo: 'Ensayo repetición', actor_id: 'autor', revision: '6', original_id: 'original'},
     ajustes: [{monto: '1.00', signo: 'mas', motivo: 'Ensayo ajuste', actor_id: 'ajustador', revision: '8'}]});
   i.trabajos[0].lineas[0].referencias.dato_no_permitido = 'no propagar';
   const l = (await quote(i)).trabajos[0].lineas[0];
   assert.deepEqual([l.unidad, l.clave_precio, l.material_id, l.material_revision, l.celda_id, l.celda_revision],
     ['pieza', 'pilar', 'm', '3', 'celda', '5']);
-  assert.equal(l.descuento_aplicado.actor_id, 'actor');
-  assert.equal(l.descuento_aplicado.revision, '2');
   assert.equal(l.trato_aplicado.original_id, 'original');
   assert.equal(l.ajustes_aplicados[0].motivo, 'Ensayo ajuste');
   assert.equal(l.origen_referencias.cliente_revision, '4');
   assert.equal(l.dato_no_permitido, undefined);
-  assert.equal(l.descuento_aplicado.secreto, undefined);
   assert.equal(l.origen_referencias.dato_no_permitido, undefined);
 });
 test('R91: unidad cerrada de§5.5; no libre, celda sin resolver ni texto ausente', async () => {

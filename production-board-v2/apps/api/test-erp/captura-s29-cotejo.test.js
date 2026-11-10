@@ -37,7 +37,6 @@ async function crear({prices=['100.00'],urgent=[],hook=null,quote=true,send=true
 }
 async function cotizar(f,{kind='guardada',reason=null}={}){const s=await dto(f.id),r=await post(`/api/v1/captura/ordenes/${f.id}/cotizacion`,{context_id:context,expected_revision:s.admin_revision,kind,reason});if(r.status===201)f.quoteRevision=r.body.quote_revision;return r;}
 async function urgencia(f,pct,w=0){const s=await dto(f.id);return post(`/api/v1/captura/ordenes/${f.id}/urgencia`,{context_id:context,expected_revision:s.works[w].admin_revision,work_id:s.works[w].work_id,pct,reason:'Urgencia fijada por el laboratorio S29 SINTÉTICA'});}
-async function descuento(f,pct){const s=await dto(f.id);return post(`/api/v1/captura/ordenes/${f.id}/comercial`,{context_id:context,expected_revision:await comRev(f.id),work_line_key:s.works[0].lines[0].line_key,line_kind:'concepto',price_key:'unico',action:'descuento',pct,amount:null,reason_code:'otro',reason:'Descuento S29 SINTÉTICO'});}
 async function accept(f,respuestaFecha=null){const state=await dto(f.id),date=(await owner.query("SELECT((clock_timestamp()AT TIME ZONE $1)::date+7)::text AS date",[config.laboratoryTimezone])).rows[0].date;return post(`/api/v1/captura/ordenes/${f.id}/aceptacion`,{context_id:context,expected_revision:state.admin_revision,expected_order_revision:state.revision,quote_revision:f.quoteRevision,priority:'normal',site_id:null,observations:null,commitments:state.works.map(w=>({work_id:w.work_id,committed_due_date:date,requested_due_date_response:respuestaFecha,reason_code:'otro',reason:'Fecha manual SINTÉTICA sin recepción'}))});}
 async function incorporar(f,workIds=null){const state=await dto(f.id);return post(`/api/v1/captura/ordenes/${f.id}/incorporacion`,{context_id:context,expected_revision:state.admin_revision,expected_order_revision:state.revision,quote_revision:f.quoteRevision,work_ids:workIds});}
 const qw=async(id,rev)=>(await owner.query('SELECT work_id,subtotal::text subtotal,dentist_discount_pct::text dpct,dentist_discount_base::text dbase,dentist_discount_amount::text damount,urgency_pct::text upct,urgency_base::text ubase,urgency_amount::text uamount,urgency_set_by,total::text total FROM order_quote_works WHERE laboratory_id=$1 AND order_id=$2 AND quote_revision=$3 ORDER BY work_id',[config.labId,id,rev])).rows;
@@ -54,8 +53,8 @@ test('CA-108 por API: trabajo de 1,500 con urgencia fijada al 20 % guarda por tr
  assert.equal((await owner.query("SELECT count(*)::int n FROM order_quote_works WHERE laboratory_id=$1 AND order_id=$2 AND quote_revision=$3 AND urgency_set_at IS NOT NULL",[config.labId,f.id,f.quoteRevision])).rows[0].n,1);
  assert.equal((await owner.query("SELECT count(DISTINCT quote_revision)::int n FROM order_quote_works WHERE laboratory_id=$1 AND order_id=$2 AND urgency_set_at IS NOT NULL",[config.labId,f.id])).rows[0].n,2,'la del % y la de cotizar');
 });
-test('CA-108 CASO-007: descuento de 10 % y urgencia de 30 % dan base 900, recargo 270 y total 1,170 (recargo sobre la base posterior a los descuentos)',async()=>{
- const f=await crear({prices:['1000.00'],urgent:[true],quote:false});OK(await descuento(f,'10'));OK(await urgencia(f,'30'));const r=OK(await cotizar(f),201);
+test('CA-108 CASO-007: base de 900 y urgencia de 30 % dan recargo 270 y total 1,170 (C5, David 2026-11-10: sin descuento por línea; antes 1,000 con 10 %)',async()=>{
+ const f=await crear({prices:['900.00'],urgent:[true],quote:false});OK(await urgencia(f,'30'));const r=OK(await cotizar(f),201);
  assert.equal(r.total,'1170.00');const [w]=await qw(f.id,f.quoteRevision);assert.deepEqual([w.subtotal,w.ubase,w.upct,w.uamount,w.total],['900.00','900.00','30.00','270.00','1170.00']);
 });
 test('CA-108 CASO-057: dos trabajos, el de implantes con 30 % y el otro con urgencia 0: 2,100 + 630 y 1,700 suman 4,430 con un renglón por trabajo',async()=>{
@@ -65,11 +64,7 @@ test('CA-108 CASO-057: dos trabajos, el de implantes con 30 % y el otro con urge
 });
 
 // ------------------------------------------------------------------ CA-110 (R-110 · S-10)
-test('CA-110: 55 con 7.3 % da 4.015 que se redondea a 4.02 (neto 50.98); el total de la orden es la suma exacta',async()=>{
- const f=await crear({prices:['55.00'],quote:false});OK(await descuento(f,'7.3'));const r=OK(await cotizar(f),201);
- assert.equal(r.total,'50.98');const [w]=await qw(f.id,f.quoteRevision);assert.equal(w.subtotal,'50.98');
- const l=(await owner.query('SELECT line_discount_amount::text d,line_amount::text a FROM order_price_lines WHERE laboratory_id=$1 AND order_id=$2 AND quote_revision=$3',[config.labId,f.id,f.quoteRevision])).rows[0];assert.deepEqual([l.d,l.a],['4.02','50.98']);
-});
+// C5 (David, 2026-11-10): se quitó el caso de 55 con 7.3 % (redondeo del descuento por línea, que ya no existe).
 test('CA-110: 4.35 con urgencia al 50 % da 2.175 que se redondea a 2.18; todo importe viaja como texto con 2 decimales y se guarda numeric(14,2)',async()=>{
  const f=await crear({prices:['4.35'],urgent:[true],quote:false});OK(await urgencia(f,'50'));const r=OK(await cotizar(f),201);
  assert.equal(r.total,'6.53');const [w]=await qw(f.id,f.quoteRevision);assert.equal(w.uamount,'2.18');
@@ -81,10 +76,10 @@ test('CA-110: 4.35 con urgencia al 50 % da 2.175 que se redondea a 2.18; todo im
 });
 
 // ------------------------------------------------------------------ CA-112 (R-112 · CASO-021)
-test('CA-112 CASO-021: 3,600 con 16.7 % (2,998.80) más 1,800 dan 4,798.80 en la vista previa del servidor y en la cotización guardada',async()=>{
- const f=await crear({prices:['3600.00','1800.00'],quote:false});OK(await descuento(f,'16.7'));
- const prev=OK(await http.raw(admin,{method:'GET',url:`/api/v1/captura/ordenes/${f.id}/cotizacion/preview`,headers:{'x-order-context':context}}));assert.equal(prev.total,'4798.80');
- const r=OK(await cotizar(f),201);assert.equal(r.total,'4798.80');
+test('CA-112 CASO-021: 3,600 más 1,800 dan 5,400.00 en la vista previa del servidor y en la cotización guardada (C5: sin descuento por línea; antes 4,798.80 con 16.7 %)',async()=>{
+ const f=await crear({prices:['3600.00','1800.00'],quote:false});
+ const prev=OK(await http.raw(admin,{method:'GET',url:`/api/v1/captura/ordenes/${f.id}/cotizacion/preview`,headers:{'x-order-context':context}}));assert.equal(prev.total,'5400.00');
+ const r=OK(await cotizar(f),201);assert.equal(r.total,'5400.00');
 });
 test('CA-112 el pedido con una clave «importe» (cliente) se rechaza con 400 y no guarda orden ni cotización',async()=>{
  const f=await crear({prices:['100.00'],quote:false,send:false}),antes=(await owner.query('SELECT count(*)::int n FROM orders WHERE laboratory_id=$1',[config.labId])).rows[0].n;
