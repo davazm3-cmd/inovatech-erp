@@ -1,7 +1,7 @@
 {
  "slug": "arranque",
  "area": "Arranque",
- "intro": "Lo necesario para arrancar el sistema: una pregunta y la lista de archivos y datos que el laboratorio debe mandar. Marque «Ya lo mandé» cuando envíe cada uno; se guarda solo.",
+ "intro": "Lo necesario para arrancar el sistema: tres preguntas y la lista de archivos y datos que el laboratorio debe mandar. Marque «Ya lo mandé» cuando envíe cada uno; se guarda solo.",
  "generado": "2026-11-10",
  "abiertas": [
   {
@@ -26,6 +26,85 @@
    ],
    "notaOpciones": "",
    "relacionadas": "GEN-09",
+   "nota": ""
+  },
+  {
+   "id": "COB-04",
+   "docId": "COB-04",
+   "prioridad": "P1",
+   "titulo": "10 % por pago anticipado",
+   "pregunta": "",
+   "incisos": [
+    {
+     "k": "a",
+     "texto": "«Sin adeudo» ¿quiere decir sin ningún saldo pendiente, o solo sin saldo vencido (fuera de su plazo de crédito)?"
+    },
+    {
+     "k": "b",
+     "texto": "Para tener el 10 %, ¿el pago anticipado debe cubrir la orden completa o basta un anticipo parcial?"
+    }
+   ],
+   "hoy": "El 10 % todavía no existe en el sistema (C2, por construir). Hoy el sistema solo distingue a los clientes con saldo vencido, y los anticipos se registran sin ligarse a una orden. Ya está decidido: el 10 % se descuenta en la cotización, el anticipo se aplica a la orden que lo paga y el adeudo se revisa al cotizar y otra vez al registrar el pago (N2, I-1).",
+   "opciones": [
+    {
+     "clave": "A",
+     "titulo": "Sin saldo vencido; el anticipo cubre la orden completa",
+     "sugerida": false
+    },
+    {
+     "clave": "B",
+     "titulo": "Sin ningún saldo pendiente; el anticipo cubre la orden completa",
+     "sugerida": false
+    },
+    {
+     "clave": "C",
+     "titulo": "Otra regla (escríbala en el comentario)",
+     "sugerida": false
+    }
+   ],
+   "notaOpciones": "",
+   "relacionadas": "C2, N2, I-1, ARR-02",
+   "nota": ""
+  },
+  {
+   "id": "ACC-05",
+   "docId": "ACC-05",
+   "prioridad": "P1",
+   "titulo": "Qué hace cada puesto en el sistema",
+   "pregunta": "Ya se decidió crear los roles director, asistente de dirección y jefa de producción (N5).",
+   "incisos": [
+    {
+     "k": "a",
+     "texto": "¿Qué hace en el sistema el director 2?"
+    },
+    {
+     "k": "b",
+     "texto": "¿Qué hace la asistente de dirección, además de capturar el efectivo que recibe el mensajero?"
+    },
+    {
+     "k": "c",
+     "texto": "¿Qué hace la jefa de producción?"
+    },
+    {
+     "k": "d",
+     "texto": "¿El mensajero solo ve sus envíos y los cobros que registra, o algo más?"
+    }
+   ],
+   "hoy": "Hay 10 roles de partida propuestos (Administración, Dirección, Coordinación de producción, Técnico de producción, Calidad, Almacén, Logística, Finanzas, Atención a clientes y Pagos y costos) que el laboratorio ajusta en Configuración. Los tres roles nuevos y la cuenta del mensajero aún no existen. Dar de alta usuarios es solo del director 1 (2026-11-10).",
+   "opciones": [
+    {
+     "clave": "A",
+     "titulo": "Director 2 como Dirección; asistente de dirección como Finanzas más Atención a clientes; jefa de producción como Coordinación de producción; mensajero como Logística, solo con sus envíos",
+     "sugerida": true
+    },
+    {
+     "clave": "B",
+     "titulo": "El laboratorio indica los permisos de cada puesto",
+     "sugerida": false
+    }
+   ],
+   "notaOpciones": "",
+   "relacionadas": "N4, N5, PLA-07, ACC-01, COB-01",
    "nota": ""
   }
  ],

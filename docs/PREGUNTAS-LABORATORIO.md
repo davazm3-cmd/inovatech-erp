@@ -20,7 +20,7 @@ Este archivo es la única lista de lo que falta preguntarle al laboratorio Inova
 
 | Área | Estado | Nota |
 |---|---|---|
-| Arranque | https://claude.ai/artifact/VtGCSR7HHrmDtX7VLjCXi6 (1 + 17 entregas) | Generado el 2026-11-10 |
+| Arranque | https://claude.ai/artifact/VtGCSR7HHrmDtX7VLjCXi6 (3 + 17 entregas) | Generado el 2026-11-10 |
 | Captura | sin cuestionario (nada abierto para el laboratorio) | |
 | Producción | https://claude.ai/artifact/PpfJ2138kTs9q7azifWX66 (20 abiertas) | Generado el 2026-11-10 |
 | Inventario | https://claude.ai/artifact/AGjb3vfE7YjJHJCgmLccWM (16) | Generado el 2026-11-10 |
@@ -48,6 +48,8 @@ Ver el último apartado («Conteo final»).
 | id | Prioridad | Pregunta | Hoy (verificado contra dev) | Opciones | Relacionadas | Origen |
 |---|---|---|---|---|---|---|
 | ARR-09 | P1 | ¿El laboratorio ya tiene aviso de privacidad? Si lo tiene, ¿lo comparte? Si no, necesitamos razón social, domicilio y un contacto para solicitudes de datos, y Inovatech redacta el aviso. | El sistema no tiene aviso de privacidad; se agregará. PLA-08 ya se respondió (conservar todo, ver 10-30 §1) y el aviso debe decirlo. | **A** Usar el aviso que ya tienen; **B** redactar uno nuevo con su asesor (Inovatech lo redacta con los datos) | GEN-09 | DG·ARR-09; 11-09 §1 |
+| COB-04 | P1 | **10 % por pago anticipado.** (a) «Sin adeudo» ¿quiere decir sin ningún saldo pendiente, o solo sin saldo vencido (fuera de su plazo de crédito)? (b) Para tener el 10 %, ¿el pago anticipado debe cubrir la orden completa o basta un anticipo parcial? | El 10 % todavía no existe en el sistema (C2, por construir). Hoy el sistema solo distingue a los clientes con saldo vencido, y los anticipos se registran sin ligarse a una orden. Ya está decidido: el 10 % se descuenta en la cotización, el anticipo se aplica a la orden que lo paga y el adeudo se revisa al cotizar y otra vez al registrar el pago (N2, I-1). | **A** Sin saldo vencido; el anticipo cubre la orden completa; **B** Sin ningún saldo pendiente; el anticipo cubre la orden completa; **C** Otra regla (escríbala en el comentario) | C2, N2, I-1, ARR-02 | 11-09 §3, §12 (seguimiento del 2026-11-10) |
+| ACC-05 | P1 | **Qué hace cada puesto en el sistema.** Ya se decidió crear los roles director, asistente de dirección y jefa de producción (N5). (a) ¿Qué hace en el sistema el director 2? (b) ¿Qué hace la asistente de dirección, además de capturar el efectivo que recibe el mensajero? (c) ¿Qué hace la jefa de producción? (d) ¿El mensajero solo ve sus envíos y los cobros que registra, o algo más? | Hay 10 roles de partida propuestos (Administración, Dirección, Coordinación de producción, Técnico de producción, Calidad, Almacén, Logística, Finanzas, Atención a clientes y Pagos y costos) que el laboratorio ajusta en Configuración. Los tres roles nuevos y la cuenta del mensajero aún no existen. Dar de alta usuarios es solo del director 1 (2026-11-10). | **A** Director 2 como Dirección; asistente de dirección como Finanzas más Atención a clientes; jefa de producción como Coordinación de producción; mensajero como Logística, solo con sus envíos (propuesta); **B** El laboratorio indica los permisos de cada puesto | N4, N5, PLA-07, ACC-01, COB-01 | 11-09 §6, §8, §12 (seguimiento del 2026-11-10) |
 
 **Entregas pendientes del laboratorio (archivos y datos, no son preguntas)**
 
@@ -382,11 +384,11 @@ Los siete vigentes anteriores (Captura `9vLYYeS7f8bCiTCLubyDvj`, Producción `KX
 
 ## Conteo final
 
-Después de la poda del 2026-11-10 y de las decisiones de David del mismo día (plazos de PRO-08, ESC-G1 y la unión de LOG-03 con LOG-04).
+Después de la poda del 2026-11-10 y de las decisiones de David del mismo día (plazos de PRO-08, ESC-G1 y la unión de LOG-03 con LOG-04). El mismo día se agregaron a Arranque COB-04 y ACC-05, seguimiento de C2/N2/I-1 y de N4/N5.
 
 | Área | Abiertas para el laboratorio | P1 | P2 | P3 | Antes |
 |---|---|---|---|---|---|
-| Arranque | 1 (ARR-09) y las entregas de la tabla | 1 | 0 | 0 | 1 |
+| Arranque | 3 (ARR-09, COB-04 y ACC-05) y las entregas de la tabla | 3 | 0 | 0 | 1 |
 | Captura | 0 | 0 | 0 | 0 | 0 |
 | Producción | 20 | 7 | 12 | 1 | 77 (73 del cuestionario más 4 del escáner) |
 | Inventario | 16 | 5 | 9 | 2 | 80 |
@@ -394,4 +396,4 @@ Después de la poda del 2026-11-10 y de las decisiones de David del mismo día (
 | Logística | 2 | 0 | 2 | 0 | 5 |
 | Operación | 2 | 0 | 1 | 1 | 7 |
 | Plataforma | 0 | 0 | 0 | 0 | 0 |
-| **Total** | **41** | **13** | **24** | **4** | **173** |
+| **Total** | **43** | **15** | **24** | **4** | **173** |
