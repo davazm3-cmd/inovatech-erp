@@ -10,7 +10,7 @@ import {prepararContextoSondas,conceptoSonda,definicionSonda,lineaSonda,trabajoS
 const CODIGO_DESCUENTO='s30t5_prueba';
 let app,http,admin,configuracionPrevia,env;
 before(async()=>{await habilitarUrgenciaClientesSintetica(owner,config.labId,USERS.admin);
- configuracionPrevia=await capturarConfiguracion(owner,config.labId,['clientes.estados','finanzas.credito','ordenes.duplicados','laboratorio.calendario','comercial.precios','comercial.descuento_dentista']);
+ configuracionPrevia=await capturarConfiguracion(owner,config.labId,['clientes.estados','finanzas.credito','ordenes.duplicados','laboratorio.calendario','comercial.precios']);
  // La tabla de motivos es inmutable: el motivo de lista de descuento solo existe durante esta prueba.
  await owner.query("INSERT INTO capture_system_reasons(kind,code,label)VALUES('descuento',$1,'Prueba S30-T5') ON CONFLICT DO NOTHING",[CODIGO_DESCUENTO]);
  app=await nuevaApp({dispatcher:false});http=cliente(app);admin=await sesion('admin');env=await prepararContextoSondas(http,admin);

@@ -6,7 +6,6 @@ import {commandRoute,receiptFrom,readOnly,requireAny,revision,audit,guarded,fail
 const economy=['ordenes.economia','finanzas.leer'];
 const priceKey=z.string().regex(/^[a-z0-9][a-z0-9_.-]{0,79}$/);
 const money=z.string().regex(/^(?:0|[1-9][0-9]{0,11})(?:\.[0-9]{1,2})?$/);
-const pct=z.string().regex(/^(?:0|[1-9][0-9]?|100)(?:\.[0-9]{1,4})?$/).refine(v=>BigInt(v.split('.')[0])<100n||BigInt(v.split('.')[0])===100n&&!/[1-9]/.test(v.split('.')[1]??''));
 const reason=motivoCaptura().min(1);
 const identity={price_list_id:uuid,catalog_item_id:uuid,price_key:priceKey};
 const DB={'23514':[422,'DATOS_INVALIDOS'],'23503':[422,'REFERENCIA_INEXISTENTE'],'23505':[409,'REVISION_CAMBIO'],
@@ -63,14 +62,5 @@ export async function registrar({app,pool,config}){
    await audit(c,config,{actor:auth.user_id,operation:key,module:'captura',entity:'lista_precios',entityId:b.price_list_id,action:'precio_retirado',
     data:{catalog_item_id:b.catalog_item_id,price_key:b.price_key,price:old.price,reason:b.reason}});
    return {status:200,result:{operation_id:key,revision:changed.rows[0].revision}};
-  }});
- command('/api/v1/captura/dentistas/:id/descuento',{...common,name:'guardarDescuentoDentistaCaptura',params:z.strictObject({id:uuid}),
-  schema:z.strictObject({expected_revision:revision,discount_pct:pct.nullable(),reason}),
-  execute:async({client:c,auth,key,params,body:b})=>{
-   const old=(await c.query('SELECT revision::text,discount_pct::text FROM dentist_profiles WHERE laboratory_id=$1 AND dentist_id=$2 FOR UPDATE',[config.labId,params.id])).rows[0];
-   if(!old)fail(404,'NO_ENCONTRADO');if(old.revision!==b.expected_revision)fail(409,'REVISION_CAMBIO');
-   const r=await c.query('UPDATE dentist_profiles SET discount_pct=$3::numeric,revision=revision+1 WHERE laboratory_id=$1 AND dentist_id=$2 RETURNING revision::text',[config.labId,params.id,b.discount_pct]);
-   await audit(c,config,{actor:auth.user_id,operation:key,module:'captura',entity:'dentista',entityId:params.id,action:'descuento_dentista_guardado',data:{before:old,discount_pct:b.discount_pct,reason:b.reason}});
-   return {status:200,result:{operation_id:key,revision:r.rows[0].revision}};
   }});
 }

@@ -312,14 +312,11 @@ export function construirConfiguracion(cambios = {}, lab = LAB) {
         ['Maquila laboratorios', { nombre: 'Maquila laboratorios', revision: 1, activo: true, pct: aPct('20'), paso: 'decena',
             alcance: new Set(['fija/principal', 'fija/material', 'implantes/principal', 'implantes/material']), excepciones: excepcionesHibridas() }],
     ]);
-    const doctores = new Map(lab.doctores.map((d) => [d.id, { id: d.id, nombre: d.nombre, segmento: null, // C1: el segmento del dato de Vértice ya no cotiza
-        descuentoPct: aPct(d.descuento_pct ?? 0) }]));
-    // R-107 · DP3 (ejemplo): Vértice no usa descuento del dentista (32 de 32 en 0 %): el laboratorio lo deja desactivado.
-    const descuentoDentista = { activo: false, aplicaSobrePrecioEspecial: null };
+    const doctores = new Map(lab.doctores.map((d) => [d.id, { id: d.id, nombre: d.nombre, segmento: null }])); // C1: el segmento del dato de Vértice ya no cotiza
     // R-82 · DP12 (ejemplo): Vértice no declara arcadas por guarda; se configuran las dos para sus 8 conceptos.
     const guardasArcadas = new Map(lab.catalogo.filter((c) => c.tipo_trabajo === 'oclusal' && c.categoria === 'material')
         .map((c) => [c.codigo, ['superior', 'inferior']]));
-    const cfg = { catalogo, desdeVertice, pruebas, noConceptos, segmentos, doctores, descuentoDentista, guardasArcadas,
+    const cfg = { catalogo, desdeVertice, pruebas, noConceptos, segmentos, doctores, guardasArcadas,
         puenteProvisional: 'fija/puente_provisional',
         especiales: new Map(), // R-98: cliente → Map(«clave#price_key» → centavos). Vértice no tiene listas especiales.
         motivosRepeticion: null, // R-111 · DP13: trato de cobro por motivo; Vértice no lo trae.
@@ -765,7 +762,6 @@ function aplicarDescuento(r, d, origen) {
 export function calcularCaso(caso, cfg, opciones = {}) {
     const doctor = cfg.doctores.get(caso.doctor);
     if (!doctor) throw new Bloqueo('DENTISTA_REQUERIDO', `Dentista inexistente: ${caso.doctor} (R-31, DP20: no hay órdenes sin dentista)`);
-    if (!cfg.descuentoDentista) throw new Bloqueo('CONFIGURACION_PENDIENTE', 'comercial.descuento_dentista no está configurado (R-111)');
     if (opciones.congelado) throw new Bloqueo('PRECIO_CONGELADO', 'La orden ya pasó a producción: su precio está congelado (R-117, DP22)');
     const ctx = { cfg, doctor, segmento: null, especiales: cfg.especiales.get(doctor.id) ?? null, opciones,
         trabajos: [], porClave: new Map(), raices: new Map(), avisos: [], datosFaltantes: [], piezas: new Map(), implanteDeducido: new Set() };
@@ -839,20 +835,12 @@ export function calcularCaso(caso, cfg, opciones = {}) {
         if (r.neto != null && r.neto < 0n) throw new Bloqueo('DESCUENTO_EXCEDE_LINEA', `La línea ${r.concepto} quedaría negativa: se bloquea, no se recorta (R-105, DP6, C17)`);
     }
     const pendientes = [];
-    const pol = cfg.descuentoDentista;
     if (!caso.urgente && !opciones.urgencia && caso.recargo_urgencia_pct != null) throw new Bloqueo('URGENCIA_NO_MARCADA', 'Un % de recargo en una orden que no está marcada urgente (R-130, V-088)');
     for (const w of ctx.trabajos) {
         const cot = w.precios.filter((r) => r.neto != null);
         w.subtotal = suma(cot.map((r) => r.neto)); // §7.0 paso 6
-        // R-107 · DP3: descuento del dentista solo si el laboratorio lo activa; sobre el subtotal de cada trabajo.
-        w.descuento_dentista = 0n;
-        if (pol.activo && doctor.descuentoPct > 0n) {
-            if (pol.aplicaSobrePrecioEspecial === null || pol.aplicaSobrePrecioEspecial === undefined) throw new Bloqueo('CONFIGURACION_PENDIENTE', 'Falta decidir si el descuento del dentista aplica sobre el precio especial (R-107, R-111)');
-            const base = suma(cot.filter((r) => pol.aplicaSobrePrecioEspecial || r.origen !== 'especial').map((r) => r.neto));
-            w.descuento_dentista = porcentajeDe(base, doctor.descuentoPct);
-            w.descuento_dentista_regla = `Descuento del dentista ${fmtPct(doctor.descuentoPct)} % sobre $${fmtMiles(base)}`;
-        }
-        w.base_recargo = w.subtotal - w.descuento_dentista; // R-108
+        // C5 (David, 2026-11-10): se retiró el descuento del dentista; el recargo de urgencia va sobre el subtotal (R-108).
+        w.base_recargo = w.subtotal;
         // R-130 · DP14: urgencia por trabajo, % fijado por el laboratorio, sin % por defecto. En los casos, la orden
         // urgente marca urgentes todos sus trabajos con el % que trae; las sondas lo eligen trabajo por trabajo.
         const urg = opciones.urgencia ? opciones.urgencia(w) : (caso.urgente ? { pct: caso.recargo_urgencia_pct ?? null } : null);
@@ -866,9 +854,8 @@ export function calcularCaso(caso, cfg, opciones = {}) {
             }
         }
         w.total = w.base_recargo + w.recargo;
-        // R-90 · R-109 · §5.8: el descuento del dentista y el recargo son las últimas líneas del desglose del trabajo.
+        // R-90 · R-109 · §5.8: el recargo es la última línea del desglose del trabajo.
         w.renglones_finales = [{ renglon: 'Subtotal', importe: w.subtotal },
-            ...(w.descuento_dentista ? [{ renglon: w.descuento_dentista_regla, importe: -w.descuento_dentista }] : []),
             ...(w.recargo_regla ? [{ renglon: w.recargo_regla, importe: w.recargo }] : []),
             { renglon: 'Total del trabajo', importe: w.total }];
     }
@@ -878,8 +865,7 @@ export function calcularCaso(caso, cfg, opciones = {}) {
     const ws = ctx.trabajos;
     const res = { estado, pendientes, trabajos: ws, descuentos, descuentos_quitados: quitados,
         avisos: [...ctx.avisos, ...ws.flatMap((w) => w.avisos.map((a) => `Trabajo ${w.n}: ${a}`))], datos_faltantes: ctx.datosFaltantes,
-        subtotal: suma(ws.map((w) => w.subtotal)), descuento_dentista: suma(ws.map((w) => w.descuento_dentista)),
-        recargo: suma(ws.map((w) => w.recargo)), total: estado === 'cotizada' ? suma(ws.map((w) => w.total)) : null }; // R-110: sin otro redondeo
+        subtotal: suma(ws.map((w) => w.subtotal)), recargo: suma(ws.map((w) => w.recargo)), total: estado === 'cotizada' ? suma(ws.map((w) => w.total)) : null }; // R-110: sin otro redondeo
     // R-115 · DEC-CAP-36: al editar antes de producción, el laboratorio ve la cotización inicial junto a la nueva, línea por
     // línea, y guarda con los precios vigentes; si el total cambia, indica el motivo.
     if (opciones.cotizacionInicial) {
@@ -922,10 +908,10 @@ function resultadoJSON(res) {
             ...(w.arcada ? { arcada: w.arcada } : {}), concepto_principal: w.lineas[0].concepto.key,
             lineas_de_trabajo: w.lineas.map(lineaTrabajoJSON), lineas_de_precio: w.precios.map(precioJSON),
             renglones_finales: w.renglones_finales.map((x) => ({ renglon: x.renglon, importe: fmt(x.importe) })),
-            subtotal: fmt(w.subtotal), ...(w.descuento_dentista ? { descuento_dentista: fmt(w.descuento_dentista) } : {}),
+            subtotal: fmt(w.subtotal),
             base_recargo: fmt(w.base_recargo), urgente: w.urgente, recargo: fmt(w.recargo), total_trabajo: fmt(w.total),
             ...(w.deduccion.length ? { deduccion_removible: w.deduccion } : {}), ...(w.avisos.length ? { avisos: w.avisos } : {}) })),
-        subtotal: fmt(res.subtotal), descuento_dentista: fmt(res.descuento_dentista), recargo: fmt(res.recargo), total: fmt(res.total) };
+        subtotal: fmt(res.subtotal), recargo: fmt(res.recargo), total: fmt(res.total) };
 }
 
 // ------------------------------------------------------------------ comparación con el esperado de Vértice
@@ -1154,12 +1140,6 @@ function sondas() {
         const c = caso('CASO-007'); c.recargo_urgencia_pct = null;
         return total(ejecutar(c, construirConfiguracion()));
     }, { estado: 'sin_cotizar', pendientes: ['URGENCIA_SIN_PORCENTAJE'] });
-    add('S-06', 'R-107 y R-108 · DP2, DP3', 'Recargo después del descuento del dentista: CASO-007 con 10 % del dentista activo → 900 − 90 = 810; 30 % = 243; total 1,053 (LABDEN: 1,080)', () => {
-        const cfg = construirConfiguracion({ descuentoDentista: { activo: true, aplicaSobrePrecioEspecial: true } });
-        cfg.doctores.get('DOC-01').descuentoPct = aPct('10');
-        const r = ejecutar(caso('CASO-007'), cfg);
-        return r.ok ? { descuento_dentista: fmt(r.res.descuento_dentista), recargo: fmt(r.res.recargo), total: fmt(r.res.total) } : bloqueo(r);
-    }, { descuento_dentista: '90.00', recargo: '243.00', total: '1053.00' });
     add('S-07', 'R-108 · DP2 · C3', 'C1 · Recargo sobre el precio de lista (los segmentos ya no rebajan): CASO-007 → 900; 30 % = 270; total 1,170', () => {
         const cfg = construirConfiguracion(); 
         const r = ejecutar(caso('CASO-007'), cfg);
@@ -1275,17 +1255,6 @@ function sondas() {
         return { orden_en_produccion: total(ejecutar(caso('CASO-004'), cfg, { congelado: true })),
             trabajo_que_aun_no_entra: total(ejecutar(caso('CASO-057'), cfg, { enProduccion: (w) => w.tipo === 'implantes', recotizar: (w) => w.tipo === 'fija' })) };
     }, { orden_en_produccion: { bloqueo: 'PRECIO_CONGELADO' }, trabajo_que_aun_no_entra: { bloqueo: 'PRECIO_CONGELADO' } });
-    add('S-31', 'R-111', 'Sin la política del descuento del dentista configurada, no se cotiza (409 CONFIGURACION_PENDIENTE)', () => total(ejecutar(caso('CASO-004'), construirConfiguracion({ descuentoDentista: null }))),
-        { bloqueo: 'CONFIGURACION_PENDIENTE' });
-    add('S-32', 'R-107 · DP3', 'Descuento del dentista con precio especial: si no aplica sobre el especial, la base excluye esas líneas (S-11 + 10 % → 3,900 − 135 = 3,765; si aplica: 3,900 − 390 = 3,510)', () => {
-        const run = (sobreEspecial) => {
-            const cfg = construirConfiguracion({ descuentoDentista: { activo: true, aplicaSobrePrecioEspecial: sobreEspecial } });
-            cfg.especiales.set('DOC-04', new Map([['fija/zirconia_monolitica', aCentavos('850')]]));
-            cfg.doctores.get('DOC-04').descuentoPct = aPct('10');
-            return fmt(ejecutar(caso('CASO-008'), cfg).res.total);
-        };
-        return { no_aplica_sobre_especial: run(false), aplica_sobre_especial: run(true) };
-    }, { no_aplica_sobre_especial: '3765.00', aplica_sobre_especial: '3510.00' });
     add('S-33', '§7.5 · H-24', '«Ambas» sin base inferior se bloquea: cada prótesis lleva sus datos (CASO-063 sin base inferior; LABDEN copiaba la superior, sonda S7)', () => {
         const c = caso('CASO-063'); delete c.trabajo.material_base_inferior;
         return total(ejecutar(c, construirConfiguracion()));
@@ -1495,7 +1464,6 @@ function main() {
             implantes: `${[...IMPLANTES].join(', ')} → tipo Implantes (ejemplo, DP29, C9)`,
             removible: Object.values(TABLAS_REMOVIBLE).map((t) => `${t.nombre}: cortes [${t.cortes.join(', ')}] (ejemplo)`),
             guardas_arcadas: `las ${cfg.guardasArcadas.size} guardas admiten superior e inferior (ejemplo: Vértice no lo declara)`,
-            descuento_dentista: 'desactivado (ejemplo: los 32 dentistas de Vértice tienen 0 %)',
             forma_a_del_puente_provisional: `«${MATERIAL_PROVISIONAL_VERTICE}» sobre el puente genérico → ${cfg.puenteProvisional} (ejemplo, DP4)`,
             unidades_declaradas: Object.entries(UNIDAD_DECLARADA).map(([k, v]) => `${k}: ${v} (ejemplo)`),
         },

@@ -11,7 +11,7 @@ precio de lista; `calc-spec.mjs` y `resultados-spec.json` están por actualizar 
 node tests/oraculo/calc-spec.mjs          # lee vertice/ y reescribe resultados-spec.json
 ```
 
-Resultado de referencia: total 70/70, recargo 70/70, desglose 70/70, saldo 69/70, sondas S-01 a S-44 44/44 y
+Resultado de referencia: total 70/70, recargo 70/70, desglose 70/70, saldo 69/70, sondas S-01 a S-44 (sin S-06, S-31 ni S-32, retiradas con el descuento del dentista) 41/41 y
 comprobaciones K 10/10. Un cambio en `resultados-spec.json` que no venga de un cambio aprobado en la SPEC es un error.
 
 ## Datos de Vértice (`vertice/`)

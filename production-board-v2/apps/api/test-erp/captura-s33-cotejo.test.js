@@ -2,7 +2,7 @@ import test,{before,after}from'node:test';import assert from'node:assert/strict'
 import{owner,config,USERS,nuevaApp,cliente,sesion,capturarOrden}from'./helpers.js';
 import{capturarConfiguracion,restaurarConfiguracion,instalarCalendarioSintetico}from'./captura-configuracion-fixture.js';
 // S33-T4: cotejo por API de CA-002, CA-008 y CA-014. Datos SINTÉTICOS.
-// Grupo AISLADO (no corre en paralelo con otras suites del arnés): escribe ajustes globales (comercial.precios, comercial.descuento_dentista,
+// Grupo AISLADO (no corre en paralelo con otras suites del arnés): escribe ajustes globales (comercial.precios,
 // ordenes.duplicados, finanzas.credito, clientes.estados; se restauran en after), una concesión catalogo.gestionar y un motivo de corrección en
 // el catálogo técnico, y crea elementos/motivos propios con códigos únicos. CA-009 (glosario) es prueba pura: tests/captura-s33-glosario.test.mjs.
 // Cobertura previa que no se duplica: borrador fuera del tablero, de Caja y de Salud, y cancelada fuera de cobertura (captura-consumidores-ca002.test.js);
@@ -13,7 +13,7 @@ const post=(path,body,options={})=>http.post(admin,path,body,{...options,extraHe
 const OK=(r,s=200)=>{assert.equal(r.status,s,JSON.stringify(r.body));return r.body;};
 async function dto(id){const r=await http.raw(admin,{url:U(id),headers:{'x-order-context':context}});return OK(r);}
 before(async()=>{
- previa=await capturarConfiguracion(owner,lab,['comercial.precios','comercial.descuento_dentista','ordenes.duplicados','finanzas.credito','clientes.estados','laboratorio.calendario']);await instalarCalendarioSintetico(owner,lab,USERS.admin);
+ previa=await capturarConfiguracion(owner,lab,['comercial.precios','ordenes.duplicados','finanzas.credito','clientes.estados','laboratorio.calendario']);await instalarCalendarioSintetico(owner,lab,USERS.admin);
  app=await nuevaApp({dispatcher:false});http=cliente(app);admin=await sesion('admin');coordinador=await sesion('coordinador');
  const c=await owner.connect();try{await c.query('BEGIN');
   const source=(await c.query('SELECT customer_id,dentist_id FROM customer_dentists WHERE laboratory_id=$1 AND active ORDER BY customer_id,dentist_id LIMIT 1',[lab])).rows[0];assert.ok(source);
@@ -23,7 +23,7 @@ before(async()=>{
   list=(await c.query('SELECT coalesce(cp.price_list_id,(SELECT id FROM price_lists WHERE laboratory_id=$1 AND is_default AND active LIMIT 1))AS id FROM customer_profiles cp WHERE laboratory_id=$1 AND customer_id=$2',[lab,customer])).rows[0].id;assert.ok(list);
   const operation=randomUUID();await c.query("INSERT INTO operations(laboratory_id,actor_id,operation_id,command,request_hash)VALUES($1,$2,$3,'guardarConfiguracion','s33-cotejo-SINTETICO')",[lab,USERS.admin,operation]);
   const status=(await c.query('SELECT status FROM customer_profiles WHERE laboratory_id=$1 AND customer_id=$2',[lab,customer])).rows[0].status;
-  for(const[scope,patch]of[['comercial.precios',{redondeo:'ninguno',mostrar_iva_incluido:false}],['comercial.descuento_dentista',{activo:false,aplica_sobre_precio_especial:false,tope_pct:'100'}],['ordenes.duplicados',{valor:24,unidad:'horas'}],['finanzas.credito',{bloquear_con_vencido:false,dias_credito_default:30}],['clientes.estados',{[status]:{bloquea_aprobacion:false,descripcion:'Estado SINTÉTICO'}}]]){
+  for(const[scope,patch]of[['comercial.precios',{redondeo:'ninguno',mostrar_iva_incluido:false}],['ordenes.duplicados',{valor:24,unidad:'horas'}],['finanzas.credito',{bloquear_con_vencido:false,dias_credito_default:30}],['clientes.estados',{[status]:{bloquea_aprobacion:false,descripcion:'Estado SINTÉTICO'}}]]){
    const current=(await c.query('SELECT v.payload FROM settings_current s JOIN settings_versions v ON(v.laboratory_id,v.scope,v.revision)=(s.laboratory_id,s.scope,s.revision)WHERE s.laboratory_id=$1 AND s.scope=$2',[lab,scope])).rows[0]?.payload??{};
    const revision=(await c.query('SELECT(coalesce(max(revision),0)+1)::text AS revision FROM settings_versions WHERE laboratory_id=$1 AND scope=$2',[lab,scope])).rows[0].revision;
    await c.query('INSERT INTO settings_versions(laboratory_id,scope,revision,payload,actor_id,operation_id,reason)VALUES($1,$2,$3,$4,$5,$6,$7)',[lab,scope,revision,JSON.stringify({...current,...patch}),USERS.admin,operation,'Configuración de prueba SINTÉTICA']);

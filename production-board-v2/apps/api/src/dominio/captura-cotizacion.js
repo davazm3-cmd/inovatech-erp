@@ -97,30 +97,18 @@ SELECT idx,trabajo,precio::numeric(14,2)::text AS precio_unitario,
  bruto::numeric(14,2)::text AS importe,trato::numeric(14,2)::text AS trato_repeticion,
  descuento::numeric(14,2)::text AS descuento,ajuste::numeric(14,2)::text AS ajuste,
  neto::numeric(14,2)::text AS neto,neto<0 AS negativo FROM net ORDER BY idx`;
+// C5 (David, 2026-11-10: «PLA-02 / PLA-03: se retira»): sin descuento del dentista; la urgencia se cobra sobre el subtotal (DP2).
 const TOTALS_SQL = `WITH input AS (
- SELECT * FROM jsonb_to_recordset($1::jsonb) AS i(idx int, subtotal text, base_dentista text, dentista_pct text, urgencia_pct text)
-), dentist AS (
- SELECT *,round(base_dentista::numeric*dentista_pct::numeric/100,2) AS dd FROM input
-), base AS (
- SELECT *,subtotal::numeric-dd AS base FROM dentist
+ SELECT * FROM jsonb_to_recordset($1::jsonb) AS i(idx int, subtotal text, urgencia_pct text)
 ), surcharge AS (
- SELECT *,round(base*coalesce(urgencia_pct::numeric,0)/100,2) AS recargo FROM base
+ SELECT *,subtotal::numeric AS base,round(subtotal::numeric*coalesce(urgencia_pct::numeric,0)/100,2) AS recargo FROM input
 )
-SELECT idx,subtotal,base_dentista AS descuento_dentista_base,dd::numeric(14,2)::text AS descuento_dentista,
- base::numeric(14,2)::text AS base_recargo,recargo::numeric(14,2)::text AS recargo,
+SELECT idx,subtotal,base::numeric(14,2)::text AS base_recargo,recargo::numeric(14,2)::text AS recargo,
  (base+recargo)::numeric(14,2)::text AS total FROM surcharge ORDER BY idx`;
 
 export async function cotizarCaptura(c, entrada) {
-  const prices = entrada?.politicas?.precios, policy = entrada?.politicas?.descuento_dentista;
-  if (!text(prices?.revision)
-    || typeof policy?.activo !== 'boolean' || typeof policy?.aplica_sobre_precio_especial !== 'boolean'
-    || !text(policy.revision) || policy.tope_pct == null) reject('CONFIGURACION_PENDIENTE', undefined, 409);
-  pct(policy.tope_pct);
-  const dentist = pct(entrada.dentista?.descuento_pct ?? '0');
-  // Comparación exacta mediante numeric, nunca convertir % a flotante.
-  if (policy.activo && (await numericQuery(c, 'SELECT $1::numeric>$2::numeric AS exceso', [dentist, policy.tope_pct])).rows[0].exceso) {
-    reject('DESCUENTO_FUERA_DE_RANGO');
-  }
+  const prices = entrada?.politicas?.precios;
+  if (!text(prices?.revision)) reject('CONFIGURACION_PENDIENTE', undefined, 409);
   if (!Array.isArray(entrada.trabajos) || !entrada.trabajos.length) reject('ORDEN_SIN_TRABAJOS');
   // C1 (David, 2026-11-09): una sola lista de precios; el segmento ya no cotiza. Un precio conservado de una cotización
   // anterior puede traer origen «segmento (…)»: se respeta tal cual, con sus referencias congeladas.
@@ -230,27 +218,20 @@ export async function cotizarCaptura(c, entrada) {
   const workRows = [];
   for (const [wi, work] of entrada.trabajos.entries()) {
     const lines = computed.filter(l => l.trabajo === wi);
-    const sums = (await numericQuery(c, `SELECT coalesce(sum(x.neto::numeric),0)::numeric(14,2)::text AS subtotal,
-      coalesce(sum(x.neto::numeric) FILTER (WHERE x.elegible),0)::numeric(14,2)::text AS base
-      FROM jsonb_to_recordset($1::jsonb) AS x(neto text,elegible boolean)`, [JSON.stringify(lines.map(l => ({neto: l.neto,
-        elegible: policy.aplica_sobre_precio_especial || descriptors[l.idx].origen !== 'especial'})))])).rows[0];
-    workRows.push({idx: wi, subtotal: sums.subtotal, base_dentista: sums.base,
-      dentista_pct: policy.activo ? dentist : '0', urgencia_pct: work.urgente ? work.urgencia_pct : null});
+    const sums = (await numericQuery(c, `SELECT coalesce(sum(x.neto::numeric),0)::numeric(14,2)::text AS subtotal
+      FROM jsonb_to_recordset($1::jsonb) AS x(neto text)`, [JSON.stringify(lines.map(l => ({neto: l.neto})))])).rows[0];
+    workRows.push({idx: wi, subtotal: sums.subtotal, urgencia_pct: work.urgente ? work.urgencia_pct : null});
   }
   const totals = (await numericQuery(c, TOTALS_SQL, [JSON.stringify(workRows)])).rows;
   const sum = (await numericQuery(c, `SELECT sum(x.subtotal::numeric)::numeric(14,2)::text AS subtotal,
-    sum(x.descuento_dentista::numeric)::numeric(14,2)::text AS descuento_dentista,
     sum(x.recargo::numeric)::numeric(14,2)::text AS recargo,sum(x.total::numeric)::numeric(14,2)::text AS total
-    FROM jsonb_to_recordset($1::jsonb) AS x(subtotal text,descuento_dentista text,recargo text,total text)`, [JSON.stringify(totals)])).rows[0];
+    FROM jsonb_to_recordset($1::jsonb) AS x(subtotal text,recargo text,total text)`, [JSON.stringify(totals)])).rows[0];
   const missingWorkPrice = wi => computed.some(l=>l.trabajo===wi&&l.neto==null);
   const missingPrice = pending.some(p=>p.codigo==='PRECIOS_PENDIENTES');
   return {estado: pending.length ? 'sin_cotizar' : 'cotizada', pendientes: pending, avisos: warnings,
     trabajos: entrada.trabajos.map((w, wi) => ({id: w.id, incluidas: (w.incluidas??[]).map(l=>({concepto_id:l.concepto_id,concepto_revision:l.concepto_revision,unidad:l.unidad,nombre:l.nombre,work_line_key:l.work_line_key})), revision: w.revision ?? null, urgente: w.urgente,
       urgencia_pct: w.urgencia_pct ?? null, urgencia_actor_id: w.urgencia_actor_id ?? null,
-      descuento_dentista_pct: workRows[wi].dentista_pct,
-      politica_descuento_dentista_revision: policy.revision,
-      subtotal: missingWorkPrice(wi)?null:totals[wi].subtotal, descuento_dentista_base: missingWorkPrice(wi)?null:totals[wi].descuento_dentista_base,
-      descuento_dentista: missingWorkPrice(wi)?null:totals[wi].descuento_dentista, base_recargo: missingWorkPrice(wi)?null:totals[wi].base_recargo,
+      subtotal: missingWorkPrice(wi)?null:totals[wi].subtotal, base_recargo: missingWorkPrice(wi)?null:totals[wi].base_recargo,
       recargo: missingWorkPrice(wi)||(w.urgente&&w.urgencia_pct==null)?null:totals[wi].recargo,
       estado: pending.some(p => p.trabajo_id === w.id) ? 'sin_cotizar' : 'cotizada',
       total: pending.some(p => p.trabajo_id === w.id) ? null : totals[wi].total,
@@ -269,5 +250,5 @@ export async function cotizarCaptura(c, entrada) {
           precio_unitario: l.neto == null ? null : l.precio_unitario, importe: l.importe,
           trato_repeticion: l.trato_repeticion, descuento: l.descuento, ajuste: l.ajuste, neto: l.neto};
       })})),
-    ...sum, subtotal: missingPrice?null:sum.subtotal, descuento_dentista: missingPrice?null:sum.descuento_dentista, recargo: pending.length?null:sum.recargo, total: pending.length ? null : sum.total};
+    ...sum, subtotal: missingPrice?null:sum.subtotal, recargo: pending.length?null:sum.recargo, total: pending.length ? null : sum.total};
 }

@@ -7,7 +7,7 @@ import {capturarConfiguracion, restaurarConfiguracion} from './captura-configura
 import {htmlHojaProduccion, htmlDocumentoClinica} from '../../web/src/components/captura/hojaProduccion.mjs';
 
 // S37-T2: CA-189 (hoja de producción) y CA-190 (presupuesto impreso «sin validez fiscal»; R-231). Datos SINTÉTICOS.
-// Cambia configuración global (comercial.precios, comercial.descuento_dentista, ordenes.presupuestos, ordenes.duplicados) y
+// Cambia configuración global (comercial.precios, ordenes.presupuestos, ordenes.duplicados) y
 // la política de presupuestos del cliente de ejemplo: ejecutar aislado de otros grupos que lean esas políticas.
 let app, http, lab, staff, customer, dentist, previousSettings, contexts, items, ids;
 const base = '/api/v1/captura/ordenes';
@@ -51,7 +51,7 @@ async function quote(orderId, ctx = contexts.lab) {
 }
 
 before(async () => {await habilitarUrgenciaClientesSintetica(owner,config.labId,USERS.admin);
-  previousSettings = await capturarConfiguracion(owner, config.labId, ['comercial.precios', 'comercial.descuento_dentista', 'ordenes.presupuestos', 'ordenes.duplicados']);
+  previousSettings = await capturarConfiguracion(owner, config.labId, ['comercial.precios', 'ordenes.presupuestos', 'ordenes.duplicados']);
   app = await nuevaApp({dispatcher: false}); http = cliente(app);
   lab = await sesion('admin'); staff = await sesion('logistica');
   const c = await owner.connect();
@@ -81,7 +81,7 @@ before(async () => {await habilitarUrgenciaClientesSintetica(owner,config.labId,
     }
     const operation = randomUUID();
     await c.query("INSERT INTO operations(laboratory_id,actor_id,operation_id,command,request_hash) VALUES($1,$2,$3,'guardarConfiguracion','s37-sintetico')", [config.labId, USERS.admin, operation]);
-    for (const [scope, payload] of [['comercial.precios', {redondeo:'ninguno',mostrar_iva_incluido:false}], ['comercial.descuento_dentista', {activo: false, aplica_sobre_precio_especial: false, tope_pct: '100'}], ['ordenes.presupuestos', {vigencia_dias: 7}], ['ordenes.duplicados', {valor: 24, unidad: 'horas'}]]) {
+    for (const [scope, payload] of [['comercial.precios', {redondeo:'ninguno',mostrar_iva_incluido:false}], ['ordenes.presupuestos', {vigencia_dias: 7}], ['ordenes.duplicados', {valor: 24, unidad: 'horas'}]]) {
       const revision = (await c.query('SELECT (coalesce(max(revision),0)+1)::text AS revision FROM settings_versions WHERE laboratory_id=$1 AND scope=$2', [config.labId, scope])).rows[0].revision;
       await c.query('INSERT INTO settings_versions(laboratory_id,scope,revision,payload,actor_id,operation_id,reason) VALUES($1,$2,$3,$4,$5,$6,$7)', [config.labId, scope, revision, JSON.stringify(payload), USERS.admin, operation, 'Configuración S37 SINTÉTICA']);
       await c.query('INSERT INTO settings_current(laboratory_id,scope,revision) VALUES($1,$2,$3) ON CONFLICT(laboratory_id,scope) DO UPDATE SET revision=excluded.revision', [config.labId, scope, revision]);

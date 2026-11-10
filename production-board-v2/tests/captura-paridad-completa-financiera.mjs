@@ -3,7 +3,7 @@ import {faltaBindingAmpliado} from './captura-paridad-ampliado.mjs';
 const money=n=>{if(typeof n!=='number'||!Number.isFinite(n))throw new Error('Precio fuente inválido');return n.toFixed(2);};
 export function entradaFinancieraFuente(c){
  const d=catalogoReferencia.doctores.find(d=>d.id===c.doctor);
- const input={politicas:{precios:{revision:'1'},descuento_dentista:{activo:false,aplica_sobre_precio_especial:false,tope_pct:'100',revision:'1'}},dentista:{id:d.id,descuento_pct:null},segmento:null,trabajos:[]};
+ const input={politicas:{precios:{revision:'1'}},dentista:{id:d.id},segmento:null,trabajos:[]};
  const groups=new Map();
  const add=(group,type,code,clase,unidad,quantity)=>{
   const source=catalogoReferencia.catalogo.find(x=>x.codigo===code);if(!source)throw new Error('Código fuente ausente: '+code);

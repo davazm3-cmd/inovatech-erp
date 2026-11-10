@@ -673,39 +673,3 @@ export function CuentaIndependienteDialog({ doctor, opciones, onClose, onSaved }
     </Marco>
   );
 }
-
-// ── Descuento del dentista (PLA-02, David, 2026-11-09) ────────────────────────────────────────────────────
-// Apagado de fábrica en Configuración; encendido, solo lo recibe el doctor al que el laboratorio le da aquí un porcentaje.
-// Vacío = sin descuento. Usa guardarDescuentoDentistaCaptura (configuracion.gestionar + economía) con la revisión del perfil.
-const PCT = /^(?:0|[1-9][0-9]?)(?:\.[0-9]{1,4})?$|^100(?:\.0{1,4})?$/;
-export function DescuentoDoctorDialog({ open, onClose, doctor, onSaved }) {
-  const envio = useEnvio();
-  const [pct, setPct] = useState('');
-  const [motivo, setMotivo] = useState('');
-  useEffect(() => { if (open) { setPct(doctor?.descuento?.pct ?? ''); setMotivo(''); envio.setError(null); } }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
-  const valor = pct.trim();
-  const valido = valor === '' || PCT.test(valor);
-  const tope = doctor?.descuento?.politica?.tope_pct;
-  const excede = valido && valor !== '' && tope != null && Number(valor) > Number(tope);
-  const submit = async (e) => {
-    e.preventDefault();
-    const r = await envio.enviar(`/captura/dentistas/${doctor.id}/descuento`, { expected_revision: doctor.revision, discount_pct: valor === '' ? null : valor, reason: motivo.trim() });
-    if (r) { toast.success(valor === '' ? 'El doctor queda sin descuento' : `Descuento del ${valor} % guardado`); onSaved?.(r); onClose(); }
-  };
-  return (
-    <Marco open={open} onClose={onClose} title="Descuento del dentista"
-      description="Solo lo recibe este doctor y solo mientras el descuento del dentista esté encendido en Configuración › Captura de órdenes. Déjelo vacío para que no tenga descuento.">
-      <form onSubmit={submit} className="space-y-3">
-        <p className="rounded-lg border bg-muted/20 px-3 py-2 text-[12px]">Doctor: <strong>{doctor?.nombre}</strong></p>
-        <Campo label="Porcentaje de descuento" hint={!valido ? 'De 0 a 100, hasta cuatro decimales.' : excede ? `Pasa el máximo de ${tope} % de Configuración: la cotización lo rechazará.` : 'Vacío = sin descuento.'}>
-          <Texto value={pct} onChange={setPct} inputMode="decimal" placeholder="Sin descuento" maxLength={8} />
-        </Campo>
-        <Campo label="Motivo" required hint={`${motivo.trim().length}/500`}>
-          <AreaTexto value={motivo} onChange={setMotivo} rows={2} maxLength={500} placeholder="Por qué se da o se quita el descuento" />
-        </Campo>
-        <ErrorEnvio error={envio.error} />
-        <Pie onCancel={onClose} busy={envio.busy} disabled={!valido || !motivo.trim()} label="Guardar" />
-      </form>
-    </Marco>
-  );
-}

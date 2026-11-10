@@ -12,7 +12,7 @@ import {owner, config, USERS, nuevaApp, cliente, sesion} from './helpers.js';
 import {capturarConfiguracion, restaurarConfiguracion} from './captura-configuracion-fixture.js';
 
 const base = '/api/v1/captura/ordenes';
-const SCOPES = ['comercial.precios', 'comercial.descuento_dentista', 'ordenes.presupuestos', 'ordenes.duplicados', 'clientes.independientes'];
+const SCOPES = ['comercial.precios', 'ordenes.presupuestos', 'ordenes.duplicados', 'clientes.independientes'];
 let elementCode, app, http, lab, other, previous, clinic, independent, itemA, itemB, ctx, orderId, internalNote, internalFile, listId;
 const PRECIO = {A: '700.00', B: '400.00'};
 const secreto = {nota: 'Nota interna CASO049 SINTÉTICA', archivo: 'CASO049-archivo-interno-SINTETICO.pdf', evento: 'Evento exocad CASO049 SINTÉTICO'};
@@ -83,7 +83,7 @@ before(async () => {
       await c.query("INSERT INTO price_list_items(laboratory_id,price_list_id,catalog_item_id,price_key,price) VALUES($1,$2,$3,'unico',$4)", [lab_, list, item, price]);
     const operation = randomUUID();
     await c.query("INSERT INTO operations(laboratory_id,actor_id,operation_id,command,request_hash) VALUES($1,$2,$3,'guardarConfiguracion','s34-cotejo-sintetico')", [lab_, USERS.admin, operation]);
-    for (const [scope, patch] of [['comercial.precios', {redondeo:'ninguno',mostrar_iva_incluido:false}], ['comercial.descuento_dentista', {activo: false, aplica_sobre_precio_especial: false, tope_pct: '100'}],
+    for (const [scope, patch] of [['comercial.precios', {redondeo:'ninguno',mostrar_iva_incluido:false}],
       ['ordenes.presupuestos', {vigencia_dias: 7}], ['ordenes.duplicados', {valor: 24, unidad: 'horas'}], ['clientes.independientes', {permitir_independientes: true, portal_independientes: true}]]) {
       const revision = (await c.query('SELECT (coalesce(max(revision),0)+1)::text AS revision FROM settings_versions WHERE laboratory_id=$1 AND scope=$2', [lab_, scope])).rows[0].revision;
       await c.query('INSERT INTO settings_versions(laboratory_id,scope,revision,payload,actor_id,operation_id,reason) VALUES($1,$2,$3,$4,$5,$6,$7)', [lab_, scope, revision, JSON.stringify(patch), USERS.admin, operation, 'Configuración S34 SINTÉTICA']);

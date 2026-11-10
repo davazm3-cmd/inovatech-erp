@@ -4,12 +4,12 @@ import{owner,config,USERS,nuevaApp,cliente,sesion}from'./helpers.js';
 import{capturarConfiguracion,restaurarConfiguracion,instalarCalendarioSintetico}from'./captura-configuracion-fixture.js';
 import{prepararContextoSondas,definicionSonda,conceptoSonda,lineaSonda,trabajoSonda,cuerpoSonda,crearSonda,cotizarSonda,parcialAcrilicaSonda}from'./captura-paridad-clinica-builder.mjs';
 // S39-T1 (CA-169, CA-171, CA-176, CA-177). Fixtures SINTÉTICO.
-// Configuración que toca (el grupo debe correr aislado): settings_current de comercial.precios, comercial.descuento_dentista,
+// Configuración que toca (el grupo debe correr aislado): settings_current de comercial.precios,
 // clientes.estados, finanzas.credito y ordenes.duplicados (se restauran en after); incorporation_config (modo 'por_trabajos',
 // y en CA-176 se quita un momento; se restaura); política del portal de una clínica (who_creates_orders:'ambos'); catálogo y
 // precios de la lista predeterminada (conceptos nuevos, sin tocar los existentes).
 let elemento,app,http,admin,env,previa,incorporacionPrevia,clinica,politicaPrevia;
-const ALCANCES=['comercial.precios','comercial.descuento_dentista','clientes.estados','finanzas.credito','ordenes.duplicados','laboratorio.calendario'];
+const ALCANCES=['comercial.precios','clientes.estados','finanzas.credito','ordenes.duplicados','laboratorio.calendario'];
 const base='/api/v1/captura/ordenes';
 const lab=config.labId;
 async function configurarAceptacion(){
