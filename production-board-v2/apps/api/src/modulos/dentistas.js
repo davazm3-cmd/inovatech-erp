@@ -128,8 +128,9 @@ export async function registrar({app, pool, config}) {
     if (!cfg.estados_iniciales.includes(cuenta.estado)) fail(422, 'ESTADO_INICIAL_NO_PERMITIDO', `estado inicial ${cuenta.estado} no admitido por la configuración`);
     const cid = randomUUID();
     await sql(c, "SELECT created FROM public.crm_upsert_customer($1,$2,$3,'independent_dentist',$4,true)", [auth.user_id, key, cid, cuenta.nombre]);
-    await sql(c, `INSERT INTO customer_profiles(laboratory_id,customer_id,code,status,phone,email,preferred_channels) VALUES($1,$2,$3,$4,$5,$6,$7)`,
-      [lab, cid, cuenta.codigo ?? null, cuenta.estado, datos.telefono ?? null, datos.email ?? null, datos.canal ? [datos.canal] : []]);
+    // Cliente técnico (migración 224): misma cuenta propia, marcada como técnico.
+    await sql(c, `INSERT INTO customer_profiles(laboratory_id,customer_id,code,status,phone,email,preferred_channels,is_technician) VALUES($1,$2,$3,$4,$5,$6,$7,$8)`,
+      [lab, cid, cuenta.codigo ?? null, cuenta.estado, datos.telefono ?? null, datos.email ?? null, datos.canal ? [datos.canal] : [], cuenta.tecnico === true]);
     await c.query('INSERT INTO customer_portal_settings(laboratory_id,customer_id) VALUES($1,$2)', [lab, cid]);
     await sql(c, 'SELECT changed FROM public.crm_set_dentist_link($1,$2,$3,$4,true)', [auth.user_id, key, cid, dentistId]);
     return cid;
@@ -215,7 +216,7 @@ export async function registrar({app, pool, config}) {
     const sedes = (await c.query('SELECT id,code,display_name AS name FROM sites WHERE laboratory_id=$1 AND active ORDER BY code', [lab])).rows;
     const catalogo = (await c.query(`SELECT catalog_key,code,label FROM tech_catalog_items WHERE laboratory_id=$1 AND active
       AND catalog_key IN ('zonas','tipos_archivo_cliente') ORDER BY catalog_key,ordinal,code`, [lab])).rows;
-    const clientes = (await c.query(`SELECT cu.id,cu.display_name AS nombre,cu.kind AS tipo,cu.active AS activo,cp.code AS codigo,cp.status AS estado FROM customers cu
+    const clientes = (await c.query(`SELECT cu.id,cu.display_name AS nombre,cu.kind AS tipo,coalesce(cp.is_technician,false) AS tecnico,cu.active AS activo,cp.code AS codigo,cp.status AS estado FROM customers cu
       LEFT JOIN customer_profiles cp ON (cp.laboratory_id,cp.customer_id)=(cu.laboratory_id,cu.id) WHERE cu.laboratory_id=$1 ORDER BY cu.kind,lower(cu.display_name),cu.id`, [lab])).rows;
     return {economia_visible: eco, puede: {gestionar: labScope(auth, 'dentistas.gestionar'), notas: labScope(auth, 'dentistas.notas'), economia: eco},
       estados: await ajuste('clientes.estados'), transiciones: await ajuste('clientes.transiciones'), independientes: await ajuste('clientes.independientes'),
@@ -305,7 +306,7 @@ export async function registrar({app, pool, config}) {
       alr AS (SELECT entity_id,count(*)::int AS n FROM crm_notes WHERE laboratory_id=$1 AND entity='cliente' AND kind='alerta' AND resolved_at IS NULL GROUP BY entity_id),
       eco AS (SELECT customer_id,count(*)::int AS cargos,sum(balance) AS saldo,sum(balance) FILTER (WHERE due_date<$5::date AND balance>0 AND NOT por_decidir) AS vencido,
         sum(balance) FILTER (WHERE por_decidir) AS por_decidir FROM (${CARGOS_SQL}) x GROUP BY customer_id)
-      SELECT cu.id,cu.kind AS tipo,cu.display_name AS nombre,cu.active AS activo,cp.code AS codigo,cp.legal_name AS razon_social,cp.status AS estado,cp.address AS direccion,
+      SELECT cu.id,cu.kind AS tipo,coalesce(cp.is_technician,false) AS tecnico,cu.display_name AS nombre,cu.active AS activo,cp.code AS codigo,cp.legal_name AS razon_social,cp.status AS estado,cp.address AS direccion,
         cp.phone AS telefono,cp.email,cp.schedule AS horario,coalesce(cp.preferred_channels,'{}') AS canales,coalesce(l.doctores,0) AS doctores,
         coalesce(a.activas,0) AS ordenes_activas,coalesce(a.total,0) AS ordenes_total,${fecha('a.ultima')}::text AS ultima_orden,coalesce(al.n,0) AS alertas,
         coalesce(e.cargos,0) AS cargos,${dinero('e.saldo')} AS saldo,${dinero('e.vencido')} AS vencido,${dinero('e.por_decidir')} AS por_decidir,lower(cu.display_name) AS sort_key
@@ -327,7 +328,7 @@ export async function registrar({app, pool, config}) {
     const {id} = parse(idParam, req.params);
     const eco = verEconomia(auth);
     const today = await labToday(c, config);
-    const base = (await c.query(`SELECT cu.id,cu.kind AS tipo,cu.display_name AS nombre,cu.active AS activo,${isoText('cu.created_at')} AS creado,
+    const base = (await c.query(`SELECT cu.id,cu.kind AS tipo,coalesce(cp.is_technician,false) AS tecnico,cu.display_name AS nombre,cu.active AS activo,${isoText('cu.created_at')} AS creado,
         cp.code AS codigo,cp.legal_name AS razon_social,cp.status AS estado,cp.address AS direccion,cp.phone AS telefono,cp.email,cp.schedule AS horario,
         coalesce(cp.preferred_channels,'{}') AS canales,cp.price_list_id,pl.code AS price_list_code,pl.name AS price_list_name,cp.credit_days,cp.credit_limit::text AS credit_limit,
         cp.site_id,si.code AS site_code,si.display_name AS site_name,cp.zone_code,coalesce(cp.revision::text,'0') AS revision
@@ -373,7 +374,7 @@ export async function registrar({app, pool, config}) {
     const {id} = parse(idParam, req.params);
     const eco = verEconomia(auth), pacientes = labScope(auth, 'ordenes.leer');
     const today = await labToday(c, config);
-    const cli = (await c.query(`SELECT cu.id,cu.kind AS tipo,cu.display_name AS nombre,cp.code AS codigo,cp.status AS estado,cp.credit_limit::text AS limite_credito,
+    const cli = (await c.query(`SELECT cu.id,cu.kind AS tipo,coalesce(cp.is_technician,false) AS tecnico,cu.display_name AS nombre,cp.code AS codigo,cp.status AS estado,cp.credit_limit::text AS limite_credito,
       cp.credit_days AS dias_credito FROM customers cu LEFT JOIN customer_profiles cp ON (cp.laboratory_id,cp.customer_id)=(cu.laboratory_id,cu.id)
       WHERE cu.laboratory_id=$1 AND cu.id=$2`, [lab, id])).rows[0];
     if (!cli) throw new ApiError(404, 'NO_ENCONTRADO');
@@ -514,7 +515,7 @@ export async function registrar({app, pool, config}) {
         dp.preferred_channel AS canal,dp.classification AS segmento,coalesce(dp.preferences,'{}') AS preferencias,coalesce(dp.revision::text,'0') AS revision
       FROM dentists d LEFT JOIN dentist_profiles dp ON (dp.laboratory_id,dp.dentist_id)=(d.laboratory_id,d.id) WHERE d.laboratory_id=$1 AND d.id=$2`, [lab, id])).rows[0];
     if (!base) throw new ApiError(404, 'NO_ENCONTRADO');
-    const vinculos = (await c.query(`SELECT cu.id AS cliente_id,cu.display_name AS nombre,cu.kind AS tipo,cp.code AS codigo,cp.status AS estado,cd.active AS activo
+    const vinculos = (await c.query(`SELECT cu.id AS cliente_id,cu.display_name AS nombre,cu.kind AS tipo,coalesce(cp.is_technician,false) AS tecnico,cp.code AS codigo,cp.status AS estado,cd.active AS activo
       FROM customer_dentists cd JOIN customers cu ON (cu.laboratory_id,cu.id)=(cd.laboratory_id,cd.customer_id)
       LEFT JOIN customer_profiles cp ON (cp.laboratory_id,cp.customer_id)=(cu.laboratory_id,cu.id)
       WHERE cd.laboratory_id=$1 AND cd.dentist_id=$2 ORDER BY cd.active DESC,cu.kind,lower(cu.display_name)`, [lab, id])).rows;
@@ -1018,7 +1019,7 @@ export async function registrar({app, pool, config}) {
   // ── Comandos de dentistas ──────────────────────────────────────────────────────────────────────────────
   const datosDentista = {nombre: z.string().trim().min(1).max(160), codigo, especialidad: blank(z.enum(ESPECIALIDADES)), telefono, email: correo,
     canal: blank(z.enum(CANALES)), segmento: blank(z.enum(CLASIFICACIONES))};
-  const cuentaIndependiente = z.strictObject({nombre: z.string().trim().min(1).max(200), codigo, estado: z.enum(ESTADOS)});
+  const cuentaIndependiente = z.strictObject({nombre: z.string().trim().min(1).max(200), codigo, estado: z.enum(ESTADOS), tecnico: z.boolean().optional().default(false)});
 
   command('/api/v1/dentistas/doctores', {
     name: 'guardarDentista', permissions: GESTIONAR,

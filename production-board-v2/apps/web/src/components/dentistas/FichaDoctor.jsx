@@ -57,7 +57,7 @@ const FichaDoctor = ({ doctorId, onClose, perms, opciones, onOpenOrdenes, onOpen
                     <div className="min-w-0">
                       <p className="font-mono text-[10px] text-muted-foreground">{d.codigo || 'Sin código'}</p>
                       <h3 className="mt-0.5 truncate text-sm font-bold tracking-tight">{d.nombre}</h3>
-                      <p className="truncate text-[11px] text-muted-foreground">{clinicas.map((v) => v.nombre).join(', ') || (d.cuenta_independiente ? 'Doctor independiente' : 'Sin clínica')}</p>
+                      <p className="truncate text-[11px] text-muted-foreground">{clinicas.map((v) => v.nombre).join(', ') || (d.cuenta_independiente ? (d.cuenta_independiente.tecnico ? 'Técnico con laboratorio propio' : 'Doctor independiente') : 'Sin clínica')}</p>
                       <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
                         <EspecialidadBadge especialidad={d.especialidad} />
                         <SegmentoBadge segmento={d.segmento} />

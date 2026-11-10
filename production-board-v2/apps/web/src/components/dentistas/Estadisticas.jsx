@@ -3,7 +3,7 @@ import { BarChart3, RotateCcw, PackageCheck, Clock, Activity, ShieldAlert, Trend
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { useApiQuery } from '@/lib/useApi';
-import { ESTADO_GENERAL, ESTADO_GENERAL_ORDER, TIPO_CLIENTE, categoriaTrabajo } from './catalogos';
+import { ESTADO_GENERAL, ESTADO_GENERAL_ORDER, tipoCliente, categoriaTrabajo } from './catalogos';
 import { QueryState, money, Restringido } from './shared';
 import SelectorDentista from './SelectorDentista';
 
@@ -184,7 +184,7 @@ export default function Estadisticas({ perms = {}, opciones, onOpenDoctor, onOpe
                       <tbody className="divide-y">
                         {e.top_clientes.map((c) => (
                           <tr key={c.id} className="cursor-pointer hover:bg-muted/20" onClick={() => onOpenClinica?.(c.id)}>
-                            <td className="py-2 pr-2 text-foreground">{c.nombre}<span className="ml-1 text-[10px] text-muted-foreground">{TIPO_CLIENTE[c.tipo]}</span></td>
+                            <td className="py-2 pr-2 text-foreground">{c.nombre}<span className="ml-1 text-[10px] text-muted-foreground">{tipoCliente(c)}</span></td>
                             <td className="py-2 text-right font-mono tabular-nums">{c.ordenes}</td><td className="py-2 text-right font-mono tabular-nums">{c.entregadas}</td>
                             {e.economia.visible && <td className="py-2 text-right font-mono tabular-nums">{money(c.facturado)}</td>}
                           </tr>
