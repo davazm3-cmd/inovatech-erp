@@ -9,6 +9,12 @@ const references = actor => http.raw(actor.session,{
   headers:{'x-order-context':actor.context},
 });
 
+// ARR-06: los dentistas ya no viajan en /captura/referencias; se piden a /captura/dentistas con el mismo contexto y alcance.
+const dentists = (actor,query='') => http.raw(actor.session,{
+  url:`/api/v1/captura/dentistas?context_id=${actor.context}${query}`,
+  headers:{'x-order-context':actor.context},
+});
+
 before(async () => {
   const c = await owner.connect();
   try {
@@ -75,7 +81,10 @@ test('CA-015/016 VP12: cada contexto recibe solo solicitantes propios y no el di
   })){
     const actor=actors[name],result=await references(actor);
     assert.equal(result.status,200,`${name}: ${JSON.stringify(result.body)}`);
-    const ids=result.body.dentists.map(d=>d.id);
+    const listed=await dentists(actor);
+    assert.equal(listed.status,200,`${name}: ${JSON.stringify(listed.body)}`);
+    assert.ok(!('dentists' in result.body)&&!('doctors' in result.body),`${name}: referencias ya no trae la lista completa`);
+    const ids=listed.body.items.map(d=>d.id);
     assert.deepEqual(ids.slice().sort(),wanted.slice().sort(),name);
     assert.deepEqual(result.body.customers,[],`${name}: no lista otros clientes`);
     assert.equal((await http.get(actor.session,'/api/v1/dentistas/doctores')).status,403,
@@ -85,9 +94,9 @@ test('CA-015/016 VP12: cada contexto recibe solo solicitantes propios y no el di
     WHERE laboratory_id=$1 AND id=$2`,[config.labId,actors.staff.context]);
   await owner.query(`INSERT INTO order_context_branch_scope(laboratory_id,context_id,customer_id,branch_id)
     VALUES($1,$2,$3,$4)`,[config.labId,actors.staff.context,clinic,ownBranch]);
-  const byBranch=await references(actors.staff);
+  const byBranch=await dentists(actors.staff);
   assert.equal(byBranch.status,200,JSON.stringify(byBranch.body));
-  assert.deepEqual(byBranch.body.dentists.map(d=>d.id),[ownDentist],
+  assert.deepEqual(byBranch.body.items.map(d=>d.id),[ownDentist],
     'el personal ve solo solicitantes de su sucursal, sin los de otra ni los sin sucursal');
   for(const [name,actor] of Object.entries(actors)){
     await owner.query("DELETE FROM order_context_grants WHERE laboratory_id=$1 AND context_id=$2 AND permission='orders.read'",
@@ -95,6 +104,9 @@ test('CA-015/016 VP12: cada contexto recibe solo solicitantes propios y no el di
     const denied=await references(actor);
     assert.equal(denied.status,403,`${name}: ${JSON.stringify(denied.body)}`);
     assert.ok(!('dentists' in denied.body)&&!('customers' in denied.body),name);
+    const deniedList=await dentists(actor);
+    assert.equal(deniedList.status,403,`${name}: ${JSON.stringify(deniedList.body)}`);
+    assert.ok(!('items' in deniedList.body),name);
   }
 });
 

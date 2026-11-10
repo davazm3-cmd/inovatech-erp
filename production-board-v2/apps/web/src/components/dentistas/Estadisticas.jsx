@@ -5,6 +5,7 @@ import { cn } from '@/lib/utils';
 import { useApiQuery } from '@/lib/useApi';
 import { ESTADO_GENERAL, ESTADO_GENERAL_ORDER, TIPO_CLIENTE, categoriaTrabajo } from './catalogos';
 import { QueryState, money, Restringido } from './shared';
+import SelectorDentista from './SelectorDentista';
 
 const PERIODOS = [
   { id: '30d', label: '30 días' }, { id: '90d', label: '90 días' }, { id: 'anio', label: 'Año en curso' }, { id: '12m', label: '12 meses' }, { id: 'todo', label: 'Todo' },
@@ -82,10 +83,7 @@ export default function Estadisticas({ perms = {}, opciones, onOpenDoctor, onOpe
           <option value="all">Todas las clínicas y cuentas</option>
           {(opciones?.clientes ?? []).map((c) => <option key={c.id} value={c.id}>{c.nombre}</option>)}
         </select>
-        <select value={dentista} onChange={(e) => setDentista(e.target.value)} className="h-8 max-w-[200px] rounded-md border border-input bg-card px-2 text-xs" aria-label="Filtrar por doctor">
-          <option value="all">Todos los doctores</option>
-          {(opciones?.dentistas ?? []).map((d) => <option key={d.id} value={d.id}>{d.nombre}</option>)}
-        </select>
+        <SelectorDentista className="w-[200px]" ariaLabel="Filtrar por doctor" vacio="Todos los doctores" value={dentista === 'all' ? '' : dentista} onChange={(id) => setDentista(id || 'all')} />
         {hasFilters && <Button variant="ghost" size="sm" className="h-8 gap-1.5 px-2 text-xs text-muted-foreground" onClick={() => { setCliente('all'); setDentista('all'); }}><RotateCcw className="h-3 w-3" /> Limpiar</Button>}
       </div>
 

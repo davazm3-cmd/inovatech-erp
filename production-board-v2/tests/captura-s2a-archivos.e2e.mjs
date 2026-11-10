@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {chromium} from 'playwright';
 import pg from 'pg';
+import {dentistaMostrado} from './_selector-dentista.mjs';
 import {cargarConfig,ownerDb,LAB_ID} from '../apps/api/src/config.js';
 import {nuevaApp,cliente,sesion,owner,USERS} from '../apps/api/test-erp/helpers.js';
 
@@ -331,10 +332,9 @@ test('S2-A datos clínicos, archivos, notas, historia y chat: cada audiencia ve 
     assert.equal(await patient.inputValue(),`Orden ${scope} SINTÉTICA`,`${name}: cabecera operativa`);
     assert.equal(await actor.page.getByRole('textbox',{name:/Instrucciones del trabajo 1/}).inputValue(),
      `Instrucción del trabajo ${scope} SINTÉTICA`,`${name}: instrucción del trabajo`);
-    const dentist=actor.page.getByRole('combobox',{name:/Dentista solicitante/});
-    const dentistValue=name==='lab'?`${customers[scope]}|${dentists[scope]}`:dentists[scope];
-    await dentist.locator(`option[value="${dentistValue}"]`).waitFor({state:'attached'});
-    assert.equal(await dentist.inputValue(),dentistValue,`${name}: dentista solicitante`);
+    const dentistName=(await db.query('SELECT display_name FROM dentists WHERE laboratory_id=$1 AND id=$2',[LAB_ID,dentists[scope]])).rows[0].display_name;
+    await actor.page.waitForFunction(n=>[...document.querySelectorAll('input')].some(x=>x.getAttribute('aria-label')==='Dentista solicitante'&&x.value.split(' · ')[0]===n),dentistName);
+    assert.equal((await dentistaMostrado(actor.page)).split(' · ')[0],dentistName,`${name}: dentista solicitante`);
     if(name==='lab')assert.equal(await actor.page.getByLabel('Fecha deseada',{exact:true}).inputValue(),'2030-01-01',
      `${name}: fecha deseada`);
     else assert.equal(await actor.page.getByLabel('Fecha deseada',{exact:true}).count(),0,`${name}: fecha deseada solo del laboratorio`);
@@ -409,10 +409,10 @@ test('S2-A datos clínicos, archivos, notas, historia y chat: cada audiencia ve 
      assert.equal(response.status(),200,`Recepción UI: ${await response.text()}`);
     }
     await actor.page.waitForFunction(()=>Array.from(document.querySelectorAll('textarea')).some(input=>input.value==='Orden clinic SINTÉTICA'));
+    const clinicDentistName=(await db.query('SELECT display_name FROM dentists WHERE laboratory_id=$1 AND id=$2',[LAB_ID,dentists.clinic])).rows[0].display_name;
     assert.equal(await actor.page.getByRole('textbox',{name:/Nombre o referencia del paciente/}).inputValue(),
      'Orden clinic SINTÉTICA',`${role}: paciente operativo`);
-    assert.equal(await actor.page.getByRole('combobox',{name:/Dentista solicitante/}).inputValue(),dentists.clinic,
-     `${role}: solicitante`);
+    assert.equal((await dentistaMostrado(actor.page)).split(' · ')[0],clinicDentistName,`${role}: solicitante`);
     assert.equal(await actor.page.getByLabel('Fecha deseada',{exact:true}).inputValue(),'2030-01-01',
      `${role}: fecha deseada`);
     assert.equal(await actor.page.getByRole('checkbox',{name:'Urgente'}).first().isChecked(),true,`${role}: urgencia`);

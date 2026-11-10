@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {chromium} from 'playwright';
 import pg from 'pg';
+import {dentistaDeCliente,elegirDentista} from './_selector-dentista.mjs';
 import {cargarConfig,ownerDb,LAB_ID} from '../apps/api/src/config.js';
 
 const env=process.env;
@@ -22,9 +23,9 @@ test('CA-237: la ventana «Fecha deseada por trabajo» solo aparece con varios t
   await page.waitForURL(url=>url.port===String(env.ERP_OIDC_PORT));
   await page.locator('#username').fill('recepcion');await page.locator('#password').fill('Sintetico-local-123!');await page.locator('#kc-login').click();
   await page.waitForURL(url=>url.toString().startsWith(base));
-  const doctor=page.getByRole('combobox',{name:/Dentista solicitante/}),opcionClinica=doctor.locator(`option[value^="${selected.customer_id}|"]`).first();await opcionClinica.waitFor({state:'attached'});
+  const opcionClinica=await dentistaDeCliente(db,selected.customer_id);await page.getByRole('combobox',{name:/Dentista solicitante/}).waitFor();
   const contexts=page.getByRole('combobox',{name:/Contexto de captura/});if(await contexts.count())await contexts.selectOption(context);
-  await doctor.selectOption(await opcionClinica.getAttribute('value'));
+  await elegirDentista(page,opcionClinica.nombre,{cliente:opcionClinica.cliente});
   const first=page.getByRole('article',{name:'Trabajo 1',exact:true});
   await first.getByRole('radiogroup',{name:'Tipo del trabajo 1'}).getByRole('radio',{name:'Fija',exact:true}).check();
   const main=first.getByRole('combobox',{name:'Material del trabajo 1'});

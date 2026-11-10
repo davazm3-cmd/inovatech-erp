@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {chromium} from 'playwright';
 import pg from 'pg';
+import {dentistaDeCliente,elegirDentista} from './_selector-dentista.mjs';
 import {cargarConfig,ownerDb,LAB_ID} from '../apps/api/src/config.js';
 
 const env=process.env;
@@ -28,8 +29,8 @@ test('CA-161 navegador: archivo listado inexistente marca campo y revierte; rein
   await page.goto(`${base}/captura/ordenes?context=${selected.id}`);
   await page.getByRole('button',{name:'Iniciar sesión',exact:true}).click();await page.waitForURL(u=>u.port===String(env.ERP_OIDC_PORT));
   await page.fill('#username','recepcion');await page.fill('#password','Sintetico-local-123!');await page.click('#kc-login');await page.waitForURL(u=>u.toString().startsWith(base));
-    const dentist=page.getByRole('combobox',{name:/Dentista solicitante/});const primero=dentist.locator(`option[value^="${selected.customer_id}|"]`).first();await primero.waitFor({state:'attached'});
-  await dentist.selectOption(await primero.getAttribute('value'));
+    const primero=await dentistaDeCliente(db,selected.customer_id);await page.getByRole('combobox',{name:/Dentista solicitante/}).waitFor();
+  await elegirDentista(page,primero.nombre,{cliente:primero.cliente});
   await page.getByRole('textbox',{name:/Nombre o referencia del paciente/}).fill(patient);
   const work=number=>page.getByRole('article',{name:`Trabajo ${number}`,exact:true});
   for(const number of [1,2]){

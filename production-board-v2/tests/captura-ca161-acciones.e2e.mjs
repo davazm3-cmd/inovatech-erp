@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {chromium} from 'playwright';
 import pg from 'pg';
+import {elegirDentista} from './_selector-dentista.mjs';
 import {cargarConfig,ownerDb,LAB_ID} from '../apps/api/src/config.js';
 
 const env=process.env;
@@ -13,8 +14,8 @@ const route='/api/v1/captura/ordenes/alta-directa';
 async function setup(db){
  const c=await db.connect(),f={labContext:randomUUID(),portalContext:randomUUID()};
  try{await c.query('BEGIN');
-  const customer=(await c.query("SELECT cp.customer_id,cd.dentist_id FROM customer_profiles cp JOIN customers cu ON(cu.laboratory_id,cu.id)=(cp.laboratory_id,cp.customer_id) JOIN customer_dentists cd ON(cd.laboratory_id,cd.customer_id)=(cp.laboratory_id,cp.customer_id) WHERE cp.laboratory_id=$1 AND cp.code='CLN-001' AND cu.kind='clinic' AND cd.active LIMIT 1",[LAB_ID])).rows[0];
-  assert.ok(customer);Object.assign(f,{customer:customer.customer_id,dentist:customer.dentist_id});
+  const customer=(await c.query("SELECT cp.customer_id,cd.dentist_id,d.display_name AS dentist_name FROM customer_profiles cp JOIN customers cu ON(cu.laboratory_id,cu.id)=(cp.laboratory_id,cp.customer_id) JOIN customer_dentists cd ON(cd.laboratory_id,cd.customer_id)=(cp.laboratory_id,cp.customer_id) JOIN dentists d ON(d.laboratory_id,d.id)=(cd.laboratory_id,cd.dentist_id) WHERE cp.laboratory_id=$1 AND cp.code='CLN-001' AND cu.kind='clinic' AND cd.active AND d.active ORDER BY d.display_name,d.id LIMIT 1",[LAB_ID])).rows[0];
+  assert.ok(customer);Object.assign(f,{customer:customer.customer_id,dentist:customer.dentist_id,dentistName:customer.dentist_name});
   f.item=(await c.query("SELECT i.id FROM catalog_items i JOIN catalog_item_versions v ON(v.laboratory_id,v.item_id,v.version)=(i.laboratory_id,i.id,i.current_version) WHERE i.laboratory_id=$1 AND v.display_name='Corona (ejemplo)'",[LAB_ID])).rows[0].id;
   const list=(await c.query('SELECT coalesce(cp.price_list_id,(SELECT id FROM price_lists WHERE laboratory_id=$1 AND active AND is_default LIMIT 1)) AS id FROM customer_profiles cp WHERE cp.laboratory_id=$1 AND cp.customer_id=$2',[LAB_ID,f.customer])).rows[0].id;
   await c.query("INSERT INTO price_list_items(laboratory_id,price_list_id,catalog_item_id,price_key,price)VALUES($1,$2,$3,'unico',125)ON CONFLICT DO NOTHING",[LAB_ID,list,f.item]);
@@ -46,10 +47,9 @@ async function login(browser,user){
 
 async function fillOrder(page,f,context,patient){
  await page.goto(`${base}/captura/ordenes?context=${context}`);
- const dentist=page.getByRole('combobox',{name:/Dentista solicitante/});await dentist.waitFor();
+ await page.getByRole('combobox',{name:/Dentista solicitante/}).waitFor();
  const select=page.getByRole('combobox',{name:/Contexto de captura/});if(await select.count()&&await select.inputValue()!==context)await select.selectOption(context);
- const optValue=await dentist.locator(`option[value$="${f.dentist}"]`).first().getAttribute('value',{timeout:30000});
- await dentist.selectOption(optValue);
+ await elegirDentista(page,f.dentistName);
  await page.getByRole('textbox',{name:/Nombre o referencia del paciente/}).fill(patient);
  const work=number=>page.getByRole('article',{name:`Trabajo ${number}`,exact:true});
  for(const number of [1,2]){

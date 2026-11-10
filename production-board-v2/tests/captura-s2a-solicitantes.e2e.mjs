@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {chromium} from 'playwright';
 import pg from 'pg';
+import {opcionesDentista} from './_selector-dentista.mjs';
 import {cargarConfig,ownerDb,LAB_ID} from '../apps/api/src/config.js';
 
 const env=process.env;
@@ -48,8 +49,11 @@ test('CA-015/016 VP12: selector de solicitante respeta los cuatro contextos del 
           (laboratory_id,context_id,customer_id,dentist_id) VALUES($1,$2,$3,$4)`,
           [LAB_ID,id,clinic.customer_id,clinic.dentist_id]);
       }
+      const nombreDe=async id=>(await c.query('SELECT display_name FROM dentists WHERE laboratory_id=$1 AND id=$2',[LAB_ID,id])).rows[0].display_name;
+      const clinicNames=await Promise.all(clinicIds.map(nombreDe));
+      const clinicDentistName=await nombreDe(clinic.dentist_id),independentDentistName=await nombreDe(independent.dentist_id);
       await c.query('COMMIT');
-      fixture={contexts,clinicIds,clinicDentist:clinic.dentist_id,independentDentist:independent.dentist_id};
+      fixture={contexts,clinicIds,clinicNames,clinicDentist:clinic.dentist_id,independentDentist:independent.dentist_id,clinicDentistName,independentDentistName};
     }catch(error){await c.query('ROLLBACK');throw error;}finally{c.release();}
     browser=await chromium.launch();
     const context=await browser.newContext(),page=await context.newPage(),errors=[];
@@ -62,8 +66,8 @@ test('CA-015/016 VP12: selector de solicitante respeta los cuatro contextos del 
     await page.locator('#kc-login').click();
     await page.waitForURL(url=>url.toString().startsWith(base));
     for(const [name,wanted] of Object.entries({
-      admin:fixture.clinicIds,staff:[fixture.clinicDentist],dentist:[fixture.clinicDentist],
-      independent:[fixture.independentDentist],
+      admin:fixture.clinicNames,staff:[fixture.clinicDentistName],dentist:[fixture.clinicDentistName],
+      independent:[fixture.independentDentistName],
     })){
       const loaded=page.waitForResponse(response=>{
         const url=new URL(response.url());
@@ -72,11 +76,10 @@ test('CA-015/016 VP12: selector de solicitante respeta los cuatro contextos del 
       });
       await page.goto(`${base}/captura/ordenes?context=${fixture.contexts[name]}`);
       await loaded;
-      const select=page.getByRole('combobox',{name:'Dentista solicitante'});
-      await select.waitFor();
-      await select.locator('option').nth(wanted.length).waitFor({state:'attached'});
-      const ids=await select.locator('option').evaluateAll(options=>options.map(o=>o.value).filter(Boolean));
-      assert.deepEqual(ids.slice().sort(),wanted.slice().sort(),name);
+      // ARR-06: el selector busca en el servidor; se abre sin texto y se leen las opciones de la primera página.
+      const names=await opcionesDentista(page);
+      assert.deepEqual(names.slice().sort(),wanted.slice().sort(),name);
+      await page.keyboard.press('Escape');
       await page.locator('[data-help-id="captura.ayuda"] > details > summary').click();
       const guide=page.getByRole('navigation',{name:'Temas de captura'}).getByText('Dentistas disponibles al capturar');
       await guide.click();

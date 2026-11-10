@@ -1,0 +1,33 @@
+// ARR-06 · lógica pura del selector con búsqueda en el servidor (sin React, para poder probarla).
+export const RETARDO_BUSQUEDA_MS = 250;
+export const LIMITE_BUSQUEDA = 20;
+
+// Texto de consulta listo para enviar: sin espacios sobrantes; vacío = primera página sin filtro.
+export const consultaLimpia = (texto) => String(texto ?? '').replace(/\s+/g, ' ').trim();
+
+// Retardo corto: solo la última llamada dentro de la ventana se ejecuta.
+export function conRetardo(fn, ms = RETARDO_BUSQUEDA_MS, {setTimer = setTimeout, clearTimer = clearTimeout} = {}) {
+  let id = null;
+  const llamar = (...args) => { if (id !== null) clearTimer(id); id = setTimer(() => { id = null; fn(...args); }, ms); };
+  llamar.cancelar = () => { if (id !== null) { clearTimer(id); id = null; } };
+  return llamar;
+}
+
+// Un elemento ya elegido siempre se muestra, aunque no esté en la página de resultados (va primero, sin duplicarse).
+export function opcionesConSeleccion(resultados, seleccionados = [], idDe = (x) => x.id) {
+  const vistos = new Set(), salida = [];
+  for (const item of [...seleccionados, ...resultados]) {
+    if (!item || vistos.has(idDe(item))) continue;
+    vistos.add(idDe(item)); salida.push(item);
+  }
+  return salida;
+}
+
+// Descarta respuestas viejas: solo la última consulta lanzada puede pintar resultados.
+export function guardaDeSecuencia() {
+  let actual = 0;
+  return {nueva: () => ++actual, vigente: (n) => n === actual};
+}
+
+// Valor de selección múltiple tras marcar o desmarcar un id.
+export const alternarId = (ids, id) => (ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id]);

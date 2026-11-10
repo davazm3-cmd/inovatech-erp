@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {chromium,firefox} from 'playwright';
 import pg from 'pg';
+import {dentistaDeCliente,elegirDentista} from './_selector-dentista.mjs';
 import {cargarConfig,ownerDb,LAB_ID} from '../apps/api/src/config.js';
 import {instalarCalendarioSintetico} from '../apps/api/test-erp/captura-configuracion-fixture.js';
 
@@ -47,9 +48,9 @@ test('R9 navegador: agregar sistema y conexión de implante desde la captura y c
   const page=await browser.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));page.setDefaultTimeout(30000);
   await page.goto(`${base}/captura/ordenes?context=${ctx.id}`);await page.getByRole('button',{name:'Iniciar sesión',exact:true}).click();
   await page.waitForURL(u=>u.port===String(env.ERP_OIDC_PORT));await page.fill('#username','recepcion');await page.fill('#password','Sintetico-local-123!');await page.click('#kc-login');await page.waitForURL(u=>u.toString().startsWith(base));
-  const dentist=page.getByRole('combobox',{name:/Dentista solicitante/});const opcionClinica=dentist.locator(`option[value^="${ctx.customer_id}|"]`).first();await opcionClinica.waitFor({state:'attached'});
+  const opcionClinica=await dentistaDeCliente(db,ctx.customer_id);await page.getByRole('combobox',{name:/Dentista solicitante/}).waitFor();
   const context=page.getByRole('combobox',{name:/Contexto de captura/});if(await context.count())await context.selectOption(ctx.id);
-  await dentist.selectOption(await opcionClinica.getAttribute('value'));
+  await elegirDentista(page,opcionClinica.nombre,{cliente:opcionClinica.cliente});
   await page.getByRole('textbox',{name:/Nombre o referencia del paciente/}).fill(`Paciente R9 SINTÉTICO ${item.slice(0,6)}`);
   await page.getByRole('radiogroup',{name:'Tipo del trabajo 1'}).getByRole('radio',{name:'Implante',exact:true}).check();
   await page.getByRole('combobox',{name:'Material del trabajo 1'}).selectOption(item);

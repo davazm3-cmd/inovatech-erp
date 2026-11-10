@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {chromium} from 'playwright';
 import pg from 'pg';
+import {dentistaDeCliente,elegirDentista} from './_selector-dentista.mjs';
 import {cargarConfig,ownerDb,LAB_ID} from '../apps/api/src/config.js';
 
 const env=process.env;
@@ -24,13 +25,13 @@ async function sembrar(db){
  return{removible,capture};
 }
 
-async function entrar(browser,capture){
+async function entrar(browser,capture,db){
  const page=await browser.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
  await page.goto(`${base}/captura/ordenes`);await page.getByRole('button',{name:'Iniciar sesión',exact:true}).click();
  await page.waitForURL(u=>u.port===String(env.ERP_OIDC_PORT));await page.fill('#username','recepcion');await page.fill('#password','Sintetico-local-123!');await page.click('#kc-login');await page.waitForURL(u=>u.toString().startsWith(base));
- const doctor=page.getByRole('combobox',{name:/Dentista solicitante/}),opcion=doctor.locator(`option[value^="${capture.customer_id}|"]`).first();await opcion.waitFor({state:'attached'});
+ const opcion=await dentistaDeCliente(db,capture.customer_id);await page.getByRole('combobox',{name:/Dentista solicitante/}).waitFor();
  const context=page.getByRole('combobox',{name:/Contexto de captura/});if(await context.count())await context.selectOption(capture.id);
- await doctor.selectOption(await opcion.getAttribute('value'));
+ await elegirDentista(page,opcion.nombre,{cliente:opcion.cliente});
  return{page,errors};
 }
 const elegirConcepto=async(page,tipo,id)=>{
@@ -45,7 +46,7 @@ test('CA-071/R-71: dientes de las dos arcadas en una sola prótesis; la pantalla
  const db=new pg.Pool(ownerDb(cargarConfig())),browser=await chromium.launch();
  try{
   const {removible,capture}=await sembrar(db);
-  const {page,errors}=await entrar(browser,capture);
+  const {page,errors}=await entrar(browser,capture,db);
   await elegirConcepto(page,'Removible',removible);
   const trabajo=page.getByRole('article',{name:'Trabajo 1',exact:true});
   await trabajo.getByRole('radiogroup',{name:'Arcada del trabajo 1'}).getByRole('radio',{name:'Superior',exact:true}).check();

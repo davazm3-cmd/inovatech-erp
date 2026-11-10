@@ -3,7 +3,8 @@ import {toast} from 'sonner';
 import {Button} from '@/components/ui/button';
 import {Input} from '@/components/ui/input';
 import {useApiQuery,useCommand} from '@/lib/useApi';
-import {describeError} from '@/lib/api';
+import {api,describeError} from '@/lib/api';
+import SelectorBusqueda from '@/components/shared/SelectorBusqueda';
 
 const roles={clinic_admin:'Administrador de clínica',clinic_dentist:'Dentista de clínica',clinic_staff:'Personal de clínica',independent_dentist:'Dentista independiente'};
 const empty={email:'',display_name:'',customer_id:'',kind:'clinic_staff',dentist_id:'',dentist_ids:[],branch_ids:[],reason:''};
@@ -16,7 +17,9 @@ export default function PortalUsuarios(){
  const [form,setForm]=useState(empty),[link,setLink]=useState(null),[busy,setBusy]=useState(false),[change,setChange]=useState(null),[reason,setReason]=useState('');
  const update=(field,value)=>setForm(f=>({...f,[field]:value}));
  const customer=options.data?.clientes?.find(x=>x.id===form.customer_id);
- const dentists=(options.data?.dentistas??[]).filter(x=>x.customer_id===form.customer_id);
+ // ARR-06: los dentistas del cliente se buscan en el servidor, con límite.
+ const buscarDentistas=async q=>{const p=new URLSearchParams({customer_id:form.customer_id,limit:'20'});if(q)p.set('q',q);return (await api(`/captura/usuarios-portal/dentistas?${p}`)).items;};
+ const resolverDentista=async id=>(await api(`/captura/usuarios-portal/dentistas?${new URLSearchParams({customer_id:form.customer_id,ids:id})}`)).items[0]??null;
  const branches=(options.data?.sucursales??[]).filter(x=>x.customer_id===form.customer_id);
  const staff=form.kind==='clinic_staff',dentist=form.kind==='clinic_dentist'||form.kind==='independent_dentist';
  const invite=async()=>{
@@ -53,14 +56,12 @@ export default function PortalUsuarios(){
    <label className="text-xs">Rol<select className={cls} value={form.kind} onChange={e=>setForm(f=>({...f,kind:e.target.value,dentist_id:'',dentist_ids:[],branch_ids:[]}))}>
     {(customer?.kind==='independent_dentist'?['independent_dentist']:['clinic_admin','clinic_dentist','clinic_staff']).map(x=><option key={x} value={x}>{roles[x]}</option>)}
    </select></label>
-   {dentist&&<label className="text-xs">Dentista<select className={cls} value={form.dentist_id} onChange={e=>update('dentist_id',e.target.value)}>
-    <option value="">Elegir dentista</option>{dentists.map(x=><option key={x.id} value={x.id}>{x.display_name}</option>)}
-   </select></label>}
+   {dentist&&<label className="text-xs">Dentista<SelectorBusqueda ariaLabel="Dentista" clave={form.customer_id} buscar={buscarDentistas} resolver={resolverDentista} etiqueta={x=>x.display_name} vacio="Elegir dentista" value={form.dentist_id} onChange={id=>update('dentist_id',id)} disabled={!form.customer_id}/></label>}
    <label className="text-xs md:col-span-2">Motivo<Input aria-label="Motivo del alta de portal" value={form.reason} onChange={e=>update('reason',e.target.value)} maxLength={500}/></label>
   </div>
   {staff&&<div className="grid gap-3 md:grid-cols-2">
    <fieldset className="rounded border p-2 text-xs"><legend className="px-1 font-medium">Dentistas autorizados</legend>
-    <p className="text-muted-foreground">Sin selección: toda la clínica.</p>{dentists.map(x=><label key={x.id} className="block"><input type="checkbox" checked={form.dentist_ids.includes(x.id)} onChange={e=>update('dentist_ids',e.target.checked?[...form.dentist_ids,x.id]:form.dentist_ids.filter(y=>y!==x.id))}/> {x.display_name}</label>)}
+    <p className="text-muted-foreground">Sin selección: toda la clínica.</p><SelectorBusqueda multiple ariaLabel="Dentistas autorizados" clave={form.customer_id} buscar={buscarDentistas} resolver={resolverDentista} etiqueta={x=>x.display_name} values={form.dentist_ids} onChangeMany={ids=>update('dentist_ids',ids)} disabled={!form.customer_id}/>
    </fieldset>
    <fieldset className="rounded border p-2 text-xs"><legend className="px-1 font-medium">Sucursales autorizadas</legend>
     <p className="text-muted-foreground">Sin selección: toda la clínica.</p>{branches.map(x=><label key={x.id} className="block"><input type="checkbox" checked={form.branch_ids.includes(x.id)} onChange={e=>update('branch_ids',e.target.checked?[...form.branch_ids,x.id]:form.branch_ids.filter(y=>y!==x.id))}/> {x.name}</label>)}
