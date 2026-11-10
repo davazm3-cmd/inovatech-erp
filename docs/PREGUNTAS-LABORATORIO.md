@@ -20,7 +20,7 @@ Este archivo es la única lista de lo que falta preguntarle al laboratorio Inova
 
 | Área | Estado | Nota |
 |---|---|---|
-| Arranque | https://claude.ai/artifact/VtGCSR7HHrmDtX7VLjCXi6 (3 + 17 entregas) | Generado el 2026-11-10 |
+| Arranque | Sin cuestionario: se borró el 2026-11-10 por orden de David (sus 3 preguntas ya están contestadas). Lo que el laboratorio debe mandar está en «Entregas del laboratorio», https://claude.ai/artifact/RAJdLA2uRqwVMrUL8n5MYT | 2026-11-10 |
 | Captura | sin cuestionario (nada abierto para el laboratorio) | |
 | Producción | https://claude.ai/artifact/PpfJ2138kTs9q7azifWX66 (20 abiertas) | Generado el 2026-11-10 |
 | Inventario | https://claude.ai/artifact/AGjb3vfE7YjJHJCgmLccWM (16) | Generado el 2026-11-10 |
@@ -47,11 +47,10 @@ Ver el último apartado («Conteo final»).
 
 | id | Prioridad | Pregunta | Hoy (verificado contra dev) | Opciones | Relacionadas | Origen |
 |---|---|---|---|---|---|---|
-| ARR-09 | P1 | ¿El laboratorio ya tiene aviso de privacidad? Si lo tiene, ¿lo comparte? Si no, necesitamos razón social, domicilio y un contacto para solicitudes de datos, y Inovatech redacta el aviso. | El sistema no tiene aviso de privacidad; se agregará. PLA-08 ya se respondió (conservar todo, ver 10-30 §1) y el aviso debe decirlo. | **A** Usar el aviso que ya tienen; **B** redactar uno nuevo con su asesor (Inovatech lo redacta con los datos) | GEN-09 | DG·ARR-09; 11-09 §1 |
-| COB-04 | P1 | **10 % por pago anticipado.** (a) «Sin adeudo» ¿quiere decir sin ningún saldo pendiente, o solo sin saldo vencido (fuera de su plazo de crédito)? (b) Para tener el 10 %, ¿el pago anticipado debe cubrir la orden completa o basta un anticipo parcial? | El 10 % todavía no existe en el sistema (C2, por construir). Hoy el sistema solo distingue a los clientes con saldo vencido, y los anticipos se registran sin ligarse a una orden. Ya está decidido: el 10 % se descuenta en la cotización, el anticipo se aplica a la orden que lo paga y el adeudo se revisa al cotizar y otra vez al registrar el pago (N2, I-1). | **A** Sin saldo vencido; el anticipo cubre la orden completa; **B** Sin ningún saldo pendiente; el anticipo cubre la orden completa; **C** Otra regla (escríbala en el comentario) | C2, N2, I-1, ARR-02 | 11-09 §3, §12 (seguimiento del 2026-11-10) |
-| ACC-05 | P1 | **Qué hace cada puesto en el sistema.** Ya se decidió crear los roles director, asistente de dirección y jefa de producción (N5). (a) ¿Qué hace en el sistema el director 2? (b) ¿Qué hace la asistente de dirección, además de capturar el efectivo que recibe el mensajero? (c) ¿Qué hace la jefa de producción? (d) ¿El mensajero solo ve sus envíos y los cobros que registra, o algo más? | Hay 10 roles de partida propuestos (Administración, Dirección, Coordinación de producción, Técnico de producción, Calidad, Almacén, Logística, Finanzas, Atención a clientes y Pagos y costos) que el laboratorio ajusta en Configuración. Los tres roles nuevos y la cuenta del mensajero aún no existen. Dar de alta usuarios es solo del director 1 (2026-11-10). | **A** Director 2 como Dirección; asistente de dirección como Finanzas más Atención a clientes; jefa de producción como Coordinación de producción; mensajero como Logística, solo con sus envíos (propuesta); **B** El laboratorio indica los permisos de cada puesto | N4, N5, PLA-07, ACC-01, COB-01 | 11-09 §6, §8, §12 (seguimiento del 2026-11-10) |
 
 **Entregas pendientes del laboratorio (archivos y datos, no son preguntas)**
+
+Se piden en el artefacto «Entregas del laboratorio» (https://claude.ai/artifact/RAJdLA2uRqwVMrUL8n5MYT), revisado contra esta tabla el 2026-11-10: tiene todas las de la tabla, con su texto en lenguaje llano. Ese día David pidió quitar de ahí los clientes con saldo a favor o anticipos (ARR-02) y pedir apoyo a LABDEN solo para los datos del aviso de privacidad (ARR-09).
 
 | id | Qué debe mandar el laboratorio | Dónde consta |
 |---|---|---|
@@ -68,7 +67,6 @@ Ver el último apartado («Conteo final»).
 | TIE-01 a TIE-08 y TIE-10 (+PRO-46) | Tiempos por paso (mínimo y máximo; «Depende» con explicación) de cada ruta, una hoja por ruta: zirconio, disilicato, metal-porcelana (impreso y colado), resina o provisional, cerómero, placas, removible (esquelético) e implantes (TIE-07: revisar los del memo y completar). Con el turno de 9.5 h con 8.5 h efectivas (N9). Para implantes, anotar si el mismo técnico hace todas las vueltas de Ajuste (PRO-46). Hay referencias de la visita en Producción para precargar | PL·TIE-01 a TIE-10; PL·PRO-46 |
 | PRO-09 (+CAL-05) | Por área: personas (puesto), turno, casos por día y minutos por caso (se afinan en el piloto); en Diseño, trabajos por diseñador al día; en Calidad, quién inspecciona y quién suplente | PL·PRO-09; PL·CAL-05; 10-30 §6 (PRO-03) |
 | DES-20 | Una hoja de cobro de Diseño de muestra (columnas y quién la revisa) | PL·DES-20 |
-| FIN-06 | Costo de un minuto de trabajo y gastos fijos mensuales (los da el contador o el laboratorio) | DG·FIN-06 |
 | INV-03 (+INV-04, INV-06, INV-07, INV-08, INV-13, INV-20, INV-21, INV-31, SUP-11, SUP-15, 3.3-02, X9) | Lista de artículos en una sola plantilla de Excel, un renglón por artículo y por variante (tono, translucidez, espesor; polímero, monómero, acrílico claro, nylon y composite por separado; los de uso general como fresas, abrasivos, separadores y agua destilada solo si quieren controlarlos). Columnas: nombre y marca; familia; unidad de uso; presentación de compra y cuántas unidades de uso trae (caja de 5 discos, bolsa de 1 kg); proveedor principal y alternos; último costo de factura con fecha; si caduca; si Calidad lo revisa al recibirlo; si siempre se usa como pieza entera; si no puede faltar nunca. Las facturas recientes sirven en lugar de las marcas | Laboratorio · INV-03 y las demás; 10-30 §3 (D5, D22) |
 | 3.3-01 | Una foto de la etiqueta de cada material (caducidad o fabricación más vida útil, no congelar, temperatura y humedad) | Laboratorio · 3.3-01 |
 | SUP-3, SUP-4, SUP-12 (+REC-01 a REC-14, X8) | Consumo medido por producto, de una o varias órdenes reales pesadas en el piloto: gramos o mililitros de maquillaje, glaseado, cemento, primer, aleación, cera con bebederos, polímero, monómero, dientes, yeso; piezas por cilindro de colado, por disco de zirconia según espesor y tipo de trabajo, y por disco de PMMA, cera o CoCr presinterizado; gramos por capa de cerámica. Mientras tanto el sistema usa las referencias | Laboratorio · REC-01 a REC-14; SUP-3; SUP-4; SUP-12; X8 |
@@ -79,6 +77,10 @@ Ver el último apartado («Conteo final»).
 |---|---|---|---|
 | ARR-02, ARR-03, ARR-06 | Respondidas el 11-09 | 11-09 §1 | hecho |
 | ARR-07 | Proveedor de CFDI: David, 2026-11-10: «Después; aún no decide» | 11-09 §1 | pendiente (después) |
+| COB-04 | Laboratorio, 2026-11-10: el pago anticipado cubre la orden completa. «Sin adeudo» choca (marcó la opción A, sin saldo vencido, y escribió «sin ningún saldo pendiente»): C10, decide David | 11-09 §3 (C10) y §12 (respuestas del 2026-11-10) | por decidir (C10) |
+| ACC-05 | Laboratorio, 2026-11-10: opción A. Director 2 = Dirección; asistente de dirección = Finanzas + Atención a clientes; jefa de producción = Coordinación de producción; mensajero = Logística, solo sus envíos | 11-09 §12 (respuestas del 2026-11-10) | por construir |
+| FIN-06 | Costo por minuto y gastos fijos: David, 2026-11-10: no se pide por ahora (el laboratorio no lo sabe; no hace falta para arrancar porque la nómina es solo destajo) | registro, 2026-11-10 | pendiente (después) |
+| ARR-09 | Laboratorio, 2026-11-09: Inovatech redacta el aviso conforme a la ley mexicana. Los datos (razón social, domicilio y contacto) se piden en «Entregas del laboratorio» | 11-09 §1 | por redactar; espera los datos |
 | C1 a C9 | Lista única de precios; 10 % de pago anticipado como única promoción; retrabajo 30 % al trabajador que lo causó; Calidad decide el retrabajo sobre el monto de la orden; una semana de vacaciones | 11-09 §3 | por construir |
 | N1, N3, N5 a N9 | Urgencia solo por casilla «Urgencia por cliente»; sin lote genérico; roles nuevos; turno de 9.5 h (8.5 efectivas) | 11-09 §12 | por construir |
 
@@ -384,11 +386,11 @@ Los siete vigentes anteriores (Captura `9vLYYeS7f8bCiTCLubyDvj`, Producción `KX
 
 ## Conteo final
 
-Después de la poda del 2026-11-10 y de las decisiones de David del mismo día (plazos de PRO-08, ESC-G1 y la unión de LOG-03 con LOG-04). El mismo día se agregaron a Arranque COB-04 y ACC-05, seguimiento de C2/N2/I-1 y de N4/N5.
+Después de la poda del 2026-11-10 y de las decisiones de David del mismo día (plazos de PRO-08, ESC-G1 y la unión de LOG-03 con LOG-04). El mismo día se agregaron a Arranque COB-04 y ACC-05, seguimiento de C2/N2/I-1 y de N4/N5, y el laboratorio las contestó (11-09 §12; COB-04 (a) queda como C10).
 
 | Área | Abiertas para el laboratorio | P1 | P2 | P3 | Antes |
 |---|---|---|---|---|---|
-| Arranque | 3 (ARR-09, COB-04 y ACC-05) y las entregas de la tabla | 3 | 0 | 0 | 1 |
+| Arranque | 0 (las entregas de la tabla se piden en «Entregas del laboratorio») | 0 | 0 | 0 | 1 |
 | Captura | 0 | 0 | 0 | 0 | 0 |
 | Producción | 20 | 7 | 12 | 1 | 77 (73 del cuestionario más 4 del escáner) |
 | Inventario | 16 | 5 | 9 | 2 | 80 |
@@ -396,4 +398,4 @@ Después de la poda del 2026-11-10 y de las decisiones de David del mismo día (
 | Logística | 2 | 0 | 2 | 0 | 5 |
 | Operación | 2 | 0 | 1 | 1 | 7 |
 | Plataforma | 0 | 0 | 0 | 0 | 0 |
-| **Total** | **43** | **15** | **24** | **4** | **173** |
+| **Total** | **40** | **12** | **24** | **4** | **173** |
