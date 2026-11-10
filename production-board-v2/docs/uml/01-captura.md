@@ -684,7 +684,7 @@ Decididas (en el código o en la SPEC):
 - «Aceptar y pasar a producción» exige `work_ids` (decisión 5).
 
 Pendiente / configuración (sin valor de fábrica):
-- Vigencia del presupuesto, modo de incorporación (`incorporation_config_versions.mode`), plazos de aviso, política de aprobación de la clínica (`policy.clinic_approves_orders`), folio (`capture_folio_configuration`, error `CONFIGURACION_PENDIENTE`).
+- Vigencia del presupuesto, modo de incorporación (`incorporation_config_versions.mode`), plazos de aviso, política de aprobación de la clínica (`policy.clinic_approves_orders`; **retirada por CAP-12, David 2026-11-09**), folio (`capture_folio_configuration`, error `CONFIGURACION_PENDIENTE`).
 - Equivalencias Exocad: sin datos precargados; las exportaciones quedan `pending_verification`.
 
 No confirmado en el código: ver el reporte de entrega.
