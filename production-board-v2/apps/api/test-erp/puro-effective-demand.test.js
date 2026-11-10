@@ -4,7 +4,7 @@ import {validateQuantity,validateSnapshot,validateResolutionDemand,effectiveDema
 const U=n=>`00000000-0000-4000-8000-00000000000${n}`;
 const W='a1a1a1a1-0000-4000-8000-000000000001';
 const content=(demand)=>({work_ids:demand.map(w=>w.work_id),demand,warehouse_id:W});
-const snap=()=>validateSnapshot(content([{work_id:U(1),category:'fija',lines:[{sku_id:U(5),quantity:'2',unit:'disco'}]},{work_id:U(2),category:'removible',lines:[]},{work_id:U(3),category:'servicios',lines:[]}]));
+const snap=()=>validateSnapshot(content([{work_id:U(1),category:'fija',lines:[{sku_id:U(5),quantity:'2',unit:'disco'}]},{work_id:U(2),category:'removible',lines:[]},{work_id:U(3),category:'implante',lines:[{sku_id:U(6),quantity:'1',unit:'g'}]}]));
 test('ED01 quantities: textual numeric(14,4) contract, no exponent, no excess precision, strictly positive',()=>{
  for(const ok of ['1','0.5','2.0000','9999999999.9999','0.0001']) assert.equal(validateQuantity(ok,'t'),ok);
  for(const bad of ['0','0.0000','-1','1e3','1E3','Infinity','NaN','.5','5.','01','1.00001','12345678901','1,5',' 1',1,null,undefined,'']) assert.throws(()=>validateQuantity(bad,'t'),e=>e instanceof DemandError&&e.code==='RESOLUCION_INCONSISTENTE');
@@ -44,7 +44,7 @@ test('ED03 resolution validation: partial by work, foreign/duplicate works, dupl
 test('ED04 effective demand: replaced works lose all snapshot lines, untouched works keep them, nothing added or removed, critical empties fail',()=>{
  const s=snap();
  const eff=effectiveDemand(s,[{work_id:U(2),lines:[{sku_id:U(6),quantity:'20',unit:'g'}]}]);
- assert.deepEqual(eff.map(w=>[w.work_id,w.replaced,w.lines.length]),[[U(1),false,1],[U(2),true,1],[U(3),false,0]]);
+ assert.deepEqual(eff.map(w=>[w.work_id,w.replaced,w.lines.length]),[[U(1),false,1],[U(2),true,1],[U(3),false,1]]);
  assert.throws(()=>effectiveDemand(s,null),e=>e.code==='DEMANDA_CRITICA_VACIA'&&/00000000-0000-4000-8000-000000000002/.test(e.message));
  const replaced=effectiveDemand(s,[{work_id:U(1),lines:[{sku_id:U(7),quantity:'3',unit:'g'}]},{work_id:U(2),lines:[{sku_id:U(6),quantity:'1',unit:'g'}]}]);
  assert.deepEqual(replaced[0].lines,[{sku_id:U(7),quantity:'3',unit:'g'}]);

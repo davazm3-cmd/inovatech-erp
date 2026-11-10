@@ -15,7 +15,7 @@ before(async () => {
 after(async () => {await app.close(); await owner.end();});
 
 async function unidadLista() {
-  const {orderId} = await capturarOrden(http, S.recepcion, {customerCode: 'CLN-003', variant: 'Modelo de trabajo · EJEMPLO'});
+  const {orderId} = await capturarOrden(http, S.recepcion, {customerCode: 'CLN-003', variant: 'Rebase de prótesis · EJEMPLO'});
   const d = (await http.get(S.coordinador, `/api/v1/tablero/ordenes/${orderId}`)).body;
   const q = (await http.get(S.coordinador, `/api/v1/tablero/ordenes/${orderId}/cotizacion`)).body;
   const ap = await http.post(S.coordinador, `/api/v1/tablero/ordenes/${orderId}/aprobacion`,

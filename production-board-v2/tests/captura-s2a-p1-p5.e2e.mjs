@@ -32,8 +32,11 @@ test('S2-A P1–P5 navegador: cuatro contextos muestran borrador, urgencia, devo
    await page.getByText(`Referencia: ${row.id}`).waitFor();
    assert.equal(await page.getByRole('textbox',{name:/Nombre o referencia del paciente/}).inputValue(),row.patient_reference);
    assert.equal(await page.getByRole('checkbox',{name:'Urgente'}).first().isChecked(),true,row.kind);
-   assert.ok(await page.getByLabel('Fecha deseada',{exact:true}).inputValue(),row.kind);
+   const esLab=['lab_staff','lab_admin','technician'].includes(row.kind);
+   if(esLab)assert.ok(await page.getByLabel('Fecha deseada',{exact:true}).inputValue(),row.kind);
+   else assert.equal(await page.getByLabel('Fecha deseada',{exact:true}).count(),0,row.kind);
    const porTrabajo=page.getByRole('button',{name:'Fecha deseada por trabajo'});
+   if(!esLab)assert.equal(await porTrabajo.count(),0,row.kind);
    if(await porTrabajo.count()){await porTrabajo.click();assert.ok(await page.getByRole('dialog',{name:'Fecha deseada por trabajo'}).getByLabel('Trabajo 1',{exact:true}).inputValue(),row.kind);}
    const panel=page.locator('section[data-help-id="captura.solicitudes-cambio"]');
    await panel.getByRole('button',{name:'Registrar solicitud'}).waitFor();

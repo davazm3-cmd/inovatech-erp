@@ -10,14 +10,11 @@ if(!/^innovatech_erp_local_test_[a-z0-9_]{1,40}$/.test(env.ERP_DB_NAME??'')||!/^
 const base=`http://127.0.0.1:${env.ERP_WEB_PORT}`;
 
 test('CA-161 navegador: archivo listado inexistente marca campo y revierte; reintento registra folio y dos trabajos',{timeout:180000},async()=>{
- const db=new pg.Pool(ownerDb(cargarConfig())),item=randomUUID(),patient=`CA161 navegador SINTÉTICO ${randomUUID()}`;
+ const db=new pg.Pool(ownerDb(cargarConfig())),patient=`CA161 navegador SINTÉTICO ${randomUUID()}`;
  let browser;
  try{
   const c=await db.connect();
   try{await c.query('BEGIN');
-   await c.query("INSERT INTO catalog_items(laboratory_id,id,category)VALUES($1,$2,'servicios')",[LAB_ID,item]);
-   await c.query(`INSERT INTO catalog_item_versions(laboratory_id,item_id,version,display_name,unit,details_schema_version,synthetic,enabled,concept_class,search_key,charge_unit,material_mode,restoration_kind,business_days,service_group)
-    VALUES($1,$2,1,'Servicio CA161 SINTÉTICO','conjunto','sin-detalles-v1',true,true,'principal','servicio ca161 sintetico','cantidad','no_aplica','no_aplica',0,'digital')`,[LAB_ID,item]);
    const op=randomUUID(),revision=(await c.query("SELECT (coalesce(max(revision),0)+1)::text AS revision FROM settings_versions WHERE laboratory_id=$1 AND scope='ordenes.duplicados'",[LAB_ID])).rows[0].revision;
    await c.query("INSERT INTO operations(laboratory_id,actor_id,operation_id,command,request_hash)VALUES($1,'a0000000-0000-4000-8000-000000000001',$2,'guardarConfiguracion','CA161-BROWSER-SINTETICO')",[LAB_ID,op]);
    await c.query("INSERT INTO settings_versions(laboratory_id,scope,revision,payload,actor_id,operation_id,reason)VALUES($1,'ordenes.duplicados',$2,$3,'a0000000-0000-4000-8000-000000000001',$4,'Ventana CA161 SINTÉTICA')",[LAB_ID,revision,{valor:72,unidad:'horas'},op]);
@@ -31,20 +28,15 @@ test('CA-161 navegador: archivo listado inexistente marca campo y revierte; rein
   await page.goto(`${base}/captura/ordenes?context=${selected.id}`);
   await page.getByRole('button',{name:'Iniciar sesión',exact:true}).click();await page.waitForURL(u=>u.port===String(env.ERP_OIDC_PORT));
   await page.fill('#username','recepcion');await page.fill('#password','Sintetico-local-123!');await page.click('#kc-login');await page.waitForURL(u=>u.toString().startsWith(base));
-  const context=page.getByRole('combobox',{name:/Contexto de captura/});await context.waitFor();await context.selectOption(selected.id);
-  await page.getByRole('combobox',{name:/Cliente responsable/}).selectOption(selected.customer_id);
-  const dentist=page.getByRole('combobox',{name:/Dentista solicitante/});await dentist.locator('option[value]:not([value=""])').first().waitFor({state:'attached'});
-  await dentist.selectOption(await dentist.locator('option[value]:not([value=""])').first().getAttribute('value'));
+    const dentist=page.getByRole('combobox',{name:/Dentista solicitante/});const primero=dentist.locator(`option[value^="${selected.customer_id}|"]`).first();await primero.waitFor({state:'attached'});
+  await dentist.selectOption(await primero.getAttribute('value'));
   await page.getByRole('textbox',{name:/Nombre o referencia del paciente/}).fill(patient);
-  await page.getByRole('group',{name:'Dentición'}).getByRole('button',{name:'Adulta',exact:true}).click();
-  const work=number=>page.getByRole('heading',{name:`Trabajo ${number}`,exact:true}).locator('..');
-  const odont=page.getByRole('region',{name:'Odontograma de captura'});
+  const work=number=>page.getByRole('article',{name:`Trabajo ${number}`,exact:true});
   for(const number of [1,2]){
-   if(number===2)await page.getByRole('button',{name:'Agregar trabajo',exact:true}).click();
-   await work(number).getByRole('radiogroup',{name:'Tipo',exact:true}).getByRole('radio',{name:'Servicios',exact:true}).check();
-   await work(number).getByRole('combobox',{name:'Concepto principal'}).selectOption(item);
-   await odont.getByRole('combobox',{name:'Trabajo activo'}).selectOption({index:number-1});
-   await odont.getByLabel('Cantidad de esta línea',{exact:false}).fill('1');
+   if(number===2)await page.getByRole('button',{name:'Agregar trabajo',exact:true}).first().click();
+   await work(number).getByRole('radiogroup',{name:`Tipo del trabajo ${number}`,exact:true}).getByRole('radio',{name:'Fija',exact:true}).check();
+   await work(number).getByLabel(`Material del trabajo ${number}`,{exact:true}).selectOption({label:'Corona (ejemplo)'});
+   await work(number).getByRole('button',{name:number===1?'11':'21',exact:true}).click();
   }
   const panel=page.getByRole('region',{name:'Archivos y escaneos de la nueva orden'});
   await panel.getByRole('combobox',{name:'Clase de los archivos a agregar'}).selectOption('interna');

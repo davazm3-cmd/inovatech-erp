@@ -16,12 +16,12 @@ const rejected=(guides,sourcesOverride=sources)=>assert.throws(
 
 test('CA-227: el corpus publicado pasa la misma puerta que usa Vite',()=>{
  const result=verificarAyudaCapturaEnFuentes(root);
- assert.ok(result.guides>=35);
+ assert.ok(result.guides>=33);
  assert.ok(result.ids>=45);
 });
 
 test('CA-227: la compilación rechaza las tres mutaciones del criterio',()=>{
- rejected(GUIAS_CAPTURA.filter(guide=>guide.type!=='guardas'));
+ rejected(GUIAS_CAPTURA.filter(guide=>guide.type!=='implante'));
  const missing=structuredClone(GUIAS_CAPTURA);
  missing[0].refs.push('captura.no-existe');
  rejected(missing);
@@ -74,7 +74,7 @@ test('CA-227: una nueva ancla visible exige referencia exacta de una guía',()=>
 
 test('CA-227: el campo enfocado resuelve una guía de la versión publicada',()=>{
  assert.equal(guiaParaAnclaCaptura('captura.paciente')?.id,'captura.paciente');
- assert.equal(guiaParaAnclaCaptura('captura.trabajos.buscar')?.id,'captura.trabajos');
+ assert.equal(guiaParaAnclaCaptura('captura.trabajo.material')?.id,'captura.trabajos');
  assert.equal(guiaParaAnclaCaptura('captura.no-existe'),null);
 });
 
@@ -93,6 +93,6 @@ test('CA-227: cada pantalla, campo, error, estado y mensaje JSX tiene identifica
  const custom=records.find(item=>item.kind==='campo'&&item.file.endsWith('/NotasInternas.jsx'));
  const withoutCustom=sources.map(item=>item.file.endsWith(custom.file)?{...item,source:item.source.replace(`data-capture-id="${custom.captureId}"`,'')}:item);
  assert.throws(()=>verificarAyudaCapturaEnFuentes(root,{sources:withoutCustom}),/Identificador de captura ausente/);
- const withoutInstance=sources.map(item=>item.file.endsWith('CapturaOrdenPage.jsx')?{...item,source:item.source.replace('<article data-capture-instance={w.id} key={w.id}>','<article key={w.id}>')}:item);
+ const withoutInstance=sources.map(item=>item.file.endsWith('CapturaOrdenPage.jsx')?{...item,source:item.source.replace('data-capture-id="captura.captura-orden-page.choque-boca" data-capture-instance={x}>','data-capture-id="captura.captura-orden-page.choque-boca">')}:item);
  assert.throws(()=>verificarAyudaCapturaEnFuentes(root,{sources:withoutInstance}),/Instancia de captura ausente/);
 });

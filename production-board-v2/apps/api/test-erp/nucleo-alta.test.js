@@ -25,7 +25,7 @@ let app, http;
 const S = {};
 const lab = config.labId;
 const TAG = 'O2-' + randomUUID().slice(0, 8);
-const CATEGORIAS = ['fija', 'removible', 'implante', 'ortodoncia', 'guardas', 'servicios'];
+const CATEGORIAS = ['fija', 'removible', 'implante'];
 let armado = false;
 // Costura en proceso (afterWork): la falla sintética tras el primer trabajo solo se arma en la prueba que la necesita.
 const opciones = {afterWork: async ({index}) => {if (armado && index === 0) throw new Error('Falla sintética tras el primer trabajo');}};
@@ -130,8 +130,8 @@ before(async () => {
     WHERE oc.laboratory_id=$1 AND oc.user_id=$2 AND oc.kind='lab_staff' AND oc.capture_duty='reception' AND oc.customer_id IS NULL AND cp.code='CLN-001'`, [lab, USERS.recepcion])).rows[0];
   ALTA.contextId = ctx.context_id; ALTA.customerId = ctx.customer_id;
   ALTA.dentistId = (await owner.query('SELECT dentist_id FROM customer_dentists WHERE laboratory_id=$1 AND customer_id=$2 AND active ORDER BY dentist_id LIMIT 1', [lab, ctx.customer_id])).rows[0].dentist_id;
-  // Catálogo del alta: la semilla erp tiene más variantes sin-detalles-v1 que las 6 heredadas; lo que la API ofrece se compara con
-  // una consulta independiente, y el alta usa la variante base de cada una de las 6 categorías.
+  // Catálogo del alta: la semilla erp tiene más variantes sin-detalles-v1 que las 3 base; lo que la API ofrece se compara con
+  // una consulta independiente, y el alta usa la variante base de cada una de las 3 categorías.
   const catalog = JSON.parse((await leer('/api/v1/alta/catalogo')).body).items.filter(w => w.details_schema_version === 'sin-detalles-v1');
   const enBase = (await owner.query(`SELECT i.id FROM catalog_items i JOIN catalog_item_versions v ON (v.laboratory_id,v.item_id,v.version)=(i.laboratory_id,i.id,i.current_version)
     WHERE i.laboratory_id=$1 AND v.enabled AND v.details_schema_version='sin-detalles-v1'`, [lab])).rows.map(r => r.id);
@@ -155,8 +155,8 @@ before(async () => {
   S.dA = await sesion(fx.A.user_id); S.dB = await sesion(fx.B.user_id);
   const dentalCatalog = JSON.parse((await leer('/api/v1/alta/catalogo', S.dA, {contexto: fx.A.context_id})).body).items;
   bridge = dentalCatalog.find(i => i.details_schema_version === 'dental-v1/bridge');
-  basic = dentalCatalog.find(i => i.details_schema_version === 'sin-detalles-v1' && i.display_name === 'guardas · EJEMPLO SINTÉTICO');
-  assert.ok(bridge && basic, 'catálogo con variante de puente y guardas');
+  basic = dentalCatalog.find(i => i.details_schema_version === 'sin-detalles-v1' && i.display_name === 'removible · EJEMPLO SINTÉTICO');
+  assert.ok(bridge && basic, 'catálogo con variante de puente y removible');
   fx.OI = await createOrder(S.dA, fx.A.context_id, fx.A.customer_id, DA);                 // capturada por el propio dentista A en su cuenta
   fx.OR = await createOrder(S.recepcion, fx.recIA, fx.A.customer_id, DA);                 // capturada por Recepción para el dentista A
   fx.OB = await createOrder(S.dB, fx.B.context_id, fx.B.customer_id, DB);                 // otro dentista, otra cuenta
@@ -244,9 +244,9 @@ test('dato real (R-59): un concepto sin la marca de ensayo se ofrece en el catá
   const id = randomUUID(), c = await owner.connect();
   try {
     await c.query('BEGIN');
-    await c.query("INSERT INTO catalog_items(laboratory_id,id,category) VALUES($1,$2,'servicios')", [lab, id]);
+    await c.query("INSERT INTO catalog_items(laboratory_id,id,category) VALUES($1,$2,'removible')", [lab, id]);
     await c.query("INSERT INTO catalog_item_versions(laboratory_id,item_id,version,display_name,unit,details_schema_version) VALUES($1,$2,1,$3,'pieza','sin-detalles-v1')",
-      [lab, id, `Servicio real ${TAG}`]);
+      [lab, id, `Concepto real ${TAG}`]);
     await c.query('COMMIT');
   } catch (e) {await c.query('ROLLBACK'); throw e;} finally {c.release();}
   // La versión capturada es histórica e inmutable. Al terminar, publicar una versión 2 deshabilitada y mover solo el puntero vigente.
@@ -266,7 +266,7 @@ test('dato real (R-59): un concepto sin la marca de ensayo se ofrece en el catá
   assert.equal((await owner.query('SELECT synthetic FROM catalog_item_versions WHERE laboratory_id=$1 AND item_id=$2', [lab, id])).rows[0].synthetic, false);
   const item = JSON.parse((await leer('/api/v1/alta/catalogo')).body).items.find(i => i.catalog_item_id === id);
   assert.ok(item, 'el catálogo de captura ofrece el concepto real');
-  const r = await send(randomUUID(), {...body, works: [{client_work_key: randomUUID(), category: 'servicios', catalog_item_id: id, catalog_item_version: '1',
+  const r = await send(randomUUID(), {...body, works: [{client_work_key: randomUUID(), category: 'removible', catalog_item_id: id, catalog_item_version: '1',
     quantity: '1', unit: 'pieza', details_schema_version: 'sin-detalles-v1', details: {}}]});
   assert.equal(r.statusCode, 201, r.body);
   const asignacion = (await owner.query(`SELECT a.reason FROM work_assignments a JOIN works w ON (w.laboratory_id,w.id)=(a.laboratory_id,a.work_id)
@@ -320,7 +320,7 @@ test('sin almacén predeterminado la aprobación se rechaza (409) y no deja even
     [lab, randomUUID(), `OTRO-${TAG}`, 'Otro predeterminado']), e => e.code === '23505', 'uno solo por laboratorio');
 });
 
-test('creación no exige lectura/revisión, seis trabajos atómicos y consulta tras reiniciar API', async () => {
+test('creación no exige lectura/revisión, tres trabajos atómicos y consulta tras reiniciar API', async () => {
   // En erp la lectura de una orden v2 la da el contexto (orders.read) y ningún comando retira una concesión de contexto; lo que
   // sí se retira con un comando real es «ordenes.leer» del rol de Recepción (definirRol). Sin él, el alta v2 se confirma igual;
   // la lectura sin contexto es 400 CONTEXTO_REQUERIDO (el contrato 2 siempre exige elegir el contexto de captura).
@@ -338,7 +338,7 @@ test('creación no exige lectura/revisión, seis trabajos atómicos y consulta t
   }
   await reiniciar();
   const read = await leer('/api/v1/orders/' + id); assert.equal(read.statusCode, 200, read.body);
-  assert.equal(read.json().works.length, 6); assert.equal(read.json().header.requesting_dentist_id, body.header.requesting_dentist_id);
+  assert.equal(read.json().works.length, 3); assert.equal(read.json().header.requesting_dentist_id, body.header.requesting_dentist_id);
   assert.equal(read.json().captured_by, USERS.recepcion); assert.ok(read.json().works.every(w => w.execution === null));
 });
 
@@ -355,7 +355,7 @@ test('solicitudes concurrentes misma clave confirman una sola orden; payload dif
   const responses = await Promise.all(Array.from({length: 8}, () => send(key)));
   for (const r of responses) assert.equal(r.statusCode, 201, r.body);
   assert.equal(new Set(responses.map(r => r.json().order_id)).size, 1);
-  const now = await counts(); assert.equal(now.orders - antes.orders, 1); assert.equal(now.works - antes.works, 6);
+  const now = await counts(); assert.equal(now.orders - antes.orders, 1); assert.equal(now.works - antes.works, 3);
   assert.equal((await send(key, {...body, header: {...body.header, patient_reference: 'OTRO SINTÉTICO'}})).statusCode, 409);
   const recovered = await leer('/api/v1/operations/' + key);
   assert.deepEqual(recovered.json().result, responses[0].json());
@@ -363,7 +363,7 @@ test('solicitudes concurrentes misma clave confirman una sola orden; payload dif
 
 test('rechazo terminal no escribe negocio y su reintento devuelve mismo rechazo', async () => {
   const antes = await counts(), key = randomUUID(), invalid = structuredClone(body); invalid.works[1].category = 'fija';
-  if (body.works[1].category === 'fija') invalid.works[1].category = 'guardas';
+  if (body.works[1].category === 'fija') invalid.works[1].category = 'implante';
   const result = await send(key, invalid); assert.equal(result.statusCode, 422, result.body);
   const now = await counts(); assert.equal(now.orders, antes.orders); assert.equal(now.works, antes.works); assert.equal(now.operations, antes.operations + 1);
   assert.deepEqual((await send(key, invalid)).json(), result.json());
@@ -436,7 +436,7 @@ test('orden y acuse sobreviven a terminar un proceso backend y arrancar otro', a
     const {child, port} = await start();
     try {
       const detalle = await fetch(`http://127.0.0.1:${port}/api/v1/orders/${id}`, {headers: cabeceras(S.recepcion)});
-      assert.equal(detalle.status, 200); assert.equal((await detalle.json()).works.length, 6);
+      assert.equal(detalle.status, 200); assert.equal((await detalle.json()).works.length, 3);
       const operation = await fetch(`http://127.0.0.1:${port}/api/v1/operations/${key}`, {headers: cabeceras(S.recepcion)});
       assert.deepEqual((await operation.json()).result, created.json());
     } finally {const exit = once(child, 'exit'); child.kill('SIGTERM'); await exit;}

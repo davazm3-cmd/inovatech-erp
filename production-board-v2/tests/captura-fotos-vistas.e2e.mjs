@@ -14,12 +14,10 @@ const base=`http://127.0.0.1:${env.ERP_WEB_PORT}`;
 test('CA-146: Orientation=6 queda derecha en miniatura, visor, impresión y descarga', {timeout:180000}, async()=>{
  const db=new pg.Pool(ownerDb(cargarConfig())),browser=await chromium.launch();
  try{
-  const item=randomUUID(),contextId=randomUUID(),c=await db.connect();
+  let item;const contextId=randomUUID(),c=await db.connect();
   try{
    await c.query('BEGIN');
-   await c.query("INSERT INTO catalog_items(laboratory_id,id,category)VALUES($1,$2,'servicios')",[LAB_ID,item]);
-   await c.query(`INSERT INTO catalog_item_versions(laboratory_id,item_id,version,display_name,unit,details_schema_version,synthetic,enabled,concept_class,search_key,charge_unit,material_mode,restoration_kind,business_days,service_group)
-    VALUES($1,$2,1,'Foto SINTÉTICA','conjunto','sin-detalles-v1',true,true,'principal','foto sintetica','cantidad','no_aplica','no_aplica',0,'digital')`,[LAB_ID,item]);
+   item=(await c.query("SELECT i.id FROM catalog_items i JOIN catalog_item_versions v ON(v.laboratory_id,v.item_id,v.version)=(i.laboratory_id,i.id,i.current_version) WHERE i.laboratory_id=$1 AND v.display_name='Corona (ejemplo)'",[LAB_ID])).rows[0].id;
    const customer=(await c.query("SELECT customer_id FROM customer_profiles WHERE laboratory_id=$1 AND code='CLN-001'",[LAB_ID])).rows[0].customer_id;
    // CA-027 (S34): el personal del laboratorio captura con la función de recepción.
    await c.query("INSERT INTO order_contexts(laboratory_id,id,user_id,kind,customer_id,capture_duty)VALUES($1,$2,'a0000000-0000-4000-8000-000000000002','lab_staff',$3,'reception')",[LAB_ID,contextId,customer]);
@@ -37,13 +35,11 @@ test('CA-146: Orientation=6 queda derecha en miniatura, visor, impresión y desc
   const captureContext=page.getByRole('combobox',{name:/Contexto de captura/});await captureContext.waitFor();
   await page.waitForFunction(()=>[...document.querySelectorAll('select')].some(s=>s.closest('label')?.textContent.startsWith('Contexto de captura')&&s.options.length>1));
   await captureContext.selectOption(contextId);
-  const dentist=page.getByRole('combobox',{name:/Dentista solicitante/});await page.waitForFunction(()=>[...document.querySelectorAll('select')].some(s=>s.closest('label')?.textContent.startsWith('Dentista solicitante')&&s.options.length>1));
+  const dentist=page.getByRole('combobox',{name:/Dentista solicitante/});await page.waitForFunction(()=>[...document.querySelectorAll('select')].some(s=>s.closest('label')?.textContent.includes('Nombre del doctor')&&s.options.length>1));
   await dentist.selectOption(await dentist.locator('option').evaluateAll(xs=>xs.find(x=>x.value)?.value));
   await page.getByRole('textbox',{name:/Nombre o referencia del paciente/}).fill('Foto paciente SINTÉTICO '+randomUUID());
-  await page.getByRole('radiogroup',{name:'Tipo',exact:true}).getByRole('radio',{name:'Servicios',exact:true}).check();
-  await page.getByRole('combobox',{name:/Concepto principal/}).selectOption(item);
-  await page.getByRole('group',{name:'Dentición'}).getByRole('button',{name:'Adulta',exact:true}).click();
-  await page.getByLabel('Cantidad de esta línea',{exact:false}).fill('1');
+  await page.getByRole('radiogroup',{name:'Tipo del trabajo 1'}).getByRole('radio',{name:'Fija',exact:true}).check();
+  await page.getByRole('combobox',{name:'Material del trabajo 1'}).selectOption(item);await page.getByRole('button',{name:'11',exact:true}).click();
   const saveResponse=page.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname==='/api/v1/captura/ordenes');
   await page.locator('.captura-barra').getByRole('button',{name:'Guardar borrador privado',exact:true}).click();
   const saved=await saveResponse;assert.equal(saved.status(),201,await saved.text());const orderId=(await saved.json()).order_id;

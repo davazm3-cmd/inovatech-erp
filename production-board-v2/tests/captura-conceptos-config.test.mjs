@@ -30,8 +30,8 @@ test('concepto completo de Fija: cuerpo del comando con todos los campos y revis
 test('editar conserva la versión vigente completa y envía su revisión', () => {
   const item={id:'00000000-0000-4000-8000-000000000001',category:'guardas',revision:'3',
     definition:{display_name:'Guarda',unit:'conjunto',details_schema_version:'captura-colores-v1',synthetic:false,enabled:true,concept_class:'principal',
-      charge_unit:'arcada',material_mode:'incluye_material',restoration_kind:'no_aplica',business_days:4,allowed_arches:['superior'],double_arch:false,
-      odontogram_color:'#112233',clinical_fields:['grosor'],coverages:[],cut_points:[],suggested_proof_codes:['prueba_a'],laboratory_id:'no-viaja'},
+      charge_unit:'arcada',material_mode:'incluye_material',restoration_kind:'no_aplica',business_days:4,
+      odontogram_color:'#112233',clinical_fields:['grosor'],cut_points:[],suggested_proof_codes:['prueba_a'],laboratory_id:'no-viaja'},
     roles:[{role:'unidad',admits_normal:true,admits_ausente:false,admits_implante:false,version:3}],cells:[]};
   const c=conceptoDesdeItem(item);
   assert.equal(c.details_schema_version,'captura-colores-v1');assert.equal(c.odontogram_color,'#112233');
@@ -45,15 +45,11 @@ test('editar conserva la versión vigente completa y envía su revisión', () =>
   assert.match(cuerpoConcepto({...c,category:'fija'},item,'x').error,/tipo/);
 });
 
-test('reglas por tipo: guardas, servicios, ortodoncia, gancho e implante', () => {
-  assert.ok(faltantes(fija({category:'guardas'})).some(x=>x.includes('arcadas')));
-  assert.ok(faltantes(fija({category:'servicios',roles:[]})).some(x=>x.includes('digital')));
-  assert.ok(faltantes(fija({category:'ortodoncia',roles:[]})).some(x=>x.includes('subgrupo')));
+test('reglas por tipo: gancho e implante', () => {
   assert.ok(faltantes(fija({charge_unit:'gancho'})).some(x=>x.includes('gancho')));
   const imp=fija({roles:[{role:'unidad',admits_normal:false,admits_ausente:false,admits_implante:true}]});
   assert.ok(faltantes(imp).some(x=>x.includes('implante')));
   assert.deepEqual(faltantes({...imp,implant_data_policy:'aviso'}),[]);
-  assert.ok(faltantes(fija({roles:[{role:'sitio_planeado',admits_normal:true,admits_ausente:false,admits_implante:false}]})).some(x=>x.includes('Servicios')));
   // Deshabilitado: guarda la declaración parcial, sin exigir lo de la Captura.
   assert.deepEqual(faltantes({...conceptoNuevo('fija'),display_name:'Borrador',enabled:false}),[]);
 });

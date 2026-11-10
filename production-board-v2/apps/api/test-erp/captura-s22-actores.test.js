@@ -13,7 +13,7 @@ const get=(s,url,ctx)=>http.raw(s,{url,headers:ctx?{'x-order-context':ctx}:{}});
 const body=(ctx,den)=>({contract_version:'2',context_id:ctx,customer_id:customer,
  header:{patient_reference:'Paciente SINTÉTICO S22 '+randomUUID(),requesting_dentist_id:den,dentition:'adulta',received_at:null,requested_due_date:null,instructions:null},
  sent_items:[],tooth_states:[],works:[{client_work_key:randomUUID(),catalog_item_id:item,catalog_item_version:'1',quantity:'1',urgent:false,
-  lines:[{line_no:1,line_key:randomUUID(),catalog_item_id:item,catalog_item_version:'1',arch:'superior',coverage:'completa',teeth:[],connectors:[]}]}]});
+  lines:[{line_no:1,line_key:randomUUID(),catalog_item_id:item,catalog_item_version:'1',arch:'superior',teeth:[],connectors:[]}]}]});
 const counts=async()=>(await owner.query(`SELECT (SELECT count(*) FROM orders WHERE laboratory_id=$1)::int o,
  (SELECT count(*) FROM order_header_versions WHERE laboratory_id=$1)::int h,(SELECT count(*) FROM work_versions WHERE laboratory_id=$1)::int w`,[lab])).rows[0];
 const dbNow=async()=>(await owner.query('SELECT clock_timestamp() AS t')).rows[0].t;
@@ -63,10 +63,10 @@ before(async()=>{
   budget_visibility:'todos',budget_user_id:null,branch_required:true,expected_revision:rev,reason:'Política S22 SINTÉTICA'});
  assert.equal(pol.status,200,JSON.stringify(pol.body));
  await fijarSucursal(branchA);
- const r=await http.post(admin,'/api/v1/captura/catalogo',{item_id:null,expected_revision:null,reason:'Prueba SINTÉTICA S22',concept:{category:'guardas',display_name:'Guarda S22 SINTÉTICA',
+ const r=await http.post(admin,'/api/v1/captura/catalogo',{item_id:null,expected_revision:null,reason:'Prueba SINTÉTICA S22',concept:{category:'removible',display_name:'Prótesis total S22 SINTÉTICA',
   unit:'conjunto',details_schema_version:'sin-detalles-v1',synthetic:true,enabled:true,concept_class:'principal',charge_unit:'arcada',material_mode:'incluye_material',
-  restoration_kind:'no_aplica',business_days:1,implant_data_policy:null,retention:null,odontogram_symbol:null,odontogram_color:null,allowed_arches:['superior'],
-  double_arch:false,coverages:['completa'],clinical_fields:[],size_axis:null,cut_points:[],separates_extension:null,clasp_includable:null,suggested_proof_codes:[],roles:[],cells:[]}});
+  restoration_kind:'no_aplica',business_days:1,implant_data_policy:null,retention:null,odontogram_symbol:null,odontogram_color:null,
+ clinical_fields:[],size_axis:'sin_tamano',removable_clinical_mode:'total',cut_points:[],separates_extension:null,clasp_includable:null,suggested_proof_codes:[],roles:[],cells:[]}});
  assert.equal(r.status,201,JSON.stringify(r.body));item=r.body.item_id;
 });
 after(async()=>{await restaurarConfiguracion(owner,lab,USERS.admin,previa??[]);await app?.close();await owner.end();});

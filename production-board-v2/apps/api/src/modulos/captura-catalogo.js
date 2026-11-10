@@ -22,25 +22,21 @@ const concept = z.strictObject({category:z.enum(TIPOS_CAPTURA),display_name:z.st
   restoration_kind:z.enum(['definitiva','provisional','ambas','no_aplica']).nullable(),business_days:nonNegative,
   implant_data_policy:z.enum(['obligatorio','aviso']).nullable(),retention:z.enum(RETENCIONES).nullable(),
   odontogram_symbol:optText,odontogram_color:z.string().regex(/^#[0-9A-Fa-f]{6}$/).nullable(),
-  allowed_arches:z.array(z.enum(['superior','inferior'])),double_arch:z.boolean().nullable(),
-  coverages:z.array(z.enum(['completa','parcial_anterior','parcial_posterior'])),clinical_fields:z.array(z.enum(CAMPOS_CLINICOS)),
+    clinical_fields:z.array(z.enum(CAMPOS_CLINICOS)),
   removable_clinical_mode:z.enum(['parcial','total','sobredentadura']).nullable().optional().default(null),
-  service_group:z.enum(['digital','trabajo_existente']).nullable().optional().default(null),
-  orthodontic_subgroup_code:z.string().regex(/^[a-z0-9][a-z0-9_.-]{0,39}$/).nullable().optional().default(null),
   size_axis:z.enum(['piezas','sin_tamano']).nullable(),cut_points:z.array(z.number().int().min(1)),
   separates_extension:z.boolean().nullable(),clasp_includable:z.boolean().nullable(),suggested_proof_codes:z.array(z.string().trim().min(1).max(100)),
+  no_proofs:z.boolean().optional().default(false),charged_proof_code:z.string().trim().min(1).max(100).nullable().optional().default(null),
   roles:z.array(role),cells:z.array(cell)});
 const bodySchema=z.strictObject({item_id:uuid.nullable(),expected_revision:revision.nullable(),reason:motivoCaptura().min(1),concept});
 const detailSql=`SELECT i.id,i.category,i.current_version::text AS revision,to_jsonb(v)-'laboratory_id'-'item_id' AS definition,
-  (SELECT t.label FROM tech_catalog_items t WHERE t.laboratory_id=i.laboratory_id AND t.catalog_key='ortodoncia_subgrupos' AND t.code=v.orthodontic_subgroup_code) AS subgroup_label,
-  (SELECT t.ordinal FROM tech_catalog_items t WHERE t.laboratory_id=i.laboratory_id AND t.catalog_key='ortodoncia_subgrupos' AND t.code=v.orthodontic_subgroup_code) AS subgroup_ordinal,
   coalesce((SELECT jsonb_agg(to_jsonb(r)-'laboratory_id'-'item_id'-'version' ORDER BY role) FROM catalog_item_version_roles r
     WHERE (r.laboratory_id,r.item_id,r.version)=(v.laboratory_id,v.item_id,v.version)),'[]'::jsonb) AS roles,
   coalesce((SELECT jsonb_agg(to_jsonb(s)-'laboratory_id'-'item_id'-'version' ORDER BY extension,from_pieces) FROM removable_size_cells s
     WHERE (s.laboratory_id,s.item_id,s.version)=(v.laboratory_id,v.item_id,v.version)),'[]'::jsonb) AS cells
   FROM catalog_items i JOIN catalog_item_versions v ON (v.laboratory_id,v.item_id,v.version)=(i.laboratory_id,i.id,i.current_version)`;
 const dbErrors={};
-for(const code of ['NO_AUTORIZADO','REVISION_CAMBIO','CONCEPTO_INCOMPLETO','DATOS_INVALIDOS','PRUEBA_NO_VALIDA','SUBGRUPO_NO_VALIDO','PRECIO_INCLUIDO','PRECIO_CELDA_PENDIENTE']) {
+for(const code of ['NO_AUTORIZADO','REVISION_CAMBIO','CONCEPTO_INCOMPLETO','DATOS_INVALIDOS','PRUEBA_NO_VALIDA','PRECIO_INCLUIDO','PRECIO_CELDA_PENDIENTE']) {
   dbErrors[code]=[code==='NO_AUTORIZADO'?403:code==='REVISION_CAMBIO'?409:422,code,code];
 }
 dbErrors['23514']=[422,'DATOS_INVALIDOS','La declaración clínica viola una restricción del catálogo.'];
@@ -59,7 +55,7 @@ export async function registrar({app,pool,config}) {
     const q=parse(z.strictObject({category:z.enum(TIPOS_CAPTURA).optional(),q:z.string().trim().max(200).optional()}),req.query??{});
     const rows=(await c.query(`${detailSql} WHERE i.laboratory_id=$1 AND ($2::text IS NULL OR i.category=$2)
       AND ($3::boolean OR (v.enabled AND v.concept_class IS NOT NULL AND v.charge_unit IS NOT NULL))
-      AND ($4::text IS NULL OR strpos(v.search_key,$4)>0) ORDER BY subgroup_ordinal NULLS LAST,v.display_name,i.id`,
+      AND ($4::text IS NULL OR strpos(v.search_key,$4)>0) ORDER BY v.display_name,i.id`,
       [config.labId,q.category??null,admin,q.q?claveBusquedaConcepto(q.q):null])).rows;
     return {items:rows}; // La proyección no contiene precios ni condiciones comerciales.
   }));
@@ -77,8 +73,6 @@ export async function registrar({app,pool,config}) {
       const id=body.item_id??randomUUID();
       if(body.concept.enabled&&body.concept.charge_unit===null)
         throw new ApiError(409,'CONFIGURACION_PENDIENTE',`${body.concept.display_name} no tiene unidad de cobro en el catálogo. Pida a quien administra el catálogo que lo complete.`); // V-077
-      if(body.concept.category==='guardas'&&body.concept.enabled&&body.concept.allowed_arches.length===0)
-        throw new ApiError(409,'CONFIGURACION_PENDIENTE',`${body.concept.display_name} no tiene arcadas admitidas en el catálogo; no se puede capturar.`); // V-172
       // V-357 (R-62): aviso, no bloqueo. En edición solo si el nombre normalizado cambió.
       const claveNueva=claveBusquedaConcepto(body.concept.display_name);
       const anterior=body.item_id?(await c.query('SELECT v.search_key FROM catalog_items i JOIN catalog_item_versions v ON (v.laboratory_id,v.item_id,v.version)=(i.laboratory_id,i.id,i.current_version) WHERE i.laboratory_id=$1 AND i.id=$2',[config.labId,id])).rows[0]:null;

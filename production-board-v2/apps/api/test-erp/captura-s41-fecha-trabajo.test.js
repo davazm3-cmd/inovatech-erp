@@ -9,11 +9,11 @@ let app,http,admin,fixture;
 before(async()=>{app=await nuevaApp({dispatcher:false});http=cliente(app);admin=await sesion('admin');fixture=await prepararParidad70(http,admin,await sesion('logistica'));});
 after(async()=>{await app?.close();await owner.end();});
 const dia=async n=>(await owner.query("SELECT((clock_timestamp() AT TIME ZONE $1)::date+$2::int)::text AS d",[config.laboratoryTimezone,n])).rows[0].d;
-const origen=casosReferencia.find(c=>c.id==='CASO-046');
+const origen=casosReferencia.find(c=>c.id==='CASO-056');
 const armar=async(trabajos)=>{
  const src=trabajos===2?{...origen,trabajo:{...origen.trabajo,arcada:'ambas',material_base_inferior:structuredClone(origen.trabajo.material_base)}}:origen;
  const r=await fixture.bodyFor(src);r.body.header.patient_reference='Fecha trabajo S41 SINTÉTICO '+randomUUID();
- const item=await r.env.post('/api/v1/configuracion/catalogos/elementos_enviados',{code:'s41-'+randomUUID().slice(0,8),label:'Modelo SINTÉTICO S41',description:null,attributes:{tipos_trabajo:['guardas'],avisar_si_falta_en:[]}});
+ const item=await r.env.post('/api/v1/configuracion/catalogos/elementos_enviados',{code:'s41-'+randomUUID().slice(0,8),label:'Modelo SINTÉTICO S41',description:null,attributes:{tipos_trabajo:['removible'],avisar_si_falta_en:[]}});
  assert.equal(item.status,201,JSON.stringify(item.body));
  r.body.works.forEach(w=>{w.urgent=false;});assert.equal(r.body.works.length,trabajos);return r;
 };

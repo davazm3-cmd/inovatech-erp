@@ -19,9 +19,6 @@ const trabajo=(item,tipo,...lines)=>({...trabajoSonda(item,lines[0]),selected_ty
 const buscar=async(category,q)=>{const r=await http.raw(admin,{url:`/api/v1/captura/catalogo?category=${category}&q=${encodeURIComponent(q)}`,headers:{'x-order-context':env.context}});assert.equal(r.status,200,JSON.stringify(r.body));return r.body.items.map(i=>i.definition.display_name);};
 const gancho=()=>conceptoSonda(env,definicionSonda({category:'removible',concept_class:'extra',display_name:'Gancho de alambre forjado S25T4 SINTÉTICO',charge_unit:'incluido',restoration_kind:'no_aplica',material_mode:'no_aplica',roles:[role('pilar_removible',true)]}));
 const totalSonda=(display_name,source)=>conceptoSonda(env,definicionSonda({category:'removible',display_name,charge_unit:'arcada',size_axis:'sin_tamano',removable_clinical_mode:'total',material_mode:'incluye_material',restoration_kind:'no_aplica',roles:[]}),{priceSource:source});
-const guarda=(display_name,source,patch={})=>conceptoSonda(env,definicionSonda({category:'guardas',display_name,charge_unit:'arcada',material_mode:'incluye_material',restoration_kind:'no_aplica',allowed_arches:['superior','inferior'],double_arch:false,coverages:[],roles:[],...patch}),{priceSource:source});
-const aparato=(display_name,source)=>conceptoSonda(env,definicionSonda({category:'ortodoncia',display_name,charge_unit:'aparato',material_mode:'incluye_material',restoration_kind:'no_aplica',roles:[]}),{priceSource:source});
-const servicio=(display_name,source,charge_unit)=>conceptoSonda(env,definicionSonda({category:'servicios',service_group:'digital',display_name,charge_unit,material_mode:'no_aplica',restoration_kind:'no_aplica',roles:[]}),{priceSource:source});
 const crearYCotizar=async body=>{const made=await crearSonda(env,body),quote=await cotizarSonda(env,made.order_id);return{made,quote,dto:await env.dto(made.order_id)};};
 
 // ---------------------------------------------------------------- CA-065 · Removible con tamaño (CASO-019)
@@ -66,46 +63,15 @@ test('CA-065 CASO-009: total = concepto y arcada, sin dientes; 3,200',async()=>{
  assert.deepEqual((await reporte(r.made.order_id)).warnings,[]);
 });
 
-// ---------------------------------------------------------------- CA-065 · Guardas (CASO-046 «ambas», doble arcada)
+// ---------------------------------------------------------------- CA-065 · Prótesis total «ambas» (dos trabajos, uno por arcada)
 test('CA-065 CASO-046 en «ambas»: dos trabajos, uno por arcada, 1,800 + 1,800 = 3,600',async()=>{
- const g=await guarda('Férula de descarga fresada en PMMA S25T4 SINTÉTICA','ferula_fresada');
- const un=await crearYCotizar(cuerpoSonda(env,[trabajo(g,'guardas',lineaSonda(g,{arch:'superior'}))]));
+ const g=await totalSonda('Prótesis total en PMMA S25T4 SINTÉTICA','ferula_fresada');
+ const un=await crearYCotizar(cuerpoSonda(env,[trabajo(g,'removible',lineaSonda(g,{arch:'superior'}))]));
  assert.equal(un.quote.total,'1800.00');assert.equal(un.dto.works.length,1);
- const dos=await crearYCotizar(cuerpoSonda(env,['superior','inferior'].map(arch=>trabajo(g,'guardas',lineaSonda(g,{arch})))));
+ const dos=await crearYCotizar(cuerpoSonda(env,['superior','inferior'].map(arch=>trabajo(g,'removible',lineaSonda(g,{arch})))));
  assert.equal(dos.quote.total,'3600.00');assert.equal(dos.dto.works.length,2);
  assert.deepEqual(dos.dto.works.map(w=>w.lines.length),[1,1]);assert.deepEqual(dos.dto.works.map(w=>w.lines[0].arch).sort(),['inferior','superior']);
  const f=await filas(dos.made.order_id,dos.quote.quote_revision);assert.deepEqual(f.map(x=>x.line_amount),['1800.00','1800.00']);
-});
-
-test('CA-065 concepto de doble arcada: un solo trabajo con arcada «ambas» y su propio precio',async()=>{
- // Precio propio SINTÉTICO (la SPEC no fija un importe para el concepto de doble arcada): 3,000.
- const doble=await conceptoSonda(env,definicionSonda({category:'guardas',display_name:'Guarda doble arcada S25T4 SINTÉTICA',charge_unit:'aparato',material_mode:'incluye_material',restoration_kind:'no_aplica',allowed_arches:['superior','inferior'],double_arch:true,coverages:[],roles:[]}),{prices:{unico:'3000.00'}});
- const r=await crearYCotizar(cuerpoSonda(env,[trabajo(doble,'guardas',lineaSonda(doble,{arch:'ambas',quantity:'1'}))]));
- assert.equal(r.dto.works.length,1);assert.equal(r.dto.works[0].lines[0].arch,'ambas');
- const f=await filas(r.made.order_id,r.quote.quote_revision);assert.equal(f.length,1);
- assert.equal(r.quote.total,'3000.00','«ambas» en doble arcada cuenta uno, a su propio precio');
-});
-
-// ---------------------------------------------------------------- CA-065 · Ortodoncia (CASO-048)
-test('CA-065 CASO-048: ortodoncia = concepto y cantidad entera; 1 × 900, 2 × 900 = 1,800',async()=>{
- const hawley=await aparato('Placa Hawley con tornillo de expansión S25T4 SINTÉTICA','hawley_tornillo');
- const uno=await crearYCotizar(cuerpoSonda(env,[trabajo(hawley,'ortodoncia',lineaSonda(hawley,{quantity:'1'}))]));
- assert.equal(uno.quote.total,'900.00');assert.equal(uno.dto.works[0].lines[0].quantity,'1');assert.deepEqual(uno.dto.works[0].lines[0].teeth,[]);
- const dos=await crearYCotizar(cuerpoSonda(env,[trabajo(hawley,'ortodoncia',lineaSonda(hawley,{quantity:'2'}))]));
- assert.equal(dos.quote.total,'1800.00');
- const antes=(await owner.query('SELECT count(*)::int n FROM orders WHERE laboratory_id=$1',[config.labId])).rows[0].n;
- const frac=await env.post('/api/v1/captura/ordenes',cuerpoSonda(env,[trabajo(hawley,'ortodoncia',lineaSonda(hawley,{quantity:'1.5'}))]));
- assert.equal(frac.status,422,JSON.stringify(frac.body));
- assert.equal((await owner.query('SELECT count(*)::int n FROM orders WHERE laboratory_id=$1',[config.labId])).rows[0].n,antes);
-});
-
-// ---------------------------------------------------------------- CA-065 · Servicios (CASO-033 externo)
-test('CA-065 servicios: concepto y arcadas (modelo impreso por arcada: una arcada 350, «ambas» 700)',async()=>{
- const modelo=await servicio('Modelo impreso 3D S25T4 SINTÉTICO','modelo_impreso','arcada');
- const una=await crearYCotizar(cuerpoSonda(env,[trabajo(modelo,'servicios',lineaSonda(modelo,{arch:'superior'}))]));
- assert.equal(una.quote.total,'350.00');assert.equal(una.dto.works[0].lines[0].arch,'superior');
- const ambas=await crearYCotizar(cuerpoSonda(env,[trabajo(modelo,'servicios',lineaSonda(modelo,{arch:'ambas'}))]));
- assert.equal(ambas.quote.total,'700.00');
 });
 
 test('CA-065 CASO-033 (Convenio, 350 − 250 = 100): fuente externa de CA-000, no se prueba aquí',{skip:'externa: CASO-033 depende del segmento Convenio y del descuento de línea (CA-088/CA-000)'},()=>{});

@@ -27,7 +27,7 @@ async function nativeOrder(name){
    [lab,id,USERS[userNames[name]],source.customerId,actor.context]);
   await c.query(`INSERT INTO order_header_versions(laboratory_id,order_id,header_revision,patient_reference,requesting_dentist_id,dentition)
    VALUES($1,$2,1,$3,$4,'adulta')`,[lab,id,`P7 P8 nativa ${name} SINTÉTICA`,row.requesting_dentist_id]);
-  await c.query("INSERT INTO catalog_items(laboratory_id,id,category) VALUES($1,$2,'servicios')",[lab,item]);
+  await c.query("INSERT INTO catalog_items(laboratory_id,id,category) VALUES($1,$2,'removible')",[lab,item]);
   await c.query(`INSERT INTO catalog_item_versions(laboratory_id,item_id,version,display_name,unit,details_schema_version,
    synthetic,enabled,concept_class,search_key,charge_unit,material_mode,restoration_kind,business_days,service_group)
    VALUES($1,$2,1,$3,'conjunto','sin-detalles-v1',true,true,'principal',$4,'cantidad','no_aplica','no_aplica',0,'digital')`,

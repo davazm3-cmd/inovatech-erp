@@ -15,7 +15,7 @@ import {cantidadesCobro} from '../../../../shared/captura-cobro.mjs';
 import {longitudTexto} from '../../../../shared/captura-textos.mjs';
 const fail=(code,status=409,message=code)=>{throw new ApiError(status,code,message);};
 const economy=auth=>labScope(auth,'ordenes.economia')||labScope(auth,'finanzas.leer');
-const SEGMENT_SCOPES=['fija','removible','implante','ortodoncia','guardas','servicios'].flatMap(t=>['principal','material','extra'].map(k=>`${t}/${k}`));
+const SEGMENT_SCOPES=['fija','removible','implante'].flatMap(t=>['principal','material','extra'].map(k=>`${t}/${k}`));
 
 export async function autorizarCotizacionCaptura(c,config,auth,{orderId,contextId,write=false}) {
  const resolved=await customerContext(c,auth,contextId,{lock:write});

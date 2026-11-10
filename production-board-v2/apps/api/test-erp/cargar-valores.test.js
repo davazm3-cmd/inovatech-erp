@@ -77,7 +77,7 @@ test('rechaza un payload inválido y no deja nada a medias', async () => {
 // ── Conceptos como borradores apagados (David, 2026-10-22, pendiente 5) ──────────────────────────────────────────────
 const CON = {motivo: 'Prueba SINTÉTICA de conceptos', conceptos: [
   {category: 'fija', display_name: 'Concepto borrador SINTÉTICO uno', description: 'nota sintética'},
-  {category: 'servicios', display_name: 'Concepto borrador SINTÉTICO dos'}]};
+  {category: 'removible', display_name: 'Concepto borrador SINTÉTICO dos'}]};
 const filas = async () => (await owner.query(`SELECT i.id,i.category,i.current_version::int AS version,v.enabled,v.charge_unit,v.concept_class,v.search_key,v.synthetic,
   (SELECT count(*)::int FROM catalog_item_version_roles r WHERE (r.laboratory_id,r.item_id,r.version)=(v.laboratory_id,v.item_id,v.version)) AS roles
   FROM catalog_items i JOIN catalog_item_versions v ON (v.laboratory_id,v.item_id,v.version)=(i.laboratory_id,i.id,i.current_version)
@@ -89,7 +89,7 @@ test('conceptos: alta de borradores apagados, sin unidad ni roles, idempotente y
   const id = randomUUID();
   const cx = await owner.connect();
   await cx.query('BEGIN');
-  await cx.query("INSERT INTO catalog_items(laboratory_id,id,category,current_version) VALUES($1,$2,'servicios',1)", [lab, id]);
+  await cx.query("INSERT INTO catalog_items(laboratory_id,id,category,current_version) VALUES($1,$2,'removible',1)", [lab, id]);
   await cx.query(`INSERT INTO catalog_item_versions(laboratory_id,item_id,version,display_name,unit,details_schema_version,synthetic,enabled,concept_class,search_key,charge_unit,material_mode,restoration_kind,business_days)
     VALUES($1,$2,1,'Concepto borrador SINTÉTICO dos','conjunto','sin-detalles-v1',true,true,'principal','concepto borrador sintetico dos','pieza','no_aplica','definitiva',1)`, [lab, id]);
   await cx.query('COMMIT'); cx.release();

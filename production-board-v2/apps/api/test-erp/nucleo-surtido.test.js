@@ -17,8 +17,8 @@ import {labDateSql} from '../src/stock-availability.js';
 //    (movimiento 'surtido' negativo y saldo del lote), las reservas, el evento y el acuse del contrato 1 no cambian; además se
 //    comprueba la custodia que crea cada entrega (y que un rechazo o una reversión no la crea).
 //  · Material propio por prueba (regla H1: E y C dependen solo de la prueba): artículos creados con el comando real
-//    guardarArticulo y recetas publicadas con el comando real publicarReceta sobre dos variantes NO críticas de la semilla que
-//    no tienen receta y que ninguna otra prueba usa; al terminar se les publica de nuevo su receta original (vacía: sin material).
+//    guardarArticulo y recetas publicadas con el comando real publicarReceta sobre dos variantes de la semilla que
+//    ninguna otra prueba usa; al terminar se les publica de nuevo su receta original de la semilla.
 //  · Lotes por la recepción real (recibirMaterial). Lo que el runtime no recibe (lote vencido o sin fecha) se prepara como en
 //    custodia-produccion.test.js: se recibe vigente y el propietario le cambia la fecha; al terminar la prueba se restaura.
 //  · Sincronización de carreras por costura en proceso (afterMovement) y estado observado en pg_stat_activity de ESTA base;
@@ -32,8 +32,9 @@ const lab = config.labId, W = ALMACEN_PRINCIPAL, TZ = config.laboratoryTimezone;
 const hooks = {after: null, clock: null};
 const sufijo = randomUUID().slice(0, 6).toUpperCase();
 let seq = 0, PRODUCCION = null;
-// Variantes de la semilla sin receta y sin uso en otras pruebas (categorías no críticas: admiten receta vacía).
-const VARIANTES = [{nombre: 'guardas · EJEMPLO SINTÉTICO'}, {nombre: 'ortodoncia · EJEMPLO SINTÉTICO'}];
+// Variantes de la semilla sin uso en otras pruebas. Las tres categorías vigentes son críticas (llevan receta): la prueba
+// sustituye la receta por su material propio y al terminar publica de nuevo la original.
+const VARIANTES = [{nombre: 'Prótesis parcial acrílica · EJEMPLO'}, {nombre: 'Prótesis híbrida · EJEMPLO'}];
 let M, N;   // material compartido por las pruebas S (como el SKU de la suite heredada): 20 g y 8 g por unidad de trabajo
 
 before(async () => {
@@ -47,8 +48,8 @@ before(async () => {
       WHERE ci.laboratory_id=$1 AND cv.display_name=$2`, [lab, v.nombre])).rows[0]?.id;
     assert.ok(v.id, `falta la variante ${v.nombre} en la semilla`);
     const det = (await http.get(S.coordinador, `/api/v1/produccion/recetas/${v.id}`)).body;
-    assert.equal(det.critical, false, `${v.nombre} debe ser no crítica (admite receta vacía al restaurar)`);
-    // Receta original (en la semilla, ninguna línea) para restaurarla al terminar: cada línea lleva cantidad o rendimiento.
+    assert.equal(det.critical, true, `${v.nombre} es de una categoría crítica: lleva receta`);
+    // Receta original de la semilla para restaurarla al terminar: cada línea lleva cantidad o rendimiento.
     v.original = det.lines.map(l => ({sku_id: l.sku_id, ...(l.yield_pieces ? {yield_pieces: l.yield_pieces} : {quantity: l.quantity}), route_node: l.route_node}));
     v.actual = null;
     v.tocada = false;

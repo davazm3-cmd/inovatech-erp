@@ -9,12 +9,10 @@ const env=process.env;
 if(!/^innovatech_erp_local_test_[a-z0-9_]{1,40}$/.test(env.ERP_DB_NAME??'')||!/^302[1-9]$/.test(env.ERP_WEB_PORT??''))throw new Error('Exige base y web propias del arnés.');
 const base=`http://127.0.0.1:${env.ERP_WEB_PORT}`;
 test('Captura nativa: OIDC, borrador privado, recarga, edición de la misma orden y envío único',{timeout:120000},async()=>{
- const db=new pg.Pool(ownerDb(cargarConfig())),item=randomUUID();
+ let item;const db=new pg.Pool(ownerDb(cargarConfig()));
  const c=await db.connect();
  try{await c.query('BEGIN');
-  await c.query("INSERT INTO catalog_items(laboratory_id,id,category)VALUES($1,$2,'servicios')",[LAB_ID,item]);
-  await c.query(`INSERT INTO catalog_item_versions(laboratory_id,item_id,version,display_name,unit,details_schema_version,synthetic,enabled,concept_class,search_key,charge_unit,material_mode,restoration_kind,business_days,service_group)
-   VALUES($1,$2,1,'Servicio navegador SINTÉTICO','conjunto','sin-detalles-v1',true,true,'principal','servicio navegador sintetico','cantidad','no_aplica','no_aplica',0,'digital')`,[LAB_ID,item]);
+  item=(await c.query("SELECT i.id FROM catalog_items i JOIN catalog_item_versions v ON(v.laboratory_id,v.item_id,v.version)=(i.laboratory_id,i.id,i.current_version) WHERE i.laboratory_id=$1 AND v.display_name='Corona (ejemplo)'",[LAB_ID])).rows[0].id;
   const operation=randomUUID(),revision=(await c.query("SELECT (coalesce(max(revision),0)+1)::text AS revision FROM settings_versions WHERE laboratory_id=$1 AND scope='ordenes.duplicados'",[LAB_ID])).rows[0].revision;
   await c.query("INSERT INTO operations(laboratory_id,actor_id,operation_id,command,request_hash)VALUES($1,'a0000000-0000-4000-8000-000000000001',$2,'guardarConfiguracion','VENTANA-SINTETICA-NAVEGADOR')",[LAB_ID,operation]);
   await c.query("INSERT INTO settings_versions(laboratory_id,scope,revision,payload,actor_id,operation_id,reason)VALUES($1,'ordenes.duplicados',$2,$3,'a0000000-0000-4000-8000-000000000001',$4,'Ventana SINTÉTICA de navegador')",[LAB_ID,revision,{valor:24,unidad:'horas'},operation]);
@@ -30,20 +28,18 @@ test('Captura nativa: OIDC, borrador privado, recarga, edición de la misma orde
   await page.waitForURL(u=>u.port===String(env.ERP_OIDC_PORT));
   await page.fill('#username','recepcion');await page.fill('#password','Sintetico-local-123!');await page.click('#kc-login');
   await page.waitForURL(u=>u.toString().startsWith(base));
-  const context=page.getByRole('combobox',{name:/Contexto de captura/});await context.waitFor({timeout:5000}).catch(async e=>{console.error(JSON.stringify({path:new URL(page.url()).pathname,errors,body:(await page.locator('body').innerText()).slice(0,3000)}));throw e;});
-  await page.waitForFunction(()=>[...document.querySelectorAll('select')].some(s=>s.closest('label')?.textContent.startsWith('Contexto de captura')&&s.options.length>1));
+  const dentist=page.getByRole('combobox',{name:/Dentista solicitante/}),opcionClinica=dentist.locator(`option[value^="${captureCtx.customer_id}|"]`).first();
+  await opcionClinica.waitFor({state:'attached',timeout:15000}).catch(async e=>{console.error(JSON.stringify({path:new URL(page.url()).pathname,errors,body:(await page.locator('body').innerText()).slice(0,3000)}));throw e;});
   const contextId=captureCtx.id;
-  assert.ok(contextId,'contexto de Clínica A sembrada');await context.selectOption(contextId);
-  await page.getByRole('combobox',{name:/Cliente responsable/}).selectOption(captureCtx.customer_id);
-  const dentist=page.getByRole('combobox',{name:/Dentista solicitante/});
-  await page.waitForFunction(()=>[...document.querySelectorAll('select')].some(s=>s.closest('label')?.textContent.startsWith('Dentista solicitante')&&s.options.length>1));
-  await dentist.selectOption(await dentist.locator('option').evaluateAll(xs=>xs.find(x=>x.value)?.value));
+  const context=page.getByRole('combobox',{name:/Contexto de captura/});if(await context.count())await context.selectOption(captureCtx.id);
+  await dentist.selectOption(await opcionClinica.getAttribute('value'));
   await page.getByRole('textbox',{name:/Nombre o referencia del paciente/}).fill('Paciente navegador SINTÉTICO');
-  await page.getByRole('radiogroup',{name:'Tipo',exact:true}).getByRole('radio',{name:'Servicios',exact:true}).check();
-  await page.getByRole('combobox',{name:/Concepto principal/}).selectOption(item);
-  await page.getByRole('group',{name:'Dentición'}).getByRole('button',{name:'Adulta',exact:true}).click();
-  await page.getByLabel('Cantidad de esta línea',{exact:false}).fill('3');
-  await page.getByLabel('Instrucciones generales',{exact:false}).fill('  Instrucciones  íntegras  ');
+  await page.getByRole('radiogroup',{name:'Tipo del trabajo 1'}).getByRole('radio',{name:'Fija',exact:true}).check();
+  await page.getByRole('combobox',{name:'Material del trabajo 1'}).selectOption(item);
+  await page.getByRole('button',{name:'11',exact:true}).click();
+  await page.getByRole('button',{name:'12',exact:true}).click();
+  await page.getByRole('button',{name:'13',exact:true}).click();
+  await page.getByRole('textbox',{name:/Instrucciones del trabajo 1/}).fill('  Instrucciones  íntegras  ');
   const savedPromise=page.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname==='/api/v1/captura/ordenes');
   await page.locator('.captura-barra').getByRole('button',{name:'Guardar borrador privado',exact:true}).click();
   const saved=await savedPromise;assert.equal(saved.status(),201,await saved.text());const receipt=await saved.json();
@@ -53,8 +49,8 @@ test('Captura nativa: OIDC, borrador privado, recarga, edición de la misma orde
   assert.deepEqual(row,{submitted_at:null,folio:null,review_status:'borrador'});
   await page.reload();await page.locator('.captura-barra').getByRole('button',{name:'Guardar cambios del borrador',exact:true}).waitFor();
   assert.equal(await page.getByRole('textbox',{name:/Nombre o referencia del paciente/}).inputValue(),'Paciente navegador SINTÉTICO');
-  assert.equal(await page.getByLabel('Cantidad de esta línea',{exact:false}).inputValue(),'3');
-  await page.getByLabel('Instrucciones generales',{exact:false}).fill('');
+  await page.getByText(/^Piezas: (?=.*\b11\b)(?=.*\b12\b)(?=.*\b13\b)/).waitFor();
+  await page.getByRole('textbox',{name:/Instrucciones del trabajo 1/}).fill('');
   await page.getByLabel('Motivo del cambio',{exact:false}).fill('Vaciar instrucciones SINTÉTICAS');
   // El borrador guardado se registra desde el encabezado y el resumen; con cambios sin guardar, se avisa.
   const registrarBarra=page.locator('.captura-barra').getByRole('button',{name:'Registrar orden',exact:true});

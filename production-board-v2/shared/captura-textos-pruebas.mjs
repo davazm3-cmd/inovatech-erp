@@ -28,6 +28,8 @@ export const textoOtroSinConfigurar = () => 'Falta configurar si las pruebas adm
 // V-333 · 422 CAMPO_OBLIGATORIO («Otro» sin texto).
 export const textoOtroSinTexto = () => 'Escriba qué prueba es en «Otro».';
 // V-334 · 422 LIMITE_PRUEBAS. `n`: número del trabajo en la orden.
+export const textoMaterialSinPruebas = ({n, material}) => `El material del trabajo ${n} (${material}) no lleva pruebas.`;
+export const textoPruebaNoSugerida = ({n, material}) => `Esa prueba no está entre las que ofrece el material del trabajo ${n} (${material}).`;
 export const textoLimitePruebas = ({n, maximo}) => `El trabajo ${n} admite hasta ${maximo} pruebas en su plan. Quite una para agregar otra.`;
 // V-335 [L] · 422 DENTISTA_CON_PORTAL.
 export const textoDentistaConPortal = ({dentista}) => `${dentista} tiene cuenta en el portal: solo él puede aprobar o pedir ajuste de sus pruebas.`;

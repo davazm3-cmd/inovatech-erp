@@ -3,22 +3,22 @@ import assert from 'node:assert/strict';
 import {conceptosEnOtrosTipos,avisosNombreConcepto,nombreRepetido,NOMBRE_TIPO_CAPTURA} from '../shared/captura-busqueda-nombre.mjs';
 
 const lista=[
-  {id:'a',category:'servicios',definition:{display_name:'Guía quirúrgica impresa (1 a 2 implantes)',enabled:true}},
+  {id:'a',category:'implante',definition:{display_name:'Pilar personalizado (1 a 2 implantes)',enabled:true}},
   {id:'b',category:'fija',definition:{display_name:'Corona',enabled:true}},
   {id:'c',category:'fija',definition:{display_name:'Corona zirconio',enabled:true}},
-  {id:'d',category:'servicios',definition:{display_name:'Guía vieja',enabled:false}},
+  {id:'d',category:'implante',definition:{display_name:'Pilar viejo',enabled:false}},
 ];
-test('CA-062: «guia» escrito en Fija encuentra la guía de Servicios con el texto de la SPEC',()=>{
-  const r=conceptosEnOtrosTipos('guia','fija',lista);
-  assert.deepEqual(r.map(x=>x.texto),['Guía quirúrgica impresa (1 a 2 implantes) está en Servicios']);
+test('CA-062: «pilar» escrito en Fija encuentra el pilar de Implantes con el texto de la SPEC',()=>{
+  const r=conceptosEnOtrosTipos('pilar','fija',lista);
+  assert.deepEqual(r.map(x=>x.texto),['Pilar personalizado (1 a 2 implantes) está en Implantes']);
 });
-test('CA-062: en Servicios «GUIA quirurgica» la encuentra sin acentos ni mayúsculas y no se anuncia a sí misma',()=>{
-  assert.deepEqual(conceptosEnOtrosTipos('GUIA quirurgica','fija',lista).length,1);
-  assert.deepEqual(conceptosEnOtrosTipos('GUIA quirurgica','servicios',lista),[]);
+test('CA-062: en Implantes «PILAR personalizado» lo encuentra sin acentos ni mayúsculas y no se anuncia a sí misma',()=>{
+  assert.deepEqual(conceptosEnOtrosTipos('PILAR personalizado','fija',lista).length,1);
+  assert.deepEqual(conceptosEnOtrosTipos('PILAR personalizado','implante',lista),[]);
   assert.deepEqual(conceptosEnOtrosTipos('  ','fija',lista),[]);
 });
 test('CA-062: nombres de tipo de R-60',()=>{
-  assert.deepEqual(Object.values(NOMBRE_TIPO_CAPTURA),['Fija','Implantes','Removible','Guarda','Ortodoncia','Servicios']);
+  assert.deepEqual(Object.values(NOMBRE_TIPO_CAPTURA),['Fija','Implantes','Removible']);
 });
 test('CA-062 / V-357: «corona » con «Corona» existente es nombre repetido',()=>{
   const r=nombreRepetido('corona ','fija',lista);

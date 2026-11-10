@@ -30,7 +30,7 @@ const ESCENARIOS = [
   ['o12', 'CL-04', 'DOC-06', 'Gabriela Fuentes', [['Rebase de prótesis', '1']], 'normal', 1.7, 'en:diseno'],
   ['o13', 'CL-02', 'DOC-04', 'Miguel Ángel Torres', [['Corona metal-cerámica', '1']], 'normal', 5.1, 'en:produccion'],
   ['o14', 'CL-04', 'DOC-07', 'Daniela Rojas', [['Prótesis parcial acrílica', '1']], 'alta', 5.3, 'en:produccion'],
-  ['o15', 'DOC-09', 'DOC-09', 'Sergio Vargas', [['Modelo de trabajo', '1']], 'normal', 6.0, 'en:produccion', {pago: 'total'}],
+  ['o15', 'DOC-09', 'DOC-09', 'Sergio Vargas', [['Rebase de prótesis', '1']], 'normal', 6.0, 'en:produccion', {pago: 'total'}],
   ['o16', 'CL-01', 'DOC-01', 'Isabel Contreras', [['Corona de zirconio', '1']], 'normal', 6.1, 'calidad'],
   ['o17', 'CL-01', 'DOC-02', 'Alberto Sánchez', [['Barra de fijación', '1'], ['Prótesis híbrida', '1']], 'alta', 6.3, 'calidad', {rechazarPrimera: true}],
   ['o18', 'CL-02', 'DOC-03', 'Rosa María León', [['Prótesis total', '1']], 'alta', 7.0, 'regreso'],
@@ -44,17 +44,17 @@ const ESCENARIOS = [
   ['o26', 'CL-03', 'DOC-05', 'Luis Fernández', [['Esquelético', '1']], 'normal', 13, 'entregada', {entregaDias: 2, tarde: true}],
   ['o27', 'CL-04', 'DOC-06', 'Carla Méndez', [['Corona sobre implante', '1']], 'urgente', 12, 'entregada', {entregaDias: 6, pago: 'total'}],
   ['o28', 'DOC-10', 'DOC-10', 'Tomás Reyes', [['Prótesis parcial flexible', '1']], 'normal', 40, 'entregada', {entregaDias: 31}],
-  ['o29', 'CL-06', 'DOC-08', 'Laura Pineda', [['Retenedor', '1']], 'normal', 36, 'entregada', {entregaDias: 28}],
-  ['o30', 'CL-01', 'DOC-01', 'Víctor Hugo Díaz', [['Guarda oclusal', '1']], 'normal', 21, 'entregada', {entregaDias: 15, pago: 'total'}],
+  ['o29', 'CL-06', 'DOC-08', 'Laura Pineda', [['Prótesis parcial flexible', '1']], 'normal', 36, 'entregada', {entregaDias: 28}],
+  ['o30', 'CL-01', 'DOC-01', 'Víctor Hugo Díaz', [['Esquelético', '1']], 'normal', 21, 'entregada', {entregaDias: 15, pago: 'total'}],
   ['o31', 'CL-02', 'DOC-04', 'Mónica Aguirre', [['Inlay de composite', '1']], 'normal', 0.05, 'revision'],
   ['o32', 'CL-03', 'DOC-05', 'Armando Robles', [['Corona metal-cerámica', '2']], 'normal', 17, 'entregada', {entregaDias: 9, pago: 'parcial'}],
   ['o33', 'CL-01', 'DOC-02', 'Gloria Sandoval', [['Prótesis total', '1']], 'alta', 19, 'entregada', {entregaDias: 10, pago: 'total'}],
   ['o34', 'CL-02', 'DOC-03', 'Ernesto Valdés', [['Corona de zirconio', '1']], 'normal', 24, 'entregada', {entregaDias: 18, pago: 'total'}],
-  ['o35', 'CL-04', 'DOC-07', 'Adriana Lozano', [['Guarda oclusal', '1']], 'normal', 26, 'entregada', {entregaDias: 20, tarde: true, pago: 'total'}],
+  ['o35', 'CL-04', 'DOC-07', 'Adriana Lozano', [['Prótesis total', '1']], 'normal', 26, 'entregada', {entregaDias: 20, tarde: true, pago: 'total'}],
   ['o36', 'DOC-09', 'DOC-09', 'Ramiro Castañeda', [['Corona de zirconio', '1']], 'urgente', 15, 'entregada', {entregaDias: 11}],
   // DOC-09 es el cliente de ejemplo «inactivo de 1 a 30 días»: esta orden vieja, sin material, hace que nunca cuente como
   // cliente nuevo del mes (la alerta los excluye), así la prueba de alertas no depende del día del mes.
-  ['o37', 'DOC-09', 'DOC-09', 'Sergio Vargas', [['Modelo de trabajo', '1']], 'normal', 45, 'entregada', {entregaDias: 43}],
+  ['o37', 'DOC-09', 'DOC-09', 'Sergio Vargas', [['Rebase de prótesis', '1']], 'normal', 45, 'entregada', {entregaDias: 43}],
 ];
 
 // Pseudoaleatorio determinista: la semilla produce siempre la misma historia.

@@ -5115,6 +5115,24 @@ petición explícita (D-A5e y sprint 5).
 
 ---
 
+
+### 4.15 Respuestas del laboratorio (2026-11-09)
+
+Las respuestas del laboratorio y las decisiones de David del 2026-11-09 están en
+[`docs/DECISIONES-RESPUESTAS-LABORATORIO-20261109.md`](../../docs/DECISIONES-RESPUESTAS-LABORATORIO-20261109.md) y
+**prevalecen** sobre este documento: lo que las contradiga se modifica. Su §9 dice dónde cae cada punto en el código y
+su §4, en qué orden se hace. Aquí se registra lo que queda abierto fuera de Captura:
+
+- **Cobros (§6):** C3 y C4 (efectivo sin IVA, transferencia más IVA; cobro mensual y semanal por cliente), N2 (dónde se
+  aplica el 10% y dónde se guarda el IVA, si el cargo ya está congelado) e I-2 («ingresado» = aceptado).
+- **Cobro del mensajero (§6):** doble registro independiente del efectivo, con aviso a los directores. Espera N4 (cuenta
+  del mensajero) y N5 (roles de director).
+- **Pago a técnicos (§7):** esquema por técnico, salario de garantía, reparto 50/50 por enfermedad, retrabajo ligado al
+  técnico, importación de tarifas (ARR-10). Choques abiertos: C7 (30% al trabajador) frente a DEC-3, C8, C9 (vacaciones),
+  N8 (penalizaciones automáticas de la semilla) y N9 (turnos por técnico).
+- **Accesos, archivos y respaldos (§8):** N5, permisos por puesto con las políticas laborales (ACC-01), carga de archivos
+  históricos (ACC-02) y respaldos automáticos según AUD-17, que esperan autorización.
+
 ## 5. Alcance excluido
 
 **Estados:**

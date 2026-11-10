@@ -3,9 +3,9 @@ import CampoFormatoImplante from './CampoFormatoImplante.jsx';
 import {esCampoFormatoImplante,ETIQUETAS_FORMATO_IMPLANTE} from '../../../../../shared/captura-formato-implante.mjs';
 import {cambiarLineaClinica,cambiarDienteClinico,paresConectoresClinicos} from './cambioProductivoClinico.mjs';
 
-const campos={grosor:'Grosor objetivo en mm',esquema_oclusal:'Esquema oclusal',borde:'Borde',ganchos:'Ganchos clínicos',color:'Color del trabajo',nivel_proteccion:'Nivel de protección',espacio_interoclusal:'Espacio interoclusal',...ETIQUETAS_FORMATO_IMPLANTE};
-const catalogos={esquema_oclusal:'guarda_esquemas',borde:'guarda_bordes',ganchos:'guarda_ganchos',color:'colores',nivel_proteccion:'guarda_niveles'};
-const papeles={unidad:'Unidad',pilar_puente:'Pilar de puente',pontico:'Póntico',diente_repuesto:'Diente repuesto',pilar_removible:'Pilar de removible',anclaje_componente:'Anclaje o componente',sitio_planeado:'Sitio planeado'};
+const campos={grosor:'Grosor objetivo en mm',color:'Color del trabajo',espacio_interoclusal:'Espacio interoclusal',...ETIQUETAS_FORMATO_IMPLANTE};
+const catalogos={color:'colores'};
+const papeles={unidad:'Unidad',pilar_puente:'Pilar de puente',pontico:'Póntico',diente_repuesto:'Diente repuesto',pilar_removible:'Pilar de removible',anclaje_componente:'Anclaje o componente'};
 const retenciones={atornillada_directa:'Atornillada directa',sobre_pilar_personalizado:'Sobre pilar personalizado',sobre_pilar_prefabricado:'Sobre pilar prefabricado',cementada:'Cementada',cemento_atornillada:'Cemento-atornillada'};
 
 export default function LineasClinicasCambioProductivo({lines,catalog,technicalCatalog,onChange,disabled=false}){
@@ -20,7 +20,6 @@ export default function LineasClinicasCambioProductivo({lines,catalog,technicalC
    return <fieldset data-capture-instance={line.line_key} key={line.line_key}><legend>Línea {line.line_no} · {meta?.display_name??'Concepto guardado'}</legend>
     <p>Concepto y material guardados · {line.teeth.length} dientes · arcada {line.arch??'sin especificar'}.</p>
     {meta?.category==='implante'&&!meta.retention&&<label>Retención de la línea<select data-capture-id="captura.lineas-clinicas-cambio-productivo.campo-01" data-help-id="captura.trabajos" value={line.retention??''} onChange={e=>editLine(line.line_key,l=>{l.retention=e.target.value||null;})}><option value="">Sin especificar</option>{Object.entries(retenciones).map(([code,label])=><option key={code} value={code}>{label}</option>)}</select></label>}
-    {meta?.coverages?.length>0&&<label>Cobertura clínica<select data-capture-id="captura.lineas-clinicas-cambio-productivo.campo-02" data-help-id="captura.trabajos" value={line.coverage??''} onChange={e=>editLine(line.line_key,l=>{l.coverage=e.target.value||null;})}><option value="">Sin especificar</option>{meta.coverages.map(code=><option key={code} value={code}>{code.replaceAll('_',' ')}</option>)}</select></label>}
     {(meta?.clinical_fields??[]).map(field=>{const value=line.clinical_data?.[field],label=campos[field]??field;
      if(esCampoFormatoImplante(field))return <div data-capture-instance={field} key={field}><CampoFormatoImplante campo={field} valor={value} onChange={val=>clinicalSet(line,field,val)}/></div>;
      if(field==='grosor')return <label data-capture-instance={field} key={field}>{label}<input data-capture-id="captura.lineas-clinicas-cambio-productivo.campo-03" data-help-id="captura.trabajos" inputMode="decimal" value={value??''} onChange={e=>clinicalSet(line,field,e.target.value||undefined)}/></label>;

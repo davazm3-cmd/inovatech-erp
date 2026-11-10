@@ -6,12 +6,12 @@ import {prepararContextoSondas,conceptoSonda,definicionSonda,lineaSonda,trabajoS
 let app,http,admin,env,item;
 before(async()=>{
  app=await nuevaApp({dispatcher:false});http=cliente(app);admin=await sesion('admin');env=await prepararContextoSondas(http,admin);
- item=await conceptoSonda(env,definicionSonda({category:'ortodoncia',display_name:'Aparato CA-248 SINTÉTICO',charge_unit:'aparato',restoration_kind:'no_aplica',roles:[]}));
+ item=await conceptoSonda(env,definicionSonda({category:'fija',display_name:'Concepto por cantidad CA-248 SINTÉTICO',charge_unit:'cantidad',restoration_kind:'no_aplica'}));
 });
 after(async()=>{await app?.close();await owner.end();});
 const scope='/api/v1/configuracion/ajustes/captura.cantidades';
 const count=async()=>Number((await owner.query('SELECT count(*) AS n FROM orders WHERE laboratory_id=$1',[config.labId])).rows[0].n);
-const body=quantity=>cuerpoSonda(env,[trabajoSonda(item,lineaSonda(item,{quantity}))]);
+const body=quantity=>cuerpoSonda(env,[trabajoSonda(item,lineaSonda(item,{quantity,teeth:[{tooth:11,role:'unidad'}]}))]);
 const configure=async tope_por_linea=>{
  const current=await http.get(admin,scope);assert.equal(current.status,200,JSON.stringify(current.body));
  const saved=await http.post(admin,scope,{expected_revision:current.body.revision,payload:{tope_por_linea},reason:'Tope CA-248 SINTÉTICO'});

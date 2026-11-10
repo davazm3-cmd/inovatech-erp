@@ -36,7 +36,7 @@ const COMERCIAL_LEER = ['configuracion.leer', 'finanzas.leer', 'dentistas.leer',
 // vuelve a imponerlo en cada función controlada.
 const PROTEGIDOS = ['configuracion.usuarios'];
 const ROLES_OPERATIVOS = ['tecnico', 'inspector', 'mensajero', 'almacenista', 'mantenimiento', 'coordinador', 'recepcion', 'administrativo'];
-const ESPECIALIDADES = ['fija', 'removible', 'implante', 'ortodoncia', 'guardas', 'servicios'];
+const ESPECIALIDADES = ['fija', 'removible', 'implante'];
 
 // Catálogos técnicos administrables desde Configuración (tech_catalog_items). Cada catálogo declara quién lo lee y quién lo
 // edita; los módulos dueños conservan su permiso de configuración.

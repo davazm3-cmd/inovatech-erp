@@ -11,8 +11,7 @@
     "unidad_de_producto": {
       "fija": "pieza: una corona = 1; un puente de 3 unidades = 3 (pilares y pónticos); la receta del puente va por unidad del puente",
       "removible": "prótesis (una arcada)",
-      "implante": "corona sobre implante: por corona; barra y prótesis híbrida: por arcada completa, con 4 implantes supuestos (las líneas por implante se multiplican por 5 o 6 si el caso lleva más)",
-      "guardas": "guarda (una arcada)"
+      "implante": "corona sobre implante: por corona; barra y prótesis híbrida: por arcada completa, con 4 implantes supuestos (las líneas por implante se multiplican por 5 o 6 si el caso lleva más)"
     },
     "cantidad": "Texto decimal con 4 decimales, en la unidad de existencia del material. null = sin fuente: no se carga un valor; la nota de la línea dice qué dato debe dar el laboratorio.",
     "regla_de_rangos": "Por defecto, el extremo conservador (el de más consumo) entre las cifras publicadas para ese uso. No se inventan dosis aplicando la proporción polvo:líquido de una marca al volumen de otra; si hace falta convertir un volumen a gramos, se usa la densidad aparente publicada de otro polvo y se dice. Si se eligió otro valor, la línea lo explica en «regla».",
@@ -1944,60 +1943,6 @@
           "confianza": "baja",
           "derivado": false,
           "notas": "Tope tomado de «Extra Large 42 cc 13 ml»."
-        }
-      ]
-    },
-    {
-      "categoria": "guardas",
-      "variante": "Guarda oclusal",
-      "tecnica": "Guarda rígida de acrílico termocurable transparente: encerado, enmuflado, empacado, polimerización y ajuste. Fuentes mexicanas: «por lo general se utiliza acrílico termocurable transparente» [108]; «se recomienda realizarla con termocurable por su dureza» [107]; la Revista ADM describe el procedimiento con Opti-Cryl [109]; Reytek ofrece «Guarda rígida fabricada en acrílico Diamond D … Guarda de acetato rígida o suave» [112]. Alternativas: lámina termoformada rígida o blanda (1 lámina por guarda) o guarda fresada en PMMA: 1 guarda por disco según la búsqueda acotada del 2026-10-05 (material PMMA-DISCO-98-20, que no entra en esta receta) [133].",
-      "unidad_de_producto": "guarda (una arcada)",
-      "lineas": [
-        {
-          "material": "ACR-TERMO-POL-CLARO",
-          "cantidad": "21.0000",
-          "rango": "19.7–21 g (30 cc de polímero convertidos con la densidad aparente de dos polvos)",
-          "regla": "Dosis en volumen del procedimiento de la Revista ADM (30 cc), convertida a gramos con la densidad aparente publicada de otros polvos (Diamond D: 30 cc = 21 g; Lucitone 199: 32 cc = 21 g, es decir 30 cc = 19.7 g); se toma la mayor.",
-          "paso": "procesado",
-          "rendimiento": null,
-          "fuentes": [
-            58,
-            109,
-            110,
-            111
-          ],
-          "confianza": "baja",
-          "derivado": true,
-          "notas": "Citas: «Se prepara y coloca el acrílico Opti-Cryl en la mufla (30 cm 2 de polímero por 10 mL de monómero…)» (el «cm 2» parece errata por cm³); Diamond D: «10 ml monomer to 21g powder … 10 ml monomer to 30 cc powder». New Stetic indica su termocurable para «placas de bruxismo». Es un solo procedimiento; la cifra podría ser una proporción y no la dosis de una guarda."
-        },
-        {
-          "material": "ACR-TERMO-MONOMERO",
-          "cantidad": "10.0000",
-          "rango": "10 ml (una sola fuente)",
-          "regla": "Cifra del procedimiento de la Revista ADM.",
-          "paso": "procesado",
-          "rendimiento": null,
-          "fuentes": [
-            109,
-            110
-          ],
-          "confianza": "baja",
-          "derivado": false,
-          "notas": "«30 cm 2 de polímero por 10 mL de monómero»."
-        },
-        {
-          "material": "YESO-III",
-          "cantidad": null,
-          "rango": "sin fuente",
-          "regla": "sin fuente",
-          "paso": "enmuflado",
-          "rendimiento": null,
-          "fuentes": [
-            73
-          ],
-          "confianza": "baja",
-          "derivado": false,
-          "notas": "Yeso para la mufla. El laboratorio debe dar los gramos."
         }
       ]
     }

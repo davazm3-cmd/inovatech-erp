@@ -19,8 +19,8 @@ const precio = codigo => `${dato(codigo).precio}.00`;
 const rol = (role, normal = false, ausente = false) => ({role, admits_normal: normal, admits_ausente: ausente, admits_implante: false});
 const base = (patch = {}) => ({category: 'fija', display_name: '', unit: 'conjunto', details_schema_version: 'sin-detalles-v1', synthetic: true,
   enabled: true, concept_class: 'principal', charge_unit: 'pieza', material_mode: 'no_aplica', restoration_kind: 'definitiva', business_days: 0,
-  implant_data_policy: null, retention: null, odontogram_symbol: null, odontogram_color: null, allowed_arches: [], double_arch: null,
-  coverages: [], clinical_fields: [], size_axis: null, cut_points: [], separates_extension: null, clasp_includable: null,
+  implant_data_policy: null, retention: null, odontogram_symbol: null, odontogram_color: null,
+  clinical_fields: [], size_axis: null, cut_points: [], separates_extension: null, clasp_includable: null,
   suggested_proof_codes: [], roles: [rol('unidad', true)], cells: [], ...patch});
 
 // Tabla del removible (SPEC §7.5): [nombre, cortes, separa extensión, celdas activas {clave: código del JSON}]
@@ -32,9 +32,6 @@ const removibles = [
   ['Flexible con estructura Cr-Co (ejemplo)', [3], true, {'bilateral-1': 'fxc_bi_hasta_3', 'bilateral-4': 'fxc_bi_4_mas'}],
   ['Provisional autocurable (ejemplo)', [3], false, {'sin_separar-1': 'prov_1_3', 'sin_separar-4': 'prov_4_mas'}],
 ];
-// Las 8 guardas de Vértice: la SPEC (§7.10) las declara de las dos arcadas; double_arch queda en falso (cada trabajo es de una arcada).
-const guardas = ['guarda_acetato_rigido', 'guarda_bilaminada', 'guarda_michigan', 'ferula_fresada', 'guarda_impresa', 'protector_deportivo', 'guarda_blanqueamiento', 'desprogramador'];
-
 function celdas(cortes, separa, activas) {
   const rangos = [0, ...cortes].map((d, i) => ({from: d + 1, to: cortes[i] ?? null}));
   const exts = separa ? ['unilateral', 'bilateral'] : ['sin_separar'];
@@ -61,12 +58,6 @@ export async function sembrar(c, config) {
   if (!(await existe('Corona (ejemplo)'))) {
     const {id} = await nuevo(base({display_name: 'Corona (ejemplo)', business_days: dato('corona').dias_habiles ?? 0}));
     await poner(id, 'unico', precio('corona'));
-  }
-  for (const codigo of guardas) {
-    const f = dato(codigo), nombre = `${f.nombre} (ejemplo)`;
-    if (await existe(nombre)) continue;
-    const {id} = await nuevo(base({category: 'guardas', display_name: nombre, business_days: f.dias_habiles, allowed_arches: ['superior', 'inferior'], double_arch: false}));
-    await poner(id, 'unico', precio(codigo));
   }
   for (const [nombre, cortes, separa, activas] of removibles) {
     if (await existe(nombre)) continue;

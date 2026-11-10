@@ -52,7 +52,7 @@ test('David 2026-10-18: la arcada se deduce de los dientes salvo en conceptos qu
  assert.equal(arch(con([36])),'inferior');
  assert.equal(arch(con([14,36])),null,'dientes en las dos arcadas: sin especificar');
  assert.equal(arch(con([])),null);
- for(const m of [{category:'removible'},{category:'guardas'},{category:'ortodoncia'},{category:'fija',charge_unit:'arcada'},{category:'fija',double_arch:true}]){
+ for(const m of [{category:'removible'},{category:'fija',charge_unit:'arcada'}]){
   assert.equal(ui.arcadaManualEditor(m),true,JSON.stringify(m));
   const v=con([14]);assert.equal(ui.conArcadaDeducidaEditor(v,id(1),id(2),m),v,'no toca la arcada elegida a mano');}
  assert.equal(ui.arcadaManualEditor(fija),false);

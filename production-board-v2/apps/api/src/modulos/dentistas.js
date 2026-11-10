@@ -546,8 +546,18 @@ export async function registrar({app, pool, config}) {
         FROM f WHERE f.dentist_id=$2`, [lab, id, today, tz])).rows[0]);
       economia = {visible: true, ...e};
     }
+    // PLA-02 (David, 2026-11-09): el descuento del dentista sigue apagado de fábrica y, encendido, solo lo recibe el doctor al
+    // que el laboratorio le dé un porcentaje en su ficha. Solo quien puede guardarlo (configuracion.gestionar + economía,
+    // como guardarDescuentoDentistaCaptura) lo ve.
+    let descuento = null;
+    if (eco && labScope(auth, 'configuracion.gestionar')) {
+      const dp = (await c.query(`SELECT discount_pct::text AS pct FROM dentist_profiles WHERE laboratory_id=$1 AND dentist_id=$2`, [lab, id])).rows[0];
+      const politica = await currentSettings(c, config, 'comercial.descuento_dentista');
+      descuento = {pct: dp?.pct ?? null, perfil: !!dp,
+        politica: politica ? {activo: politica.payload?.activo === true, tope_pct: politica.payload?.tope_pct ?? null} : null};
+    }
     return {...base, vinculos, cuenta_independiente: vinculos.find(v => v.tipo === 'independent_dentist' && v.activo) ?? null, alertas, estadisticas: est, casos,
-      economia, today, puede: {gestionar: labScope(auth, 'dentistas.gestionar'), notas: labScope(auth, 'dentistas.notas'), economia: eco}};
+      economia, descuento, today, puede: {gestionar: labScope(auth, 'dentistas.gestionar'), notas: labScope(auth, 'dentistas.notas'), economia: eco}};
   });
 
   // ── Historial de órdenes por cliente y doctor (proyección operativa, sin importes ni datos del paciente) ─────

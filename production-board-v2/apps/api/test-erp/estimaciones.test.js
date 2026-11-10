@@ -192,7 +192,7 @@ async function medicionIndependiente(unitId) {
 // UP real: orden capturada por Recepción, aprobada e incorporada por Coordinación (ruta R-SRV-001: Recepción → Producción
 // → Acabado → Calidad → Entrega).
 async function nuevaUP() {
-  const {orderId} = await capturarOrden(http, S.recepcion, {customerCode: 'CLN-003', variant: 'Modelo de trabajo · EJEMPLO', patient: 'Paciente estimaciones · SINTÉTICO'});
+  const {orderId} = await capturarOrden(http, S.recepcion, {customerCode: 'CLN-003', variant: 'Rebase de prótesis · EJEMPLO', patient: 'Paciente estimaciones · SINTÉTICO'});
   let d = ok(await http.get(S.coordinador, `/api/v1/tablero/ordenes/${orderId}`));
   const cot = ok(await http.get(S.coordinador, `/api/v1/tablero/ordenes/${orderId}/cotizacion`));
   ok(await http.post(S.coordinador, `/api/v1/tablero/ordenes/${orderId}/aprobacion`, {expected_revision: d.revision, priority: 'normal',
@@ -250,12 +250,12 @@ test('eficiencia de flujo medida: UP iniciadas y completadas; la medición por U
     assert.equal(it(u).delivered_day, esp.dia, `${nombre}: día de entrega en la zona del laboratorio`);
     medidas[nombre] = {esp, n: unidadParaEficiencia(it(u))};
   }
-  // Escenarios de la ruta R-SRV-001 (4 visitas que terminan en salida: Recepción, Producción, Acabado y Calidad).
-  assert.deepEqual([medidas.A.esp.visitas, medidas.A.esp.conInicio], [4, 4]);
+  // Escenarios de la ruta de «Rebase de prótesis» (6 visitas que terminan en salida).
+  assert.deepEqual([medidas.A.esp.visitas, medidas.A.esp.conInicio], [6, 6]);
   assert.equal(medicionCompleta(medidas.A.n), true);
-  assert.deepEqual([medidas.B.esp.visitas, medidas.B.esp.conInicio], [4, 3]);
+  assert.deepEqual([medidas.B.esp.visitas, medidas.B.esp.conInicio], [6, 5]);
   assert.equal(medicionCompleta(medidas.B.n), false, 'una visita sin inicio deja la UP fuera de la medición');
-  assert.deepEqual([medidas.C.esp.visitas, medidas.C.esp.conInicio, medidas.C.esp.devueltosConInicio], [5, 5, 1], 'Producción y Acabado se repiten tras el regreso');
+  assert.deepEqual([medidas.C.esp.visitas, medidas.C.esp.conInicio, medidas.C.esp.devueltosConInicio], [7, 7, 1], 'Producción y Acabado se repiten tras el regreso');
   assert.equal(medicionCompleta(medidas.C.n), true);
   assert.deepEqual([medidas.D.esp.visitas, medidas.D.n.entregaDia, medidas.D.n.segundosCiclo], [0, null, null], 'en flujo: sin visitas cerradas ni ciclo');
   for (const x of [medidas.A, medidas.C]) {
@@ -263,7 +263,7 @@ test('eficiencia de flujo medida: UP iniciadas y completadas; la medición por U
   }
   // El regreso de C: su tramo iniciado cuenta en el ciclo, no en el proceso (la medición no es la suma de todos los «inicio»).
   const tramos = await uno(`SELECT count(*)::int AS n FROM production_unit_events WHERE laboratory_id=$1 AND unit_id=$2 AND type='inicio'`, [lab, C.unitId]);
-  assert.equal(tramos.n, 6, 'C registró 6 inicios: 5 visitas + el tramo que terminó en regreso');
+  assert.equal(tramos.n, 8, 'C registró 8 inicios: 7 visitas + el tramo que terminó en regreso');
 
   // Indicador de 7 días (lib/eficienciaFlujo.js con la respuesta del API) = agregado independiente de todas las UP
   // entregadas en esos días (semilla sin inicios, otras pruebas y estas UP).
@@ -289,7 +289,7 @@ test('eficiencia de flujo medida: UP iniciadas y completadas; la medición por U
   assert.ok(semilla.length >= 1);
   for (const u of semilla) assert.equal(medicionCompleta(unidadParaEficiencia(u)), false);
   // Permisos: la medición acompaña a la lectura de Producción (no es económica); sin permiso de lectura, 403.
-  assert.equal((await http.get(S.tecnico, '/api/v1/produccion/unidades')).body.items.find(x => x.unit_id === A.unitId).flow_measure.visits, 4);
+  assert.equal((await http.get(S.tecnico, '/api/v1/produccion/unidades')).body.items.find(x => x.unit_id === A.unitId).flow_measure.visits, 6);
   assert.equal((await http.get(await usuarioCon([]), '/api/v1/produccion/unidades')).status, 403);
   assert.equal((await http.get(S.recepcion, '/api/v1/produccion/unidades')).status, 200, 'recepción lee producción con ordenes.leer (regla existente)');
 });

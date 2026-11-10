@@ -41,9 +41,7 @@ test('CA-090: el panel «¿Cómo se calcula?» lleva el texto fijo del tipo y el
  assert.ok(out.includes('Un diente ausente solo se cobra como póntico.'));
  assert.ok(out.includes(PARRAFO_COMUN_COMO_SE_CALCULA.replaceAll('"','&quot;')));
  assert.equal((out.match(/Cada pieza se cobra/g)??[]).length,1,'el texto del tipo no se repite');
- assert.equal(Object.keys(TEXTO_COMO_SE_CALCULA_POR_TIPO).length,6);
- assert.equal(TEXTO_COMO_SE_CALCULA_POR_TIPO.ortodoncia.texto,'Cada aparato se cobra por unidad.');
- assert.match(html({quote:{total:'1.00'},lines:[],works:[{work_id:'w',work_type:'servicios'}]}),/Cada servicio se cobra según su unidad/);
+ assert.equal(Object.keys(TEXTO_COMO_SE_CALCULA_POR_TIPO).length,3);
 });
 
 test('CA-099: cada línea dice su origen literal',()=>{

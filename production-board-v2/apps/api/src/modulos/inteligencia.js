@@ -38,7 +38,7 @@ const avancePct = z.string().max(6).regex(/^(100(\.0{1,2})?|[1-9]?[0-9](\.[0-9]{
 
 const cabecera = (ctx, w = null) => ({corte: ctx.ahora, hoy: ctx.hoy, periodo: periodoPublico(w), economia_visible: ctx.economia, costos_visibles: ctx.costos,
   personas_visibles: ctx.personas, puede_gestionar: ctx.gestionar});
-const ESPECIALIDADES = ['fija', 'removible', 'implante', 'ortodoncia', 'guardas', 'servicios'];
+const ESPECIALIDADES = ['fija', 'removible', 'implante'];
 const codigoPersona = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_-]{0,39}$/);
 // Sección que depende de la lectura de otro módulo: datos o su estado (restringido, configuración pendiente, error).
 const seccion = (res, fn, modulo, permiso = null) => (res.estado === 'ok' ? {estado: 'ok', ...fn(res.datos)}

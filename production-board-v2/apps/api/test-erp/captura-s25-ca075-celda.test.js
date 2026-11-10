@@ -38,7 +38,7 @@ async function aceptar(id,quoteRevision){
  return env.post(`${base}/${id}/aceptacion`,{context_id:env.context,expected_revision:d.admin_revision,expected_order_revision:d.revision,quote_revision:quoteRevision,priority:'normal',site_id:null,observations:null,
   commitments:d.works.map(w=>({work_id:w.work_id,committed_due_date:day,requested_due_date_response:null,reason_code:'otro',reason:'Compromiso SINTÉTICO'}))});
 }
-const CLAVES=['display_name','unit','details_schema_version','synthetic','enabled','concept_class','charge_unit','material_mode','restoration_kind','business_days','implant_data_policy','retention','odontogram_symbol','odontogram_color','allowed_arches','double_arch','coverages','clinical_fields','removable_clinical_mode','service_group','orthodontic_subgroup_code','size_axis','cut_points','separates_extension','clasp_includable','suggested_proof_codes'];
+const CLAVES=['display_name','unit','details_schema_version','synthetic','enabled','concept_class','charge_unit','material_mode','restoration_kind','business_days','implant_data_policy','retention','odontogram_symbol','odontogram_color','clinical_fields','removable_clinical_mode','size_axis','cut_points','separates_extension','clasp_includable','suggested_proof_codes'];
 const conceptoConCelda=async(item,activa)=>{
  const r=await http.raw(admin,{url:`/api/v1/captura/catalogo/${item.id}`});assert.equal(r.status,200,JSON.stringify(r.body));
  const def=r.body.definition,cells=r.body.cells.map(({active,...c})=>({extension:c.extension,from_pieces:c.from_pieces,to_pieces:c.to_pieces,active:c.extension==='unilateral'&&c.from_pieces===4?activa:active,charge_unit:c.charge_unit,business_days:c.business_days,

@@ -11,14 +11,13 @@ const base=`http://127.0.0.1:${env.ERP_WEB_PORT}`,admin='a0000000-0000-4000-8000
 const route='/api/v1/captura/ordenes/alta-directa';
 
 async function setup(db){
- const c=await db.connect(),f={item:randomUUID(),labContext:randomUUID(),portalContext:randomUUID()};
+ const c=await db.connect(),f={labContext:randomUUID(),portalContext:randomUUID()};
  try{await c.query('BEGIN');
   const customer=(await c.query("SELECT cp.customer_id,cd.dentist_id FROM customer_profiles cp JOIN customers cu ON(cu.laboratory_id,cu.id)=(cp.laboratory_id,cp.customer_id) JOIN customer_dentists cd ON(cd.laboratory_id,cd.customer_id)=(cp.laboratory_id,cp.customer_id) WHERE cp.laboratory_id=$1 AND cp.code='CLN-001' AND cu.kind='clinic' AND cd.active LIMIT 1",[LAB_ID])).rows[0];
   assert.ok(customer);Object.assign(f,{customer:customer.customer_id,dentist:customer.dentist_id});
-  await c.query("INSERT INTO catalog_items(laboratory_id,id,category)VALUES($1,$2,'servicios')",[LAB_ID,f.item]);
-  await c.query("INSERT INTO catalog_item_versions(laboratory_id,item_id,version,display_name,unit,details_schema_version,synthetic,enabled,concept_class,search_key,charge_unit,material_mode,restoration_kind,business_days,service_group)VALUES($1,$2,1,'Servicio CA161 acciones SINTÉTICO','conjunto','sin-detalles-v1',true,true,'principal','servicio ca161 acciones sintetico','cantidad','no_aplica','no_aplica',0,'digital')",[LAB_ID,f.item]);
+  f.item=(await c.query("SELECT i.id FROM catalog_items i JOIN catalog_item_versions v ON(v.laboratory_id,v.item_id,v.version)=(i.laboratory_id,i.id,i.current_version) WHERE i.laboratory_id=$1 AND v.display_name='Corona (ejemplo)'",[LAB_ID])).rows[0].id;
   const list=(await c.query('SELECT coalesce(cp.price_list_id,(SELECT id FROM price_lists WHERE laboratory_id=$1 AND active AND is_default LIMIT 1)) AS id FROM customer_profiles cp WHERE cp.laboratory_id=$1 AND cp.customer_id=$2',[LAB_ID,f.customer])).rows[0].id;
-  await c.query("INSERT INTO price_list_items(laboratory_id,price_list_id,catalog_item_id,price_key,price)VALUES($1,$2,$3,'unico',125)",[LAB_ID,list,f.item]);
+  await c.query("INSERT INTO price_list_items(laboratory_id,price_list_id,catalog_item_id,price_key,price)VALUES($1,$2,$3,'unico',125)ON CONFLICT DO NOTHING",[LAB_ID,list,f.item]);
   for(const [context,user,kind,duty] of [[f.labContext,admin,'lab_staff','reception'],[f.portalContext,portal,'clinic_admin',null]]){
    await c.query('INSERT INTO order_contexts(laboratory_id,id,user_id,kind,customer_id,capture_duty)VALUES($1,$2,$3,$4,$5,$6)',[LAB_ID,context,user,kind,f.customer,duty]);
    for(const permission of ['orders.read','orders.create',...(kind==='clinic_admin'?['orders.economy.read']:[])])await c.query('INSERT INTO order_context_grants(laboratory_id,context_id,permission)VALUES($1,$2,$3)',[LAB_ID,context,permission]);
@@ -47,19 +46,17 @@ async function login(browser,user){
 
 async function fillOrder(page,f,context,patient){
  await page.goto(`${base}/captura/ordenes?context=${context}`);
- const select=page.getByRole('combobox',{name:/Contexto de captura/});await select.locator(`option[value="${context}"]`).waitFor({state:'attached'});if(await select.inputValue()!==context)await select.selectOption(context);
- const customer=page.getByRole('combobox',{name:/Cliente responsable/});if(await customer.count())await customer.selectOption(f.customer);
- const dentist=page.getByRole('combobox',{name:/Dentista solicitante/});await dentist.locator(`option[value="${f.dentist}"]`).waitFor({state:'attached'});await dentist.selectOption(f.dentist);
+ const dentist=page.getByRole('combobox',{name:/Dentista solicitante/});await dentist.waitFor();
+ const select=page.getByRole('combobox',{name:/Contexto de captura/});if(await select.count()&&await select.inputValue()!==context)await select.selectOption(context);
+ const optValue=await dentist.locator(`option[value$="${f.dentist}"]`).first().getAttribute('value',{timeout:30000});
+ await dentist.selectOption(optValue);
  await page.getByRole('textbox',{name:/Nombre o referencia del paciente/}).fill(patient);
- await page.getByRole('group',{name:'Dentición'}).getByRole('button',{name:'Adulta',exact:true}).click();
- const work=number=>page.getByRole('heading',{name:`Trabajo ${number}`,exact:true}).locator('..');
- const odont=page.getByRole('region',{name:'Odontograma de captura'});
+ const work=number=>page.getByRole('article',{name:`Trabajo ${number}`,exact:true});
  for(const number of [1,2]){
-  if(number===2)await page.getByRole('button',{name:'Agregar trabajo',exact:true}).click();
-  await work(number).getByRole('radiogroup',{name:'Tipo',exact:true}).getByRole('radio',{name:'Servicios',exact:true}).check();
-  await work(number).getByRole('combobox',{name:'Concepto principal'}).selectOption(f.item);
-  await odont.getByRole('combobox',{name:'Trabajo activo'}).selectOption({index:number-1});
-  await odont.getByLabel('Cantidad de esta línea',{exact:false}).fill('1');
+  if(number===2)await page.getByRole('button',{name:'Agregar trabajo',exact:true}).first().click();
+  await work(number).getByRole('radiogroup',{name:`Tipo del trabajo ${number}`,exact:true}).getByRole('radio',{name:'Fija',exact:true}).check();
+  await work(number).getByLabel(`Material del trabajo ${number}`,{exact:true}).selectOption(f.item);
+  await work(number).getByRole('button',{name:number===1?'11':'21',exact:true}).click();
  }
  const panel=page.getByRole('region',{name:'Archivos y escaneos de la nueva orden'});
  await panel.getByRole('textbox',{name:'Enlace de escaneo'}).fill(`https://example.org/ca161-actions/${randomUUID()}`);

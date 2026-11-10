@@ -7,7 +7,7 @@ import {Input} from '@/components/ui/input';
 import {useAccionOrdenPendiente} from '../captura/useAccionOrdenPendiente.mjs';
 import {longitudTexto} from '../../../../../shared/captura-textos.mjs';
 import {Aviso,Campo,NativeSelect} from './shared';
-import {TIPOS,CLASES,UNIDADES,MATERIAL,RESTAURACION,PAPELES,CAMPOS,COBERTURAS,RETENCION,MODO_REMOVIBLE,
+import {TIPOS,CLASES,UNIDADES,MATERIAL,RESTAURACION,PAPELES,CAMPOS,RETENCION,MODO_REMOVIBLE,
   conceptoNuevo,conceptoDesdeItem,celdasPara,rangoCelda,leerCortes,faltantes,estadoConcepto,cuerpoConcepto,mensajeError,
   altaRapidaConcepto,UNIDADES_ALTA_RAPIDA} from './conceptosCapturaUI.mjs';
 
@@ -27,13 +27,13 @@ function Marcas({mapa,valor,onChange,disabled,etiqueta}){
 export default function ConceptosCapturaConfig(){
  const{can}=useSession(),editable=can('catalogo.gestionar'),conPrecio=can('configuracion.gestionar')&&can('finanzas.leer','ordenes.economia');
  const{enviarComando}=useCommand();
- const[items,setItems]=useState(null),[subgrupos,setSubgrupos]=useState([]),[pruebas,setPruebas]=useState([]),[filtro,setFiltro]=useState('');
+ const[items,setItems]=useState(null),[pruebas,setPruebas]=useState([]),[filtro,setFiltro]=useState('');
  const[editando,setEditando]=useState(null),[c,setC]=useState(null),[cortes,setCortes]=useState(''),[motivo,setMotivo]=useState(''),[error,setError]=useState(''),[avisos,setAvisos]=useState([]);
  // Alta mínima en dos pasos (decisión de David, 2026-10-21, R-62): paso 1 con nombre, tipo, unidad de cobro y precio.
  const[alta,setAlta]=useState(null),[listas,setListas]=useState(null),[altaOcupada,setAltaOcupada]=useState(false);
  const reload=useCallback(async()=>{
-  const[cat,sub,pru]=await Promise.all([api('/captura/catalogo'),api('/configuracion/catalogos/ortodoncia_subgrupos'),api('/configuracion/catalogos/pruebas')]);
-  setItems(cat.items);setSubgrupos(sub.items??[]);setPruebas(pru.items??[]);setEditando(null);setC(null);setAlta(null);setMotivo('');setError('');
+  const[cat,pru]=await Promise.all([api('/captura/catalogo'),api('/configuracion/catalogos/pruebas')]);
+  setItems(cat.items);setPruebas(pru.items??[]);setEditando(null);setC(null);setAlta(null);setMotivo('');setError('');
   return cat.items;
  },[]);
  const action=useAccionOrdenPendiente({reload,disabled:!editable,onCompleted:r=>setAvisos([...(r?.warnings??[]).map(w=>w.message),
@@ -130,15 +130,6 @@ export default function ConceptosCapturaConfig(){
 
    {c.charge_unit==='gancho'&&<Campo label="¿El gancho puede ir incluido?"><NativeSelect value={siNo(c.clasp_includable)} onChange={e=>set('clasp_includable',deSiNo(e.target.value))}><option value="">Sin declarar</option><option value="si">Sí</option><option value="no">No</option></NativeSelect></Campo>}
 
-   {c.category==='guardas'&&<div className="grid gap-3 sm:grid-cols-2">
-    <Marcas etiqueta="Arcadas permitidas" mapa={{superior:'Superior',inferior:'Inferior'}} valor={c.allowed_arches} onChange={v=>set('allowed_arches',v)}/>
-    <Campo label="¿Un trabajo cubre ambas arcadas?"><NativeSelect value={siNo(c.double_arch)} onChange={e=>set('double_arch',deSiNo(e.target.value))}><option value="">Sin declarar</option><option value="si">Sí</option><option value="no">No</option></NativeSelect></Campo>
-   </div>}
-
-   {c.category==='servicios'&&<Campo label="Grupo del servicio"><NativeSelect value={c.service_group??''} onChange={e=>set('service_group',e.target.value||null)}><option value="">Sin declarar</option><option value="digital">Servicio digital</option><option value="trabajo_existente">Servicio sobre trabajo existente</option></NativeSelect></Campo>}
-
-   {c.category==='ortodoncia'&&<Campo label="Subgrupo de ortodoncia" hint={subgrupos.length?undefined:'Primero dé de alta los subgrupos en «Subgrupos de aparatos de ortodoncia».'}>
-    <NativeSelect value={c.orthodontic_subgroup_code??''} onChange={e=>set('orthodontic_subgroup_code',e.target.value||null)}><option value="">Sin declarar</option>{subgrupos.filter(s=>s.active||s.code===c.orthodontic_subgroup_code).map(s=><option key={s.code} value={s.code}>{s.label}</option>)}</NativeSelect></Campo>}
 
    {['removible','implante'].includes(c.category)&&<div className="grid gap-3 sm:grid-cols-2">
     <Campo label="Eje de tamaño"><NativeSelect value={c.size_axis??''} onChange={e=>set('size_axis',e.target.value||null)}><option value="">Sin declarar</option><option value="piezas">Por piezas</option><option value="sin_tamano">Sin tamaño</option></NativeSelect></Campo>
@@ -168,7 +159,7 @@ export default function ConceptosCapturaConfig(){
 
    <div className="space-y-1"><p className="text-[11px] font-medium">Dónde se marca en el odontograma</p>
     <table className="border-collapse"><thead><tr className="text-left text-[11px] text-muted-foreground"><th className="pr-4">Papel</th><th className="pr-3">Diente presente</th><th className="pr-3">Diente ausente</th><th>Implante</th></tr></thead>
-     <tbody>{Object.entries(PAPELES).filter(([k])=>k!=='sitio_planeado'||c.category==='servicios').map(([k,l])=>{const r=c.roles.find(x=>x.role===k);return <tr key={k}><td className="pr-4">{l}</td>
+     <tbody>{Object.entries(PAPELES).map(([k,l])=>{const r=c.roles.find(x=>x.role===k);return <tr key={k}><td className="pr-4">{l}</td>
       {['admits_normal','admits_ausente','admits_implante'].map(a=><td key={a}><input type="checkbox" aria-label={`${l}: ${a}`} checked={Boolean(r?.[a])} onChange={e=>papel(k,a,e.target.checked)}/></td>)}</tr>;})}</tbody></table>
    </div>
    {c.roles.some(r=>r.admits_implante)&&<div className="grid gap-3 sm:grid-cols-2">
@@ -176,10 +167,12 @@ export default function ConceptosCapturaConfig(){
     <Campo label="Retención"><NativeSelect value={c.retention??''} onChange={e=>set('retention',e.target.value||null)}><Opciones mapa={RETENCION} vacio="Sin declarar"/></NativeSelect></Campo>
    </div>}
    <div className="grid gap-3 sm:grid-cols-2">
-    <Marcas etiqueta="Coberturas" mapa={COBERTURAS} valor={c.coverages} onChange={v=>set('coverages',v)}/>
     <Marcas etiqueta="Datos clínicos que pide" mapa={CAMPOS} valor={c.clinical_fields} onChange={v=>set('clinical_fields',v)}/>
    </div>
-   {pruebas.length>0&&<Marcas etiqueta="Pruebas sugeridas" mapa={Object.fromEntries(pruebas.filter(p=>p.active!==false||c.suggested_proof_codes.includes(p.code)).map(p=>[p.code,p.label]))} valor={c.suggested_proof_codes} onChange={v=>set('suggested_proof_codes',v)}/>}
+   {/* 216 · Pruebas por material (David, 2026-10-30): el principal declara sus pruebas o que no lleva; un extra por cantidad puede cobrar una prueba. */}
+   {c.concept_class==='principal'&&<label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={Boolean(c.no_proofs)} onChange={e=>setC(prev=>({...prev,no_proofs:e.target.checked,suggested_proof_codes:e.target.checked?[]:prev.suggested_proof_codes}))}/>No lleva pruebas</label>}
+   {pruebas.length>0&&!c.no_proofs&&<Marcas etiqueta="Pruebas sugeridas" mapa={Object.fromEntries(pruebas.filter(p=>p.active!==false&&p.attributes?.tipos_trabajo?.includes(c.category)||c.suggested_proof_codes.includes(p.code)).map(p=>[p.code,p.label]))} valor={c.suggested_proof_codes} onChange={v=>set('suggested_proof_codes',v)}/>}
+   {c.concept_class==='extra'&&c.charge_unit==='cantidad'&&<Campo label="Cobra la prueba"><NativeSelect aria-label="Cobra la prueba" value={c.charged_proof_code??''} onChange={e=>set('charged_proof_code',e.target.value||null)}><option value="">No cobra pruebas</option>{pruebas.filter(p=>p.active!==false&&p.attributes?.tipos_trabajo?.includes(c.category)||p.code===c.charged_proof_code).map(p=><option key={p.code} value={p.code}>{p.label}</option>)}</NativeSelect><small className="text-muted-foreground">Cada prueba de este tipo que el doctor pide suma este concepto a la cotización; su precio se edita en Precios.</small></Campo>}
 
    {pendientes.length>0?<Aviso tono="ambar" role="status"><p className="font-medium">Falta para guardar{c.enabled?' y dejarlo listo para capturar':''}:</p><ul className="list-disc pl-4">{pendientes.map(p=><li key={p}>{p}</li>)}</ul></Aviso>
     :<Aviso tono="verde" role="status">{c.enabled?'Listo para capturar.':'Completo; queda deshabilitado en la Captura.'}</Aviso>}

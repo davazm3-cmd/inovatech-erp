@@ -22,12 +22,12 @@ const sinConceptos=async()=>{
  return null;
 };
 
-test('A-09 / V-073: guía quirúrgica (Servicios) en un trabajo de Ortodoncia da 422 CONCEPTO_DE_OTRO_TIPO con el texto literal',async()=>{
- const guia=await conceptoSonda(env,definicionSonda({category:'servicios',service_group:'digital',display_name:'Guía quirúrgica S25T1 SINTÉTICA',charge_unit:'cantidad',roles:[]}),{prices:{unico:'100.00'}});
- const work={...trabajoSonda(guia,lineaSonda(guia,{quantity:'1'})),selected_type:'ortodoncia'},antes=await ordenes();
+test('A-09 / V-073: concepto de Fija en un trabajo de Implantes da 422 CONCEPTO_DE_OTRO_TIPO con el texto literal',async()=>{
+ const guia=await conceptoSonda(env,definicionSonda({display_name:'Guía quirúrgica S25T1 SINTÉTICA'}),{prices:{unico:'100.00'}});
+ const work={...trabajoSonda(guia,lineaSonda(guia,{quantity:'1'})),selected_type:'implante'},antes=await ordenes();
  const r=await env.post('/api/v1/captura/ordenes',cuerpoSonda(env,[work]));
  assert.equal(r.status,422,JSON.stringify(r.body));assert.equal(r.body.code,'CONCEPTO_DE_OTRO_TIPO');
- assert.equal(r.body.message,'Guía quirúrgica S25T1 SINTÉTICA es de Servicios y este trabajo es de Ortodoncia. Búsquelo en su tipo o cambie el tipo del trabajo.');
+ assert.equal(r.body.message,'Guía quirúrgica S25T1 SINTÉTICA es de Fija y este trabajo es de Implantes. Búsquelo en su tipo o cambie el tipo del trabajo.');
  assert.equal(await ordenes(),antes);
 });
 

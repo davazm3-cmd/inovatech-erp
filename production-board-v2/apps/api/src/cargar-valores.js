@@ -126,8 +126,8 @@ export async function cargarValores(config, entrada) {
       const id = randomUUID(), nombre = it.display_name.trim();
       await c.query('INSERT INTO catalog_items(laboratory_id,id,category,current_version) VALUES($1,$2,$3,1)', [lab, id, it.category]);
       await c.query(`INSERT INTO catalog_item_versions(laboratory_id,item_id,version,display_name,unit,details_schema_version,synthetic,enabled,search_key,
-        allowed_arches,coverages,clinical_fields,cut_points,suggested_proof_codes)
-        VALUES($1,$2,1,$3,$4,'sin-detalles-v1',false,false,$5,'{}','{}','{}','{}','{}')`, [lab, id, nombre, it.category === 'ortodoncia' ? 'aparato' : 'conjunto', clave]);
+        clinical_fields,cut_points,suggested_proof_codes)
+        VALUES($1,$2,1,$3,$4,'sin-detalles-v1',false,false,$5,'{}','{}','{}')`, [lab, id, nombre, 'conjunto', clave]);
       await bitacora('concepto_borrador_alta', 'catalogo', id, {category: it.category, display_name: nombre, enabled: false, ...(it.description ? {description: it.description} : {})});
       resumen.conceptos_altas++;
     }

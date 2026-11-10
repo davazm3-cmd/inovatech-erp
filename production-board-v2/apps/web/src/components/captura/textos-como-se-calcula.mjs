@@ -8,9 +8,6 @@ export const TEXTO_COMO_SE_CALCULA_POR_TIPO = {
   fija: {nombre: 'Fija', texto: 'Cada pieza se cobra con su mano de obra más su material. Los provisionales y los pilares de puente ya incluyen su material. En un puente, cada unidad se cobra con su precio por unidad más el material; si el laboratorio definió un precio por papel, el pilar de puente y el póntico tienen precio propio. Un diente ausente solo se cobra como póntico.'},
   implante: {nombre: 'Implantes', texto: 'Cada concepto de Implantes declara su unidad: por pieza, por unidad de puente, por arcada o por unidad. Si el laboratorio cobra aparte el pilar del implante, va en su propia línea. El estado Implante del diente no se cobra.'},
   removible: {nombre: 'Removible', texto: 'Se cobra la base según el tipo, la variante y el tamaño de la prótesis: extensión y número de piezas, que el sistema deduce de los dientes y los ganchos que marque. La total y la sobredentadura se cobran por arcada, sin tamaño. Lo incluido no se cobra aparte; los extras se cobran según su unidad. «Ambas arcadas» son dos prótesis.'},
-  guardas: {nombre: 'Guarda', texto: 'Cada guarda es un aparato para una arcada. «Ambas arcadas» son dos guardas y se cobran las dos. Un aparato de doble arcada se cobra una vez. Los extras se cobran según su unidad.'},
-  ortodoncia: {nombre: 'Ortodoncia', texto: 'Cada aparato se cobra por unidad.'},
-  servicios: {nombre: 'Servicios', texto: 'Cada servicio se cobra según su unidad: por arcada, por pieza o por cantidad. Solo pide dientes si se cobra por pieza.'},
 };
 
 // Tipos distintos de los trabajos de la cotización, en el orden en que aparecen.

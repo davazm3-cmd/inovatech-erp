@@ -70,7 +70,7 @@ const sinDientes=(meta,trabajo={})=>validar({dentition:'adulta',tooth_states:[],
 test('CA-066 / V-140 / A-10: CASO-024 sin dientes en Fija o Implantes es TRABAJO_SIN_DIENTES con el texto literal',()=>{
  for(const category of ['fija','implante']){
   const r=sinDientes(fija({category}));
-  assert.equal(r.errors.find(x=>x.codigo==='TRABAJO_SIN_DIENTES').mensaje,'Marque al menos un diente en el trabajo 1. Si el pedido es solo un servicio (guía, modelo, diseño o escaneo), use el apartado de Servicios.');
+  assert.equal(r.errors.find(x=>x.codigo==='TRABAJO_SIN_DIENTES').mensaje,'Marque al menos un diente en el trabajo 1.');
   assert.equal(cod(r).includes('CANTIDAD_CLINICA_REQUERIDA'),false);
  }
 });

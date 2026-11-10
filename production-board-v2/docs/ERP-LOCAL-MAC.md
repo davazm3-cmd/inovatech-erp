@@ -181,6 +181,8 @@ prueba --caso instalacion_avisos --sin-servidores --instalar -- node --test test
 # AUD-121 sobre una instalación real: `npm run instalar` crea la cuenta «Sistema (planificador)» y el migrador la crea en
 # una instalación sin ella. Base propia, como las dos de arriba.
 prueba --caso instalacion_usuario_sistema --sin-servidores --instalar -- node --test tests/instalacion-usuario-sistema.e2e.mjs
+# 219: la instalación deja las terminaciones cervicales de fábrica y el migrador las crea si no hay ninguna. Base propia.
+prueba --caso instalacion_terminaciones --sin-servidores --instalar -- node --test tests/instalacion-terminaciones.e2e.mjs
 
 # 2) Navegador (Keycloak real + consulta a la base después de cada acción). Una base nueva por suite, como en CI:
 for t in tests/erp-*.e2e.mjs; do

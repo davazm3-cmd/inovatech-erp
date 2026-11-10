@@ -16,7 +16,7 @@ import CapturaChatPanel from '@/components/captura/CapturaChatPanel';
 // tablero (CorreccionOrden) y la solicitud de usuarios del portal de la clínica.
 const control = 'w-full rounded-md border border-input bg-background px-3 py-2 text-sm';
 // Nombres de tipo de R-60/CA-060.
-const categories = { fija: 'Fija', removible: 'Removible', implante: 'Implantes', ortodoncia: 'Ortodoncia', guardas: 'Guarda', servicios: 'Servicios' };
+const categories = { fija: 'Fija', removible: 'Removible', implante: 'Implantes' };
 const estadoOrden = (code) => PORTAL_ORDEN_ESTADO[code]?.label ?? code;
 // La lista es la de la clínica en su portal; el laboratorio sigue sus órdenes en el tablero (David, 2026-10-19).
 const esPortal = (c) => ['clinic_admin', 'clinic_staff', 'clinic_dentist', 'independent_dentist'].includes(c?.kind);

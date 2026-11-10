@@ -11,14 +11,13 @@ import {prepararParidad70} from './captura-paridad-clinica-api-70-fixture.mjs';
 import {casosReferencia} from './captura-paridad-clinica-api-70-casos.mjs';
 
 const path='/api/v1/captura/ordenes';
-let app,http,admin,session,ctx,otherCtx,dentist,corona,guarda,servicio,previa,sinVentanaInicial;
+let app,http,admin,session,ctx,otherCtx,dentist,corona,guarda,previa,sinVentanaInicial;
 
 const request=(s,c,url,b,key=randomUUID())=>http.post(s,url,b,{key,extraHeaders:{'x-order-context':c.id}});
 const line=(item,patch={})=>({line_no:1,line_key:randomUUID(),catalog_item_id:item.item_id,catalog_item_version:item.revision,restoration_kind:null,clinical_data:{},teeth:[],connectors:[],...patch});
 const work=(item,lines)=>({client_work_key:randomUUID(),catalog_item_id:item.item_id,catalog_item_version:item.revision,quantity:'1',description:'Descripción SINTÉTICA',instructions:'',urgent:false,requested_due_date:null,lines});
 const coronaWork=tooth=>work(corona,[line(corona,{restoration_kind:'definitiva',teeth:[{tooth,role:'unidad',mouth_order:null}]})]);
 const guardaWork=arch=>work(guarda,[line(guarda,{arch})]);
-const servicioWork=()=>work(servicio,[line(servicio,{quantity:'1'})]);
 function body(c,patient,works,dentistId=dentist){return {contract_version:'2',context_id:c.id,customer_id:c.customer_id,header:{patient_reference:patient,requesting_dentist_id:dentistId,dentition:'adulta',received_at:null,requested_due_date:null,instructions:''},tooth_states:[],works};}
 async function draft(s,c,patient,works,dentistId=dentist){
  const r=await request(s,c,path,body(c,patient,works,dentistId));assert.equal(r.status,201,JSON.stringify(r.body));
@@ -58,7 +57,7 @@ async function publicarDirecto(orderId){
   VALUES($1,$2,$3,$4,'publicacion','borrador','presupuesto','laboratorio',$5,$6,$7)`,[config.labId,randomUUID(),orderId,rev,USERS.admin,otherCtx.id,key]);
  await c.query("UPDATE operations SET status='confirmed',http_status=200,result='{}' WHERE laboratory_id=$1 AND actor_id=$2 AND operation_id=$3",[config.labId,USERS.admin,key]); await c.query('COMMIT');}catch(e){await c.query('ROLLBACK');throw e;}finally{c.release();}
 }
-const concepto=(name,patch)=>({item_id:null,expected_revision:null,reason:'Prueba S37-T4 SINTÉTICA',concept:{category:'fija',display_name:name,unit:'conjunto',details_schema_version:'sin-detalles-v1',synthetic:true,enabled:true,concept_class:'principal',charge_unit:'pieza',material_mode:'incluye_material',restoration_kind:'definitiva',business_days:1,implant_data_policy:null,retention:null,odontogram_symbol:null,odontogram_color:null,allowed_arches:[],double_arch:null,coverages:[],clinical_fields:[],size_axis:null,cut_points:[],separates_extension:null,clasp_includable:null,suggested_proof_codes:[],roles:[{role:'unidad',admits_normal:true,admits_ausente:false,admits_implante:false}],cells:[],...patch}});
+const concepto=(name,patch)=>({item_id:null,expected_revision:null,reason:'Prueba S37-T4 SINTÉTICA',concept:{category:'fija',display_name:name,unit:'conjunto',details_schema_version:'sin-detalles-v1',synthetic:true,enabled:true,concept_class:'principal',charge_unit:'pieza',material_mode:'incluye_material',restoration_kind:'definitiva',business_days:1,implant_data_policy:null,retention:null,odontogram_symbol:null,odontogram_color:null,clinical_fields:[],size_axis:null,cut_points:[],separates_extension:null,clasp_includable:null,suggested_proof_codes:[],roles:[{role:'unidad',admits_normal:true,admits_ausente:false,admits_implante:false}],cells:[],...patch}});
 
 before(async()=>{
  previa=await capturarConfiguracion(owner,config.labId,['ordenes.duplicados','laboratorio.calendario']);sinVentanaInicial=!previa.some(x=>x.scope==='ordenes.duplicados');
@@ -71,8 +70,7 @@ before(async()=>{
  app=await nuevaApp({dispatcher:false});http=cliente(app);session=await sesion('recepcion');admin=await sesion('admin');
  const crear=async c=>{const r=await http.post(admin,'/api/v1/captura/catalogo',c);assert.equal(r.status,201,JSON.stringify(r.body));return r.body;};
  corona=await crear(concepto('Corona S37 SINTÉTICA',{}));
- guarda=await crear(concepto('Guarda S37 SINTÉTICA',{category:'guardas',charge_unit:'arcada',material_mode:'incluye_material',restoration_kind:'no_aplica',allowed_arches:['superior','inferior'],double_arch:false,roles:[]}));
- servicio=await crear(concepto('Servicio S37 SINTÉTICO',{category:'servicios',service_group:'digital',charge_unit:'cantidad',material_mode:'no_aplica',restoration_kind:'no_aplica',roles:[]}));
+ guarda=await crear(concepto('Prótesis total S37 SINTÉTICA',{category:'removible',charge_unit:'arcada',size_axis:'sin_tamano',removable_clinical_mode:'total',material_mode:'incluye_material',restoration_kind:'no_aplica',roles:[]}));
 });
 after(async()=>{try{if(app)await app.close();await restaurarConfiguracion(owner,config.labId,USERS.admin,previa);}finally{await owner.end();}});
 
@@ -113,7 +111,7 @@ test('CA-209: la ventana en días hábiles se cuenta en esa unidad (extremos ind
 });
 
 // ---- CA-209 · llave: arcada y trabajos de la misma orden ----
-test('CA-209: la guarda inferior no es duplicado de la superior; repetir la misma arcada sí',async()=>{
+test('CA-209: la prótesis total inferior no es duplicado de la superior; repetir la misma arcada sí',async()=>{
  await ventana(72,'horas');const p=nuevoPaciente('Guardas');
  await enviada(session,ctx,p,[guardaWork('superior')]);
  const inferior=await submit(session,ctx,await draft(session,ctx,p,[guardaWork('inferior')]));assert.equal(inferior.status,200,JSON.stringify(inferior.body));
@@ -121,7 +119,7 @@ test('CA-209: la guarda inferior no es duplicado de la superior; repetir la mism
  assert.match(igual.body.message,/arcada superior/);
 });
 test('CA-209/DEC-CAP-52 h: una orden con dos trabajos iguales se guarda y se envía',async()=>{
- await ventana(72,'horas');const d=await draft(session,ctx,nuevoPaciente('Dos iguales'),[servicioWork(),servicioWork()]);
+ await ventana(72,'horas');const d=await draft(session,ctx,nuevoPaciente('Dos iguales'),[guardaWork('superior'),guardaWork('superior')]);
  const r=await submit(session,ctx,d);assert.equal(r.status,200,JSON.stringify(r.body));
  assert.equal((await owner.query('SELECT count(*)::int n FROM works WHERE laboratory_id=$1 AND order_id=$2 AND retired_at IS NULL',[config.labId,d.order_id])).rows[0].n,2);
 });
@@ -186,8 +184,8 @@ test('CA-209/210: un pedido del portal igual a una captura del laboratorio se bl
  assert.equal((ra.status===409?ra:rb).body.code,'DUPLICADO');
 });
 
-// ---- CA-209 · los 70 casos ----
-test('CA-209/A-01/A-02: los 70 casos no bloquean (016/017 y 049/050 no cuentan); CASO-001 repetido bloquea; la guarda inferior de CASO-046 no',{timeout:1_800_000},async()=>{
+// ---- CA-209 · los 56 casos vigentes (de 70, sin los 14 de guardas, ortodoncia y servicios) ----
+test('CA-209/A-01/A-02: los 56 casos vigentes no bloquean (016/017 y 049/050 no cuentan); CASO-001 repetido bloquea; la misma prótesis total en la otra arcada de CASO-056 no',{timeout:1_800_000},async()=>{
  const portal=await sesion('logistica');const fixture=await prepararParidad70(http,admin,portal);
  await ventana(72,'horas');
  const enviarCaso=async(caso,mutar=b=>b)=>{
@@ -206,7 +204,7 @@ test('CA-209/A-01/A-02: los 70 casos no bloquean (016/017 y 049/050 no cuentan);
  const otros=resultados.filter(r=>r.status!==200&&r.status!==201).map(r=>`${r.caso.id}:${r.stage}:${r.status}:${r.code}`);
  // Los casos que no se envían lo hacen por otra razón (fuente clínica incompleta A-14, arcada por servicio): se informan, no se ocultan.
  console.log(`S37-T4 70 casos: enviados ${resultados.filter(r=>r.stage==='enviar'&&r.status===200).length}, no enviados por otra razón ${otros.length}: ${otros.join(', ')}`);
- assert.equal(resultados.length,70);
+ assert.equal(resultados.length,casosReferencia.length);assert.equal(casosReferencia.length,56);
  const por=id=>resultados.find(r=>r.caso.id===id);
  for(const id of ['CASO-016','CASO-017','CASO-049','CASO-050'])assert.ok(!por(id).code||por(id).code!=='DUPLICADO',id);
  // A-02: CASO-001 otra vez, paciente sin acentos y en minúsculas.
@@ -215,13 +213,13 @@ test('CA-209/A-01/A-02: los 70 casos no bloquean (016/017 y 049/050 no cuentan);
  const sinAcentos=c001.caso.paciente.normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase();assert.notEqual(sinAcentos,c001.caso.paciente);
  const otra=await enviarCaso(c001.caso,b=>{b.header.patient_reference='  '+sinAcentos+'  ';});
  assert.equal(otra.status,409,JSON.stringify(otra));assert.equal(otra.code,'DUPLICADO');assert.ok(otra.message.includes(folio001));
- // Guarda: CASO-046 va por la arcada del caso; la misma guarda en la otra arcada no es duplicado.
- const c046=por('CASO-046');
+ // Guarda: CASO-056 va por la arcada del caso; la misma guarda en la otra arcada no es duplicado.
+ const c046=por('CASO-056');
  if(c046.status===200){
   const mismo=await enviarCaso(c046.caso,b=>{b.header.patient_reference=c046.caso.paciente;});assert.equal(mismo.status,409,'la misma arcada sí es duplicado: '+JSON.stringify(mismo.message));
-  const arcada=c046.body.works.flatMap(w=>w.lines.map(l=>l.arch)).find(Boolean);assert.ok(arcada,'CASO-046 trae arcada');
+  const arcada=c046.body.works.flatMap(w=>w.lines.map(l=>l.arch)).find(Boolean);assert.ok(arcada,'CASO-056 trae arcada');
   const contraria=arcada==='superior'?'inferior':'superior';
   const inferior=await enviarCaso(c046.caso,b=>{b.header.patient_reference=c046.caso.paciente;for(const w of b.works)for(const l of w.lines)if(l.arch)l.arch=contraria;});
   assert.equal(inferior.status,200,JSON.stringify(inferior.message));
- }else assert.fail('CASO-046 no se pudo enviar: '+JSON.stringify({status:c046.status,code:c046.code}));
+ }else assert.fail('CASO-056 no se pudo enviar: '+JSON.stringify({status:c046.status,code:c046.code}));
 });

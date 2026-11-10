@@ -4,7 +4,6 @@ import {chromium} from 'playwright';
 import pg from 'pg';
 import {cargarConfig,ownerDb,LAB_ID} from '../apps/api/src/config.js';
 import {AMBITOS_AVISO_CAPTURA,queAmbitoCaptura} from '../shared/captura-textos-configuracion.mjs';
-import {textoElementosSinLista} from '../shared/captura-textos-elementos.mjs';
 
 const env=process.env;
 if(!/^innovatech_erp_local_test_[a-z0-9_]{1,40}$/.test(env.ERP_DB_NAME??'')||!/^302[1-9]$/.test(env.ERP_WEB_PORT??'')||!/^312[1-9]$/.test(env.ERP_API_PORT??'')||!env.ERP_OIDC_PORT)throw Error('Exige arnés aislado con base, web, API y OIDC propios.');
@@ -31,10 +30,9 @@ test('CA-005 navegador: recepción ve lo que falta configurar, también la lista
   assert.ok(texto.includes(`la lista de lo que envía la clínica para ${fija}`),texto);
   for(const scope of faltan)assert.ok(texto.includes(queAmbitoCaptura(scope)),`${scope}: ${texto}`);
   assert.deepEqual(configuracion,[],'el aviso no depende de leer la configuración');
-  await page.getByLabel('Cliente responsable').selectOption({index:1});
-  await page.locator('.captura-trabajos > article').first().getByRole('radiogroup',{name:'Tipo',exact:true}).getByRole('radio',{name:fija,exact:true}).check();
-  const elementos=page.locator('fieldset[data-help-id="captura.elementos"]');
-  await elementos.getByRole('alert').filter({hasText:textoElementosSinLista({tipo:[fija],laboratorio:true})}).waitFor();
+  await page.getByRole('combobox',{name:/Dentista solicitante/}).selectOption({index:1});
+  await page.getByRole('article',{name:'Trabajo 1',exact:true}).getByRole('radiogroup',{name:'Tipo del trabajo 1'}).getByRole('radio',{name:fija,exact:true}).check();
+  await page.getByRole('region',{name:'Lo que envía la clínica, trabajo 1'}).getByText('El laboratorio no ha configurado qué se envía para este tipo.').waitFor();
   assert.deepEqual(errors,[]);
  }finally{
   if(apagados.length)await db.query('UPDATE tech_catalog_items SET active=true,revision=revision+1 WHERE laboratory_id=$1 AND id=ANY($2::uuid[])',[LAB_ID,apagados]);
