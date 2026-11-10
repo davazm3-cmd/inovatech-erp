@@ -97,3 +97,16 @@ test('CA-140: DENTISTA_CON_PORTAL con texto literal y aprobar no abre dinero ni 
  const dinero=await http.get(portal,`/api/v1/tablero/ordenes/${o.orderId}/cotizacion`);assert.ok([403,404].includes(dinero.status),`dinero ${dinero.status}`);
  const ajena=await http.raw(portal,{url:base(otra),headers:{'x-order-context':portalContext}});assert.equal(ajena.status,ajenaAntes,'aprobar no cambia el acceso a otros trabajos');
 });
+
+test('CAP-02: el máximo de pruebas por trabajo no baja de 2 (la prueba de resina se repite)',async()=>{
+ const URL='/api/v1/configuracion/ajustes/ordenes.pruebas';
+ const actual=(await http.get(admin,URL)).body;
+ const uno=await http.post(admin,URL,{expected_revision:actual.revision??'0',payload:{admite_otro:true,maximo_por_trabajo:1},reason:'CAP-02 máximo 1 SINTÉTICO'});
+ assert.equal(uno.status,422,JSON.stringify(uno.body));
+ assert.equal(uno.body.code,'DATOS_INVALIDOS');
+ const dos=await http.post(admin,URL,{expected_revision:actual.revision??'0',payload:{admite_otro:true,maximo_por_trabajo:2},reason:'CAP-02 máximo 2 SINTÉTICO'});
+ assert.equal(dos.status,200,JSON.stringify(dos.body));
+ const o=await capturarOrden(http,recep,{patient:'CAP-02 resina SINTÉTICO'});
+ assert.deepEqual([(await crear(o,{kind:'catalogo',proof_code:code})).status,(await crear(o,{kind:'catalogo',proof_code:code})).status],[201,201]);
+ await politica({admite_otro:true,maximo_por_trabajo:null});
+});
