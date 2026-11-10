@@ -9,36 +9,40 @@
    "docId": "PRO-33",
    "prioridad": "P1",
    "titulo": "Productos y rutas",
-   "pregunta": "Ya quedó claro que no manejan guardas ni ortodoncia y que los modelos van dentro de cada línea. Falta: ¿qué flujo sigue cada uno de estos productos:",
+   "pregunta": "Ya tenemos sus hojas de zirconio y disilicato, metal-porcelana, metal-cerámico y NPG, cerómero, sobre implante, removibles y placas. Falta confirmar:",
    "incisos": [
     {
      "k": "a",
-     "texto": "carilla de porcelana,"
+     "texto": "¿La carilla de porcelana sigue el flujo de disilicato?"
     },
     {
      "k": "b",
-     "texto": "inlay,"
+     "texto": "¿El inlay de cerámica o de resina sigue el de disilicato?"
     },
     {
      "k": "c",
-     "texto": "prótesis totales, parciales, flexibles y rebases,"
+     "texto": "¿Las prótesis totales y parciales siguen el de «Placas»?"
     },
     {
      "k": "d",
-     "texto": "encerado para prótesis y diseño diagnóstico (¿llevan una ruta corta propia o van dentro del trabajo principal, como los modelos?)? ¿Cuáles no se escanean y qué hacen en su lugar?"
+     "texto": "¿Qué flujo siguen las prótesis flexibles y los rebases?"
+    },
+    {
+     "k": "e",
+     "texto": "¿El encerado y el diseño diagnóstico tienen flujo propio o van dentro del trabajo principal, como los modelos?"
     }
    ],
-   "hoy": "Ya hay productos asignados (coronas y puentes de zirconio, metal-cerámica, inlay de composite, esquelético). Quedan por asignar la carilla de porcelana, el inlay y las prótesis totales, parciales, flexibles y rebases. El encerado y el diseño diagnóstico no tienen ruta.",
+   "hoy": "Las hojas del laboratorio del 2026-11-03 («Flujos de producción del laboratorio») ya dan los flujos de zirconio y disilicato, metal-porcelana, metal-cerámico y NPG (incrustaciones y coronas de metal), cerómero, sobre implante, removibles y placas; la lista de precios llama «placa total» a la prótesis total. No dicen nada de la carilla, el inlay de cerámica o resina, las flexibles, los rebases, el encerado ni el diseño diagnóstico. No manejan guardas ni ortodoncia y los modelos van dentro de cada línea.",
    "opciones": [
     {
      "clave": "A",
-     "titulo": "Usar la asignación de ejemplo",
-     "sugerida": false
+     "titulo": "Sí, como dicen las preguntas",
+     "sugerida": true
     },
     {
      "clave": "B",
-     "titulo": "Tabla real del laboratorio",
-     "sugerida": true
+     "titulo": "No, les explicamos cómo (escríbalo en el comentario)",
+     "sugerida": false
     }
    ],
    "notaOpciones": "",
