@@ -19,8 +19,6 @@
 //  · base: lo emite la base de datos y no notify(); la regla lo enciende o lo apaga, y la audiencia es la que fija la base.
 export const CATALOGO_AVISOS = Object.freeze({
   'captura.solicitud_cambio_abierta':{audiencia:'ordenes.revisar'},
-  'captura.pedido_por_aprobar':{dirigido:true},
-  'captura.pedido_rechazado_clinica':{dirigido:true},
   'captura.solicitud_cambio_aplicada':{dirigido:true},
   'captura.solicitud_cambio_rechazada':{dirigido:true},
   'captura.solicitud_cambio_retirada':{dirigido:true},

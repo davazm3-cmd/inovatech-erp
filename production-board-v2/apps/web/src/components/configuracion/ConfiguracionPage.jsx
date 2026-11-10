@@ -3,6 +3,7 @@ import ConectoresMayoresView from './ConectoresMayoresView';
 import PoliticasCaptura from './PoliticasCaptura';
 import UrgenciaClientes from './UrgenciaClientes';
 import ImportarClientes from './ImportarClientes';
+import ImportarDentistas from './ImportarDentistas';
 import ExocadConfiguracion from './ExocadConfiguracion';
 import ExocadPruebasView from './ExocadPruebasView';
 import RemovibleConceptosConfig from './RemovibleConceptosConfig';
@@ -36,7 +37,7 @@ import { AmbitoSection, BorradoresContext, RegistradosContext } from './Ambitos'
 import { UsuariosView, RolesView } from './Usuarios';
 import { SedesView, PersonalView } from './Laboratorio';
 import { CatalogoView } from './Catalogos';
-import { SegmentosView, ListasPreciosView } from './Precios';
+import { ListasPreciosView } from './Precios';
 import { ChecklistView } from './Checklist';
 import { EventosNotifView } from './Avisos';
 import { AuditoriaView } from './Auditoria';
@@ -72,13 +73,13 @@ const VISTAS = {
   'captura-politicas':PoliticasCaptura,
   'captura-urgencia':UrgenciaClientes,
   'importar-clientes':ImportarClientes,
+  'importar-dentistas':ImportarDentistas,
   'removible-clinico':RemovibleConceptosConfig,
   'conceptos-captura':ConceptosCapturaConfig,
   usuarios: UsuariosView,
   roles: RolesView,
   sedes: SedesView,
   personal: PersonalView,
-  segmentos: SegmentosView,
   'listas-precios': ListasPreciosView,
   checklist: ChecklistView,
   'eventos-notif': EventosNotifView,

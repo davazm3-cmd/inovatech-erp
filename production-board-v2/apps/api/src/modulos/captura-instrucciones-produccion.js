@@ -24,7 +24,7 @@ export async function cambiarCabeceraEnProduccion(c,config,{auth,key,orderId,bod
  const dto=await leerOrdenCaptura(c,config,auth,orderId,body.context_id,{lock:true});
  if(dto.cycle.cancelled_at||dto.cycle.delivered_at)fail('ORDEN_CERRADA');
  if(dto.revision!==body.expected_order_revision||dto.admin_revision!==body.expected_admin_revision)fail('REVISION_CAMBIO');
- if(!dto.cycle.frozen_at||dto.cycle.discarded_at||dto.awaiting_clinic_approval)fail('TRANSICION_INVALIDA');
+ if(!dto.cycle.frozen_at||dto.cycle.discarded_at)fail('TRANSICION_INVALIDA');
  const changed={instructions:body.instructions!==undefined&&dto.header.instructions!==body.instructions,
   received_at:body.received_at!==undefined&&!mismoInstanteRecepcion(dto.header.received_at,body.received_at),
   requested_due_date:body.requested_due_date!==undefined&&dto.header.requested_due_date!==body.requested_due_date};

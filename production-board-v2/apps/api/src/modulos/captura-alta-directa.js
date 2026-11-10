@@ -41,7 +41,7 @@ const linkReceipt=receiptFrom({operation_id:z.string(),link_id:z.string()});
 const directReceipt=receiptFrom({operation_id:z.string(),order_id:z.string(),revision:z.string(),header_revision:z.string(),
  works:z.array(z.object({client_work_key:z.string(),work_id:z.string(),work_revision:z.string()})),folio:z.string().nullable(),
  review_status:z.string(),published_at:z.unknown(),quote_valid_until:z.string().nullable(),warnings:z.array(z.unknown()).optional(),suggestions:z.array(z.unknown()).optional(),
- awaiting_clinic_approval:z.boolean().optional(),request_id:z.string().optional(),review_id:z.string().optional()});
+ request_id:z.string().optional(),review_id:z.string().optional()});
 const invalidMedia='Los archivos o enlaces preparados cambiaron. Vuelva a consultarlos antes de continuar.';
 const tokenHash=(key,suffix)=>createHash('sha256').update(`${key}:${suffix}`).digest('hex');
 
@@ -219,8 +219,7 @@ export async function registrar({app,pool,config,options={}}){
    await copyMedia(c,config,{auth,key,body,orderId:draft.order_id,files,links,storage});
    if(action!=='publicar')await exigirElementoCaptura(c,config,{orderId:draft.order_id,auth,contextId:body.context_id});
    const authority=await autoridadCostoNuevoPortal(c,config,auth,clinical,{lock:true});
-   const waiting=action==='enviar'&&authority.policy?.clinic_approves_orders===true&&['clinic_staff','clinic_dentist'].includes(authority.context.kind);
-   if(!waiting)rechazarDuplicadoCaptura(await comprobarDuplicadosCaptura(c,config,auth,{orderId:draft.order_id,contextId:body.context_id}));
+   rechazarDuplicadoCaptura(await comprobarDuplicadosCaptura(c,config,auth,{orderId:draft.order_id,contextId:body.context_id}));
    await completeSuboperation(c,config,auth,draftOp,draft.order_id,draft);
    let quote=null;
    if(['publicar','registrar_aceptar'].includes(action)){

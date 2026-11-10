@@ -104,17 +104,15 @@ test('R117: cotización nueva con precio congelado se bloquea',()=>transaction(a
   pricing_settings_revision,dentist_discount_settings_revision,total,missing_count,created_by,context_id,operation_id)
   VALUES($1,$2,2,'guardada',1,$3,$4,1,1,100,0,$5,$6,$7)`,[f.lab,f.order,f.customer,f.dentist,USERS.admin,f.context,f.operation]),/PRECIO_CONGELADO/);
 }));
-test('adapter entrega segmento activo y descuento heredado por identidad financiera',async()=>{
- const key=randomUUID(),item=randomUUID(),work=randomUUID(),segment=randomUUID();
+test('C1: adapter no entrega segmento y sí el descuento heredado por identidad financiera',async()=>{
+ const key=randomUUID(),item=randomUUID(),work=randomUUID();
  let inactive=false;
  const prior={work_line_key:key,line_kind:'concepto',price_key:'unico',quote_revision:'2',unit_price:'100.00',
   source_metadata:{id:key+':concepto:unico',concepto_id:item,material_id:null,celda_id:null,descuento_aplicado:{pct:null,monto:'10.00',motivo:'Ensayo',actor_id:USERS.admin,registrado_en:'2026-10-01T12:00:00Z'}}};
  const db={query:async(sql)=>{
   let rows=[];
-  if(sql.includes('cp.price_list_id'))rows=[{customer_id:randomUUID(),requesting_dentist_id:randomUUID(),segment_id:segment,dentist_pct:null}];
-  else if(sql.includes('FROM settings_current'))rows=[{revision:'1',payload:{}}];
-  else if(sql.includes('FROM customer_segments'))rows=[{id:segment,active:true,pct:'10.0000',paso:'centavo',revision:'1'}];
-  else if(sql.includes('customer_segment_scopes'))rows=[{scope:'fija/principal'}];
+  if(sql.includes('cp.price_list_id'))rows=[{customer_id:randomUUID(),requesting_dentist_id:randomUUID(),dentist_pct:null}];
+  else if(sql.includes('FROM settings_current'))rows=[{revision:'1',payload:{redondeo:'ninguno',mostrar_iva_incluido:false,activo:false,aplica_sobre_precio_especial:false,tope_pct:'100'}}];
   else if(sql.includes('FROM order_price_lines p'))rows=[prior];
   else if(sql.includes('FROM works w'))rows=[{id:work,revision:'1',tipo:'fija',urgent:false}];
   else if(sql.includes('FROM work_lines l'))rows=[{line_key:key,catalog_item_id:item,catalog_item_version:'1',material_item_id:null,quantity:'1',teeth:[{tooth:11,role:'unidad'}]}];
@@ -122,7 +120,7 @@ test('adapter entrega segmento activo y descuento heredado por identidad financi
   return {rows};
  }};
  const built=await construirEntradaCotizacionCaptura(db,config,randomUUID());
- assert.equal(built.input.segmento.activo,true);
+ assert.equal('segmento' in built.input,false,'C1: el adapter ya no entrega segmento');
  assert.equal(built.input.trabajos[0].lineas[0].descuento_heredado.monto,'10.00');
  assert.equal(built.input.trabajos[0].lineas[0].descuento_heredado.objetivo.id,prior.source_metadata.id);
  inactive=true;prior.unit_price='405.00';prior.source_metadata.origen='segmento (regla)';prior.source_metadata.origen_referencias={lista_id:null};
@@ -136,7 +134,7 @@ test('API real guarda y lee cotización nativa con cálculo del servidor',async(
   for(const permission of['orders.read','orders.economy.read'])await c.query('INSERT INTO order_context_grants(laboratory_id,context_id,permission) VALUES($1,$2,$3)',[f.lab,f.context,permission]);
   const list=(await c.query('SELECT id FROM price_lists WHERE laboratory_id=$1 AND is_default AND active',[f.lab])).rows[0].id;
   await c.query("INSERT INTO price_list_items(laboratory_id,price_list_id,catalog_item_id,price_key,price) VALUES($1,$2,$3,'unico',100)",[f.lab,list,f.item]);
-  for(const [scope,payload]of[['comercial.precios',{precio_por_segmento:false}],['comercial.descuento_dentista',{activo:false,aplica_sobre_precio_especial:false,tope_pct:'100'}]]){
+  for(const [scope,payload]of[['comercial.precios',{redondeo:'ninguno',mostrar_iva_incluido:false}],['comercial.descuento_dentista',{activo:false,aplica_sobre_precio_especial:false,tope_pct:'100'}]]){
    const next=(await c.query('SELECT(coalesce(max(revision),0)+1)::text AS rev FROM settings_versions WHERE laboratory_id=$1 AND scope=$2',[f.lab,scope])).rows[0].rev;
    await c.query('INSERT INTO settings_versions(laboratory_id,scope,revision,payload,actor_id,operation_id,reason) VALUES($1,$2,$3,$4,$5,$6,$7)',[f.lab,scope,next,JSON.stringify(payload),USERS.admin,f.operation,'Configuración SINTÉTICA del ensayo']);
    await c.query('INSERT INTO settings_current(laboratory_id,scope,revision) VALUES($1,$2,$3) ON CONFLICT(laboratory_id,scope) DO UPDATE SET revision=excluded.revision',[f.lab,scope,next]);

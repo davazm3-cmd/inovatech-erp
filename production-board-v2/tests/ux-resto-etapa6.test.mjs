@@ -5,7 +5,7 @@
 //  · AUD-125: columnas de la tabla de Órdenes debajo de 1440 px (fijas, opcionales y la elección recordada por persona).
 //  · H-104: sin ModulePlaceholder ni DefaultSummary; «Datos de contacto» (identidad.contacto), que nadie mostraba, se retiró.
 //  · H-114: en el teléfono la barra ejecutiva plegable (fuera de Producción y Órdenes) no se muestra.
-//  · H-51 y H-111: «Para continuar falta …» en Nota de crédito, Nuevo doctor y Nuevo segmento; Configuración ya no pide «Cierra y
+//  · H-51 y H-111: «Para continuar falta …» en Nota de crédito y Nuevo doctor; Configuración ya no pide «Cierra y
 //    vuelve a abrir» tras un 409.
 import assert from 'node:assert/strict';
 import { test, before, after } from 'node:test';
@@ -221,11 +221,10 @@ test('H-114 · teléfono: la barra plegable no se muestra; Producción y Órdene
   assert.ok(clases(completa).includes('flex') && !clases(completa).includes('hidden'), 'completa: visible también en el teléfono');
 });
 
-test('H-51 · «Para continuar falta …» en Nota de crédito, Nuevo doctor y Nuevo segmento', async () => {
+test('H-51 · «Para continuar falta …» en Nota de crédito y Nuevo doctor', async () => {
   for (const [archivo, re] of [
     ['components/finanzas/Notas.jsx', /<Faltan lista=\{\[!customerId && 'el cliente', customerId && !sel && 'el cargo'/],
     ['components/dentistas/Dialogos.jsx', /<Faltan lista=\{\[!f\.nombre\.trim\(\) && 'el nombre'/],
-    ['components/configuracion/Precios.jsx', /<Faltan lista=\{\[!segmento && \(!form\.code\.trim\(\) \? 'la clave'/],
   ]) assert.match(await fuente(archivo), re, archivo);
   // El Campo de Configuración conecta etiqueta, obligatorio, ayuda y error con el control (useControlAsociado).
   const { Campo } = await cargar('/src/components/configuracion/shared.jsx');

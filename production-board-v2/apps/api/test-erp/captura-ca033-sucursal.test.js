@@ -22,7 +22,7 @@ const counts=async()=>{
 const policy=async branch_required=>{
  const current=(await owner.query('SELECT revision::text AS revision FROM customer_portal_settings WHERE laboratory_id=$1 AND customer_id=$2',[config.labId,customer])).rows[0];
  const result=await http.post(admin,`/api/v1/captura/clientes/${customer}/politicas`,{
-  who_creates_orders:'ambos',clinic_approves_orders:false,visibility:['ordenes'],budget_visibility:'todos',budget_user_id:null,
+  who_creates_orders:'ambos',visibility:['ordenes'],
   branch_required,expected_revision:current?.revision??'0',reason:'Política CA033 SINTÉTICA'});
  assert.equal(result.status,200,JSON.stringify(result.body));
 };

@@ -3,7 +3,6 @@ import {comprobarReferenciaEdicionPortalCaptura,registrarAceptacionEdicionPortal
 import {comprobarReferenciaNuevoPedidoPortal}from './captura-portal-cotizacion.js';
 import {eventoOrden} from './ordenes.js';
 import {comprobarReferenciaCotizacionCaptura} from './captura-cotizacion-referencia.js';
-import {cargarEsperaClinica,exigirAccesoEsperaClinica} from './captura-espera-clinica.js';
 import {leerAutoridadPresupuestoCaptura} from './captura-presupuesto-policy.js';
 import {ApiError} from '../security.js';
 import {labScope,requireAny,audit,currentSettings} from '../comun.js';
@@ -15,16 +14,14 @@ import {cantidadesCobro} from '../../../../shared/captura-cobro.mjs';
 import {longitudTexto} from '../../../../shared/captura-textos.mjs';
 const fail=(code,status=409,message=code)=>{throw new ApiError(status,code,message);};
 const economy=auth=>labScope(auth,'ordenes.economia')||labScope(auth,'finanzas.leer');
-const SEGMENT_SCOPES=['fija','removible','implante'].flatMap(t=>['principal','material','extra'].map(k=>`${t}/${k}`));
 
 export async function autorizarCotizacionCaptura(c,config,auth,{orderId,contextId,write=false}) {
  const resolved=await customerContext(c,auth,contextId,{lock:write});
- let order=(await c.query(`SELECT o.*,cu.kind AS customer_kind,h.requesting_dentist_id,h.customer_branch_id,a.frozen_at,a.current_quote_revision,a.review_status,a.published_at,a.discarded_at,a.cancelled_at
+ const order=(await c.query(`SELECT o.*,cu.kind AS customer_kind,h.requesting_dentist_id,h.customer_branch_id,a.frozen_at,a.current_quote_revision,a.review_status,a.published_at,a.discarded_at,a.cancelled_at
   FROM orders o JOIN customers cu ON(cu.laboratory_id,cu.id)=(o.laboratory_id,o.customer_id)
   JOIN order_header_versions h ON(h.laboratory_id,h.order_id,h.header_revision)=(o.laboratory_id,o.id,o.header_revision)
   JOIN order_admin a ON(a.laboratory_id,a.order_id)=(o.laboratory_id,o.id) WHERE o.laboratory_id=$1 AND o.id=$2 ${write?'FOR UPDATE OF o,a':''}`, [config.labId,orderId])).rows[0];
  if(!order)fail('NO_ENCONTRADO',404);
- order=await cargarEsperaClinica(c,config,order);exigirAccesoEsperaClinica(order,resolved.context,auth.user_id,{write});if(order.clinic_approval_pending)fail('APROBACION_CLINICA_PENDIENTE',409);
  // An economy permission never grants visibility into another author private draft.
  if(order.capture_schema==='captura-v1' && (order.discarded_at || (order.review_status==='borrador' && !order.published_at && order.captured_by!==auth.user_id)))fail('NO_ENCONTRADO',404);
  const model=requireCustomerRead(resolved,{...order,header:{requesting_dentist_id:order.requesting_dentist_id,customer_branch_id:order.customer_branch_id}});
@@ -47,21 +44,17 @@ export async function autorizarCotizacionCaptura(c,config,auth,{orderId,contextI
  return {order,resolved,budget,portal:true};
 }
 export async function construirEntradaCotizacionCaptura(c,config,orderId) {
- const order=(await c.query(`SELECT o.customer_id,h.requesting_dentist_id,cp.price_list_id AS customer_list,cp.segment_id,dp.discount_pct::text AS dentist_pct
+ const order=(await c.query(`SELECT o.customer_id,h.requesting_dentist_id,cp.price_list_id AS customer_list,dp.discount_pct::text AS dentist_pct
   FROM orders o JOIN order_header_versions h ON(h.laboratory_id,h.order_id,h.header_revision)=(o.laboratory_id,o.id,o.header_revision)
   LEFT JOIN customer_profiles cp ON(cp.laboratory_id,cp.customer_id)=(o.laboratory_id,o.customer_id)
   LEFT JOIN dentist_profiles dp ON(dp.laboratory_id,dp.dentist_id)=(h.laboratory_id,h.requesting_dentist_id)
   WHERE o.laboratory_id=$1 AND o.id=$2`,[config.labId,orderId])).rows[0];
  if(!order)fail('NO_ENCONTRADO',404);
- if((await cargarEsperaClinica(c,config,{id:orderId})).clinic_approval_pending)fail('APROBACION_CLINICA_PENDIENTE',409);
  const pricing=await requireSettingsCaptura(c,config,'comercial.precios'),dentistPolicy=await requireSettingsCaptura(c,config,'comercial.descuento_dentista');
+ // CA-111: sin las reglas de precio vigentes no se cotiza ni se supone un valor (C1 quitó `precio_por_segmento`, que lo exigía).
+ if(pricing.payload?.redondeo!=='ninguno'||typeof pricing.payload?.mostrar_iva_incluido!=='boolean')fail('CONFIGURACION_PENDIENTE',409);
  const defaultList=(await c.query('SELECT id FROM price_lists WHERE laboratory_id=$1 AND active AND is_default',[config.labId])).rows[0]?.id??null;
- const segment=order.segment_id?(await c.query(`SELECT id,name,revision::text,active,discount_pct::text AS pct,rounding_step AS paso,price_list_id
-  FROM customer_segments WHERE laboratory_id=$1 AND id=$2`,[config.labId,order.segment_id])).rows[0]:null;
- if(segment){segment.activo=segment.active;delete segment.active;segment.alcance=(await c.query("SELECT work_type||'/'||concept_class AS scope FROM customer_segment_scopes WHERE laboratory_id=$1 AND segment_id=$2",[config.labId,segment.id])).rows.map(r=>r.scope);segment.excepciones=[];
-  // David (2026-10-19): el segmento cobra el precio de su lista y, sin él, el de lista. Sin alcance ni paso declarados aplica a todo y
-  // redondea al centavo, para que dar de alta el segmento en Configuración baste (antes respondía 409 CONFIGURACION_PENDIENTE).
-  if(!segment.alcance.length)segment.alcance=SEGMENT_SCOPES;segment.paso??='centavo';}
+ // C1 (David, 2026-11-09): una sola lista de precios; el segmento del cliente ya no cotiza.
  const price=async(list,item,key)=>list?(await c.query(`SELECT price::text,revision::text,zero_declared,zero_reason FROM price_list_items
   WHERE laboratory_id=$1 AND price_list_id=$2 AND catalog_item_id=$3 AND price_key=$4 AND retired_at IS NULL`,[config.labId,list,item,key])).rows[0]??null:null;
  const works=(await c.query(`SELECT w.id,w.work_revision::text AS revision,ci.category AS tipo,v.urgent,wa.urgency_pct::text,
@@ -134,9 +127,8 @@ export async function construirEntradaCotizacionCaptura(c,config,orderId) {
       nombre:meta.display_name,work_line_key:line.line_key});continue;}
     for(const quantity of quantities){
      const priceLookupKey=quantity.price_key,key=def.replacement?clavePrecioReposicion(def.item):quantity.price_key,id=`${line.line_key}:${def.kind}:${key??'pendiente'}`;
-     const [base,special,exception]=await Promise.all([price(defaultList,def.item,priceLookupKey),price(order.customer_list,def.item,priceLookupKey),price(segment?.price_list_id,def.item,priceLookupKey)]);
-     if(exception)segment.excepciones.push({concepto_id:def.item,clave_precio:key,precio:exception.price,revision:exception.revision});
-     const selected=special??(segment?.activo&&pricing.payload.precio_por_segmento&&exception?exception:null)??base;
+     const [base,special]=await Promise.all([price(defaultList,def.item,priceLookupKey),price(order.customer_list,def.item,priceLookupKey)]);
+     const selected=special??base;
      const entry={id,nombre:meta.display_name,concepto_id:def.item,concepto_revision:meta.version,material_id:def.replacement?def.item:line.material_item_id,celda_id:cell?.price_key??null,
       clase:meta.concept_class,unidad:cell?.active?cell.charge_unit:meta.charge_unit,
       clave_precio:key,cantidad:quantity.quantity,pending:quantity.pending??null,
@@ -161,7 +153,7 @@ export async function construirEntradaCotizacionCaptura(c,config,orderId) {
    urgencia_actor_id:work.urgency_set_by,lineas:financial,incluidas:included,faltantes,urgency_set_at:work.urgency_set_at});
  }
  return {input:{politicas:{precios:{...pricing.payload,revision:pricing.revision},descuento_dentista:{...dentistPolicy.payload,revision:dentistPolicy.revision}},
-  cliente:{id:order.customer_id},dentista:{id:order.requesting_dentist_id,descuento_pct:order.dentist_pct},segmento:segment,trabajos:entries},
+  cliente:{id:order.customer_id},dentista:{id:order.requesting_dentist_id,descuento_pct:order.dentist_pct},trabajos:entries},
   metadata,pricing,dentistPolicy,order,defaultList,commercialRevision};
 }
 export async function vistaPreviaCotizacionCaptura(c,config,orderId,{portal=false}={}){

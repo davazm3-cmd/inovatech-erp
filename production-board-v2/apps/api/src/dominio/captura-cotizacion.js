@@ -11,7 +11,6 @@ const MONEY = /^(?:0|[1-9][0-9]{0,11})(?:\.[0-9]{1,2})?$/;
 const dosDecimales = v => { const [e, d = ''] = v.split('.'); return `${e}.${d.padEnd(2, '0')}`; };
 const PCT = /^(?:0|[1-9][0-9]{0,2})(?:\.[0-9]{1,4})?$/;
 const URGENCY = /^(?:0|[1-9][0-9]{0,2})(?:\.[0-9]{1,2})?$/;
-const STEPS = {centavo: '0.01', peso: '1.00', decena: '10.00'};
 // SPEC §5.5: la celda se resuelve antes de cotizar en pieza/prótesis.
 const UNITS = new Set(['pieza', 'unidad_puente', 'papel_puente', 'arcada', 'aparato', 'protesis', 'gancho', 'cantidad', 'celda']);
 const reject = (code, message = code, status = 422) => {throw new ApiError(status, code, message);};
@@ -113,7 +112,7 @@ SELECT idx,subtotal,base_dentista AS descuento_dentista_base,dd::numeric(14,2)::
 
 export async function cotizarCaptura(c, entrada) {
   const prices = entrada?.politicas?.precios, policy = entrada?.politicas?.descuento_dentista;
-  if (typeof prices?.precio_por_segmento !== 'boolean' || !text(prices.revision)
+  if (!text(prices?.revision)
     || typeof policy?.activo !== 'boolean' || typeof policy?.aplica_sobre_precio_especial !== 'boolean'
     || !text(policy.revision) || policy.tope_pct == null) reject('CONFIGURACION_PENDIENTE', undefined, 409);
   pct(policy.tope_pct);
@@ -123,13 +122,8 @@ export async function cotizarCaptura(c, entrada) {
     reject('DESCUENTO_FUERA_DE_RANGO');
   }
   if (!Array.isArray(entrada.trabajos) || !entrada.trabajos.length) reject('ORDEN_SIN_TRABAJOS');
-  const segment = entrada.segmento;
-  if (segment && typeof segment.activo !== 'boolean') reject('CONFIGURACION_PENDIENTE', undefined, 409);
-  if (segment && prices.precio_por_segmento && segment.activo) {
-    if (!text(segment.id) || !text(segment.revision) || !Array.isArray(segment.alcance)
-      || !STEPS[segment.paso] || !Array.isArray(segment.excepciones)) reject('CONFIGURACION_PENDIENTE', undefined, 409);
-    pct(segment.pct);
-  }
+  // C1 (David, 2026-11-09): una sola lista de precios; el segmento ya no cotiza. Un precio conservado de una cotización
+  // anterior puede traer origen «segmento (…)»: se respeta tal cual, con sus referencias congeladas.
   const rows = [], descriptors = [], warnings = [], pending = [], workIds = new Set(), inheritedRows = new Set(), nombres = [];
   entrada.trabajos.forEach((work, wi) => {
     if (!text(work.id) || workIds.has(work.id) || typeof work.urgente !== 'boolean'
@@ -159,14 +153,9 @@ export async function cotizarCaptura(c, entrada) {
       if(carried && (pendingCell || !['lista','especial','segmento (regla)','segmento (excepción)'].includes(carried.origen)
         || typeof carried.quote_revision!=='string' || !/^[1-9][0-9]{0,17}$/.test(carried.quote_revision)
         || !carried.referencias || typeof carried.referencias!=='object' || Array.isArray(carried.referencias)))reject('DATOS_INVALIDOS');
-      const applicable = segment && segment.activo && prices.precio_por_segmento;
-      const exception = applicable ? segment.excepciones.find(e => e.concepto_id === line.concepto_id && e.clave_precio === line.clave_precio) : null;
-      const inScope = applicable && segment.alcance.includes(`${work.tipo}/${line.clase}`);
       const especial = pendingCell||line.precio_especial == null ? null : money(line.precio_especial);
       const lista = pendingCell||line.precio_lista == null ? null : money(line.precio_lista);
-      const excepcion = !pendingCell&&exception ? money(exception.precio) : null;
-      const origen = carried?.origen ?? (especial != null ? 'especial' : excepcion != null ? 'segmento (excepción)'
-        : inScope && lista != null ? 'segmento (regla)' : 'lista');
+      const origen = carried?.origen ?? (especial != null ? 'especial' : 'lista');
       let d = line.descuento;
       const inherited = line.descuento_heredado;
       const nombre = line.nombre ?? line.concepto_id;
@@ -186,8 +175,8 @@ export async function cotizarCaptura(c, entrada) {
       if (!Array.isArray(adjustments)) reject('DATOS_INVALIDOS');
       for (const a of adjustments) {a.monto = money(a.monto); reason(a.motivo); if (!['mas', 'menos'].includes(a.signo)) reject('DATOS_INVALIDOS');}
       if (line.sin_cargo) reason(line.motivo_sin_cargo);
-      rows.push({idx: rows.length, trabajo: wi, lista, especial, excepcion, conservado:carried?money(carried.precio):null,
-        segmento_pct: inScope ? segment.pct : null, paso: inScope ? STEPS[segment.paso] : '0.01',
+      rows.push({idx: rows.length, trabajo: wi, lista, especial, excepcion: null, conservado:carried?money(carried.precio):null,
+        segmento_pct: null, paso: '0.01',
         cantidad: line.cantidad, sin_cargo: line.sin_cargo === true,
         repeticion_pct: repetition?.trato === 'descuento' ? pct(repetition.pct) : null,
         repeticion_sin_cargo: repetition?.trato === 'sin_cargo', descuento_pct: dis.pct,
@@ -211,11 +200,7 @@ export async function cotizarCaptura(c, entrada) {
           cliente_id: entrada.cliente?.id ?? null, cliente_revision: entrada.cliente?.revision ?? null,
           precio_especial_revision: line.referencias?.precio_especial_revision ?? null,
           politica_precios_revision: prices.revision,
-          segmento_id: origen.startsWith('segmento') ? segment.id : null,
-          segmento_revision: origen.startsWith('segmento') ? segment.revision : null,
-          excepcion_revision: origen === 'segmento (excepción)' ? exception.revision ?? null : null,
-          pct: origen === 'segmento (regla)' ? segment.pct : null,
-          paso: origen === 'segmento (regla)' ? segment.paso : null,
+          segmento_id: null, segmento_revision: null, excepcion_revision: null, pct: null, paso: null,
           precio_lista: lista}});
       if(carried){
         const d=descriptors.at(-1),keys=['lista_id','lista_revision','cliente_id','cliente_revision','precio_especial_revision','politica_precios_revision','segmento_id','segmento_revision','excepcion_revision','pct','paso','precio_lista'];

@@ -32,7 +32,7 @@ before(async()=>{
   await c.query('COMMIT');
  }catch(e){await c.query('ROLLBACK');throw e;}finally{c.release();}
  const revision=(await owner.query('SELECT revision::text FROM customer_portal_settings WHERE laboratory_id=$1 AND customer_id=$2',[config.labId,customerId])).rows[0].revision;
- const policy=await http.post(lab,`/api/v1/captura/clientes/${customerId}/politicas`,{who_creates_orders:'ambos',clinic_approves_orders:false,visibility:['ordenes'],budget_visibility:'todos',budget_user_id:null,branch_required:false,expected_revision:revision,reason:'Historia CA215 SINTÉTICA'});
+ const policy=await http.post(lab,`/api/v1/captura/clientes/${customerId}/politicas`,{who_creates_orders:'ambos',visibility:['ordenes'],branch_required:false,expected_revision:revision,reason:'Historia CA215 SINTÉTICA'});
  assert.equal(policy.status,200,JSON.stringify(policy.body));
 });
 after(async()=>{await app?.close();await owner.end();});

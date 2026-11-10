@@ -9,7 +9,7 @@ after(() => owner.end());
 const line = (changes = {}) => ({id: 'l1', concepto_id: 'c1', concepto_revision: '1',
   clase: 'principal', unidad: 'pieza', cantidad: '2', precio_lista: '450.00',
   precio_especial: null, sin_cargo: false, referencias: {lista_id: 'lista', lista_revision: '1'}, ...changes});
-const input = () => ({politicas: {precios: {precio_por_segmento: true, revision: '1'},
+const input = () => ({politicas: {precios: {revision: '1'},
   descuento_dentista: {activo: false, aplica_sobre_precio_especial: false, tope_pct: '100', revision: '1'}},
   dentista: {id: 'd1', descuento_pct: null}, segmento: null,
   trabajos: [{id: 'w1', revision: '1', tipo: 'fija', urgente: true, urgencia_pct: '30', lineas: [line()]}]});
@@ -46,35 +46,23 @@ test('R111 / S31: ambas políticas y todos sus campos son explícitos', async ()
   for (const key of ['precios', 'descuento_dentista']) {
     const i = input(); delete i.politicas[key]; await rejects(i, 'CONFIGURACION_PENDIENTE');
   }
-  const i = input(); delete i.politicas.precios.precio_por_segmento;
+  const i = input(); delete i.politicas.precios.revision;
   await rejects(i, 'CONFIGURACION_PENDIENTE');
 });
-test('R96 / S07: segmento redondea por paso antes de multiplicar', async () => {
-  for (const [paso, price] of [['centavo', '405.00'], ['peso', '405.00'], ['decena', '410.00']]) {
+test('C1: un segmento en la entrada ya no cambia el precio ni el origen (una sola lista)', async () => {
+  for (const paso of ['centavo', 'peso', 'decena']) {
     const i = input(); i.segmento = segment({paso});
     const r = await quote(i);
-    assert.equal(r.trabajos[0].lineas[0].precio_unitario, price);
-    assert.equal(r.trabajos[0].lineas[0].origen_referencias.segmento_revision, '7');
+    assert.equal(r.trabajos[0].lineas[0].precio_unitario, '450.00');
+    assert.equal(r.trabajos[0].lineas[0].origen, 'lista');
   }
-  const i = input(); i.segmento = segment({paso: 'peso'});
-  i.trabajos[0].lineas[0].precio_lista = '4.35'; i.segmento.pct = '50';
-  assert.equal((await quote(i)).trabajos[0].lineas[0].precio_unitario, '2.00');
-});
-test('R97–99 / S11–13: precio especial por línea, excepción fuera alcance, segmento inactivo', async () => {
   const i = input(); i.segmento = segment({excepciones: [{concepto_id: 'c2', precio: '350.00'}]});
   i.trabajos[0].lineas = [line({precio_especial: '850.00'}),
     line({id: 'l2', concepto_id: 'c2', clase: 'extra', cantidad: '1', precio_lista: '400.00'})];
   const r = await quote(i);
-  assert.deepEqual(r.trabajos[0].lineas.map(l => [l.precio_unitario, l.origen]),
-    [['850.00', 'especial'], ['350.00', 'segmento (excepción)']]);
-  i.segmento.activo = false;
-  assert.equal((await quote(i)).trabajos[0].lineas[1].precio_unitario, '400.00');
-});
-test('R96: línea fuera alcance y política apagada usan lista', async () => {
-  const i = input(); i.segmento = segment({alcance: []});
-  assert.equal((await quote(i)).total, '1170.00');
-  i.segmento.alcance = ['fija/principal']; i.politicas.precios.precio_por_segmento = false;
-  assert.equal((await quote(i)).total, '1170.00');
+  assert.deepEqual(r.trabajos[0].lineas.map(l => [l.precio_unitario, l.origen]), [['850.00', 'especial'], ['400.00', 'lista']]);
+  i.segmento = null;
+  assert.equal((await quote(i)).total, r.total);
 });
 test('S01–03: sin precio nunca equivale0; sin cargo explícito exige motivo', async () => {
   const i = input(); i.trabajos[0].lineas[0].precio_lista = null;
@@ -216,12 +204,6 @@ test('R110: desbordes numeric(14,2) son rechazo determinista, no errorSQL503', a
   i.trabajos[0].lineas = [line({cantidad: '1', precio_lista: '600000000000.00'}),
     line({id: 'l2', cantidad: '1', precio_lista: '600000000000.00'})];
   await assert.rejects(quote(i), e => e.code === 'DATOS_INVALIDOS' && e.status === 422);
-});
-test('R96/111: segmento presente requiere activo booleano, sin suponer política', async () => {
-  for (const activo of ['false', 'true', null, undefined]) {
-    const i = input(); i.segmento = segment({activo});
-    await assert.rejects(quote(i), e => e.code === 'CONFIGURACION_PENDIENTE' && e.status === 409);
-  }
 });
 test('R111/203: trato de repetición con descuento exige porcentaje configurado', async () => {
   for (const pct of [null, undefined]) {

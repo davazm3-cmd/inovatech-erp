@@ -37,7 +37,7 @@ test('CA228: ignorar corpus inyectado y contexto personal; flag false no devuelv
  assert.equal(responderAyudaCaptura('guardar',{available:true}).items.length>0,true);
 });
 test('ayuda de nuevas acciones limita exocad al laboratorio y no promete restauración automática',()=>{
- assert.ok(GUIAS_CAPTURA.some(g=>g.id==='captura.aprobacion-clinica'));
+ assert.ok(!GUIAS_CAPTURA.some(g=>g.id==='captura.aprobacion-clinica')); // CAP-12: R-230 retirada
  assert.ok(GUIAS_CAPTURA.some(g=>g.id==='captura.repeticion'));
  assert.match(GUIAS_CAPTURA.find(g=>g.id==='captura.estado').text,/no restaura automáticamente/);
  assert.match(GUIAS_CAPTURA.find(g=>g.id==='captura.impresion').text,/no prueba/);

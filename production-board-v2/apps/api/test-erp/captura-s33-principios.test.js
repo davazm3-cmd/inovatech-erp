@@ -81,14 +81,12 @@ test('CA-003: no hay una segunda tabla para las entidades del núcleo (ERP-GUIA-
 });
 
 // ── CA-004 ─────────────────────────────────────────────────────────────────────────────────────────────────────────
-// Seis comandos de Captura autorizan sobre el pedido en un gancho preValidation propio. Se declaran con csrfPrimero y un
+// Cuatro comandos de Captura autorizan sobre el pedido en un gancho preValidation propio. Se declaran con csrfPrimero y un
 // gancho global (app.js) comprueba sesión y CSRF antes; con un pedido que no existe un CSRF inválido da 403 CSRF_INVALIDO.
 const CSRF_DESPUES_DE_BUSCAR_ORDEN=new Set([
   '/api/v1/captura/ordenes/:id/presupuesto/conversion-preview',
   '/api/v1/captura/ordenes/:id/presupuesto/publicar',
   '/api/v1/captura/ordenes/:id/presupuesto/convertir',
-  '/api/v1/captura/ordenes/:id/aprobacion-clinica/solicitar',
-  '/api/v1/captura/ordenes/:id/aprobacion-clinica/resolver',
   '/api/v1/captura/ordenes/:id/edicion/vista-previa',
 ]);
 const cuerpoVacio=()=>({context_id:env.context});
@@ -272,7 +270,7 @@ test('CA-004: sin CSRF válido, los comandos que buscan la orden primero tambié
     if(x.status!==403||x.body?.code!=='CSRF_INVALIDO')fallos.push(`${r.url} -> ${x.status} ${x.body?.code}`);
   }
   assert.deepEqual(fallos,[]);
-  assert.equal(comandos().filter(r=>CSRF_DESPUES_DE_BUSCAR_ORDEN.has(r.url)).length,6);
+  assert.equal(comandos().filter(r=>CSRF_DESPUES_DE_BUSCAR_ORDEN.has(r.url)).length,4);
 });
 
 // ── CA-007 ─────────────────────────────────────────────────────────────────────────────────────────────────────────

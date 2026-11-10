@@ -25,8 +25,8 @@ try {
   assert.equal(sql(`SELECT active||' | '||revision FROM tech_catalog_items WHERE catalog_key='materiales' AND code='rec-${sufijo}'`), 'false | 2');
   ok('elemento desactivado (BD, revisión 2)');
 
-  // 2. Segmento, lista de precios y precio con motivo.
-  await irA(page, 'Precios y segmentos');
+  // 2. Lista de precios y precio con motivo.
+  await irA(page, 'Precios');
   const listas = page.getByRole('region', { name: 'Listas de precios' });
   await listas.getByRole('button', { name: 'Nueva lista' }).click();
   const dl = page.getByRole('dialog');
@@ -36,17 +36,6 @@ try {
   await page.locator('[data-sonner-toast]').getByText('Lista creada').first().waitFor();
   assert.equal(sql(`SELECT name||' | '||is_default||' | '||active FROM price_lists WHERE code='REC-${sufijo}'`), `Lista recorrido ${sufijo} | false | true`);
   ok('lista de precios creada (BD)');
-  const segs = page.getByRole('region', { name: 'Segmentos de cliente' });
-  await segs.getByRole('button', { name: 'Nuevo segmento' }).click();
-  const ds = page.getByRole('dialog');
-  await ds.getByLabel('Clave').fill(`rec-${sufijo}`);
-  await ds.getByLabel('Nombre').fill(`Segmento recorrido ${sufijo}`);
-  // Sin «Descuento (%)» (David, 2026-10-19): el descuento del segmento va en el precio de su lista.
-  await ds.getByLabel('Lista de precios').selectOption({ label: `Lista recorrido ${sufijo}` });
-  await ds.getByRole('button', { name: 'Crear segmento' }).click();
-  await page.locator('[data-sonner-toast]').getByText('Segmento creado').first().waitFor();
-  assert.equal(sql(`SELECT pl.code FROM customer_segments s JOIN price_lists pl ON pl.id=s.price_list_id WHERE s.code='rec-${sufijo}'`), `REC-${sufijo}`);
-  ok('segmento creado con lista propia (BD)');
   // Precio en la nueva lista (columna de la matriz), con motivo obligatorio.
   const variante = 'Corona de zirconio · EJEMPLO';
   const celda = listas.getByLabel(`Precio de ${variante} en Lista recorrido ${sufijo}`);
@@ -64,7 +53,7 @@ try {
   ok('precio guardado (BD 2222.50) con motivo en auditoría');
   await page.reload();
   await page.getByRole('button', { name: 'Configuración', exact: true }).click();
-  await irA(page, 'Precios y segmentos');
+  await irA(page, 'Precios');
   assert.equal(await page.getByRole('region', { name: 'Listas de precios' }).getByLabel(`Precio de ${variante} en Lista recorrido ${sufijo}`).inputValue(), '2222.5');
   ok('tras recargar, el precio persiste');
   assert.equal(await page.getByRole('region', { name: 'Listas de precios' }).getByRole('button', { name: 'Importar Excel' }).isDisabled(), true);

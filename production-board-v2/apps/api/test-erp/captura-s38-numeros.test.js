@@ -36,7 +36,7 @@ test('CA-222 / V-085: 10.005 de descuento por la ruta comercial es 400 FORMATO_I
  assert.equal(dinero.status,400,'el dinero como number se rechaza: '+JSON.stringify(dinero.body));
 });
 const linea=d=>({id:'l1',concepto_id:'c1',nombre:'Corona',concepto_revision:'1',clase:'principal',unidad:'pieza',cantidad:'1',precio_lista:'1400.00',precio_especial:null,sin_cargo:false,referencias:{lista_id:'lista',lista_revision:'1'},descuento:d});
-const entrada=l=>({politicas:{precios:{precio_por_segmento:true,revision:'1'},descuento_dentista:{activo:false,aplica_sobre_precio_especial:false,tope_pct:'100',revision:'1'}},
+const entrada=l=>({politicas:{precios:{revision:'1'},descuento_dentista:{activo:false,aplica_sobre_precio_especial:false,tope_pct:'100',revision:'1'}},
  dentista:{id:'d1',descuento_pct:null},segmento:null,trabajos:[{id:'w1',revision:'1',tipo:'fija',urgente:false,urgencia_pct:null,lineas:[l]}]});
 test('CA-222: el motor de cotización rechaza 30.12345 % y 10.005 sin redondear, con los textos V-084 y V-085 (400)',async()=>{
  await assert.rejects(cotizarCaptura(owner,entrada(linea({pct:'30.12345',motivo:'Ensayo'}))),e=>{assert.equal(e.code,'FORMATO_INVALIDO');assert.equal(e.status,400);assert.equal(e.message,textoPorcentajeInvalido());return true;});

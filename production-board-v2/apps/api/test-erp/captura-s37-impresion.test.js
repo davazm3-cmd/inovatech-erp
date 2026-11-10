@@ -14,13 +14,15 @@ const base = '/api/v1/captura/ordenes';
 const NOTA = 'Nota interna SINTÉTICA S37 no imprimir';
 const get = (session, orderId, ctx, suffix = 'hoja-produccion') => http.raw(session, {url: `${base}/${orderId}/${suffix}`, headers: {'x-order-context': ctx}});
 const outputs = async orderId => (await owner.query('SELECT count(*)::int n FROM order_output_log WHERE laboratory_id=$1 AND order_id=$2', [config.labId, orderId])).rows[0].n;
-const policy = async (visibility, designated = null) => {
+const policy = async () => {
   const revision = (await owner.query('SELECT revision::text FROM customer_portal_settings WHERE laboratory_id=$1 AND customer_id=$2', [config.labId, customer])).rows[0]?.revision ?? '0';
   const r = await http.post(lab, `/api/v1/captura/clientes/${customer}/politicas`, {
-    who_creates_orders: 'ambos', clinic_approves_orders: false, visibility: ['ordenes'], budget_visibility: visibility,
-    budget_user_id: designated, branch_required: false, expected_revision: revision, reason: 'Política S37 SINTÉTICA'});
+    who_creates_orders: 'ambos', visibility: ['ordenes'], branch_required: false, expected_revision: revision, reason: 'Política S37 SINTÉTICA'});
   assert.equal(r.status, 200, JSON.stringify(r.body));
 };
+// CAP-12 (R-231): la casilla «Mis dentistas ven los precios» es la única condición para el personal de la clínica.
+const casilla = async visible => owner.query(`INSERT INTO customer_price_visibility_versions(laboratory_id,customer_id,revision,dentists_see_prices,context_id,actor_id)
+  SELECT $1,$2,COALESCE(MAX(revision),0)+1,$3,$4,$5 FROM customer_price_visibility_versions WHERE laboratory_id=$1 AND customer_id=$2`, [config.labId, customer, visible, contexts.staff, USERS.admin]);
 async function addOrder(c, {patient, works, submitted = true}) {
   const order = randomUUID();
   await c.query(`INSERT INTO orders(laboratory_id,id,captured_by,submitted_by,submitted_at,contract_version,customer_id,capture_context_id,submitted_context_id,capture_schema)
@@ -79,7 +81,7 @@ before(async () => {await habilitarUrgenciaClientesSintetica(owner,config.labId,
     }
     const operation = randomUUID();
     await c.query("INSERT INTO operations(laboratory_id,actor_id,operation_id,command,request_hash) VALUES($1,$2,$3,'guardarConfiguracion','s37-sintetico')", [config.labId, USERS.admin, operation]);
-    for (const [scope, payload] of [['comercial.precios', {precio_por_segmento: false}], ['comercial.descuento_dentista', {activo: false, aplica_sobre_precio_especial: false, tope_pct: '100'}], ['ordenes.presupuestos', {vigencia_dias: 7}], ['ordenes.duplicados', {valor: 24, unidad: 'horas'}]]) {
+    for (const [scope, payload] of [['comercial.precios', {redondeo:'ninguno',mostrar_iva_incluido:false}], ['comercial.descuento_dentista', {activo: false, aplica_sobre_precio_especial: false, tope_pct: '100'}], ['ordenes.presupuestos', {vigencia_dias: 7}], ['ordenes.duplicados', {valor: 24, unidad: 'horas'}]]) {
       const revision = (await c.query('SELECT (coalesce(max(revision),0)+1)::text AS revision FROM settings_versions WHERE laboratory_id=$1 AND scope=$2', [config.labId, scope])).rows[0].revision;
       await c.query('INSERT INTO settings_versions(laboratory_id,scope,revision,payload,actor_id,operation_id,reason) VALUES($1,$2,$3,$4,$5,$6,$7)', [config.labId, scope, revision, JSON.stringify(payload), USERS.admin, operation, 'Configuración S37 SINTÉTICA']);
       await c.query('INSERT INTO settings_current(laboratory_id,scope,revision) VALUES($1,$2,$3) ON CONFLICT(laboratory_id,scope) DO UPDATE SET revision=excluded.revision', [config.labId, scope, revision]);
@@ -96,7 +98,7 @@ before(async () => {await habilitarUrgenciaClientesSintetica(owner,config.labId,
     await c.query("INSERT INTO order_notes(laboratory_id,id,order_id,body,created_by,updated_by) VALUES($1,$2,$3,$4,$5,$5)", [config.labId, randomUUID(), ids.urgente.id, NOTA, USERS.admin]);
     await c.query('COMMIT');
   } catch (error) {await c.query('ROLLBACK'); throw error;} finally {c.release();}
-  await policy('todos');
+  await policy();
   // CASO-007: urgencia 30 % solo en el primer trabajo.
   const revision = (await owner.query('SELECT coalesce(max(revision),0)::text AS revision FROM work_admin WHERE laboratory_id=$1 AND work_id=$2', [config.labId, ids.urgente.works[0]])).rows[0].revision;
   const u = await http.post(lab, `${base}/${ids.urgente.id}/urgencia`, {context_id: contexts.lab, expected_revision: revision, work_id: ids.urgente.works[0], pct: '30', reason: 'Urgencia S37 SINTÉTICA'}, {extraHeaders: {'x-order-context': contexts.lab}});
@@ -175,26 +177,24 @@ test('CA-190 R-231: presupuesto impreso lleva «Sin validez fiscal»; importes s
   assert.match(adminHtml, /1100\.00|1,100\.00|1100/);
   assert.doesNotMatch(adminHtml, /internal_cost|remuneration|Nota interna/);
 
-  // Política «todos»: el personal de clínica ve el presupuesto publicado, incluidos importes, y el documento sigue siendo no fiscal.
+  // Casilla encendida: el personal de clínica ve el presupuesto publicado, incluidos importes, y el documento sigue siendo no fiscal.
+  await casilla(true);
   const staffTodos = await get(staff, ids.presupuesto.id, contexts.staff, 'documento-clinica');
   assert.equal(staffTodos.status, 200, JSON.stringify(staffTodos.body));
   assert.match(htmlDocumentoClinica(staffTodos.body, {printedAt: '2026-10-16'}), /Sin validez fiscal/);
 
-  // Política «designada» (otra persona): el personal no recibe importes ni el documento.
-  await policy('designada', USERS.admin);
+  // Casilla de precios apagada: el personal no recibe importes ni el documento; el administrador sí.
+  await casilla(false);
   try {
     const staffDesignada = await get(staff, ids.presupuesto.id, contexts.staff, 'documento-clinica');
-    if (staffDesignada.status === 200) {
-      assert.ok(!staffDesignada.body.commercial, 'sin importes para el personal');
-      const html = htmlDocumentoClinica(staffDesignada.body, {printedAt: '2026-10-16'});
-      assert.match(html, /Sin validez fiscal/);
-      assert.doesNotMatch(html, /1100|1,100/);
-    } else assert.ok([403, 404].includes(staffDesignada.status), JSON.stringify(staffDesignada.body));
+    // V-310 (decisión 38 de cierre): sin la casilla, el personal no ve ni imprime el presupuesto.
+    assert.equal(staffDesignada.status, 403, JSON.stringify(staffDesignada.body));
+    assert.equal(staffDesignada.body.code, 'NO_AUTORIZADO');
     assert.doesNotMatch(JSON.stringify(staffDesignada.body), /1100/);
     const adminDesignada = await get(lab, ids.presupuesto.id, contexts.admin, 'documento-clinica');
     assert.equal(adminDesignada.status, 200, JSON.stringify(adminDesignada.body));
     assert.ok(adminDesignada.body.commercial);
-  } finally {await policy('todos');}
+  } finally {await policy();}
 
   // Personal sin presupuesto publicado (orden ya enviada): documento sin sección comercial.
   const submittedStaff = await get(staff, ids.fija.id, contexts.staff, 'documento-clinica');

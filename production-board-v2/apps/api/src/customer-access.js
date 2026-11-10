@@ -59,11 +59,6 @@ export async function authorizeNewCustomerOrder(db,auth,body,{lock=false,recover
 }
 export async function authorizeStoredOperation(db,auth,operation,{lock=false,selected}={}) {
  if(selected && selected!==operation.context_id) throw new ApiError(403,'NO_AUTORIZADO');
- if(operation.command==='resolverAprobacionClinica'){
-  const resolved=await customerContext(db,auth,operation.context_id,{lock});const ctx=resolved.context;
-  if(ctx?.kind!=='clinic_admin'||ctx.customer_id!==operation.customer_id||!ctx.permissions.includes('orders.read')||!(await db.query('SELECT 1 FROM order_clinic_approval_requests WHERE laboratory_id=$1 AND order_id=$2 AND customer_id=$3',[auth.laboratory_id,operation.order_id,ctx.customer_id])).rowCount)throw new ApiError(403,'NO_AUTORIZADO');
-  return resolved; // Histórico/replay: no sustituye checks actuales de execute/authorize117.
- }
  return authorizeNewCustomerOrder(db,auth,{context_id:operation.context_id,customer_id:operation.customer_id,
   capture_schema:operation.capture_schema??null,header:{requesting_dentist_id:operation.requesting_dentist_id}},{lock,recovery:true});
 }

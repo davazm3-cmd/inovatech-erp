@@ -20,6 +20,8 @@ const aislados = [
   ['api_s4_admin_clinica', 'captura-s4-admin-clinica.test.js'],
   // Respuesta 25: importación de clientes desde Excel con filtro de seguridad (crea clínicas SINTÉTICAS y bitácora).
   ['api_s5_importar_clientes', 'captura-s5-importar-clientes.test.js'],
+  // ARR-06: importación de dentistas desde Excel (crea dentistas, clínicas y cuentas independientes SINTÉTICOS y bitácora).
+  ['api_arr06_importar_dentistas', 'dentistas-importacion-arr06.test.js'],
   ['api_duplicados_mixto', 'captura-duplicados-contexto-mixto.test.js'],
   ['api_sin_pruebas', 'captura-pruebas.test.js'],
   ['api_paridad70', 'captura-paridad-clinica-api-70.test.js'],
@@ -76,8 +78,6 @@ const aislados = [
   ['api_s25_tipo_vacio', 'captura-s25-ca061-tipo.test.js'],
   ['api_s26_unilateral', 'captura-s26-ca079-unilateral.test.js'],
   ['api_s26_extras', 'captura-s26-ca077-080.test.js'],
-  ['api_s28_catalogo_segmentos', 'captura-s28-catalogo-segmentos.test.js'],
-  ['api_d13_ca096', 'captura-d13-ca096-segmentos.test.js'],
   ['api_s28_cotejo', 'captura-s28-cotejo.test.js'],
   ['api_s29_cotejo', 'captura-s29-cotejo.test.js'],
   ['api_s29_config_pendiente', 'captura-s29-config-pendiente.test.js'],

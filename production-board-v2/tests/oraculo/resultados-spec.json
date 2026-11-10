@@ -99,11 +99,11 @@
   },
   "resumen": {
     "casos": 70,
-    "subtotal": "70/70",
+    "subtotal": "61/70",
     "recargo": "70/70",
-    "total": "70/70",
-    "desglose_por_concepto": "70/70",
-    "saldo": "69/70",
+    "total": "61/70",
+    "desglose_por_concepto": "61/70",
+    "saldo": "60/70",
     "bloqueos": 0,
     "trabajos": 79,
     "ordenes_con_varios_trabajos": 9,
@@ -111,13 +111,113 @@
     "comprobaciones_dec_cap_109": "10/10",
     "segmentos": "Convenio clínicas 93/93 con 3 excepciones · Maquila laboratorios 26/26 con 2 excepciones"
   },
-  "diferencias_de_total": [],
+  "diferencias_de_total": [
+    {
+      "id": "CASO-006",
+      "esperado": "2340.00",
+      "spec": "2600.00",
+      "bloqueo": null
+    },
+    {
+      "id": "CASO-008",
+      "esperado": "3660.00",
+      "spec": "4050.00",
+      "bloqueo": null
+    },
+    {
+      "id": "CASO-018",
+      "esperado": "7320.00",
+      "spec": "8100.00",
+      "bloqueo": null
+    },
+    {
+      "id": "CASO-020",
+      "esperado": "1170.00",
+      "spec": "1300.00",
+      "bloqueo": null
+    },
+    {
+      "id": "CASO-041",
+      "esperado": "2440.00",
+      "spec": "2700.00",
+      "bloqueo": null
+    },
+    {
+      "id": "CASO-054",
+      "esperado": "1170.00",
+      "spec": "1300.00",
+      "bloqueo": null
+    },
+    {
+      "id": "CASO-060",
+      "esperado": "1170.00",
+      "spec": "1300.00",
+      "bloqueo": null
+    },
+    {
+      "id": "CASO-065",
+      "esperado": "1120.00",
+      "spec": "1200.00",
+      "bloqueo": null
+    },
+    {
+      "id": "CASO-070",
+      "esperado": "1170.00",
+      "spec": "1300.00",
+      "bloqueo": null
+    }
+  ],
   "diferencias_de_saldo": [
+    {
+      "id": "CASO-006",
+      "esperado": "0.00",
+      "spec": "260.00"
+    },
+    {
+      "id": "CASO-008",
+      "esperado": "0.00",
+      "spec": "390.00"
+    },
+    {
+      "id": "CASO-018",
+      "esperado": "0.00",
+      "spec": "780.00"
+    },
+    {
+      "id": "CASO-020",
+      "esperado": "0.00",
+      "spec": "130.00"
+    },
     {
       "id": "CASO-037",
       "esperado": "1300.00",
       "spec": null,
       "motivo": "Cancelada: no cuenta para finanzas (DP7); el desglose queda en la historia"
+    },
+    {
+      "id": "CASO-041",
+      "esperado": "0.00",
+      "spec": "260.00"
+    },
+    {
+      "id": "CASO-054",
+      "esperado": "1170.00",
+      "spec": "1300.00"
+    },
+    {
+      "id": "CASO-060",
+      "esperado": "0.00",
+      "spec": "130.00"
+    },
+    {
+      "id": "CASO-065",
+      "esperado": "1120.00",
+      "spec": "1200.00"
+    },
+    {
+      "id": "CASO-070",
+      "esperado": "1170.00",
+      "spec": "1300.00"
     }
   ],
   "diferencias_de_forma": {
@@ -606,16 +706,16 @@
     {
       "id": "S-07",
       "reglas": "R-108 · DP2 · C3",
-      "que_prueba": "Recargo después del precio de segmento: CASO-007 de un dentista de Convenio → 2 × 410 = 820; 30 % = 246; total 1,066",
+      "que_prueba": "C1 · Recargo sobre el precio de lista (los segmentos ya no rebajan): CASO-007 → 900; 30 % = 270; total 1,170",
       "esperado": {
-        "subtotal": "820.00",
-        "recargo": "246.00",
-        "total": "1066.00"
+        "subtotal": "900.00",
+        "recargo": "270.00",
+        "total": "1170.00"
       },
       "obtenido": {
-        "subtotal": "820.00",
-        "recargo": "246.00",
-        "total": "1066.00"
+        "subtotal": "900.00",
+        "recargo": "270.00",
+        "total": "1170.00"
       },
       "pasa": true
     },
@@ -667,18 +767,18 @@
     {
       "id": "S-11",
       "reglas": "R-98 y R-99 · C3",
-      "que_prueba": "Precio especial gana sobre el segmento: CASO-008 (Convenio) con zirconia especial 850 → 3 × 850 (especial) + 3 × 410 (segmento) = 3,780",
+      "que_prueba": "C1 · Precio especial gana sobre la lista: CASO-008 con zirconia especial 850 → 3 × 850 (especial) + 3 × 450 (lista) = 3,900",
       "esperado": {
-        "total": "3780.00",
+        "total": "3900.00",
         "origenes": [
-          "puente:segmento (regla)",
+          "puente:lista",
           "zirconia_monolitica:especial"
         ]
       },
       "obtenido": {
-        "total": "3780.00",
+        "total": "3900.00",
         "origenes": [
-          "puente:segmento (regla)",
+          "puente:lista",
           "zirconia_monolitica:especial"
         ]
       },
@@ -687,21 +787,21 @@
     {
       "id": "S-12",
       "reglas": "R-97 · C3",
-      "que_prueba": "Excepción del segmento gana sobre la regla: CASO-054 (Convenio) con corona en 350 → 350 + 810 = 1,160",
+      "que_prueba": "C1 · Una excepción de segmento heredada ya no existe: CASO-054 sigue a precio de lista, 400 + 900 = 1,300",
       "esperado": {
         "estado": "cotizada",
-        "total": "1160.00"
+        "total": "1300.00"
       },
       "obtenido": {
         "estado": "cotizada",
-        "total": "1160.00"
+        "total": "1300.00"
       },
       "pasa": true
     },
     {
       "id": "S-13",
       "reglas": "R-101 · H-17",
-      "que_prueba": "Un segmento inactivo no aplica: CASO-054 con Convenio desactivado → 400 + 900 = 1,300",
+      "que_prueba": "C1 · El estado de un segmento no cambia el precio: CASO-054 con Convenio desactivado → 400 + 900 = 1,300",
       "esperado": {
         "estado": "cotizada",
         "total": "1300.00"
@@ -993,14 +1093,14 @@
     {
       "id": "S-32",
       "reglas": "R-107 · DP3",
-      "que_prueba": "Descuento del dentista con precio especial: si no aplica sobre el especial, la base excluye esas líneas (S-11 + 10 % → 3,780 − 123 = 3,657; si aplica: 3,780 − 378 = 3,402)",
+      "que_prueba": "Descuento del dentista con precio especial: si no aplica sobre el especial, la base excluye esas líneas (S-11 + 10 % → 3,900 − 135 = 3,765; si aplica: 3,900 − 390 = 3,510)",
       "esperado": {
-        "no_aplica_sobre_especial": "3657.00",
-        "aplica_sobre_especial": "3402.00"
+        "no_aplica_sobre_especial": "3765.00",
+        "aplica_sobre_especial": "3510.00"
       },
       "obtenido": {
-        "no_aplica_sobre_especial": "3657.00",
-        "aplica_sobre_especial": "3402.00"
+        "no_aplica_sobre_especial": "3765.00",
+        "aplica_sobre_especial": "3510.00"
       },
       "pasa": true
     },
@@ -1149,19 +1249,19 @@
     {
       "id": "S-42",
       "reglas": "R-108 y R-109 · DP2, DEC-CAP-50",
-      "que_prueba": "Un trabajo urgente cuyo importe ya calculado es 1,500 (CASO-054 de Convenio: corona 360 + zirconia 810 por segmento, + 330 de ajuste con motivo, ejemplo), con 20 %: 1,500 + 300 = 1,800, con el renglón «Urgencia 20 % sobre $1,500» al final (forma de R-109: «… = $300»)",
+      "que_prueba": "Un trabajo urgente cuyo importe ya calculado es 1,630 (CASO-054 a precio de lista, C1: corona 400 + zirconia 900, + 330 de ajuste con motivo, ejemplo), con 20 %: 1,630 + 326 = 1,956, con el renglón «Urgencia 20 % sobre $1,630» al final (forma de R-109: «… = $300»)",
       "esperado": {
-        "base": "1500.00",
-        "recargo": "300.00",
-        "total": "1800.00",
-        "renglon": "Urgencia 20 % sobre $1,500.00 = $300.00",
+        "base": "1630.00",
+        "recargo": "326.00",
+        "total": "1956.00",
+        "renglon": "Urgencia 20 % sobre $1,630.00 = $326.00",
         "al_final": true
       },
       "obtenido": {
-        "base": "1500.00",
-        "recargo": "300.00",
-        "total": "1800.00",
-        "renglon": "Urgencia 20 % sobre $1,500.00 = $300.00",
+        "base": "1630.00",
+        "recargo": "326.00",
+        "total": "1956.00",
+        "renglon": "Urgencia 20 % sobre $1,630.00 = $326.00",
         "al_final": true
       },
       "pasa": true
@@ -2036,35 +2136,27 @@
                 "unidad": "protesis",
                 "cantidad": 1,
                 "estado": "precio",
-                "precio_unitario": "2340.00",
-                "origen": "segmento (regla)",
-                "origen_detalle": {
-                  "segmento": "Convenio clínicas",
-                  "revision": 1,
-                  "alcance": "removible/principal",
-                  "pct": "-10 %",
-                  "paso": "decena",
-                  "lista": "2600.00"
-                },
-                "importe": "2340.00",
-                "neto": "2340.00"
+                "precio_unitario": "2600.00",
+                "origen": "lista",
+                "importe": "2600.00",
+                "neto": "2600.00"
               }
             ],
             "renglones_finales": [
               {
                 "renglon": "Subtotal",
-                "importe": "2340.00"
+                "importe": "2600.00"
               },
               {
                 "renglon": "Total del trabajo",
-                "importe": "2340.00"
+                "importe": "2600.00"
               }
             ],
-            "subtotal": "2340.00",
-            "base_recargo": "2340.00",
+            "subtotal": "2600.00",
+            "base_recargo": "2600.00",
             "urgente": false,
             "recargo": "0.00",
-            "total_trabajo": "2340.00",
+            "total_trabajo": "2600.00",
             "deduccion_removible": [
               {
                 "arcada": "superior",
@@ -2076,27 +2168,29 @@
             ]
           }
         ],
-        "subtotal": "2340.00",
+        "subtotal": "2600.00",
         "descuento_dentista": "0.00",
         "recargo": "0.00",
-        "total": "2340.00"
+        "total": "2600.00"
       },
       "finanzas": {
-        "importe_para_finanzas": "2340.00",
+        "importe_para_finanzas": "2600.00",
         "pagado": "2340.00",
-        "saldo": "0.00"
+        "saldo": "260.00"
       },
       "coincide": {
-        "subtotal": true,
+        "subtotal": false,
         "recargo": true,
-        "total": true,
-        "desglose_por_concepto": true,
-        "saldo": true
+        "total": false,
+        "desglose_por_concepto": false,
+        "saldo": false
       },
       "trabajos_spec": [
         "Prótesis superior"
       ],
-      "diferencias_de_dinero": [],
+      "diferencias_de_dinero": [
+        "total_termo: importe 2600.00≠2340.00, neto 2600.00≠2340.00"
+      ],
       "diferencias_de_forma": [
         {
           "tipo": "renglón de $0 → «incluido»",
@@ -2292,18 +2386,10 @@
                   "48": "pilar_puente"
                 },
                 "estado": "precio",
-                "precio_unitario": "410.00",
-                "origen": "segmento (regla)",
-                "origen_detalle": {
-                  "segmento": "Convenio clínicas",
-                  "revision": 1,
-                  "alcance": "fija/principal",
-                  "pct": "-10 %",
-                  "paso": "decena",
-                  "lista": "450.00"
-                },
-                "importe": "1230.00",
-                "neto": "1230.00"
+                "precio_unitario": "450.00",
+                "origen": "lista",
+                "importe": "1350.00",
+                "neto": "1350.00"
               },
               {
                 "linea_de_trabajo": 1,
@@ -2321,58 +2407,53 @@
                   46
                 ],
                 "estado": "precio",
-                "precio_unitario": "810.00",
-                "origen": "segmento (regla)",
-                "origen_detalle": {
-                  "segmento": "Convenio clínicas",
-                  "revision": 1,
-                  "alcance": "fija/material",
-                  "pct": "-10 %",
-                  "paso": "decena",
-                  "lista": "900.00"
-                },
-                "importe": "2430.00",
-                "neto": "2430.00"
+                "precio_unitario": "900.00",
+                "origen": "lista",
+                "importe": "2700.00",
+                "neto": "2700.00"
               }
             ],
             "renglones_finales": [
               {
                 "renglon": "Subtotal",
-                "importe": "3660.00"
+                "importe": "4050.00"
               },
               {
                 "renglon": "Total del trabajo",
-                "importe": "3660.00"
+                "importe": "4050.00"
               }
             ],
-            "subtotal": "3660.00",
-            "base_recargo": "3660.00",
+            "subtotal": "4050.00",
+            "base_recargo": "4050.00",
             "urgente": false,
             "recargo": "0.00",
-            "total_trabajo": "3660.00"
+            "total_trabajo": "4050.00"
           }
         ],
-        "subtotal": "3660.00",
+        "subtotal": "4050.00",
         "descuento_dentista": "0.00",
         "recargo": "0.00",
-        "total": "3660.00"
+        "total": "4050.00"
       },
       "finanzas": {
-        "importe_para_finanzas": "3660.00",
+        "importe_para_finanzas": "4050.00",
         "pagado": "3660.00",
-        "saldo": "0.00"
+        "saldo": "390.00"
       },
       "coincide": {
-        "subtotal": true,
+        "subtotal": false,
         "recargo": true,
-        "total": true,
-        "desglose_por_concepto": true,
-        "saldo": true
+        "total": false,
+        "desglose_por_concepto": false,
+        "saldo": false
       },
       "trabajos_spec": [
         "Puente 48-47-46"
       ],
-      "diferencias_de_dinero": [],
+      "diferencias_de_dinero": [
+        "zirconia_monolitica: importe 2700.00≠2430.00, neto 2700.00≠2430.00",
+        "puente: importe 1350.00≠1230.00, neto 1350.00≠1230.00"
+      ],
       "diferencias_de_forma": [],
       "cambios_frente_a_v1": [],
       "datos_que_el_caso_no_trae": []
@@ -3590,18 +3671,10 @@
                   "43": "pilar_puente"
                 },
                 "estado": "precio",
-                "precio_unitario": "410.00",
-                "origen": "segmento (regla)",
-                "origen_detalle": {
-                  "segmento": "Convenio clínicas",
-                  "revision": 1,
-                  "alcance": "fija/principal",
-                  "pct": "-10 %",
-                  "paso": "decena",
-                  "lista": "450.00"
-                },
-                "importe": "2460.00",
-                "neto": "2460.00"
+                "precio_unitario": "450.00",
+                "origen": "lista",
+                "importe": "2700.00",
+                "neto": "2700.00"
               },
               {
                 "linea_de_trabajo": 1,
@@ -3622,61 +3695,56 @@
                   33
                 ],
                 "estado": "precio",
-                "precio_unitario": "810.00",
-                "origen": "segmento (regla)",
-                "origen_detalle": {
-                  "segmento": "Convenio clínicas",
-                  "revision": 1,
-                  "alcance": "fija/material",
-                  "pct": "-10 %",
-                  "paso": "decena",
-                  "lista": "900.00"
-                },
-                "importe": "4860.00",
-                "neto": "4860.00"
+                "precio_unitario": "900.00",
+                "origen": "lista",
+                "importe": "5400.00",
+                "neto": "5400.00"
               }
             ],
             "renglones_finales": [
               {
                 "renglon": "Subtotal",
-                "importe": "7320.00"
+                "importe": "8100.00"
               },
               {
                 "renglon": "Total del trabajo",
-                "importe": "7320.00"
+                "importe": "8100.00"
               }
             ],
-            "subtotal": "7320.00",
-            "base_recargo": "7320.00",
+            "subtotal": "8100.00",
+            "base_recargo": "8100.00",
             "urgente": false,
             "recargo": "0.00",
-            "total_trabajo": "7320.00",
+            "total_trabajo": "8100.00",
             "avisos": [
               "Puente 43-42-41-31-32-33: póntico en extremo (extensión) (R-67, V-124, aviso)"
             ]
           }
         ],
-        "subtotal": "7320.00",
+        "subtotal": "8100.00",
         "descuento_dentista": "0.00",
         "recargo": "0.00",
-        "total": "7320.00"
+        "total": "8100.00"
       },
       "finanzas": {
-        "importe_para_finanzas": "7320.00",
+        "importe_para_finanzas": "8100.00",
         "pagado": "7320.00",
-        "saldo": "0.00"
+        "saldo": "780.00"
       },
       "coincide": {
-        "subtotal": true,
+        "subtotal": false,
         "recargo": true,
-        "total": true,
-        "desglose_por_concepto": true,
-        "saldo": true
+        "total": false,
+        "desglose_por_concepto": false,
+        "saldo": false
       },
       "trabajos_spec": [
         "Puente 43-42-41-31-32-33"
       ],
-      "diferencias_de_dinero": [],
+      "diferencias_de_dinero": [
+        "zirconia_monolitica: importe 5400.00≠4860.00, neto 5400.00≠4860.00",
+        "puente: importe 2700.00≠2460.00, neto 2700.00≠2460.00"
+      ],
       "diferencias_de_forma": [],
       "cambios_frente_a_v1": [],
       "datos_que_el_caso_no_trae": []
@@ -3857,58 +3925,52 @@
                 "unidad": "aparato",
                 "cantidad": 1,
                 "estado": "precio",
-                "precio_unitario": "1170.00",
-                "origen": "segmento (regla)",
-                "origen_detalle": {
-                  "segmento": "Convenio clínicas",
-                  "revision": 1,
-                  "alcance": "guardas/principal",
-                  "pct": "-10 %",
-                  "paso": "decena",
-                  "lista": "1300.00"
-                },
-                "importe": "1170.00",
-                "neto": "1170.00"
+                "precio_unitario": "1300.00",
+                "origen": "lista",
+                "importe": "1300.00",
+                "neto": "1300.00"
               }
             ],
             "renglones_finales": [
               {
                 "renglon": "Subtotal",
-                "importe": "1170.00"
+                "importe": "1300.00"
               },
               {
                 "renglon": "Total del trabajo",
-                "importe": "1170.00"
+                "importe": "1300.00"
               }
             ],
-            "subtotal": "1170.00",
-            "base_recargo": "1170.00",
+            "subtotal": "1300.00",
+            "base_recargo": "1300.00",
             "urgente": false,
             "recargo": "0.00",
-            "total_trabajo": "1170.00"
+            "total_trabajo": "1300.00"
           }
         ],
-        "subtotal": "1170.00",
+        "subtotal": "1300.00",
         "descuento_dentista": "0.00",
         "recargo": "0.00",
-        "total": "1170.00"
+        "total": "1300.00"
       },
       "finanzas": {
-        "importe_para_finanzas": "1170.00",
+        "importe_para_finanzas": "1300.00",
         "pagado": "1170.00",
-        "saldo": "0.00"
+        "saldo": "130.00"
       },
       "coincide": {
-        "subtotal": true,
+        "subtotal": false,
         "recargo": true,
-        "total": true,
-        "desglose_por_concepto": true,
-        "saldo": true
+        "total": false,
+        "desglose_por_concepto": false,
+        "saldo": false
       },
       "trabajos_spec": [
         "Guarda superior"
       ],
-      "diferencias_de_dinero": [],
+      "diferencias_de_dinero": [
+        "guarda_michigan: importe 1300.00≠1170.00, neto 1300.00≠1170.00"
+      ],
       "diferencias_de_forma": [],
       "cambios_frente_a_v1": [],
       "datos_que_el_caso_no_trae": []
@@ -6935,18 +6997,10 @@
                   "22": "pilar_puente"
                 },
                 "estado": "precio",
-                "precio_unitario": "410.00",
-                "origen": "segmento (regla)",
-                "origen_detalle": {
-                  "segmento": "Convenio clínicas",
-                  "revision": 1,
-                  "alcance": "fija/principal",
-                  "pct": "-10 %",
-                  "paso": "decena",
-                  "lista": "450.00"
-                },
-                "importe": "820.00",
-                "neto": "820.00"
+                "precio_unitario": "450.00",
+                "origen": "lista",
+                "importe": "900.00",
+                "neto": "900.00"
               },
               {
                 "linea_de_trabajo": 1,
@@ -6963,61 +7017,56 @@
                   22
                 ],
                 "estado": "precio",
-                "precio_unitario": "810.00",
-                "origen": "segmento (regla)",
-                "origen_detalle": {
-                  "segmento": "Convenio clínicas",
-                  "revision": 1,
-                  "alcance": "fija/material",
-                  "pct": "-10 %",
-                  "paso": "decena",
-                  "lista": "900.00"
-                },
-                "importe": "1620.00",
-                "neto": "1620.00"
+                "precio_unitario": "900.00",
+                "origen": "lista",
+                "importe": "1800.00",
+                "neto": "1800.00"
               }
             ],
             "renglones_finales": [
               {
                 "renglon": "Subtotal",
-                "importe": "2440.00"
+                "importe": "2700.00"
               },
               {
                 "renglon": "Total del trabajo",
-                "importe": "2440.00"
+                "importe": "2700.00"
               }
             ],
-            "subtotal": "2440.00",
-            "base_recargo": "2440.00",
+            "subtotal": "2700.00",
+            "base_recargo": "2700.00",
             "urgente": false,
             "recargo": "0.00",
-            "total_trabajo": "2440.00",
+            "total_trabajo": "2700.00",
             "avisos": [
               "Puente 21-22: ningún póntico; ¿coronas ferulizadas o falta marcar un ausente? (R-67, V-125, aviso)"
             ]
           }
         ],
-        "subtotal": "2440.00",
+        "subtotal": "2700.00",
         "descuento_dentista": "0.00",
         "recargo": "0.00",
-        "total": "2440.00"
+        "total": "2700.00"
       },
       "finanzas": {
-        "importe_para_finanzas": "2440.00",
+        "importe_para_finanzas": "2700.00",
         "pagado": "2440.00",
-        "saldo": "0.00"
+        "saldo": "260.00"
       },
       "coincide": {
-        "subtotal": true,
+        "subtotal": false,
         "recargo": true,
-        "total": true,
-        "desglose_por_concepto": true,
-        "saldo": true
+        "total": false,
+        "desglose_por_concepto": false,
+        "saldo": false
       },
       "trabajos_spec": [
         "Puente 21-22"
       ],
-      "diferencias_de_dinero": [],
+      "diferencias_de_dinero": [
+        "zirconia_monolitica: importe 1800.00≠1620.00, neto 1800.00≠1620.00",
+        "puente: importe 900.00≠820.00, neto 900.00≠820.00"
+      ],
       "diferencias_de_forma": [],
       "cambios_frente_a_v1": [],
       "datos_que_el_caso_no_trae": []
@@ -8497,18 +8546,10 @@
                   45
                 ],
                 "estado": "precio",
-                "precio_unitario": "360.00",
-                "origen": "segmento (regla)",
-                "origen_detalle": {
-                  "segmento": "Convenio clínicas",
-                  "revision": 1,
-                  "alcance": "fija/principal",
-                  "pct": "-10 %",
-                  "paso": "decena",
-                  "lista": "400.00"
-                },
-                "importe": "360.00",
-                "neto": "360.00"
+                "precio_unitario": "400.00",
+                "origen": "lista",
+                "importe": "400.00",
+                "neto": "400.00"
               },
               {
                 "linea_de_trabajo": 1,
@@ -8524,58 +8565,53 @@
                   45
                 ],
                 "estado": "precio",
-                "precio_unitario": "810.00",
-                "origen": "segmento (regla)",
-                "origen_detalle": {
-                  "segmento": "Convenio clínicas",
-                  "revision": 1,
-                  "alcance": "fija/material",
-                  "pct": "-10 %",
-                  "paso": "decena",
-                  "lista": "900.00"
-                },
-                "importe": "810.00",
-                "neto": "810.00"
+                "precio_unitario": "900.00",
+                "origen": "lista",
+                "importe": "900.00",
+                "neto": "900.00"
               }
             ],
             "renglones_finales": [
               {
                 "renglon": "Subtotal",
-                "importe": "1170.00"
+                "importe": "1300.00"
               },
               {
                 "renglon": "Total del trabajo",
-                "importe": "1170.00"
+                "importe": "1300.00"
               }
             ],
-            "subtotal": "1170.00",
-            "base_recargo": "1170.00",
+            "subtotal": "1300.00",
+            "base_recargo": "1300.00",
             "urgente": false,
             "recargo": "0.00",
-            "total_trabajo": "1170.00"
+            "total_trabajo": "1300.00"
           }
         ],
-        "subtotal": "1170.00",
+        "subtotal": "1300.00",
         "descuento_dentista": "0.00",
         "recargo": "0.00",
-        "total": "1170.00"
+        "total": "1300.00"
       },
       "finanzas": {
-        "importe_para_finanzas": "1170.00",
+        "importe_para_finanzas": "1300.00",
         "pagado": "0.00",
-        "saldo": "1170.00"
+        "saldo": "1300.00"
       },
       "coincide": {
-        "subtotal": true,
+        "subtotal": false,
         "recargo": true,
-        "total": true,
-        "desglose_por_concepto": true,
-        "saldo": true
+        "total": false,
+        "desglose_por_concepto": false,
+        "saldo": false
       },
       "trabajos_spec": [
         "Fija definitiva · Corona + Zirconia monolítica"
       ],
-      "diferencias_de_dinero": [],
+      "diferencias_de_dinero": [
+        "corona: importe 400.00≠360.00, neto 400.00≠360.00",
+        "zirconia_monolitica: importe 900.00≠810.00, neto 900.00≠810.00"
+      ],
       "diferencias_de_forma": [],
       "cambios_frente_a_v1": [],
       "datos_que_el_caso_no_trae": []
@@ -9272,18 +9308,10 @@
                   36
                 ],
                 "estado": "precio",
-                "precio_unitario": "360.00",
-                "origen": "segmento (regla)",
-                "origen_detalle": {
-                  "segmento": "Convenio clínicas",
-                  "revision": 1,
-                  "alcance": "fija/principal",
-                  "pct": "-10 %",
-                  "paso": "decena",
-                  "lista": "400.00"
-                },
-                "importe": "360.00",
-                "neto": "360.00"
+                "precio_unitario": "400.00",
+                "origen": "lista",
+                "importe": "400.00",
+                "neto": "400.00"
               },
               {
                 "linea_de_trabajo": 1,
@@ -9299,58 +9327,53 @@
                   36
                 ],
                 "estado": "precio",
-                "precio_unitario": "810.00",
-                "origen": "segmento (regla)",
-                "origen_detalle": {
-                  "segmento": "Convenio clínicas",
-                  "revision": 1,
-                  "alcance": "fija/material",
-                  "pct": "-10 %",
-                  "paso": "decena",
-                  "lista": "900.00"
-                },
-                "importe": "810.00",
-                "neto": "810.00"
+                "precio_unitario": "900.00",
+                "origen": "lista",
+                "importe": "900.00",
+                "neto": "900.00"
               }
             ],
             "renglones_finales": [
               {
                 "renglon": "Subtotal",
-                "importe": "1170.00"
+                "importe": "1300.00"
               },
               {
                 "renglon": "Total del trabajo",
-                "importe": "1170.00"
+                "importe": "1300.00"
               }
             ],
-            "subtotal": "1170.00",
-            "base_recargo": "1170.00",
+            "subtotal": "1300.00",
+            "base_recargo": "1300.00",
             "urgente": false,
             "recargo": "0.00",
-            "total_trabajo": "1170.00"
+            "total_trabajo": "1300.00"
           }
         ],
-        "subtotal": "1170.00",
+        "subtotal": "1300.00",
         "descuento_dentista": "0.00",
         "recargo": "0.00",
-        "total": "1170.00"
+        "total": "1300.00"
       },
       "finanzas": {
-        "importe_para_finanzas": "1170.00",
+        "importe_para_finanzas": "1300.00",
         "pagado": "1170.00",
-        "saldo": "0.00"
+        "saldo": "130.00"
       },
       "coincide": {
-        "subtotal": true,
+        "subtotal": false,
         "recargo": true,
-        "total": true,
-        "desglose_por_concepto": true,
-        "saldo": true
+        "total": false,
+        "desglose_por_concepto": false,
+        "saldo": false
       },
       "trabajos_spec": [
         "Fija definitiva · Corona + Zirconia monolítica"
       ],
-      "diferencias_de_dinero": [],
+      "diferencias_de_dinero": [
+        "corona: importe 400.00≠360.00, neto 400.00≠360.00",
+        "zirconia_monolitica: importe 900.00≠810.00, neto 900.00≠810.00"
+      ],
       "diferencias_de_forma": [],
       "cambios_frente_a_v1": [],
       "datos_que_el_caso_no_trae": []
@@ -10013,58 +10036,52 @@
                   24
                 ],
                 "estado": "precio",
-                "precio_unitario": "140.00",
-                "origen": "segmento (regla)",
-                "origen_detalle": {
-                  "segmento": "Convenio clínicas",
-                  "revision": 1,
-                  "alcance": "fija/principal",
-                  "pct": "-10 %",
-                  "paso": "decena",
-                  "lista": "150.00"
-                },
-                "importe": "1120.00",
-                "neto": "1120.00"
+                "precio_unitario": "150.00",
+                "origen": "lista",
+                "importe": "1200.00",
+                "neto": "1200.00"
               }
             ],
             "renglones_finales": [
               {
                 "renglon": "Subtotal",
-                "importe": "1120.00"
+                "importe": "1200.00"
               },
               {
                 "renglon": "Total del trabajo",
-                "importe": "1120.00"
+                "importe": "1200.00"
               }
             ],
-            "subtotal": "1120.00",
-            "base_recargo": "1120.00",
+            "subtotal": "1200.00",
+            "base_recargo": "1200.00",
             "urgente": false,
             "recargo": "0.00",
-            "total_trabajo": "1120.00"
+            "total_trabajo": "1200.00"
           }
         ],
-        "subtotal": "1120.00",
+        "subtotal": "1200.00",
         "descuento_dentista": "0.00",
         "recargo": "0.00",
-        "total": "1120.00"
+        "total": "1200.00"
       },
       "finanzas": {
-        "importe_para_finanzas": "1120.00",
+        "importe_para_finanzas": "1200.00",
         "pagado": "0.00",
-        "saldo": "1120.00"
+        "saldo": "1200.00"
       },
       "coincide": {
-        "subtotal": true,
+        "subtotal": false,
         "recargo": true,
-        "total": true,
-        "desglose_por_concepto": true,
-        "saldo": true
+        "total": false,
+        "desglose_por_concepto": false,
+        "saldo": false
       },
       "trabajos_spec": [
         "Fija · Encerado diagnóstico analógico o digital (por pieza)"
       ],
-      "diferencias_de_dinero": [],
+      "diferencias_de_dinero": [
+        "encerado_diagnostico: importe 1200.00≠1120.00, neto 1200.00≠1120.00"
+      ],
       "diferencias_de_forma": [
         {
           "tipo": "renglón de $0 → «incluido»",
@@ -10600,18 +10617,10 @@
                   37
                 ],
                 "estado": "precio",
-                "precio_unitario": "360.00",
-                "origen": "segmento (regla)",
-                "origen_detalle": {
-                  "segmento": "Convenio clínicas",
-                  "revision": 1,
-                  "alcance": "fija/principal",
-                  "pct": "-10 %",
-                  "paso": "decena",
-                  "lista": "400.00"
-                },
-                "importe": "360.00",
-                "neto": "360.00"
+                "precio_unitario": "400.00",
+                "origen": "lista",
+                "importe": "400.00",
+                "neto": "400.00"
               },
               {
                 "linea_de_trabajo": 1,
@@ -10627,58 +10636,53 @@
                   37
                 ],
                 "estado": "precio",
-                "precio_unitario": "810.00",
-                "origen": "segmento (regla)",
-                "origen_detalle": {
-                  "segmento": "Convenio clínicas",
-                  "revision": 1,
-                  "alcance": "fija/material",
-                  "pct": "-10 %",
-                  "paso": "decena",
-                  "lista": "900.00"
-                },
-                "importe": "810.00",
-                "neto": "810.00"
+                "precio_unitario": "900.00",
+                "origen": "lista",
+                "importe": "900.00",
+                "neto": "900.00"
               }
             ],
             "renglones_finales": [
               {
                 "renglon": "Subtotal",
-                "importe": "1170.00"
+                "importe": "1300.00"
               },
               {
                 "renglon": "Total del trabajo",
-                "importe": "1170.00"
+                "importe": "1300.00"
               }
             ],
-            "subtotal": "1170.00",
-            "base_recargo": "1170.00",
+            "subtotal": "1300.00",
+            "base_recargo": "1300.00",
             "urgente": false,
             "recargo": "0.00",
-            "total_trabajo": "1170.00"
+            "total_trabajo": "1300.00"
           }
         ],
-        "subtotal": "1170.00",
+        "subtotal": "1300.00",
         "descuento_dentista": "0.00",
         "recargo": "0.00",
-        "total": "1170.00"
+        "total": "1300.00"
       },
       "finanzas": {
-        "importe_para_finanzas": "1170.00",
+        "importe_para_finanzas": "1300.00",
         "pagado": "0.00",
-        "saldo": "1170.00"
+        "saldo": "1300.00"
       },
       "coincide": {
-        "subtotal": true,
+        "subtotal": false,
         "recargo": true,
-        "total": true,
-        "desglose_por_concepto": true,
-        "saldo": true
+        "total": false,
+        "desglose_por_concepto": false,
+        "saldo": false
       },
       "trabajos_spec": [
         "Fija definitiva · Corona + Zirconia monolítica"
       ],
-      "diferencias_de_dinero": [],
+      "diferencias_de_dinero": [
+        "corona: importe 400.00≠360.00, neto 400.00≠360.00",
+        "zirconia_monolitica: importe 900.00≠810.00, neto 900.00≠810.00"
+      ],
       "diferencias_de_forma": [],
       "cambios_frente_a_v1": [],
       "datos_que_el_caso_no_trae": []

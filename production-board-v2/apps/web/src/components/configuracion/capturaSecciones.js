@@ -18,10 +18,6 @@ export const CAPTURA_CATEGORIAS=[{id:'captura-ordenes',label:'Captura de órdene
   {...integer('valor','Duración'),aplica:'Lo usa el detector transaccional de duplicados al enviar o aceptar.'},
   {id:'unidad',type:'select',label:'Unidad',options:opciones([['horas','Horas'],['dias_calendario','Días calendario'],['dias_habiles','Días hábiles']])}]),
  seccion('captura.cantidades','Tope de cantidad por línea',[{...integer('tope_por_linea','Máximo por línea',true),nullLabel:'Sin tope',microcopy:'Déjelo vacío para aplicar solo el formato. Si se fija, una cantidad mayor se rechaza sin recortarla.',aplica:'Captura de orden'}]),
- {...seccion('captura.urgencia','Segmentos que permiten urgencia',[{id:'segmentos_permiten',type:'multi',label:'Segmentos que pueden pedir urgencia (por ejemplo, Premium)',max:100,
-  options:ctx=>(ctx.catalogos?.segmentos??[]).map(x=>({value:x.code,label:x.active?x.label:`${x.label} (inactivo)`,disabled:!x.active})),
-  microcopy:'Sin segmentos elegidos, ningún cliente puede pedir urgencia por su segmento; solo el laboratorio la marca al aceptar o la enciende por cliente en «Urgencia por cliente».',
-  aplica:'Captura de orden (respuesta 33 del cuestionario).'}]),fuentes:['segmentos']},
  seccion('captura.dias_habiles_tipo','Días hábiles por tipo de trabajo',['fija','removible','implante'].map(t=>({...integer(t,`Días hábiles de ${({fija:'prótesis fija',removible:'prótesis removible',implante:'implante'})[t]}`,true),min:0,max:365,nullLabel:'Sin días',microcopy:t==='fija'?'Lo usa la fecha propuesta cuando un concepto no tiene días propios. Déjelo vacío si el laboratorio aún no lo define: la orden quedará con configuración pendiente.':undefined,aplica:'Fecha compromiso propuesta (respuesta 5 del cuestionario).'}))),
  seccion('ordenes.alertas','Alerta de órdenes por aceptar',[{...integer('dias_por_aceptar','Días en «Por aceptar» antes de avisar',true),nullLabel:'Sin alerta',microcopy:'Déjelo vacío para mostrar solo los días que lleva cada orden. Si se fija, Órdenes de trabajo resalta las que lleguen a ese número de días naturales.',aplica:'Órdenes de trabajo'}]),
  {...seccion('captura.pieza_adicional','Concepto de pieza adicional',[{id:'concepto_id',type:'select',label:'Concepto que cobra cada pieza adicional',nullable:true,nullLabel:'Sin concepto elegido',
@@ -31,7 +27,7 @@ export const CAPTURA_CATEGORIAS=[{id:'captura-ordenes',label:'Captura de órdene
  seccion('captura.removible','Aviso de removible unilateral',[{id:'mostrar_aviso_unilateral',type:'toggle',label:'Mostrar aviso de diseño unilateral',aplica:'Aviso clínico del odontograma y del reporte clínico (V-162).'}]),
  seccion('ordenes.pruebas','Plan de pruebas',[
   {id:'admite_otro',type:'toggle',label:'Permitir prueba «Otro»',aplica:'Se valida al registrar una prueba.'},
-  {...integer('maximo_por_trabajo','Máximo de pruebas activas por trabajo',true),nullLabel:'Sin límite declarado',aplica:'Se valida al registrar una prueba.'}]),
+  {...integer('maximo_por_trabajo','Máximo de pruebas activas por trabajo',true),min:2,nullLabel:'Sin límite declarado',aplica:'Se valida al registrar una prueba. No puede ser menor que 2: la prueba de resina se puede repetir.'}]),
  seccion('ordenes.repeticion','Tratos de repetición',[{id:'motivos',type:'lista',pendiente:true,microcopy:'El ámbito se guarda; falta integrar la creación nativa de repetición y su trato financiero.',label:'Tratos por código de motivo',agregar:'Agregar motivo',vacio:'Ningún trato configurado.',fields:[
   {id:'codigo',type:'text',label:'Código del catálogo motivos_repeticion',required:true,max:80,pattern:/^[a-z0-9][a-z0-9_.-]{0,79}$/,patternHint:'Código técnico estable del catálogo del laboratorio.'},
   {id:'trato',type:'select',label:'Trato de cobro',options:opciones([['cobro_completo','Cobro completo'],['sin_cargo','Sin cargo'],['descuento','Descuento']])},

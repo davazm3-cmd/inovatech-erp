@@ -167,7 +167,7 @@ async function prepararClinica(){
   WHERE cd.laboratory_id=$1 AND cd.active AND d.active AND cu.kind='clinic' AND (SELECT count(*) FROM customer_dentists x WHERE x.laboratory_id=cd.laboratory_id AND x.dentist_id=cd.dentist_id AND x.active)=1 ORDER BY cd.customer_id,cd.dentist_id LIMIT 1`,[lab])).rows[0];assert.ok(row,'Clínica SINTÉTICA requerida');
  const rev=(await owner.query('SELECT revision::text,who_creates_orders,clinic_approves_orders,visibility,capture_confirmed_at,budget_visibility,budget_user_id FROM customer_portal_settings WHERE laboratory_id=$1 AND customer_id=$2',[lab,row.customer_id])).rows[0];
  politicaPrevia=rev??null;
- const pol=await http.post(admin,`/api/v1/captura/clientes/${row.customer_id}/politicas`,{who_creates_orders:'ambos',clinic_approves_orders:false,visibility:['ordenes'],budget_visibility:'todos',budget_user_id:null,branch_required:false,expected_revision:rev?.revision??'0',reason:'S39 SINTÉTICO'});assert.equal(pol.status,200,JSON.stringify(pol.body));
+ const pol=await http.post(admin,`/api/v1/captura/clientes/${row.customer_id}/politicas`,{who_creates_orders:'ambos',visibility:['ordenes'],branch_required:false,expected_revision:rev?.revision??'0',reason:'S39 SINTÉTICO'});assert.equal(pol.status,200,JSON.stringify(pol.body));
  await owner.query('UPDATE customer_portal_settings SET capture_confirmed_at=clock_timestamp(),revision=revision+1 WHERE laboratory_id=$1 AND customer_id=$2',[lab,row.customer_id]);
  const ctxClinica=randomUUID(),ctxLab=randomUUID();
  await owner.query("INSERT INTO order_contexts(laboratory_id,id,user_id,kind,customer_id)VALUES($1,$2,$3,'clinic_staff',$4)",[lab,ctxClinica,USERS.admin,row.customer_id]);

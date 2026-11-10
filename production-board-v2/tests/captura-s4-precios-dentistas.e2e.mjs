@@ -34,7 +34,7 @@ for(const [nombre,tipo] of [['Chromium',chromium],['Firefox',firefox]]){
    const lab=await sesion('admin');
    const order=await ordenNativaL20L21(owner,config,USERS.recepcion,USERS.admin);
    const revision=(await owner.query('SELECT revision::text FROM customer_portal_settings WHERE laboratory_id=$1 AND customer_id=$2',[config.labId,order.customerId])).rows[0].revision;
-   const policy=await http.post(lab,`/api/v1/captura/clientes/${order.customerId}/politicas`,{who_creates_orders:'ambos',clinic_approves_orders:false,visibility:['ordenes'],budget_visibility:'todos',budget_user_id:null,branch_required:false,expected_revision:revision,reason:'Política 27c SINTÉTICA'});
+   const policy=await http.post(lab,`/api/v1/captura/clientes/${order.customerId}/politicas`,{who_creates_orders:'ambos',visibility:['ordenes'],branch_required:false,expected_revision:revision,reason:'Política 27c SINTÉTICA'});
    assert.equal(policy.status,200,JSON.stringify(policy.body));
    const dentistId=(await owner.query('SELECT requesting_dentist_id FROM order_header_versions WHERE laboratory_id=$1 AND order_id=$2 AND header_revision=1',[config.labId,order.orderId])).rows[0].requesting_dentist_id;
    const adminCtx=randomUUID(),dentCtx=randomUUID(),dentUser=randomUUID();

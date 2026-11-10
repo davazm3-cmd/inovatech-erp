@@ -31,10 +31,8 @@ test('V-304 navegador: la ficha de la clínica avisa qué políticas del portal 
   const aviso=form.getByTestId('politicas-portal-pendientes');
   await aviso.waitFor();
   assert.equal(await aviso.innerText(),
-   `Falta elegir en el portal de ${clinica.display_name}: Quién pide, La clínica aprueba sus pedidos, Quién ve los presupuestos. El laboratorio sigue capturando para esta clínica; solo su portal espera estas políticas.`);
+   `Falta elegir en el portal de ${clinica.display_name}: Quién pide. El laboratorio sigue capturando para esta clínica; solo su portal espera estas políticas.`);
   await form.getByLabel('Quién crea órdenes').selectOption('dentistas');
-  await form.getByLabel('¿La clínica aprueba órdenes?').selectOption('false');
-  await form.getByLabel('Quién ve presupuestos').selectOption('todos');
   // Decisión 5 (S2): la sucursal es automática; ya no se elige en la política.
   assert.equal(await form.getByLabel('¿Exigir sucursal?').count(),0,'la política ya no ofrece elegir la sucursal');
   await form.getByText('Sucursal: automática.').waitFor();

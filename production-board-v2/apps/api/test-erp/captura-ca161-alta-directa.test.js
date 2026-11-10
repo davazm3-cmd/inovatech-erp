@@ -64,7 +64,7 @@ before(async()=>{
  await owner.query("INSERT INTO tech_catalog_items(laboratory_id,id,catalog_key,code,label,attributes)VALUES($1,$2,'pruebas',$3,'Prueba directa SINTÉTICA',$4),($1,$5,'elementos_enviados',$6,'Elemento directo SINTÉTICO',$7)",
   [config.labId,randomUUID(),proofCode,JSON.stringify({tipos_trabajo:['fija']}),randomUUID(),elementCode,JSON.stringify({tipos_trabajo:['fija'],avisar_si_falta_en:[]})]);
  const status=(await owner.query('SELECT status FROM customer_profiles WHERE laboratory_id=$1 AND customer_id=$2',[config.labId,env.customer_id])).rows[0].status;
- for(const [scope,payload] of [['clientes.estados',{[status]:{bloquea_aprobacion:false}}],['finanzas.credito',{bloquear_con_vencido:false}],['ordenes.presupuestos',{vigencia_dias:3}],['comercial.precios',{precio_por_segmento:false}],['comercial.descuento_dentista',{activo:false,aplica_sobre_precio_especial:false,tope_pct:'100'}]]){
+ for(const [scope,payload] of [['clientes.estados',{[status]:{bloquea_aprobacion:false}}],['finanzas.credito',{bloquear_con_vencido:false}],['ordenes.presupuestos',{vigencia_dias:3}],['comercial.precios',{redondeo:'ninguno',mostrar_iva_incluido:false}],['comercial.descuento_dentista',{activo:false,aplica_sobre_precio_especial:false,tope_pct:'100'}]]){
   const rev=(await owner.query('SELECT (coalesce(max(revision),0)+1)::text AS revision FROM settings_versions WHERE laboratory_id=$1 AND scope=$2',[config.labId,scope])).rows[0].revision;
   await owner.query("INSERT INTO settings_versions(laboratory_id,scope,revision,payload,actor_id,operation_id,reason)VALUES($1,$2,$3,$4,$5,$6,'Política CA161 SINTÉTICA')",[config.labId,scope,rev,payload,USERS.admin,operation]);
   await owner.query('INSERT INTO settings_current(laboratory_id,scope,revision)VALUES($1,$2,$3)ON CONFLICT(laboratory_id,scope)DO UPDATE SET revision=excluded.revision',[config.labId,scope,rev]);
@@ -369,9 +369,12 @@ test('CA-160 S19: borrador y presupuesto según economía, «Por aceptar» y ace
 
  const budget=body(labClinic),published=await labDirect(budget,'publicar');
  assert.equal(published.status,201,JSON.stringify(published.body));assert.ok(published.body.published_at);
- const seen=await readAs(portal,portalEnv.context,`/api/v1/orders/${published.body.order_id}`);
+ // R-231 (CAP-12): con «Mis dentistas ven los precios» apagada, el personal no ve el presupuesto; el administrador sí.
+ const hidden=await readAs(portal,portalEnv.context,`/api/v1/orders/${published.body.order_id}`);
+ assert.equal(hidden.status,403,JSON.stringify(hidden.body));
+ const seen=await readAs(portal,portalMoneyEnv.context,`/api/v1/orders/${published.body.order_id}`);
  assert.equal(seen.status,200,JSON.stringify(seen.body));
- const listed=await readAs(portal,portalEnv.context,`/api/v1/orders?q=${encodeURIComponent(budget.header.patient_reference)}`);
+ const listed=await readAs(portal,portalMoneyEnv.context,`/api/v1/orders?q=${encodeURIComponent(budget.header.patient_reference)}`);
  assert.deepEqual(listed.body.items.map(x=>x.order_id),[published.body.order_id]);
 
  const registered=body(labClinic),reg=await labDirect(registered,'registrar');

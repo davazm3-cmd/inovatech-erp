@@ -32,7 +32,9 @@ export function entradaCasoSimple(c,{allowSegment=false}={}){
    else add(tooth.material.codigo,'material');
   }
  }
- return {politicas:{precios:{precio_por_segmento:true,revision:'1'},descuento_dentista:{activo:false,aplica_sobre_precio_especial:false,tope_pct:'100',revision:'1'}},dentista:{id:c.doctor,descuento_pct:null},segmento:null,trabajos:[...groups.values()]};
+ return {politicas:{precios:{revision:'1'},descuento_dentista:{activo:false,aplica_sobre_precio_especial:false,tope_pct:'100',revision:'1'}},dentista:{id:c.doctor,descuento_pct:null},segmento:null,trabajos:[...groups.values()]};
 }
-export function esperadoCaso(c){const ref=resultadosReferencia.casos.find(r=>r.id===c.id);return {subtotal:ref.esperado.subtotal,recargo:ref.esperado.recargo,total:ref.esperado.total};}
+// C1 (David, 2026-11-09): el esperado es el dinero que da el oráculo con la regla vigente (lista propia del cliente > lista predeterminada, sin segmentos).
+// `ref.esperado` conserva el importe de Vértice (con su rebaja de segmento) solo como evidencia histórica.
+export function esperadoCaso(c){const ref=resultadosReferencia.casos.find(r=>r.id===c.id);return {subtotal:ref.spec.subtotal,recargo:ref.spec.recargo,total:ref.spec.total};}
 export const casosVinculados=casosReferencia.filter(c=>!faltaBindingCaso(c));

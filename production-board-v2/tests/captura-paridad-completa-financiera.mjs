@@ -2,8 +2,8 @@ import {catalogoReferencia,casosReferencia,faltaBindingCaso} from './captura-par
 import {faltaBindingAmpliado} from './captura-paridad-ampliado.mjs';
 const money=n=>{if(typeof n!=='number'||!Number.isFinite(n))throw new Error('Precio fuente inválido');return n.toFixed(2);};
 export function entradaFinancieraFuente(c){
- const d=catalogoReferencia.doctores.find(d=>d.id===c.doctor),seg=d.segmento;
- const input={politicas:{precios:{precio_por_segmento:true,revision:'1'},descuento_dentista:{activo:false,aplica_sobre_precio_especial:false,tope_pct:'100',revision:'1'}},dentista:{id:d.id,descuento_pct:null},segmento:seg?{id:seg,revision:'1',activo:true,pct:seg==='Convenio clínicas'?'10':'20',paso:'decena',alcance:seg==='Convenio clínicas'?['fija/principal','fija/material','implante/principal','implante/material','removible/principal','guardas/principal','ortodoncia/principal','ortodoncia/extra']:['fija/principal','fija/material','implante/principal','implante/material'],excepciones:[]}:null,trabajos:[]};
+ const d=catalogoReferencia.doctores.find(d=>d.id===c.doctor);
+ const input={politicas:{precios:{revision:'1'},descuento_dentista:{activo:false,aplica_sobre_precio_especial:false,tope_pct:'100',revision:'1'}},dentista:{id:d.id,descuento_pct:null},segmento:null,trabajos:[]};
  const groups=new Map();
  const add=(group,type,code,clase,unidad,quantity)=>{
   const source=catalogoReferencia.catalogo.find(x=>x.codigo===code);if(!source)throw new Error('Código fuente ausente: '+code);

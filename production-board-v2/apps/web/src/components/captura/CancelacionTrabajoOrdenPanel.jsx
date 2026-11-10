@@ -10,7 +10,7 @@ export default function CancelacionTrabajoOrdenPanel({order,contextId,onComplete
  const action=useAccionOrdenPendiente({contextId,reload,onCompleted,onPendingChange,disabled});
  useEffect(()=>{if(!action.busy&&!action.uncertain&&!action.confirmed)reload().catch(e=>setReadError(e.message??'No se pudieron consultar los motivos.'));},[reload,order.revision,order.admin_revision,action.busy,action.uncertain,action.confirmed]);
  const reason=metadata?.cancellation_reasons?.find(r=>r.code===reasonCode);
- const available=Boolean(order.cycle?.frozen_at&&!order.cycle?.cancelled_at&&!order.cycle?.delivered_at&&!order.awaiting_clinic_approval&&order.works?.length>1&&metadata?.capabilities?.cancelar?.allowed);
+ const available=Boolean(order.cycle?.frozen_at&&!order.cycle?.cancelled_at&&!order.cycle?.delivered_at&&order.works?.length>1&&metadata?.capabilities?.cancelar?.allowed);
  const confirm=()=>{const prepared=prepararCancelacionTrabajo({order,metadata,workId,reasonCode,reasonText,relatedOrderId});if(prepared.error){setReadError(prepared.error);return;}setReadError('');action.start(prepared);};
  if(!order?.order_id||!contextId)return null;
  return <section data-capture-id="captura.cancelacion-trabajo-orden-panel.pantalla-01" aria-label="Cancelar un trabajo en producción" data-help-id="captura.estado"><h2>Cancelar un trabajo en producción</h2>

@@ -17,6 +17,7 @@ import {parse, uuid, textoCaptura,motivoCaptura} from '../contracts.js';
 import {readRoute, commandRoute, receiptFrom, requireAny, labScope, revision, shortText, optionalText, fail, audit, notify,
   isoDate, labToday, currentSettings, isoText, marcarLeidoParaTodos, readOnly, cursorParam, limitParam} from '../comun.js';
 import {registrarTareaPlanificador} from '../planificador.js';
+import {rutaAutomaticaTrabajo, registrarAjustesRuta} from '../dominio/ruta-automatica.js';
 import {mensajeObservacionesLargas} from '../../../../shared/captura-textos.mjs';
 import {textoPreciosFaltantes} from '../../../../shared/captura-textos-cotizacion.mjs';
 import {ESTADO_GENERAL_SQL, UNIDADES_LATERAL, COBRO_LATERAL, POR_DECIDIR_SQL, cotizar, sugerirCompromiso, crearCargoDeOrden, eventoOrden,
@@ -150,9 +151,8 @@ async function cotizarOrden(c, config, order) {
     const m = built.metadata.get(p.linea_id) ?? nombres.get(p.trabajo_id);
     return {work_id: p.trabajo_id, position: posiciones.get(p.trabajo_id), display_name: m?.display_name ?? null, added: false};
   });
-  const segmento = built.input.segmento?.activo && built.pricing.payload?.precio_por_segmento !== false ? built.input.segmento : null;
-  return {customer_id: built.order.customer_id, price_list_id: built.order.customer_list ?? segmento?.price_list_id ?? built.defaultList,
-    price_source: built.order.customer_list ? 'cliente' : segmento ? 'segmento' : 'predeterminada', discount_pct: '0', segment_name: segmento?.name ?? null,
+  return {customer_id: built.order.customer_id, price_list_id: built.order.customer_list ?? built.defaultList,
+    price_source: built.order.customer_list ? 'cliente' : 'predeterminada', discount_pct: '0',
     lines, missing_prices: missing, total: quote.estado === 'cotizada' ? quote.total : null, reglas_configuradas: true};
 }
 // La base solo acepta o devuelve una orden de Captura con los comandos de Captura (capture_guard_review): compromiso por trabajo,
@@ -924,10 +924,12 @@ export async function registrar({app, pool, config}) {
       const w = pendientes.find(p => p.work_id === workId);
       if (!w) fail(422, 'DATOS_INVALIDOS', 'trabajo ajeno a la orden o ya incorporado');
       const pedida = rutas?.find(r => r.work_id === workId);
-      const route = pedida?.route_id ?? w.default_route;
+      // Sin ruta pedida, la ruta automática por metal y prueba (220) si el concepto la tiene.
+      const automatica = !pedida?.route_id && w.default_route ? await rutaAutomaticaTrabajo(c, config, {workId, position: w.position, catalogItemId: w.catalog_item_id}) : null;
+      const route = pedida?.route_id ?? automatica?.route_id ?? w.default_route;
       if (!route) fail(409, 'RUTA_NO_ASIGNADA', `el trabajo ${w.position} no tiene ruta asignada`);
-      let ajuste = null;
-      if (route !== w.default_route) {
+      let ajuste = automatica;
+      if (route !== w.default_route && !automatica) {
         const alterna = (await c.query(`SELECT a.id,r.code FROM catalog_item_route_alternates a JOIN production_routes r ON (r.laboratory_id,r.id)=(a.laboratory_id,a.route_id)
           WHERE a.laboratory_id=$1 AND a.catalog_item_id=$2 AND a.route_id=$3 AND a.retired_at IS NULL FOR SHARE OF a`, [config.labId, w.catalog_item_id, route])).rows[0];
         if (!alterna) {
@@ -944,19 +946,7 @@ export async function registrar({app, pool, config}) {
         default_line: w.default_line, default_code: w.default_code, ajuste});
     }
     const created = await incorporarTrabajos(c, config, {orderId, auth, operation: key, works: lista});
-    for (const w of lista.filter(x => x.ajuste)) {
-      const unidad = created.find(u => u.work_id === w.work_id);
-      const pu = (await c.query('SELECT line_id,route_version FROM production_units WHERE laboratory_id=$1 AND id=$2', [config.labId, unidad.unit_id])).rows[0];
-      await c.query(`INSERT INTO work_route_adjustments(laboratory_id,id,order_id,work_id,unit_id,catalog_item_id,catalog_line_id,catalog_route_id,
-        effective_line_id,effective_route_id,effective_route_version,alternate_id,reason,actor_id,operation_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)`,
-      [config.labId, randomUUID(), orderId, w.work_id, unidad.unit_id, w.catalog_item_id, w.default_line, w.default_route, pu.line_id, w.route_id, pu.route_version,
-        w.ajuste.alternate_id, w.ajuste.reason, auth.user_id, key]);
-      await eventoOrden(c, config, {orderId, actor: auth.user_id, type: 'ruta_ajustada', title: `Ruta ajustada · trabajo ${w.position}`,
-        detail: `${w.default_code} → ${w.ajuste.code} (${unidad.code}). Motivo: ${w.ajuste.reason}`.slice(0, 2000),
-        data: {unit: unidad.code, catalog_route: w.default_code, effective_route: w.ajuste.code}});
-      await audit(c, config, {actor: auth.user_id, operation: key, module: 'ordenes', entity: 'orden', entityId: orderId, action: 'ruta_ajustada',
-        data: {trabajo: String(w.position), unidad: unidad.code, ruta_catalogo: w.default_code, ruta_efectiva: w.ajuste.code, motivo: w.ajuste.reason}});
-    }
+    await registrarAjustesRuta(c, config, {orderId, auth, key, lista, created});
     const restantes = pendientes.length - lista.length;
     await c.query(`UPDATE order_admin SET incorporation_status=$3,revision=revision+1 WHERE laboratory_id=$1 AND order_id=$2`,
       [config.labId, orderId, restantes ? 'parcial' : 'incorporada']);

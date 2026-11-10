@@ -12,7 +12,7 @@ before(async()=>{
  order=await capturarOrden(http,lab,{patient:`Paciente CA238 SINTÉTICO ${randomUUID()}`});
  const admin=await sesion('admin');
  const revision=(await owner.query('SELECT revision::text FROM customer_portal_settings WHERE laboratory_id=$1 AND customer_id=$2',[config.labId,order.customerId])).rows[0].revision;
- const policy=await http.post(admin,`/api/v1/captura/clientes/${order.customerId}/politicas`,{who_creates_orders:'ambos',clinic_approves_orders:false,visibility:['ordenes'],budget_visibility:'todos',budget_user_id:null,branch_required:false,expected_revision:revision,reason:'Hilo CA238 SINTÉTICO'});
+ const policy=await http.post(admin,`/api/v1/captura/clientes/${order.customerId}/politicas`,{who_creates_orders:'ambos',visibility:['ordenes'],branch_required:false,expected_revision:revision,reason:'Hilo CA238 SINTÉTICO'});
  assert.equal(policy.status,200,JSON.stringify(policy.body));
  const dentist=(await owner.query('SELECT requesting_dentist_id FROM order_header_versions WHERE laboratory_id=$1 AND order_id=$2 AND header_revision=1',[config.labId,order.orderId])).rows[0].requesting_dentist_id;
  clinic=[];

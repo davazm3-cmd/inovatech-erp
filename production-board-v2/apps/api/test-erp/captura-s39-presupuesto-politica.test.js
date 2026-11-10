@@ -17,11 +17,10 @@ const listed = async (session, context, tag) => {
   assert.equal(r.status, 200, JSON.stringify(r.body));
   return r.body.items.map(i => i.order_id);
 };
-const setPolicy = async (visibility, designated = null) => {
+const setPolicy = async () => {
   const revision = (await owner.query('SELECT revision::text FROM customer_portal_settings WHERE laboratory_id=$1 AND customer_id=$2', [config.labId, customer])).rows[0]?.revision ?? '0';
   const r = await http.post(lab, `/api/v1/captura/clientes/${customer}/politicas`, {
-    who_creates_orders: 'ambos', clinic_approves_orders: false, visibility: ['ordenes'], budget_visibility: visibility,
-    budget_user_id: designated, branch_required: false, expected_revision: revision, reason: 'Política S39 SINTÉTICA'});
+    who_creates_orders: 'ambos',visibility: ['ordenes'], branch_required: false, expected_revision: revision, reason: 'Política S39 SINTÉTICA'});
   assert.equal(r.status, 200, JSON.stringify(r.body));
 };
 // Respuesta 27c (2026-10-22): los importes solo llegan al personal y al dentista de la clínica si su administración enciende la casilla.
@@ -106,7 +105,7 @@ before(async () => {
     await c.query("INSERT INTO price_list_items(laboratory_id,price_list_id,catalog_item_id,price_key,price) VALUES($1,$2,$3,'unico',100)", [config.labId, list, item]);
     const operation = randomUUID();
     await c.query("INSERT INTO operations(laboratory_id,actor_id,operation_id,command,request_hash) VALUES($1,$2,$3,'guardarConfiguracion','s39-sintetico')", [config.labId, USERS.admin, operation]);
-    for (const [scope, payload] of [['comercial.precios', {precio_por_segmento: false}], ['comercial.descuento_dentista', {activo: false, aplica_sobre_precio_especial: false, tope_pct: '100'}],
+    for (const [scope, payload] of [['comercial.precios', {redondeo:'ninguno',mostrar_iva_incluido:false}], ['comercial.descuento_dentista', {activo: false, aplica_sobre_precio_especial: false, tope_pct: '100'}],
       ['ordenes.presupuestos', {vigencia_dias: 7}], ['ordenes.duplicados', {valor: 24, unidad: 'horas'}], ['clientes.independientes', {permitir_independientes: true, portal_independientes: true}]]) {
       const revision = (await c.query('SELECT (coalesce(max(revision),0)+1)::text AS revision FROM settings_versions WHERE laboratory_id=$1 AND scope=$2', [config.labId, scope])).rows[0].revision;
       await c.query('INSERT INTO settings_versions(laboratory_id,scope,revision,payload,actor_id,operation_id,reason) VALUES($1,$2,$3,$4,$5,$6,$7)', [config.labId, scope, revision, JSON.stringify(payload), USERS.admin, operation, 'Configuración S39 SINTÉTICA']);
@@ -129,11 +128,11 @@ after(async () => {
   }
 });
 
-test('CA-231: política «todos» — personal y dentista de clínica lo listan y leen con importes; convierte quien puede crear pedidos; luego ya no ven importes (R-20)', async () => {
-  await setPolicy('todos');
+test('CA-231 / R-231: con la casilla encendida, personal y dentista de clínica lo listan y leen con importes; convierte quien puede crear pedidos; luego ya no ven importes (R-20)', async () => {
+  await setPolicy();
   const p = await presupuesto('todos');
   const sinCasilla = await read(staffS, ctx.staff, p.id);
-  assert.equal(sinCasilla.status, 200, JSON.stringify(sinCasilla.body)); assert.equal(sinCasilla.body.commercial_access, false);
+  assert.equal(sinCasilla.status, 403, JSON.stringify(sinCasilla.body)); // R-231: sin casilla no hay presupuesto
   await casilla(true);
   for (const [session, context] of [[staffS, ctx.staff], [staffS, ctx.dentist], [lab, ctx.admin]]) {
     assert.ok((await listed(session, context, 'todos')).includes(p.id), 'aparece en la lista');
@@ -158,12 +157,12 @@ test('CA-231: política «todos» — personal y dentista de clínica lo listan 
   }
 });
 
-test('CA-231/V-310: política «designada» — los demás no lo ven en su lista y leerlo o convertirlo responde 403 con código de V-003', async () => {
-  await setPolicy('designada', USERS.coordinador);
-  const p = await presupuesto('designada');
-  await casilla(true);
+test('CA-231 / V-310: casilla apagada — personal y dentista no lo ven en su lista y leerlo o convertirlo responde 403 con código de V-003', async () => {
+  await setPolicy();
+  const p = await presupuesto('casilla-apagada');
+  await casilla(false);
   for (const context of [ctx.staff, ctx.dentist]) {
-    assert.ok(!(await listed(staffS, context, 'designada')).includes(p.id), 'no aparece en su lista');
+    assert.ok(!(await listed(staffS, context, 'casilla-apagada')).includes(p.id), 'no aparece en su lista');
     for (const suffix of ['', '/cotizacion']) {
       const r = await read(staffS, context, p.id, suffix);
       assert.equal(r.status, 403, `${context}${suffix}: ${JSON.stringify(r.body)}`);
@@ -177,28 +176,12 @@ test('CA-231/V-310: política «designada» — los demás no lo ven en su lista
     const conv = await convertir(staffS, context, p);
     assert.equal(conv.status, 403, JSON.stringify(conv.body)); assert.equal(await reviewStatus(p.id), 'borrador');
   }
-  // La persona designada y el administrador lo listan y ven con importes.
-  for (const [session, context] of [[designatedS, ctx.designated], [lab, ctx.admin]]) {
-    assert.ok((await listed(session, context, 'designada')).includes(p.id));
-    const detail = await read(session, context, p.id), saved = await read(session, context, p.id, '/cotizacion');
-    assert.equal(detail.status, 200, JSON.stringify(detail.body)); assert.equal(detail.body.commercial_access, true);
-    assert.equal(saved.status, 200, JSON.stringify(saved.body)); assert.equal(saved.body.current.quote.total, '100.00');
-    assert.equal((await read(session, context, p.id, '/documento-clinica')).status, 200); // la persona designada sí imprime
-  }
-  // La designada que además no puede crear pedidos lo ve pero no lo convierte.
-  await owner.query("DELETE FROM order_context_grants WHERE laboratory_id=$1 AND context_id=$2 AND permission='orders.create'", [config.labId, ctx.designated]);
-  const noCreate = await convertir(designatedS, ctx.designated, p);
-  assert.equal(noCreate.status, 403, JSON.stringify(noCreate.body)); assert.equal(await reviewStatus(p.id), 'borrador');
-  assert.equal((await read(designatedS, ctx.designated, p.id)).status, 200);
-  await owner.query("INSERT INTO order_context_grants(laboratory_id,context_id,permission) VALUES($1,$2,'orders.create')", [config.labId, ctx.designated]);
-  const ok = await convertir(designatedS, ctx.designated, p);
-  assert.equal(ok.status, 200, JSON.stringify(ok.body));
-  // Convertido, la designada (personal) ya no ve importes (R-20) con la casilla apagada (27c).
-  await casilla(false);
-  const after = await read(designatedS, ctx.designated, p.id);
-  assert.equal(after.status, 200, JSON.stringify(after.body)); assert.equal(after.body.commercial_access, false); sinImportes(after.body);
-  assert.equal((await read(designatedS, ctx.designated, p.id, '/cotizacion')).status, 403);
-  await setPolicy('todos');
+  // El administrador de la clínica lo lista y lo ve con importes aunque la casilla esté apagada.
+  assert.ok((await listed(lab, ctx.admin, 'casilla-apagada')).includes(p.id));
+  const detail = await read(lab, ctx.admin, p.id), saved = await read(lab, ctx.admin, p.id, '/cotizacion');
+  assert.equal(detail.status, 200, JSON.stringify(detail.body)); assert.equal(detail.body.commercial_access, true);
+  assert.equal(saved.status, 200, JSON.stringify(saved.body)); assert.equal(saved.body.current.quote.total, '100.00');
+  assert.equal((await read(lab, ctx.admin, p.id, '/documento-clinica')).status, 200);
 });
 
 test('CA-231: el dentista independiente ve y convierte el suyo, con importes', async () => {

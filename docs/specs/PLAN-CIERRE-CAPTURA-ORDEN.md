@@ -561,6 +561,7 @@ gancho se cobra por los `pilar_removible` marcados (también en el número de V-
 V-162 conectado a su ajuste. Grupos aislados nuevos: `captura-s26-ca079-unilateral` (ajuste de removible) y
 `captura-s26-ca077-080` (política de precio por segmento). Regresión: build 0, lint 0, unitarias 568/568, e2e 2/2,
 `test:api` 53 grupos 1 645 aprobadas, 0 fallidas, 5 omitidas, 1 `todo` (fórmula por línea de R-80).
+**Sustituida por C1 (David, 2026-11-09):** los segmentos ya no cotizan ni se configuran; la política de precio por segmento de esa tanda queda como historial.
 
 
 ## S27 · guardas, ortodoncia y servicios · CA-082–085, 087–089 · 2026-10-15
@@ -592,6 +593,7 @@ señales de revisión en catálogo y segmentos, y pruebas por API. Cuatro tareas
 2. Pruebas de cotejo CA-092–095 y 098 (solo pruebas).
 3. Desglose y panel «¿Cómo se calcula?» (después de 1).
 4. Catálogo y segmentos: precio por revisar, señales y clientes afectados (grupo aislado; migración nueva si hace falta).
+   **Sustituida por C1 (David, 2026-11-09):** la parte de segmentos de esta tarea ya no rige.
 
 ### Cierre de S28 · 2026-10-15 · 4/4 tareas
 - Verificado: CA-091, 092, 093, 095, 097, 098, 099, 100, 101, 102, 105, 235. Parcial: CA-090 (formato de importes y orden
@@ -599,7 +601,8 @@ señales de revisión en catálogo y segmentos, y pruebas por API. Cuatro tareas
   103 (el motor no emite V-081), 104 (bitácora quién/cuándo por API).
 - Producto: textos V-077, V-080–084 y V-319 (`shared/captura-textos-cotizacion.mjs`); desglose con orígenes literales,
   «incluido en», «$0.00 · sin cargo», «faltan precios» y panel «¿Cómo se calcula?»; aceptación con V-080; migración 172
-  (precios «por revisar», con registro de Salud); excepciones de segmento por revisar y clientes afectados al desactivar.
+  (precios «por revisar», con registro de Salud); excepciones de segmento por revisar y clientes afectados al desactivar
+  (Sustituida por C1 (David, 2026-11-09):** los segmentos y sus excepciones ya no existen).
 - Corregido en integración: la migración 172 nacía sin los disparadores de Salud (4 fallas de Salud); dos `todo` de
   cotejo eran falsos (1.5 ya da `CANTIDAD_INVALIDA`; `PRUEBA_CON_PRECIO` no es error de orden según la SPEC).
 - Intermitente ajeno: `lecturas.test.js` «registro de eventos» (statement timeout en `/produccion/eventos`) falla
@@ -636,7 +639,8 @@ paralelo con archivos exclusivos (`--caso s29t1_*` a `s29t4_*`):
 - Grupos aislados nuevos: `api_s29_cotejo` (modo de incorporación) y `api_s29_config_pendiente` (ajustes compartidos).
 - Decisiones para David: formato de `{lista}` en V-318 y decimales («1,100.00 → 1,150.00» frente a «1,100 → 1,150»);
   separador del monto en el descuento del dentista; texto visible de la versión del concepto; origen del precio de
-  CA-099 («segmento (regla): …») frente a §10.15 («Segmento {nombre}: {regla}», «Precio especial»); si las pantallas
+  CA-099 («segmento (regla): …»; sustituida por C1, David 2026-11-09: solo «lista», «especial» y «sin precio») frente a §10.15
+  («Segmento {nombre}: {regla}», «Precio especial»); si las pantallas
   heredadas (Órdenes, impresión, Resumen) adoptan los tres nombres de fecha.
 
 ## S30 · recepción, propuesta, compromiso, motivos y urgencia · CA-123–131, 234, 236 · 2026-10-15

@@ -8,7 +8,7 @@ import {config,owner,USERS,nuevaApp,cliente,sesion} from './helpers.js';
 
 // 'S' = «sí» (personal y administrador de la clínica); 'I' = «solo los roles con importes»; 'N' = «no».
 const EXPECTED={
- // pedido_por_aprobar: «sí; mientras espera, solo la clínica» (el laboratorio siempre ve todo).
+ // CAP-12: pedido_por_aprobar y pedido_rechazado_clinica ya no se generan (R-230 retirada); quedan por la historia previa.
  pedido_por_aprobar:'S',pedido_aprobado_clinica:'S',pedido_rechazado_clinica:'S',
  presupuesto_publicado:'I',presupuesto_convertido:'I',
  pedido_enviado:'S',orden_registrada:'S',orden_editada:'S',
@@ -60,7 +60,7 @@ before(async()=>{
   await c.query("INSERT INTO price_list_items(laboratory_id,price_list_id,catalog_item_id,price_key,price)VALUES($1,$2,$3,'unico',100)",[config.labId,list,item]);
   const op=randomUUID();await c.query("INSERT INTO operations(laboratory_id,actor_id,operation_id,command,request_hash)VALUES($1,$2,$3,'guardarConfiguracion','historia-s38-SINTETICO')",[config.labId,USERS.admin,op]);
   const status=(await c.query("SELECT status FROM customer_profiles WHERE laboratory_id=$1 AND customer_id=$2",[config.labId,customer])).rows[0].status;
-  for(const [scope,patch] of [['comercial.precios',{precio_por_segmento:false}],['comercial.descuento_dentista',{activo:false,aplica_sobre_precio_especial:false,tope_pct:'100'}],['ordenes.duplicados',{valor:24,unidad:'horas'}],['finanzas.credito',{bloquear_con_vencido:false,dias_credito_default:30}],['clientes.estados',{[status]:{bloquea_aprobacion:false,descripcion:'Estado SINTÉTICO'}}]]){
+  for(const [scope,patch] of [['comercial.precios',{redondeo:'ninguno',mostrar_iva_incluido:false}],['comercial.descuento_dentista',{activo:false,aplica_sobre_precio_especial:false,tope_pct:'100'}],['ordenes.duplicados',{valor:24,unidad:'horas'}],['finanzas.credito',{bloquear_con_vencido:false,dias_credito_default:30}],['clientes.estados',{[status]:{bloquea_aprobacion:false,descripcion:'Estado SINTÉTICO'}}]]){
    const current=(await c.query('SELECT v.payload FROM settings_current s JOIN settings_versions v ON(v.laboratory_id,v.scope,v.revision)=(s.laboratory_id,s.scope,s.revision)WHERE s.laboratory_id=$1 AND s.scope=$2',[config.labId,scope])).rows[0]?.payload??{};
    const rev=(await c.query('SELECT(coalesce(max(revision),0)+1)::text AS revision FROM settings_versions WHERE laboratory_id=$1 AND scope=$2',[config.labId,scope])).rows[0].revision;
    await c.query('INSERT INTO settings_versions(laboratory_id,scope,revision,payload,actor_id,operation_id,reason)VALUES($1,$2,$3,$4,$5,$6,$7)',[config.labId,scope,rev,JSON.stringify({...current,...patch}),USERS.admin,op,'Ensayo SINTÉTICO de historia S38']);
@@ -72,7 +72,7 @@ before(async()=>{
  staffSession=await sesion(staffUser);
  portalPrevia=(await owner.query('SELECT who_creates_orders,who_approves_charges,visibility,capture_confirmed_at,clinic_approves_orders,budget_visibility,budget_user_id FROM customer_portal_settings WHERE laboratory_id=$1 AND customer_id=$2',[config.labId,customer])).rows[0];
  const revision=(await owner.query('SELECT revision::text FROM customer_portal_settings WHERE laboratory_id=$1 AND customer_id=$2',[config.labId,customer])).rows[0]?.revision??'0';
- const policy=await http.post(admin,`/api/v1/captura/clientes/${customer}/politicas`,{who_creates_orders:'ambos',clinic_approves_orders:false,visibility:['ordenes'],budget_visibility:'todos',budget_user_id:null,branch_required:false,expected_revision:revision,reason:'Historia S38 SINTÉTICA'});
+ const policy=await http.post(admin,`/api/v1/captura/clientes/${customer}/politicas`,{who_creates_orders:'ambos',visibility:['ordenes'],branch_required:false,expected_revision:revision,reason:'Historia S38 SINTÉTICA'});
  assert.equal(policy.status,200,JSON.stringify(policy.body));
 });
 after(async()=>{try{

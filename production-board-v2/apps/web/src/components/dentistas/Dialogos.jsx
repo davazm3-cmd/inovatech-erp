@@ -318,7 +318,7 @@ export function ClienteFormDialog({ cliente, opciones, economia, onClose, onSave
     setF({
       nombre: cliente.nombre ?? '', codigo: cliente.codigo ?? '', razon_social: cliente.razon_social ?? '', direccion: cliente.direccion ?? '', telefono: cliente.telefono ?? '',
       email: cliente.email ?? '', horario: cliente.horario ?? '', canales: cliente.canales ?? [], sede_id: cliente.site_id ?? null, zona: cliente.zone_code ?? null,
-      segmento_id: cliente.condiciones?.segmento_id ?? cliente.segmento?.id ?? null, lista_precios_id: cliente.condiciones?.lista_precios?.id ?? null,
+      lista_precios_id: cliente.condiciones?.lista_precios?.id ?? null,
       dias_credito: cliente.condiciones?.dias_credito ?? '', limite_credito: cliente.condiciones?.limite_credito ?? '',
     });
     envio.setError(null);
@@ -332,7 +332,7 @@ export function ClienteFormDialog({ cliente, opciones, economia, onClose, onSave
     const body = {
       expected_revision: cliente.revision, nombre: f.nombre, codigo: f.codigo || null, razon_social: f.razon_social || null, direccion: f.direccion || null,
       telefono: f.telefono || null, email: f.email || null, horario: f.horario || null, canales: f.canales, sede_id: f.sede_id, zona: f.zona,
-      ...(economia ? { condiciones: { segmento_id: f.segmento_id, lista_precios_id: f.lista_precios_id, dias_credito: f.dias_credito === '' ? null : Number(f.dias_credito),
+      ...(economia ? { condiciones: { lista_precios_id: f.lista_precios_id, dias_credito: f.dias_credito === '' ? null : Number(f.dias_credito),
         limite_credito: f.limite_credito === '' ? null : String(f.limite_credito) } } : {}),
     };
     const r = await envio.enviar(`/dentistas/clientes/${cliente.id}`, body);
@@ -357,14 +357,13 @@ export function ClienteFormDialog({ cliente, opciones, economia, onClose, onSave
           <fieldset className="space-y-3 rounded-lg border p-3">
             <legend className="px-1 text-[11px] font-semibold">Condiciones comerciales (economía)</legend>
             <div className="grid gap-3 sm:grid-cols-2">
-              <Campo label="Segmento comercial"><Selector value={f.segmento_id} onChange={(v) => set('segmento_id', v)} ninguno="Sin segmento" options={(opciones?.segmentos ?? []).map((s) => ({ value: s.id, label: s.name }))} /></Campo>
-              <Campo label="Lista de precios"><Selector value={f.lista_precios_id} onChange={(v) => set('lista_precios_id', v)} ninguno="La del segmento o la general" options={(opciones?.listas_precios ?? []).map((l) => ({ value: l.id, label: l.name }))} /></Campo>
+              <Campo label="Lista de precios"><Selector value={f.lista_precios_id} onChange={(v) => set('lista_precios_id', v)} ninguno="La general" options={(opciones?.listas_precios ?? []).map((l) => ({ value: l.id, label: l.name }))} /></Campo>
               <Campo label="Días de crédito" hint="Vacío: se usa el valor por defecto de la política de crédito."><Numero min={0} max={365} value={f.dias_credito} onChange={(v) => set('dias_credito', v)} /></Campo>
               <Campo label="Límite de crédito (MXN)" hint={limiteInvalido ? 'Importe inválido (hasta 2 decimales).' : 'Referencia comercial; la ratifica Finanzas.'}><Texto value={f.limite_credito} onChange={(v) => set('limite_credito', v)} inputMode="decimal" /></Campo>
             </div>
           </fieldset>
         ) : (
-          <p className="flex items-center gap-1.5 text-[11px] text-muted-foreground"><Lock className="h-3 w-3" /> Las condiciones comerciales (segmento, lista de precios y crédito) requieren permiso de economía.</p>
+          <p className="flex items-center gap-1.5 text-[11px] text-muted-foreground"><Lock className="h-3 w-3" /> Las condiciones comerciales (lista de precios y crédito) requieren permiso de economía.</p>
         )}
         <ErrorEnvio error={envio.error} />
         <Pie onCancel={onClose} busy={envio.busy} disabled={!f.nombre.trim() || correoInvalido || limiteInvalido} />

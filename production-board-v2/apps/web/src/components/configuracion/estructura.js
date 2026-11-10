@@ -218,7 +218,6 @@ export const CATEGORIAS = [
         description: 'Cómo una clínica administra a sus dentistas. La visibilidad de importes no es configurable: solo la tienen el administrador de la clínica y el dentista independiente.',
         fields: [
           { id: 'activar_matriz', type: 'toggle', label: 'Activar cuentas matriz', afecta: 'dentistas', microcopy: 'Permite que una clínica funcione como cuenta padre de sus dentistas.', pendiente: 'La relación clínica–dentistas ya existe en el servidor; este ajuste aún no la condiciona.' },
-          { id: 'matriz_aprueba_ordenes', type: 'toggle', label: 'Matriz aprueba órdenes de sus dentistas', afecta: 'ordenes', microcopy: 'Las órdenes de los dentistas requerirían aprobación de la clínica.', pendiente: 'El flujo de aprobación por la clínica no existe todavía.' },
         ],
       },
       {
@@ -254,6 +253,9 @@ export const CATEGORIAS = [
       { id: 'importar-clientes', kind: 'vista', view: 'importar-clientes', leer: ['dentistas.gestionar'], title: 'Importar clientes desde Excel', description: 'Alta masiva de clínicas desde un libro .xlsx, con revisión de seguridad del archivo y vista previa por fila. Lo que usted confirma entra completo o no entra.',
         datosLaboratorio: { texto: 'El Excel con los clientes existentes (nombre, estado, código, contacto y zona de cada clínica) lo da el laboratorio.', mientras: 'los clientes se dan de alta uno por uno en Dentistas.' },
       },
+      { id: 'importar-dentistas', kind: 'vista', view: 'importar-dentistas', leer: ['dentistas.gestionar'], title: 'Importar dentistas desde Excel', description: 'Alta masiva de dentistas desde un libro .xlsx, con revisión de seguridad del archivo y vista previa por fila. Un dentista sin clínica entra como independiente, con su cuenta propia. Lo que usted confirma entra completo o no entra.',
+        datosLaboratorio: { texto: 'El Excel con los dentistas existentes (nombre, clínica, código, especialidad, teléfono, correo y canal) lo da el laboratorio.', mientras: 'los dentistas se dan de alta uno por uno en Dentistas.' },
+      },
       { id: 'tipos-archivo-cliente', datosLaboratorio: { texto: 'Los tipos de archivo que se guardan de cada clínica o doctor los define el laboratorio.', mientras: 'la lista queda vacía y los archivos de clientes no se pueden clasificar.' }, kind: 'catalogo', catalogKey: 'tipos_archivo_cliente', title: 'Tipos de archivo de cliente', description: 'Clasificación de los documentos que se adjuntan a un cliente.' },
     ],
   },
@@ -283,18 +285,16 @@ export const CATEGORIAS = [
     ],
   },
   {
-    id: 'precios', label: 'Precios y segmentos', icon: 'Tags',
-    description: 'Listas de precios, segmentos y reglas comerciales.',
+    id: 'precios', label: 'Precios', icon: 'Tags',
+    description: 'Listas de precios y reglas comerciales.',
     sections: [
-      { id: 'segmentos', datosLaboratorio: { texto: 'Los segmentos de cliente y sus condiciones comerciales los define el laboratorio.', mientras: 'las clínicas y los doctores quedan sin segmento.' }, kind: 'vista', view: 'segmentos', leer: LEER_COMERCIAL, title: 'Segmentos de cliente', description: 'Agrupaciones de doctores y clínicas con condiciones comerciales.' },
       { id: 'listas', datosLaboratorio: { texto: 'Las listas de precios y el precio de cada variante del catálogo los da el laboratorio.', mientras: 'las órdenes no tienen precio de lista y su precio queda por capturar.' }, kind: 'vista', view: 'listas-precios', leer: LEER_COMERCIAL, title: 'Listas de precios', description: 'Precio por variante del catálogo en cada lista. Pesos MXN.' },
       {
         id: 'reglas-precio', kind: 'ambito', scope: 'comercial.precios', title: 'Reglas de precio',
         description: 'Cómo se asigna el precio a una orden al aprobarla.',
         fields: [
-          { id: 'precio_por_segmento', type: 'toggle', label: 'Precio según segmento del cliente', afecta: 'finanzas', microcopy: 'Si el cliente no tiene lista propia, usa la lista y el descuento de su segmento.', aplica: 'Lo aplica el servidor al cotizar y congelar el importe de la orden.' },
           // DP1 (DEC-CAP-04): al centavo por línea, mitad hacia arriba; el total no se redondea. Peso y decena ya no se ofrecen (H-73).
-          { id: 'redondeo', type: 'select', label: 'Redondeo de precios', afecta: 'finanzas', options: opciones([['ninguno', 'Al centavo por línea (el total no se redondea)']]), microcopy: 'Decidido (DP1 y AUD-26): el precio unitario con el descuento del segmento se redondea al centavo, mitad hacia arriba, y se multiplica por la cantidad; cada línea queda al centavo y el total es la suma de las líneas. No se redondea a peso ni a decena.', aplica: 'Lo aplica el servidor a cada línea al cotizar y congelar el importe de la orden.' },
+          { id: 'redondeo', type: 'select', label: 'Redondeo de precios', afecta: 'finanzas', options: opciones([['ninguno', 'Al centavo por línea (el total no se redondea)']]), microcopy: 'Decidido (DP1 y AUD-26): el precio unitario se redondea al centavo, mitad hacia arriba, y se multiplica por la cantidad; cada línea queda al centavo y el total es la suma de las líneas. No se redondea a peso ni a decena.', aplica: 'Lo aplica el servidor a cada línea al cotizar y congelar el importe de la orden.' },
           { id: 'mostrar_iva_incluido', type: 'toggle', label: 'Mostrar precios con IVA incluido', afecta: 'finanzas', microcopy: 'Solo preferencia de presentación: el sistema no calcula impuestos (reglas fiscales pendientes).', pendiente: 'Ninguna pantalla lo aplica todavía.' },
         ],
       },
@@ -1031,8 +1031,6 @@ export const AVISOS = {
   'captura.mensaje_clinica': 'Mensaje del laboratorio en una orden',
   'captura.cambio_clinica': 'Cambio del laboratorio en una orden',
   'captura.pedido_aceptado': 'Pedido aceptado por el laboratorio',
-  'captura.pedido_por_aprobar':'Pedido pendiente de aprobación clínica',
-  'captura.pedido_rechazado_clinica':'Pedido rechazado por la clínica',
   'captura.solicitud_cambio_abierta':'Solicitud de cambio o cancelación por revisar',
   'captura.solicitud_cambio_aplicada':'Solicitud aplicada',
   'captura.solicitud_cambio_rechazada':'Solicitud rechazada',
@@ -1114,8 +1112,6 @@ export const AVISOS_DESTINATARIO_FIJO = {
   'captura.mensaje_clinica': 'Personas de la clínica con acceso vigente a la orden (aviso dirigido)',
   'captura.cambio_clinica': 'Personas de la clínica con acceso vigente a la orden (aviso dirigido)',
   'captura.pedido_aceptado': 'Personas de la clínica con acceso vigente a la orden (aviso dirigido)',
-  'captura.pedido_por_aprobar':'Administradores clínicos con lectura vigente (aviso dirigido)',
-  'captura.pedido_rechazado_clinica':'Autor con lectura vigente en su contexto original (aviso dirigido)',
   'captura.solicitud_cambio_aplicada':'Solicitante (aviso dirigido)',
   'captura.solicitud_cambio_rechazada':'Solicitante (aviso dirigido)',
   'captura.solicitud_cambio_retirada':'Solicitante (aviso dirigido)',

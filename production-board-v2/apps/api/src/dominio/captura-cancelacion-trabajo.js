@@ -23,7 +23,6 @@ export async function cancelarTrabajoConUpCaptura(c,config,{auth,key,orderId,wor
  if(resolved.context.kind!=='lab_staff')fail('NO_AUTORIZADO',403);
  const dto=await leerOrdenCaptura(c,config,auth,orderId,body.context_id,{lock:true});
  if(dto.revision!==body.expected_order_revision||dto.admin_revision!==body.expected_revision)fail('REVISION_CAMBIO');
- if(dto.awaiting_clinic_approval)fail('APROBACION_CLINICA_PENDIENTE');
  if(dto.cycle.delivered_at||await llegoATerminada(c,config,orderId))fail('ORDEN_TERMINADA');
  if(!dto.cycle.approved_at||!dto.cycle.frozen_at||dto.cycle.cancelled_at||dto.cycle.discarded_at)fail('TRANSICION_INVALIDA');
  const work=(await c.query('SELECT id,work_revision::text,retired_at FROM works WHERE laboratory_id=$1 AND order_id=$2 AND id=$3 FOR UPDATE',

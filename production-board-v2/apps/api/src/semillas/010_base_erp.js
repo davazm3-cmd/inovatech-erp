@@ -110,12 +110,12 @@ export async function sembrar(c, config) {
   await ajuste(c, config, 'ordenes.folio', {prefijo: 'OT-', relleno: 4});
   await ajuste(c, config, 'identidad.marca', {color_primario: '#1a73e8', color_secundario: '#0f4c81', fuente: 'inter'});
   await ajuste(c, config, 'accesos.politica', {invitar_usuarios: true, verificacion_automatica: false});
-  await ajuste(c, config, 'clientes.matriz', {activar_matriz: true, matriz_aprueba_ordenes: false});
+  await ajuste(c, config, 'clientes.matriz', {activar_matriz: true});
   await ajuste(c, config, 'clientes.independientes', {permitir_independientes: true, portal_independientes: false});
   await ajuste(c, config, 'clientes.estados', {
     prospecto: {descripcion: 'Sin órdenes aún', bloquea_aprobacion: false}, activo: {descripcion: 'Operación normal', bloquea_aprobacion: false},
     suspendido: {descripcion: 'Pausa temporal de servicio y facturación', bloquea_aprobacion: true}, inactivo: {descripcion: 'No recibe nuevas órdenes', bloquea_aprobacion: true}});
-  await ajuste(c, config, 'comercial.precios', {precio_por_segmento: true, redondeo: 'ninguno', mostrar_iva_incluido: false});
+  await ajuste(c, config, 'comercial.precios', {redondeo: 'ninguno', mostrar_iva_incluido: false});
   await ajuste(c, config, 'finanzas.credito', {dias_credito_default: 30, avisar_tope_credito: true, bloquear_con_vencido: false});
   await ajuste(c, config, 'produccion.tablero', {avance_automatico_al_liberar: true, permitir_devolucion: true, mostrar_entregadas: false, medir_tiempo_estacion: true});
   await ajuste(c, config, 'produccion.plazos', {dias_por_linea: {fija: 6, removible: 8, implanto: 9, otros: 7}, factor_prioridad: {normal: 1, alta: 0.85, urgente: 0.7},

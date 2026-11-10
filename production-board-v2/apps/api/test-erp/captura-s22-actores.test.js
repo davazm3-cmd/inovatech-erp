@@ -59,8 +59,7 @@ before(async()=>{
  for(const p of['orders.read','orders.create'])await owner.query('INSERT INTO order_context_grants(laboratory_id,context_id,permission)VALUES($1,$2,$3)',[lab,clinCtx,p]);
  branchA=await branchRequest('Sucursal S22 A SINTÉTICA');branchB=await branchRequest('Sucursal S22 B SINTÉTICA');
  const rev=(await owner.query('SELECT revision::text FROM customer_portal_settings WHERE laboratory_id=$1 AND customer_id=$2',[lab,customer])).rows[0]?.revision??'0';
- const pol=await http.post(admin,`/api/v1/captura/clientes/${customer}/politicas`,{who_creates_orders:'ambos',clinic_approves_orders:false,visibility:['ordenes'],
-  budget_visibility:'todos',budget_user_id:null,branch_required:true,expected_revision:rev,reason:'Política S22 SINTÉTICA'});
+ const pol=await http.post(admin,`/api/v1/captura/clientes/${customer}/politicas`,{who_creates_orders:'ambos',visibility:['ordenes'],branch_required:true,expected_revision:rev,reason:'Política S22 SINTÉTICA'});
  assert.equal(pol.status,200,JSON.stringify(pol.body));
  await fijarSucursal(branchA);
  const r=await http.post(admin,'/api/v1/captura/catalogo',{item_id:null,expected_revision:null,reason:'Prueba SINTÉTICA S22',concept:{category:'removible',display_name:'Prótesis total S22 SINTÉTICA',

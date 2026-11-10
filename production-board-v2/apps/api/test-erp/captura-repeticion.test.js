@@ -99,7 +99,7 @@ test('CA202/CA204/CA206: repetición con NC de trabajo entregado y rechazo de NC
   await c.query("INSERT INTO price_list_items(laboratory_id,price_list_id,catalog_item_id,price_key,price)VALUES($1,$2,$3,'unico',140)",[f.lab,list,f.item]);
   await c.query("INSERT INTO tech_catalog_items(laboratory_id,id,catalog_key,code,label,attributes)VALUES($1,$2,'motivos_repeticion','ensayo114','Ensayo SINTÉTICO','{\"causa\":\"laboratorio\"}')",[f.lab,randomUUID()]);
   for(const [scope,payload]of[
-   ['comercial.precios',{precio_por_segmento:false}],
+   ['comercial.precios',{redondeo:'ninguno',mostrar_iva_incluido:false}],
    ['comercial.descuento_dentista',{activo:false,aplica_sobre_precio_especial:false,tope_pct:'100'}],
    ['ordenes.repeticion',{motivos:[{codigo:'ensayo114',trato:'descuento',pct:'10'}]}],
    ['ordenes.duplicados',{valor:24,unidad:'horas'}],

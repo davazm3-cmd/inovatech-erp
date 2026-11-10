@@ -195,10 +195,10 @@ export async function registrar({app, pool, config}) {
     const trabajos = [];
     for (const {cur, nuevo} of cambios) {
       const rev = String(BigInt(cur.work_revision) + 1n);
-      // Los pasos 4 a 6 de la captura (219) no se corrigen aquí: se conservan los de la revisión anterior.
+      // Los pasos 4 a 6 de la captura (219) y el metal (220) no se corrigen aquí: se conservan los de la revisión anterior.
       await c.query(`INSERT INTO work_versions(laboratory_id,work_id,work_revision,catalog_item_id,catalog_item_version,description,quantity,unit,instructions,
-        details_schema_version,details,urgent,urgent_marked_by,requested_due_date,shade,cervical_finish_code,requires_design,design_note)
-        SELECT $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,shade,cervical_finish_code,requires_design,design_note
+        details_schema_version,details,urgent,urgent_marked_by,requested_due_date,shade,cervical_finish_code,requires_design,design_note,metal_process)
+        SELECT $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,shade,cervical_finish_code,requires_design,design_note,metal_process
         FROM work_versions WHERE laboratory_id=$1 AND work_id=$2 AND work_revision=$15`, [config.labId, cur.id, rev, nuevo.catalog_item_id, nuevo.catalog_item_version,
         nuevo.description, nuevo.quantity, nuevo.unit, nuevo.instructions, nuevo.details_schema_version, nuevo.details,
         cur.urgent, cur.urgent_marked_by, cur.requested_due_date, cur.work_revision]);

@@ -94,7 +94,7 @@ etapa terminada (autorización de AGENTS, «Tarea activa de captura»).
   - Configuración › Conceptos: casilla «No lleva pruebas» y selector «Cobra la prueba».
   - Captura: la lista de pruebas sale del material; al elegir una prueba cobrada se agrega o ajusta la línea del extra
     (cantidad = pruebas elegidas) y el resumen dice dónde se cobra.
-  - Máximo 3 sigue siendo valor del laboratorio (`ordenes.pruebas.maximo_por_trabajo`), nunca de fábrica.
+  - Máximo 3 sigue siendo valor del laboratorio (`ordenes.pruebas.maximo_por_trabajo`), nunca de fábrica; no puede bajar de 2 (CAP-02, 2026-11-09).
   - Portal local: `_privado/portal-local/cargar-pruebas-20261030.mjs` (7 pruebas, 30 materiales, cobro en «Prueba de
     resina» $100 de la lista general).
 - **Verificación:** prueba de API `captura-216-pruebas-material.test.js` 6/6; s31, catálogo y s24 pasan; captura de

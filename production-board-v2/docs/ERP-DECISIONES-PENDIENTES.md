@@ -1302,7 +1302,7 @@ confirmadas (`ajustes/destajo.js:4-8`; `payroll.contract.md` §3).
   (DEC-CAP-86, R-102, R-103 y R-106), y AUD-27 y AUD-28 se retiran cuando F3 sustituya la aprobación del tablero (AUD-41,
   decidida por David el 2026-10-07). (a), (b) y (c) siguen sin confirmar.
 - **Pregunta:** La decisión dice «lista de precios del cliente». ¿Confirma estas cuatro reglas de aplicación?
-  - (a) si el cliente no tiene lista propia, se usa la del segmento y luego la predeterminada;
+  - (a) si el cliente no tiene lista propia, se usa la del segmento y luego la predeterminada (**Sustituida por C1 (David, 2026-11-09):** sin segmentos: precio conservado > lista propia del cliente > lista predeterminada);
   - (b) el total se redondea según `comercial.precios`;
   - (c) los anticipos se aplican del más antiguo al más reciente;
   - (d) si falta un precio, el revisor captura el importe con motivo.
@@ -1312,7 +1312,7 @@ confirmadas (`ajustes/destajo.js:4-8`; `payroll.contract.md` §3).
   estaban dichas.
 - **Cambio:** ninguno, si se confirman.
 - **Filas:** «Revisar: aprobar» (:88).
-- **Captura de orden (SPEC §15.4, 2026-10-05):** (a) queda sustituida por la regla del segmento con excepciones (C3) y (b) por DP1: no se redondea el total (DEC-CAP-51, aprobada); (c), anticipos, sin cambio; (d) lo resuelve DEC-CAP-86 (aprobada): no hay precio manual, ni de toda la orden (R-106) ni por línea; el cargo nace al pasar a producción (DEC-CAP-36, aprobada). Fichas: DEC-CAP-36, DEC-CAP-51, DEC-CAP-86.
+- **Captura de orden (SPEC §15.4, 2026-10-05):** (a) queda sustituida por la regla del segmento con excepciones (C3) y (b) por DP1: no se redondea el total (DEC-CAP-51, aprobada); (c), anticipos, sin cambio; (d) lo resuelve DEC-CAP-86 (aprobada): no hay precio manual, ni de toda la orden (R-106) ni por línea; el cargo nace al pasar a producción (DEC-CAP-36, aprobada). Fichas: DEC-CAP-36, DEC-CAP-51, DEC-CAP-86. **Sustituida por C1 (David, 2026-11-09):** en (a) ya no hay segmento ni regla de segmento: precio conservado > lista propia > lista predeterminada.
 
 **Configurables (Finanzas)** · Tipo de cambio: Configuración.
 
@@ -1422,7 +1422,7 @@ confirmadas (`ajustes/destajo.js:4-8`; `payroll.contract.md` §3).
 - **Captura de orden (SPEC §15.4, 2026-10-05):** Resuelta para la captura por DEC-CAP-68 (aprobada, 2026-10-05): el dentista independiente no tiene personal; si trabaja con personal, se da de alta como clínica. Fichas: DEC-CAP-68.
 
 **DEN-03 [M] · Dueño de las condiciones comerciales**
-- **Pregunta:** ¿Quién edita días de crédito, límite, lista de precios y segmento de un cliente: Finanzas o Dentistas?
+- **Pregunta:** ¿Quién edita días de crédito, límite, lista de precios y segmento de un cliente: Finanzas o Dentistas? (**Sustituida por C1 (David, 2026-11-09):** el segmento ya no existe; queda la lista de precios.)
 - **Hoy:** se editan en la ficha de Dentistas con `dentistas.gestionar` más un permiso de economía
   (`apps/api/src/modulos/dentistas.js:700-701`). En la propuesta de roles, solo Administración reúne ambos.
 - **Impacto:** control financiero; seguridad.
@@ -1434,7 +1434,7 @@ confirmadas (`ajustes/destajo.js:4-8`; `payroll.contract.md` §3).
 
 | ID | Pregunta | Valor de ejemplo hoy | Impacto | Recomendación (no aprobada) | Filas |
 |---|---|---|---|---|---|
-| DEN-08 [C] | ¿Criterios de segmento de doctores y clientes? | Segmentos de ejemplo (premium, estándar, independiente, riesgo) con listas y descuentos sintéticos (`semillas/020_clientes.js:4,17-32,52`) | Precios y descuentos | Definir criterios y descuentos reales | «Segmentos, listas…» (:212) |
+| DEN-08 [C] | **Cerrada por C1 (2026-11-09):** ¿Criterios de segmento de doctores y clientes? Los segmentos de cliente se retiraron; una sola lista y 10 % de pago anticipado. La clasificación del doctor (a/b/c/riesgo/nuevo) no se toca. | Segmentos de ejemplo (premium, estándar, independiente, riesgo) con listas y descuentos sintéticos (`semillas/020_clientes.js:4,17-32,52`) | Precios y descuentos | Definir criterios y descuentos reales | «Segmentos, listas…» (:212) |
 | DEN-09 [C] | ¿Estados, transiciones, efecto en la aprobación y visibilidad del portal por defecto? | `clientes.transiciones`: alta como prospecto o activo; prospecto → activo o inactivo; activo → suspendido o inactivo; suspendido → activo o inactivo; inactivo → activo (`semillas/075_crm.js:7-15`). `clientes.estados`: suspendido e inactivo bloquean la aprobación (`010_base_erp.js:119-121`). Portal por defecto: solo «Órdenes» | Comercial | Confirmar | «Cambio de estado con motivo» (:264), «Portal de clínica» (:270) |
 
 **Otras (Dentistas)**
@@ -1456,7 +1456,7 @@ confirmadas (`ajustes/destajo.js:4-8`; `payroll.contract.md` §3).
 - **Hoy:**
   - No existe. `price_list_items` no tiene estado ni fecha de baja (`apps/api/migrations/021_clientes.sql:20-27`).
   - `cotizar` toma el precio de la lista del cliente, luego la del segmento y luego la predeterminada. No revisa si la
-    lista del cliente o del segmento está activa (`dominio/ordenes.js:31-51`).
+    lista del cliente o del segmento está activa (`dominio/ordenes.js:31-51`). **Sustituida por C1 (David, 2026-11-09):** ya no hay paso por segmento.
   - Si falta un precio, el revisor captura el importe con motivo.
 - **Impacto:** comercial y financiero; modelo.
 - **Recomendación (no aprobada):** retiro lógico, con motivo y auditoría, sin borrar. Que `cotizar` ignore precios
@@ -1468,7 +1468,7 @@ confirmadas (`ajustes/destajo.js:4-8`; `payroll.contract.md` §3).
 
 | ID | Pregunta | Valor de ejemplo hoy | Impacto | Recomendación (no aprobada) | Filas |
 |---|---|---|---|---|---|
-| CFG-06 [C] | ¿Datos del laboratorio, identidad visual, política de acceso, archivos, canales y reglas de precio? | `laboratorio.general` (sin razón social ni RFC); `laboratorio.operacion` (MXN, semana desde lunes); `identidad.*`; `accesos.politica` (invitar: sí; verificación automática: no; sesión de 8 h); `archivos.politica` (10 MiB imágenes y PDF; 60 MiB STL, PLY y DICOM desde el 2026-10-05, por decisión de David; antes 30 MiB; 20 por entidad); `notificaciones.canales` (panel); `comercial.precios` (precio por segmento: sí; redondeo: ninguno; «mostrar IVA incluido»: no, sin efecto) (`010_base_erp.js:111-122,152-153`) | Operativo; seguridad (vigencia de sesión) | Cargar los datos reales. La vigencia de sesión admite 4, 8 o 24 h (`oidc.js:60-65`) | «Ámbitos de configuración» (:213) |
+| CFG-06 [C] | ¿Datos del laboratorio, identidad visual, política de acceso, archivos, canales y reglas de precio? | `laboratorio.general` (sin razón social ni RFC); `laboratorio.operacion` (MXN, semana desde lunes); `identidad.*`; `accesos.politica` (invitar: sí; verificación automática: no; sesión de 8 h); `archivos.politica` (10 MiB imágenes y PDF; 60 MiB STL, PLY y DICOM desde el 2026-10-05, por decisión de David; antes 30 MiB; 20 por entidad); `notificaciones.canales` (panel); `comercial.precios` (precio por segmento: sí, ajuste retirado por C1, David 2026-11-09; redondeo: ninguno; «mostrar IVA incluido»: no, sin efecto) (`010_base_erp.js:111-122,152-153`) | Operativo; seguridad (vigencia de sesión) | Cargar los datos reales. La vigencia de sesión admite 4, 8 o 24 h (`oidc.js:60-65`) | «Ámbitos de configuración» (:213) |
 
 **Otras (Configuración)**
 
@@ -1617,7 +1617,7 @@ lectura).
 **DEC-CAP-05 [M] · Urgencia y base del recargo**
 - **Decisión: aprobada por David.** Quién marca y quién fija (decisión documentada en el análisis del 2026-10-03): el
   dentista marca la urgencia y el laboratorio fija el % en cada orden, sin porcentaje por defecto. Base del recargo
-  (2026-10-04): va al final, después de todos los descuentos: precio del segmento, descuento del dentista (cuando el
+  (2026-10-04; el segmento y el descuento del dentista se retiraron por C1, David 2026-11-09): va al final, después de todos los descuentos: precio del segmento, descuento del dentista (cuando el
   laboratorio lo activa) y descuento por línea.
 - **Pregunta:** C11 y DP2 (base del recargo).
 - **Fuente:** `_analisis/aprendizajes-labden/errores-y-mejoras.md` («Decisión ya tomada por David: Urgencia»); radiografía
@@ -1631,6 +1631,7 @@ lectura).
   ya calculado completo, sin excluir líneas, y el recargo se suma al final como renglón propio).
 
 **DEC-CAP-06 [M] · Segmentos y descuento del dentista**
+- **Sustituida por C1 (David, 2026-11-09):** los segmentos ya no existen; el descuento del dentista tampoco (10 % único de pago anticipado).
 - **Decisión: aprobada por David (2026-10-04).** Dentistas y clínicas pertenecen a segmentos, como en LABDEN. El descuento del
   dentista se suma solo si el laboratorio lo activa.
 - **Pregunta:** DP3: si el descuento del dentista y el segmento se acumulan o uno reemplaza al otro.
@@ -2289,6 +2290,7 @@ aprobar».
 - **Relación:** DEC-CAP-05; §5.8 y §5.9; H-8, H-11, H-160, H-163.
 
 **DEC-CAP-51 [M] · Segmentos: qué segmento manda y cómo se combina con el precio especial; FIN-16**
+- **Sustituida por C1 (David, 2026-11-09):** sin segmentos; precio conservado > lista propia del cliente > lista predeterminada.
 - **Estado (2026-10-04):** **aprobada por David**: se acepta la recomendación.
 - **Preguntas:** (a) en un pedido de un dentista de clínica, si la clínica y el dentista tienen segmentos distintos, ¿cuál
   manda? ¿Un dentista de clínica puede tener un segmento propio que prevalezca sobre el de la clínica?; (b) ¿el precio
@@ -2692,7 +2694,7 @@ dice de qué pendientes viene (correspondencia completa en §15.6).
 | DEC-CAP-75 [C] | Presupuesto: ¿caduca? ¿La clínica lo rechaza de forma explícita o basta con archivarlo? ¿Lo puede copiar? | No hay presupuesto (inovatech-modelo-H22); Vevidental deja a la clínica editar, eliminar o copiar el presupuesto (VEVI-12) | Presupuestos viejos en el portal | **Aprobada por David (2026-10-05).** Vigencia configurable por laboratorio, sin valor por defecto; la clínica solo archiva | R-165 y R-166 | P-FLU-13, P-VAL-21 |
 | DEC-CAP-80 [C] | Si la clínica tiene sucursales, ¿la orden debe indicar una? | Una sola dirección por cliente (`migrations/021_clientes.sql:58`) | Entrega en la sucursal correcta | **Aprobada por David (2026-10-05).** Configurable por cliente, sin valor por defecto; mientras tanto se valida si se elige (V-044). Ya no hay «mientras tanto»: la sucursal no se elige en el pedido, sale del vínculo del dentista (DEC-CAP-55); V-044 valida esa sucursal y V-313, la que exige la clínica (R-33) | R-33 | P-DAT-02, P-VAL-02 |
 | DEC-CAP-89 [C] | En una repetición con «cobro completo», ¿el precio de referencia es el vigente o el congelado de la original? | No hay repetición | Dinero de la repetición | **Aprobada por David (2026-10-05).** El vigente, como en cualquier orden nueva; la repetición congela sus propias líneas | R-203 | DEC-CAP-PRE-3 |
-| DEC-CAP-91 [C] | Pruebas: ¿hay «Otro» libre, una plantilla inicial del catálogo y un máximo de pruebas por trabajo? | No hay lista ni límite (H-114, RL-188); en LABDEN el tope de 5 vive solo en la pantalla (H-125) | Catálogo de pruebas | **Decisión de David (2026-10-05):** «Que cada laboratorio lo configure, sin valores puestos de antemano. Y que los campos de pruebas que ofrece el laboratorio sean campos libres de texto.» Lectura aplicada: [O] «Otro», la lista inicial y el máximo de pruebas por trabajo los configura cada laboratorio, sin valores de fábrica. [O] Las pruebas que ofrece el laboratorio son textos libres que él escribe (no códigos ni lista del sistema), dentro del catálogo por tipo y subtipo de C15. [I] Sin máximo configurado no hay tope. Recomendación original: Configurable por laboratorio, sin valor por defecto (R-05) | R-136 | PEND-CLI-10 |
+| DEC-CAP-91 [C] | Pruebas: ¿hay «Otro» libre, una plantilla inicial del catálogo y un máximo de pruebas por trabajo? | No hay lista ni límite (H-114, RL-188); en LABDEN el tope de 5 vive solo en la pantalla (H-125) | Catálogo de pruebas | **Decisión de David (2026-10-05):** «Que cada laboratorio lo configure, sin valores puestos de antemano. Y que los campos de pruebas que ofrece el laboratorio sean campos libres de texto.» Lectura aplicada: [O] «Otro», la lista inicial y el máximo de pruebas por trabajo los configura cada laboratorio, sin valores de fábrica. [O] Las pruebas que ofrece el laboratorio son textos libres que él escribe (no códigos ni lista del sistema), dentro del catálogo por tipo y subtipo de C15. [I] Sin máximo configurado no hay tope. **CAP-02 (laboratorio, 2026-11-09):** el máximo, si se configura, no baja de 2. Recomendación original: Configurable por laboratorio, sin valor por defecto (R-05) | R-136 | PEND-CLI-10 |
 
 ##### 4.12.2.7 Otras [O]: preguntas que traían los demás borradores
 
@@ -3107,7 +3109,7 @@ le asignó al decidirla; lo que ya está hecho lo detalla `ERP-PENDIENTES.md` §
 - **Construir:** etapa 6.
 - **Construida (2026-10-08, etapa 6, ramas `aud10/plandatos` y `aud10/uxnav`, con la integración 14ecafd):**
   - el recuadro de siempre, `AvisoDatosLaboratorio`, en 19 secciones más de Configuración (`datosLaboratorio` en
-    `estructura.js`): sedes, personal, segmentos, listas de precios, estaciones, líneas, checklist y 12 catálogos técnicos;
+    `estructura.js`): sedes, personal, segmentos (retirados por C1, David 2026-11-09), listas de precios, estaciones, líneas, checklist y 12 catálogos técnicos;
   - el aviso genérico «aún no ha configurado» de un ámbito sin versión se reemplazó por el recuadro (`Ambitos.jsx`), sin
     repetirlo si la sección ya trae el suyo;
   - recuadro en los directorios vacíos de Clínicas, Doctores, Catálogo de artículos, Proveedores y, desde 14ecafd, el
@@ -3249,6 +3251,7 @@ y lo que quedó abierto están en `ERP-PENDIENTES.md` §13.5.
   la antigüedad de saldos («Orden cancelada · por decidir») y fuera del DSO.
 
 **AUD-26 [M] · Redondeo del precio con descuento de segmento**
+- **Sustituida por C1 (David, 2026-11-09):** el segmento ya no descuenta; el redondeo al centavo de la línea se conserva.
 - **Antes:** la cotización redondeaba la línea completa (precio × cantidad × descuento). La SPEC y el oráculo redondean el
   precio unitario y lo multiplican por la cantidad. Con cantidad mayor que 1 diferían centavos (R4).
 - **Decidida por David (2026-10-06):**

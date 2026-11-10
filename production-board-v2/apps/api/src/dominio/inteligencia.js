@@ -491,7 +491,7 @@ export async function detalleAlerta(c, ctx, tipo, rangoId) {
     // producción (la cancelada en producción cuenta, AUD-37).
     const rows = await filas(c, `WITH u AS (${ULTIMAS_SQL}),
       hist AS (SELECT customer_id,sum(importe) AS s FROM (${ingresoEn('NULL', 'NULL', '$3')}) m WHERE $5::boolean GROUP BY customer_id)
-      SELECT cu.id,cu.display_name AS cliente,cu.kind AS tipo_cliente,cp.status AS estado,seg.name AS segmento,
+      SELECT cu.id,cu.display_name AS cliente,cu.kind AS tipo_cliente,cp.status AS estado,
       ${isoText('u.ultima')} AS ultima_orden_at,($2::date-(u.ultima AT TIME ZONE $3)::date) AS dias,u.total::int AS ordenes_total,
       (SELECT oa.folio FROM orders o JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(o.laboratory_id,o.id) WHERE o.laboratory_id=$1 AND o.customer_id=u.customer_id
         AND o.submitted_at IS NOT NULL AND oa.cancelled_at IS NULL
@@ -501,7 +501,7 @@ export async function detalleAlerta(c, ctx, tipo, rangoId) {
         AND o.submitted_at>=(($2::date-($4::int-1))::timestamp AT TIME ZONE $3))::int END AS ordenes_ventana,
       CASE WHEN $5::boolean THEN coalesce(hist.s,0)::numeric(14,2)::text END AS historico
       FROM u JOIN customers cu ON (cu.laboratory_id,cu.id)=($1,u.customer_id) LEFT JOIN customer_profiles cp ON (cp.laboratory_id,cp.customer_id)=(cu.laboratory_id,cu.id)
-      LEFT JOIN customer_segments seg ON (seg.laboratory_id,seg.id)=(cp.laboratory_id,cp.segment_id) LEFT JOIN hist ON hist.customer_id=u.customer_id
+      LEFT JOIN hist ON hist.customer_id=u.customer_id
       WHERE (u.primera AT TIME ZONE $3)::date<date_trunc('month',$2::date::timestamp)::date ORDER BY dias DESC,cu.display_name`,
     [ctx.lab, ctx.hoy, ctx.tz, ventanaDias, ctx.economia]);
     const rangos = cfg.rangos_inactividad.map(rg => ({...rg, conteo: rows.filter(x => enRango(x.dias, rg)).length}));
@@ -922,11 +922,11 @@ export async function topClientes(c, ctx, w) {
     ch AS (SELECT customer_id,sum(importe) AS cargado FROM (${ingresoEn('$4', '$5', '$7')}) m WHERE $6::boolean GROUP BY customer_id),
     ve AS (SELECT s.customer_id,sum(s.saldo) AS vencido FROM (${SALDOS_SQL}) s WHERE $6::boolean AND s.saldo>0 AND s.due_date<$5::date AND NOT s.por_decidir
       GROUP BY s.customer_id)
-    SELECT cu.id,cu.display_name AS cliente,cu.kind AS tipo_cliente,cp.status AS estado,seg.name AS segmento,oc.ot_periodo,oc.ot_total,${isoText('oc.ultima')} AS ultima_orden_at,
+    SELECT cu.id,cu.display_name AS cliente,cu.kind AS tipo_cliente,cp.status AS estado,oc.ot_periodo,oc.ot_total,${isoText('oc.ultima')} AS ultima_orden_at,
       CASE WHEN $6::boolean THEN coalesce(ch.cargado,0)::numeric(14,2)::text END AS ingreso_cargado,
       CASE WHEN $6::boolean THEN coalesce(ve.vencido,0)::numeric(14,2)::text END AS saldo_vencido
     FROM oc JOIN customers cu ON (cu.laboratory_id,cu.id)=($1,oc.customer_id) LEFT JOIN customer_profiles cp ON (cp.laboratory_id,cp.customer_id)=(cu.laboratory_id,cu.id)
-    LEFT JOIN customer_segments seg ON (seg.laboratory_id,seg.id)=(cp.laboratory_id,cp.segment_id) LEFT JOIN ch ON ch.customer_id=oc.customer_id LEFT JOIN ve ON ve.customer_id=oc.customer_id
+    LEFT JOIN ch ON ch.customer_id=oc.customer_id LEFT JOIN ve ON ve.customer_id=oc.customer_id
     WHERE oc.ot_periodo>0 OR ch.cargado>0
     ORDER BY CASE WHEN $6::boolean THEN coalesce(ch.cargado,0) ELSE 0 END DESC,oc.ot_periodo DESC,oc.ultima DESC LIMIT 10`,
   [ctx.lab, w.ini, w.fin, w.desde, w.hasta, ctx.economia, ctx.tz]);
@@ -1258,9 +1258,6 @@ const BRECHAS = [
   {id: 'entregas_sin_evidencia', modulo: 'Órdenes', detalle: 'Entregas registradas sin evidencia', afecta: 'Confirmación de entrega',
     sql: `SELECT oa.folio AS ref FROM order_deliveries d JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(d.laboratory_id,d.order_id)
       WHERE d.laboratory_id=$1 AND d.evidence IS NULL ORDER BY d.delivered_at DESC`},
-  {id: 'clientes_sin_segmento', modulo: 'Dentistas', detalle: 'Clientes sin perfil o sin segmento asignado', afecta: 'Análisis por segmento',
-    sql: `SELECT cu.display_name AS ref FROM customers cu LEFT JOIN customer_profiles cp ON (cp.laboratory_id,cp.customer_id)=(cu.laboratory_id,cu.id)
-      WHERE cu.laboratory_id=$1 AND (cp.customer_id IS NULL OR cp.segment_id IS NULL) ORDER BY cu.display_name`},
   {id: 'liberadas_materiales_incompletos', modulo: 'Inventario ↔ Calidad', detalle: 'Inspecciones aprobadas con materiales incompletos (justificadas)',
     afecta: 'Trazabilidad de material por UP',
     sql: `SELECT pu.code AS ref FROM quality_inspections qi JOIN production_units pu ON (pu.laboratory_id,pu.id)=(qi.laboratory_id,qi.unit_id)

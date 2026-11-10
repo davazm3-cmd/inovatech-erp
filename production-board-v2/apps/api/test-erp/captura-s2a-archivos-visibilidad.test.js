@@ -40,8 +40,7 @@ before(async()=>{
  const current=(await owner.query('SELECT revision::text FROM customer_portal_settings WHERE laboratory_id=$1 AND customer_id=$2',
   [config.labId,orders.clinic.customerId])).rows[0];
  const policy=await http.post(lab,`/api/v1/captura/clientes/${orders.clinic.customerId}/politicas`,{
-  who_creates_orders:'ambos',clinic_approves_orders:false,visibility:['ordenes'],budget_visibility:'todos',
-  budget_user_id:null,branch_required:false,expected_revision:current?.revision??'0',reason:'Archivos S2-A SINTÉTICOS'});
+  who_creates_orders:'ambos',visibility:['ordenes'],branch_required:false,expected_revision:current?.revision??'0',reason:'Archivos S2-A SINTÉTICOS'});
  assert.equal(policy.status,200,JSON.stringify(policy.body));
  files={};
  for(const [scope,order] of Object.entries(orders)){

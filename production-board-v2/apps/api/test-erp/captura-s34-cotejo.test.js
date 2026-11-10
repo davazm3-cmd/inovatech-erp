@@ -3,7 +3,7 @@
 //  CA-021 y CA-024 -> captura-permisos-dto-contextos.test.js ('CA-016…' y 'CA-015/016 VL01–02': mismo detalle clínico en lab_staff, clinic_admin,
 //                     clinic_staff y clinic_dentist; 404 fuera del alcance).
 //  CA-027          -> captura-ca027-recepcion.test.js, ca027-sin-crear.test.js, captura-por-rol.test.js, captura-ca026-matrix.test.js.
-//  CA-230          -> captura-aprobacion-integracion.test.js ('CA230/P14' y '117 integrado').
+//  CA-230          -> retirada por CAP-12 (R-230): la clínica ya no aprueba pedidos; ver captura-cap12-sin-aprobacion.test.js.
 //  CA-022 (1 renglón de 100.00) -> captura-ca015-p10.test.js; aquí se agrega el caso 700 + 400 = 1,100 y el catálogo sin precios.
 import {before, after, test} from 'node:test';
 import assert from 'node:assert/strict';
@@ -83,7 +83,7 @@ before(async () => {
       await c.query("INSERT INTO price_list_items(laboratory_id,price_list_id,catalog_item_id,price_key,price) VALUES($1,$2,$3,'unico',$4)", [lab_, list, item, price]);
     const operation = randomUUID();
     await c.query("INSERT INTO operations(laboratory_id,actor_id,operation_id,command,request_hash) VALUES($1,$2,$3,'guardarConfiguracion','s34-cotejo-sintetico')", [lab_, USERS.admin, operation]);
-    for (const [scope, patch] of [['comercial.precios', {precio_por_segmento: false}], ['comercial.descuento_dentista', {activo: false, aplica_sobre_precio_especial: false, tope_pct: '100'}],
+    for (const [scope, patch] of [['comercial.precios', {redondeo:'ninguno',mostrar_iva_incluido:false}], ['comercial.descuento_dentista', {activo: false, aplica_sobre_precio_especial: false, tope_pct: '100'}],
       ['ordenes.presupuestos', {vigencia_dias: 7}], ['ordenes.duplicados', {valor: 24, unidad: 'horas'}], ['clientes.independientes', {permitir_independientes: true, portal_independientes: true}]]) {
       const revision = (await c.query('SELECT (coalesce(max(revision),0)+1)::text AS revision FROM settings_versions WHERE laboratory_id=$1 AND scope=$2', [lab_, scope])).rows[0].revision;
       await c.query('INSERT INTO settings_versions(laboratory_id,scope,revision,payload,actor_id,operation_id,reason) VALUES($1,$2,$3,$4,$5,$6,$7)', [lab_, scope, revision, JSON.stringify(patch), USERS.admin, operation, 'Configuración S34 SINTÉTICA']);
@@ -98,7 +98,7 @@ before(async () => {
   other = await sesion('logistica');
   const revision = (await owner.query('SELECT revision::text FROM customer_portal_settings WHERE laboratory_id=$1 AND customer_id=$2', [config.labId, clinic.customer_id])).rows[0]?.revision ?? '0';
   const policy = await http.post(lab, `/api/v1/captura/clientes/${clinic.customer_id}/politicas`, {
-    who_creates_orders: 'ambos', clinic_approves_orders: false, visibility: ['ordenes'], budget_visibility: 'todos', budget_user_id: null,
+    who_creates_orders: 'ambos',  visibility: ['ordenes'], 
     branch_required: false, expected_revision: revision, reason: 'Política S34 SINTÉTICA'});
   assert.equal(policy.status, 200, JSON.stringify(policy.body));
 });

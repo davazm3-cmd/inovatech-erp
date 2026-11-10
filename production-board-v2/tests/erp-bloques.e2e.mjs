@@ -263,9 +263,9 @@ test('E · retirar precio: Administración lo retira con motivo desde Configurac
   assert.deepEqual(await fila(), antes);
   await fin.context.close();
 
-  // Permitido: Administración, desde Configuración › Precios y segmentos.
+  // Permitido: Administración, desde Configuración › Precios.
   await adm.page.getByRole('button', {name: 'Configuración', exact: true}).click();
-  await adm.page.getByRole('complementary').filter({has: adm.page.getByPlaceholder('Buscar configuración…')}).getByRole('button', {name: 'Precios y segmentos', exact: true}).click();
+  await adm.page.getByRole('complementary').filter({has: adm.page.getByPlaceholder('Buscar configuración…')}).getByRole('button', {name: 'Precios', exact: true}).click();
   const listas = adm.page.getByRole('region', {name: 'Listas de precios'});
   await listas.getByRole('button', {name: 'Retirar precio de Puente de zirconio · EJEMPLO'}).click();
   const dlg = adm.page.getByRole('dialog').filter({hasText: 'Retirar precio de Puente de zirconio · EJEMPLO'});
@@ -293,7 +293,7 @@ test('E · retirar precio: Administración lo retira con motivo desde Configurac
   }
   await adm.page.waitForFunction(() => !document.querySelector('[role="dialog"]'));
   await adm.page.getByRole('button', {name: 'Configuración', exact: true}).click();
-  await adm.page.getByRole('complementary').filter({has: adm.page.getByPlaceholder('Buscar configuración…')}).getByRole('button', {name: 'Precios y segmentos', exact: true}).click();
+  await adm.page.getByRole('complementary').filter({has: adm.page.getByPlaceholder('Buscar configuración…')}).getByRole('button', {name: 'Precios', exact: true}).click();
   await listas.getByLabel(`Precio de Puente de zirconio · EJEMPLO en ${lista.name}`).fill(String(Number(antes.price)));
   await listas.getByLabel('Motivo del cambio de precios').fill(`Vuelve a la lista (e2e ${tag})`);
   await listas.getByRole('button', {name: 'Guardar precios'}).click();

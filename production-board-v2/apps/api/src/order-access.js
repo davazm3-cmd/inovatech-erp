@@ -61,8 +61,7 @@ export function authorizeOrder(c, action, order, resource) {
  if (!valid(c)) return deny('CONTEXT_UNRESOLVED');
  if (!relates(c, order)) return deny('ORDER_OUT_OF_SCOPE');
  if (!has(c, action)) return deny('ACTION_NOT_GRANTED');
- if(order.clinic_approval_pending){if(!['clinic_admin','clinic_staff','clinic_dentist'].includes(c.kind)||internal.has(c.kind)||!customerMatches(c,order)||(c.kind!=='clinic_admin'&&order.clinic_approval_requested_by!==c.user_id))return deny('CLINIC_APPROVAL_PRIVATE');if(action!=='orders.read')return deny('CLINIC_APPROVAL_PENDING');return permit();}
- if(!order.clinic_approval_pending&&order.capture_schema==='captura-v1'&&(order.discarded_at||(order.review_status==='borrador'&&!order.published_at))&&order.captured_by!==c.user_id)return deny('CAPTURE_PRIVATE');
+ if(order.capture_schema==='captura-v1'&&(order.discarded_at||(order.review_status==='borrador'&&!order.published_at))&&order.captured_by!==c.user_id)return deny('CAPTURE_PRIVATE');
  if (action === 'orders.read') return permit();
  if (!has(c, 'orders.read')) return deny('READ_REQUIRED');
  if (action === 'orders.economy.read') {

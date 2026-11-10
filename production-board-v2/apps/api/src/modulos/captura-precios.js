@@ -52,11 +52,7 @@ export async function registrar({app,pool,config}){
   }});
  command('/api/v1/captura/precios/retirar',{...common,name:'retirarPrecioCaptura',schema:z.strictObject({...identity,expected_revision:revision,reason:motivoCaptura()}),
   execute:async({client:c,auth,key,body:b})=>{
-   // R-97: quitar una excepción de segmento exige motivo (MOTIVO_REQUERIDO); en otras listas el motivo vacío sigue siendo dato inválido.
-   if(!b.reason){
-    const segmento=(await c.query('SELECT 1 FROM customer_segments WHERE laboratory_id=$1 AND price_list_id=$2 LIMIT 1',[config.labId,b.price_list_id])).rows.length>0;
-    fail(422,segmento?'MOTIVO_REQUERIDO':'DATOS_INVALIDOS');
-   }
+   if(!b.reason)fail(422,'DATOS_INVALIDOS');
    const p=[config.labId,b.price_list_id,b.catalog_item_id,b.price_key];
    const old=(await c.query(`SELECT price::text,revision::text,retired_at FROM price_list_items WHERE
     laboratory_id=$1 AND price_list_id=$2 AND catalog_item_id=$3 AND price_key=$4 FOR UPDATE`,p)).rows[0];
@@ -75,19 +71,6 @@ export async function registrar({app,pool,config}){
    if(!old)fail(404,'NO_ENCONTRADO');if(old.revision!==b.expected_revision)fail(409,'REVISION_CAMBIO');
    const r=await c.query('UPDATE dentist_profiles SET discount_pct=$3::numeric,revision=revision+1 WHERE laboratory_id=$1 AND dentist_id=$2 RETURNING revision::text',[config.labId,params.id,b.discount_pct]);
    await audit(c,config,{actor:auth.user_id,operation:key,module:'captura',entity:'dentista',entityId:params.id,action:'descuento_dentista_guardado',data:{before:old,discount_pct:b.discount_pct,reason:b.reason}});
-   return {status:200,result:{operation_id:key,revision:r.rows[0].revision}};
-  }});
- command('/api/v1/captura/segmentos/:id/politica',{...common,name:'guardarSegmentoCaptura',params:z.strictObject({id:uuid}),
-  schema:z.strictObject({expected_revision:revision,discount_pct:pct,rounding_step:z.enum(['centavo','peso','decena']),reason,
-   scopes:z.array(z.strictObject({work_type:z.enum(['fija','removible','implante']),concept_class:z.enum(['principal','material','extra'])})).min(1)
-    .refine(a=>new Set(a.map(s=>s.work_type+':'+s.concept_class)).size===a.length)}),
-  execute:async({client:c,auth,key,params,body:b})=>{
-   const old=(await c.query('SELECT revision::text,discount_pct::text,rounding_step FROM customer_segments WHERE laboratory_id=$1 AND id=$2 FOR UPDATE',[config.labId,params.id])).rows[0];
-   if(!old)fail(404,'NO_ENCONTRADO');if(old.revision!==b.expected_revision)fail(409,'REVISION_CAMBIO');
-   const r=await c.query('UPDATE customer_segments SET discount_pct=$3::numeric,rounding_step=$4,revision=revision+1 WHERE laboratory_id=$1 AND id=$2 RETURNING revision::text',[config.labId,params.id,b.discount_pct,b.rounding_step]);
-   await c.query('DELETE FROM customer_segment_scopes WHERE laboratory_id=$1 AND segment_id=$2',[config.labId,params.id]);
-   for(const s of b.scopes)await c.query('INSERT INTO customer_segment_scopes(laboratory_id,segment_id,work_type,concept_class) VALUES($1,$2,$3,$4)',[config.labId,params.id,s.work_type,s.concept_class]);
-   await audit(c,config,{actor:auth.user_id,operation:key,module:'captura',entity:'segmento',entityId:params.id,action:'politica_segmento_guardada',data:{before:old,...b}});
    return {status:200,result:{operation_id:key,revision:r.rows[0].revision}};
   }});
 }

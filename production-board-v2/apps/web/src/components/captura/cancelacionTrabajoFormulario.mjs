@@ -1,7 +1,7 @@
 import {longitudTexto} from '../../../../../shared/captura-textos.mjs';
 
 export function prepararCancelacionTrabajo({order,metadata,workId,reasonCode,reasonText,relatedOrderId=''}) {
- if (!order?.cycle?.frozen_at || order.cycle.cancelled_at || order.cycle.delivered_at || order.awaiting_clinic_approval || !metadata?.capabilities?.cancelar?.allowed) return {error:'La cancelación individual no está disponible en este estado.'};
+ if (!order?.cycle?.frozen_at || order.cycle.cancelled_at || order.cycle.delivered_at || !metadata?.capabilities?.cancelar?.allowed) return {error:'La cancelación individual no está disponible en este estado.'};
  if ((order.works?.length??0)<2) return {error:'El último trabajo vigente requiere cancelar la orden completa.'};
  const work=order.works.find(w=>w.work_id===workId);
  if (!work) return {error:'Seleccione un trabajo vigente de esta orden.'};

@@ -9,11 +9,10 @@ const base = '/api/v1/captura/ordenes';
 const read = (session, context, suffix) => http.raw(session, {url: `${base}/${orderId}${suffix}`, headers: {'x-order-context': context}});
 const budgetRead = (session, context, suffix) => http.raw(session, {url: `${base}/${budgetId}${suffix}`, headers: {'x-order-context': context}});
 const independentRead = (session, context, suffix) => http.raw(session, {url: `${base}/${independentId}${suffix}`, headers: {'x-order-context': context}});
-const policy = async (visibility, designated = null) => {
+const policy = async () => {
   const revision = (await owner.query('SELECT revision::text FROM customer_portal_settings WHERE laboratory_id=$1 AND customer_id=$2', [config.labId, customer])).rows[0]?.revision ?? '0';
   const result = await http.post(lab, `/api/v1/captura/clientes/${customer}/politicas`, {
-    who_creates_orders: 'ambos', clinic_approves_orders: false, visibility: ['ordenes'], budget_visibility: visibility,
-    budget_user_id: designated, branch_required: false, expected_revision: revision, reason: 'Política P10 SINTÉTICA'
+    who_creates_orders: 'ambos', visibility: ['ordenes'], branch_required: false, expected_revision: revision, reason: 'Política P10 SINTÉTICA'
   });
   assert.equal(result.status, 200, JSON.stringify(result.body));
 };
@@ -86,7 +85,7 @@ before(async () => {
     await c.query("INSERT INTO price_list_items(laboratory_id,price_list_id,catalog_item_id,price_key,price) VALUES($1,$2,$3,'unico',100)", [config.labId,list,item]);
     const operation = randomUUID();
     await c.query("INSERT INTO operations(laboratory_id,actor_id,operation_id,command,request_hash) VALUES($1,$2,$3,'guardarConfiguracion','p10-sintetico')", [config.labId,USERS.admin,operation]);
-    for (const [scope,payload] of [['comercial.precios',{precio_por_segmento:false}],['comercial.descuento_dentista',{activo:false,aplica_sobre_precio_especial:false,tope_pct:'100'}],['ordenes.presupuestos',{vigencia_dias:7}],['ordenes.duplicados',{valor:24,unidad:'horas'}],['clientes.independientes',{permitir_independientes:true,portal_independientes:true}]]) {
+    for (const [scope,payload] of [['comercial.precios',{redondeo:'ninguno',mostrar_iva_incluido:false}],['comercial.descuento_dentista',{activo:false,aplica_sobre_precio_especial:false,tope_pct:'100'}],['ordenes.presupuestos',{vigencia_dias:7}],['ordenes.duplicados',{valor:24,unidad:'horas'}],['clientes.independientes',{permitir_independientes:true,portal_independientes:true}]]) {
       const revision = (await c.query('SELECT (coalesce(max(revision),0)+1)::text AS revision FROM settings_versions WHERE laboratory_id=$1 AND scope=$2', [config.labId,scope])).rows[0].revision;
       await c.query('INSERT INTO settings_versions(laboratory_id,scope,revision,payload,actor_id,operation_id,reason) VALUES($1,$2,$3,$4,$5,$6,$7)', [config.labId,scope,revision,JSON.stringify(payload),USERS.admin,operation,'Configuración P10 SINTÉTICA']);
       await c.query('INSERT INTO settings_current(laboratory_id,scope,revision) VALUES($1,$2,$3) ON CONFLICT(laboratory_id,scope) DO UPDATE SET revision=excluded.revision', [config.labId,scope,revision]);
@@ -94,7 +93,7 @@ before(async () => {
     await c.query("UPDATE operations SET status='confirmed',http_status=200,result='{}' WHERE laboratory_id=$1 AND actor_id=$2 AND operation_id=$3", [config.labId,USERS.admin,operation]);
     await c.query('COMMIT');
   } catch (error) {await c.query('ROLLBACK'); throw error;} finally {c.release();}
-  await policy('todos');
+  await policy();
   for (const [id,labContext] of [[orderId,contexts.lab],[budgetId,contexts.lab],[independentId,contexts.labIndependent]]) {
     const revision = (await owner.query('SELECT revision::text FROM order_admin WHERE laboratory_id=$1 AND order_id=$2', [config.labId,id])).rows[0].revision;
     const saved = await http.post(lab, `${base}/${id}/cotizacion`, {context_id:labContext,expected_revision:revision,kind:'guardada',reason:null}, {extraHeaders:{'x-order-context':labContext}});
@@ -209,25 +208,25 @@ test('CA-015/016 P10: revocar economía en contexto administrador corta precio s
   assert.equal(independentClinical.body.commercialAccess.canPreview,false);
 });
 
-test('CA-015/016 P10/R231: presupuesto publicado concede solo lectura según política vigente', async () => {
+test('CA-015/016 P10/R-231: presupuesto publicado concede solo lectura según la casilla de precios', async () => {
   await owner.query("DELETE FROM order_context_grants WHERE laboratory_id=$1 AND context_id=ANY($2::uuid[]) AND permission='orders.economy.read'",
     [config.labId,[contexts.staff,contexts.dentist]]);
   // Respuesta 27c (David 2026-10-22): con la casilla de la administración apagada el personal y el dentista de la clínica no ven importes.
-  for(const ctx of [contexts.staff,contexts.dentist]) assert.equal((await budgetRead(staff,ctx,'')).body.commercial_access,false);
+  for(const ctx of [contexts.staff,contexts.dentist]) assert.equal((await budgetRead(staff,ctx,'')).status,403);
   await casilla(true);
   for(const ctx of [contexts.staff,contexts.dentist]) {
     const detail=await budgetRead(staff,ctx,'');const saved=await budgetRead(staff,ctx,'/cotizacion');
     assert.equal(detail.status,200,JSON.stringify(detail.body));assert.equal(detail.body.commercial_access,true);
     assert.equal(saved.status,200,JSON.stringify(saved.body));assert.equal(saved.body.current.quote.total,'100.00');
   }
-  await policy('designada',USERS.admin);
+  await casilla(false); // R-231: sin la casilla no hay presupuesto para el personal ni el dentista
   for(const ctx of [contexts.staff,contexts.dentist]) {
     const detail=await budgetRead(staff,ctx,'');const saved=await budgetRead(staff,ctx,'/cotizacion');
     assert.equal(detail.status,403,JSON.stringify(detail.body));assert.equal(detail.body.code,'NO_AUTORIZADO');assert.equal(saved.status,403,JSON.stringify(saved.body));
     assert.ok(!('current' in saved.body));
   }
   assert.equal((await budgetRead(lab,contexts.admin,'/cotizacion')).status,200);
-  await policy('todos');
+  await policy();
   await owner.query("DELETE FROM order_context_grants WHERE laboratory_id=$1 AND context_id=$2 AND permission='orders.read'", [config.labId,contexts.staff]);
   assert.equal((await budgetRead(staff,contexts.staff,'')).status,403);
   assert.equal((await budgetRead(staff,contexts.staff,'/cotizacion')).status,403);

@@ -1,6 +1,7 @@
 import{leerEstadosCaptura}from './captura-estados.js';
 import {accionesPermitidasCaptura,leerOrigenRepeticionEncabezado} from './captura-acciones-orden.js';
 import {llegoATerminada} from './ordenes.js';
+import {pideMetalConcepto,METALES_CAPTURA} from './ruta-automatica.js';
 import {rechazarProblemasClinicosCaptura} from './captura-validacion-agregada.js';
 import {exigirUrgenciaHabilitada} from './captura-urgencia-cliente.js';
 import{normalizarColoresVersionados,etiquetasColoresVersionados}from './captura-colores.js';
@@ -14,7 +15,6 @@ import {mismoInstanteRecepcion}from '../../../../shared/captura-instantes.mjs';
 import {normalizarDeduccionesCaptura,leerAvisoUnilateral} from './captura-deducciones.js';
 import {mismoTrabajo} from '../../../../shared/captura-edicion-comparacion.mjs';
 import {autorUrgenciaVersion} from '../../../../shared/captura-autor-urgencia.mjs';
-import {cargarEsperaClinica,exigirAccesoEsperaClinica} from './captura-espera-clinica.js';
 import {leerAutoridadPresupuestoCaptura} from './captura-presupuesto-policy.js';
 import {persistirElementosCaptura,copiarElementosCaptura,unirEnviadosPorTrabajo} from './captura-elementos.js';
 import {agregarPruebaCaptura,listarPruebasCaptura,cancelarPruebaPlanCaptura} from './captura-pruebas.js';
@@ -51,14 +51,13 @@ export async function leerOrdenCaptura(c,config,auth,id,contextId,{lock=false}={
   LEFT JOIN dentists d ON(d.laboratory_id,d.id)=(h.laboratory_id,h.requesting_dentist_id) LEFT JOIN customer_branches b ON(b.laboratory_id,b.id)=(h.laboratory_id,h.customer_branch_id)
   WHERE o.laboratory_id=$1 AND o.id=$2 AND o.capture_schema='captura-v1' ${lock?'FOR UPDATE OF a,o':''}`,[config.labId,id])).rows[0];
  if(!order)throw new ApiError(404,'NO_ENCONTRADO');
- order=await cargarEsperaClinica(c,config,order);exigirAccesoEsperaClinica(order,context,auth.user_id);if(order.clinic_approval_pending)order.folio=null;
  const model=contextOrder(resolved,{...order,header:{requesting_dentist_id:order.requesting_dentist_id,customer_branch_id:order.customer_branch_id}});
  if(!authorizeOrder(context,'orders.read',model).allowed)throw new ApiError(404,'NO_ENCONTRADO');
- if(!order.clinic_approval_pending&&(order.review_status==='borrador'&&!order.published_at||order.discarded_at)&&order.captured_by!==auth.user_id)throw new ApiError(404,'NO_ENCONTRADO');
+ if((order.review_status==='borrador'&&!order.published_at||order.discarded_at)&&order.captured_by!==auth.user_id)throw new ApiError(404,'NO_ENCONTRADO');
  const budget=await leerAutoridadPresupuestoCaptura(c,config,{order,context,userId:auth.user_id,orderReadAllowed:true,lock});
- if(!order.clinic_approval_pending&&budget.isBudget&&!kindLab(context)&&!budget.canViewBudget)throw new ApiError(403,'NO_AUTORIZADO'); // V-310 (CA-231): como V-003; el texto lo pone el cliente
+ if(budget.isBudget&&!kindLab(context)&&!budget.canViewBudget)throw new ApiError(403,'NO_AUTORIZADO'); // V-310 (CA-231): como V-003; el texto lo pone el cliente
  const works=(await c.query(`SELECT w.id AS work_id,w.work_revision::text AS work_revision,coalesce(wa.revision,0)::text AS admin_revision,vcat.display_name,i.category,v.catalog_item_id,v.catalog_item_version::text AS catalog_item_version,
-  i.category AS selected_type,v.details_schema_version,v.details,v.description,v.quantity::text AS quantity,v.instructions,v.urgent,v.urgent_marked_by,v.requested_due_date::text AS requested_due_date,to_char(v.requested_due_time,'HH24:MI') AS requested_due_time,v.shade,v.cervical_finish_code,v.requires_design,v.design_note FROM works w
+  i.category AS selected_type,v.details_schema_version,v.details,v.description,v.quantity::text AS quantity,v.instructions,v.urgent,v.urgent_marked_by,v.requested_due_date::text AS requested_due_date,to_char(v.requested_due_time,'HH24:MI') AS requested_due_time,v.shade,v.cervical_finish_code,v.requires_design,v.design_note,v.metal_process FROM works w
   JOIN work_versions v ON(v.laboratory_id,v.work_id,v.work_revision)=(w.laboratory_id,w.id,w.work_revision) JOIN catalog_items i ON(i.laboratory_id,i.id)=(v.laboratory_id,v.catalog_item_id)
   JOIN catalog_item_versions vcat ON(vcat.laboratory_id,vcat.item_id,vcat.version)=(v.laboratory_id,v.catalog_item_id,v.catalog_item_version) LEFT JOIN work_admin wa ON(wa.laboratory_id,wa.work_id)=(w.laboratory_id,w.id)
   WHERE w.laboratory_id=$1 AND w.order_id=$2 AND w.retired_at IS NULL ORDER BY w.position`,[config.labId,id])).rows;
@@ -69,6 +68,7 @@ export async function leerOrdenCaptura(c,config,auth,id,contextId,{lock=false}={
   // Pasos 4 y 5 (219): el color del colorímetro sale como «Color del trabajo» donde se imprimen los colores, y la terminación con su etiqueta.
   if(w.shade_label&&!w.color_labels.some(x=>x.use==='work'))w.color_labels.push({use:'work',value:w.shade_label});
   w.cervical_finish_label=w.cervical_finish_code?(await c.query("SELECT label FROM tech_catalog_items WHERE laboratory_id=$1 AND catalog_key='terminaciones_cervicales' AND code=$2",[config.labId,w.cervical_finish_code])).rows[0]?.label??w.cervical_finish_code:null;
+  w.metal_label=w.metal_process?METALES_CAPTURA[w.metal_process]:null;
   w.client_work_key=w.work_id;
   w.lines=(await c.query(`SELECT line_no,line_key,catalog_item_id,catalog_item_version::text AS catalog_item_version,material_item_id,material_item_version::text AS material_item_version,restoration_kind,arch,quantity::text AS quantity,clinical_data,retention,cell_extension,cell_from_pieces,deduced_arch,deduced_extension,deduced_pieces,bilateral_design,declared_extension,major_connector_id FROM work_lines WHERE laboratory_id=$1 AND work_id=$2 AND work_revision=$3 ORDER BY line_no`,[config.labId,w.work_id,w.work_revision])).rows;
   for(const l of w.lines){
@@ -78,12 +78,12 @@ export async function leerOrdenCaptura(c,config,auth,id,contextId,{lock=false}={
  }
  const tooth_states=(await c.query('SELECT tooth,state,implant_system_catalog,implant_system_code,implant_connection_catalog,implant_connection_code FROM order_tooth_states WHERE laboratory_id=$1 AND order_id=$2 AND header_revision=$3 ORDER BY tooth',[config.labId,id,order.header_revision])).rows;
  const sent_items=(await c.query('SELECT e.kind,e.item_code,e.other_text,e.label,coalesce((SELECT array_agg(l.work_id ORDER BY w.position) FROM order_sent_item_works l JOIN works w ON(w.laboratory_id,w.id)=(l.laboratory_id,l.work_id) WHERE (l.laboratory_id,l.order_id,l.header_revision,l.item_no)=(e.laboratory_id,e.order_id,e.header_revision,e.item_no)),\'{}\') AS work_ids FROM order_sent_items e WHERE e.laboratory_id=$1 AND e.order_id=$2 AND e.header_revision=$3 ORDER BY e.item_no',[config.labId,id,order.header_revision])).rows;
- const commercialAccess=!order.clinic_approval_pending&&(kindLab(context)?labScope(auth,'ordenes.economia')||labScope(auth,'finanzas.leer'):authorizeOrder(context,'orders.economy.read',model).allowed||budget.canReadAmounts);
+ const commercialAccess=(kindLab(context)?labScope(auth,'ordenes.economia')||labScope(auth,'finanzas.leer'):authorizeOrder(context,'orders.economy.read',model).allowed||budget.canReadAmounts);
  const replacement_material_catalog=[];const replacementKeys=new Set(works.flatMap(w=>w.lines.flatMap(l=>l.teeth.filter(t=>t.replacement_material_item_id).map(t=>`${t.replacement_material_item_id}/${t.replacement_material_item_version}`))));
  for(const key of replacementKeys){const[item,version]=key.split('/'),m=(await c.query('SELECT v.item_id AS id,v.version::text AS revision,i.category,v.display_name,v.concept_class,v.charge_unit FROM catalog_item_versions v JOIN catalog_items i ON(i.laboratory_id,i.id)=(v.laboratory_id,v.item_id)WHERE(v.laboratory_id,v.item_id,v.version)=($1,$2,$3)',[config.labId,item,version])).rows[0];if(m)replacement_material_catalog.push({id:m.id,revision:m.revision,category:m.category,definition:{display_name:m.display_name,category:m.category,concept_class:m.concept_class,charge_unit:m.charge_unit,enabled:false,historical:true}});}
  const proofs=(await listarPruebasCaptura(c,config,auth,{orderId:id,contextId})).items;
  for(const work of works)work.planned_proofs=proofs.filter(pr=>pr.work_id===work.work_id);
- const closed=Boolean(order.cancelled_at||order.delivered_at),frozen=Boolean(order.frozen_at),economy=!order.clinic_approval_pending&&kindLab(context)&&(labScope(auth,'ordenes.economia')||labScope(auth,'finanzas.leer'));
+ const closed=Boolean(order.cancelled_at||order.delivered_at),frozen=Boolean(order.frozen_at),economy=kindLab(context)&&(labScope(auth,'ordenes.economia')||labScope(auth,'finanzas.leer'));
  const commercialRevision=(await c.query('SELECT revision::text FROM capture_commercial_state WHERE laboratory_id=$1 AND order_id=$2',[config.labId,id])).rows[0]?.revision??'0';
  const discount_reason_codes=commercialAccess?(await c.query("SELECT code,label FROM capture_system_reasons WHERE kind='descuento' ORDER BY code='otro',label")).rows:[];
  const submittedKind=order.submitted_context_id?(await c.query('SELECT kind FROM order_contexts WHERE laboratory_id=$1 AND id=$2',[config.labId,order.submitted_context_id])).rows[0]?.kind:null;
@@ -94,13 +94,13 @@ export async function leerOrdenCaptura(c,config,auth,id,contextId,{lock=false}={
   WHERE laboratory_id=$1 AND order_id=$2 AND outcome='requiere_correccion' ORDER BY at DESC,id DESC LIMIT 1`,[config.labId,id])).rows[0]??null:null;
  if(returnReview)returnReview.flagged_works=(await c.query(`SELECT rw.work_id,rw.return_note FROM order_review_works rw
   WHERE rw.laboratory_id=$1 AND rw.review_id=$2 AND rw.flagged_in_return ORDER BY rw.work_id`,[config.labId,returnReview.id])).rows;
- const canEdit=Boolean(order.submitted_at&&!order.clinic_approval_pending&&!closed&&!frozen&&!hasUnits&&!order.discarded_at&&['en_revision','requiere_correccion','revisada_conforme'].includes(order.review_status)&&context.permissions.includes('orders.create')&&(context.kind==='lab_staff'?labScope(auth,'ordenes.gestionar'):!order.approved_at&&['independent_dentist','clinic_admin','clinic_staff','clinic_dentist'].includes(submittedKind)));
+ const canEdit=Boolean(order.submitted_at&&!closed&&!frozen&&!hasUnits&&!order.discarded_at&&['en_revision','requiere_correccion','revisada_conforme'].includes(order.review_status)&&context.permissions.includes('orders.create')&&(context.kind==='lab_staff'?labScope(auth,'ordenes.gestionar'):!order.approved_at&&['independent_dentist','clinic_admin','clinic_staff','clinic_dentist'].includes(submittedKind)));
  const editing_access={can_edit:canEdit,can_resend:canEdit&&order.review_status==='requiere_correccion',requires_acceptance:Boolean(order.approved_at)};
  const commercial_flags={canQuote:economy&&!closed&&!frozen,canRequote:economy&&labScope(auth,'ordenes.revisar')&&!closed&&!frozen};
  // Punto 37 (decisión de David, 2026-10-21): acciones permitidas (R-187, §9.6) calculadas aquí; la pantalla solo ofrece estas.
  const allowed_actions=accionesPermitidasCaptura({order,context,auth,estado:estados.status,works,editingAccess:editing_access,commercialAccess:commercial_flags,hasUnits,everTerminated:await llegoATerminada(c,config,id),archived:estados.indicators?.some(i=>i.code==='archivada')===true});
  const repetition_origin=await leerOrigenRepeticionEncabezado(c,config,resolved,auth,id); // punto 42
- return {replacement_material_catalog,return_review:returnReview,editing_access,allowed_actions,repetition_origin,awaiting_clinic_approval:order.clinic_approval_pending,clinic_approval_requested_by:order.clinic_approval_requested_by,commercialAccess:{canRead:commercialAccess,canPreview:commercialAccess&&!closed&&!frozen&&(!kindLab(context)||labScope(auth,'ordenes.revisar')),canEdit:economy&&labScope(auth,'ordenes.revisar')&&!closed&&!frozen,canQuote:economy&&!closed&&!frozen,canRequote:economy&&labScope(auth,'ordenes.revisar')&&!closed&&!frozen,frozen,closed,commercialRevision},discount_reason_codes,commercial_access:commercialAccess,admin_revision:order.admin_revision,sent_items,order_id:order.id,customer_id:order.customer_id,revision:String(order.revision),header_revision:String(order.header_revision),header:{patient_reference:order.patient_reference,requesting_dentist_id:order.requesting_dentist_id,requesting_dentist_name:order.requesting_dentist_name,customer_branch_id:order.customer_branch_id,customer_branch_name:order.customer_branch_name,dentition:order.dentition,origin_channel:order.origin_channel,received_at:order.received_at,requested_due_date:order.requested_due_date,requested_due_time:order.requested_due_time,instructions:order.instructions},tooth_states,works,
+ return {replacement_material_catalog,return_review:returnReview,editing_access,allowed_actions,repetition_origin,commercialAccess:{canRead:commercialAccess,canPreview:commercialAccess&&!closed&&!frozen&&(!kindLab(context)||labScope(auth,'ordenes.revisar')),canEdit:economy&&labScope(auth,'ordenes.revisar')&&!closed&&!frozen,canQuote:economy&&!closed&&!frozen,canRequote:economy&&labScope(auth,'ordenes.revisar')&&!closed&&!frozen,frozen,closed,commercialRevision},discount_reason_codes,commercial_access:commercialAccess,admin_revision:order.admin_revision,sent_items,order_id:order.id,customer_id:order.customer_id,revision:String(order.revision),header_revision:String(order.header_revision),header:{patient_reference:order.patient_reference,requesting_dentist_id:order.requesting_dentist_id,requesting_dentist_name:order.requesting_dentist_name,customer_branch_id:order.customer_branch_id,customer_branch_name:order.customer_branch_name,dentition:order.dentition,origin_channel:order.origin_channel,received_at:order.received_at,requested_due_date:order.requested_due_date,requested_due_time:order.requested_due_time,instructions:order.instructions},tooth_states,works,
   cycle:{indicators:estados.indicators,status:estados.status,status_label:estados.status_label,approved_at:order.approved_at,cancelled_at:order.cancelled_at,delivered_at:order.delivered_at,frozen_at:order.frozen_at,review_status:order.review_status,published_at:order.published_at,discarded_at:order.discarded_at,folio:order.folio,quote_valid_until:order.quote_valid_until},captured_by:order.captured_by};
 }
 // Pasos 4 a 6 del trabajo (219): lo que no se envía conserva lo guardado. El color vale contra las guías vigentes (o se
@@ -112,7 +112,9 @@ async function pasosTrabajoCaptura(c,config,w,old){
  if(shade)await normalizarColoresVersionados(c,config,{colors:{work:shade}},{previous:{colors:old?.shade?{work:old.shade}:{}}});
  if(cervical_finish_code&&cervical_finish_code!==old?.cervical_finish_code&&!(await c.query("SELECT 1 FROM tech_catalog_items WHERE laboratory_id=$1 AND catalog_key='terminaciones_cervicales' AND code=$2 AND active",[config.labId,cervical_finish_code])).rowCount)
   throw new ApiError(422,'TERMINACION_NO_VALIDA','La terminación cervical ya no está en la lista del laboratorio. Elija otra.');
- return {shade,cervical_finish_code,requires_design,design_note};
+ // Metal (220): solo lo guarda un concepto que lo pide; en otro concepto queda vacío.
+ const metal_process=pick('metal_process')&&w.catalog_item_id&&await pideMetalConcepto(c,config,w.catalog_item_id)?pick('metal_process'):null;
+ return {shade,cervical_finish_code,requires_design,design_note,metal_process};
 }
 export async function guardarOrdenCaptura(c,config,{auth,key,body,orderId=null,sourceElementOrderId=null,conversionPresupuesto=false,edicionEnviada=false,edicionPrevia=false,duplicateSourceId=null}){
  const authority=await autorizarActorCaptura(c,config,auth,{context_id:body.context_id,customer_id:body.customer_id,requesting_dentist_id:body.header.requesting_dentist_id},{lock:true});
@@ -125,7 +127,6 @@ export async function guardarOrdenCaptura(c,config,{auth,key,body,orderId=null,s
  const existing=orderId?await leerOrdenCaptura(c,config,auth,orderId,body.context_id,{lock:true}):null;
  if(existing?.cycle.cancelled_at||existing?.cycle.delivered_at)throw new ApiError(409,'ORDEN_CERRADA');
  if(!edicionEnviada&&!kindLab(authority.context)&&body.header.received_at!==null&&!(conversionPresupuesto&&existing&&mismoInstanteRecepcion(body.header.received_at,existing.header.received_at)))throw Object.assign(new ApiError(400,'DATOS_INVALIDOS','El portal no puede fijar datos de recepción del laboratorio.'),{field_errors:[{campo:'header.received_at',codigo:'CAMPO_NO_PERMITIDO',mensaje:'La solicitud trae un dato que este formulario no captura: header.received_at.'}],work_errors:[]});
- if(existing?.awaiting_clinic_approval)throw new ApiError(409,'APROBACION_CLINICA_PENDIENTE');
  if(conversionPresupuesto){
   if(!existing||!existing.cycle.published_at||existing.cycle.review_status!=='borrador'||existing.cycle.discarded_at||existing.cycle.cancelled_at||existing.cycle.delivered_at)throw new ApiError(409,'TRANSICION_INVALIDA');
   const operation=(await c.query("SELECT command FROM operations WHERE laboratory_id=$1 AND actor_id=$2 AND operation_id=$3 AND status IS NULL AND order_id=$4 AND context_id=$5 AND command IN('convertirPresupuestoCaptura','vistaPreviaConversionPresupuesto')",[config.labId,auth.user_id,key,orderId,body.context_id])).rows[0];
@@ -200,8 +201,8 @@ export async function guardarOrdenCaptura(c,config,{auth,key,body,orderId=null,s
    previousMarkedBy:previous?.urgent_marked_by??null,actorId:auth.user_id});
   if(w.work_id)await c.query('UPDATE works SET work_revision=$3 WHERE laboratory_id=$1 AND id=$2',[config.labId,m.work_id,m.work_revision]);
   else await c.query('INSERT INTO works(laboratory_id,id,order_id,position)VALUES($1,$2,$3,$4)',[config.labId,m.work_id,id,++nextPosition]);
-  await c.query(`INSERT INTO work_versions(laboratory_id,work_id,work_revision,catalog_item_id,catalog_item_version,description,quantity,unit,instructions,details_schema_version,details,urgent,urgent_marked_by,requested_due_date,requested_due_time,shade,cervical_finish_code,requires_design,design_note)
-   VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11::jsonb,$12,$13,$14,$15::time,$16::jsonb,$17,$18,$19)`,[config.labId,m.work_id,m.work_revision,w.catalog_item_id,w.catalog_item_version,w.description,w.quantity,item.unit,w.instructions,item.details_schema_version,JSON.stringify(w.details),w.urgent,urgentMarkedBy,w.requested_due_date,w.requested_due_time,w.shade==null?null:JSON.stringify(w.shade),w.cervical_finish_code,w.requires_design,w.design_note]);
+  await c.query(`INSERT INTO work_versions(laboratory_id,work_id,work_revision,catalog_item_id,catalog_item_version,description,quantity,unit,instructions,details_schema_version,details,urgent,urgent_marked_by,requested_due_date,requested_due_time,shade,cervical_finish_code,requires_design,design_note,metal_process)
+   VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11::jsonb,$12,$13,$14,$15::time,$16::jsonb,$17,$18,$19,$20)`,[config.labId,m.work_id,m.work_revision,w.catalog_item_id,w.catalog_item_version,w.description,w.quantity,item.unit,w.instructions,item.details_schema_version,JSON.stringify(w.details),w.urgent,urgentMarkedBy,w.requested_due_date,w.requested_due_time,w.shade==null?null:JSON.stringify(w.shade),w.cervical_finish_code,w.requires_design,w.design_note,w.metal_process]);
   if(previous?.urgent===true&&!w.urgent){
    // R-130 / CA-130: al quitar la urgencia el % se vacía (la cotización nueva sale sin él) y la auditoría conserva el anterior.
    const cleared=(await c.query('SELECT capture_vaciar_urgencia_trabajo($1,$2,$3,$4,$5) AS pct',[config.labId,auth.user_id,key,id,m.work_id])).rows[0].pct;

@@ -1,10 +1,10 @@
-// S2-B R26 (sucursal obligatoria si la clínica tiene sucursales activas) y R33 (urgencia por segmento Premium).
+// S2-B R26 (sucursal obligatoria si la clínica tiene sucursales activas) y R33 (la urgencia ya no depende del segmento: C1, David 2026-11-09, solo la casilla por cliente).
 // Respuestas 26 y 33 del cuestionario, David 2026-10-22. Datos SINTÉTICOS.
 import {before,after,test} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {config,owner,USERS,nuevaApp,cliente,sesion} from './helpers.js';
-import {urgenciaHabilitadaCliente,urgenciaPorSegmento} from '../src/dominio/captura-urgencia-cliente.js';
+import {urgenciaHabilitadaCliente} from '../src/dominio/captura-urgencia-cliente.js';
 let app,http,admin,customer,segmento,branch,previo;
 const sufijo=randomUUID().slice(0,8);
 const ajuste=async(scope,payload)=>{
@@ -22,13 +22,12 @@ before(async()=>{
 });
 after(async()=>{
   await owner.query('UPDATE customer_profiles SET segment_id=$3,revision=revision+1 WHERE laboratory_id=$1 AND customer_id=$2',[config.labId,customer,previo]);
-  await ajuste('captura.urgencia',{segmentos_permiten:[]});
   if(app)await app.close();await owner.end();
 });
 test('R26 la casilla es automática: se deriva de las sucursales activas y el valor enviado se ignora',async()=>{
   const url=`/api/v1/captura/clientes/${customer}/politicas`;
   const body=async br=>{const g=await http.get(admin,url);assert.equal(g.status,200,JSON.stringify(g.body));
-    return {who_creates_orders:'ambos',clinic_approves_orders:false,visibility:['ordenes'],budget_visibility:'todos',budget_user_id:null,branch_required:br,expected_revision:g.body.policy?.revision??'0',reason:'Política S2B SINTÉTICA'};};
+    return {who_creates_orders:'ambos',visibility:['ordenes'],branch_required:br,expected_revision:g.body.policy?.revision??'0',reason:'Política S2B SINTÉTICA'};};
   const made=await http.post(admin,`/api/v1/captura/clientes/${customer}/sucursales`,{name:'Sucursal S2B SINTÉTICA',address:null,phone:null,email:null,active:true,expected_revision:'0',reason:'Sucursal S2B SINTÉTICA'});
   assert.equal(made.status,200,JSON.stringify(made.body));branch=made.body.branch_id;
   const a=await http.post(admin,url,await body(false));assert.equal(a.status,200,JSON.stringify(a.body));
@@ -40,27 +39,15 @@ test('R26 la casilla es automática: se deriva de las sucursales activas y el va
   const b=await http.post(admin,url,await body(true));assert.equal(b.status,200,JSON.stringify(b.body));
   assert.equal((await http.get(admin,url)).body.policy.branch_required,false);
 });
-test('R33 sin lista o con lista vacía ningún segmento permite urgencia',async()=>{
+test('R33/C1 un segmento asignado ya no habilita la urgencia: solo la casilla del cliente',async()=>{
   await owner.query('UPDATE customer_profiles SET segment_id=$3,revision=revision+1 WHERE laboratory_id=$1 AND customer_id=$2',[config.labId,customer,segmento]);
-  await ajuste('captura.urgencia',{segmentos_permiten:[]});
-  assert.equal(await urgenciaPorSegmento(owner,config,customer),false);
-});
-test('R33 el segmento listado permite urgencia; uno inactivo o ajeno no; aparece en urgencia-clientes',async()=>{
-  await ajuste('captura.urgencia',{segmentos_permiten:[segmento]});
-  assert.equal(await urgenciaPorSegmento(owner,config,customer),true);
-  assert.equal(await urgenciaHabilitadaCliente(owner,config,customer),true);
+  const rev=(await owner.query('SELECT (coalesce(max(revision),0)+1)::text r FROM customer_urgency_versions WHERE laboratory_id=$1 AND customer_id=$2',[config.labId,customer])).rows[0].r;
+  await owner.query("INSERT INTO customer_urgency_versions(laboratory_id,customer_id,revision,urgent_allowed,actor_id,reason)VALUES($1,$2,$3,false,$4,'C1 SINTÉTICO')",[config.labId,customer,rev,USERS.admin]);
+  assert.equal(await urgenciaHabilitadaCliente(owner,config,customer),false);
   const l=await http.get(admin,'/api/v1/captura/urgencia-clientes');assert.equal(l.status,200,JSON.stringify(l.body));
-  assert.equal(l.body.items.find(i=>i.id===customer).por_segmento,true);
-  await owner.query('UPDATE customer_profiles SET segment_id=NULL,revision=revision+1 WHERE laboratory_id=$1 AND customer_id=$2',[config.labId,customer]);
-  assert.equal(await urgenciaPorSegmento(owner,config,customer),false);
-  await owner.query('UPDATE customer_profiles SET segment_id=$3,revision=revision+1 WHERE laboratory_id=$1 AND customer_id=$2',[config.labId,customer,segmento]);
-  await owner.query('UPDATE customer_segments SET active=false,revision=revision+1 WHERE laboratory_id=$1 AND id=$2',[config.labId,segmento]);
-  assert.equal(await urgenciaPorSegmento(owner,config,customer),false);
-  await owner.query('UPDATE customer_segments SET active=true,revision=revision+1 WHERE laboratory_id=$1 AND id=$2',[config.labId,segmento]);
+  assert.equal(l.body.items.find(i=>i.id===customer).por_segmento,undefined);
 });
-test('R33 el ajuste rechaza ids que no son uuid y repetidos',async()=>{
-  const {ambito}=await import('../src/ajustes/index.js');const e=ambito('captura.urgencia').esquema;
-  assert.equal(e.safeParse({segmentos_permiten:['no-uuid']}).success,false);
-  assert.equal(e.safeParse({segmentos_permiten:[segmento,segmento]}).success,false);
-  assert.equal(e.safeParse({segmentos_permiten:[segmento]}).success,true);
+test('R33/C1 el ajuste captura.urgencia ya no existe',async()=>{
+  const {ambito}=await import('../src/ajustes/index.js');
+  assert.equal(ambito('captura.urgencia'),null);
 });

@@ -22,13 +22,13 @@ Fuente: `docs/specs/SPEC-CAPTURA-ORDEN.md:9876–9975` del worktree `feat/captur
 | 96 | 092 | Parcial | `API/captura-paridad-clinica.test.js:19` rechaza 0; `API/captura-cotizacion.test.js:148` rechaza fracción. Falta cantidad extra enviada para corona 13–17 y nombre del campo. |
 | 97 | 093 | Parcial | `API/captura-catalogo.test.js:105` y `API/captura-cotizacion.test.js:148,253` prohíben precio de incluido y evitan importe ficticio; falta descuento al incluido y desglose literal de CASO-007. |
 | 98 | 094 | Parcial | `API/captura-paridad-clinica.test.js:16,25` afirma corona en ausente bloqueada y 11 elementos sin precio; falta metamorfismo de póntico/pilar/conector/color sin cambio de importe. |
-| 99 | 095 | Parcial | `API/captura-paridad-clinica.test.js:25` comprueba 250+1300=1550; falta origen «lista» en ambos renglones y caso sin segmento/especial. |
+| 99 | 095 | Parcial | `API/captura-paridad-clinica.test.js:25` comprueba 250+1300=1550; falta origen «lista» en ambos renglones y caso sin segmento/especial. (C1, David 2026-11-09: ya no hay segmentos; basta sin precio especial.) |
 | 100 | 096 | Parcial | `API/captura-cotizacion.test.js:52,73` verifica regla, redondeo y fuera de alcance; faltan paridades completas 93/93 y 26/26 y las excepciones concretas. |
 | 101 | 097 | Parcial | `API/captura-cotizacion.test.js:63` ejercita excepción/inactivación; falta CASO-054, retirar sin motivo y señal de revisión al bajar lista. |
 | 102 | 098 | Parcial | `API/captura-cotizacion.test.js:63,124` verifica especial fuera de regla y dentista; falta CASO-008 3×850+3×410=3780. |
 | 103 | 099 | Parcial | `API/captura-cotizacion.test.js:63,154` conserva origen/metadatos; falta comprobar respuesta y pantalla con congelamiento de revisión/%/paso para las tres líneas S-11. |
 | 104 | 100 | Parcial | `API/captura-precios.test.js:36,45` separa claves pilar/póntico y rechaza claves ajenas; falta puente sin precio de póntico y migración de versión a «por unidad». |
-| 105 | 101 | Parcial | `API/captura-cotizacion.test.js:63` inactiva segmento; falta lista de clientes afectados y total CASO-054 $1,300. |
+| 105 | 101 | Parcial | `API/captura-cotizacion.test.js:63` inactiva segmento; falta lista de clientes afectados y total CASO-054 $1,300. **Retirado (C1, David 2026-11-09):** ya no hay segmentos que inactivar. |
 | 106 | 102 | Parcial | `API/captura-cotizacion.test.js:183` asegura «sin cotizar» sin total parcial; falta lectura portal sin economía y aceptación/producción 409 con lista. |
 | 107 | 103 | Parcial | `API/captura-precios.test.js:30`, `API/captura-cotizacion.test.js:79,199` distinguen cero sin cargo; falta retiro por migración y total de caso concreto. |
 | 108 | 104 | Parcial | `API/captura-comercial.test.js:68`, `API/captura-cotizacion.test.js:98` prueban motivo/XOR/no negativo; faltan 10.12345, 403 por economía y puente $2,998.80. |

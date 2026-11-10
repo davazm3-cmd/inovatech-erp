@@ -87,7 +87,7 @@ test('CA-140: DENTISTA_CON_PORTAL con texto literal y aprobar no abre dinero ni 
  assert.equal(r.status,422);assert.equal(r.body.code,'CAMPO_OBLIGATORIO');assert.equal(r.body.message,T.textoCanalRespuesta({dentista:dentist.display_name}));
  // El dentista con portal aprueba por sí mismo: el permiso de lectura de su contexto no se amplía.
  const rev=(await owner.query('SELECT revision::text FROM customer_portal_settings WHERE laboratory_id=$1 AND customer_id=$2',[lab,o.customerId])).rows[0].revision;
- const pol=await http.post(admin,`/api/v1/captura/clientes/${o.customerId}/politicas`,{who_creates_orders:'ambos',clinic_approves_orders:false,visibility:['ordenes'],budget_visibility:'todos',budget_user_id:null,branch_required:false,expected_revision:rev,reason:'Política CA-140 SINTÉTICA'});assert.equal(pol.status,200,JSON.stringify(pol.body));
+ const pol=await http.post(admin,`/api/v1/captura/clientes/${o.customerId}/politicas`,{who_creates_orders:'ambos',visibility:['ordenes'],branch_required:false,expected_revision:rev,reason:'Política CA-140 SINTÉTICA'});assert.equal(pol.status,200,JSON.stringify(pol.body));
  const portal=await sesion(portalUser);
  const before=(await owner.query('SELECT count(*)::int n FROM order_context_grants WHERE laboratory_id=$1 AND context_id=$2',[lab,portalContext])).rows[0].n;
  const ajenaAntes=(await http.raw(portal,{url:base(otra),headers:{'x-order-context':portalContext}})).status;
@@ -96,4 +96,17 @@ test('CA-140: DENTISTA_CON_PORTAL con texto literal y aprobar no abre dinero ni 
  assert.equal((await owner.query('SELECT count(*)::int n FROM order_context_grants WHERE laboratory_id=$1 AND context_id=$2',[lab,portalContext])).rows[0].n,before);
  const dinero=await http.get(portal,`/api/v1/tablero/ordenes/${o.orderId}/cotizacion`);assert.ok([403,404].includes(dinero.status),`dinero ${dinero.status}`);
  const ajena=await http.raw(portal,{url:base(otra),headers:{'x-order-context':portalContext}});assert.equal(ajena.status,ajenaAntes,'aprobar no cambia el acceso a otros trabajos');
+});
+
+test('CAP-02: el máximo de pruebas por trabajo no baja de 2 (la prueba de resina se repite)',async()=>{
+ const URL='/api/v1/configuracion/ajustes/ordenes.pruebas';
+ const actual=(await http.get(admin,URL)).body;
+ const uno=await http.post(admin,URL,{expected_revision:actual.revision??'0',payload:{admite_otro:true,maximo_por_trabajo:1},reason:'CAP-02 máximo 1 SINTÉTICO'});
+ assert.equal(uno.status,422,JSON.stringify(uno.body));
+ assert.equal(uno.body.code,'DATOS_INVALIDOS');
+ const dos=await http.post(admin,URL,{expected_revision:actual.revision??'0',payload:{admite_otro:true,maximo_por_trabajo:2},reason:'CAP-02 máximo 2 SINTÉTICO'});
+ assert.equal(dos.status,200,JSON.stringify(dos.body));
+ const o=await capturarOrden(http,recep,{patient:'CAP-02 resina SINTÉTICO'});
+ assert.deepEqual([(await crear(o,{kind:'catalogo',proof_code:code})).status,(await crear(o,{kind:'catalogo',proof_code:code})).status],[201,201]);
+ await politica({admite_otro:true,maximo_por_trabajo:null});
 });

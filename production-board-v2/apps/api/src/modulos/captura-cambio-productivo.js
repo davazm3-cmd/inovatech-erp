@@ -31,7 +31,6 @@ async function autoridad(c,config,auth,{orderId,contextId,lock=false}) {
  const dto=await leerOrdenCaptura(c,config,auth,orderId,contextId,{lock});
  if(dto.cycle.cancelled_at||dto.cycle.delivered_at)fail('ORDEN_CERRADA');
  if(!dto.cycle.frozen_at||dto.cycle.discarded_at)fail('TRANSICION_INVALIDA');
- if(dto.awaiting_clinic_approval)fail('APROBACION_CLINICA_PENDIENTE');
  return dto;
 }
 
@@ -64,8 +63,8 @@ export async function cambiarTrabajoEnProduccion(c,config,{auth,key,orderId,work
  if(mismoTrabajo(old,chosen))fail('SIN_CAMBIOS',422);
  const newRevision=String(BigInt(old.work_revision)+1n);
  await c.query(`INSERT INTO work_versions(laboratory_id,work_id,work_revision,catalog_item_id,catalog_item_version,
-   description,quantity,unit,instructions,details_schema_version,details,urgent,urgent_marked_by,requested_due_date,requested_due_time,shade,cervical_finish_code,requires_design,design_note)
-   SELECT laboratory_id,work_id,$4,catalog_item_id,catalog_item_version,$5,quantity,unit,$6,details_schema_version,$7::jsonb,urgent,urgent_marked_by,requested_due_date,requested_due_time,shade,cervical_finish_code,requires_design,design_note
+   description,quantity,unit,instructions,details_schema_version,details,urgent,urgent_marked_by,requested_due_date,requested_due_time,shade,cervical_finish_code,requires_design,design_note,metal_process)
+   SELECT laboratory_id,work_id,$4,catalog_item_id,catalog_item_version,$5,quantity,unit,$6,details_schema_version,$7::jsonb,urgent,urgent_marked_by,requested_due_date,requested_due_time,shade,cervical_finish_code,requires_design,design_note,metal_process
    FROM work_versions WHERE laboratory_id=$1 AND work_id=$2 AND work_revision=$3`,
   [config.labId,workId,old.work_revision,newRevision,chosen.description,chosen.instructions,JSON.stringify(chosen.details)]);
  if(body.lines===undefined)await copiarLineasOdontograma(c,config,{workId,fromRevision:old.work_revision,toRevision:newRevision,headerRevision:dto.header_revision});
