@@ -1,0 +1,89 @@
+{
+ "slug": "logistica",
+ "area": "Logística",
+ "intro": "Devoluciones y avisos de paquetes. Elija la opción que mejor describa cómo trabajan o escriba su propia respuesta en «Otra / comentario». Todo se guarda solo.",
+ "generado": "2026-11-10",
+ "abiertas": [
+  {
+   "id": "LOG-03 + LOG-04",
+   "docId": "LOG-03-04",
+   "prioridad": "P2",
+   "titulo": "Devoluciones",
+   "pregunta": "¿A dónde van las devoluciones: el paquete que regresa porque el doctor no está o debe dinero y la pieza que el dentista rechaza al entregarla? ¿Se registra como «Resguardo» con causa, intentos y tiempo, y el rechazo clínico abre un caso de Calidad? Distinguir «no entregado» de «rechazo clínico».",
+   "incisos": [],
+   "hoy": "El envío vuelve a «abierto» como uno recién armado; sin estado de resguardo, intentos ni tiempo. Las causas no están en el catálogo. Al registrar el rechazo no se abre ningún caso de Calidad; Calidad solo muestra rechazos de inspección interna.",
+   "opciones": [
+    {
+     "clave": "A",
+     "titulo": "Crear el estado «Resguardo» y vincular el rechazo clínico con un caso de Calidad",
+     "sugerida": true
+    },
+    {
+     "clave": "B",
+     "titulo": "Volver a «abierto» con una nota y mantener separados el rechazo",
+     "sugerida": false
+    }
+   ],
+   "notaOpciones": "",
+   "relacionadas": "LOG-03, LOG-04, LOG-17, CAL-12",
+   "nota": "Id de cuestionario; no es el mismo que el del repo."
+  },
+  {
+   "id": "LOG-07",
+   "docId": "LOG-07",
+   "prioridad": "P2",
+   "titulo": "Aviso de paquete sin salir",
+   "pregunta": "¿Cuántas horas puede estar un paquete sellado sin salir antes de avisar?",
+   "incisos": [],
+   "hoy": "Hay 5 umbrales en ajustes/logistica.js:40-45 y ninguno cubre «paquete listo sin salir». Sin números aparece el aviso de alertas no configuradas.",
+   "opciones": [
+    {
+     "clave": "A",
+     "titulo": "Definir un tiempo máximo y activar el aviso",
+     "sugerida": true
+    },
+    {
+     "clave": "B",
+     "titulo": "No avisar por ahora",
+     "sugerida": false
+    }
+   ],
+   "notaOpciones": "",
+   "relacionadas": "",
+   "nota": "Id de cuestionario; no es el mismo que el del repo."
+  }
+ ],
+ "entregas": [],
+ "resueltas": [
+  {
+   "id": "LOG-02",
+   "decision": "Decidido (HR-3)",
+   "estado": "hecho"
+  },
+  {
+   "id": "LOG-06",
+   "decision": "Reabrir la conciliación de efectivo (reabrirConciliacionEfectivo, comandos-caja.js, con pruebas)",
+   "estado": "hecho"
+  },
+  {
+   "id": "Doble registro del efectivo del mensajero",
+   "decision": "N4/N5",
+   "estado": "por construir"
+  },
+  {
+   "id": "LOG-01",
+   "decision": "Quién corrige un envío en ruta lo decide David; no va al laboratorio",
+   "estado": "por decidir"
+  },
+  {
+   "id": "LOG-05",
+   "decision": "Se une con ESC-C4 en Operación",
+   "estado": "fusionada"
+  },
+  {
+   "id": "LOG-03, LOG-04",
+   "decision": "Unidas en una sola pregunta, «a dónde van las devoluciones» (2026-11-10); fila abierta arriba",
+   "estado": "fusionada"
+  }
+ ]
+}

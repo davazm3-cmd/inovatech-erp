@@ -1,0 +1,676 @@
+{
+ "slug": "inventario",
+ "area": "Inventario",
+ "intro": "Almacenes, valuación, recetas de consumo, conteos, mermas y alertas. Elija la opción que mejor describa cómo trabajan o escriba su propia respuesta en «Otra / comentario». Todo se guarda solo.",
+ "generado": "2026-11-10",
+ "abiertas": [
+  {
+   "id": "INV-01",
+   "docId": "INV-01",
+   "prioridad": "P1",
+   "titulo": "Almacenes y ubicaciones",
+   "pregunta": "",
+   "incisos": [
+    {
+     "k": "a",
+     "texto": "¿Qué áreas físicas de guardado tienen y dónde queda el material que espera la revisión de Calidad (cuarentena)?"
+    },
+    {
+     "k": "b",
+     "texto": "¿Cómo identifican estantes, niveles, refrigeradores y gavetas?"
+    },
+    {
+     "k": "c",
+     "texto": "¿El laboratorio tiene más de una sede? Si sí: ¿mueven material entre almacenes o sedes, uno surte a otro y cuánto tarda el traslado?"
+    }
+   ],
+   "hoy": "Los 4 almacenes de la semilla y las 10 ubicaciones (A-01-03, REF-01 «Refrigerador 2–8 °C»…) son ejemplos. El traspaso es instantáneo: el material sale de un lugar y aparece en el otro al momento; no hay reabasto interno ni material «en tránsito».",
+   "opciones": [
+    {
+     "clave": "A",
+     "titulo": "Los 4 almacenes y los códigos de pasillo-estante-nivel del ejemplo",
+     "sugerida": true
+    },
+    {
+     "clave": "B",
+     "titulo": "Menos áreas, cuarentena como zona dentro de la bodega y nombres descriptivos sin código",
+     "sugerida": false
+    }
+   ],
+   "notaOpciones": "",
+   "relacionadas": "INV-02, INV-26, INV-27",
+   "nota": ""
+  },
+  {
+   "id": "INV-11",
+   "docId": "INV-11",
+   "prioridad": "P1",
+   "titulo": "Valuación",
+   "pregunta": "¿Cómo valúan el inventario: costo promedio, costo estándar o costo por lote?",
+   "incisos": [],
+   "hoy": "La semilla trae promedio ponderado; sin método elegido, la API responde 409 CONFIGURACION_PENDIENTE.",
+   "opciones": [
+    {
+     "clave": "A",
+     "titulo": "Costo promedio ponderado",
+     "sugerida": true
+    },
+    {
+     "clave": "B",
+     "titulo": "Costo por lote",
+     "sugerida": false
+    }
+   ],
+   "notaOpciones": "",
+   "relacionadas": "INV-06",
+   "nota": ""
+  },
+  {
+   "id": "INV-25",
+   "docId": "INV-25",
+   "prioridad": "P1",
+   "titulo": "Quién hace qué en el almacén",
+   "pregunta": "",
+   "incisos": [
+    {
+     "k": "a",
+     "texto": "¿Quién registra recepciones, mermas y conteos?"
+    },
+    {
+     "k": "b",
+     "texto": "¿Quién puede corregir una captura equivocada?"
+    },
+    {
+     "k": "c",
+     "texto": "¿Quién aprueba los ajustes de un conteo? (Ya está decidido que no lo aprueba quien contó, AUD-09; falta quién.)"
+    }
+   ],
+   "hoy": "Propuesta: el permiso de ajuste lo tiene Almacén. Depende de los roles de N5 (director, asistente de dirección, jefa de producción).",
+   "opciones": [
+    {
+     "clave": "A",
+     "titulo": "Almacén registra y corrige",
+     "sugerida": true
+    },
+    {
+     "clave": "B",
+     "titulo": "Almacén registra y Administración corrige y aprueba conteos",
+     "sugerida": true
+    }
+   ],
+   "notaOpciones": "",
+   "relacionadas": "INV-15, INV-36, INV-28",
+   "nota": ""
+  },
+  {
+   "id": "REC-01",
+   "docId": "REC-01",
+   "prioridad": "P1",
+   "titulo": "Recetas de fija (zirconio, disilicato, carillas, inlay)",
+   "pregunta": "¿Cuál es la técnica de cada producto?",
+   "incisos": [
+    {
+     "k": "a",
+     "texto": "Corona de zirconio: disco precoloreado o blanco con colorante, marca y espesor."
+    },
+    {
+     "k": "b",
+     "texto": "Puentes: hasta cuántas unidades hacen y cuántas unidades salen por disco."
+    },
+    {
+     "k": "c",
+     "texto": "Carilla: prensada, estratificada, inyectada o fresada, y qué marca."
+    },
+    {
+     "k": "d",
+     "texto": "Inlay: qué composite."
+    }
+   ],
+   "hoy": "Ejemplos de la base de desarrollo, por categoría y no por producto (la instalación real no trae recetas): 1 disco + 0.2 ml de colorante por corona; 1 disco por unidad de puente; 2 g de porcelana opaca por carilla; 2 g de resina por inlay. Hay además una referencia investigada (con su nivel de confianza) como punto de partida; nada está confirmado por el laboratorio. La técnica de cada receta es una inferencia del sistema; la carilla supone disilicato inyectado sin paso de inyección en las rutas.",
+   "opciones": [
+    {
+     "clave": "A",
+     "titulo": "Usar la referencia del sistema y ajustar con el uso",
+     "sugerida": false
+    },
+    {
+     "clave": "B",
+     "titulo": "Otra técnica o rendimiento en algún producto (indique cuál)",
+     "sugerida": false
+    }
+   ],
+   "notaOpciones": "",
+   "relacionadas": "REC-02, REC-05, REC-06, SUP-6, X1, X4, SUP-16",
+   "nota": ""
+  },
+  {
+   "id": "REC-03",
+   "docId": "REC-03",
+   "prioridad": "P1",
+   "titulo": "Recetas de metal-porcelana",
+   "pregunta": "",
+   "incisos": [
+    {
+     "k": "a",
+     "texto": "¿Qué aleación usan en cada tipo de trabajo (níquel-cromo o cromo-cobalto, con o sin berilio) y qué marca?"
+    },
+    {
+     "k": "b",
+     "texto": "¿Qué sistema cerámico, qué cilindro y líquido de revestimiento?"
+    },
+    {
+     "k": "c",
+     "texto": "¿Qué capas aplican (opaquer, dentina, esmalte) y cómo hacen el glaseado (natural en horno, pasta o polvo)?"
+    },
+    {
+     "k": "d",
+     "texto": "¿Cuánto pesa la cera con bebederos de un puente de 3? ¿Reciclan botones y bebederos?"
+    }
+   ],
+   "hoy": "Ejemplos de dev: 3 g de CoCr + 6 g de porcelana opaca por corona; 5 g de CoCr + 10 g de porcelana opaca por puente de 3, con una sola aleación (semilla). En metal-ruta (solo en rama) la captura incluye aleación y metal. Referencia investigada: 0.26 g de opaquer, 1.09 g de dentina y 0.45 g de esmalte; 13 g por corona y solo metal nuevo (rango publicado 4.6 a 13 g, confianza baja). Nada confirmado por el laboratorio.",
+   "opciones": [
+    {
+     "clave": "A",
+     "titulo": "Usar la referencia del sistema y ajustar con el uso",
+     "sugerida": false
+    },
+    {
+     "clave": "B",
+     "titulo": "Dos aleaciones (NiCr y CoCr) y capas propias",
+     "sugerida": true
+    },
+    {
+     "clave": "C",
+     "titulo": "Una sola aleación para todo",
+     "sugerida": false
+    }
+   ],
+   "notaOpciones": "",
+   "relacionadas": "REC-04, X7, X8, SUP-3, X3",
+   "nota": ""
+  },
+  {
+   "id": "INV-12",
+   "docId": "INV-12",
+   "prioridad": "P2",
+   "titulo": "Umbrales de alerta",
+   "pregunta": "",
+   "incisos": [
+    {
+     "k": "a",
+     "texto": "¿Con cuántos días de anticipación quieren ver un lote «por caducar» y desde cuántos es urgente?"
+    },
+    {
+     "k": "b",
+     "texto": "¿Con cuántos días de consumo calculan para cuántos días alcanza un material y desde qué porcentaje del mínimo es crítico?"
+    },
+    {
+     "k": "c",
+     "texto": "¿Después de cuántos días sin avance sospechan que una orden aprobada se abandonó?"
+    }
+   ],
+   "hoy": "No hay valor de fábrica: solo la semilla 055_inventarios.js trae 90 y 30 días, 30 días y 50 %, y 15 días. Inteligencia queda «configuración pendiente» si no hay valor. Un solo valor de caducidad sirve para Inventarios e Inteligencia (antes X12).",
+   "opciones": [
+    {
+     "clave": "A",
+     "titulo": "Valores de la semilla: 90 y 30 días; 30 días y 50 %; 15 días",
+     "sugerida": true
+    },
+    {
+     "clave": "B",
+     "titulo": "Más cortos: 60 y 15 días; 15 días y 30 %; 7 días",
+     "sugerida": false
+    }
+   ],
+   "notaOpciones": "",
+   "relacionadas": "INV-14, INV-17, INV-13, INV-18, INV-08, X12",
+   "nota": ""
+  },
+  {
+   "id": "INV-18",
+   "docId": "INV-18",
+   "prioridad": "P2",
+   "titulo": "Material devuelto o sobrante",
+   "pregunta": "Por familia o por artículo: ¿qué revisan para volver a usar material devuelto o sobrante? ¿Entra a cuarentena? ¿Lo cuentan, lo pesan o lo miden en volumen? ¿Quién decide si se reutiliza, quién revisa técnicamente un consumo distinto del estimado y quién acepta esas diferencias?",
+   "incisos": [],
+   "hoy": "Sin criterios: Calidad evalúa cada caso a mano. Propuesta de ejemplo: Calidad libera y revisa; Coordinación acepta.",
+   "opciones": [
+    {
+     "clave": "A",
+     "titulo": "Todo pasa por cuarentena, Calidad libera y revisa y Coordinación acepta",
+     "sugerida": true
+    },
+    {
+     "clave": "B",
+     "titulo": "Reglas por familia y un solo responsable",
+     "sugerida": false
+    }
+   ],
+   "notaOpciones": "",
+   "relacionadas": "INV-01, INV-24, CAL-04, SUP-14",
+   "nota": ""
+  },
+  {
+   "id": "INV-19",
+   "docId": "INV-19",
+   "prioridad": "P2",
+   "titulo": "Mermas",
+   "pregunta": "¿Por qué se pierde material? (motivos de merma)",
+   "incisos": [],
+   "hoy": "Trae: manipulación, caducidad, contaminación, error de mezclado, falla de equipo, rechazo de calidad y remanente de unidad abierta.",
+   "opciones": [
+    {
+     "clave": "A",
+     "titulo": "Los 7 motivos del ejemplo",
+     "sugerida": true
+    },
+    {
+     "clave": "B",
+     "titulo": "Agregar motivos propios",
+     "sugerida": false
+    }
+   ],
+   "notaOpciones": "",
+   "relacionadas": "INV-25",
+   "nota": ""
+  },
+  {
+   "id": "INV-28",
+   "docId": "INV-28",
+   "prioridad": "P2",
+   "titulo": "Conteos",
+   "pregunta": "",
+   "incisos": [
+    {
+     "k": "a",
+     "texto": "¿Cada cuánto cuentan el inventario y qué materiales cuentan más seguido?"
+    },
+    {
+     "k": "b",
+     "texto": "¿Qué diferencia (%) aceptan sin revisión?"
+    },
+    {
+     "k": "c",
+     "texto": "¿Cuentan sin ver la existencia esperada (conteo ciego)?"
+    }
+   ],
+   "hoy": "No hay calendario de conteos: se hacen cuando alguien decide. La semilla acepta 0 % de diferencia y no usa conteo ciego. Quién aprueba va en INV-25.",
+   "opciones": [
+    {
+     "clave": "A",
+     "titulo": "Conteo por familia con frecuencia, tolerancia pequeña y conteo ciego",
+     "sugerida": true
+    },
+    {
+     "clave": "B",
+     "titulo": "Conteo general anual o semestral con los valores de ejemplo",
+     "sugerida": false
+    }
+   ],
+   "notaOpciones": "",
+   "relacionadas": "INV-15, INV-25, INV-09, INV-35",
+   "nota": ""
+  },
+  {
+   "id": "SUP-1",
+   "docId": "SUP-1",
+   "prioridad": "P2",
+   "titulo": "Unidad de cobro y producción",
+   "pregunta": "¿Cobran y producen con esta unidad: fija por pieza (un puente de 3 = 3), removible por arcada, corona sobre implante por corona, y barra e híbrida por arcada?",
+   "incisos": [],
+   "hoy": "Las recetas de referencia suponen esa unidad. La lista de precios del laboratorio (PRO-01) cobra el removible por unilateral y bilateral.",
+   "opciones": [
+    {
+     "clave": "A",
+     "titulo": "La unidad de la referencia",
+     "sugerida": false
+    },
+    {
+     "clave": "B",
+     "titulo": "Otra unidad en alguna familia (indique cuál)",
+     "sugerida": false
+    }
+   ],
+   "notaOpciones": "",
+   "relacionadas": "X1, SUP-2",
+   "nota": ""
+  },
+  {
+   "id": "SUP-10",
+   "docId": "SUP-10",
+   "prioridad": "P2",
+   "titulo": "Pasos sin estación clara",
+   "pregunta": "",
+   "incisos": [
+    {
+     "k": "a",
+     "texto": "¿Qué materiales y qué estación usa cada paso que hoy no tiene estación clara (inyección, estratificado, duplicado, retenedores, cementado, modelos)?"
+    },
+    {
+     "k": "b",
+     "texto": "Para los pasos de Ajuste, Dados y Placas, ¿qué materiales y consumibles gasta cada uno (yeso, cera, acrílico, tornillos, discos) y cuáles quieren descontar?"
+    }
+   ],
+   "hoy": "Hay 10 estaciones cargadas (Recepción, Ajuste, Dados, Escaneo, Diseño, Fresado e impresión, Terminado y maquillaje, Placas, Control de calidad, Logística y entrega); faltan ubicar estos pasos. Las rutas nuevas no tienen recetas.",
+   "opciones": [
+    {
+     "clave": "A",
+     "titulo": "Asignarlos a las estaciones existentes y descontar solo los materiales principales",
+     "sugerida": false
+    },
+    {
+     "clave": "B",
+     "titulo": "Crear estaciones nuevas y descontar todo lo que se usa",
+     "sugerida": false
+    }
+   ],
+   "notaOpciones": "",
+   "relacionadas": "SUP-22, SUP-11, PRO-02",
+   "nota": ""
+  },
+  {
+   "id": "SUP-14",
+   "docId": "SUP-14",
+   "prioridad": "P2",
+   "titulo": "Pesar y medir",
+   "pregunta": "",
+   "incisos": [
+    {
+     "k": "a",
+     "texto": "¿Qué materiales se pesan y cuáles se miden por volumen? ¿Cuál es su equivalencia (contenido por frasco, tara del envase)?"
+    },
+    {
+     "k": "b",
+     "texto": "¿Tienen báscula u otros instrumentos de medición, o anotan a mano?"
+    },
+    {
+     "k": "c",
+     "texto": "¿Pueden medir su consumo real de cerámica, aleación y acrílico?"
+    }
+   ],
+   "hoy": "Solo existe la conversión a la presentación de compra. Las mediciones se capturan a mano. En las recetas se tomó el valor de mayor consumo publicado, para no subestimar.",
+   "opciones": [
+    {
+     "clave": "A",
+     "titulo": "Pesan polvos y sólidos, miden líquidos, con báscula y anotan a mano",
+     "sugerida": true
+    },
+    {
+     "clave": "B",
+     "titulo": "Cuentan piezas o frascos completos y usan el valor publicado",
+     "sugerida": false
+    },
+    {
+     "clave": "C",
+     "titulo": "Tienen instrumentos que podrían conectarse",
+     "sugerida": false
+    }
+   ],
+   "notaOpciones": "",
+   "relacionadas": "SUP-7, SUP-21, INV-18, SUP-15",
+   "nota": ""
+  },
+  {
+   "id": "REC-07",
+   "docId": "REC-07",
+   "prioridad": "P2",
+   "titulo": "Recetas de removibles, esqueléticos, flexibles y rebases",
+   "pregunta": "",
+   "incisos": [
+    {
+     "k": "a",
+     "texto": "Prótesis total y parcial: ¿qué técnica (rodillo, enfilado, prueba, mufla, termocurable)? ¿Los dientes de las parciales los anotan por orden o usan un promedio, y los sobrantes de la tablilla regresan a existencia?"
+    },
+    {
+     "k": "b",
+     "texto": "Retenedores: ¿forjados o preformados y cuántos por prótesis?"
+    },
+    {
+     "k": "c",
+     "texto": "Esquelético: ¿qué marca de CoCr, revestimiento y líquido, y cómo duplican (silicona o agar)? ¿Cuelan en el laboratorio?"
+    },
+    {
+     "k": "d",
+     "texto": "Flexibles: ¿inyectan nylon en el laboratorio, con qué marca y tamaño de cartucho?"
+    },
+    {
+     "k": "e",
+     "texto": "Rebase: ¿termocurable en mufla o autopolimerizable?"
+    }
+   ],
+   "hoy": "Ejemplos de dev, por categoría y no por producto (la instalación real no trae recetas): 20 g de resina por arcada, 12 g de resina con retenedores, 8 g de CoCr por esquelético, 6 g de resina por rebase, 10 g de resina por flexible. Referencia investigada (con su nivel de confianza); nada confirmado. El ejemplo del esquelético usa la ruta de la prótesis total, sin duplicado ni colado; la investigación supone colado de CoCr. Los dientes varían por caso y la receta no lleva cantidad; no se maneja el sobrante de tablilla. El laboratorio dijo que todo se hace dentro y nada se manda a otro taller (11-09 §5), por eso se asume que el colado y la inyección son en casa.",
+   "opciones": [
+    {
+     "clave": "A",
+     "titulo": "Usar la referencia del sistema y ajustar con el uso",
+     "sugerida": false
+    },
+    {
+     "clave": "B",
+     "titulo": "Otra técnica en algún producto (indique cuál)",
+     "sugerida": false
+    }
+   ],
+   "notaOpciones": "",
+   "relacionadas": "REC-08, REC-09, REC-10, REC-11, X3, X5, SUP-8",
+   "nota": ""
+  },
+  {
+   "id": "REC-13",
+   "docId": "REC-13",
+   "prioridad": "P2",
+   "titulo": "Recetas de implantes (barras, híbridas, coronas sobre implante)",
+   "pregunta": "",
+   "incisos": [
+    {
+     "k": "a",
+     "texto": "Barra: ¿la fresan en el laboratorio (de un disco de titanio), la cuelan o la compran hecha, y a quién?"
+    },
+    {
+     "k": "b",
+     "texto": "Híbrida: ¿colada, fresada comprada o híbrida de zirconia, y cuántos dientes ponen?"
+    },
+    {
+     "k": "c",
+     "texto": "¿Cuántos implantes lleva normalmente una barra o una híbrida y lo anotan en cada orden?"
+    },
+    {
+     "k": "d",
+     "texto": "¿Hacen modelo preliminar y modelo maestro, o un modelo impreso?"
+    },
+    {
+     "k": "e",
+     "texto": "Corona sobre implante: ¿zirconia pegada a Ti-base atornillada o cementada sobre pilar, y hay prueba en boca?"
+    },
+    {
+     "k": "f",
+     "texto": "¿Quién compra Ti-base, tornillos, análogos, pilares multi-unit, scan bodies y clips: el laboratorio o la clínica?"
+    }
+   ],
+   "hoy": "Ejemplos de dev, por categoría: corona sobre implante 1 disco + 1 tornillo; barra 8 g de CoCr + 4 tornillos; híbrida 25 g de resina + 4 tornillos. La referencia supone 4 implantes por arcada (el número no se captura en la orden) y 2 modelos, es decir 8 réplicas de análogo. Sin fuente sobre quién compra los componentes: la receta los reserva siempre del almacén del laboratorio, y el laboratorio no custodia material de clientes. Referencia investigada: disco de titanio o barra comprada.",
+   "opciones": [
+    {
+     "clave": "A",
+     "titulo": "Usar la referencia del sistema y ajustar con el uso",
+     "sugerida": false
+    },
+    {
+     "clave": "B",
+     "titulo": "Otra técnica o compra en algún producto (indique cuál)",
+     "sugerida": false
+    },
+    {
+     "clave": "C",
+     "titulo": "Los componentes los manda la clínica",
+     "sugerida": false
+    }
+   ],
+   "notaOpciones": "",
+   "relacionadas": "REC-12, REC-14, X2, SUP-2, SUP-5, SUP-9, SUP-20, INV-23",
+   "nota": ""
+  },
+  {
+   "id": "INV-39",
+   "docId": "INV-39",
+   "prioridad": "P3",
+   "titulo": "Códigos y ubicación exacta",
+   "pregunta": "",
+   "incisos": [
+    {
+     "k": "a",
+     "texto": "¿Sus materiales traen código de barras o QR? ¿Los leerían con el celular? ¿Imprimen etiquetas?"
+    },
+    {
+     "k": "b",
+     "texto": "¿Necesitan saber en qué anaquel o gaveta está cada material, con su cantidad?"
+    }
+   ],
+   "hoy": "Sin lectura con cámara ni etiquetas de materiales. Para gafetes y etiquetas del escáner ya está decidido QR (David, 2026-11-03). La ubicación por lote existe; falta la cantidad por ubicación.",
+   "opciones": [
+    {
+     "clave": "A",
+     "titulo": "Sin códigos y solo ubicación",
+     "sugerida": false
+    },
+    {
+     "clave": "B",
+     "titulo": "Leer con celular, imprimir etiquetas y ubicación con existencia",
+     "sugerida": false
+    }
+   ],
+   "notaOpciones": "",
+   "relacionadas": "INV-41, INV-35",
+   "nota": ""
+  },
+  {
+   "id": "SUP-18",
+   "docId": "SUP-18",
+   "prioridad": "P3",
+   "titulo": "Materiales especiales",
+   "pregunta": "¿Algún material",
+   "incisos": [
+    {
+     "k": "a",
+     "texto": "sirve solo en cierta fresadora u horno,"
+    },
+    {
+     "k": "b",
+     "texto": "es una resina o líquido que caduca al poco tiempo de abierto (en cuántos días), o"
+    },
+    {
+     "k": "c",
+     "texto": "es una herramienta con vida útil, como las fresas (¿cuentan los usos de cada una?)?"
+    }
+   ],
+   "hoy": "No existe lo de (a) ni (b). Hay vida útil de equipos (useful_life_years), pero no de fresas ni herramientas consumibles.",
+   "opciones": [
+    {
+     "clave": "A",
+     "titulo": "No: rige la fecha del envase y las fresas se cambian cuando se nota",
+     "sugerida": false
+    },
+    {
+     "clave": "B",
+     "titulo": "Sí, hay algunos (indique cuáles y cuántos días)",
+     "sugerida": false
+    }
+   ],
+   "notaOpciones": "",
+   "relacionadas": "SUP-17, SUP-19, SUP-11, X12, INV-22",
+   "nota": ""
+  }
+ ],
+ "entregas": [],
+ "resueltas": [
+  {
+   "id": "D4",
+   "decision": "A: «Solo cancelar, como hoy»",
+   "estado": "hecho"
+  },
+  {
+   "id": "D5",
+   "decision": "Cómo se marcan los artículos",
+   "estado": "por construir"
+  },
+  {
+   "id": "D6",
+   "decision": "Depende de N5",
+   "estado": "por construir"
+  },
+  {
+   "id": "D10, D12, D13, D14, D21, D22, D25",
+   "decision": "Decididas (D10, D12, D13 y D14 sustituyen a los FIN-13 a FIN-16 viejos del cuestionario)",
+   "estado": "por construir"
+  },
+  {
+   "id": "D19, D23",
+   "decision": "Como hoy",
+   "estado": "hecho"
+  },
+  {
+   "id": "INV-24",
+   "decision": "Construido (D8)",
+   "estado": "hecho"
+  },
+  {
+   "id": "REC-15, REC-16, REC-17, X6, X11",
+   "decision": "No aplican (migración 218)",
+   "estado": "no aplica"
+  },
+  {
+   "id": "INV-16",
+   "decision": "Informativo: las compras se aprueban por los directores (sin suplentes, 11-09 §5), el aprobador de otra persona ya está decidido y la tolerancia de recepción es 0 %, un solo porcentaje general. Avísenos si aceptan un pequeño excedente o si solo las compras grandes se aprueban (el criterio sale del archivo COM-03).",
+   "estado": "informativo"
+  },
+  {
+   "id": "INV-22, INV-23",
+   "decision": "Informativo: hoy el material se rastrea solo por lote (sin disco por disco ni número de serie; D5 ya definió piezas enteras) y la atribución de unidades abiertas ya está construida (INV-24). Avísenos si necesitan identificar disco por disco o algún artículo con número de serie.",
+   "estado": "informativo"
+  },
+  {
+   "id": "INV-26 (traslado)",
+   "decision": "Informativo: el traspaso entre almacenes es instantáneo. Si hay más de una sede se pregunta en INV-01.",
+   "estado": "informativo"
+  },
+  {
+   "id": "INV-36",
+   "decision": "Informativo: con sobrante, solo quien ajusta el inventario (Almacén) puede cerrar un disco o frasco abierto (D6). Avísenos si también el técnico debe poder cerrarlo.",
+   "estado": "informativo"
+  },
+  {
+   "id": "INV-37",
+   "decision": "Informativo: ante el retiro de un lote por el fabricante (recall), el sistema calcula a quién afecta; el aviso a las clínicas es manual, con constancia. Avísenos si lo quieren desde el sistema.",
+   "estado": "informativo"
+  },
+  {
+   "id": "INV-42",
+   "decision": "Informativo: no hay almacenes restringidos; el traspaso es solo de Almacén (D6). Avísenos si algún almacén debe ser de uso restringido.",
+   "estado": "informativo"
+  },
+  {
+   "id": "INV-43",
+   "decision": "Informativo: se asume que no se guardan piezas fabricadas (modelos, aditamentos) como existencia. Avísenos si sí.",
+   "estado": "informativo"
+  },
+  {
+   "id": "INV-45, INV-48",
+   "decision": "Informativo: la calificación de proveedores es manual A/B/C, sin evaluación por criterios; el flujo de solicitud, cotizaciones, selección y orden no exige un mínimo de cotizaciones. Las compras se piden y se siguen por WhatsApp y las hacen el director 1 (ordinarias) y la asistente de dirección (extraordinarias). Avísenos si quieren evaluación por criterios o un mínimo de cotizaciones.",
+   "estado": "informativo"
+  },
+  {
+   "id": "INV-46",
+   "decision": "Informativo: todo es en pesos (MXN). Avísenos si compran en dólares u otra moneda (se relaciona con D14, fletes).",
+   "estado": "informativo"
+  },
+  {
+   "id": "SUP-16",
+   "decision": "Informativo: el sistema no tiene atributos técnicos; cada variante (tono, translucidez, espesor, cubos HT o LT) es un artículo distinto. En la plantilla de artículos, anótelas como renglones separados y diga cómo las nombran.",
+   "estado": "informativo"
+  },
+  {
+   "id": "INV-08 (mínimos)",
+   "decision": "Mínimo y máximo por artículo: ya decidido en D22 (mínimo calculado = consumo diario × tiempo de entrega + días de seguridad; Almacén acepta o ajusta). Del laboratorio solo se pide cuáles no pueden faltar nunca, en la plantilla de artículos.",
+   "estado": "hecho"
+  }
+ ]
+}

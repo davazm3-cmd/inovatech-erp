@@ -20,14 +20,18 @@ Este archivo es la única lista de lo que falta preguntarle al laboratorio Inova
 
 | Área | Estado | Nota |
 |---|---|---|
-| Arranque | `WnRErszHL72WqMYNFG61Qk` vigente; nueva versión pendiente de generar | Retirar el actual al publicar la nueva |
-| Captura | `9vLYYeS7f8bCiTCLubyDvj` vigente; sin preguntas abiertas para el laboratorio | Retirar; nueva versión pendiente de generar solo si hace falta |
-| Producción | `KXoZyKEqQQNyPHacnQ7phE` vigente; nueva versión pendiente de generar | Retirar el actual al publicar la nueva |
-| Inventario | `XhxSbnVF29DSwYoF9iDTgF` vigente; nueva versión pendiente de generar | Retirar el actual al publicar la nueva |
-| Finanzas | `2n8DLYBLw4pCrVseSCLRdE` vigente; nueva versión pendiente de generar | Retirar el actual al publicar la nueva |
-| Logística | `Y2Nuwx3A69UpjgvNnU8XvX` vigente; nueva versión pendiente de generar | Retirar el actual al publicar la nueva |
-| Operación | pendiente de generar | Solo etiquetas y colores (el piloto del escáner ya se decidió) |
-| Plataforma | `M62gPgGekT8Fsj3v9kvXcA` vigente; sin preguntas abiertas | Retirar; no hace falta nueva versión |
+| Arranque | https://claude.ai/artifact/VtGCSR7HHrmDtX7VLjCXi6 (1 + 17 entregas) | Generado el 2026-11-10 |
+| Captura | sin cuestionario (nada abierto para el laboratorio) | |
+| Producción | https://claude.ai/artifact/PpfJ2138kTs9q7azifWX66 (20 abiertas) | Generado el 2026-11-10 |
+| Inventario | https://claude.ai/artifact/AGjb3vfE7YjJHJCgmLccWM (16) | Generado el 2026-11-10 |
+| Finanzas | sin cuestionario (nada abierto para el laboratorio) | |
+| Logística | https://claude.ai/artifact/Cojf1sAbJHAx3wKfikdP1U (2) | Generado el 2026-11-10 |
+| Operación | https://claude.ai/artifact/SJN314JyJvt99iisQzCwAA (2) | Generado el 2026-11-10 |
+| Plataforma | sin cuestionario (nada abierto para el laboratorio) | |
+
+### Cómo se regeneran los cuestionarios
+
+Los JSON y el generador viven en `tools/cuestionarios/` (ver `tools/cuestionarios/README.md`). `node tools/cuestionarios/parse.js` lee este registro y produce los JSON; `node tools/cuestionarios/build.js` produce los HTML en `tools/cuestionarios/html/`. Se publican con la herramienta Artifact en la MISMA url de cada área (nunca crear una nueva). Las respuestas se leen de la colección `respuestas` (documentos `ID--laboratorio`, entregas `ENT-<id>--laboratorio`).
 
 Cada enlace se arma en `https://claude.ai/artifact/<id>`.
 
@@ -372,7 +376,7 @@ _Ninguna abierta para el laboratorio._
 | Producción · Laboratorio | `BpfTq2fpkr9nkrYTD9PR5t` | Sección 3 (Producción) |
 | Operación · Preguntas | `22WTywTGuEZCTTPsU1jQkT` | Sección 7 (Operación) |
 
-Los vigentes que se retiran cuando exista su versión nueva: Captura `9vLYYeS7f8bCiTCLubyDvj`, Producción `KXoZyKEqQQNyPHacnQ7phE`, Inventario `XhxSbnVF29DSwYoF9iDTgF`, Finanzas `2n8DLYBLw4pCrVseSCLRdE`, Logística `Y2Nuwx3A69UpjgvNnU8XvX`, Plataforma `M62gPgGekT8Fsj3v9kvXcA` (sin preguntas abiertas) y Arranque `WnRErszHL72WqMYNFG61Qk`.
+Los siete vigentes anteriores (Captura `9vLYYeS7f8bCiTCLubyDvj`, Producción `KXoZyKEqQQNyPHacnQ7phE`, Inventario `XhxSbnVF29DSwYoF9iDTgF`, Finanzas `2n8DLYBLw4pCrVseSCLRdE`, Logística `Y2Nuwx3A69UpjgvNnU8XvX`, Plataforma `M62gPgGekT8Fsj3v9kvXcA` y Arranque `WnRErszHL72WqMYNFG61Qk`) quedaron retirados el 2026-11-10 con aviso al enlace nuevo.
 
 ---
 
