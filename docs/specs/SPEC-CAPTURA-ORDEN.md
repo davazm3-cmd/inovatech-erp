@@ -5373,11 +5373,22 @@ Fuente: C1, C2, C5 e I-1 (David, 2026-11-09), N2 (2026-11-09), C10 y COB-04 (202
   orden aún no pasó a producción, pierde el 10 %; si el cargo ya nació con el descuento, el cargo queda como está y solo se
   reversa el pago. David pidió que el aviso vaya a los dos directores; ningún permiso es exclusivo de Dirección, así que
   de fábrica va a quien tiene `finanzas.reversar` y se cambia en Configuración › Avisos [pendiente de David].
-- **Si no se cumple** (debe algo, el pago no cubre el total o llega después), el cargo nace sin descuento, el pago se
-  aplica igual a esa orden y la pantalla dice por qué.
+- **Si no se cumple, el anticipo se rechaza y no se crea ningún pago:** con adeudo, 422 `ADEUDO`; si no es exactamente el
+  total con el descuento, 422 `ANTICIPO_NO_CUBRE`; sin porcentaje configurado, 422 `SIN_PORCENTAJE`; después de pasar a
+  producción, 409 `EN_PRODUCCION`. Sin anticipo vigente, el cargo nace sin descuento y la pantalla dice por qué.
+- **El anticipo vigente decide.** El adeudo se revisa al cotizar y al registrar el anticipo; si el anticipo ya quedó
+  registrado y después aparece un adeudo, la orden pasa a producción con el 10 % de todos modos.
+- **Después de un rechazo de Caja**, si la orden sigue antes de producción y el cliente no debe nada, se puede registrar
+  otro anticipo.
+- **Lo ya cotizado:** las cotizaciones guardadas o congeladas conservan sus montos. Al recotizar una orden abierta, el
+  motor quita el descuento por línea o el ajuste «−» guardado o heredado y avisa con `DESCUENTO_RETIRADO`.
 
 - **Modelo:** `order_prepayments` (migración 225): orden, pago, %, revisión y total de la cotización, monto del descuento,
   total y estado. Comandos `registrarAnticipoCaptura`, `validarAnticipoCaptura` y `rechazarAnticipoCaptura`.
+- **Rutas:** `GET /api/v1/captura/ordenes/:id/pago-anticipado`; `POST /api/v1/captura/ordenes/:id/anticipo`;
+  `GET /api/v1/finanzas/anticipos`; `POST /api/v1/finanzas/anticipos/:id/validacion` y `/rechazo`.
+- **Facultades:** registrar pide `ordenes.gestionar` o `finanzas.cobranza`, más un contexto interno con
+  `payments.manual.record`; validar o rechazar pide `logistica.caja` o `finanzas.cobranza`.
 - **Estado:** en construcción (sesión de C2, rama `feat/c2-pago-anticipado`, migraciones 223 a 225; 2026-11-10).
 - **Marca:** [O] · **Decisiones:** C1, C2, C5, C10, I-1, N2; COB-04.
 
@@ -10167,7 +10178,7 @@ dice «la pantalla», también se prueba en la interfaz.
 | CA-117 | R-117 | CASO-004 en producción; CASO-049 y CASO-050 en una orden con incorporación «Por trabajos» | Se recotiza CASO-004; pasa a producción solo el trabajo de fija; se intenta recotizar el removible | CASO-004: 409 `PRECIO_CONGELADO` y el precio no cambia. En la orden de dos trabajos, el primer paso congela la orden completa: `order_admin.frozen_at` y `order_admin.amount` quedan fijos, y el removible, que aún no entra, ya no se recotiza (409 `PRECIO_CONGELADO`) | S-30; AC-FLU-11 |
 | CA-118 | R-118 | CASO-005 por aceptar | Se acepta; después se recotiza; después pasa a producción | La aceptación queda en `order_reviews` y en `approved_at` (que sigue significando aceptación) sin congelar ni crear cargo; la recotización se permite; al pasar a producción, el congelamiento de toda la orden queda en `order_admin.frozen_at` y nace el cargo | AC-FLU-11 |
 | CA-119 | R-119 | CASO-049 aceptado con un pago de 1,100; incorporación «Orden completa»; una repetición con motivo sin cargo; CASO-049 y CASO-050 en otra orden con incorporación «Por trabajos» | Se acepta; pasa a producción; se acepta la repetición; en la orden «Por trabajos» pasa la fija y después el removible | Aceptar no crea cargo y el pago queda como anticipo sin aplicar; al pasar a producción nace un solo cargo con el importe congelado y su desglose; la repetición sin cargo no crea cargo y dice por qué. Con «Por trabajos», al pasar la fija nace un solo cargo por el importe congelado de toda la orden; al pasar el removible no nace otro (DEC-CAP-36) | §14.13 |
-| CA-251 | R-251 | Orden de un cliente sin ningún saldo; otro con un cargo por vencer; `comercial.pago_anticipado` vacío y con 10 | Se registra un anticipo exacto antes de producción; uno parcial; uno después; Caja valida, rechaza antes y después de producción | Exacto y sin saldo: el cargo nace con el 10 % y el pago se le aplica primero; con cualquier saldo, parcial, tardío o sin %: sin descuento y la pantalla dice por qué; rechazo antes de producción: sin 10 %, pago reversado y aviso; rechazo después: el cargo queda, solo se reversa el pago | — |
+| CA-251 | R-251 | Orden de un cliente sin ningún saldo; otro con un cargo por vencer; `comercial.pago_anticipado` vacío y con 10 | Se registra un anticipo exacto antes de producción; uno parcial; uno después; Caja valida, rechaza antes y después de producción | Exacto y sin saldo: el cargo nace con el 10 % y el pago se le aplica primero, aunque después aparezca un adeudo; con saldo al registrar: 422 `ADEUDO`; parcial: 422 `ANTICIPO_NO_CUBRE`; sin %: 422 `SIN_PORCENTAJE`; después de producción: 409 `EN_PRODUCCION`; en ningún rechazo se crea pago; rechazo antes de producción: sin 10 %, pago reversado y aviso; rechazo después: el cargo queda, solo se reversa el pago | — |
 | CA-252 | R-252 | Alta de una cuenta propia con «Es técnico con laboratorio propio» | Se captura una orden y se registra su anticipo | Nace la ficha de doctor con el mismo nombre; la orden va a su nombre; se ve «Técnico»; recibe el 10 % como cualquier cliente | — |
 | CA-120 | R-120 | CASO-007 urgente | Fija el % un usuario sin `ordenes.revisar`; uno con revisar sin economía; uno con los dos; uno después del paso a producción; reenvía el mismo comando | 403; 403; se guarda con `order_events` y `audit_entries` antes y después; 409 `PRECIO_CONGELADO`; el reenvío devuelve el mismo resultado | V-086; V-090 |
 
