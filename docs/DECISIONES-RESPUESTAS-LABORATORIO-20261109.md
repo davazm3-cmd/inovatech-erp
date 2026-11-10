@@ -295,3 +295,28 @@ escrita y CAP-12 deja solo la casilla «Mis dentistas ven los precios».
 - Railway sigue la decisión E3: al llevar la captura nueva se reinstala su base. Eso requiere el OK de David.
 - `_privado/portal-local` solo crea la lista `GENERAL`; no trae segmentos ni descuentos.
 - `API/instalar.js` no siembra segmentos ni destajo: la instalación real ya arranca sin esos ejemplos.
+
+## 12. Respuestas de David del 2026-11-09 (tarde) a §10 y a C6–C9
+
+Prevalecen sobre §3, §9 y §10 donde los contradigan. Cada cambio de código que se haga por ellas cita «§12, 2026-11-09».
+
+| # | Respuesta de David | Qué queda decidido |
+|---|---|---|
+| I-1 (C2) | «Sí» | El adeudo se revisa al cotizar y otra vez al registrar el pago anticipado. |
+| I-2 (C4) | «Solo son dos dentistas a los que se les hace cobro mensual por exceder trabajo que rebasan los 45,000 mensuales. ¿Se puede manejar desde Configuración?» | Sí: el cobro mensual se maneja por cliente desde Configuración (casilla por cliente, como «Urgencia por cliente»). El laboratorio la enciende para esos clientes; los $45 000 al mes son su criterio para elegirlos y se muestran como referencia, sin valor de fábrica ni cálculo automático. Por construir con C4. |
+| I-3 (C5) | «Sí y sí» | El 10% sustituye también el descuento manual por línea (DP6). El recargo de urgencia se queda. |
+| N2 | «Se descuenta en la cotización. El anticipo se aplica a la orden que lo paga. El IVA se debe guardar en la orden al salvarse como pago con transferencia.» | El 10% es una línea o ajuste de la cotización, no nota de crédito. El anticipo queda ligado a la orden que paga. Con pago por transferencia, el IVA se guarda en la orden. |
+| N3 | «No» | No hay lote genérico: la carga inicial de existencias (ARR-05) lleva lote, caducidad y costo por artículo, como exigen D17 y D18. |
+| N4 | «Tendrá cuenta en el sistema» | El mensajero tiene usuario propio y registra su parte del doble registro. |
+| N5 | «Sí» | El director 2 también da de alta usuarios. Se crean los roles director, asistente de dirección y jefa de producción. |
+| N6 | «No hay mantenimiento de equipos con externos, todo es con el distribuidor o fabricante.» | El mantenimiento de equipos se registra con el distribuidor o fabricante del equipo; no hay otro servicio externo. |
+| N7 | «Crea dentro del almacén el lugar donde vivirán las compras de mobiliario.» | Las compras de mobiliario u operativas entran a una ubicación propia dentro del almacén. |
+| N8 | «Quítalos» | Se quitan de las semillas las penalizaciones automáticas de ejemplo (15% por retrabajo, 10% por no conformidad). |
+| N9 | «Respeta los turnos de 8.5 horas porque se da 1 hora de comida para los trabajadores» | Dos turnos de 9.5 horas con 1 hora de comida: 8.5 horas de trabajo efectivo por turno. [I] El turno se asigna por técnico. |
+| C6 | «Sí» | La lista de precios de los técnicos es una lista propia de cliente (`customer_profiles.price_list_id`), sin segmentos. |
+| C7 | «Déjalo con el 30% de descuento» | Se descuenta el 30% al trabajador que generó el retrabajo. |
+| C8 | «Lo decide el área de calidad y sale de lo que se guardó en la orden como costo del trabajo(s)» | Calidad decide si el retrabajo no fue culpa del laboratorio. El 30% se calcula sobre el importe guardado en la orden por esos trabajos. |
+| C9 | «Déjalo así, nosotros solo cumplimos órdenes, no es nuestra empresa» | Una semana de vacaciones pagadas, como dijo el laboratorio. El aviso de la Ley Federal del Trabajo queda registrado en §3. |
+| ARR-06 | «Corrige» | El ejemplo de dentistas del artefacto «Entregas del laboratorio» pasa a una sola clínica por dentista (DP30). |
+| CAP-12 | «Ya, te autorizo a hacerla» | Se construye CAP-12 (§9.2): migración 222, sobre dev después de C1. |
+| dev → main | «Sí» | dev pasó a main (PR #138, 1a5c837). Railway (migraciones 216–219 y E3) espera OK aparte. |
