@@ -1,6 +1,6 @@
 # Registro único de preguntas al laboratorio
 
-Última actualización: 2026-11-10. Fuente: los 14 informes de auditoría del 2026-11-10 contra la rama `dev`.
+Última actualización: 2026-11-10 (con las 15 decisiones de David de ese día). Fuente: los 14 informes de auditoría del 2026-11-10 contra la rama `dev`.
 
 ## Qué es
 
@@ -26,7 +26,7 @@ Este archivo es la única lista de lo que falta preguntarle al laboratorio Inova
 | Inventario | `XhxSbnVF29DSwYoF9iDTgF` vigente; nueva versión pendiente de generar | Retirar el actual al publicar la nueva |
 | Finanzas | `2n8DLYBLw4pCrVseSCLRdE` vigente; nueva versión pendiente de generar | Retirar el actual al publicar la nueva |
 | Logística | `Y2Nuwx3A69UpjgvNnU8XvX` vigente; nueva versión pendiente de generar | Retirar el actual al publicar la nueva |
-| Operación | pendiente de generar | Solo etiquetas y piloto del escáner |
+| Operación | pendiente de generar | Solo etiquetas y colores (el piloto del escáner ya se decidió) |
 | Plataforma | `M62gPgGekT8Fsj3v9kvXcA` vigente; sin preguntas abiertas | Retirar; no hace falta nueva versión |
 
 Cada enlace se arma en `https://claude.ai/artifact/<id>`.
@@ -72,7 +72,7 @@ Ver el último apartado («Conteo final»).
 | id | Qué se decidió | Dónde consta | Estado |
 |---|---|---|---|
 | ARR-02, ARR-03, ARR-06 | Respondidas el 11-09 | 11-09 §1 | hecho |
-| ARR-07 | Proveedor de CFDI: lo decide David (ver «Decide David») | 11-09 §1 | por decidir |
+| ARR-07 | Proveedor de CFDI: David, 2026-11-10: «Después; aún no decide» | 11-09 §1 | pendiente (después) |
 | C1 a C9 | Lista única de precios; 10 % de pago anticipado como única promoción; retrabajo 30 % al trabajador que lo causó; Calidad decide el retrabajo sobre el monto de la orden; una semana de vacaciones | 11-09 §3 | por construir |
 | N1, N3, N5 a N9 | Urgencia solo por casilla «Urgencia por cliente»; sin lote genérico; roles nuevos; turno de 9.5 h (8.5 efectivas) | 11-09 §12 | por construir |
 
@@ -99,9 +99,9 @@ _Ninguna abierta para el laboratorio._
 | CAP-04 | Falta que `instalar.js` cargue los valores iniciales | 10-30 §3 | por construir |
 | CAP-06 | Construir (DEC-CAP-88) | 10-30 | por construir |
 | CAP-08, CAP-09 | CAP-09 después del arranque | 10-30 | por construir |
-| CAP-07, CAP-10 | NO están hechas como decía el artefacto viejo; las dos son decisión de David | 10-30 §4 | por decidir |
+| CAP-07, CAP-10 | David, 2026-11-10: CAP-07 Dirección cambia la política de nómina; CAP-10 basta la casilla de urgencia (N1) | 10-30 §4; 11-10 | por construir |
 
-Decide David: CAP-01, CAP-03, CAP-07 y CAP-10 (ver el final).
+Decide David, resuelto el 2026-11-10 (detalle al final): ✔ CAP-01: la fecha compromiso se recorre los días en prueba; ✔ CAP-03: siempre la orden completa; ✔ CAP-07: Dirección cambia la política de nómina; ✔ CAP-10: basta la casilla de urgencia.
 
 ---
 
@@ -109,7 +109,7 @@ Decide David: CAP-01, CAP-03, CAP-07 y CAP-10 (ver el final).
 
 _Nota: los tiempos TIE-* se piden con el turno nuevo de 9.5 h con 8.5 h efectivas (N9), no con una jornada de 8:00 a 20:00._
 
-Poda del 2026-11-10: de 77 a 20 abiertas (8 P1, 11 P2, 1 P3). Se movieron 12 a «Ya resuelto» como informativas (hoy el sistema ya trae un valor y se avisa si no sirve), 13 a «Decide David» (decisiones técnicas o de diseño) y 15 a las entregas de Arranque (datos que llegan mejor en archivo: los tiempos por paso, la capacidad por área, las hojas de cobro). Se fusionaron 17 en otras: PRO-59 en PRO-33; PRO-61 en PRO-02; PRO-24 en PRO-08; PRO-63 en PRO-17; PRO-66 y PRO-64 en PRO-19; PRO-31 en PRO-65; PRO-18 y CAL-13 en PRO-34; CAL-07, CAL-08 y PRO-50 en CAL-06; CAL-04 en INV-18 (Inventario); D-DES-08 en ESC-A1; ESC-F2 en D-DES-02; ESC-B2, ESC-B4 en PRO-38 (y PRO-39 queda como informativa). Los ids fusionados se conservan en «Relacionadas».
+Poda del 2026-11-10: de 77 a 20 abiertas (8 P1, 11 P2, 1 P3); con la decisión de David sobre los plazos (PRO-08 a «Ya resuelto») quedan 19 (7 P1, 11 P2, 1 P3). Se movieron 12 a «Ya resuelto» como informativas (hoy el sistema ya trae un valor y se avisa si no sirve), 13 a «Decide David» (decisiones técnicas o de diseño) y 15 a las entregas de Arranque (datos que llegan mejor en archivo: los tiempos por paso, la capacidad por área, las hojas de cobro). Se fusionaron 17 en otras: PRO-59 en PRO-33; PRO-61 en PRO-02; PRO-24 en PRO-08; PRO-63 en PRO-17; PRO-66 y PRO-64 en PRO-19; PRO-31 en PRO-65; PRO-18 y CAL-13 en PRO-34; CAL-07, CAL-08 y PRO-50 en CAL-06; CAL-04 en INV-18 (Inventario); D-DES-08 en ESC-A1; ESC-F2 en D-DES-02; ESC-B2, ESC-B4 en PRO-38 (y PRO-39 queda como informativa). Los ids fusionados se conservan en «Relacionadas».
 
 ### Abiertas para el laboratorio
 
@@ -121,7 +121,6 @@ Prioridad: **P1** necesaria para arrancar el ERP (captura de órdenes, producci�
 | PRO-02 | P1 | **Áreas.** ¿Qué áreas de trabajo tienen y en qué orden pasa un caso por ellas? ¿Coordinación es un área? Sus hojas nombran un «Área de cerámica» y un «Área de ajuste, maquillaje y pulido»: ¿son dos áreas con personas distintas, o la cerámica (ajuste, maquillaje y estratificado de zirconio y disilicato, y montaje de porcelana sobre metal) se hace en un solo lugar? ¿Quién es responsable de Cerámica? | Hoy el portal tiene 11 estaciones (10 más Cerámica); Colado quedó desactivada. El colado y la recuperación del metal ya quedaron en Ajuste, porque la técnica de Ajuste hace todo el colado. Cerámica existe sin responsable. En la visita, el ajuste y maquillaje de zirconio lo hacían las técnicas de cerámica y revisaba el encargado de calidad. Falta el orden real. | **A** Dejar las 10 áreas actuales y Cerámica aparte (propuesta); **B** Agregar áreas propias (Coordinación, Metal, Porcelana); **C** Cerámica es la misma área que Ajuste | PRO-03, PRO-30, PRO-61 | PL·PRO-02; PL·PRO-61 |
 | PRO-20 | P1 | **Captura de la orden.** Para aprobar una orden, ¿qué datos deben venir sí o sí en cada producto (color en coronas, arcada en totales, plataforma en implantes…)? | Verificado: no hay validación de datos obligatorios por producto; la orden se aprueba sin comprobarlos. | **A** Pedir un conjunto mínimo para todos; **B** Lista de datos obligatorios por producto (propuesta) | PRO-05, PRO-33 | PL·PRO-20 |
 | PRO-17 | P1 | **Pruebas del dentista.** (a) ¿A qué paso regresa cada resultado de una prueba (aprobada, con cambios, rechazada)? (b) Si Recepción no está, ¿quién anota la respuesta del dentista? (c) ¿Qué dentistas no usarán el portal (con el portal solo él acepta o rechaza)? (d) ¿Cuántos días suele tener el dentista la prueba? | En el código no existe un estado «en prueba»: la prueba viaja con Logística y Recepción anota el resultado. Sus hojas ya dicen: sin cambios, sigue al área siguiente; con cambios, vuelve a Diseño y se reimprime (metal); la prueba sale por Logística como una entrega normal y, al regresar, pasa por Recepción y sigue en el área siguiente (Cerámica o Placas). Se modeló como una sola ruta (Control de calidad de la prueba, regreso por Recepción, área siguiente) y la prueba queda registrada en la orden. Falta a qué paso regresa una prueba rechazada, quién anota, qué dentistas no usarán el portal y los días. Si la fecha de entrega se detiene durante la prueba lo decide David (CAP-01). | **A** Regreso fijo por resultado (propuesta); **B** El responsable elige el paso de regreso cada vez; **C** Sale y regresa de otra forma (indíquela) | PRO-31, PRO-56, PRO-45, DEC-CAP-47 | PL·PRO-17; PD·D-RUT-04; DG·CAP-01; PL·PRO-63 |
-| PRO-08 | P1 | **Plazos y calendario.** (a) ¿Cuántos días hábiles prometen por tipo de trabajo? (b) ¿Desde cuántas horas antes del compromiso es «en riesgo»? (c) ¿Qué días por semana trabajan (¿también sábado?) y cuáles son sus días feriados? (d) ¿Interrumpen trabajos a la mitad y quieren registrar la pausa? | La semilla (`010_base_erp.js:121`) trae 6/8/9 días y otros 7; el artefacto viejo decía 5/7/10. Los plazos de fábrica los decide David (ver «Decide David»); aquí se pide la práctica real. El calendario usa una jornada configurable (turno de 9.5 h con 8.5 h efectivas, N9; los dos turnos, de 8:00 a 18:30 y de 9:00 a 19:30, ya constan en 11-09 §7), de lunes a viernes, con los feriados de la ley laboral, sin pausas ni turnos de capacidad. | **A** Aceptar la propuesta actual (plazos de la semilla y calendario de lunes a viernes) (propuesta); **B** El laboratorio da su propia tabla y calendario | PRO-24, PRO-10, PRO-15 | PL·PRO-08; PL·PRO-24 |
 | PRO-38 | P1 | **Dispositivos en las estaciones.** (a) ¿Cuántas tablets o computadoras habrá y en qué área va cada una? (b) ¿Qué tipo de tablet usarán y cómo leen el gafete: lector de código, cámara o se teclea? (c) ¿Cada técnico tiene gafete con código y quién los entrega? ¿Se comparte la tablet entre varios técnicos de un turno? (d) ¿Hay wifi estable en todas las estaciones? | Cada tablet se liga a una estación y el técnico se identifica con su gafete. La lectura con cámara solo funciona en Chrome sobre Android; con lector funciona en cualquiera. El PIN (4 a 8 dígitos) se exige solo si el código se teclea a mano. No hay modo sin conexión: sin red el escáner no registra. | **A** Una tablet por área con lector y wifi en todas (propuesta); **B** Computadora compartida y se teclea el código; **C** Hay zonas sin wifi (habría que cubrirlas) | PRO-39, ESC-B2, ESC-B4 | PL·PRO-38; PL·PRO-39; Estaciones con escáner · B2, B4 |
 | ESC-A1 | P1 | **Quién registra el paso.** ¿Quién escanea en cada estación: el técnico que hace el paso o una persona por área? ¿Se anota quién hizo cada paso al completarlo en el tablero o después en Destajo? ¿Quién lo revisa antes de pagar? | El escáner identifica al técnico por gafete. La API ya acepta anotar quién participó al completar un paso, pero ni el tablero ni el escáner lo piden; hoy se registra después en Destajo (Coordinación). | **A** El técnico escanea su paso y se anota al completar; pagable tras revisión (propuesta); **B** Una persona por área escanea; **C** Se anota después en Destajo, como hoy | D-DES-08, DES-13, DES-04 | Estaciones con escáner · A1; PD·D-DES-08; PL·DES-13 |
 | CAL-06 | P1 | **Rechazos y regresos de Calidad.** (a) ¿Cómo clasifican los rechazos (categorías)? (b) ¿Por qué regresa un trabajo a un paso anterior? Lista de causas por paso (al menos Diseño y Fresado): ¿quién registra el motivo y a quién avisa? (c) Cuando un modelo viene con burbujas o rotura y regresa a Recepción y a Dados: ¿quién decide, cuántas veces pasa a la semana y quién avisa al dentista? (d) ¿Por qué se gasta más material de lo previsto? | Datos de ejemplo, no del laboratorio: 4 causas de regreso (ya hay respuesta parcial: regresos por fractura e indicación no respetada; falta la lista completa), cinco categorías de rechazo (ajuste, oclusión, estética, material e identificación) y cuatro motivos de consumo extra; sin elegir un motivo no se registra el consumo extra. El regreso de un modelo se elige a mano en el tablero y no hay registro de repetición. | **A** Listas cortas generales; **B** Listas por paso (propuesta); **C** Además, registro de repetición del modelo | CAL-07, CAL-08, PRO-50, CAL-09, PRO-49 | PL·CAL-06; PL·CAL-07; PL·CAL-08; PL·PRO-50 |
@@ -145,7 +144,9 @@ Prioridad: **P1** necesaria para arrancar el ERP (captura de órdenes, producci�
 | id | Qué se decidió | Dónde consta | Estado |
 |---|---|---|---|
 | PRO-T3 | Decidido (HR-4) | ERP-DECISIONES-PENDIENTES.md | hecho |
-| PRO-01 | Lista de precios hecha con reservas; choca con PRO-33 en las guardas (ver «Decide David») | 10-31, 10-30 §6 | hecho |
+| PRO-08 | Ya no se pregunta: plazos de 5/7/10 días por línea (David, 2026-11-10); se ajusta la semilla `010_base_erp.js:121` (hoy 6/8/9) | David, 2026-11-10 | por construir |
+| PRO-01 / PRO-33 · Guardas | Se quitan «Guarda acetato» (rígida/blanda y termomolde) del catálogo (David, 2026-11-10); «Encerado para prótesis» y «Diseño diagnóstico» siguen | David, 2026-11-10 | por construir |
+| PRO-01 | Lista de precios hecha; sin las guardas de acetato (David, 2026-11-10, ver la nota de Guardas) | 10-31, 10-30 §6 | hecho |
 | PRO-28 | Hecho en rutas; faltan variantes | 10-30 §6 | hecho |
 | PRO-37, PRO-53, PRO-21, D-DES-10 | Decididas | 10-30 §6 | hecho |
 | PRO-57 | Metal-porcelana ya está en dev (PR #142, migración 220, commits 2014786 y 0e1b265) | 10-30 §6 | hecho |
@@ -250,14 +251,13 @@ FIN-02 (renombrar el permiso `finanzas.facturar` a notas internas) lo decide Dav
 
 _Los ids LOG-xx de este apartado son ids de cuestionario; no confundir con los LOG-01 a LOG-12 de `ERP-DECISIONES-PENDIENTES.md` (otro significado)._
 
-Revisión del 2026-11-10: de 5 a 3 abiertas, todas P2. LOG-05 pasa a Operación (se une con ESC-C4, mismos colores por día); LOG-01 pasa a «Decide David» (ya estaba ahí como «Envío en ruta»: quién corrige un envío en ruta). LOG-03 y LOG-04 se quedan separadas (distinto caso: el doctor no está o debe dinero frente al rechazo clínico) hasta que David decida si se fusionan.
+Revisión del 2026-11-10: de 5 a 2 abiertas, todas P2 (3 el mismo día, y 2 tras unir LOG-03 y LOG-04). LOG-05 pasa a Operación (se une con ESC-C4, mismos colores por día); LOG-01 pasa a «Decide David» (ya estaba ahí como «Envío en ruta»: quién corrige un envío en ruta). LOG-03 y LOG-04 se unieron en una sola fila el 2026-11-10 por decisión de David («a dónde van las devoluciones»); los dos ids se conservan en «Relacionadas».
 
 ### Abiertas para el laboratorio
 
 | id | Prioridad | Pregunta | Hoy (verificado contra dev) | Opciones | Relacionadas | Origen |
 |---|---|---|---|---|---|---|
-| LOG-03 (id de cuestionario; no confundir con LOG-03 del repo) | P2 | **Paquete que regresa.** Cuando un paquete regresa porque el doctor no está o debe dinero, ¿lo registramos como «Resguardo» con causa, intentos y tiempo? | El envío vuelve a «abierto» como uno recién armado; sin estado de resguardo, intentos ni tiempo. Las causas no están en el catálogo. | **A** Crear el estado «Resguardo» (propuesta); **B** Volver a «abierto» con una nota | LOG-04, LOG-17 | DG·LOG-03 |
-| LOG-04 (id de cuestionario; no confundir con LOG-04 del repo) | P2 | **Rechazo del dentista.** Cuando el dentista rechaza una pieza al entregarla, ¿se abre un caso de Calidad y la pieza vuelve a producción? Distinguir «no entregado» de «rechazo clínico». | Al registrar el rechazo no se abre ningún caso de Calidad. Calidad solo muestra rechazos de inspección interna. Se une con LOG-03 (David decide si se fusionan). | **A** Vincular el rechazo con un caso de Calidad (propuesta); **B** Mantenerlos separados | LOG-03, LOG-17, CAL-12 | DG·LOG-04 |
+| LOG-03 + LOG-04 (ids de cuestionario; no confundir con LOG-03 y LOG-04 del repo) | P2 | **Devoluciones.** ¿A dónde van las devoluciones: el paquete que regresa porque el doctor no está o debe dinero y la pieza que el dentista rechaza al entregarla? ¿Se registra como «Resguardo» con causa, intentos y tiempo, y el rechazo clínico abre un caso de Calidad? Distinguir «no entregado» de «rechazo clínico». | El envío vuelve a «abierto» como uno recién armado; sin estado de resguardo, intentos ni tiempo. Las causas no están en el catálogo. Al registrar el rechazo no se abre ningún caso de Calidad; Calidad solo muestra rechazos de inspección interna. | **A** Crear el estado «Resguardo» y vincular el rechazo clínico con un caso de Calidad (propuesta); **B** Volver a «abierto» con una nota y mantener separados el rechazo | LOG-03, LOG-04, LOG-17, CAL-12 | DG·LOG-03; DG·LOG-04 |
 | LOG-07 (id de cuestionario; no confundir con LOG-07 del repo) | P2 | **Aviso de paquete sin salir.** ¿Cuántas horas puede estar un paquete sellado sin salir antes de avisar? | Hay 5 umbrales en `ajustes/logistica.js:40-45` y ninguno cubre «paquete listo sin salir». Sin números aparece el aviso de alertas no configuradas. | **A** Definir un tiempo máximo y activar el aviso (propuesta); **B** No avisar por ahora | — | DG·LOG-07 |
 
 ### Ya resuelto
@@ -269,26 +269,29 @@ Revisión del 2026-11-10: de 5 a 3 abiertas, todas P2. LOG-05 pasa a Operación 
 | Doble registro del efectivo del mensajero | N4/N5 | 11-09 §6, §12 | por construir |
 | LOG-01 | Quién corrige un envío en ruta lo decide David (ver «Decide David»); no va al laboratorio | DG·LOG-01 | por decidir |
 | LOG-05 | Se une con ESC-C4 en Operación | DG·LOG-05 | fusionada |
+| LOG-03, LOG-04 | Unidas en una sola pregunta, «a dónde van las devoluciones» (David, 2026-11-10); fila abierta arriba | David, 2026-11-10 | fusionada |
 
-Son 3 abiertas (LOG-03, LOG-04 y LOG-07); si se fusionan LOG-03 y LOG-04 lo decide David. Quién corrige un envío en ruta (LOG-01) también lo decide David.
+Son 2 abiertas (LOG-03 + LOG-04 y LOG-07). Quién corrige un envío en ruta (LOG-01) lo decide David y sigue sin respuesta.
 
 ---
 
 ## 7. Operación
 
-Revisión del 2026-11-10: de 7 a 3 abiertas (1 P1, 1 P2, 1 P3). ESC-G2 y ESC-G3 se fusionan en ESC-G1; ESC-C2 y ESC-C3 en ESC-C1; LOG-05 se une a ESC-C4. Los ids fusionados se conservan en «Relacionadas».
+Revisión del 2026-11-10: de 7 a 3 abiertas (1 P1, 1 P2, 1 P3); con la decisión de David sobre el piloto (ESC-G1 a «Ya resuelto») quedan 2 (0 P1, 1 P2, 1 P3). ESC-G2 y ESC-G3 se fusionan en ESC-G1; ESC-C2 y ESC-C3 en ESC-C1; LOG-05 se une a ESC-C4. Los ids fusionados se conservan en «Relacionadas».
 
 ### Abiertas para el laboratorio
 
 | id | Prioridad | Pregunta | Hoy (verificado contra dev) | Opciones | Relacionadas | Origen |
 |---|---|---|---|---|---|---|
-| ESC-G1 | P1 | **Piloto del escáner.** ¿Confirman Diseño, una tablet, un lector y una semana? ¿Quién es el técnico del piloto y quién lo acompaña? ¿Qué fecha de inicio? | HR-5 y RELEVO ya fijan Diseño, 1 semana, 1 tablet y 1 lector; solo se confirma. Técnico, acompañante y fecha sin definir. | **A** Sí, tal cual; **B** Otro arreglo (indíquelo) | ESC-G2, ESC-G3 | Estaciones con escáner · G1, G2, G3 |
 | ESC-C1 | P2 | **Etiquetas.** (a) ¿Qué impresora y qué rollo de etiquetas usarán? (b) ¿Dónde se pega la etiqueta y quién la imprime? (c) Si una caja lleva varios trabajos, ¿una etiqueta por caja o por trabajo? | La etiqueta sale en 50 x 25 mm (`etiquetaUnidad.js`). Lo demás, sin definir. | **A** Una por caja; **B** Una por trabajo; (impresora, rollo y lugar: respuesta abierta) | ESC-C2, ESC-C3, LOG-05 | Estaciones con escáner · C1, C2, C3 |
 | ESC-C4 | P3 | **Colores por día y por ruta.** ¿Qué color lleva cada día de entrega (lunes naranja, martes rosa, miércoles azul cielo, jueves verde, viernes morado) y cómo se marca la etiqueta por ruta? | La etiqueta del paquete se ve en pantalla (folio, destino y ventana; `etiquetaUnidad.js`, 50 x 25 mm) sin color por día ni por ruta. No imprime directo. La fuente de esos colores no está en el repo. | **A** Construir color por día y etiqueta por ruta (propuesta); **B** Dejarlo en papel | LOG-05, LOG-21, ESC-C1 | Estaciones con escáner · C4; DG·LOG-05 |
 
 ### Ya resuelto
 
-Nada nuevo. Respaldos automáticos: lo decide David (`docs/ERP-PRODUCCION.md:229-233` los exige; paso 7 de 11-09 §4).
+| id | Qué se decidió | Dónde consta | Estado |
+|---|---|---|---|
+| ESC-G1 | El escáner se prueba al final, cuando ya pasaron todas las demás pruebas; es un piloto aparte del de Diseño (HR-5) (David, 2026-11-10). Técnico, acompañante y fecha se fijan cuando llegue ese momento. Relacionadas: ESC-G2, ESC-G3 | David, 2026-11-10 | por construir |
+| Respaldos automáticos | Autorizados (David, 2026-11-10); `docs/ERP-PRODUCCION.md:229-233` los exige; paso 15 de 11-09 §4 | David, 2026-11-10 | por construir |
 
 ---
 
@@ -303,12 +306,12 @@ _Ninguna abierta para el laboratorio._
 | id | Qué se decidió | Dónde consta | Estado |
 |---|---|---|---|
 | PLA-01 | Tope de 70 MiB (la SPEC aún dice 60 MiB en 26 lugares) | 10-30 | hecho |
-| PLA-02 | Anulada por C5. El PR #135 está fusionado; el código sigue en `ajustes/captura.js:16` | 11-09 §1 | hecho |
+| PLA-02 | Anulada por C5. El PR #135 está fusionado; el código sigue en `ajustes/captura.js:16`; David, 2026-11-10: se retira | 11-09 §1; 11-10 | por construir |
 | PLA-03 | Anulada por C1 y hecha (PR #144) | 11-09 §3 | hecho |
 | PLA-04 | Decidida | 10-30 | hecho |
 | PLA-05 | Por construir en `components/configuracion/MiCuenta.jsx` | 10-30 | por construir |
 | PLA-06 | Por construir en `cuenta.js:114` | 10-30 | por construir |
-| PLA-07 | Decidida, más N5 | 10-30; 11-09 | por construir |
+| PLA-07 | Decidida, más N5; David, 2026-11-10: el alta de usuarios es solo del director 1 | 10-30; 11-09; 11-10 | por construir |
 | PLA-08 | Conservar todo, sin anonimizar (David, 2026-10-30). El aviso de privacidad debe decirlo | 10-30 §1 | por construir |
 | PLA-09 | Sin segundo factor (la línea 544 de `ERP-DECISIONES-PENDIENTES.md` lo contradice) | 10-30 | por decidir |
 | PLA-10, PLA-12 | Decididas (PLA-12: 72 h) | 10-30 | hecho |
@@ -320,24 +323,24 @@ _Ninguna abierta para el laboratorio._
 
 | id | Tema | Posiciones | Respuesta |
 |---|---|---|---|
-| CAP-01 | La fecha de entrega durante la prueba | Laboratorio B (la fecha se recorre) frente a SPEC `docs/specs/SPEC-CAPTURA-ORDEN.md:5916`, 364, 2209 y C15 | |
-| CAP-03 (incluye PRO-13) | Aceptar siempre la orden completa o por trabajo (PRO-13 preguntaba lo mismo: ¿todos los trabajos pasan juntos o uno por uno?) | A del 10-30 (siempre completa) frente a la casilla por trabajo del 2026-10-21; la pantalla `RevisionOrdenPanel.jsx` aún trae «Por trabajos» | |
-| CAP-07 | Quién cambia la política de nómina | B (Dirección) frente a AUD-23 y `roles-propuestos.js:30-36`; N5 rehace los roles | |
-| CAP-10 | Días de la entrega | B (N días fijos, N sin definir) frente a DEC-CAP-84 y N1 | |
-| PRO-01 motor de rutas | Motor de rutas (B) | Frente a PRO-57 (ya hecho) | |
-| D16 | Devoluciones a proveedor | David 10-30 «no maneja devoluciones» frente al laboratorio 11-09 «el proveedor descuenta sobre la factura»; prevalece 11-09 y D21 depende | |
-| PLA-02 / PLA-03 | Estado de las anuladas | Anuladas por C5 y C1; confirmar | |
-| PRO-01 lista de precios / PRO-33 guardas | Choque de guardas y Encerado/Diseño diagnóstico | Lista de precios frente a guardas | |
-| PLA-01..12 | Quién respondió con el rol de laboratorio | Confirmar autoría | |
-| PRO-08 plazos | 5/7/10 días (artefacto viejo) o 6/8/9 y otros 7 (semilla `010_base_erp.js:121`) | | |
-| Escáner: piloto | Piloto en Diseño (G1 a G3) frente a HR-5 | | |
-| Respaldos automáticos | `docs/ERP-PRODUCCION.md:229-233` los exige | | |
-| ARR-07 | Proveedor de CFDI | | |
+| CAP-01 | La fecha de entrega durante la prueba | Laboratorio B (la fecha se recorre) frente a SPEC `docs/specs/SPEC-CAPTURA-ORDEN.md:5916`, 364, 2209 y C15 |  ✔ 2026-11-10: B, la fecha compromiso se recorre los días en prueba (cambiar SPEC y código) |
+| CAP-03 (incluye PRO-13) | Aceptar siempre la orden completa o por trabajo (PRO-13 preguntaba lo mismo: ¿todos los trabajos pasan juntos o uno por uno?) | A del 10-30 (siempre completa) frente a la casilla por trabajo del 2026-10-21; la pantalla `RevisionOrdenPanel.jsx` aún trae «Por trabajos» |  ✔ 2026-11-10: A, siempre la orden completa |
+| CAP-07 | Quién cambia la política de nómina | B (Dirección) frente a AUD-23 y `roles-propuestos.js:30-36`; N5 rehace los roles |  ✔ 2026-11-10: A, Dirección la cambia desde el sistema (AUD-23 deja de aplicar) |
+| CAP-10 | Días de la entrega | B (N días fijos, N sin definir) frente a DEC-CAP-84 y N1 |  ✔ 2026-11-10: A, basta la casilla de urgencia (N1); la fecha no se adelanta |
+| PRO-01 motor de rutas | Motor de rutas (B) | Frente a PRO-57 (ya hecho) |  ✔ 2026-11-10: A, rutas alternas (PRO-57); no se cambia el motor |
+| D16 | Devoluciones a proveedor | David 10-30 «no maneja devoluciones» frente al laboratorio 11-09 «el proveedor descuenta sobre la factura»; prevalece 11-09 y D21 depende |  ✔ 2026-11-10: A, sí existen; el proveedor descuenta sobre la factura (manda 11-09 §5) |
+| PLA-02 / PLA-03 | Estado de las anuladas | Anuladas por C5 y C1; confirmar |  ✔ 2026-11-10: A, se retira el código |
+| PRO-01 lista de precios / PRO-33 guardas | Choque de guardas y Encerado/Diseño diagnóstico | Lista de precios frente a guardas |  ✔ 2026-11-10: A, se quitan las guardas de acetato del catálogo |
+| PLA-01..12 | Quién respondió con el rol de laboratorio | Confirmar autoría |  ✔ 2026-11-10: se toman como respuestas de David; punto cerrado |
+| PRO-08 plazos | 5/7/10 días (artefacto viejo) o 6/8/9 y otros 7 (semilla `010_base_erp.js:121`) | |  ✔ 2026-11-10: A, 5/7/10 días; se ajusta la semilla |
+| Escáner: piloto | Piloto en Diseño (G1 a G3) frente a HR-5 | |  ✔ 2026-11-10: B, el escáner se prueba al final, aparte del piloto de Diseño (HR-5) |
+| Respaldos automáticos | `docs/ERP-PRODUCCION.md:229-233` los exige | |  ✔ 2026-11-10: A, autorizados |
+| ARR-07 | Proveedor de CFDI | |  2026-11-10: después; aún no decide |
 | Segundo factor | Línea 544 de `ERP-DECISIONES-PENDIENTES.md` frente a PLA-09 | | |
-| Quién da acceso a usuarios | Solo director 1 (11-09 §8) o también director 2 (N5) | | |
-| LOG-03 + LOG-04 | Fusionarlos o no | | |
-| Envío en ruta | Quién corrige un envío en ruta | | |
-| FIN-02 | Renombrar `finanzas.facturar` a notas internas y permitir CFDI aparte | | |
+| Quién da acceso a usuarios | Solo director 1 (11-09 §8) o también director 2 (N5) | |  ✔ 2026-11-10: solo el director 1 (N5 corregido: el director 2 no) |
+| LOG-03 + LOG-04 | Fusionarlos o no | |  ✔ 2026-11-10: A, unidas en una sola pregunta («a dónde van las devoluciones») |
+| Envío en ruta | Quién corrige un envío en ruta | | Sin respuesta (2026-11-10) |
+| FIN-02 | Renombrar `finanzas.facturar` a notas internas y permitir CFDI aparte | |  2026-11-10: después; aún no decide (con ARR-07) |
 | D-RUT-05, D-DES-01 | Rutas y qué ve el técnico de sus pagos | | |
 | D-RUT-01, D-RUT-08 | Omitir un paso «opcional» (quién puede, con motivo; ninguna ruta de ejemplo usa ese tipo) y sustituir la única estación de Calidad o de Entrega. Se ligan con el motor de rutas (PRO-01) | | |
 | PRO-26, PRO-29, D-PRO-04 | Qué cuenta como tiempo de trabajo en el tablero (PRO-26), volumen de registros y usuarios simultáneos para las pruebas de carga (PRO-29; el dato de partida es 100 órdenes al día) y costos de referencia del flujo con sus acciones sugeridas (D-PRO-04; se liga con FIN-06) | | |
@@ -347,7 +350,7 @@ _Ninguna abierta para el laboratorio._
 | Barras | Como línea propia | | |
 | G-INV-01 | Quién convierte «faltante» en «reservado» (evento `material_surtido`; A automático al recibir, B manual) | | |
 | G-INV-02 | Encender «material por faltar» y con qué severidad (A advertencia, B crítica) | | |
-| D16, D22, D14, D6 | Devoluciones, plazo de D22, si el laboratorio paga fletes (D14), D6 frente a N5 | | |
+| D16, D22, D14, D6 | Devoluciones, plazo de D22, si el laboratorio paga fletes (D14), D6 frente a N5 | | D16 ✔ 2026-11-10 (ver arriba); D22, D14 y D6 siguen abiertas |
 | D5 / SUP-15 | Cómo se marcan los artículos enteros | | |
 | D12 | Quién cierra el mes y qué día | | |
 | INV-09 / N3 / ARR-05 | Conteo de arranque y carga inicial | | |
@@ -374,16 +377,16 @@ Los vigentes que se retiran cuando exista su versión nueva: Captura `9vLYYeS7f8
 
 ## Conteo final
 
-Después de la poda del 2026-11-10.
+Después de la poda del 2026-11-10 y de las decisiones de David del mismo día (PRO-08, ESC-G1 y la unión de LOG-03 con LOG-04).
 
 | Área | Abiertas para el laboratorio | P1 | P2 | P3 | Antes |
 |---|---|---|---|---|---|
 | Arranque | 1 (ARR-09) y las entregas de la tabla | 1 | 0 | 0 | 1 |
 | Captura | 0 | 0 | 0 | 0 | 0 |
-| Producción | 20 | 8 | 11 | 1 | 77 (73 del cuestionario más 4 del escáner) |
+| Producción | 19 | 7 | 11 | 1 | 77 (73 del cuestionario más 4 del escáner) |
 | Inventario | 16 | 5 | 9 | 2 | 80 |
 | Finanzas | 0 | 0 | 0 | 0 | 3 |
-| Logística | 3 | 0 | 3 | 0 | 5 |
-| Operación | 3 | 1 | 1 | 1 | 7 |
+| Logística | 2 | 0 | 2 | 0 | 5 |
+| Operación | 2 | 0 | 1 | 1 | 7 |
 | Plataforma | 0 | 0 | 0 | 0 | 0 |
-| **Total** | **43** | **15** | **24** | **4** | **173** |
+| **Total** | **40** | **13** | **23** | **4** | **173** |
