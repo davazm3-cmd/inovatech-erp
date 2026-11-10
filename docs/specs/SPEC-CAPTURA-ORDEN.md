@@ -2217,7 +2217,8 @@ capturó. Va ligada a la versión de cabecera que crea la corrección: una fila 
   prueba no puede tener precio.
 - Ámbito `ordenes.pruebas` (§5.12): si el plan admite «Otro» y el máximo de pruebas por trabajo, sin valores de
   fábrica (DEC-CAP-91). El máximo cuenta las pruebas del trabajo que no están canceladas [I]; sin máximo configurado no
-  hay tope [I].
+  hay tope [I]. Si se configura, no puede ser menor que 2: la prueba de resina se repite dos o más veces (CAP-02,
+  laboratorio 2026-11-09); guardar 1 responde 422.
 
 | Columna de `order_proofs` (nueva) | Tipo | Restricción |
 |---|---|---|
@@ -2463,7 +2464,7 @@ capturó. Va ligada a la versión de cabecera que crea la corrección: una fila 
 | `ordenes.repeticion` (nuevo) | Por cada código de `motivos_repeticion`: trato de cobro (`cobro_completo`, `sin_cargo` o `descuento`) y su % si es descuento | `configuracion.gestionar`, `finanzas.configurar` | Crear la repetición y cotizarla (R-202) | 409 al crear una repetición con un motivo sin trato |
 | `ordenes.presupuestos` (nuevo) | Vigencia del presupuesto: número entero de días mayor que 0, en días calendario de la zona del laboratorio, desde la publicación [I] | `configuracion.gestionar` | Publicar presupuesto (R-165) | 409 al publicar (V-312) |
 | `captura.removible` (nuevo) | Si se muestra el aviso clínico de la unilateral | `configuracion.gestionar` | Captura del removible (R-75) | Sin valor no frena el guardado: la captura muestra un aviso muy visible de que el laboratorio no lo ha llenado (R-79; decisión 13 de cierre, David 2026-10-21) |
-| `ordenes.pruebas` (nuevo) | Si el plan de pruebas admite «Otro» (sí o no) y el máximo de pruebas por trabajo (entero mayor que 0) o sin máximo. Sin valores de fábrica (DEC-CAP-91) | `configuracion.gestionar` | Planear pruebas (R-136) | «Otro»: 409 al agregarlo [I]. Máximo: sin tope [I] |
+| `ordenes.pruebas` (nuevo) | Si el plan de pruebas admite «Otro» (sí o no) y el máximo de pruebas por trabajo (entero de 2 en adelante, CAP-02 2026-11-09) o sin máximo. Sin valores de fábrica (DEC-CAP-91) | `configuracion.gestionar` | Planear pruebas (R-136) | «Otro»: 409 al agregarlo [I]. Máximo: sin tope [I] |
 | `exocad.exportacion` (nuevo; lo define R-156) | Nombre del paciente o folio de la orden en el archivo (DEC-CAP-45); `WorkParams` y su SHA, solo si la prueba de apertura lo exige (DEC-CAP-57); datos de la instalación; par de material por material; `ImplantType` por retención | `configuracion.gestionar` | Exportar (R-150) | 409 al exportar |
 | `comercial.precios` (existe, cambia) | `precio_por_segmento` obligatorio; `redondeo` del total deja de aplicarse en la captura | igual que hoy | Cotizar (R-111) | 409 al cotizar (hoy se asume verdadero) |
 | `archivos.politica` (existe, cambia) | Máximo de STL, PLY y DICOM hasta 60 MiB; el laboratorio puede fijar menos (DEC-CAP-61) | igual que hoy | Subir archivos (R-144) | Como hoy |
@@ -5778,7 +5779,8 @@ El plan de cada trabajo lo propone su concepto principal, que declara sus prueba
 subtipo (en Removible nombra el tipo y la variante de base; en Guardas, el tipo de guarda). Ninguna prueba tiene precio ni
 se cobra: como no es un concepto, no puede tenerlo. No hay listas de pasos en el código. Cada laboratorio configura, sin valores de fábrica, su lista
 inicial de pruebas, si el plan admite «Otro» (texto de 1 a 100) y el máximo de pruebas por trabajo (ámbito
-`ordenes.pruebas`; Decisión de David, 2026-10-05, DEC-CAP-91). Sin máximo configurado no hay tope [I]; agregar «Otro»
+`ordenes.pruebas`; Decisión de David, 2026-10-05, DEC-CAP-91). Sin máximo configurado no hay tope [I]; si se configura, no baja de 2 porque la prueba de resina se repite (CAP-02,
+2026-11-09). Agregar «Otro»
 sin la política configurada responde 409 `CONFIGURACION_PENDIENTE` (R-05) [I].
 
 - **Origen:** Decisión de David C15 (catálogo por tipo y subtipo) y DP27 (2026-10-04; radiografía §9.0: «Ningún
@@ -12618,7 +12620,7 @@ dice de qué pendientes viene (correspondencia completa en §15.6).
 | DEC-CAP-75 [C] | Presupuesto: ¿caduca? ¿La clínica lo rechaza de forma explícita o basta con archivarlo? ¿Lo puede copiar? | No hay presupuesto (inovatech-modelo-H22); Vevidental deja a la clínica editar, eliminar o copiar el presupuesto (VEVI-12) | Presupuestos viejos en el portal | **Aprobada por David (2026-10-05).** Vigencia configurable por laboratorio, sin valor por defecto; la clínica solo archiva | R-165 y R-166 | P-FLU-13, P-VAL-21 |
 | DEC-CAP-80 [C] | Si la clínica tiene sucursales, ¿la orden debe indicar una? | Una sola dirección por cliente (`migrations/021_clientes.sql:58`) | Entrega en la sucursal correcta | **Aprobada por David (2026-10-05); reemplazada por la respuesta 26 (David 2026-10-22): sucursal obligatoria cuando la clínica tiene sucursales activas.** Configurable por cliente, sin valor por defecto; mientras tanto se valida si se elige (V-044). Ya no hay «mientras tanto»: la sucursal no se elige en el pedido, sale del vínculo del dentista (DEC-CAP-55); V-044 valida esa sucursal y V-313, la que exige la clínica (R-33) | R-33 | P-DAT-02, P-VAL-02 |
 | DEC-CAP-89 [C] | En una repetición con «cobro completo», ¿el precio de referencia es el vigente o el congelado de la original? | No hay repetición | Dinero de la repetición | **Aprobada por David (2026-10-05).** El vigente, como en cualquier orden nueva; la repetición congela sus propias líneas | R-203 | DEC-CAP-PRE-3 |
-| DEC-CAP-91 [C] | Pruebas: ¿hay «Otro» libre, una plantilla inicial del catálogo y un máximo de pruebas por trabajo? | No hay lista ni límite (H-114, RL-188); en LABDEN el tope de 5 vive solo en la pantalla (H-125) | Catálogo de pruebas | **Decisión de David (2026-10-05):** «Que cada laboratorio lo configure, sin valores puestos de antemano. Y que los campos de pruebas que ofrece el laboratorio sean campos libres de texto.» Lectura aplicada: [O] «Otro», la lista inicial y el máximo de pruebas por trabajo los configura cada laboratorio, sin valores de fábrica. [O] Las pruebas que ofrece el laboratorio son textos libres que él escribe (no códigos ni lista del sistema), dentro del catálogo por tipo y subtipo de C15. [I] Sin máximo configurado no hay tope. Recomendación original: Configurable por laboratorio, sin valor por defecto (R-05) | R-136 | PEND-CLI-10 |
+| DEC-CAP-91 [C] | Pruebas: ¿hay «Otro» libre, una plantilla inicial del catálogo y un máximo de pruebas por trabajo? | No hay lista ni límite (H-114, RL-188); en LABDEN el tope de 5 vive solo en la pantalla (H-125) | Catálogo de pruebas | **Decisión de David (2026-10-05):** «Que cada laboratorio lo configure, sin valores puestos de antemano. Y que los campos de pruebas que ofrece el laboratorio sean campos libres de texto.» Lectura aplicada: [O] «Otro», la lista inicial y el máximo de pruebas por trabajo los configura cada laboratorio, sin valores de fábrica. [O] Las pruebas que ofrece el laboratorio son textos libres que él escribe (no códigos ni lista del sistema), dentro del catálogo por tipo y subtipo de C15. [I] Sin máximo configurado no hay tope. **CAP-02 (laboratorio, 2026-11-09):** el máximo, si se configura, no baja de 2. Recomendación original: Configurable por laboratorio, sin valor por defecto (R-05) | R-136 | PEND-CLI-10 |
 
 #### 15.3.7 Otras [O]: preguntas que traían los demás borradores
 
