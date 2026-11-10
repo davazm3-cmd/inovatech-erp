@@ -8,6 +8,24 @@ ronda del mismo día) lleva fecha y
 fuente; lo que esta SPEC deduce o propone va marcado [I], con su fundamento. Ya no queda ninguna ficha DEC-CAP abierta; las
 fichas de otros módulos que siguen abiertas se nombran como dependencias (§15.3 y §15.4).
 
+**Respuestas del laboratorio y de David del 2026-11-09: prevalecen.** Están en
+[`docs/DECISIONES-RESPUESTAS-LABORATORIO-20261109.md`](../DECISIONES-RESPUESTAS-LABORATORIO-20261109.md). Lo que en esta
+SPEC, en el código, en las semillas o en las pruebas las contradiga se modifica para ajustarse a ellas; solo los choques
+que ese documento marca «Decide David» (§3 de ese documento) esperan su respuesta. Tocan esta SPEC:
+
+- **Descuentos (C1, C2 y C5, David 2026-11-09):** el único descuento es la promoción del 10% por pago anticipado, solo
+  para odontólogos sin adeudo, y el sistema hace cumplir esa condición. Sustituye al descuento del dentista (R-107, que
+  se retira junto con lo hecho en el PR #135), a los descuentos de segmento (R-101 y siguientes: una sola lista de
+  precios) y [I] al descuento manual por línea (DP6). El recargo de urgencia se queda.
+- **Forma de pago e IVA (C3 y C4):** en efectivo, sin IVA; por transferencia, más IVA sobre el total de la orden. El pago
+  registra su forma. El cobro mensual es un beneficio que se asigna a mano por cliente en Configuración.
+- **Prueba de resina (CAP-02):** en Implantología es un prototipo de la restauración final, ligada al trabajo de esa
+  prótesis, y puede hacerse dos o más veces. R-136 se aplica así: el catálogo de Implantología ofrece «Prueba de resina» y
+  el máximo de `ordenes.pruebas`, si se configura, no baja de 2.
+- **Dentistas (ARR-06):** se cargan desde Excel, los independientes y los de clínica, hasta 2000; el laboratorio sí da
+  de alta dentistas independientes (`clientes.independientes.permitir_independientes`).
+- **Órdenes en proceso el día de arranque (ARR-03):** no se cargan; solo las órdenes nuevas entran al sistema.
+
 **Citas actualizadas el 2026-10-06 (con el OK de David).** La limpieza previa a la primera subida a GitHub volvió falsas
 algunas citas del «Inovatech hoy». Se corrigieron sin cambiar ninguna regla:
 
