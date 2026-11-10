@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {chromium} from 'playwright';
 import pg from 'pg';
+import {elegirPrimerDentista} from './_selector-dentista.mjs';
 import {cargarConfig,ownerDb,LAB_ID} from '../apps/api/src/config.js';
 import {AMBITOS_AVISO_CAPTURA,queAmbitoCaptura} from '../shared/captura-textos-configuracion.mjs';
 
@@ -30,7 +31,7 @@ test('CA-005 navegador: recepción ve lo que falta configurar, también la lista
   assert.ok(texto.includes(`la lista de lo que envía la clínica para ${fija}`),texto);
   for(const scope of faltan)assert.ok(texto.includes(queAmbitoCaptura(scope)),`${scope}: ${texto}`);
   assert.deepEqual(configuracion,[],'el aviso no depende de leer la configuración');
-  await page.getByRole('combobox',{name:/Dentista solicitante/}).selectOption({index:1});
+  await elegirPrimerDentista(page);
   await page.getByRole('article',{name:'Trabajo 1',exact:true}).getByRole('radiogroup',{name:'Tipo del trabajo 1'}).getByRole('radio',{name:fija,exact:true}).check();
   await page.getByRole('region',{name:'Lo que envía la clínica, trabajo 1'}).getByText('El laboratorio no ha configurado qué se envía para este tipo.').waitFor();
   assert.deepEqual(errors,[]);

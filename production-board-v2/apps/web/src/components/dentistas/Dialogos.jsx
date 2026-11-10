@@ -20,6 +20,7 @@ import { esIncierto } from '@/lib/intentos';
 import { useApiQuery } from '@/lib/useApi';
 import { cn } from '@/lib/utils';
 import { Faltan, useControlAsociado } from '@/components/ui/campo';
+import SelectorDentista from './SelectorDentista';
 import {
   CLINICA_ESTADO,
   CANALES,
@@ -169,7 +170,7 @@ export function NotaDialog({ open, onClose, entidadFija = null, opciones, onSave
   useEffect(() => { if (open) { setTexto(''); setTipo('nota'); envio.setError(null); if (entidadFija) { setEntidad(entidadFija.entidad); setEntidadId(entidadFija.id); } } }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
   const candidatos = entidad === 'cliente'
     ? (opciones?.clientes ?? []).map((c) => ({ value: c.id, label: `${c.nombre}${c.tipo === 'independent_dentist' ? ' (independiente)' : ''}` }))
-    : (opciones?.dentistas ?? []).map((d) => ({ value: d.id, label: d.nombre }));
+    : null; // los doctores se buscan en el servidor (ARR-06)
   const submit = async (e) => {
     e.preventDefault();
     const r = await envio.enviar('/dentistas/notas', { entidad, entidad_id: entidadId, tipo, ...(tipo === 'alerta' ? { severidad } : {}), texto });
@@ -184,7 +185,7 @@ export function NotaDialog({ open, onClose, entidadFija = null, opciones, onSave
         ) : (
           <div className="grid gap-3 sm:grid-cols-[140px_1fr]">
             <Campo label="Origen"><Selector value={entidad} onChange={(v) => { setEntidad(v); setEntidadId(null); }} options={[{ value: 'cliente', label: 'Clínica / cliente' }, { value: 'dentista', label: 'Doctor' }]} /></Campo>
-            <Campo label={entidad === 'cliente' ? 'Clínica o cuenta' : 'Doctor'} required><Selector value={entidadId} onChange={setEntidadId} options={candidatos} /></Campo>
+            <Campo label={entidad === 'cliente' ? 'Clínica o cuenta' : 'Doctor'} required>{candidatos ? <Selector value={entidadId} onChange={setEntidadId} options={candidatos} /> : <SelectorDentista ariaLabel="Doctor" vacio="Elegir doctor" value={entidadId ?? ''} onChange={(id) => setEntidadId(id || null)} />}</Campo>
           </div>
         )}
         <div className="grid gap-3 sm:grid-cols-2">
@@ -214,7 +215,7 @@ export function SubirArchivoDialog({ open, onClose, entidadFija = null, opciones
   useEffect(() => { if (open) { setFile(null); setCategoria(null); setVisibilidad('interna'); envio.setError(null); if (entidadFija) { setEntidad(entidadFija.entidad); setEntidadId(entidadFija.id); } } }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
   const candidatos = entidad === 'cliente'
     ? (opciones?.clientes ?? []).map((c) => ({ value: c.id, label: c.nombre }))
-    : (opciones?.dentistas ?? []).map((d) => ({ value: d.id, label: d.nombre }));
+    : null; // los doctores se buscan en el servidor (ARR-06)
   const submit = async (e) => {
     e.preventDefault();
     const r = await envio.subir({ entidad, id: entidadId, file, visibilidad, categoria: categoria ?? undefined });
@@ -228,7 +229,7 @@ export function SubirArchivoDialog({ open, onClose, entidadFija = null, opciones
         ) : (
           <div className="grid gap-3 sm:grid-cols-[140px_1fr]">
             <Campo label="Origen"><Selector value={entidad} onChange={(v) => { setEntidad(v); setEntidadId(null); }} options={[{ value: 'cliente', label: 'Clínica / cliente' }, { value: 'dentista', label: 'Doctor' }]} /></Campo>
-            <Campo label={entidad === 'cliente' ? 'Clínica o cuenta' : 'Doctor'} required><Selector value={entidadId} onChange={setEntidadId} options={candidatos} /></Campo>
+            <Campo label={entidad === 'cliente' ? 'Clínica o cuenta' : 'Doctor'} required>{candidatos ? <Selector value={entidadId} onChange={setEntidadId} options={candidatos} /> : <SelectorDentista ariaLabel="Doctor" vacio="Elegir doctor" value={entidadId ?? ''} onChange={(id) => setEntidadId(id || null)} />}</Campo>
           </div>
         )}
         <Campo label="Archivo" required hint="PDF, PNG, JPG, WEBP, STL, PLY o DCM.">
@@ -473,7 +474,7 @@ export function VincularDialog({ open, onClose, clienteId, dentistaId, opciones,
   useEffect(() => { if (open) { setOtro(null); envio.setError(null); } }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
   const elegirDentista = Boolean(clienteId);
   const candidatos = elegirDentista
-    ? (opciones?.dentistas ?? []).filter((d) => d.activo && !excluir.includes(d.id)).map((d) => ({ value: d.id, label: `${d.nombre}${d.codigo ? ` · ${d.codigo}` : ''}` }))
+    ? null // los doctores se buscan en el servidor (ARR-06)
     : (opciones?.clientes ?? []).filter((c) => c.tipo === 'clinic' && !excluir.includes(c.id)).map((c) => ({ value: c.id, label: `${c.nombre}${c.codigo ? ` · ${c.codigo}` : ''}` }));
   const submit = async (e) => {
     e.preventDefault();
@@ -484,7 +485,7 @@ export function VincularDialog({ open, onClose, clienteId, dentistaId, opciones,
     <Marco open={open} onClose={onClose} title={elegirDentista ? 'Asociar doctor a la clínica' : 'Asociar el doctor a una clínica'}
       description="Un doctor puede trabajar para varias clínicas y además como independiente. Desvincular después no transfiere ni modifica órdenes.">
       <form onSubmit={submit} className="space-y-3">
-        <Campo label={elegirDentista ? 'Doctor' : 'Clínica'} required><Selector value={otro} onChange={setOtro} options={candidatos} /></Campo>
+        <Campo label={elegirDentista ? 'Doctor' : 'Clínica'} required>{elegirDentista ? <SelectorDentista ariaLabel="Doctor" vacio="Elegir doctor" soloActivos excluirCliente={clienteId} excluir={excluir} value={otro ?? ''} onChange={(id) => setOtro(id || null)} /> : <Selector value={otro} onChange={setOtro} options={candidatos} />}</Campo>
         <ErrorEnvio error={envio.error} />
         <Pie onCancel={onClose} busy={envio.busy} disabled={!otro} label="Vincular" />
       </form>

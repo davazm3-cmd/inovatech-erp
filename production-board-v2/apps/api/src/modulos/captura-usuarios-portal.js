@@ -2,7 +2,8 @@ import {randomUUID} from 'node:crypto';
 import {z} from 'zod';
 import {uuid,parse} from '../contracts.js';
 import {ApiError} from '../security.js';
-import {commandRoute,readRoute,receiptFrom,shortText,fail,labScope} from '../comun.js';
+import {commandRoute,readRoute,receiptFrom,shortText,fail,labScope,limitParam} from '../comun.js';
+import {fold,foldText} from '../dominio/crm.js';
 import {customerContext} from '../customer-access.js';
 
 const email=z.string().trim().max(255).regex(/^[^@\s]{1,64}@[^@\s]{1,190}$/);
@@ -20,11 +21,18 @@ export async function registrar({app,pool,config}){
  const command=commandRoute(app,pool,config),read=readRoute(app,pool,config),lab=config.labId;
  read('/api/v1/captura/usuarios-portal/opciones',['configuracion.usuarios'],async c=>{
   const clientes=(await c.query(`SELECT id,kind,display_name FROM customers WHERE laboratory_id=$1 AND active ORDER BY display_name,id`,[lab])).rows;
-  const dentistas=(await c.query(`SELECT cd.customer_id,d.id,d.display_name FROM customer_dentists cd
-   JOIN dentists d ON(d.laboratory_id,d.id)=(cd.laboratory_id,cd.dentist_id)
-   WHERE cd.laboratory_id=$1 AND cd.active AND d.active ORDER BY d.display_name,d.id`,[lab])).rows;
   const sucursales=(await c.query(`SELECT customer_id,id,name FROM customer_branches WHERE laboratory_id=$1 AND active ORDER BY name,id`,[lab])).rows;
-  return{clientes,dentistas,sucursales};
+  return{clientes,sucursales};
+ });
+ // ARR-06: los dentistas de un cliente se buscan con límite en vez de viajar todos en las opciones.
+ read('/api/v1/captura/usuarios-portal/dentistas',['configuracion.usuarios'],async(c,req)=>{
+  const q=parse(z.strictObject({customer_id:uuid,q:z.string().trim().max(100).optional(),ids:z.string().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(,[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}){0,49}$/).optional(),limit:limitParam(50,20)}),req.query??{});
+  const term=q.q?foldText(q.q)||null:null,ids=q.ids?q.ids.split(','):null;
+  const items=(await c.query(`SELECT cd.customer_id,d.id,d.display_name FROM customer_dentists cd
+   JOIN dentists d ON(d.laboratory_id,d.id)=(cd.laboratory_id,cd.dentist_id)
+   WHERE cd.laboratory_id=$1 AND cd.customer_id=$2 AND cd.active AND d.active AND($3::uuid[] IS NULL OR d.id=ANY($3))
+    AND($4::text IS NULL OR strpos(${fold("d.display_name")},$4)>0) ORDER BY d.display_name,d.id LIMIT $5`,[lab,q.customer_id,ids,term,q.limit])).rows;
+  return{items};
  });
  // Solo administración del laboratorio: la recepción global no administra cuentas.
  read('/api/v1/captura/usuarios-portal',['configuracion.usuarios'],async c=>{

@@ -188,6 +188,25 @@ export async function registrar({app, pool, config}) {
     return {...e, ...(await canceladasAnio(c, today))};
   }
 
+  // ARR-06 (David, 2026-11-09): los selectores de doctor buscan en el servidor, con límite, en vez de cargar todos.
+  const buscarDentistas = z.strictObject({q: busqueda, ids: z.string().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(,[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}){0,49}$/).optional(),
+    solo_activos: z.enum(['true', 'false']).optional().default('false'), excluir_cliente: uuid.optional(), limit: limitParam(50, 20)});
+  read('/api/v1/dentistas/buscar', LEER, async (c, req) => {
+    const q = parse(buscarDentistas, req.query ?? {});
+    const term = q.q ? foldText(q.q) || null : null;
+    const ids = q.ids ? q.ids.split(',') : null;
+    const rows = (await c.query(`SELECT d.id,d.display_name AS nombre,d.active AS activo,dp.code AS codigo,dp.specialty AS especialidad,
+        coalesce((SELECT json_agg(json_build_object('cliente_id',cu.id,'nombre',cu.display_name,'tipo',cu.kind) ORDER BY lower(cu.display_name))
+          FROM customer_dentists cd JOIN customers cu ON (cu.laboratory_id,cu.id)=(cd.laboratory_id,cd.customer_id)
+          WHERE cd.laboratory_id=d.laboratory_id AND cd.dentist_id=d.id AND cd.active),'[]') AS vinculos
+      FROM dentists d LEFT JOIN dentist_profiles dp ON (dp.laboratory_id,dp.dentist_id)=(d.laboratory_id,d.id)
+      WHERE d.laboratory_id=$1 AND ($2::uuid[] IS NULL OR d.id=ANY($2)) AND ($3::boolean IS NOT TRUE OR d.active)
+        AND ($4::uuid IS NULL OR NOT EXISTS(SELECT 1 FROM customer_dentists x WHERE x.laboratory_id=d.laboratory_id AND x.dentist_id=d.id AND x.customer_id=$4 AND x.active))
+        AND ($5::text IS NULL OR strpos(${fold("concat_ws(' ',d.display_name,dp.code)")},$5)>0)
+      ORDER BY lower(d.display_name),d.id LIMIT $6`, [lab, ids, q.solo_activos === 'true', q.excluir_cliente ?? null, term, q.limit])).rows;
+    return {items: rows};
+  });
+
   // ── Opciones de formularios y filtros ────────────────────────────────────────────────────────────────────
   read('/api/v1/dentistas/opciones', LEER, async (c, req, auth) => {
     const eco = verEconomia(auth);
@@ -196,11 +215,6 @@ export async function registrar({app, pool, config}) {
     const sedes = (await c.query('SELECT id,code,display_name AS name FROM sites WHERE laboratory_id=$1 AND active ORDER BY code', [lab])).rows;
     const catalogo = (await c.query(`SELECT catalog_key,code,label FROM tech_catalog_items WHERE laboratory_id=$1 AND active
       AND catalog_key IN ('zonas','tipos_archivo_cliente') ORDER BY catalog_key,ordinal,code`, [lab])).rows;
-    const dentistas = (await c.query(`SELECT d.id,d.display_name AS nombre,d.active AS activo,dp.code AS codigo,dp.specialty AS especialidad,
-        coalesce((SELECT json_agg(json_build_object('cliente_id',cu.id,'nombre',cu.display_name,'tipo',cu.kind) ORDER BY lower(cu.display_name))
-          FROM customer_dentists cd JOIN customers cu ON (cu.laboratory_id,cu.id)=(cd.laboratory_id,cd.customer_id)
-          WHERE cd.laboratory_id=d.laboratory_id AND cd.dentist_id=d.id AND cd.active),'[]') AS vinculos
-      FROM dentists d LEFT JOIN dentist_profiles dp ON (dp.laboratory_id,dp.dentist_id)=(d.laboratory_id,d.id) WHERE d.laboratory_id=$1 ORDER BY lower(d.display_name),d.id`, [lab])).rows;
     const clientes = (await c.query(`SELECT cu.id,cu.display_name AS nombre,cu.kind AS tipo,cu.active AS activo,cp.code AS codigo,cp.status AS estado FROM customers cu
       LEFT JOIN customer_profiles cp ON (cp.laboratory_id,cp.customer_id)=(cu.laboratory_id,cu.id) WHERE cu.laboratory_id=$1 ORDER BY cu.kind,lower(cu.display_name),cu.id`, [lab])).rows;
     return {economia_visible: eco, puede: {gestionar: labScope(auth, 'dentistas.gestionar'), notas: labScope(auth, 'dentistas.notas'), economia: eco},
@@ -208,7 +222,7 @@ export async function registrar({app, pool, config}) {
       matriz: await ajuste('clientes.matriz'), listas_precios: listas, sedes,
       zonas: catalogo.filter(x => x.catalog_key === 'zonas').map(({catalog_key, ...x}) => x),
       categorias_archivo: catalogo.filter(x => x.catalog_key === 'tipos_archivo_cliente').map(({catalog_key, ...x}) => x),
-      dentistas, clientes, catalogos: {estados: ESTADOS, canales: CANALES, especialidades: ESPECIALIDADES, segmentos_doctor: CLASIFICACIONES,
+      clientes, catalogos: {estados: ESTADOS, canales: CANALES, especialidades: ESPECIALIDADES, segmentos_doctor: CLASIFICACIONES,
         visibilidad: VISIBILIDAD, quien_crea: QUIEN_CREA, quien_aprueba: QUIEN_APRUEBA, estados_orden: ESTADOS_ORDEN}};
   });
 

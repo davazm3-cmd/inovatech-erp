@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {chromium} from 'playwright';
 import pg from 'pg';
+import {elegirPrimerDentista} from './_selector-dentista.mjs';
 import {cargarConfig,ownerDb,LAB_ID} from '../apps/api/src/config.js';
 const env=process.env;
 if(!/^innovatech_erp_local_test_[a-z0-9_]{1,40}$/.test(env.ERP_DB_NAME??'')||!/^302[1-9]$/.test(env.ERP_WEB_PORT??''))throw new Error('Exige base y web propias del arnés.');
@@ -35,9 +36,7 @@ test('Estado nativo: acción confirmada y fallo GET requiere recuperación sin d
   await page.waitForFunction(()=>[...document.querySelectorAll('select')].some(s=>s.closest('label')?.textContent.startsWith('Contexto de captura')&&s.options.length>1));
   const contextId=contextFixture;
   assert.ok(contextId,'contexto de Clínica A sembrada');await context.selectOption(contextId);
-  const dentist=page.getByRole('combobox',{name:/Dentista solicitante/});
-  await page.waitForFunction(()=>[...document.querySelectorAll('select')].some(s=>s.closest('label')?.textContent.includes('Nombre del doctor')&&s.options.length>1));
-  await dentist.selectOption(await dentist.locator('option').evaluateAll(xs=>xs.find(x=>x.value)?.value));
+  await elegirPrimerDentista(page);
   await page.getByRole('textbox',{name:/Nombre o referencia del paciente/}).fill('Paciente navegador SINTÉTICO');
   await page.getByRole('radiogroup',{name:'Tipo del trabajo 1'}).getByRole('radio',{name:'Fija',exact:true}).check();
   await page.getByRole('combobox',{name:'Material del trabajo 1'}).selectOption(item);await page.getByRole('button',{name:'11',exact:true}).click();

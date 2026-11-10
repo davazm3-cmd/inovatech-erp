@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {chromium} from 'playwright';
 import pg from 'pg';
+import {elegirDentista,opcionesDentista} from './_selector-dentista.mjs';
 import {cargarConfig,ownerDb,LAB_ID} from '../apps/api/src/config.js';
 
 const env=process.env;
@@ -50,7 +51,9 @@ test('CA-032 · sucursal obligatoria y personal con alcance restringido',{timeou
   browser=await chromium.launch();
   const receptionPage=await signIn(browser,'recepcion');
   await receptionPage.goto(`${base}/captura/ordenes?context=${selected.context_id}`);
-  await receptionPage.getByRole('combobox',{name:/Dentista solicitante/}).selectOption(`${selected.customer_id}|${dentist.dentist_id}`);
+  const dentistRow=(await db.query(`SELECT d.display_name AS nombre,cu.display_name AS cliente FROM dentists d JOIN customers cu ON cu.laboratory_id=d.laboratory_id AND cu.id=$3
+   WHERE d.laboratory_id=$1 AND d.id=$2`,[LAB_ID,dentist.dentist_id,selected.customer_id])).rows[0];
+  await elegirDentista(receptionPage,dentistRow.nombre,{cliente:dentistRow.cliente});
   await receptionPage.getByRole('button',{name:'+ Nuevo dentista'}).click();
   await receptionPage.getByRole('textbox',{name:'Nombre del nuevo dentista'}).fill(newName);
   const branch=receptionPage.getByRole('combobox',{name:'Sucursal del nuevo dentista'});
@@ -76,10 +79,12 @@ test('CA-032 · sucursal obligatoria y personal con alcance restringido',{timeou
   await restrictedPage.goto(`${base}/captura/ordenes?context=${restrictedContext}`);
   await restrictedPage.getByRole('combobox',{name:/Dentista solicitante/}).waitFor();
   assert.equal(await restrictedPage.getByRole('button',{name:'+ Nuevo dentista'}).count(),0);
-  // Los dentistas llegan después del selector: esperar a que termine la carga antes de contar las opciones.
-  await restrictedPage.getByRole('combobox',{name:/Dentista solicitante/}).locator('option').nth(1).waitFor({state:'attached'});await restrictedPage.waitForLoadState('networkidle');
-  const options=await restrictedPage.getByRole('combobox',{name:/Dentista solicitante/}).locator('option').allTextContents();
-  assert.equal(options.length,2,'El personal ve solo la opción vacía y su dentista autorizado');
+  // ARR-06: el listado llega del servidor al abrir el selector; se lee sin texto y se busca también el alta reciente.
+  const options=await opcionesDentista(restrictedPage);
+  assert.deepEqual(options,[dentistRow.nombre],'El personal ve solo su dentista autorizado (sin la opción vacía)');
   assert.ok(!options.includes(newName),'El alta del laboratorio queda fuera del alcance restringido');
+  await restrictedPage.getByRole('combobox',{name:/Dentista solicitante/}).fill(newName);
+  await restrictedPage.waitForTimeout(800);await restrictedPage.waitForLoadState('networkidle');
+  assert.deepEqual((await restrictedPage.getByRole('listbox',{name:/Dentista solicitante/}).getByRole('option').allTextContents()).filter(t=>t.trim()!=='Seleccione el doctor'),[],'Buscar el alta no la revela al personal restringido');
  }finally{await browser?.close();await db.end();}
 });

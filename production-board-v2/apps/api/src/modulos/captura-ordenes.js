@@ -6,9 +6,10 @@ import {exigirElementoCaptura} from '../dominio/captura-elementos.js';
 import {AMBITOS_AVISO_CAPTURA} from '../../../../shared/captura-textos-configuracion.mjs';
 import {listarConectoresMayores} from './captura-conectores-mayores.js';
 import {z} from 'zod';
+import {fold,foldText} from '../dominio/crm.js';
 import {ApiError,authFor} from '../security.js';
 import {uuid,parse} from '../contracts.js';
-import {readRoute,commandRoute,receiptFrom,labToday,audit,guarded,readOnly,currentSettings,labScope,asegurarRecepcionPorRol} from '../comun.js';
+import {readRoute,commandRoute,receiptFrom,labToday,audit,guarded,readOnly,currentSettings,labScope,asegurarRecepcionPorRol,limitParam} from '../comun.js';
 import {customerContext,autorizarActorCaptura,autorizarContextoClienteCaptura} from '../customer-access.js';
 import {dentroAlcancePersonal} from '../dominio/captura-actores.js';
 import {cuerpoBorradorCaptura,cuerpoEditarBorradorCaptura,cuerpoAccionBorradorCaptura,archivosDeclaradosCaptura} from '../dominio/captura-ordenes-contrato.js';
@@ -72,6 +73,29 @@ export async function registrar({app,pool,config}){
    ORDER BY o.created_at DESC,o.id LIMIT 200`,[config.labId,auth.user_id])).rows;
   return {items:items.map(({total,...r})=>r),total:items[0]?.total??0};
  });
+ // ARR-06 (David, 2026-11-09): búsqueda de dentistas en el servidor, con límite. Mismo acceso y alcance que tenían las referencias.
+ read('/api/v1/captura/dentistas',null,async(c,req,auth)=>{
+  const selected=contextId(req),resolved=await customerContext(c,auth,selected),ctx=resolved.context;
+  if(!ctx?.permissions.some(p=>['orders.read','orders.create'].includes(p))||ctx.kind==='lab_staff'&&(ctx.capture_duty!=='reception'||!labScope(auth,'ordenes.crear')))throw new ApiError(403,'NO_AUTORIZADO');
+  const q=parse(z.strictObject({context_id:uuid,customer_id:uuid.optional(),q:z.string().trim().max(100).optional(),id:uuid.optional(),limit:limitParam(50,20)}),req.query);
+  if(q.context_id!==selected||ctx.customer_id&&q.customer_id&&ctx.customer_id!==q.customer_id)throw new ApiError(403,'NO_AUTORIZADO');
+  const global=!ctx.customer_id&&ctx.kind==='lab_staff'&&ctx.capture_all_customers;
+  if(!ctx.customer_id&&!global)throw new ApiError(403,'NO_AUTORIZADO');
+  const target=ctx.customer_id??q.customer_id;
+  const term=q.q?foldText(q.q)||null:null;
+  const restrictDent=ctx.kind==='clinic_staff'&&ctx.dentist_scope_restricted?(ctx.allowed_dentist_ids??[]):null;
+  const restrictBranch=ctx.kind==='clinic_staff'&&ctx.branch_scope_restricted?(ctx.allowed_branch_ids??[]):null;
+  const rows=(await c.query(`SELECT d.id,d.display_name,cd.customer_id,cu.display_name AS customer_name,cu.kind AS customer_kind,cd.customer_branch_id,b.name AS branch_name
+    FROM customer_dentists cd JOIN dentists d ON(d.laboratory_id,d.id)=(cd.laboratory_id,cd.dentist_id) JOIN customers cu ON(cu.laboratory_id,cu.id)=(cd.laboratory_id,cd.customer_id)
+    LEFT JOIN customer_branches b ON(b.laboratory_id,b.customer_id,b.id)=(cd.laboratory_id,cd.customer_id,cd.customer_branch_id)
+    WHERE cd.laboratory_id=$1 AND cd.active AND d.active AND cu.active
+     AND ($2::uuid IS NULL OR cd.customer_id=$2) AND ($3::uuid IS NULL OR d.id=$3) AND ($4::uuid IS NULL OR d.id=$4)
+     AND ($5::uuid[] IS NULL OR d.id=ANY($5)) AND ($6::uuid[] IS NULL OR cd.customer_branch_id=ANY($6))
+     AND ($7::text IS NULL OR strpos(${fold("concat_ws(' ',d.display_name,cu.display_name)")},$7)>0)
+    ORDER BY d.display_name,cu.display_name,d.id LIMIT $8`,[config.labId,target??null,ctx.dentist_id??null,q.id??null,restrictDent,restrictBranch,term,q.limit])).rows
+    .filter(d=>dentroAlcancePersonal(ctx,d.id,d.customer_branch_id));
+  return {items:rows};
+ });
  read('/api/v1/captura/referencias',null,async(c,req,auth)=>{
   const selected=contextId(req),resolved=await customerContext(c,auth,selected),ctx=resolved.context;
   if(!ctx?.permissions.some(p=>['orders.read','orders.create'].includes(p))||ctx.kind==='lab_staff'&&(ctx.capture_duty!=='reception'||!labScope(auth,'ordenes.crear')))throw new ApiError(403,'NO_AUTORIZADO');
@@ -81,19 +105,8 @@ export async function registrar({app,pool,config}){
   if(!ctx.customer_id&&!global)throw new ApiError(403,'NO_AUTORIZADO');
   const target=ctx.customer_id??q.customer_id;
   const customers=global?(await c.query('SELECT id,display_name,kind FROM customers WHERE laboratory_id=$1 AND active ORDER BY display_name,id',[config.labId])).rows:[];
-  let dentists=[];
-  // Captura simplificada (David, 2026-10-30): en la recepción global el cliente sale del doctor; se listan los doctores de todos los clientes.
-  const doctors=global?(await c.query(`SELECT d.id,d.display_name,cd.customer_id,cu.display_name AS customer_name,cu.kind AS customer_kind,b.name AS branch_name FROM customer_dentists cd
-    JOIN dentists d ON(d.laboratory_id,d.id)=(cd.laboratory_id,cd.dentist_id) JOIN customers cu ON(cu.laboratory_id,cu.id)=(cd.laboratory_id,cd.customer_id)
-    LEFT JOIN customer_branches b ON(b.laboratory_id,b.customer_id,b.id)=(cd.laboratory_id,cd.customer_id,cd.customer_branch_id)
-    WHERE cd.laboratory_id=$1 AND cd.active AND d.active AND cu.active ORDER BY d.display_name,cu.display_name,d.id`,[config.labId])).rows:[];
-  if(target){
-   if(!(await c.query('SELECT 1 FROM customers WHERE laboratory_id=$1 AND id=$2 AND active',[config.labId,target])).rowCount)throw new ApiError(404,'NO_ENCONTRADO');
-   dentists=(await c.query(`SELECT d.id,d.display_name,cd.customer_branch_id,b.name AS branch_name FROM customer_dentists cd JOIN dentists d ON(d.laboratory_id,d.id)=(cd.laboratory_id,cd.dentist_id)
-    LEFT JOIN customer_branches b ON(b.laboratory_id,b.customer_id,b.id)=(cd.laboratory_id,cd.customer_id,cd.customer_branch_id)
-    WHERE cd.laboratory_id=$1 AND cd.customer_id=$2 AND cd.active AND d.active ORDER BY d.display_name,d.id`,[config.labId,target])).rows
-    .filter(d=>(!ctx.dentist_id||ctx.dentist_id===d.id)&&dentroAlcancePersonal(ctx,d.id,d.customer_branch_id));
-  }
+  if(target&&!(await c.query('SELECT 1 FROM customers WHERE laboratory_id=$1 AND id=$2 AND active',[config.labId,target])).rowCount)throw new ApiError(404,'NO_ENCONTRADO');
+  // ARR-06: los dentistas ya no viajan completos en las referencias; se buscan con GET /captura/dentistas.
   const technical_catalog=(await c.query(`SELECT catalog_key,code,label,attributes FROM tech_catalog_items WHERE laboratory_id=$1 AND active
    AND catalog_key=ANY($2::text[]) ORDER BY catalog_key,ordinal,code`,[config.labId,['colores','implante_sistemas','implante_conexiones','elementos_enviados','pruebas','canales_contacto','terminaciones_cervicales']])).rows;
   const proof_policy=(await currentSettings(c,config,'ordenes.pruebas'))?.payload??null;
@@ -111,7 +124,7 @@ export async function registrar({app,pool,config}){
   // Decisión 10 y 13 de David (2026-10-21): conectores mayores activos del laboratorio y si falta llenar el aviso unilateral.
   const conectores_mayores=await listarConectoresMayores(c,config,{soloActivos:true});
   const aviso_unilateral_pendiente=typeof (await currentSettings(c,config,'captura.removible'))?.payload?.mostrar_aviso_unilateral!=='boolean';
-  return {customers,doctors,dentists,technical_catalog,proof_policy,tope_por_linea,conectores_mayores,aviso_unilateral_pendiente,sites,date_reasons,configuracion_pendiente,urgent_allowed,laboratory_today:await labToday(c,config)};
+  return {customers,technical_catalog,proof_policy,tope_por_linea,conectores_mayores,aviso_unilateral_pendiente,sites,date_reasons,configuracion_pendiente,urgent_allowed,laboratory_today:await labToday(c,config)};
  });
  read('/api/v1/captura/ordenes/:id',null,async(c,req,auth)=>{
   const selected=contextId(req);await customerContext(c,auth,selected);

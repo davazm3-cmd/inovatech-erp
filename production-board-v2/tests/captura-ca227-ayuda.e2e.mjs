@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {chromium} from 'playwright';
 import {randomUUID} from 'node:crypto';
 import pg from 'pg';
+import {elegirPrimerDentista} from './_selector-dentista.mjs';
 import {cargarConfig,ownerDb,LAB_ID} from '../apps/api/src/config.js';
 import {MENSAJE_PRIVACIDAD_AYUDA} from '../shared/captura-ayuda.mjs';
 
@@ -98,9 +99,7 @@ test('CA-227/228 navegador: ayuda contextual y asistente sin datos privados',{ti
   await answer.waitFor();
   assert.ok(await answer.locator('[data-guide-id]').count());
   await page.getByRole('textbox',{name:/Nombre o referencia del paciente/}).fill(privatePatient);
-  const dentist=page.getByRole('combobox',{name:/Dentista solicitante/});
-  await dentist.locator('option[value]:not([value=""])').first().waitFor({state:'attached'});
-  await dentist.selectOption(await dentist.locator('option[value]:not([value=""])').first().getAttribute('value'));
+  await elegirPrimerDentista(page);
   const works=page.locator('article[aria-label^="Trabajo "]');
   for(const [index,work] of (await works.all()).entries()){
    await work.getByRole('radiogroup',{name:`Tipo del trabajo ${index+1}`}).getByRole('radio',{name:'Fija',exact:true}).check();

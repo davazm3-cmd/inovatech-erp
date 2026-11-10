@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {chromium} from 'playwright';
 import pg from 'pg';
+import {dentistaDeCliente,elegirDentista,dentistaMostrado} from './_selector-dentista.mjs';
 import {cargarConfig,ownerDb,LAB_ID} from '../apps/api/src/config.js';
 
 const env=process.env;
@@ -17,16 +18,15 @@ async function entrar(browser,db){
  await page.goto(`${base}/captura/ordenes?context=${selected.context_id}`);
  await page.getByRole('button',{name:'Iniciar sesión',exact:true}).click();await page.waitForURL(u=>u.port===String(env.ERP_OIDC_PORT),{timeout:90000});
  await page.fill('#username','recepcion');await page.fill('#password','Sintetico-local-123!');await page.click('#kc-login');await page.waitForURL(u=>u.toString().startsWith(base),{timeout:90000});
- await seleccionarClinica(page,selected);
+ await seleccionarClinica(page,selected,db);
  return {page,errors,selected};
 }
 
 // Pantalla simplificada: el doctor se elige entre los de todos los clientes (valor «cliente|dentista»); elegirlo fija el cliente.
-async function seleccionarClinica(page,selected){
- const doctor=page.getByRole('combobox',{name:/Dentista solicitante/}),opcion=doctor.locator(`option[value^="${selected.customer_id}|"]`).first();
- await opcion.waitFor({state:'attached'});
+async function seleccionarClinica(page,selected,db){
+ const opcion=await dentistaDeCliente(db,selected.customer_id);await page.getByRole('combobox',{name:/Dentista solicitante/}).waitFor();
  const contexto=page.getByRole('combobox',{name:/Contexto de captura/});if(await contexto.count())await contexto.selectOption(selected.context_id);
- await doctor.selectOption(await opcion.getAttribute('value'));
+ await elegirDentista(page,opcion.nombre,{cliente:opcion.cliente});
 }
 
 // Campos que piden o permiten editar un folio/referencia externa: por etiqueta, nombre accesible, id, name, placeholder o marca de captura.
@@ -50,7 +50,7 @@ test('CA-032 navegador: dentista parecido avisa (V-048), cancelar no crea, confi
   await db.query("INSERT INTO customer_branches(laboratory_id,id,customer_id,name,address,phone,email,active,revision) VALUES($1,$2,$3,'Sucursal S45 SINTÉTICA',NULL,NULL,NULL,true,1)",[LAB_ID,branchId,selected.customer_id]);
   await db.query('UPDATE customer_profiles SET branch_required=true,revision=revision+1 WHERE laboratory_id=$1 AND customer_id=$2',[LAB_ID,selected.customer_id]);
   await page.reload();
-  await seleccionarClinica(page,selected);
+  await seleccionarClinica(page,selected,db);
   const patient=page.getByRole('textbox',{name:/Nombre o referencia del paciente/}),instr=page.getByRole('textbox',{name:/Instrucciones del trabajo 1/});
   await page.getByRole('radiogroup',{name:'Tipo del trabajo 1'}).getByRole('radio',{name:'Fija',exact:true}).check();
   await patient.fill('Paciente S45 dentista SINTÉTICO');await instr.fill('Instrucciones S45 que no deben perderse');
@@ -67,8 +67,7 @@ test('CA-032 navegador: dentista parecido avisa (V-048), cancelar no crea, confi
   await page.getByText('Dentista vinculado y seleccionado. Los datos de la orden permanecen en pantalla.').waitFor();
   page.off('dialog',contar);assert.equal(dialogosPrevios,0,'el primer alta no debe avisar');
   await conservado();
-  const dentista=page.getByRole('combobox',{name:/Dentista solicitante/});
-  assert.equal((await dentista.locator('option:checked').textContent()).split(' · ')[0],nombre);
+  assert.equal((await dentistaMostrado(page)).split(' · ')[0],nombre);
   const cuenta=async()=>(await db.query("SELECT count(*)::int AS n FROM dentists WHERE laboratory_id=$1 AND display_name=ANY($2::text[])",[LAB_ID,[nombre,parecido]])).rows[0].n;
   assert.equal(await cuenta(),1);
   // 2) Parecido y se rechaza el aviso: no se crea otro y la captura queda intacta.
@@ -79,13 +78,13 @@ test('CA-032 navegador: dentista parecido avisa (V-048), cancelar no crea, confi
   assert.equal(texto,`Ya existe un dentista parecido en ${cliente}: ${nombre}. ¿Es el mismo?`); // V-048 literal
   assert.equal(await cuenta(),1,'rechazar el aviso no crea dentista');
   await conservado();
-  assert.equal((await dentista.locator('option:checked').textContent()).split(' · ')[0],nombre);
+  assert.equal((await dentistaMostrado(page)).split(' · ')[0],nombre);
   // 3) Parecido y se acepta: se crea, queda elegido y la captura conserva lo escrito.
   page.once('dialog',d=>d.accept());
   await page.getByRole('button',{name:'Crear y seleccionar dentista'}).click();
   await page.getByText('Dentista vinculado y seleccionado. Los datos de la orden permanecen en pantalla.').waitFor();
-  await page.waitForFunction(esperado=>[...document.querySelectorAll('select')].some(x=>x.getAttribute('aria-label')==='Dentista solicitante'&&x.selectedOptions[0]?.textContent.split(' · ')[0]===esperado),parecido);
-  assert.equal((await dentista.locator('option:checked').textContent()).split(' · ')[0],parecido);
+  await page.waitForFunction(esperado=>[...document.querySelectorAll('input')].some(x=>x.getAttribute('aria-label')==='Dentista solicitante'&&x.value.split(' · ')[0]===esperado),parecido);
+  assert.equal((await dentistaMostrado(page)).split(' · ')[0],parecido);
   await conservado();
   const filas=(await db.query("SELECT d.display_name,dp.email,cd.customer_id,cd.customer_branch_id FROM dentists d JOIN customer_dentists cd ON(cd.laboratory_id,cd.dentist_id)=(d.laboratory_id,d.id) LEFT JOIN dentist_profiles dp ON(dp.laboratory_id,dp.dentist_id)=(d.laboratory_id,d.id) WHERE d.laboratory_id=$1 AND d.display_name=ANY($2::text[])",[LAB_ID,[nombre,parecido]])).rows;
   assert.equal(filas.length,2);assert.ok(filas.every(f=>f.customer_id===selected.customer_id&&f.email===null));

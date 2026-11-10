@@ -26,3 +26,8 @@ export function dentistaParecido(nombre, disponibles) {
     return previo === nuevo || (Math.min(previo.length, nuevo.length) >= 8 && distanciaCorta(previo, nuevo, 2) <= 2);
   }) ?? null;
 }
+
+// ARR-06: el aviso de duplicado ya no recibe la lista completa; se busca en el servidor por la palabra más larga del nombre.
+export function palabraDeBusqueda(nombre) {
+  return nombreComparableDentista(nombre).split(' ').filter(p => p.length >= 3).sort((a, b) => b.length - a.length)[0] ?? '';
+}
