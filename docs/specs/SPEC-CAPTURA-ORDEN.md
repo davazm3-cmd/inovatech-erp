@@ -23,7 +23,8 @@ que ese documento marca «Decide David» (§3 de ese documento) esperan su respu
   prótesis, y puede hacerse dos o más veces. R-136 se aplica así: el catálogo de Implantología ofrece «Prueba de resina» y
   el máximo de `ordenes.pruebas`, si se configura, no baja de 2.
 - **Dentistas (ARR-06):** se cargan desde Excel, los independientes y los de clínica, hasta 2000; el laboratorio sí da
-  de alta dentistas independientes (`clientes.independientes.permitir_independientes`).
+  de alta dentistas independientes (`clientes.independientes.permitir_independientes`). El independiente importado nace
+  con su cuenta de cliente propia en estado «activo» (David, 2026-11-09). Detalle al final, «Importación de dentistas».
 - **Órdenes en proceso el día de arranque (ARR-03):** no se cargan; solo las órdenes nuevas entran al sistema.
 - **Portal de la clínica (CAP-12, David 2026-11-09):** se retiran «La clínica aprueba sus pedidos» (R-230, con P14,
   V-307, V-308, `order_clinic_approvals`, la bandeja «Por aprobar» y sus avisos) y la política «Quién ve los
@@ -12814,3 +12815,21 @@ estados), P-DAT (modelo), DEC-CAP-PRE (precio), PEND-CLI (captura clínica), P-V
 - Los clientes existentes se cargan desde un libro `.xlsx` en Configuración › Dentistas, clínicas y matrices › «Importar clientes desde Excel». Permiso: el mismo que da de alta clientes (`dentistas.gestionar`). Solo clínicas; sin valores de fábrica.
 - David: vigilar la seguridad para que no se acepten archivos modificados. Filtro previo en el servidor (`xlsx-seguro.js`): solo `.xlsx` con firma ZIP, máximo 5 MiB, límites de zip, sin macros, ActiveX, objetos incrustados, vínculos externos, interfaz personalizada, fórmulas, DOCTYPE/ENTITY ni textos que empiecen por `= + - @`. Rechazo: 422 `ARCHIVO_RECHAZADO` con motivo, bitácora (motivo, tamaño y nombre) y el archivo no se guarda.
 - Validación sin efectos con error por fila; la carga revalida bajo bloqueo, entra completa o no entra, con bitácora. Migración 207.
+
+### Importación de dentistas desde Excel (ARR-06, laboratorio y David 2026-11-09)
+- Configuración › Dentistas, clínicas y matrices › «Importar dentistas desde Excel». Permiso `dentistas.gestionar`. Mismo
+  filtro de archivo (`xlsx-seguro.js`), validación sin efectos por fila y carga bajo bloqueo, completa o nada, que la
+  importación de clientes. Rutas `GET|POST /api/v1/dentistas/doctores/importacion/{plantilla,validacion}` y el comando
+  `POST /api/v1/dentistas/doctores/importacion` (`modulos/dentistas-importacion.js`). Migración 221: registra el comando
+  `importarDentistas` y lo admite en `crm_upsert_customer`, `crm_upsert_dentist` y `crm_set_dentist_link`.
+- Formato del ejemplo que recibió el laboratorio (decisiones §2): hoja «Dentistas»; encabezado en el renglón 1 o 2.
+  Columnas: Nombre del dentista * (hasta 160), Clínica (el nombre de UNA clínica existente: un dentista pide por una
+  sola clínica o por su cuenta independiente, DP30; un renglón con varias da error), Código
+  (opcional, único), Especialidad (Prostodoncia, Removible, Implantología, Ortodoncia, Endodoncia o General), Teléfono,
+  Correo y Canal preferido (WhatsApp, Teléfono, Correo o App).
+- Los renglones cuyo nombre empieza con «EJEMPLO» se ignoran con advertencia. Un nombre o código que ya existe, o que se
+  repite en el archivo, es error de su renglón; una clínica inexistente o ambigua, o más de una, también.
+- Clínica vacía = dentista independiente: se crea el dentista y su cuenta de cliente propia con su nombre, en estado
+  «activo» (David, 2026-11-09). Si `permitir_independientes` está apagado o «activo» no es estado inicial admitido en
+  `clientes.transiciones`, ese renglón da error. La clasificación del dentista queda vacía; nada viene precargado.
+- Pendiente de ARR-06: los selectores de dentistas en captura, portal y tablero pasan a búsqueda o paginación para 2000.

@@ -20,6 +20,8 @@ const aislados = [
   ['api_s4_admin_clinica', 'captura-s4-admin-clinica.test.js'],
   // Respuesta 25: importación de clientes desde Excel con filtro de seguridad (crea clínicas SINTÉTICAS y bitácora).
   ['api_s5_importar_clientes', 'captura-s5-importar-clientes.test.js'],
+  // ARR-06: importación de dentistas desde Excel (crea dentistas, clínicas y cuentas independientes SINTÉTICOS y bitácora).
+  ['api_arr06_importar_dentistas', 'dentistas-importacion-arr06.test.js'],
   ['api_duplicados_mixto', 'captura-duplicados-contexto-mixto.test.js'],
   ['api_sin_pruebas', 'captura-pruebas.test.js'],
   ['api_paridad70', 'captura-paridad-clinica-api-70.test.js'],
