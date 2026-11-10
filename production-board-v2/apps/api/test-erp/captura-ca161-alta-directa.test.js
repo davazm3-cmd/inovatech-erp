@@ -369,9 +369,12 @@ test('CA-160 S19: borrador y presupuesto según economía, «Por aceptar» y ace
 
  const budget=body(labClinic),published=await labDirect(budget,'publicar');
  assert.equal(published.status,201,JSON.stringify(published.body));assert.ok(published.body.published_at);
- const seen=await readAs(portal,portalEnv.context,`/api/v1/orders/${published.body.order_id}`);
+ // R-231 (CAP-12): con «Mis dentistas ven los precios» apagada, el personal no ve el presupuesto; el administrador sí.
+ const hidden=await readAs(portal,portalEnv.context,`/api/v1/orders/${published.body.order_id}`);
+ assert.equal(hidden.status,403,JSON.stringify(hidden.body));
+ const seen=await readAs(portal,portalMoneyEnv.context,`/api/v1/orders/${published.body.order_id}`);
  assert.equal(seen.status,200,JSON.stringify(seen.body));
- const listed=await readAs(portal,portalEnv.context,`/api/v1/orders?q=${encodeURIComponent(budget.header.patient_reference)}`);
+ const listed=await readAs(portal,portalMoneyEnv.context,`/api/v1/orders?q=${encodeURIComponent(budget.header.patient_reference)}`);
  assert.deepEqual(listed.body.items.map(x=>x.order_id),[published.body.order_id]);
 
  const registered=body(labClinic),reg=await labDirect(registered,'registrar');
