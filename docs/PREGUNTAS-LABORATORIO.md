@@ -77,7 +77,7 @@ Se piden en el artefacto «Entregas del laboratorio» (https://claude.ai/artifac
 |---|---|---|---|
 | ARR-02, ARR-03, ARR-06 | Respondidas el 11-09 | 11-09 §1 | hecho |
 | ARR-07 | Proveedor de CFDI: David, 2026-11-10: «Después; aún no decide» | 11-09 §1 | pendiente (después) |
-| COB-04 | Laboratorio, 2026-11-10: el pago anticipado cubre la orden completa. «Sin adeudo» choca (marcó la opción A, sin saldo vencido, y escribió «sin ningún saldo pendiente»): C10, decide David | 11-09 §3 (C10) y §12 (respuestas del 2026-11-10) | por decidir (C10) |
+| COB-04 | Laboratorio, 2026-11-10: el pago anticipado cubre la orden completa. «Sin adeudo» = sin ningún saldo pendiente, vencido o no (C10; David, 2026-11-10: «No debe deber NADA») | 11-09 §3 (C10) y §12 (respuestas del 2026-11-10) | por construir con C2 |
 | ACC-05 | Laboratorio, 2026-11-10: opción A. Director 2 = Dirección; asistente de dirección = Finanzas + Atención a clientes; jefa de producción = Coordinación de producción; mensajero = Logística, solo sus envíos | 11-09 §12 (respuestas del 2026-11-10) | por construir |
 | FIN-06 | Costo por minuto y gastos fijos: David, 2026-11-10: no se pide por ahora (el laboratorio no lo sabe; no hace falta para arrancar porque la nómina es solo destajo) | registro, 2026-11-10 | pendiente (después) |
 | ARR-09 | Laboratorio, 2026-11-09: Inovatech redacta el aviso conforme a la ley mexicana. Los datos (razón social, domicilio y contacto) se piden en «Entregas del laboratorio» | 11-09 §1 | por redactar; espera los datos |
