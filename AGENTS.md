@@ -17,6 +17,7 @@ Captura de orden en `docs/specs/`; convenciones técnicas en `production-board-v
 - Sin autoservicio de laboratorios, selector entre laboratorios ni suscripciones de plataforma.
 - Las respuestas del laboratorio y de David en `docs/DECISIONES-RESPUESTAS-LABORATORIO-*.md` prevalecen: lo que las
   contradiga en SPEC, código, semillas o pruebas se modifica; sus puntos «Decide David» esperan su respuesta.
+- `docs/PREGUNTAS-LABORATORIO.md` es el registro único de preguntas al laboratorio: ninguna pregunta nueva sin fila ahí; los cuestionarios web se generan desde ese archivo.
 - No crear reglas fiscales, comerciales ni clínicas sin información confirmada por el laboratorio: lo que falta queda
   como configuración sin valor de fábrica o como decisión pendiente.
 - Nunca versionar datos reales, credenciales ni `.env`. Desarrollo y pruebas usan datos de ejemplo.

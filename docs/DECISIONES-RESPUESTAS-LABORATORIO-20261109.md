@@ -99,7 +99,17 @@ Orden de trabajo. El detalle de cada punto (SPEC, archivos, pruebas, choques) es
 8. **Aviso de privacidad (ARR-09):** pedir al laboratorio su razón social, domicilio y un contacto para solicitudes sobre
    datos personales; con eso Inovatech redacta el aviso conforme a la ley mexicana vigente y se construye que el sistema
    lo muestre en el acceso (`WEB/auth/LoginGate.jsx`) y en «Crear mi cuenta», tomado de Configuración y sin texto de
-   fábrica (§9). El plazo de conservación de los datos se responde aparte (PLA-08, del artefacto de Plataforma; aún sin respuesta en este documento).
+   fábrica (§9). El plazo de conservación de los datos (PLA-08) ya lo respondió David el 2026-10-30: se conserva todo, sin anonimizar (ver `DECISIONES-RESPUESTAS-LABORATORIO-20261030.md` §1); el aviso de privacidad debe decirlo.
+9. **CAP-01** (David, 2026-11-10): cambiar `docs/specs/SPEC-CAPTURA-ORDEN.md` (regla «ninguna prueba mueve la fecha», DEC-CAP-84 y C15) y el código para que la fecha compromiso se recorra los días que el trabajo estuvo en prueba.
+10. **CAP-03:** «Aceptar y pasar a producción» manda siempre la orden completa; retirar la casilla por trabajo (`RevisionOrdenPanel.jsx`, «Por trabajos»).
+11. **CAP-07:** la política de nómina la cambia Dirección desde el sistema (`roles-propuestos.js`).
+12. **PRO-08:** semilla de plazos a 5/7/10 días (`010_base_erp.js`, hoy 6/8/9).
+13. **Guardas:** quitar «Guarda acetato» (rígida/blanda y termomolde) del catálogo (migración o script de carga).
+14. **Descuento del dentista:** retirar el código (PR #135; `ajustes/captura.js`).
+15. **Respaldos automáticos:** autorizados; construirlos (ver `docs/ERP-PRODUCCION.md`).
+16. **D16:** registrar las devoluciones a proveedor como descuento sobre la factura, ligadas al pedido; luego D21.
+17. **Alta de usuarios:** solo la da el director 1; revisar lo que N5 había abierto al director 2.
+18. **Piloto del escáner:** al final, después de las demás pruebas, y aparte del piloto de Diseño (HR-5).
 
 Lo que no es de Captura queda también anotado, con enlace a este documento, en
 `production-board-v2/docs/ERP-DECISIONES-PENDIENTES.md` (§4.15) y, lo de compras, en
@@ -324,3 +334,25 @@ Prevalecen sobre §3, §9 y §10 donde los contradigan. Cada cambio de código q
 | ARR-06 | «Corrige» | El ejemplo de dentistas del artefacto «Entregas del laboratorio» pasa a una sola clínica por dentista (DP30). |
 | CAP-12 | «Ya, te autorizo a hacerla» | Se construye CAP-12 (§9.2): migración 222, sobre dev después de C1. |
 | dev → main | «Sí» | dev pasó a main (PR #138, 1a5c837). Railway (migraciones 216–219 y E3) espera OK aparte. |
+
+### Decisiones de David del 2026-11-10
+
+Prevalecen sobre lo anterior donde lo contradigan; los detalles y su orden de trabajo están en §4 (pasos 9 a 18) y en `DECISIONES-RESPUESTAS-LABORATORIO-20261030.md` §4 y §7.
+
+- CAP-01: la fecha compromiso se recorre los días que el trabajo estuvo en prueba (cambia la SPEC y el código).
+- CAP-03: «Aceptar y pasar a producción» manda siempre la orden completa.
+- CAP-07: Dirección puede cambiar la política de nómina desde el sistema (AUD-23 deja de aplicar).
+- CAP-10: basta la casilla de urgencia (N1); la fecha no se adelanta.
+- PRO-01 (motor): rutas alternas (PRO-57); no se cambia el motor.
+- PRO-01 / PRO-33: se quita «Guarda acetato» del catálogo.
+- PRO-08: plazos de 5/7/10 días; se ajusta la semilla.
+- Piloto del escáner: al final, aparte del piloto de Diseño (HR-5).
+- D16: las devoluciones a proveedor existen; el proveedor descuenta sobre la factura (manda §5 de este documento).
+- PLA-01..12 con rol laboratorio: se toman como respuestas de David; punto cerrado.
+- PLA-02 / PLA-03: se retira el código del descuento de dentista (PR #135).
+- Proveedor de timbrado CFDI (ARR-07 / FIN-02): después; aún no decide.
+- Respaldos automáticos: autorizados.
+- LOG-03 + LOG-04: se unen en una sola pregunta («a dónde van las devoluciones»); quién corrige un envío en ruta sigue abierto.
+- Alta de usuarios: **corrige N5** de la tabla de arriba. La da solo el director 1; el director 2 no.
+
+Correcciones a este documento: solo N5. A C1–C9 no se corrigió nada (ninguna).
