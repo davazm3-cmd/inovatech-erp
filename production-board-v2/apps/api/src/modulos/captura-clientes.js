@@ -1,7 +1,7 @@
 import {randomUUID} from 'node:crypto';
 import {z} from 'zod';
 import {uuid,parse,textoCaptura,motivoCaptura} from '../contracts.js';
-import {readRoute,commandRoute,receiptFrom,audit,fail,labToday,currentSettings} from '../comun.js';
+import {readRoute,commandRoute,receiptFrom,audit,fail,labToday} from '../comun.js';
 import {customerContext} from '../customer-access.js';
 import {verImportes} from '../order-access.js';
 import {CARGOS_SQL,dinero,estadoCobro} from '../dominio/crm.js';
@@ -107,12 +107,9 @@ export async function registrar({app,pool,config}){
  // Decisión de David (2026-10-19): «Urgente» se habilita por cliente; la clínica cubre a sus dentistas y el dentista
  // independiente lleva la suya. Sin versión está apagada. Cada cambio exige motivo y crea una versión.
  read('/api/v1/captura/urgencia-clientes',['configuracion.gestionar'],async c=>{
-  const segmentos=(await currentSettings(c,config,'captura.urgencia'))?.payload?.segmentos_permiten??[];
-  return {items:(await c.query(`SELECT c.id,c.display_name,c.kind,coalesce(u.urgent_allowed,false) AS urgent_allowed,coalesce(u.revision,0)::text AS revision,
-   (cp.segment_id IS NOT NULL AND cp.segment_id=ANY($2::uuid[]) AND coalesce(sg.active,false)) AS por_segmento
+  return {items:(await c.query(`SELECT c.id,c.display_name,c.kind,coalesce(u.urgent_allowed,false) AS urgent_allowed,coalesce(u.revision,0)::text AS revision
    FROM customers c LEFT JOIN LATERAL(SELECT urgent_allowed,revision FROM customer_urgency_versions v WHERE (v.laboratory_id,v.customer_id)=(c.laboratory_id,c.id) ORDER BY revision DESC LIMIT 1)u ON true
-   LEFT JOIN customer_profiles cp ON(cp.laboratory_id,cp.customer_id)=(c.laboratory_id,c.id) LEFT JOIN customer_segments sg ON(sg.laboratory_id,sg.id)=(cp.laboratory_id,cp.segment_id)
-   WHERE c.laboratory_id=$1 AND c.active ORDER BY c.kind,c.display_name,c.id`,[config.labId,segmentos])).rows};
+   WHERE c.laboratory_id=$1 AND c.active ORDER BY c.kind,c.display_name,c.id`,[config.labId])).rows};
  });
  command('/api/v1/captura/clientes/:id/urgencia',{
   name:'guardarUrgenciaClienteCaptura',params,permissions:['configuracion.gestionar'],

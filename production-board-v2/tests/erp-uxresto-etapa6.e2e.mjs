@@ -6,13 +6,12 @@
 //  · H-109: el texto gris de Órdenes, Inventarios y Finanzas llega a 4.5:1 y no hay letra de menos de 10 px.
 //  · H-111: Configuración › Almacenes: un 409 conserva lo escrito, adopta la versión vigente y dice qué cambió; al volver a guardar
 //    quedan los dos cambios.
-//  · H-51: «Nuevo segmento» dice qué falta con el botón apagado.
 //  · H-45: Producción restaura desde la dirección también Inspección, No conformidades, Historial y Detalle de orden.
 //  · H-113: el Tablero de Flujo vacío dice por qué (filtros, sin órdenes, sin unidades).
 //  · H-114: en el teléfono la barra ejecutiva no ocupa Inventarios; Mensajero y Despacho caben sin cortes.
 //  · Firefox: si entre apretar y soltar la pestaña bajo el puntero cambia, vale la que se apretó (BarraDesplazable).
 // Con NAVEGADOR=firefox corre en Firefox (el navegador de David).
-// MODIFICA datos (un almacén y un segmento sintéticos): solo contra una base de PRUEBA, con el arnés aislado:
+// MODIFICA datos (un almacén sintético): solo contra una base de PRUEBA, con el arnés aislado:
 //   env ERP_COMPOSE_PROJECT=labden-erp-dev ERP_DB_PORT=55442 ERP_OIDC_PORT=58092 node dev/erp/entorno-prueba.mjs --caso <c> \
 //     --web 3026 --api 3126 -- node --test --test-concurrency=1 tests/erp-uxresto-etapa6.e2e.mjs
 import {test, before, after} from 'node:test';
@@ -190,35 +189,6 @@ test('H-109 · Órdenes, Inventarios y Finanzas: texto con 4.5:1 o más y sin le
 });
 
 // ── AUD-123, H-51 y H-111 en Configuración ──────────────────────────────────────────────────────────────────────────────────
-
-test('H-51 y AUD-123 · «Nuevo segmento» dice qué falta; un código repetido se rechaza sin el código técnico a la vista', async () => {
-  const s = await login('admin-lab');
-  const seg = (await lectura(s.page, '/configuracion/segmentos')).body.items[0];
-  assert.ok(seg, 'la semilla tiene segmentos');
-  await s.page.goto(`${BASE}/?modulo=configuracion&pestana=precios`);
-  await s.page.getByRole('button', {name: 'Nuevo segmento'}).click();
-  const dialogo = s.page.getByRole('dialog', {name: 'Nuevo segmento'});
-  await dialogo.waitFor();
-  assert.equal((await dialogo.getByTestId('form-faltan').innerText()).trim(), 'Para continuar faltan la clave y el nombre.');
-  assert.equal(await dialogo.getByRole('button', {name: 'Crear segmento'}).isDisabled(), true);
-  assert.equal(await dialogo.getByLabel('Clave').getAttribute('aria-required'), 'true');
-  await dialogo.getByLabel('Clave').fill(seg.code);
-  assert.equal((await dialogo.getByTestId('form-faltan').innerText()).trim(), 'Para continuar falta el nombre.');
-  await dialogo.getByLabel('Nombre').fill(`Segmento ${tag} · SINTÉTICO`);
-  assert.equal(await dialogo.getByTestId('form-faltan').count(), 0, 'completo: ya no dice que falta algo');
-  const respuesta = s.page.waitForResponse((r) => new URL(r.url()).pathname === '/api/v1/configuracion/segmentos' && r.request().method() === 'POST');
-  await dialogo.getByRole('button', {name: 'Crear segmento'}).click();
-  const r = await respuesta;
-  assert.equal(r.status(), 409);
-  assert.equal((await r.json()).code, 'CODIGO_DUPLICADO', 'el código sigue en la respuesta');
-  const alerta = dialogo.getByRole('alert');
-  await alerta.waitFor();
-  const texto = await alerta.innerText();
-  assert.match(texto, /Ya existe un registro con ese código/);
-  assert.doesNotMatch(texto, /CODIGO_DUPLICADO|[A-Z]{4,}_[A-Z]/, 'sin código técnico a la vista');
-  assert.deepEqual(s.errores, []);
-  await s.context.close();
-});
 
 test('H-111 · Almacenes: un 409 conserva lo escrito, adopta la versión vigente y al volver a guardar quedan los dos cambios', async () => {
   const s = await login('admin-lab');

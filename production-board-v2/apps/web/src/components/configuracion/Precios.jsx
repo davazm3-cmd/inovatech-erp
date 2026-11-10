@@ -4,149 +4,21 @@ import { Check, FileSpreadsheet, Loader2, Pencil, Plus, Trash2 } from 'lucide-re
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
-import { Textarea } from '@/components/ui/textarea';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { cn } from '@/lib/utils';
 import { useApiQuery, useCommand } from '@/lib/useApi';
 import { api } from '@/lib/api';
-import { Faltan } from '@/components/ui/campo';
 import { useSession } from '@/lib/session';
-import { Aviso, AvisoVersionVigente, Campo, CompactTable, Confirmar, Consulta, EstadoPill, NativeSelect, RestrictedState, RowMenu, avisarCambio, leerDeLista, mensajeError, pesos, useRecargaAlCambiar, useVersionVigente } from './shared';
+import { Aviso, AvisoVersionVigente, Campo, CompactTable, Consulta, EstadoPill, NativeSelect, RestrictedState, avisarCambio, leerDeLista, mensajeError, pesos, useRecargaAlCambiar, useVersionVigente } from './shared';
 
 const PRECIO = /^(0|[1-9][0-9]{0,11})(\.[0-9]{1,2})?$/;
 // Texto numérico sin ceros sobrantes ('10.0000' → '10'), sin pasar por flotante.
 const limpio = (t) => (String(t).includes('.') ? String(t).replace(/\.?0+$/, '') : String(t));
 // H-111: tras un 409 de revisión el diálogo conserva lo escrito y adopta la versión vigente (useVersionVigente).
-const CAMPOS_SEGMENTO = [
-  { k: 'name', f: 'name', label: 'Nombre' }, { k: 'description', f: 'description', label: 'Descripción' },
-  { k: 'price_list_id', f: 'price_list_id', label: 'Lista de precios', fmt: (_, s) => s.price_list_name || 'Predeterminada' },
-  { k: 'active', label: 'Estado', fmt: (v) => (v ? 'activo' : 'de baja') },
-];
 const CAMPOS_LISTA = [
   { k: 'name', f: 'name', label: 'Nombre' }, { k: 'is_default', f: 'is_default', v: (l) => l.is_default, label: 'Predeterminada', fmt: (v) => (v ? 'sí' : 'no') },
   { k: 'active', f: 'active', v: (l) => l.active, label: 'Estado', fmt: (v) => (v ? 'activa' : 'inactiva') },
 ];
-
-// ── Segmentos ───────────────────────────────────────────────────────────────────────────────────────────────────────
-function SegmentoDialog({ segmento, listas, onClose, onDone }) {
-  const { enviarComando } = useCommand();
-  const version = useVersionVigente(segmento, { leer: leerDeLista('/configuracion/segmentos', segmento?.id), campos: CAMPOS_SEGMENTO });
-  const [form, setForm] = useState({
-    code: segmento?.code ?? '', name: segmento?.name ?? '', description: segmento?.description ?? '',
-    price_list_id: segmento?.price_list_id ?? '',
-  });
-  const [ocupado, setOcupado] = useState(false);
-  const [error, setError] = useState('');
-  const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
-  const codigoOk = /^[a-z0-9][a-z0-9_-]{0,39}$/.test(form.code.trim());
-  // David (2026-10-19): el descuento del segmento va en el precio de su lista; un porcentaje anterior queda en 0 al guardar.
-  const heredado = segmento && Number(segmento.discount_pct) !== 0 ? limpio(segmento.discount_pct) : null;
-  const valido = (segmento || codigoOk) && form.name.trim() && form.name.trim().length <= 120 && form.description.length <= 500;
-  const opciones = listas.filter((l) => l.active || l.id === segmento?.price_list_id);
-  const enviar = async () => {
-    setOcupado(true); setError('');
-    const campos = { name: form.name.trim(), description: form.description.trim() || null, discount_pct: '0', price_list_id: form.price_list_id || null };
-    try {
-      if (segmento) await enviarComando(`/configuracion/segmentos/${segmento.id}`, { ...campos, expected_revision: version.revision, active: version.actual?.active ?? segmento.active });
-      else await enviarComando('/configuracion/segmentos', { ...campos, code: form.code.trim() });
-      toast.success(segmento ? 'Segmento actualizado' : 'Segmento creado', { description: campos.name });
-      avisarCambio();
-      onDone();
-    } catch (e) { if (await version.resolver(e, { form, setForm })) avisarCambio(); else setError(mensajeError(e)); } finally { setOcupado(false); }
-  };
-  return (
-    <Dialog open onOpenChange={(v) => { if (!v && !ocupado) onClose(); }}>
-      <DialogContent className="max-w-md">
-        <DialogHeader>
-          <DialogTitle className="text-base">{segmento ? `Editar segmento ${segmento.name}` : 'Nuevo segmento'}</DialogTitle>
-          <DialogDescription className="text-xs">Cada concepto se cobra al precio que tenga en la lista del segmento (Listas de precios), que ya trae el descuento; si ahí no tiene precio, al de la lista predeterminada.</DialogDescription>
-        </DialogHeader>
-        {error && <Aviso tono="rojo" role="alert">{error}</Aviso>}
-        <AvisoVersionVigente cambiados={version.cambiados} />
-        {heredado && <div data-testid="segmento-pct-heredado"><Aviso tono="ambar">Este segmento descontaba además {heredado}% sobre la lista. Al guardar queda en 0 y se cobra el precio de su lista.</Aviso></div>}
-        {!segmento && (
-          <Campo label="Clave" htmlFor="seg-code" required hint="Minúsculas, números, guion o guion bajo." error={form.code && !codigoOk ? 'Formato no válido.' : null}>
-            <Input id="seg-code" value={form.code} onChange={set('code')} maxLength={40} className="h-8 font-mono text-xs" />
-          </Campo>
-        )}
-        <Campo label="Nombre" htmlFor="seg-nombre" required><Input id="seg-nombre" value={form.name} onChange={set('name')} maxLength={120} className="h-8 text-xs" /></Campo>
-        <Campo label="Descripción (opcional)" htmlFor="seg-desc"><Textarea id="seg-desc" value={form.description} onChange={set('description')} maxLength={500} rows={2} className="text-xs" /></Campo>
-        <Campo label="Lista de precios del segmento" htmlFor="seg-lista">
-          <NativeSelect id="seg-lista" value={form.price_list_id} onChange={set('price_list_id')}>
-            <option value="">Sin lista propia (paga la predeterminada)</option>
-            {opciones.map((l) => <option key={l.id} value={l.id}>{l.name}{l.active ? '' : ' (baja)'}</option>)}
-          </NativeSelect>
-        </Campo>
-        {/* H-51: con el botón apagado se dice qué falta. */}
-        {!valido && <Faltan lista={[!segmento && (!form.code.trim() ? 'la clave' : !codigoOk && 'una clave válida'), !form.name.trim() && 'el nombre',
-]} />}
-        <DialogFooter className="gap-2">
-          <Button variant="ghost" size="sm" onClick={onClose} disabled={ocupado}>Cancelar</Button>
-          <Button size="sm" onClick={enviar} disabled={ocupado || !valido}>{ocupado ? 'Guardando…' : segmento ? 'Guardar segmento' : 'Crear segmento'}</Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-export function SegmentosView() {
-  const { enviarComando } = useCommand();
-  const query = useApiQuery('/configuracion/segmentos');
-  useRecargaAlCambiar(query.reload);
-  const [dialogo, setDialogo] = useState(null);
-  const [estado, setEstado] = useState(null);
-  const [ocupado, setOcupado] = useState(false);
-  const cambiarEstado = async () => {
-    setOcupado(true);
-    const s = estado;
-    try {
-      await enviarComando(`/configuracion/segmentos/${s.id}`, { expected_revision: s.revision, name: s.name, description: s.description, discount_pct: s.discount_pct, price_list_id: s.price_list_id, active: !s.active });
-      toast.success(s.active ? 'Segmento dado de baja' : 'Segmento reactivado', { description: s.name });
-      avisarCambio();
-      setEstado(null);
-      query.reload();
-    } catch (e) { toast.error(mensajeError(e)); } finally { setOcupado(false); }
-  };
-  return (
-    <Consulta query={query} label="Cargando segmentos…">
-      {(data) => (
-        <div className="pb-3">
-          <div className="flex items-center justify-between px-1 pb-3 pt-2">
-            <p className="text-[11px] text-muted-foreground">{data.items.filter((s) => s.active).length} segmentos activos</p>
-            <Button size="sm" className="h-8 gap-1.5 text-xs" disabled={!data.puede_gestionar} title={data.puede_gestionar ? undefined : 'Requiere gestionar la configuración'} onClick={() => setDialogo({ segmento: null })}>
-              <Plus className="h-3.5 w-3.5" /> Nuevo segmento
-            </Button>
-          </div>
-          <CompactTable
-            rows={data.items}
-            rowClassName={(r) => (r.active ? undefined : 'opacity-60')}
-            columns={[
-              { key: 'name', label: 'Segmento', render: (r) => (<div><p className="font-medium text-foreground">{r.name}</p><p className="font-mono text-[10px] text-muted-foreground">{r.code}</p>
-                {Number(r.discount_pct) !== 0 && <p className="text-[10px] font-medium text-amber-700" data-pct-heredado="si">Descuenta además {limpio(r.discount_pct)}% sobre la lista: edítelo para quitarlo.</p>}
-                {r.excepciones_por_revisar?.length > 0 && <p className="text-[10px] font-medium text-amber-700" data-excepciones-por-revisar="si">Excepciones por revisar: {r.excepciones_por_revisar.map((e) => `${e.concepto} (excepción ${limpio(e.excepcion)}, lista ${limpio(e.lista)})`).join('; ')}</p>}</div>) },
-              { key: 'description', label: 'Descripción', render: (r) => <span className="text-muted-foreground">{r.description || '—'}</span> },
-              { key: 'lista', label: 'Lista de precios', render: (r) => <span className="text-foreground/80">{r.price_list_name || 'Predeterminada'}</span> },
-              { key: 'clientes', label: 'Clientes', render: (r) => <span className="text-muted-foreground">{r.clientes}</span> },
-              { key: 'estado', label: 'Estado', render: (r) => <EstadoPill estado={r.active ? 'activo' : 'baja'} /> },
-              { key: 'acciones', label: '', className: 'w-10', render: (r) => (
-                <RowMenu label={`Acciones de ${r.name}`} acciones={[
-                  { label: 'Editar…', disabled: !data.puede_gestionar, onSelect: () => setDialogo({ segmento: r }) },
-                  { label: r.active ? 'Dar de baja' : 'Reactivar', destructive: r.active, disabled: !data.puede_gestionar, onSelect: () => setEstado(r) },
-                ]} />
-              ) },
-            ]}
-          />
-          {dialogo && <SegmentoDialog segmento={dialogo.segmento} listas={data.listas} onClose={() => setDialogo(null)} onDone={() => { setDialogo(null); query.reload(); }} />}
-          <Confirmar abierto={Boolean(estado)} titulo={estado?.active ? 'Dar de baja el segmento' : 'Reactivar el segmento'} accion={estado?.active ? 'Dar de baja' : 'Reactivar'}
-            destructiva={estado?.active} ocupado={ocupado} onConfirmar={cambiarEstado} onCancelar={() => setEstado(null)}
-            descripcion={estado?.active
-              ? <><p>{estado?.clientes} cliente(s) tienen este segmento{estado?.clientes_afectados?.length ? `: ${estado.clientes_afectados.join(', ')}` : ''}. Mientras esté de baja, sus órdenes se cotizan con su precio especial o la lista predeterminada, sin los precios del segmento.</p></>
-              : <p>{estado?.name} volverá a aplicarse a sus clientes.</p>} />
-        </div>
-      )}
-    </Consulta>
-  );
-}
 
 // ── Listas de precios ───────────────────────────────────────────────────────────────────────────────────────────────
 function ListaDialog({ lista, onClose, onDone }) {
@@ -172,7 +44,7 @@ function ListaDialog({ lista, onClose, onDone }) {
       <DialogContent className="max-w-md">
         <DialogHeader>
           <DialogTitle className="text-base">{lista ? `Editar lista ${lista.code}` : 'Nueva lista de precios'}</DialogTitle>
-          <DialogDescription className="text-xs">Moneda MXN. La lista predeterminada se usa cuando el cliente y su segmento no tienen lista propia.</DialogDescription>
+          <DialogDescription className="text-xs">Moneda MXN. La lista predeterminada se usa cuando el cliente no tiene lista propia.</DialogDescription>
         </DialogHeader>
         {error && <Aviso tono="rojo" role="alert">{error}</Aviso>}
         <AvisoVersionVigente cambiados={version.cambiados} />
@@ -188,7 +60,7 @@ function ListaDialog({ lista, onClose, onDone }) {
         </label>
         {lista && (
           <label className="flex items-center justify-between gap-3 text-xs">
-            <span>Activa<span className="block text-[10px] text-muted-foreground">No se da de baja mientras la usen segmentos activos o clientes.</span></span>
+            <span>Activa<span className="block text-[10px] text-muted-foreground">No se da de baja mientras la usen clientes.</span></span>
             <Switch checked={form.active} disabled={form.is_default} onCheckedChange={(v) => setForm((f) => ({ ...f, active: v }))} aria-label="Lista activa" />
           </label>
         )}
@@ -451,7 +323,7 @@ export function ListasPreciosView() {
                 <span className="font-mono text-[10px] text-muted-foreground">{l.code}</span>
                 {l.is_default && <span className="rounded-full bg-primary/10 px-1.5 text-[10px] font-medium text-primary">Predeterminada</span>}
                 {!l.active && <EstadoPill estado="baja" />}
-                <span className="text-[10px] text-muted-foreground">{l.precios} precios · {l.segmentos} segm. · {l.clientes} clientes</span>
+                <span className="text-[10px] text-muted-foreground">{l.precios} precios · {l.clientes} clientes</span>
                 {data.puede_gestionar && (
                   <button type="button" className="rounded p-0.5 text-muted-foreground hover:text-foreground" aria-label={`Editar lista ${l.name}`} onClick={() => setDialogo({ lista: l })}>
                     <Pencil className="h-3 w-3" />

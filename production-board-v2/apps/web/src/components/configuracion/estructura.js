@@ -286,18 +286,16 @@ export const CATEGORIAS = [
     ],
   },
   {
-    id: 'precios', label: 'Precios y segmentos', icon: 'Tags',
-    description: 'Listas de precios, segmentos y reglas comerciales.',
+    id: 'precios', label: 'Precios', icon: 'Tags',
+    description: 'Listas de precios y reglas comerciales.',
     sections: [
-      { id: 'segmentos', datosLaboratorio: { texto: 'Los segmentos de cliente y sus condiciones comerciales los define el laboratorio.', mientras: 'las clínicas y los doctores quedan sin segmento.' }, kind: 'vista', view: 'segmentos', leer: LEER_COMERCIAL, title: 'Segmentos de cliente', description: 'Agrupaciones de doctores y clínicas con condiciones comerciales.' },
       { id: 'listas', datosLaboratorio: { texto: 'Las listas de precios y el precio de cada variante del catálogo los da el laboratorio.', mientras: 'las órdenes no tienen precio de lista y su precio queda por capturar.' }, kind: 'vista', view: 'listas-precios', leer: LEER_COMERCIAL, title: 'Listas de precios', description: 'Precio por variante del catálogo en cada lista. Pesos MXN.' },
       {
         id: 'reglas-precio', kind: 'ambito', scope: 'comercial.precios', title: 'Reglas de precio',
         description: 'Cómo se asigna el precio a una orden al aprobarla.',
         fields: [
-          { id: 'precio_por_segmento', type: 'toggle', label: 'Precio según segmento del cliente', afecta: 'finanzas', microcopy: 'Si el cliente no tiene lista propia, usa la lista y el descuento de su segmento.', aplica: 'Lo aplica el servidor al cotizar y congelar el importe de la orden.' },
           // DP1 (DEC-CAP-04): al centavo por línea, mitad hacia arriba; el total no se redondea. Peso y decena ya no se ofrecen (H-73).
-          { id: 'redondeo', type: 'select', label: 'Redondeo de precios', afecta: 'finanzas', options: opciones([['ninguno', 'Al centavo por línea (el total no se redondea)']]), microcopy: 'Decidido (DP1 y AUD-26): el precio unitario con el descuento del segmento se redondea al centavo, mitad hacia arriba, y se multiplica por la cantidad; cada línea queda al centavo y el total es la suma de las líneas. No se redondea a peso ni a decena.', aplica: 'Lo aplica el servidor a cada línea al cotizar y congelar el importe de la orden.' },
+          { id: 'redondeo', type: 'select', label: 'Redondeo de precios', afecta: 'finanzas', options: opciones([['ninguno', 'Al centavo por línea (el total no se redondea)']]), microcopy: 'Decidido (DP1 y AUD-26): el precio unitario se redondea al centavo, mitad hacia arriba, y se multiplica por la cantidad; cada línea queda al centavo y el total es la suma de las líneas. No se redondea a peso ni a decena.', aplica: 'Lo aplica el servidor a cada línea al cotizar y congelar el importe de la orden.' },
           { id: 'mostrar_iva_incluido', type: 'toggle', label: 'Mostrar precios con IVA incluido', afecta: 'finanzas', microcopy: 'Solo preferencia de presentación: el sistema no calcula impuestos (reglas fiscales pendientes).', pendiente: 'Ninguna pantalla lo aplica todavía.' },
         ],
       },

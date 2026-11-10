@@ -12,7 +12,7 @@ after(async () => { if (app) await app.close(); await owner.end(); });
 const line = (changes = {}) => ({id: 'l1', concepto_id: 'c1', nombre: 'Corona', concepto_revision: '1',
   clase: 'principal', unidad: 'pieza', cantidad: '1', precio_lista: '1400.00',
   precio_especial: null, sin_cargo: false, referencias: {lista_id: 'lista', lista_revision: '1'}, ...changes});
-const input = (l = line()) => ({politicas: {precios: {precio_por_segmento: true, revision: '1'},
+const input = (l = line()) => ({politicas: {precios:{revision: '1'},
   descuento_dentista: {activo: false, aplica_sobre_precio_especial: false, tope_pct: '100', revision: '1'}},
   dentista: {id: 'd1', descuento_pct: null}, segmento: null,
   trabajos: [{id: 'w1', revision: '1', tipo: 'fija', urgente: false, urgencia_pct: null, lineas: [l]}]});

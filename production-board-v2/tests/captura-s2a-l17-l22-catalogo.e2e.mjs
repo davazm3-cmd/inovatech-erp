@@ -25,7 +25,7 @@ test('L17 navegador: Administración gestiona catálogo y precios en secciones s
   await catalog.getByRole('button',{name:'Agregar'}).waitFor();
   assert.equal(await catalog.getByRole('button',{name:'Agregar'}).isEnabled(),true);
   assert.match(await catalog.innerText(),/Lista definida por el laboratorio|nombres y reglas/i);
-  await nav.getByRole('button',{name:'Precios y segmentos'}).click();
+  await nav.getByRole('button',{name:'Precios'}).click();
   const prices=admin.page.getByRole('region',{name:'Listas de precios'});
   await prices.waitFor();assert.match(await prices.innerText(),/lista|precio/i);
   const reception=await login(browser,'recepcion');

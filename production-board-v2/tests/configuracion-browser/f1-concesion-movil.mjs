@@ -43,8 +43,8 @@ try {
     await m.page.getByRole('button', { name: 'Configuración', exact: true }).click();
   });
   await m.page.getByRole('button', { name: 'Categorías', exact: true }).click();
-  await m.page.locator('.fixed.inset-0').getByRole('button', { name: 'Precios y segmentos', exact: true }).click();
-  await m.page.getByRole('heading', { name: 'Precios y segmentos', level: 2 }).waitFor();
+  await m.page.locator('.fixed.inset-0').getByRole('button', { name: 'Precios', exact: true }).click();
+  await m.page.getByRole('heading', { name: 'Precios', level: 2 }).waitFor();
   await m.page.screenshot({ path: `${DIR}/m1-movil.png` });
-  ok('móvil: el cajón de categorías navega a «Precios y segmentos»');
+  ok('móvil: el cajón de categorías navega a «Precios»');
 } finally { await browser.close(); }

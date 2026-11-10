@@ -143,27 +143,4 @@ test('CA-095 CASO-001 sin segmento ni precio especial: incrustación 250 y disil
  assert.equal((await owner.query('SELECT is_default FROM price_lists WHERE laboratory_id=$1 AND id=$2',[config.labId,env.list])).rows[0].is_default,true);
 });
 
-// ------------------------------------------------------------------ CA-098 (R-98 · S-11) · GRUPO AISLADO: cambia políticas compartidas
-// Activa «precio por segmento» y crea los segmentos «Convenio clínicas» y «Maquila laboratorios» (prepararParidad70), asigna Convenio al
-// cliente de DOC-04 y le crea una lista propia con la zirconia especial. Por eso va al final: lo que corra después ve el precio por segmento activo.
-test('CA-098 CASO-008 Convenio: zirconia especial de 850 da 3 × 850 + 3 × 410 = 3,780; en la línea especial no rige la regla ni la excepción del segmento',async()=>{
- paridad=await prepararParidad70(http,admin,await sesion('logistica'));
- const caso=casosReferencia.find(c=>c.id==='CASO-008');assert.ok(caso);
- const{env:e,body}=await paridad.bodyFor(caso);
- const hecha=await crearSonda(e,body),sin=await cotizarSonda(e,hecha.order_id);
- assert.equal(Number(sin.total),3660,'antes del especial: 3 × 810 (regla −10 % a la decena) + 3 × 410');
- const linea=body.works[0].lines[0],zirconia=linea.material_item_id;assert.ok(zirconia);
- const perfil=(await owner.query('SELECT p.segment_id,s.price_list_id seg_list,s.discount_pct::text pct FROM customer_profiles p JOIN customer_segments s ON(s.laboratory_id,s.id)=(p.laboratory_id,p.segment_id) WHERE p.laboratory_id=$1 AND p.customer_id=$2',[config.labId,e.customer_id])).rows[0];
- assert.ok(perfil,'DOC-04 pertenece al segmento Convenio');assert.equal(Number(perfil.pct),10);
- // Excepción del segmento sobre la zirconia (700): no debe tocar la línea con precio especial.
- let listaSegmento=perfil.seg_list;if(!listaSegmento){listaSegmento=randomUUID();await owner.query('INSERT INTO price_lists(laboratory_id,id,code,name)VALUES($1,$2,$3,$4)',[config.labId,listaSegmento,'seg_'+listaSegmento.slice(0,8),'Lista de segmento SINTÉTICA']);await owner.query('UPDATE customer_segments SET price_list_id=$3,revision=revision+1 WHERE laboratory_id=$1 AND id=$2',[config.labId,perfil.segment_id,listaSegmento]);}
- await owner.query('INSERT INTO price_list_items(laboratory_id,price_list_id,catalog_item_id,price_key,price,zero_declared)VALUES($1,$2,$3,$4,$5,false)',[config.labId,listaSegmento,zirconia,'unico','700.00']);
- const especial=randomUUID();await owner.query('INSERT INTO price_lists(laboratory_id,id,code,name)VALUES($1,$2,$3,$4)',[config.labId,especial,'esp_'+especial.slice(0,8),'Lista del cliente SINTÉTICA']);
- await owner.query('INSERT INTO price_list_items(laboratory_id,price_list_id,catalog_item_id,price_key,price,zero_declared)VALUES($1,$2,$3,$4,$5,false)',[config.labId,especial,zirconia,'unico','850.00']);
- await owner.query('UPDATE customer_profiles SET price_list_id=$3,revision=revision+1 WHERE laboratory_id=$1 AND customer_id=$2',[config.labId,e.customer_id,especial]);
- const d=await e.dto(hecha.order_id),r=await e.post(`/api/v1/captura/ordenes/${hecha.order_id}/cotizacion`,{context_id:e.context,expected_revision:d.admin_revision,kind:'recotizacion',reason:'Precio especial de zirconia SINTÉTICO'});
- assert.equal(r.status,201,JSON.stringify(r.body));assert.equal(Number(r.body.total),3780);
- const f=await filas(hecha.order_id),m=f.find(x=>x.line_kind==='material'),p=f.find(x=>x.line_kind==='concepto');
- assert.deepEqual([m.q,m.unit_price,m.amount,m.price_origin],['3','850.00','2550.00','especial'],'la zirconia especial no recibe regla ni excepción');
- assert.deepEqual([p.q,p.unit_price,p.amount,p.price_origin],['3','410.00','1230.00','segmento'],'el puente conserva la regla del segmento');
-});
+// CA-098 (precio especial frente a la regla del segmento) retirado por C1 (David, 2026-11-09): los segmentos ya no cambian el precio.

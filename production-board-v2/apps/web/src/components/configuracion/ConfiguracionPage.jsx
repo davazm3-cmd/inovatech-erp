@@ -37,7 +37,7 @@ import { AmbitoSection, BorradoresContext, RegistradosContext } from './Ambitos'
 import { UsuariosView, RolesView } from './Usuarios';
 import { SedesView, PersonalView } from './Laboratorio';
 import { CatalogoView } from './Catalogos';
-import { SegmentosView, ListasPreciosView } from './Precios';
+import { ListasPreciosView } from './Precios';
 import { ChecklistView } from './Checklist';
 import { EventosNotifView } from './Avisos';
 import { AuditoriaView } from './Auditoria';
@@ -80,7 +80,6 @@ const VISTAS = {
   roles: RolesView,
   sedes: SedesView,
   personal: PersonalView,
-  segmentos: SegmentosView,
   'listas-precios': ListasPreciosView,
   checklist: ChecklistView,
   'eventos-notif': EventosNotifView,

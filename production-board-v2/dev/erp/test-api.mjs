@@ -78,8 +78,6 @@ const aislados = [
   ['api_s25_tipo_vacio', 'captura-s25-ca061-tipo.test.js'],
   ['api_s26_unilateral', 'captura-s26-ca079-unilateral.test.js'],
   ['api_s26_extras', 'captura-s26-ca077-080.test.js'],
-  ['api_s28_catalogo_segmentos', 'captura-s28-catalogo-segmentos.test.js'],
-  ['api_d13_ca096', 'captura-d13-ca096-segmentos.test.js'],
   ['api_s28_cotejo', 'captura-s28-cotejo.test.js'],
   ['api_s29_cotejo', 'captura-s29-cotejo.test.js'],
   ['api_s29_config_pendiente', 'captura-s29-config-pendiente.test.js'],

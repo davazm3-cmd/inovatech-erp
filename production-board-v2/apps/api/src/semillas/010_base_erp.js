@@ -115,7 +115,7 @@ export async function sembrar(c, config) {
   await ajuste(c, config, 'clientes.estados', {
     prospecto: {descripcion: 'Sin órdenes aún', bloquea_aprobacion: false}, activo: {descripcion: 'Operación normal', bloquea_aprobacion: false},
     suspendido: {descripcion: 'Pausa temporal de servicio y facturación', bloquea_aprobacion: true}, inactivo: {descripcion: 'No recibe nuevas órdenes', bloquea_aprobacion: true}});
-  await ajuste(c, config, 'comercial.precios', {precio_por_segmento: true, redondeo: 'ninguno', mostrar_iva_incluido: false});
+  await ajuste(c, config, 'comercial.precios', {redondeo: 'ninguno', mostrar_iva_incluido: false});
   await ajuste(c, config, 'finanzas.credito', {dias_credito_default: 30, avisar_tope_credito: true, bloquear_con_vencido: false});
   await ajuste(c, config, 'produccion.tablero', {avance_automatico_al_liberar: true, permitir_devolucion: true, mostrar_entregadas: false, medir_tiempo_estacion: true});
   await ajuste(c, config, 'produccion.plazos', {dias_por_linea: {fija: 6, removible: 8, implanto: 9, otros: 7}, factor_prioridad: {normal: 1, alta: 0.85, urgente: 0.7},

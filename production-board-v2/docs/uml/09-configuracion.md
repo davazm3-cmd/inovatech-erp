@@ -14,7 +14,7 @@ Configuración reúne lo que el laboratorio decide sobre su propio sistema:
 - Cuenta personal (`modulos/cuenta.js`).
 - Frontend: `apps/web/src/components/configuracion/`.
 
-Toda política sin valor confirmado por el laboratorio queda como «pendiente / configuración»: no hay valores de fábrica. Los precios, segmentos y facultades de pago manual cuelgan de las mismas rutas pero pertenecen a Finanzas.
+Toda política sin valor confirmado por el laboratorio queda como «pendiente / configuración»: no hay valores de fábrica. Los precios y las facultades de pago manual (los segmentos se retiraron por C1, David 2026-11-09) cuelgan de las mismas rutas pero pertenecen a Finanzas.
 
 ## 2. Casos de uso
 
@@ -118,7 +118,7 @@ La aceptación de invitación (`accept_user_invitation`) la invoca `oidc.js` (ve
 | `GET /api/v1/cuenta` | sesión válida |
 | `POST /api/v1/cuenta/perfil`, `/cuenta/preferencias`, `/cuenta/sesiones/cierre` | `guardarPerfilPropio`, `guardarPreferenciasPersonales`, `cerrarOtrasSesiones` |
 
-Los comandos de la misma familia en `.../segmentos`, `.../listas-precios`, `.../precios`, `.../precios/retiro` y `.../facultades/pago-manual` pertenecen a Finanzas.
+Los comandos de la misma familia en `.../listas-precios`, `.../precios`, `.../precios/retiro` y `.../facultades/pago-manual` pertenecen a Finanzas.
 
 ## 4. Modelo de datos
 

@@ -39,7 +39,9 @@ export const AMBITOS = {
     // Sin cálculo de impuestos: `mostrar_iva_incluido` solo se guarda como preferencia de presentación [PEND fiscal].
     // Redondeo decidido (DP1, DEC-CAP-04; FIN-16 b sustituida): cada línea al centavo, mitad hacia arriba, y el total es la
     // suma de las líneas, sin redondear. «ninguno» es el único valor: el total ya no se redondea a peso ni a decena (H-73).
-    esquema: z.strictObject({precio_por_segmento: z.boolean(), redondeo: z.enum(['ninguno']), mostrar_iva_incluido: z.boolean()})},
+    // C1 (David, 2026-11-09): una sola lista de precios; `precio_por_segmento` ya no existe. Las versiones guardadas la traen: se descarta al leer.
+    esquema: z.preprocess(v => { if (v && typeof v === 'object' && !Array.isArray(v)) { const {precio_por_segmento, ...r} = v; return r; } return v; },
+      z.strictObject({redondeo: z.enum(['ninguno']), mostrar_iva_incluido: z.boolean()}))},
   'finanzas.credito': {modulo: 'finanzas', titulo: 'Política de crédito', leer: [...LEER, 'finanzas.leer', 'ordenes.revisar'], escribir: [...GESTIONAR, 'finanzas.configurar'],
     esquema: z.strictObject({dias_credito_default: entero(0, 365), avisar_tope_credito: z.boolean(), bloquear_con_vencido: z.boolean()})},
   'produccion.tablero': {modulo: 'produccion', titulo: 'Reglas del tablero', leer: [...LEER, 'produccion.leer'], escribir: [...GESTIONAR, 'produccion.configurar'],

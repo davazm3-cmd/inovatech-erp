@@ -10,7 +10,7 @@ import {owner, sesion, nuevaApp, cliente, capturarOrden, config} from './helpers
 // de producción en el mismo periodo (D28: nota de crédito automática por el total) deja por sede, por línea, top de clientes,
 // concentración, DSO, cargado mensual y los hechos del indicador como estaban, cuadrados con el KPI, y suma una a
 // «canceladas». El cruce de periodos (aprobar en uno y cancelar en el siguiente) está en ingreso-neto-periodos.test.js.
-let app, http, configuracionPrecioPrevia;
+let app, http;
 const S = {};
 const lab = config.labId;
 const PERIODO = '30d';
@@ -18,29 +18,8 @@ before(async () => {
   app = await nuevaApp();
   http = cliente(app);
   for (const u of ['admin', 'recepcion', 'finanzas']) S[u] = await sesion(u);
-  // Este caso usa el 7.25 % de Convenio de la semilla; la base compartida puede conservar otro ajuste.
-  const ruta = '/api/v1/configuracion/ajustes/comercial.precios';
-  const actual = await http.get(S.admin, ruta);
-  assert.equal(actual.status, 200, JSON.stringify(actual.body));
-  if (actual.body.payload.precio_por_segmento !== true) {
-    configuracionPrecioPrevia = actual.body.payload;
-    const r = await http.post(S.admin, ruta, {expected_revision: actual.body.revision,
-      payload: {...actual.body.payload, precio_por_segmento: true}, reason: 'Precondición de ingreso neto SINTÉTICA'});
-    assert.equal(r.status, 200, JSON.stringify(r.body));
-  }
 });
-after(async () => {
-  try {
-    if (configuracionPrecioPrevia) {
-      const ruta = '/api/v1/configuracion/ajustes/comercial.precios';
-      const actual = await http.get(S.admin, ruta);
-      assert.equal(actual.status, 200, JSON.stringify(actual.body));
-      const r = await http.post(S.admin, ruta, {expected_revision: actual.body.revision,
-        payload: configuracionPrecioPrevia, reason: 'Restaurar precio previo tras prueba SINTÉTICA'});
-      assert.equal(r.status, 200, JSON.stringify(r.body));
-    }
-  } finally {await app.close(); await owner.end();}
-});
+after(async () => {await app.close(); await owner.end();});
 
 const ok = (r, status = 200) => {assert.equal(r.status, status, JSON.stringify(r.body)); return r.body;};
 const kpi = (d, id) => d.kpis.find(k => k.id === id);
@@ -74,40 +53,40 @@ test('cancelar una orden antes de producción: por sede, por línea, top de clie
   const antes = await leer(perfil.customer_id);
   assert.equal(antes.sumaSede, antes.kpi, 'por sede suma el KPI');
 
-  // Corona de zirconio para CLN-007 (Convenio, 7.25 %): 2400 × 0.9275 = 2226.00, con la sede del cliente.
+  // Corona de zirconio para CLN-007 (sin segmento, paga la lista general): 2400.00, con la sede del cliente.
   const {orderId} = await capturarOrden(http, S.recepcion, {customerCode: 'CLN-007', variant: 'Corona de zirconio · EJEMPLO'});
   const cot = ok(await http.get(S.admin, `/api/v1/tablero/ordenes/${orderId}/cotizacion`));
   let d = ok(await http.get(S.admin, `/api/v1/tablero/ordenes/${orderId}`));
   const ap = ok(await http.post(S.admin, `/api/v1/tablero/ordenes/${orderId}/aprobacion`, {expected_revision: d.revision, priority: 'normal',
     committed_due_date: cot.suggested_committed_due_date, site_id: perfil.site_id}));
-  assert.equal(ap.amount, '2226.00');
+  assert.equal(ap.amount, '2400.00');
   const linea = cot.routes[0].line_code;
   assert.ok(linea, 'el trabajo tiene línea de producción en el catálogo');
 
   const aprobada = await leer(perfil.customer_id);
   const folio = (await uno('SELECT folio FROM order_admin WHERE laboratory_id=$1 AND order_id=$2', [lab, orderId])).folio;
   assert.ok(aprobada.hechos.some(f => f.orden === folio && f.tipo === 'Cargo de orden'), 'el cargo de la orden vigente está en los hechos del indicador');
-  assert.equal(aprobada.kpi, await mas(antes.kpi, '2226.00'));
+  assert.equal(aprobada.kpi, await mas(antes.kpi, '2400.00'));
   assert.equal(aprobada.sumaSede, aprobada.kpi, 'por sede suma el KPI');
-  assert.equal(aprobada.sede[sede], await mas(antes.sede[sede] ?? '0', '2226.00'));
-  assert.equal(aprobada.linea[linea], await mas(antes.linea[linea] ?? '0', '2226.00'));
-  const ingresoClienteEsperado = await mas(antes.top ?? '0', '2226.00');
+  assert.equal(aprobada.sede[sede], await mas(antes.sede[sede] ?? '0', '2400.00'));
+  assert.equal(aprobada.linea[linea], await mas(antes.linea[linea] ?? '0', '2400.00'));
+  const ingresoClienteEsperado = await mas(antes.top ?? '0', '2400.00');
   assert.equal(aprobada.top, ingresoClienteEsperado);
   assert.ok(aprobada.concFilas.some(f => f.cliente === aprobada.concNombre && f.cargado === ingresoClienteEsperado));
-  assert.equal(aprobada.mes, await mas(antes.mes, '2226.00'));
+  assert.equal(aprobada.mes, await mas(antes.mes, '2400.00'));
 
   // Cancelación antes de producción: D28 deja el saldo en cero con una nota de crédito por el total.
   d = ok(await http.get(S.admin, `/api/v1/tablero/ordenes/${orderId}`));
   const can = ok(await http.post(S.admin, `/api/v1/tablero/ordenes/${orderId}/cancelacion`, {expected_revision: d.revision, reason: 'Prueba H-15: cancelada antes de producción'}));
-  assert.deepEqual(can.credit_note?.amount, '2226.00');
+  assert.deepEqual(can.credit_note?.amount, '2400.00');
 
   const despues = await leer(perfil.customer_id);
   assert.equal(despues.kpi, antes.kpi, 'el KPI vuelve a su valor');
   // AUD-25: la cancelada sale del indicador (ni su cargo ni su nota se cuentan) y se muestra aparte.
   assert.equal(despues.cobertura, antes.cobertura, 'mismos cargos y notas de crédito que antes de la orden');
   assert.ok(!despues.hechos.some(f => f.orden === folio), 'ni el cargo ni la nota automática de la cancelada están en los hechos');
-  assert.deepEqual(despues.canceladas, {ordenes: antes.canceladas.ordenes + 1, importe: await mas(antes.canceladas.importe, '2226.00'),
-    notas_credito: await mas(antes.canceladas.notas_credito, '2226.00')}, 'canceladas del periodo');
+  assert.deepEqual(despues.canceladas, {ordenes: antes.canceladas.ordenes + 1, importe: await mas(antes.canceladas.importe, '2400.00'),
+    notas_credito: await mas(antes.canceladas.notas_credito, '2400.00')}, 'canceladas del periodo');
   assert.deepEqual(despues.enProduccion, antes.enProduccion, 'no llegó a producción: no es una cancelada en producción (AUD-37)');
   assert.equal(despues.sumaSede, despues.kpi, 'por sede suma el KPI');
   assert.equal(despues.sede[sede], await mas(antes.sede[sede] ?? '0', '0'), 'por sede, sin el importe de la cancelada');

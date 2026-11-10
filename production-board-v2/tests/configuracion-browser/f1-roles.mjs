@@ -28,7 +28,7 @@ try {
   assert.equal(await d.page.getByRole('button', { name: 'Invitar usuario' }).isDisabled(), true);
   assert.equal(await d.page.getByRole('button', { name: 'Nuevo rol' }).isDisabled(), true);
   ok('Solo lectura: ve usuarios y roles; invitar y crear rol deshabilitados');
-  await irA(d.page, 'Precios y segmentos');
+  await irA(d.page, 'Precios');
   await d.page.getByRole('region', { name: 'Listas de precios' }).getByText('$2,400.00').first().waitFor();
   ok('Solo lectura (con economía): ve los importes en solo lectura');
   let r = await post(d.page, '/configuracion/ajustes/laboratorio.general', { expected_revision: '1', payload: { nombre: 'X', razon_social: null, rfc: null }, reason: 'intento' });

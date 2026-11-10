@@ -127,7 +127,6 @@ export const NOMBRES_CAMPO = Object.freeze({
   supplier: 'Proveedor',
   price_list_id: 'Lista de precios',
   lista_precios_id: 'Lista de precios',
-  segmento_id: 'Segmento',
   catalog_item_id: 'Concepto del catálogo',
   role_id: 'Rol',
   role_ids: 'Roles',

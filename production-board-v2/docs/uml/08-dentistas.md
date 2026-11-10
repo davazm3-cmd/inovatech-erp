@@ -5,9 +5,10 @@ Estado del código: origin/dev 65353c0 (2026-10-25)
 ## 1. Propósito y alcance
 
 El módulo gestiona clientes (clínicas), dentistas y su vínculo; el estado comercial del cliente con transiciones
-configurables; segmentos y condiciones comerciales; contactos, notas y alertas; los usuarios del portal con sus
-invitaciones; y la importación de clientes y de dentistas desde Excel (ARR-06, 2026-11-09: el independiente importado
-nace con su cuenta propia en estado «activo»). Un cliente creado aquí es siempre una clínica; el dentista
+configurables; condiciones comerciales (sin segmentos desde C1, David 2026-11-09); contactos, notas y alertas; los
+usuarios del portal con sus invitaciones; y la importación de clientes y de dentistas desde Excel (ARR-06, 2026-11-09:
+el independiente importado nace con su cuenta propia en estado «activo»). Un cliente creado aquí es siempre una
+clínica; el dentista
 independiente nace con una cuenta propia.
 
 Fuera de alcance: el alta de órdenes (01), el cobro y estados de cuenta en detalle (07) y la administración general de
@@ -107,6 +108,7 @@ classDiagram
     +zone_code
     +revision
   }
+  %% C1 (David, 2026-11-09): customer_segments queda sin uso, solo con datos históricos; ya no se asigna ni cotiza.
   class customer_segments {
     +code
     +discount_pct
@@ -144,7 +146,7 @@ classDiagram
   }
   class user_invitations
   customers "1" --> "1" customer_profiles : perfil
-  customer_profiles "*" --> "0..1" customer_segments : segmento
+  %% C1 (David, 2026-11-09): se retira la asignación de segmento a clientes (segment_id sin uso).
   customer_profiles "*" --> "0..1" price_lists : lista
   customers "1" --> "*" customer_contacts : contactos
   customers "1" --> "1" customer_portal_settings : portal
@@ -235,8 +237,10 @@ sequenceDiagram
 
 ## 7. Decisiones y pendientes
 
-- Los segmentos y precios: la cotización resuelve cliente, luego segmento, luego lista predeterminada. Premium y pronto
-  pago con precio propio por concepto; sin segmento se usa la lista; sin descuento por dentista (David, 2026-10-19).
+- Los precios (C1, David 2026-11-09): una sola lista; la cotización resuelve precio conservado > lista propia del cliente
+  > lista predeterminada. Los segmentos (Premium, pronto pago, etc.) dejaron de existir como herramienta comercial; el 10 %
+  de pago anticipado es la única promoción. Antes (2026-10-19): cliente, luego segmento, luego lista predeterminada.
+  La clasificación del doctor (`dentist_profiles.classification`) no cambia.
 - La regla de transiciones vive en configuración sin valor de fábrica y la base la repite (030).
 - Un cliente repetido se detecta por código y nombre sin acentos, igual en alta, edición e importación.
 - Importación: todo o nada, máximo `LIMITES.filas - 1` clientes, hoja «Clientes», estado inicial según
@@ -247,7 +251,7 @@ sequenceDiagram
   no admite roles internos junto con una cuenta de portal.
 - Sin confirmar: migraciones 188 y 215 (recepción global y por rol); el detalle de `capture_save_policy`,
   `capture_set_dentists_see_prices`, `capture_change_portal_user` y `capture_request_portal_user`; la configuración
-  `clientes.estados`; el alta y edición de segmentos (solo se listan y asignan aquí); el frontend más allá de los
+  `clientes.estados`; el alta y edición de segmentos (retirada por C1, David 2026-11-09); el frontend más allá de los
   nombres de componentes; la transición `pendiente` a `activo` del usuario del portal se deduce de la invitación.
 
 ## 8. Fuentes

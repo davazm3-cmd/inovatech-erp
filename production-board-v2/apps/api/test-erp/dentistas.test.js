@@ -129,7 +129,7 @@ test('alta de clínica: persistencia completa, idempotencia, permisos y validaci
     portal: {visibilidad: ['ordenes', 'historial'], quien_crea: 'ambos', quien_aprueba: 'laboratorio'}});
   assert.equal((await http.post(S.tecnico, '/api/v1/dentistas/clientes', body)).status, 403);
   assert.equal((await http.post(S.lectura, '/api/v1/dentistas/clientes', body)).status, 403, 'sin dentistas.gestionar');
-  const conCondiciones = await http.post(S.recepcion, '/api/v1/dentistas/clientes', {...body, condiciones: {segmento_id: null, lista_precios_id: null, dias_credito: 10, limite_credito: '100.00'}});
+  const conCondiciones = await http.post(S.recepcion, '/api/v1/dentistas/clientes', {...body, condiciones: {lista_precios_id: null, dias_credito: 10, limite_credito: '100.00'}});
   assert.equal(conCondiciones.status, 403, 'las condiciones comerciales exigen permiso de economía');
   assert.equal((await http.post(S.recepcion, '/api/v1/dentistas/clientes', {...body, email: 'no-es-correo'})).status, 400);
   assert.equal((await http.post(S.recepcion, '/api/v1/dentistas/clientes', {...body, nombre: '   '})).status, 400);
@@ -188,16 +188,14 @@ test('alta de clínica: persistencia completa, idempotencia, permisos y validaci
   assert.equal(det.portal.responsable_id, det.contactos.find(c => c.es_facturacion).id);
 
   // Con permiso de economía (Administración) se registran condiciones comerciales.
-  const premium = (await owner.query("SELECT id FROM customer_segments WHERE laboratory_id=$1 AND code='premium'", [lab])).rows[0].id;
-  const a = await http.post(S.admin, '/api/v1/dentistas/clientes', altaClinica({estado: 'activo', condiciones: {segmento_id: premium, lista_precios_id: null, dias_credito: 20, limite_credito: '5000.50'}}));
+  const a = await http.post(S.admin, '/api/v1/dentistas/clientes', altaClinica({estado: 'activo', condiciones: {lista_precios_id: null, dias_credito: 20, limite_credito: '5000.50'}}));
   assert.equal(a.status, 201, JSON.stringify(a.body));
-  const cond = (await owner.query('SELECT segment_id,credit_days,credit_limit::text,status FROM customer_profiles WHERE laboratory_id=$1 AND customer_id=$2', [lab, a.body.customer_id])).rows[0];
-  assert.deepEqual(cond, {segment_id: premium, credit_days: 20, credit_limit: '5000.50', status: 'activo'});
+  const cond = (await owner.query('SELECT credit_days,credit_limit::text,status FROM customer_profiles WHERE laboratory_id=$1 AND customer_id=$2', [lab, a.body.customer_id])).rows[0];
+  assert.deepEqual(cond, {credit_days: 20, credit_limit: '5000.50', status: 'activo'});
 });
 
 test('límite de crédito (H-22): hasta 2 decimales, como su columna numeric(14,2); un tercer decimal se rechaza sin redondear ni escribir', async () => {
-  const premium = (await owner.query("SELECT id FROM customer_segments WHERE laboratory_id=$1 AND code='premium'", [lab])).rows[0].id;
-  const condiciones = limite => ({segmento_id: premium, lista_precios_id: null, dias_credito: 20, limite_credito: limite});
+  const condiciones = limite => ({lista_precios_id: null, dias_credito: 20, limite_credito: limite});
   const limiteDe = async id => (await owner.query('SELECT credit_limit::text AS l FROM customer_profiles WHERE laboratory_id=$1 AND customer_id=$2', [lab, id])).rows[0].l;
   for (const limite of ['1234.565', '0.004', '100.0000']) {
     const body = altaClinica({estado: 'activo', condiciones: condiciones(limite)});

@@ -724,9 +724,7 @@ const FUENTES = {
       .map((i) => ({ code: i.id, label: i.definition.display_name, active: i.definition.enabled !== false })),
   })],
 };
-FUENTES.segmentos = ['/configuracion/segmentos', (d) => ({ segmentos: d.items.map((x) => ({ code: x.id, label: x.name, active: x.active })) })];
 const LEE_FUENTE = {
-  segmentos: ['configuracion.leer'],
   destajo: ['configuracion.leer', 'destajo.leer', 'destajo.configurar', 'nomina.leer'],
   estaciones: ['produccion.leer', 'configuracion.leer'],
   lineas: ['produccion.leer', 'configuracion.leer', 'finanzas.configurar'],
@@ -746,8 +744,7 @@ function useCatalogos(fuentes = []) {
   const proveedores = useApiQuery(pide('proveedores') ? FUENTES.proveedores[0] : null);
   const inventario = useApiQuery(pide('inventario') ? FUENTES.inventario[0] : null);
   const conceptos = useApiQuery(pide('conceptos') ? FUENTES.conceptos[0] : null);
-  const segmentos = useApiQuery(pide('segmentos') ? FUENTES.segmentos[0] : null);
-  useRecargaAlCambiar(() => [destajo, estaciones, lineas, zonas, proveedores, inventario, conceptos, segmentos].forEach((q) => q.data && q.reload()));
+  useRecargaAlCambiar(() => [destajo, estaciones, lineas, zonas, proveedores, inventario, conceptos].forEach((q) => q.data && q.reload()));
   return {
     ...(destajo.data ? FUENTES.destajo[1](destajo.data) : {}),
     ...(estaciones.data ? FUENTES.estaciones[1](estaciones.data) : {}),
@@ -756,7 +753,6 @@ function useCatalogos(fuentes = []) {
     ...(proveedores.data ? FUENTES.proveedores[1](proveedores.data) : {}),
     ...(inventario.data ? FUENTES.inventario[1](inventario.data) : {}),
     ...(conceptos.data ? FUENTES.conceptos[1](conceptos.data) : {}),
-    ...(segmentos.data ? FUENTES.segmentos[1](segmentos.data) : {}),
   };
 }
 

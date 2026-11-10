@@ -38,7 +38,7 @@ async function fixture(db){
   await c.query("INSERT INTO operations(laboratory_id,actor_id,operation_id,command,request_hash) VALUES($1,$2,$3,'guardarConfiguracion','S2A-COTIZACION-UI')",
    [LAB_ID,users.admin,configurationOperation]);
   for(const [scope,payload] of [
-   ['comercial.precios',{precio_por_segmento:false}],
+   ['comercial.precios',{redondeo:'ninguno',mostrar_iva_incluido:false}],
    ['comercial.descuento_dentista',{activo:false,aplica_sobre_precio_especial:false,tope_pct:'100'}]]){
    const revision=(await c.query('SELECT (coalesce(max(revision),0)+1)::text AS revision FROM settings_versions WHERE laboratory_id=$1 AND scope=$2',
     [LAB_ID,scope])).rows[0].revision;
