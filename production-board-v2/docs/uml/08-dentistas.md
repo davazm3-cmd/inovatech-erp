@@ -6,7 +6,8 @@ Estado del código: origin/dev 65353c0 (2026-10-25)
 
 El módulo gestiona clientes (clínicas), dentistas y su vínculo; el estado comercial del cliente con transiciones
 configurables; segmentos y condiciones comerciales; contactos, notas y alertas; los usuarios del portal con sus
-invitaciones; y la importación de clientes desde Excel. Un cliente creado aquí es siempre una clínica; el dentista
+invitaciones; y la importación de clientes y de dentistas desde Excel (ARR-06, 2026-11-09: el independiente importado
+nace con su cuenta propia en estado «activo»). Un cliente creado aquí es siempre una clínica; el dentista
 independiente nace con una cuenta propia.
 
 Fuera de alcance: el alta de órdenes (01), el cobro y estados de cuenta en detalle (07) y la administración general de
@@ -51,6 +52,7 @@ flowchart LR
     R1["«route» modulos/dentistas.js"]
     R2["«route» captura-clientes.js"]
     R3["«route» clientes-importacion.js"]
+    R3b["«route» dentistas-importacion.js"]
     R4["«route» captura-precios-dentistas.js"]
     R5["«route» captura-usuarios-portal.js"]
     R6["«route» configuracion.js invitaciones"]
@@ -78,6 +80,11 @@ flowchart LR
   R1 --> F2
   R1 --> F3
   R3 --> F1
+  R3b --> D1
+  R3b --> D3
+  R3b --> F1
+  R3b --> F2
+  R3b --> F3
   R1 --> F4
   R2 --> F5
   R4 --> F5
@@ -245,7 +252,7 @@ sequenceDiagram
 
 ## 8. Fuentes
 
-`apps/api/src/modulos/dentistas.js`, `captura-clientes.js`, `clientes-importacion.js`, `captura-precios-dentistas.js`,
+`apps/api/src/modulos/dentistas.js`, `captura-clientes.js`, `clientes-importacion.js`, `dentistas-importacion.js`, `captura-precios-dentistas.js`,
 `captura-usuarios-portal.js`, `configuracion.js`, `ajustes/dentistas.js`, `dominio/crm.js`, `dominio/xlsx-seguro.js`,
 `customer-access.js`, `semillas/075_crm.js`; migraciones 001, 002, 021, 030, 104, 108, 173, 190, 212, 213;
 `apps/web/src/components/dentistas/`.
