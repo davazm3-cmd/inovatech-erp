@@ -5372,7 +5372,8 @@ Fuente: C1, C2, C5 e I-1 (David, 2026-11-09), N2 (2026-11-09), C10 y COB-04 (202
   con lo que ya estuviera aplicado, la orden queda con saldo pendiente y llega el aviso `finanzas.anticipo_rechazado`. Si la
   orden aún no pasó a producción, pierde el 10 %; si el cargo ya nació con el descuento, el cargo queda como está y solo se
   reversa el pago. David pidió que el aviso vaya a los dos directores; ningún permiso es exclusivo de Dirección, así que
-  de fábrica va a quien tiene `finanzas.reversar` y se cambia en Configuración › Avisos [pendiente de David].
+  de fábrica va a quien tiene `finanzas.reversar` y se cambia en Configuración › Avisos. Cuando existan los roles de
+  director (N5, ACC-05), el aviso irá a ese rol (decisión de David, 2026-11-10).
 - **Si no se cumple, el anticipo se rechaza y no se crea ningún pago:** con adeudo, 422 `ADEUDO`; si no es exactamente el
   total con el descuento, 422 `ANTICIPO_NO_CUBRE`; sin porcentaje configurado, 422 `SIN_PORCENTAJE`; después de pasar a
   producción, 409 `EN_PRODUCCION`. Sin anticipo vigente, el cargo nace sin descuento y la pantalla dice por qué.
