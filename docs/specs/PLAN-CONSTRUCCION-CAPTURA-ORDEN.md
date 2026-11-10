@@ -215,7 +215,8 @@ Pasos:
   - paso a producción R-176 a R-178 (la demanda nace al aceptar, DEC-CAP-38);
   - estados R-179 a R-188 y §9 completa (T01 a T21);
   - impresión R-189 (registro de impresiones y descargas, CLI-04);
-  - R-230 (la matriz aprueba órdenes; **solo el laboratorio aprueba cargos**).
+  - R-230 (la matriz aprueba órdenes; **solo el laboratorio aprueba cargos**). **Retirada por decisión de David
+    (2026-11-09, CAP-12):** la clínica ya no aprueba pedidos; R-231 sigue solo la casilla del administrador.
 - **Pruebas:** CA-159 a CA-190, CA-230 y CA-231; AC-FLU-01 a AC-FLU-22.
 
 ### F6 · Cancelación, archivo, repetición, caso y duplicados
@@ -399,7 +400,7 @@ No cambies decisiones de la SPEC. Vuelve a correr todas las pruebas y dime qué 
 - **Las interpretaciones [I] más visibles** se le enseñan a David en la primera pantalla que las muestre, para que las
   vea funcionando:
   - precios al capturar;
-  - «la matriz aprueba órdenes»;
+  - «la matriz aprueba órdenes» (retirada por CAP-12, David 2026-11-09: ya no se enseña);
   - un enlace con «agregar como adicional»;
   - la ventana de fecha deseada por trabajo;
   - las solicitudes de cancelación que quedan abiertas en una orden terminada.

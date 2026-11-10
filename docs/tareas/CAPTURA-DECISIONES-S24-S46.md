@@ -399,6 +399,7 @@ Cómo usarlo: la tabla resume todo; cada tarjeta dice primero qué hace hoy el s
 - Fuente: S28; S39
 
 **D-CAP-46** · Política `designada`: presupuesto, 403 frente a no revelar existencia · CA-231 (R-231), CA-190 (R-190)
+- **Sustituida en parte por decisión de David (2026-11-09, CAP-12):** ya no hay política «todos» ni «una persona designada»; el 403 (V-310) se queda y aplica al personal y a los dentistas de la clínica cuando la casilla «Mis dentistas ven los precios» está apagada (SPEC R-231).
 
 - Hoy: La lectura por id responde 403 `NO_AUTORIZADO` (antes 404); el presupuesto impreso muestra importes a quien tiene política `todos`.
 - Qué falta decidir: Si 403 (CA-231) o 404 (V-003, no revelar existencia); y con política `designada`, qué entrega el documento impreso.

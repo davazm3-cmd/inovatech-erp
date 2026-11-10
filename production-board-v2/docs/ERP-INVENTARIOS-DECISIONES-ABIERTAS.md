@@ -88,6 +88,9 @@ Van agrupadas por dependencia, primero cantidades, disponibilidad, reservas, dis
 >   - Nada se libera solo.
 >   - Construida: no hay planificador en este entorno, así que el aviso sale con «Evaluar y avisar», como en Logística y
 >     Finanzas: uno por orden y día. La lista siempre está al día.
+> - **Quién la ve, confirmado por el laboratorio (CAP-05, 2026-11-06):** se queda como está. La lista la ven quienes revisan
+>   o cancelan órdenes y el aviso va a quien puede cancelar. Ver
+>   [`docs/DECISIONES-RESPUESTAS-LABORATORIO-20261109.md`](../../docs/DECISIONES-RESPUESTAS-LABORATORIO-20261109.md) §1.
 - **Hoy:** al entregar se liberan las reservas (DEF-INV-03, corregido), pero no existe cancelar una orden.
   - Ejemplo: una orden devuelta hace 40 días conserva sus reservas indefinidamente.
 - **Problema:** compromiso permanente de material sin un trabajo vivo.
