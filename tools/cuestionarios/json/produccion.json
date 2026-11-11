@@ -83,7 +83,7 @@
    "docId": "PRO-20",
    "prioridad": "P1",
    "titulo": "Captura de la orden",
-   "pregunta": "Para aprobar una orden, ¿qué datos deben venir sí o sí en cada producto (color en coronas, arcada en totales, plataforma en implantes…)?",
+   "pregunta": "Para aprobar una orden, ¿qué datos deben venir sí o sí en cada tipo de trabajo: Fija, Removible, Implante y Barras (color en coronas, arcada en totales, plataforma en implantes…)? Los de las barras se piden aparte en BAR-11.",
    "incisos": [],
    "hoy": "Verificado: no hay validación de datos obligatorios por producto; la orden se aprueba sin comprobarlos.",
    "opciones": [
@@ -99,7 +99,7 @@
     }
    ],
    "notaOpciones": "",
-   "relacionadas": "PRO-05, PRO-33",
+   "relacionadas": "PRO-05, PRO-33, PRO-04, BAR-11",
    "nota": ""
   },
   {
