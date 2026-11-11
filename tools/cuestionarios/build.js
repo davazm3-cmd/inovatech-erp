@@ -358,7 +358,7 @@ function ajustes(d) {
 const TECNICO = /\.jsx?\b|PR #|migraci|commit|rama |_[a-z]+_|origin\/|semilla|\bdev\b|§|[a-z]+_[a-z_0-9]+/i;
 
 function pagina(d) {
-  const titulo = d.area + ' Inovatech · Preguntas';
+  const titulo = d.titulo || d.area + ' Inovatech · Preguntas';
   const json = JSON.stringify(d).replace(/</g, '\\u003c').split(String.fromCharCode(0x2028)).join('\\u2028').split(String.fromCharCode(0x2029)).join('\\u2029');
   return `<title>${titulo}</title>
 <meta name="claude:viewport-fit-sides" content="cover">
@@ -368,7 +368,7 @@ function pagina(d) {
 <style>${CSS}</style>
 <div class="wrap">
   <header class="top">
-    <h1>${d.area}: preguntas para el laboratorio</h1>
+    <h1>${d.titulo || d.area + ': preguntas para el laboratorio'}</h1>
     <p>${d.intro}</p>
   </header>
   <div class="progreso"><b id="cuenta">…</b><div class="barra" aria-hidden="true"><i id="barra"></i></div><span class="guardado" id="guardado" aria-live="polite">Se guarda solo</span></div>

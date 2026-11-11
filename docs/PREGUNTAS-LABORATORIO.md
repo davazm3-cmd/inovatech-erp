@@ -28,6 +28,7 @@ Este archivo es la única lista de lo que falta preguntarle al laboratorio Inova
 | Logística | https://claude.ai/artifact/Cojf1sAbJHAx3wKfikdP1U (2) | Generado el 2026-11-10 |
 | Operación | https://claude.ai/artifact/SJN314JyJvt99iisQzCwAA (2) | Generado el 2026-11-10 |
 | Plataforma | sin cuestionario (nada abierto para el laboratorio) | |
+| Barras | https://claude.ai/artifact/WkLgVoQM5HwrYcyBzFPu4P (12) | Generado el 2026-11-10 |
 
 ### Cómo se regeneran los cuestionarios
 
@@ -328,6 +329,31 @@ _Ninguna abierta para el laboratorio._
 
 ---
 
+## 9. Barras
+
+_Dudas que deja el apartado Barras del artefacto «Flujos de producción del laboratorio» frente a la lista de precios del 2026-10-30 y la respuesta a PRO-04 (Barras como línea propia). Su cuestionario es «Dudas sobre el apartado de Barras»._
+
+### Abiertas para el laboratorio
+
+| id | Prioridad | Pregunta | Hoy (verificado contra dev) | Opciones | Relacionadas | Origen |
+|---|---|---|---|---|---|---|
+| BAR-01 | P1 | **Barra removible y prueba de rodillo.** Su flujo de la barra removible (titanio + cromo + acrílico) dice «sin prueba de rodillo», pero su lista de precios dice «Barra metálica con aditamentos de semiprecisión y removible (incluida la prueba de CI, resina, rodillos)». ¿Cuál es la correcta? Si lleva prueba de CI, díganos qué es. | Su flujo y su lista de precios no coinciden. | **A** No lleva prueba de rodillo, como dice el flujo (propuesta); **B** Sí lleva prueba de rodillo, como dice la lista de precios | PRO-04 | Revisado el 2026-11-10 contra el flujo de Barras |
+| BAR-02 | P1 | **Nombres de las barras.** La lista de precios dice «refuerzo metálico», «barra metálica con acrílico» y «barra metálica con semiprecisión»; el flujo dice «zirconia + titanio», «titanio + acrílico» y «titanio + cromo + acrílico». ¿Cada nombre de la lista es el del flujo, en ese orden? | Cada barra debe llevar a un precio de la lista y a un recorrido del flujo. | **A** Sí, metálico quiere decir titanio y van en ese orden (propuesta); **B** No, les explicamos cómo casan | PRO-04 | Revisado el 2026-11-10 contra el flujo de Barras |
+| BAR-03 | P1 | **PF1 y PF2/PF3.** ¿«P1» y «P2-P3» de la lista de precios son «PF1, sin encía» y «PF2/PF3, con encía» del flujo? ¿Quién decide cuál es: el dentista en la orden o el laboratorio después de la prueba de rodillo? | Cambia el precio y la segunda prueba. | **A** Son lo mismo y lo indica el dentista en la orden (propuesta); **B** Son lo mismo, pero lo decide el laboratorio después del rodillo | PRO-04 | Revisado el 2026-11-10 contra el flujo de Barras |
+| BAR-04 | P1 | **Provisional de PMMA o de nylon.** Todos los precios de la barra de zirconia cambian según el provisional, pero el flujo no lo menciona. ¿El provisional va dentro de la barra o es un trabajo aparte con su propio recorrido? ¿Cuándo se entrega? | El flujo no tiene ningún paso del provisional. | **A** Va dentro de la barra: es una opción que cambia el precio (propuesta); **B** Es un trabajo aparte, con su propio recorrido | PRO-04 | Revisado el 2026-11-10 contra el flujo de Barras |
+| BAR-05 | P2 | **Barra metálica con acrílico ($8,300).** ¿Es la misma que «titanio + acrílico» del flujo de PF2/PF3? Si no lo es, ¿cuál es su recorrido? | Ningún producto de la lista debe quedar sin recorrido. | **A** Sí, es la misma (propuesta); **B** No, es otra; su recorrido va en el comentario | PRO-04 | Revisado el 2026-11-10 contra el flujo de Barras |
+| BAR-06 | P2 | **Pasos repetidos en la removible.** El terminado de la barra removible repite escaneo, diseño, fresado y ajuste dos veces. ¿La primera vuelta es la barra de titanio y la segunda la estructura de cromo? | Cada vuelta debe decir qué pieza se hace, para que el escáner de la estación no la confunda. | **A** Sí: primero la barra de titanio, después la estructura de cromo (propuesta); **B** No, les explicamos qué es cada vuelta | PRO-04 | Revisado el 2026-11-10 contra el flujo de Barras |
+| BAR-07 | P2 | **Segunda prueba en PF2/PF3.** ¿Con titanio + acrílico siempre va la prueba de dientes, y con zirconia siempre la de resina? ¿Puede un caso llevar las dos o repetir una? | El sistema admite hasta 3 pruebas por trabajo. | **A** Sí, el material decide la prueba y es una sola (propuesta); **B** No siempre; les explicamos los casos | PRO-04 | Revisado el 2026-11-10 contra el flujo de Barras |
+| BAR-08 | P2 | **Fresado de titanio.** ¿El titanio se fresa en el laboratorio o se manda fuera? Si va fuera, ¿cuántos días suele tardar? | El flujo tiene un solo paso de «Fresado». | **A** Se fresa en el laboratorio (propuesta); **B** Se manda fuera; los días van en el comentario | PRO-04 | Revisado el 2026-11-10 contra el flujo de Barras |
+| BAR-09 | P1 | **Barra o sobre implante.** ¿Cuándo un trabajo sobre implantes es barra (All on X) y cuándo es «Sobre implante»? Por ejemplo, un puente atornillado de 3 o 4 piezas sobre 2 implantes. | Hay dos grupos de implantes en el flujo, sin una regla para elegir. | **A** Es barra solo cuando es All on X, arcada completa (propuesta); **B** Otra regla; escríbala en el comentario | PRO-04; PRO-33 | Revisado el 2026-11-10 contra el flujo de Barras |
+| BAR-10 | P1 | **Plazo de una barra.** ¿Cuántos días hábiles tarda una barra de la recepción a la entrega, sin contar los días en prueba con el dentista? Si puede, ponga en el comentario el tiempo aproximado de cada paso. | Hoy los plazos de fábrica por línea son de 5, 7 y 10 días; Barras no tiene plazo. | **A** Más de 10 días hábiles: el número va en el comentario (propuesta); **B** 10 días hábiles o menos: el número va en el comentario | PRO-04; PRO-08 | Revisado el 2026-11-10 contra el flujo de Barras |
+| BAR-11 | P1 | **Datos obligatorios de una barra.** Para aceptar la orden de una barra, ¿qué debe venir sí o sí? Por ejemplo: arcada, número de implantes, marca y plataforma, multiunit, PF1 o PF2/PF3, material, color de dientes y de encía, tipo de provisional, escaneo o modelo. | No hay validación de datos obligatorios por producto. | **A** Todos los del ejemplo (propuesta); **B** Solo algunos o hay otros: escríbalos en el comentario | PRO-20; PRO-04 | Revisado el 2026-11-10 contra el flujo de Barras |
+| BAR-12 | P2 | **Estación de Cerámica en la zirconia.** En el terminado de zirconia, ¿qué hace Cerámica: maquillaje y glaseado o estratificado? ¿La encía rosa de PF2/PF3 se hace ahí? | El flujo no dice qué hace Cerámica en la barra. | **A** Maquillaje y glaseado, y ahí se hace la encía (propuesta); **B** Depende del caso; les explicamos en el comentario | PRO-04 | Revisado el 2026-11-10 contra el flujo de Barras |
+
+### Ya resuelto
+
+_Nada todavía._
+
 ## Decide David (no va al laboratorio)
 
 | id | Tema | Posiciones | Respuesta |
@@ -398,4 +424,5 @@ Después de la poda del 2026-11-10 y de las decisiones de David del mismo día (
 | Logística | 2 | 0 | 2 | 0 | 5 |
 | Operación | 2 | 0 | 1 | 1 | 7 |
 | Plataforma | 0 | 0 | 0 | 0 | 0 |
-| **Total** | **40** | **12** | **24** | **4** | **173** |
+| Barras | 12 | 7 | 5 | 0 | 0 (nuevas el 2026-11-10) |
+| **Total** | **52** | **19** | **29** | **4** | **173** |
