@@ -73,15 +73,16 @@ const AREAS = {
   inventario: { n: 4, area: 'Inventario', intro: 'Almacenes, valuación, recetas de consumo, conteos, mermas y alertas. Elija la opción que mejor describa cómo trabajan o escriba su propia respuesta en «Otra / comentario». Todo se guarda solo.' },
   logistica: { n: 6, area: 'Logística', intro: 'Devoluciones y avisos de paquetes. Elija la opción que mejor describa cómo trabajan o escriba su propia respuesta en «Otra / comentario». Todo se guarda solo.' },
   operacion: { n: 7, area: 'Operación', intro: 'Etiquetas y colores por día de entrega. Elija la opción que mejor describa cómo trabajan o escriba su propia respuesta en «Otra / comentario». Todo se guarda solo.' },
+  barras: { n: 9, area: 'Barras', titulo: 'Dudas sobre el apartado de Barras', intro: 'Lo que no queda claro del apartado Barras de sus flujos de producción, frente a su lista de precios. Elija la opción que mejor describa cómo trabajan o escriba su propia respuesta en «Otra / comentario». Todo se guarda solo.' },
   arranque: { n: 1, area: 'Arranque', intro: 'Lo necesario para arrancar el sistema: la lista y la lista de archivos y datos que el laboratorio debe mandar. Marque «Ya lo mandé» cuando envíe cada uno; se guarda solo.' },
 };
-const esperado = { produccion: 20, inventario: 16, logistica: 2, operacion: 2, arranque: 0 };
+const esperado = { produccion: 20, inventario: 16, logistica: 2, operacion: 2, arranque: 0, barras: 12 };
 fs.mkdirSync(path.join(D, 'json'), { recursive: true });
 for (const [slug, a] of Object.entries(AREAS)) {
   const s = seccion(a.n);
   const ab = abiertas(s);
   const res = resueltas(s);
-  const out = { slug, area: a.area, intro: a.intro, generado: '2026-11-10', abiertas: ab, entregas: [], resueltas: res };
+  const out = { slug, area: a.area, titulo: a.titulo, intro: a.intro, generado: '2026-11-10', abiertas: ab, entregas: [], resueltas: res };
   if (slug === 'arranque') {
     const rows = tablas(s, '**Entregas pendientes').filter(r => r.length === 3);
     out.entregas = rows.map(r => ({ key: 'ENT-' + r[0].match(/^[A-Z0-9.]+-?\w*/)[0].replace(/[^A-Za-z0-9-]+/g, '-'), id: clean(r[0]), texto: clean(r[1]) }));
