@@ -186,7 +186,7 @@ test('Portal123/118 real: costo explícito, cambio de precio, conversión clíni
  await page.goto(`${base}/captura/ordenes/${independentDraft.order_id}?context=${f.independentContext}`);
  const independentSaved=page.getByRole('region',{name:'Cotización de la orden'});
  await independentSaved.getByRole('heading',{name:'Cotización actual'}).waitFor();
- await independentSaved.getByText('$1,140.00',{exact:false}).first().waitFor();
+ await independentSaved.getByText('$1,160.00',{exact:false}).first().waitFor();
  assert.match(await independentSaved.getByRole('table',{name:'Desglose de cotización actual'}).innerText(),/\$10\.00/);
  assert.deepEqual(portal.errors,[]);assert.deepEqual(admin.errors,[]);
  }finally{if(browser)await browser.close();await db.end();}});

@@ -1,5 +1,6 @@
 // Genera el realm de Keycloak del perfil erp con los puertos vigentes (variables ERP_* de .env o sus valores por
-// defecto). Solo escribe dev/erp/generado/innovatech-erp-realm.json; no toca contenedores ni bases.
+// defecto). Solo escribe dev/erp/generado/innovatech-erp-realm.json (o el archivo de ERP_REALM_ARCHIVO, p. ej. el del
+// Keycloak de pruebas); no toca contenedores ni bases.
 // Uso: node --env-file-if-exists=.env dev/erp/preparar.mjs   (lo invoca `npm run erp:up`).
 import {mkdir, writeFile} from 'node:fs/promises';
 import {IDENTIDADES, PASSWORD_SINTETICA} from '../../apps/api/src/semillas/identidades.js';
@@ -70,5 +71,7 @@ const realm = {
 
 const dir = new URL('./generado/', import.meta.url);
 await mkdir(dir, {recursive: true});
-await writeFile(new URL('innovatech-erp-realm.json', dir), `${JSON.stringify(realm, null, 2)}\n`);
+const archivo = process.env.ERP_REALM_ARCHIVO || 'innovatech-erp-realm.json';
+if (!/^innovatech-erp-realm[a-z0-9-]*\.json$/.test(archivo)) throw new Error('ERP_REALM_ARCHIVO inválido');
+await writeFile(new URL(archivo, dir), `${JSON.stringify(realm, null, 2)}\n`);
 console.log(`Realm erp generado para ${origins[0]} (callbacks locales ${webPorts[0]}…${Math.max(...webPorts)}); usuarios sintéticos: ${IDENTIDADES.length}.`);
