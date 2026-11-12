@@ -23,6 +23,7 @@ import {resumenCxp} from '../dominio/finanzas-cxp.js';
 import {kpisEquipos} from '../dominio/inteligencia.js';
 import {porPersona, consumoPorEstacion, rutasPeriodo, bultosEnRutaDetalle, equiposLista, equiposAlertas, equiposBloqueos, equiposPlanes, inventarioValor,
   inventarioReorden, inventarioProveedores, inventarioOrdenes, inventarioReportes, esReordenAlerta, OC_ABIERTAS} from '../dominio/inteligencia-modulos.js';
+import {TIPOS_CAPTURA} from '../../../../shared/captura-catalogo.mjs';
 
 // Inteligencia de Negocios. Lectura general con inteligencia.leer; la información económica solo con el permiso de su
 // tipo (ventas: ordenes.economia o finanzas.leer; costos de inventario: inventario.costos) y el servidor la omite sin él. Escritura solo sobre
@@ -38,7 +39,7 @@ const avancePct = z.string().max(6).regex(/^(100(\.0{1,2})?|[1-9]?[0-9](\.[0-9]{
 
 const cabecera = (ctx, w = null) => ({corte: ctx.ahora, hoy: ctx.hoy, periodo: periodoPublico(w), economia_visible: ctx.economia, costos_visibles: ctx.costos,
   personas_visibles: ctx.personas, puede_gestionar: ctx.gestionar});
-const ESPECIALIDADES = ['fija', 'removible', 'implante'];
+const ESPECIALIDADES = TIPOS_CAPTURA;
 const codigoPersona = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_-]{0,39}$/);
 // Sección que depende de la lectura de otro módulo: datos o su estado (restringido, configuración pendiente, error).
 const seccion = (res, fn, modulo, permiso = null) => (res.estado === 'ok' ? {estado: 'ok', ...fn(res.datos)}

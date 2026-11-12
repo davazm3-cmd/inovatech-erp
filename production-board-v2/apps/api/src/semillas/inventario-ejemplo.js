@@ -20,6 +20,7 @@ DECLARE sku record; item record; lot uuid; line record; ts timestamptz := coales
   {"match":{"category":"fija","schema":"sin-detalles-v1"},"lines":[{"sku":"SKU-ZIR-DISCO","qty":"1","node":"fresado"},{"sku":"SKU-COLORANTE","qty":"0.2","node":"caracterizacion"}]},
   {"match":{"category":"removible","schema":"sin-detalles-v1"},"lines":[{"sku":"SKU-RESINA","qty":"20","node":"acrilizado"}]},
   {"match":{"category":"implante","schema":"sin-detalles-v1"},"lines":[{"sku":"SKU-COCR","qty":"8","node":"colado"},{"sku":"SKU-TORNILLO","qty":"1","node":"montaje"}]},
+  {"match":{"category":"barras","schema":"sin-detalles-v1"},"lines":[{"sku":"SKU-COCR","qty":"8","node":"colado"},{"sku":"SKU-TORNILLO","qty":"1","node":"montaje"}]},
   {"match":{"schema":"dental-v1/bridge"},"lines":[{"sku":"SKU-COCR","qty":"5","node":"colado"},{"sku":"SKU-PORC-OPACA","qty":"10","node":"estratificacion"},{"sku":"SKU-COLORANTE","qty":"0.2","node":"caracterizacion"}]},
   {"match":{"schema":"dental-v1/total"},"lines":[{"sku":"SKU-RESINA","qty":"20","node":"acrilizado"}]},
   {"match":{"schema":"dental-v1/mixed"},"lines":[{"sku":"SKU-ZIR-DISCO","qty":"1","node":"fresado"}]}]';

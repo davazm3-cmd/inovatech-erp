@@ -3,6 +3,7 @@ import {uuid,workQuantity,textoCaptura,motivoCaptura} from '../contracts.js';
 import {textoLimiteOtro} from '../../../../shared/captura-textos-elementos.mjs';
 import {PAPELES,RETENCIONES} from '../../../../shared/captura-odontograma.mjs';
 import {CLAVES_FORMATO_IMPLANTE} from '../../../../shared/captura-formato-implante.mjs';
+import {TIPOS_CAPTURA} from '../../../../shared/captura-catalogo.mjs';
 const version=z.string().regex(/^[1-9][0-9]*$/).max(18),txt=n=>textoCaptura(n).nullable().optional().default(null);
 const code=z.string().min(1).max(100);
 // Hora opcional de la fecha deseada (Decisión de David, 2026-10-19): HH:MM de 24 h; sin fecha no hay hora.
@@ -31,7 +32,7 @@ const state=z.strictObject({tooth:z.number().int(),state:z.enum(['ausente','impl
 export const cuerpoBorradorCaptura=z.strictObject({contract_version:z.literal('2'),context_id:uuid,customer_id:uuid,
  motivos:z.array(motivo).max(5200).optional().default([]),
  header:z.strictObject({patient_reference:textoCaptura(300).min(1),requesting_dentist_id:uuid,dentition:z.enum(['adulta','infantil','mixta']),received_at:z.iso.datetime({offset:true}).nullable().optional().default(null),requested_due_date:z.iso.date().nullable().optional().default(null),requested_due_time:horaDeseada,instructions:textoCaptura(10000).nullable().optional().default(null)}).refine(...horaConFecha),
- sent_items:z.array(sentItem).max(32767).optional(),tooth_states:z.array(state).max(52),works:z.array(z.strictObject({client_work_key:uuid,work_id:uuid.optional(),sent_items:z.array(sentItem).max(32767).optional(),planned_proofs:z.array(plannedProof).max(32767).optional(),cancelled_proofs:z.array(z.strictObject({proof_id:uuid,expected_revision:z.string().regex(/^(0|[1-9][0-9]*)$/).max(18),reason:motivoCaptura().min(1)})).max(32767).optional(),details:detailsTrabajo.optional(),...pasosTrabajo,selected_type:z.enum(['fija','removible','implante']).optional(),catalog_item_id:uuid.nullable().optional(),catalog_item_version:version.nullable().optional(),quantity:workQuantity,description:textoCaptura(10000).nullable().optional().default(null),instructions:textoCaptura(10000).nullable().optional().default(null),urgent:z.boolean(),requested_due_date:z.iso.date().nullable().optional().default(null),requested_due_time:horaDeseada,lines:z.array(line).max(100)}).refine(...horaConFecha)).min(1).max(100).refine(ws=>new Set(ws.map(w=>w.client_work_key)).size===ws.length)});
+ sent_items:z.array(sentItem).max(32767).optional(),tooth_states:z.array(state).max(52),works:z.array(z.strictObject({client_work_key:uuid,work_id:uuid.optional(),sent_items:z.array(sentItem).max(32767).optional(),planned_proofs:z.array(plannedProof).max(32767).optional(),cancelled_proofs:z.array(z.strictObject({proof_id:uuid,expected_revision:z.string().regex(/^(0|[1-9][0-9]*)$/).max(18),reason:motivoCaptura().min(1)})).max(32767).optional(),details:detailsTrabajo.optional(),...pasosTrabajo,selected_type:z.enum(TIPOS_CAPTURA).optional(),catalog_item_id:uuid.nullable().optional(),catalog_item_version:version.nullable().optional(),quantity:workQuantity,description:textoCaptura(10000).nullable().optional().default(null),instructions:textoCaptura(10000).nullable().optional().default(null),urgent:z.boolean(),requested_due_date:z.iso.date().nullable().optional().default(null),requested_due_time:horaDeseada,lines:z.array(line).max(100)}).refine(...horaConFecha)).min(1).max(100).refine(ws=>new Set(ws.map(w=>w.client_work_key)).size===ws.length)});
 export const cuerpoEditarBorradorCaptura=cuerpoBorradorCaptura.extend({expected_revision:version,reason:motivoCaptura().min(1)});
 export const archivosDeclaradosCaptura={attachment_ids:z.array(uuid).max(32767).optional().default([]),scan_link_ids:z.array(uuid).max(32767).optional().default([])};
 export const cuerpoAccionBorradorCaptura=z.strictObject({context_id:uuid,expected_revision:version});
@@ -41,5 +42,5 @@ export const cuerpoAccionBorradorCaptura=z.strictObject({context_id:uuid,expecte
 export const proyeccionClinicaCaptura=z.object({
  header:z.object({dentition:z.enum(['adulta','infantil','mixta'])}),
  tooth_states:z.array(state).max(52),
- works:z.array(z.object({client_work_key:uuid,selected_type:z.enum(['fija','removible','implante']).optional(),catalog_item_id:uuid.nullable().optional(),catalog_item_version:version.nullable().optional(),lines:z.array(line).min(1).max(100)})).min(1).max(100),
+ works:z.array(z.object({client_work_key:uuid,selected_type:z.enum(TIPOS_CAPTURA).optional(),catalog_item_id:uuid.nullable().optional(),catalog_item_version:version.nullable().optional(),lines:z.array(line).min(1).max(100)})).min(1).max(100),
 });

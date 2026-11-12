@@ -7,15 +7,15 @@ import {abrirPeriodo, calcularPeriodo, enviarRevision, registrarAjuste, aprobarP
 // confirmada por el laboratorio (payroll.contract.md §3): todo se cambia en Configuración → Nómina por destajo.
 const COORDINADOR = 'a0000000-0000-4000-8000-000000000002';
 const MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
-// Tarifas del prototipo (responsable / colaborador por pieza). «implantologia» del prototipo = línea `implanto`.
+// Tarifas del prototipo (responsable / colaborador por pieza). «implantologia» del prototipo = línea `implanto`; `barras` copia sus tarifas (EJEMPLO).
 const TARIFAS = {
-  escaneo: [['fija', '22', '9'], ['removible', '26', '10'], ['implanto', '30', '12']],
-  recepcion: [['fija', '18', '7'], ['removible', '20', '8'], ['implanto', '24', '10']],
-  diseno: [['fija', '45', '18'], ['removible', '50', '20'], ['implanto', '60', '24']],
-  produccion: [['fija', '28', '11'], ['removible', '32', '13'], ['implanto', '36', '14']],
-  acabado: [['fija', '15', '6'], ['removible', '15', '6'], ['implanto', '18', '7']],
-  calidad: [['fija', '20', '8'], ['removible', '22', '9'], ['implanto', '26', '10']],
-  entrega: [['fija', '12', '5'], ['removible', '12', '5'], ['implanto', '14', '6']],
+  escaneo: [['fija', '22', '9'], ['removible', '26', '10'], ['implanto', '30', '12'], ['barras', '30', '12']],
+  recepcion: [['fija', '18', '7'], ['removible', '20', '8'], ['implanto', '24', '10'], ['barras', '24', '10']],
+  diseno: [['fija', '45', '18'], ['removible', '50', '20'], ['implanto', '60', '24'], ['barras', '60', '24']],
+  produccion: [['fija', '28', '11'], ['removible', '32', '13'], ['implanto', '36', '14'], ['barras', '36', '14']],
+  acabado: [['fija', '15', '6'], ['removible', '15', '6'], ['implanto', '18', '7'], ['barras', '18', '7']],
+  calidad: [['fija', '20', '8'], ['removible', '22', '9'], ['implanto', '26', '10'], ['barras', '26', '10']],
+  entrega: [['fija', '12', '5'], ['removible', '12', '5'], ['implanto', '14', '6'], ['barras', '14', '6']],
 };
 // Reglas por empleado del prototipo, con sus estaciones llevadas a las estaciones sembradas (fresado → producción,
 // atornillado → acabado).

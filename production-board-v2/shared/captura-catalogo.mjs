@@ -1,5 +1,5 @@
 // SPEC §5.5: vocabulario propio del catálogo; sin políticas o valores comerciales de fábrica.
-export const TIPOS_CAPTURA = ['fija','removible','implante'];
+export const TIPOS_CAPTURA = ['fija','removible','implante','barras'];
 export const UNIDADES_COBRO = ['pieza','unidad_puente','papel_puente','aparato','arcada','protesis','gancho','cantidad','celda','incluido'];
 export const PAPELES_CAPTURA = ['unidad','pilar_puente','pontico','diente_repuesto','pilar_removible','anclaje_componente'];
 import {CLAVES_FORMATO_IMPLANTE} from './captura-formato-implante.mjs';

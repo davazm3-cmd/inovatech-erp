@@ -71,7 +71,7 @@ export async function sembrar(c, config) {
   // Catálogos técnicos (Configuración → Catálogos y listas). Valores del prototipo, rotulados como ejemplo.
   const catalogos = {
     tipos_trabajo: [['fija', 'Fija', 'Prótesis fija: coronas, puentes, carillas.'], ['removible', 'Removible', 'Prótesis removible total o parcial.'],
-      ['implante', 'Implantología', 'Restauraciones sobre implantes.']],
+      ['implante', 'Implantología', 'Restauraciones sobre implantes.'], ['barras', 'Barras', 'Barras sobre implantes (All on X).']],
     materiales: [['zirconia', 'Zirconia', 'Discos/bloques para CAD/CAM.'], ['metal-ceramica', 'Metal-cerámica', null], ['acrilico', 'Acrílico', null], ['composite', 'Composite', null]],
     colores: [['vita-classical', 'VITA Classical A1–D4', 'Escala clásica de 16 tonos.'], ['vita-3d', 'VITA 3D-Master', null], ['blanco', 'Blanco dental', null]],
     unidades: [['unidad', 'Unidad', 'Conteo de piezas'], ['g', 'Gramo', null], ['ml', 'Mililitro', null], ['disco', 'Disco', null]],

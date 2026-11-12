@@ -54,11 +54,13 @@ que ese documento marca «Decide David» (§3 de ese documento) esperan su respu
   2026-11-03; los de carilla, inlay de cerámica o resina, totales y parciales, flexibles, rebases, encerado y diseño
   diagnóstico esperan PRO-33 en el cuestionario de Producción (detalle en `DECISIONES-RESPUESTAS-LABORATORIO-20261109.md`
   §12). Las rutas alternas siguen sin cambiar el motor (PRO-01, 2026-11-10).
-- **Barras como cuarto tipo de trabajo (PRO-04, laboratorio 2026-10-30; David 2026-11-10):** la captura tendrá Fija,
-  Removible, Implante y Barras (All on X). Hoy la barra se captura como implante y Barras no está construida. Su recorrido
+- **Barras como cuarto tipo de trabajo (PRO-04, laboratorio 2026-10-30; David 2026-11-10):** la captura tiene Fija,
+  Removible, Implante y Barras (All on X). Barras está construida como tipo y línea de producción propios (migración 226,
+  David 2026-11-11: «Completa»): se captura por arcada tocando los implantes donde se apoya y tiene filtro y pestaña en
+  Órdenes y tablero. Su plazo, conceptos, precios y ruta real no traen valor de fábrica. Su recorrido
   está en el artefacto «Flujos de producción del laboratorio», con tres familias: Fija PF1 sin encía, Fija PF2/PF3 con
-  encía y Removible. Antes de construirla esperan respuesta BAR-01 a BAR-12 del cuestionario «Dudas sobre el apartado de
-  Barras». Entre ellas están: los nombres frente a la lista de precios, el provisional de PMMA o nylon, quién decide PF1
+  encía y Removible. Esperan respuesta BAR-01 a BAR-12 del cuestionario «Dudas sobre el apartado de
+  Barras» para cargar esos datos. Entre ellas están: los nombres frente a la lista de precios, el provisional de PMMA o nylon, quién decide PF1
   o PF2/PF3, la frontera con «Sobre implante», el plazo de la línea y los datos obligatorios de la orden (BAR-11, junto
   con PRO-20).
 - **Plazos de fábrica (PRO-08, 2026-11-10):** 5, 7 y 10 días por línea; se ajusta la semilla (hoy 6, 8 y 9).
@@ -242,7 +244,7 @@ Inovatech es el piloto: se probará con un laboratorio real y será la base de L
 | 3 | Presupuesto | Orden en borrador que el laboratorio publica; la clínica la ve y la convierte en pedido. | C13 |
 | 4 | Aceptación | El laboratorio acepta o devuelve cada pedido de forma explícita. Queda quién pidió (usuario y dentista; sin cédula, por decisión de David), quién aceptó, cuándo y qué versión. | C13; H-59; H-141; DEC-CAP-72 |
 | 5 | Cliente, dentista, sucursal y paciente | Clínica → dentista → sucursal; dentista independiente; paciente por nombre, sin directorio. Ninguna orden sin dentista. | C13; DP20; DP30; ACC-01 |
-| 6 | Tipos de trabajo y Servicios | **Hoy: Fija, Removible e Implante; Barras será el cuarto, sin construir (PRO-04; espera BAR-01 a BAR-12)** (captura simplificada, David 2026-10-30; PRO-33 del laboratorio, 2026-10-31: no manejan guardas ni ortodoncia; migración 218). Antes: fija, removible, guarda oclusal, ortodoncia e implantes, con un apartado de Servicios. | C9; DP12; DP29 |
+| 6 | Tipos de trabajo y Servicios | **Hoy: Fija, Removible, Implante y Barras (PRO-04, migración 226; plazo, conceptos y precios de Barras esperan BAR-01 a BAR-12)** (captura simplificada, David 2026-10-30; PRO-33 del laboratorio, 2026-10-31: no manejan guardas ni ortodoncia; migración 218). Antes: fija, removible, guarda oclusal, ortodoncia e implantes, con un apartado de Servicios. | C9; DP12; DP29 |
 | 7 | Odontograma estilo exocad | Estado del diente y papel en cada línea; dentición; selección múltiple, por rango, por cuadrante, arcada o todos; «copiar a»; póntico, pilar, conectores, implante y color por diente. | C7; C8; DP24; radiografía §9.0 |
 | 8 | Conceptos y cálculo | Un solo modelo de precio con unidad de cobro por concepto; desglose con origen; una sola lista, sin segmentos (C1); descuentos; recargo de urgencia; redondeo; edición con precios vigentes antes de producción; congelamiento. | C1–C3; C5; C6; C11; DP1–DP4; DP6; DP12; DP22; DP23; DEC-CAP-36 |
 | 9 | Elementos enviados | Lista cerrada por tipo de trabajo con «Otro»; al menos uno; nunca se cobran. | C4; DP28 |
@@ -376,7 +378,7 @@ como lo pide esta SPEC.
 | **Devolución** | El laboratorio regresa el pedido con observaciones para que se corrija. | `order_reviews` con `outcome='requiere_correccion'` | — |
 | **Solicitud de cambio** | Lo que la clínica pide cambiar, o cancelar, después de la aceptación. El laboratorio la aplica o la rechaza. | No existe: adición | C13; H-70 |
 | **Trabajo** | Parte de la orden que se fabrica y se entrega junta: una UP. Lleva su tipo, sus líneas, su urgencia y su fecha compromiso. | `works`, `work_versions` | DP14; SPEC-02 |
-| **Tipo de trabajo** | Fija, Removible o Implante (2026-10-30; migración 218 retiró ortodoncia, guardas y servicios). Barras (All on X) será el cuarto (PRO-04), sin construir: espera BAR-01 a BAR-12. Cada concepto pertenece a uno. | `catalog_items.category` (`migrations/001_capture.sql:58`) | C9; DP29 |
+| **Tipo de trabajo** | Fija, Removible, Implante o Barras (2026-10-30; migración 218 retiró ortodoncia, guardas y servicios; 226 agregó Barras, PRO-04). Cada concepto pertenece a uno. | `catalog_items.category` (`migrations/001_capture.sql:58`) | C9; DP29 |
 | **Servicios** | Apartado para servicios digitales (guía quirúrgica, modelo impreso, diseño, escaneo) y para servicios sobre un trabajo existente (por ejemplo, reparar o rebasar una guarda). | Categoría `servicios` | DP12; DP29 |
 | **Concepto** | Elemento del catálogo que se pide y se cobra. Declara tipo, unidad de cobro, días hábiles y qué datos clínicos pide. | `catalog_items`, `catalog_item_versions` | C1; C9 |
 | **Versión del concepto** | Copia fija del concepto con la que se capturó una línea. | `catalog_item_versions` | C2 |
