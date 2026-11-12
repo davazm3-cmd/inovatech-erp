@@ -3,6 +3,7 @@ import AltaImplanteCaptura from './AltaImplanteCaptura.jsx';
 import {esCampoFormatoImplante} from '../../../../../shared/captura-formato-implante.mjs';
 import {useState} from 'react';
 import {arcadaFDI,dientesDenticion,ordenBoca} from '../../../../../shared/captura-odontograma.mjs';
+import {posicionArcada} from './arcadaGeometria.mjs';
 import {fijarMetalCaptura,METALES_SIMPLES,fijarDatoClinicoCaptura,TIPOS_SIMPLES,RETENCIONES_CAPTURA,TEXTO_TOQUE_CAPTURA,TEXTO_SIN_ARCADA,arcadasCaptura,enArcadaCaptura,modoToqueCaptura,pideArcadaCaptura,pideRetencionCaptura,tocarDienteCaptura,fijarArcadaCaptura,fijarRetencionCaptura,pideCantidadCaptura,fijarCantidadCaptura,fijarImplanteCaptura,numeroPruebasCaptura,pruebasDelTrabajoCaptura,ajustarPruebasAlMaterialCaptura,cobrarPruebasCaptura,fijarNumeroPruebasCaptura,elegirPruebaCaptura,marcarEnviadoCaptura,fijarColorimetroCaptura,fijarTerminacionCaptura,fijarDisenoCaptura} from './capturaSimple.mjs';
 
 // Tarjeta de un trabajo en la captura simplificada (maqueta aprobada por David, 2026-10-30):
@@ -11,10 +12,7 @@ import {fijarMetalCaptura,METALES_SIMPLES,fijarDatoClinicoCaptura,TIPOS_SIMPLES,
 const ADULTOS=dientesDenticion('adulta');
 // Odontograma en arcada (maqueta aprobada por David, 2026-11-12): los 32 dientes sobre dos medias elipses de 660×560 px,
 // vistos de frente al paciente (su derecha a la izquierda). Mismas medidas que la maqueta.
-const BOCA={cx:330,rx:285,ry:210,superior:245,inferior:305,mitad:21};
-const DIENTES=['superior','inferior'].flatMap(a=>ordenBoca(ADULTOS.filter(n=>arcadaFDI(n)===a)).map((n,i,fila)=>{
- const th=Math.PI-(i+0.5)/fila.length*Math.PI,dy=BOCA.ry*Math.sin(th);
- return {n,a,x:Math.round(BOCA.cx+BOCA.rx*Math.cos(th)-BOCA.mitad),y:Math.round((a==='superior'?BOCA.superior-dy:BOCA.inferior+dy)-BOCA.mitad)};}));
+const DIENTES=['superior','inferior'].flatMap(a=>ordenBoca(ADULTOS.filter(n=>arcadaFDI(n)===a)).map((n,i,fila)=>({n,a,...posicionArcada(i,fila.length,a)})));
 const MARCA={unidad:'Corona',anclaje_componente:'Implante',diente_repuesto:'Falta',pilar_removible:'Gancho'};
 const def=i=>i?.definition??i;
 const activa=p=>!p.cancel_reason&&!['cancelada','cerrada_por_cancelacion'].includes(p.state);
