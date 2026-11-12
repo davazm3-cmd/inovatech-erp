@@ -56,13 +56,21 @@ export const formularioDe = (fields, payload) =>
 // Fila nueva de una lista (valores vacíos o los que proponga la definición).
 const filaNueva = (field, extra = {}) => ({ ...aFormulario({ type: 'grupo', fields: field.fields }, undefined), ...(field.nuevo ?? {}), ...extra });
 
+// El tope técnico de un entero de base de datos (2147483647) no es un límite que le importe a quien captura: solo se pide el mínimo.
+const TOPE_TECNICO = 2147483647;
+export function mensajeRango({ min, max }) {
+  const sinTope = max === undefined || max >= TOPE_TECNICO;
+  if (min !== undefined && sinTope) return `Debe ser ${min} o más.`;
+  if (min === undefined && max !== undefined) return `Debe ser ${max} o menos.`;
+  return `Debe estar entre ${min} y ${max}.`;
+}
 function numero(field, texto, ruta, errores, entero) {
   const t = String(texto ?? '').trim().replace(',', '.');
   if (!t && field.nullable) return null;
   const ok = entero ? /^-?\d+$/.test(t) : /^-?\d+(\.\d+)?$/.test(t);
   if (!ok) { errores[ruta] = entero ? 'Escribe un número entero.' : 'Escribe un número.'; return null; }
   const n = Number(t);
-  if ((field.min !== undefined && n < field.min) || (field.max !== undefined && n > field.max)) errores[ruta] = `Debe estar entre ${field.min} y ${field.max}.`;
+  if ((field.min !== undefined && n < field.min) || (field.max !== undefined && n > field.max)) errores[ruta] = mensajeRango(field);
   return n;
 }
 function fechaValida(t) {

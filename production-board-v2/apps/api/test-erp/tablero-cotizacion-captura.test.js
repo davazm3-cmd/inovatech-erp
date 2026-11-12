@@ -61,3 +61,15 @@ test('Tablero: aprobar o devolver una orden de Captura responde 409 REVISION_EN_
  assert.equal(d.status,409,JSON.stringify(d.body));assert.equal(d.body.code,'REVISION_EN_CAPTURA');
  assert.deepEqual(await admin_(id),antes);
 });
+
+// Hallazgos 7 y 8 de la revisión de coordinador (2026-11-12): la ficha de Órdenes cancelaba e incorporaba órdenes de Captura por
+// el tablero y la base respondía 503 («cancellation history required», «operación no reservada»). Ahora dice dónde se hace.
+test('Tablero: incorporar o cancelar una orden de Captura responde 409 ACCION_EN_CAPTURA sin cambiar la orden',async()=>{
+ const id=await ordenConExtras([impresion]);
+ const t=await cotizacionTablero(id),antes=await admin_(id);
+ const i=await http.post(admin,`/api/v1/tablero/ordenes/${id}/incorporacion`,{expected_revision:t.revision});
+ assert.equal(i.status,409,JSON.stringify(i.body));assert.equal(i.body.code,'ACCION_EN_CAPTURA');
+ const c=await http.post(admin,`/api/v1/tablero/ordenes/${id}/cancelacion`,{expected_revision:t.revision,reason:'Cancelar SINTÉTICO'});
+ assert.equal(c.status,409,JSON.stringify(c.body));assert.equal(c.body.code,'ACCION_EN_CAPTURA');
+ assert.deepEqual(await admin_(id),antes);
+});

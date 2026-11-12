@@ -9,12 +9,20 @@ const sha256b64=v=>createHash('sha256').update(v).digest('base64');
 
 // Páginas fijas para navegaciones (sin datos del intento, del token ni de la cuenta). Fuera de navegación, cada rechazo
 // conserva su contrato JSON {code,message,request_id}.
+// Estilo en línea de las páginas fijas (tipografía de sistema y colores del ERP); la CSP lo admite solo por su huella.
+const ESTILO_PAGINA=`body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:16px;box-sizing:border-box;background:#f2f5f9;color:#141b2d;font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;line-height:1.5}
+main{width:100%;max-width:26rem;background:#fff;border:1px solid #dde3ec;border-radius:12px;padding:24px;box-shadow:0 1px 3px rgba(20,27,45,.08)}
+h1{margin:0 0 12px;font-size:1.25rem}p{margin:0 0 12px;color:#4a5568}a{color:#0f62c8}
+label{display:block;margin:12px 0 4px;font-weight:600;color:#141b2d}
+input{width:100%;box-sizing:border-box;padding:8px 10px;border:1px solid #c5cedb;border-radius:8px;font:inherit}
+button{margin:12px 8px 0 0;padding:8px 16px;border:0;border-radius:8px;background:#0f62c8;color:#fff;font:inherit;font-weight:600;cursor:pointer}
+@media(prefers-color-scheme:dark){body{background:#0e121c;color:#f1f4f8}main{background:#161c29;border-color:#262d3d}p{color:#a5aebd}label{color:#f1f4f8}a{color:#5b9cf0}input{background:#0e121c;border-color:#262d3d;color:#f1f4f8}}`;
 function pagina(titulo,parrafos,{acciones=[],formulario='',script=null,formAction="'none'"}={}) {
- const html=`<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${esc(titulo)}</title></head>
+ const html=`<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${esc(titulo)}</title><style>${ESTILO_PAGINA}</style></head>
 <body><main><h1>${esc(titulo)}</h1>
 ${parrafos.map(p=>`<p>${esc(p)}</p>`).join('\n')}${formulario}
 ${acciones.map(([href,texto])=>`<p><a href="${esc(href)}">${esc(texto)}</a></p>`).join('\n')}</main>${script?`<script>${script}</script>`:''}</body></html>`;
- const csp=`default-src 'none'; base-uri 'none'; form-action ${formAction}; frame-ancestors 'none'${script?`; script-src 'sha256-${sha256b64(script)}'`:''}`;
+ const csp=`default-src 'none'; base-uri 'none'; form-action ${formAction}; frame-ancestors 'none'; style-src 'sha256-${sha256b64(ESTILO_PAGINA)}'${script?`; script-src 'sha256-${sha256b64(script)}'`:''}`;
  return {html,csp};
 }
 function enviarPagina(reply,status,{html,csp}) {

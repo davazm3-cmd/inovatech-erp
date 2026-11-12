@@ -40,11 +40,17 @@ const Field = ({ label, value }) => (
 // Etapas reales: revisión → producción (UP en flujo / listas) → entrega.
 const Pipeline = ({ d }) => {
   const rev = REVISION[d.review_status] || REVISION.en_revision;
-  const prodDone = d.units_total > 0 && d.units_in_flow === 0;
+  // Una unidad cancelada no cuenta como terminada ni como pendiente de entrega: se cuentan solo las vigentes y las canceladas
+  // se dicen aparte (una orden cancelada con su unidad en Recepción decía «1/1 UP terminadas» en verde).
+  const canceladas = d.units_cancelled ?? 0;
+  const vigentes = (d.units_total ?? 0) - canceladas;
+  const textoCanceladas = canceladas ? `${canceladas} UP cancelada${canceladas === 1 ? '' : 's'}` : '';
+  const prodDone = vigentes > 0 && d.units_in_flow === 0;
   const steps = [
     { label: 'Revisión', sub: rev.label, done: d.review_status === 'revisada_conforme', rejected: d.review_status === 'requiere_correccion', tone: rev.tone },
-    { label: 'Producción', sub: d.units_total ? `${d.units_total - d.units_in_flow}/${d.units_total} UP terminadas` : 'Sin incorporar', done: prodDone, tone: 'teal' },
-    { label: 'Entrega', sub: d.units_total ? `${d.units_delivered}/${d.units_total} entregadas` : 'Pendiente', done: Boolean(d.delivered_at), tone: 'emerald' },
+    { label: 'Producción', sub: vigentes > 0 ? [`${vigentes - d.units_in_flow}/${vigentes} UP terminadas`, textoCanceladas].filter(Boolean).join(' · ')
+      : textoCanceladas || 'Sin incorporar', done: prodDone, tone: 'teal' },
+    { label: 'Entrega', sub: vigentes > 0 ? `${d.units_delivered}/${vigentes} entregadas` : canceladas ? 'No aplica' : 'Pendiente', done: Boolean(d.delivered_at), tone: 'emerald' },
   ];
   return (
     <div className="flex items-stretch gap-2">

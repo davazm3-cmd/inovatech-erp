@@ -1014,6 +1014,8 @@ const ACCIONES_PERMISO = {
   aprobar_compras: 'Aprobar compras', politica_compras: 'Administrar la política de compras', recetas: 'Mantener recetas', cancelar: 'Cancelar',
   // AUD-09 (H-42, migración 074): la política de conteos, como la de compras, con su propio permiso.
   politica_conteos: 'Administrar la política de conteos',
+  // Órdenes: exportar el listado y exportarlo con el nombre del paciente (AUD-24); administrar = T17 a T19 de la SPEC.
+  exportar: 'Exportar', exportar_pacientes: 'Exportar con datos de pacientes', administrar: 'Administrar',
 };
 // Permisos cuya acción sola no los describe (por código completo). AUD-23: «Política de nómina» solo hace falta para apagar una
 // regla de cuatro ojos; de fábrica no lo tiene ningún rol que ajuste, apruebe o pague.

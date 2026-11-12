@@ -595,3 +595,22 @@
 #captura-maqueta .captura-simple-leyenda .muestra.implante{border-radius:50%;background:#FFF4E0;border:2px solid #B45309}
 #captura-maqueta .captura-simple-leyenda .muestra.gancho{background:#fff;border:2px dashed var(--color-trabajo)}
 #captura-maqueta .captura-simple-leyenda .muestra.fuera{background:#E5EAF0}
+
+/* Paneles de la orden guardada (caso y archivo, revisión, decisión, acciones de estado, repetición, impresión, ajustes,
+   cancelación de un trabajo): no tienen clases propias y salían como HTML plano (revisión coordinador 2026-11-12). Se les da
+   la tarjeta y los controles de la maqueta sin tocar su marcado, que las pruebas de Captura leen por data-capture-id. */
+#captura-maqueta section[data-capture-id$="-panel.pantalla-01"]{background:#fff;border:1px solid var(--m-borde);border-radius:14px;padding:20px 24px;margin:16px 0 0;display:flex;flex-direction:column;gap:12px;color:var(--m-texto);min-width:0}
+#captura-maqueta section[data-capture-id$="-panel.pantalla-01"] :is(h2,h3,legend){margin:0;font-size:1rem;font-weight:700;color:var(--m-texto);line-height:1.3}
+#captura-maqueta section[data-capture-id$="-panel.pantalla-01"] h3{font-size:.9rem}
+#captura-maqueta section[data-capture-id$="-panel.pantalla-01"] :is(p,li){margin:0;font-size:.875rem;line-height:1.5}
+#captura-maqueta section[data-capture-id$="-panel.pantalla-01"] :is(form,fieldset,div):not([class]){display:flex;flex-direction:column;gap:10px;min-width:0}
+#captura-maqueta section[data-capture-id$="-panel.pantalla-01"] fieldset{border:1px solid var(--m-linea);border-radius:10px;padding:12px 14px;margin:0}
+#captura-maqueta section[data-capture-id$="-panel.pantalla-01"] label{display:flex;flex-direction:column;gap:4px;font-size:.8125rem;font-weight:600;color:var(--m-suave)}
+#captura-maqueta section[data-capture-id$="-panel.pantalla-01"] label:has(>input:is([type=checkbox],[type=radio])){flex-direction:row;align-items:center;gap:8px;font-weight:500;color:var(--m-texto)}
+#captura-maqueta section[data-capture-id$="-panel.pantalla-01"] :is(select,input:not([type=checkbox],[type=radio],[type=file]),textarea){width:100%;max-width:100%;box-sizing:border-box;border:1px solid var(--m-campo);border-radius:8px;padding:8px 10px;font:inherit;font-size:.875rem;font-weight:400;color:var(--m-texto);background:#fff}
+#captura-maqueta section[data-capture-id$="-panel.pantalla-01"] textarea{min-height:72px;resize:vertical}
+#captura-maqueta section[data-capture-id$="-panel.pantalla-01"] :is(select,input,textarea):focus-visible{outline:2px solid var(--m-azul);outline-offset:1px}
+#captura-maqueta section[data-capture-id$="-panel.pantalla-01"] button:not([class]){align-self:flex-start;border:1px solid var(--m-campo);border-radius:8px;padding:8px 14px;background:#fff;color:var(--m-texto);font:inherit;font-size:.875rem;font-weight:600;cursor:pointer}
+#captura-maqueta section[data-capture-id$="-panel.pantalla-01"] button:not([class])[type=submit]{background:var(--m-azul);border-color:var(--m-azul);color:#fff}
+#captura-maqueta section[data-capture-id$="-panel.pantalla-01"] button:not([class]):disabled{opacity:.5;cursor:not-allowed}
+#captura-maqueta section[data-capture-id$="-panel.pantalla-01"] :is(ul,ol){margin:0;padding-left:1.1rem;display:flex;flex-direction:column;gap:4px}

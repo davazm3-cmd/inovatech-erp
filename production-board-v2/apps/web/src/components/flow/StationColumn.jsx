@@ -4,6 +4,7 @@ import { fmtHours, fmtMin, scoreTone } from '@/lib/flow';
 import ProductionUnitCard from './ProductionUnitCard';
 import { UtilizationBar, TONE } from './shared';
 import { PLAZOS } from '@/data/flow';
+import { sinCapacidad, TEXTO_SIN_CAPACIDAD } from '@/lib/utilizacion';
 
 // Columna de estación del Motor de Flujo. El encabezado es sticky dentro del
 // contenedor que hace scroll (.board-scroll): al bajar por las tarjetas nunca se
@@ -19,13 +20,15 @@ const Cell = ({ label, value, tone, title }) => (
 
 const StationColumn = ({ station, units, isConstraint, onComplete, onMove, onReturn, onOpenTimeline, onOpenStation, onStart, onDeliver, onInspect }) => {
   const Icon = station.icon;
-  const sat = station.saturacion;
+  // Con capacidad 0 o sin configurar no hay porcentaje ni sobrecapacidad que mostrar («Utilización 400%» con capacidad 0).
+  const sinCap = sinCapacidad(station.capacityTotal);
+  const sat = sinCap ? { tone: 'slate', label: TEXTO_SIN_CAPACIDAD } : station.saturacion;
   const uTone = sat.tone;
   const cTone = scoreTone(station.constraintScore);
   const urgent = units.filter((u) => u.priority !== 'normal').length;
-  const over = station.sobrecapacidad > 0;
+  const over = !sinCap && station.sobrecapacidad > 0;
   const capTitle = `Capacidad Utilizada ${station.capacityUsed} UP (${station.processedToday} procesadas hoy + ${station.wip} en proceso) de Capacidad Total ${station.capacityTotal} UP/día`;
-  const utilTitle = `Utilización = Utilizada ÷ Total × 100 = ${station.capacityUsed} ÷ ${station.capacityTotal} × 100 = ${station.utilization}%${over ? `\nSobrecapacidad: ${station.motivoSobrecapacidad}` : ''}`;
+  const utilTitle = sinCap ? `${TEXTO_SIN_CAPACIDAD}: la capacidad diaria de la estación se configura en Configuración` : `Utilización = Utilizada ÷ Total × 100 = ${station.capacityUsed} ÷ ${station.capacityTotal} × 100 = ${station.utilization}%${over ? `\nSobrecapacidad: ${station.motivoSobrecapacidad}` : ''}`;
 
   return (
     <section
@@ -72,11 +75,11 @@ const StationColumn = ({ station, units, isConstraint, onComplete, onMove, onRet
         <div className="mt-2 grid grid-cols-[1.25fr_1fr_0.9fr] gap-x-2">
           <Cell label="Trabajo en Proceso" value={`${station.wip} UP`} title="UP en cola, asignadas, en proceso, inspección, retrabajo o bloqueadas" />
           <Cell label="Capacidad" value={`${station.capacityUsed} / ${station.capacityTotal}`} tone={over ? 'red' : undefined} title={capTitle} />
-          <Cell label="Utilización" value={`${station.utilization}%`} tone={uTone} title={utilTitle} />
+          <Cell label="Utilización" value={sinCap ? '—' : `${station.utilization}%`} tone={uTone} title={utilTitle} />
         </div>
         <div className="mt-1.5 flex items-center gap-2" title={utilTitle}>
           <span className="shrink-0 text-[10px] text-muted-foreground">Saturación</span>
-          <UtilizationBar pct={station.utilization} tone={uTone} className="flex-1" />
+          <UtilizationBar pct={sinCap ? 0 : station.utilization} tone={uTone} className="flex-1" />
           <span className={cn('shrink-0 rounded-full border px-1.5 py-px text-[10px] font-semibold', TONE[uTone].border, TONE[uTone].bg, TONE[uTone].text)}>
             {over ? `${sat.label} +${station.sobrecapacidad}` : sat.label}
           </span>
@@ -96,11 +99,11 @@ const StationColumn = ({ station, units, isConstraint, onComplete, onMove, onRet
           <Cell label="Eficiencia est." value={station.flowEff == null ? '—' : `${station.flowEff}%`} title="Estimación: minutos estándar ÷ (espera medida + minutos estándar) de las UP en la estación" />
           <Cell
             label="Disponible"
-            value={`${station.capacityAvailable} UP`}
-            tone={station.capacityAvailable < 0 ? 'red' : station.capacityAvailable === 0 ? 'amber' : undefined}
+            value={sinCap ? '—' : `${station.capacityAvailable} UP`}
+            tone={sinCap ? undefined : station.capacityAvailable < 0 ? 'red' : station.capacityAvailable === 0 ? 'amber' : undefined}
             title={`Disponible = Total − Utilizada = ${station.capacityTotal} − ${station.capacityUsed} = ${station.capacityAvailable}${over ? ' (negativa: sobrecapacidad)' : ''}`}
           />
-          <Cell label="Libre / Reserv." value={`${station.capacityFree} / ${station.capacityReserved}`} tone={station.capacityFree < 0 ? 'red' : undefined} title={`Disponible ${station.capacityAvailable} = Libre ${station.capacityFree} + Reservada ${station.capacityReserved} (UP que llegan de la estación anterior)`} />
+          <Cell label="Libre / Reserv." value={sinCap ? '—' : `${station.capacityFree} / ${station.capacityReserved}`} tone={!sinCap && station.capacityFree < 0 ? 'red' : undefined} title={`Disponible ${station.capacityAvailable} = Libre ${station.capacityFree} + Reservada ${station.capacityReserved} (UP que llegan de la estación anterior)`} />
           <Cell label="Riesgo de Entrega" value={PLAZOS.umbralRiesgoH == null ? '—' : `${station.slaRisk} UP`} tone={station.slaRisk > 0 ? 'amber' : undefined} title="UP en la estación con buffer menor al umbral configurado o fecha compromiso incumplida" />
         </div>
         <p className="mt-1.5 flex items-center justify-between text-[10px] text-muted-foreground">
