@@ -11,7 +11,7 @@ import {ADMIN_ID, FINANZAS_ID, sid, operacion, ajuste} from './_util.js';
 export async function sembrar(c, config) {
   const lab = config.labId, tz = config.laboratoryTimezone;
   await ajuste(c, config, 'finanzas.aging', {limites_dias: [30, 60, 90]});
-  await ajuste(c, config, 'finanzas.estimaciones_flujo', {material_pct_por_linea: {fija: 34, removible: 28, implanto: 40, otros: 32}, mano_obra_por_minuto: 1.8});
+  await ajuste(c, config, 'finanzas.estimaciones_flujo', {material_pct_por_linea: {fija: 34, removible: 28, implanto: 40, barras: 40, otros: 32}, mano_obra_por_minuto: 1.8});
 
   const hoy = (await c.query('SELECT (clock_timestamp() AT TIME ZONE $1)::date::text AS d', [tz])).rows[0].d;
   const dia = async n => (await c.query('SELECT ($1::date-$2::int)::text AS d', [hoy, n])).rows[0].d;

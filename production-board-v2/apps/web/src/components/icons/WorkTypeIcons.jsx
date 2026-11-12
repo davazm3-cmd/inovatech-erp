@@ -331,7 +331,7 @@ export function getWorkIcon(order) {
   if (/modelo|yeso|antagonista|gu[ií]a quir/.test(w)) {
     return ModelIcon;
   }
-  if (/barra/.test(w)) {
+  if (/barra/.test(w) || cat === 'barras') {
     return ImplantBarIcon;
   }
   if (/implante|implantolog|atornillad|h[ií]brid/.test(w) || cat === 'implantologia') {

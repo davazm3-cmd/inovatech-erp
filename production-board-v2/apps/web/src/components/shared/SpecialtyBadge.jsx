@@ -9,6 +9,7 @@ import { cn } from '@/lib/utils';
  *   - Fija          → azul/slate
  *   - Removible     → morado suave
  *   - Implantología → verde/teal
+ *   - Barras        → ámbar
  *   - otra          → gris neutro
  *
  * Reglas UX:
@@ -17,7 +18,7 @@ import { cn } from '@/lib/utils';
  *     sistemas visuales de prioridad ni de estado.
  *
  * Props:
- *   - category: id de especialidad (fija | removible | implantologia | otros)
+ *   - category: id de especialidad (fija | removible | implantologia | barras | otros)
  *   - label:    texto a mostrar (opcional; por defecto CATEGORIES[category].label)
  *   - size:     "sm" (compacto, listados/cards) | "md" (detalle)
  *   - className: clases extra

@@ -87,7 +87,7 @@ test('CA-064: la impresión no despacha por tipo; imprime solo lo capturado, igu
  const g=htmlHojaProduccion(base('Guarda'),{printedAt:'hoy'}),f=htmlHojaProduccion(base('Corona'),{printedAt:'hoy'});
  assert.equal(g.replaceAll('Guarda','X'),f.replaceAll('Corona','X'));
  for(const label of ['Espacio interoclusal'])assert.ok(!g.includes(label)&&!f.includes(label));
- assert.deepEqual(TIPOS_CAPTURA,['fija','removible','implante']);
+ assert.deepEqual(TIPOS_CAPTURA,['fija','removible','implante','barras']);
 });
 
 test('CA-064: una sola fuente de etiquetas clínicas; editor e impresión muestran las mismas, campo por campo',()=>{

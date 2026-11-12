@@ -16,7 +16,10 @@ before(async () => {
     await c.query('BEGIN');
     clinic = randomUUID(); otherClinic = randomUUID();
     for (const [id, name] of [[clinic, 'Clínica ARR06 A SINTÉTICA'], [otherClinic, 'Clínica ARR06 B SINTÉTICA']])
-      await c.query("INSERT INTO customers(laboratory_id,id,kind,display_name) VALUES($1,$2,'clinic',$3)", [lab, id, name]);
+    { await c.query("INSERT INTO customers(laboratory_id,id,kind,display_name) VALUES($1,$2,'clinic',$3)", [lab, id, name]);
+      // Con perfil, como todo cliente real: otras pruebas del grupo eligen el primer cliente activo y, sin perfil, fallaban
+      // al azar cuando el UUID de esta clínica quedaba antes que los sembrados.
+      await c.query("INSERT INTO customer_profiles(laboratory_id,customer_id,code,status) VALUES($1,$2,$3,'activo')", [lab, id, `ARR06-${id.slice(0, 8)}`]); }
     dentistIds = []; otherDentistIds = [];
     for (let i = 0; i < TOTAL + 5; i++) {
       const id = randomUUID(), own = i < TOTAL;

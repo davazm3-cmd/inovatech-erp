@@ -10,7 +10,7 @@ const ESTACIONES = [
 const RESPONSABLES = {escaneo: 'a0000000-0000-4000-8000-000000000002', recepcion: 'a0000000-0000-4000-8000-000000000002', diseno: 'a0000000-0000-4000-8000-000000000003',
   produccion: 'a0000000-0000-4000-8000-000000000002', acabado: 'a0000000-0000-4000-8000-000000000003', calidad: 'a0000000-0000-4000-8000-000000000004',
   entrega: 'a0000000-0000-4000-8000-000000000006'};
-const LINEAS = [['fija', 'Fija'], ['removible', 'Removible'], ['implanto', 'Implanto']];
+const LINEAS = [['fija', 'Fija'], ['removible', 'Removible'], ['implanto', 'Implanto'], ['barras', 'Barras']];
 const CIERRE = [['inspeccion-final', 'Inspección final', 'calidad', 'obligatorio', 15], ['entrega', 'Folio, empaque y entrega', 'entrega', 'obligatorio', 10]];
 const RUTAS = [
   {code: 'R-FIJA-001', name: 'Corona de zirconio', line: 'fija', variant: 'Corona unitaria · zirconio', versions: [
@@ -29,7 +29,7 @@ const RUTAS = [
     {status: 'publicada', notes: 'Añade prueba de dientes antes del procesado.', nodes: [['recepcion', 'Recepción de modelos', 'recepcion', 'obligatorio', 15],
       ['diseno', 'Planeación y montaje', 'diseno', 'obligatorio', 30], ['prueba-dientes', 'Prueba de dientes', 'acabado', 'decision', 20],
       ['procesado', 'Procesado acrílico', 'produccion', 'obligatorio', 70], ['pulido', 'Acabado y pulido', 'acabado', 'obligatorio', 25]]}]},
-  {code: 'R-IMP-001', name: 'Barra de fijación sobre implantes', line: 'implanto', variant: 'Barra · 4 implantes · titanio', versions: [
+  {code: 'R-IMP-001', name: 'Barra de fijación sobre implantes', line: 'barras', variant: 'Barra · 4 implantes · titanio', versions: [
     {status: 'publicada', notes: 'Incluye verificación de tornillos tras fresado.', nodes: [['escaneo', 'Escaneo de modelo', 'escaneo', 'obligatorio', 30],
       ['recepcion', 'Recepción de componentes', 'recepcion', 'obligatorio', 15], ['diseno-barra', 'Diseño CAD de barra', 'diseno', 'obligatorio', 50],
       ['fresado-ti', 'Fresado de titanio', 'produccion', 'obligatorio', 60], ['tornillos', 'Verificación de tornillos', 'acabado', 'obligatorio', 20],
@@ -48,7 +48,7 @@ export const VARIANTES = [
   ['fija', 'Puente metal-cerámica', 'R-FIJA-002', [['SKU-COCR', '5', 'fundicion'], ['SKU-PORC-OPACA', '10', 'ceramica']]],
   ['fija', 'Puente de zirconio', 'R-FIJA-001', [['SKU-ZIR-DISCO', '1', 'fresado']]],
   ['fija', 'Carilla de porcelana', 'R-FIJA-001', [['SKU-PORC-OPACA', '2', 'caracterizacion']]],
-  // Toda variante de categoría crítica (fija, removible, implante) necesita receta: sin ella, el evento de la orden
+  // Toda variante de categoría crítica (fija, removible, implante, barras) necesita receta: sin ella, el evento de la orden
   // queda en cuarentena para resolución autorizada (regla heredada de demanda efectiva).
   ['fija', 'Inlay de composite', 'R-FIJA-001', [['SKU-RESINA', '2', 'caracterizacion']]],
   ['removible', 'Prótesis total', 'R-REM-001', [['SKU-RESINA', '20', 'procesado']]],
@@ -57,10 +57,10 @@ export const VARIANTES = [
   ['removible', 'Rebase de prótesis', 'R-REM-001', [['SKU-RESINA', '6', 'procesado']]],
   ['removible', 'Prótesis parcial flexible', 'R-REM-001', [['SKU-RESINA', '10', 'procesado']]],
   ['implante', 'Corona sobre implante', 'R-IMP-002', [['SKU-ZIR-DISCO', '1', 'fresado'], ['SKU-TORNILLO', '1', 'prueba-ajuste']]],
-  ['implante', 'Barra de fijación', 'R-IMP-001', [['SKU-COCR', '8', 'fresado-ti'], ['SKU-TORNILLO', '4', 'tornillos']]],
-  ['implante', 'Prótesis híbrida', 'R-IMP-001', [['SKU-RESINA', '25', 'revestimiento'], ['SKU-TORNILLO', '4', 'tornillos']]],
+  ['barras', 'Barra de fijación', 'R-IMP-001', [['SKU-COCR', '8', 'fresado-ti'], ['SKU-TORNILLO', '4', 'tornillos']]],
+  ['barras', 'Prótesis híbrida', 'R-IMP-001', [['SKU-RESINA', '25', 'revestimiento'], ['SKU-TORNILLO', '4', 'tornillos']]],
 ];
-const RUTA_BASE = {fija: 'R-FIJA-001', removible: 'R-REM-001', implante: 'R-IMP-001'};
+const RUTA_BASE = {fija: 'R-FIJA-001', removible: 'R-REM-001', implante: 'R-IMP-002', barras: 'R-IMP-001'};
 const RUTA_DENTAL = {'dental-v1/bridge': 'R-FIJA-002', 'dental-v1/total': 'R-REM-001', 'dental-v1/mixed': 'R-FIJA-001'};
 
 export async function sembrar(c, config) {

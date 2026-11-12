@@ -55,7 +55,7 @@ import TrabajoCapturaSimple from '@/components/captura/TrabajoCapturaSimple';
 import {TIPOS_SIMPLES,estadosBocaCaptura,choquesBocaCaptura,unionEnviadosCaptura,repartirEnviadosCaptura,erroresPruebasSimplesCaptura,dtoPasosTrabajoCaptura} from '@/components/captura/capturaSimple.mjs';
 import './captura-orden.css';
 
-// R-60/CA-060: nombres y orden de los seis tipos según la SPEC.
+// R-60/CA-060: nombres y orden de los cuatro tipos según la SPEC.
 export const TIPOS_EDITOR=NOMBRES_TIPO_CAPTURA;
 export const ENLACE_CATALOGO_CAPTURA='/?modulo=configuracion&pestana=catalogos';
 const blankHeader=()=>({patient_reference:'',requesting_dentist_id:'',dentition:'adulta',origin_channel:'',received_at:'',requested_due_date:'',requested_due_time:'',instructions:''});

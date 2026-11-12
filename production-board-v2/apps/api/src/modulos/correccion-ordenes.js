@@ -12,6 +12,7 @@ import {receiptFrom, revision, fail, audit, notify, preautorizar} from '../comun
 import {eventoOrden} from '../dominio/ordenes.js';
 import {reponerNecesidad} from '../dominio/custodia.js';
 import {liberarDemanda, materialAfectado, demandaPorReservar, avisarMaterialPendiente} from '../dominio/demanda-reemplazo.js';
+import {TIPOS_CAPTURA} from '../../../../shared/captura-catalogo.mjs';
 
 // Corregir y reenviar una orden devuelta (SPEC-02 §9.5 (3) y §9.5.2 «Correcciones de trabajos»; SPEC-03 `corregirOrden`:
 // «lista explícita de altas/correcciones/retiros de pendientes, IDs estables»).
@@ -41,7 +42,7 @@ const TEXTO = z.string().max(10000).nullable();
 const TEXTO_CAPTURA = textoCaptura(10000).nullable();
 export const motivoCorreccionOrden = motivoCaptura().min(1);
 const trabajo = z.strictObject({
-  work_id: uuid, category: z.enum(['fija', 'removible', 'implante']),
+  work_id: uuid, category: z.enum(TIPOS_CAPTURA),
   catalog_item_id: uuid, catalog_item_version: z.string().regex(/^[1-9][0-9]*$/).max(18),
   quantity: workQuantity,
   unit: z.string().min(1).max(100), details_schema_version: z.string().min(1).max(100),

@@ -5,7 +5,7 @@ import {fechaLargaCaptura,listaConY} from '../../../../shared/captura-formato.mj
 
 const etiquetaCanal=c=>c||'Sin canal';
 const fecha=v=>v?new Date(v).toLocaleString('es-MX'):'';
-const TIPOS={fija:'Fija',removible:'Removible',implante:'Implante'};
+const TIPOS={fija:'Fija',removible:'Removible',implante:'Implante',barras:'Barras'};
 // §10.21: trabajos «tipo y cuántos» («Fija ×2 y Removible ×1»).
 export const textoTrabajos=tipos=>listaConY((tipos??[]).map(t=>`${TIPOS[t.type]??t.type} ×${t.count}`));
 const FILTROS_VACIOS={cliente:'',dentista:'',canal:'',urgentes:'',enviado_desde:'',enviado_hasta:'',deseada_desde:'',deseada_hasta:''};

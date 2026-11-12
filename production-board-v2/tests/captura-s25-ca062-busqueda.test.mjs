@@ -18,7 +18,7 @@ test('CA-062: en Implantes «PILAR personalizado» lo encuentra sin acentos ni m
   assert.deepEqual(conceptosEnOtrosTipos('  ','fija',lista),[]);
 });
 test('CA-062: nombres de tipo de R-60',()=>{
-  assert.deepEqual(Object.values(NOMBRE_TIPO_CAPTURA),['Fija','Implantes','Removible']);
+  assert.deepEqual(Object.values(NOMBRE_TIPO_CAPTURA),['Fija','Implantes','Removible','Barras']);
 });
 test('CA-062 / V-357: «corona » con «Corona» existente es nombre repetido',()=>{
   const r=nombreRepetido('corona ','fija',lista);

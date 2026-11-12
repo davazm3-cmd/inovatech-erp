@@ -5,6 +5,7 @@ import {validarCapturaOdontograma} from '../shared/captura-odontograma.mjs';
 const rol=(role,n,a,i)=>({role,admits_normal:n,admits_ausente:a,admits_implante:i});
 const corona={id:'c',category:'fija',definition:{display_name:'Zirconio · unidad monolítica',concept_class:'principal',charge_unit:'pieza',material_mode:'incluye_material',restoration_kind:'definitiva',roles:[rol('unidad',true,false,false)]}};
 const coronaImp={id:'ci',category:'implante',definition:{display_name:'Zirconio · corona sobre implantes',concept_class:'principal',charge_unit:'pieza',material_mode:'incluye_material',restoration_kind:'definitiva',implant_data_policy:'aviso',roles:[rol('unidad',false,false,true)]}};
+const barras={id:'bb',category:'barras',definition:{display_name:'Barra sobre implantes (All on X)',concept_class:'principal',charge_unit:'arcada',material_mode:'incluye_material',restoration_kind:'definitiva',roles:[rol('anclaje_componente',false,false,true)],cells:[]}};
 const barra={id:'b',category:'implante',definition:{display_name:'Barra',concept_class:'principal',charge_unit:'arcada',material_mode:'incluye_material',restoration_kind:'definitiva',implant_data_policy:'aviso',roles:[rol('anclaje_componente',false,false,true),rol('diente_repuesto',false,true,false)]}};
 const placa={id:'p',category:'removible',definition:{display_name:'Placa bilateral',concept_class:'principal',charge_unit:'protesis',material_mode:'incluye_material',restoration_kind:'definitiva',roles:[rol('diente_repuesto',false,true,false),rol('pilar_removible',true,false,false)]}};
 const total={id:'t',category:'removible',definition:{display_name:'Placa total',concept_class:'principal',charge_unit:'arcada',material_mode:'incluye_material',restoration_kind:'definitiva',roles:[rol('diente_repuesto',false,true,false)]}};
@@ -14,6 +15,16 @@ const catalogo=[corona,coronaImp,barra,placa,total];
 
 test('El tipo y el concepto deciden qué hace cada toque',()=>{
  assert.deepEqual([corona,coronaImp,barra,placa,total].map(modoToqueCaptura),['unidad','implante','barra','removible','arcada']);
+});
+test('Barras: el tipo manda, el modo es barra y el validador pide arcada',()=>{
+ assert.equal(modoToqueCaptura(barras),'barra');
+ assert.equal(modoToqueCaptura({...barras,definition:{...barras.definition,charge_unit:'protesis'}}),'barra');
+ const U=n=>`00000000-0000-4000-8000-${String(n).padStart(12,'0')}`,item={...barras,id:U(7)};
+ const mapa=new Map([[`${item.id}/1`,{...item.definition,id:item.id,category:'barras',roles:item.definition.roles,cells:[]}]]);
+ const trab={id:U(1),revision:'1',selected_type:'barras',catalog_item_id:item.id,catalog_item_version:'1',lines:[{line_key:U(2),line_no:1,catalog_item_id:item.id,catalog_item_version:'1',teeth:[{tooth:14,role:'anclaje_componente'},{tooth:34,role:'anclaje_componente'}],connectors:[]}]};
+ const estados=[14,34].map(tooth=>({tooth,state:'implante',implant_system_catalog:'implante_sistemas',implant_system_code:'x'}));
+ const r=validarCapturaOdontograma({dentition:'adulta',tooth_states:estados,works:[trab]},mapa);
+ assert.ok(r.errors.some(e=>e.codigo==='ARCADA_REQUERIDA'),JSON.stringify(r.errors));
 });
 test('Fija: un toque agrega la corona, otro la quita, y la arcada se deduce',()=>{
  let f=form(trabajo('w',corona));f=tocarDienteCaptura(f,'w',11,corona).form;f=tocarDienteCaptura(f,'w',21,corona).form;

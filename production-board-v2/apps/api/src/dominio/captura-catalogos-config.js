@@ -2,11 +2,12 @@ import {z} from 'zod';
 import {parse,uuid} from '../contracts.js';
 import {ApiError} from '../security.js';
 import {guarded,audit,readRoute,labScope} from '../comun.js';
-const types=z.array(z.enum(['fija','removible','implante'])).min(1).max(3).refine(a=>new Set(a).size===a.length);
+import {TIPOS_CAPTURA} from '../../../../shared/captura-catalogo.mjs';
+const types=z.array(z.enum(TIPOS_CAPTURA)).min(1).max(TIPOS_CAPTURA.length).refine(a=>new Set(a).size===a.length);
 const empty=z.strictObject({}),read=['configuracion.leer','catalogo.gestionar'],write=['catalogo.gestionar'];
 const definition=(titulo,schema=empty,codeInterno=false)=>({titulo,leer:read,escribir:write,attributes:schema,codeInterno});
 export const CAPTURA_CATALOGOS=Object.freeze({
- elementos_enviados:definition('Lo que envía la clínica',z.strictObject({tipos_trabajo:types,avisar_si_falta_en:z.array(z.enum(['fija','removible','implante'])).max(3).refine(a=>new Set(a).size===a.length)}).refine(v=>v.avisar_si_falta_en.every(t=>v.tipos_trabajo.includes(t)))),
+ elementos_enviados:definition('Lo que envía la clínica',z.strictObject({tipos_trabajo:types,avisar_si_falta_en:z.array(z.enum(TIPOS_CAPTURA)).max(TIPOS_CAPTURA.length).refine(a=>new Set(a).size===a.length)}).refine(v=>v.avisar_si_falta_en.every(t=>v.tipos_trabajo.includes(t)))),
  pruebas:definition('Pruebas',z.strictObject({tipos_trabajo:types}),true),
  canales_contacto:definition('Canales de contacto'),motivos_repeticion:definition('Motivos de repetición',z.strictObject({causa:z.enum(['laboratorio','clinica','paciente'])})),
  motivos_cancelacion:definition('Motivos de cancelación',z.strictObject({exige_orden_relacionada:z.boolean()})),motivos_correccion_estado:definition('Motivos de corrección de estado'),

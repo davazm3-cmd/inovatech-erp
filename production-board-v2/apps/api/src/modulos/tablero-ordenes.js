@@ -264,7 +264,7 @@ export async function registrar({app, pool, config}) {
   const filtrosConsulta = z.strictObject({
     dias_historial: z.coerce.number().int().min(0).max(3650).default(60), q: z.string().trim().max(200).default(''),
     estado: z.enum(['all', 'en-revision', 'aprobada', 'en-proceso', 'terminada', 'entregada', 'cancelada', 'historial']).default('all'),
-    categoria: z.enum(['all', 'fija', 'removible', 'implantologia', 'otros']).default('all'),
+    categoria: z.enum(['all', 'fija', 'removible', 'implantologia', 'barras', 'otros']).default('all'),
     prioridad: z.enum(['all', 'normal', 'alta', 'urgente']).default('all'), dentista: uuid.optional(),
     clinica: z.union([uuid, z.literal('independiente')]).optional(),
     cobranza: z.enum(['all', 'pagado', 'pendiente', 'vencido', 'por-decidir', 'sin-cargo']).default('all'),

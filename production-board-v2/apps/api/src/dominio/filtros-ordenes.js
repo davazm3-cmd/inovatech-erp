@@ -1,5 +1,5 @@
 const texto = s => String(s ?? '').toLowerCase().normalize('NFD').replace(/\p{M}/gu, '');
-const categoria = o => ({fija: 'fija', removible: 'removible', implanto: 'implantologia'}[o.works?.[0]?.line_code] ?? 'otros');
+const categoria = o => ({fija: 'fija', removible: 'removible', implanto: 'implantologia', barras: 'barras'}[o.works?.[0]?.line_code] ?? 'otros');
 
 // Los mismos filtros de la lista, evaluados en el servidor sobre el conjunto completo del corte.
 export function coincideOrden(o, q, today) {

@@ -10,6 +10,7 @@ import {REGLA_AUTOCONCESION, reglaAutoconcesion} from '../manual-payment-grants.
 import {registrarRutasPlanificador} from '../planificador.js';
 import {CAPTURA_CATALOGOS,guardarCatalogoCaptura,registrarHistoriaCatalogosCaptura} from '../dominio/captura-catalogos-config.js';
 import {TEXTO_V317} from '../customer-access.js';
+import {TIPOS_CAPTURA} from '../../../../shared/captura-catalogo.mjs';
 
 // Configuración (fase 1): usuarios e invitaciones, roles, personal operativo, sedes, catálogos técnicos, reglas de aviso,
 // auditoría, listas de precios y precios. La configuración versionada por ámbito vive en modulos/ajustes.js
@@ -36,7 +37,7 @@ const COMERCIAL_LEER = ['configuracion.leer', 'finanzas.leer', 'dentistas.leer',
 // vuelve a imponerlo en cada función controlada.
 const PROTEGIDOS = ['configuracion.usuarios'];
 const ROLES_OPERATIVOS = ['tecnico', 'inspector', 'mensajero', 'almacenista', 'mantenimiento', 'coordinador', 'recepcion', 'administrativo'];
-const ESPECIALIDADES = ['fija', 'removible', 'implante'];
+const ESPECIALIDADES = TIPOS_CAPTURA;
 
 // Catálogos técnicos administrables desde Configuración (tech_catalog_items). Cada catálogo declara quién lo lee y quién lo
 // edita; los módulos dueños conservan su permiso de configuración.
