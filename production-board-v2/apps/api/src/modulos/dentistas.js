@@ -128,8 +128,9 @@ export async function registrar({app, pool, config}) {
     if (!cfg.estados_iniciales.includes(cuenta.estado)) fail(422, 'ESTADO_INICIAL_NO_PERMITIDO', `estado inicial ${cuenta.estado} no admitido por la configuración`);
     const cid = randomUUID();
     await sql(c, "SELECT created FROM public.crm_upsert_customer($1,$2,$3,'independent_dentist',$4,true)", [auth.user_id, key, cid, cuenta.nombre]);
-    await sql(c, `INSERT INTO customer_profiles(laboratory_id,customer_id,code,status,phone,email,preferred_channels) VALUES($1,$2,$3,$4,$5,$6,$7)`,
-      [lab, cid, cuenta.codigo ?? null, cuenta.estado, datos.telefono ?? null, datos.email ?? null, datos.canal ? [datos.canal] : []]);
+    // Cliente técnico (migración 224): misma cuenta propia, marcada como técnico.
+    await sql(c, `INSERT INTO customer_profiles(laboratory_id,customer_id,code,status,phone,email,preferred_channels,is_technician) VALUES($1,$2,$3,$4,$5,$6,$7,$8)`,
+      [lab, cid, cuenta.codigo ?? null, cuenta.estado, datos.telefono ?? null, datos.email ?? null, datos.canal ? [datos.canal] : [], cuenta.tecnico === true]);
     await c.query('INSERT INTO customer_portal_settings(laboratory_id,customer_id) VALUES($1,$2)', [lab, cid]);
     await sql(c, 'SELECT changed FROM public.crm_set_dentist_link($1,$2,$3,$4,true)', [auth.user_id, key, cid, dentistId]);
     return cid;
@@ -188,6 +189,25 @@ export async function registrar({app, pool, config}) {
     return {...e, ...(await canceladasAnio(c, today))};
   }
 
+  // ARR-06 (David, 2026-11-09): los selectores de doctor buscan en el servidor, con límite, en vez de cargar todos.
+  const buscarDentistas = z.strictObject({q: busqueda, ids: z.string().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(,[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}){0,49}$/).optional(),
+    solo_activos: z.enum(['true', 'false']).optional().default('false'), excluir_cliente: uuid.optional(), limit: limitParam(50, 20)});
+  read('/api/v1/dentistas/buscar', LEER, async (c, req) => {
+    const q = parse(buscarDentistas, req.query ?? {});
+    const term = q.q ? foldText(q.q) || null : null;
+    const ids = q.ids ? q.ids.split(',') : null;
+    const rows = (await c.query(`SELECT d.id,d.display_name AS nombre,d.active AS activo,dp.code AS codigo,dp.specialty AS especialidad,
+        coalesce((SELECT json_agg(json_build_object('cliente_id',cu.id,'nombre',cu.display_name,'tipo',cu.kind) ORDER BY lower(cu.display_name))
+          FROM customer_dentists cd JOIN customers cu ON (cu.laboratory_id,cu.id)=(cd.laboratory_id,cd.customer_id)
+          WHERE cd.laboratory_id=d.laboratory_id AND cd.dentist_id=d.id AND cd.active),'[]') AS vinculos
+      FROM dentists d LEFT JOIN dentist_profiles dp ON (dp.laboratory_id,dp.dentist_id)=(d.laboratory_id,d.id)
+      WHERE d.laboratory_id=$1 AND ($2::uuid[] IS NULL OR d.id=ANY($2)) AND ($3::boolean IS NOT TRUE OR d.active)
+        AND ($4::uuid IS NULL OR NOT EXISTS(SELECT 1 FROM customer_dentists x WHERE x.laboratory_id=d.laboratory_id AND x.dentist_id=d.id AND x.customer_id=$4 AND x.active))
+        AND ($5::text IS NULL OR strpos(${fold("concat_ws(' ',d.display_name,dp.code)")},$5)>0)
+      ORDER BY lower(d.display_name),d.id LIMIT $6`, [lab, ids, q.solo_activos === 'true', q.excluir_cliente ?? null, term, q.limit])).rows;
+    return {items: rows};
+  });
+
   // ── Opciones de formularios y filtros ────────────────────────────────────────────────────────────────────
   read('/api/v1/dentistas/opciones', LEER, async (c, req, auth) => {
     const eco = verEconomia(auth);
@@ -196,19 +216,14 @@ export async function registrar({app, pool, config}) {
     const sedes = (await c.query('SELECT id,code,display_name AS name FROM sites WHERE laboratory_id=$1 AND active ORDER BY code', [lab])).rows;
     const catalogo = (await c.query(`SELECT catalog_key,code,label FROM tech_catalog_items WHERE laboratory_id=$1 AND active
       AND catalog_key IN ('zonas','tipos_archivo_cliente') ORDER BY catalog_key,ordinal,code`, [lab])).rows;
-    const dentistas = (await c.query(`SELECT d.id,d.display_name AS nombre,d.active AS activo,dp.code AS codigo,dp.specialty AS especialidad,
-        coalesce((SELECT json_agg(json_build_object('cliente_id',cu.id,'nombre',cu.display_name,'tipo',cu.kind) ORDER BY lower(cu.display_name))
-          FROM customer_dentists cd JOIN customers cu ON (cu.laboratory_id,cu.id)=(cd.laboratory_id,cd.customer_id)
-          WHERE cd.laboratory_id=d.laboratory_id AND cd.dentist_id=d.id AND cd.active),'[]') AS vinculos
-      FROM dentists d LEFT JOIN dentist_profiles dp ON (dp.laboratory_id,dp.dentist_id)=(d.laboratory_id,d.id) WHERE d.laboratory_id=$1 ORDER BY lower(d.display_name),d.id`, [lab])).rows;
-    const clientes = (await c.query(`SELECT cu.id,cu.display_name AS nombre,cu.kind AS tipo,cu.active AS activo,cp.code AS codigo,cp.status AS estado FROM customers cu
+    const clientes = (await c.query(`SELECT cu.id,cu.display_name AS nombre,cu.kind AS tipo,coalesce(cp.is_technician,false) AS tecnico,cu.active AS activo,cp.code AS codigo,cp.status AS estado FROM customers cu
       LEFT JOIN customer_profiles cp ON (cp.laboratory_id,cp.customer_id)=(cu.laboratory_id,cu.id) WHERE cu.laboratory_id=$1 ORDER BY cu.kind,lower(cu.display_name),cu.id`, [lab])).rows;
     return {economia_visible: eco, puede: {gestionar: labScope(auth, 'dentistas.gestionar'), notas: labScope(auth, 'dentistas.notas'), economia: eco},
       estados: await ajuste('clientes.estados'), transiciones: await ajuste('clientes.transiciones'), independientes: await ajuste('clientes.independientes'),
       matriz: await ajuste('clientes.matriz'), listas_precios: listas, sedes,
       zonas: catalogo.filter(x => x.catalog_key === 'zonas').map(({catalog_key, ...x}) => x),
       categorias_archivo: catalogo.filter(x => x.catalog_key === 'tipos_archivo_cliente').map(({catalog_key, ...x}) => x),
-      dentistas, clientes, catalogos: {estados: ESTADOS, canales: CANALES, especialidades: ESPECIALIDADES, segmentos_doctor: CLASIFICACIONES,
+      clientes, catalogos: {estados: ESTADOS, canales: CANALES, especialidades: ESPECIALIDADES, segmentos_doctor: CLASIFICACIONES,
         visibilidad: VISIBILIDAD, quien_crea: QUIEN_CREA, quien_aprueba: QUIEN_APRUEBA, estados_orden: ESTADOS_ORDEN}};
   });
 
@@ -291,7 +306,7 @@ export async function registrar({app, pool, config}) {
       alr AS (SELECT entity_id,count(*)::int AS n FROM crm_notes WHERE laboratory_id=$1 AND entity='cliente' AND kind='alerta' AND resolved_at IS NULL GROUP BY entity_id),
       eco AS (SELECT customer_id,count(*)::int AS cargos,sum(balance) AS saldo,sum(balance) FILTER (WHERE due_date<$5::date AND balance>0 AND NOT por_decidir) AS vencido,
         sum(balance) FILTER (WHERE por_decidir) AS por_decidir FROM (${CARGOS_SQL}) x GROUP BY customer_id)
-      SELECT cu.id,cu.kind AS tipo,cu.display_name AS nombre,cu.active AS activo,cp.code AS codigo,cp.legal_name AS razon_social,cp.status AS estado,cp.address AS direccion,
+      SELECT cu.id,cu.kind AS tipo,coalesce(cp.is_technician,false) AS tecnico,cu.display_name AS nombre,cu.active AS activo,cp.code AS codigo,cp.legal_name AS razon_social,cp.status AS estado,cp.address AS direccion,
         cp.phone AS telefono,cp.email,cp.schedule AS horario,coalesce(cp.preferred_channels,'{}') AS canales,coalesce(l.doctores,0) AS doctores,
         coalesce(a.activas,0) AS ordenes_activas,coalesce(a.total,0) AS ordenes_total,${fecha('a.ultima')}::text AS ultima_orden,coalesce(al.n,0) AS alertas,
         coalesce(e.cargos,0) AS cargos,${dinero('e.saldo')} AS saldo,${dinero('e.vencido')} AS vencido,${dinero('e.por_decidir')} AS por_decidir,lower(cu.display_name) AS sort_key
@@ -313,7 +328,7 @@ export async function registrar({app, pool, config}) {
     const {id} = parse(idParam, req.params);
     const eco = verEconomia(auth);
     const today = await labToday(c, config);
-    const base = (await c.query(`SELECT cu.id,cu.kind AS tipo,cu.display_name AS nombre,cu.active AS activo,${isoText('cu.created_at')} AS creado,
+    const base = (await c.query(`SELECT cu.id,cu.kind AS tipo,coalesce(cp.is_technician,false) AS tecnico,cu.display_name AS nombre,cu.active AS activo,${isoText('cu.created_at')} AS creado,
         cp.code AS codigo,cp.legal_name AS razon_social,cp.status AS estado,cp.address AS direccion,cp.phone AS telefono,cp.email,cp.schedule AS horario,
         coalesce(cp.preferred_channels,'{}') AS canales,cp.price_list_id,pl.code AS price_list_code,pl.name AS price_list_name,cp.credit_days,cp.credit_limit::text AS credit_limit,
         cp.site_id,si.code AS site_code,si.display_name AS site_name,cp.zone_code,coalesce(cp.revision::text,'0') AS revision
@@ -359,7 +374,7 @@ export async function registrar({app, pool, config}) {
     const {id} = parse(idParam, req.params);
     const eco = verEconomia(auth), pacientes = labScope(auth, 'ordenes.leer');
     const today = await labToday(c, config);
-    const cli = (await c.query(`SELECT cu.id,cu.kind AS tipo,cu.display_name AS nombre,cp.code AS codigo,cp.status AS estado,cp.credit_limit::text AS limite_credito,
+    const cli = (await c.query(`SELECT cu.id,cu.kind AS tipo,coalesce(cp.is_technician,false) AS tecnico,cu.display_name AS nombre,cp.code AS codigo,cp.status AS estado,cp.credit_limit::text AS limite_credito,
       cp.credit_days AS dias_credito FROM customers cu LEFT JOIN customer_profiles cp ON (cp.laboratory_id,cp.customer_id)=(cu.laboratory_id,cu.id)
       WHERE cu.laboratory_id=$1 AND cu.id=$2`, [lab, id])).rows[0];
     if (!cli) throw new ApiError(404, 'NO_ENCONTRADO');
@@ -500,7 +515,7 @@ export async function registrar({app, pool, config}) {
         dp.preferred_channel AS canal,dp.classification AS segmento,coalesce(dp.preferences,'{}') AS preferencias,coalesce(dp.revision::text,'0') AS revision
       FROM dentists d LEFT JOIN dentist_profiles dp ON (dp.laboratory_id,dp.dentist_id)=(d.laboratory_id,d.id) WHERE d.laboratory_id=$1 AND d.id=$2`, [lab, id])).rows[0];
     if (!base) throw new ApiError(404, 'NO_ENCONTRADO');
-    const vinculos = (await c.query(`SELECT cu.id AS cliente_id,cu.display_name AS nombre,cu.kind AS tipo,cp.code AS codigo,cp.status AS estado,cd.active AS activo
+    const vinculos = (await c.query(`SELECT cu.id AS cliente_id,cu.display_name AS nombre,cu.kind AS tipo,coalesce(cp.is_technician,false) AS tecnico,cp.code AS codigo,cp.status AS estado,cd.active AS activo
       FROM customer_dentists cd JOIN customers cu ON (cu.laboratory_id,cu.id)=(cd.laboratory_id,cd.customer_id)
       LEFT JOIN customer_profiles cp ON (cp.laboratory_id,cp.customer_id)=(cu.laboratory_id,cu.id)
       WHERE cd.laboratory_id=$1 AND cd.dentist_id=$2 ORDER BY cd.active DESC,cu.kind,lower(cu.display_name)`, [lab, id])).rows;
@@ -542,18 +557,8 @@ export async function registrar({app, pool, config}) {
         FROM f WHERE f.dentist_id=$2`, [lab, id, today, tz])).rows[0]);
       economia = {visible: true, ...e};
     }
-    // PLA-02 (David, 2026-11-09): el descuento del dentista sigue apagado de fábrica y, encendido, solo lo recibe el doctor al
-    // que el laboratorio le dé un porcentaje en su ficha. Solo quien puede guardarlo (configuracion.gestionar + economía,
-    // como guardarDescuentoDentistaCaptura) lo ve.
-    let descuento = null;
-    if (eco && labScope(auth, 'configuracion.gestionar')) {
-      const dp = (await c.query(`SELECT discount_pct::text AS pct FROM dentist_profiles WHERE laboratory_id=$1 AND dentist_id=$2`, [lab, id])).rows[0];
-      const politica = await currentSettings(c, config, 'comercial.descuento_dentista');
-      descuento = {pct: dp?.pct ?? null, perfil: !!dp,
-        politica: politica ? {activo: politica.payload?.activo === true, tope_pct: politica.payload?.tope_pct ?? null} : null};
-    }
     return {...base, vinculos, cuenta_independiente: vinculos.find(v => v.tipo === 'independent_dentist' && v.activo) ?? null, alertas, estadisticas: est, casos,
-      economia, descuento, today, puede: {gestionar: labScope(auth, 'dentistas.gestionar'), notas: labScope(auth, 'dentistas.notas'), economia: eco}};
+      economia, today, puede: {gestionar: labScope(auth, 'dentistas.gestionar'), notas: labScope(auth, 'dentistas.notas'), economia: eco}};
   });
 
   // ── Historial de órdenes por cliente y doctor (proyección operativa, sin importes ni datos del paciente) ─────
@@ -1014,7 +1019,7 @@ export async function registrar({app, pool, config}) {
   // ── Comandos de dentistas ──────────────────────────────────────────────────────────────────────────────
   const datosDentista = {nombre: z.string().trim().min(1).max(160), codigo, especialidad: blank(z.enum(ESPECIALIDADES)), telefono, email: correo,
     canal: blank(z.enum(CANALES)), segmento: blank(z.enum(CLASIFICACIONES))};
-  const cuentaIndependiente = z.strictObject({nombre: z.string().trim().min(1).max(200), codigo, estado: z.enum(ESTADOS)});
+  const cuentaIndependiente = z.strictObject({nombre: z.string().trim().min(1).max(200), codigo, estado: z.enum(ESTADOS), tecnico: z.boolean().optional().default(false)});
 
   command('/api/v1/dentistas/doctores', {
     name: 'guardarDentista', permissions: GESTIONAR,

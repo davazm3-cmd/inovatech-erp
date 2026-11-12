@@ -2,16 +2,16 @@ import {test, after} from 'node:test';
 import assert from 'node:assert/strict';
 import {owner} from './helpers.js';
 import {cotizarCaptura} from '../src/dominio/captura-cotizacion.js';
+import {textoDescuentoLineaRetirado} from '../../../shared/captura-textos-cotizacion.mjs';
 
 // Sondas financieras independientes de SPEC §7.0; no importar ni copiar calc-spec.
-// No acreditan la transformación clínica de los 70 casos ni las 44 sondas completas.
+// No acreditan la transformación clínica de los 70 casos ni las 41 sondas completas.
 after(() => owner.end());
 const line = (changes = {}) => ({id: 'l1', concepto_id: 'c1', concepto_revision: '1',
   clase: 'principal', unidad: 'pieza', cantidad: '2', precio_lista: '450.00',
   precio_especial: null, sin_cargo: false, referencias: {lista_id: 'lista', lista_revision: '1'}, ...changes});
-const input = () => ({politicas: {precios: {revision: '1'},
-  descuento_dentista: {activo: false, aplica_sobre_precio_especial: false, tope_pct: '100', revision: '1'}},
-  dentista: {id: 'd1', descuento_pct: null}, segmento: null,
+const input = () => ({politicas: {precios: {revision: '1'}},
+  dentista: {id: 'd1'}, segmento: null,
   trabajos: [{id: 'w1', revision: '1', tipo: 'fija', urgente: true, urgencia_pct: '30', lineas: [line()]}]});
 const quote = i => cotizarCaptura(owner, i);
 const rejects = (i, code) => assert.rejects(quote(i), e => e.code === code);
@@ -42,9 +42,9 @@ test('R130: porcentajes urgencia0/100 admitidos; >100/más2dec no se recortan', 
   i.trabajos[0].urgente = false; i.trabajos[0].urgencia_pct = '0';
   await rejects(i, 'URGENCIA_NO_MARCADA');
 });
-test('R111 / S31: ambas políticas y todos sus campos son explícitos', async () => {
-  for (const key of ['precios', 'descuento_dentista']) {
-    const i = input(); delete i.politicas[key]; await rejects(i, 'CONFIGURACION_PENDIENTE');
+test('R111 / S31: la política de precios y todos sus campos son explícitos', async () => {
+  {
+    const i = input(); delete i.politicas.precios; await rejects(i, 'CONFIGURACION_PENDIENTE');
   }
   const i = input(); delete i.politicas.precios.revision;
   await rejects(i, 'CONFIGURACION_PENDIENTE');
@@ -83,47 +83,40 @@ test('R-220: motivo de sin cargo acepta 500 puntos de código y rechaza 501 sin 
   i.trabajos[0].lineas[0].motivo_sin_cargo += 'x';
   await assert.rejects(quote(i), e => e.code === 'TEXTO_DEMASIADO_LARGO' && e.status === 400 && /501/.test(e.message));
 });
-test('R104/105 / S08–09: monto XOR pct, descuento mayor rechaza sin piso0', async () => {
+test('C5 / S08–09: el descuento propio no se aplica, avisa y no rechaza ningún monto', async () => {
+  // C5 (David, 2026-11-10): sin descuento por línea; antes 1,053.00 con 10 % y rechazo de 20 con el %; ahora 900 + 30 % = 1,170.
   const i = input(); i.trabajos[0].lineas[0].descuento = {pct: '10', motivo: 'Ensayo'};
-  assert.equal((await quote(i)).total, '1053.00');
-  i.trabajos[0].lineas[0].descuento.monto = '20.00';
-  await rejects(i, 'DESCUENTO_DOBLE');
+  let r = await quote(i);
+  assert.equal(r.total, '1170.00'); assert.equal(r.trabajos[0].lineas[0].descuento, '0.00');
+  const a = r.avisos.find(x => x.codigo === 'DESCUENTO_RETIRADO');
+  assert.equal(a.linea_id, 'l1'); assert.equal(a.mensaje, textoDescuentoLineaRetirado({linea: 'c1'}));
   i.trabajos[0].lineas[0].descuento = {monto: '901.00', motivo: 'Ensayo'};
-  await rejects(i, 'DESCUENTO_MAYOR_QUE_LINEA');
+  r = await quote(i); assert.equal(r.total, '1170.00');
 });
-test('§7.0: repetición → descuento → ajuste → dentista → urgencia', async () => {
+test('§7.0: repetición → ajuste «+» → urgencia', async () => {
   const i = input(); i.trabajos[0].lineas = [line({cantidad: '1', precio_lista: '100.00',
     repeticion: {trato: 'descuento', pct: '20', motivo: 'Ensayo'},
-    descuento: {pct: '10', motivo: 'Ensayo'}, ajustes: [{monto: '8.00', signo: 'mas', motivo: 'Ensayo'}]})];
-  i.politicas.descuento_dentista.activo = true; i.dentista.descuento_pct = '10';
+    ajustes: [{monto: '8.00', signo: 'mas', motivo: 'Ensayo'}]})];
   i.trabajos[0].urgencia_pct = '20';
   const r = await quote(i), l = r.trabajos[0].lineas[0];
-  assert.deepEqual([l.importe, l.trato_repeticion, l.descuento, l.ajuste, l.neto], ['100.00', '20.00', '8.00', '8.00', '80.00']);
-  assert.deepEqual([r.descuento_dentista, r.recargo, r.total], ['8.00', '14.40', '86.40']);
+  assert.deepEqual([l.importe, l.trato_repeticion, l.descuento, l.ajuste, l.neto], ['100.00', '20.00', '0.00', '8.00', '88.00']);
+  // C5 (David, 2026-11-10): sin descuento por línea; antes neto 80.00 y total 96.00. Ahora 100 − 20 + 8 = 88.00; 88.00 × 20 % = 17.60; total 105.60.
+  assert.deepEqual([r.recargo, r.total], ['17.60', '105.60']);
 });
 test('R110 / S10: porcentajes positivos mitadarriba antes de restar/sumar', async () => {
   const i = input(); i.trabajos[0].urgente = false; i.trabajos[0].urgencia_pct = null;
-  i.trabajos[0].lineas = [line({cantidad: '1', precio_lista: '55.00', descuento: {pct: '7.3', motivo: 'Ensayo'}})];
-  assert.equal((await quote(i)).total, '50.98');
-  i.trabajos[0].lineas[0].precio_lista = '4.35'; i.trabajos[0].lineas[0].descuento = null;
+  i.trabajos[0].lineas = [line({cantidad: '1', precio_lista: '4.35'})];
   i.trabajos[0].urgente = true; i.trabajos[0].urgencia_pct = '50';
   assert.deepEqual([(await quote(i)).recargo, (await quote(i)).total], ['2.18', '6.53']);
 });
-test('R107 / S32: dentista excluye especiales según configuración', async () => {
-  const i = input(); i.politicas.descuento_dentista.activo = true; i.dentista.descuento_pct = '10';
-  i.trabajos[0].urgente = false; i.trabajos[0].urgencia_pct = null;
-  i.trabajos[0].lineas = [line({cantidad: '1', precio_especial: '850.00'}), line({id: 'l2', cantidad: '1'})];
-  assert.equal((await quote(i)).descuento_dentista, '45.00');
-  i.politicas.descuento_dentista.aplica_sobre_precio_especial = true;
-  assert.equal((await quote(i)).descuento_dentista, '130.00');
-  i.politicas.descuento_dentista.tope_pct = '5'; await rejects(i, 'DESCUENTO_FUERA_DE_RANGO');
-});
-test('R235 / S41/44: heredado se quita por identidad; caída precio no recorta', async () => {
+test('R235 / C5 S41/44: el descuento heredado no se aplica y avisa, sea cual sea su objetivo', async () => {
+  // C5 (David, 2026-11-10): antes el heredado se quitaba por identidad y, si coincidía, rechazaba; ahora siempre avisa y la línea queda en su precio.
   const i = input(), l = i.trabajos[0].lineas[0];
   l.descuento_heredado = {objetivo: {id: 'l1', concepto_id: 'anterior'}, monto: '1000.00', motivo: 'Ensayo'};
-  const r = await quote(i); assert.equal(r.total, '1170.00'); assert.equal(r.avisos[0].codigo, 'DESCUENTO_RETIRADO');
+  let r = await quote(i); assert.equal(r.total, '1170.00'); assert.equal(r.avisos[0].codigo, 'DESCUENTO_RETIRADO');
+  assert.equal(r.avisos[0].mensaje, textoDescuentoLineaRetirado({linea: 'c1'}));
   l.descuento_heredado.objetivo.concepto_id = 'c1';
-  await rejects(i, 'DESCUENTO_MAYOR_QUE_LINEA');
+  r = await quote(i); assert.equal(r.total, '1170.00'); assert.equal(r.avisos[0].codigo, 'DESCUENTO_RETIRADO');
 });
 test('R108 / S27: urgencia y redondeo por trabajo, suma exacta sin redondeo final', async () => {
   const i = input(); i.trabajos[0].lineas = [line({cantidad: '1', precio_lista: '2100.00'})];
@@ -143,20 +136,16 @@ test('R114: conserva metadatos explícitos, sin propagar campos libres', async (
   const i = input(); i.cliente = {id: 'cliente', revision: '4'};
   Object.assign(i.trabajos[0].lineas[0], {material_id: 'm', material_revision: '3',
     celda_id: 'celda', celda_revision: '5', clave_precio: 'pilar', dato_no_permitido: 'no propagar',
-    descuento: {pct: '10', motivo: 'Ensayo', actor_id: 'actor', revision: '2', secreto: 'no propagar'},
     repeticion: {trato: 'completo', motivo: 'Ensayo repetición', actor_id: 'autor', revision: '6', original_id: 'original'},
     ajustes: [{monto: '1.00', signo: 'mas', motivo: 'Ensayo ajuste', actor_id: 'ajustador', revision: '8'}]});
   i.trabajos[0].lineas[0].referencias.dato_no_permitido = 'no propagar';
   const l = (await quote(i)).trabajos[0].lineas[0];
   assert.deepEqual([l.unidad, l.clave_precio, l.material_id, l.material_revision, l.celda_id, l.celda_revision],
     ['pieza', 'pilar', 'm', '3', 'celda', '5']);
-  assert.equal(l.descuento_aplicado.actor_id, 'actor');
-  assert.equal(l.descuento_aplicado.revision, '2');
   assert.equal(l.trato_aplicado.original_id, 'original');
   assert.equal(l.ajustes_aplicados[0].motivo, 'Ensayo ajuste');
   assert.equal(l.origen_referencias.cliente_revision, '4');
   assert.equal(l.dato_no_permitido, undefined);
-  assert.equal(l.descuento_aplicado.secreto, undefined);
   assert.equal(l.origen_referencias.dato_no_permitido, undefined);
 });
 test('R91: unidad cerrada de§5.5; no libre, celda sin resolver ni texto ausente', async () => {
@@ -216,8 +205,7 @@ test('R111/203: trato de repetición con descuento exige porcentaje configurado'
 test('R108: una línea sin precio deja subtotal y bases del trabajo desconocidos',async()=>{
  const i=input();i.trabajos[0].lineas.push(line({id:'sin-precio',concepto_id:'c2',precio_lista:null}));
  const r=await quote(i),w=r.trabajos[0];
- assert.equal(w.subtotal,null);assert.equal(w.descuento_dentista_base,null);
- assert.equal(w.descuento_dentista,null);assert.equal(w.base_recargo,null);
+ assert.equal(w.subtotal,null);assert.equal(w.base_recargo,null);
  assert.equal(w.recargo,null);assert.equal(w.total,null);
  assert.equal(w.lineas[0].neto,'900.00');assert.equal(w.lineas[1].neto,null);
  assert.equal(r.total,null);
@@ -247,9 +235,4 @@ test('R95: precio guardado de concepto inactivo no recibe nuevamente el descuent
  i.trabajos[0].lineas[0].precio_lista='600.00';
  const r=await quote(i),l=r.trabajos[0].lineas[0];assert.equal(l.precio_unitario,'405.00');assert.equal(l.neto,'810.00');assert.equal(r.total,'810.00');
  assert.equal(l.carried_from_quote_revision,'3');assert.equal(l.origen,'segmento (regla)');assert.equal(l.origen_referencias.segmento_revision,'7');assert.equal(l.origen_referencias.pct,'10');
-});
-test('R95/R107: origen especial conservado sigue excluido del descuento del dentista',async()=>{
- const i=input();i.trabajos[0].urgente=false;i.trabajos[0].urgencia_pct=null;i.dentista.descuento_pct='10';i.politicas.descuento_dentista.activo=true;
- i.trabajos[0].lineas[0].precio_conservado={precio:'100.00',origen:'especial',quote_revision:'1',referencias:{precio_especial_revision:'9'}};
- const r=await quote(i);assert.equal(r.total,'200.00');assert.equal(r.trabajos[0].descuento_dentista,'0.00');
 });

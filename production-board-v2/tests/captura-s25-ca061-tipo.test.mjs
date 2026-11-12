@@ -11,7 +11,7 @@ after(async()=>vite?.close());
 
 test('R-60: cada tipo de captura tiene su nombre y la pantalla usa la misma tabla',()=>{
  assert.deepEqual(Object.keys(NOMBRES_TIPO_CAPTURA).sort(),[...TIPOS_CAPTURA].sort());
- assert.deepEqual(Object.values(NOMBRES_TIPO_CAPTURA),['Fija','Removible','Implantes']);// David (2026-10-29): Removible antes que Implantes.
+ assert.deepEqual(Object.values(NOMBRES_TIPO_CAPTURA),['Fija','Removible','Implantes','Barras']);// David (2026-10-29): Removible antes que Implantes.
  assert.deepEqual(page.TIPOS_EDITOR,NOMBRES_TIPO_CAPTURA);assert.equal(nombreTipoCaptura('implante'),'Implantes');
 });
 

@@ -2,7 +2,7 @@ import {catalogoReferencia,casosReferencia,entradaCasoSimple,faltaBindingCaso} f
 const doctor=c=>catalogoReferencia.doctores.find(d=>d.id===c.doctor);
 // C1 (David, 2026-11-09): los segmentos ya no cotizan; la entrada no lleva segmento y todo se cotiza a precio de lista.
 const segment=()=>null;
-const base=c=>({politicas:{precios:{revision:'1'},descuento_dentista:{activo:false,aplica_sobre_precio_especial:false,tope_pct:'100',revision:'1'}},dentista:{id:c.doctor,descuento_pct:null},segmento:segment(c),trabajos:[]});
+const base=c=>({politicas:{precios:{revision:'1'}},dentista:{id:c.doctor},segmento:segment(c),trabajos:[]});
 const priced=(c,type,code,unidad,cantidad,clase='principal')=>{const source=catalogoReferencia.catalogo.find(i=>i.tipo_trabajo===type&&i.codigo===code);if(!source||!Number.isInteger(source.precio))throw new Error(`Precio fuente no resuelto: ${type}/${code}`);return {id:`${clase}:${code}`,concepto_id:code,concepto_revision:'1',clase,unidad,cantidad:String(cantidad),precio_lista:`${source.precio}.00`,precio_especial:null,sin_cargo:false,referencias:{lista_id:'vertice-ejemplo',lista_revision:'1'}};};
 const work=(c,id,tipo,lineas)=>({id:`${c.id}:${id}`,revision:'1',tipo,urgente:c.urgente,urgencia_pct:c.urgente?String(c.recargo_urgencia_pct):null,lineas,incluidas:[]});
 export function faltaBindingAmpliado(c){

@@ -32,7 +32,7 @@ export function entradaCasoSimple(c,{allowSegment=false}={}){
    else add(tooth.material.codigo,'material');
   }
  }
- return {politicas:{precios:{revision:'1'},descuento_dentista:{activo:false,aplica_sobre_precio_especial:false,tope_pct:'100',revision:'1'}},dentista:{id:c.doctor,descuento_pct:null},segmento:null,trabajos:[...groups.values()]};
+ return {politicas:{precios:{revision:'1'}},dentista:{id:c.doctor},segmento:null,trabajos:[...groups.values()]};
 }
 // C1 (David, 2026-11-09): el esperado es el dinero que da el oráculo con la regla vigente (lista propia del cliente > lista predeterminada, sin segmentos).
 // `ref.esperado` conserva el importe de Vértice (con su rebaja de segmento) solo como evidencia histórica.

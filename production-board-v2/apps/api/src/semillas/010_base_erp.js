@@ -71,7 +71,7 @@ export async function sembrar(c, config) {
   // Catálogos técnicos (Configuración → Catálogos y listas). Valores del prototipo, rotulados como ejemplo.
   const catalogos = {
     tipos_trabajo: [['fija', 'Fija', 'Prótesis fija: coronas, puentes, carillas.'], ['removible', 'Removible', 'Prótesis removible total o parcial.'],
-      ['implante', 'Implantología', 'Restauraciones sobre implantes.']],
+      ['implante', 'Implantología', 'Restauraciones sobre implantes.'], ['barras', 'Barras', 'Barras sobre implantes (All on X).']],
     materiales: [['zirconia', 'Zirconia', 'Discos/bloques para CAD/CAM.'], ['metal-ceramica', 'Metal-cerámica', null], ['acrilico', 'Acrílico', null], ['composite', 'Composite', null]],
     colores: [['vita-classical', 'VITA Classical A1–D4', 'Escala clásica de 16 tonos.'], ['vita-3d', 'VITA 3D-Master', null], ['blanco', 'Blanco dental', null]],
     unidades: [['unidad', 'Unidad', 'Conteo de piezas'], ['g', 'Gramo', null], ['ml', 'Mililitro', null], ['disco', 'Disco', null]],
@@ -116,6 +116,8 @@ export async function sembrar(c, config) {
     prospecto: {descripcion: 'Sin órdenes aún', bloquea_aprobacion: false}, activo: {descripcion: 'Operación normal', bloquea_aprobacion: false},
     suspendido: {descripcion: 'Pausa temporal de servicio y facturación', bloquea_aprobacion: true}, inactivo: {descripcion: 'No recibe nuevas órdenes', bloquea_aprobacion: true}});
   await ajuste(c, config, 'comercial.precios', {redondeo: 'ninguno', mostrar_iva_incluido: false});
+  // Ejemplo de desarrollo: el porcentaje real lo da el laboratorio (C2, sin valor de fábrica).
+  await ajuste(c, config, 'comercial.pago_anticipado', {pct: 10});
   await ajuste(c, config, 'finanzas.credito', {dias_credito_default: 30, avisar_tope_credito: true, bloquear_con_vencido: false});
   await ajuste(c, config, 'produccion.tablero', {avance_automatico_al_liberar: true, permitir_devolucion: true, mostrar_entregadas: false, medir_tiempo_estacion: true});
   await ajuste(c, config, 'produccion.plazos', {dias_por_linea: {fija: 6, removible: 8, implanto: 9, otros: 7}, factor_prioridad: {normal: 1, alta: 0.85, urgente: 0.7},

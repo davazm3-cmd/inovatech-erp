@@ -16,7 +16,7 @@ const CORTE_BLOQUES=process.env.PRODUCCION_CORTE_BLOQUES==='1';
 
 const LEER = ['produccion.leer','ordenes.leer'];
 const filtros = z.strictObject({q: z.string().trim().max(200).default(''),
-  categoria: z.enum(['all','fija','removible','implantologia','otros']).default('all'),
+  categoria: z.enum(['all','fija','removible','implantologia','barras','otros']).default('all'),
   prioridad: z.enum(['all','normal','alta','urgente']).default('all'), dentista: uuid.optional(),
   clinica: z.union([uuid,z.literal('independiente')]).optional(), unidad: uuid.optional(), estacion: z.string().min(1).max(80).optional(), orden: uuid.optional(),
   sla: z.enum(['all','ok','en-riesgo','incumplido','cumplido']).default('all'),

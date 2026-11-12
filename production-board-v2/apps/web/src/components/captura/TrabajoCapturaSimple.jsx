@@ -3,13 +3,18 @@ import AltaImplanteCaptura from './AltaImplanteCaptura.jsx';
 import {esCampoFormatoImplante} from '../../../../../shared/captura-formato-implante.mjs';
 import {useState} from 'react';
 import {arcadaFDI,dientesDenticion,ordenBoca} from '../../../../../shared/captura-odontograma.mjs';
-import {fijarMetalCaptura,METALES_SIMPLES,fijarDatoClinicoCaptura,TIPOS_SIMPLES,ARCADAS_SIMPLES,RETENCIONES_CAPTURA,TEXTO_TOQUE_CAPTURA,modoToqueCaptura,pideArcadaCaptura,pideRetencionCaptura,tocarDienteCaptura,fijarArcadaCaptura,fijarRetencionCaptura,pideCantidadCaptura,fijarCantidadCaptura,fijarImplanteCaptura,numeroPruebasCaptura,pruebasDelTrabajoCaptura,ajustarPruebasAlMaterialCaptura,cobrarPruebasCaptura,fijarNumeroPruebasCaptura,elegirPruebaCaptura,marcarEnviadoCaptura,fijarColorimetroCaptura,fijarTerminacionCaptura,fijarDisenoCaptura} from './capturaSimple.mjs';
+import {posicionArcada} from './arcadaGeometria.mjs';
+import {fijarMetalCaptura,METALES_SIMPLES,fijarDatoClinicoCaptura,TIPOS_SIMPLES,RETENCIONES_CAPTURA,TEXTO_TOQUE_CAPTURA,TEXTO_SIN_ARCADA,arcadasCaptura,enArcadaCaptura,modoToqueCaptura,pideArcadaCaptura,pideRetencionCaptura,tocarDienteCaptura,fijarArcadaCaptura,fijarRetencionCaptura,pideCantidadCaptura,fijarCantidadCaptura,fijarImplanteCaptura,numeroPruebasCaptura,pruebasDelTrabajoCaptura,ajustarPruebasAlMaterialCaptura,cobrarPruebasCaptura,fijarNumeroPruebasCaptura,elegirPruebaCaptura,marcarEnviadoCaptura,fijarColorimetroCaptura,fijarTerminacionCaptura,fijarDisenoCaptura} from './capturaSimple.mjs';
 
 // Tarjeta de un trabajo en la captura simplificada (maqueta aprobada por David, 2026-10-30):
 // tipo, instrucciones con el material y el odontograma adulto (paso 3), colorímetro (4), terminación cervical (5), diseño (6),
 // pruebas (7), lo que envía la clínica (8) y archivos (9); orden de David del 2026-10-30.
 const ADULTOS=dientesDenticion('adulta');
-const FILAS=[['superior',ordenBoca(ADULTOS.filter(n=>arcadaFDI(n)==='superior'))],['inferior',ordenBoca(ADULTOS.filter(n=>arcadaFDI(n)==='inferior'))]];
+// El bloque «Sistema y conexión de cada implante» va debajo del odontograma: si estuviera arriba, al aparecer movería
+// los dientes y el siguiente toque caería en otro (hallazgo 7 de la revisión de admin-lab, 2026-11-12).
+// Odontograma en arcada (maqueta aprobada por David, 2026-11-12): los 32 dientes sobre dos medias elipses de 660×560 px,
+// vistos de frente al paciente (su derecha a la izquierda). Mismas medidas que la maqueta.
+const DIENTES=['superior','inferior'].flatMap(a=>ordenBoca(ADULTOS.filter(n=>arcadaFDI(n)===a)).map((n,i,fila)=>({n,a,...posicionArcada(i,fila.length,a)})));
 const MARCA={unidad:'Corona',anclaje_componente:'Implante',diente_repuesto:'Falta',pilar_removible:'Gancho'};
 const def=i=>i?.definition??i;
 const activa=p=>!p.cancel_reason&&!['cancelada','cerrada_por_cancelacion'].includes(p.state);
@@ -25,6 +30,7 @@ export default function TrabajoCapturaSimple({work,index,color,catalog,technical
  const tocar=tooth=>{const r=tocarDienteCaptura(form,work.id,tooth,item);setAviso(r.aviso);if(!r.aviso)setForm(()=>r.form);};
  const marcado=code=>(work.sent_items??[]).some(e=>e.kind==='catalogo'&&e.item_code===code),otroMarcado=(work.sent_items??[]).find(e=>e.kind==='otro');
  const tecnico=key=>(technical??[]).filter(i=>i.catalog_key===key&&i.active!==false),dientesTrabajo=new Set(work.lines.flatMap(l=>l.teeth.map(t=>t.tooth))),implantes=(form.tooth_states??[]).filter(st=>st.state==='implante'&&dientesTrabajo.has(st.tooth));
+ const implantado=['implante','barra'].includes(modo),fuera=a=>!item||modo==='arcada'||pideArcadaCaptura(modo)&&(!line?.arch||!['ambas',a].includes(line.arch));
  const piezas=line?.teeth??[],formato=(item?def(item).clinical_fields??[]:[]).filter(esCampoFormatoImplante);
  const Paso=({num,children})=><h4 className="captura-paso-titulo"><span className="captura-paso-num" aria-hidden="true">{num}</span>{children}</h4>;
  const shade=work.shade,otroColor=shade?.other!==undefined,guia=guias.find(g=>g.id===shade?.guide),terminaciones=tecnico('terminaciones_cervicales');
@@ -44,16 +50,28 @@ export default function TrabajoCapturaSimple({work,index,color,catalog,technical
     <div className="captura-simple-material-campos">
      <label className="captura-simple-campo"><span>Material</span><select data-capture-id="captura.trabajo-simple.material" data-help-id="captura.trabajo.concepto" aria-label={`Material del trabajo ${n}`} value={work.catalog_item_id??''} disabled={bloqueado} onChange={e=>{const nuevo=catalog.find(c=>c.id===e.target.value);onPrincipal(work,nuevo);setForm(f=>cobrarPruebasCaptura({...f,works:f.works.map(w=>w.id===work.id?{...w,planned_proofs:ajustarPruebasAlMaterialCaptura(w.planned_proofs,pruebasDelTrabajoCaptura(technical,work.category,nuevo),nuevo)}:w)},work.id,catalog));}}><option value="">Elija el material</option>{materiales.map(c=><option key={c.id} value={c.id}>{def(c).display_name}</option>)}</select></label>
      {item?.asks_metal&&<label className="captura-simple-campo" data-help-id="captura.trabajo.metal"><span>Metal</span><select data-capture-id="captura.trabajo-simple.metal" aria-label={`Metal del trabajo ${n}`} value={work.metal_process??''} disabled={bloqueado} onChange={e=>setForm(f=>fijarMetalCaptura(f,work.id,e.target.value))}><option value="">Elija el metal</option>{METALES_SIMPLES.map(([v,l])=><option key={v} value={v}>{l}</option>)}</select></label>}
-     {item&&pideArcadaCaptura(modo)&&<div role="radiogroup" aria-label={`Arcada del trabajo ${n}`} className="captura-tipos-lista" data-help-id="captura.trabajo.arcada">{ARCADAS_SIMPLES.map(([a,label])=><label key={a} className="captura-tipo-pastilla"><input type="radio" data-capture-id="captura.trabajo-simple.arcada" data-capture-instance={a} name={`arcada-${work.id}`} checked={line?.arch===a} disabled={bloqueado} onChange={()=>{setAviso(null);setForm(f=>fijarArcadaCaptura(f,work.id,a));}}/>{label}</label>)}</div>}
+     {item&&pideArcadaCaptura(modo)&&<div role="radiogroup" aria-label={`Arcada del trabajo ${n}`} className="captura-tipos-lista" data-help-id="captura.trabajo.arcada">{arcadasCaptura(item).map(([a,label])=><label key={a} className="captura-tipo-pastilla"><input type="radio" data-capture-id="captura.trabajo-simple.arcada" data-capture-instance={a} name={`arcada-${work.id}`} checked={line?.arch===a} disabled={bloqueado} onChange={()=>{setAviso(null);setForm(f=>fijarArcadaCaptura(f,work.id,a));}}/>{label}</label>)}</div>}
      {item&&pideRetencionCaptura(item)&&<label className="captura-simple-campo" data-help-id="captura.trabajo.retencion"><span>Retención</span><select data-capture-id="captura.trabajo-simple.retencion" value={line?.retention??''} disabled={bloqueado} onChange={e=>setForm(f=>fijarRetencionCaptura(f,work.id,e.target.value))}><option value="">Elija la retención</option>{RETENCIONES_CAPTURA.map(([v,l])=><option key={v} value={v}>{l}</option>)}</select></label>}
      {item&&pideCantidadCaptura(item)&&<label className="captura-simple-campo" data-help-id="captura.trabajo.cantidad"><span>Cantidad</span><input type="number" min="1" step="1" inputMode="numeric" data-capture-id="captura.trabajo-simple.cantidad" aria-label={`Cantidad del trabajo ${n}`} value={line?.quantity??'1'} disabled={bloqueado} onChange={e=>setForm(f=>fijarCantidadCaptura(f,work.id,e.target.value))}/></label>}
-     <p className="captura-simple-ayuda">{item?TEXTO_TOQUE_CAPTURA[modo]:'Elija el material y toque los dientes de este trabajo en el odontograma.'}</p>
+     <p className="captura-simple-ayuda">{!item?'Elija el material y toque los dientes de este trabajo en el odontograma.':pideArcadaCaptura(modo)&&modo!=='arcada'&&!line?.arch?TEXTO_SIN_ARCADA:TEXTO_TOQUE_CAPTURA[modo]}</p>
      <p className="captura-simple-piezas" role="status" data-capture-id="captura.trabajo-simple.piezas" data-help-id="captura.trabajo.piezas">Piezas: {piezas.length?piezas.map(t=>`${t.tooth}${t.role==='pilar_removible'?' (gancho)':''}`).join(', '):modo==='arcada'&&line?.arch?`arcada ${line.arch}`:'ninguna'}</p>
      {aviso&&<p role="alert" data-capture-id="captura.trabajo-simple.aviso-toque">{aviso}</p>}
     </div>
-    <div className="captura-simple-odontograma" data-help-id="captura.odontograma" aria-label={`Odontograma del trabajo ${n}`}><span className="captura-simple-etiqueta">Odontograma · adulto</span>
-     {FILAS.map(([a,dientes])=>{const fuera=!item||modo==='arcada'||pideArcadaCaptura(modo)&&line?.arch&&line.arch!==a;const fila=<div className="captura-simple-fila">{dientes.map(d=>{const t=piezas.find(x=>x.tooth===d);return <button type="button" key={d} aria-pressed={Boolean(t)} title={t?MARCA[t.role]??t.role:undefined} className={t?`marcado papel-${t.role}`:undefined} disabled={bloqueado||fuera} onClick={()=>tocar(d)}>{d}{t&&<small>{MARCA[t.role]??''}</small>}</button>;})}</div>;
-      return <div key={a} className="captura-simple-arcada">{a==='superior'?<><small>Arcada superior</small>{fila}</>:<>{fila}<small>Arcada inferior</small></>}</div>;})}
+    <div className="captura-simple-odontograma" data-help-id="captura.odontograma" aria-label={`Odontograma del trabajo ${n}`}>
+     <div className="captura-simple-odontograma-cabecera"><span className="captura-simple-etiqueta">Odontograma · adulto</span><span>Vista de frente al paciente</span></div>
+     <div className="captura-simple-boca">
+      <span className="captura-simple-lado derecha">Derecha</span><span className="captura-simple-lado izquierda">Izquierda</span>
+      {['superior','inferior'].map(a=><span key={a} className={`captura-simple-nombre-arcada ${a}${fuera(a)?' apagada':''}`}>Arcada {a}</span>)}
+      <div className="captura-simple-linea-media" aria-hidden="true"/>
+      {DIENTES.map(({n:d,a,x,y})=>{const t=piezas.find(p=>p.tooth===d),apagado=fuera(a)||Boolean(line?.arch)&&pideArcadaCaptura(modo)&&!enArcadaCaptura(line.arch,d);
+       return <button type="button" key={d} aria-pressed={Boolean(t)} title={t?MARCA[t.role]??t.role:undefined} style={{left:x,top:y}} className={[t&&'marcado',t&&`papel-${t.role}`,t&&implantado&&'implante',apagado&&'fuera'].filter(Boolean).join(' ')||undefined} disabled={bloqueado||apagado} onClick={()=>tocar(d)}>{d}</button>;})}
+     </div>
+     <div className="captura-simple-leyenda">
+      <span><i className="muestra trabajo" aria-hidden="true"/>Diente del trabajo</span>
+      <span><i className="muestra implante" aria-hidden="true"/>Implante</span>
+      {modo==='removible'&&<span><i className="muestra gancho" aria-hidden="true"/>Gancho o apoyo</span>}
+      <span><i className="muestra fuera" aria-hidden="true"/>Fuera de la arcada elegida</span>
+     </div>
     </div>
    </div>
    {implantes.length>0&&<div className="captura-simple-formato" role="group" aria-label={`Implantes del trabajo ${n}`} data-help-id="captura.odontograma"><span className="captura-simple-etiqueta">Sistema y conexión de cada implante</span>

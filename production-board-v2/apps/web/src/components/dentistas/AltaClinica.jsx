@@ -11,6 +11,7 @@ import { Switch } from '@/components/ui/switch';
 import { cn } from '@/lib/utils';
 import { CLINICA_ESTADO, ESPECIALIDADES, QUIEN_CREA_ORDENES, QUIEN_APRUEBA, VIS_OPCIONES, CANALES, CANAL_ORDER } from './catalogos';
 import { useEnvio, ErrorEnvio, Selector, Chips, Campo } from './Dialogos';
+import SelectorDentista from './SelectorDentista';
 import { money } from './shared';
 
 const STEPS = [
@@ -44,9 +45,8 @@ const AltaClinica = ({ open, onOpenChange, perms, opciones, onCreated }) => {
   useEffect(() => {
     if (estadosIniciales.length) setForm((f) => (estadosIniciales.includes(f.estado) ? f : { ...f, estado: estadosIniciales[0] }));
   }, [estadosIniciales]);
-  const dentistas = opciones?.dentistas ?? [];
+  const [dentistasVistos, setDentistasVistos] = useState({}); // ARR-06: nombres de los doctores elegidos (la lista ya no viaja completa)
 
-  const toggleDentista = (id) => setForm((f) => ({ ...f, dentistasAsociados: f.dentistasAsociados.includes(id) ? f.dentistasAsociados.filter((x) => x !== id) : [...f.dentistasAsociados, id] }));
   const toggleVis = (key) => setForm((f) => ({ ...f, visualizacion: f.visualizacion.includes(key) ? f.visualizacion.filter((x) => x !== key) : [...f.visualizacion, key] }));
   const updateContacto = (i, k, v) => setForm((f) => ({ ...f, contactos: f.contactos.map((c, idx) => (idx === i ? { ...c, [k]: v } : c)) }));
   const addContacto = () => setForm((f) => ({ ...f, contactos: [...f.contactos, emptyContacto()] }));
@@ -201,25 +201,8 @@ const AltaClinica = ({ open, onOpenChange, perms, opciones, onCreated }) => {
             <div className="space-y-4">
               <StepTitle icon={StepIcon} title="Dentistas asociados" desc="Doctores que trabajan para esta clínica; podrán ser solicitantes de sus órdenes." />
               <p className="text-[11px] text-muted-foreground">Un doctor puede trabajar para varias clínicas y además como independiente: cada orden lleva su cliente responsable explícito. Solo se listan doctores activos.</p>
-              <div className="max-h-[50dvh] divide-y overflow-y-auto rounded-lg border">
-                {dentistas.filter((d) => d.activo).length === 0 && <p className="px-3 py-2 text-[11px] text-muted-foreground">Sin doctores registrados.</p>}
-                {dentistas.filter((d) => d.activo).map((d) => {
-                  const checked = form.dentistasAsociados.includes(d.id);
-                  return (
-                    <button key={d.id} type="button" onClick={() => toggleDentista(d.id)} aria-pressed={checked}
-                      className={cn('flex w-full items-center gap-3 px-3 py-2.5 text-left transition-colors', checked ? 'bg-primary/5' : 'hover:bg-muted/40')}>
-                      <div className={cn('flex h-4 w-4 shrink-0 items-center justify-center rounded border', checked ? 'border-primary bg-primary text-primary-foreground' : 'border-border')}>
-                        {checked && <CheckCircle2 className="h-3 w-3" />}
-                      </div>
-                      <div className="min-w-0 flex-1">
-                        <p className="truncate text-[12px] font-medium text-foreground">{d.nombre}</p>
-                        <p className="truncate text-[11px] text-muted-foreground">{ESPECIALIDADES[d.especialidad] ?? 'Sin especialidad'}{d.vinculos.length ? ` · también en: ${d.vinculos.map((v) => v.nombre).join(', ')}` : ''}</p>
-                      </div>
-                      {d.codigo && <span className="shrink-0 font-mono text-[10px] text-muted-foreground">{d.codigo}</span>}
-                    </button>
-                  );
-                })}
-              </div>
+              <SelectorDentista multiple soloActivos ariaLabel="Doctores asociados" values={form.dentistasAsociados}
+                onChangeMany={(ids, mapa) => { setDentistasVistos((v) => ({ ...v, ...mapa })); set('dentistasAsociados', ids); }} />
               <p className="text-[11px] text-muted-foreground">{form.dentistasAsociados.length} dentista(s) seleccionado(s). Puedes asociar más adelante desde la ficha de la clínica.</p>
             </div>
           )}
@@ -299,7 +282,7 @@ const AltaClinica = ({ open, onOpenChange, perms, opciones, onCreated }) => {
               <ReviewBlock title="Contactos" rows={form.contactos.filter((c) => c.nombre.trim()).map((c) => [c.nombre, `${c.rol || '—'}${c.es_principal ? ' · principal' : ''}`])} empty="Sin contactos con nombre." />
               <ReviewBlock title="Dirección" rows={[['Comercial', form.direccion || '—'], ['Sede', opciones?.sedes?.find((s) => s.id === form.sede)?.name || '—'],
                 ['Zona', opciones?.zonas?.find((z) => z.code === form.zona)?.label || '—']]} />
-              <ReviewBlock title="Dentistas asociados" rows={form.dentistasAsociados.map((id) => { const d = dentistas.find((x) => x.id === id); return [d?.nombre || id, ESPECIALIDADES[d?.especialidad] || '—']; })} empty="Sin dentistas asociados." />
+              <ReviewBlock title="Dentistas asociados" rows={form.dentistasAsociados.map((id) => { const d = dentistasVistos[id]; return [d?.nombre || id, ESPECIALIDADES[d?.especialidad] || '—']; })} empty="Sin dentistas asociados." />
               <ReviewBlock title="Permisos de visualización" rows={form.visualizacion.map((k) => [VIS_OPCIONES.find((o) => o.key === k)?.label || k, ''])} empty="Sin permisos de visualización." />
               <ReviewBlock title="Responsable financiero" rows={form.respNombre.trim() ? [['Nombre', form.respNombre], ['Rol', form.respRol || '—'], ['Correo', form.respEmail || '—'], ['Teléfono', form.respTelefono || '—']] : []} empty="Sin responsable financiero." />
               {perms.economia && <ReviewBlock title="Condiciones comerciales" rows={[['Lista de precios', listaNombre || 'La general'],

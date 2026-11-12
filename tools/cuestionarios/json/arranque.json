@@ -1,0 +1,166 @@
+{
+ "slug": "arranque",
+ "area": "Arranque",
+ "intro": "Lo necesario para arrancar el sistema: la lista y la lista de archivos y datos que el laboratorio debe mandar. Marque «Ya lo mandé» cuando envíe cada uno; se guarda solo.",
+ "generado": "2026-11-10",
+ "abiertas": [],
+ "entregas": [
+  {
+   "key": "ENT-ARR-01",
+   "id": "ARR-01",
+   "texto": "Saldos 2026"
+  },
+  {
+   "key": "ENT-ARR-04",
+   "id": "ARR-04",
+   "texto": "Lista de precios (lista única, C1)"
+  },
+  {
+   "key": "ENT-ARR-05",
+   "id": "ARR-05",
+   "texto": "Existencias con lote, caducidad y costo (N3)"
+  },
+  {
+   "key": "ENT-ARR-08",
+   "id": "ARR-08",
+   "texto": "Datos fiscales en Excel"
+  },
+  {
+   "key": "ENT-ARR-10",
+   "id": "ARR-10 (+DES-02, D-DES-09)",
+   "texto": "Desglose integral de pago, con la fecha desde la que rigen las tarifas actuales (DES-02) y cada cuánto se paga: semanal, quincenal o mensual (D-DES-09)"
+  },
+  {
+   "key": "ENT-ACC-01",
+   "id": "ACC-01, ACC-02, ACC-04",
+   "texto": "Datos de accesos y de los enlaces de red"
+  },
+  {
+   "key": "ENT-COB-01",
+   "id": "COB-01, COB-03",
+   "texto": "Datos de cobros"
+  },
+  {
+   "key": "ENT-COB-02",
+   "id": "COB-02",
+   "texto": "Nombres de los 2 doctores que pagan cada semana"
+  },
+  {
+   "key": "ENT-COM-01",
+   "id": "COM-01 (+INV-10), COM-02, COM-03",
+   "texto": "Datos de compras. En el Excel de proveedores (COM-01) agregar, por proveedor, los días de entrega, el crédito y la lista de precios si la hay (INV-10)"
+  },
+  {
+   "key": "ENT-PAG-01",
+   "id": "PAG-01 (+DES-04)",
+   "texto": "Datos de pago a técnicos: esquema y turno de cada uno y las áreas en que puede ser responsable (DES-04)"
+  },
+  {
+   "key": "ENT-TIE-01",
+   "id": "TIE-01 a TIE-08 y TIE-10 (+PRO-46)",
+   "texto": "Tiempos por paso (mínimo y máximo; «Depende» con explicación) de cada ruta, una hoja por ruta: zirconio, disilicato, metal-porcelana (impreso y colado), resina o provisional, cerómero, placas, removible (esquelético) e implantes (TIE-07: revisar los del memo y completar). Con el turno de 9.5 h con 8.5 h efectivas (N9). Para implantes, anotar si el mismo técnico hace todas las vueltas de Ajuste (PRO-46). Hay referencias de la visita en Producción para precargar"
+  },
+  {
+   "key": "ENT-PRO-09",
+   "id": "PRO-09 (+CAL-05)",
+   "texto": "Por área: personas (puesto), turno, casos por día y minutos por caso (se afinan en el piloto); en Diseño, trabajos por diseñador al día; en Calidad, quién inspecciona y quién suplente"
+  },
+  {
+   "key": "ENT-DES-20",
+   "id": "DES-20",
+   "texto": "Una hoja de cobro de Diseño de muestra (columnas y quién la revisa)"
+  },
+  {
+   "key": "ENT-INV-03",
+   "id": "INV-03 (+INV-04, INV-06, INV-07, INV-08, INV-13, INV-20, INV-21, INV-31, SUP-11, SUP-15, 3.3-02, X9)",
+   "texto": "Lista de artículos en una sola plantilla de Excel, un renglón por artículo y por variante (tono, translucidez, espesor; polímero, monómero, acrílico claro, nylon y composite por separado; los de uso general como fresas, abrasivos, separadores y agua destilada solo si quieren controlarlos). Columnas: nombre y marca; familia; unidad de uso; presentación de compra y cuántas unidades de uso trae (caja de 5 discos, bolsa de 1 kg); proveedor principal y alternos; último costo de factura con fecha; si caduca; si Calidad lo revisa al recibirlo; si siempre se usa como pieza entera; si no puede faltar nunca. Las facturas recientes sirven en lugar de las marcas"
+  },
+  {
+   "key": "ENT-3-3-01",
+   "id": "3.3-01",
+   "texto": "Una foto de la etiqueta de cada material (caducidad o fabricación más vida útil, no congelar, temperatura y humedad)"
+  },
+  {
+   "key": "ENT-SUP-3",
+   "id": "SUP-3, SUP-4, SUP-12 (+REC-01 a REC-14, X8)",
+   "texto": "Consumo medido por producto, de una o varias órdenes reales pesadas en el piloto: gramos o mililitros de maquillaje, glaseado, cemento, primer, aleación, cera con bebederos, polímero, monómero, dientes, yeso; piezas por cilindro de colado, por disco de zirconia según espesor y tipo de trabajo, y por disco de PMMA, cera o CoCr presinterizado; gramos por capa de cerámica. Mientras tanto el sistema usa las referencias"
+  }
+ ],
+ "resueltas": [
+  {
+   "id": "ARR-01",
+   "decision": "Saldos de clientes: el director 1 manda los adeudos de 2026.",
+   "estado": "espera el archivo"
+  },
+  {
+   "id": "ARR-02",
+   "decision": "Clientes nuevos pagan contra entrega. Promociones solo para odontólogos sin adeudo. Única promoción: 10 % por pago anticipado. El odontólogo que manda trabajos por 45 mil al mes puede pagar en un cobro mensual, que incluye trabajos ingresados aunque no estén terminados. Lista de precios sin IVA con pago en efectivo; con transferencia, más IVA. El doctor puede sacar su propia factura. Anticipos: no hay porcentaje mínimo; sin anticipo, contra entrega. El director 1 manda el porcentaje actual de cartera vencida y el histórico de 2026.",
+   "estado": "por construir"
+  },
+  {
+   "id": "ARR-03",
+   "decision": "Trabajos en proceso el día de arranque: se terminan como hasta hoy; solo las órdenes nuevas entran al sistema.",
+   "estado": "hecho"
+  },
+  {
+   "id": "ARR-04",
+   "decision": "Catálogo y precios: el director 1 entrega el archivo con la lista de precios.",
+   "estado": "espera el archivo"
+  },
+  {
+   "id": "ARR-05",
+   "decision": "Existencias del almacén: la carga inicial lleva artículo, almacén, cantidad, lote, caducidad y costo (no solo cantidades).",
+   "estado": "por construir; espera el archivo"
+  },
+  {
+   "id": "ARR-06",
+   "decision": "Sí trabajan con dentistas independientes, vienen en Excel y el sistema soporta hasta 2000; el mismo Excel trae también los dentistas que pertenecen a una clínica.",
+   "estado": "en parte hecho"
+  },
+  {
+   "id": "ARR-07",
+   "decision": "Proveedor de facturación: se decide después, aún no hay proveedor elegido (2026-11-10).",
+   "estado": "pendiente (después)"
+  },
+  {
+   "id": "ARR-08",
+   "decision": "Datos fiscales de los clientes: se tienen y se entregan en Excel.",
+   "estado": "por construir"
+  },
+  {
+   "id": "ARR-09",
+   "decision": "Aviso de privacidad: Inovatech lo redacta conforme a la normatividad mexicana vigente. Falta que el laboratorio mande razón social, domicilio y un contacto (ver la pregunta ARR-09).",
+   "estado": "por redactar"
+  },
+  {
+   "id": "ARR-10",
+   "decision": "Tarifas de destajo: se entregan en Excel (desglose integral del pago, ver la lista de entregas).",
+   "estado": "por construir; espera el archivo"
+  },
+  {
+   "id": "COB-04",
+   "decision": "Laboratorio, 2026-11-10: el pago anticipado cubre la orden completa. «Sin adeudo» = sin ningún saldo pendiente, vencido o no (C10; 2026-11-10: «No debe deber NADA»)",
+   "estado": "por construir con C2"
+  },
+  {
+   "id": "ACC-05",
+   "decision": "Laboratorio, 2026-11-10: opción A. Director 2 = Dirección; asistente de dirección = Finanzas + Atención a clientes; jefa de producción = Coordinación de producción; mensajero = Logística, solo sus envíos",
+   "estado": "por construir"
+  },
+  {
+   "id": "FIN-06",
+   "decision": "Costo por minuto y gastos fijos: 2026-11-10: no se pide por ahora (el laboratorio no lo sabe; no hace falta para arrancar porque la nómina es solo destajo)",
+   "estado": "pendiente (después)"
+  },
+  {
+   "id": "C1 a C9",
+   "decision": "Lista única de precios; 10 % de pago anticipado como única promoción; retrabajo 30 % al trabajador que lo causó; Calidad decide el retrabajo sobre el monto de la orden; una semana de vacaciones",
+   "estado": "por construir"
+  },
+  {
+   "id": "N1, N3, N5 a N9",
+   "decision": "Urgencia solo por casilla «Urgencia por cliente»; sin lote genérico; roles nuevos; turno de 9.5 h (8.5 efectivas)",
+   "estado": "por construir"
+  }
+ ]
+}

@@ -6,7 +6,7 @@ import {owner,config,USERS,nuevaApp,cliente,sesion} from './helpers.js';
 let app,http,admin,tech;
 let configuracionPrevia;
 before(async()=>{
- configuracionPrevia=await capturarConfiguracion(owner,config.labId,['comercial.precios','comercial.descuento_dentista','clientes.estados','finanzas.credito']);app=await nuevaApp({dispatcher:false});http=cliente(app);admin=await sesion('admin');tech=await sesion('tecnico');});
+ configuracionPrevia=await capturarConfiguracion(owner,config.labId,['comercial.precios','clientes.estados','finanzas.credito']);app=await nuevaApp({dispatcher:false});http=cliente(app);admin=await sesion('admin');tech=await sesion('tecnico');});
 after(async()=>{
  await restaurarConfiguracion(owner,config.labId,USERS.admin,configuracionPrevia??[]);if(app)await app.close();await owner.end();});
 async function fixture(c,urgente=false){
@@ -44,7 +44,7 @@ async function prepararApi(precio,urgente=false){
   for(const permission of['orders.read','orders.economy.read'])await c.query('INSERT INTO order_context_grants(laboratory_id,context_id,permission) VALUES($1,$2,$3)',[f.lab,f.context,permission]);
   const list=(await c.query('SELECT id FROM price_lists WHERE laboratory_id=$1 AND active AND is_default',[f.lab])).rows[0].id;
   await c.query("INSERT INTO price_list_items(laboratory_id,price_list_id,catalog_item_id,price_key,price) VALUES($1,$2,$3,'unico',$4)",[f.lab,list,f.item,precio]);
-  for(const [scope,payload]of[['comercial.precios',{redondeo:'ninguno',mostrar_iva_incluido:false}],['comercial.descuento_dentista',{activo:false,aplica_sobre_precio_especial:false,tope_pct:'100'}]]){
+  for(const [scope,payload]of[['comercial.precios',{redondeo:'ninguno',mostrar_iva_incluido:false}]]){
    const rev=(await c.query('SELECT(coalesce(max(revision),0)+1)::text AS revision FROM settings_versions WHERE laboratory_id=$1 AND scope=$2',[f.lab,scope])).rows[0].revision;
    await c.query('INSERT INTO settings_versions(laboratory_id,scope,revision,payload,actor_id,operation_id,reason) VALUES($1,$2,$3,$4,$5,$6,$7)',[f.lab,scope,rev,JSON.stringify(payload),USERS.admin,f.operation,'Ensayo S29 SINTÉTICO']);
    await c.query('INSERT INTO settings_current(laboratory_id,scope,revision) VALUES($1,$2,$3) ON CONFLICT(laboratory_id,scope) DO UPDATE SET revision=excluded.revision',[f.lab,scope,rev]);
@@ -101,20 +101,21 @@ test('CA-130: 100.01 y 30.125 se rechazan sin recortar: 400 con FORMATO_INVALIDO
  }
  assert.equal((await owner.query("SELECT count(*)::int n FROM order_events WHERE laboratory_id=$1 AND order_id=$2 AND type='urgencia_fijada'",[f.lab,f.order])).rows[0].n,0);
 });
-const desc=(f,extra={})=>({context_id:f.context,expected_revision:'0',work_line_key:f.line,line_kind:'concepto',price_key:'unico',action:'descuento',pct:'10',amount:null,reason_code:'otro',reason:'Motivo SINTÉTICO',...extra});
-test('CA-236: descuento sin motivo, fuera de lista, «Otro» sin texto y 501 caracteres',async()=>{
+// C5 (2026-11-10): ya no hay descuento por línea; el motivo del ajuste «+» sigue siendo obligatorio y de hasta 500 caracteres.
+const ajusteMas=(f,extra={})=>({context_id:f.context,expected_revision:'0',work_line_key:f.line,line_kind:'concepto',price_key:'unico',action:'ajuste',amount:'10.00',sign:'+',reason:'Motivo SINTÉTICO',...extra});
+test('CA-236 (C5): el ajuste sin motivo, en blanco y de 501 caracteres se rechaza; el descuento por línea ya no existe',async()=>{
  const f=await prepararApi(900),path=comercial(f);
- const sin=await http.post(admin,path,desc(f,{reason_code:null,reason:null}));assert.equal(sin.status,422,JSON.stringify(sin.body));assert.equal(sin.body.code,'MOTIVO_REQUERIDO');
- const fuera=await http.post(admin,path,desc(f,{reason_code:'inventado'}));assert.equal(fuera.status,422,JSON.stringify(fuera.body));assert.equal(fuera.body.code,'MOTIVO_FUERA_DE_LISTA');
- assert.equal(fuera.body.message,'Ese motivo no está en la lista. Elija uno de la lista o «Otro».');
- const otro=await http.post(admin,path,desc(f,{reason:null}));assert.equal(otro.status,422,JSON.stringify(otro.body));assert.equal(otro.body.code,'MOTIVO_REQUERIDO');
- assert.equal(otro.body.message,'Eligió «Otro»: escriba el motivo (hasta 500 caracteres).');
- const blanco=await http.post(admin,path,desc(f,{reason:'   '}));assert.equal(blanco.status,422,JSON.stringify(blanco.body));assert.equal(blanco.body.code,'MOTIVO_REQUERIDO');
- const largo=await http.post(admin,path,desc(f,{reason:'x'.repeat(501)}));assert.equal(largo.status,400,JSON.stringify(largo.body));
+ const sinCampo=ajusteMas(f);delete sinCampo.reason;
+ const sin=await http.post(admin,path,sinCampo);assert.equal(sin.status,422,JSON.stringify(sin.body));assert.equal(sin.body.code,'MOTIVO_REQUERIDO');
+ const blanco=await http.post(admin,path,ajusteMas(f,{reason:'   '}));assert.equal(blanco.status,422,JSON.stringify(blanco.body));assert.equal(blanco.body.code,'MOTIVO_REQUERIDO');
+ const largo=await http.post(admin,path,ajusteMas(f,{reason:'x'.repeat(501)}));assert.equal(largo.status,400,JSON.stringify(largo.body));
  assert.ok(largo.body.field_errors.some(e=>e.codigo==='TEXTO_DEMASIADO_LARGO'),JSON.stringify(largo.body));
  assert.equal(largo.body.subcode,'TEXTO_DEMASIADO_LARGO');
+ const desc=await http.post(admin,path,{context_id:f.context,expected_revision:'0',work_line_key:f.line,line_kind:'concepto',price_key:'unico',action:'descuento',pct:'10',amount:null,reason_code:'otro',reason:'Motivo SINTÉTICO'});
+ assert.equal(desc.status,400,JSON.stringify(desc.body));assert.equal(desc.body.code,'DATOS_INVALIDOS');
  assert.equal((await owner.query('SELECT count(*)::int n FROM capture_commercial_versions WHERE laboratory_id=$1 AND order_id=$2',[f.lab,f.order])).rows[0].n,0);
- const ok=await http.post(admin,path,desc(f));assert.equal(ok.status,200,JSON.stringify(ok.body));
- const fila=(await owner.query('SELECT discount FROM capture_commercial_versions WHERE laboratory_id=$1 AND order_id=$2',[f.lab,f.order])).rows[0].discount;
- assert.equal(fila.motivo_codigo,'otro');assert.equal(fila.motivo,'Motivo SINTÉTICO');assert.ok(fila.actor_id&&fila.registrado_en);
+ const ok=await http.post(admin,path,ajusteMas(f));assert.equal(ok.status,200,JSON.stringify(ok.body));
+ const fila=(await owner.query('SELECT discount,adjustments FROM capture_commercial_versions WHERE laboratory_id=$1 AND order_id=$2',[f.lab,f.order])).rows[0];
+ assert.equal(fila.discount,null);assert.equal(fila.adjustments.length,1);
+ assert.equal(fila.adjustments[0].signo,'mas');assert.equal(fila.adjustments[0].motivo,'Motivo SINTÉTICO');assert.ok(fila.adjustments[0].actor_id&&fila.adjustments[0].registrado_en);
 });

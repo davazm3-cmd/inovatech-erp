@@ -2,6 +2,7 @@ import {z} from 'zod';
 import {validateWorkDetails} from './dental-contract.js';
 import {ApiError} from './security.js';
 import {longitudTexto,mensajeLimiteCaptura,mensajeMotivoLargo} from '../../../shared/captura-textos.mjs';
+import {TIPOS_CAPTURA} from '../../../shared/captura-catalogo.mjs';
 export const uuid=z.uuid();
 const version=z.string().regex(/^[1-9][0-9]*$/).max(18);
 const text=z.string().trim().max(10000).nullable().optional().default(null);
@@ -44,7 +45,7 @@ export const orderBody=z.strictObject({
   requested_due_date:z.iso.date().nullable().optional().default(null),instructions:textoLargoCaptura,
  }),
  works:z.array(z.strictObject({
-  client_work_key:uuid,category:z.enum(['fija','removible','implante']),
+  client_work_key:uuid,category:z.enum(TIPOS_CAPTURA),
   catalog_item_id:uuid,catalog_item_version:version,description:textoLargoCaptura,
   quantity:workQuantity,
   unit:z.string().min(1).max(100),instructions:textoLargoCaptura,details_schema_version:z.string().min(1).max(100),

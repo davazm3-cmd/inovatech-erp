@@ -12,7 +12,7 @@ import { AvisoDatosLaboratorio } from '@/components/shared/AvisoDatosLaboratorio
 import { EmptyState } from '../StateViews';
 import { AvisoSoloLectura, Chip, SubHeader, estadoConsulta, useAccion, usePermisosRutas } from './comun';
 
-const CATEGORIAS = { fija: 'Fija', removible: 'Removible', implante: 'Implante' };
+const CATEGORIAS = { fija: 'Fija', removible: 'Removible', implante: 'Implante', barras: 'Barras' };
 
 // Alta de una ruta alterna de la variante (bloque D, opción c; decisión de David del 2026-10-05). Solo rutas activas con
 // versión publicada, distintas de la propuesta y de las alternas vigentes. El servidor lo vuelve a validar y avisa si la receta
@@ -76,7 +76,7 @@ function AltaAlternaDialog({ item, routes, lines, onOpenChange, onDone }) {
             </Select>
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
-            <div className="grid gap-1.5">
+            <div className="grid min-w-0 gap-1.5">
               <Label className="text-xs">Cuando el metal es</Label>
               <Select value={metal} onValueChange={setMetal}>
                 <SelectTrigger className="h-9 text-xs" aria-label="Condición de metal" data-testid="alterna-metal"><SelectValue /></SelectTrigger>
@@ -86,15 +86,16 @@ function AltaAlternaDialog({ item, routes, lines, onOpenChange, onDone }) {
                 </SelectContent>
               </Select>
             </div>
-            <div className="grid gap-1.5">
+            {/* min-w-0: sin él, «Sin condición de prueba» empujaba el selector fuera del recuadro (revisión coordinador 2026-11-12). */}
+            <div className="grid min-w-0 gap-1.5">
               <Label className="text-xs">Cuando el trabajo</Label>
-              <div className="flex gap-1.5">
+              <div className="flex min-w-0 gap-1.5">
                 <Select value={conPrueba} onValueChange={setConPrueba} disabled={prueba === SIN}>
-                  <SelectTrigger className="h-9 w-[92px] text-xs" aria-label="Lleva o no la prueba"><SelectValue /></SelectTrigger>
+                  <SelectTrigger className="h-9 w-[92px] shrink-0 text-xs" aria-label="Lleva o no la prueba"><SelectValue /></SelectTrigger>
                   <SelectContent><SelectItem value="si">lleva</SelectItem><SelectItem value="no">no lleva</SelectItem></SelectContent>
                 </Select>
                 <Select value={prueba} onValueChange={setPrueba}>
-                  <SelectTrigger className="h-9 text-xs" aria-label="Condición de prueba" data-testid="alterna-prueba"><SelectValue /></SelectTrigger>
+                  <SelectTrigger className="h-9 min-w-0 flex-1 text-xs [&>span]:truncate" aria-label="Condición de prueba" data-testid="alterna-prueba"><SelectValue /></SelectTrigger>
                   <SelectContent>
                     <SelectItem value={SIN}>Sin condición de prueba</SelectItem>
                     {(pruebas.data?.items ?? []).map((p) => <SelectItem key={p.code} value={p.code}>{p.label}</SelectItem>)}

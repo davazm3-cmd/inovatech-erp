@@ -133,7 +133,9 @@ export async function avanzarCuenta(c, config, customerId) {
 // automáticas llevan la operación y la persona que crean el cargo: así las reconoce la cancelación antes de producción para
 // desaplicarlas (AUD-07, modulos/tablero-ordenes.js, cancelarOrden). DEC-CAP-36 moverá el cargo y esta aplicación al paso a
 // producción (F3 de la captura); entonces antes de producción no habrá cargo ni anticipo que desaplicar (H-100).
-export async function crearCargoDeOrden(c, config, {orderId, customerId, folio, amount, actor, operation}) {
+// C2 (David, 2026-11-10): `pagoPrimero` es el anticipo ligado a esta orden y se aplica antes que los demás; los anticipos ligados a
+// otra orden (order_prepayments vigente) no se aplican aquí: son de su orden.
+export async function crearCargoDeOrden(c, config, {orderId, customerId, folio, amount, actor, operation, pagoPrimero = null}) {
   const credito = (await requireSettings(c, config, 'finanzas.credito')).payload;
   const perfil = (await c.query('SELECT credit_days FROM customer_profiles WHERE laboratory_id=$1 AND customer_id=$2', [config.labId, customerId])).rows[0];
   const dias = perfil?.credit_days ?? credito.dias_credito_default;
@@ -146,8 +148,10 @@ export async function crearCargoDeOrden(c, config, {orderId, customerId, folio, 
   let restante = amount;
   const anticipos = (await c.query(`SELECT p.id,(p.amount-coalesce(sum(a.amount),0))::text AS disponible FROM payments p
     LEFT JOIN payment_applications a ON (a.laboratory_id,a.payment_id)=(p.laboratory_id,p.id)
-    WHERE p.laboratory_id=$1 AND p.customer_id=$2 AND p.reversed_at IS NULL GROUP BY p.id,p.amount,p.received_on,p.payment_number
-    HAVING p.amount-coalesce(sum(a.amount),0)>0 ORDER BY p.received_on,p.payment_number`, [config.labId, customerId])).rows;
+    WHERE p.laboratory_id=$1 AND p.customer_id=$2 AND p.reversed_at IS NULL
+      AND NOT EXISTS(SELECT 1 FROM order_prepayments op WHERE op.laboratory_id=p.laboratory_id AND op.payment_id=p.id AND op.status<>'rechazado' AND op.order_id<>$3)
+    GROUP BY p.id,p.amount,p.received_on,p.payment_number
+    HAVING p.amount-coalesce(sum(a.amount),0)>0 ORDER BY p.id IS NOT DISTINCT FROM $4::uuid DESC,p.received_on,p.payment_number`, [config.labId, customerId, orderId, pagoPrimero])).rows;
   const aplicados = [];
   for (const anticipo of anticipos) {
     if (Number(restante) <= 0) break;

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {chromium} from 'playwright';
 import pg from 'pg';
+import {dentistaDeCliente,elegirDentista,dentistaMostrado} from './_selector-dentista.mjs';
 import {cargarConfig,ownerDb,LAB_ID} from '../apps/api/src/config.js';
 
 const env=process.env;
@@ -24,8 +25,8 @@ test('CA-032 · alta rápida avisa homónimo y conserva la orden escrita',{timeo
   await page.waitForURL(u=>u.port===String(env.ERP_OIDC_PORT));await page.fill('#username','recepcion');await page.fill('#password','Sintetico-local-123!');await page.click('#kc-login');
   await page.waitForURL(u=>u.toString().startsWith(base));await page.goto(`${base}/captura/ordenes?context=${selected.context_id}`);
   await page.getByRole('combobox',{name:/Dentista solicitante/}).waitFor();
-  const existente=(await db.query('SELECT cd.dentist_id FROM customer_dentists cd WHERE cd.laboratory_id=$1 AND cd.customer_id=$2 AND cd.active ORDER BY cd.dentist_id LIMIT 1',[LAB_ID,selected.customer_id])).rows[0];assert.ok(existente,'Dentista SINTÉTICO de CLN-001');
-  await page.getByRole('combobox',{name:/Dentista solicitante/}).selectOption(`${selected.customer_id}|${existente.dentist_id}`);
+  const existente=await dentistaDeCliente(db,selected.customer_id);assert.ok(existente,'Dentista SINTÉTICO de CLN-001');
+  await elegirDentista(page,existente.nombre,{cliente:existente.cliente});
   const patient=page.getByRole('textbox',{name:/Nombre o referencia del paciente/});await patient.fill('Paciente alta rápida SINTÉTICO');
   const name=`Ana Captura ${randomUUID().slice(0,8)} López SINTÉTICA`;
   const create=async value=>{await page.getByRole('button',{name:'+ Nuevo dentista'}).click();await page.getByRole('textbox',{name:'Nombre del nuevo dentista'}).fill(value);await page.getByRole('combobox',{name:'Sucursal del nuevo dentista'}).selectOption(branchId);await page.getByRole('button',{name:'Crear y seleccionar dentista'}).click();await page.getByText('Dentista vinculado y seleccionado. Los datos de la orden permanecen en pantalla.').waitFor();};
@@ -35,10 +36,11 @@ test('CA-032 · alta rápida avisa homónimo y conserva la orden escrita',{timeo
   await page.getByRole('button',{name:'+ Nuevo dentista'}).click();await page.getByRole('textbox',{name:'Nombre del nuevo dentista'}).fill(`Dra. ${name}`);
   await page.getByRole('combobox',{name:'Sucursal del nuevo dentista'}).selectOption(branchId);
   await page.getByRole('button',{name:'Crear y seleccionar dentista'}).click();
+  for(let i=0;i<100&&!warningText;i++)await page.waitForTimeout(100); // el aviso llega tras buscar parecidos en el servidor
   assert.match(warningText,/Ya existe un dentista parecido/);assert.match(warningText,new RegExp(name));
-  await page.waitForFunction(expected=>[...document.querySelectorAll('select')].some(s=>s.closest('label')?.textContent.includes('Nombre del doctor')&&s.selectedOptions[0]?.textContent.startsWith(`${expected} · `)),`Dra. ${name}`);
+  await page.waitForFunction(expected=>[...document.querySelectorAll('input')].some(x=>x.getAttribute('aria-label')==='Dentista solicitante'&&x.value.startsWith(`${expected} · `)),`Dra. ${name}`);
   assert.equal(await patient.inputValue(),'Paciente alta rápida SINTÉTICO');
-  assert.ok((await page.getByRole('combobox',{name:/Dentista solicitante/}).locator('option:checked').textContent()).startsWith(`Dra. ${name} · `));
+  assert.ok((await dentistaMostrado(page)).startsWith(`Dra. ${name} · `));
   const rows=(await db.query(`SELECT d.id,d.display_name,dp.email,cd.customer_id,cd.customer_branch_id FROM dentists d JOIN customer_dentists cd ON(cd.laboratory_id,cd.dentist_id)=(d.laboratory_id,d.id)
    LEFT JOIN dentist_profiles dp ON(dp.laboratory_id,dp.dentist_id)=(d.laboratory_id,d.id) WHERE d.laboratory_id=$1 AND d.display_name=ANY($2::text[]) ORDER BY d.display_name`,[LAB_ID,[name,`Dra. ${name}`]])).rows;
   assert.equal(rows.length,2);assert.ok(rows.every(r=>r.customer_id===selected.customer_id&&r.customer_branch_id===branchId&&r.email===null),JSON.stringify(rows));

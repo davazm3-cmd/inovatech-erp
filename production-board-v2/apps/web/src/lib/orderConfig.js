@@ -8,6 +8,7 @@ import {
   ShieldCheck,
   Truck,
 } from 'lucide-react';
+import { etiquetaConDevuelta } from './estadoOrden';
 import {
   OrdenesIcon,
   ProduccionIcon,
@@ -168,6 +169,8 @@ export const ESTADOS_GENERALES = {
   },
 };
 
+export const etiquetaEstadoGeneral = (o) => etiquetaConDevuelta(o, ESTADOS_GENERALES[o?.estadoGeneral]?.label);
+
 export const ESTADO_GENERAL_ORDER = ['en-revision', 'aprobada', 'en-proceso', 'terminada', 'entregada', 'cancelada'];
 
 export const ESTADO_GENERAL_TABS = [
@@ -202,11 +205,12 @@ export const ESTADO_ADMIN_OCULTO = { label: '—', chip: 'border-slate-200 bg-sl
 // Colores sutiles tipo SaaS premium, distintos entre sí para escaneo visual.
 // Estos colores son EXCLUSIVOS de especialidad: no se reutilizan para prioridad
 // ni para estado (esos tienen su propio sistema visual en PRIORITIES / ESTADOS_*).
-// Fija → azul/slate · Removible → morado suave · Implantología → verde/teal · otro → gris neutro.
+// Fija → azul/slate · Removible → morado suave · Implantología → verde/teal · Barras → ámbar · otro → gris neutro.
 export const SPECIALTY_CHIP = {
   fija: 'border-blue-200 bg-blue-50 text-blue-700',
   removible: 'border-violet-200 bg-violet-50 text-violet-700',
   implantologia: 'border-teal-200 bg-teal-50 text-teal-700',
+  barras: 'border-amber-200 bg-amber-50 text-amber-700',
   otros: 'border-slate-200 bg-slate-50 text-slate-700',
 };
 
@@ -216,6 +220,7 @@ export const CATEGORIES = {
   fija: { label: 'Fija', chip: SPECIALTY_CHIP.fija },
   removible: { label: 'Removible', chip: SPECIALTY_CHIP.removible },
   implantologia: { label: 'Implantología', chip: SPECIALTY_CHIP.implantologia },
+  barras: { label: 'Barras', chip: SPECIALTY_CHIP.barras },
   otros: { label: 'Otros', chip: SPECIALTY_CHIP.otros },
 };
 
@@ -224,6 +229,7 @@ export const CATEGORY_TABS = [
   { id: 'fija', label: 'Fija' },
   { id: 'removible', label: 'Removible' },
   { id: 'implantologia', label: 'Implantología' },
+  { id: 'barras', label: 'Barras' },
 ];
 
 export const SEDES = [

@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {chromium,firefox} from 'playwright';
 import pg from 'pg';
+import {dentistaDeCliente,elegirDentista} from './_selector-dentista.mjs';
 import {cargarConfig,ownerDb,LAB_ID} from '../apps/api/src/config.js';
 import {instalarCalendarioSintetico} from '../apps/api/test-erp/captura-configuracion-fixture.js';
 
@@ -34,7 +35,7 @@ test('S3 navegador: corona sobre implante con los campos del formato, capturada 
    await c.query("INSERT INTO tech_catalog_items(laboratory_id,id,catalog_key,code,label,attributes)VALUES($1,$2,'elementos_enviados',$3,'Modelo de trabajo S3 SINTÉTICO',$4)",[LAB_ID,randomUUID(),`s3_el_${item.slice(0,6)}`,JSON.stringify({tipos_trabajo:['implante'],avisar_si_falta_en:[]})]);
    const op=randomUUID();
    await c.query("INSERT INTO operations(laboratory_id,actor_id,operation_id,command,request_hash)VALUES($1,$2,$3,'guardarConfiguracion','S3-FORMATO-SINTETICO')",[LAB_ID,U.admin,op]);
-   for(const[scope,payload]of[['comercial.precios',{redondeo:'ninguno',mostrar_iva_incluido:false}],['comercial.descuento_dentista',{activo:false,aplica_sobre_precio_especial:false,tope_pct:'100'}],['ordenes.duplicados',{valor:24,unidad:'horas'}],['finanzas.credito',{bloquear_con_vencido:false,dias_credito_default:30}],['clientes.estados',{activo:{bloquea_aprobacion:false,descripcion:'Estado SINTÉTICO'}}]]){
+   for(const[scope,payload]of[['comercial.precios',{redondeo:'ninguno',mostrar_iva_incluido:false}],['ordenes.duplicados',{valor:24,unidad:'horas'}],['finanzas.credito',{bloquear_con_vencido:false,dias_credito_default:30}],['clientes.estados',{activo:{bloquea_aprobacion:false,descripcion:'Estado SINTÉTICO'}}]]){
     const old=(await c.query('SELECT v.payload FROM settings_current s JOIN settings_versions v ON(v.laboratory_id,v.scope,v.revision)=(s.laboratory_id,s.scope,s.revision)WHERE s.laboratory_id=$1 AND s.scope=$2',[LAB_ID,scope])).rows[0]?.payload??{};
     const rev=(await c.query('SELECT(coalesce(max(revision),0)+1)::text AS revision FROM settings_versions WHERE laboratory_id=$1 AND scope=$2',[LAB_ID,scope])).rows[0].revision;
     await c.query('INSERT INTO settings_versions(laboratory_id,scope,revision,payload,actor_id,operation_id,reason)VALUES($1,$2,$3,$4,$5,$6,$7)',[LAB_ID,scope,rev,JSON.stringify({...old,...payload}),U.admin,op,'Configuración S3 SINTÉTICA']);
@@ -47,9 +48,9 @@ test('S3 navegador: corona sobre implante con los campos del formato, capturada 
   const page=await browser.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));page.setDefaultTimeout(30000);
   await page.goto(`${base}/captura/ordenes?context=${ctx.id}`);await page.getByRole('button',{name:'Iniciar sesión',exact:true}).click();
   await page.waitForURL(u=>u.port===String(env.ERP_OIDC_PORT));await page.fill('#username','recepcion');await page.fill('#password','Sintetico-local-123!');await page.click('#kc-login');await page.waitForURL(u=>u.toString().startsWith(base));
-  const dentist=page.getByRole('combobox',{name:/Dentista solicitante/});const opcionClinica=dentist.locator(`option[value^="${ctx.customer_id}|"]`).first();await opcionClinica.waitFor({state:'attached'});
+  const opcionClinica=await dentistaDeCliente(db,ctx.customer_id);await page.getByRole('combobox',{name:/Dentista solicitante/}).waitFor();
   const context=page.getByRole('combobox',{name:/Contexto de captura/});if(await context.count())await context.selectOption(ctx.id);
-  await dentist.selectOption(await opcionClinica.getAttribute('value'));
+  await elegirDentista(page,opcionClinica.nombre,{cliente:opcionClinica.cliente});
   await page.getByRole('textbox',{name:/Nombre o referencia del paciente/}).fill(`Paciente S3 SINTÉTICO ${item.slice(0,6)}`);
   await page.getByRole('radiogroup',{name:'Tipo del trabajo 1'}).getByRole('radio',{name:'Implante',exact:true}).check();
   await page.getByRole('combobox',{name:'Material del trabajo 1'}).selectOption(item);

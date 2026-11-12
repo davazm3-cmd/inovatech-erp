@@ -16,6 +16,8 @@ const aislados = [
   ['api_sin_duplicados', 'captura-duplicados.test.js'],
   // Carga de valores del laboratorio: crea revisiones de ajustes y filas de catálogo globales (valores SINTÉTICOS).
   ['api_cargar_valores', 'cargar-valores.test.js'],
+  // C2: 10 % por pago anticipado; crea versiones del ajuste comercial.pago_anticipado (vacío y de vuelta a 10) y anticipos SINTÉTICOS.
+  ['api_c2_pago_anticipado', 'captura-c2-pago-anticipado.test.js'],
   // Respuesta 27c: casilla «Mis dentistas ven los precios» (administración de la clínica); crea versiones y bitácora de una clínica.
   ['api_s4_admin_clinica', 'captura-s4-admin-clinica.test.js'],
   // Respuesta 25: importación de clientes desde Excel con filtro de seguridad (crea clínicas SINTÉTICAS y bitácora).

@@ -43,6 +43,8 @@ export function ordenDesdeApi(o, hoy, STATIONS, timezone) {
     estadoGeneral: o.estado_general,
     reviewStatus: o.review_status,
     incorporationStatus: o.incorporation_status,
+    // Una orden de Captura se acepta, se incorpora y se cancela desde su página en Captura.
+    captureSchema: o.capture_schema ?? null,
     committedDueDate: o.committed_due_date,
     // fix/ordenes-atrasadas: días calculados por el servidor con la fecha del laboratorio (dominio/ordenes-hechos.js).
     diasAtraso: o.dias_atraso ?? null,

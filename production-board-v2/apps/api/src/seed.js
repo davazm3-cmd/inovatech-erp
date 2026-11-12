@@ -6,6 +6,7 @@ import {resolve} from 'node:path';
 import {assertAdminTarget, readMigrations, checkDatabaseIdentity, checkRuntimePrivilegeBoundary} from './database-identity.js';
 import {readdir} from 'node:fs/promises';
 import {sembrarInventarioEjemplo} from './semillas/inventario-ejemplo.js';
+import {TIPOS_CAPTURA} from '../../../shared/captura-catalogo.mjs';
 
 // Perfil erp: datos SINTÉTICOS del tablero completo. Cada módulo aporta src/semillas/<NNN>_<modulo>.js con
 // sembrar(client, config); se ejecutan en orden y en la MISMA transacción de inicialización. Solo la primera vez.
@@ -53,7 +54,7 @@ try {
     else await c.query('INSERT INTO user_grants VALUES($1,$2,$3,$4,$5,null)',[randomUUID(),config.labId,id,permission,'solicitante_vinculado']);
    }
   }
-  for(const category of ['fija','removible','implante']) {
+  for(const category of TIPOS_CAPTURA) {
    const id=randomUUID();
    await c.query('INSERT INTO catalog_items(laboratory_id,id,category) VALUES($1,$2,$3)',[config.labId,id,category]);
    await c.query('INSERT INTO catalog_item_versions(laboratory_id,item_id,version,display_name,unit,details_schema_version,synthetic) VALUES($1,$2,1,$3,$4,$5,true)',[config.labId,id,`${category} · EJEMPLO SINTÉTICO`,'unidad_sintetica','sin-detalles-v1']);

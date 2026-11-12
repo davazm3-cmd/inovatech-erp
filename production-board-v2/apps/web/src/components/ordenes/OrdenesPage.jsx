@@ -78,6 +78,7 @@ import {
   PRIORITIES,
   PRIORITY_ORDER,
   ESTADOS_GENERALES,
+  etiquetaEstadoGeneral,
   ESTADO_GENERAL_TABS,
   ESTADOS_ADMIN,
   ESTADO_ADMIN_OCULTO,
@@ -861,7 +862,7 @@ const OrdenesPage = ({ orders, summaryFilter, onClearSummaryFilter, onOpenProduc
                             <TableCell className={col('estado')}>
                               <span className={cn('inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-2 py-0.5 text-[11px] font-medium', eg.chip)}>
                                 <span className={cn('h-1.5 w-1.5 rounded-full', eg.dot)} />
-                                {eg.label}
+                                {etiquetaEstadoGeneral(o)}
                               </span>
                             </TableCell>
                             <TableCell className={col('compromiso', 'whitespace-nowrap font-mono text-muted-foreground')} data-testid="orden-compromiso">
@@ -975,7 +976,7 @@ const OrdenesPage = ({ orders, summaryFilter, onClearSummaryFilter, onOpenProduc
                       <div className="flex flex-wrap items-center gap-1.5">
                         <span className={cn('inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[10px] font-medium', eg.chip)}>
                           <span className={cn('h-1.5 w-1.5 rounded-full', eg.dot)} />
-                          {eg.label}
+                          {etiquetaEstadoGeneral(o)}
                         </span>
                         {economia && (
                           <ChipCobranza ad={ad} className="px-2 py-0.5 text-[10px]" data-testid="movil-cobranza" />
@@ -1088,7 +1089,7 @@ const OrderCardGrid = ({ orders, onSelect, materialMap, umbralPorAceptar = null 
               </div>
               <span className={cn('inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2 py-0.5 text-[10px] font-medium', eg.chip)}>
                 <span className={cn('h-1.5 w-1.5 rounded-full', eg.dot)} />
-                {eg.label}
+                {etiquetaEstadoGeneral(o)}
               </span>
             </div>
 
@@ -1177,7 +1178,7 @@ const DetalleOrden = ({ order, units = [], economia, onClose, onOpenProduccion, 
       <div className="kanban-col-scroll flex-1 overflow-y-auto px-4 py-4">
         <div className="flex flex-wrap items-center gap-1.5">
           <span className={cn('inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium', eg.chip)}>
-            <span className={cn('h-1.5 w-1.5 rounded-full', eg.dot)} />{eg.label}
+            <span className={cn('h-1.5 w-1.5 rounded-full', eg.dot)} />{etiquetaEstadoGeneral(order)}
           </span>
           {economia && (
             <ChipCobranza ad={ad} className="px-2.5 py-1 text-[11px]" data-testid="detalle-cobranza" />

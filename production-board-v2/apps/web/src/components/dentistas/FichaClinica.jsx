@@ -8,7 +8,7 @@ import { Separator } from '@/components/ui/separator';
 import { Cajon } from '@/components/ui/cajon';
 import { useApiQuery } from '@/lib/useApi';
 import { cn } from '@/lib/utils';
-import { ESPECIALIDADES, QUIEN_CREA_ORDENES, QUIEN_APRUEBA, VIS_OPCIONES, TIPO_CLIENTE, CLINICA_ESTADO, POR_DECIDIR } from './catalogos';
+import { ESPECIALIDADES, QUIEN_CREA_ORDENES, QUIEN_APRUEBA, VIS_OPCIONES, tipoCliente, CLINICA_ESTADO, POR_DECIDIR } from './catalogos';
 import { ClinicaEstadoBadge, CanalBadge, ClinicaIcon, Field, money, QueryState, Badge, EstadoCobroBadge, Restringido } from './shared';
 import { SeccionNotas, SeccionArchivos } from './Secciones';
 import { ClienteFormDialog, CambiarEstadoDialog, ContactoDialog, PortalConfigDialog, VincularDialog, ConfirmarDialog, NotaDialog, useEnvio } from './Dialogos';
@@ -45,7 +45,7 @@ const FichaClinica = ({ clienteId, onClose, perms, opciones, onOpenPortal, onOpe
                   <div className="flex min-w-0 items-start gap-3">
                     <ClinicaIcon size="lg" />
                     <div className="min-w-0">
-                      <p className="font-mono text-[10px] text-muted-foreground">{c.codigo || 'Sin código'} · {TIPO_CLIENTE[c.tipo]}</p>
+                      <p className="font-mono text-[10px] text-muted-foreground">{c.codigo || 'Sin código'} · {tipoCliente(c)}</p>
                       <h3 className="mt-0.5 truncate text-sm font-bold tracking-tight">{c.nombre}</h3>
                       <p className="truncate text-[11px] text-muted-foreground">{c.razon_social || 'Sin razón social'}</p>
                       <div className="mt-1.5 flex flex-wrap items-center gap-2">

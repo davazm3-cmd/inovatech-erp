@@ -5,6 +5,7 @@ import {readFile} from 'node:fs/promises';
 import {chromium} from 'playwright';
 import sharp from 'sharp';
 import pg from 'pg';
+import {elegirPrimerDentista} from './_selector-dentista.mjs';
 import {cargarConfig,ownerDb,LAB_ID} from '../apps/api/src/config.js';
 
 const env=process.env;
@@ -35,8 +36,7 @@ test('CA-146: Orientation=6 queda derecha en miniatura, visor, impresión y desc
   const captureContext=page.getByRole('combobox',{name:/Contexto de captura/});await captureContext.waitFor();
   await page.waitForFunction(()=>[...document.querySelectorAll('select')].some(s=>s.closest('label')?.textContent.startsWith('Contexto de captura')&&s.options.length>1));
   await captureContext.selectOption(contextId);
-  const dentist=page.getByRole('combobox',{name:/Dentista solicitante/});await page.waitForFunction(()=>[...document.querySelectorAll('select')].some(s=>s.closest('label')?.textContent.includes('Nombre del doctor')&&s.options.length>1));
-  await dentist.selectOption(await dentist.locator('option').evaluateAll(xs=>xs.find(x=>x.value)?.value));
+  await elegirPrimerDentista(page);
   await page.getByRole('textbox',{name:/Nombre o referencia del paciente/}).fill('Foto paciente SINTÉTICO '+randomUUID());
   await page.getByRole('radiogroup',{name:'Tipo del trabajo 1'}).getByRole('radio',{name:'Fija',exact:true}).check();
   await page.getByRole('combobox',{name:'Material del trabajo 1'}).selectOption(item);await page.getByRole('button',{name:'11',exact:true}).click();

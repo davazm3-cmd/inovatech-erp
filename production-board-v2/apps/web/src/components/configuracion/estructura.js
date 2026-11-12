@@ -298,6 +298,14 @@ export const CATEGORIAS = [
           { id: 'mostrar_iva_incluido', type: 'toggle', label: 'Mostrar precios con IVA incluido', afecta: 'finanzas', microcopy: 'Solo preferencia de presentación: el sistema no calcula impuestos (reglas fiscales pendientes).', pendiente: 'Ninguna pantalla lo aplica todavía.' },
         ],
       },
+      {
+        id: 'pago-anticipado', kind: 'ambito', scope: 'comercial.pago_anticipado', title: 'Pago anticipado',
+        datosLaboratorio: { texto: 'El porcentaje del pago anticipado lo da el laboratorio: nada viene precargado.', mientras: 'ninguna orden recibe el descuento por pago anticipado.' },
+        description: 'Única promoción (C2): el descuento sobre el total de la cotización cuando el cliente paga la orden completa antes de producción y no debe nada.',
+        fields: [
+          { id: 'pct', type: 'decimal', label: 'Porcentaje de descuento', afecta: 'finanzas', min: 0.01, max: 100, step: 0.01, microcopy: 'Recepción lo aplica al registrar el anticipo ligado a la orden; Caja lo valida después.' },
+        ],
+      },
     ],
   },
   {
@@ -1006,6 +1014,8 @@ const ACCIONES_PERMISO = {
   aprobar_compras: 'Aprobar compras', politica_compras: 'Administrar la política de compras', recetas: 'Mantener recetas', cancelar: 'Cancelar',
   // AUD-09 (H-42, migración 074): la política de conteos, como la de compras, con su propio permiso.
   politica_conteos: 'Administrar la política de conteos',
+  // Órdenes: exportar el listado y exportarlo con el nombre del paciente (AUD-24); administrar = T17 a T19 de la SPEC.
+  exportar: 'Exportar', exportar_pacientes: 'Exportar con datos de pacientes', administrar: 'Administrar',
 };
 // Permisos cuya acción sola no los describe (por código completo). AUD-23: «Política de nómina» solo hace falta para apagar una
 // regla de cuatro ojos; de fábrica no lo tiene ningún rol que ajuste, apruebe o pague.
@@ -1069,6 +1079,8 @@ export const AVISOS = {
   'finanzas.orden_cancelada': 'Orden cancelada con cargo',
   'finanzas.trabajo_cancelado': 'Trabajo cancelado en producción',
   'finanzas.pago_reversado': 'Pago de cliente reversado',
+  'finanzas.anticipo_por_validar': 'Anticipo con 10 % por validar en Caja',
+  'finanzas.anticipo_rechazado': 'Anticipo con 10 % rechazado por Caja',
   'finanzas.recepcion_corregida': 'Recepción de compra corregida (cuentas por pagar)',
   'finanzas.excedente_subio': 'Excedente de una factura de proveedor subió (quien autoriza excedentes)',
   'dentistas.alerta': 'Alerta de CRM de un cliente',
@@ -1135,5 +1147,5 @@ export const ROLES_OPERATIVOS = {
   coordinador: 'Coordinador', recepcion: 'Recepción', administrativo: 'Administrativo',
 };
 export const ESPECIALIDADES = {
-  fija: 'Fija', removible: 'Removible', implante: 'Implante' 
+  fija: 'Fija', removible: 'Removible', implante: 'Implante', barras: 'Barras'
 };

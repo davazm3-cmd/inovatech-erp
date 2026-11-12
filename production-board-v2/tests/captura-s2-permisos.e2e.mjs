@@ -38,8 +38,7 @@ async function fixture(db){
   await c.query("INSERT INTO operations(laboratory_id,actor_id,operation_id,command,request_hash) VALUES($1,$2,$3,'guardarConfiguracion','S2A-COTIZACION-UI')",
    [LAB_ID,users.admin,configurationOperation]);
   for(const [scope,payload] of [
-   ['comercial.precios',{redondeo:'ninguno',mostrar_iva_incluido:false}],
-   ['comercial.descuento_dentista',{activo:false,aplica_sobre_precio_especial:false,tope_pct:'100'}]]){
+   ['comercial.precios',{redondeo:'ninguno',mostrar_iva_incluido:false}]]){
    const revision=(await c.query('SELECT (coalesce(max(revision),0)+1)::text AS revision FROM settings_versions WHERE laboratory_id=$1 AND scope=$2',
     [LAB_ID,scope])).rows[0].revision;
    await c.query('INSERT INTO settings_versions(laboratory_id,scope,revision,payload,actor_id,operation_id,reason) VALUES($1,$2,$3,$4,$5,$6,$7)',
@@ -92,20 +91,20 @@ test('S2 L4/L5/L9/L10 y S2-A VL06: acciones por permiso y notas internas privada
    const discount=await quoteActor.page.request.post(`${base}/api/v1/captura/ordenes/${orderId}/comercial`,{
     headers:{'x-csrf-token':session.csrf_token,'x-order-context':contexts.admin,'idempotency-key':randomUUID(),Origin:base},
     data:{context_id:contexts.admin,expected_revision:'0',work_line_key:line,line_kind:'concepto',price_key:'unico',
-     action:'descuento',pct:null,amount:'10.00',reason_code:'otro',reason:'Descuento S2-A SINTÉTICO'}});
+     action:'ajuste',amount:'10.00',sign:'+',reason:'Ajuste S2-A SINTÉTICO'}});
    assert.equal(discount.status(),200,await discount.text());
    const currentRevision=(await db.query('SELECT revision::text FROM order_admin WHERE laboratory_id=$1 AND order_id=$2',
     [LAB_ID,orderId])).rows[0].revision;
    const requote=await quoteActor.page.request.post(`${base}/api/v1/captura/ordenes/${orderId}/cotizacion`,{
     headers:{'x-csrf-token':session.csrf_token,'x-order-context':contexts.admin,'idempotency-key':randomUUID(),Origin:base},
-    data:{context_id:contexts.admin,expected_revision:currentRevision,kind:'recotizacion',reason:'Descuento S2-A SINTÉTICO'}});
+    data:{context_id:contexts.admin,expected_revision:currentRevision,kind:'recotizacion',reason:'Ajuste S2-A SINTÉTICO'}});
    assert.equal(requote.status(),201,await requote.text());
    const quoted=await quoteActor.page.request.get(`${base}/api/v1/captura/ordenes/${orderId}/cotizacion`,
     {headers:{'x-order-context':contexts.admin}});
    assert.equal(quoted.status(),200,await quoted.text());
    const breakdown=await quoted.json();quotedTotal=breakdown.current.quote.total;
    assert.equal(breakdown.current.lines[0].price_origin,'lista');
-   assert.equal(breakdown.current.lines[0].line_discount_amount,'10.00');
+   assert.equal(breakdown.current.lines[0].adjustment_amount,'10.00'); // C5: el ajuste '+' de 10.00 sustituye al descuento de 10.00
    assert.ok(Number(breakdown.current.works[0].urgency_amount)>0,'recargo urgente guardado');
   }finally{await quoteActor.context.close();}
   for(const role of ['recepcion','coordinador','admin']){

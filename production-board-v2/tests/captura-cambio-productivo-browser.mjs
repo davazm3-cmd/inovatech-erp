@@ -28,7 +28,7 @@ const getOrder=async(id,contextId)=>page.evaluate(async({id,contextId})=>{
 const ok=(result,status=200)=>{assert.equal(result.status,status,JSON.stringify(result.body));return result.body;};
 
 async function prepareOrder(){
- savedSettings=await capturarConfiguracion(owner,config.labId,['comercial.precios','comercial.descuento_dentista','clientes.estados','finanzas.credito','ordenes.duplicados']);
+ savedSettings=await capturarConfiguracion(owner,config.labId,['comercial.precios','clientes.estados','finanzas.credito','ordenes.duplicados']);
  const source=(await q(`SELECT cd.customer_id,cd.dentist_id,cp.status FROM customer_dentists cd
   JOIN customer_profiles cp ON(cp.laboratory_id,cp.customer_id)=(cd.laboratory_id,cd.customer_id)
   WHERE cd.laboratory_id=$1 AND cd.active AND cp.status='activo' ORDER BY cd.customer_id LIMIT 1`,[config.labId]))[0];
@@ -49,7 +49,7 @@ async function prepareOrder(){
   await c.query("INSERT INTO order_contexts(laboratory_id,id,user_id,kind,customer_id,capture_duty)VALUES($1,$2,$3,'lab_staff',$4,'reception')",[config.labId,contextId,ADMIN,source.customer_id]);
   for(const permission of ['orders.read','orders.create','orders.economy.read'])await c.query('INSERT INTO order_context_grants(laboratory_id,context_id,permission)VALUES($1,$2,$3)',[config.labId,contextId,permission]);
   await c.query("INSERT INTO operations(laboratory_id,actor_id,operation_id,command,request_hash)VALUES($1,$2,$3,'guardarConfiguracion','ord02-browser-SINTETICO')",[config.labId,ADMIN,op]);
-  for(const [scope,patch] of [['comercial.precios',{precio_por_segmento:false}],['comercial.descuento_dentista',{activo:false,aplica_sobre_precio_especial:false,tope_pct:'100'}],
+  for(const [scope,patch] of [['comercial.precios',{precio_por_segmento:false}],
    ['ordenes.duplicados',{valor:24,unidad:'horas'}],
    ['finanzas.credito',{bloquear_con_vencido:false,dias_credito_default:30}],['clientes.estados',{[source.status]:{bloquea_aprobacion:false,descripcion:'Estado SINTÉTICO'}}]]){
    const current=(await c.query('SELECT s.revision::text,v.payload FROM settings_current s JOIN settings_versions v USING(laboratory_id,scope,revision) WHERE s.laboratory_id=$1 AND s.scope=$2 FOR UPDATE OF s',[config.labId,scope])).rows[0];

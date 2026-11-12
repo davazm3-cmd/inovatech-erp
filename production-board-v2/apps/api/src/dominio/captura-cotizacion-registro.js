@@ -44,13 +44,13 @@ export async function autorizarCotizacionCaptura(c,config,auth,{orderId,contextI
  return {order,resolved,budget,portal:true};
 }
 export async function construirEntradaCotizacionCaptura(c,config,orderId) {
- const order=(await c.query(`SELECT o.customer_id,h.requesting_dentist_id,cp.price_list_id AS customer_list,dp.discount_pct::text AS dentist_pct
+ const order=(await c.query(`SELECT o.customer_id,h.requesting_dentist_id,cp.price_list_id AS customer_list
   FROM orders o JOIN order_header_versions h ON(h.laboratory_id,h.order_id,h.header_revision)=(o.laboratory_id,o.id,o.header_revision)
   LEFT JOIN customer_profiles cp ON(cp.laboratory_id,cp.customer_id)=(o.laboratory_id,o.customer_id)
-  LEFT JOIN dentist_profiles dp ON(dp.laboratory_id,dp.dentist_id)=(h.laboratory_id,h.requesting_dentist_id)
   WHERE o.laboratory_id=$1 AND o.id=$2`,[config.labId,orderId])).rows[0];
  if(!order)fail('NO_ENCONTRADO',404);
- const pricing=await requireSettingsCaptura(c,config,'comercial.precios'),dentistPolicy=await requireSettingsCaptura(c,config,'comercial.descuento_dentista');
+ // C5 (David, 2026-11-10): sin descuento del dentista; ya no se exige su política para cotizar.
+ const pricing=await requireSettingsCaptura(c,config,'comercial.precios');
  // CA-111: sin las reglas de precio vigentes no se cotiza ni se supone un valor (C1 quitó `precio_por_segmento`, que lo exigía).
  if(pricing.payload?.redondeo!=='ninguno'||typeof pricing.payload?.mostrar_iva_incluido!=='boolean')fail('CONFIGURACION_PENDIENTE',409);
  const defaultList=(await c.query('SELECT id FROM price_lists WHERE laboratory_id=$1 AND active AND is_default',[config.labId])).rows[0]?.id??null;
@@ -152,9 +152,9 @@ export async function construirEntradaCotizacionCaptura(c,config,orderId) {
   entries.push({id:work.id,revision:work.revision,tipo:work.tipo,urgente:work.urgent,urgencia_pct:work.urgency_pct,
    urgencia_actor_id:work.urgency_set_by,lineas:financial,incluidas:included,faltantes,urgency_set_at:work.urgency_set_at});
  }
- return {input:{politicas:{precios:{...pricing.payload,revision:pricing.revision},descuento_dentista:{...dentistPolicy.payload,revision:dentistPolicy.revision}},
-  cliente:{id:order.customer_id},dentista:{id:order.requesting_dentist_id,descuento_pct:order.dentist_pct},trabajos:entries},
-  metadata,pricing,dentistPolicy,order,defaultList,commercialRevision};
+ return {input:{politicas:{precios:{...pricing.payload,revision:pricing.revision},},
+  cliente:{id:order.customer_id},dentista:{id:order.requesting_dentist_id},trabajos:entries},
+  metadata,pricing,order,defaultList,commercialRevision};
 }
 export async function vistaPreviaCotizacionCaptura(c,config,orderId,{portal=false}={}){
  const built=await construirEntradaCotizacionCaptura(c,config,orderId);
@@ -253,7 +253,7 @@ async function guardarCotizacionCapturaInterna(c,config,{orderId,auth,key,contex
    CASE WHEN $4='aceptada_portal' THEN clock_timestamp() ELSE NULL END,$24)`,
   [config.labId,orderId,rev,kind,String(allowed.order.revision),built.order.customer_id,built.order.requesting_dentist_id,
    built.defaultList,built.order.customer_list,built.input.segmento?.id??null,built.input.segmento?.revision??null,
-   built.input.segmento?.pct??null,built.input.segmento?.paso??null,built.pricing.revision,built.dentistPolicy.revision,
+   built.input.segmento?.pct??null,built.input.segmento?.paso??null,built.pricing.revision,null,
    quote.total,quote.pendientes.length,reason?.trim()||null,auth.user_id,contextId,key,
    kind==='aceptada_portal'?auth.user_id:null,kind==='aceptada_portal'?contextId:null,built.commercialRevision]);
  let n=0;const mainNumbers=new Map();
@@ -262,8 +262,8 @@ async function guardarCotizacionCapturaInterna(c,config,{orderId,auth,key,contex
   await c.query(`INSERT INTO order_quote_works(laboratory_id,order_id,quote_revision,work_id,work_revision,subtotal,
    dentist_discount_pct,dentist_discount_base,dentist_discount_amount,urgency_requested,urgency_pct,urgency_base,urgency_amount,
    urgency_set_by,urgency_set_at,total,included_annotations,source_urgency_pct) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)`,
-   [config.labId,orderId,rev,work.id,original.revision,work.subtotal,work.descuento_dentista_pct,
-    work.descuento_dentista_base,work.descuento_dentista,work.urgente,work.urgencia_pct,work.base_recargo,work.recargo,
+   [config.labId,orderId,rev,work.id,original.revision,work.subtotal,null,
+    null,null,work.urgente,work.urgencia_pct,work.base_recargo,work.recargo,
     original.urgencia_actor_id??null,original.urgency_set_at??null,work.total,JSON.stringify(work.incluidas??[]),allowed.portal?(built.portalUrgencyWitness?.get(work.id)??null):null]);
   for(const line of work.lineas){
    const metadata=built.metadata.get(line.id);n++;

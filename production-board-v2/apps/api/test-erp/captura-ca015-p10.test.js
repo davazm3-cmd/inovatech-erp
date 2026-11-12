@@ -35,7 +35,7 @@ async function addOrder(c, {submitted,customerId=customer,dentistId=dentist,labC
 }
 
 before(async () => {
-  previousSettings = await capturarConfiguracion(owner, config.labId, ['comercial.precios','comercial.descuento_dentista','ordenes.presupuestos','ordenes.duplicados','clientes.independientes']);
+  previousSettings = await capturarConfiguracion(owner, config.labId, ['comercial.precios','ordenes.presupuestos','ordenes.duplicados','clientes.independientes']);
   app = await nuevaApp({dispatcher:false}); http = cliente(app);
   lab = await sesion('admin'); staff = await sesion('logistica');
   const c = await owner.connect();
@@ -85,7 +85,7 @@ before(async () => {
     await c.query("INSERT INTO price_list_items(laboratory_id,price_list_id,catalog_item_id,price_key,price) VALUES($1,$2,$3,'unico',100)", [config.labId,list,item]);
     const operation = randomUUID();
     await c.query("INSERT INTO operations(laboratory_id,actor_id,operation_id,command,request_hash) VALUES($1,$2,$3,'guardarConfiguracion','p10-sintetico')", [config.labId,USERS.admin,operation]);
-    for (const [scope,payload] of [['comercial.precios',{redondeo:'ninguno',mostrar_iva_incluido:false}],['comercial.descuento_dentista',{activo:false,aplica_sobre_precio_especial:false,tope_pct:'100'}],['ordenes.presupuestos',{vigencia_dias:7}],['ordenes.duplicados',{valor:24,unidad:'horas'}],['clientes.independientes',{permitir_independientes:true,portal_independientes:true}]]) {
+    for (const [scope,payload] of [['comercial.precios',{redondeo:'ninguno',mostrar_iva_incluido:false}],['ordenes.presupuestos',{vigencia_dias:7}],['ordenes.duplicados',{valor:24,unidad:'horas'}],['clientes.independientes',{permitir_independientes:true,portal_independientes:true}]]) {
       const revision = (await c.query('SELECT (coalesce(max(revision),0)+1)::text AS revision FROM settings_versions WHERE laboratory_id=$1 AND scope=$2', [config.labId,scope])).rows[0].revision;
       await c.query('INSERT INTO settings_versions(laboratory_id,scope,revision,payload,actor_id,operation_id,reason) VALUES($1,$2,$3,$4,$5,$6,$7)', [config.labId,scope,revision,JSON.stringify(payload),USERS.admin,operation,'Configuración P10 SINTÉTICA']);
       await c.query('INSERT INTO settings_current(laboratory_id,scope,revision) VALUES($1,$2,$3) ON CONFLICT(laboratory_id,scope) DO UPDATE SET revision=excluded.revision', [config.labId,scope,revision]);

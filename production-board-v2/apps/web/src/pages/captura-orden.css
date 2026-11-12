@@ -505,14 +505,6 @@
 #captura-maqueta .captura-simple-material{display:flex;flex-wrap:wrap;gap:24px;align-items:flex-start}
 #captura-maqueta .captura-simple-material-campos{flex:1 1 240px;display:flex;flex-direction:column;gap:8px}
 #captura-maqueta .captura-simple-piezas{font-size:14px;font-weight:600}
-#captura-maqueta .captura-simple-odontograma{flex:2 1 520px;min-width:0;background:#FBFCFE;border:1px solid var(--m-borde);border-radius:14px;padding:18px;display:flex;flex-direction:column;gap:14px;overflow-x:auto}
-#captura-maqueta .captura-simple-etiqueta{font-size:13px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--m-suave)}
-#captura-maqueta .captura-simple-arcada{display:flex;flex-direction:column;gap:6px}
-#captura-maqueta .captura-simple-arcada>small{font-size:12px;color:var(--m-suave)}
-#captura-maqueta .captura-simple-fila{grid-template-columns:repeat(16,minmax(30px,1fr));gap:4px;min-width:0}
-#captura-maqueta .captura-simple-fila button{min-height:44px;margin:0;padding:0;border-radius:8px;border:1px solid var(--m-campo);font-size:13px}
-#captura-maqueta .captura-simple-fila button.marcado{border:1.5px solid var(--m-azul);background:var(--m-azul);color:#fff;font-weight:700}
-#captura-maqueta .captura-simple-fila button.papel-pilar_removible{background:#fff;color:var(--m-azul);border:2px dashed var(--m-azul)}
 #captura-maqueta .captura-simple-envios{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px}
 #captura-maqueta .captura-simple-envios>label{min-height:48px;gap:10px;padding:0 14px;border:1px solid var(--m-campo);border-radius:10px;font-size:14px;cursor:pointer}
 #captura-maqueta .captura-simple-envios>label:has(input:checked){border-color:var(--m-azul);background:var(--m-tinte)}
@@ -560,10 +552,6 @@
 #captura-maqueta section[data-capture-id="captura.alta-directa-aceptacion.pantalla-01"] button{align-self:flex-start;min-height:46px;padding:0 20px;border-radius:10px;border:1px solid var(--m-campo);background:#fff;font-weight:700}
 #captura-maqueta .captura-tipo-pastilla{display:inline-flex;align-items:center;justify-content:center;line-height:1}
 #captura-maqueta .captura-simple-datos textarea{display:flex;align-items:center;padding:12px;line-height:20px;min-height:46px;height:46px}
-#captura-maqueta .captura-simple-fila{display:grid;grid-template-columns:repeat(16,minmax(30px,1fr));gap:4px;width:100%}
-#captura-maqueta .captura-simple-fila button{width:auto;min-width:0;display:flex;align-items:center;justify-content:center;background:#fff;color:var(--m-texto)}
-#captura-maqueta .captura-simple-fila button small{display:none}
-#captura-maqueta .captura-simple-fila button:disabled{opacity:.5}
 #captura-maqueta .captura-seccion-cabecera{padding-left:0;min-height:0}
 #captura-maqueta .captura-simple-paso:has(.captura-urgencia){padding-top:0;border-top:0}
 #captura-maqueta .captura-encabezado-acciones .captura-agregar-trabajo{min-height:52px;padding:0 26px 0 18px;border-radius:14px;border:0;background:linear-gradient(135deg,var(--m-azul2),var(--m-azul));color:#fff;font-size:16px;font-weight:700;gap:12px}
@@ -581,3 +569,48 @@
 #captura-maqueta .captura-simple-formato-campos label{display:grid;gap:6px;font-size:13px;font-weight:600;color:var(--m-texto,#1F2937)}
 #captura-maqueta .captura-simple-formato-campos :is(input,select){min-height:42px;border:1px solid #C9D3E1;border-radius:10px;padding:0 12px;font-size:14px;font-weight:400;background:#fff}
 #captura-maqueta .captura-simple-formato-campos small{font-weight:400;font-size:12px;color:var(--m-suave)}
+/* Odontograma en arcada: maqueta aprobada por David (2026-11-12), mismas medidas y colores. */
+#captura-maqueta .captura-simple-odontograma{flex:2 1 520px;min-width:0;background:#F7F9FB;border:1px solid #DBE3EA;border-radius:12px;padding:16px 20px;display:flex;flex-direction:column;gap:8px;overflow-x:auto}
+#captura-maqueta .captura-simple-etiqueta{font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#4B5A6B}
+#captura-maqueta .captura-simple-odontograma-cabecera{display:flex;justify-content:space-between;align-items:center;gap:12px;font-size:12px;color:#4B5A6B}
+#captura-maqueta .captura-simple-boca{position:relative;width:660px;height:560px;flex:none;align-self:center}
+#captura-maqueta .captura-simple-lado{position:absolute;top:262px;font-size:12px;color:#5B6878}
+#captura-maqueta .captura-simple-lado.derecha{left:0}
+#captura-maqueta .captura-simple-lado.izquierda{right:0}
+#captura-maqueta .captura-simple-nombre-arcada{position:absolute;left:50%;transform:translateX(-50%);z-index:1;white-space:nowrap;padding:0 8px;background:#F7F9FB;text-align:center;font-size:13px;font-weight:600;color:#1F2A37}
+#captura-maqueta .captura-simple-nombre-arcada.superior{top:190px}
+#captura-maqueta .captura-simple-nombre-arcada.inferior{top:352px}
+#captura-maqueta .captura-simple-nombre-arcada.apagada{color:#8A96A3}
+#captura-maqueta .captura-simple-linea-media{position:absolute;left:329px;top:150px;width:2px;height:260px;background:#DBE3EA}
+#captura-maqueta .captura-simple-boca button{position:absolute;width:42px;height:42px;min-height:0;box-sizing:border-box;margin:0;padding:0;display:flex;align-items:center;justify-content:center;font:inherit;font-size:13px;font-weight:700;cursor:pointer;background:#fff;border:1px solid #C4CFDB;color:#3B4857;border-radius:10px;opacity:1}
+#captura-maqueta .captura-simple-boca button.marcado{background:var(--color-trabajo);border:1px solid var(--color-trabajo);color:#fff}
+#captura-maqueta .captura-simple-boca button.marcado.papel-pilar_removible{background:#fff;border:2px dashed var(--color-trabajo);color:var(--color-trabajo)}
+#captura-maqueta .captura-simple-boca button.marcado.implante{background:#FFF4E0;border:3px solid #B45309;color:#7C2D12;border-radius:50%}
+#captura-maqueta .captura-simple-boca button.fuera{background:#E5EAF0;border:1px solid #E5EAF0;color:#5B6878;cursor:not-allowed}
+#captura-maqueta .captura-simple-boca button:disabled:not(.fuera){cursor:not-allowed}
+#captura-maqueta .captura-simple-leyenda{display:flex;flex-wrap:wrap;justify-content:center;gap:18px;font-size:12px;color:#3B4857}
+#captura-maqueta .captura-simple-leyenda span{display:flex;align-items:center;gap:6px}
+#captura-maqueta .captura-simple-leyenda .muestra{width:14px;height:14px;border-radius:4px;box-sizing:border-box;display:inline-block}
+#captura-maqueta .captura-simple-leyenda .muestra.trabajo{background:var(--color-trabajo)}
+#captura-maqueta .captura-simple-leyenda .muestra.implante{border-radius:50%;background:#FFF4E0;border:2px solid #B45309}
+#captura-maqueta .captura-simple-leyenda .muestra.gancho{background:#fff;border:2px dashed var(--color-trabajo)}
+#captura-maqueta .captura-simple-leyenda .muestra.fuera{background:#E5EAF0}
+
+/* Paneles de la orden guardada (caso y archivo, revisión, decisión, acciones de estado, repetición, impresión, ajustes,
+   cancelación de un trabajo): no tienen clases propias y salían como HTML plano (revisión coordinador 2026-11-12). Se les da
+   la tarjeta y los controles de la maqueta sin tocar su marcado, que las pruebas de Captura leen por data-capture-id. */
+#captura-maqueta section[data-capture-id$="-panel.pantalla-01"]{background:#fff;border:1px solid var(--m-borde);border-radius:14px;padding:20px 24px;margin:16px 0 0;display:flex;flex-direction:column;gap:12px;color:var(--m-texto);min-width:0}
+#captura-maqueta section[data-capture-id$="-panel.pantalla-01"] :is(h2,h3,legend){margin:0;font-size:1rem;font-weight:700;color:var(--m-texto);line-height:1.3}
+#captura-maqueta section[data-capture-id$="-panel.pantalla-01"] h3{font-size:.9rem}
+#captura-maqueta section[data-capture-id$="-panel.pantalla-01"] :is(p,li){margin:0;font-size:.875rem;line-height:1.5}
+#captura-maqueta section[data-capture-id$="-panel.pantalla-01"] :is(form,fieldset,div):not([class]){display:flex;flex-direction:column;gap:10px;min-width:0}
+#captura-maqueta section[data-capture-id$="-panel.pantalla-01"] fieldset{border:1px solid var(--m-linea);border-radius:10px;padding:12px 14px;margin:0}
+#captura-maqueta section[data-capture-id$="-panel.pantalla-01"] label{display:flex;flex-direction:column;gap:4px;font-size:.8125rem;font-weight:600;color:var(--m-suave)}
+#captura-maqueta section[data-capture-id$="-panel.pantalla-01"] label:has(>input:is([type=checkbox],[type=radio])){flex-direction:row;align-items:center;gap:8px;font-weight:500;color:var(--m-texto)}
+#captura-maqueta section[data-capture-id$="-panel.pantalla-01"] :is(select,input:not([type=checkbox],[type=radio],[type=file]),textarea){width:100%;max-width:100%;box-sizing:border-box;border:1px solid var(--m-campo);border-radius:8px;padding:8px 10px;font:inherit;font-size:.875rem;font-weight:400;color:var(--m-texto);background:#fff}
+#captura-maqueta section[data-capture-id$="-panel.pantalla-01"] textarea{min-height:72px;resize:vertical}
+#captura-maqueta section[data-capture-id$="-panel.pantalla-01"] :is(select,input,textarea):focus-visible{outline:2px solid var(--m-azul);outline-offset:1px}
+#captura-maqueta section[data-capture-id$="-panel.pantalla-01"] button:not([class]){align-self:flex-start;border:1px solid var(--m-campo);border-radius:8px;padding:8px 14px;background:#fff;color:var(--m-texto);font:inherit;font-size:.875rem;font-weight:600;cursor:pointer}
+#captura-maqueta section[data-capture-id$="-panel.pantalla-01"] button:not([class])[type=submit]{background:var(--m-azul);border-color:var(--m-azul);color:#fff}
+#captura-maqueta section[data-capture-id$="-panel.pantalla-01"] button:not([class]):disabled{opacity:.5;cursor:not-allowed}
+#captura-maqueta section[data-capture-id$="-panel.pantalla-01"] :is(ul,ol){margin:0;padding-left:1.1rem;display:flex;flex-direction:column;gap:4px}

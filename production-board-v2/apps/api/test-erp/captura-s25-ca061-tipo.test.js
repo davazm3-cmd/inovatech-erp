@@ -35,7 +35,7 @@ test('V-078: un tipo sin conceptos activos responde 409 CONFIGURACION_PENDIENTE 
  const base=await conceptoSonda(env,definicionSonda({display_name:'Base S25T1 SINTÉTICA'}),{prices:{unico:'100.00'}});
  const tipo=await sinConceptos();assert.ok(tipo,'la base de prueba debe tener un tipo sin conceptos activos');
  const work={...trabajoSonda(base,lineaSonda(base,{arch:'superior',teeth:[{tooth:11,role:'unidad'}]})),selected_type:tipo,catalog_item_id:null,catalog_item_version:null,lines:[]},antes=await ordenes();
- const nombre={fija:'Fija',implante:'Implantes',removible:'Removible',guardas:'Guarda',ortodoncia:'Ortodoncia',servicios:'Servicios'}[tipo];
+ const nombre={fija:'Fija',implante:'Implantes',barras:'Barras',removible:'Removible',guardas:'Guarda',ortodoncia:'Ortodoncia',servicios:'Servicios'}[tipo];
  const r=await env.post('/api/v1/captura/ordenes',cuerpoSonda(env,[work]));
  assert.equal(r.status,409,JSON.stringify(r.body));assert.equal(r.body.code,'CONFIGURACION_PENDIENTE');
  assert.equal(r.body.message,`El laboratorio no tiene conceptos activos de ${nombre}. Quien administra el catálogo puede darlos de alta en Configuración › Catálogo.`);

@@ -12,7 +12,6 @@ export const QUE_AMBITO_CAPTURA = Object.freeze({
   'ordenes.repeticion': 'los tratos de repetición',
   'ordenes.presupuestos': 'la vigencia de los presupuestos',
   'comercial.precios': 'la política de precios',
-  'comercial.descuento_dentista': 'el descuento del dentista',
   'archivos.politica': 'la política de archivos',
   'clientes.estados': 'los estados comerciales de los clientes',
   'finanzas.credito': 'la política de crédito',

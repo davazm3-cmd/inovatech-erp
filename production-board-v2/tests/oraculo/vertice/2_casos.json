@@ -1808,18 +1808,17 @@
         }
       ],
       "esperado": {
-        "subtotal": 4798.8,
-        "total": 4798.8,
+        "subtotal": 5400,
+        "total": 5400,
         "pagado": 4798.8,
-        "saldo": 0,
+        "saldo": 601.2,
         "desglose": [
           {
             "concepto": "Zirconia monolítica",
             "codigo": "zirconia_monolitica",
             "cantidad": 4,
             "precio_unitario": 900,
-            "importe": 3600,
-            "neto": 2998.8
+            "importe": 3600
           },
           {
             "concepto": "Puente 31-32-41-42",
@@ -1936,18 +1935,17 @@
         }
       ],
       "esperado": {
-        "subtotal": 1910,
-        "total": 1910,
+        "subtotal": 2300,
+        "total": 2300,
         "pagado": 1910,
-        "saldo": 0,
+        "saldo": 390,
         "desglose": [
           {
             "concepto": "Parcial acrílica termocurable bilateral (4 a 7 piezas)",
             "codigo": "pa_bi_4_7",
             "cantidad": 1,
             "precio_unitario": 2300,
-            "importe": 2300,
-            "neto": 1910
+            "importe": 2300
           },
           {
             "concepto": "Dientes de acrílico de stock (incluidos)",
@@ -3462,18 +3460,17 @@
         "El original capturó \"modelo 3D\" como tratamiento por diente; en el catálogo profesional es un servicio por arcada."
       ],
       "esperado": {
-        "subtotal": 100,
-        "total": 100,
+        "subtotal": 350,
+        "total": 350,
         "pagado": 100,
-        "saldo": 0,
+        "saldo": 250,
         "desglose": [
           {
             "concepto": "Modelo impreso 3D (por arcada)",
             "codigo": "modelo_impreso",
             "cantidad": 1,
             "precio_unitario": 350,
-            "importe": 350,
-            "neto": 100
+            "importe": 350
           }
         ]
       }
@@ -6800,18 +6797,17 @@
       "estado_final": "pendiente",
       "pagos": [],
       "esperado": {
-        "subtotal": 600,
-        "total": 600,
+        "subtotal": 1400,
+        "total": 1400,
         "pagado": 0,
-        "saldo": 600,
+        "saldo": 1400,
         "desglose": [
           {
             "concepto": "Hyrax con 2 bandas",
             "codigo": "hyrax_2_bandas",
             "cantidad": 1,
             "precio_unitario": 1400,
-            "importe": 1400,
-            "neto": 600
+            "importe": 1400
           }
         ]
       }

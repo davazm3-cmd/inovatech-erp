@@ -1,9 +1,9 @@
 import {useRef,useState} from 'react';
 import {api,describeError} from '@/lib/api';
 import {useCommand} from '@/lib/useApi';
-import {dentistaParecido} from './alta-rapida-dentista.mjs';
+import {dentistaParecido,palabraDeBusqueda} from './alta-rapida-dentista.mjs';
 
-export default function AltaRapidaDentista({customerId,customerName,contextId,dentists,onCreated,onPendingChange,disabled}) {
+export default function AltaRapidaDentista({customerId,customerName,contextId,onCreated,onPendingChange,disabled}) {
   const [open,setOpen]=useState(false),[name,setName]=useState(''),[error,setError]=useState(''),[busy,setBusy]=useState(false);
   const [uncertain,setUncertain]=useState(false),[confirmed,setConfirmed]=useState(null),[meta,setMeta]=useState(null),[branchId,setBranchId]=useState(''),[branchAssigned,setBranchAssigned]=useState(false);
   const attempt=useRef(null),sending=useRef(false);
@@ -25,10 +25,12 @@ export default function AltaRapidaDentista({customerId,customerName,contextId,de
         await enviarComando(`/captura/clientes/${customerId}/dentistas/sucursal`,{dentist_id:receipt.dentist_id,branch_id:branchId,reason:'Alta rápida durante captura de orden'});
         setBranchAssigned(true);setUncertain(false);
       }
-      const query=new URLSearchParams({context_id:contextId,customer_id:customerId});
-      const refs=await api(`/captura/referencias?${query}`,{headers:{'X-Order-Context':contextId}});
-      if (!refs.dentists.some(d=>d.id===receipt.dentist_id)) throw new Error('El dentista se creó, pero aún no aparece entre las opciones autorizadas. Revise el contexto antes de continuar.');
-      onCreated(refs,receipt.dentist_id);
+      // ARR-06: se resuelve solo el dentista creado (por id), sin traer la lista completa.
+      const query=new URLSearchParams({context_id:contextId,customer_id:customerId,id:receipt.dentist_id});
+      const found=await api(`/captura/dentistas?${query}`,{headers:{'X-Order-Context':contextId}});
+      const created=found.items.find(d=>d.id===receipt.dentist_id);
+      if (!created) throw new Error('El dentista se creó, pero aún no aparece entre las opciones autorizadas. Revise el contexto antes de continuar.');
+      onCreated(created);
       setConfirmed(null);setOpen(false);setName('');setError('');setMeta(null);setBranchId('');setBranchAssigned(false);markPending(false);
     }catch(e){setUncertain(Boolean(e.incierto));setError(describeError(e));}
     finally{setBusy(false);}
@@ -48,7 +50,14 @@ export default function AltaRapidaDentista({customerId,customerName,contextId,de
     if(pending||!meta)return;
     const value=name.trim();if(!value||value.length>160){setError('Escriba el nombre del dentista (1 a 160 caracteres).');return;}
     if(meta.required===true&&!branchId){setError('Seleccione la sucursal obligatoria de este dentista.');return;}
-    const similar=dentistaParecido(value,dentists);
+    let similar=null;
+    const palabra=palabraDeBusqueda(value);
+    if(palabra){
+      try{
+        const query=new URLSearchParams({context_id:contextId,customer_id:customerId,q:palabra,limit:'50'});
+        similar=dentistaParecido(value,(await api(`/captura/dentistas?${query}`,{headers:{'X-Order-Context':contextId}})).items);
+      }catch(e){setError(describeError(e));return;}
+    }
     if(similar&&!window.confirm(`Ya existe un dentista parecido en ${customerName??'este cliente'}: ${similar.display_name}. ¿Es el mismo?`))return;
     attempt.current={nombre:value,codigo:null,especialidad:null,telefono:null,email:null,canal:null,segmento:null,clinicas:[customerId],cuenta_independiente:null};
     await send();

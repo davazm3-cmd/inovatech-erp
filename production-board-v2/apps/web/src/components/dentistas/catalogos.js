@@ -85,6 +85,7 @@ export const CATEGORIA_TRABAJO = {
   fija: { label: 'Fija', tone: 'blue' },
   removible: { label: 'Removible', tone: 'violet' },
   implante: { label: 'Implantología', tone: 'teal' },
+  barras: { label: 'Barras', tone: 'amber' },
 };
 export const categoriaTrabajo = (k) => CATEGORIA_TRABAJO[k] || { label: k || 'Sin categoría', tone: 'slate' };
 
@@ -120,5 +121,7 @@ export const ESTADO_COBRO = {
 export const POR_DECIDIR = 'Orden cancelada · por decidir';
 
 export const TIPO_CLIENTE = { clinic: 'Clínica', independent_dentist: 'Doctor independiente' };
+// Cliente técnico (migración 224): cuenta propia de un técnico con laboratorio propio.
+export const tipoCliente = (c) => (c?.tipo === 'independent_dentist' && c?.tecnico ? 'Técnico' : TIPO_CLIENTE[c?.tipo]);
 
 export const NOTA_GOBIERNO = 'Dentistas gobierna identidad comercial, relación, preferencias e historial visible. Finanzas gobierna saldos, pagos, crédito y estados de cuenta; Órdenes gobierna la creación y detalle operativo; Producción gobierna el avance productivo. Los importes son de lectura y solo se muestran con permiso de economía.';

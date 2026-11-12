@@ -1,3 +1,4 @@
+import{cargoConAnticipo}from'./pago-anticipado.js';
 import {exigirSinSolicitudesCambioCaptura}from './captura-solicitudes-cambio.js';
 import{ApiError}from'../security.js';import{requireAny,audit}from'../comun.js';import{customerContext}from'../customer-access.js';import{leerOrdenCaptura}from'./captura-ordenes.js';import{congelarCotizacionCaptura,comprobarVigenciaCotizacionCaptura}from'./captura-cotizacion-registro.js';import{incorporarTrabajos}from'./flujo.js';import{crearCargoDeOrden,eventoOrden}from'./ordenes.js';import{randomUUID,createHash}from'node:crypto';import{aceptarPedidoCaptura}from'./captura-revision.js';import{seleccionarTrabajosIncorporacion}from'../../../../shared/captura-incorporacion.mjs';import{rutaAutomaticaTrabajo,registrarAjustesRuta}from'./ruta-automatica.js';
 export async function prepararIncorporacionCaptura(c,config,auth,{orderId,contextId,expectedRevision,expectedOrderRevision,quoteRevision}){
@@ -19,7 +20,10 @@ export async function incorporarOrdenCaptura(c,config,auth,{orderId,contextId,ex
  if(!admin.frozen_at){
   await congelarCotizacionCaptura(c,config,{orderId,auth,quoteRevision,key});
   if(charge)throw new ApiError(409,'CARGO_PREVIO_INCOMPATIBLE');
-  if((await c.query('SELECT $1::numeric>0 AS positive',[quote.total])).rows[0].positive)charge=await crearCargoDeOrden(c,config,{orderId,customerId:dto.customer_id,folio:admin.folio,amount:quote.total,actor:auth.user_id,operation:key});
+  // C2 (David, 2026-11-10): con un anticipo vigente que cubre la orden, el cargo lleva el descuento y su pago se aplica primero.
+  const anticipo=await cargoConAnticipo(c,config,{orderId,quoteTotal:quote.total});
+  if((await c.query('SELECT $1::numeric>0 AS positive',[quote.total])).rows[0].positive)charge=await crearCargoDeOrden(c,config,{orderId,customerId:dto.customer_id,folio:admin.folio,amount:anticipo?.amount??quote.total,actor:auth.user_id,operation:key,pagoPrimero:anticipo?.paymentId??null});
+  if(anticipo)await eventoOrden(c,config,{orderId,actor:auth.user_id,type:'pago_anticipado_aplicado',title:`Cargo con ${anticipo.pct} % por pago anticipado`,data:{prepayment_id:anticipo.prepaymentId,descuento:anticipo.descuento,total:anticipo.amount}});
   await eventoOrden(c,config,{orderId,actor:auth.user_id,type:'precio_congelado',title:'Cotización congelada al pasar a producción',data:{quote_revision:quoteRevision}});
  }
  // 220 (PRO-57): la ruta se elige sola por el metal y la prueba que indicó el dentista; si nada cumple, la propuesta.

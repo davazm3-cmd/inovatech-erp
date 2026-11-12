@@ -123,7 +123,14 @@ test('finanzas: nota de cargo, pago con aplicación y comprobante, nota de créd
 
   // 2. Pago en efectivo con distribución FIFO y comprobante.
   await pestana(page, 'Pagos y aplicaciones');
-  await page.getByRole('button', {name: 'Registrar pago'}).click();
+  // Hallazgo 6 (revisión admin-lab, 2026-11-12): dice qué falta, cierra con un solo Escape y el foco vuelve al botón.
+  const botonPago = page.getByRole('button', {name: 'Registrar pago'});
+  await botonPago.click();
+  await page.waitForSelector('text=/Para continuar faltan/');
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(() => !document.querySelector('[role="dialog"]'), null, {timeout: 5000});
+  assert.equal(await botonPago.evaluate(b => b === document.activeElement), true, 'el foco vuelve a «Registrar pago»');
+  await botonPago.click();
   await elegir(page, 'Cliente del pago', cliente.nombre);
   await page.waitForSelector(`text=${cargo.folio}`);
   await page.fill('#pago-monto', '1000.10');

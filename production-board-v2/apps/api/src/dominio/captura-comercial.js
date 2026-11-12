@@ -3,7 +3,7 @@ import {labScope,audit,guarded} from '../comun.js';
 import {autorizarCotizacionCaptura,construirEntradaCotizacionCaptura,guardarCotizacionCaptura} from './captura-cotizacion-registro.js';
 import {cotizarCaptura} from './captura-cotizacion.js';
 import {avisarCambioCaptura} from './captura-avisos-cambio.js';
-import {textoAjusteSinMotivo,textoDescuentoDoble,textoDescuentoSinMotivo,textoMotivoFueraDeLista,textoOtroSinTexto,textoUrgenciaNoMarcada} from '../../../../shared/captura-textos-cotizacion.mjs';
+import {textoAjusteSinMotivo,textoUrgenciaNoMarcada} from '../../../../shared/captura-textos-cotizacion.mjs';
 // Punto 28 (decisión de David, 2026-10-21): los montos aceptan hasta 2 decimales y se guardan con 2.
 const dosDecimales=v=>{if(v==null)return v;const [e,d='']=String(v).split('.');return `${e}.${d.padEnd(2,'0')}`;};
 const fail=(code,status=422,message=code)=>{throw new ApiError(status,code,message);};
@@ -26,25 +26,14 @@ export async function guardarComercial(c,config,{auth,key,orderId,contextId,body
  const entry=built.input.trabajos.flatMap(w=>w.lineas).find(l=>l.id===`${body.work_line_key}:${body.line_kind}:${body.price_key}`);
  const state=await leerEstadoComercial(c,config,orderId);
  const previous=state.lines.find(l=>l.work_line_key===body.work_line_key&&l.line_kind===body.line_kind&&l.price_key===body.price_key);
- let discount=previous?.discount??entry.descuento_heredado??null,adjustments=previous?.adjustments??entry.ajustes??[];
- const oldIdentity=previous?.identity??entry.descuento_heredado?.objetivo;
- if(oldIdentity&&['id','concepto_id','material_id','celda_id'].some(k=>(oldIdentity[k]??null)!==(entry[k]??null)))discount=null;
- if(body.action==='descuento'){
-  // V-082, decisión de David (2026-10-21): porcentaje y monto a la vez es 422 DESCUENTO_DOBLE antes de tocar la base.
-  if(body.pct!=null&&body.amount!=null)fail('DESCUENTO_DOBLE',422,textoDescuentoDoble());
-  // R-236 (V-324 a V-326): el código sale de la lista del sistema; el texto es opcional salvo con «Otro».
-  const text=body.reason?.trim()||null;
-  if(!body.reason_code)fail('MOTIVO_REQUERIDO',422,textoDescuentoSinMotivo({concepto:metadata.display_name??'la línea'}));
-  const motif=(await c.query("SELECT code,label FROM capture_system_reasons WHERE kind='descuento' AND code=$1",[body.reason_code])).rows[0];
-  if(!motif)fail('MOTIVO_FUERA_DE_LISTA',422,textoMotivoFueraDeLista());
-  if(motif.code==='otro'&&!text)fail('MOTIVO_REQUERIDO',422,textoOtroSinTexto());
-  discount={pct:body.pct,monto:dosDecimales(body.amount),motivo_codigo:motif.code,motivo_etiqueta:motif.label,motivo:text,
-   actor_id:auth.user_id,registrado_en:new Date().toISOString()};
- }else if(body.action==='retirar_descuento')discount=null;
+ // C5 (David, 2026-11-10): ya no hay descuento por línea ni ajuste «−». Cualquier escritura quita el descuento guardado o
+ // heredado y los ajustes «−» que la línea traía; `retirar_descuento` queda solo para quitar uno viejo sin tocar otra cosa.
+ const discount=null;let adjustments=(previous?.adjustments??entry.ajustes??[]).filter(a=>a?.signo!=='menos');
+ if(body.action==='retirar_descuento'){/* el descuento ya quedó fuera arriba */}
  else if(body.action==='ajuste'){
   if(!body.reason?.trim())fail('MOTIVO_REQUERIDO',422,textoAjusteSinMotivo());
   const monto=dosDecimales(body.amount);
-  adjustments=[{monto,signo:body.sign==='+'?'mas':'menos',motivo:body.reason,actor_id:auth.user_id,registrado_en:new Date().toISOString()}];
+  adjustments=[{monto,signo:'mas',motivo:body.reason,actor_id:auth.user_id,registrado_en:new Date().toISOString()}];
  }else if(body.action==='retirar_ajuste')adjustments=[];
  else fail('DATOS_INVALIDOS');
  const identity={id:entry.id,concepto_id:entry.concepto_id,material_id:entry.material_id??null,celda_id:entry.celda_id??null};

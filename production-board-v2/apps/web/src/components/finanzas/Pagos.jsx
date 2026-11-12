@@ -9,6 +9,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetFooter } from '@/components/ui/sheet';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { Faltan } from '@/components/ui/campo';
 import { cn } from '@/lib/utils';
 import { api, upload, describeError } from '@/lib/api';
 import { useApiQuery, useCommand } from '@/lib/useApi';
@@ -274,6 +275,8 @@ function RegistrarPagoSheet({ open, onClose, contextosPago, puede, hoy, clienteI
               {faltaReferencia && <p className="text-[11px] text-amber-700">La transferencia requiere su referencia.</p>}
             </div>
             <SheetFooter className="px-4 pb-6">
+              {/* H-51: con el botón apagado se dice qué falta. */}
+              {!valido && !busy && <Faltan lista={[!contextId && 'la concesión de pago', !customerId && 'el cliente', !monto.trim() ? 'el monto' : !esMonto(monto) && 'un monto válido', !fecha && 'la fecha de recepción', fechaFutura && 'una fecha que no sea posterior a hoy', faltaReferencia && 'la referencia', customerId && !cuenta.data && !cuenta.loading && 'la cuenta del cliente', (a.excedido || a.hayErrores) && 'una aplicación válida']} />}
               <Button className="gap-1.5" onClick={confirmar} disabled={!valido || busy}>
                 {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />} Confirmar pago
               </Button>
