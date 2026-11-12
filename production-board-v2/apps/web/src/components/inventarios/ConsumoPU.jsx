@@ -150,7 +150,7 @@ const ConsumoPU = ({ contexto = null }) => {
                               </TableCell>
                               <TableCell className="py-2.5 text-right font-mono text-[12px] font-semibold tabular-nums">{costos ? fmtMoney(u.cost) : '—'}</TableCell>
                               <TableCell className="py-2.5">
-                                {permisos.consumir && u.status !== 'entregada' && (
+                                {permisos.consumir && u.status !== 'entregada' && u.status !== 'cancelada' && (
                                   <Button variant="ghost" size="sm" className="h-7 px-2" title="Registrar consumo" onClick={() => setConsumirEn(u.id)}><PackageMinus className="h-3.5 w-3.5" /></Button>
                                 )}
                                 {permisos.inutilizar && u.materials.some((m) => Number(m.consumo) > 0) && (

@@ -10,10 +10,12 @@ import {SALDOS_CTE,bloquearCuenta,avanzarCuenta,comprobarSaldos} from './finanza
 import {cancelarAntesProduccionCaptura} from './captura-cancelacion.js';
 // D28/AUD07: immutable compensation only for pre-production system allocations.
 export async function compensarCargoCancelacionCaptura(c,config,{orderId,auth,key,reason}){
- const cargo=(await c.query("SELECT id,customer_id,created_by,operation_id FROM charges WHERE laboratory_id=$1 AND order_id=$2 AND kind='orden' ORDER BY created_at LIMIT 1",[config.labId,orderId])).rows[0];
+ const cargo=(await c.query("SELECT ch.id,ch.folio,ch.customer_id,ch.created_by,ch.operation_id,a.folio order_folio FROM charges ch JOIN order_admin a ON(a.laboratory_id,a.order_id)=(ch.laboratory_id,ch.order_id) WHERE ch.laboratory_id=$1 AND ch.order_id=$2 AND ch.kind='orden' ORDER BY ch.created_at LIMIT 1",[config.labId,orderId])).rows[0];
  if(!cargo)return null;
- const hasUnits=(await c.query('SELECT EXISTS(SELECT 1 FROM production_units WHERE laboratory_id=$1 AND order_id=$2) x',[config.labId,orderId])).rows[0].x;
- if(hasUnits){await notify(c,config,{kind:'finanzas.orden_cancelada',severity:'advertencia',module:'finanzas',title:'Orden cancelada en producción',body:'Cobranza debe resolver los movimientos existentes; no se anularon pagos ni cargos.',entity:'orden',entityId:orderId,audience:'finanzas.cobranza'});return {decision_required:true};}
+ // F1 (pruebas 2026-11-12): el aviso dice qué orden, qué cargo, cuántas unidades y el motivo, como el de la cancelación del tablero.
+ const unidades=Number((await c.query('SELECT count(*) n FROM production_units WHERE laboratory_id=$1 AND order_id=$2',[config.labId,orderId])).rows[0].n);
+ const motivo=reason?` Motivo: ${reason}`:'';
+ if(unidades>0){await notify(c,config,{kind:'finanzas.orden_cancelada',severity:'advertencia',module:'finanzas',title:`Orden ${cargo.order_folio} cancelada en producción con cargo ${cargo.folio}`.slice(0,200),body:`La orden estaba en producción (${unidades} unidad(es)). Cobranza debe resolver los movimientos existentes; no se anularon pagos ni cargos.${motivo}`.slice(0,2000),entity:'orden',entityId:orderId,audience:'finanzas.cobranza'});return {decision_required:true};}
  await bloquearCuenta(c,config,cargo.customer_id);
  const systemApplied=(await c.query(`SELECT a.payment_id,least(sum(a.amount),coalesce(sum(a.amount) FILTER(WHERE a.amount>0 AND a.operation_id=$3 AND a.applied_by=$4),0))::numeric(14,2)::text amount
  FROM payment_applications a WHERE a.laboratory_id=$1 AND a.charge_id=$2 GROUP BY a.payment_id HAVING least(sum(a.amount),coalesce(sum(a.amount) FILTER(WHERE a.amount>0 AND a.operation_id=$3 AND a.applied_by=$4),0))>0 ORDER BY a.payment_id`,[config.labId,cargo.id,cargo.operation_id,cargo.created_by])).rows;
@@ -23,7 +25,7 @@ export async function compensarCargoCancelacionCaptura(c,config,{orderId,auth,ke
  if(balance?.no_applied&&balance.pending){credit=(await c.query('INSERT INTO charge_credits(laboratory_id,id,charge_id,amount,reason,created_by,operation_id)VALUES($1,$2,$3,$4,$5,$6,$7)RETURNING folio',[config.labId,randomUUID(),cargo.id,balance.balance,'Orden cancelada antes de producción',auth.user_id,key])).rows[0];}
  if(credit||systemApplied.length){await comprobarSaldos(c);await avanzarCuenta(c,config,cargo.customer_id);}
  await audit(c,config,{actor:auth.user_id,operation:key,module:'finanzas',entity:'orden',entityId:orderId,action:'compensacion_cancelacion',data:{system_allocations_reversed:systemApplied.length,credit_folio:credit?.folio??null,reason}});
- if(!credit&&balance&&!balance.no_applied)await notify(c,config,{kind:'finanzas.orden_cancelada',severity:'advertencia',module:'finanzas',title:'Orden cancelada con pagos aplicados',body:'Cobranza debe decidir sobre los pagos aplicados por una persona. No se devolvió dinero.',entity:'orden',entityId:orderId,audience:'finanzas.cobranza'});
+ if(!credit&&balance&&!balance.no_applied)await notify(c,config,{kind:'finanzas.orden_cancelada',severity:'advertencia',module:'finanzas',title:`Orden ${cargo.order_folio} cancelada con pagos aplicados al cargo ${cargo.folio}`.slice(0,200),body:`Cobranza debe decidir sobre los pagos aplicados por una persona. No se devolvió dinero.${motivo}`.slice(0,2000),entity:'orden',entityId:orderId,audience:'finanzas.cobranza'});
  return {credit,system_allocations_reversed:systemApplied.length};
 }
 export async function cancelarOrdenCapturaIntegrada(c,config,auth,args){

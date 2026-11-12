@@ -429,7 +429,10 @@ function ResolverDialog({ e, origen = 'pendiente', motivos, motivosExceso = [], 
             <Campo label="Perdido"><Input value={v.perdido ?? ''} onChange={(x) => set('perdido', x.target.value)} placeholder="Cantidad" className="h-8 text-xs" data-testid="mat-perdido" /></Campo>
           </div>
           {v.perdido && (
-            <CampoSelect label="Motivo de la pérdida" value={v.motivo} onChange={(x) => set('motivo', x)} options={motivos.map((m) => ({ value: m.code, label: m.label }))} testId="mat-perdido-motivo" />
+            <>
+              <CampoSelect label="Motivo de la pérdida" value={v.motivo} onChange={(x) => set('motivo', x)} options={motivos.map((m) => ({ value: m.code, label: m.label }))} testId="mat-perdido-motivo" />
+              {motivos.length === 0 && <p className="text-[11px] text-amber-700" data-testid="mat-perdido-sin-motivos">Faltan motivos de merma: los define el laboratorio en Configuración → Inventarios y almacenes → Motivos de merma.</p>}
+            </>
           )}
           {v.consumido && asignado && (
             <CampoSelect label="Motivo si el consumo supera lo estimado (solo si aplica)" value={v.motivoExceso} onChange={(x) => set('motivoExceso', x)} ninguno="No supera lo estimado"
@@ -698,6 +701,7 @@ function BajaDialog({ ev, entrega, item, unit, motivos, onClose }) {
         <div className="grid gap-3 text-xs">
           <Campo label="Cantidad"><Input value={q} onChange={(x) => setCantidad(x.target.value)} className="h-8 text-xs" data-testid="mat-baja-cantidad" /></Campo>
           <CampoSelect label="Motivo" value={motivo} onChange={setMotivo} options={motivos.map((m) => ({ value: m.code, label: m.label }))} testId="mat-baja-motivo" />
+          {motivos.length === 0 && <p className="text-[11px] text-amber-700" data-testid="mat-baja-sin-motivos">Faltan motivos de merma: los define el laboratorio en Configuración → Inventarios y almacenes → Motivos de merma.</p>}
           <Campo label="Nota (opcional)"><Textarea value={nota} onChange={(x) => setNota(x.target.value)} className="min-h-[48px] text-xs" data-testid="mat-baja-nota" /></Campo>
           {!valida && <p className="text-[11px] text-red-700">La cantidad debe ser mayor que cero y no exceder lo pendiente de baja.</p>}
         </div>
