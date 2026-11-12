@@ -169,7 +169,7 @@ export function NotaDialog({ open, onClose, entidadFija = null, opciones, onSave
   const [texto, setTexto] = useState('');
   useEffect(() => { if (open) { setTexto(''); setTipo('nota'); envio.setError(null); if (entidadFija) { setEntidad(entidadFija.entidad); setEntidadId(entidadFija.id); } } }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
   const candidatos = entidad === 'cliente'
-    ? (opciones?.clientes ?? []).map((c) => ({ value: c.id, label: `${c.nombre}${c.tipo === 'independent_dentist' ? ' (independiente)' : ''}` }))
+    ? (opciones?.clientes ?? []).map((c) => ({ value: c.id, label: `${c.nombre}${c.tipo === 'independent_dentist' ? (c.tecnico ? ' (técnico)' : ' (independiente)') : ''}` }))
     : null; // los doctores se buscan en el servidor (ARR-06)
   const submit = async (e) => {
     e.preventDefault();
@@ -513,7 +513,7 @@ export function DoctorFormDialog({ open, doctor = null, opciones, onClose, onSav
   useEffect(() => {
     if (!open) return;
     setF({ nombre: doctor?.nombre ?? '', codigo: doctor?.codigo ?? '', especialidad: doctor?.especialidad ?? null, segmento: doctor?.segmento ?? null, telefono: doctor?.telefono ?? '',
-      email: doctor?.email ?? '', canal: doctor?.canal ?? null, clinicas: [], independiente: false, cuenta_nombre: '', cuenta_codigo: '', cuenta_estado: iniciales[0] ?? null });
+      email: doctor?.email ?? '', canal: doctor?.canal ?? null, clinicas: [], independiente: false, cuenta_nombre: '', cuenta_codigo: '', cuenta_estado: iniciales[0] ?? null, cuenta_tecnico: false });
     envio.setError(null);
   }, [open, doctor]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!open || !f) return null;
@@ -525,7 +525,7 @@ export function DoctorFormDialog({ open, doctor = null, opciones, onClose, onSav
     const r = doctor
       ? await envio.enviar(`/dentistas/doctores/${doctor.id}`, { ...datos, expected_revision: doctor.revision })
       : await envio.enviar('/dentistas/doctores', { ...datos, clinicas: f.clinicas,
-        cuenta_independiente: f.independiente ? { nombre: f.cuenta_nombre.trim() || `Consultorio ${f.nombre.trim()}`, codigo: f.cuenta_codigo || null, estado: f.cuenta_estado } : null });
+        cuenta_independiente: f.independiente ? { nombre: f.cuenta_nombre.trim() || `Consultorio ${f.nombre.trim()}`, codigo: f.cuenta_codigo || null, estado: f.cuenta_estado, tecnico: f.cuenta_tecnico } : null });
     if (r) { toast.success(doctor ? 'Ficha del doctor actualizada' : 'Doctor registrado'); onSaved?.(r); onClose(); }
   };
   const clinicas = (opciones?.clientes ?? []).filter((c) => c.tipo === 'clinic');
@@ -561,13 +561,14 @@ export function DoctorFormDialog({ open, doctor = null, opciones, onClose, onSav
             {indep?.permitir_independientes ? (
               <div className="space-y-3 rounded-lg border p-3">
                 <label className="flex items-center gap-2 text-[12px] font-medium"><Switch checked={f.independiente} onCheckedChange={(v) => set('independiente', v)} /> También trabaja como independiente (cuenta propia)</label>
-                {f.independiente && (
+                {f.independiente && (<>
                   <div className="grid gap-3 sm:grid-cols-3">
                     <Campo label="Nombre de la cuenta"><Texto value={f.cuenta_nombre} onChange={(v) => set('cuenta_nombre', v)} maxLength={200} placeholder={`Consultorio ${f.nombre || '…'}`} /></Campo>
                     <Campo label="Código de cuenta"><Texto value={f.cuenta_codigo} onChange={(v) => set('cuenta_codigo', v)} maxLength={40} /></Campo>
                     <Campo label="Estado inicial" required><Selector value={f.cuenta_estado} onChange={(v) => set('cuenta_estado', v)} options={iniciales.map((k) => ({ value: k, label: CLINICA_ESTADO[k]?.label ?? k }))} /></Campo>
                   </div>
-                )}
+                  <label className="flex items-center gap-2 text-[12px]"><Switch checked={f.cuenta_tecnico} onCheckedChange={(v) => set('cuenta_tecnico', v)} /> Es técnico con laboratorio propio (cliente técnico)</label>
+                </>)}
               </div>
             ) : (
               <p className="text-[11px] text-muted-foreground" data-testid="doctor-exige-clinica">{indep ? 'La configuración vigente no admite doctores sin clínica ni independientes: elija al menos una clínica.' : 'Configuración de doctores independientes pendiente.'}</p>
@@ -648,16 +649,16 @@ export function PreferenciasDialog({ doctor, onClose, onSaved }) {
 export function CuentaIndependienteDialog({ doctor, opciones, onClose, onSaved }) {
   const envio = useEnvio();
   const iniciales = opciones?.transiciones?.estados_iniciales ?? [];
-  const [f, setF] = useState({ nombre: '', codigo: '', estado: null });
-  useEffect(() => { if (doctor) { setF({ nombre: `Consultorio ${doctor.nombre}`, codigo: '', estado: iniciales[0] ?? null }); envio.setError(null); } }, [doctor]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [f, setF] = useState({ nombre: '', codigo: '', estado: null, tecnico: false });
+  useEffect(() => { if (doctor) { setF({ nombre: `Consultorio ${doctor.nombre}`, codigo: '', estado: iniciales[0] ?? null, tecnico: false }); envio.setError(null); } }, [doctor]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!doctor) return null;
   const submit = async (e) => {
     e.preventDefault();
-    const r = await envio.enviar(`/dentistas/doctores/${doctor.id}/cuenta-independiente`, { nombre: f.nombre, codigo: f.codigo || null, estado: f.estado });
+    const r = await envio.enviar(`/dentistas/doctores/${doctor.id}/cuenta-independiente`, { nombre: f.nombre, codigo: f.codigo || null, estado: f.estado, tecnico: f.tecnico });
     if (r) { toast.success('Cuenta independiente creada'); onSaved?.(r); onClose(); }
   };
   return (
-    <Marco open onClose={onClose} title="Cuenta como doctor independiente" description="Crea el cliente responsable propio del doctor (ACC-01). Sus órdenes de clínica siguen perteneciendo a cada clínica.">
+    <Marco open onClose={onClose} title="Cuenta como doctor independiente" description="Crea el cliente responsable propio del doctor (ACC-01), o del técnico con laboratorio propio. Sus órdenes de clínica siguen perteneciendo a cada clínica.">
       <form onSubmit={submit} className="space-y-3">
         {!opciones?.independientes?.permitir_independientes && (
           <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] text-amber-700">La configuración vigente no admite doctores independientes; el servidor rechazará el alta.</p>
@@ -667,44 +668,9 @@ export function CuentaIndependienteDialog({ doctor, opciones, onClose, onSaved }
           <Campo label="Código"><Texto value={f.codigo} onChange={(v) => setF((x) => ({ ...x, codigo: v }))} maxLength={40} /></Campo>
           <Campo label="Estado inicial" required><Selector value={f.estado} onChange={(v) => setF((x) => ({ ...x, estado: v }))} options={iniciales.map((k) => ({ value: k, label: CLINICA_ESTADO[k]?.label ?? k }))} /></Campo>
         </div>
+        <label className="flex items-center gap-2 text-[12px]"><Switch checked={f.tecnico} onCheckedChange={(v) => setF((x) => ({ ...x, tecnico: v }))} /> Es técnico con laboratorio propio (cliente técnico)</label>
         <ErrorEnvio error={envio.error} />
         <Pie onCancel={onClose} busy={envio.busy} disabled={!f.nombre.trim() || !f.estado} label="Crear cuenta" />
-      </form>
-    </Marco>
-  );
-}
-
-// ── Descuento del dentista (PLA-02, David, 2026-11-09) ────────────────────────────────────────────────────
-// Apagado de fábrica en Configuración; encendido, solo lo recibe el doctor al que el laboratorio le da aquí un porcentaje.
-// Vacío = sin descuento. Usa guardarDescuentoDentistaCaptura (configuracion.gestionar + economía) con la revisión del perfil.
-const PCT = /^(?:0|[1-9][0-9]?)(?:\.[0-9]{1,4})?$|^100(?:\.0{1,4})?$/;
-export function DescuentoDoctorDialog({ open, onClose, doctor, onSaved }) {
-  const envio = useEnvio();
-  const [pct, setPct] = useState('');
-  const [motivo, setMotivo] = useState('');
-  useEffect(() => { if (open) { setPct(doctor?.descuento?.pct ?? ''); setMotivo(''); envio.setError(null); } }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
-  const valor = pct.trim();
-  const valido = valor === '' || PCT.test(valor);
-  const tope = doctor?.descuento?.politica?.tope_pct;
-  const excede = valido && valor !== '' && tope != null && Number(valor) > Number(tope);
-  const submit = async (e) => {
-    e.preventDefault();
-    const r = await envio.enviar(`/captura/dentistas/${doctor.id}/descuento`, { expected_revision: doctor.revision, discount_pct: valor === '' ? null : valor, reason: motivo.trim() });
-    if (r) { toast.success(valor === '' ? 'El doctor queda sin descuento' : `Descuento del ${valor} % guardado`); onSaved?.(r); onClose(); }
-  };
-  return (
-    <Marco open={open} onClose={onClose} title="Descuento del dentista"
-      description="Solo lo recibe este doctor y solo mientras el descuento del dentista esté encendido en Configuración › Captura de órdenes. Déjelo vacío para que no tenga descuento.">
-      <form onSubmit={submit} className="space-y-3">
-        <p className="rounded-lg border bg-muted/20 px-3 py-2 text-[12px]">Doctor: <strong>{doctor?.nombre}</strong></p>
-        <Campo label="Porcentaje de descuento" hint={!valido ? 'De 0 a 100, hasta cuatro decimales.' : excede ? `Pasa el máximo de ${tope} % de Configuración: la cotización lo rechazará.` : 'Vacío = sin descuento.'}>
-          <Texto value={pct} onChange={setPct} inputMode="decimal" placeholder="Sin descuento" maxLength={8} />
-        </Campo>
-        <Campo label="Motivo" required hint={`${motivo.trim().length}/500`}>
-          <AreaTexto value={motivo} onChange={setMotivo} rows={2} maxLength={500} placeholder="Por qué se da o se quita el descuento" />
-        </Campo>
-        <ErrorEnvio error={envio.error} />
-        <Pie onCancel={onClose} busy={envio.busy} disabled={!valido || !motivo.trim()} label="Guardar" />
       </form>
     </Marco>
   );

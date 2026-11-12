@@ -13,7 +13,6 @@ const calendar=z.strictObject({dias_laborables:z.array(z.number().int().min(1).m
  .refine(v=>{try{validarCalendarioCaptura(v);return true;}catch{return false;}},'calendario laboral inválido');
 export const AMBITOS={
  'laboratorio.calendario':{modulo:'produccion',titulo:'Calendario laboral',leer:[...LEER,'ordenes.revisar','produccion.leer'],escribir:[...GESTIONAR,'produccion.configurar'],esquema:calendar},
- 'comercial.descuento_dentista':{modulo:'finanzas',titulo:'Descuento del dentista',leer:[...LEER,'ordenes.economia','finanzas.leer'],escribir:[...GESTIONAR,'finanzas.configurar'],esquema:z.strictObject({activo:z.boolean(),aplica_sobre_precio_especial:z.boolean(),tope_pct:pct})},
  'ordenes.presupuestos':{modulo:'ordenes',titulo:'Vigencia de presupuestos',leer:[...LEER,'ordenes.economia'],escribir:GESTIONAR,esquema:z.strictObject({vigencia_dias:z.number().int().positive().max(2147483647)})},
  'ordenes.duplicados':{modulo:'ordenes',titulo:'Ventana de duplicados',leer:[...LEER,'ordenes.revisar'],escribir:GESTIONAR,esquema:z.strictObject({valor:z.number().int().positive().max(2147483647),unidad:z.enum(['horas','dias_calendario','dias_habiles'])})},
  'captura.cantidades':{modulo:'ordenes',titulo:'Tope de cantidad por línea',leer:[...LEER,'ordenes.leer'],escribir:GESTIONAR,esquema:z.strictObject({tope_por_linea:z.int().positive().max(2147483647).nullable()})},

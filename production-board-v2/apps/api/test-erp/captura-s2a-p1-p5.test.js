@@ -13,7 +13,7 @@ const req=(kind,id,request_kind,revision)=>http.post(session,`/api/v1/captura/or
  {extraHeaders:{'x-order-context':contexts[kind]}});
 const count=id=>owner.query('SELECT count(*)::int AS n FROM order_change_requests WHERE laboratory_id=$1 AND order_id=$2',[lab,id]).then(r=>r.rows[0].n);
 before(async()=>{await habilitarUrgenciaClientesSintetica(owner,config.labId,USERS.admin);
- previousSettings=await capturarConfiguracion(owner,lab,['comercial.precios','comercial.descuento_dentista','clientes.independientes','ordenes.duplicados','clientes.estados','finanzas.credito','laboratorio.calendario']);
+ previousSettings=await capturarConfiguracion(owner,lab,['comercial.precios','clientes.independientes','ordenes.duplicados','clientes.estados','finanzas.credito','laboratorio.calendario']);
  app=await nuevaApp({dispatcher:false});http=cliente(app);session=await sesion('admin');
  const eligible=(await owner.query(`SELECT o.id,o.customer_id,h.requesting_dentist_id AS dentist_id,cu.kind FROM orders o
   JOIN order_admin a ON(a.laboratory_id,a.order_id)=(o.laboratory_id,o.id)
@@ -57,7 +57,7 @@ before(async()=>{await habilitarUrgenciaClientesSintetica(owner,config.labId,USE
   await c.query("INSERT INTO order_contexts(laboratory_id,id,user_id,kind,customer_id,capture_duty)VALUES($1,$2,$3,'lab_staff',$4,'reception')",[lab,context,USERS.admin,source.customer_id]);
   for(const permission of ['orders.read','orders.create','orders.economy.read'])await c.query('INSERT INTO order_context_grants(laboratory_id,context_id,permission)VALUES($1,$2,$3)',[lab,context,permission]);
  }
- for(const [scope,payload] of [['comercial.precios',{redondeo:'ninguno',mostrar_iva_incluido:false}],['comercial.descuento_dentista',{activo:false,aplica_sobre_precio_especial:false,tope_pct:'100'}],['clientes.independientes',{permitir_independientes:true,portal_independientes:true}],['ordenes.duplicados',{valor:24,unidad:'horas'}],['clientes.estados',{activo:{bloquea_aprobacion:false}}],['finanzas.credito',{bloquear_con_vencido:false}],['laboratorio.calendario',{vigente_desde:'2020-01-01',dias_laborables:[1,2,3,4,5],dias_no_laborables:[],dias_abiertos_extraordinarios:[]}]]){
+ for(const [scope,payload] of [['comercial.precios',{redondeo:'ninguno',mostrar_iva_incluido:false}],['clientes.independientes',{permitir_independientes:true,portal_independientes:true}],['ordenes.duplicados',{valor:24,unidad:'horas'}],['clientes.estados',{activo:{bloquea_aprobacion:false}}],['finanzas.credito',{bloquear_con_vencido:false}],['laboratorio.calendario',{vigente_desde:'2020-01-01',dias_laborables:[1,2,3,4,5],dias_no_laborables:[],dias_abiertos_extraordinarios:[]}]]){
   const rev=(await c.query('SELECT (coalesce(max(revision),0)+1)::text AS revision FROM settings_versions WHERE laboratory_id=$1 AND scope=$2',[lab,scope])).rows[0].revision;
   await c.query('INSERT INTO settings_versions(laboratory_id,scope,revision,payload,actor_id,operation_id,reason)VALUES($1,$2,$3,$4,$5,$6,$7)',[lab,scope,rev,JSON.stringify(payload),USERS.admin,operation,'P1–P5 SINTÉTICO']);
   await c.query('INSERT INTO settings_current(laboratory_id,scope,revision)VALUES($1,$2,$3)ON CONFLICT(laboratory_id,scope)DO UPDATE SET revision=excluded.revision',[lab,scope,rev]);

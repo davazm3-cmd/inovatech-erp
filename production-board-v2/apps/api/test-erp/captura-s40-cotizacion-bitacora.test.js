@@ -10,7 +10,7 @@ let app,http,admin,tech,portal;
 
 let configuracionPrevia;
 before(async()=>{
- configuracionPrevia=await capturarConfiguracion(owner,config.labId,['comercial.precios','comercial.descuento_dentista','clientes.estados','finanzas.credito','ordenes.duplicados','clientes.independientes']);app=await nuevaApp({dispatcher:false});http=cliente(app);admin=await sesion('admin');tech=await sesion('tecnico');portal=await sesion('logistica');});
+ configuracionPrevia=await capturarConfiguracion(owner,config.labId,['comercial.precios','clientes.estados','finanzas.credito','ordenes.duplicados','clientes.independientes']);app=await nuevaApp({dispatcher:false});http=cliente(app);admin=await sesion('admin');tech=await sesion('tecnico');portal=await sesion('logistica');});
 after(async()=>{
  await restaurarConfiguracion(owner,config.labId,USERS.admin,configuracionPrevia??[]);if(app)await app.close();await owner.end();});
 async function fixture(c,urgente=false){
@@ -48,7 +48,7 @@ async function prepararApi(precio,urgente=false){
   for(const permission of['orders.read','orders.economy.read'])await c.query('INSERT INTO order_context_grants(laboratory_id,context_id,permission) VALUES($1,$2,$3)',[f.lab,f.context,permission]);
   const list=(await c.query('SELECT id FROM price_lists WHERE laboratory_id=$1 AND active AND is_default',[f.lab])).rows[0].id;
   await c.query("INSERT INTO price_list_items(laboratory_id,price_list_id,catalog_item_id,price_key,price) VALUES($1,$2,$3,'unico',$4)",[f.lab,list,f.item,precio]);
-  for(const [scope,payload]of[['comercial.precios',{redondeo:'ninguno',mostrar_iva_incluido:false}],['comercial.descuento_dentista',{activo:false,aplica_sobre_precio_especial:false,tope_pct:'100'}]]){
+  for(const [scope,payload]of[['comercial.precios',{redondeo:'ninguno',mostrar_iva_incluido:false}]]){
    const rev=(await c.query('SELECT(coalesce(max(revision),0)+1)::text AS revision FROM settings_versions WHERE laboratory_id=$1 AND scope=$2',[f.lab,scope])).rows[0].revision;
    await c.query('INSERT INTO settings_versions(laboratory_id,scope,revision,payload,actor_id,operation_id,reason) VALUES($1,$2,$3,$4,$5,$6,$7)',[f.lab,scope,rev,JSON.stringify(payload),USERS.admin,f.operation,'Ensayo S29 SINTÉTICO']);
    await c.query('INSERT INTO settings_current(laboratory_id,scope,revision) VALUES($1,$2,$3) ON CONFLICT(laboratory_id,scope) DO UPDATE SET revision=excluded.revision',[f.lab,scope,rev]);
@@ -62,50 +62,46 @@ async function prepararApi(precio,urgente=false){
 const base='/api/v1/captura/ordenes';
 const comercial=f=>`${base}/${f.order}/comercial`;
 const leer=(s,f,ctx,sufijo='')=>http.raw(s,{url:`${base}/${f.order}${sufijo}`,headers:{'x-order-context':ctx}});
-const descuento=(f,extra={})=>({context_id:f.context,expected_revision:'0',work_line_key:f.line,line_kind:'concepto',price_key:'unico',action:'descuento',pct:'10',amount:null,reason_code:'otro',reason:'Descuento SINTÉTICO S40',...extra});
+// C5 (David, 2026-11-10): el descuento por línea y el ajuste «−» ya no existen; solo queda el ajuste «+».
+const ajuste=(f,extra={})=>({context_id:f.context,expected_revision:'0',work_line_key:f.line,line_kind:'concepto',price_key:'unico',action:'ajuste',amount:'30.00',sign:'+',reason:'Primer ajuste SINTÉTICO S40',...extra});
 async function contextoSinEconomia(f){const id=randomUUID();
  await owner.query("INSERT INTO order_contexts(laboratory_id,id,user_id,kind,customer_id)VALUES($1,$2,$3,'clinic_staff',$4)",[f.lab,id,USERS.logistica,f.customer]);
  await owner.query("INSERT INTO order_context_grants(laboratory_id,context_id,permission)VALUES($1,$2,'orders.read')",[f.lab,id]);return id;}
-test('CA-104: descuento y ajuste quedan con quién y cuándo en bitácora inmutable, auditoría y línea; solo la economía lo ve',async()=>{
+test('CA-104: los ajustes «+» quedan con quién y cuándo en bitácora inmutable, auditoría y línea; solo la economía lo ve',async()=>{
  const f=await prepararApi(900),path=comercial(f);
  const antes=Date.now()-5000;
- const doble=await http.post(admin,path,descuento(f,{amount:'5.00'}));assert.equal(doble.status,422,JSON.stringify(doble.body));assert.equal(doble.body.code,'DESCUENTO_DOBLE');assert.equal(doble.body.message,'Use porcentaje o monto en el descuento, no los dos.','V-082 literal (decisión de David, 2026-10-21)');
- const largo=await http.post(admin,path,descuento(f,{pct:'10.12345'}));assert.equal(largo.status,400,JSON.stringify(largo.body));
- const sinMotivo=await http.post(admin,path,descuento(f,{reason_code:undefined,reason:undefined}));assert.equal(sinMotivo.status,422,JSON.stringify(sinMotivo.body));assert.equal(sinMotivo.body.code,'MOTIVO_REQUERIDO');
+ const retirado=await http.post(admin,path,{...ajuste(f),action:'descuento',pct:'10',reason_code:'otro'});assert.equal(retirado.status,400,JSON.stringify(retirado.body));assert.equal(retirado.body.code,'DATOS_INVALIDOS');
+ const sinMotivo=await http.post(admin,path,ajuste(f,{reason:undefined}));assert.equal(sinMotivo.status,422,JSON.stringify(sinMotivo.body));assert.equal(sinMotivo.body.code,'MOTIVO_REQUERIDO');
  assert.equal((await owner.query('SELECT count(*)::int n FROM capture_commercial_versions WHERE laboratory_id=$1 AND order_id=$2',[f.lab,f.order])).rows[0].n,0,'los rechazos no dejan bitácora');
- const desc=await http.post(admin,path,descuento(f));
+ const desc=await http.post(admin,path,ajuste(f));
  assert.equal(desc.status,200,JSON.stringify(desc.body));
  const aj=await http.post(admin,path,{context_id:f.context,expected_revision:String(desc.body.revision),work_line_key:f.line,line_kind:'concepto',price_key:'unico',action:'ajuste',amount:'50.00',sign:'+',reason:'Ajuste SINTÉTICO S40'});
  assert.equal(aj.status,200,JSON.stringify(aj.body));
- const versiones=(await owner.query('SELECT revision::text,actor_id,at,discount,adjustments FROM capture_commercial_versions WHERE laboratory_id=$1 AND order_id=$2 ORDER BY revision',[f.lab,f.order])).rows;
+ const versiones=(await owner.query('SELECT revision::text,actor_id,at,adjustments FROM capture_commercial_versions WHERE laboratory_id=$1 AND order_id=$2 ORDER BY revision',[f.lab,f.order])).rows;
  assert.equal(versiones.length,2);
  for(const v of versiones){assert.equal(v.actor_id,USERS.admin);assert.ok(v.at.getTime()>=antes&&v.at.getTime()<=Date.now()+5000,'la hora de la bitácora es la de la operación');}
- assert.equal(Number(versiones[0].discount.pct),10);assert.match(JSON.stringify(versiones[0].discount),/Descuento SINTÉTICO S40/);
+ assert.match(JSON.stringify(versiones[0].adjustments),/Primer ajuste SINTÉTICO S40/);
  assert.match(JSON.stringify(versiones[1].adjustments),/Ajuste SINTÉTICO S40/);
  const inmutable=await owner.query("UPDATE capture_commercial_versions SET actor_id=actor_id WHERE laboratory_id=$1 AND order_id=$2",[f.lab,f.order]).then(()=>null,e=>e);
  assert.ok(inmutable,'la bitácora comercial no admite UPDATE');
  const auditoria=(await owner.query("SELECT actor_id,occurred_at,data FROM audit_entries WHERE laboratory_id=$1 AND entity_id=$2 AND action='comercial_modificado' ORDER BY occurred_at",[f.lab,f.order])).rows;
  assert.equal(auditoria.length,2);for(const a of auditoria){assert.equal(a.actor_id,USERS.admin);assert.ok(a.occurred_at);}
- assert.equal(auditoria[0].data.action,'descuento');assert.equal(auditoria[1].data.action,'ajuste');
+ assert.equal(auditoria[0].data.action,'ajuste');assert.equal(auditoria[1].data.action,'ajuste');
  const detalle=await leer(admin,f,f.context);assert.equal(detalle.status,200,JSON.stringify(detalle.body));
  const guardada=await http.post(admin,`${base}/${f.order}/cotizacion`,{context_id:f.context,expected_revision:detalle.body.admin_revision,kind:'guardada',reason:'Cotización SINTÉTICA S40'},{extraHeaders:{'x-order-context':f.context}});
  assert.equal(guardada.status,201,JSON.stringify(guardada.body));
- const linea=(await owner.query('SELECT line_discount_by,line_discount_at,line_discount_pct::text,line_discount_reason,line_amount::text FROM order_price_lines WHERE laboratory_id=$1 AND order_id=$2 AND quote_revision=$3',[f.lab,f.order,guardada.body.quote_revision])).rows[0];
- assert.equal(linea.line_discount_by,USERS.admin);assert.ok(linea.line_discount_at);assert.equal(Number(linea.line_discount_pct),10);assert.match(linea.line_discount_reason,/Descuento SINTÉTICO S40/);
  const vista=await leer(admin,f,f.context,'/cotizacion');assert.equal(vista.status,200,JSON.stringify(vista.body));
 
  const renglon=vista.body.current.lines[0];
- assert.equal(renglon.line_amount,'860.00');assert.equal(renglon.line_discount_pct,'10.0000');assert.equal(renglon.line_discount_amount,'90.00');
- assert.equal(renglon.line_discount_by,USERS.admin);assert.ok(Date.parse(renglon.line_discount_at)>=antes,'la línea guarda cuándo se descontó');assert.match(renglon.line_discount_reason,/Descuento SINTÉTICO S40/);
- assert.equal(renglon.source_metadata.descuento_aplicado.actor_id,USERS.admin);assert.equal(renglon.source_metadata.descuento_aplicado.motivo_codigo,'otro');
+ assert.equal(renglon.line_amount,'950.00');/* 900 + ajuste «+» de 50 (el segundo reemplaza al primero) */assert.equal(renglon.line_discount_amount,'0.00');
  assert.equal(renglon.source_metadata.ajustes_aplicados[0].actor_id,USERS.admin);assert.match(renglon.source_metadata.ajustes_aplicados[0].motivo,/Ajuste SINTÉTICO S40/);
- const sinEconomia=await leer(await sesion('logistica'),f,(await contextoSinEconomia(f)),'/cotizacion');assert.equal(sinEconomia.status,403,JSON.stringify(sinEconomia.body));assert.doesNotMatch(JSON.stringify(sinEconomia.body),/Descuento SINTÉTICO|line_discount/);
- const tecnico=await http.post(tech,path,descuento(f));assert.equal(tecnico.status,403,JSON.stringify(tecnico.body));
+ const sinEconomia=await leer(await sesion('logistica'),f,(await contextoSinEconomia(f)),'/cotizacion');assert.equal(sinEconomia.status,403,JSON.stringify(sinEconomia.body));assert.doesNotMatch(JSON.stringify(sinEconomia.body),/Ajuste SINTÉTICO|line_discount/);
+ const tecnico=await http.post(tech,path,ajuste(f));assert.equal(tecnico.status,403,JSON.stringify(tecnico.body));
  const historia=await leer(admin,f,f.context,'/historia');assert.equal(historia.status,200,JSON.stringify(historia.body));
- // Decisiones 19 y 45 (David, 2026-10-21): descuento, ajuste y cotización guardada salen de la bitácora en «Historia» para quien ve importes.
+ // Decisiones 19 y 45 (David, 2026-10-21): ajustes y cotización guardada salen de la bitácora en «Historia» para quien ve importes.
  const comerciales=historia.body.items.filter(e=>e.type==='comercial_modificado');
- assert.equal(comerciales.length,2,'la historia trae el descuento y el ajuste');
- assert.ok(comerciales.some(e=>/Descuento aplicado · 10 %.*Descuento SINTÉTICO S40/.test(e.detail)),JSON.stringify(comerciales));
+ assert.equal(comerciales.length,2,'la historia trae los dos ajustes');
+ assert.ok(comerciales.some(e=>/Ajuste aplicado · \+30.*Primer ajuste SINTÉTICO S40/.test(e.detail)),JSON.stringify(comerciales));
  assert.ok(comerciales.some(e=>/Ajuste aplicado · \+50.*Ajuste SINTÉTICO S40/.test(e.detail)),JSON.stringify(comerciales));
  assert.ok(comerciales.every(e=>e.actor_id===USERS.admin&&e.audience==='clinica_importes'&&e.at));
  const guardadas=historia.body.items.filter(e=>e.type==='cotizacion_guardada');
@@ -130,7 +126,7 @@ async function prepararPortal(){
  list=(await owner.query('SELECT coalesce(cp.price_list_id,(SELECT id FROM price_lists WHERE laboratory_id=$1 AND active AND is_default LIMIT 1))id FROM customer_profiles cp WHERE laboratory_id=$1 AND customer_id=$2',[config.labId,customer])).rows[0].id;assert.ok(list,'Synthetic price list required');
  await owner.query("INSERT INTO price_list_items(laboratory_id,price_list_id,catalog_item_id,price_key,price)VALUES($1,$2,$3,'unico',1100)",[config.labId,list,item]);
  const c=await owner.connect();try{await c.query('BEGIN');const key=randomUUID();await c.query("INSERT INTO operations(laboratory_id,actor_id,operation_id,command,request_hash)VALUES($1,$2,$3,'guardarConfiguracion','SINTETICO123')",[config.labId,USERS.admin,key]);
- for(const [scope,payload]of[['ordenes.duplicados',{valor:24,unidad:'horas'}],['comercial.precios',{redondeo:'ninguno',mostrar_iva_incluido:false}],['comercial.descuento_dentista',{activo:false,aplica_sobre_precio_especial:false,tope_pct:'100'}]]){const r=(await c.query('SELECT(coalesce(max(revision),0)+1)::text rev FROM settings_versions WHERE laboratory_id=$1 AND scope=$2',[config.labId,scope])).rows[0].rev;await c.query('INSERT INTO settings_versions(laboratory_id,scope,revision,payload,actor_id,operation_id,reason)VALUES($1,$2,$3,$4,$5,$6,$7)',[config.labId,scope,r,JSON.stringify(payload),USERS.admin,key,'Política de prueba SINTÉTICA123']);await c.query('INSERT INTO settings_current VALUES($1,$2,$3)ON CONFLICT(laboratory_id,scope)DO UPDATE SET revision=excluded.revision',[config.labId,scope,r]);}
+ for(const [scope,payload]of[['ordenes.duplicados',{valor:24,unidad:'horas'}],['comercial.precios',{redondeo:'ninguno',mostrar_iva_incluido:false}]]){const r=(await c.query('SELECT(coalesce(max(revision),0)+1)::text rev FROM settings_versions WHERE laboratory_id=$1 AND scope=$2',[config.labId,scope])).rows[0].rev;await c.query('INSERT INTO settings_versions(laboratory_id,scope,revision,payload,actor_id,operation_id,reason)VALUES($1,$2,$3,$4,$5,$6,$7)',[config.labId,scope,r,JSON.stringify(payload),USERS.admin,key,'Política de prueba SINTÉTICA123']);await c.query('INSERT INTO settings_current VALUES($1,$2,$3)ON CONFLICT(laboratory_id,scope)DO UPDATE SET revision=excluded.revision',[config.labId,scope,r]);}
  await c.query("UPDATE operations SET status='confirmed',http_status=200,result='{}'WHERE laboratory_id=$1 AND actor_id=$2 AND operation_id=$3",[config.labId,USERS.admin,key]);await c.query('COMMIT');}catch(e){await c.query('ROLLBACK');throw e;}finally{c.release();}
 }
 
@@ -180,12 +176,11 @@ test('CA-233: dentista independiente (borrador y envío con precio cambiado) y p
 });
 
 // Decisión de David (2026-10-21, opción a): la línea de precio guarda quién, cuándo y motivo del ajuste y el código de motivo del descuento.
-test('CA-104: el ajuste guarda quién, cuándo y motivo en columnas de la línea de precio (adjustment_by/at/reason, line_discount_reason_code)',async()=>{
+test('CA-104: el ajuste guarda quién, cuándo y motivo en columnas de la línea de precio (adjustment_by/at/reason)',async()=>{
  const f=await prepararApi(900),path=comercial(f);
- assert.equal((await http.post(admin,path,descuento(f))).status,200);
  const detalle=await leer(admin,f,f.context);
- const aj=await http.post(admin,path,{context_id:f.context,expected_revision:'1',work_line_key:f.line,line_kind:'concepto',price_key:'unico',action:'ajuste',amount:'50.00',sign:'+',reason:'Ajuste SINTÉTICO S40'});assert.equal(aj.status,200,JSON.stringify(aj.body));
+ const aj=await http.post(admin,path,{context_id:f.context,expected_revision:'0',work_line_key:f.line,line_kind:'concepto',price_key:'unico',action:'ajuste',amount:'50.00',sign:'+',reason:'Ajuste SINTÉTICO S40'});assert.equal(aj.status,200,JSON.stringify(aj.body));
  const q=await http.post(admin,`${base}/${f.order}/cotizacion`,{context_id:f.context,expected_revision:detalle.body.admin_revision,kind:'guardada',reason:'Cotización SINTÉTICA S40'},{extraHeaders:{'x-order-context':f.context}});assert.equal(q.status,201,JSON.stringify(q.body));
- const l=(await owner.query('SELECT adjustment_by,adjustment_at,adjustment_reason,line_discount_reason_code FROM order_price_lines WHERE laboratory_id=$1 AND order_id=$2 AND quote_revision=$3',[f.lab,f.order,q.body.quote_revision])).rows[0];
- assert.equal(l.adjustment_by,USERS.admin);assert.ok(l.adjustment_at);assert.match(l.adjustment_reason,/Ajuste SINTÉTICO S40/);assert.equal(l.line_discount_reason_code,'otro');
+ const l=(await owner.query('SELECT adjustment_by,adjustment_at,adjustment_reason FROM order_price_lines WHERE laboratory_id=$1 AND order_id=$2 AND quote_revision=$3',[f.lab,f.order,q.body.quote_revision])).rows[0];
+ assert.equal(l.adjustment_by,USERS.admin);assert.ok(l.adjustment_at);assert.match(l.adjustment_reason,/Ajuste SINTÉTICO S40/);
 });

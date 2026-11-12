@@ -31,5 +31,8 @@ export function useContextosCaptura() {
     // del cliente de la orden. Devuelve el id de ese contexto o null.
     contextoRevision: (customerId) => (items ?? []).find((c) => c.kind === 'lab_staff' && c.permissions.includes('orders.read')
       && (c.customer?.id === customerId || c.capture_all_customers === true))?.context_id ?? null,
+    // Anticipo de la orden (C2): un contexto interno propio con la facultad de pago manual, del cliente de la orden o sin cliente.
+    contextoPago: (customerId) => (items ?? []).find((c) => ['lab_admin', 'lab_staff', 'technician'].includes(c.kind)
+      && c.permissions.includes('payments.manual.record') && (!c.customer?.id || c.customer.id === customerId))?.context_id ?? null,
   };
 }

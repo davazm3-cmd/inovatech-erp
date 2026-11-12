@@ -1,7 +1,7 @@
 import test from 'node:test';import assert from 'node:assert/strict';
 import {casosReferencia,resultadosReferencia,casosVinculados,entradaCasoSimple,faltaBindingCaso} from './captura-paridad-binding.mjs';
-test('fixtures originales contienen70casos44sondas y el binding preparado declara28casos sin ocultar pendientes',()=>{
- assert.equal(casosReferencia.length,70);assert.equal(resultadosReferencia.sondas.length,44);assert.equal(casosVinculados.length,28);
+test('fixtures originales contienen70casos39sondas y el binding preparado declara28casos sin ocultar pendientes',()=>{
+ assert.equal(casosReferencia.length,70);assert.equal(resultadosReferencia.sondas.length,39);assert.equal(casosVinculados.length,28);
  assert.equal(casosReferencia.filter(c=>faltaBindingCaso(c)).length,42);
  for(const c of casosVinculados)assert.ok(entradaCasoSimple(c).trabajos.length);
 });

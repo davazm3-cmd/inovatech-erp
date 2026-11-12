@@ -298,6 +298,14 @@ export const CATEGORIAS = [
           { id: 'mostrar_iva_incluido', type: 'toggle', label: 'Mostrar precios con IVA incluido', afecta: 'finanzas', microcopy: 'Solo preferencia de presentación: el sistema no calcula impuestos (reglas fiscales pendientes).', pendiente: 'Ninguna pantalla lo aplica todavía.' },
         ],
       },
+      {
+        id: 'pago-anticipado', kind: 'ambito', scope: 'comercial.pago_anticipado', title: 'Pago anticipado',
+        datosLaboratorio: { texto: 'El porcentaje del pago anticipado lo da el laboratorio: nada viene precargado.', mientras: 'ninguna orden recibe el descuento por pago anticipado.' },
+        description: 'Única promoción (C2): el descuento sobre el total de la cotización cuando el cliente paga la orden completa antes de producción y no debe nada.',
+        fields: [
+          { id: 'pct', type: 'decimal', label: 'Porcentaje de descuento', afecta: 'finanzas', min: 0.01, max: 100, step: 0.01, microcopy: 'Recepción lo aplica al registrar el anticipo ligado a la orden; Caja lo valida después.' },
+        ],
+      },
     ],
   },
   {
@@ -1069,6 +1077,8 @@ export const AVISOS = {
   'finanzas.orden_cancelada': 'Orden cancelada con cargo',
   'finanzas.trabajo_cancelado': 'Trabajo cancelado en producción',
   'finanzas.pago_reversado': 'Pago de cliente reversado',
+  'finanzas.anticipo_por_validar': 'Anticipo con 10 % por validar en Caja',
+  'finanzas.anticipo_rechazado': 'Anticipo con 10 % rechazado por Caja',
   'finanzas.recepcion_corregida': 'Recepción de compra corregida (cuentas por pagar)',
   'finanzas.excedente_subio': 'Excedente de una factura de proveedor subió (quien autoriza excedentes)',
   'dentistas.alerta': 'Alerta de CRM de un cliente',

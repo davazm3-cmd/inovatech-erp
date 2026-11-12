@@ -10,7 +10,7 @@ import {textoContenidoNoCoincide,textoLimiteArchivos} from '../../../shared/capt
 let app,http,admin,portal,env,item,customer,staffContext,dentistaClinica,previa,tipoFija;
 const trabajos=()=>[trabajoSonda(item,lineaSonda(item,{arch:'superior',teeth:[{tooth:11,role:'unidad'}]}))];
 before(async()=>{
- previa=await capturarConfiguracion(owner,config.labId,['comercial.precios','comercial.descuento_dentista','clientes.estados','finanzas.credito','ordenes.duplicados']);
+ previa=await capturarConfiguracion(owner,config.labId,['comercial.precios','clientes.estados','finanzas.credito','ordenes.duplicados']);
  app=await nuevaApp({dispatcher:false});http=cliente(app);admin=await sesion('admin');portal=await sesion('logistica');env=await prepararContextoSondas(http,admin);
  const rev=(await owner.query("SELECT (coalesce(max(revision),0)+1)::text AS revision FROM settings_versions WHERE laboratory_id=$1 AND scope='ordenes.duplicados'",[config.labId])).rows[0].revision,op=randomUUID();
  await owner.query("INSERT INTO operations(laboratory_id,actor_id,operation_id,command,request_hash,status,http_status,result)VALUES($1,$2,$3,'guardarConfiguracion','S42T4-SINTETICO','confirmed',200,'{}')",[config.labId,USERS.admin,op]);

@@ -81,11 +81,11 @@ test('CA-093 CASO-007: dos provisionales PMMA (37 y 45) con material incluido co
  assert.equal(trabajo.included_annotations.length,1,'el incluido queda anotado');
  assert.equal(trabajo.included_annotations[0].unidad,'incluido');assert.equal(trabajo.included_annotations[0].concepto_id,incluido.id);
 });
-test('CA-093 el descuento sobre el concepto «incluido» se rechaza (la línea no existe como cobro)',async()=>{
+test('CA-093 el ajuste sobre el concepto «incluido» se rechaza (la línea no existe como cobro)',async()=>{
  const d=await env.dto(ordenPmma),linea=d.works[0].lines[0];
- const r=await env.post(`/api/v1/captura/ordenes/${ordenPmma}/comercial`,{context_id:env.context,expected_revision:'0',work_line_key:linea.line_key,line_kind:'material',price_key:'unico',action:'descuento',pct:'10',amount:null,reason_code:'otro',reason:'Descuento a un incluido SINTÉTICO'});
+ const r=await env.post(`/api/v1/captura/ordenes/${ordenPmma}/comercial`,{context_id:env.context,expected_revision:'0',work_line_key:linea.line_key,line_kind:'material',price_key:'unico',action:'ajuste',sign:'+',amount:'10.00',reason:'Ajuste a un incluido SINTÉTICO'});
  assert.equal(r.status,422,JSON.stringify(r.body));assert.equal(r.body.code,'LINEA_INEXISTENTE');
- assert.equal((await owner.query('SELECT count(*)::int n FROM capture_commercial_versions WHERE laboratory_id=$1 AND order_id=$2',[config.labId,ordenPmma])).rows[0].n,0,'no se guardó ningún descuento');
+ assert.equal((await owner.query('SELECT count(*)::int n FROM capture_commercial_versions WHERE laboratory_id=$1 AND order_id=$2',[config.labId,ordenPmma])).rows[0].n,0,'no se guardó ningún ajuste');
 });
 
 // ------------------------------------------------------------------ CA-094 (R-94 · S-04 · S-24 · S-25)

@@ -7,21 +7,13 @@ import {capturarConfiguracion,restaurarConfiguracion} from './captura-configurac
 import {prepararContextoSondas,conceptoSonda,definicionSonda,lineaSonda,trabajoSonda,cuerpoSonda} from './captura-paridad-clinica-builder.mjs';
 
 // S30-T5: cierre de huecos de T1/T2 (R-236 texto opcional con motivo de lista, V-056/V-087/V-327 en aceptación, R-130 al quitar urgencia).
-const CODIGO_DESCUENTO='s30t5_prueba';
 let app,http,admin,configuracionPrevia,env;
 before(async()=>{await habilitarUrgenciaClientesSintetica(owner,config.labId,USERS.admin);
- configuracionPrevia=await capturarConfiguracion(owner,config.labId,['clientes.estados','finanzas.credito','ordenes.duplicados','laboratorio.calendario','comercial.precios','comercial.descuento_dentista']);
- // La tabla de motivos es inmutable: el motivo de lista de descuento solo existe durante esta prueba.
- await owner.query("INSERT INTO capture_system_reasons(kind,code,label)VALUES('descuento',$1,'Prueba S30-T5') ON CONFLICT DO NOTHING",[CODIGO_DESCUENTO]);
+ configuracionPrevia=await capturarConfiguracion(owner,config.labId,['clientes.estados','finanzas.credito','ordenes.duplicados','laboratorio.calendario','comercial.precios']);
  app=await nuevaApp({dispatcher:false});http=cliente(app);admin=await sesion('admin');env=await prepararContextoSondas(http,admin);
 });
 after(async()=>{
  try{
-  const c=await owner.connect();
-  try{await c.query('BEGIN');await c.query('ALTER TABLE capture_system_reasons DISABLE TRIGGER immutable_capture_reason');
-   await c.query("DELETE FROM capture_system_reasons WHERE kind='descuento' AND code=$1",[CODIGO_DESCUENTO]);
-   await c.query('ALTER TABLE capture_system_reasons ENABLE TRIGGER immutable_capture_reason');await c.query('COMMIT');}
-  catch(e){await c.query('ROLLBACK');throw e;}finally{c.release();}
   await restaurarConfiguracion(owner,config.labId,USERS.admin,configuracionPrevia??[]);
  }finally{if(app)await app.close();await owner.end();}
 });
@@ -116,14 +108,15 @@ test('R-236: aceptar y ajustar el compromiso con motivo de la lista y sin texto 
  assert.equal(otro.status,422,JSON.stringify(otro.body));assert.equal(otro.body.code,'MOTIVO_REQUERIDO');
 });
 
-test('R-236: descuento con motivo de la lista y sin texto se guarda; «Otro» sigue exigiendo texto',async()=>{
+test('R-236 (C5): el descuento por línea ya no se guarda, ni con motivo de la lista; el ajuste «−» tampoco',async()=>{
  const f=await preparar({});
  const ruta=`/api/v1/captura/ordenes/${f.order}/comercial`;
- const cuerpo=extra=>({context_id:f.context,expected_revision:'0',work_line_key:f.line,line_kind:'concepto',price_key:'unico',action:'descuento',pct:'10',amount:null,reason_code:CODIGO_DESCUENTO,reason:null,...extra});
- const otro=await http.post(admin,ruta,cuerpo({reason_code:'otro'}));assert.equal(otro.status,422,JSON.stringify(otro.body));assert.equal(otro.body.code,'MOTIVO_REQUERIDO');
- const ok=await http.post(admin,ruta,cuerpo({}));assert.equal(ok.status,200,JSON.stringify(ok.body));
- const d=(await owner.query('SELECT discount FROM capture_commercial_versions WHERE laboratory_id=$1 AND order_id=$2',[f.lab,f.order])).rows[0].discount;
- assert.equal(d.motivo_codigo,CODIGO_DESCUENTO);assert.equal(d.motivo_etiqueta,'Prueba S30-T5');assert.ok(!d.motivo);
+ const base={context_id:f.context,expected_revision:'0',work_line_key:f.line,line_kind:'concepto',price_key:'unico'};
+ const desc=await http.post(admin,ruta,{...base,action:'descuento',pct:'10',amount:null,reason_code:'otro',reason:'Motivo SINTÉTICO'});
+ assert.equal(desc.status,400,JSON.stringify(desc.body));assert.equal(desc.body.code,'DATOS_INVALIDOS');
+ const menos=await http.post(admin,ruta,{...base,action:'ajuste',amount:'10.00',sign:'-',reason:'Motivo SINTÉTICO'});
+ assert.equal(menos.status,400,JSON.stringify(menos.body));assert.equal(menos.body.code,'DATOS_INVALIDOS');
+ assert.equal((await owner.query('SELECT count(*)::int n FROM capture_commercial_versions WHERE laboratory_id=$1 AND order_id=$2',[f.lab,f.order])).rows[0].n,0);
 });
 
 test('R-130/CA-130: al quitar la urgencia el % se vacía y la auditoría conserva el anterior',async()=>{

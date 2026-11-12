@@ -56,6 +56,13 @@ export function textoDescuentoSeQuitara({ linea, que }) {
   return `El descuento de ${linea} se quitará porque cambió ${Array.isArray(que) ? que.join(' y ') : que}.`;
 }
 
+// C5 (David, 2026-11-10): ya no hay descuento por línea ni ajuste «−»; lo que una línea traía guardado o heredado se quita
+// al cotizar y se avisa. El 10 % por pago anticipado es la única rebaja.
+export const textoDescuentoLineaRetirado = ({ linea }) =>
+  `Se quitó el descuento de ${linea}: el descuento por línea ya no existe. La única rebaja es el 10 % por pago anticipado.`;
+export const textoAjusteMenosRetirado = ({ linea }) =>
+  `Se quitó el ajuste «−» de ${linea}: el ajuste solo puede sumar. La única rebaja es el 10 % por pago anticipado.`;
+
 // Ajuste de línea sin motivo · 422 MOTIVO_REQUERIDO (decisión de David, 2026-10-21, punto 20).
 export const textoAjusteSinMotivo = () => 'Escriba el motivo del ajuste.';
 

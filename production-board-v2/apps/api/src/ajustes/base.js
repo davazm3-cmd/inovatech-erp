@@ -42,6 +42,10 @@ export const AMBITOS = {
     // C1 (David, 2026-11-09): una sola lista de precios; `precio_por_segmento` ya no existe. Las versiones guardadas la traen: se descarta al leer.
     esquema: z.preprocess(v => { if (v && typeof v === 'object' && !Array.isArray(v)) { const {precio_por_segmento, ...r} = v; return r; } return v; },
       z.strictObject({redondeo: z.enum(['ninguno']), mostrar_iva_incluido: z.boolean()}))},
+  // C2 (David, 2026-11-10): el porcentaje del pago anticipado es un dato de Configuración sin valor de fábrica; sin él no hay descuento.
+  'comercial.pago_anticipado': {modulo: 'finanzas', titulo: 'Pago anticipado', leer: [...LEER, 'finanzas.leer', 'ordenes.revisar', 'ordenes.gestionar', 'logistica.caja'],
+    escribir: [...GESTIONAR, 'finanzas.configurar'],
+    esquema: z.strictObject({pct: decimal(0.01, 100).refine(v => Math.round(v * 100) === v * 100, 'a lo más dos decimales')})},
   'finanzas.credito': {modulo: 'finanzas', titulo: 'Política de crédito', leer: [...LEER, 'finanzas.leer', 'ordenes.revisar'], escribir: [...GESTIONAR, 'finanzas.configurar'],
     esquema: z.strictObject({dias_credito_default: entero(0, 365), avisar_tope_credito: z.boolean(), bloquear_con_vencido: z.boolean()})},
   'produccion.tablero': {modulo: 'produccion', titulo: 'Reglas del tablero', leer: [...LEER, 'produccion.leer'], escribir: [...GESTIONAR, 'produccion.configurar'],

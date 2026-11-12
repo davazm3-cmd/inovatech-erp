@@ -55,14 +55,14 @@ test('CA-015/016 L6: crear, revisar y economía aislados no cambian urgencia ni 
   const urgent=await post(session,context,route('urgencia'),{expected_revision:'0',work_id:workId,pct:'10',reason:`L6 ${label} SINTÉTICO`});
   assert.equal(urgent.status,403,`${label} urgencia: ${JSON.stringify(urgent.body)}`);
   assert.equal(urgent.body.code,'NO_AUTORIZADO');assert.ok(!('revision' in urgent.body));
-  const discount=await post(session,context,route('comercial'),{expected_revision:'0',work_line_key:lineKey,line_kind:'concepto',price_key:'unico',action:'descuento',pct:'10',amount:null,reason_code:'otro',reason:`L6 ${label} SINTÉTICO`});
-  assert.equal(discount.status,403,`${label} descuento: ${JSON.stringify(discount.body)}`);
+  const discount=await post(session,context,route('comercial'),{expected_revision:'0',work_line_key:lineKey,line_kind:'concepto',price_key:'unico',action:'ajuste',sign:'+',amount:'10.00',reason:`L6 ${label} SINTÉTICO`});
+  assert.equal(discount.status,403,`${label} ajuste: ${JSON.stringify(discount.body)}`);
   assert.equal(discount.body.code,'NO_AUTORIZADO');assert.ok(!('revision' in discount.body));
   assert.deepEqual(await snapshot(),initial,`${label} no escribe hechos económicos`);
  }
  const urgency=await env.post(route('urgencia'),{context_id:env.context,expected_revision:'0',work_id:workId,pct:'10',reason:'L6 Administración SINTÉTICA'});
  assert.equal(urgency.status,200,JSON.stringify(urgency.body));
- const discount=await env.post(route('comercial'),{context_id:env.context,expected_revision:'0',work_line_key:lineKey,line_kind:'concepto',price_key:'unico',action:'descuento',pct:'10',amount:null,reason_code:'otro',reason:'L6 Administración SINTÉTICA'});
+ const discount=await env.post(route('comercial'),{context_id:env.context,expected_revision:'0',work_line_key:lineKey,line_kind:'concepto',price_key:'unico',action:'ajuste',sign:'+',amount:'10.00',reason:'L6 Administración SINTÉTICA'});
  assert.equal(discount.status,200,JSON.stringify(discount.body));
  const final=await snapshot();assert.equal(final.urgencias,initial.urgencias+1);assert.equal(final.comercial,initial.comercial+1);
 });
