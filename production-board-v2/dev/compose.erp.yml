@@ -32,7 +32,7 @@ services:
     ports:
       - "127.0.0.1:${ERP_OIDC_PORT:-58091}:8080"
     volumes:
-      - ./erp/generado/innovatech-erp-realm.json:/opt/keycloak/data/import/innovatech-local-realm.json:ro
+      - ./erp/generado/${ERP_REALM_ARCHIVO:-innovatech-erp-realm.json}:/opt/keycloak/data/import/innovatech-local-realm.json:ro
     healthcheck:
       test:
         - CMD-SHELL

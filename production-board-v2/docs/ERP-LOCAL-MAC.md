@@ -11,6 +11,7 @@ Keycloak 26.7.4) tienen variante arm64 nativa.
 | API (Fastify + despachador de eventos) | http://127.0.0.1:3120 | — |
 | PostgreSQL 18 | 127.0.0.1:55441, base `innovatech_erp_local` | volumen Docker `labden-erp-local_erp-postgres` |
 | Keycloak 26.7.4 (OIDC de ensayo) | http://127.0.0.1:58091, realm `innovatech-local` | se reimporta del archivo generado al arrancar |
+| Keycloak de pruebas (solo el arnés) | http://127.0.0.1:58092, proyecto `labden-erp-e2e`, realm sintético | `entorno-prueba.mjs` lo genera y levanta si no responde; el de 58091 lleva la contraseña del portal |
 
 Los puertos y el nombre del proyecto se cambian en `.env` (copiar de `.env.example`; no contiene secretos).
 
