@@ -44,9 +44,14 @@ export function fijarDatoClinicoCaptura(form,workId,campo,valor){
  line.clinical_data={...line.clinical_data};if(valor===undefined)delete line.clinical_data[campo];else line.clinical_data[campo]=valor;return next;
 }
 export const pideArcadaCaptura=modo=>['barra','removible','arcada'].includes(modo);
+// Maqueta del odontograma en arcada (David, 2026-11-12): «Ambas» solo donde el concepto se cobra por arcada y no es removible
+// (la removible lleva una sola arcada; shared/captura-odontograma.mjs, ARCADA_INVALIDA).
+export const arcadasCaptura=item=>{const d=item?.definition??item;return d?.charge_unit==='arcada'&&(item?.category??d?.category)!=='removible'?[...ARCADAS_SIMPLES,['ambas','Ambas']]:ARCADAS_SIMPLES;};
+export const TEXTO_SIN_ARCADA='Primero elija la arcada; después toque las posiciones.';
+export const enArcadaCaptura=(arch,tooth)=>arch==='ambas'||arcadaFDI(tooth)===arch;
 export const TEXTO_TOQUE_CAPTURA={
- unidad:'Toque cada diente del trabajo.',
- implante:'Toque cada diente que lleva implante.',
+ unidad:'Toque los dientes de este trabajo.',
+ implante:'Toque cada posición con implante.',
  barra:'Elija la arcada y toque cada posición con implante.',
  removible:'Elija la arcada. Un toque: diente que falta. Dos toques: gancho o apoyo. Tres: quitar.',
  arcada:'Solo elija la arcada.',
@@ -61,7 +66,7 @@ export function tocarDienteCaptura(form,workId,tooth,item){
  if(modo==='arcada')return {form,aviso:'Este trabajo no lleva dientes: solo elija la arcada.'};
  if(pideArcadaCaptura(modo)){
   if(!line.arch)return {form,aviso:'Elija primero la arcada.'};
-  if(arcadaFDI(tooth)!==line.arch)return {form,aviso:`El diente ${tooth} no es de la arcada ${line.arch}.`};
+  if(!enArcadaCaptura(line.arch,tooth))return {form,aviso:`El diente ${tooth} no es de la arcada ${line.arch}.`};
  }
  const actual=line.teeth.find(t=>t.tooth===tooth);
  if(modo==='removible'){
@@ -77,7 +82,7 @@ export function tocarDienteCaptura(form,workId,tooth,item){
 // Cambiar de arcada quita los dientes de la otra.
 export function fijarArcadaCaptura(form,workId,arch){
  const next=structuredClone(form),line=principal(next.works.find(w=>w.id===workId)??{lines:[]});if(!line)return form;
- line.arch=arch||null;line.teeth=line.teeth.filter(t=>arcadaFDI(t.tooth)===arch);return next;
+ line.arch=arch||null;line.teeth=line.teeth.filter(t=>enArcadaCaptura(arch,t.tooth));return next;
 }
 
 // Estados en boca deducidos de los trabajos: implante en corona o barra sobre implantes; ausente donde se repone un diente.
