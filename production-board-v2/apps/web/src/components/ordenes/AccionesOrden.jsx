@@ -67,6 +67,7 @@ const mensajeRechazo = (e, { economia = true } = {}) => {
     ORDEN_CANCELADA: 'La orden está cancelada: ya no admite cambios.',
     ORDEN_TERMINADA: 'Una orden que llegó a terminada ya no se cancela, aunque una unidad haya vuelto a producción.',
     REVISION_EN_CAPTURA: 'Esta orden se acepta o se devuelve desde su revisión en la Captura de orden.',
+    ACCION_EN_CAPTURA: 'Esta orden se pasa a producción y se cancela desde su página en la Captura de orden.',
     // AUD-06: aprobar y devolver solo desde «En revisión».
     TRANSICION_INVALIDA: 'La orden ya no está en revisión: se recargó con su estado actual.',
     // H-92 (V-050 y V-051).
@@ -689,6 +690,11 @@ export function AccionesOrden({ order, onChanged, onEntregar, compact = false })
   // captura con alta y lectura). El permiso de laboratorio `ordenes.crear` sin contexto no basta: la acción no se ofrece.
   const corregible = viva && order.reviewStatus === 'requiere_correccion' && captura.puedeCapturarPara(order.customerId);
   const fechasEditables = viva && !order.deliveredAt && can('ordenes.gestionar', 'ordenes.revisar');
+  // Una orden de Captura se pasa a producción y se cancela desde su página en Captura (la base exige sus operaciones y su
+  // historia de cancelación; el tablero respondía 503). Aquí esos botones llevan a esa página.
+  const deCaptura = order.captureSchema === 'captura-v1';
+  const contextoCaptura = deCaptura ? captura.contextoRevision(order.customerId) : null;
+  const urlCaptura = contextoCaptura ? `/ordenes/${encodeURIComponent(order.id)}?context=${encodeURIComponent(contextoCaptura)}` : null;
   const size = compact ? 'sm' : 'sm';
   return (
     <>
@@ -707,7 +713,12 @@ export function AccionesOrden({ order, onChanged, onEntregar, compact = false })
             <Undo2 className="h-4 w-4" /> Corregir y reenviar
           </Button>
         )}
-        {porIncorporar && revisor && (
+        {porIncorporar && revisor && deCaptura && urlCaptura && (
+          <Button asChild size={size} variant="outline" className="gap-1.5" data-testid="incorporar-orden-captura">
+            <a href={urlCaptura}><Factory className="h-4 w-4" /> Pasar a producción en Captura</a>
+          </Button>
+        )}
+        {porIncorporar && revisor && !deCaptura && (
           <Button size={size} variant="outline" className="gap-1.5" disabled={busy} data-testid="incorporar-orden" onClick={async () => {
             setBusy(true);
             const rutas = await api(`/tablero/ordenes/${order.id}/rutas`).catch(() => null);
@@ -727,7 +738,12 @@ export function AccionesOrden({ order, onChanged, onEntregar, compact = false })
         {fechasEditables && (
           <Button size={size} variant="ghost" className="gap-1.5" onClick={() => setFechas(true)}><CalendarClock className="h-4 w-4" /> Cambiar fechas</Button>
         )}
-        {cancelable && (
+        {cancelable && deCaptura && urlCaptura && (
+          <Button asChild size={size} variant="ghost" className="gap-1.5 text-red-700 hover:bg-red-50 hover:text-red-800" data-testid="cancelar-orden-captura">
+            <a href={urlCaptura}><Ban className="h-4 w-4" /> Cancelar en Captura</a>
+          </Button>
+        )}
+        {cancelable && !deCaptura && (
           <Button size={size} variant="ghost" className="gap-1.5 text-red-700 hover:bg-red-50 hover:text-red-800" onClick={() => setCancelar(true)} data-testid="cancelar-orden">
             <Ban className="h-4 w-4" /> Cancelar orden
           </Button>

@@ -3,7 +3,7 @@ import {diasHabilesAtrasoCaptura} from '../../../../shared/captura-fechas.mjs';
 
 // Sólo estos campos de BASE_SQL pueden entrar en la versión compartida.
 // Una columna nueva exige revisión explícita antes de publicarse.
-const PUBLICOS = new Set(['order_id', 'folio', 'priority', 'review_status', 'incorporation_status',
+const PUBLICOS = new Set(['order_id', 'capture_schema', 'folio', 'priority', 'review_status', 'incorporation_status',
   'committed_due_date', 'revision', 'submitted_at', 'submitted_day', 'patient_reference',
   'requested_due_date', 'received_at', 'cancelled_at', 'cancel_reason', 'dentist_id',
   'dentist_name', 'customer_id', 'customer_name', 'customer_kind', 'site_id', 'site_code',
@@ -34,7 +34,8 @@ export function plazosOrden(o, today, tz, calendario = null) {
     try { atraso = diasHabilesAtrasoCaptura({vencimiento: o.committed_due_date, hoy: today, calendar: calendario}); habiles = true; } catch { /* calendario inválido: días naturales */ }
     if (habiles && atraso === 0) atraso = null;
   }
-  const dia = o.estado_general === 'en-revision' && o.submitted_at ? o.submitted_day ?? diaLocal(o.submitted_at, tz) : null;
+  // Una orden devuelta (requiere_correccion) espera a la clínica, no al laboratorio: no cuenta días «Por aceptar».
+  const dia = o.estado_general === 'en-revision' && o.review_status !== 'requiere_correccion' && o.submitted_at ? o.submitted_day ?? diaLocal(o.submitted_at, tz) : null;
   return {dias_atraso: atraso, ...(habiles ? {atraso_habiles: true} : {}), dias_por_aceptar: dia === null ? null : Math.max(0, diasEntre(dia, today))};
 }
 

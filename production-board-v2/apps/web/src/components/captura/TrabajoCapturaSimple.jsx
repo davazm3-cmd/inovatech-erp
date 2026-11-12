@@ -10,6 +10,8 @@ import {fijarMetalCaptura,METALES_SIMPLES,fijarDatoClinicoCaptura,TIPOS_SIMPLES,
 // tipo, instrucciones con el material y el odontograma adulto (paso 3), colorímetro (4), terminación cervical (5), diseño (6),
 // pruebas (7), lo que envía la clínica (8) y archivos (9); orden de David del 2026-10-30.
 const ADULTOS=dientesDenticion('adulta');
+// El bloque «Sistema y conexión de cada implante» va debajo del odontograma: si estuviera arriba, al aparecer movería
+// los dientes y el siguiente toque caería en otro (hallazgo 7 de la revisión de admin-lab, 2026-11-12).
 // Odontograma en arcada (maqueta aprobada por David, 2026-11-12): los 32 dientes sobre dos medias elipses de 660×560 px,
 // vistos de frente al paciente (su derecha a la izquierda). Mismas medidas que la maqueta.
 const DIENTES=['superior','inferior'].flatMap(a=>ordenBoca(ADULTOS.filter(n=>arcadaFDI(n)===a)).map((n,i,fila)=>({n,a,...posicionArcada(i,fila.length,a)})));
@@ -54,13 +56,6 @@ export default function TrabajoCapturaSimple({work,index,color,catalog,technical
      <p className="captura-simple-ayuda">{!item?'Elija el material y toque los dientes de este trabajo en el odontograma.':pideArcadaCaptura(modo)&&modo!=='arcada'&&!line?.arch?TEXTO_SIN_ARCADA:TEXTO_TOQUE_CAPTURA[modo]}</p>
      <p className="captura-simple-piezas" role="status" data-capture-id="captura.trabajo-simple.piezas" data-help-id="captura.trabajo.piezas">Piezas: {piezas.length?piezas.map(t=>`${t.tooth}${t.role==='pilar_removible'?' (gancho)':''}`).join(', '):modo==='arcada'&&line?.arch?`arcada ${line.arch}`:'ninguna'}</p>
      {aviso&&<p role="alert" data-capture-id="captura.trabajo-simple.aviso-toque">{aviso}</p>}
-     {implantes.length>0&&<div className="captura-simple-formato" role="group" aria-label={`Implantes del trabajo ${n}`} data-help-id="captura.odontograma"><span className="captura-simple-etiqueta">Sistema y conexión de cada implante</span>
-      {implantes.map(st=><div key={st.tooth} className="captura-simple-formato-campos captura-implante" data-capture-instance={st.tooth}>
-       <label className="captura-simple-campo"><span>Sistema del implante {st.tooth}</span><select data-capture-id="captura.trabajo-simple.implante-sistema" aria-label={`Sistema del implante ${st.tooth}`} value={st.implant_system_code??''} disabled={bloqueado} onChange={e=>setForm(f=>fijarImplanteCaptura(f,st.tooth,{sistema:e.target.value}))}><option value="">Sin especificar</option>{tecnico('implante_sistemas').map(i=><option key={i.code} value={i.code}>{i.label}</option>)}</select></label>
-       {puedeAgregarImplante&&<AltaImplanteCaptura catalogo="implante_sistemas" disabled={bloqueado} onAdded={item=>{onImplanteAgregado?.(item);setForm(f=>fijarImplanteCaptura(f,st.tooth,{sistema:item.code}));}}/>}
-       <label className="captura-simple-campo"><span>Conexión del implante {st.tooth}</span><select data-capture-id="captura.trabajo-simple.implante-conexion" aria-label={`Conexión del implante ${st.tooth}`} value={st.implant_connection_code??''} disabled={bloqueado||!st.implant_system_code} onChange={e=>setForm(f=>fijarImplanteCaptura(f,st.tooth,{conexion:e.target.value}))}><option value="">Sin especificar</option>{tecnico('implante_conexiones').filter(i=>i.attributes?.sistema===st.implant_system_code).map(i=><option key={i.code} value={i.code}>{i.label}</option>)}</select></label>
-       {puedeAgregarImplante&&<AltaImplanteCaptura catalogo="implante_conexiones" sistema={st.implant_system_code} disabled={bloqueado} onAdded={item=>{onImplanteAgregado?.(item);setForm(f=>fijarImplanteCaptura(f,st.tooth,{conexion:item.code}));}}/>}
-      </div>)}</div>}
     </div>
     <div className="captura-simple-odontograma" data-help-id="captura.odontograma" aria-label={`Odontograma del trabajo ${n}`}>
      <div className="captura-simple-odontograma-cabecera"><span className="captura-simple-etiqueta">Odontograma · adulto</span><span>Vista de frente al paciente</span></div>
@@ -79,6 +74,13 @@ export default function TrabajoCapturaSimple({work,index,color,catalog,technical
      </div>
     </div>
    </div>
+   {implantes.length>0&&<div className="captura-simple-formato" role="group" aria-label={`Implantes del trabajo ${n}`} data-help-id="captura.odontograma"><span className="captura-simple-etiqueta">Sistema y conexión de cada implante</span>
+    {implantes.map(st=><div key={st.tooth} className="captura-simple-formato-campos captura-implante" data-capture-instance={st.tooth}>
+     <label className="captura-simple-campo"><span>Sistema del implante {st.tooth}</span><select data-capture-id="captura.trabajo-simple.implante-sistema" aria-label={`Sistema del implante ${st.tooth}`} value={st.implant_system_code??''} disabled={bloqueado} onChange={e=>setForm(f=>fijarImplanteCaptura(f,st.tooth,{sistema:e.target.value}))}><option value="">Sin especificar</option>{tecnico('implante_sistemas').map(i=><option key={i.code} value={i.code}>{i.label}</option>)}</select></label>
+     {puedeAgregarImplante&&<AltaImplanteCaptura catalogo="implante_sistemas" disabled={bloqueado} onAdded={item=>{onImplanteAgregado?.(item);setForm(f=>fijarImplanteCaptura(f,st.tooth,{sistema:item.code}));}}/>}
+     <label className="captura-simple-campo"><span>Conexión del implante {st.tooth}</span><select data-capture-id="captura.trabajo-simple.implante-conexion" aria-label={`Conexión del implante ${st.tooth}`} value={st.implant_connection_code??''} disabled={bloqueado||!st.implant_system_code} onChange={e=>setForm(f=>fijarImplanteCaptura(f,st.tooth,{conexion:e.target.value}))}><option value="">Sin especificar</option>{tecnico('implante_conexiones').filter(i=>i.attributes?.sistema===st.implant_system_code).map(i=><option key={i.code} value={i.code}>{i.label}</option>)}</select></label>
+     {puedeAgregarImplante&&<AltaImplanteCaptura catalogo="implante_conexiones" sistema={st.implant_system_code} disabled={bloqueado} onAdded={item=>{onImplanteAgregado?.(item);setForm(f=>fijarImplanteCaptura(f,st.tooth,{conexion:item.code}));}}/>}
+    </div>)}</div>}
    {formato.length>0&&<div className="captura-simple-formato" role="group" aria-label={`Formato de implante del trabajo ${n}`} data-help-id="captura.trabajos"><span className="captura-simple-etiqueta">Formato de prótesis sobre implante</span>
     <div className="captura-simple-formato-campos">{formato.map(k=><CampoFormatoImplante key={k} campo={k} valor={line?.clinical_data?.[k]} onChange={v=>setForm(f=>fijarDatoClinicoCaptura(f,work.id,k,v))}/>)}</div></div>}
   </section>

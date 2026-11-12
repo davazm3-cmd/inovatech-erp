@@ -52,7 +52,9 @@ function Perfil({ datos, onGuardado }) {
       toast.success('Perfil guardado');
       await onGuardado();
     } catch (error) {
-      setAviso(error.status === 409 ? `${mensajeError(error)}. Recarga para ver la versión vigente.` : mensajeError(error));
+      // El nombre visible repetido también es 409, pero no es una versión vieja: recargar no lo resuelve.
+      const versionVieja = error.status === 409 && error.code !== 'NOMBRE_EN_USO';
+      setAviso(versionVieja ? `${mensajeError(error)}. Recarga para ver la versión vigente.` : mensajeError(error));
     } finally { setOcupado(false); }
   };
   const fila = (field, input) => <SettingRow field={field} error={errores[field.id]}>{input}</SettingRow>;

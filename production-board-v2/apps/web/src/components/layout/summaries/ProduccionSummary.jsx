@@ -1,6 +1,7 @@
 import { X, ShieldCheck, ShieldAlert } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { TONE } from '@/components/flow/shared';
+import { textoUtilizacion, sinCapacidad } from '@/lib/utilizacion';
 import { MetricTile, SectionLabel, todayLabel, EjemploNote } from './shared';
 
 // Panel izquierdo de Producción (LABDEN 2.0). Complementa —no repite— la barra
@@ -85,18 +86,18 @@ const ProduccionSummary = ({ activeKey, onNav, flowModel }) => {
           <div className="mt-1.5 rounded-lg border bg-background p-1">
             <Row label="Capacidad Total" value={`${cap.total} UP`} strong onClick={() => click('capacidad')} active={activeKey === 'capacidad'} hint="UP máximas procesables hoy (suma de estaciones)" />
             <Row label="Utilizada" value={`${cap.used} UP`} indent onClick={() => click('capacidad')} hint="UP procesadas hoy + UP en proceso en cada estación" />
-            <Row label="Disponible" value={`${signed(cap.available)} UP`} indent tone={cap.available < 0 ? 'red' : undefined} onClick={() => click('capacidad')} hint={`Total ${cap.total} − Utilizada ${cap.used} = ${cap.available}`} />
-            <Row label="Libre" value={`${signed(cap.free)} UP`} indent tone={cap.free < 0 ? 'red' : 'emerald'} onClick={() => click('capacidad')} hint="Disponible no reservada" />
+            <Row label="Disponible" value={sinCapacidad(cap.total) ? '—' : `${signed(cap.available)} UP`} indent tone={!sinCapacidad(cap.total) && cap.available < 0 ? 'red' : undefined} onClick={() => click('capacidad')} hint={`Total ${cap.total} − Utilizada ${cap.used} = ${cap.available}`} />
+            <Row label="Libre" value={sinCapacidad(cap.total) ? '—' : `${signed(cap.free)} UP`} indent tone={sinCapacidad(cap.total) ? undefined : cap.free < 0 ? 'red' : 'emerald'} onClick={() => click('capacidad')} hint="Disponible no reservada" />
             <Row label="Reservada" value={`${cap.reserved} UP`} indent onClick={() => click('capacidad')} hint="Disponible asignada a UP que llegan desde la estación anterior" />
             <Row
               label="Utilización"
-              value={`${cap.utilization}%`}
+              value={textoUtilizacion(cap.utilization, cap.total)}
               strong
-              tone={cap.saturacion?.tone}
+              tone={sinCapacidad(cap.total) ? undefined : cap.saturacion?.tone}
               onClick={() => click('capacidad')}
-              hint={`Utilizada ${cap.used} ÷ Total ${cap.total} × 100 = ${cap.utilization}%`}
+              hint={sinCapacidad(cap.total) ? 'Ninguna estación tiene capacidad diaria configurada' : `Utilizada ${cap.used} ÷ Total ${cap.total} × 100 = ${cap.utilization}%`}
             />
-            {cap.sobrecapacidad > 0 && (
+            {!sinCapacidad(cap.total) && cap.sobrecapacidad > 0 && (
               <Row
                 label={`Sobrecapacidad · ${cap.estacionesSobrecargadas.map((e) => e.label).join(', ')}`}
                 value={`+${cap.sobrecapacidad} UP`}

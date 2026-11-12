@@ -27,6 +27,7 @@ import {
 import { CAPACITY_HEATMAP, WEEK_DAYS, TODAY_WEEK_INDEX } from '@/data/flow';
 import { stationLabel } from '@/lib/flow';
 import { cn } from '@/lib/utils';
+import { textoUtilizacion, sinCapacidad } from '@/lib/utilizacion';
 import {
   Table,
   TableBody,
@@ -100,14 +101,14 @@ const Capacidad = ({ model }) => {
         <FlowKpi label="Capacidad Reservada" value={`${capacity.reserved} UP`} sub="asignada a UP entrantes" icon={Lock} tone="amber" />
         <FlowKpi
           label="Utilización"
-          value={`${capacity.utilization}%`}
-          sub={`${capacity.used} ÷ ${capacity.total} × 100 · ${capacity.saturacion.label}`}
+          value={textoUtilizacion(capacity.utilization, capacity.total)}
+          sub={sinCapacidad(capacity.total) ? `Utilizada ${capacity.used} UP` : `${capacity.used} ÷ ${capacity.total} × 100 · ${capacity.saturacion.label}`}
           icon={Gauge}
-          tone={capacity.saturacion.tone}
+          tone={sinCapacidad(capacity.total) ? undefined : capacity.saturacion.tone}
         />
       </div>
 
-      {capacity.sobrecapacidad > 0 && (
+      {!sinCapacidad(capacity.total) && capacity.sobrecapacidad > 0 && (
         <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-[11px] text-red-800">
           <p className="font-semibold">Sobrecapacidad: +{capacity.sobrecapacidad} UP por encima de la capacidad de {capacity.estacionesSobrecargadas.map((e) => e.label).join(', ')}</p>
           {capacity.estacionesSobrecargadas.map((e) => (

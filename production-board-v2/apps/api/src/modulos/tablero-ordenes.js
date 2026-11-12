@@ -75,7 +75,7 @@ const prioridad = z.enum(['normal', 'alta', 'urgente']);
 // AUD-131 (aceptada por autorización previa de David, 2026-10-08, noche): con `materiales: 'abiertas'` (la lista) una orden
 // entregada o cancelada no calcula su estado de materiales: sale `materials_status: null` («no aplica»; la lista ya la muestra
 // entregada o cancelada). El detalle (`materiales: true`) lo sigue calculando, con las correcciones posteriores incluidas.
-const baseSql = ({materiales = true, diaAlta = false,proyeccionD20=false,trabajosConjuntos=false} = {}) => `SELECT ${trabajosConjuntos?'co.position::text AS __order_position,':''}${diaAlta ? '(o.submitted_at AT TIME ZONE $4)::date::text AS submitted_day,' : ''}o.id AS order_id,oa.folio,oa.priority,oa.review_status,oa.incorporation_status,oa.committed_due_date::text AS committed_due_date,
+const baseSql = ({materiales = true, diaAlta = false,proyeccionD20=false,trabajosConjuntos=false} = {}) => `SELECT ${trabajosConjuntos?'co.position::text AS __order_position,':''}${diaAlta ? '(o.submitted_at AT TIME ZONE $4)::date::text AS submitted_day,' : ''}o.id AS order_id,o.capture_schema,oa.folio,oa.priority,oa.review_status,oa.incorporation_status,oa.committed_due_date::text AS committed_due_date,
   oa.revision::text AS revision,${isoText('o.submitted_at')} AS submitted_at,h.patient_reference,h.requested_due_date::text AS requested_due_date,
   ${isoText('h.received_at')} AS received_at,${isoText('oa.cancelled_at')} AS cancelled_at,oa.cancel_reason,
   d.id AS dentist_id,d.display_name AS dentist_name,cu.id AS customer_id,cu.display_name AS customer_name,cu.kind AS customer_kind,
@@ -160,6 +160,13 @@ async function cotizarOrden(c, config, order) {
 function exigirOrdenDelTablero(order) {
   if (order.capture_schema === 'captura-v1') {
     fail(409, 'REVISION_EN_CAPTURA', `la orden ${order.folio} se capturó en Captura de orden: se acepta o se devuelve desde su revisión en Captura`);
+  }
+}
+// Lo mismo para cancelar e incorporar: la base exige a una orden de Captura su historia de cancelación y sus operaciones de
+// Captura, que solo escriben los comandos de Captura (antes salía un 503 «No se pudo confirmar si se guardó»).
+function exigirAccionDelTablero(order, accion) {
+  if (order.capture_schema === 'captura-v1') {
+    fail(409, 'ACCION_EN_CAPTURA', `la orden ${order.folio} se capturó en Captura de orden: se ${accion} desde su página en Captura`);
   }
 }
 async function emitirDemandaAlAprobar(c, config, {orderId, order, actor, key}) {
@@ -747,6 +754,7 @@ export async function registrar({app, pool, config}) {
       // H-43: los envíos de sus partidas antes que la orden y sus unidades (orden de bloqueo de Logística).
       const enviosBloqueados = await bloquearEnviosDe(c, config, {orderId: params.id});
       const order = await cargarOrden(c, config, params.id, {lock: true});
+      exigirAccionDelTablero(order, 'cancela');
       revisionEsperada(order, body.expected_revision);
       if (order.delivered_at) fail(409, 'TRANSICION_INVALIDA', 'una orden entregada no se cancela');
       // AUD-04 (David, 2026-10-06): una orden que llegó alguna vez a Terminada no se cancela, aunque una unidad lista haya vuelto a
@@ -963,6 +971,7 @@ export async function registrar({app, pool, config}) {
     receipt: receiptFrom({operation_id: z.string(), order_id: z.string(), units: z.array(z.object({unit_code: z.string(), station: z.string()}))}),
     execute: async ({client: c, auth, key, params, body}) => {
       const order = await cargarOrden(c, config, params.id, {lock: true});
+      exigirAccionDelTablero(order, 'pasa a producción');
       revisionEsperada(order, body.expected_revision);
       if (order.review_status !== 'revisada_conforme') fail(409, 'REVISION_PENDIENTE', 'la orden debe estar aprobada antes de incorporarse');
       const units = await incorporar(c, auth, key, params.id, body.rutas?.map(r => ({work_id: r.work_id, route_id: r.route_id, reason: r.reason})));

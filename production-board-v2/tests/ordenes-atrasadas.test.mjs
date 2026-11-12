@@ -71,3 +71,10 @@ test('marca de la pantalla: texto, plural y alerta solo con umbral configurado',
   assert.equal(marcaPlazo({diasPorAceptar: 2}, 3).alerta, false);
   assert.equal(marcaPlazo({diasPorAceptar: 3}, 3).alerta, true);
 });
+
+// Hallazgo 11 de la revisión de coordinador (2026-11-12): una orden devuelta espera a la clínica; no cuenta días «Por aceptar».
+test('una orden devuelta (requiere_correccion) no cuenta días por aceptar', () => {
+  const devuelta = orden({estado_general: 'en-revision', review_status: 'requiere_correccion', submitted_at: '2026-10-16T18:00:00.000Z'});
+  assert.equal(plazosOrden(devuelta, HOY, TZ).dias_por_aceptar, null);
+  assert.equal(plazosOrden({...devuelta, review_status: 'en_revision'}, HOY, TZ).dias_por_aceptar, 4);
+});

@@ -8,6 +8,7 @@ import {
   ShieldCheck,
   Truck,
 } from 'lucide-react';
+import { etiquetaConDevuelta } from './estadoOrden';
 import {
   OrdenesIcon,
   ProduccionIcon,
@@ -167,6 +168,8 @@ export const ESTADOS_GENERALES = {
     tabActive: 'border-slate-300 bg-slate-100 text-slate-700 ring-1 ring-slate-200',
   },
 };
+
+export const etiquetaEstadoGeneral = (o) => etiquetaConDevuelta(o, ESTADOS_GENERALES[o?.estadoGeneral]?.label);
 
 export const ESTADO_GENERAL_ORDER = ['en-revision', 'aprobada', 'en-proceso', 'terminada', 'entregada', 'cancelada'];
 

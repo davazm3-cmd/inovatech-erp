@@ -609,7 +609,8 @@ export async function registrar({app, pool, config}) {
   //    canales y la audiencia. El correo se guarda como preferencia: este entorno no envía correo. ──────────────────────
   read('/api/v1/configuracion/avisos/reglas', LEER, async (c, req, auth) => {
     const items = (await c.query(`SELECT kind,panel,email,audience_permission,revision::text AS revision,${isoText('updated_at')} AS updated_at
-      FROM notification_rules WHERE laboratory_id=$1 ORDER BY kind`, [lab])).rows;
+      FROM notification_rules WHERE laboratory_id=$1
+        AND kind NOT IN('captura.pedido_por_aprobar','captura.pedido_rechazado_clinica') ORDER BY kind`, [lab])).rows;
     const audiencias = (await c.query('SELECT code FROM permissions WHERE NOT (code=ANY($1::text[])) ORDER BY code', [PROTEGIDOS])).rows.map(r => r.code);
     return {items, audiencias, puede_gestionar: puede(auth, GESTIONAR)};
   });

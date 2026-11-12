@@ -10,7 +10,7 @@ export function Valor({ value, field, invalid = [], ooc = [], empty = 'Sin valor
   return <span data-value-state="valor">{String(value)}</span>;
 }
 export const Instante = ({ value, empty = 'Sin valor' }) => (value ? <span data-value-state="valor"><time dateTime={value}>{value}</time> UTC</span> : <Valor value={null} empty={empty} />);
-export const ErrorProyectado = ({ error }) => (error ? <span><code>{error.code}</code> · {error.message}</span> : <Valor value={null} empty="Sin error registrado" />);
+export const ErrorProyectado = ({ error }) => (error ? <span title={`Código técnico: ${error.code}`}>{error.message}</span> : <Valor value={null} empty="Sin error registrado" />);
 export const Naturaleza = ({ children }) => <p className="text-xs uppercase tracking-wide text-muted-foreground">{children}</p>;
 
 // Tabla paginada de una sección. La consulta es bajo demanda: nada se descarga hasta que el

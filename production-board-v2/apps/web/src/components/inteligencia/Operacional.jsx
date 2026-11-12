@@ -26,6 +26,7 @@ import { FLOW_COSTS, RESTRICCIONES, STATION_FLOW } from '@/data/flow';
 import {
   ESCENARIO_BASE, entradasSimulacion, cuelloDeBotella, simular, recomendaciones, describirPreset, REGLAS_RECOMENDACION, MAX_RECOMENDACIONES,
 } from '@/lib/simulacion';
+import { textoUtilizacion, sinCapacidad, TEXTO_SIN_CAPACIDAD } from '@/lib/utilizacion';
 import { FlowKpi, SectionHeader, FlowNote, ChartTip, ScoreBar, Delta, CHART, TONE, LEYENDA } from '@/components/flow/shared';
 import { Section, AvisoSinDatos, fechaCorta, instante, pct } from './shared.jsx';
 
@@ -154,7 +155,7 @@ const CapacityAnalytics = ({ model, umbrales }) => {
     <Section title="Capacidad" description="Capacidad utilizada (procesadas hoy + en proceso) vs. capacidad diaria configurada, por estación (UP/día)">
       <div className="grid gap-3 lg:grid-cols-4">
         <div className="grid grid-cols-2 gap-3 lg:col-span-1 lg:grid-cols-1">
-          <FlowKpi label="Utilización sistema" value={`${cap.utilization}%`} sub={`Utilizada ${cap.used} ÷ Total ${cap.total} UP × 100`} />
+          <FlowKpi label="Utilización sistema" value={textoUtilizacion(cap.utilization, cap.total)} sub={sinCapacidad(cap.total) ? `Utilizada ${cap.used} UP` : `Utilizada ${cap.used} ÷ Total ${cap.total} UP × 100`} />
           <FlowKpi label="Capacidad libre" value={`${cap.free} UP`} sub={`Disponible ${cap.available} − Reservada ${cap.reserved}${minimo != null ? ` · mínimo ${minimo}` : ''}`}
             tone={minimo == null ? undefined : cap.free < minimo ? 'amber' : 'emerald'} />
         </div>
@@ -196,7 +197,9 @@ const BottleneckIntelligence = ({ model }) => {
             <Card key={s.id} className={cn(i === 0 && 'border-red-200')}>
               <div className="flex items-center justify-between">
                 <p className="text-[11px] font-medium text-muted-foreground">#{i + 1} · {i === 0 ? 'Restricción activa' : 'Siguiente'}</p>
-                <span className={cn('font-mono text-[11px] font-semibold', TONE[s.saturacion.tone].text)} title={`Utilización ${s.capacityUsed} ÷ ${s.capacityTotal} × 100`}>{s.utilization}% · {s.saturacion.label}</span>
+                {sinCapacidad(s.capacityTotal)
+                  ? <span className="font-mono text-[11px] font-semibold text-muted-foreground">{TEXTO_SIN_CAPACIDAD}</span>
+                  : <span className={cn('font-mono text-[11px] font-semibold', TONE[s.saturacion.tone].text)} title={`Utilización ${s.capacityUsed} ÷ ${s.capacityTotal} × 100`}>{s.utilization}% · {s.saturacion.label}</span>}
               </div>
               <p className="mt-1 text-base font-bold tracking-tight">{s.label}</p>
               <ScoreBar score={s.constraintScore} tone={scoreTone(s.constraintScore)} className="mt-2" />
