@@ -37,6 +37,13 @@ BEGIN
 END $$;
 REVOKE ALL ON FUNCTION public.guard_order_prepayment() FROM PUBLIC;
 CREATE TRIGGER guard_order_prepayment BEFORE UPDATE OR DELETE ON public.order_prepayments FOR EACH ROW EXECUTE FUNCTION public.guard_order_prepayment();
+-- Salud reutiliza su foto solo si todas las tablas del laboratorio registran sus cambios (salud-cache.js).
+CREATE TRIGGER health_record_change AFTER INSERT OR UPDATE OR DELETE ON public.order_prepayments
+ FOR EACH ROW EXECUTE FUNCTION public.health_record_change();
+ALTER TABLE public.order_prepayments ENABLE ALWAYS TRIGGER health_record_change;
+CREATE TRIGGER health_record_truncate AFTER TRUNCATE ON public.order_prepayments
+ FOR EACH STATEMENT EXECUTE FUNCTION public.health_record_change();
+ALTER TABLE public.order_prepayments ENABLE ALWAYS TRIGGER health_record_truncate;
 GRANT SELECT,INSERT,UPDATE ON public.order_prepayments TO innovatech_api;
 INSERT INTO public.commands(name) VALUES ('registrarAnticipoCaptura'),('validarAnticipoCaptura'),('rechazarAnticipoCaptura') ON CONFLICT DO NOTHING;
 
