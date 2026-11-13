@@ -65,3 +65,22 @@ export async function registrarAjustesRuta(c, config, {orderId, auth, key, lista
         ...(automatica ? {automatica: true} : {})}});
   }
 }
+
+// Validación compartida (tablero y Captura) de una ruta elegida a mano al pasar a producción (bloque D, opción c; SPEC-02 §9.4;
+// decisión de David 2026-11-12, hallazgo 10): una ruta distinta de la propuesta por el catálogo solo se acepta si es una alterna
+// vigente de la variante, exige motivo y una estación inicial activa. Devuelve el ajuste a registrar, o null si coincide con la
+// propuesta. `w` trae {position,catalog_item_id,default_route}.
+export async function ajusteRutaManual(c, config, {w, route, reason}) {
+  if (route === w.default_route) return null;
+  const alterna = (await c.query(`SELECT a.id,r.code FROM catalog_item_route_alternates a JOIN production_routes r ON (r.laboratory_id,r.id)=(a.laboratory_id,a.route_id)
+    WHERE a.laboratory_id=$1 AND a.catalog_item_id=$2 AND a.route_id=$3 AND a.retired_at IS NULL FOR SHARE OF a`, [config.labId, w.catalog_item_id, route])).rows[0];
+  if (!alterna) {
+    throw new ApiError(422, 'RUTA_NO_COMPATIBLE', `RUTA_NO_COMPATIBLE: la ruta elegida para el trabajo ${w.position} no es la propuesta del catálogo ni una alterna declarada para su variante (Producción › Rutas › Ruteo del catálogo)`);
+  }
+  if (!reason) throw new ApiError(422, 'MOTIVO_REQUERIDO', `MOTIVO_REQUERIDO: ajustar la ruta del trabajo ${w.position} exige motivo`);
+  const inicial = (await c.query(`SELECT s.active FROM route_versions v JOIN route_nodes n ON (n.laboratory_id,n.route_id,n.version)=(v.laboratory_id,v.route_id,v.version)
+    JOIN stations s ON (s.laboratory_id,s.id)=(n.laboratory_id,n.station_id) WHERE v.laboratory_id=$1 AND v.route_id=$2 AND v.status='publicada'
+    ORDER BY n.ordinal LIMIT 1`, [config.labId, route])).rows[0];
+  if (inicial && !inicial.active) throw new ApiError(409, 'ESTACION_INICIAL_INACTIVA', `ESTACION_INICIAL_INACTIVA: la ruta ${alterna.code} empieza en una estación inactiva`);
+  return {alternate_id: alterna.id, code: alterna.code, reason};
+}

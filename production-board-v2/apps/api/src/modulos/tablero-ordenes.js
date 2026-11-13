@@ -17,7 +17,7 @@ import {parse, uuid, textoCaptura,motivoCaptura} from '../contracts.js';
 import {readRoute, commandRoute, receiptFrom, requireAny, labScope, revision, shortText, optionalText, fail, audit, notify,
   isoDate, labToday, currentSettings, isoText, marcarLeidoParaTodos, readOnly, cursorParam, limitParam} from '../comun.js';
 import {registrarTareaPlanificador} from '../planificador.js';
-import {rutaAutomaticaTrabajo, registrarAjustesRuta} from '../dominio/ruta-automatica.js';
+import {rutaAutomaticaTrabajo, registrarAjustesRuta, ajusteRutaManual} from '../dominio/ruta-automatica.js';
 import {mensajeObservacionesLargas} from '../../../../shared/captura-textos.mjs';
 import {textoPreciosFaltantes} from '../../../../shared/captura-textos-cotizacion.mjs';
 import {ESTADO_GENERAL_SQL, UNIDADES_LATERAL, COBRO_LATERAL, POR_DECIDIR_SQL, cotizar, sugerirCompromiso, crearCargoDeOrden, eventoOrden,
@@ -937,19 +937,7 @@ export async function registrar({app, pool, config}) {
       const route = pedida?.route_id ?? automatica?.route_id ?? w.default_route;
       if (!route) fail(409, 'RUTA_NO_ASIGNADA', `el trabajo ${w.position} no tiene ruta asignada`);
       let ajuste = automatica;
-      if (route !== w.default_route && !automatica) {
-        const alterna = (await c.query(`SELECT a.id,r.code FROM catalog_item_route_alternates a JOIN production_routes r ON (r.laboratory_id,r.id)=(a.laboratory_id,a.route_id)
-          WHERE a.laboratory_id=$1 AND a.catalog_item_id=$2 AND a.route_id=$3 AND a.retired_at IS NULL FOR SHARE OF a`, [config.labId, w.catalog_item_id, route])).rows[0];
-        if (!alterna) {
-          fail(422, 'RUTA_NO_COMPATIBLE', `la ruta elegida para el trabajo ${w.position} no es la propuesta del catálogo ni una alterna declarada para su variante (Producción › Rutas › Ruteo del catálogo)`);
-        }
-        if (!pedida.reason) fail(422, 'MOTIVO_REQUERIDO', `ajustar la ruta del trabajo ${w.position} exige motivo`);
-        const inicial = (await c.query(`SELECT s.active FROM route_versions v JOIN route_nodes n ON (n.laboratory_id,n.route_id,n.version)=(v.laboratory_id,v.route_id,v.version)
-          JOIN stations s ON (s.laboratory_id,s.id)=(n.laboratory_id,n.station_id) WHERE v.laboratory_id=$1 AND v.route_id=$2 AND v.status='publicada'
-          ORDER BY n.ordinal LIMIT 1`, [config.labId, route])).rows[0];
-        if (inicial && !inicial.active) fail(409, 'ESTACION_INICIAL_INACTIVA', `la ruta ${alterna.code} empieza en una estación inactiva`);
-        ajuste = {alternate_id: alterna.id, code: alterna.code, reason: pedida.reason};
-      }
+      if (route !== w.default_route && !automatica) ajuste = await ajusteRutaManual(c, config, {w, route, reason: pedida.reason});
       lista.push({work_id: workId, route_id: route, position: w.position, catalog_item_id: w.catalog_item_id, default_route: w.default_route,
         default_line: w.default_line, default_code: w.default_code, ajuste});
     }

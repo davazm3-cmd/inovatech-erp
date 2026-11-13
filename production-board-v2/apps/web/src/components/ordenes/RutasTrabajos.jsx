@@ -31,6 +31,13 @@ export function rutasParaEnviar(works, eleccion) {
   });
 }
 
+// Captura (decisión de David, 2026-11-12, hallazgo 10): solo se envían los trabajos con ruta cambiada, con su motivo; los demás
+// siguen con la ruta automática (PRO-57) o la propuesta del catálogo.
+export function rutasAjustadas(works, eleccion) {
+  const enviar = rutasParaEnviar(works, eleccion);
+  return enviar?.filter((r) => r.reason);
+}
+
 export function RutasTrabajos({ works, eleccion, onChange }) {
   const ps = pendientes(works);
   if (!ps.length) return null;
