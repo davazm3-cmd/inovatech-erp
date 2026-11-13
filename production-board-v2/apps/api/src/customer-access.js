@@ -1,5 +1,6 @@
 import {ApiError} from './security.js';
 import {requireSettings,labScope} from './comun.js';
+import {requireSettingsCaptura} from './dominio/captura-configuracion.js';
 import {validarPoliticaActor,dentroAlcancePersonal,rechazoCaptura} from './dominio/captura-actores.js';
 import {resolveOrderContext,authorizeCapture,authorizeCaptureReferences,authorizeOrder} from './order-access.js';
 // Respuesta 27c: casilla «Mis dentistas ven los precios». Sin fila vigente equivale a apagada.
@@ -128,7 +129,8 @@ export async function autorizarActorCaptura(db,config,auth,{context_id,customer_
  const n=Number((await db.query('SELECT count(*) AS n FROM customer_dentists WHERE laboratory_id=$1 AND dentist_id=$2 AND active',[auth.laboratory_id,requesting_dentist_id])).rows[0].n);
  if(n!==1)rechazoCaptura(409,'VINCULO_MULTIPLE','El dentista tiene más de un cliente activo; el laboratorio debe dejar uno solo.');
  if(customer.kind==='independent_dentist'&&ctx.kind==='independent_dentist'){
-  const independientes=(await requireSettings(db,config,'clientes.independientes')).payload;
+  // Sin el ajuste, el dentista recibe el texto de V-007 [C], no la clave interna del ámbito.
+  const independientes=(await requireSettingsCaptura(db,config,'clientes.independientes',{laboratorio:false})).payload;
   if(!independientes.portal_independientes)rechazoCaptura(422,'OPCION_NO_DISPONIBLE',TEXTO_V317);
  }
  let policy=null,branch=null;

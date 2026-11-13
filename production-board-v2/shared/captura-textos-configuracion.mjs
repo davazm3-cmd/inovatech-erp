@@ -15,6 +15,7 @@ export const QUE_AMBITO_CAPTURA = Object.freeze({
   'archivos.politica': 'la política de archivos',
   'clientes.estados': 'los estados comerciales de los clientes',
   'finanzas.credito': 'la política de crédito',
+  'clientes.independientes': 'los doctores independientes',
 });
 export const queAmbitoCaptura = scope => QUE_AMBITO_CAPTURA[scope] ?? `el ámbito ${scope}`;
 

@@ -42,7 +42,7 @@ export default function TrabajoCapturaSimple({work,index,color,catalog,technical
    {puedeQuitar&&<button type="button" className="captura-trabajo-quitar" disabled={disabled||Boolean(work.work_id)} onClick={()=>onRemove(work)}>Quitar trabajo</button>}
   </header>
   {estado}
-  {!work.category&&<p className="captura-extras-vacio" data-capture-id="captura.trabajo-simple.sin-tipo" data-capture-kind="mensaje" data-help-id="captura.trabajo.tipo">Elija Fija, Removible o Implante para habilitar los pasos 3 a 9.</p>}
+  {!work.category&&<p className="captura-extras-vacio" data-capture-id="captura.trabajo-simple.sin-tipo" data-capture-kind="mensaje" data-help-id="captura.trabajo.tipo">Elija Fija, Removible, Implante o Barras para habilitar los pasos 3 a 9.</p>}
   {urgencia}
   <section className="captura-simple-paso" data-capture-id="captura.trabajo-simple.paso-instrucciones" data-help-id="captura.trabajo.instrucciones"><Paso num={3}>Instrucciones de trabajo</Paso>{instrucciones}</section>
   <section className="captura-simple-paso" data-capture-id="captura.trabajo-simple.material-piezas" data-help-id="captura.trabajo.material" aria-label={`Material y piezas del trabajo ${n}`}><h5 className="captura-simple-etiqueta">Material del trabajo</h5>

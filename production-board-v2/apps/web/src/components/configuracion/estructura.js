@@ -225,7 +225,7 @@ export const CATEGORIAS = [
         description: 'Dentistas sin clínica matriz que levantan órdenes directo al laboratorio.',
         fields: [
           { id: 'permitir_independientes', type: 'toggle', label: 'Aceptar doctores sin clínica', afecta: 'dentistas', microcopy: 'Permite registrar doctores que no pertenecen a una clínica matriz.', aplica: 'Lo aplica el alta de doctores: apagado, el doctor se registra en al menos una clínica y no se crean cuentas independientes.' },
-          { id: 'portal_independientes', type: 'toggle', label: 'Portal para doctores independientes', microcopy: 'Daría a cada doctor independiente su propio portal de seguimiento.', pendiente: 'No hay portal externo en esta versión.' },
+          { id: 'portal_independientes', type: 'toggle', label: 'Portal para doctores independientes', afecta: 'dentistas', microcopy: 'Permite que cada doctor independiente capture, envíe y siga sus pedidos con su propio usuario.', aplica: 'Lo aplica la Captura: apagado, el doctor independiente no puede capturar ni enviar pedidos con su usuario; el laboratorio los captura por él.' },
         ],
       },
       {
