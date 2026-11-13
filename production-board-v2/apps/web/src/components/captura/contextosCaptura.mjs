@@ -31,3 +31,6 @@ export function contextoUnico(contextos = []) {
   const captura = contextos.filter(puedeCapturar);
   return captura.length === 1 ? captura[0].context_id : null;
 }
+
+// Aviso de la Captura al guardar o enviar una orden: «Mis órdenes» (OrdenesAutorizadas), en la misma pantalla, se vuelve a leer.
+export const EVENTO_ORDEN_GUARDADA = 'captura:orden-guardada';

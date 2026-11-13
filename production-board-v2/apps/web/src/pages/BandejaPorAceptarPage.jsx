@@ -3,7 +3,9 @@ import {Link} from 'react-router-dom';
 import {api,describeError} from '@/lib/api';
 import {fechaLargaCaptura,listaConY} from '../../../../shared/captura-formato.mjs';
 
-const etiquetaCanal=c=>c||'Sin canal';
+// origin_channel lo fija el servidor al registrar (captura-ordenes.js): la etiqueta evita mostrar la clave interna.
+export const CANALES_ORIGEN=Object.freeze({captura_laboratorio:'Captura del laboratorio',pedido_portal:'Pedido del portal'});
+const etiquetaCanal=c=>c?CANALES_ORIGEN[c]??c:'Sin canal';
 const fecha=v=>v?new Date(v).toLocaleString('es-MX'):'';
 const TIPOS={fija:'Fija',removible:'Removible',implante:'Implante',barras:'Barras'};
 // §10.21: trabajos «tipo y cuántos» («Fija ×2 y Removible ×1»).
@@ -42,7 +44,7 @@ export default function BandejaPorAceptarPage(){
   <form aria-label="Filtros de la bandeja" onSubmit={e=>{e.preventDefault();if(contextId)cargar(contextId,null,filtros);}}>
    <label>Cliente<input type="text" maxLength={80} data-capture-id="captura.bandeja-por-aceptar.filtro-cliente" value={filtros.cliente} onChange={e=>setFiltros({...filtros,cliente:e.target.value})}/></label>
    <label>Dentista<input type="text" maxLength={80} data-capture-id="captura.bandeja-por-aceptar.filtro-dentista" value={filtros.dentista} onChange={e=>setFiltros({...filtros,dentista:e.target.value})}/></label>
-   <label>Canal<input type="text" maxLength={80} data-capture-id="captura.bandeja-por-aceptar.filtro-canal" value={filtros.canal} onChange={e=>setFiltros({...filtros,canal:e.target.value})}/></label>
+   <label>Canal<select data-capture-id="captura.bandeja-por-aceptar.filtro-canal" value={filtros.canal} onChange={e=>setFiltros({...filtros,canal:e.target.value})}><option value="">Todos</option>{Object.entries(CANALES_ORIGEN).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label>
    <label>Urgencia<select data-capture-id="captura.bandeja-por-aceptar.filtro-urgencia" value={filtros.urgentes} onChange={e=>setFiltros({...filtros,urgentes:e.target.value})}>
     <option value="">Todas</option><option value="si">Con trabajos urgentes</option><option value="no">Sin trabajos urgentes</option></select></label>
    <label>Enviado desde<input type="date" data-capture-id="captura.bandeja-por-aceptar.filtro-enviado-desde" value={filtros.enviado_desde} onChange={e=>setFiltros({...filtros,enviado_desde:e.target.value})}/></label>
