@@ -62,10 +62,17 @@ async function entrar(usuario) {
   return { context, page, errores };
 }
 const nav = (page) => page.locator('nav[aria-label="Módulos principales"]');
-async function abrirAnalitica(page) {
+async function abrirAnalitica(page, { exacta = true } = {}) {
   await nav(page).getByRole('button', { name: 'Producción', exact: true }).click();
   await page.locator('[data-tab="analitica"]').click();
   await page.locator('[data-kpi-flujo="forecast"]').waitFor();
+  // El tablero es una foto con atraso acotado (05a2d22) y la prueba cambia datos por SQL y API justo antes de mirar:
+  // «Actualizar» lo relee exacto, como haría el laboratorio.
+  if (exacta) {
+    const exacto = page.waitForResponse((r) => new URL(r.url()).searchParams.get('actualizar') === '1');
+    await page.getByTitle('Volver a leer del servidor').click();
+    await exacto;
+  }
   // El modelo de flujo terminó de leerse cuando la eficiencia declara su fuente (medida o estimada).
   await page.locator('[data-kpi-flujo="flowEff"][data-fuente]').waitFor({ timeout: 20000 });
 }
@@ -163,7 +170,7 @@ async function eficienciaEstimadaEsperada(dias) {
 
 // UP real lista para recorrerse: capturada, aprobada e incorporada (ruta R-SRV-001).
 async function nuevaUP() {
-  const { orderId } = await capturarOrden(http, S.recepcion, { customerCode: 'CLN-003', variant: 'Modelo de trabajo · EJEMPLO', patient: 'Paciente estimaciones (navegador) · SINTÉTICO' });
+  const { orderId } = await capturarOrden(http, S.recepcion, { customerCode: 'CLN-003', variant: 'Rebase de prótesis · EJEMPLO', patient: 'Paciente estimaciones (navegador) · SINTÉTICO' });
   let d = okApi(await http.get(S.coordinador, `/api/v1/tablero/ordenes/${orderId}`));
   const cot = okApi(await http.get(S.coordinador, `/api/v1/tablero/ordenes/${orderId}/cotizacion`));
   okApi(await http.post(S.coordinador, `/api/v1/tablero/ordenes/${orderId}/aprobacion`, { expected_revision: d.revision, priority: 'normal',
@@ -221,7 +228,7 @@ try {
     assert.equal(api1.precision.promedio, esp.promedio);
     await captura(page, '01-operacional-precision');
     await abrirAnalitica(page);
-    assert.equal(numero(await attr(page, '[data-kpi-flujo="forecast"]', 'data-valor')), Number(esp.promedio));
+    await esperar(async () => numero(await attr(page, '[data-kpi-flujo="forecast"]', 'data-valor')) === Number(esp.promedio), `precisión ${esp.promedio}% en Analítica`);
     assert.match(await page.locator('[data-kpi-flujo="forecast"]').innerText(), new RegExp(`${Number(esp.promedio)}%`));
     await captura(page, '02-analitica-precision');
     paso(`dirección · 5 semanas sintéticas (4 cerradas, 1 abierta; una con pronóstico 0, una acotada a 0): precisión ${esp.promedio}% = cálculo independiente = API = Operacional = Analítica`);
@@ -361,7 +368,9 @@ try {
   // ── 3. Simulación y recomendaciones ──────────────────────────────────────────────────────────────
   {
     const { context, page, errores } = await entrar('coordinador');
-    await abrirAnalitica(page);
+    // Se compara con Inteligencia › Operacional, que no tiene «Actualizar» y lee la misma foto compartida: aquí no se pide
+    // la lectura exacta, para que las dos pantallas miren el mismo corte.
+    await abrirAnalitica(page, { exacta: false });
     const kpiValor = async (id) => Number(await attr(page, `[data-kpi-flujo="${id}"]`, 'data-valor'));
     const wipUI = await kpiValor('wip');
     const reworkUI = await kpiValor('rework');

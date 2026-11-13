@@ -90,7 +90,7 @@ try {
     WHERE oc.user_id=$1 AND oc.kind='lab_staff' AND oc.capture_duty='reception' AND cp.code='CLN-003'`, [recepcionId]);
   const dentista = (await q1('SELECT dentist_id FROM customer_dentists WHERE customer_id=$1 AND active ORDER BY dentist_id LIMIT 1', [ctx.customer_id])).dentist_id;
   const item = await q1(`SELECT i.id,i.category,i.current_version,v.unit,v.details_schema_version FROM catalog_items i
-    JOIN catalog_item_versions v ON (v.laboratory_id,v.item_id,v.version)=(i.laboratory_id,i.id,i.current_version) WHERE v.display_name='Modelo de trabajo · EJEMPLO'`);
+    JOIN catalog_item_versions v ON (v.laboratory_id,v.item_id,v.version)=(i.laboratory_id,i.id,i.current_version) WHERE v.display_name='Rebase de prótesis · EJEMPLO'`);
   const checklist = ok(await Q.api.get('/calidad/checklists')).items[0];
   async function upLista(etiqueta) {
     const alta = ok(await R.api.post('/orders', {contract_version: '2', customer_id: ctx.customer_id, context_id: ctx.context_id,

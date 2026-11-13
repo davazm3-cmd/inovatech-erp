@@ -200,8 +200,8 @@ const AltaClinica = ({ open, onOpenChange, perms, opciones, onCreated }) => {
           {step === 3 && (
             <div className="space-y-4">
               <StepTitle icon={StepIcon} title="Dentistas asociados" desc="Doctores que trabajan para esta clínica; podrán ser solicitantes de sus órdenes." />
-              <p className="text-[11px] text-muted-foreground">Un doctor puede trabajar para varias clínicas y además como independiente: cada orden lleva su cliente responsable explícito. Solo se listan doctores activos.</p>
-              <SelectorDentista multiple soloActivos ariaLabel="Doctores asociados" values={form.dentistasAsociados}
+              <p className="text-[11px] text-muted-foreground">Un doctor pide por una sola clínica o por su cuenta independiente (DP30): solo se listan doctores activos que aún no tienen clínica ni cuenta propia.</p>
+              <SelectorDentista multiple soloActivos sinCliente ariaLabel="Doctores asociados" values={form.dentistasAsociados}
                 onChangeMany={(ids, mapa) => { setDentistasVistos((v) => ({ ...v, ...mapa })); set('dentistasAsociados', ids); }} />
               <p className="text-[11px] text-muted-foreground">{form.dentistasAsociados.length} dentista(s) seleccionado(s). Puedes asociar más adelante desde la ficha de la clínica.</p>
             </div>

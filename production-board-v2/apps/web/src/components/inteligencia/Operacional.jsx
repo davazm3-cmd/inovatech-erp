@@ -412,7 +412,8 @@ const entradasDelModelo = (model) => entradasSimulacion({
   tep: kpiDe(model, 'wip')?.value ?? 0,
   retrabajoPct: kpiDe(model, 'rework')?.value ?? 0,
   estaciones: model.stations,
-  enRiesgo: model.sla.atRisk.length,
+  // El resumen paginado del tablero (067d408) llega sin la lista de UP; el conteo global viene en `counts`.
+  enRiesgo: model.sla.counts?.atRisk ?? model.sla.atRisk.length,
 });
 const ScenarioSlider = ({ label, value, display, min, max, step, onChange }) => (
   <div>
@@ -550,7 +551,7 @@ const AiRecommendations = ({ model, activos, umbrales, onSimulate }) => {
     restriccion: model.constraint,
     estaciones: model.stations,
     esperaBase: Object.fromEntries(Object.entries(STATION_FLOW).map(([id, cfg]) => [id, cfg.waitBaseH])),
-    enRiesgo: model.sla.atRisk.length,
+    enRiesgo: model.sla.counts?.atRisk ?? model.sla.atRisk.length,
     prediccion: model.sla.prediccion,
     retrabajoPct: kpiDe(model, 'rework')?.value ?? 0,
     umbralRetrabajo: umbrales?.retrabajo_wip_pct ?? null,
@@ -600,13 +601,14 @@ const Operacional = ({ model, gestionar, resumen }) => {
     whatIfRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
   if (!model?.kpis?.length) return <div className="px-4 py-5 sm:px-6"><AvisoSinDatos>El modelo de flujo del tablero aún no está disponible.</AvisoSinDatos></div>;
-  const sinFlujo = !model.units.length && !model.stations.some((s) => s.configurada);
+  // El resumen paginado (067d408) llega sin filas: «sin UP» se decide con el conteo global, no con la lista vacía.
+  const sinFlujo = !(model.sla.counts?.live ?? model.units.length) && !model.stations.some((s) => s.configurada);
   return (
     <div className="flex-1 space-y-8 overflow-y-auto px-4 py-4 sm:px-6">
       <SectionHeader
         title="Inteligencia Operacional"
         description="Producción · Tiempo de Ciclo · Capacidad · Retrabajo · Pronóstico · Restricciones · Simulación · Recomendaciones. Lee el modelo de flujo real; no modifica operación."
-        action={<span className="inline-flex items-center gap-1 rounded-full border bg-card px-2 py-0.5 text-[10px] font-medium text-muted-foreground"><Play className="h-3 w-3" /> {model.units.filter((u) => !u.delivered && !u.pendiente).length} UP en flujo</span>}
+        action={<span className="inline-flex items-center gap-1 rounded-full border bg-card px-2 py-0.5 text-[10px] font-medium text-muted-foreground"><Play className="h-3 w-3" /> {model.sla.counts?.live ?? model.units.filter((u) => !u.delivered && !u.pendiente).length} UP en flujo</span>}
       />
       {sinFlujo && <AvisoSinDatos>Sin datos de flujo: se requiere lectura de Producción y capacidad configurada.</AvisoSinDatos>}
       <ThroughputAnalytics model={model} precision={op.data?.kpis?.find((k) => k.id === 'operacional.precision_pronostico')} />

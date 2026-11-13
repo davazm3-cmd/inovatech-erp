@@ -191,7 +191,9 @@ export async function registrar({app, pool, config}) {
 
   // ARR-06 (David, 2026-11-09): los selectores de doctor buscan en el servidor, con límite, en vez de cargar todos.
   const buscarDentistas = z.strictObject({q: busqueda, ids: z.string().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(,[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}){0,49}$/).optional(),
-    solo_activos: z.enum(['true', 'false']).optional().default('false'), excluir_cliente: uuid.optional(), limit: limitParam(50, 20)});
+    solo_activos: z.enum(['true', 'false']).optional().default('false'), excluir_cliente: uuid.optional(),
+    // DP30 (R-18): para vincular solo se ofrecen doctores sin cliente activo; el disparador 104 rechazaría el resto.
+    sin_cliente: z.enum(['true', 'false']).optional().default('false'), limit: limitParam(50, 20)});
   read('/api/v1/dentistas/buscar', LEER, async (c, req) => {
     const q = parse(buscarDentistas, req.query ?? {});
     const term = q.q ? foldText(q.q) || null : null;
@@ -204,7 +206,8 @@ export async function registrar({app, pool, config}) {
       WHERE d.laboratory_id=$1 AND ($2::uuid[] IS NULL OR d.id=ANY($2)) AND ($3::boolean IS NOT TRUE OR d.active)
         AND ($4::uuid IS NULL OR NOT EXISTS(SELECT 1 FROM customer_dentists x WHERE x.laboratory_id=d.laboratory_id AND x.dentist_id=d.id AND x.customer_id=$4 AND x.active))
         AND ($5::text IS NULL OR strpos(${fold("concat_ws(' ',d.display_name,dp.code)")},$5)>0)
-      ORDER BY lower(d.display_name),d.id LIMIT $6`, [lab, ids, q.solo_activos === 'true', q.excluir_cliente ?? null, term, q.limit])).rows;
+        AND ($7::boolean IS NOT TRUE OR NOT EXISTS(SELECT 1 FROM customer_dentists y WHERE y.laboratory_id=d.laboratory_id AND y.dentist_id=d.id AND y.active))
+      ORDER BY lower(d.display_name),d.id LIMIT $6`, [lab, ids, q.solo_activos === 'true', q.excluir_cliente ?? null, term, q.limit, q.sin_cliente === 'true'])).rows;
     return {items: rows};
   });
 

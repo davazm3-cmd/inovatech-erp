@@ -8,7 +8,8 @@
 //   ERP_COMPOSE_PROJECT=labden-erp-dev ERP_DB_PORT=55442 ERP_OIDC_PORT=58092 \
 //   node dev/erp/entorno-prueba.mjs --caso logistica_f3 --web 3024 --api 3124 -- node tests/logistica-cierre-browser.mjs [carpeta-capturas]
 // Cada paso: acción en la interfaz → consulta a la base → (recarga) → persistencia. Roles: logistica (opera), coordinador
-// (entrega desde Órdenes), direccion (solo lectura: no ve los controles y el servidor responde 403).
+// (entrega desde Órdenes), finanzas (solo lectura: no ve los controles y el servidor responde 403; Dirección ya tiene
+// todos los permisos de Administración desde la respuesta 42, David 2026-10-22).
 import assert from 'node:assert/strict';
 import {mkdirSync, mkdtempSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
@@ -107,14 +108,14 @@ try {
   const T = await login(browser, 'tecnico');
   const Q = await login(browser, 'calidad');
   const L = await login(browser, 'logistica');
-  const D = await login(browser, 'direccion');
+  const D = await login(browser, 'finanzas');
   const recepcionId = ok(await R.api.get('/session')).user_id;
   // La recepción es global (DEC-CAP-66, 188): el contexto no lleva cliente; la orden se captura para CLN-003.
   const ctx = await q1(`SELECT oc.id AS context_id,cp.customer_id FROM order_contexts oc JOIN customer_profiles cp ON cp.laboratory_id=oc.laboratory_id
     WHERE oc.user_id=$1 AND oc.kind='lab_staff' AND oc.capture_duty='reception' AND cp.code='CLN-003'`, [recepcionId]);
   const dentista = (await q1('SELECT dentist_id FROM customer_dentists WHERE customer_id=$1 AND active ORDER BY dentist_id LIMIT 1', [ctx.customer_id])).dentist_id;
   const item = await q1(`SELECT i.id,i.category,i.current_version,v.unit,v.details_schema_version FROM catalog_items i
-    JOIN catalog_item_versions v ON (v.laboratory_id,v.item_id,v.version)=(i.laboratory_id,i.id,i.current_version) WHERE v.display_name='Modelo de trabajo · EJEMPLO'`);
+    JOIN catalog_item_versions v ON (v.laboratory_id,v.item_id,v.version)=(i.laboratory_id,i.id,i.current_version) WHERE v.display_name='Rebase de prótesis · EJEMPLO'`);
   const checklist = ok(await Q.api.get('/calidad/checklists')).items[0];
   async function upLista(etiqueta) {
     const alta = ok(await R.api.post('/orders', {contract_version: '2', customer_id: ctx.customer_id, context_id: ctx.context_id,
@@ -291,7 +292,7 @@ try {
   await filaB2().getByText('Corona de zirconia · estuche 2 (prueba UI)', {exact: true}).waitFor();
   log('BD: peso vaciado desde la interfaz → weight_kg NULL (contenido intacto)');
 
-  // Dirección (sin logistica.operar): ve el bulto pero no la acción; el servidor responde 403 y nada cambia.
+  // Finanzas (sin logistica.operar): ve el bulto pero no la acción; el servidor responde 403 y nada cambia.
   const d = D.page;
   await modulo(d, 'Logística').click();
   await d.getByTestId('logistica-permiso').filter({hasText: 'Solo lectura'}).waitFor();
@@ -304,8 +305,8 @@ try {
   const revB2 = (await envio(E.id)).packages.find((x) => x.id === E.b2.id).revision;
   assert.equal((await D.api.post(`/logistica/bultos/${E.b2.id}/datos`, {expected_revision: revB2, weight_kg: '0.300'})).status, 403);
   assert.equal((await q1('SELECT weight_kg FROM logistics_packages WHERE id=$1', [E.b2.id])).weight_kg, null);
-  log('Dirección: Consolidador sin «Editar contenido y peso»; POST /logistica/bultos/:id/datos → 403; BD sin cambio');
-  await foto(d, 'c03-direccion-consolidador');
+  log('Finanzas: Consolidador sin «Editar contenido y peso»; POST /logistica/bultos/:id/datos → 403; BD sin cambio');
+  await foto(d, 'c03-finanzas-consolidador');
 
   // ── 2. Ordenar paradas (Despacho) ──────────────────────────────────────────────────────────────────────────────
   paso('2 · Despacho → ruta con 2 envíos → ordenar paradas (logistica)');
@@ -337,7 +338,7 @@ try {
   assert.deepEqual(await ordenUI(p, R1.code), [B.code, A.code]);
   assert.deepEqual(await secuencia(), [`1:${B.code}`, `2:${A.code}`]);
   log('BD:', R1.code, 'stop_sequence', (await secuencia()).join(', '), `(revisión de la ruta ${revRuta}→${revRuta + 1}); tras recargar, Despacho muestra ${B.code}, ${A.code}`);
-  // Dirección: ve la secuencia sin flechas; el servidor responde 403 y la secuencia no cambia.
+  // Finanzas: ve la secuencia sin flechas; el servidor responde 403 y la secuencia no cambia.
   await tab(d, 'despacho');
   await opcion(d, d.getByTestId('ruta-selector'), new RegExp(`^${R1.code}`));
   await d.getByTestId(`ruta-${R1.code}`).getByTestId(`orden-parada-${B.code}`).waitFor();
@@ -345,8 +346,8 @@ try {
   assert.equal(await d.getByTestId(`ruta-${R1.code}`).locator('[data-testid^="subir-"], [data-testid^="bajar-"], button[aria-label^="Subir"], button[aria-label^="Bajar"]').count(), 0);
   assert.equal((await D.api.post(`/logistica/rutas/${R1.id}/secuencia`, {expected_revision: (await rutaVigente(R1.id)).revision, shipment_ids: [A.id, B.id]})).status, 403);
   assert.deepEqual(await secuencia(), [`1:${B.code}`, `2:${A.code}`]);
-  log('Dirección: Despacho muestra la secuencia sin flechas; POST /logistica/rutas/:id/secuencia → 403; BD sin cambio');
-  await foto(d, 'c05-direccion-despacho');
+  log('Finanzas: Despacho muestra la secuencia sin flechas; POST /logistica/rutas/:id/secuencia → 403; BD sin cambio');
+  await foto(d, 'c05-finanzas-despacho');
 
   // ── 3. Entrega parcial (Mensajero) ─────────────────────────────────────────────────────────────────────────────
   paso('3 · Mensajero → envío con 2 bultos: entrega parcial y luego completa (logistica)');
@@ -419,7 +420,7 @@ try {
   await paradaE.getByText('2 bultos · 1 entregados').waitFor();
   log('Recarga: la parada', E.code, 'muestra «Entrega parcial» y «2 bultos · 1 entregados»');
   await foto(p, 'c07-parada-parcial');
-  // Dirección: ve la parada sin «Confirmar entrega» (ni escanear, incidencia o devolver); el servidor responde 403.
+  // Finanzas: ve la parada sin «Confirmar entrega» (ni escanear, incidencia o devolver); el servidor responde 403.
   await tab(d, 'mensajero');
   await opcion(d, d.getByTestId('mensajero-selector'), mensajero.name);
   const paradaEd = d.getByTestId(`parada-${E.code}`);
@@ -430,11 +431,11 @@ try {
   for (const nombre of ['Confirmar entrega', 'Escanear', 'Incidencia', 'Devolver']) assert.equal(await paradaEd.locator('button', {hasText: nombre}).count(), 0, nombre);
   assert.equal(await paradaEd.locator(`[data-testid="entregar-${E.code}"], [data-testid="escanear-${E.code}"]`).count(), 0);
   const revE = (await envio(E.id)).revision;
-  assert.equal((await D.api.post(`/logistica/envios/${E.id}/entrega`, {expected_revision: revE, received_by: 'Dirección (prueba)', package_ids: [E.b2.id]})).status, 403);
+  assert.equal((await D.api.post(`/logistica/envios/${E.id}/entrega`, {expected_revision: revE, received_by: 'Finanzas (prueba)', package_ids: [E.b2.id]})).status, 403);
   assert.equal((await envio(E.id)).revision, revE);
   assert.deepEqual(await bultosE(), {[E.b1.code]: 'entregado', [E.b2.code]: 'en_ruta'});
-  log('Dirección: Mensajero muestra la parada (solo «Navegar»); POST /logistica/envios/:id/entrega con package_ids → 403; BD sin cambio');
-  await foto(d, 'c08-direccion-mensajero');
+  log('Finanzas: Mensajero muestra la parada (solo «Navegar»); POST /logistica/envios/:id/entrega con package_ids → 403; BD sin cambio');
+  await foto(d, 'c08-finanzas-mensajero');
   // Completar la entrega: solo queda el segundo bulto en ruta; la evidencia adjunta desde la carga sigue contando.
   await paradaE.getByTestId(`entregar-${E.code}`).click();
   assert.deepEqual(await p.locator('[data-testid^="entrega-bulto-"]').evaluateAll((els) => els.map((e) => e.dataset.testid)), [`entrega-bulto-${E.b2.code}`]);
