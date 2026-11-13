@@ -9,6 +9,9 @@ import {htmlHojaProduccion, htmlDocumentoClinica} from '../../web/src/components
 // S37-T2: CA-189 (hoja de producción) y CA-190 (presupuesto impreso «sin validez fiscal»; R-231). Datos SINTÉTICOS.
 // Cambia configuración global (comercial.precios, ordenes.presupuestos, ordenes.duplicados) y
 // la política de presupuestos del cliente de ejemplo: ejecutar aislado de otros grupos que lean esas políticas.
+// Los nombres de paciente llevan un UUID aleatorio por corrida (y la respuesta trae ids): sin quitarlos, un «585» o «1100»
+// dentro de un UUID hace fallar las aserciones de «no hay precios» sin que haya fuga (≈0,6 % de las corridas).
+const sinUuid = s => s.replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi, '');
 let app, http, lab, staff, customer, dentist, previousSettings, contexts, items, ids;
 const base = '/api/v1/captura/ordenes';
 const NOTA = 'Nota interna SINTÉTICA S37 no imprimir';
@@ -125,7 +128,7 @@ test('CA-189 CASO-007: URGENTE solo en el trabajo urgente, sin porcentaje ni imp
   const [first, second] = html.split('<article>').slice(1);
   assert.match(first, /<h2>URGENTE<\/h2>/);
   assert.doesNotMatch(second, /URGENTE/);
-  const text = html.replace(/<svg[^]*?<\/svg>/g, '').replace(/<style[^]*?<\/style>/g, '');
+  const text = sinUuid(html).replace(/<svg[^]*?<\/svg>/g, '').replace(/<style[^]*?<\/style>/g, '');
   assert.doesNotMatch(text, /30\s*%|%|\b1[,.]?170\b|585|\b450\b|Nota interna|no imprimir|Recargo|Importe|Total/i);
   assert.equal(await outputs(ids.urgente.id), 0, 'consultar o renderizar no registra impresión');
   const sent = await http.post(lab, `${base}/${ids.urgente.id}/hoja-produccion/impresion`, {context_id: contexts.lab, expected_revision: doc.body.revision});
@@ -144,7 +147,7 @@ test('CA-189 CASO-049/050: una orden con dos trabajos imprime un documento con u
   assert.match(html, /2 de 2/);
   assert.match(html, /Fija SINTÉTICA \(CASO-049\)/);
   assert.match(html, /Removible SINTÉTICA \(CASO-050\)/);
-  assert.doesNotMatch(html, /1[,.]?100|3[,.]?800|4[,.]?900|Total|Precio|Importe/i);
+  assert.doesNotMatch(sinUuid(html), /1[,.]?100|3[,.]?800|4[,.]?900|Total|Precio|Importe/i);
 });
 
 test('CA-189 CASO-049/050: dos órdenes en un caso imprimen un documento con una hoja por trabajo, sin suma ni precios', async () => {
@@ -158,7 +161,7 @@ test('CA-189 CASO-049/050: dos órdenes en un caso imprimen un documento con una
   assert.equal((html.match(/<html/g) || []).length, 1);
   assert.match(html, /Fija SINTÉTICA \(CASO-049\)/);
   assert.match(html, /Removible SINTÉTICA \(CASO-050\)/);
-  assert.doesNotMatch(html, /1[,.]?100|3[,.]?800|4[,.]?900|Total|Precio|Importe/i);
+  assert.doesNotMatch(sinUuid(html), /1[,.]?100|3[,.]?800|4[,.]?900|Total|Precio|Importe/i);
   assert.doesNotMatch(JSON.stringify(caso.body), /unit_price|line_amount|urgency_pct|commercial|internal_notes/);
   const revisions = caso.body.orders.map(o => ({order_id: o.order_id, revision: o.revision}));
   const before = await outputs(ids.fija.id) + await outputs(ids.removible.id);
@@ -190,7 +193,7 @@ test('CA-190 R-231: presupuesto impreso lleva «Sin validez fiscal»; importes s
     // V-310 (decisión 38 de cierre): sin la casilla, el personal no ve ni imprime el presupuesto.
     assert.equal(staffDesignada.status, 403, JSON.stringify(staffDesignada.body));
     assert.equal(staffDesignada.body.code, 'NO_AUTORIZADO');
-    assert.doesNotMatch(JSON.stringify(staffDesignada.body), /1100/);
+    assert.doesNotMatch(sinUuid(JSON.stringify(staffDesignada.body)), /1100/);
     const adminDesignada = await get(lab, ids.presupuesto.id, contexts.admin, 'documento-clinica');
     assert.equal(adminDesignada.status, 200, JSON.stringify(adminDesignada.body));
     assert.ok(adminDesignada.body.commercial);
