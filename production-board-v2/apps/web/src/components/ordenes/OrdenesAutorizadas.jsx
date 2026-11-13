@@ -7,7 +7,7 @@ import DentalWorkDetails from '@/components/dental/DentalWorkDetails';
 import CorreccionOrden from '@/components/ordenes/CorreccionOrden';
 import { PORTAL_ORDEN_ESTADO } from '@/components/dentistas/catalogos';
 import SolicitudAltaPortal from '@/components/captura/SolicitudAltaPortal';
-import { etiquetaContexto } from '@/components/captura/contextosCaptura.mjs';
+import { etiquetaContexto, EVENTO_ORDEN_GUARDADA } from '@/components/captura/contextosCaptura.mjs';
 import CapturaChatPanel from '@/components/captura/CapturaChatPanel';
 
 // Lo que queda de la antigua alta local (contrato 2) en /ordenes, sin su formulario de alta: la nueva orden se captura en
@@ -34,6 +34,13 @@ export default function OrdenesAutorizadas({ session }) {
   const [queryInput, setQueryInput] = useState(''), [query, setQuery] = useState(''), [orderView, setOrderView] = useState('activa');
   const [orders, setOrders] = useState([]), [nextCursor, setNextCursor] = useState(null);
   const [chatPendiente, setChatPendiente] = useState(() => new Map());
+  // La captura de esta misma pantalla avisa al guardar o enviar: «Mis órdenes» se vuelve a leer sin recargar la página.
+  const [refresco, setRefresco] = useState(0);
+  useEffect(() => {
+    const alGuardar = () => setRefresco((n) => n + 1);
+    window.addEventListener(EVENTO_ORDEN_GUARDADA, alGuardar);
+    return () => window.removeEventListener(EVENTO_ORDEN_GUARDADA, alGuardar);
+  }, []);
   const [detail, setDetail] = useState(null), [detailKey, setDetailKey] = useState('');
   const [catalog, setCatalog] = useState([]), [solicitantes, setSolicitantes] = useState([]);
   const [loadingData, setLoadingData] = useState(false), [busy, setBusy] = useState(false);
@@ -86,7 +93,7 @@ export default function OrdenesAutorizadas({ session }) {
       if (rejected) { setDetail(null); setDetailKey(''); setError(rejected.reason.message); }
     });
     return () => { active = false; };
-  }, [id, contexts, contextId, selectedContext, query, orderView, corregir, targetCustomerId]);
+  }, [id, contexts, contextId, selectedContext, query, orderView, corregir, targetCustomerId, refresco]);
 
   async function loadMore() {
     if (!nextCursor || busy) return;
