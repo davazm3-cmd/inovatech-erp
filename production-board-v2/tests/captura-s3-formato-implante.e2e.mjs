@@ -64,7 +64,7 @@ test('S3 navegador: corona sobre implante con los campos del formato, capturada 
   await trabajo.getByLabel('Diámetro del pilar del implante (mm)').fill('5');
   await trabajo.getByLabel('Altura gingival (mm)').fill('2.25');
   await trabajo.getByLabel('Angulación del pilar del implante (grados)').selectOption('17');
-  for(const [e,v] of [['Manchas blancas','true'],['Caracterización cervical','false'],['Envía fotos','true'],['Requiere diseño digital','true'],['Envío en ruta','false']])await trabajo.getByLabel(e).selectOption(v);
+  for(const [e,v] of [['Manchas blancas','true'],['Caracterización cervical','false'],['Envía fotos','true'],['Requiere diseño digital','true'],['Envío en ruta','false']])await trabajo.getByLabel(e).and(trabajo.locator('select')).selectOption(v); // el paso «Requiere diseño digital» también es un grupo con ese nombre
   await trabajo.getByLabel('Folio del diseño digital').fill('DD-SINT-1');
   const resp=page.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname==='/api/v1/captura/ordenes/alta-directa').catch(()=>null);
   await page.getByTestId('captura-alta-directa-registrar').click();
