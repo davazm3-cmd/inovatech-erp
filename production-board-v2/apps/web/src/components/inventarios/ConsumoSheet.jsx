@@ -146,7 +146,7 @@ export default function ConsumoSheet({ open, onOpenChange, unitId: unidadFija = 
             <p className="rounded-md border bg-muted/30 p-2 text-[11px]">Unidad {detalle.data?.unit?.code ?? '…'} · {detalle.data?.unit?.folio ?? ''} · {detalle.data?.unit?.work_name ?? ''}</p>
           ) : (
             <CampoSelect label="Unidad de producción" value={unitId} onChange={setUnitId} testId="inv-consumo-up"
-              options={(ups.data?.items ?? []).filter((u) => u.status !== 'entregada').map((u) => ({ value: u.id, label: `${u.code} · ${u.folio} · ${u.work_name} · ${u.station_label}` }))} />
+              options={(ups.data?.items ?? []).filter((u) => u.status !== 'entregada' && u.status !== 'cancelada').map((u) => ({ value: u.id, label: `${u.code} · ${u.folio} · ${u.work_name} · ${u.station_label}` }))} />
           )}
           {detalle.data && detalle.data.materials.length > 0 && (
             <div className="rounded-md border bg-muted/20 p-2">

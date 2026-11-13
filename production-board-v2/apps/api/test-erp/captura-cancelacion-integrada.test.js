@@ -44,6 +44,12 @@ test('R192/194 circuito nativo conUP: cancela motor real, conserva cargo y cotiz
  assert.deepEqual((await owner.query('SELECT id,amount::text FROM charges WHERE laboratory_id=$1 AND id=$2',[config.labId,charge.id])).rows[0],charge);
  assert.equal((await owner.query('SELECT count(*)::int n FROM charge_credits WHERE laboratory_id=$1 AND charge_id=$2',[config.labId,charge.id])).rows[0].n,0);
  assert.equal((await owner.query("SELECT count(*)::int n FROM order_state_changes WHERE laboratory_id=$1 AND order_id=$2 AND kind='cancelacion'",[config.labId,f.id])).rows[0].n,1);
+ // F1 (pruebas 2026-11-12): el aviso a Cobranza dice orden, cargo, unidades y motivo.
+ const folios=(await owner.query("SELECT a.folio,ch.folio cargo FROM order_admin a JOIN charges ch ON(ch.laboratory_id,ch.order_id)=(a.laboratory_id,a.order_id)WHERE a.laboratory_id=$1 AND a.order_id=$2 AND ch.kind='orden'",[config.labId,f.id])).rows[0];
+ const aviso=(await owner.query("SELECT title,body FROM notifications WHERE laboratory_id=$1 AND kind='finanzas.orden_cancelada' AND entity_id=$2",[config.labId,f.id])).rows;
+ assert.equal(aviso.length,1,JSON.stringify(aviso));
+ assert.equal(aviso[0].title,`Orden ${folios.folio} cancelada en producción con cargo ${folios.cargo}`);
+ assert.match(aviso[0].body,/\(1 unidad\(es\)\)/);assert.match(aviso[0].body,/Motivo: Motivo SINTÉTICO integrado$/);
 });
 test('R192 atomicidad: fallo después de cancelarUP revierte UP/importe/historia/cargo',async()=>{
  await reasonFixture();const f=await create({count:1});await incorporate(f);const before=await dto(f.id),name='test_capture_cancel_'+randomUUID().replaceAll('-','');
