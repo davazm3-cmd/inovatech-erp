@@ -38,7 +38,7 @@ export function rutasAjustadas(works, eleccion) {
   return enviar?.filter((r) => r.reason);
 }
 
-export function RutasTrabajos({ works, eleccion, onChange }) {
+export function RutasTrabajos({ works, eleccion, onChange, disabled = false }) {
   const ps = pendientes(works);
   if (!ps.length) return null;
   return (
@@ -56,7 +56,7 @@ export function RutasTrabajos({ works, eleccion, onChange }) {
           <div key={w.work_id} className="grid min-w-0 gap-1.5 border-t pt-2" data-testid="ruta-trabajo" data-trabajo={w.position}>
             <span className="break-words text-[11px] font-medium">Trabajo {w.position} · {w.display_name}</span>
             {w.alternates?.length && w.catalog ? (
-              <Select value={actual} onValueChange={(v) => onChange(w.work_id, { route_id: v, reason: e.reason ?? '' })}>
+              <Select disabled={disabled} value={actual} onValueChange={(v) => onChange(w.work_id, { route_id: v, reason: e.reason ?? '' })}>
                 <SelectTrigger className="h-8 w-full min-w-0 text-[11px] [&>span]:truncate" aria-label={`Ruta del trabajo ${w.position}`}><SelectValue placeholder="Elige la ruta" /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value={w.catalog.route_id}>{w.catalog.code} · {w.catalog.name} (propuesta del catálogo)</SelectItem>
@@ -71,7 +71,7 @@ export function RutasTrabajos({ works, eleccion, onChange }) {
               <span className="text-[11px] text-muted-foreground">{w.catalog ? `${w.catalog.code} · ${w.catalog.name}` : 'Sin ruta asignada'}</span>
             )}
             {cambio && <div>
-              <Input value={e.reason ?? ''} aria-invalid={longitudTexto(e.reason)>500} onChange={(ev) => onChange(w.work_id, { route_id: actual, reason: ev.target.value })}
+              <Input disabled={disabled} value={e.reason ?? ''} aria-invalid={longitudTexto(e.reason)>500} onChange={(ev) => onChange(w.work_id, { route_id: actual, reason: ev.target.value })}
                 placeholder="Motivo del ajuste (obligatorio)" className="h-8 text-xs" aria-label={`Motivo del ajuste del trabajo ${w.position}`} />
               <small className={longitudTexto(e.reason)>500?'text-red-700':'text-muted-foreground'}>{longitudTexto(e.reason)} / 500 caracteres{longitudTexto(e.reason)>500?' · Acorte el motivo para guardar.':''}</small>
             </div>}
