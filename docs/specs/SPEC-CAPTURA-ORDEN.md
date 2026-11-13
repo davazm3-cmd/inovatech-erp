@@ -958,6 +958,9 @@ catálogo completo de eventos está en §9.8.
 3. Producción crea una unidad por trabajo, según el modo de incorporación configurado («Orden completa»: todos a la
    vez; «Por trabajos»: los elegidos). Cada unidad lleva la urgencia de su trabajo: un trabajo urgente pasa antes que
    cualquier trabajo normal (R-234).
+   Quien revisa puede elegir, por trabajo, una ruta alterna que el laboratorio declaró para el producto, tanto en «Aceptar y
+   pasar a producción» como en «Pasar a producción»; el cambio exige motivo y queda registrado como ajuste de ruta. Sin
+   elección, la ruta es la automática (PRO-57) o la propuesta del catálogo (Decisión de David 2026-11-12, hallazgo 10).
 4. La orden pasa a «En producción». Desde el primer paso el precio de toda la orden queda fijo: tampoco se recotizan los
    trabajos que aún no entran (409 `PRECIO_CONGELADO`).
 
