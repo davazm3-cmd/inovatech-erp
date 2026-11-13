@@ -19,3 +19,10 @@ test('las dos pantallas de Captura montan el selector de rutas y bloquean si fal
   assert.match(s,/<RutasTrabajos /,f);assert.match(s,/ajustesValidos\(/,f);assert.match(s,/rutasAjustadas\(/,f);assert.match(s,/\/tablero\/ordenes\/.*\/rutas/,f);
  }
 });
+test('una orden ya aceptada muestra un solo selector de ruta: el de «Acciones de estado»',()=>{
+ const s=readFileSync(new URL('../apps/web/src/components/captura/RevisionOrdenPanel.jsx',import.meta.url),'utf8');
+ assert.match(s,/\{actionable&&rutasWorks&&tieneAlternas\(rutasWorks\)&&<RutasTrabajos [^>]*disabled=\{disabled\}/);
+ assert.match(s,/useApiQuery\(canReview&&order\?\.order_id&&revisable\(order\)\?/);
+ const r=readFileSync(new URL('../apps/web/src/components/ordenes/RutasTrabajos.jsx',import.meta.url),'utf8');
+ assert.match(r,/<Select disabled=\{disabled\}/);assert.match(r,/<Input disabled=\{disabled\}/);
+});
