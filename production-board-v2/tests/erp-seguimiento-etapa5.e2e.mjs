@@ -56,7 +56,7 @@ async function llevarALista(unitId) {
 }
 async function ordenConListas(n, etiqueta) {
   const o = await capturarOrden(http, S.recepcion, {customerCode: 'CLN-003', patient: `Paciente ${etiqueta} ${sufijo} · SINTÉTICO`,
-    works: Array.from({length: n}, () => ({variant: 'Modelo de trabajo · EJEMPLO'}))});
+    works: Array.from({length: n}, () => ({variant: 'Rebase de prótesis · EJEMPLO'}))});
   await aprobarOrden(http, S.coordinador, o.orderId, {incorporar: true});
   const units = (await owner.query('SELECT id,code FROM production_units WHERE laboratory_id=$1 AND order_id=$2 ORDER BY unit_number', [lab, o.orderId])).rows;
   for (const u of units) await llevarALista(u.id);

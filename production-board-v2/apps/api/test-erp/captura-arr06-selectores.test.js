@@ -109,6 +109,11 @@ test('dentistas/buscar y usuarios-portal/dentistas: límite, texto, ids y permis
   assert.deepEqual(porId.body.items.map(d => d.id).sort(), [dentistIds[59], otherDentistIds[0]].sort());
   const sinVinculo = await http.get(admin, `/api/v1/dentistas/buscar?q=arr06&excluir_cliente=${clinic}&limit=50`);
   assert.ok(sinVinculo.body.items.every(d => !dentistIds.includes(d.id)), 'excluye a los ya vinculados a esa clínica');
+  // DP30: sin_cliente solo ofrece doctores sin ningún cliente activo (los únicos que se pueden vincular).
+  const libres = await http.get(admin, '/api/v1/dentistas/buscar?sin_cliente=true&limit=50');
+  assert.equal(libres.status, 200, JSON.stringify(libres.body));
+  assert.ok(libres.body.items.every(d => d.vinculos.length === 0), 'ninguno con cliente activo');
+  assert.ok(libres.body.items.every(d => !dentistIds.includes(d.id) && !otherDentistIds.includes(d.id)), 'excluye a los vinculados a cualquier clínica');
   assert.ok('vinculos' in r.body.items[0] && 'codigo' in r.body.items[0]);
   const opciones = await http.get(admin, '/api/v1/dentistas/opciones');
   assert.equal(opciones.status, 200);

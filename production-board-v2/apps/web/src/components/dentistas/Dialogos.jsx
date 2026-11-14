@@ -483,9 +483,9 @@ export function VincularDialog({ open, onClose, clienteId, dentistaId, opciones,
   };
   return (
     <Marco open={open} onClose={onClose} title={elegirDentista ? 'Asociar doctor a la clínica' : 'Asociar el doctor a una clínica'}
-      description="Un doctor puede trabajar para varias clínicas y además como independiente. Desvincular después no transfiere ni modifica órdenes.">
+      description="Un doctor pide por una sola clínica o por su cuenta independiente (DP30): si ya tiene un cliente activo, el servidor rechaza el vínculo. Desvincular después no transfiere ni modifica órdenes.">
       <form onSubmit={submit} className="space-y-3">
-        <Campo label={elegirDentista ? 'Doctor' : 'Clínica'} required>{elegirDentista ? <SelectorDentista ariaLabel="Doctor" vacio="Elegir doctor" soloActivos excluirCliente={clienteId} excluir={excluir} value={otro ?? ''} onChange={(id) => setOtro(id || null)} /> : <Selector value={otro} onChange={setOtro} options={candidatos} />}</Campo>
+        <Campo label={elegirDentista ? 'Doctor' : 'Clínica'} required>{elegirDentista ? <SelectorDentista ariaLabel="Doctor" vacio="Elegir doctor" soloActivos sinCliente excluirCliente={clienteId} excluir={excluir} value={otro ?? ''} onChange={(id) => setOtro(id || null)} /> : <Selector value={otro} onChange={setOtro} options={candidatos} />}</Campo>
         <ErrorEnvio error={envio.error} />
         <Pie onCancel={onClose} busy={envio.busy} disabled={!otro} label="Vincular" />
       </form>
@@ -529,11 +529,11 @@ export function DoctorFormDialog({ open, doctor = null, opciones, onClose, onSav
     if (r) { toast.success(doctor ? 'Ficha del doctor actualizada' : 'Doctor registrado'); onSaved?.(r); onClose(); }
   };
   const clinicas = (opciones?.clientes ?? []).filter((c) => c.tipo === 'clinic');
-  // «Aceptar doctores sin clínica» apagado: el alta exige al menos una clínica (el servidor responde 409 si no).
+  // «Aceptar doctores sin clínica» apagado: el alta exige una clínica (el servidor responde 422 si no).
   const exigeClinica = !doctor && indep && !indep.permitir_independientes && f.clinicas.length === 0;
   return (
     <Marco open={open} onClose={onClose} wide title={doctor ? `Editar ficha · ${doctor.nombre}` : 'Nuevo doctor'}
-      description={doctor ? 'Cambio con revisión optimista.' : 'El doctor puede trabajar para una o varias clínicas y, si la configuración lo admite, también como independiente con cuenta propia.'}>
+      description={doctor ? 'Cambio con revisión optimista.' : 'El doctor pide por una sola clínica o, si la configuración lo admite, como independiente con cuenta propia; no las dos (DP30).'}>
       <form onSubmit={submit} className="space-y-3">
         <div className="grid gap-3 sm:grid-cols-2">
           <Campo label="Nombre" required><Texto value={f.nombre} onChange={(v) => set('nombre', v)} maxLength={160} placeholder="Dra. Nombre Apellido" /></Campo>
@@ -546,12 +546,19 @@ export function DoctorFormDialog({ open, doctor = null, opciones, onClose, onSav
         </div>
         {!doctor && (
           <>
-            <Campo label="Clínicas para las que trabaja">
-              <div className="max-h-40 divide-y overflow-y-auto rounded-lg border">
+            {/* DP30 (R-18): un dentista tiene a lo más un cliente activo; una clínica o la cuenta propia, nunca las dos. */}
+            <Campo label="Clínica para la que trabaja" hint="Una sola clínica, o ninguna si trabaja como independiente.">
+              <div className="max-h-40 divide-y overflow-y-auto rounded-lg border" role="radiogroup" aria-label="Clínica para la que trabaja">
                 {clinicas.length === 0 && <p className="px-3 py-2 text-[11px] text-muted-foreground">Sin clínicas registradas.</p>}
+                {clinicas.length > 0 && indep?.permitir_independientes && (
+                  <label className="flex cursor-pointer items-center gap-2 px-3 py-2 text-[12px] text-muted-foreground">
+                    <input type="radio" name="clinica-doctor" checked={f.clinicas.length === 0} onChange={() => set('clinicas', [])} />
+                    <span className="min-w-0 flex-1 truncate">Sin clínica</span>
+                  </label>
+                )}
                 {clinicas.map((c) => (
                   <label key={c.id} className="flex cursor-pointer items-center gap-2 px-3 py-2 text-[12px]">
-                    <input type="checkbox" checked={f.clinicas.includes(c.id)} onChange={(e) => set('clinicas', e.target.checked ? [...f.clinicas, c.id] : f.clinicas.filter((x) => x !== c.id))} />
+                    <input type="radio" name="clinica-doctor" checked={f.clinicas.includes(c.id)} onChange={() => setF((x) => ({ ...x, clinicas: [c.id], independiente: false }))} />
                     <span className="min-w-0 flex-1 truncate">{c.nombre}</span>
                     {c.codigo && <span className="font-mono text-[10px] text-muted-foreground">{c.codigo}</span>}
                   </label>
@@ -560,7 +567,7 @@ export function DoctorFormDialog({ open, doctor = null, opciones, onClose, onSav
             </Campo>
             {indep?.permitir_independientes ? (
               <div className="space-y-3 rounded-lg border p-3">
-                <label className="flex items-center gap-2 text-[12px] font-medium"><Switch checked={f.independiente} onCheckedChange={(v) => set('independiente', v)} /> También trabaja como independiente (cuenta propia)</label>
+                <label className="flex items-center gap-2 text-[12px] font-medium"><Switch checked={f.independiente} onCheckedChange={(v) => setF((x) => ({ ...x, independiente: v, clinicas: v ? [] : x.clinicas }))} /> Trabaja como independiente (cuenta propia, sin clínica)</label>
                 {f.independiente && (<>
                   <div className="grid gap-3 sm:grid-cols-3">
                     <Campo label="Nombre de la cuenta"><Texto value={f.cuenta_nombre} onChange={(v) => set('cuenta_nombre', v)} maxLength={200} placeholder={`Consultorio ${f.nombre || '…'}`} /></Campo>
@@ -571,7 +578,7 @@ export function DoctorFormDialog({ open, doctor = null, opciones, onClose, onSav
                 </>)}
               </div>
             ) : (
-              <p className="text-[11px] text-muted-foreground" data-testid="doctor-exige-clinica">{indep ? 'La configuración vigente no admite doctores sin clínica ni independientes: elija al menos una clínica.' : 'Configuración de doctores independientes pendiente.'}</p>
+              <p className="text-[11px] text-muted-foreground" data-testid="doctor-exige-clinica">{indep ? 'La configuración vigente no admite doctores sin clínica ni independientes: elija su clínica.' : 'Configuración de doctores independientes pendiente.'}</p>
             )}
           </>
         )}

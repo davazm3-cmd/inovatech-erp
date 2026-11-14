@@ -307,8 +307,9 @@ try {
   log('BD: admin-lab bloqueó y desbloqueó la celda', libre.code);
   await A.context.close();
 
-  // ── 4. Dirección: solo lectura (ve caja por finanzas.leer, sin acciones; el servidor rechaza escribir) ────────
-  const D = await login(browser, 'direccion');
+  // ── 4. Finanzas: solo lectura (logistica.leer; ve caja por finanzas.leer, sin acciones; el servidor rechaza escribir).
+  // Dirección ya no sirve aquí: desde la respuesta 42 (David, 2026-10-22) tiene todos los permisos de Administración.
+  const D = await login(browser, 'finanzas');
   await modulo(D.page, 'Logística').click();
   await D.page.getByTestId('logistica-permiso').filter({hasText: 'Solo lectura'}).waitFor();
   await tab(D.page, 'despacho');
@@ -317,8 +318,8 @@ try {
   await D.page.getByTestId(`caja-${cash.folio}`).waitFor();
   assert.equal(await D.page.getByTestId('registrar-efectivo').count(), 0);
   assert.equal((await apiPost(D.page, '/logistica/alertas/evaluacion', {})).status(), 403);
-  log('Dirección: lectura de Logística y Caja; «Nueva ruta» deshabilitada; evaluar alertas → 403');
-  await foto(D.page, '11-direccion');
+  log('Finanzas: lectura de Logística y Caja; «Nueva ruta» deshabilitada; evaluar alertas → 403');
+  await foto(D.page, '11-finanzas');
   await D.context.close();
 
   // ── 5. Técnico: sin Logística en el menú y 403 del servidor ──────────────────────────────────────────────────

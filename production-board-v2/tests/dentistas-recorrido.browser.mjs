@@ -19,6 +19,14 @@ const SHOTS = process.env.DENTISTAS_CAPTURAS ?? join(tmpdir(), 'dentistas-recorr
 mkdirSync(SHOTS, {recursive: true});
 const db = new pg.Pool({host: '127.0.0.1', port: Number(process.env.ERP_DB_PORT ?? 55441), database: DB_NAME, user: 'innovatech_owner', password: 'innovatech_local_owner'});
 const q = async (sql, params) => (await db.query(sql, params)).rows;
+// R-18/DP30: un dentista tiene a lo más un cliente activo (capture_unique_dentist_link, 104) y todos los de la semilla ya
+// tienen el suyo. Los vínculos de estos recorridos usan doctores sintéticos propios, sin clínica.
+async function doctorSinClinica(nombre, codigo) {
+  const [{lab}] = await q('SELECT laboratory_id AS lab FROM customers LIMIT 1');
+  const [{id}] = await q('INSERT INTO dentists(laboratory_id,id,display_name) VALUES($1,gen_random_uuid(),$2) RETURNING id', [lab, nombre]);
+  await q('INSERT INTO dentist_profiles(laboratory_id,dentist_id,code) VALUES($1,$2,$3)', [lab, id, codigo]);
+  return {id, nombre};
+}
 
 async function abrir(username, {viewport = {width: 1440, height: 900}} = {}) {
   const browser = await chromium.launch();
@@ -77,7 +85,13 @@ try {
   await sheet.getByLabel('Sede que la atiende').click();
   await page.getByRole('option', {name: /Sede Centro/}).click();
   await siguiente();
-  await sheet.getByRole('button', {name: /Dra\. María Fernández/}).click();
+  // ARR-06 (2026-11-10): los doctores se buscan en el servidor; ya no se listan como botones.
+  const asociada = await doctorSinClinica(`Dra. Asociada ${suf} · SINTÉTICA`, `DASO-${suf}`);
+  const doctores = sheet.getByRole('combobox', {name: 'Doctores asociados'});
+  await doctores.click();
+  await doctores.fill(`Asociada ${suf}`);
+  await sheet.getByRole('listbox', {name: 'Doctores asociados'}).getByRole('option').filter({hasText: asociada.nombre}).first().click();
+  await sheet.getByRole('list', {name: 'Seleccionados'}).getByText(asociada.nombre).waitFor();
   await siguiente();
   await sheet.getByRole('button', {name: /Historial de trabajos/}).click();
   await siguiente();
@@ -99,7 +113,7 @@ try {
   assert.equal(cli.display_name, nombre);
   assert.deepEqual([cli.kind, cli.status, cli.contactos, cli.responsable, cli.sede], ['clinic', 'prospecto', 2, 'C.P. Responsable Recorrido', 'centro']);
   assert.deepEqual(cli.visibility, ['ordenes', 'historial']);
-  assert.deepEqual(cli.doctores, ['Dra. María Fernández']);
+  assert.deepEqual(cli.doctores, [asociada.nombre]);
   assert.deepEqual(cli.preferred_channels, ['whatsapp']);
   ev.alta = cli;
 
@@ -191,7 +205,7 @@ try {
 }
 
 async function recorridoB() {
-// Recorrido B (Recepción): alta de doctor con vínculo a clínica y cuenta independiente, preferencias, alerta crítica y
+// Recorrido B (Recepción): alta de doctor con su clínica (DP30: una clínica o cuenta propia, no las dos), preferencias, alerta crítica y
 // su resolución, filtros de Historial y Notas. Cada paso se confirma en la base.
 const suf = Date.now().toString(36).toUpperCase().slice(-5);
 const nombre = `Dra. Recorrido ${suf} · SINTÉTICA`;
@@ -209,10 +223,13 @@ try {
   await dlg.getByLabel('Correo').fill('doctora.recorrido@example.invalid');
   await dlg.getByLabel('Canal preferido').click();
   await page.getByRole('option', {name: 'Correo', exact: true}).click();
-  await dlg.getByText('Centro Dental Sonrisa Centro').click();
+  const clinicaB = dlg.getByRole('radio', {name: /Centro Dental Sonrisa Centro/});
+  await clinicaB.check();
+  // DP30: encender la cuenta propia quita la clínica, y elegir la clínica apaga la cuenta propia.
   await dlg.getByRole('switch').click();
-  await dlg.getByLabel('Estado inicial').click();
-  await page.getByRole('option', {name: 'Activo', exact: true}).click();
+  assert.equal(await clinicaB.isChecked(), false, 'la cuenta propia quita la clínica');
+  await clinicaB.check();
+  assert.equal(await dlg.getByRole('switch').getAttribute('aria-checked'), 'false', 'la clínica apaga la cuenta propia');
   await page.screenshot({path: `${SHOTS}/B-01-nuevo-doctor.png`});
   await dlg.getByRole('button', {name: 'Registrar doctor'}).click();
   await page.getByText('Doctor registrado').first().waitFor();
@@ -223,7 +240,7 @@ try {
     FROM dentists d JOIN dentist_profiles dp ON dp.dentist_id=d.id WHERE dp.code=$1`, [`DREC-${suf}`]);
   assert.equal(doc.display_name, nombre);
   assert.deepEqual([doc.specialty, doc.preferred_channel], ['implantologia', 'email']);
-  assert.deepEqual(doc.vinculos, ['clinic:Centro Dental Sonrisa Centro', `independent_dentist:Consultorio ${nombre}`]);
+  assert.deepEqual(doc.vinculos, ['clinic:Centro Dental Sonrisa Centro']);
   ev.alta = doc;
 
   // Preferencias.
@@ -328,9 +345,10 @@ const [cli] = await q("SELECT cu.id,cu.display_name FROM customers cu JOIN custo
   } finally { await browser.close(); }
 }
 
-// Dirección.
+// Finanzas: lee Dentistas con importes, sin gestionar ni notas. Dirección ya no sirve para la negativa: tiene los permisos
+// de Administración (respuesta 42, 2026-10-22).
 {
-  const {browser, page, errores} = await abrir('direccion');
+  const {browser, page, errores} = await abrir('finanzas');
   try {
     await irADentistas(page);
     await tab(page, 'Clínicas').click();
@@ -342,15 +360,15 @@ const [cli] = await q("SELECT cu.id,cu.display_name FROM customers cu JOIN custo
       -coalesce((SELECT sum(x.amount) FROM charge_credits x WHERE x.charge_id=ch.id),0)),0)::numeric(14,2)::text AS saldo FROM charges ch`);
     const esperado = Number(s.saldo).toLocaleString('es-MX', {style: 'currency', currency: 'MXN'});
     await page.getByText(esperado, {exact: true}).first().waitFor();
-    await page.screenshot({path: `${SHOTS}/C-02-direccion-estado-cuenta.png`});
+    await page.screenshot({path: `${SHOTS}/C-02-finanzas-estado-cuenta.png`});
     await tab(page, 'Notas internas').click();
     await page.getByText('Solo lectura').last().waitFor();
     assert.equal(await page.getByRole('button', {name: 'Nueva nota'}).count(), 0, 'sin dentistas.notas no hay alta de notas');
-    ev.direccion = {saldo_ui: esperado, saldo_base: s.saldo, alta_clinica: await comando(page, '/dentistas/clientes', altaMinima),
+    ev.finanzas = {saldo_ui: esperado, saldo_base: s.saldo, alta_clinica: await comando(page, '/dentistas/clientes', altaMinima),
       nota: await comando(page, '/dentistas/notas', {entidad: 'cliente', entidad_id: cli.id, tipo: 'nota', texto: 'Intento sin permiso'}),
       estado: await comando(page, `/dentistas/clientes/${cli.id}/estado`, {expected_revision: '1', estado: 'inactivo', motivo: 'Intento sin permiso'})};
-    assert.deepEqual([ev.direccion.alta_clinica.status, ev.direccion.nota.status, ev.direccion.estado.status], [403, 403, 403]);
-    ev.direccion.errores_consola = errores.filter(e => !e.includes('/api/v1/session') && !e.includes('401') && !e.includes('403'));
+    assert.deepEqual([ev.finanzas.alta_clinica.status, ev.finanzas.nota.status, ev.finanzas.estado.status], [403, 403, 403]);
+    ev.finanzas.errores_consola = errores.filter(e => !e.includes('/api/v1/session') && !e.includes('401') && !e.includes('403'));
   } finally { await browser.close(); }
 }
 
@@ -369,13 +387,11 @@ const [cli] = await q("SELECT cu.id,cu.display_name FROM customers cu JOIN custo
     const dlg = page.getByRole('dialog', {name: `Editar ficha · ${cli.display_name}`});
     await dlg.getByLabel('Días de crédito').fill('20');
     await dlg.getByLabel('Límite de crédito (MXN)').fill('3500.50');
-    await dlg.getByLabel('Segmento comercial').click();
-    await page.getByRole('option', {name: 'Estándar', exact: true}).click();
+    // C1 (2026-11-09, 718b62c): una sola lista de precios; ya no hay segmento comercial que elegir.
     await dlg.getByRole('button', {name: 'Guardar'}).click();
     await page.getByText('Ficha actualizada').first().waitFor();
-    const [cp] = await q(`SELECT cp.credit_days,cp.credit_limit::text,cs.code AS segmento,cp.revision::text FROM customer_profiles cp
-      LEFT JOIN customer_segments cs ON cs.id=cp.segment_id WHERE cp.customer_id=$1`, [cli.id]);
-    assert.deepEqual([cp.credit_days, cp.credit_limit, cp.segmento], [20, '3500.50', 'estandar']);
+    const [cp] = await q('SELECT cp.credit_days,cp.credit_limit::text,cp.revision::text FROM customer_profiles cp WHERE cp.customer_id=$1', [cli.id]);
+    assert.deepEqual([cp.credit_days, cp.credit_limit], [20, '3500.50']);
     await ficha.getByText('$3,500.50').waitFor();
     await page.screenshot({path: `${SHOTS}/C-03-admin-condiciones.png`});
     ev.admin = {condiciones: cp, errores_consola: errores.filter(e => !e.includes('/api/v1/session') && !e.includes('401'))};
@@ -481,7 +497,8 @@ async function recorridoF() {
 // «Ver en Órdenes» (cambio de módulo con UUID), Estadísticas «Todo» contra la base y vista por doctor del estado de cuenta.
 const ev = {};
 const [cli] = await q("SELECT cu.id,cu.display_name FROM customers cu JOIN customer_profiles cp ON cp.customer_id=cu.id WHERE cp.code LIKE 'REC-%' ORDER BY cu.created_at DESC LIMIT 1");
-const [carlos] = await q("SELECT d.id FROM dentists d JOIN dentist_profiles dp ON dp.dentist_id=d.id WHERE dp.code='DOC-002'");
+const sufF = Date.now().toString(36).toUpperCase().slice(-5);
+const carlos = await doctorSinClinica(`Dr. Vínculo ${sufF} · SINTÉTICO`, `DVIN-${sufF}`);
 const {browser, page, errores} = await abrir('admin-lab');
 try {
   await irADentistas(page);
@@ -493,14 +510,16 @@ try {
   // Vincular.
   await ficha.getByRole('button', {name: 'Asociar doctor'}).click();
   const dlgV = page.getByRole('dialog', {name: 'Asociar doctor a la clínica'});
-  await dlgV.getByLabel('Doctor').click();
-  await page.getByRole('option', {name: /Dr\. Carlos Mendoza/}).click();
+  const doctor = dlgV.getByRole('combobox', {name: 'Doctor'});
+  await doctor.click();
+  await doctor.fill(`Vínculo ${sufF}`);
+  await dlgV.getByRole('listbox', {name: 'Doctor'}).getByRole('option').filter({hasText: carlos.nombre}).first().click();
   await dlgV.getByRole('button', {name: 'Vincular'}).click();
   await page.getByText('Vínculo activo').first().waitFor();
   assert.deepEqual((await q('SELECT active FROM customer_dentists WHERE customer_id=$1 AND dentist_id=$2', [cli.id, carlos.id]))[0], {active: true});
   // Desvincular (confirmación).
   await sinAvisos(page);
-  await ficha.getByRole('button', {name: 'Desvincular Dr. Carlos Mendoza'}).click();
+  await ficha.getByRole('button', {name: `Desvincular ${carlos.nombre}`}).click();
   await page.getByRole('dialog', {name: 'Desvincular doctor'}).getByRole('button', {name: 'Desvincular'}).click();
   await page.getByText('Vínculo desactivado').first().waitFor();
   assert.deepEqual((await q('SELECT active FROM customer_dentists WHERE customer_id=$1 AND dentist_id=$2', [cli.id, carlos.id]))[0], {active: false});
