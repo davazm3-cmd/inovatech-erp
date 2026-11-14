@@ -48,7 +48,9 @@ test('S2-A L7/L8: acciones y ayuda visibles solo con permiso; cambios por pantal
     if(role==='tecnico'){assert.equal(await panel.count(),0);continue;}
     await panel.waitFor();
     const selector=panel.getByRole('combobox',{name:'Dato'});
-    for(const label of ['Fecha compromiso','Prioridad','Sede','Recepción o fecha deseada'])assert.ok((await selector.locator('option').allTextContents()).includes(label),`${role}: ${label}`);
+    // Un solo laboratorio: el ajuste de sede no se ofrece (David, 2026-11-13).
+    for(const label of ['Fecha compromiso','Prioridad','Recepción o fecha deseada'])assert.ok((await selector.locator('option').allTextContents()).includes(label),`${role}: ${label}`);
+    assert.ok(!(await selector.locator('option').allTextContents()).includes('Sede'),`${role}: sin sede`);
     if(role==='recepcion'){
      await selector.selectOption('compromiso');await panel.getByRole('combobox',{name:'Trabajo'}).selectOption(workId);
      const current=(await db.query('SELECT committed_due_date::text FROM work_admin WHERE laboratory_id=$1 AND work_id=$2',[LAB_ID,workId])).rows[0].committed_due_date;

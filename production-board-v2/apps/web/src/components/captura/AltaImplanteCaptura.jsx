@@ -17,7 +17,7 @@ export default function AltaImplanteCaptura({catalogo,sistema=null,onAdded,disab
  };
  return <span className="captura-implante-alta">
   {!abierto&&<button type="button" data-capture-id={`captura.alta-implante-captura.accion-${catalogo==='implante_sistemas'?'sistema':'conexion'}`} disabled={disabled} onClick={()=>setAbierto(true)}>Agregar {etiqueta}…</button>}
-  {abierto&&<span><label>Nombre del nuevo {etiqueta}<input data-capture-id="captura.alta-implante-captura.campo-nombre" data-help-id="captura.odontograma" value={nombre} maxLength={160} disabled={pendiente} onChange={e=>setNombre(e.target.value)}/></label>
+  {abierto&&<span><label>{catalogo==='implante_sistemas'?'Nombre del nuevo sistema':'Nombre de la nueva conexión'}<input data-capture-id="captura.alta-implante-captura.campo-nombre" data-help-id="captura.odontograma" value={nombre} maxLength={160} disabled={pendiente} onChange={e=>setNombre(e.target.value)}/></label>
    <button type="button" data-capture-id={`captura.alta-implante-captura.accion-guardar-${catalogo==='implante_sistemas'?'sistema':'conexion'}`} disabled={pendiente||!nombre.trim()} onClick={guardar}>Guardar {etiqueta}</button>
    <button type="button" disabled={pendiente} onClick={cerrar}>Cancelar</button>
    {error&&<small role="alert" data-capture-id="captura.alta-implante-captura.mensaje-error" data-capture-kind="mensaje" data-help-id="captura.odontograma">{error}</small>}</span>}

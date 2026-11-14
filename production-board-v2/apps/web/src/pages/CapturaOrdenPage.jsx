@@ -134,7 +134,7 @@ export function pendientesBarraCaptura(form){
 // «Revise antes de guardar» de la maqueta: piezas sin marcar, dentista sin elegir y pónticos sin tipo.
 // `conEscaneo`: la orden nueva ya tiene un archivo o enlace preparado; el servidor exige algo enviado o un escaneo.
 export function avisosRevisionCaptura(form,{nueva=false,conEscaneo=false}={}){
- const enviado=nueva&&!conEscaneo&&!(form.sent_items??[]).length?['Marque lo que envía la clínica (paso 8) o agregue un escaneo o archivo (paso 9).']:[];
+ const enviado=nueva&&!conEscaneo&&!(form.sent_items??[]).length?['Marque «Lo que envía la clínica» o agregue un escaneo o archivo en «Subir archivo».']:[];
  const conceptos=(form.works??[]).flatMap((w,i)=>w.catalog_item_id?[]:[`Trabajo ${i+1}: elija ${w.category?'':'el tipo y '}el concepto principal.`]);
  const piezas=(form.works??[]).flatMap((w,i)=>w.category&&!piezasTrabajoCaptura(w).length?[`Trabajo ${i+1}: marque sus piezas en el odontograma.`]:[]);
  return [...conceptos,...piezas,...(form.header?.requesting_dentist_id?[]:['Elija el dentista solicitante.']),...pendientesBarraCaptura(form).map(x=>`Falta el ${x}.`),...enviado];
