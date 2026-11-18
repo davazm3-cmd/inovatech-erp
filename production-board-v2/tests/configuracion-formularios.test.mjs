@@ -42,7 +42,7 @@ const EJEMPLOS = {
   'finanzas.estimaciones_flujo': { material_pct_por_linea: { fija: 34, removible: 28, implanto: 40, otros: 32 }, mano_obra_por_minuto: 1.8 },
   'produccion.tablero': { avance_automatico_al_liberar: true, permitir_devolucion: true, mostrar_entregadas: false, medir_tiempo_estacion: true },
   'produccion.plazos': {
-    dias_por_linea: { fija: 6, removible: 8, implanto: 9, otros: 7 }, factor_prioridad: { normal: 1, alta: 0.85, urgente: 0.7 },
+    dias_por_linea: { fija: 6, removible: 8, implanto: 9, otros: 7 }, factor_prioridad: { normal: 1, alta: 0.85 },
     umbral_riesgo_horas: 18, umbral_incumplimiento_horas: 6, jornada_horas: 8, dias_habiles_semana: 5,
   },
   'produccion.capacidad': { estaciones: {
@@ -75,8 +75,8 @@ const EJEMPLOS = {
     { staff_id: UUID_B, rol: 'colaborador', estaciones: [], complejidad_base: null },
   ] },
   'destajo.ajustes': { vigente_desde: '2026-07-01', reglas: [
-    { codigo: 'bono-urgente', etiqueta: 'Bono por prioridad urgente', descripcion: 'Suma al pago de la estación cuando la orden es urgente.', tipo: 'bono',
-      condicion: 'prioridad_urgente', porcentaje: '10', aplica_a: 'todos', activo: true },
+    { codigo: 'bono-alta', etiqueta: 'Bono por prioridad alta', descripcion: 'Suma al pago de la estación cuando la orden es de prioridad alta.', tipo: 'bono',
+      condicion: 'prioridad_alta', porcentaje: '10', aplica_a: 'todos', activo: true },
     { codigo: 'repeticion', etiqueta: 'Repetición de estación (decisión pendiente)', descripcion: null, tipo: 'penalizacion', condicion: 'repeticion',
       porcentaje: '0', aplica_a: 'todos', activo: false },
   ] },

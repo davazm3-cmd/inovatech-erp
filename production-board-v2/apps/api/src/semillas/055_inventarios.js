@@ -676,7 +676,7 @@ export async function sembrar(c, config) {
     const sinNodo = lineas.find(l => l.up?.status === 'entregada' && !l.nodo?.sale);
     if (sinNodo) throw new Error(`semilla: ${sinNodo.up.code} se entregó sin pasar por el nodo de ${sinNodo.sku}`);
     // Surtido: Almacén entrega todo lo de la orden cuando su unidad llega al primer nodo con material. OT-0009 (puente
-    // urgente) se surte por adelantado, en diseño.
+    // de prioridad alta) se surte por adelantado, en diseño.
     let tSurtido = null;
     if (key === 'o09') tSurtido = tReserva + 2 * H;
     else if (alcanzadas.length) tSurtido = Math.max(Math.min(...alcanzadas.map(l => l.nodo.llega)) - 40 * MIN, tReserva + 10 * MIN);

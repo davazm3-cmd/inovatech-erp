@@ -107,7 +107,7 @@ test('paridad página a página: versión compacta derivada con el reloj del cor
       if(versionPorClave.has(clave))assert.equal(versionPorClave.get(clave),v,`una versión por clave de facetas de fila (${nombre})`);
       else versionPorClave.set(clave,v);
       const indice=new Map(nuevo.model.units.map((u,i)=>[u,i])),reloj=new Date(nuevo.parametros.now).getTime();
-      const casos=[filtros({}),filtros({entregadas:true}),filtros({vista:'inspeccion'}),filtros({vista:'riesgo',prioridad:'urgente'}),filtros({q:'UP-'})];
+      const casos=[filtros({}),filtros({entregadas:true}),filtros({vista:'inspeccion'}),filtros({vista:'riesgo',prioridad:'alta'}),filtros({q:'UP-'})];
       for(const f of casos){
         const items=ordenarUnidades(nuevo.model.units.filter(u=>coincideUnidad(u,f,nuevo.hoy,nuevo.motor,config.laboratoryTimezone)),nuevo.motor,nuevo.model.stations,f.vista);
         const posiciones=items.map(u=>indice.get(u));

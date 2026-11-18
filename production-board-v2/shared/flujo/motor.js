@@ -774,7 +774,7 @@ const constraintTrend = () =>
   FLOW_HISTORY.filter((d) => d.constraint).map((d) => ({ day: d.day, station: d.constraint, label: stationLabel(d.constraint) }));
 
 // ── Agrupación por estación para el tablero ────────────────────────────────
-const PRIORITY_WEIGHT = { urgente: 0, alta: 1, normal: 2 };
+const PRIORITY_WEIGHT = { alta: 1, normal: 2 };
 // Columnas del tablero. Las UP entregadas solo llegan aquí si el tablero las muestra (`produccion.tablero.mostrar_entregadas`):
 // van al final de su estación y solo se consultan.
 const groupUnitsByStation = (units) => {

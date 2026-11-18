@@ -128,7 +128,7 @@ try{
   await assertOverlay(oldRr);
   const beforeWal=(await c.query('SELECT pg_current_wal_lsn() AS lsn')).rows[0].lsn;
   await c.query(`UPDATE public.order_admin SET revision=revision+1,
-    priority=CASE WHEN priority='urgente' THEN 'alta' ELSE 'urgente' END
+    priority=CASE WHEN priority='alta' THEN 'normal' ELSE 'alta' END
     WHERE laboratory_id=$1 AND order_id=$2`,[lab,changed]);
   const afterWal=(await c.query('SELECT pg_current_wal_lsn() AS lsn')).rows[0].lsn;
   const overlayStart=performance.now();const dirty=await assertOverlay(c);const overlayMs=performance.now()-overlayStart;
@@ -148,7 +148,7 @@ try{
   assert.equal((await assertOverlay(beforeReconcile)).dirty,1);await beforeReconcile.query('COMMIT');
   // 20 lectores simultáneos del mismo cambio pendiente; mide el costo de overlay sin materializar 4k JSON en Node.
   await c.query(`UPDATE public.order_admin SET revision=revision+1,
-    priority=CASE WHEN priority='urgente' THEN 'alta' ELSE 'urgente' END
+    priority=CASE WHEN priority='alta' THEN 'normal' ELSE 'alta' END
     WHERE laboratory_id=$1 AND order_id=$2`,[lab,changed]);
   const readers=await Promise.all(Array.from({length:20},()=>connect()));
   const rssBefore=process.memoryUsage().rss;

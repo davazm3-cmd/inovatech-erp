@@ -62,7 +62,7 @@ const StationColumn = ({ station, units, isConstraint, onComplete, onMove, onRet
             )}
           </button>
           {urgent > 0 && (
-            <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-red-200 bg-red-50 px-1.5 py-0.5 text-[10px] font-semibold text-red-700" title="Unidades con prioridad alta o urgente">
+            <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-red-200 bg-red-50 px-1.5 py-0.5 text-[10px] font-semibold text-red-700" title="Unidades con prioridad alta">
               <Flame className="h-3 w-3" /> {urgent}
             </span>
           )}

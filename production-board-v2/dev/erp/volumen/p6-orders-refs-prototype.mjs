@@ -87,7 +87,7 @@ try{
       opts.dentista??null,opts.cobranza,today,opts.clinica??null,opts.solo_prioritarias,opts.solo_hoy,normalized(opts.q)];
     return (await c.query(filterSql,args)).rows;
   };
-  const cases=[{}, {estado:'en-proceso'},{estado:'historial'},{categoria:'fija'},{prioridad:'urgente'},
+  const cases=[{}, {estado:'en-proceso'},{estado:'historial'},{categoria:'fija'},{prioridad:'alta'},
     {dentista:expected.find(r=>r.dentist_id)?.dentist_id},{clinica:'independiente'},
     {clinica:expected.find(r=>r.customer_kind==='clinic')?.customer_id},{cobranza:'pendiente'},
     {cobranza:'por-decidir'},{solo_prioritarias:true},{solo_hoy:true},
@@ -124,7 +124,7 @@ try{
   assert.deepStrictEqual(allPages,expected,'todas las páginas conservan orden y RAW');
   const changed=expected[0].order_id;
   await c.query('BEGIN');
-  await c.query(`UPDATE order_admin SET revision=revision+1,priority=CASE WHEN priority='urgente' THEN 'alta' ELSE 'urgente' END
+  await c.query(`UPDATE order_admin SET revision=revision+1,priority=CASE WHEN priority='alta' THEN 'normal' ELSE 'alta' END
     WHERE laboratory_id=$1 AND order_id=$2`,[lab,changed]);
   await c.query('COMMIT');
   const {__order_position:ignored,...updated}=(await c.query(pointSql,[...args,changed])).rows[0];

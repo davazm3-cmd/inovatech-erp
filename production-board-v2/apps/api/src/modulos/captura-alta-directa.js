@@ -31,7 +31,7 @@ const linkBody=z.strictObject({context_id:uuid,url:z.string().min(1),additional:
 const discardBody=z.strictObject({context_id:uuid});
 const commitment=z.strictObject({client_work_key:uuid,committed_due_date:z.iso.date(),requested_due_date_response:z.enum(['aceptada','contrapropuesta']).nullable(),
  reason_code:z.string().regex(/^[a-z0-9][a-z0-9_.-]{0,39}$/).nullable(),reason:motivoCaptura().min(1).nullable()});
-const acceptance=z.strictObject({priority:z.enum(['normal','alta','urgente']),site_id:uuid.nullable(),observations:textoCaptura(4000).min(1).nullable(),
+const acceptance=z.strictObject({priority:z.enum(['normal','alta']),site_id:uuid.nullable(),observations:textoCaptura(4000).min(1).nullable(),
  commitments:z.array(commitment).min(1).max(100)});
 const directBody=cuerpoBorradorCaptura.extend({preparation_id:uuid,...archivosDeclaradosCaptura,
  action:z.enum(['registrar','enviar','publicar','registrar_aceptar']),quote_reference:z.string().min(1).max(4096).optional(),acceptance:acceptance.optional()});

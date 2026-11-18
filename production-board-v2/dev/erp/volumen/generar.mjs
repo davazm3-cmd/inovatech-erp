@@ -148,7 +148,7 @@ async function avanzar(orderId, objetivo) {
     }
     const q = qr.body;
     const ap = await http.post(S.coordinador, `/api/v1/tablero/ordenes/${orderId}/aprobacion`, {expected_revision: d.revision,
-      priority: pick(['normal', 'normal', 'alta', 'urgente']), committed_due_date: q.suggested_committed_due_date, incorporar: true});
+      priority: pick(['normal', 'normal', 'alta']), committed_due_date: q.suggested_committed_due_date, incorporar: true});
     if (ap.status !== 200) {avisar(`aprobacion_${ap.status}_${ap.body?.code}`, JSON.stringify(ap.body)); return;}
     cuenta('aprobadas');
   }

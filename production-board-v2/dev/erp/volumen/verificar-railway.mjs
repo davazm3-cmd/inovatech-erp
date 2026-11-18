@@ -195,7 +195,7 @@ async function writeCycle(fix){
   const detail=await call(runtime.admin,path);
   if(detail.status!==200)return {captura:201,correccion:detail.status,cancelacion:null,visible:false};
   const changed=await call(runtime.admin,path+'/datos',{
-    expected_revision:detail.body.revision,priority:'urgente',reason:'Corrección P7 · SINTÉTICO'});
+    expected_revision:detail.body.revision,priority:'alta',reason:'Corrección P7 · SINTÉTICO'});
   if(changed.status!==200)return {captura:201,correccion:changed.status,cancelacion:null,visible:false};
   const cancelled=await call(runtime.admin,path+'/cancelacion',{
     expected_revision:changed.body.revision,reason:'Cancelación P7 · SINTÉTICO'});

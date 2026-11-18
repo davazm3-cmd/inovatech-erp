@@ -24,6 +24,8 @@ const ESCRIBIR = ['configuracion.gestionar', 'destajo.configurar'];
 const algunoDe = (...opciones) => Object.freeze({length: opciones.length, opciones,
   some: tiene => opciones.some(o => (Array.isArray(o) ? o.every(tiene) : tiene(o)))});
 
+// `prioridad_urgente` ya no se ofrece (David, 2026-11-18: la prioridad solo es normal o alta); se sigue aceptando para que las versiones
+// de configuración ya guardadas y las instantáneas históricas de destajo (que conservan 'urgente') se lean y se calculen igual.
 export const CONDICIONES_AJUSTE = ['prioridad_urgente', 'prioridad_alta', 'marca_bono_calidad', 'marca_penalizacion_retrabajo', 'marca_penalizacion_nc', 'repeticion'];
 // Reglas de cuatro ojos de la política de nómina (AUD-09; la quinta es de AUD-23), con el texto que las nombra en pantalla, en los
 // rechazos y en la bitácora. Vienen encendidas: una clave ausente cuenta como encendida (src/dominio/destajo.js, reglaActiva).
