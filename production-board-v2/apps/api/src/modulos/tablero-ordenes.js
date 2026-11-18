@@ -69,7 +69,7 @@ async function ajustesPendientes(c, config) {
   return pendientes;
 }
 const idParam = z.strictObject({id: uuid});
-const prioridad = z.enum(['normal', 'alta', 'urgente']);
+const prioridad = z.enum(['normal', 'alta']);
 
 // `materiales`: el estado de materiales de cada orden (una evaluación por reserva); la exportación no lo usa y lo omite (H-12).
 // AUD-131 (aceptada por autorización previa de David, 2026-10-08, noche): con `materiales: 'abiertas'` (la lista) una orden
@@ -272,7 +272,7 @@ export async function registrar({app, pool, config}) {
     dias_historial: z.coerce.number().int().min(0).max(3650).default(60), q: z.string().trim().max(200).default(''),
     estado: z.enum(['all', 'en-revision', 'aprobada', 'en-proceso', 'terminada', 'entregada', 'cancelada', 'historial']).default('all'),
     categoria: z.enum(['all', 'fija', 'removible', 'implantologia', 'barras', 'otros']).default('all'),
-    prioridad: z.enum(['all', 'normal', 'alta', 'urgente']).default('all'), dentista: uuid.optional(),
+    prioridad: z.enum(['all', 'normal', 'alta']).default('all'), dentista: uuid.optional(),
     clinica: z.union([uuid, z.literal('independiente')]).optional(),
     cobranza: z.enum(['all', 'pagado', 'pendiente', 'vencido', 'por-decidir', 'sin-cargo']).default('all'),
     solo_prioritarias: z.boolean().default(false), solo_hoy: z.boolean().default(false), solo_atrasadas: z.boolean().default(false),

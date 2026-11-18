@@ -8,7 +8,7 @@ import {LEER, CAJA_LEER, FINANZAS, OPERAR, CAJA, CONFIGURAR, puede, idParam, aju
 
 // Lecturas del módulo Logística. Todas con alcance laboratorio (logistica.leer); la caja exige logistica.caja o
 // finanzas.leer. Nada se calcula con datos simulados: etapas, preparación, custodia y alertas salen de hechos persistidos.
-const PRIORIDAD = {urgente: 3, alta: 2, normal: 1};
+const PRIORIDAD = {alta: 2, normal: 1};
 const ESCENARIO = ['liberar', 'consolidar', 'empacar', 'ubicar', 'rutear', 'entregar', 'resolver'];
 const ESTADOS_ENVIO = ['abierta', 'en_ruta', 'entregada', 'cancelada'];
 

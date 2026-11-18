@@ -226,7 +226,8 @@ export async function registrar({app, pool, config}) {
       return {...r, line: {id: line_id, code: line_code, label: line_label, active: line_active},
         current: version === null ? null : {version, status: r.published_version !== null ? 'publicada' : 'borrador', nodes: seq}};
     });
-    const lines = (await c.query('SELECT id,code,label,active,revision::text AS revision FROM production_lines WHERE laboratory_id=$1 ORDER BY code', [lab])).rows;
+    // Fija primero, luego Removible, Implante y Barras (David, 2026-11-18): el editor propone la primera activa.
+    const lines = (await c.query("SELECT id,code,label,active,revision::text AS revision FROM production_lines WHERE laboratory_id=$1 ORDER BY array_position(ARRAY['fija','removible','implante','barras'],code) NULLS LAST,code", [lab])).rows;
     return {routes: items, lines, puede_editar: puedeEditar(auth)};
   });
 

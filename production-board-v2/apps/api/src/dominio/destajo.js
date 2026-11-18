@@ -37,6 +37,7 @@ export const MOTIVOS = {
   SIN_MULTIPLICADOR: 'Sin multiplicador para la complejidad',
 };
 const CONDICIONES = {
+  // Solo para versiones de configuración e instantáneas anteriores a la 227: ya no se ofrece ni se produce.
   prioridad_urgente: h => h.priority === 'urgente',
   prioridad_alta: h => h.priority === 'alta',
   marca_bono_calidad: h => h.marks.includes('bono_calidad'),

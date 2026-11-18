@@ -50,10 +50,10 @@ test('CA-131: solo la UP del trabajo urgente es urgente en Destajo; la prioridad
  const rows=(await owner.query('SELECT unit_id,priority FROM piecework_participations WHERE laboratory_id=$1 AND order_id=$2',[config.labId,f.id])).rows;
  assert.equal(rows.length,2);
  const prio=Object.fromEntries(rows.map(r=>[r.unit_id,r.priority]));
- assert.equal(prio[units[0].id],'urgente');assert.equal(prio[units[1].id],'normal');
+ assert.equal(prio[units[0].id],'alta');assert.equal(prio[units[1].id],'normal');
  for(const u of units){
   const v=await http.get(coord,`/api/v1/destajo/unidades/${u.id}`);assert.equal(v.status,200,JSON.stringify(v.body));
-  assert.equal(v.body.unidad.prioridad,u.urgent?'urgente':'normal');
+  assert.equal(v.body.unidad.prioridad,u.urgent?'alta':'normal');
  }
 });
 

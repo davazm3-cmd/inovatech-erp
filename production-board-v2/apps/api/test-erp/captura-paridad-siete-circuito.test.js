@@ -47,11 +47,11 @@ test('R-128/R-234: Producción prioriza la UP urgente y muestra el compromiso pr
  const units=await http.get(admin,'/api/v1/produccion/unidades');assert.equal(units.status,200,JSON.stringify(units.body));
  const mine=units.body.items.filter(u=>u.order_id===f.id);assert.equal(mine.length,2);
  const urgent=mine.find(u=>u.work_id===urgentWork),normal=mine.find(u=>u.work_id===normalWork);
- assert.equal(urgent.priority,'urgente');assert.equal(normal.priority,'normal');
+ assert.equal(urgent.priority,'alta');assert.equal(normal.priority,'normal');
  assert.equal(urgent.committed_due_date,dates.urgent);assert.equal(normal.committed_due_date,dates.normal);
  const cut=await http.post(admin,'/api/v1/produccion/tablero/consultas',{});assert.equal(cut.status,201,JSON.stringify(cut.body));
  let cursor=null,all=[];do{const page=await http.get(admin,`/api/v1/produccion/tablero?consulta_id=${cut.body.consulta_id}&limit=50${cursor?'&cursor='+cursor:''}`);assert.equal(page.status,200,JSON.stringify(page.body));all.push(...page.body.items);cursor=page.body.next_cursor;}while(cursor);
- const shown=all.filter(u=>u.orderId===f.id);assert.equal(shown.length,2);assert.equal(shown[0].priority,'urgente');assert.equal(shown[1].priority,'normal');
+ const shown=all.filter(u=>u.orderId===f.id);assert.equal(shown.length,2);assert.equal(shown[0].priority,'alta');assert.equal(shown[1].priority,'normal');
  // Simula que transcurrió el compromiso urgente; el de la orden aún es el normal, más tardío.
  const baseline=await http.get(admin,'/api/v1/produccion/historial?dias=1');assert.equal(baseline.status,200);
  await owner.query("UPDATE work_admin SET committed_due_date=(clock_timestamp() AT TIME ZONE $3)::date-1,revision=revision+1 WHERE laboratory_id=$1 AND work_id=$2",[config.labId,urgentWork,config.laboratoryTimezone]);

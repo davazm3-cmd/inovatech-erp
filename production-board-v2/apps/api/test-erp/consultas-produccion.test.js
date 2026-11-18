@@ -104,7 +104,7 @@ test('las UP urgentes y en riesgo conservan su precedencia al cruzar páginas',a
   const cut=ok(await http.post(admin,'/api/v1/produccion/tablero/consultas',{}),201);
   let cursor=null;const items=[];
   do {const p=ok(await http.get(admin,`/api/v1/produccion/tablero?consulta_id=${cut.consulta_id}&limit=5${cursor?'&cursor='+cursor:''}`));items.push(...p.items);cursor=p.next_cursor;} while(cursor);
-  const priorities={urgente:0,alta:1,normal:2};
+  const priorities={alta:0,normal:1};
   for (let i=1;i<items.length;i++) {
     const a=items[i-1],b=items[i];
     if (a.station!==b.station || a.delivered!==b.delivered || a.pendiente!==b.pendiente || (a.sla==='ok')!==(b.sla==='ok')) continue;

@@ -6,6 +6,7 @@ import { api } from '@/lib/api';
 import { useSession } from '@/lib/session';
 import SurtidoPanel from '@/components/surtido/SurtidoPanel';
 import OrdenesAutorizadas from '@/components/ordenes/OrdenesAutorizadas';
+import { marcarCierreSesion } from '@/lib/salidaSesion';
 import CapturaOrdenPage from './CapturaOrdenPage';
 
 // /ordenes: la captura de órdenes es la Captura de orden (SPEC de captura). La antigua alta local (contrato 2) se retiró
@@ -48,6 +49,7 @@ export default function OrdenesCapturaPage({ seguimiento = false }) {
       const response = await fetch('/auth/logout', { method: 'POST', credentials: 'same-origin', headers: { 'X-CSRF-Token': session.csrf_token } });
       if (!response.ok) throw new Error('No se pudo cerrar la sesión.');
       // La recarga completa borra los datos del paciente que hubiera en memoria.
+      marcarCierreSesion();
       window.location.assign('/ordenes');
     } catch (failure) { setAviso(failure.message); setBusy(false); }
   }
