@@ -25,7 +25,6 @@ before(async()=>{
 });
 after(async()=>{
  await restaurarConfiguracion(owner,config.labId,USERS.admin,configuracionPrevia??[]);await app?.close();await owner.end();});
-const post=(path,body,options={})=>http.post(admin,path,body,{...options,extraHeaders:{...options.extraHeaders,'x-order-context':context}});
 const dto=async(id,s=admin,cx=context)=>{const r=await http.raw(s,{url:`/api/v1/captura/ordenes/${id}`,headers:{'x-order-context':cx}});assert.equal(r.status,200,JSON.stringify(r.body));return r.body;};
 const API='/api/v1/captura/ordenes';
 async function nuevosConceptos(n,{routing=false}={}){
@@ -40,13 +39,6 @@ async function nuevosConceptos(n,{routing=false}={}){
 const obra=(cx,item,i)=>({client_work_key:randomUUID(),catalog_item_id:item,catalog_item_version:'1',quantity:'1',description:'Trabajo S36 '+i,instructions:null,urgent:false,requested_due_date:null,lines:[{line_no:1,line_key:randomUUID(),catalog_item_id:item,catalog_item_version:'1',restoration_kind:'definitiva',arch:'superior',teeth:[{tooth:11+i,role:'unidad'}],connectors:[]}]});
 const cuerpo=(cx,items)=>({contract_version:'2',context_id:cx,customer_id:customer,header:{patient_reference:'Paciente S36 SINTÉTICO '+randomUUID(),requesting_dentist_id:dentist,dentition:'adulta',received_at:null,requested_due_date:null,instructions:null},sent_items:[{kind:'catalogo',item_code:'modelo-s36'}],tooth_states:[],works:items.map((it,i)=>obra(cx,it,i))});
 // Orden del laboratorio, enviada y con cotización guardada.
-async function ordenLab(count=1,{routing=false}={}){
- const items=await nuevosConceptos(count,{routing}),body=cuerpo(context,items);
- const made=await post(API,body);assert.equal(made.status,201,JSON.stringify(made.body));const id=made.body.order_id;
- let s=await dto(id);const quote=await post(`${API}/${id}/cotizacion`,{context_id:context,expected_revision:s.admin_revision,kind:'guardada',reason:null});assert.equal(quote.status,201,JSON.stringify(quote.body));
- s=await dto(id);const sent=await post(`${API}/${id}/enviar`,{context_id:context,expected_revision:s.revision,attachment_ids:[],scan_link_ids:[]});assert.equal(sent.status,200,JSON.stringify(sent.body));
- return{id,items,body,quoteRevision:quote.body.quote_revision};}
-async function aceptar(f){const s=await dto(f.id),date=(await owner.query("SELECT((clock_timestamp()AT TIME ZONE $1)::date+7)::text AS date",[config.laboratoryTimezone])).rows[0].date;const r=await post(`${API}/${f.id}/aceptacion`,{context_id:context,expected_revision:s.admin_revision,expected_order_revision:s.revision,quote_revision:f.quoteRevision,priority:'normal',site_id:null,observations:null,commitments:s.works.map(w=>({work_id:w.work_id,committed_due_date:date,requested_due_date_response:null,reason_code:'otro',reason:'Fecha manual SINTÉTICA S36'}))});assert.equal(r.status,200,JSON.stringify(r.body));return dto(f.id);}
 // Pedido de la clínica: con el administrador (ve precios) o con el personal (no los ve).
 async function pedidoClinica(cx,count=1){
  const items=await nuevosConceptos(count),body=cuerpo(cx,items),h={extraHeaders:{'x-order-context':cx}};
@@ -56,7 +48,6 @@ async function pedidoClinica(cx,count=1){
  return{id:made.body.order_id,items,body,cx};}
 const cuerpoEdicion=(f,d,cambios={})=>({...f.body,context_id:d.cx??f.cx??context,expected_revision:d.revision,reason:'Edición SINTÉTICA S36',works:f.body.works.map((w,i)=>({...w,work_id:d.works[i]?.work_id})),...cambios});
 const editar=(f,d,edit,{s=admin,cx=context,adminRevision=d.admin_revision,extra={}}={})=>http.post(s,`${API}/${f.id}/edicion`,{edit,expected_admin_revision:adminRevision,reenviar:false,quote_reference:null,...extra},{extraHeaders:{'x-order-context':cx}});
-const historial=async id=>(await owner.query('SELECT before_data,after_data FROM capture_order_history_edits WHERE laboratory_id=$1 AND order_id=$2 ORDER BY operation_id',[config.labId,id])).rows;
 const cuenta=async(tabla,id)=>(await owner.query(`SELECT count(*)::int n FROM ${tabla} WHERE laboratory_id=$1 AND order_id=$2`,[config.labId,id])).rows[0].n;
 
 // CA-214 (R-214). Evento y auditoría en la misma transacción que el cambio; el aviso sale después de confirmar.

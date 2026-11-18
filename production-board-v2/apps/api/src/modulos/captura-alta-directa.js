@@ -218,7 +218,7 @@ export async function registrar({app,pool,config,options={}}){
     await guardarOrdenCaptura(c,config,{auth,key:draftOp,body:clinical});
    await copyMedia(c,config,{auth,key,body,orderId:draft.order_id,files,links,storage});
    if(action!=='publicar')await exigirElementoCaptura(c,config,{orderId:draft.order_id,auth,contextId:body.context_id});
-   const authority=await autoridadCostoNuevoPortal(c,config,auth,clinical,{lock:true});
+   await autoridadCostoNuevoPortal(c,config,auth,clinical,{lock:true});
    rechazarDuplicadoCaptura(await comprobarDuplicadosCaptura(c,config,auth,{orderId:draft.order_id,contextId:body.context_id}));
    await completeSuboperation(c,config,auth,draftOp,draft.order_id,draft);
    let quote=null;

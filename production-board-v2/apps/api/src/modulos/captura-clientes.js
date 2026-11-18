@@ -1,6 +1,6 @@
 import {randomUUID} from 'node:crypto';
 import {z} from 'zod';
-import {uuid,parse,textoCaptura,motivoCaptura} from '../contracts.js';
+import {uuid,parse,motivoCaptura} from '../contracts.js';
 import {readRoute,commandRoute,receiptFrom,audit,fail,labToday} from '../comun.js';
 import {customerContext} from '../customer-access.js';
 import {verImportes} from '../order-access.js';
@@ -18,9 +18,10 @@ async function controlada(c,sql,args,cliente='Este cliente'){
  try{return await c.query(sql,args);}catch(e){
   if(e.code==='23503')fail(422,'DATOS_INVALIDOS','La referencia no pertenece a este cliente.');
   if(e.code==='23514')fail(422,'DATOS_INVALIDOS','La configuración no cumple las reglas de captura.');
-  for(const [code,status] of [['REVISION_CAMBIO',409],['NO_ENCONTRADO',404],['SOLO_CLINICA',422],['SUCURSAL_INVALIDA',422],['USUARIO_INVALIDO',422],['CONFIGURACION_PENDIENTE',409]])
+  for(const [code,status] of [['REVISION_CAMBIO',409],['NO_ENCONTRADO',404],['SOLO_CLINICA',422],['SUCURSAL_INVALIDA',422],['USUARIO_INVALIDO',422],['CONFIGURACION_PENDIENTE',409]]){
    if(e.message===code&&code==='SOLO_CLINICA')throw new ApiError(status,code,textoSoloClinica(cliente));
    if(e.message===code)fail(status,code,code==='REVISION_CAMBIO'?'La configuración cambió; vuelva a consultarla.':'No se puede completar esta operación con las referencias indicadas.');
+  }
   throw e;
  }
 }

@@ -1,4 +1,4 @@
-import {z} from 'zod';import {uuid,textoCaptura,motivoCaptura} from '../contracts.js';import {commandRoute,receiptFrom,readOnly,preautorizar,labScope} from '../comun.js';
+import {z} from 'zod';import {uuid,motivoCaptura} from '../contracts.js';import {commandRoute,receiptFrom,readOnly,preautorizar,labScope} from '../comun.js';
 import {authFor,ApiError} from '../security.js';import {customerContext} from '../customer-access.js';
 import {autorizarAccionAdjuntoCaptura,aplicarAccionAdjuntoCaptura} from '../dominio/captura-adjuntos.js';
 export async function registrar({app,pool,config}){

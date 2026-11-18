@@ -5,10 +5,10 @@ import {randomUUID} from 'node:crypto';
 import {owner,config,USERS,nuevaApp,cliente,sesion} from './helpers.js';
 import {resolverTratoRepeticion} from '../../../shared/captura-casos.mjs';
 import {requireSettings} from '../src/comun.js';
-let app,http,admin,tech;
+let app,http,admin;
 let configuracionPrevia;
 before(async()=>{
- configuracionPrevia=await capturarConfiguracion(owner,config.labId,['comercial.precios','ordenes.repeticion','clientes.estados','finanzas.credito']);app=await nuevaApp({dispatcher:false});http=cliente(app);admin=await sesion('admin');tech=await sesion('tecnico');});
+ configuracionPrevia=await capturarConfiguracion(owner,config.labId,['comercial.precios','ordenes.repeticion','clientes.estados','finanzas.credito']);app=await nuevaApp({dispatcher:false});http=cliente(app);admin=await sesion('admin');await sesion('tecnico');});
 after(async()=>{
  await restaurarConfiguracion(owner,config.labId,USERS.admin,configuracionPrevia??[]);if(app)await app.close();await owner.end();});
 async function fixture(c,urgente=false){
@@ -38,8 +38,6 @@ async function fixture(c,urgente=false){
 }
 
 
-async function tx(fn){const c=await owner.connect();try{await c.query('BEGIN');await fn(c);}finally{await c.query('ROLLBACK');c.release();}}
-const REVISAR='ordenes.revisar';
 async function prepararApi(precio,urgente=false){
  const c=await owner.connect();let f;
  try{await c.query('BEGIN');f=await fixture(c,urgente);

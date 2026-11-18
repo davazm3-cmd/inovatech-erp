@@ -1,5 +1,5 @@
 import test,{before,after} from 'node:test';import assert from 'node:assert/strict';import {randomUUID,createHash} from 'node:crypto';import sharp from 'sharp';
-import {owner,config,USERS,sesion,nuevaApp,cliente,capturarOrden} from './helpers.js';
+import {owner,config,sesion,nuevaApp,cliente,capturarOrden} from './helpers.js';
 let app,http,admin,recepcion,orden,portal,context;before(async()=>{app=await nuevaApp({dispatcher:false});http=cliente(app);admin=await sesion('admin');recepcion=await sesion('recepcion');orden=await capturarOrden(http,recepcion);
  const user=randomUUID();context=randomUUID();const dentist=(await owner.query('SELECT requesting_dentist_id FROM order_header_versions WHERE laboratory_id=$1 AND order_id=$2 AND header_revision=1',[config.labId,orden.orderId])).rows[0].requesting_dentist_id;
  await owner.query('INSERT INTO users(laboratory_id,id,display_name)VALUES($1,$2,$3)',[config.labId,user,'Adjuntos portal SINTÉTICO']);await owner.query("INSERT INTO order_contexts(laboratory_id,id,user_id,kind,customer_id,dentist_id)VALUES($1,$2,$3,'clinic_dentist',$4,$5)",[config.labId,context,user,orden.customerId,dentist]);await owner.query("INSERT INTO order_context_grants(laboratory_id,context_id,permission)VALUES($1,$2,'orders.read'),($1,$2,'orders.create')",[config.labId,context]);portal=await sesion(user);

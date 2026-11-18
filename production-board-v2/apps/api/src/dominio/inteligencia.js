@@ -1,4 +1,4 @@
-import {fail, labScope, currentSettings, isoText} from '../comun.js';
+import {fail, labScope, isoText} from '../comun.js';
 import {leerCalendarioPlazos} from './captura-fechas.js';
 import {diasHabilesAtrasoCaptura} from '../../../../shared/captura-fechas.mjs';
 import {visibilidad as visibilidadRentabilidad, costoDirectoPeriodo} from './rentabilidad.js';

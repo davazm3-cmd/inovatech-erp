@@ -4,7 +4,7 @@ import {aplicarSolicitudCancelacionCaptura}from '../dominio/captura-cancelacion-
 import {aplicarSolicitudCambioCaptura}from '../dominio/captura-aplicar-solicitud.js';
 import {compromisoActualizacionCaptura}from './captura-revision.js';
 import {z}from 'zod';
-import {uuid,textoCaptura,motivoCaptura}from '../contracts.js';
+import {uuid,motivoCaptura}from '../contracts.js';
 import {ApiError,authFor}from '../security.js';
 import {readRoute,commandRoute,receiptFrom,readOnly,preautorizar}from '../comun.js';
 import {cuerpoEditarBorradorCaptura}from '../dominio/captura-ordenes-contrato.js';

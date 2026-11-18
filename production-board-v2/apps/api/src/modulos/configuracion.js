@@ -4,7 +4,7 @@ import {ApiError, secret, digest} from '../security.js';
 import {parse, uuid} from '../contracts.js';
 import {commandRunner} from '../commands.js';
 import {readRoute, commandRoute, receiptFrom, labScope, revision, shortText, fail, audit, guarded, isoText, atText,
-  cursorFor, page, cursorParam, limitParam, AT, ID, KEY, percent, currentSettings, requireSettings, preautorizar, requireAny} from '../comun.js';
+  cursorFor, page, cursorParam, limitParam, AT, ID, KEY, currentSettings, requireSettings, preautorizar, requireAny} from '../comun.js';
 import {ambito} from '../ajustes/index.js';
 import {REGLA_AUTOCONCESION, reglaAutoconcesion} from '../manual-payment-grants.js';
 import {registrarRutasPlanificador} from '../planificador.js';

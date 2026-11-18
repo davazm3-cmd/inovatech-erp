@@ -114,7 +114,7 @@ export function cargarConfig() {
   for (const retirada of ['APP_MODE', 'APP_PROFILE', 'APP_H021_DATABASE']) {
     if (env(retirada)) throw new Error(`${retirada} ya no se usa: la configuración sale de APP_ENV y sus variables.`);
   }
-  return Object.freeze({... (entorno === 'produccion' ? produccion() : desarrollo()),almacenamientoArchivos:configAlmacenamientoArchivos(),frescura:frescura()});
+  return Object.freeze({... (entorno === 'produccion' ? produccion() : desarrollo()),almacenamientoArchivos:configAlmacenamientoArchivos(process.env,{produccion:entorno==='produccion'}),frescura:frescura()});
 }
 
 export function ownerDb(config) {

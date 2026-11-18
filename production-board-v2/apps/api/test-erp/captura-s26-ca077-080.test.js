@@ -1,6 +1,6 @@
 import{before,after,test}from'node:test';import assert from'node:assert/strict';
 import{nuevaApp,cliente,sesion,owner,config}from'./helpers.js';
-import{prepararContextoSondas,conceptoSonda,definicionSonda,lineaSonda,trabajoSonda,cuerpoSonda,crearSonda,cotizarSonda,parcialAcrilicaSonda}from'./captura-paridad-clinica-builder.mjs';
+import{prepararContextoSondas,conceptoSonda,definicionSonda,lineaSonda,trabajoSonda,cuerpoSonda,crearSonda,cotizarSonda}from'./captura-paridad-clinica-builder.mjs';
 // S26-T4: CA-077 y CA-078 (CA-080 era de guardas y se quitó con ellas). Conceptos SINTÉTICOS; precios de la SPEC §7.5 cuando existen. Los que la SPEC no fija
 // (diente por extraer, aditamento) llevan un precio de ejemplo propio de la prueba.
 let app,http,admin,env;

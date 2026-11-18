@@ -3,7 +3,7 @@ import {z} from 'zod';
 import {ApiError} from '../../security.js';
 import {parse, uuid} from '../../contracts.js';
 import {receiptFrom, revision, shortText, optionalText, fail, audit, notify, isoText, quantity} from '../../comun.js';
-import {MODULO, LEER, folio, fechaLaboratorio, bloquearClaves, almacenActivo, compara, insertarMovimiento, ajustesRequeridos, ajustesOpcionales} from '../../dominio/inventarios.js';
+import {MODULO, LEER, folio, bloquearClaves, almacenActivo, compara, insertarMovimiento, ajustesRequeridos, ajustesOpcionales} from '../../dominio/inventarios.js';
 
 // Conteos cíclicos. La cantidad del sistema sale del saldo (no se captura). Al contar una línea se guarda el saldo de ese
 // momento (book_qty_at_count) y la diferencia es conteo − saldo al contar. Al enviar:

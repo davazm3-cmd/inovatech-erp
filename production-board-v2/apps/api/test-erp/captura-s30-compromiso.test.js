@@ -4,7 +4,7 @@ import {spawnSync} from 'node:child_process';
 import {randomUUID} from 'node:crypto';
 import {owner,config,USERS,nuevaApp,cliente,sesion} from './helpers.js';
 
-let app,http,orderId,workId,customerId,dentistId,itemId,contexts={},sessions={};
+let app,http,orderId,workId,contexts={},sessions={};
 before(async()=>{
  const prior=spawnSync(process.execPath,['apps/api/test-erp/captura-incorporacion-circuito.test.js'],{cwd:process.cwd(),env:process.env,encoding:'utf8',timeout:180000});
  assert.equal(prior.status,0,`Fixture de aceptación aislado: ${prior.stderr}\n${prior.stdout.slice(-3000)}`);
@@ -14,7 +14,7 @@ before(async()=>{
   JOIN work_versions v ON(v.laboratory_id,v.work_id,v.work_revision)=(w.laboratory_id,w.id,w.work_revision)
   WHERE o.laboratory_id=$1 AND h.patient_reference LIKE 'Circuito SINTÉTICO %' AND a.approved_at IS NOT NULL
   AND a.frozen_at IS NULL AND a.cancelled_at IS NULL AND a.delivered_at IS NULL AND w.retired_at IS NULL ORDER BY o.created_at DESC LIMIT 1`,[config.labId])).rows[0];
- assert.ok(order,'Se requiere una orden real aceptada antes de producción');orderId=order.id;workId=order.work_id;customerId=order.customer_id;dentistId=order.requesting_dentist_id;itemId=order.catalog_item_id;
+ assert.ok(order,'Se requiere una orden real aceptada antes de producción');orderId=order.id;workId=order.work_id;
  const c=await owner.connect();try{await c.query('BEGIN');
   for(const [role,user] of [['administracion',USERS.admin],['recepcion',USERS.recepcion],['coordinacion',USERS.coordinador],['tecnico',USERS.tecnico]]){
    contexts[role]=randomUUID();

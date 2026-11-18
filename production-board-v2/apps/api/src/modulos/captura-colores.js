@@ -1,4 +1,4 @@
-import{z}from'zod';import{uuid,textoCaptura,motivoCaptura}from'../contracts.js';import{readRoute,commandRoute,receiptFrom,labScope}from'../comun.js';import{ApiError}from'../security.js';import{customerContext}from'../customer-access.js';import{exigirConfigColores,listarGuiasColores,guardarGuiaColores}from'../dominio/captura-colores.js';
+import{z}from'zod';import{uuid,motivoCaptura}from'../contracts.js';import{readRoute,commandRoute,receiptFrom,labScope}from'../comun.js';import{ApiError}from'../security.js';import{customerContext}from'../customer-access.js';import{exigirConfigColores,listarGuiasColores,guardarGuiaColores}from'../dominio/captura-colores.js';
 export async function registrar({app,pool,config}){const read=readRoute(app,pool,config),command=commandRoute(app,pool,config);
  read('/api/v1/captura/colores',null,async(c,req,auth)=>{const context=(await customerContext(c,auth,req.headers['x-order-context'])).context;
   const readAllowed=context.permissions.includes('orders.read'),createAllowed=context.permissions.includes('orders.create');

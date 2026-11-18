@@ -2,7 +2,6 @@ import test, {before, after} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {owner, config, USERS, sesion, nuevaApp, cliente} from './helpers.js';
-import {customerOrderBody, parse} from '../src/contracts.js';
 
 let app, http, recepcion, base;
 before(async () => {

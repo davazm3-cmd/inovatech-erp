@@ -1,5 +1,5 @@
 import {z} from 'zod';
-import {uuid,textoCaptura,motivoCaptura,parse} from '../contracts.js';
+import {uuid,motivoCaptura,parse} from '../contracts.js';
 import {commandRoute,readRoute,receiptFrom,revision,labScope,labToday,audit} from '../comun.js';
 import {ApiError} from '../security.js';
 import {customerContext} from '../customer-access.js';

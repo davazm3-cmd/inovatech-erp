@@ -7,7 +7,7 @@ import {receiptFrom, revision, shortText, optionalText, fail, audit, notify, iso
   quantity, positiveQuantity, labScope} from '../../comun.js';
 import {MODULO, LEER, verCostos, verPacientes, folio, fechaLaboratorio, metodoCosteo, bloquearClaves, disponibilidad, loteEnAlmacen, almacenActivo,
   compara, calcula, insertarMovimiento, existeActivo, codigoCatalogo, unidadProduccion, avisarReorden, avisarMaterialPorFaltar, heldSql, enCuarentenaSql, estadoSql,
-  ESTADOS_PERDIDA, RESERVA_SATISFECHA_SQL, proyeccionMaterialValida} from '../../dominio/inventarios.js';
+  ESTADOS_PERDIDA, proyeccionMaterialValida} from '../../dominio/inventarios.js';
 import {anotar, moverCustodia, reponerNecesidad, diferenciaPorExcedente, consumoDeCustodia, exigirSinRestricciones, NECESIDAD_SQL} from '../../dominio/custodia.js';
 import {excesoDeConsumo, motivoDeExceso, constanciaDeCobertura} from '../../dominio/diferencias.js';
 import {degradarReservas} from '../../dominio/reservas.js';
@@ -495,7 +495,6 @@ export function registrarOperaciones({read, command, config, app}) {
   const filtrosConsumo=z.strictObject({estado:z.enum(['activas','todas']).optional().default('activas'),q:z.string().trim().max(100).optional(),
     dias_entregadas:z.coerce.number().int().min(0).max(3650).optional().default(30)});
   const consumoPorUP=async(c,auth,q,trace=null)=>{
-    const queryMeasured=(name,sql,params)=>trace ? trace.measure(name,()=>c.query(sql,params)) : c.query(sql,params);
     q={...q,q:q.q||undefined};
     const metodo = await metodoCosteo(c, config, auth);
     const {ahora}=(await c.query('SELECT (extract(epoch FROM transaction_timestamp())*1000)::text AS ahora')).rows[0];

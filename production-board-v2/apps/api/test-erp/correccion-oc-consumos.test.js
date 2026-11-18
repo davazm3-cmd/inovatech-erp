@@ -29,7 +29,6 @@ const uno = async (sql, params = []) => (await owner.query(sql, params)).rows[0]
 const resta = async (a, b) => (await uno('SELECT ($1::numeric-$2::numeric)::numeric(14,4)::text AS d', [a, b])).d;
 const hoyMas = async dias => (await uno("SELECT ((clock_timestamp() AT TIME ZONE 'America/Mexico_City')::date+$1::int)::text AS d", [dias])).d;
 const skuDe = async code => uno('SELECT id,unit FROM skus WHERE laboratory_id=$1 AND code=$2', [lab, code]);
-const almacen = async code => (await uno('SELECT id FROM warehouses WHERE laboratory_id=$1 AND code=$2', [lab, code])).id;
 const saldo = async (lot, wh = PRINCIPAL) => (await uno('SELECT coalesce(sum(on_hand),0)::numeric(14,4)::text AS q FROM stock_balances WHERE laboratory_id=$1 AND lot_id=$2 AND warehouse_id=$3',
   [lab, lot, wh])).q;
 const linea = (work, sku) => uno(`SELECT estimated::text AS estimated,consumed::text AS real,pending::text AS pending,excess::text AS excess,open_unit

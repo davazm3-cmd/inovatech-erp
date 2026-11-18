@@ -2,9 +2,9 @@ import {before,after,test} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {config,owner,USERS,nuevaApp,cliente,sesion} from './helpers.js';
-let sucursales=[],app,http,admin,staff,clinicAdmin,staffContext,adminContext,customer,dentist,item;
+let sucursales=[],app,http,admin,staff,staffContext,adminContext,customer,dentist,item;
 before(async()=>{
- app=await nuevaApp({dispatcher:false});http=cliente(app);admin=await sesion('admin');staff=await sesion('tecnico');clinicAdmin=await sesion('logistica');
+ app=await nuevaApp({dispatcher:false});http=cliente(app);admin=await sesion('admin');staff=await sesion('tecnico');await sesion('logistica');
  const source=(await owner.query("SELECT cd.customer_id,cd.dentist_id FROM customer_dentists cd JOIN customer_profiles cp USING(laboratory_id,customer_id)WHERE cd.laboratory_id=$1 AND cp.code='CLN-001' AND cd.active LIMIT 1",[config.labId])).rows[0];customer=source.customer_id;dentist=source.dentist_id;
  await owner.query("INSERT INTO tech_catalog_items(laboratory_id,id,catalog_key,code,label,attributes)VALUES($1,$2,'elementos_enviados','modelo-cap12','Modelo SINTÉTICO CAP12','{\"tipos_trabajo\":[\"fija\"],\"avisar_si_falta_en\":[]}')ON CONFLICT(laboratory_id,catalog_key,code)DO NOTHING",[config.labId,randomUUID()]);
  // Sin la aprobación de la clínica, el envío del personal pasa por la revisión de duplicados: necesita su ventana configurada.
@@ -25,7 +25,6 @@ before(async()=>{
 });
 after(async()=>{if(sucursales.length)await owner.query('UPDATE customer_branches SET active=true,revision=revision+1 WHERE laboratory_id=$1 AND id=ANY($2)',[config.labId,sucursales]);if(app)await app.close();await owner.end();});
 function body(){return {contract_version:'2',context_id:staffContext,customer_id:customer,header:{patient_reference:'Paciente SINTÉTICO CAP12',requesting_dentist_id:dentist,dentition:'adulta',received_at:null,requested_due_date:null,instructions:null},sent_items:[],tooth_states:[],works:[{client_work_key:randomUUID(),catalog_item_id:item,catalog_item_version:'1',quantity:'1',urgent:false,lines:[{line_no:1,line_key:randomUUID(),catalog_item_id:item,catalog_item_version:'1',restoration_kind:'definitiva',teeth:[{tooth:11,role:'unidad'}],connectors:[]}]}]};}
-async function counts(){return (await owner.query('SELECT (SELECT count(*) FROM orders WHERE laboratory_id=$1)::text orders,(SELECT count(*) FROM order_header_versions WHERE laboratory_id=$1)::text headers,(SELECT count(*) FROM work_versions WHERE laboratory_id=$1)::text works,(SELECT count(*) FROM audit_entries WHERE laboratory_id=$1)::text audit',[config.labId])).rows[0];}
 test('CAP-12: el borrador del personal de la clínica enviado va directo a «Por aceptar», sin espera de aprobación',async()=>{
  const created=await http.post(staff,'/api/v1/captura/ordenes',body(),{extraHeaders:{'x-order-context':staffContext}});
  assert.equal(created.status,201,JSON.stringify(created.body));

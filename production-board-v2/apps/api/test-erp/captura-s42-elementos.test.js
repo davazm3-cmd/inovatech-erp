@@ -4,7 +4,7 @@
 import {capturarConfiguracion,restaurarConfiguracion} from './captura-configuracion-fixture.js';
 import {before,after,test} from 'node:test';import assert from 'node:assert/strict';import {randomUUID} from 'node:crypto';
 import {config,owner,USERS,nuevaApp,cliente,sesion} from './helpers.js';
-import {prepararContextoSondas,conceptoSonda,definicionSonda,lineaSonda,trabajoSonda,cuerpoSonda,crearSonda} from './captura-paridad-clinica-builder.mjs';
+import {prepararContextoSondas,conceptoSonda,definicionSonda,lineaSonda,trabajoSonda,cuerpoSonda} from './captura-paridad-clinica-builder.mjs';
 import {TEXTO_OTRO_VACIO,textoListaElementosPendiente,textoLimiteOtro} from '../../../shared/captura-textos-elementos.mjs';
 import {textoContenidoNoCoincide,textoLimiteArchivos} from '../../../shared/captura-textos-archivos.mjs';
 let app,http,admin,portal,env,item,customer,staffContext,dentistaClinica,previa,tipoFija;

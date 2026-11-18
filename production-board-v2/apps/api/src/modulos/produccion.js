@@ -1,6 +1,6 @@
 import {z} from 'zod';
 import {ApiError} from '../security.js';
-import {parse, uuid, textoCaptura,motivoCaptura} from '../contracts.js';
+import {parse, uuid, motivoCaptura} from '../contracts.js';
 import {readRoute, commandRoute, receiptFrom, labScope, revision, shortText, optionalText, fail, audit, currentSettings, labToday, isoText, atText,
   cursorFor, page, cursorParam, limitParam, AT, ID} from '../comun.js';
 import {unidadParaActualizar, avanzarUnidad, adelantarUnidad, regresarUnidad, iniciarUnidad, bloquearEnviosDe, ponerEnEspera, liberarEspera} from '../dominio/flujo.js';

@@ -21,7 +21,7 @@ import {rutaAutomaticaTrabajo, registrarAjustesRuta, ajusteRutaManual} from '../
 import {mensajeObservacionesLargas} from '../../../../shared/captura-textos.mjs';
 import {textoPreciosFaltantes} from '../../../../shared/captura-textos-cotizacion.mjs';
 import {ESTADO_GENERAL_SQL, UNIDADES_LATERAL, COBRO_LATERAL, POR_DECIDIR_SQL, cotizar, sugerirCompromiso, crearCargoDeOrden, eventoOrden,
-  llegoATerminada, MOTIVO_CANCELACION_MAX, validarFechasCabecera} from '../dominio/ordenes.js';
+  llegoATerminada, validarFechasCabecera} from '../dominio/ordenes.js';
 import {incorporarTrabajos, entregarUnidades, cancelarUnidadesDeOrden, bloquearEnviosDe} from '../dominio/flujo.js';
 import {copiarEstadosOdontograma} from '../dominio/captura-odontograma.js';
 import {vistaPreviaCotizacionCaptura} from '../dominio/captura-cotizacion-registro.js';

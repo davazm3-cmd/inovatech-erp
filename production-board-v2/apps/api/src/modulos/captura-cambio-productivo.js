@@ -1,6 +1,6 @@
 import {randomUUID} from 'node:crypto';
 import {z} from 'zod';
-import {uuid,textoCaptura,motivoCaptura} from '../contracts.js';
+import {uuid,motivoCaptura} from '../contracts.js';
 import {commandRoute,receiptFrom,revision,labScope,audit,notify} from '../comun.js';
 import {ApiError} from '../security.js';
 import {customerContext} from '../customer-access.js';

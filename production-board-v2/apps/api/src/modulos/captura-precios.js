@@ -1,6 +1,6 @@
 import {z} from 'zod';
 import {authFor} from '../security.js';
-import {uuid,parse,textoCaptura,motivoCaptura} from '../contracts.js';
+import {uuid,parse,motivoCaptura} from '../contracts.js';
 import {commandRoute,receiptFrom,readOnly,requireAny,revision,audit,guarded,fail} from '../comun.js';
 
 const economy=['ordenes.economia','finanzas.leer'];

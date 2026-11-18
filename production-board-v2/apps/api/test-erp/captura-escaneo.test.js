@@ -1,5 +1,5 @@
 import test,{before,after} from 'node:test';import assert from 'node:assert/strict';import {randomUUID} from 'node:crypto';
-import {owner,config,USERS,sesion,nuevaApp,cliente,capturarOrden} from './helpers.js';
+import {owner,config,sesion,nuevaApp,cliente,capturarOrden} from './helpers.js';
 let app,http,admin,recepcion,orden;before(async()=>{app=await nuevaApp({dispatcher:false});http=cliente(app);admin=await sesion('admin');recepcion=await sesion('recepcion');orden=await capturarOrden(http,recepcion);});after(async()=>{await app?.close();await owner.end();});
 const path=()=>`/api/v1/captura/ordenes/${orden.orderId}/escaneos`;
 const revisions=async()=> (await owner.query('SELECT o.revision::text AS order_revision,o.header_revision::text,a.revision::text AS admin_revision FROM orders o JOIN order_admin a ON(a.laboratory_id,a.order_id)=(o.laboratory_id,o.id) WHERE o.laboratory_id=$1 AND o.id=$2',[config.labId,orden.orderId])).rows[0];

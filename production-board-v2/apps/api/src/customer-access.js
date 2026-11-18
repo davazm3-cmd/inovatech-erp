@@ -1,5 +1,5 @@
 import {ApiError} from './security.js';
-import {requireSettings,labScope} from './comun.js';
+import {labScope} from './comun.js';
 import {requireSettingsCaptura} from './dominio/captura-configuracion.js';
 import {validarPoliticaActor,dentroAlcancePersonal,rechazoCaptura} from './dominio/captura-actores.js';
 import {resolveOrderContext,authorizeCapture,authorizeCaptureReferences,authorizeOrder} from './order-access.js';

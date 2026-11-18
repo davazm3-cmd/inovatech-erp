@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { Navigate, useLocation, useNavigate, useNavigationType } from 'react-router-dom';
 import { Helmet } from 'react-helmet';
 import { toast } from 'sonner';
@@ -9,15 +9,6 @@ import TopBar from '@/components/layout/TopBar';
 import ExecutiveBar, { modoBarra, leerPreferenciaBarra, guardarPreferenciaBarra } from '@/components/layout/ExecutiveBar';
 import AvisoEntorno from '@/components/layout/AvisoEntorno';
 import AvisoConfiguracion from '@/components/layout/AvisoConfiguracion';
-import OrdenesPage from '@/components/ordenes/OrdenesPage';
-import ProduccionPage from '@/components/produccion/ProduccionPage';
-import InventariosPage from '@/components/inventarios/InventariosPage';
-import FinanzasPage from '@/components/finanzas/FinanzasPage';
-import LogisticaPage from '@/components/logistica/LogisticaPage';
-import InteligenciaPage from '@/components/inteligencia/InteligenciaPage';
-import EquiposPage from '@/components/equipos/EquiposPage';
-import DentistasPage from '@/components/dentistas/DentistasPage';
-import ConfiguracionPage from '@/components/configuracion/ConfiguracionPage';
 import MiCuenta from '@/components/configuracion/MiCuenta';
 import { InventariosProvider } from '@/components/inventarios/InventariosContext';
 import { Button } from '@/components/ui/button';
@@ -35,6 +26,16 @@ import { useCommand } from '@/lib/useApi';
 import { stationLabel } from '@/lib/flow';
 import { anotarPestana, destinoSinModulos, direccionDe, leerDireccion, pantallaPedida, pestanaRestaurable } from '@/lib/navegacion';
 import { useContextosCaptura } from '@/lib/contextosCaptura';
+// Hoja de ruta, fila 28: cada módulo se descarga la primera vez que se abre.
+const OrdenesPage = lazy(() => import('@/components/ordenes/OrdenesPage'));
+const ProduccionPage = lazy(() => import('@/components/produccion/ProduccionPage'));
+const InventariosPage = lazy(() => import('@/components/inventarios/InventariosPage'));
+const FinanzasPage = lazy(() => import('@/components/finanzas/FinanzasPage'));
+const LogisticaPage = lazy(() => import('@/components/logistica/LogisticaPage'));
+const InteligenciaPage = lazy(() => import('@/components/inteligencia/InteligenciaPage'));
+const EquiposPage = lazy(() => import('@/components/equipos/EquiposPage'));
+const DentistasPage = lazy(() => import('@/components/dentistas/DentistasPage'));
+const ConfiguracionPage = lazy(() => import('@/components/configuracion/ConfiguracionPage'));
 
 // Comando sobre una Unidad de Producción con aviso del resultado. Los rechazos del servidor (revisión cambiada,
 // calidad pendiente, permiso) se muestran tal cual y el tablero se vuelve a leer. `enviar` es el de useCommand: conserva la
@@ -327,6 +328,7 @@ const DashboardPage = () => {
         )}
         <AvisoConfiguracion pendientes={op.configPendiente} can={can} onAbrir={(categoria) => abrir({ module: 'configuracion', tab: categoria })} />
         <Region id="contenido" tabIndex={-1} className="flex min-h-0 flex-1 flex-col outline-none">
+        <Suspense fallback={<div className="flex flex-1 items-center justify-center gap-2 text-sm text-muted-foreground" role="status"><Loader2 className="h-4 w-4 animate-spin" /> Cargando módulo…</div>}>
         {tituloOculto && <h1 className="sr-only">{tituloOculto}</h1>}
         {op.status === 'loading' || (modules.length === 0 && !sinModulos) ? (
           <div className="flex flex-1 items-center justify-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /> Cargando datos del laboratorio…</div>
@@ -407,6 +409,7 @@ const DashboardPage = () => {
             quickNav={quickNav}
           />
         ) : null /* H-104: todo módulo visible tiene su página; ya no hay pantalla de relleno del prototipo. */}
+        </Suspense>
         </Region>
       </div>
     </div>

@@ -32,7 +32,7 @@ const EXPECTED={
 // Condicionales de §9.8 que no son una audiencia por tipo: borrador_* («solo si el borrador es de la clínica») y
 // archivo_* («si el archivo es visible para la clínica»; los cubre captura-ca215-historia.test.js).
 const base='/api/v1/captura/ordenes';
-let configuracionPrevia,portalPrevia,app,http,admin,portal,staffSession,coordinacion,labContext,adminCtx,staffCtx,coordCtx,customer,dentist,item,list;
+let configuracionPrevia,portalPrevia,app,http,admin,portal,staffSession,labContext,adminCtx,staffCtx,coordCtx,customer,dentist,item,list;
 const call=(session,ctx,id,query='')=>http.raw(session,{url:`${base}/${id}/historia${query}`,headers:{'x-order-context':ctx}});
 async function todo(session,ctx,id){const items=[];let cursor='';for(;;){const r=await call(session,ctx,id,`?limit=200${cursor}`);assert.equal(r.status,200,JSON.stringify(r.body));items.push(...r.body.items);if(!r.body.has_more)return items;cursor=`&before_at=${encodeURIComponent(r.body.next_cursor.at)}&before_id=${r.body.next_cursor.id}`;}}
 const post=(path,body)=>http.post(admin,path,body,{extraHeaders:{'x-order-context':labContext}});
@@ -41,7 +41,7 @@ const read=async id=>{const r=await http.raw(admin,{url:`${base}/${id}`,headers:
 before(async()=>{
  configuracionPrevia=await capturarConfiguracion(owner,config.labId,['comercial.precios','clientes.estados','finanzas.credito','ordenes.duplicados','laboratorio.calendario']);await instalarCalendarioSintetico(owner,config.labId,USERS.admin);
  app=await nuevaApp({dispatcher:false});http=cliente(app);
- admin=await sesion('admin');portal=await sesion('logistica');coordinacion=await sesion('coordinador');
+ admin=await sesion('admin');portal=await sesion('logistica');await sesion('coordinador');
  const staffUser=randomUUID();
  const c=await owner.connect();try{await c.query('BEGIN');
   const src=(await c.query("SELECT cd.customer_id,cd.dentist_id FROM customer_dentists cd JOIN customer_profiles cp USING(laboratory_id,customer_id) WHERE cd.laboratory_id=$1 AND cp.code='CLN-001' AND cd.active ORDER BY cd.dentist_id LIMIT 1",[config.labId])).rows[0];assert.ok(src);
