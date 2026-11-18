@@ -332,7 +332,7 @@ export const CATEGORIAS = [
           { id: 'dias_por_linea', type: 'registro', label: 'Días por línea de producción', keyLabel: 'Línea', keyPattern: ESTACION, keyOptions: opcionesLineasYOtros, keyHint: 'Líneas de producción (se administran en «Líneas de producción»). «Otras líneas» se usa para las que no tienen días propios.', value: { type: 'int', min: 1, max: 120, sufijo: 'días' }, aplica: 'El servidor sugiere la fecha compromiso con estos días.' },
           {
             id: 'factor_prioridad', type: 'grupo', label: 'Factor por prioridad', microcopy: 'Multiplica los días de la línea según la prioridad de la orden.',
-            fields: [['normal', 'Normal'], ['alta', 'Alta'], ['urgente', 'Urgente']].map(([id, label]) => ({ id, type: 'decimal', label, min: 0.1, max: 2, step: 0.05, prefijo: '×' })),
+            fields: [['normal', 'Normal'], ['alta', 'Alta']].map(([id, label]) => ({ id, type: 'decimal', label, min: 0.1, max: 2, step: 0.05, prefijo: '×' })),
           },
           { id: 'umbral_riesgo_horas', type: 'decimal', label: 'Umbral de riesgo (horas)', min: 0, max: 240, step: 0.5, microcopy: 'Horas restantes por debajo de las cuales una orden se marca en riesgo.' },
           { id: 'umbral_incumplimiento_horas', type: 'decimal', label: 'Umbral de incumplimiento (horas)', min: 0, max: 240, step: 0.5, microcopy: 'Horas restantes por debajo de las cuales se considera que no se cumplirá.' },
@@ -492,7 +492,7 @@ export const CATEGORIAS = [
               { id: 'codigo', type: 'text', label: 'Clave', max: 41, required: true, pattern: /^[a-z][a-z0-9-]{1,40}$/, patternHint: 'Minúsculas, números y guiones (2 a 41).' },
               { id: 'etiqueta', type: 'text', label: 'Nombre', max: 120, required: true },
               { id: 'tipo', type: 'select', label: 'Tipo', options: opciones([['bono', 'Bono'], ['penalizacion', 'Penalización']]) },
-              { id: 'condicion', type: 'select', label: 'Condición', options: opciones([['prioridad_urgente', 'Orden urgente'], ['prioridad_alta', 'Orden de prioridad alta'], ['marca_bono_calidad', 'Marca de bono de calidad'], ['marca_penalizacion_retrabajo', 'Marca de retrabajo imputable'], ['marca_penalizacion_nc', 'Marca de no conformidad imputable'], ['repeticion', 'Reproceso de estación']]) },
+              { id: 'condicion', type: 'select', label: 'Condición', options: opciones([['prioridad_alta', 'Orden de prioridad alta'], ['marca_bono_calidad', 'Marca de bono de calidad'], ['marca_penalizacion_retrabajo', 'Marca de retrabajo imputable'], ['marca_penalizacion_nc', 'Marca de no conformidad imputable'], ['repeticion', 'Reproceso de estación']]) },
               { id: 'porcentaje', type: 'texto-num', label: 'Porcentaje', ...FORMATO.porcentaje },
               { id: 'aplica_a', type: 'select', label: 'Aplica a', options: opciones([['todos', 'Todos'], ['responsable', 'Responsable'], ['colaboradores', 'Colaboradores']]) },
               { id: 'activo', type: 'toggle', label: 'Activa' },

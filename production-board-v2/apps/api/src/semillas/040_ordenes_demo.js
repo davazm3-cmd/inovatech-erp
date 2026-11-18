@@ -16,15 +16,15 @@ const TECNICOS = ['EMP-01', 'EMP-02', 'EMP-03', 'EMP-04', 'EMP-05', 'EMP-06'];
 // [clave, cliente, dentista, paciente, trabajos [[variante, cantidad]], prioridad, días atrás, etapa, opciones]
 // Etapas: revision · correccion · aprobada · en:<estación> · calidad · rechazada · retrabajo · regreso · lista · entregada
 const ESCENARIOS = [
-  ['o01', 'CL-01', 'DOC-01', 'Valeria Campos', [['Corona de zirconio', '1']], 'urgente', 0.12, 'revision'],
+  ['o01', 'CL-01', 'DOC-01', 'Valeria Campos', [['Corona de zirconio', '1']], 'alta', 0.12, 'revision'],
   ['o02', 'CL-01', 'DOC-02', 'Rodrigo Salinas', [['Prótesis total', '1']], 'normal', 0.18, 'revision'],
   ['o03', 'CL-02', 'DOC-03', 'Elena Gutiérrez', [['Corona sobre implante', '1']], 'alta', 0.25, 'revision'],
   ['o04', 'CL-03', 'DOC-05', 'Marco Antonio Ruiz', [['Carilla de porcelana', '1']], 'normal', 0.35, 'correccion'],
   ['o05', 'CL-04', 'DOC-06', 'Carmen Delgado', [['Puente metal-cerámica', '3']], 'alta', 1.0, 'aprobada'],
   ['o06', 'CL-02', 'DOC-04', 'José Luis Peña', [['Esquelético', '1']], 'normal', 1.2, 'en:recepcion'],
-  ['o07', 'CL-04', 'DOC-07', 'Ana María Solís', [['Corona sobre implante', '1']], 'urgente', 0.45, 'en:escaneo'],
+  ['o07', 'CL-04', 'DOC-07', 'Ana María Solís', [['Corona sobre implante', '1']], 'alta', 0.45, 'en:escaneo'],
   ['o08', 'CL-01', 'DOC-01', 'Lucía Mendoza', [['Prótesis parcial flexible', '1']], 'normal', 0.7, 'en:recepcion'],
-  ['o09', 'CL-01', 'DOC-02', 'Fernando Aguilar', [['Puente de zirconio', '4']], 'urgente', 1.6, 'en:diseno'],
+  ['o09', 'CL-01', 'DOC-02', 'Fernando Aguilar', [['Puente de zirconio', '4']], 'alta', 1.6, 'en:diseno'],
   ['o10', 'CL-02', 'DOC-03', 'Patricia Núñez', [['Corona de zirconio', '1']], 'normal', 1.8, 'en:diseno', {pago: 'total'}],
   ['o11', 'CL-03', 'DOC-05', 'Raúl Ortega', [['Prótesis híbrida', '1']], 'alta', 5.0, 'en:diseno', {anticipo: '5000.00'}],
   ['o12', 'CL-04', 'DOC-06', 'Gabriela Fuentes', [['Rebase de prótesis', '1']], 'normal', 1.7, 'en:diseno'],
@@ -42,7 +42,7 @@ const ESCENARIOS = [
   ['o24', 'CL-01', 'DOC-02', 'Diego Salazar', [['Corona de zirconio', '1']], 'normal', 10, 'entregada', {entregaDias: 3, pago: 'total'}],
   ['o25', 'CL-02', 'DOC-03', 'Marta Ríos', [['Puente metal-cerámica', '3']], 'alta', 11, 'entregada', {entregaDias: 4, pago: 'total'}],
   ['o26', 'CL-03', 'DOC-05', 'Luis Fernández', [['Esquelético', '1']], 'normal', 13, 'entregada', {entregaDias: 2, tarde: true}],
-  ['o27', 'CL-04', 'DOC-06', 'Carla Méndez', [['Corona sobre implante', '1']], 'urgente', 12, 'entregada', {entregaDias: 6, pago: 'total'}],
+  ['o27', 'CL-04', 'DOC-06', 'Carla Méndez', [['Corona sobre implante', '1']], 'alta', 12, 'entregada', {entregaDias: 6, pago: 'total'}],
   ['o28', 'DOC-10', 'DOC-10', 'Tomás Reyes', [['Prótesis parcial flexible', '1']], 'normal', 40, 'entregada', {entregaDias: 31}],
   ['o29', 'CL-06', 'DOC-08', 'Laura Pineda', [['Prótesis parcial flexible', '1']], 'normal', 36, 'entregada', {entregaDias: 28}],
   ['o30', 'CL-01', 'DOC-01', 'Víctor Hugo Díaz', [['Esquelético', '1']], 'normal', 21, 'entregada', {entregaDias: 15, pago: 'total'}],
@@ -51,7 +51,7 @@ const ESCENARIOS = [
   ['o33', 'CL-01', 'DOC-02', 'Gloria Sandoval', [['Prótesis total', '1']], 'alta', 19, 'entregada', {entregaDias: 10, pago: 'total'}],
   ['o34', 'CL-02', 'DOC-03', 'Ernesto Valdés', [['Corona de zirconio', '1']], 'normal', 24, 'entregada', {entregaDias: 18, pago: 'total'}],
   ['o35', 'CL-04', 'DOC-07', 'Adriana Lozano', [['Prótesis total', '1']], 'normal', 26, 'entregada', {entregaDias: 20, tarde: true, pago: 'total'}],
-  ['o36', 'DOC-09', 'DOC-09', 'Ramiro Castañeda', [['Corona de zirconio', '1']], 'urgente', 15, 'entregada', {entregaDias: 11}],
+  ['o36', 'DOC-09', 'DOC-09', 'Ramiro Castañeda', [['Corona de zirconio', '1']], 'alta', 15, 'entregada', {entregaDias: 11}],
   // DOC-09 es el cliente de ejemplo «inactivo de 1 a 30 días»: esta orden vieja, sin material, hace que nunca cuente como
   // cliente nuevo del mes (la alerta los excluye), así la prueba de alertas no depende del día del mes.
   ['o37', 'DOC-09', 'DOC-09', 'Sergio Vargas', [['Rebase de prótesis', '1']], 'normal', 45, 'entregada', {entregaDias: 43}],

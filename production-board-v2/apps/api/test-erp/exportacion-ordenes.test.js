@@ -45,7 +45,7 @@ test('CSV conserva una instantánea ante captura y cambio concurrentes, con hash
   const download=descargar();await entered;
   try {
    const busy=await descargar();assert.equal(busy.status,429);await busy.text();
-   const changed=await http.post(writer,`/api/v1/tablero/ordenes/${order.orderId}/datos`,{expected_revision:detail.revision,priority:'urgente',reason:'CSV concurrente · SINTÉTICO'});
+   const changed=await http.post(writer,`/api/v1/tablero/ordenes/${order.orderId}/datos`,{expected_revision:detail.revision,priority:'alta',reason:'CSV concurrente · SINTÉTICO'});
    assert.equal(changed.status,200,JSON.stringify(changed.body));
    const added=await capturarOrden(http,await sesion('recepcion'),{patient:'Alta posterior al corte CSV · SINTÉTICO'});
    const addedDetail=(await http.get(writer,`/api/v1/tablero/ordenes/${added.orderId}`)).body;

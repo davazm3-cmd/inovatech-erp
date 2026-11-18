@@ -56,7 +56,7 @@ test('RAW conserva todas las filas mientras captura, corrección y cancelación 
   const before=await read(cfg);assert.equal(before.producers,1);assert.ok(before.rows.length);
   const created=await capturarOrden(http,recepcion,{patient:'Fuente Unidades · SINTÉTICO'}),path='/api/v1/tablero/ordenes/'+created.orderId;
   for(const stage of ['captura','correccion','cancelacion']){
-   if(stage==='correccion'){const detail=await http.get(admin,path);const result=await http.post(admin,path+'/datos',{expected_revision:detail.body.revision,priority:'urgente',reason:'Fuente Unidades · SINTÉTICO'});assert.equal(result.status,200);}
+   if(stage==='correccion'){const detail=await http.get(admin,path);const result=await http.post(admin,path+'/datos',{expected_revision:detail.body.revision,priority:'alta',reason:'Fuente Unidades · SINTÉTICO'});assert.equal(result.status,200);}
    if(stage==='cancelacion'){const detail=await http.get(admin,path);const result=await http.post(admin,path+'/cancelacion',{expected_revision:detail.body.revision,reason:'Fuente Unidades · SINTÉTICO'});assert.equal(result.status,200);}
    const actual=await read(cfg),canonical=await read({...config});
    assert.equal(actual.producers,0,stage+' no vuelve a ejecutar las UP');
@@ -153,7 +153,7 @@ test('ANALYZE no revoca certificado ni reuso; forma parcial/WHEN/args y adjunto 
 });
 
 test('DDL confirmado entre lecturas calientes calcula SQL completo tras disable/write/enable sin lector intermedio',async()=>{
- const cfg={...config},before=await read(cfg),row=before.rows.find(x=>x.status==='en_flujo');assert.ok(row);const next=row.priority==='normal'?'urgente':'normal';
+ const cfg={...config},before=await read(cfg),row=before.rows.find(x=>x.status==='en_flujo');assert.ok(row);const next=row.priority==='normal'?'alta':'normal';
  const writer=await owner.connect();
  try{
   await writer.query('BEGIN');await writer.query('ALTER TABLE order_admin DISABLE TRIGGER unit_record_change');

@@ -149,7 +149,7 @@ classDiagram
 ```
 
 Valores: `review_status` es `borrador`, `en_revision`, `requiere_correccion` o `revisada_conforme`;
-`incorporation_status` es `pendiente`, `parcial` o `incorporada`; `priority` es `normal`, `alta` o `urgente`;
+`incorporation_status` es `pendiente`, `parcial` o `incorporada`; `priority` es `normal` o `alta`;
 `amount_source` es `lista` o `manual`; `production_units.status` es `en_flujo`, `lista`, `entregada` o `cancelada`.
 Restricciones: `(review_status='revisada_conforme') = (approved_at IS NOT NULL)`; una orden aprobada no retrocede ni
 cambia su importe (`guard_order_admin`); `order_admin_cancelacion_sin_entrega`.

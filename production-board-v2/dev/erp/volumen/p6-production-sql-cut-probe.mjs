@@ -29,7 +29,7 @@ const stationRank=stations=>new Map(stations.map((s,i)=>[s.id,i]));
 function row(u,ordinal,rank,version){
   return {unit_key:u.uuid??`pending:${u.id}:${ordinal}`,source_ordinal:ordinal,
     station_rank:rank.get(u.station)??9999,delivered:Boolean(u.delivered),pending:Boolean(u.pendiente),
-    risk_rank:u.sla==='ok'?1:0,priority_rank:u.priority==='urgente'?0:u.priority==='alta'?1:2,
+    risk_rank:u.sla==='ok'?1:0,priority_rank:u.priority==='alta'?0:1,
     waiting_h:u.waitingHours??0,sort_key:u.uuid??u.id,version,payload:u};
 }
 async function insertRows(rows){

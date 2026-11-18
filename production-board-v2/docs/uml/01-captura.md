@@ -226,7 +226,7 @@ classDiagram
   orders "1" --> "*" order_events : eventos
 ```
 
-`order_admin.review_status` solo admite `borrador | en_revision | requiere_correccion | revisada_conforme`; `incorporation_status` solo `pendiente | parcial | incorporada`; `priority` solo `normal | alta | urgente`. `order_contexts.kind`: lab_staff, lab_admin, technician, independent_dentist, clinic_admin, clinic_staff, clinic_dentist.
+`order_admin.review_status` solo admite `borrador | en_revision | requiere_correccion | revisada_conforme`; `incorporation_status` solo `pendiente | parcial | incorporada`; `priority` solo `normal | alta`. `order_contexts.kind`: lab_staff, lab_admin, technician, independent_dentist, clinic_admin, clinic_staff, clinic_dentist.
 
 ### 4.2 Cotización, presupuesto y revisión
 

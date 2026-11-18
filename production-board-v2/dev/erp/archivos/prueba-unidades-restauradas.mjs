@@ -58,7 +58,7 @@ try{
   try{before=(await listaUnidades(observed,stable,30)).rows;assert.deepEqual((await listaUnidades(observed,stable,30)).rows,before);assert.equal(producers,2);}
   finally{await runtime.query('ROLLBACK');}
   const unit=before.find(x=>x.status==='en_flujo');assert.ok(unit,'La prueba pequeña exige una UP sintética en flujo');
-  const priority=unit.priority==='normal'?'urgente':'normal';
+  const priority=unit.priority==='normal'?'alta':'normal';
   const changed=await restored.query('UPDATE order_admin SET priority=$3,revision=revision+1 WHERE laboratory_id=$1 AND order_id=$2',[laboratoryId,unit.order_id,priority]);assert.equal(changed.rowCount,1);
   assert.equal((await restored.query('SELECT unit_change_valid() AS valid')).rows[0].valid,false);
   await runtime.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
