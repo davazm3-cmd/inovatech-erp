@@ -21,7 +21,7 @@ test('recupera más de cincuenta UP con importes, orden y totales completos, inc
   assert.ok(reference.items.length>50);
   const cut=ok(await http.post(admin,'/api/v1/inventario/consumo-up/lista/consultas',{estado:'todas'}),201);
   const detail=ok(await http.get(admin,`/api/v1/tablero/ordenes/${orderId}`));
-  ok(await http.post(admin,`/api/v1/tablero/ordenes/${orderId}/datos`,{expected_revision:detail.revision,priority:'urgente',reason:'Corrección · SINTÉTICO'}));
+  ok(await http.post(admin,`/api/v1/tablero/ordenes/${orderId}/datos`,{expected_revision:detail.revision,priority:'alta',reason:'Corrección · SINTÉTICO'}));
   const items=[];let cursor=null;
   do{
     const page=ok(await http.get(admin,`/api/v1/inventario/consumo-up/lista?consulta_id=${cut.consulta_id}&limit=50${cursor?'&cursor='+cursor:''}`));

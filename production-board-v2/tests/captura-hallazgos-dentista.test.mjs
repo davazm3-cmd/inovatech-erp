@@ -35,7 +35,8 @@ test('D3: «Mis órdenes» se vuelve a leer al guardar o enviar desde la Captura
  assert.match(lista,/addEventListener\(EVENTO_ORDEN_GUARDADA/);assert.match(lista,/corregir, targetCustomerId, refresco\]/);
 });
 
-test('D8/D9: los avisos nombran los pasos 8 y 9 y los cuatro tipos de trabajo',()=>{
- assert.match(leer('apps/web/src/pages/CapturaOrdenPage.jsx'),/Marque lo que envía la clínica \(paso 8\) o agregue un escaneo o archivo \(paso 9\)\./);
- assert.match(leer('apps/web/src/components/captura/TrabajoCapturaSimple.jsx'),/Elija Fija, Removible, Implante o Barras para habilitar los pasos 3 a 9\./);
+// Barras no lleva terminación cervical y sus pasos se recorren (David, 2026-11-13): los avisos nombran los pasos, sin número.
+test('D8/D9: los avisos nombran los pasos de envío y archivo y los cuatro tipos de trabajo',()=>{
+ assert.match(leer('apps/web/src/pages/CapturaOrdenPage.jsx'),/Marque «Lo que envía la clínica» o agregue un escaneo o archivo en «Subir archivo»\./);
+ assert.match(leer('apps/web/src/components/captura/TrabajoCapturaSimple.jsx'),/Elija Fija, Removible, Implante o Barras para habilitar los pasos siguientes\./);
 });

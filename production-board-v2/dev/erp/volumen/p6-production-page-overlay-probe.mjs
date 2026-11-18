@@ -68,7 +68,7 @@ function overlay(u,o,now,jornada,umbral){
 function row(u,ordinal,rank,version,starts,flow){
   return {unit_key:u.uuid??`pending:${u.id}:${ordinal}`,source_ordinal:ordinal,
     station_rank:rank.get(u.station)??9999,delivered:Boolean(u.delivered),pending:Boolean(u.pendiente),
-    priority_rank:u.priority==='urgente'?0:u.priority==='alta'?1:2,
+    priority_rank:u.priority==='alta'?0:1,
     sort_key:u.uuid??u.id,version,payload:u,operand:operand(u,starts.get(u.uuid)??null,flow)};
 }
 async function insertRows(rows){

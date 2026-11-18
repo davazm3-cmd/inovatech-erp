@@ -275,10 +275,13 @@ test('revisión con observaciones y cambios controlados con motivo', async () =>
   r = await http.post(S.coordinador, `/api/v1/tablero/ordenes/${orderId}/datos`, {expected_revision: d.revision, committed_due_date: '2000-01-01', reason: 'Fecha pasada (prueba)'});
   assert.equal(r.status, 422);
   assert.equal(r.body.code, 'DATOS_INVALIDOS');
-  r = await http.post(S.coordinador, `/api/v1/tablero/ordenes/${orderId}/datos`, {expected_revision: d.revision, priority: 'urgente', reason: 'El cliente adelanta la cita (prueba)'});
+  // David, 2026-11-18: la prioridad solo es normal o alta; 'urgente' ya no existe y la API lo rechaza.
+  r = await http.post(S.coordinador, `/api/v1/tablero/ordenes/${orderId}/datos`, {expected_revision: d.revision, priority: 'urgente', reason: 'Valor retirado (prueba)'});
+  assert.ok([400, 422].includes(r.status), JSON.stringify(r.body));
+  r = await http.post(S.coordinador, `/api/v1/tablero/ordenes/${orderId}/datos`, {expected_revision: d.revision, priority: 'alta', reason: 'El cliente adelanta la cita (prueba)'});
   assert.equal(r.status, 200);
   d = await detalle(orderId);
-  assert.equal(d.priority, 'urgente');
+  assert.equal(d.priority, 'alta');
   r = await http.post(S.coordinador, `/api/v1/tablero/ordenes/${orderId}/incorporacion`, {expected_revision: d.revision});
   assert.equal(r.status, 200, JSON.stringify(r.body));
   assert.equal(r.body.units.length, 1);

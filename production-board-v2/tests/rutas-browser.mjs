@@ -105,6 +105,9 @@ try {
   const nombreRuta = `Ruta E2E ${tag}`;
   await page.getByLabel('Nombre de la ruta').fill(nombreRuta);
   await page.getByLabel('Variante de tipo de trabajo (descripción)').fill('Prueba de navegador · SINTÉTICA');
+  // La línea se elige explícitamente: el editor propone la primera activa, que desde Barras (226) ya no es Fija, y el
+  // «Ruteo del catálogo» solo ofrece rutas de la línea del producto (Inlay de composite es Fija).
+  await elegir(page, page.getByRole('combobox', {name: 'Línea de producción'}), /^Fija$/);
   await page.getByRole('button', {name: 'Agregar nodo'}).click();
   await page.getByLabel('Etiqueta del nodo 1').fill('Diseño CAD');
   await elegir(page, page.getByRole('combobox', {name: 'Estación del nodo 1'}), /^Diseño$/);
@@ -300,7 +303,7 @@ try {
   // Filtros del listado: tipo de trabajo (línea real) y «Mostrar inactivas».
   await page.getByRole('tab', {name: 'Rutas', exact: true}).click();
   await elegir(page, page.getByRole('combobox', {name: 'Tipo de trabajo'}), 'Implanto');
-  await page.locator('[data-ruta="R-IMP-001"]').waitFor();
+  await page.locator('[data-ruta="R-IMP-002"]').waitFor();
   const codigos = await page.locator('[data-ruta]').evaluateAll((els) => els.map((e) => e.getAttribute('data-ruta')));
   assert.ok(codigos.length > 0 && codigos.every((c) => c.startsWith('R-IMP')), `solo rutas de Implanto: ${codigos}`);
   await elegir(page, page.getByRole('combobox', {name: 'Tipo de trabajo'}), 'Todos');

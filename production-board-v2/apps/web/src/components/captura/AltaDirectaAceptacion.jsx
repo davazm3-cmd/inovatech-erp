@@ -3,7 +3,7 @@ import {validarAltaDirectaAceptacion} from './altaDirectaAceptacion.mjs';
 import {longitudTexto} from '../../../../../shared/captura-textos.mjs';
 
 export default function AltaDirectaAceptacion({form,preview,onSubmit,disabled=false}){
- const [priority,setPriority]=useState(''),[siteId,setSiteId]=useState(''),[observations,setObservations]=useState(''),[commitments,setCommitments]=useState({}),[errors,setErrors]=useState([]);
+ const [priority,setPriority]=useState(''),[siteId]=useState(''),[observations,setObservations]=useState(''),[commitments,setCommitments]=useState({}),[errors,setErrors]=useState([]);
  const keys=(form?.works??[]).map(work=>work.id).join(':');
  useEffect(()=>{setCommitments({});setErrors([]);},[keys]);
  const update=(key,field,value)=>setCommitments(current=>({...current,[key]:{committed_due_date:'',requested_due_date_response:'',reason_code:'',reason:'',...current[key],[field]:value}}));
@@ -23,8 +23,7 @@ export default function AltaDirectaAceptacion({form,preview,onSubmit,disabled=fa
    </fieldset>;
   })}
   <fieldset disabled={disabled||!preview}><legend>Decisión de revisión del laboratorio</legend>
-   <label>Prioridad<select data-capture-id="captura.alta-directa-aceptacion.campo-05" value={priority} onChange={e=>setPriority(e.target.value)}><option value="">Seleccione</option><option value="normal">Normal</option><option value="alta">Alta</option><option value="urgente">Urgente</option></select></label>
-   <label>Sede<select data-capture-id="captura.alta-directa-aceptacion.campo-06" value={siteId} onChange={e=>setSiteId(e.target.value)}><option value="">Sin sede seleccionada</option>{(preview?.sites??[]).filter(site=>site.active!==false).map(site=><option key={site.id} value={site.id}>{site.name||site.display_name}</option>)}</select></label>
+   <label>Prioridad<select data-capture-id="captura.alta-directa-aceptacion.campo-05" value={priority} onChange={e=>setPriority(e.target.value)}><option value="">Seleccione</option><option value="normal">Normal</option><option value="alta">Alta</option></select></label>
    <label>Observaciones<textarea data-capture-id="captura.alta-directa-aceptacion.campo-07" value={observations} onChange={e=>setObservations(e.target.value)}/><small>{longitudTexto(observations)}/4000</small></label>
    <button type="button" data-testid="captura-alta-directa-registrar-aceptar" onClick={submit}>Registrar y aceptar</button>
   </fieldset>

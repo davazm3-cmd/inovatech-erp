@@ -35,8 +35,8 @@ test('la reutilización de pendientes actualiza su antigüedad y respeta una cor
   const next=crearMotorFlujo({...context('2026-10-12T10:00:00Z'),unidadesPendientes:cache}).deriveProductionUnits(data);
   assert.notEqual(next[0].flowAgeDays,first[0].flowAgeDays);
   assert.deepEqual(next,crearMotorFlujo(context('2026-10-12T10:00:00Z')).deriveProductionUnits(data));
-  const corrected={...data,pending:[{...data.pending[0],priority:'urgente'}]};
-  assert.equal(crearMotorFlujo({...context('2026-10-12T10:00:00Z'),unidadesPendientes:cache}).deriveProductionUnits(corrected)[0].priority,'urgente');
+  const corrected={...data,pending:[{...data.pending[0],priority:'alta'}]};
+  assert.equal(crearMotorFlujo({...context('2026-10-12T10:00:00Z'),unidadesPendientes:cache}).deriveProductionUnits(corrected)[0].priority,'alta');
 });
 
 test('las activas reutilizan solo datos estáticos y recalculan minutos, eficiencia, espera, ETA y SLA',()=>{
@@ -53,7 +53,7 @@ test('las activas reutilizan solo datos estáticos y recalculan minutos, eficien
   const late=crearMotorFlujo({...context('2026-10-12T10:00:00Z'),unidadesActivas:cache}).deriveProductionUnits(data);
   assert.deepEqual(late,crearMotorFlujo(context('2026-10-12T10:00:00Z')).deriveProductionUnits(data));
   assert.notEqual(late[0].sla,first[0].sla);
-  const corrected={...data,apiUnits:[{...data.apiUnits[0],priority:'urgente',amount_share:'234.50'},data.apiUnits[1]]};
+  const corrected={...data,apiUnits:[{...data.apiUnits[0],priority:'alta',amount_share:'234.50'},data.apiUnits[1]]};
   const changed=crearMotorFlujo({...context('2026-10-12T10:00:00Z'),unidadesActivas:cache}).deriveProductionUnits(corrected);
-  assert.equal(changed[0].priority,'urgente');assert.equal(changed[0].monto,'234.50');
+  assert.equal(changed[0].priority,'alta');assert.equal(changed[0].monto,'234.50');
 });

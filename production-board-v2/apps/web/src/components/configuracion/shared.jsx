@@ -238,7 +238,7 @@ export const SettingRow = ({ field, onNavigateModule, error, children }) => {
             </span>
           )}
           {field.pendiente && (
-            <span title={field.pendiente} className="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-1.5 py-0.5 text-[10px] font-medium text-amber-700">
+            <span title={typeof field.pendiente === 'string' ? field.pendiente : undefined} className="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-1.5 py-0.5 text-[10px] font-medium text-amber-700">
               <Clock3 className="h-2.5 w-2.5" /> Sin efecto todavía
             </span>
           )}

@@ -4,7 +4,7 @@ import {longitudTexto} from '../../../../../shared/captura-textos.mjs';
 export function validarAltaDirectaAceptacion({form,preview,priority,siteId,observations,commitments}){
  const errors=[];
  if(!preview?.laboratory_today||!Array.isArray(preview.date_reasons)||!Array.isArray(preview.sites))errors.push('Consulte las fechas, sedes y motivos vigentes antes de aceptar.');
- if(!['normal','alta','urgente'].includes(priority))errors.push('Seleccione la prioridad.');
+ if(!['normal','alta'].includes(priority))errors.push('Seleccione la prioridad.');
  if(siteId&&!preview?.sites?.some(site=>site.id===siteId&&site.active!==false))errors.push('La sede seleccionada no está disponible.');
  if(longitudTexto(observations)>4000)errors.push('Las observaciones admiten hasta 4,000 caracteres.');
  if(!form?.works?.length||form.works.length!==Object.keys(commitments).length)errors.push('Fije un compromiso para cada trabajo.');

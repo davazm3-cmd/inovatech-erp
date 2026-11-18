@@ -54,7 +54,7 @@ try{
  try{
   const busy=await fetch(url,{headers:headers(writer)});assert.equal(busy.status,429);await busy.text();
   const changed=await http.post(writer,`/api/v1/tablero/ordenes/${target.order_id}/datos`,{expected_revision:target.revision,
-   priority:target.priority==='urgente'?'normal':'urgente',reason:'Corte CSV anual · SINTÉTICO'});
+   priority:target.priority==='alta'?'normal':'alta',reason:'Corte CSV anual · SINTÉTICO'});
   assert.equal(changed.status,200,JSON.stringify(changed.body));
   await capturarOrden(http,await sesion('recepcion'),{patient:'CSV posterior a instantánea · SINTÉTICO'});
  }finally{barrier.release.resolve();}

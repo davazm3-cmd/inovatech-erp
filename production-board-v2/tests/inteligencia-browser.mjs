@@ -74,7 +74,7 @@ const comando = (page, path, body) => page.evaluate(async ({path, body}) => {
 const lectura = (page, path) => page.evaluate(async (p) => (await fetch(`/api/v1${p}`)).status, path);
 
 try {
-  // ── 1. Dirección: lee todo con economía; no gestiona ─────────────────────────────────────────────
+  // ── 1. Dirección: lee todo con economía y, desde la respuesta 42 (David, 2026-10-22), también gestiona ─────────────────────────────────────────────
   {
     const {context, page, errores} = await entrar('direccion');
     await abrirBI(page);
@@ -131,10 +131,9 @@ try {
     paso(`dirección · Calidad (90 días elegido en la interfaz): ${nc} NC = base`);
     await pestana(page, 'Estrategias');
     await page.locator('[data-estrategia]').first().waitFor();
-    assert.equal(await page.getByRole('button', {name: 'Nueva estrategia'}).count(), 0, 'sin gestión no se ofrece alta');
-    assert.equal(await comando(page, '/inteligencia/estrategias', {titulo: 'x', modo_avance: 'manual', responsable_id: '00000000-0000-4000-8000-000000000000',
-      fecha_inicio: '2026-01-01', fecha_limite: '2026-12-31'}), 403);
-    paso('dirección · sin inteligencia.gestionar: la interfaz no ofrece crear y el servidor responde 403');
+    // Dirección tiene los permisos de Administración: se le ofrece el alta. La negativa (sin gestión) la cubre Coordinación (paso 3).
+    assert.equal(await page.getByRole('button', {name: 'Nueva estrategia'}).count(), 1, 'con gestión se ofrece alta');
+    paso('dirección · con inteligencia.gestionar: la interfaz ofrece «Nueva estrategia»');
     assert.deepEqual(errores, []);
     await context.close();
   }
