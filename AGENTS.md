@@ -37,6 +37,10 @@ Captura de orden en `docs/specs/`; convenciones técnicas en `production-board-v
 - Desde `production-board-v2`: `npm ci --ignore-scripts --no-audit --no-fund`, `npm run build`, `npm run lint`,
   `npm test`, `npm run test:api` (arnés) y `npm run test:db-isolation` (clúster desechable). Navegador: ERP-LOCAL-MAC §5.
 - Registrar aprobadas, fallidas, omitidas y no ejecutadas. No desactivar pruebas ni rebajar reglas para obtener verde.
+- Rendimiento: **sin tope de memoria ni de CPU** (David, 2026-11-18). La aplicación usa la RAM y la CPU que necesite;
+  nada reprueba ni se optimiza por memoria o CPU, solo por tiempos de respuesta. Los topes de informes P6/P7 (512 MiB,
+  1,25 GiB, 2 vCPU) quedan sin efecto. El límite de 70 MiB por archivo y los límites por IP siguen. Detalle: D-A3 en
+  `production-board-v2/docs/ERP-DECISIONES-PENDIENTES.md`.
 
 ## Infraestructura
 - El CI de verificación está autorizado (David, 2026-10-05), pero desde el 2026-10-20 solo corre a mano: sus minutos se

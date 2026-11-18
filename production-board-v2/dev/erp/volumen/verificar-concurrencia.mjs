@@ -18,7 +18,6 @@ import {guardarCheckpointAtomico,resumirHoras} from './checkpoint-jornada.mjs';
 import {ordenarRecursosRonda} from './orden-rondas.mjs';
 import {evaluarAceptacionCincoMinutos} from './aceptacion-cinco-minutos.mjs';
 import {evaluarRecursosCadenciaFija} from './aceptacion-cadencia-fija.mjs';
-import {fallosMemoriaApi} from './memoria-api.mjs';
 import {resumirOleadas} from './oleadas.mjs';
 import {evaluarSoloProduccion} from './aceptacion-solo-produccion.mjs';
 import {createDispatcher} from '../../../apps/api/src/dispatcher.js';
@@ -584,7 +583,6 @@ finally{
   if(soloProduccion)report.fallos.push(...evaluarSoloProduccion({duracionSegundos:duration,cadenciaMs:think,sostenida:report.sostenida,
     oleadas:report.sostenida?.oleadas,valles:report.valles,api:report.api,recursosDb:report.recursos_db,recursosDocker:report.recursos_docker,
     erroresMedicion:report.errores_medicion,cadencia:report.cadencia_produccion}));
-  if(jornada)report.fallos.push(...fallosMemoriaApi(report.api,'Jornada: '));
   if(usoReal&&report.uso_real?.fase){const f=report.uso_real.fase;
     const v=evaluarUsoReal({duracionMs:duration*1000,epochInicio:Date.parse(report.uso_real.inicio_epoch),zona:report.uso_real.zona,
       muestras:f.muestras,presupuestos:report.uso_real.presupuestos,plan:f.plan,resultados:f.resultados,eventosEscritura:f.eventos_escritura,

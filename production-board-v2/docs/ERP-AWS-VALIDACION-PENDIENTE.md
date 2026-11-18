@@ -117,6 +117,8 @@ alcance que David autorice. Este documento no autoriza servicios ni despliegues.
 
 ## Candidatura de arquitectura y costos · 2026-10-12
 
+> **Sin tope de memoria ni de CPU (David, 2026-11-18).** La clase de servidor en Amazon se elige por lo medido en el piloto en Railway, sin topes de memoria o CPU como meta. La prueba de carga del 2026-11-18 (40 usuarios) dejó la API ~95 % ociosa; la clase de 8 vCPU de abajo partió de topes ya retirados.
+
 Para presupuestar, se plantea México Central (`mx-central-1`) como origen,
 PostgreSQL 18 en RDS, API Node 22 en ECS Fargate tras ALB, web en S3 privado
 mediante CloudFront, adjuntos en S3 versionado, OIDC con MFA, secretos y claves

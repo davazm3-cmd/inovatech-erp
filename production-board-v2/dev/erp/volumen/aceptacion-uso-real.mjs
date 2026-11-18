@@ -2,7 +2,6 @@
 // previsto; meta del sprint 0) de la meta dura del sistema (sprint 1; regla fijada antes de medir). Lo que depende de la
 // API (5xx, tiempos agotados, escrituras saturadas, lecturas que no terminan en su minuto) es del sistema; lo que
 // depende del arnés (4xx, sin candidato, excepción del escritor, reloj atrasado) invalida la corrida.
-import {fallosMemoriaApi} from './memoria-api.mjs';
 import {ESCRITURAS_MAX_EN_VUELO,ESCRITURAS_POR_HORA,HORARIO_COPIA,factorHorario,horaLocal} from './uso-real.mjs';
 
 export const VENTANA_MS=300_000;
@@ -15,7 +14,7 @@ const restar=(a,b)=>Object.fromEntries(Object.entries(a??{}).map(([k,v])=>[k,typ
   :v&&typeof v==='object'&&!Array.isArray(v)?restar(v,b?.[k]):v]));
 
 export function evaluarUsoReal({duracionMs,epochInicio,zona,muestras=[],presupuestos={},plan=[],resultados=[],eventosEscritura=[],
-  navegacion=[],minutosApi=[],lagArnes=[],guarda,api,linux=false,porHora=ESCRITURAS_POR_HORA,horario=HORARIO_COPIA}){
+  navegacion=[],minutosApi=[],lagArnes=[],guarda,porHora=ESCRITURAS_POR_HORA,horario=HORARIO_COPIA}){
   const validez=[],meta=[];
   if(!Number.isFinite(duracionMs)||duracionMs<=0||!Number.isFinite(epochInicio)||!zona)return {validez:['Uso real: duración, inicio o zona inválidos'],meta,resumen:null};
   // Horario activo de la copia: si cabe en él, toda la fase dentro (8:00–16:00, u 8:00–20:00 estirada); si no, desde las 8.
@@ -92,7 +91,6 @@ export function evaluarUsoReal({duracionMs,epochInicio,zona,muestras=[],presupue
   const primero=minutosApi.find(m=>m.cache),ultimo=minutosApi.findLast(m=>m.cache);
   const reconstrucciones=primero&&ultimo?{cache:restar(ultimo.cache,primero.cache),refrescador:restar(ultimo.refrescador,primero.refrescador),
     refrescador_lecturas:restar(ultimo.refrescador_lecturas,primero.refrescador_lecturas),desde_ms:primero.offset_ms,hasta_ms:ultimo.offset_ms}:null;
-  if(linux)meta.push(...fallosMemoriaApi(api,'Uso real: '));
   return {validez,meta,resumen:{rutas,escrituras,horas,lag_arnes_p99_max_ms:lagMax,reconstrucciones,guarda:guarda??null,
     escrituras_previstas:previstas,escrituras_nominales:nominal,escrituras_por_hora:total('ok')/(duracionMs/3_600_000)}};
 }

@@ -4971,7 +4971,8 @@ petición explícita (D-A5e y sprint 5).
 - **Por decidir:** estricta (un solo productor con espera) o acotada (último estado auditado con marca visible).
 - **Afecta a:** sprints 1b y 4a. **Fecha límite:** fin del sprint 1. **Valor por omisión:** estricta.
 
-**D-A3 [O] · Umbral de memoria de la API**
+**D-A3 [O] · Umbral de memoria de la API** · **SUSTITUIDA el 2026-11-18**
+- **Sin tope de memoria ni de CPU (David, 2026-11-18).** Se elimina cualquier tope de memoria o de CPU para la API, PostgreSQL, Keycloak y el portal. La prioridad es el rendimiento de la aplicación: usa la RAM y la CPU que necesite. Ninguna prueba, puerta, plan ni revisión reprueba o pide optimizar por memoria o CPU; se miden e informan solo para dimensionar el servidor. Las metas que deciden son los tiempos de respuesta que nota el usuario. Sustituye D-A3 (512 MiB y luego 1,25 GiB) y los 2 vCPU usados como meta en P6/P7; esas cifras de los informes son históricas. No son topes de este tipo el máximo de 70 MiB por archivo (R-145), los límites por IP (H-32) ni la cuota del Docker del Mac, que solo protege el equipo compartido: un resultado medido con esa cuota no define un límite del producto. El arnés ya no reprueba por memoria: se retiró `dev/erp/volumen/memoria-api.mjs` y su umbral en las puertas de cinco minutos, cadencia fija, jornada, uso real y Railway; la memoria se sigue midiendo en los informes. Lo que sigue en esta ficha es historial.
 - **Hoy:** 512 MiB en el arnés desde el 2026-10-12, «provisional, sin confirmación»; medido 624 MiB local y 702 MiB en
   Railway (`VmRSS`); la cifra local de macOS no es comparable con la de Linux.
 - **Por decidir:** si 512 MiB es el límite del host real o una herencia del plan; se mide como `VmRSS` en Linux.

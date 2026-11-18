@@ -115,10 +115,9 @@ test('arnés lento, contadores faltantes o plan fuera del ritmo nominal invalida
   contiene(r.validez,'plan de 400 escrituras frente a 507');
 });
 
-test('memoria: en Linux exige VmHWM ≤ 1,25 GiB; en el Mac no se evalúa',()=>{
-  const e=completo();e.api={linux:{vmhwm_bytes:1.5*1024**3}};
-  contiene(evaluarUsoReal(e).meta,'VmHWM API >1,25 GiB');
-  e.api={};e.linux=false;
+// Sin tope de memoria ni CPU (David, 2026-11-18): la memoria se mide e informa, no reprueba.
+test('memoria alta de la API no reprueba la prueba de uso real',()=>{
+  const e=completo();e.api={linux:{vmhwm_bytes:8*1024**3}};
   assert.deepEqual(evaluarUsoReal(e).meta,[]);
 });
 
