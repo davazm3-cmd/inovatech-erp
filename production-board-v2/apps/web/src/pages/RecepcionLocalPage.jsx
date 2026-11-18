@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { api } from '@/lib/api';
+import { marcarCierreSesion } from '@/lib/salidaSesion';
 import RecepcionPanel from '@/components/inventarios/RecepcionPanel';
 
 // Página persistente de recepción de materiales (Fase 3.3), con la misma sesión OIDC que Órdenes.
@@ -18,7 +19,7 @@ export default function RecepcionLocalPage() {
   }, []);
   async function logout() {
     const response = await fetch('/auth/logout', { method: 'POST', credentials: 'same-origin', headers: { 'X-CSRF-Token': session.csrf_token } });
-    if (response.ok) window.location.assign('/inventario/recepcion');
+    if (response.ok) { marcarCierreSesion(); window.location.assign('/inventario/recepcion'); }
   }
   return <main className="min-h-screen bg-background text-foreground p-4 md:p-8">
     <div className="mx-auto max-w-4xl space-y-6">
