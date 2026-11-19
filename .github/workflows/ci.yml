@@ -117,7 +117,8 @@ jobs:
         with:
           fetch-depth: 0
       # El nombre del job no cambia: la protección de main lo exige por ese nombre. La prueba sin base
-      # tests/migraciones-integradas.test.mjs ejecuta este mismo script sobre repositorios de git desechables.
+      # tests/migraciones-integradas.test.mjs ejecuta este mismo script sobre repositorios de git desechables, y npm run
+      # verificar (dev/erp/verificar-pr.mjs) contra dev antes de cada push; ahí HASTA es el commit que se sube (aquí, HEAD).
       - name: Solo se agregan migraciones nuevas, con número mayor que la última integrada (AGENTS.md)
         env:
           BASE_PR: ${{ github.event.pull_request.base.sha }}
@@ -128,7 +129,7 @@ jobs:
             echo "Sin base de comparación (primer push o rama nueva): nada que verificar."; exit 0
           fi
           dir=production-board-v2/apps/api/migrations
-          cambios=$(git diff --name-status --no-renames "$base" HEAD -- "$dir" | grep -v '^A' || true)
+          cambios=$(git diff --name-status --no-renames "$base" "${HASTA:-HEAD}" -- "$dir" | grep -v '^A' || true)
           if [ -n "$cambios" ]; then
             echo "Una migración ya integrada no se edita, borra ni renombra: se corrige con una nueva."
             echo "$cambios"; exit 1
@@ -142,7 +143,7 @@ jobs:
           if printf '%s\n' "$ultima" | grep -Eq '^[0-9]{3}_'; then
             ultnum=${ultima%%_*}; siguiente=$(printf '%03d' $((10#$ultnum + 1)))
           fi
-          nuevas=$(git diff --name-only --diff-filter=A --no-renames "$base" HEAD -- "$dir" || true)
+          nuevas=$(git diff --name-only --diff-filter=A --no-renames "$base" "${HASTA:-HEAD}" -- "$dir" || true)
           fallo=0; vistos=" "
           while IFS= read -r ruta; do
             [ -n "$ruta" ] || continue

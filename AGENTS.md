@@ -37,6 +37,8 @@ Captura de orden en `docs/specs/`; convenciones técnicas en `production-board-v
 - Desde `production-board-v2`: `npm ci --ignore-scripts --no-audit --no-fund`, `npm run build`, `npm run lint`,
   `npm test`, `npm run test:api` (arnés) y `npm run test:db-isolation` (clúster desechable). Navegador: ERP-LOCAL-MAC §5.
 - Registrar aprobadas, fallidas, omitidas y no ejecutadas. No desactivar pruebas ni rebajar reglas para obtener verde.
+- El gancho versionado `.githooks/pre-push` (`npm run verificar`; instalación en ERP-LOCAL-MAC §1) no se salta con
+  `--no-verify` ni se desactiva sin el OK de David. Si falla, se corrige la causa o se le informa.
 
 ## Infraestructura
 - El CI de verificación está autorizado (David, 2026-10-05), pero desde el 2026-10-20 solo corre a mano: sus minutos se
