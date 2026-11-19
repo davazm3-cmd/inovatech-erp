@@ -43,11 +43,14 @@ jobs:
       - run: npm run lint
       - run: npm run build
       - run: npm test
-      - name: El oráculo de dinero reproduce su resultado (70/70 · 44/44 · 10/10)
+      # Sondas 39/39 y comprobaciones K 8/8 (tests/oraculo/LEEME.md): C5 (David, 2026-11-09) retiró el descuento del dentista
+      # (S-06, S-31 y S-32, commit f3f0d52) y el descuento por línea, DP6 (S-09, S-41, K-04 y K-05, commit 374bf48). El total
+      # sigue en 70/70: hoy da 61/70 por los nueve casos de Convenio (C1) y este paso falla a propósito hasta resolverlo.
+      - name: El oráculo de dinero reproduce su resultado (70/70 · 39/39 · 8/8)
         run: |
           node tests/oraculo/calc-spec.mjs > /dev/null
           git diff --exit-code -- tests/oraculo/resultados-spec.json
-          node -e "const r=require('./tests/oraculo/resultados-spec.json').resumen; if(r.total!=='70/70'||r.sondas!=='44/44'||r.comprobaciones_dec_cap_109!=='10/10'){console.error(r);process.exit(1)}"
+          node -e "const r=require('./tests/oraculo/resultados-spec.json').resumen; if(r.total!=='70/70'||r.sondas!=='39/39'||r.comprobaciones_dec_cap_109!=='8/8'){console.error(r);process.exit(1)}"
 
   api:
     name: Suite de API (PostgreSQL y Keycloak reales, base de prueba nueva)
