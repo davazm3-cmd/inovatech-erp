@@ -17,7 +17,8 @@ function completo(){
     minutosApi:Array.from({length:61},(_,minuto)=>({minuto,offset_ms:minuto*60_000,cache:{tablero:{productores:minuto,miss:{expired:minuto*2}}},
       refrescador:{refrescos:minuto},refrescador_lecturas:null})),
     lagArnes:Array.from({length:60},(_,k)=>({minuto:k+1,p99_ms:12,max_ms:30})),
-    guarda:{franja:900,mediana:1000,dia_semana_frontera:2},api:{linux:{vmhwm_bytes:1024**3}},linux:true};
+    guarda:{franja:900,mediana:1000,dia_semana_frontera:2},api:{linux:{vmhwm_bytes:1024**3}},linux:true,
+    contenido:{forma:{},ejemplos:[],contrastes:Array.from({length:60},(_,k)=>({minuto:k+1,api:500,base:500,diferencia:0,tolerancia:0,ok:true,ms:15}))}};
 }
 const contiene=(xs,texto)=>assert.ok(xs.some(x=>x.includes(texto)),`${texto} :: ${xs.join(' | ')}`);
 
@@ -132,4 +133,14 @@ test('puerta 3: una reconstrucción de unidades o historial por coverage durante
   contiene(r.validez,'historial reconstruyó 1 veces por coverage');
   assert.ok(!r.validez.some(x=>x.includes('unidades reconstruyó')));
   assert.deepEqual(evaluarUsoReal(completo()).validez,[]);
+});
+
+test('contenido: forma mal o contraste fuera de tolerancia es de la meta; sin contrastes suficientes invalida',()=>{
+  const e=completo();e.contenido.forma={'/api/v1/tablero/ordenes':2};e.contenido.contrastes[5]={...e.contenido.contrastes[5],base:503,diferencia:3,tolerancia:1,ok:false};
+  const r=evaluarUsoReal(e);
+  contiene(r.meta,'/api/v1/tablero/ordenes: 2 respuestas 2xx con contenido mal formado');contiene(r.meta,'1 contrastes con la base fuera de tolerancia');
+  assert.deepEqual(r.validez,[]);assert.equal(r.resumen.contenido.contraste_ms_total,900);
+  const pocos=completo();pocos.contenido.contrastes=pocos.contenido.contrastes.slice(0,40);
+  contiene(evaluarUsoReal(pocos).validez,'40/60 contrastes con la base');
+  const sin=completo();delete sin.contenido;contiene(evaluarUsoReal(sin).validez,'sin validación de contenido');
 });

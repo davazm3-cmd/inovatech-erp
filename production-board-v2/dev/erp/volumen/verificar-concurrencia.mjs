@@ -23,6 +23,7 @@ import {evaluarSoloProduccion} from './aceptacion-solo-produccion.mjs';
 import {createDispatcher} from '../../../apps/api/src/dispatcher.js';
 import {HORARIO_COPIA,RUTAS_SONDEO,INTERVALO_SONDEO_MS,ROL_ESCRITURA,crearEscritorUsoReal,densidadFrontera,ejecutarPlanAbierto,leerHorario,planEscrituras} from './uso-real.mjs';
 import {evaluarUsoReal} from './aceptacion-uso-real.mjs';
+import {validarForma,evaluarContraste,toleranciaCapturas,SQL_ORDENES_A_LA_HORA,DIAS_VENTANA_ORDENES} from './contenido-uso-real.mjs';
 const arg=(key,def)=>{const i=process.argv.indexOf(key);return i<0?def:process.argv[i+1];};
 // --usuarios N: actores simultáneos (20 por omisión, el protocolo P6/P7).
 const USUARIOS=Number(arg('--usuarios','20'));
@@ -241,7 +242,8 @@ async function faseUsoReal(allowed,capacidades){
   // cortada (o un Mac apagado que deja de bajar resultados) conserve lo medido hasta ese minuto en el volumen donde corre.
   const marcas={muestras:0,resultados:0,navegacion:0,eventos_escritura:0,minutos_api:0};
   const parcial=minuto=>{try{const linea={minuto,escrito:new Date().toISOString()};
-    for(const k of Object.keys(marcas)){linea[k]=f[k].slice(marcas[k]);marcas[k]=f[k].length;}
+    for(const k of ['muestras','resultados','navegacion','eventos_escritura','minutos_api']){linea[k]=f[k].slice(marcas[k]);marcas[k]=f[k].length;}
+    linea.contrastes=f.contenido.contrastes.slice(marcas.contrastes??0);marcas.contrastes=f.contenido.contrastes.length;linea.forma=f.contenido.forma;
     linea.lag_arnes=f.lag_arnes.at(-1)??null;appendFileSync(`${output}.parcial.jsonl`,JSON.stringify(linea)+'\n',{mode:0o600});}
     catch(e){report.errores_medicion.push(`parcial minuto ${minuto}: ${e.message}`);}};
   let start=performance.now();await snapshot(0);
@@ -249,8 +251,24 @@ async function faseUsoReal(allowed,capacidades){
   ur.inicio_epoch=new Date(performance.timeOrigin+start).toISOString();
   f.plan=planEscrituras({epochInicio:performance.timeOrigin+start,duracionMs,zona,horario});
   ur.fase=f;
-  const registrar=(p,index,origen,ruta,r)=>f.muestras.push({ruta,origen,perfil:p.profile,actor:index,status:r.status,ms:r.ms,bytes:r.bytes,
-    error:r.error,inicio_ms:r.startedAt-start,fin_ms:r.endedAt-start});
+  // Punto 6: forma de cada respuesta 2xx (en el generador, sin base) y, para las dos marcas de órdenes, la última vista
+  // para el contraste por minuto contra la base.
+  f.contenido={forma:{},ejemplos:[],contrastes:[]};const ultimaMarca={};
+  const registrar=(p,index,origen,ruta,r)=>{const problemas=validarForma(ruta,r.status,r.body);
+    if(problemas.length){f.contenido.forma[ruta]=(f.contenido.forma[ruta]??0)+1;
+      if(f.contenido.ejemplos.length<20)f.contenido.ejemplos.push({ruta,inicio_ms:r.startedAt-start,problemas});}
+    if(r.status===200&&ruta==='/api/v1/tablero/ordenes'&&Number.isFinite(r.body?.counts?.all))ultimaMarca.pagina={ruta,api:r.body.counts.all,asof:r.body.corte};
+    if(r.status===200&&ruta==='/api/v1/tablero/ordenes/resumen'&&Number.isFinite(r.body?.counts?.all))ultimaMarca.resumen={ruta,api:r.body.counts.all,asof:r.body.calculado_en};
+    f.muestras.push({ruta,origen,perfil:p.profile,actor:index,status:r.status,ms:r.ms,bytes:r.bytes,error:r.error,inicio_ms:r.startedAt-start,fin_ms:r.endedAt-start,
+      ...(problemas.length?{contenido:problemas.length}:{})});};
+  const contrastar=async minuto=>{const m=ultimaMarca[minuto%2?'pagina':'resumen']??ultimaMarca.pagina??ultimaMarca.resumen;if(!m)return;
+    const t=performance.now(),c=await owner.connect();
+    try{await c.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
+      const base=(await c.query(SQL_ORDENES_A_LA_HORA,[config.labId,m.asof,DIAS_VENTANA_ORDENES])).rows[0].n;await c.query('COMMIT');
+      const inicioEpoch=performance.timeOrigin+start,ahora=performance.now()-start;
+      const tolerancia=toleranciaCapturas({asofEpoch:Date.parse(m.asof),inicioEpoch,resultados:f.resultados,lanzadas:f.plan.filter(x=>x.offset_ms<=ahora)});
+      f.contenido.contrastes.push({minuto,...m,...evaluarContraste({api:m.api,base,tolerancia}),ms:performance.now()-t});}
+    catch(e){try{await c.query('ROLLBACK');}catch{}report.errores_medicion.push(`contraste minuto ${minuto}: ${e.message}`);}finally{c.release();}};
   const navegar=async(p,index,slot)=>{const rs=allowed.get(p.profile),resource=rs[(index+slot)%rs.length];
     const r=await call(p.s,resource.path,resource.body);registrar(p,index,'navegacion',resource.path,r);
     if(resource.page&&r.status===201){const page=await call(p.s,`${resource.page}?consulta_id=${r.body.consulta_id}&limit=50`);
@@ -273,7 +291,7 @@ async function faseUsoReal(allowed,capacidades){
     f.resultados.push({...turno,...r,inicio_ms:t-start,fin_ms:performance.now()-start,ms:performance.now()-t});}})
     .then(x=>{ur.escritor=x;}));
   tareas.push((async()=>{for(let minuto=1;start+minuto*60_000<=deadline;minuto++){await esperarHasta(start+minuto*60_000);
-    f.lag_arnes.push({minuto,p99_ms:lag.percentile(99)/1e6,max_ms:lag.max/1e6});lag.reset();await snapshot(minuto);parcial(minuto);}})());
+    f.lag_arnes.push({minuto,p99_ms:lag.percentile(99)/1e6,max_ms:lag.max/1e6});lag.reset();await snapshot(minuto);await contrastar(minuto);parcial(minuto);}})());
   await Promise.all(tareas);lag.disable();
   ur.ms=performance.now()-start;ur.sesiones_escritura=escritor.sesionesCreadas();
   console.log(JSON.stringify({uso_real:{escrituras:f.resultados.filter(r=>r.estado==='ok').length,previstas:f.plan.length,muestras:f.muestras.length}}));
@@ -627,7 +645,8 @@ finally{
   if(usoReal&&report.uso_real?.fase){const f=report.uso_real.fase;
     const v=evaluarUsoReal({duracionMs:duration*1000,epochInicio:Date.parse(report.uso_real.inicio_epoch),zona:report.uso_real.zona,
       muestras:f.muestras,presupuestos:report.uso_real.presupuestos,plan:f.plan,resultados:f.resultados,eventosEscritura:f.eventos_escritura,
-      navegacion:f.navegacion,minutosApi:f.minutos_api,lagArnes:f.lag_arnes,guarda:report.uso_real.guarda,api:report.api,linux:Boolean(imagenContenedor),horario:report.uso_real.horario});
+      navegacion:f.navegacion,minutosApi:f.minutos_api,lagArnes:f.lag_arnes,guarda:report.uso_real.guarda,api:report.api,linux:Boolean(imagenContenedor),horario:report.uso_real.horario,
+      contenido:f.contenido});
     Object.assign(report.uso_real,{validez:v.validez,meta:v.meta,valida:v.validez.length===0,cumple_meta:v.validez.length===0&&v.meta.length===0,resumen:v.resumen});
     report.fallos.push(...v.validez,...v.meta);}
   if(usoReal&&!report.uso_real?.fase){report.uso_real={...report.uso_real,valida:false,cumple_meta:false,validez:['Uso real: la fase sostenida no llegó a correr']};
