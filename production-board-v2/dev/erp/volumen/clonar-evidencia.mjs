@@ -9,8 +9,10 @@ const cfg = cargarConfig(), source = process.argv[2], target = cfg.db.database;
 const name = /^innovatech_erp_local_test_[a-z0-9_]{1,40}$/;
 if (cfg.environment !== 'desarrollo' || cfg.db.port !== 55465 || process.env.ERP_COMPOSE_PROJECT !== 'inovatech-escala-20261009'
   || !name.test(source ?? '') || !name.test(target) || source === target) throw new Error('Solo bases sintéticas distintas de la instancia exclusiva');
-// Copiar físicamente 3 GiB es preparación, no una petición: su plazo es independiente del runtime (10 s).
-const admin = new pg.Client({...ownerDb(cfg), database: 'postgres', statement_timeout: 120000});
+// Copiar físicamente la base es preparación, no una petición: su plazo es independiente del runtime (10 s).
+// Un año sintético (26 000 órdenes, ~9 GB) no se copia en 2 min en un volumen de red: 30 min para preparar.
+const PREPARACION_MS = 1800000;
+const admin = new pg.Client({...ownerDb(cfg), database: 'postgres', statement_timeout: PREPARACION_MS});
 await admin.connect();
 try {
   const marks = (await admin.query(`SELECT datname,shobj_description(oid,'pg_database') AS marker FROM pg_database WHERE datname=ANY($1::text[])`, [[source, target]])).rows;
@@ -33,7 +35,7 @@ const migrated = spawnSync(process.execPath, ['apps/api/src/migrate.js'], {stdio
 if (migrated.status !== 0) process.exit(migrated.status ?? 1);
 // Las copias masivas conservadas pueden tener estadísticas anteriores al volumen.
 // Actualizarlas solo en la copia desechable; nunca en el origen de la evidencia.
-const statistics = new pg.Client({...ownerDb(cfg), statement_timeout: 120000});
+const statistics = new pg.Client({...ownerDb(cfg), statement_timeout: PREPARACION_MS});
 await statistics.connect();
 try {
   // La evidencia histórica conserva cuatro índices de ensayo ajenos a las migraciones.

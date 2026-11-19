@@ -43,7 +43,7 @@ BEGIN
      array_agg(a.attname::text ORDER BY a.attnum) FILTER (WHERE a.atttypid='timestamptz'::regtype) ts,
      array_agg(a.attname::text ORDER BY a.attnum) FILTER (WHERE a.atttypid='date'::regtype) ds
    FROM pg_class c JOIN pg_attribute a ON a.attrelid=c.oid AND a.attnum>0 AND NOT a.attisdropped
-   WHERE c.relnamespace='public'::regnamespace AND c.relkind='r' AND c.relname NOT IN ('sessions','schema_migrations','laboratory_context','read_queries','read_query_items','production_board_versions','read_versions','read_version_items','health_changes','innovatech_database_identity')
+   WHERE c.relnamespace='public'::regnamespace AND c.relkind='r' AND c.relname NOT IN ('sessions','schema_migrations','laboratory_context','read_queries','read_query_items','production_board_versions','read_versions','read_version_items','health_changes','history_changes','unit_changes','innovatech_database_identity')
    GROUP BY c.relname
  LOOP
    CONTINUE WHEN r.ts IS NULL;

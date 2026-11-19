@@ -24,6 +24,9 @@ import {createDispatcher} from '../../../apps/api/src/dispatcher.js';
 import {HORARIO_COPIA,RUTAS_SONDEO,INTERVALO_SONDEO_MS,ROL_ESCRITURA,crearEscritorUsoReal,densidadFrontera,ejecutarPlanAbierto,leerHorario,planEscrituras} from './uso-real.mjs';
 import {evaluarUsoReal} from './aceptacion-uso-real.mjs';
 const arg=(key,def)=>{const i=process.argv.indexOf(key);return i<0?def:process.argv[i+1];};
+// --usuarios N: actores simultáneos (20 por omisión, el protocolo P6/P7).
+const USUARIOS=Number(arg('--usuarios','20'));
+if(!Number.isInteger(USUARIOS)||USUARIOS<1||USUARIOS>200)throw Error('--usuarios: entero de 1 a 200');
 const output=arg('--resultado',null),mode=arg('--modo','finanzas'),rounds=Number(arg('--rondas','3'));
 const duration=Number(arg('--segundos','0')),think=Number(arg('--pausa-ms','1000'));
 const writeThink=Number(arg('--intervalo-escritura-ms','10000'));
@@ -71,7 +74,7 @@ const estadoProyecciones=async()=> (await owner.query(`SELECT health_material_va
   (SELECT fingerprint FROM health_material_state WHERE laboratory_id=$1) AS firma_material,
   health_material_fingerprint() AS firma_material_actual`,[config.labId])).rows[0];
 const report={commit:execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim(),base:config.db.database,
-  protocolo:'API separada; HTTP nativo; 20 identidades y sesiones sintéticas distintas; no prueba 20 logins OIDC',modo:mode,
+  protocolo:`API separada; HTTP nativo; ${USUARIOS} identidades y sesiones sintéticas distintas; no prueba logins OIDC`,usuarios:USUARIOS,modo:mode,
   primera_ronda:{primero_corte_produccion:process.argv.includes('--primero-corte-produccion'),negocio_precalentado:!process.argv.includes('--primera-fria'),
     autorizacion:process.argv.includes('--primera-fria')?'capacidades de sesión, sin lecturas previas de negocio':'sondeos previos de recursos'},
   perfil_cpu:process.argv.includes('--perfil-cpu'),diagnostico_event_loop:process.argv.includes('--diagnostico-event-loop'),
@@ -112,7 +115,7 @@ if(process.argv.includes('--preparar-cola')){
 }
 const profiles=mode==='finanzas'?['finanzas']:['admin','coordinador','direccion','calidad','tecnico'];
 const people=[];
-for(let i=0;i<20;i++){const id=randomUUID(),profile=profiles[i%profiles.length];
+for(let i=0;i<USUARIOS;i++){const id=randomUUID(),profile=profiles[i%profiles.length];
   await owner.query('INSERT INTO users(laboratory_id,id,display_name) VALUES($1,$2,$3)',[config.labId,id,`Concurrente ${i+1} · SINTÉTICO`]);
   await owner.query('INSERT INTO user_roles(laboratory_id,user_id,role_id) SELECT laboratory_id,$2,role_id FROM user_roles WHERE laboratory_id=$1 AND user_id=$3',[config.labId,id,USERS[profile]]);
   people.push({profile,s:await sesion(id)});
