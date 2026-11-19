@@ -59,9 +59,12 @@ function abiertas(lines) {
     const lead = q.match(/^\*\*(.+?)\*\*\s*/);
     const titulo = lead ? lead[1].replace(/\.$/, '') : (id === 'ARR-09' ? 'Aviso de privacidad' : id);
     if (lead) q = q.slice(lead[0].length);
+    let explica = [];
+    const ie = q.indexOf('**Para entenderla:**');
+    if (ie >= 0) { explica = q.slice(ie + 20).split('¶').map(x => x.trim()).filter(Boolean); q = q.slice(0, ie).trim(); }
     const inc = incisos(q);
     const o = opciones(op);
-    return { id, docId, prioridad: pr, titulo, pregunta: inc.stem, incisos: inc.incisos, hoy: clean(hoy), opciones: o.ops,
+    return { id, docId, prioridad: pr, titulo, explica, pregunta: inc.stem, incisos: inc.incisos, hoy: clean(hoy), opciones: o.ops,
       notaOpciones: o.nota, relacionadas: rel === '—' ? '' : clean(rel), nota };
   });
 }
@@ -72,11 +75,11 @@ const AREAS = {
   produccion: { n: 3, area: 'Producción', intro: 'Productos, rutas, áreas, tiempos, pruebas, calidad y pago al personal. Elija la opción que mejor describa cómo trabajan o escriba su propia respuesta en «Otra / comentario». Todo se guarda solo.' },
   inventario: { n: 4, area: 'Inventario', intro: 'Almacenes, valuación, recetas de consumo, conteos, mermas y alertas. Elija la opción que mejor describa cómo trabajan o escriba su propia respuesta en «Otra / comentario». Todo se guarda solo.' },
   logistica: { n: 6, area: 'Logística', intro: 'Devoluciones y avisos de paquetes. Elija la opción que mejor describa cómo trabajan o escriba su propia respuesta en «Otra / comentario». Todo se guarda solo.' },
-  operacion: { n: 7, area: 'Operación', intro: 'Etiquetas y colores por día de entrega. Elija la opción que mejor describa cómo trabajan o escriba su propia respuesta en «Otra / comentario». Todo se guarda solo.' },
+  operacion: { n: 7, area: 'Operación', intro: 'Etiquetas para las piezas y los paquetes. Elija la opción que mejor describa cómo trabajan o escriba su propia respuesta en «Otra / comentario». Todo se guarda solo.' },
   barras: { n: 9, area: 'Barras', titulo: 'Dudas sobre el apartado de Barras', intro: 'Lo que no queda claro del apartado Barras de sus flujos de producción, frente a su lista de precios. Elija la opción que mejor describa cómo trabajan o escriba su propia respuesta en «Otra / comentario». Todo se guarda solo.' },
   arranque: { n: 1, area: 'Arranque', intro: 'Lo necesario para arrancar el sistema: la lista y la lista de archivos y datos que el laboratorio debe mandar. Marque «Ya lo mandé» cuando envíe cada uno; se guarda solo.' },
 };
-const esperado = { produccion: 20, inventario: 16, logistica: 2, operacion: 2, arranque: 0, barras: 12 };
+const esperado = { produccion: 15, inventario: 9, logistica: 1, operacion: 0, arranque: 0, barras: 11 };
 fs.mkdirSync(path.join(D, 'json'), { recursive: true });
 for (const [slug, a] of Object.entries(AREAS)) {
   const s = seccion(a.n);

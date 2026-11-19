@@ -50,7 +50,9 @@ test('instalar: laboratorio, Administración y 9 roles propuestos, primer admini
       WHERE u.id=$1 GROUP BY u.display_name,i.issuer,i.subject`, [r.admin_user_id]);
     assert.deepEqual(admin, {display_name: 'Responsable del laboratorio', issuer: target.issuer, subject: 'sub-admin-1',
       roles: [ROLES.administracion.label], directos: ['configuracion.usuarios']});
-    assert.deepEqual(await q('SELECT id,code,is_default,active FROM warehouses'), [{id: r.warehouse_id, code: 'ALMACEN-PRINCIPAL', is_default: true, active: true}]);
+    // INV-01 (David, 2026-11-19): el laboratorio guarda el material en una sola bodega.
+    assert.deepEqual(await q('SELECT id,code,display_name,is_default,active FROM warehouses'),
+      [{id: r.warehouse_id, code: 'ALMACEN-PRINCIPAL', display_name: 'Bodega', is_default: true, active: true}]);
     assert.deepEqual(await q('SELECT v.mode FROM incorporation_config c JOIN incorporation_config_versions v USING (laboratory_id,config_revision)'), [{mode: 'orden_completa'}]);
     // Nada que solo da el laboratorio: ni catálogo, ni clientes, ni artículos, ni recetas, ni ajustes, ni más usuarios.
     for (const t of ['catalog_items', 'customers', 'dentists', 'skus', 'recipe_versions', 'orders']) {

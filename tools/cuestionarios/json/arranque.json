@@ -76,11 +76,6 @@
    "texto": "Lista de artículos en una sola plantilla de Excel, un renglón por artículo y por variante (tono, translucidez, espesor; polímero, monómero, acrílico claro, nylon y composite por separado; los de uso general como fresas, abrasivos, separadores y agua destilada solo si quieren controlarlos). Columnas: nombre y marca; familia; unidad de uso; presentación de compra y cuántas unidades de uso trae (caja de 5 discos, bolsa de 1 kg); proveedor principal y alternos; último costo de factura con fecha; si caduca; si Calidad lo revisa al recibirlo; si siempre se usa como pieza entera; si no puede faltar nunca. Las facturas recientes sirven en lugar de las marcas"
   },
   {
-   "key": "ENT-3-3-01",
-   "id": "3.3-01",
-   "texto": "Una foto de la etiqueta de cada material (caducidad o fabricación más vida útil, no congelar, temperatura y humedad)"
-  },
-  {
    "key": "ENT-SUP-3",
    "id": "SUP-3, SUP-4, SUP-12 (+REC-01 a REC-14, X8)",
    "texto": "Consumo medido por producto, de una o varias órdenes reales pesadas en el piloto: gramos o mililitros de maquillaje, glaseado, cemento, primer, aleación, cera con bebederos, polímero, monómero, dientes, yeso; piezas por cilindro de colado, por disco de zirconia según espesor y tipo de trabajo, y por disco de PMMA, cera o CoCr presinterizado; gramos por capa de cerámica. Mientras tanto el sistema usa las referencias"
@@ -136,6 +131,11 @@
    "id": "ARR-10",
    "decision": "Tarifas de destajo: se entregan en Excel (desglose integral del pago, ver la lista de entregas).",
    "estado": "por construir; espera el archivo"
+  },
+  {
+   "id": "3.3-01",
+   "decision": "Foto de la etiqueta: «si caduca» ya es columna de la plantilla de artículos; temperatura y humedad no configuran nada (2026-11-19).",
+   "estado": "no aplica"
   },
   {
    "id": "COB-04",

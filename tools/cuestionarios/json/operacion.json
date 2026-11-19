@@ -1,77 +1,25 @@
 {
  "slug": "operacion",
  "area": "Operación",
- "intro": "Etiquetas y colores por día de entrega. Elija la opción que mejor describa cómo trabajan o escriba su propia respuesta en «Otra / comentario». Todo se guarda solo.",
+ "intro": "Etiquetas para las piezas y los paquetes. Elija la opción que mejor describa cómo trabajan o escriba su propia respuesta en «Otra / comentario». Todo se guarda solo.",
  "generado": "2026-11-10",
- "abiertas": [
-  {
-   "id": "ESC-C1",
-   "docId": "ESC-C1",
-   "prioridad": "P2",
-   "titulo": "Etiquetas",
-   "pregunta": "",
-   "incisos": [
-    {
-     "k": "a",
-     "texto": "¿Qué impresora y qué rollo de etiquetas usarán?"
-    },
-    {
-     "k": "b",
-     "texto": "¿Dónde se pega la etiqueta y quién la imprime?"
-    },
-    {
-     "k": "c",
-     "texto": "Si una caja lleva varios trabajos, ¿una etiqueta por caja o por trabajo?"
-    }
-   ],
-   "hoy": "La etiqueta sale en 50 x 25 mm (etiquetaUnidad.js). Lo demás, sin definir.",
-   "opciones": [
-    {
-     "clave": "A",
-     "titulo": "Una por caja",
-     "sugerida": false
-    },
-    {
-     "clave": "B",
-     "titulo": "Una por trabajo",
-     "sugerida": false
-    }
-   ],
-   "notaOpciones": "impresora, rollo y lugar: respuesta abierta",
-   "relacionadas": "ESC-C2, ESC-C3, LOG-05",
-   "nota": ""
-  },
-  {
-   "id": "ESC-C4",
-   "docId": "ESC-C4",
-   "prioridad": "P3",
-   "titulo": "Colores por día y por ruta",
-   "pregunta": "¿Qué color lleva cada día de entrega (lunes naranja, martes rosa, miércoles azul cielo, jueves verde, viernes morado) y cómo se marca la etiqueta por ruta?",
-   "incisos": [],
-   "hoy": "La etiqueta del paquete se ve en pantalla (folio, destino y ventana; etiquetaUnidad.js, 50 x 25 mm) sin color por día ni por ruta. No imprime directo. La fuente de esos colores no está en el repo.",
-   "opciones": [
-    {
-     "clave": "A",
-     "titulo": "Construir color por día y etiqueta por ruta",
-     "sugerida": true
-    },
-    {
-     "clave": "B",
-     "titulo": "Dejarlo en papel",
-     "sugerida": false
-    }
-   ],
-   "notaOpciones": "",
-   "relacionadas": "LOG-05, LOG-21, ESC-C1",
-   "nota": ""
-  }
- ],
+ "abiertas": [],
  "entregas": [],
  "resueltas": [
   {
    "id": "ESC-G1",
    "decision": "El escáner se prueba al final, cuando ya pasaron todas las demás pruebas; es un piloto aparte del de Diseño (HR-5) (2026-11-10). Técnico, acompañante y fecha se fijan cuando llegue ese momento. Relacionadas: ESC-G2, ESC-G3",
    "estado": "por construir"
+  },
+  {
+   "id": "ESC-C4",
+   "decision": "Colores por día y por ruta: ya los dio el laboratorio (Notion A1–A4, 2026-10-19, y foto de su calendario de reparto, _privado/Calendario de zonas y colores de reparto (laboratorio, foto 2026-11-19).png). Días: lunes naranja, martes rosa, miércoles azul cielo, jueves verde, viernes morado. Zonas por día: lunes Atlacomulco/Ixtlahuaca, Jilotepec, Metepec, CDMX, Ixtapan y Centro; martes Santiago, Lerma, Metepec, Centro, Valle y Zina; miércoles Atlacomulco/Ixtlahuaca, Jilotepec, Metepec, CDMX, Tenancingo y Centro; jueves Santiago, Lerma, Metepec, Centro, Xona y Zina; viernes Atlacomulco/Ixtlahuaca, Jilotepec, Metepec, CDMX, Tenancingo y Centro. Color por zona: Atlacomulco/Ixtlahuaca y Jilotepec rojo; Santiago y Lerma naranja; Metepec morado; CDMX rosa; Centro verde; Ixtapan y Tenancingo azul marino; Valle y Xona amarillo; Zina gris. Se construye el color por día y la etiqueta por ruta (2026-11-19: «Constrúyelo»). Confirmar con el laboratorio sin cuestionario: si hay zonas debajo del corte de la foto y si el color va impreso en la etiqueta o en calcomanía. Relacionadas: LOG-05, LOG-21, ESC-C1",
+   "estado": "por construir"
+  },
+  {
+   "id": "ESC-C1",
+   "decision": "Etiquetas: no se pregunta (2026-11-19). La impresora la maneja el sistema operativo de cada equipo y el sistema solo arma la etiqueta e imprime con el cuadro del navegador; impresora, papel y lugar donde se pega no cambian nada que el sistema configure. El laboratorio tiene impresora de tickets y de inyección a color. Relacionadas: ESC-C2, ESC-C3, LOG-05",
+   "estado": "no aplica"
   },
   {
    "id": "Respaldos automáticos",
