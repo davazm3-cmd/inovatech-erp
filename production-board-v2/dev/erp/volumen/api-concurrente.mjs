@@ -130,6 +130,8 @@ const compact=()=>{const windowPeak=peakRssWindow,heapWindowPeak=peakHeapWindow,
   peakRssWindow=m.rss;peakHeapWindow=m.heapUsed;peakOldWindow=viejo;
   return {rss_max_bytes:peakRss,rss_ventana_max_bytes:windowPeak,heap_max_bytes:peakHeap,heap_ventana_max_bytes:heapWindowPeak,
     heap_viejo_max_bytes:peakOld,heap_viejo_ventana_max_bytes:oldWindowPeak,
+    // Instantánea al pedirlo: heap, memoria fuera del heap (Buffer, pg) y CPU acumulada del proceso de la API.
+    memoria_ahora:{rss:m.rss,heap_total:m.heapTotal,heap_used:m.heapUsed,external:m.external,array_buffers:m.arrayBuffers},cpu_us:process.cpuUsage(),
     cola_max:maxQueue,conexiones_max_total:maxTotalConnections,versiones_tablero:estadisticasVersiones(),cache:estadisticasCache(),refrescador:app?.refrescador?.contadores??null,refrescador_lecturas:app?.refrescadorLecturas?.contadores??null};};
 const stats=()=>({...compact(),recursos:process.resourceUsage(),memoria:process.memoryUsage(),cpu:process.cpuUsage(),
   diagnostico_event_loop:delay?{resolucion_ms:20,reloj:'performance.now; origen performance.timeOrigin',origen_epoch_ms:performance.timeOrigin,

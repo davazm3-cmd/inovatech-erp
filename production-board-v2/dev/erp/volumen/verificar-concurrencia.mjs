@@ -3,7 +3,7 @@
 import {fork,execFileSync,execFile} from 'node:child_process';
 import {request} from 'node:http';
 import {randomUUID,createHash} from 'node:crypto';
-import {writeFileSync,openSync,closeSync,existsSync} from 'node:fs';
+import {writeFileSync,appendFileSync,openSync,closeSync,existsSync} from 'node:fs';
 import {readFileSync,readdirSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
 import {join,relative} from 'node:path';
@@ -67,7 +67,7 @@ if(usoReal&&(mode!=='mixto'||cadenciaFija||soloRutas||process.argv.includes('--e
 const horarioArg=process.argv.includes('--horario')?process.argv[process.argv.indexOf('--horario')+1]:null;
 if(horarioArg!==null&&!usoReal)throw Error('--horario solo con --uso-real');
 const horario=horarioArg===null?HORARIO_COPIA:leerHorario(horarioArg);
-if(usoReal&&existsSync(output))throw Error('Uso real requiere --resultado nuevo; no se sobrescribe evidencia anterior');
+if(usoReal&&(existsSync(output)||existsSync(output+'.parcial.jsonl')))throw Error('Uso real requiere --resultado nuevo; no se sobrescribe evidencia anterior');
 await exigirBaseDePrueba(owner,config.db.database);
 const estadoProyecciones=async()=> (await owner.query(`SELECT health_material_valid($1) AS material,
   health_custody_valid($1) AS custodia,health_production_valid($1) AS produccion,
@@ -203,9 +203,17 @@ async function faseUsoReal(allowed,capacidades){
   const f={muestras:[],navegacion:[],sondeos:[],resultados:[],eventos_escritura:[],minutos_api:[],lag_arnes:[]};
   const snapshot=async minuto=>{try{const s=await pedir('stats-compact');f.minutos_api.push({minuto,offset_ms:performance.now()-start,cache:s.cache,
       refrescador:s.refrescador,refrescador_lecturas:s.refrescador_lecturas,versiones_tablero:s.versiones_tablero,
-      rss_ventana_max_bytes:s.rss_ventana_max_bytes,cola_max:s.cola_max});}
+      rss_ventana_max_bytes:s.rss_ventana_max_bytes,heap_ventana_max_bytes:s.heap_ventana_max_bytes,memoria_api:s.memoria_ahora,cpu_api_us:s.cpu_us,
+      cola_max:s.cola_max,memoria_generador:process.memoryUsage(),cpu_generador_us:process.cpuUsage()});}
     catch(e){report.errores_medicion.push(`contadores minuto ${minuto}: ${e.message}`);f.minutos_api.push({minuto,error:e.message});}};
   const lag=monitorEventLoopDelay({resolution:10});
+  // Punto 8 (David, 2026-11-19): cada minuto se añade a <resultado>.parcial.jsonl lo nuevo de la fase, para que una corrida
+  // cortada (o un Mac apagado que deja de bajar resultados) conserve lo medido hasta ese minuto en el volumen donde corre.
+  const marcas={muestras:0,resultados:0,navegacion:0,eventos_escritura:0,minutos_api:0};
+  const parcial=minuto=>{try{const linea={minuto,escrito:new Date().toISOString()};
+    for(const k of Object.keys(marcas)){linea[k]=f[k].slice(marcas[k]);marcas[k]=f[k].length;}
+    linea.lag_arnes=f.lag_arnes.at(-1)??null;appendFileSync(`${output}.parcial.jsonl`,JSON.stringify(linea)+'\n',{mode:0o600});}
+    catch(e){report.errores_medicion.push(`parcial minuto ${minuto}: ${e.message}`);}};
   let start=performance.now();await snapshot(0);
   start=performance.now();const deadline=start+duracionMs;inicioSostenida=start;lag.enable();
   ur.inicio_epoch=new Date(performance.timeOrigin+start).toISOString();
@@ -235,7 +243,7 @@ async function faseUsoReal(allowed,capacidades){
     f.resultados.push({...turno,...r,inicio_ms:t-start,fin_ms:performance.now()-start,ms:performance.now()-t});}})
     .then(x=>{ur.escritor=x;}));
   tareas.push((async()=>{for(let minuto=1;start+minuto*60_000<=deadline;minuto++){await esperarHasta(start+minuto*60_000);
-    f.lag_arnes.push({minuto,p99_ms:lag.percentile(99)/1e6,max_ms:lag.max/1e6});lag.reset();await snapshot(minuto);}})());
+    f.lag_arnes.push({minuto,p99_ms:lag.percentile(99)/1e6,max_ms:lag.max/1e6});lag.reset();await snapshot(minuto);parcial(minuto);}})());
   await Promise.all(tareas);lag.disable();
   ur.ms=performance.now()-start;ur.sesiones_escritura=escritor.sesionesCreadas();
   console.log(JSON.stringify({uso_real:{escrituras:f.resultados.filter(r=>r.estado==='ok').length,previstas:f.plan.length,muestras:f.muestras.length}}));
