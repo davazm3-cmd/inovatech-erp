@@ -190,6 +190,29 @@ const p95=xs=>[...xs].sort((a,b)=>a-b)[Math.ceil(xs.length*.95)-1];
 // Fase de uso real (plan §3, sprint 0): las 20 personas tienen el ERP abierto y visible; cada una sondea el Dashboard y
 // los avisos cada 60 s sin esperar al sondeo anterior (como setInterval del navegador) y, medio minuto después, lee una ruta
 // de navegación con la rotación de la prueba mixta. Las escrituras siguen el plan abierto por tipo (uso-real.mjs).
+// Puertas 2 y 3 (David, 2026-11-19, punto 11), con la API ya calentada por el sondeo de permisos: Unidades, Historial y el
+// resumen de producción, 6 veces seguidas cada una con una sesión de administración. Las cachés unidades e historial deben
+// acertar (hit) y no reconstruir por «coverage»; la mediana de las llamadas 2–6 del resumen no debe ser claramente peor que
+// la de los escalones del 2026-11-18 (regla en el archivo de referencia). Si falla, la hora no se corre.
+const referenciaCaliente=arg('--puerta-caliente',null);
+async function puertaCaliente(){
+  const ref=JSON.parse(readFileSync(referenciaCaliente,'utf8')),p=people.find(x=>x.profile==='admin')??people[0];
+  const antes=(await pedir('stats-compact')).cache,rutas={};
+  for(const ruta of ['/api/v1/produccion/unidades?dias_entregadas=30','/api/v1/produccion/historial?dias=30','/api/v1/produccion/resumen']){
+    const xs=[];for(let k=0;k<6;k++){const r=await call(p.s,ruta);xs.push({status:r.status,ms:r.ms});}
+    const caliente=xs.slice(1).map(x=>x.ms).sort((a,b)=>a-b);
+    rutas[ruta]={llamadas:xs,mediana_caliente_ms:caliente[2],errores:xs.filter(x=>x.status!==200).length};}
+  const despues=(await pedir('stats-compact')).cache;
+  const delta=k=>({hit:(despues[k]?.hit??0)-(antes[k]?.hit??0),coverage:(despues[k]?.fallback?.coverage??0)-(antes[k]?.fallback?.coverage??0),
+    calculos_propios:(despues[k]?.calculos_propios??0)-(antes[k]?.calculos_propios??0)});
+  const cache={unidades:delta('unidades'),historial:delta('historial')};
+  const resumen=rutas['/api/v1/produccion/resumen'].mediana_caliente_ms,umbral=Math.max(2*ref.referencia_p50_ms,ref.referencia_p50_ms+100);
+  const motivos=[...Object.entries(rutas).filter(([,v])=>v.errores).map(([k])=>`${k} con errores`),
+    ...Object.entries(cache).flatMap(([k,v])=>[v.hit<1&&`${k} sin acierto de caché`,v.coverage>0&&`${k} reconstruyó por coverage ${v.coverage} veces`]).filter(Boolean),
+    resumen>umbral&&`resumen en caliente ${resumen.toFixed(1)} ms > ${umbral.toFixed(1)} ms (escalones del 18: ${ref.referencia_p50_ms} ms)`].filter(Boolean);
+  const r={ok:!motivos.length,motivo:motivos.join('; ')||null,rutas,cache,umbral_resumen_ms:umbral,referencia:ref.escalones};
+  console.log(JSON.stringify({puerta_caliente:r}));return r;
+}
 async function faseUsoReal(allowed,capacidades){
   const zona=config.laboratoryTimezone,duracionMs=duration*1000;
   // Las sesiones sintéticas vencen a la hora: se extienden a la fase completa (la inactividad no pasa de 30 min).
@@ -204,6 +227,8 @@ async function faseUsoReal(allowed,capacidades){
   ur.preparacion=await escritor.preparar();
   ur.guarda=await densidadFrontera(owner,{labId:config.labId,zona,horas:duration/3600,horario});
   report.horizonte_unidades=(await owner.query('SELECT coalesce(max(transaction_id)::text,\'0\') AS xid FROM unit_changes WHERE laboratory_id=$1',[config.labId])).rows[0].xid;
+  if(referenciaCaliente){ur.puerta_caliente=await puertaCaliente();if(!ur.puerta_caliente.ok){report.fallos.push(`Puerta en caliente: ${ur.puerta_caliente.motivo}`);
+    report.puerta_cerrada=true;return;}}
   await pedir('reset-cache');await pedir('reset-sql');
   const f={muestras:[],navegacion:[],sondeos:[],resultados:[],eventos_escritura:[],minutos_api:[],lag_arnes:[]};
   const snapshot=async minuto=>{try{const s=await pedir('stats-compact');f.minutos_api.push({minuto,offset_ms:performance.now()-start,cache:s.cache,

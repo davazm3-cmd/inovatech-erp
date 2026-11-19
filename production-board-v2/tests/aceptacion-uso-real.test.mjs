@@ -124,3 +124,12 @@ test('memoria alta de la API no reprueba la prueba de uso real',()=>{
 test('datos de entrada inválidos no se evalúan',()=>{
   assert.deepEqual(evaluarUsoReal({duracionMs:0,epochInicio:NUEVE,zona:ZONA}).validez,['Uso real: duración, inicio o zona inválidos']);
 });
+
+test('puerta 3: una reconstrucción de unidades o historial por coverage durante la hora invalida la corrida',()=>{
+  const e=completo();
+  e.minutosApi=e.minutosApi.map(m=>({...m,cache:{...m.cache,unidades:{hit:m.minuto,fallback:{}},historial:{hit:m.minuto,fallback:{coverage:m.minuto>=30?1:0}}}}));
+  const r=evaluarUsoReal(e);
+  contiene(r.validez,'historial reconstruyó 1 veces por coverage');
+  assert.ok(!r.validez.some(x=>x.includes('unidades reconstruyó')));
+  assert.deepEqual(evaluarUsoReal(completo()).validez,[]);
+});

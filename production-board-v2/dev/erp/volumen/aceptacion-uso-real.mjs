@@ -91,6 +91,10 @@ export function evaluarUsoReal({duracionMs,epochInicio,zona,muestras=[],presupue
   const primero=minutosApi.find(m=>m.cache),ultimo=minutosApi.findLast(m=>m.cache);
   const reconstrucciones=primero&&ultimo?{cache:restar(ultimo.cache,primero.cache),refrescador:restar(ultimo.refrescador,primero.refrescador),
     refrescador_lecturas:restar(ultimo.refrescador_lecturas,primero.refrescador_lecturas),desde_ms:primero.offset_ms,hasta_ms:ultimo.offset_ms}:null;
+  // Puerta 3 (David, 2026-11-19): con el certificado válido, unidades e historial no reconstruyen por «coverage»; una sola
+  // reconstrucción así durante la hora es modo degradado y la corrida no vale.
+  for(const nombre of ['unidades','historial']){const n=reconstrucciones?.cache?.[nombre]?.fallback?.coverage??0;
+    if(n>0)validez.push(`Uso real: ${nombre} reconstruyó ${n} veces por coverage (modo degradado; certificado inválido)`);}
   return {validez,meta,resumen:{rutas,escrituras,horas,lag_arnes_p99_max_ms:lagMax,reconstrucciones,guarda:guarda??null,
     escrituras_previstas:previstas,escrituras_nominales:nominal,escrituras_por_hora:total('ok')/(duracionMs/3_600_000)}};
 }
