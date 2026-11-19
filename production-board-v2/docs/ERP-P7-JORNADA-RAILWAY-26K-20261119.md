@@ -268,3 +268,268 @@ escrituras quedan dentro de presupuesto. Las cinco consultas pesadas siguen fuer
 | Tamaño | 676 314 729 bytes (645 MB) |
 | En Railway | `/tmp/volcado/vol26k_base-20261119.dump` en `pgcarga`; disco efímero, no el volumen, que está al 94 %; se pierde si el servicio se reinicia |
 | En el Mac | `/Users/dav/Documents/APPS IA/inovatech-resultados-rendimiento/volcado-vol26k_base-20261119/`, con la suma SHA-256 |
+
+## 12. Diagnóstico pedido por David (2026-11-19)
+
+Hecho con los datos ya guardados, sin correr nada nuevo en Railway salvo lo que el punto 3 y el punto 4 piden: leer el
+PostgreSQL de `production` y contar las tablas de `vol26k_base`, ambos de solo lectura. No se cambió código del ERP. Las
+referencias de código son de `main` a6d120d, el mismo código de la corrida.
+
+Los contadores finales de las cachés difieren por 2 de los de §7, que se leyeron antes del cierre de la API: `unidades` e
+`historial` tienen 1 444 cálculos cada una (no 1 442), y el resumen de producción tiene 624 (no 622).
+
+### 12.1 Resumen de producción: motivos de reconstrucción
+
+**Las 1 444 reconstrucciones de `unidades` y de `historial` son todas `coverage`.** Ninguna se debe a la frescura, a
+una escritura, a una lectura exacta ni al límite de entradas. `coverage` significa que la caché no pudo comprobar que su
+registro de cambios estuviera completo, así que vació sus entradas y calculó directo
+(`apps/api/src/dominio/salud-cache.js`, rama `fallback.coverage`). En las 500 muestras de revisión guardadas
+(`api.versiones`), las marcas `unit_changes` e `history_changes` salen con `completa=false` en 99 de 99 muestras
+cada una. Eso es lo que dice `unit_change_valid()`: la huella guardada en `unit_change_state` no coincide con la actual.
+
+**Causa probable: el reanclaje del arnés, no el ERP.**
+
+- La huella incluye el `xmin` de la fila de `pg_trigger` del disparador de guarda `unit_changes_immutable`
+  (`migrations/101_unidades_marcas_fuente.sql:147` y `:175`). La de historial hace lo mismo en la migración 100.
+- `dev/erp/volumen/reanclar.mjs:107-109` hace `ALTER TABLE … DISABLE TRIGGER` y `ENABLE ALWAYS TRIGGER` sobre
+  `unit_changes_immutable`, `history_changes_immutable` y `health_changes_immutable`. Eso reescribe la fila de
+  `pg_trigger` y le da un `xmin` nuevo, y reanclar no vuelve a certificar la huella.
+- Contraste: en los escalones de ayer, sin reanclaje, `unidades` e `historial` tuvieron 3 a 5 aciertos cada una y cero
+  caídas por `coverage`.
+- No lo confirmé con `SELECT public.unit_change_valid(), public.history_change_valid()` en `vol26k_base` y en
+  `vol26k_jornada`. Sería una consulta de solo lectura en `pgcarga`, pero pediste no correr nada nuevo en Railway para
+  este diagnóstico. En la copia restaurada del punto 4 no sirve: una restauración crea `oid` y `relfilenode` nuevos, así
+  que la huella tampoco coincidiría.
+
+**Consecuencia para la lectura de la corrida.** La familia 1 de §5 (59 % del SQL) es sobre todo `lista_unidades`: 1 444
+ejecuciones, 1 763 s y 1.2 s en promedio. Se atribuye a estas rutas:
+
+| Ruta | Ejecuciones |
+|---|---:|
+| resumen de producción | 653 |
+| avance de UP | 575 |
+| consumos | 71 |
+| inspección | 56 |
+| consulta del tablero | 31 |
+| otras | 58 |
+
+Si la causa es el reanclaje, en producción esa caché sí funcionaría, y la jornada **sobrestima** el costo del resumen y
+de las escrituras de avance. La frase de §5 «reconstruye el historial completo de unidades en cada petición» vale para
+esta copia, no necesariamente para producción.
+
+**Caché propia del resumen (`resumen_produccion`, `modulos/tablero-produccion.js:34`, límite 8):**
+
+| Motivo | Cuántas |
+|---|---:|
+| Producciones (`productores`) | 889 |
+| · invalidada por escritura o cambio de generación (`key_mismatch`) | 629 |
+| · venció el minuto de frescura (`expired`) | 259 |
+| · vacía al arrancar (`empty`) | 1 |
+| Cálculos propios (sin foto compartida utilizable) | 624 |
+| · la foto no cubría la hora de la lectura (`time_boundary`) | 621 |
+| · instantánea vieja (`old_snapshot`) | 3 |
+| Lectura exacta pedida (`actualizar=1`) | 0 |
+| Expulsión por el límite de 8 | 0 (no se cuenta; ver abajo) |
+| Servidas de la foto fresca (`frescura`) | 754 |
+| Aciertos exactos (`hit`) | 41 |
+| Esperas por la reserva de otro cálculo | 455 (251 agotaron el plazo) |
+
+- **El arnés no pide `actualizar=1`.** No aparece en `dev/erp/volumen/`; las 1 404 peticiones al resumen (1 200 sondeos
+  y 204 de navegación) van sin parámetros.
+- **Combinaciones de facetas: como máximo 5, contra el límite de 8.** La clave es `facetasDe(auth)`
+  (`dominio/tablero-produccion.js:49-58`), que depende solo de los permisos del rol. Los 20 actores son 5 perfiles
+  (`admin`, `coordinador`, `direccion`, `calidad`, `tecnico`; `verificar-concurrencia.mjs:114`), 4 actores por
+  perfil, así que hay a lo sumo 5 claves. El límite de 8 nunca se alcanza y no hubo expulsiones. Si dos perfiles
+  comparten facetas son menos de 5. El número exacto sale de los permisos de cada rol; no lo calculé.
+
+### 12.2 Las 5 rutas fuera de presupuesto: SQL, armado y espera
+
+**Con los datos guardados no se puede partir cada petición** en SQL, armado y espera. Hay dos razones:
+
+- el arnés atribuye a la ruta solo las sentencias «fijas» (`api.sql_fijas.por_ruta`), y solo como número de
+  ejecuciones, no como tiempo;
+- las 20 000 sentencias con hora guardadas (`diagnostico_event_loop.sql_intervalos`) son solo las primeras 20 000 de
+  164 937 y no llevan la petición.
+
+Lo que sí se puede decir, por ruta:
+
+| Ruta | n | Media | p95 | Suma de tiempos | SQL atribuible | Lectura |
+|---|---:|---:|---:|---:|---:|---|
+| resumen de producción | 1 404 | 4 286 | 17 479 | 6 018 s | ≈971 s en sentencias fijas, 797 s de ellos en `lista_unidades` | La mayor parte es espera: 455 esperas por la reserva de otro cálculo (251 agotadas) y 237 esperas a un productor, sumadas a su propio SQL |
+| diferencias | 200 | 2 657 | 12 168 | 531 s | ≈558 s en su familia (`demandas`/`base`: 275 × 1.66 s; validación de la demanda original: 275 × 0.37 s) | Dominada por SQL. Hay más cálculos (275) que peticiones porque el refrescador también calcula. 66 esperas por reserva, 17 agotadas |
+| consulta de órdenes | 202 | 3 151 | 11 057 | 637 s | ≈27 s en sentencias fijas; ≈154 s en la familia 7 | Solo un cuarto es SQL identificable. El resto no se puede repartir con lo guardado (96 esperas por reserva en `corte_ordenes`, 19 agotadas) |
+| consulta de Consumo UP | 202 | 1 694 | 10 121 | 342 s | ≈300 s en cargos de material (familia 3) | Dominada por SQL. 41 esperas por reserva, 10 agotadas |
+| consulta del tablero | 204 | 2 130 | 6 329 | 435 s | ≈66 s en sentencias fijas y ≈162 s en la familia 5 | Mezcla. En frío (§6): 1.2 s de SQL y ≈0.6 s de armado en la API |
+
+Medias y p95 en ms. Medidas comunes a todas las rutas:
+
+- **Espera por conexión del pool:** casi nula. 9 737 tomas de conexión, p95 0.18 ms, máximo 36 ms (`api.esperas`).
+- **Armado en la API (CPU del event loop):** utilización media 33 % en ventanas de 1 s. El p95 de las ventanas es 85 %,
+  y 123 de 3 499 ventanas pasaron de 90 %. El mayor retraso del event loop fue 995 ms. No dice qué ruta usó la CPU.
+- **Espera por la caché:** es el tiempo que una petición espera a que otra, o el refrescador, termine el mismo cálculo.
+  En el resumen de producción es la parte mayor.
+
+Para partir cada petición hace falta repetir con `--sql-detalle` y con la ruta en cada intervalo de SQL. Eso sería otra
+corrida; no se hizo.
+
+### 12.3 Escrituras: p95 por tipo
+
+| Tipo | n (correctas) | p95 de la petición | p95 del comando |
+|---|---:|---:|---:|
+| avance | 225 | 738 | 735 |
+| inspección | 41 | 1 290 | 1 288 |
+| consumo | 35 | 1 124 | 1 118 |
+| aprobación | 8 | 1 888 | 1 619 |
+| surtido | 8 | 1 454 | 1 450 |
+| pago | 6 | 740 | 311 |
+| captura | 2 (de 8) | 560 | 560 |
+| entrega | 8 | 341 | 303 |
+
+En ms. Con n ≤ 8 el p95 por rango más cercano es el máximo de la muestra, así que esos valores no son un percentil
+estable. El p95 de escrituras cuenta solo las correctas (`aceptacion-uso-real.mjs:60`).
+
+### 12.4 Qué valida el evaluador y de qué respuestas son los tiempos
+
+- **Contenido:** solo que la respuesta sea JSON. `verificar-concurrencia.mjs:161` hace `JSON.parse` del cuerpo, y si
+  falla registra estado 0. Además guarda los bytes. No comprueba campos, filas ni valores por ruta. Las 5 398 lecturas
+  fueron JSON, 4 790 con 200 y 608 con 201, ninguna vacía. Las escrituras sí comprueban el código esperado por paso
+  (`uso-real.mjs:119-121`). Los sondeos en frío comprueban claves y filas (`sondeo-frio.mjs:75-76`).
+- **Tiempos de lecturas:** el p95 de cada ruta se calcula sobre **todas** las muestras, correctas o no
+  (`aceptacion-uso-real.mjs:38`, `p95(xs.map(m=>m.ms))`). Las correctas se cuentan aparte (`:32`). En esta corrida da
+  igual porque las 5 398 fueron 2xx. Corrección a §2: allí dice «Los tiempos son de respuestas correctas»; lo exacto es
+  que son de todas las respuestas, y todas fueron correctas.
+- **Tiempos de escrituras:** solo de las correctas (`aceptacion-uso-real.mjs:60`).
+
+### 12.5 Desde dónde corrió el generador de carga
+
+Desde **el mismo contenedor que la API**, en el servicio `carga` del entorno `rendimiento`. El arnés
+(`verificar-concurrencia.mjs`) arranca la API como proceso hijo y le pide por HTTP a `127.0.0.1`, sin red de por medio.
+La API llega a PostgreSQL (servicio `pgcarga`) por un túnel `socat` en `127.0.0.1:55465` hacia la red privada de Railway
+(`dev/erp/railway-carga/arrancar.sh:7`). Consecuencias:
+
+- los tiempos no incluyen la red del laboratorio ni el navegador;
+- el arnés compite por la CPU del contenedor con la API, aunque su retraso propio fue bajo (p99 máximo 13 ms, §1).
+
+### 12.6 Escalones de ayer: escrituras
+
+**Prácticamente ninguna.** Cada escalón (5, 10, 20 y 40 usuarios) sostuvo 300 s con un intervalo de escritura de
+360 000 ms, o sea **un solo ciclo de escritura**: una orden capturada, corregida y cancelada (3 comandos:
+`actualizarOrden`, `cancelarOrden`, `enviarOrden`). No hubo avances, inspecciones, consumos, surtidos ni entregas. Al
+ritmo de 3 comandos cada 5 minutos serían ≈36 por hora, contra ≈333 escrituras de 8 tipos en la jornada. **Sus tiempos
+«en caliente» no son comparables con la jornada:** casi nada invalidaba las cachés, y además no hubo reanclaje
+(§12.1), así que `unidades` e `historial` sí aprovecharon su caché.
+
+### 12.7 Fallas por `/dev/shm` durante la tarea
+
+Todas en el mismo lugar: el refresco en segundo plano de la **auditoría de inventario**
+(`refrescador-lecturas:auditoria_inventario`), con el código 53100 al pedir un segmento de 16 MiB.
+
+| Cuándo (UTC) | Dónde | Veces | Qué afectó |
+|---|---|---:|---|
+| 16:17:32–16:17:48 | API del sondeo frío de Salud | 1 | El refresco de la auditoría en esa API. El sondeo respondió 200 con contenido válido |
+| 16:17:48–16:18:01 | API del sondeo frío del tablero | 1 | Igual, en esa API |
+| 16:18:31–16:18:38 | API de la jornada, en el calentamiento, antes de medir | 1 | El único refresco fallido de 499 (`refrescador_lecturas.fallidos=1`). La caché `auditoria_inventario` se produjo después (7 producciones, 5 aciertos), y ninguna petición falló |
+| 17:18:50 | `auditar-inventario.js` al cerrar | 1 | La auditoría abortó con 25P02 por un 53100 previo en su transacción. Se repitió sin paralelismo (§8) |
+| 17:24 | API del sondeo frío repetido del tablero | 1 | El refresco de la auditoría; el sondeo respondió bien |
+
+Los 2 eventos de las 16:17 y los 2 de las 16:18 en el registro de `pgcarga` son los de esta tabla. **Durante la hora
+medida (16:18:50–17:18:50) no hubo ninguna falla por `/dev/shm`.**
+
+### 12.8 Auditoría de inventario: qué falló y por qué la entrega lo permite
+
+**`TRABAJO_ENTREGADO` es el único tipo con falla** (6). De las demás comprobaciones:
+
+- 32 quedaron en 0;
+- 3 son **avisos** que no quedaron en cero: `SOBRANTE_ENTREGADO` 5, `COBERTURA_DUPLICADA` 1 y `COSTO_ORDEN` 8 277.
+
+No es cierto que «todas las demás quedaron en cero»: los avisos no se consideran fallas, pero tienen filas. Fuente:
+`posterior/auditoria-sin-paralelo.txt`.
+
+**Por qué la entrega acepta un trabajo con reservas pendientes.** Las 6 reservas están en estado **«surtida»**, no
+«reservada» ni «faltante»:
+
+- `dominio/flujo.js:320-336`: al entregar todas las UP de un trabajo, la entrega **cancela solo las reservas
+  `reservada` o `faltante`** (DEF-INV-03), porque lo pendiente ya no protege nada.
+- Una reserva «surtida» ya se entregó a la custodia de producción, así que la entrega no la toca. Lo que sigue asignado
+  en esa custodia queda a la vista de Almacén con el aviso `inventario.custodia_sobrante` (`dominio/flujo.js:338-348`):
+  «no se resuelve solo».
+- `dominio/consistencia-inventario.js:249`: `TRABAJO_ENTREGADO` también falla cuando la línea de demanda del trabajo
+  entregado tiene pendiente distinto de 0, es decir, lo estimado no quedó satisfecho por consumo ni por una diferencia
+  aceptada. Es el caso de estas 6: se surtió material, nadie declaró el consumo y el trabajo se entregó.
+- El comando de entrega (`modulos/tablero-ordenes.js:1065-1094`) no comprueba la custodia ni la línea de demanda. Por
+  diseño, la entrega no espera a Inventarios.
+
+**Ya existe una vía para resolverlo:** `POST /api/v1/inventario/material-entregado/:id/resolucion`
+(`modulos/inventarios/custodia.js:185-191`, permiso `inventario.surtir`). Desde lo asignado, Almacén declara lo que había
+como consumido, perdido (con motivo) o devuelto (excedente o sustitución). Es la misma lista que señala
+`SOBRANTE_ENTREGADO`: los 5 avisos son de los mismos trabajos (OT-0014, OT-0020 y OT-0023, más OT-0024, que ya estaba en
+la base). Declararlo consumido deja el pendiente en 0. En la devolución o la pérdida, el recibo del comando trae una
+diferencia «aceptada» o «en revisión», que es la que cerraría la línea; esto no lo comprobé ejecutándolo. Para un
+trabajo entregado con consumo corregido a la baja existe además el aviso `inventario.consumo_corregido` a Coordinación
+(ERP-PENDIENTES §11.21). **No se cambió nada.**
+
+### 12.9 `/dev/shm` en el PostgreSQL que sigue a `main`
+
+Leído el 2026-11-19 con `railway ssh` al servicio `postgres18` del entorno `production`, solo lectura, sin cambiar
+configuración:
+
+| Dato | `production` / `postgres18` | `rendimiento` / `pgcarga` |
+|---|---|---|
+| `/dev/shm` | 64 000 000 bytes (61 MiB), 1.2 MB usados | 62 MB |
+| `dynamic_shared_memory_type` | `posix` (archivo de configuración) | `posix` |
+| `max_parallel_workers_per_gather` | 2 (de fábrica) | 2 |
+| `max_parallel_workers` / `max_worker_processes` | 8 / 8 | |
+| `min_dynamic_shared_memory` | 0 | |
+| `work_mem` / `hash_mem_multiplier` | 4 MB / 2 | |
+| `shared_buffers` | 160 MB | 8 GB |
+| Datos | 120 MB en el volumen de 19 GB | 43 de 46 GB |
+| Versión | 18.6 | 18.6 |
+
+**Producción tiene el mismo límite.** Hoy, con 120 MB de datos, PostgreSQL casi no elige planes en paralelo. Con el año
+de datos los elegirá, y fallarán igual que en `pgcarga`: la auditoría, Salud en frío y el refresco de la auditoría de
+inventario. La documentación de Railway dice que el valor de fábrica es 64 MB (67 108 864 bytes); el contenedor muestra
+64 000 000.
+
+**Opciones (no se aplicó ninguna):**
+
+| # | Opción | Cómo | Riesgo |
+|---|---|---|---|
+| A | **Subir `/dev/shm`** | Variable `RAILWAY_SHM_SIZE_BYTES` en el servicio `postgres18`, por ejemplo 536 870 912 (512 MiB) o 1 073 741 824 (1 GiB) | Hay que volver a desplegar el servicio para que tome la variable: la base se reinicia y el piloto queda sin servicio unos segundos o minutos (la documentación no dice si reinicia). Lo que se usa de `/dev/shm` es RAM y cuenta en la factura, pero solo mientras una consulta paralela lo ocupa. Se revierte quitando la variable. Corrige la causa sin perder paralelismo |
+| B | **Quitar el paralelismo** | `max_parallel_workers_per_gather = 0` con `ALTER DATABASE` (o `ALTER ROLE` del usuario de la API), sin reiniciar; rige en las sesiones nuevas | Sin reinicio y reversible con `RESET`. Las consultas grandes pierden paralelismo y pueden tardar más: Salud en frío sumó 10.6 s de SQL en 3 s de pared gracias a él (§6). No corrige el límite, solo deja de usarlo |
+| C | **Reservar memoria al arrancar** | `min_dynamic_shared_memory`, por ejemplo 256 MB | Requiere reiniciar. Reserva esa RAM siempre. Si se agota, PostgreSQL vuelve a pedir a `/dev/shm` y la falla regresa con carga alta. Alivia, no corrige |
+| D | `dynamic_shared_memory_type = mmap` | Archivo de configuración y reinicio | La documentación de PostgreSQL lo desaconseja porque aumenta la E/S a disco. No recomendada |
+
+**Recomendación:** A en una ventana acordada, con B como medida inmediata si hiciera falta antes. En ambos casos medir de
+nuevo Salud en frío y la auditoría.
+
+Fuentes:
+
+- PostgreSQL 18, «Resource Consumption»: `dynamic_shared_memory_type`, `min_dynamic_shared_memory`, `work_mem` y
+  `hash_mem_multiplier`. https://www.postgresql.org/docs/18/runtime-config-resource.html
+- PostgreSQL 18, la misma página, `max_parallel_workers_per_gather`: «Setting this value to 0 disables parallel query
+  execution»; «each worker process is a completely separate process…».
+- Railway, PostgreSQL, «Increasing the SHM size»: «By default it is set to 64MB»; se cambia con `RAILWAY_SHM_SIZE_BYTES`
+  en bytes. https://docs.railway.com/databases/postgresql
+- Railway, referencia de variables, `RAILWAY_SHM_SIZE_BYTES`: «default value of 67108864 bytes (64 MB)».
+  https://docs.railway.com/variables/reference
+
+### 12.10 Restauración del volcado (punto 4): pendiente
+
+**Conteos en Railway, ya tomados.** Se contaron las 306 tablas de `public` en `vol26k_base`, dentro de `pgcarga`, con
+`count(*)` exacto en una transacción de solo lectura. Tardó 27 s y quedó en
+`/Users/dav/Documents/APPS IA/inovatech-resultados-rendimiento/volcado-vol26k_base-20261119/conteos-railway-vol26k_base.txt`.
+
+| Tabla | Filas |
+|---|---:|
+| `orders` | 26 037 |
+| `works` | 132 054 |
+| `production_units` | 127 430 |
+| `production_unit_events` | 2 455 606 |
+| `stock_reservations` | 169 834 |
+| `unit_changes` | 2 376 222 |
+| `history_changes` | 959 488 |
+
+**La restauración no se ha hecho.** Espera el turno del arnés: la sesión de la Tanda 1 corre su verificación completa
+(API, aislamiento y navegador; varias horas) y pidió no cargar el Mac en paralelo. Cuando avise «libre», se restaurará en
+un clúster desechable del arnés, se compararán las 306 tablas y se medirá el tiempo. **El entorno `rendimiento` sigue
+encendido.**
