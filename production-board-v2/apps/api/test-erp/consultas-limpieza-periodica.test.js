@@ -1,5 +1,6 @@
 // Hoja de ruta, fila 26: el proceso servidor borra por tandas los cortes de lectura vencidos aunque nadie abra listados,
-// y sus filas (read_query_items) caen en cascada. Un corte vigente no se toca. Datos SINTÉTICOS.
+// y sus filas (read_query_items) caen en cascada. Un corte vigente no se toca. Con varias instancias, solo limpia la que
+// toma el bloqueo consultivo de la pasada (Tanda 1, David, 2026-11-19). Datos SINTÉTICOS.
 import {before,after,test} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
@@ -25,4 +26,27 @@ test('una pasada borra todos los cortes vencidos por tandas, con sus filas, y de
   assert.equal(await existe(vigente),true);
   assert.equal((await owner.query('SELECT count(*)::int n FROM read_query_items WHERE laboratory_id=$1 AND query_id=ANY($2::uuid[])',[config.labId,vencidos])).rows[0].n,0);
   await owner.query('DELETE FROM read_queries WHERE laboratory_id=$1 AND id=$2',[config.labId,vigente]);
+});
+test('si otra instancia tiene el bloqueo de la limpieza, la pasada no borra nada; al soltarlo, la siguiente sí',async()=>{
+  const vencido=await corte(15);
+  const otra=await owner.connect();
+  try{
+    assert.equal((await otra.query("SELECT pg_try_advisory_lock(hashtext('consultas.limpieza')) AS ok")).rows[0].ok,true);
+    assert.equal(await app.limpiezaConsultas.pasada(),null,'con el bloqueo tomado por otra instancia la pasada no corre');
+    assert.equal(await existe(vencido),true);
+    await otra.query("SELECT pg_advisory_unlock(hashtext('consultas.limpieza'))");
+  }finally{otra.release();}
+  assert.ok(await app.limpiezaConsultas.pasada()>=1);
+  assert.equal(await existe(vencido),false);
+});
+test('dos pasadas a la vez: entre ambas borran todo, a lo sumo una queda fuera (null) y el bloqueo queda libre',async()=>{
+  for(let i=0;i<6;i++)await corte(60+i);
+  const r=await Promise.all([app.limpiezaConsultas.pasada(),app.limpiezaConsultas.pasada()]);
+  assert.equal(r.filter(n=>n===null).length<=1,true,JSON.stringify(r));
+  assert.equal(r.reduce((a,n)=>a+(n??0),0)>=6,true,JSON.stringify(r));
+  const libre=await owner.connect();
+  try{
+    assert.equal((await libre.query("SELECT pg_try_advisory_lock(hashtext('consultas.limpieza')) AS ok")).rows[0].ok,true);
+    await libre.query("SELECT pg_advisory_unlock(hashtext('consultas.limpieza'))");
+  }finally{libre.release();}
 });

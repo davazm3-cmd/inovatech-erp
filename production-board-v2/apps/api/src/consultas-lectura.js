@@ -10,17 +10,29 @@ const LIMPIEZA_VENCIDOS_MS=30_000,limpiezaVencidos=new Map();
 // Hoja de ruta, fila 26: con el proceso servidor, un temporizador borra los cortes vencidos por tandas aunque nadie abra
 // listados; entonces el comando ya no los borra (evita que dos transacciones choquen por las mismas filas). Sin él (pruebas
 // en proceso) se conserva la limpieza dentro del comando.
+// Tanda 1 (David, 2026-11-19): con varias instancias de la API solo una limpia en cada pasada. Como el planificador, cada
+// pasada toma un bloqueo consultivo sin esperar; si otra instancia lo tiene, la pasada no hace nada y devuelve null. Es de
+// sesión (no de transacción) para que cada tanda siga confirmándose por separado; se suelta al terminar la pasada.
+const BLOQUEO_LIMPIEZA="hashtext('consultas.limpieza')";
 let limpiezaPeriodica=0;
 export function iniciarLimpiezaConsultas(pool,config,{cadaMs=60_000,tanda=1000,maxTandas=20,registrar=()=>{}}={}){
   let activa=null,detenida=false;
   const pasada=async()=>{
-    let borradas=0;
-    for(let i=0;i<maxTandas&&!detenida;i++){
-      const r=await pool.query(`DELETE FROM read_queries WHERE laboratory_id=$1 AND id IN (
-        SELECT id FROM read_queries WHERE laboratory_id=$1 AND expires_at<=clock_timestamp()-interval '1 minute' ORDER BY expires_at LIMIT $2)`,[config.labId,tanda]);
-      borradas+=r.rowCount;if(r.rowCount<tanda)break;
-    }
-    return borradas;
+    const c=await pool.connect();let fallo;
+    try{
+      if(!(await c.query(`SELECT pg_try_advisory_lock(${BLOQUEO_LIMPIEZA}) AS ok`)).rows[0].ok)return null;
+      try{
+        let borradas=0;
+        for(let i=0;i<maxTandas&&!detenida;i++){
+          const r=await c.query(`DELETE FROM read_queries WHERE laboratory_id=$1 AND id IN (
+            SELECT id FROM read_queries WHERE laboratory_id=$1 AND expires_at<=clock_timestamp()-interval '1 minute' ORDER BY expires_at LIMIT $2)`,[config.labId,tanda]);
+          borradas+=r.rowCount;if(r.rowCount<tanda)break;
+        }
+        return borradas;
+      }finally{await c.query(`SELECT pg_advisory_unlock(${BLOQUEO_LIMPIEZA})`).catch(e=>{fallo=e;});}
+    }catch(e){fallo=e;throw e;}
+    // Si no se pudo soltar el bloqueo, la conexión se descarta: al cerrarse, Postgres lo suelta.
+    finally{c.release(fallo);}
   };
   const tick=()=>{if(activa||detenida)return;activa=pasada().then(n=>{if(n)registrar({nivel:'info',evento:'consultas_vencidas_borradas',filas:n});},
     e=>registrar({nivel:'aviso',evento:'limpieza_consultas_fallo',codigo:e.code??null})).finally(()=>{activa=null;});};
