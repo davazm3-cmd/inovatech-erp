@@ -16,6 +16,8 @@ const pools=new Set(),queries=new Map(),waits=[],versiones=[],cambios=[],proyecc
 const cutDiagnostic=process.argv.includes('--p6-cut-diagnostic');
 const cutStorage=cutDiagnostic?new AsyncLocalStorage():null;
 const cutRequests=[];
+// Tope de peticiones diagnosticadas (500 en la sonda de corte; la jornada lo sube con P7_DIAG_MAX para 1 de cada N).
+const DIAG_MAX=Math.min(Number(process.env.P7_DIAG_MAX)||500,20_000);
 const cutByRequest=new WeakMap();
 // Diagnóstico optativo: el ensayo de SLA posterior no activa este monitor.
 // Node 22: histograma en nanosegundos; ventanas reales, no segundos supuestos.
@@ -186,7 +188,7 @@ try{const start=performance.now();
     });
     app.addHook('onResponse',(req,reply,done)=>{
       const cut=cutByRequest.get(req);
-      if(cut&&cutRequests.length<500){cut.end=performance.now();cut.status=reply.statusCode;cutRequests.push(cut);}
+      if(cut&&cutRequests.length<DIAG_MAX){cut.end=performance.now();cut.status=reply.statusCode;cut.ruta=req.routeOptions?.url??null;cutRequests.push(cut);}
       done();
     });
   }

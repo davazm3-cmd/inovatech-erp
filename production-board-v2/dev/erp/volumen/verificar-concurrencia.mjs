@@ -136,7 +136,7 @@ if(apiRemota&&(imagenContenedor||process.argv.includes('--perfil-cpu')))throw Er
 report.api_remota=apiRemota;
 const api=fork(new URL(apiRemota?'api-remota.mjs':imagenContenedor?'api-contenedor.mjs':'api-concurrente.mjs',import.meta.url),
   [...(imagenContenedor?['--imagen',imagenContenedor]:[]),...(apiRemota?['--url',apiRemota]:[]),
-    ...['--sin-paralelismo','--diagnostico-event-loop','--sql-detalle'].filter(flag=>process.argv.includes(flag))],{
+    ...['--sin-paralelismo','--diagnostico-event-loop','--sql-detalle','--p6-cut-diagnostic'].filter(flag=>process.argv.includes(flag))],{
   stdio:['ignore',log,log,'ipc'],execArgv:['--expose-gc',...(process.argv.includes('--perfil-cpu')?['--cpu-prof','--cpu-prof-dir=/private/tmp','--cpu-prof-name='+output.split('/').at(-1)+'.cpuprofile']:[])]});closeSync(log);
 let deteniendo=false;
 api.once('exit',(code,signal)=>{if(!deteniendo)report.fallos.push(`API terminó durante la corrida: código ${code}, señal ${signal}`);});
@@ -214,6 +214,18 @@ async function puertaCaliente(){
   const r={ok:!motivos.length,motivo:motivos.join('; ')||null,rutas,cache,umbral_resumen_ms:umbral,referencia:ref.escalones};
   console.log(JSON.stringify({puerta_caliente:r}));return r;
 }
+// Punto 12 (David, 2026-11-19), plan B de la traza: si P7_PHASE_TRACE sube el p50 más de 5 %, el reparto por petición se
+// toma con el diagnóstico del envoltorio (--p6-cut-diagnostic en la API) en 1 de cada N lecturas (--diag-cada N), marcadas
+// con la cabecera x-p6-diag-id. Por petición: pared, espera del pool y SQL (unión de intervalos), serialización y el resto
+// («armado»), en la API; la red privada queda en la diferencia con la pared que mide el generador.
+const diagCada=Number(arg('--diag-cada','0'));
+if(diagCada&&(!Number.isInteger(diagCada)||diagCada<1||!process.argv.includes('--p6-cut-diagnostic')))throw Error('--diag-cada N exige N ≥ 1 y --p6-cut-diagnostic');
+const union=xs=>{let total=0,fin=-Infinity;for(const x of [...xs].sort((a,b)=>a.start-b.start)){if(x.end<=fin)continue;total+=x.end-Math.max(x.start,fin);fin=x.end;}return total;};
+function repartoPeticion(cut){const pared=cut.end-cut.start,pool=union(cut.intervals.filter(i=>i.kind.startsWith('pool'))),
+  sql=union(cut.intervals.filter(i=>i.kind.startsWith('sql'))),bd=union(cut.intervals),
+  serializacion=cut.stages?.after_serialization&&cut.stages?.before_serialization?cut.stages.after_serialization-cut.stages.before_serialization:0;
+  return {id:cut.id,ruta:cut.ruta,status:cut.status,pared_ms:pared,pool_ms:pool,sql_ms:sql,serializacion_ms:serializacion,
+    armado_ms:Math.max(0,pared-bd-serializacion),bytes:cut.response_bytes};}
 async function faseUsoReal(allowed,capacidades){
   const zona=config.laboratoryTimezone,duracionMs=duration*1000;
   // Las sesiones sintéticas vencen a la hora: se extienden a la fase completa (la inactividad no pasa de 30 min).
@@ -269,13 +281,14 @@ async function faseUsoReal(allowed,capacidades){
       const tolerancia=toleranciaCapturas({asofEpoch:Date.parse(m.asof),inicioEpoch,resultados:f.resultados,lanzadas:f.plan.filter(x=>x.offset_ms<=ahora)});
       f.contenido.contrastes.push({minuto,...m,...evaluarContraste({api:m.api,base,tolerancia}),ms:performance.now()-t});}
     catch(e){try{await c.query('ROLLBACK');}catch{}report.errores_medicion.push(`contraste minuto ${minuto}: ${e.message}`);}finally{c.release();}};
+  let nDiag=0;const llamar=(s,path,body)=>{const n=++nDiag;return call(s,path,body,diagCada&&n%diagCada===0?{extraHeaders:{'x-p6-diag-id':`ur-${n}`}}:{});};
   const navegar=async(p,index,slot)=>{const rs=allowed.get(p.profile),resource=rs[(index+slot)%rs.length];
-    const r=await call(p.s,resource.path,resource.body);registrar(p,index,'navegacion',resource.path,r);
-    if(resource.page&&r.status===201){const page=await call(p.s,`${resource.page}?consulta_id=${r.body.consulta_id}&limit=50`);
+    const r=await llamar(p.s,resource.path,resource.body);registrar(p,index,'navegacion',resource.path,r);
+    if(resource.page&&r.status===201){const page=await llamar(p.s,`${resource.page}?consulta_id=${r.body.consulta_id}&limit=50`);
       registrar(p,index,'navegacion',resource.page,page);}};
   const sondear=async(p,index)=>{const grants=capacidades.get(p.profile)??[];
     await Promise.all(RUTAS_SONDEO.filter(x=>!x.permisos||x.permisos.some(g=>grants.includes(g)))
-      .map(async x=>registrar(p,index,'sondeo',x.ruta,await call(p.s,x.path))));};
+      .map(async x=>registrar(p,index,'sondeo',x.ruta,await llamar(p.s,x.path))));};
   const tareas=people.flatMap((p,index)=>{const fase=index*3000;
     if(!allowed.get(p.profile)?.length){report.fallos.push(`Uso real sin rutas autorizadas: ${p.profile}`);return [];}
     return [(async()=>{const pendientes=[];
@@ -294,6 +307,13 @@ async function faseUsoReal(allowed,capacidades){
     f.lag_arnes.push({minuto,p99_ms:lag.percentile(99)/1e6,max_ms:lag.max/1e6});lag.reset();await snapshot(minuto);await contrastar(minuto);parcial(minuto);}})());
   await Promise.all(tareas);lag.disable();
   ur.ms=performance.now()-start;ur.sesiones_escritura=escritor.sesionesCreadas();
+  if(diagCada)try{const pending=message('cut-diagnostic',120000);api.send('cut-diagnostic');const d=await pending;
+    const reparto=d.requests.filter(x=>x.id?.startsWith('ur-')).map(repartoPeticion);
+    ur.fases_peticion={cada:diagCada,peticiones:reparto.length,por_ruta:Object.fromEntries(Object.entries(Object.groupBy(reparto,x=>x.ruta??'?')).map(([ruta,xs])=>{
+      const q=(k,pc)=>{const v=xs.map(x=>x[k]).sort((a,b)=>a-b);return v[Math.max(0,Math.ceil(v.length*pc)-1)];};
+      return [ruta,Object.fromEntries(['pared_ms','pool_ms','sql_ms','serializacion_ms','armado_ms'].map(k=>[k,{p50:q(k,.5),p95:q(k,.95)}]).concat([['n',xs.length]]))];})),
+      detalle:reparto};}
+  catch(e){report.errores_medicion.push(`reparto por petición: ${e.message}`);}
   console.log(JSON.stringify({uso_real:{escrituras:f.resultados.filter(r=>r.estado==='ok').length,previstas:f.plan.length,muestras:f.muestras.length}}));
 }
 try{
