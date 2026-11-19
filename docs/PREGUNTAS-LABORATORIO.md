@@ -1,6 +1,6 @@
 # Registro único de preguntas al laboratorio
 
-Última actualización: 2026-11-10 (con las 15 decisiones de David de ese día). Fuente: los 14 informes de auditoría del 2026-11-10 contra la rama `dev`.
+Última actualización: 2026-11-19 (C11, grupos de pago; antes 2026-11-10, con las 15 decisiones de David de ese día). Fuente: los 14 informes de auditoría del 2026-11-10 contra la rama `dev`.
 
 ## Qué es
 
@@ -62,7 +62,7 @@ Se piden en el artefacto «Entregas del laboratorio» (https://claude.ai/artifac
 | ARR-10 (+DES-02, D-DES-09) | Desglose integral de pago, con la fecha desde la que rigen las tarifas actuales (DES-02) y cada cuánto se paga: semanal, quincenal o mensual (D-DES-09) | 11-09 §7; PL·DES-02; PD·D-DES-09 |
 | ACC-01, ACC-02, ACC-04 | Datos de accesos y de los enlaces de red | 11-09 §8 |
 | COB-01, COB-03 | Datos de cobros | 11-09 §6 |
-| COB-02 | Nombres de los 2 doctores que pagan cada semana | 11-09 §6 |
+| COB-02 | Nombres de los 2 doctores que pagan cada semana (irán al grupo de pago «Pago semanal», C11) | 11-09 §6 |
 | COM-01 (+INV-10), COM-02, COM-03 | Datos de compras. En el Excel de proveedores (COM-01) agregar, por proveedor, los días de entrega, el crédito y la lista de precios si la hay (INV-10) | 11-09 §5; Laboratorio · INV-10 |
 | PAG-01 (+DES-04) | Datos de pago a técnicos: esquema y turno de cada uno y las áreas en que puede ser responsable (DES-04) | 11-09 §7; PL·DES-04 |
 | TIE-01 a TIE-08 y TIE-10 (+PRO-46) | Tiempos por paso (mínimo y máximo; «Depende» con explicación) de cada ruta, una hoja por ruta: zirconio, disilicato, metal-porcelana (impreso y colado), resina o provisional, cerómero, placas, removible (esquelético) e implantes (TIE-07: revisar los del memo y completar). Con el turno de 9.5 h con 8.5 h efectivas (N9). Para implantes, anotar si el mismo técnico hace todas las vueltas de Ajuste (PRO-46). Hay referencias de la visita en Producción para precargar | PL·TIE-01 a TIE-10; PL·PRO-46 |
@@ -79,6 +79,7 @@ Se piden en el artefacto «Entregas del laboratorio» (https://claude.ai/artifac
 | ARR-02, ARR-03, ARR-06 | Respondidas el 11-09 | 11-09 §1 | hecho |
 | ARR-07 | Proveedor de CFDI: David, 2026-11-10: «Después; aún no decide» | 11-09 §1 | pendiente (después) |
 | COB-04 | Laboratorio, 2026-11-10: el pago anticipado cubre la orden completa. «Sin adeudo» = sin ningún saldo pendiente, vencido o no (C10; David, 2026-11-10: «No debe deber NADA») | 11-09 §3 (C10) y §12 (respuestas del 2026-11-10) | por construir con C2 |
+| COB-05 | David, 2026-11-19: grupos de pago asignados en Configuración por Dirección o Administración. «Volumen» (las dos clínicas de cobro mensual de C4): cobro mensual y descuento fijo aunque tengan adeudo, con el mismo % del pronto pago. «Pago semanal» (los dos doctores de COB-02): sin descuento fijo. Sin grupo: la regla general (lista; descuento solo con pronto pago). Un solo grupo a la vez; nunca dos descuentos. Excepción a ARR-02 y C10 para «Volumen»; completa C4 y COB-02 | 11-09 §3 (C11) | por construir |
 | ACC-05 | Laboratorio, 2026-11-10: opción A. Director 2 = Dirección; asistente de dirección = Finanzas + Atención a clientes; jefa de producción = Coordinación de producción; mensajero = Logística, solo sus envíos | 11-09 §12 (respuestas del 2026-11-10) | por construir |
 | FIN-06 | Costo por minuto y gastos fijos: David, 2026-11-10: no se pide por ahora (el laboratorio no lo sabe; no hace falta para arrancar porque la nómina es solo destajo) | registro, 2026-11-10 | pendiente (después) |
 | ARR-09 | Laboratorio, 2026-11-09: Inovatech redacta el aviso conforme a la ley mexicana. Los datos (razón social, domicilio y contacto) se piden en «Entregas del laboratorio» | 11-09 §1 | por redactar; espera los datos |
