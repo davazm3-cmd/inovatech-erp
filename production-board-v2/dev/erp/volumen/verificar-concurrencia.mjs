@@ -128,8 +128,13 @@ report.paralelismo_sql=process.argv.includes('--sin-paralelismo')?'desactivado s
 // mismo IPC (api-contenedor.mjs); el informe añade VmRSS y VmHWM de /proc. Sin perfil de CPU en ese modo.
 const imagenContenedor=arg('--api-contenedor',null);
 if(imagenContenedor&&process.argv.includes('--perfil-cpu'))throw Error('--perfil-cpu no se admite con --api-contenedor');
-const api=fork(new URL(imagenContenedor?'api-contenedor.mjs':'api-concurrente.mjs',import.meta.url),
-  [...(imagenContenedor?['--imagen',imagenContenedor]:[]),
+// Modo remoto (David, 2026-11-19): con --api-remota <url del relevo> la API corre en otro servicio de Railway
+// (relevo-remoto.mjs) y este proceso solo genera la carga; mismo IPC por api-remota.mjs, solo por la red privada.
+const apiRemota=arg('--api-remota',null);
+if(apiRemota&&(imagenContenedor||process.argv.includes('--perfil-cpu')))throw Error('--api-remota no se combina con --api-contenedor ni --perfil-cpu');
+report.api_remota=apiRemota;
+const api=fork(new URL(apiRemota?'api-remota.mjs':imagenContenedor?'api-contenedor.mjs':'api-concurrente.mjs',import.meta.url),
+  [...(imagenContenedor?['--imagen',imagenContenedor]:[]),...(apiRemota?['--url',apiRemota]:[]),
     ...['--sin-paralelismo','--diagnostico-event-loop','--sql-detalle'].filter(flag=>process.argv.includes(flag))],{
   stdio:['ignore',log,log,'ipc'],execArgv:['--expose-gc',...(process.argv.includes('--perfil-cpu')?['--cpu-prof','--cpu-prof-dir=/private/tmp','--cpu-prof-name='+output.split('/').at(-1)+'.cpuprofile']:[])]});closeSync(log);
 let deteniendo=false;

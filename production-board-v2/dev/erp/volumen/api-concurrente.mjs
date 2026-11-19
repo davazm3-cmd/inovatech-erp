@@ -8,6 +8,7 @@ import {config,owner,nuevaApp} from '../../../apps/api/test-erp/helpers.js';
 import {estadisticasCache,reiniciarEstadisticasCache} from '../../../apps/api/src/dominio/salud-cache.js';
 import {estadisticasVersiones,reiniciarEstadisticasVersiones} from '../../../apps/api/src/dominio/version-tablero.js';
 import {exigirBaseDePrueba} from './comun.mjs';
+import {exigirSinDominioPublico,esPrivada} from './red-privada.mjs';
 if(!process.send)throw Error('Se requiere IPC del verificador');
 await exigirBaseDePrueba(owner,config.db.database);await owner.end();
 const pools=new Set(),queries=new Map(),waits=[],versiones=[],cambios=[],proyecciones=[];
@@ -189,7 +190,13 @@ try{const start=performance.now();
       done();
     });
   }
-  const url=await app.listen({host:'127.0.0.1',port:0});
+  // Modo remoto (relevo-remoto.mjs): escucha en la red privada del servicio. Este filtro es del envoltorio, no del ERP:
+  // fuera del bucle local y de las direcciones privadas responde 403 antes de llegar a las rutas.
+  const k=process.argv.indexOf('--escuchar'),host=k<0?'127.0.0.1':process.argv[k+1];
+  if(!['127.0.0.1','::'].includes(host))throw Error('--escuchar admite 127.0.0.1 o ::');
+  if(host==='::'){exigirSinDominioPublico();
+    app.addHook('onRequest',(req,reply,done)=>{if(esPrivada(req.socket.remoteAddress))done();else reply.code(403).send({error:'solo red privada'});});}
+  const url=await app.listen({host,port:0});
   process.send({tipo:'ready',url,arranque_ms:performance.now()-start,pid:process.pid,node:process.version,pool_max:config.db.max,
     gc_expuesto:typeof globalThis.gc==='function',phase_trace:process.env.P7_PHASE_TRACE==='1'});
 }catch(e){detenerMonitores();process.send({tipo:'error',mensaje:e.message});await app?.close();process.exit(1);}
