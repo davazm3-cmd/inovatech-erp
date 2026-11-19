@@ -52,11 +52,10 @@ export const AMBITOS = {
     esquema: z.strictObject({avance_automatico_al_liberar: z.boolean(), permitir_devolucion: z.boolean(), mostrar_entregadas: z.boolean(), medir_tiempo_estacion: z.boolean()})},
   'produccion.plazos': {modulo: 'produccion', titulo: 'Plazos sugeridos de compromiso', leer: [...LEER, 'produccion.leer', 'ordenes.revisar'], escribir: [...GESTIONAR, 'produccion.configurar'],
     // Sugerencia para la fecha compromiso que el revisor confirma; nunca fija fechas por sí sola (SPEC-02:318).
-    // David, 2026-11-18: la prioridad solo es normal o alta. Las versiones guardadas con `urgente` en el factor lo pierden al leerlas.
+    // David, 2026-11-18: la prioridad solo es normal o alta.
     esquema: z.strictObject({
       dias_por_linea: z.record(z.string().regex(/^[a-z][a-z0-9_]{1,30}$/), entero(1, 120)),
-      factor_prioridad: z.preprocess(v => { if (v && typeof v === 'object' && !Array.isArray(v)) { const {urgente, ...r} = v; return r; } return v; },
-        z.strictObject({normal: decimal(0.1, 2), alta: decimal(0.1, 2)})),
+      factor_prioridad: z.strictObject({normal: decimal(0.1, 2), alta: decimal(0.1, 2)}),
       umbral_riesgo_horas: decimal(0, 240), umbral_incumplimiento_horas: decimal(0, 240),
       jornada_horas: decimal(1, 24), dias_habiles_semana: entero(1, 7),
     })},

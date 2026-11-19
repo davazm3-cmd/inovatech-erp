@@ -112,9 +112,6 @@ export const PRIORITIES = {
     dot: 'bg-red-500',
   },
 };
-// David, 2026-11-18: la prioridad solo es normal o alta. Un 'urgente' histórico (instantáneas de destajo, revisiones anteriores)
-// se muestra como «Alta»; no es enumerable, así que no aparece en listas ni filtros.
-Object.defineProperty(PRIORITIES, 'urgente', { value: PRIORITIES.alta, enumerable: false });
 
 // Ordenadas de mayor a menor para clasificar tarjetas y filtros.
 export const PRIORITY_ORDER = ['alta', 'normal'];
