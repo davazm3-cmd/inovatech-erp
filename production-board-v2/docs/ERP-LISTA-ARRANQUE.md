@@ -1,12 +1,23 @@
 # Lista de arranque del laboratorio
 
-Creada el 2026-11-19 por decisión de David. Solo pasos de configuración **sin valor de fábrica** que el laboratorio
-debe hacer antes de operar. Un paso por línea, con su referencia. Lo que no esté hecho deja el comando que lo necesita
-detenido o la regla sin efecto.
+**En construcción y no exhaustiva.** Creada el 2026-11-19 por decisión de David. Solo pasos de configuración **sin valor
+de fábrica** que el laboratorio debe hacer antes de operar, uno por línea, con su referencia. «Si falta» dice qué hace
+el ERP sin ese paso: **rechaza** (responde con error y no deja seguir) o **en silencio** (sigue operando sin la regla).
+Rutas relativas a `production-board-v2/`; `estructura.js` es `apps/web/src/components/configuracion/estructura.js`.
 
-| # | Paso | Quién | Referencia |
-|---|---|---|---|
-| 1 | Delegar `payments.manual.record` a cada recepcionista (Configuración › pagos manuales); sin él, Recepción no registra el anticipo (403 `FACULTAD_PAGO_REQUERIDA`) | Administración | SPEC-CAPTURA-ORDEN R-251 «la facultad se delega»; DECISIONES-RESPUESTAS-LABORATORIO-20261109 C11 |
-| 2 | Capturar el porcentaje de `comercial.pago_anticipado`; sin él no hay descuento por pronto pago ni de «Volumen» | Dirección o Administración | SPEC R-251, R-253; DECISIONES 11-09 C2, C11 |
-| 3 | Dar de alta los grupos de pago («Volumen: cobro mensual y descuento fijo» y «Pago semanal») con los días de crédito de cada cliente (por construir) | Dirección o Administración | SPEC R-253, CA-253; DECISIONES 11-09 C11; PREGUNTAS COB-02, COB-05 |
-| 4 | Declarar `ERP_ARCHIVOS_PROVEEDOR` (`s3`, `bytea` o `disco`) en el servicio de la API; con `APP_ENV=produccion` la API no arranca sin ella (desde la fase 2) | Operación (David autoriza) | `ERP-ARCHIVOS-ALMACENAMIENTO.md`; `ERP-OPERACION-PILOTO.md` §1 (fase 2) |
+| # | Paso | Quién | Referencia | Si falta |
+|---|---|---|---|---|
+| 1 | Delegar `payments.manual.record` a cada recepcionista (Configuración › pagos manuales) | Administración | `apps/api/src/dominio/pago-anticipado.js:82`, `apps/api/src/modulos/finanzas.js:590`; SPEC-CAPTURA-ORDEN R-251; DECISIONES 11-09 C11 | Rechaza: 403 `FACULTAD_PAGO_REQUERIDA` al registrar el anticipo o un pago manual |
+| 2 | Capturar el porcentaje de `comercial.pago_anticipado` | Dirección o Administración | `apps/api/src/ajustes/base.js:46`, `apps/api/src/dominio/pago-anticipado.js:25`; `estructura.js:302`; SPEC R-251, R-253 | En silencio: sin porcentaje no hay descuento por pronto pago ni de «Volumen» |
+| 3 | Dar de alta los grupos de pago («Volumen: cobro mensual y descuento fijo» y «Pago semanal») con los días de crédito de cada cliente | Dirección o Administración | Por construir: SPEC R-253, CA-253; DECISIONES 11-09 C11; PREGUNTAS COB-02, COB-05 | Por construir (sin grupo rige la regla general) |
+| 4 | Declarar `ERP_ARCHIVOS_PROVEEDOR` (`s3`, `bytea` o `disco`) en el servicio de la API | Operación (David autoriza) | `apps/api/src/dominio/almacenamiento-archivos.js:16`; `docs/ERP-ARCHIVOS-ALMACENAMIENTO.md:10` | Hoy en silencio: usa `bytea` (archivos dentro de la base). Con la fase 2 y `APP_ENV=produccion`, rechaza: la API no arranca |
+| 5 | Crédito: días por defecto, aviso de tope y bloqueo con vencido (`finanzas.credito`) | Dirección o Administración | `apps/api/src/ajustes/base.js:50`, `apps/api/src/dominio/ordenes.js:139`, `apps/api/src/modulos/finanzas.js:263`; `estructura.js:800` | Mixto: rechaza (409 `CONFIGURACION_PENDIENTE`) al crear el cargo y aprobar la orden; el aviso de tope no sale, en silencio |
+| 6 | Listas de precios y ajuste de precios (`comercial.precios`) | Administración | `apps/api/src/dominio/captura-cotizacion-registro.js:55`, `apps/api/src/dominio/captura-cotizacion.js:85`; `estructura.js:291` | Mixto: sin `comercial.precios` rechaza (409); sin precio la cotización queda «sin cotizar» (`PRECIOS_PENDIENTES`) |
+| 7 | Folio de captura (`ordenes.folio`) | Administración | `apps/api/migrations/107_captura_ciclo.sql:42`, `apps/api/src/dominio/captura-ciclo.js:12`; `estructura.js:162` | Rechaza: 409 `CONFIGURACION_PENDIENTE` al publicar o enviar la orden (los borradores no lo necesitan) |
+| 8 | Estaciones, rutas y tiempos de producción | Producción | `apps/api/src/dominio/captura-incorporacion.js:18`, `apps/api/src/dominio/flujo.js:284`; `estructura.js:315`, `:317` | Mixto: sin ruta publicada rechaza (409 `RUTA_NO_ASIGNADA` o `RUTA_NO_PUBLICADA`); sin tiempos, en silencio (tiempo estándar y «estimación incompleta») |
+| 9 | Almacenes y ubicaciones | Inventario | `apps/api/src/dominio/inventarios.js:185`, `apps/api/src/dominio/reservas.js:56`; `estructura.js:579` | Rechaza al operar (422 `DATOS_INVALIDOS` o 409 `ALMACEN_INACTIVO`) |
+| 10 | Zonas de logística y tránsito (`logistica.transito`) | Logística | `apps/api/src/ajustes/logistica.js:46`, `apps/api/src/modulos/logistica/base.js:31`; `estructura.js:723`, `:782` | En silencio: lista vacía y sin estimación de llegada |
+| 11 | Días de las alertas de órdenes (HR-4: `ordenes.alertas`, `inteligencia.alertas`) | Dirección | `apps/api/src/ajustes/captura.js:25`, `apps/api/src/dominio/inteligencia.js:540`, `:550`; `docs/ERP-PENDIENTES.md:6769` | Mixto: la regla rechaza (409 `CONFIGURACION_PENDIENTE`); el tablero solo lo informa |
+| 12 | Motivos de cancelación, repetición y corrección de estado | Administración | `apps/api/src/dominio/captura-cancelacion.js:13`, `:15`, `apps/api/src/dominio/captura-repeticion.js:68`; `estructura.js:276`–`:278` | Rechaza al cancelar o corregir (409 `CONFIGURACION_PENDIENTE`); repetición sin motivo válido que elegir (código no confirmado) |
+| 13 | Guías y tonos de color de captura | Producción | `apps/api/src/dominio/captura-colores.js:3`; `estructura.js:283`–`:284` | En silencio: lista vacía, no se elige color del catálogo |
+| 14 | Razón social y RFC del laboratorio | Administración | `apps/api/src/ajustes/base.js:14`–`:15`; `estructura.js:144`–`:145` | En silencio: hoy ninguna regla los usa |
