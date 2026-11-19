@@ -7,7 +7,7 @@
   {
    "id": "INV-11",
    "docId": "INV-11",
-   "prioridad": "P1",
+   "prioridad": "P2",
    "titulo": "Cómo calcular lo que vale el material",
    "explica": [
     "Un mismo material se compra varias veces y no siempre al mismo precio. Por ejemplo: en enero compran un disco de zirconia a $1,000 y en marzo otro igual a $1,200. Cuando usan uno en una corona, ¿cuánto costó el material de esa corona? Hay tres formas de calcularlo:",
