@@ -109,9 +109,13 @@ export function crearEscritorUsoReal({db,labId,zona,almacenPrincipal,call,captur
   const r01=()=>{rnd=(rnd*1103515245+12345)%2147483648;return rnd/2147483648;};
   const pick=a=>a[Math.floor(r01()*a.length)];
   const CLIENTES=['CLN-001','CLN-002','CLN-003','CLN-004','IND-009','IND-010'];
-  const VARIANTES=['Corona de zirconio · EJEMPLO','Corona metal-cerámica · EJEMPLO','Carilla de porcelana · EJEMPLO','Puente de zirconio · EJEMPLO',
+  // Variantes que el escritor pide; al preparar se quedan solo las que existen y están habilitadas en el catálogo de la copia
+  // (la migración 218 retiró «Guarda oclusal», «Retenedor» y «Modelo de trabajo»: la jornada del 2026-11-19 contó sus capturas
+  // como errores del sistema). Las que faltan se informan en la preparación.
+  const VARIANTES_PEDIDAS=['Corona de zirconio · EJEMPLO','Corona metal-cerámica · EJEMPLO','Carilla de porcelana · EJEMPLO','Puente de zirconio · EJEMPLO',
     'Inlay de composite · EJEMPLO','Prótesis total · EJEMPLO','Guarda oclusal · EJEMPLO','Corona sobre implante · EJEMPLO','Retenedor · EJEMPLO',
     'Prótesis parcial acrílica · EJEMPLO','Modelo de trabajo · EJEMPLO','Esquelético · EJEMPLO'];
+  let VARIANTES=[];
   // En curso (no se eligen otra vez) y descartados (fallaron por algo que no es carrera: no se repiten en la corrida).
   const ocupados={unidades:new Set(),trabajos:new Set(),ordenes:new Set(),clientes:new Set(),descartadas:new Set()};
   const lista=(...sets)=>sets.flatMap(x=>[...x]);
@@ -122,6 +126,12 @@ export function crearEscritorUsoReal({db,labId,zona,almacenPrincipal,call,captur
     :conflicto(r)?{estado:'conflicto'}:(descartar&&ocupados.descartadas.add(descartar),error(r,paso));
 
   async function preparar(){
+    const vigentes=new Set((await db.query(`SELECT v.display_name FROM catalog_items i JOIN catalog_item_versions v
+      ON (v.laboratory_id,v.item_id,v.version)=(i.laboratory_id,i.id,i.current_version)
+      WHERE i.laboratory_id=$1 AND v.enabled AND v.display_name=ANY($2::text[])`,[labId,VARIANTES_PEDIDAS])).rows.map(r=>r.display_name));
+    VARIANTES=VARIANTES_PEDIDAS.filter(v=>vigentes.has(v));
+    const variantesAusentes=VARIANTES_PEDIDAS.filter(v=>!vigentes.has(v));
+    if(!VARIANTES.length)throw Error('Uso real: ninguna variante de captura existe en el catálogo de la copia');
     const c=await con('calidad',s=>call(s,'/api/v1/calidad/checklists'));
     if(c.status!==200||!c.body?.items?.length)throw Error(`Uso real: sin checklist de Calidad (${c.status})`);
     checklist=c.body.items[0];
@@ -143,7 +153,7 @@ export function crearEscritorUsoReal({db,labId,zona,almacenPrincipal,call,captur
     r.body.lines.forEach((l,i)=>{lotes[skus[i].id]=l.lot_id;});
     // Sesiones listas para los tipos de escritura más frecuentes antes de medir.
     for(const [rol,n] of [['tecnico',6],['calidad',2]])await Promise.all(Array.from({length:n},()=>con(rol,async()=>{})));
-    return {checklist_id:checklist.id,contexto_pago:ctxPago,lotes:Object.keys(lotes).length};
+    return {checklist_id:checklist.id,contexto_pago:ctxPago,lotes:Object.keys(lotes).length,variantes_captura:VARIANTES,variantes_ausentes:variantesAusentes};
   }
 
   // Intenta hasta tres candidatos; `uno` devuelve null si no hay candidato, o el resultado del comando.
@@ -214,6 +224,7 @@ export function crearEscritorUsoReal({db,labId,zona,almacenPrincipal,call,captur
       }));
     }),
     captura:()=>con('recepcion',async s=>{
+      if(!VARIANTES.length)throw Error('Uso real: captura sin preparar (variantes de la copia sin leer)');
       const works=Array.from({length:3+Math.floor(r01()*5)},()=>({variant:pick(VARIANTES),quantity:String(1+Math.floor(r01()*2))}));
       const inicio=performance.now();
       // capturarOrden lanza con el estado HTTP en el mensaje («alta fallida 503 …»).
