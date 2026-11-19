@@ -1,7 +1,9 @@
 import { Route, createBrowserRouter, createRoutesFromElements, RouterProvider, Outlet } from 'react-router-dom';
 import { Toaster } from 'sonner';
 import ScrollToTop from './components/ScrollToTop';
-import { lazy, Suspense } from 'react';
+import { Suspense } from 'react';
+import { lazySegura as lazy } from './lib/recargaSegura';
+import AvisoParteNoCargada from './components/AvisoParteNoCargada';
 import { Loader2 } from 'lucide-react';
 import { RedirigirAOrdenes } from './pages/RedirigirAOrdenes';
 // Hoja de ruta, fila 28: cada pantalla se descarga al abrirla, no todas en el primer paquete.
@@ -34,7 +36,7 @@ const Estacion = () => <SessionProvider><LoginGate><EstacionPage /></LoginGate><
 const Ordenes = ({ seguimiento = false }) => <SessionProvider><LoginGate><OrdenesCapturaPage seguimiento={seguimiento} /></LoginGate></SessionProvider>;
 
 // Data router: supports the capture page's SPA blocker without changing route authority.
-const Layout = () => <><ScrollToTop /><Suspense fallback={<Cargando />}><Outlet /></Suspense><Toaster position="bottom-right" richColors closeButton /></>;
+const Layout = () => <><ScrollToTop /><Suspense fallback={<Cargando />}><Outlet /></Suspense><Toaster position="bottom-right" richColors closeButton /><AvisoParteNoCargada /></>;
 const router = createBrowserRouter(createRoutesFromElements(
     <Route element={<Layout />}>
                 <Route path="/captura/por-aceptar" element={<Bandeja />} />

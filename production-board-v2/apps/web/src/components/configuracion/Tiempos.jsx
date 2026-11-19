@@ -6,6 +6,7 @@ import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
 import { useApiQuery, useCommand } from '@/lib/useApi';
 import { minutosEfectivos, textoTiempo } from '@/lib/tiempos';
+import { useCambiosSinGuardar } from '@/lib/recargaSegura';
 import { Aviso, Campo, Consulta, NativeSelect, avisarCambio, mensajeError, useRecargaAlCambiar } from './shared';
 
 // Tiempos de producción por paso y por producto (API /produccion/tiempos; decisión de David del 2026-10-18). Cada paso de
@@ -52,6 +53,7 @@ function TablaTiempos({ data, ruta, producto }) {
     const a = aTiempo(borrador[n.node_code] ?? vacio), b = aTiempo(aBorrador(juego.steps[n.node_code]));
     return JSON.stringify(a) !== JSON.stringify(b);
   });
+  useCambiosSinGuardar('tiempos', sucio);
   const guardar = async () => {
     setGuardando(true);
     try {

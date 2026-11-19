@@ -54,6 +54,7 @@ import AvisoConfiguracionCaptura from '@/components/captura/AvisoConfiguracionCa
 import TrabajoCapturaSimple from '@/components/captura/TrabajoCapturaSimple';
 import {TIPOS_SIMPLES,estadosBocaCaptura,choquesBocaCaptura,unionEnviadosCaptura,repartirEnviadosCaptura,erroresPruebasSimplesCaptura,dtoPasosTrabajoCaptura} from '@/components/captura/capturaSimple.mjs';
 import './captura-orden.css';
+import { useCambiosSinGuardar } from '@/lib/recargaSegura';
 
 // R-60/CA-060: nombres y orden de los cuatro tipos según la SPEC.
 export const TIPOS_EDITOR=NOMBRES_TIPO_CAPTURA;
@@ -267,6 +268,7 @@ export default function CapturaOrdenPage(){
  const portalQuote=useCotizacionPortal({request:portalRequest,enviarComando,money:true,enabled:portalMoney&&(!saved||portalDraft)&&!readOnly&&!busy&&!uncertain&&!recoveryRequired&&!reviewIncomplete&&!budgetIncomplete&&!stateIncomplete&&!repetitionIncomplete&&!(printIncomplete||exocadIncomplete)&&!changeRequestsIncomplete&&!workValidityIncomplete&&(!saved||!dirty)&&!filesIncomplete&&!proofPending,validate:validatePortal});
  const quotePending=portalQuote.busy||portalQuote.uncertain,locked=editorLocked||quotePending;
  const navigationPending=casePending||nativePending||busy||preparingDirect||uncertain||quickDentistPending||recoveryRequired||reviewIncomplete||budgetIncomplete||stateIncomplete||repetitionIncomplete||printIncomplete||exocadIncomplete||changeRequestsIncomplete||workValidityIncomplete||filesIncomplete||proofPending||quotePending||hasStaged;
+ useCambiosSinGuardar('captura',dirty||navigationPending);
  const blocker=useBlocker(useCallback(({currentLocation,nextLocation})=>!internalNavigation.current&&(dirty||navigationPending)&&(currentLocation.pathname!==nextLocation.pathname||currentLocation.search!==nextLocation.search),[dirty,navigationPending]));
  const [savingExit,setSavingExit]=useState(false);
  const conversionEdit={...payloadCaptura(form,contextId,chosenCustomer),expected_revision:String(saved?.revision??'1'),reason:reason.trim()};
