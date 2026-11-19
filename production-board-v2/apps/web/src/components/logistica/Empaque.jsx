@@ -8,6 +8,7 @@ import {
   Search,
   RotateCcw,
   Undo2,
+  Printer,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -15,6 +16,18 @@ import { Textarea } from '@/components/ui/textarea';
 import { useApiQuery } from '@/lib/useApi';
 import { cn } from '@/lib/utils';
 import { DotBadge, VistaApi, Field, ReglasAviso, EmptyState, FormDialog, Campo, useLogistica, useAccion } from './shared';
+import { imprimirEtiquetasBulto, marcasReparto } from './etiquetaBulto';
+
+// ESC-C4: marca de color (día de entrega o zona) en la tarjeta, igual que en la etiqueta impresa.
+const Marca = ({ titulo, marca, vacia }) => (
+  <span
+    className={cn('inline-flex items-center rounded px-2 py-0.5 text-[11px] font-bold uppercase tracking-wide', !marca?.color && 'border border-dashed text-muted-foreground')}
+    style={marca?.color ? { background: marca.color.fondo, color: marca.color.texto } : undefined}
+    title={titulo}
+  >
+    {marca ? marca.nombre : vacia}
+  </span>
+);
 
 const SELLADO = {
   abierto: { label: 'Pendiente', tone: 'amber' },
@@ -59,7 +72,7 @@ const Empaque = () => {
             )}
           </div>
 
-          <ReglasAviso reglas={['Receta completa antes de sellar', 'Etiqueta con folio, destino y ventana', 'Reabrir un bulto sellado exige motivo']} />
+          <ReglasAviso reglas={['Receta completa antes de sellar', 'Etiqueta con color del día de entrega, color de la zona, folio, destino y ventana', 'Reabrir un bulto sellado exige motivo']} />
 
           <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-6">
             {filtered.length === 0 ? (
@@ -85,7 +98,17 @@ const Empaque = () => {
                       </div>
 
                       <div className="border-b px-3.5 py-2.5">
-                        <p className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground"><Tag className="h-3 w-3" /> Etiqueta</p>
+                        <div className="flex items-center justify-between gap-2">
+                          <p className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground"><Tag className="h-3 w-3" /> Etiqueta</p>
+                          <Button variant="outline" size="sm" className="h-7 gap-1.5 bg-card px-2 text-[11px]" data-testid={`etiqueta-${emp.code}`}
+                            onClick={() => imprimirEtiquetasBulto([{ bulto: emp, envio: emp.envio, folios: [...new Set(emp.units.map((u) => u.folio))] }], opciones?.zones ?? [])}>
+                            <Printer className="h-3.5 w-3.5" /> Imprimir etiqueta
+                          </Button>
+                        </div>
+                        <div className="mt-1.5 flex flex-wrap gap-1.5" data-testid={`marcas-${emp.code}`}>
+                          <Marca titulo="Color del día de entrega" marca={marcasReparto(emp.envio, opciones?.zones ?? []).dia} vacia="Sin día de entrega" />
+                          <Marca titulo="Color de la zona" marca={marcasReparto(emp.envio, opciones?.zones ?? []).zona} vacia="Sin zona" />
+                        </div>
                         <div className="mt-1.5 grid grid-cols-3 gap-2 rounded-md border border-dashed bg-muted/20 px-2.5 py-2">
                           <Field label="Folio" value={[...new Set(emp.units.map((u) => u.folio))].join(', ') || '—'} />
                           <Field label="Destino" value={emp.envio.destination_name} />

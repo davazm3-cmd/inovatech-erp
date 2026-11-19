@@ -199,7 +199,10 @@ export function registrarLecturas({read, config}) {
     const couriers = (await c.query(`SELECT sm.id,sm.employee_code AS code,sm.display_name AS name,sm.user_id,si.code AS site_code FROM staff_members sm
       LEFT JOIN sites si ON (si.laboratory_id,si.id)=(sm.laboratory_id,sm.site_id)
       WHERE sm.laboratory_id=$1 AND sm.active AND 'mensajero'=ANY(sm.operational_roles) ORDER BY sm.display_name`, [config.labId])).rows;
-    const zones = (await c.query("SELECT code,label FROM tech_catalog_items WHERE laboratory_id=$1 AND catalog_key='zonas' AND active ORDER BY ordinal,code", [config.labId])).rows;
+    // ESC-C4: el color y los días de reparto de cada zona (attributes de zonas-fabrica.js) para la etiqueta del bulto.
+    const zones = (await c.query(`SELECT code,label,attributes->>'color' AS color,
+      CASE WHEN jsonb_typeof(attributes->'dias')='array' THEN attributes->'dias' ELSE '[]'::jsonb END AS dias
+      FROM tech_catalog_items WHERE laboratory_id=$1 AND catalog_key='zonas' AND active ORDER BY ordinal,code`, [config.labId])).rows;
     const incident_types = (await c.query("SELECT code,label FROM tech_catalog_items WHERE laboratory_id=$1 AND catalog_key='incidencias_logistica' AND active ORDER BY ordinal,code", [config.labId])).rows;
     const sites = (await c.query('SELECT id,code,display_name AS name FROM sites WHERE laboratory_id=$1 AND active ORDER BY code', [config.labId])).rows;
     const customers = (await c.query(`SELECT cu.id,cu.display_name AS name,cu.kind,cp.code,cp.status,cp.address,cp.zone_code,cp.site_id,cp.schedule
