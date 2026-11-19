@@ -22,3 +22,40 @@ Rutas relativas a `production-board-v2/`; `estructura.js` es `apps/web/src/compo
 | 13 | Guías y tonos de color de captura | Producción | `apps/api/src/dominio/captura-colores.js:3`; `estructura.js:283`–`:284` | En silencio: lista vacía, no se elige color del catálogo |
 | 14 | Razón social y RFC del laboratorio | Administración | `apps/api/src/ajustes/base.js:14`–`:15`; `estructura.js:144`–`:145` | En silencio: hoy ninguna regla los usa |
 | 15 | Memoria compartida de PostgreSQL: variable `RAILWAY_SHM_SIZE_BYTES` en el servicio `postgres18` (Railway, entorno production), por ejemplo `536870912` (512 MiB); hoy `/dev/shm` es de 64 000 000 bytes (unos 61 MiB). Opción A elegida por David (2026-11-19). No ahora: se aplica en el próximo despliegue que David autorice; reinicia la base, así que va en una ventana acordada. Comprobación: `df -B1 /dev/shm` dentro del servicio muestra el tamaño nuevo | Operación (David autoriza) | `docs/ERP-P7-JORNADA-RAILWAY-26K-20261119.md` §12.9 (rama `docs/produccion-piloto`, 31b5af6); docs.railway.com/databases/postgresql («Increasing the SHM size»); postgresql.org/docs/18/runtime-config-resource.html | Rechaza: con el año de datos las consultas paralelas fallan con el error 53100 («could not resize shared memory segment») |
+
+## Pendiente de decidir
+
+No son pasos ni reglas: son decisiones abiertas de David que afectan el arranque.
+
+### Tamaño de la base de producción (David, 2026-11-19)
+
+**Pendiente de decidir.**
+
+**Con qué se mide la jornada 26k.** Se mide con la configuración actual de `pgcarga`, en el entorno «rendimiento»:
+
+- Límite de 32 vCPU y 32 GB.
+- `shared_buffers` 8 GB, `work_mem` 32 MB, `effective_cache_size` 24 GB y `maintenance_work_mem` 2 GB.
+- `max_worker_processes` 16, `max_parallel_workers` 8 y `max_parallel_workers_per_gather` 2.
+- `random_page_cost` 1.1 y `effective_io_concurrency` 200.
+- `max_wal_size` 16 GB y `checkpoint_timeout` 900 s.
+- `/dev/shm` de 512 MiB, tras el reinicio.
+
+**Cómo está la base de producción hoy.** El servicio `postgres18` tiene los valores de fábrica:
+
+- `shared_buffers` 128 MB, `work_mem` 4 MB y `effective_cache_size` 4 GB.
+- 8 workers.
+- `random_page_cost` 4.
+- `max_wal_size` 1 GB.
+- `/dev/shm` de 61 MB.
+
+Sus datos ocupan 31 MB.
+
+**Costo aproximado al mes.** Se calcula con los precios publicados de Railway: unos 10 USD por GB de RAM, unos 20 USD por vCPU y unos 0.15 USD por GB de volumen, todo al mes. Railway cobra la memoria usada, incluida la caché.
+
+| Escenario | Costo aproximado |
+|---|---|
+| Con el uso medido en `pgcarga` durante la jornada: promedio de 27.9 GB de RAM (casi toda caché de páginas), 1.1 vCPU y volumen de 50 GB | ≈ 280 + 22 + 7.5 ≈ 310 USD/mes |
+| Con `shared_buffers` de 8 GB, pero solo el año de datos en caché (unos 10–12 GB residentes) | ≈ 130–150 USD/mes |
+| Base de producción hoy | Unos pocos USD/mes |
+
+Falta otra corrida con memoria reducida, que todavía no está preparada.
