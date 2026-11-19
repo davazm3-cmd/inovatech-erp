@@ -17,7 +17,8 @@ import {crearTerminacionesDeFabrica} from './terminaciones-fabrica.js';
 //  · «Administración del laboratorio» y los 9 roles PROPUESTOS, rotulados «· propuesta» para que el laboratorio los ajuste;
 //  · el primer administrador, con su identidad del proveedor OIDC configurado (issuer + subject), el rol de Administración,
 //    la concesión directa de administrar accesos y su contexto interno para delegar pagos manuales;
-//  · el almacén predeterminado («Almacén principal», renombrable) y el modo de incorporación inicial (orden completa);
+//  · el almacén predeterminado, «Bodega» (INV-01: el laboratorio guarda el material en una sola bodega; David, 2026-11-19;
+//    renombrable), y el modo de incorporación inicial (orden completa);
 //  · AUD-47 (David, 2026-10-07): una regla por cada tipo de aviso que emite el código (avisos-catalogo.js), con el comportamiento
 //    de hoy: panel encendido, correo apagado y la audiencia de fábrica. No es un dato del laboratorio: solo hace visible y
 //    ajustable en Configuración › Avisos lo que ya pasa;
@@ -82,7 +83,7 @@ export async function instalar(config, {adminNombre, adminSubject, adminCorreo =
     await c.query("INSERT INTO settings_current(laboratory_id,scope,revision) VALUES($1,'accesos.politica',1)", [lab]);
 
     const almacen = randomUUID();
-    await c.query("INSERT INTO warehouses(laboratory_id,id,code,display_name,is_default) VALUES($1,$2,'ALMACEN-PRINCIPAL','Almacén principal',true)", [lab, almacen]);
+    await c.query("INSERT INTO warehouses(laboratory_id,id,code,display_name,is_default) VALUES($1,$2,'ALMACEN-PRINCIPAL','Bodega',true)", [lab, almacen]);
     await c.query("INSERT INTO incorporation_config_versions(laboratory_id,config_revision,mode,reason) VALUES($1,1,'orden_completa',$2)",
       [lab, 'Valor inicial de la instalación; el laboratorio lo cambia en Configuración']);
     await c.query('INSERT INTO incorporation_config VALUES($1,1)', [lab]);
