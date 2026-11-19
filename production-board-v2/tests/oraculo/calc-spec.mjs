@@ -1374,7 +1374,6 @@ function main() {
         ordenes_con_varios_trabajos: multiTrabajo.length,
         sondas: `${S.filter((s) => s.pasa).length}/${S.length}`,
         comprobaciones_dec_cap_109: `${K.filter((k) => k.pasa).length}/${K.length}`,
-        segmentos: segmentos.map((s) => `${s.segmento} ${s.reproducidos}/${s.precios_en_lista} con ${s.excepciones.length} excepciones`).join(' · '),
     };
     const salida = {
         clave: 'calc-spec', version: 2, fecha: '2026-10-05',
@@ -1404,6 +1403,9 @@ function main() {
         datos_que_los_casos_no_traen: faltan,
         ordenes_con_varios_trabajos: multiTrabajo,
         avisos_en_los_casos: avisos,
+        // C1 (David, 2026-11-09): los segmentos ya no cotizan. Se conservan solo como dato informativo del antecedente de
+        // Vértice, fuera del resumen que compara el CI (aclaración de David, 2026-11-19).
+        segmentos_informativo: `Dato de Vértice, no regla (C1): ${segmentos.map((s) => `${s.segmento} ${s.reproducidos}/${s.precios_en_lista} con ${s.excepciones.length} excepciones`).join(' · ')}`,
         segmentos_como_regla: segmentos,
         sondas: S,
         comprobaciones_dec_cap_109: K,

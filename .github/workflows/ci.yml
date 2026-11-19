@@ -45,7 +45,7 @@ jobs:
       - run: npm test
       # Sondas 39/39 y comprobaciones K 8/8 (tests/oraculo/LEEME.md): C5 (David, 2026-11-09) retiró el descuento del dentista
       # (S-06, S-31 y S-32, commit f3f0d52) y el descuento por línea, DP6 (S-09, S-41, K-04 y K-05, commit 374bf48). El total
-      # sigue en 70/70: hoy da 61/70 por los nueve casos de Convenio (C1) y este paso falla a propósito hasta resolverlo.
+      # queda en 70/70 con los nueve casos de Convenio a precio de lista (C1; aclaración de David del 2026-11-19).
       - name: El oráculo de dinero reproduce su resultado (70/70 · 39/39 · 8/8)
         run: |
           node tests/oraculo/calc-spec.mjs > /dev/null
