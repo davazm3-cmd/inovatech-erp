@@ -41,6 +41,8 @@ export const ZONAS_REPARTO_FABRICA = Object.freeze([
   {code: 'valle', label: 'Valle', color: 'amarillo', dias: [2]},
   {code: 'xona', label: 'Xona', color: 'amarillo', dias: [4]},
   {code: 'zina', label: 'Zina', color: 'gris', dias: [2, 4]},
+  // Última fila del calendario, cortada en la foto (David, 2026-11-19: «se llama ZUMPANGO»); la franja visible es amarilla.
+  {code: 'zumpango', label: 'Zumpango', color: 'amarillo', dias: [3]},
 ].map(z => Object.freeze({...z, dias: Object.freeze(z.dias)})));
 
 // 'AAAA-MM-DD' → día de reparto {numero, nombre, color} (color null en fin de semana); null si la fecha no es válida.

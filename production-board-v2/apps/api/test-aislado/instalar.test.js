@@ -55,7 +55,7 @@ test('instalar: laboratorio, Administración y 9 roles propuestos, primer admini
     // INV-01 (David, 2026-11-19): el laboratorio guarda el material en una sola bodega.
     assert.deepEqual(await q('SELECT id,code,display_name,is_default,active FROM warehouses'),
       [{id: r.warehouse_id, code: 'ALMACEN-PRINCIPAL', display_name: 'Bodega', is_default: true, active: true}]);
-    // ESC-C4 (David, 2026-11-19): las 12 zonas de reparto del laboratorio con su color y sus días, editables.
+    // ESC-C4 (David, 2026-11-19): las 13 zonas de reparto del laboratorio con su color y sus días, editables.
     const zonas = await q("SELECT code,label,attributes FROM tech_catalog_items WHERE catalog_key='zonas' AND active ORDER BY ordinal");
     assert.deepEqual(zonas, ZONAS_REPARTO_FABRICA.map(z => ({code: z.code, label: z.label, attributes: {color: z.color, dias: [...z.dias]}})));
     assert.equal(await crearZonasDeFabrica(db, r.laboratory_id), 0, 'con zonas no crea otras');
