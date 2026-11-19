@@ -52,6 +52,9 @@ article.ficha h3{font-size:1.3rem}
 .hoy{background:var(--bg);border-radius:8px;padding:10px 14px;font-size:.93rem;max-width:72ch;overflow-wrap:anywhere}
 .hoy h4,.sub h4{margin:0 0 2px;font-family:var(--font-body);font-size:.76rem;text-transform:uppercase;letter-spacing:.07em;color:var(--accent)}
 .hoy p{margin:0}
+.explica{border-left:3px solid var(--accent);padding:2px 0 2px 14px;max-width:70ch;display:grid;gap:8px}
+.explica h4{margin:0;font-family:var(--font-body);font-size:.76rem;text-transform:uppercase;letter-spacing:.07em;color:var(--accent)}
+.explica p{margin:0}
 .subs{display:grid;gap:12px}
 .sub{display:grid;gap:6px;min-width:0}
 .sub label{font-weight:700;display:flex;gap:8px;max-width:66ch}
@@ -152,6 +155,7 @@ const JS = `
     const art = el('article', {class: 'ficha', id: 'p-' + key});
     art.append(el('div', {class: 'meta'}, el('span', {class: 'chip', text: q.id}), el('span', {class: 'chip', text: 'Prioridad ' + q.prioridad})));
     art.append(el('h3', {text: q.titulo}));
+    if (q.explica && q.explica.length) art.append(el('div', {class: 'explica'}, el('h4', {text: 'Para entender la pregunta'}), ...q.explica.map(t => { const m = t.match(/^\\*\\*(.+?)\\*\\*\\s*/); return m ? el('p', {}, el('b', {text: m[1]}), ' ' + t.slice(m[0].length)) : el('p', {text: t}); })));
     if (q.pregunta) art.append(el('p', {class: 'pregunta', text: q.pregunta}));
     const refs = {};
     if (q.incisos.length){
