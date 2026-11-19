@@ -144,3 +144,10 @@ test('contenido: forma mal o contraste fuera de tolerancia es de la meta; sin co
   contiene(evaluarUsoReal(pocos).validez,'40/60 contrastes con la base');
   const sin=completo();delete sin.contenido;contiene(evaluarUsoReal(sin).validez,'sin validación de contenido');
 });
+
+test('todo p95 con menos de 20 muestras va marcado como muestra insuficiente',()=>{
+  const r=evaluarUsoReal(completo());
+  for(const v of Object.values(r.resumen.rutas))assert.equal(v.muestra_insuficiente,v.n<20);
+  for(const v of Object.values(r.resumen.escrituras))assert.equal(v.muestra_insuficiente,v.ok<20);
+  assert.ok(Object.values(r.resumen.escrituras).some(v=>'muestra_insuficiente' in v));
+});

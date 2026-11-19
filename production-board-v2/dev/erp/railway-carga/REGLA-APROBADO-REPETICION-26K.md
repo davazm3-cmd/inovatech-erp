@@ -55,5 +55,7 @@ Además, para todo el sistema:
 - **Reparto por petición.** Pared, pool, SQL, serialización y armado, por ruta.
 - **Comparación con los escalones del 18.** El resumen en caliente frente a 75.3 ms. La puerta 2 se detiene si supera
   175.3 ms (`referencia-caliente-20261118.json`).
+- **Muestra insuficiente.** Todo p95 con menos de 20 muestras (ruta, ventana, origen o tipo de escritura) va marcado así
+  (agregado el 2026-11-19 a pedido de David, antes de correr; es solo una marca y no cambia V1–V9 ni la meta).
 - **Validez del resultado.** La capacidad medida vale para los recursos y parámetros de `pgcarga` y `carga` que el
   informe registre.

@@ -9,6 +9,15 @@ export const LAG_ARNES_MAX_MS=100;
 export const PROPORCION_MINIMA=0.9;
 export const TOLERANCIA_RITMO=0.1;
 const p95=xs=>xs.length?[...xs].sort((a,b)=>a-b)[Math.ceil(xs.length*.95)-1]:null;
+// David, 2026-11-19: todo p95 con menos de 20 muestras se marca «muestra insuficiente» en el informe (solo marca; no cambia
+// la regla de aprobado escrita antes de correr).
+export const MUESTRA_MINIMA=20;
+function marcarMuestras(o){
+  if(Array.isArray(o)){o.forEach(marcarMuestras);return o;}
+  if(!o||typeof o!=='object')return o;
+  if('p95_ms' in o){const n=Number.isFinite(o.n)?o.n:Number.isFinite(o.ok)?o.ok:null;if(n!==null)o.muestra_insuficiente=n<MUESTRA_MINIMA;}
+  for(const v of Object.values(o))marcarMuestras(v);
+  return o;}
 const delSistema=status=>!status||status>=500;
 const restar=(a,b)=>Object.fromEntries(Object.entries(a??{}).map(([k,v])=>[k,typeof v==='number'?v-(b?.[k]??0)
   :v&&typeof v==='object'&&!Array.isArray(v)?restar(v,b?.[k]):v]));
@@ -106,6 +115,7 @@ export function evaluarUsoReal({duracionMs,epochInicio,zona,muestras=[],presupue
     resumenContenido={forma:contenido.forma??{},contrastes:(contenido.contrastes??[]).length,fuera_de_tolerancia:malos.length,
       contraste_ms_total:ms.reduce((a,b)=>a+b,0),contraste_p95_ms:p95(ms)};}
   else validez.push('Uso real sin validación de contenido');
+  marcarMuestras(rutas);marcarMuestras(escrituras);
   return {validez,meta,resumen:{contenido:resumenContenido,rutas,escrituras,horas,lag_arnes_p99_max_ms:lagMax,reconstrucciones,guarda:guarda??null,
     escrituras_previstas:previstas,escrituras_nominales:nominal,escrituras_por_hora:total('ok')/(duracionMs/3_600_000)}};
 }
