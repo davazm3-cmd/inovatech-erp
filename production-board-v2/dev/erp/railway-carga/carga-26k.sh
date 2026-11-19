@@ -1,7 +1,7 @@
 #!/bin/sh
 # Prueba de carga con un año sintético (26 000 órdenes, 100 por día laborable) dentro de Railway.
 # Mismo protocolo que la corrida del Mac del 2026-11-18 (escalones 5/10/20/40, modo mixto), sin topes de memoria ni CPU.
-# Uso dentro del servicio de carga: sh dev/erp/railway-carga/carga-26k.sh [generar|escalones|todo]   (resultados en /datos)
+# Uso dentro del servicio de carga: sh dev/erp/railway-carga/carga-26k.sh [generar|escalones|todo|jornada]   (resultados en /datos)
 set -u
 cd /app
 D=/datos; mkdir -p $D
@@ -31,5 +31,13 @@ if [ "$paso" = escalones ] || [ "$paso" = todo ]; then
     echo "escalón $N salió $? $(date -u)"
   done
   cp /private/tmp/*.cpuprofile $D/ 2>/dev/null || true
+fi
+if [ "$paso" = jornada ]; then
+  # Jornada real de 60 min (docs/ERP-P7-USO-REAL-PLAN.md §2–§3, David 2026-11-19). Detalle en jornada-interna.sh.
+  J=$D/jornada; mkdir -p $J
+  echo "== jornada $(date -u)"
+  node dev/erp/entorno-prueba.mjs --caso vol26k_jornada --sin-servidores --conservar -- \
+    sh dev/erp/railway-carga/jornada-interna.sh $J > $J/jornada.log 2>&1
+  echo "jornada salió $? $(date -u)"
 fi
 echo "== fin $(date -u)"
