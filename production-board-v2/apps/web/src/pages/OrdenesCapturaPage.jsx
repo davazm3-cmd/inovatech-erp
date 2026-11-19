@@ -48,9 +48,10 @@ export default function OrdenesCapturaPage({ seguimiento = false }) {
     try {
       const response = await fetch('/auth/logout', { method: 'POST', credentials: 'same-origin', headers: { 'X-CSRF-Token': session.csrf_token } });
       if (!response.ok) throw new Error('No se pudo cerrar la sesión.');
-      // La recarga completa borra los datos del paciente que hubiera en memoria.
+      // La recarga completa borra los datos del paciente que hubiera en memoria. Como en el laboratorio, cierra también la
+      // sesión del proveedor de identidad: si no, «Iniciar sesión» reabre la misma cuenta y pide volver a autenticarse.
       marcarCierreSesion();
-      window.location.assign('/ordenes');
+      window.location.assign('/auth/salir');
     } catch (failure) { setAviso(failure.message); setBusy(false); }
   }
 

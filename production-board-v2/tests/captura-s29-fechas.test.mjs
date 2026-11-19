@@ -12,7 +12,7 @@ after(async()=>vite?.close());
 test('CA-121: tres nombres fijos y «Sin fecha» para la que falta',()=>{
  assert.deepEqual({...ETIQUETAS_FECHAS_CAPTURA},{deseada:'Fecha deseada',recepcion:'Fecha de recepción',compromiso:'Fecha compromiso'});
  for(const v of [null,undefined,''])assert.equal(textoFechaCaptura(v),'Sin fecha');
- assert.equal(textoFechaCaptura('2026-08-14'),'2026-08-14');
+ assert.equal(textoFechaCaptura('2026-08-14'),'14 de agosto de 2026');
 });
 test('CA-121: la hoja de producción nombra las tres fechas y dice «Sin fecha», nunca URGENTE',()=>{
  const d={folio:'O-1',patient:'P',identity:{},sent_items:[],scan_links:[],received_at:null,works:[{work_id:'w',name:'Guarda',urgent:false,quantity:'1',requested_due_date:null,committed_due_date:null,lines:[],proofs:[]}]};
@@ -21,7 +21,7 @@ test('CA-121: la hoja de producción nombra las tres fechas y dice «Sin fecha»
  assert.doesNotMatch(s,/URGENTE/);
  d.works[0].requested_due_date='2026-08-20';d.works[0].committed_due_date='2026-08-14';
  const t=htmlHojaProduccion(d,{printedAt:'hoy'});
- assert.match(t,/Fecha deseada:<\/strong> 2026-08-20/);assert.match(t,/Fecha compromiso:<\/strong> 2026-08-14/);
+ assert.match(t,/Fecha deseada:<\/strong> 20 de agosto de 2026/);assert.match(t,/Fecha compromiso:<\/strong> 14 de agosto de 2026/);
 });
 test('CA-122: textos V-050 y V-328 literales; la fecha con hora es FORMATO_INVALIDO',()=>{
  assert.equal(mensajeFechaDeseadaPasada('2026-08-09'),'La fecha deseada (2026-08-09) ya pasó. Elija hoy o una fecha posterior.');

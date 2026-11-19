@@ -1,3 +1,4 @@
+import {fechaLargaCaptura} from './captura-formato.mjs';
 // SPEC R-121 a R-127: fechas civiles sin hora y calendario explícito. La zona del
 // laboratorio se aplica al convertir instantes en el backend, no con Date local.
 import {longitudTexto,mensajeMotivoLargo} from './captura-textos.mjs';
@@ -97,7 +98,8 @@ export function fechaCompromisoOrdenCaptura(trabajos) {
 export const ETIQUETAS_FECHAS_CAPTURA=Object.freeze({deseada:'Fecha deseada',recepcion:'Fecha de recepción',compromiso:'Fecha compromiso'});
 export const TEXTO_SIN_FECHA_CAPTURA='Sin fecha';
 export const VENTANA_FECHA_DESEADA_TRABAJO='Fecha deseada por trabajo';
-export const textoFechaCaptura=v=>v==null||v===''?TEXTO_SIN_FECHA_CAPTURA:String(v);
+// En pantalla, como en los mensajes (decisión 16 de David, 2026-10-21): «20 de noviembre de 2026».
+export const textoFechaCaptura=v=>v==null||v===''?TEXTO_SIN_FECHA_CAPTURA:fechaLargaCaptura(v);
 // V-050 (422 FECHA_DESEADA_PASADA), V-328 (400 FORMATO_INVALIDO) y V-329 (400 CAMPO_NO_PERMITIDO): textos literales de la SPEC.
 export const mensajeFechaDeseadaPasada=fecha=>`La fecha deseada (${fecha}) ya pasó. Elija hoy o una fecha posterior.`;
 export const mensajeFechaConHora=nombre=>`La ${nombre} lleva solo el día, sin hora.`;

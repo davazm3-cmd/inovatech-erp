@@ -32,7 +32,7 @@ test('CA-239 navegador: contador, límite visible, mensaje íntegro y solo alta'
   await page.locator('#password').fill('Sintetico-local-123!');await page.locator('#kc-login').click();
   await page.waitForURL(url=>url.toString().startsWith(base));
   await page.goto(`${base}/captura/ordenes/${fixture.id}?context=${fixture.context_id}`);
-  await page.getByText(`Referencia: ${fixture.id}`).waitFor();
+  await page.locator(`[data-order-id="${fixture.id}"]`).waitFor({state:'attached'});
   const chat=page.getByRole('region',{name:'Chat de la orden'});await chat.getByText('Abrir chat de la orden',{exact:true}).click();
   const box=chat.getByRole('textbox',{name:/Mensaje/});await box.waitFor();
   assert.match(await chat.innerText(),/0 \/ 2,000 caracteres/);
