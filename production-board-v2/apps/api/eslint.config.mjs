@@ -57,6 +57,9 @@ export default [
 		files: ['**/*.js', '**/*.mjs'],
 		plugins: { import: importPlugin },
 		languageOptions: { ecmaVersion: 'latest', sourceType: 'module', globals: { ...globals.node } },
+		// Tope congelado en 0 (Tanda 1, 2026-11-19): todas las reglas son error, --max-warnings=0 y ningún comentario
+		// eslint-disable puede apagarlas en un archivo. Subir el tope pide cambiar este archivo y el OK de David.
+		linterOptions: { noInlineConfig: true, reportUnusedDisableDirectives: 'error' },
 		settings: { 'import/resolver': { node: { extensions: ['.js', '.mjs'] } } },
 		rules: errores,
 	},
