@@ -25,9 +25,9 @@ test('el día de reparto sale de la fecha: lunes naranja … viernes morado, fin
   assert.equal(colorReparto('toString'), null, 'solo colores propios, no los del prototipo');
 });
 
-test('las 12 zonas de fábrica usan colores de la paleta y días de lunes a viernes, con códigos válidos del catálogo', () => {
-  assert.equal(ZONAS_REPARTO_FABRICA.length, 12);
-  assert.equal(new Set(ZONAS_REPARTO_FABRICA.map((z) => z.code)).size, 12);
+test('las 13 zonas de fábrica usan colores de la paleta y días de lunes a viernes, con códigos válidos del catálogo', () => {
+  assert.equal(ZONAS_REPARTO_FABRICA.length, 13);
+  assert.equal(new Set(ZONAS_REPARTO_FABRICA.map((z) => z.code)).size, 13);
   for (const z of ZONAS_REPARTO_FABRICA) {
     assert.match(z.code, /^[a-z0-9][a-z0-9_.-]{0,39}$/);
     assert.ok(COLORES_REPARTO[z.color], z.code);
