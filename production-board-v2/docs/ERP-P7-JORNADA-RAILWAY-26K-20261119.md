@@ -3,6 +3,10 @@
 Corrida autorizada por David el 2026-11-19 (tope de gasto 10 USD). Solo medición: no se cambió código del ERP, ni
 presupuestos, ni pruebas.
 
+> **Modo degradado.** Esta medición se hizo con las cachés de `unidades` e `historial` desactivadas. El reanclaje del
+> arnés invalidó su certificado (§13.1). Vale como medición del ERP después de una restauración, no de su funcionamiento
+> normal. La repetición con el certificado válido está planeada en §13.3.
+
 | Dato | Valor |
 |---|---|
 | Fecha y hora | 2026-11-19, 16:18:01–17:18:50 UTC (10:18–11:18 hora del laboratorio) |
@@ -75,7 +79,10 @@ claves y filas.
 
 ## 4. Memoria y event loop de la API
 
-**Memoria (RSS, máximo de cada minuto).** Hay un solo proceso: la API y el arnés comparten el contenedor `carga`.
+**Memoria (RSS, máximo de cada minuto).** Es la del proceso de la API solo: el arnés la arranca como proceso hijo
+(`fork`, `dev/erp/volumen/verificar-concurrencia.mjs:131`) y la mide ese proceso (`api-concurrente.mjs:122`). Los dos
+comparten el contenedor `carga`: la métrica de Railway del contenedor sí suma la API, el generador de carga, `socat` y
+el realm falso (corregido el 2026-11-19, §13.4).
 
 | Momento | Valor |
 |---|---|
@@ -296,7 +303,7 @@ cada una. Eso es lo que dice `unit_change_valid()`: la huella guardada en `unit_
   `pg_trigger` y le da un `xmin` nuevo, y reanclar no vuelve a certificar la huella.
 - Contraste: en los escalones de ayer, sin reanclaje, `unidades` e `historial` tuvieron 3 a 5 aciertos cada una y cero
   caídas por `coverage`.
-- No lo confirmé con `SELECT public.unit_change_valid(), public.history_change_valid()` en `vol26k_base` y en
+- (Confirmado después en Railway con la consulta autorizada: §13.1.) No lo confirmé entonces con `SELECT public.unit_change_valid(), public.history_change_valid()` en `vol26k_base` y en
   `vol26k_jornada`. Sería una consulta de solo lectura en `pgcarga`, pero pediste no correr nada nuevo en Railway para
   este diagnóstico. En la copia restaurada del punto 4 no sirve: una restauración crea `oid` y `relfilenode` nuevos, así
   que la huella tampoco coincidiría.
@@ -513,23 +520,218 @@ Fuentes:
 - Railway, referencia de variables, `RAILWAY_SHM_SIZE_BYTES`: «default value of 67108864 bytes (64 MB)».
   https://docs.railway.com/variables/reference
 
-### 12.10 Restauración del volcado (punto 4): pendiente
+### 12.10 Restauración del volcado (punto 4): pasa
 
-**Conteos en Railway, ya tomados.** Se contaron las 306 tablas de `public` en `vol26k_base`, dentro de `pgcarga`, con
-`count(*)` exacto en una transacción de solo lectura. Tardó 27 s y quedó en
-`/Users/dav/Documents/APPS IA/inovatech-resultados-rendimiento/volcado-vol26k_base-20261119/conteos-railway-vol26k_base.txt`.
+**Conteos en Railway.** Se contaron las 306 tablas de `public` en `vol26k_base`, dentro de `pgcarga`, con `count(*)`
+exacto en una transacción de solo lectura. Tardó 27 s.
 
-| Tabla | Filas |
-|---|---:|
-| `orders` | 26 037 |
-| `works` | 132 054 |
-| `production_units` | 127 430 |
-| `production_unit_events` | 2 455 606 |
-| `stock_reservations` | 169 834 |
-| `unit_changes` | 2 376 222 |
-| `history_changes` | 959 488 |
+**Restauración local, 2026-11-19 18:42–18:43 UTC.** Se hizo cuando la sesión de la Tanda 1 dijo «libre». Un primer
+intento a las 18:26 se cortó a las 18:34, cuando el Mac se reinició, y no dejó resultado.
 
-**La restauración no se ha hecho.** Espera el turno del arnés: la sesión de la Tanda 1 corre su verificación completa
-(API, aislamiento y navegador; varias horas) y pidió no cargar el Mac en paralelo. Cuando avise «libre», se restaurará en
-un clúster desechable del arnés, se compararán las 306 tablas y se medirá el tiempo. **El entorno `rendimiento` sigue
-encendido.**
+| Paso | Resultado |
+|---|---|
+| sha256 del volcado leído en el contenedor | `4c8c35b2…199884`, igual al de Railway |
+| `pg_restore -j 2` | salió 0, **53 s**, 0 errores en su registro |
+| Tamaño de la base restaurada | 4 765 MB (en Railway ocupa 8.96 GB: allí tiene la hinchazón de la generación; aquí, índices recién creados) |
+| Conteo de las 306 tablas | **iguales** a los de Railway, tabla por tabla (`diff` vacío) |
+| `unit_change_valid()` / `history_change_valid()` | **`false` / `false`**. Las huellas actuales (`1cc32585…`, `913d0726…`) no coinciden con las guardadas (`139a6704…`, `dc5ab7a6…`) |
+| Total, del arranque al borrado del contenedor | 54 s más el arranque de PostgreSQL |
+
+Cómo se hizo:
+- **Lugar.** No se usó el clúster del arnés: `dev/compose.erp-aislado.yml` guarda sus datos en `tmpfs` y no cabe una
+  base de este tamaño. Se usó un contenedor propio y desechable `postgres:18.6` (misma imagen fijada por digest), con
+  2.5 GB de memoria, 512 MB de `/dev/shm` y un volumen anónimo. El volcado se montó en solo lectura. Al terminar se
+  borraron el contenedor y su volumen.
+- **Roles y permisos.** Se crearon antes los roles `innovatech_owner` e `innovatech_api` y se restauró con dueños y
+  permisos, como pide §4.8 de `ERP-PRODUCCION.md`.
+- **El tiempo es optimista.** El contenedor corrió con `fsync`, `synchronous_commit` y `full_page_writes` apagados. Una
+  restauración real, con escritura segura y en otra máquina, tardará más; este número no acredita el objetivo de
+  restaurar en 4 h.
+- **Resultados.** Están en
+  `/Users/dav/Documents/APPS IA/inovatech-resultados-rendimiento/volcado-vol26k_base-20261119/restauracion-local/`
+  (`salida.txt`, `pg_restore.log`, `conteos-local.txt`, `diferencias.txt`, `huella-y-costo.txt`).
+
+**Lo que dice la huella restaurada:** una restauración deja las cachés de `unidades` e `historial` en modo degradado.
+Es el mismo modo que tuvo la jornada (§13.1). En la copia restaurada nadie reancló ni tocó un disparador: basta con
+restaurar.
+
+## 13. Segunda ronda de respuestas de David (2026-11-19)
+
+### 13.1 Causa confirmada en Railway: el reanclaje invalida el certificado
+
+David autorizó **una** consulta de solo lectura en `pgcarga` (`vol26k_jornada`, la base que usó la API).
+- **Primer intento.** Falló por un error de tipos en el propio SQL (`text || "char"`): la transacción de solo lectura
+  abortó sin leer nada.
+- **Segundo intento.** Con el tipo corregido, la misma consulta, en `BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY`.
+
+Las cuatro condiciones de `salud-cache.js:256`:
+
+| Condición | Resultado |
+|---|---|
+| aislamiento | `repeatable read`, bien |
+| `completa` | **falla**. La cobertura de las tablas fuente está bien (`true`), pero `completa` también exige `unit_change_valid()` (`salud-cache.js:100`) y da `false`. Historial, igual con `history_change_valid()` (`:69`) |
+| `guarda` | presente y `enabled=A`, bien |
+| registro válido | `true`, bien |
+
+Las huellas y los `xmin` que se leyeron:
+
+| Dato | Unidades | Historial |
+|---|---|---|
+| Huella guardada (`*_change_state`) | `139a6704599911b653e01a27c2a623ca` | `dc5ab7a6bc7642409834330a0b2f59ea` |
+| Huella actual | `b2d2f71f52a18fe6744d80f57f65d774` | `799d99811450eff0857187b59ee85c98` |
+| `xmin` de la fila del certificado | 769 (migraciones) | 769 |
+| `xmin` de los disparadores fuente (máximo) | 769 | — |
+| `xmin` de la guarda | **4175261** | **4175261** |
+
+- **Las tres guardas cambiaron en una sola transacción.** `unit_changes_immutable`, `history_changes_immutable` y
+  `health_changes_immutable` tienen el mismo `xmin` 4175261, posterior al del certificado: es la de
+  `reanclar.mjs:107-109`.
+- **La huella guardada es la misma que la de la copia restaurada** (§12.10). La base anual estaba certificada, porque los
+  escalones tuvieron aciertos, y el reanclaje rompió el certificado.
+- **Confirmado:** las 1 444 reconstrucciones por `coverage` de §12.1 se deben al arnés. La jornada midió el ERP en modo
+  degradado. Tras una restauración, el ERP queda en ese mismo modo (§12.10).
+
+### 13.2 Cómo se vuelve a certificar, qué rompe la huella, si se ve y en qué cachés
+
+**a. Quién vuelve a certificar después de restaurar: nadie, y es a propósito.**
+- **Comandos.** Ningún comando de la aplicación ni del arnés escribe `unit_change_state` o `history_change_state`. Solo lo
+  hacen las migraciones que tocan las tablas fuente, al final, como dueño, con
+  `UPDATE public.unit_change_state SET fingerprint=public.unit_change_fingerprint()`: la 186 (`186_captura_recertificar_marcas.sql:22-25`)
+  y después las 190, 191, 192, 194, 199, 217, 218, 219 y 220. Fuera de las migraciones solo lo hace una prueba
+  (`apps/api/test-erp/unidades-fuente.test.js:12`).
+- **Por qué no es automático.** `docs/ERP-ARCHIVOS-RECUPERACION.md:9-23` lo decide así: el ensayo de recuperación
+  «no renueva automáticamente `unit_change_state`: la huella anterior debe seguir inválida». Revalidar queda como
+  «paso posterior explícito» del dueño, que debe «comparar definiciones contra un artefacto confiable del código
+  conocido». **Ese paso no tiene comando ni procedimiento escrito.**
+- **Los procedimientos de restauración no lo mencionan.** Ni el de producción (`docs/ERP-PRODUCCION.md` §4.8,
+  líneas 239-262) ni `npm run erp:restaurar` (`dev/erp/restaurar.mjs`).
+- **El migrador no lo revisa.** Comprueba que la guarda exista y esté activa (`src/privilegios/101_unidades_marcas_fuente.js`),
+  no el certificado.
+- **Consecuencia.** Después de restaurar, Producción › Unidades e Historial funcionan con datos correctos, pero sin caché,
+  hasta que se aplique la siguiente migración que vuelva a certificar.
+
+**b. Qué operaciones cambian la huella.** La huella (`101_unidades_marcas_fuente.sql:135-176`; la de historial en la
+100) junta tres cosas:
+- de las 36 tablas fuente, de `unit_changes` y de `unit_change_state`: `oid`, `relfilenode` y columnas; de las dos
+  últimas, además, su ACL y sus restricciones;
+- de los disparadores y de la guarda: el `xmin` de su fila;
+- las definiciones de los índices y de las 4 funciones, con su `oid` y su `xmin`.
+
+Si además falla una condición de forma (un disparador desactivado, un permiso de escritura para `innovatech_api`), la
+huella da `NULL` y no coincide.
+
+| Operación | ¿Invalida? | Por qué |
+|---|---|---|
+| `pg_dump` / `pg_restore` (respaldo lógico) | **Sí** | `oid`, `relfilenode` y `xmin` nuevos. Medido en §12.10 |
+| Pasar a otro servidor con volcado lógico, o `pg_upgrade` de versión | **Sí** | Lo mismo: `pg_upgrade` vuelve a crear el catálogo, así que los disparadores y funciones tienen `xmin` nuevos |
+| `VACUUM FULL`, `CLUSTER`, `TRUNCATE` o `ALTER TABLE` que reescriba una tabla fuente, `unit_changes` o el estado | **Sí** | `relfilenode` nuevo |
+| `ALTER TABLE … DISABLE/ENABLE TRIGGER`, recrear o renombrar un disparador fuente o la guarda | **Sí** | `xmin` nuevo en `pg_trigger`. Es el caso del reanclaje |
+| `CREATE OR REPLACE` de una de las 4 funciones | **Sí** | `xmin` nuevo |
+| Agregar o cambiar columnas de una tabla fuente, o cambiar los permisos de `unit_changes` o del estado | **Sí** | Por eso las migraciones vuelven a certificar |
+| `VACUUM` normal, `ANALYZE`, `REINDEX` | No | No cambian `relfilenode` de la tabla, ni las definiciones, ni el `xmin` del catálogo |
+| Reiniciar PostgreSQL | No | Medido en `ERP-ARCHIVOS-RECUPERACION.md:40-44`: la huella sigue válida y solo cambia la época de las marcas |
+| Réplica física, failover o recuperación a un instante (PITR) | No, por diseño | Es el mismo catálogo copiado bloque a bloque. No lo probé |
+| `CREATE DATABASE … TEMPLATE` (clonar del arnés) | No | Copia los archivos con sus `oid`. Por eso los escalones sí tuvieron caché |
+
+**c. ¿Se ve el modo degradado? No.**
+- **Salud del dato** no consulta `unit_change_valid()` ni `history_change_valid()`: solo las usa la caché
+  (`salud-cache.js:69,100`).
+- **Bitácora.** La caída por `coverage` (`salud-cache.js:256-257`) no escribe nada.
+- **Aviso.** No genera ninguno.
+- **Dónde sí queda.** En contadores en memoria (`estadisticasCache`, `salud-cache.js:138`) que solo lee el arnés
+  (`dev/erp/volumen/api-concurrente.mjs:8`), y en la traza de fases cuando se activa `P7_PHASE_TRACE=1`. El usuario solo
+  nota que Producción › Unidades, Historial y el resumen de producción son más lentos.
+
+**d. Las otras cachés de lectura.** Las 14 cachés usan el mismo mecanismo (`crearCacheLectura`), pero solo `unidades` y
+`historial` (`modulos/produccion.js:177,297`) dependen de un certificado.
+- **Las otras 12 usan la fuente `global`.** Entre ellas: corte, fuente y resumen de órdenes; diferencias; consumo;
+  auditoría de inventario; resumen de producción; tablero; Salud.
+- **Su condición es solo de forma.** Que las tablas tengan `health_record_change` activo y que la guarda exista. El `xmin`
+  de la guarda entra en la clave, así que tras reanclar o restaurar solo cambia la clave una vez y la caché vuelve a
+  funcionar.
+- **No se degradan por restaurar.** Pero el resumen de producción cuelga del historial de unidades, que sí se degrada.
+
+### 13.3 Repetición de la jornada: lo que cambiaría en el arnés (espera el OK de David)
+
+No se ha cambiado nada ni se ha corrido nada. Todo es del arnés (`dev/erp`); no se toca código del ERP.
+
+| # | Cambio | Detalle | Riesgo o costo |
+|---|---|---|---|
+| a | **No romper el certificado** | `reanclar.mjs` deja de desactivar y reactivar las guardas y conserva las marcas que sus `UPDATE` generan, en lugar de borrarlas (líneas 104-110). Antes de medir, el arnés exige `unit_change_valid()` y `history_change_valid()` en `true` y se detiene si no. No se escribe la huella a mano | Quedan unas 285 000 marcas de una sola transacción, la del reanclaje (órdenes, trabajos y unidades). La consulta de versión las filtra por transacción; los sondeos en frío dirán si cuestan. Si costaran, la alternativa es reiniciar `pgcarga` después de reanclar: las marcas pasan a otra época, pero requiere tu OK para reiniciar el servicio |
+| b | **Generador en un servicio aparte** | Un servicio `generador` nuevo en `rendimiento`, con la misma imagen. La API sigue sola en `carga` y escucha en la red privada (`::`) en lugar de `127.0.0.1`. El arnés gana un modo «API remota»: sin `fork`, con los contadores y la memoria pedidos por HTTP privado | Es un recurso nuevo en Railway: requiere tu autorización. Cuesta poco (unos 0.3 GB y menos de 0.5 vCPU durante unas 2 h). Agrega la latencia de la red privada, que es lo realista |
+| c | **Memoria de la API cada minuto** | Ya se mide por minuto en el proceso de la API (§4). Agregaría el heap, el `external` y el RSS del generador por separado, para que nadie los sume | Ninguno |
+| d | **Validar el contenido** | Por ruta, una comprobación de forma: campos obligatorios, listas no vacías donde la copia tiene datos y laboratorio correcto. Una de cada 10 respuestas se compara contra la base en solo lectura: totales de la consulta de órdenes, conteo del tablero y de las diferencias. Una respuesta 200 con contenido mal contaría como error | Las comparaciones son consultas extra a la base, fuera de la medición. Se cuentan aparte |
+| e | **Variantes de captura reales** | El escritor pedía «Guarda oclusal», «Retenedor» y «Modelo de trabajo», que la migración 218 quitó (§8). Las leería de la base al arrancar: las variantes activas del catálogo sembrado, como «Corona de zirconio», «Puente metal-cerámica», «Prótesis híbrida», «Rebase de prótesis», etc. Así no vuelven a desfasarse | Ninguno |
+| f | **Muestras suficientes por tipo** | La hora medida se queda igual para poder comparar. Después vendría una fase de muestras de 30 min, con las mismas 20 sesiones leyendo y los tipos raros a ritmo fijo, hasta llegar a 40 muestras de cada uno. Su p95 se informa aparte | La fase de muestras escribe unas 5 veces más que el ritmo real de esos tipos: sus tiempos son con algo más de carga que la real. Antes de correr hay que comprobar que la copia tenga candidatos suficientes (órdenes en revisión, trabajos por entregar, pagos) |
+| g | **Tiempo por petición** | Con `P7_PHASE_TRACE=1` en la API, cada petición de las 5 rutas registra su SQL (`queryMeasured`: espera del pool e ida y vuelta) y su pared. Armado = pared − SQL − espera, por petición, con p50 y p95 | La traza escribe una línea por fase. Mediría su costo en el sondeo en frío; si sube más del 5 % el p50, se trazaría solo 1 de cada N peticiones |
+| h | **Motivo de cada reconstrucción** | Se queda como hoy (`estadisticasCache`), con el corte al inicio y al final de la hora | Ninguno |
+
+**Muestras por tipo en la repetición (f):**
+
+| Tipo | Hora medida (como hoy) | Fase de muestras | Total |
+|---|---:|---:|---:|
+| avance | 225 | — | 225 |
+| inspección | 41 | — | 41 |
+| consumo | 35 | 5 | 40 |
+| captura | 8 (ahora sin errores del arnés) | 32 | 40 |
+| aprobación | 8 | 32 | 40 |
+| surtido | 8 | 32 | 40 |
+| entrega | 8 | 32 | 40 |
+| pago | 6 | 34 | 40 |
+
+Con 40 muestras, el p95 es el valor 38.º. Es una estimación todavía gruesa, pero ya no depende de una sola petición
+lenta. Con 8 muestras, como hoy, el «p95» es el máximo.
+
+**Costo de la repetición:** parecido al de hoy (la tarea de hoy costó ≈0.75 USD; el entorno encendido, ≈4.61 USD desde el 2026-11-18), más la fase de 30 min y el servicio `generador`.
+
+**Los resultados de hoy se conservan, etiquetados como «modo degradado».** Valen como medición del ERP después de una
+restauración: las cachés de unidades e historial no funcionan y el resto sí. Así quedan señalados en este informe y en
+`/Users/dav/Documents/APPS IA/inovatech-resultados-rendimiento/2026-11-19-jornada-26k/MODO-DEGRADADO.md`.
+
+### 13.4 Avisos de la auditoría y memoria
+
+**Los dos avisos ya estaban en la base antes de la jornada, con la misma cifra.** La auditoría de `vol26k_base`
+(`posterior/auditoria-base.txt`) da `COBERTURA_DUPLICADA` 1 y `COSTO_ORDEN` 8 277, iguales a las de después de la
+jornada. La jornada no agregó ninguno.
+
+- **`COBERTURA_DUPLICADA` (1): es un ejemplo sembrado a propósito.**
+  - **Qué significa.** Se aceptó una diferencia de menor consumo y después un consumo posterior cubrió parte de lo
+    aceptado: la aceptación queda contradicha en esa cantidad. Qué hacer con eso es la decisión D25, todavía abierta
+    (`dominio/consistencia-inventario.js:175-180`).
+  - **Dónde.** OT-0032, trabajo 1, SKU-PORC-OPACA: aceptado 2, cubierto después 1.
+  - **Quién lo crea.** La semilla `apps/api/src/semillas/055_inventarios.js`:
+    - el comentario de las líneas 45-48 lo declara como el caso de «cobertura duplicada»;
+    - el plan de las líneas 711-722 lo programa en este orden: consumo (`consumir`); sobrante devuelto al almacén
+      (`devolverUp`, motivo excedente); diferencia de menor consumo aceptada (`diferencia` → `aceptarDiferencia`, con el
+      cierre de la línea); y al final `consumirDirecto` de 1 g más, con la constancia de quien consume (`cubre: true`).
+  - **Cuándo.** Todo ocurre mientras la unidad está en el nodo del material (al 0 %, 30 %, 60 % y 80 % de su estancia).
+    Es la semilla de ejemplo, anterior al volumen generado. Su `COBERTURA_DUPLICADA_SIN_CONSTANCIA` está en 0, como
+    debe.
+- **`COSTO_ORDEN` (8 277): lo provoca el reparto de fechas de los datos sintéticos, no el ERP.**
+  - **Qué significa.** El promedio ponderado se calculó en el orden en que se registraron los movimientos (`seq`), pero
+    sus `created_at` no siguen ese orden en 8 277 casos (`consistencia-inventario.js:302-307`). Es un aviso: el costo es
+    coherente con el orden de registro.
+  - **Medido en la copia restaurada:** las fechas van del 2025-11-20 13:59:59 al 2026-11-18 18:33; el atraso mediano es
+    de 257 s y el máximo de 362 días.
+  - **El máximo de 362 días.** `repartir.sql` lleva el año generado hacia atrás, pero no mueve lo que es anterior a `t0`
+    (comentario inicial y líneas 32-47). Los movimientos de la semilla de ejemplo, registrados antes en `seq`, conservan la
+    fecha del día en que se generó la base. Por eso quedan «después» de casi todo el año.
+  - **El atraso de minutos.** `generar.mjs` usa 8 procesos a la vez, cuyos movimientos se registran en un orden un poco
+    distinto al de sus horas. El reparto estira unas horas de generación a un año, y esos milisegundos se vuelven minutos.
+  - Sin un caso así en datos reales, no hay nada que corregir en el ERP. Sí conviene que el generador no lo produzca, para
+    que la auditoría de una copia sintética quede limpia; es un cambio del arnés y no se hizo.
+- **La memoria de 3.0 GB no incluye al generador.** El RSS por minuto (2.88 GB de pico) y los 3.02 GB de la estadística
+  global se midieron dentro del proceso de la API, un hijo aparte (§4, corregido). El generador no entra. Los 3.13 GB de
+  Railway son del contenedor entero: API, generador, `socat` y el realm falso. La diferencia (unos 0.1 GB) es lo más que
+  pesan juntos el generador y los dos auxiliares.
+
+### 13.5 Encargos pasados a la sesión de la Tanda 1
+
+La sesión de la Tanda 1 registró los dos encargos en su rama `docs/decision-clinicas-volumen`, commit local `a6dbc86`,
+sin push. Este informe no edita esos archivos:
+- **Fila INV-49** en `docs/PREGUNTAS-LABORATORIO.md` (§4 Inventario › Abiertas), con el texto que aprobó David.
+- **Paso 15 de `ERP-LISTA-ARRANQUE.md`: memoria compartida de PostgreSQL.** David eligió la opción A
+  (`RAILWAY_SHM_SIZE_BYTES`). Se aplicará en el próximo despliegue que él autorice; ahora no se aplicó nada.
+
+**Estado de Railway:** el entorno `rendimiento` sigue encendido y se queda así hasta repetir la jornada (David,
+2026-11-19). No se ha apagado ni borrado nada. No se empezó la corrección del resumen de producción.
