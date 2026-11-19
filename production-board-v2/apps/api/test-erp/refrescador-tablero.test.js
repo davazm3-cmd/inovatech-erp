@@ -64,9 +64,16 @@ test('lectores que llegan mientras el refresco está en curso esperan la reserva
 test('dos comandos con marca solapados: a lo sumo dos refrescos y ningún lector produce',async()=>{
   const app=await nuevaApp({refrescador:true}),http=cliente(app),recepcion=await sesion('recepcion'),admin=await sesion('admin');
   try{
+    // Las dos aprobaciones son los comandos con marca que se solapan. Antes se solapaban dos altas con el ayudante que registra
+    // `orden_enviada` por escritura directa (marca sin aviso al refrescador): si esa escritura caía después de la instantánea del
+    // último refresco, el primer lector producía y la prueba fallaba según la carga del equipo.
+    const coordinador=await sesion('coordinador');
+    const [a,b]=await Promise.all([capturarOrden(http,recepcion,{patient:'Solapada A · SINTÉTICO',emitirEvento:false}),
+      capturarOrden(http,recepcion,{patient:'Solapada B · SINTÉTICO',emitirEvento:false})]);
+    await app.refrescador.esperar();
     await http.get(admin,'/api/v1/produccion/resumen?actualizar=1');await app.refrescador.esperar();
     const antes=tablero(),r0=app.refrescador.contadores;
-    await Promise.all([capturarOrden(http,recepcion,{patient:'Solapada A · SINTÉTICO'}),capturarOrden(http,recepcion,{patient:'Solapada B · SINTÉTICO'})]);
+    await Promise.all([aprobarOrden(http,coordinador,a.orderId),aprobarOrden(http,coordinador,b.orderId)]);
     await app.refrescador.esperar();
     const r1=app.refrescador.contadores;
     const refrescos=r1.refrescos-r0.refrescos;
