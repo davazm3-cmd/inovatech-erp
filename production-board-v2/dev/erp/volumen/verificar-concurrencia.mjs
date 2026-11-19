@@ -61,6 +61,8 @@ if(process.argv.includes('--primero-corte-produccion')&&!process.argv.includes('
 // Prueba de uso real (docs/ERP-P7-USO-REAL-PLAN.md): escritor al ritmo de los datos de ejemplo y lectores como el navegador,
 // sin rondas previas (la API arranca fría, como en la mañana) y con la autorización de las capacidades de cada sesión.
 const usoReal=process.argv.includes('--uso-real');
+// Sin gc() forzado en uso real (David, 2026-11-19): --valles-gc se rechaza; la puerta en caliente tampoco lo pide.
+if(usoReal&&vallesGc)throw Error('--uso-real no admite --valles-gc: sin gc() forzado durante el calentamiento ni la hora');
 if(usoReal&&(mode!=='mixto'||cadenciaFija||soloRutas||process.argv.includes('--escrituras')||!process.argv.includes('--primera-fria')
   ||think!==INTERVALO_SONDEO_MS||duration<600||duration>36000))
   throw Error('--uso-real requiere --modo mixto, --primera-fria, --pausa-ms 60000 y 600–36 000 s, sin --escrituras, cadencia fija, jornada ni --solo-rutas');

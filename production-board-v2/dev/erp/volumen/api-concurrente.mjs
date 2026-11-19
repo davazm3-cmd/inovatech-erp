@@ -200,5 +200,7 @@ try{const start=performance.now();
     app.addHook('onRequest',(req,reply,done)=>{if(esPrivada(req.socket.remoteAddress))done();else reply.code(403).send({error:'solo red privada'});});}
   const url=await app.listen({host,port:0});
   process.send({tipo:'ready',url,arranque_ms:performance.now()-start,pid:process.pid,node:process.version,pool_max:config.db.max,
-    gc_expuesto:typeof globalThis.gc==='function',phase_trace:process.env.P7_PHASE_TRACE==='1'});
+    gc_expuesto:typeof globalThis.gc==='function',phase_trace:process.env.P7_PHASE_TRACE==='1',
+    // Límite de memoria de Node del proceso medido (sin --max-old-space-size: el que V8 deriva de la memoria del contenedor).
+    heap_size_limit:v8.getHeapStatistics().heap_size_limit,exec_argv:process.execArgv,node_options:process.env.NODE_OPTIONS??null});
 }catch(e){detenerMonitores();process.send({tipo:'error',mensaje:e.message});await app?.close();process.exit(1);}
