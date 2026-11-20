@@ -336,9 +336,13 @@ test('alertas: vencido y próximo derivados, avisos una sola vez con audiencia e
   assert.equal(otra.body.nuevas, '0', 'deduplicado por clave de alerta');
   const notificadas = (await http.get(S.tecnico, '/api/v1/equipos/alertas')).body.items.filter(a => a.equipment_id === id);
   assert.ok(notificadas.length === 2 && notificadas.every(a => a.notified), JSON.stringify(notificadas));
-  // Recepción no tiene equipos.leer: no ve estos avisos.
-  const rec = await http.get(S.recepcion, '/api/v1/avisos?limit=100');
-  assert.ok(rec.status === 200 && rec.body.items.length > 0 && rec.body.items.every(x => x.entity_id !== id));
+  // Recepción no tiene equipos.leer: no ve estos avisos. Testigo positivo: el técnico (con equipos.leer) sí los ve por la
+  // misma ruta, así que la ausencia en recepción no es una bandeja vacía por casualidad (recepción puede no tener avisos).
+  const tec = await http.get(S.tecnico, '/api/v1/avisos?tipo=equipos&limit=100');
+  assert.equal(tec.status, 200, JSON.stringify(tec.body));
+  assert.equal(tec.body.items.filter(x => x.entity_id === id).length, 2, JSON.stringify(tec.body.items));
+  const rec = await http.get(S.recepcion, '/api/v1/avisos?tipo=equipos&limit=100');
+  assert.ok(rec.status === 200 && rec.body.items.every(x => x.entity_id !== id), JSON.stringify(rec.body));
   // Reprogramar el vencido lo saca de las alertas.
   const plan = (await http.get(S.admin, `/api/v1/equipos/planes?equipo_id=${id}`)).body.items.find(x => x.id === venc.body.plan_id);
   assert.equal(plan.calendar_status, 'vencido');
