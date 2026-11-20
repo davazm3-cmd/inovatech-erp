@@ -58,7 +58,7 @@ test('AUD-123 · positivo: el texto visible no lleva el código; el detalle del 
 test('AUD-123 · negativo: un mensaje sin código queda igual; un prefijo que no es código no se quita', () => {
   const texto = 'Falta el precio de Corona: lo aprueba quien ve la economía (importe manual) o se agrega a la lista';
   assert.equal(mensajeVisible(409, { code: 'PRECIOS_PENDIENTES', message: texto }), texto);
-  assert.equal(mensajeVisible(422, { code: 'X_Y', message: 'NOTA: revise el lote' }), 'NOTA: revise el lote', 'sin guion bajo no es un código');
+  assert.equal(mensajeVisible(422, { code: 'X_Y', message: 'NOTA: revisa el lote' }), 'NOTA: revisa el lote', 'sin guion bajo no es un código');
   assert.equal(mensajeVisible(400, { code: 'DATOS_INVALIDOS', message: 'Cursor inválido.' }), 'Cursor inválido.');
 });
 
@@ -70,12 +70,12 @@ test('AUD-123 · DATOS_INVALIDOS: el campo con su nombre visible o «un dato del
   });
   const base = { header: { patient_reference: 'P · SINTÉTICO' }, lines: [{ quantity: '1' }] };
   const visible = (v) => { try { parse(esquema, v); return null; } catch (e) { return mensajeVisible(e.status, { code: e.code, message: e.message }); } };
-  assert.equal(visible({ ...base, header: {} }), 'Revise el formulario: «Referencia del paciente» es obligatorio.');
-  assert.equal(visible({ ...base, lines: [{ quantity: '1' }, { quantity: 'x' }] }), 'Revise el formulario: «Cantidad» (renglón 2) no tiene el formato esperado.');
+  assert.equal(visible({ ...base, header: {} }), 'Revisa el formulario: «Referencia del paciente» es obligatorio.');
+  assert.equal(visible({ ...base, lines: [{ quantity: '1' }, { quantity: 'x' }] }), 'Revisa el formulario: «Cantidad» (renglón 2) no tiene el formato esperado.');
   const raro = visible({ ...base, zz_campo_raro: 5 });
-  assert.equal(raro, 'Revise el formulario: un dato del formulario tiene un tipo de dato inválido.');
+  assert.equal(raro, 'Revisa el formulario: un dato del formulario tiene un tipo de dato inválido.');
   for (const m of [visible({ ...base, header: {} }), raro]) assert.doesNotMatch(m, /patient_reference|zz_campo_raro|header\.|DATOS_INVALIDOS/);
-  assert.equal(visible({ ...base, extra: 1 }), 'Revise el formulario: trae campos que no se admiten.');
+  assert.equal(visible({ ...base, extra: 1 }), 'Revisa el formulario: trae campos que no se admiten.');
   assert.equal(nombreCampo('details.…'), 'un dato del formulario');
   assert.equal(nombreCampo(''), 'un dato del formulario');
   assert.ok(Object.values(NOMBRES_CAMPO).every((n) => !/_/.test(n)), 'el diccionario no tiene nombres técnicos');
@@ -94,8 +94,8 @@ test('AUD-123 · ApiError: message sin código, el código y el texto original q
   const { mensajeError } = await cargar('/src/components/configuracion/shared.jsx');
   assert.equal(mensajeError(new ApiError(409, { code: 'REVISION_CAMBIO', message: 'REVISION_CAMBIO' })).includes('REVISION_CAMBIO'), false);
   const { ErrorEnvio } = await cargar('/src/components/dentistas/Dialogos.jsx');
-  const html = renderToStaticMarkup(h(ErrorEnvio, { error: new ApiError(409, { code: 'CLINICA_REQUERIDA', message: 'CLINICA_REQUERIDA: elija una clínica' }) }));
-  assert.match(html, /Elija una clínica/);
+  const html = renderToStaticMarkup(h(ErrorEnvio, { error: new ApiError(409, { code: 'CLINICA_REQUERIDA', message: 'CLINICA_REQUERIDA: elige una clínica' }) }));
+  assert.match(html, /Elige una clínica/);
   assert.doesNotMatch(html, /CLINICA_REQUERIDA/, 'Dentistas ya no agrega «(CODIGO)»');
   for (const archivo of ['components/inventarios/RecepcionPanel.jsx', 'components/surtido/SurtidoPanel.jsx']) {
     const src = await fuente(archivo);

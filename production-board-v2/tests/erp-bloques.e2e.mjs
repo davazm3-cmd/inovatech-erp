@@ -490,7 +490,7 @@ test('G · ventana preferida: al crear un envío, Logística propone la franja d
   try {
     let dlg = await abrirCrear();
     assert.equal((await dlg.getByTestId('ventana-franja').innerText()).trim(), 'Mañana · 09:00–11:00');
-    await dlg.getByText('Ventana preferida del laboratorio: Matutina (se sugiere Mañana). Puede cambiarla.').waitFor();
+    await dlg.getByText('Ventana preferida del laboratorio: Matutina (se sugiere Mañana). Puedes cambiarla.').waitFor();
     await log.page.keyboard.press('Escape');
     await ajuste(log.page, 'logistica.despacho', {ventana_preferida: 'pm'}, `Ventana vespertina (e2e ${tag})`);
     await recargar(log.page);

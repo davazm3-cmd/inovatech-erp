@@ -63,7 +63,7 @@ test('Un diente con estados distintos en dos trabajos se avisa',()=>{
 test('Pruebas por número: crecen y bajan sin tocar las guardadas',()=>{
  let plan=fijarNumeroPruebasCaptura([],3,'w');assert.equal(numeroPruebasCaptura(plan),3);
  plan=elegirPruebaCaptura(plan,plan[0].client_key,'resina',[{code:'resina',label:'Prueba de resina'}]);plan=elegirPruebaCaptura(plan,plan[1].client_key,'__otra',[]);
- assert.deepEqual(erroresPruebasSimplesCaptura([{planned_proofs:plan}]),['Trabajo 1: escriba cuál es la prueba 2.','Trabajo 1: elija la prueba 3.']);
+ assert.deepEqual(erroresPruebasSimplesCaptura([{planned_proofs:plan}]),['Trabajo 1: escribe cuál es la prueba 2.','Trabajo 1: elige la prueba 3.']);
  plan=fijarNumeroPruebasCaptura(plan,1,'w');assert.deepEqual(plan.map(p=>p.name),['Prueba de resina']);
  assert.equal(numeroPruebasCaptura(fijarNumeroPruebasCaptura([{id:'x',kind:'catalogo',proof_code:'a',state:'creada'}],0,'w')),1);
 });

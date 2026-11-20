@@ -197,7 +197,7 @@ export const CATEGORIAS = [
         datosLaboratorio: { texto: 'A quién se le permite pedir urgencia lo decide el laboratorio: nada viene encendido. Mientras no la encienda para un cliente, la casilla «Urgente» no se ofrece en sus órdenes.' },
       },
       { id: 'roles', kind: 'vista', view: 'roles', leer: LEER_ACCESOS, title: 'Roles y permisos', description: 'Qué puede ver y hacer cada rol, módulo por módulo, y quién lo tiene.',
-        datosLaboratorio: { texto: 'Quién revisa técnicamente las diferencias de material y quién libera material en cuarentena lo decide el laboratorio: asigne «Revisión técnica de diferencias de material» y «Liberar material» a los roles que correspondan. Quién ve pagos y costos (destajo, nómina y costos internos) lo decide el administrador del laboratorio con el rol «Pagos y costos»: de fábrica solo lo tiene Recepción; quíteselo o déselo a otro usuario, incluidos supervisores de estación.', mientras: 'nadie puede confirmar diferencias en revisión ni liberar material retenido.' },
+        datosLaboratorio: { texto: 'Quién revisa técnicamente las diferencias de material y quién libera material en cuarentena lo decide el laboratorio: asigna «Revisión técnica de diferencias de material» y «Liberar material» a los roles que correspondan. Quién ve pagos y costos (destajo, nómina y costos internos) lo decide el administrador del laboratorio con el rol «Pagos y costos»: de fábrica solo lo tiene Recepción; quíteselo o dáselo a otro usuario, incluidos supervisores de estación.', mientras: 'nadie puede confirmar diferencias en revisión ni liberar material retenido.' },
       },
       {
         id: 'politica-acceso', kind: 'ambito', scope: 'accesos.politica', title: 'Política de acceso',
@@ -250,10 +250,10 @@ export const CATEGORIAS = [
           },
         ],
       },
-      { id: 'importar-clientes', kind: 'vista', view: 'importar-clientes', leer: ['dentistas.gestionar'], title: 'Importar clientes desde Excel', description: 'Alta masiva de clínicas desde un libro .xlsx, con revisión de seguridad del archivo y vista previa por fila. Lo que usted confirma entra completo o no entra.',
+      { id: 'importar-clientes', kind: 'vista', view: 'importar-clientes', leer: ['dentistas.gestionar'], title: 'Importar clientes desde Excel', description: 'Alta masiva de clínicas desde un libro .xlsx, con revisión de seguridad del archivo y vista previa por fila. Lo que confirmas entra completo o no entra.',
         datosLaboratorio: { texto: 'El Excel con los clientes existentes (nombre, estado, código, contacto y zona de cada clínica) lo da el laboratorio.', mientras: 'los clientes se dan de alta uno por uno en Dentistas.' },
       },
-      { id: 'importar-dentistas', kind: 'vista', view: 'importar-dentistas', leer: ['dentistas.gestionar'], title: 'Importar dentistas desde Excel', description: 'Alta masiva de dentistas desde un libro .xlsx, con revisión de seguridad del archivo y vista previa por fila. Un dentista sin clínica entra como independiente, con su cuenta propia. Lo que usted confirma entra completo o no entra.',
+      { id: 'importar-dentistas', kind: 'vista', view: 'importar-dentistas', leer: ['dentistas.gestionar'], title: 'Importar dentistas desde Excel', description: 'Alta masiva de dentistas desde un libro .xlsx, con revisión de seguridad del archivo y vista previa por fila. Un dentista sin clínica entra como independiente, con su cuenta propia. Lo que confirmas entra completo o no entra.',
         datosLaboratorio: { texto: 'El Excel con los dentistas existentes (nombre, clínica, código, especialidad, teléfono, correo y canal) lo da el laboratorio.', mientras: 'los dentistas se dan de alta uno por uno en Dentistas.' },
       },
       { id: 'tipos-archivo-cliente', datosLaboratorio: { texto: 'Los tipos de archivo que se guardan de cada clínica o doctor los define el laboratorio.', mientras: 'la lista queda vacía y los archivos de clientes no se pueden clasificar.' }, kind: 'catalogo', catalogKey: 'tipos_archivo_cliente', title: 'Tipos de archivo de cliente', description: 'Clasificación de los documentos que se adjuntan a un cliente.' },
@@ -564,7 +564,7 @@ export const CATEGORIAS = [
               { id: 'descripcion', type: 'text', label: 'Requisito', max: 500, required: true, ancho: true },
               { id: 'referencia', type: 'text', label: 'Referencia (documento, norma)', max: 200, nullable: true },
             ],
-            validarFila: (f) => ((f.categoria ? 1 : 0) + (f.articulo ? 1 : 0) !== 1 ? 'Elija una familia o un artículo (uno de los dos).'
+            validarFila: (f) => ((f.categoria ? 1 : 0) + (f.articulo ? 1 : 0) !== 1 ? 'Elige una familia o un artículo (uno de los dos).'
               : f.tipo === 'minimo' && (!f.producto || !f.minimo_por_unidad) ? 'Un mínimo lleva producto y cantidad por unidad.'
                 : f.tipo !== 'minimo' && f.minimo_por_unidad ? 'Solo un mínimo lleva cantidad por unidad.' : null),
           },
@@ -670,14 +670,14 @@ export const CATEGORIAS = [
             fields: [
               { id: 'categoria', type: 'select', label: 'Familia (categoría)', nullable: true, nullLabel: 'Ninguna (criterio por artículo)', options: opcionesCategoriasInventario },
               { id: 'articulo', type: 'select', label: 'Artículo', nullable: true, nullLabel: 'Ninguno (criterio de la familia)', options: opcionesArticulos,
-                microcopy: 'El criterio del artículo manda sobre el de su familia. Elija una familia o un artículo, no ambos.' },
+                microcopy: 'El criterio del artículo manda sobre el de su familia. Elige una familia o un artículo, no ambos.' },
               { id: 'criterio', type: 'text', label: 'Criterio a verificar', max: 500, required: true, ancho: true },
               { id: 'requiere_evaluacion', type: 'toggle', label: 'Lo devuelto requiere evaluación', microcopy: 'Si se activa, lo devuelto entra retenido a cuarentena hasta que Calidad lo libere.' },
               { id: 'metodo_medicion', type: 'select', label: 'Método de medición', options: opciones([['conteo', 'Conteo'], ['pesaje', 'Pesaje'], ['volumen', 'Volumen'],
                 ['no_soportado', 'Aún no soportado: queda «sin cuantificar»']]),
                 microcopy: 'Se mide en la unidad de existencia o en la presentación de compra (conversión fija del catálogo). Las piezas fabricadas de un disco no son una medición.' },
             ],
-            validarFila: (fila) => ((fila.categoria ? 1 : 0) + (fila.articulo ? 1 : 0) !== 1 ? 'Elija una familia o un artículo (uno de los dos).' : null),
+            validarFila: (fila) => ((fila.categoria ? 1 : 0) + (fila.articulo ? 1 : 0) !== 1 ? 'Elige una familia o un artículo (uno de los dos).' : null),
           },
         ],
       },
@@ -862,7 +862,7 @@ export const CATEGORIAS = [
       },
       { id: 'cobranza', kind: 'pendiente', modulo: 'Finanzas', title: 'Alertas de cartera', description: 'Avisos ejecutivos de cobranza.', items: ['Alerta ejecutiva de cartera vencida'] },
       { id: 'tipos-gestion', datosLaboratorio: { texto: 'Los tipos de gestión de cobranza los define el laboratorio.', mientras: 'la lista queda vacía y no se puede clasificar una gestión de cobranza.' }, kind: 'catalogo', catalogKey: 'tipos_gestion_cobranza', title: 'Tipos de gestión de cobranza', description: 'Canales con los que se registra una gestión de cobranza.' },
-      { id: 'facturacion', kind: 'pendiente', modulo: 'Finanzas', title: 'Facturación', description: 'Datos fiscales para emitir comprobantes.', items: ['Serie de factura', 'Folio inicial', 'Método de pago por defecto'], nota: 'Sin reglas fiscales ni identificadores productivos hasta que el laboratorio los confirme.' },
+      { id: 'facturacion', kind: 'pendiente', modulo: 'Finanzas', title: 'Facturación', description: 'Datos fiscales para emitir comprobantes.', items: ['Serie de factura', 'Folio inicial', 'Método de pago por defecto'], nota: 'Sin reglas fiscales ni identificadores productivos hasta que el laboratorio los confirma.' },
     ],
   },
   {

@@ -40,18 +40,18 @@ export async function verificarVersionEsquema(db, migrations = null) {
     aplicadas = (await db.query('SELECT name,sha256 FROM public.schema_migrations_applied()')).rows;
   } catch (e) {
     if (e?.code !== '42883' && e?.code !== '42501') throw e;
-    throw new Error(`ESQUEMA_PENDIENTE: la base no informa su versión (falta 058_version_esquema.sql). Ejecute npm run migrar antes de arrancar la API (el código trae ${migrations.length} migraciones; la última es ${migrations.at(-1).name}).`);
+    throw new Error(`ESQUEMA_PENDIENTE: la base no informa su versión (falta 058_version_esquema.sql). Ejecuta npm run migrar antes de arrancar la API (el código trae ${migrations.length} migraciones; la última es ${migrations.at(-1).name}).`);
   }
   const distinta = aplicadas.findIndex((row, i) => row.name !== migrations[i]?.name || row.sha256 !== migrations[i]?.sha256);
   if (distinta >= 0) {
     const row = aplicadas[distinta];
     throw new Error(migrations[distinta]
       ? `ESQUEMA_INCOMPATIBLE: la migración ${row.name} de la base no coincide con ${migrations[distinta].name} del código (nombre o huella). No se arranca: despliegue el código que corresponde a esta base.`
-      : `ESQUEMA_MAS_NUEVO: la base tiene ${aplicadas.length - migrations.length} migración(es) que este código no conoce (primera: ${row.name}). No se arranca: ¿es una versión anterior del código? Despliegue la versión que corresponde a la base o restaure la base anterior.`);
+      : `ESQUEMA_MAS_NUEVO: la base tiene ${aplicadas.length - migrations.length} migración(es) que este código no conoce (primera: ${row.name}). No se arranca: ¿es una versión anterior del código? Despliega la versión que corresponde a la base o restaura la base anterior.`);
   }
   if (aplicadas.length < migrations.length) {
     const faltan = migrations.slice(aplicadas.length).map(m => m.name);
-    throw new Error(`ESQUEMA_PENDIENTE: faltan ${faltan.length} migración(es) en la base (${faltan.slice(0, 3).join(', ')}${faltan.length > 3 ? ', …' : ''}). Ejecute npm run migrar antes de arrancar la API.`);
+    throw new Error(`ESQUEMA_PENDIENTE: faltan ${faltan.length} migración(es) en la base (${faltan.slice(0, 3).join(', ')}${faltan.length > 3 ? ', …' : ''}). Ejecuta npm run migrar antes de arrancar la API.`);
   }
   return {aplicadas: aplicadas.length, ultima: aplicadas.at(-1)?.name ?? null};
 }

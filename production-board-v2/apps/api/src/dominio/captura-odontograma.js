@@ -15,7 +15,7 @@ export async function cargarCatalogoOdontograma(c,config,captura){
 export async function persistirOdontograma(c,config,{orderId,headerRevision,captura,skipWorkIds=new Set(),persistStates=true,allowPendingWorkIds=new Set(),allowRetainedClinicalCodes=false}){
  // Compartir candado administrativo de Órdenes para serializar anti doble cobro.
  const orden=(await c.query('SELECT o.header_revision FROM order_admin a JOIN orders o ON(o.laboratory_id,o.id)=(a.laboratory_id,a.order_id) WHERE a.laboratory_id=$1 AND a.order_id=$2 FOR UPDATE OF a',[config.labId,orderId])).rows[0];
- if(!orden||String(orden.header_revision)!==String(headerRevision))throw new ApiError(409,'REVISION_CAMBIO','La cabecera del odontograma cambió; vuelva a consultar la orden.');
+ if(!orden||String(orden.header_revision)!==String(headerRevision))throw new ApiError(409,'REVISION_CAMBIO','La cabecera del odontograma cambió; vuelve a consultar la orden.');
  const catalogo=await cargarCatalogoOdontograma(c,config,captura);
  const deductions=await normalizarDeduccionesCaptura(c,config,captura,catalogo,{avisoUnilateral:await leerAvisoUnilateral(c,config)});
  if(deductions.errors.length){const e=deductions.errors[0];throw new ApiError(e.codigo==='CONFIGURACION_PENDIENTE'?409:422,e.codigo,e.mensaje);}
@@ -31,13 +31,13 @@ export async function persistirOdontograma(c,config,{orderId,headerRevision,capt
  const h=(await c.query('SELECT dentition FROM order_header_versions WHERE laboratory_id=$1 AND order_id=$2 AND header_revision=$3',[config.labId,orderId,headerRevision])).rows[0];
  if(!h||h.dentition!==captura.dentition)throw new ApiError(422,'DENTICION_INCOMPATIBLE','La cabecera debe guardar la misma dentición que el odontograma.');
  for(const w of captura.works)if(!skipWorkIds.has(w.id))for(const l of w.lines)for(const [field,v] of Object.entries(l.clinical_data??{})){
-  if(esCampoFormatoImplante(field)){if(!valorFormatoImplanteValido(field,v))throw new ApiError(422,'DETALLE_CLINICO_INVALIDO','Revise el valor del campo del formato sobre implante.');continue;}
+  if(esCampoFormatoImplante(field)){if(!valorFormatoImplanteValido(field,v))throw new ApiError(422,'DETALLE_CLINICO_INVALIDO','Revisa el valor del campo del formato sobre implante.');continue;}
   if(v&&typeof v==='object'&&v.code!=='otro'&&!(await c.query('SELECT 1 FROM tech_catalog_items WHERE laboratory_id=$1 AND catalog_key=$2 AND code=$3 AND active',[config.labId,v.catalog_key,v.code])).rowCount){
    const retained=allowRetainedClinicalCodes&&(await c.query(`SELECT old.clinical_data->$5=$6::jsonb AS retained FROM works w JOIN work_lines old
      ON(old.laboratory_id,old.work_id,old.work_revision)=(w.laboratory_id,w.id,w.work_revision)
      WHERE w.laboratory_id=$1 AND w.id=$2 AND old.line_key=$3 AND old.order_id=$4`,
      [config.labId,w.id,l.line_key,orderId,field,JSON.stringify(v)])).rows[0]?.retained;
-   if(!retained)throw new ApiError(422,'DETALLE_CLINICO_INVALIDO','Seleccione una opción vigente del catálogo clínico.');
+   if(!retained)throw new ApiError(422,'DETALLE_CLINICO_INVALIDO','Selecciona una opción vigente del catálogo clínico.');
   }
  }
  // Comprobar todos los padres antes de insertar estados o líneas; la historia nunca recibe hijos nuevos.
@@ -45,14 +45,14 @@ export async function persistirOdontograma(c,config,{orderId,headerRevision,capt
   const parent=(await c.query('SELECT w.work_revision,v.catalog_item_id,v.catalog_item_version FROM works w JOIN work_versions v ON(v.laboratory_id,v.work_id,v.work_revision)=(w.laboratory_id,w.id,w.work_revision) WHERE w.laboratory_id=$1 AND w.order_id=$2 AND w.id=$3',[config.labId,orderId,w.id])).rows[0];
   if(!parent)throw new ApiError(422,'TRABAJO_INCOMPATIBLE','El trabajo debe pertenecer a la orden.');
   const pending=allowPendingWorkIds.has(w.id)&&BigInt(w.revision)===BigInt(parent.work_revision)+1n;
-  if(String(parent.work_revision)!==String(w.revision)&&!pending)throw new ApiError(409,'REVISION_CAMBIO','El trabajo del odontograma cambió; vuelva a consultar la orden.');
+  if(String(parent.work_revision)!==String(w.revision)&&!pending)throw new ApiError(409,'REVISION_CAMBIO','El trabajo del odontograma cambió; vuelve a consultar la orden.');
   const selected=pending?(await c.query('SELECT catalog_item_id,catalog_item_version FROM work_versions WHERE laboratory_id=$1 AND work_id=$2 AND work_revision=$3',[config.labId,w.id,w.revision])).rows[0]:parent;
   if(selected?.catalog_item_id!==w.catalog_item_id||String(selected.catalog_item_version)!==String(w.catalog_item_version))throw new ApiError(422,'TRABAJO_INCOMPATIBLE','La versión vigente debe corresponder al concepto principal.');
  }
  // V-113: el sistema y la conexión de implante deben existir en el catálogo del laboratorio (antes de insertar; evita caer en la clave foránea).
  if(persistStates)for(const s of captura.tooth_states)for(const [cat,code] of [[s.implant_system_catalog,s.implant_system_code],[s.implant_connection_catalog,s.implant_connection_code]])
   if(cat!=null&&code!=null&&!(await c.query('SELECT 1 FROM tech_catalog_items WHERE laboratory_id=$1 AND catalog_key=$2 AND code=$3',[config.labId,cat,code])).rowCount)
-   throw new ApiError(422,'IMPLANTE_INVALIDO',`${code} no está en el catálogo de implantes del laboratorio. Elija uno de la lista.`);
+   throw new ApiError(422,'IMPLANTE_INVALIDO',`${code} no está en el catálogo de implantes del laboratorio. Elige uno de la lista.`);
  if(persistStates)for(const s of captura.tooth_states)await c.query(`INSERT INTO order_tooth_states(laboratory_id,order_id,header_revision,tooth,state,implant_system_catalog,implant_system_code,implant_connection_catalog,implant_connection_code) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)`,[config.labId,orderId,headerRevision,s.tooth,s.state,s.implant_system_catalog??null,s.implant_system_code??null,s.implant_connection_catalog??null,s.implant_connection_code??null]);
  const linecols=['line_no','line_key','catalog_item_id','catalog_item_version','material_item_id','material_item_version','restoration_kind','arch','quantity','clinical_data','retention','cell_extension','cell_from_pieces','deduced_arch','deduced_extension','deduced_pieces','bilateral_design','declared_extension','major_connector_id'];
  const toothcols=['replacement_material_item_id','replacement_material_item_version','tooth','role','mouth_order','pontic_type','abutment_type','shade_catalog','shade_code','shade_other','tooth_mark','mark_text'];

@@ -58,7 +58,9 @@ test('S2-A L12–L16: acciones y ayuda visibles según facultad y contexto',{tim
     await page.getByRole('region',{name:'Archivos y escaneos'}).waitFor();
     await page.getByText('Pruebas de los trabajos').waitFor();
     const repeat=page.getByRole('region',{name:'Repetición de la orden'}),exportPanel=page.getByRole('region',{name:'Exportación a exocad'}),notes=page.getByRole('region',{name:'Notas internas'}),files=page.getByRole('region',{name:'Archivos y escaneos'});
-    assert.equal(await repeat.count(),['admin','recepcion'].includes(name)?1:0,`${name}: L12`);
+    // David, 2026-11-19: «Crear repetición» solo aparece con trabajos entregados que se pueden repetir. Esta orden no tiene
+    // ninguno, así que nadie lo ve; la regla de permiso (crear y contexto de captura) la cubre captura-ca015-l12-ui.test.mjs.
+    assert.equal(await repeat.count(),0,`${name}: L12`);
     assert.equal(await exportPanel.count(),name==='admin'?1:0,`${name}: L16`);
     assert.equal(await notes.count(),name==='portal'?0:1,`${name}: L15`);
     assert.equal(await files.getByLabel('Elegir archivos').count(),['admin','recepcion','tecnico'].includes(name)?1:0,`${name}: L14 subida`);

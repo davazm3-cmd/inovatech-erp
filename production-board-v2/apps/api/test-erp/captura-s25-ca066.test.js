@@ -7,7 +7,7 @@ before(async()=>{app=await nuevaApp({dispatcher:false});http=cliente(app);admin=
 after(async()=>{await app?.close();await owner.end();});
 const nOrdenes=async()=>(await owner.query('SELECT count(*)::int n FROM orders WHERE laboratory_id=$1',[config.labId])).rows[0].n;
 const rechazar=async(body,codigo)=>{const antes=await nOrdenes(),r=await env.post('/api/v1/captura/ordenes',body);assert.equal(r.status,422,JSON.stringify(r.body));assert.equal(r.body.code,codigo,JSON.stringify(r.body));assert.equal(await nOrdenes(),antes,'no debe crear orden');return r;};
-const MSG_V140='Marque al menos un diente en el trabajo 1.';
+const MSG_V140='Marca al menos un diente en el trabajo 1.';
 
 test('CA-066 / A-10: CASO-024 capturado como Fija se rechaza con TRABAJO_SIN_DIENTES; como concepto por cantidad con diente se guarda en 1,900',async()=>{
  const guiaFija=await conceptoSonda(env,definicionSonda({display_name:'Guía quirúrgica en Fija A10 SINTÉTICA'}),{prices:{unico:'1900.00'}});
@@ -22,7 +22,7 @@ test('CA-066 / A-10: CASO-024 capturado como Fija se rechaza con TRABAJO_SIN_DIE
 test('CA-066 / V-147: prótesis híbrida de Implantes sin arcada se rechaza con ARCADA_REQUERIDA; con arcada se guarda',async()=>{
  const hibrida=await conceptoSonda(env,definicionSonda({category:'implante',display_name:'Prótesis híbrida V147 SINTÉTICA',charge_unit:'arcada',roles:[]}),{prices:{unico:'8000.00'}});
  const r=await rechazar(cuerpoSonda(env,[trabajoSonda(hibrida,lineaSonda(hibrida,{teeth:[]}))]),'ARCADA_REQUERIDA');
- assert.equal(r.body.message,'Elija la arcada de «Prótesis híbrida V147 SINTÉTICA»: superior o inferior.');
+ assert.equal(r.body.message,'Elige la arcada de «Prótesis híbrida V147 SINTÉTICA»: superior o inferior.');
  await crearSonda(env,cuerpoSonda(env,[trabajoSonda(hibrida,lineaSonda(hibrida,{arch:'inferior',teeth:[]}))]));
 });
 

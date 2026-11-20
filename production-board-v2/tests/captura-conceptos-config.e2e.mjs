@@ -29,7 +29,7 @@ test('Conceptos de captura: alta en dos pasos, estado en la lista y nueva versi�
   await zona.getByRole('button',{name:'Nuevo concepto'}).click();
   await zona.getByText('Nuevo concepto · paso 1 de 2').waitFor();
   await zona.getByRole('button',{name:'Dar de alta y seguir'}).click();
-  await zona.getByText('Explique el alta en 1 a 500 caracteres.').waitFor();
+  await zona.getByText('Explica el alta en 1 a 500 caracteres.').waitFor();
   await zona.getByLabel('Nombre',{exact:true}).fill(nombre);
   await zona.getByLabel('Unidad de cobro',{exact:true}).selectOption('pieza');
   await zona.getByLabel('Precio · Lista general · EJEMPLO').fill('1,250');
@@ -41,7 +41,7 @@ test('Conceptos de captura: alta en dos pasos, estado en la lista y nueva versi�
 
   // Paso 2: el editor completo abre la versión 1, deshabilitada, con el aviso de que el resto no viene precargado.
   await zona.getByText(`${nombre} · versión 1`).waitFor();
-  assert.match(await zona.innerText(),/Paso 2 de 2: .* Complete el resto aquí; nada viene precargado\./);
+  assert.match(await zona.innerText(),/Paso 2 de 2: .* Completa el resto aquí; nada viene precargado\./);
   const id=(await db.query('SELECT v.item_id FROM catalog_item_versions v WHERE v.laboratory_id=$1 AND v.display_name=$2',[LAB_ID,nombre])).rows[0]?.item_id;
   assert.ok(id,'el concepto quedó en la base');
   const v1=(await db.query(`SELECT v.enabled,v.charge_unit,i.category,v.concept_class FROM catalog_items i JOIN catalog_item_versions v

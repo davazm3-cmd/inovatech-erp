@@ -897,7 +897,7 @@ export function AmbitoSection({ section, onNavigateModule }) {
                 La sección que ya declara el suyo (datosLaboratorio) lo muestra siempre en ConfigSection: no se repite aquí. */}
             {!d.configurado && !section.datosLaboratorio && (
               <AvisoDatosLaboratorio className="mt-3" testId={`aviso-datos-${section.id}`}
-                mientras="los procesos que la necesitan responden «configuración pendiente». Complete los valores y guarde con un motivo.">
+                mientras="los procesos que la necesitan responden «configuración pendiente». Completa los valores y guarda con un motivo.">
                 {`Los valores de «${section.title}» los decide el laboratorio.`}
               </AvisoDatosLaboratorio>
             )}

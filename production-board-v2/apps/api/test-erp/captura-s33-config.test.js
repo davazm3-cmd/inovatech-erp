@@ -39,7 +39,7 @@ test('CA-005 V-007: ordenes.duplicados ausente responde el texto [L] al laborato
  const lab=await submit(session,ctx,await ownDraft(session,ctx,'CA005 lab SINTÉTICO '+randomUUID()));
  assert.equal(lab.status,409,JSON.stringify(lab.body));assert.equal(lab.body.code,'CONFIGURACION_PENDIENTE');
  assert.equal(lab.body.message,textoConfiguracionPendienteL('la ventana de duplicados'));
- assert.equal(lab.body.message,'Falta configurar la ventana de duplicados en el laboratorio. Pida a quien administra la configuración que lo complete.');
+ assert.equal(lab.body.message,'Falta configurar la ventana de duplicados en el laboratorio. Pide a quien administra la configuración que lo complete.');
  const pc=await portalContextFor(ctx.customer_id),clinica=await submit(otherSession,pc,await ownDraft(otherSession,pc,'CA005 clínica SINTÉTICO '+randomUUID()));
  assert.equal(clinica.status,409,JSON.stringify(clinica.body));assert.equal(clinica.body.code,'CONFIGURACION_PENDIENTE');
  assert.equal(clinica.body.message,TEXTO_CONFIGURACION_PENDIENTE_C);

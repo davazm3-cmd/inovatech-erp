@@ -14,28 +14,28 @@ export const textoPruebaNoValida = ({prueba, tipoYSubtipo}) => `${prueba} no est
 // V-231 [L] · 409 CONFIGURACION_PENDIENTE (tipo sin catálogo de pruebas).
 export const textoSinCatalogoPruebas = ({tipo}) => `No hay catálogo de pruebas para ${tipo}. Quien administra el catálogo puede crearlo.`;
 // V-233 · 422 MOTIVO_REQUERIDO (pedir ajuste sin nota).
-export const textoAjusteSinNota = () => 'Escriba qué hay que ajustar.';
+export const textoAjusteSinNota = () => 'Escribe qué hay que ajustar.';
 // V-235 · 409 TRANSICION_INVALIDA, literal de la SPEC (decisión de David, 2026-10-21). `estado` y `accion` son claves de ESTADOS_PRUEBA_OPERATIVA y ACCIONES_PRUEBA.
 export const textoTransicionPrueba = ({estado, accion}) => {
   const e = (ESTADOS_PRUEBA_OPERATIVA[estado] ?? estado).toLowerCase();
   const a = ACCIONES_PRUEBA[accion] ?? accion;
-  return `La prueba ya está ${e}: no se puede ${a.charAt(0).toLowerCase()}${a.slice(1)}. Actualice la pantalla.`;
+  return `La prueba ya está ${e}: no se puede ${a.charAt(0).toLowerCase()}${a.slice(1)}. Actualiza la pantalla.`;
 };
 // V-331 · 422 OTRO_NO_ADMITIDO.
-export const textoOtroNoAdmitido = () => 'El laboratorio no admite «Otro» en las pruebas. Elija una prueba de su catálogo.';
+export const textoOtroNoAdmitido = () => 'El laboratorio no admite «Otro» en las pruebas. Elige una prueba de su catálogo.';
 // V-332 [L] · 409 CONFIGURACION_PENDIENTE («Otro» sin política configurada).
 export const textoOtroSinConfigurar = () => 'Falta configurar si las pruebas admiten «Otro».';
 // V-333 · 422 CAMPO_OBLIGATORIO («Otro» sin texto).
-export const textoOtroSinTexto = () => 'Escriba qué prueba es en «Otro».';
+export const textoOtroSinTexto = () => 'Escribe qué prueba es en «Otro».';
 // V-334 · 422 LIMITE_PRUEBAS. `n`: número del trabajo en la orden.
 export const textoMaterialSinPruebas = ({n, material}) => `El material del trabajo ${n} (${material}) no lleva pruebas.`;
 export const textoPruebaNoSugerida = ({n, material}) => `Esa prueba no está entre las que ofrece el material del trabajo ${n} (${material}).`;
-export const textoLimitePruebas = ({n, maximo}) => `El trabajo ${n} admite hasta ${maximo} pruebas en su plan. Quite una para agregar otra.`;
+export const textoLimitePruebas = ({n, maximo}) => `El trabajo ${n} admite hasta ${maximo} pruebas en su plan. Quita una para agregar otra.`;
 // V-335 [L] · 422 DENTISTA_CON_PORTAL.
 export const textoDentistaConPortal = ({dentista}) => `${dentista} tiene cuenta en el portal: solo él puede aprobar o pedir ajuste de sus pruebas.`;
 // V-336 · 422 CAMPO_OBLIGATORIO (respuesta de un dentista sin portal sin canal).
-export const textoCanalRespuesta = ({dentista}) => `Elija por qué canal respondió ${dentista}.`;
+export const textoCanalRespuesta = ({dentista}) => `Elige por qué canal respondió ${dentista}.`;
 // V-003 · 403 NO_AUTORIZADO.
-export const textoNoAutorizado = () => 'No tiene permiso para esta acción.';
+export const textoNoAutorizado = () => 'No tienes permiso para esta acción.';
 // V-013 · 409 ORDEN_CERRADA. `estado`: «entregada» o «cancelada».
 export const textoOrdenCerrada = ({estado}) => `La orden está ${estado}: ya no admite cambios ni mensajes.`;

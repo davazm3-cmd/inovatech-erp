@@ -101,7 +101,7 @@ export async function registrar({app, pool, config}) {
       FROM production_routes r JOIN production_lines pl ON (pl.laboratory_id,pl.id)=(r.laboratory_id,r.line_id)
       WHERE r.laboratory_id=$1 AND r.id=$2 FOR UPDATE OF r`, [lab, routeId])).rows[0];
     if (!r) fail(404, 'NO_ENCONTRADO', 'la ruta no existe');
-    if (r.revision !== expected) fail(409, 'REVISION_CAMBIO', `la ruta cambió (revisión vigente ${r.revision}); recargue antes de guardar`);
+    if (r.revision !== expected) fail(409, 'REVISION_CAMBIO', `la ruta cambió (revisión vigente ${r.revision}); recarga antes de guardar`);
     return r;
   }
   async function tocarRuta(c, routeId) {
@@ -147,7 +147,7 @@ export async function registrar({app, pool, config}) {
     const limpios = nodos.map((n, i) => {
       const label = String(n.label ?? '').trim();
       if (!label || label.length > 120) fail(422, 'NODO_INVALIDO', `nodo ${i + 1}: la etiqueta es obligatoria (máximo 120 caracteres)`);
-      if (!n.station_id) fail(422, 'NODO_SIN_ESTACION', `nodo ${i + 1} «${label}»: asigne una estación física`);
+      if (!n.station_id) fail(422, 'NODO_SIN_ESTACION', `nodo ${i + 1} «${label}»: asigna una estación física`);
       if (!conocidas.has(n.station_id)) fail(422, 'ESTACION_INEXISTENTE', `nodo ${i + 1} «${label}»: la estación no existe`);
       const minutos = n.estimated_minutes ?? null;
       if (minutos !== null && (minutos < 0 || minutos > 100000)) fail(422, 'NODO_INVALIDO', `nodo ${i + 1} «${label}»: el tiempo estimado debe ser un entero de 0 a 100000 minutos`);
@@ -460,11 +460,11 @@ export async function registrar({app, pool, config}) {
       const actuales = (await c.query('SELECT id,code,ordinal,revision::text AS revision FROM stations WHERE laboratory_id=$1 ORDER BY id FOR UPDATE', [lab])).rows;
       const ids = body.items.map(i => i.id);
       if (new Set(ids).size !== ids.length || ids.length !== actuales.length || actuales.some(s => !ids.includes(s.id))) {
-        fail(409, 'ESTACIONES_CAMBIARON', 'la lista de estaciones cambió; recargue antes de ordenar');
+        fail(409, 'ESTACIONES_CAMBIARON', 'la lista de estaciones cambió; recarga antes de ordenar');
       }
       for (const it of body.items) {
         const s = actuales.find(x => x.id === it.id);
-        if (s.revision !== it.expected_revision) fail(409, 'REVISION_CAMBIO', `la estación ${s.code} cambió (revisión vigente ${s.revision}); recargue antes de ordenar`);
+        if (s.revision !== it.expected_revision) fail(409, 'REVISION_CAMBIO', `la estación ${s.code} cambió (revisión vigente ${s.revision}); recarga antes de ordenar`);
       }
       let updated = 0;
       for (const [i, it] of body.items.entries()) {
@@ -489,7 +489,7 @@ export async function registrar({app, pool, config}) {
       const s = (await c.query(`SELECT id,code,label,description,kind,on_board,responsible_user_id,site_id,active,revision::text AS revision
         FROM stations WHERE laboratory_id=$1 AND id=$2 FOR UPDATE`, [lab, params.id])).rows[0];
       if (!s) fail(404, 'NO_ENCONTRADO', 'la estación no existe');
-      if (s.revision !== body.expected_revision) fail(409, 'REVISION_CAMBIO', `la estación cambió (revisión vigente ${s.revision}); recargue antes de guardar`);
+      if (s.revision !== body.expected_revision) fail(409, 'REVISION_CAMBIO', `la estación cambió (revisión vigente ${s.revision}); recarga antes de guardar`);
       const nuevo = {
         label: body.label === undefined ? undefined : etiqueta(body.label, {campo: 'el nombre de la estación', max: 80}),
         description: opcional(body.description, {campo: 'la descripción', max: 200}),
@@ -505,8 +505,8 @@ export async function registrar({app, pool, config}) {
         if (cambios.kind && (ups.length || publicadas.length)) {
           fail(409, 'ESTACION_EN_USO', `no se cambia el tipo de una estación en uso (${listado([...publicadas, ...ups])}); el tipo define las compuertas de Calidad y Entrega`);
         }
-        if (cambios.active && ups.length) fail(409, 'ESTACION_CON_UP_EN_CURSO', `la estación tiene ${ups.length} UP en curso (${listado(ups)}); avance, regrese o entregue esas unidades antes de desactivarla`);
-        if (cambios.active && publicadas.length) fail(409, 'ESTACION_EN_RUTA_PUBLICADA', `la estación se usa en ${listado(publicadas)}; publique versiones sin ella antes de desactivarla`);
+        if (cambios.active && ups.length) fail(409, 'ESTACION_CON_UP_EN_CURSO', `la estación tiene ${ups.length} UP en curso (${listado(ups)}); avance, regresa o entrega esas unidades antes de desactivarla`);
+        if (cambios.active && publicadas.length) fail(409, 'ESTACION_EN_RUTA_PUBLICADA', `la estación se usa en ${listado(publicadas)}; publica versiones sin ella antes de desactivarla`);
       }
       if (active && kind !== 'operativa' && (cambios.kind || cambios.active)) {
         const otra = (await c.query('SELECT label FROM stations WHERE laboratory_id=$1 AND kind=$2 AND active AND id<>$3', [lab, kind, s.id])).rows[0];
@@ -551,7 +551,7 @@ export async function registrar({app, pool, config}) {
     execute: async ({client: c, auth, key, params, body}) => {
       const l = (await c.query('SELECT id,code,label,active,revision::text AS revision FROM production_lines WHERE laboratory_id=$1 AND id=$2 FOR UPDATE', [lab, params.id])).rows[0];
       if (!l) fail(404, 'NO_ENCONTRADO', 'la línea no existe');
-      if (l.revision !== body.expected_revision) fail(409, 'REVISION_CAMBIO', `la línea cambió (revisión vigente ${l.revision}); recargue antes de guardar`);
+      if (l.revision !== body.expected_revision) fail(409, 'REVISION_CAMBIO', `la línea cambió (revisión vigente ${l.revision}); recarga antes de guardar`);
       const label = body.label === undefined ? undefined : etiqueta(body.label, {campo: 'el nombre de la línea', max: 80});
       const cambios = {};
       if (cambio(l.label, label)) cambios.label = [l.label, label];
@@ -559,7 +559,7 @@ export async function registrar({app, pool, config}) {
       if (!Object.keys(cambios).length) return {status: 200, result: {operation_id: key, line_id: l.id, line_code: l.code, revision: l.revision}};
       if (cambios.active && !body.active) {
         const rutas = (await c.query('SELECT code FROM production_routes WHERE laboratory_id=$1 AND line_id=$2 AND active ORDER BY code', [lab, l.id])).rows.map(r => r.code);
-        if (rutas.length) fail(409, 'LINEA_CON_RUTAS_ACTIVAS', `la línea tiene rutas activas (${listado(rutas)}); desactívelas o muévalas antes`);
+        if (rutas.length) fail(409, 'LINEA_CON_RUTAS_ACTIVAS', `la línea tiene rutas activas (${listado(rutas)}); desactívelas o muévelas antes`);
         const variantes = (await c.query(`SELECT cv.display_name FROM catalog_item_routing x JOIN catalog_items ci ON (ci.laboratory_id,ci.id)=(x.laboratory_id,x.catalog_item_id)
           JOIN catalog_item_versions cv ON (cv.laboratory_id,cv.item_id,cv.version)=(ci.laboratory_id,ci.id,ci.current_version)
           WHERE x.laboratory_id=$1 AND x.line_id=$2 ORDER BY 1`, [lab, l.id])).rows.map(r => r.display_name);
@@ -636,9 +636,9 @@ export async function registrar({app, pool, config}) {
       const route = await rutaParaActualizar(c, params.id, body.expected_revision);
       const versiones = (await c.query('SELECT version,status FROM route_versions WHERE laboratory_id=$1 AND route_id=$2 ORDER BY version', [lab, route.id])).rows;
       const borrador = versiones.find(v => v.status === 'borrador');
-      if (borrador) fail(409, 'BORRADOR_EXISTENTE', `la ruta ya tiene el borrador v${borrador.version}; edítelo o descártelo`);
+      if (borrador) fail(409, 'BORRADOR_EXISTENTE', `la ruta ya tiene el borrador v${borrador.version}; edítelo o descártalo`);
       const publicada = versiones.find(v => v.status === 'publicada');
-      if (body.origen === 'publicada' && !publicada) fail(409, 'SIN_VERSION_PUBLICADA', 'la ruta no tiene versión publicada; cree un borrador vacío');
+      if (body.origen === 'publicada' && !publicada) fail(409, 'SIN_VERSION_PUBLICADA', 'la ruta no tiene versión publicada; crea un borrador vacío');
       const version = (versiones.at(-1)?.version ?? 0) + 1;
       const notes = opcional(body.notes, {campo: 'las notas', max: 2000}) ?? (body.origen === 'publicada' ? `Borrador a partir de v${publicada.version}.` : null);
       await c.query("INSERT INTO route_versions(laboratory_id,route_id,version,status,notes,created_by) VALUES($1,$2,$3,'borrador',$4,$5)", [lab, route.id, version, notes, auth.user_id]);
@@ -665,7 +665,7 @@ export async function registrar({app, pool, config}) {
     execute: ({client: c, auth, key, params, body}) => conGuardas(async () => {
       const route = await rutaParaActualizar(c, params.id, body.expected_revision);
       const v = await versionDe(c, route.id, params.version);
-      if (v.status !== 'borrador') fail(409, 'VERSION_NO_EDITABLE', `la versión v${v.version} está ${v.status}; cree un borrador para modificarla`);
+      if (v.status !== 'borrador') fail(409, 'VERSION_NO_EDITABLE', `la versión v${v.version} está ${v.status}; crea un borrador para modificarla`);
       const nodos = await normalizarNodos(c, body.nodes);
       const datos = body.ruta ? await aplicarDatosRuta(c, route, body.ruta) : null;
       const notes = opcional(body.notes, {campo: 'las notas', max: 2000});
@@ -723,7 +723,7 @@ export async function registrar({app, pool, config}) {
       const v = await versionDe(c, route.id, params.version);
       transition(TRANSICIONES_VERSION, v.status, 'archivada');
       const asignadas = await asignadaEnCatalogo(c, route.id);
-      if (asignadas.length) fail(409, 'RUTA_ASIGNADA_EN_CATALOGO', `variantes del catálogo usan esta ruta (${listado(asignadas)}); reasígnelas o publique una versión nueva en lugar de archivar`);
+      if (asignadas.length) fail(409, 'RUTA_ASIGNADA_EN_CATALOGO', `variantes del catálogo usan esta ruta (${listado(asignadas)}); reasígnelas o publica una versión nueva en lugar de archivar`);
       await c.query(`UPDATE route_versions SET status='archivada',archived_at=clock_timestamp() WHERE laboratory_id=$1 AND route_id=$2 AND version=$3`, [lab, route.id, v.version]);
       const rev = await tocarRuta(c, route.id);
       await audit(c, config, {actor: auth.user_id, operation: key, module: MODULO, entity: 'ruta', entityId: route.id, action: 'version_archivada', data: {code: route.code, version: String(v.version)}});
@@ -761,7 +761,7 @@ export async function registrar({app, pool, config}) {
       const actual = (await c.query('SELECT line_id,route_id,revision::text AS revision FROM catalog_item_routing WHERE laboratory_id=$1 AND catalog_item_id=$2 FOR UPDATE',
         [lab, item.id])).rows[0];
       const vigente = actual?.revision ?? '0';
-      if (vigente !== body.expected_revision) fail(409, 'REVISION_CAMBIO', `la asignación cambió (revisión vigente ${vigente}); recargue antes de guardar`);
+      if (vigente !== body.expected_revision) fail(409, 'REVISION_CAMBIO', `la asignación cambió (revisión vigente ${vigente}); recarga antes de guardar`);
       if (actual && actual.line_id === body.line_id && actual.route_id === body.route_id) {
         return {status: 200, result: {operation_id: key, catalog_item_id: item.id, line_id: body.line_id, route_id: body.route_id, revision: vigente}};
       }
@@ -769,7 +769,7 @@ export async function registrar({app, pool, config}) {
       const route = (await c.query(`SELECT r.id,r.code,r.line_id,r.active,(SELECT v.version FROM route_versions v WHERE (v.laboratory_id,v.route_id)=(r.laboratory_id,r.id)
         AND v.status='publicada') AS published FROM production_routes r WHERE r.laboratory_id=$1 AND r.id=$2 FOR SHARE OF r`, [lab, body.route_id])).rows[0];
       if (!route) fail(422, 'RUTA_INVALIDA', 'la ruta no existe');
-      if (route.line_id !== line.id) fail(422, 'RUTA_INCOMPATIBLE', `la ruta ${route.code} pertenece a otra línea; elija una ruta de la línea ${line.label}`);
+      if (route.line_id !== line.id) fail(422, 'RUTA_INCOMPATIBLE', `la ruta ${route.code} pertenece a otra línea; elige una ruta de la línea ${line.label}`);
       if (!route.active) fail(409, 'RUTA_INACTIVA', `la ruta ${route.code} está inactiva`);
       if (route.published === null) fail(409, 'RUTA_NO_PUBLICADA', `la ruta ${route.code} no tiene versión publicada; no se asignan borradores`);
       const r = actual

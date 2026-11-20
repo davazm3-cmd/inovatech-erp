@@ -12,7 +12,7 @@ const nOrdenes=async()=>(await owner.query('SELECT count(*)::int n FROM orders W
 const rechazar=async(body,status,code)=>{const antes=await nOrdenes(),r=await env.post('/api/v1/captura/ordenes',body);assert.equal(r.status,status,JSON.stringify(r.body));assert.equal(r.body.code,code,JSON.stringify(r.body));assert.equal(await nOrdenes(),antes,'no debe crear orden');return r;};
 const reporte=async id=>{const r=await http.raw(admin,{url:`/api/v1/captura/ordenes/${id}/reporte-clinico`,headers:{'x-order-context':env.context}});assert.equal(r.status,200,JSON.stringify(r.body));return r.body;};
 const estados=teeth=>teeth.map(tooth=>({tooth,state:'ausente'}));
-const MSG_V154='Marcó dientes de las dos arcadas en una sola prótesis. ¿Son dos prótesis? Use «Ambas» para separarlas.';
+const MSG_V154='Marcó dientes de las dos arcadas en una sola prótesis. ¿Son dos prótesis? Usa «Ambas» para separarlas.';
 const rep=teeth=>teeth.map(tooth=>({tooth,role:'diente_repuesto'}));
 const posiciones17=(...cuadrantes)=>cuadrantes.flatMap(q=>Array.from({length:7},(_,i)=>q*10+i+1));
 async function parcial(teeth,{clasp=null,arch}={}){const item=await parcialAcrilicaSonda(env),lista=[...rep(teeth),...(clasp?[{tooth:clasp,role:'pilar_removible'}]:[])],body=cuerpoSonda(env,[trabajoSonda(item,lineaSonda(item,{arch,teeth:lista}))],{states:estados(teeth)}),made=await crearSonda(env,body);return{item,made};}
@@ -89,6 +89,6 @@ test('CA-074 V-159 con un tercer molar suelto (38 inferior) y V-157 en una total
  assert.ok(r.warnings.some(x=>x.code==='V-159'&&x.mensaje==='El tercer molar 38 cuenta como pieza para el tamaño de la prótesis.'));assert.ok(!r.suggestions.some(x=>x.code==='V-158'));
  const total=await totalSonda(),made=await crearSonda(env,cuerpoSonda(env,[{...trabajoSonda(total,lineaSonda(total,{arch:'superior',teeth:[...rep([11,21]),{tooth:26,role:'pilar_removible'}]})),selected_type:'removible'}],{states:estados([11,21])}));
  const v=(await reporte(made.order_id)).warnings.filter(x=>x.code==='V-157');assert.equal(v.length,1);assert.equal(v[0].tipo,'aviso');
- assert.equal(v[0].mensaje,'Una prótesis total no lleva ganchos ni dientes remanentes, y esta tiene diente marcado 11, diente marcado 21, gancho en 26. Revise el tipo.');
+ assert.equal(v[0].mensaje,'Una prótesis total no lleva ganchos ni dientes remanentes, y esta tiene diente marcado 11, diente marcado 21, gancho en 26. Revisa el tipo.');
  assert.equal((await env.dto(made.order_id)).works[0].catalog_item_id,total.id);
 });

@@ -66,7 +66,7 @@ export default function OrdenesAutorizadas({ session }) {
     if (!corregir || contextId || !contexts) return;
     const ctx = contexts.find((c) => c.can_capture === true && (c.customer?.id === clienteCorregir || c.kind === 'lab_staff' && c.capture_all_customers === true) && c.permissions.includes('orders.read') && c.permissions.includes('orders.create'));
     if (ctx) setSearchParams((prev) => { const p = new URLSearchParams(prev); p.set('context', ctx.context_id); return p; });
-    else setCorregirMsg('No tiene un contexto de captura con lectura y alta para el cliente de esa orden: no puede corregirla.');
+    else setCorregirMsg('No tienes un contexto de captura con lectura y alta para el cliente de esa orden: no puedes corregirla.');
   }, [corregir, contextId, contexts, clienteCorregir, setSearchParams]);
 
   useEffect(() => {
@@ -117,7 +117,7 @@ export default function OrdenesAutorizadas({ session }) {
     <label className="block">Cliente y contexto autorizado<select className={control} aria-label="Cliente y contexto autorizado" value={contextId} disabled={busy} onChange={(event) => {
       setError(''); setDetail(null); setOrders([]);
       setSearchParams(event.target.value ? { context: event.target.value } : {});
-    }}><option value="">Seleccione explícitamente</option>{(contexts || []).map((item) => <option key={item.context_id} value={item.context_id}>{etiquetaContexto(item)}</option>)}</select></label>
+    }}><option value="">Selecciona explícitamente</option>{(contexts || []).map((item) => <option key={item.context_id} value={item.context_id}>{etiquetaContexto(item)}</option>)}</select></label>
     {contexts?.length === 0 && <p>No hay contextos autorizados para consultar órdenes. No se atribuye un cliente por defecto.</p>}
     {selectedContext?.kind === 'clinic_admin' && <SolicitudAltaPortal contextId={contextId} csrfToken={session.csrf_token} />}
     {id ? shownDetail ? <section className="space-y-4" aria-label="Detalle persistido">
@@ -148,7 +148,7 @@ export default function OrdenesAutorizadas({ session }) {
         {work.clinical_details_status === 'unavailable' && <p>Los datos dentales guardados no pueden mostrarse porque no cumplen el formato vigente.</p>}
       </article>)}
       {shownDetail.capture_schema !== 'captura-v1' && <CapturaChatPanel key={shownDetail.order_id} orderId={shownDetail.order_id} contextId={contextId} cycle={{ status: shownDetail.aggregate_state }} permissions={{ lab: session?.lab_capabilities ?? [], context: selectedContext?.permissions ?? [] }} />}
-    </section> : <p>{error ? 'No se pudo cargar la orden. Puede volver al listado o recargar.' : !selectedContext ? 'Seleccione el contexto autorizado para consultar esta orden.' : 'Cargando orden autorizada…'}</p> : corregir ? (
+    </section> : <p>{error ? 'No se pudo cargar la orden. Puedes volver al listado o recargar.' : !selectedContext ? 'Selecciona el contexto autorizado para consultar esta orden.' : 'Cargando orden autorizada…'}</p> : corregir ? (
       selectedContext?.can_capture === true && targetCustomerId === clienteCorregir && catalog.length && solicitantes.length
         ? <CorreccionOrden orderId={corregir} context={{ ...selectedContext, customer: { id: targetCustomerId } }} session={session} catalog={catalog} solicitantes={solicitantes} />
         : <p role="status">{corregirMsg || 'Cargando la orden a corregir…'}</p>

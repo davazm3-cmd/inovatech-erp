@@ -7,8 +7,8 @@ const id='00000000-0000-4000-8000-000000000001';
 const base={header:{patient_reference:'Paciente EJEMPLO',requesting_dentist_id:id},works:[{client_work_key:id,category:'fija',catalog_item_id:id,catalog_item_version:'1',quantity:'1',unit:'pieza',details_schema_version:'sin-detalles-v1',details:{}}]};
 test('V030/031/032/354: límites inclusivos, mensajes exactos y ausencia de truncamiento',()=>{
  for(const [path,max,esperado] of [
-  [['header','patient_reference'],300,'El nombre del paciente admite hasta 300 caracteres; lleva 301. Acórtelo para guardar.'],
-  [['header','instructions'],10000,'Las instrucciones admiten hasta 10,000 caracteres; llevan 10001. Acórtelas para guardar.'],
+  [['header','patient_reference'],300,'El nombre del paciente admite hasta 300 caracteres; lleva 301. Acórtalo para guardar.'],
+  [['header','instructions'],10000,'Las instrucciones admiten hasta 10,000 caracteres; llevan 10001. Acórtalas para guardar.'],
   [['works',0,'instructions'],10000,'Las instrucciones del trabajo 1 admiten hasta 10,000 caracteres; llevan 10001.'],
   [['works',0,'description'],10000,'La descripción del trabajo 1 admite hasta 10,000 caracteres; lleva 10001.']]) {
   assert.equal(mensajeLimiteCaptura(path,'X'.repeat(max)),null);
@@ -24,7 +24,7 @@ test('R220: astrales cuentan uno, marcas combinantes cuentan dos y se recortan b
  assert.equal(longitudTexto('😀'),1);assert.equal(longitudTexto('e\u0301'),2);
  assert.equal(longitudTexto('\u00a0😀\u3000'),1);
  assert.ok(orderBody.safeParse({...base,header:{...base.header,patient_reference:'😀'.repeat(300)}}).success);
- assert.equal(mensajeLimiteCaptura(['header','patient_reference'],'😀'.repeat(301)),'El nombre del paciente admite hasta 300 caracteres; lleva 301. Acórtelo para guardar.');
+ assert.equal(mensajeLimiteCaptura(['header','patient_reference'],'😀'.repeat(301)),'El nombre del paciente admite hasta 300 caracteres; lleva 301. Acórtalo para guardar.');
  assert.equal(mensajeLimiteCaptura(['header','patient_reference'],'\u00a0'+'😀'.repeat(300)+'\u3000'),null);
  assert.throws(()=>parse(orderBody,{...base,header:{...base.header,patient_reference:'😀'.repeat(301)}}),e=>e.status===400&&e.subcode==='TEXTO_DEMASIADO_LARGO'&&e.message.includes('lleva 301'));
  for(const key of ['instructions','description']){

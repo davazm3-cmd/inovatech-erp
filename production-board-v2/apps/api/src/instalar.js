@@ -42,7 +42,7 @@ export async function instalar(config, {adminNombre, adminSubject, adminCorreo =
     await c.query('SELECT pg_advisory_xact_lock(7130301)');
     const migrations = await readMigrations();
     const identity = await checkDatabaseIdentity(c, config, migrations);
-    if (identity.applied !== migrations.length) throw new Error('HISTORIAL_INCOMPATIBLE: aplique todas las migraciones antes de instalar.');
+    if (identity.applied !== migrations.length) throw new Error('HISTORIAL_INCOMPATIBLE: aplica todas las migraciones antes de instalar.');
     await checkRuntimePrivilegeBoundary(c);
     if ((await c.query('SELECT 1 FROM laboratory_context')).rowCount) throw new Error('Ya instalado: la base ya tiene laboratorio.');
     const lab = randomUUID();

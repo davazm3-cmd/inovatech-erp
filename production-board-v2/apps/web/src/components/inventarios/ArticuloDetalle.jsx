@@ -130,7 +130,7 @@ const ArticuloDetalle = ({ skuId, open, onOpenChange, onSelectLot }) => {
                                 <li key={`${m.catalog_item_id}-${m.yield_pieces}`}>{m.product}: {fmtQty(m.yield_pieces)} por {sku.unit}</li>
                               ))}
                             </ul>
-                            <p className="mt-1">Para apartar material manda la receta; el de la ficha solo se sugiere al crear recetas. Revise cuál es el correcto en Producción › Recetas.</p>
+                            <p className="mt-1">Para apartar material manda la receta; el de la ficha solo se sugiere al crear recetas. Revisa cuál es el correcto en Producción › Recetas.</p>
                           </div>
                         </div>
                       )}

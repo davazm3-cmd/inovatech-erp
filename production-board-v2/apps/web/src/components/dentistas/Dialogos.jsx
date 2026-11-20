@@ -578,7 +578,7 @@ export function DoctorFormDialog({ open, doctor = null, opciones, onClose, onSav
                 </>)}
               </div>
             ) : (
-              <p className="text-[11px] text-muted-foreground" data-testid="doctor-exige-clinica">{indep ? 'La configuración vigente no admite doctores sin clínica ni independientes: elija su clínica.' : 'Configuración de doctores independientes pendiente.'}</p>
+              <p className="text-[11px] text-muted-foreground" data-testid="doctor-exige-clinica">{indep ? 'La configuración vigente no admite doctores sin clínica ni independientes: elige su clínica.' : 'Configuración de doctores independientes pendiente.'}</p>
             )}
           </>
         )}

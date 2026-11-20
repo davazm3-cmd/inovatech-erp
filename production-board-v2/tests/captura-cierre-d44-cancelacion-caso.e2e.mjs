@@ -92,7 +92,7 @@ test('D44 navegador: el portal avisa V-287 al pedir cancelar una orden de un cas
   const page=dentista.page;
   await page.goto(`${base}/captura/ordenes?context=${f.ctx_dentista}&orden=${a}`);
   const ctxSel=page.getByRole('combobox',{name:/Contexto de captura/});if(await ctxSel.count()&&await ctxSel.inputValue()!==f.ctx_dentista)await ctxSel.selectOption(f.ctx_dentista);
-  const panel=page.getByRole('region',{name:'Acciones de estado de la orden'});
+  const panel=page.getByRole('region',{name:'Producción, cancelar o reabrir la orden'});
   await panel.getByRole('combobox',{name:'Acción',exact:true}).waitFor({timeout:20000}).catch(async e=>{await page.screenshot({path:`/private/tmp/captura-cierre/d44-${run}.png`,fullPage:true}).catch(()=>{});const est=await dentista.api(f.ctx_dentista).get(`/captura/ordenes/${a}/estado`);throw new Error(`sin acción cancelar: ${page.url()} estado=${est.status} ${JSON.stringify(est.body?.capabilities?.cancelar)} panel=${await panel.innerText().catch(()=>'sin panel')} ${e.message}`);});
   await panel.getByRole('combobox',{name:'Acción',exact:true}).selectOption('cancelar');
   await panel.getByRole('combobox',{name:'Motivo',exact:true}).selectOption(f.reason);

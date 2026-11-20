@@ -11,9 +11,9 @@ export const authStatus = (failure) => (failure?.status === 401 || failure?.stat
 // Texto de error definido por la interfaz: nunca se muestra texto crudo del servidor.
 export function describeFailure(failure) {
   if (failure?.status === 404) return 'El recurso solicitado no existe en este laboratorio.';
-  if (failure?.code === 'CURSOR_INCOMPATIBLE' || failure?.code === 'CURSOR_INVALIDO') return 'La continuación ya no es válida; vuelva a consultar desde el inicio.';
-  if (failure instanceof ApiError) return `No se pudo consultar (${failure.code ?? `HTTP ${failure.status}`}). Puede reintentar.`;
-  return 'Fallo de transporte al consultar. Puede reintentar.';
+  if (failure?.code === 'CURSOR_INCOMPATIBLE' || failure?.code === 'CURSOR_INVALIDO') return 'La continuación ya no es válida; vuelve a consultar desde el inicio.';
+  if (failure instanceof ApiError) return `No se pudo consultar (${failure.code ?? `HTTP ${failure.status}`}). Puedes reintentar.`;
+  return 'Fallo de transporte al consultar. Puedes reintentar.';
 }
 
 // Paginador con identidad de consulta (`key`: evento, sección, trabajo o versión, revisión).

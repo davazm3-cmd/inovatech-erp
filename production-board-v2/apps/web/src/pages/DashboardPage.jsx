@@ -47,10 +47,10 @@ async function comandoUP(enviar, path, body, { ok, reload }) {
   } catch (e) {
     if(e.code==='AVISO_SIN_MOTIVO'){
       const items=e.body?.acceptance_errors?.map(p=>`• ${p.message}`).join('\n')??'';
-      const reason=window.prompt(`Hay pruebas abiertas en el trabajo. Revise la lista y confirme con un motivo para continuar:\n${items}\n\nMotivo (máximo 500 caracteres):`);
+      const reason=window.prompt(`Hay pruebas abiertas en el trabajo. Revisa la lista y confirma con un motivo para continuar:\n${items}\n\nMotivo (máximo 500 caracteres):`);
       if(reason===null)return null;
       const clean=reason.trim();
-      if(!clean||Array.from(clean).length>500){toast.error('Escriba un motivo de hasta 500 caracteres para confirmar.');return null;}
+      if(!clean||Array.from(clean).length>500){toast.error('Escribe un motivo de hasta 500 caracteres para confirmar.');return null;}
       try{
         const confirmed=await enviar(path,{...body,motivo_pruebas:clean});
         if(ok)toast.success(typeof ok==='function'?ok(confirmed):ok);

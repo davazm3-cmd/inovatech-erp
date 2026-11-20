@@ -49,7 +49,7 @@ test('CA-041 CASO-017: 41, 46 y 47 en Implante sin sistema ni conexión avisan a
  assert.equal((await owner.query('SELECT approved_at FROM order_admin WHERE laboratory_id=$1 AND order_id=$2',[config.labId,hecha.order_id])).rows[0].approved_at,null,'la orden no se acepta');
  // Un sistema que no está en el catálogo de implantes se rechaza (V-113) y no se guarda.
  const ajeno=await rechazar(cuerpo(estados({implant_system_catalog:'implante_sistemas',implant_system_code:'AJENO-S39'})),422,'IMPLANTE_INVALIDO');
- assert.match(ajeno.body.message,/AJENO-S39 no está en el catálogo de implantes del laboratorio\. Elija uno de la lista\./);
+ assert.match(ajeno.body.message,/AJENO-S39 no está en el catálogo de implantes del laboratorio\. Elige uno de la lista\./);
 });
 
 // ------------------------------------------------------------------ CA-043 (R-43 · V-104 · V-107 · V-109)

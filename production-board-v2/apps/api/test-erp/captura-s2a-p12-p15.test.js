@@ -132,7 +132,7 @@ test('P12/P13/P15 navegador: acciones prohibidas ausentes y chat cerrado de sól
    const chat=page.getByRole('region',{name:'Chat de la orden'});await chat.waitFor();
    await chat.getByText('Abrir chat de la orden').click();
    await chat.getByText('Mensaje previo al cierre P15 SINTÉTICO').waitFor();
-   await chat.getByText('La orden está cerrada. El chat se conserva en sólo lectura.').waitFor();
+   await chat.getByText('La orden está cerrada. El chat se conserva en solo lectura.').waitFor();
    assert.equal(await chat.getByRole('button',{name:'Enviar mensaje'}).count(),0,`${name}: sin escritura`);
    assert.equal(await page.getByRole('region',{name:'Exportación a exocad'}).count(),0,`${name}: sin exportar`);
    assert.equal(await page.getByRole('button',{name:/Aceptar orden|Aceptar y pasar a producción|Generar archivo exocad|Guardar urgencia|Guardar descuento/}).count(),0,

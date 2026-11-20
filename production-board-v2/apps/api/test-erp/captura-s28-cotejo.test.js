@@ -48,7 +48,7 @@ test('CA-092 concepto por cantidad: cantidad 0 se rechaza con CANTIDAD_INVALIDA;
 test('CA-092 / V-181: el concepto por cantidad con 1.5 se rechaza con 422 CANTIDAD_INVALIDA y el texto literal',async()=>{
  const item=await conceptoSonda(env,definicionSonda({category:'fija',display_name:'Concepto por cantidad S28 decimal SINTÉTICO',charge_unit:'cantidad',restoration_kind:'no_aplica'}),{prices:{unico:'100.00'}});
  const r=await rechazar(env,cuerpoSonda(env,[trabajoSonda(item,lineaSonda(item,{quantity:'1.5',teeth:[{tooth:11,role:'unidad'}]}))]),422,'CANTIDAD_INVALIDA');
- assert.match(r.body.message,/^Cantidad de «.+»: escriba un número entero mayor que cero/);
+ assert.match(r.body.message,/^Cantidad de «.+»: escribe un número entero mayor que cero/);
 });
 test('CA-092 el rechazo de cantidad 0 nombra el campo (trabajo y línea)',async()=>{
  const item=await conceptoSonda(env,definicionSonda({category:'fija',display_name:'Concepto por cantidad S28 campo SINTÉTICO',charge_unit:'cantidad',restoration_kind:'no_aplica'}),{prices:{unico:'100.00'}});

@@ -52,7 +52,7 @@ export function useEquipos() {
 
 // Comando del módulo: muestra el resultado, refresca los datos compartidos y, si el registro cambió en otra sesión
 // (409 REVISION_CAMBIO), avisa y recarga en lugar de reintentar a ciegas. `onConflicto` (H-111) avisa al formulario del 409
-// antes de recargar, para que conserve lo tecleado y marque lo que cambió.
+// antes de recargar, para que conserva lo tecleado y marca lo que cambió.
 export function useComandoEquipos() {
   const { run, busy } = useCommand();
   const { refresh } = useEquipos();
@@ -63,7 +63,7 @@ export function useComandoEquipos() {
       onError: (error) => {
         if (error.code === 'REVISION_CAMBIO') {
           onConflicto?.(error);
-          toast.warning('El registro cambió en otra sesión', { description: onConflicto ? 'Se conservó lo que escribió; revise los campos marcados y vuelva a guardar.' : 'Se recargaron los datos; revise y vuelva a intentarlo.' });
+          toast.warning('El registro cambió en otra sesión', { description: onConflicto ? 'Se conservó lo que escribió; revisa los campos marcados y vuelve a guardar.' : 'Se recargaron los datos; revisa y vuelve a intentarlo.' });
           refresh();
           onDone?.();
           return;

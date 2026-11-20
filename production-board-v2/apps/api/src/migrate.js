@@ -58,7 +58,7 @@ async function actorDeLaActualizacion(client, labId, que) {
   [labId])).rows[0].id;
   if (!actor) {
     throw new Error(`${que} y la bitácora no tiene a quién atribuirlas (ni el administrador de la instalación ni`
-      + ' quien administra accesos): no se actualiza. Revise los usuarios del laboratorio y vuelva a migrar.');
+      + ' quien administra accesos): no se actualiza. Revisa los usuarios del laboratorio y vuelve a migrar.');
   }
   return actor;
 }

@@ -22,8 +22,8 @@ test('CA-147/148: reclasificar, retirar y restaurar sin motivo dan 422 MOTIVO_RE
  for(const reason of ['','   ',undefined]){
   const body=reason===undefined?{visibility:'compartida'}:{visibility:'compartida',reason};
   const c=await http.post(admin,url(orden.orderId,id,'clase'),body);assert.equal(c.status,422,JSON.stringify(c.body));assert.equal(c.body.code,'MOTIVO_REQUERIDO');
-  assert.equal(c.body.message,'Escriba el motivo para cambiar la visibilidad de Motivo S31 SINTÉTICO.pdf (hasta 500 caracteres).');
-  const r=await http.post(admin,url(orden.orderId,id,'retiro'),reason===undefined?{}:{reason});assert.equal(r.status,422,JSON.stringify(r.body));assert.equal(r.body.code,'MOTIVO_REQUERIDO');assert.equal(r.body.message,'Escriba el motivo para retirar el archivo.');
+  assert.equal(c.body.message,'Escribe el motivo para cambiar la visibilidad de Motivo S31 SINTÉTICO.pdf (hasta 500 caracteres).');
+  const r=await http.post(admin,url(orden.orderId,id,'retiro'),reason===undefined?{}:{reason});assert.equal(r.status,422,JSON.stringify(r.body));assert.equal(r.body.code,'MOTIVO_REQUERIDO');assert.equal(r.body.message,'Escribe el motivo para retirar el archivo.');
  }
  assert.equal(await clases(id),0);assert.equal(await eventos(id),0);
  assert.equal((await http.post(admin,url(orden.orderId,id,'retiro'),{reason:'Retiro S31 SINTÉTICO'})).status,200);
@@ -36,7 +36,7 @@ test('CA-147/148: reclasificar, retirar y restaurar sin motivo dan 422 MOTIVO_RE
 test('CA-148: orden aceptada, la clínica recibe V-315 y el laboratorio retira y restaura a su petición',async()=>{
  const own=await upload(portal,orden.orderId,pdf,{name:'Clínica S31 SINTÉTICO.pdf',visibility:'compartida'});assert.equal(own.status,201,JSON.stringify(own.body));const id=own.body.attachment_id;
  await owner.query("UPDATE order_admin SET review_status='revisada_conforme',approved_at=clock_timestamp(),approved_by=$3,revision=revision+1 WHERE laboratory_id=$1 AND order_id=$2",[lab,orden.orderId,USERS.admin]);
- const literal='El laboratorio ya aceptó este pedido: ya no puede retirar ni restaurar Clínica S31 SINTÉTICO.pdf. Pídalo al laboratorio.';
+ const literal='El laboratorio ya aceptó este pedido: ya no puede retirar ni restaurar Clínica S31 SINTÉTICO.pdf. Pídelo al laboratorio.';
  for(const action of ['retiro','restauracion']){
   const r=await http.post(portal,url(orden.orderId,id,action),{context_id:context,reason:'Petición S31 SINTÉTICA'});assert.equal(r.status,409,JSON.stringify(r.body));assert.equal(r.body.code,'PEDIDO_ACEPTADO');assert.equal(r.body.message,literal);
  }
@@ -58,10 +58,10 @@ test('CA-148/147: orden entregada rechaza subir, retirar, restaurar y reclasific
 });
 test('CA-144: nombre largo V-035, contenido que no coincide V-208 y tope V-210 por la subida normal',async()=>{
  const o=await capturarOrden(http,recepcion,{patient:'S31 subida SINTÉTICO'});
- const long='A'.repeat(197)+'.pdf';const l=await upload(admin,o.orderId,pdf,{name:long});assert.equal(l.status,400,JSON.stringify(l.body));assert.equal(l.body.subcode,'TEXTO_DEMASIADO_LARGO');assert.equal(l.body.message,'El nombre del archivo admite hasta 200 caracteres; lleva 201. Cámbielo antes de subirlo.');
- const fake=await upload(admin,o.orderId,Buffer.from('solid STL no es JPG'),{name:'Falso.jpg'});assert.equal(fake.status,422,JSON.stringify(fake.body));assert.equal(fake.body.code,'CONTENIDO_NO_COINCIDE');assert.equal(fake.body.message,'El contenido de Falso.jpg no corresponde a un archivo JPG. Revise que sea el archivo correcto.');
+ const long='A'.repeat(197)+'.pdf';const l=await upload(admin,o.orderId,pdf,{name:long});assert.equal(l.status,400,JSON.stringify(l.body));assert.equal(l.body.subcode,'TEXTO_DEMASIADO_LARGO');assert.equal(l.body.message,'El nombre del archivo admite hasta 200 caracteres; lleva 201. Cámbialo antes de subirlo.');
+ const fake=await upload(admin,o.orderId,Buffer.from('solid STL no es JPG'),{name:'Falso.jpg'});assert.equal(fake.status,422,JSON.stringify(fake.body));assert.equal(fake.body.code,'CONTENIDO_NO_COINCIDE');assert.equal(fake.body.message,'El contenido de Falso.jpg no corresponde a un archivo JPG. Revisa que sea el archivo correcto.');
  const max=(await owner.query("SELECT v.payload FROM settings_current s JOIN settings_versions v ON(v.laboratory_id,v.scope,v.revision)=(s.laboratory_id,s.scope,s.revision) WHERE s.laboratory_id=$1 AND s.scope='archivos.politica'",[lab])).rows[0].payload.maximo_por_entidad;
  for(let i=0;i<max;i++){const r=await upload(admin,o.orderId,Buffer.from(`%PDF-1.4\nS31 ${i}\n%%EOF`),{name:`Tope ${i}.pdf`});assert.equal(r.status,201,`${i}: ${JSON.stringify(r.body)}`);}
  const count=async()=>(await owner.query("SELECT count(*)::int n FROM attachments WHERE laboratory_id=$1 AND entity_id=$2",[lab,o.orderId])).rows[0].n;
- const full=await upload(admin,o.orderId,Buffer.from('%PDF-1.4\nS31 tope\n%%EOF'),{name:'Sobra.pdf'});assert.equal(full.status,409,JSON.stringify(full.body));assert.equal(full.body.code,'LIMITE_ARCHIVOS');assert.equal(full.body.message,`La orden ya tiene ${max} archivos. Retire uno para subir otro.`);assert.equal(await count(),max);
+ const full=await upload(admin,o.orderId,Buffer.from('%PDF-1.4\nS31 tope\n%%EOF'),{name:'Sobra.pdf'});assert.equal(full.status,409,JSON.stringify(full.body));assert.equal(full.body.code,'LIMITE_ARCHIVOS');assert.equal(full.body.message,`La orden ya tiene ${max} archivos. Retira uno para subir otro.`);assert.equal(await count(),max);
 });

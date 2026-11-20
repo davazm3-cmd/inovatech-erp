@@ -59,7 +59,7 @@ async function calendario(){if((await owner.query("SELECT 1 FROM settings_curren
  const op=randomUUID();await owner.query("INSERT INTO operations(laboratory_id,actor_id,operation_id,command,request_hash,status,http_status,result)VALUES($1,$2,$3,'guardarConfiguracion','cotejo-s42-calendario','confirmed',200,'{}')",[config.labId,USERS.admin,op]);
  await owner.query("INSERT INTO settings_versions(laboratory_id,scope,revision,payload,actor_id,operation_id,reason)VALUES($1,'laboratorio.calendario','1',$2,$3,$4,'Calendario de prueba SINTÉTICO S42')",[config.labId,JSON.stringify({dias_laborables:[1,2,3,4,5],dias_no_laborables:[],dias_abiertos_extraordinarios:[],vigente_desde:'2026-01-01'}),USERS.admin,op]);
  await owner.query("INSERT INTO settings_current(laboratory_id,scope,revision)VALUES($1,'laboratorio.calendario','1')ON CONFLICT(laboratory_id,scope)DO UPDATE SET revision=excluded.revision",[config.labId]);}
-const V252_SIN='Pida a quien ve importes que la guarde otra vez.',V252_CON='Guarde la cotización otra vez.';
+const V252_SIN='Pide a quien ve importes que la guarde otra vez.',V252_CON='Guarda la cotización otra vez.';
 async function desactualizar(f){const nuevo=await crear({prices:['250.00'],quote:false,send:false}),d=await dto(f.id);
  OK(await post(`${base}/${f.id}/edicion`,{edit:{...f.body,expected_revision:d.revision,reason:'Agregar trabajo SINTÉTICO',works:[{...f.body.works[0],work_id:d.works[0].work_id},{...nuevo.body.works[0],client_work_key:randomUUID(),lines:nuevo.body.works[0].lines.map(l=>({...l,line_key:randomUUID(),teeth:[{tooth:21,role:'unidad'}]}))}]},expected_admin_revision:d.admin_revision,reenviar:false,quote_reference:null}));}
 const aceptarCon=async(who,ctx,f)=>{const s=await dto(f.id),day=(await owner.query("SELECT((clock_timestamp()AT TIME ZONE $1)::date+7)::text d",[config.laboratoryTimezone])).rows[0].d;
@@ -68,8 +68,8 @@ const errores=r=>r.body.acceptance_errors??[r.body];
 test('CA-113 V-252: sin economía y cotización desactualizada, la aceptación da el texto literal y nombra lo que cambió',async()=>{
  const f=await crear({prices:['100.00']});await desactualizar(f);sinEconomia=await usuarioSinEconomia();const{who,ctx}=sinEconomia;
  const r=await aceptarCon(who,ctx,f);assert.ok([409,422].includes(r.status),JSON.stringify(r.body));
- const err=errores(r).find(x=>/Pida a quien ve importes/.test(x.message));assert.ok(err,JSON.stringify(r.body));
- assert.ok(/^.+\. Pida a quien ve importes que la guarde otra vez\.$/.test(err.message)||err.message.endsWith(V252_SIN),err.message);
+ const err=errores(r).find(x=>/Pide a quien ve importes/.test(x.message));assert.ok(err,JSON.stringify(r.body));
+ assert.ok(/^.+\. Pide a quien ve importes que la guarde otra vez\.$/.test(err.message)||err.message.endsWith(V252_SIN),err.message);
  assert.match(err.message,/versión de un trabajo/);assert.doesNotMatch(JSON.stringify(r.body),importes);
  assert.equal((await owner.query('SELECT count(*)::int n FROM order_reviews WHERE laboratory_id=$1 AND order_id=$2',[config.labId,f.id])).rows[0].n,0,'no se aceptó');
 });
@@ -90,10 +90,10 @@ test('CA-113 V-252: la pantalla de revisión (/revision) trae el mismo texto en 
  const m=r.body.missing.find(x=>x.message.endsWith(V252_SIN));assert.ok(m,JSON.stringify({m:r.body.missing,q:r.body.quote}));assert.match(m.message,/versión de un trabajo/);
  assert.equal(r.body.quote.fresh,false);assert.equal(r.body.economy,null);assert.doesNotMatch(JSON.stringify(r.body),/"(unit_price|line_amount|gross_amount|total)"/);
 });
-test('CA-113 V-252: quien sí ve importes recibe «Guarde la cotización otra vez.»',async()=>{
+test('CA-113 V-252: quien sí ve importes recibe «Guarda la cotización otra vez.»',async()=>{
  const f=await crear({prices:['100.00']});await desactualizar(f);
  const r=await accept(f);assert.ok([409,422].includes(r.status),JSON.stringify(r.body));
- const err=errores(r).find(x=>x.message.endsWith(V252_CON));assert.ok(err,JSON.stringify(r.body));assert.doesNotMatch(err.message,/Pida a quien/);
+ const err=errores(r).find(x=>x.message.endsWith(V252_CON));assert.ok(err,JSON.stringify(r.body));assert.doesNotMatch(err.message,/Pide a quien/);
 });
 test('CA-126: /revision sin recepción entrega «Falta registrar la recepción» por trabajo',async()=>{
  const f=await crear({prices:['100.00'],send:false});const r=OK(await http.raw(admin,{url:`${base}/${f.id}/revision`,headers:{'x-order-context':context}}));

@@ -25,7 +25,7 @@ export default function CambioProductivoOrdenPanel({order,contextId,catalog=[],t
  const selectWork=id=>{setWorkId(id);const selected=order.works?.find(w=>w.work_id===id);setDescription(selected?.description??'');setInstructions(selected?.instructions??'');setDetails(structuredClone(selected?.details??{}));setLines(structuredClone(selected?.lines??[]));setWorkField('instructions');setReason('');};
  const validReason=reason.trim()&&longitudTexto(reason)<=500;
  const sendWork=()=>{
-  if(!validReason||!target?.can_change||!work){setError('Seleccione un trabajo disponible y escriba el motivo del cambio.');return;}
+  if(!validReason||!target?.can_change||!work){setError('Selecciona un trabajo disponible y escribe el motivo del cambio.');return;}
   if(workField==='lines'){
    const errors=erroresLineasCambioProductivo(work,lines,catalogoEditor(catalog));
    if(errors.length){setError(errors[0]);return;}
@@ -33,7 +33,7 @@ export default function CambioProductivoOrdenPanel({order,contextId,catalog=[],t
   const patch=workField==='description'?{description}:workField==='details'?{details}:workField==='lines'?{lines}:{instructions:instructions||null};
   if((workField==='description'&&description===work.description)||(workField==='instructions'&&(instructions||null)===(work.instructions??null))||
    (workField==='details'&&JSON.stringify(details)===JSON.stringify(work.details??{}))||
-   (workField==='lines'&&JSON.stringify(lines)===JSON.stringify(work.lines??[]))){setError('Cambie el contenido antes de confirmarlo.');return;}
+   (workField==='lines'&&JSON.stringify(lines)===JSON.stringify(work.lines??[]))){setError('Cambia el contenido antes de confirmarlo.');return;}
   setError('');action.start({path:`/captura/ordenes/${order.order_id}/trabajos/${workId}/cambio-productivo`,body:{context_id:contextId,
    expected_order_revision:impact.revision,expected_admin_revision:impact.admin_revision,
    expected_work_revision:target.work_revision,expected_unit_revision:target.unit_revision,reason:reason.trim(),...patch}});
@@ -41,7 +41,7 @@ export default function CambioProductivoOrdenPanel({order,contextId,catalog=[],t
  const sendCommon=()=>{
   if(!validReason||!impact?.works?.length||impact.works.some(w=>!w.can_change)){setError('Todas las unidades deben tener un paso disponible y el cambio necesita motivo.');return;}
   const patch=commonField==='instructions'?{instructions:commonInstructions||null}:commonField==='received_at'?{received_at:receivedAt?new Date(receivedAt).toISOString():null}:{requested_due_date:dueDate||null};
-  const [field,value]=Object.entries(patch)[0];if(value===(order.header?.[field]??null)){setError('Cambie el contenido antes de confirmarlo.');return;}
+  const [field,value]=Object.entries(patch)[0];if(value===(order.header?.[field]??null)){setError('Cambia el contenido antes de confirmarlo.');return;}
   setError('');action.start({path:`/captura/ordenes/${order.order_id}/cabecera-productiva`,body:{context_id:contextId,
    expected_order_revision:impact.revision,expected_admin_revision:impact.admin_revision,reason:reason.trim(),...patch}});
  };
@@ -53,7 +53,7 @@ export default function CambioProductivoOrdenPanel({order,contextId,catalog=[],t
   <fieldset disabled={action.blocked||!impact}><legend>Revisión del laboratorio</legend>
    <label>Motivo del cambio<textarea data-capture-id="captura.cambio-productivo-orden-panel.campo-01" data-help-id="captura.trabajos" value={reason} onChange={e=>setReason(e.target.value)} aria-invalid={longitudTexto(reason)>500}/></label>
    <small>{longitudTexto(reason)} / 500 caracteres</small>
-   <label>Trabajo<select data-capture-id="captura.cambio-productivo-orden-panel.campo-02" data-help-id="captura.trabajos" value={workId} onChange={e=>selectWork(e.target.value)}><option value="">Seleccione un trabajo</option>
+   <label>Trabajo<select data-capture-id="captura.cambio-productivo-orden-panel.campo-02" data-help-id="captura.trabajos" value={workId} onChange={e=>selectWork(e.target.value)}><option value="">Selecciona un trabajo</option>
     {(impact?.works??[]).map(w=><option key={w.work_id} value={w.work_id} disabled={!w.can_change}>{w.unit_code} · {w.can_change?`paso ${w.effective_node} disponible`:'sin paso disponible'}</option>)}</select></label>
    {work&&target?.can_change&&<div><label>Dato del trabajo<select data-capture-id="captura.cambio-productivo-orden-panel.campo-03" data-help-id="captura.trabajos" value={workField} onChange={e=>setWorkField(e.target.value)}><option value="instructions">Instrucciones de fabricación</option><option value="description">Descripción clínica</option>{work.details_schema_version==='captura-colores-v1'&&<option value="details">Colores clínicos</option>}{work.lines?.length>0&&<option value="lines">Datos clínicos del odontograma</option>}</select></label>
     {workField==='description'?<label>Descripción<textarea data-capture-id="captura.cambio-productivo-orden-panel.campo-04" data-help-id="captura.trabajos" value={description} onChange={e=>setDescription(e.target.value)}/></label>:

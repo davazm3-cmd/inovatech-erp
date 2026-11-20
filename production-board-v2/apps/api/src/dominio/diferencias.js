@@ -66,7 +66,7 @@ export async function excesoDeConsumo(c, config, {workId, skuId, quantity}) {
 export async function motivoDeExceso(c, config, {exceso, motivo, sku, estimado}) {
   if (!(await compara(c, exceso, '>', '0'))) return null;
   if (!motivo) {
-    fail(422, 'MOTIVO_EXCESO_REQUERIDO', `${sku.code}: el consumo supera lo estimado (${estimado} ${sku.unit}) en ${exceso} ${sku.unit}; elija el motivo del catálogo`);
+    fail(422, 'MOTIVO_EXCESO_REQUERIDO', `${sku.code}: el consumo supera lo estimado (${estimado} ${sku.unit}) en ${exceso} ${sku.unit}; elige el motivo del catálogo`);
   }
   await codigoCatalogo(c, config, CATALOGO_EXCESO, motivo, 'motivo');
   return motivo;
@@ -83,7 +83,7 @@ export async function constanciaDeCobertura(c, config, {cubierto, confirmado, sk
       FROM inventory_demand_differences d JOIN works w ON (w.laboratory_id,w.id)=(d.laboratory_id,d.work_id)
       WHERE d.laboratory_id=$1 AND d.work_id=$2 AND d.sku_id=$3 AND d.status='aceptada' AND d.work_revision=w.work_revision`, [config.labId, workId, skuId])).rows[0];
     fail(409, 'CUBRE_DIFERENCIA_ACEPTADA', `${sku.code}: la línea tiene ${difs.aceptado} ${sku.unit} aceptados como diferencia (${difs.folios}); este consumo cubre ${cubierto} `
-      + `${sku.unit} que esa diferencia declaró no consumido. Para registrarlo, confirme que lo sabe: la diferencia queda como historia y la línea, con cobertura `
+      + `${sku.unit} que esa diferencia declaró no consumido. Para registrarlo, confirma que lo sabe: la diferencia queda como historia y la línea, con cobertura `
       + 'duplicada hasta su revisión');
   }
   return calcula(c, '$1::numeric(14,4)', [cubierto]);

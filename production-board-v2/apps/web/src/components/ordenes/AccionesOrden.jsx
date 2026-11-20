@@ -444,7 +444,7 @@ export function RegresarRevisionDialog({ order, open, onOpenChange, onDone }) {
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2"><RotateCcw className="h-4 w-4" /> Regresar {order.code} a revisión</DialogTitle>
           <DialogDescription>
-            Anula la devolución: la orden vuelve a «En revisión» sin que la clínica la corrija, y se puede aprobar o devolver otra vez. Úselo solo
+            Anula la devolución: la orden vuelve a «En revisión» sin que la clínica la corrija, y se puede aprobar o devolver otra vez. Úsalo solo
             si el laboratorio la devolvió por error. Queda en la actividad de la orden con su motivo.
           </DialogDescription>
         </DialogHeader>

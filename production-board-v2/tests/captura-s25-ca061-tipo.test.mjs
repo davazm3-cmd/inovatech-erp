@@ -16,7 +16,7 @@ test('R-60: cada tipo de captura tiene su nombre y la pantalla usa la misma tabl
 });
 
 test('V-073 / A-09: texto literal con los nombres de tipo',()=>{
- assert.equal(mensajeConceptoDeOtroTipo('Corona SINTÉTICA','fija','removible'),'Corona SINTÉTICA es de Fija y este trabajo es de Removible. Búsquelo en su tipo o cambie el tipo del trabajo.');
+ assert.equal(mensajeConceptoDeOtroTipo('Corona SINTÉTICA','fija','removible'),'Corona SINTÉTICA es de Fija y este trabajo es de Removible. Búscalo en su tipo o cambia el tipo del trabajo.');
  const works=[{client_work_key:'w1',selected_type:'removible',catalog_item_id:'p',catalog_item_version:'1',lines:[{line_no:1,catalog_item_id:'p',catalog_item_version:'1'}]}];
  const e=validarPrincipalDeclarado(works,new Map([['p/1',{category:'fija',display_name:'Corona SINTÉTICA'}]]));
  assert.equal(e[0].codigo,'CONCEPTO_DE_OTRO_TIPO');assert.match(e[0].mensaje,/^Corona SINTÉTICA es de Fija y este trabajo es de Removible\./);
@@ -41,5 +41,5 @@ test('R-49 / R-61: la confirmación de cambio de tipo lista lo que se descarta p
  const work={catalog_item_id:'p',planned_proofs:[{},{}],lines:[{line_no:1,teeth:[{tooth:11,role:'unidad'},{tooth:12,role:'pontico'}]},{line_no:2,teeth:[{tooth:11,role:'unidad'}]}]};
  assert.deepEqual(resumenDescarteTipo(work),['el concepto principal','3 diente(s)','2 papel(es) de diente','1 extra(s)','2 prueba(s) planificada(s)']);
  assert.deepEqual(resumenDescarteTipo({catalog_item_id:'',lines:[],planned_proofs:[]}),[]);
- assert.equal(mensajeConfirmarCambioTipo(['el concepto principal','3 diente(s)'],'removible'),'Cambiar el tipo a Removible quitará de este trabajo: el concepto principal, 3 diente(s). Lo común de la orden no se toca y podrá deshacerlo antes de guardar. ¿Continuar?');
+ assert.equal(mensajeConfirmarCambioTipo(['el concepto principal','3 diente(s)'],'removible'),'Cambiar el tipo a Removible quitará de este trabajo: el concepto principal, 3 diente(s). Lo común de la orden no se toca y podrás deshacerlo antes de guardar. ¿Continuar?');
 });
