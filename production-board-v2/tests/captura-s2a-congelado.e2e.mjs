@@ -60,7 +60,7 @@ test('S2-A VL03: incorporación real congela el desglose que consulta Administra
     await page.waitForURL(url=>url.toString().startsWith(base));
     await page.goto(`${base}/captura/ordenes/${frozen.order_id}?context=${frozen.context_id}`);
     const quote=page.getByRole('region',{name:'Cotización de la orden'});
-    await quote.getByText('El precio está congelado. Puede consultar el desglose.').waitFor();
+    await quote.getByText('El precio está congelado. Puedes consultar el desglose.').waitFor();
     const money=new Intl.NumberFormat('es-MX',{style:'currency',currency:'MXN'}).format(Number(frozen.total));
     await quote.getByRole('heading',{name:'Cotización actual'}).waitFor();
     await quote.getByText(`Total: ${money}`,{exact:true}).first().waitFor();
@@ -81,7 +81,7 @@ test('S2-A VL03: incorporación real congela el desglose que consulta Administra
      const portalQuote=portalPage.getByRole('region',{name:'Cotización de la orden'});
      await portalQuote.getByRole('heading',{name:'Cotización actual'}).waitFor();
      await portalQuote.getByText(`Total: ${money}`,{exact:true}).first().waitFor();
-     await portalQuote.getByText('El precio está congelado. Puede consultar el desglose.').waitFor();
+     await portalQuote.getByText('El precio está congelado. Puedes consultar el desglose.').waitFor();
      assert.equal(await portalQuote.getByRole('button',{name:'Recotizar orden'}).count(),0);
      assert.deepEqual(portalErrors,[]);
     }finally{await portal.close();}

@@ -431,7 +431,7 @@ export async function registrar({app, pool, config}) {
       const actual = (await rolesDetalle(c)).find(r => r.id === params.id);
       // Sin este 404 la función controlada CREARÍA un rol con el id de la ruta.
       if (!actual) fail(404, 'NO_ENCONTRADO');
-      if (firmaRol(actual.label, actual.permisos) !== body.expected_firma) fail(409, 'REVISION_CAMBIO', 'el rol cambió; recargue antes de guardar');
+      if (firmaRol(actual.label, actual.permisos) !== body.expected_firma) fail(409, 'REVISION_CAMBIO', 'el rol cambió; recarga antes de guardar');
       await etiquetaLibre(c, body.label, params.id);
       const r = (await controlada(() => c.query('SELECT created,members FROM admin_define_role($1,$2,$3,$4,$5::text[])', [auth.user_id, key, params.id, body.label, body.permisos]))).rows[0];
       return {status: 200, result: {operation_id: key, role_id: params.id, created: r.created, members: String(r.members)}};
@@ -737,7 +737,7 @@ export async function registrar({app, pool, config}) {
       if (cur.revision !== body.expected_revision) fail(409, 'REVISION_CAMBIO', `la lista cambió (revisión vigente ${cur.revision})`);
       if (body.is_default && !body.active) fail(409, 'LISTA_PREDETERMINADA_INACTIVA', 'la lista predeterminada debe estar activa');
       // La predeterminada no se retira directamente: se marca otra (evita quedarse sin lista de respaldo por descuido).
-      if (cur.is_default && !body.is_default) fail(409, 'LISTA_PREDETERMINADA_REQUERIDA', 'marque otra lista como predeterminada');
+      if (cur.is_default && !body.is_default) fail(409, 'LISTA_PREDETERMINADA_REQUERIDA', 'marca otra lista como predeterminada');
       if (cur.active && !body.active) {
         // La cotización usa la lista del cliente aunque esté inactiva: no se da de baja mientras se use.
         const uso = (await c.query('SELECT count(*)::int AS clientes FROM customer_profiles cp WHERE cp.laboratory_id=$1 AND cp.price_list_id=$2', [lab, params.id])).rows[0];
@@ -797,7 +797,7 @@ export async function registrar({app, pool, config}) {
         const cur = (await c.query(`SELECT price::text AS price,revision::text AS revision,(retired_at IS NOT NULL) AS retirado FROM price_list_items
           WHERE laboratory_id=$1 AND price_list_id=$2 AND catalog_item_id=$3 AND price_key='unico' FOR UPDATE`, [lab, x.price_list_id, x.catalog_item_id])).rows[0];
         const actual = cur?.revision ?? '0';
-        if (actual !== x.expected_revision) fail(409, 'REVISION_CAMBIO', `un precio de la lista ${lista.code} cambió (revisión vigente ${actual}); recargue`);
+        if (actual !== x.expected_revision) fail(409, 'REVISION_CAMBIO', `un precio de la lista ${lista.code} cambió (revisión vigente ${actual}); recarga`);
         let changed;
         if (!cur) {
           await guarded({...DB, '23503': [422, 'REFERENCIA_INEXISTENTE', 'la variante de catálogo no existe']},
@@ -847,7 +847,7 @@ export async function registrar({app, pool, config}) {
       const cur = (await c.query('SELECT revision::text AS revision FROM settings_current WHERE laboratory_id=$1 AND scope=$2 FOR UPDATE',
         [lab, REGLA_AUTOCONCESION.scope])).rows[0];
       const actual = cur?.revision ?? '0';
-      if (actual !== body.expected_revision) fail(409, 'REVISION_CAMBIO', `la regla cambió (revisión vigente ${actual}); recargue`);
+      if (actual !== body.expected_revision) fail(409, 'REVISION_CAMBIO', `la regla cambió (revisión vigente ${actual}); recarga`);
       // AUD-107: pasar de encendida (la vigente, leída bajo el mismo bloqueo) a apagada exige «Política de pagos manuales».
       if (!body.activa && (await reglaAutoconcesion(c, config)).activa && !labScope(auth, POLITICA_PAGOS_MANUALES)) {
         fail(403, 'APAGAR_REGLA_NO_AUTORIZADO', `apagar «${REGLA_AUTOCONCESION.texto}» exige el permiso «Política de pagos manuales» (${POLITICA_PAGOS_MANUALES}), `
@@ -883,7 +883,7 @@ export async function registrar({app, pool, config}) {
         const cur = (await c.query(`SELECT price::text AS price,revision::text AS revision,(retired_at IS NOT NULL) AS retirado FROM price_list_items
           WHERE laboratory_id=$1 AND price_list_id=$2 AND catalog_item_id=$3 AND price_key='unico' FOR UPDATE`, [lab, x.price_list_id, x.catalog_item_id])).rows[0];
         if (!cur) fail(404, 'NO_ENCONTRADO', `la variante no tiene precio en la lista ${lista.code}`);
-        if (cur.revision !== x.expected_revision) fail(409, 'REVISION_CAMBIO', `un precio de la lista ${lista.code} cambió (revisión vigente ${cur.revision}); recargue`);
+        if (cur.revision !== x.expected_revision) fail(409, 'REVISION_CAMBIO', `un precio de la lista ${lista.code} cambió (revisión vigente ${cur.revision}); recarga`);
         if (cur.retirado) fail(409, 'PRECIO_RETIRADO', `el precio ya está retirado de la lista ${lista.code}`);
         await c.query(`UPDATE price_list_items SET retired_at=clock_timestamp(),retired_by=$4,retire_reason=$5,retire_operation_id=$6,revision=revision+1
           WHERE laboratory_id=$1 AND price_list_id=$2 AND catalog_item_id=$3 AND price_key='unico'`, [lab, x.price_list_id, x.catalog_item_id, auth.user_id, body.reason, key]);

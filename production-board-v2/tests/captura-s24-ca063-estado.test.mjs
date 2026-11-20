@@ -11,7 +11,7 @@ const validate=c=>validarCapturaOdontograma(c,new Map([[`${id(1)}/1`,meta]]));
 test('CA-063 S24: corona sobre implante en un diente Normal da ESTADO_NO_ADMITIDO con el texto de V-105',()=>{
  const errores=validate(capture([])).errors.filter(e=>e.codigo==='ESTADO_NO_ADMITIDO');
  assert.equal(errores.length,1);
- assert.equal(errores[0].mensaje,'Corona sobre implante solo se usa en dientes implante; el 14 está normal. Cambie el estado del diente o el concepto.');
+ assert.equal(errores[0].mensaje,'Corona sobre implante solo se usa en dientes implante; el 14 está normal. Cambia el estado del diente o el concepto.');
  assert.equal(errores[0].diente,14);
 });
 

@@ -69,7 +69,7 @@ test('Decisión 22: fijar el % de urgencia guarda una cotización nueva',async()
 test('Decisión 20: ajuste sin motivo da MOTIVO_REQUERIDO con su texto',async()=>{
  const f=await prepararApi(900);
  const r=await http.post(admin,comercial(f),ajuste(f,{reason:undefined}));assert.equal(r.status,422,JSON.stringify(r.body));
- assert.equal(r.body.code,'MOTIVO_REQUERIDO');assert.equal(r.body.message,'Escriba el motivo del ajuste.');
+ assert.equal(r.body.code,'MOTIVO_REQUERIDO');assert.equal(r.body.message,'Escribe el motivo del ajuste.');
 });
 test('Decisión 28: montos de ajuste con hasta 2 decimales se guardan con 2',async()=>{
  for(const [entrada,guardado] of [['450','450.00'],['450.5','450.50'],['450.50','450.50']]){

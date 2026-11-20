@@ -70,7 +70,7 @@ function Camara({ alLeer, ocupado }) {
     }).catch(() => { if (vivo) { setError('No se pudo abrir la cámara.'); setActiva(false); } });
     return () => { vivo = false; clearTimeout(temporizador); flujo?.getTracks().forEach((t) => t.stop()); };
   }, [activa, alLeer]);
-  if (!camaraDisponible()) return <NoDisponible>La lectura con cámara no está disponible en este navegador. Use el lector o el modo manual.</NoDisponible>;
+  if (!camaraDisponible()) return <NoDisponible>La lectura con cámara no está disponible en este navegador. Usa el lector o el modo manual.</NoDisponible>;
   return (
     <div className="space-y-2">
       <Button type="button" variant="outline" className="min-h-11" disabled={ocupado} onClick={() => { setError(''); setActiva((a) => !a); }}>
@@ -184,7 +184,7 @@ export default function EstacionPage() {
       </header>
       <section aria-label="Técnico activo" className="mb-4 rounded-md border p-4">
         <p className="text-sm text-slate-600">Técnico</p>
-        <p className="text-3xl font-bold" data-testid="estacion-tecnico">{estado?.technician ?? 'Escanee su gafete'}</p>
+        <p className="text-3xl font-bold" data-testid="estacion-tecnico">{estado?.technician ?? 'Escanea su gafete'}</p>
       </section>
       {!manual && (
         <form onSubmit={leerLector} className="mb-4 flex flex-wrap items-end gap-2">
@@ -194,7 +194,7 @@ export default function EstacionPage() {
           </label>
           <Button type="submit" className="min-h-11" disabled={ocupado || !lectura.trim()}>Registrar</Button>
           <Button type="button" variant="outline" className="min-h-11" onClick={() => setManual(true)}>Captura manual</Button>
-          <p id="estacion-ayuda" className="w-full text-xs text-slate-600">Escanee el gafete y después la etiqueta de la UP: la primera lectura inicia, la segunda registra la salida.</p>
+          <p id="estacion-ayuda" className="w-full text-xs text-slate-600">Escanea el gafete y después la etiqueta de la UP: la primera lectura inicia, la segunda registra la salida.</p>
         </form>
       )}
       {manual && <div className="mb-4"><Manual alEnviar={enviar} ocupado={ocupado} alCerrar={() => { setManual(false); enfocar(); }} /></div>}

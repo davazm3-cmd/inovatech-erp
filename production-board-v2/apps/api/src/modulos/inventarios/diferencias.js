@@ -89,7 +89,7 @@ async function exigirCustodiaResuelta(c, config, w, sku, rol = 'línea') {
   const k = await custodiaDeLinea(c, config, w.id, sku.id);
   if (await compara(c, k.assigned, '>', '0') || await compara(c, k.pending, '>', '0')) {
     fail(409, 'CUSTODIA_POR_RESOLVER', `${sku.code}${rol === 'sustituto' ? ' (material utilizado en la sustitución)' : ''}: el trabajo ${w.position} tiene `
-      + `${k.assigned} ${sku.unit} asignados y ${k.pending} por resolver en su custodia; regístrelo como consumo, devuélvalo al almacén o resuélvalo antes de `
+      + `${k.assigned} ${sku.unit} asignados y ${k.pending} por resolver en su custodia; regístralo como consumo, devuélvelo al almacén o resuélvelo antes de `
       + 'cerrar la diferencia');
   }
   return k;
@@ -116,11 +116,11 @@ export function registrarDiferencias({read, command, config, app}) {
       if (w.retirado) fail(409, 'TRABAJO_RETIRADO', `el trabajo ${w.position} está retirado: no tiene demanda que cerrar`);
       if (w.work_revision !== body.expected_work_revision) {
         fail(409, 'VERSION_DISTINTA', `el trabajo ${w.position} cambió de versión (corrección): se consultó la ${body.expected_work_revision} y la vigente es la `
-          + `${w.work_revision}; vuelva a consultar la línea`);
+          + `${w.work_revision}; vuelve a consultar la línea`);
       }
       const sku = (await c.query('SELECT id,code,unit FROM skus WHERE laboratory_id=$1 AND id=$2', [config.labId, body.sku_id])).rows[0];
       if (!sku) fail(422, 'DATOS_INVALIDOS', 'artículo inexistente');
-      if (await demandaEnCurso(c, config, w)) fail(409, 'DEMANDA_PENDIENTE', 'Inventarios aún no procesa la demanda de este trabajo; reintente en unos segundos');
+      if (await demandaEnCurso(c, config, w)) fail(409, 'DEMANDA_PENDIENTE', 'Inventarios aún no procesa la demanda de este trabajo; reintenta en unos segundos');
       const l = await lineaDemanda(c, config, w.id, sku.id);
       if (!(await compara(c, l.estimated, '>', '0'))) fail(422, 'SIN_DEMANDA', `el trabajo ${w.position} no tiene estimado de ${sku.code}`);
       if (l.open_unit) fail(409, 'LINEA_UNIDAD_ABIERTA', `${sku.code}: la línea la atendió una unidad abierta (rendimiento estimado, D7 sin decidir); no tiene diferencia que aceptar`);
@@ -134,7 +134,7 @@ export function registrarDiferencias({read, command, config, app}) {
       await exigirCustodiaResuelta(c, config, w, sku);
       const cero = !(await compara(c, l.consumed, '>', '0'));
       if (body.cause === 'menor_consumo' && cero) {
-        fail(422, 'CAUSA_NO_APLICA', 'sin consumo registrado no hay menor consumo: elija «no fue necesario» o sustitución; si falta registrar el consumo, regístrelo');
+        fail(422, 'CAUSA_NO_APLICA', 'sin consumo registrado no hay menor consumo: elige «no fue necesario» o sustitución; si falta registrar el consumo, regístralo');
       }
       if (body.cause === 'no_necesario' && !cero) fail(422, 'CAUSA_NO_APLICA', 'con consumo registrado, la diferencia es un menor consumo');
       // Sustitución: material utilizado (otro artículo), su consumo real en esta versión y la cantidad del previsto que sustituye.
@@ -241,22 +241,22 @@ export function registrarDiferencias({read, command, config, app}) {
       if (body.result === 'confirmada') {
         if (d.work_revision !== w.work_revision) {
           fail(409, 'VERSION_DISTINTA', `el trabajo ${w.position} cambió de versión (${w.work_revision}); la diferencia ${d.folio} es de la versión ${d.work_revision}: `
-            + 'no la confirme y reevalúela en la versión vigente');
+            + 'no la confirma y reevalúala en la versión vigente');
         }
         if (w.retirado) fail(409, 'TRABAJO_RETIRADO', `el trabajo ${w.position} está retirado`);
         const l = await lineaDemanda(c, config, w.id, d.sku_id);
         if (l.open_unit || !(await compara(c, l.pending, '>=', d.quantity))) {
-          fail(409, 'PENDIENTE_CAMBIO', `${d.sku_code}: desde la solicitud cambió la línea (pendiente ${l.pending}, la diferencia cierra ${d.quantity}); no la confirme y solicite de nuevo`);
+          fail(409, 'PENDIENTE_CAMBIO', `${d.sku_code}: desde la solicitud cambió la línea (pendiente ${l.pending}, la diferencia cierra ${d.quantity}); no la confirma y solicita de nuevo`);
         }
         if (d.cause !== 'sustitucion' && !(await compara(c, l.consumed, '=', d.consumed))) {
-          fail(409, 'PENDIENTE_CAMBIO', `${d.sku_code}: desde la solicitud se registró consumo (${d.consumed} → ${l.consumed}); no la confirme y solicite de nuevo`);
+          fail(409, 'PENDIENTE_CAMBIO', `${d.sku_code}: desde la solicitud se registró consumo (${d.consumed} → ${l.consumed}); no la confirma y solicita de nuevo`);
         }
         // AUD-118: la diferencia ligada a una devolución parcial por excedente cubre lo devuelto (ya en el almacén), no lo que el
         // trabajo conserva en su custodia: esa custodia es la del resto de la línea, que sigue pendiente (D20), y no impide confirmarla.
         if (!d.return_entry_id) await exigirCustodiaResuelta(c, config, w, sku);
         if (d.cause === 'sustitucion') await exigirCustodiaResuelta(c, config, w, {id: d.substitute_sku_id, code: d.substitute_code, unit: d.substitute_unit}, 'sustituto');
         const faltan = d.requirements.map(r => r.codigo).filter(x => !body.requirements_confirmed.includes(x));
-        if (faltan.length) fail(422, 'REQUISITOS_SIN_CONFIRMAR', `confirme el cumplimiento de los requisitos técnicos ${faltan.join(', ')} o no confirme la diferencia`);
+        if (faltan.length) fail(422, 'REQUISITOS_SIN_CONFIRMAR', `confirma el cumplimiento de los requisitos técnicos ${faltan.join(', ')} o no confirma la diferencia`);
         // AUD-119 (David, 2026-10-08; migración 077): con el consumo debajo de un requisito técnico «mínimo», Calidad la confirma solo
         // con el motivo obligatorio (below_requirement_reason); la diferencia y la bitácora guardan la marca «debajo del requisito
         // técnico». Sin motivo, el rechazo de siempre. El motivo no se acepta si el consumo no queda debajo de ningún mínimo.
@@ -265,14 +265,14 @@ export function registrarDiferencias({read, command, config, app}) {
             if (!(await compara(c, l.consumed, '>=', r.minimo))) {
               if (!motivoDebajo) {
                 fail(409, 'REQUISITO_TECNICO', `${r.codigo}: exige al menos ${r.minimo} ${d.unit}; consumido ${l.consumed}. Para confirmarla debajo del requisito `
-                  + 'técnico, escriba el motivo');
+                  + 'técnico, escribe el motivo');
               }
               debajo.push(r.codigo);
             }
           }
         }
         if (motivoDebajo && !debajo.length) {
-          fail(422, 'DATOS_INVALIDOS', `el consumo de ${d.sku_code} no queda debajo de ningún requisito técnico mínimo: confirme sin el motivo de «debajo del requisito técnico»`);
+          fail(422, 'DATOS_INVALIDOS', `el consumo de ${d.sku_code} no queda debajo de ningún requisito técnico mínimo: confirma sin el motivo de «debajo del requisito técnico»`);
         }
         await c.query(`UPDATE inventory_demand_differences SET status='aceptada',reviewed_by=$3,review_operation_id=$4,reviewed_at=clock_timestamp(),review_result='confirmada',
           review_note=$5,requirements_confirmed=$6::text[],below_requirement_reason=$7 WHERE laboratory_id=$1 AND id=$2`, [config.labId, d.id, auth.user_id, key, body.note,

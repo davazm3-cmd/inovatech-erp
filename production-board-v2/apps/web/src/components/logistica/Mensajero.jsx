@@ -322,7 +322,7 @@ const Mensajero = () => {
                       )}
                       <Campo label="Nota"><Textarea value={form.nota ?? ''} onChange={(e) => setForm((f) => ({ ...f, nota: e.target.value }))} className="min-h-[50px] text-xs" /></Campo>
                       {pruebasAbiertas.length>0&&<section role="alert" className="rounded border border-amber-400 bg-amber-50 p-3 text-xs text-amber-950">
-                        <p>Hay pruebas abiertas en los trabajos de esta entrega. Revise cada una y confirme con un motivo para continuar:</p>
+                        <p>Hay pruebas abiertas en los trabajos de esta entrega. Revisa cada una y confirma con un motivo para continuar:</p>
                         <ul className="mt-2 list-disc pl-5">{pruebasAbiertas.map((p,i)=><li key={i}>{p.message}</li>)}</ul>
                         <Campo label="Motivo de entrega con pruebas abiertas"><Textarea value={form.motivoPruebas??''} onChange={(e)=>setForm(f=>({...f,motivoPruebas:e.target.value}))} className="mt-2 min-h-[70px] text-xs" /><small>{Array.from(form.motivoPruebas??'').length} / 500 caracteres</small></Campo>
                       </section>}

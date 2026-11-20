@@ -10,7 +10,7 @@ const url=()=>`/api/v1/captura/ordenes/${orden.orderId}/mensajes`;
 test('F8: texto íntegro, límites en puntos de código y espacios sólo de bordes',()=>{
  assert.equal(validarTextoMensaje(' \u00a0Hola  mundo\n '),'Hola  mundo');
  assert.equal(validarTextoMensaje('😀'.repeat(2000)),'😀'.repeat(2000));
- assert.throws(()=>validarTextoMensaje('😀'.repeat(2000)+'x'),e=>e.status===400&&e.code==='TEXTO_DEMASIADO_LARGO'&&e.message==='El mensaje admite hasta 2,000 caracteres; lleva 2001. Acórtelo para enviarlo.');
+ assert.throws(()=>validarTextoMensaje('😀'.repeat(2000)+'x'),e=>e.status===400&&e.code==='TEXTO_DEMASIADO_LARGO'&&e.message==='El mensaje admite hasta 2,000 caracteres; lleva 2001. Acórtalo para enviarlo.');
  assert.throws(()=>validarTextoMensaje(' \n\ufeff '),e=>e.status===422&&e.code==='CAMPO_OBLIGATORIO');
 });
 test('F8: 401, CSRF y autoridad antes del contrato de cuerpo',async()=>{
@@ -128,9 +128,9 @@ test('CA-239: 2,000 íntegros, rechazos exactos, replay y nombre congelado en or
  assert.equal((await owner.query('SELECT count(*)::int AS n FROM order_messages WHERE laboratory_id=$1 AND order_id=$2 AND author_id=$3 AND operation_id=$4',[config.labId,accepted.id,USERS.recepcion,key])).rows[0].n,1);
  const tooLong=await http.post(recepcion,path,{text:'😀'.repeat(2001)});
  assert.equal(tooLong.status,400,JSON.stringify(tooLong.body));assert.equal(tooLong.body.code,'TEXTO_DEMASIADO_LARGO');
- assert.equal(tooLong.body.message,'El mensaje admite hasta 2,000 caracteres; lleva 2001. Acórtelo para enviarlo.');
+ assert.equal(tooLong.body.message,'El mensaje admite hasta 2,000 caracteres; lleva 2001. Acórtalo para enviarlo.');
  const blank=await http.post(recepcion,path,{text:' \n\ufeff '});
- assert.equal(blank.status,422,JSON.stringify(blank.body));assert.equal(blank.body.code,'CAMPO_OBLIGATORIO');assert.equal(blank.body.message,'Escriba el mensaje.');
+ assert.equal(blank.status,422,JSON.stringify(blank.body));assert.equal(blank.body.code,'CAMPO_OBLIGATORIO');assert.equal(blank.body.message,'Escribe el mensaje.');
  assert.equal((await owner.query('SELECT count(*)::int AS n FROM order_messages WHERE laboratory_id=$1 AND order_id=$2',[config.labId,accepted.id])).rows[0].n,1);
  try{
   await owner.query('UPDATE users SET display_name=$3 WHERE laboratory_id=$1 AND id=$2',[config.labId,USERS.recepcion,'Nombre posterior · SINTÉTICO']);

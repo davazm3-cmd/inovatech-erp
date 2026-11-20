@@ -11,7 +11,7 @@ const problem=z.object({campo:z.string().max(300),codigo:code,mensaje:z.string()
  maximo:z.number().int().nonnegative().optional(),actual:z.number().int().nonnegative().optional(),dientes:z.array(z.number().int().min(11).max(85)).max(64).optional()});
 // V-101 (R-39): cambiar la dentición deja dientes fuera. 422, con el texto literal de la SPEC y la lista de dientes.
 export function errorDientesFueraAlCambiarDenticion(nueva,dientes){
- const lista=ordenTextoDientes(new Set(dientes)),mensaje=`Con la dentición ${nueva} quedan fuera los dientes ${listaConY(lista)}. Quítelos de sus líneas antes de cambiarla.`;
+ const lista=ordenTextoDientes(new Set(dientes)),mensaje=`Con la dentición ${nueva} quedan fuera los dientes ${listaConY(lista)}. Quítalos de sus líneas antes de cambiarla.`;
  const error=new ApiError(422,'DIENTES_FUERA_AL_CAMBIAR_DENTICION',mensaje);
  Object.assign(error,{field_errors:[{campo:'header.dentition',codigo:'DIENTES_FUERA_AL_CAMBIAR_DENTICION',mensaje,dientes:lista}],work_errors:[]});
  return error;
@@ -41,7 +41,7 @@ export function problemasCaptura(issues,value){
    const campo=pathName(path)||'solicitud',received=valueAt(value,path);
    const limite=issue.code==='too_big'&&issue.origin==='string'
     ? issue.mensaje_limite??mensajeLimiteCaptura(path,received)??(issue.message==='texto demasiado largo'
-      ? `El campo «${campo}» admite hasta ${issue.maximum} caracteres; lleva ${longitudTexto(received)}. Acórtelo para guardar.`:null)
+      ? `El campo «${campo}» admite hasta ${issue.maximum} caracteres; lleva ${longitudTexto(received)}. Acórtalo para guardar.`:null)
     :null;
    let codigo,mensaje;
    if(limite){codigo='TEXTO_DEMASIADO_LARGO';mensaje=limite;}
@@ -51,7 +51,7 @@ export function problemasCaptura(issues,value){
    }else if(traeHoraFechaCaptura(received)&&['requested_due_date','committed_due_date'].includes(path.at(-1))){
     // V-328: la fecha deseada y la fecha compromiso llevan solo el día.
     codigo='FORMATO_INVALIDO';mensaje=mensajeFechaConHora(path.at(-1)==='requested_due_date'?'fecha deseada':'fecha compromiso');
-   }else{codigo='FORMATO_INVALIDO';mensaje=`${campo} no tiene un formato válido: revise el dato indicado.`;}
+   }else{codigo='FORMATO_INVALIDO';mensaje=`${campo} no tiene un formato válido: revisa el dato indicado.`;}
    const item={campo,codigo,mensaje,...(limite?{maximo:Number(issue.maximum),actual:longitudTexto(received)}:{})};
    if(path[0]==='works'&&Number.isInteger(path[1]))works.push({...item,trabajo:path[1]+1});else fields.push(item);
   }
@@ -62,6 +62,6 @@ export function parseCaptura(schema,value){
  const result=schema.safeParse(value);if(result.success)return result.data;
  const problems=problemasCaptura(result.error.issues,value);
  const n=problems.field_errors.length+problems.work_errors.length;
- const error=new ApiError(400,'DATOS_INVALIDOS',`Revise los datos marcados: hay ${n} problema(s).`);
+ const error=new ApiError(400,'DATOS_INVALIDOS',`Revisa los datos marcados: hay ${n} problema(s).`);
  Object.assign(error,problems);throw error;
 }

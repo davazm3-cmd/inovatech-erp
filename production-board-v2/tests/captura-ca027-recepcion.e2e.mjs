@@ -30,7 +30,7 @@ test('CA-027 navegador: contexto antiguo permite leer, sin ofrecer alta en ambos
   await page.locator('#username').fill('admin-lab');await page.locator('#password').fill('Sintetico-local-123!');await page.locator('#kc-login').click();
   await page.waitForURL(url=>url.toString().startsWith(base));
   await page.getByRole('combobox',{name:/Contexto de captura/}).selectOption(context);
-  await page.getByText('Este contexto conserva lectura de órdenes anteriores, pero no permite capturar otra orden. Elija una recepción explícita.').waitFor();
+  await page.getByText('Este contexto conserva lectura de órdenes anteriores, pero no permite capturar otra orden. Elige una recepción explícita.').waitFor();
   assert.equal(await page.getByTestId('captura-alta-directa-registrar').count(),0);
   const fields=page.getByRole('group',{name:'Datos de la orden'});
   assert.notEqual(await fields.getAttribute('disabled'),null,await fields.evaluate(element=>element.outerHTML.slice(0,200)));
@@ -39,7 +39,7 @@ test('CA-027 navegador: contexto antiguo permite leer, sin ofrecer alta en ambos
   // /ordenes es la misma Captura (la alta local se retiró el 2026-10-18) y, debajo, la lista de órdenes del contexto.
   await page.goto(`${base}/ordenes?context=${context}`);
   await page.getByRole('combobox',{name:/Contexto de captura/}).selectOption(context);
-  await page.getByText('Este contexto conserva lectura de órdenes anteriores, pero no permite capturar otra orden. Elija una recepción explícita.').waitFor();
+  await page.getByText('Este contexto conserva lectura de órdenes anteriores, pero no permite capturar otra orden. Elige una recepción explícita.').waitFor();
   assert.equal(await page.getByTestId('captura-alta-directa-registrar').count(),0);
   // La lista de órdenes es la de la clínica en su portal; el laboratorio la sigue en el tablero (David, 2026-10-19).
   await page.getByRole('note').getByRole('link',{name:'tablero de órdenes'}).waitFor();

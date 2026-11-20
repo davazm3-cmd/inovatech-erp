@@ -80,7 +80,7 @@ test('Estado nativo: acción confirmada y fallo GET requiere recuperación sin d
    JOIN order_header_versions h ON(h.laboratory_id,h.order_id,h.header_revision)=(o.laboratory_id,o.id,o.header_revision)
    WHERE o.laboratory_id=$1 AND o.id=$2`,[LAB_ID,receipt.order_id])).rows[0];
   assert.ok(row.submitted_at);assert.equal(row.review_status,'en_revision');assert.equal(row.instructions,'');assert.equal(row.received,1);assert.equal(row.demand,0);
-  const statePanel=page.getByRole('region',{name:'Acciones de estado de la orden'});
+  const statePanel=page.getByRole('region',{name:'Producción, cancelar o reabrir la orden'});
   await statePanel.getByRole('combobox',{name:'Acción',exact:true}).selectOption('cancelar');
   await statePanel.getByRole('combobox',{name:'Motivo',exact:true}).selectOption('cancel-browser-sintetico');
   await statePanel.getByRole('textbox',{name:'Explicación',exact:true}).fill('Cancelación navegador SINTÉTICA');

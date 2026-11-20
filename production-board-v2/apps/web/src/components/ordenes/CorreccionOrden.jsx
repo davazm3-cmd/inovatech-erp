@@ -15,13 +15,13 @@ import { longitudTexto } from '../../../../../shared/captura-textos.mjs';
 // servidor (captura en el contexto del cliente).
 const control = 'w-full rounded-md border border-input bg-background px-3 py-2 text-sm';
 const MENSAJES = {
-  ORDEN_NO_DEVUELTA: 'La orden ya no está devuelta: alguien la revisó o la corrigió. Recargue para ver su estado.',
-  REVISION_CAMBIO: 'La orden cambió mientras la corregía. Recargue y vuelva a revisar las observaciones.',
-  DEMANDA_PENDIENTE: 'Inventarios aún no procesa la demanda de material de esta orden. Espere unos segundos, o a que la cuarentena de inventario la resuelva, para cambiar producto o cantidad.',
-  ORDEN_SIN_TRABAJOS: 'La orden no puede quedar sin trabajos: agregue uno o no retire todos.',
-  TRABAJO_RETIRADO: 'Ese trabajo ya estaba retirado. Recargue la orden.',
-  SIN_CAMBIOS: 'Un trabajo marcado para corregir no cambia. Desmárquelo o cambie su contenido.',
-  CATALOGO_CAMBIO: 'El catálogo cambió. Recargue la página.',
+  ORDEN_NO_DEVUELTA: 'La orden ya no está devuelta: alguien la revisó o la corrigió. Recarga para ver su estado.',
+  REVISION_CAMBIO: 'La orden cambió mientras la corregía. Recarga y vuelve a revisar las observaciones.',
+  DEMANDA_PENDIENTE: 'Inventarios aún no procesa la demanda de material de esta orden. Espera unos segundos, o a que la cuarentena de inventario la resuelva, para cambiar producto o cantidad.',
+  ORDEN_SIN_TRABAJOS: 'La orden no puede quedar sin trabajos: agrega uno o no retires todos.',
+  TRABAJO_RETIRADO: 'Ese trabajo ya estaba retirado. Recarga la orden.',
+  SIN_CAMBIOS: 'Un trabajo marcado para corregir no cambia. Desmárcalo o cambia su contenido.',
+  CATALOGO_CAMBIO: 'El catálogo cambió. Recarga la página.',
 };
 
 export default function CorreccionOrden({ orderId, context, session, catalog, solicitantes }) {
@@ -82,8 +82,8 @@ export default function CorreccionOrden({ orderId, context, session, catalog, so
     const longitudMotivo = longitudTexto(reason);
     if (!longitudMotivo || longitudMotivo > 500) {
       setError(longitudMotivo > 500
-        ? `El motivo admite hasta 500 caracteres; lleva ${longitudMotivo}. Acórtelo para guardar.`
-        : 'Escriba el motivo de la corrección.');
+        ? `El motivo admite hasta 500 caracteres; lleva ${longitudMotivo}. Acórtalo para guardar.`
+        : 'Escribe el motivo de la corrección.');
       return;
     }
     const works = [];
@@ -91,11 +91,11 @@ export default function CorreccionOrden({ orderId, context, session, catalog, so
       const e = edits[work.work_id];
       if (!e) continue;
       const item = itemDe(e.item);
-      if (!item) { setError(`Seleccione la variante del trabajo ${work.position}.`); return; }
+      if (!item) { setError(`Selecciona la variante del trabajo ${work.position}.`); return; }
       const variant = dentalVariant(item.details_schema_version);
       const nueva = recaptura(work, e);
       const dental = nueva && variant ? (e.dental?.variant === variant ? e.dental : emptyDental(variant)) : null;
-      if (dental && dentalErrors(dental).length) { setError(`Revise los datos dentales del trabajo ${work.position}.`); return; }
+      if (dental && dentalErrors(dental).length) { setError(`Revisa los datos dentales del trabajo ${work.position}.`); return; }
       const motivo = errorCantidadTrabajo(e.quantity.trim());
       if (motivo) { setError(`La cantidad del trabajo ${work.position} ${motivo}.`); return; }
       works.push({ work_id: work.work_id, category: item.category, catalog_item_id: item.catalog_item_id, catalog_item_version: item.catalog_item_version,
@@ -105,10 +105,10 @@ export default function CorreccionOrden({ orderId, context, session, catalog, so
     const added_works = [];
     for (const [i, a] of altas.entries()) {
       const item = itemDe(a.item);
-      if (!item) { setError(`Seleccione la variante del trabajo agregado ${i + 1}.`); return; }
+      if (!item) { setError(`Selecciona la variante del trabajo agregado ${i + 1}.`); return; }
       const variant = dentalVariant(item.details_schema_version);
       const dental = variant ? (a.dental?.variant === variant ? a.dental : emptyDental(variant)) : null;
-      if (dental && dentalErrors(dental).length) { setError(`Revise los datos dentales del trabajo agregado ${i + 1}.`); return; }
+      if (dental && dentalErrors(dental).length) { setError(`Revisa los datos dentales del trabajo agregado ${i + 1}.`); return; }
       const motivo = errorCantidadTrabajo(a.quantity.trim());
       if (motivo) { setError(`La cantidad del trabajo agregado ${i + 1} ${motivo}.`); return; }
       added_works.push({ client_work_key: a.key, category: item.category, catalog_item_id: item.catalog_item_id, catalog_item_version: item.catalog_item_version,
@@ -188,7 +188,7 @@ export default function CorreccionOrden({ orderId, context, session, catalog, so
           {e && <div className="space-y-3">
             <div className="grid gap-3 sm:grid-cols-2">
               <label>Variante del trabajo {work.position}<select aria-label={`Variante del trabajo ${work.position}`} className={control} required value={e.item}
-                onChange={(ev) => editar(work, { item: ev.target.value })}><option value="">Seleccione la variante</option>
+                onChange={(ev) => editar(work, { item: ev.target.value })}><option value="">Selecciona la variante</option>
                 {catalog.map((i) => <option key={i.catalog_item_id} value={i.catalog_item_id} disabled={dentalDePrueba(i)}>{etiqueta(i)}</option>)}</select></label>
               <label>Cantidad del trabajo {work.position}<Input required inputMode="decimal" pattern={CANTIDAD_TRABAJO_PATRON} title={CANTIDAD_TRABAJO_AYUDA} value={e.quantity}
                 onChange={(ev) => editar(work, { quantity: ev.target.value })} /></label>
@@ -216,7 +216,7 @@ export default function CorreccionOrden({ orderId, context, session, catalog, so
           <legend className="px-1 font-semibold">Trabajo agregado {i + 1} (nuevo, sin revisar)</legend>
           <div className="grid gap-3 sm:grid-cols-2">
             <label>Variante del trabajo agregado {i + 1}<select aria-label={`Variante del trabajo agregado ${i + 1}`} className={control} required value={a.item}
-              onChange={(ev) => editarAlta(a.key, { item: ev.target.value, dental: null })}><option value="">Seleccione la variante</option>
+              onChange={(ev) => editarAlta(a.key, { item: ev.target.value, dental: null })}><option value="">Selecciona la variante</option>
               {catalog.map((x) => <option key={x.catalog_item_id} value={x.catalog_item_id} disabled={dentalDePrueba(x)}>{etiqueta(x)}</option>)}</select></label>
             <label>Cantidad del trabajo agregado {i + 1}<Input required inputMode="decimal" pattern={CANTIDAD_TRABAJO_PATRON} title={CANTIDAD_TRABAJO_AYUDA} value={a.quantity}
               onChange={(ev) => editarAlta(a.key, { quantity: ev.target.value })} /></label>

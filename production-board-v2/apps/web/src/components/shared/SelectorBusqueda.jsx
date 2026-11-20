@@ -5,7 +5,7 @@ import {alternarId, consultaLimpia, guardaDeSecuencia, opcionesConSeleccion, RET
 // `resolver(id)` trae el elemento ya guardado aunque no esté en la página de resultados. `multiple` maneja varios ids.
 // Cada item necesita `id`; `etiqueta(item)` da el texto y `detalle(item)` un texto secundario opcional.
 export default function SelectorBusqueda({
-  buscar, resolver, etiqueta, detalle, value = '', values = [], onChange, onChangeMany, multiple = false, ariaLabel, placeholder = 'Escriba para buscar…',
+  buscar, resolver, etiqueta, detalle, value = '', values = [], onChange, onChangeMany, multiple = false, ariaLabel, placeholder = 'Escribe para buscar…',
   vacio = null, clave = '', disabled = false, elegido = null, idDe = (x) => x.id, className = '', inputProps = {},
 }) {
   const [texto, setTexto] = useState(''), [abierto, setAbierto] = useState(false), [items, setItems] = useState([]);
@@ -106,8 +106,8 @@ export default function SelectorBusqueda({
           })}
           {cargando && <li className="px-2 py-1 text-xs text-muted-foreground" role="status">Buscando…</li>}
           {error && <li className="px-2 py-1 text-xs text-destructive" role="alert">{error}</li>}
-          {!cargando && !error && opciones.length === 0 && <li className="px-2 py-1 text-xs text-muted-foreground">Sin resultados. Escriba otro nombre o código.</li>}
-          {!cargando && !error && items.length >= 20 && <li className="px-2 py-1 text-xs text-muted-foreground">Se muestran los primeros resultados; escriba más para acotar.</li>}
+          {!cargando && !error && opciones.length === 0 && <li className="px-2 py-1 text-xs text-muted-foreground">Sin resultados. Escribe otro nombre o código.</li>}
+          {!cargando && !error && items.length >= 20 && <li className="px-2 py-1 text-xs text-muted-foreground">Se muestran los primeros resultados; escribe más para acotar.</li>}
         </ul>
       )}
     </div>

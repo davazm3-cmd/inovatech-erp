@@ -619,7 +619,7 @@ test('AUD-29: otra persona con permiso de aprobar nómina rechaza la solicitud c
   // Quien la pidió no la rechaza (409: la retira). Sin aprobar nómina, 403. Sin motivo o en blanco, 400. Con una revisión vieja, 409.
   r = await rechazar(S.finanzas, p.id, 'Me arrepentí (prueba AUD-29)');
   assert.deepEqual([r.status, r.body.code], [409, 'RECHAZO_NO_PERMITIDO'], JSON.stringify(r.body));
-  assert.match(r.body.message, new RegExp(`usted pidió cancelar ${p.code}: no la rechaza, la retira`));
+  assert.match(r.body.message, new RegExp(`tú pediste cancelar ${p.code}: no la rechazas, la retiras`));
   assert.equal((await rechazar(S.lectura, p.id, 'Sin permiso (prueba AUD-29)')).status, 403);
   for (const motivo of [undefined, '', '   ']) {
     r = await rechazar(S.recepcion, p.id, motivo);
@@ -704,7 +704,7 @@ test('AUD-30: con un ajuste en su propia ficha no autoriza aunque no la pidió (
     assert.deepEqual([corte.autorizar_cancelacion, corte.rechazar_cancelacion], [false, true]);
     r = await autorizar(S.finanzas, p.id);
     assert.deepEqual([r.status, r.body.code], [409, 'SEGREGACION_FUNCIONES'], JSON.stringify(r.body));
-    assert.match(r.body.message, new RegExp(`usted tiene 1 ajuste\\(s\\) en su propia ficha en ${p.code} y la cancelación los descartaría: la autoriza otra persona`));
+    assert.match(r.body.message, new RegExp(`tienes 1 ajuste\\(s\\) en tu propia ficha en ${p.code} y la cancelación los descartaría: la autoriza otra persona`));
     assert.deepEqual((await resueltas(p.id)).map(s => s.status), ['pendiente'], 'sigue pendiente');
     // Rechazar no descarta nada: Finanzas, con el ajuste en su ficha, la rechaza.
     r = await rechazar(S.finanzas, p.id, 'No se cancela: el periodo está bien (prueba AUD-30)');

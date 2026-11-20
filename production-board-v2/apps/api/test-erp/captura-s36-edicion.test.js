@@ -73,7 +73,7 @@ test('CA-172 aceptada: versión vieja, sin cambios, campo vaciado y sin motivo s
  const vacio=await editar(f,d,cuerpoEdicion(f,d,{header:{...f.body.header,patient_reference:''}}));
  assert.equal(vacio.status,422,JSON.stringify(vacio.body));assert.equal(vacio.body.code,'CAMPO_OBLIGATORIO');
  const sinMotivo=await editar(f,d,cuerpoEdicion(f,d,{reason:'',header:{...f.body.header,instructions:'Cambio sin motivo SINTÉTICO'}}));
- assert.equal(sinMotivo.status,422,JSON.stringify(sinMotivo.body));assert.equal(sinMotivo.body.code,'MOTIVO_REQUERIDO');assert.equal(sinMotivo.body.message,'Escriba el motivo del cambio.');
+ assert.equal(sinMotivo.status,422,JSON.stringify(sinMotivo.body));assert.equal(sinMotivo.body.code,'MOTIVO_REQUERIDO');assert.equal(sinMotivo.body.message,'Escribe el motivo del cambio.');
  const despues=await dto(f.id);assert.equal(despues.revision,d.revision);assert.equal(despues.admin_revision,d.admin_revision);
  assert.equal(await cuenta('order_header_versions',f.id),antes.h);assert.equal(await cuenta('capture_order_history_edits',f.id),antes.ev);
 });

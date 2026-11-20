@@ -81,7 +81,7 @@ function Editor({ detalle, articulos, onPublicada }) {
           </Button>
         </div>
       ))}
-      {repetidos > 0 && <p className="text-[11px] text-red-700">Un material aparece dos veces: deje una sola línea por material.</p>}
+      {repetidos > 0 && <p className="text-[11px] text-red-700">Un material aparece dos veces: deja una sola línea por material.</p>}
       <Button size="sm" variant="outline" className="h-7 w-fit text-xs" onClick={() => setLineas((xs) => [...xs, nuevaLinea()])}><Plus className="mr-1 h-3.5 w-3.5" />Material</Button>
       <Textarea value={motivo} onChange={(e) => setMotivo(e.target.value)} placeholder="Motivo del cambio (p. ej., recetas del laboratorio entregadas el …)" className="min-h-[48px] text-xs"
         aria-label="Motivo del cambio" />
@@ -133,7 +133,7 @@ const RecetasCatalogo = () => {
           </div>
         </div>
         <div className="grid min-w-0 content-start gap-3">
-          {!sel && <p className="text-xs text-muted-foreground">Elija una variante para ver su receta y su historial.</p>}
+          {!sel && <p className="text-xs text-muted-foreground">Elige una variante para ver su receta y su historial.</p>}
           {sel && (estadoConsulta(detalle, { cargando: 'Cargando receta…' }) || (d && (
             <>
               <div className="flex flex-wrap items-center gap-2">

@@ -10,7 +10,7 @@ const role=(name,normal=false,absent=false,implant=false)=>({role:name,admits_no
 const nOrdenes=async()=>(await owner.query('SELECT count(*)::int n FROM orders WHERE laboratory_id=$1',[config.labId])).rows[0].n;
 const rechazar=async(e,body,status,code,subcode=null)=>{const antes=await nOrdenes(),r=await e.post('/api/v1/captura/ordenes',body);assert.equal(r.status,status,JSON.stringify(r.body));assert.equal(r.body.code,code,JSON.stringify(r.body));if(subcode)assert.equal(r.body.subcode,subcode,JSON.stringify(r.body));assert.equal(await nOrdenes(),antes,'no debe crear orden');return r;};
 const reporte=async id=>{const r=await http.raw(admin,{url:`/api/v1/captura/ordenes/${id}/reporte-clinico`,headers:{'x-order-context':env.context}});assert.equal(r.status,200,JSON.stringify(r.body));return r.body;};
-const msgV108=n=>`El diente ${n} está presente y lo marcó para reponer. ¿Se extraerá o es una sobredentadura sobre raíz? Escriba el motivo.`;
+const msgV108=n=>`El diente ${n} está presente y lo marcó para reponer. ¿Se extraerá o es una sobredentadura sobre raíz? Escribe el motivo.`;
 const rep=(teeth,mark)=>teeth.map(tooth=>({tooth,role:'diente_repuesto',...(mark?{tooth_mark:'se_extraera',mark_text:mark}:{})}));
 const lineasPrecio=async(id,rev)=>(await owner.query('SELECT work_line_key,quantity::text q,line_amount::text amount FROM order_price_lines WHERE laboratory_id=$1 AND order_id=$2 AND quote_revision=$3 ORDER BY line_amount',[config.labId,id,rev])).rows;
 const parcialExtraer=async()=>{ // parcial acrílica cuyo diente repuesto admite Normal (diente presente que se extraerá); precios Vértice pa_uni_1_3 y pa_bi_hasta_3
@@ -57,7 +57,7 @@ test('CA-077 extra «por diente por extraer» en 11 y 21: cantidad 2, unidad pie
 test('CA-077 total inmediata superior: 11 y 21 marcados avisan V-157, sin cantidad de dientes por extraer; importe 1,800 de la total',async()=>{
  const total=await totalSonda(),made=await crearSonda(env,cuerpoSonda(env,[{...trabajoSonda(total,lineaSonda(total,{arch:'superior',teeth:rep([11,21],'se extraerá')})),selected_type:'removible'}]));
  const v=(await reporte(made.order_id)).warnings.filter(x=>x.code==='V-157');assert.equal(v.length,1);assert.equal(v[0].tipo,'aviso');
- assert.equal(v[0].mensaje,'Una prótesis total no lleva ganchos ni dientes remanentes, y esta tiene diente marcado 11, diente marcado 21. Revise el tipo.');
+ assert.equal(v[0].mensaje,'Una prótesis total no lleva ganchos ni dientes remanentes, y esta tiene diente marcado 11, diente marcado 21. Revisa el tipo.');
  const quote=await cotizarSonda(env,made.order_id);assert.equal(quote.total,'1800.00');
  const f=await lineasPrecio(made.order_id,quote.quote_revision);assert.equal(f.length,1,'una sola línea: sin cobro por dientes por extraer');
  assert.equal((await env.dto(made.order_id)).works[0].lines[0].deduced_pieces,null);
@@ -75,7 +75,7 @@ test('CA-078 sobredentadura inferior con 33 y 43 Implante + diente repuesto: por
  const{sob,body}=await sobreInferior({adit:false}),made=await crearSonda(env,body),d=await env.dto(made.order_id),l=d.works[0].lines[0];
  assert.equal(d.works[0].catalog_item_id,sob.id);assert.equal(l.arch,'inferior');assert.equal(l.cell_from_pieces??null,null,'sin tamaño');assert.equal(l.deduced_pieces??null,null);
  assert.deepEqual(l.teeth.map(t=>[t.tooth,t.role]).sort(),[[33,'diente_repuesto'],[43,'diente_repuesto']]);
- const r=await reporte(made.order_id);assert.ok(!r.warnings.some(w=>/Escriba el motivo/.test(w.mensaje??'')||w.code==='V-108'),JSON.stringify(r.warnings));
+ const r=await reporte(made.order_id);assert.ok(!r.warnings.some(w=>/Escribe el motivo/.test(w.mensaje??'')||w.code==='V-108'),JSON.stringify(r.warnings));
  assert.equal((await cotizarSonda(env,made.order_id)).total,'6500.00');
 });
 test('CA-078 los aditamentos cobrados son una línea de anclaje_componente: 6,500 + 2 × 400 = 7,300',async()=>{

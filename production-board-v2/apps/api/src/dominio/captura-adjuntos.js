@@ -17,7 +17,7 @@ export async function autorizarAccionAdjuntoCaptura(c,config,auth,{orderId,attac
  const ord=(await c.query(`SELECT approved_at,cancelled_at,delivered_at,discarded_at FROM order_admin WHERE laboratory_id=$1 AND order_id=$2 ${lock?'FOR UPDATE':''}`,[config.labId,orderId])).rows[0];
  const item=await leerEstadoAdjuntoCaptura(c,config,{orderId,attachmentId,lock});
  const e=errorAccionAdjuntoCaptura({actorSide:access.side,actorId:auth.user_id,uploadedBy:item.attachment.uploaded_by,approved:Boolean(ord.approved_at),closed:Boolean(ord.cancelled_at||ord.delivered_at),action,reason:'Autoridad comprobada',fileName:item.attachment.file_name});if(e)throw new ApiError(e.status,e.code,e.message);
- if(ord.discarded_at)throw new ApiError(409,'BORRADOR_DESCARTADO','Restaure primero el borrador.');
+ if(ord.discarded_at)throw new ApiError(409,'BORRADOR_DESCARTADO','Restaura primero el borrador.');
  if(access.portal&&access.order.review_status==='borrador'&&access.order.published_at)throw new ApiError(409,'TRANSICION_INVALIDA','Los archivos del presupuesto los administra el laboratorio.');
  return {...access,...item};
 }
@@ -25,7 +25,7 @@ export async function aplicarAccionAdjuntoCaptura(c,config,auth,{orderId,attachm
  const access=await autorizarAccionAdjuntoCaptura(c,config,auth,{orderId,attachmentId,contextId,action,lock:true}),id=randomUUID();
  const e=errorAccionAdjuntoCaptura({actorSide:access.side,actorId:auth.user_id,uploadedBy:access.attachment.uploaded_by,approved:Boolean(access.order.approved_at),closed:false,action,reason,fileName:access.attachment.file_name});if(e)throw new ApiError(e.status,e.code,e.message);
  if(action==='reclasificar'){
-  if(!['compartida','comercial','interna'].includes(visibility))throw new ApiError(400,'DATOS_INVALIDOS','Seleccione la clase del archivo.');
+  if(!['compartida','comercial','interna'].includes(visibility))throw new ApiError(400,'DATOS_INVALIDOS','Selecciona la clase del archivo.');
   if(visibility===access.state.visibility)throw new ApiError(409,'CLASE_ARCHIVO_CAMBIO','El archivo ya tiene esa clase.');
   await c.query('INSERT INTO attachment_visibility_changes(laboratory_id,id,attachment_id,seq,previous_visibility,visibility,reason,actor_id,context_id,operation_id)VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)',[config.labId,id,attachmentId,access.classSeq+1,access.state.visibility,visibility,reason.trim(),auth.user_id,contextId,key]);
  }else{

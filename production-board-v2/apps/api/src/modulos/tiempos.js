@@ -15,7 +15,7 @@ const CONFIGURAR = ['produccion.configurar'];
 const MODULO = 'produccion';
 
 // Dos primeros guardados simultáneos del mismo juego: el segundo choca con el índice único y se trata como revisión vencida.
-const conGuardas = fn => guarded({production_time_sets_unico: [409, 'REVISION_CAMBIO', 'los tiempos cambiaron; recargue antes de guardar']}, fn);
+const conGuardas = fn => guarded({production_time_sets_unico: [409, 'REVISION_CAMBIO', 'los tiempos cambiaron; recarga antes de guardar']}, fn);
 
 const valor = z.union([z.number(), z.string().max(20)]).nullable().optional();
 const pasoSchema = z.strictObject({
@@ -31,7 +31,7 @@ function numero(v, campo) {
   if (v === null || v === undefined || v === '') return null;
   const n = Number(String(v).replace(',', '.'));
   if (!Number.isFinite(n) || n <= 0 || n > 100000 || Math.round(n * 100) !== n * 100) {
-    fail(422, 'TIEMPO_INVALIDO', `${campo}: escriba un número mayor que cero, con hasta dos decimales`);
+    fail(422, 'TIEMPO_INVALIDO', `${campo}: escribe un número mayor que cero, con hasta dos decimales`);
   }
   return n;
 }
@@ -104,8 +104,8 @@ export async function registrar({app, pool, config}) {
         if (vistos.has(code)) fail(422, 'PASO_REPETIDO', `el paso «${code}» viene repetido`);
         vistos.add(code);
         const min = numero(p.min_value, `paso «${code}», mínimo`), max = numero(p.max_value, `paso «${code}», máximo`);
-        if (min !== null && !p.min_unit) fail(422, 'TIEMPO_INVALIDO', `paso «${code}»: elija la unidad del mínimo`);
-        if (max !== null && !p.max_unit) fail(422, 'TIEMPO_INVALIDO', `paso «${code}»: elija la unidad del máximo`);
+        if (min !== null && !p.min_unit) fail(422, 'TIEMPO_INVALIDO', `paso «${code}»: elige la unidad del mínimo`);
+        if (max !== null && !p.max_unit) fail(422, 'TIEMPO_INVALIDO', `paso «${code}»: elige la unidad del máximo`);
         const nota = p.note === null || p.note === undefined ? null : String(p.note).trim() || null;
         if (nota && nota.length > 200) fail(422, 'TIEMPO_INVALIDO', `paso «${code}»: la nota admite hasta 200 caracteres`);
         if (min !== null && max !== null) {
@@ -118,7 +118,7 @@ export async function registrar({app, pool, config}) {
       let set = (await c.query(`SELECT id,revision::text AS revision FROM production_time_sets WHERE laboratory_id=$1 AND route_id=$2 AND catalog_item_id IS NOT DISTINCT FROM $3 FOR UPDATE`,
         [lab, route.id, item])).rows[0];
       const vigente = set?.revision ?? '0';
-      if (vigente !== body.expected_revision) fail(409, 'REVISION_CAMBIO', `los tiempos cambiaron (revisión vigente ${vigente}); recargue antes de guardar`);
+      if (vigente !== body.expected_revision) fail(409, 'REVISION_CAMBIO', `los tiempos cambiaron (revisión vigente ${vigente}); recarga antes de guardar`);
       const anteriores = set ? await tiemposDePaso(c, lab, set.id) : [];
       let rev;
       if (set) {

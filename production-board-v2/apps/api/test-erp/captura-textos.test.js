@@ -34,7 +34,7 @@ const conteos = async () => (await owner.query(`SELECT
 test('V031/032/354: límite API exacto, sin altas ni recorte',async()=>{
  const antes=await conteos();
  for(const [tipo,mensaje] of [
-  ['general','Las instrucciones admiten hasta 10,000 caracteres; llevan 10001. Acórtelas para guardar.'],
+  ['general','Las instrucciones admiten hasta 10,000 caracteres; llevan 10001. Acórtalas para guardar.'],
   ['trabajo','Las instrucciones del trabajo 1 admiten hasta 10,000 caracteres; llevan 10001.'],
   ['descripcion','La descripción del trabajo 1 admite hasta 10,000 caracteres; lleva 10001.']]) {
   const body=structuredClone(base),texto='X'.repeat(10001);

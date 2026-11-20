@@ -15,7 +15,7 @@ export const REGLA_CONECTORES_PROGRAMADA=false;
 // Explicit catalog mapping is supplied by the server for an exact immutable concept version.
 export async function construirDentalProjectCaptura({order,practiceName,settings,mappings,selectedWorkIds,decompressWorkParams,liberada=false}){
  if(!settings||!['nombre','folio'].includes(settings.patient_label)||!text(settings.dental_db_build_date)||!text(settings.dental_db_product_name)||!uuid.test(settings.database_guid??'')||typeof settings.work_params_required!=='boolean'||!text(settings.antagonist_material_name))fail(textoConfiguracionPendiente({que:'la exportación a exocad',laboratorio:true}));
- const selected=new Set(selectedWorkIds);if(!selected.size||selected.size!==selectedWorkIds.length||selected.size>100||[...selected].some(id=>!order.works.some(w=>w.work_id===id)))throw new ExocadPendiente('DATOS_INVALIDOS','Seleccione trabajos vigentes de esta orden.');
+ const selected=new Set(selectedWorkIds);if(!selected.size||selected.size!==selectedWorkIds.length||selected.size>100||[...selected].some(id=>!order.works.some(w=>w.work_id===id)))throw new ExocadPendiente('DATOS_INVALIDOS','Selecciona trabajos vigentes de esta orden.');
  const missing=[],restorations=[],omitidos=[];const states=new Map(order.tooth_states.map(v=>[v.tooth,v.state]));
  for(const w of order.works.filter(w=>selected.has(w.work_id))){if(!['fija','implante'].includes(w.category)){missing.push({work_id:w.work_id,cause:'TIPO_SIN_MUESTRA'});continue;}for(const l of w.lines){
   if(l.connectors?.length&&!(liberada&&REGLA_CONECTORES_PROGRAMADA)){missing.push({work_id:w.work_id,line_key:l.line_key,cause:'ESTRUCTURA_PENDIENTE_VERIFICACION'});continue;}

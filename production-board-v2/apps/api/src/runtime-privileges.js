@@ -1,6 +1,6 @@
 // Contrato EXPLÍCITO de privilegios del runtime (innovatech_api) sobre relaciones de `public`, transcrito a
 // mano de las sentencias GRANT/REVOKE de cada migración. No se deriva del catálogo que se valida: el
-// verificador compara el catálogo contra esta lista. Una migración que conceda o retire privilegios del
+// verificador compara el catálogo contra esta lista. Una migración que conceda o retira privilegios del
 // runtime DEBE actualizar esta lista en el mismo cambio; si no, migrate/seed la rechazarán.
 //
 // table: privilegios de tabla. columns: privilegios de columna sin el de tabla correspondiente.

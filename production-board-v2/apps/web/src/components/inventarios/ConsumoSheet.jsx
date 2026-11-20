@@ -224,7 +224,7 @@ export default function ConsumoSheet({ open, onOpenChange, unitId: unidadFija = 
           {excesos.length > 0 && (
             <div className="grid gap-1.5 rounded-md border border-amber-200 bg-amber-50 p-2.5" data-testid="inv-consumo-exceso">
               <p className="text-[11px] text-amber-800">
-                Supera lo estimado: {excesos.map((x) => `${x.code} ${fmtQty(toText(x.exceso), x.unit)}`).join(', ')}. Elija el motivo (queda registrado con el consumo).
+                Supera lo estimado: {excesos.map((x) => `${x.code} ${fmtQty(toText(x.exceso), x.unit)}`).join(', ')}. Elige el motivo (queda registrado con el consumo).
               </p>
               <CampoSelect label="Motivo del consumo superior" value={motivoExceso} onChange={setMotivoExceso} testId="inv-consumo-motivo-exceso"
                 options={(cat?.motivos_consumo_adicional ?? []).filter((x) => x.active).map((x) => ({ value: x.code, label: x.label }))} />

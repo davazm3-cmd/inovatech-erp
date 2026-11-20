@@ -12,7 +12,7 @@ export async function cambiarArchivoVista(c,config,auth,{orderId,contextId,actio
  const access=await autorizarVistaCaptura(c,config,auth,{orderId,contextId,lock:true});
  const state=(await c.query('SELECT approved_at FROM order_admin WHERE laboratory_id=$1 AND order_id=$2 FOR UPDATE',[config.labId,orderId])).rows[0];const e=errorArchivoVistaCaptura({portal:access.portal,accepted:Boolean(state.approved_at),action});if(e)fail(e);
  const last=(await c.query('SELECT action,seq::text FROM order_archive_events WHERE laboratory_id=$1 AND order_id=$2 AND user_id=$3 ORDER BY seq DESC LIMIT 1',[config.labId,orderId,auth.user_id])).rows[0];
- if((last?.action??'restaurar')===action)throw new ApiError(409,'ARCHIVO_VISTA_CAMBIO',action==='archivar'?'La orden ya está archivada en su vista.':'La orden ya está activa en su vista.');
+ if((last?.action??'restaurar')===action)throw new ApiError(409,'ARCHIVO_VISTA_CAMBIO',action==='archivar'?'La orden ya está archivada en tu vista.':'La orden ya está activa en tu vista.');
  const seq=String(BigInt(last?.seq??'0')+1n);await c.query('INSERT INTO order_archive_events(laboratory_id,id,order_id,user_id,seq,action,context_id,operation_id)VALUES($1,$2,$3,$4,$5,$6,$7,$8)',[config.labId,randomUUID(),orderId,auth.user_id,seq,action,contextId,key]);
  await audit(c,config,{actor:auth.user_id,operation:key,module:'ordenes',entity:'orden',entityId:orderId,action:action==='archivar'?'orden_archivada_vista':'orden_restaurada_vista',data:{user_id:auth.user_id,seq}});
  return {status:200,result:{operation_id:key,order_id:orderId,archived:action==='archivar',seq},reference:orderId};

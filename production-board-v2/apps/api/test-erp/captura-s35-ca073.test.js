@@ -40,7 +40,7 @@ test('CASO-019 «como en el original» (S-14): declarado «bilateral hasta 3» s
  assert.equal(r.quote.total,'1500.00');
  const l=r.dto.works[0].lines[0];assert.equal(l.declared_extension,'bilateral');deduccion(l,'superior','unilateral',2);assert.equal(l.cell_extension,'unilateral');
  const aviso=(await reporte(r.made.order_id)).warnings.find(w=>w.code==='EXTENSION_DECLARADA_DISTINTA');assert.ok(aviso);
- assert.equal(aviso.mensaje,'La extensión declarada bilateral no coincide con la deducida unilateral. Se cotiza la celda deducida; revise el diseño.');
+ assert.equal(aviso.mensaje,'La extensión declarada bilateral no coincide con la deducida unilateral. Se cotiza la celda deducida; revisa el diseño.');
  assert.equal(aviso.tipo,'aviso');
 });
 

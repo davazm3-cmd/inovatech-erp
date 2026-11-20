@@ -1,7 +1,7 @@
 import {ApiError} from '../security.js';
 // Decisión de David (2026-10-19): la urgencia se habilita por cliente (la clínica cubre a sus dentistas; el dentista
 // independiente lleva la suya) y está apagada hasta que el laboratorio la encienda en Configuración.
-export const TEXTO_URGENCIA_NO_HABILITADA='El laboratorio no ha habilitado la urgencia para este cliente. Pídalo al laboratorio o quite la marca «Urgente».';
+export const TEXTO_URGENCIA_NO_HABILITADA='El laboratorio no ha habilitado la urgencia para este cliente. Pídelo al laboratorio o quita la marca «Urgente».';
 // C1 (David, 2026-11-09): la urgencia se habilita solo con la casilla por cliente; el segmento ya no la habilita.
 export async function urgenciaHabilitadaCliente(c,config,customerId){
  const row=(await c.query('SELECT urgent_allowed FROM customer_urgency_versions WHERE laboratory_id=$1 AND customer_id=$2 ORDER BY revision DESC LIMIT 1',[config.labId,customerId])).rows[0];

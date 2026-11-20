@@ -89,8 +89,8 @@ test('captura por rol en navegador: el rol que crea órdenes habilita la Captura
   assert.equal((await contextos(recipient.page)).find(item=>item.context_id===own.context_id)?.can_capture,false,'sin el rol no captura');
   await recipient.page.reload();
   // Sin ningún contexto que capture, el aviso dice a quién pedirlo, no que elija otro contexto (P-118, 2026-10-27).
-  await recipient.page.getByText('Este contexto conserva lectura de órdenes anteriores, pero no permite capturar otra orden. Para capturar, la administración debe darle un rol que cree órdenes en Configuración → Usuarios («Gestionar roles…»).').waitFor();
-  assert.equal(await recipient.page.getByText('Elija un contexto del grupo «Para capturar órdenes»',{exact:false}).count(),0);
+  await recipient.page.getByText('Este contexto conserva lectura de órdenes anteriores, pero no permite capturar otra orden. Para capturar, la administración debe darte un rol que cree órdenes en Configuración → Usuarios («Gestionar roles…»).').waitFor();
+  assert.equal(await recipient.page.getByText('Elige un contexto del grupo «Para capturar órdenes»',{exact:false}).count(),0);
   assert.equal(await recipient.page.getByTestId('captura-alta-directa-registrar').count(),0);
   assert.deepEqual(admin.errors,[]);
   assert.deepEqual(recipient.errors,[]);

@@ -200,7 +200,7 @@ test('AUD-119 · revisión técnica debajo del requisito mínimo: el diálogo ex
     assert.match(await aviso.innerText(), /quedan marcadas «debajo del requisito técnico»/);
     // Sin motivo, no se puede confirmar (el servidor también lo rechaza: prueba de API).
     assert.equal(await cal.page.getByTestId('dif-revision-enviar').isDisabled(), true);
-    await cal.page.getByText('Escriba el motivo para confirmarla debajo del requisito técnico.').waitFor();
+    await cal.page.getByText('Escribe el motivo para confirmarla debajo del requisito técnico.').waitFor();
     const motivo = 'La unidad se fresó de un bloque ya asignado (prueba de navegador · SINTÉTICO)';
     await cal.page.getByTestId('dif-revision-debajo-motivo').fill(motivo);
     await cal.page.getByTestId('dif-revision-enviar').click();

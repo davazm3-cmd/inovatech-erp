@@ -44,9 +44,9 @@ const fila = z.strictObject({nombre: z.string().trim().min(1).max(200), estado: 
 
 const INSTRUCCIONES = [
   'Plantilla de importación de clientes (clínicas) · Inovatech ERP',
-  'Llene la hoja «Clientes», una clínica por fila, sin cambiar los encabezados. Las columnas marcadas con «*» son obligatorias.',
-  'Guarde como «Libro de Excel (.xlsx)». El ERP rechaza archivos con macros (.xlsm), formato antiguo (.xls), fórmulas, vínculos externos y objetos incrustados.',
-  'Pegue solo valores: una celda que empiece con = + - @ se rechaza porque Excel la interpretaría como fórmula.',
+  'Llena la hoja «Clientes», una clínica por fila, sin cambiar los encabezados. Las columnas marcadas con «*» son obligatorias.',
+  'Guarda como «Libro de Excel (.xlsx)». El ERP rechaza archivos con macros (.xlsm), formato antiguo (.xls), fórmulas, vínculos externos y objetos incrustados.',
+  'Pega solo valores: una celda que empiece con = + - @ se rechaza porque Excel la interpretaría como fórmula.',
   'Nada viene precargado: el ERP no inventa estados, zonas, canales ni condiciones comerciales; lo que deje vacío queda vacío.',
   `Máximo ${MAX_FILAS} clientes por archivo.`,
   ...COLUMNAS.map(c => `${c.t}${c.req ? ' *' : ''}: ${c.ayuda}`),
@@ -88,7 +88,7 @@ export async function registrar({app, pool, config}) {
     const desconocidas = cabecera.filter((x, i) => x && !COLUMNAS.some(col => CLAVE(col) === x));
     const repetidas = cabecera.filter((x, i) => x && cabecera.indexOf(x) !== i);
     const faltan = COLUMNAS.filter(col => col.req && idx[col.k] < 0).map(col => col.t);
-    if (desconocidas.length) generales.push(`Columnas desconocidas: ${desconocidas.join(', ')}. Use la plantilla del ERP.`);
+    if (desconocidas.length) generales.push(`Columnas desconocidas: ${desconocidas.join(', ')}. Usa la plantilla del ERP.`);
     if (repetidas.length) generales.push(`Columnas repetidas: ${[...new Set(repetidas)].join(', ')}.`);
     if (faltan.length) generales.push(`Faltan columnas obligatorias: ${faltan.join(', ')}.`);
     const datos = [];
@@ -97,7 +97,7 @@ export async function registrar({app, pool, config}) {
       if (f && f.some(t => String(t).trim() !== '')) datos.push({n, f});
     }
     if (!datos.length) generales.push('El archivo no tiene clientes después del encabezado.');
-    if (datos.length > MAX_FILAS) generales.push(`El archivo tiene ${datos.length} clientes; el máximo es ${MAX_FILAS}. Divídalo en varias cargas.`);
+    if (datos.length > MAX_FILAS) generales.push(`El archivo tiene ${datos.length} clientes; el máximo es ${MAX_FILAS}. Divídelo en varias cargas.`);
     if (generales.length) return {general_errors: generales, lines: [], summary: resumen([])};
     const val = (f, k) => (idx[k] < 0 ? '' : String(f[idx[k]] ?? '').trim());
     const cfg = (await requireSettings(c, config, 'clientes.transiciones')).payload;

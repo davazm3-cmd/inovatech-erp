@@ -34,7 +34,7 @@ export function crearTrazaFases(route,{enabled=process.env.P7_PHASE_TRACE==='1',
     async measure(name,fn) {
       if (!SPANS[route]?.has(name) || typeof fn!=='function') throw new Error('Medición de traza inválida');
       // El refrescador de lecturas vuelve a correr el productor recordado después de que la petición terminó: se calcula
-      // sin registrar, para que el diagnóstico no rompa el refresco ni cambie la respuesta del ERP.
+      // sin registrar, para que el diagnóstico no rompa el refresco ni cambia la respuesta del ERP.
       if (finished) return fn();
       const before=process.hrtime.bigint(),cpuStart=process.cpuUsage(),memoryStart=memoria();
       try { return await fn(); }

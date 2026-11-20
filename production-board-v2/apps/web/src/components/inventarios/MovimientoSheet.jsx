@@ -22,7 +22,7 @@ const TIPOS = [
   { id: 'devolucion', label: 'Devolución de UP a almacén', ver: (p) => p.surtir,
     ayuda: 'Regresa material entregado a una UP y aún no consumido. Por excedente no genera necesidad; por sustitución el trabajo conserva la suya y se reserva otra vez. Por excedente sin consumo registrado de un material con requisito técnico o que no puede medirse, la diferencia pasa a revisión técnica antes de cerrar.' },
   { id: 'cuarentena', label: 'Cuarentena', ver: (p) => p.ajustar,
-    ayuda: 'Retiene el lote completo donde está (no mueve existencia) hasta liberarlo. Para separar una cantidad y que Calidad la evalúe, traspásela al almacén de cuarentena.' },
+    ayuda: 'Retiene el lote completo donde está (no mueve existencia) hasta liberarlo. Para separar una cantidad y que Calidad la evalúe, traspásala al almacén de cuarentena.' },
   { id: 'bloqueo', label: 'Bloqueo', ver: (p) => p.ajustar, ayuda: 'Retiene el lote (no mueve existencia) hasta liberarlo.' },
   { id: 'danado', label: 'Marcar como dañado', ver: (p) => p.ajustar, ayuda: 'Retiene el lote como dañado hasta su baja o liberación.' },
   { id: 'liberacion', label: 'Liberación de retención', ver: (p) => p.ajustar, ayuda: 'Libera una retención activa.' },

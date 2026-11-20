@@ -31,7 +31,7 @@ test('Cambiar boca comparte estado sin cambiar líneas ni inventar sistema de im
 });
 test('Mixta muestra ambos números; posición ocupada no permite temporal alternativo silencioso',()=>{
  const v=value();v.dentition='mixta';v.works[0].lines[0].teeth=[{tooth:11,role:'pilar_puente',mouth_order:1}];
- const html=renderToStaticMarkup(React.createElement(ui.default,{value:v,catalog,onChange(){}}));assert.match(html,/Diente 51, normal/);assert.match(html,/quite explícitamente sus referencias/);
+ const html=renderToStaticMarkup(React.createElement(ui.default,{value:v,catalog,onChange(){}}));assert.match(html,/Diente 51, normal/);assert.match(html,/quita explícitamente sus referencias/);
  const b=html.match(/<button[^>]*aria-label="Diente 51, normal"[^>]*>/)?.[0];assert.ok(b);assert.match(b,/disabled/);
 });
 
