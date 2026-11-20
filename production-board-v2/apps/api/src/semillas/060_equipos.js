@@ -117,7 +117,7 @@ export async function sembrar(c, config) {
     }
     if (cierre) {
       const ms = at(cierre.dias);
-      await archivo('equipo_ot', id, `evidencia-${w.code.toLowerCase()}.pdf`, 'evidencia', 'operacional', ms - 0.5 * H, actor);
+      await archivo('equipo_ot', id, `evidencia-${w.code.toLowerCase()}.pdf`, 'evidencia', 'interna', ms - 0.5 * H, actor);
       const opC = await operacion(c, config, {actor, command: 'cerrarOrdenMantenimiento', at: iso(ms)});
       for (const [concept, desc, qty, amount] of lineas) {
         await c.query(`INSERT INTO equipment_work_order_lines(laboratory_id,id,work_order_id,concept,description,quantity,amount,recorded_by,operation_id,created_at)

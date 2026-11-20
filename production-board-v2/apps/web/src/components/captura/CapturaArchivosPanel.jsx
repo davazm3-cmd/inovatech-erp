@@ -49,7 +49,7 @@ function FotoAdjuntaCaptura({file,contextId}){
   {error&&<p data-capture-id="captura.captura-archivos-panel.error-01" data-help-id="captura.archivos" role="alert">{error}</p>}
  </div>;
 }
-const labels={compartida:'Compartida con la clínica',comercial:'Comercial, sólo quien ve dinero',interna:'Interna del laboratorio',operacional:'Operacional histórica'};
+const labels={compartida:'Compartida con la clínica',comercial:'Comercial, sólo quien ve dinero',interna:'Interna del laboratorio'};
 export default function CapturaArchivosPanel({orderId,contextId=null,cycle={},commercialAccess=false,permissions={lab:[],context:[]},actorSide='clinica',actorUserId=null,filePolicy=null,onPendingChange,initialFiles=null,initialLinks=null,trabajos=[],trabajoElegido=''}){
  // 217: con más de un trabajo se elige para cuál es el archivo; sin elegir, es de toda la orden. El panel llega con el
  // trabajo en cuyo paso 9 se abrió.

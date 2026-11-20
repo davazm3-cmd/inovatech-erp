@@ -24,7 +24,7 @@ const meta = z.strictObject({
   entidad: z.string().regex(/^[a-z_]{1,60}$/), id: uuid,
   nombre: textoCaptura(200,mensajeNombreArchivoLargo).min(1).refine(v => !/[\\/]/.test(v) && !v.startsWith('.'), 'nombre inválido'),
   categoria: z.string().regex(/^[a-z0-9][a-z0-9_.-]{0,39}$/).optional(),
-  visibilidad: z.enum(['operacional', 'comercial', 'interna', 'compartida']),
+  visibilidad: z.enum(['comercial', 'interna', 'compartida']),
   solicitud_cambio: uuid.optional(),
   // 217: el trabajo de la orden para el que se sube (sin él, es de toda la orden).
   trabajo: uuid.optional(),
