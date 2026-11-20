@@ -120,7 +120,7 @@
 .captura-extra-cantidad{display:flex;align-items:center;gap:.3rem;flex:none}
 .captura-orden-page .captura-extra-cantidad>button{width:2.25rem;padding:0;font-size:1.1rem;border-color:#9cc3f2;color:var(--cap-primario-osc)}
 .captura-orden-page .captura-extra-cantidad>input{width:3rem;min-height:2.25rem;padding:.2rem;text-align:center;font-weight:700;border-color:#9cc3f2}
-/* Lo que envía la clínica: casillas grandes en cuadrícula; la marcada se pinta. */
+/* Lo que envía el dentista/clínica: casillas grandes en cuadrícula; la marcada se pinta. */
 .captura-orden-page .captura-elementos{display:grid;grid-template-columns:repeat(auto-fill,minmax(13rem,1fr));gap:.6rem;border:0;padding:0;margin:0}
 .captura-orden-page .captura-elementos>legend{grid-column:1/-1}
 .captura-orden-page .captura-elementos>:not(label){grid-column:1/-1}
@@ -367,7 +367,7 @@
 .captura-orden-page .captura-trabajo-textos>label{display:flex;flex-direction:column;gap:6px;font-size:12px;font-weight:600;color:#3b475a;text-transform:uppercase;letter-spacing:.04em;margin:0}
 .captura-orden-page .captura-trabajo-textos textarea{text-transform:none;letter-spacing:0;font-weight:400}
 .captura-orden-page .captura-trabajo-tarjeta.abierto>.captura-trabajo-plegar{align-self:flex-end;height:34px;min-height:34px;padding:0 12px;border-radius:9px;font-size:13px;background:#fff}
-/* 3 y 4: instrucciones generales y lo que envía la clínica. */
+/* 3 y 4: instrucciones generales y lo que envía el dentista/clínica. */
 .captura-orden-page .captura-seccion-num:not(.captura-seccion-trabajos):not(.captura-datos){display:flex;flex-direction:column;gap:16px}
 .captura-orden-page .captura-sin-rotulo>label{display:flex;flex-direction:column;gap:6px;font-size:0}
 .captura-orden-page .captura-sin-rotulo textarea{width:100%;box-sizing:border-box}
@@ -505,10 +505,11 @@
 #captura-maqueta .captura-simple-material{display:flex;flex-wrap:wrap;gap:24px;align-items:flex-start}
 #captura-maqueta .captura-simple-material-campos{flex:1 1 240px;display:flex;flex-direction:column;gap:8px}
 #captura-maqueta .captura-simple-piezas{font-size:14px;font-weight:600}
-#captura-maqueta .captura-simple-envios{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px}
-#captura-maqueta .captura-simple-envios>label{min-height:48px;gap:10px;padding:0 14px;border:1px solid var(--m-campo);border-radius:10px;font-size:14px;cursor:pointer}
+/* Lo que envía el dentista/clínica: casillas compactas (David, 2026-11-19: la lista crece con lo que puede mandar el dentista). */
+#captura-maqueta .captura-simple-envios{display:grid;grid-template-columns:repeat(auto-fill,minmax(165px,1fr));gap:6px}
+#captura-maqueta .captura-simple-envios>label{min-height:34px;gap:8px;padding:4px 10px;border:1px solid var(--m-campo);border-radius:8px;font-size:13px;line-height:1.25;cursor:pointer}
 #captura-maqueta .captura-simple-envios>label:has(input:checked){border-color:var(--m-azul);background:var(--m-tinte)}
-#captura-maqueta .captura-simple-envios input[type=checkbox]{width:18px;height:18px;flex:none}
+#captura-maqueta .captura-simple-envios input[type=checkbox]{width:16px;height:16px;flex:none}
 #captura-maqueta .captura-simple-ayuda{margin:0;font-size:14px;color:var(--m-suave)}
 #captura-maqueta .captura-urgencia{margin:0}
 #captura-maqueta{max-width:1180px;margin:0 auto;padding:32px 24px 64px;box-sizing:border-box;display:flex;flex-direction:column;gap:20px}

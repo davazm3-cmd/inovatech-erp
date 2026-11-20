@@ -31,7 +31,7 @@ after(async()=>{await app?.close();await owner.end();});
 
 const trabajo=(it,diente,extra={})=>({...trabajoSonda(it,lineaSonda(it,{teeth:[{tooth:diente,role:'unidad'}]})),...extra});
 const conPrueba={planned_proofs:[{kind:'catalogo',proof_code:PRUEBA}]};
-// Cada trabajo marca lo que envía la clínica: sin eso la orden no se envía (217).
+// Cada trabajo marca lo que envía el dentista/clínica: sin eso la orden no se envía (217).
 const guardar=async(it,extra)=>{const b=cuerpoSonda(env,[trabajo(it,11,{sent_items:[{kind:'otro',other_text:'Modelo 220 SINTÉTICO'}],...extra})]);delete b.sent_items;b.header.patient_reference='Paciente 220 '+randomUUID().slice(0,8);return ok(await env.post('/api/v1/captura/ordenes',b),201);};
 // Enviar, cotizar, aceptar e incorporar como en 217; devuelve la respuesta de la incorporación.
 async function incorporar(orderId){

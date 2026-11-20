@@ -211,7 +211,7 @@ export async function guardarOrdenCaptura(c,config,{auth,key,body,orderId=null,s
  }
  await persistirOdontograma(c,config,{orderId:id,headerRevision:head,captura,skipWorkIds:edicionEnviada?new Set(mapping.filter(m=>existing?.works.some(old=>old.work_id===m.work_id&&old.work_revision===m.work_revision)).map(m=>m.work_id)):new Set()});
  const clinicalReport=await persistirReporteClinicoCaptura(c,config,{orderId:id,headerRevision:head,auth,key,contextId:body.context_id,captura,mapping,report:reporteClinicoCaptura(validation,deductions),motivos:reasons});
- if(body.sent_items!==undefined&&body.works.some(w=>w.sent_items!==undefined))throw new ApiError(400,'DATOS_INVALIDOS','Lo que envía la clínica va por orden o por trabajo, no de las dos formas.');
+ if(body.sent_items!==undefined&&body.works.some(w=>w.sent_items!==undefined))throw new ApiError(400,'DATOS_INVALIDOS','Lo que envía el dentista/clínica va por orden o por trabajo, no de las dos formas.');
  const porTrabajo=body.works.some(w=>w.sent_items!==undefined)?unirEnviadosPorTrabajo(body.works.map((w,i)=>({work_id:mapping[i].work_id,sent_items:w.sent_items}))):null;
  if(porTrabajo)await persistirElementosCaptura(c,config,{orderId:id,headerRevision:head,items:porTrabajo.map(x=>x.item),workIds:porTrabajo.map(x=>x.work_ids),sourceOrderId:sourceElementOrderId,esLaboratorio:kindLab(authority.context)});
  else if(body.sent_items!==undefined)await persistirElementosCaptura(c,config,{orderId:id,headerRevision:head,items:body.sent_items,sourceOrderId:sourceElementOrderId,esLaboratorio:kindLab(authority.context)});

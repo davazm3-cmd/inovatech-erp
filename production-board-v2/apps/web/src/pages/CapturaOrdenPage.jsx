@@ -83,7 +83,7 @@ export function normalizarFechasDeseadasCaptura(form){
  const w=works[0];
  return{header:header||w.requested_due_date||'',hora:header?hora:w.requested_due_date?w.requested_due_time||'':'',works:[{...w,requested_due_date:'',requested_due_time:''}]};
 }
-// Lo marcado por trabajo en «Lo que envía la clínica» va en works[].sent_items (217); la orden guarda cada objeto una vez.
+// Lo marcado por trabajo en «Lo que envía el dentista/clínica» va en works[].sent_items (217); la orden guarda cada objeto una vez.
 export function huellaCaptura(valor){const f=typeof valor==='string'?JSON.parse(valor):valor;return JSON.stringify({...f,works:(f.works??[]).map(({sent_items,...w})=>w)});}
 const horaDeseada=v=>v?{requested_due_time:v}:{};
 export function payloadCaptura(form,contextId,customerId){
@@ -134,7 +134,7 @@ export function pendientesBarraCaptura(form){
 // «Revise antes de guardar» de la maqueta: piezas sin marcar, dentista sin elegir y pónticos sin tipo.
 // `conEscaneo`: la orden nueva ya tiene un archivo o enlace preparado; el servidor exige algo enviado o un escaneo.
 export function avisosRevisionCaptura(form,{nueva=false,conEscaneo=false}={}){
- const enviado=nueva&&!conEscaneo&&!(form.sent_items??[]).length?['Marque «Lo que envía la clínica» o agregue un escaneo o archivo en «Subir archivo».']:[];
+ const enviado=nueva&&!conEscaneo&&!(form.sent_items??[]).length?['Marque «Lo que envía el dentista/clínica» o agregue un escaneo o archivo en «Subir archivo».']:[];
  const conceptos=(form.works??[]).flatMap((w,i)=>w.catalog_item_id?[]:[`Trabajo ${i+1}: elija ${w.category?'':'el tipo y '}el concepto principal.`]);
  const piezas=(form.works??[]).flatMap((w,i)=>w.category&&!piezasTrabajoCaptura(w).length?[`Trabajo ${i+1}: marque sus piezas en el odontograma.`]:[]);
  return [...conceptos,...piezas,...(form.header?.requesting_dentist_id?[]:['Elija el dentista solicitante.']),...pendientesBarraCaptura(form).map(x=>`Falta el ${x}.`),...enviado];
@@ -173,7 +173,7 @@ export default function CapturaOrdenPage(){
  // Las ediciones de tipo, material y dientes recalculan los estados en boca a partir de los toques; cargar una orden la deja como viene.
  const catalogoRef=useRef(catalog);catalogoRef.current=catalog;
  const editarForm=useCallback(v=>setForm(f=>{const n=v(f);return n===f?f:{...n,tooth_states:estadosBocaCaptura(n.works,catalogoRef.current,n.tooth_states)};}),[]);
- // Al abrir una orden guardada, lo que envía la clínica (por orden) se reparte en los trabajos que lo admiten.
+ // Al abrir una orden guardada, lo que envía el dentista/clínica (por orden) se reparte en los trabajos que lo admiten.
  useEffect(()=>{const tecnico=refs?.technical_catalog;if(!tecnico)return;setForm(f=>f.works.some(w=>w.sent_items!==undefined)||!(f.sent_items??[]).length?f:repartirEnviadosCaptura(f,tecnico.filter(t=>t.catalog_key==='elementos_enviados')));},[refs,form.sent_items]);
  const [quickDentistPending,setQuickDentistPending]=useState(false);
  const [helpTopic,setHelpTopic]=useState('captura.editor');
@@ -404,7 +404,7 @@ export default function CapturaOrdenPage(){
     :<span data-capture-id="captura.captura-orden-page.mensaje-recepcion" data-capture-kind="mensaje">{labContext?'La pone el sistema al registrar':'La registra el laboratorio cuando llega el trabajo.'}</span>}</div>{labContext&&<small className="captura-recepcion-nota">Si el trabajo llegó en otro momento, corríjala en Ajustes administrativos con su motivo.</small>}</div>{labContext&&<><label data-help-id="captura.fechas.deseada">Fecha deseada<input data-capture-id="captura.captura-orden-page.campo-07" type="date" min={refs?.laboratory_today} value={form.header.requested_due_date??''} onChange={e=>{header('requested_due_date',e.target.value);if(!e.target.value)header('requested_due_time','');}}/></label><label data-help-id="captura.fechas.deseada">Hora deseada (opcional)<input data-capture-id="captura.captura-orden-page.campo-hora-deseada" type="time" step="60" disabled={!form.header.requested_due_date} value={form.header.requested_due_time??''} onChange={e=>header('requested_due_time',e.target.value)}/></label></>}</div>}
    {labContext&&form.works.length>1&&<div data-help-id="captura.fechas.trabajo"><button type="button" onClick={()=>setVentanaFechas(true)}>{VENTANA_FECHA_DESEADA_TRABAJO}</button>{ventanaFechas&&<section data-capture-id="captura.captura-orden-page.pantalla-10" role="dialog" aria-label={VENTANA_FECHA_DESEADA_TRABAJO}><h3>{VENTANA_FECHA_DESEADA_TRABAJO}</h3>{form.works.map((w,i)=><label key={w.id} data-capture-instance={w.id}>Trabajo {i+1}<input data-capture-id="captura.captura-orden-page.campo-12" type="date" min={refs?.laboratory_today} value={w.requested_due_date||form.header.requested_due_date||''} onChange={e=>workField(w.id,'requested_due_date',e.target.value)}/></label>)}<button type="button" onClick={()=>setVentanaFechas(false)}>Cerrar</button></section>}</div>}
    </div>
-   {/* Captura simplificada (maqueta aprobada por David, 2026-10-30): cada trabajo lleva sus instrucciones, pruebas, material y piezas, lo que envía la clínica y archivos. */}
+   {/* Captura simplificada (maqueta aprobada por David, 2026-10-30): cada trabajo lleva sus instrucciones, pruebas, material y piezas, lo que envía el dentista/clínica y archivos. */}
    <section data-capture-id="captura.captura-orden-page.pantalla-06" data-help-id="captura.trabajos" className="captura-tarjeta captura-seccion-num captura-seccion-trabajos captura-simple-trabajos"><div className="captura-seccion-cabecera"><h2>Trabajos de la orden <span className="captura-simple-cuenta">({form.works.length})</span></h2></div>
     {choquesBocaCaptura(form.works,catalog).map(x=><p role="alert" key={x} data-capture-id="captura.captura-orden-page.choque-boca" data-capture-instance={x}>{x}</p>)}
     {form.works.map((w,i)=><TrabajoCapturaSimple key={w.id} work={w} index={i} guias={guias} puedeAgregarImplante={selected?.kind==='lab_staff'&&selected.can_capture===true&&session?.lab_capabilities?.includes('ordenes.crear')===true} onImplanteAgregado={item=>setRefs(r=>r?{...r,technical_catalog:[...(r.technical_catalog??[]).filter(x=>!(x.catalog_key===item.catalog_key&&x.code===item.code)),item]}:r)} ranuraArchivos={i===indiceArchivos&&!formularioBloqueado?ranuraArchivos:null} onArchivosAqui={formularioBloqueado?null:()=>setTrabajoArchivos(w.id)} color={COLORES_TRABAJO_CAPTURA[i%COLORES_TRABAJO_CAPTURA.length]} catalog={catalog} technical={refs?.technical_catalog??[]} policy={refs?.proof_policy} form={form} setForm={editarForm} estado={saved&&w.status_label&&<p data-capture-id="captura.captura-orden-page.mensaje-08" data-capture-instance={w.id} data-capture-kind="mensaje">Estado: {w.status_label} · {w.urgent?'Urgente':'Sin urgencia'} · {ETIQUETAS_FECHAS_CAPTURA.compromiso}: {textoFechaCaptura(w.committed_due_date)}</p>} urgencia={<>{/* Decisión de David (2026-10-19 y 2026-10-30): la urgencia se enciende por cliente en Configuración; un trabajo que ya era urgente puede quitarla. */}

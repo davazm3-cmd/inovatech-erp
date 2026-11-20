@@ -8,7 +8,7 @@ import {fijarMetalCaptura,METALES_SIMPLES,fijarDatoClinicoCaptura,TIPOS_SIMPLES,
 
 // Tarjeta de un trabajo en la captura simplificada (maqueta aprobada por David, 2026-10-30):
 // tipo, instrucciones con el material y el odontograma adulto (paso 3), colorímetro (4), terminación cervical (5), diseño (6),
-// pruebas (7), lo que envía la clínica (8) y archivos (9); orden de David del 2026-10-30.
+// pruebas (7), lo que envía el dentista/clínica (8) y archivos (9); orden de David del 2026-10-30.
 // Barras (David, 2026-11-13): el material se llama «Tipo de estructura (barra)» y no lleva terminación cervical; los pasos
 // siguientes se recorren uno. En todos: «Requiere diseño digital» y el odontograma sin «adulto».
 const ADULTOS=dientesDenticion('adulta');
@@ -113,7 +113,7 @@ export default function TrabajoCapturaSimple({work,index,color,catalog,technical
      {p.kind==='otro'&&<input data-capture-id="captura.trabajo-simple.prueba-otra" aria-label={`Cuál es la prueba ${k+1}`} value={p.other_text??''} disabled={bloqueado} onChange={e=>cambiarPlan(plan.map(x=>x.client_key===p.client_key?{...x,other_text:e.target.value}:x))}/>}</>}</div>)}
     <small>{maximo==null?'El laboratorio no ha declarado un máximo de pruebas.':`Máximo ${maximo} pruebas.`} Antes del terminado, una prueba puede regresar varias veces.</small></div>}</>}
   </section>
-  <section className="captura-simple-paso" data-capture-id="captura.trabajo-simple.envios" data-help-id="captura.trabajo.envios" aria-label={`Lo que envía la clínica, trabajo ${n}`}><Paso num={paso(8)}>Lo que envía la clínica</Paso>
+  <section className="captura-simple-paso" data-capture-id="captura.trabajo-simple.envios" data-help-id="captura.trabajo.envios" aria-label={`Lo que envía el dentista/clínica, trabajo ${n}`}><Paso num={paso(8)}>Lo que envía el dentista/clínica</Paso>
    {enviables.length?<><p className="captura-simple-ayuda">Lista para {tipo} ({enviables.length+1} elementos). Si un objeto sirve a varios trabajos, se marca en cada uno; Logística lo regresa una sola vez.</p><div className="captura-simple-envios">{enviables.map(e=><label key={e.code} className="captura-checkbox" data-capture-instance={e.code}><input type="checkbox" data-capture-id="captura.trabajo-simple.envio" checked={marcado(e.code)} disabled={bloqueado} onChange={x=>setForm(f=>marcarEnviadoCaptura(f,work.id,{kind:'catalogo',item_code:e.code},x.target.checked))}/>{e.label}</label>)}
     <label className="captura-checkbox"><input type="checkbox" data-capture-id="captura.trabajo-simple.envio-otro" checked={Boolean(otroMarcado)} disabled={bloqueado} onChange={x=>setForm(f=>marcarEnviadoCaptura(f,work.id,{kind:'otro',other_text:otro},x.target.checked))}/>Otro</label>
     {otroMarcado&&<input data-capture-id="captura.trabajo-simple.envio-otro-texto" aria-label={`Qué otro envía, trabajo ${n}`} value={otroMarcado.other_text??''} disabled={bloqueado} onChange={x=>{setOtro(x.target.value);setForm(f=>marcarEnviadoCaptura(f,work.id,{kind:'otro',other_text:x.target.value},true));}}/>}</div></>
