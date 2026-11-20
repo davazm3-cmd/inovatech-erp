@@ -154,7 +154,7 @@ export function erroresPruebasSimplesCaptura(works){
  return works.flatMap((w,i)=>(w.planned_proofs??[]).filter(p=>activa(p)&&!p.id).flatMap((p,k)=>p.kind==='otro'?((p.other_text??'').trim()?[]:[`Trabajo ${i+1}: escriba cuál es la prueba ${k+1}.`]):p.proof_code?[]:[`Trabajo ${i+1}: elija la prueba ${k+1}.`]));
 }
 
-// Lo que envía la clínica se marca por trabajo. Hasta la migración 216 el servidor lo guarda por orden: se manda la unión.
+// Lo que envía el dentista/clínica se marca por trabajo. Hasta la migración 216 el servidor lo guarda por orden: se manda la unión.
 const claveEnviado=e=>e.kind==='otro'?`otro:${(e.other_text??'').trim().toLowerCase()}`:`cat:${e.item_code}`;
 export function unionEnviadosCaptura(works){const m=new Map();for(const w of works)for(const e of w.sent_items??[])if(!m.has(claveEnviado(e)))m.set(claveEnviado(e),e);return [...m.values()];}
 export function marcarEnviadoCaptura(form,workId,elemento,marcado){

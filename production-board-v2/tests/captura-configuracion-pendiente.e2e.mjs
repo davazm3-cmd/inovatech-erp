@@ -11,8 +11,8 @@ if(!/^innovatech_erp_local_test_[a-z0-9_]{1,40}$/.test(env.ERP_DB_NAME??'')||!/^
 const base=`http://127.0.0.1:${env.ERP_WEB_PORT}`;
 
 // CA-005 · R-05 · R-132: recepción no lee la configuración, pero al abrir la captura ve qué falta; y antes de registrar,
-// «Lo que envía la clínica» dice qué tipo no tiene lista y que solo cuenta un enlace o archivo de escaneo.
-test('CA-005 navegador: recepción ve lo que falta configurar, también la lista de lo que envía la clínica',{timeout:120000},async()=>{
+// «Lo que envía el dentista/clínica» dice qué tipo no tiene lista y que solo cuenta un enlace o archivo de escaneo.
+test('CA-005 navegador: recepción ve lo que falta configurar, también la lista de lo que envía el dentista/clínica',{timeout:120000},async()=>{
  const db=new pg.Pool(ownerDb(cargarConfig()));let browser,apagados=[];
  try{
   // Sin lista para ningún tipo durante la prueba; se restaura al final.
@@ -28,12 +28,12 @@ test('CA-005 navegador: recepción ve lo que falta configurar, también la lista
   const aviso=page.locator('[data-capture-id="captura.aviso-configuracion.mensaje-01"]');await aviso.waitFor();
   const texto=await aviso.innerText();
   assert.match(texto,/^Antes de empezar: falta configurar /);
-  assert.ok(texto.includes(`la lista de lo que envía la clínica para ${fija}`),texto);
+  assert.ok(texto.includes(`la lista de lo que envía el dentista/clínica para ${fija}`),texto);
   for(const scope of faltan)assert.ok(texto.includes(queAmbitoCaptura(scope)),`${scope}: ${texto}`);
   assert.deepEqual(configuracion,[],'el aviso no depende de leer la configuración');
   await elegirPrimerDentista(page);
   await page.getByRole('article',{name:'Trabajo 1',exact:true}).getByRole('radiogroup',{name:'Tipo del trabajo 1'}).getByRole('radio',{name:fija,exact:true}).check();
-  await page.getByRole('region',{name:'Lo que envía la clínica, trabajo 1'}).getByText('El laboratorio no ha configurado qué se envía para este tipo.').waitFor();
+  await page.getByRole('region',{name:'Lo que envía el dentista/clínica, trabajo 1'}).getByText('El laboratorio no ha configurado qué se envía para este tipo.').waitFor();
   assert.deepEqual(errors,[]);
  }finally{
   if(apagados.length)await db.query('UPDATE tech_catalog_items SET active=true,revision=revision+1 WHERE laboratory_id=$1 AND id=ANY($2::uuid[])',[LAB_ID,apagados]);

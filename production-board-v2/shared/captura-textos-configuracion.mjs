@@ -21,10 +21,10 @@ export const queAmbitoCaptura = scope => QUE_AMBITO_CAPTURA[scope] ?? `el ámbit
 
 // Ámbitos que se avisan al abrir la captura (CA-005).
 export const AMBITOS_AVISO_CAPTURA = Object.freeze(['laboratorio.calendario', 'ordenes.duplicados', 'ordenes.repeticion']);
-// tiposSinElementos: etiquetas de los tipos de trabajo sin lista de «Lo que envía la clínica» (R-132): sin ella, solo un
+// tiposSinElementos: etiquetas de los tipos de trabajo sin lista de «Lo que envía el dentista/clínica» (R-132): sin ella, solo un
 // enlace o archivo de escaneo permite registrar o enviar.
 export const textoAvisoConfiguracionCaptura = (faltan, tiposSinElementos = []) => {
-  const que = [...faltan.map(queAmbitoCaptura), ...(tiposSinElementos.length ? [`la lista de lo que envía la clínica para ${tiposSinElementos.join(', ')}`] : [])];
+  const que = [...faltan.map(queAmbitoCaptura), ...(tiposSinElementos.length ? [`la lista de lo que envía el dentista/clínica para ${tiposSinElementos.join(', ')}`] : [])];
   const efecto = [...faltan.map(s => ({ 'laboratorio.calendario': 'proponer fechas', 'ordenes.duplicados': 'registrar ni enviar órdenes', 'ordenes.repeticion': 'crear repeticiones' })[s]).filter(Boolean),
     ...(tiposSinElementos.length ? ['aceptar elementos enviados de esos tipos (solo cuenta un enlace o archivo de escaneo)'] : [])];
   return `Antes de empezar: falta configurar ${que.join(', ')}. Pida a quien administra la configuración que lo complete; sin eso, la captura no puede ${efecto.join(', ')}.`;
