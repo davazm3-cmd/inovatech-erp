@@ -399,7 +399,7 @@ como lo pide esta SPEC.
 | **Notas internas** | Texto del laboratorio que la clínica nunca ve (4,000 caracteres). | `order_notes` (`migrations/022_flujo.sql:307-338`) | DP26; H-120 |
 | **Chat de la orden** | Hilo de mensajes de una orden entre la clínica o el dentista independiente y el laboratorio. Los mensajes no se editan ni se borran (2,000 caracteres) y el hilo se cierra con la orden. No es una nota interna: lo ven los dos lados. | No existe (E-01) | DEC-CAP-44; DP26 |
 | **Observaciones de la devolución** | Lo que el laboratorio escribe al devolver un pedido. Las lee quien debe corregir. | `order_reviews.observations` | — |
-| **Archivo** | Adjunto de la orden. Visibilidad: operacional (ambos lados), comercial (solo quien ve dinero) o interna (solo el laboratorio). El laboratorio puede reclasificarlo con motivo (R-147). | `attachments`, `attachment_contents` (`migrations/019_base_modulos.sql:188-221`) | DP26; H-140 |
+| **Archivo** | Adjunto de la orden. Visibilidad: compartida (laboratorio y clínica), comercial (solo quien ve dinero) o interna (solo el laboratorio). El laboratorio puede reclasificarlo con motivo (R-147). | `attachments`, `attachment_contents` (`migrations/019_base_modulos.sql:188-221`) | DP26; H-140 |
 | **Enlace de escaneo** | Dirección web del escaneo (2,048 caracteres). | No existe | H-108; DP25 |
 | **Folio** | Identificador visible que asigna el sistema cuando la orden deja de ser privada; un borrador no lo tiene (DEC-CAP-79). Nunca se reutiliza. | `order_admin.folio`; ajuste `ordenes.folio` | H-143; H-169 |
 | **Folio externo** | Retirado por decisión de David (2026-10-05, DEC-CAP-81): no existe. Si el pedido llega en una hoja con un folio anterior a la aplicación, la orden se captura sin ese folio; el único folio es el que da el sistema (R-35). | — | DEC-CAP-81; H-143 |
@@ -559,7 +559,7 @@ lee el detalle clínico (O-2, D5); los contextos solo los crean el propietario o
 | Cotización previa | `ordenes.revisar` más economía. Sin economía, solo la lista de conceptos sin precio | Administración; Coordinación solo ve los faltantes | `src/modulos/tablero-ordenes.js:135, 158-162` |
 | Cuenta del cliente: cargos, pagos, saldo y crédito | `finanzas.leer`, en Finanzas (fuera de la captura) | Administración, Finanzas, Dirección | `migrations/024_cxc.sql` |
 | Notas internas | Leer: `ordenes.leer` o `produccion.leer`. Escribir: `ordenes.gestionar`, `produccion.operar` o `calidad.inspeccionar` | Todos leen; escriben Administración, Recepción, Coordinación, Técnico y Calidad | `src/modulos/tablero-ordenes.js:410` |
-| Archivos operacionales e internos | `ordenes.leer`, `produccion.leer` o `calidad.leer` | Todos | `src/modulos/tablero-ordenes.js:68` |
+| Archivos internos | `ordenes.leer`, `produccion.leer` o `calidad.leer` | Todos | `src/modulos/tablero-ordenes.js:68` |
 | Archivos comerciales | Además, `ordenes.economia` o `finanzas.leer` | Administración, Finanzas, Dirección | `src/modulos/archivos.js:12` |
 | Clientes y dentistas del laboratorio | `dentistas.leer` | Administración, Recepción, Coordinación, Finanzas, Logística, Dirección | `src/modulos/dentistas.js:20` |
 | Bitácora de la orden | `ordenes.leer` (actividad de la orden); `auditoria.leer` (auditoría general) | Todos; la auditoría general, Administración y Dirección | `migrations/022_flujo.sql:170-185`; `migrations/019_base_modulos.sql:131-143` |
@@ -578,7 +578,7 @@ lee el detalle clínico (O-2, D5); los contextos solo los crean el propietario o
 | Cotización previa: el precio del laboratorio de cada renglón mientras captura | Sí (R-22, R-233) | No | No | Sí (R-22, R-233) | Decisión de David (2026-10-05), que cambia DP26 en esta parte; DP21 |
 | Cuenta: cargos, pagos y saldo | Sí, de toda la clínica y por dentista (cargos por orden agrupados por el dentista solicitante, con subtotal; decisión de David, 2026-10-21), si la política «Qué ve la clínica» incluye «Estado de cuenta» (R-229) [I] | **Nunca** | **Nunca** | Sí, la suya | DP21; ACC-02; ACC-03 |
 | Notas internas del laboratorio | No | No | No | No | DP26 |
-| Archivos operacionales | Sí | Sí | Sí | Sí | `src/order-access.js:159-166` |
+| Archivos internos | Sí | Sí | Sí | Sí | `src/order-access.js:159-166` |
 | Archivos comerciales | Sí | No | No | Sí | `src/order-access.js:161-164`; ACC-03 |
 | Archivos internos | No | No | No | No | DP26; `migrations/019_base_modulos.sql:195` |
 | Clientes y dentistas del laboratorio | No. Solo los dentistas vinculados a su clínica, para elegir al solicitante | Igual; al personal que el laboratorio restringió, solo los dentistas asignados o los de las sucursales asignadas (sin asignación, toda la clínica; DEC-CAP-39) | Solo él mismo | Solo él mismo | DP26; `src/app.js:78-91` |
@@ -6157,7 +6157,7 @@ nunca reclasifica. Las filas de hoy conservan su clase hasta que el laboratorio 
   salen al portal, y comerciales, que solo ve quien ve dinero; cada archivo muestra autor y lado. Decisión de David
   (2026-10-05, CLI-03): el laboratorio reclasifica con motivo, en un registro de solo alta; la clínica nunca. Corrige H-140 (sin visibilidad ni autor: `packages/shared/src/schema.ts:339`),
   RL-270, RL-273 y H-65. Conserva LABDEN H-106 (validación por contenido, aislamiento por laboratorio y baja lógica).
-- **Inovatech hoy:** visibilidad `operacional`, `comercial` o `interna` y autor
+- **Inovatech hoy:** visibilidad `comercial` o `interna` y autor
   (`migrations/019_base_modulos.sql:195`); la entidad «orden» solo deja subir y leer a permisos del laboratorio
   (`src/modulos/tablero-ordenes.js:68-70`); hay una proyección para el portal que ninguna ruta usa y que espera
   valores que la tabla no tiene (`src/order-access.js:159-167`). Faltan la clase compartida con la clínica y la
@@ -11314,7 +11314,7 @@ un archivo compartido, descríbelo en tu informe (archivo, cambio y motivo) en l
 
 - **Hoy:** la entidad «orden» solo deja subir y leer a permisos del laboratorio (`src/modulos/tablero-ordenes.js:68-70` — `subir: ['ordenes.gestionar', 'produccion.operar', 'calidad.inspeccionar']`). Hay una proyección para el portal, pero ninguna ruta
   la usa y espera valores que la tabla no tiene (`src/order-access.js:159-167` — `'operational'`, `'commercial'`,
-  `classification_verified`; la tabla usa `'operacional','comercial','interna'`, `migrations/019_base_modulos.sql:195`). La
+  `classification_verified`; la tabla usa `'comercial','interna'`, `migrations/019_base_modulos.sql:195`). La
   validación por firma ya existe (`src/dominio/archivos.js:19-29`). [O]
 - **Pedir a:** núcleo (Archivos) y núcleo de Órdenes.
 - **Decidido:** DEC-CAP-42 (aprobada por David el 2026-10-05): hay archivos internos, que nunca salen al portal; los
@@ -12226,7 +12226,7 @@ DEC-CAP-36 (cargo), DEC-CAP-37 (cancelar) y DEC-CAP-39 (usuarios del portal), qu
   notas internas, no los archivos. ¿Hay archivos internos? Y, como la clase de un archivo es inmutable
   (`migrations/019_base_modulos.sql:206-213`), ¿se pueden reclasificar los archivos de hoy para que salgan al portal, con
   un registro de solo alta (`attachment_visibility_changes`, §5.10), quién lo hace y desde qué clase?
-- **Hoy:** `attachments.visibility` admite `operacional`, `comercial` e `interna` (`migrations/019_base_modulos.sql:195`); en LABDEN todo
+- **Hoy:** `attachments.visibility` admite `comercial` e `interna` (`migrations/019_base_modulos.sql:195`); en LABDEN todo
   archivo del laboratorio lo ve el dentista (RL-270; H-140). §4 ya los propone (R-147).
 - **Impacto:** privacidad; operación.
 - **Recomendación (aprobada por David el 2026-10-05):** sí: un archivo «interno» nunca sale al portal, igual que una nota interna;

@@ -219,7 +219,7 @@ const Evidencias = ({ partida, canUpload, onUploaded }) => {
     if (!file) return;
     setSubiendo(true);
     try {
-      await subirArchivo({ entidad: 'unidad', id: partida.uuid, file, visibilidad: 'operacional', categoria: 'evidencia' });
+      await subirArchivo({ entidad: 'unidad', id: partida.uuid, file, visibilidad: 'interna', categoria: 'evidencia' });
       toast.success(`Evidencia adjuntada a ${partida.id}`, { description: file.name });
       files.reload();
       onUploaded?.();

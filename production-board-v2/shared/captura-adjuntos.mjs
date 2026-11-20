@@ -5,7 +5,7 @@ export function estadoAdjuntoCaptura(attachment,{lastVisibility=null,lastWithdra
 }
 export function puedeLeerAdjuntoCaptura(state,{portal=false,commercialAccess=false}={}){
  if(!portal)return state.visibility!=='comercial'||commercialAccess;
- // Las filas históricas no salen al portal sólo por tener la vieja clase operacional.
+ // Las filas anteriores a la Captura (sin lado de quien subió ni reclasificación) no salen al portal.
  if(!state.side&&!state.explicitVisibility)return false;
  return state.visibility==='compartida'||state.visibility==='comercial'&&commercialAccess;
 }

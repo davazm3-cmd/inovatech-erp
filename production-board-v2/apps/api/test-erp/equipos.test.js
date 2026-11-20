@@ -39,7 +39,7 @@ async function crearEquipo(extra = {}, who = S.admin) {
   return {id: r.body.equipment_id, code};
 }
 async function evidencia(ot, who = S.admin) {
-  const r = await http.raw(who, {method: 'POST', url: `/api/v1/archivos?entidad=equipo_ot&id=${ot}&nombre=evidencia-prueba.pdf&visibilidad=operacional&categoria=evidencia`,
+  const r = await http.raw(who, {method: 'POST', url: `/api/v1/archivos?entidad=equipo_ot&id=${ot}&nombre=evidencia-prueba.pdf&visibilidad=interna&categoria=evidencia`,
     payload: PDF, headers: {'content-type': 'application/octet-stream', 'idempotency-key': randomUUID()}});
   assert.equal(r.status, 201, JSON.stringify(r.body));
 }
