@@ -78,7 +78,7 @@ const Mensajero = () => {
     if (!file) return;
     setSubiendo(true);
     try {
-      await subirArchivo({ entidad: 'envio', id: p.shipment_id, file, visibilidad: 'operacional', categoria: 'evidencia_entrega' });
+      await subirArchivo({ entidad: 'envio', id: p.shipment_id, file, visibilidad: 'interna', categoria: 'evidencia_entrega' });
       toast.success(`Evidencia adjunta a ${p.code}`, { description: file.name });
       await query.reload();
     } catch (e) {

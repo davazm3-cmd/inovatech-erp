@@ -402,7 +402,7 @@ classDiagram
   order_export_works "*" --> "1" catalog_exocad_versions : equivalencia
 ```
 
-`attachments.visibility`: `operacional | comercial | interna | compartida`; `uploader_side`: `clinica | laboratorio`. `attachment_withdrawals.kind`: `retiro | restauracion`. El historial de visibilidad y retiro lleva `seq` y motivo de 1 a 500. `order_exports` y `catalog_exocad_versions` son inmutables. La relación de `order_export_works` con la equivalencia es conceptual (por catálogo); no hay clave foránea directa.
+`attachments.visibility`: `comercial | interna | compartida` (`operacional` se fusionó en `interna` en la migración 229; el historial de reclasificación la conserva como clase anterior); `uploader_side`: `clinica | laboratorio`. `attachment_withdrawals.kind`: `retiro | restauracion`. El historial de visibilidad y retiro lleva `seq` y motivo de 1 a 500. `order_exports` y `catalog_exocad_versions` son inmutables. La relación de `order_export_works` con la equivalencia es conceptual (por catálogo); no hay clave foránea directa.
 
 ### 4.5 Casos, repetición, mensajes y pruebas
 

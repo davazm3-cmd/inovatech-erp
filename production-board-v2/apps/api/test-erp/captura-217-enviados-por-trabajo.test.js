@@ -109,7 +109,7 @@ test('e) archivo subido con trabajo queda vinculado y la lista trae work_positio
  assert.equal(ajeno.status,422,JSON.stringify(ajeno.body));assert.equal(ajeno.body.code,'TRABAJO_AJENO');
  assert.equal((await owner.query("SELECT count(*)::int n FROM attachments WHERE laboratory_id=$1 AND entity='orden' AND entity_id=$2 AND file_name='ajeno-217.pdf'",[lab,a.order_id])).rows[0].n,0,'el 422 no deja el archivo guardado');
  // Con otra entidad el metadato no se admite.
- const otraEntidad=await http.raw(admin,{method:'POST',url:`/api/v1/archivos?${new URLSearchParams({entidad:'envio',id:randomUUID(),nombre:'x.pdf',visibilidad:'operacional',trabajo:w1})}`,payload:Buffer.from('x'),headers:{'content-type':'application/octet-stream','idempotency-key':randomUUID()}});
+ const otraEntidad=await http.raw(admin,{method:'POST',url:`/api/v1/archivos?${new URLSearchParams({entidad:'envio',id:randomUUID(),nombre:'x.pdf',visibilidad:'interna',trabajo:w1})}`,payload:Buffer.from('x'),headers:{'content-type':'application/octet-stream','idempotency-key':randomUUID()}});
  assert.equal(otraEntidad.status,400,JSON.stringify(otraEntidad.body));
 });
 

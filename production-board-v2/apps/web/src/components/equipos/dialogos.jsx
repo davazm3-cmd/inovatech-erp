@@ -756,7 +756,7 @@ export const CierreSheet = ({ open, onOpenChange, orden, liberarPorDefecto = fal
             </div>
           )}
           <Campo label="Resolución / trabajo realizado" required><Textarea value={resolucion} onChange={(e) => setResolucion(e.target.value)} className="min-h-[80px] text-xs" maxLength={4000} /></Campo>
-          <Adjuntos entidad="equipo_ot" id={orden.id} puedeGestionar={puedeGestionar} categoria="evidencia" visibilidad="operacional" onCount={setEvidencias}
+          <Adjuntos entidad="equipo_ot" id={orden.id} puedeGestionar={puedeGestionar} categoria="evidencia" visibilidad="interna" onCount={setEvidencias}
             titulo={`Evidencia${exigeEvidencia ? ' (obligatoria para cerrar)' : ''}`} vacio="Sin evidencia adjunta (PDF o imagen)." />
           <div className="grid gap-1.5">
             <span className="text-[11px] font-medium">Refacciones y costos</span>

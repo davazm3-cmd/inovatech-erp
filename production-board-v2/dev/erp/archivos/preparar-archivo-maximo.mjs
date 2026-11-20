@@ -18,7 +18,7 @@ export async function prepararArchivoRetirado({config,client}) {
   const app=await createApp(config);
   const headers={cookie:`innovatech_session=${token}`,origin:config.origin,'x-csrf-token':csrf};
   try {
-    const uploaded=await app.inject({method:'POST',url:`/api/v1/archivos?entidad=orden&id=${order.id}&nombre=retirado-sintetico.pdf&visibilidad=operacional`,
+    const uploaded=await app.inject({method:'POST',url:`/api/v1/archivos?entidad=orden&id=${order.id}&nombre=retirado-sintetico.pdf&visibilidad=interna`,
       headers:{...headers,'idempotency-key':randomUUID(),'content-type':'application/octet-stream'},payload:Buffer.from('%PDF-1.7 SINTETICO retirado')});
     assert.equal(uploaded.statusCode,201,uploaded.body);
     const id=uploaded.json().attachment_id;
@@ -43,7 +43,7 @@ export async function prepararArchivoMaximo({config,client,storage}) {
   const content=Buffer.alloc(bytes);content.write('STL SINTETICO - prueba de limite, sin uso clinico');content.writeUInt32LE(triangles,80);
   const app=await createApp({...config,almacenamientoArchivos:{provider:'s3'}},{almacenamientoArchivos:storage});
   try {
-    const result=await app.inject({method:'POST',url:`/api/v1/archivos?entidad=orden&id=${old.id}&nombre=maximo-sintetico.stl&visibilidad=operacional`,
+    const result=await app.inject({method:'POST',url:`/api/v1/archivos?entidad=orden&id=${old.id}&nombre=maximo-sintetico.stl&visibilidad=interna`,
       headers:{cookie:`innovatech_session=${token}`,origin:config.origin,'x-csrf-token':csrf,'idempotency-key':randomUUID(),'content-type':'application/octet-stream'},payload:content});
     assert.equal(result.statusCode,201,result.body);
     const id=result.json().attachment_id;

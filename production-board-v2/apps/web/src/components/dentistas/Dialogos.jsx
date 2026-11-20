@@ -240,7 +240,7 @@ export function SubirArchivoDialog({ open, onClose, entidadFija = null, opciones
             <Selector value={categoria} onChange={setCategoria} ninguno="Sin clasificar" options={(opciones?.categorias_archivo ?? []).map((c) => ({ value: c.code, label: c.label }))} />
           </Campo>
           <Campo label="Visibilidad" hint={economia ? 'Comercial: solo personal con permiso de economía.' : 'La visibilidad comercial exige permiso de economía.'}>
-            <Selector value={visibilidad} onChange={setVisibilidad} options={[{ value: 'interna', label: 'Interna' }, { value: 'operacional', label: 'Operacional' },
+            <Selector value={visibilidad} onChange={setVisibilidad} options={[{ value: 'interna', label: 'Interna' },
               ...(economia ? [{ value: 'comercial', label: 'Comercial (economía)' }] : [])]} />
           </Campo>
         </div>
