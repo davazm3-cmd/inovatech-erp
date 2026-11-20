@@ -110,7 +110,7 @@ async function pasosTrabajoCaptura(c,config,w,old){
  const design_note=requires_design===true?(pick('design_note')?.trim()||null):null;
  if(shade)await normalizarColoresVersionados(c,config,{colors:{work:shade}},{previous:{colors:old?.shade?{work:old.shade}:{}}});
  if(cervical_finish_code&&cervical_finish_code!==old?.cervical_finish_code&&!(await c.query("SELECT 1 FROM tech_catalog_items WHERE laboratory_id=$1 AND catalog_key='terminaciones_cervicales' AND code=$2 AND active",[config.labId,cervical_finish_code])).rowCount)
-  throw new ApiError(422,'TERMINACION_NO_VALIDA','La terminación cervical ya no está en la lista del laboratorio. Elija otra.');
+  throw new ApiError(422,'TERMINACION_NO_VALIDA','La terminación cervical ya no está en la lista del laboratorio. Elige otra.');
  // Metal (220): solo lo guarda un concepto que lo pide; en otro concepto queda vacío.
  const metal_process=pick('metal_process')&&w.catalog_item_id&&await pideMetalConcepto(c,config,w.catalog_item_id)?pick('metal_process'):null;
  return {shade,cervical_finish_code,requires_design,design_note,metal_process};
@@ -143,14 +143,14 @@ export async function guardarOrdenCaptura(c,config,{auth,key,body,orderId=null,s
  const edicionPresupuestoLab=Boolean(existing&&!edicionEnviada&&!conversionPresupuesto&&kindLab(authority.context)&&existing.cycle.published_at&&existing.cycle.review_status==='borrador'&&!existing.cycle.discarded_at);
  if(existing&&((!conversionPresupuesto&&!edicionEnviada&&!edicionPresupuestoLab&&existing.captured_by!==auth.user_id)||existing.customer_id!==body.customer_id))throw new ApiError(403,'NO_AUTORIZADO');
  if(existing&&!edicionEnviada&&(existing.cycle.review_status!=='borrador'||(existing.cycle.published_at&&!conversionPresupuesto&&!edicionPresupuestoLab)||existing.cycle.discarded_at))throw new ApiError(409,'ESTADO_NO_PERMITE','Esta orden no es un borrador privado editable.');
- if(existing&&existing.revision!==body.expected_revision)throw new ApiError(409,'REVISION_CAMBIO','El borrador cambió; vuelva a consultarlo.');
+ if(existing&&existing.revision!==body.expected_revision)throw new ApiError(409,'REVISION_CAMBIO','El borrador cambió; vuelve a consultarlo.');
  // Derivar antes de comparar versiones: celdas y geometría no son autoridad del navegador.
  if(existing&&!edicionEnviada)exigirDientesDentroBorrador(existing.header.dentition,body);
  const inputGraph={dentition:body.header.dentition,tooth_states:body.tooth_states,works:body.works};
  const catalogo=await cargarCatalogoOdontograma(c,config,inputGraph);
  // V-359 (R-61): después de enviar, el tipo de un trabajo conservado no cambia (decisión de David, 2026-10-21).
  if(edicionEnviada&&body.works.some(w=>{const old=existing.works.find(x=>x.work_id===w.work_id),item=catalogo.get(`${w.catalog_item_id}/${w.catalog_item_version}`);return old&&item&&item.category!==old.selected_type;}))
-  throw new ApiError(422,'TIPO_NO_EDITABLE','Después de enviar, el tipo de un trabajo no cambia: retire el trabajo y agregue otro.');
+  throw new ApiError(422,'TIPO_NO_EDITABLE','Después de enviar, el tipo de un trabajo no cambia: retira el trabajo y agrega otro.');
  exigirPrincipalDeclaradoCaptura(body.works,catalogo);
  body={...body,works:body.works.map(w=>{const item=catalogo.get(`${w.catalog_item_id}/${w.catalog_item_version}`),old=existing?.works.find(x=>x.work_id===w.work_id);const details=w.details??old?.details??{};const errors=validarDetallesPorEsquemaCaptura(item?.details_schema_version,details);if(errors.length)throw new ApiError(422,'DETALLE_CLINICO_INVALIDO',errors[0]);return{...w,details:proyectarDetallesColoresCaptura(details)};})};
  for(const w of body.works)await normalizarColoresVersionados(c,config,w.details,{previous:existing?.works.find(old=>old.work_id===w.work_id)?.details??{}});
@@ -176,7 +176,7 @@ export async function guardarOrdenCaptura(c,config,{auth,key,body,orderId=null,s
     const v=catalogo.get(`${itemId}/${itemVersion}`),current=(await c.query('SELECT current_version::text AS version FROM catalog_items WHERE laboratory_id=$1 AND id=$2',[config.labId,itemId])).rows[0];
     const old=existing?.works.find(x=>x.work_id===w.work_id)?.lines.find(x=>x.line_key===l.line_key);
     const preserved=old&&((old.catalog_item_id===itemId&&old.catalog_item_version===itemVersion)||(old.material_item_id===itemId&&old.material_item_version===itemVersion)||old.teeth.some(t=>t.replacement_material_item_id===itemId&&t.replacement_material_item_version===itemVersion));
-    if(!v?.enabled||!preserved&&current?.version!==itemVersion)throw new ApiError(422,'CONCEPTO_INACTIVO','Seleccione un concepto vigente del catálogo.');
+    if(!v?.enabled||!preserved&&current?.version!==itemVersion)throw new ApiError(422,'CONCEPTO_INACTIVO','Selecciona un concepto vigente del catálogo.');
    }
   }
  }

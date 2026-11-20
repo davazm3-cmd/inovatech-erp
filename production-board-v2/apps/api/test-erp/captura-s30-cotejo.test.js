@@ -77,7 +77,7 @@ test('CA-127 CASO-064: recepción 2026-09-29 y compromiso 2026-09-14 se rechaza 
  const r=await e.aceptar(f,'2026-09-14');
  assert.ok([409,422].includes(r.status),JSON.stringify(r.body));
  const errores=r.body.acceptance_errors??[r.body];const err=errores.find(x=>x.code==='COMPROMISO_ANTES_DE_RECEPCION');assert.ok(err,JSON.stringify(r.body));
- assert.equal(err.message,'La fecha compromiso (2026-09-14) es anterior a la recepción (2026-09-29). Revise las dos fechas.');
+ assert.equal(err.message,'La fecha compromiso (2026-09-14) es anterior a la recepción (2026-09-29). Revisa las dos fechas.');
  assert.equal((await e.owner.query("SELECT count(*)::int n FROM order_reviews WHERE laboratory_id=$1 AND order_id=$2",[e.config.labId,f.id])).rows[0].n,0,'no se aceptó');
 });
 // El 422 de V-055 es del cambio de compromiso ya aceptado (captura-s30-compromiso.test.js:65); en la aceptación la SPEC (§6478, V-252) agrupa los errores en 409 ACEPTACION_INCOMPLETA y el código viaja en acceptance_errors, que es lo que verifica la prueba anterior.

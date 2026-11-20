@@ -24,9 +24,9 @@ const rechazar = (motivo, mensaje) => {throw new RechazoArchivo(motivo, mensaje)
 
 // ── 1. Nombre, tamaño y firma ───────────────────────────────────────────────────────────────────────────────
 const EXTENSIONES_RECHAZADAS = {
-  xlsm: ['MACROS', 'Los libros con macros (.xlsm) no se aceptan. Guarde el archivo como «Libro de Excel (.xlsx)» sin macros.'],
-  xlsb: ['FORMATO_NO_ADMITIDO', 'El formato binario (.xlsb) no se acepta. Guarde el archivo como «Libro de Excel (.xlsx)».'],
-  xls: ['FORMATO_NO_ADMITIDO', 'El formato antiguo (.xls) puede ocultar macros y no se acepta. Guarde el archivo como «Libro de Excel (.xlsx)».'],
+  xlsm: ['MACROS', 'Los libros con macros (.xlsm) no se aceptan. Guarda el archivo como «Libro de Excel (.xlsx)» sin macros.'],
+  xlsb: ['FORMATO_NO_ADMITIDO', 'El formato binario (.xlsb) no se acepta. Guarda el archivo como «Libro de Excel (.xlsx)».'],
+  xls: ['FORMATO_NO_ADMITIDO', 'El formato antiguo (.xls) puede ocultar macros y no se acepta. Guarda el archivo como «Libro de Excel (.xlsx)».'],
   xltm: ['MACROS', 'Las plantillas con macros (.xltm) no se aceptan.'],
   csv: ['FORMATO_NO_ADMITIDO', 'Solo se aceptan libros de Excel (.xlsx), no archivos de texto (.csv).'],
 };
@@ -218,7 +218,7 @@ function comprobarTexto(ref, texto) {
   if (texto.length > LIMITES.textoCelda) rechazar('CELDA_GRANDE', `La celda ${ref} tiene más de ${LIMITES.textoCelda} caracteres.`);
   // Se admite «+» o «-» inicial solo si el resto no tiene letras ni «=» ni «@» (teléfono «+52 55 1234 5678», celda «-»).
   if (/^[=+\-@\t\r]/.test(texto) && !NUMERO_TEXTO.test(texto) && !TELEFONICO.test(texto)) {
-    rechazar('FORMULA_EN_TEXTO', `La celda ${ref} empieza con «${texto[0] === '\t' || texto[0] === '\r' ? 'un carácter de control' : texto[0]}», que Excel interpretaría como fórmula. Quite ese carácter.`);
+    rechazar('FORMULA_EN_TEXTO', `La celda ${ref} empieza con «${texto[0] === '\t' || texto[0] === '\r' ? 'un carácter de control' : texto[0]}», que Excel interpretaría como fórmula. Quita ese carácter.`);
   }
 }
 function cadenasCompartidas(xml, nombre) {
@@ -243,7 +243,7 @@ function leerHoja(xml, nombre, compartidas) {
   let celda = null, campo = null, textoV = '', textoIs = '', enIs = false, fonetica = 0;
   for (const t of tokensXml(xml, nombre)) {
     if (t.tipo === 'apertura') {
-      if (t.nom === 'f') rechazar('FORMULA', `La hoja «${nombre}» contiene fórmulas. Pegue solo valores (Pegado especial › Valores).`);
+      if (t.nom === 'f') rechazar('FORMULA', `La hoja «${nombre}» contiene fórmulas. Pega solo valores (Pegado especial › Valores).`);
       if (t.nom === 'c') {
         const {columna, fila} = columnaDe(t.attrs.r);
         const tipo = t.attrs.t ?? 'n';
@@ -306,7 +306,7 @@ export function leerLibroSeguro({nombre, contenido, hoja}) {
   const partes = new Map();
   for (const {nombre: n, datos} of leerZip(contenido)) {
     for (const [patron, motivo, texto] of RUTAS_PROHIBIDAS) {
-      if (patron.test(n) && !(/\.bin$/i.test(n) && /^xl\/printerSettings\//i.test(n) && patron === RUTAS_PROHIBIDAS[0][0])) rechazar(motivo, `${texto} Guárdelo como libro .xlsx sin ese contenido.`);
+      if (patron.test(n) && !(/\.bin$/i.test(n) && /^xl\/printerSettings\//i.test(n) && patron === RUTAS_PROHIBIDAS[0][0])) rechazar(motivo, `${texto} Guárdalo como libro .xlsx sin ese contenido.`);
     }
     partes.set(n, datos);
   }
@@ -321,7 +321,7 @@ export function leerLibroSeguro({nombre, contenido, hoja}) {
   for (const t of tokensXml(xmls.get('xl/workbook.xml'), 'xl/workbook.xml')) {
     if (t.tipo === 'apertura' && t.nom === 'sheet' && t.attrs.name === hoja) destino = rels.get(t.attrs.id);
   }
-  if (!destino) rechazar('HOJA_AUSENTE', `El libro no tiene una hoja llamada «${hoja}». Use la plantilla del ERP.`);
+  if (!destino) rechazar('HOJA_AUSENTE', `El libro no tiene una hoja llamada «${hoja}». Usa la plantilla del ERP.`);
   const ruta = destino.startsWith('/') ? destino.slice(1) : `xl/${destino}`;
   if (!/^xl\/worksheets\/[A-Za-z0-9_-]+\.xml$/.test(ruta) || !xmls.has(ruta)) rechazar('NO_ES_LIBRO', 'La hoja del libro no es una hoja de cálculo válida.');
   const compartidas = xmls.has('xl/sharedStrings.xml') ? cadenasCompartidas(xmls.get('xl/sharedStrings.xml'), 'xl/sharedStrings.xml') : [];

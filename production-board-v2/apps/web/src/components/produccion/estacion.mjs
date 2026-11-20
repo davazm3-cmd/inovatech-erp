@@ -38,11 +38,11 @@ export function revisarManual(texto, pin) {
   const leido = leerCodigoEscaneo(texto, { manual: true });
   if (leido.tipo === 'unidad') return { ok: true, tipo: 'unidad', resumen: `Registrar la UP ${String(texto).trim()} en esta estación.` };
   if (leido.tipo === 'gafete') {
-    if (!/^[0-9]{4,8}$/.test(String(pin ?? ''))) return { ok: false, motivo: 'Escriba el PIN del gafete (4 a 8 dígitos).' };
+    if (!/^[0-9]{4,8}$/.test(String(pin ?? ''))) return { ok: false, motivo: 'Escribe el PIN del gafete (4 a 8 dígitos).' };
     return { ok: true, tipo: 'gafete', resumen: `Identificarse con el gafete ${leido.codigoEmpleado}.` };
   }
   if (leido.motivo === 'digito') return { ok: false, motivo: 'El dígito verificador no coincide.' };
-  if (leido.motivo === 'sin_digito') return { ok: false, motivo: 'Escriba el código corto impreso en la etiqueta (número, guion y dígito).' };
+  if (leido.motivo === 'sin_digito') return { ok: false, motivo: 'Escribe el código corto impreso en la etiqueta (número, guion y dígito).' };
   return { ok: false, motivo: 'Código no reconocido.' };
 }
 

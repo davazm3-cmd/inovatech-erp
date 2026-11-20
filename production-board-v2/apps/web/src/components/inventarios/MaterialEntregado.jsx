@@ -340,7 +340,7 @@ function FilaEntrega({ e, costos, abierta, onHistoria, onResolver, onEvaluar, on
 const Rendimiento = ({ units }) => (units?.yield_per_unit ? (
   <p className="rounded-md border border-sky-200 bg-sky-50 px-2.5 py-1.5 text-[11px] text-sky-900" data-testid="mat-rendimiento">
     Rendimiento estimado del catálogo: {fmtQty(units.yield_per_unit)} {units.yield_label || 'piezas'} por {units.unit}. Es una estimación: las piezas fabricadas
-    {' '}no se convierten en una medición física. Mida solo el remanente realmente aprovechable con un método soportado; si no puede medirse, déjelo pendiente.
+    {' '}no se convierten en una medición física. Mide solo el remanente realmente aprovechable con un método soportado; si no puede medirse, déjalo pendiente.
   </p>
 ) : null);
 
@@ -400,7 +400,7 @@ function ResolverDialog({ e, origen = 'pendiente', motivos, motivosExceso = [], 
   const errores = [
     malas.length ? 'Cantidad inválida (hasta 4 decimales, mayor que cero).' : null,
     suma > pendiente ? `Excede lo ${asignado ? 'asignado' : 'pendiente'} (${fmtQty(disponible, e.unit)}).` : null,
-    v.perdido && !v.motivo ? 'Elija el motivo de la pérdida.' : null,
+    v.perdido && !v.motivo ? 'Elige el motivo de la pérdida.' : null,
   ].filter(Boolean);
   const enviar = async () => {
     const body = { expected_revision: e.revision, lines: lineas, ...(v.nota ? { note: v.nota } : {}),
@@ -490,12 +490,12 @@ function EvaluarDialog({ sujeto, origen = 'pendiente', x, almacenes, personas, o
   const destino = almacen || (destinos.some((w) => w.id === omision) ? omision : '');
   const eq = equivalente(m, x.units);
   const errores = [
-    !resultado ? 'Elija el resultado.' : null,
+    !resultado ? 'Elige el resultado.' : null,
     resultado === 'apto' && aptoBloqueo ? aptoBloqueo : null,
     m.quantity && !eq ? 'Cantidad medida inválida (hasta 4 decimales, mayor que cero).' : null,
     eq && cero(eq) ? 'La medición convertida es cero.' : null,
     eq && aDiez(eq) > aDiez(limite) ? `Excede lo que admite: ${fmtQty(limite, x.unit)}.` : null,
-    !entrega && resultado === 'apto' && !destino ? 'Elija el almacén al que se libera.' : null,
+    !entrega && resultado === 'apto' && !destino ? 'Elige el almacén al que se libera.' : null,
   ].filter(Boolean);
   const listo = resultado && eq && justificacion.trim() && errores.length === 0 && !sinMetodo(c);
   const enviar = async () => {
@@ -588,7 +588,7 @@ function RecibirDialog({ modo, r, almacenes, personas, onClose }) {
   const errores = sinCuantificar ? [] : [
     m.quantity && !eq ? 'Cantidad medida inválida (hasta 4 decimales, mayor que cero).' : null,
     eq && aDiez(eq) > aDiez(r.quantity) ? `Lo medido no puede superar lo registrado (${fmtQty(r.quantity, r.unit)}).` : null,
-    !opciones.length ? (retiene ? 'No hay un almacén de cuarentena activo: configúrelo en Almacenes.' : 'No hay almacén destino activo.') : null,
+    !opciones.length ? (retiene ? 'No hay un almacén de cuarentena activo: configúralo en Almacenes.' : 'No hay almacén destino activo.') : null,
   ].filter(Boolean);
   const listo = sinCuantificar ? Boolean(nota.trim()) : Boolean(eq && elegido && errores.length === 0 && !sinMetodo(c));
   const enviar = async () => {
@@ -609,7 +609,7 @@ function RecibirDialog({ modo, r, almacenes, personas, onClose }) {
           <DialogTitle className="text-base">{modo === 'recibir' ? 'Recibir' : 'Cuantificar'} devolución {r.folio}</DialogTitle>
           <DialogDescription className="text-xs">
             {r.order_folio} · trabajo {r.position} · {r.sku_code} lote {r.lot_code}. Registrada: {fmtQty(r.quantity, r.unit)}.
-            {' '}{modo === 'recibir' ? 'Confirme lo que llegó físicamente y mídalo.' : `Recibida sin cuantificar el ${fmtDateTime(r.received_at)}: mídala para que entre a existencia.`}
+            {' '}{modo === 'recibir' ? 'Confirma lo que llegó físicamente y mídelo.' : `Recibida sin cuantificar el ${fmtDateTime(r.received_at)}: mídala para que entre a existencia.`}
           </DialogDescription>
         </DialogHeader>
         <div className="grid gap-3 text-xs">
@@ -624,7 +624,7 @@ function RecibirDialog({ modo, r, almacenes, personas, onClose }) {
           {sinCuantificar ? (
             <p className="rounded-md border border-orange-200 bg-orange-50 px-2.5 py-1.5 text-[11px] text-orange-900" data-testid="mat-recibir-aviso">
               Recepción física sin cantidad{sinMetodo(c) ? ': el criterio del material indica un método de medición aún no soportado' : ''}. No genera existencia ni
-              {' '}disponible; queda identificada como devolución pendiente de cuantificar. Anote qué se recibió.
+              {' '}disponible; queda identificada como devolución pendiente de cuantificar. Anota qué se recibió.
             </p>
           ) : sinMetodo(c) ? (
             <p className="rounded-md border border-orange-200 bg-orange-50 px-2.5 py-1.5 text-[11px] text-orange-900" data-testid="mat-recibir-aviso">

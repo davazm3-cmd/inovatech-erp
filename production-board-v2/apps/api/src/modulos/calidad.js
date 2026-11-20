@@ -214,7 +214,7 @@ export async function registrar({app, pool, config}) {
       const cl = (await c.query(`SELECT q.current_version,q.active,v.items FROM quality_checklists q JOIN quality_checklist_versions v
         ON (v.laboratory_id,v.checklist_id,v.version)=(q.laboratory_id,q.id,q.current_version) WHERE q.laboratory_id=$1 AND q.id=$2`, [config.labId, body.checklist_id])).rows[0];
       if (!cl || !cl.active) fail(422, 'DATOS_INVALIDOS', 'checklist inexistente o inactivo');
-      if (cl.current_version !== body.checklist_version) fail(409, 'CHECKLIST_CAMBIO', 'el checklist cambió; recargue la inspección');
+      if (cl.current_version !== body.checklist_version) fail(409, 'CHECKLIST_CAMBIO', 'el checklist cambió; recarga la inspección');
       const byId = new Map(body.results.map(r => [r.item_id, r]));
       if (body.results.some(r => !cl.items.some(i => i.id === r.item_id))) fail(422, 'DATOS_INVALIDOS', 'criterio ajeno al checklist');
       const faltantes = cl.items.filter(i => i.required && !(i.type === 'check' ? byId.get(i.id)?.checked === true : byId.get(i.id)?.value?.trim()));
@@ -225,7 +225,7 @@ export async function registrar({app, pool, config}) {
         const motivo = demandaPendiente ? 'Inventarios aún no procesa la demanda de material del trabajo (en curso, en reintento o en cuarentena)'
           : 'la trazabilidad de materiales está incompleta';
         if (politica?.materiales_incompletos === 'bloquear') fail(409, 'MATERIALES_INCOMPLETOS', motivo);
-        if (!body.materials_justification) fail(422, 'JUSTIFICACION_REQUERIDA', `${demandaPendiente ? motivo : 'materiales incompletos'}: registre la justificación`);
+        if (!body.materials_justification) fail(422, 'JUSTIFICACION_REQUERIDA', `${demandaPendiente ? motivo : 'materiales incompletos'}: registra la justificación`);
       }
       const attempt = (await c.query('SELECT coalesce(max(attempt),0)+1 AS a FROM quality_inspections WHERE laboratory_id=$1 AND unit_id=$2', [config.labId, unit.id])).rows[0].a;
       const inspectionId = randomUUID();
@@ -363,14 +363,14 @@ export async function registrar({app, pool, config}) {
           [config.labId, body.nonconformity_id, unit.id])).rows[0];
         if (!nc) fail(422, 'DATOS_INVALIDOS', 'la no conformidad no corresponde a la unidad');
         if (nc.status === 'cerrada') {
-          fail(409, 'NC_CERRADA', `la no conformidad ${nc.code} está cerrada: no ampara un retrabajo nuevo. Reábrala con su motivo o cree el retrabajo sin ella `
+          fail(409, 'NC_CERRADA', `la no conformidad ${nc.code} está cerrada: no ampara un retrabajo nuevo. Reábrela con su motivo o crea el retrabajo sin ella `
             + '(rehacer una unidad lista sin no conformidad exige supervisión de producción)');
         }
         const previo = (await c.query('SELECT code FROM reworks WHERE laboratory_id=$1 AND nonconformity_id=$2 ORDER BY created_at DESC LIMIT 1',
           [config.labId, body.nonconformity_id])).rows[0];
         if (previo) {
-          fail(409, 'NC_CON_RETRABAJO', `la no conformidad ${nc.code} ya tiene el retrabajo ${previo.code}: cada no conformidad ampara un solo retrabajo. Registre `
-            + 'una no conformidad nueva o cree el retrabajo sin ella (rehacer una unidad lista sin no conformidad exige supervisión de producción)');
+          fail(409, 'NC_CON_RETRABAJO', `la no conformidad ${nc.code} ya tiene el retrabajo ${previo.code}: cada no conformidad ampara un solo retrabajo. Registra `
+            + 'una no conformidad nueva o crea el retrabajo sin ella (rehacer una unidad lista sin no conformidad exige supervisión de producción)');
         }
       }
       if (body.assigned_staff_id && !(await c.query('SELECT 1 FROM staff_members WHERE laboratory_id=$1 AND id=$2 AND active', [config.labId, body.assigned_staff_id])).rowCount) {

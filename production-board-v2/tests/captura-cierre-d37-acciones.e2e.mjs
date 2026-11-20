@@ -85,7 +85,7 @@ test('D37 navegador: la orden en revisión ofrece Aceptar y Devolver solo a quie
   const vista=async(s,ctx)=>{await s.page.goto(`${base}/captura/ordenes/${id}?context=${ctx}`);
    const sel=s.page.getByRole('combobox',{name:/Contexto de captura/});
    if(await sel.count()){await sel.locator(`option[value="${ctx}"]`).waitFor({state:'attached'});if(await sel.inputValue()!==ctx)await sel.selectOption(ctx);}
-   await s.page.getByRole('heading',{name:'Acciones de estado'}).waitFor({timeout:30000}).catch(async e=>{await s.page.screenshot({path:`/private/tmp/captura-cierre/d37-${run}.png`,fullPage:true}).catch(()=>{});throw new Error(`sin pantalla de la orden en ${s.page.url()}: ${e.message}`);});
+   await s.page.getByRole('heading',{name:'Producción, cancelar o reabrir'}).waitFor({timeout:30000}).catch(async e=>{await s.page.screenshot({path:`/private/tmp/captura-cierre/d37-${run}.png`,fullPage:true}).catch(()=>{});throw new Error(`sin pantalla de la orden en ${s.page.url()}: ${e.message}`);});
    return s.page.getByRole('region',{name:'Revisión del laboratorio'});};
   // Revisor: la API lista aceptar y devolver, y la pantalla los ofrece.
   const dtoLab=(await lab.api(f.ctxLab).get(`/captura/ordenes/${id}`)).body;
@@ -106,7 +106,7 @@ test('D37 navegador: la orden en revisión ofrece Aceptar y Devolver solo a quie
   assert.equal(dtoDen.allowed_actions.some(a=>['aceptar','devolver'].includes(a)),false,JSON.stringify(dtoDen.allowed_actions));
   await den.page.goto(`${base}/captura/ordenes?context=${f.ctx_dentista}&orden=${id}`);
   const selD=den.page.getByRole('combobox',{name:/Contexto de captura/});if(await selD.count()&&await selD.inputValue()!==f.ctx_dentista)await selD.selectOption(f.ctx_dentista);
-  await den.page.getByRole('region',{name:'Acciones de estado de la orden'}).waitFor({timeout:30000});
+  await den.page.getByRole('region',{name:'Producción, cancelar o reabrir la orden'}).waitFor({timeout:30000});
   assert.equal(await den.page.getByRole('region',{name:'Revisión del laboratorio'}).count(),0);
   assert.equal(await den.page.getByRole('button',{name:'Aceptar orden'}).count(),0);assert.equal(await den.page.getByRole('button',{name:'Devolver para corrección'}).count(),0);
   for(const x of sesiones)assert.deepEqual(x.errors,[]);

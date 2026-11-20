@@ -29,7 +29,7 @@ export default function RecepcionLocalPage() {
       </header>
       <p className="rounded-md border border-amber-400 bg-amber-50 p-3 text-sm text-amber-950">Recepción general al inventario: no registra compras, costos, proveedores ni cuentas por pagar.</p>
       {error && <p role="alert" className="rounded-md border border-red-300 p-3 text-red-700">{error}</p>}
-      {!loaded ? <p>Cargando sesión…</p> : !session ? <section className="space-y-3"><p>Identifíquese con el proveedor OIDC local de ensayo.</p><Button asChild><a href="/auth/login">Iniciar sesión</a></Button></section>
+      {!loaded ? <p>Cargando sesión…</p> : !session ? <section className="space-y-3"><p>Identifícate con el proveedor OIDC local de ensayo.</p><Button asChild><a href="/auth/login">Iniciar sesión</a></Button></section>
         : <RecepcionPanel session={session} />}
     </div>
   </main>;

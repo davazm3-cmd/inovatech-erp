@@ -29,13 +29,13 @@ export default function BorradoresLista({ consulta }) {
           <FileText className="h-5 w-5" />
         </div>
         <p className="mt-4 text-sm font-semibold">No tiene borradores</p>
-        <p className="mt-1 text-xs text-muted-foreground">Los borradores que guarde en la Captura de orden aparecen aquí hasta que los envíe. Solo usted los ve.</p>
+        <p className="mt-1 text-xs text-muted-foreground">Los borradores que guardes en la Captura de orden aparecen aquí hasta que los envíes. Solo tú los ves.</p>
       </div>
     );
   }
   return (
     <div data-testid="borradores-lista">
-      <p className="border-b px-4 py-2 text-[11px] text-muted-foreground">Solo usted ve sus borradores. Reciben folio cuando los envía.</p>
+      <p className="border-b px-4 py-2 text-[11px] text-muted-foreground">Solo tú ves tus borradores. Reciben folio cuando los envías.</p>
       <ul className="divide-y">
         {items.map((b) => (
           <li key={b.order_id} className="flex flex-wrap items-center gap-3 px-4 py-3 text-xs" data-testid="borrador-fila">

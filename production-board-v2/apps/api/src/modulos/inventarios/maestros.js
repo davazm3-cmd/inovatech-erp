@@ -342,7 +342,7 @@ export function registrarMaestros({read, command, config}) {
       if (!body.active) {
         const sol = (await c.query(`SELECT ${folio('SOL', 'number')} AS folio FROM inventory_purchase_requests WHERE laboratory_id=$1 AND sku_id=$2
           AND status IN ('abierta','en_aprobacion','aprobada') ORDER BY number LIMIT 1`, [config.labId, params.id])).rows[0];
-        if (sol) fail(409, 'ARTICULO_EN_COMPRA', `el artículo tiene la solicitud de compra ${sol.folio} en proceso: ciérrela o cancélela antes`);
+        if (sol) fail(409, 'ARTICULO_EN_COMPRA', `el artículo tiene la solicitud de compra ${sol.folio} en proceso: ciérrala o cancélala antes`);
       }
       await funcionControlada(c, 'SELECT * FROM inventory_save_sku($1,$2,$3,NULL,$4,NULL,$5)', [auth.user_id, key, params.id, s.display_name, body.active]);
       const rev = p

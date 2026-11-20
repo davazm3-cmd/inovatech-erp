@@ -17,7 +17,7 @@ export default function CuarentenaPage() {
     let active = true;
     // El token CSRF de la sesión también lo usan los comandos de useCommand (el reintento de la bandeja).
     api('/session').then((value) => { if (active) { setCsrfToken(value.csrf_token); setSession(value); } })
-      .catch((failure) => { if (active && failure.status !== 401) setError('No se pudo consultar la sesión. Recargue la página.'); })
+      .catch((failure) => { if (active && failure.status !== 401) setError('No se pudo consultar la sesión. Recarga la página.'); })
       .finally(() => { if (active) setLoaded(true); });
     return () => { active = false; };
   }, []);
@@ -29,7 +29,7 @@ export default function CuarentenaPage() {
       </header>
       <p className="rounded-md border border-amber-400 bg-amber-50 p-3 text-sm text-amber-950">Las resoluciones y los reintentos se preparan, revisan y confirman explícitamente; el servidor decide. Esta pantalla nunca publica eventos ni ejecuta el procesador: un reintento solo devuelve el evento a su cola.</p>
       {error && <p role="alert" className="rounded-md border border-red-300 p-3 text-red-700">{error}</p>}
-      {!loaded ? <p>Cargando sesión…</p> : !session ? <section className="space-y-3"><p>Sesión ausente o vencida. Identifíquese con el proveedor OIDC local de ensayo.</p><Button asChild><a href={urlInicioSesion()}>Iniciar sesión</a></Button></section>
+      {!loaded ? <p>Cargando sesión…</p> : !session ? <section className="space-y-3"><p>Sesión ausente o vencida. Identifícate con el proveedor OIDC local de ensayo.</p><Button asChild><a href={urlInicioSesion()}>Iniciar sesión</a></Button></section>
         : <CuarentenaPanel eventId={eventId} session={session} />}
     </div>
   </main>;

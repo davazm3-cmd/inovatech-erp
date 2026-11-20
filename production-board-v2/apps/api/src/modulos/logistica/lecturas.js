@@ -125,7 +125,7 @@ export async function calcularAlertas(c, config, auth) {
   for (const r of regresadas) add({id: `no_liberada:${r.id}`, kind: 'logistica.partida_no_liberada', severidad: 'critica', notificable: false,
     titulo: `${r.code} · partida que no puede salir`,
     detalle: [r.regresadas && `${r.regresadas.join(', ')} regresó en Producción`, r.entregadas && `${r.entregadas.join(', ')} ya se entregó desde el tablero de Órdenes`]
-      .filter(Boolean).join(' · ') + ': retírela del envío o espere su liberación',
+      .filter(Boolean).join(' · ') + ': retírala del envío o espera su liberación',
     accion: {label: 'Abrir consolidador', tab: 'consolidador'}, entity: 'envio', entity_id: r.id});
   const incidencias = (await c.query(`SELECT i.id,i.code,i.stage,i.type_code,coalesce(tc.label,i.type_code) AS type_label,i.description,
       coalesce(s.code,p.code) AS ref FROM logistics_incidents i
@@ -172,7 +172,7 @@ export async function calcularAlertas(c, config, auth) {
       accion: {label: 'Vincular en Recepción', tab: 'recepcion'}, entity: 'recoleccion', entity_id: r.id});
   } else {
     add({id: 'configuracion', kind: 'logistica.configuracion', severidad: 'info', notificable: false, titulo: 'Umbrales de alertas sin configurar',
-      detalle: 'Configure logistica.alertas para evaluar bultos sin ubicar, bultos en ruta sin acuse, efectivo en custodia y recolecciones sin vincular.',
+      detalle: 'Configura logistica.alertas para evaluar bultos sin ubicar, bultos en ruta sin acuse, efectivo en custodia y recolecciones sin vincular.',
       accion: null, entity: null, entity_id: null});
   }
   if (verCaja) {

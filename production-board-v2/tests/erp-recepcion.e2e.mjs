@@ -331,7 +331,7 @@ test('R02 (N02) permisos: sin permiso no hay recepción; quien solo lee no regis
     assert.equal((await posted).status(), 403);
     const aviso = region(cal.page).locator('[data-kind="permiso"]');
     await aviso.waitFor();
-    assert.match(await aviso.innerText(), /El servidor no autoriza esta operación para su sesión/);
+    assert.match(await aviso.innerText(), /El servidor no autoriza esta operación para tu sesión/);
     assert.match(await aviso.innerText(), /se conservan sin cambios/);
     assert.match(await cal.page.getByRole('region', {name: 'Líneas de la recepción'}).innerText(), new RegExp(l2.code));
     assert.equal(await existencia(l2.id), 'none');

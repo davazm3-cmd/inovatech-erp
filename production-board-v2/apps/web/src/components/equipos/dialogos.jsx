@@ -128,7 +128,7 @@ const igual = (a, b) => String(a ?? '') === String(b ?? '');
 // guardar el servidor responde que la ficha cambió en otra sesión (409 REVISION_CAMBIO), lo tecleado se conserva: se adopta
 // la revisión vigente y se marcan los campos que la otra persona cambió. Un campo que esta persona no tocó toma el valor
 // nuevo (así no se deshace en silencio el cambio de la otra); uno que sí tocó conserva lo escrito y muestra el valor vigente,
-// para que decida y vuelva a guardar. Antes el formulario se reiniciaba en silencio con lo del servidor.
+// para que decida y vuelve a guardar. Antes el formulario se reiniciaba en silencio con lo del servidor.
 export const EquipoFormSheet = ({ open, onOpenChange, equipo, onSaved }) => {
   const { tipos, sedes, estaciones, personal, verEconomia, tipoLabel } = useEquipos();
   const { ejecutar, busy } = useComandoEquipos();

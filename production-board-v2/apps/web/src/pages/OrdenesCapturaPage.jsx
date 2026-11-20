@@ -38,7 +38,7 @@ export default function OrdenesCapturaPage({ seguimiento = false }) {
       const items = (value.items ?? []).filter((c) => c.can_capture === true && c.permissions?.includes('orders.read'));
       const ctx = items.find((c) => cliente && c.customer?.id === cliente) ?? items.find((c) => c.kind === 'lab_staff' && !c.customer);
       if (ctx) setSearchParams((prev) => { const p = new URLSearchParams(prev); p.set('context', ctx.context_id); p.delete('cliente'); return p; }, { replace: true });
-      else setAviso('No tiene un contexto de captura para el cliente de esa orden: no se puede duplicar.');
+      else setAviso('No tienes un contexto de captura para el cliente de esa orden: no se puede duplicar.');
     }).catch((failure) => { if (active) setAviso(failure.message); });
     return () => { active = false; };
   }, [esperaContexto, session, cliente, setSearchParams]);

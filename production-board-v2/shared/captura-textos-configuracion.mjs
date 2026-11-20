@@ -1,7 +1,7 @@
 // V-007 · 409 CONFIGURACION_PENDIENTE. [L] para el laboratorio, [C] para la clínica. CA-005 · R-05.
 // V-060 (calendario laboral) y V-078 tienen su propio [L]; su [C] es el de V-007.
-export const TEXTO_CONFIGURACION_PENDIENTE_C = 'El laboratorio aún no termina de configurar esta función. Comuníquese con el laboratorio.';
-export const textoConfiguracionPendienteL = que => `Falta configurar ${que} en el laboratorio. Pida a quien administra la configuración que lo complete.`;
+export const TEXTO_CONFIGURACION_PENDIENTE_C = 'El laboratorio aún no termina de configurar esta función. Comunícate con el laboratorio.';
+export const textoConfiguracionPendienteL = que => `Falta configurar ${que} en el laboratorio. Pide a quien administra la configuración que lo complete.`;
 export const textoConfiguracionPendiente = ({ que, laboratorio = true }) =>
   laboratorio ? textoConfiguracionPendienteL(que) : TEXTO_CONFIGURACION_PENDIENTE_C;
 
@@ -27,7 +27,7 @@ export const textoAvisoConfiguracionCaptura = (faltan, tiposSinElementos = []) =
   const que = [...faltan.map(queAmbitoCaptura), ...(tiposSinElementos.length ? [`la lista de lo que envía el dentista/clínica para ${tiposSinElementos.join(', ')}`] : [])];
   const efecto = [...faltan.map(s => ({ 'laboratorio.calendario': 'proponer fechas', 'ordenes.duplicados': 'registrar ni enviar órdenes', 'ordenes.repeticion': 'crear repeticiones' })[s]).filter(Boolean),
     ...(tiposSinElementos.length ? ['aceptar elementos enviados de esos tipos (solo cuenta un enlace o archivo de escaneo)'] : [])];
-  return `Antes de empezar: falta configurar ${que.join(', ')}. Pida a quien administra la configuración que lo complete; sin eso, la captura no puede ${efecto.join(', ')}.`;
+  return `Antes de empezar: falta configurar ${que.join(', ')}. Pide a quien administra la configuración que lo complete; sin eso, la captura no puede ${efecto.join(', ')}.`;
 };
 
 // V-304 · 409 CONFIGURACION_PENDIENTE: políticas del portal de la clínica sin elegir (R-229). [L] nombra clínica y políticas; [C] es el de V-007.

@@ -19,7 +19,7 @@ test('V-105: estados en minúsculas; V-106: papel con artículo',()=>{
   roles:[{role:'unidad',admits_normal:false,admits_ausente:false,admits_implante:true}]};
  const captura=teeth=>({dentition:'adulta',tooth_states:[],works:[{id:uid(2),revision:'1',catalog_item_id:uid(1),catalog_item_version:'1',lines:[{line_no:1,line_key:uid(3),catalog_item_id:uid(1),catalog_item_version:'1',teeth,connectors:[]}]}]});
  const e=validarCapturaOdontograma(captura([{tooth:14,role:'unidad'}]),new Map([[`${uid(1)}/1`,meta]])).errors;
- assert.deepEqual(e.map(x=>x.mensaje),['Corona (ejemplo) solo se usa en dientes implante; el 14 está normal. Cambie el estado del diente o el concepto.']);
+ assert.deepEqual(e.map(x=>x.mensaje),['Corona (ejemplo) solo se usa en dientes implante; el 14 está normal. Cambia el estado del diente o el concepto.']);
  const e2=validarCapturaOdontograma(captura([{tooth:14,role:'pontico'}]),new Map([[`${uid(1)}/1`,meta]])).errors;
  assert.ok(e2.some(x=>x.mensaje==='Corona (ejemplo) no se usa como un póntico.'),JSON.stringify(e2));
 });

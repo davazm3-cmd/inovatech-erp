@@ -82,7 +82,7 @@ const Consolidador = () => {
   const ventanas = opciones?.settings?.['logistica.despacho']?.ventanas ?? [];
   const preferida = opciones?.settings?.['logistica.despacho']?.ventana_preferida ?? null;
   const sugerida = franjaSugerida(preferida, ventanas);
-  const textoSugerencia = preferida ? `Ventana preferida del laboratorio: ${PREFERIDA[preferida]}${sugerida ? ` (se sugiere ${sugerida.etiqueta})` : ''}. Puede cambiarla.` : undefined;
+  const textoSugerencia = preferida ? `Ventana preferida del laboratorio: ${PREFERIDA[preferida]}${sugerida ? ` (se sugiere ${sugerida.etiqueta})` : ''}. Puedes cambiarla.` : undefined;
   const tipos = opciones?.incident_types ?? [];
   const operar = Boolean(permisos.operar);
 

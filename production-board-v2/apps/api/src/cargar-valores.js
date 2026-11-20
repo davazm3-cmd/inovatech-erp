@@ -49,10 +49,10 @@ export async function cargarValores(config, entrada) {
     await c.query('SELECT pg_advisory_xact_lock(7130301)');
     const migrations = await readMigrations();
     const identity = await checkDatabaseIdentity(c, config, migrations);
-    if (identity.applied !== migrations.length) throw new Error('HISTORIAL_INCOMPATIBLE: aplique todas las migraciones antes de cargar valores.');
+    if (identity.applied !== migrations.length) throw new Error('HISTORIAL_INCOMPATIBLE: aplica todas las migraciones antes de cargar valores.');
     await checkRuntimePrivilegeBoundary(c);
     const lab = (await c.query('SELECT id FROM laboratory_context')).rows[0]?.id;
-    if (!lab) throw new Error('Laboratorio sin instalar: ejecute npm run instalar antes de cargar valores.');
+    if (!lab) throw new Error('Laboratorio sin instalar: ejecuta npm run instalar antes de cargar valores.');
     const actor = await usuarioSistema(c, lab);
     if (!actor) throw new Error('Falta la cuenta «Sistema (planificador)».');
     let operacion = null;

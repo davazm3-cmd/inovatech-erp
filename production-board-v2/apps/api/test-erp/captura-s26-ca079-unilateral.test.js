@@ -1,7 +1,7 @@
 import{before,after,test}from'node:test';import assert from'node:assert/strict';import{nuevaApp,cliente,sesion,owner}from'./helpers.js';
 import{prepararContextoSondas,parcialAcrilicaSonda,lineaSonda,trabajoSonda,cuerpoSonda,crearSonda}from'./captura-paridad-clinica-builder.mjs';
 // Cambia un ajuste compartido (captura.removible): debe correr en grupo aislado de dev/erp/test-api.mjs.
-const SCOPE='captura.removible',URL=`/api/v1/configuracion/ajustes/${SCOPE}`,TEXTO='Prótesis unilateral: hay riesgo de que el paciente la trague o la aspire. Considere el diseño bilateral.';
+const SCOPE='captura.removible',URL=`/api/v1/configuracion/ajustes/${SCOPE}`,TEXTO='Prótesis unilateral: hay riesgo de que el paciente la trague o la aspire. Considera el diseño bilateral.';
 let app,http,admin,env,original;
 before(async()=>{app=await nuevaApp({dispatcher:false});http=cliente(app);admin=await sesion('admin');env=await prepararContextoSondas(http,admin);original=(await http.get(admin,URL)).body;});
 after(async()=>{try{if(original?.payload&&Object.keys(original.payload).length){const cur=(await http.get(admin,URL)).body;await http.post(admin,URL,{expected_revision:cur.revision,payload:original.payload,reason:'Restaurar ajuste tras prueba CA-079'});}}finally{await app?.close();await owner.end();}});

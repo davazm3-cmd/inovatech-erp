@@ -18,7 +18,7 @@ test('CA-217: puente 35-36 sin pilar, por API directa, da 422 PUENTE_SIN_PILAR c
  const works=[trabajoSonda(bridge,line)],body=cuerpoSonda(env,works,{states:[{tooth:35,state:'ausente'},{tooth:36,state:'ausente'}]});
  const antes=await conteo(),r=await env.post('/api/v1/captura/ordenes',body);
  assert.equal(r.status,422,JSON.stringify(r.body));assert.equal(r.body.code,'PUENTE_SIN_PILAR');
- const texto='El puente 35-36 no tiene pilar de puente. Marque al menos un diente o un implante como pilar de puente.';
+ const texto='El puente 35-36 no tiene pilar de puente. Marca al menos un diente o un implante como pilar de puente.';
  assert.equal(r.body.message,texto);
  const api=r.body.work_errors.find(e=>e.codigo==='PUENTE_SIN_PILAR');assert.ok(api,JSON.stringify(r.body));assert.equal(api.mensaje,texto);
  // Pantalla: la misma función compartida, con el mismo cuerpo y los metadatos del concepto.

@@ -39,8 +39,8 @@ const cuerpo = z.strictObject({csv: z.string().min(1).max(250000), reference: z.
   file_name: z.string().trim().min(1).max(200).nullable().optional().default(null)});
 // Procedencia del costo de cada línea: la escribió quien tiene el permiso, la referencia del artículo o ninguna (desconocido).
 const PROCEDENCIAS = {capturado: 'capturado', referencia: 'referencia', sin_costo: 'desconocido'};
-const SIN_PERMISO_COSTO = 'el costo de cada lote lo captura quien tiene el permiso de costos («Pagos y costos»); sin ese permiso, deje vacía la '
-  + 'columna costo_unitario o quítela: cada lote toma el costo de referencia del artículo';
+const SIN_PERMISO_COSTO = 'el costo de cada lote lo captura quien tiene el permiso de costos («Pagos y costos»); sin ese permiso, deja vacía la '
+  + 'columna costo_unitario o quítala: cada lote toma el costo de referencia del artículo';
 // Aviso de la línea que queda sin costo. Es el mismo sin referencia y con referencia cero: la vista previa la ve quien no
 // tiene el permiso de costos, y decirle que la referencia es cero sería mostrarle un costo (AUD-03; revisión de aud/compras).
 const AVISO_SIN_COSTO = 'Sin costo: el artículo no tiene costo de referencia (o lo tiene en cero); el lote queda con costo «desconocido» (nunca cero).';
@@ -73,7 +73,7 @@ export async function validarCarga(c, config, {csv}) {
   if (repetidas.length) generales.push(`Columnas repetidas: ${[...new Set(repetidas)].join(', ')}.`);
   if (desconocidas.length) generales.push(`Columnas desconocidas: ${desconocidas.join(', ')}. Las columnas son: ${COLUMNAS.join(', ')}.`);
   if (faltan.length) generales.push(`Faltan columnas: ${faltan.join(', ')}.`);
-  if (filas.length - 1 > MAX_FILAS) generales.push(`El archivo tiene ${filas.length - 1} líneas; el máximo es ${MAX_FILAS}. Divídalo en varias cargas.`);
+  if (filas.length - 1 > MAX_FILAS) generales.push(`El archivo tiene ${filas.length - 1} líneas; el máximo es ${MAX_FILAS}. Divídelo en varias cargas.`);
   if (filas.length < 2) generales.push('El archivo no tiene líneas después de la cabecera.');
   if (generales.length) return {general_errors: generales, lines: [], summary: resumen([])};
   const valor = (f, col) => (f[cabecera.indexOf(col)] ?? '').trim();
@@ -107,7 +107,7 @@ export async function validarCarga(c, config, {csv}) {
       if (l.sku_id && sinCaducidad.has(l.sku_id)) l.expires_at = NO_CADUCA;
       else if (l.sku_id) l.errors.push('Falta la caducidad: la categoría del artículo no está configurada como «no caduca».');
     } else if (!FECHA.test(l.caducidad) || Number.isNaN(Date.parse(`${l.caducidad}T00:00:00Z`)) || new Date(`${l.caducidad}T00:00:00Z`).toISOString().slice(0, 10) !== l.caducidad) {
-      l.errors.push(`Caducidad inválida «${l.caducidad}»: use AAAA-MM-DD.`);
+      l.errors.push(`Caducidad inválida «${l.caducidad}»: usa AAAA-MM-DD.`);
     } else {
       l.expires_at = l.caducidad;
       if (vencidoEn(l.caducidad, fecha)) l.warnings.push(`El lote venció el ${l.caducidad}: quedará como caducado (no elegible) hasta su baja.`);
@@ -118,7 +118,7 @@ export async function validarCarga(c, config, {csv}) {
     const costoInvalido = l.costo_unitario && (!QUANTITY.test(l.costo_unitario) || !/[1-9]/.test(l.costo_unitario));
     if (costoInvalido) {
       l.errors.push(`Costo unitario inválido «${l.costo_unitario}»: un número mayor que cero y menor que diez mil millones, con punto decimal y hasta 4 decimales; `
-        + 'déjelo vacío para tomar el costo de referencia del artículo.');
+        + 'déjalo vacío para tomar el costo de referencia del artículo.');
     }
     // AUD-22: costo capturado, o el de referencia del artículo; sin referencia (o en cero) el lote queda sin costo.
     if (!s || costoInvalido) l.cost_origin = null;
@@ -158,7 +158,7 @@ export async function validarCarga(c, config, {csv}) {
       }
     }
     if (l.sku_id && l.warehouse_id && conMovimientos.has(`${l.sku_id}|${l.warehouse_id}`)) {
-      l.errors.push(`${l.articulo} ya tiene movimientos en ${l.almacen}: la carga inicial no aplica; registre una recepción o un conteo.`);
+      l.errors.push(`${l.articulo} ya tiene movimientos en ${l.almacen}: la carga inicial no aplica; registra una recepción o un conteo.`);
     }
   }
   return {general_errors: [], lines: lineas.map(({extra_cells, ...l}) => l), summary: resumen(lineas)};
@@ -192,7 +192,7 @@ export function registrarCargaInicial({app, pool, config, read, command}) {
     execute: async ({client: c, auth, key, body}) => {
       let v = await validarCarga(c, config, body);
       const rechazar = r => fail(422, 'CARGA_INVALIDA', r.general_errors.length ? r.general_errors.join(' ')
-        : `${r.summary.with_errors} de ${r.summary.lines} líneas con errores (primera: línea ${r.lines.find(l => l.errors.length).line}: ${r.lines.find(l => l.errors.length).errors[0]}). Valide el archivo y corríjalo.`);
+        : `${r.summary.with_errors} de ${r.summary.lines} líneas con errores (primera: línea ${r.lines.find(l => l.errors.length).line}: ${r.lines.find(l => l.errors.length).errors[0]}). Valida el archivo y corrígelo.`);
       if (v.general_errors.length || v.summary.with_errors) rechazar(v);
       // 1. Identidad de lotes nuevos en orden (artículo, código), como la recepción general: nunca se sobrescribe un lote.
       const nuevos = [...new Map(v.lines.filter(l => !l.lot_exists).map(l => [`${l.sku_id}|${l.lote}`, l])).values()]

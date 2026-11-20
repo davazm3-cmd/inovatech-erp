@@ -38,7 +38,7 @@ const REJECTION_MESSAGES=Object.freeze({
  EVENTO_INEXISTENTE:'El evento no existe en este laboratorio.',
  EVENTO_PUBLICADO:'El evento ya fue procesado; no admite resoluciones.',
  EVENTO_NO_ADMITIDO:'El tipo de evento no admite resoluciones de demanda.',
- ESTADO_CAMBIADO:'El estado del evento cambió desde la consulta; actualice y prepare una intención nueva.',
+ ESTADO_CAMBIADO:'El estado del evento cambió desde la consulta; actualiza y prepara una intención nueva.',
  EVENTO_NO_EN_CUARENTENA:'El evento no está en cuarentena.',
  ERROR_NO_RESOLUBLE:'El error del evento no admite una resolución de demanda.',
  TOKEN_INVALIDO:'El token de estado es inválido.',

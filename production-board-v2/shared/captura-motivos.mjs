@@ -8,9 +8,9 @@ export function avisosConMotivoCaptura(body){
  for(const[wi,w]of body.works.entries())for(const[li,l]of w.lines.entries())for(const t of l.teeth){
   if(!fdiValido(t.tooth)||body.header?.dentition==='adulta'&&t.tooth>50||body.header?.dentition==='infantil'&&t.tooth<50)continue;
   const state=states.get(t.tooth)??'normal';let aviso,mensaje;
-  if(state==='normal'&&t.role==='pontico'){aviso='V-107';mensaje=`El diente ${t.tooth} está presente y lo marcó como póntico. ¿Se extraerá? Escriba el motivo.`;}
-  if(state==='normal'&&t.role==='diente_repuesto'){aviso='V-108';mensaje=`El diente ${t.tooth} está presente y lo marcó para reponer. ¿Se extraerá o es una sobredentadura sobre raíz? Escriba el motivo.`;}
-  if(state==='implante'&&t.role==='pontico'){aviso='V-109';mensaje=`El diente ${t.tooth} tiene implante y lo marcó como póntico. ¿Es un implante dormido o en cicatrización? Escriba el motivo.`;}
+  if(state==='normal'&&t.role==='pontico'){aviso='V-107';mensaje=`El diente ${t.tooth} está presente y lo marcó como póntico. ¿Se extraerá? Escribe el motivo.`;}
+  if(state==='normal'&&t.role==='diente_repuesto'){aviso='V-108';mensaje=`El diente ${t.tooth} está presente y lo marcó para reponer. ¿Se extraerá o es una sobredentadura sobre raíz? Escribe el motivo.`;}
+  if(state==='implante'&&t.role==='pontico'){aviso='V-109';mensaje=`El diente ${t.tooth} tiene implante y lo marcó como póntico. ¿Es un implante dormido o en cicatrización? Escribe el motivo.`;}
   if(aviso)out.push({aviso,objetivo:{work_key:w.client_work_key,line_key:l.line_key,tooth:t.tooth},mensaje,trabajo:wi+1,linea:l.line_no,line_index:li,mark_text:t.mark_text??null});
  }return out;
 }
@@ -27,7 +27,7 @@ export function resolverMotivosCaptura(body){
   const base={campo:`works[${a.trabajo-1}].lines[${a.line_index}].teeth`,trabajo:a.trabajo,linea:a.linea,diente:a.objetivo.tooth,aviso:a.aviso,work_key:a.objetivo.work_key,line_key:a.objetivo.line_key};
   if(!reason){work_errors.push({...base,codigo:'AVISO_SIN_MOTIVO',mensaje:a.mensaje});continue;}
   if(longitudTexto(reason)>500){work_errors.push({...base,codigo:'TEXTO_DEMASIADO_LARGO',mensaje:mensajeMotivoLargo(longitudTexto(reason)),maximo:500,actual:longitudTexto(reason)});continue;}
-  if(provided&&legacy&&legacy!==reason){work_errors.push({...base,codigo:'MOTIVO_CONFLICTO',mensaje:'El motivo del aviso y la marca del diente deben coincidir; revise ambos antes de guardar.'});continue;}
+  if(provided&&legacy&&legacy!==reason){work_errors.push({...base,codigo:'MOTIVO_CONFLICTO',mensaje:'El motivo del aviso y la marca del diente deben coincidir; revisa ambos antes de guardar.'});continue;}
   const w=normalized.works.find(w=>w.client_work_key===a.objetivo.work_key),line=w.lines.find(l=>l.line_key===a.objetivo.line_key),tooth=line.teeth.find(t=>t.tooth===a.objetivo.tooth);tooth.mark_text=reason;
   motivos.push({aviso:a.aviso,objetivo:a.objetivo,motivo:reason,trabajo:a.trabajo,linea:a.linea,mensaje:a.mensaje});
  }

@@ -199,7 +199,7 @@ export function CrearRetrabajoDialog({ open, onOpenChange, preset, onDone, staff
             <Textarea value={reason} maxLength={2000} onChange={(e) => setReason(e.target.value)} className="min-h-[72px] text-xs" placeholder="Qué se debe corregir" /></div>
           {listaSinNc && (
             <p className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] text-amber-800" data-testid="retrabajo-lista-sin-nc">
-              {unit.id} está lista para entrega: se rehace desde su no conformidad (Producción › No conformidades › Acciones › Crear retrabajo…; si aún no la tiene, regístrela ahí). Sin no conformidad, la regresa quien supervisa producción.
+              {unit.id} está lista para entrega: se rehace desde su no conformidad (Producción › No conformidades › Acciones › Crear retrabajo…; si aún no la tiene, regístrala ahí). Sin no conformidad, la regresa quien supervisa producción.
             </p>
           )}
         </div>

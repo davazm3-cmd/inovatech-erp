@@ -103,7 +103,7 @@ export async function registrar({app, pool, config}) {
       const previa = (await c.query(`SELECT 1 FROM production_scans WHERE laboratory_id=$1 AND device_id=$2 AND unit_id=$3 AND result IN ('inicio','salida','duplicada')
         AND at > clock_timestamp() - make_interval(secs => $4) LIMIT 1`, [config.labId, disp.id, encontrada.id, DUPLICADA_MS / 1000])).rowCount;
       if (previa) return asentar('duplicada', {unit: encontrada, tecnico});
-      if (!tecnico) return asentar('rechazo', {reason: 'Escanee su gafete antes de la UP.', unit: encontrada});
+      if (!tecnico) return asentar('rechazo', {reason: 'Escanea su gafete antes de la UP.', unit: encontrada});
       let unit;
       try { unit = await unidadParaActualizar(c, config, encontrada.id); }
       catch (e) { if (e instanceof ApiError) return asentar('rechazo', {reason: e.code === 'UNIDAD_ENTREGADA' ? 'La UP ya se entregó.' : e.code === 'UNIDAD_CANCELADA' ? 'La UP está cancelada.' : e.code === 'UNIDAD_EN_ESPERA' ? 'Libera la espera primero.' : 'No se puede mover la UP.', unit: encontrada}); throw e; }
@@ -126,7 +126,7 @@ export async function registrar({app, pool, config}) {
       } catch (e) {
         if (!(e instanceof ApiError)) throw e;
         await c.query('ROLLBACK TO SAVEPOINT escaneo_movimiento');
-        return asentar('rechazo', {unit: encontrada, reason: e.code === 'FIN_DE_RUTA' ? 'La UP está en la última estación; registre la entrega.'
+        return asentar('rechazo', {unit: encontrada, reason: e.code === 'FIN_DE_RUTA' ? 'La UP está en la última estación; registra la entrega.'
           : e.code === 'CALIDAD_PENDIENTE' ? 'Falta liberar la inspección de calidad.' : 'No se puede mover la UP.'});
       }
     },

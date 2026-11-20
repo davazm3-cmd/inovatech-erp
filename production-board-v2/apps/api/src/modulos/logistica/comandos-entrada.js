@@ -70,16 +70,16 @@ export function registrarComandosEntrada({command, config}) {
       if (!permitidas[p.status]?.includes(body.status)) fail(409, 'TRANSICION_INVALIDA', `${p.status} → ${body.status} no permitido`);
       let sql, args;
       if (body.status === 'en_ruta') {
-        if (!p.courier_staff_id) fail(409, 'MENSAJERO_REQUERIDO', 'asigne un mensajero antes de iniciar la recolección');
+        if (!p.courier_staff_id) fail(409, 'MENSAJERO_REQUERIDO', 'asigna un mensajero antes de iniciar la recolección');
         await mensajeroValido(c, config, p.courier_staff_id);
         sql = "status='en_ruta'"; args = [];
       } else if (body.status === 'recolectada') {
-        if (body.cases === undefined) fail(422, 'CASOS_REQUERIDOS', 'indique cuántos casos recogió el mensajero');
+        if (body.cases === undefined) fail(422, 'CASOS_REQUERIDOS', 'indica cuántos casos recogió el mensajero');
         sql = "status='recolectada',collected_cases=$3,collected_at=clock_timestamp()"; args = [body.cases];
       } else if (body.status === 'recibida') {
-        if (body.cases === undefined) fail(422, 'CASOS_REQUERIDOS', 'indique cuántos casos se recibieron en el laboratorio');
+        if (body.cases === undefined) fail(422, 'CASOS_REQUERIDOS', 'indica cuántos casos se recibieron en el laboratorio');
         const esperado = p.collected_cases ?? p.expected_cases;
-        if (esperado != null && esperado !== body.cases && !body.motivo) fail(422, 'MOTIVO_REQUERIDO', `se esperaban ${esperado} caso(s): explique la diferencia`);
+        if (esperado != null && esperado !== body.cases && !body.motivo) fail(422, 'MOTIVO_REQUERIDO', `se esperaban ${esperado} caso(s): explica la diferencia`);
         sql = "status='recibida',received_cases=$3,received_at=clock_timestamp(),received_by=$4,notes=coalesce($5,notes)";
         args = [body.cases, auth.user_id, body.motivo ? `${p.notes ? `${p.notes} · ` : ''}Recepción: ${body.motivo}`.slice(0, 1000) : null];
       } else {

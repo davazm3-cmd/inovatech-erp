@@ -13,42 +13,42 @@ export function importeEnPesos(valor) {
 }
 
 // V-080 · 409 ACEPTACION_INCOMPLETA › PRECIOS_PENDIENTES. `conceptos`: lista de nombres (o texto ya unido).
-// Con economía: «No se puede aceptar: {n} concepto(s) no tienen precio: {lista}. Complete sus precios en el catálogo.»
-// Sin economía: «No se puede aceptar: falta el precio de {lista}. Avise a quien administra los precios.»
+// Con economía: «No se puede aceptar: {n} concepto(s) no tienen precio: {lista}. Completa sus precios en el catálogo.»
+// Sin economía: «No se puede aceptar: falta el precio de {lista}. Avisa a quien administra los precios.»
 // `n` se toma de la lista cuando es arreglo.
 export function textoPreciosFaltantes({ conceptos, n, economia = true }) {
   const cuantos = n ?? (Array.isArray(conceptos) ? conceptos.length : 1);
   return economia
-    ? `No se puede aceptar: ${cuantos} concepto(s) no tienen precio: ${lista(conceptos)}. Complete sus precios en el catálogo.`
-    : `No se puede aceptar: falta el precio de ${lista(conceptos)}. Avise a quien administra los precios.`;
+    ? `No se puede aceptar: ${cuantos} concepto(s) no tienen precio: ${lista(conceptos)}. Completa sus precios en el catálogo.`
+    : `No se puede aceptar: falta el precio de ${lista(conceptos)}. Avisa a quien administra los precios.`;
 }
 
 // V-081 [L] · precio $0 que el concepto no declara «sin cargo»; se trata como sin precio.
 export function textoPrecioCeroSinDeclarar({ concepto }) {
-  return `${concepto} tiene precio $0 sin declararse «sin cargo». Corrija el precio, márquelo «sin cargo» o declárelo «incluido» en ${concepto} (versión nueva del concepto con unidad «incluido») en el catálogo.`;
+  return `${concepto} tiene precio $0 sin declararse «sin cargo». Corrige el precio, márcalo «sin cargo» o decláralo «incluido» en ${concepto} (versión nueva del concepto con unidad «incluido») en el catálogo.`;
 }
 
 // V-082 · 422 DESCUENTO_DOBLE.
-export const textoDescuentoDoble = () => 'Use porcentaje o monto en el descuento, no los dos.';
+export const textoDescuentoDoble = () => 'Usa porcentaje o monto en el descuento, no los dos.';
 
 // V-083 · 422 DESCUENTO_MAYOR_QUE_LINEA. `descuento` y `restante` son importes en texto decimal («1500.00»).
 export function textoDescuentoMayorQueLinea({ descuento, concepto, restante }) {
-  return `El descuento (${importeEnPesos(descuento)}) es mayor que lo que queda de la línea «${concepto}» (${importeEnPesos(restante)}). Escriba un descuento de hasta ${importeEnPesos(restante)}.`;
+  return `El descuento (${importeEnPesos(descuento)}) es mayor que lo que queda de la línea «${concepto}» (${importeEnPesos(restante)}). Escribe un descuento de hasta ${importeEnPesos(restante)}.`;
 }
 
 // V-083, variante de un descuento o ajuste heredado al guardar o recotizar.
 export function textoDescuentoHeredadoMayorQueLinea({ descuento, concepto }) {
-  return `Con el nuevo precio, el descuento de ${importeEnPesos(descuento)} de «${concepto}» deja la línea en negativo. Quite o cambie el descuento.`;
+  return `Con el nuevo precio, el descuento de ${importeEnPesos(descuento)} de «${concepto}» deja la línea en negativo. Quita o cambia el descuento.`;
 }
 
 // V-084 · 400 FORMATO_INVALIDO.
 export const textoPorcentajeInvalido = () => 'El porcentaje va de 0 a 100, con hasta 4 decimales.';
 
 // V-085 · 400 FORMATO_INVALIDO: monto de descuento con signo o con más de 2 decimales.
-export const textoMontoDescuentoInvalido = () => 'Escriba el monto en pesos, con hasta 2 decimales y sin signo.';
+export const textoMontoDescuentoInvalido = () => 'Escribe el monto en pesos, con hasta 2 decimales y sin signo.';
 
 // V-324 · 422 MOTIVO_REQUERIDO: descuento por línea sin motivo de la lista.
-export const textoDescuentoSinMotivo = ({ concepto }) => `Elija el motivo del descuento de «${concepto}».`;
+export const textoDescuentoSinMotivo = ({ concepto }) => `Elige el motivo del descuento de «${concepto}».`;
 
 // V-319 [L] · aviso antes de guardar: el descuento de una línea cuyo concepto, material o celda cambió se quita (R-235).
 // `que`: texto («el concepto») o arreglo de cambios («el concepto», «el material»), unidos con « y ».
@@ -64,7 +64,7 @@ export const textoAjusteMenosRetirado = ({ linea }) =>
   `Se quitó el ajuste «−» de ${linea}: el ajuste solo puede sumar. La única rebaja es el 10 % por pago anticipado.`;
 
 // Ajuste de línea sin motivo · 422 MOTIVO_REQUERIDO (decisión de David, 2026-10-21, punto 20).
-export const textoAjusteSinMotivo = () => 'Escriba el motivo del ajuste.';
+export const textoAjusteSinMotivo = () => 'Escribe el motivo del ajuste.';
 
 // Punto 21 (decisión de David, 2026-10-21): rótulos de la cotización.
 export const textoRotuloVersionConcepto = ({ concepto, version }) => `${concepto} · versión ${version}`;
@@ -76,14 +76,14 @@ export const textoAvisoUrgenciaFijadaTitulo = ({ folio }) => `Urgencia fijada ·
 export const textoAvisoUrgenciaFijadaCuerpo = ({ pct, trabajo }) => `${pct} % en ${trabajo}`;
 
 // V-325 · 422 MOTIVO_FUERA_DE_LISTA: el código no está en la lista del sistema (descuento por línea o fecha compromiso).
-export const textoMotivoFueraDeLista = () => 'Ese motivo no está en la lista. Elija uno de la lista o «Otro».';
+export const textoMotivoFueraDeLista = () => 'Ese motivo no está en la lista. Elige uno de la lista o «Otro».';
 
 // V-326 · 422 MOTIVO_REQUERIDO: «Otro» sin texto (descuento por línea o fecha compromiso).
-export const textoOtroSinTexto = () => 'Eligió «Otro»: escriba el motivo (hasta 500 caracteres).';
+export const textoOtroSinTexto = () => 'Eligió «Otro»: escribe el motivo (hasta 500 caracteres).';
 
 // V-087 · 409 ACEPTACION_INCOMPLETA › URGENCIA_SIN_PORCENTAJE. `n` es el número del trabajo en la orden.
 export const textoUrgenciaSinPorcentaje = ({ n }) =>
-  `El trabajo ${n} es urgente y no tiene % de recargo. Escriba el % de este trabajo; no hay un % por defecto.`;
+  `El trabajo ${n} es urgente y no tiene % de recargo. Escribe el % de este trabajo; no hay un % por defecto.`;
 
 // R-76 (decisión 11, 2026-10-21) · pendiente PIEZA_ADICIONAL_SIN_CONCEPTO: el laboratorio no ha elegido el concepto de pieza adicional.
 export const textoPiezaAdicionalSinConcepto = ({ n, cantidad }) =>

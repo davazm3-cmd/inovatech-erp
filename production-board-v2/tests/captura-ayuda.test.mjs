@@ -20,7 +20,7 @@ test('CA227: falla si la guía conserva 300 pero también anuncia paciente: 200 
 });
 test('CA227/R240: la guía de chat explica la lectura individual al abrir',()=>{
  const text=GUIAS_CAPTURA.find(g=>g.id==='captura.chat').text;
- assert.match(text,/Abrir el chat marca los mensajes como leídos sólo para la persona que lo abre/);
+ assert.match(text,/Abrir el chat marca los mensajes como leídos solo para la persona que lo abre/);
  assert.doesNotMatch(text,/no marca la lectura|acción explícita de marcar/);
 });
 test('R228: respuesta exclusivamente extractos publicados, sin eco del prompt ni llamada externa',()=>{

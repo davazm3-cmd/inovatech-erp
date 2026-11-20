@@ -43,7 +43,7 @@ export async function bloquearCuenta(c, config, customerId) {
 }
 export async function revisionEsperada(c, config, customerId, expected) {
   const actual = await bloquearCuenta(c, config, customerId);
-  if (actual !== expected) fail(409, 'SALDO_CAMBIO', `la cuenta del cliente cambió (revisión vigente ${actual}); vuelva a consultar los saldos`);
+  if (actual !== expected) fail(409, 'SALDO_CAMBIO', `la cuenta del cliente cambió (revisión vigente ${actual}); vuelve a consultar los saldos`);
   return actual;
 }
 // Avanza la revisión de la cuenta (la ficha ya existe y está bloqueada) y devuelve la nueva.
@@ -56,7 +56,7 @@ export async function avanzarCuenta(c, config, customerId) {
 // dentro del comando para que una violación sea un rechazo de negocio reproducible y no un error técnico. Solo esos
 // dos: `terminal_operation` (operations) también es diferido y debe seguir comprobándose al cerrar.
 export async function comprobarSaldos(c) {
-  await guarded({P0001: [409, 'SALDO_CAMBIO', 'el saldo cambió durante la operación; vuelva a consultar la cuenta']},
+  await guarded({P0001: [409, 'SALDO_CAMBIO', 'el saldo cambió durante la operación; vuelve a consultar la cuenta']},
     () => c.query('SET CONSTRAINTS public.check_application_balances, public.check_credit_balance IMMEDIATE'));
 }
 

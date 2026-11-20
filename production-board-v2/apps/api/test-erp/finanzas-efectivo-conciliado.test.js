@@ -68,7 +68,7 @@ test('AUD-02: con el efectivo conciliado, el reverso del pago se rechaza (409 EF
   const r = await reversar(p.payment_id);
   assert.equal(r.status, 409, JSON.stringify(r.body));
   assert.equal(r.body.code, 'EFECTIVO_CONCILIADO');
-  assert.match(r.body.message, new RegExp(`${custody.folio}.*reabra la conciliación`));
+  assert.match(r.body.message, new RegExp(`${custody.folio}.*reabre la conciliación`));
   assert.equal((await uno('SELECT reversed_at FROM payments WHERE laboratory_id=$1 AND id=$2', [lab, p.payment_id])).reversed_at, null);
   assert.equal((await cuenta()).revision, antes.revision, 'la cuenta no avanzó');
   assert.equal((await fila(custody.id)).status, 'conciliado');

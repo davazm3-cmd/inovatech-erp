@@ -11,7 +11,7 @@ const conteo=async()=>(await owner.query('SELECT count(*)::int n FROM orders WHE
 test('CA-222 / V-181: 1.5 unidades es 422 CANTIDAD_INVALIDA con su texto y no crea la orden',async()=>{
  const antes=await conteo(),r=await env.post('/api/v1/captura/ordenes',cuerpoSonda(env,[trabajoSonda(item,lineaSonda(item,{quantity:'1.5'}))]));
  assert.equal(r.status,422,JSON.stringify(r.body));assert.equal(r.body.code,'CANTIDAD_INVALIDA');
- assert.match(r.body.message,/^Cantidad de «.+»: escriba un número entero mayor que cero/);assert.equal(await conteo(),antes);
+ assert.match(r.body.message,/^Cantidad de «.+»: escribe un número entero mayor que cero/);assert.equal(await conteo(),antes);
  const num=await env.post('/api/v1/captura/ordenes',cuerpoSonda(env,[trabajoSonda(item,lineaSonda(item,{quantity:2}))]));
  assert.equal(num.status,400,'una cantidad como número (no texto) tampoco se acepta: '+JSON.stringify(num.body));assert.equal(await conteo(),antes);
 });

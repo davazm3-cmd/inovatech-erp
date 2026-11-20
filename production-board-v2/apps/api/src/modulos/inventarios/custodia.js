@@ -274,7 +274,7 @@ export function registrarCustodia({read, command, config}) {
           returns: devoluciones.map(d => d.folio), additional_reservation: reserva ? reserva.additional : null, difference: diferencia?.folio ?? null}});
       if (devoluciones.length) {
         await notify(c, config, {kind: 'inventario.devolucion_por_recibir', module: 'inventarios', title: `Devolución ${devoluciones[0].folio} por recibir`,
-          body: `${q.devolucion} ${k.unit} de la entrega del trabajo ${w.position}: confirme cantidad y recepción física`.slice(0, 200), entity: 'entrega',
+          body: `${q.devolucion} ${k.unit} de la entrega del trabajo ${w.position}: confirma cantidad y recepción física`.slice(0, 200), entity: 'entrega',
           entityId: k.delivery_movement_id, audience: 'inventario.recibir'});
       }
       return {status: 200, result: {operation_id: key, delivery_movement_id: k.delivery_movement_id, revision: fila.revision, custody: bucketsDe(fila), entries: folios,
@@ -349,7 +349,7 @@ export function registrarCustodia({read, command, config}) {
         WHERE w.laboratory_id=$1 AND w.active AND wp.kind='cuarentena' ORDER BY w.code`, [config.labId])).rows;
       if (!cuarentenas.length) fail(409, 'ALMACEN_CUARENTENA_PENDIENTE', 'el material requiere evaluación y no hay un almacén activo de tipo cuarentena');
       const elegido = warehouseId ?? (cuarentenas.length === 1 ? cuarentenas[0].id : null);
-      if (!elegido) fail(422, 'DATOS_INVALIDOS', 'hay varios almacenes de cuarentena: elija uno');
+      if (!elegido) fail(422, 'DATOS_INVALIDOS', 'hay varios almacenes de cuarentena: elige uno');
       destino = await almacenActivo(c, config, elegido);
       if (destino.kind !== 'cuarentena') fail(422, 'DATOS_INVALIDOS', `${criterio ? 'el criterio exige evaluación' : 'sin criterio, lo evalúa Calidad'}: el material entra a cuarentena`);
     } else {
@@ -485,7 +485,7 @@ export function registrarCustodia({read, command, config}) {
       let destino = null, transfer = null;
       if (body.result === 'apto') {
         const destinoId = body.warehouse_id ?? it.return_origin_warehouse_id ?? it.from_warehouse_id;
-        if (!destinoId) fail(422, 'DATOS_INVALIDOS', 'indique el almacén al que se libera');
+        if (!destinoId) fail(422, 'DATOS_INVALIDOS', 'indica el almacén al que se libera');
         destino = await almacenActivo(c, config, destinoId);
         if (destino.kind === 'cuarentena' || destino.id === it.warehouse_id) fail(422, 'DATOS_INVALIDOS', 'lo apto sale de cuarentena a un almacén que no sea de cuarentena');
         await exigirSinRestricciones(c, config, {lotId: it.lot_id, almacenes: [it.warehouse_id, destino.id],
