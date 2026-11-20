@@ -7,7 +7,9 @@ test('forma: respuestas correctas sin problemas; campos faltantes, listas vacía
   assert.deepEqual(validarForma('/api/v1/tablero/ordenes',200,{consulta_id:'x',corte:T,expires_at:T,items:[{}],total:1,counts:{all:5}}),[]);
   assert.deepEqual(validarForma('/api/v1/tablero/ordenes',200,{consulta_id:'x',corte:T,expires_at:T,items:[],total:0,counts:{all:0}}),['counts.all 0 (la copia tiene órdenes)']);
   assert.deepEqual(validarForma('/api/v1/inventario/consumo-up/lista',200,{consulta_id:'x',corte:T,expires_at:T,items:[],total:3,kpis:{ups:2}}),['kpis.ups ≠ total']);
-  assert.deepEqual(validarForma('/api/v1/produccion/resumen',200,{calculado_en:T,model:{stations:[],kpis:{}},hayOrdenes:true}),[]);
+  // model.kpis es una lista (shared/flujo/motor.js: computeExecutiveKpis; la web hace model.kpis.find).
+  assert.deepEqual(validarForma('/api/v1/produccion/resumen',200,{calculado_en:T,model:{stations:[],kpis:[]},hayOrdenes:true}),[]);
+  assert.deepEqual(validarForma('/api/v1/produccion/resumen',200,{calculado_en:T,model:{stations:[],kpis:{}},hayOrdenes:true}),['model.kpis']);
   assert.deepEqual(validarForma('/api/v1/produccion/resumen',200,'texto'),['cuerpo no es un objeto JSON']);
   assert.deepEqual(validarForma('/api/v1/avisos?limit=50',200,{items:[],counts:{total:'0'}}),[]);
   assert.deepEqual(validarForma('/api/v1/tablero/ordenes',500,null),[],'los no 2xx los cuenta el evaluador como error');

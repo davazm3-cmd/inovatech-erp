@@ -6,7 +6,10 @@
 set -u
 R=$1; mkdir -p "$R"
 : "${CASO:?falta CASO}" "${RELEVO_URL:?falta RELEVO_URL}" "${RELEVO_CLAVE:?falta RELEVO_CLAVE}"
-export APP_ENV=desarrollo ERP_DB_NAME=innovatech_erp_local_test_$CASO ERP_DB_PORT=55465 ERP_OIDC_PORT=58092 ERP_COMPOSE_PROJECT=railway-rendimiento
+# P7_PHASE_TRACE=1: reparto por petición (SQL, espera del pool y armado) en la API medida. Viaja a la API de carga en el cuerpo
+# de /arrancar (api-remota.mjs reenvía P7_*); sus líneas p7_phase_trace caen en el log del relevo. Faltó en la corrida del 2026-11-19.
+export APP_ENV=desarrollo ERP_DB_NAME=innovatech_erp_local_test_$CASO ERP_DB_PORT=55465 ERP_OIDC_PORT=58092 ERP_COMPOSE_PROJECT=railway-rendimiento \
+  P7_PHASE_TRACE=1
 DB=$ERP_DB_NAME
 q() { psql -h 127.0.0.1 -p 55465 -d postgres -v ON_ERROR_STOP=1 -At "$@"; }
 paso() { echo "== $1 $(date -u +%H:%M:%S)"; }

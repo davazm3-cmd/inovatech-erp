@@ -72,6 +72,10 @@ if(horarioArg!==null&&!usoReal)throw Error('--horario solo con --uso-real');
 const horario=horarioArg===null?HORARIO_COPIA:leerHorario(horarioArg);
 if(usoReal&&(existsSync(output)||existsSync(output+'.parcial.jsonl')))throw Error('Uso real requiere --resultado nuevo; no se sobrescribe evidencia anterior');
 await exigirBaseDePrueba(owner,config.db.database);
+// Consultas del cierre del arnés (no medidas): su propio tiempo límite, sin cambiar el del pool del owner.
+const consultaCierre=async(sql,params)=>{const c=await owner.connect();
+  try{await c.query('BEGIN');await c.query("SET LOCAL statement_timeout='120s'");const r=await c.query(sql,params);await c.query('COMMIT');return r;}
+  catch(e){await c.query('ROLLBACK').catch(()=>{});throw e;}finally{c.release();}};
 const estadoProyecciones=async()=> (await owner.query(`SELECT health_material_valid($1) AS material,
   health_custody_valid($1) AS custodia,health_production_valid($1) AS produccion,
   (SELECT fingerprint FROM health_material_state WHERE laboratory_id=$1) AS firma_material,
@@ -637,7 +641,9 @@ try{
   report.proyecciones_finales=await estadoProyecciones();
   // Las filas escritas dentro del SAVEPOINT de un comando llevan el xid de la subtransacción y no casan con la marca
   // (xid superior): los comandos se cuentan aparte por las filas de operations creadas desde el inicio del arnés.
-  report.operaciones_en_ventana=(await owner.query(`SELECT o.command,o.status,(u.system_kind IS NOT NULL) AS sistema,count(*)::int AS n FROM operations o
+  // Consulta de contabilidad del arnés, fuera de la medición: con 26k órdenes `operations` no tiene índice por created_at y el
+  // tiempo límite de 10 s del owner (config.js) la cancelaba (repetición 26k, 2026-11-20). Se le dan 120 s en su propia transacción.
+  report.operaciones_en_ventana=(await consultaCierre(`SELECT o.command,o.status,(u.system_kind IS NOT NULL) AS sistema,count(*)::int AS n FROM operations o
     JOIN users u ON (u.laboratory_id,u.id)=(o.laboratory_id,o.actor_id)
     WHERE o.laboratory_id=$1 AND o.created_at>=$2::timestamptz GROUP BY o.command,o.status,(u.system_kind IS NOT NULL) ORDER BY n DESC`,[config.labId,report.inicio_db])).rows;
   // Cada comando no exento por la migración 096 deja exactamente una marca (confirmado o rechazado).

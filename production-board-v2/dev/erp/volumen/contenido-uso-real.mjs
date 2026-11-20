@@ -17,7 +17,7 @@ const pagina=b=>[...corte(b),!Array.isArray(b?.items)&&'items',Array.isArray(b?.
   !num(b?.total)&&'total',num(b?.total)&&Array.isArray(b?.items)&&b.items.length>b.total&&'items > total'];
 const FORMAS={
   '/api/v1/produccion/resumen':b=>[!fecha(b?.calculado_en)&&'calculado_en',!obj(b?.model)&&'model',!Array.isArray(b?.model?.stations)&&'model.stations',
-    !obj(b?.model?.kpis)&&'model.kpis',b?.hayOrdenes!==true&&'hayOrdenes (la copia tiene órdenes)'],
+    !Array.isArray(b?.model?.kpis)&&'model.kpis',b?.hayOrdenes!==true&&'hayOrdenes (la copia tiene órdenes)'],
   '/api/v1/produccion/tablero/consultas':corte,
   '/api/v1/produccion/tablero':b=>[...pagina(b),num(b?.total)&&b.total===0&&'total 0 (la copia tiene unidades)'],
   '/api/v1/tablero/ordenes/consultas':corte,

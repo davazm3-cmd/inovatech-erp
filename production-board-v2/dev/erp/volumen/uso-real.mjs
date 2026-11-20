@@ -121,7 +121,9 @@ export function crearEscritorUsoReal({db,labId,zona,almacenPrincipal,call,captur
   const lista=(...sets)=>sets.flatMap(x=>[...x]);
   let checklist,resultadosChecklist,ctxPago;const lotes={};
   const conflicto=r=>r.status===409&&['REVISION_CAMBIO','SALDO_CAMBIO'].includes(r.body?.code);
-  const error=(r,paso)=>({estado:'error',http:r.status,codigo:r.body?.code??r.error??null,paso});
+  // `mensaje`: el texto del rechazo (p. ej. «el campo «x» …» de un 400 DATOS_INVALIDOS); sin él no se sabe qué campo falló.
+  const error=(r,paso)=>({estado:'error',http:r.status,codigo:r.body?.code??r.error??null,
+    mensaje:typeof r.body?.message==='string'?r.body.message.slice(0,300):null,paso});
   const resultado=(r,esperado,paso,descartar=null)=>r.status===esperado?{estado:'ok',http:esperado,ms_comando:r.ms}
     :conflicto(r)?{estado:'conflicto'}:(descartar&&ocupados.descartadas.add(descartar),error(r,paso));
 
