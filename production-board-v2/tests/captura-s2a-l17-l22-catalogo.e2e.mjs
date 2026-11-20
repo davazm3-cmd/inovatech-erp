@@ -21,7 +21,7 @@ test('L17 navegador: Administración gestiona catálogo y precios en secciones s
   await admin.page.getByRole('button',{name:'Configuración',exact:true}).click();
   const nav=admin.page.getByRole('navigation',{name:'Categorías de configuración'});
   await nav.getByRole('button',{name:'Catálogos técnicos'}).click();
-  const catalog=admin.page.getByRole('region',{name:'Lo que envía la clínica'});
+  const catalog=admin.page.getByRole('region',{name:'Lo que envía el dentista/clínica'});
   await catalog.getByRole('button',{name:'Agregar'}).waitFor();
   assert.equal(await catalog.getByRole('button',{name:'Agregar'}).isEnabled(),true);
   assert.match(await catalog.innerText(),/Lista definida por el laboratorio|nombres y reglas/i);

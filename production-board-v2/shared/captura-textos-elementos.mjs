@@ -24,9 +24,9 @@ export const textoElementoNoValido = ({ elemento, tipo }) => `${elemento} no est
 export const TEXTO_OTRO_VACIO = 'Escriba qué envió en «Otro».';
 
 // V-203 · 409 CONFIGURACION_PENDIENTE. [L] con el tipo; [C] es el de V-007.
-// Aviso en «Lo que envía la clínica» antes de registrar, cuando algún tipo elegido no tiene lista (R-132, CA-005).
+// Aviso en «Lo que envía el dentista/clínica» antes de registrar, cuando algún tipo elegido no tiene lista (R-132, CA-005).
 export const textoElementosSinLista = ({ tipo, laboratorio = false }) => laboratorio
-  ? `Falta configurar la lista de lo que envía la clínica para ${lista(tipo)} (Configuración › Catálogos técnicos › Lo que envía la clínica). Mientras tanto, «Otro» no se acepta: la orden se registra solo con un enlace o un archivo de escaneo en «Archivos y escaneos».`
+  ? `Falta configurar la lista de lo que envía el dentista/clínica para ${lista(tipo)} (Configuración › Catálogos técnicos › Lo que envía el dentista/clínica). Mientras tanto, «Otro» no se acepta: la orden se registra solo con un enlace o un archivo de escaneo en «Archivos y escaneos».`
   : 'El laboratorio aún no termina de configurar esta lista. Agregue un enlace o un archivo de escaneo en «Archivos y escaneos», o comuníquese con el laboratorio.';
 export const textoListaElementosPendiente = ({ tipo, laboratorio = false }) => laboratorio
   ? `No hay lista de elementos enviados para ${lista(tipo)}. Configúrela en el catálogo.`

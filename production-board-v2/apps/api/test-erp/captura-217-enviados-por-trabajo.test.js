@@ -1,4 +1,4 @@
-// 217 · Lo que envía la clínica y los archivos, por trabajo: un objeto marcado en varios trabajos es UNA pieza en order_sent_items
+// 217 · Lo que envía el dentista/clínica y los archivos, por trabajo: un objeto marcado en varios trabajos es UNA pieza en order_sent_items
 // (Logística la registra una vez) con un vínculo por trabajo en order_sent_item_works. Datos SINTÉTICOS.
 import{before,after,test}from'node:test';import assert from'node:assert/strict';import{randomUUID}from'node:crypto';
 import{instalarCalendarioSintetico}from'./captura-configuracion-fixture.js';
