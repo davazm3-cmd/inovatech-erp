@@ -2,6 +2,7 @@
 # Repetición de la jornada 26k, paso 2 de 2, DESPUÉS del reinicio de pgcarga. Corre en el servicio generador; la API medida
 # corre en carga bajo relevo-remoto.mjs (ver lanzar-desacoplado.sh). La base ya existe: no pasa por entorno-prueba.mjs
 # (que la recrearía), así que fija aquí las mismas variables que el arnés y exige una base de prueba.
+# AUTOR_LEE=1 (LIS-30, David 2026-11-21): cada escritor lee su lista tras escribir; esas lecturas se informan aparte.
 # Uso: CASO=vol26k_jornada RELEVO_URL=http://carga.railway.internal:3199 RELEVO_CLAVE=… sh dev/erp/railway-carga/jornada-medir.sh $R
 set -u
 R=$1; mkdir -p "$R"
@@ -28,7 +29,7 @@ paso uso-real
 node dev/erp/volumen/verificar-concurrencia.mjs --uso-real --horario 8-20 --api-remota "$RELEVO_URL" \
   --puerta-caliente dev/erp/railway-carga/referencia-caliente-20261118.json \
   --resultado "$R/uso-real.json" --modo mixto --primera-fria --pausa-ms 60000 --segundos 3600 --preparar-cola \
-  --diagnostico-event-loop
+  --diagnostico-event-loop ${AUTOR_LEE:+--autor-lee}
 s=$?
 kill $muestreo
 paso pgss
