@@ -22,6 +22,7 @@ import {resumirOleadas} from './oleadas.mjs';
 import {evaluarSoloProduccion} from './aceptacion-solo-produccion.mjs';
 import {createDispatcher} from '../../../apps/api/src/dispatcher.js';
 import {HORARIO_COPIA,RUTAS_SONDEO,INTERVALO_SONDEO_MS,ROL_ESCRITURA,crearEscritorUsoReal,densidadFrontera,ejecutarPlanAbierto,leerHorario,planEscrituras} from './uso-real.mjs';
+import {LECTURA_TRAS_ESCRIBIR,edadFoto,listaDe,resumenFrescura} from './frescura-listas.mjs';
 import {evaluarUsoReal} from './aceptacion-uso-real.mjs';
 import {validarForma,evaluarContraste,toleranciaCapturas,SQL_ORDENES_A_LA_HORA,DIAS_VENTANA_ORDENES} from './contenido-uso-real.mjs';
 const arg=(key,def)=>{const i=process.argv.indexOf(key);return i<0?def:process.argv[i+1];};
@@ -69,6 +70,7 @@ if(usoReal&&(mode!=='mixto'||cadenciaFija||soloRutas||process.argv.includes('--e
 // Horario de la copia: 8-16 tal como se generó, u 8-20 si reanclar.mjs --horario 8-20 la estiró antes (plan §2).
 const horarioArg=process.argv.includes('--horario')?process.argv[process.argv.indexOf('--horario')+1]:null;
 if(horarioArg!==null&&!usoReal)throw Error('--horario solo con --uso-real');
+if(process.argv.includes('--autor-lee')&&!usoReal)throw Error('--autor-lee solo con --uso-real');
 const horario=horarioArg===null?HORARIO_COPIA:leerHorario(horarioArg);
 if(usoReal&&(existsSync(output)||existsSync(output+'.parcial.jsonl')))throw Error('Uso real requiere --resultado nuevo; no se sobrescribe evidencia anterior');
 await exigirBaseDePrueba(owner,config.db.database);
@@ -238,10 +240,15 @@ async function faseUsoReal(allowed,capacidades){
   const extender=tokens=>owner.query('UPDATE sessions SET expires_at=now()+make_interval(secs=>$3) WHERE laboratory_id=$1 AND token_hash=ANY($2::text[])',
     [config.labId,tokens.map(digest),duration+3600]);
   await extender(people.map(p=>p.s.token));
+  // LIS-30, paso 0: con --autor-lee cada escritor abre su lista tras escribir (origen «autor», informado aparte).
+  const autorLee=process.argv.includes('--autor-lee');
   const escritor=crearEscritorUsoReal({db:owner,labId:config.labId,zona,almacenPrincipal:ALMACEN_PRINCIPAL,call,capturar:capturarOrden,
-    crearSesion:async rol=>{const s=await sesion(rol);await extender([s.token]);return s;}});
+    crearSesion:async rol=>{const s=await sesion(rol);await extender([s.token]);return s;},
+    trasEscribir:autorLee?(clase,conSesion)=>{const res=LECTURA_TRAS_ESCRIBIR[clase];if(!res)return;
+      return conSesion(async s=>{const p={profile:ROL_ESCRITURA[clase]},r=await llamar(s,res.path,res.body);registrar(p,-1,'autor',res.path,r);
+        if(res.page&&r.status===201)registrar(p,-1,'autor',res.page,await llamar(s,`${res.page}?consulta_id=${r.body.consulta_id}&limit=50`));});}:null});
   const ur=report.uso_real={plan:'docs/ERP-P7-USO-REAL-PLAN.md',supuesto:'PRO-29 sin contestar: ritmo y mezcla de los datos de ejemplo (plan §2)',
-    zona,horario,roles_escritura:ROL_ESCRITURA,rutas_sondeo:RUTAS_SONDEO,
+    zona,horario,roles_escritura:ROL_ESCRITURA,rutas_sondeo:RUTAS_SONDEO,autor_lee:autorLee,
     presupuestos:{...presupuestos,...Object.fromEntries(RUTAS_SONDEO.map(r=>[r.ruta,r.budget]))}};
   ur.preparacion=await escritor.preparar();
   ur.guarda=await densidadFrontera(owner,{labId:config.labId,zona,horas:duration/3600,horario});
@@ -277,8 +284,11 @@ async function faseUsoReal(allowed,capacidades){
       if(f.contenido.ejemplos.length<20)f.contenido.ejemplos.push({ruta,inicio_ms:r.startedAt-start,problemas});}
     if(r.status===200&&ruta==='/api/v1/tablero/ordenes'&&Number.isFinite(r.body?.counts?.all))ultimaMarca.pagina={ruta,api:r.body.counts.all,asof:r.body.corte};
     if(r.status===200&&ruta==='/api/v1/tablero/ordenes/resumen'&&Number.isFinite(r.body?.counts?.all))ultimaMarca.resumen={ruta,api:r.body.counts.all,asof:r.body.calculado_en};
+    // LIS-30: las cuatro listas llevan la hora de su foto; la edad se mide contra el inicio y el fin de la petición.
+    const foto=listaDe(ruta)&&r.status>=200&&r.status<300?edadFoto({calculado_en:r.body?.calculado_en,
+      inicioEpoch:performance.timeOrigin+r.startedAt,finEpoch:performance.timeOrigin+r.endedAt}):null;
     f.muestras.push({ruta,origen,perfil:p.profile,actor:index,status:r.status,ms:r.ms,bytes:r.bytes,error:r.error,inicio_ms:r.startedAt-start,fin_ms:r.endedAt-start,
-      ...(problemas.length?{contenido:problemas.length}:{})});};
+      ...(foto?{foto}:{}),...(problemas.length?{contenido:problemas.length}:{})});};
   const contrastar=async minuto=>{const m=ultimaMarca[minuto%2?'pagina':'resumen']??ultimaMarca.pagina??ultimaMarca.resumen;if(!m)return;
     const t=performance.now(),c=await owner.connect();
     try{await c.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
@@ -311,8 +321,9 @@ async function faseUsoReal(allowed,capacidades){
     .then(x=>{ur.escritor=x;}));
   tareas.push((async()=>{for(let minuto=1;start+minuto*60_000<=deadline;minuto++){await esperarHasta(start+minuto*60_000);
     f.lag_arnes.push({minuto,p99_ms:lag.percentile(99)/1e6,max_ms:lag.max/1e6});lag.reset();await snapshot(minuto);await contrastar(minuto);parcial(minuto);}})());
-  await Promise.all(tareas);lag.disable();
+  await Promise.all(tareas);ur.lecturas_autor=await escritor.esperarLecturas();lag.disable();
   ur.ms=performance.now()-start;ur.sesiones_escritura=escritor.sesionesCreadas();
+  ur.frescura_listas=resumenFrescura(f.muestras);
   if(diagCada)try{const pending=message('cut-diagnostic',120000);api.send('cut-diagnostic');const d=await pending;
     const reparto=d.requests.filter(x=>x.id?.startsWith('ur-')).map(repartoPeticion);
     ur.fases_peticion={cada:diagCada,peticiones:reparto.length,por_ruta:Object.fromEntries(Object.entries(Object.groupBy(reparto,x=>x.ruta??'?')).map(([ruta,xs])=>{

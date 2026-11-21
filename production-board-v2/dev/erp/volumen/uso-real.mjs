@@ -102,7 +102,10 @@ export function crearSesionesPorRol(crear,{ahora=()=>Date.now()}={}){
 // Escritor: cada tipo elige su candidato al ejecutar, con los comandos reales por HTTP y la identidad sembrada de su rol.
 // Un candidato en curso no se repite; un 409 de revisión o saldo se reintenta con otro y se cuenta aparte. `capturar` es
 // capturarOrden de los ayudantes del arnés y `crearSesion(rol)` crea una sesión de prueba con vigencia de la jornada.
-export function crearEscritorUsoReal({db,labId,zona,almacenPrincipal,call,capturar,crearSesion,semilla=7}){
+// `trasEscribir(clase,conSesion)` (LIS-30, paso 0; opcional): tras cada escritura confirmada, el escritor abre su lista con
+// otra sesión del mismo usuario (`conSesion(fn)`). Se lanza sin esperar: no cambia el tiempo ni el ritmo de las escrituras;
+// `esperarLecturas()` la espera al cerrar la fase.
+export function crearEscritorUsoReal({db,labId,zona,almacenPrincipal,call,capturar,crearSesion,semilla=7,trasEscribir=null}){
   const sesiones=crearSesionesPorRol(crearSesion);
   const con=(rol,fn)=>sesiones.con(rol,fn);
   let rnd=semilla;
@@ -297,8 +300,17 @@ export function crearEscritorUsoReal({db,labId,zona,almacenPrincipal,call,captur
       }));
     }),
   };
+  const lecturasAutor=new Set();let erroresLecturaAutor=0;
+  const leerTrasEscribir=clase=>{
+    const p=Promise.resolve().then(()=>trasEscribir(clase,fn=>con(ROL_ESCRITURA[clase],fn))).catch(()=>{erroresLecturaAutor++;})
+      .finally(()=>lecturasAutor.delete(p));
+    lecturasAutor.add(p);
+  };
   return {preparar,sesionesCreadas:()=>sesiones.creadas,ejecutar:async clase=>{
     if(!acciones[clase])throw Error(`Uso real: tipo de escritura desconocido ${clase}`);
-    try{return await acciones[clase]();}catch(e){return {estado:'error',http:null,codigo:String(e.message).slice(0,120),paso:clase,conflictos:0};}
-  }};
+    let r;
+    try{r=await acciones[clase]();}catch(e){return {estado:'error',http:null,codigo:String(e.message).slice(0,120),paso:clase,conflictos:0};}
+    if(trasEscribir&&r?.estado==='ok')leerTrasEscribir(clase);
+    return r;
+  },esperarLecturas:async()=>{while(lecturasAutor.size)await Promise.allSettled([...lecturasAutor]);return {errores:erroresLecturaAutor};}};
 }
