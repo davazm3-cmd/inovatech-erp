@@ -1,12 +1,12 @@
 import {test,before,after} from 'node:test';
 import assert from 'node:assert/strict';
 import pg from 'pg';
-import {owner,nuevaApp,cliente,sesion,capturarOrden} from './helpers.js';
+import {owner,nuevaAppListasSinAtraso,cliente,sesion,capturarOrden} from './helpers.js';
 let app,http,admin,recepcion,queries=0;
 const original=pg.Client.prototype.query;
 before(async()=>{
  pg.Client.prototype.query=function(...args){if(args[0]?.name?.startsWith('ordenes-corte'))queries++;return original.apply(this,args);};
- app=await nuevaApp();http=cliente(app);admin=await sesion('admin');recepcion=await sesion('recepcion');
+ app=await nuevaAppListasSinAtraso();http=cliente(app);admin=await sesion('admin');recepcion=await sesion('recepcion');
 });
 after(async()=>{await app?.close();pg.Client.prototype.query=original;await owner.end();});
 const ok=(r,status=200)=>{assert.equal(r.status,status,JSON.stringify(r.body));return r.body;};

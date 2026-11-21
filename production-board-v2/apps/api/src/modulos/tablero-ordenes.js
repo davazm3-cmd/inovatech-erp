@@ -35,6 +35,7 @@ import {almacenPredeterminado} from '../almacen.js';
 import {SALDOS_CTE, bloquearCuenta, avanzarCuenta, comprobarSaldos} from '../dominio/finanzas.js';
 import {porDecidir} from '../dominio/ingreso-neto.js';
 import {crearCacheLectura,congelarLectura} from '../dominio/salud-cache.js';
+import {autorReciente} from '../dominio/marca-autor.js';
 import {crearTrazaFases} from '../dominio/p7-phase-trace.js';
 
 // Órdenes en el tablero (personal del laboratorio, alcance laboratorio). La captura sigue en /ordenes (contrato v2,
@@ -238,8 +239,9 @@ export async function registrar({app, pool, config}) {
   const read = readRoute(app, pool, config), command = commandRoute(app, pool, config);
   // Refrescable (sprint 4a de P7): el productor usa el cliente que le da la caché; su proyección depende solo de la
   // faceta de economía, que forma parte de la clave.
+  // LIS-30 (David, 2026-11-20): el corte de la lista acepta una foto de hasta 30 s para quien no acaba de escribir.
   const leerCorteOrdenes=crearCacheLectura({nombre:'corte_ordenes',limite:4,vigencia:value=>value.vence_ms,vigenciaDesde:value=>value.desde_ms,
-    refrescables:app.lecturasRefrescables??null});
+    refrescables:app.lecturasRefrescables??null,frescuraMs:config.frescura.listasMs,deLista:true});
   // Fuente privada común: el SQL no depende de la visibilidad económica.
   // La autorización y los cortes publicables siguen separados por permisos.
   const leerFuenteOrdenes=crearCacheLectura({nombre:'fuente_ordenes',limite:2,vigencia:value=>value.vence_ms,vigenciaDesde:value=>value.desde_ms});
@@ -279,7 +281,8 @@ export async function registrar({app, pool, config}) {
   });
   // Corte compartido por generación, filtros y faceta de economía (caché refrescable). Lo usan el POST de corte y el
   // calentador de arranque (sprint 3 de P7), con la misma clave.
-  const corteCompartido=async(c,auth,q,trace=null)=>{
+  // `opciones` ({foto, meta}): la foto de la lista y la hora de su instantánea (LIS-30); sin ellas, exacto.
+  const corteCompartido=async(c,auth,q,trace=null,opciones={})=>{
       const today = await labToday(c, config), calendario = await leerCalendarioPlazos(c, config, today);
       const {ahora}=(await c.query('SELECT (extract(epoch FROM transaction_timestamp())*1000)::text AS ahora')).rows[0];
       trace?.mark('preparar_contexto');
@@ -362,7 +365,7 @@ export async function registrar({app, pool, config}) {
       return congelarLectura({...data,encodedChunks,vence_ms:fuente.vence_ms,desde_ms:fuente.desde_ms});
       };
       return trace ? trace.measure('proyectar_comprimir',proyectarComprimir) : proyectarComprimir();
-      });
+      },opciones);
   };
   // Arranque (sprint 3 de P7): el corte con los filtros por defecto, con y sin economía, antes de aceptar peticiones.
   app.calentadoresLectura?.push(async c=>{
@@ -373,11 +376,14 @@ export async function registrar({app, pool, config}) {
   command('/api/v1/tablero/ordenes/consultas', {
     name: 'consultarOrdenes', permissions: LEER, schema: filtrosConsulta, isolation: 'repeatable-read',
     authorize: ({auth, body}) => {if (body.cobranza !== 'all' && !verEconomia(auth)) throw new ApiError(403, 'NO_AUTORIZADO');},
-    receipt: receiptFrom({operation_id: uuid, consulta_id: uuid, corte: z.string(), expires_at: z.string()}),
+    receipt: receiptFrom({operation_id: uuid, consulta_id: uuid, corte: z.string(), expires_at: z.string(), calculado_en: z.string()}),
     execute: async ({client: c, auth, body: q, key}) => {
       const trace=crearTrazaFases('orders_cut');
       try {
-      const compact=await corteCompartido(c,auth,q,trace);
+      // LIS-30: `calculado_en` es la hora de la instantánea del corte (hasta 30 s antes; exacta para quien acaba de escribir).
+      const meta={};
+      const compact=await corteCompartido(c,auth,q,trace,{foto:!autorReciente(config,auth.user_id),meta});
+      const calculado_en=meta.calculado_en??new Date().toISOString();
       trace?.mark('resolver_corte');
       let cut;
       if(CORTE_BLOQUES_POR_ACTOR)cut=await guardarConsulta(c, config, auth, 'ordenes', q, {...compact,chunkSize:50,encodeChunk:compactarBloqueOrdenes});
@@ -390,7 +396,7 @@ export async function registrar({app, pool, config}) {
         cut=await guardarConsulta(c, config, auth, 'ordenes', q, {summary:compact.summary,bloques:{id:version.id,total:version.total}});
       }
       trace?.mark('guardar_consulta');
-      return {status: 201, result: {operation_id: key, ...cut}};
+      return {status: 201, result: {operation_id: key, ...cut, calculado_en}};
       } finally {trace?.finish();}
     },
   });

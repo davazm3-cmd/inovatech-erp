@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {owner,config,nuevaApp,cliente,sesion,capturarOrden,aprobarOrden,USERS} from './helpers.js';
+import {owner,config,nuevaApp,nuevaAppListasSinAtraso,cliente,sesion,capturarOrden,aprobarOrden,USERS} from './helpers.js';
 import {estadisticasCache} from '../src/dominio/salud-cache.js';
 
 const tablero=()=>{const t=estadisticasCache().tablero??{productores:0,hit:0,wait:0,miss:{},fallback:{}};return {productores:t.productores,hit:t.hit,wait:t.wait,esperas_reserva:t.esperas_reserva??0};};
@@ -95,7 +95,8 @@ test('sin refrescador, el primer lector tras la marca sigue siendo el único pro
 
 // D-A5c: la caducidad de la versión en una frontera temporal la reconstruye el refrescador, no el primer lector.
 test('frontera de la ventana de 30 días: el refrescador reconstruye al vencer y los lectores siguientes aciertan',async()=>{
-  const app=await nuevaApp({refrescador:true}),http=cliente(app),admin=await sesion('admin');
+  // Cuenta aciertos exactos de la preparación; la foto de lista (LIS-30) los contaría aparte: listas sin atraso (helpers.js).
+  const app=await nuevaAppListasSinAtraso({refrescador:true}),http=cliente(app),admin=await sesion('admin');
   try {
     // Solo cortes del tablero: el resumen del panel dejaría una foto que el refrescador de lecturas renueva por su cuenta
     // (y lee el tablero) en el mismo intervalo, y sus aciertos se mezclarían con los de los lectores medidos.

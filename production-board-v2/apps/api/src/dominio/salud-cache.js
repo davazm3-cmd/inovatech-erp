@@ -135,6 +135,10 @@ function contadorCache(nombre,fuente){
 const sumar=(objeto,clave)=>{objeto[clave]=(objeto[clave]??0)+1;};
 // Un fallback calcula en la petición sin poblar la caché: se cuenta como cálculo propio, no como productor.
 const propio=(cuenta,motivo)=>{sumar(cuenta.fallback,motivo);cuenta.calculos_propios++;};
+// Cachés declaradas con frescura acotada, por nombre: su atraso y si son de lista (LIS-30). Una prueba fija esta lista: que
+// otra lectura deje de ser exacta exige cambiarla a propósito.
+const frescuras=new Map();
+export function cachesConFrescura(){return Object.fromEntries([...frescuras].sort(([a],[b])=>a<b?-1:1).map(([k,v])=>[k,{...v}]));}
 export function estadisticasCache(){return Object.fromEntries([...estadisticas].map(([k,v])=>[k,structuredClone(v)]));}
 export function reiniciarEstadisticasCache(){for(const v of estadisticas.values()){v.productores=0;v.calculos_propios=0;v.hit=0;v.frescura=0;v.wait=0;v.huella_compartida=0;v.reservas=0;v.esperas_reserva=0;v.esperas_agotadas=0;v.miss={};v.fallback={};}}
 // Un lector que esperaría una reserva que nadie libera (refrescador caído) produce él mismo pasado este plazo.
@@ -152,13 +156,19 @@ const RECIENTES=2,VENTANA_RECIENTES_MS=10*60_000;
 // la rehacen: el refrescador de lecturas la renueva por temporizador al cumplir ADELANTO del atraso, solo si alguien la
 // pidió en los últimos diez minutos, y si nada cambió solo confirma la misma (sin recalcular). Pasado el atraso sin
 // renovar, o con `exacta` (botón «Actualizar», lecturas anidadas), se resuelve como siempre: exacto al momento.
+// Listas (LIS-30, David 2026-11-20; `deLista`): la foto solo se sirve a quien la pide con `foto` (el corte de la lista para
+// quien no acaba de escribir); el resto de sus lectores (resúmenes, calentadores, formularios, refrescadores) sigue exacto.
+// Sus COMMIT las siguen rehaciendo en segundo plano: el lector deja de esperar ese recálculo, no deja de haberlo. La edad se
+// mide desde la hora de la instantánea que comprobó la foto (`comprobado`) y nunca pasa del atraso.
 const ADELANTO=0.75;
 export function crearCacheLectura({calcular,dependencias=async()=>null,limite=32,vigencia=()=>Infinity,vigenciaDesde=()=>-Infinity,
-  fuente='global',nombre='sin_nombre',refrescables=null,semillas=[],prepararRefresco=null,frescuraMs=null}) {
+  fuente='global',nombre='sin_nombre',refrescables=null,semillas=[],prepararRefresco=null,frescuraMs=null,deLista=false}) {
   if(fuente!=='global'&&fuente!=='historial'&&fuente!=='unidades')throw new Error('Fuente de caché desconocida');
   if(frescuraMs!==null&&(!Number.isSafeInteger(frescuraMs)||frescuraMs<1||fuente!=='global'))throw new Error('Frescura de caché inválida');
   if(!Number.isSafeInteger(limite)||limite<1)throw new Error('Límite de caché inválido');
   if(typeof nombre!=='string'||!/^[a-z_]{1,40}$/.test(nombre))throw new Error('Nombre de caché inválido');
+  if(deLista&&frescuraMs===null)throw new Error('Una caché de lista necesita su frescura');
+  if(frescuraMs!==null)frescuras.set(nombre,{frescura_ms:frescuraMs,de_lista:deLista});
   const cuenta=contadorCache(nombre,fuente);
   const versionSql=fuente==='historial'?VERSION_HISTORIAL_SQL:fuente==='unidades'?VERSION_UNIDADES_SQL:VERSION_SQL;
   const cambios=fuente==='historial'?'public.history_changes':fuente==='unidades'?'public.unit_changes':'public.health_changes';
@@ -226,7 +236,8 @@ export function crearCacheLectura({calcular,dependencias=async()=>null,limite=32
   // aún; solo con un productor fijo (`calcular`) que dependa del cliente y del contexto.
   if(refrescables&&typeof calcular==='function')for(const ctx of semillas)recordar(ctx,calcular);
   // `meta` (opcional): recibe `calculado_en`, la hora (ISO) a la que la respuesta estaba comprobada contra la base.
-  const resolver=async (c,ctx,calcularActual=calcular,{esperarReserva=true,trasReserva=false,alRegistrar=null,refresco=false,clave,exacta=false,meta=null}={})=>{
+  // `foto` (solo cachés de lista): este lector acepta la foto de hasta `frescuraMs`.
+  const resolver=async (c,ctx,calcularActual=calcular,{esperarReserva=true,trasReserva=false,alRegistrar=null,refresco=false,clave,exacta=false,meta=null,foto=false}={})=>{
     if(meta)meta.calculado_en=null;
     if(refrescables&&!refresco&&!trasReserva)recordar(ctx,calcularActual);
     if(clave===undefined)clave=refrescables?claveReciente(ctx):null;
@@ -266,7 +277,7 @@ export function crearCacheLectura({calcular,dependencias=async()=>null,limite=32
     // horizonte no reemplaza las comprobaciones de commits tardíos de abajo.
     const key=JSON.stringify([catalogo,determinantes,equipos,ultima_transaccion]);
     const base=frescuraMs===null?null:JSON.stringify([catalogo,determinantes,equipos]);
-    if(base!==null&&!refresco&&!exacta){
+    if(base!==null&&!refresco&&!exacta&&(!deLista||foto)){
       const vigente=vigentes.get(base),instante=ctx.ahora===undefined?Number(ahora_ms):Number(ctx.ahora);
       if(vigente?.ready&&Number(ahora_ms)-vigente.comprobado<frescuraMs&&!(instante<vigente.desde)&&!(instante>=vigente.vence)){
         cuenta.frescura++;traza?.cache('hit','frescura');
@@ -321,7 +332,7 @@ export function crearCacheLectura({calcular,dependencias=async()=>null,limite=32
         await Promise.race([...entradas.values()].map(value=>value.promise.then(()=>{},()=>{})));
         // Una entrada compatible pudo aparecer o la fuente pudo invalidarse
         // mientras esperábamos: repetir todas las comprobaciones MVCC.
-        return resolver(c,ctx,calcularActual,{esperarReserva,trasReserva,alRegistrar,refresco,clave,exacta,meta});
+        return resolver(c,ctx,calcularActual,{esperarReserva,trasReserva,alRegistrar,refresco,clave,exacta,meta,foto});
       }
       if(reservas>0&&esperarReserva&&!trasReserva){
         cuenta.esperas_reserva++;
@@ -333,7 +344,7 @@ export function crearCacheLectura({calcular,dependencias=async()=>null,limite=32
         }
         if(reservas>0)cuenta.esperas_agotadas++;
         // El refresco pudo poblar la clave de este lector: repetir todas las comprobaciones una sola vez.
-        return resolver(c,ctx,calcularActual,{esperarReserva:false,trasReserva:true,alRegistrar,refresco,clave,exacta,meta});
+        return resolver(c,ctx,calcularActual,{esperarReserva:false,trasReserva:true,alRegistrar,refresco,clave,exacta,meta,foto});
       }
       traza?.cache('miss',motivoMiss);sumar(cuenta.miss,motivoMiss);cuenta.productores++;
       entrada={snapshot,ultima_transaccion,comprobado:Number(ahora_ms)};const nueva=entrada;
@@ -371,7 +382,7 @@ export function crearCacheLectura({calcular,dependencias=async()=>null,limite=32
     return n;
   };
   const publicar=f=>{
-    Object.assign(f,{reservar,liberarReserva,nombre,frescuraMs});
+    Object.assign(f,{reservar,liberarReserva,nombre,frescuraMs,deLista});
     Object.defineProperty(f,'reservas',{get:()=>reservas,enumerable:true});
     if(refrescables){f.refrescar=refrescar;f.proximoVencimiento=proximoVencimiento;Object.defineProperty(f,'recientes',{get:()=>recientes.size,enumerable:true});}
     if(refrescables)refrescables.push(f);

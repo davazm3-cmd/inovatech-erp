@@ -8,6 +8,7 @@ import {MODULO, LEER, folio, compara, calcula, proyeccionMaterialValida} from '.
 import {criterioAplicable} from '../../dominio/custodia.js';
 import {CAUSAS, RAZONES_REVISION, MOTIVOS_NO_CONFIRMACION, lineaDemanda, custodiaDeLinea, requisitosAplicables, aplicarCierre} from '../../dominio/diferencias.js';
 import {crearCacheLectura} from '../../dominio/salud-cache.js';
+import {autorReciente} from '../../dominio/marca-autor.js';
 import {demandaOriginalValida,DEMANDA_ORIGINAL_SQL} from '../../dominio/demanda-original.js';
 
 // Diferencias entre lo estimado por la receta y lo consumido (D20, aprobada por David el 2026-10-04 con E1-2, E2-1, E3-2,
@@ -97,7 +98,9 @@ async function exigirCustodiaResuelta(c, config, w, sku, rol = 'línea') {
 
 export function registrarDiferencias({read, command, config, app}) {
   // Refrescable (sprint 4a): el productor solo usa el cliente y el contexto que recibe.
-  const leerDiferencias=crearCacheLectura({nombre:'diferencias',limite:16,refrescables:app?.lecturasRefrescables??null});
+  // LIS-30 (David, 2026-11-20): la lista acepta una foto de hasta 30 s para quien no acaba de escribir.
+  const leerDiferencias=crearCacheLectura({nombre:'diferencias',limite:16,refrescables:app?.lecturasRefrescables??null,
+    frescuraMs:config.frescura.listasMs,deLista:true});
   // ── Aceptar una diferencia ─────────────────────────────────────────────────────────────────────────────────────────
   command('/api/v1/inventario/diferencias', {
     name: 'aceptarDiferencia', permissions: ACEPTAR,
@@ -389,6 +392,8 @@ export function registrarDiferencias({read, command, config, app}) {
       WHEN 'aceptadas' THEN aceptadas>0 WHEN 'no_confirmadas' THEN line_status='no_confirmada' WHEN 'cobertura_duplicada' THEN duplicated>0
       WHEN 'exceso' THEN excess>0 WHEN 'reevaluar' THEN line_status='reevaluar' WHEN 'fuera_d20' THEN open_unit
       WHEN 'cualquiera' THEN true ELSE (line_status NOT IN ('en_curso','completa','unidad_abierta') OR excess>0 OR registros>0) END`;
+    // LIS-30: `calculado_en` es la hora de la instantánea de la foto (hasta 30 s antes; exacta para su autor).
+    const meta = {};
     const data = await leerDiferencias(c,{lab:config.labId,filtros:q},async c=> {
       // Una guarda ausente, incompleta o inválida conserva el SQL canónico completo.
       const proyeccionD20 = await proyeccionMaterialValida(c, config.labId) && await demandaOriginalValida(c,config.labId);
@@ -406,12 +411,12 @@ export function registrarDiferencias({read, command, config, app}) {
         coalesce((SELECT jsonb_agg(cu) FROM cuenta cu),'[]'::jsonb) AS cuenta,
         (SELECT count(*)::int FROM base WHERE open_unit) AS fuera`,
       [...args({...q, estado: 'cualquiera'}), cur?.[0] ?? null, cur?.[1] ?? null, cur?.[2] ?? null, q.limit + 1, q.estado])).rows[0];
-    });
+    },{foto:!autorReciente(config,auth.user_id),meta});
     const rows = data.filas, cuenta = data.cuenta, fuera = data.fuera;
     const out = page(rows, q.limit, codec, r => [r.folio, String(r.position).padStart(6, '0'), r.sku_code]);
     return {items: out.items.map(linea), next_cursor: out.next_cursor, counts: Object.fromEntries(cuenta.map(r => [r.line_status, r.n])),
       excess_lines: cuenta.reduce((s, r) => s + r.exceso, 0), duplicated_lines: cuenta.reduce((s, r) => s + r.duplicada, 0), excluded_lines: fuera,
-      permissions: permisos(auth)};
+      permissions: permisos(auth), calculado_en: meta.calculado_en ?? new Date().toISOString()};
   });
 
   // Detalle de una línea: cantidades, custodia, reserva abierta, requisitos técnicos aplicables, consumos de la versión vigente

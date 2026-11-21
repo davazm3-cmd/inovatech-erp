@@ -1,14 +1,14 @@
 import {test, before, after} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
-import {owner, sesion, nuevaApp, cliente, config, capturarOrden} from './helpers.js';
+import {owner, sesion, nuevaAppListasSinAtraso, cliente, config, capturarOrden} from './helpers.js';
 import {exigirBaseDePrueba} from '../../../dev/erp/volumen/comun.mjs';
 import {expandirCorteOrdenes,expandirBloqueOrdenes} from '../src/dominio/corte-ordenes.js';
 
 let app, http, admin, recepcion;
 before(async () => {
   await exigirBaseDePrueba(owner, config.db.database);
-  app = await nuevaApp(); http = cliente(app); admin = await sesion('admin'); recepcion = await sesion('recepcion');
+  app = await nuevaAppListasSinAtraso(); http = cliente(app); admin = await sesion('admin'); recepcion = await sesion('recepcion');
 });
 after(async () => {await app?.close(); await owner.end();});
 const ok = (r, status = 200) => {assert.equal(r.status, status, JSON.stringify(r.body)); return r.body;};

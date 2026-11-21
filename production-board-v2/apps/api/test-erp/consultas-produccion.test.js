@@ -1,7 +1,7 @@
 import {randomUUID} from 'node:crypto';
 import {test,before,after} from 'node:test';
 import assert from 'node:assert/strict';
-import {owner,sesion,nuevaApp,cliente,config,capturarOrden} from './helpers.js';
+import {owner,sesion,nuevaAppListasSinAtraso,cliente,config,capturarOrden} from './helpers.js';
 import {authFor} from '../src/security.js';
 import {guardarConsulta} from '../src/consultas-lectura.js';
 import {exigirBaseDePrueba} from '../../../dev/erp/volumen/comun.mjs';
@@ -9,7 +9,7 @@ import {finDeDiaEnZona,crearFinDeDiaEnZona,calcularTablero,resumenTablero} from 
 let app,http,admin;
 const ok=(r,status=200)=>{assert.equal(r.status,status,JSON.stringify(r.body));return r.body;};
 const wire=x=>JSON.parse(JSON.stringify(x));
-before(async()=>{await exigirBaseDePrueba(owner,config.db.database);app=await nuevaApp();http=cliente(app);admin=await sesion('admin');});
+before(async()=>{await exigirBaseDePrueba(owner,config.db.database);app=await nuevaAppListasSinAtraso();http=cliente(app);admin=await sesion('admin');});
 after(async()=>{await app?.close();await owner.end();});
 test('el resumen conserva métricas globales y no transfiere colecciones completas',async()=>{
   const summary=ok(await http.get(admin,'/api/v1/produccion/resumen'));

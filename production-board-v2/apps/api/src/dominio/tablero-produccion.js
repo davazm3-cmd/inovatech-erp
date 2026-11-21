@@ -179,7 +179,10 @@ const MODELOS_POR_PREPARACION=2;
 export function crearLecturaTablero(config) {
   let compartido=lecturasTablero.get(config);
   if(!compartido){
-    compartido={cache:crearCacheLectura({nombre:'tablero',limite:4,vigencia:raw=>raw.vence_ms,vigenciaDesde:raw=>raw.desde_ms}),resumenes:new WeakMap(),modelos:new WeakMap(),vigencias:new Set(),ultimoCorte:-Infinity,ultimaPrecalculada:-Infinity};
+    // LIS-30 (David, 2026-11-20): el corte de la lista acepta una foto de hasta 30 s (`foto`); el resumen, el refrescador y
+    // los demás lectores de la preparación siguen exactos.
+    compartido={cache:crearCacheLectura({nombre:'tablero',limite:4,vigencia:raw=>raw.vence_ms,vigenciaDesde:raw=>raw.desde_ms,
+      frescuraMs:config.frescura.listasMs,deLista:true}),resumenes:new WeakMap(),modelos:new WeakMap(),vigencias:new Set(),ultimoCorte:-Infinity,ultimaPrecalculada:-Infinity};
     lecturasTablero.set(config,compartido);
   }
   const {cache,resumenes}=compartido;
@@ -238,10 +241,11 @@ export function crearLecturaTablero(config) {
     if(conVersion&&!entrada.data.version)entrada.data.version=medirSync(trace,'version_tablero',()=>versionDePreparado(entrada.proyectado));
     return entrada.data;
   };
+  // options.foto / options.meta: la foto de la lista y la hora de su instantánea (LIS-30); sin ellas, exacto.
   const calcular=async(c,auth,options={})=>{
     const trace=crearTrazaDominioProduccion();
     try {
-      const {t,raw}=await leer(c,trace);
+      const {t,raw}=await leer(c,trace,{foto:options.foto===true,meta:options.meta??null});
       const {stations,preparado}=raw.preparacion;
       // transaction_timestamp es constante durante esta lectura, incluso
       // si el cálculo termina después de una frontera de su ventana.

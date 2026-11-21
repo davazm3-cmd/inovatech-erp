@@ -59,7 +59,9 @@ test('la respuesta tras el refresco es la misma que calcularía el lector (consu
     // Otra aplicación sin refrescador comparte el proceso y la caché por configuración solo si es la misma; aquí cada
     // aplicación registra sus propias cachés, así que la segunda calcula en la petición.
     const propio=[ok(await http2.get(admin,'/api/v1/inventario/consumo-up')),ok(await http2.get(admin,diferenciasDe(propia)))];
-    assert.deepEqual(refrescado,propio);
+    // LIS-30: `calculado_en` de Diferencias es la hora de la foto de cada aplicación, no un dato.
+    const sinHora=([consumo,{calculado_en:_h,...dif}])=>[consumo,dif];
+    assert.deepEqual(sinHora(refrescado),sinHora(propio));
   }finally{await app.close();await sin.close();}
 });
 

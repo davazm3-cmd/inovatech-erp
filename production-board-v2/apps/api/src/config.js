@@ -97,14 +97,17 @@ function produccion() {
 // Atraso máximo de los resúmenes compartidos (P7 frescura; decisión de David 2026-10-17, provisional hasta que el
 // laboratorio la confirme, PRO-36): panel principal 60 s, reportes de gestión 900 s. ERP_FRESCURA_PANEL_S y
 // ERP_FRESCURA_REPORTES_S los cambian, de 1 a 3600 s.
+// Listas de Órdenes, Tablero de producción, Consumo UP y Diferencias (LIS-30, David 2026-11-20): hasta 30 s, como tope;
+// ERP_FRESCURA_LISTAS_S lo cambia, de 1 a 60 s.
 function frescura() {
-  const valor = (name, fallback) => {
+  const valor = (name, fallback, maximo = 3600) => {
     const raw = env(name);
     if (raw === undefined) return fallback * 1000;
-    if (!/^[0-9]{1,4}$/.test(raw) || Number(raw) < 1 || Number(raw) > 3600) throw new Error(`${name} inválido: de 1 a 3600 segundos`);
+    if (!/^[0-9]{1,4}$/.test(raw) || Number(raw) < 1 || Number(raw) > maximo) throw new Error(`${name} inválido: de 1 a ${maximo} segundos`);
     return Number(raw) * 1000;
   };
-  return Object.freeze({panelMs: valor('ERP_FRESCURA_PANEL_S', 60), reportesMs: valor('ERP_FRESCURA_REPORTES_S', 900)});
+  return Object.freeze({panelMs: valor('ERP_FRESCURA_PANEL_S', 60), reportesMs: valor('ERP_FRESCURA_REPORTES_S', 900),
+    listasMs: valor('ERP_FRESCURA_LISTAS_S', 30, 60)});
 }
 
 // Alta clásica (POST /api/v1/orders, sin la Captura; David, 2026-11-23): solo para pruebas. En desarrollo siempre está

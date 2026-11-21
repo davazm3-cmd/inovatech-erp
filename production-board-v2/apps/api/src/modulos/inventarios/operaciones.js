@@ -12,6 +12,7 @@ import {anotar, moverCustodia, reponerNecesidad, diferenciaPorExcedente, consumo
 import {excesoDeConsumo, motivoDeExceso, constanciaDeCobertura} from '../../dominio/diferencias.js';
 import {degradarReservas} from '../../dominio/reservas.js';
 import {crearCacheLectura,congelarLectura} from '../../dominio/salud-cache.js';
+import {autorReciente} from '../../dominio/marca-autor.js';
 import {crearTrazaFases} from '../../dominio/p7-phase-trace.js';
 import {unidadesConsumoSql} from '../../dominio/consumo-unidades.js';
 import {guardarConsulta,paginaConsulta} from '../../consultas-lectura.js';
@@ -170,8 +171,10 @@ const consumoReceipt = receiptFrom({operation_id: z.string(), unit_id: z.string(
 
 export function registrarOperaciones({read, command, config, app}) {
   // Refrescable (sprint 4a): el productor solo usa el cliente y el contexto que recibe.
+  // LIS-30 (David, 2026-11-20): la lista de Consumo UP acepta una foto de hasta 30 s; los formularios que eligen la UP
+  // (GET /consumo-up) siguen exactos.
   const leerConsumo=crearCacheLectura({nombre:'consumo',limite:2,vigencia:value=>value.__vence_ms,vigenciaDesde:value=>value.__desde_ms,
-    refrescables:app?.lecturasRefrescables??null});
+    refrescables:app?.lecturasRefrescables??null,frescuraMs:config.frescura.listasMs,deLista:true});
   // ¿Cerrar esta unidad abierta registraría una merma? Mismo cálculo que el cierre: 1 − (consumos + pérdidas) > 0.
   // Una unidad inexistente o ya cerrada devuelve falso: el cierre responde su propio 404/409.
   const remanenteGeneraMerma = async (c, id) => (await c.query(`SELECT (1-(coalesce((SELECT sum(quantity) FROM inventory_consumptions_net
@@ -494,7 +497,8 @@ export function registrarOperaciones({read, command, config, app}) {
   // Material por UP: demanda (reservas), surtido, consumo, devolución, neto y costo (con costos). Solo hechos persistidos.
   const filtrosConsumo=z.strictObject({estado:z.enum(['activas','todas']).optional().default('activas'),q:z.string().trim().max(100).optional(),
     dias_entregadas:z.coerce.number().int().min(0).max(3650).optional().default(30)});
-  const consumoPorUP=async(c,auth,q,trace=null)=>{
+  // `opciones` ({foto, meta}): la foto de la lista y la hora de su instantánea (LIS-30); sin ellas, exacto.
+  const consumoPorUP=async(c,auth,q,trace=null,opciones={})=>{
     q={...q,q:q.q||undefined};
     const metodo = await metodoCosteo(c, config, auth);
     const {ahora}=(await c.query('SELECT (extract(epoch FROM transaction_timestamp())*1000)::text AS ahora')).rows[0];
@@ -577,7 +581,7 @@ export function registrarOperaciones({read, command, config, app}) {
         paginado:{summary,totalItems:filas.length,chunkSize:50,encodedChunks}});
     };
     return trace ? trace.measure('preparar_bloques',prepararBloques) : prepararBloques();
-    });
+    },opciones);
     return result;
   };
   read('/api/v1/inventario/consumo-up', LEER, async (c,req,auth,reply)=>{
@@ -593,15 +597,18 @@ export function registrarOperaciones({read, command, config, app}) {
   });
   command('/api/v1/inventario/consumo-up/lista/consultas',{
     name:'consultarConsumoUP',permissions:LEER,schema:filtrosConsumo,isolation:'repeatable-read',
-    receipt:receiptFrom({operation_id:uuid,consulta_id:uuid,corte:z.string(),expires_at:z.string()}),
+    receipt:receiptFrom({operation_id:uuid,consulta_id:uuid,corte:z.string(),expires_at:z.string(),calculado_en:z.string()}),
     execute:async({client:c,auth,body,key})=>{
       const trace=crearTrazaFases('consumption_cut');
       try {
-      const data=await consumoPorUP(c,auth,body,trace);
+      // LIS-30: `calculado_en` es la hora de la instantánea de la foto (hasta 30 s antes; exacta para su autor).
+      const meta={};
+      const data=await consumoPorUP(c,auth,body,trace,{foto:!autorReciente(config,auth.user_id),meta});
+      const calculado_en=meta.calculado_en??new Date().toISOString();
       trace?.mark('resolver_corte');
       const cut=await guardarConsulta(c,config,auth,'consumo-up',body,data.paginado);
       trace?.mark('guardar_consulta');
-      return {status:201,result:{operation_id:key,...cut}};
+      return {status:201,result:{operation_id:key,...cut,calculado_en}};
       } finally {trace?.finish();}
     },
   });
