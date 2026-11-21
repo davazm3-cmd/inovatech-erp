@@ -240,7 +240,10 @@ export default function CapturaOrdenPage(){
  // Paso 4 · Colorímetro: las guías de color vigentes de Configuración (144), las mismas que valida el servidor al guardar.
  const [guias,setGuias]=useState([]);
  useEffect(()=>{let live=true;setGuias([]);if(!contextId)return;api('/captura/colores',{headers:{'X-Order-Context':contextId}}).then(d=>{if(live)setGuias(d.items??[]);}).catch(()=>{});return()=>{live=false;};},[contextId]);
- useEffect(()=>{setClinicalReport(null);if(!saved?.order_id||!contextId||dirty)return;let active=true;api(`/captura/ordenes/${saved.order_id}/reporte-clinico`,{headers:{'X-Order-Context':contextId}}).then(report=>{if(active)setClinicalReport(report);}).catch(()=>{});return()=>{active=false;};},[saved?.order_id,saved?.revision,saved?.header_revision,saved?.works,contextId,dirty]);
+ // El reporte se pide una vez por versión de la orden: recargar la orden con las mismas revisiones trae un arreglo `works`
+ // nuevo, pero no cambia la firma y no repite la petición.
+ const clinicalReportKey=saved?.order_id?[saved.order_id,saved.revision,saved.header_revision,...(saved.works??[]).map(w=>`${w.work_id}:${w.work_revision}`)].join('|'):'';
+ useEffect(()=>{setClinicalReport(null);if(!saved?.order_id||!contextId||dirty)return;let active=true;api(`/captura/ordenes/${saved.order_id}/reporte-clinico`,{headers:{'X-Order-Context':contextId}}).then(report=>{if(active)setClinicalReport(report);}).catch(()=>{});return()=>{active=false;};},[clinicalReportKey,contextId,dirty]);// eslint-disable-line react-hooks/exhaustive-deps
  const clinicalReportCurrent=Boolean(!dirty&&clinicalReport&&String(clinicalReport.order_revision)===String(saved?.revision)&&String(clinicalReport.header_revision)===String(saved?.header_revision)&&clinicalReport.work_revisions?.length===(saved?.works??[]).length&&(saved?.works??[]).every(w=>clinicalReport.work_revisions?.some?.(v=>v.work_id===w.work_id&&String(v.revision)===String(w.work_revision))));
  const attempt=useRef(null),inFlight=useRef(false),submitPreparing=useRef(false),seq=useRef(0);const {enviarComando}=useCommand();
  const contextGroups=useMemo(()=>gruposContextos(contexts),[contexts]);
