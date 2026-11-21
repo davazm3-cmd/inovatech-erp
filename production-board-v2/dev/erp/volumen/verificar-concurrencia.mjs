@@ -245,8 +245,11 @@ async function faseUsoReal(allowed,capacidades){
   const escritor=crearEscritorUsoReal({db:owner,labId:config.labId,zona,almacenPrincipal:ALMACEN_PRINCIPAL,call,capturar:capturarOrden,
     crearSesion:async rol=>{const s=await sesion(rol);await extender([s.token]);return s;},
     trasEscribir:autorLee?(clase,conSesion)=>{const res=LECTURA_TRAS_ESCRIBIR[clase];if(!res)return;
-      return conSesion(async s=>{const p={profile:ROL_ESCRITURA[clase]},r=await llamar(s,res.path,res.body);registrar(p,-1,'autor',res.path,r);
-        if(res.page&&r.status===201)registrar(p,-1,'autor',res.page,await llamar(s,`${res.page}?consulta_id=${r.body.consulta_id}&limit=50`));});}:null});
+      // Fin de la escritura confirmada (se llama al resolverse): la foto del autor debe ser posterior.
+      const cambioEpoch=performance.timeOrigin+performance.now();
+      return conSesion(async s=>{const p={profile:ROL_ESCRITURA[clase]},r=await llamar(s,res.path,res.body);registrar(p,-1,'autor',res.path,r,{cambioEpoch});
+        if(res.page&&r.status===201)registrar(p,-1,'autor',res.page,await llamar(s,`${res.page}?consulta_id=${r.body.consulta_id}&limit=50`),
+          {calculado_en:r.body?.calculado_en??null,cambioEpoch});});}:null});
   const ur=report.uso_real={plan:'docs/ERP-P7-USO-REAL-PLAN.md',supuesto:'PRO-29 sin contestar: ritmo y mezcla de los datos de ejemplo (plan §2)',
     zona,horario,roles_escritura:ROL_ESCRITURA,rutas_sondeo:RUTAS_SONDEO,autor_lee:autorLee,
     presupuestos:{...presupuestos,...Object.fromEntries(RUTAS_SONDEO.map(r=>[r.ruta,r.budget]))}};
@@ -279,14 +282,18 @@ async function faseUsoReal(allowed,capacidades){
   // Punto 6: forma de cada respuesta 2xx (en el generador, sin base) y, para las dos marcas de órdenes, la última vista
   // para el contraste por minuto contra la base.
   f.contenido={forma:{},ejemplos:[],contrastes:[]};const ultimaMarca={};
-  const registrar=(p,index,origen,ruta,r)=>{const problemas=validarForma(ruta,r.status,r.body);
+  // `lis30` (opcional): {calculado_en} del corte para su página; {cambioEpoch} para la lectura del autor.
+  const registrar=(p,index,origen,ruta,r,lis30={})=>{const problemas=validarForma(ruta,r.status,r.body);
     if(problemas.length){f.contenido.forma[ruta]=(f.contenido.forma[ruta]??0)+1;
       if(f.contenido.ejemplos.length<20)f.contenido.ejemplos.push({ruta,inicio_ms:r.startedAt-start,problemas});}
     if(r.status===200&&ruta==='/api/v1/tablero/ordenes'&&Number.isFinite(r.body?.counts?.all))ultimaMarca.pagina={ruta,api:r.body.counts.all,asof:r.body.corte};
     if(r.status===200&&ruta==='/api/v1/tablero/ordenes/resumen'&&Number.isFinite(r.body?.counts?.all))ultimaMarca.resumen={ruta,api:r.body.counts.all,asof:r.body.calculado_en};
     // LIS-30: las cuatro listas llevan la hora de su foto; la edad se mide contra el inicio y el fin de la petición.
-    const foto=listaDe(ruta)&&r.status>=200&&r.status<300?edadFoto({calculado_en:r.body?.calculado_en,
-      inicioEpoch:performance.timeOrigin+r.startedAt,finEpoch:performance.timeOrigin+r.endedAt}):null;
+    // La página lleva la hora de su corte: su fin es cuando el dato llega a la pantalla. Diferencias llega con su propio GET.
+    const ok2xx=r.status>=200&&r.status<300,epoch=x=>performance.timeOrigin+x,esPagina=lis30.calculado_en!==undefined;
+    const foto=ok2xx&&(listaDe(ruta)||esPagina)?edadFoto({calculado_en:esPagina?lis30.calculado_en:r.body?.calculado_en,
+      inicioEpoch:epoch(r.startedAt),finEpoch:epoch(r.endedAt),cambioEpoch:lis30.cambioEpoch,
+      ...(esPagina||listaDe(ruta)==='diferencias'?{pantallaEpoch:epoch(r.endedAt)}:{})}):null;
     f.muestras.push({ruta,origen,perfil:p.profile,actor:index,status:r.status,ms:r.ms,bytes:r.bytes,error:r.error,inicio_ms:r.startedAt-start,fin_ms:r.endedAt-start,
       ...(foto?{foto}:{}),...(problemas.length?{contenido:problemas.length}:{})});};
   const contrastar=async minuto=>{const m=ultimaMarca[minuto%2?'pagina':'resumen']??ultimaMarca.pagina??ultimaMarca.resumen;if(!m)return;
@@ -301,7 +308,7 @@ async function faseUsoReal(allowed,capacidades){
   const navegar=async(p,index,slot)=>{const rs=allowed.get(p.profile),resource=rs[(index+slot)%rs.length];
     const r=await llamar(p.s,resource.path,resource.body);registrar(p,index,'navegacion',resource.path,r);
     if(resource.page&&r.status===201){const page=await llamar(p.s,`${resource.page}?consulta_id=${r.body.consulta_id}&limit=50`);
-      registrar(p,index,'navegacion',resource.page,page);}};
+      registrar(p,index,'navegacion',resource.page,page,listaDe(resource.path)?{calculado_en:r.body?.calculado_en??null}:{});}};
   const sondear=async(p,index)=>{const grants=capacidades.get(p.profile)??[];
     await Promise.all(RUTAS_SONDEO.filter(x=>!x.permisos||x.permisos.some(g=>grants.includes(g)))
       .map(async x=>registrar(p,index,'sondeo',x.ruta,await llamar(p.s,x.path))));};

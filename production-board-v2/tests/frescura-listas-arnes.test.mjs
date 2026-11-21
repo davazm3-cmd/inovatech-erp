@@ -66,3 +66,22 @@ test('escritor: tras una escritura confirmada abre su lista sin retrasar el resu
   assert.equal((await fallido.ejecutar('avance')).estado,'error');
   assert.deepEqual(await fallido.esperarLecturas(),{errores:0});assert.equal(lecturas.length,1);
 });
+
+test('edad en pantalla (fin de la página) y lectura del autor con su cambio incluido',()=>{
+  const iso=new Date(T).toISOString();
+  assert.deepEqual(edadFoto({calculado_en:iso,inicioEpoch:T+100,finEpoch:T+300,pantallaEpoch:T+900,cambioEpoch:T-5}),
+    {calculado_en:iso,edad_inicio_ms:100,edad_fin_ms:300,edad_pantalla_ms:900,incluye_cambio:true});
+  assert.equal(edadFoto({calculado_en:iso,inicioEpoch:T,finEpoch:T,cambioEpoch:T+1}).incluye_cambio,false,'foto anterior al fin de la escritura');
+  const r=resumenFrescura([
+    {ruta:'/api/v1/tablero/ordenes/consultas',origen:'navegacion',status:201,ms:50,foto:{edad_inicio_ms:27_000,edad_fin_ms:27_050}},
+    {ruta:'/api/v1/tablero/ordenes',origen:'navegacion',status:200,ms:40,foto:{edad_inicio_ms:27_100,edad_fin_ms:30_400,edad_pantalla_ms:30_400}},
+    {ruta:'/api/v1/tablero/ordenes/consultas',origen:'autor',status:201,ms:50,foto:{edad_inicio_ms:-3,edad_fin_ms:40,incluye_cambio:true}},
+    {ruta:'/api/v1/tablero/ordenes',origen:'autor',status:200,ms:40,foto:{edad_inicio_ms:60,edad_fin_ms:90,edad_pantalla_ms:90,incluye_cambio:true}},
+    {ruta:'/api/v1/inventario/diferencias',origen:'autor',status:200,ms:80,foto:{edad_inicio_ms:200,edad_fin_ms:280,edad_pantalla_ms:280,incluye_cambio:false}},
+  ]);
+  assert.equal(r.ordenes.lector.n,1,'la página no cuenta como lectura aparte');
+  assert.equal(r.ordenes.lector.sobre_tope,0);assert.equal(r.ordenes.lector.sobre_tope_pantalla,1,'llegó a la pantalla con más de 30 s');
+  assert.equal(r.ordenes.lector.edad_ms.max_pantalla,30_400);
+  assert.deepEqual([r.ordenes.autor.con_cambio,r.ordenes.autor.sin_cambio],[1,0],'el cambio se cuenta una vez, en el corte');
+  assert.deepEqual([r.diferencias.autor.con_cambio,r.diferencias.autor.sin_cambio],[0,1]);
+});
