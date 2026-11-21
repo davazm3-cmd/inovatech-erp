@@ -250,7 +250,7 @@ export function crearEscritorUsoReal({db,labId,zona,almacenPrincipal,call,captur
         const q=await call(s,`/api/v1/tablero/ordenes/${o.id}/cotizacion`);
         if(q.status!==200||!q.body?.suggested_committed_due_date){ocupados.descartadas.add(o.id);return error(q,'cotizacion');}
         return resultado(await call(s,`/api/v1/tablero/ordenes/${o.id}/aprobacion`,{expected_revision:d.body.revision,
-          priority:pick(['normal','normal','alta','urgente']),committed_due_date:q.body.suggested_committed_due_date,incorporar:true}),200,'aprobacion',o.id);
+          priority:pick(['normal','normal','alta']),committed_due_date:q.body.suggested_committed_due_date,incorporar:true}),200,'aprobacion',o.id);
       }));
     }),
     surtido:()=>conCandidatos(async()=>{
