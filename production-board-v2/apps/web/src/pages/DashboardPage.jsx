@@ -11,6 +11,7 @@ import { salirConGuarda } from '@/lib/guardaSalida';
 import ExecutiveBar, { modoBarra, leerPreferenciaBarra, guardarPreferenciaBarra } from '@/components/layout/ExecutiveBar';
 import AvisoEntorno from '@/components/layout/AvisoEntorno';
 import AvisoConfiguracion from '@/components/layout/AvisoConfiguracion';
+import BarreraErrores from '@/components/layout/BarreraErrores';
 import MiCuenta from '@/components/configuracion/MiCuenta';
 import { InventariosProvider } from '@/components/inventarios/InventariosContext';
 import { Button } from '@/components/ui/button';
@@ -389,6 +390,8 @@ const DashboardPage = () => {
             desmontaría la pantalla anterior al salir y no podría sostenerse mientras llega la siguiente (recargaSegura). */}
         <main id="contenido" tabIndex={-1} className="relative flex min-h-0 flex-1 flex-col outline-none">
         <CargandoSobrePantalla activo={esperandoModulo} />
+        {/* Un fallo al dibujar el módulo queda dentro de su barrera, con «Reintentar»; la barra de módulos sigue funcionando. */}
+        <BarreraErrores reinicio={claveModulo} nombre={activeModule === 'cuenta' ? 'Mi cuenta' : activeModuleData?.label ?? 'este módulo'}>
         <Suspense key={claveModulo} fallback={<CargandoModulo />}>
         {tituloOculto && <h1 className="sr-only">{tituloOculto}</h1>}
         {op.status === 'loading' || (modules.length === 0 && !sinModulos) ? (
@@ -471,6 +474,7 @@ const DashboardPage = () => {
           />
         ) : null /* H-104: todo módulo visible tiene su página; ya no hay pantalla de relleno del prototipo. */}
         </Suspense>
+        </BarreraErrores>
         </main>
       </div>
     </div>
