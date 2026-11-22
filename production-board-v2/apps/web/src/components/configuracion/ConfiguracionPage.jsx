@@ -28,6 +28,7 @@ import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
 import { PRODUCT } from '@/lib/product';
 import { useSession } from '@/lib/session';
+import { registrarGuardaSalida } from '@/lib/guardaSalida';
 import ManualPaymentGrants from './ManualPaymentGrants';
 import MiCuenta from './MiCuenta';
 import { CATEGORIAS } from './estructura';
@@ -173,6 +174,8 @@ const ConfiguracionPage = ({ volver, onNavigateModule, quickNav }) => {
     else accion();
   }, [sucios]);
   const descartarTodo = () => { for (const scope of sucios) registro.current.get(scope)?.descartar(); };
+  // La barra superior también pregunta antes de cambiar de módulo con borradores (antes los perdía sin aviso).
+  useEffect(() => registrarGuardaSalida(navegar), [navegar]);
 
   useEffect(() => {
     if (quickNav && quickNav.module === 'configuracion' && quickNav.key) {

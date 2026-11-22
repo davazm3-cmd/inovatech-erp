@@ -6843,3 +6843,11 @@ David eligió la opción 1 de `ERP-TANDA1-INFORME.md` §5 (a): el oráculo (`tes
 con los esperados a precio de lista y los segmentos como dato informativo, y hoy **no cubre el pronto pago**. El pronto
 pago (R-251) y los grupos de pago «Volumen» y «Pago semanal» se modelan en `tests/oraculo/calc-spec.mjs`, con casos que
 los cumplan, al construir R-253 (C11, 2026-11-19). **Es condición para dar R-253 por terminada.**
+
+### Configuración · el botón Atrás del navegador no pregunta por los borradores (David, 2026-11-21)
+
+Desde `fix/configuracion-barra-guarda`, con borradores sin guardar en Configuración preguntan antes de salir sus propios
+botones, la barra de módulos (también a ancho de teléfono) y el panel lateral, que dentro de Configuración solo lleva a
+sus categorías (`lib/guardaSalida.js`, `tests/configuracion-barra-guarda.e2e.mjs`). **Falta el botón Atrás del
+navegador** (y Adelante): cambia la dirección y desmonta Configuración sin preguntar; los borradores se pierden sin aviso.
+Cubrirlo exige interceptar la navegación del historial (bloqueador del enrutador), un cambio aparte del cascarón.

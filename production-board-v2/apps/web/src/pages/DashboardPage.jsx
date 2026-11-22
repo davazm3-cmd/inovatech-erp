@@ -7,6 +7,7 @@ import { AlertTriangle, Loader2, RefreshCw } from 'lucide-react';
 import { MODULES, canSeeModule, pantallaInicio, puedeAbrir, botonVolver } from '@/lib/orderConfig';
 import Sidebar, { SidebarContent } from '@/components/layout/Sidebar';
 import TopBar from '@/components/layout/TopBar';
+import { salirConGuarda } from '@/lib/guardaSalida';
 import ExecutiveBar, { modoBarra, leerPreferenciaBarra, guardarPreferenciaBarra } from '@/components/layout/ExecutiveBar';
 import AvisoEntorno from '@/components/layout/AvisoEntorno';
 import AvisoConfiguracion from '@/components/layout/AvisoConfiguracion';
@@ -367,9 +368,10 @@ const DashboardPage = () => {
         <TopBar
           modules={modules}
           activeModule={activeModule}
-          onModuleChange={setActiveModule}
+          // Cambiar de módulo desde la barra pasa por la guarda del módulo visible (borradores de Configuración).
+          onModuleChange={(id) => (id === activeModule ? setActiveModule(id) : salirConGuarda(() => setActiveModule(id)))}
           onOpenMobileNav={() => setMobileNavOpen(true)}
-          onOpenCuenta={() => irA('cuenta')}
+          onOpenCuenta={() => (activeModule === 'cuenta' ? irA('cuenta') : salirConGuarda(() => irA('cuenta')))}
         />
         {verFlujo && (
           // AUD-65: los indicadores llevan a Producción solo si la sesión puede abrirla (quien lee Órdenes sin Producción los ve sin enlace).
