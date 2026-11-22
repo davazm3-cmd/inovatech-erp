@@ -6851,3 +6851,14 @@ botones, la barra de módulos (también a ancho de teléfono) y el panel lateral
 sus categorías (`lib/guardaSalida.js`, `tests/configuracion-barra-guarda.e2e.mjs`). **Falta el botón Atrás del
 navegador** (y Adelante): cambia la dirección y desmonta Configuración sin preguntar; los borradores se pierden sin aviso.
 Cubrirlo exige interceptar la navegación del historial (bloqueador del enrutador), un cambio aparte del cascarón.
+
+### Pruebas de navegador · las suites que entran con el mismo usuario no pueden correr en paralelo (David, 2026-11-21)
+
+El Keycloak de pruebas tiene el bloqueo por intentos (`dev/erp/preparar.mjs`: `bruteForceProtected`, `quickLoginCheckMilliSeconds`
+1000, `minimumQuickLoginWaitSeconds` 60). Cuando varias suites inician sesión a la vez con el mismo usuario, Keycloak lo
+deshabilita temporalmente (`LOGIN_ERROR` con `user_temporarily_disabled`) y las suites siguientes se quedan en
+`login-actions/authenticate` hasta vencer `waitForURL`. Se vio el 2026-11-21 con `erp-cambio-modulo`,
+`configuracion-barra-guarda`, `configuracion-barra-detector` y `ordenes-lista-portal` en un mismo `node --test`: 56 fallas
+en 20 corridas, todas de inicio de sesión de `admin-lab` y ninguna de las aserciones. **Regla:** las suites que entran con el
+mismo usuario corren en serie (`--test-concurrency=1` o en carriles distintos con usuarios distintos); en paralelo solo
+suites con usuarios distintos. No se relaja el bloqueo de Keycloak para obtener verde: es la referencia para producción.
