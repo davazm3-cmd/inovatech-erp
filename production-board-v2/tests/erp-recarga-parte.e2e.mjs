@@ -2,7 +2,8 @@
 // web compilada (`dist/apps/web`) y se hace faltar el archivo de un módulo (404), como pasa en una pestaña abierta con la versión
 // anterior tras publicar una nueva. Casos:
 //   a) sin cambios: se recarga sola una vez; si sigue faltando, aviso con «Recargar» y sin ciclo;
-//   b) borrador en Configuración: no se recarga y el borrador sigue; cerrar la pestaña pide confirmación;
+//   b) borrador en Configuración y salida por un indicador de arriba: no se recarga y el borrador sigue; cerrar la pestaña
+//      pide confirmación;
 //   c) texto escrito en un formulario sin marca propia (Finanzas): no se recarga y el texto sigue;
 //   d) tras escribir en un buscador y un cambio de módulo que termina bien, la siguiente falla sí se recarga sola.
 // Requiere `npm run build` antes. Solo con el arnés aislado:
@@ -99,8 +100,14 @@ test('b) borrador en Configuración: no se recarga, el borrador sigue y cerrar l
     await nombre.fill('Borrador sin guardar');
     await page.getByText('Tienes cambios sin guardar en 1 sección').waitFor();
     await page.evaluate(() => {window.__campo = document.activeElement;});
-    estado.faltan.add('FinanzasPage');
-    await modulo('Finanzas').click();
+    // Ya no se sale por la barra de módulos: desde el PR #203 (lib/guardaSalida.js) pregunta «Cambios sin guardar» antes de
+    // salir de Configuración y la parte faltante nunca se pide (esa confirmación la cubre tests/configuracion-barra-guarda.e2e.mjs).
+    // Se sale por un indicador de la barra de arriba («Producción diaria» → Producción), que hoy no pasa por la guarda (hueco
+    // del #203 anotado en ERP-PENDIENTES). Otras pantallas con marca propia no sirven: Mi cuenta se desmonta al cambiar de
+    // módulo y el editor de rutas no pide confirmación al cerrar la pestaña. Cuando la guarda vaya dentro de irA, este caso se
+    // revisa con ese arreglo.
+    estado.faltan.add('ProduccionPage');
+    await page.getByRole('button', {name: /Producción diaria/i}).first().click();
     await aviso(page).waitFor({timeout: 30000});
     await quieto(page);
     assert.equal(estado.documentos, 0, 'no se recargó');
