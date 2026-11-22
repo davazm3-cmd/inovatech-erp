@@ -132,6 +132,10 @@ test('web compilada con CSP (frame-ancestors none), Referrer-Policy y X-Frame-Op
   const ordenes = modulos.find(m => /Órdenes/.test(m));
   if (ordenes) {
     await nav.getByRole('button', {name: ordenes, exact: true}).click();
+    // «Imprimir / PDF» no hace nada mientras la lista carga (OrdenesPage, handleExport): se espera a que esté lista, con su
+    // primera fila y «Actualizar listado» habilitado, antes de abrir el menú.
+    await page.locator('#contenido table tbody tr').first().waitFor({timeout: 30000});
+    await page.locator('#contenido button:enabled', {hasText: 'Actualizar listado'}).waitFor({timeout: 30000});
     await page.getByRole('button', {name: 'Exportar'}).first().click();
     const [ventana] = await Promise.all([page.waitForEvent('popup'), page.getByRole('menuitem', {name: /Imprimir \/ PDF/}).click()]);
     vigilar(ventana, () => 'ventana de impresión');
