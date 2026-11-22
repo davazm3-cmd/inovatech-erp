@@ -6836,3 +6836,10 @@ porque depende del segmento Convenio y del descuento de línea, y la SPEC ya ret
 descuento por línea por C5 (R-104), decisiones de David del 2026-11-09. Es una de las 5 omisiones de `test:api`. Queda
 por decidir si CASO-033 se rehace sin segmento ni descuento de línea o se retira de CA-065 y de los 70 casos del oráculo;
 mientras, la omisión se conserva.
+
+### Oráculo de dinero · pronto pago y grupos de pago (David, 2026-11-21)
+
+David eligió la opción 1 de `ERP-TANDA1-INFORME.md` §5 (a): el oráculo (`tests/oraculo/`) queda como está desde `2152714`,
+con los esperados a precio de lista y los segmentos como dato informativo, y hoy **no cubre el pronto pago**. El pronto
+pago (R-251) y los grupos de pago «Volumen» y «Pago semanal» se modelan en `tests/oraculo/calc-spec.mjs`, con casos que
+los cumplan, al construir R-253 (C11, 2026-11-19). **Es condición para dar R-253 por terminada.**
