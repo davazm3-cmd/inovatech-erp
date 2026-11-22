@@ -6837,7 +6837,12 @@ borrada), en el arnés aislado.
    pantalla genérica de React Router «Unexpected Application Error», en inglés, y hay que recargar. Caso encontrado:
    Dentistas › «Permisos del portal de la clínica» (`PortalConfigDialog`, `components/dentistas/Dialogos.jsx`) al
    cerrarse con clic fuera, Esc o Cancelar, desde la ficha de la clínica y desde «Vista previa del portal»; se corrige
-   en la rama `fix/permisos-portal-cerrar`. La falta de barrera sigue para cualquier otro fallo.
+   en la rama `fix/permisos-portal-cerrar`. **Resuelto el 2026-11-22** (rama `feat/barrera-errores-modulo`): cada módulo del
+   tablero tiene su barrera (`components/layout/BarreraErrores.jsx`, en `DashboardPage`) y las páginas fuera del tablero
+   (Captura, estación, bandeja, recepción, cuarentena) una a pantalla completa (`App.jsx`). Un fallo al dibujar muestra
+   «No se pudo mostrar …» en español con «Reintentar»; en el tablero la barra de módulos sigue funcionando. No atrapa
+   fallos de un clic ni de una consulta (cada pantalla los avisa) ni la descarga fallida de una parte (`lazySegura`).
+   Prueba: `tests/barrera-errores.e2e.mjs`.
 2. **Los modales se cierran con un clic fuera sin preguntar y se pierde lo elegido.** Los `Dialog`/`Sheet` de Radix
    (y sus envolturas) no interceptan el clic fuera. Con un modal abierto y datos elegidos, el primer clic en la barra de
    módulos cierra el modal sin aviso y no cambia de módulo; el segundo clic cambia de módulo. Probados:
