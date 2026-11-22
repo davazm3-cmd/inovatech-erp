@@ -1,7 +1,8 @@
 # Tanda 1 · Red de seguridad de verificación: informe
 
 Fecha: 2026-11-21. Rama `feat/tanda1-red-verificacion` (worktree `inovatech-tanda1`), sobre `feat/fase2-red-seguridad`
-más los commits de dev del PR #183 (fusión `e022db2`). Commit verificado: `710a6b1`. Sin push, PR, merge ni despliegue.
+más los commits de dev del PR #183 (fusión `e022db2`). Línea base verificada en `710a6b1`; correcciones de ca227 y B03
+verificadas en `e2d4294` (§2, tarea 4). Sin push, PR, merge ni despliegue.
 
 ## 1. Commits de la rama
 
@@ -16,6 +17,9 @@ más los commits de dev del PR #183 (fusión `e022db2`). Commit verificado: `710
 | `91695db` | Fase2, punto 1 | `ERP_ARCHIVOS_PROVEEDOR` documentada como variable obligatoria de la API en `deploy/railway/README.md`. |
 | `f1765e0` | Fase2, punto 2 | Caché de nginx: `index.html` con `no-cache`, `/assets` con huella `immutable`, 404 para una parte que no existe. |
 | `710a6b1` | Fase2, punto 2 | Recarga segura cuando falta una parte del portal (opción 1 de David, con sus 8 condiciones). |
+| `f6d4b4c` | Informe | Este informe. |
+| `9d3465f` | Corrección | `captura-ca227`: el reporte clínico se pide una vez por versión de la orden (firma de revisiones), no por cada arreglo `works` nuevo. Prueba sin modificar. |
+| `e2d4294` | Corrección | B03: el módulo saliente se desmonta al cambiar de módulo si no hay nada que perder (opción 1 de David, 2026-11-21); prueba nueva `tests/erp-cambio-modulo.e2e.mjs`. |
 
 ## 2. Evidencia por tarea
 
@@ -62,12 +66,55 @@ completas: es la línea base que pedía la regla A2.
 | Suite | Prueba | Origen | Qué pasa |
 |---|---|---|---|
 | `erp-bloques` | G · Aceptar doctores sin clínica | Ya falla en dev (`cec5f23` y `70d9d31`) | El clic a la casilla de «Nuevo doctor» espera 30 s y vence. No es de la tanda 1. |
-| `erp-cuarentena` | B03 (y B17) | Fase2: pasa en dev, falla desde `e022db2` | El vigilante de escrituras de la prueba cuenta `POST /api/v1/tablero/ordenes/consultas`, que es una lectura de la lista de Órdenes. Causa probable, sin confirmar: con el portal por partes, el cambio de pantalla es una transición y la lista de Órdenes sigue montada y consulta. |
-| `captura-ca227-ayuda` | Consultar el asistente no hace peticiones | Esta tanda: falla solo con `710a6b1`; pasa en `f1765e0` | Tras guardar un borrador, la página pide `reporte-clinico` dos veces (también en `f1765e0`, efecto de `CapturaOrdenPage.jsx:243`). Con `710a6b1`, `waitForLoadState('networkidle')` ya no espera, y la prueba ve la segunda petición. Falta saber por qué cambió esa espera. |
+| `erp-cuarentena` | B03 (y B17) | Fase2: pasa en dev, falla desde `e022db2` | **Corregida en `e2d4294`.** El vigilante de escrituras contaba `POST /api/v1/tablero/ordenes/consultas`. |
+| `captura-ca227-ayuda` | Consultar el asistente no hace peticiones | Esta tanda: falla solo con `710a6b1`; pasa en `f1765e0` | **Corregida en `9d3465f`.** Tras guardar, la página pedía `reporte-clinico` dos veces. |
 
-Corregir ca227 y B03 espera la decisión de David (alcance). Recomendación: en ca227, pedir el reporte una sola vez tras
-guardar, sin tocar la prueba; en B03, confirmar la causa y que la lista de Órdenes no consulte cuando no está a la vista. No se
-recomienda que la prueba deje de contar esa consulta, porque se parece a rebajar la regla.
+**ca227 (`9d3465f`).** Causa: el efecto de `CapturaOrdenPage.jsx:243` dependía del arreglo `saved.works`, que cambia de
+identidad al recargar la orden aunque no cambie nada; por eso pedía el reporte dos veces. Ahora depende de una firma
+(orden, revisiones y revisión de cada trabajo). La prueba no se tocó. Verificación: ca227 3/3, resto de suites 66/66,
+`npm test` 1077/1077, lint 0.
+
+**B03 (`e2d4294`).** Causa confirmada con una copia de la prueba que anota cada petición (borrada después): en B01, con
+`?modulo=inventarios` ya en la dirección, seguía montada «Órdenes de trabajo» y lanzaba su consulta. React Router hace el
+cambio de módulo como transición, y React sostiene la pantalla anterior mientras se descarga la parte nueva. En dev, con un
+solo paquete, Órdenes se desmontaba antes de consultar.
+
+Corrección, solo en el cascarón (`DashboardPage.jsx`), opción 1 de David:
+- Cada módulo lleva su clave en el punto de espera. Si no hay nada que perder (`motivoParaNoRecargar()` importada de
+  `lib/recargaSegura.js`, sin duplicar), el módulo saliente se desmonta de inmediato: el área queda en blanco y
+  «Cargando módulo…» (`role="status"`) aparece solo si la descarga pasa de 300 ms.
+- Si hay algo que perder, la pantalla se sostiene como antes (lo exige la recarga segura: casos b y c de
+  `erp-recarga-parte`). Pasados 300 ms aparece encima, arriba al centro del área de contenido, una etiqueta «Cargando
+  módulo…» (`role="status"`) que muestra que el clic se registró; desaparece al llegar el módulo o con «Seguir aquí».
+
+Verificación:
+- Copia que anota peticiones de `erp-cuarentena`: 18/18 y ninguna `POST /tablero/ordenes/consultas`; al pasar a
+  Inventarios solo salen lecturas `GET` de Inventarios y Equipos.
+- `erp-cuarentena` 18/18 y `erp-recarga-parte` 4/4, ambas sin modificar.
+- Prueba nueva `erp-cambio-modulo` 2/2: (a) sin nada que perder, Órdenes ya no está con la dirección nueva, no hay aviso
+  antes de 300 ms y no sale ninguna petición de Órdenes; (b) con una búsqueda tecleada, la pantalla y lo escrito se
+  sostienen y la etiqueta aparece encima pasados 300 ms.
+
+Corrida completa sobre `e2d4294` (2026-11-21, un carril, Node 22):
+
+| Fase | Suites | Pruebas | Aprobadas | Fallidas | Omitidas | Duración |
+|---|---|---|---|---|---|---|
+| `npm ci`, build, lint, `npm test` | 4 | 1077 | 1077 | 0 | 0 | 23 s |
+| Navegador §5 (incluye `erp-cambio-modulo`) | 82 | 315 | 314 | 1 | 0 | 3116 s |
+| Navegador, resto de `*.e2e.mjs` | 60 | 66 | 66 | 0 | 0 | 675 s |
+
+Única fallida: `erp-bloques` G, que ya falla en dev. No ejecutadas en esta corrida: `test:api`, instalación real y
+`test:db-isolation` (el cambio es solo de la web; su última corrida completa es la de `710a6b1`, arriba).
+
+**Límites conocidos de la regla «hay algo que perder»** (no se cambió; `recargaSegura.js` intacto en esta tanda):
+1. Un buscador tecleado sostiene la pantalla hasta salir del módulo. El texto escrito cuenta cualquier evento `input` o
+   `change` del usuario en la página, incluidos buscadores, `<select>`, casillas y fechas nativas, y solo se olvida al
+   terminar de montarse otro módulo. Con una búsqueda en Órdenes, la pantalla se sostiene y vuelve a salir
+   `POST /tablero/ordenes/consultas` (seguida de `GET /tablero/ordenes`).
+2. Una consulta de lista en vuelo cuenta como escritura en curso: las consultas van por `command` (`POST …/consultas`),
+   así que salir de una lista mientras consulta sostiene la pantalla aunque no se haya escrito nada.
+
+Además, los controles de Radix (Select, Checkbox y Switch) no activan el detector, porque disparan sus eventos por código.
 
 ## 3. Cambios de comportamiento que trae fase2, cada uno con su prueba
 
@@ -140,8 +187,8 @@ Los disparadores del workflow no se cambiaron: lo decide David con este número.
 ## 6. Otros hallazgos para decidir
 - **R-253:** falta decidir si la ficha de la orden en Órdenes muestra el descuento. Hoy `AnticipoCotizacion` solo se monta en
   Captura (`CapturaOrdenPage.jsx:424`).
-- **La pantalla anterior sigue montada** durante un cambio de módulo (transición de React con partes descargadas aparte).
-  Es lo que permite conservar lo escrito bajo el aviso de la recarga y es la causa probable de `erp-cuarentena` B03.
+- **La pantalla anterior seguía montada** durante un cambio de módulo. Desde `e2d4294` solo se sostiene si hay algo que
+  perder (§2, tarea 4, B03).
 - **La barra superior se salta la confirmación de borradores de Configuración:** al cambiar de módulo desde ahí, si el otro
   módulo carga bien, el borrador se pierde sin aviso. No corregido.
 - **Atribución en `2152714`:** ver §1.
@@ -149,4 +196,5 @@ Los disparadores del workflow no se cambiaron: lo decide David con este número.
 ## 7. Lo que no se ejecutó o falta
 - El gancho pre-push no está activado en ningún clon de trabajo.
 - Ninguna prueba del temporizador real de limpieza (60 s).
-- `captura-ca227` y `erp-cuarentena` B03 siguen en rojo hasta la decisión de David; `erp-bloques` G es de dev.
+- `captura-ca227` y `erp-cuarentena` B03 corregidas (`9d3465f`, `e2d4294`); `erp-bloques` G sigue en rojo y es de dev.
+- Tras `e2d4294` no se repitieron `test:api`, la instalación real ni `test:db-isolation` (cambio solo de la web).
