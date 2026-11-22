@@ -132,15 +132,23 @@ const DashboardPage = () => {
   // sistema); cambiar de pestaña dentro del módulo reemplaza la entrada actual.
   const pedida = useMemo(() => leerDireccion(location.search, can), [location.search, can]);
   const activeModule = pedida?.module ?? inicio.module;
-  const irA = (module, tab = null) => {
+  // Salir del módulo visible pasa siempre por su guarda (lib/guardaSalida.js: hoy, los borradores de Configuración), venga
+  // de la barra de módulos, de un indicador de arriba o de un atajo. `alIr` lleva lo que solo vale si de verdad se sale
+  // (filtros y pestaña del destino): si la guarda se cancela, no se aplica.
+  const irA = (module, tab = null, alIr = null) => {
     const destino = module === 'cuenta' || modules.some((m) => m.id === module) ? module : inicio.module;
     const mismo = destino === activeModule;
     // Mismo módulo sin pestaña que anotar: nada que cambiar (la página aplica la navegación rápida por su cuenta).
-    if (mismo && !pestanaRestaurable(destino, tab, can)) return;
-    if (!mismo) setModuloPedido(destino);
-    navigate({ pathname: location.pathname, search: direccionDe(destino, tab, can) }, { replace: mismo });
+    if (mismo && !pestanaRestaurable(destino, tab, can)) { alIr?.(); return; }
+    const ir = () => {
+      if (!mismo) setModuloPedido(destino);
+      navigate({ pathname: location.pathname, search: direccionDe(destino, tab, can) }, { replace: mismo });
+      alIr?.();
+    };
+    if (mismo) ir();
+    else salirConGuarda(ir);
   };
-  const setActiveModule = (id) => irA(id);
+  const setActiveModule = (id, alIr = null) => irA(id, null, alIr);
   // Módulo pedido con un clic (actualización urgente: se ve aunque la transición siga pendiente). Se olvida en cuanto la
   // dirección mostrada cambia (el módulo nuevo ya está, o «Seguir aquí» volvió atrás).
   const [moduloPedido, setModuloPedido] = useState(null);
@@ -237,9 +245,8 @@ const DashboardPage = () => {
     };
     const key = map[kpiId] || 'tablero';
     if (!puedeAbrir('produccion', key, can)) return;
-    setActiveModule('produccion');
+    setActiveModule('produccion', () => setQuickNav({ module: 'produccion', key, nonce: Date.now() }));
     setMobileNavOpen(false);
-    setQuickNav({ module: 'produccion', key, nonce: Date.now() });
   };
 
   // Navegación rápida contextual: una métrica del sidebar filtra o abre la vista correspondiente dentro del módulo.
@@ -249,14 +256,12 @@ const DashboardPage = () => {
       return;
     }
     if (module === 'ordenes') {
-      setSummaryFilter(key);
-      setActiveModule('ordenes');
+      setActiveModule('ordenes', () => setSummaryFilter(key));
       setMobileNavOpen(false);
       return;
     }
-    setActiveModule(module);
+    setActiveModule(module, () => setQuickNav({ module, key, nonce: Date.now() }));
     setMobileNavOpen(false);
-    setQuickNav({ module, key, nonce: Date.now() });
   };
 
   // Navegación entre módulos desde un módulo (p. ej. Equipos → Finanzas · Activos): abre el módulo y, si se indica,
@@ -265,9 +270,8 @@ const DashboardPage = () => {
   // abrir su destino (puedeAbrir); si alguno se escapara, no lleva a otra pantalla: no hace nada.
   const navegarA = (module, key, extra = null) => {
     if (!puedeAbrir(module, key, can)) return;
-    setActiveModule(module);
+    setActiveModule(module, key ? () => setQuickNav({ module, key, nonce: Date.now(), ...(extra || {}) }) : null);
     setMobileNavOpen(false);
-    if (key) setQuickNav({ module, key, nonce: Date.now(), ...(extra || {}) });
   };
   // Órdenes y Producción → Inventarios › Consumo por UP (materiales del detalle de una orden y detalle de partida). AUD-54 y
   // AUD-65: si la sesión no puede abrir esa pestaña no se pasa y esos botones no se muestran.
@@ -280,9 +284,8 @@ const DashboardPage = () => {
 
   // Abre una pantalla `{ module, tab }`: el módulo y, si se indica, su pestaña (quickNav, que la página aplica aunque ya esté abierta).
   const abrir = ({ module, tab }) => {
-    irA(module, tab);
+    irA(module, tab, tab ? () => setQuickNav({ module, key: tab, nonce: Date.now() }) : null);
     setMobileNavOpen(false);
-    if (tab) setQuickNav({ module, key: tab, nonce: Date.now() });
   };
   // AUD-66: botón de volver de cada módulo. Cada página lo pide con su pestaña actual: `volver(pestaña)` da `{ etiqueta, ir }`
   // («Órdenes» para quien ve Órdenes; «Inicio» para quien no) o null en su pantalla de inicio (botonVolver en lib/orderConfig.js).
@@ -295,8 +298,7 @@ const DashboardPage = () => {
   };
 
   const handleSummaryFilter = (key) => {
-    setSummaryFilter(key);
-    setActiveModule('ordenes');
+    setActiveModule('ordenes', () => setSummaryFilter(key));
     setMobileNavOpen(false);
   };
 
@@ -311,8 +313,6 @@ const DashboardPage = () => {
   // H-108: «Saltar al contenido» lleva el foco a la zona principal sin cambiar la dirección (un #ancla agregaría una entrada al
   // historial). Es un botón y no un enlace: Firefox en macOS, de fábrica, solo enfoca controles con Tab (no enlaces).
   const saltarAlContenido = () => document.getElementById('contenido')?.focus();
-  // Mi cuenta ya es su propia región principal (MiCuenta dibuja <main>); para los módulos, la región la pone el tablero.
-  const Region = activeModule === 'cuenta' ? 'div' : 'main';
 
   if (sinModulos === '/ordenes') return <Navigate to="/ordenes" replace />;
 
@@ -368,10 +368,10 @@ const DashboardPage = () => {
         <TopBar
           modules={modules}
           activeModule={activeModule}
-          // Cambiar de módulo desde la barra pasa por la guarda del módulo visible (borradores de Configuración).
-          onModuleChange={(id) => (id === activeModule ? setActiveModule(id) : salirConGuarda(() => setActiveModule(id)))}
+          // Cambiar de módulo pasa por la guarda del módulo visible dentro de irA.
+          onModuleChange={(id) => setActiveModule(id)}
           onOpenMobileNav={() => setMobileNavOpen(true)}
-          onOpenCuenta={() => (activeModule === 'cuenta' ? irA('cuenta') : salirConGuarda(() => irA('cuenta')))}
+          onOpenCuenta={() => irA('cuenta')}
         />
         {verFlujo && (
           // AUD-65: los indicadores llevan a Producción solo si la sesión puede abrirla (quien lee Órdenes sin Producción los ve sin enlace).
@@ -385,7 +385,9 @@ const DashboardPage = () => {
           </div>
         )}
         <AvisoConfiguracion pendientes={op.configPendiente} can={can} onAbrir={(categoria) => abrir({ module: 'configuracion', tab: categoria })} />
-        <Region id="contenido" tabIndex={-1} className="relative flex min-h-0 flex-1 flex-col outline-none">
+        {/* La región principal es siempre el mismo <main>, también en Mi cuenta: si el elemento cambiara según el módulo, React
+            desmontaría la pantalla anterior al salir y no podría sostenerse mientras llega la siguiente (recargaSegura). */}
+        <main id="contenido" tabIndex={-1} className="relative flex min-h-0 flex-1 flex-col outline-none">
         <CargandoSobrePantalla activo={esperandoModulo} />
         <Suspense key={claveModulo} fallback={<CargandoModulo />}>
         {tituloOculto && <h1 className="sr-only">{tituloOculto}</h1>}
@@ -452,13 +454,13 @@ const DashboardPage = () => {
             quickNav={quickNav}
             orders={orders}
             onOpenOrdenes={verOrdenesFiltradas ? (filter) => {
-              setOrderFilter({ ...filter, nonce: Date.now() });
-              setSummaryFilter('all');
-              setActiveModule('ordenes');
+              setActiveModule('ordenes', () => {
+                setOrderFilter({ ...filter, nonce: Date.now() });
+                setSummaryFilter('all');
+              });
             } : undefined}
             onOpenProduccion={abrirProduccion && ((filter) => {
-              setOrderFilter({ ...filter, nonce: Date.now() });
-              setActiveModule('produccion');
+              setActiveModule('produccion', () => setOrderFilter({ ...filter, nonce: Date.now() }));
             })}
           />
         ) : activeModule === 'configuracion' ? (
@@ -469,7 +471,7 @@ const DashboardPage = () => {
           />
         ) : null /* H-104: todo módulo visible tiene su página; ya no hay pantalla de relleno del prototipo. */}
         </Suspense>
-        </Region>
+        </main>
       </div>
     </div>
     </InventariosProvider>
