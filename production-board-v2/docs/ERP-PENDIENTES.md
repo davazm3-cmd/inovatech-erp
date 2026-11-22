@@ -6875,5 +6875,17 @@ del PR #182, 1 en `dev` d9765c2; 40 corridas alternadas dieron 20/20 en el PR y 
 `GET /api/v1/finanzas/cuentas/…` salió después de abrirse el diálogo y respondió en 11 ms. En `components/finanzas/Aging.jsx`,
 `useApiQuery` nace con el diálogo cerrado (`loading: false`); el primer dibujo del diálogo abierto todavía no está cargando y
 muestra el saldo de la lista (`cargo.balance`, el mismo importe), y la espera de la prueba se cumple ahí. Al empezar la petición
-el recuadro pasa a «…» y la aserción lee «…». Hay que decidir aparte si se corrige la pantalla (no mostrar el saldo de la lista
-como «vigente» antes de pedirlo) o la prueba (esperar a la respuesta de la cuenta y sin `.catch` vacío); la prueba no se cambió.
+el recuadro pasa a «…» y la aserción lee «…». **Decisión de David (2026-11-22):** se corrige la pantalla, solo en ese diálogo
+(no mostrar el saldo de la lista como «vigente» antes de pedirlo), en rama propia después del PR #182. En ese mismo cambio la
+prueba pierde su `.catch` vacío.
+
+### Configuración · los indicadores de arriba y los atajos que llaman a `irA` salen sin preguntar (hueco del PR #203, 2026-11-22)
+
+La guarda de salida de Configuración (`lib/guardaSalida.js`) solo se consulta en la barra de módulos, el menú de cuenta y el panel
+lateral (`DashboardPage.jsx`, `onModuleChange` y `onOpenCuenta` con `salirConGuarda`). Los indicadores de la barra de arriba
+(`ExecutiveBar` → `handleExecutiveNav`, p. ej. «Producción diaria» → Producción) y cualquier atajo que llame a `irA` o a
+`setActiveModule` directamente (`handleQuickNav`, `navegarA`, `abrir`, `handleSummaryFilter`…) salen de Configuración sin
+preguntar y los borradores se pierden sin aviso. Se comprobó el 2026-11-22 en el navegador: con un borrador en Configuración,
+el clic en «Producción diaria» llevó a Producción sin la confirmación. **Arreglo previsto (David, 2026-11-22):** la guarda dentro
+de `irA`, en rama propia después del PR #182. El caso b) de `tests/erp-recarga-parte.e2e.mjs` usa hoy ese indicador para salir
+de Configuración con el borrador; se revisa con ese arreglo.
