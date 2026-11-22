@@ -83,7 +83,11 @@ export function DecisionPorDecidirDialog({ cargo, onClose, puedeAcreditar = fals
         <div className="grid min-w-0 grid-cols-1 gap-3">
           <p className="rounded-md border bg-muted/30 px-3 py-2 text-[11px] text-muted-foreground">
             Cargo <span className="font-mono text-foreground">{cargo?.folio}</span> · vence {cargo?.due_date} · saldo vigente{' '}
-            <span className="font-mono font-semibold text-foreground" data-testid="fin-decision-saldo">{cuenta.loading ? '…' : money(vigente?.balance ?? cargo?.balance)}</span>
+            <span className="font-mono font-semibold text-foreground" data-testid="fin-decision-saldo">
+              {/* Hasta leer la cuenta no hay saldo vigente que mostrar: el de la línea puede estar viejo (en el primer dibujo
+                  `loading` aún es false porque la consulta arranca en el efecto). Si la lectura falla, no se inventa uno. */}
+              {cuenta.error ? '—' : (cuenta.loading || !cuenta.data) ? '…' : money(vigente?.balance ?? cargo?.balance)}
+            </span>
           </p>
           {cuenta.data && !porDecidir && <p className="text-[11px] text-amber-700">Este cargo ya no está por decidir (se decidió o su saldo llegó a cero).</p>}
           <div className="grid gap-2" role="radiogroup" aria-label="Decisión sobre el saldo">

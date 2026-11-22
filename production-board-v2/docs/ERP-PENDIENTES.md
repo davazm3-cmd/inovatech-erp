@@ -6878,6 +6878,9 @@ muestra el saldo de la lista (`cargo.balance`, el mismo importe), y la espera de
 el recuadro pasa a «…» y la aserción lee «…». **Decisión de David (2026-11-22):** se corrige la pantalla, solo en ese diálogo
 (no mostrar el saldo de la lista como «vigente» antes de pedirlo), en rama propia después del PR #182. En ese mismo cambio la
 prueba pierde su `.catch` vacío.
+**Corregido en `fix/dialogo-saldo-cobranza` (2026-11-22):** solo en ese diálogo, `fin-decision-saldo` muestra «…» hasta tener la
+cuenta leída (y «—» si la lectura falla), nunca el saldo de la línea como vigente; la prueba pierde el `.catch` vacío. Con base
+nueva por corrida, `erp-cartera-decision` 20/20 y `erp-finanzas` 10/10.
 
 ### Configuración · los indicadores de arriba y los atajos que llaman a `irA` salen sin preguntar (hueco del PR #203, 2026-11-22)
 
