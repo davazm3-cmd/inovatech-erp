@@ -4,6 +4,10 @@
 # No se salta con --no-verify sin el OK de David (AGENTS.md, §Verificación).
 remoto="$1"; git remote | grep -qx "$remoto" || remoto=origin # push a una URL: se compara con origin
 raiz=$(git rev-parse --show-toplevel) || exit 1
+# Git exporta al gancho variables como GIT_DIR o GIT_INDEX_FILE. Si llegan a las pruebas, un `git init` o `git commit` en un
+# directorio temporal opera sobre este repositorio (incidente del 2026-11-22: core.bare=true y commits «fixture» en la rama que se
+# subía). Se quitan todas las que Git considera locales del repositorio; desde aquí, git encuentra el repositorio por el directorio.
+unset $(git rev-parse --local-env-vars)
 cd "$raiz/production-board-v2" || exit 1
 # Node 22 (.nvmrc): si el de la terminal es otro y hay nvm, se usa el del proyecto.
 if [ "$(node -p 'process.versions.node.split(".")[0]' 2>/dev/null)" != 22 ] && [ -s "${NVM_DIR:-$HOME/.nvm}/nvm.sh" ]; then
