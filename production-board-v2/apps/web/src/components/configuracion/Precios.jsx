@@ -185,7 +185,7 @@ function MatrizPrecios({ onListasChanged, version }) {
   const query = useApiQuery('/configuracion/precios');
   useEffect(() => { if (version) query.reload(); }, [version]); // eslint-disable-line react-hooks/exhaustive-deps
   const [borrador, setBorrador] = useState({});
-  useCambiosSinGuardar('precios', Object.keys(borrador).length > 0);
+  useCambiosSinGuardar('precios', Object.keys(borrador).length > 0, { etiqueta: 'las listas de precios' }); // regla única (lib/recargaSegura.js)
   const [motivo, setMotivo] = useState('');
   const [agregando, setAgregando] = useState(false);
   const [retirando, setRetirando] = useState(null);
