@@ -47,8 +47,8 @@ for(const f of campos){
 // API: los campos de la cabecera y el trabajo, por el contrato de /api/v1/orders.
 let app,http,recepcion,cuerpo;
 const PORCAMPO=[
- ['V-030','patient','El nombre del paciente admite hasta 300 caracteres; lleva {n}. Acórtelo para guardar.',300,(b,t)=>{b.header.patient_reference=t;}],
- ['V-031','instrucciones','Las instrucciones admiten hasta 10,000 caracteres; llevan {n}. Acórtelas para guardar.',10000,(b,t)=>{b.header.instructions=t;}],
+ ['V-030','patient','El nombre del paciente admite hasta 300 caracteres; lleva {n}. Acórtalo para guardar.',300,(b,t)=>{b.header.patient_reference=t;}],
+ ['V-031','instrucciones','Las instrucciones admiten hasta 10,000 caracteres; llevan {n}. Acórtalas para guardar.',10000,(b,t)=>{b.header.instructions=t;}],
  ['V-032','instrucciones del trabajo','Las instrucciones del trabajo 1 admiten hasta 10,000 caracteres; llevan {n}.',10000,(b,t)=>{b.works[0].instructions=t;}],
  ['V-354','descripción del trabajo','La descripción del trabajo 1 admite hasta 10,000 caracteres; lleva {n}.',10000,(b,t)=>{b.works[0].description=t;}]];
 async function preparar(){

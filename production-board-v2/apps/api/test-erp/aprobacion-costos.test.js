@@ -18,7 +18,6 @@ const S = {};
 const lab = config.labId;
 const sufijo = randomUUID().slice(0, 6).toUpperCase();
 let seq = 0;
-const codigo = p => `${p}-${sufijo}-${++seq}`;
 const uno = async (sql, params = []) => (await owner.query(sql, params)).rows[0];
 
 before(async () => {

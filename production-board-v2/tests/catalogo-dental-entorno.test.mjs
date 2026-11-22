@@ -13,10 +13,11 @@ afterEach(() => {for (const k of Object.keys(process.env)) if (!(k in original))
 // Solo las variables que lee cargarConfig; los valores de producción son de ejemplo (dominios .test, sin credenciales reales).
 const VARIABLES = ['APP_ENV', 'APP_MODE', 'APP_PROFILE', 'APP_H021_DATABASE', 'APP_ORIGIN', 'OIDC_ISSUER', 'OIDC_CLIENT_ID', 'OIDC_CLIENT_SECRET', 'DB_HOST',
   'DB_PORT', 'DB_NAME', 'DB_PASSWORD', 'DB_OWNER_PASSWORD', 'DB_SSL', 'API_HOST', 'API_PORT', 'LAB_TIMEZONE', 'ERP_DB_NAME', 'ERP_WEB_PORT',
-  'ERP_API_PORT', 'ERP_DB_PORT', 'ERP_OIDC_PORT', 'OIDC_TIMEOUT_SEGUNDOS'];
+  'ERP_API_PORT', 'ERP_DB_PORT', 'ERP_OIDC_PORT', 'OIDC_TIMEOUT_SEGUNDOS', 'ERP_ARCHIVOS_PROVEEDOR'];
 const entorno = vars => {for (const k of VARIABLES) delete process.env[k]; Object.assign(process.env, vars); return cargarConfig();};
 const PRODUCCION = {APP_ENV: 'produccion', APP_ORIGIN: 'https://portal.ejemplo.test', OIDC_ISSUER: 'https://id.ejemplo.test/realms/lab',
-  OIDC_CLIENT_ID: 'portal', OIDC_CLIENT_SECRET: 'valor-de-prueba', DB_HOST: 'db.ejemplo.test', DB_NAME: 'inovatech', DB_PASSWORD: 'valor-de-prueba'};
+  OIDC_CLIENT_ID: 'portal', OIDC_CLIENT_SECRET: 'valor-de-prueba', DB_HOST: 'db.ejemplo.test', DB_NAME: 'inovatech', DB_PASSWORD: 'valor-de-prueba',
+  ERP_ARCHIVOS_PROVEEDOR: 'bytea'};
 
 const trabajo = details_schema_version => ({details_schema_version});
 const SIMPLE = trabajo('sin-detalles-v1');

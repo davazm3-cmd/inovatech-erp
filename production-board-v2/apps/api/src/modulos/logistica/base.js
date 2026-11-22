@@ -80,7 +80,7 @@ export async function envioConRutaBloqueada(c, config, id, expected, extraRouteI
     const env = await envioBloqueado(c, config, id, expected);
     if (env.route_id === peek.route_id) return {env, routes};
   }
-  fail(409, 'REVISION_CAMBIO', 'el envío cambió de ruta durante la operación; reintente');
+  fail(409, 'REVISION_CAMBIO', 'el envío cambió de ruta durante la operación; reintenta');
 }
 export async function bultoBloqueado(c, config, id, expected) {
   // Envío antes que bulto (orden global de bloqueo).
@@ -201,7 +201,7 @@ export async function materialPendienteDelEnvio(c, config, shipmentId) {
 export function exigirMaterialRegistrado(pendientes) {
   if (!pendientes.length) return;
   const txt = pendientes.map(o => `${o.folio}: ${o.piezas.map(p => (p.other_text ? `${p.label} (${p.other_text})` : p.label)).join(', ')}`).join('; ');
-  fail(409, 'MATERIAL_REGRESO_PENDIENTE', `registre si se regresa o va en el trabajo el material que dejó el dentista (${txt})`);
+  fail(409, 'MATERIAL_REGRESO_PENDIENTE', `registra si se regresa o va en el trabajo el material que dejó el dentista (${txt})`);
 }
 
 export async function cargarEnvios(c, config, where = 'TRUE', params = []) {

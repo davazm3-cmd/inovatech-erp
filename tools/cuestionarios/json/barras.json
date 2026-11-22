@@ -10,6 +10,7 @@
    "docId": "BAR-01",
    "prioridad": "P1",
    "titulo": "Barra removible y prueba de rodillo",
+   "explica": [],
    "pregunta": "Su flujo de la barra removible (titanio + cromo + acrílico) dice «sin prueba de rodillo», pero su lista de precios dice «Barra metálica con aditamentos de semiprecisión y removible (incluida la prueba de CI, resina, rodillos)». ¿Cuál es la correcta? Si lleva prueba de CI, díganos qué es.",
    "incisos": [],
    "hoy": "Su flujo y su lista de precios no coinciden.",
@@ -34,6 +35,7 @@
    "docId": "BAR-02",
    "prioridad": "P1",
    "titulo": "Nombres de las barras",
+   "explica": [],
    "pregunta": "La lista de precios dice «refuerzo metálico», «barra metálica con acrílico» y «barra metálica con semiprecisión»; el flujo dice «zirconia + titanio», «titanio + acrílico» y «titanio + cromo + acrílico». ¿Cada nombre de la lista es el del flujo, en ese orden?",
    "incisos": [],
    "hoy": "Cada barra debe llevar a un precio de la lista y a un recorrido del flujo.",
@@ -58,6 +60,7 @@
    "docId": "BAR-03",
    "prioridad": "P1",
    "titulo": "PF1 y PF2/PF3",
+   "explica": [],
    "pregunta": "¿«P1» y «P2-P3» de la lista de precios son «PF1, sin encía» y «PF2/PF3, con encía» del flujo? ¿Quién decide cuál es: el dentista en la orden o el laboratorio después de la prueba de rodillo?",
    "incisos": [],
    "hoy": "Cambia el precio y la segunda prueba.",
@@ -82,6 +85,7 @@
    "docId": "BAR-04",
    "prioridad": "P1",
    "titulo": "Provisional de PMMA o de nylon",
+   "explica": [],
    "pregunta": "Todos los precios de la barra de zirconia cambian según el provisional, pero el flujo no lo menciona. ¿El provisional va dentro de la barra o es un trabajo aparte con su propio recorrido? ¿Cuándo se entrega?",
    "incisos": [],
    "hoy": "El flujo no tiene ningún paso del provisional.",
@@ -102,34 +106,11 @@
    "nota": ""
   },
   {
-   "id": "BAR-05",
-   "docId": "BAR-05",
-   "prioridad": "P2",
-   "titulo": "Barra metálica con acrílico ($8,300)",
-   "pregunta": "¿Es la misma que «titanio + acrílico» del flujo de PF2/PF3? Si no lo es, ¿cuál es su recorrido?",
-   "incisos": [],
-   "hoy": "Ningún producto de la lista debe quedar sin recorrido.",
-   "opciones": [
-    {
-     "clave": "A",
-     "titulo": "Sí, es la misma",
-     "sugerida": true
-    },
-    {
-     "clave": "B",
-     "titulo": "No, es otra; su recorrido va en el comentario",
-     "sugerida": false
-    }
-   ],
-   "notaOpciones": "",
-   "relacionadas": "PRO-04",
-   "nota": ""
-  },
-  {
    "id": "BAR-06",
    "docId": "BAR-06",
    "prioridad": "P2",
    "titulo": "Pasos repetidos en la removible",
+   "explica": [],
    "pregunta": "El terminado de la barra removible repite escaneo, diseño, fresado y ajuste dos veces. ¿La primera vuelta es la barra de titanio y la segunda la estructura de cromo?",
    "incisos": [],
    "hoy": "Cada vuelta debe decir qué pieza se hace, para que el escáner de la estación no la confunda.",
@@ -154,6 +135,7 @@
    "docId": "BAR-07",
    "prioridad": "P2",
    "titulo": "Segunda prueba en PF2/PF3",
+   "explica": [],
    "pregunta": "¿Con titanio + acrílico siempre va la prueba de dientes, y con zirconia siempre la de resina? ¿Puede un caso llevar las dos o repetir una?",
    "incisos": [],
    "hoy": "El sistema admite hasta 3 pruebas por trabajo.",
@@ -178,6 +160,7 @@
    "docId": "BAR-08",
    "prioridad": "P2",
    "titulo": "Fresado de titanio",
+   "explica": [],
    "pregunta": "¿El titanio se fresa en el laboratorio o se manda fuera? Si va fuera, ¿cuántos días suele tardar?",
    "incisos": [],
    "hoy": "El flujo tiene un solo paso de «Fresado».",
@@ -202,6 +185,7 @@
    "docId": "BAR-09",
    "prioridad": "P1",
    "titulo": "Barra o sobre implante",
+   "explica": [],
    "pregunta": "¿Cuándo un trabajo sobre implantes es barra (All on X) y cuándo es «Sobre implante»? Por ejemplo, un puente atornillado de 3 o 4 piezas sobre 2 implantes.",
    "incisos": [],
    "hoy": "Hay dos grupos de implantes en el flujo, sin una regla para elegir.",
@@ -226,6 +210,7 @@
    "docId": "BAR-10",
    "prioridad": "P1",
    "titulo": "Plazo de una barra",
+   "explica": [],
    "pregunta": "¿Cuántos días hábiles tarda una barra de la recepción a la entrega, sin contar los días en prueba con el dentista? Si puede, ponga en el comentario el tiempo aproximado de cada paso.",
    "incisos": [],
    "hoy": "Hoy los plazos de fábrica por línea son de 5, 7 y 10 días; Barras no tiene plazo.",
@@ -250,6 +235,7 @@
    "docId": "BAR-11",
    "prioridad": "P1",
    "titulo": "Datos obligatorios de una barra",
+   "explica": [],
    "pregunta": "Para aceptar la orden de una barra, ¿qué debe venir sí o sí? Por ejemplo: arcada, número de implantes, marca y plataforma, multiunit, PF1 o PF2/PF3, material, color de dientes y de encía, tipo de provisional, escaneo o modelo.",
    "incisos": [],
    "hoy": "No hay validación de datos obligatorios por producto.",
@@ -274,6 +260,7 @@
    "docId": "BAR-12",
    "prioridad": "P2",
    "titulo": "Estación de Cerámica en la zirconia",
+   "explica": [],
    "pregunta": "En el terminado de zirconia, ¿qué hace Cerámica: maquillaje y glaseado o estratificado? ¿La encía rosa de PF2/PF3 se hace ahí?",
    "incisos": [],
    "hoy": "El flujo no dice qué hace Cerámica en la barra.",
@@ -295,5 +282,11 @@
   }
  ],
  "entregas": [],
- "resueltas": []
+ "resueltas": [
+  {
+   "id": "BAR-05",
+   "decision": "Barra metálica con acrílico: la pregunta BAR-02 ya pide cómo casa cada nombre de la lista con el flujo (2026-11-19).",
+   "estado": "no aplica"
+  }
+ ]
 }

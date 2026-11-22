@@ -28,7 +28,7 @@ export function avisosNombreConcepto(nombre, tipo, conceptos, {excluirId = null}
     const otra = claveBusquedaConcepto(nombreDe(c));
     if (!otra || (otra !== clave && !otra.includes(clave) && !clave.includes(otra))) continue;
     out.push({id: c.id, concepto: nombreDe(c), tipo, motivo: otra === clave ? 'igual' : 'parecido',
-      texto: `Ya hay en ${tipoNombre} un concepto con el mismo nombre o uno parecido: «${nombreDe(c)}». Revise que no sea el mismo; puede guardar.`});
+      texto: `Ya hay en ${tipoNombre} un concepto con el mismo nombre o uno parecido: «${nombreDe(c)}». Revisa que no sea el mismo; puedes guardar.`});
   }
   return out.sort((x, y) => (x.motivo === 'igual' ? 0 : 1) - (y.motivo === 'igual' ? 0 : 1) || x.concepto.localeCompare(y.concepto)).slice(0, 5);
 }

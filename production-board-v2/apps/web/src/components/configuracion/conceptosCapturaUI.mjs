@@ -69,7 +69,7 @@ export function leerCortes(texto){
   const partes=String(texto??'').split(/[\s,;]+/).filter(Boolean);
   const n=partes.map(Number);
   if(n.some(x=>!Number.isInteger(x)||x<1))return{error:'Los cortes son números enteros de pieza, mayores que cero.'};
-  if(n.some((x,i)=>i>0&&x<=n[i-1]))return{error:'Escriba los cortes de menor a mayor, sin repetir.'};
+  if(n.some((x,i)=>i>0&&x<=n[i-1]))return{error:'Escribe los cortes de menor a mayor, sin repetir.'};
   return{cortes:n};
 }
 
@@ -77,11 +77,11 @@ export function leerCortes(texto){
 // antes de enviar; la base sigue siendo quien decide.
 export function faltantes(c){
   const f=[];
-  if(!c.display_name?.trim())f.push('Escriba el nombre del concepto.');
+  if(!c.display_name?.trim())f.push('Escribe el nombre del concepto.');
   else if(longitudTexto(c.display_name.trim())>200)f.push('El nombre admite hasta 200 caracteres.');
-  if(!c.unit?.trim())f.push('Escriba la unidad de producción (por ejemplo «conjunto» o «aparato»).');
+  if(!c.unit?.trim())f.push('Escribe la unidad de producción (por ejemplo «conjunto» o «aparato»).');
   const implante=c.roles.some(r=>r.admits_implante);
-  if(implante&&!c.implant_data_policy)f.push('Indique si los datos del implante son obligatorios o solo un aviso.');
+  if(implante&&!c.implant_data_policy)f.push('Indica si los datos del implante son obligatorios o solo un aviso.');
   if(!implante&&c.implant_data_policy)f.push('La política de datos del implante solo aplica si algún papel admite implante.');
   // Decisión de David (2026-10-21), igual que la migración 195.
   if(implante&&c.category==='removible'&&c.removable_clinical_mode!=='sobredentadura'&&!(c.concept_class==='extra'&&c.charge_unit==='cantidad'))f.push('En Removible solo la sobredentadura (o su aditamento, extra cobrado por cantidad) admite implante.');
@@ -93,22 +93,22 @@ export function faltantes(c){
   if(c.charge_unit==='celda'){
     if(c.category!=='removible')f.push('El cobro por tamaño (celdas) solo existe en Removible.');
     if(c.size_axis!=='piezas')f.push('Con cobro por tamaño, el eje de tamaño es «por piezas».');
-    if(c.separates_extension===null)f.push('Indique si la tabla separa unilateral y bilateral.');
+    if(c.separates_extension===null)f.push('Indica si la tabla separa unilateral y bilateral.');
     for(const x of c.cells.filter(x=>x.active)){
-      if(x.business_days===null||x.business_days===undefined)f.push(`Celda ${rangoCelda(x)}: escriba sus días hábiles.`);
-      if(!x.all_pieces_included&&(x.included_pieces===null||x.included_pieces===undefined))f.push(`Celda ${rangoCelda(x)}: indique cuántas piezas incluye.`);
-      if(!x.all_clasps_included&&(x.included_clasps===null||x.included_clasps===undefined))f.push(`Celda ${rangoCelda(x)}: indique cuántos ganchos incluye.`);
+      if(x.business_days===null||x.business_days===undefined)f.push(`Celda ${rangoCelda(x)}: escribe sus días hábiles.`);
+      if(!x.all_pieces_included&&(x.included_pieces===null||x.included_pieces===undefined))f.push(`Celda ${rangoCelda(x)}: indica cuántas piezas incluye.`);
+      if(!x.all_clasps_included&&(x.included_clasps===null||x.included_clasps===undefined))f.push(`Celda ${rangoCelda(x)}: indica cuántos ganchos incluye.`);
     }
   }
   if(!c.enabled)return f;
   // Habilitado: lo que la Captura necesita para ofrecerlo.
-  if(!c.concept_class)f.push('Elija la clase del concepto.');
-  if(!c.charge_unit)f.push('Elija la unidad de cobro.');
-  if(!c.material_mode)f.push('Indique si el concepto pide, incluye o no usa material.');
-  if(!c.restoration_kind)f.push('Elija el tipo de restauración (o «No aplica»).');
-  if(c.charge_unit!=='celda'&&(c.business_days===null||c.business_days===undefined||c.business_days===''))f.push('Escriba los días hábiles de fabricación.');
-  if(c.charge_unit==='gancho'&&c.clasp_includable===null)f.push('Indique si el gancho puede ir incluido.');
-  if(c.concept_class==='principal'&&['removible','implante'].includes(c.category)&&c.size_axis==='sin_tamano'&&!modo)f.push('Sin tamaño: elija el comportamiento clínico (total o sobredentadura).');
+  if(!c.concept_class)f.push('Elige la clase del concepto.');
+  if(!c.charge_unit)f.push('Elige la unidad de cobro.');
+  if(!c.material_mode)f.push('Indica si el concepto pide, incluye o no usa material.');
+  if(!c.restoration_kind)f.push('Elige el tipo de restauración (o «No aplica»).');
+  if(c.charge_unit!=='celda'&&(c.business_days===null||c.business_days===undefined||c.business_days===''))f.push('Escribe los días hábiles de fabricación.');
+  if(c.charge_unit==='gancho'&&c.clasp_includable===null)f.push('Indica si el gancho puede ir incluido.');
+  if(c.concept_class==='principal'&&['removible','implante'].includes(c.category)&&c.size_axis==='sin_tamano'&&!modo)f.push('Sin tamaño: elige el comportamiento clínico (total o sobredentadura).');
   return f;
 }
 
@@ -123,7 +123,7 @@ export function estadoConcepto(item){
 // Cuerpo del comando. Concepto nuevo: item_id y revisión nulos; existente: su revisión vigente.
 export function cuerpoConcepto(c,item,motivo){
   const text=String(motivo??'').trim();
-  if(!text||longitudTexto(text)>500)return{error:'Explique el cambio en 1 a 500 caracteres.'};
+  if(!text||longitudTexto(text)>500)return{error:'Explica el cambio en 1 a 500 caracteres.'};
   const f=faltantes(c);if(f.length)return{error:f[0]};
   if(item&&item.category!==c.category)return{error:'El tipo de un concepto no cambia.'};
   const concept=Object.fromEntries(CAMPOS_CONCEPTO.map(k=>[k,structuredClone(c[k])]));
@@ -142,16 +142,16 @@ export const PRECIO_VALIDO=/^(0|[1-9][0-9]{0,11})(\.[0-9]{1,2})?$/;
 export const UNIDADES_ALTA_RAPIDA=Object.fromEntries(Object.entries(UNIDADES).filter(([k])=>k!=='celda'));
 export function altaRapidaConcepto({category,display_name,charge_unit,precios={}},motivo){
   const text=String(motivo??'').trim();
-  if(!text||longitudTexto(text)>500)return{error:'Explique el alta en 1 a 500 caracteres.'};
+  if(!text||longitudTexto(text)>500)return{error:'Explica el alta en 1 a 500 caracteres.'};
   const nombre=String(display_name??'').trim();
-  if(!nombre)return{error:'Escriba el nombre del concepto.'};
+  if(!nombre)return{error:'Escribe el nombre del concepto.'};
   if(longitudTexto(nombre)>200)return{error:'El nombre admite hasta 200 caracteres.'};
-  if(!UNIDADES_ALTA_RAPIDA[charge_unit])return{error:'Elija la unidad de cobro.'};
+  if(!UNIDADES_ALTA_RAPIDA[charge_unit])return{error:'Elige la unidad de cobro.'};
   const c={...conceptoNuevo(category),enabled:false,display_name:nombre,charge_unit};
   const cambios=[];
   if(charge_unit!=='incluido')for(const [price_list_id,valor] of Object.entries(precios)){
     const price=String(valor??'').trim();if(!price)continue;
-    if(!PRECIO_VALIDO.test(price))return{error:'Escriba cada precio con hasta 2 decimales, sin signos ni separadores (por ejemplo 1250.50).'};
+    if(!PRECIO_VALIDO.test(price))return{error:'Escribe cada precio con hasta 2 decimales, sin signos ni separadores (por ejemplo 1250.50).'};
     cambios.push({price_list_id,expected_revision:'0',price});
   }
   const p=cuerpoConcepto(c,null,text);if(p.error)return p;
@@ -159,12 +159,12 @@ export function altaRapidaConcepto({category,display_name,charge_unit,precios={}
 }
 
 // Códigos de la base, en palabras de la pantalla.
-const ERRORES={CONCEPTO_INCOMPLETO:'Faltan datos para dejar el concepto listo para capturar: revise la lista de pendientes.',
+const ERRORES={CONCEPTO_INCOMPLETO:'Faltan datos para dejar el concepto listo para capturar: revisa la lista de pendientes.',
   PRECIO_CELDA_PENDIENTE:'Una celda activa no tiene precio: dele precio en Configuración › Listas de precios antes de activarla.',
-  PRECIO_INCLUIDO:'Un concepto «Incluido» no lleva precio propio: retire sus precios en Listas de precios.',
-  REVISION_CAMBIO:'Otra persona guardó este concepto mientras lo editaba. Vuelva a abrirlo para ver la versión vigente.',
+  PRECIO_INCLUIDO:'Un concepto «Incluido» no lleva precio propio: retira sus precios en Listas de precios.',
+  REVISION_CAMBIO:'Otra persona guardó este concepto mientras lo editaba. Vuelve a abrirlo para ver la versión vigente.',
   PRUEBA_NO_VALIDA:'Una prueba sugerida no existe o está inactiva.',
-  DATOS_INVALIDOS:'Algún dato no es válido para este tipo de concepto.',NO_AUTORIZADO:'Su usuario no tiene el permiso «Administrar los conceptos de captura».'};
+  DATOS_INVALIDOS:'Algún dato no es válido para este tipo de concepto.',NO_AUTORIZADO:'Tu usuario no tiene el permiso «Administrar los conceptos de captura».'};
 export function mensajeError(texto){
   const code=Object.keys(ERRORES).find(k=>String(texto??'').includes(k));
   return code?ERRORES[code]:texto;

@@ -302,7 +302,7 @@ test('AUD-119: debajo del requisito técnico mínimo, Calidad confirma con motiv
   for (const extra of [{}, {below_requirement_reason: '   '}]) {
     const x = await revisar(d.id, {...base, ...extra});
     assert.deepEqual([x.status, x.body.code], [409, 'REQUISITO_TECNICO'], JSON.stringify(x.body));
-    assert.match(x.body.message, /disco-min-aud119: exige al menos 1\.0000 .*; consumido 0\.0000\. Para confirmarla debajo del requisito técnico, escriba el motivo/);
+    assert.match(x.body.message, /disco-min-aud119: exige al menos 1\.0000 .*; consumido 0\.0000\. Para confirmarla debajo del requisito técnico, escribe el motivo/);
   }
   assert.equal((await diferencias(o))[0].status, 'en_revision');
   // No confirmar no lleva ese motivo.

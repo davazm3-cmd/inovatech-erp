@@ -13,7 +13,7 @@ export function dentalErrors(d) {
  const errors=[]; const arc=d.arch==='upper'?upper:d.arch==='lower'?lower:[];
  if(!arc.length || d.variant==='total'&&d.arch!=='upper')errors.push('Arcada incompatible con la variante.');
  if(!Array.isArray(d.positions)||d.positions.length>16)return [...errors,'Posiciones inválidas.'];
- if(new Set(d.positions.map(p=>p.tooth)).size!==d.positions.length)errors.push('No repita una posición dentro del trabajo.');
+ if(new Set(d.positions.map(p=>p.tooth)).size!==d.positions.length)errors.push('No repitas una posición dentro del trabajo.');
  for(const p of d.positions){
   if(!arc.includes(p.tooth))errors.push(`Posición ${p.tooth} fuera de la arcada.`);
   const roleSupport=['crown','abutment'].includes(p.role)?['natural','implant'].includes(p.support):p.support==='none';
@@ -26,7 +26,7 @@ export function dentalErrors(d) {
   const c=d.colors?.[use];if(!c){errors.push(`Color ${use} inválido.`);continue;}
   if(!c.guide&&!c.tone)continue;
   const g=guides.find(g=>g.id===c.guide&&g.use===use&&(!g.family||g.family===v.family));
-  if(!g||c.tone&&!g.tones.includes(c.tone))errors.push(`Seleccione una guía y tono compatibles para ${use}.`);
+  if(!g||c.tone&&!g.tones.includes(c.tone))errors.push(`Selecciona una guía y tono compatibles para ${use}.`);
   if(use==='gum'&&d.variant!=='total')errors.push('La encía de este ensayo se define solo en la variante total.');
  }
  return errors;

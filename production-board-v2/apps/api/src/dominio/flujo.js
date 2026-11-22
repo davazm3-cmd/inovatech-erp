@@ -89,7 +89,7 @@ export async function avanzarUnidad(c, config, {unit, auth, operation, technicia
   const nodes = await nodosRuta(c, config, unit.route_id, unit.route_version);
   const idx = nodes.findIndex(n => n.ordinal === unit.node_ordinal);
   const current = nodes[idx], next = nodes[idx + 1];
-  if (!next) fail(409, 'FIN_DE_RUTA', 'la unidad está en el último nodo; registre la entrega');
+  if (!next) fail(409, 'FIN_DE_RUTA', 'la unidad está en el último nodo; registra la entrega');
   let quality = unit.quality_status;
   if (current.station_kind === 'calidad' && quality !== 'aprobada') fail(409, 'CALIDAD_PENDIENTE', 'liberar la inspección antes de salir de Calidad');
   if(next.station_kind==='entrega')

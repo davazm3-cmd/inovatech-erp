@@ -20,7 +20,6 @@ before(async () => {
 after(async () => {await app.close(); await owner.end();});
 
 function ok(r, status = 200) {assert.equal(r.status, status, JSON.stringify(r.body)); return r.body;}
-const uno = async (sql, args = []) => (await owner.query(sql, args)).rows[0];
 const lista = (who, q = 'dias_historial=60') => http.get(who, `/api/v1/tablero/ordenes?${q}`);
 const ids = body => body.items.map(i => i.order_id);
 

@@ -32,7 +32,7 @@ export async function validarFechasCabecera(c, config, {requestedDueDate, receiv
   if (requestedDueDate == null && receivedAt == null) return;
   const hoy = await labToday(c, config);
   if (requestedDueDate != null && requestedDueDate < hoy) {
-    fail(422, 'FECHA_DESEADA_PASADA', `La fecha deseada (${requestedDueDate}) ya pasó. Elija hoy o una fecha posterior.`);
+    fail(422, 'FECHA_DESEADA_PASADA', `La fecha deseada (${requestedDueDate}) ya pasó. Elige hoy o una fecha posterior.`);
   }
   if (receivedAt != null) {
     const dia = (await c.query('SELECT ($1::timestamptz AT TIME ZONE $2)::date::text AS d', [receivedAt, config.laboratoryTimezone])).rows[0].d;

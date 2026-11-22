@@ -24,7 +24,7 @@ const PreparacionArchivosCaptura=forwardRef(function PreparacionArchivosCaptura(
  const ensure=useCallback(async()=>{
   if(preparation.current)return preparation.current;
   if(opening.current)return opening.current;
-  if(!contextId||!customerId||!dentistId)throw new Error('Seleccione cliente y dentista antes de preparar archivos.');
+  if(!contextId||!customerId||!dentistId)throw new Error('Selecciona cliente y dentista antes de preparar archivos.');
   const work=enviarComando('/captura/preparaciones',{context_id:contextId,customer_id:customerId,requesting_dentist_id:dentistId},{headers}).then(result=>{preparation.current=result.preparation_id;setPreparationId(result.preparation_id);return result.preparation_id;}).finally(()=>{opening.current=null;});
   opening.current=work;return work;
  },[contextId,customerId,dentistId,enviarComando,headers]);
@@ -34,11 +34,11 @@ const PreparacionArchivosCaptura=forwardRef(function PreparacionArchivosCaptura(
   return result;
  },[headers]);
  const prepareForSubmit=useCallback(async()=>{
-  if(unresolved||busy||uploading.current)throw new Error('Complete o quite los archivos pendientes antes de registrar la orden.');
-  if(scan.trim())throw new Error('Agregue o borre el enlace de escaneo escrito antes de registrar la orden.');
+  if(unresolved||busy||uploading.current)throw new Error('Completa o quita los archivos pendientes antes de registrar la orden.');
+  if(scan.trim())throw new Error('Agrega o borra el enlace de escaneo escrito antes de registrar la orden.');
   const id=await ensure(),current=await load(id);
-  if(current.discarded_at)throw new Error('Esta preparación fue descartada. Prepare los archivos de nuevo.');
-  if(current.consumed_at)throw new Error('Esta preparación ya se usó. Recupere la orden antes de continuar.');
+  if(current.discarded_at)throw new Error('Esta preparación fue descartada. Prepara los archivos de nuevo.');
+  if(current.consumed_at)throw new Error('Esta preparación ya se usó. Recupera la orden antes de continuar.');
   return {preparation_id:id,attachment_ids:(current.files??[]).map(file=>file.id),scan_link_ids:(current.links??[]).map(link=>link.id)};
  },[busy,ensure,load,scan,unresolved]);
  useImperativeHandle(ref,()=>({prepareForSubmit,refresh:async()=>preparation.current?load(preparation.current):null}),[prepareForSubmit,load]);
@@ -76,7 +76,7 @@ const PreparacionArchivosCaptura=forwardRef(function PreparacionArchivosCaptura(
   {error&&<p data-capture-id="captura.preparacion-archivos-captura.error-01" role="alert" className="captura-error">{error}</p>}
   {fieldErrors.map((item,index)=><p data-capture-id="captura.preparacion-archivos-captura.error-02" data-capture-instance={`${item.campo}:${item.mensaje}`} key={`${item.campo}:${index}`} data-field={item.campo} role="alert" className="captura-error">{item.mensaje}</p>)}
   <ul>{files.map(file=><li key={file.id}>{file.file_name} · preparado</li>)}{links.map(link=><li key={link.id}>{link.url} · enlace preparado</li>)}</ul>
-  <label>Clase de los archivos a agregar<select data-capture-id="captura.preparacion-archivos-captura.campo-01" value={visibility} onChange={e=>setVisibility(e.target.value)} disabled={disabled||busy}><option value="">Seleccione la clase</option>{classes.map(value=><option key={value} value={value}>{value}</option>)}</select></label>
+  <label>Clase de los archivos a agregar<select data-capture-id="captura.preparacion-archivos-captura.campo-01" value={visibility} onChange={e=>setVisibility(e.target.value)} disabled={disabled||busy}><option value="">Selecciona la clase</option>{classes.map(value=><option key={value} value={value}>{value}</option>)}</select></label>
   <label>Elegir archivos<input data-capture-id="captura.preparacion-archivos-captura.campo-02" type="file" multiple onChange={chooseFiles} disabled={disabled||busy||!visibility}/></label>
   {effectivePolicy?.limites_mib&&<p data-capture-id="captura.preparacion-archivos-captura.mensaje-01" data-capture-kind="mensaje">Límites configurados: {Object.entries(effectivePolicy.limites_mib).map(([ext,n])=>`.${ext}: ${n} MiB`).join('; ')}.</p>}
   <ul aria-label="Estado de las subidas">{queue.map(item=><li data-capture-instance={item.id} key={item.id}>{item.file.name} · {item.state}{item.error&&<p data-capture-id="captura.preparacion-archivos-captura.error-03" role="alert">{item.error}</p>}{['pendiente','error','incierto'].includes(item.state)&&<button type="button" disabled={disabled||busy||queue.some(f=>f.state==='incierto'&&f.id!==item.id)||Boolean(erroresArchivoCaptura(item.file,effectivePolicy).length)} onClick={()=>upload(item)}>{item.state==='incierto'?'Comprobar la misma subida':'Subir archivo'}</button>}{!['subiendo','incierto'].includes(item.state)&&<button type="button" disabled={disabled||busy} onClick={()=>setQueue(items=>items.filter(f=>f.id!==item.id))}>Quitar de la cola</button>}</li>)}</ul>

@@ -15,7 +15,7 @@ export function deducirCapturaRemovible(captura,catalogo,{avisoUnilateral=false,
    for(const tooth of line.teeth){if(!fdiValido(tooth.tooth))continue;if(tooth.role==='diente_repuesto')replacing.add(tooth.tooth);if(tooth.role==='pilar_removible')clasps.add(tooth.tooth);}
   }
   const arches=new Set([...replacing,...clasps].map(arcadaFDI));
-  if(arches.size>1){errors.push({codigo:'DIENTE_DE_OTRA_ARCADA',mensaje:'Marcó dientes de las dos arcadas en una sola prótesis. ¿Son dos prótesis? Use «Ambas» para separarlas.',trabajo:wi+1});continue;}
+  if(arches.size>1){errors.push({codigo:'DIENTE_DE_OTRA_ARCADA',mensaje:'Marcó dientes de las dos arcadas en una sola prótesis. ¿Son dos prótesis? Usa «Ambas» para separarlas.',trabajo:wi+1});continue;}
   const bilateral=work.lines.find(l=>l.line_no===1)?.bilateral_design===true;
   const geometry=deducirRemovible([...replacing],[...clasps],bilateral);
   const extension=geometry.arch?geometry.extension:null;
@@ -27,7 +27,7 @@ export function deducirCapturaRemovible(captura,catalogo,{avisoUnilateral=false,
    if(!geometry.pieces){warnings.push({id:'V-153',mensaje:'Esta parcial no tiene dientes marcados para reponer: no se puede deducir su tamaño ni su precio.',trabajo:wi+1,linea:line.line_no});continue;}
    const cellExtension=meta.separates_extension===true?extension:meta.separates_extension===false?'sin_separar':null;
    const matches=(meta.cells??[]).filter(cell=>cell.extension===cellExtension&&geometry.pieces>=cell.from_pieces&&(cell.to_pieces==null||geometry.pieces<=cell.to_pieces));
-   if(matches.length>1){errors.push({codigo:'CONFIGURACION_PENDIENTE',mensaje:'La tabla de la variante contiene rangos superpuestos; revise su configuración.',trabajo:wi+1,linea:line.line_no});continue;}
+   if(matches.length>1){errors.push({codigo:'CONFIGURACION_PENDIENTE',mensaje:'La tabla de la variante contiene rangos superpuestos; revisa su configuración.',trabajo:wi+1,linea:line.line_no});continue;}
    const cell=matches[0];
    if(cell){line.cell_extension=cell.extension;line.cell_from_pieces=cell.from_pieces;}
    // An inactive real row still gets selected; quotation owns PRECIOS_PENDIENTES. Never make a fake FK row or price0.
@@ -35,17 +35,17 @@ export function deducirCapturaRemovible(captura,catalogo,{avisoUnilateral=false,
     deduccion:{concepto:meta.display_name??null,desde:cell?.from_pieces??null,hasta:cell?.to_pieces??null,arcada:geometry.arch,extension:cellExtension,piezas:geometry.pieces,dientes:ordenBoca([...replacing]),ganchos:ordenBoca([...clasps])}});
   }
   // V-162 (R-79): solo si el laboratorio activó el aviso clínico; sin valor de fábrica. No aplica a total ni sobredentadura.
-  if(avisoUnilateral===true&&geometry.arch&&geometry.extension==='unilateral'&&!['total','sobredentadura'].includes(main.removable_clinical_mode))warnings.push({id:'V-162',mensaje:'Prótesis unilateral: hay riesgo de que el paciente la trague o la aspire. Considere el diseño bilateral.',trabajo:wi+1});
+  if(avisoUnilateral===true&&geometry.arch&&geometry.extension==='unilateral'&&!['total','sobredentadura'].includes(main.removable_clinical_mode))warnings.push({id:'V-162',mensaje:'Prótesis unilateral: hay riesgo de que el paciente la trague o la aspire. Considera el diseño bilateral.',trabajo:wi+1});
   // Conector mayor (decisión 10 de David, 2026-10-21; R-79): lo da de alta el laboratorio y cada uno declara su arcada.
   // `conectores` es un Map id → {arch,name}; ausente, no se valida nada (los datos no se inventan).
   if(conectores)for(const line of work.lines){if(line.major_connector_id==null)continue;
    const conector=conectores.get(line.major_connector_id);
    if(!conector){errors.push({codigo:'CONECTOR_INEXISTENTE',mensaje:'El conector mayor elegido no existe en el catálogo del laboratorio.',trabajo:wi+1,linea:line.line_no});continue;}
-   if(geometry.arch&&geometry.extension==='unilateral')warnings.push({id:'V-160',mensaje:'La prótesis lleva conector mayor y resultó unilateral. ¿Quiere marcar «diseño bilateral»?',trabajo:wi+1,linea:line.line_no});
+   if(geometry.arch&&geometry.extension==='unilateral')warnings.push({id:'V-160',mensaje:'La prótesis lleva conector mayor y resultó unilateral. ¿Quieres marcar «diseño bilateral»?',trabajo:wi+1,linea:line.line_no});
    const arcadaProtesis=geometry.arch??(['superior','inferior'].includes(line.arch)?line.arch:null);
-   if(arcadaProtesis&&conector.arch!==arcadaProtesis)warnings.push({id:'V-358',mensaje:`El conector «${conector.name}» es de la arcada ${conector.arch} y esta prótesis es ${arcadaProtesis}. Revise.`,trabajo:wi+1,linea:line.line_no});
+   if(arcadaProtesis&&conector.arch!==arcadaProtesis)warnings.push({id:'V-358',mensaje:`El conector «${conector.name}» es de la arcada ${conector.arch} y esta prótesis es ${arcadaProtesis}. Revisa.`,trabajo:wi+1,linea:line.line_no});
   }
-  for(const n of replacing){if(n%10===8)warnings.push({id:'V-159',mensaje:`El tercer molar ${n} cuenta como pieza para el tamaño de la prótesis.`,trabajo:wi+1});if(clasps.has(n))warnings.push({id:'V-161',mensaje:`El diente ${n} está marcado para reponer y también lleva gancho. Revise.`,trabajo:wi+1});}
+  for(const n of replacing){if(n%10===8)warnings.push({id:'V-159',mensaje:`El tercer molar ${n} cuenta como pieza para el tamaño de la prótesis.`,trabajo:wi+1});if(clasps.has(n))warnings.push({id:'V-161',mensaje:`El diente ${n} está marcado para reponer y también lleva gancho. Revisa.`,trabajo:wi+1});}
   const quadrants=geometry.arch==='superior'?[1,2]:geometry.arch==='inferior'?[3,4]:[];
   // Adult positions1..7 or corresponding temporal positions when present are not assumed interchangeable.
   const allPermanent=quadrants.length>0&&quadrants.every(q=>Array.from({length:7},(_,i)=>q*10+i+1).every(n=>replacing.has(n)));

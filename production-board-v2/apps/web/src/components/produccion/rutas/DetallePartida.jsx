@@ -94,7 +94,7 @@ const DetallePartida = ({ onOpenInventarios }) => {
               <li key={n.ordinal} data-nodo-estado={n.estado} className="relative flex gap-3 pb-4">
                 {i < arr.length - 1 && <span className="absolute left-[7px] top-4 h-full w-px bg-border" />}
                 <span className={cn('mt-1 h-3.5 w-3.5 shrink-0 rounded-full border-2',
-                  n.estado === 'completado' ? 'border-emerald-500 bg-emerald-500' : n.estado === 'omitido' ? 'border-orange-400 bg-orange-100' : 'animate-pulse border-blue-500 bg-blue-500')} />
+                  n.estado === 'completado' ? 'border-emerald-500 bg-emerald-500' : n.estado === 'omitido' ? 'border-orange-400 bg-orange-100' : 'animate-pulsa border-blue-500 bg-blue-500')} />
                 <div className="min-w-0 flex-1 rounded-lg border bg-card p-2.5">
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-[13px] font-medium text-foreground">{n.ordinal}. {n.label}</span>

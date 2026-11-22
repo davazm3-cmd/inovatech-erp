@@ -25,7 +25,7 @@ import { fmtFechaHora } from '@/lib/calidad';
 import { LoadingState, ErrorState, EmptyState } from '../StateViews';
 import { longitudTexto } from '../../../../../../shared/captura-textos.mjs';
 
-const VISIBILIDAD = { operacional: 'Operacional', interna: 'Interna', comercial: 'Comercial (con economía)' };
+const VISIBILIDAD = { interna: 'Interna', comercial: 'Comercial (con economía)' };
 const tamano = (b) => (Number(b) >= 1048576 ? `${(Number(b) / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(Number(b) / 1024))} KB`);
 
 // Archivos de la orden (escaneos, fotos, documentos). Se guardan en la base con su huella; los tipos y tamaños
@@ -37,7 +37,7 @@ const Archivos = ({ ordenId, economia, onChanged, cerrada = false }) => {
   const puedeRetirar = !cerrada && can('ordenes.gestionar');
   const archivos = useApiQuery(`/archivos?entidad=orden&id=${ordenId}&incluir_retirados=1`);
   const input = useRef(null);
-  const [visibilidad, setVisibilidad] = useState('operacional');
+  const [visibilidad, setVisibilidad] = useState('interna');
   const [subiendo, setSubiendo] = useState(false);
   const [retirar, setRetirar] = useState(null);
   const [motivo, setMotivo] = useState('');

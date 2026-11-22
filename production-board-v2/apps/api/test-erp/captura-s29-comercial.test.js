@@ -36,7 +36,6 @@ async function fixture(c,urgente=false){
 }
 
 
-async function tx(fn){const c=await owner.connect();try{await c.query('BEGIN');await fn(c);}finally{await c.query('ROLLBACK');c.release();}}
 const REVISAR='ordenes.revisar';
 async function prepararApi(precio,urgente=false){
  const c=await owner.connect();let f;

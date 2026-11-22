@@ -1,12 +1,24 @@
-import { Route, createBrowserRouter, createRoutesFromElements, RouterProvider, Outlet } from 'react-router-dom';
+import { Route, createBrowserRouter, createRoutesFromElements, RouterProvider, Outlet, useLocation } from 'react-router-dom';
 import { Toaster } from 'sonner';
 import ScrollToTop from './components/ScrollToTop';
-import DashboardPage from './pages/DashboardPage';
-import OrdenesCapturaPage, { RedirigirAOrdenes } from './pages/OrdenesCapturaPage';
-import BandejaPorAceptarPage from './pages/BandejaPorAceptarPage';
-import RecepcionLocalPage from './pages/RecepcionLocalPage';
-import CuarentenaPage from './pages/CuarentenaPage';
-import EstacionPage from './pages/EstacionPage';
+import { Suspense } from 'react';
+import { lazySegura as lazy } from './lib/recargaSegura';
+import AvisoParteNoCargada from './components/AvisoParteNoCargada';
+import BarreraErrores from './components/layout/BarreraErrores';
+import { Loader2 } from 'lucide-react';
+import { RedirigirAOrdenes } from './pages/RedirigirAOrdenes';
+// Hoja de ruta, fila 28: cada pantalla se descarga al abrirla, no todas en el primer paquete.
+const DashboardPage = lazy(() => import('./pages/DashboardPage'));
+const OrdenesCapturaPage = lazy(() => import('./pages/OrdenesCapturaPage'));
+const BandejaPorAceptarPage = lazy(() => import('./pages/BandejaPorAceptarPage'));
+const RecepcionLocalPage = lazy(() => import('./pages/RecepcionLocalPage'));
+const CuarentenaPage = lazy(() => import('./pages/CuarentenaPage'));
+const EstacionPage = lazy(() => import('./pages/EstacionPage'));
+const Cargando = () => (
+    <div className="flex min-h-screen items-center justify-center gap-2 text-sm text-muted-foreground" role="status">
+        <Loader2 className="h-4 w-4 animate-spin" /> Cargando…
+    </div>
+);
 import { SessionProvider } from './lib/session';
 import LoginGate from './components/auth/LoginGate';
 
@@ -25,7 +37,13 @@ const Estacion = () => <SessionProvider><LoginGate><EstacionPage /></LoginGate><
 const Ordenes = ({ seguimiento = false }) => <SessionProvider><LoginGate><OrdenesCapturaPage seguimiento={seguimiento} /></LoginGate></SessionProvider>;
 
 // Data router: supports the capture page's SPA blocker without changing route authority.
-const Layout = () => <><ScrollToTop /><Outlet /><Toaster position="bottom-right" richColors closeButton /></>;
+// Barrera de errores de la página (components/layout/BarreraErrores.jsx): un fallo al dibujar Captura, la estación u otra página
+// muestra el aviso en español con «Reintentar» en vez de la pantalla de error en inglés; cambiar de dirección la reinicia sin desmontar la página. El
+// tablero además tiene una barrera por módulo, así que ahí un fallo no saca de la barra de módulos.
+const Layout = () => {
+    const { pathname } = useLocation();
+    return <><ScrollToTop /><BarreraErrores reinicio={pathname} pantallaCompleta><Suspense fallback={<Cargando />}><Outlet /></Suspense></BarreraErrores><Toaster position="bottom-right" richColors closeButton /><AvisoParteNoCargada /></>;
+};
 const router = createBrowserRouter(createRoutesFromElements(
     <Route element={<Layout />}>
                 <Route path="/captura/por-aceptar" element={<Bandeja />} />

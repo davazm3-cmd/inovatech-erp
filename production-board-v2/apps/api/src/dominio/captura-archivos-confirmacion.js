@@ -2,7 +2,7 @@ import {ApiError} from '../security.js';
 import {labScope} from '../comun.js';
 import {verImportes} from '../order-access.js';
 
-const message='Los archivos o enlaces de la orden cambiaron. Vuelva a consultarlos antes de continuar.';
+const message='Los archivos o enlaces de la orden cambiaron. Vuelve a consultarlos antes de continuar.';
 const iguales=(declared,current)=>declared.length===current.size&&new Set(declared).size===declared.length&&declared.every(id=>current.has(id));
 
 // El llamador mantiene bloqueadas orders y order_admin durante toda la transacción.

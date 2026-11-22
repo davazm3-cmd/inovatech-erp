@@ -128,17 +128,26 @@ test('H-32 · sin sesión, la subida de 50 MiB responde 401 sin leer el cuerpo',
     entregados += MIB;
     this.push(Buffer.alloc(MIB));
   }});
-  const r = await app.inject({method: 'POST', url: '/api/v1/archivos?entidad=orden&id=00000000-0000-4000-8000-000000000000&nombre=a.png&visibilidad=operacional',
+  const r = await app.inject({method: 'POST', url: '/api/v1/archivos?entidad=orden&id=00000000-0000-4000-8000-000000000000&nombre=a.png&visibilidad=interna',
     payload: cuerpo(), headers: {'content-type': 'application/octet-stream', 'content-length': String(50 * MIB)}});
   assert.deepEqual([r.statusCode, r.json().code], [401, 'SESION_REQUERIDA']);
   assert.ok(entregados <= 2 * MIB, `el analizador no leyó el cuerpo (entregados ${entregados} bytes)`);
   // Con sesión pero de otro origen: 403 CSRF, también antes del cuerpo.
   entregados = 0;
   const s = await sesion('admin');
-  const csrf = await app.inject({method: 'POST', url: '/api/v1/archivos?entidad=orden&id=00000000-0000-4000-8000-000000000000&nombre=a.png&visibilidad=operacional',
+  const csrf = await app.inject({method: 'POST', url: '/api/v1/archivos?entidad=orden&id=00000000-0000-4000-8000-000000000000&nombre=a.png&visibilidad=interna',
     payload: cuerpo(), headers: {...con(s), origin: 'http://evil.example', 'x-csrf-token': s.csrf, 'idempotency-key': randomUUID(), 'content-type': 'application/octet-stream', 'content-length': String(50 * MIB)}});
   assert.deepEqual([csrf.statusCode, csrf.json().code], [403, 'CSRF_INVALIDO']);
   assert.ok(entregados <= 2 * MIB, `sin leer el cuerpo (entregados ${entregados} bytes)`);
+});
+
+test('229 · la clase «operacional» ya no existe: subir con ella es dato inválido', async () => {
+  // Entidad sin preautorización por orden: la petición llega a validar la clase.
+  const app = await nuevaApp();
+  const s = await sesion('admin');
+  const r = await app.inject({method: 'POST', url: `/api/v1/archivos?entidad=envio&id=${randomUUID()}&nombre=a.png&visibilidad=operacional`,
+    payload: Buffer.from('x'), headers: {...con(s), origin: config.origin, 'x-csrf-token': s.csrf, 'idempotency-key': randomUUID(), 'content-type': 'application/octet-stream'}});
+  assert.deepEqual([r.statusCode, r.json().code], [400, 'DATOS_INVALIDOS']);
 });
 
 test('H-33 · cabeceras de seguridad en las respuestas de la API (HSTS solo en producción)', async () => {

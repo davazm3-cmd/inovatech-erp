@@ -1,7 +1,7 @@
 import {avisarCambioCaptura}from '../dominio/captura-avisos-cambio.js';
 import {z} from 'zod';
 import {authFor} from '../security.js';
-import {parse,uuid,textoCaptura,motivoCaptura} from '../contracts.js';
+import {parse,uuid,motivoCaptura} from '../contracts.js';
 import {commandRoute,readOnly,receiptFrom,revision,requireAny} from '../comun.js';
 import {autorizarCotizacionCaptura,vistaPreviaCotizacionCaptura,guardarCotizacionCaptura,leerCotizacionCaptura,comprobarVigenciaCotizacionCaptura} from '../dominio/captura-cotizacion-registro.js';
 export async function registrar({app,pool,config}) {

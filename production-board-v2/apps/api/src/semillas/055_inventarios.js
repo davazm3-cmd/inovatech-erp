@@ -782,7 +782,7 @@ export async function sembrar(c, config) {
             workRevision: l.up.work_revision, returnId: id, note: nota});
           await moverCustodia(t, k.delivery_movement_id, {assigned: `-${k.assigned}`, in_return: k.assigned});
           await aviso(t, {kind: 'inventario.devolucion_por_recibir', title: `Devolución ${dev.folio} por recibir`, entity: 'entrega', entityId: k.delivery_movement_id,
-            body: `${k.assigned} ${k.unit} de la entrega del trabajo ${l.up.position}: confirme cantidad y recepción física`, audience: 'inventario.recibir'});
+            body: `${k.assigned} ${k.unit} de la entrega del trabajo ${l.up.position}: confirma cantidad y recepción física`, audience: 'inventario.recibir'});
         }
         await reponer(t, {work_id: l.work_id, sku: l.sku, actor: ALMACEN, operation, motivo: `Material del trabajo ${l.up.position} devuelto para sustituirlo`});
       });

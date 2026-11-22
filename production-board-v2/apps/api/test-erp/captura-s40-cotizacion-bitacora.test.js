@@ -40,8 +40,6 @@ async function fixture(c,urgente=false){
 }
 
 
-async function tx(fn){const c=await owner.connect();try{await c.query('BEGIN');await fn(c);}finally{await c.query('ROLLBACK');c.release();}}
-const REVISAR='ordenes.revisar';
 async function prepararApi(precio,urgente=false){
  const c=await owner.connect();let f;
  try{await c.query('BEGIN');f=await fixture(c,urgente);
@@ -153,7 +151,7 @@ test('CA-233: dentista independiente (borrador y envío con precio cambiado) y p
  await precio(1150);
  const envio={context_id:ctxInd,expected_revision:borrador.body.revision},path=`${create}/${id}/enviar`;
  const viejo=await post(portal,path,envio);assert.equal(viejo.status,409,JSON.stringify(viejo.body));assert.equal(viejo.body.code,'COTIZACION_CAMBIO');
- assert.match(viejo.body.message,/^Los precios cambiaron desde que los vio: .*1,100\.00 → 1,150\.00.*\. Revíselos; al guardar, acepta los nuevos\.$/);
+ assert.match(viejo.body.message,/^Los precios cambiaron desde que los vio: .*1,100\.00 → 1,150\.00.*\. Revísalos; al guardar, acepta los nuevos\.$/);
  const tras=(await owner.query("SELECT o.revision::text,o.submitted_at,a.folio,(SELECT count(*)::int FROM order_quotes q WHERE(q.laboratory_id,q.order_id)=(o.laboratory_id,o.id))n FROM orders o JOIN order_admin a ON(a.laboratory_id,a.order_id)=(o.laboratory_id,o.id)WHERE o.laboratory_id=$1 AND o.id=$2",[config.labId,id])).rows[0];
  assert.equal(tras.revision,borrador.body.revision);assert.equal(tras.submitted_at,null);assert.equal(tras.folio,null);assert.equal(tras.n,1,'nada se guardó con el 409');
  const importes=await post(portal,path,{...envio,total:'1'});assert.equal(importes.status,400,JSON.stringify(importes.body));

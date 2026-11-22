@@ -490,7 +490,7 @@ test('G · ventana preferida: al crear un envío, Logística propone la franja d
   try {
     let dlg = await abrirCrear();
     assert.equal((await dlg.getByTestId('ventana-franja').innerText()).trim(), 'Mañana · 09:00–11:00');
-    await dlg.getByText('Ventana preferida del laboratorio: Matutina (se sugiere Mañana). Puede cambiarla.').waitFor();
+    await dlg.getByText('Ventana preferida del laboratorio: Matutina (se sugiere Mañana). Puedes cambiarla.').waitFor();
     await log.page.keyboard.press('Escape');
     await ajuste(log.page, 'logistica.despacho', {ventana_preferida: 'pm'}, `Ventana vespertina (e2e ${tag})`);
     await recargar(log.page);
@@ -526,7 +526,8 @@ test('G · «Aceptar doctores sin clínica» apagado: el alta exige una clínica
     // antes del render (falla intermitente en la corrida de tres carriles del 2026-10-07; el servidor ya había respondido 422).
     await rec.page.waitForFunction(b => b.disabled, await registrar.elementHandle(), {timeout: 5000}).catch(() => {});
     assert.equal(await registrar.isDisabled(), true, 'sin clínica no se registra');
-    await dlg.locator('label').filter({has: rec.page.locator('input[type="checkbox"]')}).first().click();
+    // Una sola clínica por doctor (DP30, `1af7bf6`): se elige con su botón de opción.
+    await dlg.getByRole('radiogroup', {name: 'Clínica para la que trabaja'}).locator('label').filter({has: rec.page.locator('input[type="radio"]')}).first().click();
     assert.equal(await registrar.isDisabled(), false, 'con una clínica sí');
     await registrar.click();
     await rec.page.locator('[data-sonner-toast]').getByText('Doctor registrado').first().waitFor();

@@ -726,9 +726,9 @@ const OrdenesPage = ({ orders, summaryFilter, onClearSummaryFilter, onOpenProduc
             <div className="divide-y">
               {Array.from({ length: 6 }).map((_, i) => (
                 <div key={i} className="flex items-center gap-3 px-4 py-3">
-                  <div className="h-3 w-16 animate-pulse rounded bg-muted" />
-                  <div className="h-3 w-28 animate-pulse rounded bg-muted" />
-                  <div className="ml-auto h-3 w-20 animate-pulse rounded bg-muted" />
+                  <div className="h-3 w-16 animate-pulsa rounded bg-muted" />
+                  <div className="h-3 w-28 animate-pulsa rounded bg-muted" />
+                  <div className="ml-auto h-3 w-20 animate-pulsa rounded bg-muted" />
                 </div>
               ))}
             </div>

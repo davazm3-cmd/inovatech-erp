@@ -24,7 +24,7 @@ export function SeccionPaginada({ titulo, naturaleza, paginator, paginatorName, 
     {!p.loaded && !p.loading && !p.error && <Button variant="outline" onClick={p.load}>{consultar}</Button>}
     {p.loading === 'first' && <p role="status">Consultando…</p>}
     {p.page?.evaluated_at && <p className="text-xs">Primera página evaluada: <Instante value={p.page.evaluated_at} /></p>}
-    {stale && <p role="alert" className="rounded-md border border-amber-400 bg-amber-50 p-2 text-sm">Estas páginas se leyeron en otro estado del evento; actualice el evento.</p>}
+    {stale && <p role="alert" className="rounded-md border border-amber-400 bg-amber-50 p-2 text-sm">Estas páginas se leyeron en otro estado del evento; actualiza el evento.</p>}
     {p.error && <div role="alert" className="flex flex-wrap items-center gap-2 rounded-md border border-red-300 p-2 text-sm text-red-700">
       <span>{p.error}</span><Button variant="outline" onClick={onRetry ?? (p.loaded ? p.more : p.load)}>Reintentar</Button>
     </div>}

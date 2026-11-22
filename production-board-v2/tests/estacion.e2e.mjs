@@ -76,7 +76,7 @@ test('Tablet de estación: registro, PIN del gafete, identificación manual y le
   // La tablet ya conoce su estación.
   await page.goto(`${base}/estacion`);
   assert.equal((await page.getByTestId('estacion-nombre').innerText()).trim(),up.label);
-  assert.equal((await page.getByTestId('estacion-tecnico').innerText()).trim(),'Escanee su gafete');
+  assert.equal((await page.getByTestId('estacion-tecnico').innerText()).trim(),'Escanea su gafete');
   await page.getByText('Todavía no hay lecturas en esta tablet.').waitFor();
 
   // Gafete en modo manual: pide PIN y confirmación antes de enviar.
@@ -84,7 +84,7 @@ test('Tablet de estación: registro, PIN del gafete, identificación manual y le
   const manual=page.getByRole('region',{name:'Captura manual'});
   await manual.getByTestId('manual-codigo').fill(`GAF-${tecnico.employee_code}`);
   await manual.getByRole('button',{name:'Revisar'}).click();
-  await manual.getByRole('alert').getByText('Escriba el PIN del gafete (4 a 8 dígitos).').waitFor();
+  await manual.getByRole('alert').getByText('Escribe el PIN del gafete (4 a 8 dígitos).').waitFor();
   await manual.getByTestId('manual-pin').fill(PIN);
   await manual.getByRole('button',{name:'Revisar'}).click();
   await manual.getByTestId('manual-confirmar').getByText(`Identificarse con el gafete ${tecnico.employee_code}.`).waitFor();

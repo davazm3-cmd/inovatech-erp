@@ -3,10 +3,10 @@ import {test,before,after} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {owner,config,USERS,nuevaApp,cliente,sesion} from './helpers.js';
-let app,http,admin,tech;
+let app,http,admin;
 let configuracionPrevia;
 before(async()=>{
- configuracionPrevia=await capturarConfiguracion(owner,config.labId,['comercial.precios','clientes.estados','finanzas.credito']);app=await nuevaApp({dispatcher:false});http=cliente(app);admin=await sesion('admin');tech=await sesion('tecnico');});
+ configuracionPrevia=await capturarConfiguracion(owner,config.labId,['comercial.precios','clientes.estados','finanzas.credito']);app=await nuevaApp({dispatcher:false});http=cliente(app);admin=await sesion('admin');await sesion('tecnico');});
 after(async()=>{
  await restaurarConfiguracion(owner,config.labId,USERS.admin,configuracionPrevia??[]);if(app)await app.close();await owner.end();});
 async function fixture(c,urgente=false){
@@ -36,8 +36,6 @@ async function fixture(c,urgente=false){
 }
 
 
-async function tx(fn){const c=await owner.connect();try{await c.query('BEGIN');await fn(c);}finally{await c.query('ROLLBACK');c.release();}}
-const REVISAR='ordenes.revisar';
 async function prepararApi(precio,urgente=false){
  const c=await owner.connect();let f;
  try{await c.query('BEGIN');f=await fixture(c,urgente);
@@ -69,7 +67,7 @@ test('Decisión 22: fijar el % de urgencia guarda una cotización nueva',async()
 test('Decisión 20: ajuste sin motivo da MOTIVO_REQUERIDO con su texto',async()=>{
  const f=await prepararApi(900);
  const r=await http.post(admin,comercial(f),ajuste(f,{reason:undefined}));assert.equal(r.status,422,JSON.stringify(r.body));
- assert.equal(r.body.code,'MOTIVO_REQUERIDO');assert.equal(r.body.message,'Escriba el motivo del ajuste.');
+ assert.equal(r.body.code,'MOTIVO_REQUERIDO');assert.equal(r.body.message,'Escribe el motivo del ajuste.');
 });
 test('Decisión 28: montos de ajuste con hasta 2 decimales se guardan con 2',async()=>{
  for(const [entrada,guardado] of [['450','450.00'],['450.5','450.50'],['450.50','450.50']]){

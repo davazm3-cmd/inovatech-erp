@@ -57,7 +57,7 @@ async function queCambioDeLaCotizacion(c,config,{orderId,quoteRevision}){
  if(row?.urgencia)que.push('el % de urgencia');
  return que.length?que.join(', '):'lo que cotiza';
 }
-export const textoCotizacionDesactualizada=({que,economia})=>`La cotización guardada ya no corresponde a la orden: cambió ${que}. ${economia?'Guarde la cotización otra vez.':'Pida a quien ve importes que la guarde otra vez.'}`;
+export const textoCotizacionDesactualizada=({que,economia})=>`La cotización guardada ya no corresponde a la orden: cambió ${que}. ${economia?'Guarda la cotización otra vez.':'Pide a quien ve importes que la guarde otra vez.'}`;
 // V-080, V-081 y V-092: nombra los conceptos sin precio de la cotización (R-102, R-103, R-67, R-20). Devuelve los renglones
 // {code,message}: un V-092 por cada papel de puente sin precio, un V-081 por cada concepto con precio $0 sin declarar «sin
 // cargo» y un solo V-080 con los demás; con la economía a quien la ve, sin ella a quien no.
@@ -79,7 +79,7 @@ async function preciosPendientesV080(c,config,auth,{orderId,quoteRevision}){
 async function solicitudAbiertaFaltante(c,config,orderId){
  const row=(await c.query(`SELECT u.display_name,((r.requested_at AT TIME ZONE $3)::date)::text AS fecha FROM order_change_requests r LEFT JOIN users u ON(u.laboratory_id,u.id)=(r.laboratory_id,r.requested_by)
   WHERE r.laboratory_id=$1 AND r.order_id=$2 AND r.status='abierta' ORDER BY r.requested_at,r.id LIMIT 1`,[config.labId,orderId,config.laboratoryTimezone])).rows[0];
- return row?`Hay una solicitud de cambio abierta de ${row.display_name??'la clínica'}, del ${row.fecha}. Respóndala antes de aceptar.`:null;
+ return row?`Hay una solicitud de cambio abierta de ${row.display_name??'la clínica'}, del ${row.fecha}. Respóndela antes de aceptar.`:null;
 }
 // soloFaltantes: no lanza ACEPTACION_INCOMPLETA ni DUPLICADO; devuelve la lista completa (la misma que usa aceptar) para la vista de revisión (R-168, §10.21).
 export async function comprobarAceptacionCaptura(c,config,auth,{dto,contextId,quoteRevision,commitments,reconciliationKey=null,soloFaltantes=false}){
@@ -110,7 +110,7 @@ export async function comprobarAceptacionCaptura(c,config,auth,{dto,contextId,qu
   [config.labId,dto.order_id,dto.header_revision,dto.works.map(w=>w.category)])).rows[0].valid;
  if(!sent)try{await exigirElementoCaptura(c,config,{orderId:dto.order_id,auth,contextId});}catch(e){if(e.code==='ELEMENTO_REQUERIDO')add(e.code,TEXTO_ELEMENTO_REQUERIDO_ACEPTACION);else throw e;}
  const supplied=new Map(commitments.map(x=>[x.work_id,x]));
- if(supplied.size!==commitments.length||supplied.size!==dto.works.length||dto.works.some(w=>!supplied.has(w.work_id)))add('COMPROMISOS_INCOMPLETOS','Fije la fecha compromiso de cada trabajo vigente.');
+ if(supplied.size!==commitments.length||supplied.size!==dto.works.length||dto.works.some(w=>!supplied.has(w.work_id)))add('COMPROMISOS_INCOMPLETOS','Fija la fecha compromiso de cada trabajo vigente.');
  const clinical={dentition:dto.header.dentition,tooth_states:dto.tooth_states,works:dto.works.map(w=>({id:w.work_id,revision:w.work_revision,catalog_item_id:w.catalog_item_id,catalog_item_version:w.catalog_item_version,lines:w.lines}))};
  const catalog=await cargarCatalogoOdontograma(c,config,clinical),validation=validarCapturaOdontograma(clinical,catalog);
  for(const error of validation.errors)add(error.codigo,error.mensaje);
@@ -133,7 +133,7 @@ export async function comprobarAceptacionCaptura(c,config,auth,{dto,contextId,qu
  for(const [workIndex2,work] of dto.works.entries()){const entry=supplied.get(work.work_id),proposal=proposals.find(p=>p.work_id===work.work_id);if(!entry)continue;
   try{const valid=validarCompromisoCaptura({hoy:today,received_date:receivedDate,propuesta:proposal.proposed_due_date,nueva:entry.committed_due_date,motivo:entry.reason_code?{code:entry.reason_code,text:entry.reason}:null,motivos:motives.map(m=>m.code),contexto:{n:workIndex2+1,dias:proposal.proposal_business_days,concepto:proposal.proposal_item_name}});
    const requested=work.requested_due_date??dto.header.requested_due_date??null;
-   if(requested&&entry.requested_due_date_response!==(requested===valid.fecha?'aceptada':'contrapropuesta')||!requested&&entry.requested_due_date_response!==null)add('FECHA_DESEADA_RESPUESTA_INVALIDA','Confirme la respuesta a la fecha deseada del trabajo.');
+   if(requested&&entry.requested_due_date_response!==(requested===valid.fecha?'aceptada':'contrapropuesta')||!requested&&entry.requested_due_date_response!==null)add('FECHA_DESEADA_RESPUESTA_INVALIDA','Confirma la respuesta a la fecha deseada del trabajo.');
    dates.push({...proposal,...valid,work_id:work.work_id,work_revision:work.work_revision,requested_due_date:requested,requested_due_date_response:entry.requested_due_date_response,reason_label:motives.find(m=>m.code===valid.motivo?.code)?.label??null});
   }catch(e){add(e.code,e.message);}
  }
@@ -184,7 +184,7 @@ export async function aceptarPedidoCaptura(c,config,{auth,key,orderId,body}){
 }
 export async function devolverPedidoCaptura(c,config,{auth,key,orderId,body}){
  const {dto}=await contextoRevisionCaptura(c,config,auth,{orderId,contextId:body.context_id,expectedRevision:body.expected_revision,expectedOrderRevision:body.expected_order_revision});
- if(!body.observations.trim())fail('CAMPO_OBLIGATORIO',422,'Escriba qué debe corregir la clínica.');
+ if(!body.observations.trim())fail('CAMPO_OBLIGATORIO',422,'Escribe qué debe corregir la clínica.');
  const flagged=body.flagged_works??[],current=new Map(dto.works.map(w=>[w.work_id,w])),seen=new Set();
  for(const row of flagged){
   if(!current.has(row.work_id))fail('TRABAJO_AJENO',422,`El trabajo elegido no es de la orden ${dto.cycle.folio}.`);

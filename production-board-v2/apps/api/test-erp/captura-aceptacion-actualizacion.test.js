@@ -7,7 +7,6 @@ import {exigirSinSolicitudesCambioCaptura} from '../src/dominio/captura-solicitu
 let app,http,session,ctx,dentist,item,adminSession,adminContext,date;
 const path='/api/v1/captura/ordenes';
 const send=(url,body,key=randomUUID())=>http.post(session,url,body,{key,extraHeaders:{'x-order-context':ctx.id}});
-const get=url=>http.raw(session,{url,headers:{'x-order-context':ctx.id}});
 function body(){return {contract_version:'2',context_id:ctx.id,customer_id:ctx.customer_id,header:{patient_reference:'Paciente124SINTÉTICO '+randomUUID(),requesting_dentist_id:dentist,dentition:'adulta',received_at:null,requested_due_date:null,instructions:''},tooth_states:[],works:[{client_work_key:randomUUID(),catalog_item_id:item.item_id,catalog_item_version:item.revision,quantity:'1',description:'Descripción SINTÉTICA',instructions:'',urgent:false,requested_due_date:null,lines:[{line_no:1,line_key:randomUUID(),catalog_item_id:item.item_id,catalog_item_version:item.revision,restoration_kind:'definitiva',clinical_data:{},teeth:[{tooth:11,role:'unidad',mouth_order:null}],connectors:[]}]}]};}
 let configuracionPrevia;
 before(async()=>{

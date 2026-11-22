@@ -1,7 +1,7 @@
 import {before, after, test} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
-import {owner, config, USERS, sesion, nuevaApp, cliente} from './helpers.js';
+import {owner, config, sesion, nuevaApp, cliente} from './helpers.js';
 
 let app, http, lab, customer, dentist;
 const actors = [];

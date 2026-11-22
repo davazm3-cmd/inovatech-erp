@@ -132,7 +132,7 @@ test('almacén reintenta desde la bandeja un evento en cuarentena por un error n
   await r.getByRole('button', {name: `Reintentar evento ${reintentable}`}).click();
   await r.getByText(/Reintentar devuelve el evento a la cola del procesador/).waitFor();
   await r.getByRole('button', {name: 'Confirmar reintento'}).click();
-  await r.getByText('Escriba el motivo del reintento.').waitFor();
+  await r.getByText('Escribe el motivo del reintento.').waitFor();
   assert.equal((await q('SELECT count(*)::int AS n FROM event_retries WHERE laboratory_id=$1 AND event_id=$2', [L, reintentable]))[0].n, 0);
   // Con motivo: el evento vuelve a la cola y la bitácora registra quién y por qué.
   await r.getByLabel('Motivo del reintento').fill(`Almacén reactivado (e2e ${TAG})`);
@@ -159,7 +159,7 @@ test('almacén reintenta desde la bandeja un evento en cuarentena por un error n
   await r2.getByRole('button', {name: `Reintentar evento ${cambiara}`}).click();
   await r2.getByLabel('Motivo del reintento').fill('Prueba de token viejo (e2e)');
   await r2.getByRole('button', {name: 'Confirmar reintento'}).click();
-  await r2.getByText('El estado del evento cambió desde la consulta. Actualice la bandeja y vuelva a intentarlo.').waitFor();
+  await r2.getByText('El estado del evento cambió desde la consulta. Actualiza la bandeja y vuelve a intentarlo.').waitFor();
   assert.equal((await q('SELECT count(*)::int AS n FROM event_retries WHERE laboratory_id=$1 AND event_id=$2', [L, cambiara]))[0].n, 0);
   assert.deepEqual([...rec.errores, ...alm.errores], []);
 });

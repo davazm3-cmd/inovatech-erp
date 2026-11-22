@@ -77,8 +77,8 @@ async function ordenSinCelda(sesion,ctx,item){
  const r=await sesion.api(ctx).post('/captura/ordenes',cuerpo(ctx,[unTrabajo(item,linea)],dientes.map(tooth=>({tooth,state:'ausente'}))));
  assert.equal(r.status,201,JSON.stringify(r.body));return r.body.order_id;
 }
-const TAIL_ACTIVAR='Puede activar esa celda (solo quien administra el catálogo), marcar «diseño bilateral» si esa celda existe, o cambiar el tipo o la variante. Mientras tanto la prótesis queda sin precio y la orden no se puede aceptar.';
-const TAIL_SIN_PERMISO='Marque «diseño bilateral» si esa celda existe, o cambie el tipo o la variante. Mientras tanto la prótesis queda sin precio y la orden no se puede aceptar.';
+const TAIL_ACTIVAR='Puedes activar esa celda (solo quien administra el catálogo), marcar «diseño bilateral» si esa celda existe, o cambiar el tipo o la variante. Mientras tanto la prótesis queda sin precio y la orden no se puede aceptar.';
+const TAIL_SIN_PERMISO='Marca «diseño bilateral» si esa celda existe, o cambia el tipo o la variante. Mientras tanto la prótesis queda sin precio y la orden no se puede aceptar.';
 let removible;
 
 test('CA-075 / V-155: con catalogo.gestionar el editor avisa de la celda sin precio y ofrece activarla',{timeout:180000},async()=>{
@@ -91,7 +91,7 @@ test('CA-075 / V-155: con catalogo.gestionar el editor avisa de la celda sin pre
   const aviso=s.page.getByRole('alertdialog',{name:'Celda sin precio'});await aviso.waitFor({timeout:15000});
   const texto=(await aviso.locator('p').first().textContent()).replace(/\s+/g,' ').trim();
   assert.equal(texto,`No hay precio para ${removible.nombre}, unilateral, 4 a 7 piezas, deducido de los dientes 17, 16, 15, 14 y los ganchos ninguno. ${TAIL_ACTIVAR}`);
-  assert.equal(await aviso.getByText('Avise a quien administra el catálogo.').count(),0);
+  assert.equal(await aviso.getByText('Avisa a quien administra el catálogo.').count(),0);
   // Activar abre el catálogo en otra pestaña (la activación la hace quien administra el catálogo, con el precio).
   const popupPromise=s.page.waitForEvent('popup');await aviso.getByRole('button',{name:'Activar esa celda',exact:true}).click();
   const popup=await popupPromise;assert.match(popup.url(),/modulo=configuracion/);assert.match(popup.url(),/pestana=catalogos/);await popup.close();
@@ -112,7 +112,7 @@ test('CA-075 / V-156: sin catalogo.gestionar el aviso no ofrece activar y dice a
   const aviso=s.page.getByRole('alertdialog',{name:'Celda sin precio'});await aviso.waitFor({timeout:15000});
   const texto=(await aviso.locator('p').first().textContent()).replace(/\s+/g,' ').trim();
   assert.equal(texto,`No hay precio para ${removible.nombre}, unilateral, 4 a 7 piezas, deducido de los dientes 17, 16, 15, 14 y los ganchos ninguno. ${TAIL_SIN_PERMISO}`);
-  assert.equal((await aviso.getByRole('status').textContent()).trim(),'Avise a quien administra el catálogo.');
+  assert.equal((await aviso.getByRole('status').textContent()).trim(),'Avisa a quien administra el catálogo.');
   assert.equal(await aviso.getByRole('button',{name:'Activar esa celda'}).count(),0);
   assert.equal(await aviso.getByRole('button',{name:'Cerrar',exact:true}).count(),1);
   assert.deepEqual(s.errors,[]);

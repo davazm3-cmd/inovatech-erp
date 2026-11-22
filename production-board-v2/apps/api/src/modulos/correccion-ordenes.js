@@ -156,7 +156,7 @@ export async function registrar({app, pool, config}) {
       if (nw.catalog_item_id === cur.catalog_item_id && nw.catalog_item_version === cur.catalog_item_version) await varianteConservada(c, nw);
       else await variante(c, nw);
       if (nw.details === undefined && nw.details_schema_version !== cur.details_schema_version) {
-        fail(422, 'DATOS_INVALIDOS', `el trabajo ${cur.position} cambia de esquema de datos: capture de nuevo sus datos`);
+        fail(422, 'DATOS_INVALIDOS', `el trabajo ${cur.position} cambia de esquema de datos: captura de nuevo sus datos`);
       }
       const nuevo = {catalog_item_id: nw.catalog_item_id, catalog_item_version: nw.catalog_item_version, quantity: nw.quantity, unit: nw.unit,
         category: nw.category, details_schema_version: nw.details_schema_version,

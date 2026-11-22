@@ -1,14 +1,12 @@
 import {habilitarUrgenciaClientesSintetica} from './captura-configuracion-fixture.js';
-import test,{before,after}from'node:test';import assert from'node:assert/strict';import{randomUUID}from'node:crypto';
+import test,{before,after}from'node:test';import assert from'node:assert/strict';
 import{owner,config,USERS,nuevaApp,cliente,sesion}from'./helpers.js';
 import{prepararContextoSondas,conceptoSonda,definicionSonda,lineaSonda,trabajoSonda,cuerpoSonda,crearSonda,cotizarSonda,fuenteElementos}from'./captura-paridad-clinica-builder.mjs';
 import{ordenBoca}from'../../../shared/captura-odontograma.mjs';
-import{prepararParidad70}from'./captura-paridad-clinica-api-70-fixture.mjs';
-import{casosReferencia}from'./captura-paridad-clinica-api-70-casos.mjs';
 // S28-T2: cotejo por API de CA-092, CA-093, CA-094, CA-095 y CA-098 contra la SPEC. Datos SINTÉTICOS (catálogo de ejemplo Vértice).
 // Las pruebas de CA-098 cambian políticas compartidas (precio por segmento, segmentos, lista del cliente): van al final, en un grupo aislado.
 // Lo que depende de pantalla (el texto «incluido en Provisional PMMA fresado» del desglose) no se cotea aquí: solo la anotación guardada.
-let app,http,admin,env,paridad;
+let app,http,admin,env;
 before(async()=>{await habilitarUrgenciaClientesSintetica(owner,config.labId,USERS.admin);app=await nuevaApp({dispatcher:false});http=cliente(app);admin=await sesion('admin');env=await prepararContextoSondas(http,admin);});
 after(async()=>{await app?.close();await owner.end();});
 const role=(name,normal=false,absent=false)=>({role:name,admits_normal:normal,admits_ausente:absent,admits_implante:false});
@@ -48,7 +46,7 @@ test('CA-092 concepto por cantidad: cantidad 0 se rechaza con CANTIDAD_INVALIDA;
 test('CA-092 / V-181: el concepto por cantidad con 1.5 se rechaza con 422 CANTIDAD_INVALIDA y el texto literal',async()=>{
  const item=await conceptoSonda(env,definicionSonda({category:'fija',display_name:'Concepto por cantidad S28 decimal SINTÉTICO',charge_unit:'cantidad',restoration_kind:'no_aplica'}),{prices:{unico:'100.00'}});
  const r=await rechazar(env,cuerpoSonda(env,[trabajoSonda(item,lineaSonda(item,{quantity:'1.5',teeth:[{tooth:11,role:'unidad'}]}))]),422,'CANTIDAD_INVALIDA');
- assert.match(r.body.message,/^Cantidad de «.+»: escriba un número entero mayor que cero/);
+ assert.match(r.body.message,/^Cantidad de «.+»: escribe un número entero mayor que cero/);
 });
 test('CA-092 el rechazo de cantidad 0 nombra el campo (trabajo y línea)',async()=>{
  const item=await conceptoSonda(env,definicionSonda({category:'fija',display_name:'Concepto por cantidad S28 campo SINTÉTICO',charge_unit:'cantidad',restoration_kind:'no_aplica'}),{prices:{unico:'100.00'}});

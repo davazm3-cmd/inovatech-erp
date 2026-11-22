@@ -1,7 +1,7 @@
 import {test, before, after} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
-import {owner, sesion, nuevaApp, cliente, config, pagosYCostos, ALMACEN_PRINCIPAL} from './helpers.js';
+import {owner, sesion, nuevaApp, cliente, config, pagosYCostos} from './helpers.js';
 import {auditarInventario} from '../src/dominio/consistencia-inventario.js';
 import {sid} from '../src/semillas/_util.js';
 
@@ -11,7 +11,6 @@ import {sid} from '../src/semillas/_util.js';
 let app, http;
 const S = {};
 const lab = config.labId;
-const PRINCIPAL = ALMACEN_PRINCIPAL;
 before(async () => {
   app = await nuevaApp();
   http = cliente(app);

@@ -163,6 +163,8 @@ test('AUD-81: «Revertir decisión» desde la línea de la orden decidida en Agi
   const dialogo = page.getByTestId('fin-revertir-decision');
   await dialogo.waitFor({timeout: 20000});
   assert.ok((await texto(dialogo.getByTestId('fin-revertir-importe'))).includes(dinero(enAging.saldo)), 'lo decidido');
+  // El saldo vigente sale de la cuenta leída del servidor: antes de leerla muestra «…», no el saldo de la línea.
+  await dialogo.getByTestId('fin-revertir-saldo').filter({hasText: dinero(enAging.saldo)}).waitFor({timeout: 20000});
   const revertir = dialogo.getByRole('button', {name: 'Revertir decisión'});
   assert.equal(await revertir.isDisabled(), true, 'sin motivo no se revierte');
   await dialogo.getByLabel('Motivo').fill('Recorrido AUD-81: se decidió cobrar por error · SINTÉTICO');

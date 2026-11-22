@@ -4,7 +4,7 @@ import {spawnSync} from 'node:child_process';
 import {randomUUID} from 'node:crypto';
 import {owner,config,USERS,nuevaApp,cliente,sesion} from './helpers.js';
 
-let app,http,orderId,workId,customerId,dentistId,itemId,contexts={},sessions={};
+let app,http,orderId,workId,contexts={},sessions={};
 before(async()=>{
  const prior=spawnSync(process.execPath,['apps/api/test-erp/captura-incorporacion-circuito.test.js'],{cwd:process.cwd(),env:process.env,encoding:'utf8',timeout:180000});
  assert.equal(prior.status,0,`Fixture de aceptación aislado: ${prior.stderr}\n${prior.stdout.slice(-3000)}`);
@@ -14,7 +14,7 @@ before(async()=>{
   JOIN work_versions v ON(v.laboratory_id,v.work_id,v.work_revision)=(w.laboratory_id,w.id,w.work_revision)
   WHERE o.laboratory_id=$1 AND h.patient_reference LIKE 'Circuito SINTÉTICO %' AND a.approved_at IS NOT NULL
   AND a.frozen_at IS NULL AND a.cancelled_at IS NULL AND a.delivered_at IS NULL AND w.retired_at IS NULL ORDER BY o.created_at DESC LIMIT 1`,[config.labId])).rows[0];
- assert.ok(order,'Se requiere una orden real aceptada antes de producción');orderId=order.id;workId=order.work_id;customerId=order.customer_id;dentistId=order.requesting_dentist_id;itemId=order.catalog_item_id;
+ assert.ok(order,'Se requiere una orden real aceptada antes de producción');orderId=order.id;workId=order.work_id;
  const c=await owner.connect();try{await c.query('BEGIN');
   for(const [role,user] of [['administracion',USERS.admin],['recepcion',USERS.recepcion],['coordinacion',USERS.coordinador],['tecnico',USERS.tecnico]]){
    contexts[role]=randomUUID();
@@ -47,14 +47,14 @@ const rechazado=async(extra,status,code,message)=>{const antes=await snapshot(),
  if(message!==undefined)assert.equal(r.body.message,message);assert.deepEqual(await snapshot(),antes);return r;};
 
 test('CA-236 V-061: cambiar el compromiso sin código de motivo es 422 MOTIVO_REQUERIDO con su texto',async()=>{
- await rechazado({},422,'MOTIVO_REQUERIDO','Elija el motivo del cambio de fecha compromiso.');
- await rechazado({reason_code:null,reason:'Solo texto'},422,'MOTIVO_REQUERIDO','Elija el motivo del cambio de fecha compromiso.');
+ await rechazado({},422,'MOTIVO_REQUERIDO','Elige el motivo del cambio de fecha compromiso.');
+ await rechazado({reason_code:null,reason:'Solo texto'},422,'MOTIVO_REQUERIDO','Elige el motivo del cambio de fecha compromiso.');
 });
 test('CA-236 V-325: código fuera de la lista es 422 MOTIVO_FUERA_DE_LISTA',async()=>{
- await rechazado({reason_code:'no-existe',reason:'x'},422,'MOTIVO_FUERA_DE_LISTA','Ese motivo no está en la lista. Elija uno de la lista o «Otro».');
+ await rechazado({reason_code:'no-existe',reason:'x'},422,'MOTIVO_FUERA_DE_LISTA','Ese motivo no está en la lista. Elige uno de la lista o «Otro».');
 });
 test('CA-236 V-326: «Otro» sin texto es 422 MOTIVO_REQUERIDO; el texto ya no se exige en el contrato',async()=>{
- const texto='Eligió «Otro»: escriba el motivo (hasta 500 caracteres).';
+ const texto='Eligió «Otro»: escribe el motivo (hasta 500 caracteres).';
  await rechazado({reason_code:'otro'},422,'MOTIVO_REQUERIDO',texto);
  await rechazado({reason_code:'otro',reason:''},422,'MOTIVO_REQUERIDO',texto);
 });
@@ -68,12 +68,12 @@ test('CA-127 V-054/V-055: fecha pasada o anterior a la recepción se bloquea con
  const ayer=(await owner.query('SELECT ($1::date-1)::text AS d',[v.laboratory_today])).rows[0].d;
  const r=await post('administracion',await cuerpo({committed_due_date:ayer,reason_code:'urgencia',reason:'x'}));
  assert.equal(r.status,422,JSON.stringify(r.body));
- if(rec&&ayer<rec){assert.equal(r.body.code,'COMPROMISO_ANTES_DE_RECEPCION');assert.equal(r.body.message,`La fecha compromiso (${ayer}) es anterior a la recepción (${rec}). Revise las dos fechas.`);}
+ if(rec&&ayer<rec){assert.equal(r.body.code,'COMPROMISO_ANTES_DE_RECEPCION');assert.equal(r.body.message,`La fecha compromiso (${ayer}) es anterior a la recepción (${rec}). Revisa las dos fechas.`);}
  else{assert.equal(r.body.code,'FECHA_COMPROMISO_PASADA');assert.equal(r.body.message,`La fecha compromiso no puede ser anterior a hoy (${v.laboratory_today}).`);}
  if(rec){const antesRec=(await owner.query('SELECT ($1::date-1)::text AS d',[rec])).rows[0].d;
   const r2=await post('administracion',await cuerpo({committed_due_date:antesRec,reason_code:'urgencia',reason:'x'}));
   assert.equal(r2.status,422,JSON.stringify(r2.body));assert.equal(r2.body.code,'COMPROMISO_ANTES_DE_RECEPCION');
-  assert.equal(r2.body.message,`La fecha compromiso (${antesRec}) es anterior a la recepción (${rec}). Revise las dos fechas.`);}
+  assert.equal(r2.body.message,`La fecha compromiso (${antesRec}) es anterior a la recepción (${rec}). Revisa las dos fechas.`);}
  assert.deepEqual(await snapshot(),antes);
 });
 test('CA-127: cambio con motivo de la lista y texto opcional guarda anterior, nueva, propuesta y autor',async()=>{
@@ -86,7 +86,7 @@ test('CA-123 V-062: corregir la recepción después de aceptar exige motivo, dej
  const v=await vista(),antes=await snapshot(),recibida=new Date().toISOString();
  const sin=await post('administracion',{kind:'fechas',expected_revision:v.revision,expected_admin_revision:v.admin_revision,received_at:recibida});
  assert.equal(sin.status,422,JSON.stringify(sin.body));assert.equal(sin.body.code,'MOTIVO_REQUERIDO');
- assert.equal(sin.body.message,'Escriba el motivo del cambio de la fecha de recepción. La fecha compromiso no cambia sola: revísela.');
+ assert.equal(sin.body.message,'Escribe el motivo del cambio de la fecha de recepción. La fecha compromiso no cambia sola: revísala.');
  assert.deepEqual(await snapshot(),antes);
  const eventos=async()=>Number((await owner.query("SELECT count(*)::int n FROM order_events WHERE laboratory_id=$1 AND order_id=$2 AND type='cabecera_actualizada'",[config.labId,orderId])).rows[0].n);
  const nEventos=await eventos(),ok=await post('administracion',{kind:'fechas',expected_revision:v.revision,expected_admin_revision:v.admin_revision,received_at:recibida,reason:'Corrección SINTÉTICA de recepción'});

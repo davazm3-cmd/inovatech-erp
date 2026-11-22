@@ -128,7 +128,7 @@ const igual = (a, b) => String(a ?? '') === String(b ?? '');
 // guardar el servidor responde que la ficha cambió en otra sesión (409 REVISION_CAMBIO), lo tecleado se conserva: se adopta
 // la revisión vigente y se marcan los campos que la otra persona cambió. Un campo que esta persona no tocó toma el valor
 // nuevo (así no se deshace en silencio el cambio de la otra); uno que sí tocó conserva lo escrito y muestra el valor vigente,
-// para que decida y vuelva a guardar. Antes el formulario se reiniciaba en silencio con lo del servidor.
+// para que decida y vuelve a guardar. Antes el formulario se reiniciaba en silencio con lo del servidor.
 export const EquipoFormSheet = ({ open, onOpenChange, equipo, onSaved }) => {
   const { tipos, sedes, estaciones, personal, verEconomia, tipoLabel } = useEquipos();
   const { ejecutar, busy } = useComandoEquipos();
@@ -756,7 +756,7 @@ export const CierreSheet = ({ open, onOpenChange, orden, liberarPorDefecto = fal
             </div>
           )}
           <Campo label="Resolución / trabajo realizado" required><Textarea value={resolucion} onChange={(e) => setResolucion(e.target.value)} className="min-h-[80px] text-xs" maxLength={4000} /></Campo>
-          <Adjuntos entidad="equipo_ot" id={orden.id} puedeGestionar={puedeGestionar} categoria="evidencia" visibilidad="operacional" onCount={setEvidencias}
+          <Adjuntos entidad="equipo_ot" id={orden.id} puedeGestionar={puedeGestionar} categoria="evidencia" visibilidad="interna" onCount={setEvidencias}
             titulo={`Evidencia${exigeEvidencia ? ' (obligatoria para cerrar)' : ''}`} vacio="Sin evidencia adjunta (PDF o imagen)." />
           <div className="grid gap-1.5">
             <span className="text-[11px] font-medium">Refacciones y costos</span>

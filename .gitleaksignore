@@ -92,3 +92,9 @@ eb9d4363a3da1a9906da1f0865ffb53d11498292:production-board-v2/dev/erp/test-api.mj
 55d48d6592e13850d0dfbef3755cc5e805025b6f:production-board-v2/dev/erp/test-api.mjs:generic-api-key:124
 # Rama feat/captura-decisiones-13 (revisado 2026-10-21): par «api_d13_ca096, captura-d13-ca096-segmentos.test.js», no clave.
 e8ff1798bd88498b6c8dc96df1264ea2e8861eeb:production-board-v2/dev/erp/test-api.mjs:generic-api-key:71
+# Revisado 2026-11-18 (npm run verificar): mismos pares «caso del arnés, archivo de prueba» de test-api.mjs
+# (api_c2_pago_anticipado, api_s2b_implante, api_cierre4_g4a, api_cierre5_remates), no claves de API.
+0bc3ab55feaf3bc6f0093cbdd440cc93fe8aff27:production-board-v2/dev/erp/test-api.mjs:generic-api-key:20
+3fcfddb0d66ada28490492c7db9a8da4cf4a654f:production-board-v2/dev/erp/test-api.mjs:generic-api-key:55
+5ab71ef64df84b7c4062cb17a551fd32d4f2751b:production-board-v2/dev/erp/test-api.mjs:generic-api-key:141
+5ab71ef64df84b7c4062cb17a551fd32d4f2751b:production-board-v2/dev/erp/test-api.mjs:generic-api-key:145

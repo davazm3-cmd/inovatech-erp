@@ -240,7 +240,7 @@ export function SubirArchivoDialog({ open, onClose, entidadFija = null, opciones
             <Selector value={categoria} onChange={setCategoria} ninguno="Sin clasificar" options={(opciones?.categorias_archivo ?? []).map((c) => ({ value: c.code, label: c.label }))} />
           </Campo>
           <Campo label="Visibilidad" hint={economia ? 'Comercial: solo personal con permiso de economía.' : 'La visibilidad comercial exige permiso de economía.'}>
-            <Selector value={visibilidad} onChange={setVisibilidad} options={[{ value: 'interna', label: 'Interna' }, { value: 'operacional', label: 'Operacional' },
+            <Selector value={visibilidad} onChange={setVisibilidad} options={[{ value: 'interna', label: 'Interna' },
               ...(economia ? [{ value: 'comercial', label: 'Comercial (economía)' }] : [])]} />
           </Campo>
         </div>
@@ -419,8 +419,10 @@ export function PortalConfigDialog({ clienteId, open, onClose, onSaved }) {
   const envio = useEnvio();
   const q = useApiQuery(open && clienteId ? `/dentistas/clientes/${clienteId}` : null, { keepPrevious: false });
   const [f, setF] = useState(null);
+  // Al cerrarse, la consulta se apaga y sus datos vuelven a null: el formulario se olvida con ellos para no dibujarse sin datos
+  // (antes tumbaba el portal) y para que al reabrir se cargue de nuevo, sin lo de la vez anterior.
   useEffect(() => {
-    if (!q.data) return;
+    if (!q.data) { setF(null); return; }
     const p = q.data.portal;
     setF({ visibilidad: p?.visibilidad ?? ['ordenes'], quien_crea: p?.quien_crea ?? 'dentistas', quien_aprueba: p?.quien_aprueba ?? 'laboratorio', responsable_id: p?.responsable_id ?? null });
     envio.setError(null);
@@ -433,7 +435,7 @@ export function PortalConfigDialog({ clienteId, open, onClose, onSaved }) {
   return (
     <Marco open={open} onClose={onClose} wide title="Permisos del portal de la clínica"
       description="Define qué vería la clínica. Esta entrega es solo una vista previa interna: no hay acceso externo ni cuentas de clínica.">
-      {!f ? (
+      {!f || !q.data ? (
         q.error ? <ErrorEnvio error={q.error} /> : <div className="flex justify-center py-8"><Loader2 className="h-5 w-5 animate-spin text-primary" /></div>
       ) : (
         <form onSubmit={submit} className="space-y-3">
@@ -578,7 +580,7 @@ export function DoctorFormDialog({ open, doctor = null, opciones, onClose, onSav
                 </>)}
               </div>
             ) : (
-              <p className="text-[11px] text-muted-foreground" data-testid="doctor-exige-clinica">{indep ? 'La configuración vigente no admite doctores sin clínica ni independientes: elija su clínica.' : 'Configuración de doctores independientes pendiente.'}</p>
+              <p className="text-[11px] text-muted-foreground" data-testid="doctor-exige-clinica">{indep ? 'La configuración vigente no admite doctores sin clínica ni independientes: elige su clínica.' : 'Configuración de doctores independientes pendiente.'}</p>
             )}
           </>
         )}

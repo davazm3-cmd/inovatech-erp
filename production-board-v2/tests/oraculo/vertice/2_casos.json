@@ -530,17 +530,17 @@
         }
       ],
       "esperado": {
-        "subtotal": 2340,
-        "total": 2340,
+        "subtotal": 2600,
+        "total": 2600,
         "pagado": 2340,
-        "saldo": 0,
+        "saldo": 260,
         "desglose": [
           {
             "concepto": "Total en acrílico termocurable (por arcada)",
             "codigo": "total_termo",
             "cantidad": 1,
-            "precio_unitario": 2340,
-            "importe": 2340
+            "precio_unitario": 2600,
+            "importe": 2600
           },
           {
             "concepto": "Dientes de acrílico de stock (incluidos)",
@@ -690,24 +690,24 @@
         }
       ],
       "esperado": {
-        "subtotal": 3660,
-        "total": 3660,
+        "subtotal": 4050,
+        "total": 4050,
         "pagado": 3660,
-        "saldo": 0,
+        "saldo": 390,
         "desglose": [
           {
             "concepto": "Zirconia monolítica",
             "codigo": "zirconia_monolitica",
             "cantidad": 3,
-            "precio_unitario": 810,
-            "importe": 2430
+            "precio_unitario": 900,
+            "importe": 2700
           },
           {
             "concepto": "Puente 46-47-48",
             "codigo": "puente",
             "cantidad": 3,
-            "precio_unitario": 410,
-            "importe": 1230,
+            "precio_unitario": 450,
+            "importe": 1350,
             "dientes": [
               46,
               47,
@@ -1561,24 +1561,24 @@
         }
       ],
       "esperado": {
-        "subtotal": 7320,
-        "total": 7320,
+        "subtotal": 8100,
+        "total": 8100,
         "pagado": 7320,
-        "saldo": 0,
+        "saldo": 780,
         "desglose": [
           {
             "concepto": "Zirconia monolítica",
             "codigo": "zirconia_monolitica",
             "cantidad": 6,
-            "precio_unitario": 810,
-            "importe": 4860
+            "precio_unitario": 900,
+            "importe": 5400
           },
           {
             "concepto": "Puente 31-32-33-41-42-43",
             "codigo": "puente",
             "cantidad": 6,
-            "precio_unitario": 410,
-            "importe": 2460,
+            "precio_unitario": 450,
+            "importe": 2700,
             "dientes": [
               31,
               32,
@@ -1729,17 +1729,17 @@
         "El lab original capturó esta guarda miorrelajante como prótesis removible (con el diente 13 \"a reponer\"); en el catálogo profesional es una guarda oclusal."
       ],
       "esperado": {
-        "subtotal": 1170,
-        "total": 1170,
+        "subtotal": 1300,
+        "total": 1300,
         "pagado": 1170,
-        "saldo": 0,
+        "saldo": 130,
         "desglose": [
           {
             "concepto": "Guarda miorrelajante tipo Michigan en acrílico termocurable",
             "codigo": "guarda_michigan",
             "cantidad": 1,
-            "precio_unitario": 1170,
-            "importe": 1170
+            "precio_unitario": 1300,
+            "importe": 1300
           }
         ]
       }
@@ -4147,24 +4147,24 @@
         }
       ],
       "esperado": {
-        "subtotal": 2440,
-        "total": 2440,
+        "subtotal": 2700,
+        "total": 2700,
         "pagado": 2440,
-        "saldo": 0,
+        "saldo": 260,
         "desglose": [
           {
             "concepto": "Zirconia monolítica",
             "codigo": "zirconia_monolitica",
             "cantidad": 2,
-            "precio_unitario": 810,
-            "importe": 1620
+            "precio_unitario": 900,
+            "importe": 1800
           },
           {
             "concepto": "Puente 21-22",
             "codigo": "puente",
             "cantidad": 2,
-            "precio_unitario": 410,
-            "importe": 820,
+            "precio_unitario": 450,
+            "importe": 900,
             "dientes": [
               21,
               22
@@ -5201,24 +5201,24 @@
       "archivos_adjuntos_en_original": 1,
       "pagos": [],
       "esperado": {
-        "subtotal": 1170,
-        "total": 1170,
+        "subtotal": 1300,
+        "total": 1300,
         "pagado": 0,
-        "saldo": 1170,
+        "saldo": 1300,
         "desglose": [
           {
             "concepto": "Corona",
             "codigo": "corona",
             "cantidad": 1,
-            "precio_unitario": 360,
-            "importe": 360
+            "precio_unitario": 400,
+            "importe": 400
           },
           {
             "concepto": "Zirconia monolítica",
             "codigo": "zirconia_monolitica",
             "cantidad": 1,
-            "precio_unitario": 810,
-            "importe": 810
+            "precio_unitario": 900,
+            "importe": 900
           }
         ]
       }
@@ -5827,24 +5827,24 @@
         }
       ],
       "esperado": {
-        "subtotal": 1170,
-        "total": 1170,
+        "subtotal": 1300,
+        "total": 1300,
         "pagado": 1170,
-        "saldo": 0,
+        "saldo": 130,
         "desglose": [
           {
             "concepto": "Corona",
             "codigo": "corona",
             "cantidad": 1,
-            "precio_unitario": 360,
-            "importe": 360
+            "precio_unitario": 400,
+            "importe": 400
           },
           {
             "concepto": "Zirconia monolítica",
             "codigo": "zirconia_monolitica",
             "cantidad": 1,
-            "precio_unitario": 810,
-            "importe": 810
+            "precio_unitario": 900,
+            "importe": 900
           }
         ]
       }
@@ -6504,17 +6504,17 @@
       "estado_final": "pendiente",
       "pagos": [],
       "esperado": {
-        "subtotal": 1120,
-        "total": 1120,
+        "subtotal": 1200,
+        "total": 1200,
         "pagado": 0,
-        "saldo": 1120,
+        "saldo": 1200,
         "desglose": [
           {
             "concepto": "Encerado diagnóstico analógico o digital (por pieza)",
             "codigo": "encerado_diagnostico",
             "cantidad": 8,
-            "precio_unitario": 140,
-            "importe": 1120
+            "precio_unitario": 150,
+            "importe": 1200
           },
           {
             "concepto": "Cera o resina de diagnóstico (incluida)",
@@ -6859,24 +6859,24 @@
       "estado_final": "en_revision",
       "pagos": [],
       "esperado": {
-        "subtotal": 1170,
-        "total": 1170,
+        "subtotal": 1300,
+        "total": 1300,
         "pagado": 0,
-        "saldo": 1170,
+        "saldo": 1300,
         "desglose": [
           {
             "concepto": "Corona",
             "codigo": "corona",
             "cantidad": 1,
-            "precio_unitario": 360,
-            "importe": 360
+            "precio_unitario": 400,
+            "importe": 400
           },
           {
             "concepto": "Zirconia monolítica",
             "codigo": "zirconia_monolitica",
             "cantidad": 1,
-            "precio_unitario": 810,
-            "importe": 810
+            "precio_unitario": 900,
+            "importe": 900
           }
         ]
       }

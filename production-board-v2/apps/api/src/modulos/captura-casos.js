@@ -1,5 +1,5 @@
 import {z} from 'zod';
-import {uuid,parse,textoCaptura,motivoCaptura} from '../contracts.js';
+import {uuid,parse,motivoCaptura} from '../contracts.js';
 import {readRoute,commandRoute,receiptFrom} from '../comun.js';
 import {autorizarVistaCaptura,leerArchivoVista,cambiarArchivoVista,historiaArchivoVista,autorizarGrupoCaptura,agruparOrdenesCaptura,quitarOrdenGrupo,leerCasoCaptura,leerMetadataCasoCaptura} from '../dominio/captura-casos.js';
 const params=z.strictObject({id:uuid}),context=uuid.nullable().optional().default(null);

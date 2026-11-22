@@ -13,7 +13,7 @@ import {capturarConfiguracion, restaurarConfiguracion} from './captura-configura
 
 const base = '/api/v1/captura/ordenes';
 const SCOPES = ['comercial.precios', 'ordenes.presupuestos', 'ordenes.duplicados', 'clientes.independientes'];
-let elementCode, app, http, lab, other, previous, clinic, independent, itemA, itemB, ctx, orderId, internalNote, internalFile, listId;
+let elementCode, app, http, lab, other, previous, clinic, independent, itemA, itemB, ctx, orderId, internalNote, internalFile;
 const PRECIO = {A: '700.00', B: '400.00'};
 const secreto = {nota: 'Nota interna CASO049 SINTÉTICA', archivo: 'CASO049-archivo-interno-SINTETICO.pdf', evento: 'Evento exocad CASO049 SINTÉTICO'};
 
@@ -78,7 +78,6 @@ before(async () => {
       FROM customers cu LEFT JOIN customer_profiles cp ON (cp.laboratory_id,cp.customer_id)=(cu.laboratory_id,cu.id) WHERE cu.laboratory_id=$1 AND cu.id=ANY($2::uuid[])`,
       [lab_, [clinic.customer_id, independent.customer_id]])).rows.map(r => r.id);
     assert.ok(lists.length && lists.every(Boolean), 'lista de precios sintética requerida');
-    listId = lists[0];
     for (const list of lists) for (const [item, price] of [[itemA, PRECIO.A], [itemB, PRECIO.B]])
       await c.query("INSERT INTO price_list_items(laboratory_id,price_list_id,catalog_item_id,price_key,price) VALUES($1,$2,$3,'unico',$4)", [lab_, list, item, price]);
     const operation = randomUUID();

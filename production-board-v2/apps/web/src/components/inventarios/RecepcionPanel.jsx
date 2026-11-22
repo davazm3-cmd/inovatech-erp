@@ -29,10 +29,10 @@ const NO_CADUCA = 'infinity';
 const caducidad = (x) => (x === NO_CADUCA ? 'no caduca' : x || 'sin fecha');
 const REASONS = {
   LOTE_NO_ELEGIBLE: 'Solo se reciben lotes vigentes con fecha de vencimiento conocida.',
-  LOTE_INCOMPATIBLE: 'Ese código de lote ya existe para el material con otro vencimiento. No se corrige automáticamente: revise el código o la fecha.',
-  CAPACIDAD_EXCEDIDA: 'El saldo del lote superaría la capacidad registrable. Revise la cantidad.',
+  LOTE_INCOMPATIBLE: 'Ese código de lote ya existe para el material con otro vencimiento. No se corrige automáticamente: revisa el código o la fecha.',
+  CAPACIDAD_EXCEDIDA: 'El saldo del lote superaría la capacidad registrable. Revisa la cantidad.',
   RECEPCION_INCONSISTENTE: 'El material, lote, almacén o las líneas no son válidos para esta recepción.',
-  NO_AUTORIZADO: 'El servidor no autoriza esta operación para su sesión.',
+  NO_AUTORIZADO: 'El servidor no autoriza esta operación para tu sesión.',
   OPERACION_REUTILIZADA: 'La clave de operación ya se usó con otro contenido.',
   OPERACION_CERRADA: 'La clave de esta operación fue cerrada sin recibir.',
   DATOS_INVALIDOS: 'El servidor no aceptó el formato de la solicitud.',
@@ -40,8 +40,8 @@ const REASONS = {
 const when = (value) => (value ? new Date(value).toLocaleString('es-MX', { timeZone: 'America/Mexico_City' }) : '');
 
 function explain(failure) {
-  if (failure?.status === 401) return { kind: 'sesion', text: 'Sesión vencida o ausente. Inicie sesión de nuevo; lo capturado se conserva en esta pantalla.' };
-  if (failure?.status === undefined) return { kind: 'conexion', text: 'No se pudo contactar al servidor. Revise la conexión e intente de nuevo.' };
+  if (failure?.status === 401) return { kind: 'sesion', text: 'Sesión vencida o ausente. Inicia sesión de nuevo; lo capturado se conserva en esta pantalla.' };
+  if (failure?.status === undefined) return { kind: 'conexion', text: 'No se pudo contactar al servidor. Revisa la conexión e intenta de nuevo.' };
   return {
     kind: failure.status === 403 ? 'permiso' : failure.code === 'LOTE_INCOMPATIBLE' ? 'lote' : failure.code === 'CAPACIDAD_EXCEDIDA' ? 'capacidad' : 'rechazo',
     // AUD-123: el código queda en data-code (soporte y pruebas), no en el texto visible.
@@ -156,7 +156,7 @@ function Reception({ session }) {
   if (!canReceive && !canRead) {
     return <section aria-label="Recepción de materiales" className="rounded-md border p-4 space-y-2">
       <h2 className="text-xl font-semibold">Recepción de materiales</h2>
-      <p role="status">Su sesión no incluye permisos de recepción ({RECEIVE}) ni de consulta ({READ}). Esta pantalla no concede permisos: el servidor decide el acceso.</p>
+      <p role="status">Tu sesión no incluye permisos de recepción ({RECEIVE}) ni de consulta ({READ}). Esta pantalla no concede permisos: el servidor decide el acceso.</p>
     </section>;
   }
   const editable = canReceive && stage === 'edit' && !busy;
@@ -214,30 +214,30 @@ function Reception({ session }) {
   }
   function addLine() {
     setNotice(null);
-    if (!warehouseId || !sku) { setNotice({ kind: 'cantidad', text: 'Elija almacén y material.' }); return; }
-    if (!isQuantity(quantity.trim())) { setNotice({ kind: 'cantidad', text: `Cantidad inválida "${quantity}": use un número mayor que cero con hasta 10 enteros y 4 decimales.` }); return; }
+    if (!warehouseId || !sku) { setNotice({ kind: 'cantidad', text: 'Elige almacén y material.' }); return; }
+    if (!isQuantity(quantity.trim())) { setNotice({ kind: 'cantidad', text: `Cantidad inválida "${quantity}": usa un número mayor que cero con hasta 10 enteros y 4 decimales.` }); return; }
     let line;
     if (choice === 'nuevo') {
       if (!LOT_CODE.test(newCode.trim()) || newCode !== newCode.trim()) { setNotice({ kind: 'cantidad', text: 'Código de lote inválido: letras, números, punto, guion o diagonal, sin espacios.' }); return; }
       const noCaduca = newNoExpiry && sku.no_expiry === true;
-      if (!noCaduca && !/^\d{4}-\d{2}-\d{2}$/.test(newExpires)) { setNotice({ kind: 'cantidad', text: 'Capture la fecha de vencimiento del lote nuevo.' }); return; }
+      if (!noCaduca && !/^\d{4}-\d{2}-\d{2}$/.test(newExpires)) { setNotice({ kind: 'cantidad', text: 'Captura la fecha de vencimiento del lote nuevo.' }); return; }
       const expires = noCaduca ? NO_CADUCA : newExpires;
       const known = lotInfo?.lots.find((l) => l.code === newCode);
       if (known && known.expires_at !== expires) { setNotice({ kind: 'lote', text: `El lote ${newCode} ya existe con vencimiento ${caducidad(known.expires_at)}. No se corrige automáticamente.` }); return; }
       line = { key: `${sku.sku_id}|code:${newCode}`, sku, lot_code: newCode, expires_at: expires, isNew: !known, payload: known ? { sku_id: sku.sku_id, lot_id: known.lot_id, quantity: quantity.trim() } : { sku_id: sku.sku_id, new_lot: { code: newCode, expires_at: noCaduca ? null : newExpires }, quantity: quantity.trim() } };
     } else {
       const lot = lotInfo?.lots.find((l) => l.lot_id === choice);
-      if (!lot) { setNotice({ kind: 'cantidad', text: 'Elija un lote o capture uno nuevo.' }); return; }
+      if (!lot) { setNotice({ kind: 'cantidad', text: 'Elige un lote o captura uno nuevo.' }); return; }
       if (!lot.receivable) { setNotice({ kind: 'lote', text: `El lote ${lot.code} no se puede recibir: ${lot.not_receivable_reason}.` }); return; }
       line = { key: `${sku.sku_id}|code:${lot.code}`, sku, lot_code: lot.code, expires_at: lot.expires_at, isNew: false, payload: { sku_id: sku.sku_id, lot_id: lot.lot_id, quantity: quantity.trim() } };
     }
-    if (lines.some((l) => l.key === line.key)) { setNotice({ kind: 'cantidad', text: `El lote ${line.lot_code} ya está en la recepción; edite esa línea en lugar de repetirla.` }); return; }
+    if (lines.some((l) => l.key === line.key)) { setNotice({ kind: 'cantidad', text: `El lote ${line.lot_code} ya está en la recepción; edita esa línea en lugar de repetirla.` }); return; }
     setLines([...lines, { ...line, quantity: quantity.trim() }]);
     setQuantity(''); setChoice(''); setNewCode(''); setNewExpires(''); setNewNoExpiry(false);
   }
   function review() {
     setNotice(null);
-    if (!lines.length) { setNotice({ kind: 'cantidad', text: 'Agregue al menos una línea.' }); return; }
+    if (!lines.length) { setNotice({ kind: 'cantidad', text: 'Agrega al menos una línea.' }); return; }
     if (!reference.trim()) { setNotice({ kind: 'cantidad', text: 'La referencia del documento de entrada es obligatoria.' }); return; }
     setStage('review');
   }
@@ -260,7 +260,7 @@ function Reception({ session }) {
       result = await api('/inventario/recepciones', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': await csrfVigente(session.csrf_token), 'Idempotency-Key': intent.current.operationId }, body: intent.current.body });
     } catch (failure) {
       if (TERMINAL.includes(failure.status)) await rejected(explain(failure));
-      else { setStage('uncertain'); setNotice(failure.status === 401 ? explain(failure) : { kind: 'conexion', text: 'No se confirmó la respuesta del servidor. La recepción pudo haberse registrado o no: consulte su resultado antes de hacer cualquier otra cosa.' }); }
+      else { setStage('uncertain'); setNotice(failure.status === 401 ? explain(failure) : { kind: 'conexion', text: 'No se confirmó la respuesta del servidor. La recepción pudo haberse registrado o no: consulta su resultado antes de hacer cualquier otra cosa.' }); }
     } finally { sending.current = false; setBusy(false); }
     if (result) {
       invalidate();
@@ -300,7 +300,7 @@ function Reception({ session }) {
       value = await api(`/inventario/recepciones/intenciones/${intentRef.operation_id}/cerrar`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': await csrfVigente(session.csrf_token) }, body: JSON.stringify({ contract_version: '1', reason: 'Resultado desconocido sin solicitud en memoria; se cierra la clave sin recibir.' }) });
     } catch (failure) { setNotice({ ...explain(failure), kind: 'consulta' }); } finally { setBusy(false); }
     if (!value) return;
-    if (value.status === 'closed') await rejected({ kind: 'exito', text: 'La clave quedó cerrada sin recibir. Ninguna petición tardía con esa clave podrá ejecutarse; puede capturar una recepción nueva.' });
+    if (value.status === 'closed') await rejected({ kind: 'exito', text: 'La clave quedó cerrada sin recibir. Ninguna petición tardía con esa clave podrá ejecutarse; puedes capturar una recepción nueva.' });
     else await consult(false);
   }
   async function showReceipt(id) {
@@ -312,7 +312,7 @@ function Reception({ session }) {
     try { const page = await api(`/inventario/recepciones?limit=5&cursor=${receptions.next_cursor}`); setReceptions({ items: [...receptions.items, ...page.items], next_cursor: page.next_cursor }); } catch (failure) { setNotice({ ...explain(failure), kind: 'consulta' }); } finally { setBusy(false); }
   }
   async function loadHistory(more = false) {
-    if (!sku) { setNotice({ kind: 'cantidad', text: 'Elija un material para consultar su historial.' }); return; }
+    if (!sku) { setNotice({ kind: 'cantidad', text: 'Elige un material para consultar su historial.' }); return; }
     if (more && (!history?.next_cursor || history.key !== histKey)) return;
     const key = histKey, cursor = more ? history.next_cursor : null;
     if (more && histPending.current?.key === key) return;   // ya hay una página siguiente en vuelo para esta consulta
@@ -342,11 +342,11 @@ function Reception({ session }) {
     {notice && <div role={calm ? 'status' : 'alert'} data-kind={notice.kind} data-code={notice.code || ''} className={`rounded-md border p-3 ${tone}`}>
       <p>{notice.text}</p>
       {notice.detail && <p className="text-sm break-words">Detalle del servidor: {notice.detail}</p>}
-      {notice.kept && lines.length > 0 && <p className="text-sm">Las líneas capturadas se conservan sin cambios para que las revise.</p>}
+      {notice.kept && lines.length > 0 && <p className="text-sm">Las líneas capturadas se conservan sin cambios para que las revises.</p>}
       {/* H-112: el reingreso se abre en otra pestaña y regresa a esta ruta; lo capturado aquí no se pierde. */}
       {notice.kind === 'sesion' && <a className="underline" href={urlInicioSesion()} target="_blank" rel="noopener noreferrer">Iniciar sesión (se abre en otra pestaña)</a>}
     </div>}
-    {!canReceive && <p role="status">Su sesión puede consultar recepciones, pero no registrarlas ({RECEIVE}).</p>}
+    {!canReceive && <p role="status">Tu sesión puede consultar recepciones, pero no registrarlas ({RECEIVE}).</p>}
 
     {stage === 'uncertain' && intentRef && <section aria-label="Recepción pendiente de confirmar" className="rounded-md border border-amber-400 p-3 space-y-2">
       <h3 className="font-semibold">Recepción pendiente de confirmar</h3>
@@ -379,14 +379,14 @@ function Reception({ session }) {
     {canReceive && catalog && <section aria-label="Registrar recepción" className="space-y-3">
       <h3 className="font-semibold">Registrar recepción</h3>
       <label className="block text-sm">Almacén<select aria-label="Almacén de recepción" className="w-full rounded-md border px-3 py-2" value={warehouseId} disabled={!editable || lines.length > 0} onChange={(e) => pickWarehouse(e.target.value)}>
-        <option value="">Seleccione un almacén</option>{catalog.warehouses.map((w) => <option key={w.warehouse_id} value={w.warehouse_id}>{w.code} · {w.name}</option>)}
+        <option value="">Selecciona un almacén</option>{catalog.warehouses.map((w) => <option key={w.warehouse_id} value={w.warehouse_id}>{w.code} · {w.name}</option>)}
       </select></label>
       {lines.length > 0 && <p className="text-xs">El almacén queda fijo mientras haya líneas capturadas.</p>}
       {sku && <section aria-label={`Lotes de ${sku.code}`} className="rounded-md border p-3 space-y-2">
         <h3 className="font-semibold">{sku.code} · {sku.name} ({sku.unit})</h3>
-        {!warehouseId ? <p>Elija el almacén para ver lotes y existencias.</p> : !lotInfo || lotInfo.key !== lotKey ? <p>Cargando lotes…</p> : <>
+        {!warehouseId ? <p>Elige el almacén para ver lotes y existencias.</p> : !lotInfo || lotInfo.key !== lotKey ? <p>Cargando lotes…</p> : <>
           <p className="text-sm">Fecha del laboratorio {lotInfo.lab_date} ({lotInfo.timezone}). Existencia física en {warehouse?.code}. {lotInfo.lots.length} lote(s) mostrados{lotInfo.next_cursor ? '; hay más' : ''}.</p>
-          {!lotInfo.lots.length && <p>Este material no tiene lotes: capture uno nuevo.</p>}
+          {!lotInfo.lots.length && <p>Este material no tiene lotes: captura uno nuevo.</p>}
           <table className="w-full text-sm"><thead><tr className="text-left"><th>Elegir</th><th>Lote</th><th>Vencimiento</th><th>Existencia</th><th>Recepción</th></tr></thead>
             <tbody>{lotInfo.lots.map((l) => <tr key={l.lot_id} className="border-t" data-lot-id={l.lot_id}><td><input type="radio" name="lote" aria-label={`Lote ${l.code}`} disabled={!editable || !l.receivable} checked={choice === l.lot_id} onChange={() => setChoice(l.lot_id)} /></td>
               <td>{l.code}</td><td>{caducidad(l.expires_at)}</td><td>{l.on_hand === null ? <span title="Conteo ciego en curso: su existencia se ve al enviar el conteo">—</span> : `${l.on_hand} ${sku.unit}`}</td><td>{l.receivable ? 'Se puede recibir' : `No se puede recibir: ${l.not_receivable_reason}`}</td></tr>)}</tbody></table>

@@ -94,14 +94,14 @@ export function mensajeDatosInvalidos(error,value) {
  if(issue.code==='too_big'&&issue.origin==='string'&&issue.maximum===300
    &&issue.path?.length===2&&issue.path[0]==='header'&&issue.path[1]==='patient_reference') {
   const nombre=valorEn(value,issue.path);
-  if(typeof nombre==='string') return `El nombre del paciente admite hasta 300 caracteres; lleva ${longitudTexto(nombre)}. Acórtelo para guardar.`;
+  if(typeof nombre==='string') return `El nombre del paciente admite hasta 300 caracteres; lleva ${longitudTexto(nombre)}. Acórtalo para guardar.`;
  }
  const limite=issue.code==='too_big'&&issue.origin==='string'?mensajeLimiteCaptura(issue.path,valorEn(value,issue.path)):null;
  if(limite) return limite;
  if(issue.mensaje_limite) return issue.mensaje_limite;
  if(issue.code==='too_big'&&issue.origin==='string'&&issue.message==='texto demasiado largo') {
   const ruta=rutaCampo(issue.path), actual=longitudTexto(valorEn(value,issue.path));
-  return `El campo «${ruta}» admite hasta ${issue.maximum} caracteres; lleva ${actual}. Acórtelo para guardar.`;
+  return `El campo «${ruta}» admite hasta ${issue.maximum} caracteres; lleva ${actual}. Acórtalo para guardar.`;
  }
  const ruta=rutaCampo(issue.path), motivo=motivoCampo(issue,value);
  return ruta?`Formato de solicitud inválido: el campo «${ruta}» ${motivo}.`:`Formato de solicitud inválido: la solicitud ${motivo}.`;

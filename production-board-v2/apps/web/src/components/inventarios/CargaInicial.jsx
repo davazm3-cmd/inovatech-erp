@@ -96,7 +96,7 @@ export default function CargaInicial() {
   const elegir = async (file) => {
     setValidacion(null); setError('');
     if (!file) { setArchivo(null); return; }
-    if (file.size > MAX_BYTES) { setArchivo(null); setError('El archivo excede 250 KB: divídalo en varias cargas.'); return; }
+    if (file.size > MAX_BYTES) { setArchivo(null); setError('El archivo excede 250 KB: divídelo en varias cargas.'); return; }
     setArchivo({ nombre: file.name, csv: await file.text() });
   };
   const cuerpo = () => ({ csv: archivo.csv, reference: referencia.trim(), file_name: archivo.nombre });
@@ -128,7 +128,7 @@ export default function CargaInicial() {
               <div>
                 <h2 className="text-sm font-semibold">Carga inicial desde CSV</h2>
                 <p className="text-[11px] text-muted-foreground">Primero se valida cada línea sin registrar nada; la carga entra completa o no entra.
-                  Una posición (artículo, almacén) que ya tiene movimientos no admite carga inicial: use una recepción o un conteo.</p>
+                  Una posición (artículo, almacén) que ya tiene movimientos no admite carga inicial: usa una recepción o un conteo.</p>
               </div>
               <Button size="sm" variant="outline" className="h-8 text-xs" onClick={() => descargarPlantilla(permisos.costos)} data-testid="inv-carga-plantilla">
                 <Download className="mr-1 h-3.5 w-3.5" />Plantilla CSV

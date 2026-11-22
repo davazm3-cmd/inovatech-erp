@@ -4,7 +4,7 @@
 import {capturarConfiguracion,restaurarConfiguracion} from './captura-configuracion-fixture.js';
 import {before,after,test} from 'node:test';import assert from 'node:assert/strict';import {randomUUID} from 'node:crypto';
 import {config,owner,USERS,nuevaApp,cliente,sesion} from './helpers.js';
-import {prepararContextoSondas,conceptoSonda,definicionSonda,lineaSonda,trabajoSonda,cuerpoSonda,crearSonda} from './captura-paridad-clinica-builder.mjs';
+import {prepararContextoSondas,conceptoSonda,definicionSonda,lineaSonda,trabajoSonda,cuerpoSonda} from './captura-paridad-clinica-builder.mjs';
 import {TEXTO_OTRO_VACIO,textoListaElementosPendiente,textoLimiteOtro} from '../../../shared/captura-textos-elementos.mjs';
 import {textoContenidoNoCoincide,textoLimiteArchivos} from '../../../shared/captura-textos-archivos.mjs';
 let app,http,admin,portal,env,item,customer,staffContext,dentistaClinica,previa,tipoFija;
@@ -61,7 +61,7 @@ test('CA-144: la subida del alta directa da V-208 y V-210 con su texto literal',
  const id=await prepararLote();
  const falso=await subir(id,'Falso.jpg',Buffer.from('solid STL no es JPG'));
  assert.equal(falso.status,422,JSON.stringify(falso.body));assert.equal(falso.body.code,'CONTENIDO_NO_COINCIDE');assert.equal(falso.body.message,textoContenidoNoCoincide({archivo:'Falso.jpg',tipo:'jpg'}));
- assert.equal(falso.body.message,'El contenido de Falso.jpg no corresponde a un archivo JPG. Revise que sea el archivo correcto.');
+ assert.equal(falso.body.message,'El contenido de Falso.jpg no corresponde a un archivo JPG. Revisa que sea el archivo correcto.');
  const max=(await owner.query("SELECT v.payload FROM settings_current s JOIN settings_versions v ON(v.laboratory_id,v.scope,v.revision)=(s.laboratory_id,s.scope,s.revision) WHERE s.laboratory_id=$1 AND s.scope='archivos.politica'",[config.labId])).rows[0].payload.maximo_por_entidad;
  const primero=await subir(id,'Base.pdf',pdf(0));assert.equal(primero.status,201,JSON.stringify(primero.body));
  // Se llena el lote por SQL (sin cientos de subidas HTTP) hasta el tope exacto.
@@ -72,7 +72,7 @@ test('CA-144: la subida del alta directa da V-208 y V-210 con su texto literal',
   SELECT c.laboratory_id,c.preparation_id,x.id,c.content FROM capture_prepared_file_contents c CROSS JOIN unnest($3::uuid[]) AS x(id) WHERE c.laboratory_id=$1 AND c.preparation_id=$2 AND c.attachment_id=$4`,[config.labId,id,extra,primero.body.attachment_id]);
  const lleno=await subir(id,'Sobra.pdf',pdf(1));
  assert.equal(lleno.status,409,JSON.stringify(lleno.body));assert.equal(lleno.body.code,'LIMITE_ARCHIVOS');assert.equal(lleno.body.message,textoLimiteArchivos({maximo:max}));
- assert.equal(lleno.body.message,`La orden ya tiene ${max} archivos. Retire uno para subir otro.`);
+ assert.equal(lleno.body.message,`La orden ya tiene ${max} archivos. Retira uno para subir otro.`);
  // Un archivo más por SQL: el envío del alta directa con max+1 archivos también da V-210.
  const uno=randomUUID();
  await owner.query(`INSERT INTO capture_prepared_files(laboratory_id,preparation_id,id,file_name,media_type,byte_size,sha256,visibility,category,upload_operation_id)

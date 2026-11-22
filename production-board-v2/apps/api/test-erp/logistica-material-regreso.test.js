@@ -87,7 +87,7 @@ async function enRuta(e) {
 }
 const cargar = async (e) => http.post(S.logistica, `${L}/envios/${e.shipmentId}/carga`, {expected_revision: (await envio(e.shipmentId)).revision});
 const PNG = Buffer.from('89504e470d0a1a0a0000000d4948445200000001000000010806000000' + '1f15c4890000000d49444154789c6360000002000154a24f5d0000000049454e44ae426082', 'hex');
-const subirEvidencia = async (shipmentId) => http.raw(S.logistica, {method: 'POST', url: `/api/v1/archivos?${new URLSearchParams({entidad: 'envio', id: shipmentId, nombre: 'firma-recibe.png', visibilidad: 'operacional', categoria: 'evidencia_entrega'})}`,
+const subirEvidencia = async (shipmentId) => http.raw(S.logistica, {method: 'POST', url: `/api/v1/archivos?${new URLSearchParams({entidad: 'envio', id: shipmentId, nombre: 'firma-recibe.png', visibilidad: 'interna', categoria: 'evidencia_entrega'})}`,
   payload: PNG, headers: {'content-type': 'application/octet-stream', 'idempotency-key': randomUUID()}});
 const entregar = async (e) => http.post(S.logistica, `${L}/envios/${e.shipmentId}/entrega`, {expected_revision: (await envio(e.shipmentId)).revision, received_by: 'Recepción de la clínica (prueba)'});
 const registrar = async (e, items, who = S.logistica, rev) => http.post(who, `${L}/envios/${e.shipmentId}/material-regreso`,

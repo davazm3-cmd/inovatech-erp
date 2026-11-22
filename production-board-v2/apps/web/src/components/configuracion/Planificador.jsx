@@ -145,10 +145,10 @@ export function PlanificadorView() {
               </div>
             </div>
             {f.encendido && f.frecuencia === '' && data.puede_gestionar && (
-              <Aviso tono="ambar">Encendido sin frecuencia no corre: indique cada cuántos minutos.</Aviso>
+              <Aviso tono="ambar">Encendido sin frecuencia no corre: indica cada cuántos minutos.</Aviso>
             )}
             {f.encendido && ninguna && data.puede_gestionar && (
-              <Aviso tono="ambar">Encendido sin ninguna tarea encendida no corre: encienda las que deban revisarse.</Aviso>
+              <Aviso tono="ambar">Encendido sin ninguna tarea encendida no corre: enciende las que deban revisarse.</Aviso>
             )}
             <div>
               <p className="pb-1 text-[12px] font-medium">Últimas ejecuciones</p>

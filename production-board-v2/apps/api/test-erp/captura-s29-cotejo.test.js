@@ -1,7 +1,7 @@
 import {capturarConfiguracion,restaurarConfiguracion,habilitarUrgenciaClientesSintetica,instalarCalendarioSintetico} from './captura-configuracion-fixture.js';
 import test,{before,after}from'node:test';import assert from'node:assert/strict';import{randomUUID}from'node:crypto';import{owner,config,USERS,nuevaApp,cliente,sesion}from'./helpers.js';
 let app,http,admin,context,customer,dentist,route,list;
-let configuracionPrevia,modoPrevio,fin;
+let configuracionPrevia,modoPrevio;
 before(async()=>{await habilitarUrgenciaClientesSintetica(owner,config.labId,USERS.admin);
  modoPrevio=(await owner.query('SELECT config_revision FROM incorporation_config WHERE laboratory_id=$1',[config.labId])).rows[0]?.config_revision??null;
  configuracionPrevia=await capturarConfiguracion(owner,config.labId,['comercial.precios','clientes.estados','finanzas.credito','laboratorio.calendario']);await instalarCalendarioSintetico(owner,config.labId,USERS.admin);
@@ -25,7 +25,6 @@ after(async()=>{
 const post=(path,body,options={})=>http.post(admin,path,body,{...options,extraHeaders:{...options.extraHeaders,'x-order-context':context}});
 async function dto(id){const r=await http.raw(admin,{url:`/api/v1/captura/ordenes/${id}`,headers:{'x-order-context':context}});assert.equal(r.status,200,JSON.stringify(r.body));return r.body;}
 const OK=(r,s=200)=>{assert.equal(r.status,s,JSON.stringify(r.body));return r.body;};
-const comRev=async id=>(await owner.query('SELECT coalesce((SELECT revision FROM capture_commercial_state WHERE laboratory_id=$1 AND order_id=$2),0)::text r',[config.labId,id])).rows[0].r;
 async function crear({prices=['100.00'],urgent=[],hook=null,quote=true,send=true,routing=true}={}){
  const c=await owner.connect();const items=[];try{await c.query('BEGIN');for(let i=0;i<prices.length;i++){const item=randomUUID();await c.query("INSERT INTO catalog_items(laboratory_id,id,category)VALUES($1,$2,'fija')",[config.labId,item]);await c.query(`INSERT INTO catalog_item_versions(laboratory_id,item_id,version,display_name,unit,details_schema_version,synthetic,enabled,concept_class,search_key,charge_unit,material_mode,restoration_kind,business_days)VALUES($1,$2,1,'Concepto S29 SINTÉTICO','pieza','sin-detalles-v1',true,true,'principal','s29-sintetico','pieza','no_aplica','definitiva',0)`,[config.labId,item]);await c.query("INSERT INTO catalog_item_version_roles(laboratory_id,item_id,version,role,admits_normal,admits_ausente,admits_implante)VALUES($1,$2,1,'unidad',true,false,false)",[config.labId,item]);await c.query("INSERT INTO price_list_items(laboratory_id,price_list_id,catalog_item_id,price_key,price,zero_declared,zero_reason)VALUES($1,$2,$3,'unico',$4,false,NULL)",[config.labId,list,item,prices[i]]);if(routing)await c.query('INSERT INTO catalog_item_routing(laboratory_id,catalog_item_id,line_id,route_id)VALUES($1,$2,$3,$4)',[config.labId,item,route.line_id,route.id]);items.push(item);}await c.query('COMMIT');}catch(e){await c.query('ROLLBACK');throw e;}finally{c.release();}
  const body={contract_version:'2',context_id:context,customer_id:customer,header:{patient_reference:'S29 SINTÉTICO '+randomUUID(),requesting_dentist_id:dentist,dentition:'adulta',received_at:null,requested_due_date:null,instructions:null},sent_items:[],tooth_states:[],works:items.map((item,i)=>({client_work_key:randomUUID(),catalog_item_id:item,catalog_item_version:'1',quantity:'1',description:'Trabajo S29 '+i,instructions:null,urgent:Boolean(urgent[i]),requested_due_date:null,lines:[{line_no:1,line_key:randomUUID(),catalog_item_id:item,catalog_item_version:'1',restoration_kind:'definitiva',arch:'superior',teeth:[{tooth:11+i,role:'unidad'}],connectors:[]}]}))};
@@ -141,7 +140,7 @@ test('CA-117 CASO-004: con la orden en producción la recotización da 409 PRECI
  const n=await cuantasCot(f.id),r=await cotizar(f,{kind:'recotizacion',reason:'Intento tras congelar S29'});assert.equal(r.status,409,JSON.stringify(r.body));assert.equal(r.body.code,'PRECIO_CONGELADO');assert.equal(await cuantasCot(f.id),n);
 });
 test('CA-117 dos trabajos «Por trabajos»: el primer paso congela la orden completa; el removible que aún no entra no se recotiza (409 PRECIO_CONGELADO)',async()=>{
- const f=await crear({prices:['100.00','100.00']});const acc=OK(await accept(f)),s=await dto(f.id);
+ const f=await crear({prices:['100.00','100.00']});OK(await accept(f));const s=await dto(f.id);
  OK(await incorporar(f,[s.works[0].work_id]));const a=await adm(f.id);assert.ok(a.frozen_at);assert.equal(a.amount,'200.00');
  assert.equal((await owner.query('SELECT count(*)::int n FROM work_admin WHERE laboratory_id=$1 AND work_id=ANY($2) AND frozen_at IS NOT NULL',[config.labId,s.works.map(w=>w.work_id)])).rows[0].n,2);
  const r=await cotizar(f,{kind:'recotizacion',reason:'Trabajo aún sin entrar S29'});assert.equal(r.status,409,JSON.stringify(r.body));assert.equal(r.body.code,'PRECIO_CONGELADO');

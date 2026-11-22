@@ -5,7 +5,7 @@ import {chromium} from 'playwright';
 import {owner,config,USERS,nuevaApp,cliente,sesion} from './helpers.js';
 
 const lab=config.labId, portalUser=USERS.logistica;
-let app,http,portal,contexts={},orders={},works={},labContext,reasonCode,clinicInfo,item,pendingOrder,pendingUiOrder;
+let app,http,portal,contexts={},orders={},works={},labContext,reasonCode,item;
 before(async()=>{
  const clinic=(await owner.query(`SELECT cp.customer_id,cd.dentist_id FROM customer_profiles cp JOIN customer_dentists cd
  ON (cd.laboratory_id,cd.customer_id)=(cp.laboratory_id,cp.customer_id)
@@ -14,7 +14,7 @@ before(async()=>{
  ON (cd.laboratory_id,cd.customer_id)=(cu.laboratory_id,cu.id)
  WHERE cu.laboratory_id=$1 AND cu.kind='independent_dentist' AND cd.active LIMIT 1`,[lab])).rows[0];
  assert.ok(clinic&&independent);
- clinicInfo=clinic;item=randomUUID();const c=await owner.connect();
+ item=randomUUID();const c=await owner.connect();
  try{
   await c.query('BEGIN');
   for(const permission of ['ordenes.exportar','ordenes.revisar'])await c.query(
@@ -132,7 +132,7 @@ test('P12/P13/P15 navegador: acciones prohibidas ausentes y chat cerrado de sól
    const chat=page.getByRole('region',{name:'Chat de la orden'});await chat.waitFor();
    await chat.getByText('Abrir chat de la orden').click();
    await chat.getByText('Mensaje previo al cierre P15 SINTÉTICO').waitFor();
-   await chat.getByText('La orden está cerrada. El chat se conserva en sólo lectura.').waitFor();
+   await chat.getByText('La orden está cerrada. El chat se conserva en solo lectura.').waitFor();
    assert.equal(await chat.getByRole('button',{name:'Enviar mensaje'}).count(),0,`${name}: sin escritura`);
    assert.equal(await page.getByRole('region',{name:'Exportación a exocad'}).count(),0,`${name}: sin exportar`);
    assert.equal(await page.getByRole('button',{name:/Aceptar orden|Aceptar y pasar a producción|Generar archivo exocad|Guardar urgencia|Guardar descuento/}).count(),0,

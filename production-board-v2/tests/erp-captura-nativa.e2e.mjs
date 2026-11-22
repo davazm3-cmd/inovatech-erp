@@ -57,7 +57,7 @@ test('Captura nativa: OIDC, borrador privado, recarga, edición de la misma orde
   const registrarBarra=page.locator('.captura-barra').getByRole('button',{name:'Registrar orden',exact:true});
   assert.equal(await page.locator('.captura-encabezado').getByRole('button',{name:'Registrar orden',exact:true}).count(),1);
   assert.equal(await registrarBarra.isDisabled(),true);
-  await page.locator('.captura-barra').getByText('Guarde los cambios del borrador para registrarla.',{exact:true}).waitFor();
+  await page.locator('.captura-barra').getByText('Guarda los cambios del borrador para registrarla.',{exact:true}).waitFor();
   assert.equal(await page.getByRole('button',{name:'Enviar esta orden para revisión del laboratorio',exact:true}).count(),0);
   const editPromise=page.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname===`/api/v1/captura/ordenes/${receipt.order_id}`);
   await page.locator('.captura-barra').getByRole('button',{name:'Guardar cambios del borrador',exact:true}).click();

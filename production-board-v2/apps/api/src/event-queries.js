@@ -67,13 +67,13 @@ export function registerEventQueries(app,pool,config,{consumers=defaultConsumers
  const positive=z.string().regex(/^[1-9][0-9]{0,9}$/).transform(Number).refine(n=>n<=INT4);
  const binding=parts=>createHash('sha256').update(JSON.stringify([config.labId,...parts])).digest('base64url').slice(0,32);
  const encodeCursor=(bind,p)=>Buffer.from(JSON.stringify({v:1,f:bind,p})).toString('base64url');
- const invalidCursor=()=>new ApiError(400,'CURSOR_INVALIDO','Cursor inválido; vuelva a la primera página.');
+ const invalidCursor=()=>new ApiError(400,'CURSOR_INVALIDO','Cursor inválido; vuelve a la primera página.');
  function decodeCursor(value,bind,schema) {
   if(value===undefined) return null;
   let raw;
   try {raw=JSON.parse(Buffer.from(value,'base64url').toString('utf8'));} catch {throw invalidCursor();}
   if(!raw||typeof raw!=='object'||Array.isArray(raw)||raw.v!==1||typeof raw.f!=='string') throw invalidCursor();
-  if(raw.f!==bind) throw new ApiError(400,'CURSOR_INCOMPATIBLE','El cursor pertenece a otra consulta; vuelva a la primera página.');
+  if(raw.f!==bind) throw new ApiError(400,'CURSOR_INCOMPATIBLE','El cursor pertenece a otra consulta; vuelve a la primera página.');
   const r=schema.safeParse(raw.p);
   if(!r.success) throw invalidCursor();
   return r.data;

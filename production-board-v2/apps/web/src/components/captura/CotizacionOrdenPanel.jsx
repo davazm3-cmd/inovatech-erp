@@ -19,7 +19,7 @@ export default function CotizacionOrdenPanel({order,contextId,onOrderChange,disa
  const perform=async()=>{
   if(inFlight.current||!intent.current)return;inFlight.current=true;setBusy(true);setError('');let confirmed=false;
   try{const a=intent.current;await enviarComando(a.path,a.body,{headers:a.headers});confirmed=true;intent.current=null;setUncertain(false);setNotice('Acción registrada.');await refresh();}
-  catch(e){if(confirmed){setStale(true);setError('La acción quedó registrada. Vuelva a cargar el estado antes de continuar.');}else{setUncertain(e.incierto===true);setError(describeError(e));if(!e.incierto)intent.current=null;if(e.code==='REVISION_CAMBIO')setStale(true);}}
+  catch(e){if(confirmed){setStale(true);setError('La acción quedó registrada. Vuelve a cargar el estado antes de continuar.');}else{setUncertain(e.incierto===true);setError(describeError(e));if(!e.incierto)intent.current=null;if(e.code==='REVISION_CAMBIO')setStale(true);}}
   finally{setBusy(false);inFlight.current=false;}
  };
  const command=(suffix,body)=>{if(disabled||busy||uncertain||stale)return;intent.current={path:`/captura/ordenes/${orderId}/${suffix}`,body:structuredClone(body),headers:{'X-Order-Context':contextId}};perform();};

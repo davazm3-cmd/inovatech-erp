@@ -54,7 +54,7 @@ test('CA-039 / V-101: cambiar a infantil con 16 y 17 devuelve 422 con el texto l
  const r=await edicion(id,d,{header:{...cab(d),dentition:'infantil'}});
  assert.equal(r.status,422,JSON.stringify(r.body));
  assert.equal(r.body.code,'DIENTES_FUERA_AL_CAMBIAR_DENTICION');
- assert.equal(r.body.message,'Con la dentición infantil quedan fuera los dientes 17 y 16. Quítelos de sus líneas antes de cambiarla.');
+ assert.equal(r.body.message,'Con la dentición infantil quedan fuera los dientes 17 y 16. Quítalos de sus líneas antes de cambiarla.');
  assert.deepEqual(r.body.field_errors?.[0]?.dientes,[17,16]);
  const despues=await env.dto(id);
  assert.equal(despues.header.dentition,'adulta');assert.equal(despues.revision,d.revision);assert.equal(await cabeceras(id),antes);
@@ -64,7 +64,7 @@ test('CA-039 / V-101: guardar un borrador cambiando a infantil con 16 y 17 devue
  const d=await env.dto(id),antes=await cabeceras(id);
  const r=await env.post(`${path}/${id}`,{...cuerpoSonda(env,trabajos(corona,[16,17])),header:{...cab(d),dentition:'infantil'},expected_revision:d.revision,reason:'Borrador S32 SINTÉTICO'});
  assert.equal(r.status,422,JSON.stringify(r.body));assert.equal(r.body.code,'DIENTES_FUERA_AL_CAMBIAR_DENTICION');
- assert.equal(r.body.message,'Con la dentición infantil quedan fuera los dientes 17 y 16. Quítelos de sus líneas antes de cambiarla.');
+ assert.equal(r.body.message,'Con la dentición infantil quedan fuera los dientes 17 y 16. Quítalos de sus líneas antes de cambiarla.');
  assert.deepEqual(r.body.field_errors?.[0]?.dientes,[17,16]);
  const despues=await env.dto(id);assert.equal(despues.header.dentition,'adulta');assert.equal(despues.revision,d.revision);assert.equal(await cabeceras(id),antes);
 });
@@ -93,7 +93,7 @@ test('CA-040 / V-103: 14 y 15 Ausentes no cobran; un diente con dos estados se r
  assert.deepEqual((await env.dto(id)).tooth_states.map(s=>[s.tooth,s.state]),[[14,'ausente'],[15,'ausente']]);
  const doble=cuerpoSonda(env,trabajos(corona,[13,16]),{states:[{tooth:14,state:'ausente'},{tooth:14,state:'implante',implant_system_catalog:null,implant_system_code:null,implant_connection_catalog:null,implant_connection_code:null}]});
  const r=await env.post(path,doble);assert.equal(r.status,422,JSON.stringify(r.body));assert.equal(r.body.code,'ESTADO_DUPLICADO');
- assert.equal(r.body.message,'El diente 14 tiene dos estados. Deje uno: Normal, Ausente o Implante.');
+ assert.equal(r.body.message,'El diente 14 tiene dos estados. Deja uno: Normal, Ausente o Implante.');
  assert.equal((await owner.query("SELECT count(*)::int n FROM order_tooth_states s JOIN orders o ON(o.laboratory_id,o.id)=(s.laboratory_id,s.order_id) WHERE s.laboratory_id=$1 AND s.tooth=14 AND o.capture_context_id=$2 AND s.state='implante'",[config.labId,env.context])).rows[0].n,0);
 });
 async function aceptar(id){

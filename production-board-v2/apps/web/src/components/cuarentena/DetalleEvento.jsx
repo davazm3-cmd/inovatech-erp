@@ -53,7 +53,7 @@ export default function DetalleEvento({ eventId, onAuth, session }) {
       <Button variant="outline" onClick={header.load}>Actualizar evento</Button>
     </div>
     <p className="text-sm">Evaluado: <Instante value={h.evaluated_at} /></p>
-    {stale && <p role="alert" className="rounded-md border border-amber-400 bg-amber-50 p-3">El estado del evento cambió; actualice.</p>}
+    {stale && <p role="alert" className="rounded-md border border-amber-400 bg-amber-50 p-3">El estado del evento cambió; actualiza.</p>}
 
     <section aria-label="Estado actual" className="space-y-2 rounded-md border p-3">
       <h3 className="font-semibold">Estado actual</h3><Naturaleza>Actual al instante de evaluación</Naturaleza>

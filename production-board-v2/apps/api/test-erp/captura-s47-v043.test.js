@@ -11,7 +11,7 @@ let app,http,admin,env,ajeno,inactivo,clinic,portal,portalContext;
 const preparar=(scope,session,dentistId,headers={})=>http.post(session,'/api/v1/captura/preparaciones',
  {context_id:scope.context,customer_id:scope.customer_id,requesting_dentist_id:dentistId},{extraHeaders:headers});
 const nombreCliente=async id=>(await owner.query('SELECT display_name FROM customers WHERE laboratory_id=$1 AND id=$2',[lab,id])).rows[0].display_name;
-const texto=(dentista,cliente)=>`${dentista} no está vinculado a ${cliente} o está inactivo. Elija otro dentista o revise el vínculo en Dentistas.`;
+const texto=(dentista,cliente)=>`${dentista} no está vinculado a ${cliente} o está inactivo. Elige otro dentista o revisa el vínculo en Dentistas.`;
 
 before(async()=>{
  app=await nuevaApp({dispatcher:false});http=cliente(app);admin=await sesion('admin');env=await prepararContextoSondas(http,admin);

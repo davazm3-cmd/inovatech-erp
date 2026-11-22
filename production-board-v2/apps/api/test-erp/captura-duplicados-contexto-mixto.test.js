@@ -4,7 +4,6 @@ import {randomUUID} from 'node:crypto';
 import {config,owner,USERS,nuevaApp,cliente,sesion} from './helpers.js';
 let app,http,session,ctx,dentist,item,otherSession,otherCtx,ownDentist;
 const path='/api/v1/captura/ordenes';
-const send=(url,body,key=randomUUID())=>http.post(session,url,body,{key,extraHeaders:{'x-order-context':ctx.id}});
 function body(){return {contract_version:'2',context_id:ctx.id,customer_id:ctx.customer_id,header:{patient_reference:'Paciente API SINTÉTICO',requesting_dentist_id:dentist,dentition:'adulta',received_at:null,requested_due_date:null,instructions:''},tooth_states:[],works:[{client_work_key:randomUUID(),catalog_item_id:item.item_id,catalog_item_version:item.revision,quantity:'1',description:'Descripción SINTÉTICA',instructions:'',urgent:false,requested_due_date:null,lines:[{line_no:1,line_key:randomUUID(),catalog_item_id:item.item_id,catalog_item_version:item.revision,restoration_kind:'definitiva',clinical_data:{},teeth:[{tooth:11,role:'unidad',mouth_order:null}],connectors:[]}]}]};}
 before(async()=>{
  await owner.query("INSERT INTO user_grants(id,laboratory_id,user_id,permission,scope)VALUES($1,$2,$3,'catalogo.gestionar','laboratorio')",[randomUUID(),config.labId,USERS.admin]);
@@ -27,18 +26,13 @@ async function policy(){
  await owner.query("INSERT INTO settings_versions(laboratory_id,scope,revision,payload,actor_id,operation_id,reason)VALUES($1,'ordenes.duplicados',$2,$3,$4,$5,'Ventana SINTÉTICA para prueba')",[config.labId,revision,{valor:72,unidad:'horas'},USERS.admin,key]);
  await owner.query("INSERT INTO settings_current(laboratory_id,scope,revision)VALUES($1,'ordenes.duplicados',$2)ON CONFLICT(laboratory_id,scope)DO UPDATE SET revision=excluded.revision",[config.labId,revision.toString()]);
 }
-async function draft(s,c,patient,tooth=11){const b=body();b.context_id=c.id;b.customer_id=c.customer_id;b.header.patient_reference=patient;b.works[0].lines[0].teeth[0].tooth=tooth;
- const r=await request(s,c,path,b);assert.equal(r.status,201,JSON.stringify(r.body));
- const scan=await request(s,c,`${path}/${r.body.order_id}/escaneos`,{context_id:c.id,url:'https://example.com/escaneo-sintetico',replaces_link_id:null});assert.equal(scan.status,201,JSON.stringify(scan.body));return {...r.body,scan_link_ids:[scan.body.link_id]};
-}
 const submit=(s,c,d,key=randomUUID())=>request(s,c,`${path}/${d.order_id}/enviar`,{context_id:c.id,expected_revision:d.revision,attachment_ids:[],scan_link_ids:d.scan_link_ids},key);
-async function events(id){return(await owner.query("SELECT count(*)::int n FROM order_events WHERE laboratory_id=$1 AND order_id=$2 AND type='duplicado_bloqueado'",[config.labId,id])).rows[0].n;}
 
 async function ownDraft(s,c,patient){const b=body();b.context_id=c.id;b.customer_id=c.customer_id;b.header.requesting_dentist_id=ownDentist;b.header.patient_reference=patient;const r=await request(s,c,path,b);assert.equal(r.status,201,JSON.stringify(r.body));const scan=await request(s,c,`${path}/${r.body.order_id}/escaneos`,{context_id:c.id,url:'https://example.com/rr-sintetico',replaces_link_id:null});assert.equal(scan.status,201,JSON.stringify(scan.body));return {...r.body,scan_link_ids:[scan.body.link_id]};}
 async function portalContextFor(customerId){const c={id:randomUUID(),customer_id:customerId};await owner.query("INSERT INTO order_contexts(laboratory_id,id,user_id,kind,customer_id)VALUES($1,$2,$3,'clinic_staff',$4)",[config.labId,c.id,USERS.admin,customerId]);for(const p of['orders.read','orders.create'])await owner.query('INSERT INTO order_context_grants(laboratory_id,context_id,permission)VALUES($1,$2,$3)',[config.labId,c.id,p]);const rev=(await owner.query('SELECT revision::text FROM customer_portal_settings WHERE laboratory_id=$1 AND customer_id=$2',[config.labId,customerId])).rows[0]?.revision??'0';const configured=await http.post(otherSession,`/api/v1/captura/clientes/${customerId}/politicas`,{who_creates_orders:'ambos',visibility:['ordenes'],branch_required:false,expected_revision:rev,reason:'Portal MIXTO SINTÉTICO126'});assert.equal(configured.status,200,JSON.stringify(configured.body));return c;}
 test('CA223: portal sin ventana configurada recibe un rechazo genérico sin identidad ajena',async()=>{
  const pc=await portalContextFor(ctx.customer_id),d=await ownDraft(otherSession,pc,'Sin ventana SINTÉTICO '+randomUUID()),r=await submit(otherSession,pc,d);
- assert.equal(r.status,409,JSON.stringify(r.body));assert.equal(r.body.code,'CONFIGURACION_PENDIENTE');assert.equal(r.body.message,'El laboratorio aún no termina de configurar esta función. Comuníquese con el laboratorio.');
+ assert.equal(r.status,409,JSON.stringify(r.body));assert.equal(r.body.code,'CONFIGURACION_PENDIENTE');assert.equal(r.body.message,'El laboratorio aún no termina de configurar esta función. Comunícate con el laboratorio.');
  for(const secret of [config.labId,ctx.customer_id,ownDentist])assert.ok(!JSON.stringify(r.body).includes(secret));
  assert.equal((await owner.query('SELECT submitted_at FROM orders WHERE laboratory_id=$1 AND id=$2',[config.labId,d.order_id])).rows[0].submitted_at,null);
 });

@@ -158,7 +158,7 @@ export function cursorFor(filters) {
    let parts;
    try {parts=JSON.parse(Buffer.from(value,'base64url').toString());} catch {throw new ApiError(400,'DATOS_INVALIDOS','Cursor inválido.');}
    if(!Array.isArray(parts)||parts.length!==shape.length+1||!parts.every(p=>typeof p==='string')||!shape.every((re,i)=>re.test(parts[i]))) throw new ApiError(400,'DATOS_INVALIDOS','Cursor inválido.');
-   if(parts.at(-1)!==fp) throw new ApiError(400,'CURSOR_INCOMPATIBLE','El cursor pertenece a otra consulta; vuelva a la primera página.');
+   if(parts.at(-1)!==fp) throw new ApiError(400,'CURSOR_INCOMPATIBLE','El cursor pertenece a otra consulta; vuelve a la primera página.');
    return parts.slice(0,-1);
   },
  };
