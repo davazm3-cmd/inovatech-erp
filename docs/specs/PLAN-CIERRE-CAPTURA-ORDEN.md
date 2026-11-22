@@ -952,6 +952,10 @@ pantalla (CA-191, 203, 204, 205); S46 navegador (CA-032, 035, 071, 075, 082); S4
   el filtro; CA-174 1/1; instalación 2/2; API 97 grupos, 2 026 aprobadas, 0 fallidas, 5 omitidas, 9 todo.
 - Fuera de Captura y previas (fallan igual en `eb9d436`): `erp-bloques` G «Aceptar doctores sin clínica»
   (`OPCION_NO_DISPONIBLE`) y `erp-uxresto-etapa6` H-113 (tablero de flujo vacío).
+  - Nota del 2026-11-21: esa causa de G quedó superada; la prueba volvió a pasar (pasa en `9d0accb`). Desde `1af7bf6`
+    (2026-11-13, DP30 «una sola clínica») fallaba por otra razón: la clínica de «Nuevo doctor» se elige con botón de
+    opción y la prueba buscaba una casilla. Corregida en la rama `fix/erp-bloques-g-clinica` sin cambiar sus
+    aserciones.
 - Decisiones nuevas para David: forma del alta de concepto; rótulos de la comparación de cotizaciones; columnas
   «Trabajo»/«Repetición»; vacíos de la fecha compromiso; respuesta de un solo trabajo como fila de trabajo (§5.3).
 
