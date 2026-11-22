@@ -6889,6 +6889,12 @@ preguntar y los borradores se pierden sin aviso. Se comprobó el 2026-11-22 en e
 el clic en «Producción diaria» llevó a Producción sin la confirmación. **Arreglo previsto (David, 2026-11-22):** la guarda dentro
 de `irA`, en rama propia después del PR #182. El caso b) de `tests/erp-recarga-parte.e2e.mjs` usa hoy ese indicador para salir
 de Configuración con el borrador; se revisa con ese arreglo.
+**Corregido en `fix/guarda-salida-ira` (2026-11-22):** `irA` consulta la guarda al salir del módulo; lo que solo vale si se sale
+(filtro o pestaña del destino) va en un `alIr` que no se aplica si se cancela. Configuración ya no envuelve «← Órdenes» ni los
+enlaces de sus secciones (al confirmar se habría preguntado dos veces). Nuevo caso en `configuracion-barra-guarda`: el
+indicador y «← Órdenes» preguntan, una sola vez. `erp-recarga-parte` b) pasa a Mi cuenta por la barra; la confirmación al
+cerrar la pestaña con un borrador de Configuración queda como caso e). Siguen sin guarda Tiempos, Checklist y Precios (ver
+«Cerrar la pestaña con un borrador…»).
 
 ### Mi cuenta no se sostiene al cambiar de módulo (2026-11-22)
 
@@ -6898,6 +6904,8 @@ el borrador se pierde y el aviso dice «Escribiste en un campo…» en vez de «
 (`const Region = activeModule === 'cuenta' ? 'div' : 'main'`, porque Mi cuenta dibuja su propio `<main>`). Al salir de Mi cuenta
 el tipo de elemento pasa de `div` a `main` y React desmonta todo lo que cuelga de él, `Suspense` incluido, así que la pantalla
 anterior no puede sostenerse. Se corrige en la rama de la guarda dentro de `irA` (David, 2026-11-22).
+**Corregido en `fix/guarda-salida-ira` (2026-11-22):** `#contenido` es siempre el mismo `<main>` y Mi cuenta ya no dibuja el suyo
+(sigue habiendo una sola región principal). Lo comprueba `erp-recarga-parte` b).
 
 ### Cerrar la pestaña con un borrador solo pide confirmación en Configuración y en Captura (2026-11-22)
 

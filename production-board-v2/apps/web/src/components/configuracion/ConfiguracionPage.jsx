@@ -174,7 +174,8 @@ const ConfiguracionPage = ({ volver, onNavigateModule, quickNav }) => {
     else accion();
   }, [sucios]);
   const descartarTodo = () => { for (const scope of sucios) registro.current.get(scope)?.descartar(); };
-  // La barra superior también pregunta antes de cambiar de módulo con borradores (antes los perdía sin aviso).
+  // Toda salida a otro módulo (barra, indicadores de arriba, atajos, «← Órdenes» y los enlaces de las secciones) pasa por
+  // irA en el tablero, que consulta esta guarda: aquí no se vuelve a envolver, o al confirmar se preguntaría dos veces.
   useEffect(() => registrarGuardaSalida(navegar), [navegar]);
 
   useEffect(() => {
@@ -322,7 +323,7 @@ const ConfiguracionPage = ({ volver, onNavigateModule, quickNav }) => {
         <div className="flex items-center gap-3">
           {regreso && (
             <>
-              <Button variant="ghost" size="sm" className="h-8 gap-1.5 px-2 text-muted-foreground" onClick={() => navegar(regreso.ir)} data-testid="modulo-volver">
+              <Button variant="ghost" size="sm" className="h-8 gap-1.5 px-2 text-muted-foreground" onClick={regreso.ir} data-testid="modulo-volver">
                 <ArrowLeft className="h-4 w-4" /> {regreso.etiqueta}
               </Button>
               <div className="hidden h-5 w-px bg-border sm:block" />
@@ -386,7 +387,7 @@ const ConfiguracionPage = ({ volver, onNavigateModule, quickNav }) => {
               <div className="max-w-3xl space-y-3" key={categoria.id}>
                 {activeId === 'usuarios' && <ManualPaymentGrants />}
                 {categoria.sections.map((section) => (
-                  <Seccion key={section.id} section={section} onNavigateModule={(...destino) => navegar(() => onNavigateModule?.(...destino))} />
+                  <Seccion key={section.id} section={section} onNavigateModule={onNavigateModule} />
                 ))}
               </div>
 

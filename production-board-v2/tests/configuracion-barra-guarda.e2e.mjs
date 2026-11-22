@@ -2,7 +2,8 @@
 // borrador abre la misma confirmación que los botones propios de Configuración: «Cancelar» se queda con el borrador intacto
 // y «Descartar y salir» cambia de módulo. Sin borradores, la barra cambia de módulo sin preguntar, y al salir de
 // Configuración la guarda se retira: entre los demás módulos no se pregunta. A ancho de teléfono, el panel lateral (que en
-// Configuración solo lleva a sus categorías) y la barra también preguntan.
+// Configuración solo lleva a sus categorías) y la barra también preguntan. Los indicadores de arriba y «← Órdenes» también
+// preguntan (la guarda está dentro de irA).
 // Solo con el arnés aislado:
 //   node dev/erp/entorno-prueba.mjs --caso config_barra -- node --test tests/configuracion-barra-guarda.e2e.mjs
 import {test, before, after} from 'node:test';
@@ -67,6 +68,32 @@ test('con un borrador, la barra superior pregunta: Cancelar lo conserva y «Desc
     await confirmacion(page).getByRole('button', {name: 'Descartar y salir'}).click();
     await page.waitForURL(u => new URL(u).searchParams.get('modulo') === 'produccion');
     assert.equal(await confirmacion(page).count(), 0);
+    assert.deepEqual(errores, []);
+  } finally {await context.close();}
+});
+
+// Hueco del #203 (ERP-PENDIENTES): la guarda va dentro de irA, así que los indicadores de arriba y «← Órdenes» también
+// preguntan, y una sola vez: al confirmar, la salida ya no vuelve a pasar por la guarda.
+test('con un borrador, un indicador de arriba y «← Órdenes» también preguntan, una sola vez', {timeout: 120000}, async () => {
+  const {context, page, errores, interruptor} = await enConfiguracion();
+  try {
+    await interruptor.click();
+    await page.getByRole('region', {name: 'Cambios sin guardar'}).waitFor();
+
+    await page.getByRole('button', {name: /Producción diaria/i}).first().click();
+    await confirmacion(page).waitFor();
+    assert.equal(modulo(page), 'configuracion', 'no sale mientras pregunta');
+    await confirmacion(page).getByRole('button', {name: 'Cancelar'}).click();
+    await confirmacion(page).waitFor({state: 'hidden'});
+    assert.equal(modulo(page), 'configuracion', 'Cancelar se queda en Configuración');
+
+    await page.getByTestId('modulo-volver').click();
+    await confirmacion(page).waitFor();
+    await confirmacion(page).getByRole('button', {name: 'Descartar y salir'}).click();
+    await page.waitForURL(u => new URL(u).searchParams.get('modulo') !== 'configuracion');
+    await page.waitForTimeout(500);
+    assert.equal(await confirmacion(page).count(), 0, 'no vuelve a preguntar');
+    assert.notEqual(modulo(page), 'configuracion');
     assert.deepEqual(errores, []);
   } finally {await context.close();}
 });
