@@ -7,28 +7,13 @@
 import {test, before, after} from 'node:test';
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
-import {mkdtempSync, mkdirSync, writeFileSync, rmSync, renameSync, appendFileSync, readFileSync} from 'node:fs';
+import {mkdtempSync, mkdirSync, writeFileSync, rmSync, renameSync, appendFileSync} from 'node:fs';
+import {scriptDelJob} from '../dev/erp/ci-pasos.mjs';
 import {tmpdir} from 'node:os';
 import {dirname, join} from 'node:path';
 
-// El bloque `run: |` del paso del job `migraciones`, sin la sangría de YAML.
-function scriptDelJob() {
-  const lineas = readFileSync(new URL('../../.github/workflows/ci.yml', import.meta.url), 'utf8').split('\n');
-  const job = lineas.findIndex(l => /^ {2}migraciones:\s*$/.test(l));
-  assert.ok(job >= 0, 'ci.yml tiene el job migraciones');
-  const fin = lineas.findIndex((l, i) => i > job && /^ {2}[a-z][a-z0-9_-]*:\s*$/.test(l));
-  const run = lineas.findIndex((l, i) => i > job && (fin < 0 || i < fin) && /^\s+run: \|\s*$/.test(l));
-  assert.ok(run > job, 'el job migraciones tiene un paso con run: |');
-  const sangria = lineas[run].search(/\S/), bloque = [];
-  for (let i = run + 1; i < lineas.length; i++) {
-    if (lineas[i].trim() === '') {bloque.push(''); continue;}
-    if (lineas[i].search(/\S/) <= sangria) break;
-    bloque.push(lineas[i]);
-  }
-  const margen = Math.min(...bloque.filter(Boolean).map(l => l.search(/\S/)));
-  return bloque.map(l => l.slice(margen)).join('\n');
-}
-const SCRIPT = scriptDelJob();
+// El bloque `run: |` del paso del job `migraciones`, sin la sangría de YAML (dev/erp/ci-pasos.mjs).
+const SCRIPT = scriptDelJob('migraciones');
 const DIR = 'production-board-v2/apps/api/migrations';
 const INTEGRADAS = ['001_capture.sql', '058_version_esquema.sql', '059_demanda_vigente_en_linea.sql', '061_exportacion_y_costos_compra.sql',
   '062_correcciones_destajo_nomina.sql'];
@@ -53,8 +38,8 @@ function escenario(cambios) {
   git('add', '-A');
   git('commit', '-q', '-m', `escenario ${n}`);
 }
-const correr = ({baseDelPr = base, antes = ''} = {}) => {
-  const r = spawnSync('bash', ['-e', '-c', SCRIPT], {cwd: repo, env: {...ENV, BASE_PR: baseDelPr, ANTES: antes}, encoding: 'utf8'});
+const correr = ({baseDelPr = base, antes = '', hasta} = {}) => {
+  const r = spawnSync('bash', ['-e', '-c', SCRIPT], {cwd: repo, env: {...ENV, BASE_PR: baseDelPr, ANTES: antes, ...(hasta ? {HASTA: hasta} : {})}, encoding: 'utf8'});
   return {codigo: r.status, salida: `${r.stdout}${r.stderr}`};
 };
 const nueva = nombre => () => escribir(`${DIR}/${nombre}`);
@@ -95,6 +80,16 @@ test('R30: la 060 vacante, o cualquier nueva que ordene antes de la última inte
     assert.match(r.salida, new RegExp(`${nombre.replace('.', '\\.')} ordena antes que 062_correcciones_destajo_nomina\\.sql`), nombre);
     assert.match(r.salida, /Use el número siguiente libre: 063 o mayor/, nombre);
   }
+});
+
+test('con HASTA (npm run verificar en el gancho pre-push) se revisa ese commit y no el HEAD', () => {
+  escenario(nueva('063_bien.sql'));
+  const bueno = git('rev-parse', 'HEAD');
+  escenario(nueva('061_mal.sql'));
+  assert.equal(correr().codigo, 1);
+  const r = correr({hasta: bueno});
+  assert.equal(r.codigo, 0, r.salida);
+  assert.match(r.salida, /063_bien\.sql/);
 });
 
 test('R30: el número de la última integrada se rechaza aunque el nombre ordene después', () => {

@@ -2,6 +2,9 @@
 // HttpOnly), el token CSRF y la clave de idempotencia de cada comando.
 import { MENSAJE_INCIERTO } from '@/lib/intentos';
 import { mensajeVisible } from '@/lib/mensajesError';
+// Cada escritura (método distinto de GET/HEAD, comando o subida) se cuenta mientras está en curso: con alguna pendiente no hay
+// recarga automática al faltar una parte del portal (lib/recargaSegura.js).
+import { iniciarEscritura } from '@/lib/recargaSegura';
 
 // AUD-123: `message` es el texto para la persona, sin el código técnico y con los campos con su nombre visible
 // (lib/mensajesError.js); el código queda en `code` y el texto tal como llegó, en `body.message` (soporte).
@@ -35,6 +38,11 @@ async function parse(response) {
 }
 
 export async function api(path, options = {}) {
+  const metodo = String(options.method ?? 'GET').toUpperCase();
+  const fin = metodo === 'GET' || metodo === 'HEAD' ? null : iniciarEscritura();
+  try { return await pedir(path, options); } finally { fin?.(); }
+}
+async function pedir(path, options) {
   const response = await fetch(`/api/v1${path}`, {
     credentials: 'same-origin',
     ...options,
@@ -76,7 +84,11 @@ export function newKey() {
 
 // Comando idempotente. Las pantallas lo envían por `useCommand` (lib/useApi.js), que elige la clave: la conserva mientras
 // el resultado sea incierto (lib/intentos.js). La clave por omisión solo sirve a una llamada aislada.
-export async function command(path, body, { key = newKey(), headers = {}, signal } = {}) {
+export async function command(path, body, opciones = {}) {
+  const fin = iniciarEscritura();
+  try { return await comando(path, body, opciones); } finally { fin(); }
+}
+async function comando(path, body, { key = newKey(), headers = {}, signal } = {}) {
   const token = await tokenVigente();
   const response = await fetch(`/api/v1${path}`, {
     method: 'POST',
@@ -99,7 +111,11 @@ export async function command(path, body, { key = newKey(), headers = {}, signal
 
 // Subida binaria de un archivo a una entidad (metadatos en la consulta). Las pantallas la envían por
 // `useCommand().subirArchivo`, con la misma retención de clave que los comandos.
-export async function upload({ entidad, id, file, visibilidad = 'interna', categoria, solicitudCambio, trabajo, key = newKey(), headers = {} }) {
+export async function upload(datos) {
+  const fin = iniciarEscritura();
+  try { return await subir(datos); } finally { fin(); }
+}
+async function subir({ entidad, id, file, visibilidad = 'interna', categoria, solicitudCambio, trabajo, key = newKey(), headers = {} }) {
   const params = new URLSearchParams({ entidad, id, nombre: file.name, visibilidad, ...(categoria ? { categoria } : {}), ...(solicitudCambio ? { solicitud_cambio: solicitudCambio } : {}), ...(trabajo ? { trabajo } : {}) });
   const token = await tokenVigente();
   const response = await fetch(`/api/v1/archivos?${params}`, {

@@ -54,6 +54,7 @@ import AvisoConfiguracionCaptura from '@/components/captura/AvisoConfiguracionCa
 import TrabajoCapturaSimple from '@/components/captura/TrabajoCapturaSimple';
 import {TIPOS_SIMPLES,estadosBocaCaptura,choquesBocaCaptura,unionEnviadosCaptura,repartirEnviadosCaptura,erroresPruebasSimplesCaptura,dtoPasosTrabajoCaptura} from '@/components/captura/capturaSimple.mjs';
 import './captura-orden.css';
+import { useCambiosSinGuardar } from '@/lib/recargaSegura';
 
 // R-60/CA-060: nombres y orden de los cuatro tipos según la SPEC.
 export const TIPOS_EDITOR=NOMBRES_TIPO_CAPTURA;
@@ -239,7 +240,10 @@ export default function CapturaOrdenPage(){
  // Paso 4 · Colorímetro: las guías de color vigentes de Configuración (144), las mismas que valida el servidor al guardar.
  const [guias,setGuias]=useState([]);
  useEffect(()=>{let live=true;setGuias([]);if(!contextId)return;api('/captura/colores',{headers:{'X-Order-Context':contextId}}).then(d=>{if(live)setGuias(d.items??[]);}).catch(()=>{});return()=>{live=false;};},[contextId]);
- useEffect(()=>{setClinicalReport(null);if(!saved?.order_id||!contextId||dirty)return;let active=true;api(`/captura/ordenes/${saved.order_id}/reporte-clinico`,{headers:{'X-Order-Context':contextId}}).then(report=>{if(active)setClinicalReport(report);}).catch(()=>{});return()=>{active=false;};},[saved?.order_id,saved?.revision,saved?.header_revision,saved?.works,contextId,dirty]);
+ // El reporte se pide una vez por versión de la orden: recargar la orden con las mismas revisiones trae un arreglo `works`
+ // nuevo, pero no cambia la firma y no repite la petición.
+ const clinicalReportKey=saved?.order_id?[saved.order_id,saved.revision,saved.header_revision,...(saved.works??[]).map(w=>`${w.work_id}:${w.work_revision}`)].join('|'):'';
+ useEffect(()=>{setClinicalReport(null);if(!saved?.order_id||!contextId||dirty)return;let active=true;api(`/captura/ordenes/${saved.order_id}/reporte-clinico`,{headers:{'X-Order-Context':contextId}}).then(report=>{if(active)setClinicalReport(report);}).catch(()=>{});return()=>{active=false;};},[clinicalReportKey,contextId,dirty]);// eslint-disable-line react-hooks/exhaustive-deps
  const clinicalReportCurrent=Boolean(!dirty&&clinicalReport&&String(clinicalReport.order_revision)===String(saved?.revision)&&String(clinicalReport.header_revision)===String(saved?.header_revision)&&clinicalReport.work_revisions?.length===(saved?.works??[]).length&&(saved?.works??[]).every(w=>clinicalReport.work_revisions?.some?.(v=>v.work_id===w.work_id&&String(v.revision)===String(w.work_revision))));
  const attempt=useRef(null),inFlight=useRef(false),submitPreparing=useRef(false),seq=useRef(0);const {enviarComando}=useCommand();
  const contextGroups=useMemo(()=>gruposContextos(contexts),[contexts]);
@@ -267,6 +271,9 @@ export default function CapturaOrdenPage(){
  const portalQuote=useCotizacionPortal({request:portalRequest,enviarComando,money:true,enabled:portalMoney&&(!saved||portalDraft)&&!readOnly&&!busy&&!uncertain&&!recoveryRequired&&!reviewIncomplete&&!budgetIncomplete&&!stateIncomplete&&!repetitionIncomplete&&!(printIncomplete||exocadIncomplete)&&!changeRequestsIncomplete&&!workValidityIncomplete&&(!saved||!dirty)&&!filesIncomplete&&!proofPending,validate:validatePortal});
  const quotePending=portalQuote.busy||portalQuote.uncertain,locked=editorLocked||quotePending;
  const navigationPending=casePending||nativePending||busy||preparingDirect||uncertain||quickDentistPending||recoveryRequired||reviewIncomplete||budgetIncomplete||stateIncomplete||repetitionIncomplete||printIncomplete||exocadIncomplete||changeRequestsIncomplete||workValidityIncomplete||filesIncomplete||proofPending||quotePending||hasStaged;
+ // Única excepción a la regla única de cambios sin guardar (David, 2026-11-22; FUERA_DE_LA_REGLA en lib/recargaSegura.js):
+ // Captura conserva su propio flujo de salida y sus avisos al cerrar la pestaña; esta marca solo impide la recarga automática.
+ useCambiosSinGuardar('captura',dirty||navigationPending);
  const blocker=useBlocker(useCallback(({currentLocation,nextLocation})=>!internalNavigation.current&&(dirty||navigationPending)&&(currentLocation.pathname!==nextLocation.pathname||currentLocation.search!==nextLocation.search),[dirty,navigationPending]));
  const [savingExit,setSavingExit]=useState(false);
  const conversionEdit={...payloadCaptura(form,contextId,chosenCustomer),expected_revision:String(saved?.revision??'1'),reason:reason.trim()};

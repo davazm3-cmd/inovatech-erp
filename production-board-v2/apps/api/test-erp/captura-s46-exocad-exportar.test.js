@@ -42,7 +42,7 @@ const mapping={roles:[{role:'unidad',pontic_type:null,abutment_type:null,restora
 function editBody(dto){return{contract_version:'2',context_id:f.laboratory,customer_id:dto.customer_id,expected_revision:dto.revision,reason:'Cambio de instrucciones CAD SINTÉTICO',header:{patient_reference:dto.header.patient_reference,requesting_dentist_id:dto.header.requesting_dentist_id,dentition:dto.header.dentition,received_at:dto.header.received_at,requested_due_date:dto.header.requested_due_date,instructions:'Instrucción revisada CAD SINTÉTICA'},tooth_states:dto.tooth_states,works:dto.works.map(w=>({client_work_key:w.work_id,work_id:w.work_id,catalog_item_id:w.catalog_item_id,catalog_item_version:w.catalog_item_version,quantity:w.quantity,description:w.description,instructions:w.instructions,urgent:w.urgent,requested_due_date:w.requested_due_date,lines:w.lines}))};}
 
 // S46-T1 · CA-150, CA-151 y CA-156 (R-150, R-151, R-156). Todo SINTÉTICO. Lo que exige DentalDB (R-157) no se simula aquí.
-const T=[13,14,15,16,17],sueltas=T.map(tooth=>({tooth,role:'unidad'})),ANT=T.map(t=>t+30);
+const T=[13,14,15,16,17],sueltas=T.map(tooth=>({tooth,role:'unidad'}));
 const lineas=xml=>xml.replace(/^﻿/,'').split('\r\n');
 const hijos=xml=>lineas(xml).filter(l=>/^ {2}<[A-Za-z]/.test(l)).map(l=>l.match(/^ {2}<([A-Za-z]+)/)[1]);
 const numeros=xml=>[...xml.matchAll(/<Number>(\d+)<\/Number>/g)].map(m=>Number(m[1]));
@@ -117,7 +117,7 @@ test('CA-150 / V-302 (A10): el portal no tiene la acción aun con el permiso; el
 
 test('CA-151 (R-151): UTF-8 con BOM, CRLF, sangría de 2, raíz Treatment con hijos en orden, PatientName vacío, ToothColor común o «---», WorkParams solo si la configuración lo trae',async()=>{
  await configure({...configuration,patient_label:'nombre'});
- const nombre=`Paciente S46 SINTÉTICO ${randomUUID()}`,mk=async(shades)=>{const o=await exportable(sueltas.map((t,i)=>({...t,shade_other:shades[i]})));return o;};
+ `Paciente S46 SINTÉTICO ${randomUUID()}`;const mk=async(shades)=>{const o=await exportable(sueltas.map((t,i)=>({...t,shade_other:shades[i]})));return o;};
  const comun=await mk(Array(5).fill('Color S46 SINTÉTICO')),r=await post(admin,path(comun.id)+'/exportar',exportBody(comun.dto));assert.equal(r.status,201,JSON.stringify(r.body));
  const buf=await contenido(r.body.attachment_id),xml=buf.toString('utf8');
  assert.equal(buf.subarray(0,3).toString('hex'),'efbbbf');assert.ok(!xml.slice(1).includes('﻿'));

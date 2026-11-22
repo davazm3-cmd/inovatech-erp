@@ -526,7 +526,8 @@ test('G · «Aceptar doctores sin clínica» apagado: el alta exige una clínica
     // antes del render (falla intermitente en la corrida de tres carriles del 2026-10-07; el servidor ya había respondido 422).
     await rec.page.waitForFunction(b => b.disabled, await registrar.elementHandle(), {timeout: 5000}).catch(() => {});
     assert.equal(await registrar.isDisabled(), true, 'sin clínica no se registra');
-    await dlg.locator('label').filter({has: rec.page.locator('input[type="checkbox"]')}).first().click();
+    // Una sola clínica por doctor (DP30, `1af7bf6`): se elige con su botón de opción.
+    await dlg.getByRole('radiogroup', {name: 'Clínica para la que trabaja'}).locator('label').filter({has: rec.page.locator('input[type="radio"]')}).first().click();
     assert.equal(await registrar.isDisabled(), false, 'con una clínica sí');
     await registrar.click();
     await rec.page.locator('[data-sonner-toast]').getByText('Doctor registrado').first().waitFor();

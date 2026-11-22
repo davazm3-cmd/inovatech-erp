@@ -1,7 +1,7 @@
 import {test,before,after} from 'node:test';
 import assert from 'node:assert/strict';
 import pg from 'pg';
-import {owner,config,nuevaApp,cliente,sesion,capturarOrden} from './helpers.js';
+import {owner,nuevaApp,cliente,sesion,capturarOrden} from './helpers.js';
 let app,http,admin,recepcion,queries=0;
 const original=pg.Client.prototype.query;
 before(async()=>{

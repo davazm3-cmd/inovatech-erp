@@ -68,7 +68,7 @@ export async function publicarPresupuestoCaptura(c,config,{auth,key,orderId,body
 // Optional edit/portal-accept dependencies are injected by the server, never by HTTP.
 // They must reuse the native editor and R233 reference validator; no parallel clinical persistence.
 export async function convertirPresupuestoCaptura(c,config,{auth,key,orderId,body,editarPresupuesto,aceptarCotizacionPortal}){
- const {context,authority}=await autorizarPresupuestoCaptura(c,config,auth,{orderId,contextId:body.context_id,lock:true});
+ const {context}=await autorizarPresupuestoCaptura(c,config,auth,{orderId,contextId:body.context_id,lock:true});
  const item=await leerCicloCaptura(c,config,orderId,{lock:true}),side=lab(context)?'laboratorio':'clinica';
  validarConversionPresupuesto(item,{expectedRevision:body.expected_revision,today:await labToday(c,config),confirmed:body.confirmed,side,channel:body.confirmation_channel,confirmedBy:body.confirmed_by});
  await confirmarArchivosCaptura(c,config,{orderId,auth,context,attachment_ids:body.attachment_ids,scan_link_ids:body.scan_link_ids});

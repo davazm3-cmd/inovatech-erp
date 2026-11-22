@@ -8,7 +8,7 @@ import {capturarConfiguracion, restaurarConfiguracion} from './captura-configura
 
 const base = '/api/v1/captura/ordenes';
 const run = randomUUID();
-let app, http, lab, staffS, designatedS, indS, customer, dentist, independent, item, ctx, previousSettings, previousPolicy;
+let app, http, lab, staffS, indS, customer, dentist, independent, item, ctx, previousSettings, previousPolicy;
 const get = (session, context, path) => http.raw(session, {url: path, headers: {'x-order-context': context}});
 const read = (session, context, id, suffix = '') => get(session, context, `${base}/${id}${suffix}`);
 const patientOf = tag => `Presupuesto S39 SINTÉTICO ${run} ${tag}`;
@@ -71,7 +71,7 @@ const reviewStatus = async id => (await owner.query('SELECT review_status FROM o
 before(async () => {
   previousSettings = await capturarConfiguracion(owner, config.labId, ['comercial.precios', 'ordenes.presupuestos', 'ordenes.duplicados', 'clientes.independientes']);
   app = await nuevaApp({dispatcher: false}); http = cliente(app);
-  lab = await sesion('admin'); staffS = await sesion('logistica'); designatedS = await sesion('coordinador'); indS = await sesion('admin');
+  lab = await sesion('admin'); staffS = await sesion('logistica'); await sesion('coordinador'); indS = await sesion('admin');
   const c = await owner.connect();
   try {
     await c.query('BEGIN');

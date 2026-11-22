@@ -9,6 +9,7 @@ import { cn } from '@/lib/utils';
 import { useApiQuery, useCommand } from '@/lib/useApi';
 import { api } from '@/lib/api';
 import { useSession } from '@/lib/session';
+import { useCambiosSinGuardar } from '@/lib/recargaSegura';
 import { Aviso, AvisoVersionVigente, Campo, CompactTable, Consulta, EstadoPill, NativeSelect, RestrictedState, avisarCambio, leerDeLista, mensajeError, pesos, useRecargaAlCambiar, useVersionVigente } from './shared';
 
 const PRECIO = /^(0|[1-9][0-9]{0,11})(\.[0-9]{1,2})?$/;
@@ -184,6 +185,7 @@ function MatrizPrecios({ onListasChanged, version }) {
   const query = useApiQuery('/configuracion/precios');
   useEffect(() => { if (version) query.reload(); }, [version]); // eslint-disable-line react-hooks/exhaustive-deps
   const [borrador, setBorrador] = useState({});
+  useCambiosSinGuardar('precios', Object.keys(borrador).length > 0, { etiqueta: 'las listas de precios' }); // regla única (lib/recargaSegura.js)
   const [motivo, setMotivo] = useState('');
   const [agregando, setAgregando] = useState(false);
   const [retirando, setRetirando] = useState(null);

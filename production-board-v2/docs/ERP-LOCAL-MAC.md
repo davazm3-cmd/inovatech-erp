@@ -27,6 +27,21 @@ npm ci --ignore-scripts --no-audit --no-fund
 npx playwright install chromium   # solo si va a correr las pruebas de navegador
 ```
 
+4. Gancho de Git `pre-push` (versionado en `.githooks/`), una vez por clon; vale para todos sus worktrees. Desde la raíz
+   del repositorio:
+
+```sh
+git config core.hooksPath .githooks
+git config --get core.hooksPath   # debe decir .githooks
+```
+
+   Antes de cada `git push` corre `npm run verificar` sobre el commit que se sube y bloquea la subida si algo falla.
+   Revisa lint, build, `npm test`, las migraciones integradas contra la última `origin/dev` conocida (no hace fetch),
+   `npm audit` y gitleaks sobre los commits que el remoto aún no tiene. Tarda unos 20 s. Necesita Node 22 (lo toma de nvm
+   si la terminal tiene otro) y gitleaks o Docker. Lint, build y unitarias ven el árbol de trabajo; si hay cambios sin
+   commit, la tabla lo avisa. No se salta con `git push --no-verify` sin el OK de David (AGENTS.md, §Verificación). A
+   mano: `npm run verificar` (opciones en `dev/erp/verificar-pr.mjs`).
+
 ## 2. Primer arranque
 
 ```sh

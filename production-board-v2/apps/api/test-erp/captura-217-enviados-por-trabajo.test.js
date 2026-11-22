@@ -3,7 +3,7 @@
 import{before,after,test}from'node:test';import assert from'node:assert/strict';import{randomUUID}from'node:crypto';
 import{instalarCalendarioSintetico}from'./captura-configuracion-fixture.js';
 import{config,owner,USERS,nuevaApp,cliente,sesion}from'./helpers.js';
-import{prepararContextoSondas,cotizarSonda,conceptoSonda,definicionSonda,lineaSonda,trabajoSonda,cuerpoSonda,crearSonda}from'./captura-paridad-clinica-builder.mjs';
+import{prepararContextoSondas,cotizarSonda,conceptoSonda,definicionSonda,lineaSonda,trabajoSonda,cuerpoSonda}from'./captura-paridad-clinica-builder.mjs';
 let app,http,admin,env,item;
 const lab=config.labId,sfx=randomUUID().slice(0,8);
 const L='/api/v1/logistica';

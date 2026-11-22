@@ -1,7 +1,7 @@
 import {test, before, after} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
-import {owner, sesion, nuevaApp, cliente, config, pagosYCostos, ALMACEN_PRINCIPAL} from './helpers.js';
+import {owner, sesion, nuevaApp, cliente, config, pagosYCostos} from './helpers.js';
 import {auditarInventario} from '../src/dominio/consistencia-inventario.js';
 
 // D17 (David, 2026-10-04; migración 046): carga inicial de inventario por CSV validada, sobre PostgreSQL real con los comandos
@@ -14,7 +14,6 @@ import {auditarInventario} from '../src/dominio/consistencia-inventario.js';
 let app, http;
 const S = {};
 const lab = config.labId;
-const PRINCIPAL = ALMACEN_PRINCIPAL;
 const sufijo = randomUUID().slice(0, 6).toUpperCase();
 let seq = 0;
 const codigo = p => `${p}-${sufijo}-${++seq}`;
@@ -288,7 +287,7 @@ test('AUD-22 (revisión): un costo capturado de más de 10 enteros es un error d
     const v = (await validar(grande)).body;
     assert.deepEqual(v.lines.map(l => [l.errors.length > 0, l.cost_origin, l.unit_cost]), [[true, null, null], [false, 'capturado', '9999999999.9999']],
       JSON.stringify(v.lines));
-    assert.match(v.lines[0].errors[0], /^Costo unitario inválido «12345678901»: un número mayor que cero y menor que diez mil millones, con punto decimal y hasta 4 decimales; déjelo vacío/);
+    assert.match(v.lines[0].errors[0], /^Costo unitario inválido «12345678901»: un número mayor que cero y menor que diez mil millones, con punto decimal y hasta 4 decimales; déjalo vacío/);
     const antes = await tablas();
     const r = await cargar(grande);
     assert.deepEqual([r.status, r.body.code], [422, 'CARGA_INVALIDA'], JSON.stringify(r.body));

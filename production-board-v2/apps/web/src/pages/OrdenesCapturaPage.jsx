@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link, Navigate, useLocation, useParams, useSearchParams } from 'react-router-dom';
+import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { ClipboardList, LayoutDashboard, LogOut, PackageSearch, UserRound } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { api } from '@/lib/api';
@@ -90,9 +90,3 @@ function iniciales(nombre = '') {
   return nombre.split(/[\s·]+/).filter(Boolean).slice(0, 2).map((p) => p[0].toUpperCase()).join('');
 }
 
-// Direcciones anteriores (/captura/ordenes, /alta-local): llevan a /ordenes con la misma orden, consulta y ancla.
-export function RedirigirAOrdenes({ seguimiento = false }) {
-  const { id } = useParams();
-  const { search, hash } = useLocation();
-  return <Navigate replace to={`/ordenes${id ? `${seguimiento ? '/orders' : ''}/${id}` : ''}${search}${hash}`} />;
-}

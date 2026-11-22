@@ -67,8 +67,29 @@ server {
         proxy_set_header X-Forwarded-Host $http_x_forwarded_host;
     }
 
+    # Tanda 1 (David, 2026-11-19): las partes del portal llevan huella en el nombre (Vite: nombre-<8 caracteres>.ext).
+    # Las que la llevan se guardan para siempre; un archivo de /assets que no existe responde 404, nunca index.html,
+    # para que el portal detecte el fallo de carga tras un despliegue. add_header no se hereda: se repiten las de seguridad.
+    location ^~ /assets/ {
+        try_files $uri =404;
+        add_header Strict-Transport-Security "max-age=31536000" always;
+        add_header Referrer-Policy "no-referrer" always;
+        add_header X-Content-Type-Options "nosniff" always;
+        location ~ "-[A-Za-z0-9_-]{8}\.[A-Za-z0-9]+$" {
+            try_files $uri =404;
+            # Sin «always»: nginx solo la pone en respuestas correctas (200, 304…), nunca en un 404.
+            add_header Cache-Control "public, max-age=31536000, immutable";
+            add_header Strict-Transport-Security "max-age=31536000" always;
+            add_header Referrer-Policy "no-referrer" always;
+            add_header X-Content-Type-Options "nosniff" always;
+        }
+    }
+
+    # index.html y las rutas del portal (que responden con index.html): el navegador revalida siempre (no-cache), así
+    # que tras un despliegue pide las partes nuevas.
     location / {
         try_files $uri $uri/ /index.html;
+        add_header Cache-Control "no-cache" always;
         add_header Content-Security-Policy "default-src 'self'; script-src 'self' 'sha256-fsTzI+NGZgNBdbYA141Kyco8/0ktywEpjs005bdTPEo='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self' ${OIDC_ORIGIN}; frame-ancestors 'none'" always;
         add_header Strict-Transport-Security "max-age=31536000" always;
         add_header Referrer-Policy "no-referrer" always;

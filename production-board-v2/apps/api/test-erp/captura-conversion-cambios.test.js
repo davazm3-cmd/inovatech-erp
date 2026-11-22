@@ -125,7 +125,7 @@ test('CA-167: personal agrega un trabajo, no ve importes y laboratorio cotiza de
  const path=`/api/v1/captura/ordenes/${f.order}/presupuesto`;
  // Sin la casilla el personal no ve el presupuesto: V-310.
  const sinCasilla=await http.post(portal,`${path}/conversion-preview`,{context_id:staffContext,expected_revision:f.revision,edit:candidate},{extraHeaders:headers});assert.equal(sinCasilla.status,403,JSON.stringify(sinCasilla.body));assert.equal(sinCasilla.body.code,'NO_AUTORIZADO');
- const{preview,converted}=await conCasilla(async()=>{
+ const{converted}=await conCasilla(async()=>{
  const preview=await http.post(portal,`${path}/conversion-preview`,{context_id:staffContext,expected_revision:f.revision,edit:candidate},{extraHeaders:headers});
  assert.equal(preview.status,200,JSON.stringify(preview.body));assert.equal(preview.body.canReadAmounts,false);assert.equal(preview.body.quote_reference,null);assert.ok(!('quote'in preview.body));
  const converted=await http.post(portal,`${path}/convertir`,{context_id:staffContext,expected_revision:f.revision,quote_revision:'1',confirmed:true,edit:candidate,quote_reference:null},{extraHeaders:headers});
@@ -161,7 +161,7 @@ test('R233/CA167: price changes reject atomically; new viewed price persists acc
 });
 test('R167: staff edited preview/conversion never receives prices or financial reference',async()=>{
  const f=await budget(),candidate=edit(f,staffContext),path=`/api/v1/captura/ordenes/${f.order}/presupuesto`,headers={'x-order-context':staffContext};
- const{preview,converted}=await conCasilla(async()=>{
+ await conCasilla(async()=>{
  const preview=await http.post(portal,`${path}/conversion-preview`,{context_id:staffContext,expected_revision:f.revision,edit:candidate},{extraHeaders:headers});assert.equal(preview.status,200,JSON.stringify(preview.body));assert.equal(preview.body.canReadAmounts,false);assert.equal(preview.body.quote_reference,null);assert.ok(!('quote'in preview.body));
  const converted=await http.post(portal,`${path}/convertir`,{context_id:staffContext,expected_revision:f.revision,quote_revision:'1',confirmed:true,edit:candidate,quote_reference:null},{extraHeaders:headers});assert.equal(converted.status,200,JSON.stringify(converted.body));assert.equal(converted.body.initial_quote_revision,null);assert.ok(!('total'in converted.body));
  return{preview,converted};});

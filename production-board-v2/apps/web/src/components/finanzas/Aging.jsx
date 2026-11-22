@@ -83,7 +83,11 @@ export function DecisionPorDecidirDialog({ cargo, onClose, puedeAcreditar = fals
         <div className="grid min-w-0 grid-cols-1 gap-3">
           <p className="rounded-md border bg-muted/30 px-3 py-2 text-[11px] text-muted-foreground">
             Cargo <span className="font-mono text-foreground">{cargo?.folio}</span> · vence {cargo?.due_date} · saldo vigente{' '}
-            <span className="font-mono font-semibold text-foreground" data-testid="fin-decision-saldo">{cuenta.loading ? '…' : money(vigente?.balance ?? cargo?.balance)}</span>
+            <span className="font-mono font-semibold text-foreground" data-testid="fin-decision-saldo">
+              {/* Hasta leer la cuenta no hay saldo vigente que mostrar: el de la línea puede estar viejo (en el primer dibujo
+                  `loading` aún es false porque la consulta arranca en el efecto). Si la lectura falla, no se inventa uno. */}
+              {cuenta.error ? '—' : (cuenta.loading || !cuenta.data) ? '…' : money(vigente?.balance ?? cargo?.balance)}
+            </span>
           </p>
           {cuenta.data && !porDecidir && <p className="text-[11px] text-amber-700">Este cargo ya no está por decidir (se decidió o su saldo llegó a cero).</p>}
           <div className="grid gap-2" role="radiogroup" aria-label="Decisión sobre el saldo">
@@ -93,7 +97,7 @@ export function DecisionPorDecidirDialog({ cargo, onClose, puedeAcreditar = fals
             </OpcionDecision>
             <OpcionDecision valor="se_acredita" actual={decision} onElegir={setDecision} titulo="Se acredita" disabled={!puedeAcreditar}
               aviso={puedeAcreditar ? null : 'No disponible para tu sesión: «se acredita» emite una nota de crédito y pide también el permiso de facturar (lo asigna el administrador del laboratorio).'}>
-              Se emite una nota de crédito por todo el saldo ({money(vigente?.balance ?? cargo?.balance)}) y el cargo queda sin saldo.
+              Se emite una nota de crédito por todo el saldo ({cuenta.error ? '—' : (cuenta.loading || !cuenta.data) ? '…' : money(vigente?.balance ?? cargo?.balance)}) y el cargo queda sin saldo.
             </OpcionDecision>
           </div>
           <div className="grid gap-1.5">
@@ -156,7 +160,11 @@ export function RevertirDecisionDialog({ cargo, onClose }) {
           <p className="rounded-md border bg-muted/30 px-3 py-2 text-[11px] text-muted-foreground">
             Cargo <span className="font-mono text-foreground">{cargo?.folio}</span> · decidido «se cobra» por{' '}
             <span className="font-mono font-semibold text-foreground" data-testid="fin-revertir-importe">{money(cargo?.decision_amount)}</span> · saldo vigente{' '}
-            <span className="font-mono text-foreground">{cuenta.loading ? '…' : money(abierto?.balance ?? cargo?.balance)}</span>
+            {/* Como en la decisión: «…» hasta leer la cuenta (en el primer dibujo `loading` aún es falso y no hay datos) y «—» si falla;
+                el saldo de la línea solo se usa ya leída la cuenta, cuando el cargo no está entre los abiertos. */}
+            <span className="font-mono text-foreground" data-testid="fin-revertir-saldo">
+              {cuenta.error ? '—' : (cuenta.loading || !cuenta.data) ? '…' : money(abierto?.balance ?? cargo?.balance)}
+            </span>
           </p>
           {yaNoVigente && <p className="text-[11px] text-amber-700">Esa decisión ya no está vigente (se revirtió o el cargo se decidió otra vez).</p>}
           {!yaNoVigente && bloqueada && <p className="text-[11px] font-medium text-amber-800" data-testid="fin-revertir-dialogo-bloqueada">{TEXTO_NO_REVERTIBLE}</p>}

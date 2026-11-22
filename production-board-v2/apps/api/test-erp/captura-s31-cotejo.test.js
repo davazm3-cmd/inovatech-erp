@@ -1,7 +1,7 @@
 import {capturarConfiguracion,restaurarConfiguracion,instalarCalendarioSintetico} from './captura-configuracion-fixture.js';
 import test,{before,after}from'node:test';import assert from'node:assert/strict';import{randomUUID}from'node:crypto';import{owner,config,USERS,nuevaApp,cliente,sesion}from'./helpers.js';
 let app,http,admin,context,customer,dentist,route,list;
-let configuracionPrevia,modoPrevio,fin;
+let configuracionPrevia,modoPrevio;
 before(async()=>{
  modoPrevio=(await owner.query('SELECT config_revision FROM incorporation_config WHERE laboratory_id=$1',[config.labId])).rows[0]?.config_revision??null;
  configuracionPrevia=await capturarConfiguracion(owner,config.labId,['comercial.precios','clientes.estados','finanzas.credito','ordenes.presupuestos','laboratorio.calendario']);await instalarCalendarioSintetico(owner,config.labId,USERS.admin);
@@ -25,7 +25,6 @@ after(async()=>{
 const post=(path,body,options={})=>http.post(admin,path,body,{...options,extraHeaders:{...options.extraHeaders,'x-order-context':context}});
 async function dto(id){const r=await http.raw(admin,{url:`/api/v1/captura/ordenes/${id}`,headers:{'x-order-context':context}});assert.equal(r.status,200,JSON.stringify(r.body));return r.body;}
 const OK=(r,s=200)=>{assert.equal(r.status,s,JSON.stringify(r.body));return r.body;};
-const comRev=async id=>(await owner.query('SELECT coalesce((SELECT revision FROM capture_commercial_state WHERE laboratory_id=$1 AND order_id=$2),0)::text r',[config.labId,id])).rows[0].r;
 async function crear({prices=["100.00"],urgent=[],hook=null,quote=true,send=true,routing=true,sentItems=[],plans=null}={}){
  const c=await owner.connect();const items=[];try{await c.query('BEGIN');for(let i=0;i<prices.length;i++){const item=randomUUID();await c.query("INSERT INTO catalog_items(laboratory_id,id,category)VALUES($1,$2,'fija')",[config.labId,item]);await c.query(`INSERT INTO catalog_item_versions(laboratory_id,item_id,version,display_name,unit,details_schema_version,synthetic,enabled,concept_class,search_key,charge_unit,material_mode,restoration_kind,business_days)VALUES($1,$2,1,'Concepto S29 SINTÉTICO','pieza','sin-detalles-v1',true,true,'principal','s29-sintetico','pieza','no_aplica','definitiva',0)`,[config.labId,item]);await c.query("INSERT INTO catalog_item_version_roles(laboratory_id,item_id,version,role,admits_normal,admits_ausente,admits_implante)VALUES($1,$2,1,'unidad',true,false,false)",[config.labId,item]);await c.query("INSERT INTO price_list_items(laboratory_id,price_list_id,catalog_item_id,price_key,price,zero_declared,zero_reason)VALUES($1,$2,$3,'unico',$4,false,NULL)",[config.labId,list,item,prices[i]]);if(routing)await c.query('INSERT INTO catalog_item_routing(laboratory_id,catalog_item_id,line_id,route_id)VALUES($1,$2,$3,$4)',[config.labId,item,route.line_id,route.id]);items.push(item);}await c.query('COMMIT');}catch(e){await c.query('ROLLBACK');throw e;}finally{c.release();}
  const body={contract_version:'2',context_id:context,customer_id:customer,header:{patient_reference:'S29 SINTÉTICO '+randomUUID(),requesting_dentist_id:dentist,dentition:'adulta',received_at:null,requested_due_date:null,instructions:null},sent_items:sentItems,tooth_states:[],works:items.map((item,i)=>({client_work_key:randomUUID(),catalog_item_id:item,catalog_item_version:'1',quantity:'1',description:'Trabajo S29 '+i,instructions:null,urgent:Boolean(urgent[i]),...(plans?{planned_proofs:plans(i)}:{}),requested_due_date:null,lines:[{line_no:1,line_key:randomUUID(),catalog_item_id:item,catalog_item_version:'1',restoration_kind:'definitiva',arch:'superior',teeth:[{tooth:11+i,role:'unidad'}],connectors:[]}]}))};
@@ -36,13 +35,7 @@ async function crear({prices=["100.00"],urgent=[],hook=null,quote=true,send=true
  return f;
 }
 async function cotizar(f,{kind='guardada',reason=null}={}){const s=await dto(f.id),r=await post(`/api/v1/captura/ordenes/${f.id}/cotizacion`,{context_id:context,expected_revision:s.admin_revision,kind,reason});if(r.status===201)f.quoteRevision=r.body.quote_revision;return r;}
-async function urgencia(f,pct,w=0){const s=await dto(f.id);return post(`/api/v1/captura/ordenes/${f.id}/urgencia`,{context_id:context,expected_revision:s.works[w].admin_revision,work_id:s.works[w].work_id,pct,reason:'Urgencia fijada por el laboratorio S29 SINTÉTICA'});}
 async function accept(f){const state=await dto(f.id),date=(await owner.query("SELECT((clock_timestamp()AT TIME ZONE $1)::date+7)::text AS date",[config.laboratoryTimezone])).rows[0].date;return post(`/api/v1/captura/ordenes/${f.id}/aceptacion`,{context_id:context,expected_revision:state.admin_revision,expected_order_revision:state.revision,quote_revision:f.quoteRevision,priority:'normal',site_id:null,observations:null,commitments:state.works.map(w=>({work_id:w.work_id,committed_due_date:date,requested_due_date_response:null,reason_code:'otro',reason:'Fecha manual SINTÉTICA sin recepción'}))});}
-async function incorporar(f,workIds=null){const state=await dto(f.id);return post(`/api/v1/captura/ordenes/${f.id}/incorporacion`,{context_id:context,expected_revision:state.admin_revision,expected_order_revision:state.revision,quote_revision:f.quoteRevision,work_ids:workIds});}
-const qw=async(id,rev)=>(await owner.query('SELECT work_id,subtotal::text subtotal,dentist_discount_pct::text dpct,dentist_discount_base::text dbase,dentist_discount_amount::text damount,urgency_pct::text upct,urgency_base::text ubase,urgency_amount::text uamount,urgency_set_by,total::text total FROM order_quote_works WHERE laboratory_id=$1 AND order_id=$2 AND quote_revision=$3 ORDER BY work_id',[config.labId,id,rev])).rows;
-const adm=async id=>(await owner.query("SELECT frozen_at,amount::text amount,approved_at,incorporation_status,current_quote_revision::text cq,(SELECT count(*)::int FROM charges ch WHERE ch.laboratory_id=a.laboratory_id AND ch.order_id=a.order_id AND ch.kind='orden')AS cargos FROM order_admin a WHERE laboratory_id=$1 AND order_id=$2",[config.labId,id])).rows[0];
-const subirPrecio=(f,price)=>owner.query("UPDATE price_list_items SET price=$4,revision=revision+1 WHERE laboratory_id=$1 AND price_list_id=$2 AND catalog_item_id=$3 AND price_key='unico'",[config.labId,list,f.items[0],price]);
-const cuantasCot=async id=>(await owner.query('SELECT count(*)::int n FROM order_quotes WHERE laboratory_id=$1 AND order_id=$2',[config.labId,id])).rows[0].n;
 
 // Cobertura previa citada (no se duplica): CA-094/CA-134 total 1,550 y dos líneas de cobro en captura-s28-cotejo.test.js:91 y captura-paridad-clinica.test.js:25;
 // CA-134 sin columnas de dinero en captura-elementos.test.js:16; CA-137 plan propuesto por el servidor en captura-plan-publico.test.js:40-47 y alta atómica de plan en captura-plan-guardado.test.js:19;
@@ -65,7 +58,7 @@ test('CA-133 por API: el borrador sin elementos se guarda y no se envía; el ped
  assert.equal((await owner.query("SELECT count(*)::int n FROM business_events WHERE laboratory_id=$1 AND order_id=$2 AND type='orden_enviada'",[config.labId,f.id])).rows[0].n,0);
 });
 test('CA-133 DEC-CAP-94: con solo un enlace de escaneo el pedido se envía',async()=>{
- const f=await crear({send:false,quote:false});const s=await dto(f.id);
+ const f=await crear({send:false,quote:false});await dto(f.id);
  const scan=OK(await post(`${U(f.id)}/escaneos`,{context_id:context,url:'https://example.com/escaneo-s31-sintetico',replaces_link_id:null}),201);
  OK(await post(`${U(f.id)}/enviar`,{context_id:context,expected_revision:(await dto(f.id)).revision,attachment_ids:[],scan_link_ids:[scan.link_id]}));
  assert.deepEqual((await dto(f.id)).sent_items,[]);
@@ -133,7 +126,7 @@ test('CA-138 CASO-029: prueba de estructura y de bizcocho se envían a la vez si
 
 // ------------------------------------------------------------------ CA-141 (avisos)
 test('CA-141: enviar una prueba avisa al dentista con nombre e intento; la respuesta avisa a ordenes.gestionar con la nota',async()=>{
- const f=await aceptada();const s=await dto(f.id);
+ const f=await aceptada();await dto(f.id);
  const user=randomUUID(),ctx=randomUUID();await owner.query("INSERT INTO users(laboratory_id,id,display_name)VALUES($1,$2,'Dentista S31 SINTÉTICO')",[config.labId,user]);
  await owner.query("INSERT INTO order_contexts(laboratory_id,id,user_id,kind,customer_id,dentist_id)VALUES($1,$2,$3,'clinic_dentist',$4,$5)",[config.labId,ctx,user,customer,dentist]);
  for(const p of['orders.read','proofs.approve','proofs.request_adjustments'])await owner.query('INSERT INTO order_context_grants(laboratory_id,context_id,permission)VALUES($1,$2,$3)',[config.labId,ctx,p]);
