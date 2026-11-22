@@ -6805,6 +6805,29 @@ falla la descarga de una parte (`710a6b1`) y si, al cambiar de módulo, la panta
    disparador de la recarga automática: una vez si no hay nada que perder, con aviso si se repite en 2 minutos o si hay
    algo que perder. Un 401 no recarga: avisa que la sesión venció.
 
+### Web · regla única de cambios sin guardar (David, 2026-11-22)
+
+Toda pantalla con marca propia (`useCambiosSinGuardar`, `apps/web/src/lib/recargaSegura.js`) cumple lo mismo:
+(a) cambiar de módulo pregunta con un solo diálogo genérico, «Cambios sin guardar» (`components/layout/ConfirmarSalida.jsx`,
+guarda en `lib/guardaSalida.js`), que nombra lo que se descartaría; (b) cerrar o recargar la pestaña pregunta
+(`beforeunload` global, solo con marcas propias, nunca por texto tecleado en buscadores o filtros); (c) si falta una
+parte del portal, no se recarga sola. Hoy la tienen Configuración (secciones versionadas, Tiempos, Checklist, Precios),
+Mi cuenta (perfil y preferencias) y el editor de rutas de Producción. Cambiar de categoría en Configuración y cerrar el
+editor de rutas sin salir de Producción (← Rutas, subpestañas de Rutas, pestañas de Producción) preguntan con el mismo
+diálogo. Una pantalla que se desmonta sin guardar ni descartar borra su marca sola. Prueba:
+`tests/cambios-sin-guardar-regla.e2e.mjs`.
+
+1. **Captura es la única excepción** (`FUERA_DE_LA_REGLA` en `recargaSegura.js`): conserva su propio flujo de salida y
+   sus avisos al cerrar la pestaña; su marca solo impide la recarga automática. Ninguna otra pantalla se agrega a esa
+   excepción.
+2. **Atrás y Adelante del navegador no pasan por la guarda.** Cambian la dirección sin preguntar; la pantalla con marca
+   se desmonta (y su borrador se pierde) o, si la parte del módulo destino falta, se sostiene bajo el aviso sin recargar.
+   En ese aviso, «Seguir aquí» hace Atrás: si se llegó con Atrás, retrocede una entrada más en vez de volver a la pantalla.
+3. **Sin cubrir: navegación dentro de Producción desde fuera del editor.** Con el editor de rutas abierto, un indicador
+   o acceso rápido del tablero general que lleve a otra pestaña de Producción cambia la dirección antes de cualquier
+   guarda y `ProduccionPage` cambia de pestaña en su efecto de acceso rápido. Cubrirlo requiere lógica nueva (una guarda
+   en `irA` del tablero para el mismo módulo, o en ese efecto), no solo una llamada; queda para decisión de David.
+
 ### Web · sin barrera de errores y modales que se cierran sin preguntar (David, 2026-11-21)
 
 Anotado sin cambiar código; evidencia de una prueba en navegador con `admin-lab` y datos de ejemplo (copia temporal,
