@@ -6804,3 +6804,27 @@ falla la descarga de una parte (`710a6b1`) y si, al cambiar de módulo, la panta
    ya no existe tras el despliegue, error de red o sin conexión) o hasta que el usuario recarga. Esa falla es el único
    disparador de la recarga automática: una vez si no hay nada que perder, con aviso si se repite en 2 minutos o si hay
    algo que perder. Un 401 no recarga: avisa que la sesión venció.
+
+### Web · sin barrera de errores y modales que se cierran sin preguntar (David, 2026-11-21)
+
+Anotado sin cambiar código; evidencia de una prueba en navegador con `admin-lab` y datos de ejemplo (copia temporal,
+borrada), en el arnés aislado.
+
+1. **La web no tiene barrera de errores.** Cualquier fallo al dibujar una pantalla tumba el portal completo: se ve la
+   pantalla genérica de React Router «Unexpected Application Error», en inglés, y hay que recargar. Caso encontrado:
+   Dentistas › «Permisos del portal de la clínica» (`PortalConfigDialog`, `components/dentistas/Dialogos.jsx`) al
+   cerrarse con clic fuera, Esc o Cancelar, desde la ficha de la clínica y desde «Vista previa del portal»; se corrige
+   en la rama `fix/permisos-portal-cerrar`. La falta de barrera sigue para cualquier otro fallo.
+2. **Los modales se cierran con un clic fuera sin preguntar y se pierde lo elegido.** Los `Dialog`/`Sheet` de Radix
+   (y sus envolturas) no interceptan el clic fuera. Con un modal abierto y datos elegidos, el primer clic en la barra de
+   módulos cierra el modal sin aviso y no cambia de módulo; el segundo clic cambia de módulo. Probados:
+   - Un clic cierra, el segundo cambia de módulo: Inventarios › Conteos › Iniciar conteo cíclico; Unidades › Abrir
+     unidad física; Por caducar › Dar de baja; Proveedores › Editar; Equipos › Vida útil › Planificar reposición;
+     Finanzas › Cobranza › Caso; Logística › Consolidador › Crear envío; Despacho › Nueva ruta; Recepción › Editar
+     recolección; Recepción › Vincular orden.
+   - Modal dentro de otro modal (tres clics: cierra el interior, luego el exterior, luego cambia de módulo):
+     Inventarios › Existencias › Asignar ubicación (dentro del lote); Inventarios › Catálogo › Editar artículo (dentro
+     del artículo); Dentistas › Editar contacto (dentro de la ficha).
+   - Se cierra y tumba el portal: Dentistas › Permisos del portal (punto 1).
+   - No ejecutados: Material entregado › Dar de baja (no apto), Nómina › Marcar como pagado y Caja › Conciliar (los datos
+     de ejemplo no traen el caso que habilita el botón); Reorden › Punto de reorden (no se encontró el botón que lo abre).
