@@ -1,10 +1,13 @@
 # Verificación de Inovatech ERP (autorizada por David el 2026-10-05). Sin despliegues, sin tareas programadas y sin
-# servicios externos. Solo corre a mano (workflow_dispatch): en un repositorio privado cada job gasta minutos pagados de
-# GitHub Actions, y David decidió el 2026-10-20 dejar de correrlo en cada pull request. La verificación de cada PR se
-# hace en local con el arnés aislado y su evidencia va en la descripción del PR.
+# servicios externos. En un repositorio privado cada job gasta minutos pagados de GitHub Actions. Desde el 2026-11-21
+# (David, ERP-TANDA1-INFORME.md §5 (c), opción 1) cada pull request a dev o main corre solo el job barato `migraciones`
+# (migraciones, lint, build, pruebas sin base, oráculo y secretos en un solo trabajo); la API, el clúster aislado, el
+# navegador y el volumen siguen a mano (workflow_dispatch). El gancho .githooks/pre-push cubre lo mismo en local.
 name: CI
 
 on:
+  pull_request:
+    branches: [dev, main]
   workflow_dispatch:
     inputs:
       navegador:
@@ -28,32 +31,9 @@ defaults:
     working-directory: production-board-v2
 
 jobs:
-  verificar:
-    name: Lint, compilación, pruebas sin base y oráculo
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
-        with:
-          node-version-file: production-board-v2/.nvmrc
-          cache: npm
-          cache-dependency-path: production-board-v2/package-lock.json
-      - run: npm ci --ignore-scripts --no-audit --no-fund
-      - run: npm run lint
-      - run: npm run build
-      - run: npm test
-      # Sondas 39/39 y comprobaciones K 8/8 (tests/oraculo/LEEME.md): C5 (David, 2026-11-09) retiró el descuento del dentista
-      # (S-06, S-31 y S-32, commit f3f0d52) y el descuento por línea, DP6 (S-09, S-41, K-04 y K-05, commit 374bf48). El total
-      # queda en 70/70 con los nueve casos de Convenio a precio de lista (C1; aclaración de David del 2026-11-19).
-      - name: El oráculo de dinero reproduce su resultado (70/70 · 39/39 · 8/8)
-        run: |
-          node tests/oraculo/calc-spec.mjs > /dev/null
-          git diff --exit-code -- tests/oraculo/resultados-spec.json
-          node -e "const r=require('./tests/oraculo/resultados-spec.json').resumen; if(r.total!=='70/70'||r.sondas!=='39/39'||r.comprobaciones_dec_cap_109!=='8/8'){console.error(r);process.exit(1)}"
-
   api:
     name: Suite de API (PostgreSQL y Keycloak reales, base de prueba nueva)
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     env:
@@ -82,6 +62,7 @@ jobs:
 
   aislado:
     name: Migrador y frontera de privilegios (clúster desechable)
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -94,24 +75,10 @@ jobs:
       - run: npm ci --ignore-scripts --no-audit --no-fund
       - run: npm run test:db-isolation
 
-  secretos:
-    name: Secretos (gitleaks)
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    defaults:
-      run:
-        working-directory: .
-    steps:
-      - uses: actions/checkout@v5
-        with:
-          fetch-depth: 0
-      - name: gitleaks sobre todo el historial (valores ocultos en el reporte)
-        run: docker run --rm -v "$PWD:/repo" -w /repo ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f git /repo --redact --no-banner
-
   migraciones:
-    name: Las migraciones integradas no se editan
+    name: Migraciones, lint, compilación, pruebas sin base, oráculo y secretos
+    timeout-minutes: 20
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
     defaults:
       run:
         working-directory: .
@@ -119,7 +86,7 @@ jobs:
       - uses: actions/checkout@v5
         with:
           fetch-depth: 0
-      # El nombre del job no cambia: la protección de main lo exige por ese nombre. La prueba sin base
+      # El id del job no cambia: dev/erp/ci-pasos.mjs lee este paso (el primero con run: |) por ese id. La prueba sin base
       # tests/migraciones-integradas.test.mjs ejecuta este mismo script sobre repositorios de git desechables, y npm run
       # verificar (dev/erp/verificar-pr.mjs) contra dev antes de cada push; ahí HASTA es el commit que se sube (aquí, HEAD).
       - name: Solo se agregan migraciones nuevas, con número mayor que la última integrada (AGENTS.md)
@@ -169,6 +136,31 @@ jobs:
           if [ "$fallo" != 0 ]; then exit 1; fi
           echo "Última integrada en la base: ${ultima:-ninguna}. Migraciones nuevas:"
           printf '%s\n' "${nuevas:-ninguna}"
+      # Lo que antes eran los jobs verificar y secretos, en este mismo trabajo para pagar un solo redondeo por minuto.
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: production-board-v2/.nvmrc
+          cache: npm
+          cache-dependency-path: production-board-v2/package-lock.json
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+        working-directory: production-board-v2
+      - run: npm run lint
+        working-directory: production-board-v2
+      - run: npm run build
+        working-directory: production-board-v2
+      - run: npm test
+        working-directory: production-board-v2
+      # Sondas 39/39 y comprobaciones K 8/8 (tests/oraculo/LEEME.md): C5 (David, 2026-11-09) retiró el descuento del dentista
+      # (S-06, S-31 y S-32, commit f3f0d52) y el descuento por línea, DP6 (S-09, S-41, K-04 y K-05, commit 374bf48). El total
+      # queda en 70/70 con los nueve casos de Convenio a precio de lista (C1; aclaración de David del 2026-11-19).
+      - name: El oráculo de dinero reproduce su resultado (70/70 · 39/39 · 8/8)
+        working-directory: production-board-v2
+        run: |
+          node tests/oraculo/calc-spec.mjs > /dev/null
+          git diff --exit-code -- tests/oraculo/resultados-spec.json
+          node -e "const r=require('./tests/oraculo/resultados-spec.json').resumen; if(r.total!=='70/70'||r.sondas!=='39/39'||r.comprobaciones_dec_cap_109!=='8/8'){console.error(r);process.exit(1)}"
+      - name: gitleaks sobre todo el historial (valores ocultos en el reporte)
+        run: docker run --rm -v "$PWD:/repo" -w /repo ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f git /repo --redact --no-banner
 
   navegador:
     name: Recorridos de navegador (manual)

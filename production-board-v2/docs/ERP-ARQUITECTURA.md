@@ -74,3 +74,5 @@ Decisiones técnicas vigentes que no tienen documento propio:
   y Amazon solo al pasar a producción.
 - **2026-10-22:** archivos fuera de la base, de 70 MiB como máximo.
 - **2026-10-20:** el CI solo corre a mano; cada PR lleva la tabla de `npm run verificar`.
+- **2026-11-21:** cada PR a dev o main corre el job barato `migraciones` (migraciones, lint, build, pruebas sin base,
+  oráculo y secretos en un solo trabajo); API, clúster aislado, navegador y volumen siguen a mano.

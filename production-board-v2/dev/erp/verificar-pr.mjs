@@ -1,12 +1,12 @@
-// Verificación previa a un PR en un solo comando (hoja de ruta, filas 18 y 19). El CI solo corre a mano (sus minutos se
-// pagan): cada PR lleva en su descripción esta tabla. Corre en orden y no se detiene al primer fallo, para que la tabla
-// diga todo lo aprobado, fallido, omitido y no ejecutado. Lo ejecuta el gancho versionado .githooks/pre-push (ERP-LOCAL-MAC
-// §1, punto 4); no se salta con --no-verify sin el OK de David (AGENTS.md).
+// Verificación previa a un PR en un solo comando (hoja de ruta, filas 18 y 19). En el CI cada PR corre solo el job barato
+// `migraciones` y lo demás va a mano (sus minutos se pagan): cada PR lleva en su descripción esta tabla. Corre en orden y
+// no se detiene al primer fallo, para que la tabla diga todo lo aprobado, fallido, omitido y no ejecutado. Lo ejecuta el
+// gancho versionado .githooks/pre-push (ERP-LOCAL-MAC §1, punto 4); no se salta con --no-verify sin el OK de David (AGENTS.md).
 //
 //   npm run verificar                 lint, build, unitarias, migraciones integradas contra dev, auditoría de dependencias
 //                                     y secretos de los commits que el remoto aún no tiene
 //   npm run verificar -- --hasta SHA  revisa ese commit en lugar de HEAD (migraciones y secretos; lo usa el gancho)
-//   npm run verificar -- --historial  secretos en todo el historial, como el job secretos del CI
+//   npm run verificar -- --historial  secretos en todo el historial, como el paso de secretos del job migraciones del CI
 //   npm run verificar -- --base       además test:db-isolation (clúster desechable)
 //   npm run verificar -- --api        además test:api completo en el arnés aislado (una sesión a la vez: avisar a las demás)
 //
