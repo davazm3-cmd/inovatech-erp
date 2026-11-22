@@ -6828,3 +6828,11 @@ borrada), en el arnés aislado.
    - Se cierra y tumba el portal: Dentistas › Permisos del portal (punto 1).
    - No ejecutados: Material entregado › Dar de baja (no apto), Nómina › Marcar como pagado y Caja › Conciliar (los datos
      de ejemplo no traen el caso que habilita el botón); Reorden › Punto de reorden (no se encontró el botón que lo abre).
+
+### Captura · CA-065 con CASO-033 omitido en `test:api` (David, 2026-11-21)
+
+`apps/api/test-erp/captura-s25-cotizacion-tipos.test.js:76` omite el caso «CA-065 CASO-033 (Convenio, 350 − 250 = 100)»
+porque depende del segmento Convenio y del descuento de línea, y la SPEC ya retiró los dos: los segmentos por C1 y el
+descuento por línea por C5 (R-104), decisiones de David del 2026-11-09. Es una de las 5 omisiones de `test:api`. Queda
+por decidir si CASO-033 se rehace sin segmento ni descuento de línea o se retira de CA-065 y de los 70 casos del oráculo;
+mientras, la omisión se conserva.
