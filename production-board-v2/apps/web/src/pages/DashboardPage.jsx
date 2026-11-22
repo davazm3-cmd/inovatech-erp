@@ -1,5 +1,5 @@
 import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
-import { lazySegura as lazy } from '@/lib/recargaSegura';
+import { lazySegura as lazy, motivoParaNoRecargar } from '@/lib/recargaSegura';
 import { Navigate, useLocation, useNavigate, useNavigationType } from 'react-router-dom';
 import { Helmet } from 'react-helmet';
 import { toast } from 'sonner';
@@ -66,6 +66,54 @@ async function comandoUP(enviar, path, body, { ok, reload }) {
   }
 }
 
+
+// Cambio de módulo (B03, David, 2026-11-21). React Router hace el cambio de `?modulo` como transición y React sostiene la
+// pantalla anterior mientras se descarga la parte del módulo nuevo; esa pantalla, con la dirección ya cambiada, sigue viva y
+// consultando. Por eso cada módulo lleva su propia clave en el punto de espera: sin nada que perder, el módulo saliente se
+// desmonta de inmediato. Si hay algo que perder (la regla de lib/recargaSegura.js: cambios sin guardar, texto escrito o una
+// escritura en curso), la clave no cambia y la pantalla anterior se sostiene como antes, para que un fallo de descarga no la
+// pierda (aviso con «Seguir aquí»).
+function useClaveModulo(modulo) {
+  const mostrada = useRef({ modulo, clave: `${modulo}#0`, n: 0 });
+  const actual = mostrada.current;
+  let siguiente = actual;
+  if (modulo !== actual.modulo) {
+    siguiente = motivoParaNoRecargar() !== null
+      ? { modulo, clave: actual.clave, n: actual.n }
+      : { modulo, clave: `${modulo}#${actual.n + 1}`, n: actual.n + 1 };
+  }
+  useEffect(() => { mostrada.current = siguiente; });
+  return { clave: siguiente.clave, sostenida: modulo !== actual.modulo && siguiente.clave === actual.clave };
+}
+// «Cargando módulo…» solo si la espera pasa de 300 ms; antes, nada (el área queda en blanco o con la pantalla sostenida).
+function useDespuesDe(ms, activo = true) {
+  const [listo, setListo] = useState(false);
+  useEffect(() => {
+    setListo(false);
+    if (!activo) return undefined;
+    const t = setTimeout(() => setListo(true), ms);
+    return () => clearTimeout(t);
+  }, [ms, activo]);
+  return activo && listo;
+}
+function CargandoModulo() {
+  const visible = useDespuesDe(300);
+  if (!visible) return <div className="flex flex-1" aria-hidden="true" />;
+  return <div className="flex flex-1 items-center justify-center gap-2 text-sm text-muted-foreground" role="status"><Loader2 className="h-4 w-4 animate-spin" /> Cargando módulo…</div>;
+}
+// Pantalla sostenida: el clic se registró aunque el módulo nuevo aún no esté; aviso encima de la pantalla anterior.
+function CargandoSobrePantalla({ activo }) {
+  const visible = useDespuesDe(300, activo);
+  if (!visible) return null;
+  return (
+    <div className="pointer-events-none absolute inset-x-0 top-2 z-20 flex justify-center">
+      <div className="flex items-center gap-2 rounded-md border bg-background px-3 py-1.5 text-sm text-muted-foreground shadow-sm" role="status" data-testid="cargando-modulo-sostenido">
+        <Loader2 className="h-4 w-4 animate-spin" /> Cargando módulo…
+      </div>
+    </div>
+  );
+}
+
 const DashboardPage = () => {
   const { enviarComando } = useCommand();
   const { can, session } = useSession();
@@ -88,9 +136,16 @@ const DashboardPage = () => {
     const mismo = destino === activeModule;
     // Mismo módulo sin pestaña que anotar: nada que cambiar (la página aplica la navegación rápida por su cuenta).
     if (mismo && !pestanaRestaurable(destino, tab, can)) return;
+    if (!mismo) setModuloPedido(destino);
     navigate({ pathname: location.pathname, search: direccionDe(destino, tab, can) }, { replace: mismo });
   };
   const setActiveModule = (id) => irA(id);
+  // Módulo pedido con un clic (actualización urgente: se ve aunque la transición siga pendiente). Se olvida en cuanto la
+  // dirección mostrada cambia (el módulo nuevo ya está, o «Seguir aquí» volvió atrás).
+  const [moduloPedido, setModuloPedido] = useState(null);
+  useEffect(() => { setModuloPedido(null); }, [location.key]);
+  const { clave: claveModulo } = useClaveModulo(activeModule);
+  const esperandoModulo = Boolean(moduloPedido && moduloPedido !== activeModule);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   // Encabezado operacional: expandido al entrar, compacto al hacer scroll.
   const [headerCompact, setHeaderCompact] = useState(false);
@@ -328,8 +383,9 @@ const DashboardPage = () => {
           </div>
         )}
         <AvisoConfiguracion pendientes={op.configPendiente} can={can} onAbrir={(categoria) => abrir({ module: 'configuracion', tab: categoria })} />
-        <Region id="contenido" tabIndex={-1} className="flex min-h-0 flex-1 flex-col outline-none">
-        <Suspense fallback={<div className="flex flex-1 items-center justify-center gap-2 text-sm text-muted-foreground" role="status"><Loader2 className="h-4 w-4 animate-spin" /> Cargando módulo…</div>}>
+        <Region id="contenido" tabIndex={-1} className="relative flex min-h-0 flex-1 flex-col outline-none">
+        <CargandoSobrePantalla activo={esperandoModulo} />
+        <Suspense key={claveModulo} fallback={<CargandoModulo />}>
         {tituloOculto && <h1 className="sr-only">{tituloOculto}</h1>}
         {op.status === 'loading' || (modules.length === 0 && !sinModulos) ? (
           <div className="flex flex-1 items-center justify-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /> Cargando datos del laboratorio…</div>
