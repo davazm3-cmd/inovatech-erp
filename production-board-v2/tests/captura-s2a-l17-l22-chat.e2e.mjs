@@ -30,7 +30,7 @@ test('L20 navegador: orden cerrada conserva hilo y ayuda, sin control de escritu
   const chat=page.getByRole('region',{name:'Chat de la orden'});
   await chat.getByText('Abrir chat de la orden').click({timeout:8000}).catch(async()=>assert.fail(`Sin chat: ${await page.locator('body').innerText()}`));
   await chat.getByText('Mensaje previo al cierre L20 SINTÉTICO').waitFor();
-  await chat.getByText('La orden está cerrada. El chat se conserva en sólo lectura.').waitFor();
+  await chat.getByText('La orden está cerrada. El chat se conserva en solo lectura.').waitFor();
   assert.equal(await chat.getByRole('button',{name:'Enviar mensaje'}).count(),0);
   assert.deepEqual(errors,[]);
  }finally{await browser?.close();await app?.close();await owner.end();}

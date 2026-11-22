@@ -47,13 +47,13 @@ export const pideArcadaCaptura=modo=>['barra','removible','arcada'].includes(mod
 // Maqueta del odontograma en arcada (David, 2026-11-12): «Ambas» solo donde el concepto se cobra por arcada y no es removible
 // (la removible lleva una sola arcada; shared/captura-odontograma.mjs, ARCADA_INVALIDA).
 export const arcadasCaptura=item=>{const d=item?.definition??item;return d?.charge_unit==='arcada'&&(item?.category??d?.category)!=='removible'?[...ARCADAS_SIMPLES,['ambas','Ambas']]:ARCADAS_SIMPLES;};
-export const TEXTO_SIN_ARCADA='Primero elija la arcada; después toque las posiciones.';
+export const TEXTO_SIN_ARCADA='Primero elige la arcada; después toca las posiciones.';
 export const enArcadaCaptura=(arch,tooth)=>arch==='ambas'||arcadaFDI(tooth)===arch;
 export const TEXTO_TOQUE_CAPTURA={
- unidad:'Toque los dientes de este trabajo.',
- implante:'Toque cada posición con implante.',
- barra:'Elija la arcada y toque cada posición con implante.',
- removible:'Elija la arcada. Un toque: diente que falta. Dos toques: gancho o apoyo. Tres: quitar.',
+ unidad:'Toca los dientes de este trabajo.',
+ implante:'Toca cada posición con implante.',
+ barra:'Elige la arcada y toca cada posición con implante.',
+ removible:'Elige la arcada. Un toque: diente que falta. Dos toques: gancho o apoyo. Tres: quitar.',
  arcada:'Solo elija la arcada.',
 };
 const papelBase=(item,modo)=>modo==='implante'?(rolesDe(item).find(r=>r.admits_implante)?.role??'unidad'):modo==='barra'?'anclaje_componente':(rolesDe(item).find(r=>r.admits_normal)?.role??'unidad');
@@ -62,10 +62,10 @@ const principal=w=>w.lines.find(l=>l.line_no===1)??w.lines[0];
 // Devuelve {form, aviso}. Solo cambia la línea principal del trabajo; la página recalcula los estados en boca.
 export function tocarDienteCaptura(form,workId,tooth,item){
  const next=structuredClone(form),work=next.works.find(w=>w.id===workId),line=work&&principal(work),modo=modoToqueCaptura(item);
- if(!line||!modo)return {form,aviso:'Elija primero el material del trabajo.'};
+ if(!line||!modo)return {form,aviso:'Elige primero el material del trabajo.'};
  if(modo==='arcada')return {form,aviso:'Este trabajo no lleva dientes: solo elija la arcada.'};
  if(pideArcadaCaptura(modo)){
-  if(!line.arch)return {form,aviso:'Elija primero la arcada.'};
+  if(!line.arch)return {form,aviso:'Elige primero la arcada.'};
   if(!enArcadaCaptura(line.arch,tooth))return {form,aviso:`El diente ${tooth} no es de la arcada ${line.arch}.`};
  }
  const actual=line.teeth.find(t=>t.tooth===tooth);
@@ -151,10 +151,10 @@ export function cobrarPruebasCaptura(form,workId,catalog){
  return next;
 }
 export function erroresPruebasSimplesCaptura(works){
- return works.flatMap((w,i)=>(w.planned_proofs??[]).filter(p=>activa(p)&&!p.id).flatMap((p,k)=>p.kind==='otro'?((p.other_text??'').trim()?[]:[`Trabajo ${i+1}: escriba cuál es la prueba ${k+1}.`]):p.proof_code?[]:[`Trabajo ${i+1}: elija la prueba ${k+1}.`]));
+ return works.flatMap((w,i)=>(w.planned_proofs??[]).filter(p=>activa(p)&&!p.id).flatMap((p,k)=>p.kind==='otro'?((p.other_text??'').trim()?[]:[`Trabajo ${i+1}: escribe cuál es la prueba ${k+1}.`]):p.proof_code?[]:[`Trabajo ${i+1}: elige la prueba ${k+1}.`]));
 }
 
-// Lo que envía la clínica se marca por trabajo. Hasta la migración 216 el servidor lo guarda por orden: se manda la unión.
+// Lo que envía el dentista/clínica se marca por trabajo. Hasta la migración 216 el servidor lo guarda por orden: se manda la unión.
 const claveEnviado=e=>e.kind==='otro'?`otro:${(e.other_text??'').trim().toLowerCase()}`:`cat:${e.item_code}`;
 export function unionEnviadosCaptura(works){const m=new Map();for(const w of works)for(const e of w.sent_items??[])if(!m.has(claveEnviado(e)))m.set(claveEnviado(e),e);return [...m.values()];}
 export function marcarEnviadoCaptura(form,workId,elemento,marcado){

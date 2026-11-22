@@ -42,7 +42,7 @@ test('CA-238 navegador: hilo compartido visible y entrega solo lectura',{timeout
   await page.reload();await page.getByText(`Referencia: ${order.orderId}`).waitFor();
   chat=page.getByRole('region',{name:'Chat de la orden'});await chat.getByText('Abrir chat de la orden',{exact:true}).click();
   for(const text of texts)await chat.getByText(text,{exact:true}).waitFor();
-  await chat.getByText('La orden está cerrada. El chat se conserva en sólo lectura.').waitFor();
+  await chat.getByText('La orden está cerrada. El chat se conserva en solo lectura.').waitFor();
   assert.equal(await chat.getByRole('button',{name:'Enviar mensaje'}).count(),0);
   assert.deepEqual(errors,[]);
  }finally{await browser?.close();await app?.close();await owner.end();}

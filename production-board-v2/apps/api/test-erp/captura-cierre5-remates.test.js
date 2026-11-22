@@ -57,7 +57,7 @@ test('decisión 20 (repetición): sin motivo responde 422 MOTIVO_REQUERIDO con e
  const antes=(await owner.query('SELECT count(*)::int AS n FROM order_repetitions WHERE laboratory_id=$1',[config.labId])).rows[0].n;
  for(const motivo of[{},{reason_code:''}]){
   const r=await post(`${U(f.id)}/repeticiones`,{capture,original_order_revision:d.revision,nonconformity_id:nc.body.nc_id,work_mappings:[{original_work_id:workId,client_work_key:nueva}],...motivo});
-  assert.equal(r.status,422,JSON.stringify(r.body));assert.equal(r.body.code,'MOTIVO_REQUERIDO');assert.equal(r.body.message,'Escriba el motivo de la repetición.');
+  assert.equal(r.status,422,JSON.stringify(r.body));assert.equal(r.body.code,'MOTIVO_REQUERIDO');assert.equal(r.body.message,'Escribe el motivo de la repetición.');
  }
  assert.equal((await owner.query('SELECT count(*)::int AS n FROM order_repetitions WHERE laboratory_id=$1',[config.labId])).rows[0].n,antes);
 });
@@ -84,7 +84,7 @@ test('decisión 39: descancelar una orden con pago aplicado deja el pago idénti
 });
 test('decisión 18: los dientes de avisos y textos salen en orden de boca (18→28, 38→48)',()=>{
  const e=errorDientesFueraAlCambiarDenticion('infantil',[48,38,21,11,18,28]);
- assert.equal(e.message,'Con la dentición infantil quedan fuera los dientes 18, 11, 21, 28, 38 y 48. Quítelos de sus líneas antes de cambiarla.');
+ assert.equal(e.message,'Con la dentición infantil quedan fuera los dientes 18, 11, 21, 28, 38 y 48. Quítalos de sus líneas antes de cambiarla.');
  assert.deepEqual(e.field_errors[0].dientes,[18,11,21,28,38,48]);
  assert.ok(avisoTemporalesOmitidos([{tooth:65},{tooth:55},{tooth:16}]).includes('dientes temporales 16, 55 y 65'));
 });

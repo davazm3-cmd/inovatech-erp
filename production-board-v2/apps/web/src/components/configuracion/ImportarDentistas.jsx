@@ -27,7 +27,7 @@ export default function ImportarDentistas() {
   const elegir = async (file) => {
     setValidacion(null); setError(''); setAviso('');
     if (!file) { setArchivo(null); return; }
-    if (file.size > MAX_BYTES) { setArchivo(null); setError('El archivo excede 5 MB: divídalo en varias cargas.'); return; }
+    if (file.size > MAX_BYTES) { setArchivo(null); setError('El archivo excede 5 MB: divídelo en varias cargas.'); return; }
     setArchivo({ nombre: file.name, base64: aBase64(await file.arrayBuffer()) });
   };
   const cuerpo = () => ({ file_name: archivo.nombre, contenido_base64: archivo.base64 });

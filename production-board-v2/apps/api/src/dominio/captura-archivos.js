@@ -24,16 +24,16 @@ export async function autorizarArchivosCaptura(c,config,auth,{orderId,contextId=
  if((row.review_status==='borrador'&&!row.published_at&&row.captured_by!==auth.user_id||row.discarded_at&&row.captured_by!==auth.user_id))throw new ApiError(403,'NO_AUTORIZADO');
  if(portal&&row.customer_kind==='clinic'){
   const p=(await c.query(`SELECT capture_confirmed_at,visibility FROM customer_portal_settings WHERE laboratory_id=$1 AND customer_id=$2 ${lock?'FOR SHARE':''}`,[config.labId,row.customer_id])).rows[0];
-  if(!p?.capture_confirmed_at||!p.visibility?.includes('ordenes'))throw new ApiError(409,'CONFIGURACION_PENDIENTE','El laboratorio aún no termina de configurar esta función. Comuníquese con el laboratorio.');
+  if(!p?.capture_confirmed_at||!p.visibility?.includes('ordenes'))throw new ApiError(409,'CONFIGURACION_PENDIENTE','El laboratorio aún no termina de configurar esta función. Comunícate con el laboratorio.');
   const budget=await leerAutoridadPresupuestoCaptura(c,config,{order:row,context:resolved.context,userId:auth.user_id,orderReadAllowed:true,lock});
   if(budget.isBudget&&!budget.canViewBudget)throw new ApiError(403,'NO_AUTORIZADO');
  }
  if(write){
   const state=(await c.query(`SELECT cancelled_at,delivered_at,approved_at,discarded_at FROM order_admin WHERE laboratory_id=$1 AND order_id=$2 ${lock?'FOR UPDATE':''}`,[config.labId,orderId])).rows[0];
   if(state.cancelled_at||state.delivered_at)throw new ApiError(409,'ORDEN_CERRADA','La orden está cerrada: ya no admite cambios ni mensajes.');
-  if(state.discarded_at)throw new ApiError(409,'BORRADOR_DESCARTADO','Restaure primero el borrador.');
+  if(state.discarded_at)throw new ApiError(409,'BORRADOR_DESCARTADO','Restaura primero el borrador.');
   if(portal&&state.approved_at){
-   if(!changeRequestId)throw new ApiError(409,'PEDIDO_ACEPTADO','El pedido ya está aceptado. Pida al laboratorio el cambio mediante una solicitud.');
+   if(!changeRequestId)throw new ApiError(409,'PEDIDO_ACEPTADO','El pedido ya está aceptado. Pide al laboratorio el cambio mediante una solicitud.');
    const request=(await c.query("SELECT id FROM order_change_requests WHERE laboratory_id=$1 AND order_id=$2 AND id=$3 AND request_kind='cambio' AND status='abierta' AND requested_by=$4 AND context_id=$5",[config.labId,orderId,changeRequestId,auth.user_id,contextId])).rows[0];
    if(!request)throw new ApiError(403,'NO_AUTORIZADO');
   }else if(changeRequestId)throw new ApiError(409,'TRANSICION_INVALIDA','La solicitud de cambio solo admite archivos después de aceptar el pedido.');
@@ -64,7 +64,7 @@ export async function agregarEnlaceEscaneo(c,config,auth,{orderId,contextId,url,
 }
 export async function retirarEnlaceEscaneo(c,config,auth,{orderId,contextId,linkId,reason,key}){
  const access=await autorizarArchivosCaptura(c,config,auth,{orderId,contextId,write:true,lock:true});
- const current=(await c.query(currentLinksSql,[config.labId,orderId])).rows;if(!current.some(x=>x.id===linkId))throw new ApiError(409,'ENLACE_NO_VIGENTE','El enlace que quiere retirar ya no está vigente. Revise los enlaces de la orden y vuelva a intentarlo.');
+ const current=(await c.query(currentLinksSql,[config.labId,orderId])).rows;if(!current.some(x=>x.id===linkId))throw new ApiError(409,'ENLACE_NO_VIGENTE','El enlace que quiere retirar ya no está vigente. Revisa los enlaces de la orden y vuelve a intentarlo.');
  await c.query('UPDATE order_scan_links SET withdrawn_at=clock_timestamp(),withdrawn_by=$3,withdraw_reason=$4,withdraw_operation_id=$5 WHERE laboratory_id=$1 AND id=$2',[config.labId,linkId,auth.user_id,reason,key]);
  const data={link_id:linkId,side:access.side,reason};await eventoOrden(c,config,{orderId,actor:auth.user_id,type:'enlace_retirado',title:'Enlace de escaneo retirado',data});await audit(c,config,{actor:auth.user_id,operation:key,module:'ordenes',entity:'orden',entityId:orderId,action:'enlace_retirado',data});
  return {status:200,result:{operation_id:key,order_id:orderId,link_id:linkId,withdrawn:true},reference:orderId};

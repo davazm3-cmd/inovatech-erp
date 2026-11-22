@@ -38,24 +38,24 @@ const RECOVERY_PAGE=pagina('No se pudo completar el inicio de sesión',[
 const PAGINAS={
  PROVEEDOR_IDENTIDAD_NO_DISPONIBLE:[503,pagina('El servicio de inicio de sesión no responde',[
   'El proveedor de identidad del laboratorio no responde en este momento. Las sesiones ya abiertas siguen funcionando.',
-  'Intente de nuevo en unos minutos. Si el problema sigue, avise a quien opera el sistema.'],{acciones:[['/auth/login','Intentar de nuevo'],['/','Volver al inicio']]})],
- IDENTIDAD_NO_VINCULADA:[403,pagina('Su cuenta no tiene acceso al sistema',[
-  'Inició sesión en el proveedor de identidad, pero esa cuenta no está dada de alta en el sistema del laboratorio, o su acceso está suspendido.',
-  'Si Administración le dio un enlace de invitación, ábralo y siga sus pasos. Si no, pida acceso a Administración del laboratorio.'],{acciones:[['/','Volver al inicio']]})],
+  'Intenta de nuevo en unos minutos. Si el problema sigue, avisa a quien opera el sistema.'],{acciones:[['/auth/login','Intentar de nuevo'],['/','Volver al inicio']]})],
+ IDENTIDAD_NO_VINCULADA:[403,pagina('Tu cuenta no tiene acceso al sistema',[
+  'Iniciaste sesión en el proveedor de identidad, pero esa cuenta no está dada de alta en el sistema del laboratorio, o su acceso está suspendido.',
+  'Si Administración te dio un enlace de invitación, ábrelo y sigue sus pasos. Si no, pide acceso a Administración del laboratorio.'],{acciones:[['/','Volver al inicio']]})],
  INVITACION_INVALIDA:[400,pagina('La invitación no es válida',[
   'El código de invitación no existe, ya se usó o la invitación fue cancelada. Cada código sirve una sola vez.',
-  'Pida a Administración del laboratorio un enlace nuevo.'],{acciones:[['/','Volver al inicio']]})],
+  'Pide a Administración del laboratorio un enlace nuevo.'],{acciones:[['/','Volver al inicio']]})],
  INVITACION_VENCIDA:[410,pagina('La invitación venció',[
   'El código de invitación ya venció (vale 72 horas desde que se generó).',
-  'Pida a Administración del laboratorio que genere un enlace nuevo desde Configuración › Usuarios.'],{acciones:[['/','Volver al inicio']]})],
+  'Pide a Administración del laboratorio que genere un enlace nuevo desde Configuración › Usuarios.'],{acciones:[['/','Volver al inicio']]})],
  IDENTIDAD_YA_VINCULADA:[409,pagina('Esa cuenta ya tiene acceso',[
   'La cuenta con la que inició sesión ya está vinculada a una persona del sistema, así que la invitación no se usó y sigue pendiente.',
-  'Si la invitación es para otra persona, ciérrele la sesión del proveedor y ábrala con su propia cuenta. Si es usted, entre con «Iniciar sesión».'],{acciones:[['/auth/salir','Cerrar la sesión del proveedor'],['/','Volver al inicio']]})],
+  'Si la invitación es para otra persona, ciérrale la sesión del proveedor y ábrela con su propia cuenta. Si eres tú, entra con «Iniciar sesión».'],{acciones:[['/auth/salir','Cerrar la sesión del proveedor'],['/','Volver al inicio']]})],
  ORIGEN_INVALIDO:[403,pagina('Solicitud rechazada',[
-  'La solicitud no vino de la página de invitación de este sistema. Abra de nuevo el enlace que le dio Administración.'],{acciones:[['/','Volver al inicio']]})],
+  'La solicitud no vino de la página de invitación de este sistema. Abre de nuevo el enlace que te dio Administración.'],{acciones:[['/','Volver al inicio']]})],
 };
 const MENSAJES={
- PROVEEDOR_IDENTIDAD_NO_DISPONIBLE:'El proveedor de identidad no responde; las sesiones abiertas siguen funcionando. Intente de nuevo en unos minutos.',
+ PROVEEDOR_IDENTIDAD_NO_DISPONIBLE:'El proveedor de identidad no responde; las sesiones abiertas siguen funcionando. Intenta de nuevo en unos minutos.',
  IDENTIDAD_NO_VINCULADA:'La cuenta del proveedor no está dada de alta en el laboratorio.',
  INVITACION_INVALIDA:'El código de invitación no existe, ya se usó o la invitación fue cancelada.',
  INVITACION_VENCIDA:'El código de invitación venció.',
@@ -250,8 +250,8 @@ export async function registerOidc(app,pool,config,{proveedor=proveedorOidc(conf
   // (que se comprueba) y no lo revela al proveedor.
   reply.header('Referrer-Policy','same-origin');
   return enviarPagina(reply,200,pagina('Aceptar la invitación',[
-   'Administración del laboratorio le dio este enlace para entrar al sistema. Si ya tiene cuenta de acceso, entre con ella; si no, créela: al terminar, su cuenta queda vinculada con los roles de la invitación y se abre su sesión.',
-   'El código sirve una sola vez y vence a las 72 horas. Si ya no funciona, pida uno nuevo a Administración.'],
+   'Administración del laboratorio te dio este enlace para entrar al sistema. Si ya tienes cuenta de acceso, entra con ella; si no, créala: al terminar, tu cuenta queda vinculada con los roles de la invitación y se abre tu sesión.',
+   'El código sirve una sola vez y vence a las 72 horas. Si ya no funciona, pide uno nuevo a Administración.'],
   {formulario,script:SCRIPT_INVITACION,formAction:`'self' ${issuerOrigin}`}));
  });
  // El formulario llega como application/x-www-form-urlencoded: solo esta ruta lo interpreta (contexto encapsulado).

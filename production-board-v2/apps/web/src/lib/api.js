@@ -140,7 +140,7 @@ export async function download(path, fallbackName = 'descarga', { headers = {}, 
   if (expectedHash) {
     const hash = await crypto.subtle.digest('SHA-256', await blob.arrayBuffer());
     const actualHash = [...new Uint8Array(hash)].map((x) => x.toString(16).padStart(2, '0')).join('');
-    if (actualHash !== expectedHash) throw new ApiError(422, {code: 'DESCARGA_INCOMPLETA', message: 'La descarga está incompleta; vuelva a exportarla.'});
+    if (actualHash !== expectedHash) throw new ApiError(422, {code: 'DESCARGA_INCOMPLETA', message: 'La descarga está incompleta; vuelve a exportarla.'});
   }
   const disposition = response.headers.get('content-disposition') || '';
   const match = /filename\*=UTF-8''([^;]+)|filename="([^"]+)"/.exec(disposition);
@@ -162,8 +162,8 @@ export function describeError(error) {
   if (error?.incierto) return error.requestId ? `${MENSAJE_INCIERTO} Ref. ${error.requestId}.` : MENSAJE_INCIERTO;
   // H-110: «el servidor», sin «local»; H-112: el aviso de sesión vencida ofrece volver a entrar sin perder lo capturado.
   if (!(error instanceof ApiError)) return 'No se pudo conectar con el servidor.';
-  if (error.status === 401) return 'La sesión expiró. Vuelva a iniciar sesión con «Iniciar sesión» (se abre en otra pestaña); lo capturado en esta pantalla se conserva.';
-  if (error.status === 403) return 'No tiene permiso para esta acción.';
+  if (error.status === 401) return 'La sesión expiró. Vuelve a iniciar sesión con «Iniciar sesión» (se abre en otra pestaña); lo capturado en esta pantalla se conserva.';
+  if (error.status === 403) return 'No tienes permiso para esta acción.';
   if (error.status === 503) return `Servicio no disponible${error.requestId ? ` (ref. ${error.requestId})` : ''}.`;
   return error.message || `Error ${error.status}`;
 }

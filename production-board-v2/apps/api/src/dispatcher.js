@@ -39,7 +39,7 @@ async function avisarCuarentena(c,config,event,error) {
   const folio=event.order_id?(await c.query('SELECT folio FROM order_admin WHERE laboratory_id=$1 AND order_id=$2',[config.labId,event.order_id])).rows[0]?.folio:null;
   await notify(c,config,{kind:'inventario.evento_cuarentena',severity:'critica',module:'inventarios',
    title:`Evento en cuarentena${folio?` · orden ${folio}`:''}`.slice(0,200),
-   body:`${p?.message??'Error técnico no clasificado.'} El procesador no volverá a tomarlo: revise la bandeja de cuarentena de Inventarios (resolver o reintentar).`.slice(0,2000),
+   body:`${p?.message??'Error técnico no clasificado.'} El procesador no volverá a tomarlo: revisa la bandeja de cuarentena de Inventarios (resolver o reintentar).`.slice(0,2000),
    entity:event.order_id?'orden':null,entityId:event.order_id??null,audience:'inventario.resolver'});
   await c.query('RELEASE SAVEPOINT aviso_cuarentena');
  } catch(e) {await c.query('ROLLBACK TO SAVEPOINT aviso_cuarentena');console.error('[dispatcher] aviso de cuarentena no registrado',e);}

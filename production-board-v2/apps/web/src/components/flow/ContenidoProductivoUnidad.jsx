@@ -10,7 +10,7 @@ export default function ContenidoProductivoUnidad({contenido}) {
  return <section className="border-b px-5 py-4" aria-label="Contenido para esta estación">
   <h3 className="text-xs font-semibold uppercase tracking-[0.08em] text-foreground">Contenido para esta estación</h3>
   <p className="mt-1 text-xs text-muted-foreground">{contenido.station_label} · paso {contenido.node_ordinal} · revisión clínica {contenido.effective_work_revision}</p>
-  {contenido.pending_change&&<p className="mt-2 rounded border border-amber-300 bg-amber-50 p-2 text-xs text-amber-900">Hay un cambio aprobado para un paso posterior{contenido.pending_header_change?' en los datos comunes de la orden':''}. Continúe este paso con el contenido mostrado aquí.</p>}
+  {contenido.pending_change&&<p className="mt-2 rounded border border-amber-300 bg-amber-50 p-2 text-xs text-amber-900">Hay un cambio aprobado para un paso posterior{contenido.pending_header_change?' en los datos comunes de la orden':''}. Continúa este paso con el contenido mostrado aquí.</p>}
   {work?<>
    <p className="mt-2 text-sm font-medium">{work.description}</p>
    {work.instructions&&<p className="mt-1 text-xs"><strong>Instrucciones del trabajo:</strong> {work.instructions}</p>}

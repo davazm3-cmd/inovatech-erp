@@ -69,7 +69,7 @@ test('CA-136/139: dos ajustes conservan ambos eventos y la lectura trae tiempos 
  const invalida=await ev(r.body.revision,'aprobada');assert.equal(invalida.status,409);assert.equal(invalida.body.code,'TRANSICION_INVALIDA');assert.equal(invalida.body.message,T.textoTransicionPrueba({estado:'requiere ajuste',accion:'aprobar prueba'}));
  r=await ev(r.body.revision,'enviada');assert.equal(r.status,200,JSON.stringify(r.body));
  const fin=await ev(r.body.revision,'aprobada');assert.equal(fin.status,200,JSON.stringify(fin.body));
- const tarde=await ev(fin.body.revision,'enviada');assert.equal(tarde.status,409);assert.equal(tarde.body.code,'TRANSICION_INVALIDA');assert.match(tarde.body.message,/^La prueba ya está aprobada: no se puede .+ Actualice la pantalla\.$/);
+ const tarde=await ev(fin.body.revision,'enviada');assert.equal(tarde.status,409);assert.equal(tarde.body.code,'TRANSICION_INVALIDA');assert.match(tarde.body.message,/^La prueba ya está aprobada: no se puede .+ Actualiza la pantalla\.$/);
 });
 
 test('CA-140: DENTISTA_CON_PORTAL con texto literal y aprobar no abre dinero ni otros trabajos',async()=>{

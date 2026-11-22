@@ -5,27 +5,27 @@ const base=()=>({hoy:'2026-09-10',received_date:'2026-09-19',propuesta:'2026-09-
 const rechaza=(i,code,message,status=422)=>assert.throws(()=>validarCompromisoCaptura(i),e=>{assert.equal(e.code,code);assert.equal(e.message,message);assert.equal(e.status,status);return true;});
 test('V-055 CASO-064: compromiso anterior a la recepción se bloquea con su texto',()=>{
  const i={...base(),nueva:'2026-09-14'};
- rechaza(i,'COMPROMISO_ANTES_DE_RECEPCION','La fecha compromiso (2026-09-14) es anterior a la recepción (2026-09-19). Revise las dos fechas.');
+ rechaza(i,'COMPROMISO_ANTES_DE_RECEPCION','La fecha compromiso (2026-09-14) es anterior a la recepción (2026-09-19). Revisa las dos fechas.');
 });
 test('V-054: fecha pasada usa FECHA_COMPROMISO_PASADA',()=>{
  rechaza({...base(),received_date:null,nueva:'2026-09-09',propuesta:null},'FECHA_COMPROMISO_PASADA','La fecha compromiso no puede ser anterior a hoy (2026-09-10).');
 });
 test('V-056 y V-057: distinta de la propuesta sin motivo es AVISO_SIN_MOTIVO',()=>{
- rechaza({...base(),nueva:'2026-09-25'},'AVISO_SIN_MOTIVO','La fecha compromiso (2026-09-25) es más corta que la propuesta (2026-09-29: 7 días hábiles de «Corona SINTÉTICA» desde la recepción). Elija el motivo.');
- rechaza({...base(),nueva:'2026-10-02'},'AVISO_SIN_MOTIVO','La fecha compromiso (2026-10-02) es posterior a la propuesta (2026-09-29). Elija el motivo.');
+ rechaza({...base(),nueva:'2026-09-25'},'AVISO_SIN_MOTIVO','La fecha compromiso (2026-09-25) es más corta que la propuesta (2026-09-29: 7 días hábiles de «Corona SINTÉTICA» desde la recepción). Elige el motivo.');
+ rechaza({...base(),nueva:'2026-10-02'},'AVISO_SIN_MOTIVO','La fecha compromiso (2026-10-02) es posterior a la propuesta (2026-09-29). Elige el motivo.');
  assert.equal(validarCompromisoCaptura({...base(),nueva:'2026-10-02',motivo:{code:'urgencia'}}).motivo.text,null);
 });
 test('V-327: sin propuesta y sin motivo es MOTIVO_REQUERIDO',()=>{
- rechaza({...base(),received_date:null,propuesta:null,nueva:'2026-09-20'},'MOTIVO_REQUERIDO','Aún no hay propuesta para el trabajo 2: falta registrar la recepción. Elija el motivo de la fecha compromiso que escribió.');
+ rechaza({...base(),received_date:null,propuesta:null,nueva:'2026-09-20'},'MOTIVO_REQUERIDO','Aún no hay propuesta para el trabajo 2: falta registrar la recepción. Elige el motivo de la fecha compromiso que escribió.');
  assert.equal(validarCompromisoCaptura({...base(),received_date:null,propuesta:null,nueva:'2026-09-20',motivo:{code:'urgencia'}}).fecha,'2026-09-20');
 });
 test('V-061: cambio después de aceptar sin motivo',()=>{
- rechaza({...base(),anterior:'2026-09-29',nueva:'2026-10-01'},'MOTIVO_REQUERIDO','Elija el motivo del cambio de fecha compromiso.');
+ rechaza({...base(),anterior:'2026-09-29',nueva:'2026-10-01'},'MOTIVO_REQUERIDO','Elige el motivo del cambio de fecha compromiso.');
 });
 test('R-236 V-325, V-326 y V-034: lista, «Otro» sin texto y 501 caracteres',()=>{
  const i={...base(),nueva:'2026-10-02'};
- rechaza({...i,motivo:{code:'inventado'}},'MOTIVO_FUERA_DE_LISTA','Ese motivo no está en la lista. Elija uno de la lista o «Otro».');
- rechaza({...i,motivo:{code:'otro',text:'  '}},'MOTIVO_REQUERIDO','Eligió «Otro»: escriba el motivo (hasta 500 caracteres).');
+ rechaza({...i,motivo:{code:'inventado'}},'MOTIVO_FUERA_DE_LISTA','Ese motivo no está en la lista. Elige uno de la lista o «Otro».');
+ rechaza({...i,motivo:{code:'otro',text:'  '}},'MOTIVO_REQUERIDO','Eligió «Otro»: escribe el motivo (hasta 500 caracteres).');
  rechaza({...i,motivo:{code:'otro',text:'x'.repeat(501)}},'TEXTO_DEMASIADO_LARGO','El motivo admite hasta 500 caracteres; lleva 501.',400);
  assert.equal(validarCompromisoCaptura({...i,motivo:{code:'urgencia'}}).motivo.text,null);
  assert.equal(validarCompromisoCaptura({...i,motivo:{code:'urgencia',text:'x'.repeat(500)}}).motivo.text.length,500);

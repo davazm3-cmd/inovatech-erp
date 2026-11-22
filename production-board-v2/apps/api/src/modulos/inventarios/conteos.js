@@ -44,7 +44,7 @@ async function aplicarAjustes(c, config, k, auth, key) {
         actor: auth.user_id, operation: key, reason: `conteo ${k.folio} línea ${l.line}`});
     } catch (e) {
       if (e instanceof ApiError && e.code === 'EXISTENCIA_INSUFICIENTE') {
-        fail(409, 'AJUSTE_SIN_EXISTENCIA', `${k.folio} línea ${l.line}: el saldo actual ya no admite el ajuste ${l.diff}; repita el conteo`);
+        fail(409, 'AJUSTE_SIN_EXISTENCIA', `${k.folio} línea ${l.line}: el saldo actual ya no admite el ajuste ${l.diff}; repite el conteo`);
       }
       throw e;
     }

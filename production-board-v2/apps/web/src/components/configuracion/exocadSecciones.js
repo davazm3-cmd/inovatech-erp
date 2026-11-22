@@ -4,7 +4,7 @@ export const EXOCAD_PARAMETROS={id:'exocad-parametros',kind:'ambito',scope:'exoc
 {id:'dental_db_product_name',type:'text',label:'DentalDBProductName confirmado',required:true,max:200},
 {id:'database_guid',type:'text',label:'DatabaseGUID de la instalación',required:true,max:36,pattern:/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i,patternHint:'UUID de esta instalación.'},
 {id:'antagonist_material_name',type:'text',label:'Nombre de material antagonista confirmado',required:true,max:100},
-{id:'work_params_required',type:'toggle',label:'WorkParams requerido por la instalación',microcopy:'Sólo según la comprobación de apertura; si se activa, el archivo y su SHA son obligatorios.'},
+{id:'work_params_required',type:'toggle',label:'WorkParams requerido por la instalación',microcopy:'Solo según la comprobación de apertura; si se activa, el archivo y su SHA son obligatorios.'},
 {id:'work_params_attachment_id',type:'text',label:'Adjunto WorkParams propio de esta instalación',nullable:true,max:36,pattern:/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i},
 {id:'work_params_sha',type:'text',label:'WorkParamsSHA del XML descomprimido',nullable:true,max:28,pattern:/^[A-Za-z0-9+/]{27}=$/,patternHint:'SHA1 en base64; lo calcula el registro del archivo propio.'},
 {id:'implant_types',type:'grupo',label:'ImplantType por retención',fields:[{id:'atornillada_directa',type:'text',label:'Atornillada directa: valor confirmado',nullable:true,max:100}]},

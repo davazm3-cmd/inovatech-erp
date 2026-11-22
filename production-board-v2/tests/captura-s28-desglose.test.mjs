@@ -100,7 +100,7 @@ test('funciones puras del desglose',()=>{
  assert.equal(textoUrgenciaCaptura({urgency_pct:null}),null);
  assert.equal(nombreLineaCaptura({display_name:'Puente provisional (incluye material)',material_mode:'incluye_material'}),'Puente provisional (incluye material)');
  assert.equal(dientesLineaCaptura({teeth:[21,11,12]}),'12, 11, 21');
- assert.equal(textoPreciosFaltantes({conceptos:['A'],economia:false}),'No se puede aceptar: falta el precio de A. Avise a quien administra los precios.');
+ assert.equal(textoPreciosFaltantes({conceptos:['A'],economia:false}),'No se puede aceptar: falta el precio de A. Avisa a quien administra los precios.');
 });
 
 // Decisiones de cierre de David (2026-10-21), puntos 17, 20, 21 y 23: textos y columnas de la cotización.
@@ -108,7 +108,7 @@ test('punto 17: los importes siempre llevan dos decimales y signo de pesos',()=>
  for(const [v,t] of [['1900','$1,900.00'],['1900.5','$1,900.50'],['1900.00','$1,900.00'],['0','$0.00']]){assert.equal(dineroCaptura(v),t);assert.equal(importeEnPesos(v),t);}
  assert.equal(importeLineaCaptura(linea({gross_amount:'1900.00'})),'$1,900.00');
 });
-test('punto 20: el ajuste sin motivo tiene su texto literal',()=>{assert.equal(textoAjusteSinMotivo(),'Escriba el motivo del ajuste.');});
+test('punto 20: el ajuste sin motivo tiene su texto literal',()=>{assert.equal(textoAjusteSinMotivo(),'Escribe el motivo del ajuste.');});
 test('punto 21: rótulos «{concepto} · versión N», cotización inicial/actual y columna Trabajo',()=>{
  assert.equal(textoRotuloVersionConcepto({concepto:'Corona',version:3}),'Corona · versión 3');
  assert.equal(textoCotizacionInicial(),'Cotización inicial');assert.equal(textoCotizacionActual(),'Cotización actual');

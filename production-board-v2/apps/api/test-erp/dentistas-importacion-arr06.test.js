@@ -136,7 +136,7 @@ test('clínica inexistente da error en su renglón y la carga no aplica nada', a
 
 test('DP30: un renglón con varias clínicas (; o ,) da error y la carga no aplica nada', async () => {
   const antes = {d: await dentistas(), c: await clientesN()};
-  const TEXTO = 'Un dentista pide por una sola clínica (o es independiente); este renglón trae varias. Deje una.';
+  const TEXTO = 'Un dentista pide por una sola clínica (o es independiente); este renglón trae varias. Deja una.';
   const filas = [ENC, [nom(71), clinicaA.n], [nom(72), `${clinicaA.n}; ${clinicaB.n}`], [nom(73), `${clinicaA.n}, ${clinicaB.n}`]];
   const v = await http.post(S.recepcion, `${U}/validacion`, cuerpo('m.xlsx', libroD(filas)));
   assert.equal(v.status, 200, JSON.stringify(v.body));

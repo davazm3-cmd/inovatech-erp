@@ -30,12 +30,12 @@ const dinero=v=>v==null?'sin precio':Number(v).toLocaleString('en-US',{minimumFr
 export function mensajeCotizacionCambio(d){
  const items=d.lineas.map(l=>`${(l.actual??l.anterior).clave_precio} ${dinero(l.anterior?.neto)} → ${dinero(l.actual?.neto)}`);
  if(d.total_anterior!==d.total_actual)items.push(`total ${dinero(d.total_anterior)} → ${dinero(d.total_actual)}`);
- return `Los precios cambiaron desde que los vio: ${items.join('; ')}. Revíselos; al guardar, acepta los nuevos.`;
+ return `Los precios cambiaron desde que los vio: ${items.join('; ')}. Revísalos; al guardar, acepta los nuevos.`;
 }
 export async function comprobarReferenciaNuevoPedidoPortal(c,config,{auth,contextId,reference,body,mapping,built,quote,acceptedReferenceHash=null}){
  if(!acceptedReferenceHash&&(typeof reference!=='string'||!reference))throw new ApiError(409,'COTIZACION_REQUERIDA');
  const old=(await c.query(`SELECT clinical_hash,financial_hash,financial_snapshot FROM capture_new_order_quote_previews WHERE laboratory_id=$1 AND reference_hash=$2 AND actor_id=$3 AND context_id=$4 AND session_hash=$5 AND customer_id=$6 AND requesting_dentist_id=$7 AND expires_at>clock_timestamp()`,[config.labId,acceptedReferenceHash??digest(reference),auth.user_id,contextId,auth.token_hash,body.customer_id,body.header.requesting_dentist_id])).rows[0];
- if(!old)throw new ApiError(409,'COTIZACION_REQUERIDA','Vuelva a consultar la cotización.');
+ if(!old)throw new ApiError(409,'COTIZACION_REQUERIDA','Vuelve a consultar la cotización.');
  const current=snapshotFinancieroCotizacion({built,quote,mapping});
  if(old.clinical_hash!==hashCanonical(body)||old.financial_hash!==hashCanonical(current)){
   const d=diferenciasCotizacionVista(old.financial_snapshot,current),e=new ApiError(409,'COTIZACION_CAMBIO',mensajeCotizacionCambio(d));
@@ -63,7 +63,7 @@ export async function aceptarCostoAlEnviarNuevoPortal(c,config,{auth,key,orderId
  const body={...source.body_snapshot,context_id:contextId},allowed=await autoridadCostoNuevoPortal(c,config,auth,body,{lock:true});
  if(!allowed.monetary)throw new ApiError(403,'NO_AUTORIZADO');
  const current=(await c.query('SELECT revision::text FROM orders WHERE laboratory_id=$1 AND id=$2',[config.labId,orderId])).rows[0];
- if(current?.revision!==source.base_order_revision)throw new ApiError(409,'COTIZACION_CAMBIO','Vuelva a consultar la cotización del pedido actualizado.');
+ if(current?.revision!==source.base_order_revision)throw new ApiError(409,'COTIZACION_CAMBIO','Vuelve a consultar la cotización del pedido actualizado.');
  // Opaque reference isn't stored raw. An unchanged send can compare against stored hash
  // with a closed server checker; a renewed preview may be supplied after price change.
  const preparedQuote=await vistaPreviaCotizacionCaptura(c,config,orderId,{portal:true});

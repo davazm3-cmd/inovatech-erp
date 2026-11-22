@@ -12,7 +12,7 @@ test('CA246: reemplazo, adicional e histórico conservan autor, fecha, eventos y
  const extra=await http.post(admin,path(),{url:'https://escaneos.ejemplo.test/3',additional:true});
  assert.equal(extra.status,201,JSON.stringify(extra.body));assert.equal(extra.body.replaces_link_id,null);third=extra.body.link_id;assert.deepEqual(await revisions(),before);
  const old=await http.post(admin,path(),{url:'https://escaneos.ejemplo.test/4',replaces_link_id:first});
- assert.equal(old.status,409);assert.equal(old.body.code,'ENLACE_NO_VIGENTE');assert.equal(old.body.message,'El enlace que quiere reemplazar ya no está vigente. Revise los enlaces de la orden y vuelva a intentarlo.');
+ assert.equal(old.status,409);assert.equal(old.body.code,'ENLACE_NO_VIGENTE');assert.equal(old.body.message,'El enlace que quiere reemplazar ya no está vigente. Revisa los enlaces de la orden y vuelve a intentarlo.');
  const missing=await http.post(admin,path(),{url:'https://escaneos.ejemplo.test/4'});assert.equal(missing.status,422);assert.equal(missing.body.code,'ENLACE_REEMPLAZO_REQUERIDO');
  const items=(await http.get(admin,path())).body.items;
  assert.deepEqual(items.filter(x=>x.current).map(x=>x.id).sort(),[second,third].sort());

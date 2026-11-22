@@ -48,7 +48,7 @@ test('Chat visible: marca en las listas de Órdenes y del portal; Producción ab
   assert.equal(await pendientes(coordinador),1,'ver la orden y el contador no marca lectura');
   await pestana.click();
   const chat=lab.page.getByRole('region',{name:'Chat de la orden'});
-  await chat.getByText('Tiene 1 mensaje sin leer.',{exact:true}).waitFor();
+  await chat.getByText('Tienes 1 mensaje sin leer.',{exact:true}).waitFor();
   const marca=lab.page.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname===`${path}/lectura`);
   await chat.getByText('Abrir chat de la orden',{exact:true}).click();
   assert.equal((await marca).status(),200);
@@ -71,7 +71,7 @@ test('Chat visible: marca en las listas de Órdenes y del portal; Producción ab
   await portal.page.getByTestId('orden-heredada').waitFor();
   assert.equal(await portal.page.getByRole('link',{name:'Abrir en Captura de orden'}).count(),0);
   const chatPortal=portal.page.getByRole('region',{name:'Chat de la orden'});
-  await chatPortal.getByText('Tiene 1 mensaje sin leer.',{exact:true}).waitFor();
+  await chatPortal.getByText('Tienes 1 mensaje sin leer.',{exact:true}).waitFor();
   assert.equal(await pendientes(await sesion(USERS.logistica),ctx),1,'ver el seguimiento no marca lectura');
   const marcaPortal=portal.page.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname===`${path}/lectura`);
   await chatPortal.getByText('Abrir chat de la orden',{exact:true}).click();

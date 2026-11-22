@@ -180,8 +180,8 @@ function LineaDetalle({ sel, onClose }) {
               {custodiaPendiente && (
                 <p className="flex items-start gap-1.5 rounded-md border border-amber-200 bg-amber-50 p-2 text-[11px] text-amber-800" data-testid="dif-custodia-pendiente">
                   <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-                  En la custodia del trabajo hay {fmtQty(l.custody.assigned, l.sku.unit)} asignados y {fmtQty(l.custody.pending, l.sku.unit)} por resolver: regístrelo como consumo,
-                  devuélvalo o resuélvalo{l.open_unit ? ' (Almacén lo ve como sobrante si el trabajo ya se entregó).' : ' antes de cerrar la diferencia. Aceptar no libera ese material ni lo vuelve disponible.'}
+                  En la custodia del trabajo hay {fmtQty(l.custody.assigned, l.sku.unit)} asignados y {fmtQty(l.custody.pending, l.sku.unit)} por resolver: regístralo como consumo,
+                  devuélvelo o resuélvelo{l.open_unit ? ' (Almacén lo ve como sobrante si el trabajo ya se entregó).' : ' antes de cerrar la diferencia. Aceptar no libera ese material ni lo vuelve disponible.'}
                 </p>
               )}
               {d.requirements.length > 0 && (
@@ -283,9 +283,9 @@ function AceptarDialog({ d, previa, onClose }) {
   const revision = [...(cero ? ['consumo cero'] : []), ...(sustitucion ? ['sustitución'] : []), ...(d.requirements.length ? ['requisito técnico'] : []),
     ...(!d.measurable ? ['material no medible'] : [])];
   const errores = [
-    !v.reason.trim() ? 'Escriba el motivo.' : null,
-    sustitucion && !v.sku ? 'Elija el material utilizado.' : null,
-    sustitucion && !v.ids.length ? 'Elija el consumo real del material utilizado.' : null,
+    !v.reason.trim() ? 'Escribe el motivo.' : null,
+    sustitucion && !v.sku ? 'Elige el material utilizado.' : null,
+    sustitucion && !v.ids.length ? 'Elige el consumo real del material utilizado.' : null,
     sustitucion && (!isQty(v.quantity) || Number(v.quantity) > Number(l.pending)) ? `Cantidad sustituida inválida (hasta ${fmtQty(l.pending, l.sku.unit)}).` : null,
   ].filter(Boolean);
   const enviar = async () => {
@@ -306,7 +306,7 @@ function AceptarDialog({ d, previa, onClose }) {
           <DialogDescription className="text-xs">
             {l.sku.code} · estimado {fmtQty(l.estimated, l.sku.unit)}, real {fmtQty(l.real, l.sku.unit)}, aceptado {fmtQty(l.accepted, l.sku.unit)}. Se cierra
             {sustitucion ? ' la cantidad sustituida' : ` todo el pendiente (${fmtQty(l.pending, l.sku.unit)})`} de la planificación y se libera la reserva que sobra. No crea consumo,
-            merma, movimientos ni cargos, y no sustituye la aprobación técnica del producto. Si falta registrar el consumo, regístrelo en lugar de aceptar.
+            merma, movimientos ni cargos, y no sustituye la aprobación técnica del producto. Si falta registrar el consumo, regístralo en lugar de aceptar.
           </DialogDescription>
         </DialogHeader>
         <div className="grid gap-3 text-xs">
@@ -315,7 +315,7 @@ function AceptarDialog({ d, previa, onClose }) {
           {sustitucion && (
             <div className="grid gap-2 rounded-md border p-2">
               {skus.length === 0 ? (
-                <p className="text-[11px] text-amber-700">No hay consumo de otro material en este trabajo: registre primero el consumo real del material utilizado.</p>
+                <p className="text-[11px] text-amber-700">No hay consumo de otro material en este trabajo: registra primero el consumo real del material utilizado.</p>
               ) : (
                 <>
                   <CampoSelect label="Material utilizado" value={v.sku} onChange={(x) => setV((cur) => ({ ...cur, sku: x, ids: [] }))} testId="dif-sustituto"
@@ -372,11 +372,11 @@ function RevisarDialog({ d, x, onClose }) {
   const faltan = x.requirements.filter((r) => !v.reqs.includes(r.codigo));
   const debajo = x.cause === 'sustitucion' ? [] : x.requirements.filter((r) => r.tipo === 'minimo' && r.minimo && Number(x.consumed) < Number(r.minimo));
   const errores = [
-    !v.note.trim() ? 'Escriba la nota de la revisión.' : null,
-    noConfirmar && !v.reason ? 'Elija el motivo por el que no se confirma.' : null,
-    !noConfirmar && !x.vigente ? 'Es de una versión anterior del trabajo: no la confirme y reevalúela en la vigente.' : null,
-    !noConfirmar && faltan.length ? 'Confirme cada requisito técnico o no confirme la diferencia.' : null,
-    !noConfirmar && debajo.length && !v.debajo.trim() ? 'Escriba el motivo para confirmarla debajo del requisito técnico.' : null,
+    !v.note.trim() ? 'Escribe la nota de la revisión.' : null,
+    noConfirmar && !v.reason ? 'Elige el motivo por el que no se confirma.' : null,
+    !noConfirmar && !x.vigente ? 'Es de una versión anterior del trabajo: no la confirmes y reevalúala en la vigente.' : null,
+    !noConfirmar && faltan.length ? 'Confirma cada requisito técnico o no confirma la diferencia.' : null,
+    !noConfirmar && debajo.length && !v.debajo.trim() ? 'Escribe el motivo para confirmarla debajo del requisito técnico.' : null,
   ].filter(Boolean);
   const enviar = async () => {
     const body = { result: v.result, note: v.note.trim(), ...(noConfirmar ? { reason_code: v.reason } : { requirements_confirmed: v.reqs }),
@@ -426,7 +426,7 @@ function RevisarDialog({ d, x, onClose }) {
             <div className="grid gap-1.5 rounded-md border border-amber-200 bg-amber-50 p-2 text-amber-900" data-testid="dif-revision-debajo">
               <p className="text-[11px]">
                 El consumo registrado ({fmtQty(x.consumed, x.unit)}) queda debajo del requisito técnico {debajo.map((r) => `${r.codigo} (mínimo ${fmtQty(r.minimo, x.unit)})`).join(', ')}.
-                Para confirmarla, escriba el motivo: la diferencia y la bitácora quedan marcadas «debajo del requisito técnico».
+                Para confirmarla, escribe el motivo: la diferencia y la bitácora quedan marcadas «debajo del requisito técnico».
               </p>
               <Campo label="Motivo para confirmar debajo del requisito técnico">
                 <Textarea value={v.debajo} maxLength={1000} onChange={(y) => set('debajo', y.target.value)} className="min-h-[48px] bg-background text-xs"

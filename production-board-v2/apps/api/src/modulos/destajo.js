@@ -338,7 +338,7 @@ export async function registrar({app, pool, config}) {
     const colaboradores = body.colaboradores.map(x => {
       if (x.porcentaje === undefined) {
         defecto ??= porcentajeColaboradorDefault(cfg, linea, fecha);
-        if (defecto === null) fail(409, 'CONFIGURACION_PENDIENTE', 'sin porcentaje de colaborador por defecto vigente: indique el porcentaje');
+        if (defecto === null) fail(409, 'CONFIGURACION_PENDIENTE', 'sin porcentaje de colaborador por defecto vigente: indica el porcentaje');
       }
       return {staff_id: x.staff_id, percent: x.porcentaje ?? defecto};
     });
@@ -373,7 +373,7 @@ export async function registrar({app, pool, config}) {
       // AUD-08: la visita que nace de un adelanto o de una corrección de ubicación no genera destajo (062 lo repite en la base).
       if (ev.sin_destajo) fail(422, 'VISITA_SIN_DESTAJO', SIN_DESTAJO[ev.sin_destajo]);
       if ((await c.query('SELECT 1 FROM piecework_participations WHERE laboratory_id=$1 AND source_event_id=$2', [config.labId, ev.id])).rowCount) {
-        fail(409, 'PARTICIPACION_EXISTENTE', 'la visita ya tiene participación: corríjala');
+        fail(409, 'PARTICIPACION_EXISTENTE', 'la visita ya tiene participación: corrígela');
       }
       // H-08 (REQ-03): un trabajo parcial se paga por las unidades hechas; sin ellas se pagaría completo.
       if (body.completitud === 'parcial' && body.unidades === undefined) fail(422, 'UNIDADES_REQUERIDAS', 'un trabajo parcial exige las unidades hechas');
@@ -413,7 +413,7 @@ export async function registrar({app, pool, config}) {
       if (!p) fail(404, 'NO_ENCONTRADO');
       if (String(p.revision) !== body.expected_revision) fail(409, 'REVISION_CAMBIO', `la participación cambió (revisión vigente ${p.revision})`);
       if ((await c.query(`SELECT 1 FROM piecework_participations p WHERE p.laboratory_id=$1 AND p.id=$2 AND NOT ${NO_LIQUIDADA}`, [config.labId, p.id])).rowCount) {
-        fail(409, 'PARTICIPACION_LIQUIDADA', 'ya forma parte de un periodo aprobado: registre la diferencia como ajuste del periodo abierto');
+        fail(409, 'PARTICIPACION_LIQUIDADA', 'ya forma parte de un periodo aprobado: registra la diferencia como ajuste del periodo abierto');
       }
       const anterior = (await c.query(`SELECT responsible_staff_id,collaborators,completeness,units::text AS units,units_declared,voided FROM piecework_participation_versions
         WHERE laboratory_id=$1 AND participation_id=$2 AND revision=$3`, [config.labId, p.id, p.revision])).rows[0];
@@ -877,7 +877,7 @@ export async function registrar({app, pool, config}) {
       await audit(c, config, {actor: auth.user_id, operation: key, module: 'nomina', entity: 'periodo_nomina', entityId: p.id, action: 'pago_reversado',
         data: {code: p.code, folio: r.pago.folio, staff_id: r.pago.staff_id, monto: r.pago.amount, motivo: body.motivo, ...auditoriaExcepciones(r.excepciones)}});
       await notify(c, config, {kind: 'nomina.reverso', module: 'nomina', title: `Pago ${r.pago.folio} reversado`,
-        body: `${r.pago.nombre} · ${p.label}: registre el pago correcto`, entity: 'periodo_nomina', entityId: p.id, audience: 'nomina.pagar'});
+        body: `${r.pago.nombre} · ${p.label}: registra el pago correcto`, entity: 'periodo_nomina', entityId: p.id, audience: 'nomina.pagar'});
       const s = await estadoActual(c, p.id);
       return {status: 200, result: {operation_id: key, period_id: p.id, payment_id: r.pago.id, folio: r.pago.folio, status: s.status, revision: s.revision}};
     },

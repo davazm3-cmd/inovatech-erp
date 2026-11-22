@@ -70,7 +70,7 @@ export async function rutaYCarga(ctx, shipmentIds) {
 }
 // Evidencia de entrega (foto/firma) adjunta al envío, como la sube Logística antes de entregar.
 export async function subirEvidencia({http, S}, shipmentId) {
-  const params = new URLSearchParams({entidad: 'envio', id: shipmentId, nombre: 'firma-recibe.png', visibilidad: 'operacional', categoria: 'evidencia_entrega'});
+  const params = new URLSearchParams({entidad: 'envio', id: shipmentId, nombre: 'firma-recibe.png', visibilidad: 'interna', categoria: 'evidencia_entrega'});
   return ok(await http.raw(S.logistica, {method: 'POST', url: `/api/v1/archivos?${params}`, payload: PNG,
     headers: {'content-type': 'application/octet-stream', 'idempotency-key': randomUUID()}}), 201);
 }

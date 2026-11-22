@@ -20,10 +20,10 @@ export async function registrar({app,pool,config,cotizarEdicion=cotizarEdicionLa
   // V-259 y V-260 (CA-172): vaciar un campo obligatorio o guardar sin motivo se rechaza con 422 y el texto de la SPEC.
   const edit=req.body?.edit,vacio=v=>typeof v==='string'&&!v.trim();
   if(vacio(edit?.header?.patient_reference))throw new ApiError(422,'CAMPO_OBLIGATORIO','El nombre del paciente es obligatorio: no se puede dejar vacío.');
-  if(vacio(edit?.reason)&&!(req.body?.reenviar===true&&context.kind!=='lab_staff'))throw new ApiError(422,'MOTIVO_REQUERIDO','Escriba el motivo del cambio.');
+  if(vacio(edit?.reason)&&!(req.body?.reenviar===true&&context.kind!=='lab_staff'))throw new ApiError(422,'MOTIVO_REQUERIDO','Escribe el motivo del cambio.');
   if(req.body?.reenviar===true&&context.kind!=='lab_staff'&&
    (typeof req.body?.edit?.reason!=='string'||!req.body.edit.reason.trim()))
-   throw new ApiError(422,'MOTIVO_REQUERIDO','Escriba qué corrigió (hasta 500 caracteres).');
+   throw new ApiError(422,'MOTIVO_REQUERIDO','Escribe qué corrigió (hasta 500 caracteres).');
  });});
  const errors=Object.fromEntries(['NO_AUTORIZADO','REVISION_CAMBIO','PEDIDO_ACEPTADO','PRECIO_CONGELADO','TRANSICION_INVALIDA'].map(code=>[code,[code==='NO_AUTORIZADO'?403:409,code,code]]));
  commandRoute(app,pool,config)(route,{name:'editarCapturaOrden',isolation:'repeatable-read',permissions:null,params,

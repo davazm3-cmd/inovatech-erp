@@ -157,25 +157,25 @@ export function nombreCampo(ruta) {
 
 // Mensajes de los rechazos que el servidor manda sin texto propio (solo el código).
 const SIN_TEXTO = Object.freeze({
-  NO_ENCONTRADO: 'No se encontró el registro; puede que ya no exista. Actualice la pantalla.',
-  NO_AUTORIZADO: 'No tiene permiso para esta acción.',
-  SESION_REQUERIDA: 'La sesión expiró. Vuelva a iniciar sesión.',
-  CSRF_INVALIDO: 'La página quedó desactualizada. Recárguela y vuelva a intentarlo.',
-  OPERACION_REUTILIZADA: 'Esta operación ya se usó con otros datos. Vuelva a abrir el formulario e inténtelo de nuevo.',
-  OPERACION_EN_CURSO: 'La operación sigue en curso. Espere un momento y actualice.',
-  ORDEN_INCONSISTENTE: 'La orden cambió mientras la editaba. Actualice e inténtelo de nuevo.',
-  CATALOGO_CAMBIO: 'El catálogo cambió mientras capturaba. Actualice e inténtelo de nuevo.',
+  NO_ENCONTRADO: 'No se encontró el registro; puede que ya no exista. Actualiza la pantalla.',
+  NO_AUTORIZADO: 'No tienes permiso para esta acción.',
+  SESION_REQUERIDA: 'La sesión expiró. Vuelve a iniciar sesión.',
+  CSRF_INVALIDO: 'La página quedó desactualizada. Recárgala y vuelve a intentarlo.',
+  OPERACION_REUTILIZADA: 'Esta operación ya se usó con otros datos. Vuelve a abrir el formulario e inténtalo de nuevo.',
+  OPERACION_EN_CURSO: 'La operación sigue en curso. Espera un momento y actualiza.',
+  ORDEN_INCONSISTENTE: 'La orden cambió mientras la editaba. Actualiza e inténtalo de nuevo.',
+  CATALOGO_CAMBIO: 'El catálogo cambió mientras capturaba. Actualiza e inténtalo de nuevo.',
   REVISION_PENDIENTE: 'Hay una revisión pendiente sobre este registro.',
   ARCHIVO_RETIRADO: 'El archivo fue retirado.',
   RECEPCION_INEXISTENTE: 'La recepción no existe.',
   COMPROBANTE_INEXISTENTE: 'El comprobante no existe.',
   FACULTAD_PAGO_REQUERIDA: 'Hace falta la facultad para registrar pagos.',
   DESTINATARIO_NO_AUTORIZADO: 'El destinatario no está autorizado.',
-  CONTEXTO_REQUERIDO: 'Elija primero la cuenta con la que captura.',
+  CONTEXTO_REQUERIDO: 'Elige primero la cuenta con la que captura.',
   CLIENTE_FUERA_DE_CONTEXTO: 'El cliente no pertenece a la cuenta con la que captura.',
-  OIDC_INVALIDO: 'No se pudo completar el inicio de sesión. Inténtelo de nuevo.',
+  OIDC_INVALIDO: 'No se pudo completar el inicio de sesión. Inténtalo de nuevo.',
 });
-const POR_ESTADO = { 400: 'Revise los datos del formulario.', 404: SIN_TEXTO.NO_ENCONTRADO, 409: 'El registro cambió o no admite esta acción. Actualice e inténtelo de nuevo.', 422: 'La acción no se pudo completar con estos datos.' };
+const POR_ESTADO = { 400: 'Revisa los datos del formulario.', 404: SIN_TEXTO.NO_ENCONTRADO, 409: 'El registro cambió o no admite esta acción. Actualiza e inténtalo de nuevo.', 422: 'La acción no se pudo completar con estos datos.' };
 const GENERICO = 'No se pudo completar la acción.';
 
 // Un código del servidor: mayúsculas, dígitos y guion bajo (al menos un guion bajo o 4 letras).
@@ -202,9 +202,9 @@ export function mensajeVisible(status, body) {
 // formulario: «Referencia del paciente» es obligatorio.» Otros textos del mismo código («Cursor inválido.») quedan igual.
 function datosInvalidos(texto) {
   const campo = /^Formato de solicitud inválido: el campo «([^»]*)» (.+)$/.exec(texto);
-  if (campo) return `Revise el formulario: ${nombreCampo(campo[1])} ${campo[2]}`;
+  if (campo) return `Revisa el formulario: ${nombreCampo(campo[1])} ${campo[2]}`;
   const solicitud = /^Formato de solicitud inválido: la solicitud (.+)$/.exec(texto);
-  if (solicitud) return `Revise el formulario: ${solicitud[1]}`;
-  if (/^Formato de solicitud inválido\.?$/.test(texto)) return 'Revise los datos del formulario.';
+  if (solicitud) return `Revisa el formulario: ${solicitud[1]}`;
+  if (/^Formato de solicitud inválido\.?$/.test(texto)) return 'Revisa los datos del formulario.';
   return texto;
 }

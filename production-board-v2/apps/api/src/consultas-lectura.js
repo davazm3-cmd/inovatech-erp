@@ -89,8 +89,8 @@ export async function paginaConsulta(c, config, auth, resource, {consulta_id, cu
     expires_at>clock_timestamp() AS vigente FROM read_queries WHERE laboratory_id=$1 AND id=$2 AND actor_id=$3 AND resource=$4`,
   [config.labId, consulta_id, auth.user_id, resource])).rows[0];
   if (!query) throw new ApiError(404, 'NO_ENCONTRADO');
-  if (!query.vigente) throw new ApiError(409, 'CONSULTA_VENCIDA', 'El listado venció; actualice para volver a la primera página.');
-  if (query.authorization_hash !== autorizacion(auth)) throw new ApiError(409, 'AUTORIZACION_CAMBIO', 'Los permisos cambiaron; actualice el listado.');
+  if (!query.vigente) throw new ApiError(409, 'CONSULTA_VENCIDA', 'El listado venció; actualiza para volver a la primera página.');
+  if (query.authorization_hash !== autorizacion(auth)) throw new ApiError(409, 'AUTORIZACION_CAMBIO', 'Los permisos cambiaron; actualiza el listado.');
   const codec = cursorFor({resource, consulta_id, actor: auth.user_id, laboratory_id: config.labId, filters: query.filters});
   const cur = codec.decode(cursor, [INT]);
   if (cur && (BigInt(cur[0]) < 1n || BigInt(cur[0]) > 9223372036854775807n)) throw new ApiError(400, 'DATOS_INVALIDOS', 'Cursor inválido.');
@@ -101,7 +101,7 @@ export async function paginaConsulta(c, config, auth, resource, {consulta_id, cu
     if(!leerVersion)throw new Error('Corte sobre versión sin lector de versión');
     const desde=Number(after),posiciones=version.posiciones.slice(desde,desde+limit+1);
     const filas=await leerVersion(version,posiciones);
-    if(!filas)throw new ApiError(409, 'CONSULTA_VENCIDA', 'El listado venció; actualice para volver a la primera página.');
+    if(!filas)throw new ApiError(409, 'CONSULTA_VENCIDA', 'El listado venció; actualiza para volver a la primera página.');
     rows=filas.map((payload,i)=>({position:String(desde+i+1),payload}));
   }else if(chunkSize===50||bloques){
     const first=after/50n+1n,needed=Math.ceil((Number(after%50n)+limit+1)/50);
@@ -109,7 +109,7 @@ export async function paginaConsulta(c, config, auth, resource, {consulta_id, cu
     if(bloques){
       if(!leerBloques)throw new Error('Corte sobre versión de lectura sin lector de bloques');
       chunks=await leerBloques(bloques.id,Number(first),needed);
-      if(!chunks)throw new ApiError(409, 'CONSULTA_VENCIDA', 'El listado venció; actualice para volver a la primera página.');
+      if(!chunks)throw new ApiError(409, 'CONSULTA_VENCIDA', 'El listado venció; actualiza para volver a la primera página.');
     }else chunks=(await c.query(`SELECT position::text AS position,payload FROM read_query_items
       WHERE laboratory_id=$1 AND query_id=$2 AND position>=$3::bigint ORDER BY read_query_items.position LIMIT $4`,
     [config.labId,consulta_id,first.toString(),needed])).rows;

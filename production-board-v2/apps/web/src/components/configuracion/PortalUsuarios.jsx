@@ -68,7 +68,7 @@ export default function PortalUsuarios(){
    </fieldset>
   </div>}
   <Button size="sm" disabled={busy||!ready} onClick={invite}>Invitar al portal</Button>
-  {link&&<div className="rounded border border-amber-300 bg-amber-50 p-2 text-xs"><strong>Enlace de un solo uso: cópielo ahora.</strong><Input readOnly value={link} onFocus={e=>e.target.select()}/><Button size="sm" variant="ghost" onClick={()=>{setLink(null);setForm(empty);}}>Listo</Button></div>}
+  {link&&<div className="rounded border border-amber-300 bg-amber-50 p-2 text-xs"><strong>Enlace de un solo uso: cópialo ahora.</strong><Input readOnly value={link} onFocus={e=>e.target.select()}/><Button size="sm" variant="ghost" onClick={()=>{setLink(null);setForm(empty);}}>Listo</Button></div>}
   <div className="space-y-2"><h4 className="text-xs font-semibold">Accesos registrados</h4>
    {(users.data?.items??[]).map(x=><div key={x.context_id} className="flex flex-wrap items-center justify-between gap-2 rounded border p-2 text-xs">
     <span>{x.display_name} · {roles[x.kind]} · {x.status}</span><div className="flex gap-1">

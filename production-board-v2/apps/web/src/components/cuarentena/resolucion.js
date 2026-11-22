@@ -15,7 +15,7 @@ export async function allPages(path, token) {
   let cursor = null, pages = 0, last = null;
   do {
     last = await api(`${path}?limit=50${cursor ? `&cursor=${cursor}` : ''}`);
-    if (last.state_token !== token) throw new PreparationError('El estado del evento cambió durante la preparación; actualice el evento y vuelva a preparar.');
+    if (last.state_token !== token) throw new PreparationError('El estado del evento cambió durante la preparación; actualiza el evento y vuelve a preparar.');
     items.push(...last.items);
     cursor = last.next_cursor;
     if (++pages > MAX_PAGES && cursor) throw new PreparationError('La sección excede lo que esta interfaz puede preparar de forma completa; no se envía una reparación parcial.');
@@ -29,7 +29,7 @@ export const requiresCoverage = (w) => w.element_status === 'objeto' && w.lines_
 export function draftIssues(draft) {
   const issues = [];
   const included = draft.works.filter((w) => w.included);
-  if (!included.length) issues.push('Incluya al menos un trabajo.');
+  if (!included.length) issues.push('Incluye al menos un trabajo.');
   if (included.length > MAX_WORKS) issues.push(`El comando admite como máximo ${MAX_WORKS} trabajos por resolución.`);
   for (const w of included) {
     if (w.required && !w.lines.length) issues.push(`El trabajo ${w.ordinal} requiere al menos una línea de material.`);

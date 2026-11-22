@@ -24,7 +24,7 @@ const meta = z.strictObject({
   entidad: z.string().regex(/^[a-z_]{1,60}$/), id: uuid,
   nombre: textoCaptura(200,mensajeNombreArchivoLargo).min(1).refine(v => !/[\\/]/.test(v) && !v.startsWith('.'), 'nombre inválido'),
   categoria: z.string().regex(/^[a-z0-9][a-z0-9_.-]{0,39}$/).optional(),
-  visibilidad: z.enum(['operacional', 'comercial', 'interna', 'compartida']),
+  visibilidad: z.enum(['comercial', 'interna', 'compartida']),
   solicitud_cambio: uuid.optional(),
   // 217: el trabajo de la orden para el que se sube (sin él, es de toda la orden).
   trabajo: uuid.optional(),
@@ -71,7 +71,7 @@ export async function registrar({app, pool, config,options={}}) {
     });
   });
   // H-32 (SEG-04): sesión, permiso y CSRF ANTES de leer el cuerpo (gancho onRequest de la ruta): una petición sin sesión
-  // o de otro origen recibe 401/403 sin que el servidor reciba ni guarde en memoria hasta 70 MiB. El límite de frecuencia
+  // o de otro origen recibe 401/403 sin que el servidor reciba ni guarda en memoria hasta 70 MiB. El límite de frecuencia
   // y de tamaño en el borde lo pone el proxy (docs/ERP-PRODUCCION.md §5).
   app.post('/api/v1/archivos', {bodyLimit: MAX_BYTES, onRequest: async req => {
     if(req.query?.entidad!=='orden')return preautorizar(pool,config,req,()=>permisosArchivo('subir'));
@@ -119,13 +119,13 @@ export async function registrar({app, pool, config,options={}}) {
       if(content.length>limite*1048576)fail(413,'ARCHIVO_DEMASIADO_GRANDE',`máximo ${limite} MiB para .${ext}`);
       if(!tipo.firma(content))throw new ApiError(422,'CONTENIDO_NO_COINCIDE',textoContenidoNoCoincide({archivo:m.nombre,tipo:ext}));
       const scan=['stl','ply','dcm'].includes(ext),category=m.entidad==='orden'&&scan?'escaneo':m.categoria??null;
-      if(m.entidad==='orden'&&m.categoria==='escaneo'&&!scan)fail(422,'CONTENIDO_NO_COINCIDE','Sólo STL, PLY o DICOM pueden clasificarse como escaneo.');
+      if(m.entidad==='orden'&&m.categoria==='escaneo'&&!scan)fail(422,'CONTENIDO_NO_COINCIDE','Solo STL, PLY o DICOM pueden clasificarse como escaneo.');
       const {stored,storedHash}=await preparar(tipo);
       if(stored.length>limite*1048576)fail(413,'ARCHIVO_DEMASIADO_GRANDE',`El archivo preparado supera el máximo ${limite} MiB para .${ext}`);
       const count = Number((await c.query(`SELECT count(*) FROM attachments a WHERE laboratory_id=$1 AND entity=$2 AND entity_id=$3 AND
         CASE WHEN $2='orden' THEN coalesce((SELECT kind='restauracion' FROM attachment_withdrawals w WHERE(w.laboratory_id,w.attachment_id)=(a.laboratory_id,a.id)ORDER BY seq DESC LIMIT 1),a.withdrawn_at IS NULL) ELSE a.withdrawn_at IS NULL END`,
         [config.labId, m.entidad, m.id])).rows[0].count);
-      if (count >= politica.maximo_por_entidad) throw new ApiError(409,'LIMITE_ARCHIVOS',m.entidad==='orden'?textoLimiteArchivos({maximo:politica.maximo_por_entidad}):`El registro ya tiene ${politica.maximo_por_entidad} archivos. Retire uno para subir otro.`);
+      if (count >= politica.maximo_por_entidad) throw new ApiError(409,'LIMITE_ARCHIVOS',m.entidad==='orden'?textoLimiteArchivos({maximo:politica.maximo_por_entidad}):`El registro ya tiene ${politica.maximo_por_entidad} archivos. Retira uno para subir otro.`);
       return {def,tipo,category,stored,storedHash};
     };
     let object=null,preparedValidationError=null;

@@ -14,7 +14,7 @@ export async function confirmarPruebasAbiertas(c,config,{units,reason,auth,opera
  if(!reason?.trim()){
   const list=open.map(({unit,proof})=>`${unit.code}: ${proof.name}`).join(', ');
   const workCount=new Set(open.map(({unit})=>unit.work_id)).size;
-  const error=new ApiError(422,'AVISO_SIN_MOTIVO',`${open.length} prueba(s) de ${workCount===1?'este trabajo':'estos trabajos'} siguen abiertas: ${list}. Escriba el motivo para continuar.`);
+  const error=new ApiError(422,'AVISO_SIN_MOTIVO',`${open.length} prueba(s) de ${workCount===1?'este trabajo':'estos trabajos'} siguen abiertas: ${list}. Escribe el motivo para continuar.`);
   error.acceptance_errors=open.map(({unit,proof})=>({code:'PRUEBA_ABIERTA',message:`${unit.code}: ${proof.name} (intento ${proof.attempt})`}));
   throw error;
  }

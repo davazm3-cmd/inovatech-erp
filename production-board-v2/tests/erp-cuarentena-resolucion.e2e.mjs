@@ -412,7 +412,7 @@ test('R01 (B01, B02, V01) · preparar, revisar y autorizar: cuerpo exacto, una r
   await prepare(page, {quantity: '2.5000', reason: 'motivo R01'});
   await authorizeButton(page).click();
   await waitPhase(page, 'confirmada');
-  assert.equal(await panel(page).getByRole('status').filter({hasText: 'Resolución autorizada'}).first().innerText(), 'Resolución autorizada (versión 1); consulte el estado de procesamiento.');
+  assert.equal(await panel(page).getByRole('status').filter({hasText: 'Resolución autorizada'}).first().innerText(), 'Resolución autorizada (versión 1); consulta el estado de procesamiento.');
   const post = log.posts.at(-1), body = JSON.parse(post.body);
   assert.deepEqual(body, {contract_version: '2', event_id: ev.id, expected_state_token: token, authorized_demand: [{work_id: ev.works[0], lines: [{sku_id: S[0].id, quantity: '2.5000', unit: 'g'}]}], reason: 'motivo R01'});
   const res = await dbx.resolutions(ev.id);
@@ -499,9 +499,9 @@ test('R03 (B04, V09) · dos usuarios (Administración y Almacén) autorizan con 
   }, 'resultados finales distintos');
   const sides = [[pa, U.admin, la, a0], [pb, U.almacen, lb, b0]];
   const win = (await phase(pa)) === 'confirmada' ? sides[0] : sides[1], lose = win === sides[0] ? sides[1] : sides[0];
-  assert.ok((await panel(win[0]).innerText()).includes('Resolución autorizada (versión 1); consulte el estado de procesamiento.'));
+  assert.ok((await panel(win[0]).innerText()).includes('Resolución autorizada (versión 1); consulta el estado de procesamiento.'));
   assert.equal(await panel(lose[0]).locator('[data-rejection-code]').getAttribute('data-rejection-code'), 'ESTADO_CAMBIADO');
-  assert.ok((await panel(lose[0]).innerText()).includes('El borrador se conserva para revisarlo; actualice el evento antes de preparar una intención nueva.'));
+  assert.ok((await panel(lose[0]).innerText()).includes('El borrador se conserva para revisarlo; actualiza el evento antes de preparar una intención nueva.'));
   assert.equal(JSON.parse(lose[2].posts.at(-1).body).expected_state_token, token, 'el perdedor envió el token con el que preparó');
   assert.deepEqual((await dbx.resolutions(ev.id)).map(r => [r.version, r.authorized_by]), [[1, win[1]]]);
   assert.equal((await dbx.audits(ev.id)).length, 1);
@@ -534,7 +534,7 @@ test('R04 (B05, K1) · el evento se procesa antes del envío: EVENTO_PUBLICADO a
   assert.equal(await out.getAttribute('data-association'), 'registrada');
   const text = await panel(page).innerText();
   assert.ok(text.includes(`Rechazo asociado al evento solicitado ${ev.id}.`));
-  assert.ok(text.includes('El evento ya fue procesado; consulte su estado. No se intentará otra autorización.'));
+  assert.ok(text.includes('El evento ya fue procesado; consulta su estado. No se intentará otra autorización.'));
   const key = log.posts.at(-1).key, stored = await dbx.op(U.admin, key);
   assert.deepEqual([stored.status, stored.result.code, stored.result.event_id], ['rejected', 'EVENTO_PUBLICADO', ev.id], 'oráculo en PostgreSQL');
   assert.deepEqual((await dbx.resolutions(ev.id)).map(r => r.authorized_by), [U.almacen], 'solo la autorización de Almacén');
@@ -681,7 +681,7 @@ test('R09 (B10, V07) · fallo de consulta, rol retirado (403) y sesión cerrada:
     assert.deepEqual((await refsOf(p, ev.id)).map(r => r.operation_id), [key], 'referencia conservada tras 403');
     assert.equal(await cerrarSesionLocal(p), 204);
     await p.reload();
-    await p.getByText('Sesión ausente o vencida. Identifíquese con el proveedor OIDC local de ensayo.').waitFor();
+    await p.getByText('Sesión ausente o vencida. Identifícate con el proveedor OIDC local de ensayo.').waitFor();
     assert.deepEqual((await refsOf(p, ev.id)).map(r => r.operation_id), [key], 'referencia conservada tras cerrar la sesión');
     assert.equal(l.posts.length, 1, 'nunca se reenvió');
     assert.equal(await dbx.op(U.logistica, key), null);
@@ -852,7 +852,7 @@ test('R15 (B18) · el estado cambia entre páginas de la preparación: se explic
     await until(() => held, 'página 2 retenida');
     await apiAuthorize(alm, ev);
   } finally {open(); if (held) await handled; await page.unroute(pattern, handler).catch(() => {});}
-  await panel(page).getByText('El estado del evento cambió durante la preparación; actualice el evento y vuelva a preparar.').waitFor();
+  await panel(page).getByText('El estado del evento cambió durante la preparación; actualiza el evento y vuelve a preparar.').waitFor();
   assert.equal(await authorizeButton(page).count(), 0, 'no se ofrece autorizar');
   assert.equal(await page.getByRole('group', {name: 'Resumen de la resolución'}).count(), 0);
   assert.equal(await dbx.opsCount(U.admin), before, 'ninguna operación del actor de la interfaz');

@@ -11,6 +11,21 @@ import {registrarRutasPlanificador} from '../planificador.js';
 import {CAPTURA_CATALOGOS,guardarCatalogoCaptura,registrarHistoriaCatalogosCaptura} from '../dominio/captura-catalogos-config.js';
 import {TEXTO_V317} from '../customer-access.js';
 import {TIPOS_CAPTURA} from '../../../../shared/captura-catalogo.mjs';
+import {COLORES_REPARTO} from '../../../../shared/reparto-colores.mjs';
+
+// ESC-C4: las zonas de entrega llevan su color de reparto y los días en que sale la ruta (1 = lunes … 7 = domingo).
+// Es el único catálogo fuera de Captura con atributos; sin color, la etiqueta del bulto imprime la zona sin fondo.
+const atributosZona = z.strictObject({
+  color: z.enum(Object.keys(COLORES_REPARTO)).nullable(),
+  dias: z.array(z.number().int().min(1).max(7)).max(7).refine(d => new Set(d).size === d.length, 'días repetidos'),
+});
+const atributosCatalogo = (clave, attributes) => {
+  if (attributes === undefined) return undefined;
+  if (clave !== 'zonas') throw new ApiError(400, 'DATOS_INVALIDOS');
+  const r = atributosZona.safeParse(attributes);
+  if (!r.success) throw new ApiError(400, 'DATOS_INVALIDOS');
+  return {color: r.data.color, dias: [...r.data.dias].sort((a, b) => a - b)};
+};
 
 // Configuración (fase 1): usuarios e invitaciones, roles, personal operativo, sedes, catálogos técnicos, reglas de aviso,
 // auditoría, listas de precios y precios. La configuración versionada por ámbito vive en modulos/ajustes.js
@@ -416,7 +431,7 @@ export async function registrar({app, pool, config}) {
       const actual = (await rolesDetalle(c)).find(r => r.id === params.id);
       // Sin este 404 la función controlada CREARÍA un rol con el id de la ruta.
       if (!actual) fail(404, 'NO_ENCONTRADO');
-      if (firmaRol(actual.label, actual.permisos) !== body.expected_firma) fail(409, 'REVISION_CAMBIO', 'el rol cambió; recargue antes de guardar');
+      if (firmaRol(actual.label, actual.permisos) !== body.expected_firma) fail(409, 'REVISION_CAMBIO', 'el rol cambió; recarga antes de guardar');
       await etiquetaLibre(c, body.label, params.id);
       const r = (await controlada(() => c.query('SELECT created,members FROM admin_define_role($1,$2,$3,$4,$5::text[])', [auth.user_id, key, params.id, body.label, body.permisos]))).rows[0];
       return {status: 200, result: {operation_id: key, role_id: params.id, created: r.created, members: String(r.members)}};
@@ -569,11 +584,12 @@ export async function registrar({app, pool, config}) {
     receipt: receiptFrom({operation_id: z.string(), item_id: z.string(), revision: z.string()}),
     execute: async ({client: c, auth, key, params, body}) => {
       if(CAPTURA_CATALOGOS[params.clave])return guardarCatalogoCaptura(c,config,{auth,key,clave:params.clave,body});
-      if(!body.code||body.attributes!==undefined)throw new ApiError(400,'DATOS_INVALIDOS');
+      if(!body.code)throw new ApiError(400,'DATOS_INVALIDOS');
+      const attributes = atributosCatalogo(params.clave, body.attributes) ?? {};
       const ordinal = body.ordinal ?? (await c.query('SELECT coalesce(max(ordinal),0)+10 AS n FROM tech_catalog_items WHERE laboratory_id=$1 AND catalog_key=$2', [lab, params.clave])).rows[0].n;
       const id = randomUUID();
-      await guarded(DB, () => c.query('INSERT INTO tech_catalog_items(laboratory_id,id,catalog_key,code,label,description,ordinal) VALUES($1,$2,$3,$4,$5,$6,$7)',
-        [lab, id, params.clave, body.code, body.label, body.description, Math.min(ordinal, 100000)]));
+      await guarded(DB, () => c.query('INSERT INTO tech_catalog_items(laboratory_id,id,catalog_key,code,label,description,ordinal,attributes) VALUES($1,$2,$3,$4,$5,$6,$7,$8)',
+        [lab, id, params.clave, body.code, body.label, body.description, Math.min(ordinal, 100000), attributes]));
       await audit(c, config, {actor: auth.user_id, operation: key, module: 'configuracion', entity: 'catalogo', entityId: id, action: 'catalogo_alta',
         data: {catalogo: params.clave, code: body.code}});
       return {status: 201, result: {operation_id: key, item_id: id, revision: '1'}};
@@ -587,16 +603,20 @@ export async function registrar({app, pool, config}) {
     receipt: receiptFrom({operation_id: z.string(), item_id: z.string(), revision: z.string()}),
     execute: async ({client: c, auth, key, params, body}) => {
       if(CAPTURA_CATALOGOS[params.clave])return guardarCatalogoCaptura(c,config,{auth,key,clave:params.clave,id:params.id,body});
-      if(body.attributes!==undefined)throw new ApiError(400,'DATOS_INVALIDOS');
-      const cur = (await c.query(`SELECT code,label,description,ordinal,active,revision::text AS revision FROM tech_catalog_items
+      const attributes = atributosCatalogo(params.clave, body.attributes);
+      const cur = (await c.query(`SELECT code,label,description,ordinal,active,attributes,revision::text AS revision FROM tech_catalog_items
         WHERE laboratory_id=$1 AND catalog_key=$2 AND id=$3 FOR UPDATE`, [lab, params.clave, params.id])).rows[0];
       if (!cur) fail(404, 'NO_ENCONTRADO');
       if (cur.revision !== body.expected_revision) fail(409, 'REVISION_CAMBIO', `el elemento cambió (revisión vigente ${cur.revision})`);
       const next = {label: body.label, description: body.description, ordinal: body.ordinal ?? cur.ordinal, active: body.active};
       const campos = Object.keys(next).filter(k => (cur[k] ?? null) !== (next[k] ?? null));
+      // ESC-C4: sin `attributes` en el cuerpo se conservan los vigentes (p. ej. al desactivar una zona).
+      const atributos = attributes ?? cur.attributes;
+      const canon = o => JSON.stringify(Object.keys(o ?? {}).sort().map(k => [k, o[k]]));
+      if (canon(atributos) !== canon(cur.attributes)) campos.push('attributes');
       if (!campos.length) return {status: 200, result: {operation_id: key, item_id: params.id, revision: cur.revision}};
-      await guarded(DB, () => c.query('UPDATE tech_catalog_items SET label=$4,description=$5,ordinal=$6,active=$7,revision=revision+1 WHERE laboratory_id=$1 AND catalog_key=$2 AND id=$3',
-        [lab, params.clave, params.id, next.label, next.description, next.ordinal, next.active]));
+      await guarded(DB, () => c.query('UPDATE tech_catalog_items SET label=$4,description=$5,ordinal=$6,active=$7,attributes=$8,revision=revision+1 WHERE laboratory_id=$1 AND catalog_key=$2 AND id=$3',
+        [lab, params.clave, params.id, next.label, next.description, next.ordinal, next.active, atributos]));
       const rev = String(Number(cur.revision) + 1);
       await audit(c, config, {actor: auth.user_id, operation: key, module: 'configuracion', entity: 'catalogo', entityId: params.id,
         action: cur.active && !body.active ? 'catalogo_baja' : !cur.active && body.active ? 'catalogo_reactivado' : 'catalogo_actualizado',
@@ -717,7 +737,7 @@ export async function registrar({app, pool, config}) {
       if (cur.revision !== body.expected_revision) fail(409, 'REVISION_CAMBIO', `la lista cambió (revisión vigente ${cur.revision})`);
       if (body.is_default && !body.active) fail(409, 'LISTA_PREDETERMINADA_INACTIVA', 'la lista predeterminada debe estar activa');
       // La predeterminada no se retira directamente: se marca otra (evita quedarse sin lista de respaldo por descuido).
-      if (cur.is_default && !body.is_default) fail(409, 'LISTA_PREDETERMINADA_REQUERIDA', 'marque otra lista como predeterminada');
+      if (cur.is_default && !body.is_default) fail(409, 'LISTA_PREDETERMINADA_REQUERIDA', 'marca otra lista como predeterminada');
       if (cur.active && !body.active) {
         // La cotización usa la lista del cliente aunque esté inactiva: no se da de baja mientras se use.
         const uso = (await c.query('SELECT count(*)::int AS clientes FROM customer_profiles cp WHERE cp.laboratory_id=$1 AND cp.price_list_id=$2', [lab, params.id])).rows[0];
@@ -777,7 +797,7 @@ export async function registrar({app, pool, config}) {
         const cur = (await c.query(`SELECT price::text AS price,revision::text AS revision,(retired_at IS NOT NULL) AS retirado FROM price_list_items
           WHERE laboratory_id=$1 AND price_list_id=$2 AND catalog_item_id=$3 AND price_key='unico' FOR UPDATE`, [lab, x.price_list_id, x.catalog_item_id])).rows[0];
         const actual = cur?.revision ?? '0';
-        if (actual !== x.expected_revision) fail(409, 'REVISION_CAMBIO', `un precio de la lista ${lista.code} cambió (revisión vigente ${actual}); recargue`);
+        if (actual !== x.expected_revision) fail(409, 'REVISION_CAMBIO', `un precio de la lista ${lista.code} cambió (revisión vigente ${actual}); recarga`);
         let changed;
         if (!cur) {
           await guarded({...DB, '23503': [422, 'REFERENCIA_INEXISTENTE', 'la variante de catálogo no existe']},
@@ -827,7 +847,7 @@ export async function registrar({app, pool, config}) {
       const cur = (await c.query('SELECT revision::text AS revision FROM settings_current WHERE laboratory_id=$1 AND scope=$2 FOR UPDATE',
         [lab, REGLA_AUTOCONCESION.scope])).rows[0];
       const actual = cur?.revision ?? '0';
-      if (actual !== body.expected_revision) fail(409, 'REVISION_CAMBIO', `la regla cambió (revisión vigente ${actual}); recargue`);
+      if (actual !== body.expected_revision) fail(409, 'REVISION_CAMBIO', `la regla cambió (revisión vigente ${actual}); recarga`);
       // AUD-107: pasar de encendida (la vigente, leída bajo el mismo bloqueo) a apagada exige «Política de pagos manuales».
       if (!body.activa && (await reglaAutoconcesion(c, config)).activa && !labScope(auth, POLITICA_PAGOS_MANUALES)) {
         fail(403, 'APAGAR_REGLA_NO_AUTORIZADO', `apagar «${REGLA_AUTOCONCESION.texto}» exige el permiso «Política de pagos manuales» (${POLITICA_PAGOS_MANUALES}), `
@@ -863,7 +883,7 @@ export async function registrar({app, pool, config}) {
         const cur = (await c.query(`SELECT price::text AS price,revision::text AS revision,(retired_at IS NOT NULL) AS retirado FROM price_list_items
           WHERE laboratory_id=$1 AND price_list_id=$2 AND catalog_item_id=$3 AND price_key='unico' FOR UPDATE`, [lab, x.price_list_id, x.catalog_item_id])).rows[0];
         if (!cur) fail(404, 'NO_ENCONTRADO', `la variante no tiene precio en la lista ${lista.code}`);
-        if (cur.revision !== x.expected_revision) fail(409, 'REVISION_CAMBIO', `un precio de la lista ${lista.code} cambió (revisión vigente ${cur.revision}); recargue`);
+        if (cur.revision !== x.expected_revision) fail(409, 'REVISION_CAMBIO', `un precio de la lista ${lista.code} cambió (revisión vigente ${cur.revision}); recarga`);
         if (cur.retirado) fail(409, 'PRECIO_RETIRADO', `el precio ya está retirado de la lista ${lista.code}`);
         await c.query(`UPDATE price_list_items SET retired_at=clock_timestamp(),retired_by=$4,retire_reason=$5,retire_operation_id=$6,revision=revision+1
           WHERE laboratory_id=$1 AND price_list_id=$2 AND catalog_item_id=$3 AND price_key='unico'`, [lab, x.price_list_id, x.catalog_item_id, auth.user_id, body.reason, key]);

@@ -13,10 +13,10 @@ export async function comprobarReferenciaCotizacionCaptura(c,config,{auth,orderI
  const preview=(await c.query(`SELECT source_order_revision::text,clinical_hash,financial_hash,financial_snapshot FROM capture_quote_previews
  WHERE laboratory_id=$1 AND reference_hash=$2 AND order_id=$3 AND actor_id=$4 AND context_id=$5 AND session_hash=$6 AND expires_at>clock_timestamp()`,
  [config.labId,digest(reference),orderId,auth.user_id,contextId,auth.token_hash])).rows[0];
- if(!preview)throw new ApiError(409,'COTIZACION_REQUERIDA','Vuelva a consultar la cotización.');
+ if(!preview)throw new ApiError(409,'COTIZACION_REQUERIDA','Vuelve a consultar la cotización.');
  const current=snapshotFinancieroCotizacion({built,quote,mapping});
  if(preview.source_order_revision!==String(sourceRevision)||preview.clinical_hash!==hashCanonical(body)||preview.financial_hash!==hashCanonical(current)){
-  const error=new ApiError(409,'COTIZACION_CAMBIO','La cotización cambió. Revísela y vuelva a aceptarla.');
+  const error=new ApiError(409,'COTIZACION_CAMBIO','La cotización cambió. Revísala y vuelve a aceptarla.');
   const diff=diferenciasCotizacionVista(preview.financial_snapshot,current);
   error.quote_changes={previous_total:diff.total_anterior,current_total:diff.total_actual,
    lines:diff.lineas.map(l=>({line_key:l.linea_id,previous_amount:l.anterior?.neto??null,current_amount:l.actual?.neto??null,

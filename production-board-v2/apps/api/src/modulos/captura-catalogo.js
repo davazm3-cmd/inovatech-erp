@@ -73,7 +73,7 @@ export async function registrar({app,pool,config}) {
       if((body.item_id===null)!==(body.expected_revision===null)) fail(422,'DATOS_INVALIDOS');
       const id=body.item_id??randomUUID();
       if(body.concept.enabled&&body.concept.charge_unit===null)
-        throw new ApiError(409,'CONFIGURACION_PENDIENTE',`${body.concept.display_name} no tiene unidad de cobro en el catálogo. Pida a quien administra el catálogo que lo complete.`); // V-077
+        throw new ApiError(409,'CONFIGURACION_PENDIENTE',`${body.concept.display_name} no tiene unidad de cobro en el catálogo. Pide a quien administra el catálogo que lo complete.`); // V-077
       // V-357 (R-62): aviso, no bloqueo. En edición solo si el nombre normalizado cambió.
       const claveNueva=claveBusquedaConcepto(body.concept.display_name);
       const anterior=body.item_id?(await c.query('SELECT v.search_key FROM catalog_items i JOIN catalog_item_versions v ON (v.laboratory_id,v.item_id,v.version)=(i.laboratory_id,i.id,i.current_version) WHERE i.laboratory_id=$1 AND i.id=$2',[config.labId,id])).rows[0]:null;

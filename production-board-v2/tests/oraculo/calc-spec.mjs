@@ -564,7 +564,7 @@ function armarRemovible(caso, ctx) {
         // ganchos, y el servidor no guarda una prótesis con dientes de otra arcada. Una total no guarda dientes (R-74):
         // ahí la deducción solo avisa (R-73, sonda S-17).
         const parciales = arcadas.filter((x) => bases[x] && !SIN_TAMANO[bases[x]]);
-        if (parciales.length) throw new Bloqueo('DIENTE_DE_OTRA_ARCADA', `Prótesis ${parciales.join(' y ')} con dientes o ganchos de la arcada ${a} (${[...ded[a].reponer, ...ded[a].ganchos].join(', ')}): ¿son dos prótesis? Use «Ambas» (R-71, V-154)`);
+        if (parciales.length) throw new Bloqueo('DIENTE_DE_OTRA_ARCADA', `Prótesis ${parciales.join(' y ')} con dientes o ganchos de la arcada ${a} (${[...ded[a].reponer, ...ded[a].ganchos].join(', ')}): ¿son dos prótesis? Usa «Ambas» (R-71, V-154)`);
         ctx.avisos.push(`Hay dientes o ganchos de la arcada ${a} y la prótesis capturada es ${capt}: se proponen dos prótesis o corregir la arcada (R-71, R-73, aviso)`);
     }
     if (ganchos.length && arcadas.some((a) => bases[a] && SIN_TAMANO[bases[a]])) ctx.avisos.push(`Una ${SIN_TAMANO[bases[arcadas[0]]] ?? 'total'} no lleva ganchos (${ganchos.join(', ')}): ¿es una parcial? (H-28, V-157, aviso)`);

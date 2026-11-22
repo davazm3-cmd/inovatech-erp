@@ -16,8 +16,8 @@ let seq = 0;
 const SIN_PRECIO = 'Prótesis parcial acrílica · EJEMPLO', CON_PRECIO = 'Corona de zirconio · EJEMPLO';
 const uno = async (sql, params = []) => (await owner.query(sql, params)).rows[0];
 const paciente = () => `Paciente AUD-55 ${sufijo}-${++seq} · SINTÉTICO`;
-const faltaPrecio = conceptos => `PRECIOS_PENDIENTES: No se puede aceptar: falta el precio de ${conceptos}. Avise a quien administra los precios.`;
-const faltaPrecioConEconomia = (n, conceptos) => `PRECIOS_PENDIENTES: No se puede aceptar: ${n} concepto(s) no tienen precio: ${conceptos}. Complete sus precios en el catálogo.`;
+const faltaPrecio = conceptos => `PRECIOS_PENDIENTES: No se puede aceptar: falta el precio de ${conceptos}. Avisa a quien administra los precios.`;
+const faltaPrecioConEconomia = (n, conceptos) => `PRECIOS_PENDIENTES: No se puede aceptar: ${n} concepto(s) no tienen precio: ${conceptos}. Completa sus precios en el catálogo.`;
 
 before(async () => {
   app = await nuevaApp();
@@ -106,7 +106,7 @@ test('AUD-55 · con un precio faltante, el rechazo PRECIOS_PENDIENTES dice a qui
     const r = await aprobar(who, o.orderId);
     assert.deepEqual([r.status, r.body.code], [409, 'PRECIOS_PENDIENTES'], JSON.stringify(r.body));
     assert.equal(r.body.message, faltaPrecioConEconomia(1, `${SIN_PRECIO} (trabajo 1)`));
-    assert.doesNotMatch(r.body.message, /Avise a quien administra/);
+    assert.doesNotMatch(r.body.message, /Avisa a quien administra/);
   }
   await sinAprobar(o.orderId);
 

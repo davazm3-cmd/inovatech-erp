@@ -646,7 +646,7 @@ export async function registrar({app, pool, config}) {
       const pend = (await c.query(`SELECT (SELECT count(*) FROM equipment_work_orders WHERE laboratory_id=$1 AND equipment_id=$2 AND status IN ('abierta','en_proceso'))::int AS ordenes,
         (SELECT count(*) FROM equipment_blocks WHERE laboratory_id=$1 AND equipment_id=$2 AND released_at IS NULL AND (ends_at IS NULL OR ends_at>clock_timestamp()))::int AS bloqueos`,
         [lab, e.id])).rows[0];
-      if (pend.ordenes || pend.bloqueos) fail(409, 'EQUIPO_CON_PENDIENTES', `cierre o cancele ${pend.ordenes} orden(es) y libere ${pend.bloqueos} bloqueo(s) antes de la baja`);
+      if (pend.ordenes || pend.bloqueos) fail(409, 'EQUIPO_CON_PENDIENTES', `cierre o cancela ${pend.ordenes} orden(es) y libera ${pend.bloqueos} bloqueo(s) antes de la baja`);
       const r = (await c.query(`UPDATE equipment SET retired_at=clock_timestamp(),retired_by=$3,retirement_reason=$4,revision=revision+1
         WHERE laboratory_id=$1 AND id=$2 RETURNING revision::text`, [lab, e.id, auth.user_id, body.reason])).rows[0];
       await evento(c, {equipmentId: e.id, type: 'baja', title: `Baja de equipo ${e.code}`, description: body.reason, actor: auth.user_id, operation: key});
@@ -863,7 +863,7 @@ export async function registrar({app, pool, config}) {
       if (!['abierta', 'en_proceso'].includes(w.status)) fail(409, 'TRANSICION_INVALIDA', `${w.status} → cerrada no permitido`);
       const cfg = (await requireSettings(c, config, 'equipos.mantenimiento')).payload;
       if (cfg.exigir_evidencia_cierre && !(await c.query(`SELECT 1 FROM attachments WHERE laboratory_id=$1 AND entity='equipo_ot' AND entity_id=$2 AND withdrawn_at IS NULL`,
-        [lab, w.id])).rowCount) fail(422, 'EVIDENCIA_REQUERIDA', 'adjunte al menos un archivo de evidencia antes de cerrar la orden');
+        [lab, w.id])).rowCount) fail(422, 'EVIDENCIA_REQUERIDA', 'adjunta al menos un archivo de evidencia antes de cerrar la orden');
       const ids = new Set((w.checklist ?? []).map(i => i.id));
       if (body.checklist_results.some(r => !ids.has(r.id)) || new Set(body.checklist_results.map(r => r.id)).size !== body.checklist_results.length) {
         fail(422, 'DATOS_INVALIDOS', 'resultado de checklist ajeno a la orden o repetido');
@@ -954,7 +954,7 @@ export async function registrar({app, pool, config}) {
     schema: z.strictObject({kind: z.enum(['registro', 'ajuste']).optional().default('registro'), used_on: isoDate,
       hours: z.string().max(13).regex(HOURS).optional().default('0'), cycles: z.number().int().min(-10000000).max(10000000).optional().default(0),
       operator_staff_id: ref, note: textoOpc(1000)})
-      .refine(v => /[1-9]/.test(v.hours) || v.cycles !== 0, 'registre horas o ciclos')
+      .refine(v => /[1-9]/.test(v.hours) || v.cycles !== 0, 'registra horas o ciclos')
       .refine(v => v.kind === 'ajuste' || (!v.hours.startsWith('-') && v.cycles >= 0), 'un registro no admite valores negativos')
       .refine(v => v.kind === 'registro' || v.note, 'un ajuste exige motivo'),
     receipt: receiptFrom({operation_id: z.string(), usage_id: z.string(), avisos: z.string()}),

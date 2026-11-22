@@ -33,7 +33,7 @@ const REASONS = {
   RESERVA_NO_SURTIBLE: 'La reserva ya está surtida o cancelada y no admite más entregas.',
   SURTIDO_INCONSISTENTE: 'La solicitud no corresponde a las reservas, lotes o almacén de esta orden.',
   ORIGEN_INCONSISTENTE: 'La reserva no coincide con el origen registrado de la orden.',
-  NO_AUTORIZADO: 'El servidor no autoriza esta operación para su sesión.',
+  NO_AUTORIZADO: 'El servidor no autoriza esta operación para tu sesión.',
   OPERACION_REUTILIZADA: 'La clave de operación ya se usó con otro contenido.',
   DATOS_INVALIDOS: 'El servidor no aceptó el formato de la solicitud.',
 };
@@ -44,8 +44,8 @@ const cellOf = (reservationId, lotId) => `${reservationId}|${lotId}`;
 const when = (value) => (value ? new Date(value).toLocaleString('es-MX', { timeZone: 'America/Mexico_City' }) : '');
 
 function explain(failure) {
-  if (failure?.status === 401) return { kind: 'sesion', text: 'Sesión vencida o ausente. Inicie sesión de nuevo; lo capturado se conserva en esta pantalla.' };
-  if (failure?.status === undefined) return { kind: 'conexion', text: 'No se pudo contactar al servidor. Revise la conexión e intente de nuevo.' };
+  if (failure?.status === 401) return { kind: 'sesion', text: 'Sesión vencida o ausente. Inicia sesión de nuevo; lo capturado se conserva en esta pantalla.' };
+  if (failure?.status === undefined) return { kind: 'conexion', text: 'No se pudo contactar al servidor. Revisa la conexión e intenta de nuevo.' };
   const known = REASONS[failure.code];
   return {
     kind: failure.status === 403 ? 'permiso' : 'rechazo', code: failure.code || null,
@@ -116,7 +116,7 @@ export default function SurtidoPanel({ orderId, session }) {
       close();
       setStage('edit');
       const refreshed = await refreshQuietly([]);
-      setNotice({ kind: 'exito', text: refreshed ? message : `${message} No se pudieron actualizar las reservas; use "Actualizar disponibilidad".` });
+      setNotice({ kind: 'exito', text: refreshed ? message : `${message} No se pudieron actualizar las reservas; usa "Actualizar disponibilidad".` });
     } catch (failure) {
       setReadFailure(explain(failure));
       setStage('confirmed');
@@ -143,7 +143,7 @@ export default function SurtidoPanel({ orderId, session }) {
   if (!capable) {
     return <section aria-label="Surtido de materiales" className="rounded-md border p-4 space-y-2">
       <h2 className="text-xl font-semibold">Surtido de materiales</h2>
-      <p role="status">Su sesión no incluye el permiso de surtido ({PERMISSION}). Esta pantalla no concede ni sustituye permisos: el servidor decide el acceso.</p>
+      <p role="status">Tu sesión no incluye el permiso de surtido ({PERMISSION}). Esta pantalla no concede ni sustituye permisos: el servidor decide el acceso.</p>
     </section>;
   }
 
@@ -165,13 +165,13 @@ export default function SurtidoPanel({ orderId, session }) {
       for (const lot of lots[keyOf(r)]?.lots || []) {
         const text = (amounts[cellOf(r.reservation_id, lot.lot_id)] || '').trim();
         if (!text) continue;
-        if (!lot.eligible) { setNotice({ kind: 'lote', text: `El lote ${lot.code} no es elegible (${lot.ineligible_reason}). Retire esa cantidad.` }); return; }
-        if (!isQuantity(text)) { setNotice({ kind: 'cantidad', text: `Cantidad inválida "${text}" en el lote ${lot.code}: use un número mayor que cero con hasta 10 enteros y 4 decimales.` }); return; }
+        if (!lot.eligible) { setNotice({ kind: 'lote', text: `El lote ${lot.code} no es elegible (${lot.ineligible_reason}). Retira esa cantidad.` }); return; }
+        if (!isQuantity(text)) { setNotice({ kind: 'cantidad', text: `Cantidad inválida "${text}" en el lote ${lot.code}: usa un número mayor que cero con hasta 10 enteros y 4 decimales.` }); return; }
         collected.push({ reservation_id: r.reservation_id, lot_id: lot.lot_id, quantity: text, lot_code: lot.code, on_hand: lot.on_hand, work_position: r.work_position, sku_code: r.sku_code, unit: r.unit, pending: r.pending, key: keyOf(r) });
       }
     }
-    if (!collected.length) { setNotice({ kind: 'cantidad', text: 'Capture al menos una cantidad en un lote elegible.' }); return; }
-    if (new Set(chosen.map((r) => r.warehouse_id)).size > 1) { setNotice({ kind: 'rechazo', text: 'Cada surtido corresponde a un solo almacén. Seleccione reservas del mismo almacén.' }); return; }
+    if (!collected.length) { setNotice({ kind: 'cantidad', text: 'Captura al menos una cantidad en un lote elegible.' }); return; }
+    if (new Set(chosen.map((r) => r.warehouse_id)).size > 1) { setNotice({ kind: 'rechazo', text: 'Cada surtido corresponde a un solo almacén. Selecciona reservas del mismo almacén.' }); return; }
     for (const r of chosen) {
       const mine = collected.filter((l) => l.reservation_id === r.reservation_id);
       if (mine.length && exceeds(sumText(mine.map((l) => l.quantity)), r.pending)) {
@@ -228,7 +228,7 @@ export default function SurtidoPanel({ orderId, session }) {
       if (TERMINAL.includes(failure.status)) await rejected(explain(failure));
       else {
         setStage('uncertain');
-        setNotice(failure.status === 401 ? explain(failure) : { kind: 'conexion', text: 'No se confirmó la respuesta del servidor. El surtido pudo haberse aplicado o no: consulte su resultado antes de hacer cualquier otra cosa.' });
+        setNotice(failure.status === 401 ? explain(failure) : { kind: 'conexion', text: 'No se confirmó la respuesta del servidor. El surtido pudo haberse aplicado o no: consulta su resultado antes de hacer cualquier otra cosa.' });
       }
     } finally { sending.current = false; setBusy(false); }
     if (result) await readReceipt(confirmedBy(result.operation_id, result.event_id), 'Surtido confirmado por el servidor. Se muestra el comprobante persistido.');
@@ -264,9 +264,9 @@ export default function SurtidoPanel({ orderId, session }) {
       close();
       setStage('edit');
       const refreshed = await refreshQuietly([]);
-      setNotice({ kind: 'exito', text: `El surtido sí se aplicó. Se muestra el comprobante persistido; no se envió de nuevo.${refreshed ? '' : ' No se pudieron actualizar las reservas; use "Actualizar disponibilidad".'}` });
+      setNotice({ kind: 'exito', text: `El surtido sí se aplicó. Se muestra el comprobante persistido; no se envió de nuevo.${refreshed ? '' : ' No se pudieron actualizar las reservas; usa "Actualizar disponibilidad".'}` });
     } else if (value.status === 'closed') {
-      await rejected({ kind: 'exito', text: 'La clave quedó cerrada sin surtir. Ninguna petición tardía con esa clave podrá ejecutarse; puede capturar una nueva solicitud.' });
+      await rejected({ kind: 'exito', text: 'La clave quedó cerrada sin surtir. Ninguna petición tardía con esa clave podrá ejecutarse; puedes capturar una nueva solicitud.' });
     } else if (value.status === 'rejected') {
       await rejected({ kind: 'rechazo', code: value.code, text: REASONS[value.code] || mensajeVisible(422, value), detail: REASONS[value.code] ? mensajeVisible(422, value) : null });
     } else if (thenRetry && intent.current) await transmit();
@@ -286,10 +286,10 @@ export default function SurtidoPanel({ orderId, session }) {
         body: JSON.stringify({ contract_version: '1', order_id: orderId, reason: 'Cierre explícito de intención incierta solicitado por su actor desde la orden.' }),
       });
     } catch (failure) {
-      setNotice({ ...explain(failure), kind: 'incierto', text: 'No se confirmó el cierre. La referencia se conserva: consulte el resultado o reintente el cierre.' });
+      setNotice({ ...explain(failure), kind: 'incierto', text: 'No se confirmó el cierre. La referencia se conserva: consulta el resultado o reintenta el cierre.' });
     } finally { setBusy(false); }
     if (value?.status === 'confirmed') await readReceipt(confirmedBy(value.operation_id, value.event_id), 'El surtido ya estaba confirmado. Se recuperó su comprobante; no se canceló ni se reenvió.');
-    else if (value?.status === 'closed') await rejected({ kind: 'exito', text: 'Clave cerrada sin surtir. Las peticiones tardías quedan bloqueadas; puede capturar una nueva solicitud.' });
+    else if (value?.status === 'closed') await rejected({ kind: 'exito', text: 'Clave cerrada sin surtir. Las peticiones tardías quedan bloqueadas; puedes capturar una nueva solicitud.' });
     else if (value?.status === 'rejected') await rejected({ kind: 'rechazo', code: value.code, text: mensajeVisible(422, value) });
   }
 
@@ -316,7 +316,7 @@ export default function SurtidoPanel({ orderId, session }) {
     {notice && <div role={calm ? 'status' : 'alert'} data-kind={notice.kind} data-code={notice.code || ''} className={`rounded-md border p-3 ${tone}`}>
       <p>{notice.text}</p>
       {notice.detail && <p className="text-sm break-words">Detalle del servidor: {notice.detail}</p>}
-      {notice.changed && <p className="text-sm">Los datos se actualizaron con el estado actual. Lo capturado se conserva sin cambios para que lo revise.</p>}
+      {notice.changed && <p className="text-sm">Los datos se actualizaron con el estado actual. Lo capturado se conserva sin cambios para que lo revises.</p>}
       {/* H-112: el reingreso se abre en otra pestaña y regresa a esta ruta; lo capturado aquí no se pierde. */}
       {notice.kind === 'sesion' && <a className="underline" href={urlInicioSesion()} target="_blank" rel="noopener noreferrer">Iniciar sesión (se abre en otra pestaña)</a>}
     </div>}
@@ -330,7 +330,7 @@ export default function SurtidoPanel({ orderId, session }) {
         {intent.current && <Button variant="outline" disabled={busy} onClick={() => consult(true)}>Reintentar el mismo envío</Button>}
         <Button variant="outline" disabled={busy} onClick={() => setClosing(true)}>Resolver cerrando la clave</Button>
       </div>
-      {!intent.current && <p className="text-sm">La solicitud original ya no está en memoria y no se reconstruye. Consulte el resultado o solicite al servidor cerrar la clave antes de volver a capturar.</p>}
+      {!intent.current && <p className="text-sm">La solicitud original ya no está en memoria y no se reconstruye. Consulta el resultado o solicita al servidor cerrar la clave antes de volver a capturar.</p>}
       {closing && <div role="group" aria-label="Confirmar cierre de clave" className="space-y-2 border-t pt-2">
         <p>Si el surtido ya se aplicó, se recuperará su comprobante. Si no se aplicó, esta clave quedará cerrada permanentemente y cualquier envío tardío será rechazado. Esto no cancela material ya surtido.</p>
         <Button disabled={busy} onClick={closeOnServer}>Confirmar cierre en servidor</Button>

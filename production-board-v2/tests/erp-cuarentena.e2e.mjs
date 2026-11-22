@@ -309,13 +309,13 @@ test('B07 · evento en espera de reintento: el siguiente intento real cambia el 
   assert.equal(t1, (await evento(fresh.id)).token, 'token de la cabecera = definición SQL');
   await until(async () => (await evento(fresh.id)).attempt_count >= 2, 'segundo intento real (espera de 20 s)', 60000, 250);
   await page.getByRole('button', {name: 'Consultar trabajos'}).click();
-  await page.getByText('El estado del evento cambió; actualice.').waitFor();
+  await page.getByText('El estado del evento cambió; actualiza.').waitFor();
   await page.getByRole('button', {name: 'Actualizar evento'}).click();
   await page.getByRole('article', {name: `Evento ${fresh.id}`}).waitFor();
   const h = (await lectura(page, `/inventario/eventos/${fresh.id}`)).body;
   assert.equal(await page.getByRole('article').getAttribute('data-state-token'), h.state.state_token);
   assert.notEqual(h.state.state_token, t1);
-  assert.equal(await page.getByText('El estado del evento cambió; actualice.').count(), 0);
+  assert.equal(await page.getByText('El estado del evento cambió; actualiza.').count(), 0);
   assert.equal(await region(page, 'Trabajos del snapshot').locator('tbody tr').count(), 0, 'secciones anteriores invalidadas');
   await page.getByRole('button', {name: 'Consultar trabajos'}).waitFor();
   assert.equal(await region(page, 'Estado actual').locator('dt:text-is("Intentos") + dd').innerText(), String(h.state.attempt_count));
@@ -434,7 +434,7 @@ test('B04/B06/B08 · trabajos y reservas paginados (doble activación, cursor), 
   try {
     ab.hold = false; ab.abortNext = true;
     await res.locator('[data-paginator="reservas"]').click();
-    await res.getByText('Fallo de transporte al consultar. Puede reintentar.').waitFor();
+    await res.getByText('Fallo de transporte al consultar. Puedes reintentar.').waitFor();
     assert.equal(await res.locator('tbody tr').count(), 20, 'filas conservadas');
     await res.getByRole('button', {name: 'Reintentar'}).click();
     await until(async () => (await res.locator('tbody tr').count()) === 40, 'reintento de la página 2');
@@ -569,7 +569,7 @@ test('B02/V05 · sin sesión, sin permiso (Técnico: lee inventario, no resuelve
   const guestCtx = await browser.newContext(); contexts.push(guestCtx);
   const guest = await guestCtx.newPage();
   await guest.goto(`${BASE}/inventario/cuarentena/${ev.id}`);
-  await guest.getByText('Sesión ausente o vencida. Identifíquese con el proveedor OIDC local de ensayo.').waitFor();
+  await guest.getByText('Sesión ausente o vencida. Identifícate con el proveedor OIDC local de ensayo.').waitFor();
   assert.equal(await guest.locator('tbody tr').count(), 0);
   // Respuesta 42 (2026-10-22): Dirección tiene los permisos de Administración, también inventario.resolver; sin permiso es el Técnico.
   const dir = await login('tecnico');
@@ -695,7 +695,7 @@ test('F5-B · concesión desde Configuración (interfaz): acceso y autorización
   await prepare(page, `receta faltante cubierta · e2e F5 ${TAG}`);
   await panel(page).getByRole('button', {name: 'Autorizar resolución', exact: true}).click();
   await waitPhase(page, 'confirmada');
-  assert.ok((await panel(page).innerText()).includes('Resolución autorizada (versión 1); consulte el estado de procesamiento.'));
+  assert.ok((await panel(page).innerText()).includes('Resolución autorizada (versión 1); consulta el estado de procesamiento.'));
   assert.deepEqual((await resolutions(F.ev1.id)).map(x => [x.version, x.authorized_by]), [[1, U.coordinador]]);
   // Procesamiento por el despachador de la API (orden aprobada: reserva con la versión autorizada).
   await until(async () => (await evento(F.ev1.id)).published_at, 'procesamiento del evento reanudado', 30000, 250);

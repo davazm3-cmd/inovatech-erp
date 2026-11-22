@@ -61,7 +61,7 @@ export async function entregarPorLogistica(http, logistica, orderId, {recibe = '
   const rutas = ok(await http.get(logistica, `${L}/rutas`), 'rutas').rutas;
   ok(await http.post(logistica, `${L}/rutas/${ru.route_id}/publicacion`, {expected_revision: rutas.find(x => x.id === ru.route_id).revision}), 'publicar ruta');
   ok(await http.post(logistica, `${L}/envios/${shipmentId}/carga`, {expected_revision: (await envio(shipmentId)).revision}), 'carga');
-  ok(await http.raw(logistica, {method: 'POST', url: `/api/v1/archivos?${new URLSearchParams({entidad: 'envio', id: shipmentId, nombre: 'firma-recibe.png', visibilidad: 'operacional', categoria: 'evidencia_entrega'})}`,
+  ok(await http.raw(logistica, {method: 'POST', url: `/api/v1/archivos?${new URLSearchParams({entidad: 'envio', id: shipmentId, nombre: 'firma-recibe.png', visibilidad: 'interna', categoria: 'evidencia_entrega'})}`,
     payload: PNG, headers: {'content-type': 'application/octet-stream', 'idempotency-key': randomUUID()}}), 'evidencia', 201);
   const cuerpo = {expected_revision: (await envio(shipmentId)).revision, received_by: recibe, ...(motivoPruebas ? {motivo_pruebas: motivoPruebas} : {})};
   let r = await http.post(logistica, `${L}/envios/${shipmentId}/entrega`, cuerpo);

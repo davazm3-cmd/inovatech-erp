@@ -6,11 +6,11 @@ export function mensajeLimiteCaptura(path,value) {
  if(typeof value!=='string') return null;
  if(path?.length===2&&path[0]==='header'&&path[1]==='patient_reference') {
   const actual=longitudTexto(value);
-  return actual>LONGITUD_PACIENTE?`El nombre del paciente admite hasta 300 caracteres; lleva ${actual}. Acórtelo para guardar.`:null;
+  return actual>LONGITUD_PACIENTE?`El nombre del paciente admite hasta 300 caracteres; lleva ${actual}. Acórtalo para guardar.`:null;
  }
  const actual=longitudTexto(value);
  if(actual<=LONGITUD_TEXTO_CAPTURA) return null;
- if(path?.length===2&&path[0]==='header'&&path[1]==='instructions') return `Las instrucciones admiten hasta 10,000 caracteres; llevan ${actual}. Acórtelas para guardar.`;
+ if(path?.length===2&&path[0]==='header'&&path[1]==='instructions') return `Las instrucciones admiten hasta 10,000 caracteres; llevan ${actual}. Acórtalas para guardar.`;
  if(path?.length===3&&path[0]==='works'&&Number.isInteger(path[1])) {
   if(path[2]==='instructions') return `Las instrucciones del trabajo ${path[1]+1} admiten hasta 10,000 caracteres; llevan ${actual}.`;
   if(path[2]==='description') return `La descripción del trabajo ${path[1]+1} admite hasta 10,000 caracteres; lleva ${actual}.`;
@@ -25,5 +25,5 @@ export function erroresTextosCaptura({patient,instructions,works}) {
 // Textos literales de SPEC §8.3 (R-220) para los campos que comparten texto en varias rutas.
 // V-034 · cualquier motivo (500); V-035 · nombre de archivo (200); V-355 · observaciones al devolver (4,000).
 export const mensajeMotivoLargo=actual=>`El motivo admite hasta 500 caracteres; lleva ${actual}.`;
-export const mensajeNombreArchivoLargo=actual=>`El nombre del archivo admite hasta 200 caracteres; lleva ${actual}. Cámbielo antes de subirlo.`;
+export const mensajeNombreArchivoLargo=actual=>`El nombre del archivo admite hasta 200 caracteres; lleva ${actual}. Cámbialo antes de subirlo.`;
 export const mensajeObservacionesLargas=actual=>`Las observaciones admiten hasta 4,000 caracteres; llevan ${actual}.`;

@@ -39,7 +39,7 @@ export default function CorregirCaptura({ movementId, onClose }) {
         <DialogHeader>
           <DialogTitle className="text-base">Corregir captura</DialogTitle>
           <DialogDescription className="text-xs">
-            Nada se borra: un contramovimiento ligado deshace la parte equivocada, al costo del movimiento original. Capture después el dato correcto por la vía normal.
+            Nada se borra: un contramovimiento ligado deshace la parte equivocada, al costo del movimiento original. Captura después el dato correcto por la vía normal.
           </DialogDescription>
         </DialogHeader>
         <QueryState query={q}>

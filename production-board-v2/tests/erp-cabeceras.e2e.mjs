@@ -35,7 +35,7 @@ const TIPOS = {'.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.
 
 let browser;
 before(async () => {
-  if (!existsSync(join(DIST, 'index.html'))) throw new Error('Falta dist/apps/web: ejecute npm run build antes de esta prueba.');
+  if (!existsSync(join(DIST, 'index.html'))) throw new Error('Falta dist/apps/web: ejecuta npm run build antes de esta prueba.');
   browser = await chromium.launch();
 });
 after(async () => {await browser?.close();});

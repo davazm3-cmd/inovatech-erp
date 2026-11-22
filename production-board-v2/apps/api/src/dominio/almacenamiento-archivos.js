@@ -23,7 +23,7 @@ export function configAlmacenamientoArchivos(env=process.env,{produccion=false}=
  const discoNames=['ERP_ARCHIVOS_DISCO_DIR','ERP_ARCHIVOS_DISCO_DESTINO'];
  const discoConfigured=discoNames.some(k=>env[k]);
  if(provider==='disco'||discoConfigured){
-  if(configured||provider==='s3')throw Error('Elija un solo almacenamiento externo de archivos: disco o S3');
+  if(configured||provider==='s3')throw Error('Elige un solo almacenamiento externo de archivos: disco o S3');
   if(discoNames.some(k=>!env[k]))throw Error('Configuración de disco de archivos incompleta');
   const dir=env[discoNames[0]];
   if(!path.isAbsolute(dir)||dir.includes('\0')||dir.split('/').includes('..')||path.resolve(dir)!==path.normalize(dir).replace(/(.)\/$/,'$1'))throw Error('Directorio de archivos inválido: debe ser una ruta absoluta normalizada');

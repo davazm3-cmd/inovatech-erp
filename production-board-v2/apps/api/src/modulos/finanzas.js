@@ -614,7 +614,7 @@ export async function registrar({app, pool, config}) {
   // Aplicar el remanente de un pago existente a cargos abiertos del mismo cliente.
   command('/api/v1/finanzas/pagos/:id/aplicacion', {
     name: 'aplicarPago', params: idParam, permissions: ['finanzas.cobranza'],
-    schema: z.strictObject({expected_account_revision: revision, applications: aplicaciones.refine(v => v.length > 0, 'indique al menos una aplicación')}),
+    schema: z.strictObject({expected_account_revision: revision, applications: aplicaciones.refine(v => v.length > 0, 'indica al menos una aplicación')}),
     receipt: reciboPago,
     execute: async ({client: c, auth, key, params, body}) => {
       const base = (await c.query('SELECT customer_id FROM payments WHERE laboratory_id=$1 AND id=$2', [config.labId, params.id])).rows[0];
@@ -656,7 +656,7 @@ export async function registrar({app, pool, config}) {
       const efectivo = (await c.query("SELECT folio FROM logistics_cash_custody WHERE laboratory_id=$1 AND payment_id=$2 AND status='conciliado'",
         [config.labId, params.id])).rows[0];
       if (efectivo) {
-        fail(409, 'EFECTIVO_CONCILIADO', `el pago ${pago.folio} concilia el efectivo ${efectivo.folio} de Caja: primero reabra la conciliación (Logística › Caja), con motivo, y después reverse el pago`);
+        fail(409, 'EFECTIVO_CONCILIADO', `el pago ${pago.folio} concilia el efectivo ${efectivo.folio} de Caja: primero reabre la conciliación (Logística › Caja), con motivo, y después reverse el pago`);
       }
       const netos = (await c.query(`SELECT a.charge_id,sum(a.amount)::text AS neto FROM payment_applications a WHERE a.laboratory_id=$1 AND a.payment_id=$2
         GROUP BY a.charge_id HAVING sum(a.amount)>0 ORDER BY a.charge_id`, [config.labId, params.id])).rows;

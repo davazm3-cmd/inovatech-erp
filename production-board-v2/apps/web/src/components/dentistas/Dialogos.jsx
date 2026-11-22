@@ -240,7 +240,7 @@ export function SubirArchivoDialog({ open, onClose, entidadFija = null, opciones
             <Selector value={categoria} onChange={setCategoria} ninguno="Sin clasificar" options={(opciones?.categorias_archivo ?? []).map((c) => ({ value: c.code, label: c.label }))} />
           </Campo>
           <Campo label="Visibilidad" hint={economia ? 'Comercial: solo personal con permiso de economía.' : 'La visibilidad comercial exige permiso de economía.'}>
-            <Selector value={visibilidad} onChange={setVisibilidad} options={[{ value: 'interna', label: 'Interna' }, { value: 'operacional', label: 'Operacional' },
+            <Selector value={visibilidad} onChange={setVisibilidad} options={[{ value: 'interna', label: 'Interna' },
               ...(economia ? [{ value: 'comercial', label: 'Comercial (economía)' }] : [])]} />
           </Campo>
         </div>
@@ -578,7 +578,7 @@ export function DoctorFormDialog({ open, doctor = null, opciones, onClose, onSav
                 </>)}
               </div>
             ) : (
-              <p className="text-[11px] text-muted-foreground" data-testid="doctor-exige-clinica">{indep ? 'La configuración vigente no admite doctores sin clínica ni independientes: elija su clínica.' : 'Configuración de doctores independientes pendiente.'}</p>
+              <p className="text-[11px] text-muted-foreground" data-testid="doctor-exige-clinica">{indep ? 'La configuración vigente no admite doctores sin clínica ni independientes: elige su clínica.' : 'Configuración de doctores independientes pendiente.'}</p>
             )}
           </>
         )}

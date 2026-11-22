@@ -12,14 +12,19 @@ before(async()=>{
 });
 after(async()=>vite?.close());
 
-const render=(canCapture,permissions)=>renderToStaticMarkup(React.createElement(RepeticionOrdenPanel,{
- orderId:'orden-sintetica',contextId:'contexto-sintetico',canCapture,permissions:{lab:permissions},
+const render=(canCapture,permissions,initialMetadata={eligible_work_ids:['trabajo-sintetico'],reasons:[],source:{works:[]}})=>renderToStaticMarkup(React.createElement(RepeticionOrdenPanel,{
+ orderId:'orden-sintetica',contextId:'contexto-sintetico',canCapture,permissions:{lab:permissions},initialMetadata,
 }));
 
 test('L12: repetición solo se ofrece con permiso de crear y contexto de captura vigente',()=>{
  assert.equal(render(false,['ordenes.crear']),'');
  assert.equal(render(true,['ordenes.leer']),'');
  assert.match(render(true,['ordenes.crear']),/Repetición de la orden/);
+});
+
+test('David 2026-11-19: sin trabajos entregados que repetir, el panel no aparece',()=>{
+ assert.equal(render(true,['ordenes.crear'],{eligible_work_ids:[],reasons:[],source:{works:[]}}),'');
+ assert.equal(render(true,['ordenes.crear'],null),'','mientras no hay datos tampoco se muestra');
 });
 
 test('L12: la ayuda exige contexto de recepción y permiso de crear',()=>{

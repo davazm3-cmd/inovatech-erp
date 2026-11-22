@@ -34,7 +34,7 @@ export default function CorregirConsumo({ consumptionId, onClose }) {
         <DialogHeader>
           <DialogTitle className="text-base">Corregir consumo</DialogTitle>
           <DialogDescription className="text-xs">
-            Para un consumo capturado de más. Nada se borra: el consumo queda como se capturó y la corrección dice cuánto dejó de ser consumo. Si faltó registrar consumo, regístrelo por la vía normal.
+            Para un consumo capturado de más. Nada se borra: el consumo queda como se capturó y la corrección dice cuánto dejó de ser consumo. Si faltó registrar consumo, regístralo por la vía normal.
           </DialogDescription>
         </DialogHeader>
         <QueryState query={q}>

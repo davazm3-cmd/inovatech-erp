@@ -83,7 +83,7 @@ function decodeCursor(value,fp,shape) {
  let parts;
  try {parts=JSON.parse(Buffer.from(value,'base64url').toString());} catch {throw new ApiError(400,'DATOS_INVALIDOS','Cursor inválido.');}
  if(!Array.isArray(parts)||parts.length!==shape.length+1||!parts.every(p=>typeof p==='string')||!shape.every((re,i)=>re.test(parts[i]))) throw new ApiError(400,'DATOS_INVALIDOS','Cursor inválido.');
- if(parts.at(-1)!==fp) throw new ApiError(400,'CURSOR_INCOMPATIBLE','El cursor pertenece a otra consulta; vuelva a la primera página.');
+ if(parts.at(-1)!==fp) throw new ApiError(400,'CURSOR_INCOMPATIBLE','El cursor pertenece a otra consulta; vuelve a la primera página.');
  return parts.slice(0,-1);
 }
 const AT=/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(\.\d{1,6})?\+00$/,ID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -302,9 +302,9 @@ export function registerRecepcion(app,pool,config,{afterReceptionMovement,clock}
  app.get('/api/v1/inventario/movimientos',req=>readOnly(pool,async c=>{
   const q=parse(z.strictObject({sku_id:uuid.optional(),lot_id:uuid.optional(),warehouse_id:uuid.optional(),desde:z.iso.datetime({offset:true}).optional(),hasta:z.iso.datetime({offset:true}).optional(),
    dia_desde:z.iso.date().optional(),dia_hasta:z.iso.date().optional(),limit:limitParam,cursor:cursorParam}),req.query);
-  if(!q.sku_id&&!q.lot_id&&!q.warehouse_id) throw new ApiError(400,'DATOS_INVALIDOS','Indique SKU, lote o almacén.');
+  if(!q.sku_id&&!q.lot_id&&!q.warehouse_id) throw new ApiError(400,'DATOS_INVALIDOS','Indica SKU, lote o almacén.');
   if(q.desde&&q.hasta&&Date.parse(q.desde)>Date.parse(q.hasta)) throw new ApiError(400,'DATOS_INVALIDOS','Rango temporal invertido.');
-  if((q.dia_desde||q.dia_hasta)&&(q.desde||q.hasta)) throw new ApiError(400,'DATOS_INVALIDOS','Use instantes (desde/hasta) o días (dia_desde/dia_hasta), no ambos.');
+  if((q.dia_desde||q.dia_hasta)&&(q.desde||q.hasta)) throw new ApiError(400,'DATOS_INVALIDOS','Usa instantes (desde/hasta) o días (dia_desde/dia_hasta), no ambos.');
   if(q.dia_desde&&q.dia_hasta&&q.dia_desde>q.dia_hasta) throw new ApiError(400,'DATOS_INVALIDOS','Rango de días invertido.');
   const auth=await authFor(c,config,req.cookies.innovatech_session);requireAny(auth,READ);
   const filters={sku_id:q.sku_id,lot_id:q.lot_id,warehouse_id:q.warehouse_id,desde:q.desde,hasta:q.hasta,dia_desde:q.dia_desde,dia_hasta:q.dia_hasta};

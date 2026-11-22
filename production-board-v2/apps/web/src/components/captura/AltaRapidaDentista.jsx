@@ -29,7 +29,7 @@ export default function AltaRapidaDentista({customerId,customerName,contextId,on
       const query=new URLSearchParams({context_id:contextId,customer_id:customerId,id:receipt.dentist_id});
       const found=await api(`/captura/dentistas?${query}`,{headers:{'X-Order-Context':contextId}});
       const created=found.items.find(d=>d.id===receipt.dentist_id);
-      if (!created) throw new Error('El dentista se creó, pero aún no aparece entre las opciones autorizadas. Revise el contexto antes de continuar.');
+      if (!created) throw new Error('El dentista se creó, pero aún no aparece entre las opciones autorizadas. Revisa el contexto antes de continuar.');
       onCreated(created);
       setConfirmed(null);setOpen(false);setName('');setError('');setMeta(null);setBranchId('');setBranchAssigned(false);markPending(false);
     }catch(e){setUncertain(Boolean(e.incierto));setError(describeError(e));}
@@ -48,8 +48,8 @@ export default function AltaRapidaDentista({customerId,customerName,contextId,on
   };
   const submit=async()=>{
     if(pending||!meta)return;
-    const value=name.trim();if(!value||value.length>160){setError('Escriba el nombre del dentista (1 a 160 caracteres).');return;}
-    if(meta.required===true&&!branchId){setError('Seleccione la sucursal obligatoria de este dentista.');return;}
+    const value=name.trim();if(!value||value.length>160){setError('Escribe el nombre del dentista (1 a 160 caracteres).');return;}
+    if(meta.required===true&&!branchId){setError('Selecciona la sucursal obligatoria de este dentista.');return;}
     let similar=null;
     const palabra=palabraDeBusqueda(value);
     if(palabra){
@@ -65,9 +65,9 @@ export default function AltaRapidaDentista({customerId,customerName,contextId,on
   return <div data-testid="captura-alta-rapida-dentista">
     {!open&&<button type="button" disabled={disabled} onClick={openForm}>+ Nuevo dentista</button>}
     {open&&<div><label>Nombre del nuevo dentista<input data-capture-id="captura.alta-rapida-dentista.campo-01" data-help-id="captura.solicitante" value={name} maxLength={160} disabled={disabled||pending} onChange={e=>setName(e.target.value)}/></label>
-      {meta?.branches.length>0&&<label>Sucursal del nuevo dentista<select data-capture-id="captura.alta-rapida-dentista.campo-02" data-help-id="captura.solicitante" value={branchId} disabled={pending} onChange={e=>setBranchId(e.target.value)}><option value="">{meta.required?'Seleccione la sucursal obligatoria':'Sin sucursal'}</option>{meta.branches.map(b=><option key={b.id} value={b.id}>{b.name}</option>)}</select></label>}
-      {meta?.required===true&&!meta.branches.length&&<p data-capture-id="captura.alta-rapida-dentista.estado-01" data-help-id="captura.solicitante" role="status">Esta clínica exige sucursal y no tiene una activa. Configure una sucursal antes de crear al dentista.</p>}
-      {meta?.required===null&&meta.branches.length>0&&<p data-capture-id="captura.alta-rapida-dentista.estado-02" data-help-id="captura.solicitante" role="status">La clínica tiene sucursales y aún no define si son obligatorias. Complete esa política en Dentistas.</p>}
+      {meta?.branches.length>0&&<label>Sucursal del nuevo dentista<select data-capture-id="captura.alta-rapida-dentista.campo-02" data-help-id="captura.solicitante" value={branchId} disabled={pending} onChange={e=>setBranchId(e.target.value)}><option value="">{meta.required?'Selecciona la sucursal obligatoria':'Sin sucursal'}</option>{meta.branches.map(b=><option key={b.id} value={b.id}>{b.name}</option>)}</select></label>}
+      {meta?.required===true&&!meta.branches.length&&<p data-capture-id="captura.alta-rapida-dentista.estado-01" data-help-id="captura.solicitante" role="status">Esta clínica exige sucursal y no tiene una activa. Configura una sucursal antes de crear al dentista.</p>}
+      {meta?.required===null&&meta.branches.length>0&&<p data-capture-id="captura.alta-rapida-dentista.estado-02" data-help-id="captura.solicitante" role="status">La clínica tiene sucursales y aún no define si son obligatorias. Completa esa política en Dentistas.</p>}
       {error&&<p data-capture-id="captura.alta-rapida-dentista.error-01" data-help-id="captura.solicitante" role="alert">{error}</p>}
       {confirmed?<button type="button" disabled={busy} onClick={()=>recover(confirmed)}>Recuperar dentista creado</button>
         :<button type="button" disabled={disabled||busy||!meta||meta.required===true&&!meta.branches.length||meta.required===null&&meta.branches.length>0} onClick={uncertain?send:submit}>{uncertain?'Reintentar alta':'Crear y seleccionar dentista'}</button>}

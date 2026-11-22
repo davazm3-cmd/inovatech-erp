@@ -25,7 +25,7 @@ export async function prepararPerfilAdjuntos({config,client,storage}) {
       for(let offset=0;offset<bytes;offset+=32)createHash('sha256').update(`SINTETICO:${index}:${offset}`).digest().copy(content,offset);
       content.write('%PDF-1.7 SINTETICO, sin uso clinico\n');
       const hash=createHash('sha256').update(content).digest('hex');assert.ok(!hashes.has(hash));hashes.add(hash);
-      const result=await app.inject({method:'POST',url:`/api/v1/archivos?entidad=orden&id=${orders[index].id}&nombre=perfil-${index}.pdf&visibilidad=operacional`,
+      const result=await app.inject({method:'POST',url:`/api/v1/archivos?entidad=orden&id=${orders[index].id}&nombre=perfil-${index}.pdf&visibilidad=interna`,
         headers:{cookie:`innovatech_session=${token}`,origin:config.origin,'x-csrf-token':csrf,'idempotency-key':randomUUID(),'content-type':'application/octet-stream'},payload:content});
       assert.equal(result.statusCode,201,result.body);
       if((index+1)%100===0)console.log(JSON.stringify({stage:'synthetic_attachment_profile',created:index+1,total:count,bytes_each:bytes,representative:false}));

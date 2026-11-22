@@ -42,7 +42,7 @@ const directReceipt=receiptFrom({operation_id:z.string(),order_id:z.string(),rev
  works:z.array(z.object({client_work_key:z.string(),work_id:z.string(),work_revision:z.string()})),folio:z.string().nullable(),
  review_status:z.string(),published_at:z.unknown(),quote_valid_until:z.string().nullable(),warnings:z.array(z.unknown()).optional(),suggestions:z.array(z.unknown()).optional(),
  request_id:z.string().optional(),review_id:z.string().optional()});
-const invalidMedia='Los archivos o enlaces preparados cambiaron. Vuelva a consultarlos antes de continuar.';
+const invalidMedia='Los archivos o enlaces preparados cambiaron. Vuelve a consultarlos antes de continuar.';
 const tokenHash=(key,suffix)=>createHash('sha256').update(`${key}:${suffix}`).digest('hex');
 
 async function preparation(c,config,auth,id,contextId,{lock=false,write=false}={}){
@@ -51,9 +51,9 @@ async function preparation(c,config,auth,id,contextId,{lock=false,write=false}={
  if(!row)throw new ApiError(404,'NO_ENCONTRADO');
  await autorizarActorCaptura(c,config,auth,{context_id:row.context_id,customer_id:row.customer_id,requesting_dentist_id:row.requesting_dentist_id},{lock:false});
  if(write){
-  if(row.consumed_at)throw new ApiError(409,'PREPARACION_CONSUMIDA','Esta preparación ya se registró. Recupere su resultado.');
-  if(row.discarded_at)throw new ApiError(409,'PREPARACION_DESCARTADA','Esta preparación fue descartada. Cree una nueva.');
-  if(new Date(row.expires_at).getTime()<=Date.now())throw new ApiError(409,'PREPARACION_VENCIDA','La preparación venció. Cree una nueva.');
+  if(row.consumed_at)throw new ApiError(409,'PREPARACION_CONSUMIDA','Esta preparación ya se registró. Recupera su resultado.');
+  if(row.discarded_at)throw new ApiError(409,'PREPARACION_DESCARTADA','Esta preparación fue descartada. Crea una nueva.');
+  if(new Date(row.expires_at).getTime()<=Date.now())throw new ApiError(409,'PREPARACION_VENCIDA','La preparación venció. Crea una nueva.');
  }
  return row;
 }

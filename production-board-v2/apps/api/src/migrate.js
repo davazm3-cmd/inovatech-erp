@@ -8,6 +8,7 @@ import {resolverLaboratorio} from './laboratorio.js';
 import {crearReglasDeFabrica} from './avisos-catalogo.js';
 import {USUARIO_SISTEMA, asegurarUsuarioSistema} from './usuario-sistema.js';
 import {crearTerminacionesDeFabrica} from './terminaciones-fabrica.js';
+import {crearZonasDeFabrica} from './zonas-fabrica.js';
 
 // Verificador SCRAM-SHA-256 de PostgreSQL (RFC 5802 / RFC 7677), calculado aquí con node:crypto (H-30, OPE-06): la
 // contraseña del runtime nunca viaja ni queda en el texto de una sentencia (que la base puede registrar con
@@ -57,7 +58,7 @@ async function actorDeLaActualizacion(client, labId, que) {
   [labId])).rows[0].id;
   if (!actor) {
     throw new Error(`${que} y la bitácora no tiene a quién atribuirlas (ni el administrador de la instalación ni`
-      + ' quien administra accesos): no se actualiza. Revise los usuarios del laboratorio y vuelva a migrar.');
+      + ' quien administra accesos): no se actualiza. Revisa los usuarios del laboratorio y vuelve a migrar.');
   }
   return actor;
 }
@@ -90,6 +91,20 @@ async function completarTerminaciones(client, config) {
   await client.query(`INSERT INTO audit_entries(laboratory_id,id,actor_id,operation_id,module,entity,entity_id,action,data)
     VALUES($1,$2,$3,NULL,'configuracion','catalogo',NULL,'catalogo_alta',$4)`, [labId, randomUUID(), actor, {
     herramienta: 'migrar', ejecutada_por: await dueno(client), entorno: config.environment, catalogo: 'terminaciones_cervicales', altas: String(creadas)}]);
+  return creadas;
+}
+
+// ESC-C4 (David, 2026-11-19): una instalación existente recibe las zonas de reparto del laboratorio (color y días) si su
+// catálogo «zonas» no tiene ninguna (zonas-fabrica.js), como las terminaciones. Si las crea, lo deja en la bitácora.
+async function completarZonas(client, config) {
+  if (!(await client.query('SELECT 1 FROM laboratory_context')).rowCount) return 0;
+  const {labId} = await resolverLaboratorio(client, config);
+  const creadas = await crearZonasDeFabrica(client, labId);
+  if (!creadas) return 0;
+  const actor = await actorDeLaActualizacion(client, labId, 'ESC-C4: faltan las zonas de reparto del laboratorio');
+  await client.query(`INSERT INTO audit_entries(laboratory_id,id,actor_id,operation_id,module,entity,entity_id,action,data)
+    VALUES($1,$2,$3,NULL,'configuracion','catalogo',NULL,'catalogo_alta',$4)`, [labId, randomUUID(), actor, {
+    herramienta: 'migrar', ejecutada_por: await dueno(client), entorno: config.environment, catalogo: 'zonas', altas: String(creadas)}]);
   return creadas;
 }
 
@@ -127,6 +142,8 @@ export async function migrate(config = cargarConfig()) {
     if (await completarUsuarioSistema(client, config)) console.log(`Cuenta «${USUARIO_SISTEMA.nombre}» creada (AUD-121). Queda en la bitácora («usuario_sistema_creado»).`);
     const terminaciones = await completarTerminaciones(client, config);
     if (terminaciones) console.log(`Terminaciones cervicales de fábrica creadas (219): ${terminaciones}. Quedan en la bitácora («catalogo_alta»).`);
+    const zonas = await completarZonas(client, config);
+    if (zonas) console.log(`Zonas de reparto del laboratorio creadas (ESC-C4): ${zonas}. Quedan en la bitácora («catalogo_alta»).`);
     // Contraseña del runtime: la de la configuración (en producción, DB_PASSWORD), como verificador SCRAM. Nunca vive en una
     // migración ni en el texto de la sentencia.
     const sql = (await client.query("SELECT format('ALTER ROLE innovatech_api PASSWORD %L', $1::text) AS q", [verificador])).rows[0].q;

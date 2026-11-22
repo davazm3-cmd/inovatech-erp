@@ -167,7 +167,7 @@ export async function createApp(config,options={}) {
     seguridad(req,error.code==='CSRF_INVALIDO'?'csrf_rechazado':status===401?'sesion_rechazada':'permiso_rechazado',{estado:status,codigo:error.code});
    }
    reply.code(status).send({code:archivoSobreTope?'ARCHIVO_DEMASIADO_GRANDE':error.code&&error instanceof ApiError?error.code:status===413?'SOLICITUD_DEMASIADO_GRANDE':status===400?'DATOS_INVALIDOS':'SERVICIO_NO_DISPONIBLE',
-    message:archivoSobreTope?`El archivo .${ext??'?'} supera el máximo de 70 MiB para .${ext??'?'}.`:error instanceof ApiError?error.message:status===503?'Servicio temporalmente no disponible; conserve la clave de operación.':'Solicitud inválida.',...(error instanceof ApiError?detallesRechazo(error):{}),request_id:req.id});
+    message:archivoSobreTope?`El archivo .${ext??'?'} supera el máximo de 70 MiB para .${ext??'?'}.`:error instanceof ApiError?error.message:status===503?'Servicio temporalmente no disponible; conserva la clave de operación.':'Solicitud inválida.',...(error instanceof ApiError?detallesRechazo(error):{}),request_id:req.id});
   });
   await registerOidc(app,pool,config,{proveedor,seguridad});
   // Salud (OPE-09): comprueba la base con un tiempo límite corto, sin sesión y sin datos. El proveedor de identidad se

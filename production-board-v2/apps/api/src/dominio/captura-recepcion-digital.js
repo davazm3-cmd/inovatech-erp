@@ -74,7 +74,7 @@ async function sellarRecepcion(c,config,{orderId,actor,headerRevision,origen,tit
  * V-330 (R-127): al registrar la llegada de un pedido aceptado sin recepción, una línea por trabajo con la propuesta recién calculada
  * junto a la fecha compromiso vigente. No cambia ninguna fecha. Sin calendario o sin días hábiles configurados no hay propuesta ni aviso.
  */
-export const textoLlegadaTrabajo=({n,propuesta,fecha})=>`Llegó el trabajo. La propuesta del trabajo ${n} es el ${propuesta}; su fecha compromiso es el ${fecha}. Déjela o cámbiela con su motivo.`;
+export const textoLlegadaTrabajo=({n,propuesta,fecha})=>`Llegó el trabajo. La propuesta del trabajo ${n} es el ${propuesta}; su fecha compromiso es el ${fecha}. Déjala o cámbiala con su motivo.`;
 export async function avisosLlegadaTrabajo(c,config,{dto}){
  if(!dto.header.received_at)return [];
  const clinical={dentition:dto.header.dentition,tooth_states:dto.tooth_states,works:dto.works.map(w=>({id:w.work_id,revision:w.work_revision,catalog_item_id:w.catalog_item_id,catalog_item_version:w.catalog_item_version,lines:w.lines}))};

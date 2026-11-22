@@ -60,7 +60,7 @@ export async function registrar({app, pool, config}) {
   command('/api/v1/avisos/lectura', {
     name: 'marcarAvisosLeidos', permissions: null,
     schema: z.strictObject({ids: z.array(uuid).max(200).optional(), todos: z.boolean().optional(), leido: z.boolean()})
-      .refine(v => (v.todos === true) !== Boolean(v.ids?.length), 'indique ids o todos'),
+      .refine(v => (v.todos === true) !== Boolean(v.ids?.length), 'indica ids o todos'),
     receipt: receiptFrom({operation_id: z.string(), changed: z.string()}),
     authorize: async ({client:c,auth}) => {if (!labPermissions(auth).length&&!await puedeAbrirAvisosChat(c,config,auth)) throw new ApiError(403, 'NO_AUTORIZADO');},
     execute: async ({client: c, auth, key, body}) => {

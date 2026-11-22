@@ -18,7 +18,7 @@ test('CA-122: fecha deseada de ayer se rechaza con FECHA_DESEADA_PASADA y el tex
  const{env,body}=await uno(),ayer=await dia(-1);body.header.requested_due_date=ayer;
  const r=await env.post('/api/v1/captura/ordenes',body);
  assert.equal(r.status,422,JSON.stringify(r.body));assert.equal(r.body.code,'FECHA_DESEADA_PASADA');
- assert.equal(r.body.message,`La fecha deseada (${ayer}) ya pasó. Elija hoy o una fecha posterior.`);
+ assert.equal(r.body.message,`La fecha deseada (${ayer}) ya pasó. Elige hoy o una fecha posterior.`);
 });
 test('CA-122: fecha con hora es FORMATO_INVALIDO con el texto V-328 y +10 días se guarda',async()=>{
  const{env,body}=await uno();body.header.requested_due_date=`${await dia(5)}T10:00:00Z`;

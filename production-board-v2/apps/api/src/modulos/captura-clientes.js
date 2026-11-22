@@ -20,7 +20,7 @@ async function controlada(c,sql,args,cliente='Este cliente'){
   if(e.code==='23514')fail(422,'DATOS_INVALIDOS','La configuración no cumple las reglas de captura.');
   for(const [code,status] of [['REVISION_CAMBIO',409],['NO_ENCONTRADO',404],['SOLO_CLINICA',422],['SUCURSAL_INVALIDA',422],['USUARIO_INVALIDO',422],['CONFIGURACION_PENDIENTE',409]]){
    if(e.message===code&&code==='SOLO_CLINICA')throw new ApiError(status,code,textoSoloClinica(cliente));
-   if(e.message===code)fail(status,code,code==='REVISION_CAMBIO'?'La configuración cambió; vuelva a consultarla.':'No se puede completar esta operación con las referencias indicadas.');
+   if(e.message===code)fail(status,code,code==='REVISION_CAMBIO'?'La configuración cambió; vuelve a consultarla.':'No se puede completar esta operación con las referencias indicadas.');
   }
   throw e;
  }
@@ -114,11 +114,11 @@ export async function registrar({app,pool,config}){
   execute:async({client:c,auth,key,params,body})=>{
    if(!(await c.query('SELECT 1 FROM customers WHERE laboratory_id=$1 AND id=$2',[config.labId,params.id])).rowCount)fail(404,'NO_ENCONTRADO','Cliente no encontrado.');
    const actual=(await c.query('SELECT coalesce(max(revision),0)::text AS revision FROM customer_urgency_versions WHERE laboratory_id=$1 AND customer_id=$2',[config.labId,params.id])).rows[0].revision;
-   if(actual!==body.expected_revision)fail(409,'REVISION_CAMBIO','La configuración cambió; vuelva a consultarla.');
+   if(actual!==body.expected_revision)fail(409,'REVISION_CAMBIO','La configuración cambió; vuelve a consultarla.');
    const revision=String(BigInt(actual)+1n);
    // Dos guardados simultáneos chocan en la llave (cliente, revisión): el segundo vuelve a consultar.
    await c.query('INSERT INTO customer_urgency_versions(laboratory_id,customer_id,revision,urgent_allowed,actor_id,reason)VALUES($1,$2,$3,$4,$5,$6)',[config.labId,params.id,revision,body.urgent_allowed,auth.user_id,body.reason])
-    .catch(e=>{if(e.code==='23505')fail(409,'REVISION_CAMBIO','La configuración cambió; vuelva a consultarla.');throw e;});
+    .catch(e=>{if(e.code==='23505')fail(409,'REVISION_CAMBIO','La configuración cambió; vuelve a consultarla.');throw e;});
    await audit(c,config,{actor:auth.user_id,operation:key,module:'dentistas',entity:'cliente',entityId:params.id,action:'urgencia_cliente_guardada',data:{revision,urgent_allowed:body.urgent_allowed,reason:body.reason}});
    return {status:200,result:{operation_id:key,customer_id:params.id,revision}};
   }
