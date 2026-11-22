@@ -6866,8 +6866,14 @@ suites con usuarios distintos. No se relaja el bloqueo de Keycloak para obtener 
 ### Pruebas de navegador · `erp-cartera-decision` esconde su tiempo agotado (David, 2026-11-22)
 
 En `tests/erp-cartera-decision.e2e.mjs` (caso «Aging: cobranza decide…», hacia la línea 186), la espera del saldo vigente en el
-diálogo de cobranza (`fin-decision-saldo`, 20 s) termina en `.catch(() => {})`. Si el saldo no llega a tiempo, el tiempo agotado
-se traga y la prueba falla en la aserción siguiente con «el saldo vigente del servidor» (`expected: true, actual: false`), que
-no dice que el diálogo seguía en «…» ni cuánto tardó `GET /api/v1/finanzas/cuentas/…`. Se vio intermitente el 2026-11-21/22
-(2 de 9 corridas sueltas en la rama del PR #182). Pendiente: que la espera falle con su propia causa (sin `.catch` vacío) y
-que la falla indique qué mostraba el diálogo; se decide aparte, la prueba no se cambió.
+diálogo de cobranza (`fin-decision-saldo`, 20 s) termina en `.catch(() => {})`: si un día se agota, la prueba sigue y falla en
+la aserción siguiente con «el saldo vigente del servidor» (`expected: true, actual: false`), sin decir que esperó ni qué mostraba
+el diálogo.
+
+**Causa de la falla intermitente vista el 2026-11-21/22, que no es ese tiempo agotado.** En las tres fallas medidas (2 en la rama
+del PR #182, 1 en `dev` d9765c2; 40 corridas alternadas dieron 20/20 en el PR y 19/20 en `dev`), el caso duró unos 1 s, y
+`GET /api/v1/finanzas/cuentas/…` salió después de abrirse el diálogo y respondió en 11 ms. En `components/finanzas/Aging.jsx`,
+`useApiQuery` nace con el diálogo cerrado (`loading: false`); el primer dibujo del diálogo abierto todavía no está cargando y
+muestra el saldo de la lista (`cargo.balance`, el mismo importe), y la espera de la prueba se cumple ahí. Al empezar la petición
+el recuadro pasa a «…» y la aserción lee «…». Hay que decidir aparte si se corrige la pantalla (no mostrar el saldo de la lista
+como «vigente» antes de pedirlo) o la prueba (esperar a la respuesta de la cuenta y sin `.catch` vacío); la prueba no se cambió.
