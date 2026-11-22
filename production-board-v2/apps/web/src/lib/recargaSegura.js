@@ -32,6 +32,8 @@ export function useCambiosSinGuardar(id, sucio) {
   useEffect(() => (sucio ? registrarCambios(id) : undefined), [id, sucio]);
 }
 export function marcarModuloListo() { escrituraGeneral = false; }
+// Lo escrito se descartó a propósito (p. ej. «Descartar y salir» de Configuración): ya no hay texto que proteger.
+export function olvidarTextoEscrito() { escrituraGeneral = false; }
 export function iniciarEscritura() {
   escriturasEnCurso++;
   let hecho = false;
