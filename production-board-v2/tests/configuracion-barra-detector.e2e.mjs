@@ -80,9 +80,18 @@ for (const via of ['interruptor', 'texto escrito']) {
       await page.getByRole('region', {name: 'Cambios sin guardar'}).waitFor();
       estado.retener('ProduccionPage');
       await modulo('Producción').click();
+      // Desde aquí se anota si el aviso de pantalla sostenida llega a aparecer en algún momento, no solo al mirar.
+      await page.evaluate(() => {
+        window.__sostenidoVisto = false;
+        const ver = () => {if (document.querySelector('[data-testid="cargando-modulo-sostenido"]')) window.__sostenidoVisto = true;};
+        new MutationObserver(ver).observe(document.body, {childList: true, subtree: true});
+        ver();
+      });
       await confirmacion(page).getByRole('button', {name: 'Descartar y salir'}).click();
       await page.waitForURL(u => new URL(u).searchParams.get('modulo') === 'produccion');
-      // Con la dirección nueva, Configuración ya no está montada: el área espera en blanco a la parte de Producción.
+      // La dirección cambia antes de que React dibuje el cambio de módulo: se espera el resultado final, no el instante. Con
+      // la parte de Producción retenida, una Configuración sostenida seguiría montada hasta soltarla y aquí vencería la espera.
+      await tablero.waitFor({state: 'detached', timeout: 10000});
       assert.equal(await tablero.count(), 0, 'Configuración ya no está montada');
       await cargandoEnBlanco(page).waitFor({timeout: 5000});
       assert.equal(await cargandoSostenido(page).count(), 0, 'sin «Cargando módulo…» sobre la pantalla anterior');
@@ -90,6 +99,7 @@ for (const via of ['interruptor', 'texto escrito']) {
       estado.soltar();
       await cargandoEnBlanco(page).waitFor({state: 'detached', timeout: 30000});
       assert.equal(await confirmacion(page).count(), 0);
+      assert.equal(await page.evaluate(() => window.__sostenidoVisto), false, 'el aviso de pantalla sostenida nunca apareció');
     } finally {await context.close();}
   });
 }
