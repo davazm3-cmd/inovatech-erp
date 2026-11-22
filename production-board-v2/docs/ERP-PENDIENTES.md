@@ -6862,3 +6862,12 @@ deshabilita temporalmente (`LOGIN_ERROR` con `user_temporarily_disabled`) y las 
 en 20 corridas, todas de inicio de sesión de `admin-lab` y ninguna de las aserciones. **Regla:** las suites que entran con el
 mismo usuario corren en serie (`--test-concurrency=1` o en carriles distintos con usuarios distintos); en paralelo solo
 suites con usuarios distintos. No se relaja el bloqueo de Keycloak para obtener verde: es la referencia para producción.
+
+### Pruebas de navegador · `erp-cartera-decision` esconde su tiempo agotado (David, 2026-11-22)
+
+En `tests/erp-cartera-decision.e2e.mjs` (caso «Aging: cobranza decide…», hacia la línea 186), la espera del saldo vigente en el
+diálogo de cobranza (`fin-decision-saldo`, 20 s) termina en `.catch(() => {})`. Si el saldo no llega a tiempo, el tiempo agotado
+se traga y la prueba falla en la aserción siguiente con «el saldo vigente del servidor» (`expected: true, actual: false`), que
+no dice que el diálogo seguía en «…» ni cuánto tardó `GET /api/v1/finanzas/cuentas/…`. Se vio intermitente el 2026-11-21/22
+(2 de 9 corridas sueltas en la rama del PR #182). Pendiente: que la espera falle con su propia causa (sin `.catch` vacío) y
+que la falla indique qué mostraba el diálogo; se decide aparte, la prueba no se cambió.
