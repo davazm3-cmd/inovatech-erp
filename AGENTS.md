@@ -41,9 +41,13 @@ Captura de orden en `docs/specs/`; convenciones técnicas en `production-board-v
   `--no-verify` ni se desactiva sin el OK de David. Si falla, se corrige la causa o se le informa.
 
 ## Infraestructura
-- El CI de verificación está autorizado (David, 2026-10-05), pero desde el 2026-10-20 solo corre a mano: sus minutos se
-  pagan. Cada PR lleva en su descripción la verificación local con el arnés (§Verificación). Despliegues, tareas
-  programadas, servicios pagados o recursos de nube requieren autorización explícita de David.
+- El CI de verificación está autorizado (David, 2026-10-05); sus minutos se pagan. Desde el 2026-11-21 cada PR a `dev`
+  o `main` corre solo su job barato (migraciones, lint, build, pruebas sin base, oráculo y secretos); la API, el clúster
+  aislado, el navegador y el volumen corren a mano. Cada PR lleva en su descripción la verificación local con el arnés
+  (§Verificación). Despliegues, tareas programadas, servicios pagados o recursos de nube requieren autorización explícita
+  de David.
+- Antes de abrir cada PR de `dev` a `main` se corre a mano el CI completo, con API y navegador, sobre `dev` (David,
+  2026-11-21); el PR enlaza esa corrida.
 - Tras cada fusión en `dev` o `main`, correr `npm run erp:sincronizar` desde `production-board-v2` (David,
   2026-10-29); no mover el portal, reiniciar la API ni desplegar a mano. El portal local sigue a `dev` y Railway sigue a
   `main`, nunca a `dev`. Solo despliega con autorización vigente; si no la hay, `--revisar` o `--sin-railway`. No migra la
