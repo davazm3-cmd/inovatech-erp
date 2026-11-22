@@ -6778,3 +6778,29 @@ David decidió el 2026-10-27: «lo importante es Chromium; si no queda Firefox, 
 - `erp-browser` prueba 6 «coordinación: iniciar, regresar como retrabajo y adelantar» (línea 223): «Más acciones para UP-1» queda tapado por el encabezado fijo (`sticky`) de la columna y por la tarjeta vecina al desplazarse; Firefox no lo puede pulsar. Arreglo probable: `scroll-margin-top` en las tarjetas del tablero (también evita que el foco por teclado quede bajo el encabezado).
 
 No ejecutados en Firefox (43): `erp-cuarentena-resolucion`, `erp-cuarentena`, `erp-custodia`, `erp-diferencias`, `erp-equipos-costos`, `erp-etapa6-plandatos`, `erp-excedente-conteos-aud109-111`, `erp-finanzas`, `erp-formularios-etapa6`, `erp-ingreso-cartera`, `erp-ingreso-neto`, `erp-ingreso-posterior`, `erp-instalacion-datos-laboratorio`, `erp-inventario-consultas`, `erp-inventarios-navegacion`, `erp-invitacion`, `erp-lectura-clinica`, `erp-material-por-faltar`, `erp-material`, `erp-navegacion-etapa6`, `erp-nombre-visible`, `erp-nomina-correcciones`, `erp-nomina-cuatro-ojos`, `erp-recepcion`, `erp-recetas`, `erp-reservas`, `erp-respuesta-perdida`, `erp-rutas-alternas`, `erp-seguimiento-etapa5`, `erp-surtido`, `erp-tablero-barras`, `erp-tiempos`, `erp-uxresto-etapa6`, `erp-vencidos-dentistas`, `estacion`, `etiqueta-unidad`, `instalacion-aprobacion`, `instalacion-avisos`, `instalacion-navegacion`, `instalacion-usuario-sistema`, `instalacion`, `ordenes-lista-portal`, `ordenes-resumen-material`. Evidencia: `lab-inovatech-archivo/_analisis/verif-nav-20261027c/`.
+
+### Portal por partes · límites conocidos de la recarga segura (David, 2026-11-21)
+
+David decidió el 2026-11-21 no cambiar el código del detector («hay algo que perder», `apps/web/src/lib/recargaSegura.js`,
+`motivoParaNoRecargar()`) y dejar anotados sus límites. La regla decide dos cosas: si el portal se recarga solo cuando
+falla la descarga de una parte (`710a6b1`) y si, al cambiar de módulo, la pantalla anterior se sostiene o se desmonta
+(`e2d4294`, B03). Detalle y evidencia en `ERP-TANDA1-INFORME.md` §2, tarea 4.
+
+1. **Un buscador tecleado sostiene la pantalla hasta salir del módulo.** El texto escrito cuenta cualquier evento `input`
+   o `change` hecho por el usuario en la página, incluidos buscadores, `<select>`, casillas y fechas nativas. Solo se
+   olvida al terminar de montarse otro módulo; guardar o cambiar de pestaña no lo apaga. Con una búsqueda en Órdenes, al
+   cambiar de módulo la pantalla se sostiene y vuelve a salir `POST /tablero/ordenes/consultas`.
+2. **Una consulta de lista en vuelo cuenta como escritura en curso.** Las listas consultan con `command`
+   (`POST …/consultas`), así que salir de una lista mientras consulta sostiene la pantalla aunque no se haya escrito nada.
+3. **Los controles de Radix (Select, Checkbox, Switch) no activan el detector:** disparan sus eventos por código, no
+   del usuario. Un formulario completado solo con ellos cuenta como «nada que perder»: al cambiar de módulo se desmonta y,
+   si falla una descarga, el portal se recarga solo. Casi todos esos formularios son ventanas modales (Inventarios,
+   Equipos, Finanzas, Logística, Dentistas; lista en la respuesta a David del 2026-11-21).
+4. **Logística › Almacén de salida › Ubicar** (`components/logistica/AlmacenSalida.jsx`, alrededor de la línea 91) es el
+   único formulario de ese tipo que no es modal: bulto y celda se eligen con Select de Radix en la propia pantalla, y
+   se puede cambiar de módulo con la elección hecha sin que nada lo detecte.
+5. **No hay detección de versión nueva tras un despliegue.** El portal no consulta su versión, no tiene service worker
+   ni temporizador. Una pestaña abierta sigue con el código anterior hasta que falla la descarga de una parte (archivo que
+   ya no existe tras el despliegue, error de red o sin conexión) o hasta que el usuario recarga. Esa falla es el único
+   disparador de la recarga automática: una vez si no hay nada que perder, con aviso si se repite en 2 minutos o si hay
+   algo que perder. Un 401 no recarga: avisa que la sesión venció.
