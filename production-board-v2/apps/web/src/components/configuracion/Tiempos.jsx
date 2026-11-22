@@ -53,7 +53,7 @@ function TablaTiempos({ data, ruta, producto }) {
     const a = aTiempo(borrador[n.node_code] ?? vacio), b = aTiempo(aBorrador(juego.steps[n.node_code]));
     return JSON.stringify(a) !== JSON.stringify(b);
   });
-  useCambiosSinGuardar('tiempos', sucio);
+  useCambiosSinGuardar('tiempos', sucio, { etiqueta: 'los tiempos de producción' }); // regla única (lib/recargaSegura.js)
   const guardar = async () => {
     setGuardando(true);
     try {

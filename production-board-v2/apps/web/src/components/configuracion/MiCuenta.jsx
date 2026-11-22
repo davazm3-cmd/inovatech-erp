@@ -42,7 +42,7 @@ function Perfil({ datos, onGuardado }) {
   };
   const valido = !Object.values(errores).some(Boolean);
   const dirty = JSON.stringify(form) !== JSON.stringify(inicial);
-  useCambiosSinGuardar('mi-cuenta-perfil', dirty);
+  useCambiosSinGuardar('mi-cuenta-perfil', dirty, { etiqueta: 'tu perfil' }); // regla única (lib/recargaSegura.js)
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
   const guardar = async () => {
     setOcupado(true); setAviso('');
@@ -97,7 +97,7 @@ function Preferencias({ datos, onGuardado }) {
   useEffect(() => { setForm(inicial); }, [inicial]);
   const dirty = !guardadas || JSON.stringify(form) !== JSON.stringify(inicial);
   // Sin preferencias guardadas el botón queda activo, pero solo cuenta como cambio lo que la persona modificó.
-  useCambiosSinGuardar('mi-cuenta-preferencias', JSON.stringify(form) !== JSON.stringify(inicial));
+  useCambiosSinGuardar('mi-cuenta-preferencias', JSON.stringify(form) !== JSON.stringify(inicial), { etiqueta: 'tus preferencias' });
   const guardar = async () => {
     setOcupado(true); setAviso('');
     try {

@@ -12,6 +12,7 @@ import ExecutiveBar, { modoBarra, leerPreferenciaBarra, guardarPreferenciaBarra 
 import AvisoEntorno from '@/components/layout/AvisoEntorno';
 import AvisoConfiguracion from '@/components/layout/AvisoConfiguracion';
 import BarreraErrores from '@/components/layout/BarreraErrores';
+import ConfirmarSalida from '@/components/layout/ConfirmarSalida';
 import MiCuenta from '@/components/configuracion/MiCuenta';
 import { InventariosProvider } from '@/components/inventarios/InventariosContext';
 import { Button } from '@/components/ui/button';
@@ -133,7 +134,8 @@ const DashboardPage = () => {
   // sistema); cambiar de pestaña dentro del módulo reemplaza la entrada actual.
   const pedida = useMemo(() => leerDireccion(location.search, can), [location.search, can]);
   const activeModule = pedida?.module ?? inicio.module;
-  // Salir del módulo visible pasa siempre por su guarda (lib/guardaSalida.js: hoy, los borradores de Configuración), venga
+  // Salir del módulo visible pasa siempre por la guarda de la regla única (lib/guardaSalida.js: pregunta si alguna pantalla tiene
+  // su marca propia de cambios sin guardar), venga
   // de la barra de módulos, de un indicador de arriba o de un atajo. `alIr` lleva lo que solo vale si de verdad se sale
   // (filtros y pestaña del destino): si la guarda se cancela, no se aplica.
   const irA = (module, tab = null, alIr = null) => {
@@ -386,6 +388,7 @@ const DashboardPage = () => {
           </div>
         )}
         <AvisoConfiguracion pendientes={op.configPendiente} can={can} onAbrir={(categoria) => abrir({ module: 'configuracion', tab: categoria })} />
+        <ConfirmarSalida />
         {/* La región principal es siempre el mismo <main>, también en Mi cuenta: si el elemento cambiara según el módulo, React
             desmontaría la pantalla anterior al salir y no podría sostenerse mientras llega la siguiente (recargaSegura). */}
         <main id="contenido" tabIndex={-1} className="relative flex min-h-0 flex-1 flex-col outline-none">

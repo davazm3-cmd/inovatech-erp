@@ -13,7 +13,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { useApiQuery } from '@/lib/useApi';
 import { cn } from '@/lib/utils';
 import { TIPOS_NODO, TIPOS_ESTACION, ESTADO_VERSION, cantidad } from './constantes';
-import { AvisoSoloLectura, Chip, estadoConsulta, useAccion, useConfirmacion } from './comun';
+import { AvisoSoloLectura, Chip, estadoConsulta, useAccion } from './comun';
 import { useCambiosSinGuardar } from '@/lib/recargaSegura';
 
 let secuencia = 0;
@@ -45,12 +45,13 @@ const EditorRuta = ({ routeId, lines, puedeEditar, onBack, onCreated, onVersione
   const detalle = useApiQuery(routeId ? `/produccion/rutas/${routeId}` : null);
   const estaciones = useApiQuery('/produccion/estaciones');
   const { ejecutar, busy } = useAccion();
-  const { confirmar, dialogo } = useConfirmacion();
   const [meta, setMeta] = useState({ name: '', variant: '', line_id: '' });
   const [nodos, setNodos] = useState([]);
   const [notas, setNotas] = useState('');
   const [sucio, setSucio] = useState(false);
-  useCambiosSinGuardar('editor-ruta', sucio);
+  // Regla única (lib/recargaSegura.js): con cambios, cerrar el editor (← Rutas, subpestañas, pestañas de Producción), salir del
+  // módulo o cerrar la pestaña pregunta con el diálogo genérico; la guarda vive en quien lo cierra (RutasProduccion, ProduccionPage).
+  useCambiosSinGuardar('editor-ruta', sucio, { etiqueta: 'el editor de rutas' });
   const [conflicto, setConflicto] = useState(false);
   const [errores, setErrores] = useState({});
   const cargado = useRef(null);
@@ -157,11 +158,6 @@ const EditorRuta = ({ routeId, lines, puedeEditar, onBack, onCreated, onVersione
     if (res) { setSucio(false); detalle.reload(); onChanged?.(); }
   };
 
-  const volver = async () => {
-    if (sucio && !(await confirmar({ titulo: 'Hay cambios sin guardar', descripcion: <p>Si sales del editor se perderán los cambios locales del borrador.</p>, accion: 'Salir sin guardar', peligro: true }))) return;
-    onBack();
-  };
-
   if (!esNueva) {
     const estado = estadoConsulta(detalle, { cargando: 'Cargando la ruta…', restringido: 'Tu perfil no tiene permiso para ver rutas de producción.' });
     if (estado) return estado;
@@ -177,7 +173,7 @@ const EditorRuta = ({ routeId, lines, puedeEditar, onBack, onCreated, onVersione
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b bg-card px-4 py-2.5 sm:px-5">
         <div className="flex min-w-0 items-center gap-2">
-          <button onClick={volver} className="inline-flex items-center gap-1 text-[11px] text-muted-foreground transition-colors hover:text-foreground">
+          <button onClick={onBack} className="inline-flex items-center gap-1 text-[11px] text-muted-foreground transition-colors hover:text-foreground">
             <ArrowLeft className="h-3.5 w-3.5" /> Rutas
           </button>
           <span className="text-muted-foreground">/</span>
@@ -449,7 +445,6 @@ const EditorRuta = ({ routeId, lines, puedeEditar, onBack, onCreated, onVersione
           </p>
         </div>
       </div>
-      {dialogo}
     </div>
   );
 };
