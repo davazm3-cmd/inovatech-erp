@@ -65,9 +65,23 @@ completas: es la línea base que pedía la regla A2.
 
 | Suite | Prueba | Origen | Qué pasa |
 |---|---|---|---|
-| `erp-bloques` | G · Aceptar doctores sin clínica | Ya falla en dev (`cec5f23` y `70d9d31`) | El clic a la casilla de «Nuevo doctor» espera 30 s y vence. No es de la tanda 1. |
+| `erp-bloques` | G · Aceptar doctores sin clínica | Ya falla en dev (`cec5f23` y `70d9d31`); pasa en `9d0accb`, justo antes de `1af7bf6` | Causa conocida, ver abajo. No es de la tanda 1. |
 | `erp-cuarentena` | B03 (y B17) | Fase2: pasa en dev, falla desde `e022db2` | **Corregida en `e2d4294`.** El vigilante de escrituras contaba `POST /api/v1/tablero/ordenes/consultas`. |
 | `captura-ca227-ayuda` | Consultar el asistente no hace peticiones | Esta tanda: falla solo con `710a6b1`; pasa en `f1765e0` | **Corregida en `9d3465f`.** Tras guardar, la página pedía `reporte-clinico` dos veces. |
+
+**`erp-bloques` G (pendiente de dev, sin corregir).** No estaba registrada como pendiente: solo aparece en
+`docs/specs/PLAN-CIERRE-CAPTURA-ORDEN.md` (S41, con otra causa ya superada, `OPCION_NO_DISPONIBLE`) y en notas de relevo
+fuera de Git.
+- Causa: `1af7bf6` (2026-11-13, DP30 «una sola clínica») cambió la lista de clínicas de «Nuevo doctor»
+  (`dentistas/Dialogos.jsx`, alrededor de la línea 550) de casillas a botones de opción. La prueba
+  (`tests/erp-bloques.e2e.mjs`, prueba G) sigue buscando `label` con `input[type="checkbox"]` y vence a los 30 s.
+- La interfaz y la API se comportan como pide la prueba: el 422 `OPCION_NO_DISPONIBLE` y el botón apagado sin clínica pasan
+  antes del clic que falla.
+- Evidencia (2026-11-21, arnés aislado, solo esa prueba): `70d9d31` (dev) falla con `locator.click: Timeout 30000ms
+  exceeded … filter({ has: locator('input[type="checkbox"]') })`; `9d0accb` (padre de `1af7bf6`) pasa 1/1. También falla
+  en `cec5f23` y en las corridas de esta tanda.
+- Corrección probable: que la prueba elija la clínica por su botón de opción. Es cambio de una prueba de dev: espera a
+  David.
 
 **ca227 (`9d3465f`).** Causa: el efecto de `CapturaOrdenPage.jsx:243` dependía del arreglo `saved.works`, que cambia de
 identidad al recargar la orden aunque no cambie nada; por eso pedía el reporte dos veces. Ahora depende de una firma
