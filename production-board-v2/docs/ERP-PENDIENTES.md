@@ -6912,3 +6912,16 @@ Pantallas con marca propia (`useCambiosSinGuardar`) cuyo borrador **no** pide co
   avisan a Configuración de sus borradores (solo las secciones de `Ambitos.jsx` llaman a `borradores.marcar`). Por eso no
   piden confirmación al cerrar la pestaña, y tampoco la guarda de salida del #203 las protege, que solo mira esos borradores.
 Sí la piden: Configuración (secciones de `Ambitos.jsx`) y Captura (`CapturaOrdenPage.jsx` y sus paneles). Sin decisión todavía.
+
+### Git · el gancho pre-push escribió en el repositorio real (incidente del 2026-11-22, corregido en el PR #205)
+- **Qué pasó.** El primer push con el gancho `.githooks/pre-push` activo (tras la fusión del #182) dejó `core.bare=true` y un usuario «Recuperación de prueba» en `.git/config`, y añadió commits «fixture» a las dos ramas que se subían (`fix/guarda-salida-ira` y `fix/dialogo-saldo-cobranza`), cuyos índices quedaron con el árbol de prueba. El gancho falló y nada llegó a GitHub.
+- **Causa.** Git exporta al gancho variables como `GIT_DIR` e `GIT_INDEX_FILE`. El gancho corre `npm test` con ese entorno, y `tests/erp-recuperacion-codigo-cleanup.test.mjs` ejecutaba `git init`, `git config`, `git add` y `git commit` en un directorio temporal heredándolas, así que operaban sobre el repositorio real. Se reprodujo en un clon desechable.
+- **Reparación.** Se restauró la configuración y las ramas volvieron a sus commits con un reset mixto, sin tocar archivos. `git fsck` salió sin errores, ningún «fixture» quedó alcanzable desde una referencia y los worktrees de la otra sesión no cambiaron.
+- **Arreglo (PR #205, en dev 2ab6e56).**
+  - El gancho hace `unset $(git rev-parse --local-env-vars)` antes de verificar.
+  - La prueba quita esas variables de su entorno.
+  - `tests/git-entorno-aislado.test.mjs` corre la suite con `GIT_DIR` apuntando a un repositorio desechable y comprueba que queda intacto.
+  - De los otros 14 archivos que ejecutan git, solo `tests/migraciones-integradas.test.mjs` escribe, y arma su entorno desde cero. Los demás solo leen.
+- **Regla (David, 2026-11-22).** Ninguna rama creada después de la fusión del #182 se sube sin integrar antes `dev` con el #205.
+  - El gancho que corre es el `.githooks/pre-push` del worktree desde el que se hace push, porque `core.hooksPath=.githooks` es relativo. Antes de subir, ese archivo debe contener `local-env-vars`.
+  - Las ramas cuyo árbol no tiene `.githooks/` no corren ningún gancho: no dañan, pero tampoco verifican.
