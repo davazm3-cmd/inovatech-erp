@@ -56,6 +56,7 @@ const aislados = [
   ['api_ca248_cantidades', 'captura-ca248-cantidades.test.js'],
   ['api_ca026_matrix', 'captura-ca026-matrix.test.js'],
   ['api_ca033_sucursal', 'captura-ca033-sucursal.test.js'],
+  ['api_clientes_errores', 'captura-clientes-errores-controlados.test.js'],
   ['api_s2c_dias_heredados', 'captura-s2c-dias-heredados.test.js'],
   ['api_s2b_implante', 'captura-s2b-implante-alta.test.js'],
   ['api_s2b_sucursal_urgencia', 'captura-s2b-sucursal-urgencia.test.js'],
