@@ -1,4 +1,4 @@
-import{before,after,test}from'node:test';import assert from'node:assert/strict';import{randomUUID}from'node:crypto';import{nuevaApp,cliente,sesion,owner,config}from'./helpers.js';
+import{before,after,test}from'node:test';import assert from'node:assert/strict';import{nuevaApp,cliente,sesion,owner,config}from'./helpers.js';
 import{prepararContextoSondas,parcialAcrilicaSonda,lineaSonda,trabajoSonda,cuerpoSonda,crearSonda}from'./captura-paridad-clinica-builder.mjs';
 let app,http,admin,env;
 before(async()=>{app=await nuevaApp({dispatcher:false});http=cliente(app);admin=await sesion('admin');env=await prepararContextoSondas(http,admin);});after(async()=>{await app?.close();await owner.end();});

@@ -4,8 +4,15 @@
 R-111, R-130, R-235 y §7) a los 70 casos del laboratorio ficticio Vértice. No importa código del sistema: es la referencia
 contra la que se compara la implementación (`docs/specs/PLAN-CONSTRUCCION-CAPTURA-ORDEN.md` §1.4, punto 3).
 
-C1 (David, 2026-11-09): los segmentos ya no cotizan. Los casos de Convenio y Maquila (CASO-054, -006, -020, S-11) se cotizan a
-precio de lista; `calc-spec.mjs` y `resultados-spec.json` están por actualizar (otro frente, no se tocan en este documento).
+C1 (David, 2026-11-09): los segmentos ya no cotizan. `calc-spec.mjs` cotiza a precio de lista a los doctores de Convenio
+clínicas (DOC-03, DOC-04 y DOC-22). Aclaración de David (2026-11-19): son doctores normales con datos ficticios, no
+clínicas de volumen ni de pago semanal (R-253); su esperado es la regla general: precio de lista, o lista menos el
+descuento solo si el caso cumple el pronto pago (R-251). `calc-spec.mjs` no modela el pronto pago, así que sus nueve
+casos (CASO-006, 008, 018, 020, 041, 054, 060, 065 y 070) llevan desde el 2026-11-19 el total esperado a lista en
+`vertice/2_casos.json`, con saldo recalculado contra lo pagado, igual que en C5: los pagos de entrada no se tocaron, así
+que los seis casos ya pagados quedan con saldo (p. ej. CASO-006: 2,600 con 2,340 pagados, saldo 260). Los segmentos de
+Vértice quedan como dato informativo (`segmentos_informativo` y `segmentos_como_regla`), fuera del `resumen` que compara
+el CI.
 
 ```sh
 node tests/oraculo/calc-spec.mjs          # lee vertice/ y reescribe resultados-spec.json

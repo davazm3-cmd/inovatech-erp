@@ -7,7 +7,6 @@ import {ApiError} from '../security.js';
 import {labScope,audit,currentSettings,notify} from '../comun.js';
 import {autorizarArchivosCaptura} from './captura-archivos.js';
 import {eventoOrden} from './ordenes.js';
-const closed=new Set(['aprobada','cancelada','cerrada_por_cancelacion']);
 export async function listarPruebasCaptura(c,config,auth,{orderId,contextId}){
  const access=await autorizarArchivosCaptura(c,config,auth,{orderId,contextId});
  const proofs=(await c.query(`SELECT p.id,p.work_id,p.kind,p.proof_code,p.name,p.other_text,p.plan_order,p.created_by,p.at,

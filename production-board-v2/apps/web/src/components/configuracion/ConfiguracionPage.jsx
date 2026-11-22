@@ -46,6 +46,7 @@ import { EstacionesView, LineasView } from './Estaciones';
 import { TiemposView } from './Tiempos';
 import { AlmacenesView } from './Almacenes';
 import { PlanificadorView } from './Planificador';
+import { olvidarTextoEscrito, useCambiosSinGuardar } from '@/lib/recargaSegura';
 
 const ICONS = {
   UserRound: (p) => <svg {...p} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="8" r="5"/><path d="M20 21a8 8 0 0 0-16 0"/></svg>,
@@ -156,6 +157,15 @@ const ConfiguracionPage = ({ volver, onNavigateModule, quickNav }) => {
       return n;
     }),
   }), []);
+
+  useCambiosSinGuardar('configuracion', sucios.size > 0);
+  // Cerrar o recargar la pestaña con borradores pide confirmación, como en Captura (David, 2026-11-19).
+  useEffect(() => {
+    if (!sucios.size) return undefined;
+    const prevenir = (e) => { e.preventDefault(); e.returnValue = ''; };
+    window.addEventListener('beforeunload', prevenir);
+    return () => window.removeEventListener('beforeunload', prevenir);
+  }, [sucios.size]);
 
   // Cambios sin guardar: confirmar antes de salir de la categoría o del módulo (el prototipo los perdía en silencio).
   const [salida, setSalida] = useState(null);
@@ -408,7 +418,7 @@ const ConfiguracionPage = ({ volver, onNavigateModule, quickNav }) => {
         descripcion={<p>Tienes cambios sin guardar en {sucios.size} {sucios.size === 1 ? 'sección' : 'secciones'}. Si sales ahora se descartarán.</p>}
         accion="Descartar y salir"
         destructiva
-        onConfirmar={() => { const accion = salida; descartarTodo(); setSalida(null); accion(); }}
+        onConfirmar={() => { const accion = salida; descartarTodo(); olvidarTextoEscrito(); setSalida(null); accion(); }}
         onCancelar={() => setSalida(null)}
       />
     </div>

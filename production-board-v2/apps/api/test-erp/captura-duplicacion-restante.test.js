@@ -35,7 +35,6 @@ async function enableClinic(){
 }
 
 async function proposal(f,{ctx=context,session=admin}={}){return http.raw(session,{url:`/api/v1/captura/ordenes/${f.id}/duplicacion`,headers:{'x-order-context':ctx}});}
-async function count(){return (await owner.query('SELECT (SELECT count(*) FROM orders WHERE laboratory_id=$1)::text orders,(SELECT count(*) FROM order_header_versions WHERE laboratory_id=$1)::text headers,(SELECT count(*) FROM operations WHERE laboratory_id=$1)::text ops',[config.labId])).rows[0];}
 async function makeReady(unitId){
  let revision=(await owner.query('SELECT revision::text FROM production_units WHERE laboratory_id=$1 AND id=$2',[config.labId,unitId])).rows[0].revision;
  const tech=await sesion('tecnico'),quality=await sesion('calidad');let atQuality=false;

@@ -2,7 +2,7 @@
 import test,{before,after} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
-import {owner,config,sesion,nuevaApp,cliente,capturarOrden} from './helpers.js';
+import {owner,sesion,nuevaApp,cliente,capturarOrden} from './helpers.js';
 let app,http,recepcion,admin,orden;
 before(async()=>{app=await nuevaApp({dispatcher:false});http=cliente(app);recepcion=await sesion('recepcion');admin=await sesion('admin');orden=await capturarOrden(http,recepcion);});
 after(async()=>{await app?.close();await owner.end();});

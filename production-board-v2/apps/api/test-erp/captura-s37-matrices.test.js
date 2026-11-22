@@ -155,7 +155,7 @@ for(const cerrada of['entregada','cancelada'])test(`CA-185 orden ${cerrada}: arc
 for(const cerrada of['entregada','cancelada'])test(`CA-185 orden ${cerrada}: imprimir la hoja de producción y el documento se permite`,async()=>{await ready();
  const f=fixtures[cerrada],hoja=await http.raw(admin,{url:`${base}/${f.id}/hoja-produccion`,headers:{'x-order-context':context}});assert.equal(hoja.status,200,JSON.stringify(hoja.body));
  const doc=await http.raw(admin,{url:`${base}/${f.id}/documento-clinica`,headers:{'x-order-context':context}});assert.equal(doc.status,200,JSON.stringify(doc.body));
- const before=await snapshot(f.id),sent=await post(`${base}/${f.id}/hoja-produccion/impresion`,{context_id:context,expected_revision:hoja.body.revision});
+ await snapshot(f.id);const sent=await post(`${base}/${f.id}/hoja-produccion/impresion`,{context_id:context,expected_revision:hoja.body.revision});
  probe('imprimir',cerrada,sent.status,sent.body);assert.equal(sent.status,200,`imprimir ${cerrada}: ${JSON.stringify(sent.body)}`);
 });
 for(const cerrada of['entregada','cancelada'])test(`CA-185 orden ${cerrada}: agrupar en un caso se permite`,async()=>{await ready();
@@ -220,7 +220,6 @@ async function celda(etiqueta,f,run,esperado){const antes=await escritos(f.id),r
  if(esperado===null){assert.ok(r.status>=200&&r.status<300,`${etiqueta}: esperaba 2xx y dio ${r.status} ${JSON.stringify(r.body)}`);return r;}
  assert.equal(code(r),esperado,`${etiqueta}: ${r.status} ${JSON.stringify(r.body)}`);assert.equal(r.status,esperado===NOA?403:esperado==='NO_ENCONTRADO'?404:409,etiqueta);
  assert.deepEqual(await escritos(f.id),antes,`${etiqueta}: no debe escribir`);return r;}
-const soloErr=(ok,otros)=>Object.fromEntries(ESTADOS.map(s=>[s,ok.includes(s)?null:otros[s]??T2]));
 
 // §9.6 «Editar el contenido (laboratorio)»: borrador su autor, presupuesto/por aceptar/devuelta sí, aceptada con motivo, entregada y cancelada no.
 // En producción y terminada la SPEC dice «solo fechas e instrucciones comunes». /edicion rechaza con PRECIO_CONGELADO (src/dominio/captura-edicion-nativa.js:38);
@@ -279,7 +278,7 @@ test('CA-187 trabajos que faltan: solo en Aceptada y En producción con modo «P
  for(const st of['borrador','presupuesto','por_aceptar','devuelta','entregada','cancelada']){const f=fixtures[st];
   const antes=await escritos(f.id),d=await dto(f.id),r=await post(`${base}/${f.id}/incorporacion`,{context_id:context,expected_revision:d.admin_revision,expected_order_revision:d.revision,quote_revision:f.quoteRevision??'1',work_ids:null});
   assert.equal(r.status,409,`incorporar ${st}: ${JSON.stringify(r.body)}`);assert.deepEqual(await escritos(f.id),antes,`incorporar ${st} no debe escribir`);}
- const rec=await actores(),f=fixtures.aceptada,d=await dto(f.id),antes=await escritos(f.id);
+ await actores();const f=fixtures.aceptada,d=await dto(f.id),antes=await escritos(f.id);
  const r=await http.post(recepcion.session,`${base}/${f.id}/incorporacion`,{context_id:recepcion.id,expected_revision:d.admin_revision,expected_order_revision:d.revision,quote_revision:f.quoteRevision,work_ids:null},{extraHeaders:{'x-order-context':recepcion.id}});
  assert.equal(r.status,403,JSON.stringify(r.body));assert.deepEqual(await escritos(f.id),antes);
 });

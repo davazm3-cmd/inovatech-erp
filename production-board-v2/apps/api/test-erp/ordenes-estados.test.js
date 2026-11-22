@@ -2,7 +2,7 @@ import {test, before, after} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import pg from 'pg';
-import {owner, sesion, nuevaApp, cliente, capturarOrden, procesarEventos, config, USERS, esperarBloqueadas} from './helpers.js';
+import {owner, sesion, nuevaApp, cliente, procesarEventos, config, USERS, esperarBloqueadas} from './helpers.js';
 import {ESTADO_EXTERNO} from '../src/dominio/crm.js';
 
 // Etapa 5 de la auditoría técnica del 2026-10-06 · estados de la orden, sobre PostgreSQL real con los comandos reales:

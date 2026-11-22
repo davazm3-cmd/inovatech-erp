@@ -2,7 +2,7 @@ import {reconciliarVigenciaAceptada}from '../dominio/captura-edicion-adaptadores
 import {avisarCambioCaptura}from '../dominio/captura-avisos-cambio.js';
 import {compromisoAceptacionCaptura}from './captura-revision.js';
 import {z} from 'zod';
-import {uuid,textoCaptura,motivoCaptura} from '../contracts.js';
+import {uuid,motivoCaptura} from '../contracts.js';
 import {commandRoute,receiptFrom,revision,guarded} from '../comun.js';
 import {leerOrdenCaptura} from '../dominio/captura-ordenes.js';
 import {cambiarVigenciaTrabajoCaptura} from '../dominio/captura-trabajos.js';

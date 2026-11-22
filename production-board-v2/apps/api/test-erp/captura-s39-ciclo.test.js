@@ -1,7 +1,7 @@
 // S39-T2: CA-192 (rechazo con motivo en terminada), CA-194 (descancelar devuelve cotización e importe) y CA-201 (T14: archivar y restaurar un pedido retirado). Datos SINTÉTICOS.
 // Cambia temporalmente configuración global (precios, descuento, estados de cliente, crédito, incorporación, motivos_correccion_estado) y la restaura al final: correr en grupo aislado como captura-s37-cancelacion.
 import {capturarConfiguracion,restaurarConfiguracion,instalarCalendarioSintetico} from './captura-configuracion-fixture.js';
-import test,{before,after}from'node:test';import assert from'node:assert/strict';import{randomUUID}from'node:crypto';import pg from'pg';import{owner,config,USERS,nuevaApp,cliente,sesion,procesarEventos}from'./helpers.js';
+import test,{before,after}from'node:test';import assert from'node:assert/strict';import{randomUUID}from'node:crypto';import{owner,config,USERS,nuevaApp,cliente,sesion}from'./helpers.js';
 let app,http,admin,context,customer,dentist,route,list;
 let configuracionPrevia;
 before(async()=>{
@@ -27,7 +27,7 @@ async function create({count=2,price='100.00',routing=true}={}){
  let state=await dto(id);const quote=await post(`/api/v1/captura/ordenes/${id}/cotizacion`,{context_id:context,expected_revision:state.admin_revision,kind:'guardada',reason:null});assert.equal(quote.status,201,JSON.stringify(quote.body));assert.equal(quote.body.total,price==='0.00'?'0.00':count===2?'200.00':'100.00');
  state=await dto(id);const sent=await post(`/api/v1/captura/ordenes/${id}/enviar`,{context_id:context,expected_revision:state.revision,attachment_ids:[],scan_link_ids:[scan.body.link_id]});assert.equal(sent.status,200,JSON.stringify(sent.body));return{id,items,quoteRevision:quote.body.quote_revision};
 }
-async function accept(f){const state=await dto(f.id),date=(await owner.query("SELECT((clock_timestamp()AT TIME ZONE $1)::date+7)::text AS date",[config.laboratoryTimezone])).rows[0].date;const r=await post(`/api/v1/captura/ordenes/${f.id}/aceptacion`,{context_id:context,expected_revision:state.admin_revision,expected_order_revision:state.revision,expected_order_revision:state.revision,quote_revision:f.quoteRevision,priority:'normal',site_id:null,observations:null,commitments:state.works.map(w=>({work_id:w.work_id,committed_due_date:date,requested_due_date_response:null,reason_code:'otro',reason:'Fecha manual SINTÉTICA sin recepción'}))});assert.equal(r.status,200,JSON.stringify(r.body));return dto(f.id);}
+async function accept(f){const state=await dto(f.id),date=(await owner.query("SELECT((clock_timestamp()AT TIME ZONE $1)::date+7)::text AS date",[config.laboratoryTimezone])).rows[0].date;const r=await post(`/api/v1/captura/ordenes/${f.id}/aceptacion`,{context_id:context,expected_revision:state.admin_revision,expected_order_revision:state.revision,quote_revision:f.quoteRevision,priority:'normal',site_id:null,observations:null,commitments:state.works.map(w=>({work_id:w.work_id,committed_due_date:date,requested_due_date_response:null,reason_code:'otro',reason:'Fecha manual SINTÉTICA sin recepción'}))});assert.equal(r.status,200,JSON.stringify(r.body));return dto(f.id);}
 async function incorporation(f,workIds=null){const state=await dto(f.id);return{path:`/api/v1/captura/ordenes/${f.id}/incorporacion`,body:{context_id:context,expected_revision:state.admin_revision,expected_order_revision:state.revision,quote_revision:f.quoteRevision,work_ids:workIds}};}
 async function enableClinic(){
  const r=(await owner.query('SELECT revision::text FROM customer_portal_settings WHERE laboratory_id=$1 AND customer_id=$2',[config.labId,customer])).rows[0]?.revision??'0';
@@ -35,7 +35,6 @@ async function enableClinic(){
 }
 async function reasonFixture(){await owner.query("INSERT INTO tech_catalog_items(laboratory_id,id,catalog_key,code,label,attributes)VALUES($1,$2,'motivos_cancelacion','cancel-s37','Cancelación SINTÉTICA',$3)ON CONFLICT(laboratory_id,catalog_key,code)DO NOTHING",[config.labId,randomUUID(),JSON.stringify({exige_orden_relacionada:false})]);}
 async function cancel(f,key=randomUUID()){const d=await dto(f.id);return post(`/api/v1/captura/ordenes/${f.id}/cancelacion`,{context_id:context,expected_revision:d.admin_revision,reason_code:'cancel-s37',reason_text:'Motivo S37 SINTÉTICO'},{key});}
-async function incorporate(f){await accept(f);const req=await incorporation(f);const r=await post(req.path,req.body);assert.equal(r.status,200,JSON.stringify(r.body));return r.body;}
 async function makeReady(unitId){
  let revision=(await owner.query('SELECT revision::text FROM production_units WHERE laboratory_id=$1 AND id=$2',[config.labId,unitId])).rows[0].revision;
  const tech=await sesion('tecnico'),quality=await sesion('calidad');let atQuality=false;
@@ -46,18 +45,6 @@ async function makeReady(unitId){
 }
 const U=id=>`/api/v1/captura/ordenes/${id}`;
 const reasonBody=async(f,extra={})=>({context_id:context,expected_revision:(await dto(f.id)).admin_revision,reason_code:'ensayo-circuito',reason_text:'Motivo S37 SINTÉTICO',...extra});
-const codigo=r=>r.body?.code;
-async function entregarUnidad(unitId){await owner.query("UPDATE production_units SET status='entregada',quality_status='aprobada',delivered_at=clock_timestamp(),revision=revision+1 WHERE laboratory_id=$1 AND id=$2",[config.labId,unitId]);}
-async function eventos(id,type){return(await owner.query('SELECT id,detail FROM order_events WHERE laboratory_id=$1 AND order_id=$2 AND type=$3',[config.labId,id,type])).rows;}
-async function conRolAdministrar(fn){
- const role=randomUUID(),ctx=randomUUID();
- await owner.query('INSERT INTO roles(laboratory_id,id,label)VALUES($1,$2,$3)',[config.labId,role,'Administrador de órdenes S37 SINTÉTICO']);
- await owner.query("INSERT INTO role_permissions(id,laboratory_id,role_id,permission,scope,dentist_id)VALUES($1,$2,$3,'ordenes.administrar','laboratorio',NULL)",[randomUUID(),config.labId,role]);
- await owner.query("INSERT INTO order_contexts(laboratory_id,id,user_id,kind,customer_id,capture_duty)VALUES($1,$2,$3,'lab_staff',$4,'reception')",[config.labId,ctx,USERS.coordinador,customer]);
- for(const p of['orders.read','orders.create'])await owner.query('INSERT INTO order_context_grants(laboratory_id,context_id,permission)VALUES($1,$2,$3)',[config.labId,ctx,p]);
- try{return await fn({role,ctx,asignar:()=>owner.query('INSERT INTO user_roles(laboratory_id,user_id,role_id)VALUES($1,$2,$3)',[config.labId,USERS.coordinador,role])});}
- finally{await owner.query('DELETE FROM user_roles WHERE laboratory_id=$1 AND role_id=$2',[config.labId,role]);await owner.query('DELETE FROM role_permissions WHERE laboratory_id=$1 AND role_id=$2',[config.labId,role]);await owner.query('DELETE FROM roles WHERE laboratory_id=$1 AND id=$2',[config.labId,role]);}
-}
 async function portalCtx(userKey,kind='clinic_admin'){const ctx=randomUUID();await owner.query("INSERT INTO order_contexts(laboratory_id,id,user_id,kind,customer_id)VALUES($1,$2,$3,$4,$5)",[config.labId,ctx,USERS[userKey],kind,customer]);for(const p of['orders.read','orders.create'])await owner.query('INSERT INTO order_context_grants(laboratory_id,context_id,permission)VALUES($1,$2,$3)',[config.labId,ctx,p]);return{session:await sesion(userKey),ctx};}
 test('CA-192: la solicitud abierta de una orden terminada solo se rechaza con motivo; sin motivo falla y con motivo se rechaza sin tocar la orden',async()=>{
  await reasonFixture();await enableClinic();const f=await create({count:1});await accept(f);

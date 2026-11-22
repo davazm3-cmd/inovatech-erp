@@ -10,11 +10,12 @@ afterEach(() => {for (const k of Object.keys(process.env)) if (!(k in original))
 const limpio = vars => {
   for (const k of ['APP_ENV', 'APP_MODE', 'APP_PROFILE', 'APP_H021_DATABASE', 'APP_ORIGIN', 'OIDC_ISSUER', 'OIDC_CLIENT_ID', 'OIDC_CLIENT_SECRET', 'DB_HOST',
     'DB_PORT', 'DB_NAME', 'DB_PASSWORD', 'DB_OWNER_PASSWORD', 'DB_SSL', 'DB_SSL_CA', 'API_HOST', 'API_PORT', 'LAB_TIMEZONE', 'ERP_DB_NAME', 'ERP_WEB_PORT',
-    'ERP_API_PORT', 'ERP_DB_PORT', 'ERP_OIDC_PORT', 'OIDC_TIMEOUT_SEGUNDOS']) delete process.env[k];
+    'ERP_API_PORT', 'ERP_DB_PORT', 'ERP_OIDC_PORT', 'OIDC_TIMEOUT_SEGUNDOS', 'ERP_ARCHIVOS_PROVEEDOR']) delete process.env[k];
   Object.assign(process.env, vars);
 };
 const PROD = {APP_ENV: 'produccion', APP_ORIGIN: 'https://portal.ejemplo.test', OIDC_ISSUER: 'https://id.ejemplo.test/realms/lab',
-  OIDC_CLIENT_ID: 'portal', OIDC_CLIENT_SECRET: 'valor-de-prueba', DB_HOST: 'db.ejemplo.test', DB_NAME: 'inovatech', DB_PASSWORD: 'valor-de-prueba'};
+  OIDC_CLIENT_ID: 'portal', OIDC_CLIENT_SECRET: 'valor-de-prueba', DB_HOST: 'db.ejemplo.test', DB_NAME: 'inovatech', DB_PASSWORD: 'valor-de-prueba',
+  ERP_ARCHIVOS_PROVEEDOR: 'bytea'};
 
 test('APP_ENV es obligatorio y las variables retiradas detienen el arranque', () => {
   limpio({});
@@ -95,4 +96,14 @@ test('tiempo de espera OIDC acotado; el segundo factor ya no se configura (punto
   assert.throws(cargarConfig, /OIDC_TIMEOUT_SEGUNDOS inválido/);
   limpio({...PROD});
   assert.equal('segundoFactor' in cargarConfig(), false);
+});
+
+test('producción: el destino de archivos se declara; sin la variable no arranca (hoja de ruta, fila 21)', () => {
+  const {ERP_ARCHIVOS_PROVEEDOR, ...sinDestino} = PROD;
+  limpio(sinDestino);
+  assert.throws(cargarConfig, /ERP_ARCHIVOS_PROVEEDOR/);
+  limpio({...PROD, ERP_ARCHIVOS_PROVEEDOR: 'bytea'});
+  assert.equal(cargarConfig().almacenamientoArchivos.provider, 'bytea', 'bytea sigue admitido si se declara');
+  limpio({APP_ENV: 'desarrollo'});
+  assert.equal(cargarConfig().almacenamientoArchivos.provider, 'bytea', 'desarrollo conserva su valor de fábrica');
 });

@@ -6,6 +6,7 @@ import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
 import { useApiQuery, useCommand } from '@/lib/useApi';
 import { useSession } from '@/lib/session';
+import { useCambiosSinGuardar } from '@/lib/recargaSegura';
 import { Aviso, Confirmar, ConfigSection, Consulta, NativeSelect, SettingRow, fechaHora, mensajeError } from './shared';
 
 // Mi cuenta: perfil, preferencias y sesiones PROPIAS. Disponible para cualquier usuario autenticado (no requiere permisos
@@ -41,6 +42,7 @@ function Perfil({ datos, onGuardado }) {
   };
   const valido = !Object.values(errores).some(Boolean);
   const dirty = JSON.stringify(form) !== JSON.stringify(inicial);
+  useCambiosSinGuardar('mi-cuenta-perfil', dirty);
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
   const guardar = async () => {
     setOcupado(true); setAviso('');
@@ -94,6 +96,8 @@ function Preferencias({ datos, onGuardado }) {
   const [aviso, setAviso] = useState('');
   useEffect(() => { setForm(inicial); }, [inicial]);
   const dirty = !guardadas || JSON.stringify(form) !== JSON.stringify(inicial);
+  // Sin preferencias guardadas el botón queda activo, pero solo cuenta como cambio lo que la persona modificó.
+  useCambiosSinGuardar('mi-cuenta-preferencias', JSON.stringify(form) !== JSON.stringify(inicial));
   const guardar = async () => {
     setOcupado(true); setAviso('');
     try {

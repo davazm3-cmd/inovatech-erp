@@ -7,13 +7,8 @@ import {owner,config,USERS,nuevaApp,cliente,sesion} from './helpers.js';
 import {instalarCalendarioSintetico} from './captura-configuracion-fixture.js';
 import {prepararContextoSondas,conceptoSonda,definicionSonda,lineaSonda,trabajoSonda,cuerpoSonda} from './captura-paridad-clinica-builder.mjs';
 
-let app,http,admin,env,item,proofCode,elementCode,commitmentDate,reviewer,reviewContext,noReviewer,noReviewContext,portal,portalEnv,portalMoneyEnv;
+let app,http,admin,env,item,proofCode,elementCode,commitmentDate,portal,portalEnv;
 const route='/api/v1/captura/ordenes/alta-directa';
-const count=async(table)=>Number((await owner.query(`SELECT count(*) AS n FROM ${table} WHERE laboratory_id=$1`,[config.labId])).rows[0].n);
-const snapshots=async()=>Object.fromEntries(await Promise.all([
- 'orders','order_header_versions','works','work_versions','work_lines','work_line_teeth',
- 'order_proofs','order_sent_items','order_tooth_states',
-].map(async table=>[table,await count(table)])));
 const body=(scope=env)=>{
  const works=[11,12].map(tooth=>trabajoSonda(item,lineaSonda(item,{arch:'superior',teeth:[{tooth,role:'unidad'}]})));
  works.forEach(w=>w.planned_proofs=[{kind:'catalogo',proof_code:proofCode}]);
@@ -21,34 +16,6 @@ const body=(scope=env)=>{
  result.header.patient_reference=`CA161 alta directa SINTÉTICA ${randomUUID()}`;
  return result;
 };
-const post=(path,value,options={})=>env.post(path,value,options);
-const prepare=async()=>{
- const result=await post('/api/v1/captura/preparaciones',{
-  context_id:env.context,customer_id:env.customer_id,requesting_dentist_id:env.dentist_id,
- });
- assert.equal(result.status,201,JSON.stringify(result.body));
- assert.match(result.body.preparation_id,/^[0-9a-f-]{36}$/);
- return result.body.preparation_id;
-};
-const upload=async preparationId=>{
- const result=await http.raw(admin,{method:'POST',
-  url:`/api/v1/captura/preparaciones/${preparationId}/archivos?${new URLSearchParams({nombre:'CA161 SINTÉTICO.pdf',visibilidad:'interna'})}`,
-  payload:Buffer.from('%PDF-1.4\nCA161 SINTÉTICO\n%%EOF'),
-  headers:{'content-type':'application/octet-stream','idempotency-key':randomUUID(),'x-order-context':env.context},
- });
- assert.equal(result.status,201,JSON.stringify(result.body));
- return result.body.attachment_id;
-};
-const link=async preparationId=>{
- const result=await post(`/api/v1/captura/preparaciones/${preparationId}/escaneos`,{
-  context_id:env.context,url:`https://example.org/ca161/${randomUUID()}`,additional:false,replaces_link_id:null,
- });
- assert.equal(result.status,201,JSON.stringify(result.body));
- return result.body.link_id;
-};
-const direct=(clinical,preparationId,attachmentIds,scanLinkIds=[],action='registrar',options={})=>post(route,{
- ...clinical,preparation_id:preparationId,attachment_ids:attachmentIds,scan_link_ids:scanLinkIds,action,
-},options);
 
 before(async()=>{
  // Registrar como laboratorio pone la recepción (Decisión de David, 2026-10-19): aceptar propone fechas y necesita calendario.
@@ -79,8 +46,8 @@ before(async()=>{
   for(const permission of ['orders.read','orders.create'])await owner.query('INSERT INTO order_context_grants(laboratory_id,context_id,permission)VALUES($1,$2,$3)',[config.labId,context,permission]);
   return {session:await sesion(name),context};
  };
- ({session:reviewer,context:reviewContext}=await createLabActor('tecnico',['ordenes.crear','ordenes.revisar']));
- ({session:noReviewer,context:noReviewContext}=await createLabActor('almacen',['ordenes.crear']));
+ await createLabActor('tecnico',['ordenes.crear','ordenes.revisar']);
+ await createLabActor('almacen',['ordenes.crear']);
  const clinic=(await owner.query("SELECT cd.customer_id,cd.dentist_id FROM customer_dentists cd JOIN customers c ON(c.laboratory_id,c.id)=(cd.laboratory_id,cd.customer_id) WHERE cd.laboratory_id=$1 AND c.kind='clinic' AND c.active AND cd.active ORDER BY cd.customer_id,cd.dentist_id LIMIT 1",[config.labId])).rows[0];assert.ok(clinic);
  const clinicList=(await owner.query('SELECT coalesce(cp.price_list_id,(SELECT id FROM price_lists WHERE laboratory_id=$1 AND active AND is_default LIMIT 1)) AS id FROM customer_profiles cp WHERE cp.laboratory_id=$1 AND cp.customer_id=$2',[config.labId,clinic.customer_id])).rows[0].id;
  await owner.query("INSERT INTO price_list_items(laboratory_id,price_list_id,catalog_item_id,price_key,price)VALUES($1,$2,$3,'unico',125)ON CONFLICT DO NOTHING",[config.labId,clinicList,item.id]);
@@ -97,7 +64,7 @@ before(async()=>{
  portal=await sesion('logistica');portalEnv={context:portalContext,customer_id:clinic.customer_id,dentist_id:clinic.dentist_id};
  const moneyContext=randomUUID();await owner.query("INSERT INTO order_contexts(laboratory_id,id,user_id,kind,customer_id)VALUES($1,$2,$3,'clinic_admin',$4)",[config.labId,moneyContext,USERS.logistica,clinic.customer_id]);
  for(const permission of ['orders.read','orders.create','orders.economy.read'])await owner.query('INSERT INTO order_context_grants(laboratory_id,context_id,permission)VALUES($1,$2,$3)',[config.labId,moneyContext,permission]);
- portalMoneyEnv={context:moneyContext,customer_id:clinic.customer_id,dentist_id:clinic.dentist_id};
+ 
 });
 after(async()=>{await app?.close();await owner.end();});
 // S19 · CA-160/CA-163: el laboratorio captura para la clínica del portal y cada lado consulta lo del otro.
@@ -114,12 +81,6 @@ const readAs=(session,context,url)=>http.raw(session,{url,headers:{'x-order-cont
 const prepareFor=async(session,scope)=>{const r=await http.post(session,'/api/v1/captura/preparaciones',{context_id:scope.context,customer_id:scope.customer_id,requesting_dentist_id:scope.dentist_id},{extraHeaders:{'x-order-context':scope.context}});assert.equal(r.status,201,JSON.stringify(r.body));return r.body.preparation_id;};
 const labDirect=async(clinical,action,extra={})=>asLab(route,{...clinical,preparation_id:await prepareFor(admin,labClinic),attachment_ids:[],scan_link_ids:[],action,...extra});
 const eventTypes=async id=>(await owner.query('SELECT type FROM order_events WHERE laboratory_id=$1 AND order_id=$2 ORDER BY at,id',[config.labId,id])).rows.map(r=>r.type);
-const inbox=async patient=>{const cut=await http.post(admin,'/api/v1/tablero/ordenes/consultas',{estado:'en-revision',q:patient});assert.equal(cut.status,201,JSON.stringify(cut.body));
- const page=await http.get(admin,`/api/v1/tablero/ordenes?consulta_id=${cut.body.consulta_id}`);assert.equal(page.status,200,JSON.stringify(page.body));return page.body.items.map(x=>x.order_id);};
-const hiddenFromPortal=async id=>{
- assert.equal((await readAs(portal,portalEnv.context,`/api/v1/captura/ordenes/${id}`)).status,404);
- assert.equal((await readAs(portal,portalEnv.context,`/api/v1/orders/${id}`)).status,404);
-};
 
 const labPost=(path,value,key)=>http.post(admin,path,value,{key,extraHeaders:{'x-order-context':labClinic.context}});
 const ordersTotal=async()=>Number((await owner.query('SELECT count(*) AS n FROM orders WHERE laboratory_id=$1',[config.labId])).rows[0].n);
