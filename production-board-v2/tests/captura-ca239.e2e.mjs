@@ -37,7 +37,7 @@ test('CA-239 navegador: contador, límite visible, mensaje íntegro y solo alta'
   const box=chat.getByRole('textbox',{name:/Mensaje/});await box.waitFor();
   assert.match(await chat.innerText(),/0 \/ 2,000 caracteres/);
   await box.fill('😀'.repeat(2001));assert.match(await chat.innerText(),/2,001 \/ 2,000 caracteres/);
-  await chat.getByRole('alert').getByText('El mensaje admite hasta 2,000 caracteres; lleva 2001. Acórtelo para enviarlo.').waitFor();
+  await chat.getByRole('alert').getByText('El mensaje admite hasta 2,000 caracteres; lleva 2001. Acórtalo para enviarlo.').waitFor();
   assert.equal(await chat.getByRole('button',{name:'Enviar mensaje'}).isDisabled(),true);
   const body='😀'.repeat(2000);await box.fill(body);assert.match(await chat.innerText(),/2,000 \/ 2,000 caracteres/);
   const response=page.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname===`/api/v1/captura/ordenes/${fixture.id}/mensajes`);

@@ -7,12 +7,6 @@ import {config,owner,USERS,nuevaApp,cliente,sesion} from './helpers.js';
 import {urgenciaHabilitadaCliente} from '../src/dominio/captura-urgencia-cliente.js';
 let app,http,admin,customer,segmento,branch,previo;
 const sufijo=randomUUID().slice(0,8);
-const ajuste=async(scope,payload)=>{
-  const op=randomUUID(),rev=(await owner.query('SELECT(coalesce(max(revision),0)+1)::text r FROM settings_versions WHERE laboratory_id=$1 AND scope=$2',[config.labId,scope])).rows[0].r;
-  await owner.query("INSERT INTO operations(laboratory_id,actor_id,operation_id,command,request_hash,status,http_status,result)VALUES($1,$2,$3,'guardarConfiguracion','S2B33','confirmed',200,'{}')",[config.labId,USERS.admin,op]);
-  await owner.query("INSERT INTO settings_versions(laboratory_id,scope,revision,payload,actor_id,operation_id,reason)VALUES($1,$2,$3,$4,$5,$6,'S2-B SINTÉTICO')",[config.labId,scope,rev,payload,USERS.admin,op]);
-  await owner.query('INSERT INTO settings_current(laboratory_id,scope,revision)VALUES($1,$2,$3) ON CONFLICT(laboratory_id,scope)DO UPDATE SET revision=excluded.revision',[config.labId,scope,rev]);
-};
 before(async()=>{
   app=await nuevaApp({dispatcher:false});http=cliente(app);admin=await sesion('admin');
   customer=(await owner.query("SELECT customer_id,segment_id FROM customer_profiles WHERE laboratory_id=$1 AND code='CLN-001'",[config.labId])).rows[0];

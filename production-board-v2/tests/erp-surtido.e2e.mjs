@@ -763,7 +763,7 @@ test('H2 403 real del backend al leer el comprobante (permiso retirado por el ad
       assert.match(await confirmed.innerText(), /comprobante no disponible/i);
       // AUD-123: el motivo se explica con texto y el código queda en data-code, no en el texto visible.
       const motivo = confirmed.locator('[data-code="NO_AUTORIZADO"]');
-      assert.match(await motivo.innerText(), /^Motivo de la lectura fallida: El servidor no autoriza esta operación para su sesión\./);
+      assert.match(await motivo.innerText(), /^Motivo de la lectura fallida: El servidor no autoriza esta operación para tu sesión\./);
       assert.doesNotMatch(await confirmed.innerText(), /NO_AUTORIZADO/);
       assert.deepEqual((await movimientos(o.orderId)).map(m => [m.operation_id, m.q, m.actor_id]), [[posts[0], '6.0000', TECNICO.id]]);
       // Sin el permiso tampoco se pueden leer las reservas: la pantalla advierte que la tabla es anterior.

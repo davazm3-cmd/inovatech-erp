@@ -125,7 +125,7 @@ export async function calcularAlertas(c, config, auth) {
   for (const r of regresadas) add({id: `no_liberada:${r.id}`, kind: 'logistica.partida_no_liberada', severidad: 'critica', notificable: false,
     titulo: `${r.code} · partida que no puede salir`,
     detalle: [r.regresadas && `${r.regresadas.join(', ')} regresó en Producción`, r.entregadas && `${r.entregadas.join(', ')} ya se entregó desde el tablero de Órdenes`]
-      .filter(Boolean).join(' · ') + ': retírela del envío o espere su liberación',
+      .filter(Boolean).join(' · ') + ': retírala del envío o espera su liberación',
     accion: {label: 'Abrir consolidador', tab: 'consolidador'}, entity: 'envio', entity_id: r.id});
   const incidencias = (await c.query(`SELECT i.id,i.code,i.stage,i.type_code,coalesce(tc.label,i.type_code) AS type_label,i.description,
       coalesce(s.code,p.code) AS ref FROM logistics_incidents i
@@ -172,7 +172,7 @@ export async function calcularAlertas(c, config, auth) {
       accion: {label: 'Vincular en Recepción', tab: 'recepcion'}, entity: 'recoleccion', entity_id: r.id});
   } else {
     add({id: 'configuracion', kind: 'logistica.configuracion', severidad: 'info', notificable: false, titulo: 'Umbrales de alertas sin configurar',
-      detalle: 'Configure logistica.alertas para evaluar bultos sin ubicar, bultos en ruta sin acuse, efectivo en custodia y recolecciones sin vincular.',
+      detalle: 'Configura logistica.alertas para evaluar bultos sin ubicar, bultos en ruta sin acuse, efectivo en custodia y recolecciones sin vincular.',
       accion: null, entity: null, entity_id: null});
   }
   if (verCaja) {
@@ -199,7 +199,10 @@ export function registrarLecturas({read, config}) {
     const couriers = (await c.query(`SELECT sm.id,sm.employee_code AS code,sm.display_name AS name,sm.user_id,si.code AS site_code FROM staff_members sm
       LEFT JOIN sites si ON (si.laboratory_id,si.id)=(sm.laboratory_id,sm.site_id)
       WHERE sm.laboratory_id=$1 AND sm.active AND 'mensajero'=ANY(sm.operational_roles) ORDER BY sm.display_name`, [config.labId])).rows;
-    const zones = (await c.query("SELECT code,label FROM tech_catalog_items WHERE laboratory_id=$1 AND catalog_key='zonas' AND active ORDER BY ordinal,code", [config.labId])).rows;
+    // ESC-C4: el color y los días de reparto de cada zona (attributes de zonas-fabrica.js) para la etiqueta del bulto.
+    const zones = (await c.query(`SELECT code,label,attributes->>'color' AS color,
+      CASE WHEN jsonb_typeof(attributes->'dias')='array' THEN attributes->'dias' ELSE '[]'::jsonb END AS dias
+      FROM tech_catalog_items WHERE laboratory_id=$1 AND catalog_key='zonas' AND active ORDER BY ordinal,code`, [config.labId])).rows;
     const incident_types = (await c.query("SELECT code,label FROM tech_catalog_items WHERE laboratory_id=$1 AND catalog_key='incidencias_logistica' AND active ORDER BY ordinal,code", [config.labId])).rows;
     const sites = (await c.query('SELECT id,code,display_name AS name FROM sites WHERE laboratory_id=$1 AND active ORDER BY code', [config.labId])).rows;
     const customers = (await c.query(`SELECT cu.id,cu.display_name AS name,cu.kind,cp.code,cp.status,cp.address,cp.zone_code,cp.site_id,cp.schedule

@@ -38,7 +38,7 @@ test('L21 navegador: Recepción reclasifica con motivo e Historia; cerrada queda
   const state=(await owner.query('SELECT revision::text FROM order_admin WHERE laboratory_id=$1 AND order_id=$2',[config.labId,order.orderId])).rows[0];
   const closed=await http.post(admin,`/api/v1/captura/ordenes/${order.orderId}/cancelacion`,{context_id:order.adminContext,expected_revision:state.revision,reason_code:order.reasonCode,reason_text:'Cerrar L21 SINTÉTICO'});
   assert.equal(closed.status,200,JSON.stringify(closed.body));
-  await page.goto(path);await files.getByText('La orden está cerrada. Sus archivos y enlaces se conservan en sólo lectura.').waitFor();
+  await page.goto(path);await files.getByText('La orden está cerrada. Sus archivos y enlaces se conservan en solo lectura.').waitFor();
   assert.equal(await files.getByRole('button',{name:`Reclasificar ${name}`}).count(),0);
   assert.deepEqual(errors,[]);
  }finally{await browser?.close();await app?.close();await owner.end();}

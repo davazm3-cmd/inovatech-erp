@@ -98,125 +98,24 @@
   },
   "resumen": {
     "casos": 70,
-    "subtotal": "61/70",
+    "subtotal": "70/70",
     "recargo": "70/70",
-    "total": "61/70",
-    "desglose_por_concepto": "61/70",
-    "saldo": "60/70",
+    "total": "70/70",
+    "desglose_por_concepto": "70/70",
+    "saldo": "69/70",
     "bloqueos": 0,
     "trabajos": 79,
     "ordenes_con_varios_trabajos": 9,
     "sondas": "39/39",
-    "comprobaciones_dec_cap_109": "8/8",
-    "segmentos": "Convenio clínicas 93/93 con 3 excepciones · Maquila laboratorios 26/26 con 2 excepciones"
+    "comprobaciones_dec_cap_109": "8/8"
   },
-  "diferencias_de_total": [
-    {
-      "id": "CASO-006",
-      "esperado": "2340.00",
-      "spec": "2600.00",
-      "bloqueo": null
-    },
-    {
-      "id": "CASO-008",
-      "esperado": "3660.00",
-      "spec": "4050.00",
-      "bloqueo": null
-    },
-    {
-      "id": "CASO-018",
-      "esperado": "7320.00",
-      "spec": "8100.00",
-      "bloqueo": null
-    },
-    {
-      "id": "CASO-020",
-      "esperado": "1170.00",
-      "spec": "1300.00",
-      "bloqueo": null
-    },
-    {
-      "id": "CASO-041",
-      "esperado": "2440.00",
-      "spec": "2700.00",
-      "bloqueo": null
-    },
-    {
-      "id": "CASO-054",
-      "esperado": "1170.00",
-      "spec": "1300.00",
-      "bloqueo": null
-    },
-    {
-      "id": "CASO-060",
-      "esperado": "1170.00",
-      "spec": "1300.00",
-      "bloqueo": null
-    },
-    {
-      "id": "CASO-065",
-      "esperado": "1120.00",
-      "spec": "1200.00",
-      "bloqueo": null
-    },
-    {
-      "id": "CASO-070",
-      "esperado": "1170.00",
-      "spec": "1300.00",
-      "bloqueo": null
-    }
-  ],
+  "diferencias_de_total": [],
   "diferencias_de_saldo": [
-    {
-      "id": "CASO-006",
-      "esperado": "0.00",
-      "spec": "260.00"
-    },
-    {
-      "id": "CASO-008",
-      "esperado": "0.00",
-      "spec": "390.00"
-    },
-    {
-      "id": "CASO-018",
-      "esperado": "0.00",
-      "spec": "780.00"
-    },
-    {
-      "id": "CASO-020",
-      "esperado": "0.00",
-      "spec": "130.00"
-    },
     {
       "id": "CASO-037",
       "esperado": "1300.00",
       "spec": null,
       "motivo": "Cancelada: no cuenta para finanzas (DP7); el desglose queda en la historia"
-    },
-    {
-      "id": "CASO-041",
-      "esperado": "0.00",
-      "spec": "260.00"
-    },
-    {
-      "id": "CASO-054",
-      "esperado": "1170.00",
-      "spec": "1300.00"
-    },
-    {
-      "id": "CASO-060",
-      "esperado": "0.00",
-      "spec": "130.00"
-    },
-    {
-      "id": "CASO-065",
-      "esperado": "1120.00",
-      "spec": "1200.00"
-    },
-    {
-      "id": "CASO-070",
-      "esperado": "1170.00",
-      "spec": "1300.00"
     }
   ],
   "diferencias_de_forma": {
@@ -370,6 +269,7 @@
     "CASO-042 · trabajo 1 · Puente 47-46-45: ningún póntico; ¿coronas ferulizadas o falta marcar un ausente? (R-67, V-125, aviso)",
     "CASO-066 · trabajo 1 · Puente 16-15-14-13: ningún póntico; ¿coronas ferulizadas o falta marcar un ausente? (R-67, V-125, aviso)"
   ],
+  "segmentos_informativo": "Dato de Vértice, no regla (C1): Convenio clínicas 93/93 con 3 excepciones · Maquila laboratorios 26/26 con 2 excepciones",
   "segmentos_como_regla": [
     {
       "segmento": "Convenio clínicas",
@@ -1958,10 +1858,10 @@
       "tipo_vertice": "removible",
       "estado_final": "entregada",
       "esperado": {
-        "subtotal": "2340.00",
+        "subtotal": "2600.00",
         "recargo": "0.00",
-        "total": "2340.00",
-        "saldo": "0.00"
+        "total": "2600.00",
+        "saldo": "260.00"
       },
       "spec": {
         "estado": "cotizada",
@@ -2047,18 +1947,16 @@
         "saldo": "260.00"
       },
       "coincide": {
-        "subtotal": false,
+        "subtotal": true,
         "recargo": true,
-        "total": false,
-        "desglose_por_concepto": false,
-        "saldo": false
+        "total": true,
+        "desglose_por_concepto": true,
+        "saldo": true
       },
       "trabajos_spec": [
         "Prótesis superior"
       ],
-      "diferencias_de_dinero": [
-        "total_termo: importe 2600.00≠2340.00, neto 2600.00≠2340.00"
-      ],
+      "diferencias_de_dinero": [],
       "diferencias_de_forma": [
         {
           "tipo": "renglón de $0 → «incluido»",
@@ -2195,10 +2093,10 @@
       "tipo_vertice": "fija",
       "estado_final": "entregada",
       "esperado": {
-        "subtotal": "3660.00",
+        "subtotal": "4050.00",
         "recargo": "0.00",
-        "total": "3660.00",
-        "saldo": "0.00"
+        "total": "4050.00",
+        "saldo": "390.00"
       },
       "spec": {
         "estado": "cotizada",
@@ -2307,19 +2205,16 @@
         "saldo": "390.00"
       },
       "coincide": {
-        "subtotal": false,
+        "subtotal": true,
         "recargo": true,
-        "total": false,
-        "desglose_por_concepto": false,
-        "saldo": false
+        "total": true,
+        "desglose_por_concepto": true,
+        "saldo": true
       },
       "trabajos_spec": [
         "Puente 48-47-46"
       ],
-      "diferencias_de_dinero": [
-        "zirconia_monolitica: importe 2700.00≠2430.00, neto 2700.00≠2430.00",
-        "puente: importe 1350.00≠1230.00, neto 1350.00≠1230.00"
-      ],
+      "diferencias_de_dinero": [],
       "diferencias_de_forma": [],
       "cambios_frente_a_v1": [],
       "datos_que_el_caso_no_trae": []
@@ -3458,10 +3353,10 @@
       "tipo_vertice": "fija",
       "estado_final": "entregada",
       "esperado": {
-        "subtotal": "7320.00",
+        "subtotal": "8100.00",
         "recargo": "0.00",
-        "total": "7320.00",
-        "saldo": "0.00"
+        "total": "8100.00",
+        "saldo": "780.00"
       },
       "spec": {
         "estado": "cotizada",
@@ -3588,19 +3483,16 @@
         "saldo": "780.00"
       },
       "coincide": {
-        "subtotal": false,
+        "subtotal": true,
         "recargo": true,
-        "total": false,
-        "desglose_por_concepto": false,
-        "saldo": false
+        "total": true,
+        "desglose_por_concepto": true,
+        "saldo": true
       },
       "trabajos_spec": [
         "Puente 43-42-41-31-32-33"
       ],
-      "diferencias_de_dinero": [
-        "zirconia_monolitica: importe 5400.00≠4860.00, neto 5400.00≠4860.00",
-        "puente: importe 2700.00≠2460.00, neto 2700.00≠2460.00"
-      ],
+      "diferencias_de_dinero": [],
       "diferencias_de_forma": [],
       "cambios_frente_a_v1": [],
       "datos_que_el_caso_no_trae": []
@@ -3741,10 +3633,10 @@
       "tipo_vertice": "oclusal",
       "estado_final": "entregada",
       "esperado": {
-        "subtotal": "1170.00",
+        "subtotal": "1300.00",
         "recargo": "0.00",
-        "total": "1170.00",
-        "saldo": "0.00"
+        "total": "1300.00",
+        "saldo": "130.00"
       },
       "spec": {
         "estado": "cotizada",
@@ -3813,18 +3705,16 @@
         "saldo": "130.00"
       },
       "coincide": {
-        "subtotal": false,
+        "subtotal": true,
         "recargo": true,
-        "total": false,
-        "desglose_por_concepto": false,
-        "saldo": false
+        "total": true,
+        "desglose_por_concepto": true,
+        "saldo": true
       },
       "trabajos_spec": [
         "Guarda superior"
       ],
-      "diferencias_de_dinero": [
-        "guarda_michigan: importe 1300.00≠1170.00, neto 1300.00≠1170.00"
-      ],
+      "diferencias_de_dinero": [],
       "diferencias_de_forma": [],
       "cambios_frente_a_v1": [],
       "datos_que_el_caso_no_trae": []
@@ -6736,10 +6626,10 @@
       "tipo_vertice": "fija",
       "estado_final": "entregada",
       "esperado": {
-        "subtotal": "2440.00",
+        "subtotal": "2700.00",
         "recargo": "0.00",
-        "total": "2440.00",
-        "saldo": "0.00"
+        "total": "2700.00",
+        "saldo": "260.00"
       },
       "spec": {
         "estado": "cotizada",
@@ -6846,19 +6736,16 @@
         "saldo": "260.00"
       },
       "coincide": {
-        "subtotal": false,
+        "subtotal": true,
         "recargo": true,
-        "total": false,
-        "desglose_por_concepto": false,
-        "saldo": false
+        "total": true,
+        "desglose_por_concepto": true,
+        "saldo": true
       },
       "trabajos_spec": [
         "Puente 21-22"
       ],
-      "diferencias_de_dinero": [
-        "zirconia_monolitica: importe 1800.00≠1620.00, neto 1800.00≠1620.00",
-        "puente: importe 900.00≠820.00, neto 900.00≠820.00"
-      ],
+      "diferencias_de_dinero": [],
       "diferencias_de_forma": [],
       "cambios_frente_a_v1": [],
       "datos_que_el_caso_no_trae": []
@@ -8282,10 +8169,10 @@
       "tipo_vertice": "fija",
       "estado_final": "terminada",
       "esperado": {
-        "subtotal": "1170.00",
+        "subtotal": "1300.00",
         "recargo": "0.00",
-        "total": "1170.00",
-        "saldo": "1170.00"
+        "total": "1300.00",
+        "saldo": "1300.00"
       },
       "spec": {
         "estado": "cotizada",
@@ -8378,19 +8265,16 @@
         "saldo": "1300.00"
       },
       "coincide": {
-        "subtotal": false,
+        "subtotal": true,
         "recargo": true,
-        "total": false,
-        "desglose_por_concepto": false,
-        "saldo": false
+        "total": true,
+        "desglose_por_concepto": true,
+        "saldo": true
       },
       "trabajos_spec": [
         "Fija definitiva · Corona + Zirconia monolítica"
       ],
-      "diferencias_de_dinero": [
-        "corona: importe 400.00≠360.00, neto 400.00≠360.00",
-        "zirconia_monolitica: importe 900.00≠810.00, neto 900.00≠810.00"
-      ],
+      "diferencias_de_dinero": [],
       "diferencias_de_forma": [],
       "cambios_frente_a_v1": [],
       "datos_que_el_caso_no_trae": []
@@ -9038,10 +8922,10 @@
       "tipo_vertice": "fija",
       "estado_final": "en_proceso",
       "esperado": {
-        "subtotal": "1170.00",
+        "subtotal": "1300.00",
         "recargo": "0.00",
-        "total": "1170.00",
-        "saldo": "0.00"
+        "total": "1300.00",
+        "saldo": "130.00"
       },
       "spec": {
         "estado": "cotizada",
@@ -9134,19 +9018,16 @@
         "saldo": "130.00"
       },
       "coincide": {
-        "subtotal": false,
+        "subtotal": true,
         "recargo": true,
-        "total": false,
-        "desglose_por_concepto": false,
-        "saldo": false
+        "total": true,
+        "desglose_por_concepto": true,
+        "saldo": true
       },
       "trabajos_spec": [
         "Fija definitiva · Corona + Zirconia monolítica"
       ],
-      "diferencias_de_dinero": [
-        "corona: importe 400.00≠360.00, neto 400.00≠360.00",
-        "zirconia_monolitica: importe 900.00≠810.00, neto 900.00≠810.00"
-      ],
+      "diferencias_de_dinero": [],
       "diferencias_de_forma": [],
       "cambios_frente_a_v1": [],
       "datos_que_el_caso_no_trae": []
@@ -9730,10 +9611,10 @@
       "tipo_vertice": "fija",
       "estado_final": "pendiente",
       "esperado": {
-        "subtotal": "1120.00",
+        "subtotal": "1200.00",
         "recargo": "0.00",
-        "total": "1120.00",
-        "saldo": "1120.00"
+        "total": "1200.00",
+        "saldo": "1200.00"
       },
       "spec": {
         "estado": "cotizada",
@@ -9838,18 +9719,16 @@
         "saldo": "1200.00"
       },
       "coincide": {
-        "subtotal": false,
+        "subtotal": true,
         "recargo": true,
-        "total": false,
-        "desglose_por_concepto": false,
-        "saldo": false
+        "total": true,
+        "desglose_por_concepto": true,
+        "saldo": true
       },
       "trabajos_spec": [
         "Fija · Encerado diagnóstico analógico o digital (por pieza)"
       ],
-      "diferencias_de_dinero": [
-        "encerado_diagnostico: importe 1200.00≠1120.00, neto 1200.00≠1120.00"
-      ],
+      "diferencias_de_dinero": [],
       "diferencias_de_forma": [
         {
           "tipo": "renglón de $0 → «incluido»",
@@ -10323,10 +10202,10 @@
       "tipo_vertice": "fija",
       "estado_final": "en_revision",
       "esperado": {
-        "subtotal": "1170.00",
+        "subtotal": "1300.00",
         "recargo": "0.00",
-        "total": "1170.00",
-        "saldo": "1170.00"
+        "total": "1300.00",
+        "saldo": "1300.00"
       },
       "spec": {
         "estado": "cotizada",
@@ -10419,19 +10298,16 @@
         "saldo": "1300.00"
       },
       "coincide": {
-        "subtotal": false,
+        "subtotal": true,
         "recargo": true,
-        "total": false,
-        "desglose_por_concepto": false,
-        "saldo": false
+        "total": true,
+        "desglose_por_concepto": true,
+        "saldo": true
       },
       "trabajos_spec": [
         "Fija definitiva · Corona + Zirconia monolítica"
       ],
-      "diferencias_de_dinero": [
-        "corona: importe 400.00≠360.00, neto 400.00≠360.00",
-        "zirconia_monolitica: importe 900.00≠810.00, neto 900.00≠810.00"
-      ],
+      "diferencias_de_dinero": [],
       "diferencias_de_forma": [],
       "cambios_frente_a_v1": [],
       "datos_que_el_caso_no_trae": []

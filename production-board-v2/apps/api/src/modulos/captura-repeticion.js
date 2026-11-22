@@ -1,6 +1,6 @@
 import{reporteClinicoReceiptShape}from'../dominio/captura-motivos-contrato.js';
 import {z} from 'zod';
-import {uuid,textoCaptura,motivoCaptura} from '../contracts.js';
+import {uuid,motivoCaptura} from '../contracts.js';
 import {ApiError} from '../security.js';
 import {commandRoute,readRoute,receiptFrom} from '../comun.js';
 import {autorizarActorCaptura} from '../customer-access.js';

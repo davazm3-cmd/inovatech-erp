@@ -6778,3 +6778,134 @@ David decidió el 2026-10-27: «lo importante es Chromium; si no queda Firefox, 
 - `erp-browser` prueba 6 «coordinación: iniciar, regresar como retrabajo y adelantar» (línea 223): «Más acciones para UP-1» queda tapado por el encabezado fijo (`sticky`) de la columna y por la tarjeta vecina al desplazarse; Firefox no lo puede pulsar. Arreglo probable: `scroll-margin-top` en las tarjetas del tablero (también evita que el foco por teclado quede bajo el encabezado).
 
 No ejecutados en Firefox (43): `erp-cuarentena-resolucion`, `erp-cuarentena`, `erp-custodia`, `erp-diferencias`, `erp-equipos-costos`, `erp-etapa6-plandatos`, `erp-excedente-conteos-aud109-111`, `erp-finanzas`, `erp-formularios-etapa6`, `erp-ingreso-cartera`, `erp-ingreso-neto`, `erp-ingreso-posterior`, `erp-instalacion-datos-laboratorio`, `erp-inventario-consultas`, `erp-inventarios-navegacion`, `erp-invitacion`, `erp-lectura-clinica`, `erp-material-por-faltar`, `erp-material`, `erp-navegacion-etapa6`, `erp-nombre-visible`, `erp-nomina-correcciones`, `erp-nomina-cuatro-ojos`, `erp-recepcion`, `erp-recetas`, `erp-reservas`, `erp-respuesta-perdida`, `erp-rutas-alternas`, `erp-seguimiento-etapa5`, `erp-surtido`, `erp-tablero-barras`, `erp-tiempos`, `erp-uxresto-etapa6`, `erp-vencidos-dentistas`, `estacion`, `etiqueta-unidad`, `instalacion-aprobacion`, `instalacion-avisos`, `instalacion-navegacion`, `instalacion-usuario-sistema`, `instalacion`, `ordenes-lista-portal`, `ordenes-resumen-material`. Evidencia: `lab-inovatech-archivo/_analisis/verif-nav-20261027c/`.
+
+### Portal por partes · límites conocidos de la recarga segura (David, 2026-11-21)
+
+David decidió el 2026-11-21 no cambiar el código del detector («hay algo que perder», `apps/web/src/lib/recargaSegura.js`,
+`motivoParaNoRecargar()`) y dejar anotados sus límites. La regla decide dos cosas: si el portal se recarga solo cuando
+falla la descarga de una parte (`710a6b1`) y si, al cambiar de módulo, la pantalla anterior se sostiene o se desmonta
+(`e2d4294`, B03). Detalle y evidencia en `ERP-TANDA1-INFORME.md` §2, tarea 4.
+
+1. **Un buscador tecleado sostiene la pantalla hasta salir del módulo.** El texto escrito cuenta cualquier evento `input`
+   o `change` hecho por el usuario en la página, incluidos buscadores, `<select>`, casillas y fechas nativas. Solo se
+   olvida al terminar de montarse otro módulo; guardar o cambiar de pestaña no lo apaga. Con una búsqueda en Órdenes, al
+   cambiar de módulo la pantalla se sostiene y vuelve a salir `POST /tablero/ordenes/consultas`.
+2. **Una consulta de lista en vuelo cuenta como escritura en curso.** Las listas consultan con `command`
+   (`POST …/consultas`), así que salir de una lista mientras consulta sostiene la pantalla aunque no se haya escrito nada.
+3. **Los controles de Radix (Select, Checkbox, Switch) no activan el detector:** disparan sus eventos por código, no
+   del usuario. Un formulario completado solo con ellos cuenta como «nada que perder»: al cambiar de módulo se desmonta y,
+   si falla una descarga, el portal se recarga solo. Casi todos esos formularios son ventanas modales (Inventarios,
+   Equipos, Finanzas, Logística, Dentistas; lista en la respuesta a David del 2026-11-21).
+4. **Logística › Almacén de salida › Ubicar** (`components/logistica/AlmacenSalida.jsx`, alrededor de la línea 91) es el
+   único formulario de ese tipo que no es modal: bulto y celda se eligen con Select de Radix en la propia pantalla, y
+   se puede cambiar de módulo con la elección hecha sin que nada lo detecte.
+5. **No hay detección de versión nueva tras un despliegue.** El portal no consulta su versión, no tiene service worker
+   ni temporizador. Una pestaña abierta sigue con el código anterior hasta que falla la descarga de una parte (archivo que
+   ya no existe tras el despliegue, error de red o sin conexión) o hasta que el usuario recarga. Esa falla es el único
+   disparador de la recarga automática: una vez si no hay nada que perder, con aviso si se repite en 2 minutos o si hay
+   algo que perder. Un 401 no recarga: avisa que la sesión venció.
+
+### Web · sin barrera de errores y modales que se cierran sin preguntar (David, 2026-11-21)
+
+Anotado sin cambiar código; evidencia de una prueba en navegador con `admin-lab` y datos de ejemplo (copia temporal,
+borrada), en el arnés aislado.
+
+1. **La web no tiene barrera de errores.** Cualquier fallo al dibujar una pantalla tumba el portal completo: se ve la
+   pantalla genérica de React Router «Unexpected Application Error», en inglés, y hay que recargar. Caso encontrado:
+   Dentistas › «Permisos del portal de la clínica» (`PortalConfigDialog`, `components/dentistas/Dialogos.jsx`) al
+   cerrarse con clic fuera, Esc o Cancelar, desde la ficha de la clínica y desde «Vista previa del portal»; se corrige
+   en la rama `fix/permisos-portal-cerrar`. La falta de barrera sigue para cualquier otro fallo.
+2. **Los modales se cierran con un clic fuera sin preguntar y se pierde lo elegido.** Los `Dialog`/`Sheet` de Radix
+   (y sus envolturas) no interceptan el clic fuera. Con un modal abierto y datos elegidos, el primer clic en la barra de
+   módulos cierra el modal sin aviso y no cambia de módulo; el segundo clic cambia de módulo. Probados:
+   - Un clic cierra, el segundo cambia de módulo: Inventarios › Conteos › Iniciar conteo cíclico; Unidades › Abrir
+     unidad física; Por caducar › Dar de baja; Proveedores › Editar; Equipos › Vida útil › Planificar reposición;
+     Finanzas › Cobranza › Caso; Logística › Consolidador › Crear envío; Despacho › Nueva ruta; Recepción › Editar
+     recolección; Recepción › Vincular orden.
+   - Modal dentro de otro modal (tres clics: cierra el interior, luego el exterior, luego cambia de módulo):
+     Inventarios › Existencias › Asignar ubicación (dentro del lote); Inventarios › Catálogo › Editar artículo (dentro
+     del artículo); Dentistas › Editar contacto (dentro de la ficha).
+   - Se cierra y tumba el portal: Dentistas › Permisos del portal (punto 1).
+   - No ejecutados: Material entregado › Dar de baja (no apto), Nómina › Marcar como pagado y Caja › Conciliar (los datos
+     de ejemplo no traen el caso que habilita el botón); Reorden › Punto de reorden (no se encontró el botón que lo abre).
+
+### Captura · CA-065 con CASO-033 omitido en `test:api` (David, 2026-11-21)
+
+`apps/api/test-erp/captura-s25-cotizacion-tipos.test.js:76` omite el caso «CA-065 CASO-033 (Convenio, 350 − 250 = 100)»
+porque depende del segmento Convenio y del descuento de línea, y la SPEC ya retiró los dos: los segmentos por C1 y el
+descuento por línea por C5 (R-104), decisiones de David del 2026-11-09. Es una de las 5 omisiones de `test:api`. Queda
+por decidir si CASO-033 se rehace sin segmento ni descuento de línea o se retira de CA-065 y de los 70 casos del oráculo;
+mientras, la omisión se conserva.
+
+### Oráculo de dinero · pronto pago y grupos de pago (David, 2026-11-21)
+
+David eligió la opción 1 de `ERP-TANDA1-INFORME.md` §5 (a): el oráculo (`tests/oraculo/`) queda como está desde `2152714`,
+con los esperados a precio de lista y los segmentos como dato informativo, y hoy **no cubre el pronto pago**. El pronto
+pago (R-251) y los grupos de pago «Volumen» y «Pago semanal» se modelan en `tests/oraculo/calc-spec.mjs`, con casos que
+los cumplan, al construir R-253 (C11, 2026-11-19). **Es condición para dar R-253 por terminada.**
+
+### Configuración · el botón Atrás del navegador no pregunta por los borradores (David, 2026-11-21)
+
+Desde `fix/configuracion-barra-guarda`, con borradores sin guardar en Configuración preguntan antes de salir sus propios
+botones, la barra de módulos (también a ancho de teléfono) y el panel lateral, que dentro de Configuración solo lleva a
+sus categorías (`lib/guardaSalida.js`, `tests/configuracion-barra-guarda.e2e.mjs`). **Falta el botón Atrás del
+navegador** (y Adelante): cambia la dirección y desmonta Configuración sin preguntar; los borradores se pierden sin aviso.
+Cubrirlo exige interceptar la navegación del historial (bloqueador del enrutador), un cambio aparte del cascarón.
+
+### Pruebas de navegador · las suites que entran con el mismo usuario no pueden correr en paralelo (David, 2026-11-21)
+
+El Keycloak de pruebas tiene el bloqueo por intentos (`dev/erp/preparar.mjs`: `bruteForceProtected`, `quickLoginCheckMilliSeconds`
+1000, `minimumQuickLoginWaitSeconds` 60). Cuando varias suites inician sesión a la vez con el mismo usuario, Keycloak lo
+deshabilita temporalmente (`LOGIN_ERROR` con `user_temporarily_disabled`) y las suites siguientes se quedan en
+`login-actions/authenticate` hasta vencer `waitForURL`. Se vio el 2026-11-21 con `erp-cambio-modulo`,
+`configuracion-barra-guarda`, `configuracion-barra-detector` y `ordenes-lista-portal` en un mismo `node --test`: 56 fallas
+en 20 corridas, todas de inicio de sesión de `admin-lab` y ninguna de las aserciones. **Regla:** las suites que entran con el
+mismo usuario corren en serie (`--test-concurrency=1` o en carriles distintos con usuarios distintos); en paralelo solo
+suites con usuarios distintos. No se relaja el bloqueo de Keycloak para obtener verde: es la referencia para producción.
+
+### Pruebas de navegador · `erp-cartera-decision` esconde su tiempo agotado (David, 2026-11-22)
+
+En `tests/erp-cartera-decision.e2e.mjs` (caso «Aging: cobranza decide…», hacia la línea 186), la espera del saldo vigente en el
+diálogo de cobranza (`fin-decision-saldo`, 20 s) termina en `.catch(() => {})`: si un día se agota, la prueba sigue y falla en
+la aserción siguiente con «el saldo vigente del servidor» (`expected: true, actual: false`), sin decir que esperó ni qué mostraba
+el diálogo.
+
+**Causa de la falla intermitente vista el 2026-11-21/22, que no es ese tiempo agotado.** En las tres fallas medidas (2 en la rama
+del PR #182, 1 en `dev` d9765c2; 40 corridas alternadas dieron 20/20 en el PR y 19/20 en `dev`), el caso duró unos 1 s, y
+`GET /api/v1/finanzas/cuentas/…` salió después de abrirse el diálogo y respondió en 11 ms. En `components/finanzas/Aging.jsx`,
+`useApiQuery` nace con el diálogo cerrado (`loading: false`); el primer dibujo del diálogo abierto todavía no está cargando y
+muestra el saldo de la lista (`cargo.balance`, el mismo importe), y la espera de la prueba se cumple ahí. Al empezar la petición
+el recuadro pasa a «…» y la aserción lee «…». **Decisión de David (2026-11-22):** se corrige la pantalla, solo en ese diálogo
+(no mostrar el saldo de la lista como «vigente» antes de pedirlo), en rama propia después del PR #182. En ese mismo cambio la
+prueba pierde su `.catch` vacío.
+
+### Configuración · los indicadores de arriba y los atajos que llaman a `irA` salen sin preguntar (hueco del PR #203, 2026-11-22)
+
+La guarda de salida de Configuración (`lib/guardaSalida.js`) solo se consulta en la barra de módulos, el menú de cuenta y el panel
+lateral (`DashboardPage.jsx`, `onModuleChange` y `onOpenCuenta` con `salirConGuarda`). Los indicadores de la barra de arriba
+(`ExecutiveBar` → `handleExecutiveNav`, p. ej. «Producción diaria» → Producción) y cualquier atajo que llame a `irA` o a
+`setActiveModule` directamente (`handleQuickNav`, `navegarA`, `abrir`, `handleSummaryFilter`…) salen de Configuración sin
+preguntar y los borradores se pierden sin aviso. Se comprobó el 2026-11-22 en el navegador: con un borrador en Configuración,
+el clic en «Producción diaria» llevó a Producción sin la confirmación. **Arreglo previsto (David, 2026-11-22):** la guarda dentro
+de `irA`, en rama propia después del PR #182. El caso b) de `tests/erp-recarga-parte.e2e.mjs` usa hoy ese indicador para salir
+de Configuración con el borrador; se revisa con ese arreglo.
+
+### Mi cuenta no se sostiene al cambiar de módulo (2026-11-22)
+
+Con un borrador en Mi cuenta y la parte del módulo de destino sin llegar, el aviso aparece pero el formulario ya se desmontó:
+el borrador se pierde y el aviso dice «Escribiste en un campo…» en vez de «Hay cambios sin guardar» (su marca se fue con él).
+**Causa confirmada en el código:** `DashboardPage.jsx` elige el contenedor de `#contenido` según el módulo
+(`const Region = activeModule === 'cuenta' ? 'div' : 'main'`, porque Mi cuenta dibuja su propio `<main>`). Al salir de Mi cuenta
+el tipo de elemento pasa de `div` a `main` y React desmonta todo lo que cuelga de él, `Suspense` incluido, así que la pantalla
+anterior no puede sostenerse. Se corrige en la rama de la guarda dentro de `irA` (David, 2026-11-22).
+
+### Cerrar la pestaña con un borrador solo pide confirmación en Configuración y en Captura (2026-11-22)
+
+Pantallas con marca propia (`useCambiosSinGuardar`) cuyo borrador **no** pide confirmación al cerrar o recargar la pestaña
+(`beforeunload`):
+- Mi cuenta: perfil (`mi-cuenta-perfil`) y preferencias (`mi-cuenta-preferencias`), `components/configuracion/MiCuenta.jsx`.
+- Editor de rutas de Producción (`editor-ruta`), `components/produccion/rutas/EditorRuta.jsx`.
+- Dentro de Configuración, Tiempos (`tiempos`), Checklist (`checklist`) y Precios (`precios`): tienen marca propia, pero no
+  avisan a Configuración de sus borradores (solo las secciones de `Ambitos.jsx` llaman a `borradores.marcar`). Por eso no
+  piden confirmación al cerrar la pestaña, y tampoco la guarda de salida del #203 las protege, que solo mira esos borradores.
+Sí la piden: Configuración (secciones de `Ambitos.jsx`) y Captura (`CapturaOrdenPage.jsx` y sus paneles). Sin decisión todavía.

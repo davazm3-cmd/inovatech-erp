@@ -37,7 +37,7 @@ test('V-314: alta de independiente con permitir_independientes apagada → 422 O
   const cfg=(await http.get(admin,'/api/v1/configuracion/ajustes/clientes.independientes')).body;
   const off=await http.post(admin,'/api/v1/configuracion/ajustes/clientes.independientes',{expected_revision:cfg.revision,payload:{...cfg.payload,permitir_independientes:false},reason:'Prueba S34 SINTÉTICA'});
   assert.equal(off.status,200,JSON.stringify(off.body));
-  const texto='Este laboratorio no da de alta dentistas independientes como clientes. Dé de alta una clínica o cambie la configuración de Clientes.';
+  const texto='Este laboratorio no da de alta dentistas independientes como clientes. Da de alta una clínica o cambia la configuración de Clientes.';
   const sufijo=Date.now().toString(36);
   const conCuenta=await http.post(recepcion,'/api/v1/dentistas/doctores',{nombre:`Dra. S34 ${sufijo} · SINTÉTICA`,codigo:`S34-${sufijo}`,especialidad:'implantologia',telefono:null,email:null,canal:null,segmento:null,clinicas:[],cuenta_independiente:{nombre:`Consultorio S34 ${sufijo}`,estado:'activo'}});
   assert.equal(conCuenta.status,422,JSON.stringify(conCuenta.body));

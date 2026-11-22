@@ -34,7 +34,7 @@ test('S2-A P6/P9: retiro enviado y adjunto ligado a solicitud aceptada en navega
   const {sent,accepted}=await seed(db);browser=await chromium.launch();logged=await login(browser);const page=logged.page;
   await page.goto(`${base}/captura/ordenes/${sent.id}?context=${sent.context_id}`);
   await page.locator(`[data-order-id="${sent.id}"]`).waitFor({state:'attached'});
-  const state=page.getByRole('region',{name:'Acciones de estado de la orden'});
+  const state=page.getByRole('region',{name:'Producción, cancelar o reabrir la orden'});
   await state.getByLabel('Acción').selectOption('cancelar');
   await state.getByLabel('Motivo').selectOption('s2a-p6-browser');
   await state.getByLabel('Explicación').fill('Retiro P6 desde navegador SINTÉTICO');

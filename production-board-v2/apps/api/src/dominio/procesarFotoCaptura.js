@@ -11,5 +11,5 @@ export async function procesarFotoCaptura(content,mediaType){
   const swap=[5,6,7,8].includes(meta.orientation);
   if(output.info.width!==(swap?meta.height:meta.width)||output.info.height!==(swap?meta.width:meta.height))throw new Error('La foto cambió de tamaño');
   return output.data;
- }catch{throw new ApiError(422,'CONTENIDO_NO_COINCIDE','No se pudo preparar la foto con su orientación y sin metadatos. Revise el archivo.');}
+ }catch{throw new ApiError(422,'CONTENIDO_NO_COINCIDE','No se pudo preparar la foto con su orientación y sin metadatos. Revisa el archivo.');}
 }

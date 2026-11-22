@@ -237,7 +237,7 @@ test('personal del laboratorio en el tablero (técnico, coordinación, calidad):
 test('cambio de contexto tras mostrar datos: al dejar de elegir el contexto se retiran (el dentista tiene un solo contexto en el perfil erp)', async () => {
   await autorizado(A, OI, ids.a.ctx, 'antes-de-cambiar-contexto');
   await elegirContexto(A.page, '');
-  await A.page.getByText('Seleccione el contexto autorizado para consultar esta orden.').waitFor();
+  await A.page.getByText('Selecciona el contexto autorizado para consultar esta orden.').waitFor();
   await sinDatos(A.page, 'tras-cambiar-contexto');
 });
 
@@ -249,7 +249,7 @@ test('revocación del vínculo cliente–dentista (comando real vincularDentista
   try {
     assert.equal(await vinculo(), false);
     await elegirContexto(A.page, '');
-    await A.page.getByText('Seleccione el contexto autorizado para consultar esta orden.').waitFor();
+    await A.page.getByText('Selecciona el contexto autorizado para consultar esta orden.').waitFor();
     const wait = A.page.waitForResponse(x => new URL(x.url()).pathname === `/api/v1/orders/${OI}` && x.request().headers()['x-order-context'] === ids.a.ctx);
     await elegirContexto(A.page, ids.a.ctx);
     const resp = await wait;
@@ -361,10 +361,10 @@ test('respuestas retenidas de la misma orden (al dejar el contexto) o de otra or
     await A.page.goto(`${BASE}/ordenes/orders/${OR}?context=${ids.a.ctx}`);
     await retained();
     await elegirContexto(A.page, '');
-    await A.page.getByText('Seleccione el contexto autorizado para consultar esta orden.').waitFor();
+    await A.page.getByText('Selecciona el contexto autorizado para consultar esta orden.').waitFor();
     await deliver();
     await sinDatos(A.page, 'retenida-mismo-pedido');
-    assert.equal(await A.page.getByText('Seleccione el contexto autorizado para consultar esta orden.').count(), 1, 'el estado nuevo se mantiene');
+    assert.equal(await A.page.getByText('Selecciona el contexto autorizado para consultar esta orden.').count(), 1, 'el estado nuevo se mantiene');
   });
   // (b) La respuesta autorizada de OR queda retenida mientras se navega a OI en el mismo contexto.
   await conRetenida(OR, 'otra-orden', async ({retained, deliver}) => {
@@ -391,7 +391,7 @@ test('sesión revocada tras mostrar datos (Configuración → suspender usuario)
   try {
     assert.ok(Number(r.body.revoked_sessions) >= 1, 'la suspensión revocó la sesión abierta');
     await elegirContexto(A.page, '');
-    await A.page.getByText('Seleccione el contexto autorizado para consultar esta orden.').waitFor();
+    await A.page.getByText('Selecciona el contexto autorizado para consultar esta orden.').waitFor();
     const wait = A.page.waitForResponse(x => new URL(x.url()).pathname === `/api/v1/orders/${OI}` && x.request().headers()['x-order-context'] === ids.a.ctx);
     await elegirContexto(A.page, ids.a.ctx);
     assert.equal((await wait).status(), 401);

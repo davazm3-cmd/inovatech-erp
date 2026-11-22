@@ -60,7 +60,7 @@ test('CIERRE3-G05: el atajo pasa a producción solo los trabajos marcados',{time
   await review.getByLabel('Prioridad').selectOption('normal');
   // Sin ningún trabajo marcado no hay confirmación ni envío.
   await marcas.nth(0).uncheck();await marcas.nth(1).uncheck();await review.getByRole('button',{name:'Aceptar y pasar a producción'}).click();
-  await review.getByText('Elija al menos un trabajo para pasar a producción.').waitFor();
+  await review.getByText('Elige al menos un trabajo para pasar a producción.').waitFor();
   // Se deja marcado solo el primero y se confirma con el texto «{n} de {m} trabajos».
   await marcas.nth(0).check();let texto='';page.once('dialog',dialog=>{texto=dialog.message();dialog.accept();});
   const response=page.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname===`/api/v1/captura/ordenes/${id}/aceptacion`);

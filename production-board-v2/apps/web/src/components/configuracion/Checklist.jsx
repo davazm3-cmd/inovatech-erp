@@ -7,6 +7,7 @@ import { Switch } from '@/components/ui/switch';
 import { cn } from '@/lib/utils';
 import { useApiQuery, useCommand } from '@/lib/useApi';
 import { useSession } from '@/lib/session';
+import { useCambiosSinGuardar } from '@/lib/recargaSegura';
 import { Aviso, Consulta, NativeSelect, fechaHora, mensajeError } from './shared';
 
 // Checklist de inspección (API de Calidad: GET /calidad/checklists, POST /calidad/checklists/:id/version). Cada guardado
@@ -38,6 +39,7 @@ export function ChecklistView() {
   useEffect(() => { if (cl) setBorrador(cl.items.map((i) => ({ ...i }))); }, [cl?.id, cl?.current_version]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const dirty = Boolean(cl && borrador && JSON.stringify(borrador) !== JSON.stringify(cl.items));
+  useCambiosSinGuardar('checklist', dirty);
   const problemas = borrador ? errores(borrador) : [];
   const set = (i, campo, v) => setBorrador((b) => b.map((x, j) => (j === i ? { ...x, [campo]: v } : x)));
   const mover = (i, d) => setBorrador((b) => { const n = [...b]; [n[i], n[i + d]] = [n[i + d], n[i]]; return n; });

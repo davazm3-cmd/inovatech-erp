@@ -138,7 +138,7 @@ async function corregirOrdenCompra(c, config, {k, quantity, folio: f, reason, ac
       : `La factura ${po.invoice} no cambia`;
     await notify(c, config, {kind: 'finanzas.recepcion_corregida', severity: 'advertencia', module: 'finanzas',
       title: `Recepción de ${po.folio} corregida: la ampara la factura ${po.invoice}`.slice(0, 200),
-      body: `${f}: se corrigieron ${quantity} ${k.unit} de ${k.sku_code} (lote ${k.lot_code}) en la línea ${po.po_line}. ${factura}: revise su conciliación. Si el proveedor cobró de más, la devolución o la nota del proveedor está por decidir (D16). Motivo: ${reason}`.slice(0, 2000),
+      body: `${f}: se corrigieron ${quantity} ${k.unit} de ${k.sku_code} (lote ${k.lot_code}) en la línea ${po.po_line}. ${factura}: revisa su conciliación. Si el proveedor cobró de más, la devolución o la nota del proveedor está por decidir (D16). Motivo: ${reason}`.slice(0, 2000),
       entity: 'orden_compra', entityId: po.purchase_order_id, audience: 'finanzas.cxp'});
   }
   return {purchase_order_id: po.purchase_order_id, folio: po.folio, line: po.po_line, status, revision, received: o.received, pending: o.pending, invoice: po.invoice ?? null};
@@ -324,7 +324,7 @@ export function registrarCorrecciones({config, read, command}) {
       if (k.unit_delivered && await compara(c, linea.pending, '>', '0')) {
         await notify(c, config, {kind: 'inventario.consumo_corregido', severity: 'advertencia', module: MODULO,
           title: `Consumo corregido en ${k.order_folio ?? 'una orden'} · trabajo ${k.work_position}, ya entregado`.slice(0, 200),
-          body: `${f}: ${body.quantity} ${k.unit} de ${k.sku_code} (${k.folio}) ${donde}. La línea queda con ${linea.pending} ${k.unit} por consumir en un trabajo entregado: acepte la diferencia (menor consumo) o registre el consumo correcto. Motivo: ${body.reason}`.slice(0, 2000),
+          body: `${f}: ${body.quantity} ${k.unit} de ${k.sku_code} (${k.folio}) ${donde}. La línea queda con ${linea.pending} ${k.unit} por consumir en un trabajo entregado: acepta la diferencia (menor consumo) o registra el consumo correcto. Motivo: ${body.reason}`.slice(0, 2000),
           entity: 'trabajo', entityId: x.work_id, audience: 'produccion.aceptar_diferencias'});
       }
       if (k.destination === 'pendiente') {

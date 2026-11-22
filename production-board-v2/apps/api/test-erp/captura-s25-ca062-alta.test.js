@@ -23,7 +23,7 @@ test('CA-062 / V-357: alta con nombre repetido guarda y trae el aviso; parecido 
   assert.deepEqual(primero.warnings,[]);
   const repetido=await save(complete({display_name:`${nombre.toLowerCase()} `}));
   assert.equal(repetido.warnings.length,1);
-  assert.equal(repetido.warnings[0].message,`Ya hay en Fija un concepto con el mismo nombre o uno parecido: «${nombre}». Revise que no sea el mismo; puede guardar.`);
+  assert.equal(repetido.warnings[0].message,`Ya hay en Fija un concepto con el mismo nombre o uno parecido: «${nombre}». Revisa que no sea el mismo; puedes guardar.`);
   assert.equal(repetido.warnings[0].reason,'igual');assert.equal(repetido.warnings[0].item_id,primero.item_id);
   const filas=await owner.query('SELECT count(*)::int n FROM catalog_items WHERE laboratory_id=$1 AND id=ANY($2)',[config.labId,[primero.item_id,repetido.item_id]]);
   assert.equal(filas.rows[0].n,2);

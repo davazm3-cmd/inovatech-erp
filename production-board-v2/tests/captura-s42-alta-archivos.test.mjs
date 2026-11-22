@@ -7,9 +7,9 @@ before(async()=>{vite=await createServer({root:'apps/web',optimizeDeps:{noDiscov
 after(async()=>{await vite?.close();});
 const leer=ruta=>readFileSync(new URL(`../${ruta}`,import.meta.url),'utf8');
 test('V-208, V-210 y V-212: textos literales de la SPEC',()=>{
- assert.equal(textoContenidoNoCoincide({archivo:'Falso.jpg',tipo:'jpg'}),'El contenido de Falso.jpg no corresponde a un archivo JPG. Revise que sea el archivo correcto.');
- assert.equal(textoLimiteArchivos({maximo:20}),'La orden ya tiene 20 archivos. Retire uno para subir otro.');
- assert.equal(textoSubidasPendientes({n:2,lista:['a.stl','b.pdf']}),'2 archivo(s) no se subieron: a.stl, b.pdf. Vuelva a intentarlo o quítelos antes de enviar.');
+ assert.equal(textoContenidoNoCoincide({archivo:'Falso.jpg',tipo:'jpg'}),'El contenido de Falso.jpg no corresponde a un archivo JPG. Revisa que sea el archivo correcto.');
+ assert.equal(textoLimiteArchivos({maximo:20}),'La orden ya tiene 20 archivos. Retira uno para subir otro.');
+ assert.equal(textoSubidasPendientes({n:2,lista:['a.stl','b.pdf']}),'2 archivo(s) no se subieron: a.stl, b.pdf. Vuelve a intentarlo o quítalos antes de enviar.');
 });
 test('V-212: el panel y el alta directa dan el mismo texto desde la cola (los listos no cuentan)',()=>{
  const {mensajeSubidasPendientesCaptura,nombresAbiertosCaptura}=files,cola=[{state:'listo',file:{name:'ok.pdf'}},{state:'error',file:{name:'mal.stl'}},{state:'subiendo',file:{name:'va.pdf'}}];

@@ -3,10 +3,10 @@ import {test,before,after} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {owner,config,USERS,nuevaApp,cliente,sesion} from './helpers.js';
-let app,http,admin,tech;
+let app,http,admin;
 let configuracionPrevia;
 before(async()=>{
- configuracionPrevia=await capturarConfiguracion(owner,config.labId,['comercial.precios','clientes.estados','finanzas.credito']);app=await nuevaApp({dispatcher:false});http=cliente(app);admin=await sesion('admin');tech=await sesion('tecnico');});
+ configuracionPrevia=await capturarConfiguracion(owner,config.labId,['comercial.precios','clientes.estados','finanzas.credito']);app=await nuevaApp({dispatcher:false});http=cliente(app);admin=await sesion('admin');await sesion('tecnico');});
 after(async()=>{
  await restaurarConfiguracion(owner,config.labId,USERS.admin,configuracionPrevia??[]);if(app)await app.close();await owner.end();});
 async function fixture(c,urgente=false){
@@ -36,8 +36,6 @@ async function fixture(c,urgente=false){
 }
 
 
-async function tx(fn){const c=await owner.connect();try{await c.query('BEGIN');await fn(c);}finally{await c.query('ROLLBACK');c.release();}}
-const REVISAR='ordenes.revisar';
 async function prepararApi(precio,urgente=false){
  const c=await owner.connect();let f;
  try{await c.query('BEGIN');f=await fixture(c,urgente);
@@ -54,26 +52,7 @@ async function prepararApi(precio,urgente=false){
  }catch(e){await c.query('ROLLBACK');throw e;}finally{c.release();}
  return f;
 }
-async function congelar(f){
- // Paso a producción: cotización registrada, revisada y congelada, por las mismas columnas que el comando de producción.
- const c=await owner.connect();
- try{await c.query('BEGIN');
-  const operacion=randomUUID();await c.query("INSERT INTO operations(laboratory_id,actor_id,operation_id,command,request_hash) VALUES($1,$2,$3,'guardarCotizacionCaptura','s29sintetico')",[f.lab,USERS.admin,operacion]);
-  await c.query(`INSERT INTO order_quotes(laboratory_id,order_id,quote_revision,kind,base_order_revision,priced_customer_id,priced_dentist_id,pricing_settings_revision,dentist_discount_settings_revision,total,missing_count,created_by,context_id,operation_id)
-   VALUES($1,$2,1,'guardada',1,$3,$4,1,1,100,0,$5,$6,$7)`,[f.lab,f.order,f.customer,f.dentist,USERS.admin,f.context,operacion]);
-  await c.query(`INSERT INTO order_quote_works(laboratory_id,order_id,quote_revision,work_id,work_revision,subtotal,urgency_requested,total) VALUES($1,$2,1,$3,1,100,true,100)`,[f.lab,f.order,f.work]);
-  await c.query(`INSERT INTO order_price_lines(laboratory_id,order_id,quote_revision,line_no,work_id,work_revision,catalog_item_id,catalog_item_version,work_line_key,line_kind,price_key,quantity,unit_price,line_amount,price_status)
-   VALUES($1,$2,1,1,$3,1,$4,1,$5,'concepto','unico',1,100,100,'con_precio')`,[f.lab,f.order,f.work,f.item,f.line]);
-  await c.query("UPDATE operations SET status='confirmed',http_status=201,result='{}' WHERE laboratory_id=$1 AND actor_id=$2 AND operation_id=$3",[f.lab,USERS.admin,operacion]);
-  await c.query('SET CONSTRAINTS ALL IMMEDIATE');
-  await c.query("UPDATE order_admin SET current_quote_revision=1,amount=100,amount_source='cotizacion',revision=revision+1 WHERE laboratory_id=$1 AND order_id=$2",[f.lab,f.order]);
-  await c.query("UPDATE order_admin SET review_status='revisada_conforme',approved_at=clock_timestamp(),approved_by=$3,revision=revision+1 WHERE laboratory_id=$1 AND order_id=$2",[f.lab,f.order,USERS.admin]);
-  await c.query('UPDATE order_admin SET frozen_quote_revision=1,frozen_at=clock_timestamp(),frozen_by=$3,revision=revision+1 WHERE laboratory_id=$1 AND order_id=$2',[f.lab,f.order,USERS.admin]);
-  await c.query('COMMIT');
- }catch(e){await c.query('ROLLBACK');throw e;}finally{c.release();}
-}
 const comercial=f=>`/api/v1/captura/ordenes/${f.order}/comercial`;
-const ajuste=(f,extra={})=>({context_id:f.context,expected_revision:'0',work_line_key:f.line,line_kind:'concepto',price_key:'unico',action:'ajuste',amount:'150.00',sign:'+',reason:'Ajuste SINTÉTICO',...extra});
 const urgencia=f=>`/api/v1/captura/ordenes/${f.order}/urgencia`;
 const cuerpoUrg=(f,extra={})=>({context_id:f.context,expected_revision:'0',work_id:f.work,pct:'30.5',reason:'Urgencia SINTÉTICA',...extra});
 const vista=(f)=>http.raw(admin,{method:'GET',url:`/api/v1/captura/ordenes/${f.order}/cotizacion/preview`,headers:{'x-order-context':f.context}});

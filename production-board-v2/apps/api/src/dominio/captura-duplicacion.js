@@ -15,7 +15,7 @@ export async function leerPropuestaDuplicacionCaptura(c,config,auth,{orderId,con
  // Renew only exact configured identities; no substitution by name/price.
  const renew=async(id,previous)=>{
   const v=(await c.query('SELECT v.version::text,v.enabled FROM catalog_items i JOIN catalog_item_versions v ON(v.laboratory_id,v.item_id,v.version)=(i.laboratory_id,i.id,i.current_version)WHERE i.laboratory_id=$1 AND i.id=$2',[config.labId,id])).rows[0];
-  if(!v?.enabled){notices.push({code:'CONCEPTO_INACTIVO',item_id:id,message:'Seleccione un concepto vigente antes de guardar.'});return previous;}return v.version;
+  if(!v?.enabled){notices.push({code:'CONCEPTO_INACTIVO',item_id:id,message:'Selecciona un concepto vigente antes de guardar.'});return previous;}return v.version;
  };
  for(const w of proposal.works){w.catalog_item_version=await renew(w.catalog_item_id,w.catalog_item_version);for(const l of w.lines){l.catalog_item_version=await renew(l.catalog_item_id,l.catalog_item_version);if(l.material_item_id)l.material_item_version=await renew(l.material_item_id,l.material_item_version);for(const t of l.teeth)if(t.replacement_material_item_id)t.replacement_material_item_version=await renew(t.replacement_material_item_id,t.replacement_material_item_version);}}
  let duplicate_warning=null;
@@ -24,7 +24,7 @@ export async function leerPropuestaDuplicacionCaptura(c,config,auth,{orderId,con
  if(publicRow?.at&&!publicRow.cancelled_at&&publicRow.folio&&window&&Number.isInteger(window.valor)&&window.valor>0&&['horas','dias_calendario','dias_habiles'].includes(window.unidad)){
   const calendar=window.unidad==='dias_habiles'?await leerCalendarioCaptura(c,config):null;
   const until=await fechaLimiteDuplicadoCaptura(c,config,publicRow.at,window,calendar),now=(await c.query('SELECT clock_timestamp() AS now')).rows[0].now;
-  if(new Date(until)>=new Date(now))duplicate_warning={code:'V-224',message:`Esta copia es igual a la orden ${publicRow.folio}. Cambie el paciente, los dientes o los conceptos antes de enviarla; si no, no se podrá guardar.`};
+  if(new Date(until)>=new Date(now))duplicate_warning={code:'V-224',message:`Esta copia es igual a la orden ${publicRow.folio}. Cambia el paciente, los dientes o los conceptos antes de enviarla; si no, no se podrá guardar.`};
  }
  return {proposal,notices,duplicate_warning};
 }

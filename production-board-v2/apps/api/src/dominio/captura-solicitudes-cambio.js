@@ -6,7 +6,7 @@ import {labScope,audit,notify} from '../comun.js';
 import {autorizarArchivosCaptura} from './captura-archivos.js';
 import {eventoOrden} from './ordenes.js';
 export async function exigirSinSolicitudesCambioCaptura(c,config,orderId){
- if((await c.query("SELECT 1 FROM order_change_requests WHERE laboratory_id=$1 AND order_id=$2 AND status='abierta'LIMIT 1",[config.labId,orderId])).rowCount)throw new ApiError(409,'SOLICITUD_CAMBIO_ABIERTA','Resuelva o retire la solicitud de cambio antes de aceptar o incorporar la orden.');
+ if((await c.query("SELECT 1 FROM order_change_requests WHERE laboratory_id=$1 AND order_id=$2 AND status='abierta'LIMIT 1",[config.labId,orderId])).rowCount)throw new ApiError(409,'SOLICITUD_CAMBIO_ABIERTA','Resuelve o retira la solicitud de cambio antes de aceptar o incorporar la orden.');
 }
 export async function autorizarSolicitudCambioCaptura(c,config,auth,{orderId,contextId,action='leer',lock=false}){
  const access=await autorizarArchivosCaptura(c,config,auth,{orderId,contextId,lock,laboratoryPermissions:action==='resolver'?['ordenes.revisar']:['ordenes.leer','ordenes.revisar']});
@@ -33,7 +33,7 @@ export async function listarSolicitudesCambioCaptura(c,config,auth,{orderId,cont
 async function anunciar(c,config,auth,key,orderId,request,kind){
  await eventoOrden(c,config,{orderId,actor:auth.user_id,type:`solicitud_cambio_${kind}`,title:`Solicitud ${request.request_kind}: ${kind}`,detail:request.decision_reason??request.reason,data:{request_id:request.id,base_order_revision:request.base_order_revision,applied_order_revision:request.applied_order_revision??null}});
  await audit(c,config,{actor:auth.user_id,operation:key,module:'ordenes',entity:'orden',entityId:orderId,action:`solicitud_cambio_${kind}`,data:{request_id:request.id}});
- if(kind==='abierta')await notify(c,config,{kind:'captura.solicitud_cambio_abierta',module:'orden',title:'Solicitud de abierta',body:'Consulte la solicitud autorizada en la orden.',entity:'orden',entityId:orderId,audience:'ordenes.revisar'});
+ if(kind==='abierta')await notify(c,config,{kind:'captura.solicitud_cambio_abierta',module:'orden',title:'Solicitud de cambio abierta',body:'Consulta la solicitud autorizada en la orden.',entity:'orden',entityId:orderId,audience:'ordenes.revisar'});
  else if(['aplicada','rechazada','retirada'].includes(kind))await avisarResultadoSolicitudCaptura(c,config,{auth,key,orderId,requestId:request.id,status:kind});
 }
 export async function solicitarCambioCaptura(c,config,auth,{orderId,key,body}){

@@ -20,6 +20,6 @@ export default function CuarentenaPanel({ eventId, session }) {
   </section>;
   return <div key={access.epoch} className="space-y-6">
     <Bandeja onAuth={onAuth} selectedId={eventId} />
-    {eventId ? <DetalleEvento key={eventId} eventId={eventId} onAuth={onAuth} session={session} /> : <p>Seleccione un evento de la bandeja para ver su detalle.</p>}
+    {eventId ? <DetalleEvento key={eventId} eventId={eventId} onAuth={onAuth} session={session} /> : <p>Selecciona un evento de la bandeja para ver su detalle.</p>}
   </div>;
 }

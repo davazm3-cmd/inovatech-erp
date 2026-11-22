@@ -1,7 +1,6 @@
 import {textoConfiguracionPendiente} from '../../../shared/captura-textos-configuracion.mjs';
 import {capturarConfiguracion,restaurarConfiguracion,instalarCalendarioSintetico} from './captura-configuracion-fixture.js';
-import{execFileSync}from'node:child_process';
-import test,{before,after}from'node:test';import assert from'node:assert/strict';import{randomUUID,createHash}from'node:crypto';import{owner,config,sesion,nuevaApp,cliente,USERS}from'./helpers.js';
+import test,{before,after}from'node:test';import assert from'node:assert/strict';import{randomUUID}from'node:crypto';import{owner,config,sesion,nuevaApp,cliente,USERS}from'./helpers.js';
 const lab=config.labId,run=randomUUID().slice(0,8),users={admin:USERS.admin,portal:USERS.logistica},f=Object.fromEntries(['customer','dentist','item','money','staff','laboratory'].map(k=>[k,randomUUID()]));let app,http,portal,admin;const sourceConcept=randomUUID();
 async function fixture(db){const c=await db.connect();try{await c.query('BEGIN');
  await c.query("INSERT INTO customers(laboratory_id,id,kind,display_name)VALUES($1,$2,'clinic',$3)",[lab,f.customer,`Clínica exportación SINTÉTICA ${run}`]);

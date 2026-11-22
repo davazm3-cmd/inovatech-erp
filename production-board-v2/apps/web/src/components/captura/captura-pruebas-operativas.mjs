@@ -15,11 +15,11 @@ import {longitudTexto} from '../../../../../shared/captura-textos.mjs';
 import {ESTADOS_PRUEBA_OPERATIVA,ACCIONES_PRUEBA} from '../../../../../shared/captura-textos-pruebas.mjs';
 export function cuerpoEventoPrueba(proof,{action,contextId=null,note='',channelCode='',actor}){
  const body={context_id:contextId,expected_revision:String(proof.revision),kind:action};const text=note.trim();
- if(['requiere_ajuste','cancelada'].includes(action)&&!text)return {error:'Escriba el motivo (1 a 500 caracteres).'};
- if(longitudTexto(text)>500)return {error:`La nota admite hasta 500 caracteres; lleva ${longitudTexto(text)}. Acórtela para continuar.`};
+ if(['requiere_ajuste','cancelada'].includes(action)&&!text)return {error:'Escribe el motivo (1 a 500 caracteres).'};
+ if(longitudTexto(text)>500)return {error:`La nota admite hasta 500 caracteres; lleva ${longitudTexto(text)}. Acórtala para continuar.`};
  if(text)body.note=text;
  if(actor.side==='laboratorio'){
-  if(!channelCode)return {error:'Seleccione el canal por el que se registra esta acción.'};body.channel_code=channelCode;
+  if(!channelCode)return {error:'Selecciona el canal por el que se registra esta acción.'};body.channel_code=channelCode;
   if(['aprobada','requiere_ajuste'].includes(action)){
    if(actor.requestingDentistHasActivePortal!==false)return {error:'Solo el dentista con usuario activo en el portal puede responder su prueba.'};
    if(!actor.requestingDentistId)return {error:'Falta identificar al dentista solicitante.'};body.on_behalf_dentist_id=actor.requestingDentistId;
@@ -27,4 +27,4 @@ export function cuerpoEventoPrueba(proof,{action,contextId=null,note='',channelC
  }
  return {body};
 }
-export function mensajeErrorEventoPrueba(error){if(error?.code==='REVISION_CAMBIO'||error?.body?.code==='REVISION_CAMBIO')return 'La prueba cambió en otra sesión. Vuelva a cargarla antes de registrar otra acción.';if(error?.incierto)return 'Aún no se conoce el resultado. Reintente la misma acción; no cree otra intención.';return error?.message??'No fue posible registrar la acción.';}
+export function mensajeErrorEventoPrueba(error){if(error?.code==='REVISION_CAMBIO'||error?.body?.code==='REVISION_CAMBIO')return 'La prueba cambió en otra sesión. Vuelve a cargarla antes de registrar otra acción.';if(error?.incierto)return 'Aún no se conoce el resultado. Reintenta la misma acción; no crees otra intención.';return error?.message??'No fue posible registrar la acción.';}

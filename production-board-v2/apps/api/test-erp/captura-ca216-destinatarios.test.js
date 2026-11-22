@@ -4,7 +4,7 @@ import {randomUUID} from 'node:crypto';
 import {capturarConfiguracion,restaurarConfiguracion,instalarCalendarioSintetico} from './captura-configuracion-fixture.js';
 import {config,owner,USERS,nuevaApp,cliente,sesion} from './helpers.js';
 
-let app,http,admin,portal,sender,dentistUser,outsider,context,clinicContext,senderContext,dentistContext,outsiderContext,customer,dentist,list,item,configuracionPrevia,portalPrevia;
+let app,http,admin,portal,sender,dentistUser,outsider,context,clinicContext,senderContext,dentistContext,customer,dentist,list,item,configuracionPrevia,portalPrevia;
 const base='/api/v1/captura/ordenes';
 const post=(path,body)=>http.post(admin,path,body,{extraHeaders:{'x-order-context':context}});
 const read=async id=>{const r=await http.raw(admin,{url:`${base}/${id}`,headers:{'x-order-context':context}});assert.equal(r.status,200,JSON.stringify(r.body));return r.body;};
@@ -45,7 +45,7 @@ before(async()=>{
   for(const permission of kind==='clinic_dentist'?['orders.read']:['orders.read','orders.create'])await owner.query('INSERT INTO order_context_grants(laboratory_id,context_id,permission)VALUES($1,$2,$3)',[config.labId,ctxId,permission]);
   created.push({user:await sesion(userId),context:ctxId});
  }
- [{user:sender,context:senderContext},{user:dentistUser,context:dentistContext},{user:outsider,context:outsiderContext}]=created;
+ [{user:sender,context:senderContext},{user:dentistUser,context:dentistContext},{user:outsider}]=created;
 });
 after(async()=>{try{
  if(portalPrevia)await owner.query(`UPDATE customer_portal_settings SET who_creates_orders=$3,who_approves_charges=$4,visibility=$5,capture_confirmed_at=$6,clinic_approves_orders=$7,budget_visibility=$8,budget_user_id=$9,revision=revision+1 WHERE laboratory_id=$1 AND customer_id=$2`,[config.labId,customer,portalPrevia.who_creates_orders,portalPrevia.who_approves_charges,portalPrevia.visibility,portalPrevia.capture_confirmed_at,portalPrevia.clinic_approves_orders,portalPrevia.budget_visibility,portalPrevia.budget_user_id]);

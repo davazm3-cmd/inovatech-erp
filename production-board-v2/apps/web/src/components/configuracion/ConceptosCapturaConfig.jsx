@@ -37,7 +37,7 @@ export default function ConceptosCapturaConfig(){
   return cat.items;
  },[]);
  const action=useAccionOrdenPendiente({reload,disabled:!editable,onCompleted:r=>setAvisos([...(r?.warnings??[]).map(w=>w.message),
-  ...(r?.precios_por_revisar?.length?[`Revise en Listas de precios: ${r.precios_por_revisar.map(p=>`${p.list_name} (${p.price_key})`).join(', ')}.`]:[])])});
+  ...(r?.precios_por_revisar?.length?[`Revisa en Listas de precios: ${r.precios_por_revisar.map(p=>`${p.list_name} (${p.price_key})`).join(', ')}.`]:[])])});
  useEffect(()=>{reload().catch(e=>setError(e.message||e.code));},[reload]);
  const lista=useMemo(()=>(items??[]).filter(i=>!filtro||i.category===filtro),[items,filtro]);
  const pendientes=useMemo(()=>c?faltantes(c):[],[c]);
@@ -58,11 +58,11 @@ export default function ConceptosCapturaConfig(){
    const r=await enviarComando(p.path,p.body);
    const notas=[...(r?.warnings??[]).map(w=>w.message)];
    if(p.cambios.length)try{await enviarComando('/configuracion/precios',{reason:p.body.reason,cambios:p.cambios.map(x=>({...x,catalog_item_id:r.item_id}))});}
-   catch(e){notas.push(`El concepto se guardó, pero el precio no (${mensajeError(e.message||e.code)}). Escríbalo en Configuración › Listas de precios.`);}
+   catch(e){notas.push(`El concepto se guardó, pero el precio no (${mensajeError(e.message||e.code)}). Escríbelo en Configuración › Listas de precios.`);}
    const actuales=await reload(),item=actuales.find(i=>i.id===r.item_id);
    if(item)abrir(item);
-   setAvisos([`Paso 2 de 2: «${p.body.concept.display_name}» quedó dado de alta y deshabilitado. Complete el resto aquí; nada viene precargado.`,...notas]);
-  }catch(e){setError(e.incierto?'No hubo respuesta definitiva del servidor. Vuelva a pulsar «Dar de alta y seguir» para comprobar el mismo alta.':mensajeError(e.message||e.code));}
+   setAvisos([`Paso 2 de 2: «${p.body.concept.display_name}» quedó dado de alta y deshabilitado. Completa el resto aquí; nada viene precargado.`,...notas]);
+  }catch(e){setError(e.incierto?'No hubo respuesta definitiva del servidor. Vuelve a pulsar «Dar de alta y seguir» para comprobar el mismo alta.':mensajeError(e.message||e.code));}
   finally{setAltaOcupada(false);}
  };
  const guardar=()=>{const p=cuerpoConcepto(c,item,motivo);if(p.error){setError(p.error);return;}setError('');action.start(p);};
@@ -82,11 +82,11 @@ export default function ConceptosCapturaConfig(){
    <div className="grid gap-3 sm:grid-cols-3">
     <Campo label="Tipo"><NativeSelect value={alta.category} onChange={e=>setAlta(a=>({...a,category:e.target.value}))}><Opciones mapa={TIPOS}/></NativeSelect></Campo>
     <Campo label="Nombre"><Input value={alta.display_name} maxLength={400} onChange={e=>setAlta(a=>({...a,display_name:e.target.value}))}/></Campo>
-    <Campo label="Unidad de cobro"><NativeSelect value={alta.charge_unit} onChange={e=>setAlta(a=>({...a,charge_unit:e.target.value}))}><Opciones mapa={UNIDADES_ALTA_RAPIDA} vacio="Elija…"/></NativeSelect></Campo>
+    <Campo label="Unidad de cobro"><NativeSelect value={alta.charge_unit} onChange={e=>setAlta(a=>({...a,charge_unit:e.target.value}))}><Opciones mapa={UNIDADES_ALTA_RAPIDA} vacio="Elige…"/></NativeSelect></Campo>
    </div>
    <p className="text-[11px] text-muted-foreground">El cobro por tamaño (tabla de celdas) se arma en el paso 2, porque cada celda lleva su precio.</p>
    {alta.charge_unit==='incluido'?<p className="text-muted-foreground">Un concepto «Incluido» no lleva precio propio.</p>:
-    !conPrecio?<Aviso tono="ambar">Su usuario no puede escribir precios: el concepto se guarda sin precio y alguien con permiso lo escribe en Listas de precios.</Aviso>:
+    !conPrecio?<Aviso tono="ambar">Tu usuario no puede escribir precios: el concepto se guarda sin precio y alguien con permiso lo escribe en Listas de precios.</Aviso>:
     listas===null?<p className="text-muted-foreground">Cargando listas de precios…</p>:
     !listas.length?<Aviso tono="ambar">No hay listas de precios activas: el concepto se guarda sin precio.</Aviso>:
     <div className="grid gap-3 sm:grid-cols-3">{listas.map(l=><Campo key={l.id} label={`Precio · ${l.name}`}>

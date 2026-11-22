@@ -24,7 +24,7 @@ test('CA-121: la hoja de producción nombra las tres fechas y dice «Sin fecha»
  assert.match(t,/Fecha deseada:<\/strong> 20 de agosto de 2026/);assert.match(t,/Fecha compromiso:<\/strong> 14 de agosto de 2026/);
 });
 test('CA-122: textos V-050 y V-328 literales; la fecha con hora es FORMATO_INVALIDO',()=>{
- assert.equal(mensajeFechaDeseadaPasada('2026-08-09'),'La fecha deseada (2026-08-09) ya pasó. Elija hoy o una fecha posterior.');
+ assert.equal(mensajeFechaDeseadaPasada('2026-08-09'),'La fecha deseada (2026-08-09) ya pasó. Elige hoy o una fecha posterior.');
  assert.equal(mensajeFechaConHora('fecha deseada'),'La fecha deseada lleva solo el día, sin hora.');
  assert.ok(traeHoraFechaCaptura('2026-08-20T10:00:00Z'));assert.ok(!traeHoraFechaCaptura('2026-08-20'));
  const schema=z.object({header:z.object({requested_due_date:z.iso.date().nullable()}),works:z.array(z.object({requested_due_date:z.iso.date().nullable()}))});

@@ -2,7 +2,7 @@ import {test, before, after} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import pg from 'pg';
-import {owner, sesion, nuevaApp, cliente, capturarOrden, procesarEventos, config, USERS, esperarBloqueadas} from './helpers.js';
+import {owner, sesion, nuevaApp, cliente, procesarEventos, config, USERS, esperarBloqueadas} from './helpers.js';
 import {ESTADO_EXTERNO} from '../src/dominio/crm.js';
 
 // Etapa 5 de la auditoría técnica del 2026-10-06 · estados de la orden, sobre PostgreSQL real con los comandos reales:
@@ -357,7 +357,7 @@ test('H-43 · carrera: una cancelación que espera a que Logística consolide la
 test('H-55 (R-185): en una orden entregada o cancelada no se crean, editan ni cambian notas, ni se suben o retiran archivos', async () => {
   const nota = {body: 'Revisar color con la clínica (prueba)', category: 'operativa', type: 'aviso', priority: 'normal'};
   const subir = (orderId, who = S.coordinador) => http.raw(who, {method: 'POST',
-    url: `/api/v1/archivos?entidad=orden&id=${orderId}&nombre=foto-${randomUUID().slice(0, 6)}.png&visibilidad=operacional`, payload: PNG,
+    url: `/api/v1/archivos?entidad=orden&id=${orderId}&nombre=foto-${randomUUID().slice(0, 6)}.png&visibilidad=interna`, payload: PNG,
     headers: {'content-type': 'application/octet-stream', 'idempotency-key': randomUUID()}});
   // Mientras está abierta: nota, edición, archivo y retiro funcionan (y dejan lo que se usará después de cerrarla).
   const preparar = async orderId => {

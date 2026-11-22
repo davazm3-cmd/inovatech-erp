@@ -34,7 +34,7 @@ export function validarConversionPresupuesto(item,{expectedRevision,today,confir
  if(confirmed!==true)fail('CONFIRMACION_REQUERIDA',422);
  if(side==='laboratorio'){
   if(!['telefono','presencial'].includes(channel)||typeof confirmedBy!=='string'||!confirmedBy.trim())
-   fail('CONFIRMACION_REQUERIDA',422,'Registre el canal y quién confirmó el pedido.');
+   fail('CONFIRMACION_REQUERIDA',422,'Registra el canal y quién confirmó el pedido.');
   const actual=longitudTexto(confirmedBy);
   if(actual>500)fail('TEXTO_DEMASIADO_LARGO',400,`Quién confirmó admite hasta 500 caracteres; lleva ${actual}.`);
  }
@@ -68,7 +68,7 @@ export async function publicarPresupuestoCaptura(c,config,{auth,key,orderId,body
 // Optional edit/portal-accept dependencies are injected by the server, never by HTTP.
 // They must reuse the native editor and R233 reference validator; no parallel clinical persistence.
 export async function convertirPresupuestoCaptura(c,config,{auth,key,orderId,body,editarPresupuesto,aceptarCotizacionPortal}){
- const {context,authority}=await autorizarPresupuestoCaptura(c,config,auth,{orderId,contextId:body.context_id,lock:true});
+ const {context}=await autorizarPresupuestoCaptura(c,config,auth,{orderId,contextId:body.context_id,lock:true});
  const item=await leerCicloCaptura(c,config,orderId,{lock:true}),side=lab(context)?'laboratorio':'clinica';
  validarConversionPresupuesto(item,{expectedRevision:body.expected_revision,today:await labToday(c,config),confirmed:body.confirmed,side,channel:body.confirmation_channel,confirmedBy:body.confirmed_by});
  await confirmarArchivosCaptura(c,config,{orderId,auth,context,attachment_ids:body.attachment_ids,scan_link_ids:body.scan_link_ids});
@@ -83,7 +83,7 @@ export async function convertirPresupuestoCaptura(c,config,{auth,key,orderId,bod
    if(typeof aceptarCotizacionPortal!=='function'||body.quote_reference===null)fail('COTIZACION_REQUERIDA');
    const accepted=await aceptarCotizacionPortal(c,config,{auth,key,orderId,contextId:body.context_id,reference:body.quote_reference,conversion:{sourceRevision:body.expected_revision,body:body.edit,mapping:result.works}});quoteRevision=accepted.quote_revision;
   }else if(side==='laboratorio'){
-   fail('COTIZACION_REQUERIDA',409,'Guarde la cotización de los cambios antes de convertir el presupuesto.');
+   fail('COTIZACION_REQUERIDA',409,'Guarda la cotización de los cambios antes de convertir el presupuesto.');
   }else{
    quoteRevision=null; // R167: retain historical quotes, never present an invalid prior total as current.
    await c.query('UPDATE order_admin SET current_quote_revision=NULL,amount=NULL,amount_source=NULL,revision=revision+1 WHERE laboratory_id=$1 AND order_id=$2',[config.labId,orderId]);

@@ -52,14 +52,14 @@ export function diasHabilesAtrasoCaptura({vencimiento,hoy,calendar}) {
 }
 // Textos literales de la SPEC (§8.3): V-054, V-055, V-056, V-057, V-061, V-325, V-326, V-327 y V-034.
 export const mensajeCompromisoPasado=hoy=>`La fecha compromiso no puede ser anterior a hoy (${hoy}).`;
-export const mensajeCompromisoAntesDeRecepcion=(fecha,recepcion)=>`La fecha compromiso (${fecha}) es anterior a la recepción (${recepcion}). Revise las dos fechas.`;
-export const mensajeCompromisoMasCorto=(fecha,propuesta,dias,concepto)=>`La fecha compromiso (${fecha}) es más corta que la propuesta (${propuesta}: ${dias} días hábiles de «${concepto}» desde la recepción). Elija el motivo.`;
-export const mensajeCompromisoPosterior=(fecha,propuesta)=>`La fecha compromiso (${fecha}) es posterior a la propuesta (${propuesta}). Elija el motivo.`;
-export const MENSAJE_CAMBIO_COMPROMISO_SIN_MOTIVO='Elija el motivo del cambio de fecha compromiso.';
-export const MENSAJE_CAMBIO_RECEPCION_SIN_MOTIVO='Escriba el motivo del cambio de la fecha de recepción. La fecha compromiso no cambia sola: revísela.';
-export const mensajeCompromisoSinPropuesta=n=>`Aún no hay propuesta para el trabajo ${n}: falta registrar la recepción. Elija el motivo de la fecha compromiso que escribió.`;
-export const MENSAJE_MOTIVO_FUERA_DE_LISTA='Ese motivo no está en la lista. Elija uno de la lista o «Otro».';
-export const MENSAJE_OTRO_SIN_TEXTO='Eligió «Otro»: escriba el motivo (hasta 500 caracteres).';
+export const mensajeCompromisoAntesDeRecepcion=(fecha,recepcion)=>`La fecha compromiso (${fecha}) es anterior a la recepción (${recepcion}). Revisa las dos fechas.`;
+export const mensajeCompromisoMasCorto=(fecha,propuesta,dias,concepto)=>`La fecha compromiso (${fecha}) es más corta que la propuesta (${propuesta}: ${dias} días hábiles de «${concepto}» desde la recepción). Elige el motivo.`;
+export const mensajeCompromisoPosterior=(fecha,propuesta)=>`La fecha compromiso (${fecha}) es posterior a la propuesta (${propuesta}). Elige el motivo.`;
+export const MENSAJE_CAMBIO_COMPROMISO_SIN_MOTIVO='Elige el motivo del cambio de fecha compromiso.';
+export const MENSAJE_CAMBIO_RECEPCION_SIN_MOTIVO='Escribe el motivo del cambio de la fecha de recepción. La fecha compromiso no cambia sola: revísala.';
+export const mensajeCompromisoSinPropuesta=n=>`Aún no hay propuesta para el trabajo ${n}: falta registrar la recepción. Elige el motivo de la fecha compromiso que escribió.`;
+export const MENSAJE_MOTIVO_FUERA_DE_LISTA='Ese motivo no está en la lista. Elige uno de la lista o «Otro».';
+export const MENSAJE_OTRO_SIN_TEXTO='Eligió «Otro»: escribe el motivo (hasta 500 caracteres).';
 export const mensajeMotivoDemasiadoLargo=mensajeMotivoLargo;
 // contexto (opcional): n = número del trabajo (V-327); dias y concepto = plazo y concepto más lento de la propuesta (V-056).
 export function validarCompromisoCaptura({hoy,received_date,propuesta,nueva,anterior=null,motivo=null,motivos,contexto={}}) {
@@ -101,7 +101,7 @@ export const VENTANA_FECHA_DESEADA_TRABAJO='Fecha deseada por trabajo';
 // En pantalla, como en los mensajes (decisión 16 de David, 2026-10-21): «20 de noviembre de 2026».
 export const textoFechaCaptura=v=>v==null||v===''?TEXTO_SIN_FECHA_CAPTURA:fechaLargaCaptura(v);
 // V-050 (422 FECHA_DESEADA_PASADA), V-328 (400 FORMATO_INVALIDO) y V-329 (400 CAMPO_NO_PERMITIDO): textos literales de la SPEC.
-export const mensajeFechaDeseadaPasada=fecha=>`La fecha deseada (${fecha}) ya pasó. Elija hoy o una fecha posterior.`;
+export const mensajeFechaDeseadaPasada=fecha=>`La fecha deseada (${fecha}) ya pasó. Elige hoy o una fecha posterior.`;
 export const mensajeFechaConHora=nombre=>`La ${nombre} lleva solo el día, sin hora.`;
 export const MENSAJE_FECHA_TRABAJO_UNICO='La orden tiene un solo trabajo: su fecha deseada es la de la orden.';
 export const traeHoraFechaCaptura=v=>typeof v==='string'&&/^\d{4}-\d{2}-\d{2}[T ]\d/.test(v);

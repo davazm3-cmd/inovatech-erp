@@ -70,7 +70,7 @@ async function exigirExcedenteAutorizado(c, config, aplicaciones) {
     const excede = (await c.query('SELECT $1::numeric+$2::numeric>$3::numeric AS x', [f.aplicado, a.amount, f.pagable])).rows[0].x;
     if (excede) {
       fail(409, 'EXCEDENTE_SIN_AUTORIZACION', `${f.folio} excede lo recibido o la OC en ${f.sin_autorizar} sin autorizar: sin la autorización de otra persona se pagan hasta ${f.pagable} `
-        + `(ya aplicado ${f.aplicado}). Pida que otra persona con cuentas por pagar autorice el excedente`);
+        + `(ya aplicado ${f.aplicado}). Pide que otra persona con cuentas por pagar autorice el excedente`);
     }
   }
 }
@@ -108,7 +108,7 @@ export async function recalcularExcedentes(c, config, {purchaseOrderId, invoiceI
       FROM supplier_invoices i WHERE i.laboratory_id=$1 AND i.id=$2`, [config.labId, f.id])).rows[0];
     const excedente = (await c.query(`SELECT ${EXCEDENTE_SQL} AS e`, [f.amount, v.recibido, f.order_total, v.antes, f.tolerance_pct])).rows[0].e;
     if (v.recibido === f.received_value && v.antes === f.invoiced_before && excedente === f.excess) continue;
-    await guarded({P0001: [409, 'EXCEDENTE_RECALCULO', 'las recepciones o las facturas de la orden de compra cambiaron mientras se recalculaba; vuelva a intentarlo']},
+    await guarded({P0001: [409, 'EXCEDENTE_RECALCULO', 'las recepciones o las facturas de la orden de compra cambiaron mientras se recalculaba; vuelve a intentarlo']},
       () => c.query('UPDATE supplier_invoices SET received_value=$3::numeric,invoiced_before=$4::numeric,excess=$5::numeric WHERE laboratory_id=$1 AND id=$2',
         [config.labId, f.id, v.recibido, v.antes, excedente]));
     const pide = (await c.query('SELECT $1::numeric>$2::numeric AS p, $3::numeric>$2::numeric AS antes', [excedente, f.cubierto, f.excess])).rows[0];
@@ -147,7 +147,7 @@ export async function recalcularExcedentes(c, config, {purchaseOrderId, invoiceI
       : ` Ya estaba pagada por encima de lo que ahora se paga sin autorización: no se revierte ningún pago y queda marcada «pagada por encima de lo autorizado»${marca.rule_active
         ? '; pide una autorización posterior de otra persona con cuentas por pagar.' : ' («El excedente lo autoriza otra persona» está apagada: solo queda la marca).'}`;
     await notify(c, config, {kind: 'finanzas.excedente_subio', severity: 'advertencia', module: 'finanzas', title: `Excedente de ${f.folio} subió`.slice(0, 200),
-      body: `El excedente de la factura ${f.folio} subió al recalcularse con lo vigente${motivo ? ` (${motivo})` : ''} y lo nuevo pide autorización${quien}: mientras no se autorice, lo que excede no se paga.${pagadaTexto} Revise la factura en Finanzas › Compras y CxP › Facturas.`.slice(0, 2000),
+      body: `El excedente de la factura ${f.folio} subió al recalcularse con lo vigente${motivo ? ` (${motivo})` : ''} y lo nuevo pide autorización${quien}: mientras no se autorice, lo que excede no se paga.${pagadaTexto} Revisa la factura en Finanzas › Compras y CxP › Facturas.`.slice(0, 2000),
       entity: 'factura_proveedor', entityId: f.id, audience: 'finanzas.cxp', exceptUserId: regla.activa ? f.created_by : null});
   }
   return cambios;
@@ -637,7 +637,7 @@ export async function registrar({app, pool, config}) {
 
   command('/api/v1/finanzas/cxp/pagos/:id/aplicacion', {
     name: 'aplicarPagoProveedor', params: idParam, permissions: CXP,
-    schema: z.strictObject({expected_supplier_revision: revision, applications: aplicaciones.refine(v => v.length > 0, 'indique al menos una aplicación')}),
+    schema: z.strictObject({expected_supplier_revision: revision, applications: aplicaciones.refine(v => v.length > 0, 'indica al menos una aplicación')}),
     receipt: reciboPago,
     execute: async ({client: c, auth, key, params, body}) => {
       const base = (await c.query('SELECT supplier_id FROM supplier_payments WHERE laboratory_id=$1 AND id=$2', [config.labId, params.id])).rows[0];

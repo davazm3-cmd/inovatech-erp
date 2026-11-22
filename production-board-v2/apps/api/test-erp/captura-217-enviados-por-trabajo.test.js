@@ -1,9 +1,9 @@
-// 217 · Lo que envía la clínica y los archivos, por trabajo: un objeto marcado en varios trabajos es UNA pieza en order_sent_items
+// 217 · Lo que envía el dentista/clínica y los archivos, por trabajo: un objeto marcado en varios trabajos es UNA pieza en order_sent_items
 // (Logística la registra una vez) con un vínculo por trabajo en order_sent_item_works. Datos SINTÉTICOS.
 import{before,after,test}from'node:test';import assert from'node:assert/strict';import{randomUUID}from'node:crypto';
 import{instalarCalendarioSintetico}from'./captura-configuracion-fixture.js';
 import{config,owner,USERS,nuevaApp,cliente,sesion}from'./helpers.js';
-import{prepararContextoSondas,cotizarSonda,conceptoSonda,definicionSonda,lineaSonda,trabajoSonda,cuerpoSonda,crearSonda}from'./captura-paridad-clinica-builder.mjs';
+import{prepararContextoSondas,cotizarSonda,conceptoSonda,definicionSonda,lineaSonda,trabajoSonda,cuerpoSonda}from'./captura-paridad-clinica-builder.mjs';
 let app,http,admin,env,item;
 const lab=config.labId,sfx=randomUUID().slice(0,8);
 const L='/api/v1/logistica';
@@ -109,7 +109,7 @@ test('e) archivo subido con trabajo queda vinculado y la lista trae work_positio
  assert.equal(ajeno.status,422,JSON.stringify(ajeno.body));assert.equal(ajeno.body.code,'TRABAJO_AJENO');
  assert.equal((await owner.query("SELECT count(*)::int n FROM attachments WHERE laboratory_id=$1 AND entity='orden' AND entity_id=$2 AND file_name='ajeno-217.pdf'",[lab,a.order_id])).rows[0].n,0,'el 422 no deja el archivo guardado');
  // Con otra entidad el metadato no se admite.
- const otraEntidad=await http.raw(admin,{method:'POST',url:`/api/v1/archivos?${new URLSearchParams({entidad:'envio',id:randomUUID(),nombre:'x.pdf',visibilidad:'operacional',trabajo:w1})}`,payload:Buffer.from('x'),headers:{'content-type':'application/octet-stream','idempotency-key':randomUUID()}});
+ const otraEntidad=await http.raw(admin,{method:'POST',url:`/api/v1/archivos?${new URLSearchParams({entidad:'envio',id:randomUUID(),nombre:'x.pdf',visibilidad:'interna',trabajo:w1})}`,payload:Buffer.from('x'),headers:{'content-type':'application/octet-stream','idempotency-key':randomUUID()}});
  assert.equal(otraEntidad.status,400,JSON.stringify(otraEntidad.body));
 });
 

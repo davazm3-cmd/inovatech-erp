@@ -14,6 +14,7 @@ import { useApiQuery } from '@/lib/useApi';
 import { cn } from '@/lib/utils';
 import { TIPOS_NODO, TIPOS_ESTACION, ESTADO_VERSION, cantidad } from './constantes';
 import { AvisoSoloLectura, Chip, estadoConsulta, useAccion, useConfirmacion } from './comun';
+import { useCambiosSinGuardar } from '@/lib/recargaSegura';
 
 let secuencia = 0;
 const nuevaClave = () => `n${Date.now()}-${secuencia += 1}`;
@@ -49,6 +50,7 @@ const EditorRuta = ({ routeId, lines, puedeEditar, onBack, onCreated, onVersione
   const [nodos, setNodos] = useState([]);
   const [notas, setNotas] = useState('');
   const [sucio, setSucio] = useState(false);
+  useCambiosSinGuardar('editor-ruta', sucio);
   const [conflicto, setConflicto] = useState(false);
   const [errores, setErrores] = useState({});
   const cargado = useRef(null);

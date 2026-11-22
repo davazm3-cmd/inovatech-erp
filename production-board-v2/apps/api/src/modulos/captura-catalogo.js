@@ -2,7 +2,7 @@ import {randomUUID} from 'node:crypto';
 import {z} from 'zod';
 import {ApiError,authFor} from '../security.js';
 import {customerContext} from '../customer-access.js';
-import {uuid,parse,textoCaptura,motivoCaptura} from '../contracts.js';
+import {uuid,parse,motivoCaptura} from '../contracts.js';
 import {commandRoute,receiptFrom,readOnly,labScope,requireAny,revision,audit,guarded,fail} from '../comun.js';
 import {TIPOS_CAPTURA,UNIDADES_COBRO,PAPELES_CAPTURA,CAMPOS_CLINICOS,claveBusquedaConcepto} from '../../../../shared/captura-catalogo.mjs';
 import {avisosNombreConcepto} from '../../../../shared/captura-busqueda-nombre.mjs';
@@ -73,7 +73,7 @@ export async function registrar({app,pool,config}) {
       if((body.item_id===null)!==(body.expected_revision===null)) fail(422,'DATOS_INVALIDOS');
       const id=body.item_id??randomUUID();
       if(body.concept.enabled&&body.concept.charge_unit===null)
-        throw new ApiError(409,'CONFIGURACION_PENDIENTE',`${body.concept.display_name} no tiene unidad de cobro en el catálogo. Pida a quien administra el catálogo que lo complete.`); // V-077
+        throw new ApiError(409,'CONFIGURACION_PENDIENTE',`${body.concept.display_name} no tiene unidad de cobro en el catálogo. Pide a quien administra el catálogo que lo complete.`); // V-077
       // V-357 (R-62): aviso, no bloqueo. En edición solo si el nombre normalizado cambió.
       const claveNueva=claveBusquedaConcepto(body.concept.display_name);
       const anterior=body.item_id?(await c.query('SELECT v.search_key FROM catalog_items i JOIN catalog_item_versions v ON (v.laboratory_id,v.item_id,v.version)=(i.laboratory_id,i.id,i.current_version) WHERE i.laboratory_id=$1 AND i.id=$2',[config.labId,id])).rows[0]:null;
@@ -88,7 +88,7 @@ export async function registrar({app,pool,config}) {
       const result=await guarded(dbErrors,()=>c.query('SELECT public.captura_guardar_concepto($1,$2,$3,$4,$5,$6)::text AS version',
         [config.labId,auth.user_id,key,id,body.expected_revision,JSON.stringify(payload)]));
       await audit(c,config,{actor:auth.user_id,operation:key,module:'captura',action:'concepto_guardado',entity:'catalogo',entityId:id,
-        operation:key,data:{reason:body.reason,version:result.rows[0].version}});
+        data:{reason:body.reason,version:result.rows[0].version}});
       // R-91/R-100: cambiar la unidad de cobro crea la versión y deja los precios del concepto «por revisar»; la clave nueva no trae precio.
       let precios_por_revisar=[];
       if(unidadAnterior!==null&&unidadAnterior!==body.concept.charge_unit){

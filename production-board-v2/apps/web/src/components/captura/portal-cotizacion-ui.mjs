@@ -12,7 +12,7 @@ export function aceptacionVistaVigente(view,request,{money=true}={}){
  return Boolean(view?.confirmed===true&&view.signature===firmaVistaPortal(request)&&view.result?.clinical_valid!==false&&(!money||typeof view.result?.quote_reference==='string'&&view.result.quote));
 }
 export function cuerpoConversionVista({order,contextId,view,request,money}){
- if(!aceptacionVistaVigente(view,request,{money}))throw new Error('Consulte la propuesta actual y confirme antes de convertir.');
+ if(!aceptacionVistaVigente(view,request,{money}))throw new Error('Consulta la propuesta actual y confirma antes de convertir.');
  return{context_id:contextId,expected_revision:String(order.revision),quote_revision:order.quote_revision??null,confirmed:true,confirmation_channel:null,confirmed_by:null,edit:structuredClone(view.request.body.edit),quote_reference:money?view.result.quote_reference:null};
 }
 export const bloqueoVistaPortal=phase=>['consultando','incierto','convirtiendo','recuperar'].includes(phase);

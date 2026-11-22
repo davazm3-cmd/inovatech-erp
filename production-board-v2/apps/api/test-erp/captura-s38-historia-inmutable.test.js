@@ -1,6 +1,6 @@
 import {capturarConfiguracion,restaurarConfiguracion} from './captura-configuracion-fixture.js';
 import test,{before,after}from'node:test';import assert from'node:assert/strict';import{randomUUID}from'node:crypto';import{owner,config,USERS,nuevaApp,cliente,sesion}from'./helpers.js';
-let app,http,admin,context,customer,dentist,route,list,portal,ctxA,ctxS;
+let app,http,admin,context,customer,dentist,route,list,ctxA,ctxS;
 let configuracionPrevia;
 before(async()=>{
  configuracionPrevia=await capturarConfiguracion(owner,config.labId,['comercial.precios','clientes.estados','finanzas.credito']);
@@ -14,7 +14,7 @@ before(async()=>{
  const rev=(await c.query('SELECT coalesce(max(config_revision),0)+1 AS rev FROM incorporation_config_versions WHERE laboratory_id=$1',[config.labId])).rows[0].rev;await c.query("INSERT INTO incorporation_config_versions(laboratory_id,config_revision,mode,reason)VALUES($1,$2,'por_trabajos','Modo SINTÉTICO para incorporación parcial')",[config.labId,rev]);await c.query('INSERT INTO incorporation_config(laboratory_id,config_revision)VALUES($1,$2)ON CONFLICT(laboratory_id)DO UPDATE SET config_revision=excluded.config_revision',[config.labId,rev]);
  await c.query("INSERT INTO tech_catalog_items(laboratory_id,id,catalog_key,code,label,attributes)VALUES($1,$2,'motivos_correccion_estado','ensayo-circuito','Corrección SINTÉTICA','{}')ON CONFLICT(laboratory_id,catalog_key,code)DO NOTHING",[config.labId,randomUUID()]);await c.query("UPDATE operations SET status='confirmed',http_status=200,result='{}' WHERE laboratory_id=$1 AND actor_id=$2 AND operation_id=$3",[config.labId,USERS.admin,operation]);
  // Clínica: administrador con economía y personal sin economía (desde la migración 182 no se concede orders.economy.read a clinic_staff).
- portal=await sesion('logistica');ctxA=randomUUID();ctxS=randomUUID();
+ await sesion('logistica');ctxA=randomUUID();ctxS=randomUUID();
  await c.query("INSERT INTO order_contexts(laboratory_id,id,user_id,kind,customer_id)VALUES($1,$2,$3,'clinic_admin',$4),($1,$5,$3,'clinic_staff',$4)",[config.labId,ctxA,USERS.logistica,customer,ctxS]);
  for(const[cx,perms]of[[ctxA,['orders.read','orders.create','orders.economy.read']],[ctxS,['orders.read','orders.create']]])for(const p of perms)await c.query('INSERT INTO order_context_grants(laboratory_id,context_id,permission)VALUES($1,$2,$3)',[config.labId,cx,p]);
  await c.query("INSERT INTO tech_catalog_items(laboratory_id,id,catalog_key,code,label,attributes)VALUES($1,$2,'motivos_cancelacion','s36-sintetico','Retiro SINTÉTICO S36',jsonb_build_object('exige_orden_relacionada',false))ON CONFLICT DO NOTHING",[config.labId,randomUUID()]);
@@ -48,15 +48,8 @@ async function ordenLab(count=1,{routing=false}={}){
  return{id,items,body,quoteRevision:quote.body.quote_revision};}
 async function aceptar(f){const s=await dto(f.id),date=(await owner.query("SELECT((clock_timestamp()AT TIME ZONE $1)::date+7)::text AS date",[config.laboratoryTimezone])).rows[0].date;const r=await post(`${API}/${f.id}/aceptacion`,{context_id:context,expected_revision:s.admin_revision,expected_order_revision:s.revision,quote_revision:f.quoteRevision,priority:'normal',site_id:null,observations:null,commitments:s.works.map(w=>({work_id:w.work_id,committed_due_date:date,requested_due_date_response:null,reason_code:'otro',reason:'Fecha manual SINTÉTICA S36'}))});assert.equal(r.status,200,JSON.stringify(r.body));return dto(f.id);}
 // Pedido de la clínica: con el administrador (ve precios) o con el personal (no los ve).
-async function pedidoClinica(cx,count=1){
- const items=await nuevosConceptos(count),body=cuerpo(cx,items),h={extraHeaders:{'x-order-context':cx}};
- let ref=null;if(cx===ctxA){const p=await http.post(portal,`${API}/cotizacion-previa`,body,h);assert.equal(p.status,200,JSON.stringify(p.body));ref=p.body.quote_reference;}
- const made=await http.post(portal,API,ref?{...body,quote_reference:ref}:body,h);assert.equal(made.status,201,JSON.stringify(made.body));
- const sent=await http.post(portal,`${API}/${made.body.order_id}/enviar`,{context_id:cx,expected_revision:made.body.revision},h);assert.equal(sent.status,200,JSON.stringify(sent.body));
- return{id:made.body.order_id,items,body,cx};}
 const cuerpoEdicion=(f,d,cambios={})=>({...f.body,context_id:d.cx??f.cx??context,expected_revision:d.revision,reason:'Edición SINTÉTICA S36',works:f.body.works.map((w,i)=>({...w,work_id:d.works[i]?.work_id})),...cambios});
 const editar=(f,d,edit,{s=admin,cx=context,adminRevision=d.admin_revision,extra={}}={})=>http.post(s,`${API}/${f.id}/edicion`,{edit,expected_admin_revision:adminRevision,reenviar:false,quote_reference:null,...extra},{extraHeaders:{'x-order-context':cx}});
-const historial=async id=>(await owner.query('SELECT before_data,after_data FROM capture_order_history_edits WHERE laboratory_id=$1 AND order_id=$2 ORDER BY operation_id',[config.labId,id])).rows;
 const cuenta=async(tabla,id)=>(await owner.query(`SELECT count(*)::int n FROM ${tabla} WHERE laboratory_id=$1 AND order_id=$2`,[config.labId,id])).rows[0].n;
 
 // CA-213 (R-213). Historia append-only y revisión optimista. Datos SINTÉTICOS.

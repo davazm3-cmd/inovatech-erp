@@ -6,7 +6,7 @@ import {readRoute, commandRoute, receiptFrom, requireAny, labScope, revision, sh
   labToday, isoText, atText, cursorFor, page, cursorParam, limitParam, AT, ID, KEY} from '../comun.js';
 import {MONEY2} from './finanzas.js';
 // V-314 (SPEC, texto literal): `permitir_independientes` apagada.
-const TEXTO_INDEPENDIENTES_NO_PERMITIDOS = 'Este laboratorio no da de alta dentistas independientes como clientes. Dé de alta una clínica o cambie la configuración de Clientes.';
+const TEXTO_INDEPENDIENTES_NO_PERMITIDOS = 'Este laboratorio no da de alta dentistas independientes como clientes. Da de alta una clínica o cambia la configuración de Clientes.';
 import {ESTADO_GENERAL_SQL, UNIDADES_LATERAL, COBRO_LATERAL, POR_DECIDIR_SQL} from '../dominio/ordenes.js';
 import {registrarEntidadArchivo} from '../dominio/archivos.js';
 import {movimientosIngreso, resumenCanceladas, fechaNota, ETIQUETA_POR_DECIDIR} from '../dominio/ingreso-neto.js';
@@ -923,7 +923,7 @@ export async function registrar({app, pool, config}) {
     execute: async ({client: c, auth, key, params, body}) => {
       const cu = await clienteBase(c, params.id, {lock: true});
       const perfil = await perfilCliente(c, params.id, body.expected_revision);
-      if (!perfil) fail(409, 'PERFIL_INEXISTENTE', 'el cliente no tiene perfil comercial; edite su ficha primero');
+      if (!perfil) fail(409, 'PERFIL_INEXISTENTE', 'el cliente no tiene perfil comercial; edita su ficha primero');
       if (perfil.status === body.estado) fail(409, 'SIN_CAMBIO', `el cliente ya está en estado ${body.estado}`);
       const cfg = await transiciones(c);
       if (!transicionPermitida(cfg, perfil.status, body.estado)) fail(409, 'TRANSICION_INVALIDA', `${perfil.status} → ${body.estado} no permitido por la configuración vigente`);
@@ -962,7 +962,7 @@ export async function registrar({app, pool, config}) {
       if (cur.revision !== body.expected_revision) fail(409, 'REVISION_CAMBIO', `el contacto cambió (revisión vigente ${cur.revision})`);
       if (!body.activo) {
         const resp = (await c.query('SELECT 1 FROM customer_portal_settings WHERE laboratory_id=$1 AND customer_id=$2 AND billing_contact_id=$3', [lab, params.id, params.contactId])).rowCount;
-        if (resp) fail(409, 'CONTACTO_RESPONSABLE', 'es el responsable financiero del portal; asigne otro antes de desactivarlo');
+        if (resp) fail(409, 'CONTACTO_RESPONSABLE', 'es el responsable financiero del portal; asigna otro antes de desactivarlo');
       }
       const r = (await c.query(`UPDATE customer_contacts SET name=$3,role_label=$4,phone=$5,email=$6,is_billing=$7,is_primary=$8,active=$9,revision=revision+1
         WHERE laboratory_id=$1 AND id=$2 RETURNING revision::text AS revision`, [lab, params.contactId, body.nombre, body.rol ?? null, body.telefono ?? null,

@@ -92,17 +92,17 @@ export function evaluarReglas({nodes, routeActive = true, catalogItems = [], mat
   const entregas = nodes.filter(n => n.station_kind === 'entrega');
   const calidadAntes = last ? nodes.filter(n => n.station_kind === 'calidad' && n.ordinal < last.ordinal) : [];
 
-  let detalleEntrega = 'La ruta no tiene nodos: agregue los pasos y cierre con Calidad → Entrega.';
+  let detalleEntrega = 'La ruta no tiene nodos: agrega los pasos y cierre con Calidad → Entrega.';
   if (last && last.station_kind !== 'entrega') detalleEntrega = `El último nodo ${nombre(last)} está en ${last.station_label}; la ruta debe terminar en la estación de Entrega.`;
   else if (last && entregas.length > 1) detalleEntrega = `La estación de Entrega solo puede ser el último nodo; también aparece en ${lista(entregas.slice(0, -1).map(nombre))}.`;
   add('cierre_entrega', 'La ruta termina en el nodo de Entrega', 'bloqueante', !!last && last.station_kind === 'entrega' && entregas.length === 1, detalleEntrega);
 
   add('calidad_antes_de_entrega', 'Hay un nodo de Calidad antes del nodo final de Entrega', 'bloqueante', calidadAntes.length > 0,
-    'Agregue un nodo en la estación de Calidad antes de Entrega: la UP no puede salir de Calidad sin inspección aprobada.');
+    'Agrega un nodo en la estación de Calidad antes de Entrega: la UP no puede salir de Calidad sin inspección aprobada.');
 
   const cierreOpcional = nodes.filter(n => ['calidad', 'entrega'].includes(n.station_kind) && n.node_type !== 'obligatorio');
   add('cierre_obligatorio', 'Los nodos de Calidad y Entrega son obligatorios', 'bloqueante', cierreOpcional.length === 0,
-    `Cambie a «Obligatorio»: ${lista(cierreOpcional.map(nombre))}.`);
+    `Cambia a «Obligatorio»: ${lista(cierreOpcional.map(nombre))}.`);
 
   const inactivas = nodes.filter(n => !n.station_active);
   add('estaciones_activas', 'Todos los nodos usan estaciones físicas activas', 'bloqueante', inactivas.length === 0,

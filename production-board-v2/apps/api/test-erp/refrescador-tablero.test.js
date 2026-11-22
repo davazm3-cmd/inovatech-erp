@@ -6,11 +6,6 @@ import {estadisticasCache} from '../src/dominio/salud-cache.js';
 const tablero=()=>{const t=estadisticasCache().tablero??{productores:0,hit:0,wait:0,miss:{},fallback:{}};return {productores:t.productores,hit:t.hit,wait:t.wait,esperas_reserva:t.esperas_reserva??0};};
 // Decisión 35 (David, 2026-10-21): la demanda nace al aprobar. El cambio que mueve las lecturas es el de la aprobación real del
 // tablero (comando con marca que emite la demanda), no el alta heredada, que ya no escribe inventario.
-const capturarYAprobar=async(http,recepcion,opciones)=>{
-  const o=await capturarOrden(http,recepcion,{...opciones,emitirEvento:false});
-  await aprobarOrden(http,await sesion('coordinador'),o.orderId);
-  return o;
-};
 const delta=(a,b)=>Object.fromEntries(Object.keys(a).map(k=>[k,b[k]-a[k]]));
 // Lectura exacta («Actualizar» del panel): el resumen sirve una foto de hasta 1 min (P7 frescura); estas pruebas miden el
 // tablero, que sigue exacto, así que leen por el camino que lo consulta.

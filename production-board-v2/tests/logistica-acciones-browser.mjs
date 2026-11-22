@@ -82,7 +82,7 @@ async function apiPost(page, path, data) {
 }
 
 const pre = await q1("SELECT id,code,status,customer_id FROM logistics_shipments WHERE code='CONS-00001'");
-if (pre?.status !== 'en_ruta') throw new Error('Precondición: ejecute antes tests/logistica-browser.mjs sobre una base recién creada (CONS-00001 debe seguir en ruta).');
+if (pre?.status !== 'en_ruta') throw new Error('Precondición: ejecuta antes tests/logistica-browser.mjs sobre una base recién creada (CONS-00001 debe seguir en ruta).');
 const browser = await chromium.launch();
 try {
   // ── 1. Logística ────────────────────────────────────────────────────────────────────────────────────────────────

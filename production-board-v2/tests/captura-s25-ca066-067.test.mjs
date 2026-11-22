@@ -21,7 +21,7 @@ test('T-CLI-12 / CASO-018: 43-42-41-31-32-33, pilares 43 y 31, pónticos 42, 41,
  const r=armar({dientes:[43,42,41,31,32,33],pónticos:[42,41,32,33]});
  assert.deepEqual(r.errors,[]);
  const ext=r.warnings.find(w=>w.codigo==='PONTICO_EN_EXTREMO');
- assert.equal(ext.mensaje,'El puente 43-42-41-31-32-33 tiene un póntico en el extremo (33): es un puente en extensión. Revise que sea el diseño que quiere.');
+ assert.equal(ext.mensaje,'El puente 43-42-41-31-32-33 tiene un póntico en el extremo (33): es un puente en extensión. Revisa que sea el diseño que quieres.');
  assert.equal(avisos(r).includes('PUENTE_SIN_PONTICO'),false);
  assert.equal(avisos(r).includes('DIENTES_NO_SEGUIDOS'),false);
 });
@@ -50,7 +50,7 @@ test('V-121: puente sin pilar bloquea con el texto literal (la palabra «pilar»
  const orden=[12,11,21],captura={dentition:'adulta',tooth_states:[],works:[{id:uid(2),revision:'1',catalog_item_id:uid(1),catalog_item_version:'1',lines:[{line_no:1,line_key:uid(3),catalog_item_id:uid(1),catalog_item_version:'1',arch:null,
   teeth:orden.map((t,i)=>({tooth:t,role:'pontico',mouth_order:i+1,mark_text:'Se extraerá'})),connectors:[{tooth_a:12,tooth_b:11},{tooth_a:11,tooth_b:21}]}]}]};
  const r=validar(captura,meta);
- assert.equal(r.errors.find(x=>x.codigo==='PUENTE_SIN_PILAR').mensaje,'El puente 12-11-21 no tiene pilar de puente. Marque al menos un diente o un implante como pilar de puente.');
+ assert.equal(r.errors.find(x=>x.codigo==='PUENTE_SIN_PILAR').mensaje,'El puente 12-11-21 no tiene pilar de puente. Marca al menos un diente o un implante como pilar de puente.');
 });
 test('V-123: dientes no seguidos avisa qué diente salta',()=>{
  const r=armar({dientes:[13,11]});
@@ -70,7 +70,7 @@ const sinDientes=(meta,trabajo={})=>validar({dentition:'adulta',tooth_states:[],
 test('CA-066 / V-140 / A-10: CASO-024 sin dientes en Fija o Implantes es TRABAJO_SIN_DIENTES con el texto literal',()=>{
  for(const category of ['fija','implante']){
   const r=sinDientes(fija({category}));
-  assert.equal(r.errors.find(x=>x.codigo==='TRABAJO_SIN_DIENTES').mensaje,'Marque al menos un diente en el trabajo 1.');
+  assert.equal(r.errors.find(x=>x.codigo==='TRABAJO_SIN_DIENTES').mensaje,'Marca al menos un diente en el trabajo 1.');
   assert.equal(cod(r).includes('CANTIDAD_CLINICA_REQUERIDA'),false);
  }
 });
@@ -83,6 +83,6 @@ test('CA-066: CASO-024 en Servicios se guarda; los conceptos por arcada quedan f
 test('CA-066 / V-147: concepto de Implantes por arcada sin arcada pide la arcada con el texto literal',()=>{
  const hibrida=fija({category:'implante',charge_unit:'arcada',display_name:'Prótesis híbrida',roles:[]});
  const r=sinDientes(hibrida);
- assert.equal(r.errors.find(x=>x.codigo==='ARCADA_REQUERIDA').mensaje,'Elija la arcada de «Prótesis híbrida»: superior o inferior.');
+ assert.equal(r.errors.find(x=>x.codigo==='ARCADA_REQUERIDA').mensaje,'Elige la arcada de «Prótesis híbrida»: superior o inferior.');
  assert.equal(cod(sinDientes(hibrida,{arch:'inferior'})).includes('ARCADA_REQUERIDA'),false);
 });

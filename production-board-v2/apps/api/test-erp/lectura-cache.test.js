@@ -111,8 +111,8 @@ test('un productor fallido libera el cupo y una escritura visible invalida la ve
 
 test('las estadísticas de caché cuentan por nombre productores, aciertos, esperas y motivos de fallo',async()=>{
   const nombre='prueba_estadisticas';
-  const release=deferred();let n=0;
-  const cache=crearCacheLectura({nombre,limite:2,calcular:async c=>{n++;await release.promise;return leer(c);}});
+  const release=deferred();
+  const cache=crearCacheLectura({nombre,limite:2,calcular:async c=>{await release.promise;return leer(c);}});
   const a=await owner.connect(),b=await owner.connect();
   try{
     await begin(a);await begin(b);

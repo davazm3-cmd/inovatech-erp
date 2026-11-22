@@ -8,13 +8,13 @@ import { Valor, Instante, ErrorProyectado, SeccionPaginada } from './Valores';
 
 // Textos del reintento definidos por la interfaz (nunca texto crudo del servidor).
 export const REINTENTO_TEXTOS = {
-  ayuda: 'Reintentar devuelve el evento a la cola del procesador con el contador en cero, sin cambiar su demanda. Úselo cuando la causa ya se corrigió (por ejemplo, un artículo o almacén reactivado, o un error técnico pasajero). Queda en la bitácora con su motivo.',
+  ayuda: 'Reintentar devuelve el evento a la cola del procesador con el contador en cero, sin cambiar su demanda. Úsalo cuando la causa ya se corrigió (por ejemplo, un artículo o almacén reactivado, o un error técnico pasajero). Queda en la bitácora con su motivo.',
   hecho: 'Evento reintentado: volvió a la cola del procesador. Si la causa sigue, regresará a cuarentena.',
-  ESTADO_CAMBIADO: 'El estado del evento cambió desde la consulta. Actualice la bandeja y vuelva a intentarlo.',
-  EVENTO_NO_EN_CUARENTENA: 'El evento ya no está en cuarentena. Actualice la bandeja.',
-  EVENTO_PUBLICADO: 'El evento ya fue procesado. Actualice la bandeja.',
+  ESTADO_CAMBIADO: 'El estado del evento cambió desde la consulta. Actualiza la bandeja y vuelve a intentarlo.',
+  EVENTO_NO_EN_CUARENTENA: 'El evento ya no está en cuarentena. Actualiza la bandeja.',
+  EVENTO_PUBLICADO: 'El evento ya fue procesado. Actualiza la bandeja.',
   REQUIERE_RESOLUCION: 'Este evento no se reintenta: un trabajo crítico sin demanda se libera con una resolución autorizada.',
-  MOTIVO_REQUERIDO: 'Escriba el motivo del reintento.',
+  MOTIVO_REQUERIDO: 'Escribe el motivo del reintento.',
 };
 const textoFallo = (e) => (e?.incierto ? MENSAJE_INCIERTO : REINTENTO_TEXTOS[e?.code] ?? `No se pudo reintentar (${e?.code ?? `HTTP ${e?.status ?? '—'}`}).`);
 

@@ -1,0 +1,55 @@
+# Modelo de amenazas (STRIDE ligero) y revisión estática
+
+Hoja de ruta previa a producción, filas 39 y 40, 2026-11-18. Alcance: la instalación del piloto en Railway (portal
+nginx → API Fastify → PostgreSQL, Keycloak y almacenamiento de archivos). Un laboratorio por instalación.
+
+## 1. Fronteras de confianza
+
+1. **Navegador → borde de Railway (TLS) → portal nginx.** Este es el único servicio con dominio público. El portal sirve
+   la web estática y pasa `/api` y `/auth` a la API por la red privada.
+2. **Portal → API.** La API es un BFF: guarda la sesión en una cookie `innovatech_session` y la valida contra la base.
+   Cada comando exige `Origin` y `X-CSRF-Token`. El navegador nunca ve los tokens OIDC.
+3. **API → PostgreSQL.** Usa el rol `innovatech_api`, que no es dueño de nada, sobre TLS verificado. El dueño
+   (`innovatech_owner`) solo lo usa el migrador. El laboratorio se resuelve en el servidor; ningún id viene del
+   navegador.
+4. **API → Keycloak** (OIDC con secreto de cliente) **y API → S3** (usuario IAM que solo sube y lee, cuando el destino
+   es `s3`).
+
+## 2. STRIDE
+
+| | Amenaza | Lo que ya la contiene | Lo que falta (fila de la hoja) |
+|---|---|---|---|
+| **S** suplantación | Robar la sesión o entrar con credenciales adivinadas | Cookie `HttpOnly`, `Secure` y `SameSite`; token guardado como huella; bloqueo por intentos en Keycloak; 10 inicios por minuto por IP en el proxy | Confirmar el bloqueo en el Keycloak vivo (34). Confirmar que Railway reemplaza `X-Real-IP` (35). La sesión no vence por tiempo (decisión R-17): en equipos compartidos hay que cerrar sesión. |
+| **T** alteración | Cambiar datos de otro laboratorio o de otra clínica | Filtro por `laboratory_id` en cada consulta, claves compuestas, permisos por ámbito (laboratorio, dentista, solicitante) revisados en el servidor, comandos con clave de operación y revisión esperada | Sin RLS en la base (43, diferido): la defensa depende del código. Con un laboratorio por instalación, el riesgo entre laboratorios no existe; entre clínicas sí, y lo cubren las pruebas de permisos. |
+| **R** repudio | Negar haber hecho un cambio | Bitácora (`audit`) por comando con actor, operación y motivo; registro JSON por petición con `request_id` | Que el registro de Railway se conserve el tiempo necesario: lo decide David junto con las alertas (22). |
+| **I** divulgación | Ver precios, archivos u órdenes ajenas; secretos en el repositorio | DTO por contexto (economía solo con permiso); archivos con hash y versión, servidos por la API tras autorizar; gitleaks sobre todo el historial (`npm run verificar`); registro sin cuerpos, cookies ni cabeceras | Bucket de producción propio, cifrado y versionado (31). Respaldo fuera de Railway, cifrado (8). |
+| **D** denegación de servicio | Saturar la API o la base | `statement_timeout` de 10 s, pool de 20, cuerpo máximo de 256 KiB (70 MiB solo en subidas), límites por IP en inicio de sesión, invitación y subidas; zod 4.6.7 (corrige el agotamiento de memoria con colecciones grandes) | El resto de `/api` no tiene límite por IP en el proxy: pide sesión, pero una cuenta comprometida podría saturarla. Se mide con los escalones de 26 000 (13) antes de decidir. |
+| **E** elevación de privilegios | Que la API ejecute DDL o se dé permisos | La API corre sin ser dueña; el migrador verifica la frontera de privilegios (`test:db-isolation`); no puede crear tablas temporales | Nada pendiente para el piloto. |
+
+## 3. Revisión estática (Semgrep 1.157.0, 2026-11-18)
+
+Reglas: `p/javascript`, `p/nodejsscan` y `p/sql-injection`, con `--metrics=off`. Se revisaron `apps/api/src`,
+`apps/web/src` y `deploy`. Hubo 33 hallazgos y ninguno es un defecto:
+
+| Regla | Cuántos | Revisión |
+|---|---|---|
+| `express_open_redirect` | 2 | `oidc.js:237` redirige solo a rutas internas que pasan `RETURN_TO` (ruta absoluta, sin `//` ni `..`). `oidc.js:274` redirige al proveedor OIDC con la URL que arma la biblioteca. |
+| `node_password` | 1 | `semillas/identidades.js:4` es la contraseña sintética del entorno local; nunca se instala en producción. |
+| `node_timing_attack` | 5 | El de la API compara la huella de la petición, que no es secreta. CSRF usa `equalSecret` (tiempo constante). Los otros cuatro están en el navegador. |
+| `node_insecure_random_generator` | 3 | Espera aleatoria entre reintentos (`commands.js:40`) y claves de interfaz en el navegador. No protegen nada. |
+| `node_sha1` | 1 | `captura-exocad.js:25` es la huella que exige el formato de exocad, no una firma. |
+| `regex_dos` | 21 | Marca todo `.test()` sobre una entrada. Las expresiones revisadas están ancladas y acotadas (`^[a-z_]{1,60}$`, UUID, cantidades), sin repeticiones anidadas. |
+
+Para repetirla: `semgrep scan --metrics=off --config p/javascript --config p/nodejsscan --config p/sql-injection
+apps/api/src apps/web/src deploy`. No está en `npm run verificar` porque descarga reglas y tarda; conviene correrla antes
+de cada paso a `main`.
+
+## 4. Dependencias (fila 18)
+
+`npm run verificar` falla con vulnerabilidades altas o críticas en dependencias de ejecución (`npm audit --omit=dev
+--audit-level=high`). Las de desarrollo se informan sin bloquear.
+
+El 2026-11-18 encontró zod < 4.6.6 (alta), source-map-js (alta), fast-uri y postcss-selector-parser (moderadas) y
+fastify 5.12.5 (baja). Se corrigieron en el lock, dentro de los rangos declarados.
+
+Las alertas de Dependabot se activan en GitHub (Settings › Code security). Eso lo decide David.

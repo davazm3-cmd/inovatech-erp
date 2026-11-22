@@ -9,8 +9,8 @@ const PORTAL=['independent_dentist','clinic_dentist','clinic_admin','clinic_staf
 const ROLE={independent_dentist:'Dentista independiente',clinic_dentist:'Dentista de la clínica',clinic_admin:'Administración de la clínica',clinic_staff:'Personal de la clínica'};
 export function validarTextoMensaje(texto){
  if(typeof texto!=='string')throw new ApiError(400,'DATOS_INVALIDOS','El mensaje debe ser texto.');
- const limpio=texto.trim();if(!limpio)throw new ApiError(422,'CAMPO_OBLIGATORIO','Escriba el mensaje.');
- if(longitudTexto(limpio)>2000)throw new ApiError(400,'TEXTO_DEMASIADO_LARGO',`El mensaje admite hasta 2,000 caracteres; lleva ${longitudTexto(limpio)}. Acórtelo para enviarlo.`);
+ const limpio=texto.trim();if(!limpio)throw new ApiError(422,'CAMPO_OBLIGATORIO','Escribe el mensaje.');
+ if(longitudTexto(limpio)>2000)throw new ApiError(400,'TEXTO_DEMASIADO_LARGO',`El mensaje admite hasta 2,000 caracteres; lleva ${longitudTexto(limpio)}. Acórtalo para enviarlo.`);
  return limpio;
 }
 export async function autorizarChat(c,config,auth,{orderId,contextId=null,lock=false}){
@@ -28,7 +28,7 @@ export async function autorizarChat(c,config,auth,{orderId,contextId=null,lock=f
  if(row.review_status==='borrador'&&!row.published_at&&row.captured_by!==auth.user_id||row.discarded_at&&row.captured_by!==auth.user_id)throw new ApiError(403,'NO_AUTORIZADO');
  if(portal&&row.customer_kind==='clinic'){
   const p=(await c.query(`SELECT capture_confirmed_at,visibility FROM customer_portal_settings WHERE laboratory_id=$1 AND customer_id=$2 ${lock?'FOR SHARE':''}`,[config.labId,row.customer_id])).rows[0];
-  if(!p?.capture_confirmed_at||!p.visibility?.includes('ordenes'))throw new ApiError(409,'CONFIGURACION_PENDIENTE','El laboratorio aún no termina de configurar esta función. Comuníquese con el laboratorio.');
+  if(!p?.capture_confirmed_at||!p.visibility?.includes('ordenes'))throw new ApiError(409,'CONFIGURACION_PENDIENTE','El laboratorio aún no termina de configurar esta función. Comunícate con el laboratorio.');
   const budget=await leerAutoridadPresupuestoCaptura(c,config,{order:row,context:resolved.context,userId:auth.user_id,orderReadAllowed:true,lock});
   if(budget.isBudget&&!budget.canViewBudget)throw new ApiError(403,'NO_AUTORIZADO');
  }

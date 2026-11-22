@@ -36,14 +36,14 @@ const cuerpo = z.strictObject({file_name: z.string().trim().min(1).max(255), con
   reference: z.string().trim().min(1).max(200).nullable().optional().default(null)});
 const fila = z.strictObject({nombre: z.string().trim().min(1).max(160), codigo, telefono, email: correo});
 // Mismo texto que TEXTO_INDEPENDIENTES_NO_PERMITIDOS de modulos/dentistas.js.
-const TEXTO_INDEPENDIENTES_NO_PERMITIDOS = 'Este laboratorio no da de alta dentistas independientes como clientes. Dé de alta una clínica o cambie la configuración de Clientes.';
+const TEXTO_INDEPENDIENTES_NO_PERMITIDOS = 'Este laboratorio no da de alta dentistas independientes como clientes. Da de alta una clínica o cambia la configuración de Clientes.';
 const ESTADO_INDEPENDIENTE = 'activo';
 
 const INSTRUCCIONES = [
   'Plantilla de importación de dentistas · Inovatech ERP',
-  'Llene la hoja «Dentistas», un dentista por fila, sin cambiar los encabezados. La columna marcada con «*» es obligatoria.',
-  'Guarde como «Libro de Excel (.xlsx)». El ERP rechaza archivos con macros (.xlsm), formato antiguo (.xls), fórmulas, vínculos externos y objetos incrustados.',
-  'Pegue solo valores: una celda que empiece con = + - @ se rechaza porque Excel la interpretaría como fórmula.',
+  'Llena la hoja «Dentistas», un dentista por fila, sin cambiar los encabezados. La columna marcada con «*» es obligatoria.',
+  'Guarda como «Libro de Excel (.xlsx)». El ERP rechaza archivos con macros (.xlsm), formato antiguo (.xls), fórmulas, vínculos externos y objetos incrustados.',
+  'Pega solo valores: una celda que empiece con = + - @ se rechaza porque Excel la interpretaría como fórmula.',
   'Los renglones cuyo nombre empieza con EJEMPLO se ignoran: no se cargan y no cuentan como error.',
   'Nada viene precargado: lo que deje vacío queda vacío.',
   `Máximo ${MAX_FILAS} dentistas por archivo.`,
@@ -83,13 +83,13 @@ export async function registrar({app, pool, config}) {
     // El encabezado es el primer renglón (1 o 2) cuya celda corresponde a «Nombre del dentista».
     const esCabecera = f => (f ?? []).some(t => foldText(String(t).replace(/\*/g, '')) === CLAVE(COLUMNAS[0]));
     const filaCab = [1, 2].find(n => esCabecera(filasHoja[n]));
-    if (!filaCab) generales.push('No se encontró el encabezado «Nombre del dentista» en el renglón 1 ni en el 2. Use la plantilla del ERP.');
+    if (!filaCab) generales.push('No se encontró el encabezado «Nombre del dentista» en el renglón 1 ni en el 2. Usa la plantilla del ERP.');
     const cabecera = (filasHoja[filaCab] ?? []).map(t => foldText(String(t).replace(/\*/g, '')));
     const idx = Object.fromEntries(COLUMNAS.map(col => [col.k, cabecera.indexOf(CLAVE(col))]));
     if (filaCab) {
       const desconocidas = cabecera.filter(x => x && !COLUMNAS.some(col => CLAVE(col) === x));
       const repetidas = cabecera.filter((x, i) => x && cabecera.indexOf(x) !== i);
-      if (desconocidas.length) generales.push(`Columnas desconocidas: ${desconocidas.join(', ')}. Use la plantilla del ERP.`);
+      if (desconocidas.length) generales.push(`Columnas desconocidas: ${desconocidas.join(', ')}. Usa la plantilla del ERP.`);
       if (repetidas.length) generales.push(`Columnas repetidas: ${[...new Set(repetidas)].join(', ')}.`);
     }
     const datos = [];
@@ -101,7 +101,7 @@ export async function registrar({app, pool, config}) {
     const esEjemplo = ({f}) => foldText(val(f, 'nombre')).startsWith('ejemplo');
     if (filaCab && !datos.length) generales.push('El archivo no tiene dentistas después del encabezado.');
     else if (filaCab && datos.every(esEjemplo)) generales.push('El archivo no tiene dentistas, solo renglones de ejemplo.');
-    if (datos.filter(d => !esEjemplo(d)).length > MAX_FILAS) generales.push(`El archivo tiene ${datos.length} dentistas; el máximo es ${MAX_FILAS}. Divídalo en varias cargas.`);
+    if (datos.filter(d => !esEjemplo(d)).length > MAX_FILAS) generales.push(`El archivo tiene ${datos.length} dentistas; el máximo es ${MAX_FILAS}. Divídelo en varias cargas.`);
     if (generales.length) return {general_errors: generales, lines: [], summary: resumen([])};
 
     const independientes = (await requireSettings(c, config, 'clientes.independientes')).payload.permitir_independientes;
@@ -130,7 +130,7 @@ export async function registrar({app, pool, config}) {
       // Clínicas: cada nombre debe existir una sola vez entre las clínicas (kind='clinic').
       const ids = [];
       const nombresClinica = val(f, 'clinica').split(/[;,]/).map(x => x.trim()).filter(Boolean);
-      if (nombresClinica.length > 1) l.errors.push('Un dentista pide por una sola clínica (o es independiente); este renglón trae varias. Deje una.');
+      if (nombresClinica.length > 1) l.errors.push('Un dentista pide por una sola clínica (o es independiente); este renglón trae varias. Deja una.');
       else for (const nombre of nombresClinica) {
         const hit = clinicasPorNombre.get(foldText(nombre)) ?? [];
         if (!hit.length) l.errors.push(`La clínica «${nombre}» no existe.`);
@@ -146,8 +146,8 @@ export async function registrar({app, pool, config}) {
       const canal = val(f, 'canal');
       const especialidad = esp ? ESPECIALIDADES_VALIDAS[foldText(esp)] : null;
       const canalPref = canal ? CANALES_VALIDOS[foldText(canal)] : null;
-      if (esp && !especialidad) l.errors.push(`Especialidad: «${esp}» no es válida. Use ${Object.values(ESPECIALIDAD_TEXTO).join(', ')}.`);
-      if (canal && !canalPref) l.errors.push(`Canal preferido: «${canal}» no es válido. Use ${Object.values(CANAL_TEXTO).join(', ')}.`);
+      if (esp && !especialidad) l.errors.push(`Especialidad: «${esp}» no es válida. Usa ${Object.values(ESPECIALIDAD_TEXTO).join(', ')}.`);
+      if (canal && !canalPref) l.errors.push(`Canal preferido: «${canal}» no es válido. Usa ${Object.values(CANAL_TEXTO).join(', ')}.`);
       if (d.codigo) {
         if (codigosExistentes.has(d.codigo)) l.errors.push(`El código «${d.codigo}» ya existe.`);
         else if (vistosCodigo.has(d.codigo)) l.errors.push(`El código «${d.codigo}» se repite en el archivo.`);

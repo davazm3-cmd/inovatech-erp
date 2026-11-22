@@ -28,7 +28,7 @@ export async function validarSolicitudCaptura(c,config,schema,raw){
  const n=problems.field_errors.length+problems.work_errors.length;
  if(n){
   const first=clinical[0],status=parsed.success?(first?.codigo==='CONFIGURACION_PENDIENTE'?409:422):400;
-  const error=new ApiError(status,parsed.success?first.codigo:'DATOS_INVALIDOS',`Revise los datos marcados: hay ${n} problema(s).`);
+  const error=new ApiError(status,parsed.success?first.codigo:'DATOS_INVALIDOS',`Revisa los datos marcados: hay ${n} problema(s).`);
   Object.assign(error,problems);if(!parsed.success&&[...syntax.field_errors,...syntax.work_errors].some(x=>x.codigo==='TEXTO_DEMASIADO_LARGO'))error.subcode='TEXTO_DEMASIADO_LARGO';throw error;
  }
  return parsed.data;

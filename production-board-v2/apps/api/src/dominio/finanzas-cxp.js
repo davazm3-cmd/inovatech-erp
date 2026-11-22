@@ -41,7 +41,7 @@ export async function bloquearProveedor(c, config, supplierId) {
 }
 export async function revisionProveedor(c, config, supplierId, expected) {
   const actual = await bloquearProveedor(c, config, supplierId);
-  if (actual !== expected) fail(409, 'SALDO_CAMBIO', `la cuenta del proveedor cambió (revisión vigente ${actual}); vuelva a consultar los saldos`);
+  if (actual !== expected) fail(409, 'SALDO_CAMBIO', `la cuenta del proveedor cambió (revisión vigente ${actual}); vuelve a consultar los saldos`);
   return actual;
 }
 export async function avanzarProveedor(c, config, supplierId) {
@@ -50,7 +50,7 @@ export async function avanzarProveedor(c, config, supplierId) {
 }
 // Adelanta el invariante diferido de 034 para que una violación sea un rechazo de negocio reproducible.
 export async function comprobarSaldosProveedor(c) {
-  await guarded({P0001: [409, 'SALDO_CAMBIO', 'el saldo cambió durante la operación; vuelva a consultar la cuenta del proveedor']},
+  await guarded({P0001: [409, 'SALDO_CAMBIO', 'el saldo cambió durante la operación; vuelve a consultar la cuenta del proveedor']},
     () => c.query('SET CONSTRAINTS public.check_supplier_application IMMEDIATE'));
 }
 

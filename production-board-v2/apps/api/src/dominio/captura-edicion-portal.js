@@ -27,10 +27,10 @@ export async function comprobarReferenciaEdicionPortalCaptura(c,config,{auth,ord
  if(typeof reference!=='string'||!reference)throw new ApiError(409,'COTIZACION_REQUERIDA');
  const old=(await c.query(`SELECT source_order_revision::text,clinical_hash,financial_hash,financial_snapshot FROM capture_edit_order_quote_previews
  WHERE laboratory_id=$1 AND reference_hash=$2 AND purpose='edicion_orden' AND order_id=$3 AND actor_id=$4 AND context_id=$5 AND session_hash=$6 AND expires_at>clock_timestamp()`,[config.labId,digest(reference),orderId,auth.user_id,contextId,auth.token_hash])).rows[0];
- if(!old)throw new ApiError(409,'COTIZACION_REQUERIDA','Vuelva a consultar la cotización de esta edición.');
+ if(!old)throw new ApiError(409,'COTIZACION_REQUERIDA','Vuelve a consultar la cotización de esta edición.');
  const current=snapshotFinancieroCotizacion({built,quote,mapping});
  if(old.source_order_revision!==String(sourceRevision)||old.clinical_hash!==hashCanonical(body)||old.financial_hash!==hashCanonical(current)){
-  const error=new ApiError(409,'COTIZACION_CAMBIO','La cotización cambió. Revísela y vuelva a aceptarla.'),diff=diferenciasCotizacionVista(old.financial_snapshot,current);
+  const error=new ApiError(409,'COTIZACION_CAMBIO','La cotización cambió. Revísala y vuelve a aceptarla.'),diff=diferenciasCotizacionVista(old.financial_snapshot,current);
   error.quote_changes={previous_total:diff.total_anterior,current_total:diff.total_actual,lines:diff.lineas.map(l=>({line_key:l.linea_id,previous_amount:l.anterior?.neto??null,current_amount:l.actual?.neto??null,previous_unit_price:l.anterior?.precio_unitario??null,current_unit_price:l.actual?.precio_unitario??null})),pending_count:current.quote.pendientes.length};throw error;
  }
  return current;

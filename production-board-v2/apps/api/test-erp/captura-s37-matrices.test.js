@@ -70,7 +70,7 @@ function cerradaCommands(f,d){
  return[
   ['editar',()=>post(`${u}/edicion`,{edit:{contract_version:'2',context_id:context,customer_id:d.customer_id,expected_revision:d.revision,reason:'Corrección S37 SINTÉTICA',header:{patient_reference:d.header.patient_reference,requesting_dentist_id:d.header.requesting_dentist_id,dentition:d.header.dentition,received_at:d.header.received_at,requested_due_date:d.header.requested_due_date,instructions:d.header.instructions},tooth_states:d.tooth_states,works:d.works.map(w=>({client_work_key:w.work_id,work_id:w.work_id,catalog_item_id:w.catalog_item_id,catalog_item_version:w.catalog_item_version,quantity:w.quantity,description:w.description,instructions:w.instructions,urgent:w.urgent,requested_due_date:w.requested_due_date,lines:w.lines}))},expected_admin_revision:d.admin_revision,reenviar:false,quote_reference:null})],
   ['archivo (escaneo)',()=>post(`${u}/escaneos`,{context_id:context,url:'https://example.com/cerrada-s37',replaces_link_id:null})],
-  ['archivo (subida)',()=>http.raw(admin,{method:'POST',url:`/api/v1/archivos?entidad=orden&id=${id}&nombre=cerrada-s37.png&visibilidad=operacional`,headers:{'content-type':'image/png','idempotency-key':randomUUID()},payload:PNG})],
+  ['archivo (subida)',()=>http.raw(admin,{method:'POST',url:`/api/v1/archivos?entidad=orden&id=${id}&nombre=cerrada-s37.png&visibilidad=interna`,headers:{'content-type':'image/png','idempotency-key':randomUUID()},payload:PNG})],
   ['nota',()=>http.post(admin,`/api/v1/tablero/ordenes/${id}/notas`,{body:'Nota S37 SINTÉTICA',category:'operativa',type:'aviso',priority:'normal'})],
   ['prueba',()=>post(`${u}/pruebas`,{kind:'catalogo',proof_code:'s37',work_id:d.works[0].work_id})],
   ['fecha (ajuste administrativo)',()=>post(`${u}/ajustes-administrativos`,{context_id:context,expected_revision:d.revision,expected_admin_revision:d.admin_revision,kind:'fechas',received_at:null,requested_due_date:null,reason:'Fecha S37 SINTÉTICA'})],
@@ -155,7 +155,7 @@ for(const cerrada of['entregada','cancelada'])test(`CA-185 orden ${cerrada}: arc
 for(const cerrada of['entregada','cancelada'])test(`CA-185 orden ${cerrada}: imprimir la hoja de producción y el documento se permite`,async()=>{await ready();
  const f=fixtures[cerrada],hoja=await http.raw(admin,{url:`${base}/${f.id}/hoja-produccion`,headers:{'x-order-context':context}});assert.equal(hoja.status,200,JSON.stringify(hoja.body));
  const doc=await http.raw(admin,{url:`${base}/${f.id}/documento-clinica`,headers:{'x-order-context':context}});assert.equal(doc.status,200,JSON.stringify(doc.body));
- const before=await snapshot(f.id),sent=await post(`${base}/${f.id}/hoja-produccion/impresion`,{context_id:context,expected_revision:hoja.body.revision});
+ await snapshot(f.id);const sent=await post(`${base}/${f.id}/hoja-produccion/impresion`,{context_id:context,expected_revision:hoja.body.revision});
  probe('imprimir',cerrada,sent.status,sent.body);assert.equal(sent.status,200,`imprimir ${cerrada}: ${JSON.stringify(sent.body)}`);
 });
 for(const cerrada of['entregada','cancelada'])test(`CA-185 orden ${cerrada}: agrupar en un caso se permite`,async()=>{await ready();
@@ -209,7 +209,7 @@ async function intentoEditar(f,actor,{guardar=false}={}){const d=await dto(f.id)
  return http.post(actor.session,`${base}/${f.id}/edicion`,{edit:e,expected_admin_revision:d.admin_revision,reenviar:false,quote_reference:null},{extraHeaders:{'x-order-context':actor.id}});}
 async function intentoCompromiso(f,actor,dias=14){const d=await dto(f.id);return http.post(actor.session,`${base}/${f.id}/ajustes-administrativos`,{context_id:actor.id,expected_revision:d.revision,expected_admin_revision:d.admin_revision,kind:'compromiso',work_id:d.works[0].work_id,committed_due_date:await diaLab(dias),reason_code:'otro',reason:'Compromiso S43 SINTÉTICO'},{extraHeaders:{'x-order-context':actor.id}});}
 async function intentoFechas(f,actor,dias=20){const d=await dto(f.id);return http.post(actor.session,`${base}/${f.id}/ajustes-administrativos`,{context_id:actor.id,expected_revision:d.revision,expected_admin_revision:d.admin_revision,kind:'fechas',requested_due_date:await diaLab(dias),reason:'Fecha S43 SINTÉTICA'},{extraHeaders:{'x-order-context':actor.id}});}
-async function intentoSubir(f,actor,visibilidad='operacional',extra=''){return http.raw(actor.session,{method:'POST',url:`/api/v1/archivos?entidad=orden&id=${f.id}&nombre=s43-${randomUUID().slice(0,6)}.png&visibilidad=${visibilidad}${extra}`,headers:{'content-type':'application/octet-stream','idempotency-key':randomUUID(),'x-order-context':actor.id},payload:PNG});}
+async function intentoSubir(f,actor,visibilidad='interna',extra=''){return http.raw(actor.session,{method:'POST',url:`/api/v1/archivos?entidad=orden&id=${f.id}&nombre=s43-${randomUUID().slice(0,6)}.png&visibilidad=${visibilidad}${extra}`,headers:{'content-type':'application/octet-stream','idempotency-key':randomUUID(),'x-order-context':actor.id},payload:PNG});}
 async function intentoEnlace(f,actor){return http.post(actor.session,`${base}/${f.id}/escaneos`,{context_id:actor.id,url:'https://example.com/s43-'+randomUUID().slice(0,6),replaces_link_id:null},{extraHeaders:{'x-order-context':actor.id}});}
 
 const labActor=()=>({id:context,session:admin});
@@ -220,7 +220,6 @@ async function celda(etiqueta,f,run,esperado){const antes=await escritos(f.id),r
  if(esperado===null){assert.ok(r.status>=200&&r.status<300,`${etiqueta}: esperaba 2xx y dio ${r.status} ${JSON.stringify(r.body)}`);return r;}
  assert.equal(code(r),esperado,`${etiqueta}: ${r.status} ${JSON.stringify(r.body)}`);assert.equal(r.status,esperado===NOA?403:esperado==='NO_ENCONTRADO'?404:409,etiqueta);
  assert.deepEqual(await escritos(f.id),antes,`${etiqueta}: no debe escribir`);return r;}
-const soloErr=(ok,otros)=>Object.fromEntries(ESTADOS.map(s=>[s,ok.includes(s)?null:otros[s]??T2]));
 
 // §9.6 «Editar el contenido (laboratorio)»: borrador su autor, presupuesto/por aceptar/devuelta sí, aceptada con motivo, entregada y cancelada no.
 // En producción y terminada la SPEC dice «solo fechas e instrucciones comunes». /edicion rechaza con PRECIO_CONGELADO (src/dominio/captura-edicion-nativa.js:38);
@@ -279,7 +278,7 @@ test('CA-187 trabajos que faltan: solo en Aceptada y En producción con modo «P
  for(const st of['borrador','presupuesto','por_aceptar','devuelta','entregada','cancelada']){const f=fixtures[st];
   const antes=await escritos(f.id),d=await dto(f.id),r=await post(`${base}/${f.id}/incorporacion`,{context_id:context,expected_revision:d.admin_revision,expected_order_revision:d.revision,quote_revision:f.quoteRevision??'1',work_ids:null});
   assert.equal(r.status,409,`incorporar ${st}: ${JSON.stringify(r.body)}`);assert.deepEqual(await escritos(f.id),antes,`incorporar ${st} no debe escribir`);}
- const rec=await actores(),f=fixtures.aceptada,d=await dto(f.id),antes=await escritos(f.id);
+ await actores();const f=fixtures.aceptada,d=await dto(f.id),antes=await escritos(f.id);
  const r=await http.post(recepcion.session,`${base}/${f.id}/incorporacion`,{context_id:recepcion.id,expected_revision:d.admin_revision,expected_order_revision:d.revision,quote_revision:f.quoteRevision,work_ids:null},{extraHeaders:{'x-order-context':recepcion.id}});
  assert.equal(r.status,403,JSON.stringify(r.body));assert.deepEqual(await escritos(f.id),antes);
 });

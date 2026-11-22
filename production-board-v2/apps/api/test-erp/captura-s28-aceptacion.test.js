@@ -55,7 +55,7 @@ async function aceptar(who,id,quoteRevision,context=env.context){
  return http.post(who,`${base}/${id}/aceptacion`,{context_id:context,expected_revision:d.admin_revision,expected_order_revision:d.revision,quote_revision:quoteRevision,priority:'normal',site_id:null,observations:null,
   commitments:d.works.map(w=>({work_id:w.work_id,committed_due_date:day,requested_due_date_response:null,reason_code:'otro',reason:'Compromiso SINTÉTICO'}))},{headers:{'x-order-context':context}});
 }
-test('V-080: aceptar con un precio faltante da el texto con economía y el de «avise» sin ella; la orden no se acepta',async()=>{
+test('V-080: aceptar con un precio faltante da el texto con economía y el de «avisa» sin ella; la orden no se acepta',async()=>{
  const item=await parcialAcrilicaSonda(env),o=await ordenSinPrecio(item);
  assert.equal(o.quote.total,null);await enviar(o.id);
  const con=await aceptar(admin,o.id,o.quote.quote_revision);assert.equal(con.status,409,JSON.stringify(con.body));assert.equal(con.body.code,'ACEPTACION_INCOMPLETA');

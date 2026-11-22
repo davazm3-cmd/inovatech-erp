@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { lazySegura as lazy, motivoParaNoRecargar } from '@/lib/recargaSegura';
 import { Navigate, useLocation, useNavigate, useNavigationType } from 'react-router-dom';
 import { Helmet } from 'react-helmet';
 import { toast } from 'sonner';
@@ -6,18 +7,10 @@ import { AlertTriangle, Loader2, RefreshCw } from 'lucide-react';
 import { MODULES, canSeeModule, pantallaInicio, puedeAbrir, botonVolver } from '@/lib/orderConfig';
 import Sidebar, { SidebarContent } from '@/components/layout/Sidebar';
 import TopBar from '@/components/layout/TopBar';
+import { salirConGuarda } from '@/lib/guardaSalida';
 import ExecutiveBar, { modoBarra, leerPreferenciaBarra, guardarPreferenciaBarra } from '@/components/layout/ExecutiveBar';
 import AvisoEntorno from '@/components/layout/AvisoEntorno';
 import AvisoConfiguracion from '@/components/layout/AvisoConfiguracion';
-import OrdenesPage from '@/components/ordenes/OrdenesPage';
-import ProduccionPage from '@/components/produccion/ProduccionPage';
-import InventariosPage from '@/components/inventarios/InventariosPage';
-import FinanzasPage from '@/components/finanzas/FinanzasPage';
-import LogisticaPage from '@/components/logistica/LogisticaPage';
-import InteligenciaPage from '@/components/inteligencia/InteligenciaPage';
-import EquiposPage from '@/components/equipos/EquiposPage';
-import DentistasPage from '@/components/dentistas/DentistasPage';
-import ConfiguracionPage from '@/components/configuracion/ConfiguracionPage';
 import MiCuenta from '@/components/configuracion/MiCuenta';
 import { InventariosProvider } from '@/components/inventarios/InventariosContext';
 import { Button } from '@/components/ui/button';
@@ -35,6 +28,16 @@ import { useCommand } from '@/lib/useApi';
 import { stationLabel } from '@/lib/flow';
 import { anotarPestana, destinoSinModulos, direccionDe, leerDireccion, pantallaPedida, pestanaRestaurable } from '@/lib/navegacion';
 import { useContextosCaptura } from '@/lib/contextosCaptura';
+// Hoja de ruta, fila 28: cada módulo se descarga la primera vez que se abre.
+const OrdenesPage = lazy(() => import('@/components/ordenes/OrdenesPage'));
+const ProduccionPage = lazy(() => import('@/components/produccion/ProduccionPage'));
+const InventariosPage = lazy(() => import('@/components/inventarios/InventariosPage'));
+const FinanzasPage = lazy(() => import('@/components/finanzas/FinanzasPage'));
+const LogisticaPage = lazy(() => import('@/components/logistica/LogisticaPage'));
+const InteligenciaPage = lazy(() => import('@/components/inteligencia/InteligenciaPage'));
+const EquiposPage = lazy(() => import('@/components/equipos/EquiposPage'));
+const DentistasPage = lazy(() => import('@/components/dentistas/DentistasPage'));
+const ConfiguracionPage = lazy(() => import('@/components/configuracion/ConfiguracionPage'));
 
 // Comando sobre una Unidad de Producción con aviso del resultado. Los rechazos del servidor (revisión cambiada,
 // calidad pendiente, permiso) se muestran tal cual y el tablero se vuelve a leer. `enviar` es el de useCommand: conserva la
@@ -47,10 +50,10 @@ async function comandoUP(enviar, path, body, { ok, reload }) {
   } catch (e) {
     if(e.code==='AVISO_SIN_MOTIVO'){
       const items=e.body?.acceptance_errors?.map(p=>`• ${p.message}`).join('\n')??'';
-      const reason=window.prompt(`Hay pruebas abiertas en el trabajo. Revise la lista y confirme con un motivo para continuar:\n${items}\n\nMotivo (máximo 500 caracteres):`);
+      const reason=window.prompt(`Hay pruebas abiertas en el trabajo. Revisa la lista y confirma con un motivo para continuar:\n${items}\n\nMotivo (máximo 500 caracteres):`);
       if(reason===null)return null;
       const clean=reason.trim();
-      if(!clean||Array.from(clean).length>500){toast.error('Escriba un motivo de hasta 500 caracteres para confirmar.');return null;}
+      if(!clean||Array.from(clean).length>500){toast.error('Escribe un motivo de hasta 500 caracteres para confirmar.');return null;}
       try{
         const confirmed=await enviar(path,{...body,motivo_pruebas:clean});
         if(ok)toast.success(typeof ok==='function'?ok(confirmed):ok);
@@ -62,6 +65,54 @@ async function comandoUP(enviar, path, body, { ok, reload }) {
   } finally {
     reload();
   }
+}
+
+
+// Cambio de módulo (B03, David, 2026-11-21). React Router hace el cambio de `?modulo` como transición y React sostiene la
+// pantalla anterior mientras se descarga la parte del módulo nuevo; esa pantalla, con la dirección ya cambiada, sigue viva y
+// consultando. Por eso cada módulo lleva su propia clave en el punto de espera: sin nada que perder, el módulo saliente se
+// desmonta de inmediato. Si hay algo que perder (la regla de lib/recargaSegura.js: cambios sin guardar, texto escrito o una
+// escritura en curso), la clave no cambia y la pantalla anterior se sostiene como antes, para que un fallo de descarga no la
+// pierda (aviso con «Seguir aquí»).
+function useClaveModulo(modulo) {
+  const mostrada = useRef({ modulo, clave: `${modulo}#0`, n: 0 });
+  const actual = mostrada.current;
+  let siguiente = actual;
+  if (modulo !== actual.modulo) {
+    siguiente = motivoParaNoRecargar() !== null
+      ? { modulo, clave: actual.clave, n: actual.n }
+      : { modulo, clave: `${modulo}#${actual.n + 1}`, n: actual.n + 1 };
+  }
+  useEffect(() => { mostrada.current = siguiente; });
+  return { clave: siguiente.clave, sostenida: modulo !== actual.modulo && siguiente.clave === actual.clave };
+}
+// «Cargando módulo…» solo si la espera pasa de 300 ms; antes, nada (el área queda en blanco o con la pantalla sostenida).
+function useDespuesDe(ms, activo = true) {
+  const [listo, setListo] = useState(false);
+  useEffect(() => {
+    setListo(false);
+    if (!activo) return undefined;
+    const t = setTimeout(() => setListo(true), ms);
+    return () => clearTimeout(t);
+  }, [ms, activo]);
+  return activo && listo;
+}
+function CargandoModulo() {
+  const visible = useDespuesDe(300);
+  if (!visible) return <div className="flex flex-1" aria-hidden="true" />;
+  return <div className="flex flex-1 items-center justify-center gap-2 text-sm text-muted-foreground" role="status"><Loader2 className="h-4 w-4 animate-spin" /> Cargando módulo…</div>;
+}
+// Pantalla sostenida: el clic se registró aunque el módulo nuevo aún no esté; aviso encima de la pantalla anterior.
+function CargandoSobrePantalla({ activo }) {
+  const visible = useDespuesDe(300, activo);
+  if (!visible) return null;
+  return (
+    <div className="pointer-events-none absolute inset-x-0 top-2 z-20 flex justify-center">
+      <div className="flex items-center gap-2 rounded-md border bg-background px-3 py-1.5 text-sm text-muted-foreground shadow-sm" role="status" data-testid="cargando-modulo-sostenido">
+        <Loader2 className="h-4 w-4 animate-spin" /> Cargando módulo…
+      </div>
+    </div>
+  );
 }
 
 const DashboardPage = () => {
@@ -86,9 +137,16 @@ const DashboardPage = () => {
     const mismo = destino === activeModule;
     // Mismo módulo sin pestaña que anotar: nada que cambiar (la página aplica la navegación rápida por su cuenta).
     if (mismo && !pestanaRestaurable(destino, tab, can)) return;
+    if (!mismo) setModuloPedido(destino);
     navigate({ pathname: location.pathname, search: direccionDe(destino, tab, can) }, { replace: mismo });
   };
   const setActiveModule = (id) => irA(id);
+  // Módulo pedido con un clic (actualización urgente: se ve aunque la transición siga pendiente). Se olvida en cuanto la
+  // dirección mostrada cambia (el módulo nuevo ya está, o «Seguir aquí» volvió atrás).
+  const [moduloPedido, setModuloPedido] = useState(null);
+  useEffect(() => { setModuloPedido(null); }, [location.key]);
+  const { clave: claveModulo } = useClaveModulo(activeModule);
+  const esperandoModulo = Boolean(moduloPedido && moduloPedido !== activeModule);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   // Encabezado operacional: expandido al entrar, compacto al hacer scroll.
   const [headerCompact, setHeaderCompact] = useState(false);
@@ -310,9 +368,10 @@ const DashboardPage = () => {
         <TopBar
           modules={modules}
           activeModule={activeModule}
-          onModuleChange={setActiveModule}
+          // Cambiar de módulo desde la barra pasa por la guarda del módulo visible (borradores de Configuración).
+          onModuleChange={(id) => (id === activeModule ? setActiveModule(id) : salirConGuarda(() => setActiveModule(id)))}
           onOpenMobileNav={() => setMobileNavOpen(true)}
-          onOpenCuenta={() => irA('cuenta')}
+          onOpenCuenta={() => (activeModule === 'cuenta' ? irA('cuenta') : salirConGuarda(() => irA('cuenta')))}
         />
         {verFlujo && (
           // AUD-65: los indicadores llevan a Producción solo si la sesión puede abrirla (quien lee Órdenes sin Producción los ve sin enlace).
@@ -326,7 +385,9 @@ const DashboardPage = () => {
           </div>
         )}
         <AvisoConfiguracion pendientes={op.configPendiente} can={can} onAbrir={(categoria) => abrir({ module: 'configuracion', tab: categoria })} />
-        <Region id="contenido" tabIndex={-1} className="flex min-h-0 flex-1 flex-col outline-none">
+        <Region id="contenido" tabIndex={-1} className="relative flex min-h-0 flex-1 flex-col outline-none">
+        <CargandoSobrePantalla activo={esperandoModulo} />
+        <Suspense key={claveModulo} fallback={<CargandoModulo />}>
         {tituloOculto && <h1 className="sr-only">{tituloOculto}</h1>}
         {op.status === 'loading' || (modules.length === 0 && !sinModulos) ? (
           <div className="flex flex-1 items-center justify-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /> Cargando datos del laboratorio…</div>
@@ -407,6 +468,7 @@ const DashboardPage = () => {
             quickNav={quickNav}
           />
         ) : null /* H-104: todo módulo visible tiene su página; ya no hay pantalla de relleno del prototipo. */}
+        </Suspense>
         </Region>
       </div>
     </div>

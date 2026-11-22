@@ -1,7 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {randomUUID} from 'node:crypto';
-import {owner,config,nuevaApp,cliente,sesion,capturarOrden} from './helpers.js';
+import {nuevaApp,cliente,sesion,capturarOrden} from './helpers.js';
 
 // Un comando que deja marca anuncia antes del COMMIT y confirma después; uno exento (corte de lectura) no; una repetición
 // idempotente no escribe y no avisa; un rechazo terminal también deja marca y avisa. (El caso «revertida cancela» se

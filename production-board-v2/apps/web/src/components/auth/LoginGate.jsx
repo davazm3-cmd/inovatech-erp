@@ -17,7 +17,7 @@ export default function LoginGate({ children }) {
           <p className="mt-6 inline-flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /> Verificando sesión…</p>
         ) : status === 'anonymous' ? (
           <>
-            <p className="mt-6 text-sm">Inicie sesión con su usuario del laboratorio.</p>
+            <p className="mt-6 text-sm">Inicia sesión con tu usuario del laboratorio.</p>
             <Button className="mt-4 w-full gap-2" onClick={login}><LogIn className="h-4 w-4" /> Iniciar sesión</Button>
           </>
         ) : (

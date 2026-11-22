@@ -27,7 +27,7 @@ test('A-09 / V-073: concepto de Fija en un trabajo de Implantes da 422 CONCEPTO_
  const work={...trabajoSonda(guia,lineaSonda(guia,{quantity:'1'})),selected_type:'implante'},antes=await ordenes();
  const r=await env.post('/api/v1/captura/ordenes',cuerpoSonda(env,[work]));
  assert.equal(r.status,422,JSON.stringify(r.body));assert.equal(r.body.code,'CONCEPTO_DE_OTRO_TIPO');
- assert.equal(r.body.message,'Guía quirúrgica S25T1 SINTÉTICA es de Fija y este trabajo es de Implantes. Búsquelo en su tipo o cambie el tipo del trabajo.');
+ assert.equal(r.body.message,'Guía quirúrgica S25T1 SINTÉTICA es de Fija y este trabajo es de Implantes. Búscalo en su tipo o cambia el tipo del trabajo.');
  assert.equal(await ordenes(),antes);
 });
 
@@ -58,7 +58,7 @@ test('V-359: en una orden enviada, cambiar el concepto de un trabajo a otro tipo
  const trabImp={...trabajoSonda(implante,lineaSonda(implante,{teeth:[{tooth:11,role:'unidad'}]})),client_work_key:trabajo.client_work_key,work_id:work,selected_type:'implante'};
  const r=await env.post(`/api/v1/captura/ordenes/${id}/edicion`,{edit:{...body,expected_revision:dto.revision,reason:'Cambio de tipo V359 SINTÉTICO',works:[trabImp]},expected_admin_revision:dto.admin_revision,reenviar:false,quote_reference:null});
  assert.equal(r.status,422,JSON.stringify(r.body));assert.equal(r.body.code,'TIPO_NO_EDITABLE');
- assert.equal(r.body.message,'Después de enviar, el tipo de un trabajo no cambia: retire el trabajo y agregue otro.');
+ assert.equal(r.body.message,'Después de enviar, el tipo de un trabajo no cambia: retira el trabajo y agrega otro.');
  const w=(await owner.query('SELECT work_revision::text r FROM works WHERE laboratory_id=$1 AND id=$2',[config.labId,work])).rows[0];assert.equal(w.r,'1');
  const despues=await env.dto(id);assert.equal(despues.revision,dto.revision);assert.equal(despues.works[0].selected_type,'fija');
 });

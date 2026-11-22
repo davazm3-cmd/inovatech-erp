@@ -21,7 +21,7 @@ import {rutaAutomaticaTrabajo, registrarAjustesRuta, ajusteRutaManual} from '../
 import {mensajeObservacionesLargas} from '../../../../shared/captura-textos.mjs';
 import {textoPreciosFaltantes} from '../../../../shared/captura-textos-cotizacion.mjs';
 import {ESTADO_GENERAL_SQL, UNIDADES_LATERAL, COBRO_LATERAL, POR_DECIDIR_SQL, cotizar, sugerirCompromiso, crearCargoDeOrden, eventoOrden,
-  llegoATerminada, MOTIVO_CANCELACION_MAX, validarFechasCabecera} from '../dominio/ordenes.js';
+  llegoATerminada, validarFechasCabecera} from '../dominio/ordenes.js';
 import {incorporarTrabajos, entregarUnidades, cancelarUnidadesDeOrden, bloquearEnviosDe} from '../dominio/flujo.js';
 import {copiarEstadosOdontograma} from '../dominio/captura-odontograma.js';
 import {vistaPreviaCotizacionCaptura} from '../dominio/captura-cotizacion-registro.js';
@@ -1181,7 +1181,7 @@ export async function registrar({app, pool, config}) {
         requireAny(auth, ...LEER);
         const q = parse(z.strictObject({dia_desde: z.iso.date().optional(), dia_hasta: z.iso.date().optional()}), req.query ?? {});
         if (q.dia_desde && q.dia_hasta && q.dia_desde > q.dia_hasta) fail(400, 'DATOS_INVALIDOS', 'El intervalo de fechas es inválido.');
-        if (exportando) fail(429, 'EXPORTACION_EN_CURSO', 'Hay otra exportación en curso; inténtelo al terminar.');
+        if (exportando) fail(429, 'EXPORTACION_EN_CURSO', 'Hay otra exportación en curso; inténtalo al terminar.');
         exportando = true; acquired = true;
         const today = await labToday(c, config), calendario = await leerCalendarioPlazos(c, config, today);
         const economia = verEconomia(auth), pacientes = labScope(auth, EXPORTAR_PACIENTES);
