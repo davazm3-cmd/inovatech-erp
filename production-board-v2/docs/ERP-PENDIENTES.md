@@ -6889,3 +6889,23 @@ preguntar y los borradores se pierden sin aviso. Se comprobó el 2026-11-22 en e
 el clic en «Producción diaria» llevó a Producción sin la confirmación. **Arreglo previsto (David, 2026-11-22):** la guarda dentro
 de `irA`, en rama propia después del PR #182. El caso b) de `tests/erp-recarga-parte.e2e.mjs` usa hoy ese indicador para salir
 de Configuración con el borrador; se revisa con ese arreglo.
+
+### Mi cuenta no se sostiene al cambiar de módulo (2026-11-22)
+
+Con un borrador en Mi cuenta y la parte del módulo de destino sin llegar, el aviso aparece pero el formulario ya se desmontó:
+el borrador se pierde y el aviso dice «Escribiste en un campo…» en vez de «Hay cambios sin guardar» (su marca se fue con él).
+**Causa confirmada en el código:** `DashboardPage.jsx` elige el contenedor de `#contenido` según el módulo
+(`const Region = activeModule === 'cuenta' ? 'div' : 'main'`, porque Mi cuenta dibuja su propio `<main>`). Al salir de Mi cuenta
+el tipo de elemento pasa de `div` a `main` y React desmonta todo lo que cuelga de él, `Suspense` incluido, así que la pantalla
+anterior no puede sostenerse. Se corrige en la rama de la guarda dentro de `irA` (David, 2026-11-22).
+
+### Cerrar la pestaña con un borrador solo pide confirmación en Configuración y en Captura (2026-11-22)
+
+Pantallas con marca propia (`useCambiosSinGuardar`) cuyo borrador **no** pide confirmación al cerrar o recargar la pestaña
+(`beforeunload`):
+- Mi cuenta: perfil (`mi-cuenta-perfil`) y preferencias (`mi-cuenta-preferencias`), `components/configuracion/MiCuenta.jsx`.
+- Editor de rutas de Producción (`editor-ruta`), `components/produccion/rutas/EditorRuta.jsx`.
+- Dentro de Configuración, Tiempos (`tiempos`), Checklist (`checklist`) y Precios (`precios`): tienen marca propia, pero no
+  avisan a Configuración de sus borradores (solo las secciones de `Ambitos.jsx` llaman a `borradores.marcar`). Por eso no
+  piden confirmación al cerrar la pestaña, y tampoco la guarda de salida del #203 las protege, que solo mira esos borradores.
+Sí la piden: Configuración (secciones de `Ambitos.jsx`) y Captura (`CapturaOrdenPage.jsx` y sus paneles). Sin decisión todavía.
