@@ -107,6 +107,16 @@ function frescura() {
   return Object.freeze({panelMs: valor('ERP_FRESCURA_PANEL_S', 60), reportesMs: valor('ERP_FRESCURA_REPORTES_S', 900)});
 }
 
+// Alta clásica (POST /api/v1/orders, sin la Captura; David, 2026-11-23): solo para pruebas. En desarrollo siempre está
+// abierta; fuera de desarrollo solo donde ERP_ALTA_CLASICA=pruebas (Railway «rendimiento», herramientas de volumen). En
+// «production» no se declara: el alta responde 403 y las órdenes se registran desde la Captura.
+function altaClasicaPruebas() {
+  const raw = env('ERP_ALTA_CLASICA');
+  if (raw === undefined) return false;
+  if (raw !== 'pruebas') throw new Error('ERP_ALTA_CLASICA inválido: solo «pruebas» (o sin declarar)');
+  return true;
+}
+
 export function cargarConfig() {
   if (Number(process.versions.node.split('.')[0]) !== 22) throw new Error('Usar Node 22 (.nvmrc).');
   const entorno = env('APP_ENV');
@@ -114,7 +124,7 @@ export function cargarConfig() {
   for (const retirada of ['APP_MODE', 'APP_PROFILE', 'APP_H021_DATABASE']) {
     if (env(retirada)) throw new Error(`${retirada} ya no se usa: la configuración sale de APP_ENV y sus variables.`);
   }
-  return Object.freeze({... (entorno === 'produccion' ? produccion() : desarrollo()),almacenamientoArchivos:configAlmacenamientoArchivos(process.env,{produccion:entorno==='produccion'}),frescura:frescura()});
+  return Object.freeze({... (entorno === 'produccion' ? produccion() : desarrollo()),almacenamientoArchivos:configAlmacenamientoArchivos(process.env,{produccion:entorno==='produccion'}),frescura:frescura(),altaClasicaPruebas:altaClasicaPruebas()});
 }
 
 export function ownerDb(config) {
