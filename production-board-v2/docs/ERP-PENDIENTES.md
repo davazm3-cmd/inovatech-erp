@@ -6938,7 +6938,7 @@ anterior no puede sostenerse. Se corrige en la rama de la guarda dentro de `irA`
 **Corregido en `fix/guarda-salida-ira` (2026-11-22):** `#contenido` es siempre el mismo `<main>` y Mi cuenta ya no dibuja el suyo
 (sigue habiendo una sola región principal). Lo comprueba `erp-recarga-parte` b).
 
-### Cerrar la pestaña con un borrador solo pide confirmación en Configuración y en Captura (2026-11-22)
+### Cerrar la pestaña con un borrador solo pide confirmación en Configuración y en Captura (2026-11-22) · RESUELTO en #209
 
 Pantallas con marca propia (`useCambiosSinGuardar`) cuyo borrador **no** pide confirmación al cerrar o recargar la pestaña
 (`beforeunload`):
@@ -6948,6 +6948,10 @@ Pantallas con marca propia (`useCambiosSinGuardar`) cuyo borrador **no** pide co
   avisan a Configuración de sus borradores (solo las secciones de `Ambitos.jsx` llaman a `borradores.marcar`). Por eso no
   piden confirmación al cerrar la pestaña, y tampoco la guarda de salida del #203 las protege, que solo mira esos borradores.
 Sí la piden: Configuración (secciones de `Ambitos.jsx`) y Captura (`CapturaOrdenPage.jsx` y sus paneles). Sin decisión todavía.
+**Resuelto en el PR #209 (`fb25ce2`, 2026-11-22):** regla única de cambios sin guardar. Toda pantalla con marca propia
+(Configuración, Tiempos, Checklist, Precios, Mi cuenta y el editor de rutas) pide confirmación al cerrar la pestaña y al cambiar
+de módulo con el diálogo «Cambios sin guardar»; Captura conserva el suyo. Siguen abiertos Atrás/Adelante del navegador y la
+navegación dentro de Producción (anotados por el #209).
 
 ### Git · el gancho pre-push escribió en el repositorio real (incidente del 2026-11-22, corregido en el PR #205)
 - **Qué pasó.** El primer push con el gancho `.githooks/pre-push` activo (tras la fusión del #182) dejó `core.bare=true` y un usuario «Recuperación de prueba» en `.git/config`, y añadió commits «fixture» a las dos ramas que se subían (`fix/guarda-salida-ira` y `fix/dialogo-saldo-cobranza`), cuyos índices quedaron con el árbol de prueba. El gancho falló y nada llegó a GitHub.
@@ -6985,12 +6989,16 @@ Sí la piden: Configuración (secciones de `Ambitos.jsx`) y Captura (`CapturaOrd
   - Un PDF de prueba se sube a un cliente y se descarga idéntico.
   - «Duplicar» abre la Captura con la copia de la orden y su contexto. Con un solo contexto, la Captura no muestra el
     selector «Contexto de captura»; es así por diseño desde `a4237e7`.
-- **Pendiente: el CI completo con navegador.**
+- **Pendiente (ya hecho, ver abajo): el CI completo con navegador.**
   - La corrida manual 45068733838 sobre `bd346b8` pasó base, API y migrador.
   - El job de navegador se detuvo en la 5.ª suite de 72.
   - Ni sus reintentos ni la corrida 45075514379 arrancaron, por la facturación.
   - Desde el PR #216 el job corre las 72 suites, las reporta y sube trazas y capturas de las que fallen.
   - Falta lanzarlo cuando la facturación lo permita.
+- **Hecho (2026-11-22 y 2026-11-23).** El CI completo con navegador corrió en 45107069590 (72 suites; las dos que fallaron se
+  corrigieron en #219 y #221) y en 45220444315 sobre `dev` `0119229`, antes del PR #224 a main: navegador, migrador y job barato
+  en verde; la API, 1654/1 por la intermitente de `corte-version` (causa y arreglo en «Versiones viejas: 40001 en los cortes
+  simultáneos»).
 
 ### «Duplicar» en `erp-browser`: la prueba nunca duplicó (2026-11-22) · RESUELTO en #218 y #219
 - **Qué falló.** En el CI falló `erp-browser.e2e.mjs` («recepción: «Duplicar» del tablero abre la Captura…»), esperando
@@ -7019,3 +7027,29 @@ Sí la piden: Configuración (secciones de `Ambitos.jsx`) y Captura (`CapturaOrd
   nada: el clic no abre la ventana ni avisa.
 - **Cómo se vio.** Lo destapó `erp-cabeceras`, que se corrigió en el PR #214 para que espere la lista.
 - **Sin decisión.** Opciones: avisar que la lista aún carga, deshabilitar la opción o imprimir al terminar.
+
+### Versiones viejas: 40001 en los cortes simultáneos (2026-11-23) · RESUELTO
+- **Qué falló.** En el CI (corridas de #223 y 45220444315), `corte-version` «20 cortes simultáneos…» terminó con 19 reintentos
+  40001; en el arnés pasaba 10/10.
+- **Causa (reproducida).** Cada corte de Producción y de Órdenes borraba las versiones de más de seis minutos dentro de su
+  transacción REPEATABLE READ. Con versiones viejas en la base (el CI corre la suite completa, que dura más de seis minutos), los
+  cortes simultáneos borraban las mismas filas y todos menos uno chocaban (40001) y se repetían completos. Con cinco versiones
+  viejas sembradas la prueba falla 3/3 en el arnés; sin ellas pasa. Órdenes tenía el mismo defecto.
+- **Arreglo.** La limpieza corre después del COMMIT del corte, fuera de su transacción, una a la vez por tabla en el proceso
+  (`limpiarTrasConfirmar` en `dominio/version-tablero.js`); si falla, la repite el siguiente corte. `corte-version` y
+  `corte-ordenes-version` siembran versiones viejas y comprueban además que la limpieza las borra; sin el arreglo ambas fallan.
+- **`refrescador-tablero` «dos comandos con marca solapados» (9/10).** El ayudante `capturarOrden` escribía `orden_enviada`
+  directo en la base tras el alta: esa escritura deja marca de Unidades sin aviso al refrescador y, si el refresco ya había tomado
+  su instantánea, el primer lector producía. La prueba usa `emitirEvento:false`, como las dos anteriores (decisión 35); sus
+  aserciones no cambian. 12/12 tras el cambio (antes 5/6).
+
+### `ruta-metal-220` b), c) y d) fallan si el primer cliente tiene sucursal (intermitente previa, 2026-11-23) · ABIERTO
+- **Qué pasa.** En la suite completa de API (grupo común) fallaron 1 de 2 veces con `409 SUCURSAL_PENDIENTE`; sobre `dev`
+  `0119229` el mismo grupo pasó.
+- **Causa (reproducida sobre `dev`).** `prepararContextoSondas` (`captura-paridad-clinica-builder.mjs`) usa el primer cliente
+  con dentista activo (`ORDER BY customer_id`). `captura-usuarios-portal` CA-028 da de alta una sucursal activa en la primera
+  clínica con dentista, también por id. Cuando ambas coinciden (depende de los clientes con id aleatorio que crearon las pruebas
+  anteriores), el dentista de la sonda no tiene sucursal y la Captura exige una (respuesta 26). Sembrar una sucursal activa en
+  ese cliente reproduce las tres fallas.
+- **Arreglo propuesto, sin aplicar.** Que la sonda vincule a su dentista con una sucursal activa si el cliente la tiene, como ya
+  hace `capturarOrden` en `helpers.js`. No cambia ninguna aserción.
