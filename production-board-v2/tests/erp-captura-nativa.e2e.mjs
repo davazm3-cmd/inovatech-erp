@@ -2,6 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
+import {existsSync} from 'node:fs';
 import {chromium} from 'playwright';
 import pg from 'pg';
 import {dentistaDeCliente,elegirDentista} from './_selector-dentista.mjs';
@@ -120,6 +121,8 @@ test('Captura nativa: OIDC, borrador privado, recarga, edición de la misma orde
   const read=(await db.query('SELECT last_read_seq FROM order_message_reads WHERE laboratory_id=$1 AND order_id=$2 AND user_id=$3',[LAB_ID,receipt.order_id,messages[0].author_id])).rows[0];
   assert.equal(Number(read.last_read_seq),1);
   assert.deepEqual(errors,[]);
-  await page.screenshot({path:'/Users/dav/Documents/APPS IA/inovatech-captura-evidencia/editor-nativo.png',fullPage:true});
+  // Evidencia local opcional: la carpeta solo existe en el Mac de desarrollo; en el CI no se guarda.
+  const evidencia='/Users/dav/Documents/APPS IA/inovatech-captura-evidencia';
+  if(existsSync(evidencia))await page.screenshot({path:`${evidencia}/editor-nativo.png`,fullPage:true});
  }finally{await browser.close();await db.end();}
 });
