@@ -356,6 +356,40 @@ test('recepción: «Duplicar» del tablero abre la Captura de orden con su conte
   await context.close();
 });
 
+// Solo se ofrece «Duplicar» en órdenes que salieron de la Captura (captura-v1), la misma condición con la que la API acepta
+// duplicarlas; en las demás (aquí, las de demostración de la semilla) no aparece ni en el detalle ni en el menú de la tarjeta.
+test('recepción: «Duplicar» solo aparece en órdenes de la Captura, en el detalle y en el menú de la tarjeta', async () => {
+  const {context, page, errores} = await login('recepcion');
+  const [recepcion] = await q(`SELECT c.id FROM order_contexts c WHERE c.user_id=$1
+    AND c.kind='lab_staff' AND c.customer_id IS NULL AND c.capture_duty='reception' AND c.active`, [RECEPCION_ID]);
+  const captura = await ordenDeCaptura(page, recepcion.id);
+  const [{folio: deCaptura}] = await q(`SELECT oa.folio FROM order_admin oa WHERE oa.order_id=$1`, [captura.id]);
+  const [{folio: deDemostracion}] = await q(`SELECT oa.folio FROM order_admin oa JOIN orders o ON o.id=oa.order_id JOIN customer_profiles cp ON cp.customer_id=o.customer_id
+    WHERE o.contract_version=2 AND o.capture_schema IS NULL AND oa.folio IS NOT NULL AND cp.status='activo' ORDER BY oa.folio_number LIMIT 1`);
+  await page.reload();
+  const buscar = page.getByPlaceholder('Buscar orden, paciente o dentista…');
+  const ofrece = async (folio) => {
+    await page.setViewportSize({width: 1500, height: 950});
+    await buscar.fill(folio);
+    await page.locator('table tbody tr', {hasText: folio}).first().click();
+    const detalle = page.getByRole('dialog');
+    await detalle.getByText(folio).first().waitFor();
+    const enDetalle = await detalle.getByRole('button', {name: 'Duplicar', exact: true}).count();
+    await page.keyboard.press('Escape');
+    await detalle.waitFor({state: 'hidden'});
+    await page.setViewportSize({width: 390, height: 844});
+    await page.getByRole('button', {name: 'Acciones de la orden', exact: true}).first().click();
+    await page.getByRole('menuitem', {name: 'Ver detalle'}).waitFor();
+    const enMenu = await page.getByRole('menuitem', {name: 'Duplicar orden'}).count();
+    await page.keyboard.press('Escape');
+    return {enDetalle, enMenu};
+  };
+  assert.deepEqual(await ofrece(deCaptura), {enDetalle: 1, enMenu: 1}, 'la orden de la Captura ofrece «Duplicar»');
+  assert.deepEqual(await ofrece(deDemostracion), {enDetalle: 0, enMenu: 0}, 'la orden que no salió de la Captura no lo ofrece');
+  assert.deepEqual(errores, []);
+  await context.close();
+});
+
 test('técnico: completar una estación con material previsto ofrece el consumo; se registra con lote y la UP avanza', async () => {
   // Preparación: una UP en flujo cuya receta prevé material (reservado y pendiente, sin material ya entregado de ese
   // artículo: el consumo es directo de un almacén) en su nodo actual o en uno posterior; coordinación la lleva con comandos
