@@ -6961,3 +6961,61 @@ Sí la piden: Configuración (secciones de `Ambitos.jsx`) y Captura (`CapturaOrd
 - **Regla (David, 2026-11-22).** Ninguna rama creada después de la fusión del #182 se sube sin integrar antes `dev` con el #205.
   - El gancho que corre es el `.githooks/pre-push` del worktree desde el que se hace push, porque `core.hooksPath=.githooks` es relativo. Antes de subir, ese archivo debe contener `local-env-vars`.
   - Las ramas cuyo árbol no tiene `.githooks/` no corren ningún gancho: no dañan, pero tampoco verifican.
+
+### Despliegue a «production» del 2026-11-22 sin el CI completo con navegador (excepción de David)
+- **Excepción.** El 2026-11-22 David autorizó dos pasos con la verificación local completa en lugar del CI completo:
+  - pasar `dev` a `main` (PR #215, main `5772528`);
+  - desplegar «production».
+
+  La verificación local se hizo sobre `6621908`. Hasta `bd346b8` no cambió el código de la API, la web, las migraciones
+  ni `shared`.
+
+  Motivo:
+  - los datos de Railway son de prueba;
+  - GitHub no arrancó los jobs por la facturación de Actions («recent account payments have failed or your spending limit
+    needs to be increased»).
+- **Punto de retorno.**
+  - Antes: main `7bcbf00`, despliegues `api` 76a1d4b2 y `portal` 5f17feb0 (2026-11-20).
+  - Después: `api` 46842cf7 y `portal` 4c162427, una réplica cada uno.
+  - «rendimiento» no se tocó.
+- **Comprobado en Railway tras desplegar.**
+  - La API está en la huella de main y la base en 229.
+  - El inicio de sesión funciona.
+  - Los nueve módulos abren sin barrera de error.
+  - Un PDF de prueba se sube a un cliente y se descarga idéntico.
+  - «Duplicar» abre la Captura con la copia de la orden y su contexto. Con un solo contexto, la Captura no muestra el
+    selector «Contexto de captura»; es así por diseño desde `a4237e7`.
+- **Pendiente: el CI completo con navegador.**
+  - La corrida manual 45068733838 sobre `bd346b8` pasó base, API y migrador.
+  - El job de navegador se detuvo en la 5.ª suite de 72.
+  - Ni sus reintentos ni la corrida 45075514379 arrancaron, por la facturación.
+  - Desde el PR #216 el job corre las 72 suites, las reporta y sube trazas y capturas de las que fallen.
+  - Falta lanzarlo cuando la facturación lo permita.
+
+### «Duplicar» en `erp-browser`: la prueba nunca duplicó (2026-11-22) · RESUELTO en #218 y #219
+- **Qué falló.** En el CI falló `erp-browser.e2e.mjs` («recepción: «Duplicar» del tablero abre la Captura…»), esperando
+  el selector «Contexto de captura». En local se reproducía con el procesador 12× más lento (1 de cada 3 corridas).
+- **Causa.**
+  - La semilla de esa suite no tiene órdenes de la Captura: sus 37 órdenes de contrato 2 son de demostración, sin
+    `capture_schema` (`semillas/040_ordenes_demo.js`).
+  - Para esas órdenes, `GET /api/v1/captura/ordenes/:id/duplicacion` responde 403 `NO_AUTORIZADO`. La lectura de la
+    orden da 404 y la duplicación lo convierte en 403.
+  - La Captura abría entonces vacía, con «No tienes permiso para esta acción».
+  - La prueba pasaba porque el selector se ve un instante mientras cargan los contextos. Al terminar desaparece, porque
+    recepción tiene un solo contexto.
+- **Prueba (#218, aprobada por David el 2026-11-22).**
+  - Antes de duplicar, registra una orden por la Captura con la sesión de recepción.
+  - Espera el estado final: «Captura nueva precargada», el paciente copiado y ningún error de permiso.
+  - Ya no espera el selector.
+  - Verificación: 10/10 con el procesador limitado 12× y 10/10 con la suite completa.
+- **Portal (#219, decisión de David del 2026-11-22).**
+  - «Duplicar» se ofrece solo si `captureSchema === 'captura-v1'` y además hay permiso de capturar para el cliente
+    (`OrdenesPage.jsx`, `puedeDuplicar`). Es la misma condición con la que la API acepta duplicar.
+  - Se aplica en el menú de la tarjeta y en el detalle.
+  - Prueba nueva en `erp-browser`: comprueba una orden de cada tipo.
+
+### «Imprimir / PDF» de Órdenes no responde mientras carga la lista (2026-11-22)
+- **Qué pasa.** Si la lista todavía carga, `handleExport('PDF')` (`components/ordenes/OrdenesPage.jsx`) sale sin hacer
+  nada: el clic no abre la ventana ni avisa.
+- **Cómo se vio.** Lo destapó `erp-cabeceras`, que se corrigió en el PR #214 para que espere la lista.
+- **Sin decisión.** Opciones: avisar que la lista aún carga, deshabilitar la opción o imprimir al terminar.
