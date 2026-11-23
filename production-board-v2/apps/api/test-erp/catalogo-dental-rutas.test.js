@@ -18,7 +18,7 @@ const sufijo = randomUUID().slice(0, 6).toUpperCase();
 const sha = v => createHash('sha256').update(v).digest('hex');
 // La instancia de producción no habla con ningún proveedor OIDC: aquí nadie inicia sesión por esa vía.
 const SIN_OIDC = {actual: () => null, obtener: async () => {throw new Error('sin proveedor OIDC en esta prueba');}, calentar() {}, cerrar() {}};
-let dev, prod, http, httpProd, runtime;
+let dev, prod, prodPruebas, http, httpProd, httpProdPruebas, runtime;
 const S = {};
 
 before(async () => {
@@ -28,16 +28,19 @@ before(async () => {
   await owner.query("UPDATE laboratory_context SET environment='produccion' WHERE id=$1", [lab]);
   try {
     prod = await createApp({...config, environment: 'produccion'}, {oidc: SIN_OIDC});
+    // Producción con ERP_ALTA_CLASICA=pruebas (como Railway «rendimiento»): la alta clásica abierta, para recorrer H-23.
+    prodPruebas = await createApp({...config, environment: 'produccion', altaClasicaPruebas: true}, {oidc: SIN_OIDC});
   } finally {
     await owner.query("UPDATE laboratory_context SET environment='desarrollo' WHERE id=$1", [lab]);
   }
   httpProd = cliente(prod);
+  httpProdPruebas = cliente(prodPruebas);
   for (const u of ['recepcion', 'coordinador']) {
     S[u] = await sesion(u);
     await owner.query('UPDATE sessions SET second_factor=true WHERE token_hash=$1', [sha(S[u].token)]);
   }
 });
-after(async () => {await prod?.close(); await dev?.close(); await runtime?.end(); await owner.end();});
+after(async () => {await prodPruebas?.close(); await prod?.close(); await dev?.close(); await runtime?.end(); await owner.end();});
 
 const contexto = async code => (await owner.query(`SELECT oc.id AS context_id,cp.customer_id FROM order_contexts oc
   JOIN customer_profiles cp ON cp.laboratory_id=oc.laboratory_id
@@ -53,7 +56,7 @@ const ordenesCon = async paciente => (await owner.query('SELECT count(*)::int AS
 const versionDe = async workId => (await owner.query(`SELECT w.work_revision::text AS revision,v.details_schema_version FROM works w
   JOIN work_versions v ON (v.laboratory_id,v.work_id,v.work_revision)=(w.laboratory_id,w.id,w.work_revision) WHERE w.laboratory_id=$1 AND w.id=$2`, [lab, workId])).rows[0];
 
-test('H-23 · alta: con el catálogo dental de prueba responde 422 CATALOGO_DENTAL_DE_PRUEBA en producción y no guarda nada; en desarrollo se guarda', async () => {
+test('H-23 · alta: con el catálogo dental de prueba responde 422 CATALOGO_DENTAL_DE_PRUEBA en producción y no guarda nada; en desarrollo se guarda; sin ERP_ALTA_CLASICA=pruebas la alta clásica está cerrada en producción', async () => {
   const ctx = await contexto('CLN-001'), it = await puente();
   assert.ok(ctx && it, 'contexto de Recepción para CLN-001 y una variante de puente en la semilla');
   const dentista = (await owner.query('SELECT dentist_id FROM customer_dentists WHERE laboratory_id=$1 AND customer_id=$2 AND active ORDER BY dentist_id LIMIT 1',
@@ -63,7 +66,14 @@ test('H-23 · alta: con el catálogo dental de prueba responde 422 CATALOGO_DENT
     header: {patient_reference: paciente, requesting_dentist_id: dentista}, works: [{client_work_key: randomUUID(), ...trabajoDental(it)}]};
   const alta = c => c.post(S.recepcion, '/api/v1/orders', cuerpo, {extraHeaders: {'x-order-context': ctx.context_id}});
 
-  const r = await alta(httpProd);
+  // Candado (David, 2026-11-23): en producción sin ERP_ALTA_CLASICA=pruebas la alta clásica responde 403 y no guarda nada.
+  const cerrada = await alta(httpProd);
+  assert.deepEqual([cerrada.status, cerrada.body.code], [403, 'ALTA_CLASICA_CERRADA'], JSON.stringify(cerrada.body));
+  assert.equal((await owner.query('SELECT count(*)::int AS n FROM operations WHERE laboratory_id=$1 AND operation_id=$2', [lab, cerrada.key])).rows[0].n, 0,
+    'el candado no registra la operación');
+  assert.equal(await ordenesCon(paciente), 0, 'el candado no guarda la orden');
+
+  const r = await alta(httpProdPruebas);
   assert.deepEqual([r.status, r.body.code], [422, 'CATALOGO_DENTAL_DE_PRUEBA'], JSON.stringify(r.body));
   // El acuse del alta solo proyecta el código; la operación guarda el rechazo terminal con su mensaje.
   const op = (await owner.query("SELECT status,result->>'message' AS mensaje FROM operations WHERE laboratory_id=$1 AND operation_id=$2", [lab, r.key])).rows[0];
