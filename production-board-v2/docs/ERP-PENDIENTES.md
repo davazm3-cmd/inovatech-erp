@@ -7053,3 +7053,21 @@ navegación dentro de Producción (anotados por el #209).
   ese cliente reproduce las tres fallas.
 - **Arreglo (David, 2026-11-23: «si arregla ruta-metal-220»).** `prepararContextoSondas` vincula a su dentista con una sucursal
   activa si el cliente la tiene y a él le falta, como `capturarOrden` en `helpers.js`. No cambia ninguna aserción.
+
+### `erp-recarga-parte` b) comparaba el botón «Cuenta» y no el campo «Puesto» (CI 2026-11-24) · RESUELTO
+- **Qué pasó.** En el CI completo sobre `dev` `4f587cc` (corrida 45451983481) el caso b) falló con `valor: ''` en vez de
+  «Borrador sin guardar»; aislado en el Mac pasó 3 de 3.
+- **Causa (reproducida con la CPU de Chromium a ×6: 1 de 3).** La prueba tomaba el campo con `document.activeElement`
+  después de escribir. Al cerrarse, el menú «Cuenta» devuelve el foco a su botón 30–60 ms después; con el ejecutor lento eso
+  ocurría antes de leer el foco y se comparaba el botón (conectado, valor vacío). El campo conservaba lo escrito: no es un
+  defecto del portal.
+- **Arreglo.** El caso b), y por igual el c), toma el campo del localizador. Con CPU ×6 pasó 8 de 8. No cambia ninguna aserción.
+
+### `refrescador-lecturas` «Salud: el refrescador renueva la foto por temporizador…» falló una vez en el CI (2026-11-24) · ABIERTA
+- **Qué pasó.** En la misma corrida falló la aserción «el temporizador recalculó la foto tras la captura» (la prueba duró
+  1,79 s; en el Mac dura ~2,0 s). Otra prueba del mismo archivo falló en el CI del 2026-11-23 (corrida 45107069590).
+- **No reproducida.** Aislada pasó 5 de 5 y el archivo completo 9 de 9. Tampoco falló al forzar en una copia temporal que la
+  auditoría de inventario venza 150 ms antes que Salud, ni al adelantar 40 ms ambas fronteras.
+- **Hipótesis sin confirmar.** El primer disparo del temporizador no produjo Salud (p. ej., el refresco resolvió por una ruta
+  que cuenta cálculo propio y no productor) y la prueba deja de esperar en cuanto cuenta una frontera; el refrescador
+  reintenta a los 500 ms. No se cambió la prueba sin una reproducción que lo demuestre.
