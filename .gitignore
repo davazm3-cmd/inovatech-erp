@@ -20,6 +20,7 @@ _analisis/
 !.claude/hooks/
 .claude/hooks/*
 !.claude/hooks/verificar-al-terminar.sh
+!.claude/hooks/guardia-verificador.mjs
 !.claude/skills/
 .claude/skills/*
 !.claude/skills/my-deploy/

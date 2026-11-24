@@ -16,7 +16,16 @@ dir=production-board-v2
 # Las pruebas crean repositorios desechables: sin variables de Git heredadas (incidente del 2026-11-22, .githooks/pre-push).
 unset $(git rev-parse --local-env-vars)
 
+# Node 22 (.nvmrc): si el de la sesión es otro y hay nvm, se usa el del proyecto.
+if [ "$(node -p 'process.versions.node.split(".")[0]' 2>/dev/null)" != 22 ] && [ -s "${NVM_DIR:-$HOME/.nvm}/nvm.sh" ]; then
+  . "${NVM_DIR:-$HOME/.nvm}/nvm.sh" >/dev/null 2>&1 && nvm use 22 >/dev/null 2>&1
+fi
+node_mayor=$(node -p 'process.versions.node.split(".")[0]' 2>/dev/null)
+# La huella cubre el código y el entorno (versión de Node y dependencias instaladas): arreglar el entorno tras un aviso
+# «No ejecutada» cambia la huella y la verificación vuelve a correr.
 huella=$({
+  echo "node $node_mayor"
+  git hash-object -- "$dir/node_modules/.package-lock.json" 2>/dev/null || echo sin-dependencias
   git ls-tree HEAD "$dir/" .github/workflows/ .githooks/ 2>/dev/null | grep -v "$dir/docs\$"
   git diff HEAD -- "$dir" .github/workflows .githooks ":(exclude)$dir/docs"
   git ls-files -o --exclude-standard -- "$dir" .github/workflows .githooks ":(exclude)$dir/docs" | while IFS= read -r f; do
@@ -42,11 +51,7 @@ avisar() { # $1 = motivo; el resto de la explicación ya está en stderr
   exit 2
 }
 
-# Node 22 (.nvmrc): si el de la sesión es otro y hay nvm, se usa el del proyecto.
-if [ "$(node -p 'process.versions.node.split(".")[0]' 2>/dev/null)" != 22 ] && [ -s "${NVM_DIR:-$HOME/.nvm}/nvm.sh" ]; then
-  . "${NVM_DIR:-$HOME/.nvm}/nvm.sh" >/dev/null 2>&1 && nvm use 22 >/dev/null 2>&1
-fi
-[ "$(node -p 'process.versions.node.split(".")[0]' 2>/dev/null)" = 22 ] || avisar "No ejecutada: hace falta Node 22 (.nvmrc) y la sesión no lo tiene."
+[ "$node_mayor" = 22 ] || avisar "No ejecutada: hace falta Node 22 (.nvmrc) y la sesión no lo tiene."
 [ -d "$dir/node_modules" ] || avisar "No ejecutada: faltan dependencias. Desde $dir: npm ci --ignore-scripts --no-audit --no-fund"
 
 salida=$(mktemp "${TMPDIR:-/tmp}/verificar-al-terminar.XXXXXX") || exit 0

@@ -41,9 +41,9 @@ Captura de orden en `docs/specs/`; convenciones técnicas en `production-board-v
   `--no-verify` ni se desactiva sin el OK de David. Si falla, se corrige la causa o se le informa.
 - El gancho Stop de Claude (`.claude/hooks/verificar-al-terminar.sh`, declarado en `.claude/settings.json`) corre lint,
   build y `npm test` al terminar cada turno si el código cambió desde la última vez que pasaron, y avisa una sola vez por
-  versión del código. No sustituye `npm run verificar` ni las suites del arnés, y no se desactiva sin el OK de David. Si
-  avisó de un fallo y no se corrigió en el turno, el agente lo declara en su entrega como fallida o no ejecutada, con la
-  salida del aviso.
+  versión del código y del entorno (Node y dependencias). No sustituye `npm run verificar` ni las suites del arnés, y no
+  se desactiva sin el OK de David. Si avisó de un fallo y no se corrigió en el turno, el agente lo declara en su entrega
+  como fallida o no ejecutada, con la salida del aviso.
 
 ## Infraestructura
 - El CI de verificación está autorizado (David, 2026-10-05); sus minutos se pagan. Desde el 2026-11-21 cada PR a `dev`
@@ -69,7 +69,9 @@ Captura de orden en `docs/specs/`; convenciones técnicas en `production-board-v
   del commit. `verificador-navegador` corre en el arnés aislado las suites de navegador y de API del módulo tocado
   (máximo 12 suites o 15 minutos; si son más, decide David); es obligatorio antes de fusionar en `dev` todo cambio que
   toque la web o la API de un módulo. La descripción del PR lleva el resultado de ambos: hallazgos, suites corridas y lo
-  no ejecutado. Ninguno de los dos edita, corrige ni integra.
+  no ejecutado. Ninguno de los dos edita, corrige ni integra. El Bash de `verificador-navegador` pasa por
+  `.claude/hooks/guardia-verificador.mjs`, que bloquea escrituras, Git, la base de trabajo y suites fuera del arnés; es
+  una lista de exclusión (solo corre si se aceptó la confianza de la carpeta), así que su `git status` final sigue valiendo.
 - Un commit solicitado incluye solo archivos o fragmentos de la tarea previamente revisados. Conservar el índice y
   trabajo ajenos; si no se puede separar con seguridad, detener solo el commit. No incrementar versiones ni hacer push
   o abrir PR sin petición explícita. En Claude, `mycommit` está desactivada en este proyecto: usar `erp-commit`.
