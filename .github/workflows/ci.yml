@@ -163,11 +163,17 @@ jobs:
         run: docker run --rm -v "$PWD:/repo" -w /repo ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f git /repo --redact --no-banner
 
   navegador:
-    name: Recorridos de navegador (manual)
+    name: Recorridos de navegador (manual, parte ${{ matrix.parte }} de 4)
     if: github.event_name == 'workflow_dispatch' && inputs.navegador
     runs-on: ubuntu-24.04
-    # Las suites tardan unos 75-85 min en el ejecutor (2026-10-09): margen para que no falle por tiempo.
-    timeout-minutes: 120
+    # En un solo trabajo las suites tardaban unos 75-85 min (2026-10-09 y 2026-11-24). Desde el 2026-11-24 (David, opción 1)
+    # se reparten en 4 máquinas en paralelo, cada una con su Docker, su base y sus servidores: el aislamiento no cambia y la
+    # espera baja a ~25 min, con ~5 min más de preparación por parte. Las partes no se cancelan entre sí: todas reportan.
+    strategy:
+      fail-fast: false
+      matrix:
+        parte: [1, 2, 3, 4]
+    timeout-minutes: 60
     env:
       ERP_COMPOSE_PROJECT: labden-erp-ci
     steps:
@@ -187,8 +193,10 @@ jobs:
       - name: Cada suite con su propia base de prueba y su propia API y web
         run: |
           trazas="$PWD/ci-trazas"; mkdir -p "$trazas"; resumen="$trazas/resumen.txt"; : > "$resumen"
-          fallidas=0; total=0
+          fallidas=0; total=0; i=0
           for t in tests/erp-*.e2e.mjs; do
+            # Reparto por turno, en orden alfabético: a esta parte le toca una de cada 4 suites.
+            i=$((i+1)); [ $(( (i-1) % 4 + 1 )) = "${{ matrix.parte }}" ] || continue
             total=$((total+1))
             suite=$(basename "$t" .e2e.mjs)
             caso=$(echo "$suite" | tr -c 'a-z0-9\n' '_' | cut -c1-30)
@@ -203,19 +211,20 @@ jobs:
               echo "FALLA   $suite" >> "$resumen"; fallidas=$((fallidas+1))
             fi
           done
-          echo "Suites: $total · fallidas: $fallidas" | tee -a "$resumen"
+          echo "Parte ${{ matrix.parte }} de 4 · suites: $total · fallidas: $fallidas" | tee -a "$resumen"
           cat "$resumen" >> "$GITHUB_STEP_SUMMARY"
           [ "$fallidas" = 0 ]
-      - if: ${{ !cancelled() }}
+      # Las dos suites sobre un laboratorio recién instalado corren una sola vez, en la parte 4.
+      - if: ${{ !cancelled() && matrix.parte == 4 }}
         name: Portal sobre un laboratorio recién instalado (sin datos de ejemplo)
         run: node dev/erp/entorno-prueba.mjs --caso instalacion --web 3022 --api 3122 --instalar -- node --test tests/instalacion.e2e.mjs
-      - if: ${{ !cancelled() }}
+      - if: ${{ !cancelled() && matrix.parte == 4 }}
         name: Navegación sobre un laboratorio recién instalado (H-49 y H-113, etapa 6)
         run: node dev/erp/entorno-prueba.mjs --caso instalacion_navegacion --web 3022 --api 3122 --instalar -- node --test --test-concurrency=1 tests/instalacion-navegacion.e2e.mjs
       - if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: trazas-navegador
+          name: trazas-navegador-${{ matrix.parte }}
           path: production-board-v2/ci-trazas
           retention-days: 14
       - if: always()
