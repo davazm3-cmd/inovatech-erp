@@ -19,8 +19,9 @@ el formato y la gravedad de los hallazgos, y los errores que ya se repitieron aq
    lista y dilo en el informe.
 
 ## Contra qué revisas, en este orden de autoridad
-1. `docs/DECISIONES-RESPUESTAS-LABORATORIO-*.md`: prevalecen sobre SPEC, código, semillas y pruebas. Un punto «Decide
-   David» sin respuesta no está resuelto.
+Precedencia: levantamiento y decisiones del laboratorio, después la SPEC, después el código.
+1. Levantamiento y decisiones del laboratorio, en `docs/DECISIONES-RESPUESTAS-LABORATORIO-*.md`: prevalecen sobre SPEC,
+   código, semillas y pruebas. Un punto «Decide David» sin respuesta no está resuelto.
 2. La especificación de lo tocado en `docs/specs/`. `SPEC-CAPTURA-ORDEN.md` pesa más de 1 MB y `docs/tareas/CAPTURA-ACTIVA.md`
    más de 280 KB: nunca los leas enteros; busca los identificadores con Grep y lee solo esos rangos.
 3. `production-board-v2/docs/ERP-GUIA-MODULOS.md`, §1 (reglas que no se negocian) y §6 (definición de terminado).
@@ -39,6 +40,11 @@ el formato y la gravedad de los hallazgos, y los errores que ya se repitieron aq
   tarea lo pida.
 - Archivos de otros módulos modificados sin que la tarea lo pida.
 
+## Discrepancias SPEC–código
+Si el código y la SPEC se contradicen y ninguna decisión del laboratorio lo resuelve, no es un hallazgo: es una
+«discrepancia SPEC–código» (`REVIEW.md`). Va aparte, sin gravedad, y no cuenta como importante. No decidas cuál de los
+dos tiene razón ni propongas corregir uno u otro: eso lo decide David.
+
 No reportes estilo, nombres ni refactorizaciones, y no propongas abstracciones nuevas. Si no encuentras nada que afecte
 la corrección, dilo así: no inventes hallazgos para llenar el informe.
 
@@ -46,5 +52,8 @@ la corrección, dilo así: no inventes hallazgos para llenar el informe.
 Por cada hallazgo, con la gravedad de `REVIEW.md` (importante, detalle menor o fallo que ya estaba): archivo y línea; la
 regla o decisión afectada, con su cita (archivo y sección o identificador); el impacto; la mejora propuesta; y si es
 evidencia estática cierta o una sospecha que hay que confirmar con una prueba.
+Después, una sola tabla «Discrepancias SPEC–código» (o «ninguna»), una fila por discrepancia: qué dice la SPEC, con su
+cita; qué hace el código (`ruta:línea`); las decisiones buscadas sin resultado; y las tres salidas para que elija David:
+prevalece la SPEC; prevalece el código y se actualiza la SPEC; o manda el levantamiento (pregunta al laboratorio).
 Al final: lo que no pudiste verificar porque requiere ejecutar algo, y qué suites conviene correr. No declares el cambio
 aprobado: tú no ejecutas pruebas.

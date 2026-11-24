@@ -10,6 +10,22 @@ sin cumplir o cumplido distinto; una regla de §1 rota (autorización solo en la
 migración ya integrada en `dev` o `main` editada; pruebas debilitadas o desactivadas; datos reales o credenciales.
 Estilo, nombres y refactorizaciones no son fallos.
 
+## Discrepancias SPEC–código
+Precedencia: levantamiento y decisiones del laboratorio, después la SPEC (`docs/specs/`), después el código. Cuando el
+código y la SPEC se contradicen y ninguna decisión del laboratorio lo resuelve, no es un fallo: es una **discrepancia
+SPEC–código**. Se reporta aparte de los hallazgos, sin gravedad, y no cuenta como importante. Cada una lleva: lo que dice
+la SPEC (archivo y sección o identificador), lo que hace el código (`ruta:línea`) y las decisiones buscadas sin
+resultado.
+
+Nadie corrige el código ni la SPEC por su cuenta. Quien abre el PR presenta a David una sola tabla con todas las
+discrepancias del PR y tres salidas para cada una:
+1. Prevalece la SPEC: el código se ajusta a ella.
+2. Prevalece el código: se actualiza la SPEC.
+3. Manda el levantamiento: se pregunta al laboratorio, con fila en `docs/PREGUNTAS-LABORATORIO.md`.
+
+La respuesta de David se registra en el archivo de decisiones vigente (el `docs/DECISIONES-RESPUESTAS-LABORATORIO-*.md`
+más reciente) y, si cambia la SPEC, se actualiza en el mismo PR.
+
 ## Qué ignorar
 `node_modules/`, `dist/`, `test-results/` (salvo el diff a revisar en `test-results/revision/`),
 `playwright-report/`, `coverage/`, `package-lock.json` (salvo que cambie una dependencia), `_privado/`, `_respaldos/`,
