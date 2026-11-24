@@ -12,6 +12,14 @@ _analisis/
 .claude/*
 # Solo configuración compartida y SKILL.md propios del ERP; no habilitar árboles completos.
 !.claude/settings.json
+# Subagentes y gancho Stop propios del ERP: solo estos archivos.
+!.claude/agents/
+.claude/agents/*
+!.claude/agents/revisor-spec.md
+!.claude/agents/verificador-navegador.md
+!.claude/hooks/
+.claude/hooks/*
+!.claude/hooks/verificar-al-terminar.sh
 !.claude/skills/
 .claude/skills/*
 !.claude/skills/my-deploy/
