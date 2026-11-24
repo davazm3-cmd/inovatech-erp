@@ -7043,7 +7043,7 @@ navegación dentro de Producción (anotados por el #209).
   su instantánea, el primer lector producía. La prueba usa `emitirEvento:false`, como las dos anteriores (decisión 35); sus
   aserciones no cambian. 12/12 tras el cambio (antes 5/6).
 
-### `ruta-metal-220` b), c) y d) fallan si el primer cliente tiene sucursal (intermitente previa, 2026-11-23) · ABIERTO
+### `ruta-metal-220` b), c) y d) fallan si el primer cliente tiene sucursal (intermitente previa, 2026-11-23) · RESUELTO
 - **Qué pasa.** En la suite completa de API (grupo común) fallaron 1 de 2 veces con `409 SUCURSAL_PENDIENTE`; sobre `dev`
   `0119229` el mismo grupo pasó.
 - **Causa (reproducida sobre `dev`).** `prepararContextoSondas` (`captura-paridad-clinica-builder.mjs`) usa el primer cliente
@@ -7051,5 +7051,5 @@ navegación dentro de Producción (anotados por el #209).
   clínica con dentista, también por id. Cuando ambas coinciden (depende de los clientes con id aleatorio que crearon las pruebas
   anteriores), el dentista de la sonda no tiene sucursal y la Captura exige una (respuesta 26). Sembrar una sucursal activa en
   ese cliente reproduce las tres fallas.
-- **Arreglo propuesto, sin aplicar.** Que la sonda vincule a su dentista con una sucursal activa si el cliente la tiene, como ya
-  hace `capturarOrden` en `helpers.js`. No cambia ninguna aserción.
+- **Arreglo (David, 2026-11-23: «si arregla ruta-metal-220»).** `prepararContextoSondas` vincula a su dentista con una sucursal
+  activa si el cliente la tiene y a él le falta, como `capturarOrden` en `helpers.js`. No cambia ninguna aserción.
