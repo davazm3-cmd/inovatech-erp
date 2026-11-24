@@ -7071,3 +7071,22 @@ navegación dentro de Producción (anotados por el #209).
 - **Hipótesis sin confirmar.** El primer disparo del temporizador no produjo Salud (p. ej., el refresco resolvió por una ruta
   que cuenta cálculo propio y no productor) y la prueba deja de esperar en cuanto cuenta una frontera; el refrescador
   reintenta a los 500 ms. No se cambió la prueba sin una reproducción que lo demuestre.
+  En la corrida 45489622910 (2026-11-24, `dev` `c94c495`) pasó.
+
+### `erp-recepcion` R11 salía del bucle de «Cargar más lotes» antes de la última página (CI 2026-11-24) · RESUELTO
+- **Qué pasó.** En la corrida 45489622910 (`dev` `c94c495`, parte 2 de 4) la lista de lotes mostrada terminó 18 ids antes
+  de la esperada; aislada en el Mac pasó 2 de 2 y no falló con la CPU de Chromium a ×6 ni ×20.
+- **Causa (reproducida 2 de 2 retrasando 500 ms en la página el procesamiento de cada página de lotes).** El bucle esperaba
+  la respuesta de red y en seguida contaba el botón; mientras la página se procesa el botón dice «Cargando lotes…», así que
+  el bucle no lo encontraba y salía. No es un defecto del portal.
+- **Arreglo.** Tras la respuesta, el bucle espera a que aparezcan las filas nuevas. Con el mismo retraso pasó 3 de 3 y la
+  suite 14 de 14 (tres veces). `todoElHistorial` («Cargar movimientos anteriores», misma suite) tenía el mismo bucle y
+  recibió el mismo arreglo; no había fallado.
+
+### `erp-bloques` G «Mostrar entregadas» esperaba la página del tablero cuando ya había llegado (CI 2026-11-24) · RESUELTO
+- **Qué pasó.** En la misma corrida (parte 4 de 4) `buscarUP` agotó 30 s en `waitForResponse`; aislada pasó 2 de 2.
+- **Causa (reproducida con una pausa de 1 s entre leer el corte y empezar a esperar la página: mismo error).** El portal pide
+  la página en cuanto llega el corte; la prueba empezaba a esperarla después de leer el JSON del corte y, con el ejecutor
+  lento, la respuesta ya había pasado.
+- **Arreglo.** `buscarUP` escucha las páginas desde antes de escribir la búsqueda y toma la del `consulta_id` del corte. Con
+  la misma pausa pasó 2 de 2 y la suite 11 de 11. No cambia ninguna aserción.

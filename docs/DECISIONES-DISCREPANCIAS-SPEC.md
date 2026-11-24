@@ -22,6 +22,7 @@ Cuando el laboratorio contesta un punto que quedó pendiente con fila en `docs/P
    «Dónde consta», la referencia a esa respuesta (convención del propio archivo, «Cómo se actualiza»). En «Estado», los
    valores que el archivo ya usa: «por construir» hasta que la SPEC y el código se ajusten, y «hecho» después.
 3. Se agrega aquí una fila nueva con la salida «manda el levantamiento» y la respuesta del laboratorio como regla dictada.
+   La fila de esta tabla que dejó el punto pendiente (no la de `PREGUNTAS-LABORATORIO.md`) se conserva sin editar, como registro de cuándo se abrió (David, 2026-11-24).
 4. La SPEC y el código se ajustan en un PR.
 
 ## Decisiones
