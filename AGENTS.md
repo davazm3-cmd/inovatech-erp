@@ -27,7 +27,10 @@ Captura de orden en `docs/specs/`; convenciones técnicas en `production-board-v
   En la tercera, si el levantamiento ya tiene la respuesta, David la dicta, se anota y la SPEC y el código se ajustan;
   si no se sabe, va una fila a `docs/PREGUNTAS-LABORATORIO.md`, el punto queda pendiente y no se cambia la SPEC ni el
   código mientras tanto. Cada respuesta de David se anota en `docs/DECISIONES-DISCREPANCIAS-SPEC.md` (fecha, PR, qué
-  chocaba, salida elegida) y, si cambia la SPEC, se actualiza en el mismo PR.
+  chocaba, salida elegida, regla dictada) y, si cambia la SPEC, se actualiza en el mismo PR. Cuando el laboratorio
+  contesta un pendiente: la respuesta va al archivo de decisiones del laboratorio, su fila de
+  `docs/PREGUNTAS-LABORATORIO.md` pasa a «Ya resuelto» con su referencia, se agrega la fila en el archivo de
+  discrepancias, y la SPEC y el código se ajustan en un PR.
 - `docs/PREGUNTAS-LABORATORIO.md` es el registro único de preguntas al laboratorio: ninguna pregunta nueva sin fila ahí; los cuestionarios web se generan desde ese archivo.
 - No crear reglas fiscales, comerciales ni clínicas sin información confirmada por el laboratorio: lo que falta queda
   como configuración sin valor de fábrica o como decisión pendiente.

@@ -31,7 +31,12 @@ discrepancias del PR y tres salidas para cada una:
      mientras tanto.
 
 Cada respuesta de David se anota en `docs/DECISIONES-DISCREPANCIAS-SPEC.md`, una fila por decisión (fecha, PR, qué
-chocaba, salida elegida), y, si cambia la SPEC, se actualiza en el mismo PR.
+chocaba, salida elegida, regla dictada), y, si cambia la SPEC, se actualiza en el mismo PR.
+
+Cuando el laboratorio contesta un punto pendiente, el cierre tiene cuatro partes (detalle en ese archivo, §Cierre):
+la respuesta en `docs/DECISIONES-RESPUESTAS-LABORATORIO-<fecha>.md`; la fila de `docs/PREGUNTAS-LABORATORIO.md` en
+«Ya resuelto» con su referencia; la fila nueva en `docs/DECISIONES-DISCREPANCIAS-SPEC.md`; y la SPEC y el código
+ajustados en un PR.
 
 ## Qué ignorar
 `node_modules/`, `dist/`, `test-results/` (salvo el diff a revisar en `test-results/revision/`),
