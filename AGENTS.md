@@ -39,6 +39,11 @@ Captura de orden en `docs/specs/`; convenciones técnicas en `production-board-v
 - Registrar aprobadas, fallidas, omitidas y no ejecutadas. No desactivar pruebas ni rebajar reglas para obtener verde.
 - El gancho versionado `.githooks/pre-push` (`npm run verificar`; instalación en ERP-LOCAL-MAC §1) no se salta con
   `--no-verify` ni se desactiva sin el OK de David. Si falla, se corrige la causa o se le informa.
+- El gancho Stop de Claude (`.claude/hooks/verificar-al-terminar.sh`, declarado en `.claude/settings.json`) corre lint,
+  build y `npm test` al terminar cada turno si el código cambió desde la última vez que pasaron, y avisa una sola vez por
+  versión del código. No sustituye `npm run verificar` ni las suites del arnés, y no se desactiva sin el OK de David. Si
+  avisó de un fallo y no se corrigió en el turno, el agente lo declara en su entrega como fallida o no ejecutada, con la
+  salida del aviso.
 
 ## Infraestructura
 - El CI de verificación está autorizado (David, 2026-10-05); sus minutos se pagan. Desde el 2026-11-21 cada PR a `dev`
@@ -59,6 +64,12 @@ Captura de orden en `docs/specs/`; convenciones técnicas en `production-board-v
 - El verificador puede inspeccionar y ejecutar pruebas pertinentes con el aislamiento de §Verificación. Solo puede
   producir resultados y temporales propios de las pruebas; no modifica fuentes, debilita pruebas ni corrige hallazgos.
   Para cambios documentales, verificar lectura, referencias y diff; no ejecutar suites del ERP sin una razón funcional.
+- Subagentes del proyecto en `.claude/agents/`: `revisor-spec` revisa el diff, sin editar ni ejecutar, contra las
+  decisiones del laboratorio, la SPEC y la guía de módulos; es obligatorio antes de fusionar en `dev` y opcional antes
+  del commit. `verificador-navegador` corre en el arnés aislado las suites de navegador y de API del módulo tocado
+  (máximo 12 suites o 15 minutos; si son más, decide David); es obligatorio antes de fusionar en `dev` todo cambio que
+  toque la web o la API de un módulo. La descripción del PR lleva el resultado de ambos: hallazgos, suites corridas y lo
+  no ejecutado. Ninguno de los dos edita, corrige ni integra.
 - Un commit solicitado incluye solo archivos o fragmentos de la tarea previamente revisados. Conservar el índice y
   trabajo ajenos; si no se puede separar con seguridad, detener solo el commit. No incrementar versiones ni hacer push
   o abrir PR sin petición explícita. En Claude, `mycommit` está desactivada en este proyecto: usar `erp-commit`.
