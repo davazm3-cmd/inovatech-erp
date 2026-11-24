@@ -386,7 +386,7 @@ export async function registrar({app, pool, config}) {
         const version=versionDeCorte(compact,'ordenes');
         await persistirVersionLectura(c,config,version);
         trace?.mark('persistir_version');
-        await limpiarVersionesLectura(c,config,version.id);
+        limpiarVersionesLectura(c,pool,config,version.id);
         cut=await guardarConsulta(c, config, auth, 'ordenes', q, {summary:compact.summary,bloques:{id:version.id,total:version.total}});
       }
       trace?.mark('guardar_consulta');

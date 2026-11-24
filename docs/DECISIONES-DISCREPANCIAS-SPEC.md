@@ -1,0 +1,31 @@
+# Decisiones de David sobre discrepancias SPEC–código
+
+Registro único de lo que David decide cuando la SPEC (`docs/specs/`) y el código se contradicen y ninguna decisión
+anotada lo resuelve. Tiene la misma autoridad que `docs/DECISIONES-RESPUESTAS-LABORATORIO-*.md` (AGENTS.md, §Dominio y
+seguridad). La regla completa está en `REVIEW.md`, §Discrepancias SPEC–código.
+
+- Antes de preguntarle a David por una discrepancia, buscar aquí si ya la decidió.
+- Una fila por decisión. Si la salida cambia la SPEC, la SPEC se actualiza en el mismo PR.
+- «Regla dictada» es lo que queda decidido en palabras de David: la regla que manda desde ese día, incluida la respuesta
+  que dicta cuando el levantamiento ya la tiene. Si la salida es solo elegir entre SPEC y código, basta decir cuál.
+- Salidas posibles:
+  - prevalece la SPEC;
+  - prevalece el código y se actualiza la SPEC;
+  - manda el levantamiento, con la respuesta que dicta David;
+  - manda el levantamiento, pendiente, con la fila de `docs/PREGUNTAS-LABORATORIO.md`. En este caso no se cambia la SPEC
+    ni el código mientras tanto.
+
+## Cierre de un punto pendiente del laboratorio
+Cuando el laboratorio contesta un punto que quedó pendiente con fila en `docs/PREGUNTAS-LABORATORIO.md`:
+1. La respuesta se anota en el archivo de decisiones del laboratorio (`docs/DECISIONES-RESPUESTAS-LABORATORIO-<fecha>.md`).
+2. La fila de `docs/PREGUNTAS-LABORATORIO.md` pasa de las abiertas a «Ya resuelto» de su área, con la fecha y, en
+   «Dónde consta», la referencia a esa respuesta (convención del propio archivo, «Cómo se actualiza»). En «Estado», los
+   valores que el archivo ya usa: «por construir» hasta que la SPEC y el código se ajusten, y «hecho» después.
+3. Se agrega aquí una fila nueva con la salida «manda el levantamiento» y la respuesta del laboratorio como regla dictada.
+   La fila de esta tabla que dejó el punto pendiente (no la de `PREGUNTAS-LABORATORIO.md`) se conserva sin editar, como registro de cuándo se abrió (David, 2026-11-24).
+4. La SPEC y el código se ajustan en un PR.
+
+## Decisiones
+
+| Fecha | PR | Qué chocaba (SPEC y código, con cita) | Salida elegida | Regla dictada |
+|---|---|---|---|---|

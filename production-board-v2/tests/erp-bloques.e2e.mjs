@@ -490,10 +490,18 @@ test('G · Producción: «Mostrar entregadas» las deja en el tablero solo para 
   // El tablero pagina (25 por página, 2026-10-10): se busca la UP por su código para no depender de la página.
   const buscarUP = async () => {
     // La lista pide un corte (POST …/consultas con los filtros) y luego su página (GET con consulta_id).
-    const corte = adm.page.waitForResponse(r => new URL(r.url()).pathname === '/api/v1/produccion/tablero/consultas' && r.request().postDataJSON()?.q === ent.code);
-    await adm.page.getByPlaceholder('Buscar orden, paciente o dentista…').first().fill(ent.code);
-    const {consulta_id} = await (await corte).json();
-    await adm.page.waitForResponse(r => {const u = new URL(r.url()); return u.pathname === '/api/v1/produccion/tablero' && u.searchParams.get('consulta_id') === consulta_id;});
+    // Las páginas se escuchan desde antes de escribir: el portal pide la página en cuanto llega el corte y, si la prueba
+    // empezaba a esperarla después de leer el corte, la respuesta ya había pasado (CI 2026-11-24: 30 s sin evento).
+    const paginas = new Map();
+    const oir = r => {const u = new URL(r.url()); if (u.pathname === '/api/v1/produccion/tablero' && u.searchParams.get('consulta_id')) paginas.set(u.searchParams.get('consulta_id'), r);};
+    adm.page.on('response', oir);
+    try {
+      const corte = adm.page.waitForResponse(r => new URL(r.url()).pathname === '/api/v1/produccion/tablero/consultas' && r.request().postDataJSON()?.q === ent.code);
+      await adm.page.getByPlaceholder('Buscar orden, paciente o dentista…').first().fill(ent.code);
+      const {consulta_id} = await (await corte).json();
+      const pagina = paginas.get(consulta_id) ?? await adm.page.waitForResponse(r => {const u = new URL(r.url()); return u.pathname === '/api/v1/produccion/tablero' && u.searchParams.get('consulta_id') === consulta_id;});
+      await pagina.finished();
+    } finally {adm.page.off('response', oir);}
   };
   const cabeceraHoy = async (primero, hoy) => {
     await adm.page.getByRole('button', {name: 'Capacidad', exact: true}).click();

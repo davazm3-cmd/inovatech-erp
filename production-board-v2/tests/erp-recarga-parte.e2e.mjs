@@ -99,7 +99,9 @@ test('b) borrador en Mi cuenta: no se recarga, el borrador sigue bajo el aviso y
     const puesto = page.locator('#contenido').getByLabel('Puesto', {exact: true});
     await puesto.waitFor();
     await puesto.fill('Borrador sin guardar');
-    await page.evaluate(() => {window.__campo = document.activeElement;});
+    // El campo se toma del localizador, no de document.activeElement: al cerrarse, el menú «Cuenta» devuelve el foco a su
+    // botón y, con el ejecutor lento, eso ocurría después de escribir (CI 2026-11-24: se comparaba el botón, valor '').
+    await puesto.evaluate(campo => {window.__campo = campo;});
     // Con la regla única (lib/guardaSalida.js) la barra de módulos ya pregunta antes de salir de Mi cuenta, así que la parte
     // faltante solo se pide con los botones del navegador, que no pasan por la guarda (límite conocido, ERP-PENDIENTES): se deja
     // una entrada a Finanzas delante de Mi cuenta y se llega a ella con Adelante, para que «Seguir aquí» (Atrás) vuelva a Mi
@@ -135,7 +137,7 @@ test('c) texto escrito en un formulario sin marca propia (Finanzas): no se recar
     const campo = page.locator('#contenido input:not([type]), #contenido input[type="text"], #contenido input[type="search"], #contenido textarea').first();
     await campo.waitFor({timeout: 30000});
     await campo.fill('texto de Finanzas');
-    await page.evaluate(() => {window.__campo = document.activeElement;});
+    await campo.evaluate(el => {window.__campo = el;}); // del localizador, no del foco (ver caso b)
     estado.faltan.add('LogisticaPage');
     await modulo('Logística').click();
     await aviso(page).waitFor({timeout: 30000});

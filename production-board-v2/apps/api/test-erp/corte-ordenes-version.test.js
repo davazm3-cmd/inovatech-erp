@@ -24,12 +24,25 @@ async function todas(http,s,id,limit=17){
   do{const p=ok(await http.get(s,`/api/v1/tablero/ordenes?consulta_id=${id}&limit=${limit}${cursor?'&cursor='+cursor:''}`));items.push(...p.items);cursor=p.next_cursor;}while(cursor);
   return items;
 }
+// Versiones viejas sin corte vigente, como las que deja la suite tras más de seis minutos (así falló en el CI del
+// 2026-11-23: los cortes simultáneos chocaban al borrarlas dentro de su transacción). La limpieza corre tras el COMMIT.
+async function versionesViejas(n){
+  const ids=[];
+  for(let k=0;k<n;k++){const id=randomUUID();ids.push(id);
+    await owner.query(`INSERT INTO read_versions(laboratory_id,id,resource,created_at,items_total) VALUES($1,$2,'ordenes',now()-interval '10 minutes',0)`,[config.labId,id]);}
+  return ids;
+}
+async function quedan(ids){
+  const sql='SELECT count(*)::int AS n FROM read_versions WHERE laboratory_id=$1 AND id=ANY($2::uuid[])';
+  for(let t=0;t<50;t++){const n=(await owner.query(sql,[config.labId,ids])).rows[0].n;if(n===0)return 0;await new Promise(r=>setTimeout(r,100));}
+  return (await owner.query(sql,[config.labId,ids])).rows[0].n;
+}
 const reintentos=()=>['40001','23505','40P01'].map(k=>reintentosTransitorios.get(k)??0);
 
-test('10 cortes simultáneos de Órdenes: una versión, ningún bloque por actor, páginas iguales y sin reintentos',async()=>{
+test('10 cortes simultáneos de Órdenes, con versiones viejas por limpiar: una versión, ningún bloque por actor, páginas iguales, sin reintentos y la limpieza ocurre',async()=>{
   const app=await nuevaApp(),http=cliente(app);
   try{
-    const sesiones=await actores(10),antes=reintentos();
+    const sesiones=await actores(10),viejas=await versionesViejas(5),antes=reintentos();
     const cortes=await Promise.all(sesiones.map(s=>http.post(s,'/api/v1/tablero/ordenes/consultas',{})));
     for(const r of cortes)ok(r,201);
     const ids=cortes.map(r=>r.body.consulta_id);
@@ -40,6 +53,7 @@ test('10 cortes simultáneos de Órdenes: una versión, ningún bloque por actor
     assert.deepEqual(reintentos(),antes,'sin reintentos 40001, 23505 ni 40P01');
     const a=await todas(http,sesiones[0],ids[0]),b=await todas(http,sesiones[9],ids[9],50);
     assert.deepEqual(a,b);assert.ok(a.length>0);
+    assert.equal(await quedan(viejas),0,'la limpieza tras el COMMIT borra las versiones viejas sin corte vigente');
   }finally{await app.close();}
 });
 

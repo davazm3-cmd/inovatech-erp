@@ -146,10 +146,24 @@ export async function cargarVersion(c,config,id) {
   return deserializarVersion(id,row.payload);
 }
 
+// Limpieza de versiones viejas FUERA de la transacción del corte (2026-11-23). Dentro de la transacción REPEATABLE READ,
+// los cortes simultáneos borraban las mismas filas viejas y todos menos uno terminaban en 40001 y se reintentaban
+// completos (lo destapó corte-version en el CI, con versiones de más de seis minutos en la base). Tras el COMMIT, en
+// READ COMMITTED, un borrado ajeno ya confirmado se salta sin error, y en este proceso corre una limpieza por tabla a la
+// vez. Si falla, la siguiente la repite: no afecta a la respuesta del corte.
+const limpiezas=new Set();
+export function limpiarTrasConfirmar(c,pool,tabla,sql,params) {
+  trasConfirmar(c,()=>{
+    if(limpiezas.has(tabla))return;
+    limpiezas.add(tabla);
+    pool.query(sql,params).catch(()=>{/* se repite en el siguiente corte */}).finally(()=>limpiezas.delete(tabla));
+  });
+}
+
 // Limpieza acotada: versiones del laboratorio con más de seis minutos (un corte dura cinco) que ningún corte vigente
-// referencia. Corre en el mismo comando que guarda un corte nuevo.
-export async function limpiarVersiones(c,config,actual) {
-  await c.query(`DELETE FROM production_board_versions v WHERE v.laboratory_id=$1 AND v.id<>$2
+// referencia. La agenda el comando que guarda un corte nuevo y corre después de su COMMIT.
+export function limpiarVersiones(c,pool,config,actual) {
+  limpiarTrasConfirmar(c,pool,'production_board_versions',`DELETE FROM production_board_versions v WHERE v.laboratory_id=$1 AND v.id<>$2
     AND v.created_at<clock_timestamp()-interval '6 minutes'
     AND NOT EXISTS (SELECT 1 FROM read_queries q WHERE q.laboratory_id=v.laboratory_id AND q.version_id=v.id
       AND q.expires_at>clock_timestamp())`,[config.labId,actual]);

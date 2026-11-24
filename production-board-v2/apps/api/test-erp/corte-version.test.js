@@ -30,13 +30,27 @@ async function actores(n){
     s.push(await sesion(id));}
   return s;
 }
+// Versiones viejas sin corte vigente, como las que deja la suite tras más de seis minutos (así falló en el CI del
+// 2026-11-23: los cortes simultáneos chocaban al borrarlas dentro de su transacción). La limpieza corre tras el COMMIT.
+async function versionesViejas(n){
+  const ids=[];
+  for(let k=0;k<n;k++){const id=randomUUID();ids.push(id);
+    await owner.query(`INSERT INTO production_board_versions(laboratory_id,id,generation,created_at,rows_total,bytes,payload)
+      VALUES($1,$2,$3,now()-interval '10 minutes',0,1,'\\x00')`,[config.labId,id,`vieja · SINTÉTICO:${id}`]);}
+  return ids;
+}
+async function quedan(sql,ids){
+  for(let t=0;t<50;t++){const n=(await owner.query(sql,[config.labId,ids])).rows[0].n;if(n===0)return 0;await new Promise(r=>setTimeout(r,100));}
+  return (await owner.query(sql,[config.labId,ids])).rows[0].n;
+}
 const reintentos=()=>({r40001:reintentosTransitorios.get('40001')??0,r23505:reintentosTransitorios.get('23505')??0,r40P01:reintentosTransitorios.get('40P01')??0});
 
-test('20 cortes simultáneos de la misma generación: una sola versión persistida y ningún reintento',async()=>{
+test('20 cortes simultáneos de la misma generación, con versiones viejas por limpiar: una sola versión persistida, ningún reintento y la limpieza ocurre',async()=>{
   const app=await nuevaApp(),http=cliente(app);
   try{
     const sesiones=await actores(20);
     await http.get(sesiones[0],'/api/v1/produccion/resumen');
+    const viejas=await versionesViejas(5);
     const antes=reintentos(),e0=estadisticasVersiones();
     const cortes=await Promise.all(sesiones.map(s=>http.post(s,'/api/v1/produccion/tablero/consultas',{})));
     for(const r of cortes)ok(r,201);
@@ -53,6 +67,8 @@ test('20 cortes simultáneos de la misma generación: una sola versión persisti
     // Todos los actores (mismas facetas, distinto reloj de corte) ven las mismas UP en el mismo orden.
     const a=await todas(http,sesiones[0],ids[0]),b=await todas(http,sesiones[19],ids[19]);
     assert.deepEqual(a.items.map(u=>u.id),b.items.map(u=>u.id));
+    assert.equal(await quedan('SELECT count(*)::int AS n FROM production_board_versions WHERE laboratory_id=$1 AND id=ANY($2::uuid[])',viejas),0,
+      'la limpieza tras el COMMIT borra las versiones viejas sin corte vigente');
   }finally{await app.close();}
 });
 
