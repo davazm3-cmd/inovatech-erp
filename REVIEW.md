@@ -5,10 +5,33 @@ de fondo están en `production-board-v2/docs/ERP-GUIA-MODULOS.md` §1 y §6.
 
 ## Qué cuenta como fallo
 Solo lo que afecta la corrección: un requisito o decisión del laboratorio (`docs/DECISIONES-RESPUESTAS-LABORATORIO-*.md`)
-sin cumplir o cumplido distinto; una regla de §1 rota (autorización solo en la interfaz, escritura fuera de
+o de David sobre una discrepancia (`docs/DECISIONES-DISCREPANCIAS-SPEC.md`) sin cumplir o cumplido distinto; una regla de §1 rota (autorización solo en la interfaz, escritura fuera de
 `commandRoute`, dinero en flotante, filtro por `laboratory_id` quitado, regla de negocio con valor de fábrica); una
 migración ya integrada en `dev` o `main` editada; pruebas debilitadas o desactivadas; datos reales o credenciales.
 Estilo, nombres y refactorizaciones no son fallos.
+
+## Discrepancias SPEC–código
+Precedencia: levantamiento y decisiones del laboratorio, después la SPEC (`docs/specs/`), después el código. El
+levantamiento vive en Notion; dentro del repositorio son las decisiones anotadas de David y del laboratorio:
+`docs/DECISIONES-RESPUESTAS-LABORATORIO-*.md` y `docs/DECISIONES-DISCREPANCIAS-SPEC.md`, con la misma autoridad.
+
+Cuando el código y la SPEC se contradicen y ninguna decisión anotada lo resuelve, no es un fallo: es una **discrepancia
+SPEC–código**. Se reporta aparte de los hallazgos, sin gravedad, y no cuenta como importante. Cada una lleva: lo que dice
+la SPEC (archivo y sección o identificador), lo que hace el código (`ruta:línea`) y las decisiones buscadas sin
+resultado. Antes de reportarla, buscar en `docs/DECISIONES-DISCREPANCIAS-SPEC.md` si David ya la decidió; si es así,
+aplica esa decisión: lo que la contradiga es un hallazgo, no una discrepancia.
+
+Nadie corrige el código ni la SPEC por su cuenta. Quien abre el PR presenta a David una sola tabla con todas las
+discrepancias del PR y tres salidas para cada una:
+1. Prevalece la SPEC: el código se ajusta a ella.
+2. Prevalece el código: se actualiza la SPEC.
+3. Manda el levantamiento, en uno de dos casos:
+   - El levantamiento ya tiene la respuesta: David la dicta, se anota como decisión, y la SPEC y el código se ajustan.
+   - No se sabe: fila en `docs/PREGUNTAS-LABORATORIO.md`; el punto queda pendiente y no se cambia la SPEC ni el código
+     mientras tanto.
+
+Cada respuesta de David se anota en `docs/DECISIONES-DISCREPANCIAS-SPEC.md`, una fila por decisión (fecha, PR, qué
+chocaba, salida elegida), y, si cambia la SPEC, se actualiza en el mismo PR.
 
 ## Qué ignorar
 `node_modules/`, `dist/`, `test-results/` (salvo el diff a revisar en `test-results/revision/`),
