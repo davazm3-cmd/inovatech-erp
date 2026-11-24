@@ -1,0 +1,44 @@
+# Revisión de cambios en Inovatech ERP
+
+Guía para quien revisa un diff (persona, `revisor-spec` u otra herramienta). Manda sobre ella `AGENTS.md`; las reglas
+de fondo están en `production-board-v2/docs/ERP-GUIA-MODULOS.md` §1 y §6.
+
+## Qué cuenta como fallo
+Solo lo que afecta la corrección: un requisito o decisión del laboratorio (`docs/DECISIONES-RESPUESTAS-LABORATORIO-*.md`)
+sin cumplir o cumplido distinto; una regla de §1 rota (autorización solo en la interfaz, escritura fuera de
+`commandRoute`, dinero en flotante, filtro por `laboratory_id` quitado, regla de negocio con valor de fábrica); una
+migración ya integrada en `dev` o `main` editada; pruebas debilitadas o desactivadas; datos reales o credenciales.
+Estilo, nombres y refactorizaciones no son fallos.
+
+## Qué ignorar
+`node_modules/`, `dist/`, `test-results/` (salvo el diff a revisar en `test-results/revision/`),
+`playwright-report/`, `coverage/`, `package-lock.json` (salvo que cambie una dependencia), `_privado/`, `_respaldos/`,
+`_analisis/`, `docs/evidence/` y `tools/cuestionarios/html/` (generado).
+Nunca abrir `ops/incidents/dumps`.
+
+## Formato de cada hallazgo
+Archivo y línea (`ruta:línea`), la regla o decisión afectada con su cita, el impacto, la corrección propuesta y si es
+evidencia estática cierta o sospecha por confirmar con una prueba. Sin archivo y línea, no es un hallazgo.
+
+Gravedad, en tres niveles:
+- **Importante**: fallo que introduce o empeora el cambio. Bloquea la fusión en `dev`.
+- **Detalle menor**: no rompe nada hoy. Máximo 5 por revisión; el resto se omite.
+- **Fallo que ya estaba**: existía antes del cambio. Se reporta aparte y no bloquea.
+
+## Errores que ya se repitieron aquí (revisar siempre)
+1. **Tabla nueva sin los disparadores de Salud** (28dd4c9, 5d710b4, 2715e7b). Toda tabla nueva lleva
+   `health_record_change` (fila) y `health_record_truncate` (sentencia), ambos sobre
+   `public.health_record_change()` y en `ENABLE ALWAYS`; modelo en `apps/api/migrations/197_*.sql`. Si falta,
+   `salud-cache.js` apaga la caché y caen decenas de pruebas de API; solo lo detecta
+   `test-erp/salud-captura-cobertura.test.js`, que no corre en `npm test`.
+2. **Error que debía ser controlado y sale como 503** (43fff3c, 645006c, 3017d82). `app.js` responde 503 a toda
+   excepción que no sea `ApiError` (ni un 400 o 413 del servidor). Cada rechazo previsible (restricción, `P0001`,
+   estado no permitido) se traduce a 404/409/422 con su código. Causas vistas: falta la restricción en la tabla del
+   módulo (p. ej. `RESTRICCIONES` en `dominio/crm.js`), falta una guarda previa o el mapeo está mal escrito (un `for`
+   sin llaves). Pedir la prueba de API del caso rechazado.
+3. **Pruebas desactualizadas al cambiar una decisión** (43fff3c, 1af7bf6). Si el cambio aplica una decisión nueva
+   (permisos de un rol, evento que ya no se emite, dato que deja de elegirse), buscar con Grep las pruebas de API y
+   navegador que afirman lo anterior y exigir que se actualicen en el mismo cambio, sin quitar comprobaciones.
+4. **Pantallas que cuentan sobre el tablero paginado** (origen 067d408; hallado en 43fff3c y 1af7bf6). El tablero
+   llega en páginas de 50: `model.units.length`, `sla.atRisk.length` o el total filtrado de la página no son el total.
+   Contar con los conteos globales del servidor (`counts.*`) o recorrer todas las páginas del corte.
