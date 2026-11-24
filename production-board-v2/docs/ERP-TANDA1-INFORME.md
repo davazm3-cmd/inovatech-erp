@@ -143,10 +143,12 @@ Además, los controles de Radix (Select, Checkbox y Switch) no activan el detect
 
 Fase2 no se fusiona ni se despliega hasta que David los decida.
 
+**Decisión de David (2026-11-21):** acepta la opción (1) de los puntos 1 y 3; el punto 2 ya lo había elegido.
+
 1. **`ERP_ARCHIVOS_PROVEEDOR` en el despliegue.** Railway «production» ya declara `s3` (leído sin cambiar nada). El
    entorno «rendimiento» **no la declara**: fase2 no arrancaría ahí.
    - (1) Declararla en cada entorno de Railway antes de desplegar y dejarla documentada (hecho en `91695db`). Riesgo bajo.
-     **Recomendada.**
+     **Recomendada.** **Aceptada por David el 2026-11-21.**
    - (2) Volver a elegir `bytea` en silencio en producción. Riesgo: archivos de unos 30 MB por orden dentro de la base sin
      que nadie lo note.
    - (3) Quitar la exigencia. Riesgo: lo mismo, sin la protección.
@@ -157,7 +159,7 @@ Fase2 no se fusiona ni se despliega hasta que David los decida.
    - (2) Seguir sirviendo las partes viejas un tiempo. Riesgo: despliegue más complejo.
    - (3) Volver a un solo paquete. Riesgo: la carga inicial vuelve a 3,9 MB.
 3. **Limpieza de consultas en todas las instancias.**
-   - (1) Bloqueo consultivo por pasada (hecho en `1f9a3d8`). Riesgo bajo. **Recomendada.**
+   - (1) Bloqueo consultivo por pasada (hecho en `1f9a3d8`). Riesgo bajo. **Recomendada.** **Aceptada por David el 2026-11-21.**
    - (2) Dejarla así: hoy hay una instancia y el borrado se puede repetir. Riesgo: choques con varias instancias.
    - (3) Tarea programada aparte. Requiere autorización de infraestructura.
 

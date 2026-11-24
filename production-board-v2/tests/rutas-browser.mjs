@@ -318,7 +318,7 @@ try {
   await page.getByRole('heading', {name: 'Editor de ruta', exact: true}).waitFor();
   await page.getByLabel('Nombre de la ruta').fill(`${nombreRuta} renombrada`);
   await page.getByRole('button', {name: 'Rutas', exact: true}).click();
-  await page.getByRole('alertdialog').getByText('Hay cambios sin guardar').waitFor();
+  await page.getByRole('alertdialog', {name: 'Cambios sin guardar'}).getByText('Tienes cambios sin guardar en el editor de rutas').waitFor();
   await page.getByRole('alertdialog').getByRole('button', {name: 'Cancelar'}).click();
   await page.getByRole('button', {name: 'Guardar datos de la ruta'}).click();
   await toast(page, 'Datos de la ruta guardados');

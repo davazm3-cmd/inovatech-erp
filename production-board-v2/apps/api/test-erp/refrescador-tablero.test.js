@@ -61,7 +61,11 @@ test('dos comandos con marca solapados: a lo sumo dos refrescos y ningún lector
   try{
     await http.get(admin,'/api/v1/produccion/resumen?actualizar=1');await app.refrescador.esperar();
     const antes=tablero(),r0=app.refrescador.contadores;
-    await Promise.all([capturarOrden(http,recepcion,{patient:'Solapada A · SINTÉTICO'}),capturarOrden(http,recepcion,{patient:'Solapada B · SINTÉTICO'})]);
+    // Sin el evento heredado que el ayudante escribe directo en la base (decisión 35, como las pruebas anteriores): esa
+    // escritura deja marca sin aviso en proceso y, si el refresco tomó su instantánea antes, el primer lector producía
+    // (intermitente 2026-11-23). Los dos comandos con marca medidos son las altas.
+    await Promise.all([capturarOrden(http,recepcion,{patient:'Solapada A · SINTÉTICO',emitirEvento:false}),
+      capturarOrden(http,recepcion,{patient:'Solapada B · SINTÉTICO',emitirEvento:false})]);
     await app.refrescador.esperar();
     const r1=app.refrescador.contadores;
     const refrescos=r1.refrescos-r0.refrescos;

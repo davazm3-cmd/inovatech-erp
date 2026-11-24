@@ -271,6 +271,8 @@ export default function CapturaOrdenPage(){
  const portalQuote=useCotizacionPortal({request:portalRequest,enviarComando,money:true,enabled:portalMoney&&(!saved||portalDraft)&&!readOnly&&!busy&&!uncertain&&!recoveryRequired&&!reviewIncomplete&&!budgetIncomplete&&!stateIncomplete&&!repetitionIncomplete&&!(printIncomplete||exocadIncomplete)&&!changeRequestsIncomplete&&!workValidityIncomplete&&(!saved||!dirty)&&!filesIncomplete&&!proofPending,validate:validatePortal});
  const quotePending=portalQuote.busy||portalQuote.uncertain,locked=editorLocked||quotePending;
  const navigationPending=casePending||nativePending||busy||preparingDirect||uncertain||quickDentistPending||recoveryRequired||reviewIncomplete||budgetIncomplete||stateIncomplete||repetitionIncomplete||printIncomplete||exocadIncomplete||changeRequestsIncomplete||workValidityIncomplete||filesIncomplete||proofPending||quotePending||hasStaged;
+ // Única excepción a la regla única de cambios sin guardar (David, 2026-11-22; FUERA_DE_LA_REGLA en lib/recargaSegura.js):
+ // Captura conserva su propio flujo de salida y sus avisos al cerrar la pestaña; esta marca solo impide la recarga automática.
  useCambiosSinGuardar('captura',dirty||navigationPending);
  const blocker=useBlocker(useCallback(({currentLocation,nextLocation})=>!internalNavigation.current&&(dirty||navigationPending)&&(currentLocation.pathname!==nextLocation.pathname||currentLocation.search!==nextLocation.search),[dirty,navigationPending]));
  const [savingExit,setSavingExit]=useState(false);

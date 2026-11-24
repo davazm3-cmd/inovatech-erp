@@ -11,25 +11,50 @@
 // Las marcas propias (Captura, Configuración, editor de rutas, Mi cuenta, Checklist, Tiempos, Precios) mandan sobre la general:
 // si alguna dice que hay cambios, no hay recarga automática. La general se enciende con cualquier escritura del usuario en un
 // campo y se apaga cuando un cambio de módulo o pantalla termina bien (la pantalla nueva ya está montada).
-import { createElement, useEffect, useSyncExternalStore } from 'react';
+//
+// Regla única de cambios sin guardar (David, 2026-11-22): la marca propia es la única fuente. Mientras una pantalla tenga su
+// marca, (a) salir de ella pregunta con el diálogo genérico (lib/guardaSalida.js, components/layout/ConfirmarSalida.jsx),
+// (b) cerrar o recargar la pestaña pide confirmación y (c) no hay recarga automática. El texto escrito en buscadores o filtros
+// (la marca general) solo cuenta para (c); nunca hace preguntar al cerrar la pestaña. La marca vive mientras la pantalla está
+// montada: si se desmonta sin guardar ni descartar, se borra sola (limpieza del efecto de useCambiosSinGuardar).
+import { createElement, useEffect, useRef, useSyncExternalStore } from 'react';
 
 const CLAVE_RECARGA = 'inovatech.recarga-parte';
 const VENTANA_SIN_CICLO_MS = 2 * 60 * 1000;
 
-const marcasPropias = new Set();
+// marca → {id, fuente}; `fuente.current` = {etiqueta, descartar} de la pantalla (opcionales).
+const marcasPropias = new Map();
+// Captura es la ÚNICA excepción a la regla única (David, 2026-11-22): conserva su propio flujo de salida y sus avisos al cerrar
+// la pestaña; su marca solo cuenta para no recargar (c). Ninguna otra pantalla se agrega aquí.
+const FUERA_DE_LA_REGLA = new Set(['captura']);
 let escrituraGeneral = false;
 let escriturasEnCurso = 0;
 let huboPantalla = false; // ya se montó alguna pantalla: «Seguir aquí» puede volver a ella
 
 // --- Marcas ---
-export function registrarCambios(id) {
+export function registrarCambios(id, fuente = { current: null }) {
   const marca = `${id}:${Math.random().toString(36).slice(2)}`;
-  marcasPropias.add(marca);
+  marcasPropias.set(marca, { id, fuente });
   return () => { marcasPropias.delete(marca); };
 }
-// Mientras `sucio` sea verdadero, la pantalla declara cambios sin guardar.
-export function useCambiosSinGuardar(id, sucio) {
-  useEffect(() => (sucio ? registrarCambios(id) : undefined), [id, sucio]);
+// Mientras `sucio` sea verdadero, la pantalla declara cambios sin guardar. `opciones`: {etiqueta, descartar}; la etiqueta se
+// lee en el diálogo genérico («Tienes cambios sin guardar en …») y `descartar` se llama con «Descartar y salir» (solo hace
+// falta si el borrador sobrevive a salir de la pantalla, como los de Configuración al cambiar de categoría).
+export function useCambiosSinGuardar(id, sucio, opciones) {
+  const fuente = useRef(opciones);
+  useEffect(() => { fuente.current = opciones; });
+  useEffect(() => (sucio ? registrarCambios(id, fuente) : undefined), [id, sucio]);
+}
+const marcasDeLaRegla = () => [...marcasPropias.entries()].filter(([, m]) => !FUERA_DE_LA_REGLA.has(m.id));
+// (a) y (b): hay al menos una marca propia sujeta a la regla.
+export function hayCambiosSinGuardar() { return marcasDeLaRegla().length > 0; }
+export function etiquetasCambios() {
+  return [...new Set(marcasDeLaRegla().map(([, m]) => m.fuente.current?.etiqueta ?? m.id))];
+}
+// «Descartar y salir»: cada pantalla descarta lo suyo, sus marcas dejan de contar y lo escrito ya no se protege.
+export function descartarCambios() {
+  for (const [marca, m] of marcasDeLaRegla()) { m.fuente.current?.descartar?.(); marcasPropias.delete(marca); }
+  escrituraGeneral = false;
 }
 export function marcarModuloListo() { escrituraGeneral = false; }
 // Lo escrito se descartó a propósito (p. ej. «Descartar y salir» de Configuración): ya no hay texto que proteger.
@@ -55,6 +80,13 @@ export function instalarDetectorCambios() {
   const marcar = (e) => { if (e.isTrusted) escrituraGeneral = true; };
   document.addEventListener('input', marcar, true);
   document.addEventListener('change', marcar, true);
+  // (b) Un solo aviso al cerrar o recargar la pestaña, solo con marcas propias (nunca por texto en buscadores o filtros). Se
+  // instala después de instalarSalidaSesion, que lo detiene al cerrar sesión.
+  window.addEventListener('beforeunload', (e) => {
+    if (!hayCambiosSinGuardar()) return;
+    e.preventDefault();
+    e.returnValue = '';
+  });
 }
 
 // --- Recarga única ---

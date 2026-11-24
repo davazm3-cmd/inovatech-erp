@@ -2,7 +2,7 @@
 // web compilada (`dist/apps/web`) y se hace faltar el archivo de un módulo (404), como pasa en una pestaña abierta con la versión
 // anterior tras publicar una nueva. Casos:
 //   a) sin cambios: se recarga sola una vez; si sigue faltando, aviso con «Recargar» y sin ciclo;
-//   b) borrador en Mi cuenta y salida por la barra de módulos: no se recarga, el borrador sigue montado bajo el aviso y
+//   b) borrador en Mi cuenta y salida por Adelante del navegador (la barra ya pregunta): no se recarga, el borrador sigue montado bajo el aviso y
 //      «Seguir aquí» vuelve a él;
 //   c) texto escrito en un formulario sin marca propia (Finanzas): no se recarga y el texto sigue;
 //   d) tras escribir en un buscador y un cambio de módulo que termina bien, la siguiente falla sí se recarga sola;
@@ -92,7 +92,7 @@ test('a) sin cambios: se recarga sola una vez y, si la parte sigue faltando, mue
 });
 
 test('b) borrador en Mi cuenta: no se recarga, el borrador sigue bajo el aviso y «Seguir aquí» vuelve a él', {timeout: 300000}, async () => {
-  const {context, page, estado, modulo} = await abrir();
+  const {context, page, estado} = await abrir();
   try {
     await page.getByRole('button', {name: 'Cuenta', exact: true}).click();
     await page.getByRole('menuitem', {name: 'Mi cuenta'}).click();
@@ -100,11 +100,18 @@ test('b) borrador en Mi cuenta: no se recarga, el borrador sigue bajo el aviso y
     await puesto.waitFor();
     await puesto.fill('Borrador sin guardar');
     await page.evaluate(() => {window.__campo = document.activeElement;});
-    // Se entra por la barra de módulos con un borrador en una pantalla con marca propia y sin guarda de salida: Mi cuenta.
-    // Configuración ya no sirve: toda salida a otro módulo pasa por su guarda («Cambios sin guardar», dentro de irA) y la parte
-    // faltante nunca se pide (lo cubre tests/configuracion-barra-guarda.e2e.mjs).
+    // Con la regla única (lib/guardaSalida.js) la barra de módulos ya pregunta antes de salir de Mi cuenta, así que la parte
+    // faltante solo se pide con los botones del navegador, que no pasan por la guarda (límite conocido, ERP-PENDIENTES): se deja
+    // una entrada a Finanzas delante de Mi cuenta y se llega a ella con Adelante, para que «Seguir aquí» (Atrás) vuelva a Mi
+    // cuenta. La barra la cubre tests/cambios-sin-guardar-regla.e2e.mjs.
+    await page.evaluate(() => {
+      history.pushState({...history.state, idx: (history.state?.idx ?? 0) + 1, key: 'adelante'}, '', '/?modulo=finanzas');
+      history.back();
+    });
+    await page.waitForURL(u => /modulo=cuenta/.test(new URL(u).search));
+    await page.waitForTimeout(500);
     estado.faltan.add('FinanzasPage');
-    await modulo('Finanzas').click();
+    await page.evaluate(() => history.forward());
     await aviso(page).waitFor({timeout: 30000});
     await quieto(page);
     assert.equal(estado.documentos, 0, 'no se recargó');
