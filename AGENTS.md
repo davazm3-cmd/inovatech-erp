@@ -72,6 +72,7 @@ Captura de orden en `docs/specs/`; convenciones técnicas en `production-board-v
   no ejecutado. Ninguno de los dos edita, corrige ni integra. El Bash de `verificador-navegador` pasa por
   `.claude/hooks/guardia-verificador.mjs`, que bloquea escrituras, Git, la base de trabajo y suites fuera del arnés; es
   una lista de exclusión (solo corre si se aceptó la confianza de la carpeta), así que su `git status` final sigue valiendo.
+- `REVIEW.md` (raíz) fija qué es un fallo, la gravedad y los errores repetidos; `revisor-spec` lo lee en cada revisión.
 - Un commit solicitado incluye solo archivos o fragmentos de la tarea previamente revisados. Conservar el índice y
   trabajo ajenos; si no se puede separar con seguridad, detener solo el commit. No incrementar versiones ni hacer push
   o abrir PR sin petición explícita. En Claude, `mycommit` está desactivada en este proyecto: usar `erp-commit`.

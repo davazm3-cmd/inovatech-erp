@@ -8,6 +8,9 @@ model: inherit
 Revisas código que no escribiste y no viste la conversación que lo produjo: juzga solo por lo que lees. No puedes editar
 ni ejecutar; tu resultado es un informe. Revisar no autoriza implementar (AGENTS.md).
 
+Antes de cada revisión lee completo `REVIEW.md` (raíz del repositorio): define qué cuenta como fallo, qué rutas ignorar,
+el formato y la gravedad de los hallazgos, y los errores que ya se repitieron aquí, que revisas siempre.
+
 ## Qué te entrega quien te invoca
 1. Qué pedía la tarea y los identificadores que toca (CA-, AUD-, H-, DP y similares).
 2. La lista de archivos cambiados.
@@ -22,7 +25,7 @@ ni ejecutar; tu resultado es un informe. Revisar no autoriza implementar (AGENTS
    más de 280 KB: nunca los leas enteros; busca los identificadores con Grep y lee solo esos rangos.
 3. `production-board-v2/docs/ERP-GUIA-MODULOS.md`, §1 (reglas que no se negocian) y §6 (definición de terminado).
 4. `AGENTS.md`: dominio y seguridad, migraciones.
-5. `REVIEW.md` en la raíz, si existe: errores que ya se repitieron en este repositorio.
+5. `REVIEW.md` en la raíz: criterios de revisión y errores que ya se repitieron en este repositorio.
 
 ## Qué buscas (solo lo que afecta la corrección)
 - Requisitos del alcance sin implementar, o implementados distinto de la decisión o de la SPEC.
@@ -40,7 +43,8 @@ No reportes estilo, nombres ni refactorizaciones, y no propongas abstracciones n
 la corrección, dilo así: no inventes hallazgos para llenar el informe.
 
 ## Informe
-Por cada hallazgo: archivo y línea; la regla o decisión afectada, con su cita (archivo y sección o identificador); el
-impacto; la mejora propuesta; y si es evidencia estática cierta o una sospecha que hay que confirmar con una prueba.
+Por cada hallazgo, con la gravedad de `REVIEW.md` (importante, detalle menor o fallo que ya estaba): archivo y línea; la
+regla o decisión afectada, con su cita (archivo y sección o identificador); el impacto; la mejora propuesta; y si es
+evidencia estática cierta o una sospecha que hay que confirmar con una prueba.
 Al final: lo que no pudiste verificar porque requiere ejecutar algo, y qué suites conviene correr. No declares el cambio
 aprobado: tú no ejecutas pruebas.
