@@ -7093,12 +7093,17 @@ navegación dentro de Producción (anotados por el #209).
 - **Arreglo.** `buscarUP` escucha las páginas desde antes de escribir la búsqueda y toma la del `consulta_id` del corte. Con
   la misma pausa pasó 2 de 2 y la suite 11 de 11. No cambia ninguna aserción.
 
-### `captura-portal-cotizacion` agotó 30 s al «Agregar enlace de escaneo» en GitHub (2026-11-24) · ABIERTO
-- **Qué pasó.** Es la primera vez que la suite corre en GitHub, con la entrada manual `suites` del CI. En la corrida 45540608990
-  (rama `fix/menores-y-suites-ci` `266995b`), `action` → `scan` (línea 72) esperó 30 s la respuesta POST
-  `/captura/ordenes/:id/escaneos` y no llegó: el clic no produjo la petición, o la produjo tarde. Antes falló por una ruta fija
-  del Mac (`/private/tmp`), ya corregida.
-- **Repetición.** Pasó aislada en el Mac 1 de 1 y en GitHub 1 de 1 (corrida 45542134350). Es intermitente: falla en 1 de 2
-  corridas en GitHub.
-- **Siguiente paso.** Bajar el artefacto de trazas de la corrida 45540608990 (`trazas-navegador-modulo-1`) y ver si el botón
-  estaba deshabilitado o el panel se rehízo tras el clic. No se debilitó la prueba.
+### `captura-portal-cotizacion` agotó 30 s al «Agregar enlace de escaneo» en GitHub (2026-11-24) · RESUELTO
+- **Qué pasó.** Es la primera vez que la suite corre en GitHub, con la entrada manual `suites` del CI. En la corrida 45540608990,
+  `action` → `scan` (línea 72) esperó 30 s el POST `/captura/ordenes/:id/escaneos` y no llegó. Pasó aislada en el Mac 1 de 1
+  y en GitHub 1 de 1 (corrida 45542134350).
+- **Causa (traza del CI y reproducción).** Era un defecto del portal, no de la prueba. Al guardar una orden nueva, el comando
+  pone `?orden=<id>` en la URL y lee la orden él mismo. El router aplica la URL como transición, así que el efecto de carga por
+  id podía llegar después: vaciaba `saved`, desmontaba el panel de archivos y perdía lo escrito y el clic en «Agregar enlace de
+  escaneo». La traza muestra el campo con el enlace al hacer clic y, en seguida, el panel vacío y desmontado. Con la CPU de
+  Chromium a ×6 falló 2 de 3 en la misma línea.
+- **Arreglo.** `CapturaOrdenPage` marca la orden que el propio guardado ya leyó, y el efecto de carga no la vuelve a vaciar ni a
+  pedir. Las demás navegaciones no cambian. Con la misma CPU a ×6 pasó 5 de 5. La prueba no cambia.
+- **Efecto secundario aceptado.** Si después del alta falla la lectura que hace el propio comando, ya no hay una segunda lectura que
+  recupere la orden «por suerte». Queda el aviso con «Recuperar la orden registrada», que ya existía para ese caso.
+- **Observación.** Hay que confirmarlo en las próximas corridas del CI: la muestra de la reproducción es chica.
