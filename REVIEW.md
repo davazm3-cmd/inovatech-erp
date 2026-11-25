@@ -53,6 +53,28 @@ Gravedad, en tres niveles:
 - **Detalle menor**: no rompe nada hoy. Máximo 5 por revisión; el resto se omite.
 - **Fallo que ya estaba**: existía antes del cambio. Se reporta aparte y no bloquea.
 
+Cuando el mismo fallo aparece en varios lugares, se reporta una vez como tipo de fallo, con todas las ubicaciones que se
+encuentren con Grep dentro del alcance del cambio; no una ubicación por ronda.
+
+## Rondas de revisión
+- **Ronda 1**: el diff completo de la rama contra `dev`, más lo no confirmado.
+- **Desde la ronda 2**, quien invoca entrega además el número de ronda, la ruta del informe de la ronda anterior y el
+  diff solo de lo que cambió desde esa ronda. La sesión autora guarda cada informe en
+  `production-board-v2/test-results/revision/` (el revisor no puede escribir).
+- **Desde la ronda 2**, el revisor:
+  1. dice de cada hallazgo importante anterior si quedó corregido, explicado o sigue abierto;
+  2. revisa solo lo que cambió desde la ronda anterior;
+  3. no repite hallazgos ya reportados;
+  4. si ve un fallo importante en código que no cambió desde la ronda 1, lo reporta aparte como «no visto en la
+     ronda 1»; los detalles menores sobre código sin cambios se omiten.
+- **Tope de 3 rondas**: si al terminar la ronda 3 queda algún hallazgo importante abierto, el informe no pide otra
+  corrección puntual: dice «replantear el enfoque» y por qué. La sesión autora se detiene y se lo presenta a David con
+  opciones. No hay ronda 4 sin su OK.
+- La descripción del PR indica cuántas rondas hubo.
+
+El máximo de 5 detalles menores vale por informe, en cada ronda. Las discrepancias SPEC–código siguen su propia regla
+(arriba): no cuentan como hallazgos importantes, así que no abren ni sostienen rondas.
+
 ## Errores que ya se repitieron aquí (revisar siempre)
 1. **Tabla nueva sin los disparadores de Salud** (28dd4c9, 5d710b4, 2715e7b). Toda tabla nueva lleva
    `health_record_change` (fila) y `health_record_truncate` (sentencia), ambos sobre

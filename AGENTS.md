@@ -85,7 +85,13 @@ Captura de orden en `docs/specs/`; convenciones técnicas en `production-board-v
   del commit. `verificador-navegador` corre en el arnés aislado las suites de navegador y de API del módulo tocado
   (máximo 12 suites o 15 minutos; si son más, decide David); es obligatorio antes de fusionar en `dev` todo cambio que
   toque la web o la API de un módulo. La descripción del PR lleva el resultado de ambos: hallazgos, la tabla de
-  discrepancias SPEC–código, suites corridas y lo no ejecutado. Ninguno de los dos edita, corrige ni integra. El Bash
+  discrepancias SPEC–código, suites corridas y lo no ejecutado. Desde la segunda ronda de `revisor-spec`, quien lo
+  invoca le pasa el número de ronda, el informe anterior (guardado en `production-board-v2/test-results/revision/`) y
+  el diff solo de lo cambiado desde esa ronda; si tras la ronda 3 queda un hallazgo importante abierto, se replantea el
+  enfoque con David y no hay ronda 4 sin su OK; el PR dice cuántas rondas hubo (`REVIEW.md`, «Rondas de revisión»).
+  Las rondas se cierran antes de abrir el PR; si hay que corregir con el PR ya abierto, las correcciones se juntan y se
+  suben en un solo push, porque cada push a un PR abierto vuelve a correr el CI y sus minutos se pagan.
+  Ninguno de los dos edita, corrige ni integra. El Bash
   de `verificador-navegador` pasa por `.claude/hooks/guardia-verificador.mjs`, que bloquea escrituras, Git, la base de trabajo y suites fuera del arnés; es
   una lista de exclusión (solo corre si se aceptó la confianza de la carpeta), así que su `git status` final sigue valiendo.
 - `REVIEW.md` (raíz) fija qué es un fallo, la gravedad y los errores repetidos; `revisor-spec` lo lee en cada revisión.
