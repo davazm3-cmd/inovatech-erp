@@ -1,0 +1,26 @@
+<!-- Plantilla de AGENTS.md. Si el PR se abre con gh, copiar estas secciones: GitHub solo la rellena sola en la web. -->
+
+## Qué cambia y por qué
+<!-- Resumen corto y sus identificadores (CA-, AUD-, H-, DP). -->
+
+## Cómo se probó
+<!-- Verificación local con el arnés (AGENTS.md §Verificación). Si el gancho Stop avisó de un fallo sin corregir, va aquí como fallida o no ejecutada. -->
+
+| Comprobación | Aprobadas | Fallidas | Omitidas | No ejecutadas |
+|---|---|---|---|---|
+|  |  |  |  |  |
+
+- **verificador-navegador:** suites corridas, resultado y lo no ejecutado (o «no aplica: no toca la web ni la API de un módulo»).
+- **revisor-spec:** número de rondas y hallazgos (importantes, detalles menores, fallos que ya estaban) con su estado final. Las rondas se cierran antes de abrir el PR; correcciones posteriores, en un solo push.
+- **PR de `dev` a `main`:** enlace a la corrida completa del CI sobre `dev`.
+
+## Discrepancias SPEC–código
+<!-- La tabla de revisor-spec con las tres salidas para que elija David (REVIEW.md), o «ninguna». -->
+
+## Riesgo
+<!-- Bajo, medio o alto, y por qué. Alto si toca dinero o precios, permisos o autorización, migraciones, despliegue o
+     infraestructura, .github/workflows, .githooks o .claude/hooks. -->
+
+## Cómo se deshace
+<!-- Pasos concretos. Migración: no se revierte editándola, sino con una migración nueva (decir cuál). Configuración
+     versionada o datos: cómo se regresa. Si ya llegó a main: qué pasa con el entorno desplegado. -->

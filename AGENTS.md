@@ -65,7 +65,8 @@ Captura de orden en `docs/specs/`; convenciones técnicas en `production-board-v
   opción 3), cada PR a `dev` corre además las suites de navegador de los módulos que toca, elegidas por
   `dev/erp/suites-por-cambio.mjs`; si toca el núcleo, corre solo el humo y pide el CI completo a mano. La API, el clúster
   aislado, el navegador completo y el volumen corren a mano. Cada PR lleva en su descripción la verificación local con el arnés
-  (§Verificación). Despliegues, tareas programadas, servicios pagados o recursos de nube requieren autorización explícita
+  (§Verificación). Toda descripción de PR sigue `.github/pull_request_template.md`, también cuando el PR se abre con `gh`
+  (GitHub solo la rellena sola en la web). Despliegues, tareas programadas, servicios pagados o recursos de nube requieren autorización explícita
   de David.
 - Antes de abrir cada PR de `dev` a `main` se corre a mano el CI completo, con API y navegador, sobre `dev` (David,
   2026-11-21); el PR enlaza esa corrida.
