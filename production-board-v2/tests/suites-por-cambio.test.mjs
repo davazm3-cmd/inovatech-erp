@@ -1,7 +1,7 @@
 // Selector de suites de navegador por módulo tocado (dev/erp/suites-por-cambio.mjs, opción 3 del CI, 2026-11-24).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {seleccionar, HUMO, MAX_SUITES} from '../dev/erp/suites-por-cambio.mjs';
+import {seleccionar, manual, listarSuites, EN_CI_COMPLETO, HUMO, MAX_SUITES} from '../dev/erp/suites-por-cambio.mjs';
 
 const P = a => `production-board-v2/${a}`;
 
@@ -50,4 +50,25 @@ test('Captura sin palabra coincidente: erp-captura-*, respaldo y humo', () => {
   const r = seleccionar([P('apps/api/src/dominio/captura-comercial.js')]);
   for (const s of ['captura-ca161-acciones', 'captura-s2a-p1-p5', 'erp-captura-nativa', 'captura-s19-estados']) assert.ok(r.suites.includes(s), s);
   assert.equal(r.completo, null);
+});
+
+test('los guiones *-browser y configuracion-browser cuentan como suites', () => {
+  assert.ok(listarSuites().includes('logistica-browser') && listarSuites().includes('configuracion-browser'));
+  assert.deepEqual(seleccionar([P('tests/configuracion-browser/f1-roles.mjs')]).suites, ['configuracion-browser']);
+  assert.ok(seleccionar([P('apps/web/src/components/logistica/Envios.jsx')]).suites.includes('logistica-browser'));
+});
+
+test('a mano: lista explícita, «no-erp» sin las del CI completo, y nombre inexistente rechazado', () => {
+  assert.deepEqual(manual('erp-recepcion captura-ca174').suites, ['captura-ca174', 'erp-recepcion']);
+  const r = manual('no-erp');
+  assert.ok(r.suites.length > 0 && r.suites.every(s => !s.startsWith('erp-') && !EN_CI_COMPLETO.includes(s)));
+  assert.ok(r.partes.every(p => p.suites.split(' ').length <= 12));
+  assert.throws(() => manual('no-existe-xyz'), /no-existe-xyz/);
+});
+
+test('logistica-acciones-browser corre dentro de logistica-browser; dentistas-recorrido.browser es suite', () => {
+  assert.ok(!listarSuites().includes('logistica-acciones-browser'));
+  assert.ok(listarSuites().includes('dentistas-recorrido.browser'));
+  assert.deepEqual(seleccionar([P('tests/logistica-acciones-browser.mjs')]).suites, ['logistica-browser']);
+  assert.ok(manual('no-erp').suites.includes('dentistas-recorrido.browser'));
 });

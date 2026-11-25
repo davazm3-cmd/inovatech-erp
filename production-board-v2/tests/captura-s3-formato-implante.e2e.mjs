@@ -9,6 +9,7 @@ import pg from 'pg';
 import {dentistaDeCliente,elegirDentista} from './_selector-dentista.mjs';
 import {cargarConfig,ownerDb,LAB_ID} from '../apps/api/src/config.js';
 import {instalarCalendarioSintetico} from '../apps/api/test-erp/captura-configuracion-fixture.js';
+import {tmpdir} from 'node:os';
 
 const env=process.env;
 if(!/^innovatech_erp_local_test_[a-z0-9_]{1,40}$/.test(env.ERP_DB_NAME??'')||!/^302[1-9]$/.test(env.ERP_WEB_PORT??'')||!env.ERP_OIDC_PORT)throw Error('Exige base, web y OIDC propios del arnés ERP.');
@@ -68,7 +69,7 @@ test('S3 navegador: corona sobre implante con los campos del formato, capturada 
   await trabajo.getByLabel('Folio del diseño digital').fill('DD-SINT-1');
   const resp=page.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname==='/api/v1/captura/ordenes/alta-directa').catch(()=>null);
   await page.getByTestId('captura-alta-directa-registrar').click();
-  const rr=await resp;if(!rr||rr.status()!==201){await page.screenshot({path:'/private/tmp/captura-respuestas/s3-e2e.png',fullPage:true});assert.fail(`alta ${rr?.status()} ${rr?await rr.text():(await page.locator('[role=alert]').allTextContents()).join(' | ')}`);}
+  const rr=await resp;if(!rr||rr.status()!==201){await page.screenshot({path:`${tmpdir()}/captura-respuestas-s3-e2e.png`,fullPage:true});assert.fail(`alta ${rr?.status()} ${rr?await rr.text():(await page.locator('[role=alert]').allTextContents()).join(' | ')}`);}
   await page.getByRole('region',{name:'Confirmación de alta'}).waitFor();
   const id=(await db.query('SELECT order_id FROM order_header_versions WHERE laboratory_id=$1 AND patient_reference=$2',[LAB_ID,`Paciente S3 SINTÉTICO ${item.slice(0,6)}`])).rows[0].order_id;
   const linea=(await db.query("SELECT retention,clinical_data FROM work_lines WHERE laboratory_id=$1 AND order_id=$2",[LAB_ID,id])).rows[0];
