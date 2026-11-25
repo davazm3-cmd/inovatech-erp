@@ -3,6 +3,8 @@
 # (David, ERP-TANDA1-INFORME.md §5 (c), opción 1) cada pull request a dev o main corre solo el job barato `migraciones`
 # (migraciones, lint, build, pruebas sin base, oráculo y secretos en un solo trabajo); la API, el clúster aislado, el
 # navegador y el volumen siguen a mano (workflow_dispatch). El gancho .githooks/pre-push cubre lo mismo en local.
+# Desde el 2026-11-24 (David, opción 3) cada pull request a dev corre además las suites de navegador de los módulos que
+# toca (`navegador-modulo`, elegidas por dev/erp/suites-por-cambio.mjs). El CI completo a mano sigue antes de cada PR a main.
 name: CI
 
 on:
@@ -225,6 +227,95 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: trazas-navegador-${{ matrix.parte }}
+          path: production-board-v2/ci-trazas
+          retention-days: 14
+      - if: always()
+        run: node dev/erp/compose.mjs down
+
+  # Opción 3 (David, 2026-11-24): en cada pull request a dev, las suites de navegador de los módulos tocados. El plan elige
+  # las suites con dev/erp/suites-por-cambio.mjs sobre el diff del PR (sin dependencias; segundos). Si el cambio toca el
+  # núcleo o pide más de 24 suites, corre solo las suites cambiadas y el humo, y el resumen pide el CI completo a mano antes
+  # de fusionar. Un PR de solo documentación, migraciones o pruebas sin navegador no levanta máquinas de navegador.
+  navegador-modulo-plan:
+    name: Suites de navegador del módulo tocado (plan)
+    if: github.event_name == 'pull_request' && github.base_ref == 'dev'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      partes: ${{ steps.plan.outputs.partes }}
+      hay: ${{ steps.plan.outputs.hay }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: production-board-v2/.nvmrc
+      - id: plan
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          git diff --name-only "$BASE...$HEAD" | node dev/erp/suites-por-cambio.mjs > plan.json
+          node -e '
+            const fs=require("fs"),r=JSON.parse(fs.readFileSync("plan.json","utf8"));
+            const out=[`partes=${JSON.stringify(r.partes)}`,`hay=${r.partes.length?"si":"no"}`];
+            fs.appendFileSync(process.env.GITHUB_OUTPUT,out.join("\n")+"\n");
+            const resumen=[`### Suites de navegador del módulo tocado: ${r.suites.length}`,"",
+              r.completo?`**Pide el CI completo a mano antes de fusionar:** ${r.completo}. Aquí corren solo las suites cambiadas y el humo.`:"",
+              r.suites.length?r.suites.map(s=>`- ${s}`).join("\n"):"Ninguna: el cambio no toca pantallas ni API de un módulo.",
+              "","<details><summary>Por qué</summary>","",r.motivos.map(m=>`- ${m}`).join("\n")||"-","","</details>"];
+            fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,resumen.join("\n")+"\n");'
+
+  navegador-modulo:
+    name: Suites de navegador del módulo tocado (parte ${{ matrix.parte }})
+    needs: navegador-modulo-plan
+    if: needs.navegador-modulo-plan.outputs.hay == 'si'
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.navegador-modulo-plan.outputs.partes) }}
+    timeout-minutes: 45
+    env:
+      ERP_COMPOSE_PROJECT: labden-erp-ci
+      SUITES: ${{ matrix.suites }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: production-board-v2/.nvmrc
+          cache: npm
+          cache-dependency-path: production-board-v2/package-lock.json
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npx playwright install --with-deps chromium
+      - run: npm run build
+      - run: npm run erp:up
+      # Igual que el job `navegador`: cada suite con su base, su API y su web; corre todas y reporta cada una.
+      - name: Cada suite con su propia base de prueba y su propia API y web
+        run: |
+          trazas="$PWD/ci-trazas"; mkdir -p "$trazas"; resumen="$trazas/resumen.txt"; : > "$resumen"
+          fallidas=0; total=0
+          for suite in $SUITES; do
+            total=$((total+1))
+            caso=$(echo "$suite" | tr -c 'a-z0-9\n' '_' | cut -c1-30)
+            # Las que corren sobre un laboratorio recién instalado (docs/ERP-LOCAL-MAC.md §5).
+            extra=""
+            case "$suite" in erp-invitacion|erp-instalacion-datos-laboratorio|instalacion|instalacion-*) extra="--instalar" ;; esac
+            if node dev/erp/entorno-prueba.mjs --caso "$caso" --web 3022 --api 3122 $extra -- \
+              env ERP_TRAZAS_DIR="$trazas" NODE_OPTIONS="--import ./tests/soporte/trazas-ci.mjs" node --test --test-concurrency=1 "tests/$suite.e2e.mjs" 2>&1 | tee "$trazas/$suite.log"; [ "${PIPESTATUS[0]}" = 0 ]; then
+              echo "ok      $suite" >> "$resumen"; rm -rf "${trazas:?}/$suite" "${trazas:?}/$suite.log"
+            else
+              echo "FALLA   $suite" >> "$resumen"; fallidas=$((fallidas+1))
+            fi
+          done
+          echo "Parte ${{ matrix.parte }} · suites: $total · fallidas: $fallidas" | tee -a "$resumen"
+          cat "$resumen" >> "$GITHUB_STEP_SUMMARY"
+          [ "$fallidas" = 0 ]
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: trazas-navegador-modulo-${{ matrix.parte }}
           path: production-board-v2/ci-trazas
           retention-days: 14
       - if: always()
