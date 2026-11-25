@@ -10,6 +10,8 @@ name: CI
 on:
   pull_request:
     branches: [dev, main]
+    # ready_for_review: un borrador que pasa a listo corre el job de navegador del módulo, que en borrador se omite.
+    types: [opened, synchronize, reopened, ready_for_review]
   workflow_dispatch:
     inputs:
       navegador:
@@ -234,11 +236,12 @@ jobs:
 
   # Opción 3 (David, 2026-11-24): en cada pull request a dev, las suites de navegador de los módulos tocados. El plan elige
   # las suites con dev/erp/suites-por-cambio.mjs sobre el diff del PR (sin dependencias; segundos). Si el cambio toca el
-  # núcleo o pide más de 24 suites, corre solo las suites cambiadas y el humo, y el resumen pide el CI completo a mano antes
-  # de fusionar. Un PR de solo documentación, migraciones o pruebas sin navegador no levanta máquinas de navegador.
+  # núcleo o pide más de 24 suites, corre solo las suites cambiadas y el humo, y el resumen recomienda el CI completo a mano
+  # antes de fusionar (obligatorio solo antes del PR a main). Un PR de solo documentación, migraciones o pruebas sin
+  # navegador no levanta máquinas de navegador, y un PR en borrador tampoco.
   navegador-modulo-plan:
     name: Suites de navegador del módulo tocado (plan)
-    if: github.event_name == 'pull_request' && github.base_ref == 'dev'
+    if: github.event_name == 'pull_request' && github.base_ref == 'dev' && !github.event.pull_request.draft
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
@@ -262,7 +265,7 @@ jobs:
             const out=[`partes=${JSON.stringify(r.partes)}`,`hay=${r.partes.length?"si":"no"}`];
             fs.appendFileSync(process.env.GITHUB_OUTPUT,out.join("\n")+"\n");
             const resumen=[`### Suites de navegador del módulo tocado: ${r.suites.length}`,"",
-              r.completo?`**Pide el CI completo a mano antes de fusionar:** ${r.completo}. Aquí corren solo las suites cambiadas y el humo.`:"",
+              r.completo?`**Se recomienda el CI completo a mano antes de fusionar** (obligatorio antes del PR a main): ${r.completo}. Aquí corren solo las suites cambiadas y el humo.`:"",
               r.suites.length?r.suites.map(s=>`- ${s}`).join("\n"):"Ninguna: el cambio no toca pantallas ni API de un módulo.",
               "","<details><summary>Por qué</summary>","",r.motivos.map(m=>`- ${m}`).join("\n")||"-","","</details>"];
             fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,resumen.join("\n")+"\n");'
@@ -299,10 +302,15 @@ jobs:
           for suite in $SUITES; do
             total=$((total+1))
             caso=$(echo "$suite" | tr -c 'a-z0-9\n' '_' | cut -c1-30)
-            # Las que corren sobre un laboratorio recién instalado (docs/ERP-LOCAL-MAC.md §5).
-            extra=""
-            case "$suite" in erp-invitacion|erp-instalacion-datos-laboratorio|instalacion|instalacion-*) extra="--instalar" ;; esac
-            if node dev/erp/entorno-prueba.mjs --caso "$caso" --web 3022 --api 3122 $extra -- \
+            # Las que corren sobre un laboratorio recién instalado, y las de instalación que van sin API ni web en marcha
+            # (docs/ERP-LOCAL-MAC.md §5).
+            args="--web 3022 --api 3122"
+            case "$suite" in
+              instalacion-aprobacion|instalacion-avisos|instalacion-usuario-sistema|instalacion-terminaciones) args="--sin-servidores --instalar" ;;
+              erp-invitacion|erp-instalacion-datos-laboratorio|instalacion|instalacion-*) args="$args --instalar" ;;
+            esac
+            # shellcheck disable=SC2086
+            if node dev/erp/entorno-prueba.mjs --caso "$caso" $args -- \
               env ERP_TRAZAS_DIR="$trazas" NODE_OPTIONS="--import ./tests/soporte/trazas-ci.mjs" node --test --test-concurrency=1 "tests/$suite.e2e.mjs" 2>&1 | tee "$trazas/$suite.log"; [ "${PIPESTATUS[0]}" = 0 ]; then
               echo "ok      $suite" >> "$resumen"; rm -rf "${trazas:?}/$suite" "${trazas:?}/$suite.log"
             else

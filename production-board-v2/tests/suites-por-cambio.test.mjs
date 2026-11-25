@@ -40,3 +40,14 @@ test('las partes reparten todas las suites sin repetir y con 12 como máximo', (
   assert.deepEqual([...juntas].sort(), r.suites);
   assert.ok(r.partes.every(p => p.suites.split(' ').length <= 12));
 });
+
+test('un componente de Configuración de Captura suma sus suites de Captura', () => {
+  const r = seleccionar([P('apps/web/src/components/configuracion/ConceptosCapturaConfig.jsx'), P('apps/web/src/components/configuracion/PortalUsuarios.jsx')]);
+  for (const s of ['captura-conceptos-config', 'captura-usuarios-portal']) assert.ok(r.suites.includes(s), s);
+});
+
+test('Captura sin palabra coincidente: erp-captura-*, respaldo y humo', () => {
+  const r = seleccionar([P('apps/api/src/dominio/captura-comercial.js')]);
+  for (const s of ['captura-ca161-acciones', 'captura-s2a-p1-p5', 'erp-captura-nativa', 'captura-s19-estados']) assert.ok(r.suites.includes(s), s);
+  assert.equal(r.completo, null);
+});

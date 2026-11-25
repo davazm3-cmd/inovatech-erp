@@ -6,10 +6,11 @@
 //  · una suite cambiada en el PR se corre;
 //  · un archivo de un módulo (web, API o `shared/`) suma las suites de ese módulo según MODULOS;
 //  · un componente de Captura suma además las suites que usan sus `data-capture-id` (`captura.<componente>.`) y las de
-//    Captura cuyo nombre lleva la primera palabra del archivo (`captura-revision.js` → `*revision*`);
+//    Captura cuyo nombre lleva una palabra del archivo (`captura-revision.js` → `*revision*`); un componente de otro
+//    módulo con «Captura» o «Portal» en el nombre (`ConceptosCapturaConfig.jsx`) cuenta también como de Captura;
 //  · el núcleo (App, main, lib, layout, ui, auth, el arranque de la API, `shared/` sin módulo, dependencias) o una selección
-//    de más de MAX_SUITES no se corre por partes: se corren las suites cambiadas más HUMO y `completo` pide el CI completo a
-//    mano antes de fusionar (sus minutos se pagan; AGENTS.md, Infraestructura);
+//    de más de MAX_SUITES no se corre por partes: se corren las suites cambiadas más HUMO y `completo` recomienda el CI
+//    completo a mano antes de fusionar en dev (sus minutos se pagan); antes del PR a main es obligatorio (AGENTS.md);
 //  · documentación, migraciones y pruebas sin navegador no suman nada: el job barato ya las cubre.
 // El CI completo con navegador sigue siendo obligatorio antes de cada PR de dev a main (AGENTS.md, Infraestructura).
 import {readdirSync, readFileSync} from 'node:fs';
@@ -57,7 +58,11 @@ const API_DOMINIO = [[/^captura-|^procesarFotoCaptura$/, 'captura'],
   [/^(finanzas|finanzas-cxp|destajo|ingreso-neto|pago-anticipado|rentabilidad|crm)$/, 'finanzas'], [/^inteligencia/, 'inteligencia']];
 
 const kebab = s => s.replace(/([a-z0-9])([A-Z])/g, '$1-$2').toLowerCase();
-const GENERICAS = new Set(['orden', 'ordenes', 'trabajo', 'trabajos', 'panel', 'page', 'captura', 'formulario', 'estado', 'lista']);
+const GENERICAS = new Set(['orden', 'ordene', 'trabajo', 'panel', 'page', 'captura', 'formulario', 'estado', 'lista', 'campo', 'vista']);
+// Palabras del nombre, sin la «s» final (`CapturaCatalogosCampos` → catalogo, campo).
+const palabrasDe = nombre => kebab(nombre).split(/[-_.]/).map(w => w.replace(/s$/, ''));
+// Si ninguna suite de Captura coincide, además de las `erp-captura-*` y el humo, las que recorren alta, acciones y políticas.
+const RESPALDO_CAPTURA = ['captura-ca161-acciones', 'captura-s2a-p1-p5', 'captura-s2a-p6-p9'];
 
 // Devuelve {modulos:Set, nucleo:boolean, suitesDirectas:Set, palabras:Set, componentes:Set, motivos:[]} para los archivos.
 export function clasificar(archivos) {
@@ -77,7 +82,8 @@ export function clasificar(archivos) {
       const mod = WEB_COMPONENTES[m[1]];
       if (!mod) {nucleo(a); continue;}
       modulo(mod, a);
-      if (mod === 'captura') {r.componentes.add(kebab(m[2])); r.palabras.add(kebab(m[2]).split('-')[0]);}
+      if (mod !== 'captura' && /Captura|Portal/.test(m[2])) modulo('captura', a);
+      if (mod === 'captura' || /Captura|Portal/.test(m[2])) {r.componentes.add(kebab(m[2])); for (const w of palabrasDe(m[2])) r.palabras.add(w);}
       continue;
     }
     if ((m = /^apps\/web\/src\/pages\/([^/.]+)\.[a-z]+$/.exec(p))) {
@@ -90,11 +96,11 @@ export function clasificar(archivos) {
       const hallado = (m[1] === 'modulos' ? API_MODULOS : API_DOMINIO).find(([re]) => re.test(m[2]));
       if (!hallado) {nucleo(a); continue;}
       modulo(hallado[1], a);
-      if (hallado[1] === 'captura') r.palabras.add(m[2].replace(/^captura-/, '').split('-')[0]);
+      if (hallado[1] === 'captura') for (const w of palabrasDe(m[2].replace(/^captura-/, ''))) r.palabras.add(w);
       continue;
     }
     if (/^apps\/api\/src\//.test(p)) {nucleo(a); continue;}
-    if ((m = /^shared\/captura-([^/.]+)\.mjs$/.exec(p))) {modulo('captura', a); r.palabras.add(m[1].split('-')[0]); continue;}
+    if ((m = /^shared\/captura-([^/.]+)\.mjs$/.exec(p))) {modulo('captura', a); for (const w of palabrasDe(m[1])) r.palabras.add(w); continue;}
     if (/^shared\//.test(p)) {nucleo(a); continue;}
     // apps/api/migrations, apps/api/test-erp, tests/*.test.mjs, docs y lo demás: sin navegador.
   }
@@ -109,7 +115,7 @@ export function seleccionar(archivos, {suites = listarSuites(), leer = nombre =>
     if (c.nucleo && s.startsWith('erp-')) elegidas.add(s);
     for (const m of c.modulos) if (MODULOS[m].test(s)) {
       // Captura tiene ~60 suites: de su módulo entran las que usan el componente o llevan la palabra del archivo; si
-      // ninguna coincide, las `erp-captura-*` y el humo de Captura (más abajo).
+      // ninguna coincide, las `erp-captura-*`, RESPALDO_CAPTURA y el humo de Captura (más abajo).
       if (m !== 'captura') elegidas.add(s);
     }
   }
@@ -117,7 +123,7 @@ export function seleccionar(archivos, {suites = listarSuites(), leer = nombre =>
     const deCaptura = suites.filter(s => MODULOS.captura.test(s));
     const finas = deCaptura.filter(s => [...c.palabras].some(w => s.includes(w))
       || (c.componentes.size && [...c.componentes].some(k => leer(s).includes(`captura.${k}.`))));
-    for (const s of (finas.length ? finas : deCaptura.filter(x => x.startsWith('erp-')))) elegidas.add(s);
+    for (const s of (finas.length ? finas : [...deCaptura.filter(x => x.startsWith('erp-')), ...RESPALDO_CAPTURA.filter(x => suites.includes(x))])) elegidas.add(s);
     // Siempre, como humo de Captura: alta nativa con envío, estados y acuse.
     for (const s of ['erp-captura-nativa', 'captura-s19-estados', 'captura-acuse-envio']) if (suites.includes(s)) elegidas.add(s);
   }
