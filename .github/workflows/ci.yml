@@ -299,7 +299,17 @@ jobs:
           cache: npm
           cache-dependency-path: production-board-v2/package-lock.json
       - run: npm ci --ignore-scripts --no-audit --no-fund
-      - run: npx playwright install --with-deps chromium
+      # Firefox solo si alguna suite de esta parte lo lanza siempre (p. ej. captura-s4-precios-dentistas recorre ambos).
+      - name: Navegadores de Playwright
+        run: |
+          navegadores=chromium
+          for suite in $SUITES; do
+            for f in "tests/$suite.e2e.mjs" "tests/$suite.mjs" "tests/$suite/run.mjs"; do
+              if [ -f "$f" ] && grep -q "\['Firefox', *firefox\]" "$f"; then navegadores="chromium firefox"; fi
+            done
+          done
+          # shellcheck disable=SC2086
+          npx playwright install --with-deps $navegadores
       - run: npm run build
       - run: npm run erp:up
       # Igual que el job `navegador`: cada suite con su base, su API y su web; corre todas y reporta cada una.
