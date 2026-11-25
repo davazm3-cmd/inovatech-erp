@@ -61,8 +61,10 @@ Captura de orden en `docs/specs/`; convenciones técnicas en `production-board-v
 
 ## Infraestructura
 - El CI de verificación está autorizado (David, 2026-10-05); sus minutos se pagan. Desde el 2026-11-21 cada PR a `dev`
-  o `main` corre solo su job barato (migraciones, lint, build, pruebas sin base, oráculo y secretos); la API, el clúster
-  aislado, el navegador y el volumen corren a mano. Cada PR lleva en su descripción la verificación local con el arnés
+  o `main` corre su job barato (migraciones, lint, build, pruebas sin base, oráculo y secretos). Desde el 2026-11-24 (David,
+  opción 3), cada PR a `dev` corre además las suites de navegador de los módulos que toca, elegidas por
+  `dev/erp/suites-por-cambio.mjs`; si toca el núcleo, corre solo el humo y pide el CI completo a mano. La API, el clúster
+  aislado, el navegador completo y el volumen corren a mano. Cada PR lleva en su descripción la verificación local con el arnés
   (§Verificación). Despliegues, tareas programadas, servicios pagados o recursos de nube requieren autorización explícita
   de David.
 - Antes de abrir cada PR de `dev` a `main` se corre a mano el CI completo, con API y navegador, sobre `dev` (David,

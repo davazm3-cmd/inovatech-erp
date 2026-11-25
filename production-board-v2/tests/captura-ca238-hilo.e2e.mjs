@@ -34,12 +34,12 @@ test('CA-238 navegador: hilo compartido visible y entrega solo lectura',{timeout
   await page.waitForURL(url=>url.port===String(env.ERP_OIDC_PORT));await page.locator('#username').fill('admin-lab');
   await page.locator('#password').fill('Sintetico-local-123!');await page.locator('#kc-login').click();await page.waitForURL(url=>url.toString().startsWith(base));
   await page.goto(`${base}/captura/ordenes/${order.orderId}?context=${order.adminContext}`);
-  await page.getByText(`Referencia: ${order.orderId}`).waitFor();
+  await page.locator(`[data-order-id="${order.orderId}"]`).waitFor({state:'attached'});
   let chat=page.getByRole('region',{name:'Chat de la orden'});await chat.getByText('Abrir chat de la orden',{exact:true}).click();
   for(const text of texts)await chat.getByText(text,{exact:true}).waitFor();
   assert.equal(await chat.locator('ol > li').count(),4);
   await owner.query('UPDATE order_admin SET delivered_at=clock_timestamp(),revision=revision+1 WHERE laboratory_id=$1 AND order_id=$2',[config.labId,order.orderId]);
-  await page.reload();await page.getByText(`Referencia: ${order.orderId}`).waitFor();
+  await page.reload();await page.locator(`[data-order-id="${order.orderId}"]`).waitFor({state:'attached'});
   chat=page.getByRole('region',{name:'Chat de la orden'});await chat.getByText('Abrir chat de la orden',{exact:true}).click();
   for(const text of texts)await chat.getByText(text,{exact:true}).waitFor();
   await chat.getByText('La orden está cerrada. El chat se conserva en solo lectura.').waitFor();

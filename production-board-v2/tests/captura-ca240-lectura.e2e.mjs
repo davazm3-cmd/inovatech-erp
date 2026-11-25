@@ -20,7 +20,7 @@ async function entrar(browser,username,orderId,contextId){
  await page.locator('#kc-login').click();
  await page.waitForURL(url=>url.toString().startsWith(base));
  await page.goto(`${base}/captura/ordenes/${orderId}?context=${contextId}`);
- await page.getByText(`Referencia: ${orderId}`).waitFor({timeout:8000}).catch(async()=>assert.fail(`Sin orden para ${username}: ${await page.locator('body').innerText()}`));
+ await page.locator(`[data-order-id="${orderId}"]`).waitFor({state:'attached', timeout:8000}).catch(async()=>assert.fail(`Sin orden para ${username}: ${await page.locator('body').innerText()}`));
  return {context,page};
 }
 

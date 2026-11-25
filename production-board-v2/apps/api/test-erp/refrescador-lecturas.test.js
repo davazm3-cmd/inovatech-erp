@@ -137,8 +137,11 @@ test('Salud: el refrescador renueva la foto por temporizador antes de que venza,
     await capturarOrden(http,recepcion,{patient:'Salud temporizador · SINTÉTICO'});
     await app.refrescador.esperar();await app.refrescadorLecturas.esperar();
     const f0=app.refrescadorLecturas.contadores.fronteras_programadas;
+    // Se espera la foto nueva, no el primer disparo: si el temporizador llega cuando la foto aún no cuenta como vencida
+    // (reloj de la base por detrás del de Node), el refrescador reintenta a los 500 ms (CI 2026-11-24: la prueba dejaba de
+    // esperar en el primer disparo; reproducido adelantando 5 ms el temporizador).
     const limite=Date.now()+5000;
-    while(app.refrescadorLecturas.contadores.fronteras_programadas===f0&&Date.now()<limite)await new Promise(r=>setTimeout(r,50));
+    while(delta(sA,de('salud')).productores===0&&Date.now()<limite)await new Promise(r=>setTimeout(r,50));
     assert.ok(app.refrescadorLecturas.contadores.fronteras_programadas>f0,'el temporizador disparó');
     await app.refrescadorLecturas.esperar();
     const s0=de('salud');
