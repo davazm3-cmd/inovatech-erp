@@ -1,6 +1,9 @@
 // Suites de navegador por módulo tocado (opción 3 del CI, David 2026-11-24). Recibe los archivos que cambió un pull
 // request (rutas desde la raíz del repositorio, uno por renglón en la entrada estándar o como argumentos) y devuelve en JSON
-// las suites `tests/*.e2e.mjs` de los módulos tocados, repartidas en partes de hasta 12 para correrlas en paralelo:
+// las suites de navegador de los módulos tocados, repartidas en partes de hasta 12 para correrlas en paralelo. Una suite es
+// `tests/<n>.e2e.mjs` (node --test), `tests/<n>-browser.mjs` o `tests/<n>.browser.mjs` (node), o `configuracion-browser`
+// (node tests/configuracion-browser/run.mjs). `logistica-acciones-browser` no es suite propia: continúa en la misma base el
+// envío de `logistica-browser` (ERP-LOCAL-MAC §5) y corre dentro de esa suite:
 //   {"suites":[…],"partes":[{"parte":1,"suites":"a b c"},…],"motivos":[…]}
 // Reglas, de lo más preciso a lo más amplio:
 //  · una suite cambiada en el PR se corre;
@@ -13,6 +16,8 @@
 //    completo a mano antes de fusionar en dev (sus minutos se pagan); antes del PR a main es obligatorio (AGENTS.md);
 //  · documentación, migraciones y pruebas sin navegador no suman nada: el job barato ya las cubre.
 // El CI completo con navegador sigue siendo obligatorio antes de cada PR de dev a main (AGENTS.md, Infraestructura).
+// A mano: `--manual "a b c"` corre esas suites; `--manual no-erp` corre todas las que el CI completo no corre (las que no
+// empiezan con `erp-`, salvo las cuatro de instalación que ya corren en los jobs `api` y `navegador`).
 import {readdirSync, readFileSync} from 'node:fs';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 
@@ -26,15 +31,15 @@ export const HUMO = ['erp-browser', 'erp-captura-nativa', 'erp-ordenes-estados',
 export const MODULOS = {
   captura: /^(captura-|erp-captura-|erp-lectura-clinica$|ordenes-lista-portal$|erp-recarga-parte$)/,
   ordenes: /^(erp-(ordenes|paginacion-ordenes|por-decidir-ordenes|cancelacion|correcciones|rutas-alternas|respuesta-perdida|precio-aprobacion)|ordenes-)/,
-  produccion: /^(erp-(paginacion-produccion|tablero-barras|tiempos|bloques|bloque-a|seguimiento|cierre)|estacion|etiqueta-unidad)/,
+  produccion: /^(erp-(paginacion-produccion|tablero-barras|tiempos|bloques|bloque-a|seguimiento|cierre)|estacion|etiqueta-unidad|rutas-browser$)/,
   inventarios: /^(erp-(recepcion|conteo|compras|material|inventario|surtido|reservas|recetas|diferencias|paginacion-consumo|excedente|custodia)|ordenes-resumen-material$)/,
   cuarentena: /^erp-cuarentena/,
   finanzas: /^erp-(finanzas|caja|cartera|ingreso|pagos|concesiones|vencidos|nomina|precio|avisos-cxp|equipos-costos)/,
-  logistica: /^erp-(custodia|bloques|reservas)/,
+  logistica: /^(erp-(custodia|bloques|reservas)|logistica-)/,
   configuracion: /^(configuracion-|cambios-sin-guardar|erp-(invitacion|nombre-visible|instalacion-datos|formularios|arranque)|dentistas-permisos)/,
   dentistas: /^(dentistas-|erp-(captura-s5|vencidos-dentistas)|captura-(s4-precios-dentistas|usuarios-portal))/,
   equipos: /^erp-equipos/,
-  inteligencia: /^erp-(arranque|bloques|pantallas)/,
+  inteligencia: /^(erp-(arranque|bloques|pantallas)|inteligencia-browser$|estimaciones-browser$)/,
   instalacion: /^(instalacion|erp-instalacion)/,
 };
 
@@ -75,7 +80,9 @@ export function clasificar(archivos) {
     if (!a.startsWith('production-board-v2/')) continue;
     const p = a.slice('production-board-v2/'.length);
     let m;
-    if ((m = /^tests\/([^/]+)\.e2e\.mjs$/.exec(p))) {r.suitesDirectas.add(m[1]); r.motivos.push(`${a} → suite cambiada`); continue;}
+    if ((m = /^tests\/([^/]+)\.e2e\.mjs$/.exec(p)) || (m = /^tests\/([^/]+[-.]browser)\.mjs$/.exec(p)) || (m = /^tests\/(configuracion-browser)\//.exec(p))) {
+      r.suitesDirectas.add(m[1] === PAREJA_LOGISTICA ? 'logistica-browser' : m[1]); r.motivos.push(`${a} → suite cambiada`); continue;
+    }
     if ((m = /^tests\/soporte\//.exec(p))) {nucleo(a); continue;}
     if (/^(package(-lock)?\.json|\.nvmrc|vite\.config\.[a-z]+|dev\/erp\/(entorno-prueba|compose|base-prueba|preparar|suites-por-cambio)\.mjs)$/.test(p)) {nucleo(a); continue;}
     if ((m = /^apps\/web\/src\/components\/([^/]+)\/(?:.*\/)?([^/]+)\.(jsx?|mjs|css)$/.exec(p))) {
@@ -137,14 +144,37 @@ export function seleccionar(archivos, {suites = listarSuites(), leer = nombre =>
   return {suites: lista, partes, completo, motivos: c.motivos};
 }
 
-const listarSuites = () => readdirSync(`${raiz}tests`).filter(f => f.endsWith('.e2e.mjs')).map(f => f.slice(0, -'.e2e.mjs'.length));
+export const PAREJA_LOGISTICA = 'logistica-acciones-browser';
+export const listarSuites = () => {
+  const f = readdirSync(`${raiz}tests`);
+  return [...f.filter(x => x.endsWith('.e2e.mjs')).map(x => x.slice(0, -'.e2e.mjs'.length)),
+    ...f.filter(x => /[-.]browser\.mjs$/.test(x)).map(x => x.slice(0, -'.mjs'.length)).filter(x => x !== PAREJA_LOGISTICA),
+    ...(f.includes('configuracion-browser') ? ['configuracion-browser'] : [])].sort();
+};
+const archivoSuite = n => n === 'configuracion-browser' ? 'configuracion-browser/run.mjs' : /[-.]browser$/.test(n) ? `${n}.mjs` : `${n}.e2e.mjs`;
 const cacheSuites = new Map();
 const leerSuite = nombre => {
-  if (!cacheSuites.has(nombre)) cacheSuites.set(nombre, readFileSync(`${raiz}tests/${nombre}.e2e.mjs`, 'utf8'));
+  if (!cacheSuites.has(nombre)) cacheSuites.set(nombre, readFileSync(`${raiz}tests/${archivoSuite(nombre)}`, 'utf8'));
   return cacheSuites.get(nombre);
 };
 
+// Las que ya corren en el CI completo: todas las erp-* y estas cuatro de instalación.
+export const EN_CI_COMPLETO = ['instalacion', 'instalacion-navegacion', 'instalacion-aprobacion', 'instalacion-avisos'];
+export function manual(pedido, {suites = listarSuites()} = {}) {
+  const nombres = pedido.trim() === 'no-erp'
+    ? suites.filter(s => !s.startsWith('erp-') && !EN_CI_COMPLETO.includes(s))
+    : pedido.split(/[\s,]+/).filter(Boolean);
+  const desconocidas = nombres.filter(n => !suites.includes(n));
+  if (desconocidas.length) throw new Error(`Suites que no existen: ${desconocidas.join(', ')}`);
+  const lista = [...new Set(nombres)].sort(), n = Math.ceil(lista.length / TAMANO_PARTE);
+  return {suites: lista, partes: Array.from({length: n}, (_, i) => ({parte: i + 1, suites: lista.filter((_, j) => j % n === i).join(' ')})),
+    completo: null, motivos: [`a mano: ${pedido.trim()}`]};
+}
+
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const entrada = process.argv.length > 2 ? process.argv.slice(2) : readFileSync(0, 'utf8').split('\n');
-  process.stdout.write(`${JSON.stringify(seleccionar(entrada))}\n`);
+  if (process.argv[2] === '--manual') process.stdout.write(`${JSON.stringify(manual(process.argv[3] ?? ''))}\n`);
+  else {
+    const entrada = process.argv.length > 2 ? process.argv.slice(2) : readFileSync(0, 'utf8').split('\n');
+    process.stdout.write(`${JSON.stringify(seleccionar(entrada))}\n`);
+  }
 }

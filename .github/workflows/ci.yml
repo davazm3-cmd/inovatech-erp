@@ -22,6 +22,10 @@ on:
         description: 'Ejecutar también la prueba de volumen: unas 2 000 órdenes en 1 año y presupuesto de las lecturas (lento)'
         type: boolean
         default: false
+      suites:
+        description: 'Solo estas suites de navegador (separadas por espacios, o «no-erp» para las que el CI completo no corre); omite API y clúster'
+        type: string
+        default: ''
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -37,7 +41,8 @@ defaults:
 jobs:
   api:
     name: Suite de API (PostgreSQL y Keycloak reales, base de prueba nueva)
-    if: github.event_name == 'workflow_dispatch'
+    # Una corrida a mano solo de suites sueltas (entrada `suites`) no paga la API ni el clúster.
+    if: github.event_name == 'workflow_dispatch' && inputs.suites == ''
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     env:
@@ -66,7 +71,8 @@ jobs:
 
   aislado:
     name: Migrador y frontera de privilegios (clúster desechable)
-    if: github.event_name == 'workflow_dispatch'
+    # Una corrida a mano solo de suites sueltas (entrada `suites`) no paga la API ni el clúster.
+    if: github.event_name == 'workflow_dispatch' && inputs.suites == ''
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -241,7 +247,7 @@ jobs:
   # navegador no levanta máquinas de navegador, y un PR en borrador tampoco.
   navegador-modulo-plan:
     name: Suites de navegador del módulo tocado (plan)
-    if: github.event_name == 'pull_request' && github.base_ref == 'dev' && !github.event.pull_request.draft
+    if: (github.event_name == 'pull_request' && github.base_ref == 'dev' && !github.event.pull_request.draft) || (github.event_name == 'workflow_dispatch' && inputs.suites != '')
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
@@ -258,8 +264,10 @@ jobs:
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
           HEAD: ${{ github.event.pull_request.head.sha }}
+          MANUAL: ${{ inputs.suites }}
         run: |
-          git diff --name-only "$BASE...$HEAD" | node dev/erp/suites-por-cambio.mjs > plan.json
+          if [ -n "$MANUAL" ]; then node dev/erp/suites-por-cambio.mjs --manual "$MANUAL" > plan.json
+          else git diff --name-only "$BASE...$HEAD" | node dev/erp/suites-por-cambio.mjs > plan.json; fi
           node -e '
             const fs=require("fs"),r=JSON.parse(fs.readFileSync("plan.json","utf8"));
             const out=[`partes=${JSON.stringify(r.partes)}`,`hay=${r.partes.length?"si":"no"}`];
@@ -291,7 +299,17 @@ jobs:
           cache: npm
           cache-dependency-path: production-board-v2/package-lock.json
       - run: npm ci --ignore-scripts --no-audit --no-fund
-      - run: npx playwright install --with-deps chromium
+      # Firefox solo si alguna suite de esta parte lo lanza siempre (p. ej. captura-s4-precios-dentistas recorre ambos).
+      - name: Navegadores de Playwright
+        run: |
+          navegadores=chromium
+          for suite in $SUITES; do
+            for f in "tests/$suite.e2e.mjs" "tests/$suite.mjs" "tests/$suite/run.mjs"; do
+              if [ -f "$f" ] && grep -q "\['Firefox', *firefox\]" "$f"; then navegadores="chromium firefox"; fi
+            done
+          done
+          # shellcheck disable=SC2086
+          npx playwright install --with-deps $navegadores
       - run: npm run build
       - run: npm run erp:up
       # Igual que el job `navegador`: cada suite con su base, su API y su web; corre todas y reporta cada una.
@@ -309,9 +327,16 @@ jobs:
               instalacion-aprobacion|instalacion-avisos|instalacion-usuario-sistema|instalacion-terminaciones) args="--sin-servidores --instalar" ;;
               erp-invitacion|erp-instalacion-datos-laboratorio|instalacion|instalacion-*) args="$args --instalar" ;;
             esac
+            # Recorridos `*.e2e.mjs` con node --test; los `*-browser.mjs` y configuracion-browser/run.mjs son guiones de node
+            # (docs/ERP-LOCAL-MAC.md §5).
+            if [ -f "tests/$suite.e2e.mjs" ]; then cmd="node --test --test-concurrency=1 tests/$suite.e2e.mjs"
+            elif [ "$suite" = configuracion-browser ]; then cmd="node tests/configuracion-browser/run.mjs"
+            # Logística: «acciones» continúa en la misma base el envío que deja el primer recorrido (ERP-LOCAL-MAC §5).
+            elif [ "$suite" = logistica-browser ]; then cmd="node tests/logistica-browser.mjs && node tests/logistica-acciones-browser.mjs"
+            else cmd="node tests/$suite.mjs"; fi
             # shellcheck disable=SC2086
             if node dev/erp/entorno-prueba.mjs --caso "$caso" $args -- \
-              env ERP_TRAZAS_DIR="$trazas" NODE_OPTIONS="--import ./tests/soporte/trazas-ci.mjs" node --test --test-concurrency=1 "tests/$suite.e2e.mjs" 2>&1 | tee "$trazas/$suite.log"; [ "${PIPESTATUS[0]}" = 0 ]; then
+              env ERP_TRAZAS_DIR="$trazas" NODE_OPTIONS="--import ./tests/soporte/trazas-ci.mjs" sh -c "$cmd" 2>&1 | tee "$trazas/$suite.log"; [ "${PIPESTATUS[0]}" = 0 ]; then
               echo "ok      $suite" >> "$resumen"; rm -rf "${trazas:?}/$suite" "${trazas:?}/$suite.log"
             else
               echo "FALLA   $suite" >> "$resumen"; fallidas=$((fallidas+1))
