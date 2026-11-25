@@ -7,8 +7,8 @@ Captura de orden en `docs/specs/`; convenciones técnicas en `production-board-v
 - Siempre existen `main` y `dev`. Todo cambio va a `dev`; a `main` solo se pasa con el OK de David, por pull request
   desde `dev`. `main` está protegida: sin forzar ni borrar, y solo se llega por pull request.
 - Cada característica trabaja en su rama o worktree que sale de `dev`; al terminarla se fusiona en `dev` y se elimina.
-- Una sola sesión escribe mientras dura la limpieza previa a la primera subida a GitHub. Después, como máximo 2 o 3
-  sesiones en paralelo, cada una con su área y su rama; nunca dos sobre el mismo archivo o la misma migración.
+- Como máximo 2 o 3 sesiones en paralelo, cada una con su área y su rama; nunca dos sobre el mismo archivo o la misma
+  migración.
 - Repositorio privado `davazm3-cmd/inovatech-erp`. No cambiar propiedad, visibilidad ni licencias.
 
 ## Dominio y seguridad
@@ -42,8 +42,7 @@ Captura de orden en `docs/specs/`; convenciones técnicas en `production-board-v
 - Número siguiente libre al crearla, una por tema. Desde cero deben pasar siempre la base de desarrollo (base nueva →
   migraciones → semillas → auditoría) y la instalación real (migraciones → `npm run instalar`, sin datos de ejemplo).
 - Ningún dato de ejemplo ni regla «solo sintético» en las migraciones: los ejemplos viven en `apps/api/src/semillas`.
-- La limpieza previa a la primera subida las reescribe por última vez (decisión de David del 2026-10-05). Desde la
-  primera subida, una migración que ya está en `dev` o `main` no se edita: se corrige con una nueva.
+- Una migración que ya está en `dev` o `main` no se edita: se corrige con una nueva.
 
 ## Verificación
 - Leer los scripts antes de ejecutarlos. Las suites de base de datos y navegador corren solo con el arnés aislado
@@ -112,7 +111,7 @@ Captura de orden en `docs/specs/`; convenciones técnicas en `production-board-v
 
 ## Tarea activa de captura
 - Antes de continuar trabajo en este worktree, leer `docs/specs/PLAN-CIERRE-CAPTURA-ORDEN.md`, luego el corte más reciente de `docs/tareas/CAPTURA-ACTIVA.md`, y contrastar rama, HEAD, índice y diff.
-- Estado al 2026-10-15: S1–S9 están cerrados; S9 verificó CA-228 con 4/4 tareas y evidencia en el último corte de `CAPTURA-ACTIVA.md`. CA-015/016, CA-086, CA-167, CA-174, CA-227, CA-228 y CA-239 constan verificadas. La primera API global de S8 se detuvo por un timeout de `lecturas` ajeno a Captura; el segundo reintento focal pasó y el grupo principal pasó. Confirmar Git antes de atribuir estado y checkpoint al árbol actual; al iniciar otro sprint, mantener solo uno y una tarea en curso.
+- Confirmar Git antes de atribuir estado y checkpoint al árbol actual; al iniciar otro sprint, mantener solo uno y una tarea en curso.
 - Ese registro es la única fuente del estado de captura; no usar el registro de performance ni memoria histórica como
   relevo. Respetar el rol pedido: revisión no autoriza implementación. Solo tomar el relevo si indica disponible.
 - David autorizó el 2026-10-14 un commit local por cada sprint de Captura terminado desde S8, sin esperar otra orden. Aplicar la selección y revisión de archivos de la sección «Continuidad y herramientas de IA»; no hacer push, merge, PR ni despliegue por esta autorización.
