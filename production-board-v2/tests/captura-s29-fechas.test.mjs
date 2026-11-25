@@ -22,6 +22,12 @@ test('CA-121: la hoja de producción nombra las tres fechas y dice «Sin fecha»
  d.works[0].requested_due_date='2026-08-20';d.works[0].committed_due_date='2026-08-14';
  const t=htmlHojaProduccion(d,{printedAt:'hoy'});
  assert.match(t,/Fecha deseada:<\/strong> 20 de agosto de 2026/);assert.match(t,/Fecha compromiso:<\/strong> 14 de agosto de 2026/);
+ // La recepción es un instante: la hoja imprime received_date (su día en la zona del laboratorio, calculado en el servidor),
+ // nunca la fecha UTC del instante. 19:30 del 20-oct en UTC-6 es 01:30Z del 21-oct.
+ d.received_at='2026-10-21T01:30:00.000Z';d.received_date='2026-10-20';
+ const u=htmlHojaProduccion(d,{printedAt:'hoy'});
+ assert.match(u,/Fecha de recepción:<\/strong> 20 de octubre de 2026/);assert.doesNotMatch(u,/21 de octubre/);
+ assert.equal(textoFechaCaptura('2026-10-21T01:30:00.000Z'),'2026-10-21T01:30:00.000Z');
 });
 test('CA-122: textos V-050 y V-328 literales; la fecha con hora es FORMATO_INVALIDO',()=>{
  assert.equal(mensajeFechaDeseadaPasada('2026-08-09'),'La fecha deseada (2026-08-09) ya pasó. Elige hoy o una fecha posterior.');

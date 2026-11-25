@@ -37,6 +37,8 @@ export async function leerHojaProduccion(c,config,auth,{orderId,contextId,lock=f
  const membership=(await c.query(`SELECT g.group_number::text FROM order_group_members m JOIN order_groups g ON(g.laboratory_id,g.id)=(m.laboratory_id,m.group_id)WHERE m.laboratory_id=$1 AND m.order_id=$2 AND m.action='agregar'AND NOT EXISTS(SELECT 1 FROM order_group_members n WHERE(n.laboratory_id,n.order_id)=(m.laboratory_id,m.order_id)AND n.seq>m.seq)`,[config.labId,orderId])).rows[0];
  identity.laboratory=labIdentity?.payload?.nombre??null;
  const document=proyectarHojaProduccion(o,{identity,lines,commitments,scanLinks,caseNumber:membership?.group_number??null});
+ // R-121 y §Fechas: la recepción es un instante; la hoja imprime su día en la zona del laboratorio, no el de UTC.
+ document.received_date=o.header.received_at==null?null:(await c.query('SELECT ($1::timestamptz AT TIME ZONE $2)::date::text AS fecha',[o.header.received_at,config.laboratoryTimezone])).rows[0].fecha;
  document.mouth_rows=[...new Set(dientesDenticion(o.header.dentition).map(n=>`${n<50?'permanente':'temporal'}:${arcadaFDI(n)}`))].map(key=>({label:key.startsWith('temporal')?'Temporal':'Permanente',arch:key.split(':')[1],teeth:ordenBoca(dientesDenticion(o.header.dentition).filter(n=>`${n<50?'permanente':'temporal'}:${arcadaFDI(n)}`===key))}));
  document.tooth_states=o.tooth_states.map(t=>({tooth:t.tooth,state:t.state,implant_system:tech.get(`${t.implant_system_catalog}:${t.implant_system_code}`)??null,implant_connection:tech.get(`${t.implant_connection_catalog}:${t.implant_connection_code}`)??null}));return document;
 }

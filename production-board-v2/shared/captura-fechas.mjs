@@ -98,8 +98,10 @@ export function fechaCompromisoOrdenCaptura(trabajos) {
 export const ETIQUETAS_FECHAS_CAPTURA=Object.freeze({deseada:'Fecha deseada',recepcion:'Fecha de recepción',compromiso:'Fecha compromiso'});
 export const TEXTO_SIN_FECHA_CAPTURA='Sin fecha';
 export const VENTANA_FECHA_DESEADA_TRABAJO='Fecha deseada por trabajo';
-// En pantalla, como en los mensajes (decisión 16 de David, 2026-10-21): «20 de noviembre de 2026».
-export const textoFechaCaptura=v=>v==null||v===''?TEXTO_SIN_FECHA_CAPTURA:fechaLargaCaptura(v);
+// En pantalla y en la hoja, como en los mensajes (decisión 16 de David, 2026-10-21, extendida por las observaciones de
+// Captura del 2026-11-12): «20 de noviembre de 2026». Solo fechas civiles AAAA-MM-DD: un instante (con hora) se pasa antes
+// a su día en la zona del laboratorio en el servidor; aquí se devuelve tal cual para no adelantar ni atrasar el día.
+export const textoFechaCaptura=v=>v==null||v===''?TEXTO_SIN_FECHA_CAPTURA:/^\d{4}-\d{2}-\d{2}$/.test(String(v))?fechaLargaCaptura(v):String(v);
 // V-050 (422 FECHA_DESEADA_PASADA), V-328 (400 FORMATO_INVALIDO) y V-329 (400 CAMPO_NO_PERMITIDO): textos literales de la SPEC.
 export const mensajeFechaDeseadaPasada=fecha=>`La fecha deseada (${fecha}) ya pasó. Elige hoy o una fecha posterior.`;
 export const mensajeFechaConHora=nombre=>`La ${nombre} lleva solo el día, sin hora.`;
