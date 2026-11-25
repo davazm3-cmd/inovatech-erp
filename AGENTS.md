@@ -17,6 +17,20 @@ Captura de orden en `docs/specs/`; convenciones técnicas en `production-board-v
 - Sin autoservicio de laboratorios, selector entre laboratorios ni suscripciones de plataforma.
 - Las respuestas del laboratorio y de David en `docs/DECISIONES-RESPUESTAS-LABORATORIO-*.md` prevalecen: lo que las
   contradiga en SPEC, código, semillas o pruebas se modifica; sus puntos «Decide David» esperan su respuesta.
+- Precedencia: levantamiento y decisiones del laboratorio, después la SPEC, después el código. El levantamiento vive en
+  Notion; dentro del repositorio son las decisiones anotadas: `docs/DECISIONES-RESPUESTAS-LABORATORIO-*.md` y
+  `docs/DECISIONES-DISCREPANCIAS-SPEC.md`, que tiene la misma autoridad.
+- Si la SPEC y el código se contradicen y ninguna decisión anotada lo resuelve, es una «discrepancia SPEC–código»
+  (`REVIEW.md`): no se corrige el código ni la SPEC por cuenta propia. Antes de preguntar, buscar en
+  `docs/DECISIONES-DISCREPANCIAS-SPEC.md` si David ya la decidió. Si no, cada PR le presenta una sola tabla con sus
+  discrepancias y tres salidas: prevalece la SPEC; prevalece el código y se actualiza la SPEC; o manda el levantamiento.
+  En la tercera, si el levantamiento ya tiene la respuesta, David la dicta, se anota y la SPEC y el código se ajustan;
+  si no se sabe, va una fila a `docs/PREGUNTAS-LABORATORIO.md`, el punto queda pendiente y no se cambia la SPEC ni el
+  código mientras tanto. Cada respuesta de David se anota en `docs/DECISIONES-DISCREPANCIAS-SPEC.md` (fecha, PR, qué
+  chocaba, salida elegida, regla dictada) y, si cambia la SPEC, se actualiza en el mismo PR. Cuando el laboratorio
+  contesta un pendiente: la respuesta va al archivo de decisiones del laboratorio, su fila de
+  `docs/PREGUNTAS-LABORATORIO.md` pasa a «Ya resuelto» con su referencia, se agrega la fila en el archivo de
+  discrepancias, y la SPEC y el código se ajustan en un PR.
 - `docs/PREGUNTAS-LABORATORIO.md` es el registro único de preguntas al laboratorio: ninguna pregunta nueva sin fila ahí; los cuestionarios web se generan desde ese archivo.
 - No crear reglas fiscales, comerciales ni clínicas sin información confirmada por el laboratorio: lo que falta queda
   como configuración sin valor de fábrica o como decisión pendiente.
@@ -39,6 +53,11 @@ Captura de orden en `docs/specs/`; convenciones técnicas en `production-board-v
 - Registrar aprobadas, fallidas, omitidas y no ejecutadas. No desactivar pruebas ni rebajar reglas para obtener verde.
 - El gancho versionado `.githooks/pre-push` (`npm run verificar`; instalación en ERP-LOCAL-MAC §1) no se salta con
   `--no-verify` ni se desactiva sin el OK de David. Si falla, se corrige la causa o se le informa.
+- El gancho Stop de Claude (`.claude/hooks/verificar-al-terminar.sh`, declarado en `.claude/settings.json`) corre lint,
+  build y `npm test` al terminar cada turno si el código cambió desde la última vez que pasaron, y avisa una sola vez por
+  versión del código y del entorno (Node y dependencias). No sustituye `npm run verificar` ni las suites del arnés, y no
+  se desactiva sin el OK de David. Si avisó de un fallo y no se corrigió en el turno, el agente lo declara en su entrega
+  como fallida o no ejecutada, con la salida del aviso.
 
 ## Infraestructura
 - El CI de verificación está autorizado (David, 2026-10-05); sus minutos se pagan. Desde el 2026-11-21 cada PR a `dev`
@@ -59,6 +78,15 @@ Captura de orden en `docs/specs/`; convenciones técnicas en `production-board-v
 - El verificador puede inspeccionar y ejecutar pruebas pertinentes con el aislamiento de §Verificación. Solo puede
   producir resultados y temporales propios de las pruebas; no modifica fuentes, debilita pruebas ni corrige hallazgos.
   Para cambios documentales, verificar lectura, referencias y diff; no ejecutar suites del ERP sin una razón funcional.
+- Subagentes del proyecto en `.claude/agents/`: `revisor-spec` revisa el diff, sin editar ni ejecutar, contra las
+  decisiones del laboratorio, la SPEC y la guía de módulos; es obligatorio antes de fusionar en `dev` y opcional antes
+  del commit. `verificador-navegador` corre en el arnés aislado las suites de navegador y de API del módulo tocado
+  (máximo 12 suites o 15 minutos; si son más, decide David); es obligatorio antes de fusionar en `dev` todo cambio que
+  toque la web o la API de un módulo. La descripción del PR lleva el resultado de ambos: hallazgos, la tabla de
+  discrepancias SPEC–código, suites corridas y lo no ejecutado. Ninguno de los dos edita, corrige ni integra. El Bash
+  de `verificador-navegador` pasa por `.claude/hooks/guardia-verificador.mjs`, que bloquea escrituras, Git, la base de trabajo y suites fuera del arnés; es
+  una lista de exclusión (solo corre si se aceptó la confianza de la carpeta), así que su `git status` final sigue valiendo.
+- `REVIEW.md` (raíz) fija qué es un fallo, la gravedad y los errores repetidos; `revisor-spec` lo lee en cada revisión.
 - Un commit solicitado incluye solo archivos o fragmentos de la tarea previamente revisados. Conservar el índice y
   trabajo ajenos; si no se puede separar con seguridad, detener solo el commit. No incrementar versiones ni hacer push
   o abrir PR sin petición explícita. En Claude, `mycommit` está desactivada en este proyecto: usar `erp-commit`.

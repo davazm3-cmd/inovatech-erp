@@ -10,6 +10,7 @@ import {chromium} from 'playwright';
 import {hexAHsl} from '../apps/web/src/lib/marca.js';
 import {demandSnapshot} from '../apps/api/src/inventory.js';
 import {almacenPredeterminado} from '../apps/api/src/almacen.js';
+import {LAB_ID} from '../apps/api/src/config.js';
 
 const env = process.env;
 const DB = env.ERP_DB_NAME || '';
@@ -86,10 +87,66 @@ async function abrirOrden(page, folio) {
   await page.locator('table tbody tr').filter({hasText: folio}).first().click();
   await page.getByRole('dialog').filter({hasText: folio}).getByText('Progreso productivo').first().waitFor({timeout: 20000});
 }
+// La orden de la Captura aún no aprobada no tiene «Progreso productivo»: basta su detalle abierto.
+async function abrirDetalle(page, folio) {
+  await page.keyboard.press('Escape');
+  await page.getByRole('dialog').first().waitFor({state: 'hidden'});
+  await page.getByPlaceholder('Buscar orden, paciente o dentista…').fill(folio);
+  await page.locator('table tbody tr').filter({hasText: folio}).first().click();
+  await page.getByRole('dialog').filter({hasText: folio}).waitFor({timeout: 20000});
+}
 async function esperar(condicion, mensaje, ms = 30000) {
   const fin = Date.now() + ms;
   while (Date.now() < fin) { if (await condicion()) return; await new Promise(r => setTimeout(r, 500)); }
   assert.fail(mensaje);
+}
+// La Captura solo duplica órdenes capturadas en ella (capture_schema='captura-v1'; #219): «Duplicar» se comprueba sobre una orden
+// registrada por la Captura, con la ventana de duplicados SINTÉTICA que exige el envío (como ordenDeCaptura de erp-browser.e2e.mjs).
+async function ordenDeCaptura(page, contexto) {
+  const c = await db.connect();
+  try {
+    await c.query('BEGIN');
+    if ((await c.query(`SELECT 1 FROM settings_current WHERE laboratory_id=$1 AND scope='ordenes.duplicados'`, [LAB_ID])).rowCount === 0) {
+      const op = randomUUID(), admin = 'a0000000-0000-4000-8000-000000000001';
+      await c.query(`INSERT INTO operations(laboratory_id,actor_id,operation_id,command,request_hash) VALUES($1,$2,$3,'guardarConfiguracion','VENTANA-SINTETICA-DUPLICAR')`, [LAB_ID, admin, op]);
+      await c.query(`INSERT INTO settings_versions(laboratory_id,scope,revision,payload,actor_id,operation_id,reason)
+        VALUES($1,'ordenes.duplicados',(SELECT coalesce(max(revision),0)+1 FROM settings_versions WHERE laboratory_id=$1 AND scope='ordenes.duplicados'),$2,$3,$4,'Ventana SINTÉTICA de navegador')`,
+        [LAB_ID, {valor: 24, unidad: 'horas'}, admin, op]);
+      await c.query(`INSERT INTO settings_current(laboratory_id,scope,revision) SELECT $1,'ordenes.duplicados',max(revision) FROM settings_versions WHERE laboratory_id=$1 AND scope='ordenes.duplicados'`, [LAB_ID]);
+      await c.query(`UPDATE operations SET status='confirmed',http_status=200,result='{}' WHERE laboratory_id=$1 AND operation_id=$2`, [LAB_ID, op]);
+    }
+    await c.query('COMMIT');
+  } catch (e) {await c.query('ROLLBACK'); throw e;} finally {c.release();}
+  const [{id: item}] = await q(`SELECT i.id FROM catalog_items i JOIN catalog_item_versions v ON (v.laboratory_id,v.item_id,v.version)=(i.laboratory_id,i.id,i.current_version)
+    WHERE v.display_name='Corona (ejemplo)'`);
+  const [{customer_id: cliente, dentista}] = await q(`SELECT cp.customer_id, (SELECT d.id FROM customer_dentists cd JOIN dentists d ON d.id=cd.dentist_id
+    WHERE cd.customer_id=cp.customer_id AND cd.active AND d.active ORDER BY d.display_name, d.id LIMIT 1) AS dentista FROM customer_profiles cp WHERE cp.code='CLN-001'`);
+  const paciente = `Paciente ${tag} Duplicar · SINTÉTICO`;
+  const id = await page.evaluate(async ({contexto, item, cliente, dentista, paciente}) => {
+    const s = await (await fetch('/api/v1/session')).json();
+    const h = {'Content-Type': 'application/json', 'X-CSRF-Token': s.csrf_token, 'X-Order-Context': contexto};
+    const llamar = async (method, path, body) => {
+      const r = await fetch(`/api/v1${path}`, {method, headers: {...h, 'Idempotency-Key': crypto.randomUUID()}, body: body && JSON.stringify(body)});
+      const json = await r.json();
+      if (!r.ok) throw new Error(`${method} ${path}: ${r.status} ${JSON.stringify(json)}`);
+      return json;
+    };
+    const {order_id: id} = await llamar('POST', '/captura/ordenes', {contract_version: '2', context_id: contexto, customer_id: cliente,
+      header: {patient_reference: paciente, requesting_dentist_id: dentista, dentition: 'adulta', received_at: null, requested_due_date: null, instructions: null},
+      tooth_states: [], sent_items: [], works: [{client_work_key: crypto.randomUUID(), catalog_item_id: item, catalog_item_version: '1', quantity: '1',
+        description: null, instructions: 'Instrucciones Duplicar SINTÉTICAS', urgent: false, requested_due_date: null,
+        lines: [{line_no: 1, line_key: crypto.randomUUID(), catalog_item_id: item, catalog_item_version: '1', restoration_kind: 'definitiva',
+          clinical_data: {}, teeth: [{tooth: 11, role: 'unidad'}], connectors: []}]}]});
+    await llamar('POST', `/captura/ordenes/${id}/escaneos`, {context_id: contexto, url: 'https://example.com/escaneo-duplicar-sintetico', replaces_link_id: null});
+    const dto = await fetch(`/api/v1/captura/ordenes/${id}`, {headers: h}).then(r => r.json());
+    const archivos = await (await fetch(`/api/v1/archivos?entidad=orden&id=${id}&incluir_retirados=1`, {headers: h})).json();
+    const enlaces = await (await fetch(`/api/v1/captura/ordenes/${id}/escaneos`, {headers: h})).json();
+    await llamar('POST', `/captura/ordenes/${id}/enviar`, {context_id: contexto, expected_revision: dto.revision,
+      attachment_ids: (archivos.items ?? []).filter(a => !a.withdrawn).map(a => a.id), scan_link_ids: (enlaces.items ?? []).filter(l => l.current).map(l => l.id)});
+    return id;
+  }, {contexto, item, cliente, dentista, paciente});
+  const [oa] = await q('SELECT folio FROM order_admin WHERE order_id=$1', [id]);
+  return {id, folio: oa.folio};
 }
 // Alta real (contrato 2) con la sesión de Recepción en su contexto del cliente; el despachador de la API reserva la receta.
 async function capturar(page, {customerCode = 'CLN-001', variant = 'Corona de zirconio · EJEMPLO', variants = [variant], patient}) {
@@ -433,10 +490,18 @@ test('G · Producción: «Mostrar entregadas» las deja en el tablero solo para 
   // El tablero pagina (25 por página, 2026-10-10): se busca la UP por su código para no depender de la página.
   const buscarUP = async () => {
     // La lista pide un corte (POST …/consultas con los filtros) y luego su página (GET con consulta_id).
-    const corte = adm.page.waitForResponse(r => new URL(r.url()).pathname === '/api/v1/produccion/tablero/consultas' && r.request().postDataJSON()?.q === ent.code);
-    await adm.page.getByPlaceholder('Buscar orden, paciente o dentista…').first().fill(ent.code);
-    const {consulta_id} = await (await corte).json();
-    await adm.page.waitForResponse(r => {const u = new URL(r.url()); return u.pathname === '/api/v1/produccion/tablero' && u.searchParams.get('consulta_id') === consulta_id;});
+    // Las páginas se escuchan desde antes de escribir: el portal pide la página en cuanto llega el corte y, si la prueba
+    // empezaba a esperarla después de leer el corte, la respuesta ya había pasado (CI 2026-11-24: 30 s sin evento).
+    const paginas = new Map();
+    const oir = r => {const u = new URL(r.url()); if (u.pathname === '/api/v1/produccion/tablero' && u.searchParams.get('consulta_id')) paginas.set(u.searchParams.get('consulta_id'), r);};
+    adm.page.on('response', oir);
+    try {
+      const corte = adm.page.waitForResponse(r => new URL(r.url()).pathname === '/api/v1/produccion/tablero/consultas' && r.request().postDataJSON()?.q === ent.code);
+      await adm.page.getByPlaceholder('Buscar orden, paciente o dentista…').first().fill(ent.code);
+      const {consulta_id} = await (await corte).json();
+      const pagina = paginas.get(consulta_id) ?? await adm.page.waitForResponse(r => {const u = new URL(r.url()); return u.pathname === '/api/v1/produccion/tablero' && u.searchParams.get('consulta_id') === consulta_id;});
+      await pagina.finished();
+    } finally {adm.page.off('response', oir);}
   };
   const cabeceraHoy = async (primero, hoy) => {
     await adm.page.getByRole('button', {name: 'Capacidad', exact: true}).click();
@@ -643,6 +708,7 @@ test('B · agregar y retirar trabajos al corregir: Recepción retira uno y agreg
 test('B · solo quien captura ve «Corregir y reenviar», «Duplicar» y «Nueva orden» (ACC-01): un rol sin crear órdenes no captura', async () => {
   const rec = await login('recepcion');
   const orden = await capturar(rec.page, {patient: `Paciente ${tag} B3 · SINTÉTICO`});
+  const capturada = await ordenDeCaptura(rec.page, orden.ctx.context_id);
   const coord = await login('coordinador');
   await devolverPorApi(coord.page, orden.id, `Revisar la cantidad (e2e ${tag})`);
   await coord.context.close();
@@ -658,6 +724,9 @@ test('B · solo quien captura ve «Corregir y reenviar», «Duplicar» y «Nueva
   const hoja = tec.page.getByRole('dialog').filter({hasText: orden.folio});
   assert.equal(await hoja.getByRole('button', {name: 'Duplicar'}).count(), 0, 'sin «Duplicar»');
   assert.equal(await tec.page.getByRole('button', {name: /Nueva orden|^Nueva$/}).count(), 0, 'sin «Nueva orden»');
+  await abrirDetalle(tec.page, capturada.folio);
+  assert.equal(await tec.page.getByRole('dialog').filter({hasText: capturada.folio}).getByRole('button', {name: 'Duplicar'}).count(), 0,
+    'sin «Duplicar» tampoco en una orden de la Captura');
   assert.deepEqual(tec.errores, []);
   await tec.context.close();
   // Recepción, con contexto del cliente, sí ve las tres.
@@ -666,7 +735,9 @@ test('B · solo quien captura ve «Corregir y reenviar», «Duplicar» y «Nueva
   await rec.page.getByRole('button', {name: /Nueva orden|^Nueva$/}).first().waitFor();
   await abrirOrden(rec.page, orden.folio);
   await rec.page.getByTestId('corregir-reenviar').waitFor();
-  await rec.page.getByRole('dialog').filter({hasText: orden.folio}).getByRole('button', {name: 'Duplicar'}).waitFor();
+  // «Duplicar» solo se ofrece en órdenes de la Captura (#219): Recepción lo ve en la orden registrada por la Captura.
+  await abrirDetalle(rec.page, capturada.folio);
+  await rec.page.getByRole('dialog').filter({hasText: capturada.folio}).getByRole('button', {name: 'Duplicar'}).waitFor();
   assert.deepEqual(rec.errores, []);
   await rec.context.close();
 });

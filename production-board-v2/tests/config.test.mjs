@@ -10,7 +10,7 @@ afterEach(() => {for (const k of Object.keys(process.env)) if (!(k in original))
 const limpio = vars => {
   for (const k of ['APP_ENV', 'APP_MODE', 'APP_PROFILE', 'APP_H021_DATABASE', 'APP_ORIGIN', 'OIDC_ISSUER', 'OIDC_CLIENT_ID', 'OIDC_CLIENT_SECRET', 'DB_HOST',
     'DB_PORT', 'DB_NAME', 'DB_PASSWORD', 'DB_OWNER_PASSWORD', 'DB_SSL', 'DB_SSL_CA', 'API_HOST', 'API_PORT', 'LAB_TIMEZONE', 'ERP_DB_NAME', 'ERP_WEB_PORT',
-    'ERP_API_PORT', 'ERP_DB_PORT', 'ERP_OIDC_PORT', 'OIDC_TIMEOUT_SEGUNDOS', 'ERP_ARCHIVOS_PROVEEDOR']) delete process.env[k];
+    'ERP_API_PORT', 'ERP_DB_PORT', 'ERP_OIDC_PORT', 'OIDC_TIMEOUT_SEGUNDOS', 'ERP_ARCHIVOS_PROVEEDOR', 'ERP_ALTA_CLASICA']) delete process.env[k];
   Object.assign(process.env, vars);
 };
 const PROD = {APP_ENV: 'produccion', APP_ORIGIN: 'https://portal.ejemplo.test', OIDC_ISSUER: 'https://id.ejemplo.test/realms/lab',
@@ -106,4 +106,17 @@ test('producción: el destino de archivos se declara; sin la variable no arranca
   assert.equal(cargarConfig().almacenamientoArchivos.provider, 'bytea', 'bytea sigue admitido si se declara');
   limpio({APP_ENV: 'desarrollo'});
   assert.equal(cargarConfig().almacenamientoArchivos.provider, 'bytea', 'desarrollo conserva su valor de fábrica');
+});
+
+test('alta clásica: cerrada fuera de desarrollo salvo ERP_ALTA_CLASICA=pruebas; otro valor detiene el arranque (David, 2026-11-23)', () => {
+  limpio(PROD);
+  assert.equal(cargarConfig().altaClasicaPruebas, false, 'producción sin la variable: cerrada');
+  limpio({...PROD, ERP_ALTA_CLASICA: 'pruebas'});
+  assert.equal(cargarConfig().altaClasicaPruebas, true, 'rendimiento declara «pruebas»: abierta');
+  for (const malo of ['si', 'true', '1', 'PRUEBAS']) {
+    limpio({...PROD, ERP_ALTA_CLASICA: malo});
+    assert.throws(cargarConfig, /ERP_ALTA_CLASICA inválido/);
+  }
+  limpio({APP_ENV: 'desarrollo'});
+  assert.equal(cargarConfig().altaClasicaPruebas, false, 'desarrollo no la necesita: la ruta la abre por entorno');
 });

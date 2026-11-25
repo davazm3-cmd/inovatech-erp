@@ -2,10 +2,11 @@
 // web compilada (`dist/apps/web`) y se hace faltar el archivo de un módulo (404), como pasa en una pestaña abierta con la versión
 // anterior tras publicar una nueva. Casos:
 //   a) sin cambios: se recarga sola una vez; si sigue faltando, aviso con «Recargar» y sin ciclo;
-//   b) borrador en Configuración y salida por un indicador de arriba: no se recarga y el borrador sigue; cerrar la pestaña
-//      pide confirmación;
+//   b) borrador en Mi cuenta y salida por Adelante del navegador (la barra ya pregunta): no se recarga, el borrador sigue montado bajo el aviso y
+//      «Seguir aquí» vuelve a él;
 //   c) texto escrito en un formulario sin marca propia (Finanzas): no se recarga y el texto sigue;
-//   d) tras escribir en un buscador y un cambio de módulo que termina bien, la siguiente falla sí se recarga sola.
+//   d) tras escribir en un buscador y un cambio de módulo que termina bien, la siguiente falla sí se recarga sola;
+//   e) borrador en Configuración: cerrar la pestaña pide confirmación.
 // Requiere `npm run build` antes. Solo con el arnés aislado:
 //   node dev/erp/entorno-prueba.mjs --caso tanda1_recarga --web 3027 --api 3127 -- node --test tests/erp-recarga-parte.e2e.mjs
 import {test, before, after} from 'node:test';
@@ -90,24 +91,29 @@ test('a) sin cambios: se recarga sola una vez y, si la parte sigue faltando, mue
   } finally {await context.close();}
 });
 
-test('b) borrador en Configuración: no se recarga, el borrador sigue y cerrar la pestaña pide confirmación', {timeout: 300000}, async () => {
-  const {context, page, estado, modulo} = await abrir();
+test('b) borrador en Mi cuenta: no se recarga, el borrador sigue bajo el aviso y «Seguir aquí» vuelve a él', {timeout: 300000}, async () => {
+  const {context, page, estado} = await abrir();
   try {
-    await modulo('Configuración').click();
-    await page.getByRole('complementary').filter({has: page.getByPlaceholder('Buscar configuración…')}).getByRole('button', {name: 'Laboratorio', exact: true}).click();
-    const nombre = page.getByRole('region', {name: 'Datos generales'}).getByLabel('Nombre del laboratorio');
-    await nombre.waitFor();
-    await nombre.fill('Borrador sin guardar');
-    await page.getByText('Tienes cambios sin guardar en 1 sección').waitFor();
-    await page.evaluate(() => {window.__campo = document.activeElement;});
-    // Ya no se sale por la barra de módulos: desde el PR #203 (lib/guardaSalida.js) pregunta «Cambios sin guardar» antes de
-    // salir de Configuración y la parte faltante nunca se pide (esa confirmación la cubre tests/configuracion-barra-guarda.e2e.mjs).
-    // Se sale por un indicador de la barra de arriba («Producción diaria» → Producción), que hoy no pasa por la guarda (hueco
-    // del #203 anotado en ERP-PENDIENTES). Otras pantallas con marca propia no sirven: Mi cuenta se desmonta al cambiar de
-    // módulo y el editor de rutas no pide confirmación al cerrar la pestaña. Cuando la guarda vaya dentro de irA, este caso se
-    // revisa con ese arreglo.
-    estado.faltan.add('ProduccionPage');
-    await page.getByRole('button', {name: /Producción diaria/i}).first().click();
+    await page.getByRole('button', {name: 'Cuenta', exact: true}).click();
+    await page.getByRole('menuitem', {name: 'Mi cuenta'}).click();
+    const puesto = page.locator('#contenido').getByLabel('Puesto', {exact: true});
+    await puesto.waitFor();
+    await puesto.fill('Borrador sin guardar');
+    // El campo se toma del localizador, no de document.activeElement: al cerrarse, el menú «Cuenta» devuelve el foco a su
+    // botón y, con el ejecutor lento, eso ocurría después de escribir (CI 2026-11-24: se comparaba el botón, valor '').
+    await puesto.evaluate(campo => {window.__campo = campo;});
+    // Con la regla única (lib/guardaSalida.js) la barra de módulos ya pregunta antes de salir de Mi cuenta, así que la parte
+    // faltante solo se pide con los botones del navegador, que no pasan por la guarda (límite conocido, ERP-PENDIENTES): se deja
+    // una entrada a Finanzas delante de Mi cuenta y se llega a ella con Adelante, para que «Seguir aquí» (Atrás) vuelva a Mi
+    // cuenta. La barra la cubre tests/cambios-sin-guardar-regla.e2e.mjs.
+    await page.evaluate(() => {
+      history.pushState({...history.state, idx: (history.state?.idx ?? 0) + 1, key: 'adelante'}, '', '/?modulo=finanzas');
+      history.back();
+    });
+    await page.waitForURL(u => /modulo=cuenta/.test(new URL(u).search));
+    await page.waitForTimeout(500);
+    estado.faltan.add('FinanzasPage');
+    await page.evaluate(() => history.forward());
     await aviso(page).waitFor({timeout: 30000});
     await quieto(page);
     assert.equal(estado.documentos, 0, 'no se recargó');
@@ -116,16 +122,8 @@ test('b) borrador en Configuración: no se recarga, el borrador sigue y cerrar l
     assert.deepEqual(await page.evaluate(() => ({conectado: window.__campo.isConnected, valor: window.__campo.value})), {conectado: true, valor: 'Borrador sin guardar'});
     await page.getByTestId('aviso-parte-seguir').click();
     await aviso(page).waitFor({state: 'detached'});
-    await page.waitForURL(u => /modulo=configuracion/.test(new URL(u).search));
-    assert.equal(await nombre.inputValue(), 'Borrador sin guardar');
-    await page.getByText('Tienes cambios sin guardar en 1 sección').waitFor();
-    // Cerrar la pestaña con el borrador: el navegador pide confirmación (beforeunload).
-    const dialogo = page.waitForEvent('dialog', {timeout: 10000});
-    await page.close({runBeforeUnload: true});
-    const d = await dialogo;
-    assert.equal(d.type(), 'beforeunload');
-    await d.dismiss();
-    assert.equal(page.isClosed(), false);
+    await page.waitForURL(u => /modulo=cuenta/.test(new URL(u).search));
+    assert.equal(await puesto.inputValue(), 'Borrador sin guardar');
   } finally {await context.close();}
 });
 
@@ -139,7 +137,7 @@ test('c) texto escrito en un formulario sin marca propia (Finanzas): no se recar
     const campo = page.locator('#contenido input:not([type]), #contenido input[type="text"], #contenido input[type="search"], #contenido textarea').first();
     await campo.waitFor({timeout: 30000});
     await campo.fill('texto de Finanzas');
-    await page.evaluate(() => {window.__campo = document.activeElement;});
+    await campo.evaluate(el => {window.__campo = el;}); // del localizador, no del foco (ver caso b)
     estado.faltan.add('LogisticaPage');
     await modulo('Logística').click();
     await aviso(page).waitFor({timeout: 30000});
@@ -169,5 +167,24 @@ test('d) tras escribir en un buscador y un cambio de módulo que termina bien, l
     await aviso(page).waitFor({timeout: 30000}); // tras la recarga la parte sigue faltando: aviso, sin ciclo
     await quieto(page);
     assert.equal(estado.documentos, 1, 'una sola recarga');
+  } finally {await context.close();}
+});
+
+test('e) borrador en Configuración: cerrar la pestaña pide confirmación', {timeout: 300000}, async () => {
+  const {context, page, modulo} = await abrir();
+  try {
+    await modulo('Configuración').click();
+    await page.getByRole('complementary').filter({has: page.getByPlaceholder('Buscar configuración…')}).getByRole('button', {name: 'Laboratorio', exact: true}).click();
+    const nombre = page.getByRole('region', {name: 'Datos generales'}).getByLabel('Nombre del laboratorio');
+    await nombre.waitFor();
+    await nombre.fill('Borrador sin guardar');
+    await page.getByText('Tienes cambios sin guardar en 1 sección').waitFor();
+    // Cerrar la pestaña con el borrador: el navegador pide confirmación (beforeunload).
+    const dialogo = page.waitForEvent('dialog', {timeout: 10000});
+    await page.close({runBeforeUnload: true});
+    const d = await dialogo;
+    assert.equal(d.type(), 'beforeunload');
+    await d.dismiss();
+    assert.equal(page.isClosed(), false);
   } finally {await context.close();}
 });

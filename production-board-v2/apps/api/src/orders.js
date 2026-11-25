@@ -21,6 +21,9 @@ export function registerOrders(app,pool,config,{afterWork}={}) {
  const runCommand=commandRunner(pool,config);
  app.post('/api/v1/orders',async(req,reply)=>{
   await preautorizar(pool,config,req);
+  // Candado (David, 2026-11-23): la alta clásica es solo para pruebas. Fuera de desarrollo se rechaza salvo donde la
+  // instalación declara ERP_ALTA_CLASICA=pruebas (config.js); las órdenes se registran desde la Captura.
+  if(config.environment!=='desarrollo'&&config.altaClasicaPruebas!==true) throw new ApiError(403,'ALTA_CLASICA_CERRADA','Las órdenes se registran desde la Captura.');
   // Toda alta es del contrato 2 (cliente responsable y contexto de captura); el alta sin cliente se retiró.
   if(req.body?.contract_version===undefined) throw new ApiError(400,'CONTRATO_CLIENTE_REQUERIDO','El alta exige el contrato 2: cliente y contexto de captura.');
   const body=parse(customerOrderBody,req.body), key=parse(uuid,req.headers['idempotency-key']);

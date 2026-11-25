@@ -315,6 +315,9 @@ const OrdenesPage = ({ orders, summaryFilter, onClearSummaryFilter, onOpenProduc
 
   // Duplicar: abre la captura con los datos de la orden como borrador nuevo (no copia estados ni importes).
   const handleDuplicate = (o) => { window.location.href = `/ordenes?duplicar=${encodeURIComponent(o.id)}&cliente=${encodeURIComponent(o.customerId || '')}`; };
+  // La Captura solo duplica órdenes capturadas en ella: la API rechaza las demás (leerOrdenCaptura exige
+  // capture_schema='captura-v1'). En las que no salieron de la Captura no se ofrece «Duplicar».
+  const puedeDuplicar = (o) => o?.captureSchema === 'captura-v1' && captura.puedeCapturarPara(o.customerId);
   const abrirEntrega = async o => {
     let unidades;
     try {unidades = (await api(`/produccion/ordenes/${o.id}/unidades`)).items.filter(u => !u.pendiente);}
@@ -949,7 +952,7 @@ const OrdenesPage = ({ orders, summaryFilter, onClearSummaryFilter, onOpenProduc
                                 <LayoutGrid className="mr-2 h-4 w-4" /> Ver en producción
                               </DropdownMenuItem>
                             )}
-                            {captura.puedeCapturarPara(o.customerId) && (
+                            {puedeDuplicar(o) && (
                               <DropdownMenuItem onClick={() => handleDuplicate(o)}>
                                 <Copy className="mr-2 h-4 w-4" /> Duplicar orden
                               </DropdownMenuItem>
@@ -1041,7 +1044,7 @@ const OrdenesPage = ({ orders, summaryFilter, onClearSummaryFilter, onOpenProduc
               economia={economia}
               onClose={() => setSelectedId(null)}
               onOpenProduccion={can('produccion.leer') ? onOpenProduccion : null}
-              onDuplicate={captura.puedeCapturarPara(selected.customerId) ? handleDuplicate : null}
+              onDuplicate={puedeDuplicar(selected) ? handleDuplicate : null}
               onOpenCompleto={() => { setCompletoId(selected.id); setSelectedId(null); }}
               onChanged={retry}
               onEntregar={abrirEntrega}

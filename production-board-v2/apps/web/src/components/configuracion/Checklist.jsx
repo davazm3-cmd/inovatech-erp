@@ -39,7 +39,7 @@ export function ChecklistView() {
   useEffect(() => { if (cl) setBorrador(cl.items.map((i) => ({ ...i }))); }, [cl?.id, cl?.current_version]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const dirty = Boolean(cl && borrador && JSON.stringify(borrador) !== JSON.stringify(cl.items));
-  useCambiosSinGuardar('checklist', dirty);
+  useCambiosSinGuardar('checklist', dirty, { etiqueta: 'el checklist de inspección' }); // regla única (lib/recargaSegura.js)
   const problemas = borrador ? errores(borrador) : [];
   const set = (i, campo, v) => setBorrador((b) => b.map((x, j) => (j === i ? { ...x, [campo]: v } : x)));
   const mover = (i, d) => setBorrador((b) => { const n = [...b]; [n[i], n[i + d]] = [n[i + d], n[i]]; return n; });

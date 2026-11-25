@@ -5,7 +5,7 @@
 // laboratorio forma parte de la clave), así que la versión son exactamente los bloques que antes se copiaban por actor.
 // En memoria, un LRU pequeño por id para servir páginas antes de que confirme quien la persiste.
 import {randomUUID} from 'node:crypto';
-import {trasConfirmar,trasRevertir} from './version-tablero.js';
+import {trasConfirmar,trasRevertir,limpiarTrasConfirmar} from './version-tablero.js';
 
 const VERSIONES_EN_MEMORIA=4;
 const porCorte=new WeakMap(),lru=new Map();
@@ -61,8 +61,10 @@ export async function bloquesDeVersion(c,config,id,primero,n) {
     WHERE laboratory_id=$1 AND version_id=$2 AND position>=$3 ORDER BY position LIMIT $4`,[config.labId,id,primero,n])).rows;
 }
 
-export async function limpiarVersionesLectura(c,config,actual) {
-  await c.query(`DELETE FROM read_versions v WHERE v.laboratory_id=$1 AND v.id<>$2
+export function limpiarVersionesLectura(c,pool,config,actual) {
+  // Después del COMMIT del corte, como limpiarVersiones (version-tablero.js): dentro de REPEATABLE READ los cortes
+  // simultáneos chocaban al borrar las mismas versiones viejas (40001).
+  limpiarTrasConfirmar(c,pool,'read_versions',`DELETE FROM read_versions v WHERE v.laboratory_id=$1 AND v.id<>$2
     AND v.created_at<clock_timestamp()-interval '6 minutes'
     AND NOT EXISTS (SELECT 1 FROM read_queries q WHERE q.laboratory_id=v.laboratory_id AND q.version_id=v.id
       AND q.expires_at>clock_timestamp())`,[config.labId,actual]);

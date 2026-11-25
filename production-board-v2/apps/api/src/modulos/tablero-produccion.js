@@ -71,7 +71,7 @@ export async function registrar({app,pool,config}) {
             trace?.mark('posiciones');
             await persistirVersion(c,config,version);
             trace?.mark('persistir_version');
-            await limpiarVersiones(c,config,version.id);
+            limpiarVersiones(c,pool,config,version.id);
             const cut=await guardarConsulta(c,config,auth,'produccion',body,{summary,version:{id:version.id,posiciones,reloj,economia}});
             trace?.mark('guardar_consulta');
             return {status:201,result:{operation_id:key,...cut}};

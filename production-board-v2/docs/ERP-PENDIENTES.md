@@ -6805,6 +6805,29 @@ falla la descarga de una parte (`710a6b1`) y si, al cambiar de módulo, la panta
    disparador de la recarga automática: una vez si no hay nada que perder, con aviso si se repite en 2 minutos o si hay
    algo que perder. Un 401 no recarga: avisa que la sesión venció.
 
+### Web · regla única de cambios sin guardar (David, 2026-11-22)
+
+Toda pantalla con marca propia (`useCambiosSinGuardar`, `apps/web/src/lib/recargaSegura.js`) cumple lo mismo:
+(a) cambiar de módulo pregunta con un solo diálogo genérico, «Cambios sin guardar» (`components/layout/ConfirmarSalida.jsx`,
+guarda en `lib/guardaSalida.js`), que nombra lo que se descartaría; (b) cerrar o recargar la pestaña pregunta
+(`beforeunload` global, solo con marcas propias, nunca por texto tecleado en buscadores o filtros); (c) si falta una
+parte del portal, no se recarga sola. Hoy la tienen Configuración (secciones versionadas, Tiempos, Checklist, Precios),
+Mi cuenta (perfil y preferencias) y el editor de rutas de Producción. Cambiar de categoría en Configuración y cerrar el
+editor de rutas sin salir de Producción (← Rutas, subpestañas de Rutas, pestañas de Producción) preguntan con el mismo
+diálogo. Una pantalla que se desmonta sin guardar ni descartar borra su marca sola. Prueba:
+`tests/cambios-sin-guardar-regla.e2e.mjs`.
+
+1. **Captura es la única excepción** (`FUERA_DE_LA_REGLA` en `recargaSegura.js`): conserva su propio flujo de salida y
+   sus avisos al cerrar la pestaña; su marca solo impide la recarga automática. Ninguna otra pantalla se agrega a esa
+   excepción.
+2. **Atrás y Adelante del navegador no pasan por la guarda.** Cambian la dirección sin preguntar; la pantalla con marca
+   se desmonta (y su borrador se pierde) o, si la parte del módulo destino falta, se sostiene bajo el aviso sin recargar.
+   En ese aviso, «Seguir aquí» hace Atrás: si se llegó con Atrás, retrocede una entrada más en vez de volver a la pantalla.
+3. **Sin cubrir: navegación dentro de Producción desde fuera del editor.** Con el editor de rutas abierto, un indicador
+   o acceso rápido del tablero general que lleve a otra pestaña de Producción cambia la dirección antes de cualquier
+   guarda y `ProduccionPage` cambia de pestaña en su efecto de acceso rápido. Cubrirlo requiere lógica nueva (una guarda
+   en `irA` del tablero para el mismo módulo, o en ese efecto), no solo una llamada; queda para decisión de David.
+
 ### Web · sin barrera de errores y modales que se cierran sin preguntar (David, 2026-11-21)
 
 Anotado sin cambiar código; evidencia de una prueba en navegador con `admin-lab` y datos de ejemplo (copia temporal,
@@ -6814,7 +6837,12 @@ borrada), en el arnés aislado.
    pantalla genérica de React Router «Unexpected Application Error», en inglés, y hay que recargar. Caso encontrado:
    Dentistas › «Permisos del portal de la clínica» (`PortalConfigDialog`, `components/dentistas/Dialogos.jsx`) al
    cerrarse con clic fuera, Esc o Cancelar, desde la ficha de la clínica y desde «Vista previa del portal»; se corrige
-   en la rama `fix/permisos-portal-cerrar`. La falta de barrera sigue para cualquier otro fallo.
+   en la rama `fix/permisos-portal-cerrar`. **Resuelto el 2026-11-22** (rama `feat/barrera-errores-modulo`): cada módulo del
+   tablero tiene su barrera (`components/layout/BarreraErrores.jsx`, en `DashboardPage`) y las páginas fuera del tablero
+   (Captura, estación, bandeja, recepción, cuarentena) una a pantalla completa (`App.jsx`). Un fallo al dibujar muestra
+   «No se pudo mostrar …» en español con «Reintentar»; en el tablero la barra de módulos sigue funcionando. No atrapa
+   fallos de un clic ni de una consulta (cada pantalla los avisa) ni la descarga fallida de una parte (`lazySegura`).
+   Prueba: `tests/barrera-errores.e2e.mjs`.
 2. **Los modales se cierran con un clic fuera sin preguntar y se pierde lo elegido.** Los `Dialog`/`Sheet` de Radix
    (y sus envolturas) no interceptan el clic fuera. Con un modal abierto y datos elegidos, el primer clic en la barra de
    módulos cierra el modal sin aviso y no cambia de módulo; el segundo clic cambia de módulo. Probados:
@@ -6878,6 +6906,9 @@ muestra el saldo de la lista (`cargo.balance`, el mismo importe), y la espera de
 el recuadro pasa a «…» y la aserción lee «…». **Decisión de David (2026-11-22):** se corrige la pantalla, solo en ese diálogo
 (no mostrar el saldo de la lista como «vigente» antes de pedirlo), en rama propia después del PR #182. En ese mismo cambio la
 prueba pierde su `.catch` vacío.
+**Corregido en `fix/dialogo-saldo-cobranza` (2026-11-22):** solo en ese diálogo, `fin-decision-saldo` muestra «…» hasta tener la
+cuenta leída (y «—» si la lectura falla), nunca el saldo de la línea como vigente; la prueba pierde el `.catch` vacío. Con base
+nueva por corrida, `erp-cartera-decision` 20/20 y `erp-finanzas` 10/10.
 
 ### Configuración · los indicadores de arriba y los atajos que llaman a `irA` salen sin preguntar (hueco del PR #203, 2026-11-22)
 
@@ -6889,6 +6920,12 @@ preguntar y los borradores se pierden sin aviso. Se comprobó el 2026-11-22 en e
 el clic en «Producción diaria» llevó a Producción sin la confirmación. **Arreglo previsto (David, 2026-11-22):** la guarda dentro
 de `irA`, en rama propia después del PR #182. El caso b) de `tests/erp-recarga-parte.e2e.mjs` usa hoy ese indicador para salir
 de Configuración con el borrador; se revisa con ese arreglo.
+**Corregido en `fix/guarda-salida-ira` (2026-11-22):** `irA` consulta la guarda al salir del módulo; lo que solo vale si se sale
+(filtro o pestaña del destino) va en un `alIr` que no se aplica si se cancela. Configuración ya no envuelve «← Órdenes» ni los
+enlaces de sus secciones (al confirmar se habría preguntado dos veces). Nuevo caso en `configuracion-barra-guarda`: el
+indicador y «← Órdenes» preguntan, una sola vez. `erp-recarga-parte` b) pasa a Mi cuenta por la barra; la confirmación al
+cerrar la pestaña con un borrador de Configuración queda como caso e). Siguen sin guarda Tiempos, Checklist y Precios (ver
+«Cerrar la pestaña con un borrador…»).
 
 ### Mi cuenta no se sostiene al cambiar de módulo (2026-11-22)
 
@@ -6898,8 +6935,10 @@ el borrador se pierde y el aviso dice «Escribiste en un campo…» en vez de «
 (`const Region = activeModule === 'cuenta' ? 'div' : 'main'`, porque Mi cuenta dibuja su propio `<main>`). Al salir de Mi cuenta
 el tipo de elemento pasa de `div` a `main` y React desmonta todo lo que cuelga de él, `Suspense` incluido, así que la pantalla
 anterior no puede sostenerse. Se corrige en la rama de la guarda dentro de `irA` (David, 2026-11-22).
+**Corregido en `fix/guarda-salida-ira` (2026-11-22):** `#contenido` es siempre el mismo `<main>` y Mi cuenta ya no dibuja el suyo
+(sigue habiendo una sola región principal). Lo comprueba `erp-recarga-parte` b).
 
-### Cerrar la pestaña con un borrador solo pide confirmación en Configuración y en Captura (2026-11-22)
+### Cerrar la pestaña con un borrador solo pide confirmación en Configuración y en Captura (2026-11-22) · RESUELTO en #209
 
 Pantallas con marca propia (`useCambiosSinGuardar`) cuyo borrador **no** pide confirmación al cerrar o recargar la pestaña
 (`beforeunload`):
@@ -6909,3 +6948,147 @@ Pantallas con marca propia (`useCambiosSinGuardar`) cuyo borrador **no** pide co
   avisan a Configuración de sus borradores (solo las secciones de `Ambitos.jsx` llaman a `borradores.marcar`). Por eso no
   piden confirmación al cerrar la pestaña, y tampoco la guarda de salida del #203 las protege, que solo mira esos borradores.
 Sí la piden: Configuración (secciones de `Ambitos.jsx`) y Captura (`CapturaOrdenPage.jsx` y sus paneles). Sin decisión todavía.
+**Resuelto en el PR #209 (`fb25ce2`, 2026-11-22):** regla única de cambios sin guardar. Toda pantalla con marca propia
+(Configuración, Tiempos, Checklist, Precios, Mi cuenta y el editor de rutas) pide confirmación al cerrar la pestaña y al cambiar
+de módulo con el diálogo «Cambios sin guardar»; Captura conserva el suyo. Siguen abiertos Atrás/Adelante del navegador y la
+navegación dentro de Producción (anotados por el #209).
+
+### Git · el gancho pre-push escribió en el repositorio real (incidente del 2026-11-22, corregido en el PR #205)
+- **Qué pasó.** El primer push con el gancho `.githooks/pre-push` activo (tras la fusión del #182) dejó `core.bare=true` y un usuario «Recuperación de prueba» en `.git/config`, y añadió commits «fixture» a las dos ramas que se subían (`fix/guarda-salida-ira` y `fix/dialogo-saldo-cobranza`), cuyos índices quedaron con el árbol de prueba. El gancho falló y nada llegó a GitHub.
+- **Causa.** Git exporta al gancho variables como `GIT_DIR` e `GIT_INDEX_FILE`. El gancho corre `npm test` con ese entorno, y `tests/erp-recuperacion-codigo-cleanup.test.mjs` ejecutaba `git init`, `git config`, `git add` y `git commit` en un directorio temporal heredándolas, así que operaban sobre el repositorio real. Se reprodujo en un clon desechable.
+- **Reparación.** Se restauró la configuración y las ramas volvieron a sus commits con un reset mixto, sin tocar archivos. `git fsck` salió sin errores, ningún «fixture» quedó alcanzable desde una referencia y los worktrees de la otra sesión no cambiaron.
+- **Arreglo (PR #205, en dev 2ab6e56).**
+  - El gancho hace `unset $(git rev-parse --local-env-vars)` antes de verificar.
+  - La prueba quita esas variables de su entorno.
+  - `tests/git-entorno-aislado.test.mjs` corre la suite con `GIT_DIR` apuntando a un repositorio desechable y comprueba que queda intacto.
+  - De los otros 14 archivos que ejecutan git, solo `tests/migraciones-integradas.test.mjs` escribe, y arma su entorno desde cero. Los demás solo leen.
+- **Regla (David, 2026-11-22).** Ninguna rama creada después de la fusión del #182 se sube sin integrar antes `dev` con el #205.
+  - El gancho que corre es el `.githooks/pre-push` del worktree desde el que se hace push, porque `core.hooksPath=.githooks` es relativo. Antes de subir, ese archivo debe contener `local-env-vars`.
+  - Las ramas cuyo árbol no tiene `.githooks/` no corren ningún gancho: no dañan, pero tampoco verifican.
+
+### Despliegue a «production» del 2026-11-22 sin el CI completo con navegador (excepción de David)
+- **Excepción.** El 2026-11-22 David autorizó dos pasos con la verificación local completa en lugar del CI completo:
+  - pasar `dev` a `main` (PR #215, main `5772528`);
+  - desplegar «production».
+
+  La verificación local se hizo sobre `6621908`. Hasta `bd346b8` no cambió el código de la API, la web, las migraciones
+  ni `shared`.
+
+  Motivo:
+  - los datos de Railway son de prueba;
+  - GitHub no arrancó los jobs por la facturación de Actions («recent account payments have failed or your spending limit
+    needs to be increased»).
+- **Punto de retorno.**
+  - Antes: main `7bcbf00`, despliegues `api` 76a1d4b2 y `portal` 5f17feb0 (2026-11-20).
+  - Después: `api` 46842cf7 y `portal` 4c162427, una réplica cada uno.
+  - «rendimiento» no se tocó.
+- **Comprobado en Railway tras desplegar.**
+  - La API está en la huella de main y la base en 229.
+  - El inicio de sesión funciona.
+  - Los nueve módulos abren sin barrera de error.
+  - Un PDF de prueba se sube a un cliente y se descarga idéntico.
+  - «Duplicar» abre la Captura con la copia de la orden y su contexto. Con un solo contexto, la Captura no muestra el
+    selector «Contexto de captura»; es así por diseño desde `a4237e7`.
+- **Pendiente (ya hecho, ver abajo): el CI completo con navegador.**
+  - La corrida manual 45068733838 sobre `bd346b8` pasó base, API y migrador.
+  - El job de navegador se detuvo en la 5.ª suite de 72.
+  - Ni sus reintentos ni la corrida 45075514379 arrancaron, por la facturación.
+  - Desde el PR #216 el job corre las 72 suites, las reporta y sube trazas y capturas de las que fallen.
+  - Falta lanzarlo cuando la facturación lo permita.
+- **Hecho (2026-11-22 y 2026-11-23).** El CI completo con navegador corrió en 45107069590 (72 suites; las dos que fallaron se
+  corrigieron en #219 y #221) y en 45220444315 sobre `dev` `0119229`, antes del PR #224 a main: navegador, migrador y job barato
+  en verde; la API, 1654/1 por la intermitente de `corte-version` (causa y arreglo en «Versiones viejas: 40001 en los cortes
+  simultáneos»).
+
+### «Duplicar» en `erp-browser`: la prueba nunca duplicó (2026-11-22) · RESUELTO en #218 y #219
+- **Qué falló.** En el CI falló `erp-browser.e2e.mjs` («recepción: «Duplicar» del tablero abre la Captura…»), esperando
+  el selector «Contexto de captura». En local se reproducía con el procesador 12× más lento (1 de cada 3 corridas).
+- **Causa.**
+  - La semilla de esa suite no tiene órdenes de la Captura: sus 37 órdenes de contrato 2 son de demostración, sin
+    `capture_schema` (`semillas/040_ordenes_demo.js`).
+  - Para esas órdenes, `GET /api/v1/captura/ordenes/:id/duplicacion` responde 403 `NO_AUTORIZADO`. La lectura de la
+    orden da 404 y la duplicación lo convierte en 403.
+  - La Captura abría entonces vacía, con «No tienes permiso para esta acción».
+  - La prueba pasaba porque el selector se ve un instante mientras cargan los contextos. Al terminar desaparece, porque
+    recepción tiene un solo contexto.
+- **Prueba (#218, aprobada por David el 2026-11-22).**
+  - Antes de duplicar, registra una orden por la Captura con la sesión de recepción.
+  - Espera el estado final: «Captura nueva precargada», el paciente copiado y ningún error de permiso.
+  - Ya no espera el selector.
+  - Verificación: 10/10 con el procesador limitado 12× y 10/10 con la suite completa.
+- **Portal (#219, decisión de David del 2026-11-22).**
+  - «Duplicar» se ofrece solo si `captureSchema === 'captura-v1'` y además hay permiso de capturar para el cliente
+    (`OrdenesPage.jsx`, `puedeDuplicar`). Es la misma condición con la que la API acepta duplicar.
+  - Se aplica en el menú de la tarjeta y en el detalle.
+  - Prueba nueva en `erp-browser`: comprueba una orden de cada tipo.
+
+### «Imprimir / PDF» de Órdenes no responde mientras carga la lista (2026-11-22)
+- **Qué pasa.** Si la lista todavía carga, `handleExport('PDF')` (`components/ordenes/OrdenesPage.jsx`) sale sin hacer
+  nada: el clic no abre la ventana ni avisa.
+- **Cómo se vio.** Lo destapó `erp-cabeceras`, que se corrigió en el PR #214 para que espere la lista.
+- **Sin decisión.** Opciones: avisar que la lista aún carga, deshabilitar la opción o imprimir al terminar.
+
+### Versiones viejas: 40001 en los cortes simultáneos (2026-11-23) · RESUELTO
+- **Qué falló.** En el CI (corridas de #223 y 45220444315), `corte-version` «20 cortes simultáneos…» terminó con 19 reintentos
+  40001; en el arnés pasaba 10/10.
+- **Causa (reproducida).** Cada corte de Producción y de Órdenes borraba las versiones de más de seis minutos dentro de su
+  transacción REPEATABLE READ. Con versiones viejas en la base (el CI corre la suite completa, que dura más de seis minutos), los
+  cortes simultáneos borraban las mismas filas y todos menos uno chocaban (40001) y se repetían completos. Con cinco versiones
+  viejas sembradas la prueba falla 3/3 en el arnés; sin ellas pasa. Órdenes tenía el mismo defecto.
+- **Arreglo.** La limpieza corre después del COMMIT del corte, fuera de su transacción, una a la vez por tabla en el proceso
+  (`limpiarTrasConfirmar` en `dominio/version-tablero.js`); si falla, la repite el siguiente corte. `corte-version` y
+  `corte-ordenes-version` siembran versiones viejas y comprueban además que la limpieza las borra; sin el arreglo ambas fallan.
+- **`refrescador-tablero` «dos comandos con marca solapados» (9/10).** El ayudante `capturarOrden` escribía `orden_enviada`
+  directo en la base tras el alta: esa escritura deja marca de Unidades sin aviso al refrescador y, si el refresco ya había tomado
+  su instantánea, el primer lector producía. La prueba usa `emitirEvento:false`, como las dos anteriores (decisión 35); sus
+  aserciones no cambian. 12/12 tras el cambio (antes 5/6).
+
+### `ruta-metal-220` b), c) y d) fallan si el primer cliente tiene sucursal (intermitente previa, 2026-11-23) · RESUELTO
+- **Qué pasa.** En la suite completa de API (grupo común) fallaron 1 de 2 veces con `409 SUCURSAL_PENDIENTE`; sobre `dev`
+  `0119229` el mismo grupo pasó.
+- **Causa (reproducida sobre `dev`).** `prepararContextoSondas` (`captura-paridad-clinica-builder.mjs`) usa el primer cliente
+  con dentista activo (`ORDER BY customer_id`). `captura-usuarios-portal` CA-028 da de alta una sucursal activa en la primera
+  clínica con dentista, también por id. Cuando ambas coinciden (depende de los clientes con id aleatorio que crearon las pruebas
+  anteriores), el dentista de la sonda no tiene sucursal y la Captura exige una (respuesta 26). Sembrar una sucursal activa en
+  ese cliente reproduce las tres fallas.
+- **Arreglo (David, 2026-11-23: «si arregla ruta-metal-220»).** `prepararContextoSondas` vincula a su dentista con una sucursal
+  activa si el cliente la tiene y a él le falta, como `capturarOrden` en `helpers.js`. No cambia ninguna aserción.
+
+### `erp-recarga-parte` b) comparaba el botón «Cuenta» y no el campo «Puesto» (CI 2026-11-24) · RESUELTO
+- **Qué pasó.** En el CI completo sobre `dev` `4f587cc` (corrida 45451983481) el caso b) falló con `valor: ''` en vez de
+  «Borrador sin guardar»; aislado en el Mac pasó 3 de 3.
+- **Causa (reproducida con la CPU de Chromium a ×6: 1 de 3).** La prueba tomaba el campo con `document.activeElement`
+  después de escribir. Al cerrarse, el menú «Cuenta» devuelve el foco a su botón 30–60 ms después; con el ejecutor lento eso
+  ocurría antes de leer el foco y se comparaba el botón (conectado, valor vacío). El campo conservaba lo escrito: no es un
+  defecto del portal.
+- **Arreglo.** El caso b), y por igual el c), toma el campo del localizador. Con CPU ×6 pasó 8 de 8. No cambia ninguna aserción.
+
+### `refrescador-lecturas` «Salud: el refrescador renueva la foto por temporizador…» falló una vez en el CI (2026-11-24) · RESUELTO
+- **Qué pasó.** En la corrida 45451983481 (`dev` `4f587cc`) falló «el temporizador recalculó la foto tras la captura»; no
+  hubo refrescos fallidos y la prueba duró 1,79 s, lo normal en el CI (1,80 s cuando pasa). En las corridas 45489622910 y
+  45504533514 pasó. (La falla del 2026-11-23, corrida 45107069590, era de `refrescador-tablero` y la resolvió #225.)
+- **Causa (reproducida 3 de 3 adelantando 5 ms el temporizador de frontera en una copia temporal).** Si el temporizador
+  llega cuando la foto aún no cuenta como vencida (reloj de la base por detrás del de Node), el refrescador no la rehace y
+  reintenta a los 500 ms, como está previsto. La prueba dejaba de esperar en el primer disparo y comprobaba antes del
+  reintento. No es un defecto del refrescador. No se reprodujo con la CPU cargada (15 de 15) ni en las pruebas anteriores
+  (auditoría 150 ms antes que Salud, fronteras adelantadas 40 ms).
+- **Arreglo.** La prueba espera la foto nueva (hasta 5 s) y conserva las mismas aserciones. Con el adelanto de 5 ms pasó
+  3 de 3 y sin él 2 de 2.
+
+### `erp-recepcion` R11 salía del bucle de «Cargar más lotes» antes de la última página (CI 2026-11-24) · RESUELTO
+- **Qué pasó.** En la corrida 45489622910 (`dev` `c94c495`, parte 2 de 4) la lista de lotes mostrada terminó 18 ids antes
+  de la esperada; aislada en el Mac pasó 2 de 2 y no falló con la CPU de Chromium a ×6 ni ×20.
+- **Causa (reproducida 2 de 2 retrasando 500 ms en la página el procesamiento de cada página de lotes).** El bucle esperaba
+  la respuesta de red y en seguida contaba el botón; mientras la página se procesa el botón dice «Cargando lotes…», así que
+  el bucle no lo encontraba y salía. No es un defecto del portal.
+- **Arreglo.** Tras la respuesta, el bucle espera a que aparezcan las filas nuevas. Con el mismo retraso pasó 3 de 3 y la
+  suite 14 de 14 (tres veces). `todoElHistorial` («Cargar movimientos anteriores», misma suite) tenía el mismo bucle y
+  recibió el mismo arreglo; no había fallado.
+
+### `erp-bloques` G «Mostrar entregadas» esperaba la página del tablero cuando ya había llegado (CI 2026-11-24) · RESUELTO
+- **Qué pasó.** En la misma corrida (parte 4 de 4) `buscarUP` agotó 30 s en `waitForResponse`; aislada pasó 2 de 2.
+- **Causa (reproducida con una pausa de 1 s entre leer el corte y empezar a esperar la página: mismo error).** El portal pide
+  la página en cuanto llega el corte; la prueba empezaba a esperarla después de leer el JSON del corte y, con el ejecutor
+  lento, la respuesta ya había pasado.
+- **Arreglo.** `buscarUP` escucha las páginas desde antes de escribir la búsqueda y toma la del `consulta_id` del corte. Con
+  la misma pausa pasó 2 de 2 y la suite 11 de 11. No cambia ninguna aserción.

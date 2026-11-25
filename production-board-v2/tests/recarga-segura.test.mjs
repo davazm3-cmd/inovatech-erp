@@ -5,12 +5,13 @@ import { test, before, after, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'vite';
 
-let vite, r, api;
+let vite, r, api, g;
 before(async () => {
   vite = await createServer({ root: 'apps/web', server: { middlewareMode: true, hmr: false, ws: false }, appType: 'custom' });
   // El mismo grafo de módulos: api.js y la prueba comparten el estado de recargaSegura.js.
   r = await vite.ssrLoadModule('/src/lib/recargaSegura.js');
   api = await vite.ssrLoadModule('/src/lib/api.js');
+  g = await vite.ssrLoadModule('/src/lib/guardaSalida.js');
 });
 after(async () => { await vite?.close(); delete globalThis.window; delete globalThis.fetch; });
 
@@ -115,4 +116,76 @@ test('sin sessionStorage no se recarga sola (no se podría evitar el ciclo)', as
   pedirParte(r.lazySegura(() => Promise.reject(new TypeError('Failed to fetch'))));
   await esperar();
   assert.equal(recargas, 0);
+});
+
+// --- Regla única de cambios sin guardar (David, 2026-11-22): lib/guardaSalida.js sobre las marcas propias ---
+
+test('regla única: sin marcas se sale directo; con marca se pregunta y «Cancelar» se queda', () => {
+  let salidas = 0;
+  g.salirConGuarda(() => { salidas++; });
+  assert.equal(salidas, 1, 'sin marcas no pregunta');
+  const quitar = r.registrarCambios('tiempos', { current: { etiqueta: 'los tiempos de producción' } });
+  g.salirConGuarda(() => { salidas++; });
+  assert.equal(salidas, 1, 'con marca espera la confirmación');
+  assert.ok(g.useSalidaPendiente, 'el diálogo lee la salida pendiente');
+  assert.deepEqual(r.etiquetasCambios(), ['los tiempos de producción']);
+  g.cancelarSalida();
+  assert.equal(salidas, 1);
+  assert.equal(r.hayCambiosSinGuardar(), true, 'cancelar conserva la marca');
+  quitar();
+});
+
+test('regla única: «Descartar y salir» descarta cada pantalla, borra sus marcas y no vuelve a preguntar dentro de la salida', () => {
+  let descartes = 0, salidas = 0;
+  r.registrarCambios('configuracion', { current: { etiqueta: '2 secciones', descartar: () => { descartes++; } } });
+  r.registrarCambios('mi-cuenta-perfil');
+  // La acción vuelve a pasar por la guarda (un atajo que además cambia de pestaña): no se pregunta dos veces.
+  g.salirConGuarda(() => { salidas++; g.salirConGuarda(() => { salidas++; }); });
+  assert.equal(salidas, 0);
+  g.confirmarSalida();
+  assert.equal(descartes, 1, 'Configuración descarta sus borradores');
+  assert.equal(salidas, 2, 'sale una vez y la salida anidada pasa directo');
+  assert.equal(r.hayCambiosSinGuardar(), false);
+  assert.equal(r.motivoParaNoRecargar(), null, 'tras descartar ya no hay nada que proteger');
+});
+
+test('regla única: la marca de una pantalla que se desmonta sin guardar ni descartar se borra sola', () => {
+  // useCambiosSinGuardar registra la marca en un efecto y la quita en su limpieza (al desmontar): es la función devuelta.
+  const limpiezaAlDesmontar = r.registrarCambios('editor-ruta', { current: { etiqueta: 'el editor de rutas' } });
+  assert.equal(r.hayCambiosSinGuardar(), true);
+  limpiezaAlDesmontar();
+  assert.equal(r.hayCambiosSinGuardar(), false);
+  assert.equal(r.motivoParaNoRecargar(), null);
+  let salidas = 0;
+  g.salirConGuarda(() => { salidas++; });
+  assert.equal(salidas, 1, 'después ya no pregunta');
+});
+
+test('regla única: Captura es la única excepción; su marca solo impide la recarga', () => {
+  const quitar = r.registrarCambios('captura');
+  assert.equal(r.hayCambiosSinGuardar(), false, 'no abre el diálogo genérico ni el aviso genérico al cerrar');
+  assert.equal(r.motivoParaNoRecargar(), 'cambios', 'pero sí impide la recarga automática (c)');
+  let salidas = 0;
+  g.salirConGuarda(() => { salidas++; });
+  assert.equal(salidas, 1);
+  quitar();
+});
+
+test('regla única: el texto en buscadores o filtros no hace preguntar (solo cuenta para no recargar)', () => {
+  globalThis.document = { addEventListener: (tipo, f) => { oyentesDoc[tipo] = f; } };
+  const oyentesDoc = {}, oyentesVentana = {};
+  globalThis.window.addEventListener = (tipo, f) => { oyentesVentana[tipo] = f; };
+  try {
+    r.instalarDetectorCambios();
+    oyentesDoc.input({ isTrusted: true });
+    assert.equal(r.motivoParaNoRecargar(), 'texto');
+    let prevenido = false;
+    const evento = { preventDefault: () => { prevenido = true; }, returnValue: undefined };
+    oyentesVentana.beforeunload(evento);
+    assert.equal(prevenido, false, 'cerrar la pestaña con texto en un buscador no pregunta');
+    const quitar = r.registrarCambios('precios');
+    oyentesVentana.beforeunload(evento);
+    assert.equal(prevenido, true, 'con una marca propia sí pregunta');
+    quitar();
+  } finally { delete globalThis.document; }
 });
