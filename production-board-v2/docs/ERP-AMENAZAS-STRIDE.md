@@ -41,8 +41,8 @@ Reglas: `p/javascript`, `p/nodejsscan` y `p/sql-injection`, con `--metrics=off`.
 | `regex_dos` | 21 | Marca todo `.test()` sobre una entrada. Las expresiones revisadas están ancladas y acotadas (`^[a-z_]{1,60}$`, UUID, cantidades), sin repeticiones anidadas. |
 
 Para repetirla: `semgrep scan --metrics=off --config p/javascript --config p/nodejsscan --config p/sql-injection
-apps/api/src apps/web/src deploy`. No está en `npm run verificar` porque descarga reglas y tarda; conviene correrla antes
-de cada paso a `main`.
+apps/api/src apps/web/src deploy`. No está en `npm run verificar` porque descarga reglas y tarda; se corre antes de
+cada PR de `dev` a `main` (AGENTS.md, Infraestructura).
 
 ## 4. Dependencias (fila 18)
 

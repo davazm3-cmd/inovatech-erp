@@ -12,7 +12,8 @@
 
 - **verificador-navegador:** suites corridas, resultado y lo no ejecutado (o «no aplica: no toca la web ni la API de un módulo»).
 - **revisor-spec:** número de rondas y hallazgos (importantes, detalles menores, fallos que ya estaban) con su estado final. Las rondas se cierran antes de abrir el PR; correcciones posteriores, en un solo push.
-- **PR de `dev` a `main`:** enlace a la corrida completa del CI sobre `dev`.
+- **revisor-seguridad:** número de rondas y hallazgos con su estado final (o «no aplica: riesgo bajo o medio»).
+- **PR de `dev` a `main`:** enlace a la corrida completa del CI sobre `dev` y resultado de Semgrep (ERP-AMENAZAS-STRIDE.md §3) comparado con su tabla.
 
 ## Discrepancias SPEC–código
 <!-- La tabla de revisor-spec con las tres salidas para que elija David (REVIEW.md), o «ninguna». -->

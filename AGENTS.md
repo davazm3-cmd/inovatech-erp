@@ -69,7 +69,10 @@ Captura de orden en `docs/specs/`; convenciones técnicas en `production-board-v
   (GitHub solo la rellena sola en la web). Despliegues, tareas programadas, servicios pagados o recursos de nube requieren autorización explícita
   de David.
 - Antes de abrir cada PR de `dev` a `main` se corre a mano el CI completo, con API y navegador, sobre `dev` (David,
-  2026-11-21); el PR enlaza esa corrida.
+  2026-11-21); el PR enlaza esa corrida. Además del CI completo, se corre el Semgrep de
+  `production-board-v2/docs/ERP-AMENAZAS-STRIDE.md` §3 y se compara con su tabla; un hallazgo que no esté en ella se
+  presenta a David antes de abrir el PR. Si Semgrep no está instalado, se reporta como no ejecutada y no se instala sin
+  su OK.
 - Tras cada fusión en `dev` o `main`, correr `npm run erp:sincronizar` desde `production-board-v2` (David,
   2026-10-29); no mover el portal, reiniciar la API ni desplegar a mano. El portal local sigue a `dev` y Railway sigue a
   `main`, nunca a `dev`. Solo despliega con autorización vigente; si no la hay, `--revisar` o `--sin-railway`. No migra la
@@ -92,7 +95,11 @@ Captura de orden en `docs/specs/`; convenciones técnicas en `production-board-v
   enfoque con David y no hay ronda 4 sin su OK; el PR dice cuántas rondas hubo (`REVIEW.md`, «Rondas de revisión»).
   Las rondas se cierran antes de abrir el PR; si hay que corregir con el PR ya abierto, las correcciones se juntan y se
   suben en un solo push, porque cada push a un PR abierto vuelve a correr el CI y sus minutos se pagan.
-  Ninguno de los dos edita, corrige ni integra. El Bash
+  `revisor-seguridad` revisa, sin editar ni ejecutar, contra `production-board-v2/docs/ERP-AMENAZAS-STRIDE.md`. Es
+  obligatorio antes de abrir un PR cuyo «Riesgo» sea alto (plantilla de PR) y antes de cada PR de `dev` a `main`, sobre
+  el diff de `dev` contra `main`. Sigue las mismas reglas de rondas que `revisor-spec`. Su resultado va en la
+  descripción del PR.
+  Ninguno de los tres edita, corrige ni integra. El Bash
   de `verificador-navegador` pasa por `.claude/hooks/guardia-verificador.mjs`, que bloquea escrituras, Git, la base de trabajo y suites fuera del arnés; es
   una lista de exclusión (solo corre si se aceptó la confianza de la carpeta), así que su `git status` final sigue valiendo.
 - `REVIEW.md` (raíz) fija qué es un fallo, la gravedad y los errores repetidos; `revisor-spec` lo lee en cada revisión.

@@ -1,6 +1,6 @@
 # Revisión de cambios en Inovatech ERP
 
-Guía para quien revisa un diff (persona, `revisor-spec` u otra herramienta). Manda sobre ella `AGENTS.md`; las reglas
+Guía para quien revisa un diff (persona, `revisor-spec`, `revisor-seguridad` u otra herramienta). Manda sobre ella `AGENTS.md`; las reglas
 de fondo están en `production-board-v2/docs/ERP-GUIA-MODULOS.md` §1 y §6.
 
 ## Qué cuenta como fallo
