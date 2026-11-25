@@ -7092,3 +7092,13 @@ navegación dentro de Producción (anotados por el #209).
   lento, la respuesta ya había pasado.
 - **Arreglo.** `buscarUP` escucha las páginas desde antes de escribir la búsqueda y toma la del `consulta_id` del corte. Con
   la misma pausa pasó 2 de 2 y la suite 11 de 11. No cambia ninguna aserción.
+
+### `captura-portal-cotizacion` agotó 30 s al «Agregar enlace de escaneo» en GitHub (2026-11-24) · ABIERTO
+- **Qué pasó.** Es la primera vez que la suite corre en GitHub, con la entrada manual `suites` del CI. En la corrida 45540608990
+  (rama `fix/menores-y-suites-ci` `266995b`), `action` → `scan` (línea 72) esperó 30 s la respuesta POST
+  `/captura/ordenes/:id/escaneos` y no llegó: el clic no produjo la petición, o la produjo tarde. Antes falló por una ruta fija
+  del Mac (`/private/tmp`), ya corregida.
+- **Repetición.** Pasó aislada en el Mac 1 de 1 y en GitHub 1 de 1 (corrida 45542134350). Es intermitente: falla en 1 de 2
+  corridas en GitHub.
+- **Siguiente paso.** Bajar el artefacto de trazas de la corrida 45540608990 (`trazas-navegador-modulo-1`) y ver si el botón
+  estaba deshabilitado o el panel se rehízo tras el clic. No se debilitó la prueba.
