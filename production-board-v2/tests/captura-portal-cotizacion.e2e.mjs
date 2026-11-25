@@ -132,7 +132,7 @@ test('Portal123/118 real: costo explícito, cambio de precio, conversión clíni
  await savedQuote.getByText('$1,150.00',{exact:false}).first().waitFor();
  for(const contextId of [f.staff,f.clinicDentistContext]){
   await page.goto(`${base}/captura/ordenes/${saved.order_id}?context=${contextId}`);
-  await page.getByText(`Referencia: ${saved.order_id}`).waitFor();
+  await page.locator(`[data-order-id="${saved.order_id}"]`).waitFor({state:'attached'});
   assert.equal(await page.getByRole('region',{name:'Cotización de la orden'}).count(),0,
    `${contextId}: sin importe guardado en pantalla`);
  }

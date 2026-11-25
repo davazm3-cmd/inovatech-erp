@@ -29,7 +29,7 @@ test('CA-174 navegador: propuesta, bloqueo, retiro, aplicación y rechazo con hi
  const db=new pg.Pool(ownerDb(cargarConfig()));let browser,logged;
  try{const f=await fixture(db);browser=await chromium.launch();logged=await login(browser);const page=logged.page;
   const clinic=()=>page.goto(`${base}/captura/ordenes/${f.id}?context=${f.clinic_context}`),laboratory=()=>page.goto(`${base}/captura/ordenes/${f.id}?context=${f.lab_context}`);
-  await clinic();await page.getByText(`Referencia: ${f.id}`).waitFor();let panel=page.locator('section[data-help-id="captura.solicitudes-cambio"]');
+  await clinic();await page.locator(`[data-order-id="${f.id}"]`).waitFor({state:'attached'});let panel=page.locator('section[data-help-id="captura.solicitudes-cambio"]');
   const proposalButton=panel.getByRole('button',{name:'Preparar propuesta clínica'});
   await proposalButton.waitFor().catch(async()=>{assert.fail(`No apareció la propuesta: ${await panel.textContent()}`);});
   await proposalButton.click();

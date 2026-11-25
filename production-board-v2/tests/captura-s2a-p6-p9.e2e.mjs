@@ -33,7 +33,7 @@ test('S2-A P6/P9: retiro enviado y adjunto ligado a solicitud aceptada en navega
  try{
   const {sent,accepted}=await seed(db);browser=await chromium.launch();logged=await login(browser);const page=logged.page;
   await page.goto(`${base}/captura/ordenes/${sent.id}?context=${sent.context_id}`);
-  await page.getByText(`Referencia: ${sent.id}`).waitFor();
+  await page.locator(`[data-order-id="${sent.id}"]`).waitFor({state:'attached'});
   const state=page.getByRole('region',{name:'Producción, cancelar o reabrir la orden'});
   await state.getByLabel('Acción').selectOption('cancelar');
   await state.getByLabel('Motivo').selectOption('s2a-p6-browser');
@@ -45,7 +45,7 @@ test('S2-A P6/P9: retiro enviado y adjunto ligado a solicitud aceptada en navega
   let cancelled=null;for(let i=0;i<30;i++){cancelled=(await query(db,'SELECT cancelled_at FROM order_admin WHERE laboratory_id=$1 AND order_id=$2',[LAB_ID,sent.id]))[0].cancelled_at;if(cancelled)break;await page.waitForTimeout(200);}
   assert.ok(cancelled,await state.innerText());
   await page.goto(`${base}/captura/ordenes/${accepted.id}?context=${accepted.context_id}`);
-  await page.getByText(`Referencia: ${accepted.id}`).waitFor();
+  await page.locator(`[data-order-id="${accepted.id}"]`).waitFor({state:'attached'});
   const panel=page.locator('section[data-help-id="captura.solicitudes-cambio"]');
   await panel.getByRole('textbox',{name:'Motivo'}).fill('Archivo posterior P9 SINTÉTICO');
   await panel.getByRole('button',{name:'Registrar solicitud'}).click();

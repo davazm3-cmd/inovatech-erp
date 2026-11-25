@@ -1,3 +1,4 @@
+import {fechaLargaCaptura} from '../shared/captura-formato.mjs';
 import {capturarConfiguracion,restaurarConfiguracion,habilitarUrgenciaClientesSintetica,instalarCalendarioSintetico} from '../apps/api/test-erp/captura-configuracion-fixture.js';
 import test,{before,after}from'node:test';import{chromium}from'playwright';import assert from'node:assert/strict';import{randomUUID}from'node:crypto';import{owner,config,USERS,nuevaApp,cliente,sesion}from'../apps/api/test-erp/helpers.js';
 const env=process.env;
@@ -71,7 +72,7 @@ test('S19 CA183/CA184 navegador: indicadores sin cambio de estado y estado, urge
   await page.locator('#username').fill('admin-lab');await page.locator('#password').fill('Sintetico-local-123!');await page.locator('#kc-login').click();
   await page.waitForURL(url=>url.toString().startsWith(base));
   await page.goto(`${base}/captura/ordenes/${f.id}?context=${context}`);
-  await page.getByText(`Referencia: ${f.id}`).waitFor({timeout:15000}).catch(async()=>assert.fail('Sin orden: '+await page.locator('body').innerText()));
+  await page.locator(`[data-order-id="${f.id}"]`).waitFor({state:'attached', timeout:15000}).catch(async()=>assert.fail('Sin orden: '+await page.locator('body').innerText()));
   const section=page.locator('[data-capture-id="captura.captura-orden-page.pantalla-estado-orden"]');
   assert.match(await section.locator('[data-capture-id="captura.captura-orden-page.estado-ciclo"]').innerText(),new RegExp(state.cycle.status_label.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')));
   const indicators=section.getByRole('list',{name:'Indicadores de la orden'});
@@ -79,8 +80,8 @@ test('S19 CA183/CA184 navegador: indicadores sin cambio de estado y estado, urge
   await indicators.getByText('Urgente',{exact:true}).waitFor();assert.equal(await indicators.locator('li').count(),3,'los dos indicadores de CA-183 más el de urgencia del trabajo removible');
   const works=section.getByRole('list',{name:'Estado de cada trabajo'});assert.equal(await works.locator('li').count(),2,'ningún trabajo queda oculto');
   const rows=await works.locator('li').allInnerTexts(),a=state.works[0],b=state.works[1];
-  assert.match(rows[0],/^Trabajo 1: /);assert.ok(rows[0].includes('Entregado'),rows[0]);assert.ok(rows[0].includes('Normal'),rows[0]);assert.ok(rows[0].includes(`Fecha compromiso: ${a.committed_due_date}`),rows[0]);
-  assert.match(rows[1],/^Trabajo 2: /);assert.ok(rows[1].includes('Aceptado'),rows[1]);assert.ok(rows[1].includes('Urgente'),rows[1]);assert.ok(rows[1].includes(`Fecha compromiso: ${b.committed_due_date}`),rows[1]);
+  assert.match(rows[0],/^Trabajo 1: /);assert.ok(rows[0].includes('Entregado'),rows[0]);assert.ok(rows[0].includes('Normal'),rows[0]);assert.ok(rows[0].includes(`Fecha compromiso: ${fechaLargaCaptura(a.committed_due_date)}`),rows[0]);
+  assert.match(rows[1],/^Trabajo 2: /);assert.ok(rows[1].includes('Aceptado'),rows[1]);assert.ok(rows[1].includes('Urgente'),rows[1]);assert.ok(rows[1].includes(`Fecha compromiso: ${fechaLargaCaptura(b.committed_due_date)}`),rows[1]);
   assert.equal(a.status,'entregado');assert.equal(b.status,'aceptado');assert.deepEqual(errors,[]);
  }finally{await browser?.close();}
 });

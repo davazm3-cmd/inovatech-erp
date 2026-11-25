@@ -409,6 +409,9 @@ test('cierre de sesión tras mostrar datos: retirada y el servidor ya no respond
   const a2 = await login('dentista-a');
   await autorizado(a2, OI, ids.a.ctx, 'antes-de-cerrar-sesion');
   await a2.page.getByRole('button', {name: 'Cerrar sesión'}).click();
+  // Como en el laboratorio, también cierra la sesión del proveedor: Keycloak pide confirmar y regresa a la aplicación.
+  await a2.page.waitForURL(u => new URL(u).port === OIDC_PORT, {timeout: 15000});
+  await a2.page.locator('#kc-logout').click();
   await a2.page.getByRole('button', {name: 'Iniciar sesión'}).waitFor();
   await sinDatos(a2.page, 'tras-cerrar-sesion');
   assert.equal((await a2.context.request.get(`${BASE}/api/v1/orders/${OI}`, {headers: {'X-Order-Context': ids.a.ctx}})).status(), 401);
