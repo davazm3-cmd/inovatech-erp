@@ -7063,15 +7063,17 @@ navegación dentro de Producción (anotados por el #209).
   defecto del portal.
 - **Arreglo.** El caso b), y por igual el c), toma el campo del localizador. Con CPU ×6 pasó 8 de 8. No cambia ninguna aserción.
 
-### `refrescador-lecturas` «Salud: el refrescador renueva la foto por temporizador…» falló una vez en el CI (2026-11-24) · ABIERTA
-- **Qué pasó.** En la misma corrida falló la aserción «el temporizador recalculó la foto tras la captura» (la prueba duró
-  1,79 s; en el Mac dura ~2,0 s). Otra prueba del mismo archivo falló en el CI del 2026-11-23 (corrida 45107069590).
-- **No reproducida.** Aislada pasó 5 de 5 y el archivo completo 9 de 9. Tampoco falló al forzar en una copia temporal que la
-  auditoría de inventario venza 150 ms antes que Salud, ni al adelantar 40 ms ambas fronteras.
-- **Hipótesis sin confirmar.** El primer disparo del temporizador no produjo Salud (p. ej., el refresco resolvió por una ruta
-  que cuenta cálculo propio y no productor) y la prueba deja de esperar en cuanto cuenta una frontera; el refrescador
-  reintenta a los 500 ms. No se cambió la prueba sin una reproducción que lo demuestre.
-  En la corrida 45489622910 (2026-11-24, `dev` `c94c495`) pasó.
+### `refrescador-lecturas` «Salud: el refrescador renueva la foto por temporizador…» falló una vez en el CI (2026-11-24) · RESUELTO
+- **Qué pasó.** En la corrida 45451983481 (`dev` `4f587cc`) falló «el temporizador recalculó la foto tras la captura»; no
+  hubo refrescos fallidos y la prueba duró 1,79 s, lo normal en el CI (1,80 s cuando pasa). En las corridas 45489622910 y
+  45504533514 pasó. (La falla del 2026-11-23, corrida 45107069590, era de `refrescador-tablero` y la resolvió #225.)
+- **Causa (reproducida 3 de 3 adelantando 5 ms el temporizador de frontera en una copia temporal).** Si el temporizador
+  llega cuando la foto aún no cuenta como vencida (reloj de la base por detrás del de Node), el refrescador no la rehace y
+  reintenta a los 500 ms, como está previsto. La prueba dejaba de esperar en el primer disparo y comprobaba antes del
+  reintento. No es un defecto del refrescador. No se reprodujo con la CPU cargada (15 de 15) ni en las pruebas anteriores
+  (auditoría 150 ms antes que Salud, fronteras adelantadas 40 ms).
+- **Arreglo.** La prueba espera la foto nueva (hasta 5 s) y conserva las mismas aserciones. Con el adelanto de 5 ms pasó
+  3 de 3 y sin él 2 de 2.
 
 ### `erp-recepcion` R11 salía del bucle de «Cargar más lotes» antes de la última página (CI 2026-11-24) · RESUELTO
 - **Qué pasó.** En la corrida 45489622910 (`dev` `c94c495`, parte 2 de 4) la lista de lotes mostrada terminó 18 ids antes
