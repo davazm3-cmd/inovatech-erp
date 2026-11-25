@@ -65,3 +65,10 @@ test('a mano: lista explícita, «no-erp» sin las del CI completo, y nombre ine
   assert.ok(r.partes.every(p => p.suites.split(' ').length <= 12));
   assert.throws(() => manual('no-existe-xyz'), /no-existe-xyz/);
 });
+
+test('logistica-acciones-browser corre dentro de logistica-browser; dentistas-recorrido.browser es suite', () => {
+  assert.ok(!listarSuites().includes('logistica-acciones-browser'));
+  assert.ok(listarSuites().includes('dentistas-recorrido.browser'));
+  assert.deepEqual(seleccionar([P('tests/logistica-acciones-browser.mjs')]).suites, ['logistica-browser']);
+  assert.ok(manual('no-erp').suites.includes('dentistas-recorrido.browser'));
+});

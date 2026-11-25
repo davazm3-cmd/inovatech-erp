@@ -1,7 +1,9 @@
 // Suites de navegador por módulo tocado (opción 3 del CI, David 2026-11-24). Recibe los archivos que cambió un pull
 // request (rutas desde la raíz del repositorio, uno por renglón en la entrada estándar o como argumentos) y devuelve en JSON
 // las suites de navegador de los módulos tocados, repartidas en partes de hasta 12 para correrlas en paralelo. Una suite es
-// `tests/<n>.e2e.mjs` (node --test), `tests/<n>-browser.mjs` (node) o `configuracion-browser` (node tests/configuracion-browser/run.mjs):
+// `tests/<n>.e2e.mjs` (node --test), `tests/<n>-browser.mjs` o `tests/<n>.browser.mjs` (node), o `configuracion-browser`
+// (node tests/configuracion-browser/run.mjs). `logistica-acciones-browser` no es suite propia: continúa en la misma base el
+// envío de `logistica-browser` (ERP-LOCAL-MAC §5) y corre dentro de esa suite:
 //   {"suites":[…],"partes":[{"parte":1,"suites":"a b c"},…],"motivos":[…]}
 // Reglas, de lo más preciso a lo más amplio:
 //  · una suite cambiada en el PR se corre;
@@ -78,8 +80,8 @@ export function clasificar(archivos) {
     if (!a.startsWith('production-board-v2/')) continue;
     const p = a.slice('production-board-v2/'.length);
     let m;
-    if ((m = /^tests\/([^/]+)\.e2e\.mjs$/.exec(p)) || (m = /^tests\/([^/]+-browser)\.mjs$/.exec(p)) || (m = /^tests\/(configuracion-browser)\//.exec(p))) {
-      r.suitesDirectas.add(m[1]); r.motivos.push(`${a} → suite cambiada`); continue;
+    if ((m = /^tests\/([^/]+)\.e2e\.mjs$/.exec(p)) || (m = /^tests\/([^/]+[-.]browser)\.mjs$/.exec(p)) || (m = /^tests\/(configuracion-browser)\//.exec(p))) {
+      r.suitesDirectas.add(m[1] === PAREJA_LOGISTICA ? 'logistica-browser' : m[1]); r.motivos.push(`${a} → suite cambiada`); continue;
     }
     if ((m = /^tests\/soporte\//.exec(p))) {nucleo(a); continue;}
     if (/^(package(-lock)?\.json|\.nvmrc|vite\.config\.[a-z]+|dev\/erp\/(entorno-prueba|compose|base-prueba|preparar|suites-por-cambio)\.mjs)$/.test(p)) {nucleo(a); continue;}
@@ -142,13 +144,14 @@ export function seleccionar(archivos, {suites = listarSuites(), leer = nombre =>
   return {suites: lista, partes, completo, motivos: c.motivos};
 }
 
+export const PAREJA_LOGISTICA = 'logistica-acciones-browser';
 export const listarSuites = () => {
   const f = readdirSync(`${raiz}tests`);
   return [...f.filter(x => x.endsWith('.e2e.mjs')).map(x => x.slice(0, -'.e2e.mjs'.length)),
-    ...f.filter(x => x.endsWith('-browser.mjs')).map(x => x.slice(0, -'.mjs'.length)),
+    ...f.filter(x => /[-.]browser\.mjs$/.test(x)).map(x => x.slice(0, -'.mjs'.length)).filter(x => x !== PAREJA_LOGISTICA),
     ...(f.includes('configuracion-browser') ? ['configuracion-browser'] : [])].sort();
 };
-const archivoSuite = n => n === 'configuracion-browser' ? 'configuracion-browser/run.mjs' : n.endsWith('-browser') ? `${n}.mjs` : `${n}.e2e.mjs`;
+const archivoSuite = n => n === 'configuracion-browser' ? 'configuracion-browser/run.mjs' : /[-.]browser$/.test(n) ? `${n}.mjs` : `${n}.e2e.mjs`;
 const cacheSuites = new Map();
 const leerSuite = nombre => {
   if (!cacheSuites.has(nombre)) cacheSuites.set(nombre, readFileSync(`${raiz}tests/${archivoSuite(nombre)}`, 'utf8'));

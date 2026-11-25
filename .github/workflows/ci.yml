@@ -23,7 +23,7 @@ on:
         type: boolean
         default: false
       suites:
-        description: 'Suites de navegador sueltas, separadas por espacios, o «no-erp» para todas las que el CI completo no corre'
+        description: 'Solo estas suites de navegador (separadas por espacios, o «no-erp» para las que el CI completo no corre); omite API y clúster'
         type: string
         default: ''
 
@@ -41,7 +41,8 @@ defaults:
 jobs:
   api:
     name: Suite de API (PostgreSQL y Keycloak reales, base de prueba nueva)
-    if: github.event_name == 'workflow_dispatch'
+    # Una corrida a mano solo de suites sueltas (entrada `suites`) no paga la API ni el clúster.
+    if: github.event_name == 'workflow_dispatch' && inputs.suites == ''
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     env:
@@ -70,7 +71,8 @@ jobs:
 
   aislado:
     name: Migrador y frontera de privilegios (clúster desechable)
-    if: github.event_name == 'workflow_dispatch'
+    # Una corrida a mano solo de suites sueltas (entrada `suites`) no paga la API ni el clúster.
+    if: github.event_name == 'workflow_dispatch' && inputs.suites == ''
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -319,10 +321,12 @@ jobs:
             # (docs/ERP-LOCAL-MAC.md §5).
             if [ -f "tests/$suite.e2e.mjs" ]; then cmd="node --test --test-concurrency=1 tests/$suite.e2e.mjs"
             elif [ "$suite" = configuracion-browser ]; then cmd="node tests/configuracion-browser/run.mjs"
+            # Logística: «acciones» continúa en la misma base el envío que deja el primer recorrido (ERP-LOCAL-MAC §5).
+            elif [ "$suite" = logistica-browser ]; then cmd="node tests/logistica-browser.mjs && node tests/logistica-acciones-browser.mjs"
             else cmd="node tests/$suite.mjs"; fi
             # shellcheck disable=SC2086
             if node dev/erp/entorno-prueba.mjs --caso "$caso" $args -- \
-              env ERP_TRAZAS_DIR="$trazas" NODE_OPTIONS="--import ./tests/soporte/trazas-ci.mjs" $cmd 2>&1 | tee "$trazas/$suite.log"; [ "${PIPESTATUS[0]}" = 0 ]; then
+              env ERP_TRAZAS_DIR="$trazas" NODE_OPTIONS="--import ./tests/soporte/trazas-ci.mjs" sh -c "$cmd" 2>&1 | tee "$trazas/$suite.log"; [ "${PIPESTATUS[0]}" = 0 ]; then
               echo "ok      $suite" >> "$resumen"; rm -rf "${trazas:?}/$suite" "${trazas:?}/$suite.log"
             else
               echo "FALLA   $suite" >> "$resumen"; fallidas=$((fallidas+1))
