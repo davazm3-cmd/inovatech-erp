@@ -133,6 +133,11 @@ test('Diferencias: si otra sesión cambió el pendiente, aceptar da el aviso, re
     await coord.page.getByText(AVISO).waitFor({timeout: 15000});
     for (let i = 0; i < 50 && !lecturas.despuesDe(t); i++) await coord.page.waitForTimeout(100);
     assert.ok(lecturas.despuesDe(t) > 0, 'tras el 409 la lista de Diferencias se volvió a leer');
+    // La relectura trae el dato nuevo (quien recibe un 409 lee exacto): el pendiente pasa de 1 g a 0.5 g en pantalla.
+    const pendiente = coord.page.locator('[data-testid="dif-fila"][data-linea="OT-0013|SKU-PORC-OPACA"]');
+    let visto = '';
+    for (let i = 0; i < 100 && !visto.includes('0.5 g'); i++) {visto = await pendiente.innerText().catch(() => ''); if (!visto.includes('0.5 g')) await coord.page.waitForTimeout(100);}
+    assert.match(visto, /0\.5 g/, `la fila muestra el pendiente nuevo tras la relectura: ${visto}`);
     const difs = await q(`SELECT count(*)::int AS n FROM inventory_demand_differences d JOIN skus s ON s.id=d.sku_id WHERE d.work_id=$1 AND s.code='SKU-PORC-OPACA'`, [up.work_id]);
     assert.equal(difs[0].n, 0, 'el 409 no registró ninguna diferencia');
     assert.deepEqual(coord.errores, []);

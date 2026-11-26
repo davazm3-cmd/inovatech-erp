@@ -29,6 +29,11 @@ const LISTAS=[
     return {calculado_en:r.calculado_en,pagina:r};}},
 ];
 const totalOrdenes=l=>l.pagina.counts?.all;
+// El tablero presenta la foto con el reloj del segundo de cada petición (now, etaTs, bufferH, riesgo de plazo): dos lecturas
+// de la misma foto en segundos distintos difieren en eso. Lo que viene de la foto son las filas y su conteo.
+const deLaFoto=(cache,pagina)=>cache==='tablero'
+  ?{filas:pagina.items.map(({id,uuid,revision,station,status})=>({id,uuid,revision,station,status})),counts:pagina.summary?.counts}
+  :sinCorte(pagina);
 
 test('frescura de listas: 30 s por omisión y la lista fija de cachés que no son exactas',()=>{
   assert.equal(config.frescura.listasMs,30_000);
@@ -63,7 +68,7 @@ test('frescura de listas: tras una captura, quien no escribió recibe la foto de
       assert.equal(cuenta(l.cache,'frescura')-f0,1,`${l.cache}: la lectura sale de la foto`);
       assert.equal(cuenta(l.cache,'productores')-p0,0,`${l.cache}: sin recalcular en la petición`);
       assert.equal(despues.calculado_en,antes[l.cache].calculado_en,`${l.cache}: la hora es la de la foto`);
-      assert.deepEqual(sinCorte(despues.pagina),sinCorte(antes[l.cache].pagina),`${l.cache}: la foto es la misma lectura`);
+      assert.deepEqual(deLaFoto(l.cache,despues.pagina),deLaFoto(l.cache,antes[l.cache].pagina),`${l.cache}: la foto es la misma lectura`);
     }
     assert.equal(totalOrdenes(await LISTAS[0].leer(http,admin)),totalOrdenes(antes.corte_ordenes),'quien no escribió aún no ve la orden');
     // El autor, en esta sesión y en otra (otra pestaña u otro dispositivo), lee exacto y ve su orden.
