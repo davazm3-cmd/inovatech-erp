@@ -7,8 +7,8 @@ Captura de orden en `docs/specs/`; convenciones técnicas en `production-board-v
 - Siempre existen `main` y `dev`. Todo cambio va a `dev`; a `main` solo se pasa con el OK de David, por pull request
   desde `dev`. `main` está protegida: sin forzar ni borrar, y solo se llega por pull request.
 - Cada característica trabaja en su rama o worktree que sale de `dev`; al terminarla se fusiona en `dev` y se elimina.
-- Una sola sesión escribe mientras dura la limpieza previa a la primera subida a GitHub. Después, como máximo 2 o 3
-  sesiones en paralelo, cada una con su área y su rama; nunca dos sobre el mismo archivo o la misma migración.
+- Como máximo 2 o 3 sesiones en paralelo, cada una con su área y su rama; nunca dos sobre el mismo archivo o la misma
+  migración.
 - Repositorio privado `davazm3-cmd/inovatech-erp`. No cambiar propiedad, visibilidad ni licencias.
 
 ## Dominio y seguridad
@@ -42,8 +42,7 @@ Captura de orden en `docs/specs/`; convenciones técnicas en `production-board-v
 - Número siguiente libre al crearla, una por tema. Desde cero deben pasar siempre la base de desarrollo (base nueva →
   migraciones → semillas → auditoría) y la instalación real (migraciones → `npm run instalar`, sin datos de ejemplo).
 - Ningún dato de ejemplo ni regla «solo sintético» en las migraciones: los ejemplos viven en `apps/api/src/semillas`.
-- La limpieza previa a la primera subida las reescribe por última vez (decisión de David del 2026-10-05). Desde la
-  primera subida, una migración que ya está en `dev` o `main` no se edita: se corrige con una nueva.
+- Una migración que ya está en `dev` o `main` no se edita: se corrige con una nueva.
 
 ## Verificación
 - Leer los scripts antes de ejecutarlos. Las suites de base de datos y navegador corren solo con el arnés aislado
@@ -69,7 +68,10 @@ Captura de orden en `docs/specs/`; convenciones técnicas en `production-board-v
   (GitHub solo la rellena sola en la web). Despliegues, tareas programadas, servicios pagados o recursos de nube requieren autorización explícita
   de David.
 - Antes de abrir cada PR de `dev` a `main` se corre a mano el CI completo, con API y navegador, sobre `dev` (David,
-  2026-11-21); el PR enlaza esa corrida.
+  2026-11-21); el PR enlaza esa corrida. Además del CI completo, se corre el Semgrep de
+  `production-board-v2/docs/ERP-AMENAZAS-STRIDE.md` §3 y se compara con su tabla; un hallazgo que no esté en ella se
+  presenta a David antes de abrir el PR. Si Semgrep no está instalado, se reporta como no ejecutada y no se instala sin
+  su OK.
 - Tras cada fusión en `dev` o `main`, correr `npm run erp:sincronizar` desde `production-board-v2` (David,
   2026-10-29); no mover el portal, reiniciar la API ni desplegar a mano. El portal local sigue a `dev` y Railway sigue a
   `main`, nunca a `dev`. Solo despliega con autorización vigente; si no la hay, `--revisar` o `--sin-railway`. No migra la
@@ -92,7 +94,11 @@ Captura de orden en `docs/specs/`; convenciones técnicas en `production-board-v
   enfoque con David y no hay ronda 4 sin su OK; el PR dice cuántas rondas hubo (`REVIEW.md`, «Rondas de revisión»).
   Las rondas se cierran antes de abrir el PR; si hay que corregir con el PR ya abierto, las correcciones se juntan y se
   suben en un solo push, porque cada push a un PR abierto vuelve a correr el CI y sus minutos se pagan.
-  Ninguno de los dos edita, corrige ni integra. El Bash
+  `revisor-seguridad` revisa, sin editar ni ejecutar, contra `production-board-v2/docs/ERP-AMENAZAS-STRIDE.md`. Es
+  obligatorio antes de abrir un PR cuyo «Riesgo» sea alto (plantilla de PR) y antes de cada PR de `dev` a `main`, sobre
+  el diff de `dev` contra `main`. Sigue las mismas reglas de rondas que `revisor-spec`. Su resultado va en la
+  descripción del PR.
+  Ninguno de los tres edita, corrige ni integra. El Bash
   de `verificador-navegador` pasa por `.claude/hooks/guardia-verificador.mjs`, que bloquea escrituras, Git, la base de trabajo y suites fuera del arnés; es
   una lista de exclusión (solo corre si se aceptó la confianza de la carpeta), así que su `git status` final sigue valiendo.
 - `REVIEW.md` (raíz) fija qué es un fallo, la gravedad y los errores repetidos; `revisor-spec` lo lee en cada revisión.
@@ -105,7 +111,7 @@ Captura de orden en `docs/specs/`; convenciones técnicas en `production-board-v
 
 ## Tarea activa de captura
 - Antes de continuar trabajo en este worktree, leer `docs/specs/PLAN-CIERRE-CAPTURA-ORDEN.md`, luego el corte más reciente de `docs/tareas/CAPTURA-ACTIVA.md`, y contrastar rama, HEAD, índice y diff.
-- Estado al 2026-10-15: S1–S9 están cerrados; S9 verificó CA-228 con 4/4 tareas y evidencia en el último corte de `CAPTURA-ACTIVA.md`. CA-015/016, CA-086, CA-167, CA-174, CA-227, CA-228 y CA-239 constan verificadas. La primera API global de S8 se detuvo por un timeout de `lecturas` ajeno a Captura; el segundo reintento focal pasó y el grupo principal pasó. Confirmar Git antes de atribuir estado y checkpoint al árbol actual; al iniciar otro sprint, mantener solo uno y una tarea en curso.
+- Confirmar Git antes de atribuir estado y checkpoint al árbol actual; al iniciar otro sprint, mantener solo uno y una tarea en curso.
 - Ese registro es la única fuente del estado de captura; no usar el registro de performance ni memoria histórica como
   relevo. Respetar el rol pedido: revisión no autoriza implementación. Solo tomar el relevo si indica disponible.
 - David autorizó el 2026-10-14 un commit local por cada sprint de Captura terminado desde S8, sin esperar otra orden. Aplicar la selección y revisión de archivos de la sección «Continuidad y herramientas de IA»; no hacer push, merge, PR ni despliegue por esta autorización.
