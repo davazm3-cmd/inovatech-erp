@@ -32,7 +32,8 @@ const totalOrdenes=l=>l.pagina.counts?.all;
 // El tablero presenta la foto con el reloj del segundo de cada petición (now, etaTs, bufferH, riesgo de plazo): dos lecturas
 // de la misma foto en segundos distintos difieren en eso. Lo que viene de la foto son las filas y su conteo.
 const deLaFoto=(cache,pagina)=>cache==='tablero'
-  ?{filas:pagina.items.map(({id,uuid,revision,station,status})=>({id,uuid,revision,station,status})),counts:pagina.summary?.counts}
+  ?{filas:pagina.items.map(({id,uuid,revision,station,status})=>({id,uuid,revision,station,status})),counts:pagina.summary?.counts,
+    economyVisible:pagina.economyVisible,costsVisible:pagina.costsVisible}
   :sinCorte(pagina);
 
 test('frescura de listas: 30 s por omisión y la lista fija de cachés que no son exactas',()=>{
@@ -101,6 +102,29 @@ test('frescura de listas: quien recibe un 409 lee exactas las cuatro listas (su 
     }
     assert.equal(totalOrdenes(await LISTAS[0].leer(http,admin)),totalOrdenes(antes.corte_ordenes)+1,'ve la orden que capturó la otra sesión');
   }finally{await app.close();}
+});
+
+test('frescura de listas: la foto no cruza facetas: quien no ve economía ni costos recibe su propia foto, igual a su lectura exacta',async()=>{
+  // STRIDE I (DTO por contexto): la foto que calculó Administración (con economía y costos) no se sirve a otro rol. Cada
+  // actor recibe la foto de su clave, igual a lo que leería exacto en una aplicación sin caché.
+  const app=await nuevaApp(),http=cliente(app),admin=await sesion('admin');
+  const otra=await nuevaApp(),http2=cliente(otra);
+  try{
+    for(const l of LISTAS)await l.leer(http,admin);
+    for(const [perfil,listas] of [['recepcion',['corte_ordenes']],['tecnico',['tablero','consumo','diferencias']]]){
+      const s=await sesion(perfil);
+      for(const l of LISTAS.filter(x=>listas.includes(x.cache))){
+        await l.leer(http,s);
+        const f0=cuenta(l.cache,'frescura');
+        const foto=await l.leer(http,s);
+        assert.equal(cuenta(l.cache,'frescura')-f0,1,`${perfil} ${l.cache}: la segunda lectura sale de su foto`);
+        const exacta=await l.leer(http2,s);
+        assert.deepEqual(deLaFoto(l.cache,foto.pagina),deLaFoto(l.cache,exacta.pagina),`${perfil} ${l.cache}: su foto es su lectura exacta`);
+      }
+    }
+    const ordenes=await LISTAS[0].leer(http,await sesion('recepcion'));
+    assert.equal(ordenes.pagina.economy_visible,false,'recepción no ve economía en la foto');
+  }finally{await otra.close();await app.close();}
 });
 
 test('frescura de listas: pasado el atraso la lectura es exacta e igual a la de una aplicación sin caché previa',async()=>{
