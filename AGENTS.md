@@ -73,9 +73,12 @@ Captura de orden en `docs/specs/`; convenciones técnicas en `production-board-v
   de David.
 - Antes de abrir cada PR de `dev` a `main` se corre a mano el CI completo, con API y navegador, sobre `dev` (David,
   2026-11-21): `gh workflow run ci.yml --ref dev -f navegador=true`. El PR enlaza esa corrida, o la evidencia
-  combinada que se describe abajo. Como máximo un PR de `dev` a `main` por día, en hora de México (David,
-  2026-11-26). Un segundo pase el mismo día solo va con el OK explícito de David para ese pase; antes de pedirlo, la
-  sesión le recuerda que una corrida completa ronda los 160 minutos de GitHub (medido el 2026-11-25).
+  combinada que se describe abajo. Una corrida completa en verde sobre la rama de un PR vale como «CI completo sobre
+  `dev`» si, después de fusionarlo, `git rev-parse origin/dev^{tree}` es igual al árbol del commit probado; si `dev`
+  recibió cualquier otra cosa, no vale. El PR a `main` muestra los dos árboles (David, 2026-11-26). Como máximo un PR
+  de `dev` a `main` por día, en hora de México (David, 2026-11-26). Un segundo pase el mismo día solo va con el OK
+  explícito de David para ese pase; antes de pedirlo, la sesión le recuerda que una corrida completa ronda los 160
+  minutos de GitHub (medido el 2026-11-25).
   Tras un rojo en el CI completo (David, 2026-11-26):
   1. Antes de lanzar otra corrida, se lee el registro del job que falló y se dice si el fallo parece intermitente
      (tiempos, infraestructura, no se reproduce) o real.
