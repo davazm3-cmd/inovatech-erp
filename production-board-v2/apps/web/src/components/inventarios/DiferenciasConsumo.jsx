@@ -18,6 +18,7 @@ import { fmtQty, fmtDateTime, isQty } from './meta';
 import { Pill } from './shared';
 import { QueryState, Vacio, CargarMas, ExportarCsv, Campo, CampoSelect, CampoTexto } from './ui';
 import { useDebounced, useInvCommand, useInvQuery, usePaginado } from './useInventario';
+import ActualizadoHace from '@/components/layout/ActualizadoHace';
 
 // Diferencias entre lo estimado por la receta y lo consumido (D20, aprobada el 2026-10-04). Cada línea (trabajo, versión
 // vigente y artículo) separa estimado, real y aceptado. Aceptar una diferencia (produccion.aceptar_diferencias) cierra el
@@ -67,6 +68,8 @@ export default function DiferenciasConsumo() {
             <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
             <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Buscar OT, artículo o producto…" className="h-8 pl-8 text-xs" />
           </div>
+          {/* LIS-30: la lista puede ser una foto de hasta 30 s. */}
+          <ActualizadoHace iso={lista.data?.calculado_en} segundos className="text-xs text-muted-foreground" />
           <ExportarCsv path="/inventario/diferencias.csv" nombre="diferencias-consumo.csv" label="Registro de diferencias (CSV)" testId="dif-csv" />
         </div>
         <p className="mt-2 text-[11px] text-muted-foreground">

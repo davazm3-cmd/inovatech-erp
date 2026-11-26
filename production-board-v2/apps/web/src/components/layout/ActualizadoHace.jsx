@@ -1,18 +1,21 @@
 import { useEffect, useState } from 'react';
 import { tiempoRelativo } from '@/components/inteligencia/shared';
+import { segundosRelativos } from '@/lib/format';
 
-// Hora de la foto compartida con que respondió el servidor (P7 frescura): «Actualizado hace X», revisado cada 30 s.
-export default function ActualizadoHace({ iso, className }) {
+// Hora de la foto compartida con que respondió el servidor (P7 frescura): «Actualizado hace X».
+// `segundos` (listas de LIS-30, David 2026-11-20: foto de hasta 30 s): cuenta en segundos durante el primer minuto y se
+// revisa cada 5 s; sin él, en minutos y cada 30 s, como en el panel y los reportes.
+export default function ActualizadoHace({ iso, className, segundos = false }) {
   const [ahora, setAhora] = useState(() => Date.now());
   useEffect(() => { setAhora(Date.now()); }, [iso]);
   useEffect(() => {
-    const t = setInterval(() => setAhora(Date.now()), 30000);
+    const t = setInterval(() => setAhora(Date.now()), segundos ? 5000 : 30000);
     return () => clearInterval(t);
-  }, []);
+  }, [segundos]);
   if (!iso) return null;
   return (
     <p className={className} data-testid="actualizado-hace" title={new Date(iso).toLocaleString('es-MX')}>
-      Actualizado {tiempoRelativo(iso, ahora)}
+      Actualizado {(segundos && segundosRelativos(iso, ahora)) || tiempoRelativo(iso, ahora)}
     </p>
   );
 }

@@ -103,6 +103,7 @@ import { AvisoDatosLaboratorio } from '@/components/shared/AvisoDatosLaboratorio
 import { EntregaDialog } from '@/components/flow/DialogosFlujo';
 import OrdenDetalle from '@/components/produccion/OrdenDetalle';
 import { imprimirOrden, imprimirListado } from '@/components/ordenes/impresion';
+import ActualizadoHace from '@/components/layout/ActualizadoHace';
 
 // Órdenes de trabajo — vista administrativa (listado) con datos del servidor. Las acciones (revisar, aprobar,
 // incorporar, cambiar datos, entregar) son comandos; la captura de órdenes nuevas vive en /ordenes.
@@ -203,6 +204,8 @@ const OrdenesPage = ({ orders, summaryFilter, onClearSummaryFilter, onOpenProduc
   const [completoId, setCompletoId] = useState(null);
   const [entrega, setEntrega] = useState(null);
   const loading = pagina.loading;
+  // LIS-30: la lista puede ser una foto de hasta 30 s; «Corte» dice la hora de esa foto, no la de la consulta.
+  const horaFoto = pagina.cut?.calculado_en ?? pagina.data?.corte;
   const error = Boolean(pagina.error);
 
   // Navegación rápida desde el sidebar contextual: sincroniza el tab de
@@ -521,7 +524,7 @@ const OrdenesPage = ({ orders, summaryFilter, onClearSummaryFilter, onOpenProduc
               </PopoverContent>
             </Popover>
 
-            <Button variant="ghost" size="sm" className="h-9 shrink-0 rounded-full px-2.5 text-xs" onClick={retry} title={pagina.data?.corte ? `Corte ${new Date(pagina.data.corte).toLocaleTimeString('es-MX')}` : 'Actualizar'} aria-label="Actualizar">
+            <Button variant="ghost" size="sm" className="h-9 shrink-0 rounded-full px-2.5 text-xs" onClick={retry} title={horaFoto ? `Corte ${new Date(horaFoto).toLocaleTimeString('es-MX')}` : 'Actualizar'} aria-label="Actualizar">
               <RefreshCw className={cn('h-3.5 w-3.5', refreshing && 'animate-spin')} />
             </Button>
             {captura.puedeCapturar && (
@@ -696,7 +699,10 @@ const OrdenesPage = ({ orders, summaryFilter, onClearSummaryFilter, onOpenProduc
         </div>
         ) : (
         <div className="flex flex-wrap items-center justify-between gap-2 border bg-card px-4 py-2 text-xs" aria-label="Paginación de órdenes">
-          <span>{pagina.data ? `Página ${pagina.index + 1} · ${lista.length} de ${pagina.data.total} · Corte ${new Date(pagina.data.corte).toLocaleTimeString('es-MX')}` : 'Consultando órdenes…'}</span>
+          <span className="flex flex-wrap items-center gap-x-2">
+            <span>{pagina.data ? `Página ${pagina.index + 1} · ${lista.length} de ${pagina.data.total} · Corte ${new Date(horaFoto).toLocaleTimeString('es-MX')}` : 'Consultando órdenes…'}</span>
+            {pagina.data && <ActualizadoHace iso={pagina.cut?.calculado_en} segundos className="text-muted-foreground" />}
+          </span>
           <div className="flex gap-2">
             <Button size="sm" variant="outline" onClick={pagina.previous} disabled={loading || pagina.index === 0}>Anterior</Button>
             <Button size="sm" variant="outline" onClick={pagina.next} disabled={loading || !pagina.data?.next_cursor}>Siguiente</Button>

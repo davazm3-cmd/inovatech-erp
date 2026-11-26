@@ -44,6 +44,8 @@ export function mensajeError(error) {
 // 5xx) y se vuelve a enviar lo mismo, o se envía dos veces seguidas, el servidor reproduce el resultado en vez de aplicarlo
 // otra vez. Un acuse o un rechazo del servidor (4xx) cierran el intento: el siguiente envío es una operación nueva. La
 // retención es la común de useCommand (lib/intentos.js).
+export const AVISO_LISTA_CAMBIO = 'La lista cambió y se actualizó; revisa y vuelve a intentarlo.';
+
 export function useInvCommand() {
   const { invalidate } = useInventarios();
   const { run, busy } = useCommand();
@@ -52,9 +54,13 @@ export function useInvCommand() {
       success,
       key,
       onError: (error) => {
+        // LIS-30: las listas pueden ser una foto de hasta 30 s. Un 409 dice que lo que se veía ya cambió: se vuelven a leer las
+        // vistas abiertas (Consumo UP, Diferencias…) y el aviso lo dice; no se escribió nada.
+        const cambio = error instanceof ApiError && error.status === 409;
+        if (cambio) invalidate();
         if (onError) onError(error);
         // H-110: el aviso no muestra el código interno del rechazo; el mensaje ya lo explica.
-        else toast.error(mensajeError(error));
+        else toast.error(mensajeError(error), cambio ? { description: AVISO_LISTA_CAMBIO } : undefined);
       },
     });
     if (r) invalidate();
