@@ -83,13 +83,16 @@ Captura de orden en `docs/specs/`; convenciones técnicas en `production-board-v
        y el job barato, en unos 58 minutos.
      - Si falló el navegador: `gh workflow run ci.yml --ref dev -f suites="<suites que fallaron>"`. Corre solo esas
        suites y el job barato.
-     Las corridas a mano sobre `dev` comparten grupo de concurrencia (`concurrency` en `ci.yml`): lanzar una cancela la
-     que esté en curso.
-  4. El PR a `main` puede enlazar la completa original más la dirigida en verde, en lugar de una completa nueva, solo si
-     se cumplen las tres condiciones:
-     - en la completa original, todos los jobs distintos del que falló terminaron en verde;
-     - entre el commit de la completa original y el de la dirigida, `dev` solo recibió el arreglo de ese rojo y cambios
-       documentales;
+     - Si fallaron la API o el clúster y además el navegador: se lanzan las dos, una después de la otra y nunca a la
+       vez. Las corridas a mano sobre `dev` comparten grupo de concurrencia (`concurrency` en `ci.yml`): lanzar una
+       cancela la que esté en curso.
+     - Si el rojo es solo el job barato, no hace falta corrida a mano: vale el job barato en verde del PR del arreglo a
+       `dev`.
+  4. El PR a `main` puede enlazar la completa original más las dirigidas en verde (o el job barato del PR del arreglo),
+     en lugar de una completa nueva, solo si se cumplen las tres condiciones:
+     - en la completa original, todos los jobs que no fallaron terminaron en verde;
+     - entre el commit de la completa original y el de la última dirigida (o el del arreglo), `dev` solo recibió el
+       arreglo de ese rojo y cambios documentales;
      - el plan de suites del PR del arreglo no recomendó el CI completo: no tocó el núcleo ni pidió más de 24 suites.
      Si falla alguna, se corre la completa otra vez. La descripción del PR a `main` lista las corridas enlazadas, sus
      commits y por qué vale la evidencia combinada.

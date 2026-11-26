@@ -240,9 +240,10 @@ Quien despliega necesita la autorización de David para ese paso a main y ese de
 Railway no se cambian sin otra autorización.
 
 **Antes de fusionar en main**
-1. CI completo a mano sobre `dev`, con API y navegador (`workflow_dispatch`), y verificación local con el arnés aislado
+1. CI completo a mano sobre `dev`, con API y navegador (`workflow_dispatch`), o la evidencia combinada tras un rojo,
+   según la regla de AGENTS.md (Infraestructura, PR de `dev` a `main`), y verificación local con el arnés aislado
    (AGENTS §Verificación). El PR de `dev` a `main` lleva las dos: la descripción con la verificación local y el enlace a
-   la corrida.
+   las corridas.
 2. Migraciones: `git diff --name-only origin/main origin/dev -- production-board-v2/apps/api/migrations`. Si `dev` trae
    alguna, la base de Railway se migra aparte, con OK de David, antes de desplegar la API (`erp:sincronizar` no
    despliega la API si la base de Railway no está en la misma migración que main).
