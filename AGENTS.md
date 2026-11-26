@@ -74,9 +74,12 @@ Captura de orden en `docs/specs/`; convenciones técnicas en `production-board-v
 - Antes de abrir cada PR de `dev` a `main` se corre a mano el CI completo, con API y navegador, sobre `dev` (David,
   2026-11-21): `gh workflow run ci.yml --ref dev -f navegador=true`. El PR enlaza esa corrida, o la evidencia
   combinada que se describe abajo. Una corrida completa en verde sobre la rama de un PR vale como «CI completo sobre
-  `dev`» si, después de fusionarlo, `git rev-parse origin/dev^{tree}` es igual al árbol del commit probado; si `dev`
-  recibió cualquier otra cosa, no vale. El PR a `main` muestra los dos árboles (David, 2026-11-26). Como máximo un PR
-  de `dev` a `main` por día, en hora de México (David, 2026-11-26). Un segundo pase el mismo día solo va con el OK
+  `dev`» si, después de fusionarlo, `git rev-parse origin/dev^{tree}` es igual al árbol del commit probado. También vale
+  si entre el commit probado y `origin/dev` solo cambiaron archivos `.md` (`git diff --name-only <commit probado>
+  origin/dev`), ninguno bajo `.github/`, `.githooks/`, `.claude/hooks/` ni `production-board-v2/apps/api/migrations/`,
+  y el job barato de cada PR que los trajo salió en verde. Si cambió cualquier otro archivo, no vale y se corre la
+  completa. El PR a `main` muestra los dos árboles o esa lista de archivos (David, 2026-11-26). Como máximo un PR de
+  `dev` a `main` por día, en hora de México (David, 2026-11-26). Un segundo pase el mismo día solo va con el OK
   explícito de David para ese pase; antes de pedirlo, la sesión le recuerda que una corrida completa ronda los 160
   minutos de GitHub (medido el 2026-11-25).
   Tras un rojo en el CI completo (David, 2026-11-26):
