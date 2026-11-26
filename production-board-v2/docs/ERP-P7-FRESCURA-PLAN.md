@@ -28,6 +28,10 @@ Cada pantalla con atraso muestra «actualizado hace X». El atraso queda como co
   - Corregir orden y abrir la entrega quedan como estaban. El precalentado sigue en 7 s. El recálculo por tandas queda
     fuera, con 3b.
   - Diferencias: su meta es el presupuesto vigente, 4 s de p95.
+    Medición del 2026-11-26 en el Mac, base de volumen de 4 037 órdenes (20 187 trabajos, 26 868 líneas de material), un
+    solo usuario y la lectura exacta: p95 0,34 s, consulta principal 0,25 s. Ya cumple; no se optimizó (David, 2026-11-26).
+    A 26 000 órdenes se estima ≈ 2 s por extrapolación lineal (supuesto nuestro, no medido); se confirma en la próxima
+    jornada en Linux que David autorice.
 
 Reglas de trabajo (misma revisión):
 - Medir solo en Linux, con corridas de 15 min, sin repetir por detalles de validez si el resultado ya es claro.
