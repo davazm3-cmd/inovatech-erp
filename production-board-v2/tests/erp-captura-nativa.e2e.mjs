@@ -2,6 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
+import {existsSync} from 'node:fs';
 import {chromium} from 'playwright';
 import pg from 'pg';
 import {dentistaDeCliente,elegirDentista} from './_selector-dentista.mjs';
@@ -57,7 +58,7 @@ test('Captura nativa: OIDC, borrador privado, recarga, edición de la misma orde
   const registrarBarra=page.locator('.captura-barra').getByRole('button',{name:'Registrar orden',exact:true});
   assert.equal(await page.locator('.captura-encabezado').getByRole('button',{name:'Registrar orden',exact:true}).count(),1);
   assert.equal(await registrarBarra.isDisabled(),true);
-  await page.locator('.captura-barra').getByText('Guarde los cambios del borrador para registrarla.',{exact:true}).waitFor();
+  await page.locator('.captura-barra').getByText('Guarda los cambios del borrador para registrarla.',{exact:true}).waitFor();
   assert.equal(await page.getByRole('button',{name:'Enviar esta orden para revisión del laboratorio',exact:true}).count(),0);
   const editPromise=page.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname===`/api/v1/captura/ordenes/${receipt.order_id}`);
   await page.locator('.captura-barra').getByRole('button',{name:'Guardar cambios del borrador',exact:true}).click();
@@ -120,6 +121,8 @@ test('Captura nativa: OIDC, borrador privado, recarga, edición de la misma orde
   const read=(await db.query('SELECT last_read_seq FROM order_message_reads WHERE laboratory_id=$1 AND order_id=$2 AND user_id=$3',[LAB_ID,receipt.order_id,messages[0].author_id])).rows[0];
   assert.equal(Number(read.last_read_seq),1);
   assert.deepEqual(errors,[]);
-  await page.screenshot({path:'/Users/dav/Documents/APPS IA/inovatech-captura-evidencia/editor-nativo.png',fullPage:true});
+  // Evidencia local opcional: la carpeta solo existe en el Mac de desarrollo; en el CI no se guarda.
+  const evidencia='/Users/dav/Documents/APPS IA/inovatech-captura-evidencia';
+  if(existsSync(evidencia))await page.screenshot({path:`${evidencia}/editor-nativo.png`,fullPage:true});
  }finally{await browser.close();await db.end();}
 });

@@ -128,7 +128,7 @@ test('AUD-117: corregir una recepción que ampara una factura sin comparación g
   assert.deepEqual(await fila(id), antes, 'sin comparación guardada no hay excedente que recalcular');
   assert.deepEqual(await bitacora(id), []);
   const aviso = await uno("SELECT body FROM notifications WHERE laboratory_id=$1 AND kind='finanzas.recepcion_corregida' AND entity_id=$2 ORDER BY created_at DESC LIMIT 1", [lab, oc.id]);
-  assert.match(aviso.body, new RegExp(`La factura ${folio} no cambia: revise su conciliación`));
+  assert.match(aviso.body, new RegExp(`La factura ${folio} no cambia: revisa su conciliación`));
   assert.doesNotMatch(aviso.body, /recalcul/);
 });
 

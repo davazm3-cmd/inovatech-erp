@@ -80,7 +80,7 @@ export function violaciones(textos){
 
 test('CA-010: unidad de ejemplos de la regla',()=>{
  const t=(text)=>violaciones([{file:'x.jsx',line:1,text}]).length;
- for(const mal of ['Pilar','Elija el pilar','Revisión','En revisión','Crea una cuenta','Cuenta activa','Sin cuenta','Sede de la clínica','Falta la revisión'])assert.ok(t(mal)>0,mal);
+ for(const mal of ['Pilar','Elige el pilar','Revisión','En revisión','Crea una cuenta','Cuenta activa','Sin cuenta','Sede de la clínica','Falta la revisión'])assert.ok(t(mal)>0,mal);
  for(const bien of ['Pilar de puente','pilar de removible','pilar del implante','Tipo de pilar','sobre pilar personalizado','Revisión del laboratorio','Número de revisión','Estado de cuenta','Actualizar cuenta','Cuenta como pagada','Sucursal de la clínica','Usuario activo'])assert.equal(t(bien),0,bien);
 });
 

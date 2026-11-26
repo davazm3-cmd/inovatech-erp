@@ -3,6 +3,7 @@ import { toast } from 'sonner';
 import { api, setCsrfToken, ApiError, alVencerSesion, renovarSesion } from '@/lib/api';
 import { aplicarSesion } from '@/lib/marca';
 import { Button } from '@/components/ui/button';
+import { marcarCierreSesion } from '@/lib/salidaSesion';
 import {
   AlertDialog, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
@@ -60,6 +61,7 @@ export function SessionProvider({ children, initial = null }) {
       logout: async () => {
         await fetch('/auth/logout', { method: 'POST', credentials: 'same-origin', headers: { 'X-CSRF-Token': state.session?.csrf_token ?? '' } }).catch(() => {});
         setState({ status: 'anonymous', session: null, error: null });
+        marcarCierreSesion();
         window.location.href = '/auth/salir';
       },
     };

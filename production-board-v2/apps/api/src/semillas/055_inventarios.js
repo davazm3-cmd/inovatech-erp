@@ -676,7 +676,7 @@ export async function sembrar(c, config) {
     const sinNodo = lineas.find(l => l.up?.status === 'entregada' && !l.nodo?.sale);
     if (sinNodo) throw new Error(`semilla: ${sinNodo.up.code} se entregó sin pasar por el nodo de ${sinNodo.sku}`);
     // Surtido: Almacén entrega todo lo de la orden cuando su unidad llega al primer nodo con material. OT-0009 (puente
-    // urgente) se surte por adelantado, en diseño.
+    // de prioridad alta) se surte por adelantado, en diseño.
     let tSurtido = null;
     if (key === 'o09') tSurtido = tReserva + 2 * H;
     else if (alcanzadas.length) tSurtido = Math.max(Math.min(...alcanzadas.map(l => l.nodo.llega)) - 40 * MIN, tReserva + 10 * MIN);
@@ -782,7 +782,7 @@ export async function sembrar(c, config) {
             workRevision: l.up.work_revision, returnId: id, note: nota});
           await moverCustodia(t, k.delivery_movement_id, {assigned: `-${k.assigned}`, in_return: k.assigned});
           await aviso(t, {kind: 'inventario.devolucion_por_recibir', title: `Devolución ${dev.folio} por recibir`, entity: 'entrega', entityId: k.delivery_movement_id,
-            body: `${k.assigned} ${k.unit} de la entrega del trabajo ${l.up.position}: confirme cantidad y recepción física`, audience: 'inventario.recibir'});
+            body: `${k.assigned} ${k.unit} de la entrega del trabajo ${l.up.position}: confirma cantidad y recepción física`, audience: 'inventario.recibir'});
         }
         await reponer(t, {work_id: l.work_id, sku: l.sku, actor: ALMACEN, operation, motivo: `Material del trabajo ${l.up.position} devuelto para sustituirlo`});
       });

@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react';
-import { Link, Navigate, useLocation, useParams, useSearchParams } from 'react-router-dom';
+import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { ClipboardList, LayoutDashboard, LogOut, PackageSearch, UserRound } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { api } from '@/lib/api';
 import { useSession } from '@/lib/session';
 import SurtidoPanel from '@/components/surtido/SurtidoPanel';
 import OrdenesAutorizadas from '@/components/ordenes/OrdenesAutorizadas';
+import { marcarCierreSesion } from '@/lib/salidaSesion';
 import CapturaOrdenPage from './CapturaOrdenPage';
 
 // /ordenes: la captura de órdenes es la Captura de orden (SPEC de captura). La antigua alta local (contrato 2) se retiró
@@ -37,7 +38,7 @@ export default function OrdenesCapturaPage({ seguimiento = false }) {
       const items = (value.items ?? []).filter((c) => c.can_capture === true && c.permissions?.includes('orders.read'));
       const ctx = items.find((c) => cliente && c.customer?.id === cliente) ?? items.find((c) => c.kind === 'lab_staff' && !c.customer);
       if (ctx) setSearchParams((prev) => { const p = new URLSearchParams(prev); p.set('context', ctx.context_id); p.delete('cliente'); return p; }, { replace: true });
-      else setAviso('No tiene un contexto de captura para el cliente de esa orden: no se puede duplicar.');
+      else setAviso('No tienes un contexto de captura para el cliente de esa orden: no se puede duplicar.');
     }).catch((failure) => { if (active) setAviso(failure.message); });
     return () => { active = false; };
   }, [esperaContexto, session, cliente, setSearchParams]);
@@ -47,8 +48,10 @@ export default function OrdenesCapturaPage({ seguimiento = false }) {
     try {
       const response = await fetch('/auth/logout', { method: 'POST', credentials: 'same-origin', headers: { 'X-CSRF-Token': session.csrf_token } });
       if (!response.ok) throw new Error('No se pudo cerrar la sesión.');
-      // La recarga completa borra los datos del paciente que hubiera en memoria.
-      window.location.assign('/ordenes');
+      // La recarga completa borra los datos del paciente que hubiera en memoria. Como en el laboratorio, cierra también la
+      // sesión del proveedor de identidad: si no, «Iniciar sesión» reabre la misma cuenta y pide volver a autenticarse.
+      marcarCierreSesion();
+      window.location.assign('/auth/salir');
     } catch (failure) { setAviso(failure.message); setBusy(false); }
   }
 
@@ -88,9 +91,3 @@ function iniciales(nombre = '') {
   return nombre.split(/[\s·]+/).filter(Boolean).slice(0, 2).map((p) => p[0].toUpperCase()).join('');
 }
 
-// Direcciones anteriores (/captura/ordenes, /alta-local): llevan a /ordenes con la misma orden, consulta y ancla.
-export function RedirigirAOrdenes({ seguimiento = false }) {
-  const { id } = useParams();
-  const { search, hash } = useLocation();
-  return <Navigate replace to={`/ordenes${id ? `${seguimiento ? '/orders' : ''}/${id}` : ''}${search}${hash}`} />;
-}

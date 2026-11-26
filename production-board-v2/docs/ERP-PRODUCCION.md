@@ -234,6 +234,64 @@ Reglas del migrador:
   su contraseña. El que pierde se revierte entero; basta con volver a ejecutarlo.
 - **Migraciones:** las integradas no se editan; cada cambio es una migración nueva (lo comprueba CI).
 
+### 4.7.1 Railway del piloto: de dev a main y despliegue
+
+Railway es el entorno del piloto (proyecto `inovatech-erp-pruebas`, cuenta del ERP). **Sus datos son de prueba.** Lo
+leído el 2026-11-22 sin cambiar nada:
+
+| Entorno | Servicios | Cómo se despliega | `ERP_ARCHIVOS_PROVEEDOR` |
+|---|---|---|---|
+| `production` | `portal`, `api`, `auth`, `postgres18`. `api` y `portal` con **una réplica** (us-west2). | Ningún servicio tiene repositorio conectado ni disparadores de despliegue: **nada se despliega solo al cambiar main**. Despliega `npm run erp:sincronizar` (`railway up` de `portal` y `api` con el código de `origin/main`). | `s3` en `api` |
+| `rendimiento` | `carga` y `pgcarga`, **apagados** (sus despliegues están retirados). No tiene `api` ni `portal`. | Solo a mano, para las pruebas de carga (scripts `dev/erp/railway-carga/` de la rama `docs/produccion-piloto`, todavía no en dev). Tampoco se despliega desde main. | `bytea` en `carga` (declarada el 2026-11-22 con `--skip-deploys`: no desplegó ni encendió nada) |
+
+Quien despliega necesita la autorización de David para ese paso a main y ese despliegue. Las variables y los recursos de
+Railway no se cambian sin otra autorización.
+
+**Antes de fusionar en main**
+1. CI completo a mano sobre `dev`, con API y navegador (`workflow_dispatch`), o la evidencia combinada tras un rojo,
+   según la regla de AGENTS.md (Infraestructura, PR de `dev` a `main`), y verificación local con el arnés aislado
+   (AGENTS §Verificación). El PR de `dev` a `main` lleva las dos: la descripción con la verificación local y el enlace a
+   las corridas.
+2. Migraciones: `git diff --name-only origin/main origin/dev -- production-board-v2/apps/api/migrations`. Si `dev` trae
+   alguna, la base de Railway se migra aparte, con OK de David, antes de desplegar la API (`erp:sincronizar` no
+   despliega la API si la base de Railway no está en la misma migración que main).
+3. Réplicas: `api` en `production` con una sola réplica.
+4. Variables obligatorias de la API declaradas en `production` (`deploy/railway/README.md`).
+5. Que el despliegue no toque `rendimiento`: hoy no se despliega desde main. Si algún día se conecta a main, comprobar
+   antes que declare `ERP_ARCHIVOS_PROVEEDOR`.
+
+**Despliegue**
+6. Fusionar el PR de `dev` a `main`. En el repositorio principal: `git fetch` y `git merge --ff-only origin/main` en
+   `main`. Después, desde `production-board-v2`: `APP_ENV=desarrollo npm run erp:sincronizar`, sin `--sin-railway`. La tabla
+   final debe quedar en ✓.
+
+**Comprobación en Railway**
+7. `GET /api/v1/salud` responde y la API reporta la huella de main.
+8. Se puede iniciar sesión.
+9. Cada módulo abre.
+10. Se sube un archivo de prueba a una orden y se descarga igual.
+
+Si algo falla, no se corrige en caliente: se informa y se vuelve atrás.
+
+**Vuelta atrás**
+- **Sin migraciones nuevas** (lo normal): volver a desplegar en `api` y `portal` el despliegue anterior (Railway lo
+  conserva; desde el panel, «Redeploy» del despliegue previo de cada servicio), o revertir la fusión en `main` con un PR
+  y volver a correr `erp:sincronizar`. La versión anterior arranca sobre la misma base.
+- **Con migraciones nuevas**: la versión anterior no arranca sobre la base migrada (`ESQUEMA_MAS_NUEVO`). Restaurar el
+  respaldo tomado antes de migrar (§4.8) y desplegar la versión anterior.
+
+**Eliminar «rendimiento»**
+
+«rendimiento» es **desechable**: existe solo para las pruebas de carga y se elimina cuando sus resultados sean favorables
+(lo decide David). Para eliminarlo:
+1. Bajar los resultados (`bajar-resultados.sh` de esos scripts de carga) y guardarlos fuera del repositorio, junto a los de
+   corridas anteriores.
+2. Comprobar que ningún servicio de `production` usa variables, dominios ni volúmenes de `rendimiento`.
+3. Con la autorización de David, porque borra recursos: `railway environment delete rendimiento` o, desde el panel,
+   Settings › Danger › Delete environment. Se van `carga`, `pgcarga` y sus volúmenes. No tiene vuelta atrás.
+4. Quitar sus menciones vigentes de este documento, de `deploy/railway/README.md` y de `docs/ERP-RAILWAY-PRUEBAS.md`.
+   Los informes históricos no se reescriben.
+
 ### 4.8 Respaldos y restauración
 
 Objetivos que decidió David el 2026-10-06 (AUD-17):

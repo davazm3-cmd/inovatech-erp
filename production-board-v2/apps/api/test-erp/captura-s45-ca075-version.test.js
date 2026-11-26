@@ -1,10 +1,10 @@
-import{before,after,test}from'node:test';import assert from'node:assert/strict';import{randomUUID}from'node:crypto';
+import{before,after,test}from'node:test';import assert from'node:assert/strict';
 import{nuevaApp,cliente,sesion,owner,config,USERS}from'./helpers.js';
 import{capturarConfiguracion,restaurarConfiguracion,instalarCalendarioSintetico}from'./captura-configuracion-fixture.js';
 import{prepararContextoSondas,lineaSonda,trabajoSonda,cuerpoSonda,crearSonda,cotizarSonda,parcialAcrilicaSonda}from'./captura-paridad-clinica-builder.mjs';
 // CA-075 / R-75 (S45): activar la celda crea una versión nueva del concepto; la orden ya creada conserva su versión anterior y sigue cotizando con ella.
-let app,http,admin,sinPermiso,env,previa;
-before(async()=>{previa=await capturarConfiguracion(owner,config.labId,['laboratorio.calendario']);await instalarCalendarioSintetico(owner,config.labId,USERS.admin);app=await nuevaApp({dispatcher:false});http=cliente(app);admin=await sesion('admin');sinPermiso=await sesion('tecnico');env=await prepararContextoSondas(http,admin);});
+let app,http,admin,env,previa;
+before(async()=>{previa=await capturarConfiguracion(owner,config.labId,['laboratorio.calendario']);await instalarCalendarioSintetico(owner,config.labId,USERS.admin);app=await nuevaApp({dispatcher:false});http=cliente(app);admin=await sesion('admin');await sesion('tecnico');env=await prepararContextoSondas(http,admin);});
 after(async()=>{try{await restaurarConfiguracion(owner,config.labId,USERS.admin,previa??[]);}finally{await app?.close();await owner.end();}});
 const base='/api/v1/captura/ordenes';
 const rep=teeth=>teeth.map(tooth=>({tooth,role:'diente_repuesto'}));

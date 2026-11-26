@@ -35,14 +35,14 @@ test('CA-139: sin eventos solo corre el laboratorio y sin ahora el tramo abierto
 test('V-230..V-236 y V-331..V-336: textos literales de la SPEC', () => {
   assert.equal(T.textoPruebaNoValida({prueba: 'Metal', tipoYSubtipo: 'Fija · Corona'}), 'Metal no está en el catálogo de pruebas de Fija · Corona.');
   assert.equal(T.textoSinCatalogoPruebas({tipo: 'Fija'}), 'No hay catálogo de pruebas para Fija. Quien administra el catálogo puede crearlo.');
-  assert.equal(T.textoAjusteSinNota(), 'Escriba qué hay que ajustar.');
-  assert.equal(T.textoOtroNoAdmitido(), 'El laboratorio no admite «Otro» en las pruebas. Elija una prueba de su catálogo.');
+  assert.equal(T.textoAjusteSinNota(), 'Escribe qué hay que ajustar.');
+  assert.equal(T.textoOtroNoAdmitido(), 'El laboratorio no admite «Otro» en las pruebas. Elige una prueba de su catálogo.');
   assert.equal(T.textoOtroSinConfigurar(), 'Falta configurar si las pruebas admiten «Otro».');
-  assert.equal(T.textoOtroSinTexto(), 'Escriba qué prueba es en «Otro».');
-  assert.equal(T.textoLimitePruebas({n: 2, maximo: 3}), 'El trabajo 2 admite hasta 3 pruebas en su plan. Quite una para agregar otra.');
+  assert.equal(T.textoOtroSinTexto(), 'Escribe qué prueba es en «Otro».');
+  assert.equal(T.textoLimitePruebas({n: 2, maximo: 3}), 'El trabajo 2 admite hasta 3 pruebas en su plan. Quita una para agregar otra.');
   assert.equal(T.textoDentistaConPortal({dentista: 'Dra. Ana'}), 'Dra. Ana tiene cuenta en el portal: solo él puede aprobar o pedir ajuste de sus pruebas.');
-  assert.equal(T.textoCanalRespuesta({dentista: 'Dra. Ana'}), 'Elija por qué canal respondió Dra. Ana.');
-  assert.equal(T.textoTransicionPrueba({estado: 'aprobada', accion: 'enviada'}), 'La prueba ya está aprobada: no se puede enviar al dentista. Actualice la pantalla.');
+  assert.equal(T.textoCanalRespuesta({dentista: 'Dra. Ana'}), 'Elige por qué canal respondió Dra. Ana.');
+  assert.equal(T.textoTransicionPrueba({estado: 'aprobada', accion: 'enviada'}), 'La prueba ya está aprobada: no se puede enviar al dentista. Actualiza la pantalla.');
 });
 
 test('decisión 27: rótulo de los tiempos de prueba en días, singular «1 día»', () => {
@@ -51,5 +51,5 @@ test('decisión 27: rótulo de los tiempos de prueba en días, singular «1 día
 });
 test('decisión 26: V-230 con «Fija · Corona» y V-235 literal de la SPEC', () => {
   assert.equal(T.textoPruebaNoValida({prueba: 'Metal', tipoYSubtipo: 'Fija · Corona'}), 'Metal no está en el catálogo de pruebas de Fija · Corona.');
-  assert.equal(T.textoTransicionPrueba({estado: 'aprobada', accion: 'de_regreso'}), 'La prueba ya está aprobada: no se puede registrar regreso al laboratorio. Actualice la pantalla.');
+  assert.equal(T.textoTransicionPrueba({estado: 'aprobada', accion: 'de_regreso'}), 'La prueba ya está aprobada: no se puede registrar regreso al laboratorio. Actualiza la pantalla.');
 });

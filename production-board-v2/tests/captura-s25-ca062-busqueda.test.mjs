@@ -23,7 +23,7 @@ test('CA-062: nombres de tipo de R-60',()=>{
 test('CA-062 / V-357: «corona » con «Corona» existente es nombre repetido',()=>{
   const r=nombreRepetido('corona ','fija',lista);
   assert.equal(r.length,1);assert.equal(r[0].motivo,'igual');
-  assert.equal(r[0].texto,'Ya hay en Fija un concepto con el mismo nombre o uno parecido: «Corona». Revise que no sea el mismo; puede guardar.');
+  assert.equal(r[0].texto,'Ya hay en Fija un concepto con el mismo nombre o uno parecido: «Corona». Revisa que no sea el mismo; puedes guardar.');
   assert.deepEqual(nombreRepetido('corona','fija',lista,'b'),[]);
   assert.deepEqual(nombreRepetido('corona','removible',lista),[]);
 });

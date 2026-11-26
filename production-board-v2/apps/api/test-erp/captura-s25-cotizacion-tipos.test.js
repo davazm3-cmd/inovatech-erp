@@ -1,6 +1,6 @@
 import{before,after,test}from'node:test';import assert from'node:assert/strict';
 import{nuevaApp,cliente,sesion,owner,config}from'./helpers.js';
-import{prepararContextoSondas,conceptoSonda,definicionSonda,lineaSonda,trabajoSonda,cuerpoSonda,crearSonda,cotizarSonda,parcialAcrilicaSonda,fuenteCatalogo}from'./captura-paridad-clinica-builder.mjs';
+import{prepararContextoSondas,conceptoSonda,definicionSonda,lineaSonda,trabajoSonda,cuerpoSonda,crearSonda,cotizarSonda,parcialAcrilicaSonda}from'./captura-paridad-clinica-builder.mjs';
 import{ordenBoca}from'../../../shared/captura-odontograma.mjs';
 // S25-T4: CA-065 (R-65, SPEC §5.7), CA-068 (R-68, §7.3) y CA-069 (R-69, §7.4). Todo SINTÉTICO: los importes son los de la SPEC
 // y de tests/oraculo/vertice (fuenteCatalogo); ningún concepto sale de semillas.
@@ -8,10 +8,9 @@ let app,http,admin,env;
 before(async()=>{app=await nuevaApp({dispatcher:false});http=cliente(app);admin=await sesion('admin');env=await prepararContextoSondas(http,admin);});
 after(async()=>{await app?.close();await owner.end();});
 const role=(name,normal=false,absent=false,implant=false)=>({role:name,admits_normal:normal,admits_ausente:absent,admits_implante:implant});
-const rolesRemovible=[role('diente_repuesto',false,true),role('pilar_removible',true)];
+[role('diente_repuesto',false,true),role('pilar_removible',true)];
 const estados=(teeth,state='ausente')=>teeth.map(tooth=>({tooth,state}));
 const rep=teeth=>teeth.map(tooth=>({tooth,role:'diente_repuesto'}));
-const precio=code=>`${fuenteCatalogo(code).precio}.00`;
 const reporte=async id=>{const r=await http.raw(admin,{url:`/api/v1/captura/ordenes/${id}/reporte-clinico`,headers:{'x-order-context':env.context}});assert.equal(r.status,200,JSON.stringify(r.body));return r.body;};
 const filas=async(id,rev)=>(await owner.query(`SELECT line_no,line_kind,material_for_line_no,display_name,charge_unit,quantity::text,unit_price::text,line_amount::text,price_status,work_line_key
   FROM order_price_lines WHERE laboratory_id=$1 AND order_id=$2 AND quote_revision=$3 ORDER BY line_no`,[config.labId,id,rev])).rows;

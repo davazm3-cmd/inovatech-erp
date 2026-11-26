@@ -38,6 +38,7 @@ import { SLA_META, buildFlowModel } from '@/lib/flow';
 import { FLOW_COSTS } from '@/data/flow';
 import { useSession } from '@/lib/session';
 import { pestanaVisible } from '@/lib/orderConfig';
+import { salirConGuarda } from '@/lib/guardaSalida';
 import Inspeccion from './Inspeccion';
 import NoConformidades from './NoConformidades';
 import Retrabajos from './Retrabajos';
@@ -283,7 +284,8 @@ const ProduccionPage = ({
       <TabsScroller
         tabs={tabsVisibles}
         value={tab}
-        onChange={(id) => { setTab(id); setSummaryKey(null); }}
+        // Cambiar de pestaña cierra el editor de rutas: pasa por la guarda de la regla única (lib/guardaSalida.js).
+        onChange={(id) => salirConGuarda(() => { setTab(id); setSummaryKey(null); })}
         counts={counts}
         compact={headerCompact}
         left={regreso && (

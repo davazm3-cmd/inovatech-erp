@@ -37,7 +37,6 @@ export const MOTIVOS = {
   SIN_MULTIPLICADOR: 'Sin multiplicador para la complejidad',
 };
 const CONDICIONES = {
-  prioridad_urgente: h => h.priority === 'urgente',
   prioridad_alta: h => h.priority === 'alta',
   marca_bono_calidad: h => h.marks.includes('bono_calidad'),
   marca_penalizacion_retrabajo: h => h.marks.includes('penalizacion_retrabajo'),
@@ -365,9 +364,9 @@ export async function autorizarCancelacion(c, config, {periodo: p, actor, operat
   if (propia || enFicha) {
     const pol = await politicaNomina(c, config);
     if (reglaActiva(pol?.payload, 'separar_cancelacion_con_ajustes')) {
-      if (propia) fail(409, 'SEGREGACION_FUNCIONES', `usted pidió cancelar ${p.code}: la cancelación la autoriza otra persona`);
-      fail(409, 'SEGREGACION_FUNCIONES', `usted tiene ${enFicha} ajuste(s) en su propia ficha en ${p.code} y la cancelación los descartaría: la autoriza otra `
-        + 'persona que pueda aprobar la nómina (usted sí puede rechazarla)');
+      if (propia) fail(409, 'SEGREGACION_FUNCIONES', `tú pediste cancelar ${p.code}: la cancelación la autoriza otra persona`);
+      fail(409, 'SEGREGACION_FUNCIONES', `tienes ${enFicha} ajuste(s) en tu propia ficha en ${p.code} y la cancelación los descartaría: la autoriza otra `
+        + 'persona que pueda aprobar la nómina (tú sí puedes rechazarla)');
     }
     excepciones.push(excepcion(pol, 'separar_cancelacion_con_ajustes'));
   }
@@ -382,7 +381,7 @@ export async function autorizarCancelacion(c, config, {periodo: p, actor, operat
 export async function rechazarCancelacion(c, config, {periodo: p, actor, operation, motivo}) {
   const s = await solicitudPendiente(c, config, p.id, {bloquear: true});
   if (!s) fail(409, 'SIN_SOLICITUD', `no hay una solicitud pendiente para cancelar ${p.code}`);
-  if (s.requested_by === actor) fail(409, 'RECHAZO_NO_PERMITIDO', `usted pidió cancelar ${p.code}: no la rechaza, la retira`);
+  if (s.requested_by === actor) fail(409, 'RECHAZO_NO_PERMITIDO', `tú pediste cancelar ${p.code}: no la rechazas, la retiras`);
   await c.query(`UPDATE payroll_cancellation_requests SET status='rechazada',resolved_by=$3,resolved_at=clock_timestamp(),resolved_operation_id=$4,
     resolution_reason=$5 WHERE laboratory_id=$1 AND id=$2`, [config.labId, s.id, actor, operation, motivo]);
   await avanzarRevision(c, config, p.id);
@@ -523,7 +522,7 @@ export async function registrarAjuste(c, config, {periodo: p, actor, operation, 
 }
 
 export async function aprobarPeriodo(c, config, {periodo: p, actor}) {
-  if (p.status !== 'en_revision') fail(409, 'TRANSICION_INVALIDA', `${p.status} → aprobado no permitido (envíe primero a revisión)`);
+  if (p.status !== 'en_revision') fail(409, 'TRANSICION_INVALIDA', `${p.status} → aprobado no permitido (envía primero a revisión)`);
   const pol = await politicaNomina(c, config, {requerida: true});
   const politica = pol.payload;
   const run = (await c.query('SELECT incidents,calculated_by FROM payroll_runs WHERE laboratory_id=$1 AND period_id=$2 AND run=$3', [config.labId, p.id, p.current_run])).rows[0];
@@ -540,7 +539,7 @@ export async function aprobarPeriodo(c, config, {periodo: p, actor}) {
     [config.labId, p.id, actor])).rows[0].n;
   if (propios) {
     if (reglaActiva(politica, 'separar_ajuste_y_aprobacion')) {
-      fail(409, 'SEGREGACION_FUNCIONES', `usted registró ${propios} ajuste(s) de este periodo: lo aprueba otra persona`);
+      fail(409, 'SEGREGACION_FUNCIONES', `tú registraste ${propios} ajuste(s) de este periodo: lo aprueba otra persona`);
     }
     excepciones.push(excepcion(pol, 'separar_ajuste_y_aprobacion'));
   }
@@ -549,7 +548,7 @@ export async function aprobarPeriodo(c, config, {periodo: p, actor}) {
   await c.query(`SELECT p.id FROM piecework_participations p JOIN payroll_run_items i ON (i.laboratory_id,i.participation_id)=(p.laboratory_id,p.id)
     WHERE i.laboratory_id=$1 AND i.period_id=$2 AND i.run=$3 ORDER BY p.id FOR UPDATE OF p`, [config.labId, p.id, p.current_run]);
   const f = await frescura(c, config, p);
-  if (!f.vigente) fail(409, 'CALCULO_DESACTUALIZADO', `reabra y recalcule: ${f.nuevas} nueva(s), ${f.cambiadas} corregida(s)${f.configuracion ? ', configuración modificada' : ''}`);
+  if (!f.vigente) fail(409, 'CALCULO_DESACTUALIZADO', `reabre y recalcula: ${f.nuevas} nueva(s), ${f.cambiadas} corregida(s)${f.configuracion ? ', configuración modificada' : ''}`);
   // Al aprobar, el disparador de 062 liquida cada participación pagable (payroll_settlements): una ya liquidada lo impide.
   await avanzarRevision(c, config, p.id, "status='aprobado',approved_by=$3,approved_at=clock_timestamp()", [actor]);
   return {excepciones};

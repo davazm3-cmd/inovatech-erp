@@ -24,7 +24,8 @@ const ESCRIBIR = ['configuracion.gestionar', 'destajo.configurar'];
 const algunoDe = (...opciones) => Object.freeze({length: opciones.length, opciones,
   some: tiene => opciones.some(o => (Array.isArray(o) ? o.every(tiene) : tiene(o)))});
 
-export const CONDICIONES_AJUSTE = ['prioridad_urgente', 'prioridad_alta', 'marca_bono_calidad', 'marca_penalizacion_retrabajo', 'marca_penalizacion_nc', 'repeticion'];
+// La prioridad solo es normal o alta (David, 2026-11-18): no hay condición de orden urgente.
+export const CONDICIONES_AJUSTE = ['prioridad_alta', 'marca_bono_calidad', 'marca_penalizacion_retrabajo', 'marca_penalizacion_nc', 'repeticion'];
 // Reglas de cuatro ojos de la política de nómina (AUD-09; la quinta es de AUD-23), con el texto que las nombra en pantalla, en los
 // rechazos y en la bitácora. Vienen encendidas: una clave ausente cuenta como encendida (src/dominio/destajo.js, reglaActiva).
 export const CUATRO_OJOS = Object.freeze({

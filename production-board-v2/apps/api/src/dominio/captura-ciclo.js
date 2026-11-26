@@ -11,7 +11,7 @@ const ACCIONES=new Set(['publicar','enviar','descartar','restaurar']);
 const accionesHistoria={publicar:'publicacion',enviar:'envio',descartar:'descarte',restaurar:'restauracion'};
 export const ERRORES_CICLO_CAPTURA={capture_folio_configuration:[409,'CONFIGURACION_PENDIENTE','Falta configurar el folio del laboratorio.'],capture_state_command:[403,'NO_AUTORIZADO','La operación no corresponde a esta intención.']};
 // V-311 · 409 TRANSICION_INVALIDA. [C] clínica, [L] laboratorio.
-export const textoPresupuestoVencido=({side,folio,fecha})=>side==='laboratorio'?`El presupuesto ${folio} venció el ${fechaLargaCaptura(fecha)}: ya no se convierte.`:`Este presupuesto venció el ${fechaLargaCaptura(fecha)}. Pida al laboratorio uno nuevo.`;
+export const textoPresupuestoVencido=({side,folio,fecha})=>side==='laboratorio'?`El presupuesto ${folio} venció el ${fechaLargaCaptura(fecha)}: ya no se convierte.`:`Este presupuesto venció el ${fechaLargaCaptura(fecha)}. Pide al laboratorio uno nuevo.`;
 // Decisión 36 (David, 2026-10-21): la autoridad sobre la orden se comprueba antes que cualquier 409 de estado (CA-012).
 export function validarAutoridadCiclo(item,action,{userId,side}){
  if(['descartar','restaurar'].includes(action)&&item.captured_by!==userId)throw new ApiError(403,'NO_AUTORIZADO','Solo el autor administra su papelera.');
@@ -25,7 +25,7 @@ export function validarAccionCiclo(item,action,{userId,side,today}){
  if(item.cancelled_at||item.delivered_at)throw new ApiError(409,'ORDEN_CERRADA');
  if(item.review_status!=='borrador')throw new ApiError(409,'ESTADO_NO_PERMITE','La orden ya no está en borrador.');
  if(action==='restaurar'&&!item.discarded_at)throw new ApiError(409,'ESTADO_NO_PERMITE','El borrador no está descartado.');
- if(action!=='restaurar'&&item.discarded_at)throw new ApiError(409,'BORRADOR_DESCARTADO','Restaure primero el borrador.');
+ if(action!=='restaurar'&&item.discarded_at)throw new ApiError(409,'BORRADOR_DESCARTADO','Restaura primero el borrador.');
  if(action==='publicar'&&item.published_at)throw new ApiError(409,'ESTADO_NO_PERMITE','El presupuesto ya está publicado.');
  if(action==='enviar'&&item.published_at&&item.quote_valid_until<today)throw new ApiError(409,'TRANSICION_INVALIDA',textoPresupuestoVencido({side,folio:item.folio,fecha:item.quote_valid_until}));
 }
@@ -59,7 +59,7 @@ export async function aplicarAccionCiclo(c,config,{auth,key,orderId,expected_rev
  if(['publicar','enviar'].includes(action))authority=await autorizarActorCaptura(c,config,auth,{context_id,customer_id:item.customer_id,requesting_dentist_id:item.requesting_dentist_id},{lock:true});
  if(action==='enviar')validarVisibilidadPresupuesto(context,item,authority.policy);
  if(item.cancelled_at||item.delivered_at)throw new ApiError(409,'ORDEN_CERRADA');
- if(String(item.revision)!==String(expected_revision))throw new ApiError(409,'REVISION_CAMBIO','La orden cambió; vuelva a consultarla.');
+ if(String(item.revision)!==String(expected_revision))throw new ApiError(409,'REVISION_CAMBIO','La orden cambió; vuelve a consultarla.');
  const today=await labToday(c,config),side=['lab_staff','lab_admin','technician'].includes(context.kind)?'laboratorio':'clinica';
  validarAccionCiclo(item,action,{userId:auth.user_id,side,today});
  if(['publicar','enviar'].includes(action))await confirmarArchivosCaptura(c,config,{orderId,auth,context,attachment_ids,scan_link_ids});
@@ -68,7 +68,7 @@ export async function aplicarAccionCiclo(c,config,{auth,key,orderId,expected_rev
   // Es dependencia del servidor, nunca un dato del cuerpo HTTP.
   if(typeof validarCotizacion!=='function')throw new ApiError(409,'CONFIGURACION_PENDIENTE','La publicación necesita el verificador de cotización.');
   const quote=await validarCotizacion(c,config,{orderId,item,auth,context});
-  if(!quote?.quote_revision)throw new ApiError(409,'COTIZACION_PENDIENTE','Guarde primero la cotización del presupuesto.');
+  if(!quote?.quote_revision)throw new ApiError(409,'COTIZACION_PENDIENTE','Guarda primero la cotización del presupuesto.');
   // V-312 · publicar es del laboratorio: texto [L] literal de la SPEC, sin valor de fábrica.
   const days=(await currentSettings(c,config,'ordenes.presupuestos'))?.payload.vigencia_dias;
   if(!Number.isSafeInteger(days)||days<=0)throw new ApiError(409,'CONFIGURACION_PENDIENTE','Falta configurar la vigencia de los presupuestos.');

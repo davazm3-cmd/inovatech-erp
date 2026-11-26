@@ -6,6 +6,7 @@ import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
 import { useApiQuery, useCommand } from '@/lib/useApi';
 import { useSession } from '@/lib/session';
+import { useCambiosSinGuardar } from '@/lib/recargaSegura';
 import { Aviso, Confirmar, ConfigSection, Consulta, NativeSelect, SettingRow, fechaHora, mensajeError } from './shared';
 
 // Mi cuenta: perfil, preferencias y sesiones PROPIAS. Disponible para cualquier usuario autenticado (no requiere permisos
@@ -41,6 +42,7 @@ function Perfil({ datos, onGuardado }) {
   };
   const valido = !Object.values(errores).some(Boolean);
   const dirty = JSON.stringify(form) !== JSON.stringify(inicial);
+  useCambiosSinGuardar('mi-cuenta-perfil', dirty, { etiqueta: 'tu perfil' }); // regla única (lib/recargaSegura.js)
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
   const guardar = async () => {
     setOcupado(true); setAviso('');
@@ -94,6 +96,8 @@ function Preferencias({ datos, onGuardado }) {
   const [aviso, setAviso] = useState('');
   useEffect(() => { setForm(inicial); }, [inicial]);
   const dirty = !guardadas || JSON.stringify(form) !== JSON.stringify(inicial);
+  // Sin preferencias guardadas el botón queda activo, pero solo cuenta como cambio lo que la persona modificó.
+  useCambiosSinGuardar('mi-cuenta-preferencias', JSON.stringify(form) !== JSON.stringify(inicial), { etiqueta: 'tus preferencias' });
   const guardar = async () => {
     setOcupado(true); setAviso('');
     try {
@@ -199,7 +203,8 @@ export default function MiCuenta({ onBack, embedded = false }) {
   );
   if (embedded) return contenido;
   return (
-    <main className="min-h-0 flex-1 overflow-y-auto px-4 py-5 sm:px-6">
+    // Sin <main> propio: la región principal (#contenido) la pone el tablero, la misma para todos los módulos.
+    <div className="min-h-0 flex-1 overflow-y-auto px-4 py-5 sm:px-6">
       {/* Sin `onBack` (la sesión no ve ningún módulo: Mi cuenta es su inicio) no hay adónde volver (AUD-66). */}
       {onBack && <Button variant="ghost" size="sm" className="mb-3 gap-1.5 px-2 text-muted-foreground" onClick={onBack}><ArrowLeft className="h-4 w-4" /> Volver</Button>}
       <div className="mb-4 max-w-3xl">
@@ -207,6 +212,6 @@ export default function MiCuenta({ onBack, embedded = false }) {
         <p className="mt-1 text-[12px] text-muted-foreground">Tu perfil, preferencias personales y sesión dentro del laboratorio.</p>
       </div>
       {contenido}
-    </main>
+    </div>
   );
 }

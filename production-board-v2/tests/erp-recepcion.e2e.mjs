@@ -331,7 +331,7 @@ test('R02 (N02) permisos: sin permiso no hay recepción; quien solo lee no regis
     assert.equal((await posted).status(), 403);
     const aviso = region(cal.page).locator('[data-kind="permiso"]');
     await aviso.waitFor();
-    assert.match(await aviso.innerText(), /El servidor no autoriza esta operación para su sesión/);
+    assert.match(await aviso.innerText(), /El servidor no autoriza esta operación para tu sesión/);
     assert.match(await aviso.innerText(), /se conservan sin cambios/);
     assert.match(await cal.page.getByRole('region', {name: 'Líneas de la recepción'}).innerText(), new RegExp(l2.code));
     assert.equal(await existencia(l2.id), 'none');
@@ -657,9 +657,12 @@ async function consultar(page) {
 }
 async function todoElHistorial(page) {
   for (let i = 0; i < 10 && await page.getByRole('button', {name: 'Cargar movimientos anteriores', exact: true}).count(); i++) {
+    const antes = (await mostrados(page)).length;
     const done = page.waitForResponse(r => new URL(r.url()).pathname === '/api/v1/inventario/movimientos');
     await page.getByRole('button', {name: 'Cargar movimientos anteriores', exact: true}).click();
     await done;
+    // Igual que «Cargar más lotes» (R11): el botón cambia de texto mientras se procesa la página; se esperan las filas nuevas.
+    await tablaMov(page).locator('tbody tr').nth(antes).waitFor();
   }
   return mostrados(page);
 }
@@ -799,9 +802,13 @@ test('R11 (H4) un lote vigente detrás de 200 vencidos se alcanza paginando y se
   const filasLote = loc => loc.locator('tbody tr').evaluateAll(rs => rs.map(r => r.getAttribute('data-lot-id')));
   assert.ok((await filasLote(lotes)).length < esperado.length, 'la primera página está acotada');
   for (let i = 0; i < 10 && await page.getByRole('button', {name: 'Cargar más lotes', exact: true}).count(); i++) {
+    const antes = (await filasLote(lotes)).length;
     const done = page.waitForResponse(r => new URL(r.url()).pathname === '/api/v1/inventario/recepcion/lotes');
     await page.getByRole('button', {name: 'Cargar más lotes', exact: true}).click();
     await done;
+    // Mientras la página se procesa el botón dice «Cargando lotes…»: sin esperar las filas nuevas, el ejecutor lento no lo
+    // encontraba y el bucle salía antes de la última página (CI 2026-11-24).
+    await lotes.locator('tbody tr').nth(antes).waitFor();
   }
   assert.deepEqual(await filasLote(lotes), esperado);
   assert.match(await lotes.innerText(), /No se puede recibir: vencido el 2000-01-02/);

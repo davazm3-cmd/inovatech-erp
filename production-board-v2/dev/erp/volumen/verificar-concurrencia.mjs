@@ -529,7 +529,7 @@ try{
           const commits=[performance.now()-start];
           const path=`/api/v1/tablero/ordenes/${created.orderId}`,detail=await call(admin,path);
           if(detail.status!==200)throw Error('No se leyó la orden capturada');
-          const changed=await call(admin,path+'/datos',{expected_revision:detail.body.revision,priority:'urgente',reason:'Corrección de prioridad · SINTÉTICO'});
+          const changed=await call(admin,path+'/datos',{expected_revision:detail.body.revision,priority:'alta',reason:'Corrección de prioridad · SINTÉTICO'});
           if(changed.status!==200)throw Error('No se corrigió la prioridad');
           commits.push(performance.now()-start);
           const cancelled=await call(admin,path+'/cancelacion',{expected_revision:changed.body.revision,reason:'Cancelación de prueba · SINTÉTICO'});

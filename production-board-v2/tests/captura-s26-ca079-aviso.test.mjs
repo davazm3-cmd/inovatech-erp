@@ -1,5 +1,5 @@
 import test from'node:test';import assert from'node:assert/strict';import{deducirCapturaRemovible,normalizarDeduccionesCaptura,leerAvisoUnilateral}from'../apps/api/src/dominio/captura-deducciones.js';
-const TEXTO='Prótesis unilateral: hay riesgo de que el paciente la trague o la aspire. Considere el diseño bilateral.';
+const TEXTO='Prótesis unilateral: hay riesgo de que el paciente la trague o la aspire. Considera el diseño bilateral.';
 const capture=(teeth,patch={})=>({dentition:'adulta',tooth_states:[],works:[{id:'w',catalog_item_id:'p',catalog_item_version:'1',lines:[{line_no:1,line_key:'k',catalog_item_id:'p',catalog_item_version:'1',arch:'superior',teeth:teeth.map(tooth=>({tooth,role:'diente_repuesto'})),connectors:[],...patch}]}]});
 const catalog=mode=>new Map([['p/1',{category:'removible',charge_unit:'celda',separates_extension:true,removable_clinical_mode:mode,cells:[{extension:'unilateral',from_pieces:1,to_pieces:3,active:true},{extension:'bilateral',from_pieces:1,to_pieces:3,active:true}]}]]);
 const v162=r=>r.warnings.filter(w=>w.id==='V-162');

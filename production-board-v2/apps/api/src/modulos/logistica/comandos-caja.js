@@ -60,7 +60,7 @@ export function registrarComandosCaja({command, config}) {
         WHERE laboratory_id=$1 AND id=$2 RETURNING revision::text`, [config.labId, x.id, auth.user_id, body.note])).rows[0].revision;
       await eventoEfectivo(c, config, {custodyId: x.id, type: 'entregado_finanzas', amount: x.amount, note: body.note, actor: auth.user_id, operation: key});
       await notify(c, config, {kind: 'logistica.efectivo_por_recibir', module: 'finanzas', title: `${x.folio} · efectivo entregado a Finanzas`,
-        body: `Confirme el conteo de $${x.amount}`, entity: 'efectivo', entityId: x.id, audience: 'finanzas.cobranza'});
+        body: `Confirma el conteo de $${x.amount}`, entity: 'efectivo', entityId: x.id, audience: 'finanzas.cobranza'});
       await audit(c, config, {actor: auth.user_id, operation: key, module: 'logistica', entity: 'efectivo', entityId: x.id, action: 'efectivo_entregado', data: {folio: x.folio}});
       return {status: 200, result: {operation_id: key, custody_id: x.id, status: 'entregado', revision: rev}};
     },
@@ -76,7 +76,7 @@ export function registrarComandosCaja({command, config}) {
       if (x.status !== 'entregado') fail(409, 'TRANSICION_INVALIDA', `${x.status} → recibido no permitido`);
       if (x.handed_over_by === auth.user_id) fail(409, 'SEGREGACION_FUNCIONES', 'quien entregó el efectivo no puede confirmar su recepción');
       const diff = (await c.query('SELECT ($1::numeric-$2::numeric)::numeric(14,2)::text AS d,($1::numeric=$2::numeric) AS igual', [body.counted_amount, x.amount])).rows[0];
-      if (!diff.igual && !body.difference_reason) fail(422, 'MOTIVO_REQUERIDO', `diferencia de ${diff.d}: registre el motivo`);
+      if (!diff.igual && !body.difference_reason) fail(422, 'MOTIVO_REQUERIDO', `diferencia de ${diff.d}: registra el motivo`);
       const status = diff.igual ? 'recibido' : 'diferencia';
       const rev = (await c.query(`UPDATE logistics_cash_custody SET status=$3,received_at=clock_timestamp(),received_by=$4,counted_amount=$5,difference_reason=$6,revision=revision+1
         WHERE laboratory_id=$1 AND id=$2 RETURNING revision::text`, [config.labId, x.id, status, auth.user_id, body.counted_amount, diff.igual ? null : body.difference_reason])).rows[0].revision;

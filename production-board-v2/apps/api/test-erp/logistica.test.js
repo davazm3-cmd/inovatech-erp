@@ -106,7 +106,7 @@ async function rutaPublicada(shipmentIds, {capacity} = {}) {
   return {routeId: ru.route_id, code: ru.route_code, courier};
 }
 async function subirEvidencia(shipmentId, who = S.logistica) {
-  const params = new URLSearchParams({entidad: 'envio', id: shipmentId, nombre: 'firma-recibe.png', visibilidad: 'operacional', categoria: 'evidencia_entrega'});
+  const params = new URLSearchParams({entidad: 'envio', id: shipmentId, nombre: 'firma-recibe.png', visibilidad: 'interna', categoria: 'evidencia_entrega'});
   const r = await http.raw(who, {method: 'POST', url: `/api/v1/archivos?${params}`, payload: PNG,
     headers: {'content-type': 'application/octet-stream', 'idempotency-key': randomUUID()}});
   return r;

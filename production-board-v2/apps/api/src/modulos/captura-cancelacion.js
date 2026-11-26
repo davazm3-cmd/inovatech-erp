@@ -3,7 +3,7 @@ import {autorizarArchivosCaptura} from '../dominio/captura-archivos.js';
 import {leerOrdenCaptura} from '../dominio/captura-ordenes.js';
 import {labScope} from '../comun.js';
 import {ApiError} from '../security.js';
-import{z}from'zod';import{uuid,textoCaptura,motivoCaptura}from'../contracts.js';import{commandRoute,receiptFrom,revision}from'../comun.js';
+import{z}from'zod';import{uuid,motivoCaptura}from'../contracts.js';import{commandRoute,receiptFrom,revision}from'../comun.js';
 import{descancelarCaptura,compensarRevisionCaptura}from'../dominio/captura-cancelacion.js';
 const params=z.strictObject({id:uuid}),base={context_id:uuid,expected_revision:revision,reason_code:z.string().min(1).max(80),reason_text:motivoCaptura().min(1)},receipt=receiptFrom({operation_id:z.string(),order_id:z.string(),revision:z.string(),admin_revision:z.string()});
 export async function registrar({app,pool,config}){

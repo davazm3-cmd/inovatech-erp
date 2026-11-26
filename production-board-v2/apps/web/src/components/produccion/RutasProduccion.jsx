@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { salirConGuarda } from '@/lib/guardaSalida';
 import { Route as RouteIcon, Workflow, GitBranch, Gauge, ClipboardList, MapPin, Package, FlaskConical } from 'lucide-react';
 import { useApiQuery } from '@/lib/useApi';
 import { cn } from '@/lib/utils';
@@ -37,9 +38,10 @@ const RutasProduccion = ({ canInspect, onOpenInventarios, model }) => {
   const [versionId, setVersionId] = useState(null); // ruta seleccionada en Versiones
   const rutas = useApiQuery('/produccion/rutas');
 
-  const irA = (id) => { setSub(id); setEditId(null); setNuevaId(null); };
+  // Todo lo que cierra el editor pasa por la guarda de la regla única (lib/guardaSalida.js): con cambios sin guardar pregunta.
+  const irA = (id) => salirConGuarda(() => { setSub(id); setEditId(null); setNuevaId(null); });
   const abrirEditor = (routeId) => { setSub('rutas'); setEditId(routeId); };
-  const abrirVersiones = (routeId) => { setVersionId(routeId); setSub('versiones'); setEditId(null); };
+  const abrirVersiones = (routeId) => salirConGuarda(() => { setVersionId(routeId); setSub('versiones'); setEditId(null); });
 
   const necesitaRutas = ['rutas', 'editor', 'versiones'].includes(sub);
   const estado = necesitaRutas
@@ -76,7 +78,7 @@ const RutasProduccion = ({ canInspect, onOpenInventarios, model }) => {
         {estado || (
           <>
             {sub === 'rutas' && (editId
-              ? <EditorRuta key={editId} routeId={editId} lines={data.lines} puedeEditar={puedeEditar} onBack={() => setEditId(null)}
+              ? <EditorRuta key={editId} routeId={editId} lines={data.lines} puedeEditar={puedeEditar} onBack={() => salirConGuarda(() => setEditId(null))}
                   onCreated={setEditId} onVersiones={abrirVersiones} onChanged={rutas.reload} />
               : <RutasLista data={data} reload={rutas.reload} puedeEditar={puedeEditar} onEdit={(r) => setEditId(r.id)} onNueva={() => irA('editor')} />)}
             {sub === 'editor' && (puedeEditar || nuevaId

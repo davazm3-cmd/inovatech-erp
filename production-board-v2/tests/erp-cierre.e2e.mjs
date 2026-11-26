@@ -247,7 +247,7 @@ test('incorporar a producción: aprobar sin incorporar y luego «Incorporar» cr
 
 test('cambiar datos con motivo: validaciones (sin motivo, fecha pasada 422), cambio persistido con bitácora y auditoría; técnico 403', async () => {
   const [orden] = await q(`SELECT oa.order_id AS id,oa.folio,oa.priority FROM order_admin oa WHERE oa.review_status='revisada_conforme'
-    AND oa.delivered_at IS NULL AND oa.priority<>'urgente' AND NOT (oa.folio=ANY($1::text[])) ORDER BY oa.folio_number DESC LIMIT 1`, [usados]);
+    AND oa.delivered_at IS NULL AND oa.priority<>'alta' AND NOT (oa.folio=ANY($1::text[])) ORDER BY oa.folio_number DESC LIMIT 1`, [usados]);
   assert.ok(orden);
   usados.push(orden.folio);
   const {context, page, errores} = await login('coordinador');
@@ -256,7 +256,7 @@ test('cambiar datos con motivo: validaciones (sin motivo, fecha pasada 422), cam
   const dialogo = page.getByRole('dialog').filter({hasText: `Cambiar datos de ${orden.folio}`});
   const guardar = dialogo.getByRole('button', {name: 'Guardar cambios'});
   await dialogo.getByRole('combobox').first().click();
-  await page.getByRole('option', {name: 'Urgente'}).click();
+  await page.getByRole('option', {name: 'Alta'}).click();
   assert.equal(await guardar.isDisabled(), true, 'sin motivo no se guarda');
   // Fecha pasada: el servidor la rechaza (422) y nada cambia.
   await dialogo.locator('input[type="date"]').fill('2000-01-01');
@@ -275,7 +275,7 @@ test('cambiar datos con motivo: validaciones (sin motivo, fecha pasada 422), cam
       (SELECT detail FROM order_events e WHERE e.order_id=oa.order_id AND e.type='datos_actualizados' ORDER BY at DESC LIMIT 1) AS detalle,
       (SELECT data->>'reason' FROM audit_entries x WHERE x.entity_id=oa.order_id AND x.action='orden_actualizada' ORDER BY occurred_at DESC LIMIT 1) AS auditoria
     FROM order_admin oa WHERE oa.order_id=$1`, [orden.id]);
-  assert.deepEqual(a, {priority: 'urgente', f: fecha, detalle: motivo, auditoria: motivo});
+  assert.deepEqual(a, {priority: 'alta', f: fecha, detalle: motivo, auditoria: motivo});
   await context.close();
   // Sin permiso (técnico): sin botón y 403 del servidor.
   const tec = await login('tecnico');

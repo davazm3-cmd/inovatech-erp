@@ -6,6 +6,7 @@ import {chromium} from 'playwright';
 import pg from 'pg';
 import {elegirPrimerDentista} from './_selector-dentista.mjs';
 import {cargarConfig,ownerDb,LAB_ID} from '../apps/api/src/config.js';
+import {existsSync} from 'node:fs';
 const env=process.env;
 if(!/^innovatech_erp_local_test_[a-z0-9_]{1,40}$/.test(env.ERP_DB_NAME??'')||!/^302[1-9]$/.test(env.ERP_WEB_PORT??''))throw new Error('Exige base y web propias del arnés.');
 const base=`http://127.0.0.1:${env.ERP_WEB_PORT}`;
@@ -80,7 +81,7 @@ test('Estado nativo: acción confirmada y fallo GET requiere recuperación sin d
    JOIN order_header_versions h ON(h.laboratory_id,h.order_id,h.header_revision)=(o.laboratory_id,o.id,o.header_revision)
    WHERE o.laboratory_id=$1 AND o.id=$2`,[LAB_ID,receipt.order_id])).rows[0];
   assert.ok(row.submitted_at);assert.equal(row.review_status,'en_revision');assert.equal(row.instructions,'');assert.equal(row.received,1);assert.equal(row.demand,0);
-  const statePanel=page.getByRole('region',{name:'Acciones de estado de la orden'});
+  const statePanel=page.getByRole('region',{name:'Producción, cancelar o reabrir la orden'});
   await statePanel.getByRole('combobox',{name:'Acción',exact:true}).selectOption('cancelar');
   await statePanel.getByRole('combobox',{name:'Motivo',exact:true}).selectOption('cancel-browser-sintetico');
   await statePanel.getByRole('textbox',{name:'Explicación',exact:true}).fill('Cancelación navegador SINTÉTICA');
@@ -97,6 +98,8 @@ test('Estado nativo: acción confirmada y fallo GET requiere recuperación sin d
   assert.equal(await history(),1);await recovery.click();await recovery.waitFor({state:'hidden'});assert.equal(posts,1);assert.equal(await history(),1);
   assert.ok((await db.query('SELECT cancelled_at FROM order_admin WHERE laboratory_id=$1 AND order_id=$2',[LAB_ID,receipt.order_id])).rows[0].cancelled_at);
   assert.deepEqual(errors,[]);
-  await page.screenshot({path:'/Users/dav/Documents/APPS IA/inovatech-captura-evidencia/estado-recuperacion-a47.png',fullPage:true});
+  // Evidencia local opcional: la carpeta solo existe en el Mac de desarrollo; en el CI no se guarda (como erp-captura-nativa).
+  const evidencia='/Users/dav/Documents/APPS IA/inovatech-captura-evidencia';
+  if(existsSync(evidencia))await page.screenshot({path:`${evidencia}/estado-recuperacion-a47.png`,fullPage:true});
  }finally{await browser.close();await db.end();}
 });

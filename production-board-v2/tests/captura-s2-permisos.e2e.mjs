@@ -111,8 +111,8 @@ test('S2 L4/L5/L9/L10 y S2-A VL06: acciones por permiso y notas internas privada
    const actor=await login(browser,role);
    try{
     await actor.page.goto(`${base}/captura/ordenes/${orderId}?context=${contexts[role]}`);
-    await actor.page.getByRole('heading',{name:'Acciones de estado'}).waitFor();
-    const review=actor.page.getByRole('region',{name:'Revisión del laboratorio'}),actions=actor.page.getByRole('region',{name:'Acciones de estado de la orden'}).getByRole('combobox',{name:'Acción'});
+    await actor.page.getByRole('heading',{name:'Producción, cancelar o reabrir'}).waitFor();
+    const review=actor.page.getByRole('region',{name:'Revisión del laboratorio'}),actions=actor.page.getByRole('region',{name:'Producción, cancelar o reabrir la orden'}).getByRole('combobox',{name:'Acción'});
     if(role==='recepcion')assert.equal(await review.count(),0);
     else{await review.getByRole('button',{name:'Aceptar orden'}).waitFor();await review.getByRole('button',{name:'Devolver para corrección'}).waitFor();}
     const quotation=actor.page.getByRole('region',{name:'Cotización de la orden'});
@@ -188,7 +188,7 @@ test('S2 L4/L5/L9/L10 y S2-A VL06: acciones por permiso y notas internas privada
    try{
     const loaded=actor.page.waitForResponse(response=>new URL(response.url()).pathname===`/api/v1/captura/ordenes/${orderId}/estado`&&response.status()===200);
     await actor.page.goto(`${base}/captura/ordenes/${orderId}?context=${contexts[role]}`);await loaded;
-    const actions=actor.page.getByRole('region',{name:'Acciones de estado de la orden'}).getByRole('combobox',{name:'Acción'});await actions.waitFor();
+    const actions=actor.page.getByRole('region',{name:'Producción, cancelar o reabrir la orden'}).getByRole('combobox',{name:'Acción'});await actions.waitFor();
     const labels=await actions.locator('option').allTextContents();
     assert.equal(labels.includes('Descancelar orden'),role==='admin',role);
     assert.deepEqual(actor.errors,[],role);

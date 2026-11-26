@@ -17,7 +17,7 @@ test('V-304 [C]: es el texto de V-007 y la validación lo usa',()=>{
 });
 test('V-002: literal de la SPEC para CSRF_INVALIDO',()=>{
  const src=readFileSync(new URL('../apps/web/src/lib/mensajesError.js',import.meta.url),'utf8');
- assert.equal(mensajeVisible(403,{code:'CSRF_INVALIDO'}),'La página quedó desactualizada. Recárguela y vuelva a intentarlo.');
- assert.ok(src.includes('La página quedó desactualizada. Recárguela y vuelva a intentarlo.'));
+ assert.equal(mensajeVisible(403,{code:'CSRF_INVALIDO'}),'La página quedó desactualizada. Recárgala y vuelve a intentarlo.');
+ assert.ok(src.includes('La página quedó desactualizada. Recárgala y vuelve a intentarlo.'));
  assert.ok(!src.includes('La sesión cambió'));
 });

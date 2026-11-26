@@ -39,7 +39,7 @@ test('CA-034/V-030: 301 caracteres se rechazan con mensaje exacto sin persistenc
     const r = await enviar(body);
     assert.equal(r.status, 400);
     assert.equal(r.body.code, 'DATOS_INVALIDOS');
-    assert.equal(r.body.message, 'El nombre del paciente admite hasta 300 caracteres; lleva 301. Acórtelo para guardar.');
+    assert.equal(r.body.message, 'El nombre del paciente admite hasta 300 caracteres; lleva 301. Acórtalo para guardar.');
     assert.equal(body.header.patient_reference, patient_reference);
     assert.deepEqual(await conteos(), antes);
   }

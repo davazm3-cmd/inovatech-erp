@@ -1,5 +1,5 @@
 import {z} from 'zod';
-import {uuid,textoCaptura,motivoCaptura,parse} from '../contracts.js';
+import {uuid,motivoCaptura,parse} from '../contracts.js';
 import {commandRoute,readRoute,receiptFrom,revision,labScope,labToday,audit} from '../comun.js';
 import {ApiError} from '../security.js';
 import {customerContext} from '../customer-access.js';
@@ -21,7 +21,7 @@ const optionalReason=motivoCaptura().nullable().optional();
 const common={context_id:uuid,expected_revision:revision,expected_admin_revision:revision};
 const schema=z.discriminatedUnion('kind',[
  z.strictObject({...common,reason:optionalReason,kind:z.literal('compromiso'),work_id:uuid,committed_due_date:date,reason_code:z.string().trim().max(40).nullable().optional()}),
- z.strictObject({...common,reason,kind:z.literal('prioridad'),priority:z.enum(['normal','alta','urgente'])}),
+ z.strictObject({...common,reason,kind:z.literal('prioridad'),priority:z.enum(['normal','alta'])}),
  z.strictObject({...common,reason,kind:z.literal('sede'),site_id:uuid.nullable()}),
  z.strictObject({...common,reason:optionalReason,kind:z.literal('fechas'),received_at:z.iso.datetime({offset:true}).nullable().optional(),requested_due_date:date.nullable().optional(),requested_due_time:z.string().regex(/^(?:[01][0-9]|2[0-3]):[0-5][0-9]$/).nullable().optional()})
 ]);

@@ -2,7 +2,7 @@ import {z} from 'zod';
 import {ApiError} from '../security.js';
 import {readRoute, commandRoute, receiptFrom, labScope, revision, fail, audit, isoText} from '../comun.js';
 import {ambito, ambitos} from '../ajustes/index.js';
-import {parse,textoCaptura,motivoCaptura} from '../contracts.js';
+import {parse,motivoCaptura} from '../contracts.js';
 
 // Configuración versionada por ámbito. Leer exige alguno de los permisos de lectura del ámbito; guardar, alguno de
 // escritura. Cada guardado es una versión inmutable con motivo; el puntero vigente avanza de uno en uno.

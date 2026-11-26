@@ -3,10 +3,10 @@ import {test,before,after} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {owner,config,USERS,nuevaApp,cliente,sesion} from './helpers.js';
-let app,http,admin,tech;
+let app,http,admin;
 let configuracionPrevia;
 before(async()=>{
- configuracionPrevia=await capturarConfiguracion(owner,config.labId,['comercial.precios']);app=await nuevaApp({dispatcher:false});http=cliente(app);admin=await sesion('admin');tech=await sesion('tecnico');});
+ configuracionPrevia=await capturarConfiguracion(owner,config.labId,['comercial.precios']);app=await nuevaApp({dispatcher:false});http=cliente(app);admin=await sesion('admin');await sesion('tecnico');});
 after(async()=>{
  await restaurarConfiguracion(owner,config.labId,USERS.admin,configuracionPrevia??[]);if(app)await app.close();await owner.end();});
 async function fixture(c,urgente=false){

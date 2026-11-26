@@ -564,7 +564,7 @@ function armarRemovible(caso, ctx) {
         // ganchos, y el servidor no guarda una prótesis con dientes de otra arcada. Una total no guarda dientes (R-74):
         // ahí la deducción solo avisa (R-73, sonda S-17).
         const parciales = arcadas.filter((x) => bases[x] && !SIN_TAMANO[bases[x]]);
-        if (parciales.length) throw new Bloqueo('DIENTE_DE_OTRA_ARCADA', `Prótesis ${parciales.join(' y ')} con dientes o ganchos de la arcada ${a} (${[...ded[a].reponer, ...ded[a].ganchos].join(', ')}): ¿son dos prótesis? Use «Ambas» (R-71, V-154)`);
+        if (parciales.length) throw new Bloqueo('DIENTE_DE_OTRA_ARCADA', `Prótesis ${parciales.join(' y ')} con dientes o ganchos de la arcada ${a} (${[...ded[a].reponer, ...ded[a].ganchos].join(', ')}): ¿son dos prótesis? Usa «Ambas» (R-71, V-154)`);
         ctx.avisos.push(`Hay dientes o ganchos de la arcada ${a} y la prótesis capturada es ${capt}: se proponen dos prótesis o corregir la arcada (R-71, R-73, aviso)`);
     }
     if (ganchos.length && arcadas.some((a) => bases[a] && SIN_TAMANO[bases[a]])) ctx.avisos.push(`Una ${SIN_TAMANO[bases[arcadas[0]]] ?? 'total'} no lleva ganchos (${ganchos.join(', ')}): ¿es una parcial? (H-28, V-157, aviso)`);
@@ -1374,7 +1374,6 @@ function main() {
         ordenes_con_varios_trabajos: multiTrabajo.length,
         sondas: `${S.filter((s) => s.pasa).length}/${S.length}`,
         comprobaciones_dec_cap_109: `${K.filter((k) => k.pasa).length}/${K.length}`,
-        segmentos: segmentos.map((s) => `${s.segmento} ${s.reproducidos}/${s.precios_en_lista} con ${s.excepciones.length} excepciones`).join(' · '),
     };
     const salida = {
         clave: 'calc-spec', version: 2, fecha: '2026-10-05',
@@ -1404,6 +1403,9 @@ function main() {
         datos_que_los_casos_no_traen: faltan,
         ordenes_con_varios_trabajos: multiTrabajo,
         avisos_en_los_casos: avisos,
+        // C1 (David, 2026-11-09): los segmentos ya no cotizan. Se conservan solo como dato informativo del antecedente de
+        // Vértice, fuera del resumen que compara el CI (aclaración de David, 2026-11-19).
+        segmentos_informativo: `Dato de Vértice, no regla (C1): ${segmentos.map((s) => `${s.segmento} ${s.reproducidos}/${s.precios_en_lista} con ${s.excepciones.length} excepciones`).join(' · ')}`,
         segmentos_como_regla: segmentos,
         sondas: S,
         comprobaciones_dec_cap_109: K,

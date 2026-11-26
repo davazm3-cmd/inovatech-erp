@@ -37,7 +37,7 @@ export async function criterioAplicable(c, config, skuId) {
 export const METODOS_MEDICION = ['conteo', 'pesaje', 'volumen'];
 export async function medir(c, config, skuId, medicion, criterio) {
   if (criterio?.metodo_medicion === 'no_soportado') {
-    fail(409, 'METODO_NO_SOPORTADO', `el criterio de este material indica un método de medición aún no soportado: regístrelo como «sin cuantificar»`);
+    fail(409, 'METODO_NO_SOPORTADO', `el criterio de este material indica un método de medición aún no soportado: regístralo como «sin cuantificar»`);
   }
   if (criterio && criterio.metodo_medicion !== medicion.method) {
     fail(422, 'METODO_DISTINTO', `el criterio de este material pide medir por ${criterio.metodo_medicion}`);
@@ -46,7 +46,7 @@ export async function medir(c, config, skuId, medicion, criterio) {
     LEFT JOIN inventory_sku_profiles p ON (p.laboratory_id,p.sku_id)=(s.laboratory_id,s.id) WHERE s.laboratory_id=$1 AND s.id=$2`, [config.labId, skuId])).rows[0];
   const factor = medicion.unit === s.unit ? '1' : (s.purchase_unit && medicion.unit === s.purchase_unit ? s.purchase_factor : null);
   if (!factor) {
-    fail(422, 'UNIDAD_SIN_CONVERSION', `«${medicion.unit}» no tiene conversión fija a ${s.unit}: mida en ${s.unit}${s.purchase_unit ? ` o en ${s.purchase_unit}` : ''}, o registre como «sin cuantificar»`);
+    fail(422, 'UNIDAD_SIN_CONVERSION', `«${medicion.unit}» no tiene conversión fija a ${s.unit}: mide en ${s.unit}${s.purchase_unit ? ` o en ${s.purchase_unit}` : ''}, o registra como «sin cuantificar»`);
   }
   const cantidad = await calcula(c, 'round($1::numeric*$2::numeric,4)::numeric(14,4)', [medicion.quantity, factor]);
   if (!(await compara(c, cantidad, '>', '0'))) fail(422, 'DATOS_INVALIDOS', 'la medición convertida es cero');
@@ -156,7 +156,7 @@ export async function reservarAdicional(c, config, {orderId, workId, position, s
   const enCurso = (await c.query(`SELECT 1 FROM business_events e WHERE e.laboratory_id=$1 AND e.order_id=$2 AND e.type='orden_enviada' AND e.published_at IS NULL
     AND EXISTS(SELECT 1 FROM jsonb_array_elements_text(CASE WHEN jsonb_typeof(e.content->'work_ids')='array' THEN e.content->'work_ids' ELSE '[]'::jsonb END) w
       WHERE w=$3::text) LIMIT 1`, [config.labId, orderId, workId])).rowCount;
-  if (enCurso) fail(409, 'DEMANDA_PENDIENTE', 'Inventarios aún no procesa la demanda de material de este trabajo; reintente en unos segundos');
+  if (enCurso) fail(409, 'DEMANDA_PENDIENTE', 'Inventarios aún no procesa la demanda de material de este trabajo; reintenta en unos segundos');
   const previa = (await c.query(`SELECT id,sku_id,warehouse_id FROM stock_reservations WHERE laboratory_id=$1 AND work_id=$2 AND sku_id=$3
     AND status IN ('reservada','faltante')`, [config.labId, workId, skuId])).rows[0];
   let total = quantity, cancelada = null;

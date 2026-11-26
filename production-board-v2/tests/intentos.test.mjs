@@ -122,9 +122,9 @@ test('esIncierto: solo un 4xx es definitivo', () => {
 test('firmaArchivo: el mismo archivo y destino dan la misma huella; otro archivo, otra', async () => {
   const archivo = { name: 'acuse.pdf', size: 2048, lastModified: 1760000000000, type: 'application/pdf' };
   const { claves, mandar } = emisor([falloDeRed(), {}, {}]);
-  await mandar('/archivos', firmaArchivo({ entidad: 'envio', id: 'e1', file: archivo, visibilidad: 'operacional', categoria: 'evidencia_entrega' }));
-  await mandar('/archivos', firmaArchivo({ entidad: 'envio', id: 'e1', file: { ...archivo }, visibilidad: 'operacional', categoria: 'evidencia_entrega' }));
-  await mandar('/archivos', firmaArchivo({ entidad: 'envio', id: 'e1', file: { ...archivo, size: 4096 }, visibilidad: 'operacional', categoria: 'evidencia_entrega' }));
+  await mandar('/archivos', firmaArchivo({ entidad: 'envio', id: 'e1', file: archivo, visibilidad: 'interna', categoria: 'evidencia_entrega' }));
+  await mandar('/archivos', firmaArchivo({ entidad: 'envio', id: 'e1', file: { ...archivo }, visibilidad: 'interna', categoria: 'evidencia_entrega' }));
+  await mandar('/archivos', firmaArchivo({ entidad: 'envio', id: 'e1', file: { ...archivo, size: 4096 }, visibilidad: 'interna', categoria: 'evidencia_entrega' }));
   assert.deepEqual(claves, ['clave-1', 'clave-1', 'clave-2']);
 });
 

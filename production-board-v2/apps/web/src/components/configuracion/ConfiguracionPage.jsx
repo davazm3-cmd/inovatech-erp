@@ -8,7 +8,7 @@ import ExocadConfiguracion from './ExocadConfiguracion';
 import ExocadPruebasView from './ExocadPruebasView';
 import RemovibleConceptosConfig from './RemovibleConceptosConfig';
 import ConceptosCapturaConfig from './ConceptosCapturaConfig';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Helmet } from 'react-helmet';
 import { toast } from 'sonner';
 import {
@@ -28,11 +28,12 @@ import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
 import { PRODUCT } from '@/lib/product';
 import { useSession } from '@/lib/session';
+import { salirConGuarda } from '@/lib/guardaSalida';
 import ManualPaymentGrants from './ManualPaymentGrants';
 import MiCuenta from './MiCuenta';
 import { CATEGORIAS } from './estructura';
 import { useVisibilidad } from './visibilidad';
-import { Aviso, ConfigSection, Confirmar, SaveBar } from './shared';
+import { Aviso, ConfigSection, SaveBar } from './shared';
 import { AmbitoSection, BorradoresContext, RegistradosContext } from './Ambitos';
 import { UsuariosView, RolesView } from './Usuarios';
 import { SedesView, PersonalView } from './Laboratorio';
@@ -45,6 +46,7 @@ import { EstacionesView, LineasView } from './Estaciones';
 import { TiemposView } from './Tiempos';
 import { AlmacenesView } from './Almacenes';
 import { PlanificadorView } from './Planificador';
+import { useCambiosSinGuardar } from '@/lib/recargaSegura';
 
 const ICONS = {
   UserRound: (p) => <svg {...p} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="8" r="5"/><path d="M20 21a8 8 0 0 0-16 0"/></svg>,
@@ -156,13 +158,17 @@ const ConfiguracionPage = ({ volver, onNavigateModule, quickNav }) => {
     }),
   }), []);
 
-  // Cambios sin guardar: confirmar antes de salir de la categoría o del módulo (el prototipo los perdía en silencio).
-  const [salida, setSalida] = useState(null);
-  const navegar = useCallback((accion) => {
-    if (sucios.size) setSalida(() => accion);
-    else accion();
-  }, [sucios]);
+  // Regla única de cambios sin guardar (lib/recargaSegura.js): la marca de los borradores de Configuración hace preguntar al
+  // salir del módulo (irA), al cambiar de categoría (navegar) y al cerrar la pestaña. Sus borradores viven en esta página y
+  // sobreviven al cambio de categoría: «Descartar y salir» los descarta con `descartar`.
   const descartarTodo = () => { for (const scope of sucios) registro.current.get(scope)?.descartar(); };
+  useCambiosSinGuardar('configuracion', sucios.size > 0, {
+    etiqueta: `${sucios.size} ${sucios.size === 1 ? 'sección' : 'secciones'}`,
+    descartar: descartarTodo,
+  });
+  // Cambiar de categoría pasa por la misma guarda; también pregunta por Tiempos, Checklist, Precios y Mi cuenta, que tienen
+  // su propia marca. Toda salida a otro módulo pasa por irA en el tablero: aquí no se vuelve a envolver.
+  const navegar = salirConGuarda;
 
   useEffect(() => {
     if (quickNav && quickNav.module === 'configuracion' && quickNav.key) {
@@ -309,7 +315,7 @@ const ConfiguracionPage = ({ volver, onNavigateModule, quickNav }) => {
         <div className="flex items-center gap-3">
           {regreso && (
             <>
-              <Button variant="ghost" size="sm" className="h-8 gap-1.5 px-2 text-muted-foreground" onClick={() => navegar(regreso.ir)} data-testid="modulo-volver">
+              <Button variant="ghost" size="sm" className="h-8 gap-1.5 px-2 text-muted-foreground" onClick={regreso.ir} data-testid="modulo-volver">
                 <ArrowLeft className="h-4 w-4" /> {regreso.etiqueta}
               </Button>
               <div className="hidden h-5 w-px bg-border sm:block" />
@@ -373,7 +379,7 @@ const ConfiguracionPage = ({ volver, onNavigateModule, quickNav }) => {
               <div className="max-w-3xl space-y-3" key={categoria.id}>
                 {activeId === 'usuarios' && <ManualPaymentGrants />}
                 {categoria.sections.map((section) => (
-                  <Seccion key={section.id} section={section} onNavigateModule={(...destino) => navegar(() => onNavigateModule?.(...destino))} />
+                  <Seccion key={section.id} section={section} onNavigateModule={onNavigateModule} />
                 ))}
               </div>
 
@@ -399,15 +405,6 @@ const ConfiguracionPage = ({ volver, onNavigateModule, quickNav }) => {
         </div>
       )}
 
-      <Confirmar
-        abierto={Boolean(salida)}
-        titulo="Cambios sin guardar"
-        descripcion={<p>Tienes cambios sin guardar en {sucios.size} {sucios.size === 1 ? 'sección' : 'secciones'}. Si sales ahora se descartarán.</p>}
-        accion="Descartar y salir"
-        destructiva
-        onConfirmar={() => { const accion = salida; descartarTodo(); setSalida(null); accion(); }}
-        onCancelar={() => setSalida(null)}
-      />
     </div>
   );
 };

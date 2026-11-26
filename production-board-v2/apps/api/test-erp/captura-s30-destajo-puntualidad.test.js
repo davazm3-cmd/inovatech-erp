@@ -29,7 +29,6 @@ async function create({count=2,price='100.00',routing=true,urgentFirst=false}={}
 async function accept(f){const state=await dto(f.id),date=(await owner.query("SELECT((clock_timestamp()AT TIME ZONE $1)::date+7)::text AS date",[config.laboratoryTimezone])).rows[0].date;const r=await post(`/api/v1/captura/ordenes/${f.id}/aceptacion`,{context_id:context,expected_revision:state.admin_revision,expected_order_revision:state.revision,quote_revision:f.quoteRevision,priority:'normal',site_id:null,observations:null,commitments:state.works.map(w=>({work_id:w.work_id,committed_due_date:date,requested_due_date_response:null,reason_code:'otro',reason:'Fecha manual SINTÉTICA sin recepción'}))});assert.equal(r.status,200,JSON.stringify(r.body));return dto(f.id);}
 async function incorporation(f,workIds=null){const state=await dto(f.id);return{path:`/api/v1/captura/ordenes/${f.id}/incorporacion`,body:{context_id:context,expected_revision:state.admin_revision,expected_order_revision:state.revision,quote_revision:f.quoteRevision,work_ids:workIds}};}
 async function frozenOrder(){const f=await create({count:2});await accept(f);const request=await incorporation(f),done=await post(request.path,request.body);assert.equal(done.status,200,JSON.stringify(done.body));return f;}
-async function unitOf(f){return (await owner.query('SELECT id,revision::text,node_ordinal,station_id,route_id,route_version FROM production_units WHERE laboratory_id=$1 AND order_id=$2',[config.labId,f.id])).rows[0];}
 async function unitsOf(f){return (await owner.query(`SELECT pu.id,pu.revision::text,pu.work_id,wv.urgent FROM production_units pu JOIN works w ON(w.laboratory_id,w.id)=(pu.laboratory_id,pu.work_id)
  JOIN work_versions wv ON(wv.laboratory_id,wv.work_id,wv.work_revision)=(w.laboratory_id,w.id,w.work_revision)WHERE pu.laboratory_id=$1 AND pu.order_id=$2 ORDER BY w.position`,[config.labId,f.id])).rows;}
 const staffId=async()=>(await owner.query("SELECT id FROM staff_members WHERE laboratory_id=$1 AND employee_code='EMP-01'",[config.labId])).rows[0].id;
@@ -51,10 +50,10 @@ test('CA-131: solo la UP del trabajo urgente es urgente en Destajo; la prioridad
  const rows=(await owner.query('SELECT unit_id,priority FROM piecework_participations WHERE laboratory_id=$1 AND order_id=$2',[config.labId,f.id])).rows;
  assert.equal(rows.length,2);
  const prio=Object.fromEntries(rows.map(r=>[r.unit_id,r.priority]));
- assert.equal(prio[units[0].id],'urgente');assert.equal(prio[units[1].id],'normal');
+ assert.equal(prio[units[0].id],'alta');assert.equal(prio[units[1].id],'normal');
  for(const u of units){
   const v=await http.get(coord,`/api/v1/destajo/unidades/${u.id}`);assert.equal(v.status,200,JSON.stringify(v.body));
-  assert.equal(v.body.unidad.prioridad,u.urgent?'urgente':'normal');
+  assert.equal(v.body.unidad.prioridad,u.urgent?'alta':'normal');
  }
 });
 

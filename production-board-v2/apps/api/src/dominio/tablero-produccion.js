@@ -267,7 +267,7 @@ export function crearLecturaTablero(config) {
     const trace=crearTrazaDominioProduccion();
     try {
       const {t,raw}=await leer(c,trace);
-      const {stations,preparado}=raw.preparacion;
+      const {preparado}=raw.preparacion;
       const segundo=Math.floor(Number(t.instante)/1000),clave=`${claveFacetas(facetas)}:${segundo}`;
       let porClave=resumenes.get(preparado);
       if(!porClave){porClave=new Map();resumenes.set(preparado,porClave);}

@@ -2,7 +2,7 @@
 import test,{before,after} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
-import {owner,config,sesion,nuevaApp,cliente,capturarOrden} from './helpers.js';
+import {owner,sesion,nuevaApp,cliente,capturarOrden} from './helpers.js';
 let app,http,recepcion,admin,orden;
 before(async()=>{app=await nuevaApp({dispatcher:false});http=cliente(app);recepcion=await sesion('recepcion');admin=await sesion('admin');orden=await capturarOrden(http,recepcion);});
 after(async()=>{await app?.close();await owner.end();});
@@ -13,7 +13,7 @@ test('V-342 chat: 2000 pasa; 2001 se rechaza con el texto literal',async()=>{
  const ok=await http.post(recepcion,`${base()}/mensajes`,{text:'m'.repeat(2000)});
  assert.equal(ok.status,201,JSON.stringify(ok.body));
  const largo=await http.post(recepcion,`${base()}/mensajes`,{text:'m'.repeat(2001)});
- rechazado(largo,'El mensaje admite hasta 2,000 caracteres; lleva 2001. Acórtelo para enviarlo.');
+ rechazado(largo,'El mensaje admite hasta 2,000 caracteres; lleva 2001. Acórtalo para enviarlo.');
 });
 
 test('V-342 base: el CHECK de order_messages.body rechaza 2001 por SQL directo y acepta 2000',async()=>{

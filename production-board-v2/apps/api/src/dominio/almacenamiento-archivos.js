@@ -12,7 +12,9 @@ const UUID_RE=/^[0-9a-f-]{36}$/;
 const CLAVE_DISCO_RE=/^[0-9a-f-]{36}\/[0-9a-f-]{36}$/;
 
 // Solo configuración del servidor; no se admiten endpoints/credenciales del navegador.
-export function configAlmacenamientoArchivos(env=process.env){
+// Hoja de ruta, fila 21: en producción el destino se declara; «bytea» ya no se elige por omitir la variable.
+export function configAlmacenamientoArchivos(env=process.env,{produccion=false}={}){
+ if(produccion&&!env.ERP_ARCHIVOS_PROVEEDOR)throw Error('Falta la variable ERP_ARCHIVOS_PROVEEDOR (APP_ENV=produccion no tiene valores por omisión): s3, disco o bytea.');
  const provider=env.ERP_ARCHIVOS_PROVEEDOR||'bytea';
  if(!['bytea','s3','disco'].includes(provider))throw Error('ERP_ARCHIVOS_PROVEEDOR inválido');
  const names=['ERP_ARCHIVOS_S3_DESTINO','ERP_ARCHIVOS_S3_BUCKET','ERP_ARCHIVOS_S3_REGION','ERP_ARCHIVOS_S3_CIFRADO'];
@@ -21,7 +23,7 @@ export function configAlmacenamientoArchivos(env=process.env){
  const discoNames=['ERP_ARCHIVOS_DISCO_DIR','ERP_ARCHIVOS_DISCO_DESTINO'];
  const discoConfigured=discoNames.some(k=>env[k]);
  if(provider==='disco'||discoConfigured){
-  if(configured||provider==='s3')throw Error('Elija un solo almacenamiento externo de archivos: disco o S3');
+  if(configured||provider==='s3')throw Error('Elige un solo almacenamiento externo de archivos: disco o S3');
   if(discoNames.some(k=>!env[k]))throw Error('Configuración de disco de archivos incompleta');
   const dir=env[discoNames[0]];
   if(!path.isAbsolute(dir)||dir.includes('\0')||dir.split('/').includes('..')||path.resolve(dir)!==path.normalize(dir).replace(/(.)\/$/,'$1'))throw Error('Directorio de archivos inválido: debe ser una ruta absoluta normalizada');

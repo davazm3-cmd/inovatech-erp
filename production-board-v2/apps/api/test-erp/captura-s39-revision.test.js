@@ -207,7 +207,7 @@ test('CA-169 reenvío de la clínica: sin motivo MOTIVO_REQUERIDO; con 501 carac
  const d=await leer(f.k.ctxClinica,f.id),path=`${base}/${f.id}/edicion`;
  const edit=reason=>({...f.body,expected_revision:d.revision,reason,works:f.body.works.map((w,i)=>({...w,work_id:f.saved.works[i].work_id}))});
  const intento=reason=>http.post(admin,path,{edit:edit(reason),expected_admin_revision:d.admin_revision,reenviar:true,quote_reference:null},hc(f.k.ctxClinica));
- const sin=await intento('');assert.equal(sin.status,422,JSON.stringify(sin.body));assert.equal(sin.body.code,'MOTIVO_REQUERIDO');assert.equal(sin.body.message,'Escriba qué corrigió (hasta 500 caracteres).');
+ const sin=await intento('');assert.equal(sin.status,422,JSON.stringify(sin.body));assert.equal(sin.body.code,'MOTIVO_REQUERIDO');assert.equal(sin.body.message,'Escribe qué corrigió (hasta 500 caracteres).');
  const largo=await intento('m'.repeat(501));assert.ok([400,422].includes(largo.status),JSON.stringify(largo.body));
  assert.equal((await leer(f.k.ctxClinica,f.id)).cycle.review_status,'requiere_correccion');assert.equal((await leer(f.k.ctxClinica,f.id)).revision,d.revision);
  const ok=await intento('m'.repeat(500));assert.equal(ok.status,200,JSON.stringify(ok.body));

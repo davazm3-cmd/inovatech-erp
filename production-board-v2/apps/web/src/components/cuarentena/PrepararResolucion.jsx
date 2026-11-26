@@ -54,7 +54,7 @@ export default function PrepararResolucion({ session, eventId, header, onAuth })
       setFlow((f) => ({ ...f, phase: 'preparando' }));
     } catch (failure) {
       const status = authStatus(failure);
-      if (status) onAuth(status); else setNote(failure instanceof PreparationError ? failure.message : 'No se pudo leer el evento para preparar; puede reintentar.');
+      if (status) onAuth(status); else setNote(failure instanceof PreparationError ? failure.message : 'No se pudo leer el evento para preparar; puedes reintentar.');
     } finally { busy.current = false; }
   }, [h, eventId, onAuth]);
 
@@ -75,14 +75,14 @@ export default function PrepararResolucion({ session, eventId, header, onAuth })
       setDraft((d) => ({ ...d, works: d.works.map((x) => (x.ordinal === ordinal ? { ...x, included: true, lines } : x)) }));
     } catch (failure) {
       const status = authStatus(failure);
-      if (status) onAuth(status); else setNote(failure instanceof PreparationError ? failure.message : 'No se pudieron leer las líneas del trabajo; puede reintentar.');
+      if (status) onAuth(status); else setNote(failure instanceof PreparationError ? failure.message : 'No se pudieron leer las líneas del trabajo; puedes reintentar.');
     } finally { busy.current = false; }
   }
   const editLine = (ordinal, skuId, patch) => setDraft((d) => ({ ...d, works: d.works.map((w) => (w.ordinal === ordinal ? { ...w, lines: patch === null ? w.lines.filter((l) => l.sku_id !== skuId) : w.lines.map((l) => (l.sku_id === skuId ? { ...l, ...patch } : l)) } : w)) }));
   const addSku = (ordinal, sku) => setDraft((d) => ({ ...d, works: d.works.map((w) => (w.ordinal === ordinal && !w.lines.some((l) => l.sku_id === sku.sku_id) ? { ...w, lines: [...w.lines, { sku_id: sku.sku_id, sku_code: sku.code, unit: sku.unit, quantity: '', existing: false }] } : w)) }));
 
   function review() {
-    if (h?.state.state_token !== draft.token) { setFlow({ phase: 'inactivo' }); setNote('El borrador se preparó con un estado anterior del evento; revíselo con el estado actual.'); return; }
+    if (h?.state.state_token !== draft.token) { setFlow({ phase: 'inactivo' }); setNote('El borrador se preparó con un estado anterior del evento; revísalo con el estado actual.'); return; }
     const issues = draftIssues(draft);
     if (issues.length) { setNote(issues.join(' ')); return; }
     setNote('');
@@ -105,7 +105,7 @@ export default function PrepararResolucion({ session, eventId, header, onAuth })
       const c = classifyPostFailure(failure);
       if (c.kind === 'rechazo') { definitive(key); apply(key, { phase: 'rechazada', key, rejection: c.rejection, body }); }
       else if (c.kind === 'cerrada_por_clave') { definitive(key); apply(key, { phase: 'cerrada', key, closure: null }); }
-      else if (c.kind === 'invalida') { definitive(key); flowKey.current = null; setFlow({ phase: 'preparando' }); setNote('El servidor rechazó el formato de la solicitud; revise el borrador.'); }
+      else if (c.kind === 'invalida') { definitive(key); flowKey.current = null; setFlow({ phase: 'preparando' }); setNote('El servidor rechazó el formato de la solicitud; revisa el borrador.'); }
       else { apply(key, { phase: 'incierto', key, body }); if (c.kind === 'acceso') onAuth(c.status); }
     } finally { busy.current = false; }
   }
@@ -124,7 +124,7 @@ export default function PrepararResolucion({ session, eventId, header, onAuth })
       else if (flowKey.current === key) setFlow((f) => ({ ...f, phase: 'incierto', unknown: true }));
     } catch (failure) {
       const status = authStatus(failure);
-      apply(key, { phase: 'fallo_consulta', key, error: status ? 'Sin acceso para consultar el resultado; la referencia se conserva.' : 'No se pudo consultar el resultado; la referencia se conserva y puede reintentar.' });
+      apply(key, { phase: 'fallo_consulta', key, error: status ? 'Sin acceso para consultar el resultado; la referencia se conserva.' : 'No se pudo consultar el resultado; la referencia se conserva y puedes reintentar.' });
       if (status) onAuth(status);
     } finally { busy.current = false; }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -145,7 +145,7 @@ export default function PrepararResolucion({ session, eventId, header, onAuth })
       else apply(key, { phase: 'cierre_incierto', key, closeReason: reason });
     } catch (failure) {
       const status = authStatus(failure);
-      if (failure instanceof ApiError && [404, 409].includes(failure.status)) apply(key, { phase: 'fallo_consulta', key, error: `El servidor no aceptó el cierre (${failure.code}); consulte el resultado.` });
+      if (failure instanceof ApiError && [404, 409].includes(failure.status)) apply(key, { phase: 'fallo_consulta', key, error: `El servidor no aceptó el cierre (${failure.code}); consulta el resultado.` });
       else apply(key, { phase: 'cierre_incierto', key, closeReason: reason });
       if (status) onAuth(status);
     } finally { busy.current = false; }
@@ -155,7 +155,7 @@ export default function PrepararResolucion({ session, eventId, header, onAuth })
     if (busy.current) return;
     flowKey.current = null;
     const keep = flow.phase === 'rechazada' && flow.rejection?.code === 'ESTADO_CAMBIADO' ? draft : null;
-    setFlow({ phase: 'inactivo' }); setDraft(keep); setCloseReason(''); setNote(keep ? 'Borrador conservado: actualice el evento y vuelva a revisarlo con el estado actual.' : '');
+    setFlow({ phase: 'inactivo' }); setDraft(keep); setCloseReason(''); setNote(keep ? 'Borrador conservado: actualiza el evento y vuelve a revisarlo con el estado actual.' : '');
   }
 
   // ── Presentación ────────────────────────────────────────────────────────────────────────
@@ -170,7 +170,7 @@ export default function PrepararResolucion({ session, eventId, header, onAuth })
       ? <Button onClick={() => prepare(null)}>Preparar resolución</Button>
       : <p className="text-sm">{h ? explainNotAdmitted(h) : 'Consultando el evento…'}</p>)}
     {flow.phase === 'inactivo' && draft && <div className="space-y-2">
-      <p className="text-sm">Hay un borrador preparado con un estado anterior del evento. Actualice el evento y revíselo con el estado actual; no se reenvía automáticamente.</p>
+      <p className="text-sm">Hay un borrador preparado con un estado anterior del evento. Actualiza el evento y revísalo con el estado actual; no se reenvía automáticamente.</p>
       <Button variant="outline" disabled={!h?.resolution_admitted} onClick={() => prepare(draft)}>Revisar borrador con el estado actual</Button>
     </div>}
 
@@ -184,7 +184,7 @@ export default function PrepararResolucion({ session, eventId, header, onAuth })
     </Resumen>}
 
     {pending && <div role="status" className="space-y-2 rounded-md border border-amber-400 p-2">
-      <p>{flow.unknown ? 'El servidor aún no tiene un resultado para esta intención (resultado todavía no determinado).' : flow.phase === 'cierre_incierto' ? 'Resultado del cierre no confirmado. Consulte el resultado o reintente el mismo cierre.' : flow.error ?? 'Resultado de la autorización desconocido: no se muestra éxito ni rechazo supuesto.'}</p>
+      <p>{flow.unknown ? 'El servidor aún no tiene un resultado para esta intención (resultado todavía no determinado).' : flow.phase === 'cierre_incierto' ? 'Resultado del cierre no confirmado. Consulta el resultado o reintenta el mismo cierre.' : flow.error ?? 'Resultado de la autorización desconocido: no se muestra éxito ni rechazo supuesto.'}</p>
       {flow.recovered && !flow.body && <p className="text-sm">Intención recuperada de este navegador sin su contenido: no se reconstruye ni se reenvía.</p>}
       <div className="flex flex-wrap gap-2">
         <Button variant="outline" onClick={consult}>Consultar resultado</Button>
@@ -201,11 +201,11 @@ export default function PrepararResolucion({ session, eventId, header, onAuth })
     {busyPhase && flow.phase !== 'enviando' && <p role="status">{flow.phase === 'consultando' ? 'Consultando el resultado…' : 'Solicitando el cierre…'}</p>}
 
     {flow.phase === 'confirmada' && <div className="space-y-2 rounded-md border border-green-400 p-2" data-outcome="confirmada">
-      <p role="status">Resolución autorizada (versión {flow.receipt.resolution_version}); consulte el estado de procesamiento.</p>
+      <p role="status">Resolución autorizada (versión {flow.receipt.resolution_version}); consulta el estado de procesamiento.</p>
       {header.error && <p role="alert" className="text-sm">La información del evento no pudo actualizarse; la autorización sigue confirmada.</p>}
       {h && header.rev > flow.rev
-        ? <p className="text-sm" data-processing={h.state.state}>Procesamiento (lectura posterior a la autorización): {PROCESSING[h.state.state] ?? h.state.state}{h.state.selected_resolution_version !== flow.receipt.resolution_version && h.state.state !== 'procesado' ? ' La versión seleccionada leída difiere; actualice.' : ''}</p>
-        : !header.error && <p className="text-sm">Actualice el estado del evento para consultar el procesamiento.</p>}
+        ? <p className="text-sm" data-processing={h.state.state}>Procesamiento (lectura posterior a la autorización): {PROCESSING[h.state.state] ?? h.state.state}{h.state.selected_resolution_version !== flow.receipt.resolution_version && h.state.state !== 'procesado' ? ' La versión seleccionada leída difiere; actualiza.' : ''}</p>
+        : !header.error && <p className="text-sm">Actualiza el estado del evento para consultar el procesamiento.</p>}
       <div className="flex flex-wrap gap-2"><Button variant="outline" onClick={header.load}>Actualizar estado del evento</Button><Button variant="outline" onClick={newIntent}>Preparar otra intención</Button></div>
     </div>}
     {flow.phase === 'rechazada' && (() => {
@@ -218,8 +218,8 @@ export default function PrepararResolucion({ session, eventId, header, onAuth })
         {r.event_association === 'no_verificable' && <p className="text-sm">Rechazo histórico: su asociación con un evento no pudo verificarse; no se atribuye a este evento.</p>}
         {r.event_association !== 'registrada' && r.event_association !== 'no_verificable' && <p className="text-sm">El servidor no indicó la asociación de este rechazo; no se atribuye a este evento.</p>}
         {foreign && <p className="text-sm font-medium">El resultado de esta clave corresponde a otro evento ({r.requested_event_id}); no pertenece al evento abierto y no se aplica aquí.</p>}
-        {!foreign && r.code === 'ESTADO_CAMBIADO' && <p className="text-sm">El borrador se conserva para revisarlo; actualice el evento antes de preparar una intención nueva.</p>}
-        {!foreign && r.code === 'EVENTO_PUBLICADO' && <p className="text-sm">El evento ya fue procesado; consulte su estado. No se intentará otra autorización.</p>}
+        {!foreign && r.code === 'ESTADO_CAMBIADO' && <p className="text-sm">El borrador se conserva para revisarlo; actualiza el evento antes de preparar una intención nueva.</p>}
+        {!foreign && r.code === 'EVENTO_PUBLICADO' && <p className="text-sm">El evento ya fue procesado; consulta su estado. No se intentará otra autorización.</p>}
         <div className="flex flex-wrap gap-2"><Button variant="outline" onClick={header.load}>Actualizar estado del evento</Button>
           <Button variant="outline" onClick={newIntent}>{foreign ? 'Entendido: preparar una intención nueva para este evento' : 'Preparar otra intención'}</Button></div>
       </div>;
@@ -278,7 +278,7 @@ function BuscarSku({ target, setTarget, included, addSku, onAuth }) {
       setResult((old) => (cursor ? (old.query === query && old.next === cursor ? { ...old, items: [...old.items, ...page.items], next: page.next_cursor, error: '' } : old) : { query, items: page.items, next: page.next_cursor, error: '' }));
     } catch (failure) {
       const status = authStatus(failure);
-      if (status) onAuth(status); else if (g === gen.current) setResult((old) => ({ ...old, error: 'No se pudo buscar SKU; puede reintentar.' }));
+      if (status) onAuth(status); else if (g === gen.current) setResult((old) => ({ ...old, error: 'No se pudo buscar SKU; puedes reintentar.' }));
     } finally { busy.current = false; }
   }
   const workLines = new Map(included.map((w) => [w.ordinal, new Set(w.lines.map((l) => l.sku_id))]));

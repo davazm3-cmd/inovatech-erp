@@ -77,20 +77,18 @@ const mensajeRechazo = (e, { economia = true } = {}) => {
   toast.error(describeError(e), extra ? { description: extra } : undefined);
 };
 
-// Revisión del laboratorio antes de producción: aprobar (prioridad, fecha compromiso confirmada, sede; importe congelado
+// Revisión del laboratorio antes de producción: aprobar (prioridad, fecha compromiso confirmada; importe congelado
 // y cargo al cliente) o devolver con observaciones. La fecha sugerida sale de `produccion.plazos`; el revisor la confirma.
 export function RevisarOrdenDialog({ order, open, onOpenChange, onDone }) {
   const { enviarComando } = useCommand();
   const { can } = useSession();
   const captura = useContextosCaptura();
   const cot = useApiQuery(open ? `/tablero/ordenes/${order.id}/cotizacion` : null, { keepPrevious: false });
-  const opciones = useApiQuery(open ? '/tablero/ordenes/opciones' : null);
   const rutasQ = useApiQuery(open ? `/tablero/ordenes/${order.id}/rutas` : null, { keepPrevious: false });
   const [eleccion, setEleccion] = useState({});
   const [modo, setModo] = useState('aprobar');
   const [priority, setPriority] = useState(order.priority || 'normal');
   const [fecha, setFecha] = useState('');
-  const [site, setSite] = useState('none');
   const [incorporar, setIncorporar] = useState(true);
   const [manual, setManual] = useState(false);
   const [monto, setMonto] = useState('');
@@ -99,7 +97,7 @@ export function RevisarOrdenDialog({ order, open, onOpenChange, onDone }) {
   const [busy, setBusy] = useState(false);
   useEffect(() => {
     if (!open) return;
-    setModo('aprobar'); setPriority(order.priority || 'normal'); setFecha(''); setSite('none'); setIncorporar(true);
+    setModo('aprobar'); setPriority(order.priority || 'normal'); setFecha(''); setIncorporar(true);
     setManual(false); setMonto(''); setMotivo(''); setObs(''); setEleccion({});
   }, [open, order.id, order.priority]);
   useEffect(() => { if (cot.data?.suggested_committed_due_date && !fecha) setFecha(cot.data.suggested_committed_due_date); }, [cot.data, fecha]);
@@ -124,7 +122,7 @@ export function RevisarOrdenDialog({ order, open, onOpenChange, onDone }) {
         toast.message(`${order.code} devuelta con observaciones`);
       } else {
         const r = await enviarComando(`/tablero/ordenes/${order.id}/aprobacion`, {
-          expected_revision: c.revision, priority, committed_due_date: fecha, site_id: site === 'none' ? null : site, incorporar,
+          expected_revision: c.revision, priority, committed_due_date: fecha, site_id: null, incorporar,
           ...(manual ? { manual_amount: monto.trim(), manual_reason: motivo.trim() } : {}),
           ...(incorporar && rutasParaEnviar(rutasQ.data?.works, eleccion) ? { rutas: rutasParaEnviar(rutasQ.data?.works, eleccion) } : {}),
         });
@@ -228,16 +226,6 @@ export function RevisarOrdenDialog({ order, open, onOpenChange, onDone }) {
                     <Label className="text-xs">Fecha compromiso</Label>
                     <Input type="date" value={fecha} onChange={(e) => setFecha(e.target.value)} className="h-9" />
                     <span className="text-[10px] text-muted-foreground">Sugerida: {c.suggested_committed_due_date || '—'} (plazos configurados)</span>
-                  </div>
-                  <div className="grid gap-1.5 sm:col-span-2">
-                    <Label className="text-xs">Sede</Label>
-                    <Select value={site} onValueChange={setSite}>
-                      <SelectTrigger className="h-9"><SelectValue /></SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="none">Sin sede asignada</SelectItem>
-                        {(opciones.data?.sites || []).map((s) => <SelectItem key={s.id} value={s.id}>{s.name}</SelectItem>)}
-                      </SelectContent>
-                    </Select>
                   </div>
                 </div>
                 {economia ? (
@@ -361,20 +349,17 @@ export function IncorporarOrdenDialog({ order, open, onOpenChange, onDone }) {
   );
 }
 
-// Cambios controlados tras aprobar: prioridad, fecha compromiso y sede, siempre con motivo (quedan en la bitácora).
+// Cambios controlados tras aprobar: prioridad y fecha compromiso, siempre con motivo (quedan en la bitácora).
 export function CambiarDatosDialog({ order, open, onOpenChange, onDone }) {
   const { enviarComando } = useCommand();
-  const opciones = useApiQuery(open ? '/tablero/ordenes/opciones' : null);
   const [priority, setPriority] = useState(order.priority);
   const [fecha, setFecha] = useState(order.committedDueDate || '');
-  const [site, setSite] = useState('keep');
   const [motivo, setMotivo] = useState('');
   const [busy, setBusy] = useState(false);
-  useEffect(() => { if (open) { setPriority(order.priority); setFecha(order.committedDueDate || ''); setSite('keep'); setMotivo(''); } }, [open, order]);
+  useEffect(() => { if (open) { setPriority(order.priority); setFecha(order.committedDueDate || ''); setMotivo(''); } }, [open, order]);
   const cambios = {
     ...(priority !== order.priority ? { priority } : {}),
     ...(fecha && fecha !== order.committedDueDate ? { committed_due_date: fecha } : {}),
-    ...(site !== 'keep' ? { site_id: site === 'none' ? null : site } : {}),
   };
   const enviar = async () => {
     setBusy(true);
@@ -410,17 +395,6 @@ export function CambiarDatosDialog({ order, open, onOpenChange, onDone }) {
               <Label className="text-xs">Fecha compromiso</Label>
               <Input type="date" value={fecha} onChange={(e) => setFecha(e.target.value)} className="h-9" />
             </div>
-          </div>
-          <div className="grid gap-1.5">
-            <Label className="text-xs">Sede</Label>
-            <Select value={site} onValueChange={setSite}>
-              <SelectTrigger className="h-9"><SelectValue /></SelectTrigger>
-              <SelectContent>
-                <SelectItem value="keep">Sin cambio ({order.sedeNombre || 'sin sede'})</SelectItem>
-                <SelectItem value="none">Sin sede asignada</SelectItem>
-                {(opciones.data?.sites || []).map((s) => <SelectItem key={s.id} value={s.id}>{s.name}</SelectItem>)}
-              </SelectContent>
-            </Select>
           </div>
           <div className="grid gap-1.5">
             <Label className="text-xs">Motivo</Label>
@@ -470,7 +444,7 @@ export function RegresarRevisionDialog({ order, open, onOpenChange, onDone }) {
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2"><RotateCcw className="h-4 w-4" /> Regresar {order.code} a revisión</DialogTitle>
           <DialogDescription>
-            Anula la devolución: la orden vuelve a «En revisión» sin que la clínica la corrija, y se puede aprobar o devolver otra vez. Úselo solo
+            Anula la devolución: la orden vuelve a «En revisión» sin que la clínica la corrija, y se puede aprobar o devolver otra vez. Úsalo solo
             si el laboratorio la devolvió por error. Queda en la actividad de la orden con su motivo.
           </DialogDescription>
         </DialogHeader>

@@ -31,7 +31,7 @@ const linkBody=z.strictObject({context_id:uuid,url:z.string().min(1),additional:
 const discardBody=z.strictObject({context_id:uuid});
 const commitment=z.strictObject({client_work_key:uuid,committed_due_date:z.iso.date(),requested_due_date_response:z.enum(['aceptada','contrapropuesta']).nullable(),
  reason_code:z.string().regex(/^[a-z0-9][a-z0-9_.-]{0,39}$/).nullable(),reason:motivoCaptura().min(1).nullable()});
-const acceptance=z.strictObject({priority:z.enum(['normal','alta','urgente']),site_id:uuid.nullable(),observations:textoCaptura(4000).min(1).nullable(),
+const acceptance=z.strictObject({priority:z.enum(['normal','alta']),site_id:uuid.nullable(),observations:textoCaptura(4000).min(1).nullable(),
  commitments:z.array(commitment).min(1).max(100)});
 const directBody=cuerpoBorradorCaptura.extend({preparation_id:uuid,...archivosDeclaradosCaptura,
  action:z.enum(['registrar','enviar','publicar','registrar_aceptar']),quote_reference:z.string().min(1).max(4096).optional(),acceptance:acceptance.optional()});
@@ -42,7 +42,7 @@ const directReceipt=receiptFrom({operation_id:z.string(),order_id:z.string(),rev
  works:z.array(z.object({client_work_key:z.string(),work_id:z.string(),work_revision:z.string()})),folio:z.string().nullable(),
  review_status:z.string(),published_at:z.unknown(),quote_valid_until:z.string().nullable(),warnings:z.array(z.unknown()).optional(),suggestions:z.array(z.unknown()).optional(),
  request_id:z.string().optional(),review_id:z.string().optional()});
-const invalidMedia='Los archivos o enlaces preparados cambiaron. Vuelva a consultarlos antes de continuar.';
+const invalidMedia='Los archivos o enlaces preparados cambiaron. Vuelve a consultarlos antes de continuar.';
 const tokenHash=(key,suffix)=>createHash('sha256').update(`${key}:${suffix}`).digest('hex');
 
 async function preparation(c,config,auth,id,contextId,{lock=false,write=false}={}){
@@ -51,9 +51,9 @@ async function preparation(c,config,auth,id,contextId,{lock=false,write=false}={
  if(!row)throw new ApiError(404,'NO_ENCONTRADO');
  await autorizarActorCaptura(c,config,auth,{context_id:row.context_id,customer_id:row.customer_id,requesting_dentist_id:row.requesting_dentist_id},{lock:false});
  if(write){
-  if(row.consumed_at)throw new ApiError(409,'PREPARACION_CONSUMIDA','Esta preparación ya se registró. Recupere su resultado.');
-  if(row.discarded_at)throw new ApiError(409,'PREPARACION_DESCARTADA','Esta preparación fue descartada. Cree una nueva.');
-  if(new Date(row.expires_at).getTime()<=Date.now())throw new ApiError(409,'PREPARACION_VENCIDA','La preparación venció. Cree una nueva.');
+  if(row.consumed_at)throw new ApiError(409,'PREPARACION_CONSUMIDA','Esta preparación ya se registró. Recupera su resultado.');
+  if(row.discarded_at)throw new ApiError(409,'PREPARACION_DESCARTADA','Esta preparación fue descartada. Crea una nueva.');
+  if(new Date(row.expires_at).getTime()<=Date.now())throw new ApiError(409,'PREPARACION_VENCIDA','La preparación venció. Crea una nueva.');
  }
  return row;
 }
@@ -218,7 +218,7 @@ export async function registrar({app,pool,config,options={}}){
     await guardarOrdenCaptura(c,config,{auth,key:draftOp,body:clinical});
    await copyMedia(c,config,{auth,key,body,orderId:draft.order_id,files,links,storage});
    if(action!=='publicar')await exigirElementoCaptura(c,config,{orderId:draft.order_id,auth,contextId:body.context_id});
-   const authority=await autoridadCostoNuevoPortal(c,config,auth,clinical,{lock:true});
+   await autoridadCostoNuevoPortal(c,config,auth,clinical,{lock:true});
    rechazarDuplicadoCaptura(await comprobarDuplicadosCaptura(c,config,auth,{orderId:draft.order_id,contextId:body.context_id}));
    await completeSuboperation(c,config,auth,draftOp,draft.order_id,draft);
    let quote=null;

@@ -21,7 +21,7 @@ import {rutaAutomaticaTrabajo, registrarAjustesRuta, ajusteRutaManual} from '../
 import {mensajeObservacionesLargas} from '../../../../shared/captura-textos.mjs';
 import {textoPreciosFaltantes} from '../../../../shared/captura-textos-cotizacion.mjs';
 import {ESTADO_GENERAL_SQL, UNIDADES_LATERAL, COBRO_LATERAL, POR_DECIDIR_SQL, cotizar, sugerirCompromiso, crearCargoDeOrden, eventoOrden,
-  llegoATerminada, MOTIVO_CANCELACION_MAX, validarFechasCabecera} from '../dominio/ordenes.js';
+  llegoATerminada, validarFechasCabecera} from '../dominio/ordenes.js';
 import {incorporarTrabajos, entregarUnidades, cancelarUnidadesDeOrden, bloquearEnviosDe} from '../dominio/flujo.js';
 import {copiarEstadosOdontograma} from '../dominio/captura-odontograma.js';
 import {vistaPreviaCotizacionCaptura} from '../dominio/captura-cotizacion-registro.js';
@@ -69,7 +69,7 @@ async function ajustesPendientes(c, config) {
   return pendientes;
 }
 const idParam = z.strictObject({id: uuid});
-const prioridad = z.enum(['normal', 'alta', 'urgente']);
+const prioridad = z.enum(['normal', 'alta']);
 
 // `materiales`: el estado de materiales de cada orden (una evaluación por reserva); la exportación no lo usa y lo omite (H-12).
 // AUD-131 (aceptada por autorización previa de David, 2026-10-08, noche): con `materiales: 'abiertas'` (la lista) una orden
@@ -272,7 +272,7 @@ export async function registrar({app, pool, config}) {
     dias_historial: z.coerce.number().int().min(0).max(3650).default(60), q: z.string().trim().max(200).default(''),
     estado: z.enum(['all', 'en-revision', 'aprobada', 'en-proceso', 'terminada', 'entregada', 'cancelada', 'historial']).default('all'),
     categoria: z.enum(['all', 'fija', 'removible', 'implantologia', 'barras', 'otros']).default('all'),
-    prioridad: z.enum(['all', 'normal', 'alta', 'urgente']).default('all'), dentista: uuid.optional(),
+    prioridad: z.enum(['all', 'normal', 'alta']).default('all'), dentista: uuid.optional(),
     clinica: z.union([uuid, z.literal('independiente')]).optional(),
     cobranza: z.enum(['all', 'pagado', 'pendiente', 'vencido', 'por-decidir', 'sin-cargo']).default('all'),
     solo_prioritarias: z.boolean().default(false), solo_hoy: z.boolean().default(false), solo_atrasadas: z.boolean().default(false),
@@ -386,7 +386,7 @@ export async function registrar({app, pool, config}) {
         const version=versionDeCorte(compact,'ordenes');
         await persistirVersionLectura(c,config,version);
         trace?.mark('persistir_version');
-        await limpiarVersionesLectura(c,config,version.id);
+        limpiarVersionesLectura(c,pool,config,version.id);
         cut=await guardarConsulta(c, config, auth, 'ordenes', q, {summary:compact.summary,bloques:{id:version.id,total:version.total}});
       }
       trace?.mark('guardar_consulta');
@@ -1181,7 +1181,7 @@ export async function registrar({app, pool, config}) {
         requireAny(auth, ...LEER);
         const q = parse(z.strictObject({dia_desde: z.iso.date().optional(), dia_hasta: z.iso.date().optional()}), req.query ?? {});
         if (q.dia_desde && q.dia_hasta && q.dia_desde > q.dia_hasta) fail(400, 'DATOS_INVALIDOS', 'El intervalo de fechas es inválido.');
-        if (exportando) fail(429, 'EXPORTACION_EN_CURSO', 'Hay otra exportación en curso; inténtelo al terminar.');
+        if (exportando) fail(429, 'EXPORTACION_EN_CURSO', 'Hay otra exportación en curso; inténtalo al terminar.');
         exportando = true; acquired = true;
         const today = await labToday(c, config), calendario = await leerCalendarioPlazos(c, config, today);
         const economia = verEconomia(auth), pacientes = labScope(auth, EXPORTAR_PACIENTES);

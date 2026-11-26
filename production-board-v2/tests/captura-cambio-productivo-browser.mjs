@@ -5,7 +5,7 @@ import {randomUUID} from 'node:crypto';
 import pg from 'pg';
 import {chromium} from 'playwright';
 import {cargarConfig,ownerDb,LAB_ID} from '../apps/api/src/config.js';
-import {capturarConfiguracion,restaurarConfiguracion} from '../apps/api/test-erp/captura-configuracion-fixture.js';
+import {capturarConfiguracion,restaurarConfiguracion,instalarCalendarioSintetico} from '../apps/api/test-erp/captura-configuracion-fixture.js';
 
 const env=process.env,DB=env.ERP_DB_NAME??'';
 if(!/^innovatech_erp_local_test_[a-z0-9_]{1,40}$/.test(DB)||!/^302[1-9]$/.test(env.ERP_WEB_PORT??''))
@@ -29,6 +29,8 @@ const ok=(result,status=200)=>{assert.equal(result.status,status,JSON.stringify(
 
 async function prepareOrder(){
  savedSettings=await capturarConfiguracion(owner,config.labId,['comercial.precios','clientes.estados','finanzas.credito','ordenes.duplicados']);
+ // Aceptar propone la fecha compromiso y exige calendario laboral, que no trae valor de fábrica (S42, DEC-CAP-53).
+ await instalarCalendarioSintetico(owner,config.labId,ADMIN);
  const source=(await q(`SELECT cd.customer_id,cd.dentist_id,cp.status FROM customer_dentists cd
   JOIN customer_profiles cp ON(cp.laboratory_id,cp.customer_id)=(cd.laboratory_id,cd.customer_id)
   WHERE cd.laboratory_id=$1 AND cd.active AND cp.status='activo' ORDER BY cd.customer_id LIMIT 1`,[config.labId]))[0];
@@ -73,11 +75,12 @@ async function prepareOrder(){
   sent_items:[],tooth_states:[],works:[{client_work_key:workKey,catalog_item_id:item,catalog_item_version:'1',quantity:'1',description:'Trabajo ORD-02 E2E SINTÉTICO',instructions:null,urgent:false,requested_due_date:null,
    lines:[{line_no:1,line_key:lineKey,catalog_item_id:item,catalog_item_version:'1',restoration_kind:'definitiva',arch:'superior',teeth:[{tooth:11,role:'unidad'}],connectors:[]}]}]}),201);
  const id=made.order_id;
- ok(await command(`/captura/ordenes/${id}/escaneos`,{context_id:contextId,url:'https://example.com/ord02-e2e-sintetico',replaces_link_id:null}),201);
+ const scan=ok(await command(`/captura/ordenes/${id}/escaneos`,{context_id:contextId,url:'https://example.com/ord02-e2e-sintetico',replaces_link_id:null}),201);
  let state=ok(await getOrder(id,contextId));
  const quote=ok(await command(`/captura/ordenes/${id}/cotizacion`,{context_id:contextId,expected_revision:state.admin_revision,kind:'guardada',reason:null}),201);
  state=ok(await getOrder(id,contextId));
- ok(await command(`/captura/ordenes/${id}/enviar`,{context_id:contextId,expected_revision:state.revision}));
+ // Enviar declara los archivos y enlaces que se vieron (V-ARCHIVOS_DESACTUALIZADOS): aquí, el enlace recién agregado.
+ ok(await command(`/captura/ordenes/${id}/enviar`,{context_id:contextId,expected_revision:state.revision,attachment_ids:[],scan_link_ids:[scan.link_id]}));
  state=ok(await getOrder(id,contextId));
  const date=(await q("SELECT((clock_timestamp()AT TIME ZONE $1)::date+7)::text AS date",[config.laboratoryTimezone]))[0].date;
  ok(await command(`/captura/ordenes/${id}/aceptacion`,{context_id:contextId,expected_revision:state.admin_revision,expected_order_revision:state.revision,

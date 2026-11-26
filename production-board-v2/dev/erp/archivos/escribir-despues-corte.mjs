@@ -20,7 +20,7 @@ export async function escribirDespuesCorte(config) {
     await writer.query(`INSERT INTO sessions(token_hash,laboratory_id,user_id,csrf_token,expires_at,second_factor)
       VALUES($1,$2,$3,$4,clock_timestamp()+interval '1 hour',true)`,[digest(token),lab[0].id,'a0000000-0000-4000-8000-000000000001',csrf]);
     app=await createApp(config); // El proveedor permanece bytea; no se habilita S3.
-    const response=await app.inject({method:'POST',url:`/api/v1/archivos?entidad=orden&id=${order.id}&nombre=posterior-corte-sintetico.pdf&visibilidad=operacional`,
+    const response=await app.inject({method:'POST',url:`/api/v1/archivos?entidad=orden&id=${order.id}&nombre=posterior-corte-sintetico.pdf&visibilidad=interna`,
       headers:{cookie:`innovatech_session=${token}`,origin:config.origin,'x-csrf-token':csrf,'idempotency-key':randomUUID(),'content-type':'application/octet-stream'},
       payload:Buffer.from('%PDF-1.7 posterior al corte SINTETICO')});
     assert.equal(response.statusCode,201,response.body);

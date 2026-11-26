@@ -132,9 +132,9 @@ try{
   await old.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
   const oldExpected=await canonical(old);
   await writerA.query('BEGIN');await writerB.query('BEGIN');
-  await writerA.query(`UPDATE order_admin SET revision=revision+1,priority=CASE WHEN priority='urgente' THEN 'alta' ELSE 'urgente' END
+  await writerA.query(`UPDATE order_admin SET revision=revision+1,priority=CASE WHEN priority='alta' THEN 'normal' ELSE 'alta' END
     WHERE laboratory_id=$1 AND order_id=$2`,[lab,ids[0]]);
-  await writerB.query(`UPDATE order_admin SET revision=revision+1,priority=CASE WHEN priority='urgente' THEN 'alta' ELSE 'urgente' END
+  await writerB.query(`UPDATE order_admin SET revision=revision+1,priority=CASE WHEN priority='alta' THEN 'normal' ELSE 'alta' END
     WHERE laboratory_id=$1 AND order_id=$2`,[lab,ids[1]]);
   await writerB.query('COMMIT');
   await reader.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
@@ -170,7 +170,7 @@ try{
   assert.equal(historic.dirty,2);
   await old.query('ROLLBACK');
   await writerA.query('BEGIN');
-  await writerA.query(`UPDATE order_admin SET revision=revision+1,priority=CASE WHEN priority='urgente' THEN 'alta' ELSE 'urgente' END
+  await writerA.query(`UPDATE order_admin SET revision=revision+1,priority=CASE WHEN priority='alta' THEN 'normal' ELSE 'alta' END
     WHERE laboratory_id=$1 AND order_id=$2`,[lab,ids[0]]);
   await writerA.query('ROLLBACK');
   const rolledBack=await checkSql(setup,'rollback de negocio');

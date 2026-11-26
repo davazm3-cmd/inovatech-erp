@@ -6,6 +6,10 @@ import {join} from 'node:path';
 import {spawnSync} from 'node:child_process';
 import {verificarCompatibilidadCodigo} from '../dev/erp/archivos/version-codigo.mjs';
 import {limpiarDestino} from '../dev/erp/archivos/limpiar-destino.mjs';
+// git se ejecuta sin las variables locales del repositorio (GIT_DIR, GIT_INDEX_FILE, GIT_WORK_TREE…): si esta prueba corre dentro
+// de un gancho de Git, heredarlas haría que `git init`, `git config` y `git commit` del repositorio desechable escribieran en el
+// repositorio real (incidente del 2026-11-22). Se quitan de process.env para que tampoco las herede version-codigo.mjs.
+for (const v of spawnSync('git',['rev-parse','--local-env-vars'],{encoding:'utf8'}).stdout.split('\n').filter(Boolean)) delete process.env[v];
 async function repository(t) {
  const cwd=await mkdtemp(join(tmpdir(),'inovatech-rec-code-'));t.after(()=>rm(cwd,{recursive:true,force:true}));
  const git=(...args)=>{const result=spawnSync('git',['-c','commit.gpgsign=false','-c','core.hooksPath=/dev/null',...args],{cwd,encoding:'utf8'});assert.equal(result.status,0,result.stderr);return result.stdout.trim();};

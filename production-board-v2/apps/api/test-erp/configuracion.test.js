@@ -337,6 +337,27 @@ test('Catálogos técnicos: permisos por catálogo, código único, revisión y 
   assert.equal((await http.post(S.calidad, '/api/v1/configuracion/catalogos/materiales', {code: `m-${sufijo()}`, label: 'X'})).status, 403);
 });
 
+test('ESC-C4: las zonas de entrega guardan color de reparto y días; otros catálogos siguen sin atributos', async () => {
+  const code = `zona-${sufijo()}`;
+  const url = '/api/v1/configuracion/catalogos/zonas';
+  assert.equal((await http.post(S.admin, url, {code, label: 'Zona · SINTÉTICA', attributes: {color: 'fucsia', dias: [1]}})).status, 400, 'color fuera de la paleta');
+  assert.equal((await http.post(S.admin, url, {code, label: 'Zona · SINTÉTICA', attributes: {color: 'rojo', dias: [1, 1]}})).status, 400, 'días repetidos');
+  assert.equal((await http.post(S.admin, url, {code, label: 'Zona · SINTÉTICA', attributes: {color: 'rojo', dias: [8]}})).status, 400, 'día fuera de 1–7');
+  assert.equal((await http.post(S.admin, '/api/v1/configuracion/catalogos/materiales', {code: `m-${sufijo()}`, label: 'X', attributes: {color: 'rojo', dias: []}})).status, 400);
+  let r = await http.post(S.admin, url, {code, label: 'Zona · SINTÉTICA', attributes: {color: 'rojo', dias: [5, 1, 3]}});
+  assert.equal(r.status, 201, JSON.stringify(r.body));
+  const id = r.body.item_id;
+  const leer = async () => (await http.get(S.admin, url)).body.items.find(x => x.id === id);
+  assert.deepEqual((await leer()).attributes, {color: 'rojo', dias: [1, 3, 5]});
+  r = await http.post(S.admin, `${url}/${id}`, {expected_revision: '1', label: 'Zona · SINTÉTICA', description: null, attributes: {color: 'rojo', dias: [1, 3, 5]}, active: true});
+  assert.equal(r.body.revision, '1', 'mismos atributos: sin cambio');
+  r = await http.post(S.admin, `${url}/${id}`, {expected_revision: '1', label: 'Zona · SINTÉTICA', description: null, attributes: {color: null, dias: [2]}, active: true});
+  assert.equal(r.body.revision, '2', JSON.stringify(r.body));
+  r = await http.post(S.admin, `${url}/${id}`, {expected_revision: '2', label: 'Zona · SINTÉTICA', description: null, active: false});
+  assert.equal(r.body.revision, '3');
+  assert.deepEqual((await leer()).attributes, {color: null, dias: [2]}, 'desactivar sin atributos los conserva');
+});
+
 test('Reglas de aviso: canales y audiencia con revisión; correo solo como preferencia', async () => {
   const kind = 'orden.entregada';
   const lista = await http.get(S.lectura, '/api/v1/configuracion/avisos/reglas');

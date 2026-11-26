@@ -1,7 +1,7 @@
 // Cierre 5 · remates (G5R, 2026-10-21): decisión 35 (la ruta heredada no emite orden_enviada), repetición sin motivo (20), pago intacto al descancelar (39)
 // y confirmaciones 18. Datos SINTÉTICOS. Cambia temporalmente configuración global (como captura-s39-ciclo): correr en grupo aislado.
 import {capturarConfiguracion,restaurarConfiguracion,instalarCalendarioSintetico} from './captura-configuracion-fixture.js';
-import test,{before,after}from'node:test';import assert from'node:assert/strict';import{randomUUID}from'node:crypto';import pg from'pg';import{owner,config,USERS,nuevaApp,cliente,sesion,procesarEventos}from'./helpers.js';
+import test,{before,after}from'node:test';import assert from'node:assert/strict';import{randomUUID}from'node:crypto';import{owner,config,USERS,nuevaApp,cliente,sesion}from'./helpers.js';
 let app,http,admin,context,customer,dentist,route,list;
 let configuracionPrevia;
 before(async()=>{
@@ -27,38 +27,14 @@ async function create({count=2,price='100.00',routing=true}={}){
  let state=await dto(id);const quote=await post(`/api/v1/captura/ordenes/${id}/cotizacion`,{context_id:context,expected_revision:state.admin_revision,kind:'guardada',reason:null});assert.equal(quote.status,201,JSON.stringify(quote.body));assert.equal(quote.body.total,price==='0.00'?'0.00':count===2?'200.00':'100.00');
  state=await dto(id);const sent=await post(`/api/v1/captura/ordenes/${id}/enviar`,{context_id:context,expected_revision:state.revision,attachment_ids:[],scan_link_ids:[scan.body.link_id]});assert.equal(sent.status,200,JSON.stringify(sent.body));return{id,items,quoteRevision:quote.body.quote_revision};
 }
-async function accept(f){const state=await dto(f.id),date=(await owner.query("SELECT((clock_timestamp()AT TIME ZONE $1)::date+7)::text AS date",[config.laboratoryTimezone])).rows[0].date;const r=await post(`/api/v1/captura/ordenes/${f.id}/aceptacion`,{context_id:context,expected_revision:state.admin_revision,expected_order_revision:state.revision,expected_order_revision:state.revision,quote_revision:f.quoteRevision,priority:'normal',site_id:null,observations:null,commitments:state.works.map(w=>({work_id:w.work_id,committed_due_date:date,requested_due_date_response:null,reason_code:'otro',reason:'Fecha manual SINTÉTICA sin recepción'}))});assert.equal(r.status,200,JSON.stringify(r.body));return dto(f.id);}
+async function accept(f){const state=await dto(f.id),date=(await owner.query("SELECT((clock_timestamp()AT TIME ZONE $1)::date+7)::text AS date",[config.laboratoryTimezone])).rows[0].date;const r=await post(`/api/v1/captura/ordenes/${f.id}/aceptacion`,{context_id:context,expected_revision:state.admin_revision,expected_order_revision:state.revision,quote_revision:f.quoteRevision,priority:'normal',site_id:null,observations:null,commitments:state.works.map(w=>({work_id:w.work_id,committed_due_date:date,requested_due_date_response:null,reason_code:'otro',reason:'Fecha manual SINTÉTICA sin recepción'}))});assert.equal(r.status,200,JSON.stringify(r.body));return dto(f.id);}
 async function incorporation(f,workIds=null){const state=await dto(f.id);return{path:`/api/v1/captura/ordenes/${f.id}/incorporacion`,body:{context_id:context,expected_revision:state.admin_revision,expected_order_revision:state.revision,quote_revision:f.quoteRevision,work_ids:workIds}};}
-async function enableClinic(){
- const r=(await owner.query('SELECT revision::text FROM customer_portal_settings WHERE laboratory_id=$1 AND customer_id=$2',[config.labId,customer])).rows[0]?.revision??'0';
- const response=await http.post(admin,`/api/v1/captura/clientes/${customer}/politicas`,{who_creates_orders:'ambos',visibility:['ordenes'],branch_required:false,expected_revision:r,reason:'Política SINTÉTICA cancelación'});assert.equal(response.status,200,JSON.stringify(response.body));
-}
 async function reasonFixture(){await owner.query("INSERT INTO tech_catalog_items(laboratory_id,id,catalog_key,code,label,attributes)VALUES($1,$2,'motivos_cancelacion','cancel-s37','Cancelación SINTÉTICA',$3)ON CONFLICT(laboratory_id,catalog_key,code)DO NOTHING",[config.labId,randomUUID(),JSON.stringify({exige_orden_relacionada:false})]);}
 async function cancel(f,key=randomUUID()){const d=await dto(f.id);return post(`/api/v1/captura/ordenes/${f.id}/cancelacion`,{context_id:context,expected_revision:d.admin_revision,reason_code:'cancel-s37',reason_text:'Motivo S37 SINTÉTICO'},{key});}
 async function incorporate(f){await accept(f);const req=await incorporation(f);const r=await post(req.path,req.body);assert.equal(r.status,200,JSON.stringify(r.body));return r.body;}
-async function makeReady(unitId){
- let revision=(await owner.query('SELECT revision::text FROM production_units WHERE laboratory_id=$1 AND id=$2',[config.labId,unitId])).rows[0].revision;
- const tech=await sesion('tecnico'),quality=await sesion('calidad');let atQuality=false;
- for(let i=0;i<30;i++){const r=await http.post(tech,`/api/v1/produccion/unidades/${unitId}/avance`,{expected_revision:revision});if(r.status===409&&r.body.code==='CALIDAD_PENDIENTE'){atQuality=true;break;}assert.equal(r.status,200,JSON.stringify(r.body));revision=r.body.revision;if(r.body.station==='calidad'){atQuality=true;break;}}
- assert.equal(atQuality,true,'La ruta sintética debe alcanzar Calidad mediante avances reales');
- const checks=await http.get(quality,'/api/v1/calidad/checklists');assert.equal(checks.status,200,JSON.stringify(checks.body));const check=checks.body.items[0];assert.ok(check);
- const inspected=await http.post(quality,`/api/v1/calidad/unidades/${unitId}/inspeccion`,{expected_revision:revision,checklist_id:check.id,checklist_version:check.current_version,results:check.items.map(i=>({item_id:i.id,...(i.type==='check'?{checked:true}:{value:'ok'})})),outcome:'aprobada',materials_justification:'Ensayo SINTÉTICO sin receta de materiales'});assert.equal(inspected.status,200,JSON.stringify(inspected.body));assert.equal(inspected.body.status,'lista');
-}
 const U=id=>`/api/v1/captura/ordenes/${id}`;
 const reasonBody=async(f,extra={})=>({context_id:context,expected_revision:(await dto(f.id)).admin_revision,reason_code:'ensayo-circuito',reason_text:'Motivo S37 SINTÉTICO',...extra});
-const codigo=r=>r.body?.code;
 async function entregarUnidad(unitId){await owner.query("UPDATE production_units SET status='entregada',quality_status='aprobada',delivered_at=clock_timestamp(),revision=revision+1 WHERE laboratory_id=$1 AND id=$2",[config.labId,unitId]);}
-async function eventos(id,type){return(await owner.query('SELECT id,detail FROM order_events WHERE laboratory_id=$1 AND order_id=$2 AND type=$3',[config.labId,id,type])).rows;}
-async function conRolAdministrar(fn){
- const role=randomUUID(),ctx=randomUUID();
- await owner.query('INSERT INTO roles(laboratory_id,id,label)VALUES($1,$2,$3)',[config.labId,role,'Administrador de órdenes S37 SINTÉTICO']);
- await owner.query("INSERT INTO role_permissions(id,laboratory_id,role_id,permission,scope,dentist_id)VALUES($1,$2,$3,'ordenes.administrar','laboratorio',NULL)",[randomUUID(),config.labId,role]);
- await owner.query("INSERT INTO order_contexts(laboratory_id,id,user_id,kind,customer_id,capture_duty)VALUES($1,$2,$3,'lab_staff',$4,'reception')",[config.labId,ctx,USERS.coordinador,customer]);
- for(const p of['orders.read','orders.create'])await owner.query('INSERT INTO order_context_grants(laboratory_id,context_id,permission)VALUES($1,$2,$3)',[config.labId,ctx,p]);
- try{return await fn({role,ctx,asignar:()=>owner.query('INSERT INTO user_roles(laboratory_id,user_id,role_id)VALUES($1,$2,$3)',[config.labId,USERS.coordinador,role])});}
- finally{await owner.query('DELETE FROM user_roles WHERE laboratory_id=$1 AND role_id=$2',[config.labId,role]);await owner.query('DELETE FROM role_permissions WHERE laboratory_id=$1 AND role_id=$2',[config.labId,role]);await owner.query('DELETE FROM roles WHERE laboratory_id=$1 AND id=$2',[config.labId,role]);}
-}
-async function portalCtx(userKey,kind='clinic_admin'){const ctx=randomUUID();await owner.query("INSERT INTO order_contexts(laboratory_id,id,user_id,kind,customer_id)VALUES($1,$2,$3,$4,$5)",[config.labId,ctx,USERS[userKey],kind,customer]);for(const p of['orders.read','orders.create'])await owner.query('INSERT INTO order_context_grants(laboratory_id,context_id,permission)VALUES($1,$2,$3)',[config.labId,ctx,p]);return{session:await sesion(userKey),ctx};}
 
 import{capturarOrden as capturarHeredada}from'./helpers.js';
 import{errorDientesFueraAlCambiarDenticion}from'../src/captura-errors.js';
@@ -81,7 +57,7 @@ test('decisión 20 (repetición): sin motivo responde 422 MOTIVO_REQUERIDO con e
  const antes=(await owner.query('SELECT count(*)::int AS n FROM order_repetitions WHERE laboratory_id=$1',[config.labId])).rows[0].n;
  for(const motivo of[{},{reason_code:''}]){
   const r=await post(`${U(f.id)}/repeticiones`,{capture,original_order_revision:d.revision,nonconformity_id:nc.body.nc_id,work_mappings:[{original_work_id:workId,client_work_key:nueva}],...motivo});
-  assert.equal(r.status,422,JSON.stringify(r.body));assert.equal(r.body.code,'MOTIVO_REQUERIDO');assert.equal(r.body.message,'Escriba el motivo de la repetición.');
+  assert.equal(r.status,422,JSON.stringify(r.body));assert.equal(r.body.code,'MOTIVO_REQUERIDO');assert.equal(r.body.message,'Escribe el motivo de la repetición.');
  }
  assert.equal((await owner.query('SELECT count(*)::int AS n FROM order_repetitions WHERE laboratory_id=$1',[config.labId])).rows[0].n,antes);
 });
@@ -108,7 +84,7 @@ test('decisión 39: descancelar una orden con pago aplicado deja el pago idénti
 });
 test('decisión 18: los dientes de avisos y textos salen en orden de boca (18→28, 38→48)',()=>{
  const e=errorDientesFueraAlCambiarDenticion('infantil',[48,38,21,11,18,28]);
- assert.equal(e.message,'Con la dentición infantil quedan fuera los dientes 18, 11, 21, 28, 38 y 48. Quítelos de sus líneas antes de cambiarla.');
+ assert.equal(e.message,'Con la dentición infantil quedan fuera los dientes 18, 11, 21, 28, 38 y 48. Quítalos de sus líneas antes de cambiarla.');
  assert.deepEqual(e.field_errors[0].dientes,[18,11,21,28,38,48]);
  assert.ok(avisoTemporalesOmitidos([{tooth:65},{tooth:55},{tooth:16}]).includes('dientes temporales 16, 55 y 65'));
 });

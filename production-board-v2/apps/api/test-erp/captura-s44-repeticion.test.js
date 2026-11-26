@@ -76,11 +76,7 @@ function cuerpoRepeticion(f,{reason,header={},dentistId=dentist,ctx=context,cust
  return{capture,original_order_revision:f.source.revision,reason_code:reason,reason_text:reasonText,nonconformity_id:nonconformityId,work_mappings:[{original_work_id:original,client_work_key:clientWork}]};
 }
 const repetir=(f,{ctx=context,session=admin,...options}={})=>http.post(session,`/api/v1/captura/ordenes/${f.id}/repeticiones`,cuerpoRepeticion(f,{ctx,...options}),{extraHeaders:{'x-order-context':ctx}});
-const contar=async(sql,params=[])=>(await owner.query(sql,[config.labId,...params])).rows[0].n;
-const totalOrdenes=()=>contar('SELECT count(*)::int n FROM orders WHERE laboratory_id=$1');
 async function cotizacion(id,ctx=context){const r=await http.raw(admin,{url:`/api/v1/captura/ordenes/${id}/cotizacion`,headers:{'x-order-context':ctx}});assert.equal(r.status,200,JSON.stringify(r.body));return r.body.current;}
-async function contexto(kind,customerId,grants=['orders.read','orders.create']){const id=randomUUID();await owner.query('INSERT INTO order_contexts(laboratory_id,id,user_id,kind,customer_id)VALUES($1,$2,$3,$4,$5)',[config.labId,id,USERS.admin,kind,customerId]);for(const permission of grants)await owner.query('INSERT INTO order_context_grants(laboratory_id,context_id,permission)VALUES($1,$2,$3)',[config.labId,id,permission]);return id;}
-const fechaMas=async dias=>(await owner.query("SELECT((clock_timestamp()AT TIME ZONE $1)::date+$2::int)::text AS d",[config.laboratoryTimezone,dias])).rows[0].d;
 
 
 test('CA-203 (S44-T2): el DTO de lectura trae folio original, motivo y trato para la etiqueta; la original no tiene repetición',async()=>{

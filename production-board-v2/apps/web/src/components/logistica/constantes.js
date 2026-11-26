@@ -51,7 +51,6 @@ export const COBRO_ESTADOS = {
 };
 
 export const PRIORIDADES = {
-  urgente: { label: 'Urgente', tone: 'red' },
   alta: { label: 'Alta', tone: 'orange' },
   normal: { label: 'Normal', tone: 'slate' },
 };

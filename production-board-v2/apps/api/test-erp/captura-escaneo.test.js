@@ -1,5 +1,5 @@
 import test,{before,after} from 'node:test';import assert from 'node:assert/strict';import {randomUUID} from 'node:crypto';
-import {owner,config,USERS,sesion,nuevaApp,cliente,capturarOrden} from './helpers.js';
+import {owner,config,sesion,nuevaApp,cliente,capturarOrden} from './helpers.js';
 let app,http,admin,recepcion,orden;before(async()=>{app=await nuevaApp({dispatcher:false});http=cliente(app);admin=await sesion('admin');recepcion=await sesion('recepcion');orden=await capturarOrden(http,recepcion);});after(async()=>{await app?.close();await owner.end();});
 const path=()=>`/api/v1/captura/ordenes/${orden.orderId}/escaneos`;
 const revisions=async()=> (await owner.query('SELECT o.revision::text AS order_revision,o.header_revision::text,a.revision::text AS admin_revision FROM orders o JOIN order_admin a ON(a.laboratory_id,a.order_id)=(o.laboratory_id,o.id) WHERE o.laboratory_id=$1 AND o.id=$2',[config.labId,orden.orderId])).rows[0];
@@ -12,7 +12,7 @@ test('CA246: reemplazo, adicional e histórico conservan autor, fecha, eventos y
  const extra=await http.post(admin,path(),{url:'https://escaneos.ejemplo.test/3',additional:true});
  assert.equal(extra.status,201,JSON.stringify(extra.body));assert.equal(extra.body.replaces_link_id,null);third=extra.body.link_id;assert.deepEqual(await revisions(),before);
  const old=await http.post(admin,path(),{url:'https://escaneos.ejemplo.test/4',replaces_link_id:first});
- assert.equal(old.status,409);assert.equal(old.body.code,'ENLACE_NO_VIGENTE');assert.equal(old.body.message,'El enlace que quiere reemplazar ya no está vigente. Revise los enlaces de la orden y vuelva a intentarlo.');
+ assert.equal(old.status,409);assert.equal(old.body.code,'ENLACE_NO_VIGENTE');assert.equal(old.body.message,'El enlace que quiere reemplazar ya no está vigente. Revisa los enlaces de la orden y vuelve a intentarlo.');
  const missing=await http.post(admin,path(),{url:'https://escaneos.ejemplo.test/4'});assert.equal(missing.status,422);assert.equal(missing.body.code,'ENLACE_REEMPLAZO_REQUERIDO');
  const items=(await http.get(admin,path())).body.items;
  assert.deepEqual(items.filter(x=>x.current).map(x=>x.id).sort(),[second,third].sort());

@@ -9,12 +9,13 @@ import {chromium} from 'playwright';
 import pg from 'pg';
 import {elegirDentista} from './_selector-dentista.mjs';
 import {cargarConfig,ownerDb,LAB_ID} from '../apps/api/src/config.js';
+import {tmpdir} from 'node:os';
 const env=process.env;
 if(!/^innovatech_erp_local_test_[a-z0-9_]{1,40}$/.test(env.ERP_DB_NAME??'')||!/^302[1-9]$/.test(env.ERP_WEB_PORT??'')||!/^312[1-9]$/.test(env.ERP_API_PORT??'')||!env.ERP_OIDC_PORT)throw new Error('Exige base/web/API/OIDC propios del arnés.');
 const base=`http://127.0.0.1:${env.ERP_WEB_PORT}`,run=randomUUID().slice(0,8),lab=LAB_ID;
 const users={admin:'a0000000-0000-4000-8000-000000000001',portal:'a0000000-0000-4000-8000-000000000006'};
 const f=Object.fromEntries(['customer','dentist','item','money','staff','laboratory','laboratoryIndependent','clinicDentistContext','independentContext'].map(k=>[k,randomUUID()]));
-const evidence=join(env.ERP_CAPTURA_EVIDENCIA_DIR??'/private/tmp/captura-portal-browser-evidencia',run);
+const evidence=join(env.ERP_CAPTURA_EVIDENCIA_DIR??join(tmpdir(),'captura-portal-browser-evidencia'),run);
 const patient=()=>`Paciente navegador PORTAL SINTÉTICO ${randomUUID()}`;
 async function fixture(db){const c=await db.connect();try{await c.query('BEGIN');
  await c.query("INSERT INTO customers(laboratory_id,id,kind,display_name)VALUES($1,$2,'clinic',$3)",[lab,f.customer,`Clínica navegador SINTÉTICA ${run}`]);
@@ -132,7 +133,7 @@ test('Portal123/118 real: costo explícito, cambio de precio, conversión clíni
  await savedQuote.getByText('$1,150.00',{exact:false}).first().waitFor();
  for(const contextId of [f.staff,f.clinicDentistContext]){
   await page.goto(`${base}/captura/ordenes/${saved.order_id}?context=${contextId}`);
-  await page.getByText(`Referencia: ${saved.order_id}`).waitFor();
+  await page.locator(`[data-order-id="${saved.order_id}"]`).waitFor({state:'attached'});
   assert.equal(await page.getByRole('region',{name:'Cotización de la orden'}).count(),0,
    `${contextId}: sin importe guardado en pantalla`);
  }

@@ -29,7 +29,7 @@ test('S2-A P1–P5 navegador: cuatro contextos muestran borrador, urgencia, devo
  try{const rows=await setup(db);browser=await chromium.launch();logged=await login(browser);const page=logged.page;
   for(const row of rows.filter(row=>row.patient_reference.startsWith('P2-P3'))){
    await page.goto(`${base}/captura/ordenes/${row.id}?context=${row.context_id}`);
-   await page.getByText(`Referencia: ${row.id}`).waitFor();
+   await page.locator(`[data-order-id="${row.id}"]`).waitFor({state:'attached'});
    assert.equal(await page.getByRole('textbox',{name:/Nombre o referencia del paciente/}).inputValue(),row.patient_reference);
    assert.equal(await page.getByRole('checkbox',{name:'Urgente'}).first().isChecked(),true,row.kind);
    const esLab=['lab_staff','lab_admin','technician'].includes(row.kind);
@@ -50,7 +50,7 @@ test('S2-A P1–P5 navegador: cuatro contextos muestran borrador, urgencia, devo
    assert.equal((await db.query('SELECT count(*)::int AS n FROM order_change_requests WHERE laboratory_id=$1 AND order_id=$2',[LAB_ID,row.id])).rows[0].n,before+1);
    const submitted=rows.find(item=>item.kind===row.kind&&item.patient_reference.startsWith('Paciente P1–P5'));assert.ok(submitted);
    await page.goto(`${base}/captura/ordenes/${submitted.id}?context=${submitted.context_id}`);
-   await page.getByText(`Referencia: ${submitted.id}`).waitFor();
+   await page.locator(`[data-order-id="${submitted.id}"]`).waitFor({state:'attached'});
    const lab=(await db.query("SELECT id FROM order_contexts WHERE laboratory_id=$1 AND user_id=$2 AND kind='lab_staff' AND customer_id=$3 AND capture_duty='reception' ORDER BY id DESC LIMIT 1",[LAB_ID,user,row.customer_id])).rows[0];assert.ok(lab,row.kind);
    const returned=await post(page,`/captura/ordenes/${submitted.id}/devolucion`,{context_id:lab.id,expected_revision:submitted.admin_revision,expected_order_revision:submitted.revision,observations:`Devolución navegador ${row.kind} SINTÉTICA`});
    assert.equal(returned.status(),200,`${row.kind}: ${await returned.text()}`);

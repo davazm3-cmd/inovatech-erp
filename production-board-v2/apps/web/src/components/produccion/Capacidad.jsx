@@ -155,7 +155,7 @@ const Capacidad = ({ model }) => {
           recién instalado aún no tiene estaciones con capacidad. */}
       {pron && !pron.limitante && (
         <section className="rounded-xl border bg-card p-4" data-testid="capacidad-sin-estaciones">
-          <SectionHeader title="Pronóstico · próxima semana" description="Sin estaciones con capacidad configurada: el pronóstico se calcula con la estación de menor capacidad. Configúrelas en Configuración › Estaciones." />
+          <SectionHeader title="Pronóstico · próxima semana" description="Sin estaciones con capacidad configurada: el pronóstico se calcula con la estación de menor capacidad. Configúralas en Configuración › Estaciones." />
         </section>
       )}
       {pron?.limitante && (

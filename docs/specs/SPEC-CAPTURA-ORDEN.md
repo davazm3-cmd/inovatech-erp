@@ -21,6 +21,11 @@ que ese documento marca «Decide David» (§3 de ese documento) esperan su respu
   retiran el descuento del dentista (R-107, PR #135, migración 223), el descuento manual por línea (R-104, R-105, R-235 y
   la parte de descuento de R-236) y el ajuste «−» (R-106 queda solo con «+»). El recargo de urgencia se queda, sobre el
   subtotal del trabajo (R-108). En construcción en la rama `feat/c2-pago-anticipado` (migraciones 223 a 225).
+  **Grupos de pago (C11, decidido el 2026-11-19, por construir):** la regla general no cambia: todo cliente paga la lista y recibe el
+  descuento solo con pronto pago (R-251). Dirección o Administración pueden poner a un cliente en un grupo de pago (R-253,
+  nueva): «Volumen» (cobro mensual y descuento fijo en todos sus trabajos aunque tenga adeudo, con el mismo % y el mismo
+  cálculo; excepción a ARR-02 y C10) o «Pago semanal» (sin descuento fijo; el pronto pago sigue igual). Nunca dos
+  descuentos.
 - **Una sola lista y urgencia por casilla (C1 y N1, David 2026-11-09):** los segmentos de cliente (Premium, pronto pago,
   estándar, convenio, riesgo, independiente) dejan de existir como herramienta comercial: no cotizan, no descuentan, no
   se configuran ni se asignan. La prioridad del precio es: precio conservado > lista propia del cliente («precio
@@ -30,7 +35,9 @@ que ese documento marca «Decide David» (§3 de ese documento) esperan su respu
 - **Forma de pago e IVA (C3, C4, N2 e I-2):** en efectivo, sin IVA; por transferencia, más IVA sobre el total de la orden,
   y ese IVA se guarda en la orden al registrar el pago (N2). El pago registra su forma. El cobro mensual es una casilla por
   cliente en Configuración, como «Urgencia por cliente»; el laboratorio la enciende para los dos dentistas que pasan de
-  $45 000 al mes, sin cálculo automático (I-2). Por construir.
+  $45 000 al mes, sin cálculo automático (I-2). Por construir. **Precisa (C11, decidido el 2026-11-19, por construir):** esa casilla es el
+  grupo de pago «Volumen» de R-253 (las dos clínicas de C4 e I-2), que además da el descuento fijo; el cobro semanal de
+  COB-02 (dos doctores) es el grupo «Pago semanal». Un cliente está en un solo grupo a la vez.
 - **Prueba de resina (CAP-02):** en Implantología es un prototipo de la restauración final, ligada al trabajo de esa
   prótesis, y puede hacerse dos o más veces. R-136 se aplica así: el catálogo de Implantología ofrece «Prueba de resina» y
   el máximo de `ordenes.pruebas`, si se configura, no baja de 2.
@@ -400,7 +407,7 @@ como lo pide esta SPEC.
 | **Notas internas** | Texto del laboratorio que la clínica nunca ve (4,000 caracteres). | `order_notes` (`migrations/022_flujo.sql:307-338`) | DP26; H-120 |
 | **Chat de la orden** | Hilo de mensajes de una orden entre la clínica o el dentista independiente y el laboratorio. Los mensajes no se editan ni se borran (2,000 caracteres) y el hilo se cierra con la orden. No es una nota interna: lo ven los dos lados. | No existe (E-01) | DEC-CAP-44; DP26 |
 | **Observaciones de la devolución** | Lo que el laboratorio escribe al devolver un pedido. Las lee quien debe corregir. | `order_reviews.observations` | — |
-| **Archivo** | Adjunto de la orden. Visibilidad: operacional (ambos lados), comercial (solo quien ve dinero) o interna (solo el laboratorio). El laboratorio puede reclasificarlo con motivo (R-147). | `attachments`, `attachment_contents` (`migrations/019_base_modulos.sql:188-221`) | DP26; H-140 |
+| **Archivo** | Adjunto de la orden. Visibilidad: compartida (laboratorio y clínica), comercial (solo quien ve dinero) o interna (solo el laboratorio). El laboratorio puede reclasificarlo con motivo (R-147). | `attachments`, `attachment_contents` (`migrations/019_base_modulos.sql:188-221`) | DP26; H-140 |
 | **Enlace de escaneo** | Dirección web del escaneo (2,048 caracteres). | No existe | H-108; DP25 |
 | **Folio** | Identificador visible que asigna el sistema cuando la orden deja de ser privada; un borrador no lo tiene (DEC-CAP-79). Nunca se reutiliza. | `order_admin.folio`; ajuste `ordenes.folio` | H-143; H-169 |
 | **Folio externo** | Retirado por decisión de David (2026-10-05, DEC-CAP-81): no existe. Si el pedido llega en una hoja con un folio anterior a la aplicación, la orden se captura sin ese folio; el único folio es el que da el sistema (R-35). | — | DEC-CAP-81; H-143 |
@@ -435,7 +442,8 @@ como lo pide esta SPEC.
 | **Segmento** | **Retirado (C1, David 2026-11-09):** ya no existe como herramienta comercial; había sido la regla de precio de un grupo de clínicas y dentistas. No cotiza, no descuenta, no se configura ni se asigna. | `customer_segments` y `customer_segment_scopes` se conservan sin uso, para lo histórico | C3; DP3; H-15 |
 | **Descuento del dentista** | Descuento propio de un dentista. Se suma solo si el laboratorio lo activa. | No existe | DP3 |
 | **Descuento por línea** | **Retirado (C5 e I-3, David 2026-11-09).** Antes: descuento que el laboratorio ponía en una línea, nunca mayor que la línea. | Retirado | DP6; H-43; C5 |
-| **Pago anticipado (10 %)** | Pago de la orden completa, ligado a ella y registrado antes de pasar a producción, que da el único descuento del sistema: el % de Configuración sobre el total de la cotización. Solo si el cliente no debe nada (R-251). | `order_prepayments` (migración 225) | C1, C2, C5, C10; COB-04 |
+| **Pago anticipado (10 %)** | Pago de la orden completa, ligado a ella y registrado antes de pasar a producción, que da el único descuento del sistema: el % de Configuración sobre el total de la cotización. Solo si el cliente no debe nada (R-251). El grupo de pago «Volumen» recibe el mismo % sin este pago (R-253; C11, decidido el 2026-11-19, por construir). | `order_prepayments` (migración 225) | C1, C2, C5, C10, C11; COB-04 |
+| **Grupo de pago** | Grupo al que Dirección o Administración agregan a un cliente (clínica o doctor) en Configuración › Clientes › «Grupos de pago»: «Volumen: cobro mensual y descuento fijo» (aunque tenga adeudo) o «Pago semanal» (paga cada semana, sin descuento fijo). Sin grupo rige la regla general (R-251). Un cliente, un solo grupo a la vez. No es un segmento de precio (C1). (R-253; C11, decidido el 2026-11-19, por construir) | Por definir al construir (migración nueva) | C4, C11; COB-02 |
 | **Cliente técnico** | Técnico dental con laboratorio propio que encarga a Inovatech trabajos que él no hace. Es una cuenta propia como el dentista independiente, con su ficha de doctor del mismo nombre (R-252). | `customer_profiles.is_technician` (migración 224) | C2 2026-11-10 noche; C6 |
 | **Recargo de urgencia** | % que el laboratorio fija en cada trabajo urgente, con hasta 2 decimales. Va al final, sobre el importe ya calculado completo del trabajo, como renglón propio del desglose. | No existe (solo `order_admin.priority`) | C11; DP2; DEC-CAP-50; DEC-CAP-62 |
 | **Base del recargo** | Subtotal del trabajo: todo lo que va antes del recargo. Ya no se resta un descuento del dentista (C5, 2026-11-09). | No existe | DP2; C5 |
@@ -560,7 +568,7 @@ lee el detalle clínico (O-2, D5); los contextos solo los crean el propietario o
 | Cotización previa | `ordenes.revisar` más economía. Sin economía, solo la lista de conceptos sin precio | Administración; Coordinación solo ve los faltantes | `src/modulos/tablero-ordenes.js:135, 158-162` |
 | Cuenta del cliente: cargos, pagos, saldo y crédito | `finanzas.leer`, en Finanzas (fuera de la captura) | Administración, Finanzas, Dirección | `migrations/024_cxc.sql` |
 | Notas internas | Leer: `ordenes.leer` o `produccion.leer`. Escribir: `ordenes.gestionar`, `produccion.operar` o `calidad.inspeccionar` | Todos leen; escriben Administración, Recepción, Coordinación, Técnico y Calidad | `src/modulos/tablero-ordenes.js:410` |
-| Archivos operacionales e internos | `ordenes.leer`, `produccion.leer` o `calidad.leer` | Todos | `src/modulos/tablero-ordenes.js:68` |
+| Archivos internos | `ordenes.leer`, `produccion.leer` o `calidad.leer` | Todos | `src/modulos/tablero-ordenes.js:68` |
 | Archivos comerciales | Además, `ordenes.economia` o `finanzas.leer` | Administración, Finanzas, Dirección | `src/modulos/archivos.js:12` |
 | Clientes y dentistas del laboratorio | `dentistas.leer` | Administración, Recepción, Coordinación, Finanzas, Logística, Dirección | `src/modulos/dentistas.js:20` |
 | Bitácora de la orden | `ordenes.leer` (actividad de la orden); `auditoria.leer` (auditoría general) | Todos; la auditoría general, Administración y Dirección | `migrations/022_flujo.sql:170-185`; `migrations/019_base_modulos.sql:131-143` |
@@ -579,7 +587,7 @@ lee el detalle clínico (O-2, D5); los contextos solo los crean el propietario o
 | Cotización previa: el precio del laboratorio de cada renglón mientras captura | Sí (R-22, R-233) | No | No | Sí (R-22, R-233) | Decisión de David (2026-10-05), que cambia DP26 en esta parte; DP21 |
 | Cuenta: cargos, pagos y saldo | Sí, de toda la clínica y por dentista (cargos por orden agrupados por el dentista solicitante, con subtotal; decisión de David, 2026-10-21), si la política «Qué ve la clínica» incluye «Estado de cuenta» (R-229) [I] | **Nunca** | **Nunca** | Sí, la suya | DP21; ACC-02; ACC-03 |
 | Notas internas del laboratorio | No | No | No | No | DP26 |
-| Archivos operacionales | Sí | Sí | Sí | Sí | `src/order-access.js:159-166` |
+| Archivos internos | Sí | Sí | Sí | Sí | `src/order-access.js:159-166` |
 | Archivos comerciales | Sí | No | No | Sí | `src/order-access.js:161-164`; ACC-03 |
 | Archivos internos | No | No | No | No | DP26; `migrations/019_base_modulos.sql:195` |
 | Clientes y dentistas del laboratorio | No. Solo los dentistas vinculados a su clínica, para elegir al solicitante | Igual; al personal que el laboratorio restringió, solo los dentistas asignados o los de las sucursales asignadas (sin asignación, toda la clínica; DEC-CAP-39) | Solo él mismo | Solo él mismo | DP26; `src/app.js:78-91` |
@@ -5322,6 +5330,9 @@ une —`revisada_conforme` exige `approved_at`, y `approved_at` fija el importe�
   (por validar o validado) que cubre el total con el 10 % y el cliente no debe nada, el cargo nace con el descuento y ese
   pago se aplica primero a este cargo (R-251). Los anticipos ligados a otra orden no se aplican a este cargo. Con pago por
   transferencia, el IVA se guarda en la orden (C3, N2).
+- **Precisa (C11, decidido el 2026-11-19, por construir):** si al pasar a producción el cliente está en el grupo «Volumen» (R-253), el cargo
+  nace con el descuento sin anticipo y aunque tenga adeudo; si además hay un anticipo, se aplica como pago y el descuento
+  es uno solo. El grupo que cuenta es el vigente al pasar a producción; los cargos ya nacidos no cambian.
 
 El cargo de la orden **debe** crearse una sola vez, en el mismo comando que la pasa a producción y congela su importe, con
 su desglose. Aceptar no crea cargo. Hay un solo cargo por orden, como hoy (`migrations/024_cxc.sql:38`), también con
@@ -5362,6 +5373,11 @@ del paso a producción. Congelar el precio es parte del comando que pasa a produ
 
 ##### R-251 · 10 % por pago anticipado: la única rebaja
 
+- **Precisa (C11, decidido el 2026-11-19, por construir):** esta es la regla general para todo cliente, clínica o doctor: precio de lista, y
+  el descuento configurado solo con pronto pago (pago completo antes de producción y sin adeudo). Vale igual para el grupo
+  «Pago semanal». La única excepción es el grupo «Volumen» (R-253), que recibe el mismo % sin pago anticipado y aunque
+  tenga adeudo; para ese grupo Recepción no ve el cuadro de pronto pago y nunca se aplican dos descuentos.
+
 Fuente: C1, C2, C5 e I-1 (David, 2026-11-09), N2 (2026-11-09), C10 y COB-04 (2026-11-10) y las decisiones de David del
 2026-11-10 (noche), en `docs/DECISIONES-RESPUESTAS-LABORATORIO-20261109.md` §3 y §12. Prevalece sobre R-104 a R-107 y R-235.
 
@@ -5379,6 +5395,9 @@ Fuente: C1, C2, C5 e I-1 (David, 2026-11-09), N2 (2026-11-09), C10 y COB-04 (202
   (R-110). Va en la cotización, no en una nota de crédito (N2).
 - **Quién lo aplica.** No hay interruptor general. La recepcionista registra el pago anticipado de la orden y decide si
   aplica el 10 %; es un pago manual, con la misma facultad que los demás (`payments.manual.record`).
+- **Precisa (C11, decidido el 2026-11-19, por construir): la facultad se delega.** El rol Atención a clientes no trae `payments.manual.record`
+  de fábrica y no se cambia: Administración la da a cada recepcionista en Configuración (pagos manuales). Es un paso
+  obligatorio del arranque del laboratorio; sin él, Recepción no puede registrar el anticipo (403 `FACULTAD_PAGO_REQUERIDA`).
 - **Candado de Caja.** Caja (`logistica.caja` o `finanzas.cobranza`) valida después que el dinero llegó y está ligado a esa
   orden. Estados: por validar → validado o rechazado, una sola vez; hay un solo anticipo vigente por orden.
 - **Si Caja aún no valida al pasar a producción**, la orden pasa con el 10 % (R-119). **Si Caja rechaza**, el pago se reversa
@@ -5404,7 +5423,44 @@ Fuente: C1, C2, C5 e I-1 (David, 2026-11-09), N2 (2026-11-09), C10 y COB-04 (202
 - **Facultades:** registrar pide `ordenes.gestionar` o `finanzas.cobranza`, más un contexto interno con
   `payments.manual.record`; validar o rechazar pide `logistica.caja` o `finanzas.cobranza`.
 - **Estado:** en construcción (sesión de C2, rama `feat/c2-pago-anticipado`, migraciones 223 a 225; 2026-11-10).
-- **Marca:** [O] · **Decisiones:** C1, C2, C5, C10, I-1, N2; COB-04.
+- **Marca:** [O] · **Decisiones:** C1, C2, C5, C10, C11, I-1, N2; COB-04.
+
+##### R-253 · Grupos de pago: Volumen y Pago semanal (decidido el 2026-11-19, por construir)
+
+Fuente: C11 (David, 2026-11-19) en `docs/DECISIONES-RESPUESTAS-LABORATORIO-20261109.md` §3 y su subsección del
+2026-11-19. Sustituye en esa parte a C5 (el descuento ya no se gana solo con pronto pago), es excepción a ARR-02 y C10
+(«No debe deber NADA») para el grupo «Volumen» y completa C4 y COB-02.
+
+- **Regla general (sin grupo, lo normal).** R-251 sin cambios: lista, y el descuento solo con pronto pago.
+- **Grupos.** En Configuración › Clientes › «Grupos de pago», Dirección o Administración eligen, de entre todas las clínicas y doctores,
+  a qué grupo agregan a cada cliente:
+  - **Volumen: cobro mensual y descuento fijo.** Cobro mensual y descuento fijo en todos sus trabajos, aunque tenga adeudo, vencido o no, y sin pago
+    anticipado. Mismo % (`comercial.pago_anticipado`) y mismo cálculo que el pronto pago, sobre el total de la cotización
+    (R-251). No hay % propio; sin % configurado no hay descuento en ningún camino.
+  - **Pago semanal:** paga cada semana, sin descuento fijo. El pronto pago le aplica igual que a todos: solo si paga completo
+    antes de producción y no debe nada. Para tener descuento fijo hay que pasarlo al grupo «Volumen».
+- **Un solo grupo a la vez.** Agregar a un cliente que ya está en otro grupo es un cambio de grupo, no un segundo grupo.
+- **Datos separados.** En pantalla se elige un grupo; por dentro se guardan aparte la forma de cobro (mensual o semanal)
+  y el descuento fijo (sí o no).
+- **Días de crédito.** Al agregar a un cliente o cambiarlo de grupo, la misma pantalla muestra sus días de crédito (el campo
+  que ya existe, `customer_profiles.credit_days`) y exige confirmarlos o cambiarlos antes de guardar. Sin valor de fábrica y
+  sin plazo fijado por el grupo.
+- **Nunca dos descuentos.** Para un cliente del grupo «Volumen», Recepción no ve el cuadro de pronto pago, y registrar un
+  anticipo de pronto pago para ese cliente responde 409.
+- **El descuento se ve antes del cargo.** Recepción lo ve en el cuadro de la cotización de Captura. En el portal lo ven
+  quienes hoy ven precios (administrador de la clínica y dentista independiente), tanto en pronto pago como en «Volumen»:
+  el descuento, su etiqueta y el total con descuento. Es parte de la construcción: la cotización guardada no cambia.
+- **Desde qué órdenes.** El grupo nuevo rige para las órdenes que pasen a producción después del alta o del cambio. Al dar
+  de baja o cambiar de grupo, los cargos ya nacidos se quedan como están.
+- **Permiso propio** para asignar grupos; de fábrica lo tienen Dirección y Administración. No hay rol supervisor y los
+  demás roles no cambian.
+- **Rastro.** Cada alta, cambio de grupo o baja queda en bitácora con quién, cuándo y motivo, y genera un aviso a quienes tienen el permiso de asignar grupos (de fábrica Dirección y Administración).
+- **Nombre (confirmado por David, 2026-11-19).** Concepto «Grupo de pago»; vista Configuración › Clientes › «Grupos de
+  pago»; grupos «Volumen: cobro mensual y descuento fijo» y «Pago semanal». No se reutiliza el término «segmento de precio»
+  ni las tablas o ajustes de segmentos que retiró C1.
+- **Hoy:** el grupo «Volumen» son las dos clínicas de cobro mensual de C4 e I-2 y el grupo «Pago semanal» los dos doctores de
+  COB-02. Son clientes reales que da de alta el laboratorio; ninguno viene de fábrica ni en las semillas como dato real.
+- **Estado:** decidido el 2026-11-19, por construir. · **Marca:** [O] · **Decisiones:** C4, C5, C10, C11; ARR-02, COB-02.
 
 ##### R-252 · Cliente técnico
 
@@ -5415,7 +5471,8 @@ Fuente: C1, C2, C5 e I-1 (David, 2026-11-09), N2 (2026-11-09), C10 y COB-04 (202
   nombre; portal, accesos y captura funcionan como con el dentista independiente. En pantalla se ve «Técnico» y el alta de
   la cuenta propia lleva la casilla «Es técnico con laboratorio propio».
 - Puede tener lista de precios propia (C6, 2026-11-09: `customer_profiles.price_list_id`) y recibe el 10 % por pago
-  anticipado con las mismas condiciones (R-251).
+  anticipado con las mismas condiciones (R-251). Como cualquier cliente, puede estar en un grupo de pago (R-253; C11,
+  decidido el 2026-11-19, por construir).
 - No confundir con el técnico interno del laboratorio (`order_contexts.kind 'technician'`).
 - **Marca:** [O] · **Decisiones:** C2 (2026-11-10 noche), C6.
 
@@ -6158,7 +6215,7 @@ nunca reclasifica. Las filas de hoy conservan su clase hasta que el laboratorio 
   salen al portal, y comerciales, que solo ve quien ve dinero; cada archivo muestra autor y lado. Decisión de David
   (2026-10-05, CLI-03): el laboratorio reclasifica con motivo, en un registro de solo alta; la clínica nunca. Corrige H-140 (sin visibilidad ni autor: `packages/shared/src/schema.ts:339`),
   RL-270, RL-273 y H-65. Conserva LABDEN H-106 (validación por contenido, aislamiento por laboratorio y baja lógica).
-- **Inovatech hoy:** visibilidad `operacional`, `comercial` o `interna` y autor
+- **Inovatech hoy:** visibilidad `comercial` o `interna` y autor
   (`migrations/019_base_modulos.sql:195`); la entidad «orden» solo deja subir y leer a permisos del laboratorio
   (`src/modulos/tablero-ordenes.js:68-70`); hay una proyección para el portal que ninguna ruta usa y que espera
   valores que la tabla no tiene (`src/order-access.js:159-167`). Faltan la clase compartida con la clínica y la
@@ -10193,6 +10250,7 @@ dice «la pantalla», también se prueba en la interfaz.
 | CA-118 | R-118 | CASO-005 por aceptar | Se acepta; después se recotiza; después pasa a producción | La aceptación queda en `order_reviews` y en `approved_at` (que sigue significando aceptación) sin congelar ni crear cargo; la recotización se permite; al pasar a producción, el congelamiento de toda la orden queda en `order_admin.frozen_at` y nace el cargo | AC-FLU-11 |
 | CA-119 | R-119 | CASO-049 aceptado con un pago de 1,100; incorporación «Orden completa»; una repetición con motivo sin cargo; CASO-049 y CASO-050 en otra orden con incorporación «Por trabajos» | Se acepta; pasa a producción; se acepta la repetición; en la orden «Por trabajos» pasa la fija y después el removible | Aceptar no crea cargo y el pago queda como anticipo sin aplicar; al pasar a producción nace un solo cargo con el importe congelado y su desglose; la repetición sin cargo no crea cargo y dice por qué. Con «Por trabajos», al pasar la fija nace un solo cargo por el importe congelado de toda la orden; al pasar el removible no nace otro (DEC-CAP-36) | §14.13 |
 | CA-251 | R-251 | Orden de un cliente sin ningún saldo; otro con un cargo por vencer; `comercial.pago_anticipado` vacío y con 10 | Se registra un anticipo exacto antes de producción; uno parcial; uno después; Caja valida, rechaza antes y después de producción | Exacto y sin saldo: el cargo nace con el 10 % y el pago se le aplica primero, aunque después aparezca un adeudo; con saldo al registrar: 422 `ADEUDO`; parcial: 422 `ANTICIPO_NO_CUBRE`; sin %: 422 `SIN_PORCENTAJE`; después de producción: 409 `EN_PRODUCCION`; en ningún rechazo se crea pago; rechazo antes de producción: sin 10 %, pago reversado y aviso; rechazo después: el cargo queda, solo se reversa el pago | — |
+| CA-253 | R-253 | Una clínica en «Volumen» con un cargo vencido; un doctor en «Pago semanal» con y sin saldo; un cliente sin grupo; `comercial.pago_anticipado` vacío y con 10; una orden con anticipo por validar y otra con anticipo validado | Pasan a producción órdenes de cada uno; el cliente con anticipo entra a «Volumen» antes de producción; un cliente pasa de «Pago semanal» a «Volumen» y otro de «Volumen» a sin grupo; se intenta dejar a un cliente en dos grupos; se asigna con y sin el permiso; se agrega o cambia de grupo sin confirmar los días de crédito y luego confirmándolos o cambiándolos; se intenta registrar un anticipo de pronto pago para un cliente de «Volumen»; el administrador de la clínica y el dentista independiente abren la orden en el portal; dos operaciones a la vez: dos asignaciones del mismo cliente, y un cambio de grupo mientras su orden pasa a producción | «Volumen» con 10: el cargo nace con el descuento aunque deba y Recepción no ve el pronto pago; anticipo de pronto pago para «Volumen»: 409; sin confirmar los días de crédito no se guarda, y al guardar quedan los confirmados o cambiados (sin valor de fábrica ni plazo del grupo); en el portal, quienes ven precios ven el descuento, su etiqueta y el total con descuento en pronto pago y en «Volumen»; sin %: sin descuento; con anticipo y entrada a «Volumen»: un solo descuento y el anticipo se aplica como pago; «Pago semanal» y sin grupo: solo pronto pago; los cambios rigen solo para órdenes que pasan después y los cargos ya nacidos no cambian; dos grupos: no se puede, queda uno; sin permiso: 403; cada alta, cambio o baja en bitácora con motivo y aviso a quienes tienen el permiso de asignar grupos; a la vez: una asignación gana y la otra recibe 409, y el cargo corresponde al grupo vigente al pasar, nunca con dos descuentos (decidido el 2026-11-19, por construir) | — |
 | CA-252 | R-252 | Alta de una cuenta propia con «Es técnico con laboratorio propio» | Se captura una orden y se registra su anticipo | Nace la ficha de doctor con el mismo nombre; la orden va a su nombre; se ve «Técnico»; recibe el 10 % como cualquier cliente | — |
 | CA-120 | R-120 | CASO-007 urgente | Fija el % un usuario sin `ordenes.revisar`; uno con revisar sin economía; uno con los dos; uno después del paso a producción; reenvía el mismo comando | 403; 403; se guarda con `order_events` y `audit_entries` antes y después; 409 `PRECIO_CONGELADO`; el reenvío devuelve el mismo resultado | V-086; V-090 |
 
@@ -11315,7 +11373,7 @@ un archivo compartido, descríbelo en tu informe (archivo, cambio y motivo) en l
 
 - **Hoy:** la entidad «orden» solo deja subir y leer a permisos del laboratorio (`src/modulos/tablero-ordenes.js:68-70` — `subir: ['ordenes.gestionar', 'produccion.operar', 'calidad.inspeccionar']`). Hay una proyección para el portal, pero ninguna ruta
   la usa y espera valores que la tabla no tiene (`src/order-access.js:159-167` — `'operational'`, `'commercial'`,
-  `classification_verified`; la tabla usa `'operacional','comercial','interna'`, `migrations/019_base_modulos.sql:195`). La
+  `classification_verified`; la tabla usa `'comercial','interna'`, `migrations/019_base_modulos.sql:195`). La
   validación por firma ya existe (`src/dominio/archivos.js:19-29`). [O]
 - **Pedir a:** núcleo (Archivos) y núcleo de Órdenes.
 - **Decidido:** DEC-CAP-42 (aprobada por David el 2026-10-05): hay archivos internos, que nunca salen al portal; los
@@ -12227,7 +12285,7 @@ DEC-CAP-36 (cargo), DEC-CAP-37 (cancelar) y DEC-CAP-39 (usuarios del portal), qu
   notas internas, no los archivos. ¿Hay archivos internos? Y, como la clase de un archivo es inmutable
   (`migrations/019_base_modulos.sql:206-213`), ¿se pueden reclasificar los archivos de hoy para que salgan al portal, con
   un registro de solo alta (`attachment_visibility_changes`, §5.10), quién lo hace y desde qué clase?
-- **Hoy:** `attachments.visibility` admite `operacional`, `comercial` e `interna` (`migrations/019_base_modulos.sql:195`); en LABDEN todo
+- **Hoy:** `attachments.visibility` admite `comercial` e `interna` (`migrations/019_base_modulos.sql:195`); en LABDEN todo
   archivo del laboratorio lo ve el dentista (RL-270; H-140). §4 ya los propone (R-147).
 - **Impacto:** privacidad; operación.
 - **Recomendación (aprobada por David el 2026-10-05):** sí: un archivo «interno» nunca sale al portal, igual que una nota interna;

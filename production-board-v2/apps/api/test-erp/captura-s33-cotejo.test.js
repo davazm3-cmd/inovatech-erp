@@ -1,5 +1,5 @@
 import test,{before,after}from'node:test';import assert from'node:assert/strict';import{randomUUID}from'node:crypto';
-import{owner,config,USERS,nuevaApp,cliente,sesion,capturarOrden}from'./helpers.js';
+import{owner,config,USERS,nuevaApp,cliente,sesion}from'./helpers.js';
 import{capturarConfiguracion,restaurarConfiguracion,instalarCalendarioSintetico}from'./captura-configuracion-fixture.js';
 // S33-T4: cotejo por API de CA-002, CA-008 y CA-014. Datos SINTÉTICOS.
 // Grupo AISLADO (no corre en paralelo con otras suites del arnés): escribe ajustes globales (comercial.precios,
@@ -7,14 +7,14 @@ import{capturarConfiguracion,restaurarConfiguracion,instalarCalendarioSintetico}
 // el catálogo técnico, y crea elementos/motivos propios con códigos únicos. CA-009 (glosario) es prueba pura: tests/captura-s33-glosario.test.mjs.
 // Cobertura previa que no se duplica: borrador fuera del tablero, de Caja y de Salud, y cancelada fuera de cobertura (captura-consumidores-ca002.test.js);
 // elemento histórico inactivo conservado y rechazado en una orden nueva (captura-elementos-inactivos.test.js); estado/capacidades (captura-estado-ui.test.js).
-let app,http,admin,coordinador,context,customer,dentist,list,previa,grantId,revisor,revisorContext;
+let app,http,admin,context,customer,dentist,list,previa,grantId,revisor,revisorContext;
 const lab=config.labId,sql=(q,a=[])=>owner.query(q,a),U=id=>`/api/v1/captura/ordenes/${id}`;
 const post=(path,body,options={})=>http.post(admin,path,body,{...options,extraHeaders:{...options.extraHeaders,'x-order-context':context}});
 const OK=(r,s=200)=>{assert.equal(r.status,s,JSON.stringify(r.body));return r.body;};
 async function dto(id){const r=await http.raw(admin,{url:U(id),headers:{'x-order-context':context}});return OK(r);}
 before(async()=>{
  previa=await capturarConfiguracion(owner,lab,['comercial.precios','ordenes.duplicados','finanzas.credito','clientes.estados','laboratorio.calendario']);await instalarCalendarioSintetico(owner,lab,USERS.admin);
- app=await nuevaApp({dispatcher:false});http=cliente(app);admin=await sesion('admin');coordinador=await sesion('coordinador');
+ app=await nuevaApp({dispatcher:false});http=cliente(app);admin=await sesion('admin');await sesion('coordinador');
  const c=await owner.connect();try{await c.query('BEGIN');
   const source=(await c.query('SELECT customer_id,dentist_id FROM customer_dentists WHERE laboratory_id=$1 AND active ORDER BY customer_id,dentist_id LIMIT 1',[lab])).rows[0];assert.ok(source);
   customer=source.customer_id;dentist=source.dentist_id;context=randomUUID();
@@ -124,7 +124,7 @@ const base='/api/v1/configuracion/catalogos';
 test('CA-008 CASO-049: al desactivar «Antagonista» la orden histórica lo conserva (código con llave foránea y etiqueta copiada) y una orden nueva ya no lo ofrece',async()=>{
  const sufijo=randomUUID().slice(0,6),attrs={tipos_trabajo:['fija'],avisar_si_falta_en:[]};
  const ant=OK(await http.post(admin,`${base}/elementos_enviados`,{code:'ant-'+sufijo,label:'Antagonista S33 '+sufijo,description:null,attributes:attrs}),201);
- const mor=OK(await http.post(admin,`${base}/elementos_enviados`,{code:'mor-'+sufijo,label:'Registro de mordida S33 '+sufijo,description:null,attributes:attrs}),201);
+ OK(await http.post(admin,`${base}/elementos_enviados`,{code:'mor-'+sufijo,label:'Registro de mordida S33 '+sufijo,description:null,attributes:attrs}),201);
  const codeAnt='ant-'+sufijo,codeMor='mor-'+sufijo;
  const f=await crear({prices:['1100.00'],patient:'CASO-049 S33',sentItems:[{kind:'catalogo',item_code:codeAnt},{kind:'catalogo',item_code:codeMor}]});
  const etiquetas=d=>d.sent_items.map(x=>[x.item_code,x.label]).sort();

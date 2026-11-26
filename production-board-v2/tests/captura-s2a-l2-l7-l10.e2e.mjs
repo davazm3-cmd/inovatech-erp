@@ -43,7 +43,7 @@ test('S2-A L7/L8: acciones y ayuda visibles solo con permiso; cambios por pantal
    const actor=await login(browser,role);
    try{
     await actor.page.goto(`${base}/captura/ordenes/${orderId}?context=${contexts[role]}`);
-    await actor.page.getByRole('heading',{name:'Acciones de estado'}).waitFor();
+    await actor.page.getByRole('heading',{name:'Producción, cancelar o reabrir'}).waitFor();
     const panel=actor.page.getByRole('region',{name:'Ajustes administrativos de la orden'});
     if(role==='tecnico'){assert.equal(await panel.count(),0);continue;}
     await panel.waitFor();

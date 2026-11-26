@@ -53,7 +53,6 @@ export async function sembrar(c, config) {
   await ajuste(c, config, 'destajo.reglas_empleado', {aplicacion: 'advertir',
     reglas: REGLAS_EMPLEADO.map(([code, rol, estaciones, complejidad]) => ({staff_id: sid(`personal:${code}`), rol, estaciones, complejidad_base: complejidad}))});
   await ajuste(c, config, 'destajo.ajustes', {vigente_desde: vigente, reglas: [
-    {codigo: 'bono-urgente', etiqueta: 'Bono por prioridad urgente', descripcion: 'Suma al pago de la estación cuando la orden es urgente.', tipo: 'bono', condicion: 'prioridad_urgente', porcentaje: '10', aplica_a: 'todos', activo: true},
     {codigo: 'bono-alta', etiqueta: 'Bono por prioridad alta', descripcion: 'Suma al pago de la estación cuando la orden es prioridad alta.', tipo: 'bono', condicion: 'prioridad_alta', porcentaje: '5', aplica_a: 'todos', activo: true},
     {codigo: 'bono-calidad', etiqueta: 'Bono por liberación sin observaciones', descripcion: 'Suma al responsable cuando la participación lleva la marca de calidad.', tipo: 'bono', condicion: 'marca_bono_calidad', porcentaje: '8', aplica_a: 'responsable', activo: true},
     {codigo: 'repeticion', etiqueta: 'Repetición de estación (decisión pendiente)', descripcion: 'Regla de repeticiones sin definir (payroll.contract.md §3): inactiva, la repetición paga completa.', tipo: 'penalizacion', condicion: 'repeticion', porcentaje: '0', aplica_a: 'todos', activo: false},

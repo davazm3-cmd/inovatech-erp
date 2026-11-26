@@ -7,7 +7,7 @@ import {receiptFrom, revision, shortText, optionalText, fail, audit, notify, iso
   quantity, positiveQuantity, labScope} from '../../comun.js';
 import {MODULO, LEER, verCostos, verPacientes, folio, fechaLaboratorio, metodoCosteo, bloquearClaves, disponibilidad, loteEnAlmacen, almacenActivo,
   compara, calcula, insertarMovimiento, existeActivo, codigoCatalogo, unidadProduccion, avisarReorden, avisarMaterialPorFaltar, heldSql, enCuarentenaSql, estadoSql,
-  ESTADOS_PERDIDA, RESERVA_SATISFECHA_SQL, proyeccionMaterialValida} from '../../dominio/inventarios.js';
+  ESTADOS_PERDIDA, proyeccionMaterialValida} from '../../dominio/inventarios.js';
 import {anotar, moverCustodia, reponerNecesidad, diferenciaPorExcedente, consumoDeCustodia, exigirSinRestricciones, NECESIDAD_SQL} from '../../dominio/custodia.js';
 import {excesoDeConsumo, motivoDeExceso, constanciaDeCobertura} from '../../dominio/diferencias.js';
 import {degradarReservas} from '../../dominio/reservas.js';
@@ -261,7 +261,7 @@ export function registrarOperaciones({read, command, config, app}) {
         LEFT JOIN inventory_recalls rc ON (rc.laboratory_id,rc.id)=(h.laboratory_id,h.recall_id) WHERE h.laboratory_id=$1 AND h.id=$2 FOR UPDATE OF h`, [config.labId, params.id])).rows[0];
       if (!h) fail(404, 'NO_ENCONTRADO');
       if (h.released_at) fail(409, 'RETENCION_LIBERADA', 'la retención ya fue liberada');
-      if (h.recall_id && h.recall_status === 'abierto') fail(409, 'RECALL_ABIERTO', 'la retención pertenece a un recall abierto: ciérrelo para liberar el lote');
+      if (h.recall_id && h.recall_status === 'abierto') fail(409, 'RECALL_ABIERTO', 'la retención pertenece a un recall abierto: ciérralo para liberar el lote');
       await c.query('UPDATE inventory_lot_holds SET released_at=clock_timestamp(),released_by=$3,release_reason=$4,release_operation_id=$5 WHERE laboratory_id=$1 AND id=$2',
         [config.labId, h.id, auth.user_id, body.reason, key]);
       await audit(c, config, {actor: auth.user_id, operation: key, module: MODULO, entity: 'lote', entityId: h.lot_id, action: 'lote_liberado',
@@ -495,7 +495,6 @@ export function registrarOperaciones({read, command, config, app}) {
   const filtrosConsumo=z.strictObject({estado:z.enum(['activas','todas']).optional().default('activas'),q:z.string().trim().max(100).optional(),
     dias_entregadas:z.coerce.number().int().min(0).max(3650).optional().default(30)});
   const consumoPorUP=async(c,auth,q,trace=null)=>{
-    const queryMeasured=(name,sql,params)=>trace ? trace.measure(name,()=>c.query(sql,params)) : c.query(sql,params);
     q={...q,q:q.q||undefined};
     const metodo = await metodoCosteo(c, config, auth);
     const {ahora}=(await c.query('SELECT (extract(epoch FROM transaction_timestamp())*1000)::text AS ahora')).rows[0];
@@ -942,7 +941,7 @@ export function registrarOperaciones({read, command, config, app}) {
   command('/api/v1/inventario/unidades-abiertas/:id/atribucion', {
     name: 'atribuirUnidad', params: idParam, permissions: CONSUMIR,
     schema: z.strictObject({unit_id: uuid, pieces: positiveQuantity.optional(), quantity: positiveQuantity.optional(), station_id: uuid.nullable().optional().default(null),
-      staff_id: uuid.nullable().optional().default(null), note: optionalText(1000)}).refine(v => (v.pieces === undefined) !== (v.quantity === undefined), 'indique piezas o fracción, no ambas'),
+      staff_id: uuid.nullable().optional().default(null), note: optionalText(1000)}).refine(v => (v.pieces === undefined) !== (v.quantity === undefined), 'indica piezas o fracción, no ambas'),
     receipt: consumoReceipt,
     execute: async ({client: c, auth, key, params, body}) => {
       const ou = (await c.query(`SELECT ou.id,ou.sku_id,ou.lot_id,ou.warehouse_id,ou.capacity::text AS capacity,ou.status,${folio('UA', 'ou.number')} AS folio
@@ -1049,7 +1048,7 @@ export async function transferir(c, config, {lotId, origen, destino, quantity, r
   const fecha = await fechaLaboratorio(c, config);
   const r = await loteEnAlmacen(c, config, lot.id, origen.id, fecha);
   if (r.en_cuarentena) fail(409, 'MATERIAL_EN_EVALUACION', `el lote ${lot.code} está en ${origen.code} (cuarentena): solo sale por la evaluación de Calidad o la baja de lo no apto`);
-  if (r.retenido) fail(409, 'LOTE_RETENIDO', `el lote ${lot.code} tiene una retención activa (${r.retenciones}); libérelo o regístrelo como merma`);
+  if (r.retenido) fail(409, 'LOTE_RETENIDO', `el lote ${lot.code} tiene una retención activa (${r.retenciones}); libérelo o regístralo como merma`);
   if (!(await compara(c, quantity, '<=', r.on_hand))) fail(409, 'EXISTENCIA_INSUFICIENTE', `lote ${lot.code} en ${origen.code}: solicitado ${quantity}, existencia ${r.on_hand}`);
   if (r.vigente) await verificarCobertura(c, config, origen.id, fecha, [{sku_id: lot.sku_id, code: r.sku_code, r: '0', f: quantity}]);
   const salida = await insertarMovimiento(c, config, {type: 'ajuste', sku_id: lot.sku_id, lot_id: lot.id, warehouse_id: origen.id, quantity: `-${quantity}`, unit: lot.unit,

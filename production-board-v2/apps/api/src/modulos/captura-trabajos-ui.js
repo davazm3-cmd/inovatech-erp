@@ -1,4 +1,4 @@
-import {z}from'zod';import{uuid,parse}from'../contracts.js';import{readRoute,requireAny,labScope,labToday}from'../comun.js';import{ApiError}from'../security.js';import{customerContext}from'../customer-access.js';import{leerOrdenCaptura}from'../dominio/captura-ordenes.js';import{llegoATerminada}from'../dominio/ordenes.js';
+import{uuid,parse}from'../contracts.js';import{readRoute,requireAny,labScope,labToday}from'../comun.js';import{ApiError}from'../security.js';import{customerContext}from'../customer-access.js';import{leerOrdenCaptura}from'../dominio/captura-ordenes.js';import{llegoATerminada}from'../dominio/ordenes.js';
 // Root binds actual adapter availability at registration. No request/query/configuration factory can enable it.
 export async function registrar({app,pool,config,workChangeAdapterCapabilities=async({auth,order})=>({notice:true,acceptance:!order.cycle.frozen_at&&labScope(auth,'ordenes.revisar')&&(labScope(auth,'ordenes.economia')||labScope(auth,'finanzas.leer'))})}){
  const read=readRoute(app,pool,config);

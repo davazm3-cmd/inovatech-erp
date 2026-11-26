@@ -93,7 +93,7 @@ export async function sembrar(c, config) {
   }
   // Variantes nuevas con su receta (cantidades por unidad de trabajo, SINTÉTICAS) y su ruta propuesta.
   const skus = Object.fromEntries((await c.query('SELECT code,id,unit FROM skus WHERE laboratory_id=$1', [lab])).rows.map(s => [s.code, s]));
-  for (const [category, name, route, recipe] of VARIANTES) {
+  for (const [category, name, , recipe] of VARIANTES) {
     const itemId = sid(`variante:${name}`);
     await c.query('INSERT INTO catalog_items(laboratory_id,id,category) VALUES($1,$2,$3)', [lab, itemId, category]);
     await c.query("INSERT INTO catalog_item_versions(laboratory_id,item_id,version,display_name,unit,details_schema_version,synthetic) VALUES($1,$2,1,$3,'unidad','sin-detalles-v1',true)",

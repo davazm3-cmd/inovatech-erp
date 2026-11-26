@@ -95,7 +95,7 @@ export function registerManualPaymentGrants(app,pool,config) {
    if(propia&&regla.activa) throw new ApiError(403,'AUTOCONCESION_NO_PERMITIDA','Nadie se concede ni se retira a sí mismo la facultad de pago manual: la cambia otra persona que administre la concesión.');
    await c.query('INSERT INTO manual_payment_grant_state(laboratory_id,context_id) VALUES($1,$2) ON CONFLICT DO NOTHING',[config.labId,id]);
    const state=(await c.query('SELECT revision::text FROM manual_payment_grant_state WHERE laboratory_id=$1 AND context_id=$2 FOR UPDATE',[config.labId,id])).rows[0];
-   if(state.revision!==body.expected_revision) throw new ApiError(409,'REVISION_CAMBIO','La concesión cambió; consulte el estado actual antes de confirmar otra operación.');
+   if(state.revision!==body.expected_revision) throw new ApiError(409,'REVISION_CAMBIO','La concesión cambió; consulta el estado actual antes de confirmar otra operación.');
    const before=(await c.query('SELECT 1 FROM order_context_grants WHERE laboratory_id=$1 AND context_id=$2 AND permission=$3',[config.labId,id,permission])).rowCount>0;
    const changed=before!==body.enabled;
    let revision=state.revision;

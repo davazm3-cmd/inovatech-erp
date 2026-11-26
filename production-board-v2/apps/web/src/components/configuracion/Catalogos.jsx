@@ -9,11 +9,44 @@ import { Textarea } from '@/components/ui/textarea';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { useApiQuery, useCommand } from '@/lib/useApi';
 import { Aviso, Campo, CompactTable, Confirmar, Consulta, EstadoPill, RowMenu, mensajeError } from './shared';
+import { COLORES_REPARTO, DIAS_REPARTO } from '../../../../../shared/reparto-colores.mjs';
+
+// ESC-C4: color de reparto y días de salida de una zona de entrega (la etiqueta del bulto los imprime).
+const muestraColor = (clave) => COLORES_REPARTO[clave] ?? null;
+function AtributosZona({ value, disabled, onChange }) {
+  const dias = value?.dias ?? [];
+  return (
+    <>
+      <Campo label="Color de la zona" htmlFor="zona-color" hint="El color con que se marca el bulto de esta zona. Sin color: la etiqueta la imprime sin fondo.">
+        <select id="zona-color" value={value?.color ?? ''} disabled={disabled} onChange={(e) => onChange({ ...value, dias, color: e.target.value || null })}
+          className="h-8 rounded-md border bg-background px-2 text-xs">
+          <option value="">Sin color</option>
+          {Object.entries(COLORES_REPARTO).map(([k, c]) => <option key={k} value={k}>{c.nombre}</option>)}
+        </select>
+      </Campo>
+      <Campo label="Días de reparto" htmlFor="zona-dias">
+        <div id="zona-dias" className="flex flex-wrap gap-1.5">
+          {[1, 2, 3, 4, 5, 6, 7].map((d) => (
+            <label key={d} className="flex items-center gap-1 text-[11px]">
+              <input type="checkbox" disabled={disabled} checked={dias.includes(d)}
+                onChange={(e) => onChange({ ...value, color: value?.color ?? null, dias: e.target.checked ? [...dias, d].sort((a, b) => a - b) : dias.filter((x) => x !== d) })} />
+              {DIAS_REPARTO[d].nombre}
+            </label>
+          ))}
+        </div>
+      </Campo>
+    </>
+  );
+}
+const ChipColor = ({ clave }) => {
+  const c = muestraColor(clave);
+  return c ? <span className="rounded px-1.5 py-0.5 text-[10px] font-bold uppercase" style={{ background: c.fondo, color: c.texto }}>{c.nombre}</span> : <span className="text-muted-foreground">—</span>;
+};
 
 // Catálogo técnico (tech_catalog_items). El código es la identidad estable que guardan los documentos: no se edita y
 // los elementos no se borran (desactivar no altera documentos previos).
 function ElementoDialog({ clave, titulo, item, onClose, onDone }) {
-  const captura=Boolean(CAPTURA_CATALOGOS_UI[clave]),interno=clave==='pruebas';
+  const captura=Boolean(CAPTURA_CATALOGOS_UI[clave]),interno=clave==='pruebas',zona=clave==='zonas';
   const sistemas=useApiQuery(clave==='implante_conexiones'?'/configuracion/catalogos/implante_sistemas?inactivos=1':null);
   const { enviarComando } = useCommand();
   const [form, setForm] = useState({ code: item?.code ?? '', label: item?.label ?? '', description: item?.description ?? '', ordinal: item ? String(item.ordinal) : '',attributes:item?.attributes??{} });
@@ -25,7 +58,7 @@ function ElementoDialog({ clave, titulo, item, onClose, onDone }) {
   const enviar = async () => {
     setOcupado(true); setError('');
     const ordinal = form.ordinal.trim() === '' ? undefined : Number(form.ordinal);
-    const campos = { label: form.label.trim(), description: form.description.trim() || null, ...(captura?{attributes:cuerpoAtributosCatalogoCaptura(clave,form.attributes)}:{}), ...(ordinal === undefined ? {} : { ordinal }) };
+    const campos = { label: form.label.trim(), description: form.description.trim() || null, ...(captura?{attributes:cuerpoAtributosCatalogoCaptura(clave,form.attributes)}:{}), ...(zona?{attributes:{color:form.attributes?.color??null,dias:form.attributes?.dias??[]}}:{}), ...(ordinal === undefined ? {} : { ordinal }) };
     try {
       if (item) await enviarComando(`/configuracion/catalogos/${clave}/${item.id}`, { ...campos, expected_revision: item.revision, active: item.active });
       else await enviarComando(`/configuracion/catalogos/${clave}`, { ...campos, ...(interno?{}:{code:form.code.trim()}) });
@@ -55,6 +88,7 @@ function ElementoDialog({ clave, titulo, item, onClose, onDone }) {
         <Campo label="Orden" htmlFor="cat-ord" hint={item ? 'Posición en las listas (menor primero).' : 'Vacío: al final de la lista.'} error={ordinalOk ? null : 'Número entero de 0 a 100000.'}>
           <Input id="cat-ord" value={form.ordinal} onChange={(e) => setForm((f) => ({ ...f, ordinal: e.target.value }))} inputMode="numeric" className="h-8 w-28 font-mono text-xs" />
         </Campo>
+        {zona&&<AtributosZona value={form.attributes} disabled={ocupado} onChange={attributes=>setForm(f=>({...f,attributes}))}/>}
         {captura&&<AtributosCatalogoCaptura clave={clave} value={form.attributes} systems={sistemas.data?.items??[]} disabled={ocupado} onChange={attributes=>setForm(f=>({...f,attributes}))}/>}
         <DialogFooter className="gap-2">
           <Button variant="ghost" size="sm" onClick={onClose} disabled={ocupado}>Cancelar</Button>
@@ -106,6 +140,10 @@ export function CatalogoView({ clave }) {
             columns={[
               ...(interno?[]:[{ key: 'code', label: 'Clave', render: (r) => <span className="font-mono text-[11px] text-muted-foreground">{r.code}</span> }]),
               { key: 'label', label: 'Nombre', render: (r) => <span className="font-medium text-foreground">{r.label}</span> },
+              ...(clave==='zonas'?[
+                { key: 'color', label: 'Color', render: (r) => <ChipColor clave={r.attributes?.color} /> },
+                { key: 'dias', label: 'Días', render: (r) => <span className="text-muted-foreground">{(r.attributes?.dias ?? []).map((d) => DIAS_REPARTO[d]?.nombre.slice(0, 3)).join(' · ') || '—'}</span> },
+              ]:[]),
               { key: 'description', label: 'Descripción', render: (r) => <span className="text-muted-foreground">{r.description || '—'}</span> },
               { key: 'estado', label: 'Estado', render: (r) => <EstadoPill estado={r.active ? 'activo' : 'inactivo'} /> },
               { key: 'acciones', label: '', className: 'w-10', render: (r) => (

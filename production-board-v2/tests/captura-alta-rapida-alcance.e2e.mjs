@@ -59,7 +59,7 @@ test('CA-032 · sucursal obligatoria y personal con alcance restringido',{timeou
   const branch=receptionPage.getByRole('combobox',{name:'Sucursal del nuevo dentista'});
   await branch.waitFor();assert.equal(await branch.inputValue(),'');
   await receptionPage.getByRole('button',{name:'Crear y seleccionar dentista'}).click();
-  await receptionPage.getByRole('alert').getByText('Seleccione la sucursal obligatoria de este dentista.').waitFor();
+  await receptionPage.getByRole('alert').getByText('Selecciona la sucursal obligatoria de este dentista.').waitFor();
   assert.equal((await db.query('SELECT count(*)::int AS n FROM dentists WHERE laboratory_id=$1 AND display_name=$2',[LAB_ID,newName])).rows[0].n,0);
   await branch.selectOption(branchId);
   await receptionPage.getByRole('button',{name:'Crear y seleccionar dentista'}).click();
@@ -85,6 +85,6 @@ test('CA-032 · sucursal obligatoria y personal con alcance restringido',{timeou
   assert.ok(!options.includes(newName),'El alta del laboratorio queda fuera del alcance restringido');
   await restrictedPage.getByRole('combobox',{name:/Dentista solicitante/}).fill(newName);
   await restrictedPage.waitForTimeout(800);await restrictedPage.waitForLoadState('networkidle');
-  assert.deepEqual((await restrictedPage.getByRole('listbox',{name:/Dentista solicitante/}).getByRole('option').allTextContents()).filter(t=>t.trim()!=='Seleccione el doctor'),[],'Buscar el alta no la revela al personal restringido');
+  assert.deepEqual((await restrictedPage.getByRole('listbox',{name:/Dentista solicitante/}).getByRole('option').allTextContents()).filter(t=>t.trim()!=='Selecciona el doctor'),[],'Buscar el alta no la revela al personal restringido');
  }finally{await browser?.close();await db.end();}
 });

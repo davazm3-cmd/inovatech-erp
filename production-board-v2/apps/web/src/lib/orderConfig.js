@@ -111,15 +111,10 @@ export const PRIORITIES = {
     chip: 'border-red-200 bg-red-50 text-red-700',
     dot: 'bg-red-500',
   },
-  urgente: {
-    label: 'Urgente',
-    chip: 'border-rose-300 bg-rose-50 text-rose-700',
-    dot: 'bg-rose-600',
-  },
 };
 
-// Ordenadas de mayor a menor urgencia para clasificar tarjetas y filtros.
-export const PRIORITY_ORDER = ['urgente', 'alta', 'normal'];
+// Ordenadas de mayor a menor para clasificar tarjetas y filtros.
+export const PRIORITY_ORDER = ['alta', 'normal'];
 
 // Estados generales (administrativos) de una orden — independientes del
 // tablero productivo por estaciones. Gobernados por Órdenes de trabajo.

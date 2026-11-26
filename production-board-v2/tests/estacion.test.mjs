@@ -44,7 +44,7 @@ test('hora de la lectura desde el texto de PostgreSQL', () => {
 test('captura manual: unidad, gafete con PIN y rechazos', () => {
   assert.deepEqual(revisarManual(' 1-8 ', ''), { ok: true, tipo: 'unidad', resumen: 'Registrar la UP 1-8 en esta estación.' });
   assert.deepEqual(revisarManual('1-7', ''), { ok: false, motivo: 'El dígito verificador no coincide.' });
-  assert.deepEqual(revisarManual('UP-1', ''), { ok: false, motivo: 'Escriba el código corto impreso en la etiqueta (número, guion y dígito).' });
+  assert.deepEqual(revisarManual('UP-1', ''), { ok: false, motivo: 'Escribe el código corto impreso en la etiqueta (número, guion y dígito).' });
   assert.deepEqual(revisarManual('48213', ''), { ok: false, motivo: 'Código no reconocido.' });
   assert.equal(revisarManual('GAF-T01', '').ok, false);
   assert.equal(revisarManual('GAF-T01', '123').ok, false);

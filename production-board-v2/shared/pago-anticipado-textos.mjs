@@ -11,6 +11,6 @@ export const MOTIVOS_PAGO_ANTICIPADO = Object.freeze({
 export const textoMotivoPagoAnticipado = (codigo, datos = {}) => MOTIVOS_PAGO_ANTICIPADO[codigo]?.(datos) ?? codigo;
 export const textoAnticipoNoCubre = ({total}) => `El anticipo debe cubrir la orden completa ya con el descuento: $${total}.`;
 export const textoAnticipoExistente = () => 'La orden ya tiene un anticipo registrado.';
-export const textoCotizacionCambio = () => 'La cotización cambió: vuelva a leer el total antes de registrar el anticipo.';
+export const textoCotizacionCambio = () => 'La cotización cambió: vuelve a leer el total antes de registrar el anticipo.';
 export const textoAnticipoYaRevisado = () => 'Caja ya revisó este anticipo.';
-export const textoAnticipoEfectivoConciliado = ({folio}) => `El pago concilia el efectivo ${folio} de Caja: primero reabra la conciliación y después rechace el anticipo.`;
+export const textoAnticipoEfectivoConciliado = ({folio}) => `El pago concilia el efectivo ${folio} de Caja: primero reabre la conciliación y después rechace el anticipo.`;

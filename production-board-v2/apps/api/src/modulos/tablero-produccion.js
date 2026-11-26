@@ -17,7 +17,7 @@ const CORTE_BLOQUES=process.env.PRODUCCION_CORTE_BLOQUES==='1';
 const LEER = ['produccion.leer','ordenes.leer'];
 const filtros = z.strictObject({q: z.string().trim().max(200).default(''),
   categoria: z.enum(['all','fija','removible','implantologia','barras','otros']).default('all'),
-  prioridad: z.enum(['all','normal','alta','urgente']).default('all'), dentista: uuid.optional(),
+  prioridad: z.enum(['all','normal','alta']).default('all'), dentista: uuid.optional(),
   clinica: z.union([uuid,z.literal('independiente')]).optional(), unidad: uuid.optional(), estacion: z.string().min(1).max(80).optional(), orden: uuid.optional(),
   sla: z.enum(['all','ok','en-riesgo','incumplido','cumplido']).default('all'),
   solo_incorporadas: z.boolean().default(false), entregadas: z.boolean().default(false), solo_prioritarias: z.boolean().default(false), solo_hoy: z.boolean().default(false),
@@ -71,7 +71,7 @@ export async function registrar({app,pool,config}) {
             trace?.mark('posiciones');
             await persistirVersion(c,config,version);
             trace?.mark('persistir_version');
-            await limpiarVersiones(c,config,version.id);
+            limpiarVersiones(c,pool,config,version.id);
             const cut=await guardarConsulta(c,config,auth,'produccion',body,{summary,version:{id:version.id,posiciones,reloj,economia}});
             trace?.mark('guardar_consulta');
             return {status:201,result:{operation_id:key,...cut}};

@@ -6,7 +6,8 @@
     "setup": "npm ci --ignore-scripts --no-audit --no-fund",
     "build": "concurrently --raw \"npm run build --prefix apps/web\"",
     "start": "npm run start --prefix apps/web",
-    "lint": "concurrently --raw \"npm run lint --prefix apps/web\"",
+    "lint": "concurrently --raw \"npm run lint --prefix apps/web\" \"npm run lint --prefix apps/api\"",
+    "verificar": "node dev/erp/verificar-pr.mjs",
     "test": "node --test tests/*.test.mjs",
     "test:api": "node --env-file-if-exists=.env dev/erp/test-api.mjs",
     "test:db-isolation": "node dev/erp/pruebas-aisladas.mjs",
@@ -33,7 +34,7 @@
   },
   "devDependencies": {
     "@babel/parser": "^7.29.7",
-    "concurrently": "^10.0.4",
+    "concurrently": "^10.0.7",
     "knip": "^6.32.1",
     "playwright": "^1.58.0"
   },

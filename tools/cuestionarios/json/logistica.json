@@ -5,41 +5,18 @@
  "generado": "2026-11-10",
  "abiertas": [
   {
-   "id": "LOG-03 + LOG-04",
-   "docId": "LOG-03-04",
-   "prioridad": "P2",
-   "titulo": "Devoluciones",
-   "pregunta": "¿A dónde van las devoluciones: el paquete que regresa porque el doctor no está o debe dinero y la pieza que el dentista rechaza al entregarla? ¿Se registra como «Resguardo» con causa, intentos y tiempo, y el rechazo clínico abre un caso de Calidad? Distinguir «no entregado» de «rechazo clínico».",
-   "incisos": [],
-   "hoy": "El envío vuelve a «abierto» como uno recién armado; sin estado de resguardo, intentos ni tiempo. Las causas no están en el catálogo. Al registrar el rechazo no se abre ningún caso de Calidad; Calidad solo muestra rechazos de inspección interna.",
-   "opciones": [
-    {
-     "clave": "A",
-     "titulo": "Crear el estado «Resguardo» y vincular el rechazo clínico con un caso de Calidad",
-     "sugerida": true
-    },
-    {
-     "clave": "B",
-     "titulo": "Volver a «abierto» con una nota y mantener separados el rechazo",
-     "sugerida": false
-    }
-   ],
-   "notaOpciones": "",
-   "relacionadas": "LOG-03, LOG-04, LOG-17, CAL-12",
-   "nota": "Id de cuestionario; no es el mismo que el del repo."
-  },
-  {
    "id": "LOG-07",
    "docId": "LOG-07",
    "prioridad": "P2",
    "titulo": "Aviso de paquete sin salir",
+   "explica": [],
    "pregunta": "¿Cuántas horas puede estar un paquete sellado sin salir antes de avisar?",
    "incisos": [],
-   "hoy": "Hay 5 umbrales en ajustes/logistica.js:40-45 y ninguno cubre «paquete listo sin salir». Sin números aparece el aviso de alertas no configuradas.",
+   "hoy": "Hoy no hay aviso para un paquete sellado que no sale.",
    "opciones": [
     {
      "clave": "A",
-     "titulo": "Definir un tiempo máximo y activar el aviso",
+     "titulo": "Avisar después de un número de horas (anótelo en el comentario)",
      "sugerida": true
     },
     {
@@ -55,6 +32,11 @@
  ],
  "entregas": [],
  "resueltas": [
+  {
+   "id": "LOG-03 + LOG-04 (ids de cuestionario; no confundir con LOG-03 y LOG-04 del repo)",
+   "decision": "Devoluciones: crear el estado «Resguardo» y ligar el rechazo con Calidad es diseño del producto; pasa a «Decide David» (2026-11-19).",
+   "estado": "no aplica"
+  },
   {
    "id": "LOG-02",
    "decision": "Decidido (HR-3)",

@@ -7,7 +7,7 @@ const types=z.array(z.enum(TIPOS_CAPTURA)).min(1).max(TIPOS_CAPTURA.length).refi
 const empty=z.strictObject({}),read=['configuracion.leer','catalogo.gestionar'],write=['catalogo.gestionar'];
 const definition=(titulo,schema=empty,codeInterno=false)=>({titulo,leer:read,escribir:write,attributes:schema,codeInterno});
 export const CAPTURA_CATALOGOS=Object.freeze({
- elementos_enviados:definition('Lo que envía la clínica',z.strictObject({tipos_trabajo:types,avisar_si_falta_en:z.array(z.enum(TIPOS_CAPTURA)).max(TIPOS_CAPTURA.length).refine(a=>new Set(a).size===a.length)}).refine(v=>v.avisar_si_falta_en.every(t=>v.tipos_trabajo.includes(t)))),
+ elementos_enviados:definition('Lo que envía el dentista/clínica',z.strictObject({tipos_trabajo:types,avisar_si_falta_en:z.array(z.enum(TIPOS_CAPTURA)).max(TIPOS_CAPTURA.length).refine(a=>new Set(a).size===a.length)}).refine(v=>v.avisar_si_falta_en.every(t=>v.tipos_trabajo.includes(t)))),
  pruebas:definition('Pruebas',z.strictObject({tipos_trabajo:types}),true),
  canales_contacto:definition('Canales de contacto'),motivos_repeticion:definition('Motivos de repetición',z.strictObject({causa:z.enum(['laboratorio','clinica','paciente'])})),
  motivos_cancelacion:definition('Motivos de cancelación',z.strictObject({exige_orden_relacionada:z.boolean()})),motivos_correccion_estado:definition('Motivos de corrección de estado'),
@@ -19,8 +19,8 @@ export function atributosCatalogoCaptura(key,value){const def=CAPTURA_CATALOGOS[
 export async function guardarCatalogoCaptura(c,config,{auth,key,clave,id=null,body}){
  const def=CAPTURA_CATALOGOS[clave],attributes=atributosCatalogoCaptura(clave,body.attributes);
  if(!id&&def.codeInterno&&body.code!==undefined)throw new ApiError(400,'DATOS_INVALIDOS','El código de la prueba lo genera el servidor.');
- if(!id&&!def.codeInterno&&!body.code)throw new ApiError(400,'CAMPO_OBLIGATORIO','Indique la clave del elemento.');
- const row=(await guarded({capture_tech_revision:[409,'REVISION_CAMBIO','El catálogo cambió. Vuelva a cargar la versión vigente.'],capture_tech_missing:[404,'NO_ENCONTRADO'],capture_tech_attributes:[422,'ATRIBUTOS_NO_VALIDOS','Revise los atributos del catálogo.']},()=>c.query('SELECT * FROM capture_save_tech_catalog($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)',[auth.user_id,key,clave,id,id?null:body.code??null,body.label,body.description??null,body.ordinal??null,id?body.active:true,JSON.stringify(attributes),id?body.expected_revision:'0']))).rows[0];
+ if(!id&&!def.codeInterno&&!body.code)throw new ApiError(400,'CAMPO_OBLIGATORIO','Indica la clave del elemento.');
+ const row=(await guarded({capture_tech_revision:[409,'REVISION_CAMBIO','El catálogo cambió. Vuelve a cargar la versión vigente.'],capture_tech_missing:[404,'NO_ENCONTRADO'],capture_tech_attributes:[422,'ATRIBUTOS_NO_VALIDOS','Revisa los atributos del catálogo.']},()=>c.query('SELECT * FROM capture_save_tech_catalog($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)',[auth.user_id,key,clave,id,id?null:body.code??null,body.label,body.description??null,body.ordinal??null,id?body.active:true,JSON.stringify(attributes),id?body.expected_revision:'0']))).rows[0];
  await audit(c,config,{actor:auth.user_id,operation:key,module:'configuracion',entity:'catalogo',entityId:row.item_id,action:row.created?'catalogo_alta':'catalogo_actualizado',data:{catalogo:clave,revision:String(row.revision)}});
  return {status:row.created?201:200,result:{operation_id:key,item_id:row.item_id,revision:String(row.revision)}};
 }
@@ -34,7 +34,7 @@ export async function agregarImplanteCaptura(c,config,{auth,key,clave,body}){
  if(!CATALOGOS_ALTA_CAPTURA.includes(clave))throw new ApiError(403,'NO_AUTORIZADO');
  const attributes=atributosCatalogoCaptura(clave,body.attributes),code=claveDeEtiquetaCaptura(body.label);
  if(!code)throw new ApiError(400,'DATOS_INVALIDOS','El nombre debe tener letras o números.');
- const row=(await guarded({capture_tech_duplicate:[409,'DUPLICADO','Ese elemento ya está en la lista.'],capture_tech_attributes:[422,'ATRIBUTOS_NO_VALIDOS','Revise los atributos del catálogo.']},()=>c.query('SELECT * FROM capture_add_implant_item($1,$2,$3,$4,$5,$6)',[auth.user_id,key,clave,code,body.label,attributes]))).rows[0];
+ const row=(await guarded({capture_tech_duplicate:[409,'DUPLICADO','Ese elemento ya está en la lista.'],capture_tech_attributes:[422,'ATRIBUTOS_NO_VALIDOS','Revisa los atributos del catálogo.']},()=>c.query('SELECT * FROM capture_add_implant_item($1,$2,$3,$4,$5,$6)',[auth.user_id,key,clave,code,body.label,attributes]))).rows[0];
  await audit(c,config,{actor:auth.user_id,operation:key,module:'ordenes',entity:'catalogo',entityId:row.item_id,action:'catalogo_alta_en_captura',data:{catalogo:clave,code}});
  return {status:201,result:{operation_id:key,item_id:row.item_id,item_code:code,revision:'1'}};
 }
