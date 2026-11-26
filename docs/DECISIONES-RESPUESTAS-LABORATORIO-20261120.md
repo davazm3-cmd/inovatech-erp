@@ -15,6 +15,7 @@ Fuente de los datos: `inovatech-resultados-rendimiento/repeticion-jornada-26k/` 
 | LIS-30a · El autor | David | Quien hizo el cambio lo ve de inmediato en su propia sesión. | Decidido el 2026-11-20, por construir |
 | LIS-30b · Panel | David | El resumen del panel se queda en **60 s**, la decisión del 2026-10-17. | Vigente, sin cambio |
 | LIS-30c · Diseño | David | Se construye la opción 3a con N = 30 s, más la parte de 3c: la consulta de Diferencias y el precalentado al arrancar. La opción 3b, invalidar solo lo que depende de cada escritura, queda en espera hasta medir 3a. | Aprobado el 2026-11-20, por construir |
+| LIS-30d · Respuestas al plan (2026-11-26) | David | `ERP_FRESCURA_LISTAS_S` acepta de 1 a 30 s, 30 de fábrica; 31 se rechaza. Para el autor: lectura exacta y, en pantalla, la fila con la respuesta del comando, solo en la web y sin ampliar la API (se parchea donde la respuesta trae lo que muestra la fila: Tablero de producción). Solo las cuatro listas: corregir orden y abrir la entrega quedan como están. El precalentado se queda en 7 s. El recálculo por tandas queda fuera, con 3b. La meta de Diferencias es su presupuesto vigente, 4 s de p95. | Construido en `feat/lis-30` (2026-11-26) |
 
 ## 2. Qué implica
 

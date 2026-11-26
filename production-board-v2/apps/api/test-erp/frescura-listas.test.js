@@ -77,6 +77,27 @@ test('frescura de listas: tras una captura, quien no escribió recibe la foto de
   }finally{await app.close();}
 });
 
+test('frescura de listas: quien recibe un 409 lee exactas las cuatro listas (su pantalla relee para ver lo que cambió)',async()=>{
+  const app=await nuevaApp(),http=cliente(app),admin=await sesion('admin'),recepcion=await sesion('recepcion');
+  try{
+    const antes={};
+    for(const l of LISTAS)antes[l.cache]=await l.leer(http,admin);
+    await capturarOrden(http,recepcion,{patient:'Listas 30 s 409 · SINTÉTICO'});
+    // Revisión vieja: el comando se rechaza con 409 y no escribe nada.
+    const [u]=(await owner.query(`SELECT id,revision::text AS revision FROM production_units WHERE laboratory_id=$1 AND status='en_flujo' ORDER BY unit_number LIMIT 1`,
+      [config.labId])).rows;
+    const r=await http.post(admin,`/api/v1/produccion/unidades/${u.id}/inicio`,{expected_revision:String(BigInt(u.revision)+100n)});
+    assert.equal(r.status,409,JSON.stringify(r.body));
+    for(const l of LISTAS){
+      const f0=cuenta(l.cache,'frescura');
+      const propia=await l.leer(http,admin);
+      assert.equal(cuenta(l.cache,'frescura')-f0,0,`${l.cache}: tras el 409 no recibe la foto`);
+      assert.ok(propia.calculado_en>antes[l.cache].calculado_en,`${l.cache}: la lectura es posterior a la foto`);
+    }
+    assert.equal(totalOrdenes(await LISTAS[0].leer(http,admin)),totalOrdenes(antes.corte_ordenes)+1,'ve la orden que capturó la otra sesión');
+  }finally{await app.close();}
+});
+
 test('frescura de listas: pasado el atraso la lectura es exacta e igual a la de una aplicación sin caché previa',async()=>{
   const app=await createApp({...config,frescura:{...config.frescura,listasMs:1500}}),http=cliente(app),admin=await sesion('admin'),recepcion=await sesion('recepcion');
   try{

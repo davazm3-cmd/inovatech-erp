@@ -125,7 +125,7 @@ export default function ConsumoSheet({ open, onOpenChange, unitId: unidadFija = 
       station_id: station || null, staff_id: staff || null, rework_id: rework || null, note: nota.trim() || null,
       ...(excesos.length ? { excess_reason_code: motivoExceso } : {}),
       ...(cubiertos.length ? { acknowledge_accepted_difference: true } : {}),
-    }, { success: (x) => `Consumo registrado en ${x.unit_code}: ${x.lines.map((l) => `${l.folio} ${fmtQty(l.quantity, l.unit)}`).join(', ')}` });
+    }, { success: (x) => `Consumo registrado en ${x.unit_code}: ${x.lines.map((l) => `${l.folio} ${fmtQty(l.quantity, l.unit)}`).join(', ')}`, listaFoto: true });
     if (r) { onOpenChange(false); onDone && onDone(r); }
   };
 

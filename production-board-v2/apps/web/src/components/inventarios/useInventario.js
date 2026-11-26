@@ -49,15 +49,19 @@ export const AVISO_LISTA_CAMBIO = 'La lista cambió y se actualizó; revisa y vu
 export function useInvCommand() {
   const { invalidate } = useInventarios();
   const { run, busy } = useCommand();
-  const ejecutar = useCallback(async (path, body, { success, onError, key } = {}) => {
+  // `listaFoto` (LIS-30): el comando sale de una lista que puede ser una foto de hasta 30 s (Consumo UP, Diferencias); un 409
+  // ahí dice que lo que se veía ya cambió y el aviso lo explica. En los demás comandos un 409 solo relee las vistas.
+  const ejecutar = useCallback(async (path, body, { success, onError, key, listaFoto = false } = {}) => {
     const r = await run(path, body, {
       success,
       key,
       onError: (error) => {
-        // LIS-30: las listas pueden ser una foto de hasta 30 s. Un 409 dice que lo que se veía ya cambió: se vuelven a leer las
-        // vistas abiertas (Consumo UP, Diferencias…) y el aviso lo dice; no se escribió nada.
-        const cambio = error instanceof ApiError && error.status === 409;
-        if (cambio) invalidate();
+        // LIS-30: un 409 dice que lo que se veía ya cambió: se vuelven a leer las vistas abiertas y, si el comando salió de una
+        // lista con foto, el aviso lo dice; no se escribió nada. El servidor marca como autor a quien recibió el 409, así que
+        // esa relectura es exacta (commands.js).
+        const conflicto = error instanceof ApiError && error.status === 409;
+        const cambio = conflicto && listaFoto;
+        if (conflicto) invalidate();
         if (onError) onError(error);
         // H-110: el aviso no muestra el código interno del rechazo; el mensaje ya lo explica.
         else toast.error(mensajeError(error), cambio ? { description: AVISO_LISTA_CAMBIO } : undefined);

@@ -24,6 +24,7 @@ Cada pantalla con atraso muestra «actualizado hace X». El atraso queda como co
     UP no se parchean: sus respuestas no traen lo que muestra la fila («solo web, sin API», David).
   - Las cuatro listas dicen «Actualizado hace…», con la hora de la foto. La estación sigue exacta y no lo muestra.
   - Un 409 en los comandos de Consumo UP y Diferencias avisa que la lista cambió y la vuelve a leer; no se escribe nada.
+    Quien recibe un 409 queda como autor durante el atraso, así que esa relectura es exacta.
   - Corregir orden y abrir la entrega quedan como estaban. El precalentado sigue en 7 s. El recálculo por tandas queda
     fuera, con 3b.
   - Diferencias: su meta es el presupuesto vigente, 4 s de p95.

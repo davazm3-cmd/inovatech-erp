@@ -298,6 +298,7 @@ function AceptarDialog({ d, previa, onClose }) {
     const r = await run('/inventario/diferencias', body, {
       success: (x) => (x.status === 'aceptada' ? `Diferencia ${x.folio} aceptada: ${fmtQty(x.quantity, x.unit)} cerrados${x.reservation_released ? `; se liberaron ${fmtQty(x.reservation_released.quantity, x.unit)} de reserva` : ''}`
         : `Diferencia ${x.folio} registrada: espera la revisión técnica`),
+      listaFoto: true,
     });
     if (r) onClose();
   };
@@ -387,6 +388,7 @@ function RevisarDialog({ d, x, onClose }) {
     const r = await run(`/inventario/diferencias/${x.id}/revision`, body, {
       success: (y) => (y.status === 'aceptada' ? `Diferencia ${y.folio} confirmada: la línea cierra lo aceptado`
         : `Diferencia ${y.folio} no confirmada: regresa a quien la registró y la línea sigue pendiente`),
+      listaFoto: true,
     });
     if (r) onClose();
   };
