@@ -1,5 +1,9 @@
 # P7 · Opción A · Sprint 0: consolidar y medir — informe
 
+> **Nota (2026-11-26):** las cifras de memoria de este documento (512 MiB, 1,25 GiB, `VmHWM` como puerta) son
+> históricas. Desde el 2026-11-18 no hay tope de memoria ni de CPU: la memoria se mide e informa, no reprueba (David;
+> D-A3 en [ERP-DECISIONES-PENDIENTES.md](ERP-DECISIONES-PENDIENTES.md)).
+
 Plan: [ERP-P7-PLAN-OPCION-A.md](ERP-P7-PLAN-OPCION-A.md) §3 «Sprint 0». Decisiones: `ERP-DECISIONES-PENDIENTES.md` §4.14.
 Rama `feat/p7-version-compartida`, worktree `/private/tmp/inovatech-p7-railway`. Evidencia pesada (JSON de corridas,
 perfiles) fuera del repositorio, en `../lab-inovatech-archivo/_analisis/p7-diagnostico-20261014/sprint-0/`.

@@ -1,5 +1,9 @@
 # Bloques durables compartidos de Órdenes y Consumo UP — diseño experimental
 
+> **Nota (2026-11-26):** las cifras de memoria de este documento (512 MiB, 1,25 GiB, `VmHWM` como puerta) son
+> históricas. Desde el 2026-11-18 no hay tope de memoria ni de CPU: la memoria se mide e informa, no reprueba (David;
+> D-A3 en [ERP-DECISIONES-PENDIENTES.md](ERP-DECISIONES-PENDIENTES.md)).
+
 Estado: **propuesta sin migración ni código de producto**. El punto 7 sigue abierto. Esta propuesta requiere un A/B/A aislado antes de decidir si merece implementarse; no acredita dos segundos ni 512 MiB.
 
 ## Evidencia y alcance

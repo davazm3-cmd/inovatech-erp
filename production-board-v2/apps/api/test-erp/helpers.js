@@ -12,6 +12,10 @@ import {almacenPredeterminado} from '../src/almacen.js';
 // (innovatech_erp_local_test_<caso>): nunca contra la base de trabajo innovatech_erp_local.
 // Las pruebas corren sobre la semilla de desarrollo: su laboratorio tiene id fijo (la API lo comprueba contra la base).
 export const config = Object.freeze({...cargarConfig(), labId: LAB_ID});
+// LIS-30 (David, 2026-11-20): Órdenes, Tablero, Consumo UP y Diferencias sirven a quien no escribió una foto de hasta 30 s.
+// Las pruebas que miden otra propiedad (cortes, versiones, proyección, refrescadores) leyendo como otra persona justo
+// después de escribir usan listas sin atraso (1 ms); el atraso de 30 s y el autor se prueban en frescura-listas.test.js.
+export const configListasSinAtraso = Object.freeze({...config, frescura: Object.freeze({...config.frescura, listasMs: 1})});
 // Almacén principal (predeterminado) de la semilla de desarrollo.
 export const ALMACEN_PRINCIPAL = DEFAULT_WAREHOUSE_ID;
 if (config.environment !== 'desarrollo' || !/_test_/.test(config.db.database)) {
@@ -93,6 +97,7 @@ export function afirmarEsperaEn(espera, {sentencia, tabla = null, evento = null}
 // Opciones de createApp que usan las pruebas del núcleo: dispatcher, afterWork, afterMovement, afterReceptionMovement,
 // clock, eventStates (costuras para inyectar fallas, relojes y estados intermedios).
 export async function nuevaApp(opciones = {}) {return createApp(config, opciones);}
+export async function nuevaAppListasSinAtraso(opciones = {}) {return createApp(configListasSinAtraso, opciones);}
 export function cliente(app) {
   const headers = (s, extra = {}) => ({cookie: `innovatech_session=${s.token}`, origin: config.origin, 'x-csrf-token': s.csrf, ...extra});
   const json = r => (String(r.headers['content-type'] ?? '').includes('json') ? r.json() : r.body);

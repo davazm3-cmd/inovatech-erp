@@ -30,12 +30,12 @@ test('rechaza página de corte sin muestras',()=>{
   assert.match(evaluarAceptacionCincoMinutos(evidencia).join(' '),/sin muestras.*produccion\/tablero/);
 });
 
-// D-A3 (a), David 2026-10-15: la memoria se acredita con VmHWM de Linux ≤ 1,25 GiB; la sonda RSS del Mac no la acredita.
-test('rechaza VmHWM de Linux alto o ausente; el RSS del Mac no acredita memoria',()=>{
-  const evidencia=valido();evidencia.api.linux.vmhwm_bytes=1281*1024*1024;
-  assert.match(evaluarAceptacionCincoMinutos(evidencia).join(' '),/VmHWM API >1,25 GiB/);
+// Sin tope de memoria ni CPU (David, 2026-11-18; sustituye D-A3): la memoria se mide e informa, no reprueba.
+test('memoria alta o sin medir de la API no reprueba',()=>{
+  const evidencia=valido();evidencia.api.linux.vmhwm_bytes=8*1024**3;
+  assert.deepEqual(evaluarAceptacionCincoMinutos(evidencia),[]);
   delete evidencia.api.linux;
-  assert.match(evaluarAceptacionCincoMinutos(evidencia).join(' '),/sin VmHWM de Linux/);
+  assert.deepEqual(evaluarAceptacionCincoMinutos(evidencia),[]);
 });
 
 test('rechaza sondeos ausentes, parciales o con errores',()=>{

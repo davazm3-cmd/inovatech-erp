@@ -1,5 +1,9 @@
 # P7 · Opción A · Sprint 4b: corte de Órdenes como descriptor sobre una versión de lectura compartida — informe
 
+> **Nota (2026-11-26):** las cifras de memoria de este documento (512 MiB, 1,25 GiB, `VmHWM` como puerta) son
+> históricas. Desde el 2026-11-18 no hay tope de memoria ni de CPU: la memoria se mide e informa, no reprueba (David;
+> D-A3 en [ERP-DECISIONES-PENDIENTES.md](ERP-DECISIONES-PENDIENTES.md)).
+
 Plan: [ERP-P7-PLAN-OPCION-A.md](ERP-P7-PLAN-OPCION-A.md) §3 «Sprint 4b» (condicional a D-A9; valor por omisión aplicado: 4b). Antecedente: [sprint 4a](ERP-P7-SPRINT-4A-INFORME.md), cuya ventana sostenida falló solo por el corte de Órdenes. Rama `feat/p7-s4a` (commit 41bf58c).
 
 ## 1. Diseño y trabajo

@@ -1,5 +1,9 @@
 # P7 · Opción A · Sprint 1: un productor por generación para Producción — informe
 
+> **Nota (2026-11-26):** las cifras de memoria de este documento (512 MiB, 1,25 GiB, `VmHWM` como puerta) son
+> históricas. Desde el 2026-11-18 no hay tope de memoria ni de CPU: la memoria se mide e informa, no reprueba (David;
+> D-A3 en [ERP-DECISIONES-PENDIENTES.md](ERP-DECISIONES-PENDIENTES.md)).
+
 Plan: [ERP-P7-PLAN-OPCION-A.md](ERP-P7-PLAN-OPCION-A.md) §3 «Sprint 1». Línea base: [ERP-P7-SPRINT-0-INFORME.md](ERP-P7-SPRINT-0-INFORME.md) (B0 y matriz). Decisiones: `ERP-DECISIONES-PENDIENTES.md` §4.14 (D-A1 estricta y D-A5b construido como opción, por omisión y derivación de «adelante con el plan»). Rama `feat/p7-version-compartida`.
 
 ## 0. Diseño (2026-10-14, noche; revisado de forma adversaria antes de codificar)

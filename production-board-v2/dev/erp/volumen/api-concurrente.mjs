@@ -8,6 +8,7 @@ import {config,owner,nuevaApp} from '../../../apps/api/test-erp/helpers.js';
 import {estadisticasCache,reiniciarEstadisticasCache} from '../../../apps/api/src/dominio/salud-cache.js';
 import {estadisticasVersiones,reiniciarEstadisticasVersiones} from '../../../apps/api/src/dominio/version-tablero.js';
 import {exigirBaseDePrueba} from './comun.mjs';
+import {exigirSinDominioPublico,esPrivada} from './red-privada.mjs';
 if(!process.send)throw Error('Se requiere IPC del verificador');
 await exigirBaseDePrueba(owner,config.db.database);await owner.end();
 const pools=new Set(),queries=new Map(),waits=[],versiones=[],cambios=[],proyecciones=[];
@@ -15,6 +16,8 @@ const pools=new Set(),queries=new Map(),waits=[],versiones=[],cambios=[],proyecc
 const cutDiagnostic=process.argv.includes('--p6-cut-diagnostic');
 const cutStorage=cutDiagnostic?new AsyncLocalStorage():null;
 const cutRequests=[];
+// Tope de peticiones diagnosticadas (500 en la sonda de corte; la jornada lo sube con P7_DIAG_MAX para 1 de cada N).
+const DIAG_MAX=Math.min(Number(process.env.P7_DIAG_MAX)||500,20_000);
 const cutByRequest=new WeakMap();
 // Diagnóstico optativo: el ensayo de SLA posterior no activa este monitor.
 // Node 22: histograma en nanosegundos; ventanas reales, no segundos supuestos.
@@ -130,6 +133,8 @@ const compact=()=>{const windowPeak=peakRssWindow,heapWindowPeak=peakHeapWindow,
   peakRssWindow=m.rss;peakHeapWindow=m.heapUsed;peakOldWindow=viejo;
   return {rss_max_bytes:peakRss,rss_ventana_max_bytes:windowPeak,heap_max_bytes:peakHeap,heap_ventana_max_bytes:heapWindowPeak,
     heap_viejo_max_bytes:peakOld,heap_viejo_ventana_max_bytes:oldWindowPeak,
+    // Instantánea al pedirlo: heap, memoria fuera del heap (Buffer, pg) y CPU acumulada del proceso de la API.
+    memoria_ahora:{rss:m.rss,heap_total:m.heapTotal,heap_used:m.heapUsed,external:m.external,array_buffers:m.arrayBuffers},cpu_us:process.cpuUsage(),
     cola_max:maxQueue,conexiones_max_total:maxTotalConnections,versiones_tablero:estadisticasVersiones(),cache:estadisticasCache(),refrescador:app?.refrescador?.contadores??null,refrescador_lecturas:app?.refrescadorLecturas?.contadores??null};};
 const stats=()=>({...compact(),recursos:process.resourceUsage(),memoria:process.memoryUsage(),cpu:process.cpuUsage(),
   diagnostico_event_loop:delay?{resolucion_ms:20,reloj:'performance.now; origen performance.timeOrigin',origen_epoch_ms:performance.timeOrigin,
@@ -183,11 +188,19 @@ try{const start=performance.now();
     });
     app.addHook('onResponse',(req,reply,done)=>{
       const cut=cutByRequest.get(req);
-      if(cut&&cutRequests.length<500){cut.end=performance.now();cut.status=reply.statusCode;cutRequests.push(cut);}
+      if(cut&&cutRequests.length<DIAG_MAX){cut.end=performance.now();cut.status=reply.statusCode;cut.ruta=req.routeOptions?.url??null;cutRequests.push(cut);}
       done();
     });
   }
-  const url=await app.listen({host:'127.0.0.1',port:0});
+  // Modo remoto (relevo-remoto.mjs): escucha en la red privada del servicio. Este filtro es del envoltorio, no del ERP:
+  // fuera del bucle local y de las direcciones privadas responde 403 antes de llegar a las rutas.
+  const k=process.argv.indexOf('--escuchar'),host=k<0?'127.0.0.1':process.argv[k+1];
+  if(!['127.0.0.1','::'].includes(host))throw Error('--escuchar admite 127.0.0.1 o ::');
+  if(host==='::'){exigirSinDominioPublico();
+    app.addHook('onRequest',(req,reply,done)=>{if(esPrivada(req.socket.remoteAddress))done();else reply.code(403).send({error:'solo red privada'});});}
+  const url=await app.listen({host,port:0});
   process.send({tipo:'ready',url,arranque_ms:performance.now()-start,pid:process.pid,node:process.version,pool_max:config.db.max,
-    gc_expuesto:typeof globalThis.gc==='function',phase_trace:process.env.P7_PHASE_TRACE==='1'});
+    gc_expuesto:typeof globalThis.gc==='function',phase_trace:process.env.P7_PHASE_TRACE==='1',
+    // Límite de memoria de Node del proceso medido (sin --max-old-space-size: el que V8 deriva de la memoria del contenedor).
+    heap_size_limit:v8.getHeapStatistics().heap_size_limit,exec_argv:process.execArgv,node_options:process.env.NODE_OPTIONS??null});
 }catch(e){detenerMonitores();process.send({tipo:'error',mensaje:e.message});await app?.close();process.exit(1);}

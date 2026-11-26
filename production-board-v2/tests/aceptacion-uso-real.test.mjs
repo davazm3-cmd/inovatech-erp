@@ -17,7 +17,8 @@ function completo(){
     minutosApi:Array.from({length:61},(_,minuto)=>({minuto,offset_ms:minuto*60_000,cache:{tablero:{productores:minuto,miss:{expired:minuto*2}}},
       refrescador:{refrescos:minuto},refrescador_lecturas:null})),
     lagArnes:Array.from({length:60},(_,k)=>({minuto:k+1,p99_ms:12,max_ms:30})),
-    guarda:{franja:900,mediana:1000,dia_semana_frontera:2},api:{linux:{vmhwm_bytes:1024**3}},linux:true};
+    guarda:{franja:900,mediana:1000,dia_semana_frontera:2},api:{linux:{vmhwm_bytes:1024**3}},linux:true,
+    contenido:{forma:{},ejemplos:[],contrastes:Array.from({length:60},(_,k)=>({minuto:k+1,api:500,base:500,diferencia:0,tolerancia:0,ok:true,ms:15}))}};
 }
 const contiene=(xs,texto)=>assert.ok(xs.some(x=>x.includes(texto)),`${texto} :: ${xs.join(' | ')}`);
 
@@ -115,13 +116,38 @@ test('arnés lento, contadores faltantes o plan fuera del ritmo nominal invalida
   contiene(r.validez,'plan de 400 escrituras frente a 507');
 });
 
-test('memoria: en Linux exige VmHWM ≤ 1,25 GiB; en el Mac no se evalúa',()=>{
-  const e=completo();e.api={linux:{vmhwm_bytes:1.5*1024**3}};
-  contiene(evaluarUsoReal(e).meta,'VmHWM API >1,25 GiB');
-  e.api={};e.linux=false;
+// Sin tope de memoria ni CPU (David, 2026-11-18): la memoria se mide e informa, no reprueba.
+test('memoria alta de la API no reprueba la prueba de uso real',()=>{
+  const e=completo();e.api={linux:{vmhwm_bytes:8*1024**3}};
   assert.deepEqual(evaluarUsoReal(e).meta,[]);
 });
 
 test('datos de entrada inválidos no se evalúan',()=>{
   assert.deepEqual(evaluarUsoReal({duracionMs:0,epochInicio:NUEVE,zona:ZONA}).validez,['Uso real: duración, inicio o zona inválidos']);
+});
+
+test('puerta 3: una reconstrucción de unidades o historial por coverage durante la hora invalida la corrida',()=>{
+  const e=completo();
+  e.minutosApi=e.minutosApi.map(m=>({...m,cache:{...m.cache,unidades:{hit:m.minuto,fallback:{}},historial:{hit:m.minuto,fallback:{coverage:m.minuto>=30?1:0}}}}));
+  const r=evaluarUsoReal(e);
+  contiene(r.validez,'historial reconstruyó 1 veces por coverage');
+  assert.ok(!r.validez.some(x=>x.includes('unidades reconstruyó')));
+  assert.deepEqual(evaluarUsoReal(completo()).validez,[]);
+});
+
+test('contenido: forma mal o contraste fuera de tolerancia es de la meta; sin contrastes suficientes invalida',()=>{
+  const e=completo();e.contenido.forma={'/api/v1/tablero/ordenes':2};e.contenido.contrastes[5]={...e.contenido.contrastes[5],base:503,diferencia:3,tolerancia:1,ok:false};
+  const r=evaluarUsoReal(e);
+  contiene(r.meta,'/api/v1/tablero/ordenes: 2 respuestas 2xx con contenido mal formado');contiene(r.meta,'1 contrastes con la base fuera de tolerancia');
+  assert.deepEqual(r.validez,[]);assert.equal(r.resumen.contenido.contraste_ms_total,900);
+  const pocos=completo();pocos.contenido.contrastes=pocos.contenido.contrastes.slice(0,40);
+  contiene(evaluarUsoReal(pocos).validez,'40/60 contrastes con la base');
+  const sin=completo();delete sin.contenido;contiene(evaluarUsoReal(sin).validez,'sin validación de contenido');
+});
+
+test('todo p95 con menos de 20 muestras va marcado como muestra insuficiente',()=>{
+  const r=evaluarUsoReal(completo());
+  for(const v of Object.values(r.resumen.rutas))assert.equal(v.muestra_insuficiente,v.n<20);
+  for(const v of Object.values(r.resumen.escrituras))assert.equal(v.muestra_insuficiente,v.ok<20);
+  assert.ok(Object.values(r.resumen.escrituras).some(v=>'muestra_insuficiente' in v));
 });

@@ -1,0 +1,13 @@
+{
+  "origen": "Escalones 26k en Railway del 2026-11-18 (commit 9b301cb), rondas de cada escalón; resultados en inovatech-resultados-rendimiento/2026-11-19-escalones-26k/u*.json",
+  "nota": "Los escalones no llamaron directo a /produccion/unidades ni a /produccion/historial: lo comparable es /produccion/resumen, que lee las dos cachés (unidades e historial) y en esos escalones tenía el certificado válido (0 reconstrucciones por coverage).",
+  "ruta": "/api/v1/produccion/resumen",
+  "escalones": {
+    "u5":  {"n": 15,  "p50_ms": 75.3, "p95_ms": 194.5},
+    "u10": {"n": 30,  "p50_ms": 30.4, "p95_ms": 179.2},
+    "u20": {"n": 60,  "p50_ms": 34.7, "p95_ms": 219.0},
+    "u40": {"n": 120, "p50_ms": 64.3, "p95_ms": 283.4}
+  },
+  "referencia_p50_ms": 75.3,
+  "regla": "Claramente peor = la mediana en caliente del resumen (5 llamadas seguidas, ya calentado) supera 2 × 75.3 ms y además la referencia + 100 ms, es decir, > 175.3 ms."
+}

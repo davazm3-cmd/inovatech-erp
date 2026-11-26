@@ -3,6 +3,7 @@ import {setTimeout as sleep} from 'node:timers/promises';
 import {ApiError,authFor,csrf,digest} from './security.js';
 import {emisorDe} from './cambios.js';
 import {canonical} from './contracts.js';
+import {marcarAutor} from './dominio/marca-autor.js';
 
 const column=/^[a-z_]+$/;
 // Errores transitorios de PostgreSQL que justifican repetir la transacción completa:
@@ -98,6 +99,9 @@ export function commandRunner(pool,config) {
    // ningún lector que vea el commit encuentre la caché sin reserva, y se confirma después.
    if(!sinMarca.has(name)){anunciado=true;cambios.anunciar();}
    await c.query('COMMIT');
+   // LIS-30a: el autor de un cambio confirmado lee sus listas exactas durante el atraso (antes de responderle). Quien recibe
+   // un 409 también: lo que veía ya cambió, y la relectura que pide su pantalla debe traer el dato nuevo, no la misma foto.
+   if(anunciado&&(status<400||status===409))marcarAutor(config,auth.user_id);
    if(anunciado){anunciado=false;cambios.confirmar();}
    c.transaccion.alRevertir.length=0;
    for(const f of c.transaccion.alConfirmar.splice(0))try{f();}catch{/* un aviso nunca afecta a la respuesta */}

@@ -1,0 +1,4 @@
+#!/bin/sh
+# El servicio de carga no lleva .git: `git rev-parse HEAD` devuelve el commit con que se construyó la imagen.
+[ "$1 $2" = "rev-parse HEAD" ] && { echo "${ERP_COMMIT:-desconocido}"; exit 0; }
+echo "git (carga): orden no admitida" >&2; exit 1

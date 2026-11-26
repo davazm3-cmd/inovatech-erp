@@ -3,7 +3,7 @@
 import {fork,execFileSync,execFile} from 'node:child_process';
 import {request} from 'node:http';
 import {randomUUID,createHash} from 'node:crypto';
-import {writeFileSync,openSync,closeSync,existsSync} from 'node:fs';
+import {writeFileSync,appendFileSync,openSync,closeSync,existsSync} from 'node:fs';
 import {readFileSync,readdirSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
 import {join,relative} from 'node:path';
@@ -18,13 +18,17 @@ import {guardarCheckpointAtomico,resumirHoras} from './checkpoint-jornada.mjs';
 import {ordenarRecursosRonda} from './orden-rondas.mjs';
 import {evaluarAceptacionCincoMinutos} from './aceptacion-cinco-minutos.mjs';
 import {evaluarRecursosCadenciaFija} from './aceptacion-cadencia-fija.mjs';
-import {fallosMemoriaApi} from './memoria-api.mjs';
 import {resumirOleadas} from './oleadas.mjs';
 import {evaluarSoloProduccion} from './aceptacion-solo-produccion.mjs';
 import {createDispatcher} from '../../../apps/api/src/dispatcher.js';
 import {HORARIO_COPIA,RUTAS_SONDEO,INTERVALO_SONDEO_MS,ROL_ESCRITURA,crearEscritorUsoReal,densidadFrontera,ejecutarPlanAbierto,leerHorario,planEscrituras} from './uso-real.mjs';
+import {LECTURA_TRAS_ESCRIBIR,edadFoto,listaDe,resumenFrescura} from './frescura-listas.mjs';
 import {evaluarUsoReal} from './aceptacion-uso-real.mjs';
+import {validarForma,evaluarContraste,toleranciaCapturas,SQL_ORDENES_A_LA_HORA,DIAS_VENTANA_ORDENES} from './contenido-uso-real.mjs';
 const arg=(key,def)=>{const i=process.argv.indexOf(key);return i<0?def:process.argv[i+1];};
+// --usuarios N: actores simultáneos (20 por omisión, el protocolo P6/P7).
+const USUARIOS=Number(arg('--usuarios','20'));
+if(!Number.isInteger(USUARIOS)||USUARIOS<1||USUARIOS>200)throw Error('--usuarios: entero de 1 a 200');
 const output=arg('--resultado',null),mode=arg('--modo','finanzas'),rounds=Number(arg('--rondas','3'));
 const duration=Number(arg('--segundos','0')),think=Number(arg('--pausa-ms','1000'));
 const writeThink=Number(arg('--intervalo-escritura-ms','10000'));
@@ -58,21 +62,28 @@ if(process.argv.includes('--primero-corte-produccion')&&!process.argv.includes('
 // Prueba de uso real (docs/ERP-P7-USO-REAL-PLAN.md): escritor al ritmo de los datos de ejemplo y lectores como el navegador,
 // sin rondas previas (la API arranca fría, como en la mañana) y con la autorización de las capacidades de cada sesión.
 const usoReal=process.argv.includes('--uso-real');
+// Sin gc() forzado en uso real (David, 2026-11-19): --valles-gc se rechaza; la puerta en caliente tampoco lo pide.
+if(usoReal&&vallesGc)throw Error('--uso-real no admite --valles-gc: sin gc() forzado durante el calentamiento ni la hora');
 if(usoReal&&(mode!=='mixto'||cadenciaFija||soloRutas||process.argv.includes('--escrituras')||!process.argv.includes('--primera-fria')
   ||think!==INTERVALO_SONDEO_MS||duration<600||duration>36000))
   throw Error('--uso-real requiere --modo mixto, --primera-fria, --pausa-ms 60000 y 600–36 000 s, sin --escrituras, cadencia fija, jornada ni --solo-rutas');
 // Horario de la copia: 8-16 tal como se generó, u 8-20 si reanclar.mjs --horario 8-20 la estiró antes (plan §2).
 const horarioArg=process.argv.includes('--horario')?process.argv[process.argv.indexOf('--horario')+1]:null;
 if(horarioArg!==null&&!usoReal)throw Error('--horario solo con --uso-real');
+if(process.argv.includes('--autor-lee')&&!usoReal)throw Error('--autor-lee solo con --uso-real');
 const horario=horarioArg===null?HORARIO_COPIA:leerHorario(horarioArg);
-if(usoReal&&existsSync(output))throw Error('Uso real requiere --resultado nuevo; no se sobrescribe evidencia anterior');
+if(usoReal&&(existsSync(output)||existsSync(output+'.parcial.jsonl')))throw Error('Uso real requiere --resultado nuevo; no se sobrescribe evidencia anterior');
 await exigirBaseDePrueba(owner,config.db.database);
+// Consultas del cierre del arnés (no medidas): su propio tiempo límite, sin cambiar el del pool del owner.
+const consultaCierre=async(sql,params)=>{const c=await owner.connect();
+  try{await c.query('BEGIN');await c.query("SET LOCAL statement_timeout='120s'");const r=await c.query(sql,params);await c.query('COMMIT');return r;}
+  catch(e){await c.query('ROLLBACK').catch(()=>{});throw e;}finally{c.release();}};
 const estadoProyecciones=async()=> (await owner.query(`SELECT health_material_valid($1) AS material,
   health_custody_valid($1) AS custodia,health_production_valid($1) AS produccion,
   (SELECT fingerprint FROM health_material_state WHERE laboratory_id=$1) AS firma_material,
   health_material_fingerprint() AS firma_material_actual`,[config.labId])).rows[0];
 const report={commit:execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim(),base:config.db.database,
-  protocolo:'API separada; HTTP nativo; 20 identidades y sesiones sintéticas distintas; no prueba 20 logins OIDC',modo:mode,
+  protocolo:`API separada; HTTP nativo; ${USUARIOS} identidades y sesiones sintéticas distintas; no prueba logins OIDC`,usuarios:USUARIOS,modo:mode,
   primera_ronda:{primero_corte_produccion:process.argv.includes('--primero-corte-produccion'),negocio_precalentado:!process.argv.includes('--primera-fria'),
     autorizacion:process.argv.includes('--primera-fria')?'capacidades de sesión, sin lecturas previas de negocio':'sondeos previos de recursos'},
   perfil_cpu:process.argv.includes('--perfil-cpu'),diagnostico_event_loop:process.argv.includes('--diagnostico-event-loop'),
@@ -113,7 +124,7 @@ if(process.argv.includes('--preparar-cola')){
 }
 const profiles=mode==='finanzas'?['finanzas']:['admin','coordinador','direccion','calidad','tecnico'];
 const people=[];
-for(let i=0;i<20;i++){const id=randomUUID(),profile=profiles[i%profiles.length];
+for(let i=0;i<USUARIOS;i++){const id=randomUUID(),profile=profiles[i%profiles.length];
   await owner.query('INSERT INTO users(laboratory_id,id,display_name) VALUES($1,$2,$3)',[config.labId,id,`Concurrente ${i+1} · SINTÉTICO`]);
   await owner.query('INSERT INTO user_roles(laboratory_id,user_id,role_id) SELECT laboratory_id,$2,role_id FROM user_roles WHERE laboratory_id=$1 AND user_id=$3',[config.labId,id,USERS[profile]]);
   people.push({profile,s:await sesion(id)});
@@ -126,9 +137,14 @@ report.paralelismo_sql=process.argv.includes('--sin-paralelismo')?'desactivado s
 // mismo IPC (api-contenedor.mjs); el informe añade VmRSS y VmHWM de /proc. Sin perfil de CPU en ese modo.
 const imagenContenedor=arg('--api-contenedor',null);
 if(imagenContenedor&&process.argv.includes('--perfil-cpu'))throw Error('--perfil-cpu no se admite con --api-contenedor');
-const api=fork(new URL(imagenContenedor?'api-contenedor.mjs':'api-concurrente.mjs',import.meta.url),
-  [...(imagenContenedor?['--imagen',imagenContenedor]:[]),
-    ...['--sin-paralelismo','--diagnostico-event-loop','--sql-detalle'].filter(flag=>process.argv.includes(flag))],{
+// Modo remoto (David, 2026-11-19): con --api-remota <url del relevo> la API corre en otro servicio de Railway
+// (relevo-remoto.mjs) y este proceso solo genera la carga; mismo IPC por api-remota.mjs, solo por la red privada.
+const apiRemota=arg('--api-remota',null);
+if(apiRemota&&(imagenContenedor||process.argv.includes('--perfil-cpu')))throw Error('--api-remota no se combina con --api-contenedor ni --perfil-cpu');
+report.api_remota=apiRemota;
+const api=fork(new URL(apiRemota?'api-remota.mjs':imagenContenedor?'api-contenedor.mjs':'api-concurrente.mjs',import.meta.url),
+  [...(imagenContenedor?['--imagen',imagenContenedor]:[]),...(apiRemota?['--url',apiRemota]:[]),
+    ...['--sin-paralelismo','--diagnostico-event-loop','--sql-detalle','--p6-cut-diagnostic'].filter(flag=>process.argv.includes(flag))],{
   stdio:['ignore',log,log,'ipc'],execArgv:['--expose-gc',...(process.argv.includes('--perfil-cpu')?['--cpu-prof','--cpu-prof-dir=/private/tmp','--cpu-prof-name='+output.split('/').at(-1)+'.cpuprofile']:[])]});closeSync(log);
 let deteniendo=false;
 api.once('exit',(code,signal)=>{if(!deteniendo)report.fallos.push(`API terminó durante la corrida: código ${code}, señal ${signal}`);});
@@ -183,41 +199,119 @@ const p95=xs=>[...xs].sort((a,b)=>a-b)[Math.ceil(xs.length*.95)-1];
 // Fase de uso real (plan §3, sprint 0): las 20 personas tienen el ERP abierto y visible; cada una sondea el Dashboard y
 // los avisos cada 60 s sin esperar al sondeo anterior (como setInterval del navegador) y, medio minuto después, lee una ruta
 // de navegación con la rotación de la prueba mixta. Las escrituras siguen el plan abierto por tipo (uso-real.mjs).
+// Puertas 2 y 3 (David, 2026-11-19, punto 11), con la API ya calentada por el sondeo de permisos: Unidades, Historial y el
+// resumen de producción, 6 veces seguidas cada una con una sesión de administración. Las cachés unidades e historial deben
+// acertar (hit) y no reconstruir por «coverage»; la mediana de las llamadas 2–6 del resumen no debe ser claramente peor que
+// la de los escalones del 2026-11-18 (regla en el archivo de referencia). Si falla, la hora no se corre.
+const referenciaCaliente=arg('--puerta-caliente',null);
+async function puertaCaliente(){
+  const ref=JSON.parse(readFileSync(referenciaCaliente,'utf8')),p=people.find(x=>x.profile==='admin')??people[0];
+  const antes=(await pedir('stats-compact')).cache,rutas={};
+  for(const ruta of ['/api/v1/produccion/unidades?dias_entregadas=30','/api/v1/produccion/historial?dias=30','/api/v1/produccion/resumen']){
+    const xs=[];for(let k=0;k<6;k++){const r=await call(p.s,ruta);xs.push({status:r.status,ms:r.ms});}
+    const caliente=xs.slice(1).map(x=>x.ms).sort((a,b)=>a-b);
+    rutas[ruta]={llamadas:xs,mediana_caliente_ms:caliente[2],errores:xs.filter(x=>x.status!==200).length};}
+  const despues=(await pedir('stats-compact')).cache;
+  const delta=k=>({hit:(despues[k]?.hit??0)-(antes[k]?.hit??0),coverage:(despues[k]?.fallback?.coverage??0)-(antes[k]?.fallback?.coverage??0),
+    calculos_propios:(despues[k]?.calculos_propios??0)-(antes[k]?.calculos_propios??0)});
+  const cache={unidades:delta('unidades'),historial:delta('historial')};
+  const resumen=rutas['/api/v1/produccion/resumen'].mediana_caliente_ms,umbral=Math.max(2*ref.referencia_p50_ms,ref.referencia_p50_ms+100);
+  const motivos=[...Object.entries(rutas).filter(([,v])=>v.errores).map(([k])=>`${k} con errores`),
+    ...Object.entries(cache).flatMap(([k,v])=>[v.hit<1&&`${k} sin acierto de caché`,v.coverage>0&&`${k} reconstruyó por coverage ${v.coverage} veces`]).filter(Boolean),
+    resumen>umbral&&`resumen en caliente ${resumen.toFixed(1)} ms > ${umbral.toFixed(1)} ms (escalones del 18: ${ref.referencia_p50_ms} ms)`].filter(Boolean);
+  const r={ok:!motivos.length,motivo:motivos.join('; ')||null,rutas,cache,umbral_resumen_ms:umbral,referencia:ref.escalones};
+  console.log(JSON.stringify({puerta_caliente:r}));return r;
+}
+// Punto 12 (David, 2026-11-19), plan B de la traza: si P7_PHASE_TRACE sube el p50 más de 5 %, el reparto por petición se
+// toma con el diagnóstico del envoltorio (--p6-cut-diagnostic en la API) en 1 de cada N lecturas (--diag-cada N), marcadas
+// con la cabecera x-p6-diag-id. Por petición: pared, espera del pool y SQL (unión de intervalos), serialización y el resto
+// («armado»), en la API; la red privada queda en la diferencia con la pared que mide el generador.
+const diagCada=Number(arg('--diag-cada','0'));
+if(diagCada&&(!Number.isInteger(diagCada)||diagCada<1||!process.argv.includes('--p6-cut-diagnostic')))throw Error('--diag-cada N exige N ≥ 1 y --p6-cut-diagnostic');
+const union=xs=>{let total=0,fin=-Infinity;for(const x of [...xs].sort((a,b)=>a.start-b.start)){if(x.end<=fin)continue;total+=x.end-Math.max(x.start,fin);fin=x.end;}return total;};
+function repartoPeticion(cut){const pared=cut.end-cut.start,pool=union(cut.intervals.filter(i=>i.kind.startsWith('pool'))),
+  sql=union(cut.intervals.filter(i=>i.kind.startsWith('sql'))),bd=union(cut.intervals),
+  serializacion=cut.stages?.after_serialization&&cut.stages?.before_serialization?cut.stages.after_serialization-cut.stages.before_serialization:0;
+  return {id:cut.id,ruta:cut.ruta,status:cut.status,pared_ms:pared,pool_ms:pool,sql_ms:sql,serializacion_ms:serializacion,
+    armado_ms:Math.max(0,pared-bd-serializacion),bytes:cut.response_bytes};}
 async function faseUsoReal(allowed,capacidades){
   const zona=config.laboratoryTimezone,duracionMs=duration*1000;
   // Las sesiones sintéticas vencen a la hora: se extienden a la fase completa (la inactividad no pasa de 30 min).
   const extender=tokens=>owner.query('UPDATE sessions SET expires_at=now()+make_interval(secs=>$3) WHERE laboratory_id=$1 AND token_hash=ANY($2::text[])',
     [config.labId,tokens.map(digest),duration+3600]);
   await extender(people.map(p=>p.s.token));
+  // LIS-30, paso 0: con --autor-lee cada escritor abre su lista tras escribir (origen «autor», informado aparte).
+  const autorLee=process.argv.includes('--autor-lee');
   const escritor=crearEscritorUsoReal({db:owner,labId:config.labId,zona,almacenPrincipal:ALMACEN_PRINCIPAL,call,capturar:capturarOrden,
-    crearSesion:async rol=>{const s=await sesion(rol);await extender([s.token]);return s;}});
+    crearSesion:async rol=>{const s=await sesion(rol);await extender([s.token]);return s;},
+    trasEscribir:autorLee?(clase,conSesion)=>{const res=LECTURA_TRAS_ESCRIBIR[clase];if(!res)return;
+      // Fin de la escritura confirmada (se llama al resolverse): la foto del autor debe ser posterior.
+      const cambioEpoch=performance.timeOrigin+performance.now();
+      return conSesion(async s=>{const p={profile:ROL_ESCRITURA[clase]},r=await llamar(s,res.path,res.body);registrar(p,-1,'autor',res.path,r,{cambioEpoch});
+        if(res.page&&r.status===201)registrar(p,-1,'autor',res.page,await llamar(s,`${res.page}?consulta_id=${r.body.consulta_id}&limit=50`),
+          {calculado_en:r.body?.calculado_en??null,cambioEpoch});});}:null});
   const ur=report.uso_real={plan:'docs/ERP-P7-USO-REAL-PLAN.md',supuesto:'PRO-29 sin contestar: ritmo y mezcla de los datos de ejemplo (plan §2)',
-    zona,horario,roles_escritura:ROL_ESCRITURA,rutas_sondeo:RUTAS_SONDEO,
+    zona,horario,roles_escritura:ROL_ESCRITURA,rutas_sondeo:RUTAS_SONDEO,autor_lee:autorLee,
     presupuestos:{...presupuestos,...Object.fromEntries(RUTAS_SONDEO.map(r=>[r.ruta,r.budget]))}};
   ur.preparacion=await escritor.preparar();
   ur.guarda=await densidadFrontera(owner,{labId:config.labId,zona,horas:duration/3600,horario});
   report.horizonte_unidades=(await owner.query('SELECT coalesce(max(transaction_id)::text,\'0\') AS xid FROM unit_changes WHERE laboratory_id=$1',[config.labId])).rows[0].xid;
+  if(referenciaCaliente){ur.puerta_caliente=await puertaCaliente();if(!ur.puerta_caliente.ok){report.fallos.push(`Puerta en caliente: ${ur.puerta_caliente.motivo}`);
+    report.puerta_cerrada=true;return;}}
   await pedir('reset-cache');await pedir('reset-sql');
   const f={muestras:[],navegacion:[],sondeos:[],resultados:[],eventos_escritura:[],minutos_api:[],lag_arnes:[]};
   const snapshot=async minuto=>{try{const s=await pedir('stats-compact');f.minutos_api.push({minuto,offset_ms:performance.now()-start,cache:s.cache,
       refrescador:s.refrescador,refrescador_lecturas:s.refrescador_lecturas,versiones_tablero:s.versiones_tablero,
-      rss_ventana_max_bytes:s.rss_ventana_max_bytes,cola_max:s.cola_max});}
+      rss_ventana_max_bytes:s.rss_ventana_max_bytes,heap_ventana_max_bytes:s.heap_ventana_max_bytes,memoria_api:s.memoria_ahora,cpu_api_us:s.cpu_us,
+      cola_max:s.cola_max,memoria_generador:process.memoryUsage(),cpu_generador_us:process.cpuUsage()});}
     catch(e){report.errores_medicion.push(`contadores minuto ${minuto}: ${e.message}`);f.minutos_api.push({minuto,error:e.message});}};
   const lag=monitorEventLoopDelay({resolution:10});
+  // Punto 8 (David, 2026-11-19): cada minuto se añade a <resultado>.parcial.jsonl lo nuevo de la fase, para que una corrida
+  // cortada (o un Mac apagado que deja de bajar resultados) conserve lo medido hasta ese minuto en el volumen donde corre.
+  const marcas={muestras:0,resultados:0,navegacion:0,eventos_escritura:0,minutos_api:0};
+  const parcial=minuto=>{try{const linea={minuto,escrito:new Date().toISOString()};
+    for(const k of ['muestras','resultados','navegacion','eventos_escritura','minutos_api']){linea[k]=f[k].slice(marcas[k]);marcas[k]=f[k].length;}
+    linea.contrastes=f.contenido.contrastes.slice(marcas.contrastes??0);marcas.contrastes=f.contenido.contrastes.length;linea.forma=f.contenido.forma;
+    linea.lag_arnes=f.lag_arnes.at(-1)??null;appendFileSync(`${output}.parcial.jsonl`,JSON.stringify(linea)+'\n',{mode:0o600});}
+    catch(e){report.errores_medicion.push(`parcial minuto ${minuto}: ${e.message}`);}};
   let start=performance.now();await snapshot(0);
   start=performance.now();const deadline=start+duracionMs;inicioSostenida=start;lag.enable();
   ur.inicio_epoch=new Date(performance.timeOrigin+start).toISOString();
   f.plan=planEscrituras({epochInicio:performance.timeOrigin+start,duracionMs,zona,horario});
   ur.fase=f;
-  const registrar=(p,index,origen,ruta,r)=>f.muestras.push({ruta,origen,perfil:p.profile,actor:index,status:r.status,ms:r.ms,bytes:r.bytes,
-    error:r.error,inicio_ms:r.startedAt-start,fin_ms:r.endedAt-start});
+  // Punto 6: forma de cada respuesta 2xx (en el generador, sin base) y, para las dos marcas de órdenes, la última vista
+  // para el contraste por minuto contra la base.
+  f.contenido={forma:{},ejemplos:[],contrastes:[]};const ultimaMarca={};
+  // `lis30` (opcional): {calculado_en} del corte para su página; {cambioEpoch} para la lectura del autor.
+  const registrar=(p,index,origen,ruta,r,lis30={})=>{const problemas=validarForma(ruta,r.status,r.body);
+    if(problemas.length){f.contenido.forma[ruta]=(f.contenido.forma[ruta]??0)+1;
+      if(f.contenido.ejemplos.length<20)f.contenido.ejemplos.push({ruta,inicio_ms:r.startedAt-start,problemas});}
+    if(r.status===200&&ruta==='/api/v1/tablero/ordenes'&&Number.isFinite(r.body?.counts?.all))ultimaMarca.pagina={ruta,api:r.body.counts.all,asof:r.body.corte};
+    if(r.status===200&&ruta==='/api/v1/tablero/ordenes/resumen'&&Number.isFinite(r.body?.counts?.all))ultimaMarca.resumen={ruta,api:r.body.counts.all,asof:r.body.calculado_en};
+    // LIS-30: las cuatro listas llevan la hora de su foto; la edad se mide contra el inicio y el fin de la petición.
+    // La página lleva la hora de su corte: su fin es cuando el dato llega a la pantalla. Diferencias llega con su propio GET.
+    const ok2xx=r.status>=200&&r.status<300,epoch=x=>performance.timeOrigin+x,esPagina=lis30.calculado_en!==undefined;
+    const foto=ok2xx&&(listaDe(ruta)||esPagina)?edadFoto({calculado_en:esPagina?lis30.calculado_en:r.body?.calculado_en,
+      inicioEpoch:epoch(r.startedAt),finEpoch:epoch(r.endedAt),cambioEpoch:lis30.cambioEpoch,
+      ...(esPagina||listaDe(ruta)==='diferencias'?{pantallaEpoch:epoch(r.endedAt)}:{})}):null;
+    f.muestras.push({ruta,origen,perfil:p.profile,actor:index,status:r.status,ms:r.ms,bytes:r.bytes,error:r.error,inicio_ms:r.startedAt-start,fin_ms:r.endedAt-start,
+      ...(foto?{foto}:{}),...(problemas.length?{contenido:problemas.length}:{})});};
+  const contrastar=async minuto=>{const m=ultimaMarca[minuto%2?'pagina':'resumen']??ultimaMarca.pagina??ultimaMarca.resumen;if(!m)return;
+    const t=performance.now(),c=await owner.connect();
+    try{await c.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
+      const base=(await c.query(SQL_ORDENES_A_LA_HORA,[config.labId,m.asof,DIAS_VENTANA_ORDENES])).rows[0].n;await c.query('COMMIT');
+      const inicioEpoch=performance.timeOrigin+start,ahora=performance.now()-start;
+      const tolerancia=toleranciaCapturas({asofEpoch:Date.parse(m.asof),inicioEpoch,resultados:f.resultados,lanzadas:f.plan.filter(x=>x.offset_ms<=ahora)});
+      f.contenido.contrastes.push({minuto,...m,...evaluarContraste({api:m.api,base,tolerancia}),ms:performance.now()-t});}
+    catch(e){try{await c.query('ROLLBACK');}catch{}report.errores_medicion.push(`contraste minuto ${minuto}: ${e.message}`);}finally{c.release();}};
+  let nDiag=0;const llamar=(s,path,body)=>{const n=++nDiag;return call(s,path,body,diagCada&&n%diagCada===0?{extraHeaders:{'x-p6-diag-id':`ur-${n}`}}:{});};
   const navegar=async(p,index,slot)=>{const rs=allowed.get(p.profile),resource=rs[(index+slot)%rs.length];
-    const r=await call(p.s,resource.path,resource.body);registrar(p,index,'navegacion',resource.path,r);
-    if(resource.page&&r.status===201){const page=await call(p.s,`${resource.page}?consulta_id=${r.body.consulta_id}&limit=50`);
-      registrar(p,index,'navegacion',resource.page,page);}};
+    const r=await llamar(p.s,resource.path,resource.body);registrar(p,index,'navegacion',resource.path,r);
+    if(resource.page&&r.status===201){const page=await llamar(p.s,`${resource.page}?consulta_id=${r.body.consulta_id}&limit=50`);
+      registrar(p,index,'navegacion',resource.page,page,listaDe(resource.path)?{calculado_en:r.body?.calculado_en??null}:{});}};
   const sondear=async(p,index)=>{const grants=capacidades.get(p.profile)??[];
     await Promise.all(RUTAS_SONDEO.filter(x=>!x.permisos||x.permisos.some(g=>grants.includes(g)))
-      .map(async x=>registrar(p,index,'sondeo',x.ruta,await call(p.s,x.path))));};
+      .map(async x=>registrar(p,index,'sondeo',x.ruta,await llamar(p.s,x.path))));};
   const tareas=people.flatMap((p,index)=>{const fase=index*3000;
     if(!allowed.get(p.profile)?.length){report.fallos.push(`Uso real sin rutas autorizadas: ${p.profile}`);return [];}
     return [(async()=>{const pendientes=[];
@@ -233,9 +327,17 @@ async function faseUsoReal(allowed,capacidades){
     f.resultados.push({...turno,...r,inicio_ms:t-start,fin_ms:performance.now()-start,ms:performance.now()-t});}})
     .then(x=>{ur.escritor=x;}));
   tareas.push((async()=>{for(let minuto=1;start+minuto*60_000<=deadline;minuto++){await esperarHasta(start+minuto*60_000);
-    f.lag_arnes.push({minuto,p99_ms:lag.percentile(99)/1e6,max_ms:lag.max/1e6});lag.reset();await snapshot(minuto);}})());
-  await Promise.all(tareas);lag.disable();
+    f.lag_arnes.push({minuto,p99_ms:lag.percentile(99)/1e6,max_ms:lag.max/1e6});lag.reset();await snapshot(minuto);await contrastar(minuto);parcial(minuto);}})());
+  await Promise.all(tareas);ur.lecturas_autor=await escritor.esperarLecturas();lag.disable();
   ur.ms=performance.now()-start;ur.sesiones_escritura=escritor.sesionesCreadas();
+  ur.frescura_listas=resumenFrescura(f.muestras);
+  if(diagCada)try{const pending=message('cut-diagnostic',120000);api.send('cut-diagnostic');const d=await pending;
+    const reparto=d.requests.filter(x=>x.id?.startsWith('ur-')).map(repartoPeticion);
+    ur.fases_peticion={cada:diagCada,peticiones:reparto.length,por_ruta:Object.fromEntries(Object.entries(Object.groupBy(reparto,x=>x.ruta??'?')).map(([ruta,xs])=>{
+      const q=(k,pc)=>{const v=xs.map(x=>x[k]).sort((a,b)=>a-b);return v[Math.max(0,Math.ceil(v.length*pc)-1)];};
+      return [ruta,Object.fromEntries(['pared_ms','pool_ms','sql_ms','serializacion_ms','armado_ms'].map(k=>[k,{p50:q(k,.5),p95:q(k,.95)}]).concat([['n',xs.length]]))];})),
+      detalle:reparto};}
+  catch(e){report.errores_medicion.push(`reparto por petición: ${e.message}`);}
   console.log(JSON.stringify({uso_real:{escrituras:f.resultados.filter(r=>r.estado==='ok').length,previstas:f.plan.length,muestras:f.muestras.length}}));
 }
 try{
@@ -557,7 +659,9 @@ try{
   report.proyecciones_finales=await estadoProyecciones();
   // Las filas escritas dentro del SAVEPOINT de un comando llevan el xid de la subtransacción y no casan con la marca
   // (xid superior): los comandos se cuentan aparte por las filas de operations creadas desde el inicio del arnés.
-  report.operaciones_en_ventana=(await owner.query(`SELECT o.command,o.status,(u.system_kind IS NOT NULL) AS sistema,count(*)::int AS n FROM operations o
+  // Consulta de contabilidad del arnés, fuera de la medición: con 26k órdenes `operations` no tiene índice por created_at y el
+  // tiempo límite de 10 s del owner (config.js) la cancelaba (repetición 26k, 2026-11-20). Se le dan 120 s en su propia transacción.
+  report.operaciones_en_ventana=(await consultaCierre(`SELECT o.command,o.status,(u.system_kind IS NOT NULL) AS sistema,count(*)::int AS n FROM operations o
     JOIN users u ON (u.laboratory_id,u.id)=(o.laboratory_id,o.actor_id)
     WHERE o.laboratory_id=$1 AND o.created_at>=$2::timestamptz GROUP BY o.command,o.status,(u.system_kind IS NOT NULL) ORDER BY n DESC`,[config.labId,report.inicio_db])).rows;
   // Cada comando no exento por la migración 096 deja exactamente una marca (confirmado o rechazado).
@@ -584,11 +688,11 @@ finally{
   if(soloProduccion)report.fallos.push(...evaluarSoloProduccion({duracionSegundos:duration,cadenciaMs:think,sostenida:report.sostenida,
     oleadas:report.sostenida?.oleadas,valles:report.valles,api:report.api,recursosDb:report.recursos_db,recursosDocker:report.recursos_docker,
     erroresMedicion:report.errores_medicion,cadencia:report.cadencia_produccion}));
-  if(jornada)report.fallos.push(...fallosMemoriaApi(report.api,'Jornada: '));
   if(usoReal&&report.uso_real?.fase){const f=report.uso_real.fase;
     const v=evaluarUsoReal({duracionMs:duration*1000,epochInicio:Date.parse(report.uso_real.inicio_epoch),zona:report.uso_real.zona,
       muestras:f.muestras,presupuestos:report.uso_real.presupuestos,plan:f.plan,resultados:f.resultados,eventosEscritura:f.eventos_escritura,
-      navegacion:f.navegacion,minutosApi:f.minutos_api,lagArnes:f.lag_arnes,guarda:report.uso_real.guarda,api:report.api,linux:Boolean(imagenContenedor),horario:report.uso_real.horario});
+      navegacion:f.navegacion,minutosApi:f.minutos_api,lagArnes:f.lag_arnes,guarda:report.uso_real.guarda,api:report.api,linux:Boolean(imagenContenedor),horario:report.uso_real.horario,
+      contenido:f.contenido});
     Object.assign(report.uso_real,{validez:v.validez,meta:v.meta,valida:v.validez.length===0,cumple_meta:v.validez.length===0&&v.meta.length===0,resumen:v.resumen});
     report.fallos.push(...v.validez,...v.meta);}
   if(usoReal&&!report.uso_real?.fase){report.uso_real={...report.uso_real,valida:false,cumple_meta:false,validez:['Uso real: la fase sostenida no llegó a correr']};

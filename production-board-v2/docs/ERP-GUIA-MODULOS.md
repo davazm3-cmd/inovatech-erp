@@ -6,6 +6,7 @@ Esta guía resume las convenciones del backend y del frontend del perfil local `
 
 ## 1. Reglas que no se negocian
 
+- **Sin tope de memoria ni de CPU (David, 2026-11-18).** Se elimina cualquier tope de memoria o de CPU para la API, PostgreSQL, Keycloak y el portal. La prioridad es el rendimiento de la aplicación: usa la RAM y la CPU que necesite. Ninguna prueba, puerta, plan ni revisión reprueba o pide optimizar por memoria o CPU; se miden e informan solo para dimensionar el servidor. Las metas que deciden son los tiempos de respuesta que nota el usuario. Sustituye D-A3 (512 MiB y luego 1,25 GiB) y los 2 vCPU usados como meta en P6/P7; esas cifras de los informes son históricas. No son topes de este tipo el máximo de 70 MiB por archivo (R-145), los límites por IP (H-32) ni la cuota del Docker del Mac, que solo protege el equipo compartido: un resultado medido con esa cuota no define un límite del producto.
 - Sin datos reales. Semillas con nombres/importes de EJEMPLO y la marca «(ejemplo)» o «EJEMPLO» cuando aplique.
 - La autorización vive en el servidor. La interfaz solo oculta o deshabilita controles para presentar; cada lectura
   y cada comando vuelve a autorizar con permisos de alcance `laboratorio` (`labScope`).

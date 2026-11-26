@@ -69,7 +69,8 @@ export function crearRefrescadorLecturas(config,{cambios,lecturas,calentadores=[
     const conRecientes=[];
     for(const lectura of lecturas){
       // Una caché con frescura acotada no se rehace por un COMMIT: solo al arrancar y cuando vence su objetivo (P7 frescura).
-      if(detenido||!lectura.recientes||((soloFrontera||(lectura.frescuraMs&&!arranque))&&!vencida(lectura)))lectura.liberarReserva(cubre);else conRecientes.push(lectura);
+      // Las de lista sí (LIS-30): su foto sigue al último COMMIT y el lector no espera el recálculo.
+      if(detenido||!lectura.recientes||((soloFrontera||(lectura.frescuraMs&&!lectura.deLista&&!arranque))&&!vencida(lectura)))lectura.liberarReserva(cubre);else conRecientes.push(lectura);
     }
     if(soloFrontera&&conRecientes.length)contadores.fronteras++;
     for(const lectura of conRecientes){

@@ -41,6 +41,8 @@ const copyEvent=(c,f,field,value,origin=null)=>c.query(`INSERT INTO business_eve
   jsonb_set(jsonb_set(content,$3::text[],to_jsonb($4::text)),'{origin}',to_jsonb($5::text)) END
  FROM business_events WHERE laboratory_id=$1 AND id=$2 RETURNING id`,[lab,f.event.id,`{demand,${f.index},lines,0,${field}}`,value,origin]);
 
+// LIS-30: `calculado_en` es la hora de la foto de Diferencias, no un dato de la lista.
+const sinHora=({calculado_en:_h,...resto})=>resto;
 test('099: todas las claves/nodos coinciden con snapshots independientes, misma RR',async()=>{
  const c=await owner.connect();try{await c.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');await equalOracle(c);}
  finally{await c.query('ROLLBACK');c.release();}
@@ -137,7 +139,7 @@ test('099: cancelación real conserva claves/nodos históricos y la lectura de D
  const path=`/api/v1/inventario/diferencias?order_id=${f.orderId}&estado=todas&limit=500`,fast=await http.get(admin,path);assert.equal(fast.status,200);
  const c=await owner.connect();try{await c.query('BEGIN');await c.query("SELECT set_config('innovatech.demanda_original','refresco',true)");
   await c.query('DELETE FROM inventory_demand_original_state WHERE laboratory_id=$1',[lab]);await c.query('COMMIT');
-  const fallback=await http.get(admin,path);assert.equal(fallback.status,200);assert.deepEqual(fallback.body,fast.body);
+  const fallback=await http.get(admin,path);assert.equal(fallback.status,200);assert.deepEqual(sinHora(fallback.body),sinHora(fast.body));
  }finally{c.release();await owner.query('SELECT inventory_demand_original_rebuild()');}
 });
 
@@ -167,7 +169,7 @@ test('099: API fallback completo conserva historia/cantidades/permisos; runtime 
  const c=await owner.connect();try{
   await c.query('BEGIN');await c.query("SELECT set_config('innovatech.demanda_original','refresco',true)");
   await c.query('DELETE FROM inventory_demand_original_state WHERE laboratory_id=$1',[lab]);await c.query('COMMIT');
-  const actual=await http.get(admin,path);assert.equal(actual.status,200);assert.deepEqual(actual.body,expected.body);
+  const actual=await http.get(admin,path);assert.equal(actual.status,200);assert.deepEqual(sinHora(actual.body),sinHora(expected.body));
  }finally{c.release();await owner.query('SELECT inventory_demand_original_rebuild()');}
  const rc=await runtime.connect();try{
   assert.equal(await demandaOriginalValida(rc,lab),true);

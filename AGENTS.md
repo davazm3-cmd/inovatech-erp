@@ -7,8 +7,8 @@ Captura de orden en `docs/specs/`; convenciones técnicas en `production-board-v
 - Siempre existen `main` y `dev`. Todo cambio va a `dev`; a `main` solo se pasa con el OK de David, por pull request
   desde `dev`. `main` está protegida: sin forzar ni borrar, y solo se llega por pull request.
 - Cada característica trabaja en su rama o worktree que sale de `dev`; al terminarla se fusiona en `dev` y se elimina.
-- Una sola sesión escribe mientras dura la limpieza previa a la primera subida a GitHub. Después, como máximo 2 o 3
-  sesiones en paralelo, cada una con su área y su rama; nunca dos sobre el mismo archivo o la misma migración.
+- Como máximo 2 o 3 sesiones en paralelo, cada una con su área y su rama; nunca dos sobre el mismo archivo o la misma
+  migración.
 - Repositorio privado `davazm3-cmd/inovatech-erp`. No cambiar propiedad, visibilidad ni licencias.
 
 ## Dominio y seguridad
@@ -42,8 +42,7 @@ Captura de orden en `docs/specs/`; convenciones técnicas en `production-board-v
 - Número siguiente libre al crearla, una por tema. Desde cero deben pasar siempre la base de desarrollo (base nueva →
   migraciones → semillas → auditoría) y la instalación real (migraciones → `npm run instalar`, sin datos de ejemplo).
 - Ningún dato de ejemplo ni regla «solo sintético» en las migraciones: los ejemplos viven en `apps/api/src/semillas`.
-- La limpieza previa a la primera subida las reescribe por última vez (decisión de David del 2026-10-05). Desde la
-  primera subida, una migración que ya está en `dev` o `main` no se edita: se corrige con una nueva.
+- Una migración que ya está en `dev` o `main` no se edita: se corrige con una nueva.
 
 ## Verificación
 - Leer los scripts antes de ejecutarlos. Las suites de base de datos y navegador corren solo con el arnés aislado
@@ -58,6 +57,10 @@ Captura de orden en `docs/specs/`; convenciones técnicas en `production-board-v
   versión del código y del entorno (Node y dependencias). No sustituye `npm run verificar` ni las suites del arnés, y no
   se desactiva sin el OK de David. Si avisó de un fallo y no se corrigió en el turno, el agente lo declara en su entrega
   como fallida o no ejecutada, con la salida del aviso.
+- Rendimiento: **sin tope de memoria ni de CPU** (David, 2026-11-18). La aplicación usa la RAM y la CPU que necesite;
+  nada reprueba ni se optimiza por memoria o CPU, solo por tiempos de respuesta. Los topes de informes P6/P7 (512 MiB,
+  1,25 GiB, 2 vCPU) quedan sin efecto. El límite de 70 MiB por archivo y los límites por IP siguen. Detalle: D-A3 en
+  `production-board-v2/docs/ERP-DECISIONES-PENDIENTES.md`.
 
 ## Infraestructura
 - El CI de verificación está autorizado (David, 2026-10-05); sus minutos se pagan. Desde el 2026-11-21 cada PR a `dev`
@@ -65,10 +68,42 @@ Captura de orden en `docs/specs/`; convenciones técnicas en `production-board-v
   opción 3), cada PR a `dev` corre además las suites de navegador de los módulos que toca, elegidas por
   `dev/erp/suites-por-cambio.mjs`; si toca el núcleo, corre solo el humo y pide el CI completo a mano. La API, el clúster
   aislado, el navegador completo y el volumen corren a mano. Cada PR lleva en su descripción la verificación local con el arnés
-  (§Verificación). Despliegues, tareas programadas, servicios pagados o recursos de nube requieren autorización explícita
+  (§Verificación). Toda descripción de PR sigue `.github/pull_request_template.md`, también cuando el PR se abre con `gh`
+  (GitHub solo la rellena sola en la web). Despliegues, tareas programadas, servicios pagados o recursos de nube requieren autorización explícita
   de David.
 - Antes de abrir cada PR de `dev` a `main` se corre a mano el CI completo, con API y navegador, sobre `dev` (David,
-  2026-11-21); el PR enlaza esa corrida.
+  2026-11-21): `gh workflow run ci.yml --ref dev -f navegador=true`. El PR enlaza esa corrida, o la evidencia
+  combinada que se describe abajo. Como máximo un PR de `dev` a `main` por día, en hora de México (David,
+  2026-11-26). Un segundo pase el mismo día solo va con el OK explícito de David para ese pase; antes de pedirlo, la
+  sesión le recuerda que una corrida completa ronda los 160 minutos de GitHub (medido el 2026-11-25).
+  Tras un rojo en el CI completo (David, 2026-11-26):
+  1. Antes de lanzar otra corrida, se lee el registro del job que falló y se dice si el fallo parece intermitente
+     (tiempos, infraestructura, no se reproduce) o real.
+  2. Si es intermitente, se reintentan una vez solo los jobs fallidos de esa misma corrida
+     (`gh run rerun <id> --failed`). Si vuelve a fallar, se trata como real.
+  3. Si es real, el arreglo va por su rama y su PR a `dev`, como cualquier cambio. Después se lanza una corrida dirigida
+     sobre el `dev` nuevo:
+     - Si falló la API o el clúster aislado: `gh workflow run ci.yml --ref dev`, sin navegador. Corre la API, el clúster
+       y el job barato, en unos 58 minutos.
+     - Si falló el navegador: `gh workflow run ci.yml --ref dev -f suites="<suites que fallaron>"`. Corre solo esas
+       suites y el job barato.
+     - Si fallaron la API o el clúster y además el navegador: se lanzan las dos, una después de la otra y nunca a la
+       vez. Las corridas a mano sobre `dev` comparten grupo de concurrencia (`concurrency` en `ci.yml`): lanzar una
+       cancela la que esté en curso.
+     - Si el rojo es solo el job barato, no hace falta corrida a mano: vale el job barato en verde del PR del arreglo a
+       `dev`.
+  4. El PR a `main` puede enlazar la completa original más las dirigidas en verde (o el job barato del PR del arreglo),
+     en lugar de una completa nueva, solo si se cumplen las tres condiciones:
+     - en la completa original, todos los jobs que no fallaron terminaron en verde;
+     - entre el commit de la completa original y el de la última dirigida (o el del arreglo), `dev` solo recibió el
+       arreglo de ese rojo y cambios documentales;
+     - el plan de suites del PR del arreglo no recomendó el CI completo: no tocó el núcleo ni pidió más de 24 suites.
+     Si falla alguna, se corre la completa otra vez. La descripción del PR a `main` lista las corridas enlazadas, sus
+     commits y por qué vale la evidencia combinada.
+  Además del CI completo, se corre el Semgrep de
+  `production-board-v2/docs/ERP-AMENAZAS-STRIDE.md` §3 y se compara con su tabla; un hallazgo que no esté en ella se
+  presenta a David antes de abrir el PR. Si Semgrep no está instalado, se reporta como no ejecutada y no se instala sin
+  su OK.
 - Tras cada fusión en `dev` o `main`, correr `npm run erp:sincronizar` desde `production-board-v2` (David,
   2026-10-29); no mover el portal, reiniciar la API ni desplegar a mano. El portal local sigue a `dev` y Railway sigue a
   `main`, nunca a `dev`. Solo despliega con autorización vigente; si no la hay, `--revisar` o `--sin-railway`. No migra la
@@ -85,7 +120,17 @@ Captura de orden en `docs/specs/`; convenciones técnicas en `production-board-v
   del commit. `verificador-navegador` corre en el arnés aislado las suites de navegador y de API del módulo tocado
   (máximo 12 suites o 15 minutos; si son más, decide David); es obligatorio antes de fusionar en `dev` todo cambio que
   toque la web o la API de un módulo. La descripción del PR lleva el resultado de ambos: hallazgos, la tabla de
-  discrepancias SPEC–código, suites corridas y lo no ejecutado. Ninguno de los dos edita, corrige ni integra. El Bash
+  discrepancias SPEC–código, suites corridas y lo no ejecutado. Desde la segunda ronda de `revisor-spec`, quien lo
+  invoca le pasa el número de ronda, el informe anterior (guardado en `production-board-v2/test-results/revision/`) y
+  el diff solo de lo cambiado desde esa ronda; si tras la ronda 3 queda un hallazgo importante abierto, se replantea el
+  enfoque con David y no hay ronda 4 sin su OK; el PR dice cuántas rondas hubo (`REVIEW.md`, «Rondas de revisión»).
+  Las rondas se cierran antes de abrir el PR; si hay que corregir con el PR ya abierto, las correcciones se juntan y se
+  suben en un solo push, porque cada push a un PR abierto vuelve a correr el CI y sus minutos se pagan.
+  `revisor-seguridad` revisa, sin editar ni ejecutar, contra `production-board-v2/docs/ERP-AMENAZAS-STRIDE.md`. Es
+  obligatorio antes de abrir un PR cuyo «Riesgo» sea alto (plantilla de PR) y antes de cada PR de `dev` a `main`, sobre
+  el diff de `dev` contra `main`. Sigue las mismas reglas de rondas que `revisor-spec`. Su resultado va en la
+  descripción del PR.
+  Ninguno de los tres edita, corrige ni integra. El Bash
   de `verificador-navegador` pasa por `.claude/hooks/guardia-verificador.mjs`, que bloquea escrituras, Git, la base de trabajo y suites fuera del arnés; es
   una lista de exclusión (solo corre si se aceptó la confianza de la carpeta), así que su `git status` final sigue valiendo.
 - `REVIEW.md` (raíz) fija qué es un fallo, la gravedad y los errores repetidos; `revisor-spec` lo lee en cada revisión.
@@ -98,7 +143,7 @@ Captura de orden en `docs/specs/`; convenciones técnicas en `production-board-v
 
 ## Tarea activa de captura
 - Antes de continuar trabajo en este worktree, leer `docs/specs/PLAN-CIERRE-CAPTURA-ORDEN.md`, luego el corte más reciente de `docs/tareas/CAPTURA-ACTIVA.md`, y contrastar rama, HEAD, índice y diff.
-- Estado al 2026-10-15: S1–S9 están cerrados; S9 verificó CA-228 con 4/4 tareas y evidencia en el último corte de `CAPTURA-ACTIVA.md`. CA-015/016, CA-086, CA-167, CA-174, CA-227, CA-228 y CA-239 constan verificadas. La primera API global de S8 se detuvo por un timeout de `lecturas` ajeno a Captura; el segundo reintento focal pasó y el grupo principal pasó. Confirmar Git antes de atribuir estado y checkpoint al árbol actual; al iniciar otro sprint, mantener solo uno y una tarea en curso.
+- Confirmar Git antes de atribuir estado y checkpoint al árbol actual; al iniciar otro sprint, mantener solo uno y una tarea en curso.
 - Ese registro es la única fuente del estado de captura; no usar el registro de performance ni memoria histórica como
   relevo. Respetar el rol pedido: revisión no autoriza implementación. Solo tomar el relevo si indica disponible.
 - David autorizó el 2026-10-14 un commit local por cada sprint de Captura terminado desde S8, sin esperar otra orden. Aplicar la selección y revisión de archivos de la sección «Continuidad y herramientas de IA»; no hacer push, merge, PR ni despliegue por esta autorización.

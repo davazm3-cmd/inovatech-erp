@@ -1,5 +1,9 @@
 # Reutilización de filas sin importe en `leerUnidades`
 
+> **Nota (2026-11-26):** las cifras de memoria de este documento (512 MiB, 1,25 GiB, `VmHWM` como puerta) son
+> históricas. Desde el 2026-11-18 no hay tope de memoria ni de CPU: la memoria se mide e informa, no reprueba (David;
+> D-A3 en [ERP-DECISIONES-PENDIENTES.md](ERP-DECISIONES-PENDIENTES.md)).
+
 Fecha: 2026-10-13 (America/Mexico_City). Estado: corrección funcional comprobada; reducción de CPU propia demostrada; mejora HTTP y aceptación de producción no demostradas. No hubo despliegue.
 
 ## Alcance y código
