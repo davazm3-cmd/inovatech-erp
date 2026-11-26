@@ -127,7 +127,7 @@ const ProduccionPage = ({
   const completarUnidad = async (u) => {
     const materiales = canOperate ? await materialesPorConsumir(u) : null;
     if (materiales) setConsumo({ unit: u, materiales });
-    else {await onCompleteUnit(u); pagina.refresh();}
+    else trasComando(await onCompleteUnit(u));
   };
 
   // Filtros del tablero (vida propia dentro de Producción).
@@ -214,6 +214,14 @@ const ProduccionPage = ({
       sla: {...base.sla, atRisk: risk, ordersAtRisk, live: units.filter(u => !u.pendiente && !u.delivered)}};
   }, [globalModel, pagina.data]);
   const onReload = () => {pagina.refresh(); reloadGlobal?.();};
+  // LIS-30 (David, 2026-11-26): la respuesta de un comando de UP trae su estación, estado y revisión; la tarjeta se mueve con
+  // ellos en la página que se ve mientras llega la lectura exacta del autor (que la reemplaza). Iniciar deja la UP empezada en
+  // su estación; avanzar, adelantar o regresar la dejan en otra sin empezar.
+  const trasComando = (r, {iniciada = false} = {}) => {
+    if (r?.unit_id) pagina.parchar(u => u.uuid === r.unit_id, {station: r.station, status: r.status, revision: r.revision, started: iniciada});
+    pagina.refresh();
+    return r;
+  };
   // «Actualizar» pide la lectura exacta (como en Órdenes); tras un comando basta la foto compartida (onReload).
   const actualizarExacto = () => {pagina.refresh(); (onReloadExacto ?? reloadGlobal)?.();};
   const boardUnits = flowModel.units;
@@ -392,7 +400,7 @@ const ProduccionPage = ({
                     onReturn={setReturnUnit}
                     onOpenTimeline={setTimelineUnit}
                     onOpenStation={openStationAnalysis}
-                    onStart={async u => {await onStartUnit(u); pagina.refresh();}}
+                    onStart={async u => trasComando(await onStartUnit(u), {iniciada: true})}
                     onDeliver={abrirEntrega}
                     onInspect={abrirInspeccion}
                   />
@@ -401,7 +409,7 @@ const ProduccionPage = ({
             </>
           )}
           {['tablero','riesgo-sla','inspeccion','restricciones'].includes(tab) && <>
-            {pagina.loading && <LoadingState label="Cargando página…" />}
+            {pagina.loading && !pagina.data && <LoadingState label="Cargando página…" />}
             {pagina.error && <ErrorState description={describeError(pagina.error)} onRetry={pagina.refresh} />}
             <Paginacion pagina={pagina} />
           </>}
@@ -462,15 +470,15 @@ const ProduccionPage = ({
         unit={returnUnit}
         open={!!returnUnit}
         onOpenChange={(o) => { if (!o) setReturnUnit(null); }}
-        onConfirm={async data => {const result = await onReturnUnit?.(returnUnit,data); pagina.refresh(); return result;}}
+        onConfirm={async data => trasComando(await onReturnUnit?.(returnUnit,data))}
       />
-      <AdelantarDialog target={adelanto} onOpenChange={(o) => { if (!o) setAdelanto(null); }} onConfirm={async (...args) => {const result = await onMoveUnit(...args); pagina.refresh(); return result;}} />
+      <AdelantarDialog target={adelanto} onOpenChange={(o) => { if (!o) setAdelanto(null); }} onConfirm={async (...args) => trasComando(await onMoveUnit(...args))} />
       <EntregaDialog target={entrega} onOpenChange={(o) => { if (!o) setEntrega(null); }} onConfirm={async (...args) => {const result = await onDeliverUnits(...args); pagina.refresh(); return result;}} />
       <ConsumoAlCompletar
         key={consumo?.unit?.uuid ?? 'sin-consumo'}
         objetivo={consumo}
         onCancel={() => setConsumo(null)}
-        onCompletar={async u => {setConsumo(null); await onCompleteUnit(u); pagina.refresh();}}
+        onCompletar={async u => {setConsumo(null); trasComando(await onCompleteUnit(u));}}
       />
 
       <UnitTimelineSheet unit={timelineUnit} open={!!timelineUnit} onOpenChange={(o) => { if (!o) setTimelineUnit(null); }} />

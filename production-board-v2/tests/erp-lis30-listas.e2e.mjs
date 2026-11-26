@@ -176,3 +176,45 @@ test('Consumo UP: si otra sesión retuvo el lote, registrar da el aviso, relee l
     assert.deepEqual(admin.errores, []);
   } finally {await tec.context.close(); await admin.context.close();}
 });
+
+test('Tablero de producción: tras regresar una UP, su tarjeta cambia de columna con la respuesta del comando y la página no se vacía mientras llega la lectura exacta', async () => {
+  const {context, page, errores} = await login('coordinador');
+  try {
+    await page.getByRole('button', {name: 'Producción'}).first().click();
+    await page.locator('nav[aria-label="Pestañas de Producción"] button[data-tab="tablero"]').click();
+    await page.waitForSelector('section[aria-label^="Estación"] article');
+    const candidatas = await q(`SELECT pu.code,pu.id,s.code AS estacion FROM production_units pu JOIN stations s ON s.id=pu.station_id
+      WHERE pu.status='en_flujo' AND s.kind='operativa' AND pu.node_ordinal>1 ORDER BY pu.unit_number LIMIT 30`);
+    let u = null;
+    for (const c of candidatas) if (await page.locator(`article[aria-label="Unidad de Producción ${c.code}"]`).count()) {u = c; break;}
+    assert.ok(u, 'hay en la primera página una UP en una estación operativa que se puede regresar');
+    const card = page.locator(`article[aria-label="Unidad de Producción ${u.code}"]`);
+    const columna = () => page.locator(`section[aria-label^="Estación"]:has(article[aria-label="Unidad de Producción ${u.code}"])`).getAttribute('aria-label');
+    const antes = await columna();
+
+    // La relectura de la lista se retiene: lo que se vea mientras tanto viene de la respuesta del comando.
+    let retener = false, soltar;
+    const liberada = new Promise(r => {soltar = r;});
+    await page.route('**/api/v1/produccion/tablero/consultas', async route => {if (retener) await liberada; await route.continue();});
+    retener = true;
+    await card.getByRole('button', {name: 'Regresar a estación'}).click();
+    await page.locator('#ret-station').click(); await page.getByRole('option').first().click();
+    await page.locator('#ret-type').click(); await page.getByRole('option', {name: 'Retrabajo'}).click();
+    await page.locator('#ret-cause').click(); await page.getByRole('option', {name: 'Error de diseño'}).click();
+    await page.getByRole('button', {name: 'Confirmar regreso'}).click();
+    await page.waitForSelector(`text=${u.code} regresada`);
+    const [destino] = await q('SELECT s.code,s.label FROM production_units pu JOIN stations s ON s.id=pu.station_id WHERE pu.id=$1', [u.id]);
+    assert.notEqual(destino.code, u.estacion);
+    await page.waitForFunction(({code, label}) => {
+      const a = document.querySelector(`article[aria-label="Unidad de Producción ${code}"]`);
+      return a?.closest('section[aria-label^="Estación"]')?.getAttribute('aria-label')?.includes(label);
+    }, {code: u.code, label: destino.label}, {timeout: 5000});
+    assert.notEqual(await columna(), antes);
+    assert.equal(await page.getByText('Cargando página…').count(), 0, 'la página que se ve no se vacía mientras se relee');
+
+    retener = false; soltar();
+    await page.waitForTimeout(1500);
+    assert.match(await columna(), new RegExp(destino.label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
+    assert.deepEqual(errores, []);
+  } finally {await context.close();}
+});

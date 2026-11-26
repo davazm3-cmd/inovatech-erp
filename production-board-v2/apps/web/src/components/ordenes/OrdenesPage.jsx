@@ -730,8 +730,8 @@ const OrdenesPage = ({ orders, summaryFilter, onClearSummaryFilter, onOpenProduc
                 <RotateCcw className="h-3.5 w-3.5" /> Reintentar
               </Button>
             </div>
-          ) : loading ? (
-            /* Estado de carga */
+          ) : loading && !pagina.data ? (
+            /* Estado de carga (LIS-30: al releer la misma lista, la página que se ve se queda hasta que llega la nueva) */
             <div className="divide-y">
               {Array.from({ length: 6 }).map((_, i) => (
                 <div key={i} className="flex items-center gap-3 px-4 py-3">
