@@ -68,7 +68,32 @@ Captura de orden en `docs/specs/`; convenciones técnicas en `production-board-v
   (GitHub solo la rellena sola en la web). Despliegues, tareas programadas, servicios pagados o recursos de nube requieren autorización explícita
   de David.
 - Antes de abrir cada PR de `dev` a `main` se corre a mano el CI completo, con API y navegador, sobre `dev` (David,
-  2026-11-21); el PR enlaza esa corrida. Además del CI completo, se corre el Semgrep de
+  2026-11-21): `gh workflow run ci.yml --ref dev -f navegador=true`. El PR enlaza esa corrida, o la evidencia
+  combinada que se describe abajo. Como máximo un PR de `dev` a `main` por día, en hora de México (David,
+  2026-11-26). Un segundo pase el mismo día solo va con el OK explícito de David para ese pase; antes de pedirlo, la
+  sesión le recuerda que una corrida completa ronda los 160 minutos de GitHub (medido el 2026-11-25).
+  Tras un rojo en el CI completo (David, 2026-11-26):
+  1. Antes de lanzar otra corrida, se lee el registro del job que falló y se dice si el fallo parece intermitente
+     (tiempos, infraestructura, no se reproduce) o real.
+  2. Si es intermitente, se reintentan una vez solo los jobs fallidos de esa misma corrida
+     (`gh run rerun <id> --failed`). Si vuelve a fallar, se trata como real.
+  3. Si es real, el arreglo va por su rama y su PR a `dev`, como cualquier cambio. Después se lanza una corrida dirigida
+     sobre el `dev` nuevo:
+     - Si falló la API o el clúster aislado: `gh workflow run ci.yml --ref dev`, sin navegador. Corre la API, el clúster
+       y el job barato, en unos 58 minutos.
+     - Si falló el navegador: `gh workflow run ci.yml --ref dev -f suites="<suites que fallaron>"`. Corre solo esas
+       suites y el job barato.
+     Las corridas a mano sobre `dev` comparten grupo de concurrencia (`concurrency` en `ci.yml`): lanzar una cancela la
+     que esté en curso.
+  4. El PR a `main` puede enlazar la completa original más la dirigida en verde, en lugar de una completa nueva, solo si
+     se cumplen las tres condiciones:
+     - en la completa original, todos los jobs distintos del que falló terminaron en verde;
+     - entre el commit de la completa original y el de la dirigida, `dev` solo recibió el arreglo de ese rojo y cambios
+       documentales;
+     - el plan de suites del PR del arreglo no recomendó el CI completo: no tocó el núcleo ni pidió más de 24 suites.
+     Si falla alguna, se corre la completa otra vez. La descripción del PR a `main` lista las corridas enlazadas, sus
+     commits y por qué vale la evidencia combinada.
+  Además del CI completo, se corre el Semgrep de
   `production-board-v2/docs/ERP-AMENAZAS-STRIDE.md` §3 y se compara con su tabla; un hallazgo que no esté en ella se
   presenta a David antes de abrir el PR. Si Semgrep no está instalado, se reporta como no ejecutada y no se instala sin
   su OK.
