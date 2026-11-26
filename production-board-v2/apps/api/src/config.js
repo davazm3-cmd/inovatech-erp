@@ -98,7 +98,7 @@ function produccion() {
 // laboratorio la confirme, PRO-36): panel principal 60 s, reportes de gestión 900 s. ERP_FRESCURA_PANEL_S y
 // ERP_FRESCURA_REPORTES_S los cambian, de 1 a 3600 s.
 // Listas de Órdenes, Tablero de producción, Consumo UP y Diferencias (LIS-30, David 2026-11-20): hasta 30 s, como tope;
-// ERP_FRESCURA_LISTAS_S lo cambia, de 1 a 60 s.
+// ERP_FRESCURA_LISTAS_S lo baja, de 1 a 30 s: la configuración no puede rebasar el tope de LIS-30 (David, 2026-11-26).
 function frescura() {
   const valor = (name, fallback, maximo = 3600) => {
     const raw = env(name);
@@ -107,7 +107,7 @@ function frescura() {
     return Number(raw) * 1000;
   };
   return Object.freeze({panelMs: valor('ERP_FRESCURA_PANEL_S', 60), reportesMs: valor('ERP_FRESCURA_REPORTES_S', 900),
-    listasMs: valor('ERP_FRESCURA_LISTAS_S', 30, 60)});
+    listasMs: valor('ERP_FRESCURA_LISTAS_S', 30, 30)});
 }
 
 // Alta clásica (POST /api/v1/orders, sin la Captura; David, 2026-11-23): solo para pruebas. En desarrollo siempre está

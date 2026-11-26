@@ -120,3 +120,17 @@ test('alta clásica: cerrada fuera de desarrollo salvo ERP_ALTA_CLASICA=pruebas;
   limpio({APP_ENV: 'desarrollo'});
   assert.equal(cargarConfig().altaClasicaPruebas, false, 'desarrollo no la necesita: la ruta la abre por entorno');
 });
+
+test('ERP_FRESCURA_LISTAS_S: 30 s de fábrica y nunca más de 30 (tope de LIS-30)', () => {
+  limpio({APP_ENV: 'desarrollo'});
+  delete process.env.ERP_FRESCURA_LISTAS_S;
+  assert.equal(cargarConfig().frescura.listasMs, 30_000);
+  for (const [v, ms] of [['1', 1_000], ['15', 15_000], ['30', 30_000]]) {
+    process.env.ERP_FRESCURA_LISTAS_S = v;
+    assert.equal(cargarConfig().frescura.listasMs, ms);
+  }
+  for (const v of ['31', '60', '0', '-1', '2.5', 'x']) {
+    process.env.ERP_FRESCURA_LISTAS_S = v;
+    assert.throws(cargarConfig, /ERP_FRESCURA_LISTAS_S inválido: de 1 a 30 segundos/);
+  }
+});
