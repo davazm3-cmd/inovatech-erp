@@ -1,5 +1,9 @@
 # P6 Producción: prueba de viabilidad del vertical
 
+> **Nota (2026-11-26):** las cifras de memoria de este documento (512 MiB, 1,25 GiB, `VmHWM` como puerta) son
+> históricas. Desde el 2026-11-18 no hay tope de memoria ni de CPU: la memoria se mide e informa, no reprueba (David;
+> D-A3 en [ERP-DECISIONES-PENDIENTES.md](ERP-DECISIONES-PENDIENTES.md)).
+
 Estado: vertical experimental con migración 102 local y puerta HTTP todavía
 desactivada. Base de código:
 `a99dd4b89d43dc5bbc116865cd8fbbf826631926`. El candidato Railway tiene

@@ -1,5 +1,9 @@
 # Integridad de lecturas y rendimiento · implementación
 
+> **Nota (2026-11-26):** las cifras de memoria de este documento (512 MiB, 1,25 GiB, `VmHWM` como puerta) son
+> históricas. Desde el 2026-11-18 no hay tope de memoria ni de CPU: la memoria se mide e informa, no reprueba (David;
+> D-A3 en [ERP-DECISIONES-PENDIENTES.md](ERP-DECISIONES-PENDIENTES.md)).
+
 Fecha: 2026-10-10. Rama: `feat/integridad-rendimiento`, desde `dev` en
 `5f36e7ac278d86671bc84de25006a06843438ddb`. Este documento registra trabajo en curso;
 no certifica capacidad ni autoriza producción, servicios de nube o migración de archivos reales.

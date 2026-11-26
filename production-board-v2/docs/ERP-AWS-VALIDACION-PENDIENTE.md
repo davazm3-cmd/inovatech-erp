@@ -46,9 +46,10 @@ el origen. Los checksums prueban integridad, no quién produjo el paquete.
    precalienta datos, medir su coste y nombrar el primer HTTP como posterior al
    precalentamiento. Medir también carga sostenida y captura/corrección/cancelación.
 4. Registrar latencias por recurso, cero errores HTTP inesperados/omisiones,
-   recursos por componente, conexiones y bloqueos. El límite provisional de 512 MiB
-   de RSS de API necesita confirmación; no confundirlo con memoria de PostgreSQL ni
-   sumar heap/external/RSS. No trasladar resultados locales a una instancia AWS.
+   recursos por componente, conexiones y bloqueos. La memoria de la API se mide e
+   informa para dimensionar, sin tope (David, 2026-11-18; nota al final de este
+   documento); no confundirla con memoria de PostgreSQL ni sumar heap/external/RSS.
+   No trasladar resultados locales a una instancia AWS.
 
 El servicio de base disponible tras restaurar no basta para acreditar rendimiento.
 Si se elige RDS, la documentación describe inicialización de bloques en segundo

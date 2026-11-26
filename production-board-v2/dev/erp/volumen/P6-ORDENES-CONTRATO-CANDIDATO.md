@@ -1,5 +1,9 @@
 # Contrato de la proyección de Órdenes antes de migrar
 
+> **Nota (2026-11-26):** las cifras de memoria de este documento (512 MiB, 1,25 GiB, `VmHWM` como puerta) son
+> históricas. Desde el 2026-11-18 no hay tope de memoria ni de CPU: la memoria se mide e informa, no reprueba (David;
+> D-A3 en [ERP-DECISIONES-PENDIENTES.md](../../../docs/ERP-DECISIONES-PENDIENTES.md)).
+
 Estado 2026-10-13: diseño y sondas en clon; **gate apagado**. No crear 103
 hasta que la migración común de refs (potencial 102) exista en `dev` y se
 confirme el siguiente número libre. No modificar la 101 publicada.

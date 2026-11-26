@@ -1,5 +1,9 @@
 # P6 Consumo: contrato para convertir la sonda en candidato
 
+> **Nota (2026-11-26):** las cifras de memoria de este documento (512 MiB, 1,25 GiB, `VmHWM` como puerta) son
+> históricas. Desde el 2026-11-18 no hay tope de memoria ni de CPU: la memoria se mide e informa, no reprueba (David;
+> D-A3 en [ERP-DECISIONES-PENDIENTES.md](ERP-DECISIONES-PENDIENTES.md)).
+
 Estado 2026-10-13: **prototipo de lectura, no candidato**. El corte HTTP sigue
 reconstruyendo las 9 061 UP y sus materiales en la ventana predeterminada;
 su p95 de Railway fue 6 345 ms frente a 1 000 ms. La sonda de hechos
