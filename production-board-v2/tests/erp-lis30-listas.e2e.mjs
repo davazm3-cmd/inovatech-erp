@@ -264,13 +264,13 @@ test('Consumo UP: lo que entra sin pasar por esta API (otra réplica, un guion) 
     let vista;
     for (let i = 0; i < 40; i++) {
       vista = await leer();
-      if (vista.total === esperado) break;
+      // Lo que garantiza LIS-30: una lectura que sale 30 s o más después de la escritura ya no puede servir la foto vieja.
+      if (vista.total !== esperado) {
+        assert.ok(vista.salida - escrito < 30_000, `una lectura salida ${vista.salida - escrito} ms después de la escritura aún no veía las UP nuevas`);
+      } else break;
       await page.waitForTimeout(1000);
     }
     assert.equal(vista.total, esperado, 'la lista mostró las UP nuevas');
-    // Toda lectura que sale 30 s o más después de la escritura ya la ve; entre lecturas hay ~1 s de espera más la navegación.
-    const tras = vista.salida - escrito;
-    assert.ok(tras <= 30_000 + 3_000, `la primera lectura con las UP nuevas salió ${tras} ms después de la escritura`);
     assert.deepEqual(errores, []);
   } finally {await context.close();}
 });

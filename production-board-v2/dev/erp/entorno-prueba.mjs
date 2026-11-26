@@ -51,6 +51,7 @@ const sinServidores = opciones.includes('--sin-servidores'), conservar = opcione
 const pre101 = opciones.includes('--pre101');
 const frescuraListas = valor('--frescura-listas', '0');
 if (!/^([0-9]|[12][0-9]|30)$/.test(frescuraListas)) throw new Error('--frescura-listas: de 0 a 30 segundos');
+if (sinServidores && opciones.includes('--frescura-listas')) throw new Error('--frescura-listas solo aplica a la API que arranca el arnés: no admite --sin-servidores');
 if (pre101 && (!sinServidores || instalada)) throw new Error('--pre101 exige --sin-servidores y no admite --instalar');
 const web = Number(valor('--web', '3022')), api = Number(valor('--api', '3122'));
 if (!sinServidores && !(web >= 3021 && web <= 3029)) throw new Error('--web debe estar entre 3021 y 3029 (3020 es la aplicación de trabajo)');
@@ -151,6 +152,7 @@ try {
   psql(`COMMENT ON DATABASE ${db} IS '${MARCA}'`);
   console.log(`[entorno] ${db} recreada, ${pre101 ? 'migrada hasta 107_captura_ciclo, sin semillas' : instalada ? 'migrada e instalada (sin datos de ejemplo)' : 'migrada y sembrada'}`);
   if (!sinServidores) {
+    // La frescura del arnés manda sobre un ERP_FRESCURA_LISTAS_S exportado en el shell: así cada suite corre igual en todos lados.
     lanzar('api', [process.execPath, 'apps/api/src/server.js'], {...entorno, ERP_FRESCURA_LISTAS_S: frescuraListas});
     lanzar('web', ['npm', 'run', 'dev', '--prefix', 'apps/web'], entorno);
     await esperar(`http://127.0.0.1:${api}/api/v1/session`, 401);
