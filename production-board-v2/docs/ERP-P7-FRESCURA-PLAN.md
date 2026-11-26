@@ -9,6 +9,13 @@ provisionales; el laboratorio los confirma (PRO-36 del cuestionario):
 
 Cada pantalla con atraso muestra «actualizado hace X». El atraso queda como configuración ajustable.
 
+**Decidido el 2026-11-20, por construir (David, LIS-30 en `docs/DECISIONES-RESPUESTAS-LABORATORIO-20261120.md`).**
+- **Listas de Órdenes, Tablero de producción, Consumo UP y Diferencias:** hasta **30 s** de atraso, como tope. Quien hizo
+  el cambio lo ve de inmediato en su sesión.
+- **Panel principal:** sigue en 1 minuto.
+- **Diseño aprobado:** opción 3a con 30 s, más la consulta de Diferencias y el precalentado; 3b en espera.
+- Sustituye, solo para esas cuatro listas, el «siguen al momento» de arriba y la decisión del 2026-10-18 de §3.
+
 Reglas de trabajo (misma revisión):
 - Medir solo en Linux, con corridas de 15 min, sin repetir por detalles de validez si el resultado ya es claro.
 - Las metas que no vienen del laboratorio se marcan como «supuesto nuestro».

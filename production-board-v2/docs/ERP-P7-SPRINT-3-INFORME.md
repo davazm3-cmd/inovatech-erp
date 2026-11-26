@@ -1,5 +1,9 @@
 # P7 · Opción A · Sprint 3: frescura, arranque en caliente e hilo de Node — informe
 
+> **Nota (2026-11-26):** las cifras de memoria de este documento (512 MiB, 1,25 GiB, `VmHWM` como puerta) son
+> históricas. Desde el 2026-11-18 no hay tope de memoria ni de CPU: la memoria se mide e informa, no reprueba (David;
+> D-A3 en [ERP-DECISIONES-PENDIENTES.md](ERP-DECISIONES-PENDIENTES.md)).
+
 Plan: [ERP-P7-PLAN-OPCION-A.md](ERP-P7-PLAN-OPCION-A.md) §3 «Sprint 3». Se ejecutó después del 4a y el 4b porque sus mediciones mostraron qué faltaba. Rama `feat/p7-s3-arranque` (sale de `feat/p7-s4a`, 41bf58c).
 
 ## 1. Puntos del plan

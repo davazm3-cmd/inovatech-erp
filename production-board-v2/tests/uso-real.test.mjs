@@ -106,8 +106,9 @@ test('avance: tres conflictos seguidos quedan como conflicto; sin candidatos, «
 });
 
 test('un rechazo que no es carrera descarta el candidato para el resto de la corrida',async()=>{
-  const sim=simulado({filas:[{id:'u1',r:'1'},{id:'u2',r:'1'}],respuestas:[{status:422,body:{code:'DATOS_INVALIDOS'}},{status:200,body:{}}]});
-  assert.deepEqual(await sim.escritor.ejecutar('avance'),{estado:'error',http:422,codigo:'DATOS_INVALIDOS',paso:'avance',conflictos:0});
+  const sim=simulado({filas:[{id:'u1',r:'1'},{id:'u2',r:'1'}],respuestas:[{status:422,body:{code:'DATOS_INVALIDOS',message:'el campo «x» no es válido'}},{status:200,body:{}}]});
+  // 3938cd9: el error guarda el texto del rechazo (sin él no se sabe qué campo falló).
+  assert.deepEqual(await sim.escritor.ejecutar('avance'),{estado:'error',http:422,codigo:'DATOS_INVALIDOS',mensaje:'el campo «x» no es válido',paso:'avance',conflictos:0});
   await sim.escritor.ejecutar('avance');
   assert.ok(sim.consultas.at(-1).params[1].includes('u1'),'u1 queda excluida');
 });

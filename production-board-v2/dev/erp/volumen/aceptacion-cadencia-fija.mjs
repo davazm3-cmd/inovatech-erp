@@ -1,13 +1,11 @@
-import {fallosMemoriaApi} from './memoria-api.mjs';
 const numero=n=>typeof n==='number'&&Number.isFinite(n)&&n>=0;
 
-export function evaluarRecursosCadenciaFija({duracionSegundos,api,recursosDb,recursosDocker,erroresMedicion}){
+export function evaluarRecursosCadenciaFija({duracionSegundos,recursosDb,recursosDocker,erroresMedicion}){
   const fallos=[];
   if(!Number.isInteger(duracionSegundos)||duracionSegundos<1)return ['Cadencia fija: duración inválida'];
   const minutos=Math.ceil(duracionSegundos/60);
   const cubiertos=items=>Array.isArray(items)&&Array.from({length:minutos},(_,i)=>
     items.some(x=>numero(x?.offset_ms)&&x.offset_ms>=i*60_000&&x.offset_ms<(i+1)*60_000)).every(Boolean);
-  fallos.push(...fallosMemoriaApi(api,'Cadencia fija: '));
   if(!cubiertos(recursosDb)||recursosDb.some(x=>
     !['conexiones','activas','idle_en_transaccion','esperando_bloqueo'].every(k=>numero(x?.[k]))))
     fallos.push('Cadencia fija: sondeos PostgreSQL incompletos');

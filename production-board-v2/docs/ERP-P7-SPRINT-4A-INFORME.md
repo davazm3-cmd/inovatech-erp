@@ -1,5 +1,9 @@
 # P7 · Opción A · Sprint 4a: Salud, Consumo, Diferencias y Órdenes en la oleada posterior a la escritura — informe
 
+> **Nota (2026-11-26):** las cifras de memoria de este documento (512 MiB, 1,25 GiB, `VmHWM` como puerta) son
+> históricas. Desde el 2026-11-18 no hay tope de memoria ni de CPU: la memoria se mide e informa, no reprueba (David;
+> D-A3 en [ERP-DECISIONES-PENDIENTES.md](ERP-DECISIONES-PENDIENTES.md)).
+
 Plan: [ERP-P7-PLAN-OPCION-A.md](ERP-P7-PLAN-OPCION-A.md) §3 «Sprint 4a». Antecedentes: [sprint 2](ERP-P7-SPRINT-2-INFORME.md). Rama `feat/p7-s4a` (sale de `feat/p7-s2-descriptor`, d63c467). Decisiones: D-A2 estricta por omisión; extensión de D-A5b registrada en `ERP-DECISIONES-PENDIENTES.md` §4.14.
 
 ## 0. Diagnóstico antes de codificar (2026-10-15, madrugada)

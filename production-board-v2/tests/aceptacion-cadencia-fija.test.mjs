@@ -8,11 +8,12 @@ const evidencia=()=>({duracionSegundos:120,
   recursosDocker:[0,60_000].map(offset_ms=>({offset_ms,cpu_pct_una_cpu:50,memoria:'1 GiB / 3 GiB',pids:'5'})),
   erroresMedicion:[]});
 
-test('cadencia fija exige RSS y sondeos válidos durante toda la ventana',()=>{
+test('cadencia fija exige sondeos válidos durante toda la ventana',()=>{
   const ok=evidencia();
   assert.deepEqual(evaluarRecursosCadenciaFija(ok),[]);
-  assert.match(evaluarRecursosCadenciaFija({...ok,api:{linux:{vmhwm_bytes:1281*1024*1024}}}).join(' '),/VmHWM/);
-  assert.match(evaluarRecursosCadenciaFija({...ok,api:{rss_max_bytes:400*1024*1024}}).join(' '),/sin VmHWM de Linux/);
+  // Sin tope de memoria (David, 2026-11-18): la memoria de la API se mide e informa, no reprueba.
+  assert.deepEqual(evaluarRecursosCadenciaFija({...ok,api:{linux:{vmhwm_bytes:8*1024**3}}}),[]);
+  assert.deepEqual(evaluarRecursosCadenciaFija({...ok,api:{}}),[]);
   assert.match(evaluarRecursosCadenciaFija({...ok,recursosDb:ok.recursosDb.slice(0,1)}).join(' '),/PostgreSQL/);
   assert.match(evaluarRecursosCadenciaFija({...ok,recursosDocker:ok.recursosDocker.map(x=>({...x,pids:'0'}))}).join(' '),/Docker/);
   assert.match(evaluarRecursosCadenciaFija({...ok,erroresMedicion:['sonda']}).join(' '),/errores de medición/);

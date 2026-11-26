@@ -1,8 +1,16 @@
 # Instalación real (APP_ENV=produccion)
 
-Qué necesita el sistema para correr con un laboratorio real y en qué orden se prepara. El proveedor de nube, el
-dominio y el proveedor de identidad aún no están elegidos (D9 y D10 en `docs/specs/PLAN-CONSTRUCCION-CAPTURA-ORDEN.md`
-§1.3). Esta guía describe solo lo que el código exige. El desarrollo local está en `ERP-LOCAL-MAC.md`.
+Qué necesita el sistema para correr con un laboratorio real y en qué orden se prepara. Esta guía describe lo que el
+código exige. El desarrollo local está en `ERP-LOCAL-MAC.md`.
+
+Destino decidido por David:
+- **Arranque y piloto en Railway** (2026-10-29): portal, API, PostgreSQL y Keycloak propio (servicio `auth`), como en
+  `ERP-RAILWAY-PRUEBAS.md`. Piloto: **2027-01-15** (David, 2026-11-18; antes ~2026-11-19). Hasta entonces Railway
+  guarda datos de prueba desechables.
+- **Destino final en Amazon** (2026-10-22), solo después de pasar las pruebas de implementación: archivos en S3 de
+  Querétaro (`mx-central-1`) y lo pendiente de validar en `ERP-AWS-VALIDACION-PENDIENTE.md`. No se agrega nada nuevo atado
+  a Railway.
+- Falta el dominio. La lista previa a los datos reales está en §6.
 
 ## 1. Piezas
 
@@ -320,7 +328,8 @@ Restaurar un respaldo lógico (`pg_dump` / `pg_restore`). Así lo hace `npm run 
   - verifica la restaurada;
   - si algo falla, deja intacta la base anterior.
 
-Los adjuntos de hasta 70 MiB (decisión de David, 2026-10-22) viven en la base (`bytea`) o, con el proveedor `disco`, en una carpeta del servidor (volumen) cuyo respaldo es responsabilidad de la operación (`docs/ERP-ARCHIVOS-ALMACENAMIENTO.md`); los de la base dominan el tamaño y el tiempo de respaldo y restauración.
+Con el proveedor `s3` los adjuntos viven en el bucket, cifrados en el servidor, y el bucket necesita su propia copia
+(`docs/ERP-ARCHIVOS-ALMACENAMIENTO.md`). Si no, los adjuntos de hasta 70 MiB (decisión de David, 2026-10-22) viven en la base (`bytea`) o, con el proveedor `disco`, en una carpeta del servidor (volumen) cuyo respaldo es responsabilidad de la operación (`docs/ERP-ARCHIVOS-ALMACENAMIENTO.md`); los de la base dominan el tamaño y el tiempo de respaldo y restauración.
 
 ### 4.9 Otras herramientas
 
@@ -899,7 +908,7 @@ Decisiones de David del 2026-10-07 y del 2026-10-08.
 
 ## 5. Pendiente antes de salir a producción
 
-- Elegir y contratar la nube, el dominio y el proveedor de identidad (con el OK de David).
+- Nube y proveedor de identidad: decididos (inicio de esta guía). Falta elegir el dominio (con el OK de David).
 - Configurar en el proveedor el bloqueo por intentos (§4.4) y probarlo.
 - Definir cómo se crean los dos roles en la base administrada. Las migraciones crean `innovatech_api` si el dueño puede
   crear roles; si no, lo crea antes quien administra la base (§4.7). El migrador exige una base **vacía**, sin
@@ -928,6 +937,10 @@ Decisiones de David del 2026-10-07 y del 2026-10-08.
     - `GET /auth/login` y `POST /auth/invitacion`: cada llamada anónima guarda un intento de inicio de sesión de 5 minutos.
 
     La API ya rechaza sin sesión o de otro origen antes de leer el cuerpo de una subida, pero no limita la frecuencia.
+    En Railway lo hace el nginx del portal (`deploy/railway/web/default.conf.template`): subidas 2/min (ráfaga 3),
+    `/auth/login` 10/min (ráfaga 5) e invitación 5/min (ráfaga 3) por IP de `X-Real-IP`, con 429 al exceder. **Falta
+    una prueba que demuestre el 429**: ninguna suite levanta ese nginx. En Amazon, el equivalente va en el balanceador o
+    su WAF.
 - Escribir el procedimiento de desastre (§4.8: roles, permisos de la base, marcador, `migrar` y auditoría de
   Inventarios) y hacer un simulacro de restauración con fecha y duración. Después, uno cada 3 meses (AUD-17).
 - Probar la instalación de punta a punta en ese entorno, con el alta de una persona por invitación. En local ya lo
@@ -938,3 +951,28 @@ Decisiones de David del 2026-10-07 y del 2026-10-08.
     falten sin tocar las ajustadas, AUD-64);
   - `tests/erp-invitacion.e2e.mjs`.
   - `tests/instalacion-usuario-sistema.e2e.mjs` (la cuenta «Sistema (planificador)» en la instalación nueva, AUD-121).
+
+## 6. Antes de cargar datos reales en Railway (piloto)
+
+Lista revisada el 2026-11-18. Cada punto dice su estado y quién lo decide. Ninguno se ejecuta sin la autorización de
+David para Railway (AGENTS.md, Infraestructura).
+
+| # | Qué | Estado al 2026-11-18 | Decide o hace |
+|---|---|---|---|
+| P-1 | Fecha del piloto | **Decidida: 2027-01-15** (David, 2026-11-18) | — |
+| P-2 | Pasar `dev` a `main` y desplegar | `dev` (a869dcb) va 7 commits por delante de `main`: PR #177–#179, sin migraciones nuevas. Railway sigue en la huella de `main` | OK de David; luego `npm run erp:sincronizar` |
+| P-3 | Base limpia, sin datos de ejemplo, donde entren los primeros datos reales | **Paso del arranque del piloto, no de hoy** (David, 2026-11-18). Mientras Railway tenga solo datos de prueba desechables, sus usuarios y datos de ejemplo sirven para probar. Si el piloto corre en Railway, se reinstala unos días antes: migraciones → `npm run instalar` → catálogo real, y se pierde todo lo de prueba. Si corre en Amazon, Amazon se instala desde cero y Railway se apaga sin reinstalar | David, al fijar dónde corre el piloto |
+| P-4 | Sin cuentas de prueba donde haya datos reales | Junto con P-3. Hoy el Keycloak de Railway tiene las 11 cuentas por rol y las 4 del portal de clínica con una contraseña común. Se quitan solo si el piloto corre en Railway | Hace la operación junto con P-3 |
+| P-5 | Respaldo que cumpla AUD-17 (§4.8) | El workspace consta como **Hobby** (`ERP-RAILWAY-PRUEBAS.md`, 2026-10-12). Railway ofrece recuperación a un instante (PITR, unas 4 semanas) y respaldos del volumen (diarios 6 días, semanales 1 mes, mensuales 3 meses); según su documentación, la PITR puede exigir plan Pro. Con eso no se cumplen «diarios 30 días», «mensual 12 meses» ni «otra región»: hace falta además un `pg_dump` programado fuera de Railway (por ejemplo, al S3 de Querétaro) **Decidido (David, 2026-11-18): por ahora basta lo que trae Railway**, porque sus datos son de prueba y desechables. AUD-17 se cumple antes de cargar datos reales | David, de nuevo antes de los datos reales |
+| P-6 | Simulacro de restauración con fecha y duración (§5, AUD-17) | Solo verificado en local (`npm run erp:restaurar`) | Hace la operación tras P-5 |
+| P-7 | Archivos en S3, no en `bytea` | **Ya en S3** (comprobado el 2026-11-18): la API de Railway usa `ERP_ARCHIVOS_PROVEEDOR=s3`, destino `s3-railway-pruebas`, el bucket de pruebas de Querétaro, `AES256`. Falta un bucket propio de producción, separado del de pruebas, con versiones, copia y llaves por rol (IAM), en vez de llaves fijas | David, al llevar datos reales |
+| P-8 | Memoria y CPU | **Sin tope de memoria ni de CPU (David, 2026-11-18).** La aplicación usa lo que necesite; solo se vigila con una alerta para dimensionar. Comprobado el 2026-11-18: el contenedor de la API ya tiene 8 GB y 8 vCPU de tope, el máximo del plan, y Railway cobra lo que se usa. En 7 días usó 159 MB de media y 429 MB de máximo. Los «512 MiB» de `ERP-RAILWAY-PRUEBAS.md` eran el presupuesto del arnés (D-A3, ya retirado), no un límite de Railway; los servicios de Railway no tienen recorte propio. En carga, con 40 usuarios, el heap llegó a 989 MB en local | — |
+| P-9 | Una sola réplica de la API | Las lecturas compartidas y sus refrescadores viven en el proceso: dos réplicas no comparten caché | Regla de operación |
+| P-10 | Aviso de privacidad | David decidió crearlo (2026-10-29). Se le pidió al laboratorio con apoyo de LABDEN (ARR-09). Se conserva todo, sin anonimizar (PLA-08). Lo emite el laboratorio | Laboratorio |
+| P-11 | Alerta mínima | Nada avisa si el portal cae o hay errores 5xx. Basta un chequeo externo de `/api/v1/salud` y las alertas de Railway | David (servicio externo) |
+| P-12 | Prueba del límite por IP (§5, H-32) | Configurado en el nginx del portal y sin prueba | Construir |
+| P-13 | Bloqueo por intentos en el Keycloak de Railway (§4.4) | Por confirmar en su realm | Hace la operación |
+
+Fuente de P-5: documentación de Railway, [Point-in-Time Recovery](https://docs.railway.com/volumes/point-in-time-recovery)
+y [Back Up and Restore Postgres](https://docs.railway.com/guides/postgres-backups-restores), consultadas el 2026-11-18.
+Antes de decidir, confirmar los derechos del plan en la cuenta.

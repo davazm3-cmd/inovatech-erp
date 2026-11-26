@@ -1,5 +1,9 @@
 # Salud y memoria en la traza mixta existente
 
+> **Nota (2026-11-26):** las cifras de memoria de este documento (512 MiB, 1,25 GiB, `VmHWM` como puerta) son
+> históricas. Desde el 2026-11-18 no hay tope de memoria ni de CPU: la memoria se mide e informa, no reprueba (David;
+> D-A3 en [ERP-DECISIONES-PENDIENTES.md](../../../docs/ERP-DECISIONES-PENDIENTES.md)).
+
 Lectura del 13 de octubre de 2026, sin carga nueva ni cambio de producto.
 Fuente: `/private/tmp/inovatech-p7-invchecks-20261012.json.api.log` y
 `/private/tmp/inovatech-p7-memoria-arranque-20261012.json.api-memoria.json`.

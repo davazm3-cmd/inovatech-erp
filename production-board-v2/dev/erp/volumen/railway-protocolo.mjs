@@ -1,5 +1,4 @@
 // Puerta independiente del arnés local. Los p95 usan nearest rank, igual que la aceptación local.
-import {MEMORIA_API_MAX_BYTES} from './memoria-api.mjs';
 export const RUTAS_RAILWAY = Object.freeze([
   {path:'/api/v1/produccion/resumen',budget:2000},
   {path:'/api/v1/produccion/tablero/consultas',budget:2000,create:true,page:'/api/v1/produccion/tablero'},
@@ -70,8 +69,6 @@ export function evaluarRailwayCincoMinutos(report) {
       s.service_id!==report?.protocolo?.service_id||
       s.instance_id!==report?.despliegue?.instance_id))
     failures.push('RSS API sin medición completa');
-  else if(Math.max(...report.rss_api.map(s=>s.rss_bytes))>MEMORIA_API_MAX_BYTES)
-    failures.push('RSS API >1,25 GiB');
   if(!Array.isArray(report?.escrituras)||!report.escrituras.some(s=>
     s.captura===201&&s.correccion===200&&s.cancelacion===200&&s.visible===true))
     failures.push('Sin ciclo captura/corrección/cancelación visible');

@@ -1,0 +1,16 @@
+#!/bin/sh
+# Sustituto de `docker` dentro del servicio de carga en Railway (no hay Docker ahí). El arnés de volumen llama a
+# `docker exec <proyecto>-postgres-1 psql …`; aquí va al PostgreSQL de Railway por el túnel local 127.0.0.1:55465.
+# `inspect` informa que no hay cuota (sin tope de memoria ni CPU, David 2026-11-18); `stats` no existe: la CPU de
+# PostgreSQL se lee después con `railway metrics` del servicio postgres.
+case "$1" in
+  exec)
+    shift; shift            # exec <contenedor>
+    [ "$1" = "psql" ] || { echo "docker (carga): solo se admite psql" >&2; exit 1; }
+    shift
+    # El arnés limpia el entorno: la contraseña sintética del perfil local (dev/compose.erp.yml), no un secreto.
+    PGPASSWORD="${PGPASSWORD:-innovatech_local_owner}" exec psql -h 127.0.0.1 -p 55465 "$@" ;;
+  inspect) echo '{"NanoCpus":0,"Memory":0,"ShmSize":0,"CpuQuota":0,"CpuPeriod":0}' ;;
+  stats) echo "docker stats no existe en Railway: CPU de PostgreSQL con railway metrics" >&2; exit 1 ;;
+  *) echo "docker (carga): orden no admitida: $1" >&2; exit 1 ;;
+esac

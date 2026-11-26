@@ -1,5 +1,7 @@
 # P7 · D-A3: memoria de la API en Linux (2026-10-15, mañana)
 
+> **Sin tope de memoria ni de CPU (David, 2026-11-18).** Se elimina cualquier tope de memoria o de CPU para la API, PostgreSQL, Keycloak y el portal. La prioridad es el rendimiento de la aplicación: usa la RAM y la CPU que necesite. Ninguna prueba, puerta, plan ni revisión reprueba o pide optimizar por memoria o CPU; se miden e informan solo para dimensionar el servidor. Las metas que deciden son los tiempos de respuesta que nota el usuario. Sustituye D-A3 (512 MiB y luego 1,25 GiB) y los 2 vCPU usados como meta en P6/P7; esas cifras de los informes son históricas. No son topes de este tipo el máximo de 70 MiB por archivo (R-145), los límites por IP (H-32) ni la cuota del Docker del Mac, que solo protege el equipo compartido: un resultado medido con esa cuota no define un límite del producto. Las metas o umbrales de memoria y CPU de este documento quedan sin efecto; las cifras son históricas.
+
 Decisión de David (2026-10-15): medir `VmRSS` de la API en un contenedor Linux local con la imagen de `Dockerfile.api` antes de producción. Código medido: `dev` con P7 fusionado (bf91c8f; la API no cambia hasta 5afd267). Evidencia: `../lab-inovatech-archivo/_analisis/p7-diagnostico-20261014/d-a3-vmrss/` (JSON, registros y `tabla.md`).
 
 ## 1. Cómo se midió

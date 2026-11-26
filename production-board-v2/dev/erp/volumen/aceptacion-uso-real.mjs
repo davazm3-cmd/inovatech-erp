@@ -2,7 +2,6 @@
 // previsto; meta del sprint 0) de la meta dura del sistema (sprint 1; regla fijada antes de medir). Lo que depende de la
 // API (5xx, tiempos agotados, escrituras saturadas, lecturas que no terminan en su minuto) es del sistema; lo que
 // depende del arnés (4xx, sin candidato, excepción del escritor, reloj atrasado) invalida la corrida.
-import {fallosMemoriaApi} from './memoria-api.mjs';
 import {ESCRITURAS_MAX_EN_VUELO,ESCRITURAS_POR_HORA,HORARIO_COPIA,factorHorario,horaLocal} from './uso-real.mjs';
 
 export const VENTANA_MS=300_000;
@@ -10,12 +9,21 @@ export const LAG_ARNES_MAX_MS=100;
 export const PROPORCION_MINIMA=0.9;
 export const TOLERANCIA_RITMO=0.1;
 const p95=xs=>xs.length?[...xs].sort((a,b)=>a-b)[Math.ceil(xs.length*.95)-1]:null;
+// David, 2026-11-19: todo p95 con menos de 20 muestras se marca «muestra insuficiente» en el informe (solo marca; no cambia
+// la regla de aprobado escrita antes de correr).
+export const MUESTRA_MINIMA=20;
+function marcarMuestras(o){
+  if(Array.isArray(o)){o.forEach(marcarMuestras);return o;}
+  if(!o||typeof o!=='object')return o;
+  if('p95_ms' in o){const n=Number.isFinite(o.n)?o.n:Number.isFinite(o.ok)?o.ok:null;if(n!==null)o.muestra_insuficiente=n<MUESTRA_MINIMA;}
+  for(const v of Object.values(o))marcarMuestras(v);
+  return o;}
 const delSistema=status=>!status||status>=500;
 const restar=(a,b)=>Object.fromEntries(Object.entries(a??{}).map(([k,v])=>[k,typeof v==='number'?v-(b?.[k]??0)
   :v&&typeof v==='object'&&!Array.isArray(v)?restar(v,b?.[k]):v]));
 
 export function evaluarUsoReal({duracionMs,epochInicio,zona,muestras=[],presupuestos={},plan=[],resultados=[],eventosEscritura=[],
-  navegacion=[],minutosApi=[],lagArnes=[],guarda,api,linux=false,porHora=ESCRITURAS_POR_HORA,horario=HORARIO_COPIA}){
+  navegacion=[],minutosApi=[],lagArnes=[],guarda,porHora=ESCRITURAS_POR_HORA,horario=HORARIO_COPIA,contenido=null}){
   const validez=[],meta=[];
   if(!Number.isFinite(duracionMs)||duracionMs<=0||!Number.isFinite(epochInicio)||!zona)return {validez:['Uso real: duración, inicio o zona inválidos'],meta,resumen:null};
   // Horario activo de la copia: si cabe en él, toda la fase dentro (8:00–16:00, u 8:00–20:00 estirada); si no, desde las 8.
@@ -92,7 +100,22 @@ export function evaluarUsoReal({duracionMs,epochInicio,zona,muestras=[],presupue
   const primero=minutosApi.find(m=>m.cache),ultimo=minutosApi.findLast(m=>m.cache);
   const reconstrucciones=primero&&ultimo?{cache:restar(ultimo.cache,primero.cache),refrescador:restar(ultimo.refrescador,primero.refrescador),
     refrescador_lecturas:restar(ultimo.refrescador_lecturas,primero.refrescador_lecturas),desde_ms:primero.offset_ms,hasta_ms:ultimo.offset_ms}:null;
-  if(linux)meta.push(...fallosMemoriaApi(api,'Uso real: '));
-  return {validez,meta,resumen:{rutas,escrituras,horas,lag_arnes_p99_max_ms:lagMax,reconstrucciones,guarda:guarda??null,
+  // Puerta 3 (David, 2026-11-19): con el certificado válido, unidades e historial no reconstruyen por «coverage»; una sola
+  // reconstrucción así durante la hora es modo degradado y la corrida no vale.
+  for(const nombre of ['unidades','historial']){const n=reconstrucciones?.cache?.[nombre]?.fallback?.coverage??0;
+    if(n>0)validez.push(`Uso real: ${nombre} reconstruyó ${n} veces por coverage (modo degradado; certificado inválido)`);}
+  // Punto 6: contenido. Forma mal en una respuesta 2xx o contraste con la base fuera de tolerancia = error del sistema (meta).
+  // Sin contenido evaluado o con menos de 5 de cada 6 contrastes por minuto, la corrida no vale.
+  let resumenContenido=null;
+  if(contenido){const malos=(contenido.contrastes??[]).filter(c=>!c.ok);
+    for(const [ruta,n] of Object.entries(contenido.forma??{}))if(n)meta.push(`Uso real ${ruta}: ${n} respuestas 2xx con contenido mal formado`);
+    if(malos.length)meta.push(`Uso real: ${malos.length} contrastes con la base fuera de tolerancia`);
+    if((contenido.contrastes??[]).length<Math.floor(minutos*5/6))validez.push(`Uso real: ${(contenido.contrastes??[]).length}/${minutos} contrastes con la base`);
+    const ms=(contenido.contrastes??[]).map(c=>c.ms);
+    resumenContenido={forma:contenido.forma??{},contrastes:(contenido.contrastes??[]).length,fuera_de_tolerancia:malos.length,
+      contraste_ms_total:ms.reduce((a,b)=>a+b,0),contraste_p95_ms:p95(ms)};}
+  else validez.push('Uso real sin validación de contenido');
+  marcarMuestras(rutas);marcarMuestras(escrituras);
+  return {validez,meta,resumen:{contenido:resumenContenido,rutas,escrituras,horas,lag_arnes_p99_max_ms:lagMax,reconstrucciones,guarda:guarda??null,
     escrituras_previstas:previstas,escrituras_nominales:nominal,escrituras_por_hora:total('ok')/(duracionMs/3_600_000)}};
 }

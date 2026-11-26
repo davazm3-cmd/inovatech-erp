@@ -100,8 +100,8 @@ await renovarSesiones();
 // Clientes y variantes de la semilla de desarrollo (datos de ejemplo).
 const CLIENTES = ['CLN-001', 'CLN-002', 'CLN-003', 'CLN-004', 'IND-009', 'IND-010'];
 const VARIANTES = ['Corona de zirconio · EJEMPLO', 'Corona metal-cerámica · EJEMPLO', 'Carilla de porcelana · EJEMPLO', 'Puente de zirconio · EJEMPLO',
-  'Inlay de composite · EJEMPLO', 'Prótesis total · EJEMPLO', 'Guarda oclusal · EJEMPLO', 'Corona sobre implante · EJEMPLO', 'Retenedor · EJEMPLO',
-  'Prótesis parcial acrílica · EJEMPLO', 'Modelo de trabajo · EJEMPLO', 'Esquelético · EJEMPLO'];
+  'Inlay de composite · EJEMPLO', 'Prótesis total · EJEMPLO', 'Corona sobre implante · EJEMPLO',
+  'Prótesis parcial acrílica · EJEMPLO', 'Esquelético · EJEMPLO'];
 const hoyMas = async d => (await owner.query("SELECT ((clock_timestamp() AT TIME ZONE $2)::date+$1::int)::text AS d", [d, config.laboratoryTimezone])).rows[0].d;
 const SKUS = (await owner.query('SELECT id,code,unit FROM skus WHERE laboratory_id=$1 AND active ORDER BY code', [lab])).rows;
 const stats = {};

@@ -7,6 +7,8 @@
 // 8:00 a 20:00): la hora local se transforma por tramos, 0–8 igual, 8–16 → 8–<fin> y 16–24 → <fin>–24. Es creciente y no
 // cambia el día, así que conserva el orden de todos los instantes y las columnas de fecha.
 // Después reconstruye las proyecciones de Salud, vacía las cachés de lectura y hace VACUUM ANALYZE.
+// No toca disparadores ni guardas: la copia conserva el certificado de unit_change_state y history_change_state
+// (comprobarlo con puerta-certificado.mjs antes de medir).
 //
 // SOLO sobre la copia desechable del arnés (marca «entorno-prueba»), nunca sobre el origen de la evidencia. Para conservar
 // una copia reanclada como nuevo origen:
@@ -102,12 +104,10 @@ BEGIN
  END LOOP;
 END $$`);
       // Los disparadores ALWAYS de las fuentes marcan cada fila reescrita (unit_changes: una marca por orden, unidad y trabajo).
-      // Una copia recién clonada no las tiene, y las cachés se vacían abajo: se retiran las de esta transacción.
-      for(const [tabla,disparador] of [['unit_changes','unit_changes_immutable'],['history_changes','history_changes_immutable'],['health_changes','health_changes_immutable']]){
-        await c.query(`ALTER TABLE public.${tabla} DISABLE TRIGGER ${disparador}`);
-        await c.query(`DELETE FROM public.${tabla} WHERE transaction_id=pg_current_xact_id()`);
-        await c.query(`ALTER TABLE public.${tabla} ENABLE ALWAYS TRIGGER ${disparador}`);
-      }
+      // Las marcas se conservan: retirarlas exigía desactivar y reactivar las guardas *_changes_immutable, y eso cambia el
+      // xmin de su fila en pg_trigger, que entra en la huella del certificado (migraciones 100 y 101). Con el certificado
+      // inválido las cachés de unidades e historial caen siempre a reconstruir por «coverage» (modo degradado; informe de la
+      // jornada del 2026-11-19, §13.1). Las marcas de esta transacción son de un solo xid y las cachés se vacían abajo.
       await c.query('SELECT public.health_production_rebuild(),public.health_custody_rebuild(),public.health_material_rebuild()');
       // Cachés de lectura: no se desplazan (repartir.sql las excluye) y guardan resultados calculados con el reloj anterior.
       for(const tabla of ['read_queries','read_versions','production_board_versions'])await c.query(`DELETE FROM public.${tabla} WHERE laboratory_id=$1`,[config.labId]);
