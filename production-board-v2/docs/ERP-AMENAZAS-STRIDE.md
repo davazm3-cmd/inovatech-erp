@@ -29,7 +29,9 @@ nginx → API Fastify → PostgreSQL, Keycloak y almacenamiento de archivos). Un
 ## 3. Revisión estática (Semgrep 1.157.0, 2026-11-18)
 
 Reglas: `p/javascript`, `p/nodejsscan` y `p/sql-injection`, con `--metrics=off`. Se revisaron `apps/api/src`,
-`apps/web/src` y `deploy`. Hubo 33 hallazgos y ninguno es un defecto:
+`apps/web/src` y `deploy`. Hubo 33 hallazgos y ninguno es un defecto. La repetición del 2026-11-26 (Semgrep 1.157.0,
+sobre `dev` 29dffe7, antes del PR #250 a `main`) dio 36 en lo que llegó a analizar (ver «Cobertura incompleta» abajo): los
+33 y las 3 filas marcadas con la fecha, que David revisó como falsos positivos:
 
 | Regla | Cuántos | Revisión |
 |---|---|---|
@@ -39,6 +41,14 @@ Reglas: `p/javascript`, `p/nodejsscan` y `p/sql-injection`, con `--metrics=off`.
 | `node_insecure_random_generator` | 3 | Espera aleatoria entre reintentos (`commands.js:40`) y claves de interfaz en el navegador. No protegen nada. |
 | `node_sha1` | 1 | `captura-exocad.js:25` es la huella que exige el formato de exocad, no una firma. |
 | `regex_dos` | 21 | Marca todo `.test()` sobre una entrada. Las expresiones revisadas están ancladas y acotadas (`^[a-z_]{1,60}$`, UUID, cantidades), sin repeticiones anidadas. |
+| `express_xss` | 1 | `archivos.js:246` (David, 2026-11-26): la descarga solo muestra en línea PNG, JPEG, WebP y PDF (`SAFE_INLINE`); lo demás va como `application/octet-stream`, con la CSP `default-src 'none'; sandbox`, `Content-Disposition` y la verificación del sha256. |
+| `direct-response-write` | 1 | `archivos.js:295` (David, 2026-11-26): la misma descarga que la fila anterior. |
+| `node_insecure_random_generator` | 1 | `recargaSegura.js:36` (David, 2026-11-26): `Math.random()` solo distingue marcas internas de cambios sin guardar; no protege nada. |
+
+Cobertura incompleta el 2026-11-26: Semgrep agotó el tiempo de 11 reglas en 9 archivos, así que esos archivos no se
+revisaron completos: `apps/web/src/pages/CapturaOrdenPage.jsx` (3), `apps/api/src/dominio/captura-ordenes-contrato.js`,
+`apps/api/src/modulos/configuracion.js`, `correccion-ordenes.js`, `dentistas.js`, `destajo.js`, `inteligencia.js` y
+`tablero-ordenes.js` (los seis en `apps/api/src/modulos/`), y `apps/web/src/components/ordenes/OrdenesPage.jsx`.
 
 Para repetirla: `semgrep scan --metrics=off --config p/javascript --config p/nodejsscan --config p/sql-injection
 apps/api/src apps/web/src deploy`. No está en `npm run verificar` porque descarga reglas y tarda; se corre antes de

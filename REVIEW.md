@@ -76,6 +76,13 @@ El máximo de 5 detalles menores vale por informe, en cada ronda. Las discrepanc
 (arriba): no cuentan como hallazgos importantes, así que no abren ni sostienen rondas.
 
 ## Errores que ya se repitieron aquí (revisar siempre)
+Cuándo entra un error a esta lista (David, 2026-11-26):
+- Llegó a `dev` o `main`, se encontró después (CI, una prueba o David) y se veía leyendo el diff. Si solo se detecta
+  ejecutando algo, la respuesta es una prueba, no una entrada.
+- Cada entrada lleva los commits donde apareció, como las de abajo.
+- Tope de 10 entradas: al pasarlo, sale la que lleve más tiempo sin repetirse.
+- Quien corrige un error que cumple la regla agrega su entrada en el mismo PR del arreglo.
+
 1. **Tabla nueva sin los disparadores de Salud** (28dd4c9, 5d710b4, 2715e7b). Toda tabla nueva lleva
    `health_record_change` (fila) y `health_record_truncate` (sentencia), ambos sobre
    `public.health_record_change()` y en `ENABLE ALWAYS`; modelo en `apps/api/migrations/197_*.sql`. Si falta,
