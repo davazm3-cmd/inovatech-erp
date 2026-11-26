@@ -4957,6 +4957,10 @@ petición explícita (D-A5e y sprint 5).
 
 **D-A1 [O] · Frescura tras una escritura confirmada**
 - **Hoy:** estricta a nivel de instantánea: el lector cuya instantánea ve una marca nueva recalcula.
+- **Resuelta para cuatro listas (LIS-30, David, 2026-11-20):** Órdenes, Tablero de producción, Consumo UP y Diferencias son
+  **acotadas**: foto de hasta 30 s (`ERP_FRESCURA_LISTAS_S`, de 1 a 30) con «Actualizado hace…» visible, y quien escribió
+  lee exacto en su sesión. Construido en `feat/lis-30` (2026-11-26); detalle en `ERP-P7-FRESCURA-PLAN.md`. Para lo demás
+  sigue lo de arriba.
 - **Por decidir:** **estricta** (todo lector posterior al commit ve el dato nuevo y espera al único productor en curso) o
   **acotada** (recibe la última versión completa con su hora visible; quien escribió sí espera a su propia escritura).
 - **Afecta a:** sprints 1 y 3. **Fecha límite:** fin del sprint 0, con la cifra del productor único tras escritura medida
