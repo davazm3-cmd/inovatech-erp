@@ -1,6 +1,6 @@
-// Puente del arnés hacia la API en un contenedor Linux (D-A3: VmRSS en Linux antes de producción). verificar-concurrencia
-// lo lanza en lugar de api-concurrente.mjs con --api-contenedor <imagen>; habla el mismo IPC, así que la carga, las rondas
-// y los contadores son los de siempre.
+// Puente del arnés hacia la API en un contenedor Linux (VmRSS en Linux: se mide e informa, sin tope; D-A3, David
+// 2026-11-18). verificar-concurrencia lo lanza en lugar de api-concurrente.mjs con --api-contenedor <imagen>; habla el mismo
+// IPC, así que la carga, las rondas y los contadores son los de siempre.
 // · La imagen es la de Dockerfile.api construida desde el mismo checkout (fuentes, dependencias de producción, Node y
 //   usuario de la imagen); se montan solo, de lectura, dev/ y apps/api/test-erp/ para el envoltorio de medición.
 // · El contenedor se une a la red de PostgreSQL y a la de OIDC del proyecto Compose del arnés; relevo-contenedor.mjs

@@ -21,7 +21,8 @@ import {compactarCorteProduccion,expandirCorteProduccion} from './corte-producci
 
 const deflateRaw=promisify(deflateRawCb),inflateRaw=promisify(inflateRawCb);
 export const ACTIVA=0,ESTABLE=1,PENDIENTE=2;
-// Tope de versiones en memoria fuera de su preparación (hasta que D-A3 fije el presupuesto de memoria).
+// Tope de versiones en memoria fuera de su preparación. No hay tope de memoria (D-A3, David 2026-11-18): el número se
+// conserva por los tiempos de respuesta, no por la memoria.
 export const VERSIONES_EN_MEMORIA=2;
 const FORMATO=1;
 

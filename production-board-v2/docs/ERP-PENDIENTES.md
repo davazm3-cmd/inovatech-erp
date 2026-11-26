@@ -7107,3 +7107,10 @@ navegación dentro de Producción (anotados por el #209).
 - **Efecto secundario aceptado.** Si después del alta falla la lectura que hace el propio comando, ya no hay una segunda lectura que
   recupere la orden «por suerte». Queda el aviso con «Recuperar la orden registrada», que ya existía para ese caso.
 - **Observación.** Hay que confirmarlo en las próximas corridas del CI: la muestra de la reproducción es chica.
+
+### Arnés de carga · `arrancar.sh` no comprueba que `PG_INTERNO` sea la base de «rendimiento» (David, 2026-11-26) · PENDIENTE
+- **Qué falta.** `dev/erp/railway-carga/arrancar.sh` abre el túnel hacia el `PG_INTERNO` que reciba, sin comprobar que sea el
+  PostgreSQL del entorno «rendimiento». Si la variable apuntara a otra base, la jornada escribiría ahí.
+- **Regla de David (PR #247).** Antes de la próxima jornada, `arrancar.sh` debe comprobar que `PG_INTERNO` es la base de
+  «rendimiento»: por ejemplo, abortar si `RAILWAY_ENVIRONMENT_NAME` no es `rendimiento` o si `PG_INTERNO` no está en una lista
+  permitida. No se construye todavía.
