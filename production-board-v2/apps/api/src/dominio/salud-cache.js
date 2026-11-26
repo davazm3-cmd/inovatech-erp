@@ -161,6 +161,9 @@ const RECIENTES=2,VENTANA_RECIENTES_MS=10*60_000;
 // Sus COMMIT las siguen rehaciendo en segundo plano: el lector deja de esperar ese recálculo, no deja de haberlo. La edad se
 // mide desde la hora de la instantánea que comprobó la foto (`comprobado`) y nunca pasa del atraso.
 const ADELANTO=0.75;
+// Opciones de las cuatro cachés de lista según ERP_FRESCURA_LISTAS_S. Con 0 (solo fuera de producción; el arnés de pruebas)
+// la caché queda exacta: sin foto, cada lectura comprobada contra la base, como antes de LIS-30.
+export const frescuraDeLista=config=>{const ms=config.frescura.listasMs;return ms>0?{frescuraMs:ms,deLista:true}:{};};
 export function crearCacheLectura({calcular,dependencias=async()=>null,limite=32,vigencia=()=>Infinity,vigenciaDesde=()=>-Infinity,
   fuente='global',nombre='sin_nombre',refrescables=null,semillas=[],prepararRefresco=null,frescuraMs=null,deLista=false}) {
   if(fuente!=='global'&&fuente!=='historial'&&fuente!=='unidades')throw new Error('Fuente de caché desconocida');

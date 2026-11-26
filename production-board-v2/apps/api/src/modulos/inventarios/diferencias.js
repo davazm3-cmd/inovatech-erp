@@ -7,7 +7,7 @@ import {receiptFrom, shortText, optionalText, fail, audit, notify, isoText, curs
 import {MODULO, LEER, folio, compara, calcula, proyeccionMaterialValida} from '../../dominio/inventarios.js';
 import {criterioAplicable} from '../../dominio/custodia.js';
 import {CAUSAS, RAZONES_REVISION, MOTIVOS_NO_CONFIRMACION, lineaDemanda, custodiaDeLinea, requisitosAplicables, aplicarCierre} from '../../dominio/diferencias.js';
-import {crearCacheLectura} from '../../dominio/salud-cache.js';
+import {crearCacheLectura,frescuraDeLista} from '../../dominio/salud-cache.js';
 import {autorReciente} from '../../dominio/marca-autor.js';
 import {demandaOriginalValida,DEMANDA_ORIGINAL_SQL} from '../../dominio/demanda-original.js';
 
@@ -100,7 +100,7 @@ export function registrarDiferencias({read, command, config, app}) {
   // Refrescable (sprint 4a): el productor solo usa el cliente y el contexto que recibe.
   // LIS-30 (David, 2026-11-20): la lista acepta una foto de hasta 30 s para quien no acaba de escribir.
   const leerDiferencias=crearCacheLectura({nombre:'diferencias',limite:16,refrescables:app?.lecturasRefrescables??null,
-    frescuraMs:config.frescura.listasMs,deLista:true});
+    ...frescuraDeLista(config)});
   // ── Aceptar una diferencia ─────────────────────────────────────────────────────────────────────────────────────────
   command('/api/v1/inventario/diferencias', {
     name: 'aceptarDiferencia', permissions: ACEPTAR,

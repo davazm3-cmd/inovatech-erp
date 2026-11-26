@@ -99,15 +99,17 @@ function produccion() {
 // ERP_FRESCURA_REPORTES_S los cambian, de 1 a 3600 s.
 // Listas de Órdenes, Tablero de producción, Consumo UP y Diferencias (LIS-30, David 2026-11-20): hasta 30 s, como tope;
 // ERP_FRESCURA_LISTAS_S lo baja, de 1 a 30 s: la configuración no puede rebasar el tope de LIS-30 (David, 2026-11-26).
-function frescura() {
-  const valor = (name, fallback, maximo = 3600) => {
+// 0 = lectura de lista siempre exacta, solo fuera de producción (David, 2026-11-26): el arnés de pruebas arranca así la API
+// porque sus suites siembran datos sin pasar por ella; con APP_ENV=produccion, 0 no arranca.
+function frescura(entorno) {
+  const valor = (name, fallback, maximo = 3600, minimo = 1) => {
     const raw = env(name);
     if (raw === undefined) return fallback * 1000;
-    if (!/^[0-9]{1,4}$/.test(raw) || Number(raw) < 1 || Number(raw) > maximo) throw new Error(`${name} inválido: de 1 a ${maximo} segundos`);
+    if (!/^[0-9]{1,4}$/.test(raw) || Number(raw) < minimo || Number(raw) > maximo) throw new Error(`${name} inválido: de ${minimo} a ${maximo} segundos`);
     return Number(raw) * 1000;
   };
   return Object.freeze({panelMs: valor('ERP_FRESCURA_PANEL_S', 60), reportesMs: valor('ERP_FRESCURA_REPORTES_S', 900),
-    listasMs: valor('ERP_FRESCURA_LISTAS_S', 30, 30)});
+    listasMs: valor('ERP_FRESCURA_LISTAS_S', 30, 30, entorno === 'produccion' ? 1 : 0)});
 }
 
 // Alta clásica (POST /api/v1/orders, sin la Captura; David, 2026-11-23): solo para pruebas. En desarrollo siempre está
@@ -127,7 +129,7 @@ export function cargarConfig() {
   for (const retirada of ['APP_MODE', 'APP_PROFILE', 'APP_H021_DATABASE']) {
     if (env(retirada)) throw new Error(`${retirada} ya no se usa: la configuración sale de APP_ENV y sus variables.`);
   }
-  return Object.freeze({... (entorno === 'produccion' ? produccion() : desarrollo()),almacenamientoArchivos:configAlmacenamientoArchivos(process.env,{produccion:entorno==='produccion'}),frescura:frescura(),altaClasicaPruebas:altaClasicaPruebas()});
+  return Object.freeze({... (entorno === 'produccion' ? produccion() : desarrollo()),almacenamientoArchivos:configAlmacenamientoArchivos(process.env,{produccion:entorno==='produccion'}),frescura:frescura(entorno),altaClasicaPruebas:altaClasicaPruebas()});
 }
 
 export function ownerDb(config) {

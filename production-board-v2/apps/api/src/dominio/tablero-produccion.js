@@ -4,7 +4,7 @@ import {leerUnidades, leerEstructura, leerHistorial, leerUnidadesDeOrden} from '
 import {leerNoConformidades} from '../modulos/calidad.js';
 import {labScope,isoText} from '../comun.js';
 import {contexto, precisionPronostico} from './inteligencia.js';
-import {crearCacheLectura,congelarLectura} from './salud-cache.js';
+import {crearCacheLectura,frescuraDeLista,congelarLectura} from './salud-cache.js';
 import {ambito} from '../ajustes/index.js';
 import {crearColaConsultas} from '../cola-consultas.js';
 import {crearTrazaDominioProduccion,medirAsync,medirSync} from './p7-production-trace.js';
@@ -182,7 +182,7 @@ export function crearLecturaTablero(config) {
     // LIS-30 (David, 2026-11-20): el corte de la lista acepta una foto de hasta 30 s (`foto`); el resumen, el refrescador y
     // los demás lectores de la preparación siguen exactos.
     compartido={cache:crearCacheLectura({nombre:'tablero',limite:4,vigencia:raw=>raw.vence_ms,vigenciaDesde:raw=>raw.desde_ms,
-      frescuraMs:config.frescura.listasMs,deLista:true}),resumenes:new WeakMap(),modelos:new WeakMap(),vigencias:new Set(),ultimoCorte:-Infinity,ultimaPrecalculada:-Infinity};
+      ...frescuraDeLista(config)}),resumenes:new WeakMap(),modelos:new WeakMap(),vigencias:new Set(),ultimoCorte:-Infinity,ultimaPrecalculada:-Infinity};
     lecturasTablero.set(config,compartido);
   }
   const {cache,resumenes}=compartido;

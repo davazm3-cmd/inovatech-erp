@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {crearCacheLectura} from '../apps/api/src/dominio/salud-cache.js';
+import {crearCacheLectura,frescuraDeLista} from '../apps/api/src/dominio/salud-cache.js';
 import {marcarAutor,autorReciente} from '../apps/api/src/dominio/marca-autor.js';
 
 // LIS-30 (David, 2026-11-20): las cuatro listas aceptan una foto de hasta 30 s, medida desde la hora de la instantánea que
@@ -68,6 +68,20 @@ test('lista: la edad cuenta desde la última instantánea que comprobó la foto,
 
 test('lista: una caché de lista sin frescura es un error de construcción',()=>{
   assert.throws(()=>crearCacheLectura({nombre:'prueba_lista',deLista:true}),/necesita su frescura/);
+});
+
+test('frescura 0 (solo arnés, fuera de producción): la lista lee exacto con foto o sin ella y no marca autor',async()=>{
+  assert.deepEqual(frescuraDeLista({frescura:{listasMs:30_000}}),{frescuraMs:30_000,deLista:true});
+  assert.deepEqual(frescuraDeLista({frescura:{listasMs:0}}),{});
+  const {c,estado}=clienteFalso();
+  let producciones=0;
+  const cache=crearCacheLectura({nombre:'prueba_lista_exacta',...frescuraDeLista({frescura:{listasMs:0}}),calcular:async()=>({n:++producciones})});
+  assert.deepEqual(await cache(c,{lab:'L'},undefined,{foto:true}),{n:1});
+  estado.ultima='101';estado.ahora=T0+1_000;
+  assert.deepEqual(await cache(c,{lab:'L'},undefined,{foto:true}),{n:2},'un COMMIT ajeno se ve en la lectura siguiente');
+  const config={frescura:{listasMs:0}};
+  marcarAutor(config,'U-1',T0);
+  assert.equal(autorReciente(config,'U-1',T0),false);
 });
 
 test('marca del autor: dura el atraso de las listas más 5 s, por persona y por configuración',()=>{

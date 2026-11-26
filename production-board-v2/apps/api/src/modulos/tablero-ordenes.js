@@ -34,7 +34,7 @@ import {demandSnapshot} from '../inventory.js';
 import {almacenPredeterminado} from '../almacen.js';
 import {SALDOS_CTE, bloquearCuenta, avanzarCuenta, comprobarSaldos} from '../dominio/finanzas.js';
 import {porDecidir} from '../dominio/ingreso-neto.js';
-import {crearCacheLectura,congelarLectura} from '../dominio/salud-cache.js';
+import {crearCacheLectura,frescuraDeLista,congelarLectura} from '../dominio/salud-cache.js';
 import {autorReciente} from '../dominio/marca-autor.js';
 import {crearTrazaFases} from '../dominio/p7-phase-trace.js';
 
@@ -241,7 +241,7 @@ export async function registrar({app, pool, config}) {
   // faceta de economía, que forma parte de la clave.
   // LIS-30 (David, 2026-11-20): el corte de la lista acepta una foto de hasta 30 s para quien no acaba de escribir.
   const leerCorteOrdenes=crearCacheLectura({nombre:'corte_ordenes',limite:4,vigencia:value=>value.vence_ms,vigenciaDesde:value=>value.desde_ms,
-    refrescables:app.lecturasRefrescables??null,frescuraMs:config.frescura.listasMs,deLista:true});
+    refrescables:app.lecturasRefrescables??null,...frescuraDeLista(config)});
   // Fuente privada común: el SQL no depende de la visibilidad económica.
   // La autorización y los cortes publicables siguen separados por permisos.
   const leerFuenteOrdenes=crearCacheLectura({nombre:'fuente_ordenes',limite:2,vigencia:value=>value.vence_ms,vigenciaDesde:value=>value.desde_ms});

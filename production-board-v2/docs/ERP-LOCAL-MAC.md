@@ -174,6 +174,11 @@ Solo recrea o elimina bases que él mismo creó (las marca con el comentario `en
 ese nombre de caso que no lleva la marca, se niega y pide otro `--caso`. Con `--instalar`, la base se instala
 (`npm run instalar`, sin datos de ejemplo) en lugar de sembrarse.
 
+La API que arranca lleva las listas de Órdenes, Tablero de producción, Consumo UP y Diferencias **exactas**
+(`ERP_FRESCURA_LISTAS_S=0`; David, 2026-11-26): las suites siembran y cambian datos con su propia conexión, sin pasar por esa
+API, y esperan verlos al instante; con la foto de hasta 30 s de producción (LIS-30) fallarían según qué termine primero. La
+suite `erp-lis30-listas` ejercita el atraso real y exige `--frescura-listas 30`. Producción no admite 0.
+
 No toca la base de trabajo, otras bases ni procesos ajenos, y cada suite empieza siempre desde el mismo estado: el orden
 entre suites ya no importa y cualquiera se puede repetir. Con `ERP_COMPOSE_PROJECT`, `ERP_DB_PORT` y `ERP_OIDC_PORT` se
 dirige a otra pila Compose (la verificación de la fase 3 usó una pila de desarrollo propia, `labden-erp-dev`, en

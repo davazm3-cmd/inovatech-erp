@@ -3,13 +3,16 @@
 // dispositivos, durante el atraso de las listas más un margen: pasado ese plazo, cualquier foto servida (≤ atraso) es
 // posterior a su COMMIT. Vive en memoria del proceso, una por configuración: basta con una instancia de la API, como se
 // despliega hoy; con réplicas tendría que pasar a la base.
+// El margen cubre también la diferencia de reloj entre la API (Date.now) y la base (hora de la instantánea de la foto):
+// con NTP es de milisegundos.
 const MARGEN_MS=5_000;
 const registros=new WeakMap();
 const de=config=>{let r=registros.get(config);if(!r){r=new Map();registros.set(config,r);}return r;};
 
 export function marcarAutor(config,userId,ahora=Date.now()){
   const atraso=config?.frescura?.listasMs;
-  if(!userId||!Number.isFinite(atraso))return;
+  // Con atraso 0 (arnés de pruebas) las listas ya son exactas: no hay nada que marcar.
+  if(!userId||!Number.isFinite(atraso)||atraso<=0)return;
   const r=de(config);
   // Limpieza perezosa: el mapa no pasa del número de personas con un cambio reciente.
   if(r.size>64)for(const [k,hasta] of r)if(hasta<=ahora)r.delete(k);

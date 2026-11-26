@@ -19,6 +19,7 @@ Cada pantalla con atraso muestra «actualizado hace X». El atraso queda como co
 - Sustituye, solo para esas cuatro listas, el «siguen al momento» de arriba y la decisión del 2026-10-18 de §3.
 - **Cómo quedó (2026-11-26, respuestas de David al plan):**
   - Atraso en `ERP_FRESCURA_LISTAS_S`: de 1 a 30 s, 30 de fábrica; 31 o más se rechaza al arrancar (30 s es el tope).
+  - Fuera de producción también 0: listas siempre exactas. El arnés de pruebas arranca así la API, salvo la suite de LIS-30, que pide 30 s (`--frescura-listas 30`); con `APP_ENV=produccion`, 0 no arranca (David, 2026-11-26).
   - El autor: tras su comando, su sesión lee exacto durante el atraso más 5 s. En pantalla, la página que ve no se vacía
     al releer, y en el Tablero de producción la tarjeta cambia de columna con la respuesta del comando. Órdenes y Consumo
     UP no se parchean: sus respuestas no traen lo que muestra la fila («solo web, sin API», David).

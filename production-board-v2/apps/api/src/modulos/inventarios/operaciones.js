@@ -11,7 +11,7 @@ import {MODULO, LEER, verCostos, verPacientes, folio, fechaLaboratorio, metodoCo
 import {anotar, moverCustodia, reponerNecesidad, diferenciaPorExcedente, consumoDeCustodia, exigirSinRestricciones, NECESIDAD_SQL} from '../../dominio/custodia.js';
 import {excesoDeConsumo, motivoDeExceso, constanciaDeCobertura} from '../../dominio/diferencias.js';
 import {degradarReservas} from '../../dominio/reservas.js';
-import {crearCacheLectura,congelarLectura} from '../../dominio/salud-cache.js';
+import {crearCacheLectura,frescuraDeLista,congelarLectura} from '../../dominio/salud-cache.js';
 import {autorReciente} from '../../dominio/marca-autor.js';
 import {crearTrazaFases} from '../../dominio/p7-phase-trace.js';
 import {unidadesConsumoSql} from '../../dominio/consumo-unidades.js';
@@ -174,7 +174,7 @@ export function registrarOperaciones({read, command, config, app}) {
   // LIS-30 (David, 2026-11-20): la lista de Consumo UP acepta una foto de hasta 30 s; los formularios que eligen la UP
   // (GET /consumo-up) siguen exactos.
   const leerConsumo=crearCacheLectura({nombre:'consumo',limite:2,vigencia:value=>value.__vence_ms,vigenciaDesde:value=>value.__desde_ms,
-    refrescables:app?.lecturasRefrescables??null,frescuraMs:config.frescura.listasMs,deLista:true});
+    refrescables:app?.lecturasRefrescables??null,...frescuraDeLista(config)});
   // ¿Cerrar esta unidad abierta registraría una merma? Mismo cálculo que el cierre: 1 − (consumos + pérdidas) > 0.
   // Una unidad inexistente o ya cerrada devuelve falso: el cierre responde su propio 404/409.
   const remanenteGeneraMerma = async (c, id) => (await c.query(`SELECT (1-(coalesce((SELECT sum(quantity) FROM inventory_consumptions_net

@@ -3,11 +3,13 @@
 // sesión cambió lo que se veía, el comando de Diferencias o de Consumo UP recibe un 409: la pantalla lo dice, vuelve a leer la
 // lista y no se escribe nada. Cada paso se comprueba en la base.
 // MODIFICA datos: solo contra una base de PRUEBA, con el arnés aislado:
-//   node dev/erp/entorno-prueba.mjs --caso lis30 --web 3028 --api 3128 -- node --test --test-concurrency=1 tests/erp-lis30-listas.e2e.mjs
+//   node dev/erp/entorno-prueba.mjs --caso lis30 --web 3028 --api 3128 --frescura-listas 30 -- node --test --test-concurrency=1 tests/erp-lis30-listas.e2e.mjs
+// El arnés arranca la API con las listas exactas (0) salvo que se pida --frescura-listas: esta suite exige 30, el atraso real.
 import {test, before, after} from 'node:test';
 import assert from 'node:assert/strict';
 import pg from 'pg';
 import {chromium} from 'playwright';
+import {owner, nuevaApp, cliente, sesion, capturarOrden, aprobarOrden} from '../apps/api/test-erp/helpers.js';
 
 const env = process.env;
 const DB = env.ERP_DB_NAME || '';
@@ -17,6 +19,9 @@ if (!/^innovatech_erp_local_test_[a-z0-9_]{1,40}$/.test(DB)) {
 if (!/^302[1-9]$/.test(env.ERP_WEB_PORT ?? '')) {
   throw new Error('Esta suite escribe datos: exige ERP_WEB_PORT 3021–3029 (la web del arnés aislado). 3020 es la aplicación de trabajo: su interfaz escribiría en la base de trabajo.');
 }
+if (env.ERP_PRUEBAS_FRESCURA_LISTAS !== '30') {
+  throw new Error('Esta suite prueba el atraso real de las listas: córrala con el arnés y --frescura-listas 30.');
+}
 const BASE = `http://127.0.0.1:${env.ERP_WEB_PORT}`;
 const OIDC_PORT = String(env.ERP_OIDC_PORT || 58091);
 const db = new pg.Pool({host: '127.0.0.1', port: Number(env.ERP_DB_PORT || 55441), database: DB, user: 'innovatech_owner', password: 'innovatech_local_owner', max: 2});
@@ -25,7 +30,7 @@ const AVISO = 'La lista cambió y se actualizó; revisa y vuelve a intentarlo.';
 const EDAD = /^Actualizado hace (un momento|\d{1,2} s)$/;
 let browser;
 before(async () => {browser = await chromium.launch();});
-after(async () => {await browser?.close(); await db.end();});
+after(async () => {await browser?.close(); await db.end(); await owner.end();});
 
 async function login(usuario) {
   const context = await browser.newContext({viewport: {width: 1500, height: 950}, locale: 'es-MX'});
@@ -220,6 +225,52 @@ test('Tablero de producción: tras regresar una UP, su tarjeta cambia de columna
     retener = false; soltar();
     await page.waitForTimeout(1500);
     assert.match(await columna(), new RegExp(destino.label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
+    assert.deepEqual(errores, []);
+  } finally {await context.close();}
+});
+
+test('Consumo UP: lo que entra sin pasar por esta API (otra réplica, un guion) aparece en la lista en 30 s o menos', async () => {
+  const {context, page, errores} = await login('admin-lab');
+  const pager = page.getByLabel('Paginación', {exact: true});
+  // Hora de salida de cada lectura de la lista (alta del corte).
+  const salidas = [];
+  page.on('request', r => {if (r.method() === 'POST' && new URL(r.url()).pathname === '/api/v1/inventario/consumo-up/lista/consultas') salidas.push(Date.now());});
+  const leer = async () => {
+    const n = salidas.length;
+    await page.goto(`${BASE}/`);
+    await page.getByRole('button', {name: 'Inventarios'}).first().click();
+    await page.getByTestId('inv-tab-consumo-pu').click();
+    const texto = await pager.getByText(/registros · Página 1/).innerText();
+    assert.ok(salidas.length > n, 'cada lectura pide su corte a la API');
+    return {total: Number(texto.match(/^(\d+) registros/)[1]), salida: salidas[n]};
+  };
+  try {
+    const antes = (await leer()).total;
+    // Otra instancia de la aplicación, en este proceso: la API que sirve al navegador no ve estos comandos ni marca autor.
+    const app = await nuevaApp();
+    let esperado, escrito;
+    try {
+      const http = cliente(app), recepcion = await sesion('recepcion'), coordinador = await sesion('coordinador');
+      const order = await capturarOrden(http, recepcion, {patient: 'Fuera de la API · SINTÉTICO',
+        works: [{variant: 'Corona de zirconio · EJEMPLO', quantity: '1'}, {variant: 'Corona de zirconio · EJEMPLO', quantity: '1'}]});
+      await aprobarOrden(http, coordinador, order.orderId, {incorporar: true});
+      escrito = Date.now();
+      // Lectura exacta en esa instancia (recién creada, sin foto): lo que la lista debe llegar a mostrar.
+      const ref = await http.get(await sesion('admin'), '/api/v1/inventario/consumo-up');
+      assert.equal(ref.status, 200);
+      esperado = ref.body.items.length;
+    } finally {await app.close();}
+    assert.ok(esperado > antes, `la orden nueva agrega UP a Consumo (${antes} → ${esperado})`);
+    let vista;
+    for (let i = 0; i < 40; i++) {
+      vista = await leer();
+      if (vista.total === esperado) break;
+      await page.waitForTimeout(1000);
+    }
+    assert.equal(vista.total, esperado, 'la lista mostró las UP nuevas');
+    // Toda lectura que sale 30 s o más después de la escritura ya la ve; entre lecturas hay ~1 s de espera más la navegación.
+    const tras = vista.salida - escrito;
+    assert.ok(tras <= 30_000 + 3_000, `la primera lectura con las UP nuevas salió ${tras} ms después de la escritura`);
     assert.deepEqual(errores, []);
   } finally {await context.close();}
 });
