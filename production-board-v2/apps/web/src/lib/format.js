@@ -30,3 +30,12 @@ export const slugify = (text) =>
 		.replace(/[^a-z0-9\s_-]/g, '')
 		.replace(/[\s_-]+/g, '-')
 		.replace(/^-+|-+$/g, '');
+
+// Edad de una foto de lista (LIS-30, hasta 30 s) en segundos: «hace un momento» bajo 5 s, «hace N s» bajo un minuto; null
+// desde el minuto, para que quien llama use su formato en minutos u horas.
+export const segundosRelativos = (iso, ahora = Date.now()) => {
+  if (!iso) return null;
+  const s = Math.max(0, Math.round((ahora - new Date(iso).getTime()) / 1000));
+  if (s < 5) return 'hace un momento';
+  return s < 60 ? `hace ${s} s` : null;
+};

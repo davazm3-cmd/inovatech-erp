@@ -5,16 +5,34 @@ provisionales; el laboratorio los confirma (PRO-36 del cuestionario):
 - **Panel principal** (resumen de Órdenes, resumen de Producción, avisos): hasta **1 minuto** de atraso.
 - **Reportes de gestión** (Salud del dato, Diferencias de inventario, Rentabilidad, Consumo por UP): hasta **15 minutos**,
   con botón «Actualizar».
-- **Siguen al momento:** el tablero de Producción, las listas de trabajo y todas las escrituras.
+- **Siguen al momento:** el tablero de Producción, las listas de trabajo y todas las escrituras. *(Las cuatro listas de
+  LIS-30 ya no: ver abajo.)*
 
 Cada pantalla con atraso muestra «actualizado hace X». El atraso queda como configuración ajustable.
 
-**Decidido el 2026-11-20, por construir (David, LIS-30 en `docs/DECISIONES-RESPUESTAS-LABORATORIO-20261120.md`).**
+**Decidido el 2026-11-20 (David, LIS-30 en `docs/DECISIONES-RESPUESTAS-LABORATORIO-20261120.md`); construido en la rama
+`feat/lis-30` (2026-11-26).**
 - **Listas de Órdenes, Tablero de producción, Consumo UP y Diferencias:** hasta **30 s** de atraso, como tope. Quien hizo
   el cambio lo ve de inmediato en su sesión.
 - **Panel principal:** sigue en 1 minuto.
 - **Diseño aprobado:** opción 3a con 30 s, más la consulta de Diferencias y el precalentado; 3b en espera.
 - Sustituye, solo para esas cuatro listas, el «siguen al momento» de arriba y la decisión del 2026-10-18 de §3.
+- **Cómo quedó (2026-11-26, respuestas de David al plan):**
+  - Atraso en `ERP_FRESCURA_LISTAS_S`: de 1 a 30 s, 30 de fábrica; 31 o más se rechaza al arrancar (30 s es el tope).
+  - Fuera de producción también 0: listas siempre exactas. El arnés de pruebas arranca así la API, salvo la suite de LIS-30, que pide 30 s (`--frescura-listas 30`); con `APP_ENV=produccion`, 0 no arranca (David, 2026-11-26).
+  - El autor: tras su comando, su sesión lee exacto durante el atraso más 5 s. En pantalla, la página que ve no se vacía
+    al releer, y en el Tablero de producción la tarjeta cambia de columna con la respuesta del comando. Órdenes y Consumo
+    UP no se parchean: sus respuestas no traen lo que muestra la fila («solo web, sin API», David).
+  - Las cuatro listas dicen «Actualizado hace…», con la hora de la foto. La estación sigue exacta y no lo muestra.
+  - Un 409 en los comandos de Consumo UP y Diferencias avisa que la lista cambió y la vuelve a leer; no se escribe nada.
+    Quien recibe un 409 queda como autor durante el atraso, así que esa relectura es exacta.
+  - Corregir orden y abrir la entrega quedan como estaban. El precalentado sigue en 7 s. El recálculo por tandas queda
+    fuera, con 3b.
+  - Diferencias: su meta es el presupuesto vigente, 4 s de p95.
+    Medición del 2026-11-26 en el Mac, base de volumen de 4 037 órdenes (20 187 trabajos, 26 868 líneas de material), un
+    solo usuario y la lectura exacta: p95 0,34 s, consulta principal 0,25 s. Ya cumple; no se optimizó (David, 2026-11-26).
+    A 26 000 órdenes se estima ≈ 2 s por extrapolación lineal (supuesto nuestro, no medido); se confirma en la próxima
+    jornada en Linux que David autorice.
 
 Reglas de trabajo (misma revisión):
 - Medir solo en Linux, con corridas de 15 min, sin repetir por detalles de validez si el resultado ya es claro.
@@ -97,7 +115,8 @@ cambios hechos en Finanzas piden la lectura exacta). **Diferencias y Consumo por
   «todo lo demás»); el grueso (Salud, 72 %, y resumen de Órdenes, 8 %) ya está atendido;
 - Diferencias es una lista de trabajo (ahí se aceptan las diferencias) y la lectura de Consumo alimenta los formularios
   de consumo, merma, devolución y rendimiento para elegir la UP: con 15 min de atraso, lo recién registrado no aparecería.
-Decisión de David (2026-10-18): Diferencias y Consumo por UP se quedan exactos, al momento.
+Decisión de David (2026-10-18): Diferencias y Consumo por UP se quedan exactos, al momento. *(Sustituida para sus listas
+por LIS-30, 2026-11-20: hasta 30 s; ver arriba.)*
 
 **Puerta de abandono.** Si después de S2 la corrida de 15 min sigue con más del 5 % de fallas en el resumen de Producción o
 en Salud, se detiene la construcción. Entonces se lleva a David lo medido junto con dos salidas: el tamaño del servidor o
@@ -108,7 +127,8 @@ la copia estirada, porque hace 30 días debe caer en día hábil. La copia debe 
 automáticas no dependen de esto.
 
 ## 4. Lo que no cambia
-- Las escrituras, el tablero de Producción y los cortes de las listas siguen exactos y al momento.
+- Las escrituras siguen exactas y al momento. El tablero de Producción y los cortes de las listas también, salvo las
+  cuatro listas de LIS-30 (hasta 30 s; el autor lee exacto).
 - Un laboratorio por instalación; los filtros por `laboratory_id` no se tocan.
 - Las pruebas de paridad de cada lectura se conservan: el valor calculado debe ser el mismo de antes, solo cambia cuándo
   se calcula.

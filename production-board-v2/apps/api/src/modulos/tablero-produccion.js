@@ -4,6 +4,7 @@ import {parse,uuid} from '../contracts.js';
 import {readRoute,commandRoute,receiptFrom,cursorParam,limitParam,fail} from '../comun.js';
 import {guardarConsulta,paginaConsulta} from '../consultas-lectura.js';
 import {crearLecturaTablero,resumenTablero,coincideUnidad,unidadesBajoDemanda,ordenarUnidades,facetasDe} from '../dominio/tablero-produccion.js';
+import {autorReciente} from '../dominio/marca-autor.js';
 import {compactarCorteProduccion,expandirCorteProduccion} from '../dominio/corte-produccion.js';
 import {compactarBloqueOrdenesAsync,expandirBloqueOrdenes} from '../dominio/corte-ordenes.js';
 import {crearTrazaFases} from '../dominio/p7-phase-trace.js';
@@ -51,11 +52,15 @@ export async function registrar({app,pool,config}) {
   });
   command('/api/v1/produccion/tablero/consultas',{
     name:'consultarProduccion',permissions:LEER,schema:filtros,isolation:'repeatable-read',
-    receipt:receiptFrom({operation_id:uuid,consulta_id:uuid,corte:z.string(),expires_at:z.string()}),
+    receipt:receiptFrom({operation_id:uuid,consulta_id:uuid,corte:z.string(),expires_at:z.string(),calculado_en:z.string()}),
     execute:async({client:c,auth,body,key})=>{
       const trace=crearTrazaFases('production_cut');
       try {
-        let data=await calcularTablero(c,auth,{detalleEntregadas:body.entregadas,version:!CORTE_BLOQUES,compartirSegundo:!CORTE_BLOQUES});
+        // LIS-30: `calculado_en` es la hora de la instantánea de la preparación (hasta 30 s antes; exacta para su autor).
+        const meta={};
+        let data=await calcularTablero(c,auth,{detalleEntregadas:body.entregadas,version:!CORTE_BLOQUES,compartirSegundo:!CORTE_BLOQUES,
+          foto:!autorReciente(config,auth.user_id),meta});
+        const calculado_en=meta.calculado_en??new Date().toISOString();
         trace?.mark('calcular_tablero');
         let items=ordenarUnidades(data.model.units.filter(u=>coincideUnidad(u,body,data.hoy,data.motor,config.laboratoryTimezone)),
           data.motor,data.model.stations,body.vista);
@@ -74,7 +79,7 @@ export async function registrar({app,pool,config}) {
             limpiarVersiones(c,pool,config,version.id);
             const cut=await guardarConsulta(c,config,auth,'produccion',body,{summary,version:{id:version.id,posiciones,reloj,economia}});
             trace?.mark('guardar_consulta');
-            return {status:201,result:{operation_id:key,...cut}};
+            return {status:201,result:{operation_id:key,...cut,calculado_en}};
           }
         }
         let compact=compactarCorteProduccion(items,resumenTablero(data),{proyectarOrden:true});
@@ -89,7 +94,7 @@ export async function registrar({app,pool,config}) {
         compact=null;
         const cut=await guardarConsulta(c,config,auth,'produccion',body,stored);
         trace?.mark('guardar_consulta');
-        return {status:201,result:{operation_id:key,...cut}};
+        return {status:201,result:{operation_id:key,...cut,calculado_en}};
       } finally { trace?.finish(); }
     },
   });

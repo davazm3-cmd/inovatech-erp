@@ -214,6 +214,9 @@ jobs:
             # como en docs/ERP-LOCAL-MAC.md §5; la segunda se niega a correr sobre la semilla.
             extra=""
             case "$(basename "$t")" in erp-invitacion.e2e.mjs|erp-instalacion-datos-laboratorio.e2e.mjs) extra="--instalar" ;; esac
+            # El arnés arranca la API con las listas exactas (frescura 0): las suites siembran datos sin pasar por ella. La de
+            # LIS-30 prueba el atraso real de 30 s (David, 2026-11-26).
+            case "$(basename "$t")" in erp-lis30-listas.e2e.mjs) extra="--frescura-listas 30" ;; esac
             if node dev/erp/entorno-prueba.mjs --caso "$caso" --web 3022 --api 3122 $extra -- \
               env ERP_TRAZAS_DIR="$trazas" NODE_OPTIONS="--import ./tests/soporte/trazas-ci.mjs" node --test --test-concurrency=1 "$t" 2>&1 | tee "$trazas/$suite.log"; [ "${PIPESTATUS[0]}" = 0 ]; then
               echo "ok      $suite" >> "$resumen"; rm -rf "$trazas/$suite" "$trazas/$suite.log"
@@ -326,6 +329,8 @@ jobs:
             case "$suite" in
               instalacion-aprobacion|instalacion-avisos|instalacion-usuario-sistema|instalacion-terminaciones) args="--sin-servidores --instalar" ;;
               erp-invitacion|erp-instalacion-datos-laboratorio|instalacion|instalacion-*) args="$args --instalar" ;;
+              # Listas exactas (frescura 0) en el arnés salvo LIS-30, que prueba el atraso real (David, 2026-11-26).
+              erp-lis30-listas) args="$args --frescura-listas 30" ;;
             esac
             # Recorridos `*.e2e.mjs` con node --test; los `*-browser.mjs` y configuracion-browser/run.mjs son guiones de node
             # (docs/ERP-LOCAL-MAC.md §5).

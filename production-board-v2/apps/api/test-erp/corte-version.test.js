@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
-import {owner,config,nuevaApp,cliente,sesion,capturarOrden} from './helpers.js';
+import {owner,config,nuevaApp,nuevaAppListasSinAtraso,cliente,sesion,capturarOrden} from './helpers.js';
 import {reintentosTransitorios} from '../src/commands.js';
 import {estadisticasVersiones,olvidarVersiones} from '../src/dominio/version-tablero.js';
 
@@ -73,7 +73,8 @@ test('20 cortes simultáneos de la misma generación, con versiones viejas por l
 });
 
 test('el corte anterior es estable tras escrituras confirmadas y sus páginas no cambian',async()=>{
-  const app=await nuevaApp(),http=cliente(app),admin=await sesion('admin'),recepcion=await sesion('recepcion');
+  // Lee quien no escribió y espera ver la escritura en el corte nuevo: listas sin atraso (LIS-30, ver helpers.js).
+  const app=await nuevaAppListasSinAtraso(),http=cliente(app),admin=await sesion('admin'),recepcion=await sesion('recepcion');
   try{
     const cut=ok(await http.post(admin,'/api/v1/produccion/tablero/consultas',{}),201);
     const antes=await todas(http,admin,cut.consulta_id);

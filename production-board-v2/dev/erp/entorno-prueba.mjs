@@ -17,7 +17,13 @@
 //
 // Uso (desde production-board-v2):
 //   node --env-file-if-exists=.env dev/erp/entorno-prueba.mjs --caso <c> [--web 3022 --api 3122] [--sin-servidores]
-//        [--conservar] [--instalar|--pre101] -- <comando> [argumentos…]
+//        [--conservar] [--instalar|--pre101] [--frescura-listas <0–30>] -- <comando> [argumentos…]
+// Frescura de las listas (LIS-30; David, 2026-11-26): la API que lanza este arnés arranca con ERP_FRESCURA_LISTAS_S=0, es
+// decir, con las cuatro listas (Órdenes, Tablero de producción, Consumo UP, Diferencias) siempre exactas. Las suites siembran
+// y cambian datos con su propia conexión, sin pasar por esa API, y esperan verlos en pantalla al instante; con la foto de
+// hasta 30 s de producción su resultado dependería de qué termina primero (fallo intermitente). El atraso real de 30 s lo
+// ejercitan las suites de LIS-30, que piden --frescura-listas 30. Producción no admite 0 (config.js). No afecta al comando:
+// las pruebas de API arman su propia aplicación en el proceso, con la frescura de fábrica.
 // Ejemplos:
 //   … --caso api --sin-servidores -- npm run erp:test
 //   … --caso configuracion --web 3023 --api 3123 -- node tests/configuracion-browser/run.mjs
@@ -43,6 +49,9 @@ const caso = valor('--caso');
 if (!caso || !/^[a-z0-9_]{1,40}$/.test(caso)) throw new Error('--caso obligatorio: [a-z0-9_]{1,40}');
 const sinServidores = opciones.includes('--sin-servidores'), conservar = opciones.includes('--conservar'), instalada = opciones.includes('--instalar');
 const pre101 = opciones.includes('--pre101');
+const frescuraListas = valor('--frescura-listas', '0');
+if (!/^([0-9]|[12][0-9]|30)$/.test(frescuraListas)) throw new Error('--frescura-listas: de 0 a 30 segundos');
+if (sinServidores && opciones.includes('--frescura-listas')) throw new Error('--frescura-listas solo aplica a la API que arranca el arnés: no admite --sin-servidores');
 if (pre101 && (!sinServidores || instalada)) throw new Error('--pre101 exige --sin-servidores y no admite --instalar');
 const web = Number(valor('--web', '3022')), api = Number(valor('--api', '3122'));
 if (!sinServidores && !(web >= 3021 && web <= 3029)) throw new Error('--web debe estar entre 3021 y 3029 (3020 es la aplicación de trabajo)');
@@ -58,7 +67,8 @@ const base = {
     || (process.env.ERP_OIDC_PORT && process.env.ERP_OIDC_PORT !== '58091' ? process.env.ERP_OIDC_PORT : '58092'),
 };
 if (!/^[0-9]{4,5}$/.test(base.ERP_OIDC_PORT) || base.ERP_OIDC_PORT === '58091') throw new Error('ERP_PRUEBAS_OIDC_PORT inválido (58091 es el Keycloak del portal)');
-const entorno = {...base, APP_ENV: 'desarrollo', ERP_DB_NAME: db, ERP_WEB_PORT: String(web), ERP_API_PORT: String(api)};
+const entorno = {...base, APP_ENV: 'desarrollo', ERP_DB_NAME: db, ERP_WEB_PORT: String(web), ERP_API_PORT: String(api),
+  ...(sinServidores ? {} : {ERP_PRUEBAS_FRESCURA_LISTAS: frescuraListas})};
 const logs = mkdtempSync(join(tmpdir(), `erp-prueba-${caso}-`));
 const procesos = [];
 
@@ -142,11 +152,12 @@ try {
   psql(`COMMENT ON DATABASE ${db} IS '${MARCA}'`);
   console.log(`[entorno] ${db} recreada, ${pre101 ? 'migrada hasta 107_captura_ciclo, sin semillas' : instalada ? 'migrada e instalada (sin datos de ejemplo)' : 'migrada y sembrada'}`);
   if (!sinServidores) {
-    lanzar('api', [process.execPath, 'apps/api/src/server.js'], entorno);
+    // La frescura del arnés manda sobre un ERP_FRESCURA_LISTAS_S exportado en el shell: así cada suite corre igual en todos lados.
+    lanzar('api', [process.execPath, 'apps/api/src/server.js'], {...entorno, ERP_FRESCURA_LISTAS_S: frescuraListas});
     lanzar('web', ['npm', 'run', 'dev', '--prefix', 'apps/web'], entorno);
     await esperar(`http://127.0.0.1:${api}/api/v1/session`, 401);
     await esperar(`http://127.0.0.1:${web}/`, 200);
-    console.log(`[entorno] API http://127.0.0.1:${api} y web http://127.0.0.1:${web} sobre ${db}`);
+    console.log(`[entorno] API http://127.0.0.1:${api} (listas con frescura ${frescuraListas} s) y web http://127.0.0.1:${web} sobre ${db}`);
   }
   const r = spawnSync(comando[0], comando.slice(1), {cwd: root, env: {...process.env, ...entorno}, stdio: 'inherit'});
   codigo = r.status ?? 1;
