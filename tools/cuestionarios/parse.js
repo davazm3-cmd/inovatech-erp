@@ -101,16 +101,16 @@ for (const [slug, a] of Object.entries(AREAS)) {
     out.entregas = rows.map(r => ({ key: 'ENT-' + r[0].match(/^[A-Z0-9.]+-?\w*/)[0].replace(/[^A-Za-z0-9-]+/g, '-'), id: clean(r[0]), texto: clean(r[1]) }));
     // Ya resuelto ARR-01..10 según 11-09 §1, más C y N del registro
     const arr = [
-      ['ARR-01', 'Saldos de clientes: el director 1 manda los adeudos de 2026.', 'espera el archivo'],
-      ['ARR-02', 'Clientes nuevos pagan contra entrega. Promociones solo para odontólogos sin adeudo. Única promoción: 10 % por pago anticipado. El odontólogo que manda trabajos por 45 mil al mes puede pagar en un cobro mensual, que incluye trabajos ingresados aunque no estén terminados. Lista de precios sin IVA con pago en efectivo; con transferencia, más IVA. El doctor puede sacar su propia factura. Anticipos: no hay porcentaje mínimo; sin anticipo, contra entrega. El director 1 manda el porcentaje actual de cartera vencida y el histórico de 2026.', 'por construir'],
+      ['ARR-01', 'Saldos de clientes: el sistema empieza en blanco, sin cargar adeudos (laboratorio, 2026-11-23).', 'decide David'],
+      ['ARR-02', 'Saldos a favor y anticipos: el sistema empieza en blanco (laboratorio, 2026-11-23). Clientes nuevos pagan contra entrega. Promociones solo para odontólogos sin adeudo. Única promoción: 10 % por pago anticipado. El odontólogo que manda trabajos por 45 mil al mes puede pagar en un cobro mensual, que incluye trabajos ingresados aunque no estén terminados. Lista de precios sin IVA con pago en efectivo; con transferencia, más IVA. El doctor puede sacar su propia factura. Anticipos: no hay porcentaje mínimo; sin anticipo, contra entrega.', 'por construir'],
       ['ARR-03', 'Trabajos en proceso el día de arranque: se terminan como hasta hoy; solo las órdenes nuevas entran al sistema.', 'hecho'],
-      ['ARR-04', 'Catálogo y precios: el director 1 entrega el archivo con la lista de precios.', 'espera el archivo'],
-      ['ARR-05', 'Existencias del almacén: la carga inicial lleva artículo, almacén, cantidad, lote, caducidad y costo (no solo cantidades).', 'por construir; espera el archivo'],
-      ['ARR-06', 'Sí trabajan con dentistas independientes, vienen en Excel y el sistema soporta hasta 2000; el mismo Excel trae también los dentistas que pertenecen a una clínica.', 'en parte hecho'],
+      ['ARR-04', 'Catálogo y precios: la lista de precios llegó en PDF (2026-11-23). Faltan los precios con IVA de la maquila de cromo-cobalto y de los diseños digitales.', 'falta un dato'],
+      ['ARR-05', 'Existencias del almacén: se cuentan el día del arranque (laboratorio, 2026-11-24). Falta el costo de cada artículo a la última compra.', 'falta un dato'],
+      ['ARR-06', 'Dentistas: se dan de alta día a día, por ruta, poco a poco (laboratorio, 2026-11-23). La importación en Excel ya existe.', 'decide David'],
       ['ARR-07', 'Proveedor de facturación: se decide después, aún no hay proveedor elegido (2026-11-10).', 'pendiente (después)'],
-      ['ARR-08', 'Datos fiscales de los clientes: se tienen y se entregan en Excel.', 'por construir'],
+      ['ARR-08', 'Datos fiscales de los clientes: llegaron en un Excel de ASPEL.', 'archivo recibido'],
       ['ARR-09', 'Aviso de privacidad: Inovatech lo redacta conforme a la normatividad mexicana vigente. Falta que el laboratorio mande razón social, domicilio y un contacto (ver la pregunta ARR-09).', 'por redactar'],
-      ['ARR-10', 'Tarifas de destajo: se entregan en Excel (desglose integral del pago, ver la lista de entregas).', 'por construir; espera el archivo'],
+      ['ARR-10', 'Tarifas de destajo: llegaron por pieza (2026-11-24). Faltan el salario de garantía, desde cuándo rigen y cada cuánto se paga.', 'falta un dato'],
     ].map(([id, decision, estado]) => ({ id, decision, estado }));
     const otros = res.filter(r => !/^ARR-/.test(r.id));
     out.resueltas = arr.concat(otros);

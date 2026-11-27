@@ -1,6 +1,6 @@
 # Registro único de preguntas al laboratorio
 
-Última actualización: 2026-11-26 (respuestas del laboratorio del 2026-11-19 y 2026-11-23 a Barras, Inventario y LOG-07, en `DECISIONES-RESPUESTAS-LABORATORIO-20261123.md`; 10 dudas nuevas). 2026-11-19 (INV-49, material surtido de un trabajo entregado; C11, grupos de pago; antes 2026-11-10, con las 15 decisiones de David de ese día). Fuente: los 14 informes de auditoría del 2026-11-10 contra la rama `dev`.
+Última actualización: 2026-11-27 (respuestas del laboratorio del 2026-11-23 al 2026-11-26 al artefacto «Entregas del laboratorio», en `DECISIONES-RESPUESTAS-LABORATORIO-20261127-ENTREGAS.md`; quedan 7 entregas pendientes). 2026-11-26 (respuestas del laboratorio del 2026-11-19 y 2026-11-23 a Barras, Inventario y LOG-07, en `DECISIONES-RESPUESTAS-LABORATORIO-20261123.md`; 10 dudas nuevas). 2026-11-19 (INV-49, material surtido de un trabajo entregado; C11, grupos de pago; antes 2026-11-10, con las 15 decisiones de David de ese día). Fuente: los 14 informes de auditoría del 2026-11-10 contra la rama `dev`.
 
 ## Qué es
 
@@ -51,41 +51,44 @@ Ver el último apartado («Conteo final»).
 
 | id | Prioridad | Pregunta | Hoy (verificado contra dev) | Opciones | Relacionadas | Origen |
 |---|---|---|---|---|---|---|
+| COB-06 | P1 | **Clientes con crédito y clientes de pago semanal.** Nos mandaron una lista de 8 doctores o clínicas que tienen crédito de 15 a 30 días. Antes nos dijeron que 2 doctores pagan cada semana. ¿Esos 8 son aparte de los 2 de pago semanal, o los incluyen? Si los incluyen, ¿cuáles son los 2 de pago semanal? **Para entenderla:** el sistema pone a cada cliente en un solo grupo de pago; los de pago semanal van en su grupo y los demás pueden tener sus días de crédito. | Grupo «Pago semanal» decidido (C11) y no construido; los días de crédito por cliente ya existen (0 a 365). | Respuesta libre en el comentario | COB-02, COB-05, C11 | Laboratorio · COB-02 (2026-11-24) |
 
 **Entregas pendientes del laboratorio (archivos y datos, no son preguntas)**
 
-Se piden en el artefacto «Entregas del laboratorio» (https://claude.ai/artifact/RAJdLA2uRqwVMrUL8n5MYT), revisado contra esta tabla el 2026-11-10: tiene todas las de la tabla, con su texto en lenguaje llano. Ese día David pidió quitar de ahí los clientes con saldo a favor o anticipos (ARR-02) y pedir apoyo a LABDEN solo para los datos del aviso de privacidad (ARR-09).
+Se piden en el artefacto «Entregas del laboratorio» (https://claude.ai/artifact/RAJdLA2uRqwVMrUL8n5MYT), revisado contra esta tabla el 2026-11-10: tiene todas las de la tabla, con su texto en lenguaje llano. Ese día David pidió quitar de ahí los clientes con saldo a favor o anticipos (ARR-02) y pedir apoyo a LABDEN solo para los datos del aviso de privacidad (ARR-09). El laboratorio contestó el artefacto del 2026-11-23 al 2026-11-26; sus respuestas están en `DECISIONES-RESPUESTAS-LABORATORIO-20261127-ENTREGAS.md` («11-27E») y esta tabla quedó, el 2026-11-27, solo con lo que falta.
 
 | id | Qué debe mandar el laboratorio | Dónde consta |
 |---|---|---|
-| ARR-01 | Saldos 2026 | 11-09 §1 |
-| ARR-04 | Lista de precios (lista única, C1) | 11-09 §1 |
-| ARR-05 | Existencias con lote, caducidad y costo (N3) | 11-09 §1 |
-| ARR-08 | Datos fiscales en Excel | 11-09 §1 |
-| ARR-10 (+DES-02, D-DES-09) | Desglose integral de pago, con la fecha desde la que rigen las tarifas actuales (DES-02) y cada cuánto se paga: semanal, quincenal o mensual (D-DES-09) | 11-09 §7; PL·DES-02; PD·D-DES-09 |
-| ACC-01, ACC-02, ACC-04 | Datos de accesos y de los enlaces de red | 11-09 §8 |
-| COB-01, COB-03 | Datos de cobros | 11-09 §6 |
-| COB-02 | Nombres de los 2 doctores que pagan cada semana (irán al grupo de pago «Pago semanal», C11) | 11-09 §6 |
-| COM-01 (+INV-10), COM-02, COM-03 | Datos de compras. En el Excel de proveedores (COM-01) agregar, por proveedor, los días de entrega, el crédito y la lista de precios si la hay (INV-10) | 11-09 §5; Laboratorio · INV-10 |
-| PAG-01 (+DES-04) | Datos de pago a técnicos: esquema y turno de cada uno y las áreas en que puede ser responsable (DES-04) | 11-09 §7; PL·DES-04 |
-| TIE-01 a TIE-08 y TIE-10 (+PRO-46) | Tiempos por paso (mínimo y máximo; «Depende» con explicación) de cada ruta, una hoja por ruta: zirconio, disilicato, metal-porcelana (impreso y colado), resina o provisional, cerómero, placas, removible (esquelético) e implantes (TIE-07: revisar los del memo y completar). Con el turno de 9.5 h con 8.5 h efectivas (N9). Para implantes, anotar si el mismo técnico hace todas las vueltas de Ajuste (PRO-46). Hay referencias de la visita en Producción para precargar | PL·TIE-01 a TIE-10; PL·PRO-46 |
-| PRO-09 (+CAL-05) | Por área: personas (puesto), turno, casos por día y minutos por caso (se afinan en el piloto); en Diseño, trabajos por diseñador al día; en Calidad, quién inspecciona y quién suplente | PL·PRO-09; PL·CAL-05; 10-30 §6 (PRO-03) |
-| DES-20 | Una hoja de cobro de Diseño de muestra (columnas y quién la revisa) | PL·DES-20 |
+| ARR-04 | Los precios con IVA de la maquila de cromo-cobalto y de los diseños digitales, que faltan en el PDF de la lista de precios (el PDF ya llegó el 2026-11-23) | 11-27E §1 y §2 |
+| ARR-05 | El costo de cada artículo a la última compra: la respuesta del 2026-11-24 los anuncia pero no llegaron. Las existencias se cuentan el día del arranque | 11-27E §1 y §2 |
+| ARR-09 | Razón social, domicilio y un contacto para el aviso de privacidad | 11-09 §1; 11-27E §2 |
+| ARR-10 (+DES-02, D-DES-09) | Las tarifas por pieza llegaron el 2026-11-24. Faltan el salario de garantía, la fecha desde la que rigen las tarifas (DES-02) y cada cuánto se paga: semanal, quincenal o mensual (D-DES-09) | 11-27E §1 y §2; PL·DES-02; PD·D-DES-09 |
+| ACC-04 | Cuántos equipos se conectan a la red (los dos enlaces ya llegaron) | 11-27E §1 y §2 |
+| COB-02 | Nombres de los 2 doctores que pagan cada semana (irán al grupo de pago «Pago semanal», C11). La lista del 2026-11-24 es de clientes con crédito de 15 a 30 días, no la de pago semanal | 11-09 §6; 11-27E §1, §2 y §3 (C-6) |
 | INV-03 (+INV-04, INV-06, INV-07, INV-08, INV-13, INV-20, INV-21, INV-31, SUP-11, SUP-15, 3.3-02, X9) | Lista de artículos en una sola plantilla de Excel, un renglón por artículo y por variante (tono, translucidez, espesor; polímero, monómero, acrílico claro, nylon y composite por separado; los de uso general como fresas, abrasivos, separadores y agua destilada solo si quieren controlarlos). Columnas: nombre y marca; familia; unidad de uso; presentación de compra y cuántas unidades de uso trae (caja de 5 discos, bolsa de 1 kg); proveedor principal y alternos; último costo de factura con fecha; si caduca; si Calidad lo revisa al recibirlo; si siempre se usa como pieza entera; si no puede faltar nunca. Las facturas recientes sirven en lugar de las marcas | Laboratorio · INV-03 y las demás; 10-30 §3 (D5, D22) |
-| SUP-3, SUP-4, SUP-12 (+REC-01 a REC-14, X8) | Consumo medido por producto, de una o varias órdenes reales pesadas en el piloto: gramos o mililitros de maquillaje, glaseado, cemento, primer, aleación, cera con bebederos, polímero, monómero, dientes, yeso; piezas por cilindro de colado, por disco de zirconia según espesor y tipo de trabajo, y por disco de PMMA, cera o CoCr presinterizado; gramos por capa de cerámica. Mientras tanto el sistema usa las referencias | Laboratorio · REC-01 a REC-14; SUP-3; SUP-4; SUP-12; X8 |
 
 ### Ya resuelto
 
 | id | Qué se decidió | Dónde consta | Estado |
 |---|---|---|---|
+| ARR-01, ARR-02 | Laboratorio, 2026-11-23: «se iniciará en blanco el sistema, no vamos a migra information». No se cargan saldos ni anticipos | 11-27E §1 | choque C-1: decide David |
+| ARR-06 | Laboratorio, 2026-11-23: los dentistas se dan de alta día a día, por ruta, poco a poco | 11-27E §1 | choque C-2: decide David |
+| ARR-08 | Laboratorio: mandaron un Excel de ASPEL con los datos fiscales de los clientes (no se versiona) | 11-27E §1 | archivo recibido |
+| PAG-01 | Laboratorio, 2026-11-24: sueldo base para todos por horario y días; destajo solo en producción; dos horarios (8:00 a 18:30 y 9:00 a 19:30); sin bonos de producción; sin responsables por área | 11-27E §1 | choque C-3: decide David |
+| COM-01, COM-02, COM-03 | Laboratorio, 2026-11-24: diez proveedores, todos entregan en más de un día, con crédito a 30 días, pago antes del envío o contra entrega; el material de depósito no tiene proveedor fijo; el director 1 hace las compras directas y la asistente de dirección las de depósito y las no dentales | 11-27E §1 | por construir |
+| COB-01 | Laboratorio, 2026-11-24: los retrabajos son del 3 al 5 % de las órdenes nuevas | 11-27E §1 | dato de referencia |
+| COB-03 | Laboratorio, 2026-11-24: un solo precio para todos; quieren distinguir clientes odontólogos de laboratorios de maquila (hay odontólogos con fresadora que solo piden el diseño). Mandaron 4 imágenes de listas de precios (no se versionan) | 11-27E §1 | choque C-5: decide David |
+| ACC-01, ACC-02 | Laboratorio, 2026-11-24: accesos por puesto de hoy (producción no entra al sistema); no usan la nube, los comprobantes de pago van por WhatsApp | 11-27E §1 | choque C-7: decide David |
+| TIE-01, PRO-09, SUP-03 | Laboratorio, 2026-11-24 (TIE-01, PRO-09) y 2026-11-26 (SUP-03): tiempos de horno, fresado, impresión y procesos; capacidad y personas por área; consumo de material por trabajo. El texto está en el artefacto | 11-27E §1 | recibidos, pendientes de pasar a la configuración |
+| DES-20 | Laboratorio, 2026-11-24: describen su hoja de cobro de Diseño (folio, doctor, tipo de trabajo, material, color, unidades y total) y que la revisan folio por folio al pagar. Mandaron una foto (no se versiona) | 11-27E §1 | por construir |
 | 3.3-01 | Foto de la etiqueta: «si caduca» ya es columna de la plantilla de artículos; temperatura y humedad no configuran nada (David, 2026-11-19). | David, 2026-11-19 | no aplica |
-| ARR-02, ARR-03, ARR-06 | Respondidas el 11-09 | 11-09 §1 | hecho |
+| ARR-02, ARR-03, ARR-06 | Respondidas el 11-09 (ARR-02 y ARR-06: ver también las filas del 2026-11-23 arriba) | 11-09 §1 | hecho |
 | ARR-07 | Proveedor de CFDI: David, 2026-11-10: «Después; aún no decide» | 11-09 §1 | pendiente (después) |
 | COB-04 | Laboratorio, 2026-11-10: el pago anticipado cubre la orden completa. «Sin adeudo» = sin ningún saldo pendiente, vencido o no (C10; David, 2026-11-10: «No debe deber NADA») | 11-09 §3 (C10) y §12 (respuestas del 2026-11-10) | por construir con C2 |
 | COB-05 | David, 2026-11-19: grupos de pago asignados en Configuración por Dirección o Administración. «Volumen» (las dos clínicas de cobro mensual de C4): cobro mensual y descuento fijo aunque tengan adeudo, con el mismo % del pronto pago. «Pago semanal» (los dos doctores de COB-02): sin descuento fijo. Sin grupo: la regla general (lista; descuento solo con pronto pago). Un solo grupo a la vez; nunca dos descuentos. Excepción a ARR-02 y C10 para «Volumen»; completa C4 y COB-02 | 11-09 §3 (C11) | por construir |
 | ACC-05 | Laboratorio, 2026-11-10: opción A. Director 2 = Dirección; asistente de dirección = Finanzas + Atención a clientes; jefa de producción = Coordinación de producción; mensajero = Logística, solo sus envíos | 11-09 §12 (respuestas del 2026-11-10) | por construir |
 | FIN-06 | Costo por minuto y gastos fijos: David, 2026-11-10: no se pide por ahora (el laboratorio no lo sabe; no hace falta para arrancar porque la nómina es solo destajo) | registro, 2026-11-10 | pendiente (después) |
-| ARR-09 | Laboratorio, 2026-11-09: Inovatech redacta el aviso conforme a la ley mexicana. Los datos (razón social, domicilio y contacto) se piden en «Entregas del laboratorio» | 11-09 §1 | por redactar; espera los datos |
+| ARR-09 | Laboratorio, 2026-11-09: Inovatech redacta el aviso conforme a la ley mexicana. Los datos (razón social, domicilio y contacto) se piden en «Entregas del laboratorio»; al 2026-11-27 no han llegado | 11-09 §1 | por redactar; espera los datos |
 | C1 a C9 | Lista única de precios; 10 % de pago anticipado como única promoción; retrabajo 30 % al trabajador que lo causó; Calidad decide el retrabajo sobre el monto de la orden; una semana de vacaciones | 11-09 §3 | por construir |
 | N1, N3, N5 a N9 | Urgencia solo por casilla «Urgencia por cliente»; sin lote genérico; roles nuevos; turno de 9.5 h (8.5 efectivas) | 11-09 §12 | por construir |
 
@@ -432,13 +435,15 @@ Los siete vigentes anteriores (Captura `9vLYYeS7f8bCiTCLubyDvj`, Producción `KX
 
 ## Conteo final
 
+Entregas del laboratorio del 2026-11-23 al 2026-11-26 (`DECISIONES-RESPUESTAS-LABORATORIO-20261127-ENTREGAS.md`): de 26 a 27 abiertas. Entra COB-06 (Arranque, P1): la lista de COB-02 trajo 8 clientes con crédito de 15 a 30 días en lugar de los 2 de pago semanal.
+
 Respuestas del 2026-11-19 y 2026-11-23 (`DECISIONES-RESPUESTAS-LABORATORIO-20261123.md`): de 36 (37 contando INV-49) a 26 abiertas. Se contestaron 21 (11 de Barras, 9 de Inventario y LOG-07) y entran 10 dudas que dejan esas respuestas (BAR-13, BAR-15, BAR-16, BAR-17, INV-51, INV-52, INV-54, REC-18, REC-20 y SUP-23). Con la regla de David del 2026-11-26 (lo escrito prevalece sobre la letra) no se abren BAR-14, INV-50, INV-53 ni REC-19, y de INV-51, INV-54, SUP-23 y BAR-16 queda abierta solo la parte que lo escrito no contesta. Inventario ya tenía 10 abiertas, no 9: INV-49 entró el 2026-11-19 después del conteo; queda INV-49 más 6 nuevas.
 
 Auditoría del 2026-11-19 (David: solo se pregunta lo que cambia un ajuste, una ruta, un catálogo o el código; explicar desde cero): de 52 a 36 abiertas (INV-01 resuelta en código: una sola bodega); 13 salen a «Ya resuelto» como no aplica o a «Decide David», 16 se recortan y la entrega 3.3-01 sale. Después de la poda del 2026-11-10 y de las decisiones de David del mismo día (plazos de PRO-08, ESC-G1 y la unión de LOG-03 con LOG-04). El mismo día se agregaron a Arranque COB-04 y ACC-05, seguimiento de C2/N2/I-1 y de N4/N5, y el laboratorio las contestó (11-09 §12; COB-04 (a) queda como C10).
 
 | Área | Abiertas para el laboratorio | P1 | P2 | P3 | Antes |
 |---|---|---|---|---|---|
-| Arranque | 0 (las entregas de la tabla se piden en «Entregas del laboratorio») | 0 | 0 | 0 | 1 |
+| Arranque | 1 (las entregas de la tabla se piden en «Entregas del laboratorio») | 1 | 0 | 0 | 1 |
 | Captura | 0 | 0 | 0 | 0 | 0 |
 | Producción | 15 | 6 | 9 | 0 | 77 (73 del cuestionario más 4 del escáner) |
 | Inventario | 7 | 2 | 5 | 0 | 80 |
@@ -447,4 +452,4 @@ Auditoría del 2026-11-19 (David: solo se pregunta lo que cambia un ajuste, una 
 | Operación | 0 | 0 | 0 | 0 | 7 |
 | Plataforma | 0 | 0 | 0 | 0 | 0 |
 | Barras | 4 | 4 | 0 | 0 | 0 (nuevas el 2026-11-10) |
-| **Total** | **26** | **12** | **14** | **0** | **173** |
+| **Total** | **27** | **13** | **14** | **0** | **173** |
