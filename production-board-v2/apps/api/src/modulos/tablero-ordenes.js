@@ -641,7 +641,10 @@ export async function registrar({app, pool, config}) {
       // H-26 (REQ-12): sin reglas de precio ni estados del cliente configurados no se aprueba (nada se aplica por omisión).
       const pendientes = await ajustesPendientes(c, config);
       if (pendientes.length) fail(409, 'CONFIGURACION_PENDIENTE', `el laboratorio no ha configurado ${pendientes.join(' ni ')} (Configuración)`);
-      const perfil = (await c.query('SELECT status FROM customer_profiles WHERE laboratory_id=$1 AND customer_id=$2', [config.labId, order.customer_id])).rows[0];
+      // A1 (auditoría a6d120d): la cuenta del cliente (la que bloquean pagos y notas de crédito) y su perfil se bloquean antes de
+      // leer su estado y sus vencidos; el cargo de la orden toma después la misma cuenta. Orden: orden → cuenta → perfil.
+      await bloquearCuenta(c, config, order.customer_id);
+      const perfil = (await c.query('SELECT status FROM customer_profiles WHERE laboratory_id=$1 AND customer_id=$2 FOR SHARE', [config.labId, order.customer_id])).rows[0];
       const estados = (await currentSettings(c, config, 'clientes.estados'))?.payload;
       if (perfil && estados?.[perfil.status]?.bloquea_aprobacion) fail(409, 'CLIENTE_BLOQUEADO', `cliente en estado ${perfil.status}`);
       const credito = (await currentSettings(c, config, 'finanzas.credito'))?.payload;

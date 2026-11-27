@@ -98,7 +98,10 @@ export async function registrar({app, pool, config}) {
 
       const tecnico = await tecnicoActivo(c, disp.id);
       const encontrada = (await c.query(`SELECT pu.id, pu.code, pu.quality_status, ${estadoMaterialesSql('pu', 'sr.work_id=pu.work_id')} AS materials_status
-        FROM production_units pu WHERE pu.laboratory_id=$1 AND pu.code=$2`, [config.labId, `UP-${leido.numero}`])).rows[0];
+        FROM production_units pu WHERE pu.laboratory_id=$1 AND pu.code=$2 FOR UPDATE OF pu`, [config.labId, `UP-${leido.numero}`])).rows[0];
+      // A1 (auditoría a6d120d): la UP queda bloqueada antes de buscar la lectura previa. La tablet se bloquea compartida, así
+      // que dos lecturas simultáneas de la misma UP pasaban las dos el filtro de duplicada y la avanzaban dos veces; ahora la
+      // segunda espera, ve la primera ya asentada y queda como duplicada.
       if (!encontrada) return asentar('rechazo', {reason: 'No existe en este laboratorio.'});
       const previa = (await c.query(`SELECT 1 FROM production_scans WHERE laboratory_id=$1 AND device_id=$2 AND unit_id=$3 AND result IN ('inicio','salida','duplicada')
         AND at > clock_timestamp() - make_interval(secs => $4) LIMIT 1`, [config.labId, disp.id, encontrada.id, DUPLICADA_MS / 1000])).rowCount;
