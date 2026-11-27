@@ -7114,3 +7114,15 @@ navegación dentro de Producción (anotados por el #209).
 - **Regla de David (PR #247).** Antes de la próxima jornada, `arrancar.sh` debe comprobar que `PG_INTERNO` es la base de
   «rendimiento»: por ejemplo, abortar si `RAILWAY_ENVIRONMENT_NAME` no es `rendimiento` o si `PG_INTERNO` no está en una lista
   permitida. No se construye todavía.
+
+### Inventario · el aviso de orden aprobada sin avance cuenta días hábiles (D-1, David, 2026-11-26) · PENDIENTE
+- **Qué falta.** El aviso de INV-12 (d), «Después de 1 día habil», hoy cuenta días naturales:
+  `inventario.reservas.dias_sin_avance` (`apps/api/src/ajustes/inventarios.js:58`) contra la fecha del laboratorio menos la
+  del último avance (`apps/api/src/dominio/reservas.js:130`).
+- **Regla de David.** Manda la respuesta del laboratorio (AGENTS.md): el aviso cuenta días hábiles, reusando el calendario
+  hábil que ya existe en Captura (`leerCalendarioCaptura`, `apps/api/src/dominio/captura-fechas.js`). En el mismo archivo
+  está `leerCalendarioPlazos`, que lee ese calendario sin lanzar error y ya se usa para contar atrasos en días hábiles; al
+  construir se elige cuál de las dos conviene. El aviso de LOG-07 (48 horas sin sábados ni domingos) usará el mismo
+  calendario.
+- **Cuándo.** Se construye en su propio PR cuando David lo diga. Fila en `docs/DECISIONES-DISCREPANCIAS-SPEC.md`
+  («manda el levantamiento»); respuesta en `docs/DECISIONES-RESPUESTAS-LABORATORIO-20261123.md` §1 y §3 (D-1).
