@@ -1,21 +1,15 @@
-// S2-B R26 (sucursal obligatoria si la clínica tiene sucursales activas) y R33 (la urgencia ya no depende del segmento: C1, David 2026-11-09, solo la casilla por cliente).
+// S2-B R26 (sucursal obligatoria si la clínica tiene sucursales activas) y R33 (la urgencia depende solo de la casilla por cliente; los segmentos se borraron: C1, David 2026-11-27).
 // Respuestas 26 y 33 del cuestionario, David 2026-10-22. Datos SINTÉTICOS.
 import {before,after,test} from 'node:test';
 import assert from 'node:assert/strict';
-import {randomUUID} from 'node:crypto';
 import {config,owner,USERS,nuevaApp,cliente,sesion} from './helpers.js';
 import {urgenciaHabilitadaCliente} from '../src/dominio/captura-urgencia-cliente.js';
-let app,http,admin,customer,segmento,branch,previo;
-const sufijo=randomUUID().slice(0,8);
+let app,http,admin,customer,branch;
 before(async()=>{
   app=await nuevaApp({dispatcher:false});http=cliente(app);admin=await sesion('admin');
-  customer=(await owner.query("SELECT customer_id,segment_id FROM customer_profiles WHERE laboratory_id=$1 AND code='CLN-001'",[config.labId])).rows[0];
-  previo=customer.segment_id;customer=customer.customer_id;
-  segmento=randomUUID();
-  await owner.query("INSERT INTO customer_segments(laboratory_id,id,code,name,discount_pct)VALUES($1,$2,$3,$4,0)",[config.labId,segmento,'s2b-'+sufijo,'Segmento SINTÉTICO '+sufijo]);
+  customer=(await owner.query("SELECT customer_id FROM customer_profiles WHERE laboratory_id=$1 AND code='CLN-001'",[config.labId])).rows[0].customer_id;
 });
 after(async()=>{
-  await owner.query('UPDATE customer_profiles SET segment_id=$3,revision=revision+1 WHERE laboratory_id=$1 AND customer_id=$2',[config.labId,customer,previo]);
   if(app)await app.close();await owner.end();
 });
 test('R26 la casilla es automática: se deriva de las sucursales activas y el valor enviado se ignora',async()=>{
@@ -33,8 +27,8 @@ test('R26 la casilla es automática: se deriva de las sucursales activas y el va
   const b=await http.post(admin,url,await body(true));assert.equal(b.status,200,JSON.stringify(b.body));
   assert.equal((await http.get(admin,url)).body.policy.branch_required,false);
 });
-test('R33/C1 un segmento asignado ya no habilita la urgencia: solo la casilla del cliente',async()=>{
-  await owner.query('UPDATE customer_profiles SET segment_id=$3,revision=revision+1 WHERE laboratory_id=$1 AND customer_id=$2',[config.labId,customer,segmento]);
+test('R33/C1 los segmentos no existen (migración 231): la urgencia depende solo de la casilla del cliente',async()=>{
+  assert.equal((await owner.query("SELECT 1 FROM information_schema.tables WHERE table_name IN('customer_segments','customer_segment_scopes')")).rowCount,0);
   const rev=(await owner.query('SELECT (coalesce(max(revision),0)+1)::text r FROM customer_urgency_versions WHERE laboratory_id=$1 AND customer_id=$2',[config.labId,customer])).rows[0].r;
   await owner.query("INSERT INTO customer_urgency_versions(laboratory_id,customer_id,revision,urgent_allowed,actor_id,reason)VALUES($1,$2,$3,false,$4,'C1 SINTÉTICO')",[config.labId,customer,rev,USERS.admin]);
   assert.equal(await urgenciaHabilitadaCliente(owner,config,customer),false);

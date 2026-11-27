@@ -109,7 +109,7 @@ _Ninguna abierta para el laboratorio._
 | CAP-05 | Decidido | 11-09 §1; PR #139 | hecho |
 | CAP-11 | Nada que construir (también DEC-CAP-46) | 11-09 §1 | hecho |
 | CAP-12 | Decidido | 11-09 §1; PR #146, migración 222, PR #147 | hecho |
-| CAP-04 | Falta que `instalar.js` cargue los valores iniciales | 10-30 §3 | por construir |
+| CAP-04 | Falta que `instalar.js` cargue los valores iniciales | 10-30 §3 | construido (2026-11-27) |
 | CAP-06 | Construir (DEC-CAP-88) | 10-30 | por construir |
 | CAP-08, CAP-09 | CAP-09 después del arranque | 10-30 | por construir |
 | CAP-07, CAP-10 | David, 2026-11-10: CAP-07 Dirección cambia la política de nómina; CAP-10 basta la casilla de urgencia (N1) | 10-30 §4; 11-10 | por construir |

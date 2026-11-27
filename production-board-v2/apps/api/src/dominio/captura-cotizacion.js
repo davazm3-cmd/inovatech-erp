@@ -45,14 +45,13 @@ async function numericQuery(c, sql, values) {
 // Se devuelve texto numeric(14,2); no se utilizan Number/parseFloat para dinero o %.
 const LINES_SQL = `WITH input AS (
  SELECT * FROM jsonb_to_recordset($1::jsonb) AS i(
- idx int, trabajo int, lista text, especial text, excepcion text, conservado text, segmento_pct text, paso text,
+ idx int, trabajo int, lista text, especial text, excepcion text, conservado text,
  cantidad text, sin_cargo boolean, repeticion_pct text, repeticion_sin_cargo boolean,
  descuento_pct text, descuento_monto text, ajustes jsonb)
 ), price AS (
  SELECT *,CASE WHEN conservado IS NOT NULL THEN conservado::numeric
    WHEN especial IS NOT NULL THEN especial::numeric
    WHEN excepcion IS NOT NULL THEN excepcion::numeric
-   WHEN segmento_pct IS NOT NULL THEN round(lista::numeric*(1-segmento_pct::numeric/100)/paso::numeric)*paso::numeric
    ELSE lista::numeric END AS precio FROM input
 ), gross AS (
  SELECT *,CASE WHEN precio IS NULL OR (precio=0 AND NOT sin_cargo) THEN NULL
@@ -84,8 +83,7 @@ export async function cotizarCaptura(c, entrada) {
   const prices = entrada?.politicas?.precios;
   if (!text(prices?.revision)) reject('CONFIGURACION_PENDIENTE', undefined, 409);
   if (!Array.isArray(entrada.trabajos) || !entrada.trabajos.length) reject('ORDEN_SIN_TRABAJOS');
-  // C1 (David, 2026-11-09): una sola lista de precios; el segmento ya no cotiza. Un precio conservado de una cotización
-  // anterior puede traer origen «segmento (…)»: se respeta tal cual, con sus referencias congeladas.
+  // C1 (David, 2026-11-27): una sola lista de precios; los segmentos se borraron. El precio es el de la lista o el especial.
   const rows = [], descriptors = [], warnings = [], pending = [], workIds = new Set(), nombres = [];
   entrada.trabajos.forEach((work, wi) => {
     if (!text(work.id) || workIds.has(work.id) || typeof work.urgente !== 'boolean'
@@ -112,7 +110,7 @@ export async function cotizarCaptura(c, entrada) {
       if (line.unidad === 'incluido') reject('INCLUIDO_NO_COTIZABLE', 'Lo incluido es una anotación sin línea de precio.');
       if ((!pendingCell&&line.unidad==='celda') || !UNITS.has(line.unidad) || typeof line.sin_cargo !== 'boolean') reject('DATOS_INVALIDOS');
       const carried = line.precio_conservado;
-      if(carried && (pendingCell || !['lista','especial','segmento (regla)','segmento (excepción)'].includes(carried.origen)
+      if(carried && (pendingCell || !['lista','especial'].includes(carried.origen)
         || typeof carried.quote_revision!=='string' || !/^[1-9][0-9]{0,17}$/.test(carried.quote_revision)
         || !carried.referencias || typeof carried.referencias!=='object' || Array.isArray(carried.referencias)))reject('DATOS_INVALIDOS');
       const especial = pendingCell||line.precio_especial == null ? null : money(line.precio_especial);
@@ -134,7 +132,6 @@ export async function cotizarCaptura(c, entrada) {
       for (const a of adjustments) {a.monto = money(a.monto); reason(a.motivo); if (a.signo !== 'mas') reject('DATOS_INVALIDOS');}
       if (line.sin_cargo) reason(line.motivo_sin_cargo);
       rows.push({idx: rows.length, trabajo: wi, lista, especial, excepcion: null, conservado:carried?money(carried.precio):null,
-        segmento_pct: null, paso: '0.01',
         cantidad: line.cantidad, sin_cargo: line.sin_cargo === true,
         repeticion_pct: repetition?.trato === 'descuento' ? pct(repetition.pct) : null,
         repeticion_sin_cargo: repetition?.trato === 'sin_cargo', descuento_pct: null,
@@ -158,10 +155,10 @@ export async function cotizarCaptura(c, entrada) {
           cliente_id: entrada.cliente?.id ?? null, cliente_revision: entrada.cliente?.revision ?? null,
           precio_especial_revision: line.referencias?.precio_especial_revision ?? null,
           politica_precios_revision: prices.revision,
-          segmento_id: null, segmento_revision: null, excepcion_revision: null, pct: null, paso: null,
+          excepcion_revision: null,
           precio_lista: lista}});
       if(carried){
-        const d=descriptors.at(-1),keys=['lista_id','lista_revision','cliente_id','cliente_revision','precio_especial_revision','politica_precios_revision','segmento_id','segmento_revision','excepcion_revision','pct','paso','precio_lista'];
+        const d=descriptors.at(-1),keys=['lista_id','lista_revision','cliente_id','cliente_revision','precio_especial_revision','politica_precios_revision','excepcion_revision','precio_lista'];
         d.origen_referencias=Object.fromEntries(keys.map(k=>[k,carried.referencias[k]??null]));
       }
     }

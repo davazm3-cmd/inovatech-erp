@@ -662,18 +662,17 @@ test('R-30/CA-018: dar de alta un doctor con dos clínicas activas se rechaza co
   assert.equal((await owner.query('SELECT 1 FROM dentists WHERE laboratory_id=$1 AND display_name=$2', [lab, nombre])).rowCount, 0, 'la operación no deja nada');
 });
 
-// R-252 (C2, David 2026-11-10): el cliente técnico es una cuenta propia (independent_dentist) marcada como técnico, con su ficha de
-// doctor del mismo nombre; sin la casilla la cuenta propia no es técnico.
-test('cliente técnico: la casilla de la cuenta propia lo marca y la ficha lo muestra', async () => {
-  const nombre = `Téc. Prueba ${sufijo()} · SINTÉTICO`;
-  const r = await http.post(S.recepcion, '/api/v1/dentistas/doctores', {nombre, clinicas: [], cuenta_independiente: {nombre, estado: 'activo', tecnico: true}});
+// R-252 retirada (David, 2026-11-27; migración 232): el técnico con laboratorio propio es un dentista más. La cuenta propia ya
+// no tiene marca de técnico: ni columna, ni campo en la respuesta, y el servidor rechaza el campo si alguien lo envía.
+test('cuenta propia: ya no existe la marca de técnico (el técnico es un dentista más)', async () => {
+  const nombre = `Dr. Propio ${sufijo()} · SINTÉTICO`;
+  const rechazada = await http.post(S.recepcion, '/api/v1/dentistas/doctores', {nombre: `${nombre} X`, clinicas: [], cuenta_independiente: {nombre, estado: 'activo', tecnico: true}});
+  assert.equal(rechazada.status, 400, JSON.stringify(rechazada.body));
+  const r = await http.post(S.recepcion, '/api/v1/dentistas/doctores', {nombre, clinicas: [], cuenta_independiente: {nombre, estado: 'activo'}});
   assert.equal(r.status, 201, JSON.stringify(r.body));
-  assert.deepEqual((await owner.query('SELECT cu.kind,cu.display_name,cp.is_technician FROM customers cu JOIN customer_profiles cp ON (cp.laboratory_id,cp.customer_id)=(cu.laboratory_id,cu.id) WHERE cu.laboratory_id=$1 AND cu.id=$2',
-    [lab, r.body.customer_id])).rows[0], {kind: 'independent_dentist', display_name: nombre, is_technician: true});
+  assert.equal((await owner.query("SELECT 1 FROM information_schema.columns WHERE table_name='customer_profiles' AND column_name='is_technician'")).rowCount, 0, 'la columna no existe');
+  assert.deepEqual((await owner.query('SELECT cu.kind,cu.display_name FROM customers cu WHERE cu.laboratory_id=$1 AND cu.id=$2', [lab, r.body.customer_id])).rows[0], {kind: 'independent_dentist', display_name: nombre});
   const ficha = (await http.get(S.recepcion, `/api/v1/dentistas/doctores/${r.body.dentist_id}`)).body;
   assert.equal(ficha.nombre, nombre, 'la ficha de doctor lleva el mismo nombre');
-  assert.equal(ficha.cuenta_independiente?.tecnico, true);
-  const otro = await http.post(S.recepcion, '/api/v1/dentistas/doctores', {nombre: `Dr. Propio ${sufijo()} · SINTÉTICO`, clinicas: [], cuenta_independiente: {nombre: 'Consultorio SINTÉTICO', estado: 'activo'}});
-  assert.equal(otro.status, 201, JSON.stringify(otro.body));
-  assert.equal((await owner.query('SELECT is_technician FROM customer_profiles WHERE laboratory_id=$1 AND customer_id=$2', [lab, otro.body.customer_id])).rows[0].is_technician, false);
+  assert.equal('tecnico' in (ficha.cuenta_independiente ?? {}), false);
 });
