@@ -2,8 +2,10 @@
 const fs = require('fs'), path = require('path');
 const D = __dirname;
 fs.mkdirSync(path.join(D, 'html'), { recursive: true });
+// Sin «Ya resuelto» (David, 2026-11-27): el laboratorio solo ve lo que le falta contestar; el registro completo sigue en
+// docs/PREGUNTAS-LABORATORIO.md. Tampoco ve ids de otras preguntas, archivos, letras de opción ni estados internos.
 const CSS = `
-/* Layout: una columna de lectura con pestañas «Por contestar» / «Ya resuelto»; cada pregunta es una ficha con opciones y campo libre. */
+/* Layout: una columna de lectura con lo que falta contestar; cada pregunta es una ficha con opciones y campo libre. */
 :root{
   --bg:#f5f7f8; --panel:#ffffff; --ink:#18232a; --muted:#5b6a73; --line:#d9e1e5;
   --accent:#0d6e7a; --accent-soft:#e2f1f2; --accent-ink:#ffffff;
@@ -32,11 +34,8 @@ header.top p{margin:6px 0 0;color:var(--muted);max-width:64ch}
 .barra{flex:1 1 160px;height:8px;background:var(--line);border-radius:99px;overflow:hidden;min-width:120px}
 .barra i{display:block;height:100%;background:var(--ok);width:0;transition:width .3s}
 .guardado{font-size:.85rem}
+.progreso [hidden]{display:none}
 .aviso{background:var(--warn-soft);border-radius:var(--r);padding:10px 14px;font-size:.92rem}
-.tabs{display:flex;gap:6px;border-bottom:1px solid var(--line)}
-.tabs button{font:inherit;font-weight:700;background:none;border:0;border-bottom:3px solid transparent;color:var(--muted);padding:10px 14px;cursor:pointer;margin-bottom:-1px}
-.tabs button[aria-selected="true"]{color:var(--ink);border-bottom-color:var(--accent)}
-.tabs .cnt{font-variant-numeric:tabular-nums;font-weight:400;margin-left:6px;font-size:.85rem}
 .grupo{display:grid;gap:14px}
 .grupo>.rotulo{display:grid;gap:2px;padding-top:10px}
 .grupo>.rotulo h2{font-size:1.25rem}
@@ -44,9 +43,6 @@ header.top p{margin:6px 0 0;color:var(--muted);max-width:64ch}
 article.ficha{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:22px clamp(14px,3vw,28px);display:grid;gap:16px;min-width:0}
 .meta{display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:.82rem}
 .chip{border:1px solid var(--line);border-radius:999px;padding:2px 10px;color:var(--muted);font-variant-numeric:tabular-nums}
-.chip.hecho{background:var(--ok-soft);border-color:transparent;color:var(--ok);font-weight:700}
-.chip.cons{background:var(--accent-soft);border-color:transparent;color:var(--ink);font-weight:700}
-.chip.otro{background:var(--warn-soft);border-color:transparent;color:var(--ink);font-weight:700}
 article.ficha h3{font-size:1.3rem}
 .pregunta{margin:0;font-size:1.05rem;font-weight:700;max-width:66ch}
 .hoy{background:var(--bg);border-radius:8px;padding:10px 14px;font-size:.93rem;max-width:72ch;overflow-wrap:anywhere}
@@ -86,10 +82,6 @@ textarea:focus-visible,button:focus-visible,input:focus-visible,a:focus-visible{
 .entrega .ck .cab{display:grid;gap:2px;min-width:0}
 .entrega .ck .cab b{font-variant-numeric:tabular-nums}
 .entrega .ck .cab span{overflow-wrap:anywhere}
-.res-item{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:12px 14px;display:grid;gap:4px;min-width:0}
-.res-item .cab{display:flex;gap:10px;flex-wrap:wrap;align-items:baseline}
-.res-item .id{font-variant-numeric:tabular-nums;font-weight:700}
-.res-item p{margin:0;font-size:.93rem;max-width:75ch;overflow-wrap:anywhere}
 footer.pie{color:var(--muted);font-size:.85rem;border-top:1px solid var(--line);padding-top:14px}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 `;
@@ -177,7 +169,7 @@ const JS = `
       cont.append(el('h4', {text: 'Elija una opción'}));
       for (const o of q.opciones){
         const b = el('button', {type: 'button', class: 'op', role: 'radio', 'aria-checked': 'false', 'data-k': o.clave},
-          el('span', {class: 'letra', text: o.clave}),
+          el('span', {class: 'letra', 'aria-hidden': 'true'}),
           el('span', {class: 'txt'}, o.titulo, o.sugerida ? el('span', {class: 'rec', text: 'Sugerida'}) : null));
         b.addEventListener('click', () => { est.opcion = est.opcion === o.clave ? '' : o.clave; marcar(); guardar(); });
         botones.push(b); cont.append(b);
@@ -191,7 +183,7 @@ const JS = `
     com.addEventListener('input', () => { est.comentario = com.value; programar(); });
     com.addEventListener('blur', () => { if (sucio) guardar(); });
     art.append(el('div', {class: 'comentario'}, el('label', {for: cid, text: 'Otra / comentario'}), com));
-    art.append(el('div', {class: 'pie-ficha'}, estado, q.relacionadas ? el('span', {class: 'rel', text: 'Relacionadas: ' + q.relacionadas}) : null));
+    art.append(el('div', {class: 'pie-ficha'}, estado));
 
     const contada = () => !!(est.opcion || est.comentario.trim() || Object.values(est.incisos).some(v => v.trim()));
     const aplicar = d => {
@@ -218,7 +210,7 @@ const JS = `
     const nota = el('input', {type: 'text', id: 'n-' + key, maxlength: '300', placeholder: 'Opcional: fecha de envío o comentario'});
     nota.addEventListener('input', () => { est.nota = nota.value; estado.textContent = 'Escribiendo…'; clearTimeout(temp); temp = setTimeout(guardar, 900); });
     nota.addEventListener('blur', () => { if (temp) guardar(); });
-    caja.append(el('label', {class: 'ck', for: 'k-' + key}, ck, el('span', {class: 'cab'}, el('b', {text: e.id}), el('span', {text: e.texto}))),
+    caja.append(el('label', {class: 'ck', for: 'k-' + key}, ck, el('span', {class: 'cab'}, e.id ? el('b', {text: e.id}) : null, el('span', {text: e.texto}))),
       nota, el('div', {class: 'pie-ficha'}, estado, el('span', {class: 'rel', text: 'Marque «Ya lo mandé» cuando lo envíe.'})));
     entregas[key] = {enviado: () => est.enviado, aplicar: d => {
       if (temp || (document.activeElement === nota)) { pintarCuenta(); return; }
@@ -230,6 +222,8 @@ const JS = `
 
   function pintarCuenta(){
     const total = DATA.abiertas.length;
+    // Sin preguntas no se muestra «0 de 0»; el aviso de guardado (#guardado) sigue visible para las entregas.
+    $('#cuenta').hidden = !total; $('#barra').parentNode.hidden = !total;
     const hechas = DATA.abiertas.filter(q => fichas[q.docId] && fichas[q.docId].contada()).length;
     $('#cuenta').textContent = hechas + ' de ' + total + ' contestadas';
     $('#barra').style.width = (total ? 100 * hechas / total : 0) + '%';
@@ -250,7 +244,7 @@ const JS = `
     for (const q of qs) g.append(fichaPregunta(q));
     porContestar.append(g);
   }
-  if (!DATA.abiertas.length) porContestar.append(el('p', {class: 'pista', text: 'No hay preguntas abiertas.'}));
+  if (!DATA.abiertas.length) porContestar.append(el('p', {class: 'pista', text: DATA.entregas.length ? 'No hay preguntas abiertas; abajo está lo que falta mandar.' : 'Por ahora no hay preguntas pendientes en esta área. Gracias.'}));
   if (DATA.entregas.length){
     const g = el('section', {class: 'grupo', 'aria-label': 'Lo que el laboratorio debe mandar'},
       el('div', {class: 'rotulo'}, el('h2', {text: 'Lo que el laboratorio debe mandar'}),
@@ -258,24 +252,7 @@ const JS = `
     for (const e of DATA.entregas) g.append(fichaEntrega(e));
     porContestar.append(g);
   }
-  const resuelto = $('#panel-resuelto');
-  resuelto.append(el('p', {class: 'pista', text: 'Esto ya quedó decidido; si algo no coincide con cómo trabajan, escríbanlo en el comentario de la pregunta más cercana o avísenle a David.'}));
-  const clase = s => /^hecho/.test(s) ? 'hecho' : /^por construir|^en parte/.test(s) ? 'cons' : 'otro';
-  for (const r of DATA.resueltas)
-    resuelto.append(el('div', {class: 'res-item'}, el('div', {class: 'cab'}, el('span', {class: 'id', text: r.id}), el('span', {class: 'chip ' + clase(r.estado), text: r.estado})), el('p', {text: r.decision})));
-  $('#t-res .cnt').textContent = String(DATA.resueltas.length);
-  $('#t-con .cnt').textContent = String(DATA.abiertas.length + (DATA.entregas.length ? ' + ' + DATA.entregas.length : ''));
-
-  // ---------- Pestañas (hash #por-contestar / #ya-resuelto) ----------
-  function pestana(){
-    const res = location.hash === '#ya-resuelto';
-    $('#t-con').setAttribute('aria-selected', String(!res)); $('#t-res').setAttribute('aria-selected', String(res));
-    $('#panel-contestar').hidden = res; $('#panel-resuelto').hidden = !res;
-  }
-  $('#t-con').addEventListener('click', () => { location.hash = 'por-contestar'; });
-  $('#t-res').addEventListener('click', () => { location.hash = 'ya-resuelto'; });
-  window.addEventListener('hashchange', pestana);
-  pestana(); pintarCuenta();
+  pintarCuenta();
 
   // ---------- Base ----------
   const aviso = $('#aviso');
@@ -340,12 +317,30 @@ const REEMPLAZOS = [
   ['Se aplica el turno de 9.5 h (N9)', 'Se aplica el turno de 9.5 h'],
   ['Decidida (ver ActualizadoHace.jsx; el valor de 15 minutos del informe no se encontró en el código, parcial)', 'Decidida (parcial: el valor de 15 minutos del informe no está en el sistema)'],
   [' (lista única, C1)', ' (lista única)'],
+  ['«Pago semanal», C11)', '«Pago semanal»)'],
   [' costo (N3)', ' costo'],
+  // Sin ids de otras preguntas (David, 2026-11-27): las referencias se dicen con palabras.
+  ['(la respuesta de INV-12 b hablaba de caducidad)', '(su respuesta anterior hablaba de caducidad)'],
+  ['La respuesta al inciso a de REC-07 habló de ortodoncia', 'Una respuesta anterior habló de ortodoncia'],
+  ['Los de las barras se piden aparte en BAR-11', 'Los de las barras ya nos los dieron aparte'],
+  // Una opción no remite a otra por su letra: el laboratorio ya no la ve.
+  ['B más paso formal de caja completa', 'Inspección registrada por etapa, reinspección obligatoria tras cualquier retoque y paso formal de caja completa'],
+  [' (TIE-07: revisar los del memo y completar)', ' (revisar los que ya nos dieron y completar)'],
+  // «Hoy el sistema…» en lenguaje del laboratorio, sin jerga del equipo.
+  ['Hoy el portal tiene 11 estaciones (10 más Cerámica)', 'Hoy el sistema tiene 11 áreas (10 más Cerámica)'],
+  ['Verificado: no hay validación de datos obligatorios por producto; la orden se aprueba sin comprobarlos.', 'Hoy el sistema no revisa qué datos trae cada producto: la orden se aprueba sin comprobarlos.'],
+  ['Las horas de «en riesgo» son un ajuste sin valor del laboratorio.', 'Las horas para marcar un trabajo «en riesgo» todavía no las ha dado el laboratorio.'],
+  ['Datos de ejemplo, no del laboratorio:', 'Hoy el sistema solo tiene valores de muestra, no los del laboratorio:'],
+  ['aplica la mecánica de pruebas', 'se maneja como una prueba'],
+  ['El portal tiene la ruta Resina / Provi de 8 pasos de su lámina del 16 de octubre; sus hojas del 31 de octubre no la traen y Notion confirma que hacen provisionales.', 'El sistema tiene la ruta Resina / Provi de 8 pasos de su lámina del 16 de octubre; sus hojas del 31 de octubre no la traen, y ustedes nos confirmaron que hacen provisionales.'],
+  ['(30 % de ejemplo)', '(hoy 30 %, un valor de muestra)'],
+  ['La ruta de Barras no está publicada; la de prueba no tiene esa prueba.', 'El recorrido de Barras todavía no está en el sistema y no incluye esa prueba.'],
+  ['Barras tiene su plazo en Configuración, sin valor de fábrica.', 'El plazo de Barras todavía no está fijado en el sistema.'],
   [' efectivas (N9)', ' efectivas'],
 ];
 function limpia(s){
   for (const [a, b] of REEMPLAZOS) s = s.split(a).join(b);
-  return s.replace(/ \((?:N\d|C\d|D\d+|HR-\d)\)/g, '').replace(/\s{2,}/g, ' ').trim();
+  return s.replace(/ \((?:N\d|C\d|D\d+|HR-\d)\)/g, '').replace(/ \((?:[A-Z]-)?[A-Z]{2,4}-\d+[a-z]?(?: [a-f])?\)/g, '').replace(/\s{2,}/g, ' ').trim();
 }
 const SIN_LIMPIAR = new Set(['id', 'docId', 'key', 'k', 'clave', 'prioridad', 'slug', 'generado', 'area']);
 function limpiaTodo(o, k) {
@@ -355,11 +350,13 @@ function limpiaTodo(o, k) {
   return o;
 }
 function ajustes(d) {
-  for (const r of d.resueltas) if (r.id === 'LOG-01') { r.decision = 'Quién corrige un envío en ruta: pendiente de definir.'; r.estado = 'pendiente de definir'; }
-  for (const q of d.abiertas) delete q.nota;
+  for (const q of d.abiertas) { delete q.nota; delete q.relacionadas; }
+  delete d.resueltas;
+  // Entregas: sin rótulo de ids (son ids del registro); la clave de guardado (key) no cambia.
+  for (const e of d.entregas) e.id = '';
   return limpiaTodo(d);
 }
-const TECNICO = /\.jsx?\b|PR #|migraci|commit|rama |_[a-z]+_|origin\/|semilla|\bdev\b|§|[a-z]+_[a-z_0-9]+/i;
+const TECNICO = /"titulo":"[A-D] |\bNotion\b|\bmemo\b|sin valor de fábrica|Verificado:|mecánica de|\b[A-Z]{2,4}-\d+[a-z]?\b|\.mdx?\b|por construir|\.jsx?\b|PR #|migraci|commit|rama |_[a-z]+_|origin\/|semilla|\bdev\b|§|[a-z]+_[a-z_0-9]+/i;
 
 function pagina(d) {
   const titulo = d.titulo || d.area + ' Inovatech · Preguntas';
@@ -377,13 +374,8 @@ function pagina(d) {
   </header>
   <div class="progreso"><b id="cuenta">…</b><div class="barra" aria-hidden="true"><i id="barra"></i></div><span class="guardado" id="guardado" aria-live="polite">Se guarda solo</span></div>
   <div class="aviso" id="aviso" hidden></div>
-  <div class="tabs" role="tablist" aria-label="Secciones">
-    <button type="button" role="tab" id="t-con" aria-selected="true" aria-controls="panel-contestar">Por contestar<span class="cnt"></span></button>
-    <button type="button" role="tab" id="t-res" aria-selected="false" aria-controls="panel-resuelto">Ya resuelto<span class="cnt"></span></button>
-  </div>
-  <div id="panel-contestar" role="tabpanel" aria-labelledby="t-con" style="display:flex;flex-direction:column;gap:22px"></div>
-  <div id="panel-resuelto" role="tabpanel" aria-labelledby="t-res" style="display:flex;flex-direction:column;gap:10px" hidden></div>
-  <footer class="pie">Registro: docs/PREGUNTAS-LABORATORIO.md · generado el ${d.generado}</footer>
+  <div id="panel-contestar" style="display:flex;flex-direction:column;gap:22px"></div>
+  <footer class="pie">Actualizado el ${d.generado}</footer>
 </div>
 <script id="datos" type="application/json">${json}</script>
 <script>${JS}</script>
@@ -391,7 +383,8 @@ function pagina(d) {
 }
 for (const f of fs.readdirSync(path.join(D, 'json'))) {
   const d = ajustes(JSON.parse(fs.readFileSync(path.join(D, 'json', f), 'utf8')));
-  const rest = JSON.stringify(d).match(TECNICO); if (rest) console.log('AVISO resto técnico en', d.slug, rest[0]);
+  // Solo el texto que ve el laboratorio: el id propio de cada pregunta y las claves internas no cuentan.
+  const rest = JSON.stringify(d, (k, v) => SIN_LIMPIAR.has(k) ? undefined : v).match(TECNICO); if (rest) console.log('AVISO resto técnico en', d.slug, rest[0]);
   fs.writeFileSync(path.join(D, 'html', d.slug + '.html'), pagina(d));
   console.log('ok', d.slug);
 }

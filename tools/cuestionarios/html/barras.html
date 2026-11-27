@@ -4,7 +4,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400&family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&display=swap">
 <style>
-/* Layout: una columna de lectura con pestañas «Por contestar» / «Ya resuelto»; cada pregunta es una ficha con opciones y campo libre. */
+/* Layout: una columna de lectura con lo que falta contestar; cada pregunta es una ficha con opciones y campo libre. */
 :root{
   --bg:#f5f7f8; --panel:#ffffff; --ink:#18232a; --muted:#5b6a73; --line:#d9e1e5;
   --accent:#0d6e7a; --accent-soft:#e2f1f2; --accent-ink:#ffffff;
@@ -33,11 +33,8 @@ header.top p{margin:6px 0 0;color:var(--muted);max-width:64ch}
 .barra{flex:1 1 160px;height:8px;background:var(--line);border-radius:99px;overflow:hidden;min-width:120px}
 .barra i{display:block;height:100%;background:var(--ok);width:0;transition:width .3s}
 .guardado{font-size:.85rem}
+.progreso [hidden]{display:none}
 .aviso{background:var(--warn-soft);border-radius:var(--r);padding:10px 14px;font-size:.92rem}
-.tabs{display:flex;gap:6px;border-bottom:1px solid var(--line)}
-.tabs button{font:inherit;font-weight:700;background:none;border:0;border-bottom:3px solid transparent;color:var(--muted);padding:10px 14px;cursor:pointer;margin-bottom:-1px}
-.tabs button[aria-selected="true"]{color:var(--ink);border-bottom-color:var(--accent)}
-.tabs .cnt{font-variant-numeric:tabular-nums;font-weight:400;margin-left:6px;font-size:.85rem}
 .grupo{display:grid;gap:14px}
 .grupo>.rotulo{display:grid;gap:2px;padding-top:10px}
 .grupo>.rotulo h2{font-size:1.25rem}
@@ -45,9 +42,6 @@ header.top p{margin:6px 0 0;color:var(--muted);max-width:64ch}
 article.ficha{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:22px clamp(14px,3vw,28px);display:grid;gap:16px;min-width:0}
 .meta{display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:.82rem}
 .chip{border:1px solid var(--line);border-radius:999px;padding:2px 10px;color:var(--muted);font-variant-numeric:tabular-nums}
-.chip.hecho{background:var(--ok-soft);border-color:transparent;color:var(--ok);font-weight:700}
-.chip.cons{background:var(--accent-soft);border-color:transparent;color:var(--ink);font-weight:700}
-.chip.otro{background:var(--warn-soft);border-color:transparent;color:var(--ink);font-weight:700}
 article.ficha h3{font-size:1.3rem}
 .pregunta{margin:0;font-size:1.05rem;font-weight:700;max-width:66ch}
 .hoy{background:var(--bg);border-radius:8px;padding:10px 14px;font-size:.93rem;max-width:72ch;overflow-wrap:anywhere}
@@ -87,10 +81,6 @@ textarea:focus-visible,button:focus-visible,input:focus-visible,a:focus-visible{
 .entrega .ck .cab{display:grid;gap:2px;min-width:0}
 .entrega .ck .cab b{font-variant-numeric:tabular-nums}
 .entrega .ck .cab span{overflow-wrap:anywhere}
-.res-item{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:12px 14px;display:grid;gap:4px;min-width:0}
-.res-item .cab{display:flex;gap:10px;flex-wrap:wrap;align-items:baseline}
-.res-item .id{font-variant-numeric:tabular-nums;font-weight:700}
-.res-item p{margin:0;font-size:.93rem;max-width:75ch;overflow-wrap:anywhere}
 footer.pie{color:var(--muted);font-size:.85rem;border-top:1px solid var(--line);padding-top:14px}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
@@ -101,15 +91,10 @@ footer.pie{color:var(--muted);font-size:.85rem;border-top:1px solid var(--line);
   </header>
   <div class="progreso"><b id="cuenta">…</b><div class="barra" aria-hidden="true"><i id="barra"></i></div><span class="guardado" id="guardado" aria-live="polite">Se guarda solo</span></div>
   <div class="aviso" id="aviso" hidden></div>
-  <div class="tabs" role="tablist" aria-label="Secciones">
-    <button type="button" role="tab" id="t-con" aria-selected="true" aria-controls="panel-contestar">Por contestar<span class="cnt"></span></button>
-    <button type="button" role="tab" id="t-res" aria-selected="false" aria-controls="panel-resuelto">Ya resuelto<span class="cnt"></span></button>
-  </div>
-  <div id="panel-contestar" role="tabpanel" aria-labelledby="t-con" style="display:flex;flex-direction:column;gap:22px"></div>
-  <div id="panel-resuelto" role="tabpanel" aria-labelledby="t-res" style="display:flex;flex-direction:column;gap:10px" hidden></div>
-  <footer class="pie">Registro: docs/PREGUNTAS-LABORATORIO.md · generado el 2026-11-26</footer>
+  <div id="panel-contestar" style="display:flex;flex-direction:column;gap:22px"></div>
+  <footer class="pie">Actualizado el 2026-11-27</footer>
 </div>
-<script id="datos" type="application/json">{"slug":"barras","area":"Barras","titulo":"Dudas sobre el apartado de Barras","intro":"Lo que no queda claro del apartado Barras de sus flujos de producción, frente a su lista de precios. Elija la opción que mejor describa cómo trabajan o escriba su propia respuesta en «Otra / comentario». Todo se guarda solo.","generado":"2026-11-26","abiertas":[{"id":"BAR-13","docId":"BAR-13","prioridad":"P1","titulo":"Prueba de CI en la barra removible","explica":["Cada prueba es un paso de la ruta en el que el trabajo sale con el dentista y vuelve; sin saber qué es, no la podemos poner."],"pregunta":"Nos dijeron que la barra removible sí lleva prueba de rodillo (BAR-01). Su lista de precios también menciona una «prueba de CI». ¿Qué es esa prueba y en qué momento del trabajo va?","incisos":[],"hoy":"La ruta de Barras no está publicada; la de prueba no tiene esa prueba.","opciones":[],"notaOpciones":"","relacionadas":"BAR-01; PRO-04"},{"id":"BAR-15","docId":"BAR-15","prioridad":"P1","titulo":"Puente o barra con 4 implantes","explica":[],"pregunta":"Nos dijeron que es barra cuando ya no quedan piezas naturales que den la mordida, pero que con 4 implantes puede ser puente (BAR-09). En ese caso, ¿quién decide si es puente o barra?","incisos":[],"hoy":"El tipo de trabajo lo elige quien captura la orden (Implante o Barras).","opciones":[{"clave":"A","titulo":"El dentista, al capturar la orden","sugerida":false},{"clave":"B","titulo":"El laboratorio, al revisar la orden","sugerida":false}],"notaOpciones":"","relacionadas":"BAR-09; PRO-33"},{"id":"BAR-16","docId":"BAR-16","prioridad":"P1","titulo":"Plazo de 7 días: ¿todas las barras?","explica":[],"pregunta":"Nos dieron 2 días hábiles a la primera prueba, 2 a la segunda y 3 a la finalización, sin contar los días en prueba (BAR-10). ¿Vale para todos los tipos de barra, también PF1 y la removible?","incisos":[],"hoy":"Barras tiene su plazo en Configuración, sin valor de fábrica.","opciones":[{"clave":"A","titulo":"Sí, para todas","sugerida":false},{"clave":"B","titulo":"Cambia según el tipo (en el comentario)","sugerida":false}],"notaOpciones":"","relacionadas":"BAR-10; PRO-08"},{"id":"BAR-17","docId":"BAR-17","prioridad":"P1","titulo":"¿Cuándo se entrega el provisional?","explica":[],"pregunta":"Nos dijeron que el provisional va dentro de la barra y es de PMMA o de resina impresa, no de nylon (BAR-04). ¿Se entrega antes de la barra, mientras se termina, o junto con ella?","incisos":[],"hoy":"El flujo de Barras no tiene ningún paso del provisional.","opciones":[{"clave":"A","titulo":"Antes de la barra","sugerida":false},{"clave":"B","titulo":"Junto con la barra","sugerida":false},{"clave":"C","titulo":"Otro momento (en el comentario)","sugerida":false}],"notaOpciones":"","relacionadas":"BAR-04; PRO-04"}],"entregas":[],"resueltas":[{"id":"BAR-05","decision":"Barra metálica con acrílico: la pregunta BAR-02 ya pide cómo casa cada nombre de la lista con el flujo (2026-11-19).","estado":"no aplica"},{"id":"BAR-01","decision":"Sí lleva prueba de rodillo, como dice la lista de precios (B). Qué es la prueba de CI sigue en BAR-13.","estado":"por construir"},{"id":"BAR-02","decision":"Sí: metálico quiere decir titanio y van en ese orden (A); «el metal para barras por default debe ser titanio».","estado":"por construir"},{"id":"BAR-03","decision":"P1 = PF1 y P2-P3 = PF2/PF3, y lo indica el dentista en la orden (A).","estado":"por construir"},{"id":"BAR-04","decision":"El provisional va dentro de la barra y cambia el precio (A); manda lo escrito: «un provicional (pmma) es para lagar duracion en boca y el provicional impreso es de corta duracion, no es nylon es resina impresa». Donde la lista de precios dice «Nylon» es resina impresa. Cuándo se entrega sigue en BAR-17.","estado":"por construir"},{"id":"BAR-06","decision":"Primero la barra primaria y después la secundaria (A).","estado":"por construir"},{"id":"BAR-07","decision":"Manda lo escrito sobre la letra B: «si el acabado final incluye acrilico siempre sera prueba de dientes, si el acabado final incluye zi siempre sera prueba de resina». No dijeron qué pasa si el acabado lleva acrílico y zirconia a la vez; no es duda nueva salvo que Barras lo necesite al construir (2026-11-26).","estado":"por construir"},{"id":"BAR-08","decision":"El titanio se fresa en el laboratorio (A).","estado":"por construir"},{"id":"BAR-09","decision":"Barra cuando no quedan piezas naturales que determinen la relación oclusal; con 4 implantes puede ser puente (A). Quién decide sigue en BAR-15.","estado":"por construir"},{"id":"BAR-10","decision":"10 días hábiles o menos (B): 2 días hábiles a la primera prueba, 2 a la segunda y 3 a la finalización, sin contar los días en prueba (2026-11-26). Si vale para todos los tipos sigue en BAR-16.","estado":"por construir; BAR-16 espera respuesta"},{"id":"BAR-11","decision":"Datos obligatorios (B): nombre del paciente, tipo de barra, conexión y marca de los implantes, medidas del multiunit o mini pilar (ancho y alto). Se construye con PRO-20.","estado":"por construir"},{"id":"BAR-12","decision":"Cerámica hace maquillaje y glaseado, y ahí se hace la encía (A).","estado":"por construir"}]}</script>
+<script id="datos" type="application/json">{"slug":"barras","area":"Barras","titulo":"Dudas sobre el apartado de Barras","intro":"Lo que no queda claro del apartado Barras de sus flujos de producción, frente a su lista de precios. Elija la opción que mejor describa cómo trabajan o escriba su propia respuesta en «Otra / comentario». Todo se guarda solo.","generado":"2026-11-27","abiertas":[{"id":"BAR-13","docId":"BAR-13","prioridad":"P1","titulo":"Prueba de CI en la barra removible","explica":["Cada prueba es un paso de la ruta en el que el trabajo sale con el dentista y vuelve; sin saber qué es, no la podemos poner."],"pregunta":"Nos dijeron que la barra removible sí lleva prueba de rodillo. Su lista de precios también menciona una «prueba de CI». ¿Qué es esa prueba y en qué momento del trabajo va?","incisos":[],"hoy":"El recorrido de Barras todavía no está en el sistema y no incluye esa prueba.","opciones":[],"notaOpciones":""},{"id":"BAR-15","docId":"BAR-15","prioridad":"P1","titulo":"Puente o barra con 4 implantes","explica":[],"pregunta":"Nos dijeron que es barra cuando ya no quedan piezas naturales que den la mordida, pero que con 4 implantes puede ser puente. En ese caso, ¿quién decide si es puente o barra?","incisos":[],"hoy":"El tipo de trabajo lo elige quien captura la orden (Implante o Barras).","opciones":[{"clave":"A","titulo":"El dentista, al capturar la orden","sugerida":false},{"clave":"B","titulo":"El laboratorio, al revisar la orden","sugerida":false}],"notaOpciones":""},{"id":"BAR-16","docId":"BAR-16","prioridad":"P1","titulo":"Plazo de 7 días: ¿todas las barras?","explica":[],"pregunta":"Nos dieron 2 días hábiles a la primera prueba, 2 a la segunda y 3 a la finalización, sin contar los días en prueba. ¿Vale para todos los tipos de barra, también PF1 y la removible?","incisos":[],"hoy":"El plazo de Barras todavía no está fijado en el sistema.","opciones":[{"clave":"A","titulo":"Sí, para todas","sugerida":false},{"clave":"B","titulo":"Cambia según el tipo (en el comentario)","sugerida":false}],"notaOpciones":""},{"id":"BAR-17","docId":"BAR-17","prioridad":"P1","titulo":"¿Cuándo se entrega el provisional?","explica":[],"pregunta":"Nos dijeron que el provisional va dentro de la barra y es de PMMA o de resina impresa, no de nylon. ¿Se entrega antes de la barra, mientras se termina, o junto con ella?","incisos":[],"hoy":"El flujo de Barras no tiene ningún paso del provisional.","opciones":[{"clave":"A","titulo":"Antes de la barra","sugerida":false},{"clave":"B","titulo":"Junto con la barra","sugerida":false},{"clave":"C","titulo":"Otro momento (en el comentario)","sugerida":false}],"notaOpciones":""}],"entregas":[]}</script>
 <script>
 (function(){
   const DATA = JSON.parse(document.getElementById('datos').textContent);
@@ -194,7 +179,7 @@ footer.pie{color:var(--muted);font-size:.85rem;border-top:1px solid var(--line);
       cont.append(el('h4', {text: 'Elija una opción'}));
       for (const o of q.opciones){
         const b = el('button', {type: 'button', class: 'op', role: 'radio', 'aria-checked': 'false', 'data-k': o.clave},
-          el('span', {class: 'letra', text: o.clave}),
+          el('span', {class: 'letra', 'aria-hidden': 'true'}),
           el('span', {class: 'txt'}, o.titulo, o.sugerida ? el('span', {class: 'rec', text: 'Sugerida'}) : null));
         b.addEventListener('click', () => { est.opcion = est.opcion === o.clave ? '' : o.clave; marcar(); guardar(); });
         botones.push(b); cont.append(b);
@@ -208,7 +193,7 @@ footer.pie{color:var(--muted);font-size:.85rem;border-top:1px solid var(--line);
     com.addEventListener('input', () => { est.comentario = com.value; programar(); });
     com.addEventListener('blur', () => { if (sucio) guardar(); });
     art.append(el('div', {class: 'comentario'}, el('label', {for: cid, text: 'Otra / comentario'}), com));
-    art.append(el('div', {class: 'pie-ficha'}, estado, q.relacionadas ? el('span', {class: 'rel', text: 'Relacionadas: ' + q.relacionadas}) : null));
+    art.append(el('div', {class: 'pie-ficha'}, estado));
 
     const contada = () => !!(est.opcion || est.comentario.trim() || Object.values(est.incisos).some(v => v.trim()));
     const aplicar = d => {
@@ -235,7 +220,7 @@ footer.pie{color:var(--muted);font-size:.85rem;border-top:1px solid var(--line);
     const nota = el('input', {type: 'text', id: 'n-' + key, maxlength: '300', placeholder: 'Opcional: fecha de envío o comentario'});
     nota.addEventListener('input', () => { est.nota = nota.value; estado.textContent = 'Escribiendo…'; clearTimeout(temp); temp = setTimeout(guardar, 900); });
     nota.addEventListener('blur', () => { if (temp) guardar(); });
-    caja.append(el('label', {class: 'ck', for: 'k-' + key}, ck, el('span', {class: 'cab'}, el('b', {text: e.id}), el('span', {text: e.texto}))),
+    caja.append(el('label', {class: 'ck', for: 'k-' + key}, ck, el('span', {class: 'cab'}, e.id ? el('b', {text: e.id}) : null, el('span', {text: e.texto}))),
       nota, el('div', {class: 'pie-ficha'}, estado, el('span', {class: 'rel', text: 'Marque «Ya lo mandé» cuando lo envíe.'})));
     entregas[key] = {enviado: () => est.enviado, aplicar: d => {
       if (temp || (document.activeElement === nota)) { pintarCuenta(); return; }
@@ -247,6 +232,8 @@ footer.pie{color:var(--muted);font-size:.85rem;border-top:1px solid var(--line);
 
   function pintarCuenta(){
     const total = DATA.abiertas.length;
+    // Sin preguntas no se muestra «0 de 0»; el aviso de guardado (#guardado) sigue visible para las entregas.
+    $('#cuenta').hidden = !total; $('#barra').parentNode.hidden = !total;
     const hechas = DATA.abiertas.filter(q => fichas[q.docId] && fichas[q.docId].contada()).length;
     $('#cuenta').textContent = hechas + ' de ' + total + ' contestadas';
     $('#barra').style.width = (total ? 100 * hechas / total : 0) + '%';
@@ -267,7 +254,7 @@ footer.pie{color:var(--muted);font-size:.85rem;border-top:1px solid var(--line);
     for (const q of qs) g.append(fichaPregunta(q));
     porContestar.append(g);
   }
-  if (!DATA.abiertas.length) porContestar.append(el('p', {class: 'pista', text: 'No hay preguntas abiertas.'}));
+  if (!DATA.abiertas.length) porContestar.append(el('p', {class: 'pista', text: DATA.entregas.length ? 'No hay preguntas abiertas; abajo está lo que falta mandar.' : 'Por ahora no hay preguntas pendientes en esta área. Gracias.'}));
   if (DATA.entregas.length){
     const g = el('section', {class: 'grupo', 'aria-label': 'Lo que el laboratorio debe mandar'},
       el('div', {class: 'rotulo'}, el('h2', {text: 'Lo que el laboratorio debe mandar'}),
@@ -275,24 +262,7 @@ footer.pie{color:var(--muted);font-size:.85rem;border-top:1px solid var(--line);
     for (const e of DATA.entregas) g.append(fichaEntrega(e));
     porContestar.append(g);
   }
-  const resuelto = $('#panel-resuelto');
-  resuelto.append(el('p', {class: 'pista', text: 'Esto ya quedó decidido; si algo no coincide con cómo trabajan, escríbanlo en el comentario de la pregunta más cercana o avísenle a David.'}));
-  const clase = s => /^hecho/.test(s) ? 'hecho' : /^por construir|^en parte/.test(s) ? 'cons' : 'otro';
-  for (const r of DATA.resueltas)
-    resuelto.append(el('div', {class: 'res-item'}, el('div', {class: 'cab'}, el('span', {class: 'id', text: r.id}), el('span', {class: 'chip ' + clase(r.estado), text: r.estado})), el('p', {text: r.decision})));
-  $('#t-res .cnt').textContent = String(DATA.resueltas.length);
-  $('#t-con .cnt').textContent = String(DATA.abiertas.length + (DATA.entregas.length ? ' + ' + DATA.entregas.length : ''));
-
-  // ---------- Pestañas (hash #por-contestar / #ya-resuelto) ----------
-  function pestana(){
-    const res = location.hash === '#ya-resuelto';
-    $('#t-con').setAttribute('aria-selected', String(!res)); $('#t-res').setAttribute('aria-selected', String(res));
-    $('#panel-contestar').hidden = res; $('#panel-resuelto').hidden = !res;
-  }
-  $('#t-con').addEventListener('click', () => { location.hash = 'por-contestar'; });
-  $('#t-res').addEventListener('click', () => { location.hash = 'ya-resuelto'; });
-  window.addEventListener('hashchange', pestana);
-  pestana(); pintarCuenta();
+  pintarCuenta();
 
   // ---------- Base ----------
   const aviso = $('#aviso');
