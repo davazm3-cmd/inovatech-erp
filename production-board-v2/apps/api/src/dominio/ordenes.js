@@ -60,8 +60,8 @@ export function estadoCobro(row, today) {
 }
 
 // Lista de precios aplicable y origen del precio (`price_source`; R-99). C1 (David, 2026-11-09): hay una sola lista de
-// precios; los segmentos ya no cotizan ni descuentan.
-//  · 'cliente': la lista propia del cliente, si la tiene (R-98; C6 decide si la de técnicos usa esta vía);
+// precios; los segmentos se borraron (David, 2026-11-27).
+//  · 'cliente': la lista propia del cliente, si la tiene (R-98; el técnico por cuenta propia es un dentista más, sin lista aparte);
 //  · 'predeterminada': si no, la lista por defecto activa.
 // Un precio retirado de la lista (037) no cotiza: cuenta como faltante.
 export async function cotizar(c, config, orderId) {
@@ -75,7 +75,7 @@ export async function cotizar(c, config, orderId) {
   const discount = '0';
   const priceSource = !listId ? null : ctx.customer_list !== null ? 'cliente' : 'predeterminada';
   // Toda la aritmética en numeric de PostgreSQL. AUD-26 (David, 2026-10-06; R4 de la revisión de la etapa 3): manda la SPEC
-  // (R-96, §7.0). El precio unitario con el descuento del segmento se redondea al centavo, mitad hacia arriba (round de
+  // (R-96, §7.0). El importe de la línea se redondea al centavo, mitad hacia arriba (round de
   // numeric redondea las mitades alejándose de cero), y se multiplica por la cantidad; con una cantidad con decimales
   // (AUD-01, hasta dos) el importe de la línea también se redondea al centavo, mitad hacia arriba (DP1). Sin descuento, el
   // precio unitario es el de la lista. El total es la suma exacta de las líneas y no se redondea (FIN-16 b sustituida; H-73).

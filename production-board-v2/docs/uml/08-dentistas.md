@@ -108,12 +108,6 @@ classDiagram
     +zone_code
     +revision
   }
-  %% C1 (David, 2026-11-09): customer_segments queda sin uso, solo con datos históricos; ya no se asigna ni cotiza.
-  class customer_segments {
-    +code
-    +discount_pct
-    +active
-  }
   class customer_contacts
   class customer_portal_settings
   class customer_branches
@@ -146,7 +140,7 @@ classDiagram
   }
   class user_invitations
   customers "1" --> "1" customer_profiles : perfil
-  %% C1 (David, 2026-11-09): se retira la asignación de segmento a clientes (segment_id sin uso).
+  %% Segmentos y descuento del dentista borrados (migración 231, David 2026-11-27); sin tipo «técnico» (migración 232).
   customer_profiles "*" --> "0..1" price_lists : lista
   customers "1" --> "*" customer_contacts : contactos
   customers "1" --> "1" customer_portal_settings : portal

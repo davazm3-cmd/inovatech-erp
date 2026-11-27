@@ -10,6 +10,7 @@ import {crearReglasDeFabrica} from './avisos-catalogo.js';
 import {asegurarUsuarioSistema} from './usuario-sistema.js';
 import {crearTerminacionesDeFabrica} from './terminaciones-fabrica.js';
 import {crearZonasDeFabrica} from './zonas-fabrica.js';
+import {AJUSTES_DE_FABRICA, MOTIVO_AJUSTES_FABRICA, validarAjustesDeFabrica} from './ajustes-fabrica.js';
 
 // Instalación de un laboratorio real (o de uno de desarrollo sin datos de ejemplo), como dueño y en una sola transacción,
 // sobre una base ya migrada (npm run erp:migrate o su equivalente en producción). Una sola vez: si ya hay laboratorio, se
@@ -25,6 +26,8 @@ import {crearZonasDeFabrica} from './zonas-fabrica.js';
 //    ajustable en Configuración › Avisos lo que ya pasa;
 //  · 219 (David, 2026-10-30): las terminaciones cervicales de fábrica (hombro, chaflán, filo de cuchillo), editables;
 //  · ESC-C4 (David, 2026-11-19): las zonas de reparto del laboratorio con su color y sus días (zonas-fabrica.js), editables;
+//  · CAP-04 (David, 2026-11-27): estados de clientes, sus transiciones y la política de crédito con sus valores iniciales
+//    (ajustes-fabrica.js), editables en Configuración;
 //  · AUD-121 (David, 2026-10-08): la cuenta «Sistema (planificador)», a cuyo nombre corre el planificador; no inicia sesión ni
 //    tiene roles, y no aparece en Usuarios ni en los selectores de personas (usuario-sistema.js, 078);
 //  · su entrada en la bitácora («laboratorio_instalado»).
@@ -83,6 +86,16 @@ export async function instalar(config, {adminNombre, adminSubject, adminCorreo =
     await c.query('INSERT INTO settings_versions(laboratory_id,scope,revision,payload,actor_id,operation_id,reason) VALUES($1,$2,1,$3,$4,$5,$6)',
       [lab, 'accesos.politica', {invitar_usuarios: true, verificacion_automatica: false}, admin, opPolitica, 'Valor de la instalación: invitaciones encendidas']);
     await c.query("INSERT INTO settings_current(laboratory_id,scope,revision) VALUES($1,'accesos.politica',1)", [lab]);
+    // CAP-04: valores iniciales de estados de clientes, transiciones y crédito (ajustes-fabrica.js), cada uno en su revisión 1.
+    validarAjustesDeFabrica();
+    for (const [scope, payload] of Object.entries(AJUSTES_DE_FABRICA)) {
+      const op = randomUUID();
+      await c.query(`INSERT INTO operations(laboratory_id,actor_id,operation_id,command,request_hash,status,http_status,result)
+        VALUES($1,$2,$3,'guardarConfiguracion',$4,'confirmed',200,$5)`, [lab, admin, op, `instalar-${op}`, {operation_id: op}]);
+      await c.query('INSERT INTO settings_versions(laboratory_id,scope,revision,payload,actor_id,operation_id,reason) VALUES($1,$2,1,$3,$4,$5,$6)',
+        [lab, scope, payload, admin, op, MOTIVO_AJUSTES_FABRICA]);
+      await c.query('INSERT INTO settings_current(laboratory_id,scope,revision) VALUES($1,$2,1)', [lab, scope]);
+    }
 
     const almacen = randomUUID();
     await c.query("INSERT INTO warehouses(laboratory_id,id,code,display_name,is_default) VALUES($1,$2,'ALMACEN-PRINCIPAL','Bodega',true)", [lab, almacen]);

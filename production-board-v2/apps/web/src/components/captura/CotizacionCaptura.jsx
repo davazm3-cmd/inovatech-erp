@@ -1,5 +1,5 @@
 import {useState} from 'react';
-import {trabajoDeLineaCaptura,dineroCaptura,accesoComercialCaptura,puedeGuardarCotizacionCaptura,objetivosCotizacion,cuerpoAjusteCaptura,nombreLineaCaptura,dientesLineaCaptura,unidadCobroCaptura,cantidadPrecioCaptura,origenLineaCaptura,importeLineaCaptura,netoLineaCaptura,incluidosCaptura,lineaUrgenciaCaptura,textoDescuentoDentistaCaptura,textoFaltanPreciosCaptura,pedidoSinCotizarCaptura,avisosDescuentoRetiradoCaptura,comparacionCotizacionCaptura,textoVersionConceptoCaptura,etiquetaRepeticionCaptura,montoRepeticionLineaCaptura,textoEstadoComparacionCaptura} from './cotizacion-ui.mjs';
+import {trabajoDeLineaCaptura,dineroCaptura,accesoComercialCaptura,puedeGuardarCotizacionCaptura,objetivosCotizacion,cuerpoAjusteCaptura,nombreLineaCaptura,dientesLineaCaptura,unidadCobroCaptura,cantidadPrecioCaptura,origenLineaCaptura,importeLineaCaptura,netoLineaCaptura,incluidosCaptura,lineaUrgenciaCaptura,textoFaltanPreciosCaptura,pedidoSinCotizarCaptura,avisosDescuentoRetiradoCaptura,comparacionCotizacionCaptura,textoVersionConceptoCaptura,etiquetaRepeticionCaptura,montoRepeticionLineaCaptura,textoEstadoComparacionCaptura} from './cotizacion-ui.mjs';
 import PanelComoSeCalcula from './PanelComoSeCalcula.jsx';
 import {longitudTexto} from '../../../../../shared/captura-textos.mjs';
 
@@ -30,7 +30,6 @@ function Desglose({title,record,verImportes=true,works=[]}){
   {(record.works??[]).map(w=><div key={w.work_id}>
    {incluidosCaptura(w,lines).map((a,i)=><p key={i}>{a.nombre}: {a.incluidoEn?`incluido en ${a.incluidoEn}`:'incluido'}</p>)}
    <p>Subtotal: {w.subtotal==null?'Sin cotizar':dineroCaptura(w.subtotal)}</p>
-   {textoDescuentoDentistaCaptura(w)&&<p>{textoDescuentoDentistaCaptura(w)}: {dineroCaptura(w.dentist_discount_amount)}</p>}
    {lineaUrgenciaCaptura(w)&&<p>{lineaUrgenciaCaptura(w)}</p>}</div>)}
   <p><strong>Total: {sinCotizar?'Sin cotizar':dineroCaptura(record.quote?.total)}</strong></p>
   <PanelComoSeCalcula works={record.works} instance={title}/>

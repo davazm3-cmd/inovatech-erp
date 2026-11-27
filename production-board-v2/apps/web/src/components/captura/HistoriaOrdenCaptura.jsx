@@ -53,7 +53,7 @@ export default function HistoriaOrdenCaptura({orderId,contextId,refreshToken=nul
      {Number(line.adjustment_amount)!==0&&<> · ajuste {importe(line.adjustment_amount)}</>}
     </li>)}</ul>
     <ul>{quote.works.map(work=><li key={`${quote.revision}-${work.work_id}`}>
-     Trabajo {work.position}: subtotal {importe(work.subtotal)}, descuento {importe(work.dentist_discount_amount??'0')}, urgencia {importe(work.urgency_amount??'0')}, total {importe(work.total)}
+     Trabajo {work.position}: subtotal {importe(work.subtotal)}, urgencia {importe(work.urgency_amount??'0')}, total {importe(work.total)}
     </li>)}</ul>
    </li>)}</ol>
   </section>}

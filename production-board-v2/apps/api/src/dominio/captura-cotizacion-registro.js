@@ -54,7 +54,7 @@ export async function construirEntradaCotizacionCaptura(c,config,orderId) {
  // CA-111: sin las reglas de precio vigentes no se cotiza ni se supone un valor (C1 quitó `precio_por_segmento`, que lo exigía).
  if(pricing.payload?.redondeo!=='ninguno'||typeof pricing.payload?.mostrar_iva_incluido!=='boolean')fail('CONFIGURACION_PENDIENTE',409);
  const defaultList=(await c.query('SELECT id FROM price_lists WHERE laboratory_id=$1 AND active AND is_default',[config.labId])).rows[0]?.id??null;
- // C1 (David, 2026-11-09): una sola lista de precios; el segmento del cliente ya no cotiza.
+ // C1 (David, 2026-11-27): una sola lista de precios; los segmentos se borraron.
  const price=async(list,item,key)=>list?(await c.query(`SELECT price::text,revision::text,zero_declared,zero_reason FROM price_list_items
   WHERE laboratory_id=$1 AND price_list_id=$2 AND catalog_item_id=$3 AND price_key=$4 AND retired_at IS NULL`,[config.labId,list,item,key])).rows[0]??null:null;
  const works=(await c.query(`SELECT w.id,w.work_revision::text AS revision,ci.category AS tipo,v.urgent,wa.urgency_pct::text,
@@ -172,23 +172,19 @@ export async function leerCotizacionCaptura(c,config,{orderId,quoteRevision=null
  const q=(await c.query(`SELECT q.*,q.quote_revision::text,q.total::text FROM order_quotes q WHERE q.laboratory_id=$1 AND q.order_id=$2
   AND($3::bigint IS NULL OR q.quote_revision=$3) ORDER BY q.quote_revision DESC LIMIT 1`,[config.labId,orderId,quoteRevision])).rows[0];
  if(!q)return null;
- const works=(await c.query(`SELECT *,work_revision::text,subtotal::text,total::text,dentist_discount_base::text,dentist_discount_amount::text,
-  urgency_pct::text,urgency_base::text,urgency_amount::text FROM order_quote_works WHERE laboratory_id=$1 AND order_id=$2 AND quote_revision=$3 ORDER BY work_id`,[config.labId,orderId,q.quote_revision])).rows;
+ const works=(await c.query(`SELECT *,work_revision::text,subtotal::text,total::text,urgency_pct::text,urgency_base::text,urgency_amount::text FROM order_quote_works WHERE laboratory_id=$1 AND order_id=$2 AND quote_revision=$3 ORDER BY work_id`,[config.labId,orderId,q.quote_revision])).rows;
  const lines=(await c.query(`SELECT *,quantity::text,unit_price::text,line_amount::text,gross_amount::text FROM order_price_lines
   WHERE laboratory_id=$1 AND order_id=$2 AND quote_revision=$3 ORDER BY line_no`,[config.labId,orderId,q.quote_revision])).rows;
  // The lab urgency witness is internal freshness metadata, never a portal DTO.
  for(const work of works)delete work.source_urgency_pct;
- // Datos de lectura para el desglose (R-99, §10.15): tipo de cada trabajo y, en las líneas por segmento, nombre, % y paso congelados.
+ // Datos de lectura para el desglose (R-99, §10.15): tipo de cada trabajo y precio de lista congelado de cada línea.
  const tipos=(await c.query(`SELECT w.id,ci.category AS tipo FROM works w JOIN work_versions v ON(v.laboratory_id,v.work_id,v.work_revision)=(w.laboratory_id,w.id,w.work_revision)
   JOIN catalog_items ci ON(ci.laboratory_id,ci.id)=(v.laboratory_id,v.catalog_item_id) WHERE w.laboratory_id=$1 AND w.order_id=$2`,[config.labId,orderId])).rows;
  for(const work of works)work.work_type=tipos.find(t=>t.id===work.work_id)?.tipo??null;
- const segmentIds=[...new Set(lines.map(l=>l.source_metadata?.origen_referencias?.segmento_id).filter(Boolean))];
- const segmentNames=segmentIds.length?new Map((await c.query('SELECT id,name FROM customer_segments WHERE laboratory_id=$1 AND id=ANY($2::uuid[])',[config.labId,segmentIds])).rows.map(r=>[r.id,r.name])):new Map();
  const modes=lines.length?(await c.query('SELECT item_id,version::text,material_mode FROM catalog_item_versions WHERE laboratory_id=$1 AND item_id=ANY($2::uuid[])',[config.labId,[...new Set(lines.map(l=>l.catalog_item_id).filter(Boolean))]])).rows:[];
  for(const line of lines){line.material_mode=modes.find(m=>m.item_id===line.catalog_item_id&&m.version===String(line.catalog_item_version))?.material_mode??null;}
  for(const line of lines){const ref=line.source_metadata?.origen_referencias;
-  line.origin_segment_name=ref?.segmento_id?segmentNames.get(ref.segmento_id)??null:null;
-  line.origin_segment_pct=ref?.pct??null;line.origin_segment_step=ref?.paso??null;line.origin_list_price=ref?.precio_lista??null;}
+  line.origin_list_price=ref?.precio_lista??null;}
  // R-203: la etiqueta «Repetición de #folio · motivo · trato» se arma con lo congelado al crear la repetición.
  const link=(await c.query(`SELECT r.original_order_id,r.reason_label,r.charge_treatment,r.discount_pct::text AS discount_pct,a.folio AS original_folio
   FROM order_repetitions r LEFT JOIN order_admin a ON(a.laboratory_id,a.order_id)=(r.laboratory_id,r.original_order_id)
@@ -246,30 +242,29 @@ async function guardarCotizacionCapturaInterna(c,config,{orderId,auth,key,contex
  }
  const rev=(await c.query('SELECT (coalesce(max(quote_revision),0)+1)::text AS rev FROM order_quotes WHERE laboratory_id=$1 AND order_id=$2',[config.labId,orderId])).rows[0].rev;
  await c.query(`INSERT INTO order_quotes(laboratory_id,order_id,quote_revision,kind,base_order_revision,priced_customer_id,priced_dentist_id,
-  default_price_list_id,customer_price_list_id,segment_id,segment_revision,segment_discount_pct,segment_rounding_step,
-  pricing_settings_revision,dentist_discount_settings_revision,total,missing_count,reason,created_by,context_id,operation_id,
+  default_price_list_id,customer_price_list_id,
+  pricing_settings_revision,total,missing_count,reason,created_by,context_id,operation_id,
   accepted_by,accepted_context_id,accepted_at,commercial_revision)
-  VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,
-   CASE WHEN $4='aceptada_portal' THEN clock_timestamp() ELSE NULL END,$24)`,
+  VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,
+   CASE WHEN $4='aceptada_portal' THEN clock_timestamp() ELSE NULL END,$19)`,
   [config.labId,orderId,rev,kind,String(allowed.order.revision),built.order.customer_id,built.order.requesting_dentist_id,
-   built.defaultList,built.order.customer_list,built.input.segmento?.id??null,built.input.segmento?.revision??null,
-   built.input.segmento?.pct??null,built.input.segmento?.paso??null,built.pricing.revision,null,
+   built.defaultList,built.order.customer_list,built.pricing.revision,
    quote.total,quote.pendientes.length,reason?.trim()||null,auth.user_id,contextId,key,
    kind==='aceptada_portal'?auth.user_id:null,kind==='aceptada_portal'?contextId:null,built.commercialRevision]);
  let n=0;const mainNumbers=new Map();
  for(const work of quote.trabajos){
   const original=built.input.trabajos.find(w=>w.id===work.id);
   await c.query(`INSERT INTO order_quote_works(laboratory_id,order_id,quote_revision,work_id,work_revision,subtotal,
-   dentist_discount_pct,dentist_discount_base,dentist_discount_amount,urgency_requested,urgency_pct,urgency_base,urgency_amount,
-   urgency_set_by,urgency_set_at,total,included_annotations,source_urgency_pct) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)`,
-   [config.labId,orderId,rev,work.id,original.revision,work.subtotal,null,
-    null,null,work.urgente,work.urgencia_pct,work.base_recargo,work.recargo,
+   urgency_requested,urgency_pct,urgency_base,urgency_amount,
+   urgency_set_by,urgency_set_at,total,included_annotations,source_urgency_pct) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)`,
+   [config.labId,orderId,rev,work.id,original.revision,work.subtotal,
+    work.urgente,work.urgencia_pct,work.base_recargo,work.recargo,
     original.urgencia_actor_id??null,original.urgency_set_at??null,work.total,JSON.stringify(work.incluidas??[]),allowed.portal?(built.portalUrgencyWitness?.get(work.id)??null):null]);
   for(const line of work.lineas){
    const metadata=built.metadata.get(line.id);n++;
    if(metadata.line_kind==='concepto'&&!mainNumbers.has(metadata.work_line_key))mainNumbers.set(metadata.work_line_key,n);
    const status=line.neto==null?'sin_precio':line.sin_cargo?'sin_cargo':'con_precio';
-   const origins={'lista':'lista','especial':'especial','segmento (regla)':'segmento','segmento (excepción)':'segmento_excepcion'};
+   const origins={'lista':'lista','especial':'especial'};
    await c.query(`INSERT INTO order_price_lines(laboratory_id,order_id,quote_revision,line_no,work_id,work_revision,
     catalog_item_id,catalog_item_version,quantity,unit_price,line_amount,work_line_key,line_kind,material_for_line_no,price_key,
     display_name,charge_unit,teeth,tooth_roles,price_status,price_origin,price_list_id,list_unit_price,gross_amount,

@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button';
 import { Cajon } from '@/components/ui/cajon';
 import { cn } from '@/lib/utils';
 import { useApiQuery } from '@/lib/useApi';
-import { NOTA_GOBIERNO, tipoCliente, POR_DECIDIR } from './catalogos';
+import { NOTA_GOBIERNO, TIPO_CLIENTE, POR_DECIDIR } from './catalogos';
 import { QueryState, RestrictedState, ClinicaEstadoBadge, Avatar, ClinicaIcon, money, EstadoCobroBadge, Badge } from './shared';
 
 const TONE_TILE = {
@@ -84,7 +84,7 @@ const EstadoCuenta = ({ perms, onNavigateModule, onOpenClinica, onOpenDoctor }) 
                         <tr key={c.id} className="cursor-pointer hover:bg-muted/20" onClick={() => setDetalle(c.id)} data-testid={`dentistas-cuenta-${c.id}`}>
                           <td className="px-3 py-2.5">
                             <p className="truncate font-medium text-foreground">{c.nombre}</p>
-                            <p className="font-mono text-[10px] text-muted-foreground">{c.codigo || 'Sin código'} · {tipoCliente(c)} · {c.doctores} doctor(es)</p>
+                            <p className="font-mono text-[10px] text-muted-foreground">{c.codigo || 'Sin código'} · {TIPO_CLIENTE[c.tipo]} · {c.doctores} doctor(es)</p>
                           </td>
                           <td className="px-3 py-2.5"><ClinicaEstadoBadge estado={c.estado} /></td>
                           <td className="hidden px-3 py-2.5 text-right font-mono tabular-nums text-muted-foreground sm:table-cell">{money(c.facturado_anio)}</td>
@@ -160,7 +160,7 @@ const DetalleCliente = ({ clienteId, perms, onClose, onNavigateModule, onOpenCli
                 <div className="flex min-w-0 items-start gap-3">
                   <ClinicaIcon size="lg" />
                   <div className="min-w-0">
-                    <p className="font-mono text-[10px] text-muted-foreground">{d.cliente.codigo || 'Sin código'} · {tipoCliente(d.cliente)}</p>
+                    <p className="font-mono text-[10px] text-muted-foreground">{d.cliente.codigo || 'Sin código'} · {TIPO_CLIENTE[d.cliente.tipo]}</p>
                     <button type="button" className="mt-0.5 truncate text-left text-sm font-bold tracking-tight hover:underline" onClick={() => { onClose(); onOpenClinica?.(d.cliente.id); }}>{d.cliente.nombre}</button>
                     <div className="mt-1.5 flex items-center gap-2"><ClinicaEstadoBadge estado={d.cliente.estado} /><EstadoCobroBadge estado={d.resumen.estado_cobro} /></div>
                   </div>

@@ -8,7 +8,7 @@ import { Separator } from '@/components/ui/separator';
 import { Cajon } from '@/components/ui/cajon';
 import { useApiQuery } from '@/lib/useApi';
 import { cn } from '@/lib/utils';
-import { ESPECIALIDADES, QUIEN_CREA_ORDENES, QUIEN_APRUEBA, VIS_OPCIONES, tipoCliente, CLINICA_ESTADO, POR_DECIDIR } from './catalogos';
+import { ESPECIALIDADES, QUIEN_CREA_ORDENES, QUIEN_APRUEBA, VIS_OPCIONES, TIPO_CLIENTE, POR_DECIDIR } from './catalogos';
 import { ClinicaEstadoBadge, CanalBadge, ClinicaIcon, Field, money, QueryState, Badge, EstadoCobroBadge, Restringido } from './shared';
 import { SeccionNotas, SeccionArchivos } from './Secciones';
 import { ClienteFormDialog, CambiarEstadoDialog, ContactoDialog, PortalConfigDialog, VincularDialog, ConfirmarDialog, NotaDialog, useEnvio } from './Dialogos';
@@ -45,7 +45,7 @@ const FichaClinica = ({ clienteId, onClose, perms, opciones, onOpenPortal, onOpe
                   <div className="flex min-w-0 items-start gap-3">
                     <ClinicaIcon size="lg" />
                     <div className="min-w-0">
-                      <p className="font-mono text-[10px] text-muted-foreground">{c.codigo || 'Sin código'} · {tipoCliente(c)}</p>
+                      <p className="font-mono text-[10px] text-muted-foreground">{c.codigo || 'Sin código'} · {TIPO_CLIENTE[c.tipo]}</p>
                       <h3 className="mt-0.5 truncate text-sm font-bold tracking-tight">{c.nombre}</h3>
                       <p className="truncate text-[11px] text-muted-foreground">{c.razon_social || 'Sin razón social'}</p>
                       <div className="mt-1.5 flex flex-wrap items-center gap-2">
@@ -64,7 +64,7 @@ const FichaClinica = ({ clienteId, onClose, perms, opciones, onOpenPortal, onOpe
                     <div className={cn('mb-4 flex items-start gap-2 rounded-lg border px-3 py-2.5 text-xs', vencido ? 'border-red-200 bg-red-50 text-red-700' : 'border-amber-200 bg-amber-50 text-amber-700')}>
                       <Wallet className="mt-0.5 h-4 w-4 shrink-0" />
                       <div>
-                        <p className="font-semibold">{['suspendido', 'inactivo'].includes(c.estado) ? `Cuenta ${CLINICA_ESTADO[c.estado].label.toLowerCase()}` : 'Saldo vencido'}</p>
+                        <p className="font-semibold">{['suspendido', 'inactivo'].includes(c.estado) ? (c.estado === 'inactivo' ? 'Cuenta dada de baja' : 'Cuenta suspendida') : 'Saldo vencido'}</p>
                         <p className="mt-0.5 opacity-80">
                           {['suspendido', 'inactivo'].includes(c.estado)
                             ? `${info?.descripcion ?? ''}${info?.bloquea_aprobacion ? ' · La configuración vigente bloquea la aprobación de nuevas órdenes.' : ''}`

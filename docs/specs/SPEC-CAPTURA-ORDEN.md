@@ -17,7 +17,7 @@ que ese documento marca «Decide David» (§3 de ese documento) esperan su respu
 - **Descuentos (C1, C2, C5, I-3 y C10, David 2026-11-09 y 2026-11-10):** la única rebaja es el 10 % por pago anticipado
   (R-251, nueva): pago de la orden completa, ligado a ella, antes de pasar a producción, solo si el cliente no debe nada
   (ningún saldo, vencido o no; C10 y COB-04). Lo aplica la recepcionista y lo valida Caja; el % es un dato de
-  Configuración sin valor de fábrica. Lo reciben clínicas, dentistas independientes y técnicos (R-252, nueva). Se
+  Configuración sin valor de fábrica. Lo reciben clínicas, dentistas independientes y técnicos (R-252, nueva). **Retirado (migración 232, David 2026-11-27): el técnico es un dentista más.** Se
   retiran el descuento del dentista (R-107, PR #135, migración 223), el descuento manual por línea (R-104, R-105, R-235 y
   la parte de descuento de R-236) y el ajuste «−» (R-106 queda solo con «+»). El recargo de urgencia se queda, sobre el
   subtotal del trabajo (R-108). En construcción en la rama `feat/c2-pago-anticipado` (migraciones 223 a 225).
@@ -444,7 +444,7 @@ como lo pide esta SPEC.
 | **Descuento por línea** | **Retirado (C5 e I-3, David 2026-11-09).** Antes: descuento que el laboratorio ponía en una línea, nunca mayor que la línea. | Retirado | DP6; H-43; C5 |
 | **Pago anticipado (10 %)** | Pago de la orden completa, ligado a ella y registrado antes de pasar a producción, que da el único descuento del sistema: el % de Configuración sobre el total de la cotización. Solo si el cliente no debe nada (R-251). El grupo de pago «Volumen» recibe el mismo % sin este pago (R-253; C11, decidido el 2026-11-19, por construir). | `order_prepayments` (migración 225) | C1, C2, C5, C10, C11; COB-04 |
 | **Grupo de pago** | Grupo al que Dirección o Administración agregan a un cliente (clínica o doctor) en Configuración › Clientes › «Grupos de pago»: «Volumen: cobro mensual y descuento fijo» (aunque tenga adeudo) o «Pago semanal» (paga cada semana, sin descuento fijo). Sin grupo rige la regla general (R-251). Un cliente, un solo grupo a la vez. No es un segmento de precio (C1). (R-253; C11, decidido el 2026-11-19, por construir) | Por definir al construir (migración nueva) | C4, C11; COB-02 |
-| **Cliente técnico** | Técnico dental con laboratorio propio que encarga a Inovatech trabajos que él no hace. Es una cuenta propia como el dentista independiente, con su ficha de doctor del mismo nombre (R-252). | `customer_profiles.is_technician` (migración 224) | C2 2026-11-10 noche; C6 |
+| **Cliente técnico** | Técnico dental con laboratorio propio que encarga a Inovatech trabajos que él no hace. Es una cuenta propia como el dentista independiente, con su ficha de doctor del mismo nombre (R-252). | `customer_profiles.is_technician` (migración 224) | C2 2026-11-10 noche; C6 **Retirado (migración 232, David 2026-11-27): se borró la columna `customer_profiles.is_technician`; el técnico es un dentista más.** |
 | **Recargo de urgencia** | % que el laboratorio fija en cada trabajo urgente, con hasta 2 decimales. Va al final, sobre el importe ya calculado completo del trabajo, como renglón propio del desglose. | No existe (solo `order_admin.priority`) | C11; DP2; DEC-CAP-50; DEC-CAP-62 |
 | **Base del recargo** | Subtotal del trabajo: todo lo que va antes del recargo. Ya no se resta un descuento del dentista (C5, 2026-11-09). | No existe | DP2; C5 |
 | **Cotización** | Cálculo del importe con el catálogo y las reglas vigentes, hecho por el servidor. | `cotizar` (`src/dominio/ordenes.js:32`) | H-2 |
@@ -1259,16 +1259,16 @@ Los principios del modelo son reglas de §6:
 | `order_events` | 022:170-185 | Bitácora visible de la orden | Tipos nuevos; audiencia del portal en cada evento | R-172 |
 | `order_deliveries`, `order_delivery_units` | 022:288-305 | Fecha real de entrega (interfaz) | Nada | §5.14 |
 | `customers` | 002:2-7; 021:182-199 | Cliente responsable: clínica o dentista independiente | Nada | R-33 |
-| `customer_profiles` | 021:53-87 | `segment_id` (sin uso desde C1, David 2026-11-09: se conserva para lo histórico y el campo se retira de las condiciones comerciales); `price_list_id` (lista especial del cliente); `status` (bloqueo por `clientes.estados`) | `branch_required`: si la clínica exige sucursal (DEC-CAP-80; **Reemplazada por la respuesta 26 (David 2026-10-22): sucursal obligatoria cuando la clínica tiene sucursales activas.**) | R-33, R-96 y R-101 |
+| `customer_profiles` | 021:53-87 | `segment_id` (sin uso desde C1, David 2026-11-09: se conserva para lo histórico y el campo se retira de las condiciones comerciales) **Se borró solo `segment_id` (migración 231, David 2026-11-27); `price_list_id`, `status` y el resto de la tabla se conservan.**; `price_list_id` (lista especial del cliente); `status` (bloqueo por `clientes.estados`) | `branch_required`: si la clínica exige sucursal (DEC-CAP-80; **Reemplazada por la respuesta 26 (David 2026-10-22): sucursal obligatoria cuando la clínica tiene sucursales activas.**) | R-33, R-96 y R-101 |
 | `customer_contacts` | 021:89-101 | La captura no la usa (contactos y responsable de cobro del cliente) | Nada | — |
 | `customer_portal_settings` | 021:104-117 | Políticas del portal de la clínica: quién crea pedidos y qué ve la clínica; «quién aprueba cargos» se retiró (Decisión de David, 2026-10-05: solo el laboratorio aprueba cargos) | Tienen efecto, solo en clínicas y sin valores por defecto; columnas nuevas de R-229 a R-231 (DEC-CAP-40, DEC-CAP-41) | R-26 y R-229 a R-231 |
 | `dentists` | 001:14-17 | Dentista solicitante | Nada | — |
 | `dentist_profiles` | 021:120-139 | Ficha del dentista | Descuento del dentista; sin cédula (DEC-CAP-72) | R-107 |
 | `customer_dentists` | 002:8-13; 021:219-240 | Vínculo activo clínica–dentista que la captura exige | Un vínculo activo por dentista (R-30) y la sucursal fija del dentista (DEC-CAP-55) | R-25, R-30 y R-33 |
 | `order_contexts`, `order_context_grants`, `order_context_orders` | 002:14-37; 003:1-8; 004 | Contexto de captura y permisos `orders.create`, `orders.read`, `orders.economy.read` | Tipo «personal de la clínica»; contexto de recepción para todos los clientes activos (A8, DEC-CAP-66) | R-25 y R-27 |
-| `price_lists` | 021:8-18 | Lista predeterminada, lista especial del cliente (y, solo en lo histórico, lista del segmento) | Sin cambio; la lista del segmento queda sin uso (C1, David 2026-11-09) | R-96 (retirada) |
+| `price_lists` | 021:8-18 | Lista predeterminada, lista especial del cliente (y, solo en lo histórico, lista del segmento) | Sin cambio; la lista del segmento queda sin uso (C1, David 2026-11-09); la tabla no se borra (la migración 231 solo borra `customer_profiles.segment_id` y las tablas de segmentos) | R-96 (retirada) |
 | `price_list_items` | 021:20-35; 037:7-23 | Precio por concepto con retiro lógico | Clave de precio; «sin cargo» declarado | R-100 y R-103 |
-| `customer_segments` | 021:38-49 | `discount_pct` (porcentaje de la regla), `price_list_id`, `active` | **Sin uso desde C1 (David 2026-11-09):** se conserva para lo histórico; no se agregan redondeo ni alcance | R-96 (retirada) |
+| `customer_segments` | 021:38-49 | `discount_pct` (porcentaje de la regla), `price_list_id`, `active` | **Sin uso desde C1 (David 2026-11-09):** se conserva para lo histórico; no se agregan redondeo ni alcance | R-96 (retirada) **Tabla borrada (migración 231, David 2026-11-27).** |
 | `catalog_items`, `catalog_item_versions` | 001:57-72; conceptos de ejemplo en `src/seed.js:56-69` | Tipo de trabajo (`category`), versión vigente, `display_name`, `unit`, `details_schema_version`, `enabled` | Lo que declara cada concepto (§5.5); catálogo administrable | R-59, R-60, R-63, R-75, R-82, R-91, R-125 y R-136 |
 | `catalog_item_routing` | 022:102-113 | Ruta del concepto principal (interfaz con producción) | Ya no da la fecha compromiso | R-127 |
 | `tech_catalog_items` | 019:116-128 | Listas configurables | Catálogos nuevos (§5.12) | R-08 |
@@ -1619,10 +1619,10 @@ tenga, pero no recibe altas nuevas; lo que sigue describe lo que era.
 - **Retirada (C5, David 2026-11-09; PLA-02/PLA-03, 2026-11-10: «se retira el código»):** no hay descuento del dentista. Se
   retiran `comercial.descuento_dentista`, el % de la ficha y su diálogo (PR #135). La migración 223 deja de exigir la
   revisión de esa política en `order_quotes`; las columnas históricas (`dentist_profiles.discount_pct`,
-  `descuento_dentista_*`) se conservan para lo ya cotizado y las cotizaciones nuevas las guardan vacías (NULL).
+  `descuento_dentista_*`) se conservan para lo ya cotizado y las cotizaciones nuevas las guardan vacías (NULL). **Esas columnas se borraron después (migración 231, David 2026-11-27): `order_quotes.dentist_discount_settings_revision`, `order_quote_works.dentist_discount_*` y `dentist_profiles.discount_pct`.**
   *El texto que sigue es el de la regla anterior y se conserva solo como antecedente: ya no rige.*
 - El descuento del dentista se guarda en su perfil y **solo** aplica si el laboratorio lo activa en
-  `comercial.descuento_dentista` y no supera su tope (§5.12). Aplica al dentista solicitante de la orden.
+  `comercial.descuento_dentista` y no supera su tope (§5.12). Aplica al dentista solicitante de la orden. **Retirado (C5, PR #135; columna `dentist_profiles.discount_pct` borrada en la migración 231, David 2026-11-27).**
 - Se aplica por trabajo, sobre su subtotal, y se guarda en los totales del trabajo de cada cotización: %, base y monto
   (`order_quote_works`, R-108). Si también aplica sobre las líneas con precio especial lo dice el ámbito
   (`aplica_sobre_precio_especial`, R-107).
@@ -2001,9 +2001,9 @@ Sin valor por defecto, para que la captura funcione (R-59, R-60, R-63, R-75, R-8
 | `kind` | lista cerrada: `guardada`, `recotizacion`, `aceptada_portal` [I], `legado` | `legado` solo para las filas que trae la migración; `aceptada_portal`, la que acepta en el portal quien ve precios al guardar o enviar (R-233) |
 | `accepted_by`, `accepted_context_id`, `accepted_at` [I] | `uuid`, `uuid`, `timestamptz` | Obligatorias con `aceptada_portal` y vacías en las demás: quién aceptó el costo y cuándo, con la hora del servidor (R-233) |
 | `base_order_revision` | `bigint` | `orders.revision` cuando se cotizó; solo informativa: **no** decide la vigencia |
-| `priced_customer_id`, `priced_dentist_id` | `uuid` | Cliente y dentista solicitante de la cabecera que se cotizó: lo que de la cabecera cambia el precio (precio especial, descuento del dentista; el segmento ya no, C1) |
+| `priced_customer_id`, `priced_dentist_id` | `uuid` | Cliente y dentista solicitante de la cabecera que se cotizó: lo que de la cabecera cambia el precio (el precio especial; ni el segmento ni el descuento del dentista, retirados en C1 y C5) |
 | `default_price_list_id`, `customer_price_list_id` | `uuid` | FK `price_lists` usadas |
-| `segment_id`, `segment_revision`, `segment_discount_pct`, `segment_rounding_step` | | Copia de la regla del segmento usada: solo en cotizaciones guardadas antes de C1 (David 2026-11-09); ahora quedan vacías |
+| `segment_id`, `segment_revision`, `segment_discount_pct`, `segment_rounding_step` | | Copia de la regla del segmento usada: solo en cotizaciones guardadas antes de C1 (David 2026-11-09); ahora quedan vacías **Columnas borradas (migración 231, David 2026-11-27).** |
 | `pricing_settings_revision`, `dentist_discount_settings_revision`, `repetition_settings_revision` | `bigint` | Revisiones de los ámbitos usados |
 | `total` | `numeric(14,2)` | Suma de los totales de sus trabajos (R-108); vacío si alguna línea no tiene precio o algún trabajo urgente no tiene % |
 | `missing_count` | `integer` | 0 o más: líneas sin precio y trabajos urgentes sin % |
@@ -2052,7 +2052,7 @@ Sin valor por defecto, para que la captura funcione (R-59, R-60, R-63, R-75, R-8
 | `quantity` | `numeric` | Mayor que 0 (existe) |
 | `teeth`, `tooth_roles` | `smallint[]`, `text[]` | Dientes que cobra la línea y su papel, copiados |
 | `price_status` | lista cerrada: `con_precio`, `sin_precio`, `sin_cargo`, `incluido` | Obligatoria salvo en filas `legado` |
-| `price_origin` | lista cerrada: `lista`, `especial`, `segmento`, `segmento_excepcion` (los dos últimos solo en lo histórico: desde C1, David 2026-11-09, no se generan) | Vacío con `sin_precio` e `incluido` y en filas `legado` |
+| `price_origin` | lista cerrada: `lista`, `especial`, `segmento`, `segmento_excepcion` (los dos últimos solo en lo histórico: desde C1, David 2026-11-09, no se generan) | Vacío con `sin_precio` e `incluido` y en filas `legado`; la migración 231 no cambia esta restricción |
 | `price_list_id` | `uuid`, FK `price_lists` | La lista de la que salió el precio |
 | `list_unit_price`, `unit_price` | `numeric(14,2)` | Precio de lista y precio aplicado tras la procedencia (al centavo; el redondeo del segmento se retiró, C1); `unit_price` existe |
 | `carried_from_quote_revision` | `bigint` | La cotización de la que la línea conserva su precio: solo un concepto desactivado (R-59); las demás líneas toman el precio vigente al guardar (R-115) |
@@ -2098,14 +2098,14 @@ Sin valor por defecto, para que la captura funcione (R-59, R-60, R-63, R-75, R-8
   recargo, y su total. Así el recargo se calcula una sola vez, va al final y queda dentro del total que recibe cobranza
   (DP2).
 - Base del recargo = subtotal − descuento del dentista. Recargo = base × % / 100, al centavo, mitad hacia arriba. Nada
-  se aplica después del recargo.
+  se aplica después del recargo. **Retirado (C5): ya no hay descuento del dentista; las columnas `dentist_discount_*` se borraron en la migración 231, David 2026-11-27.**
 
 | Columna de `order_quote_works` (nueva) | Tipo | Restricción |
 |---|---|---|
 | `order_id`, `quote_revision`, `work_id` | `uuid`, `bigint`, `uuid` | Llave (`laboratory_id`, `order_id`, `quote_revision`, `work_id`); FK `order_quotes` y `works` |
 | `work_revision` | `bigint` | La versión del trabajo que se cotizó |
 | `subtotal` | `numeric(14,2)` | Suma de los netos de sus líneas; vacío si alguna no tiene precio |
-| `dentist_discount_pct`, `dentist_discount_base`, `dentist_discount_amount` | | Solo si el descuento del dentista aplica (R-107); monto 0 o más |
+| `dentist_discount_pct`, `dentist_discount_base`, `dentist_discount_amount` | | Solo si el descuento del dentista aplica (R-107); monto 0 o más **Columnas borradas (migración 231, David 2026-11-27).** |
 | `urgency_requested` | `boolean` | Copia de la marca del trabajo |
 | `urgency_pct`, `urgency_base`, `urgency_amount` | | Solo con urgencia: % fijado por el laboratorio (0 a 100, hasta 2 decimales; DEC-CAP-62), base y recargo; el recargo es un renglón propio, al final del desglose del trabajo (DEC-CAP-50) |
 | `urgency_set_by`, `urgency_set_at` | | Quién fijó el % y cuándo, copiados de `work_admin` |
@@ -2513,7 +2513,7 @@ capturó. Va ligada a la versión de cabecera que crea la corrección: una fila 
 | `ordenes.duplicados` (nuevo) | Ventana: valor entero mayor que 0 y unidad (`horas`, `dias_calendario` o `dias_habiles`), que elige el laboratorio (DEC-CAP-52 a) | `configuracion.gestionar` | Registrar, enviar, convertir, aceptar, repetir y editar la llave (R-209) | 409 en esos comandos |
 | `captura.cantidades` (nuevo) [I] | Tope de cantidad por línea: entero mayor que 0; opcional (DEC-CAP-97) | `configuracion.gestionar` | Validar la cantidad que se teclea en cada línea (R-248) | Sin tope: solo el formato (R-222); no responde 409 |
 | `laboratorio.calendario` (nuevo) | Días laborables de la semana; días no laborables con fecha y descripción (hasta 120); días abiertos extraordinarios; vigencia de cada cambio | `configuracion.gestionar`, `produccion.configurar` | Propuesta de fecha (R-124 y R-126) | 409 `CONFIGURACION_PENDIENTE` al proponer la fecha y al aceptar (R-124; V-060) |
-| `comercial.descuento_dentista` (nuevo) | `activo`; `aplica_sobre_precio_especial`; tope en porcentaje | `configuracion.gestionar`, `finanzas.configurar` | Cotizar (R-107 y R-108) | 409 al cotizar |
+| `comercial.descuento_dentista` (nuevo) | `activo`; `aplica_sobre_precio_especial`; tope en porcentaje | `configuracion.gestionar`, `finanzas.configurar` | Cotizar (R-107 y R-108) | 409 al cotizar **Retirado (C5, PR #135, David 2026-11-09): el ámbito ya no existe.** |
 | `ordenes.repeticion` (nuevo) | Por cada código de `motivos_repeticion`: trato de cobro (`cobro_completo`, `sin_cargo` o `descuento`) y su % si es descuento | `configuracion.gestionar`, `finanzas.configurar` | Crear la repetición y cotizarla (R-202) | 409 al crear una repetición con un motivo sin trato |
 | `ordenes.presupuestos` (nuevo) | Vigencia del presupuesto: número entero de días mayor que 0, en días calendario de la zona del laboratorio, desde la publicación [I] | `configuracion.gestionar` | Publicar presupuesto (R-165) | 409 al publicar (V-312) |
 | `captura.removible` (nuevo) | Si se muestra el aviso clínico de la unilateral | `configuracion.gestionar` | Captura del removible (R-75) | Sin valor no frena el guardado: la captura muestra un aviso muy visible de que el laboratorio no lo ha llenado (R-79; decisión 13 de cierre, David 2026-10-21) |
@@ -2600,7 +2600,7 @@ capturó. Va ligada a la versión de cabecera que crea la corrección: una fila 
 | `order_events.portal_audience`; tipos nuevos | Columna nueva | Todo comando que escribe un evento | R-172 |
 | `order_header_versions.dentition`, `customer_branch_id` (copiada del vínculo del dentista), `patient_match_key` (`requesting_dentist_license` retirada: DEC-CAP-72); CHECK de paciente e instrucciones (sin folio externo: DEC-CAP-81) | Columnas nuevas y CHECK | Alta, envío, corrección | R-30, R-33 a R-35 y R-39 |
 | `customer_branches` | Tabla nueva, con revisión | `guardarSucursal` | R-33 |
-| `dentist_profiles.discount_pct` (`professional_license` retirada: DEC-CAP-72) | Columna nueva | `guardarDentista` | R-107 |
+| `dentist_profiles.discount_pct` (`professional_license` retirada: DEC-CAP-72) | Columna nueva | `guardarDentista` | R-107 **Columna borrada (migración 231, David 2026-11-27).** |
 | `order_contexts.kind` con `clinic_staff`; disparador de restricción en `order_context_grants` (sin `orders.economy.read`) | Valor nuevo, CHECK y disparador | Funciones controladas | R-25 |
 | Restricción opcional del personal de la clínica a ciertos dentistas y sucursales, guardada con el contexto `clinic_staff` (sin asignación, toda la clínica; DEC-CAP-39); forma de tabla [I] | Tabla o columnas nuevas | `guardarUsuarioPortal` (A9) | R-25 |
 | Comando controlado A9: alta, suspensión y baja de usuarios del portal con su rol y sus concesiones (DEC-CAP-39); alta manual documentada en Keycloak hasta conectar la captura con TRV-04, ya creada (§14.0) | Función de la base, como las de 020 y 021 | `guardarUsuarioPortal` | R-17, R-25 y R-28 |
@@ -2615,7 +2615,7 @@ capturó. Va ligada a la versión de cabecera que crea la corrección: una fila 
 | `removable_size_cells` | Tabla nueva, inmutable | `guardarConcepto`, `activarCeldaRemovible` | R-75 |
 | `price_list_items.price_key` (en la llave), `zero_declared`, `zero_reason` | Columnas nuevas | `guardarPrecio` | R-100 y R-103 |
 | `customer_segments.rounding_step`; `discount_pct` sin 0 por defecto | **Retirado (C1, David 2026-11-09):** no se agrega; el segmento queda sin uso | — | R-96 (retirada) |
-| `customer_segment_scopes` | **Retirado (C1):** la tabla se conserva sin uso | — | R-96 (retirada) |
+| `customer_segment_scopes` | **Retirado (C1):** la tabla se conserva sin uso | — | R-96 (retirada) **Tabla borrada (migración 231, David 2026-11-27).** |
 | `order_tooth_states` | Tabla nueva, inmutable | Alta, envío, corrección | R-40 |
 | `work_lines` (con `line_key` estable), `work_line_teeth`, `work_line_connectors` | Tablas nuevas, inmutables | Alta, envío, corrección | R-29, R-42 y R-57 |
 | `work_versions.urgency_requested`; CHECK de instrucciones y descripción | Columna nueva y CHECK | Alta, envío, corrección; la urgencia, también la edición del laboratorio antes de producción (R-115) | R-36 y R-130 |
@@ -4983,10 +4983,10 @@ precio:
 ##### R-107 · Descuento del dentista, solo si el laboratorio lo activa · Retirada (C5, David 2026-11-09)
 
 - **Retirada (C5, David 2026-11-09; PLA-02/PLA-03, 2026-11-10):** el 10 % por pago anticipado (R-251) sustituye al descuento
-  del dentista. Se retiran `comercial.descuento_dentista` y el % de la ficha del doctor (PR #135); migración 223.
+  del dentista. Se retiran `comercial.descuento_dentista` y el % de la ficha del doctor (PR #135); migración 223. Las columnas del descuento se borraron en la migración 231 (David 2026-11-27).
   *El texto que sigue es el de la regla anterior y se conserva solo como antecedente: ya no rige.*
 
-- La política `comercial.descuento_dentista` (configuración versionada, sin valor por defecto) **debe** decir:
+- La política `comercial.descuento_dentista` (configuración versionada, sin valor por defecto) **debía** decir (retirada, C5; ya no rige):
   - si el laboratorio usa el descuento del dentista (`activo`);
   - si ese descuento aplica también sobre las líneas con precio especial (`aplica_sobre_precio_especial`);
   - su tope.
@@ -5098,7 +5098,7 @@ Las políticas de precio **deben** vivir en configuración versionada, sin valor
 | Política | Dónde | Campos | Sin configuración |
 |---|---|---|---|
 | Reglas de precio | `comercial.precios` (existe, cambia) | `precio_por_segmento` retirado (C1, David 2026-11-09); `mostrar_iva_incluido` (sin efecto). El redondeo del total deja de aplicarse a la cotización (R-110) | 409 `CONFIGURACION_PENDIENTE` al cotizar (hoy el código da por verdadero `precio_por_segmento`) |
-| Descuento del dentista | `comercial.descuento_dentista` (nuevo) | `activo`; `aplica_sobre_precio_especial`; tope en porcentaje | 409 `CONFIGURACION_PENDIENTE` al cotizar |
+| Descuento del dentista | `comercial.descuento_dentista` (nuevo) | `activo`; `aplica_sobre_precio_especial`; tope en porcentaje | 409 `CONFIGURACION_PENDIENTE` al cotizar **Retirado (C5, PR #135, David 2026-11-09): el ámbito ya no existe.** |
 | Trato de cobro de la repetición | `ordenes.repeticion` (nuevo) | por cada código del catálogo técnico `motivos_repeticion`: trato (cobro completo, sin cargo o descuento) y su % si es descuento | 409 `CONFIGURACION_PENDIENTE` al crear una repetición con un motivo sin trato |
 
 - Listas de precios, precios especiales y la tabla del removible **son datos del catálogo**, versionados y con
@@ -5385,7 +5385,7 @@ Fuente: C1, C2, C5 e I-1 (David, 2026-11-09), N2 (2026-11-09), C10 y COB-04 (202
 - **Porcentaje.** Vive en Configuración (`comercial.pago_anticipado`, `pct`), sin valor de fábrica en la instalación real y
   con el recuadro de que nada viene precargado; vacío = nadie puede aplicarlo. La semilla de desarrollo trae 10.
 - **Quién lo recibe.** El cliente de la orden: clínica, dentista independiente o técnico (R-252). Precisa «solo
-  odontólogos» de ARR-02.
+  odontólogos» de ARR-02. **Retirado (migración 232, David 2026-11-27): el técnico es un dentista más.**
 - **Condición: no debe nada** (C10: «No debe deber NADA»). Ningún cargo del cliente con saldo mayor que 0, vencido o no,
   incluido lo que está por decidir. Se revisa al cotizar y otra vez al registrar el pago (I-1), con la cuenta bloqueada.
 - **Anticipado = antes de pasar a producción.** El pago se registra ligado a la orden, antes de «Aceptar y pasar a
@@ -5462,7 +5462,7 @@ Fuente: C11 (David, 2026-11-19) en `docs/DECISIONES-RESPUESTAS-LABORATORIO-20261
   COB-02. Son clientes reales que da de alta el laboratorio; ninguno viene de fábrica ni en las semillas como dato real.
 - **Estado:** decidido el 2026-11-19, por construir. · **Marca:** [O] · **Decisiones:** C4, C5, C10, C11; ARR-02, COB-02.
 
-##### R-252 · Cliente técnico
+##### R-252 · Cliente técnico (retirado: migración 232, David 2026-11-27; el técnico es un dentista más)
 
 - El **cliente técnico** es un técnico dental por cuenta propia, con su propio laboratorio, que busca a Inovatech para
   trabajos que él no hace (David, 2026-11-10 noche). Es un tipo de cliente junto a la clínica y al dentista independiente.
@@ -10235,7 +10235,7 @@ dice «la pantalla», también se prueba en la interfaz.
 | CA-105 | R-105 | CASO-069 (Hyrax 1,400, con su descuento de 800) | Se aplica un descuento de 1,500; después, con el descuento de 800, el precio del Hyrax baja a 700 en el catálogo (ejemplo) y se recotiza | **Retirado (C5, David 2026-11-09): se verifica que no hay descuento; la API rechaza `descuento` con 400 y un descuento heredado se quita con `DESCUENTO_RETIRADO`.** Texto anterior, que ya no rige: Las dos: 422 › `DESCUENTO_MAYOR_QUE_LINEA`, con la línea, lo que queda de ella y el descuento; nada se recorta | S-09; S-41; A-08; V-083 |
 | CA-235 | R-235 | CASO-069 (Hyrax 1,400, con su descuento de 800) y CASO-021 (16.7 % en la zirconia del puente) | Se cambia el aparato de CASO-069 por otro de 700 (ejemplo) y se guarda; se cambia el material del puente de CASO-021 | **Retirado (C5, David 2026-11-09): se verifica que no hay descuento; la API rechaza `descuento` con 400 y un descuento heredado se quita con `DESCUENTO_RETIRADO`.** Texto anterior, que ya no rige: Antes de guardar, la pantalla avisa «El descuento de {línea} se quitará porque cambió {qué}»; al guardar, el descuento no pasa a la cotización nueva: CASO-069 queda en 700, sin descuento ni bloqueo; el laboratorio puede volver a aplicarlo con su motivo | S-44; V-319 |
 | CA-106 | R-106 | CASO-048 (Placa Hawley 900) | Se aplica un ajuste de +150 con motivo; sin motivo; se envía un `total` libre | **Cambia (C2, 2026-11-10 noche): el ajuste +150 se acepta; un ajuste «−» se rechaza con 400.** Texto anterior, que ya no rige: 1,050 con «ajuste» visible en la línea; sin motivo, `MOTIVO_REQUERIDO`; el `total` se rechaza (400 › `CAMPO_NO_PERMITIDO`) | S-37 |
-| CA-107 | R-107 | CASO-007, su dentista con 10 % en la ficha; `comercial.descuento_dentista` activo, inactivo y sin configurar | Se cotiza en los tres casos; en S-11 con 10 % y `aplica_sobre_precio_especial` falso y verdadero | **Retirado (C5, David 2026-11-09): se verifica que no hay descuento; la API rechaza `descuento` con 400 y un descuento heredado se quita con `DESCUENTO_RETIRADO`.** Texto anterior, que ya no rige: Activo: 900 − 90 = 810, 30 % = 243, total 1,053, con la línea «Descuento del dentista 10 % sobre $900». Inactivo: 1,170. Sin configurar: 409 `CONFIGURACION_PENDIENTE`. S-32: 3,657 y 3,402 | S-06; S-31; S-32 |
+| CA-107 | R-107 | CASO-007, su dentista con 10 % en la ficha; `comercial.descuento_dentista` activo, inactivo y sin configurar | Se cotiza en los tres casos; en S-11 con 10 % y `aplica_sobre_precio_especial` falso y verdadero | **Retirado (C5, David 2026-11-09): se verifica que no hay descuento; la API rechaza `descuento` con 400 y un descuento heredado se quita con `DESCUENTO_RETIRADO`.** Texto anterior, que ya no rige: Activo: 900 − 90 = 810, 30 % = 243, total 1,053, con la línea «Descuento del dentista 10 % sobre $900». Inactivo: 1,170. Sin configurar: 409 `CONFIGURACION_PENDIENTE`. S-32: 3,657 y 3,402 | S-06; S-31; S-32 **Columnas del descuento borradas (migración 231, David 2026-11-27).** |
 | CA-108 | R-108 | CASO-007 urgente al 30 % y CASO-057 con 30 % solo en implantes; un trabajo urgente con importe ya calculado de 1,500 (ejemplo de David) | Se cotiza con descuento del dentista, con segmento Convenio (retirado por C1, David 2026-11-09) y con descuento de línea; se cotiza CASO-057; se fija 20 % en el de 1,500 | **Cambia (C5): sin descuento del dentista; la base es el subtotal.** Texto anterior, que ya no rige: La base del recargo va después de todos los descuentos: 1,053, 1,066 y 1,053. CASO-057: implantes 2,100 + 630, fija 1,700, total 4,430. Cada cotización guarda por trabajo subtotal, descuento del dentista, base, %, recargo, quién fijó el % y total. El de 1,500: renglón «Urgencia 20 % sobre $1,500.00 = $300.00» y total 1,800; ninguna línea queda fuera de la base | S-06; S-07; S-08; S-27; S-42 |
 | CA-109 | R-109 | CASO-024 urgente | Se fija 30 %, se cambia a 25 % | El desglose del trabajo tiene una línea «Urgencia 30 % sobre $1,900 = $570», total 2,470; al cambiar a 25 % la cotización nueva lleva una sola línea de recargo, 475, total 2,375 | T-CLI-22 |
 | CA-110 | R-110 | Una línea de 55 con 7.3 % de descuento y otra de 4.35 con 50 % | Se cotiza y se lee la respuesta JSON | 4.015 → 4.02 (neto 50.98) y 2.175 → 2.18, mitad hacia arriba al calcular; el total es la suma exacta; todo importe viaja como texto con 2 decimales y se guarda `numeric(14,2)`; ningún campo de dinero es número flotante | S-10 |
@@ -10251,7 +10251,7 @@ dice «la pantalla», también se prueba en la interfaz.
 | CA-119 | R-119 | CASO-049 aceptado con un pago de 1,100; incorporación «Orden completa»; una repetición con motivo sin cargo; CASO-049 y CASO-050 en otra orden con incorporación «Por trabajos» | Se acepta; pasa a producción; se acepta la repetición; en la orden «Por trabajos» pasa la fija y después el removible | Aceptar no crea cargo y el pago queda como anticipo sin aplicar; al pasar a producción nace un solo cargo con el importe congelado y su desglose; la repetición sin cargo no crea cargo y dice por qué. Con «Por trabajos», al pasar la fija nace un solo cargo por el importe congelado de toda la orden; al pasar el removible no nace otro (DEC-CAP-36) | §14.13 |
 | CA-251 | R-251 | Orden de un cliente sin ningún saldo; otro con un cargo por vencer; `comercial.pago_anticipado` vacío y con 10 | Se registra un anticipo exacto antes de producción; uno parcial; uno después; Caja valida, rechaza antes y después de producción | Exacto y sin saldo: el cargo nace con el 10 % y el pago se le aplica primero, aunque después aparezca un adeudo; con saldo al registrar: 422 `ADEUDO`; parcial: 422 `ANTICIPO_NO_CUBRE`; sin %: 422 `SIN_PORCENTAJE`; después de producción: 409 `EN_PRODUCCION`; en ningún rechazo se crea pago; rechazo antes de producción: sin 10 %, pago reversado y aviso; rechazo después: el cargo queda, solo se reversa el pago | — |
 | CA-253 | R-253 | Una clínica en «Volumen» con un cargo vencido; un doctor en «Pago semanal» con y sin saldo; un cliente sin grupo; `comercial.pago_anticipado` vacío y con 10; una orden con anticipo por validar y otra con anticipo validado | Pasan a producción órdenes de cada uno; el cliente con anticipo entra a «Volumen» antes de producción; un cliente pasa de «Pago semanal» a «Volumen» y otro de «Volumen» a sin grupo; se intenta dejar a un cliente en dos grupos; se asigna con y sin el permiso; se agrega o cambia de grupo sin confirmar los días de crédito y luego confirmándolos o cambiándolos; se intenta registrar un anticipo de pronto pago para un cliente de «Volumen»; el administrador de la clínica y el dentista independiente abren la orden en el portal; dos operaciones a la vez: dos asignaciones del mismo cliente, y un cambio de grupo mientras su orden pasa a producción | «Volumen» con 10: el cargo nace con el descuento aunque deba y Recepción no ve el pronto pago; anticipo de pronto pago para «Volumen»: 409; sin confirmar los días de crédito no se guarda, y al guardar quedan los confirmados o cambiados (sin valor de fábrica ni plazo del grupo); en el portal, quienes ven precios ven el descuento, su etiqueta y el total con descuento en pronto pago y en «Volumen»; sin %: sin descuento; con anticipo y entrada a «Volumen»: un solo descuento y el anticipo se aplica como pago; «Pago semanal» y sin grupo: solo pronto pago; los cambios rigen solo para órdenes que pasan después y los cargos ya nacidos no cambian; dos grupos: no se puede, queda uno; sin permiso: 403; cada alta, cambio o baja en bitácora con motivo y aviso a quienes tienen el permiso de asignar grupos; a la vez: una asignación gana y la otra recibe 409, y el cargo corresponde al grupo vigente al pasar, nunca con dos descuentos (decidido el 2026-11-19, por construir) | — |
-| CA-252 | R-252 | Alta de una cuenta propia con «Es técnico con laboratorio propio» | Se captura una orden y se registra su anticipo | Nace la ficha de doctor con el mismo nombre; la orden va a su nombre; se ve «Técnico»; recibe el 10 % como cualquier cliente | — |
+| CA-252 | R-252 | Alta de una cuenta propia con «Es técnico con laboratorio propio» | Se captura una orden y se registra su anticipo | Nace la ficha de doctor con el mismo nombre; la orden va a su nombre; se ve «Técnico»; recibe el 10 % como cualquier cliente | — **Retirado (migración 232, David 2026-11-27): el técnico es un dentista más.** |
 | CA-120 | R-120 | CASO-007 urgente | Fija el % un usuario sin `ordenes.revisar`; uno con revisar sin economía; uno con los dos; uno después del paso a producción; reenvía el mismo comando | 403; 403; se guarda con `order_events` y `audit_entries` antes y después; 409 `PRECIO_CONGELADO`; el reenvío devuelve el mismo resultado | V-086; V-090 |
 
 ### 11.6 Fechas y urgencia (R-121 a R-131, R-234, R-236 y R-237)

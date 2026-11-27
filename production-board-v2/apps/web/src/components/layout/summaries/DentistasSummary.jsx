@@ -5,7 +5,7 @@ import { useApiQuery } from '@/lib/useApi';
 import { describeError } from '@/lib/api';
 import { MetricTile, SectionLabel, LoadBar, InfoCard } from './shared';
 
-const ESTADOS = [['activo', 'Activo'], ['inactivo', 'Inactivo'], ['prospecto', 'Prospecto'], ['suspendido', 'Suspendido']];
+const ESTADOS = [['activo', 'Activo'], ['inactivo', 'Baja'], ['prospecto', 'Prospecto'], ['suspendido', 'Suspendido']];
 const ALERT_STYLE = {
   critica: { icon: AlertTriangle, cls: 'text-red-700' },
   advertencia: { icon: AlertTriangle, cls: 'text-amber-700' },
