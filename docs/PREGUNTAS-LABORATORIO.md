@@ -1,6 +1,6 @@
 # Registro único de preguntas al laboratorio
 
-Última actualización: 2026-11-26 (respuestas del laboratorio del 2026-11-19 y 2026-11-23 a Barras, Inventario y LOG-07, en `DECISIONES-RESPUESTAS-LABORATORIO-20261123.md`; 14 dudas nuevas). 2026-11-19 (INV-49, material surtido de un trabajo entregado; C11, grupos de pago; antes 2026-11-10, con las 15 decisiones de David de ese día). Fuente: los 14 informes de auditoría del 2026-11-10 contra la rama `dev`.
+Última actualización: 2026-11-26 (respuestas del laboratorio del 2026-11-19 y 2026-11-23 a Barras, Inventario y LOG-07, en `DECISIONES-RESPUESTAS-LABORATORIO-20261123.md`; 10 dudas nuevas). 2026-11-19 (INV-49, material surtido de un trabajo entregado; C11, grupos de pago; antes 2026-11-10, con las 15 decisiones de David de ese día). Fuente: los 14 informes de auditoría del 2026-11-10 contra la rama `dev`.
 
 ## Qué es
 
@@ -16,6 +16,7 @@ Este archivo es la única lista de lo que falta preguntarle al laboratorio Inova
 3. Los ids originales se conservan. Si un id choca con otro del repo, aparece como «id de cuestionario» con la aclaración.
 4. Las preguntas se redactan en español sencillo y a las personas se les nombra por su puesto (director 1, director 2, asistente de dirección, jefa de producción, mensajero), nunca por nombre.
 5. Cada pregunta abierta lleva prioridad: **P1** necesaria para arrancar el ERP (captura de órdenes, producción diaria, cobro o inventario mínimo), **P2** mejora después del arranque, **P3** deseable. Una pregunta por fila; si varias piden lo mismo se fusionan y los ids fusionados quedan en «Relacionadas». No va al laboratorio lo ya decidido, lo técnico ni lo que llega mejor en archivo (eso va a «Decide David», a «Ya resuelto» o a las entregas de Arranque). Poda del 2026-11-10 aplicada a Producción, Inventario, Finanzas, Logística y Operación.
+6. Lo que el laboratorio escribió en el comentario o en los incisos prevalece sobre la letra que eligió (David, 2026-11-26). Si la letra contradice lo escrito, manda lo escrito y no se abre una duda nueva. Solo se abre una duda cuando lo escrito no contesta lo que se preguntó o le falta un dato.
 
 ## Cuestionarios web vigentes
 
@@ -24,12 +25,12 @@ Este archivo es la única lista de lo que falta preguntarle al laboratorio Inova
 | Arranque | Sin cuestionario: se borró el 2026-11-10 por orden de David (sus 3 preguntas ya están contestadas). Lo que el laboratorio debe mandar está en «Entregas del laboratorio», https://claude.ai/artifact/RAJdLA2uRqwVMrUL8n5MYT | 2026-11-10 |
 | Captura | sin cuestionario (nada abierto para el laboratorio) | |
 | Producción | https://claude.ai/artifact/PpfJ2138kTs9q7azifWX66 (15 abiertas) | Revisado el 2026-11-19 |
-| Inventario | https://claude.ai/artifact/AGjb3vfE7YjJHJCgmLccWM (9) | Contestado el 2026-11-19; por regenerar con las 10 abiertas de hoy |
+| Inventario | https://claude.ai/artifact/AGjb3vfE7YjJHJCgmLccWM (9) | Contestado el 2026-11-19; por regenerar con las 7 abiertas de hoy |
 | Finanzas | sin cuestionario (nada abierto para el laboratorio) | |
 | Logística | https://claude.ai/artifact/Cojf1sAbJHAx3wKfikdP1U (1) | Contestado el 2026-11-19; sin abiertas |
 | Operación | sin cuestionario (nada abierto; el de SJN314JyJvt99iisQzCwAA se retira, David, 2026-11-19) | |
 | Plataforma | sin cuestionario (nada abierto para el laboratorio) | |
-| Barras | https://claude.ai/artifact/WkLgVoQM5HwrYcyBzFPu4P (11) | Contestado el 2026-11-23; por regenerar con las 5 abiertas de hoy |
+| Barras | https://claude.ai/artifact/WkLgVoQM5HwrYcyBzFPu4P (11) | Contestado el 2026-11-23; por regenerar con las 4 abiertas de hoy |
 
 ### Cómo se regeneran los cuestionarios
 
@@ -193,11 +194,8 @@ Prioridad: **P1** necesaria para arrancar el ERP (captura de órdenes, producci�
 | id | Prioridad | Pregunta | Hoy (verificado contra dev) | Opciones | Relacionadas | Origen |
 |---|---|---|---|---|---|---|
 | REC-18 | P1 | **Discos blancos de zirconia.** Nos dijeron que usan discos de color y también discos blancos, según el caso (REC-01). Los blancos, ¿se pintan con líquido colorante antes de meterlos al horno? **Para entenderla:** Si se pintan, el líquido es un material más que se descuenta del almacén. | No tiene recetas. | **A** Sí, se pintan con líquido; **B** No, se usan blancos | REC-01 | Laboratorio, 2026-11-19 · REC-01 |
-| REC-19 | P1 | **NPG o NPG+2.** Nos dijeron que usan cromo-cobalto en metal-cerámica y metal-porcelana, y NPG o NPG+2 en coronas e incrustaciones metálicas «dependiendo de la indicación del dr» (REC-03). ¿El doctor escribe en la orden si quiere NPG o NPG+2? | La orden no pide el metal. | **A** Sí, el doctor lo indica en la orden; **B** No, lo decide el laboratorio | REC-03 | Laboratorio, 2026-11-19 · REC-03 |
-| INV-50 | P2 | **Precio del material: ¿cada compra o fijo?** Eligieron «precio de cada compra», pero escribieron que el precio no cambia hasta el año siguiente porque compran al mismo proveedor (INV-11). ¿Cuál de las dos usamos? | No tiene ninguna forma elegida. | **A** Precio de cada compra; **B** Precio fijo que nosotros ponemos | INV-11 | Laboratorio, 2026-11-19 · INV-11 |
 | INV-51 | P2 | **Caducidad y consumo.** (a) Nos dijeron que el material no caduca aunque traiga fecha (INV-12 a). ¿Quieren algún aviso por esa fecha, o ninguno? (b) Para saber cuánto gastan al día, ¿cuántos días hacia atrás contamos? (la respuesta de INV-12 b hablaba de caducidad). | No hay valores: sin ellos estos avisos no aparecen. | **A** Ningún aviso de caducidad; días de consumo en el comentario; **B** Sí quieren aviso (días en el comentario) | INV-12 | Laboratorio, 2026-11-19 · INV-12 |
 | INV-52 | P2 | **El 33 %.** Nos dijeron «el mínimo lo podemos estipular cuando queda un 33 % del material» (INV-12 c). ¿El 33 % es el mínimo de cada material, o el punto desde el que es urgente cuando ya bajó del mínimo? **Para entenderla:** Hoy el mínimo se calcula con lo que gastan al día y lo que tarda el proveedor; el punto urgente es un porcentaje de ese mínimo. | Mínimo calculado (D22); el porcentaje urgente no tiene valor. | **A** Es el punto urgente: un tercio del mínimo; **B** Es el mínimo: un tercio de lo que se compra | INV-12; INV-08 | Laboratorio, 2026-11-19 · INV-12 |
-| INV-53 | P2 | **Motivos de pérdida.** Escribieron manipulación, rechazo en control de calidad y fallas de equipo (INV-19). Esos tres ya están en la lista. ¿Usan solo esos tres, o los de la lista y además otros? | Trae: manipulación, caducidad, contaminación, error de mezclado, falla de equipo y rechazo de calidad. | **A** Solo esos tres; **B** Los de la lista y otros (en el comentario) | INV-19 | Laboratorio, 2026-11-19 · INV-19 |
 | REC-20 | P2 | **Retenedores de los removibles.** La respuesta de REC-07 (a) habló de ortodoncia. La pregunta era por los retenedores (ganchos) de los removibles: ¿los doblan ustedes con alambre o los compran ya hechos? | No tiene recetas. | **A** Los doblamos con alambre; **B** Los compramos hechos | REC-07 | Laboratorio, 2026-11-19 · REC-07 |
 | INV-54 | P2 | **Al contar.** Nos dijeron que no debe haber diferencia, y eso ya hace el sistema (INV-28 a). Falta: (a) ¿quien cuenta ve la cantidad que dice el sistema, o cuenta sin verla? (b) Escribieron «el sistema no tiene máximos ni mínimos»: ¿hablan del sistema que usan hoy, o no quieren mínimos en el ERP? **Para entenderla:** El ERP calcula un mínimo por artículo para avisar antes de que falte. | Quien cuenta ve la cantidad; hay mínimo calculado (D22). | **A** Ven la cantidad y sí quieren mínimos; **B** Otra cosa (en el comentario) | INV-28; INV-08 | Laboratorio, 2026-11-19 · INV-28 |
 | SUP-23 | P2 | **Las 8 áreas.** Nos dieron 8 áreas: Escaneo, Diseño, Anidado/Fresado/impresión, Ajuste, Montaje/terminado, Prostodoncia/removibles, Control de calidad y Logística (SUP-10). (a) ¿Sustituyen a las 10 que cargamos de sus flujos? Recepción, Dados y Placas no aparecen. (b) ¿En qué área va cada paso: inyección, estratificado, duplicado, retenedores, cementado y modelos? | En el portal hay 10 áreas cargadas desde sus flujos. | **A** Sí, quedan las 8 (cada paso, en el comentario); **B** No, les explicamos en el comentario | SUP-10; SUP-22 | Laboratorio, 2026-11-19 · SUP-10 |
@@ -232,12 +230,12 @@ Prioridad: **P1** necesaria para arrancar el ERP (captura de órdenes, producci�
 | INV-46 | Informativo: todo es en pesos (MXN). Avísenos si compran en dólares u otra moneda (se relaciona con D14, fletes). | Laboratorio · INV-46 | informativo |
 | SUP-16 | Informativo: el sistema no tiene atributos técnicos; cada variante (tono, translucidez, espesor, cubos HT o LT) es un artículo distinto. En la plantilla de artículos, anótelas como renglones separados y diga cómo las nombran. | Laboratorio · SUP-16; DG·INV-03 | informativo |
 | INV-08 (mínimos) | Mínimo y máximo por artículo: ya decidido en D22 (mínimo calculado = consumo diario × tiempo de entrega + días de seguridad; Almacén acepta o ajusta). Del laboratorio solo se pide cuáles no pueden faltar nunca, en la plantilla de artículos. | Laboratorio · INV-08; 10-30 §3 | hecho |
-| INV-11 | Precio de cada compra (B); el comentario habla de un precio que no cambia en el año. Sigue en INV-50. | 11-23 §1 | por decidir |
+| INV-11 | Manda lo escrito sobre la letra B: «el precio no cambia, hasta el inicio del siguiente año» (cálculo semestral, mismo proveedor). | 11-23 §1 | por construir |
 | INV-12 | (a) el material no caduca; (b) sin número; (c) 33 %; (d) aviso después de 1 día hábil. (a)(b) siguen en INV-51, (c) en INV-52; (d) choca con el código (días naturales), decide David (11-23 §3, D-1). | 11-23 §1 | por decidir |
-| INV-19 | Agregar motivos propios (B): manipulación, rechazo en control de calidad, fallas de equipo, que ya están. Sigue en INV-53. | 11-23 §1 | por decidir |
+| INV-19 | Manda lo escrito: solo los tres motivos «Manipulación, rechazo en control de calidad, fallas de equipo». | 11-23 §1 | por construir |
 | INV-28 | Toda diferencia se revisa y quien cuenta ve la cantidad (B). (a) 0 % de diferencia, como hoy. (b) No contesta si ven la cantidad; dice que «el sistema no tiene máximos ni mínimos». Sigue en INV-54. | 11-23 §1 | por decidir |
 | REC-01 | Discos de color y discos blancos según el caso (sin letra). Sigue en REC-18. | 11-23 §1 | por decidir |
-| REC-03 | Cromo-cobalto en metal-cerámica y metal-porcelana; NPG y NPG+2 en coronas o incrustaciones metálicas según el doctor (B). Sigue en REC-19. | 11-23 §1 | por construir |
+| REC-03 | Manda lo escrito sobre la letra B: cromo-cobalto en metal-cerámica y metal-porcelana; NPG y NPG+2 solo en coronas o incrustaciones metálicas «dependiendo de la indicación del dr». El doctor indica cuál. | 11-23 §1 | por construir |
 | REC-07 | No hacen ortodoncia; rebases de acrílico inyectado; el esquelético se escanea, se diseña y se imprime directo a metal. Retenedores siguen en REC-20. | 11-23 §1 | por construir |
 | REC-13 | De las dos formas (C): normalmente los componentes los manda la clínica, a veces los compra el laboratorio; la orden anota cuántos implantes lleva. | 11-23 §1 | por construir |
 | SUP-10 | Área propia (B) con una lista de 8 áreas. Sigue en SUP-23. | 11-23 §1 | por decidir |
@@ -350,10 +348,9 @@ _Dudas que deja el apartado Barras del artefacto «Flujos de producción del lab
 | id | Prioridad | Pregunta | Hoy (verificado contra dev) | Opciones | Relacionadas | Origen |
 |---|---|---|---|---|---|---|
 | BAR-13 | P1 | **Prueba de CI en la barra removible.** Nos dijeron que la barra removible sí lleva prueba de rodillo (BAR-01). Su lista de precios también menciona una «prueba de CI». ¿Qué es esa prueba y en qué momento del trabajo va? **Para entenderla:** Cada prueba es un paso de la ruta en el que el trabajo sale con el dentista y vuelve; sin saber qué es, no la podemos poner. | La ruta de Barras no está publicada; la de prueba no tiene esa prueba. | Respuesta libre en el comentario | BAR-01; PRO-04 | Laboratorio, 2026-11-23 · BAR-01 |
-| BAR-14 | P2 | **¿Un caso lleva las dos pruebas?** Nos dijeron que el acabado decide la prueba: con acrílico, prueba de dientes; con zirconia, prueba de resina (BAR-07). Eligieron «no siempre», pero la regla que escribieron es fija. ¿Puede un mismo caso llevar las dos pruebas, o repetir una? | El sistema admite hasta 3 pruebas por trabajo. | **A** Nunca: una sola prueba, la que decide el acabado; **B** Sí puede pasar: díganos cuándo en el comentario | BAR-07; PRO-04 | Laboratorio, 2026-11-23 · BAR-07 |
 | BAR-15 | P1 | **Puente o barra con 4 implantes.** Nos dijeron que es barra cuando ya no quedan piezas naturales que den la mordida, pero que con 4 implantes puede ser puente (BAR-09). En ese caso, ¿quién decide si es puente o barra? | El tipo de trabajo lo elige quien captura la orden (Implante o Barras). | **A** El dentista, al capturar la orden; **B** El laboratorio, al revisar la orden | BAR-09; PRO-33 | Laboratorio, 2026-11-23 · BAR-09 |
 | BAR-16 | P1 | **Plazo de 7 días.** Nos dieron 2 días a la primera prueba, 2 a la segunda y 3 a la finalización (BAR-10). (a) ¿Vale para todos los tipos de barra, también PF1 y la removible? (b) ¿Son días del laboratorio, sin contar los días en que el trabajo está con el dentista? | Barras tiene su plazo en Configuración, sin valor de fábrica. | **A** Sí a las dos: 7 días hábiles del laboratorio para todas; **B** Cambia según el tipo, o cuentan otros días (en el comentario) | BAR-10; PRO-08 | Laboratorio, 2026-11-23 · BAR-10 |
-| BAR-17 | P1 | **Provisional de resina impresa.** Nos dijeron que el provisional no es de nylon sino de resina impresa (BAR-04). (a) Su lista de precios dice «Con provisional Nylon»: ¿donde dice nylon debe decir resina impresa, con el mismo precio? (b) ¿Cuándo se entrega el provisional: antes de la barra o junto con ella? | El catálogo de la lista de precios trae «Nylon». | **A** Sí, es resina impresa con el mismo precio (cuándo se entrega, en el comentario); **B** No, les explicamos en el comentario | BAR-04; PRO-04 | Laboratorio, 2026-11-23 · BAR-04 |
+| BAR-17 | P1 | **¿Cuándo se entrega el provisional?** Nos dijeron que el provisional va dentro de la barra y es de PMMA o de resina impresa, no de nylon (BAR-04). ¿Se entrega antes de la barra, mientras se termina, o junto con ella? | El flujo de Barras no tiene ningún paso del provisional. | **A** Antes de la barra; **B** Junto con la barra; **C** Otro momento (en el comentario) | BAR-04; PRO-04 | Laboratorio, 2026-11-23 · BAR-04 |
 
 ### Ya resuelto
 
@@ -363,9 +360,9 @@ _Dudas que deja el apartado Barras del artefacto «Flujos de producción del lab
 | BAR-01 | Sí lleva prueba de rodillo, como dice la lista de precios (B). Qué es la prueba de CI sigue en BAR-13. | 11-23 §1 | por construir |
 | BAR-02 | Sí: metálico quiere decir titanio y van en ese orden (A); «el metal para barras por default debe ser titanio». | 11-23 §1 | por construir |
 | BAR-03 | P1 = PF1 y P2-P3 = PF2/PF3, y lo indica el dentista en la orden (A). | 11-23 §1 | por construir |
-| BAR-04 | El provisional va dentro de la barra y cambia el precio (A); PMMA de larga duración o resina impresa de corta, «no es nylon». Lista de precios y entrega en BAR-17. | 11-23 §1 | por construir |
+| BAR-04 | El provisional va dentro de la barra y cambia el precio (A); manda lo escrito: «un provicional (pmma) es para lagar duracion en boca y el provicional impreso es de corta duracion, no es nylon es resina impresa». Donde la lista de precios dice «Nylon» es resina impresa. Cuándo se entrega sigue en BAR-17. | 11-23 §1 | por construir |
 | BAR-06 | Primero la barra primaria y después la secundaria (A). | 11-23 §1 | por construir |
-| BAR-07 | Con acabado de acrílico, prueba de dientes; con zirconia, prueba de resina (B, con regla fija en el comentario). Si un caso lleva las dos sigue en BAR-14. | 11-23 §1 | por construir |
+| BAR-07 | Manda lo escrito sobre la letra B: «si el acabado final incluye acrilico siempre sera prueba de dientes, si el acabado final incluye zi siempre sera prueba de resina». | 11-23 §1 | por construir |
 | BAR-08 | El titanio se fresa en el laboratorio (A). | 11-23 §1 | por construir |
 | BAR-09 | Barra cuando no quedan piezas naturales que determinen la relación oclusal; con 4 implantes puede ser puente (A). Quién decide sigue en BAR-15. | 11-23 §1 | por construir |
 | BAR-10 | 10 días hábiles o menos (B): 2 a la primera prueba, 2 a la segunda, 3 a la finalización. Alcance en BAR-16. | 11-23 §1 | por construir |
@@ -434,7 +431,7 @@ Los siete vigentes anteriores (Captura `9vLYYeS7f8bCiTCLubyDvj`, Producción `KX
 
 ## Conteo final
 
-Respuestas del 2026-11-19 y 2026-11-23 (`DECISIONES-RESPUESTAS-LABORATORIO-20261123.md`): de 36 (37 contando INV-49) a 30 abiertas. Se contestaron 21 (11 de Barras, 9 de Inventario y LOG-07) y entran 14 dudas que dejan esas respuestas (BAR-13 a BAR-17, INV-50 a INV-54, REC-18 a REC-20 y SUP-23). Inventario ya tenía 10 abiertas, no 9: INV-49 entró el 2026-11-19 después del conteo; queda INV-49 más 9 nuevas.
+Respuestas del 2026-11-19 y 2026-11-23 (`DECISIONES-RESPUESTAS-LABORATORIO-20261123.md`): de 36 (37 contando INV-49) a 26 abiertas. Se contestaron 21 (11 de Barras, 9 de Inventario y LOG-07) y entran 10 dudas que dejan esas respuestas (BAR-13, BAR-15, BAR-16, BAR-17, INV-51, INV-52, INV-54, REC-18, REC-20 y SUP-23). Con la regla de David del 2026-11-26 (lo escrito prevalece sobre la letra) no se abren BAR-14, INV-50, INV-53 ni REC-19. Inventario ya tenía 10 abiertas, no 9: INV-49 entró el 2026-11-19 después del conteo; queda INV-49 más 6 nuevas.
 
 Auditoría del 2026-11-19 (David: solo se pregunta lo que cambia un ajuste, una ruta, un catálogo o el código; explicar desde cero): de 52 a 36 abiertas (INV-01 resuelta en código: una sola bodega); 13 salen a «Ya resuelto» como no aplica o a «Decide David», 16 se recortan y la entrega 3.3-01 sale. Después de la poda del 2026-11-10 y de las decisiones de David del mismo día (plazos de PRO-08, ESC-G1 y la unión de LOG-03 con LOG-04). El mismo día se agregaron a Arranque COB-04 y ACC-05, seguimiento de C2/N2/I-1 y de N4/N5, y el laboratorio las contestó (11-09 §12; COB-04 (a) queda como C10).
 
@@ -443,10 +440,10 @@ Auditoría del 2026-11-19 (David: solo se pregunta lo que cambia un ajuste, una 
 | Arranque | 0 (las entregas de la tabla se piden en «Entregas del laboratorio») | 0 | 0 | 0 | 1 |
 | Captura | 0 | 0 | 0 | 0 | 0 |
 | Producción | 15 | 6 | 9 | 0 | 77 (73 del cuestionario más 4 del escáner) |
-| Inventario | 10 | 3 | 7 | 0 | 80 |
+| Inventario | 7 | 2 | 5 | 0 | 80 |
 | Finanzas | 0 | 0 | 0 | 0 | 3 |
 | Logística | 0 | 0 | 0 | 0 | 5 |
 | Operación | 0 | 0 | 0 | 0 | 7 |
 | Plataforma | 0 | 0 | 0 | 0 | 0 |
-| Barras | 5 | 4 | 1 | 0 | 0 (nuevas el 2026-11-10) |
-| **Total** | **30** | **13** | **17** | **0** | **173** |
+| Barras | 4 | 4 | 0 | 0 | 0 (nuevas el 2026-11-10) |
+| **Total** | **26** | **12** | **14** | **0** | **173** |
