@@ -4,7 +4,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400&family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&display=swap">
 <style>
-/* Layout: una columna de lectura con pestañas «Por contestar» / «Ya resuelto»; cada pregunta es una ficha con opciones y campo libre. */
+/* Layout: una columna de lectura con lo que falta contestar; cada pregunta es una ficha con opciones y campo libre. */
 :root{
   --bg:#f5f7f8; --panel:#ffffff; --ink:#18232a; --muted:#5b6a73; --line:#d9e1e5;
   --accent:#0d6e7a; --accent-soft:#e2f1f2; --accent-ink:#ffffff;
@@ -33,11 +33,8 @@ header.top p{margin:6px 0 0;color:var(--muted);max-width:64ch}
 .barra{flex:1 1 160px;height:8px;background:var(--line);border-radius:99px;overflow:hidden;min-width:120px}
 .barra i{display:block;height:100%;background:var(--ok);width:0;transition:width .3s}
 .guardado{font-size:.85rem}
+.progreso [hidden]{display:none}
 .aviso{background:var(--warn-soft);border-radius:var(--r);padding:10px 14px;font-size:.92rem}
-.tabs{display:flex;gap:6px;border-bottom:1px solid var(--line)}
-.tabs button{font:inherit;font-weight:700;background:none;border:0;border-bottom:3px solid transparent;color:var(--muted);padding:10px 14px;cursor:pointer;margin-bottom:-1px}
-.tabs button[aria-selected="true"]{color:var(--ink);border-bottom-color:var(--accent)}
-.tabs .cnt{font-variant-numeric:tabular-nums;font-weight:400;margin-left:6px;font-size:.85rem}
 .grupo{display:grid;gap:14px}
 .grupo>.rotulo{display:grid;gap:2px;padding-top:10px}
 .grupo>.rotulo h2{font-size:1.25rem}
@@ -45,9 +42,6 @@ header.top p{margin:6px 0 0;color:var(--muted);max-width:64ch}
 article.ficha{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:22px clamp(14px,3vw,28px);display:grid;gap:16px;min-width:0}
 .meta{display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:.82rem}
 .chip{border:1px solid var(--line);border-radius:999px;padding:2px 10px;color:var(--muted);font-variant-numeric:tabular-nums}
-.chip.hecho{background:var(--ok-soft);border-color:transparent;color:var(--ok);font-weight:700}
-.chip.cons{background:var(--accent-soft);border-color:transparent;color:var(--ink);font-weight:700}
-.chip.otro{background:var(--warn-soft);border-color:transparent;color:var(--ink);font-weight:700}
 article.ficha h3{font-size:1.3rem}
 .pregunta{margin:0;font-size:1.05rem;font-weight:700;max-width:66ch}
 .hoy{background:var(--bg);border-radius:8px;padding:10px 14px;font-size:.93rem;max-width:72ch;overflow-wrap:anywhere}
@@ -87,10 +81,6 @@ textarea:focus-visible,button:focus-visible,input:focus-visible,a:focus-visible{
 .entrega .ck .cab{display:grid;gap:2px;min-width:0}
 .entrega .ck .cab b{font-variant-numeric:tabular-nums}
 .entrega .ck .cab span{overflow-wrap:anywhere}
-.res-item{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:12px 14px;display:grid;gap:4px;min-width:0}
-.res-item .cab{display:flex;gap:10px;flex-wrap:wrap;align-items:baseline}
-.res-item .id{font-variant-numeric:tabular-nums;font-weight:700}
-.res-item p{margin:0;font-size:.93rem;max-width:75ch;overflow-wrap:anywhere}
 footer.pie{color:var(--muted);font-size:.85rem;border-top:1px solid var(--line);padding-top:14px}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
@@ -101,15 +91,10 @@ footer.pie{color:var(--muted);font-size:.85rem;border-top:1px solid var(--line);
   </header>
   <div class="progreso"><b id="cuenta">…</b><div class="barra" aria-hidden="true"><i id="barra"></i></div><span class="guardado" id="guardado" aria-live="polite">Se guarda solo</span></div>
   <div class="aviso" id="aviso" hidden></div>
-  <div class="tabs" role="tablist" aria-label="Secciones">
-    <button type="button" role="tab" id="t-con" aria-selected="true" aria-controls="panel-contestar">Por contestar<span class="cnt"></span></button>
-    <button type="button" role="tab" id="t-res" aria-selected="false" aria-controls="panel-resuelto">Ya resuelto<span class="cnt"></span></button>
-  </div>
-  <div id="panel-contestar" role="tabpanel" aria-labelledby="t-con" style="display:flex;flex-direction:column;gap:22px"></div>
-  <div id="panel-resuelto" role="tabpanel" aria-labelledby="t-res" style="display:flex;flex-direction:column;gap:10px" hidden></div>
-  <footer class="pie">Registro: docs/PREGUNTAS-LABORATORIO.md · generado el 2026-11-26</footer>
+  <div id="panel-contestar" style="display:flex;flex-direction:column;gap:22px"></div>
+  <footer class="pie">Actualizado el 2026-11-27</footer>
 </div>
-<script id="datos" type="application/json">{"slug":"inventario","area":"Inventario","intro":"Almacenes, valuación, recetas de consumo, conteos, mermas y alertas. Elija la opción que mejor describa cómo trabajan o escriba su propia respuesta en «Otra / comentario». Todo se guarda solo.","generado":"2026-11-26","abiertas":[{"id":"REC-18","docId":"REC-18","prioridad":"P1","titulo":"Discos blancos de zirconia","explica":["Si se pintan, el líquido es un material más que se descuenta del almacén."],"pregunta":"Nos dijeron que usan discos de color y también discos blancos, según el caso (REC-01). Los blancos, ¿se pintan con líquido colorante antes de meterlos al horno?","incisos":[],"hoy":"No tiene recetas.","opciones":[{"clave":"A","titulo":"Sí, se pintan con líquido","sugerida":false},{"clave":"B","titulo":"No, se usan blancos","sugerida":false}],"notaOpciones":"","relacionadas":"REC-01"},{"id":"INV-51","docId":"INV-51","prioridad":"P2","titulo":"Días para el consumo diario","explica":["Con lo que gastan al día y lo que tarda el proveedor, el sistema calcula el mínimo de cada material."],"pregunta":"Para saber cuánto gastan al día, ¿cuántos días hacia atrás contamos? (la respuesta de INV-12 b hablaba de caducidad).","incisos":[],"hoy":"No hay valor: sin él el consumo diario no se calcula.","opciones":[],"notaOpciones":"","relacionadas":"INV-12"},{"id":"INV-52","docId":"INV-52","prioridad":"P2","titulo":"El 33 %","explica":["El mínimo es la cantidad a la que el sistema avisa que hay que comprar."],"pregunta":"Nos dijeron «el mínimo lo podemos estipular cuando queda un 33 % del material, 1/3 parte del total» (INV-12 c). ¿De qué total es ese tercio: de lo que compran cada vez, de lo que gastan en un tiempo (cuánto), u otro?","incisos":[],"hoy":"Mínimo calculado; el 33 % no está configurado.","opciones":[],"notaOpciones":"","relacionadas":"INV-12; INV-08"},{"id":"REC-20","docId":"REC-20","prioridad":"P2","titulo":"Retenedores de los removibles","explica":[],"pregunta":"La respuesta al inciso a de REC-07 habló de ortodoncia. La pregunta era por los retenedores (ganchos) de los removibles: ¿los doblan ustedes con alambre o los compran ya hechos?","incisos":[],"hoy":"No tiene recetas.","opciones":[{"clave":"A","titulo":"Los doblamos con alambre","sugerida":false},{"clave":"B","titulo":"Los compramos hechos","sugerida":false}],"notaOpciones":"","relacionadas":"REC-07"},{"id":"INV-54","docId":"INV-54","prioridad":"P2","titulo":"Máximos y mínimos","explica":["El ERP calcula un mínimo por artículo para avisar antes de que falte."],"pregunta":"Escribieron «el sistema no tiene máximos ni mínimos» (INV-28 b). ¿Hablan del sistema que usan hoy, o no quieren mínimos en el ERP?","incisos":[],"hoy":"Hay mínimo calculado.","opciones":[{"clave":"A","titulo":"Hablan del sistema de hoy: sí quieren mínimos","sugerida":false},{"clave":"B","titulo":"No quieren mínimos en el ERP","sugerida":false},{"clave":"C","titulo":"Otra cosa (en el comentario)","sugerida":false}],"notaOpciones":"","relacionadas":"INV-28; INV-08"},{"id":"SUP-23","docId":"SUP-23","prioridad":"P2","titulo":"En qué área va cada paso","explica":[],"pregunta":"Sus áreas son 8: Escaneo, Diseño, Anidado/Fresado/impresión, Ajuste, Montaje/terminado, Prostodoncia/removibles, Control de calidad y Logística (SUP-10). ¿En cuál de ellas va cada uno de estos pasos: inyección, estratificado, duplicado, retenedores, cementado y modelos?","incisos":[],"hoy":"Sus 8 áreas sustituyen a las 10 que cargamos de sus flujos; faltan ubicar estos pasos.","opciones":[],"notaOpciones":"","relacionadas":"SUP-10; SUP-22"},{"id":"INV-49","docId":"INV-49","prioridad":"P1","titulo":"Material surtido de un trabajo que ya se entregó","explica":[],"pregunta":"Cuando se entrega un trabajo y en producción quedó material surtido que nadie registró como usado:","incisos":[{"k":"a","texto":"¿normalmente se usó todo o sobra y se regresa?"},{"k":"b","texto":"¿quién lo aclara y en cuánto tiempo?"},{"k":"c","texto":"¿se puede entregar el trabajo antes de aclararlo?"}],"hoy":"La entrega cancela solo lo que estaba por surtir. Lo surtido queda en Inventarios › Material entregado con aviso a Almacén, que lo declara usado, perdido (con motivo) o devuelto. Mientras no lo aclare, la auditoría lo marca.","opciones":[{"clave":"A","titulo":"Se entrega y Almacén lo aclara después, como hoy","sugerida":true},{"clave":"B","titulo":"No se entrega hasta aclararlo","sugerida":false},{"clave":"C","titulo":"Al entregar, lo surtido se da por usado","sugerida":false}],"notaOpciones":"","relacionadas":"INV-18, INV-25"}],"entregas":[],"resueltas":[{"id":"INV-01","decision":"Dónde guardan el material: en una sola bodega (lo dijo el laboratorio; 2026-11-19). La instalación crea el almacén «Bodega»; el material en revisión se aparta con la retención por lote (cuarentena).","estado":"resuelta en código"},{"id":"INV-18","decision":"Material devuelto o sobrante: espera retenido por lote en la bodega (INV-01); quién decide se asigna con roles (2026-11-19).","estado":"no aplica"},{"id":"SUP-1","decision":"Unidad de cobro: la da su lista de precios (por pieza, por arcada, unilateral y bilateral) (2026-11-19).","estado":"no aplica"},{"id":"SUP-14","decision":"Pesar y medir: la equivalencia va en la plantilla de artículos; báscula y anotar a mano no configuran nada (2026-11-19).","estado":"no aplica"},{"id":"INV-39","decision":"Códigos y anaquel: pide funciones que no existen; el material está en una sola bodega (INV-01) (2026-11-19).","estado":"no aplica"},{"id":"SUP-18","decision":"Materiales especiales: pide funciones que no existen (vida útil de fresas, caducidad al abrir, material por máquina) (2026-11-19).","estado":"no aplica"},{"id":"D4","decision":"A: «Solo cancelar, como hoy»","estado":"hecho"},{"id":"D5","decision":"Cómo se marcan los artículos","estado":"por construir"},{"id":"D6","decision":"Depende de los roles nuevos","estado":"por construir"},{"id":"D10, D12, D13, D14, D21, D22, D25","decision":"Decididas","estado":"por construir"},{"id":"D19, D23","decision":"Como hoy","estado":"hecho"},{"id":"INV-24","decision":"Construido","estado":"hecho"},{"id":"REC-15, REC-16, REC-17, X6, X11","decision":"No aplican","estado":"no aplica"},{"id":"INV-16","decision":"Informativo: las compras se aprueban por los directores (sin suplentes), el aprobador de otra persona ya está decidido y la tolerancia de recepción es 0 %, un solo porcentaje general. Avísenos si aceptan un pequeño excedente o si solo las compras grandes se aprueban (el criterio sale del archivo de compras).","estado":"informativo"},{"id":"INV-22, INV-23","decision":"Informativo: hoy el material se rastrea solo por lote (sin disco por disco ni número de serie; ya se definió que se usan piezas enteras) y la atribución de unidades abiertas ya está construida (INV-24). Avísenos si necesitan identificar disco por disco o algún artículo con número de serie.","estado":"informativo"},{"id":"INV-25","decision":"Quién hace qué en el almacén: no se pregunta (2026-11-19). Lo asigna el administrador del laboratorio con los roles de Configuración; el rol «Almacén» ya recibe, ajusta, surte y resuelve, y quien contó no aprueba su propio conteo. Relacionadas: INV-15, INV-36, INV-28","estado":"no aplica"},{"id":"INV-26 (traslado)","decision":"Informativo: el traspaso entre almacenes es instantáneo. El laboratorio trabaja en un solo local: la pregunta de sedes no aplica (2026-11-19).","estado":"informativo"},{"id":"INV-36","decision":"Informativo: con sobrante, solo quien ajusta el inventario (Almacén) puede cerrar un disco o frasco abierto. Avísenos si también el técnico debe poder cerrarlo.","estado":"informativo"},{"id":"INV-37","decision":"Informativo: ante el retiro de un lote por el fabricante (recall), el sistema calcula a quién afecta; el aviso a las clínicas es manual, con constancia. Avísenos si lo quieren desde el sistema.","estado":"informativo"},{"id":"INV-42","decision":"Informativo: no hay almacenes restringidos; el traspaso es solo de Almacén. Avísenos si algún almacén debe ser de uso restringido.","estado":"informativo"},{"id":"INV-43","decision":"Informativo: se asume que no se guardan piezas fabricadas (modelos, aditamentos) como existencia. Avísenos si sí.","estado":"informativo"},{"id":"INV-45, INV-48","decision":"Informativo: la calificación de proveedores es manual A/B/C, sin evaluación por criterios; el flujo de solicitud, cotizaciones, selección y orden no exige un mínimo de cotizaciones. Las compras se piden y se siguen por WhatsApp y las hacen el director 1 (ordinarias) y la asistente de dirección (extraordinarias). Avísenos si quieren evaluación por criterios o un mínimo de cotizaciones.","estado":"informativo"},{"id":"INV-46","decision":"Informativo: todo es en pesos (MXN). Avísenos si compran en dólares u otra moneda (se relaciona con los fletes).","estado":"informativo"},{"id":"SUP-16","decision":"Informativo: el sistema no tiene atributos técnicos; cada variante (tono, translucidez, espesor, cubos HT o LT) es un artículo distinto. En la plantilla de artículos, anótelas como renglones separados y diga cómo las nombran.","estado":"informativo"},{"id":"INV-08 (mínimos)","decision":"Mínimo y máximo por artículo: ya decidido (mínimo calculado = consumo diario × tiempo de entrega + días de seguridad; Almacén acepta o ajusta). Del laboratorio solo se pide cuáles no pueden faltar nunca, en la plantilla de artículos.","estado":"hecho"},{"id":"INV-11","decision":"Se usa el precio de cada compra (B), que lo escrito no contradice: «siempre se procura adquirir el material con el mismo proveedor, por lo tanto el precio no cambia, hasta el inicio del siguiente año» (2026-11-26). «Hacemos el cálculo semestral, aproximadamente» se anota tal cual.","estado":"por construir"},{"id":"INV-12","decision":"(a) No quieren aviso de caducidad: «el material no caduca» (2026-11-26). (b) Sin número: sigue en INV-51. (c) Llaman «mínimo» al 33 %; a qué total se aplica sigue en INV-52. (d) Aviso después de 1 día hábil, contando solo días hábiles.","estado":"(a) sin cambio; (d) por construir; (b) y (c) esperan respuesta"},{"id":"INV-19","decision":"Eligieron agregar motivos propios (B), pero los tres que escribieron («Manipulación, rechazo en control de calidad, fallas de equipo») ya están en la lista: no hay motivos nuevos y la lista de 7 se queda (2026-11-26).","estado":"sin cambio"},{"id":"INV-28","decision":"Toda diferencia se revisa y quien cuenta ve la cantidad (B). (a) 0 % de diferencia, como hoy. (b) la letra B (ven la cantidad) vale, porque lo escrito no la contradice (2026-11-26). Lo de «el sistema no tiene máximos ni mínimos» sigue en INV-54.","estado":"hecho; INV-54 espera respuesta"},{"id":"REC-01","decision":"Discos de color y discos blancos según el caso (sin letra). Sigue en REC-18.","estado":"por decidir"},{"id":"REC-03","decision":"Manda lo escrito sobre la letra B: cromo-cobalto en metal-cerámica y metal-porcelana; NPG y NPG+2 solo en coronas o incrustaciones metálicas «dependiendo de la indicación del dr». El doctor indica cuál.","estado":"por construir"},{"id":"REC-07","decision":"No hacen ortodoncia; rebases de acrílico inyectado; el esquelético se escanea, se diseña y se imprime directo a metal. Retenedores siguen en REC-20.","estado":"por construir"},{"id":"REC-13","decision":"De las dos formas (C): normalmente los componentes los manda la clínica, a veces los compra el laboratorio; la orden anota cuántos implantes lleva.","estado":"por construir"},{"id":"SUP-10","decision":"Área propia (B) con una lista de 8 áreas, que sustituyen a las 10 cargadas (2026-11-26). En qué área va cada paso sigue en SUP-23.","estado":"por construir; SUP-23 espera respuesta"}]}</script>
+<script id="datos" type="application/json">{"slug":"inventario","area":"Inventario","intro":"Almacenes, valuación, recetas de consumo, conteos, mermas y alertas. Elija la opción que mejor describa cómo trabajan o escriba su propia respuesta en «Otra / comentario». Todo se guarda solo.","generado":"2026-11-27","abiertas":[{"id":"REC-18","docId":"REC-18","prioridad":"P1","titulo":"Discos blancos de zirconia","explica":["Si se pintan, el líquido es un material más que se descuenta del almacén."],"pregunta":"Nos dijeron que usan discos de color y también discos blancos, según el caso. Los blancos, ¿se pintan con líquido colorante antes de meterlos al horno?","incisos":[],"hoy":"No tiene recetas.","opciones":[{"clave":"A","titulo":"Sí, se pintan con líquido","sugerida":false},{"clave":"B","titulo":"No, se usan blancos","sugerida":false}],"notaOpciones":""},{"id":"INV-51","docId":"INV-51","prioridad":"P2","titulo":"Días para el consumo diario","explica":["Con lo que gastan al día y lo que tarda el proveedor, el sistema calcula el mínimo de cada material."],"pregunta":"Para saber cuánto gastan al día, ¿cuántos días hacia atrás contamos? (su respuesta anterior hablaba de caducidad).","incisos":[],"hoy":"No hay valor: sin él el consumo diario no se calcula.","opciones":[],"notaOpciones":""},{"id":"INV-52","docId":"INV-52","prioridad":"P2","titulo":"El 33 %","explica":["El mínimo es la cantidad a la que el sistema avisa que hay que comprar."],"pregunta":"Nos dijeron «el mínimo lo podemos estipular cuando queda un 33 % del material, 1/3 parte del total». ¿De qué total es ese tercio: de lo que compran cada vez, de lo que gastan en un tiempo (cuánto), u otro?","incisos":[],"hoy":"Mínimo calculado; el 33 % no está configurado.","opciones":[],"notaOpciones":""},{"id":"REC-20","docId":"REC-20","prioridad":"P2","titulo":"Retenedores de los removibles","explica":[],"pregunta":"Una respuesta anterior habló de ortodoncia. La pregunta era por los retenedores (ganchos) de los removibles: ¿los doblan ustedes con alambre o los compran ya hechos?","incisos":[],"hoy":"No tiene recetas.","opciones":[{"clave":"A","titulo":"Los doblamos con alambre","sugerida":false},{"clave":"B","titulo":"Los compramos hechos","sugerida":false}],"notaOpciones":""},{"id":"INV-54","docId":"INV-54","prioridad":"P2","titulo":"Máximos y mínimos","explica":["El ERP calcula un mínimo por artículo para avisar antes de que falte."],"pregunta":"Escribieron «el sistema no tiene máximos ni mínimos». ¿Hablan del sistema que usan hoy, o no quieren mínimos en el ERP?","incisos":[],"hoy":"Hay mínimo calculado.","opciones":[{"clave":"A","titulo":"Hablan del sistema de hoy: sí quieren mínimos","sugerida":false},{"clave":"B","titulo":"No quieren mínimos en el ERP","sugerida":false},{"clave":"C","titulo":"Otra cosa (en el comentario)","sugerida":false}],"notaOpciones":""},{"id":"SUP-23","docId":"SUP-23","prioridad":"P2","titulo":"En qué área va cada paso","explica":[],"pregunta":"Sus áreas son 8: Escaneo, Diseño, Anidado/Fresado/impresión, Ajuste, Montaje/terminado, Prostodoncia/removibles, Control de calidad y Logística. ¿En cuál de ellas va cada uno de estos pasos: inyección, estratificado, duplicado, retenedores, cementado y modelos?","incisos":[],"hoy":"Sus 8 áreas sustituyen a las 10 que cargamos de sus flujos; faltan ubicar estos pasos.","opciones":[],"notaOpciones":""},{"id":"INV-49","docId":"INV-49","prioridad":"P1","titulo":"Material surtido de un trabajo que ya se entregó","explica":[],"pregunta":"Cuando se entrega un trabajo y en producción quedó material surtido que nadie registró como usado:","incisos":[{"k":"a","texto":"¿normalmente se usó todo o sobra y se regresa?"},{"k":"b","texto":"¿quién lo aclara y en cuánto tiempo?"},{"k":"c","texto":"¿se puede entregar el trabajo antes de aclararlo?"}],"hoy":"La entrega cancela solo lo que estaba por surtir. Lo surtido queda en Inventarios › Material entregado con aviso a Almacén, que lo declara usado, perdido (con motivo) o devuelto. Mientras no lo aclare, la auditoría lo marca.","opciones":[{"clave":"A","titulo":"Se entrega y Almacén lo aclara después, como hoy","sugerida":true},{"clave":"B","titulo":"No se entrega hasta aclararlo","sugerida":false},{"clave":"C","titulo":"Al entregar, lo surtido se da por usado","sugerida":false}],"notaOpciones":""}],"entregas":[]}</script>
 <script>
 (function(){
   const DATA = JSON.parse(document.getElementById('datos').textContent);
@@ -194,7 +179,7 @@ footer.pie{color:var(--muted);font-size:.85rem;border-top:1px solid var(--line);
       cont.append(el('h4', {text: 'Elija una opción'}));
       for (const o of q.opciones){
         const b = el('button', {type: 'button', class: 'op', role: 'radio', 'aria-checked': 'false', 'data-k': o.clave},
-          el('span', {class: 'letra', text: o.clave}),
+          el('span', {class: 'letra', 'aria-hidden': 'true'}),
           el('span', {class: 'txt'}, o.titulo, o.sugerida ? el('span', {class: 'rec', text: 'Sugerida'}) : null));
         b.addEventListener('click', () => { est.opcion = est.opcion === o.clave ? '' : o.clave; marcar(); guardar(); });
         botones.push(b); cont.append(b);
@@ -208,7 +193,7 @@ footer.pie{color:var(--muted);font-size:.85rem;border-top:1px solid var(--line);
     com.addEventListener('input', () => { est.comentario = com.value; programar(); });
     com.addEventListener('blur', () => { if (sucio) guardar(); });
     art.append(el('div', {class: 'comentario'}, el('label', {for: cid, text: 'Otra / comentario'}), com));
-    art.append(el('div', {class: 'pie-ficha'}, estado, q.relacionadas ? el('span', {class: 'rel', text: 'Relacionadas: ' + q.relacionadas}) : null));
+    art.append(el('div', {class: 'pie-ficha'}, estado));
 
     const contada = () => !!(est.opcion || est.comentario.trim() || Object.values(est.incisos).some(v => v.trim()));
     const aplicar = d => {
@@ -235,7 +220,7 @@ footer.pie{color:var(--muted);font-size:.85rem;border-top:1px solid var(--line);
     const nota = el('input', {type: 'text', id: 'n-' + key, maxlength: '300', placeholder: 'Opcional: fecha de envío o comentario'});
     nota.addEventListener('input', () => { est.nota = nota.value; estado.textContent = 'Escribiendo…'; clearTimeout(temp); temp = setTimeout(guardar, 900); });
     nota.addEventListener('blur', () => { if (temp) guardar(); });
-    caja.append(el('label', {class: 'ck', for: 'k-' + key}, ck, el('span', {class: 'cab'}, el('b', {text: e.id}), el('span', {text: e.texto}))),
+    caja.append(el('label', {class: 'ck', for: 'k-' + key}, ck, el('span', {class: 'cab'}, e.id ? el('b', {text: e.id}) : null, el('span', {text: e.texto}))),
       nota, el('div', {class: 'pie-ficha'}, estado, el('span', {class: 'rel', text: 'Marque «Ya lo mandé» cuando lo envíe.'})));
     entregas[key] = {enviado: () => est.enviado, aplicar: d => {
       if (temp || (document.activeElement === nota)) { pintarCuenta(); return; }
@@ -247,6 +232,8 @@ footer.pie{color:var(--muted);font-size:.85rem;border-top:1px solid var(--line);
 
   function pintarCuenta(){
     const total = DATA.abiertas.length;
+    // Sin preguntas no se muestra «0 de 0»; el aviso de guardado (#guardado) sigue visible para las entregas.
+    $('#cuenta').hidden = !total; $('#barra').parentNode.hidden = !total;
     const hechas = DATA.abiertas.filter(q => fichas[q.docId] && fichas[q.docId].contada()).length;
     $('#cuenta').textContent = hechas + ' de ' + total + ' contestadas';
     $('#barra').style.width = (total ? 100 * hechas / total : 0) + '%';
@@ -267,7 +254,7 @@ footer.pie{color:var(--muted);font-size:.85rem;border-top:1px solid var(--line);
     for (const q of qs) g.append(fichaPregunta(q));
     porContestar.append(g);
   }
-  if (!DATA.abiertas.length) porContestar.append(el('p', {class: 'pista', text: 'No hay preguntas abiertas.'}));
+  if (!DATA.abiertas.length) porContestar.append(el('p', {class: 'pista', text: DATA.entregas.length ? 'No hay preguntas abiertas; abajo está lo que falta mandar.' : 'Por ahora no hay preguntas pendientes en esta área. Gracias.'}));
   if (DATA.entregas.length){
     const g = el('section', {class: 'grupo', 'aria-label': 'Lo que el laboratorio debe mandar'},
       el('div', {class: 'rotulo'}, el('h2', {text: 'Lo que el laboratorio debe mandar'}),
@@ -275,24 +262,7 @@ footer.pie{color:var(--muted);font-size:.85rem;border-top:1px solid var(--line);
     for (const e of DATA.entregas) g.append(fichaEntrega(e));
     porContestar.append(g);
   }
-  const resuelto = $('#panel-resuelto');
-  resuelto.append(el('p', {class: 'pista', text: 'Esto ya quedó decidido; si algo no coincide con cómo trabajan, escríbanlo en el comentario de la pregunta más cercana o avísenle a David.'}));
-  const clase = s => /^hecho/.test(s) ? 'hecho' : /^por construir|^en parte/.test(s) ? 'cons' : 'otro';
-  for (const r of DATA.resueltas)
-    resuelto.append(el('div', {class: 'res-item'}, el('div', {class: 'cab'}, el('span', {class: 'id', text: r.id}), el('span', {class: 'chip ' + clase(r.estado), text: r.estado})), el('p', {text: r.decision})));
-  $('#t-res .cnt').textContent = String(DATA.resueltas.length);
-  $('#t-con .cnt').textContent = String(DATA.abiertas.length + (DATA.entregas.length ? ' + ' + DATA.entregas.length : ''));
-
-  // ---------- Pestañas (hash #por-contestar / #ya-resuelto) ----------
-  function pestana(){
-    const res = location.hash === '#ya-resuelto';
-    $('#t-con').setAttribute('aria-selected', String(!res)); $('#t-res').setAttribute('aria-selected', String(res));
-    $('#panel-contestar').hidden = res; $('#panel-resuelto').hidden = !res;
-  }
-  $('#t-con').addEventListener('click', () => { location.hash = 'por-contestar'; });
-  $('#t-res').addEventListener('click', () => { location.hash = 'ya-resuelto'; });
-  window.addEventListener('hashchange', pestana);
-  pestana(); pintarCuenta();
+  pintarCuenta();
 
   // ---------- Base ----------
   const aviso = $('#aviso');

@@ -95,7 +95,7 @@ for (const [slug, a] of Object.entries(AREAS)) {
   const s = seccion(a.n);
   const ab = abiertas(s);
   const res = resueltas(s);
-  const out = { slug, area: a.area, titulo: a.titulo, intro: a.intro, generado: '2026-11-26', abiertas: ab, entregas: [], resueltas: res };
+  const out = { slug, area: a.area, titulo: a.titulo, intro: a.intro, generado: '2026-11-27', abiertas: ab, entregas: [], resueltas: res };
   if (slug === 'arranque') {
     const rows = tablas(s, '**Entregas pendientes').filter(r => r.length === 3);
     out.entregas = rows.map(r => ({ key: 'ENT-' + r[0].match(/^[A-Z0-9.]+-?\w*/)[0].replace(/[^A-Za-z0-9-]+/g, '-'), id: clean(r[0]), texto: clean(r[1]) }));
