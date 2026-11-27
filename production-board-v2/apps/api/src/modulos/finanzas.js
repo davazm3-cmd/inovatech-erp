@@ -6,6 +6,7 @@ import {customerContext} from '../customer-access.js';
 import {readRoute, commandRoute, receiptFrom, labScope, revision, shortText, optionalText, fail, guarded, audit, notify, isoDate,
   labToday, currentSettings, requireSettings, isoText, atText, cursorFor, page, AT, ID, cursorParam, limitParam} from '../comun.js';
 import {registrarEntidadArchivo} from '../dominio/archivos.js';
+import {anticipoDePagoBloqueado, rechazarAnticipoPorReverso} from '../dominio/pago-anticipado.js';
 import {registrarTareaPlanificador} from '../planificador.js';
 import {FACTURAS_CTE, RECEPCIONES_CTE} from '../dominio/finanzas-cxp.js';
 import {SALDOS_CTE, PAGOS_CTE, ESTADO_PAGO_SQL, ESTADO_CARGO_SQL, DIAS_VENCIDO_SQL, TRAMO_SQL, patronBusqueda, revisionEsperada, avanzarCuenta,
@@ -641,10 +642,12 @@ export async function registrar({app, pool, config}) {
     name: 'reversarPago', params: idParam, permissions: ['finanzas.reversar'],
     schema: z.strictObject({expected_account_revision: revision, reason: shortText(500)}),
     receipt: receiptFrom({operation_id: z.string(), payment_id: z.string(), folio: z.string(), reversed: z.boolean(), cargos_restituidos: z.string(),
-      account_revision: z.string()}),
+      account_revision: z.string(), anticipo: z.enum(['rechazado', 'validado']).optional()}),
     execute: async ({client: c, auth, key, params, body}) => {
       const base = (await c.query('SELECT customer_id FROM payments WHERE laboratory_id=$1 AND id=$2', [config.labId, params.id])).rows[0];
       if (!base) fail(404, 'NO_ENCONTRADO');
+      // Si el pago es anticipo de una orden, la orden se bloquea antes que la cuenta, como en la revisión de Caja.
+      const anticipo = await anticipoDePagoBloqueado(c, config, params.id);
       // Orden de bloqueo común a todos los comandos de dinero: primero la cuenta del cliente, después el pago.
       await revisionEsperada(c, config, base.customer_id, body.expected_account_revision);
       const pago = (await c.query('SELECT folio,amount::text AS amount,reversed_at FROM payments WHERE laboratory_id=$1 AND id=$2 FOR NO KEY UPDATE',
@@ -666,6 +669,7 @@ export async function registrar({app, pool, config}) {
       }
       await c.query(`UPDATE payments SET reversed_at=clock_timestamp(),reversed_by=$3,reversal_reason=$4,reversal_operation_id=$5 WHERE laboratory_id=$1 AND id=$2`,
         [config.labId, params.id, auth.user_id, body.reason, key]);
+      const anticipoEstado = await rechazarAnticipoPorReverso(c, config, {auth, key, base: anticipo, reason: body.reason});
       await comprobarSaldos(c);
       const accountRevision = await avanzarCuenta(c, config, base.customer_id);
       await audit(c, config, {actor: auth.user_id, operation: key, module: 'finanzas', entity: 'pago', entityId: params.id, action: 'pago_reversado',
@@ -673,7 +677,7 @@ export async function registrar({app, pool, config}) {
       await notify(c, config, {kind: 'finanzas.pago_reversado', severity: 'advertencia', module: 'finanzas', title: `Pago ${pago.folio} reversado`,
         body: body.reason.slice(0, 200), entity: 'pago', entityId: params.id, audience: 'finanzas.leer'});
       return {status: 200, result: {operation_id: key, payment_id: params.id, folio: pago.folio, reversed: true, cargos_restituidos: String(netos.length),
-        account_revision: accountRevision}};
+        account_revision: accountRevision, ...(anticipoEstado ? {anticipo: anticipoEstado} : {})}};
     },
   });
 

@@ -52,6 +52,10 @@ async function carrera({cambio, lanzar, espera}) {
   return rs;
 }
 const entregarUP = (x, unitId) => x.query(`UPDATE production_units SET status='entregada',quality_status='aprobada',delivered_at=clock_timestamp(),revision=revision+1 WHERE laboratory_id=$1 AND id=$2`, [lab, unitId]);
+// Las dos pruebas que entregan la UP por SQL dejan su orden con trabajos entregados y reservas vivas, y la auditoría de inventario
+// (consistencia-inventario, TRABAJO_ENTREGADO) la reportaría a los archivos que comparten la base: al terminar se cancelan las
+// reservas de ESA orden (propia de la prueba), que es lo que la entrega real habría resuelto.
+const liberarReservasDeOrden = orderId => owner.query(`UPDATE stock_reservations SET status='cancelada',updated_at=now() WHERE laboratory_id=$1 AND order_id=$2 AND status IN ('reservada','faltante')`, [lab, orderId]);
 
 async function recibir(skuCode, quantity) {
   const cat = (await http.get(S.almacen, '/api/v1/inventario/catalogos')).body;
@@ -76,6 +80,7 @@ test('A1 consumirMaterial: una entrega simultánea de la UP se ve (409 UP_ENTREG
   });
   assert.equal(r.status, 409, JSON.stringify(r.body));
   assert.equal(r.body.code, 'UP_ENTREGADA');
+  await liberarReservasDeOrden(o.orderId);
 });
 
 test('A1 atribuirUnidad: una entrega simultánea de la UP se ve (409 UP_ENTREGADA)', async () => {
@@ -95,6 +100,7 @@ test('A1 atribuirUnidad: una entrega simultánea de la UP se ve (409 UP_ENTREGAD
   });
   assert.equal(r.status, 409, JSON.stringify(r.body));
   assert.equal(r.body.code, 'UP_ENTREGADA');
+  await liberarReservasDeOrden(o.orderId);
 });
 
 test('A1 retenerLote: dos retenciones idénticas de un lote sin existencias se serializan (un 201, un 409 RETENCION_EXISTENTE, una activa)', async () => {

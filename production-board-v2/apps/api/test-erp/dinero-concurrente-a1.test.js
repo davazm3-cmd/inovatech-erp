@@ -45,7 +45,7 @@ before(async () => {
 after(async () => {await pagosYCostos(http, S.admin, CON_PAGOS, false); await app.close(); await owner.end();});
 
 // Dos peticiones a la vez. `bloqueo` es el candado que retiene el dueño; `tabla` la tabla por la que ambas esperan.
-async function carrera({bloqueoSql, bloqueoParams, tabla, primera, segunda}) {
+async function carrera({bloqueoSql, bloqueoParams, tabla, primera, segunda, desde = tabla}) {
   const x = await owner.connect();
   const antes = reintentos();
   let pa, pb;
@@ -55,10 +55,10 @@ async function carrera({bloqueoSql, bloqueoParams, tabla, primera, segunda}) {
     await x.query(bloqueoSql, bloqueoParams);
     pa = primera();
     const [a] = await esperarBloqueadas(filtro, {que: `la primera petición esperando ${tabla}`});
-    afirmarEsperaEn(a, {sentencia: new RegExp(`FROM ${tabla}`), tabla}, 'la primera petición');
+    afirmarEsperaEn(a, {sentencia: new RegExp(`FROM ${desde}`), tabla}, 'la primera petición');
     pb = segunda();
     const dos = await esperarBloqueadas(filtro, {n: 2, que: `las dos peticiones esperando ${tabla}`});
-    for (const e of dos) afirmarEsperaEn(e, {sentencia: new RegExp(`FROM ${tabla}`), tabla}, 'cada petición');
+    for (const e of dos) afirmarEsperaEn(e, {sentencia: new RegExp(`FROM ${desde}`), tabla}, 'cada petición');
   } finally {await x.query('COMMIT'); x.release();}
   const [ra, rb] = await Promise.all([pa, pb]);
   assert.equal(reintentos() - antes, 0, 'ningún interbloqueo (40P01) que el reintento ocultaría');
@@ -209,7 +209,7 @@ test('A1-4: dos pagos de nómina al mismo empleado a la vez: se registra el prim
 
 // ── Anticipo: validación de Caja contra reverso del mismo pago ──────────────────────────────────────────────────────
 // La «aprobación» real de un pago de anticipo es la validación de Caja (revisarAnticipo); el reverso es /pagos/:id/reverso.
-// Ambos bloquean la cuenta del cliente (customer_account_state FOR UPDATE). Resultado exigido, igual que en secuencia: el primero
+// Ambos bloquean primero la ORDEN (order_admin/orders FOR UPDATE, como leerOrden) y después la cuenta del cliente: la barrera es la orden. Resultado exigido, igual que en secuencia: el primero
 // en la cola gana y el otro da un 409 de negocio; nunca un pago reversado con el anticipo «validado».
 test('A1-6: Caja valida el anticipo de un pago y otra petición reversa ese mismo pago a la vez: gana el primero, el otro da 409 y no queda pago reversado con anticipo validado', async () => {
   // Datos sintéticos mínimos: una orden de la semilla sin anticipo vigente, su cliente y un pago de anticipo por validar.
@@ -231,7 +231,8 @@ test('A1-6: Caja valida el anticipo de un pago y otra petición reversa ese mism
   const A = await sesion('finanzas'), B = await sesion('finanzas');
   const valida = () => http.post(A, `/api/v1/finanzas/anticipos/${prepaymentId}/validacion`, {});
   const reversa = () => http.post(B, `/api/v1/finanzas/pagos/${paymentId}/reverso`, {expected_account_revision: rev, reason: 'Carrera A1 anticipo (prueba)'});
-  const [a, b] = await carrera({...bloqueoCuenta(customerId), primera: valida, segunda: reversa});
+  const [a, b] = await carrera({bloqueoSql: 'SELECT 1 FROM order_admin WHERE laboratory_id=$1 AND order_id=$2 FOR UPDATE', bloqueoParams: [lab, orden.id],
+    tabla: 'order_admin', desde: 'orders', primera: valida, segunda: reversa});
   assert.equal(a.status, 200, JSON.stringify(a.body));
   assert.equal(a.body.status, 'validado');
   assert.deepEqual([b.status, b.body.code], [409, 'SALDO_CAMBIO'], `el reverso que llega segundo debe dar su 409 de negocio: ${JSON.stringify(b.body)}`);

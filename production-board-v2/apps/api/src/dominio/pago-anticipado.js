@@ -15,7 +15,8 @@ import {customerContext} from '../customer-access.js';
 import {bloquearCuenta, avanzarCuenta, eventoOrden} from './ordenes.js';
 import {CARGOS_SQL} from './crm.js';
 import {ETIQUETA_PAGO_ANTICIPADO, textoMotivoPagoAnticipado, textoAnticipoNoCubre, textoAnticipoExistente, textoCotizacionCambio,
-  textoAnticipoYaRevisado, textoAnticipoEfectivoConciliado} from '../../../../shared/pago-anticipado-textos.mjs';
+  textoAnticipoYaRevisado, textoAnticipoEfectivoConciliado, textoAnticipoPagoReversado,
+  textoMotivoRechazoPorReverso} from '../../../../shared/pago-anticipado-textos.mjs';
 
 const fail = (status, code, message = code) => { throw new ApiError(status, code, message); };
 const INTERNOS = new Set(['lab_admin', 'lab_staff', 'technician']);
@@ -131,6 +132,8 @@ export async function revisarAnticipo(c, config, {auth, key, prepaymentId, decis
   if (a.status !== 'por_validar') fail(409, 'ANTICIPO_YA_REVISADO', textoAnticipoYaRevisado());
   const folioOrden = (await c.query('SELECT folio FROM order_admin WHERE laboratory_id=$1 AND order_id=$2', [config.labId, base.order_id])).rows[0].folio;
   if (decision === 'validar') {
+    // A1 (David, 2026-11-27): un anticipo cuyo pago ya se reversó no se valida.
+    if (a.pago_reversado) fail(409, 'PAGO_REVERSADO', textoAnticipoPagoReversado({folio: a.pago_folio}));
     await c.query(`UPDATE order_prepayments SET status='validado',reviewed_by=$3,reviewed_at=clock_timestamp(),review_operation_id=$4 WHERE laboratory_id=$1 AND id=$2`,
       [config.labId, prepaymentId, auth.user_id, key]);
     await eventoOrden(c, config, {orderId: base.order_id, actor: auth.user_id, type: 'anticipo_validado', title: 'Caja validó el anticipo',
@@ -145,8 +148,11 @@ export async function revisarAnticipo(c, config, {auth, key, prepaymentId, decis
       await c.query('INSERT INTO payment_applications(laboratory_id,id,payment_id,charge_id,amount,applied_by,operation_id) VALUES($1,$2,$3,$4,-($5::numeric),$6,$7)',
         [config.labId, randomUUID(), a.payment_id, n.charge_id, n.neto, auth.user_id, key]);
     }
-    await c.query('UPDATE payments SET reversed_at=clock_timestamp(),reversed_by=$3,reversal_reason=$4,reversal_operation_id=$5 WHERE laboratory_id=$1 AND id=$2',
-      [config.labId, a.payment_id, auth.user_id, `Anticipo rechazado por Caja: ${reason}`.slice(0, 500), key]);
+    // A1 (David, 2026-11-27): si el pago ya estaba reversado, no se sobrescribe ese reverso (quién, cuándo y motivo).
+    if (!a.pago_reversado) {
+      await c.query('UPDATE payments SET reversed_at=clock_timestamp(),reversed_by=$3,reversal_reason=$4,reversal_operation_id=$5 WHERE laboratory_id=$1 AND id=$2',
+        [config.labId, a.payment_id, auth.user_id, `Anticipo rechazado por Caja: ${reason}`.slice(0, 500), key]);
+    }
     await c.query(`UPDATE order_prepayments SET status='rechazado',reviewed_by=$3,reviewed_at=clock_timestamp(),review_reason=$4,review_operation_id=$5
       WHERE laboratory_id=$1 AND id=$2`, [config.labId, prepaymentId, auth.user_id, reason, key]);
     await eventoOrden(c, config, {orderId: base.order_id, actor: auth.user_id, type: 'anticipo_rechazado', title: 'Caja rechazó el anticipo',
@@ -169,4 +175,31 @@ export async function cargoConAnticipo(c, config, {orderId, quoteTotal}) {
   const r = await calcular(c, quoteTotal, a.pct);
   if ((await c.query('SELECT $1::numeric<$2::numeric AS corto', [a.pago_monto, r.total])).rows[0].corto) return null;
   return {amount: r.total, descuento: r.descuento, pct: a.pct, paymentId: a.payment_id, prepaymentId: a.id};
+}
+
+// A1 (David, 2026-11-27, C11 en los dos sentidos): al reversar a mano en Finanzas un pago que es anticipo de una orden, el
+// anticipo por validar queda rechazado en la misma transacción, con el mismo evento y el mismo aviso que el rechazo de Caja.
+// Orden de bloqueo igual que revisarAnticipo: primero la orden (anticipoDePagoBloqueado, antes de la cuenta), luego la cuenta.
+export async function anticipoDePagoBloqueado(c, config, paymentId) {
+  const base = (await c.query('SELECT id,order_id FROM order_prepayments WHERE laboratory_id=$1 AND payment_id=$2', [config.labId, paymentId])).rows[0];
+  if (!base) return null;
+  await leerOrden(c, config, base.order_id, {lock: true});
+  return base;
+}
+export async function rechazarAnticipoPorReverso(c, config, {auth, key, base, reason}) {
+  if (!base) return null;
+  const a = (await c.query(`${ANTICIPO_SQL} AND a.id=$3 FOR NO KEY UPDATE OF a`, [config.labId, base.order_id, base.id])).rows[0];
+  if (a.status !== 'por_validar') return a.status;
+  const motivo = textoMotivoRechazoPorReverso(reason);
+  await c.query(`UPDATE order_prepayments SET status='rechazado',reviewed_by=$3,reviewed_at=clock_timestamp(),review_reason=$4,review_operation_id=$5
+    WHERE laboratory_id=$1 AND id=$2`, [config.labId, base.id, auth.user_id, motivo, key]);
+  const folioOrden = (await c.query('SELECT folio FROM order_admin WHERE laboratory_id=$1 AND order_id=$2', [config.labId, base.order_id])).rows[0].folio;
+  await eventoOrden(c, config, {orderId: base.order_id, actor: auth.user_id, type: 'anticipo_rechazado', title: 'Anticipo rechazado: pago reversado en Finanzas',
+    detail: `Pago ${a.pago_folio} reversado: ${reason}`.slice(0, 500), data: {prepayment_id: base.id, origen: 'reverso_finanzas'}});
+  await notify(c, config, {kind: 'finanzas.anticipo_rechazado', severity: 'advertencia', module: 'finanzas',
+    title: `Anticipo ${a.pago_folio} rechazado por reverso del pago · orden ${folioOrden}`, body: motivo.slice(0, 200), entity: 'pago', entityId: a.payment_id,
+    audience: 'finanzas.reversar'});
+  await audit(c, config, {actor: auth.user_id, operation: key, module: 'finanzas', entity: 'pago', entityId: a.payment_id,
+    action: 'anticipo_rechazado', data: {folio: a.pago_folio, order_id: base.order_id, reason: motivo}});
+  return 'rechazado';
 }
