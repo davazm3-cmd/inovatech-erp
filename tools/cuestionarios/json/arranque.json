@@ -61,12 +61,12 @@
  "resueltas": [
   {
    "id": "ARR-01",
-   "decision": "Saldos de clientes: el sistema empieza en blanco, sin cargar adeudos (laboratorio, 2026-11-23).",
+   "decision": "Saldos de clientes: no se cargan los adeudos anteriores (laboratorio, 2026-11-23); todo lo demás que manden se carga.",
    "estado": "decide David"
   },
   {
    "id": "ARR-02",
-   "decision": "Saldos a favor y anticipos: el sistema empieza en blanco (laboratorio, 2026-11-23). Clientes nuevos pagan contra entrega. Promociones solo para odontólogos sin adeudo. Única promoción: 10 % por pago anticipado. El odontólogo que manda trabajos por 45 mil al mes puede pagar en un cobro mensual, que incluye trabajos ingresados aunque no estén terminados. Lista de precios sin IVA con pago en efectivo; con transferencia, más IVA. El doctor puede sacar su propia factura. Anticipos: no hay porcentaje mínimo; sin anticipo, contra entrega.",
+   "decision": "Saldos a favor y anticipos: no se cargan los anteriores (laboratorio, 2026-11-23). Clientes nuevos pagan contra entrega. Promociones solo para odontólogos sin adeudo. Única promoción: 10 % por pago anticipado. El odontólogo que manda trabajos por 45 mil al mes puede pagar en un cobro mensual, que incluye trabajos ingresados aunque no estén terminados. Lista de precios sin IVA con pago en efectivo; con transferencia, más IVA. El doctor puede sacar su propia factura. Anticipos: no hay porcentaje mínimo; sin anticipo, contra entrega.",
    "estado": "por construir"
   },
   {
@@ -86,7 +86,7 @@
   },
   {
    "id": "ARR-06",
-   "decision": "Dentistas: se dan de alta día a día, por ruta, poco a poco (laboratorio, 2026-11-23). La importación en Excel ya existe.",
+   "decision": "Dentistas: se cargan poco a poco, día a día y por ruta (laboratorio, 2026-11-23). La importación en Excel ya existe.",
    "estado": "decide David"
   },
   {
@@ -136,8 +136,8 @@
   },
   {
    "id": "TIE-01, PRO-09, SUP-03",
-   "decision": "Laboratorio, 2026-11-24 (TIE-01, PRO-09) y 2026-11-26 (SUP-03): tiempos de horno, fresado, impresión y procesos; capacidad y personas por área; consumo de material por trabajo. El texto está en el artefacto",
-   "estado": "recibidos, pendientes de pasar a la configuración"
+   "decision": "Laboratorio, 2026-11-24 (TIE-01, PRO-09) y 2026-11-26 (SUP-03): tiempos de horno, fresado, impresión y procesos; capacidad y personas por área; consumo de material por trabajo. Texto literal en 11-27E §4",
+   "estado": "recibidos; por cargar (ERP-CARGA-LABORATORIO.md)"
   },
   {
    "id": "DES-20",

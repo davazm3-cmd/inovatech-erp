@@ -23,6 +23,12 @@ Rutas relativas a `production-board-v2/`; `estructura.js` es `apps/web/src/compo
 | 14 | Razón social y RFC del laboratorio | Administración | `apps/api/src/ajustes/base.js:14`–`:15`; `estructura.js:144`–`:145` | En silencio: hoy ninguna regla los usa |
 | 15 | Memoria compartida de PostgreSQL: variable `RAILWAY_SHM_SIZE_BYTES` en el servicio `postgres18` (Railway, entorno production), `536870912` (512 MiB); antes `/dev/shm` era de 64 000 000 bytes (unos 61 MiB). Opción A elegida por David (2026-11-19). **Hecho el 2026-11-26**, con autorización de David, en el pase a `main` del PR #250: tras el reinicio de la base, `df -B1 /dev/shm` dentro del servicio muestra 536 870 912 bytes | Operación (David autoriza) | `docs/ERP-P7-JORNADA-RAILWAY-26K-20261119.md` §12.9 (rama `docs/produccion-piloto`, 31b5af6); docs.railway.com/databases/postgresql («Increasing the SHM size»); postgresql.org/docs/18/runtime-config-resource.html | Rechaza: con el año de datos las consultas paralelas fallan con el error 53100 («could not resize shared memory segment») |
 
+## Carga de lo que manda el laboratorio
+
+Regla de David (2026-11-27): «Toda la información que mande el laboratorio se carga al ERP. "Arrancar en blanco" solo significa no migrar su historial de trabajos ni lo que el propio laboratorio diga que no es confiable (por ejemplo, los saldos de ARR-01 y ARR-02). Lo que el laboratorio manda, lo manda porque confía en que es fidedigno, y se carga.»
+
+Qué dato entra dónde, si ya se puede cargar y quién lo carga: `docs/ERP-CARGA-LABORATORIO.md`.
+
 ## Pendiente de decidir
 
 No son pasos ni reglas: son decisiones abiertas de David que afectan el arranque.

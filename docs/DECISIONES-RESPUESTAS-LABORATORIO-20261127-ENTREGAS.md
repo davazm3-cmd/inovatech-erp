@@ -17,6 +17,7 @@ va en su fila.
   citan como «(dato personal, queda en el artefacto)». Las personas del laboratorio se nombran por su puesto. Los archivos
   que adjuntaron (lista de precios en PDF, Excel de ASPEL con datos fiscales de clientes, fotos e imágenes) **no se
   versionan**: aquí solo se anota que existen y en qué punto.
+- **Carga (David, 2026-11-27):** «Toda la información que mande el laboratorio se carga al ERP. "Arrancar en blanco" solo significa no migrar su historial de trabajos ni lo que el propio laboratorio diga que no es confiable (por ejemplo, los saldos de ARR-01 y ARR-02). Lo que el laboratorio manda, lo manda porque confía en que es fidedigno, y se carga.» Qué entra dónde: `production-board-v2/docs/ERP-CARGA-LABORATORIO.md`.
 - Nada de este documento está construido. Los choques de §3 esperan la salida que elija David; mientras tanto no se
   cambian la SPEC ni el código.
 
@@ -26,11 +27,11 @@ va en su fila.
 
 | Punto | Fecha | Respuesta del laboratorio | Qué implica | Estado |
 |---|---|---|---|---|
-| ARR-01 · Saldos 2026 | 2026-11-23 | «se iniciará en blanco el sistema, no vamos a migra information» | No se cargan saldos ni adeudos de clientes al arrancar. | Choque C-1 (§3) |
-| ARR-02 · Saldos a favor y anticipos | 2026-11-23 | «se iniciará en blanco el sistema, no vamos a migra information» | No se cargan saldos a favor ni anticipos al arrancar. | Choque C-1 (§3) |
+| ARR-01 · Saldos 2026 | 2026-11-23 | «se iniciará en blanco el sistema, no vamos a migra information» | No se cargan los saldos ni adeudos de clientes: es su historial, que el laboratorio decide no migrar. Todo lo demás que mande sí se carga (regla de carga, David 2026-11-27). | Choque C-1 (§3) |
+| ARR-02 · Saldos a favor y anticipos | 2026-11-23 | «se iniciará en blanco el sistema, no vamos a migra information» | No se cargan saldos a favor ni anticipos previos, por la misma razón. No significa que no se cargue nada. | Choque C-1 (§3) |
 | ARR-04 · Lista de precios | 2026-11-23 | Adjuntaron el archivo «lista de precios por producto.pdf» (no se versiona). «al pdf que anexamos, aún falta añadir los costos con iva del apartado de maquila de cromo cobalto y de diseño digitales» | La lista de precios llegó en PDF. Faltan los precios con IVA de la maquila de cromo-cobalto y de los diseños digitales. | Archivo recibido; falta un dato (§2); choque C-8 (§3) |
 | ARR-05 · Existencias | 2026-11-24 | «realmente el almacén cambia a diario, prefiero contabilizar el día del arranque del sistema, para no empezar con cantidades erróneas. ya que tendremos la base completa con lo que les hare llegar en el apartado de lista de "artículos del almacén" en este apartado te comparto los costos de cada producto a la última fecha de compra, serían los siguientes:» | Las existencias se cuentan el mismo día del arranque, no antes. La lista de artículos llega en INV-03. El texto anuncia los costos de cada producto a la última compra, pero termina ahí: los costos no llegaron. | Sin choque; falta un dato (§2) |
-| ARR-06 · Dentistas | 2026-11-23 | «la migración se hara Dia a Dia, ingresando doctores por ruta y sera paulatina» | Los dentistas no se cargan de golpe antes del arranque: se dan de alta día a día, por ruta. | Choque C-2 (§3) |
+| ARR-06 · Dentistas | 2026-11-23 | «la migración se hara Dia a Dia, ingresando doctores por ruta y sera paulatina» | Los dentistas sí se cargan, poco a poco: día a día y por ruta, conforme el laboratorio los dé de alta, no todos antes del arranque. | Choque C-2 (§3) |
 | ARR-08 · Datos fiscales | sin fecha | Sin texto. Adjuntaron un Excel de ASPEL con los datos fiscales de los clientes (no se versiona: tiene datos fiscales de terceros). | Los datos fiscales están en ese Excel. | Archivo recibido |
 | ARR-09 · Datos del aviso de privacidad | — | Sin respuesta ni archivo. | Siguen faltando razón social, domicilio y contacto. | Pendiente (§2) |
 | ARR-10 · Tarifas de destajo | 2026-11-24 | Tarifa por pieza, texto completo abajo (tabla «Tarifas de destajo»). | Se cargan como tarifas de destajo por pieza. Faltan el salario de garantía, la fecha desde la que rigen y cada cuánto se paga. | Choque C-4 (§3); falta un dato (§2) |
@@ -84,9 +85,9 @@ va en su fila.
 
 | Punto | Fecha | Respuesta del laboratorio | Qué implica | Estado |
 |---|---|---|---|---|
-| TIE-01 · Tiempos por paso | 2026-11-24 | Tiempos de horno, fresado, impresión y procesos. Texto en el artefacto; falta copiarlo aquí: David lo pasa cuando haga falta, antes de configurar. | Recibidos el 2026-11-24, pendientes de pasar a la configuración. | Pendiente de pasar |
-| PRO-09 · Capacidad por área | 2026-11-24 | Capacidad y personas por área. Texto en el artefacto; falta copiarlo aquí: David lo pasa cuando haga falta, antes de configurar. | Recibidos el 2026-11-24, pendientes de pasar a la configuración. | Pendiente de pasar |
-| SUP-03 · Consumo por trabajo | 2026-11-26 | Consumo de materiales por trabajo. Texto en el artefacto; falta copiarlo aquí: David lo pasa cuando haga falta, antes de configurar. | Recibidos el 2026-11-26, pendientes de pasar a la configuración. | Pendiente de pasar |
+| TIE-01 · Tiempos por paso | 2026-11-24 | Texto completo en §4. Tiempos de cocción, fresado e impresión, sinterizado, limpieza, placas, recepción y metales. | Tiempos por paso para las rutas; se cargan (regla de carga, David 2026-11-27). Plan: `production-board-v2/docs/ERP-CARGA-LABORATORIO.md`. | Recibido; por cargar |
+| PRO-09 · Capacidad por área | 2026-11-24 | Texto completo en §4: unidades por día por persona, minutos por unidad y una tercera lista sin título por área. | Capacidad y minutos por área. La tercera lista parece ser el número de personas por área; si al cargarla hace falta confirmarlo, se abre la duda (David, 2026-11-27). | Recibido; por cargar |
+| SUP-03 · Consumo por trabajo | 2026-11-26 | Texto completo en §4: piezas por disco de zirconia, cera y PMMA; un cubo de disilicato por unidad; gramos de acrílico, flexible, opacador y cerámica por capa; monómero; tablillas. | Consumos de referencia por trabajo. Cerámica, abrasivos y pulidores son aproximados; el metal de impresión aún no tiene dato. | Recibido; por cargar |
 | DES-20 · Hoja de cobro de Diseño | 2026-11-24 | Describen su hoja de diseño (folio, doctor, tipo de trabajo, material, color, unidades y total) y que la revisan folio por folio al pagar. Adjuntaron una foto (no se versiona). | Columnas de la hoja de cobro de Diseño y cómo la revisan. | Sin choque |
 
 ### Inventario
@@ -118,8 +119,8 @@ levantamiento: la respuesta de esta tabla, o pendiente con su fila en `PREGUNTAS
 
 | # | Respuesta | Con qué choca | Salidas |
 |---|---|---|---|
-| C-1 | ARR-01 y ARR-02: «se iniciará en blanco el sistema» | 11-09 §1 (ARR-01) y §6: «el director 1 manda los adeudos de 2026» y la carga de saldos iniciales «se diseña con el archivo real». 11-09 §4 lo deja entre los que esperan archivo. §9.1: no hay cargador, la vía sería la nota de cargo. `PREGUNTAS-LABORATORIO.md` lo pide como entrega. El código no tiene cargador de saldos, así que hoy arranca en blanco. | **S:** se mantiene 11-09 y se pide el archivo de adeudos. **C:** el código ya arranca sin saldos; se retira la carga de saldos de 11-09 y de las entregas. **L:** manda «en blanco»: lo mismo que C, y además se quitan la entrega de saldos y el «espera el archivo» de ARR-01 y ARR-02. |
-| C-2 | ARR-06: «la migración se hara Dia a Dia, ingresando doctores por ruta» | 11-09 §1 (ARR-06) y §2: los dentistas vienen en un Excel de hasta 2000 filas con formato fijado. La importación ya está construida (PR #143). | **S:** se pide el Excel y se usa la importación. **C:** se quedan la importación y el alta uno por uno, sin pedir el Excel. **L:** manda «día a día»: el arranque usa el alta uno por uno, por ruta; la importación queda disponible pero no se pide el Excel. |
+| C-1 | ARR-01 y ARR-02: «se iniciará en blanco el sistema» | 11-09 §1 (ARR-01) y §6: «el director 1 manda los adeudos de 2026» y la carga de saldos iniciales «se diseña con el archivo real». 11-09 §4 lo deja entre los que esperan archivo. §9.1: no hay cargador, la vía sería la nota de cargo. El código no tiene cargador de saldos. | **S:** se mantiene 11-09 y se pide el archivo de adeudos. **C:** el código ya arranca sin saldos; se retira la carga de saldos de 11-09. **L:** manda «en blanco» solo para saldos y anticipos (como dice la regla de carga): se quitan la carga de saldos de 11-09 y el «espera el archivo» de ARR-01 y ARR-02; el resto de lo que mande el laboratorio se carga. **Nota para David:** su regla de carga del 2026-11-27 nombra estos saldos como lo que no se carga, que coincide con L. Si con eso da C-1 por decidido, se anota en `DECISIONES-DISCREPANCIAS-SPEC.md` y se cierra; aquí no se cierra por cuenta propia. |
+| C-2 | ARR-06: «la migración se hara Dia a Dia, ingresando doctores por ruta» | 11-09 §1 (ARR-06) y §2: los dentistas vienen en un Excel de hasta 2000 filas con formato fijado, para cargarlos de una vez. La importación ya está construida (PR #143). | **S:** se pide el Excel completo y se importa antes del arranque. **C:** se quedan la importación y el alta uno por uno; el laboratorio usa la que quiera. **L:** manda «día a día»: los dentistas se cargan poco a poco, por ruta, con el alta uno por uno o con la importación por tandas; no se espera un Excel completo antes del arranque. |
 | C-3 | PAG-01: sueldo base para todos, destajo solo en producción, sin bonos de producción, sin responsables por área | C7 (11-09 §3) y `ERP-ARQUITECTURA.md`: «nómina solo destajo». 11-09 §7 y §9.5: tres esquemas, uno de ellos «destajo con bono por productividad», planeado primero. PRO-03 (`DECISIONES-RESPUESTAS-LABORATORIO-20261030.md`): un responsable por área. D-DES-02 en `PREGUNTAS-LABORATORIO.md`: 30 % al ayudante y el resto al responsable. Código y semillas: bono de calidad del 8 % «aplica_a: responsable» (`semillas/050_destajo.js`), condiciones de bono en `dominio/destajo.js`, roles `responsable` y `colaborador` en el reparto. | **S:** se mantienen bonos, responsable y reparto como están anotados. **C:** el código sigue con bonos y roles de reparto, y se actualiza la SPEC con el sueldo base. **L:** manda PAG-01: sueldo base para todos más destajo para producción, sin bonos de producción ni responsable por área. El reparto responsable/ayudante y los bonos de ejemplo se retiran o quedan apagados sin valor de fábrica. **Al decidir, ver también:** FIN-06 no pide el costo por minuto «porque la nómina es solo destajo», premisa que cae con el sueldo base; los horarios de PAG-01 (8:00 a 18:30 y 9:00 a 19:30) son de 10.5 h, y N9 (11-09 §12) dice 9.5 h con 8.5 efectivas; con sueldo base para todos, el salario de garantía de ARR-10b quizá ya no aplica. |
 | C-4 | ARR-10: tarifa en pesos por pieza y tipo de trabajo, con variantes unilateral y bilateral | 11-09 §9.5: hoy la tarifa se busca por estación, línea y nodo de la ruta; la lista llega por tipo de trabajo, sin estación. 11-09 §7 habla de un salario de garantía que no llegó. | **S:** se mapea cada tarifa a estación, línea y nodo, como pide el modelo anotado. **C:** se conserva la búsqueda por estación, línea y nodo, y alguien hace el mapeo a mano. **L:** manda la lista por pieza: la tarifa se busca por tipo de trabajo (y lado) y se ajusta el modelo. El salario de garantía, la vigencia y la periodicidad se piden (§2). |
 | C-5 | COB-03: «nuestros costos son generales, para odontólogo o para parta maquila de laboratorios»; distinguir a los clientes odontólogos de los laboratorios; hay odontólogos con fresadora que solo piden el diseño | C6, decidido por David en 11-09 §12: los técnicos tienen una lista de precios propia de cliente (`customer_profiles.price_list_id`), sin segmentos; en 11-09 §3 esa lista se anotó como «exclusiva para técnicos, más barata». COB-03 dice ahora que los costos son generales. C1: una sola lista. El código solo conoce `customers.kind` = `independent_dentist` o `clinic` (migración 002): no hay tipo «laboratorio» ni «solo diseño». | **S:** se mantiene C6: los técnicos o laboratorios llevan su lista propia de cliente. **C:** se queda la clasificación del código (dentista independiente o clínica) y no se agrega tipo. **L:** manda COB-03: un solo precio para todos, sin lista propia de técnicos (C6 se retira), y se agrega el tipo de cliente «laboratorio». Si «solo diseño» cambia algo más que el tipo, se pregunta. |
@@ -135,3 +136,99 @@ levantamiento: la respuesta de esta tabla, o pendiente con su fila en `PREGUNTAS
   reciente. Ningún permiso distingue la compra directa de la compra en depósito.
 - ARR-05: contar el día del arranque no choca con N3, que pide lote, caducidad y costo en la carga inicial. La carga
   hoy recibe CSV, no Excel.
+
+## 4. Texto literal de TIE-01, PRO-09 y SUP-03
+
+David pasó el texto el 2026-11-27. Va tal como lo escribió el laboratorio.
+
+### TIE-01 (2026-11-24)
+
+> «ajuste y maquillaje monolítico  
+> Tiempos de cocción -estratificado 20 minutos (2 capas) cada una es de 20 minutos  
+> -Glaze 18 minutos  
+> -Cristalizado 30 min  
+> Metal porcelana  
+> montaje de ceramica 15 minutos por unidad aproximadamente, depende de la protesis a trabajar  
+> Tiempos de cocción 30 minutos en el horno de coccion  
+> Fresado y anidado:  
+> en anidar o poner en cama de impresión tardas aproximadamente 5 minutos  
+> Tiempos de impresión y fresado en maquina  
+> -Zirconio 20 min por unidad  
+> -Disilicato 20 min por unidad  
+> -Provisionales 1 hra  
+> -Prueba de resina 1 hra  
+> -Juego de modelos 1 hra 1/2  
+> -Impresión de metal 1 hra y media  
+> Tiempos de sintetizado  
+> -Zirconio 7.5 HRS más 2 horas de enfriamiento  
+> -Metal 2 HRS de cocción, más 1 hra de subida de temperatura, más una hora de enfriamiento  
+> limpieza de impresión de resina  
+> -Resinas, provisionales o modelos impresos 5 min, lavado con alcohol y 2 minutos en foto curado  
+> Placas  
+> Tiempos de enmuflado 40 minutos, por fraguado de yeso  
+> Tiempos de acrilado 10 minutos, por polimerizado del acrilico  
+> Tiempos de inyectado 15-20 minutos, en lo que calienta el felxible, se inyecta y se enfria  
+> Recepción  
+> Tiempos de ingreso de orden  
+> -Ingreso de trabajos 7-10 minutos  
+> -Repeticiones o alguna situación especial 10-20 min  
+> Metales  
+> Tiempos de revestido 3-5 minutos  
+> Tiempo de fraguado 25 minutos  
+> Tiempo en el horno 2 hrs  
+> Tiempo de enfriamiento 1 hra»
+
+### PRO-09 (2026-11-24)
+
+> «¿Cuántas unidades pueden hacer por lugar de trabajo ?  
+> 1. Diseño- 30 unidades por día mínimo por persona  
+> 2. Metal porcelana - 12 unidades mínimo por persona por día  
+> 3. Ajuste y maquillado de monoliticas - 30 mínimo por dia por persona  
+> 4. Fresado - producción al día (60 Disilicato, 90 zirconio, 10 modelos impresos)  
+> 5. Metales - 25 por día, por persona  
+> 6. Escaneo - APROX mensual - zirconio 271, metal - 184, disilicato - 102, remos - 55 producción de este mes  
+> 7. Placas enfilado y acrilado 4-5 por día, por persona  
+> 8. Recepción - 20/25 por día por personas  
+> ¿Cuántas unidades pueden hacer por lugar de trabajo ?  
+> 1. Diseño - Unidades 12-15 minutos por unidad, puentes 40 - min a 1 hra, Removible unilateral - 15/20 min, bilateral 20/25 minutos,  
+> 2. Metal porcelana - montaje, 15-20 min por unidad, general 1 hra y media.  
+> 3. Ajuste y maquillado de monoliticas - 1 hra y media, por unidad  
+> 4. Fresado - zirconia 1 unidad 20 min, Disilicato 1 unidad 20 min, modelo impreso 1 hra y media, provisionales 1 hra, pruebas de resina, 1 hra, metales, 1 hra - 1 hrs y media + 2 HRS en el horno.  
+> 5. Metales - metal porcelana 5-10 min peinado, cerámico 4hrs, (colado, revestido, fraguado, desencerado, enfriador, ajuste y pulido) , tallado de encía, recuperado, enzocalado, tallado de aditamento, 6 HRS aprox. Removibles, 1 1/2 o 2 HRS.  
+> 6. Escaneo - 5-8 minutos  
+> 7. Placas enfilado y acrilado, 2 HRS aprox  
+> 8. Recepción - ingreso 7-10, repeticiones o casos especiales es variable.  
+> 1. Diseño - 4  
+> 2. Metal porcelana -3  
+> 3. Ajuste y maquillado de monoliticas - 3  
+> 4. Fresado - 2  
+> 5. Metales - 3  
+> 6. Escaneo - 2  
+> 7. Placas enfilado y acrilado - 3  
+> 8. Recepción - 4»
+
+La tercera lista no trae título; parece ser el número de personas por área. Si al cargarla hace falta confirmarlo, se abre
+la duda (David, 2026-11-27).
+
+### SUP-03 (2026-11-26)
+
+> «en este tema es importante comentar que nunca se hace ninguna prótesis igual a otra, por lo tanto las medidas de muchos materiales no son exactas, como lo son las cerámicas y el uso de abrasivos y pulidores. pero tenemos otros materiales que si pueden cuantificados de mejor manera, como son discos de zirconia, cera y cubos de disilicato. las cantidades en referencia serían las siguientes:  
+> discos de zirconia, tiene un promedio de utilidad de 28 a 30 unidades  
+> discos de cera, tienen un promedio de utilidad de 30 a 32 unidades  
+> discos de pmma, tienen un promedio de utilidad de 30 a 32 unidades  
+> cubos de dislicato, tienen un uso exacto de 1 unidad por cubo  
+> acrilico pro base cold tiene un uso de 15 gramos para una placa total bilateral y 7 gramos para una placa unilateral  
+> material flexible tiene un uso de 30 gramos por placa bilateral y 15 gramos por unilateral  
+> acrilico transparente termocurable se ocupan 30 gramos por arcada  
+> el monómero es corresponde a 5 ml menos que el gramaje de acrílico utilizado en cada proceso  
+> en cuanto al uso de tablillas, aun que solo se ocupe un diente se adquiere la tablilla completa, para una placa total, se ocupan 2 tablillas, una anterior y una superior  
+> el opacador tiene un uso promedio de .2 gramos por corona  
+> la ceramica se divide en distintas medidas, ya que para una sola protesis se ocupan dentina opaca, dentina, modificadores, esmaltes, translucidos. los usos aproximados son los siguentes:  
+> 2 gramos de dentina opaca  
+> 3.5 gramos de dentina  
+> .5 gramos de modificadores  
+> 1.5 gramos de esmaltes  
+> 2 gramos de translucido  
+> .05 gramos de stain  
+> .02 ml de glaze  
+> para el metal que se usa para imprimir, aun no tenemos un aproximado de gramos que se usa por unidad, ya sea de removible o de fija»

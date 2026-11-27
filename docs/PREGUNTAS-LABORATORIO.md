@@ -71,15 +71,15 @@ Se piden en el artefacto «Entregas del laboratorio» (https://claude.ai/artifac
 
 | id | Qué se decidió | Dónde consta | Estado |
 |---|---|---|---|
-| ARR-01, ARR-02 | Laboratorio, 2026-11-23: «se iniciará en blanco el sistema, no vamos a migra information». No se cargan saldos ni anticipos | 11-27E §1 | choque C-1: decide David |
-| ARR-06 | Laboratorio, 2026-11-23: los dentistas se dan de alta día a día, por ruta, poco a poco | 11-27E §1 | choque C-2: decide David |
+| ARR-01, ARR-02 | Laboratorio, 2026-11-23: «se iniciará en blanco el sistema, no vamos a migra information». No se cargan saldos ni anticipos (su historial); todo lo demás que mande se carga (David, 2026-11-27) | 11-27E §1 | choque C-1: decide David |
+| ARR-06 | Laboratorio, 2026-11-23: los dentistas se cargan poco a poco, día a día y por ruta | 11-27E §1 | choque C-2: decide David |
 | ARR-08 | Laboratorio: mandaron un Excel de ASPEL con los datos fiscales de los clientes (no se versiona) | 11-27E §1 | archivo recibido |
 | PAG-01 | Laboratorio, 2026-11-24: sueldo base para todos por horario y días; destajo solo en producción; dos horarios (8:00 a 18:30 y 9:00 a 19:30); sin bonos de producción; sin responsables por área | 11-27E §1 | choque C-3: decide David |
 | COM-01, COM-02, COM-03 | Laboratorio, 2026-11-24: diez proveedores, todos entregan en más de un día, con crédito a 30 días, pago antes del envío o contra entrega; el material de depósito no tiene proveedor fijo; el director 1 hace las compras directas y la asistente de dirección las de depósito y las no dentales | 11-27E §1 | por construir |
 | COB-01 | Laboratorio, 2026-11-24: los retrabajos son del 3 al 5 % de las órdenes nuevas | 11-27E §1 | dato de referencia |
 | COB-03 | Laboratorio, 2026-11-24: un solo precio para todos; quieren distinguir clientes odontólogos de laboratorios de maquila (hay odontólogos con fresadora que solo piden el diseño). Mandaron 4 imágenes de listas de precios (no se versionan) | 11-27E §1 | choque C-5: decide David |
 | ACC-01, ACC-02 | Laboratorio, 2026-11-24: accesos por puesto de hoy (producción no entra al sistema); no usan la nube, los comprobantes de pago van por WhatsApp | 11-27E §1 | choque C-7: decide David |
-| TIE-01, PRO-09, SUP-03 | Laboratorio, 2026-11-24 (TIE-01, PRO-09) y 2026-11-26 (SUP-03): tiempos de horno, fresado, impresión y procesos; capacidad y personas por área; consumo de material por trabajo. El texto está en el artefacto | 11-27E §1 | recibidos, pendientes de pasar a la configuración |
+| TIE-01, PRO-09, SUP-03 | Laboratorio, 2026-11-24 (TIE-01, PRO-09) y 2026-11-26 (SUP-03): tiempos de horno, fresado, impresión y procesos; capacidad y personas por área; consumo de material por trabajo. Texto literal en 11-27E §4 | 11-27E §1 y §4 | recibidos; por cargar (ERP-CARGA-LABORATORIO.md) |
 | DES-20 | Laboratorio, 2026-11-24: describen su hoja de cobro de Diseño (folio, doctor, tipo de trabajo, material, color, unidades y total) y que la revisan folio por folio al pagar. Mandaron una foto (no se versiona) | 11-27E §1 | por construir |
 | 3.3-01 | Foto de la etiqueta: «si caduca» ya es columna de la plantilla de artículos; temperatura y humedad no configuran nada (David, 2026-11-19). | David, 2026-11-19 | no aplica |
 | ARR-02, ARR-03, ARR-06 | Respondidas el 11-09 (ARR-02 y ARR-06: ver también las filas del 2026-11-23 arriba) | 11-09 §1 | hecho |
