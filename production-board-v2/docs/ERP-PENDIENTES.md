@@ -7147,8 +7147,8 @@ valor de fábrica). Respuestas del laboratorio en `docs/DECISIONES-RESPUESTAS-LA
   - el provisional como opción con precio: cada barra de zirconio va en «provisional PMMA» o «provisional de resina impresa»
     (donde la lista decía «Nylon»), cada una con el precio de la lista general (BAR-04);
   - por concepto, marca y conexión de cada implante con política «aviso», y «Altura del pilar del implante» y «Diámetro del
-    pilar del implante» para las medidas del multiunit o mini pilar (BAR-11). El laboratorio escribió «ancho y alto»: el
-    ancho se pide como diámetro del pilar.
+    pilar del implante» para las medidas del pilar (BAR-11). El laboratorio precisó el 2026-11-27 que se piden altura y
+    diámetro, así que el campo es «Diámetro» y ya no «ancho» (`docs/DECISIONES-RESPUESTAS-LABORATORIO-20261127.md`).
 
 **Espera respuesta (no se construye):**
 - **Rutas de Barras: SUP-23** (y BAR-13 para la prueba de CI). Cada paso de una ruta exige estación (`route_nodes.station_id`
@@ -7158,8 +7158,11 @@ valor de fábrica). Respuestas del laboratorio en `docs/DECISIONES-RESPUESTAS-LA
   (SUP-23). Siguen las 10 cargadas de sus flujos (David, 2026-11-27).
 - **Plazo: BAR-16.** «Días hábiles por tipo» de Barras sigue sin valor de fábrica; los 2 + 2 + 3 días de BAR-10 se cargan
   cuando el laboratorio diga si valen para todos los tipos de barra.
-- **Datos obligatorios: PRO-20.** Marca, conexión y medidas del pilar quedan como «aviso»; pasar a «obligatorio» (que la
-  orden no se apruebe sin ellos) espera el mecanismo de PRO-20.
+- **Datos de la orden de una barra (BAR-11, 2026-11-27): por construir, con la propuesta de David pendiente.** El
+  laboratorio pide marca y conexión, pilar obligatorio con altura y diámetro (código de referencia «de ser posible»), color
+  y tipo de barra; el nombre del paciente se queda. Hoy marca, conexión y medidas del pilar quedan como «aviso». Falta la
+  validación al enviar, el código de referencia y el botón de dudas del dentista; David pidió la propuesta antes de
+  construir (2026-11-27).
 - **Cuándo se entrega el provisional: BAR-17.** El provisional va dentro del precio; no hay paso propio en ninguna ruta.
 - **Puente o barra con 4 implantes: BAR-15.** Hoy lo decide quien captura al elegir Implante o Barras.
 - **Pruebas sugeridas por concepto: BAR-07 y BAR-13.** La regla de BAR-07 (acrílico → prueba de dientes; zirconia →
