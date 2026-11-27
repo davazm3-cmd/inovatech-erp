@@ -228,10 +228,10 @@ test('A1 registrarUsoEquipo: una baja simultánea del equipo se ve (409 EQUIPO_R
   assert.equal(r.body.code, 'EQUIPO_RETIRADO');
 });
 
-// ---- Cancelación de un trabajo con UP contra consumo / atribución de esa UP (orden común trabajo → UP) ----
-// El dueño retiene el trabajo; la cancelación llega primero y espera ese candado; el comando de inventario llega después y espera el
-// mismo. Al soltar, la cancelación toma el trabajo y luego la UP (FOR UPDATE); el comando, con el orden trabajo → UP, espera el
-// trabajo y no retiene la UP. Con el orden viejo (UP → trabajo) el comando ya tenía la UP y se formaba un ciclo (40P01).
+// ---- Cancelación de un trabajo con UP contra consumo / atribución de esa UP (orden común UP → trabajo) ----
+// El dueño retiene el trabajo; la cancelación llega primero: ya tiene su UP (FOR UPDATE) y espera ese candado; el comando de
+// inventario llega después y espera la UP que tiene la cancelación, sin retener nada que ella pida. Con el orden viejo de la
+// cancelación (trabajo → UP) el comando tomaba la UP y esperaba el trabajo, y se formaba un ciclo (40P01).
 let circuito = null;
 async function prepararCircuito() {
   if (circuito) return circuito;
