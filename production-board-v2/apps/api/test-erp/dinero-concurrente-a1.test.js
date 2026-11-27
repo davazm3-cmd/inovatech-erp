@@ -120,7 +120,7 @@ test('A1-2: un pago y una nota de crédito sobre el mismo cargo a la vez: se apl
   assert.equal(await saldoCargo(cargo.charge_id), '30.00', 'sin saldo negativo');
 });
 
-test('A1-5: aplicar el remanente de un pago y reversarlo a la vez: se aplica el primero, el reverso da 409 SALDO_CAMBIO y el pago sigue vigente', async () => {
+test('A1-5: aplicación del remanente de un pago y reverso del mismo pago a la vez: se aplica el primero, el reverso da 409 SALDO_CAMBIO y el pago sigue vigente', async () => {
   const customerId = await clienteNuevo();
   const cargo = await cargoNuevo(customerId, '100.00');
   const ctx = await contexto();
@@ -205,4 +205,38 @@ test('A1-4: dos pagos de nómina al mismo empleado a la vez: se registra el prim
   assert.deepEqual([b.status, b.body.code], [409, 'REVISION_CAMBIO'], JSON.stringify(b.body));
   const pagado = await uno('SELECT count(*)::int AS n,coalesce(sum(amount),0)::text AS total FROM payroll_payments WHERE laboratory_id=$1 AND period_id=$2 AND staff_id=$3 AND reversed_at IS NULL', [lab, p.id, emp]);
   assert.deepEqual(pagado, {n: 1, total: esperado});
+});
+
+// ── Anticipo: validación de Caja contra reverso del mismo pago ──────────────────────────────────────────────────────
+// La «aprobación» real de un pago de anticipo es la validación de Caja (revisarAnticipo); el reverso es /pagos/:id/reverso.
+// Ambos bloquean la cuenta del cliente (customer_account_state FOR UPDATE). Resultado exigido, igual que en secuencia: el primero
+// en la cola gana y el otro da un 409 de negocio; nunca un pago reversado con el anticipo «validado».
+test('A1-6: Caja valida el anticipo de un pago y otra petición reversa ese mismo pago a la vez: gana el primero, el otro da 409 y no queda pago reversado con anticipo validado', async () => {
+  // Datos sintéticos mínimos: una orden de la semilla sin anticipo vigente, su cliente y un pago de anticipo por validar.
+  const orden = await uno(`SELECT o.id,o.customer_id FROM orders o JOIN order_admin a ON (a.laboratory_id,a.order_id)=(o.laboratory_id,o.id)
+    WHERE o.laboratory_id=$1 AND a.cancelled_at IS NULL AND a.delivered_at IS NULL
+      AND NOT EXISTS (SELECT 1 FROM order_prepayments x WHERE x.laboratory_id=o.laboratory_id AND x.order_id=o.id) ORDER BY o.id LIMIT 1`, [lab]);
+  assert.ok(orden, 'la semilla trae al menos una orden abierta sin anticipo');
+  const customerId = orden.customer_id;
+  await cargoNuevo(customerId, '10.00'); // deja creada y vigente la ficha de la cuenta del cliente
+  const ctx = await contexto();
+  const paymentId = randomUUID(), prepaymentId = randomUUID(), op = randomUUID();
+  await owner.query("INSERT INTO operations(laboratory_id,actor_id,operation_id,command,request_hash,status,http_status,result) VALUES($1,$2,$3,'guardarConfiguracion','anticipo-A1-SINTETICO','confirmed',200,'{}')",
+    [lab, S.finanzas.user, op]);
+  await owner.query(`INSERT INTO payments(laboratory_id,id,customer_id,amount,method,reference,received_on,context_id,recorded_by,operation_id)
+    VALUES($1,$2,$3,'90.00','transferencia','REF-A1-SINTETICA',$4,$5,$6,$7)`, [lab, paymentId, customerId, await hoy(), ctx, S.finanzas.user, op]);
+  await owner.query(`INSERT INTO order_prepayments(laboratory_id,id,order_id,customer_id,payment_id,pct,quote_revision,quote_total,discount_amount,total,registered_by,operation_id)
+    VALUES($1,$2,$3,$4,$5,10,1,100,10,90,$6,$7)`, [lab, prepaymentId, orden.id, customerId, paymentId, S.finanzas.user, op]);
+  const rev = (await cuenta(customerId)).revision;
+  const A = await sesion('finanzas'), B = await sesion('finanzas');
+  const valida = () => http.post(A, `/api/v1/finanzas/anticipos/${prepaymentId}/validacion`, {});
+  const reversa = () => http.post(B, `/api/v1/finanzas/pagos/${paymentId}/reverso`, {expected_account_revision: rev, reason: 'Carrera A1 anticipo (prueba)'});
+  const [a, b] = await carrera({...bloqueoCuenta(customerId), primera: valida, segunda: reversa});
+  assert.equal(a.status, 200, JSON.stringify(a.body));
+  assert.equal(a.body.status, 'validado');
+  assert.deepEqual([b.status, b.body.code], [409, 'SALDO_CAMBIO'], `el reverso que llega segundo debe dar su 409 de negocio: ${JSON.stringify(b.body)}`);
+  const anticipo = await uno('SELECT status FROM order_prepayments WHERE laboratory_id=$1 AND id=$2', [lab, prepaymentId]);
+  const pago = await uno('SELECT reversed_at FROM payments WHERE laboratory_id=$1 AND id=$2', [lab, paymentId]);
+  assert.equal(anticipo.status, 'validado');
+  assert.equal(pago.reversed_at, null, 'un pago reversado no puede tener su anticipo validado');
 });

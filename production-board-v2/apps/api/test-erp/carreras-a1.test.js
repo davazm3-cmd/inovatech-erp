@@ -2,7 +2,8 @@ import {test, before, after} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import pg from 'pg';
-import {owner, sesion, nuevaApp, cliente, capturarOrden, aprobarOrden, procesarEventos, config, esperarBloqueadas, afirmarEsperaEn, ALMACEN_PRINCIPAL} from './helpers.js';
+import {owner, sesion, nuevaApp, cliente, capturarOrden, aprobarOrden, procesarEventos, config, esperarBloqueadas, afirmarEsperaEn, ALMACEN_PRINCIPAL, USERS} from './helpers.js';
+import {capturarConfiguracion, restaurarConfiguracion, instalarCalendarioSintetico} from './captura-configuracion-fixture.js';
 import {reintentosTransitorios} from '../src/commands.js';
 
 // A1 (auditoría a6d120d): siete comandos que decidían con un estado leído sin bloqueo. Cada prueba es una carrera real: el dueño
@@ -23,7 +24,8 @@ before(async () => {
   runtime = new pg.Pool({...config.db, max: 4});
   for (const u of ['recepcion', 'coordinador', 'tecnico', 'almacen', 'logistica', 'admin']) S[u] = await sesion(u);
 });
-after(async () => {await app.close(); await runtime.end(); await owner.end();});
+let configuracionPrevia = null; // solo la fija el circuito de captura (últimas pruebas del archivo)
+after(async () => {if (configuracionPrevia) await restaurarConfiguracion(owner, lab, USERS.admin, configuracionPrevia); await app.close(); await runtime.end(); await owner.end();});
 
 // Orden aprobada e incorporada con su UP (sin iniciar).
 async function ordenConUP() {
@@ -224,4 +226,162 @@ test('A1 registrarUsoEquipo: una baja simultánea del equipo se ve (409 EQUIPO_R
   });
   assert.equal(r.status, 409, JSON.stringify(r.body));
   assert.equal(r.body.code, 'EQUIPO_RETIRADO');
+});
+
+// ---- Cancelación de un trabajo con UP contra consumo / atribución de esa UP (orden común trabajo → UP) ----
+// El dueño retiene el trabajo; la cancelación llega primero y espera ese candado; el comando de inventario llega después y espera el
+// mismo. Al soltar, la cancelación toma el trabajo y luego la UP (FOR UPDATE); el comando, con el orden trabajo → UP, espera el
+// trabajo y no retiene la UP. Con el orden viejo (UP → trabajo) el comando ya tenía la UP y se formaba un ciclo (40P01).
+let circuito = null;
+async function prepararCircuito() {
+  if (circuito) return circuito;
+  configuracionPrevia = await capturarConfiguracion(owner, lab, ['comercial.precios', 'clientes.estados', 'finanzas.credito', 'laboratorio.calendario']);
+  await instalarCalendarioSintetico(owner, lab, USERS.admin);
+  const c = await owner.connect();
+  const k = {context: randomUUID()};
+  try {
+    await c.query('BEGIN');
+    const src = (await c.query("SELECT cd.customer_id,cd.dentist_id FROM customer_dentists cd JOIN customer_profiles cp USING(laboratory_id,customer_id) WHERE cd.laboratory_id=$1 AND cd.active AND cp.code='CLN-001' ORDER BY cd.dentist_id LIMIT 1", [lab])).rows[0];
+    assert.ok(src);
+    k.customer = src.customer_id; k.dentist = src.dentist_id;
+    await c.query("INSERT INTO order_contexts(laboratory_id,id,user_id,kind,customer_id,capture_duty) VALUES($1,$2,$3,'lab_staff',$4,'reception')", [lab, k.context, USERS.admin, k.customer]);
+    for (const permission of ['orders.read', 'orders.create', 'orders.economy.read']) await c.query('INSERT INTO order_context_grants(laboratory_id,context_id,permission) VALUES($1,$2,$3)', [lab, k.context, permission]);
+    k.route = (await c.query("SELECT r.id,r.line_id FROM production_routes r JOIN route_versions v ON(v.laboratory_id,v.route_id)=(r.laboratory_id,r.id) JOIN route_nodes n ON(n.laboratory_id,n.route_id,n.version)=(v.laboratory_id,v.route_id,v.version) JOIN stations s ON(s.laboratory_id,s.id)=(n.laboratory_id,n.station_id) WHERE r.laboratory_id=$1 AND r.active AND v.status='publicada' AND s.active ORDER BY r.id,n.ordinal LIMIT 1", [lab])).rows[0];
+    assert.ok(k.route, 'ruta publicada sintética requerida');
+    k.list = (await c.query('SELECT coalesce(cp.price_list_id,(SELECT id FROM price_lists WHERE laboratory_id=$1 AND is_default AND active LIMIT 1)) AS id FROM customer_profiles cp WHERE laboratory_id=$1 AND customer_id=$2', [lab, k.customer])).rows[0].id;
+    const operation = randomUUID();
+    await c.query("INSERT INTO operations(laboratory_id,actor_id,operation_id,command,request_hash) VALUES($1,$2,$3,'guardarConfiguracion','carreras-a1-SINTETICO')", [lab, USERS.admin, operation]);
+    const status = (await c.query('SELECT status FROM customer_profiles WHERE laboratory_id=$1 AND customer_id=$2', [lab, k.customer])).rows[0].status;
+    for (const [scope, patch] of [['comercial.precios', {redondeo: 'ninguno', mostrar_iva_incluido: false}], ['ordenes.duplicados', {valor: 24, unidad: 'horas'}],
+      ['finanzas.credito', {bloquear_con_vencido: false, dias_credito_default: 30}], ['clientes.estados', {[status]: {bloquea_aprobacion: false, descripcion: 'Estado SINTÉTICO'}}]]) {
+      const current = (await c.query('SELECT v.payload FROM settings_current s JOIN settings_versions v ON(v.laboratory_id,v.scope,v.revision)=(s.laboratory_id,s.scope,s.revision) WHERE s.laboratory_id=$1 AND s.scope=$2', [lab, scope])).rows[0]?.payload ?? {};
+      const revision = (await c.query('SELECT (coalesce(max(revision),0)+1)::text AS revision FROM settings_versions WHERE laboratory_id=$1 AND scope=$2', [lab, scope])).rows[0].revision;
+      await c.query('INSERT INTO settings_versions(laboratory_id,scope,revision,payload,actor_id,operation_id,reason) VALUES($1,$2,$3,$4,$5,$6,$7)', [lab, scope, revision, JSON.stringify({...current, ...patch}), USERS.admin, operation, 'Configuración de prueba SINTÉTICA']);
+      await c.query('INSERT INTO settings_current(laboratory_id,scope,revision) VALUES($1,$2,$3) ON CONFLICT(laboratory_id,scope) DO UPDATE SET revision=excluded.revision', [lab, scope, revision]);
+    }
+    const rev = (await c.query('SELECT coalesce(max(config_revision),0)+1 AS rev FROM incorporation_config_versions WHERE laboratory_id=$1', [lab])).rows[0].rev;
+    await c.query("INSERT INTO incorporation_config_versions(laboratory_id,config_revision,mode,reason) VALUES($1,$2,'por_trabajos','Modo SINTÉTICO para incorporación parcial')", [lab, rev]);
+    await c.query('INSERT INTO incorporation_config(laboratory_id,config_revision) VALUES($1,$2) ON CONFLICT(laboratory_id) DO UPDATE SET config_revision=excluded.config_revision', [lab, rev]);
+    await c.query("UPDATE operations SET status='confirmed',http_status=200,result='{}' WHERE laboratory_id=$1 AND actor_id=$2 AND operation_id=$3", [lab, USERS.admin, operation]);
+    await c.query("INSERT INTO tech_catalog_items(laboratory_id,id,catalog_key,code,label,attributes) VALUES($1,$2,'motivos_cancelacion','cancelacion-up','Cancelación SINTÉTICA',jsonb_build_object('exige_orden_relacionada',false)) ON CONFLICT(laboratory_id,catalog_key,code) DO NOTHING", [lab, randomUUID()]);
+    await c.query('COMMIT');
+  } catch (e) {await c.query('ROLLBACK'); throw e;} finally {c.release();}
+  circuito = k;
+  return k;
+}
+const adm = (s, path, body) => http.post(s, path, body, {extraHeaders: {'x-order-context': circuito.context}});
+async function dtoCaptura(id) {
+  const r = await http.raw(S.admin, {url: `/api/v1/captura/ordenes/${id}`, headers: {'x-order-context': circuito.context}});
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  return r.body;
+}
+// Orden de captura con dos trabajos, cada uno incorporado con su UP. Devuelve el trabajo y la UP del primero y lo necesario para cancelarlo.
+async function ordenDosTrabajos() {
+  const k = await prepararCircuito();
+  const items = [];
+  const c = await owner.connect();
+  try {
+    await c.query('BEGIN');
+    for (let i = 0; i < 2; i++) {
+      const item = randomUUID();
+      await c.query("INSERT INTO catalog_items(laboratory_id,id,category) VALUES($1,$2,'fija')", [lab, item]);
+      await c.query(`INSERT INTO catalog_item_versions(laboratory_id,item_id,version,display_name,unit,details_schema_version,synthetic,enabled,concept_class,search_key,charge_unit,material_mode,restoration_kind,business_days)
+        VALUES($1,$2,1,'Concepto A1 SINTÉTICO','pieza','sin-detalles-v1',true,true,'principal','a1-sintetico','pieza','no_aplica','definitiva',0)`, [lab, item]);
+      await c.query("INSERT INTO catalog_item_version_roles(laboratory_id,item_id,version,role,admits_normal,admits_ausente,admits_implante) VALUES($1,$2,1,'unidad',true,false,false)", [lab, item]);
+      await c.query("INSERT INTO price_list_items(laboratory_id,price_list_id,catalog_item_id,price_key,price,zero_declared,zero_reason) VALUES($1,$2,$3,'unico','100.00',false,null)", [lab, k.list, item]);
+      await c.query('INSERT INTO catalog_item_routing(laboratory_id,catalog_item_id,line_id,route_id) VALUES($1,$2,$3,$4)', [lab, item, k.route.line_id, k.route.id]);
+      items.push(item);
+    }
+    await c.query('COMMIT');
+  } catch (e) {await c.query('ROLLBACK'); throw e;} finally {c.release();}
+  const body = {contract_version: '2', context_id: k.context, customer_id: k.customer, header: {patient_reference: `Carrera A1 SINTÉTICO ${randomUUID()}`, requesting_dentist_id: k.dentist, dentition: 'adulta', received_at: null, requested_due_date: null, instructions: null},
+    sent_items: [], tooth_states: [], works: items.map((item, i) => ({client_work_key: randomUUID(), catalog_item_id: item, catalog_item_version: '1', quantity: '1', description: `Trabajo A1 ${i}`, instructions: null, urgent: false, requested_due_date: null,
+      lines: [{line_no: 1, line_key: randomUUID(), catalog_item_id: item, catalog_item_version: '1', restoration_kind: 'definitiva', arch: 'superior', teeth: [{tooth: 11 + i, role: 'unidad'}], connectors: []}]}))};
+  const made = await adm(S.admin, '/api/v1/captura/ordenes', body);
+  assert.equal(made.status, 201, JSON.stringify(made.body));
+  const id = made.body.order_id;
+  const scan = await adm(S.admin, `/api/v1/captura/ordenes/${id}/escaneos`, {context_id: k.context, url: 'https://example.com/escaneo-a1-sintetico', replaces_link_id: null});
+  assert.equal(scan.status, 201, JSON.stringify(scan.body));
+  let st = await dtoCaptura(id);
+  const quote = await adm(S.admin, `/api/v1/captura/ordenes/${id}/cotizacion`, {context_id: k.context, expected_revision: st.admin_revision, kind: 'guardada', reason: null});
+  assert.equal(quote.status, 201, JSON.stringify(quote.body));
+  st = await dtoCaptura(id);
+  const sent = await adm(S.admin, `/api/v1/captura/ordenes/${id}/enviar`, {context_id: k.context, expected_revision: st.revision, attachment_ids: [], scan_link_ids: [scan.body.link_id]});
+  assert.equal(sent.status, 200, JSON.stringify(sent.body));
+  st = await dtoCaptura(id);
+  const fecha = (await q1("SELECT ((clock_timestamp() AT TIME ZONE $1)::date+7)::text AS d", [config.laboratoryTimezone])).d;
+  const acc = await adm(S.admin, `/api/v1/captura/ordenes/${id}/aceptacion`, {context_id: k.context, expected_revision: st.admin_revision, expected_order_revision: st.revision, quote_revision: quote.body.quote_revision, priority: 'normal', site_id: null, observations: null,
+    commitments: st.works.map(w => ({work_id: w.work_id, committed_due_date: fecha, requested_due_date_response: null, reason_code: 'otro', reason: 'Fecha manual SINTÉTICA sin recepción'}))});
+  assert.equal(acc.status, 200, JSON.stringify(acc.body));
+  const aceptada = await dtoCaptura(id);
+  for (const w of aceptada.works) {
+    const e = await dtoCaptura(id);
+    const inc = await adm(S.admin, `/api/v1/captura/ordenes/${id}/incorporacion`, {context_id: k.context, expected_revision: e.admin_revision, expected_order_revision: e.revision, quote_revision: quote.body.quote_revision, work_ids: [w.work_id]});
+    assert.equal(inc.status, 200, JSON.stringify(inc.body));
+  }
+  const estado = await dtoCaptura(id);
+  const trabajo = estado.works[0];
+  const up = await q1('SELECT id FROM production_units WHERE laboratory_id=$1 AND order_id=$2 AND work_id=$3', [lab, id, trabajo.work_id]);
+  return {orderId: id, workId: trabajo.work_id, unitId: up.id, cancelacion: {context_id: k.context, expected_revision: estado.admin_revision, expected_order_revision: estado.revision, expected_work_revision: trabajo.work_revision,
+    reason_code: 'cancelacion-up', reason_text: 'Cancelación A1 SINTÉTICA', related_order_id: null}};
+}
+// El comando A llega primero y espera el trabajo que retiene el dueño (con el orden UP → trabajo ya tiene la UP bloqueada); el comando de
+// inventario B llega después y espera (en la UP si A la tiene, o en el trabajo). Al confirmar el dueño se cruzan. Con un orden
+// distinto en A y B (trabajo → UP contra UP → trabajo) se formaba un ciclo (40P01); con el común A termina y B ve su resultado.
+async function cruce(lanzarA, lanzarB) {
+  const antes = reintentos();
+  const x = await owner.connect();
+  let pa, pb;
+  try {
+    await x.query('BEGIN');
+    await x.query('SELECT 1 FROM works WHERE laboratory_id=$1 AND id=$2 FOR UPDATE', [lab, lanzarA.workId]);
+    pa = lanzarA.enviar();
+    const [ea] = await esperarBloqueadas(w => w.tablas.includes('works'), {que: 'el primer comando esperando el trabajo'});
+    afirmarEsperaEn(ea, {sentencia: /./, tabla: 'works'}, 'el primer comando');
+    pb = lanzarB();
+    await esperarBloqueadas(w => w.pid !== ea.pid && (w.tablas.includes('works') || w.tablas.includes('production_units')), {que: 'el comando de inventario esperando'});
+  } finally {await x.query('COMMIT'); x.release();}
+  const [ra, rb] = await Promise.all([pa, pb]);
+  assert.equal(reintentos() - antes, 0, 'ningún interbloqueo que el reintento ocultaría');
+  return [ra, rb];
+}
+async function cancelacionContraComando(o, comando) {
+  const adm2 = await sesion('admin');
+  const [rc, rk] = await cruce({workId: o.workId, enviar: () => adm(adm2, `/api/v1/captura/ordenes/${o.orderId}/trabajos/${o.workId}/cancelacion`, o.cancelacion)}, comando);
+  assert.equal(rc.status, 200, JSON.stringify(rc.body));
+  assert.equal((await q1('SELECT status FROM production_units WHERE laboratory_id=$1 AND id=$2', [lab, o.unitId])).status, 'cancelada');
+  assert.equal(rk.status, 409, JSON.stringify(rk.body));
+  assert.equal(rk.body.code, 'UNIDAD_CANCELADA');
+}
+
+test('A1 cancelar un trabajo con UP contra consumirMaterial de esa UP: gana la cancelación, el consumo da 409 UNIDAD_CANCELADA, sin 40P01', async () => {
+  const o = await ordenDosTrabajos();
+  const {lotId} = await recibir('SKU-ZIR-DISCO', '5');
+  const alm = await sesion('almacen');
+  await cancelacionContraComando(o, () => http.post(alm, '/api/v1/inventario/consumos', {unit_id: o.unitId, warehouse_id: ALMACEN_PRINCIPAL, lines: [{lot_id: lotId, quantity: '1'}]}));
+});
+
+test('A1 cancelar un trabajo con UP contra atribuirUnidad de esa UP: gana la cancelación, la atribución da 409 UNIDAD_CANCELADA, sin 40P01', async () => {
+  const o = await ordenDosTrabajos();
+  const {lotId, cat} = await recibir('SKU-ZIR-DISCO', '2');
+  const prod = cat.almacenes.find(w => w.code === 'PRODUCCION').id;
+  const ab = await http.post(S.almacen, '/api/v1/inventario/unidades-abiertas', {lot_id: lotId, from_warehouse_id: ALMACEN_PRINCIPAL, to_warehouse_id: prod, machine: 'Fresadora (prueba A1)'});
+  assert.equal(ab.status, 201, JSON.stringify(ab.body));
+  const alm = await sesion('almacen');
+  await cancelacionContraComando(o, () => http.post(alm, `/api/v1/inventario/unidades-abiertas/${ab.body.open_unit_id}/atribucion`, {unit_id: o.unitId, pieces: '2'}));
+});
+
+test('A1 cambiarTrabajoEnProduccion contra consumirMaterial de la misma UP: ambos terminan (200), sin 40P01', async () => {
+  const o = await ordenDosTrabajos();
+  const {lotId} = await recibir('SKU-ZIR-DISCO', '5');
+  const alm = await sesion('tecnico');
+  const adm2 = await sesion('admin');
+  const e = await dtoCaptura(o.orderId);
+  const unit = await q1('SELECT revision::text FROM production_units WHERE laboratory_id=$1 AND id=$2', [lab, o.unitId]);
+  const payload = {context_id: circuito.context, expected_order_revision: e.revision, expected_admin_revision: e.admin_revision,
+    expected_work_revision: e.works[0].work_revision, expected_unit_revision: unit.revision, reason: 'Cambio A1 SINTÉTICO', instructions: 'Instrucción A1 SINTÉTICA'};
+  const [rc, rk] = await cruce({workId: o.workId, enviar: () => adm(adm2, `/api/v1/captura/ordenes/${o.orderId}/trabajos/${o.workId}/cambio-productivo`, payload)},
+    () => http.post(alm, '/api/v1/inventario/consumos', {unit_id: o.unitId, warehouse_id: ALMACEN_PRINCIPAL, lines: [{lot_id: lotId, quantity: '1'}], excess_reason_code: 'capa_adicional'}));
+  assert.equal(rc.status, 200, JSON.stringify(rc.body));
+  assert.equal(rk.status, 201, JSON.stringify(rk.body));
 });
