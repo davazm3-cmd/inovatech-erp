@@ -2,34 +2,8 @@
  "slug": "logistica",
  "area": "Logística",
  "intro": "Devoluciones y avisos de paquetes. Elija la opción que mejor describa cómo trabajan o escriba su propia respuesta en «Otra / comentario». Todo se guarda solo.",
- "generado": "2026-11-10",
- "abiertas": [
-  {
-   "id": "LOG-07",
-   "docId": "LOG-07",
-   "prioridad": "P2",
-   "titulo": "Aviso de paquete sin salir",
-   "explica": [],
-   "pregunta": "¿Cuántas horas puede estar un paquete sellado sin salir antes de avisar?",
-   "incisos": [],
-   "hoy": "Hoy no hay aviso para un paquete sellado que no sale.",
-   "opciones": [
-    {
-     "clave": "A",
-     "titulo": "Avisar después de un número de horas (anótelo en el comentario)",
-     "sugerida": true
-    },
-    {
-     "clave": "B",
-     "titulo": "No avisar por ahora",
-     "sugerida": false
-    }
-   ],
-   "notaOpciones": "",
-   "relacionadas": "",
-   "nota": "Id de cuestionario; no es el mismo que el del repo."
-  }
- ],
+ "generado": "2026-11-26",
+ "abiertas": [],
  "entregas": [],
  "resueltas": [
   {
@@ -66,6 +40,11 @@
    "id": "LOG-03, LOG-04",
    "decision": "Unidas en una sola pregunta, «a dónde van las devoluciones» (2026-11-10); fila abierta arriba",
    "estado": "fusionada"
+  },
+  {
+   "id": "LOG-07 (id de cuestionario; no confundir con LOG-07 del repo)",
+   "decision": "Avisar después de 48 horas, sin contar sábados ni domingos (A).",
+   "estado": "por construir"
   }
  ]
 }

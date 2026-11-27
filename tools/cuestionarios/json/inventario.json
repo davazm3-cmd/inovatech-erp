@@ -2,313 +2,179 @@
  "slug": "inventario",
  "area": "Inventario",
  "intro": "Almacenes, valuación, recetas de consumo, conteos, mermas y alertas. Elija la opción que mejor describa cómo trabajan o escriba su propia respuesta en «Otra / comentario». Todo se guarda solo.",
- "generado": "2026-11-10",
+ "generado": "2026-11-26",
  "abiertas": [
   {
-   "id": "INV-11",
-   "docId": "INV-11",
-   "prioridad": "P2",
-   "titulo": "Cómo calcular lo que vale el material",
-   "explica": [
-    "Un mismo material se compra varias veces y no siempre al mismo precio. Por ejemplo: en enero compran un disco de zirconia a $1,000 y en marzo otro igual a $1,200. Cuando usan uno en una corona, ¿cuánto costó el material de esa corona? Hay tres formas de calcularlo:",
-    "**Precio promedio:** se promedian las compras y cada disco cuenta $1,100, sin importar cuál se usó. El sistema hace la cuenta solo cada vez que entra una compra.",
-    "**Precio de cada compra:** cuenta lo que costó el disco que de verdad se usó: $1,000 si salió de la compra de enero y $1,200 si salió de la de marzo. El sistema ya anota de qué compra sale cada material, así que no da trabajo extra.",
-    "**Precio fijo:** ustedes ponen un precio a cada material, por ejemplo $1,100, y se usa siempre, aunque la compra haya salido más cara o más barata. Hay que revisar y actualizar esos precios de vez en cuando.",
-    "Esto solo sirve para saber cuánto material lleva cada trabajo (y cuánto les deja) y cuánto vale lo que tienen guardado. No cambia lo que pagan al proveedor ni lo que cobran a sus clientes."
-   ],
-   "pregunta": "¿Cuál de estas tres formas prefieren? Si su contador ya usa una, elijan esa.",
-   "incisos": [],
-   "hoy": "No tiene ninguna forma elegida. Mientras no se elija, sí registra compras y consumos, pero no muestra cuánto vale el material guardado ni cuánto material costó cada trabajo. Guarda el precio de cada movimiento con las tres formas a la vez, así que se puede cambiar de forma después sin perder nada.",
-   "opciones": [
-    {
-     "clave": "A",
-     "titulo": "Precio promedio",
-     "sugerida": true
-    },
-    {
-     "clave": "B",
-     "titulo": "Precio de cada compra",
-     "sugerida": false
-    },
-    {
-     "clave": "C",
-     "titulo": "Precio fijo que nosotros ponemos",
-     "sugerida": false
-    },
-    {
-     "clave": "D",
-     "titulo": "No sabemos: lo consultamos con nuestro contador",
-     "sugerida": false
-    }
-   ],
-   "notaOpciones": "",
-   "relacionadas": "INV-06",
-   "nota": ""
-  },
-  {
-   "id": "REC-01",
-   "docId": "REC-01",
+   "id": "REC-18",
+   "docId": "REC-18",
    "prioridad": "P1",
-   "titulo": "Cómo dan color a las coronas de zirconio",
+   "titulo": "Discos blancos de zirconia",
    "explica": [
-    "Cuando se hace un trabajo, el sistema descuenta del almacén los materiales que lleva, para saber cuánto queda y avisar antes de que falte. Las cantidades se medirán en el piloto y las marcas van en la lista de artículos; aquí solo necesitamos saber si se usa un material más."
+    "Si se pintan, el líquido es un material más que se descuenta del almacén."
    ],
-   "pregunta": "¿Los discos de zirconia que usan ya vienen de color, o son blancos y los pintan con un líquido colorante antes de meterlos al horno?",
+   "pregunta": "Nos dijeron que usan discos de color y también discos blancos, según el caso (REC-01). Los blancos, ¿se pintan con líquido colorante antes de meterlos al horno?",
    "incisos": [],
-   "hoy": "No tiene recetas: no sabe qué materiales lleva cada trabajo.",
+   "hoy": "No tiene recetas.",
    "opciones": [
     {
      "clave": "A",
-     "titulo": "Ya vienen de color",
+     "titulo": "Sí, se pintan con líquido",
      "sugerida": false
     },
     {
      "clave": "B",
-     "titulo": "Son blancos y se pintan con líquido",
-     "sugerida": false
-    },
-    {
-     "clave": "C",
-     "titulo": "Usamos de los dos",
+     "titulo": "No, se usan blancos",
      "sugerida": false
     }
    ],
    "notaOpciones": "",
-   "relacionadas": "REC-02, REC-05, REC-06, SUP-6, X1, X4, SUP-16",
+   "relacionadas": "REC-01",
    "nota": ""
   },
   {
-   "id": "REC-03",
-   "docId": "REC-03",
-   "prioridad": "P1",
-   "titulo": "Qué metal usan en metal-porcelana",
+   "id": "INV-51",
+   "docId": "INV-51",
+   "prioridad": "P2",
+   "titulo": "Días para el consumo diario",
    "explica": [
-    "Igual que con la zirconia, el sistema descuenta del almacén el metal de cada trabajo. Si usan dos metales, cada trabajo debe descontar el suyo. Las cantidades se medirán en el piloto y las marcas van en la lista de artículos."
+    "Con lo que gastan al día y lo que tarda el proveedor, el sistema calcula el mínimo de cada material."
    ],
-   "pregunta": "¿Usan un solo metal para todo, o níquel-cromo para unos trabajos y cromo-cobalto para otros? Si usan dos, anoten en el comentario cuál va en cada trabajo.",
+   "pregunta": "Para saber cuánto gastan al día, ¿cuántos días hacia atrás contamos? (la respuesta de INV-12 b hablaba de caducidad).",
    "incisos": [],
-   "hoy": "No tiene recetas: no sabe qué metal descuenta cada trabajo.",
-   "opciones": [
-    {
-     "clave": "A",
-     "titulo": "Un solo metal para todo",
-     "sugerida": false
-    },
-    {
-     "clave": "B",
-     "titulo": "Dos metales (cuál en cada trabajo, en el comentario)",
-     "sugerida": false
-    }
-   ],
-   "notaOpciones": "",
-   "relacionadas": "REC-04, X7, X8, SUP-3, X3",
-   "nota": ""
-  },
-  {
-   "id": "INV-12",
-   "docId": "INV-12",
-   "prioridad": "P2",
-   "titulo": "Cuándo avisar",
-   "explica": [
-    "El sistema avisa solo, sin que nadie revise listas, cuando algo está por caducar, cuando un material se está acabando o cuando una orden se quedó parada. Para eso necesita estos números.",
-    "**Ejemplo:** con 90 y 30 días, un frasco que caduca el 30 de junio aparece en la lista desde el 1 de abril y se marca urgente desde el 31 de mayo."
-   ],
-   "pregunta": "",
-   "incisos": [
-    {
-     "k": "a",
-     "texto": "¿Cuántos días antes de que caduque un material quieren el primer aviso, y desde cuántos días es urgente?"
-    },
-    {
-     "k": "b",
-     "texto": "Para saber cuánto gastan al día, ¿cuántos días hacia atrás contamos?"
-    },
-    {
-     "k": "c",
-     "texto": "Cuando la existencia baja del mínimo, ¿desde qué parte del mínimo es urgente (por ejemplo, la mitad)?"
-    },
-    {
-     "k": "d",
-     "texto": "Si una orden aprobada no avanza, ¿después de cuántos días quieren un aviso?"
-    }
-   ],
-   "hoy": "No hay valores: sin ellos estos avisos no aparecen.",
-   "opciones": [
-    {
-     "clave": "A",
-     "titulo": "90 y 30 días; 30 días; la mitad; 15 días",
-     "sugerida": true
-    },
-    {
-     "clave": "B",
-     "titulo": "60 y 15 días; 15 días; un tercio; 7 días",
-     "sugerida": false
-    }
-   ],
-   "notaOpciones": "",
-   "relacionadas": "INV-14, INV-17, INV-13, INV-18, INV-08, X12",
-   "nota": ""
-  },
-  {
-   "id": "INV-19",
-   "docId": "INV-19",
-   "prioridad": "P2",
-   "titulo": "Por qué se pierde material",
-   "explica": [
-    "Con el motivo se sabe después cuánto material se pierde y por qué, para corregirlo."
-   ],
-   "pregunta": "Cuando un material se tira o se echa a perder, quien lo registra elige el motivo de una lista. ¿Les sirven estos siete motivos o agregarían otros?",
-   "incisos": [],
-   "hoy": "Trae: manipulación, caducidad, contaminación, error de mezclado, falla de equipo, rechazo de calidad y sobrante de un envase abierto.",
-   "opciones": [
-    {
-     "clave": "A",
-     "titulo": "Los 7 motivos",
-     "sugerida": true
-    },
-    {
-     "clave": "B",
-     "titulo": "Agregar motivos propios (en el comentario)",
-     "sugerida": false
-    }
-   ],
-   "notaOpciones": "",
-   "relacionadas": "INV-25",
-   "nota": ""
-  },
-  {
-   "id": "INV-28",
-   "docId": "INV-28",
-   "prioridad": "P2",
-   "titulo": "Conteos",
-   "explica": [
-    "Cada cierto tiempo alguien cuenta lo que hay en el almacén y lo compara con lo que dice el sistema.",
-    "**Ejemplo:** con 2 % de diferencia aceptada, si el sistema dice 100 g y cuentan 98 g, se corrige sola; si cuentan 90 g, alguien con el rol de Almacén que no haya contado revisa y aprueba.",
-    "Contar sin ver la cantidad del sistema evita anotar lo esperado sin contar de verdad."
-   ],
-   "pregunta": "",
-   "incisos": [
-    {
-     "k": "a",
-     "texto": "Al contar, ¿qué diferencia aceptan sin que nadie la revise?"
-    },
-    {
-     "k": "b",
-     "texto": "¿Quien cuenta ve cuánto dice el sistema que hay, o cuenta sin verlo?"
-    }
-   ],
-   "hoy": "Hoy toda diferencia se revisa (0 %) y quien cuenta ve la cantidad del sistema.",
-   "opciones": [
-    {
-     "clave": "A",
-     "titulo": "Aceptan una diferencia pequeña (el %, en el comentario) y cuentan sin ver",
-     "sugerida": true
-    },
-    {
-     "clave": "B",
-     "titulo": "Toda diferencia se revisa y quien cuenta ve la cantidad",
-     "sugerida": false
-    }
-   ],
-   "notaOpciones": "",
-   "relacionadas": "INV-15, INV-25, INV-09, INV-35",
-   "nota": ""
-  },
-  {
-   "id": "SUP-10",
-   "docId": "SUP-10",
-   "prioridad": "P2",
-   "titulo": "Pasos sin área",
-   "explica": [
-    "Cada paso de una ruta pertenece a un área, y de ahí sale qué material se descuenta y quién lo ve en su tablero."
-   ],
-   "pregunta": "¿En qué área se hacen estos pasos: inyección, estratificado, duplicado, retenedores, cementado y modelos?",
-   "incisos": [],
-   "hoy": "Hay 10 áreas cargadas (Recepción, Ajuste, Dados, Escaneo, Diseño, Fresado e impresión, Terminado y maquillaje, Placas, Control de calidad, Logística y entrega); faltan ubicar estos pasos.",
-   "opciones": [
-    {
-     "clave": "A",
-     "titulo": "En áreas que ya existen (cuál, en el comentario)",
-     "sugerida": false
-    },
-    {
-     "clave": "B",
-     "titulo": "En un área propia (cuál, en el comentario)",
-     "sugerida": false
-    }
-   ],
-   "notaOpciones": "",
-   "relacionadas": "SUP-22, SUP-11, PRO-02",
-   "nota": ""
-  },
-  {
-   "id": "REC-07",
-   "docId": "REC-07",
-   "prioridad": "P2",
-   "titulo": "Materiales de los removibles",
-   "explica": [
-    "Cada respuesta es un material distinto en el almacén. El sistema necesita saber cuál descontar en cada trabajo. Las cantidades se medirán en el piloto."
-   ],
-   "pregunta": "",
-   "incisos": [
-    {
-     "k": "a",
-     "texto": "Retenedores: ¿los doblan ustedes con alambre o los compran ya hechos?"
-    },
-    {
-     "k": "b",
-     "texto": "Rebases: ¿usan acrílico que se cuece en mufla o acrílico que endurece solo?"
-    },
-    {
-     "k": "c",
-     "texto": "Para duplicar el modelo del esquelético, ¿usan silicona o agar?"
-    }
-   ],
-   "hoy": "No tiene recetas. Ustedes ya dijeron que todo se hace dentro y nada se manda a otro taller.",
+   "hoy": "No hay valor: sin él el consumo diario no se calcula.",
    "opciones": [],
    "notaOpciones": "",
-   "relacionadas": "REC-08, REC-09, REC-10, REC-11, X3, X5, SUP-8",
+   "relacionadas": "INV-12",
    "nota": ""
   },
   {
-   "id": "REC-13",
-   "docId": "REC-13",
+   "id": "INV-52",
+   "docId": "INV-52",
    "prioridad": "P2",
-   "titulo": "Componentes de implantes",
+   "titulo": "El 33 %",
    "explica": [
-    "Si los compra el laboratorio, el sistema los descuenta del almacén en cada trabajo; si los manda la clínica, no se descuentan. Si la orden dice cuántos implantes lleva, el sistema puede calcular cuántos tornillos y análogos gasta cada trabajo."
+    "El mínimo es la cantidad a la que el sistema avisa que hay que comprar."
    ],
-   "pregunta": "",
-   "incisos": [
-    {
-     "k": "a",
-     "texto": "Los tornillos, análogos, pilares, scan bodies y clips, ¿los compra el laboratorio o los manda la clínica con el trabajo?"
-    },
-    {
-     "k": "b",
-     "texto": "¿En la orden se anota cuántos implantes lleva el trabajo?"
-    }
-   ],
-   "hoy": "No tiene recetas y la orden no pide el número de implantes. El laboratorio no guarda material de clientes.",
+   "pregunta": "Nos dijeron «el mínimo lo podemos estipular cuando queda un 33 % del material, 1/3 parte del total» (INV-12 c). ¿De qué total es ese tercio: de lo que compran cada vez, de lo que gastan en un tiempo (cuánto), u otro?",
+   "incisos": [],
+   "hoy": "Mínimo calculado (D22); el 33 % no está configurado.",
+   "opciones": [],
+   "notaOpciones": "",
+   "relacionadas": "INV-12; INV-08",
+   "nota": ""
+  },
+  {
+   "id": "REC-20",
+   "docId": "REC-20",
+   "prioridad": "P2",
+   "titulo": "Retenedores de los removibles",
+   "explica": [],
+   "pregunta": "La respuesta al inciso a de REC-07 habló de ortodoncia. La pregunta era por los retenedores (ganchos) de los removibles: ¿los doblan ustedes con alambre o los compran ya hechos?",
+   "incisos": [],
+   "hoy": "No tiene recetas.",
    "opciones": [
     {
      "clave": "A",
-     "titulo": "Los compra el laboratorio",
+     "titulo": "Los doblamos con alambre",
      "sugerida": false
     },
     {
      "clave": "B",
-     "titulo": "Los manda la clínica",
-     "sugerida": false
-    },
-    {
-     "clave": "C",
-     "titulo": "De las dos formas (cuáles, en el comentario)",
+     "titulo": "Los compramos hechos",
      "sugerida": false
     }
    ],
    "notaOpciones": "",
-   "relacionadas": "REC-12, REC-14, X2, SUP-2, SUP-5, SUP-9, SUP-20, INV-23",
+   "relacionadas": "REC-07",
+   "nota": ""
+  },
+  {
+   "id": "INV-54",
+   "docId": "INV-54",
+   "prioridad": "P2",
+   "titulo": "Máximos y mínimos",
+   "explica": [
+    "El ERP calcula un mínimo por artículo para avisar antes de que falte."
+   ],
+   "pregunta": "Escribieron «el sistema no tiene máximos ni mínimos» (INV-28 b). ¿Hablan del sistema que usan hoy, o no quieren mínimos en el ERP?",
+   "incisos": [],
+   "hoy": "Hay mínimo calculado (D22).",
+   "opciones": [
+    {
+     "clave": "A",
+     "titulo": "Hablan del sistema de hoy: sí quieren mínimos",
+     "sugerida": false
+    },
+    {
+     "clave": "B",
+     "titulo": "No quieren mínimos en el ERP",
+     "sugerida": false
+    },
+    {
+     "clave": "C",
+     "titulo": "Otra cosa (en el comentario)",
+     "sugerida": false
+    }
+   ],
+   "notaOpciones": "",
+   "relacionadas": "INV-28; INV-08",
+   "nota": ""
+  },
+  {
+   "id": "SUP-23",
+   "docId": "SUP-23",
+   "prioridad": "P2",
+   "titulo": "En qué área va cada paso",
+   "explica": [],
+   "pregunta": "Sus áreas son 8: Escaneo, Diseño, Anidado/Fresado/impresión, Ajuste, Montaje/terminado, Prostodoncia/removibles, Control de calidad y Logística (SUP-10). ¿En cuál de ellas va cada uno de estos pasos: inyección, estratificado, duplicado, retenedores, cementado y modelos?",
+   "incisos": [],
+   "hoy": "Sus 8 áreas sustituyen a las 10 que cargamos de sus flujos; faltan ubicar estos pasos.",
+   "opciones": [],
+   "notaOpciones": "",
+   "relacionadas": "SUP-10; SUP-22",
+   "nota": ""
+  },
+  {
+   "id": "INV-49",
+   "docId": "INV-49",
+   "prioridad": "P1",
+   "titulo": "Material surtido de un trabajo que ya se entregó",
+   "explica": [],
+   "pregunta": "Cuando se entrega un trabajo y en producción quedó material surtido que nadie registró como usado:",
+   "incisos": [
+    {
+     "k": "a",
+     "texto": "¿normalmente se usó todo o sobra y se regresa?"
+    },
+    {
+     "k": "b",
+     "texto": "¿quién lo aclara y en cuánto tiempo?"
+    },
+    {
+     "k": "c",
+     "texto": "¿se puede entregar el trabajo antes de aclararlo?"
+    }
+   ],
+   "hoy": "La entrega cancela solo lo que estaba por surtir. Lo surtido queda en Inventarios › Material entregado con aviso a Almacén, que lo declara usado, perdido (con motivo) o devuelto. Mientras no lo aclare, la auditoría lo marca.",
+   "opciones": [
+    {
+     "clave": "A",
+     "titulo": "Se entrega y Almacén lo aclara después, como hoy",
+     "sugerida": true
+    },
+    {
+     "clave": "B",
+     "titulo": "No se entrega hasta aclararlo",
+     "sugerida": false
+    },
+    {
+     "clave": "C",
+     "titulo": "Al entregar, lo surtido se da por usado",
+     "sugerida": false
+    }
+   ],
+   "notaOpciones": "",
+   "relacionadas": "INV-18, INV-25",
    "nota": ""
   }
  ],
@@ -438,6 +304,51 @@
    "id": "INV-08 (mínimos)",
    "decision": "Mínimo y máximo por artículo: ya decidido en D22 (mínimo calculado = consumo diario × tiempo de entrega + días de seguridad; Almacén acepta o ajusta). Del laboratorio solo se pide cuáles no pueden faltar nunca, en la plantilla de artículos.",
    "estado": "hecho"
+  },
+  {
+   "id": "INV-11",
+   "decision": "Se usa el precio de cada compra (B), que lo escrito no contradice: «siempre se procura adquirir el material con el mismo proveedor, por lo tanto el precio no cambia, hasta el inicio del siguiente año» (2026-11-26). «Hacemos el cálculo semestral, aproximadamente» se anota tal cual.",
+   "estado": "por construir"
+  },
+  {
+   "id": "INV-12",
+   "decision": "(a) No quieren aviso de caducidad: «el material no caduca» (2026-11-26). (b) Sin número: sigue en INV-51. (c) Llaman «mínimo» al 33 %; a qué total se aplica sigue en INV-52. (d) Aviso después de 1 día hábil, contando solo días hábiles.",
+   "estado": "(a) sin cambio; (d) por construir; (b) y (c) esperan respuesta"
+  },
+  {
+   "id": "INV-19",
+   "decision": "Eligieron agregar motivos propios (B), pero los tres que escribieron («Manipulación, rechazo en control de calidad, fallas de equipo») ya están en la lista: no hay motivos nuevos y la lista de 7 se queda (2026-11-26).",
+   "estado": "sin cambio"
+  },
+  {
+   "id": "INV-28",
+   "decision": "Toda diferencia se revisa y quien cuenta ve la cantidad (B). (a) 0 % de diferencia, como hoy. (b) la letra B (ven la cantidad) vale, porque lo escrito no la contradice (2026-11-26). Lo de «el sistema no tiene máximos ni mínimos» sigue en INV-54.",
+   "estado": "hecho; INV-54 espera respuesta"
+  },
+  {
+   "id": "REC-01",
+   "decision": "Discos de color y discos blancos según el caso (sin letra). Sigue en REC-18.",
+   "estado": "por decidir"
+  },
+  {
+   "id": "REC-03",
+   "decision": "Manda lo escrito sobre la letra B: cromo-cobalto en metal-cerámica y metal-porcelana; NPG y NPG+2 solo en coronas o incrustaciones metálicas «dependiendo de la indicación del dr». El doctor indica cuál.",
+   "estado": "por construir"
+  },
+  {
+   "id": "REC-07",
+   "decision": "No hacen ortodoncia; rebases de acrílico inyectado; el esquelético se escanea, se diseña y se imprime directo a metal. Retenedores siguen en REC-20.",
+   "estado": "por construir"
+  },
+  {
+   "id": "REC-13",
+   "decision": "De las dos formas (C): normalmente los componentes los manda la clínica, a veces los compra el laboratorio; la orden anota cuántos implantes lleva.",
+   "estado": "por construir"
+  },
+  {
+   "id": "SUP-10",
+   "decision": "Área propia (B) con una lista de 8 áreas, que sustituyen a las 10 cargadas (2026-11-26). En qué área va cada paso sigue en SUP-23.",
+   "estado": "por construir; SUP-23 espera respuesta"
   }
  ]
 }

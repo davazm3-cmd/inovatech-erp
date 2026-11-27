@@ -3,281 +3,102 @@
  "area": "Barras",
  "titulo": "Dudas sobre el apartado de Barras",
  "intro": "Lo que no queda claro del apartado Barras de sus flujos de producción, frente a su lista de precios. Elija la opción que mejor describa cómo trabajan o escriba su propia respuesta en «Otra / comentario». Todo se guarda solo.",
- "generado": "2026-11-10",
+ "generado": "2026-11-26",
  "abiertas": [
   {
-   "id": "BAR-01",
-   "docId": "BAR-01",
+   "id": "BAR-13",
+   "docId": "BAR-13",
    "prioridad": "P1",
-   "titulo": "Barra removible y prueba de rodillo",
-   "explica": [],
-   "pregunta": "Su flujo de la barra removible (titanio + cromo + acrílico) dice «sin prueba de rodillo», pero su lista de precios dice «Barra metálica con aditamentos de semiprecisión y removible (incluida la prueba de CI, resina, rodillos)». ¿Cuál es la correcta? Si lleva prueba de CI, díganos qué es.",
-   "incisos": [],
-   "hoy": "Su flujo y su lista de precios no coinciden.",
-   "opciones": [
-    {
-     "clave": "A",
-     "titulo": "No lleva prueba de rodillo, como dice el flujo",
-     "sugerida": true
-    },
-    {
-     "clave": "B",
-     "titulo": "Sí lleva prueba de rodillo, como dice la lista de precios",
-     "sugerida": false
-    }
+   "titulo": "Prueba de CI en la barra removible",
+   "explica": [
+    "Cada prueba es un paso de la ruta en el que el trabajo sale con el dentista y vuelve; sin saber qué es, no la podemos poner."
    ],
+   "pregunta": "Nos dijeron que la barra removible sí lleva prueba de rodillo (BAR-01). Su lista de precios también menciona una «prueba de CI». ¿Qué es esa prueba y en qué momento del trabajo va?",
+   "incisos": [],
+   "hoy": "La ruta de Barras no está publicada; la de prueba no tiene esa prueba.",
+   "opciones": [],
    "notaOpciones": "",
-   "relacionadas": "PRO-04",
+   "relacionadas": "BAR-01; PRO-04",
    "nota": ""
   },
   {
-   "id": "BAR-02",
-   "docId": "BAR-02",
+   "id": "BAR-15",
+   "docId": "BAR-15",
    "prioridad": "P1",
-   "titulo": "Nombres de las barras",
+   "titulo": "Puente o barra con 4 implantes",
    "explica": [],
-   "pregunta": "La lista de precios dice «refuerzo metálico», «barra metálica con acrílico» y «barra metálica con semiprecisión»; el flujo dice «zirconia + titanio», «titanio + acrílico» y «titanio + cromo + acrílico». ¿Cada nombre de la lista es el del flujo, en ese orden?",
+   "pregunta": "Nos dijeron que es barra cuando ya no quedan piezas naturales que den la mordida, pero que con 4 implantes puede ser puente (BAR-09). En ese caso, ¿quién decide si es puente o barra?",
    "incisos": [],
-   "hoy": "Cada barra debe llevar a un precio de la lista y a un recorrido del flujo.",
+   "hoy": "El tipo de trabajo lo elige quien captura la orden (Implante o Barras).",
    "opciones": [
     {
      "clave": "A",
-     "titulo": "Sí, metálico quiere decir titanio y van en ese orden",
-     "sugerida": true
+     "titulo": "El dentista, al capturar la orden",
+     "sugerida": false
     },
     {
      "clave": "B",
-     "titulo": "No, les explicamos cómo casan",
+     "titulo": "El laboratorio, al revisar la orden",
      "sugerida": false
     }
    ],
    "notaOpciones": "",
-   "relacionadas": "PRO-04",
+   "relacionadas": "BAR-09; PRO-33",
    "nota": ""
   },
   {
-   "id": "BAR-03",
-   "docId": "BAR-03",
+   "id": "BAR-16",
+   "docId": "BAR-16",
    "prioridad": "P1",
-   "titulo": "PF1 y PF2/PF3",
+   "titulo": "Plazo de 7 días: ¿todas las barras?",
    "explica": [],
-   "pregunta": "¿«P1» y «P2-P3» de la lista de precios son «PF1, sin encía» y «PF2/PF3, con encía» del flujo? ¿Quién decide cuál es: el dentista en la orden o el laboratorio después de la prueba de rodillo?",
+   "pregunta": "Nos dieron 2 días hábiles a la primera prueba, 2 a la segunda y 3 a la finalización, sin contar los días en prueba (BAR-10). ¿Vale para todos los tipos de barra, también PF1 y la removible?",
    "incisos": [],
-   "hoy": "Cambia el precio y la segunda prueba.",
+   "hoy": "Barras tiene su plazo en Configuración, sin valor de fábrica.",
    "opciones": [
     {
      "clave": "A",
-     "titulo": "Son lo mismo y lo indica el dentista en la orden",
-     "sugerida": true
+     "titulo": "Sí, para todas",
+     "sugerida": false
     },
     {
      "clave": "B",
-     "titulo": "Son lo mismo, pero lo decide el laboratorio después del rodillo",
+     "titulo": "Cambia según el tipo (en el comentario)",
      "sugerida": false
     }
    ],
    "notaOpciones": "",
-   "relacionadas": "PRO-04",
+   "relacionadas": "BAR-10; PRO-08",
    "nota": ""
   },
   {
-   "id": "BAR-04",
-   "docId": "BAR-04",
+   "id": "BAR-17",
+   "docId": "BAR-17",
    "prioridad": "P1",
-   "titulo": "Provisional de PMMA o de nylon",
+   "titulo": "¿Cuándo se entrega el provisional?",
    "explica": [],
-   "pregunta": "Todos los precios de la barra de zirconia cambian según el provisional, pero el flujo no lo menciona. ¿El provisional va dentro de la barra o es un trabajo aparte con su propio recorrido? ¿Cuándo se entrega?",
+   "pregunta": "Nos dijeron que el provisional va dentro de la barra y es de PMMA o de resina impresa, no de nylon (BAR-04). ¿Se entrega antes de la barra, mientras se termina, o junto con ella?",
    "incisos": [],
-   "hoy": "El flujo no tiene ningún paso del provisional.",
+   "hoy": "El flujo de Barras no tiene ningún paso del provisional.",
    "opciones": [
     {
      "clave": "A",
-     "titulo": "Va dentro de la barra: es una opción que cambia el precio",
-     "sugerida": true
+     "titulo": "Antes de la barra",
+     "sugerida": false
     },
     {
      "clave": "B",
-     "titulo": "Es un trabajo aparte, con su propio recorrido",
+     "titulo": "Junto con la barra",
+     "sugerida": false
+    },
+    {
+     "clave": "C",
+     "titulo": "Otro momento (en el comentario)",
      "sugerida": false
     }
    ],
    "notaOpciones": "",
-   "relacionadas": "PRO-04",
-   "nota": ""
-  },
-  {
-   "id": "BAR-06",
-   "docId": "BAR-06",
-   "prioridad": "P2",
-   "titulo": "Pasos repetidos en la removible",
-   "explica": [],
-   "pregunta": "El terminado de la barra removible repite escaneo, diseño, fresado y ajuste dos veces. ¿La primera vuelta es la barra de titanio y la segunda la estructura de cromo?",
-   "incisos": [],
-   "hoy": "Cada vuelta debe decir qué pieza se hace, para que el escáner de la estación no la confunda.",
-   "opciones": [
-    {
-     "clave": "A",
-     "titulo": "Sí: primero la barra de titanio, después la estructura de cromo",
-     "sugerida": true
-    },
-    {
-     "clave": "B",
-     "titulo": "No, les explicamos qué es cada vuelta",
-     "sugerida": false
-    }
-   ],
-   "notaOpciones": "",
-   "relacionadas": "PRO-04",
-   "nota": ""
-  },
-  {
-   "id": "BAR-07",
-   "docId": "BAR-07",
-   "prioridad": "P2",
-   "titulo": "Segunda prueba en PF2/PF3",
-   "explica": [],
-   "pregunta": "¿Con titanio + acrílico siempre va la prueba de dientes, y con zirconia siempre la de resina? ¿Puede un caso llevar las dos o repetir una?",
-   "incisos": [],
-   "hoy": "El sistema admite hasta 3 pruebas por trabajo.",
-   "opciones": [
-    {
-     "clave": "A",
-     "titulo": "Sí, el material decide la prueba y es una sola",
-     "sugerida": true
-    },
-    {
-     "clave": "B",
-     "titulo": "No siempre; les explicamos los casos",
-     "sugerida": false
-    }
-   ],
-   "notaOpciones": "",
-   "relacionadas": "PRO-04",
-   "nota": ""
-  },
-  {
-   "id": "BAR-08",
-   "docId": "BAR-08",
-   "prioridad": "P2",
-   "titulo": "Fresado de titanio",
-   "explica": [],
-   "pregunta": "¿El titanio se fresa en el laboratorio o se manda fuera? Si va fuera, ¿cuántos días suele tardar?",
-   "incisos": [],
-   "hoy": "El flujo tiene un solo paso de «Fresado».",
-   "opciones": [
-    {
-     "clave": "A",
-     "titulo": "Se fresa en el laboratorio",
-     "sugerida": true
-    },
-    {
-     "clave": "B",
-     "titulo": "Se manda fuera; los días van en el comentario",
-     "sugerida": false
-    }
-   ],
-   "notaOpciones": "",
-   "relacionadas": "PRO-04",
-   "nota": ""
-  },
-  {
-   "id": "BAR-09",
-   "docId": "BAR-09",
-   "prioridad": "P1",
-   "titulo": "Barra o sobre implante",
-   "explica": [],
-   "pregunta": "¿Cuándo un trabajo sobre implantes es barra (All on X) y cuándo es «Sobre implante»? Por ejemplo, un puente atornillado de 3 o 4 piezas sobre 2 implantes.",
-   "incisos": [],
-   "hoy": "Hay dos grupos de implantes en el flujo, sin una regla para elegir.",
-   "opciones": [
-    {
-     "clave": "A",
-     "titulo": "Es barra solo cuando es All on X, arcada completa",
-     "sugerida": true
-    },
-    {
-     "clave": "B",
-     "titulo": "Otra regla; escríbala en el comentario",
-     "sugerida": false
-    }
-   ],
-   "notaOpciones": "",
-   "relacionadas": "PRO-04; PRO-33",
-   "nota": ""
-  },
-  {
-   "id": "BAR-10",
-   "docId": "BAR-10",
-   "prioridad": "P1",
-   "titulo": "Plazo de una barra",
-   "explica": [],
-   "pregunta": "¿Cuántos días hábiles tarda una barra de la recepción a la entrega, sin contar los días en prueba con el dentista? Si puede, ponga en el comentario el tiempo aproximado de cada paso.",
-   "incisos": [],
-   "hoy": "Hoy los plazos de fábrica por línea son de 5, 7 y 10 días; Barras no tiene plazo.",
-   "opciones": [
-    {
-     "clave": "A",
-     "titulo": "Más de 10 días hábiles: el número va en el comentario",
-     "sugerida": true
-    },
-    {
-     "clave": "B",
-     "titulo": "10 días hábiles o menos: el número va en el comentario",
-     "sugerida": false
-    }
-   ],
-   "notaOpciones": "",
-   "relacionadas": "PRO-04; PRO-08",
-   "nota": ""
-  },
-  {
-   "id": "BAR-11",
-   "docId": "BAR-11",
-   "prioridad": "P1",
-   "titulo": "Datos obligatorios de una barra",
-   "explica": [],
-   "pregunta": "Para aceptar la orden de una barra, ¿qué debe venir sí o sí? Por ejemplo: arcada, número de implantes, marca y plataforma, multiunit, PF1 o PF2/PF3, material, color de dientes y de encía, tipo de provisional, escaneo o modelo.",
-   "incisos": [],
-   "hoy": "No hay validación de datos obligatorios por producto.",
-   "opciones": [
-    {
-     "clave": "A",
-     "titulo": "Todos los del ejemplo",
-     "sugerida": true
-    },
-    {
-     "clave": "B",
-     "titulo": "Solo algunos o hay otros: escríbalos en el comentario",
-     "sugerida": false
-    }
-   ],
-   "notaOpciones": "",
-   "relacionadas": "PRO-20; PRO-04",
-   "nota": ""
-  },
-  {
-   "id": "BAR-12",
-   "docId": "BAR-12",
-   "prioridad": "P2",
-   "titulo": "Estación de Cerámica en la zirconia",
-   "explica": [],
-   "pregunta": "En el terminado de zirconia, ¿qué hace Cerámica: maquillaje y glaseado o estratificado? ¿La encía rosa de PF2/PF3 se hace ahí?",
-   "incisos": [],
-   "hoy": "El flujo no dice qué hace Cerámica en la barra.",
-   "opciones": [
-    {
-     "clave": "A",
-     "titulo": "Maquillaje y glaseado, y ahí se hace la encía",
-     "sugerida": true
-    },
-    {
-     "clave": "B",
-     "titulo": "Depende del caso; les explicamos en el comentario",
-     "sugerida": false
-    }
-   ],
-   "notaOpciones": "",
-   "relacionadas": "PRO-04",
+   "relacionadas": "BAR-04; PRO-04",
    "nota": ""
   }
  ],
@@ -287,6 +108,61 @@
    "id": "BAR-05",
    "decision": "Barra metálica con acrílico: la pregunta BAR-02 ya pide cómo casa cada nombre de la lista con el flujo (2026-11-19).",
    "estado": "no aplica"
+  },
+  {
+   "id": "BAR-01",
+   "decision": "Sí lleva prueba de rodillo, como dice la lista de precios (B). Qué es la prueba de CI sigue en BAR-13.",
+   "estado": "por construir"
+  },
+  {
+   "id": "BAR-02",
+   "decision": "Sí: metálico quiere decir titanio y van en ese orden (A); «el metal para barras por default debe ser titanio».",
+   "estado": "por construir"
+  },
+  {
+   "id": "BAR-03",
+   "decision": "P1 = PF1 y P2-P3 = PF2/PF3, y lo indica el dentista en la orden (A).",
+   "estado": "por construir"
+  },
+  {
+   "id": "BAR-04",
+   "decision": "El provisional va dentro de la barra y cambia el precio (A); manda lo escrito: «un provicional (pmma) es para lagar duracion en boca y el provicional impreso es de corta duracion, no es nylon es resina impresa». Donde la lista de precios dice «Nylon» es resina impresa. Cuándo se entrega sigue en BAR-17.",
+   "estado": "por construir"
+  },
+  {
+   "id": "BAR-06",
+   "decision": "Primero la barra primaria y después la secundaria (A).",
+   "estado": "por construir"
+  },
+  {
+   "id": "BAR-07",
+   "decision": "Manda lo escrito sobre la letra B: «si el acabado final incluye acrilico siempre sera prueba de dientes, si el acabado final incluye zi siempre sera prueba de resina». No dijeron qué pasa si el acabado lleva acrílico y zirconia a la vez; no es duda nueva salvo que Barras lo necesite al construir (2026-11-26).",
+   "estado": "por construir"
+  },
+  {
+   "id": "BAR-08",
+   "decision": "El titanio se fresa en el laboratorio (A).",
+   "estado": "por construir"
+  },
+  {
+   "id": "BAR-09",
+   "decision": "Barra cuando no quedan piezas naturales que determinen la relación oclusal; con 4 implantes puede ser puente (A). Quién decide sigue en BAR-15.",
+   "estado": "por construir"
+  },
+  {
+   "id": "BAR-10",
+   "decision": "10 días hábiles o menos (B): 2 días hábiles a la primera prueba, 2 a la segunda y 3 a la finalización, sin contar los días en prueba (2026-11-26). Si vale para todos los tipos sigue en BAR-16.",
+   "estado": "por construir; BAR-16 espera respuesta"
+  },
+  {
+   "id": "BAR-11",
+   "decision": "Datos obligatorios (B): nombre del paciente, tipo de barra, conexión y marca de los implantes, medidas del multiunit o mini pilar (ancho y alto). Se construye con PRO-20.",
+   "estado": "por construir"
+  },
+  {
+   "id": "BAR-12",
+   "decision": "Cerámica hace maquillaje y glaseado, y ahí se hace la encía (A).",
+   "estado": "por construir"
   }
  ]
 }
