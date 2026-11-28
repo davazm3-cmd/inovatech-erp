@@ -76,7 +76,7 @@ const OwnershipBanner = () => (
     <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary" />
     <p className="text-[11px] leading-relaxed text-muted-foreground">
       <span className="font-semibold text-foreground">Quien tiene «Pagos y costos» paga el resultado aprobado</span>{' '}
-      (De fábrica, el permiso de pagar nómina lo trae Dirección; el administrador del laboratorio decide quién más lo tiene). Los cortes se arman con la evidencia que
+      (de fábrica, el permiso de pagar nómina lo trae Dirección; el administrador del laboratorio decide quién más lo tiene). Los cortes se arman con la evidencia que
       registra Producción y se calculan con las tarifas que define Configuración. Aquí se revisan, ajustan, aprueban y pagan. La
       productividad (evidencia) y el pago aprobado son cosas distintas. El pago es un registro manual (sin banco ni timbrado).
     </p>

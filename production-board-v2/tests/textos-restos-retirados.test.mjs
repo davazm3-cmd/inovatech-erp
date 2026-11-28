@@ -1,5 +1,5 @@
 // Restos de textos ya falsos: el segmento retirado (migración 231) y quién trae los permisos de Pagos y costos en la instalación.
-// Alcance: lee el texto fuente de AccionesOrden, NominaProductiva y ProduccionDestajo; no cubre otros textos ni el comportamiento.
+// Alcance: lee el texto fuente de AccionesOrden, NominaProductiva, ProduccionDestajo y estructura.js; no cubre otros textos ni el comportamiento.
 // Sin base de datos.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -18,7 +18,8 @@ test('los textos de nómina y destajo dicen que Dirección trae los permisos de 
   assert.equal(ROLES.direccion.conPagosYCostos, true);
   assert.ok(!ROLES.recepcion.conPagosYCostos && !ROLES.recepcion.permisos.includes('nomina.pagar'));
   const textos = {
-    'apps/web/src/components/finanzas/NominaProductiva.jsx': 'De fábrica, el permiso de pagar nómina lo trae Dirección; el administrador del laboratorio decide quién más lo tiene',
+    'apps/web/src/components/finanzas/NominaProductiva.jsx': 'de fábrica, el permiso de pagar nómina lo trae Dirección; el administrador del laboratorio decide quién más lo tiene',
+    'apps/web/src/components/configuracion/estructura.js': 'de fábrica Dirección trae esos permisos; el administrador decide quién más tiene el rol «Pagos y costos»',
     'apps/web/src/components/produccion/ProduccionDestajo.jsx': 'De fábrica, el permiso de ver esos montos lo trae Dirección; el administrador del laboratorio decide quién más lo tiene',
   };
   for (const [ruta, frase] of Object.entries(textos)) {
