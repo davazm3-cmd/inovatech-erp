@@ -49,8 +49,8 @@ async function pestanasDe(ruta) {
   return [...bloque[1].matchAll(/\{ id: '([^']+)'/g)].map((m) => m[1]);
 }
 
-test('H-45 · las pestañas que acepta la dirección son las de cada página (Producción: las 13)', async () => {
-  // Restos de la etapa 6 (H-45): Producción restaura sus 13 pestañas; la que llega por la dirección se abre sin el filtro de la
+test('H-45 · las pestañas que acepta la dirección son las de cada página (Producción: las 11)', async () => {
+  // Restos de la etapa 6 (H-45): Producción restaura sus 11 pestañas (SPEC-PRODUCCION RP-03 retiró Restricciones y Detalle de orden); la que llega por la dirección se abre sin el filtro de la
   // navegación rápida (ProduccionPage, `desdeDireccion`).
   const paginas = {
     equipos: 'components/equipos/EquiposPage.jsx', logistica: 'components/logistica/LogisticaPage.jsx',
@@ -59,7 +59,7 @@ test('H-45 · las pestañas que acepta la dirección son las de cada página (Pr
     produccion: 'components/produccion/ProduccionPage.jsx',
   };
   for (const [modulo, ruta] of Object.entries(paginas)) assert.deepEqual(nav.PESTANAS[modulo], await pestanasDe(ruta), `${modulo}: misma lista que TABS`);
-  assert.equal(nav.PESTANAS.produccion.length, 13);
+  assert.equal(nav.PESTANAS.produccion.length, 11);
   const pagina = await readFile('apps/web/src/components/produccion/ProduccionPage.jsx', 'utf8');
   assert.match(pagina, /quickNav\.desdeDireccion && TABS\.some/, 'la pestaña de la dirección se abre tal cual');
   const tablero = await readFile('apps/web/src/pages/DashboardPage.jsx', 'utf8');
@@ -70,8 +70,11 @@ test('H-45 · las pestañas que acepta la dirección son las de cada página (Pr
 
 test('H-45 · positivo: la dirección abre el módulo y la pestaña que la sesión puede abrir', () => {
   assert.deepEqual(nav.leerDireccion('?modulo=produccion&pestana=capacidad', COORD), { module: 'produccion', tab: 'capacidad' });
-  for (const t of ['inspeccion', 'no-conformidades', 'historial', 'orden']) {
+  for (const t of ['inspeccion', 'no-conformidades', 'historial']) {
     assert.deepEqual(nav.leerDireccion(`?modulo=produccion&pestana=${t}`, COORD), { module: 'produccion', tab: t }, `restos de H-45: ${t} se restaura`);
+  }
+  for (const t of ['restricciones', 'orden']) {
+    assert.deepEqual(nav.leerDireccion(`?modulo=produccion&pestana=${t}`, COORD), { module: 'produccion', tab: null }, `SPEC-PRODUCCION RP-03: ${t} ya no es pestaña`);
   }
   assert.deepEqual(nav.leerDireccion('?modulo=inventarios&pestana=existencias', ALMACEN), { module: 'inventarios', tab: 'existencias' });
   assert.deepEqual(nav.leerDireccion('?modulo=finanzas&pestana=nomina', PAGOS), { module: 'finanzas', tab: 'nomina' });

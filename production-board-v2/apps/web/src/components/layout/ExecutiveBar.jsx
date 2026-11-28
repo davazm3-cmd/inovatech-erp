@@ -8,8 +8,9 @@ import { Sparkline, CHART, TONE } from '@/components/flow/shared';
 
 // Barra ejecutiva global (LABDEN 2.0): la única zona fija de indicadores.
 // Muestra solo Producción Diaria, Entregas a Tiempo, Tiempo de Ciclo, Trabajo
-// en Proceso, Riesgo de Entrega y la Restricción Activa. La Restricción Activa
-// vive aquí y en ningún otro lugar fijo de la pantalla.
+// en Proceso, Riesgo de Entrega y el cuello de botella (SPEC-PRODUCCION D-P9), que
+// lleva a Capacidad. Desde el rediseño (D-P1) solo se muestra en Producción, con el
+// aviso de ajustes pendientes al final (`aviso`, RP-10). Sin ayudas con fórmulas (D-P7).
 //
 // Dos modos: expandido al entrar (con tendencia diaria real) y compacto al
 // hacer scroll (una sola línea). Cada indicador navega a la Torre de Control.
@@ -80,14 +81,9 @@ const ConstraintBlock = ({ constraint, compact, onNavigate }) => {
   const tone = scoreTone(constraint.constraintScore);
   const t = TONE[tone];
   const over = constraint.sobrecapacidad > 0;
-  const title = [
-    `Restricción activa: ${constraint.label} (Teoría de Restricciones)`,
-    `Utilización ${constraint.utilization}% = ${constraint.capacityUsed} UP utilizadas ÷ ${constraint.capacityTotal} UP de capacidad total`,
-    over ? `Sobrecapacidad: ${constraint.motivoSobrecapacidad}` : null,
-    `Índice de Restricción ${constraint.constraintScore}/100`,
-  ].filter(Boolean).join('\n');
+  const title = `Cuello de botella: ${constraint.label}`;
   const Contenedor = onNavigate ? 'button' : 'div';
-  const enlace = onNavigate ? { type: 'button', onClick: () => onNavigate('constraint'), 'aria-label': `Restricción activa: ${constraint.label}. Ver análisis` } : {};
+  const enlace = onNavigate ? { type: 'button', onClick: () => onNavigate('constraint'), 'aria-label': `Cuello de botella: ${constraint.label}. Ver capacidad` } : {};
   return (
     <Contenedor
       {...enlace}
@@ -101,9 +97,9 @@ const ConstraintBlock = ({ constraint, compact, onNavigate }) => {
     >
       <AlertTriangle className={cn('shrink-0', t.text, compact ? 'h-3.5 w-3.5' : 'h-4 w-4')} />
       <span className="min-w-0 leading-tight">
-        {!compact && <span className={cn('block text-[10px] font-semibold uppercase tracking-[0.08em]', t.text)}>Restricción activa</span>}
+        {!compact && <span className={cn('block text-[10px] font-semibold uppercase tracking-[0.08em]', t.text)}>Cuello de botella</span>}
         <span className={cn('font-semibold text-foreground', compact ? 'text-[11px]' : 'text-[13px]')}>
-          {compact && <span className={cn('mr-1 text-[10px] font-semibold uppercase tracking-[0.08em]', t.text)}>Restricción activa</span>}
+          {compact && <span className={cn('mr-1 text-[10px] font-semibold uppercase tracking-[0.08em]', t.text)}>Cuello de botella</span>}
           {constraint.label}
         </span>
       </span>
@@ -116,14 +112,9 @@ const ConstraintBlock = ({ constraint, compact, onNavigate }) => {
             Sobrecapacidad +{constraint.sobrecapacidad} UP
           </span>
         )}
-        {!compact && (
-          <span className="hidden whitespace-nowrap xl:inline">
-            Índice <span className={cn('font-mono font-semibold', t.text)}>{constraint.constraintScore}</span>
-          </span>
-        )}
         {onNavigate && (
           <span className="inline-flex items-center gap-0.5 whitespace-nowrap font-medium text-primary group-hover:underline">
-            Ver análisis <ArrowRight className="h-3 w-3" />
+            Ver capacidad <ArrowRight className="h-3 w-3" />
           </span>
         )}
       </span>
@@ -136,7 +127,7 @@ const ConstraintBlock = ({ constraint, compact, onNavigate }) => {
 // no se muestra: ocupaba el inicio de la pantalla, p. ej. en Almacén móvil, con indicadores de Producción que ahí no se usan.
 // `fija` (AUD-128, teléfono): compacta sin el botón para desplegarla. La barra sigue el ancho de la pantalla (usePantallaTelefono) y
 // en el teléfono va compacta y fija (lo mismo que modoBarra con `telefono`) en cualquier módulo: solo ella se vuelve a dibujar.
-const ExecutiveBar = ({ kpis = [], constraint, onNavigate, compact: compactPedida = false, plegable = false, fija: fijaPedida = false, onAlternar }) => {
+const ExecutiveBar = ({ kpis = [], constraint, onNavigate, compact: compactPedida = false, plegable = false, fija: fijaPedida = false, onAlternar, aviso = null }) => {
   const telefono = usePantallaTelefono();
   const compact = telefono || compactPedida;
   const fija = telefono || fijaPedida;
@@ -156,7 +147,7 @@ const ExecutiveBar = ({ kpis = [], constraint, onNavigate, compact: compactPedid
             <Indicador
               key={k.id}
               {...(onNavigate ? { type: 'button', onClick: () => onNavigate(k.id) } : {})}
-              title={`${k.label} · ${k.hint}`}
+              title={k.label}
               className={cn(
                 'group shrink-0 border-r border-border/60 text-left transition-colors last-of-type:border-r-0',
                 onNavigate && 'hover:bg-muted/60',
@@ -177,6 +168,7 @@ const ExecutiveBar = ({ kpis = [], constraint, onNavigate, compact: compactPedid
         })}
 
         {constraint && <ConstraintBlock constraint={constraint} compact={compact} onNavigate={onNavigate} />}
+        {aviso}
       </BarraDesplazable>
       {plegable && !fija && (
         <button type="button" onClick={onAlternar} aria-expanded={!compact} data-testid="barra-ejecutiva-alternar"

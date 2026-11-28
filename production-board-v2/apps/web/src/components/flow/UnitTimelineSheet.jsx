@@ -32,7 +32,8 @@ const fmtDue = (ts) =>
 
 // Línea de tiempo de una Unidad de Producción: cada evento con fecha/hora,
 // usuario, estación y duración. Es la bitácora de eventos del dominio.
-const UnitTimelineSheet = ({ unit, open, onOpenChange }) => {
+// `onOpenOrder(unit)`: abre la orden de la unidad (D-P6, SPEC-PRODUCCION RP-14); sin él, el folio se muestra sin enlace.
+const UnitTimelineSheet = ({ unit, open, onOpenChange, onOpenOrder }) => {
   // Eventos reales de la UP (servidor); se vuelven a leer cada vez que se abre.
   const eventos = useApiQuery(open && unit?.uuid ? `/produccion/unidades/${unit.uuid}/eventos` : null, { keepPrevious: false });
   const contenido = useApiQuery(open && unit?.uuid ? `/produccion/unidades/${unit.uuid}/contenido` : null, { keepPrevious: false });
@@ -60,7 +61,11 @@ const UnitTimelineSheet = ({ unit, open, onOpenChange }) => {
                 <SlaChip sla={unit.sla} />
               </SheetTitle>
               <SheetDescription className="mt-0.5 text-[12px]">
-                {unit.tipo}{unit.detalle ? ` · ${unit.detalle}` : ''} · Orden <span className="font-mono">{unit.orderCode}</span>
+                {unit.tipo}{unit.detalle ? ` · ${unit.detalle}` : ''} · {onOpenOrder && unit.orderId ? (
+                  <button type="button" onClick={() => onOpenOrder(unit)} data-testid="abrir-orden-desde-unidad" className="font-medium text-primary underline-offset-2 hover:underline">
+                    Orden <span className="font-mono">{unit.orderCode}</span> ›
+                  </button>
+                ) : <>Orden <span className="font-mono">{unit.orderCode}</span></>}
               </SheetDescription>
             </div>
           </div>

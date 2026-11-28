@@ -52,12 +52,12 @@ const StationColumn = ({ station, units, isConstraint, onComplete, onMove, onRet
             type="button"
             onClick={() => onOpenStation?.(station)}
             className="flex min-w-0 flex-1 items-center gap-1.5 truncate text-left text-sm font-semibold leading-tight hover:text-primary"
-            title={`Estación ${station.index} · ${station.label} · ver análisis de restricciones`}
+            title={`Estación ${station.index} · ${station.label} · ver capacidad`}
           >
             <span className="truncate">{station.label}</span>
             {isConstraint && (
-              <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full border border-red-200 bg-red-50 px-1.5 py-px text-[10px] font-bold uppercase tracking-wide text-red-700" title="Restricción activa del sistema">
-                <AlertTriangle className="h-2.5 w-2.5" /> Restricción
+              <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full border border-red-200 bg-red-50 px-1.5 py-px text-[10px] font-bold uppercase tracking-wide text-red-700" title="Estación que frena la producción de hoy">
+                <AlertTriangle className="h-2.5 w-2.5" /> Cuello de botella
               </span>
             )}
           </button>
@@ -107,7 +107,7 @@ const StationColumn = ({ station, units, isConstraint, onComplete, onMove, onRet
           <Cell label="Riesgo de Entrega" value={PLAZOS.umbralRiesgoH == null ? '—' : `${station.slaRisk} UP`} tone={station.slaRisk > 0 ? 'amber' : undefined} title="UP en la estación con buffer menor al umbral configurado o fecha compromiso incumplida" />
         </div>
         <p className="mt-1.5 flex items-center justify-between text-[10px] text-muted-foreground">
-          <span>Índice de Restricción <span className={cn('font-mono font-semibold', TONE[cTone].text)}>{station.constraintScore ?? '—'}</span></span>
+          <span>Índice de cuello de botella <span className={cn('font-mono font-semibold', TONE[cTone].text)}>{station.constraintScore ?? '—'}</span></span>
           {over && <span className="truncate pl-2 text-red-700" title={station.motivoSobrecapacidad}>{station.processedToday} hechas + {station.wip} en proceso &gt; {station.capacityTotal}</span>}
         </p>
       </div>

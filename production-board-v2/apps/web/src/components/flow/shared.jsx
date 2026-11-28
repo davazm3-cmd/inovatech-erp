@@ -62,7 +62,7 @@ export const ScoreBar = ({ score, tone = 'sky', className, showValue = true }) =
       <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-muted">
         <div className={cn('h-full rounded-full transition-all duration-500', t.bar)} style={{ width: `${Math.min(100, score ?? 0)}%` }} />
       </div>
-      {showValue && <span className={cn('w-8 shrink-0 text-right font-mono text-[11px] font-semibold', t.text)} title={score == null ? 'Pesos de restricción sin configurar' : undefined}>{score ?? '—'}</span>}
+      {showValue && <span className={cn('w-8 shrink-0 text-right font-mono text-[11px] font-semibold', t.text)} title={score == null ? 'Pesos del cuello de botella sin configurar' : undefined}>{score ?? '—'}</span>}
     </div>
   );
 };

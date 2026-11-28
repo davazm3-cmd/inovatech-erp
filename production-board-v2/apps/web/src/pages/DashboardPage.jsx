@@ -243,7 +243,7 @@ const DashboardPage = () => {
   const handleExecutiveNav = (kpiId) => {
     const map = {
       throughput: 'analitica', otd: 'analitica', leadTime: 'analitica', flowEff: 'analitica',
-      rework: 'retrabajos', wip: 'tablero', capacity: 'capacidad', slaRisk: 'riesgo-sla', constraint: 'restricciones',
+      rework: 'retrabajos', wip: 'tablero', capacity: 'capacidad', slaRisk: 'riesgo-sla', constraint: 'capacidad',
       duwot: 'analitica', forecast: 'analitica',
     };
     const key = map[kpiId] || 'tablero';
@@ -309,7 +309,8 @@ const DashboardPage = () => {
   const verFlujo = op.permisos.verProduccion;
   // Rediseño de Órdenes (maqueta v2 aprobada por David, 2026-11-27): Órdenes no lleva panel lateral (su resumen se abre con el
   // botón «Resumen») y la franja de indicadores y el aviso de ajustes pendientes solo se muestran en Producción.
-  const sinPanel = activeModule === 'ordenes';
+  // Producción tampoco lleva panel lateral (SPEC-PRODUCCION D-P1): sus indicadores van en la franja de arriba.
+  const sinPanel = activeModule === 'ordenes' || activeModule === 'produccion';
   const enProduccion = activeModule === 'produccion';
   // AUD-128: en el teléfono (menos de 768 px) la barra va compacta en todos los módulos; lo aplica la propia barra (ExecutiveBar
   // sigue el ancho de la pantalla), así cambiar de tamaño no vuelve a dibujar el módulo abierto.
@@ -334,7 +335,7 @@ const DashboardPage = () => {
         <title>LABDEN 2.0 · Sistema Operativo de Flujo · LAB INOVATECH</title>
         <meta
           name="description"
-          content="LABDEN 2.0: sistema operativo de flujo para laboratorios dentales. Órdenes, Producción como Torre de Control (Tablero de Flujo, Capacidad, Restricciones, Riesgo de Entrega), Equipos, Logística, Inventarios, Finanzas, Inteligencia Operacional, Dentistas y Configuración."
+          content="LABDEN 2.0: sistema operativo de flujo para laboratorios dentales. Órdenes, Producción (Tablero de flujo, Capacidad y cuellos de botella, Riesgo de entrega, Calidad), Equipos, Logística, Inventarios, Finanzas, Inteligencia Operacional, Dentistas y Configuración."
         />
       </Helmet>
 
@@ -384,7 +385,8 @@ const DashboardPage = () => {
         {verFlujo && enProduccion && (
           // AUD-65: los indicadores llevan a Producción solo si la sesión puede abrirla (quien lee Órdenes sin Producción los ve sin enlace).
           <ExecutiveBar kpis={flowModel.kpis} constraint={flowModel.constraint} onNavigate={abrirProduccion && handleExecutiveNav}
-            compact={barra.compacta} plegable={barra.plegable} onAlternar={alternarBarra} />
+            compact={barra.compacta} plegable={barra.plegable} onAlternar={alternarBarra}
+            aviso={<AvisoConfiguracion compacto pendientes={op.configPendiente} can={can} onAbrir={(categoria) => abrir({ module: 'configuracion', tab: categoria })} />} />
         )}
         {op.status === 'error' && (
           <div className="flex items-center gap-2 border-b border-red-200 bg-red-50 px-4 py-2 text-xs text-red-800">
@@ -392,7 +394,7 @@ const DashboardPage = () => {
             <Button size="sm" variant="outline" className="ms-auto h-7 gap-1" onClick={reload}><RefreshCw className="h-3.5 w-3.5" /> Reintentar</Button>
           </div>
         )}
-        {enProduccion && <AvisoConfiguracion pendientes={op.configPendiente} can={can} onAbrir={(categoria) => abrir({ module: 'configuracion', tab: categoria })} />}
+        {enProduccion && !verFlujo && <AvisoConfiguracion pendientes={op.configPendiente} can={can} onAbrir={(categoria) => abrir({ module: 'configuracion', tab: categoria })} />}
         <ConfirmarSalida />
         {/* La región principal es siempre el mismo <main>, también en Mi cuenta: si el elemento cambiara según el módulo, React
             desmontaría la pantalla anterior al salir y no podría sostenerse mientras llega la siguiente (recargaSegura). */}
@@ -449,6 +451,7 @@ const DashboardPage = () => {
             mostrarEntregadas={op.estructura?.settings?.['produccion.tablero']?.mostrar_entregadas === true}
             hayOrdenes={op.hayOrdenes}
             onOpenOrdenes={verOrdenesFiltradas ? () => setActiveModule('ordenes') : undefined}
+            calculadoEn={op.calculadoEn?.produccion}
           />
         ) : activeModule === 'inventarios' ? (
           <InventariosPage volver={volverDesde('inventarios')} quickNav={quickNav} flowModel={flowModel} />
