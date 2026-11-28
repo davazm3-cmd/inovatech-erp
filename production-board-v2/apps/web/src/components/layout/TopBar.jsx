@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
-import { ChevronDown, ChevronLeft, ChevronRight, LogOut, Menu, UserCog } from 'lucide-react';
+import { useLayoutEffect, useRef, useState } from 'react';
+import { ChevronDown, LogOut, Menu, UserCog } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useSession } from '@/lib/session';
 import {
@@ -11,6 +11,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import NotificationsPanel from './NotificationsPanel';
+import { ToothMark } from './Sidebar';
 
 const initials = (name = '') => name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase() || '·';
 
@@ -22,36 +23,72 @@ export function rotuloCuenta(session) {
 }
 
 // `modules`: solo los módulos que la sesión puede consultar (el servidor vuelve a autorizar cada lectura).
-const TopBar = ({ modules, activeModule, onModuleChange, onOpenMobileNav, onOpenCuenta }) => {
+// Rediseño (maqueta aprobada por David, 2026-11-27): los módulos van en una sola fila, sin desplazamiento ni segunda fila; los que no
+// caben pasan al menú «Más», y el módulo abierto siempre queda a la vista. `conMarca`: la pantalla no lleva panel lateral, así que el
+// logotipo del laboratorio va en la barra.
+const ANCHO_MAS = 84;
+
+const TopBar = ({ modules, activeModule, onModuleChange, onOpenMobileNav, onOpenCuenta, conMarca = false }) => {
   const { session, logout } = useSession();
   const delLaboratorio = Boolean(session?.lab_capabilities?.length);
-  const scrollRef = useRef(null);
-  const [canLeft, setCanLeft] = useState(false);
-  const [canRight, setCanRight] = useState(false);
+  const navRef = useRef(null);
+  const medidaRef = useRef(null);
+  const [caben, setCaben] = useState(modules.length);
 
-  const updateScroll = () => {
-    const el = scrollRef.current;
-    if (!el) return;
-    setCanLeft(el.scrollLeft > 4);
-    setCanRight(el.scrollLeft + el.clientWidth < el.scrollWidth - 4);
-  };
-
-  useEffect(() => {
-    updateScroll();
-    const el = scrollRef.current;
-    if (!el) return;
-    el.addEventListener('scroll', updateScroll, { passive: true });
-    window.addEventListener('resize', updateScroll);
-    return () => {
-      el.removeEventListener('scroll', updateScroll);
-      window.removeEventListener('resize', updateScroll);
+  // Mide el ancho de cada módulo en una fila oculta y calcula cuántos caben; si no caben todos, reserva lugar para «Más».
+  useLayoutEffect(() => {
+    const nav = navRef.current;
+    const medida = medidaRef.current;
+    if (!nav || !medida) return undefined;
+    const calcular = () => {
+      // + 2 px: el espacio (gap-0.5) entre botones de la barra.
+      const anchos = [...medida.children].map((el) => el.getBoundingClientRect().width + 2);
+      const disponible = nav.clientWidth;
+      const total = anchos.reduce((a, b) => a + b, 0);
+      if (total <= disponible) { setCaben(anchos.length); return; }
+      let usado = ANCHO_MAS;
+      let n = 0;
+      while (n < anchos.length && usado + anchos[n] <= disponible) { usado += anchos[n]; n += 1; }
+      setCaben(Math.max(1, n));
     };
-  }, []);
+    calcular();
+    const ro = new ResizeObserver(calcular);
+    ro.observe(nav);
+    return () => ro.disconnect();
+  }, [modules]);
 
-  const scrollBy = (dir) => {
-    const el = scrollRef.current;
-    if (!el) return;
-    el.scrollBy({ left: dir * 220, behavior: 'smooth' });
+  let visibles = modules.slice(0, caben);
+  let ocultos = modules.slice(caben);
+  // El módulo abierto nunca se esconde en «Más»: toma el lugar del último visible.
+  const activoOculto = ocultos.find((m) => m.id === activeModule);
+  if (activoOculto && visibles.length) {
+    const desplazado = visibles[visibles.length - 1];
+    visibles = [...visibles.slice(0, -1), activoOculto];
+    ocultos = [desplazado, ...ocultos.filter((m) => m.id !== activeModule)];
+  }
+
+  const botonModulo = (m, medir = false) => {
+    const active = !medir && m.id === activeModule;
+    return (
+      <button
+        key={m.id}
+        type="button"
+        tabIndex={medir ? -1 : undefined}
+        onClick={medir ? undefined : () => onModuleChange(m.id)}
+        // H-108: el módulo activo se anuncia (no solo con el color y la barra inferior).
+        aria-current={active ? 'page' : undefined}
+        className={cn(
+          'relative flex h-full shrink-0 items-center gap-1.5 whitespace-nowrap px-2.5 text-[13px] font-medium transition-colors xl:px-3',
+          active ? 'text-primary' : 'text-muted-foreground hover:text-foreground'
+        )}
+      >
+        <m.icon className="h-4 w-4" strokeWidth={1.9} />
+        {m.label}
+        {active && (
+          <span className="absolute inset-x-2.5 bottom-0 h-0.5 rounded-t-full bg-primary" />
+        )}
+      </button>
+    );
   };
 
   return (
@@ -64,60 +101,45 @@ const TopBar = ({ modules, activeModule, onModuleChange, onOpenMobileNav, onOpen
         <Menu className="h-5 w-5" />
       </button>
 
-      {/* H-114 (restos de la etapa 6): las flechas tapan el texto con un fondo opaco que se desvanece (antes «E‹quipos» se
-          encimaba) y miden 36 px de alto para el dedo. */}
-      <div className="relative flex h-full min-w-0 flex-1 items-center">
-        {canLeft && (
-          <button
-            type="button"
-            onClick={() => scrollBy(-1)}
-            className="absolute left-0 top-1/2 z-10 flex h-9 w-10 -translate-y-1/2 items-center justify-start bg-gradient-to-r from-card from-60% to-card/0 text-muted-foreground transition-colors hover:text-foreground"
-            aria-label="Desplazar módulos a la izquierda"
-          >
-            <ChevronLeft className="h-4 w-4" />
-          </button>
-        )}
+      {conMarca && (
+        <div className="mr-4 hidden shrink-0 items-center gap-2.5 lg:flex">
+          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary text-primary-foreground">
+            <ToothMark className="h-[18px] w-[18px]" />
+          </div>
+          <div className="leading-tight">
+            <p className="max-w-[11rem] truncate text-sm font-bold tracking-tight" data-testid="nombre-laboratorio">{session?.laboratory_name || 'LAB INOVATECH'}</p>
+            <p className="text-[11px] font-semibold text-primary">LABDEN 2.0</p>
+          </div>
+        </div>
+      )}
 
-        <nav
-          ref={scrollRef}
-          onScroll={updateScroll}
-          className="kanban-scroll flex h-full flex-1 items-center gap-0.5 overflow-x-auto"
-          aria-label="Módulos principales"
-        >
-          {modules.map((m) => {
-            const active = m.id === activeModule;
-            return (
-              <button
-                key={m.id}
-                type="button"
-                onClick={() => onModuleChange(m.id)}
-                // H-108: el módulo activo se anuncia (no solo con el color y la barra inferior).
-                aria-current={active ? 'page' : undefined}
-                className={cn(
-                  'relative flex h-full shrink-0 items-center gap-1.5 whitespace-nowrap px-2.5 text-[13px] font-medium transition-colors xl:px-3',
-                  active ? 'text-primary' : 'text-muted-foreground hover:text-foreground'
-                )}
-              >
-                <m.icon className="h-4 w-4" strokeWidth={1.9} />
-                {m.label}
-                {active && (
-                  <span className="absolute inset-x-2.5 bottom-0 h-0.5 rounded-t-full bg-primary" />
-                )}
-              </button>
-            );
-          })}
+      <div className="relative flex h-full min-w-0 flex-1 items-center overflow-hidden">
+        {/* Fila oculta solo para medir: no se ve ni se anuncia. */}
+        <div ref={medidaRef} aria-hidden="true" className="pointer-events-none invisible absolute left-0 top-0 flex h-full whitespace-nowrap">
+          {modules.map((m) => botonModulo(m, true))}
+        </div>
+        <nav ref={navRef} className="flex h-full min-w-0 flex-1 flex-nowrap items-center gap-0.5 overflow-hidden" aria-label="Módulos principales">
+          {visibles.map((m) => botonModulo(m))}
+          {ocultos.length > 0 && (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <button type="button" data-testid="modulos-mas"
+                  className="flex h-full shrink-0 items-center gap-1 whitespace-nowrap px-2.5 text-[13px] font-medium text-muted-foreground transition-colors hover:text-foreground data-[state=open]:text-foreground">
+                  Más
+                  <ChevronDown className="h-4 w-4" aria-hidden="true" />
+                </button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="start" className="w-56">
+                {ocultos.map((m) => (
+                  <DropdownMenuItem key={m.id} onSelect={() => onModuleChange(m.id)} className="gap-2 py-2.5 text-[13px]">
+                    <m.icon className="h-4 w-4" strokeWidth={1.9} />
+                    {m.label}
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )}
         </nav>
-
-        {canRight && (
-          <button
-            type="button"
-            onClick={() => scrollBy(1)}
-            className="absolute right-0 top-1/2 z-10 flex h-9 w-10 -translate-y-1/2 items-center justify-end bg-gradient-to-l from-card from-60% to-card/0 text-muted-foreground transition-colors hover:text-foreground"
-            aria-label="Desplazar módulos a la derecha"
-          >
-            <ChevronRight className="h-4 w-4" />
-          </button>
-        )}
       </div>
 
       {/* H-47: los avisos son del laboratorio (el servidor responde 403 sin un permiso de laboratorio): sin permisos no se piden. */}
@@ -127,22 +149,18 @@ const TopBar = ({ modules, activeModule, onModuleChange, onOpenMobileNav, onOpen
 
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <button className="flex shrink-0 items-center gap-2.5 rounded-md px-1.5 py-1.5 transition-colors hover:bg-muted" aria-label="Cuenta">
+          <button className="flex shrink-0 items-center gap-1 rounded-md px-1 py-1.5 transition-colors hover:bg-muted" aria-label="Cuenta"
+            title={[session?.display_name, rotuloCuenta(session)].filter(Boolean).join(' · ')}>
             <span className="flex h-8 w-8 items-center justify-center rounded-full bg-primary/10 text-xs font-bold text-primary">
               {initials(session?.display_name)}
             </span>
-            <span className="hidden text-left md:block">
-              <span className="block max-w-[11rem] truncate text-[13px] font-semibold leading-tight">{session?.display_name}</span>
-              <span className="block max-w-[11rem] truncate text-[11px] leading-tight text-muted-foreground">
-                {rotuloCuenta(session)}
-              </span>
-            </span>
-            <ChevronDown className="hidden h-4 w-4 text-muted-foreground md:block" />
+            <ChevronDown className="h-4 w-4 text-muted-foreground" />
           </button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-64">
           <DropdownMenuLabel className="space-y-0.5">
             <span className="block text-sm">{session?.display_name}</span>
+            <span className="block text-[11px] font-normal text-muted-foreground">{rotuloCuenta(session)}</span>
             <span className="block text-[11px] font-normal text-muted-foreground">{session?.roles?.length ? session.roles.join(' · ') : 'Sin rol asignado'}</span>
           </DropdownMenuLabel>
           <DropdownMenuSeparator />

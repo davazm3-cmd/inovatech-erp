@@ -307,6 +307,10 @@ const DashboardPage = () => {
 
   const activeModuleData = MODULES.find((m) => m.id === activeModule);
   const verFlujo = op.permisos.verProduccion;
+  // Rediseño de Órdenes (maqueta v2 aprobada por David, 2026-11-27): Órdenes no lleva panel lateral (su resumen se abre con el
+  // botón «Resumen») y la franja de indicadores y el aviso de ajustes pendientes solo se muestran en Producción.
+  const sinPanel = activeModule === 'ordenes';
+  const enProduccion = activeModule === 'produccion';
   // AUD-128: en el teléfono (menos de 768 px) la barra va compacta en todos los módulos; lo aplica la propia barra (ExecutiveBar
   // sigue el ancho de la pantalla), así cambiar de tamaño no vuelve a dibujar el módulo abierto.
   const barra = modoBarra(activeModule, { desplegada: barraDesplegada, scrollCompacto: headerCompact });
@@ -334,7 +338,7 @@ const DashboardPage = () => {
         />
       </Helmet>
 
-      <Sidebar
+      {!sinPanel && <Sidebar
         activeModule={activeModule}
         orders={orders}
         ordersSummary={op.ordersSummary}
@@ -344,7 +348,7 @@ const DashboardPage = () => {
         onSummaryFilter={handleSummaryFilter}
         onQuickNav={handleQuickNav}
         quickNav={quickNav}
-      />
+      />}
 
       <Sheet open={mobileNavOpen} onOpenChange={setMobileNavOpen}>
         <SheetContent side="left" className="w-72 p-0">
@@ -375,8 +379,9 @@ const DashboardPage = () => {
           onModuleChange={(id) => setActiveModule(id)}
           onOpenMobileNav={() => setMobileNavOpen(true)}
           onOpenCuenta={() => irA('cuenta')}
+          conMarca={sinPanel}
         />
-        {verFlujo && (
+        {verFlujo && enProduccion && (
           // AUD-65: los indicadores llevan a Producción solo si la sesión puede abrirla (quien lee Órdenes sin Producción los ve sin enlace).
           <ExecutiveBar kpis={flowModel.kpis} constraint={flowModel.constraint} onNavigate={abrirProduccion && handleExecutiveNav}
             compact={barra.compacta} plegable={barra.plegable} onAlternar={alternarBarra} />
@@ -387,7 +392,7 @@ const DashboardPage = () => {
             <Button size="sm" variant="outline" className="ms-auto h-7 gap-1" onClick={reload}><RefreshCw className="h-3.5 w-3.5" /> Reintentar</Button>
           </div>
         )}
-        <AvisoConfiguracion pendientes={op.configPendiente} can={can} onAbrir={(categoria) => abrir({ module: 'configuracion', tab: categoria })} />
+        {enProduccion && <AvisoConfiguracion pendientes={op.configPendiente} can={can} onAbrir={(categoria) => abrir({ module: 'configuracion', tab: categoria })} />}
         <ConfirmarSalida />
         {/* La región principal es siempre el mismo <main>, también en Mi cuenta: si el elemento cambiara según el módulo, React
             desmontaría la pantalla anterior al salir y no podría sostenerse mientras llega la siguiente (recargaSegura). */}
@@ -419,6 +424,8 @@ const DashboardPage = () => {
             onDeliverUnits={deliverUnits}
             onOpenConfiguracion={puedeAbrir('configuracion', null, can) ? () => abrir({ module: 'configuracion', tab: null }) : undefined}
             hayOrdenes={op.hayOrdenes}
+            ordersSummary={op.ordersSummary}
+            calculadoEn={op.calculadoEn?.ordenes}
           />
         ) : activeModule === 'produccion' ? (
           <ProduccionPage
