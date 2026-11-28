@@ -24,7 +24,7 @@ modulo: 15-inventarios
 ## Huecos frente a decisiones (sin resolver; ver `spec.md` §9)
 
 - [ ] Aviso de «sin avance» en días hábiles (Dif. 1; el calendario `leerCalendarioCaptura` existe en `API/dominio/captura-fechas.js`, sin uso aquí).
-- [ ] Retiro o apagado del aviso de caducidad (Dif. 2) o confirmación de que D18 lo mantiene.
+- [ ] Retiro o apagado del aviso de caducidad (Dif. 2) o confirmación de que D18 lo mantiene. **Decidida 2026-11-28: CX-01, manda la respuesta (docs/DECISIONES-DISCREPANCIAS-SPEC.md); se construye en la rama fix/contradicciones-cx.**
 - [ ] Traspaso solo de Almacén (Dif. 3, D6). **Decidida 2026-11-28: CX-02, manda la respuesta (docs/DECISIONES-DISCREPANCIAS-SPEC.md); se construye en la rama fix/contradicciones-cx.**
 - [ ] Mínimos y máximos frente a «no hay máximos ni mínimos» y al 33 % (Dif. 4 y 5; INV-52 e INV-54 abiertas).
 - [ ] Devolución al proveedor (Dif. 6, D16).
