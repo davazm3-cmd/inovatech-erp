@@ -16,7 +16,7 @@ import {bloquearCuenta, avanzarCuenta, eventoOrden} from './ordenes.js';
 import {CARGOS_SQL} from './crm.js';
 import {ETIQUETA_PAGO_ANTICIPADO, textoMotivoPagoAnticipado, textoAnticipoNoCubre, textoAnticipoExistente, textoCotizacionCambio,
   textoAnticipoYaRevisado, textoAnticipoEfectivoConciliado, textoAnticipoPagoReversado,
-  textoMotivoRechazoPorReverso} from '../../../../shared/pago-anticipado-textos.mjs';
+  textoMotivoRechazoPorReverso, textoCargoConservaDescuento} from '../../../../shared/pago-anticipado-textos.mjs';
 
 const fail = (status, code, message = code) => { throw new ApiError(status, code, message); };
 const INTERNOS = new Set(['lab_admin', 'lab_staff', 'technician']);
@@ -178,7 +178,7 @@ export async function cargoConAnticipo(c, config, {orderId, quoteTotal}) {
 }
 
 // A1 (David, 2026-11-27, C11 en los dos sentidos): al reversar a mano en Finanzas un pago que es anticipo de una orden, el
-// anticipo por validar queda rechazado en la misma transacción, con el mismo evento y el mismo aviso que el rechazo de Caja.
+// anticipo por validar (o ya validado, migración 233) queda rechazado en la misma transacción, con el mismo evento y el mismo aviso que el rechazo de Caja.
 // Orden de bloqueo igual que revisarAnticipo: primero la orden (anticipoDePagoBloqueado, antes de la cuenta), luego la cuenta.
 export async function anticipoDePagoBloqueado(c, config, paymentId) {
   const base = (await c.query('SELECT id,order_id FROM order_prepayments WHERE laboratory_id=$1 AND payment_id=$2', [config.labId, paymentId])).rows[0];
@@ -189,17 +189,23 @@ export async function anticipoDePagoBloqueado(c, config, paymentId) {
 export async function rechazarAnticipoPorReverso(c, config, {auth, key, base, reason}) {
   if (!base) return null;
   const a = (await c.query(`${ANTICIPO_SQL} AND a.id=$3 FOR NO KEY UPDATE OF a`, [config.labId, base.order_id, base.id])).rows[0];
-  if (a.status !== 'por_validar') return a.status;
+  if (a.status === 'rechazado') return a.status;
+  // A1 (David, 2026-11-27): el ya validado también pasa a rechazado (migración 233). El cargo ya emitido con el descuento no
+  // se toca (tampoco el de uno por validar que ya pasó a producción): el aviso lo dice para que Dirección decida.
+  const previo = a.status;
+  const cargoConDescuento = (await c.query(`SELECT 1 FROM order_events WHERE laboratory_id=$1 AND order_id=$2
+    AND type='pago_anticipado_aplicado' AND data->>'prepayment_id'=$3 LIMIT 1`, [config.labId, base.order_id, base.id])).rowCount > 0;
   const motivo = textoMotivoRechazoPorReverso(reason);
   await c.query(`UPDATE order_prepayments SET status='rechazado',reviewed_by=$3,reviewed_at=clock_timestamp(),review_reason=$4,review_operation_id=$5
     WHERE laboratory_id=$1 AND id=$2`, [config.labId, base.id, auth.user_id, motivo, key]);
   const folioOrden = (await c.query('SELECT folio FROM order_admin WHERE laboratory_id=$1 AND order_id=$2', [config.labId, base.order_id])).rows[0].folio;
   await eventoOrden(c, config, {orderId: base.order_id, actor: auth.user_id, type: 'anticipo_rechazado', title: 'Anticipo rechazado: pago reversado en Finanzas',
-    detail: `Pago ${a.pago_folio} reversado: ${reason}`.slice(0, 500), data: {prepayment_id: base.id, origen: 'reverso_finanzas'}});
+    detail: `Pago ${a.pago_folio} reversado: ${reason}`.slice(0, 500), data: {prepayment_id: base.id, origen: 'reverso_finanzas', estado_previo: previo, cargo_con_descuento: cargoConDescuento}});
   await notify(c, config, {kind: 'finanzas.anticipo_rechazado', severity: 'advertencia', module: 'finanzas',
-    title: `Anticipo ${a.pago_folio} rechazado por reverso del pago · orden ${folioOrden}`, body: motivo.slice(0, 200), entity: 'pago', entityId: a.payment_id,
+    title: `Anticipo ${a.pago_folio} rechazado por reverso del pago · orden ${folioOrden}`, body: cargoConDescuento ? textoCargoConservaDescuento({pct: a.pct, motivo}) : motivo.slice(0, 200), entity: 'pago', entityId: a.payment_id,
     audience: 'finanzas.reversar'});
   await audit(c, config, {actor: auth.user_id, operation: key, module: 'finanzas', entity: 'pago', entityId: a.payment_id,
-    action: 'anticipo_rechazado', data: {folio: a.pago_folio, order_id: base.order_id, reason: motivo}});
+    action: 'anticipo_rechazado', data: {folio: a.pago_folio, order_id: base.order_id, reason: motivo, estado_previo: previo,
+      cargo_con_descuento: cargoConDescuento}});
   return 'rechazado';
 }

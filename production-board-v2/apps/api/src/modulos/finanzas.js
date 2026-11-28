@@ -642,7 +642,7 @@ export async function registrar({app, pool, config}) {
     name: 'reversarPago', params: idParam, permissions: ['finanzas.reversar'],
     schema: z.strictObject({expected_account_revision: revision, reason: shortText(500)}),
     receipt: receiptFrom({operation_id: z.string(), payment_id: z.string(), folio: z.string(), reversed: z.boolean(), cargos_restituidos: z.string(),
-      account_revision: z.string(), anticipo: z.enum(['rechazado', 'validado']).optional()}),
+      account_revision: z.string(), anticipo: z.literal('rechazado').optional()}),
     execute: async ({client: c, auth, key, params, body}) => {
       const base = (await c.query('SELECT customer_id FROM payments WHERE laboratory_id=$1 AND id=$2', [config.labId, params.id])).rows[0];
       if (!base) fail(404, 'NO_ENCONTRADO');

@@ -160,3 +160,69 @@ test('a1_ant4: pago ya reversado con el anticipo por validar (estado heredado): 
   assert.equal(a.reviewed_by, S.finanzas.user);
   assert.deepEqual(await pagoDe(f2), antes, 'el reverso original (cuándo, quién, motivo y operación) no se sobrescribe');
 });
+
+const eventos = (f, type) => owner.query("SELECT actor_id,data FROM order_events WHERE laboratory_id=$1 AND order_id=$2 AND type=$3", [lab, f.orderId, type]).then(r => r.rows);
+const estadoAnticipo = async f => ok(await http.get(S.admin, `/api/v1/captura/ordenes/${f.orderId}/pago-anticipado`));
+
+test('a1_ant5: reverso del pago de un anticipo ya validado lo deja rechazado (David, 2026-11-27) y la orden ya no lo muestra vigente', async () => {
+  const f = await anticipoPropio('ant5');
+  assert.equal(ok(await validar(f)).status, 'validado');
+  assert.equal((await anticipoDe(f)).status, 'validado');
+  const motivo = 'Cheque devuelto (prueba)';
+  const r = ok(await reversar(f, motivo));
+  assert.equal(r.reversed, true);
+  assert.equal(r.anticipo, 'rechazado');
+  const a = await anticipoDe(f);
+  assert.equal(a.status, 'rechazado');
+  assert.equal(a.review_reason, textoMotivoRechazoPorReverso(motivo));
+  assert.match(a.review_reason, /^Pago reversado en Finanzas: /);
+  assert.equal(a.reviewed_by, S.finanzas.user);
+  assert.ok((await pagoDe(f)).reversed_at);
+  const [ev] = await eventos(f, 'anticipo_rechazado');
+  assert.ok(ev, 'evento de la orden');
+  assert.equal(ev.data.estado_previo, 'validado');
+  assert.equal(ev.data.cargo_con_descuento, false);
+  assert.equal(ev.data.origen, 'reverso_finanzas');
+  const au = await uno("SELECT data FROM audit_entries WHERE laboratory_id=$1 AND entity_id=$2 AND action='anticipo_rechazado'", [lab, f.paymentId]);
+  assert.equal(au.data.estado_previo, 'validado');
+  assert.equal(au.data.cargo_con_descuento, false);
+  const aviso = await uno("SELECT body FROM notifications WHERE laboratory_id=$1 AND kind='finanzas.anticipo_rechazado' AND entity_id=$2", [lab, f.paymentId]);
+  assert.equal(aviso.body, textoMotivoRechazoPorReverso(motivo).slice(0, 200), 'sin cargo con descuento el aviso lleva solo el motivo');
+  const e = await estadoAnticipo(f);
+  assert.equal(e.anticipo.status, 'rechazado');
+  assert.equal(e.anticipo.pago_reversado, true);
+  assert.notEqual(e.motivo_codigo, "ANTICIPO_VIGENTE");
+  assert.equal(e.puede_registrar, e.aplica, "puede_registrar sigue al saldo y a la etapa de la orden: sin saldo y antes de producción se ofrece otro");
+  // Un rechazado ya no se mueve ni se vuelve a revisar.
+  const otra = await validar(f);
+  assert.equal(otra.status, 409, JSON.stringify(otra.body));
+});
+
+test('a1_ant7: el candado del anticipo solo deja validado a rechazado con el pago reversado; nada más se mueve (SQL del dueño)', async () => {
+  const intentar = async (f, sql, params = []) => {
+    const x = await owner.connect();
+    try {
+      await x.query('BEGIN');
+      await x.query('SAVEPOINT s');
+      await assert.rejects(x.query(sql, [lab, f.prepaymentId, ...params]), e => e.code === '23514', sql);
+    } finally {await x.query('ROLLBACK'); x.release();}
+  };
+  const A = 'UPDATE order_prepayments SET status=$3,reviewed_at=$4,reviewed_by=$5,review_reason=$6 WHERE laboratory_id=$1 AND id=$2';
+  // validado -> rechazado con el pago SIN reversar: 23514.
+  const f = await anticipoPropio('ant7a');
+  ok(await validar(f));
+  assert.equal((await pagoDe(f)).reversed_at, null);
+  await intentar(f, A, ['rechazado', new Date(), S.finanzas.user, 'sin reverso (prueba)']);
+  assert.equal((await anticipoDe(f)).status, 'validado');
+  // validado -> por_validar: 23514 (con o sin reverso).
+  await intentar(f, 'UPDATE order_prepayments SET status=$3,reviewed_at=NULL,reviewed_by=NULL WHERE laboratory_id=$1 AND id=$2', ['por_validar']);
+  // Con el pago reversado, validado -> rechazado pasa por el candado (lo hace el reverso); después rechazado -> validado y por_validar fallan.
+  ok(await reversar(f, 'candado (prueba)'));
+  assert.equal((await anticipoDe(f)).status, 'rechazado');
+  await intentar(f, A, ['validado', new Date(), S.finanzas.user, 'reabrir (prueba)']);
+  await intentar(f, 'UPDATE order_prepayments SET status=$3,reviewed_at=NULL,reviewed_by=NULL,review_reason=NULL WHERE laboratory_id=$1 AND id=$2', ['por_validar']);
+  // Los datos fijos de un validado tampoco cambian.
+  const g = await anticipoPropio('ant7b');
+  ok(await validar(g));
+  await intentar(g, 'UPDATE order_prepayments SET total=$3 WHERE laboratory_id=$1 AND id=$2', ['91.00']);
+});
