@@ -452,6 +452,7 @@ const DashboardPage = () => {
             hayOrdenes={op.hayOrdenes}
             onOpenOrdenes={verOrdenesFiltradas ? () => setActiveModule('ordenes') : undefined}
             calculadoEn={op.calculadoEn?.produccion}
+            onConfigurar={puedeAbrir('configuracion', null, can) ? (categoria) => abrir({ module: 'configuracion', tab: categoria }) : undefined}
           />
         ) : activeModule === 'inventarios' ? (
           <InventariosPage volver={volverDesde('inventarios')} quickNav={quickNav} flowModel={flowModel} />

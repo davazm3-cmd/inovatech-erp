@@ -1,9 +1,9 @@
 import { useState } from 'react';
-import { AlertTriangle, ChevronDown } from 'lucide-react';
+import { ChevronDown } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { fmtHours, fmtMin, scoreTone } from '@/lib/flow';
 import ProductionUnitCard from './ProductionUnitCard';
-import { TONE } from './shared';
+import { TONE, InsigniaCuello } from './shared';
 import { sinCapacidad } from '@/lib/utilizacion';
 
 // Columna de estación (SPEC-PRODUCCION RP-12). Encabezado en dos líneas: nombre y total de unidades; espera promedio y
@@ -17,11 +17,7 @@ const Indicador = ({ label, value, tone }) => (
   </>
 );
 
-const Insignia = () => (
-  <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full border border-red-200 bg-red-50 px-1.5 py-px text-[10px] font-bold uppercase tracking-wide text-red-700">
-    <AlertTriangle className="h-2.5 w-2.5" aria-hidden="true" /> Cuello de botella
-  </span>
-);
+const Insignia = InsigniaCuello;
 
 const StationColumn = ({ station, units, isConstraint, onComplete, onMove, onReturn, onOpenTimeline, onOpenStation, onStart, onDeliver, onInspect }) => {
   const [abierta, setAbierta] = useState(false);

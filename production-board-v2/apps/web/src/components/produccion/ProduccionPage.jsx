@@ -92,6 +92,7 @@ const ProduccionPage = ({
   hayOrdenes = null,
   onOpenOrdenes,
   calculadoEn,
+  onConfigurar,
 }) => {
   const { can } = useSession();
   // Permisos reales de la sesión (presentación); el servidor vuelve a autorizar cada comando.
@@ -402,8 +403,8 @@ const ProduccionPage = ({
             {pagina.error && <ErrorState description={describeError(pagina.error)} onRetry={pagina.refresh} />}
             <Paginacion pagina={pagina} />
           </>}
-          {tab === 'capacidad' && <Capacidad model={flowModel} onOpenTimeline={setTimelineUnit} />}
-          {tab === 'riesgo-sla' && <SlaEngine model={flowModel} onOpenTimeline={setTimelineUnit} />}
+          {tab === 'capacidad' && <Capacidad model={flowModel} onOpenTimeline={setTimelineUnit} onConfigurar={onConfigurar} />}
+          {tab === 'riesgo-sla' && <SlaEngine model={flowModel} onOpenTimeline={setTimelineUnit} onConfigurar={onConfigurar} />}
           {tab === 'analitica' && <FlowAnalytics model={flowModel} />}
           {tab === 'inspeccion' && (
             <Inspeccion
