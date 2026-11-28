@@ -78,6 +78,8 @@ test('primer administrador: entra, ve los roles propuestos y recorre todo el por
     for (let i = 0; i < n; i++) {
       const nombre = (await tabs.nth(i).innerText()).replace(/\s+/g, ' ').trim();
       lugar = `${modulo} › ${nombre}`;
+      // Producción guarda sus vistas secundarias en «Más» (SPEC-PRODUCCION RP-01): se abre el menú antes de elegirlas.
+      if (!(await tabs.nth(i).isVisible()) && await page.getByTestId('produccion-mas').isVisible()) await page.getByTestId('produccion-mas').click();
       await tabs.nth(i).click();
       await page.waitForTimeout(700);
       assert.equal(await nav.count(), 1, `${lugar}: el tablero sigue en pie`);

@@ -505,6 +505,8 @@ test('G · Producción: «Mostrar entregadas» las deja en el tablero solo para 
   };
   const cabeceraHoy = async (primero, hoy) => {
     await adm.page.getByRole('button', {name: 'Capacidad', exact: true}).click();
+    // El mapa por día está en el segmento «Semana en curso» de Capacidad (SPEC-PRODUCCION RP-20).
+    await adm.page.getByRole('button', {name: 'Semana en curso', exact: true}).click();
     await adm.page.getByTestId('heatmap-dia-0').waitFor();
     assert.equal((await adm.page.getByTestId('heatmap-dia-0').innerText()).slice(0, 3), primero);
     assert.match(await adm.page.getByTestId(`heatmap-dia-${hoy}`).innerText(), /· hoy$/);
@@ -632,12 +634,14 @@ test('G · sin plazos ni restricciones configurados, Producción no supone valor
   await coord.page.getByRole('button', {name: 'Producción'}).first().click();
   await coord.page.waitForSelector('section[aria-label^="Estación"]');
   // H-49: el aviso nombra los ajustes como Configuración (sin claves técnicas) y Coordinación (produccion.configurar) los abre.
-  await coord.page.getByTestId('aviso-configuracion').getByText('Plazos sugeridos de compromiso, Restricción y saturación').waitFor();
+  await coord.page.getByTestId('aviso-configuracion').getByText('Plazos sugeridos de compromiso, Cuello de botella y saturación').waitFor();
   assert.doesNotMatch(await coord.page.getByTestId('aviso-configuracion').innerText(), /produccion\./);
   const estacion = coord.page.locator('section[aria-label^="Estación"]').first();
-  await estacion.locator('p').filter({hasText: 'Índice de Restricción —'}).first().waitFor();
-  await coord.page.getByRole('button', {name: /^Riesgo de Entrega\s*\d*$/}).first().click();
-  await coord.page.getByText('umbral de incumplimiento sin configurar').first().waitFor();
+  // El índice está en «Ver indicadores» de la columna (SPEC-PRODUCCION RP-12).
+  await estacion.getByRole('button', {name: 'Ver indicadores'}).click();
+  await estacion.locator('dt', {hasText: 'Índice de cuello de botella'}).locator('xpath=following-sibling::dd[1]').filter({hasText: /^—$/}).waitFor();
+  await coord.page.getByRole('button', {name: /^Riesgo de entrega\s*\d*$/}).first().click();
+  await coord.page.getByText('falta configurar').first().waitFor();
   // Con la configuración real vuelven los valores calculados.
   await coord.page.unroute('**/api/v1/produccion/resumen');
   await coord.page.unroute('**/api/v1/produccion/tablero*');
@@ -645,7 +649,9 @@ test('G · sin plazos ni restricciones configurados, Producción no supone valor
   await coord.page.getByRole('button', {name: 'Producción'}).first().click();
   await coord.page.waitForSelector('section[aria-label^="Estación"]');
   assert.equal(await coord.page.getByText('Plazos sugeridos de compromiso').count(), 0);
-  assert.match(await coord.page.locator('section[aria-label^="Estación"]').first().locator('p').filter({hasText: 'Índice de Restricción'}).first().innerText(), /Índice de Restricción \d+/);
+  const est2 = coord.page.locator('section[aria-label^="Estación"]').first();
+  await est2.getByRole('button', {name: 'Ver indicadores'}).click();
+  assert.match(await est2.locator('dt', {hasText: 'Índice de cuello de botella'}).locator('xpath=following-sibling::dd[1]').innerText(), /^\d+$/);
   assert.deepEqual(coord.errores, []);
   await coord.context.close();
 });

@@ -227,19 +227,33 @@ test('H-111 · Almacenes: un 409 conserva lo escrito, adopta la versión vigente
 
 // ── H-45 y H-113 en Producción ──────────────────────────────────────────────────────────────────────────────────────────────
 
-test('H-45 · Producción restaura desde la dirección Inspección, No conformidades, Historial y Detalle de orden', async () => {
+// Vista abierta según la barra de Producción (SPEC-PRODUCCION RP-01 y RP-02): Inspección y No conformidades viven en Calidad (su
+// pestaña interna seleccionada); Historial, en «Más» (la barra muestra su nombre); las principales, por su data-tab.
+const vistaAbierta = (page) => page.evaluate(() => {
+  const sub = document.querySelector('[role="tablist"][aria-label="Calidad"] [aria-selected="true"]');
+  if (sub) return sub.getAttribute('data-subtab');
+  const act = document.querySelector('nav[aria-label="Vistas de Producción"] [aria-current="page"]');
+  return act?.getAttribute('data-tab') ?? (act?.textContent.trim() === 'Historial' ? 'historial' : null);
+});
+
+test('H-45 · Producción restaura desde la dirección Inspección, No conformidades e Historial', async () => {
+  // «Detalle de orden» dejó de ser pestaña de Producción (SPEC-PRODUCCION D-P2): la orden se abre desde el detalle de la unidad.
   const s = await login('coordinador');
-  for (const pestana of ['no-conformidades', 'inspeccion', 'historial', 'orden']) {
+  for (const pestana of ['no-conformidades', 'inspeccion', 'historial']) {
     await s.page.goto(`${BASE}/?modulo=produccion&pestana=${pestana}`);
     await s.page.waitForSelector('[data-testid="aviso-entorno"]', {timeout: 30000});
-    await esperar(async () => (await s.page.locator('nav[aria-label="Pestañas de Producción"] [aria-current="page"]').getAttribute('data-tab')) === pestana,
+    await esperar(async () => (await vistaAbierta(s.page)) === pestana,
       `${pestana}: se abre la pestaña de la dirección`);
     assert.equal(new URL(s.page.url()).searchParams.get('pestana'), pestana, 'la dirección se conserva');
   }
   // Negativo: una clave que no es pestaña cae en el tablero.
   await s.page.goto(`${BASE}/?modulo=produccion&pestana=nc`);
   await s.page.waitForSelector('[data-testid="aviso-entorno"]', {timeout: 30000});
-  await esperar(async () => (await s.page.locator('nav[aria-label="Pestañas de Producción"] [aria-current="page"]').getAttribute('data-tab')) === 'tablero', 'tablero');
+  await esperar(async () => (await vistaAbierta(s.page)) === 'tablero', 'tablero');
+  // «orden» ya no es pestaña: también cae en el tablero.
+  await s.page.goto(`${BASE}/?modulo=produccion&pestana=orden`);
+  await s.page.waitForSelector('[data-testid="aviso-entorno"]', {timeout: 30000});
+  await esperar(async () => (await vistaAbierta(s.page)) === 'tablero', 'orden → tablero');
   assert.deepEqual(s.errores, []);
   await s.context.close();
 });

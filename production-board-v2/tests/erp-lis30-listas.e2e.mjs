@@ -79,7 +79,7 @@ test('las cuatro listas dicen la edad de su foto; la estación no', async () => 
     assert.match(await edad(pagOrdenes), EDAD);
 
     await page.getByRole('button', {name: 'Producción'}).first().click();
-    await page.locator('nav[aria-label="Pestañas de Producción"] button[data-tab="tablero"]').click();
+    await page.locator('nav[aria-label="Vistas de Producción"] button[data-tab="tablero"]').click();
     await page.waitForSelector('section[aria-label^="Estación"]');
     const pagTablero = page.getByLabel('Paginación', {exact: true});
     await pagTablero.getByTestId('actualizado-hace').waitFor();
@@ -191,7 +191,7 @@ test('Tablero de producción: tras regresar una UP, su tarjeta cambia de columna
   const {context, page, errores} = await login('coordinador');
   try {
     await page.getByRole('button', {name: 'Producción'}).first().click();
-    await page.locator('nav[aria-label="Pestañas de Producción"] button[data-tab="tablero"]').click();
+    await page.locator('nav[aria-label="Vistas de Producción"] button[data-tab="tablero"]').click();
     await page.waitForSelector('section[aria-label^="Estación"] article');
     const candidatas = await q(`SELECT pu.code,pu.id,s.code AS estacion FROM production_units pu JOIN stations s ON s.id=pu.station_id
       WHERE pu.status='en_flujo' AND s.kind='operativa' AND pu.node_ordinal>1 ORDER BY pu.unit_number LIMIT 30`);
@@ -207,7 +207,8 @@ test('Tablero de producción: tras regresar una UP, su tarjeta cambia de columna
     const liberada = new Promise(r => {soltar = r;});
     await page.route('**/api/v1/produccion/tablero/consultas', async route => {if (retener) await liberada; await route.continue();});
     retener = true;
-    await card.getByRole('button', {name: 'Regresar a estación'}).click();
+    await card.getByRole('button', {name: `Más acciones para ${u.code}`}).click();
+    await page.getByRole('menuitem', {name: /Regresar a estación/}).click();
     await page.locator('#ret-station').click(); await page.getByRole('option').first().click();
     await page.locator('#ret-type').click(); await page.getByRole('option', {name: 'Retrabajo'}).click();
     await page.locator('#ret-cause').click(); await page.getByRole('option', {name: 'Error de diseño'}).click();

@@ -116,14 +116,19 @@ async function materialesDeOrden(page, folio) {
   await detalle.getByText('Demanda de material (receta congelada al capturar)').waitFor({timeout: 15000});
   return detalle;
 }
-// Producción › Rutas de producción › Detalle de partida, con la partida ya cargada.
-async function detallePartida(page) {
+// Producción › detalle de una unidad con material (el detalle de partida de Rutas pasó aquí, SPEC-PRODUCCION RP-14).
+async function detalleUnidadConMaterial(page) {
   await page.getByRole('button', {name: 'Producción'}).first().click();
   await page.waitForSelector('section[aria-label^="Estación"]');
-  await page.getByRole('button', {name: /Rutas de producción/}).first().click();
-  await page.getByRole('tab', {name: 'Detalle de partida'}).click();
-  await page.locator('[data-nodo-estado]').first().waitFor({timeout: 20000});
-  await page.getByText('Material de la receta vigente de la variante por nodo').waitFor();
+  const [u] = await q(`SELECT pu.code FROM production_units pu WHERE pu.status='en_flujo'
+    AND EXISTS(SELECT 1 FROM stock_reservations sr WHERE sr.work_id=pu.work_id) ORDER BY pu.unit_number LIMIT 1`);
+  assert.ok(u, 'la semilla tiene una UP en flujo con material');
+  await page.locator(`article[aria-label="Unidad de Producción ${u.code}"]`).getByTitle('Ver detalle de la unidad').click();
+  const detalle = page.getByRole('dialog');
+  await detalle.getByRole('heading', {name: 'Materiales'}).waitFor({timeout: 20000});
+  // Espera a que lleguen las filas de material: sin ellas el enlace a Inventarios no se muestra para nadie.
+  await detalle.locator('section', {has: page.getByRole('heading', {name: 'Materiales'})}).locator('li').first().waitFor();
+  return detalle;
 }
 
 test('AUD-53 · quien solo tiene «Pagos y costos» abre en Finanzas › Nómina productiva con la barra en su orden; los demás perfiles entran donde entraban', async () => {
@@ -215,16 +220,16 @@ test('AUD-54 · «Inventarios» de los materiales de una orden y «Ver kardex y 
   assert.deepEqual(alm.errores, []);
   await alm.context.close();
 
-  // Detalle de partida: Logística (lee Producción, no el inventario) no ve «Ver kardex y lotes en Inventarios»; Coordinación sí.
+  // Detalle de la unidad: Logística (lee Producción, no el inventario) no ve «Ver en Inventarios»; Coordinación sí.
   const log = await login('logistica');
   const capsLog = ok(await lectura(log.page, '/session')).lab_capabilities;
   assert.ok(capsLog.includes('produccion.leer') && !capsLog.some(p => p.startsWith('inventario.')));
-  await detallePartida(log.page);
-  assert.equal(await log.page.getByRole('button', {name: /Ver kardex y lotes en Inventarios/}).count(), 0);
+  const detLog = await detalleUnidadConMaterial(log.page);
+  assert.equal(await detLog.getByRole('button', {name: 'Ver en Inventarios'}).count(), 0);
   assert.deepEqual(log.errores, []);
   await log.context.close();
-  await detallePartida(coord.page);
-  await coord.page.getByRole('button', {name: /Ver kardex y lotes en Inventarios/}).waitFor();
+  const detCoord = await detalleUnidadConMaterial(coord.page);
+  await detCoord.getByRole('button', {name: 'Ver en Inventarios'}).waitFor();
   assert.deepEqual(coord.errores, []);
   await coord.context.close();
 });

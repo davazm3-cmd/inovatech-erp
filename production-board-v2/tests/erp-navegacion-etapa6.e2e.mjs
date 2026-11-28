@@ -369,15 +369,14 @@ test('H-44 · 1366×768: Finanzas, Inteligencia y Dentistas muestran la flecha s
 // ── AUD-101 ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 const barraEj = page => page.getByTestId('barra-ejecutiva');
-const altoBarra = async page => Math.round((await barraEj(page).boundingBox()).height);
 
-test('AUD-101 · 1366×768: completa en Órdenes y Producción; compacta y plegable en los demás, con la preferencia recordada', async () => {
+test('AUD-101 y D-P14 · 1366×768: la barra ejecutiva va completa en todos los módulos, sin botón Desplegar / Compactar', async () => {
+  // SPEC-PRODUCCION D-P14: se retiró el botón y la preferencia guardada; la barra no se pliega por módulo.
   const s = await login('coordinador', {viewport: LAPTOP});
   await ordenesListas(s.page);
   await barraEj(s.page).waitFor({timeout: 30000});
   assert.equal(await barraEj(s.page).getAttribute('data-modo'), 'completa');
-  assert.equal(await s.page.getByTestId('barra-ejecutiva-alternar').count(), 0, 'en Órdenes no se pliega');
-  const completa = await altoBarra(s.page);
+  assert.equal(await s.page.getByTestId('barra-ejecutiva-alternar').count(), 0, 'sin botón Desplegar / Compactar');
   // Indicadores fuera de vista: flecha si y solo si no caben.
   const desp = s.page.getByTestId('barra-ejecutiva-desplazable');
   const {desborda} = await desp.evaluate((el) => { const b = el.firstElementChild; return {desborda: b.scrollWidth > b.clientWidth + 1}; });
@@ -387,29 +386,14 @@ test('AUD-101 · 1366×768: completa en Órdenes y Producción; compacta y plega
   await s.page.waitForSelector('section[aria-label^="Estación"]', {timeout: 30000});
   assert.equal(await barraEj(s.page).getAttribute('data-modo'), 'completa');
 
-  await irModulo(s.page, 'Inventarios');
-  await s.page.getByRole('tablist', {name: 'Inventarios'}).waitFor();
-  assert.equal(await barraEj(s.page).getAttribute('data-modo'), 'compacta', 'en los demás módulos, compacta de fábrica');
-  const alternar = s.page.getByTestId('barra-ejecutiva-alternar');
-  assert.equal(await alternar.getAttribute('aria-expanded'), 'false');
-  assert.ok(await altoBarra(s.page) < completa, `una sola línea, más baja (${await altoBarra(s.page)} < ${completa})`);
-  await alternar.click();
-  assert.equal(await barraEj(s.page).getAttribute('data-modo'), 'completa');
-  assert.equal(await alternar.getAttribute('aria-expanded'), 'true');
-
-  // La preferencia se recuerda al recargar y vale para los demás módulos.
-  await s.page.reload();
-  await s.page.getByRole('tablist', {name: 'Inventarios'}).waitFor({timeout: 30000});
-  await barraEj(s.page).waitFor();
-  assert.equal(await barraEj(s.page).getAttribute('data-modo'), 'completa', 'desplegada tras recargar');
-  await irModulo(s.page, 'Equipos');
-  await s.page.getByRole('heading', {name: 'Equipos'}).waitFor();
-  assert.equal(await barraEj(s.page).getAttribute('data-modo'), 'completa');
-  await s.page.getByTestId('barra-ejecutiva-alternar').click();
-  assert.equal(await barraEj(s.page).getAttribute('data-modo'), 'compacta');
-  await s.page.reload();
-  await s.page.getByRole('heading', {name: 'Equipos'}).waitFor({timeout: 30000});
-  assert.equal(await barraEj(s.page).getAttribute('data-modo'), 'compacta', 'compacta tras recargar');
+  for (const [modulo, listo] of [['Inventarios', (p) => p.getByRole('tablist', {name: 'Inventarios'}).waitFor()],
+    ['Equipos', (p) => p.getByRole('heading', {name: 'Equipos'}).waitFor()]]) {
+    await irModulo(s.page, modulo);
+    await listo(s.page);
+    await barraEj(s.page).waitFor();
+    assert.equal(await barraEj(s.page).getAttribute('data-modo'), 'completa', `${modulo}: completa`);
+    assert.equal(await s.page.getByTestId('barra-ejecutiva-alternar').count(), 0, `${modulo}: sin botón`);
+  }
   assert.deepEqual(s.errores, []);
   await s.context.close();
 });

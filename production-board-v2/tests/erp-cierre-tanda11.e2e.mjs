@@ -189,8 +189,7 @@ test('AUD-128: en el teléfono la barra ejecutiva va compacta y fija en Órdenes
       assert.ok(alto <= 44, `${ruta}: una sola línea (${alto} px)`);
       assert.equal(await s.page.evaluate(() => document.scrollingElement.scrollWidth > innerWidth + 1), false, `${ruta}: sin desplazamiento horizontal`);
     }
-    // Entre 640 y 768 px, un módulo de barra plegable: compacta aunque la preferencia sea «desplegada», sin botón.
-    await s.page.evaluate(() => { for (const k of Object.keys(localStorage)) if (k.startsWith('labden.barra-ejecutiva.')) localStorage.setItem(k, 'desplegada'); });
+    // Entre 640 y 768 px sigue siendo teléfono: compacta y sin botón (D-P14 retiró la preferencia «desplegada»).
     await s.page.setViewportSize({width: 700, height: 900});
     await s.page.goto(`${BASE}/?modulo=inventarios`);
     await s.page.getByTestId('aviso-entorno').waitFor({timeout: 30000});

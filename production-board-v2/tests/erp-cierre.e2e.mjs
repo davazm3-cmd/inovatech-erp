@@ -415,7 +415,9 @@ test('devolver a estación sin retrabajo: desde el tablero y desde la inspecció
   const retrabajos = async (id) => (await q('SELECT count(*)::int AS n FROM reworks WHERE unit_id=$1', [id]))[0].n;
   const antes = await retrabajos(u.id);
   const card = page.locator(`article[aria-label="Unidad de Producción ${u.code}"]`);
-  await card.getByRole('button', {name: 'Regresar a estación'}).click();
+  // «Regresar a estación…» vive en «⋯» de la tarjeta (SPEC-PRODUCCION RP-13).
+  await card.getByRole('button', {name: `Más acciones para ${u.code}`}).click();
+  await page.getByRole('menuitem', {name: /Regresar a estación/}).click();
   await page.locator('#ret-station').click(); await page.getByRole('option').first().click();
   await page.locator('#ret-type').click(); await page.getByRole('option', {name: 'Retorno operativo'}).click();
   await page.locator('#ret-cause').click(); await page.getByRole('option').first().click();
@@ -465,7 +467,7 @@ test('devolver a estación sin retrabajo: desde el tablero y desde la inspecció
   await adm.context.close();
 
   // Calidad inspecciona pero no opera el flujo: abre la inspección sin «Devolver a estación», la tarjeta no ofrece
-  // «Regresar a estación» y el servidor responde 403.
+  // «Regresar a estación…» (ni en «⋯») y el servidor responde 403.
   const cal = await login('calidad');
   const [enCalidad] = await q(`SELECT pu.code FROM production_units pu JOIN stations s ON s.id=pu.station_id WHERE pu.status='en_flujo' AND s.kind='calidad'
     AND pu.id<>$1 ORDER BY pu.unit_number LIMIT 1`, [v.id]);
@@ -479,7 +481,10 @@ test('devolver a estación sin retrabajo: desde el tablero y desde la inspecció
   await cal.page.waitForSelector('section[aria-label^="Estación"]');
   const tarjetaU = cal.page.locator(`article[aria-label="Unidad de Producción ${u.code}"]`);
   await tarjetaU.waitFor();
-  assert.equal(await tarjetaU.getByRole('button', {name: 'Regresar a estación'}).count(), 0);
+  await tarjetaU.getByRole('button', {name: `Más acciones para ${u.code}`}).click();
+  await cal.page.getByRole('menuitem').first().waitFor();
+  assert.equal(await cal.page.getByRole('menuitem', {name: /Regresar a estación/}).count(), 0, '«⋯» sin «Regresar a estación…»');
+  await cal.page.keyboard.press('Escape');
   const [w] = await q('SELECT revision::text AS r FROM production_units WHERE id=$1', [v.id]);
   assert.equal((await comando(cal.page, `/produccion/unidades/${v.id}/regreso`, {expected_revision: w.r, to_node: 1, tipo: 'retorno-operativo', causa: 'x'})).status, 403);
   assert.deepEqual([...errores, ...adm.errores, ...cal.errores], []);

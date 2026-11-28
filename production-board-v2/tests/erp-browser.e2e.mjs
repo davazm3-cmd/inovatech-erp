@@ -79,7 +79,7 @@ async function irAProduccion(page) {
   await page.getByRole('button', {name: 'Producción'}).first().click();
   // La pestaña activa se conserva en la URL al recargar: elegir el tablero
   // antes de buscar columnas evita quedarse en Capacidad u otra vista válida.
-  await page.locator('nav[aria-label="Pestañas de Producción"] button[data-tab="tablero"]').click();
+  await page.locator('nav[aria-label="Vistas de Producción"] button[data-tab="tablero"]').click();
   await page.waitForSelector('section[aria-label^="Estación"]');
 }
 
@@ -224,7 +224,9 @@ test('coordinación: iniciar, regresar como retrabajo y adelantar con motivo', a
   await card.getByRole('button', {name: `Más acciones para ${u.code}`}).click();
   await page.getByRole('menuitem', {name: /Iniciar en/}).click();
   await page.waitForSelector(`text=${u.code} iniciada`);
-  await card.getByRole('button', {name: 'Regresar a estación'}).click();
+  // «Regresar a estación…» vive en «⋯» de la tarjeta (SPEC-PRODUCCION RP-13).
+  await card.getByRole('button', {name: `Más acciones para ${u.code}`}).click();
+  await page.getByRole('menuitem', {name: /Regresar a estación/}).click();
   await page.locator('#ret-station').click(); await page.getByRole('option').first().click();
   await page.locator('#ret-type').click(); await page.getByRole('option', {name: 'Retrabajo'}).click();
   await page.locator('#ret-cause').click(); await page.getByRole('option', {name: 'Error de diseño'}).click();
@@ -526,22 +528,24 @@ test('imprimir: la orden y el listado abren una vista imprimible con datos autor
   }
 });
 
-test('producción → inventarios: «Ver kardex y lotes» del detalle de partida abre el consumo filtrado por esa UP', async () => {
+test('producción → inventarios: «Ver en Inventarios» del detalle de la unidad abre el consumo filtrado por esa UP', async () => {
+  // El detalle de partida de Rutas se retiró: sus materiales están en el detalle de la unidad (SPEC-PRODUCCION RP-14).
   const {context, page, errores} = await login('admin-lab');
   await irAProduccion(page);
-  await page.getByRole('button', {name: /Rutas de producción/}).first().click();
-  await page.getByRole('tab', {name: 'Detalle de partida'}).click();
-  await page.locator('[data-nodo-estado]').first().waitFor();
-  const cabecera = await page.locator('p.font-mono', {hasText: ' · UP-'}).first().innerText();
-  const codigo = cabecera.split(' · ').pop().trim();
-  assert.match(codigo, /^UP-\d+$/);
-  await page.getByRole('button', {name: /Ver kardex y lotes en Inventarios/}).click();
+  const [u] = await q(`SELECT pu.code FROM production_units pu WHERE pu.status='en_flujo'
+    AND EXISTS(SELECT 1 FROM stock_reservations sr WHERE sr.work_id=pu.work_id) ORDER BY pu.unit_number LIMIT 1`);
+  assert.ok(u, 'la semilla tiene una UP en flujo con material');
+  const codigo = u.code;
+  await page.locator(`article[aria-label="Unidad de Producción ${codigo}"]`).getByTitle('Ver detalle de la unidad').click();
+  const detalle = page.getByRole('dialog');
+  await detalle.getByRole('heading', {name: 'Materiales'}).waitFor();
+  await detalle.getByRole('button', {name: 'Ver en Inventarios'}).click();
   const busqueda = page.getByPlaceholder('Buscar UP, orden o trabajo…');
   await busqueda.waitFor({timeout: 15000});
   assert.equal(await busqueda.inputValue(), codigo);
   await page.locator('[data-testid="inv-consumo-up-fila"]').first().waitFor({timeout: 15000});
   const filas = await page.locator('[data-testid="inv-consumo-up-fila"]').allInnerTexts();
-  assert.ok(filas.length >= 1 && filas.every(f => f.includes(codigo)), 'solo la UP de la partida');
+  assert.ok(filas.length >= 1 && filas.every(f => f.includes(codigo)), 'solo la UP del detalle');
   assert.deepEqual(errores, []);
   await context.close();
 });

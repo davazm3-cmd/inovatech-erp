@@ -20,7 +20,7 @@ try {
     assert.equal(await lin.getByRole('button', { name: 'Agregar línea' }).isDisabled(), true);
     const menus = lin.getByRole('button', { name: /^Acciones de / });
     for (let i = 0; i < await menus.count(); i++) assert.equal(await menus.nth(i).isDisabled(), true);
-    for (const r of ['Costos de referencia del flujo', 'Acciones sugeridas por restricción']) {
+    for (const r of ['Costos de referencia del flujo', 'Acciones sugeridas por cuello de botella']) {
       const reg = page.getByRole('region', { name: r });
       await reg.locator('[data-scope]').waitFor();
       assert.equal(await reg.locator('input:not([disabled]), select:not([disabled])').count(), 0, r);

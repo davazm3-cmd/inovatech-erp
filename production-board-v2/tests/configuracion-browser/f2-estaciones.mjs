@@ -133,11 +133,11 @@ try {
   await page.getByRole('alertdialog').getByRole('button', { name: 'Cancelar' }).click();
   ok('Fija (con rutas activas) no se desactiva (BD activa)');
 
-  // 8. Enlace a Producción.
-  await est.getByRole('button', { name: 'Abrir Producción' }).click();
+  // 8. Enlace a Producción › Rutas de producción (el flujo de cada línea; las estaciones y líneas solo se editan aquí, D-P5).
+  await est.getByRole('button', { name: 'Abrir Rutas de producción' }).click();
   // La pestaña Rutas queda ABIERTA (no solo disponible): su sub-navegación solo existe cuando está activa.
   await page.getByRole('tablist', { name: 'Rutas de producción' }).waitFor();
   assert.equal(await page.getByText('Cambios guardados en el servidor, versionados y auditados').count(), 0);
-  ok('«Abrir Producción» lleva al módulo Producción con la pestaña Rutas de producción abierta');
+  ok('«Abrir Rutas de producción» lleva al módulo Producción con la pestaña Rutas de producción abierta');
   console.log('errores de página:', errores.filter((e) => !e.includes('401') && !e.includes('409')).join('\n') || 'ninguno');
 } finally { await browser.close(); }

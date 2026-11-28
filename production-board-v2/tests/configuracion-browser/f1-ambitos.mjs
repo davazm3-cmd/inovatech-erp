@@ -22,7 +22,7 @@ try {
   const diasFija = JSON.parse(sql("SELECT v.payload::text FROM settings_current s JOIN settings_versions v USING (laboratory_id,scope,revision) WHERE s.scope='produccion.plazos'")).dias_por_linea.fija === 10 ? 11 : 10;
   await plazos.getByLabel('Valor (días) · fija').fill(String(diasFija));
   await plazos.getByLabel('Alta').fill('0.9');
-  const restr = page.getByRole('region', { name: 'Restricción y saturación' });
+  const restr = page.getByRole('region', { name: 'Cuello de botella y saturación' });
   await restr.getByLabel('Meta de entregas a tiempo (%)').fill('96.5');
   await page.getByText('Tienes cambios sin guardar en 3 secciones').waitFor();
   await page.getByLabel('Motivo del cambio').fill(`Ajuste de producción ${sufijo}`);
