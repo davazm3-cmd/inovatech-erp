@@ -50,7 +50,7 @@ async function descargar(page, accion) {
 }
 const dia = async d => (await q("SELECT ((clock_timestamp() AT TIME ZONE 'America/Mexico_City')::date+$1::int)::text AS d", [d]))[0].d;
 
-// DEC-5 (David, 2026-10-05): de fábrica solo Recepción tiene «Pagos y costos». Esta prueba exporta el valor del inventario,
+// DEC-5 (David, 2026-10-05): en la semilla de desarrollo solo el usuario recepcion tiene el rol «Pagos y costos». Esta prueba exporta el valor del inventario,
 // así que el administrador se lo da a Almacén (como en Configuración → Usuarios) y se lo quita al terminar.
 const ALMACEN = 'a0000000-0000-4000-8000-000000000005';
 test('Almacén exporta existencias, kardex, valor y saldo a una fecha; ve cobertura y entrega en el reorden; adjunta la ficha de un artículo', async () => {

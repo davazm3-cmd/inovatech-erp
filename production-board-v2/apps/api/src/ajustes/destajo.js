@@ -93,16 +93,16 @@ export const AMBITOS = {
       tiempo_como_trabajo: z.literal(false),
     })},
   // Política de la nómina productiva: separación de funciones y métodos con que se registra un pago (sin banco).
-  // DEC-5 (§11.23.1) y REQ-10 (H-25): de fábrica la edita Administración (configuracion.gestionar); Finanzas
-  // (finanzas.configurar) solo si además tiene «Pagos y costos» (nomina.leer). Recepción la consulta.
+  // DEC-5 (§11.23.1) y REQ-10 (H-25): de fábrica la edita Administración o Dirección (configuracion.gestionar); Finanzas
+  // (finanzas.configurar) solo si además tiene «Pagos y costos» (nomina.leer). En la semilla de desarrollo, Recepción la consulta.
   // AUD-09 (David, 2026-10-06), cuatro ojos: nadie se ajusta a sí mismo, quien aprueba un periodo con ajustes no los registró,
   // quien paga no aprobó y el reverso de un pago lo autoriza otra persona (AUD-08). Vienen encendidas: una clave ausente se
   // guarda encendida. Si el laboratorio no tiene dos personas se apagan con el motivo del cambio (bitácora) y cada operación
   // que se apoya en una regla apagada lo deja escrito en su auditoría (src/dominio/destajo.js).
   // AUD-23 (David, 2026-10-06): cancelar un periodo abierto con ajustes de otra persona, o en la ficha de quien cancela, lo autoriza
   // otra persona (separar_cancelacion_con_ajustes, también encendida). Apagar cualquiera de estas reglas exige además el permiso
-  // propio «Política de nómina» (nomina.politica), que de fábrica no tiene ningún rol que ajuste, apruebe o pague; lo asigna
-  // Administración. Encenderlas y editar los demás campos sigue con el permiso de escritura (modulos/ajustes.js, apagarExige).
+  // propio «Política de nómina» (nomina.politica), que de fábrica traen Administración y Dirección (D6, David 2026-11-10 y 2026-11-27: Dirección cambia la política de
+  // nómina; antes, ningún rol que ajuste, apruebe o pague); lo asigna Administración. Encenderlas y editar los demás campos sigue con el permiso de escritura (modulos/ajustes.js, apagarExige).
   // AUD-32 (David, 2026-10-07): apagar «Quien calcula no aprueba» también lo exige (PROTEGIDAS_AL_APAGAR).
   'nomina.politica': {modulo: 'nomina', titulo: 'Política de nómina productiva', leer: ['configuracion.leer', 'nomina.leer'],
     escribir: algunoDe('configuracion.gestionar', ['finanzas.configurar', 'nomina.leer']),

@@ -214,7 +214,7 @@ test('AUD-65 · sin Producción no hay «Ver tablero de producción» ni «Ver e
     await page.setViewportSize({width: 1500, height: 950});
     return {tablero, enProduccion, enlaces, indicadores};
   };
-  // Recepción de fábrica («Atención a clientes» y «Pagos y costos»): lee Órdenes, no Producción.
+  // Recepción en la semilla de desarrollo («Atención a clientes» y «Pagos y costos»): lee Órdenes, no Producción.
   assert.deepEqual(await rolesDe(RECEPCION), [ATENCION, PAGOS_Y_COSTOS]);
   const rec = await login('recepcion');
   const caps = ok(await lectura(rec.page, '/session')).lab_capabilities;
@@ -327,7 +327,7 @@ test('AUD-66 · solo «Pagos y costos»: sin botón en Nómina productiva; «←
     assert.deepEqual(eq.errores, []);
     await eq.context.close();
 
-    // 3. Recepción de fábrica (ve Órdenes): en Finanzas el botón sigue diciendo «Órdenes» y lleva a Órdenes, como antes.
+    // 3. Recepción en la semilla de desarrollo (ve Órdenes): en Finanzas el botón sigue diciendo «Órdenes» y lleva a Órdenes, como antes.
     await fijarRoles(adm, RECEPCION, [ATENCION, PAGOS_Y_COSTOS]);
     const rec = await login('recepcion');
     await rec.page.getByPlaceholder('Buscar orden, paciente o dentista…').waitFor({timeout: 15000});

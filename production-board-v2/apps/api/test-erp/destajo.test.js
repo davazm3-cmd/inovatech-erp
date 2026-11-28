@@ -19,7 +19,7 @@ before(async () => {
   http = cliente(app);
   for (const u of ['admin', 'coordinador', 'tecnico', 'calidad', 'finanzas', 'recepcion', 'lectura']) S[u] = await sesion(u);
   for (const code of ['EMP-01', 'EMP-02', 'EMP-03', 'EMP-05', 'EMP-06', 'EMP-07']) P[code] = await staff(code);
-  // DEC-5: de fábrica solo Recepción ve pagos. Estas pruebas de nómina usan Finanzas como si el administrador del laboratorio le
+  // DEC-5: en la semilla de desarrollo solo Recepción ve pagos. Estas pruebas de nómina usan Finanzas como si el administrador del laboratorio le
   // hubiera dado «Pagos y costos»; los valores de fábrica se prueban abajo y en pagos-costos.test.js.
   await pagosYCostos(http, S.admin, CON_PAGOS);
 });
@@ -107,7 +107,7 @@ test('configuración versionada: esquemas, lectura enriquecida, escritura con pe
   assert.equal(r.status, 200);
   assert.equal(r.body.ambitos['destajo.tarifas'].puede_editar, false);
   assert.equal(r.body.ambitos['nomina.politica'].puede_editar, true);
-  // Recepción («Pagos y costos» de fábrica) lee las tarifas sin editarlas; el técnico no las lee.
+  // Recepción («Pagos y costos» en la semilla de desarrollo) lee las tarifas sin editarlas; el técnico no las lee.
   r = await http.get(S.recepcion, '/api/v1/destajo/configuracion');
   assert.deepEqual([r.status, r.body.ambitos['destajo.tarifas'].puede_editar], [200, false]);
   assert.equal((await http.get(S.tecnico, '/api/v1/destajo/configuracion')).status, 403);
@@ -459,7 +459,7 @@ test('nómina: cálculo trazable, incidencias, frescura, aprobación inmutable, 
   await guardarAjuste('nomina.politica', x => ({...x, separar_calculo_y_aprobacion: true}), 'Prueba de segregación');
   let rr = await http.post(S.finanzas, `${url}/aprobacion`, {expected_revision: r.body.revision});
   assert.equal(rr.status, 409); assert.equal(rr.body.code, 'SEGREGACION_FUNCIONES');
-  // Aprueba otra persona con «Pagos y costos»: Recepción (de fábrica, DEC-5).
+  // Aprueba otra persona con «Pagos y costos»: Recepción (en la semilla de desarrollo, DEC-5).
   rr = await http.post(S.recepcion, `${url}/aprobacion`, {expected_revision: r.body.revision});
   assert.equal(rr.status, 200, JSON.stringify(rr.body)); assert.equal(rr.body.status, 'aprobado');
   await guardarAjuste('nomina.politica', x => ({...x, separar_calculo_y_aprobacion: false}), 'Fin de la prueba de segregación');
@@ -500,7 +500,7 @@ test('nómina: cálculo trazable, incidencias, frescura, aprobación inmutable, 
   det = await leerPeriodo(p.id);
   r = await http.post(S.finanzas, `${url}/pagos`, {expected_revision: det.periodo.revision, metodo: 'efectivo'});
   assert.equal(r.status, 200); assert.equal(r.body.status, 'pagado'); assert.equal(r.body.pendientes, 0);
-  // Los pagos los ve quien tiene «Pagos y costos» (Recepción de fábrica, DEC-5).
+  // Los pagos los ve quien tiene «Pagos y costos» (Recepción en la semilla de desarrollo, DEC-5).
   const pagos = await http.get(S.recepcion, `/api/v1/nomina/pagos?periodo=${p.id}`);
   assert.equal(pagos.status, 200);
   assert.ok(pagos.body.items.some(x => x.staff_id === P['EMP-01'] && x.monto === esperado && x.referencia === 'SPEI-PRUEBA'));

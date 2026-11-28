@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {importeEnPesos, textoPreciosFaltantes, textoPrecioCeroSinDeclarar, textoDescuentoDoble,
-  textoDescuentoMayorQueLinea, textoDescuentoHeredadoMayorQueLinea, textoPorcentajeInvalido,
+  textoDescuentoMayorQueLinea, textoDescuentoHeredadoMayorQueLinea, textoPorcentajeInvalido, textoPrecioSegmentoRetirado,
   textoDescuentoSinMotivo, textoDescuentoSeQuitara} from '../shared/captura-textos-cotizacion.mjs';
 
 test('importeEnPesos: miles, dos decimales, sin flotantes', () => {
@@ -32,6 +32,8 @@ test('V-083 y variante heredada', () => {
     'Con el nuevo precio, el descuento de $1,000.00 de «Corona» deja la línea en negativo. Quita o cambia el descuento.');
 });
 test('V-084', () => assert.equal(textoPorcentajeInvalido(), 'El porcentaje va de 0 a 100, con hasta 4 decimales.'));
+test('D5: precio de segmento retirado', () => assert.equal(textoPrecioSegmentoRetirado({linea: 'Corona'}),
+  'El precio de «Corona» venía de un segmento que ya no existe; la línea queda sin precio.'));
 test('V-324', () => assert.equal(textoDescuentoSinMotivo({concepto: 'Corona'}), 'Elige el motivo del descuento de «Corona».'));
 test('V-319', () => {
   assert.equal(textoDescuentoSeQuitara({linea: 'Corona', que: 'el concepto'}), 'El descuento de Corona se quitará porque cambió el concepto.');

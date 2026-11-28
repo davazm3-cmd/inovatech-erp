@@ -174,4 +174,4 @@ Además de los 9 choques de §4, David decidió ese día estos 6 puntos. Prevale
 | ARR-07 / FIN-02 · Proveedor de timbrado CFDI | «Después; aún no decide.» | No se elige proveedor todavía; ARR-07 y FIN-02 siguen sin respuesta. | Pendiente (después). |
 | Respaldos automáticos | «A: autorizados.» | Se pueden construir los respaldos automáticos (paso 7 de `DECISIONES-RESPUESTAS-LABORATORIO-20261109.md` §4). | Por construir. |
 | LOG-03 + LOG-04 · Devoluciones | «A: unir en una sola pregunta («a dónde van las devoluciones»).» | Las dos preguntas de Logística se funden en una. Quién corrige un envío en ruta (LOG-01) queda sin respuesta. | Registro. |
-| Quién da de alta usuarios | «Solo el director 1 (N5 queda corregido: el director 2 no).» | Corrige N5 de `DECISIONES-RESPUESTAS-LABORATORIO-20261109.md` §12: el director 2 no da de alta usuarios. | Por construir. |
+| Quién da de alta usuarios | «Solo el director 1 (N5 queda corregido: el director 2 no).» | Corrige N5 de `DECISIONES-RESPUESTAS-LABORATORIO-20261109.md` §12: el director 2 no da de alta usuarios. Sustituida por D7 (David, 2026-11-27): el director 2 también administra usuarios. | Por construir. |

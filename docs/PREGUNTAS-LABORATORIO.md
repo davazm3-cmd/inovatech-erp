@@ -112,7 +112,7 @@ _Ninguna abierta para el laboratorio._
 | CAP-04 | Falta que `instalar.js` cargue los valores iniciales | 10-30 §3 | construido (2026-11-27) |
 | CAP-06 | Construir (DEC-CAP-88) | 10-30 | por construir |
 | CAP-08, CAP-09 | CAP-09 después del arranque | 10-30 | por construir |
-| CAP-07, CAP-10 | David, 2026-11-10: CAP-07 Dirección cambia la política de nómina; CAP-10 basta la casilla de urgencia (N1) | 10-30 §4; 11-10 | por construir |
+| CAP-07, CAP-10 | David, 2026-11-10: CAP-07 Dirección cambia la política de nómina (CAP-07 construido (2026-11-27), D6); CAP-10 basta la casilla de urgencia (N1) | 10-30 §4; 11-10 | CAP-07 construido (2026-11-27); CAP-10 por construir |
 
 Decide David, resuelto el 2026-11-10 (detalle al final): ✔ CAP-01: la fecha compromiso se recorre los días en prueba; ✔ CAP-03: siempre la orden completa; ✔ CAP-07: Dirección cambia la política de nómina; ✔ CAP-10: basta la casilla de urgencia.
 
@@ -332,7 +332,7 @@ _Ninguna abierta para el laboratorio._
 | PLA-04 | Decidida | 10-30 | hecho |
 | PLA-05 | Por construir en `components/configuracion/MiCuenta.jsx` | 10-30 | por construir |
 | PLA-06 | Por construir en `cuenta.js:114` | 10-30 | por construir |
-| PLA-07 | Decidida, más N5; David, 2026-11-10: el alta de usuarios es solo del director 1 | 10-30; 11-09; 11-10 | por construir |
+| PLA-07 | Decidida, más N5; ~~David, 2026-11-10: el alta de usuarios es solo del director 1~~ (sustituida por D7, David, 2026-11-27: también la da el director 2) | 10-30; 11-09; 11-10 | por construir |
 | PLA-08 | Conservar todo, sin anonimizar (David, 2026-10-30). El aviso de privacidad debe decirlo | 10-30 §1 | por construir |
 | PLA-09 | Sin segundo factor (la línea 544 de `ERP-DECISIONES-PENDIENTES.md` lo contradice) | 10-30 | por decidir |
 | PLA-10, PLA-12 | Decididas (PLA-12: 72 h) | 10-30 | hecho |
@@ -376,7 +376,7 @@ _Dudas que deja el apartado Barras del artefacto «Flujos de producción del lab
 |---|---|---|---|
 | CAP-01 | La fecha de entrega durante la prueba | Laboratorio B (la fecha se recorre) frente a SPEC `docs/specs/SPEC-CAPTURA-ORDEN.md:5916`, 364, 2209 y C15 |  ✔ 2026-11-10: B, la fecha compromiso se recorre los días en prueba (cambiar SPEC y código) |
 | CAP-03 (incluye PRO-13) | Aceptar siempre la orden completa o por trabajo (PRO-13 preguntaba lo mismo: ¿todos los trabajos pasan juntos o uno por uno?) | A del 10-30 (siempre completa) frente a la casilla por trabajo del 2026-10-21; la pantalla `RevisionOrdenPanel.jsx` aún trae «Por trabajos» |  ✔ 2026-11-10: A, siempre la orden completa |
-| CAP-07 | Quién cambia la política de nómina | B (Dirección) frente a AUD-23 y `roles-propuestos.js:30-36`; N5 rehace los roles |  ✔ 2026-11-10: A, Dirección la cambia desde el sistema (AUD-23 deja de aplicar) |
+| CAP-07 | Quién cambia la política de nómina | B (Dirección) frente a AUD-23 y `roles-propuestos.js:30-36`; N5 rehace los roles |  ✔ 2026-11-10: A, Dirección la cambia desde el sistema (AUD-23 deja de aplicar); construido (2026-11-27) |
 | CAP-10 | Días de la entrega | B (N días fijos, N sin definir) frente a DEC-CAP-84 y N1 |  ✔ 2026-11-10: A, basta la casilla de urgencia (N1); la fecha no se adelanta |
 | PRO-01 motor de rutas | Motor de rutas (B) | Frente a PRO-57 (ya hecho) |  ✔ 2026-11-10: A, rutas alternas (PRO-57); no se cambia el motor |
 | D16 | Devoluciones a proveedor | David 10-30 «no maneja devoluciones» frente al laboratorio 11-09 «el proveedor descuenta sobre la factura»; prevalece 11-09 y D21 depende |  ✔ 2026-11-10: A, sí existen; el proveedor descuenta sobre la factura (manda 11-09 §5) |
@@ -388,7 +388,7 @@ _Dudas que deja el apartado Barras del artefacto «Flujos de producción del lab
 | Respaldos automáticos | `docs/ERP-PRODUCCION.md:229-233` los exige | |  ✔ 2026-11-10: A, autorizados |
 | ARR-07 | Proveedor de CFDI | |  2026-11-10: después; aún no decide |
 | Segundo factor | Línea 544 de `ERP-DECISIONES-PENDIENTES.md` frente a PLA-09 | | |
-| Quién da acceso a usuarios | Solo director 1 (11-09 §8) o también director 2 (N5) | |  ✔ 2026-11-10: solo el director 1 (N5 corregido: el director 2 no) |
+| Quién da acceso a usuarios | Solo director 1 (11-09 §8) o también director 2 (N5) | |  ~~✔ 2026-11-10: solo el director 1 (N5 corregido: el director 2 no)~~ sustituida por D7 (David, 2026-11-27): también el director 2 |
 | LOG-03 + LOG-04 | Fusionarlos o no | |  ✔ 2026-11-10: A, unidas en una sola pregunta («a dónde van las devoluciones») |
 | Envío en ruta | Quién corrige un envío en ruta | | Sin respuesta (2026-11-10) |
 | FIN-02 | Renombrar `finanzas.facturar` a notas internas y permitir CFDI aparte | |  2026-11-10: después; aún no decide (con ARR-07) |
