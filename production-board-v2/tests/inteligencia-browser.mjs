@@ -264,7 +264,7 @@ try {
   }
 
   // ── 4. Fase 2 · Dirección: Destajo, Inventarios, Logística y Equipos leídos por BI ──────────────
-  // DEC-5 (David, 2026-10-05): la productividad por persona y el valor del inventario los ve «Pagos y costos» (de fábrica,
+  // DEC-5 (David, 2026-10-05): la productividad por persona y el valor del inventario los ve «Pagos y costos» (en la semilla de desarrollo,
   // Recepción). Para comprobar que BI lee esas cifras, el administrador se lo da a Dirección y se lo quita al terminar.
   const DIRECCION = 'a0000000-0000-4000-8000-000000000008';
   await q("INSERT INTO user_roles(laboratory_id,user_id,role_id) SELECT $1,$2,id FROM roles WHERE laboratory_id=$1 AND label='Pagos y costos' ON CONFLICT DO NOTHING", [lab, DIRECCION]);

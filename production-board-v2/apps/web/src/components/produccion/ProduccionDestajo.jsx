@@ -56,7 +56,7 @@ const SinMontosBanner = () => (
     <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-700" />
     <p className="text-[11px] leading-relaxed text-amber-900">
       Registras quién participó en cada estación. Los montos (estimado, reparto por persona y tarifas) solo los ve quien tiene el rol
-      «Pagos y costos»; de fábrica, Recepción. El administrador del laboratorio decide quién lo tiene.
+      «Pagos y costos». De fábrica, el permiso de ver esos montos lo trae Dirección; el administrador del laboratorio decide quién más lo tiene.
     </p>
   </div>
 );

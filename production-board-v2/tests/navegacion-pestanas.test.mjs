@@ -363,6 +363,6 @@ test('AUD-66 · cada módulo dibuja «← Órdenes», «← Inicio» o ningún b
   // Solo «Pagos y costos»: Finanzas abre en Nómina productiva, su pantalla de inicio (AUD-53), sin botón; Inventarios, «Inicio».
   assert.equal(await botonDe('finanzas', P.pagos_costos), null, 'Finanzas › Nómina productiva sin botón');
   assert.equal(await botonDe('inventarios', P.pagos_costos), 'Inicio');
-  // Recepción de fábrica ve Órdenes: «Órdenes» también en Nómina productiva.
+  // Recepción en la semilla de desarrollo ve Órdenes: «Órdenes» también en Nómina productiva.
   assert.equal(await botonDe('finanzas', P.recepcion_fabrica), 'Órdenes');
 });

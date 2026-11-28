@@ -1,5 +1,5 @@
 // AUD-21 y AUD-22 (David, 2026-10-06) en pantalla, con inicio de sesión real en Keycloak:
-//  · «Pagos y costos» (de fábrica, Recepción: sin inventario.leer) entra a Inventarios con solo la pestaña Compras: registra
+//  · «Pagos y costos» (en la semilla de desarrollo, Recepción: sin inventario.leer) entra a Inventarios con solo la pestaña Compras: registra
 //    la cotización, la elige y captura los precios de la OC; el aviso de precios por capturar la lleva ahí. Ninguna consulta
 //    le responde 403 (no se piden existencias ni el resumen).
 //  · Almacén no ve precios ni «Seleccionar»; quien aprueba (Administración, sin el permiso de costos) ve el precio y el total

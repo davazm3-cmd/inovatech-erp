@@ -8,11 +8,11 @@ import {asegurarUsuarioSistema} from '../usuario-sistema.js';
 import {AJUSTES_DE_FABRICA} from '../ajustes-fabrica.js';
 
 // Semilla base del entorno de desarrollo: roles, personal, sedes, catálogos técnicos y configuración de EJEMPLO. Los roles
-// salen de src/roles-propuestos.js (los mismos que propone la instalación real). De fábrica, «Pagos y costos» solo lo tiene
+// salen de src/roles-propuestos.js (los mismos que propone la instalación real). En esta semilla, «Pagos y costos» solo lo tiene
 // Recepción (quien da de alta las órdenes en el laboratorio y reparte el trabajo en fija, removible e implante); el
 // administrador del laboratorio se lo quita o se lo da a otro usuario, incluidos supervisores de estación.
 export {PAGOS_Y_COSTOS, ROLES} from '../roles-propuestos.js';
-// Quién recibe «Pagos y costos» de fábrica (DEC-5): la cuenta de Recepción.
+// Quién recibe «Pagos y costos» en esta semilla (DEC-5): la cuenta de Recepción.
 const CON_PAGOS_Y_COSTOS = ['recepcion'];
 
 export async function sembrar(c, config) {
