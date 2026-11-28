@@ -28,7 +28,7 @@ cliente.nombre = `Clínica e2e finanzas ${cliente.id.slice(0, 6)} · SINTÉTICA`
 const SALDO_SQL = `SELECT (ch.amount-coalesce((SELECT sum(a.amount) FROM payment_applications a WHERE a.charge_id=ch.id),0)
   -coalesce((SELECT sum(x.amount) FROM charge_credits x WHERE x.charge_id=ch.id),0))::text AS saldo FROM charges ch WHERE ch.id=$1`;
 
-// DEC-5 (David, 2026-10-05): de fábrica solo Recepción tiene «Pagos y costos». Las pruebas que comparan cifras de nómina y
+// DEC-5 (David, 2026-10-05): de fábrica el rol «Pagos y costos» solo lo trae Dirección (roles-propuestos.js). Las pruebas que comparan cifras de nómina y
 // costos se lo dan a Finanzas, como lo haría el administrador del laboratorio en Configuración → Usuarios; Dirección queda con
 // los valores de fábrica.
 const USUARIO = {finanzas: 'a0000000-0000-4000-8000-000000000007'};
