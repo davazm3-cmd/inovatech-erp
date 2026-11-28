@@ -88,9 +88,15 @@ test('a1_ant8: incorporación parcial con anticipo validado, reverso del pago y 
   despues:async(f,r)=>{const rev=(await owner.query('SELECT revision::text FROM customer_account_state WHERE laboratory_id=$1 AND customer_id=$2',[config.labId,customer])).rows[0].revision;
    const x=await post(`/api/v1/finanzas/pagos/${r.body.payment_id}/reverso`,{expected_account_revision:rev,reason:'Reverso entre incorporaciones · SINTÉTICO'});assert.equal(x.status,200,JSON.stringify(x.body));assert.equal(x.body.anticipo,'rechazado');}});
  assert.equal((await owner.query('SELECT status FROM order_prepayments WHERE laboratory_id=$1 AND id=$2',[config.labId,r.body.prepayment_id])).rows[0].status,'rechazado');
+ // El aviso del reverso dice que el cargo conserva el descuento.
+ const aviso=(await owner.query("SELECT body FROM notifications WHERE laboratory_id=$1 AND kind='finanzas.anticipo_rechazado' AND entity_id=$2",[config.labId,r.body.payment_id])).rows[0];
+ assert.equal(aviso.body,textoCargoConservaDescuento({pct:10,motivo:'Reverso entre incorporaciones · SINTÉTICO'}));
 });
 
 test('a1_ant9: incorporación parcial con anticipo por validar, rechazo de Caja y segunda incorporación: pasa con el mismo cargo',async()=>{
  const{r}=await enDosTandas({antes:async()=>{},despues:async(f,r)=>{const x=await caja(r.body.prepayment_id,'rechazar','Transferencia no reflejada · SINTÉTICO');assert.equal(x.status,200,JSON.stringify(x.body));assert.equal(x.body.status,'rechazado');}});
  assert.equal((await owner.query('SELECT status FROM order_prepayments WHERE laboratory_id=$1 AND id=$2',[config.labId,r.body.prepayment_id])).rows[0].status,'rechazado');
+ // David, 2026-11-27: el aviso del rechazo de Caja también dice que el cargo conserva el descuento.
+ const aviso=(await owner.query("SELECT body FROM notifications WHERE laboratory_id=$1 AND kind='finanzas.anticipo_rechazado' AND entity_id=$2",[config.labId,r.body.payment_id])).rows[0];
+ assert.equal(aviso.body,textoCargoConservaDescuento({pct:10,motivo:'Transferencia no reflejada · SINTÉTICO'}));
 });

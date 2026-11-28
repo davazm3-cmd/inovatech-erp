@@ -123,6 +123,11 @@ export async function registrarAnticipo(c, config, {auth, key, orderId, body}) {
 }
 
 // Caja valida o rechaza. Rechazar reversa el pago (con lo que ya estuviera aplicado) y avisa a Dirección.
+// El cargo de la orden salió con el descuento de este anticipo (lo emite solo la incorporación, captura-incorporacion.js).
+const cargoSalioConDescuento = async (c, config, orderId, prepaymentId) => (await c.query(`SELECT 1 FROM order_events
+  WHERE laboratory_id=$1 AND order_id=$2 AND type='pago_anticipado_aplicado' AND data->>'prepayment_id'=$3 LIMIT 1`,
+  [config.labId, orderId, prepaymentId])).rowCount > 0;
+
 export async function revisarAnticipo(c, config, {auth, key, prepaymentId, decision, reason}) {
   const base = (await c.query('SELECT customer_id,order_id FROM order_prepayments WHERE laboratory_id=$1 AND id=$2', [config.labId, prepaymentId])).rows[0];
   if (!base) fail(404, 'NO_ENCONTRADO');
@@ -158,7 +163,10 @@ export async function revisarAnticipo(c, config, {auth, key, prepaymentId, decis
     await eventoOrden(c, config, {orderId: base.order_id, actor: auth.user_id, type: 'anticipo_rechazado', title: 'Caja rechazó el anticipo',
       detail: `Pago ${a.pago_folio} reversado: ${reason}`.slice(0, 500), data: {prepayment_id: prepaymentId, cargos_restituidos: String(netos.length)}});
     await notify(c, config, {kind: 'finanzas.anticipo_rechazado', severity: 'advertencia', module: 'finanzas',
-      title: `Caja rechazó el anticipo ${a.pago_folio} · orden ${folioOrden}`, body: reason.slice(0, 200), entity: 'pago', entityId: a.payment_id,
+      // David, 2026-11-27: si el cargo ya salió con el descuento, lo conserva y el aviso lo dice, como en el reverso de Finanzas.
+      title: `Caja rechazó el anticipo ${a.pago_folio} · orden ${folioOrden}`,
+      body: await cargoSalioConDescuento(c, config, base.order_id, prepaymentId) ? textoCargoConservaDescuento({pct: a.pct, motivo: reason}) : reason.slice(0, 200),
+      entity: 'pago', entityId: a.payment_id,
       audience: 'finanzas.reversar'});
   }
   const accountRevision = await revisionCuenta(c, config, base.customer_id);
@@ -193,8 +201,7 @@ export async function rechazarAnticipoPorReverso(c, config, {auth, key, base, re
   // A1 (David, 2026-11-27): el ya validado también pasa a rechazado (migración 233). El cargo ya emitido con el descuento no
   // se toca (tampoco el de uno por validar que ya pasó a producción): el aviso lo dice para que Dirección decida.
   const previo = a.status;
-  const cargoConDescuento = (await c.query(`SELECT 1 FROM order_events WHERE laboratory_id=$1 AND order_id=$2
-    AND type='pago_anticipado_aplicado' AND data->>'prepayment_id'=$3 LIMIT 1`, [config.labId, base.order_id, base.id])).rowCount > 0;
+  const cargoConDescuento = await cargoSalioConDescuento(c, config, base.order_id, base.id);
   const motivo = textoMotivoRechazoPorReverso(reason);
   await c.query(`UPDATE order_prepayments SET status='rechazado',reviewed_by=$3,reviewed_at=clock_timestamp(),review_reason=$4,review_operation_id=$5
     WHERE laboratory_id=$1 AND id=$2`, [config.labId, base.id, auth.user_id, motivo, key]);
