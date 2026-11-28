@@ -71,7 +71,7 @@ test('H-74: Almacén no tiene el permiso de costos (roles propuestos y semilla) 
   const det = await oc(S.almacen, conLineas.id);
   assert.deepEqual([det.prices_visible, det.total, det.can_capture_prices], [false, null, false]);
   assert.ok(det.lines_list.every(l => l.unit_cost === null && l.amount === null && typeof l.priced === 'boolean'));
-  // Quien tiene el permiso de costos (Recepción, «Pagos y costos» de fábrica) sí los ve.
+  // Quien tiene el permiso de costos (Recepción, «Pagos y costos» en la semilla de desarrollo) sí los ve.
   const conCostos = await oc(S.recepcion, conLineas.id);
   assert.equal(conCostos.prices_visible, true);
   assert.ok(conCostos.lines_list.every(l => l.unit_cost !== null));
@@ -335,7 +335,7 @@ test('R14: una OC que queda con precios pendientes avisa a quien tiene el permis
   assert.deepEqual(a.map(x => [x.kind, x.audiencia]), [['inventario.compra_precios', 'inventario.costos']], JSON.stringify(a));
   assert.equal(a[0].title, `${c.folio}: precios por capturar`);
   assert.match(a[0].body, /1 línea\(s\) sin precio: .*Inventarios › Compras › Órdenes de compra \(«Capturar precios»\)/);
-  // Lo ve quien tiene el permiso de costos (Recepción, «Pagos y costos» de fábrica); Almacén y Administración no.
+  // Lo ve quien tiene el permiso de costos (Recepción, «Pagos y costos» en la semilla de desarrollo); Almacén y Administración no.
   assert.deepEqual(await panel(S.recepcion, id), ['inventario.compra_precios']);
   assert.deepEqual(await panel(S.almacen, id), []);
   assert.deepEqual(await panel(S.admin, id), []);
@@ -536,7 +536,7 @@ test('AUD-21: elegir la cotización exige el permiso de costos o el de aprobar c
   assert.equal(await ops(r.key), 0, 'el rechazo no reserva la operación');
   assert.deepEqual(await uno('SELECT status,selected_quote_id FROM inventory_purchase_requests WHERE laboratory_id=$1 AND id=$2', [lab, id]),
     {status: 'abierta', selected_quote_id: null});
-  // «Pagos y costos» (de fábrica, Recepción) la elige.
+  // «Pagos y costos» (en la semilla de desarrollo, Recepción) la elige.
   r = await http.post(S.recepcion, `${SOL_URL(id)}/seleccion`, {expected_revision: '2', quote_id: quote});
   assert.deepEqual([r.status, r.body.status], [200, 'en_aprobacion'], JSON.stringify(r.body));
   // Quien aprueba (sin el permiso de costos) la devuelve a cotización y la elige él.

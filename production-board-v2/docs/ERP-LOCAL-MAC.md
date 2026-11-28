@@ -204,6 +204,8 @@ prueba --caso instalacion_avisos --sin-servidores --instalar -- node --test test
 prueba --caso instalacion_usuario_sistema --sin-servidores --instalar -- node --test tests/instalacion-usuario-sistema.e2e.mjs
 # 219: la instalación deja las terminaciones cervicales de fábrica y el migrador las crea si no hay ninguna. Base propia.
 prueba --caso instalacion_terminaciones --sin-servidores --instalar -- node --test tests/instalacion-terminaciones.e2e.mjs
+# PRO-04: la instalación deja la línea «Barras», sin rutas, y el migrador la crea si no existe. Base propia.
+prueba --caso instalacion_lineas --sin-servidores --instalar -- node --test tests/instalacion-lineas.e2e.mjs
 
 # 2) Navegador (Keycloak real + consulta a la base después de cada acción). Una base nueva por suite, como en CI:
 for t in tests/erp-*.e2e.mjs; do

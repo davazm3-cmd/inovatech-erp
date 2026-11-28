@@ -224,6 +224,7 @@ const HECHOS = {
     col('faltantes', 'Faltantes', 'numero'), col('compromiso', 'Compromiso', 'fecha')],
   filas: await filas(c, `SELECT oa.folio,count(*)::int AS pendientes,count(*) FILTER (WHERE sr.status='faltante')::int AS faltantes,(CASE WHEN o.capture_schema='captura-v1' THEN wa.committed_due_date ELSE oa.committed_due_date END)::text AS compromiso
     FROM stock_reservations sr JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(sr.laboratory_id,sr.order_id)
+    JOIN orders o ON (o.laboratory_id,o.id)=(sr.laboratory_id,sr.order_id) LEFT JOIN work_admin wa ON (wa.laboratory_id,wa.work_id)=(sr.laboratory_id,sr.work_id)
     WHERE sr.laboratory_id=$1 AND sr.status IN ('reservada','faltante') AND oa.delivered_at IS NULL GROUP BY oa.folio,(CASE WHEN o.capture_schema='captura-v1' THEN wa.committed_due_date ELSE oa.committed_due_date END)
     ORDER BY (CASE WHEN o.capture_schema='captura-v1' THEN wa.committed_due_date ELSE oa.committed_due_date END) NULLS LAST,oa.folio LIMIT ${TOPE}`, [ctx.lab])}),
   'inventario.faltantes': async (c, ctx) => ({modulo: 'Inventarios', columnas: [col('folio', 'Orden'), col('sku', 'SKU'), col('material', 'Material'), col('pendiente', 'Pendiente', 'numero'), col('unidad', 'Unidad')],
@@ -240,7 +241,8 @@ const HECHOS = {
     col('compromiso', 'Compromiso', 'fecha'), col('a_tiempo', 'A tiempo')],
   filas: await filas(c, `SELECT pu.code AS unidad,oa.folio,${isoText('pu.delivered_at')} AS entregada_at,(CASE WHEN o.capture_schema='captura-v1' THEN wa.committed_due_date ELSE oa.committed_due_date END)::text AS compromiso,
       CASE WHEN (pu.delivered_at AT TIME ZONE $4)::date<=(CASE WHEN o.capture_schema='captura-v1' THEN wa.committed_due_date ELSE oa.committed_due_date END) THEN 'Sí' ELSE 'No' END AS a_tiempo
-    FROM production_units pu JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(pu.laboratory_id,pu.order_id)
+    FROM production_units pu JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(pu.laboratory_id,pu.order_id) JOIN orders o ON (o.laboratory_id,o.id)=(pu.laboratory_id,pu.order_id)
+    LEFT JOIN work_admin wa ON (wa.laboratory_id,wa.work_id)=(pu.laboratory_id,pu.work_id)
     WHERE pu.laboratory_id=$1 AND pu.delivered_at>=$2::timestamptz AND pu.delivered_at<$3::timestamptz AND (CASE WHEN o.capture_schema='captura-v1' THEN wa.committed_due_date ELSE oa.committed_due_date END) IS NOT NULL ORDER BY pu.delivered_at DESC LIMIT ${TOPE}`,
   [ctx.lab, w.ini, w.fin, ctx.tz])}),
   // Coberturas y fuentes sin la conciliación completa de Inventarios (solo la necesitan conflictos y brechas; H-09).

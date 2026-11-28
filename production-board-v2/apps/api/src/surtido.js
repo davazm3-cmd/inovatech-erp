@@ -52,7 +52,7 @@ export async function orderHeader(client,config,orderId) {
 
 export function registerSurtido(app,pool,config,{afterMovement,clock}={}) {
  const runCommand=commandRunner(pool,config);
- app.post('/api/v1/inventario/surtidos',(req,reply)=>{
+ app.post('/api/v1/inventario/surtidos',{config:{acceso:{sesion:'permiso de surtido en authorize del comando'}}},(req,reply)=>{
   const body=parse(surtidoBody,req.body),key=parse(uuid,req.headers['idempotency-key']);
   // Validación de forma antes de tocar la base: cantidades textuales exactas y sin duplicados.
   try {

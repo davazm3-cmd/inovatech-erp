@@ -24,7 +24,7 @@ const conDetalle=(esquema,{urgencia=false}={})=>z.unknown().transform(valor=>{
   throw error;}
 });
 export async function registrar({app,pool,config}){
- const secured={post:(path,handler)=>app.post(path,async(req,reply)=>{
+ const secured={post:(path,opts,handler)=>app.post(path,opts,async(req,reply)=>{
   await readOnly(pool,async c=>permisosComerciales(await authFor(c,config,req.cookies.innovatech_session)));
   return handler(req,reply);
  })};

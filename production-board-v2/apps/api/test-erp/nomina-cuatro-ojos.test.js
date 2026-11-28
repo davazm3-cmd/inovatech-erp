@@ -48,7 +48,7 @@ before(async () => {
   for (const u of ['admin', 'recepcion', 'finanzas', 'coordinador', 'lectura']) S[u] = await sesion(u);
   for (const code of ['EMP-01', 'EMP-05', 'EMP-06', 'EMP-07']) P[code] = await staff(code);
   for (const u of ['admin', 'recepcion', 'finanzas', 'coordinador']) N[u] = await nombre(USERS[u]);
-  // Tres personas que preparan la nómina (nomina.aprobar): Recepción de fábrica; Finanzas y Coordinación con «Pagos y costos», como
+  // Tres personas que preparan la nómina (nomina.aprobar): Recepción en la semilla de desarrollo; Finanzas y Coordinación con «Pagos y costos», como
   // lo haría el administrador. Ninguna tiene «Política de nómina».
   await pagosYCostos(http, S.admin, CON_PAGOS);
 });
@@ -145,7 +145,7 @@ test('AUD-23: «Política de nómina» existe, de fábrica solo Administración 
   // Roles propuestos: ninguno lo trae en su lista; los que ajustan, aprueban o pagan («Pagos y costos») y Finanzas, tampoco.
   assert.deepEqual(Object.entries(ROLES).filter(([, r]) => r.permisos?.includes('nomina.politica')).map(([k]) => k), []);
   for (const k of ['pagos_costos', 'finanzas']) assert.ok(!ROLES[k].permisos.includes('nomina.politica'), k);
-  // En la base sembrada: de fábrica Administración (recibe los permisos que no son protegidos ni de «Pagos y costos») y Dirección (CAP-07).
+  // En la base sembrada: Administración (recibe los permisos que no son protegidos ni de «Pagos y costos») y Dirección (CAP-07).
   const deFabrica = (await owner.query(`SELECT r.label FROM role_permissions rp JOIN roles r ON (r.laboratory_id,r.id)=(rp.laboratory_id,rp.role_id)
     WHERE rp.laboratory_id=$1 AND rp.permission='nomina.politica' AND r.label=ANY($2::text[]) ORDER BY 1`, [lab, Object.values(ROLES).map(r => r.label)])).rows.map(r => r.label);
   // CAP-07 (David, 2026-11-10, reafirmado 2026-11-27): Dirección cambia la política de nómina, así que de fábrica la traen Administración y Dirección.

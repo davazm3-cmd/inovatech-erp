@@ -520,7 +520,7 @@ test('Fase 2 · ámbitos de Destajo, nómina, Equipos y Producción por el endpo
   assert.equal(r.status, 200, JSON.stringify(r.body));
   r = await http.post(S.admin, '/api/v1/configuracion/ajustes/destajo.reglas_estacion', {expected_revision: r.body.revision, payload: est.payload, reason: 'Restaurar (prueba)'});
   assert.equal(r.status, 200);
-  // DEC-5: de fábrica la política de nómina la edita Administración y la consulta Recepción («Pagos y costos»); Finanzas no
+  // DEC-5: en la semilla de desarrollo la política de nómina la edita Administración y la consulta Recepción («Pagos y costos»); Finanzas no
   // ve la nómina. Si el administrador le da «Pagos y costos», Finanzas edita la política (finanzas.configurar) pero no las tarifas.
   assert.equal((await ajuste(S.admin, 'nomina.politica')).puede_editar, true);
   assert.equal((await ajuste(S.recepcion, 'nomina.politica')).puede_editar, false);
@@ -580,7 +580,7 @@ test('Fase 3 · lo que lista el servidor por perfil decide la visibilidad: Coord
   const fin = await lista(S.finanzas);
   for (const scope of ['finanzas.credito', 'finanzas.aging', 'inventario.costeo']) assert.equal(fin.get(scope), true, `Finanzas edita ${scope}`);
   for (const scope of ['nomina.politica', 'destajo.tarifas']) assert.equal(fin.has(scope), false, `DEC-5: sin «Pagos y costos» Finanzas no ve ${scope}`);
-  // Recepción («Pagos y costos» de fábrica) consulta las tarifas y la política de nómina; las edita Administración.
+  // Recepción («Pagos y costos» en la semilla de desarrollo) consulta las tarifas y la política de nómina; las edita Administración.
   const rec = await lista(S.recepcion);
   for (const scope of ['destajo.tarifas', 'nomina.politica']) assert.equal(rec.get(scope), false, `Recepción consulta ${scope}`);
   const adm = await lista(S.admin);

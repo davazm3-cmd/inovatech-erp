@@ -13,4 +13,8 @@ export const textoAnticipoNoCubre = ({total}) => `El anticipo debe cubrir la ord
 export const textoAnticipoExistente = () => 'La orden ya tiene un anticipo registrado.';
 export const textoCotizacionCambio = () => 'La cotización cambió: vuelve a leer el total antes de registrar el anticipo.';
 export const textoAnticipoYaRevisado = () => 'Caja ya revisó este anticipo.';
+export const textoAnticipoPagoReversado = ({folio}) => `El pago ${folio} ya fue reversado en Finanzas: este anticipo no se puede validar.`;
+export const textoMotivoRechazoPorReverso = motivo => `Pago reversado en Finanzas: ${motivo}`.slice(0, 500);
 export const textoAnticipoEfectivoConciliado = ({folio}) => `El pago concilia el efectivo ${folio} de Caja: primero reabre la conciliación y después rechace el anticipo.`;
+export const textoCargoConservaDescuento = ({pct, motivo}) =>
+  `El cargo de la orden conserva el ${Number(pct)} % por pago anticipado; Dirección decide si corresponde un ajuste. Motivo: ${motivo}`.slice(0, 200);

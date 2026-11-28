@@ -32,7 +32,7 @@ before(async () => {
   http = cliente(app);
   for (const u of ['admin', 'coordinador', 'tecnico', 'finanzas', 'recepcion']) S[u] = await sesion(u);
   for (const code of ['EMP-01', 'EMP-02', 'EMP-05', 'EMP-06', 'EMP-07']) P[code] = await staff(code);
-  // Dos personas con «Pagos y costos» (Recepción de fábrica y Finanzas, como lo haría el administrador): los cuatro ojos.
+  // Dos personas con «Pagos y costos» (Recepción en la semilla de desarrollo y Finanzas, como lo haría el administrador): los cuatro ojos.
   await pagosYCostos(http, S.admin, CON_PAGOS);
 });
 after(async () => {await pagosYCostos(http, S.admin, CON_PAGOS, false); await app.close(); await owner.end();});
