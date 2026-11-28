@@ -134,7 +134,6 @@ const ProduccionPage = ({
   const [kbCategory, setKbCategory] = useState('all');
   const [kbDoctor, setKbDoctor] = useState('all');
   const [kbClinica, setKbClinica] = useState('all');
-  const [kbOnlyUrgent, setKbOnlyUrgent] = useState(false);
   const [kbOnlyToday, setKbOnlyToday] = useState(false);
   const opciones = useApiQuery(can('ordenes.leer') ? '/tablero/ordenes/opciones' : null);
   const doctores = (opciones.data?.dentists ?? []).map(d => ({id:d.id,label:d.name}));
@@ -198,7 +197,7 @@ const ProduccionPage = ({
   const vista = tab === 'riesgo-sla' ? 'riesgo' : tab === 'inspeccion' ? 'inspeccion' : 'tablero';
   const pagina = useConsultaLista(['tablero','riesgo-sla','inspeccion'].includes(tab) ? '/produccion/tablero' : null,
     {q: kbSearch, categoria: kbCategory, prioridad: kbPriority, dentista: kbDoctor === 'all' ? undefined : kbDoctor,
-      clinica: kbClinica === 'all' ? undefined : kbClinica, sla: kbSla, solo_prioritarias: kbOnlyUrgent, solo_hoy: kbOnlyToday,
+      clinica: kbClinica === 'all' ? undefined : kbClinica, sla: kbSla, solo_hoy: kbOnlyToday,
       entregadas: mostrarEntregadas, orden: orderFilter?.orderId || undefined, vista, inspeccion: inspeccionListFilter});
   const flowModel = useMemo(() => {
     const base = pagina.data?.model ? modeloPresentacion(pagina.data.model) : globalModel ?? buildFlowModel(null);
@@ -224,21 +223,19 @@ const ProduccionPage = ({
   const actualizarExacto = () => {pagina.refresh(); (onReloadExacto ?? reloadGlobal)?.();};
   const boardUnits = flowModel.units;
   const hayFiltrosTablero = Boolean(kbSearch.trim()) || kbPriority !== 'all' || kbCategory !== 'all' || kbDoctor !== 'all' || kbClinica !== 'all'
-    || kbSla !== 'all' || kbOnlyUrgent || kbOnlyToday;
+    || kbSla !== 'all' || kbOnlyToday;
   // H-113: el total de la página ya viene filtrado; con filtros, «hay UP en el tablero» se mide con el contador global
   // de la pestaña (el mismo número que muestra), no con lo que quedó tras filtrar.
   const unidadesTablero = {length: hayFiltrosTablero ? (counts.tablero ?? 0) : (pagina.data?.total ?? 0)};
   const vacioTablero = estadoVacioTablero({ total: unidadesTablero.length, hayFiltros: hayFiltrosTablero, hayOrdenes });
   const limpiarFiltrosTablero = () => {
     setKbSearch(''); setKbPriority('all'); setKbCategory('all'); setKbDoctor('all'); setKbClinica('all'); setKbSla('all');
-    setKbOnlyUrgent(false); setKbOnlyToday(false); onClearOrderFilter?.();
+    setKbOnlyToday(false); onClearOrderFilter?.();
   };
 
   const clearKbAdvanced = () => {
     setKbDoctor('all');
     setKbClinica('all');
-    setKbSla('all');
-    setKbOnlyUrgent(false);
     setKbOnlyToday(false);
     onClearOrderFilter?.();
   };
@@ -270,7 +267,7 @@ const ProduccionPage = ({
   const regreso = volver?.(tab);
 
   const slaFilters = [
-    { id: 'all', label: 'Todo estado' },
+    { id: 'all', label: 'Todos' },
     { id: 'ok', label: SLA_META.ok.label },
     { id: 'en-riesgo', label: SLA_META['en-riesgo'].label },
     { id: 'incumplido', label: SLA_META.incumplido.label },
@@ -314,7 +311,6 @@ const ProduccionPage = ({
                   (scroll) se ocultan para dar el espacio al tablero. */}
               {!headerCompact && (
                 <FilterBar
-                  dense
                   search={kbSearch}
                   onSearchChange={setKbSearch}
                   priority={kbPriority}
@@ -327,30 +323,29 @@ const ProduccionPage = ({
                   clinica={kbClinica}
                   onClinicaChange={setKbClinica}
                   clinicas={clinicas}
-                  onlyUrgent={kbOnlyUrgent}
-                  onOnlyUrgentChange={setKbOnlyUrgent}
                   onlyToday={kbOnlyToday}
                   onOnlyTodayChange={setKbOnlyToday}
                   onClearAdvanced={clearKbAdvanced}
                 >
-                  <div className="flex items-center rounded-lg border bg-card p-0.5" role="group" aria-label="Filtrar por estado de compromiso">
+                  <div className="flex items-center rounded-lg border bg-card p-0.5" role="group" aria-label="Compromiso de entrega">
                     {slaFilters.map((f) => (
-                      <button
-                        key={f.id}
-                        type="button"
-                        onClick={() => setKbSla(f.id)}
-                        className={cn(
-                          'rounded-md px-2.5 py-1 text-[11px] font-medium transition-colors',
-                          kbSla === f.id ? 'bg-primary text-primary-foreground shadow-sm' : 'text-muted-foreground hover:bg-muted hover:text-foreground',
-                        )}
-                      >
+                      <button key={f.id} type="button" onClick={() => setKbSla(f.id)} aria-pressed={kbSla === f.id}
+                        className={cn('flex h-8 items-center gap-1.5 rounded-md px-2.5 text-[12.5px] font-medium transition-colors',
+                          kbSla === f.id ? 'bg-primary text-primary-foreground shadow-sm' : 'text-muted-foreground hover:bg-muted hover:text-foreground')}>
+                        {f.id !== 'all' && <span className={cn('h-1.5 w-1.5 rounded-full', SLA_META[f.id].dot)} aria-hidden="true" />}
                         {f.label}
                       </button>
                     ))}
                   </div>
-                  <p className="text-[11px] text-muted-foreground" title="Trabajo en Proceso = UP en cola, asignadas, en proceso, inspección, retrabajo o bloqueadas. El tablero también muestra trabajos por incorporar (Creada) y UP completadas (listas para entrega).">
-                    <span className="font-semibold text-foreground">{boardUnits.length}</span> UP en tablero ·
-                    <span className="ml-1 font-semibold text-foreground">{flowModel?.kpis.find((k) => k.id === 'wip')?.value}</span> en Trabajo en Proceso
+                  <p className="ml-auto flex items-center gap-2 text-[12px] text-muted-foreground" data-testid="tablero-conteo">
+                    {hayFiltrosTablero ? (
+                      <>
+                        <span>Mostrando <span className="font-semibold text-foreground">{pagina.data?.total ?? boardUnits.length}</span> de <span className="font-semibold text-foreground">{unidadesTablero.length}</span></span>
+                        <button type="button" onClick={limpiarFiltrosTablero} className="font-medium text-primary hover:underline">Quitar filtros</button>
+                      </>
+                    ) : (
+                      <span><span className="font-semibold text-foreground">{boardUnits.length}</span> UP en el tablero · <span className="font-semibold text-foreground">{flowModel?.kpis.find((k) => k.id === 'wip')?.value}</span> en proceso</span>
+                    )}
                   </p>
                 </FilterBar>
               )}
@@ -474,7 +469,9 @@ const ProduccionPage = ({
       />
 
       <UnitTimelineSheet unit={timelineUnit} open={!!timelineUnit} onOpenChange={(o) => { if (!o) setTimelineUnit(null); }}
-        onOpenOrder={(u) => { setTimelineUnit(null); setOrdenAbierta(u.orderId); }} />
+        onOpenOrder={(u) => { setTimelineUnit(null); setOrdenAbierta(u.orderId); }}
+        onComplete={completarUnidad} onReturn={setReturnUnit} onDeliver={abrirEntrega} onInspect={abrirInspeccion}
+        onStart={async u => trasComando(await onStartUnit(u), {iniciada: true})} onOpenInventarios={onOpenInventarios} />
 
       {/* La orden se abre desde la unidad (D-P6), con el mismo detalle que usa Órdenes. */}
       <Sheet open={!!ordenAbierta} onOpenChange={(open) => { if (!open) setOrdenAbierta(null); }}>

@@ -355,7 +355,9 @@ export async function registrar({app, pool, config}) {
     return {items};
   });
 
-  read('/api/v1/produccion/rutas/partidas/:id', LEER_PRODUCCION, async (c, req) => {
+  // Detalle de una UP: lo usa el detalle de la unidad del tablero (SPEC-PRODUCCION RP-14, D-P12 corregida por David el
+  // 2026-11-28) en /produccion/unidades/:id/detalle. La ruta vieja de partidas se retira con Detalle de partida.
+  const detalleUnidad = async (c, req) => {
     const {id} = parse(idParam, req.params);
     const unit = (await c.query(`SELECT pu.id AS unit_id,pu.code,oa.folio,pu.order_id,cv.display_name AS work_name,wv.quantity::text AS quantity,wv.unit,
       pu.route_id,pr.code AS route_code,pr.name AS route_name,pr.variant AS route_variant,pu.route_version,v.status AS version_status,
@@ -416,7 +418,9 @@ export async function registrar({app, pool, config}) {
     });
     const {work_id, catalog_item_id, catalog_item_version, ...u} = unit;
     return {unit: u, nodes: timeline, regresos, retrabajos: reworks, materials};
-  });
+  };
+  read('/api/v1/produccion/rutas/partidas/:id', LEER_PRODUCCION, detalleUnidad);
+  read('/api/v1/produccion/unidades/:id/detalle', LEER_PRODUCCION, detalleUnidad);
 
   // ═════════════════════════════════════════ ESTACIONES ═══════════════════════════════════════════
   const estacionReceipt = receiptFrom({operation_id: z.string(), station_id: z.string(), station_code: z.string(), revision: z.string()});
