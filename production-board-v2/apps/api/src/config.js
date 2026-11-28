@@ -21,6 +21,15 @@ const ERP_DATABASE = /^innovatech_erp_local(?:_test_[a-z0-9_]{1,40})?$/;
 // subconsultas por fila tienen un costo estimado alto y PostgreSQL las compilaba en cada petición, sin reutilizar nada entre
 // peticiones (hasta 0,7 s por consulta). Es un ajuste de la sesión (jit es de usuario): no toca la configuración del servidor.
 const SIN_JIT = '-c jit=off';
+// Límites de conexión de la API (A3, auditoría a6d120d). Una transacción abierta que deja de mandar sentencias se corta a
+// los 30 s (idle_in_transaction_session_timeout) y ninguna dura más de 60 s en total (transaction_timeout, desde
+// PostgreSQL 17; lo fija conexiones.js al conectar, solo si el servidor lo admite). Medido el 2026-11-27: la transacción
+// más larga del test:api duró 1,1 s y la de la prueba de volumen de 2000 órdenes 0,7 s; el mayor hueco inactivo dentro de
+// una transacción fue de 63 ms. Las sentencias siguen con su statement_timeout de 10 s. Los comandos de administración
+// (migrar, instalar, semillas, auditoría) se conectan como dueño sin estos límites: ownerDb.
+export const LIMITE_INACTIVA_EN_TRANSACCION = '30s';
+export const LIMITE_TRANSACCION = '60s';
+const OPCIONES_API = `${SIN_JIT} -c idle_in_transaction_session_timeout=${LIMITE_INACTIVA_EN_TRANSACCION}`;
 const env = name => {const v = process.env[name]; return v === undefined || v === '' ? undefined : v;};
 function puerto(name, fallback) {
   const raw = env(name);
@@ -64,7 +73,7 @@ function desarrollo() {
     redirectUri: `${origin}/auth/callback`,
     oidcTimeoutSegundos: segundos('OIDC_TIMEOUT_SEGUNDOS', 5),
     db: {host: '127.0.0.1', port: dbPort, database, user: 'innovatech_api', password: 'innovatech_local_api', max: Number(process.env.ERP_DB_POOL_MAX || 20),
-      connectionTimeoutMillis: 5000, statement_timeout: 10000, options: SIN_JIT},
+      connectionTimeoutMillis: 5000, statement_timeout: 10000, options: OPCIONES_API},
     owner: {user: 'innovatech_owner', password: 'innovatech_local_owner'},
   });
 }
@@ -86,7 +95,7 @@ function produccion() {
     oidcTimeoutSegundos: segundos('OIDC_TIMEOUT_SEGUNDOS', 5),
     db: {host: requerida('DB_HOST'), port: Number(env('DB_PORT') || 5432), database: requerida('DB_NAME'),
       user: 'innovatech_api', password: requerida('DB_PASSWORD'), max: Number(env('DB_POOL_MAX') || 20),
-      connectionTimeoutMillis: 5000, statement_timeout: 10000, options: SIN_JIT,
+      connectionTimeoutMillis: 5000, statement_timeout: 10000, options: OPCIONES_API,
       ...(ssl === 'require' ? {ssl: {rejectUnauthorized: true, ...(dbCa ? {ca: dbCa} : {})}} : {})},
     // Credenciales del dueño: solo para los comandos de administración (migrar, instalar, auditar). La API no las usa.
     // Los nombres de los roles son fijos: los GRANT de las migraciones y la identidad de la base los nombran.
@@ -134,5 +143,5 @@ export function cargarConfig() {
 
 export function ownerDb(config) {
   if (!config.owner?.password) throw new Error('Falta DB_OWNER_PASSWORD: los comandos de administración se conectan como dueño de la base.');
-  return {...config.db, user: config.owner.user, password: config.owner.password};
+  return {...config.db, user: config.owner.user, password: config.owner.password, options: SIN_JIT};
 }
