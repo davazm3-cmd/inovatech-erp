@@ -177,7 +177,7 @@ const cargaReceipt = receiptFrom({operation_id: z.string(), load_id: z.string(),
 
 export function registrarCargaInicial({app, pool, config, read, command}) {
   // Validación sin efectos: misma regla que la carga, en una transacción de solo lectura. POST por el tamaño del archivo.
-  app.post('/api/v1/inventario/carga-inicial/validacion', req => readOnly(pool, async c => {
+  app.post('/api/v1/inventario/carga-inicial/validacion', {config:{acceso:{sesion:'permiso de ajuste de inventario (el manejador)'}}}, req => readOnly(pool, async c => {
     const auth = await authFor(c, config, req.cookies.innovatech_session);
     csrf(req, auth, config);
     requireAny(auth, AJUSTAR);

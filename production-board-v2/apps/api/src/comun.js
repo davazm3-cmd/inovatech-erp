@@ -24,6 +24,27 @@ export async function readOnly(pool,fn) {
  catch(e) {await c.query('ROLLBACK').catch(()=>{});throw e;} finally {delete c.transaccion;c.release();}
 }
 
+// A3 (auditoría a6d120d): negar por defecto. Toda ruta /api y /auth declara en config.acceso quién la usa; la que no declara
+// nada responde 403 y queda registrada (app.js, onRoute). Tres formas, siempre explícitas:
+//  - {permisos:[...]}: alguno de esos permisos con alcance laboratorio, que la ruta exige (readRoute/commandRoute lo ponen solos);
+//  - {sesion:'regla'}: sesión vigente y el manejador decide con la regla escrita (contexto de captura, alcance del dentista…);
+//  - {publica:'motivo'}: sin sesión (salud, versión, inicio de sesión…), con su motivo.
+export const acceso={
+ permisos:(...p)=>({permisos:p.flat()}),
+ sesion:regla=>({sesion:regla}),
+ publica:motivo=>({publica:motivo}),
+};
+const texto=v=>typeof v==='string'&&v.trim().length>0;
+export function accesoValido(a) {
+ if(!a||typeof a!=='object') return false;
+ const formas=['permisos','sesion','publica'].filter(k=>k in a);
+ if(formas.length!==1) return false;
+ if(formas[0]==='permisos') return typeof a.permisos==='function'||(Array.isArray(a.permisos)&&a.permisos.length>0&&a.permisos.every(texto));
+ return texto(a[formas[0]]);
+}
+// Acceso declarado por readRoute y commandRoute a partir de su `permissions` (null: el manejador o authorize deciden).
+const accesoDe=(permissions,regla)=>permissions===null?acceso.sesion(regla):acceso.permisos(typeof permissions==='function'?permissions:[permissions].flat());
+
 export function labScope(auth,permission) {return auth.grants.some(g=>g.permission===permission&&g.scope==='laboratorio');}
 // Permisos con alcance laboratorio del actor (para la sesión y las proyecciones).
 export function labPermissions(auth) {return [...new Set(auth.grants.filter(g=>g.scope==='laboratorio').map(g=>g.permission))].sort();}
@@ -40,7 +61,7 @@ export async function asegurarRecepcionPorRol(pool,auth) {
 // Ruta de lectura: abre la transacción de solo lectura, autentica y exige alguno de los permisos antes de
 // llamar al manejador handler(c,req,auth,reply). Los parámetros se validan dentro del manejador.
 export function readRoute(app,pool,config) {
- return (path,permissions,handler)=>app.get(path,(req,reply)=>readOnly(pool,async c=>{
+ return (path,permissions,handler)=>app.get(path,{config:{acceso:accesoDe(permissions,'el manejador comprueba el permiso según lo pedido')}},(req,reply)=>readOnly(pool,async c=>{
   const auth=await authFor(c,config,req.cookies.innovatech_session);
   // permissions=null: el manejador decide (p. ej. permiso según el ámbito pedido); nunca se omite la sesión.
   if(permissions!==null) requireAny(auth,...permissions);
@@ -71,9 +92,9 @@ export async function preautorizar(pool,config,req,permissions=null) {
 
 export function commandRoute(app,pool,config) {
  const runCommand=commandRunner(pool,config);
- const postCommand=(path,limit,handler,csrfPrimero=false)=>{
-  const opts={...(limit===null?{}:{bodyLimit:limit}),...(csrfPrimero?{config:{csrfPrimero:true}}:{})};
-  return Object.keys(opts).length?app.post(path,opts,handler):app.post(path,handler);
+ const postCommand=(path,limit,handler,csrfPrimero,acceso)=>{
+  const opts={...(limit===null?{}:{bodyLimit:limit}),config:{acceso,...(csrfPrimero?{csrfPrimero:true}:{})}};
+  return app.post(path,opts,handler);
  };
  return (path,{name,schema,params:paramsSchema=z.strictObject({}),permissions,authorize,execute,receipt,isolation=null,record={},onRejected=null,bodyLimit=null,csrfPrimero=false})=>postCommand(path,bodyLimit,async(req,reply)=>{
   await preautorizar(pool,config,req,permissions);
@@ -88,7 +109,7 @@ export function commandRoute(app,pool,config) {
    execute:ctx=>execute({...ctx,params,body}),
    onRejected:onRejected?ctx=>onRejected({...ctx,params,body}):null,
   });
- },csrfPrimero);
+ },csrfPrimero,accesoDe(permissions,'authorize del comando decide'));
 }
 
 // Proyección cerrada del resultado de un comando, también en replay: solo las claves declaradas (zod descarta
