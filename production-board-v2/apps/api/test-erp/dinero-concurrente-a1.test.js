@@ -42,7 +42,21 @@ before(async () => {
   await pagosYCostos(http, S.admin, CON_PAGOS);
   S.cxpUser = await usuarioCon('CxP carrera A1', ['finanzas.leer', 'finanzas.cxp']);
 });
-after(async () => {await pagosYCostos(http, S.admin, CON_PAGOS, false); await app.close(); await owner.end();});
+// Al terminar, ningún pago de anticipo creado aquí queda vigente con su anticipo por validar o validado: Finanzas lo cuenta
+// como anticipo del cliente, pero no se aplica a sus otras órdenes, y las pruebas de FIFO de otros archivos usan los mismos
+// clientes de la semilla. Se reversa por la API, como haría Finanzas (el reverso rechaza el anticipo).
+const pagosDeAnticipo = [];
+async function limpiarAnticipos() {
+  for (const {paymentId, customerId} of pagosDeAnticipo) {
+    const vigente = (await owner.query(`SELECT 1 FROM payments p JOIN order_prepayments op ON (op.laboratory_id,op.payment_id)=(p.laboratory_id,p.id)
+      WHERE p.laboratory_id=$1 AND p.id=$2 AND p.reversed_at IS NULL AND op.status<>'rechazado'`, [config.labId, paymentId])).rowCount;
+    if (!vigente) continue;
+    const rev = (await http.get(S.finanzas, `/api/v1/finanzas/cuentas/${customerId}`)).body.revision;
+    const r = await http.post(S.finanzas, `/api/v1/finanzas/pagos/${paymentId}/reverso`, {expected_account_revision: rev, reason: 'Limpieza de la prueba A1 · SINTÉTICO'});
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+  }
+}
+after(async () => {await limpiarAnticipos(); await pagosYCostos(http, S.admin, CON_PAGOS, false); await app.close(); await owner.end();});
 
 // Dos peticiones a la vez. `bloqueo` es el candado que retiene el dueño; `tabla` la tabla por la que ambas esperan.
 async function carrera({bloqueoSql, bloqueoParams, tabla, primera, segunda, desde = tabla}) {
@@ -227,6 +241,7 @@ test('A1-6: Caja valida el anticipo de un pago y otra petición reversa ese mism
     VALUES($1,$2,$3,'90.00','transferencia','REF-A1-SINTETICA',$4,$5,$6,$7)`, [lab, paymentId, customerId, await hoy(), ctx, S.finanzas.user, op]);
   await owner.query(`INSERT INTO order_prepayments(laboratory_id,id,order_id,customer_id,payment_id,pct,quote_revision,quote_total,discount_amount,total,registered_by,operation_id)
     VALUES($1,$2,$3,$4,$5,10,1,100,10,90,$6,$7)`, [lab, prepaymentId, orden.id, customerId, paymentId, S.finanzas.user, op]);
+  pagosDeAnticipo.push({paymentId, customerId});
   const rev = (await cuenta(customerId)).revision;
   const A = await sesion('finanzas'), B = await sesion('finanzas');
   const valida = () => http.post(A, `/api/v1/finanzas/anticipos/${prepaymentId}/validacion`, {});
