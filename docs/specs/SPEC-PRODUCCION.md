@@ -163,7 +163,7 @@ Se cambian en el mismo trabajo que la implementación (D-P11). Solo cambian text
 |---|---|
 | Configuración | Títulos: «Restricción y saturación» → «Cuello de botella y saturación»; «Pesos del índice de restricción» → «Pesos del índice de cuello de botella»; «Costo por hora de la restricción» → «Costo por hora del cuello de botella»; «Acciones sugeridas por restricción» → «Acciones sugeridas por cuello de botella», y los demás textos de esa sección (`configuracion/estructura.js`, `apps/api/src/ajustes/base.js`). El texto del botón «Abrir Producción» de Estaciones deja de mencionar Estaciones y líneas en Rutas. Configuración › Estaciones queda como único lugar para editar estaciones y líneas. |
 | Inteligencia | Operacional: «Restricciones», «Índice de restricción», «Frecuencia como restricción» y «Restricción activa» pasan a «cuello de botella»; se quitan sus notas explicativas (D-P7) y la tendencia del cuello de botella (D-P13). Logística › Activos y el aviso del servidor (`modulos/inteligencia.js`) que remiten a «Restricción y saturación» usan el nombre nuevo. |
-| Finanzas | Economía de flujo y su configuración: «Costo de restricción», «Restricción activa», «Sin restricción activa» y «Costo de una hora de la restricción» pasan a «cuello de botella». El cálculo no cambia. |
+| Finanzas | Economía de flujo y su configuración: «Costo de restricción», «Restricción activa», «Sin restricción activa» y «Costo de una hora de la restricción» pasan a «cuello de botella». Sin notas ni subtítulos con fórmulas (D-P7 extendida a Economía de flujo, David 2026-11-28). El cálculo no cambia. |
 | Órdenes | Sigue usando `OrdenDetalle`; el componente se queda aunque deje de ser pestaña de Producción. Sus botones «Ver en producción» no cambian. |
 | Barra ejecutiva y navegación | El indicador del cuello de botella lleva a Capacidad, no a Restricciones; textos «Restricción activa», «Índice de Restricción» y «(Teoría de Restricciones)» pasan a «cuello de botella» y se quitan sus ayudas con fórmulas. `lib/navegacion.js` deja de listar `restricciones` y `orden`. Las recomendaciones de `lib/simulacion.js` usan el nombre nuevo. |
 | Servidor | Factor «Restricciones» y texto «Restricción activa hoy» de `shared/flujo/motor.js`, que se pintan en Capacidad, pasan a «cuello de botella». Se retiran los servicios del §6. |
@@ -191,8 +191,8 @@ el detalle se consulta en `/produccion/unidades/:id/detalle`).
 - CA-P01: la barra de Producción muestra las cuatro vistas de RP-01 y «Más» con las cinco restantes.
 - CA-P02: ninguna pantalla del ERP muestra «Restricción» en el sentido de la estación que frena; Inventarios conserva
   «Restricción vigente» de lotes.
-- CA-P03: no hay fórmulas, definiciones ni «¿Cómo se calcula?» en las pantallas de Producción, en la barra ejecutiva ni
-  en Inteligencia › Operacional.
+- CA-P03: no hay fórmulas, definiciones ni «¿Cómo se calcula?» en las pantallas de Producción, en la barra ejecutiva,
+  en Inteligencia › Operacional ni en Finanzas › Economía de flujo.
 - CA-P04: el enlace del cuello de botella de la barra ejecutiva y el de la columna de la estación abren Capacidad.
 - CA-P05: el detalle de la unidad muestra materiales, regresos y retrabajos y abre la orden con «Orden N ›».
 - CA-P06: Historial filtra por los ocho tipos de evento; Trazabilidad solo muestra materiales.
