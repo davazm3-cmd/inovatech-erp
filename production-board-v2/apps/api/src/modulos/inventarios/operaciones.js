@@ -236,7 +236,7 @@ export function registrarOperaciones({read, command, config, app}) {
     receipt: receiptFrom({operation_id: z.string(), hold_id: z.string(), folio: z.string(), kind: z.string(), reservations_short: z.number()}),
     execute: async ({client: c, auth, key, body}) => {
       // A1: el lote se bloquea antes de leer sus almacenes y la retención previa. Dos retenciones del mismo lote se
-      // serializan aquí (sin existencias no hay claves que las ordenen); el índice único de la 230 lo repite la base.
+      // serializan aquí (sin existencias no hay claves que las ordenen); el índice único de la 234 lo repite la base.
       const lot = (await c.query('SELECT id,sku_id,code FROM stock_lots WHERE laboratory_id=$1 AND id=$2 FOR NO KEY UPDATE', [config.labId, body.lot_id])).rows[0];
       if (!lot) fail(422, 'DATOS_INVALIDOS', 'lote inexistente');
       if (body.warehouse_id) await almacenActivo(c, config, body.warehouse_id);
