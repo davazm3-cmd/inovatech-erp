@@ -48,7 +48,6 @@ import ProduccionDestajo from './ProduccionDestajo';
 import Capacidad from './Capacidad';
 import SlaEngine from './SlaEngine';
 import FlowAnalytics from './FlowAnalytics';
-import EventosFlujo from './EventosFlujo';
 import ConsumoAlCompletar, { materialesPorConsumir } from './ConsumoAlCompletar';
 import BarraProduccion, { SubpestanasCalidad } from './BarraProduccion';
 import ActualizadoHace from '@/components/layout/ActualizadoHace';
@@ -439,7 +438,6 @@ const ProduccionPage = ({
           )}
         {tab === 'trazabilidad' && (
           <div className="kanban-scroll flex min-h-0 flex-1 flex-col overflow-y-auto">
-            <EventosFlujo model={flowModel} onOpenTimeline={setTimelineUnit} />
             <Trazabilidad model={flowModel} />
           </div>
         )}
@@ -450,8 +448,8 @@ const ProduccionPage = ({
             onOpenTimeline={setTimelineUnit}
           />
         )}
-        {tab === 'rutas' && <RutasProduccion canInspect={can('produccion.configurar')} onOpenInventarios={onOpenInventarios} model={flowModel} />}
-        {tab === 'historial' && <Historial />}
+        {tab === 'rutas' && <RutasProduccion onConfigurar={onConfigurar} />}
+        {tab === 'historial' && <Historial onOpenTimeline={setTimelineUnit} />}
       </div>
 
       <ReturnStationDialog
