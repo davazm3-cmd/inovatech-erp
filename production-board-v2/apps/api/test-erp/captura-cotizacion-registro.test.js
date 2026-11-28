@@ -131,6 +131,9 @@ test('C1: adapter no entrega segmento y sí el descuento heredado por identidad 
  prior.source_metadata.origen='segmento';
  const retirado=await construirEntradaCotizacionCaptura(db,config,randomUUID());
  assert.equal(retirado.input.trabajos[0].lineas[0].precio_segmento_retirado,true,'D5: una línea previa de segmento se marca como retirada');
+ prior.source_metadata.origen='segmento_excepcion';
+ const retiradoExcepcion=await construirEntradaCotizacionCaptura(db,config,randomUUID());
+ assert.equal(retiradoExcepcion.input.trabajos[0].lineas[0].precio_segmento_retirado,true,'D5: una línea previa de excepción de segmento también se marca como retirada');
 });
 test('API real guarda y lee cotización nativa con cálculo del servidor',async()=>{
  const c=await owner.connect();let f;

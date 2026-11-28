@@ -180,6 +180,26 @@ test('AUD-23: «Política de nómina» existe, de fábrica solo Administración 
 
 // AUD-32: además de las cinco de cuatro ojos, «Quien calcula no aprueba».
 const PROTEGIDAS = [...Object.keys(CUATRO_OJOS), 'separar_calculo_y_aprobacion'];
+test('D6 (CAP-07): una sesión cuyo único rol es Dirección apaga una regla de cuatro ojos con motivo: 200 y rastro en la bitácora', async () => {
+  const original = (await politica()).payload;
+  const id = randomUUID();
+  await owner.query('INSERT INTO users(laboratory_id,id,display_name) VALUES($1,$2,$3)', [lab, id, `Dirección nómina · prueba SINTÉTICA ${sufijo}`]);
+  const rol = await owner.query("INSERT INTO user_roles(laboratory_id,user_id,role_id) SELECT $1,$2,id FROM roles WHERE laboratory_id=$1 AND label='Dirección'", [lab, id]);
+  assert.equal(rol.rowCount, 1);
+  const sd = await sesion(id);
+  try {
+    assert.equal((await politica(sd)).apagar_exige.puede, true);
+    const motivo = 'Prueba D6: Dirección apaga una regla';
+    const apagada = await politicaOk(sd, x => ({...x, separar_pago_y_reverso: false}), motivo);
+    const bitacora = await auditoria(apagada.operation_id, 'configuracion_guardada');
+    assert.deepEqual([bitacora.scope, bitacora.reason, bitacora.revision], ['nomina.politica', motivo, apagada.revision]);
+    assert.equal((await politica()).payload.separar_pago_y_reverso, false);
+    assert.equal((await owner.query('SELECT actor_id FROM audit_entries WHERE laboratory_id=$1 AND operation_id=$2', [lab, apagada.operation_id])).rows[0]?.actor_id, id);
+  } finally {
+    await politicaOk(S.admin, x => ({...x, separar_pago_y_reverso: original.separar_pago_y_reverso}), 'Restaurar tras la prueba D6');
+  }
+});
+
 test('AUD-23: apagar una regla de cuatro ojos sin «Política de nómina» responde 403 y no escribe; con el permiso, 200 y queda en la bitácora; encenderla o editar otro campo sin el permiso, 200', async () => {
   const original = (await politica()).payload;
   assert.deepEqual(Object.keys(AMBITOS['nomina.politica'].apagarExige.reglas), PROTEGIDAS);
