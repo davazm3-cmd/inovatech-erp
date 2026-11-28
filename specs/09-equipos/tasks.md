@@ -50,7 +50,7 @@ Estado de lo que ya existe (marcado `[x]`) y huecos visibles (`[ ]`). Nada se co
 |---|---|---|
 | H-1 | Sin prueba para `PLAN_INACTIVO`, `SIN_CAMBIOS`, `EQUIPO_EN_SERVICIO`, `ORDEN_CANCELADA`, `CONFIGURACION_PENDIENTE`, `/uso/registros`, estado «vencido» de bloqueos, ni para las opciones de configuración apagadas. Las pestañas web no tienen e2e propio. (`BLOQUEO_VIGENTE` y `LINEA_ANULADA` sí tienen prueba) | EQU-FR-006, 012, 020, 027, 046 |
 | H-2 | Bloqueo solo informativo; DEC-4 abierta | `docs/ERP-DECISIONES-PENDIENTES.md:320-379` |
-| H-3 | `servicio_externo` frente a N6: la web y la API lo ofrecen | `docs/DECISIONES-RESPUESTAS-LABORATORIO-20261109.md:329` |
+| H-3 | `servicio_externo` frente a N6: la web y la API lo ofrecen | `docs/DECISIONES-RESPUESTAS-LABORATORIO-20261109.md:329` **Decidida 2026-11-28: CX-06, manda la respuesta (docs/DECISIONES-DISCREPANCIAS-SPEC.md); se construye en la rama fix/contradicciones-cx.** |
 | H-5 | Sin valores de fábrica para recordatorio, umbral y vida útil | EQU-FR-044 |
 | H-6 | Uso derivado se atribuye a la estación, no a la máquina | EQU-FR-027 |
 | H-7 | UML desfasado (`65353c0`, 2026-10-25) | `docs/uml/05-equipos.md` |

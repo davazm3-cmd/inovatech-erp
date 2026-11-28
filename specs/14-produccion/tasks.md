@@ -44,6 +44,6 @@ Ver `spec.md` §10 y §11 (P-1 a P-7, sin escribir en `docs/PREGUNTAS-LABORATORI
 - [ ] PEND-14-006: Criterio de barra frente a puente (BAR-09; espera respuesta del laboratorio: BAR-15; requiere autorización de David; no se construye sin ella)
 - [ ] PEND-14-007: Plazo de barra 2+2+3 por etapa (BAR-10; espera respuesta del laboratorio: BAR-16; requiere autorización de David; no se construye sin ella)
 - [ ] PEND-14-008: Datos obligatorios de la barra, código de referencia del pilar y botón de dudas (BAR-11; espera respuesta del laboratorio: PRO-20; requiere autorización de David; no se construye sin ella)
-- [ ] PEND-14-009: Cargar al instalar los valores estrictos de Calidad y el retorno solo con supervisor (PRO-02; requiere autorización de David; no se construye sin ella)
+- [ ] PEND-14-009: Cargar al instalar los valores estrictos de Calidad y el retorno solo con supervisor (PRO-02; requiere autorización de David; no se construye sin ella) **Decidida 2026-11-28: CX-04, manda la respuesta (docs/DECISIONES-DISCREPANCIAS-SPEC.md); se construye en la rama fix/contradicciones-cx.**
 - [ ] PEND-14-010: Tabla de área y puesto, un puesto por área (PRO-03; requiere autorización de David; no se construye sin ella)
 - [ ] PEND-14-011: Estado «pendiente de enrutamiento» y sustitución de Calidad y Entrega al retirar de uso (PRO-28; espera respuesta del laboratorio: D-RUT-01 y D-RUT-08; requiere autorización de David; no se construye sin ella)

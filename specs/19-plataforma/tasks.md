@@ -65,7 +65,7 @@ PLA-D-01 a PLA-D-11 y preguntas propuestas P-1 a P-9 en `spec.md` §9 y §10. No
 - [ ] Duda técnica: el proxy limita el cuerpo a 256k fuera de `/api/v1/archivos`, y la subida de Captura (`/api/v1/captura/preparaciones/:id/archivos`) admite 70 MiB en la API; comprobar con una subida real si el proxy la corta (no ejecutado).
 
 ## Pendientes de construir (trazabilidad 2026-11-28)
-- [ ] PEND-19-001: quitar de Mi cuenta tema, idioma, zona horaria y atajos (PLA-05; requiere autorización de David; no se construye sin ella)
+- [ ] PEND-19-001: quitar de Mi cuenta tema, idioma, zona horaria y atajos (PLA-05; requiere autorización de David; no se construye sin ella) **Decidida 2026-11-28: CX-05, manda la respuesta (docs/DECISIONES-DISCREPANCIAS-SPEC.md); se construye en la rama fix/contradicciones-cx.**
 - [ ] PEND-19-002: que «Cerrar otras sesiones» cierre también la sesión del proveedor de identidad (PLA-06; requiere autorización de David; no se construye sin ella)
 - [ ] PEND-19-003: respaldos automáticos de base y archivos con prueba de restauración (Respaldos automáticos, D10-RESPALDOS, RESP-9.4; requiere autorización de David; espera respuesta del laboratorio y de David sobre dónde corre; no se construye sin ella)
 - [ ] PEND-19-004: carga inicial de existencias con Excel (ARR-05; requiere autorización de David; espera respuesta del laboratorio: el archivo con lote, caducidad y costo; no se construye sin ella)
