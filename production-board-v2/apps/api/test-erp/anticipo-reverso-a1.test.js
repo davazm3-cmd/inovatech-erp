@@ -26,7 +26,21 @@ before(async () => {
   for (const u of ['admin', 'finanzas']) S[u] = await sesion(u);
   await pagosYCostos(http, S.admin, ['finanzas']);
 });
-after(async () => {await pagosYCostos(http, S.admin, ['finanzas'], false); await app.close(); await owner.end();});
+// Al terminar, ningún pago de anticipo creado aquí queda vigente con su anticipo por validar o validado: Finanzas lo cuenta
+// como anticipo del cliente, pero no se aplica a sus otras órdenes, y las pruebas de FIFO de otros archivos usan los mismos
+// clientes de la semilla. Se reversa por la API, como haría Finanzas (el reverso rechaza el anticipo).
+const pagosDeAnticipo = [];
+async function limpiarAnticipos() {
+  for (const {paymentId, customerId} of pagosDeAnticipo) {
+    const vigente = (await owner.query(`SELECT 1 FROM payments p JOIN order_prepayments op ON (op.laboratory_id,op.payment_id)=(p.laboratory_id,p.id)
+      WHERE p.laboratory_id=$1 AND p.id=$2 AND p.reversed_at IS NULL AND op.status<>'rechazado'`, [config.labId, paymentId])).rowCount;
+    if (!vigente) continue;
+    const rev = (await http.get(S.finanzas, `/api/v1/finanzas/cuentas/${customerId}`)).body.revision;
+    const r = await http.post(S.finanzas, `/api/v1/finanzas/pagos/${paymentId}/reverso`, {expected_account_revision: rev, reason: 'Limpieza de la prueba A1 · SINTÉTICO'});
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+  }
+}
+after(async () => {await limpiarAnticipos(); await pagosYCostos(http, S.admin, ['finanzas'], false); await app.close(); await owner.end();});
 
 const cuenta = async id => ok(await http.get(S.finanzas, `/api/v1/finanzas/cuentas/${id}`));
 const contexto = async () => ok(await http.get(S.finanzas, '/api/v1/finanzas/contadores')).contextos_pago[0].context_id;
@@ -48,6 +62,7 @@ async function anticipoPropio(etiqueta) {
     VALUES($1,$2,$3,'90.00','transferencia',$4,$5,$6,$7,$8)`, [lab, paymentId, customerId, `REF-${etiqueta}-SINTETICA`, await hoy(), ctx, S.finanzas.user, op]);
   await owner.query(`INSERT INTO order_prepayments(laboratory_id,id,order_id,customer_id,payment_id,pct,quote_revision,quote_total,discount_amount,total,registered_by,operation_id)
     VALUES($1,$2,$3,$4,$5,10,1,100,10,90,$6,$7)`, [lab, prepaymentId, orden.id, customerId, paymentId, S.finanzas.user, op]);
+  pagosDeAnticipo.push({paymentId, customerId});
   return {orderId: orden.id, customerId, paymentId, prepaymentId, op};
 }
 const reversar = async (f, motivo, sess = S.finanzas) => http.post(sess, `/api/v1/finanzas/pagos/${f.paymentId}/reverso`,
