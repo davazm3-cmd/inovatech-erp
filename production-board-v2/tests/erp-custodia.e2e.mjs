@@ -205,7 +205,7 @@ test('surtido a custodia → consumo parcial desde lo entregado (con respuesta p
   await alm.context.close();
 
   // Las mismas cifras en Inventarios (consumo por UP), Producción (trazabilidad) y Finanzas (rentabilidad). DEC-5: los costos
-  // los ve «Pagos y costos» (de fábrica, Recepción); aquí el administrador se lo da a Finanzas y se lo quita al terminar.
+  // los ve «Pagos y costos» (en la semilla de desarrollo, Recepción); aquí el administrador se lo da a Finanzas y se lo quita al terminar.
   const FINANZAS = 'a0000000-0000-4000-8000-000000000007';
   const [{id: PAGOS}] = await q("SELECT id FROM roles WHERE label='Pagos y costos'");
   const adm = await login('admin-lab');

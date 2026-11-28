@@ -1,6 +1,6 @@
 // Fase 3 · visibilidad del módulo por permisos (sin ampliar permisos): coordinador, finanzas, almacén, dirección y técnico.
 // Respuesta 42 (2026-10-22): Dirección = Administración (edita, 18 categorías); la solo lectura usa Técnico + rol sintético.
-// DEC-5 (David, 2026-10-05): las tarifas y la nómina las ve «Pagos y costos» (de fábrica, Recepción). Coordinación ya no las
+// DEC-5 (David, 2026-10-05): las tarifas y la nómina las ve «Pagos y costos» (en la semilla de desarrollo, Recepción). Coordinación ya no las
 // ve; Finanzas las ve solo cuando el administrador le da el rol (paso 2).
 import assert from 'node:assert/strict';
 import { chromium, abrir, irA, shot, sql, altaLectura, bajaLectura } from './pw.mjs';

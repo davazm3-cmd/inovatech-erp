@@ -21,7 +21,7 @@ before(async () => {
   runtime = new pg.Pool(config.db);
   for (const u of ['admin', 'almacen', 'tecnico', 'lectura', 'recepcion', 'coordinador', 'finanzas', 'calidad', 'logistica']) S[u] = await sesion(u);
   S.almacen2 = await sesion('almacen');   // segunda sesión del mismo usuario para las carreras (TRX-04)
-  // DEC-5: de fábrica solo Recepción ve pagos y costos; estas pruebas usan los perfiles a los que el administrador del laboratorio
+  // DEC-5: en la semilla de desarrollo solo el usuario recepcion tiene el rol «Pagos y costos»; estas pruebas usan los perfiles a los que el administrador del laboratorio
   // se lo daría (comando real). Los valores de fábrica se prueban en pagos-costos.test.js.
   await pagosYCostos(http, S.admin, CON_PAGOS);
   // Usuario de prueba con inventario.leer + inventario.configurar (sin costos ni órdenes) para probar visibilidad.

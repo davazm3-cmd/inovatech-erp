@@ -142,8 +142,9 @@ test('AUD-107: el permiso «Política de pagos manuales» existe y de fábrica l
   const conPermiso = async code => (await owner.query(`SELECT r.label FROM role_permissions rp JOIN roles r ON (r.laboratory_id,r.id)=(rp.laboratory_id,rp.role_id)
     WHERE rp.laboratory_id=$1 AND rp.permission=$2 AND r.label=ANY($3::text[]) ORDER BY 1`, [lab, code, Object.values(ROLES).map(r => r.label)])).rows.map(r => r.label);
   const nomina = await conPermiso('nomina.politica');
-  assert.deepEqual(nomina, [ROLES.administracion.label], 'solo Administración: Dirección aprueba y paga nómina (AUD-23, David 2026-10-22)');
-  assert.deepEqual(await conPermiso(POLITICA), nomina, 'los mismos roles de fábrica que «Política de nómina»');
+  assert.deepEqual(nomina, [ROLES.administracion.label, ROLES.direccion.label].sort(), 'Administración y Dirección (CAP-07, David 2026-11-27)');
+  // Pendiente de David: si «Política de pagos manuales» también va a Dirección; mientras tanto solo Administración.
+  assert.deepEqual(await conPermiso(POLITICA), [ROLES.administracion.label], 'Política de pagos manuales: solo Administración, a la espera de David');
   assert.ok((await caps(S.admin)).has(POLITICA), 'Administración lo tiene');
   for (const who of [S.finanzas, S.lectura, S.gestor]) assert.ok(!(await caps(who)).has(POLITICA));
   // Configuración › Roles lo ofrece como permiso asignable (no protegido).

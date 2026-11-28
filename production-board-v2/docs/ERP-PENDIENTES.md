@@ -2833,7 +2833,8 @@ roles y las lecturas.
 - **Tarifas del destajo:** las edita Administración (`destajo.configurar`); quien tiene «Pagos y costos» las consulta. Se
   derivó de «Coordinación sin ver montos» y David lo confirmó el mismo día: «Las tarifas de destajo déjalas así». Quien tiene
   `configuracion.leer` (Dirección) las sigue viendo en solo lectura, como antes.
-- **Política de nómina:** de fábrica la edita Administración y la consulta Recepción. Finanzas la edita solo si tiene «Pagos y
+- **Política de nómina:** de fábrica la edita Administración y, desde D6 (David, 2026-11-10 y 2026-11-27: Dirección cambia la
+  política de nómina), también Dirección; la consulta Recepción. Finanzas la edita solo si tiene «Pagos y
   costos».
 - **Recepción:** ve Finanzas solo con Nómina productiva y la valuación del inventario, sin cuentas, cobranza ni rentabilidad.
   El panel lateral y el subtítulo muestran solo eso.

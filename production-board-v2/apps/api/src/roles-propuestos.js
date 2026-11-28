@@ -30,10 +30,11 @@ export const ROLES = {
   // exclusiones: accesos, liberar material y diferencias de material). Recepción recibe y captura; Coordinación acepta o
   // devuelve (ordenes.revisar); Administración cotiza, descuenta, da crédito, cancela y reabre. Decisión de David
   // (2026-10-22, pendiente 2): «todo» incluye Pagos y costos, así que Dirección es el único rol de partida que, además de
-  // «Pagos y costos», trae esos permisos (excepción a DEC-5). Como aprueba y paga nómina, no trae «Política de nómina»
-  // (AUD-23: quien aprueba o paga no apaga los cuatro ojos); de fábrica solo Administración (David, 2026-10-22). Tampoco
-  // «Política de pagos manuales»: AUD-107 la da de fábrica al mismo rol que «Política de nómina».
-  direccion: {label: 'Dirección', permisos: null, conPagosYCostos: true, sin: ['nomina.politica', 'finanzas.politica_pagos_manuales']},
+  // «Pagos y costos», trae esos permisos (excepción a DEC-5). CAP-07 (David, 2026-11-10, reafirmado
+  // 2026-11-27): Dirección sí cambia la política de nómina, así que trae «Política de nómina» (AUD-23 deja de aplicar a
+  // Dirección por decisión de David). Sigue sin «Política de pagos manuales»: AUD-107 la ligaba a «Política de nómina» y
+  // queda como pregunta para David si también va a Dirección.
+  direccion: {label: 'Dirección', permisos: null, conPagosYCostos: true, sin: ['finanzas.politica_pagos_manuales']},
   recepcion: {label: 'Atención a clientes', permisos: ['ordenes.leer', 'ordenes.crear', 'ordenes.gestionar', 'dentistas.leer', 'dentistas.gestionar', 'dentistas.notas', 'logistica.leer']},
   pagos_costos: {label: 'Pagos y costos', permisos: PAGOS_Y_COSTOS},
 };

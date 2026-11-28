@@ -2,7 +2,7 @@ import {test, after} from 'node:test';
 import assert from 'node:assert/strict';
 import {owner} from './helpers.js';
 import {cotizarCaptura} from '../src/dominio/captura-cotizacion.js';
-import {textoDescuentoLineaRetirado} from '../../../shared/captura-textos-cotizacion.mjs';
+import {textoDescuentoLineaRetirado, textoPrecioSegmentoRetirado} from '../../../shared/captura-textos-cotizacion.mjs';
 
 // Sondas financieras independientes de SPEC §7.0; no importar ni copiar calc-spec.
 // No acreditan la transformación clínica de los 70 casos ni las 41 sondas completas.
@@ -222,6 +222,17 @@ test('R93: trabajo sólo incluido conserva anotaciones sin inventar líneas con 
  const empty=input();empty.trabajos[0].lineas=[];await rejects(empty,'DATOS_INVALIDOS');
 });
 
+test('D5: un precio conservado de origen segmento o segmento_excepcion se descarta: línea sin precio y aviso, sin rechazo',async()=>{
+ for(const origen of['segmento','segmento_excepcion']){
+  const i=input();i.trabajos[0].urgente=false;i.trabajos[0].urgencia_pct=null;
+  i.trabajos[0].lineas[0].precio_conservado={precio:'405.00',origen,quote_revision:'3',referencias:{lista_id:'lista-original'}};
+  i.trabajos[0].lineas[0].precio_lista=null;
+  const r=await quote(i),l=r.trabajos[0].lineas[0];
+  assert.equal(l.precio_unitario,null,origen);assert.equal(l.carried_from_quote_revision??null,null,origen);assert.equal(r.total,null,origen);
+  const a=r.avisos.find(x=>x.codigo==='PRECIO_SEGMENTO_RETIRADO');assert.ok(a,JSON.stringify(r.avisos));
+  assert.equal(a.linea_id,'l1');assert.equal(a.mensaje,textoPrecioSegmentoRetirado({linea:'c1'}));
+ }
+});
 test('R95: precio guardado de concepto inactivo se conserva y no se vuelve a calcular; un origen de segmento ya no se admite',async()=>{
  const i=input();i.trabajos[0].urgente=false;i.trabajos[0].urgencia_pct=null;
  i.trabajos[0].lineas[0].precio_conservado={precio:'405.00',origen:'lista',quote_revision:'3',referencias:{lista_id:'lista-original',politica_precios_revision:'1',precio_lista:'450.00'}};

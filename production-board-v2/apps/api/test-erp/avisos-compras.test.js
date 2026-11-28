@@ -5,7 +5,7 @@ import {owner, sesion, nuevaApp, cliente, config, ALMACEN_PRINCIPAL} from './hel
 
 // Avisos de Compras (decisiones de David del 2026-10-07), sobre PostgreSQL real con los comandos reales:
 //  · AUD-50: al crear una solicitud de compra (manual o sugerida por reorden), aviso en el panel para quien tiene el permiso de costos
-//    (inventario.costos; de fábrica «Pagos y costos», Recepción): «SOL-… espera cotizaciones». Almacén, que la pide, no lo recibe;
+//    (inventario.costos; en la semilla de desarrollo «Pagos y costos», Recepción): «SOL-… espera cotizaciones». Almacén, que la pide, no lo recibe;
 //    sin precios. Configurable en Configuración › Avisos (regla propia, inventario.solicitud_por_cotizar);
 //  · AUD-51: con «aprobador distinto» encendido, el aviso «Solicitud … por aprobar» deja fuera a quien pidió la solicitud y a quien
 //    eligió la cotización, que no pueden aprobarla (AUD-33), como el de la cancelación de nómina (AUD-31; 068: dos personas fuera).
@@ -144,7 +144,7 @@ test('AUD-50: el aviso se configura en Configuración › Avisos como los demás
     let s = await solicitud(S.almacen);
     assert.deepEqual(await avisos(s.request_id, KIND), [], 'con el panel apagado no hay aviso');
     assert.deepEqual(await panel(S.recepcion, s.request_id), []);
-    // Otra audiencia: quien aprueba compras (Administración la tiene de fábrica); Recepción ya no lo recibe.
+    // Otra audiencia: quien aprueba compras (Administración la tiene en la semilla de desarrollo); Recepción ya no lo recibe.
     await guardarRegla(KIND, {panel: true, audience_permission: 'inventario.aprobar_compras'});
     s = await solicitud(S.almacen);
     assert.deepEqual((await avisos(s.request_id, KIND)).map(x => x.audience_permission), ['inventario.aprobar_compras']);

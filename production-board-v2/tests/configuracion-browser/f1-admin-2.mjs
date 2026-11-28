@@ -52,7 +52,7 @@ try {
   assert.equal(await usuarios.getByRole('button', { name: 'Acciones de Ana García · Admin SINTÉTICA' }).isDisabled(), true);
   ok('acciones sobre la propia cuenta deshabilitadas (menú de la fila inactivo)');
 
-  // 3. Asignar y retirar un rol a Recepción (que de fábrica también tiene «Pagos y costos», DEC-5).
+  // 3. Asignar y retirar un rol a Recepción (que en la semilla de desarrollo también tiene «Pagos y costos», DEC-5).
   await usuarios.getByRole('button', { name: `Acciones de ${nombre}` }).click();
   await page.getByRole('menuitem', { name: 'Gestionar roles…' }).click();
   const dr = page.getByRole('dialog');

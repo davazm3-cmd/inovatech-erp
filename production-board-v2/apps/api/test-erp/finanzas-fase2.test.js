@@ -14,7 +14,7 @@ before(async () => {
   app = await nuevaApp();
   http = cliente(app);
   for (const u of ['admin', 'coordinador', 'tecnico', 'finanzas', 'lectura', 'almacen', 'recepcion']) S[u] = await sesion(u);
-  // DEC-5: de fábrica solo Recepción ve pagos y costos; estas pruebas usan los perfiles a los que el administrador del laboratorio
+  // DEC-5: en la semilla de desarrollo solo el usuario recepcion tiene el rol «Pagos y costos»; estas pruebas usan los perfiles a los que el administrador del laboratorio
   // se lo daría (comando real). Los valores de fábrica se prueban en pagos-costos.test.js.
   await pagosYCostos(http, S.admin, CON_PAGOS);
   // Usuario SINTÉTICO con finanzas.leer únicamente (sin costos de inventario, sin nómina, sin equipos): fixture de permisos.
@@ -86,7 +86,7 @@ test('fase 2 · lecturas: finanzas, dirección y administración leen; coordinac
   for (const url of urls) {
     for (const who of ['finanzas', 'lectura', 'admin']) assert.equal((await http.get(S[who], url)).status, 200, `${who} ${url}`);
     for (const who of ['coordinador', 'tecnico', 'almacen']) assert.equal((await http.get(S[who], url)).status, 403, `${who} ${url}`);
-    // DEC-5: Recepción («Pagos y costos» de fábrica) ve la valuación del inventario (costos) y nada más de Finanzas.
+    // DEC-5: Recepción («Pagos y costos» en la semilla de desarrollo) ve la valuación del inventario (costos) y nada más de Finanzas.
     assert.equal((await http.get(S.recepcion, url)).status, url === '/api/v1/finanzas/inventario/valuacion' ? 200 : 403, `recepcion ${url}`);
   }
   assert.equal((await app.inject({url: '/api/v1/finanzas/cxp/facturas'})).statusCode, 401);
