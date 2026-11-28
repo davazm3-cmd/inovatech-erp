@@ -43,7 +43,8 @@ export function accesoValido(a) {
  return texto(a[formas[0]]);
 }
 // Acceso declarado por readRoute y commandRoute a partir de su `permissions` (null: el manejador o authorize deciden).
-const accesoDe=(permissions,regla)=>permissions===null?acceso.sesion(regla):acceso.permisos(typeof permissions==='function'?permissions:[permissions].flat());
+// Una función de permisos (permisosDe) se declara tal cual: acceso.permisos la envolvería en un arreglo y no valdría.
+export const accesoDe=(permissions,regla)=>permissions===null?acceso.sesion(regla):typeof permissions==='function'?{permisos:permissions}:acceso.permisos([permissions].flat());
 
 export function labScope(auth,permission) {return auth.grants.some(g=>g.permission===permission&&g.scope==='laboratorio');}
 // Permisos con alcance laboratorio del actor (para la sesión y las proyecciones).

@@ -1,6 +1,7 @@
 import {test, after} from 'node:test';
 import assert from 'node:assert/strict';
 import {owner, sesion, nuevaApp, cliente, USERS} from './helpers.js';
+import {accesoDe, accesoValido} from '../src/comun.js';
 
 // A3 (auditoría a6d120d): negar por defecto. Toda ruta /api y /auth declara config.acceso (permisos, sesión o pública);
 // una ruta sin declarar responde 403 y la API deja la línea «ruta_sin_permiso_declarado». Cada petición se registra con
@@ -77,4 +78,11 @@ test('cada petición se registra con el usuario de la sesión y la IP de origen,
   } finally {
     await app.close();
   }
+});
+
+test('readRoute y commandRoute declaran bien el acceso con permisos en texto, en lista, en función o nulos', () => {
+  for (const p of ['ordenes.ver', ['ordenes.ver', 'ordenes.crear'], () => ['ordenes.ver'], null]) {
+    assert.ok(accesoValido(accesoDe(p, 'regla')), String(p));
+  }
+  assert.equal(typeof accesoDe(() => [], 'regla').permisos, 'function');
 });

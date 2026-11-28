@@ -51,8 +51,9 @@ function registroDe(opcion) {
 // Cabeceras de seguridad de toda respuesta de la API (H-33, SEG-06). Una ruta que entrega un documento propio (página
 // OIDC, archivo adjunto) fija su propia Content-Security-Policy. La web estática la sirve el proxy con su propia política
 // (docs/ERP-PRODUCCION.md §5).
-// A3: IP de origen. En Railway el borde pone X-Real-IP y el proxy del portal (deploy/railway/web) la reenvía; la API no tiene
-// dominio público, así que solo le llega por ese proxy. Sin la cabecera (local), la del socket. Solo se registra: no autoriza.
+// A3: IP de origen. En Railway el borde debe poner X-Real-IP y el proxy del portal (deploy/railway/web) la reenvía; la API no
+// tiene dominio público, así que solo le llega por ese proxy. Falta confirmar que el borde la reemplaza (STRIDE, punto 35):
+// mientras tanto puede venir del cliente. Sin la cabecera (local), la del socket. Solo se registra: no autoriza.
 const IP_VALIDA=/^[0-9A-Fa-f:.]{2,45}$/;
 export function ipOrigen(req) {
  const h=req.headers['x-real-ip'];

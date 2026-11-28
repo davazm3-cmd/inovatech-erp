@@ -25,7 +25,7 @@ const SIN_JIT = '-c jit=off';
 // los 30 s (idle_in_transaction_session_timeout) y ninguna dura más de 60 s en total (transaction_timeout, desde
 // PostgreSQL 17; lo fija conexiones.js al conectar, solo si el servidor lo admite). Medido el 2026-11-27: la transacción
 // más larga del test:api duró 1,1 s y la de la prueba de volumen de 2000 órdenes 0,7 s; el mayor hueco inactivo dentro de
-// una transacción fue de 63 ms. Las sentencias siguen con su statement_timeout de 10 s. Los comandos de administración
+// una transacción fue de 63 ms. Falta medir el escalón de 26 000 órdenes (STRIDE, punto 13). Las sentencias siguen con su statement_timeout de 10 s. Los comandos de administración
 // (migrar, instalar, semillas, auditoría) se conectan como dueño sin estos límites: ownerDb.
 export const LIMITE_INACTIVA_EN_TRANSACCION = '30s';
 export const LIMITE_TRANSACCION = '60s';
