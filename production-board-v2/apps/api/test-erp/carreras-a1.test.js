@@ -69,38 +69,46 @@ async function recibir(skuCode, quantity) {
 
 test('A1 consumirMaterial: una entrega simultánea de la UP se ve (409 UP_ENTREGADA)', async () => {
   const o = await ordenConUP();
-  const tec = await sesion('tecnico');
-  const [r] = await carrera({
-    cambio: x => entregarUP(x, o.unitId),
-    lanzar: () => [http.post(tec, '/api/v1/inventario/consumos', {unit_id: o.unitId, warehouse_id: null, lines: [{lot_id: randomUUID(), quantity: '1'}]})],
-    espera: async () => {
-      const [e] = await esperarBloqueadas(w => /FROM production_units pu/.test(w.query), {que: 'el consumo esperando la UP'});
-      afirmarEsperaEn(e, {sentencia: /FOR SHARE OF pu/, tabla: 'production_units'}, 'el consumo');
-    },
-  });
-  assert.equal(r.status, 409, JSON.stringify(r.body));
-  assert.equal(r.body.code, 'UP_ENTREGADA');
-  await liberarReservasDeOrden(o.orderId);
+  try {
+    const tec = await sesion('tecnico');
+    const [r] = await carrera({
+      cambio: x => entregarUP(x, o.unitId),
+      lanzar: () => [http.post(tec, '/api/v1/inventario/consumos', {unit_id: o.unitId, warehouse_id: null, lines: [{lot_id: randomUUID(), quantity: '1'}]})],
+      espera: async () => {
+        const [e] = await esperarBloqueadas(w => /FROM production_units pu/.test(w.query), {que: 'el consumo esperando la UP'});
+        afirmarEsperaEn(e, {sentencia: /FOR SHARE OF pu/, tabla: 'production_units'}, 'el consumo');
+      },
+    });
+    assert.equal(r.status, 409, JSON.stringify(r.body));
+    assert.equal(r.body.code, 'UP_ENTREGADA');
+  } finally {
+    // Libera las reservas aunque falle una aserción: si no, contaminan la auditoría de inventario del grupo compartido.
+    await liberarReservasDeOrden(o.orderId);
+  }
 });
 
 test('A1 atribuirUnidad: una entrega simultánea de la UP se ve (409 UP_ENTREGADA)', async () => {
   const o = await ordenConUP();
-  const {lotId, cat} = await recibir('SKU-ZIR-DISCO', '2');
-  const prod = cat.almacenes.find(w => w.code === 'PRODUCCION').id;
-  const ab = await http.post(S.almacen, '/api/v1/inventario/unidades-abiertas', {lot_id: lotId, from_warehouse_id: ALMACEN_PRINCIPAL, to_warehouse_id: prod, machine: 'Fresadora (prueba A1)'});
-  assert.equal(ab.status, 201, JSON.stringify(ab.body));
-  const tec = await sesion('tecnico');
-  const [r] = await carrera({
-    cambio: x => entregarUP(x, o.unitId),
-    lanzar: () => [http.post(tec, `/api/v1/inventario/unidades-abiertas/${ab.body.open_unit_id}/atribucion`, {unit_id: o.unitId, pieces: '2'})],
-    espera: async () => {
-      const [e] = await esperarBloqueadas(w => /FROM production_units pu/.test(w.query), {que: 'la atribución esperando la UP'});
-      afirmarEsperaEn(e, {sentencia: /FOR SHARE OF pu/, tabla: 'production_units'}, 'la atribución');
-    },
-  });
-  assert.equal(r.status, 409, JSON.stringify(r.body));
-  assert.equal(r.body.code, 'UP_ENTREGADA');
-  await liberarReservasDeOrden(o.orderId);
+  try {
+    const {lotId, cat} = await recibir('SKU-ZIR-DISCO', '2');
+    const prod = cat.almacenes.find(w => w.code === 'PRODUCCION').id;
+    const ab = await http.post(S.almacen, '/api/v1/inventario/unidades-abiertas', {lot_id: lotId, from_warehouse_id: ALMACEN_PRINCIPAL, to_warehouse_id: prod, machine: 'Fresadora (prueba A1)'});
+    assert.equal(ab.status, 201, JSON.stringify(ab.body));
+    const tec = await sesion('tecnico');
+    const [r] = await carrera({
+      cambio: x => entregarUP(x, o.unitId),
+      lanzar: () => [http.post(tec, `/api/v1/inventario/unidades-abiertas/${ab.body.open_unit_id}/atribucion`, {unit_id: o.unitId, pieces: '2'})],
+      espera: async () => {
+        const [e] = await esperarBloqueadas(w => /FROM production_units pu/.test(w.query), {que: 'la atribución esperando la UP'});
+        afirmarEsperaEn(e, {sentencia: /FOR SHARE OF pu/, tabla: 'production_units'}, 'la atribución');
+      },
+    });
+    assert.equal(r.status, 409, JSON.stringify(r.body));
+    assert.equal(r.body.code, 'UP_ENTREGADA');
+  } finally {
+    // Libera las reservas aunque falle una aserción: si no, contaminan la auditoría de inventario del grupo compartido.
+    await liberarReservasDeOrden(o.orderId);
+  }
 });
 
 test('A1 retenerLote: dos retenciones idénticas de un lote sin existencias se serializan (un 201, un 409 RETENCION_EXISTENTE, una activa)', async () => {

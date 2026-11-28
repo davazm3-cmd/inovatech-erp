@@ -202,7 +202,7 @@ export async function rechazarAnticipoPorReverso(c, config, {auth, key, base, re
   await eventoOrden(c, config, {orderId: base.order_id, actor: auth.user_id, type: 'anticipo_rechazado', title: 'Anticipo rechazado: pago reversado en Finanzas',
     detail: `Pago ${a.pago_folio} reversado: ${reason}`.slice(0, 500), data: {prepayment_id: base.id, origen: 'reverso_finanzas', estado_previo: previo, cargo_con_descuento: cargoConDescuento}});
   await notify(c, config, {kind: 'finanzas.anticipo_rechazado', severity: 'advertencia', module: 'finanzas',
-    title: `Anticipo ${a.pago_folio} rechazado por reverso del pago · orden ${folioOrden}`, body: cargoConDescuento ? textoCargoConservaDescuento({pct: a.pct, motivo}) : motivo.slice(0, 200), entity: 'pago', entityId: a.payment_id,
+    title: `Anticipo ${a.pago_folio} rechazado por reverso del pago · orden ${folioOrden}`, body: cargoConDescuento ? textoCargoConservaDescuento({pct: a.pct, motivo: reason}) : motivo.slice(0, 200), entity: 'pago', entityId: a.payment_id,
     audience: 'finanzas.reversar'});
   await audit(c, config, {actor: auth.user_id, operation: key, module: 'finanzas', entity: 'pago', entityId: a.payment_id,
     action: 'anticipo_rechazado', data: {folio: a.pago_folio, order_id: base.order_id, reason: motivo, estado_previo: previo,

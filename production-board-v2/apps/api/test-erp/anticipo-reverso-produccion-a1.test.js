@@ -57,6 +57,40 @@ test('a1_ant6: anticipo validado con el cargo ya emitido con el 10 %: el reverso
  const au=(await owner.query("SELECT data FROM audit_entries WHERE laboratory_id=$1 AND entity_id=$2 AND action='anticipo_rechazado'",[config.labId,r.body.payment_id])).rows[0];
  assert.equal(au.data.estado_previo,'validado');assert.equal(au.data.cargo_con_descuento,true);
  const aviso=(await owner.query("SELECT body FROM notifications WHERE laboratory_id=$1 AND kind='finanzas.anticipo_rechazado' AND entity_id=$2",[config.labId,r.body.payment_id])).rows[0];
- assert.equal(aviso.body,textoCargoConservaDescuento({pct:10,motivo:textoMotivoRechazoPorReverso(motivo)}));
- assert.match(aviso.body,/ya salió con el 10 % por pago anticipado y lo conserva/);
+ assert.equal(aviso.body,textoCargoConservaDescuento({pct:10,motivo}));
+ assert.match(aviso.body,/conserva el 10 % por pago anticipado/);
  const e=await estado(f.id);assert.equal(e.anticipo.status,'rechazado');assert.equal(e.aplica,false);assert.equal(e.motivo_codigo,'ANTICIPO_RECHAZADO');});
+
+// Deja al cliente técnico sin saldo (los cargos que dejan otras pruebas, p. ej. el que conserva el descuento tras un reverso), con pagos reales de Finanzas.
+async function sinSaldo(){const abiertos=(await owner.query("SELECT ch.id,(ch.amount-coalesce((SELECT sum(a.amount) FROM payment_applications a WHERE a.laboratory_id=ch.laboratory_id AND a.charge_id=ch.id),0))::text AS balance FROM charges ch WHERE ch.laboratory_id=$1 AND ch.customer_id=$2",[config.labId,customer])).rows.filter(x=>Number(x.balance)>0);
+ for(const c of abiertos){const rev=(await owner.query('SELECT revision::text FROM customer_account_state WHERE laboratory_id=$1 AND customer_id=$2',[config.labId,customer])).rows[0].revision;
+  const p=await post('/api/v1/finanzas/pagos',{context_id:pago,customer_id:customer,amount:c.balance,method:'efectivo',reference:null,received_on:await hoy(),expected_account_revision:rev,applications:[{charge_id:c.id,amount:c.balance}]});assert.equal(p.status,201,JSON.stringify(p.body));}}
+
+// Orden de 2 trabajos con anticipo; incorpora solo el primero (el cargo sale con el 10 %), hace «entre» y luego incorpora el segundo.
+async function enDosTandas(entre){
+ await sinSaldo();const f=await create({count:2}),r=await anticipo(f,{amount:'180.00'});assert.equal(r.status,201,JSON.stringify(r.body));
+ const[w1,w2]=(await owner.query('SELECT id FROM works WHERE laboratory_id=$1 AND order_id=$2 ORDER BY id',[config.labId,f.id])).rows.map(x=>x.id);assert.ok(w1&&w2,'la orden tiene 2 trabajos');
+ await entre.antes?.(f,r);
+ await accept(f);
+ const a=await incorporation(f,[w1]);const p=await post(a.path,a.body);assert.equal(p.status,200,JSON.stringify(p.body));
+ const cargos=async()=>(await owner.query("SELECT id,amount::text AS amount,to_jsonb(ch)AS fila FROM charges ch WHERE laboratory_id=$1 AND order_id=$2 AND kind='orden'",[config.labId,f.id])).rows;
+ const c1=await cargos();assert.equal(c1.length,1);assert.equal(c1[0].amount,'180.00','el cargo sale con el 10 %');
+ await entre.despues(f,r);
+ const b=await incorporation(f,[w2]);const s=await post(b.path,b.body);assert.equal(s.status,200,'la segunda incorporación pasa: '+JSON.stringify(s.body));
+ const c2=await cargos();assert.equal(c2.length,1,'un solo cargo de la orden');assert.deepEqual(c2[0].fila,c1[0].fila,'cargo idéntico');assert.equal(c2[0].amount,'180.00');
+ const enProd=(await owner.query("SELECT count(*)::int n FROM works w WHERE w.laboratory_id=$1 AND w.order_id=$2 AND EXISTS(SELECT 1 FROM production_units u WHERE u.laboratory_id=w.laboratory_id AND u.work_id=w.id)",[config.labId,f.id])).rows[0].n;
+ assert.equal(enProd,2,'los dos trabajos incorporados');
+ return{f,r};
+}
+
+test('a1_ant8: incorporación parcial con anticipo validado, reverso del pago y segunda incorporación: pasa con el mismo cargo',async()=>{
+ const{r}=await enDosTandas({antes:async(f,r)=>{const v=await caja(r.body.prepayment_id,'validar');assert.equal(v.status,200,JSON.stringify(v.body));},
+  despues:async(f,r)=>{const rev=(await owner.query('SELECT revision::text FROM customer_account_state WHERE laboratory_id=$1 AND customer_id=$2',[config.labId,customer])).rows[0].revision;
+   const x=await post(`/api/v1/finanzas/pagos/${r.body.payment_id}/reverso`,{expected_account_revision:rev,reason:'Reverso entre incorporaciones · SINTÉTICO'});assert.equal(x.status,200,JSON.stringify(x.body));assert.equal(x.body.anticipo,'rechazado');}});
+ assert.equal((await owner.query('SELECT status FROM order_prepayments WHERE laboratory_id=$1 AND id=$2',[config.labId,r.body.prepayment_id])).rows[0].status,'rechazado');
+});
+
+test('a1_ant9: incorporación parcial con anticipo por validar, rechazo de Caja y segunda incorporación: pasa con el mismo cargo',async()=>{
+ const{r}=await enDosTandas({antes:async()=>{},despues:async(f,r)=>{const x=await caja(r.body.prepayment_id,'rechazar','Transferencia no reflejada · SINTÉTICO');assert.equal(x.status,200,JSON.stringify(x.body));assert.equal(x.body.status,'rechazado');}});
+ assert.equal((await owner.query('SELECT status FROM order_prepayments WHERE laboratory_id=$1 AND id=$2',[config.labId,r.body.prepayment_id])).rows[0].status,'rechazado');
+});

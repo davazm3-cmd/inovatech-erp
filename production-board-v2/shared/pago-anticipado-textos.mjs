@@ -17,4 +17,4 @@ export const textoAnticipoPagoReversado = ({folio}) => `El pago ${folio} ya fue 
 export const textoMotivoRechazoPorReverso = motivo => `Pago reversado en Finanzas: ${motivo}`.slice(0, 500);
 export const textoAnticipoEfectivoConciliado = ({folio}) => `El pago concilia el efectivo ${folio} de Caja: primero reabre la conciliación y después rechace el anticipo.`;
 export const textoCargoConservaDescuento = ({pct, motivo}) =>
-  `El cargo de la orden ya salió con el ${Number(pct)} % por pago anticipado y lo conserva; Dirección decide si corresponde un ajuste. ${motivo}`.slice(0, 200);
+  `El cargo de la orden conserva el ${Number(pct)} % por pago anticipado; Dirección decide si corresponde un ajuste. Motivo: ${motivo}`.slice(0, 200);

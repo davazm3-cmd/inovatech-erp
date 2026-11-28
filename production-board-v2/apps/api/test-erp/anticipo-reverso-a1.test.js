@@ -191,8 +191,9 @@ test('a1_ant5: reverso del pago de un anticipo ya validado lo deja rechazado (Da
   const e = await estadoAnticipo(f);
   assert.equal(e.anticipo.status, 'rechazado');
   assert.equal(e.anticipo.pago_reversado, true);
-  assert.notEqual(e.motivo_codigo, "ANTICIPO_VIGENTE");
-  assert.equal(e.puede_registrar, e.aplica, "puede_registrar sigue al saldo y a la etapa de la orden: sin saldo y antes de producción se ofrece otro");
+  // Ya no hay anticipo vigente: o se ofrece registrar otro (aplica y puede_registrar, sin motivo), o no aplica con su motivo.
+  if (e.aplica) assert.deepEqual([e.puede_registrar, e.motivo_codigo], [true, null], JSON.stringify(e));
+  else assert.ok(['ADEUDO', 'EN_PRODUCCION', 'ANTICIPO_RECHAZADO', 'SIN_COTIZACION', 'ORDEN_CERRADA', 'SIN_PORCENTAJE'].includes(e.motivo_codigo), JSON.stringify(e));
   // Un rechazado ya no se mueve ni se vuelve a revisar.
   const otra = await validar(f);
   assert.equal(otra.status, 409, JSON.stringify(otra.body));
@@ -225,4 +226,14 @@ test('a1_ant7: el candado del anticipo solo deja validado a rechazado con el pag
   const g = await anticipoPropio('ant7b');
   ok(await validar(g));
   await intentar(g, 'UPDATE order_prepayments SET total=$3 WHERE laboratory_id=$1 AND id=$2', ['91.00']);
+  // Con el pago reversado (por SQL, para que el anticipo siga validado): validado -> rechazado que además cambie un dato fijo falla,
+  // y validado -> validado (cambiar el motivo de revisión) también.
+  await owner.query('UPDATE payments SET reversed_at=clock_timestamp(),reversed_by=$3,reversal_reason=$4,reversal_operation_id=$5 WHERE laboratory_id=$1 AND id=$2',
+    [lab, g.paymentId, S.finanzas.user, 'Reverso por SQL (prueba)', g.op]);
+  assert.ok((await pagoDe(g)).reversed_at);
+  assert.equal((await anticipoDe(g)).status, 'validado');
+  await intentar(g, 'UPDATE order_prepayments SET status=$3,total=$4,reviewed_at=$5,reviewed_by=$6,review_reason=$7 WHERE laboratory_id=$1 AND id=$2',
+    ['rechazado', '91.00', new Date(), S.finanzas.user, 'cambia el total (prueba)']);
+  await intentar(g, 'UPDATE order_prepayments SET review_reason=$3 WHERE laboratory_id=$1 AND id=$2', ['validado con pago reversado (prueba)']);
+  assert.equal((await anticipoDe(g)).status, 'validado');
 });

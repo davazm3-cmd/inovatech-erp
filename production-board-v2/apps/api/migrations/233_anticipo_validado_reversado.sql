@@ -17,3 +17,27 @@ BEGIN
  RAISE EXCEPTION 'el anticipo solo pasa una vez de por validar a validado o rechazado, o de validado a rechazado con su pago reversado' USING ERRCODE='23514';
 END $$;
 REVOKE ALL ON FUNCTION public.guard_order_prepayment() FROM PUBLIC;
+
+-- El cargo emitido con el descuento se conserva aunque después se rechace su anticipo (decisión de David, 2026-11-27). La
+-- revisión de 225 solo aceptaba ese cargo con un anticipo vigente, así que una orden incorporada en parte no podía
+-- incorporar el resto tras el rechazo (CARGO_INCOMPATIBLE); pasaba ya con el rechazo de Caja de uno por validar. Ahora vale
+-- cualquier anticipo de la orden. El resto de la regla de 123 y 225 queda igual.
+CREATE OR REPLACE FUNCTION public.capture_check_native_incorporation()RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,public,pg_temp AS $$
+DECLARE o public.orders;a public.order_admin;q public.order_quotes;
+BEGIN
+ SELECT * INTO o FROM public.orders WHERE laboratory_id=NEW.laboratory_id AND id=NEW.order_id;
+ IF o.capture_schema IS DISTINCT FROM 'captura-v1'THEN RETURN NULL;END IF;
+ SELECT * INTO a FROM public.order_admin WHERE laboratory_id=o.laboratory_id AND order_id=o.id;
+ SELECT * INTO q FROM public.order_quotes WHERE laboratory_id=o.laboratory_id AND order_id=o.id AND quote_revision=a.frozen_quote_revision;
+ IF a.cancelled_at IS NOT NULL OR a.delivered_at IS NOT NULL OR a.review_status<>'revisada_conforme'OR a.approved_at IS NULL OR a.frozen_at IS NULL OR a.frozen_quote_revision IS DISTINCT FROM a.current_quote_revision
+ OR q.total IS NULL OR q.missing_count<>0 OR a.amount IS DISTINCT FROM q.total OR a.amount_source<>'cotizacion'
+ OR NOT public.captura_cotizacion_vigente(o.laboratory_id,o.id,a.frozen_quote_revision)
+ OR EXISTS(SELECT 1 FROM public.works w LEFT JOIN public.work_admin wa ON(wa.laboratory_id,wa.work_id)=(w.laboratory_id,w.id)WHERE w.laboratory_id=o.laboratory_id AND w.order_id=o.id AND w.retired_at IS NULL AND(wa.frozen_at IS NULL OR wa.frozen_quote_revision IS DISTINCT FROM a.frozen_quote_revision))
+ THEN RAISE EXCEPTION USING ERRCODE='23514',CONSTRAINT='CONGELAMIENTO_INCOMPLETO',MESSAGE='CONGELAMIENTO_INCOMPLETO';END IF;
+ IF q.total>0 AND NOT EXISTS(SELECT 1 FROM public.charges ch WHERE ch.laboratory_id=o.laboratory_id AND ch.order_id=o.id AND ch.kind='orden'AND(ch.amount=q.total OR EXISTS(SELECT 1 FROM public.order_prepayments op WHERE op.laboratory_id=o.laboratory_id AND op.order_id=o.id
+  AND ch.amount=q.total-round(q.total*op.pct/100,2))))
+ OR q.total=0 AND EXISTS(SELECT 1 FROM public.charges ch WHERE ch.laboratory_id=o.laboratory_id AND ch.order_id=o.id AND ch.kind='orden')THEN
+ RAISE EXCEPTION USING ERRCODE='23514',CONSTRAINT='CARGO_INCOMPATIBLE',MESSAGE='CARGO_INCOMPATIBLE';END IF;
+ IF NOT EXISTS(SELECT 1 FROM public.production_unit_events e JOIN public.operations p ON(p.laboratory_id,p.actor_id,p.operation_id)=(e.laboratory_id,e.actor_id,e.operation_id)WHERE e.laboratory_id=NEW.laboratory_id AND e.unit_id=NEW.id AND e.type='creada'AND p.command='incorporarOrdenCaptura')THEN RAISE EXCEPTION 'INCORPORACION_SIN_OPERACION';END IF;
+ RETURN NULL;
+END $$;
