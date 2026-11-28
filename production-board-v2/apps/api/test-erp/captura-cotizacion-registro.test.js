@@ -123,10 +123,14 @@ test('C1: adapter no entrega segmento y sí el descuento heredado por identidad 
  assert.equal('segmento' in built.input,false,'C1: el adapter ya no entrega segmento');
  assert.equal(built.input.trabajos[0].lineas[0].descuento_heredado.monto,'10.00');
  assert.equal(built.input.trabajos[0].lineas[0].descuento_heredado.objetivo.id,prior.source_metadata.id);
+ assert.notEqual(built.input.trabajos[0].lineas[0].precio_segmento_retirado,true,'un origen vigente no se marca como segmento retirado');
  inactive=true;prior.unit_price='405.00';prior.source_metadata.origen='especial';prior.source_metadata.origen_referencias={lista_id:null};
  const carried=await construirEntradaCotizacionCaptura(db,config,randomUUID());
  assert.deepEqual(carried.input.trabajos[0].lineas[0].precio_conservado,{precio:'405.00',origen:'especial',referencias:{lista_id:null},quote_revision:'2'});
  assert.equal(carried.metadata.get(prior.source_metadata.id).concept_inactive,true);
+ prior.source_metadata.origen='segmento';
+ const retirado=await construirEntradaCotizacionCaptura(db,config,randomUUID());
+ assert.equal(retirado.input.trabajos[0].lineas[0].precio_segmento_retirado,true,'D5: una línea previa de segmento se marca como retirada');
 });
 test('API real guarda y lee cotización nativa con cálculo del servidor',async()=>{
  const c=await owner.connect();let f;

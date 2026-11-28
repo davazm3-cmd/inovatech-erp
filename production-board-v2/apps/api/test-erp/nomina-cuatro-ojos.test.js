@@ -140,20 +140,20 @@ async function periodoNuevo(etiqueta) {
 
 // ── 1. Permiso propio «Política de nómina» ───────────────────────────────────────────────────────────────────────────
 let rolPolitica;
-test('AUD-23: «Política de nómina» existe, ningún rol de fábrica que ajuste, apruebe o pague lo trae (de fábrica solo Administración y Dirección) y Administración lo asigna desde Configuración', async () => {
+test('AUD-23: «Política de nómina» existe, de fábrica solo Administración y Dirección lo traen (Dirección es la única que ajusta, aprueba o paga con él; CAP-07, David 2026-11-27), ningún otro rol, y Administración lo asigna desde Configuración', async () => {
   assert.ok((await owner.query("SELECT 1 FROM permissions WHERE code='nomina.politica'")).rowCount, 'el permiso existe');
   // Roles propuestos: ninguno lo trae en su lista; los que ajustan, aprueban o pagan («Pagos y costos») y Finanzas, tampoco.
   assert.deepEqual(Object.entries(ROLES).filter(([, r]) => r.permisos?.includes('nomina.politica')).map(([k]) => k), []);
   for (const k of ['pagos_costos', 'finanzas']) assert.ok(!ROLES[k].permisos.includes('nomina.politica'), k);
-  // En la base sembrada: de fábrica solo Administración (recibe los permisos que no son protegidos ni de «Pagos y costos»).
+  // En la base sembrada: de fábrica Administración (recibe los permisos que no son protegidos ni de «Pagos y costos») y Dirección (CAP-07).
   const deFabrica = (await owner.query(`SELECT r.label FROM role_permissions rp JOIN roles r ON (r.laboratory_id,r.id)=(rp.laboratory_id,rp.role_id)
     WHERE rp.laboratory_id=$1 AND rp.permission='nomina.politica' AND r.label=ANY($2::text[]) ORDER BY 1`, [lab, Object.values(ROLES).map(r => r.label)])).rows.map(r => r.label);
-  // Dirección aprueba y paga nómina (trae «Pagos y costos», David 2026-10-22), así que de fábrica solo Administración.
-  assert.deepEqual(deFabrica, [ROLES.administracion.label], 'de fábrica solo Administración');
+  // CAP-07 (David, 2026-11-10, reafirmado 2026-11-27): Dirección cambia la política de nómina, así que de fábrica la traen Administración y Dirección.
+  assert.deepEqual(deFabrica, [ROLES.administracion.label, ROLES.direccion.label].sort(), 'de fábrica Administración y Dirección');
   const ajustaApruebaOPaga = (await owner.query(`SELECT DISTINCT r.label FROM role_permissions rp JOIN roles r ON (r.laboratory_id,r.id)=(rp.laboratory_id,rp.role_id)
     WHERE rp.laboratory_id=$1 AND rp.permission='nomina.politica' AND EXISTS(SELECT 1 FROM role_permissions o WHERE (o.laboratory_id,o.role_id)=(rp.laboratory_id,rp.role_id)
       AND o.permission IN ('nomina.aprobar','nomina.pagar'))`, [lab])).rows;
-  assert.deepEqual(ajustaApruebaOPaga, [], 'ningún rol que ajusta, aprueba o paga lo trae');
+  assert.deepEqual(ajustaApruebaOPaga.map(r => r.label), [ROLES.direccion.label], 'solo Dirección (excepción de David, CAP-07) ajusta, aprueba o paga y lo trae');
   // La migración solo declara el permiso: no lo concede a ningún rol ni usuario (en una instalación existente nadie lo tiene).
   const sql = await readFile(new URL('../migrations/065_cuatro_ojos_nomina.sql', import.meta.url), 'utf8');
   assert.match(sql, /INSERT INTO public\.permissions\(code\) VALUES \('nomina\.politica'\)/);

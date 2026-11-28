@@ -1824,7 +1824,7 @@ Sin valor por defecto, para que la captura funcione (R-59, R-60, R-63, R-75, R-8
   conservan sin uso, para lo histórico.
 - **Procedencia de cada precio**, en este orden: precio conservado > lista propia del cliente (precio especial,
   `customer_profiles.price_list_id`) > lista predeterminada. Cada línea tiene **una** procedencia. Una cotización
-  guardada que muestra origen «segmento» se sigue mostrando tal cual.
+  guardada que muestra origen «segmento» se sigue mostrando tal cual; pero al recotizar, su precio conservado se descarta y la línea queda sin precio (D5, David 2026-11-27).
 
 #### Descuento y ajuste por línea (R-104) · Descuento retirado; solo ajuste «+» (C5, 2026-11-09 y 2026-11-10)
 - **Retirada (C5 e I-3, David 2026-11-09; ajuste «−», C2 2026-11-10 noche):** ya no hay descuento manual por línea. El 10 % por pago anticipado (R-251) es la única rebaja. El motor quita un descuento guardado o heredado y avisa con `DESCUENTO_RETIRADO`; la API rechaza la acción `descuento` con 400. Lo ya cotizado conserva sus montos guardados. Del ajuste por línea solo queda el «+», con su motivo (R-106).
@@ -2052,7 +2052,7 @@ Sin valor por defecto, para que la captura funcione (R-59, R-60, R-63, R-75, R-8
 | `quantity` | `numeric` | Mayor que 0 (existe) |
 | `teeth`, `tooth_roles` | `smallint[]`, `text[]` | Dientes que cobra la línea y su papel, copiados |
 | `price_status` | lista cerrada: `con_precio`, `sin_precio`, `sin_cargo`, `incluido` | Obligatoria salvo en filas `legado` |
-| `price_origin` | lista cerrada: `lista`, `especial`, `segmento`, `segmento_excepcion` (los dos últimos solo en lo histórico: desde C1, David 2026-11-09, no se generan) | Vacío con `sin_precio` e `incluido` y en filas `legado`; la migración 231 no cambia esta restricción |
+| `price_origin` | lista cerrada: `lista`, `especial`, `segmento`, `segmento_excepcion` (los dos últimos solo en lo histórico: desde C1, David 2026-11-09, no se generan; un precio conservado de ese origen se descarta y la línea queda sin precio, D5 de David, 2026-11-27) | Vacío con `sin_precio` e `incluido` y en filas `legado`; la migración 231 no cambia esta restricción |
 | `price_list_id` | `uuid`, FK `price_lists` | La lista de la que salió el precio |
 | `list_unit_price`, `unit_price` | `numeric(14,2)` | Precio de lista y precio aplicado tras la procedencia (al centavo; el redondeo del segmento se retiró, C1); `unit_price` existe |
 | `carried_from_quote_revision` | `bigint` | La cotización de la que la línea conserva su precio: solo un concepto desactivado (R-59); las demás líneas toman el precio vigente al guardar (R-115) |
