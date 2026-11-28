@@ -29,7 +29,7 @@ esta SPEC deduce va marcado **[I]**, con su fundamento. Solo lo que David decidi
 | D-P9 | 2026-11-28 | La estación que frena la producción se llama **«Cuello de botella»** en todo el ERP. La vista se llama «Capacidad y cuellos de botella». |
 | D-P10 | 2026-11-28 | El rediseño de Producción no toca Inventarios: en el laboratorio sí hay lotes retenidos, no vencidos. «Restricción vigente» de los lotes es otro concepto y no se renombra. |
 | D-P11 | 2026-11-28 | Lo que estos cambios afecten en otros módulos se ajusta en su código y en sus SPECs, en el mismo trabajo, para que todo quede alineado con esta SPEC (§7). |
-| D-P12 | 2026-11-28 | Se retiran el servicio `GET /produccion/rutas/partidas` (y `/:id`) y la vista `restricciones` de `GET /produccion/tablero`, que quedan sin uso. |
+| D-P12 | 2026-11-28 | Se retiran la lista `GET /produccion/rutas/partidas` y la vista `restricciones` de `GET /produccion/tablero`, que quedan sin uso. El detalle `GET /produccion/rutas/partidas/:id` no se retira: pasa a `GET /produccion/unidades/:id/detalle`, con los mismos datos y permiso, y alimenta el detalle de la unidad (corrección de David, 2026-11-28: los eventos no traen materiales ni retrabajos). |
 | D-P13 | 2026-11-28 | Inteligencia › Operacional: además de los nombres y las notas, se quita la tendencia del cuello de botella, que solo queda en Producción › Capacidad. |
 | D-P14 | 2026-11-28 | Se borra el código que queda sin uso: la revisión `validateModel` (`model.validacion`) y el botón Desplegar / Compactar de la barra ejecutiva. |
 
@@ -149,8 +149,9 @@ retrabajo, Listas y entregas, Evidencias, Movimientos excepcionales, Esperas). U
 | Notas con fórmulas y definiciones | Capacidad, Restricciones, Riesgo, Analítica, Retrabajos, barra ejecutiva, panel lateral | Se eliminan |
 | Botón Desplegar / Compactar | Nunca se mostraba en Producción | Se elimina (D-P14) |
 
-El servicio `GET /produccion/rutas/partidas` (y `/:id`) solo lo usaba Detalle de partida y se retira; el detalle de la
-unidad toma sus datos del servicio de eventos de la unidad que ya existe. La vista `restricciones` de
+La lista `GET /produccion/rutas/partidas` solo la usaba Detalle de partida y se retira. Su detalle (`/:id`) pasa a
+`GET /produccion/unidades/:id/detalle` (ruta, tiempos por paso contra el estimado, regresos, retrabajos y materiales) y,
+junto con los eventos y el contenido de la unidad, alimenta el detalle de la unidad (RP-14). La vista `restricciones` de
 `GET /produccion/tablero` pierde su cliente y se retira con ella (D-P12).
 
 ## 7. Afecta a otros módulos
@@ -183,8 +184,8 @@ En el mismo PR se ajustan, sin perder aserciones de comportamiento: unitarias de
 (`tests/navegacion-pestanas`, `tests/navegacion-etapa6`); navegador `rutas-browser` (los pasos de Estaciones y líneas se
 pasan a Configuración), `erp-pantallas-aud53-55`, `erp-browser` (Detalle de partida pasa al detalle de la unidad),
 `erp-uxresto-etapa6` (sin la pestaña `orden`), `erp-bloques`, `configuracion-browser/f1-ambitos`, `f2-roles` y
-`f2-equipos` (títulos nuevos), `instalacion` (Capacidad fusionada); API `rutas.test.js` si se retira el servicio de
-partidas.
+`f2-equipos` (títulos nuevos), `instalacion` (Capacidad fusionada); API `rutas.test.js` (la lista de partidas se retira y
+el detalle se consulta en `/produccion/unidades/:id/detalle`).
 
 **Criterios de aceptación.**
 - CA-P01: la barra de Producción muestra las cuatro vistas de RP-01 y «Más» con las cinco restantes.
