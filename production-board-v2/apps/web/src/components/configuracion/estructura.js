@@ -68,7 +68,7 @@ const VIGENTE_DESDE = {
   microcopy: 'Cada participación usa la versión con la fecha más reciente que no supere la de su trabajo: con la misma fecha corriges la versión vigente; con una fecha posterior programas el cambio. Lo aprobado o pagado no cambia; un periodo abierto ya calculado pide recalcular.',
   aplica: 'Lo aplica el cálculo de destajo según la fecha del trabajo.',
 };
-const ESTADOS_CLIENTE = [['prospecto', 'Prospecto'], ['activo', 'Activa'], ['suspendido', 'Suspendida'], ['inactivo', 'Inactiva']];
+const ESTADOS_CLIENTE = [['prospecto', 'Prospecto'], ['activo', 'Activa'], ['suspendido', 'Suspendida'], ['inactivo', 'Baja']];
 
 // Permiso de lectura de las vistas (espejo de cada API; solo decide qué se muestra: el servidor vuelve a autorizar).
 const LEER_CFG = ['configuracion.leer'];
@@ -231,7 +231,7 @@ export const CATEGORIAS = [
       {
         id: 'estados-clinica', kind: 'ambito', scope: 'clientes.estados', title: 'Estados de clínica', layout: 'tarjetas',
         description: 'Ciclo de vida comercial de un cliente y su efecto al aprobar órdenes. El estado de cada cliente se asigna en Dentistas.',
-        fields: [['prospecto', 'Prospecto'], ['activo', 'Activa'], ['suspendido', 'Suspendida'], ['inactivo', 'Inactiva']].map(([id, label]) => ({
+        fields: [['prospecto', 'Prospecto'], ['activo', 'Activa'], ['suspendido', 'Suspendida'], ['inactivo', 'Baja']].map(([id, label]) => ({
           id, type: 'grupo', label,
           fields: [
             { id: 'descripcion', type: 'text', label: 'Descripción', max: 200, required: true },

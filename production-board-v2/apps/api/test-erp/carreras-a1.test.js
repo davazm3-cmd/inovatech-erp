@@ -52,6 +52,10 @@ async function carrera({cambio, lanzar, espera}) {
   return rs;
 }
 const entregarUP = (x, unitId) => x.query(`UPDATE production_units SET status='entregada',quality_status='aprobada',delivered_at=clock_timestamp(),revision=revision+1 WHERE laboratory_id=$1 AND id=$2`, [lab, unitId]);
+// Las dos pruebas que entregan la UP por SQL dejan su orden con trabajos entregados y reservas vivas, y la auditoría de inventario
+// (consistencia-inventario, TRABAJO_ENTREGADO) la reportaría a los archivos que comparten la base: al terminar se cancelan las
+// reservas de ESA orden (propia de la prueba), que es lo que la entrega real habría resuelto.
+const liberarReservasDeOrden = orderId => owner.query(`UPDATE stock_reservations SET status='cancelada',updated_at=now() WHERE laboratory_id=$1 AND order_id=$2 AND status IN ('reservada','faltante')`, [lab, orderId]);
 
 async function recibir(skuCode, quantity) {
   const cat = (await http.get(S.almacen, '/api/v1/inventario/catalogos')).body;
@@ -65,36 +69,46 @@ async function recibir(skuCode, quantity) {
 
 test('A1 consumirMaterial: una entrega simultánea de la UP se ve (409 UP_ENTREGADA)', async () => {
   const o = await ordenConUP();
-  const tec = await sesion('tecnico');
-  const [r] = await carrera({
-    cambio: x => entregarUP(x, o.unitId),
-    lanzar: () => [http.post(tec, '/api/v1/inventario/consumos', {unit_id: o.unitId, warehouse_id: null, lines: [{lot_id: randomUUID(), quantity: '1'}]})],
-    espera: async () => {
-      const [e] = await esperarBloqueadas(w => /FROM production_units pu/.test(w.query), {que: 'el consumo esperando la UP'});
-      afirmarEsperaEn(e, {sentencia: /FOR SHARE OF pu/, tabla: 'production_units'}, 'el consumo');
-    },
-  });
-  assert.equal(r.status, 409, JSON.stringify(r.body));
-  assert.equal(r.body.code, 'UP_ENTREGADA');
+  try {
+    const tec = await sesion('tecnico');
+    const [r] = await carrera({
+      cambio: x => entregarUP(x, o.unitId),
+      lanzar: () => [http.post(tec, '/api/v1/inventario/consumos', {unit_id: o.unitId, warehouse_id: null, lines: [{lot_id: randomUUID(), quantity: '1'}]})],
+      espera: async () => {
+        const [e] = await esperarBloqueadas(w => /FROM production_units pu/.test(w.query), {que: 'el consumo esperando la UP'});
+        afirmarEsperaEn(e, {sentencia: /FOR SHARE OF pu/, tabla: 'production_units'}, 'el consumo');
+      },
+    });
+    assert.equal(r.status, 409, JSON.stringify(r.body));
+    assert.equal(r.body.code, 'UP_ENTREGADA');
+  } finally {
+    // Libera las reservas aunque falle una aserción: si no, contaminan la auditoría de inventario del grupo compartido.
+    await liberarReservasDeOrden(o.orderId);
+  }
 });
 
 test('A1 atribuirUnidad: una entrega simultánea de la UP se ve (409 UP_ENTREGADA)', async () => {
   const o = await ordenConUP();
-  const {lotId, cat} = await recibir('SKU-ZIR-DISCO', '2');
-  const prod = cat.almacenes.find(w => w.code === 'PRODUCCION').id;
-  const ab = await http.post(S.almacen, '/api/v1/inventario/unidades-abiertas', {lot_id: lotId, from_warehouse_id: ALMACEN_PRINCIPAL, to_warehouse_id: prod, machine: 'Fresadora (prueba A1)'});
-  assert.equal(ab.status, 201, JSON.stringify(ab.body));
-  const tec = await sesion('tecnico');
-  const [r] = await carrera({
-    cambio: x => entregarUP(x, o.unitId),
-    lanzar: () => [http.post(tec, `/api/v1/inventario/unidades-abiertas/${ab.body.open_unit_id}/atribucion`, {unit_id: o.unitId, pieces: '2'})],
-    espera: async () => {
-      const [e] = await esperarBloqueadas(w => /FROM production_units pu/.test(w.query), {que: 'la atribución esperando la UP'});
-      afirmarEsperaEn(e, {sentencia: /FOR SHARE OF pu/, tabla: 'production_units'}, 'la atribución');
-    },
-  });
-  assert.equal(r.status, 409, JSON.stringify(r.body));
-  assert.equal(r.body.code, 'UP_ENTREGADA');
+  try {
+    const {lotId, cat} = await recibir('SKU-ZIR-DISCO', '2');
+    const prod = cat.almacenes.find(w => w.code === 'PRODUCCION').id;
+    const ab = await http.post(S.almacen, '/api/v1/inventario/unidades-abiertas', {lot_id: lotId, from_warehouse_id: ALMACEN_PRINCIPAL, to_warehouse_id: prod, machine: 'Fresadora (prueba A1)'});
+    assert.equal(ab.status, 201, JSON.stringify(ab.body));
+    const tec = await sesion('tecnico');
+    const [r] = await carrera({
+      cambio: x => entregarUP(x, o.unitId),
+      lanzar: () => [http.post(tec, `/api/v1/inventario/unidades-abiertas/${ab.body.open_unit_id}/atribucion`, {unit_id: o.unitId, pieces: '2'})],
+      espera: async () => {
+        const [e] = await esperarBloqueadas(w => /FROM production_units pu/.test(w.query), {que: 'la atribución esperando la UP'});
+        afirmarEsperaEn(e, {sentencia: /FOR SHARE OF pu/, tabla: 'production_units'}, 'la atribución');
+      },
+    });
+    assert.equal(r.status, 409, JSON.stringify(r.body));
+    assert.equal(r.body.code, 'UP_ENTREGADA');
+  } finally {
+    // Libera las reservas aunque falle una aserción: si no, contaminan la auditoría de inventario del grupo compartido.
+    await liberarReservasDeOrden(o.orderId);
+  }
 });
 
 test('A1 retenerLote: dos retenciones idénticas de un lote sin existencias se serializan (un 201, un 409 RETENCION_EXISTENTE, una activa)', async () => {
@@ -228,10 +242,10 @@ test('A1 registrarUsoEquipo: una baja simultánea del equipo se ve (409 EQUIPO_R
   assert.equal(r.body.code, 'EQUIPO_RETIRADO');
 });
 
-// ---- Cancelación de un trabajo con UP contra consumo / atribución de esa UP (orden común trabajo → UP) ----
-// El dueño retiene el trabajo; la cancelación llega primero y espera ese candado; el comando de inventario llega después y espera el
-// mismo. Al soltar, la cancelación toma el trabajo y luego la UP (FOR UPDATE); el comando, con el orden trabajo → UP, espera el
-// trabajo y no retiene la UP. Con el orden viejo (UP → trabajo) el comando ya tenía la UP y se formaba un ciclo (40P01).
+// ---- Cancelación de un trabajo con UP contra consumo / atribución de esa UP (orden común UP → trabajo) ----
+// El dueño retiene el trabajo; la cancelación llega primero: ya tiene su UP (FOR UPDATE) y espera ese candado; el comando de
+// inventario llega después y espera la UP que tiene la cancelación, sin retener nada que ella pida. Con el orden viejo de la
+// cancelación (trabajo → UP) el comando tomaba la UP y esperaba el trabajo, y se formaba un ciclo (40P01).
 let circuito = null;
 async function prepararCircuito() {
   if (circuito) return circuito;

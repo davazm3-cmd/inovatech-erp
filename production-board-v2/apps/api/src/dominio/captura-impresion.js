@@ -90,7 +90,7 @@ export async function leerDocumentoClinica(c,config,auth,{orderId,contextId,lock
   const saved=pointer?await leerCotizacionCaptura(c,config,{orderId,quoteRevision:pointer}):null;
   document.commercial={quote:saved?{quote_revision:saved.quote.quote_revision,total:saved.quote.total}:null,
    lines:saved?.lines.map(l=>({name:l.display_name,quantity:l.quantity,unit_price:l.unit_price,line_amount:l.line_amount,line_discount_amount:l.line_discount_amount,line_discount_reason:l.line_discount_reason,adjustment_amount:l.adjustment_amount,adjustment_reason:l.adjustment_reason}))??[],
-   works:saved?.works.map(w=>({work_id:w.work_id,subtotal:w.subtotal,dentist_discount_amount:w.dentist_discount_amount,urgency_amount:w.urgency_amount,total:w.total}))??[]};
+   works:saved?.works.map(w=>({work_id:w.work_id,subtotal:w.subtotal,urgency_amount:w.urgency_amount,total:w.total}))??[]};
  }
  return document;
 }

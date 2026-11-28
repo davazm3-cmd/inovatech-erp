@@ -58,8 +58,8 @@ async function congelar(f){
  const c=await owner.connect();
  try{await c.query('BEGIN');
   const operacion=randomUUID();await c.query("INSERT INTO operations(laboratory_id,actor_id,operation_id,command,request_hash) VALUES($1,$2,$3,'guardarCotizacionCaptura','s29sintetico')",[f.lab,USERS.admin,operacion]);
-  await c.query(`INSERT INTO order_quotes(laboratory_id,order_id,quote_revision,kind,base_order_revision,priced_customer_id,priced_dentist_id,pricing_settings_revision,dentist_discount_settings_revision,total,missing_count,created_by,context_id,operation_id)
-   VALUES($1,$2,1,'guardada',1,$3,$4,1,1,100,0,$5,$6,$7)`,[f.lab,f.order,f.customer,f.dentist,USERS.admin,f.context,operacion]);
+  await c.query(`INSERT INTO order_quotes(laboratory_id,order_id,quote_revision,kind,base_order_revision,priced_customer_id,priced_dentist_id,pricing_settings_revision,total,missing_count,created_by,context_id,operation_id)
+   VALUES($1,$2,1,'guardada',1,$3,$4,1,100,0,$5,$6,$7)`,[f.lab,f.order,f.customer,f.dentist,USERS.admin,f.context,operacion]);
   await c.query(`INSERT INTO order_quote_works(laboratory_id,order_id,quote_revision,work_id,work_revision,subtotal,urgency_requested,total) VALUES($1,$2,1,$3,1,100,true,100)`,[f.lab,f.order,f.work]);
   await c.query(`INSERT INTO order_price_lines(laboratory_id,order_id,quote_revision,line_no,work_id,work_revision,catalog_item_id,catalog_item_version,work_line_key,line_kind,price_key,quantity,unit_price,line_amount,price_status)
    VALUES($1,$2,1,1,$3,1,$4,1,$5,'concepto','unico',1,100,100,'con_precio')`,[f.lab,f.order,f.work,f.item,f.line]);

@@ -66,13 +66,13 @@ async function ajustar(scope, cambios, reason) {
   return {r, antes: cur.payload};
 }
 
-test('la semilla no asigna segmentos a los clientes y CLN-008 tiene lista propia (C1)', async () => {
+test('CLN-008 tiene lista propia (C1)', async () => {
   const clientes = (await owner.query(`SELECT cp.code,pl.code AS lista FROM customer_profiles cp
     LEFT JOIN price_lists pl ON (pl.laboratory_id,pl.id)=(cp.laboratory_id,cp.price_list_id)
     WHERE cp.laboratory_id=$1 AND cp.code IN ('CLN-007','CLN-008') ORDER BY cp.code`, [lab])).rows;
   assert.deepEqual(clientes, [{code: 'CLN-007', lista: null}, {code: 'CLN-008', lista: 'ESPECIAL-CL08'}]);
-  const conSegmento = await uno('SELECT count(*)::int AS n FROM customer_profiles WHERE laboratory_id=$1 AND segment_id IS NOT NULL', [lab]);
-  assert.equal(conSegmento.n, 0, 'ningún cliente de la semilla trae segmento');
+  const tablas = await uno("SELECT count(*)::int AS n FROM information_schema.tables WHERE table_schema='public' AND table_name IN ('customer_segments','customer_segment_scopes')");
+  assert.equal(tablas.n, 0, 'los segmentos de cliente ya no existen (migración 231)');
 });
 
 test('sin lista propia el cliente cobra la lista general sin descuento: precio unitario × cantidad, total = suma de líneas', async () => {

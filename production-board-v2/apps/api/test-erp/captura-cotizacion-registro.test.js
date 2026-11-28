@@ -65,8 +65,8 @@ async function fixture(c){
 }
 async function quote(c,f,{total='100.00',lineAmount='100.00'}={}){
  await c.query(`INSERT INTO order_quotes(laboratory_id,order_id,quote_revision,kind,base_order_revision,priced_customer_id,priced_dentist_id,
-  pricing_settings_revision,dentist_discount_settings_revision,total,missing_count,created_by,context_id,operation_id)
-  VALUES($1,$2,1,'guardada',1,$3,$4,1,1,$5,0,$6,$7,$8)`,[f.lab,f.order,f.customer,f.dentist,total,USERS.admin,f.context,f.operation]);
+  pricing_settings_revision,total,missing_count,created_by,context_id,operation_id)
+  VALUES($1,$2,1,'guardada',1,$3,$4,1,$5,0,$6,$7,$8)`,[f.lab,f.order,f.customer,f.dentist,total,USERS.admin,f.context,f.operation]);
  await c.query(`INSERT INTO order_quote_works(laboratory_id,order_id,quote_revision,work_id,work_revision,subtotal,urgency_requested,total)
   VALUES($1,$2,1,$3,1,$4,false,$4)`,[f.lab,f.order,f.work,lineAmount]);
  await c.query(`INSERT INTO order_price_lines(laboratory_id,order_id,quote_revision,line_no,work_id,work_revision,catalog_item_id,catalog_item_version,
@@ -101,8 +101,8 @@ test('R117: cotización nueva con precio congelado se bloquea',()=>transaction(a
  await c.query(`UPDATE order_admin SET frozen_quote_revision=1,frozen_at=clock_timestamp(),frozen_by=$3,revision=revision+1
   WHERE laboratory_id=$1 AND order_id=$2`,[f.lab,f.order,USERS.admin]);
  await assert.rejects(c.query(`INSERT INTO order_quotes(laboratory_id,order_id,quote_revision,kind,base_order_revision,priced_customer_id,priced_dentist_id,
-  pricing_settings_revision,dentist_discount_settings_revision,total,missing_count,created_by,context_id,operation_id)
-  VALUES($1,$2,2,'guardada',1,$3,$4,1,1,100,0,$5,$6,$7)`,[f.lab,f.order,f.customer,f.dentist,USERS.admin,f.context,f.operation]),/PRECIO_CONGELADO/);
+  pricing_settings_revision,total,missing_count,created_by,context_id,operation_id)
+  VALUES($1,$2,2,'guardada',1,$3,$4,1,100,0,$5,$6,$7)`,[f.lab,f.order,f.customer,f.dentist,USERS.admin,f.context,f.operation]),/PRECIO_CONGELADO/);
 }));
 test('C1: adapter no entrega segmento y sí el descuento heredado por identidad financiera',async()=>{
  const key=randomUUID(),item=randomUUID(),work=randomUUID();
@@ -123,9 +123,9 @@ test('C1: adapter no entrega segmento y sí el descuento heredado por identidad 
  assert.equal('segmento' in built.input,false,'C1: el adapter ya no entrega segmento');
  assert.equal(built.input.trabajos[0].lineas[0].descuento_heredado.monto,'10.00');
  assert.equal(built.input.trabajos[0].lineas[0].descuento_heredado.objetivo.id,prior.source_metadata.id);
- inactive=true;prior.unit_price='405.00';prior.source_metadata.origen='segmento (regla)';prior.source_metadata.origen_referencias={lista_id:null};
+ inactive=true;prior.unit_price='405.00';prior.source_metadata.origen='especial';prior.source_metadata.origen_referencias={lista_id:null};
  const carried=await construirEntradaCotizacionCaptura(db,config,randomUUID());
- assert.deepEqual(carried.input.trabajos[0].lineas[0].precio_conservado,{precio:'405.00',origen:'segmento (regla)',referencias:{lista_id:null},quote_revision:'2'});
+ assert.deepEqual(carried.input.trabajos[0].lineas[0].precio_conservado,{precio:'405.00',origen:'especial',referencias:{lista_id:null},quote_revision:'2'});
  assert.equal(carried.metadata.get(prior.source_metadata.id).concept_inactive,true);
 });
 test('API real guarda y lee cotización nativa con cálculo del servidor',async()=>{

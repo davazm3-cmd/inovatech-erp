@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import React from 'react';
 import {renderToStaticMarkup} from 'react-dom/server';
 import {createServer} from 'vite';
-import {textoUrgenciaCaptura,lineaUrgenciaCaptura,textoDescuentoDentistaCaptura} from '../apps/web/src/components/captura/cotizacion-ui.mjs';
+import {textoUrgenciaCaptura,lineaUrgenciaCaptura} from '../apps/web/src/components/captura/cotizacion-ui.mjs';
 
 let vite,CotizacionCaptura;
 before(async()=>{
@@ -20,31 +20,25 @@ test('CA-109 (R-109): «Urgencia {p} % sobre ${base} = ${recargo}», una sola l�
  assert.equal(textoUrgenciaCaptura(w),'Urgencia 30 % sobre $1,900.00');
  assert.equal(lineaUrgenciaCaptura(w),'Urgencia 30 % sobre $1,900.00 = $570.00');
  assert.equal(lineaUrgenciaCaptura({urgency_pct:null}),null);
- const out=html({quote:{total:'2470.00'},lines:[linea()],works:[{work_id:'w1',subtotal:'1900.00',dentist_discount_amount:'0.00',...w}]});
+ const out=html({quote:{total:'2470.00'},lines:[linea()],works:[{work_id:'w1',subtotal:'1900.00',...w}]});
  assert.match(out,/Urgencia 30 % sobre \$1,900\.00 = \$570\.00/);
  assert.match(out,/Total: \$2,470\.00/);
- const nueva=html({quote:{total:'2375.00'},lines:[linea()],works:[{work_id:'w1',subtotal:'1900.00',dentist_discount_amount:'0.00',urgency_pct:'25.00',urgency_base:'1900.00',urgency_amount:'475.00'}]});
+ const nueva=html({quote:{total:'2375.00'},lines:[linea()],works:[{work_id:'w1',subtotal:'1900.00',urgency_pct:'25.00',urgency_base:'1900.00',urgency_amount:'475.00'}]});
  assert.equal((nueva.match(/Urgencia /g)??[]).length,1);
  assert.match(nueva,/Urgencia 25 % sobre \$1,900\.00 = \$475\.00/);
  assert.doesNotMatch(nueva,/570/);
  assert.match(nueva,/Total: \$2,375\.00/);
 });
 
-test('CA-107 (R-107): «Descuento del dentista {x} % sobre ${s}» solo con descuento; sin él no hay línea',()=>{
- const w={dentist_discount_pct:'10.00',dentist_discount_base:'900.00',dentist_discount_amount:'90.00'};
- assert.equal(textoDescuentoDentistaCaptura(w),'Descuento del dentista 10 % sobre $900.00');
- assert.equal(textoDescuentoDentistaCaptura({...w,dentist_discount_amount:'0.00'}),null);
- assert.equal(textoDescuentoDentistaCaptura({dentist_discount_amount:null}),null);
- const out=html({quote:{total:'1053.00'},lines:[linea()],works:[{work_id:'w1',subtotal:'900.00',...w,urgency_pct:'30.00',urgency_base:'810.00',urgency_amount:'243.00'}]});
- assert.match(out,/Descuento del dentista 10 % sobre \$900\.00: \$90\.00/);
- assert.match(out,/Urgencia 30 % sobre \$810\.00 = \$243\.00/);
- assert.ok(out.indexOf('Descuento del dentista')<out.indexOf('Urgencia'),'el recargo va al final');
- assert.match(out,/Total: \$1,053\.00/);
- assert.doesNotMatch(html({quote:{total:'1170.00'},lines:[linea()],works:[{work_id:'w1',subtotal:'900.00',dentist_discount_amount:'0.00'}]}),/Descuento del dentista/);
+test('CA-107 retirado (David, 2026-11-27): el descuento del dentista ya no existe; la hoja solo muestra la urgencia',()=>{
+ const out=html({quote:{total:'1170.00'},lines:[linea()],works:[{work_id:'w1',subtotal:'900.00',urgency_pct:'30.00',urgency_base:'900.00',urgency_amount:'270.00'}]});
+ assert.doesNotMatch(out,/Descuento del dentista/);
+ assert.match(out,/Urgencia 30 % sobre \$900\.00 = \$270\.00/);
+ assert.match(out,/Total: \$1,170\.00/);
 });
 
 test('CA-114 (R-114): el detalle lee la línea guardada, con su material ligado, unidad, cantidad, precio, origen, descuento y neto',()=>{
- const out=html({quote:{total:'1000.00'},works:[{work_id:'w1',subtotal:'1000.00',dentist_discount_amount:'0.00'}],lines:[
+ const out=html({quote:{total:'1000.00'},works:[{work_id:'w1',subtotal:'1000.00'}],lines:[
   linea({display_name:'Incrustación (nombre congelado)'}),
   linea({line_no:2,line_kind:'material',material_for_line_no:1,display_name:'Zirconia',unit_price:'100.00',gross_amount:'100.00',line_discount_amount:'10.00',line_amount:'90.00',price_origin:'especial'})]});
  assert.match(out,/Incrustación \(nombre congelado\)/);

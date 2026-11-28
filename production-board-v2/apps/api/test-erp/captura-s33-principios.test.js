@@ -34,7 +34,9 @@ const dirMig=new URL('../migrations/',import.meta.url);
 const tablasDe=archivos=>{const s=new Set();for(const f of archivos)for(const m of readFileSync(new URL(f,dirMig),'utf8').matchAll(/CREATE TABLE (?:IF NOT EXISTS )?(?:public\.)?([a-z_0-9]+)/gi))s.add(m[1]);return s;};
 const todas=readdirSync(dirMig).filter(f=>f.endsWith('.sql'));
 const previas=tablasDe(todas.filter(f=>!f.includes('_captura')));
-const TABLAS=[...tablasDe(todas.filter(f=>f.includes('_captura')))].filter(t=>!previas.has(t)).sort();
+// Tablas que una migración posterior retira con DROP TABLE: no deben existir en la base.
+const retiradas=new Set();for(const f of todas)for(const m of readFileSync(new URL(f,dirMig),'utf8').matchAll(/DROP TABLE (?:IF EXISTS )?(?:public\.)?([a-z_0-9]+)/gi))retiradas.add(m[1]);
+const TABLAS=[...tablasDe(todas.filter(f=>f.includes('_captura')))].filter(t=>!previas.has(t)&&!retiradas.has(t)).sort();
 
 // ── CA-003 ─────────────────────────────────────────────────────────────────────────────────────────────────────────
 test('CA-003: `details` de un trabajo es un objeto cerrado que solo admite colores',()=>{
@@ -194,7 +196,6 @@ test('CA-004: todo importe de las tablas de Captura se guarda numeric (nada flot
     'order_quotes.default_price_list_id':'uuid: referencia a lista de precios',
     'order_quotes.priced_customer_id':'uuid: referencia a cliente',
     'order_quotes.priced_dentist_id':'uuid: referencia a dentista',
-    'order_quotes.dentist_discount_settings_revision':'bigint: revisión de configuración',
     'customer_price_visibility_versions.dentists_see_prices':'boolean: casilla «Mis dentistas ven los precios» (respuesta 27c)',
   };
   const nombre=/(price|amount|total|importe|discount|surcharge|cost|fee|rate|pct|money|monto)/;
@@ -216,7 +217,6 @@ const MUTABLES={
   capture_prepared_file_contents:'contenido temporal; solo protege el borrado (capture_prepared_content_delete_guard)',
   catalog_price_reviews:'revisión de precios con estado',
   customer_branches:'maestro con revisión (guard_master_revision, deny_runtime_update)',
-  customer_segment_scopes:'alcance de segmento vigente',
   order_change_request_attachments:'solicitud de cambio con ciclo (guard_capture_change_request_attachment)',
   order_change_requests:'solicitud de cambio con ciclo (guard_capture_change_request y bitácora)',
   order_context_branch_scope:'alcance de contexto por sucursal',

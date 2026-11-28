@@ -11,12 +11,10 @@ const line = (changes = {}) => ({id: 'l1', concepto_id: 'c1', concepto_revision:
   clase: 'principal', unidad: 'pieza', cantidad: '2', precio_lista: '450.00',
   precio_especial: null, sin_cargo: false, referencias: {lista_id: 'lista', lista_revision: '1'}, ...changes});
 const input = () => ({politicas: {precios: {revision: '1'}},
-  dentista: {id: 'd1'}, segmento: null,
+  dentista: {id: 'd1'},
   trabajos: [{id: 'w1', revision: '1', tipo: 'fija', urgente: true, urgencia_pct: '30', lineas: [line()]}]});
 const quote = i => cotizarCaptura(owner, i);
 const rejects = (i, code) => assert.rejects(quote(i), e => e.code === code);
-const segment = changes => ({id: 's1', revision: '7', activo: true, pct: '10', paso: 'decena',
-  alcance: ['fija/principal'], excepciones: [], ...changes});
 
 test('§7.0 / S05, S43: recargo al final, textual, sin alterar entrada', async () => {
   const i = input(), before = structuredClone(i), r = await quote(i);
@@ -49,20 +47,15 @@ test('R111 / S31: la política de precios y todos sus campos son explícitos', a
   const i = input(); delete i.politicas.precios.revision;
   await rejects(i, 'CONFIGURACION_PENDIENTE');
 });
-test('C1: un segmento en la entrada ya no cambia el precio ni el origen (una sola lista)', async () => {
-  for (const paso of ['centavo', 'peso', 'decena']) {
-    const i = input(); i.segmento = segment({paso});
-    const r = await quote(i);
-    assert.equal(r.trabajos[0].lineas[0].precio_unitario, '450.00');
-    assert.equal(r.trabajos[0].lineas[0].origen, 'lista');
-  }
-  const i = input(); i.segmento = segment({excepciones: [{concepto_id: 'c2', precio: '350.00'}]});
+test('C1 (David, 2026-11-27): una sola lista de precios; el origen es la lista o el especial', async () => {
+  const i = input();
+  const r0 = await quote(i);
+  assert.equal(r0.trabajos[0].lineas[0].precio_unitario, '450.00');
+  assert.equal(r0.trabajos[0].lineas[0].origen, 'lista');
   i.trabajos[0].lineas = [line({precio_especial: '850.00'}),
     line({id: 'l2', concepto_id: 'c2', clase: 'extra', cantidad: '1', precio_lista: '400.00'})];
   const r = await quote(i);
   assert.deepEqual(r.trabajos[0].lineas.map(l => [l.precio_unitario, l.origen]), [['850.00', 'especial'], ['400.00', 'lista']]);
-  i.segmento = null;
-  assert.equal((await quote(i)).total, r.total);
 });
 test('S01–03: sin precio nunca equivale0; sin cargo explícito exige motivo', async () => {
   const i = input(); i.trabajos[0].lineas[0].precio_lista = null;
@@ -229,10 +222,11 @@ test('R93: trabajo sólo incluido conserva anotaciones sin inventar líneas con 
  const empty=input();empty.trabajos[0].lineas=[];await rejects(empty,'DATOS_INVALIDOS');
 });
 
-test('R95: precio guardado de concepto inactivo no recibe nuevamente el descuento de segmento',async()=>{
- const i=input();i.trabajos[0].urgente=false;i.trabajos[0].urgencia_pct=null;i.segmento=segment({pct:'20',paso:'centavo'});
- i.trabajos[0].lineas[0].precio_conservado={precio:'405.00',origen:'segmento (regla)',quote_revision:'3',referencias:{lista_id:'lista-original',segmento_revision:'7',politica_precios_revision:'1',precio_lista:'450.00',pct:'10',paso:'centavo'}};
+test('R95: precio guardado de concepto inactivo se conserva y no se vuelve a calcular; un origen de segmento ya no se admite',async()=>{
+ const i=input();i.trabajos[0].urgente=false;i.trabajos[0].urgencia_pct=null;
+ i.trabajos[0].lineas[0].precio_conservado={precio:'405.00',origen:'lista',quote_revision:'3',referencias:{lista_id:'lista-original',politica_precios_revision:'1',precio_lista:'450.00'}};
  i.trabajos[0].lineas[0].precio_lista='600.00';
  const r=await quote(i),l=r.trabajos[0].lineas[0];assert.equal(l.precio_unitario,'405.00');assert.equal(l.neto,'810.00');assert.equal(r.total,'810.00');
- assert.equal(l.carried_from_quote_revision,'3');assert.equal(l.origen,'segmento (regla)');assert.equal(l.origen_referencias.segmento_revision,'7');assert.equal(l.origen_referencias.pct,'10');
+ assert.equal(l.carried_from_quote_revision,'3');assert.equal(l.origen,'lista');assert.equal(l.origen_referencias.precio_lista,'450.00');
+ const viejo=input();viejo.trabajos[0].lineas[0].precio_conservado={precio:'405.00',origen:'regla-retirada',quote_revision:'3',referencias:{lista_id:'lista-original'}};await rejects(viejo,'DATOS_INVALIDOS');
 });

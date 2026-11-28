@@ -96,7 +96,7 @@ export async function leerHistoriaCaptura(c,config,auth,{orderId,contextId,befor
    adjustment_amount::text AS adjustment_amount,line_amount::text AS line_amount,price_status
    FROM order_price_lines WHERE laboratory_id=$1 AND order_id=$2 ORDER BY quote_revision,line_no`,[config.labId,orderId])).rows;
   const works=(await c.query(`SELECT qw.quote_revision::text AS revision,qw.work_id,w.position,qw.subtotal::text AS subtotal,
-   qw.dentist_discount_amount::text AS dentist_discount_amount,qw.urgency_amount::text AS urgency_amount,qw.total::text AS total
+   qw.urgency_amount::text AS urgency_amount,qw.total::text AS total
    FROM order_quote_works qw JOIN works w ON(w.laboratory_id,w.id)=(qw.laboratory_id,qw.work_id)
    WHERE qw.laboratory_id=$1 AND qw.order_id=$2 ORDER BY qw.quote_revision,w.position`,[config.labId,orderId])).rows;
   cancelled_quotes=quotes.map(q=>({...q,lines:lines.filter(l=>l.revision===q.revision),works:works.filter(w=>w.revision===q.revision)}));
