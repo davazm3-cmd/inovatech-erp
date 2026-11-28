@@ -7,7 +7,7 @@
 //  · Recepción lo registra; Caja lo valida después. Si Caja no ha validado al pasar a producción, la orden pasa con el
 //    descuento; si lo rechaza, el pago se reversa y se avisa a Dirección (aviso finanzas.anticipo_rechazado).
 //  · El porcentaje es un dato de Configuración (comercial.pago_anticipado) sin valor de fábrica: sin él no hay descuento.
-//  · Aplica igual a clínicas, doctores independientes y clientes técnicos.
+//  · Aplica igual a clínicas y doctores independientes (el técnico es un dentista más).
 import {randomUUID} from 'node:crypto';
 import {ApiError} from '../security.js';
 import {audit, notify, labToday, currentSettings} from '../comun.js';

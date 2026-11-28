@@ -3,6 +3,7 @@
 // verificador compara el catálogo contra esta lista. Una migración que conceda o retira privilegios del
 // runtime DEBE actualizar esta lista en el mismo cambio; si no, migrate/seed la rechazarán.
 //
+// retira (opcional): {table:[…], columns:{tabla:[columnas]}} objetos que la migración borra; se descuentan de lo declarado antes.
 // table: privilegios de tabla. columns: privilegios de columna sin el de tabla correspondiente.
 // lockedUpdate: tablas con UPDATE nominal (necesario para SELECT … FOR UPDATE/SHARE) cuyo cambio real impide el
 // disparador deny_runtime_update; se verifica también esa segunda capa.
@@ -15,6 +16,14 @@ import {readdir} from 'node:fs/promises';
 // directorio para que cada módulo mantenga su propio contrato sin editar este archivo. Sigue siendo una
 // transcripción explícita de los GRANT de la migración: nunca se deriva del catálogo que se valida.
 const MODERN = {};
+// Claves admitidas en un contrato PRIVILEGIOS: una desconocida (p. ej. un `retira` mal escrito) se ignoraría en silencio.
+export const CLAVES_CONTRATO = Object.freeze(['table', 'columns', 'lockedUpdate', 'guardedBy', 'retira']);
+export function validarClavesContrato(privilegios, nombre) {
+  const desconocidas = Object.keys(privilegios ?? {}).filter(k => !CLAVES_CONTRATO.includes(k));
+  if (desconocidas.length) {
+    throw new Error(`Contrato de privilegios inválido: ${nombre} declara claves desconocidas (${desconocidas.join(', ')}); admitidas: ${CLAVES_CONTRATO.join(', ')}`);
+  }
+}
 {
   const dir = new URL('./privilegios/', import.meta.url);
   const files = (await readdir(dir).catch(() => [])).filter(f => /^\d{3}_[a-z0-9_]+\.js$/.test(f)).sort();
@@ -23,6 +32,7 @@ const MODERN = {};
     if (typeof spec.MIGRACION !== 'string' || spec.MIGRACION !== file.replace(/\.js$/, '.sql') || !spec.PRIVILEGIOS) {
       throw new Error(`Contrato de privilegios inválido: ${file}`);
     }
+    validarClavesContrato(spec.PRIVILEGIOS, file);
     MODERN[spec.MIGRACION] = spec.PRIVILEGIOS;
   }
 }
@@ -33,6 +43,7 @@ export function modernRuntimeTables(appliedNames) {
     if (!applied.has(name)) continue;
     for (const [t, privileges] of Object.entries(spec.table ?? {})) (privileges.includes('SELECT') ? read : write).add(t);
     for (const [t, byPrivilege] of Object.entries(spec.columns ?? {})) (byPrivilege.SELECT ? read : write).add(t);
+    for (const t of spec.retira?.table ?? []) { read.delete(t); write.delete(t); }
   }
   for (const t of read) write.delete(t);
   return {read: [...read], write: [...write]};
@@ -110,6 +121,13 @@ export function expectedRuntimePrivileges(appliedNames) {
     }
     (spec.lockedUpdate ?? []).forEach(t => lockedUpdate.add(t));
     for (const [t, triggers] of Object.entries(spec.guardedBy ?? {})) guardedBy.set(t, [...(guardedBy.get(t) ?? []), ...triggers]);
+    // `retira`: objetos que esta migración borra (tablas y columnas); se quitan de lo acumulado por las anteriores.
+    for (const t of spec.retira?.table ?? []) {
+      table.delete(t); columns.delete(t); lockedUpdate.delete(t); guardedBy.delete(t);
+    }
+    for (const [t, cols] of Object.entries(spec.retira?.columns ?? {})) {
+      for (const set of columns.get(t)?.values() ?? []) cols.forEach(c => set.delete(c));
+    }
   }
   return {table, columns, lockedUpdate, guardedBy};
 }

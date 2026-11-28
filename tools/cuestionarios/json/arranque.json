@@ -2,7 +2,7 @@
  "slug": "arranque",
  "area": "Arranque",
  "intro": "Lo necesario para arrancar el sistema: la lista y la lista de archivos y datos que el laboratorio debe mandar. Marque «Ya lo mandé» cuando envíe cada uno; se guarda solo.",
- "generado": "2026-11-10",
+ "generado": "2026-11-27",
  "abiertas": [],
  "entregas": [
   {
@@ -43,7 +43,7 @@
   {
    "key": "ENT-COB-02",
    "id": "COB-02",
-   "texto": "Nombres de los 2 doctores que pagan cada semana"
+   "texto": "Nombres de los 2 doctores que pagan cada semana (irán al grupo de pago «Pago semanal», C11)"
   },
   {
    "key": "ENT-COM-01",
@@ -141,6 +141,11 @@
    "id": "COB-04",
    "decision": "Laboratorio, 2026-11-10: el pago anticipado cubre la orden completa. «Sin adeudo» = sin ningún saldo pendiente, vencido o no (C10; 2026-11-10: «No debe deber NADA»)",
    "estado": "por construir con C2"
+  },
+  {
+   "id": "COB-05",
+   "decision": "2026-11-19: grupos de pago asignados en Configuración por Dirección o Administración. «Volumen» (las dos clínicas de cobro mensual de C4): cobro mensual y descuento fijo aunque tengan adeudo, con el mismo % del pronto pago. «Pago semanal» (los dos doctores de COB-02): sin descuento fijo. Sin grupo: la regla general (lista; descuento solo con pronto pago). Un solo grupo a la vez; nunca dos descuentos. Excepción a ARR-02 y C10 para «Volumen»; completa C4 y COB-02",
+   "estado": "por construir"
   },
   {
    "id": "ACC-05",

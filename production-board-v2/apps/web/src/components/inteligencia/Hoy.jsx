@@ -21,7 +21,7 @@ import { etiquetaDiasAtraso } from '@/components/ordenes/plazos';
 const etiquetaColumna = (c, data) => (data?.atraso_habiles && c.etiquetaHabiles ? c.etiquetaHabiles : c.etiqueta);
 
 const TIPO_CLIENTE = { clinic: 'Clínica', independent_dentist: 'Dentista independiente' };
-const ESTADO_CLIENTE = { activo: 'Activo', prospecto: 'Prospecto', suspendido: 'Suspendido', inactivo: 'Inactivo' };
+const ESTADO_CLIENTE = { activo: 'Activo', prospecto: 'Prospecto', suspendido: 'Suspendido', inactivo: 'Baja' };
 
 // Columnas de cada hoja de alerta. `detalle` arma la ficha de una fila (sin datos del paciente).
 const HOJAS = {

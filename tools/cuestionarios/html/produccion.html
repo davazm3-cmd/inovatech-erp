@@ -1,0 +1,284 @@
+<title>Producción Inovatech · Preguntas</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400&family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&display=swap">
+<style>
+/* Layout: una columna de lectura con lo que falta contestar; cada pregunta es una ficha con opciones y campo libre. */
+:root{
+  --bg:#f5f7f8; --panel:#ffffff; --ink:#18232a; --muted:#5b6a73; --line:#d9e1e5;
+  --accent:#0d6e7a; --accent-soft:#e2f1f2; --accent-ink:#ffffff;
+  --ok:#2f7d4f; --ok-soft:#e3f2e8; --warn:#9a6a12; --warn-soft:#f8efd9;
+  --font-display:"Bricolage Grotesque","Avenir Next","Segoe UI",system-ui,sans-serif;
+  --font-body:"Atkinson Hyperlegible","Segoe UI",system-ui,sans-serif;
+  --r:10px;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#10171b; --panel:#172126; --ink:#e3eaed; --muted:#97a8b0; --line:#2a3840;
+  --accent:#5cc3cd; --accent-soft:#16343a; --accent-ink:#0b1c20;
+  --ok:#74c895; --ok-soft:#183324; --warn:#e2b45c; --warn-soft:#3a2e15; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#10171b; --panel:#172126; --ink:#e3eaed; --muted:#97a8b0; --line:#2a3840;
+  --accent:#5cc3cd; --accent-soft:#16343a; --accent-ink:#0b1c20;
+  --ok:#74c895; --ok-soft:#183324; --warn:#e2b45c; --warn-soft:#3a2e15; color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--ink);font-family:var(--font-body);font-size:16px;line-height:1.55;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:20px 56px}
+h1,h2,h3{font-family:var(--font-display);text-wrap:balance;margin:0;line-height:1.2}
+.wrap{max-width:860px;margin:0 auto;display:flex;flex-direction:column;gap:18px}
+header.top h1{font-size:1.75rem;font-weight:700}
+header.top p{margin:6px 0 0;color:var(--muted);max-width:64ch}
+.progreso{display:flex;gap:8px 16px;flex-wrap:wrap;align-items:center;font-size:.92rem;color:var(--muted)}
+.progreso b{color:var(--ink);font-variant-numeric:tabular-nums}
+.barra{flex:1 1 160px;height:8px;background:var(--line);border-radius:99px;overflow:hidden;min-width:120px}
+.barra i{display:block;height:100%;background:var(--ok);width:0;transition:width .3s}
+.guardado{font-size:.85rem}
+.progreso [hidden]{display:none}
+.aviso{background:var(--warn-soft);border-radius:var(--r);padding:10px 14px;font-size:.92rem}
+.grupo{display:grid;gap:14px}
+.grupo>.rotulo{display:grid;gap:2px;padding-top:10px}
+.grupo>.rotulo h2{font-size:1.25rem}
+.grupo>.rotulo p{margin:0;color:var(--muted);font-size:.92rem}
+article.ficha{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:22px clamp(14px,3vw,28px);display:grid;gap:16px;min-width:0}
+.meta{display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:.82rem}
+.chip{border:1px solid var(--line);border-radius:999px;padding:2px 10px;color:var(--muted);font-variant-numeric:tabular-nums}
+article.ficha h3{font-size:1.3rem}
+.pregunta{margin:0;font-size:1.05rem;font-weight:700;max-width:66ch}
+.hoy{background:var(--bg);border-radius:8px;padding:10px 14px;font-size:.93rem;max-width:72ch;overflow-wrap:anywhere}
+.hoy h4,.sub h4{margin:0 0 2px;font-family:var(--font-body);font-size:.76rem;text-transform:uppercase;letter-spacing:.07em;color:var(--accent)}
+.hoy p{margin:0}
+.explica{border-left:3px solid var(--accent);padding:2px 0 2px 14px;max-width:70ch;display:grid;gap:8px}
+.explica h4{margin:0;font-family:var(--font-body);font-size:.76rem;text-transform:uppercase;letter-spacing:.07em;color:var(--accent)}
+.explica p{margin:0}
+.subs{display:grid;gap:12px}
+.sub{display:grid;gap:6px;min-width:0}
+.sub label{font-weight:700;display:flex;gap:8px;max-width:66ch}
+.sub label .k{color:var(--accent);flex:none}
+.opciones{display:grid;gap:8px}
+.opciones h4{margin:0;font-family:var(--font-body);font-size:.76rem;text-transform:uppercase;letter-spacing:.07em;color:var(--muted)}
+.op{font:inherit;text-align:left;display:flex;gap:12px;align-items:flex-start;width:100%;color:var(--ink);background:var(--panel);
+  border:1.5px solid var(--line);border-radius:var(--r);padding:12px 14px;cursor:pointer;min-width:0}
+.op:hover{border-color:var(--accent)}
+.op[aria-checked="true"]{border-color:var(--accent);background:var(--accent-soft)}
+.op .letra{flex:none;width:28px;height:28px;border-radius:50%;border:1.5px solid var(--line);display:grid;place-items:center;font-weight:700;font-size:.9rem}
+.op[aria-checked="true"] .letra{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+.op .txt{overflow-wrap:anywhere;min-width:0}
+.rec{margin-left:8px;font-size:.7rem;text-transform:uppercase;letter-spacing:.06em;background:var(--ok-soft);color:var(--ok);border-radius:999px;padding:1px 8px;vertical-align:middle}
+.nota-op{margin:0;font-size:.88rem;color:var(--muted)}
+.comentario label{font-weight:700;display:block;margin-bottom:6px}
+textarea,input[type=text]{width:100%;font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:10px;resize:vertical}
+textarea{min-height:76px}
+.sub textarea{min-height:60px}
+textarea:focus-visible,button:focus-visible,input:focus-visible,a:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.pie-ficha{display:flex;flex-wrap:wrap;gap:6px 16px;justify-content:space-between;font-size:.85rem;color:var(--muted)}
+.estado.err{color:var(--warn);font-weight:700}
+.rel{font-size:.85rem;color:var(--muted)}
+.pista{margin:0;color:var(--muted);max-width:70ch}
+.entrega{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:14px 16px;display:grid;gap:10px;min-width:0}
+.entrega.listo{border-color:var(--ok)}
+.entrega .ck{display:flex;gap:12px;align-items:flex-start;cursor:pointer}
+.entrega .ck input{accent-color:var(--accent);width:20px;height:20px;margin-top:3px;flex:none}
+.entrega .ck .cab{display:grid;gap:2px;min-width:0}
+.entrega .ck .cab b{font-variant-numeric:tabular-nums}
+.entrega .ck .cab span{overflow-wrap:anywhere}
+footer.pie{color:var(--muted);font-size:.85rem;border-top:1px solid var(--line);padding-top:14px}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+<div class="wrap">
+  <header class="top">
+    <h1>Producción: preguntas para el laboratorio</h1>
+    <p>Productos, rutas, áreas, tiempos, pruebas, calidad y pago al personal. Elija la opción que mejor describa cómo trabajan o escriba su propia respuesta en «Otra / comentario». Todo se guarda solo.</p>
+  </header>
+  <div class="progreso"><b id="cuenta">…</b><div class="barra" aria-hidden="true"><i id="barra"></i></div><span class="guardado" id="guardado" aria-live="polite">Se guarda solo</span></div>
+  <div class="aviso" id="aviso" hidden></div>
+  <div id="panel-contestar" style="display:flex;flex-direction:column;gap:22px"></div>
+  <footer class="pie">Actualizado el 2026-11-27</footer>
+</div>
+<script id="datos" type="application/json">{"slug":"produccion","area":"Producción","intro":"Productos, rutas, áreas, tiempos, pruebas, calidad y pago al personal. Elija la opción que mejor describa cómo trabajan o escriba su propia respuesta en «Otra / comentario». Todo se guarda solo.","generado":"2026-11-27","abiertas":[{"id":"PRO-33","docId":"PRO-33","prioridad":"P1","titulo":"Productos y rutas","explica":[],"pregunta":"Ya tenemos sus hojas de zirconio y disilicato, metal-porcelana, metal-cerámico y NPG, cerómero, sobre implante, removibles y placas. Falta confirmar:","incisos":[{"k":"a","texto":"¿La carilla de porcelana sigue el flujo de disilicato?"},{"k":"b","texto":"¿El inlay de cerámica o de resina sigue el de disilicato?"},{"k":"c","texto":"¿Las prótesis totales y parciales siguen el de «Placas»?"},{"k":"d","texto":"¿Qué flujo siguen las prótesis flexibles y los rebases?"},{"k":"e","texto":"¿El encerado y el diseño diagnóstico tienen flujo propio o van dentro del trabajo principal, como los modelos?"}],"hoy":"Las hojas del laboratorio del 2026-11-03 («Flujos de producción del laboratorio») ya dan los flujos de zirconio y disilicato, metal-porcelana, metal-cerámico y NPG (incrustaciones y coronas de metal), cerómero, sobre implante, removibles y placas; la lista de precios llama «placa total» a la prótesis total. No dicen nada de la carilla, el inlay de cerámica o resina, las flexibles, los rebases, el encerado ni el diseño diagnóstico. No manejan guardas ni ortodoncia y los modelos van dentro de cada línea.","opciones":[{"clave":"A","titulo":"Sí, como dicen las preguntas","sugerida":true},{"clave":"B","titulo":"No, les explicamos cómo (escríbalo en el comentario)","sugerida":false}],"notaOpciones":""},{"id":"PRO-02","docId":"PRO-02","prioridad":"P1","titulo":"Áreas","explica":[],"pregunta":"¿Qué áreas de trabajo tienen y en qué orden pasa un caso por ellas? ¿Coordinación es un área? Sus hojas nombran un «Área de cerámica» y un «Área de ajuste, maquillaje y pulido»: ¿son dos áreas con personas distintas, o la cerámica (maquillaje y estratificado de zirconio y disilicato, y montaje de porcelana sobre metal) se hace en el mismo lugar que el ajuste?","incisos":[],"hoy":"Hoy el sistema tiene 11 áreas (10 más Cerámica); Colado quedó desactivada. El colado y la recuperación del metal ya quedaron en Ajuste, porque la técnica de Ajuste hace todo el colado. En la visita, el ajuste y maquillaje de zirconio lo hacían las técnicas de cerámica. Falta el orden real.","opciones":[{"clave":"A","titulo":"Dejar las 10 áreas actuales y Cerámica aparte","sugerida":true},{"clave":"B","titulo":"Agregar áreas propias (Coordinación, Metal, Porcelana)","sugerida":false},{"clave":"C","titulo":"Cerámica es la misma área que Ajuste","sugerida":false}],"notaOpciones":""},{"id":"PRO-20","docId":"PRO-20","prioridad":"P1","titulo":"Captura de la orden","explica":[],"pregunta":"Para aprobar una orden, ¿qué datos deben venir sí o sí en cada tipo de trabajo: Fija, Removible, Implante y Barras (color en coronas, arcada en totales, plataforma en implantes…)? Los de las barras ya nos los dieron aparte.","incisos":[],"hoy":"Hoy el sistema no revisa qué datos trae cada producto: la orden se aprueba sin comprobarlos.","opciones":[{"clave":"A","titulo":"Pedir un conjunto mínimo para todos","sugerida":false},{"clave":"B","titulo":"Lista de datos obligatorios por producto","sugerida":true}],"notaOpciones":""},{"id":"PRO-17","docId":"PRO-17","prioridad":"P1","titulo":"Pruebas del dentista","explica":[],"pregunta":"Cuando una prueba regresa del dentista, ¿a qué paso vuelve el trabajo si viene aprobada, si viene con cambios y si viene rechazada?","incisos":[],"hoy":"La prueba sale por Logística como una entrega normal y, al regresar, pasa por Recepción. Sus hojas ya dicen: sin cambios, sigue al área siguiente (Cerámica o Placas); con cambios, vuelve a Diseño y se reimprime (metal). Falta a dónde va una prueba rechazada. Los días que el dentista tiene la prueba recorren la fecha de entrega (ya decidido).","opciones":[{"clave":"A","titulo":"Regreso fijo por resultado","sugerida":true},{"clave":"B","titulo":"El responsable elige el paso de regreso cada vez","sugerida":false},{"clave":"C","titulo":"Sale y regresa de otra forma (indíquela)","sugerida":false}],"notaOpciones":""},{"id":"PRO-08","docId":"PRO-08","prioridad":"P2","titulo":"Plazos y calendario (lo que falta)","explica":[],"pregunta":"","incisos":[{"k":"a","texto":"¿Cuántas horas antes de la fecha de entrega quieren que el trabajo se marque «en riesgo»?"},{"k":"b","texto":"¿Los sábados y los días feriados cuentan para la fecha de entrega?"}],"hoy":"La jornada es de lunes a viernes con los feriados de la ley laboral (turno de 9.5 h con 8.5 h efectivas). Las horas para marcar un trabajo «en riesgo» todavía no las ha dado el laboratorio. Los plazos por línea ya están decididos (5/7/10 días).","opciones":[{"clave":"A","titulo":"Lunes a viernes y feriados de ley, como hoy","sugerida":true},{"clave":"B","titulo":"Otro calendario (indíquelo)","sugerida":false}],"notaOpciones":""},{"id":"ESC-A1","docId":"ESC-A1","prioridad":"P1","titulo":"Quién registra el paso","explica":[],"pregunta":"¿Quién escanea en cada estación: el técnico que hace el paso o una persona por área? ¿Se anota quién hizo cada paso al completarlo o después en Destajo?","incisos":[],"hoy":"El escáner identifica al técnico por gafete. El sistema puede anotar quién participó al completar un paso, pero hoy ni el tablero ni el escáner lo piden; hoy se registra después en Destajo (Coordinación).","opciones":[{"clave":"A","titulo":"El técnico escanea su paso y se anota al completar","sugerida":true},{"clave":"B","titulo":"Una persona por área escanea","sugerida":false},{"clave":"C","titulo":"Se anota después en Destajo, como hoy","sugerida":false}],"notaOpciones":""},{"id":"CAL-06","docId":"CAL-06","prioridad":"P1","titulo":"Rechazos y regresos de Calidad","explica":[],"pregunta":"","incisos":[{"k":"a","texto":"¿Cómo clasifican los rechazos (categorías)?"},{"k":"b","texto":"¿Por qué regresa un trabajo a un paso anterior? Lista de causas por paso (al menos Diseño y Fresado)."},{"k":"c","texto":"¿Por qué se gasta más material de lo previsto?"}],"hoy":"Hoy el sistema solo tiene valores de muestra, no los del laboratorio: 4 causas de regreso (ya hay respuesta parcial: regresos por fractura e indicación no respetada; falta la lista completa), cinco categorías de rechazo (ajuste, oclusión, estética, material e identificación) y cuatro motivos de consumo extra; sin elegir un motivo no se registra el consumo extra.","opciones":[{"clave":"A","titulo":"Listas cortas generales","sugerida":false},{"clave":"B","titulo":"Listas por paso","sugerida":true}],"notaOpciones":""},{"id":"PRO-19","docId":"PRO-19","prioridad":"P2","titulo":"Rutas alternas","explica":[],"pregunta":"Para cada producto, ¿hay otras formas válidas de fabricarlo?","incisos":[{"k":"a","texto":"Metal: su hoja 3 dice que la corona de metal cerámico se imprime y que la incrustación de metal cerámico y el NPG se cuelan. ¿Alguna vez cuelan una corona de metal cerámico? ¿Alguna vez imprimen NPG?"},{"k":"b","texto":"Si llega un archivo STL en lugar de modelos de yeso, pasa de Recepción a Escaneo y se imprimen modelos de resina: ¿se saltan la Delimitación y los Dados?"},{"k":"c","texto":"En cada caso, ¿qué dice la orden para saber qué camino toma?"}],"hoy":"Hoy cada producto tiene una sola ruta; la de metal se deduce del producto. El caso de yeso o STL quedó como nota en cada ruta, no como paso, porque el tablero obliga a pasar por todos los pasos.","opciones":[{"clave":"A","titulo":"Una sola ruta por producto y lo demás como nota (raro)","sugerida":false},{"clave":"B","titulo":"Declarar rutas alternas o pasos donde existan","sugerida":true}],"notaOpciones":""},{"id":"PRO-65","docId":"PRO-65","prioridad":"P2","titulo":"Removibles y Placas","explica":[],"pregunta":"En Removibles y Placas el trabajo se procesa según la prueba: esqueleto y rodillos, dientes, terminado.","incisos":[{"k":"a","texto":"¿En qué orden pasan las órdenes por Placas?"},{"k":"b","texto":"¿Cada una de esas pruebas sale al dentista y regresa (varias idas y vueltas en la misma orden), o se entregan juntas?"}],"hoy":"La ruta de Removible tiene una sola salida a prueba (esqueleto) y después Placas con todo lo demás. Ya se sabe por sus hojas: dos etapas separadas, las pruebas van y vuelven de la clínica y «tadillo» es «rodillos».","opciones":[{"clave":"A","titulo":"Varias idas y vueltas, cada prueba un paso separado","sugerida":true},{"clave":"B","titulo":"Una sola salida a prueba y un solo paso por bloque","sugerida":false}],"notaOpciones":""},{"id":"PRO-56","docId":"PRO-56","prioridad":"P2","titulo":"Prueba del diseño","explica":[],"pregunta":"Después del diseño hay dos caminos: si el dentista pide ver el diseño va a la clínica y si no va a Fresado. ¿Cómo se sabe en la orden que pidió verlo y quién lo envía y recibe la respuesta?","incisos":[],"hoy":"Hoy, si el dentista pide ver el diseño, se maneja como una prueba; no está definido si cuenta como una prueba.","opciones":[{"clave":"A","titulo":"Contar como prueba","sugerida":true},{"clave":"B","titulo":"Revisión aparte sin detener la fecha","sugerida":false}],"notaOpciones":""},{"id":"PRO-60","docId":"PRO-60","prioridad":"P2","titulo":"Provisionales","explica":[],"pregunta":"Las hojas del 31 de octubre no traen provisionales. ¿Siguen estos pasos: Recepción, Escaneo, Diseño, Dados, Fresado o impresión, Ajuste y pulido, Control de calidad, Logística y entrega? Si no, anote los pasos en orden. ¿Lleva Delimitación de modelos como las coronas?","incisos":[],"hoy":"El sistema tiene la ruta Resina / Provi de 8 pasos de su lámina del 16 de octubre; sus hojas del 31 de octubre no la traen, y ustedes nos confirmaron que hacen provisionales.","opciones":[{"clave":"A","titulo":"Los pasos están bien","sugerida":true},{"clave":"B","titulo":"Los pasos cambiaron (anótelos en orden)","sugerida":false}],"notaOpciones":""},{"id":"PRO-47","docId":"PRO-47","prioridad":"P2","titulo":"Articulado","explica":[],"pregunta":"Cuando no se puede revisar la mordida con los modelos, piden «un día de articulado». ¿Ese día se cobra aparte?","incisos":[],"hoy":"Administración puede cambiar la fecha con motivo y se avisa a la clínica; no existe el motivo «día de articulado» ni un concepto de cobro para él.","opciones":[{"clave":"A","titulo":"Motivo propio de cambio de fecha, sin cobro","sugerida":true},{"clave":"B","titulo":"Motivo propio y se cobra (precio en el comentario)","sugerida":false},{"clave":"C","titulo":"Usar un motivo genérico","sugerida":false}],"notaOpciones":""},{"id":"PRO-40","docId":"PRO-40","prioridad":"P2","titulo":"Trabajos detenidos","explica":[],"pregunta":"¿Por qué motivos detienen un trabajo (falta material, espera de la clínica, avería, otro)? ¿Después de cuántas horas detenido quieren un aviso?","incisos":[],"hoy":"Hoy la espera existe, pero el motivo se escribe en texto libre, sin lista fija y sin plazo máximo antes de avisar.","opciones":[{"clave":"A","titulo":"Lista de motivos y plazo","sugerida":true},{"clave":"B","titulo":"Texto libre como hoy","sugerida":false}],"notaOpciones":""},{"id":"PRO-34","docId":"PRO-34","prioridad":"P2","titulo":"Revisiones de Calidad","explica":[],"pregunta":"Además de la inspección final:","incisos":[{"k":"a","texto":"la lámina de Removible dice «control de calidad en cada etapa»: ¿cada técnico revisa su propio paso al terminarlo, o hay inspecciones registradas por etapa?"},{"k":"b","texto":"¿Hacen algún trabajo a la pieza después de la inspección final y se vuelve a inspeccionar?"},{"k":"c","texto":"La verificación de la «caja completa» de Coordinación, ¿es un paso formal? ¿Quién firma qué y qué pasa si falta un sello?"}],"hoy":"Solo se registra la inspección del área de Control de calidad. Sus hojas del 3 de noviembre dicen que Removibles tiene un Control de calidad por etapa (al terminar la prueba de esqueleto y al final). El sistema permite trabajar la pieza después de la inspección sin volver a inspeccionar, y la verificación de caja completa no existe como paso.","opciones":[{"clave":"A","titulo":"Todo informal como hoy: autorrevisión, sin reinspección ni paso de caja completa","sugerida":false},{"clave":"B","titulo":"Inspección registrada por etapa y reinspección obligatoria tras cualquier retoque","sugerida":false},{"clave":"C","titulo":"Inspección registrada por etapa, reinspección obligatoria tras cualquier retoque y paso formal de caja completa","sugerida":false}],"notaOpciones":""},{"id":"D-DES-02","docId":"D-DES-02","prioridad":"P2","titulo":"Pago al ayudante","explica":[],"pregunta":"","incisos":[{"k":"a","texto":"¿El ayudante cobra un porcentaje de lo que vale el paso o su propia tarifa? ¿Qué porcentaje?"},{"k":"b","texto":"Si dos técnicos hacen el mismo paso, ¿cómo se reparte el pago?"}],"hoy":"Se reparte por porcentaje (hoy 30 %, un valor de muestra); el responsable recibe el resto. Existe una tarifa de ayudante, pero no se usa en el cálculo. «Trabajo compartido» 50/50 solo por enfermedad, con avance confirmado por la jefa de producción (ya respondido por ustedes).","opciones":[{"clave":"A","titulo":"Porcentaje del monto del paso","sugerida":true},{"clave":"B","titulo":"Tarifa propia de ayudante","sugerida":false},{"clave":"C","titulo":"50/50 entre los dos técnicos","sugerida":false},{"clave":"D","titulo":"El responsable decide el reparto","sugerida":false}],"notaOpciones":""}],"entregas":[]}</script>
+<script>
+(function(){
+  const DATA = JSON.parse(document.getElementById('datos').textContent);
+  const ROL = 'laboratorio';
+  const $ = s => document.querySelector(s);
+  const el = (tag, attrs = {}, ...hijos) => {
+    const n = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs)) {
+      if (k === 'class') n.className = v; else if (k === 'text') n.textContent = v;
+      else if (k.startsWith('on')) n.addEventListener(k.slice(2), v); else n.setAttribute(k, v);
+    }
+    for (const h of hijos) if (h != null) n.append(h);
+    return n;
+  };
+  let db = null, puedeEscribir = true;
+  const docs = {};      // respuestas leídas de la base, por id de documento
+  const fichas = {};    // docId -> {aplicar, contada, ...}
+  const cola = {};      // docId -> promesa (una escritura a la vez por documento)
+  const docId = k => k + '--' + ROL;
+  const hora = () => new Date().toLocaleTimeString('es-MX', {hour: '2-digit', minute: '2-digit'});
+
+  function estadoGlobal(txt, err){ const g = $('#guardado'); g.textContent = txt; g.style.color = err ? 'var(--warn)' : 'var(--muted)'; }
+
+  async function escribir(key, datos, estadoEl){
+    if (!db || !puedeEscribir){ estadoEl.textContent = 'No se pudo guardar: esta página no tiene acceso para escribir.'; estadoEl.className = 'estado err'; return; }
+    estadoEl.className = 'estado'; estadoEl.textContent = 'Guardando…'; estadoGlobal('Guardando…');
+    const previa = cola[key] || Promise.resolve();
+    cola[key] = previa.then(async () => {
+      try {
+        await db.collection('respuestas').doc(docId(key)).set(datos);
+        docs[docId(key)] = datos;
+        estadoEl.textContent = 'Guardado a las ' + hora() + '.'; estadoGlobal('Todo guardado a las ' + hora());
+      } catch (e) {
+        const c = e && e.code;
+        if (c === 'permission_denied' || c === 'invalid_argument') puedeEscribir = false;
+        estadoEl.className = 'estado err';
+        estadoEl.textContent = c === 'permission_denied' ? 'Esta cuenta solo puede leer. Pida acceso de edición a David.' : 'No se guardó (' + (c || 'error') + '). Intente de nuevo en un momento.';
+        estadoGlobal('Algo no se guardó', true);
+      }
+      pintarCuenta();
+    });
+  }
+
+  // ---------- Fichas de preguntas ----------
+  function fichaPregunta(q){
+    const key = q.docId;
+    const est = {opcion: '', comentario: '', incisos: {}};
+    let temp = null, sucio = false;
+    const estado = el('span', {class: 'estado', text: 'Sin respuesta todavía.'});
+    const guardar = () => {
+      clearTimeout(temp); sucio = false;
+      const vacia = !est.opcion && !est.comentario.trim() && !Object.values(est.incisos).some(v => v.trim());
+      if (vacia && !docs[docId(key)]) { estado.textContent = 'Sin respuesta todavía.'; pintarCuenta(); return; }
+      const d = {tema: key, rol: ROL, area: DATA.slug, opcion: est.opcion, comentario: est.comentario.trim(), actualizado: new Date().toISOString()};
+      if (q.incisos.length) d.incisos = Object.fromEntries(q.incisos.map(i => [i.k, (est.incisos[i.k] || '').trim()]));
+      escribir(key, d, estado);
+    };
+    const programar = () => { sucio = true; estado.className = 'estado'; estado.textContent = 'Escribiendo…'; clearTimeout(temp); temp = setTimeout(guardar, 900); pintarCuenta(); };
+
+    const art = el('article', {class: 'ficha', id: 'p-' + key});
+    art.append(el('div', {class: 'meta'}, el('span', {class: 'chip', text: q.id}), el('span', {class: 'chip', text: 'Prioridad ' + q.prioridad})));
+    art.append(el('h3', {text: q.titulo}));
+    if (q.explica && q.explica.length) art.append(el('div', {class: 'explica'}, el('h4', {text: 'Para entender la pregunta'}), ...q.explica.map(t => { const m = t.match(/^\*\*(.+?)\*\*\s*/); return m ? el('p', {}, el('b', {text: m[1]}), ' ' + t.slice(m[0].length)) : el('p', {text: t}); })));
+    if (q.pregunta) art.append(el('p', {class: 'pregunta', text: q.pregunta}));
+    const refs = {};
+    if (q.incisos.length){
+      const subs = el('div', {class: 'subs'});
+      for (const i of q.incisos){
+        const id = 'i-' + key + '-' + i.k;
+        const ta = el('textarea', {id, placeholder: 'Su respuesta al inciso (' + i.k + ')'});
+        ta.addEventListener('input', () => { est.incisos[i.k] = ta.value; programar(); });
+        ta.addEventListener('blur', () => { if (sucio) guardar(); });
+        refs['i' + i.k] = ta;
+        subs.append(el('div', {class: 'sub'}, el('label', {for: id}, el('span', {class: 'k', text: '(' + i.k + ')'}), el('span', {text: i.texto})), ta));
+      }
+      art.append(subs);
+    }
+    if (q.hoy) art.append(el('div', {class: 'hoy'}, el('h4', {text: 'Hoy el sistema…'}), el('p', {text: q.hoy})));
+    const botones = [];
+    if (q.opciones.length){
+      const cont = el('div', {class: 'opciones', role: 'radiogroup', 'aria-label': 'Opciones para ' + q.id});
+      cont.append(el('h4', {text: 'Elija una opción'}));
+      for (const o of q.opciones){
+        const b = el('button', {type: 'button', class: 'op', role: 'radio', 'aria-checked': 'false', 'data-k': o.clave},
+          el('span', {class: 'letra', 'aria-hidden': 'true'}),
+          el('span', {class: 'txt'}, o.titulo, o.sugerida ? el('span', {class: 'rec', text: 'Sugerida'}) : null));
+        b.addEventListener('click', () => { est.opcion = est.opcion === o.clave ? '' : o.clave; marcar(); guardar(); });
+        botones.push(b); cont.append(b);
+      }
+      if (q.notaOpciones) cont.append(el('p', {class: 'nota-op', text: 'Además: ' + q.notaOpciones + '.'}));
+      art.append(cont);
+    }
+    const marcar = () => botones.forEach(b => b.setAttribute('aria-checked', String(b.dataset.k === est.opcion)));
+    const cid = 'c-' + key;
+    const com = el('textarea', {id: cid, placeholder: 'Escriba aquí su propia respuesta, excepciones o lo que falte.'});
+    com.addEventListener('input', () => { est.comentario = com.value; programar(); });
+    com.addEventListener('blur', () => { if (sucio) guardar(); });
+    art.append(el('div', {class: 'comentario'}, el('label', {for: cid, text: 'Otra / comentario'}), com));
+    art.append(el('div', {class: 'pie-ficha'}, estado));
+
+    const contada = () => !!(est.opcion || est.comentario.trim() || Object.values(est.incisos).some(v => v.trim()));
+    const aplicar = d => {
+      if (sucio || (d && document.activeElement && art.contains(document.activeElement) && document.activeElement.tagName === 'TEXTAREA')) { pintarCuenta(); return; }
+      est.opcion = d ? d.opcion || '' : ''; est.comentario = d ? d.comentario || '' : ''; est.incisos = Object.assign({}, d && d.incisos);
+      com.value = est.comentario; for (const i of q.incisos) refs['i' + i.k].value = est.incisos[i.k] || '';
+      marcar();
+      if (d && d.actualizado){ estado.className = 'estado'; estado.textContent = 'Guardado el ' + new Date(d.actualizado).toLocaleString('es-MX', {dateStyle: 'medium', timeStyle: 'short'}) + '.'; }
+    };
+    fichas[key] = {contada, aplicar};
+    return art;
+  }
+
+  // ---------- Entregas (casilla «ya lo mandé») ----------
+  const entregas = {};
+  function fichaEntrega(e){
+    const key = e.key; const est = {enviado: false, nota: ''}; let temp = null;
+    const estado = el('span', {class: 'estado', text: ''});
+    const caja = el('div', {class: 'entrega'});
+    const guardar = () => { clearTimeout(temp);
+      escribir(key, {tema: key, rol: ROL, area: DATA.slug, tipo: 'entrega', enviado: est.enviado, nota: est.nota.trim(), actualizado: new Date().toISOString()}, estado); };
+    const ck = el('input', {type: 'checkbox', id: 'k-' + key});
+    ck.addEventListener('change', () => { est.enviado = ck.checked; caja.classList.toggle('listo', est.enviado); guardar(); });
+    const nota = el('input', {type: 'text', id: 'n-' + key, maxlength: '300', placeholder: 'Opcional: fecha de envío o comentario'});
+    nota.addEventListener('input', () => { est.nota = nota.value; estado.textContent = 'Escribiendo…'; clearTimeout(temp); temp = setTimeout(guardar, 900); });
+    nota.addEventListener('blur', () => { if (temp) guardar(); });
+    caja.append(el('label', {class: 'ck', for: 'k-' + key}, ck, el('span', {class: 'cab'}, e.id ? el('b', {text: e.id}) : null, el('span', {text: e.texto}))),
+      nota, el('div', {class: 'pie-ficha'}, estado, el('span', {class: 'rel', text: 'Marque «Ya lo mandé» cuando lo envíe.'})));
+    entregas[key] = {enviado: () => est.enviado, aplicar: d => {
+      if (temp || (document.activeElement === nota)) { pintarCuenta(); return; }
+      est.enviado = !!(d && d.enviado); est.nota = d ? d.nota || '' : ''; ck.checked = est.enviado; nota.value = est.nota; caja.classList.toggle('listo', est.enviado);
+      if (d && d.actualizado) estado.textContent = 'Guardado el ' + new Date(d.actualizado).toLocaleString('es-MX', {dateStyle: 'medium', timeStyle: 'short'}) + '.';
+    }};
+    return caja;
+  }
+
+  function pintarCuenta(){
+    const total = DATA.abiertas.length;
+    // Sin preguntas no se muestra «0 de 0»; el aviso de guardado (#guardado) sigue visible para las entregas.
+    $('#cuenta').hidden = !total; $('#barra').parentNode.hidden = !total;
+    const hechas = DATA.abiertas.filter(q => fichas[q.docId] && fichas[q.docId].contada()).length;
+    $('#cuenta').textContent = hechas + ' de ' + total + ' contestadas';
+    $('#barra').style.width = (total ? 100 * hechas / total : 0) + '%';
+    if (DATA.entregas.length){
+      const n = DATA.entregas.filter(e => entregas[e.key] && entregas[e.key].enviado()).length;
+      $('#cuenta-ent').textContent = n + ' de ' + DATA.entregas.length + ' entregas enviadas';
+    }
+  }
+
+  // ---------- Pintar ----------
+  const GRUPOS = [['P1', 'Necesarias para arrancar', 'Sin estas respuestas el sistema no puede arrancar.'],
+                  ['P2', 'Después del arranque', 'Mejoras que se pueden contestar con más calma.'],
+                  ['P3', 'Si da tiempo', 'Deseables; no detienen nada.']];
+  const porContestar = $('#panel-contestar');
+  for (const [p, tit, expl] of GRUPOS){
+    const qs = DATA.abiertas.filter(q => q.prioridad === p); if (!qs.length) continue;
+    const g = el('section', {class: 'grupo', 'aria-label': tit}, el('div', {class: 'rotulo'}, el('h2', {text: tit}), el('p', {text: expl + ' (' + qs.length + ')'})));
+    for (const q of qs) g.append(fichaPregunta(q));
+    porContestar.append(g);
+  }
+  if (!DATA.abiertas.length) porContestar.append(el('p', {class: 'pista', text: DATA.entregas.length ? 'No hay preguntas abiertas; abajo está lo que falta mandar.' : 'Por ahora no hay preguntas pendientes en esta área. Gracias.'}));
+  if (DATA.entregas.length){
+    const g = el('section', {class: 'grupo', 'aria-label': 'Lo que el laboratorio debe mandar'},
+      el('div', {class: 'rotulo'}, el('h2', {text: 'Lo que el laboratorio debe mandar'}),
+        el('p', {text: 'Son archivos y datos, no preguntas. Marque cada uno cuando lo mande.'}), el('p', {id: 'cuenta-ent', class: 'estado'})));
+    for (const e of DATA.entregas) g.append(fichaEntrega(e));
+    porContestar.append(g);
+  }
+  pintarCuenta();
+
+  // ---------- Base ----------
+  const aviso = $('#aviso');
+  (async () => {
+    db = window.claude ? await window.claude.use('db') : null;
+    if (!db){ aviso.hidden = false; aviso.textContent = 'Para guardar sus respuestas abra esta página con su cuenta de Claude. Mientras tanto puede leer las preguntas.'; return; }
+    const user = await window.claude.use('user');
+    const p = user && user.can ? await user.can('data.write') : null;
+    if (p === false){ puedeEscribir = false; aviso.hidden = false; aviso.textContent = 'Esta cuenta solo puede leer. Para guardar respuestas pida a David acceso de edición.'; }
+    db.collection('respuestas').onSnapshot(snap => {
+      for (const k of Object.keys(docs)) delete docs[k];
+      snap.docs.forEach(d => { if (d.exists) docs[d.id] = d.data(); });
+      for (const q of DATA.abiertas) fichas[q.docId].aplicar(docs[docId(q.docId)]);
+      for (const e of DATA.entregas) entregas[e.key].aplicar(docs[docId(e.key)]);
+      pintarCuenta();
+    }, () => { aviso.hidden = false; aviso.textContent = 'Se perdió la conexión con las respuestas guardadas. Recargue la página.'; });
+  })();
+})();
+</script>

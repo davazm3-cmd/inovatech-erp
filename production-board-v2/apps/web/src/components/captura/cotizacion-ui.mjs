@@ -20,7 +20,6 @@ export const objetivosCotizacion=record=>record?.lines?.filter(l=>l.work_line_ke
 
 // ---- Desglose (R-90, R-99, R-102, R-103, SPEC §10.15). La pantalla no calcula dinero: da formato a lo que devolvió el servidor.
 const UNIDADES={pieza:'por pieza',unidad_puente:'por unidad de puente',papel_puente:'por papel',aparato:'por aparato',arcada:'por arcada',protesis:'por prótesis',gancho:'por gancho',cantidad:'por cantidad',incluido:'incluido'};
-const PASOS={decena:'a la decena',peso:'al peso',centavo:'al centavo'};
 export const unidadCobroCaptura=unidad=>UNIDADES[unidad]??'';
 // «150.0000» → «150»; «10.5000» → «10.5». Solo quita ceros decimales sobrantes del texto del servidor.
 export const numeroCaptura=v=>v==null?'':String(v).replace(/(\.\d*?)0+$/,'$1').replace(/\.$/,'');
@@ -35,11 +34,9 @@ export function origenLineaCaptura(l){
  switch(l?.price_origin){
   case 'lista':return 'lista';
   case 'especial':return 'especial';
-  case 'segmento_excepcion':return `segmento (excepción): ${l.origin_segment_name??'sin nombre'}`;
-  case 'segmento':{
-   const paso=PASOS[l.origin_segment_step]??'';
-   return `segmento (regla): ${l.origin_segment_name??'sin nombre'}, \u2212${numeroCaptura(l.origin_segment_pct)} %${paso?` ${paso}`:''}${l.origin_list_price!=null?` sobre lista ${dineroCaptura(l.origin_list_price)}`:''}`;}
-  default:return 'sin precio';
+  // Orígenes retirados (segmento, segmento_excepcion; C1, David 2026-11-09): neutro, sin nombrar el segmento. Sin origen
+  // (incluido, sin cargo, legado) no hay etiqueta: «sin precio» solo depende de price_status.
+  default:return l?.price_origin==null?'':'origen anterior (retirado)';
  }
 }
 // Cantidad × precio; vacío con «incluido». Sin precio no hay «× $0.00»: solo la cantidad.
@@ -71,8 +68,6 @@ export const lineasDeTrabajoCaptura=(record,work)=>(record?.lines??[]).filter(l=
 // R-109 (DEC-CAP-50): «Urgencia {p} % sobre ${base}» y, en la línea del desglose, «… = ${recargo}». Importes del servidor, con formato es-MX.
 export const textoUrgenciaCaptura=w=>w?.urgency_pct==null?null:`Urgencia ${numeroCaptura(w.urgency_pct)} % sobre ${dineroCaptura(w.urgency_base)}`;
 export const lineaUrgenciaCaptura=w=>{const t=textoUrgenciaCaptura(w);return t==null||w.urgency_amount==null?null:`${t} = ${dineroCaptura(w.urgency_amount)}`;};
-// R-107: «Descuento del dentista {x} % sobre ${s}»; el monto lo da el servidor y va aparte. Sin descuento (o en cero) no hay línea.
-export const textoDescuentoDentistaCaptura=w=>w?.dentist_discount_amount==null||/^-?0(\.0+)?$/.test(String(w.dentist_discount_amount))?null:`Descuento del dentista ${numeroCaptura(w.dentist_discount_pct)} % sobre ${dineroCaptura(w.dentist_discount_base)}`;
 // Conceptos sin precio, sin repetir y en el orden de la cotización.
 export const conceptosSinPrecioCaptura=record=>[...new Set((record?.lines??[]).filter(l=>l.price_status==='sin_precio').map(nombreLineaCaptura))];
 // Quien no ve importes: «faltan precios: A, B»; nunca $0.00. Sin faltantes no hay texto.
