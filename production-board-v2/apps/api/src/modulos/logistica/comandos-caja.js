@@ -29,7 +29,8 @@ export function registrarComandosCaja({command, config}) {
       if (body.order_id) {
         const orden = (await c.query(`SELECT o.customer_id,o.submitted_at,oa.cancelled_at FROM orders o
           JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(o.laboratory_id,o.id)
-          WHERE o.laboratory_id=$1 AND o.id=$2`, [config.labId, body.order_id])).rows[0];
+          WHERE o.laboratory_id=$1 AND o.id=$2 FOR SHARE OF oa`, [config.labId, body.order_id])).rows[0];
+        // A1 (auditoría a6d120d): la orden queda con bloqueo compartido: una cancelación simultánea espera o ya se ve aquí.
         if (!orden || orden.customer_id !== body.customer_id) fail(422, 'CLIENTE_DISTINTO', 'la orden no pertenece al cliente');
         if (orden.submitted_at === null || orden.cancelled_at !== null)
           fail(409, 'ORDEN_NO_OPERATIVA', 'un borrador o una orden cancelada no se puede asociar a nuevo efectivo');
