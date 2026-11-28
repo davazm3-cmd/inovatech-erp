@@ -55,7 +55,7 @@ async function readTransaction(pool,fn) {
  catch(e){await c.query('ROLLBACK');throw e;}finally{c.release();}
 }
 export function registerManualPaymentGrants(app,pool,config) {
- app.get('/api/v1/manual-payment-grants',req=>readTransaction(pool,async c=>{
+ app.get('/api/v1/manual-payment-grants',{config:{acceso:{sesion:'administrador del laboratorio (administrator)'}}},req=>readTransaction(pool,async c=>{
   const admin=await administrator(c,config,req);
   const rows=(await c.query(`SELECT c.id FROM order_contexts c JOIN users u ON (u.laboratory_id,u.id)=(c.laboratory_id,c.user_id)
    WHERE c.laboratory_id=$1 AND c.active AND u.active AND c.kind IN ('lab_staff','technician','lab_admin') ORDER BY u.display_name,c.id`,[config.labId])).rows;
@@ -66,14 +66,14 @@ export function registerManualPaymentGrants(app,pool,config) {
   const regla=await reglaAutoconcesion(c,config);
   return {items,permission,payment_execution:'finanzas',self_grant_rule:{text:REGLA_AUTOCONCESION.texto,active:regla.activa,revision:regla.revision}};
  }));
- app.get('/api/v1/manual-payment-grants/:contextId',req=>readTransaction(pool,async c=>{
+ app.get('/api/v1/manual-payment-grants/:contextId',{config:{acceso:{sesion:'administrador del laboratorio (administrator)'}}},req=>readTransaction(pool,async c=>{
   const admin=await administrator(c,config,req),id=parse(uuid,req.params.contextId),item=await current(c,admin,id);
   const history=(await c.query(`SELECT e.operation_id,e.actor_id,u.display_name AS actor_name,e.before_enabled AS before,e.after_enabled AS after,e.revision::text,e.occurred_at
    FROM manual_payment_grant_events e JOIN users u ON (u.laboratory_id,u.id)=(e.laboratory_id,e.actor_id)
    WHERE e.laboratory_id=$1 AND e.target_context_id=$2 ORDER BY e.revision DESC`,[config.labId,id])).rows;
   return {...item,history};
  }));
- app.post('/api/v1/manual-payment-grants/:contextId',async req=>{
+ app.post('/api/v1/manual-payment-grants/:contextId',{config:{acceso:{sesion:'administrador del laboratorio (administrator), con CSRF'}}},async req=>{
   const body=parse(bodySchema,req.body),id=parse(uuid,req.params.contextId),key=parse(uuid,req.headers['idempotency-key']);
   const c=await pool.connect();
   try {
@@ -116,7 +116,7 @@ export function registerManualPaymentGrants(app,pool,config) {
    await c.query('COMMIT');return result;
   }catch(e){await c.query('ROLLBACK');throw e;}finally{c.release();}
  });
- app.get('/api/v1/manual-payment-grant-operations/:key',async(req,reply)=>readTransaction(pool,async c=>{
+ app.get('/api/v1/manual-payment-grant-operations/:key',{config:{acceso:{sesion:'administrador del laboratorio, solo sus operaciones'}}},async(req,reply)=>readTransaction(pool,async c=>{
   const admin=await administrator(c,config,req),key=parse(uuid,req.params.key);
   const op=(await c.query('SELECT * FROM manual_payment_grant_operations WHERE laboratory_id=$1 AND actor_id=$2 AND operation_id=$3',[config.labId,admin.auth.user_id,key])).rows[0];
   if(!op)return reply.code(202).send({status:'unknown',code:'DESCONOCIDA_O_EN_CURSO'});

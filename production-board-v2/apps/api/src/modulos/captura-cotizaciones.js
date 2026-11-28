@@ -5,7 +5,7 @@ import {parse,uuid,motivoCaptura} from '../contracts.js';
 import {commandRoute,readOnly,receiptFrom,revision,requireAny} from '../comun.js';
 import {autorizarCotizacionCaptura,vistaPreviaCotizacionCaptura,guardarCotizacionCaptura,leerCotizacionCaptura,comprobarVigenciaCotizacionCaptura} from '../dominio/captura-cotizacion-registro.js';
 export async function registrar({app,pool,config}) {
- app.get('/api/v1/captura/ordenes/:id/cotizacion/preview',async req=>readOnly(pool,async c=>{
+ app.get('/api/v1/captura/ordenes/:id/cotizacion/preview',{config:{acceso:{sesion:'contexto del portal o ordenes.revisar (autorizarCotizacionCaptura)'}}},async req=>readOnly(pool,async c=>{
   const auth=await authFor(c,config,req.cookies.innovatech_session);
   const{id}=parse(z.strictObject({id:uuid}),req.params);
   const allowed=await autorizarCotizacionCaptura(c,config,auth,{orderId:id,contextId:req.headers['x-order-context']});
@@ -14,7 +14,7 @@ export async function registrar({app,pool,config}) {
   if(allowed.budget.isBudget){const saved=await leerCotizacionCaptura(c,config,{orderId:id});if(!saved)return null;await comprobarVigenciaCotizacionCaptura(c,config,{orderId:id,quoteRevision:saved.quote.quote_revision});return saved.quote;}
   return(await vistaPreviaCotizacionCaptura(c,config,id,{portal:allowed.portal})).quote;
  }));
- app.get('/api/v1/captura/ordenes/:id/cotizacion',async req=>readOnly(pool,async c=>{
+ app.get('/api/v1/captura/ordenes/:id/cotizacion',{config:{acceso:{sesion:'contexto del portal o ordenes.revisar (autorizarCotizacionCaptura)'}}},async req=>readOnly(pool,async c=>{
   const auth=await authFor(c,config,req.cookies.innovatech_session);
   const{id}=parse(z.strictObject({id:uuid}),req.params);
   const allowed=await autorizarCotizacionCaptura(c,config,auth,{orderId:id,contextId:req.headers['x-order-context']});

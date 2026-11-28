@@ -55,7 +55,7 @@ async function receiptOf(c,config,event) {
 export function registerSurtidoQueries(app,pool,config,{clock}={}) {
  // Cierre explícito e idempotente de la clave propia, sin necesitar el payload original.
  // El trigger de operations comparte este bloqueo y rechaza futuras peticiones tardías.
- app.post('/api/v1/inventario/surtidos/:operationId/cerrar',async req=>{
+ app.post('/api/v1/inventario/surtidos/:operationId/cerrar',{config:{acceso:{sesion:'permiso de surtido, solo operaciones del actor'}}},async req=>{
   const key=parse(uuid,req.params.operationId),body=parse(closeBody,req.body);
   const c=await pool.connect();
   try {
@@ -89,7 +89,7 @@ export function registerSurtidoQueries(app,pool,config,{clock}={}) {
   } catch(e) {await c.query('ROLLBACK');throw e;} finally {c.release();}
  });
  // Q1. Reservas de la orden.
- app.get('/api/v1/inventario/ordenes/:orderId/reservas',req=>readOnly(pool,async c=>{
+ app.get('/api/v1/inventario/ordenes/:orderId/reservas',{config:{acceso:{sesion:'permiso de surtido (el manejador)'}}},req=>readOnly(pool,async c=>{
   const orderId=parse(uuid,req.params.orderId);await authorizedOrder(c,config,req,orderId);
   const {at,lab_date}=await evaluationInstant(c,config,clock);
   const rows=(await c.query(`SELECT r.id AS reservation_id,r.work_id,w.position AS work_position,r.sku_id,s.code AS sku_code,s.display_name AS sku_name,r.unit,
@@ -100,7 +100,7 @@ export function registerSurtidoQueries(app,pool,config,{clock}={}) {
   return {order_id:orderId,evaluated_at:at,lab_date,timezone:config.laboratoryTimezone,reservations:rows};
  }));
  // Q2. Lotes para surtido de un SKU y almacén que correspondan a una reserva de la orden.
- app.get('/api/v1/inventario/ordenes/:orderId/lotes',req=>readOnly(pool,async c=>{
+ app.get('/api/v1/inventario/ordenes/:orderId/lotes',{config:{acceso:{sesion:'permiso de surtido (el manejador)'}}},req=>readOnly(pool,async c=>{
   const orderId=parse(uuid,req.params.orderId),q=parse(lotsQuery,req.query);await authorizedOrder(c,config,req,orderId);
   const belongs=(await c.query('SELECT 1 FROM stock_reservations WHERE laboratory_id=$1 AND order_id=$2 AND sku_id=$3 AND warehouse_id=$4 LIMIT 1',[config.labId,orderId,q.sku_id,q.warehouse_id])).rowCount;
   if(!belongs) throw new ApiError(422,'SURTIDO_INCONSISTENTE','SURTIDO_INCONSISTENTE: el SKU y el almacén no corresponden a una reserva de la orden');
@@ -118,7 +118,7 @@ export function registerSurtidoQueries(app,pool,config,{clock}={}) {
    key:{warehouse_id:q.warehouse_id,sku_id:sku.id,sku_code:sku.code,sku_name:sku.display_name,unit:sku.unit,usable:availability.e,committed:availability.c,free:availability.l},lots};
  }));
  // Q3. Listado paginado de comprobantes de la orden, del más reciente al más antiguo (orden estable por secuencia).
- app.get('/api/v1/inventario/ordenes/:orderId/surtidos',req=>readOnly(pool,async c=>{
+ app.get('/api/v1/inventario/ordenes/:orderId/surtidos',{config:{acceso:{sesion:'permiso de surtido (el manejador)'}}},req=>readOnly(pool,async c=>{
   const orderId=parse(uuid,req.params.orderId),q=parse(listQuery,req.query);await authorizedOrder(c,config,req,orderId);
   const rows=(await c.query(`SELECT e.id AS event_id,e.operation_id,e.created_at AS issued_at,e.sequence::text AS sequence,u.display_name AS actor_name,
     jsonb_array_length(e.content->'lines') AS lines
@@ -133,7 +133,7 @@ export function registerSurtidoQueries(app,pool,config,{clock}={}) {
  // Dos actores pueden usar la misma clave: aquí nunca se devuelve la operación de otro.
  // `unknown` significa que ESTE actor no tiene resultado registrado con esa clave; no demuestra
  // que una petición suya no esté en curso ni que no vaya a confirmar después.
- app.get('/api/v1/inventario/surtidos/:operationId',(req,reply)=>readOnly(pool,async c=>{
+ app.get('/api/v1/inventario/surtidos/:operationId',{config:{acceso:{sesion:'permiso de surtido (el manejador)'}}},(req,reply)=>readOnly(pool,async c=>{
   const operationId=parse(uuid,req.params.operationId);
   const auth=await authFor(c,config,req.cookies.innovatech_session);
   if(!auth.grants.some(g=>g.permission===PERMISSION)) throw new ApiError(403,'NO_AUTORIZADO');
@@ -154,7 +154,7 @@ export function registerSurtidoQueries(app,pool,config,{clock}={}) {
  }));
  // COMPROBANTE COMPARTIDO por event_id (clave primaria con el laboratorio): inequívoco entre
  // actores. Lo consulta cualquier usuario con inventario.surtir y alcance sobre la orden del evento.
- app.get('/api/v1/inventario/comprobantes/:eventId',req=>readOnly(pool,async c=>{
+ app.get('/api/v1/inventario/comprobantes/:eventId',{config:{acceso:{sesion:'permiso de surtido (el manejador)'}}},req=>readOnly(pool,async c=>{
   const eventId=parse(uuid,req.params.eventId);
   const auth=await authFor(c,config,req.cookies.innovatech_session);
   if(!auth.grants.some(g=>g.permission===PERMISSION)) throw new ApiError(403,'NO_AUTORIZADO');

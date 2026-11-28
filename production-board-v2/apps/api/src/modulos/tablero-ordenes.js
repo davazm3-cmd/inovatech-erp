@@ -1182,7 +1182,7 @@ export async function registrar({app, pool, config}) {
   // Sin el estado de materiales, que el archivo no lleva (H-12). `dia_desde` y `dia_hasta` (opcionales, día de alta en la zona del
   // laboratorio) acotan la exportación; sin ellos sale como siempre.
   let exportando = false;
-  app.get('/api/v1/tablero/ordenes.csv', async (req, reply) => {
+  app.get('/api/v1/tablero/ordenes.csv', {config:{acceso:{sesion:'permiso de lectura del tablero; la columna Paciente exige su permiso de exportación'}}}, async (req, reply) => {
     let artifact, acquired = false;
     try {
       artifact = await readOnly(pool, async c => {
@@ -1218,8 +1218,12 @@ export async function registrar({app, pool, config}) {
         const csv = await prepararCsv(head, filas());
         artifact = csv;
         await c.query('CLOSE ordenes_csv');
-        return {...csv, today};
+        return {...csv, today, pacientes, actor: auth.user_id, filtros: q};
       });
+      // A3 (auditoría a6d120d): la exportación con la columna Paciente deja su rastro (quién, cuándo, cuál, filtros y filas, sin
+      // los datos) antes de entregar el archivo. Si el rastro no se guarda, el archivo no sale.
+      if (artifact.pacientes) await pool.query(`INSERT INTO patient_data_exports(laboratory_id,id,actor_id,export_name,filters,row_count,request_id)
+        VALUES($1,$2,$3,'tablero_ordenes_csv',$4,$5,$6)`, [config.labId, randomUUID(), artifact.actor, JSON.stringify(artifact.filtros), artifact.rows, req.id]);
       // readOnly ya confirmó y liberó la conexión: una descarga lenta no ocupa el pool.
       reply.header('Content-Type', 'text/csv; charset=utf-8').header('Content-Disposition', `attachment; filename="ordenes-${artifact.today}.csv"`)
         .header('Content-Length', String(artifact.bytes)).header('X-Export-Rows', String(artifact.rows)).header('X-Content-SHA256', artifact.sha256);

@@ -39,7 +39,7 @@ export async function registrar({app, pool, config}) {
 
   // Comando con manejador propio: lee la cookie de la tablet y deja fijarla (execute no recibe req ni reply). runCommand
   // envía la respuesta, así que la cookie se fija dentro de execute; si la transacción se deshace, el token no existe en base.
-  const comando = (path, {name, schema, params = z.strictObject({}), permissions, execute, receipt}) => app.post(path, async (req, reply) => {
+  const comando = (path, {name, schema, params = z.strictObject({}), permissions, execute, receipt}) => app.post(path, {config: {acceso: {permisos: [permissions].flat()}}}, async (req, reply) => {
     await preautorizar(pool, config, req, permissions);
     const p = parse(params, req.params ?? {}), body = parse(schema, req.body), key = parse(uuid, req.headers['idempotency-key']);
     const token = req.cookies?.[COOKIE_ESTACION] ?? null;

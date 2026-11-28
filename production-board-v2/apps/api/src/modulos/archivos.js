@@ -73,7 +73,7 @@ export async function registrar({app, pool, config,options={}}) {
   // H-32 (SEG-04): sesión, permiso y CSRF ANTES de leer el cuerpo (gancho onRequest de la ruta): una petición sin sesión
   // o de otro origen recibe 401/403 sin que el servidor reciba ni guarda en memoria hasta 70 MiB. El límite de frecuencia
   // y de tamaño en el borde lo pone el proxy (docs/ERP-PRODUCCION.md §5).
-  app.post('/api/v1/archivos', {bodyLimit: MAX_BYTES, onRequest: async req => {
+  app.post('/api/v1/archivos', {config:{acceso:{sesion:'permiso de subir archivos de la entidad o contexto de la orden'}},bodyLimit: MAX_BYTES, onRequest: async req => {
     if(req.query?.entidad!=='orden')return preautorizar(pool,config,req,()=>permisosArchivo('subir'));
     await preautorizar(pool,config,req,null);
     await readOnly(pool,async c=>{
@@ -295,8 +295,8 @@ export async function registrar({app, pool, config,options={}}) {
     return reply.send(content);
     }catch(e){await c.query('ROLLBACK').catch(()=>{});throw e;}finally{c.release();}
   };
-  app.get('/api/v1/archivos/:id/contenido',(req,reply)=>entregarContenido(req,reply));
-  app.post('/api/v1/archivos/:id/descarga',{onRequest:req=>preautorizar(pool,config,req,null)},(req,reply)=>entregarContenido(req,reply,{csrfRequired:true}));
+  app.get('/api/v1/archivos/:id/contenido',{config:{acceso:{sesion:'quien lee la entidad del archivo (entregarContenido)'}}},(req,reply)=>entregarContenido(req,reply));
+  app.post('/api/v1/archivos/:id/descarga',{config:{acceso:{sesion:'quien lee la entidad del archivo, con CSRF'}},onRequest:req=>preautorizar(pool,config,req,null)},(req,reply)=>entregarContenido(req,reply,{csrfRequired:true}));
 
   command('/api/v1/archivos/:id/retiro', {
     name: 'retirarArchivo', params: z.strictObject({id: uuid}), permissions: null,
