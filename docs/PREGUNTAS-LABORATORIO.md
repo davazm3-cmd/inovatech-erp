@@ -1,6 +1,6 @@
 # Registro único de preguntas al laboratorio
 
-Última actualización: 2026-11-26 (respuestas del laboratorio del 2026-11-19 y 2026-11-23 a Barras, Inventario y LOG-07, en `DECISIONES-RESPUESTAS-LABORATORIO-20261123.md`; 10 dudas nuevas). 2026-11-19 (INV-49, material surtido de un trabajo entregado; C11, grupos de pago; antes 2026-11-10, con las 15 decisiones de David de ese día). Fuente: los 14 informes de auditoría del 2026-11-10 contra la rama `dev`.
+Última actualización: 2026-11-27 (BAR-11: datos de la orden de una barra, mensaje del laboratorio a David, en `DECISIONES-RESPUESTAS-LABORATORIO-20261127.md`). 2026-11-26 (respuestas del laboratorio del 2026-11-19 y 2026-11-23 a Barras, Inventario y LOG-07, en `DECISIONES-RESPUESTAS-LABORATORIO-20261123.md`; 10 dudas nuevas). 2026-11-19 (INV-49, material surtido de un trabajo entregado; C11, grupos de pago; antes 2026-11-10, con las 15 decisiones de David de ese día). Fuente: los 14 informes de auditoría del 2026-11-10 contra la rama `dev`.
 
 ## Qué es
 
@@ -11,7 +11,7 @@ Este archivo es la única lista de lo que falta preguntarle al laboratorio Inova
 ## Cómo se actualiza
 
 1. Cuando llegan respuestas, la fila pasa de «Abiertas para el laboratorio» a «Ya resuelto» con la fecha.
-2. La decisión se anota en `docs/DECISIONES-RESPUESTAS-LABORATORIO-<fecha>.md`. Ese documento prevalece; el del 11-09 prevalece sobre el del 10-30.
+2. La decisión se anota en `docs/DECISIONES-RESPUESTAS-LABORATORIO-<fecha>.md`. Ese documento prevalece; el del 11-09 prevalece sobre el del 10-30, y el del 11-27 sobre el del 11-23 en BAR-11.
    Si la fila era un pendiente de una discrepancia SPEC–código, el cierre también agrega su fila en `docs/DECISIONES-DISCREPANCIAS-SPEC.md` y ajusta la SPEC y el código en un PR (ese archivo, §Cierre).
 3. Los ids originales se conservan. Si un id choca con otro del repo, aparece como «id de cuestionario» con la aclaración.
 4. Las preguntas se redactan en español sencillo y a las personas se les nombra por su puesto (director 1, director 2, asistente de dirección, jefa de producción, mensajero), nunca por nombre.
@@ -367,7 +367,7 @@ _Dudas que deja el apartado Barras del artefacto «Flujos de producción del lab
 | BAR-08 | El titanio se fresa en el laboratorio (A). | 11-23 §1 | por construir |
 | BAR-09 | Barra cuando no quedan piezas naturales que determinen la relación oclusal; con 4 implantes puede ser puente (A). Quién decide sigue en BAR-15. | 11-23 §1 | por construir |
 | BAR-10 | 10 días hábiles o menos (B): 2 días hábiles a la primera prueba, 2 a la segunda y 3 a la finalización, sin contar los días en prueba (David, 2026-11-26). Si vale para todos los tipos sigue en BAR-16. | 11-23 §1 | por construir; BAR-16 espera respuesta |
-| BAR-11 | Datos obligatorios (B): nombre del paciente, tipo de barra, conexión y marca de los implantes, medidas del multiunit o mini pilar (ancho y alto). Se construye con PRO-20. | 11-23 §1 | por construir |
+| BAR-11 | Datos de la orden de una barra (laboratorio, 2026-11-27, manda sobre la del 11-23): marca y conexión de los implantes; pilar obligatorio en toda barra, con altura y diámetro (ya no «ancho») y, «de ser posible», código de referencia; color de lo que se va a realizar; tipo de barra; el nombre del paciente se queda (11-23). Además, un botón que se convierte en un cuadro de texto libre para las dudas del dentista. | 11-23 §1; 11-27 §1 (`DECISIONES-RESPUESTAS-LABORATORIO-20261127.md`) | «Diámetro» hecho (PR #253); validación, código de referencia y botón de dudas por construir |
 | BAR-12 | Cerámica hace maquillaje y glaseado, y ahí se hace la encía (A). | 11-23 §1 | por construir |
 
 ## Decide David (no va al laboratorio)

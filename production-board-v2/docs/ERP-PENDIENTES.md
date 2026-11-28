@@ -7127,3 +7127,45 @@ navegación dentro de Producción (anotados por el #209).
   calendario.
 - **Cuándo.** Se construye en su propio PR cuando David lo diga. Fila en `docs/DECISIONES-DISCREPANCIAS-SPEC.md`
   («manda el levantamiento»); respuesta en `docs/DECISIONES-RESPUESTAS-LABORATORIO-20261123.md` §1 y §3 (D-1).
+
+### Barras (PRO-04): mapa de lo construido y lo que espera respuesta (David, 2026-11-27) · EN CURSO
+Barras es el 4.º tipo de trabajo desde la 226 (categoría, especialidad, alcance de segmentos y «Días hábiles por tipo» sin
+valor de fábrica). Respuestas del laboratorio en `docs/DECISIONES-RESPUESTAS-LABORATORIO-20261123.md` §1 (BAR-01 a BAR-12).
+
+**Construido (rama `feat/barras-conceptos`):**
+- **Línea «Barras» en la instalación real (PRO-04).** `npm run instalar` la crea y una instalación existente la recibe al
+  actualizar (`apps/api/src/lineas-fabrica.js`, llamada desde `instalar.js` y `migrate.js`), una sola vez y sin reescribir una
+  línea «barras» que el laboratorio ya tenga, renombrada o desactivada. Sin rutas. Prueba: `tests/instalacion-lineas.e2e.mjs`.
+- **Conceptos All on X en Barras, en el catálogo real (fuera de Git, `_privado/portal-local/catalogo-base.mjs`).** La
+  categoría de un concepto no cambia (218), así que cada barra de Implante se sustituye por su concepto en Barras y el de
+  Implante se apaga (las órdenes que ya lo usan conservan su versión). Lo hace el script `ajustar-barras-20261127.mjs`, que
+  hoy solo corre en ensayo; se aplica con `--aplicar` y el OK de David. Lo que fijan:
+  - nombres por recorrido con metálico = titanio (BAR-02): «zirconio», «zirconio con refuerzo de titanio», «titanio con
+    acrílico» y «titanio con aditamentos de semiprecisión» (el resto del nombre es el de la lista de precios del 2026-10-30,
+    que decía «Barra metálica con aditamentos de semiprecisión y removible»; BAR-02 la describe como titanio + cromo +
+    acrílico);
+  - PF1 y PF2/PF3 como conceptos que elige el dentista al capturar (BAR-03);
+  - el provisional como opción con precio: cada barra de zirconio va en «provisional PMMA» o «provisional de resina impresa»
+    (donde la lista decía «Nylon»), cada una con el precio de la lista general (BAR-04);
+  - por concepto, marca y conexión de cada implante con política «aviso», y «Altura del pilar del implante» y «Diámetro del
+    pilar del implante» para las medidas del pilar (BAR-11). El laboratorio precisó el 2026-11-27 que se piden altura y
+    diámetro, así que el campo es «Diámetro» y ya no «ancho» (`docs/DECISIONES-RESPUESTAS-LABORATORIO-20261127.md`).
+
+**Espera respuesta (no se construye):**
+- **Rutas de Barras: SUP-23** (y BAR-13 para la prueba de CI). Cada paso de una ruta exige estación (`route_nodes.station_id`
+  NOT NULL) y publicar lo valida; no se les pone un área provisional (David, 2026-11-27). Hasta entonces, un concepto de Barras
+  sin ruta no se puede producir; por eso el script que apaga los de Implante sigue en ensayo.
+- **Las 8 áreas del laboratorio (SUP-10) no se cargan todavía:** esperan a que el laboratorio diga en qué área va cada paso
+  (SUP-23). Siguen las 10 cargadas de sus flujos (David, 2026-11-27).
+- **Plazo: BAR-16.** «Días hábiles por tipo» de Barras sigue sin valor de fábrica; los 2 + 2 + 3 días de BAR-10 se cargan
+  cuando el laboratorio diga si valen para todos los tipos de barra.
+- **Datos de la orden de una barra (BAR-11, 2026-11-27): por construir, con la propuesta de David pendiente.** El
+  laboratorio pide marca y conexión, pilar obligatorio con altura y diámetro (código de referencia «de ser posible»), color
+  y tipo de barra; el nombre del paciente se queda. Hoy marca, conexión y medidas del pilar quedan como «aviso». Falta la
+  validación al enviar, el código de referencia y el botón de dudas del dentista; David pidió la propuesta antes de
+  construir (2026-11-27).
+- **Cuándo se entrega el provisional: BAR-17.** El provisional va dentro del precio; no hay paso propio en ninguna ruta.
+- **Puente o barra con 4 implantes: BAR-15.** Hoy lo decide quien captura al elegir Implante o Barras.
+- **Pruebas sugeridas por concepto: BAR-07 y BAR-13.** La regla de BAR-07 (acrílico → prueba de dientes; zirconia →
+  prueba de resina) se liga a las rutas; el acabado con acrílico y zirconia a la vez no tiene respuesta.
+- **Material y componentes: REC-13** (recetas de consumo por producto).
