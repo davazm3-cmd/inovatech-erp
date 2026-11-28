@@ -9,7 +9,7 @@ import {reintentosTransitorios} from '../src/commands.js';
 // A1 (auditoría a6d120d): siete comandos que decidían con un estado leído sin bloqueo. Cada prueba es una carrera real: el dueño
 // de la base hace (sin COMMIT) el cambio concurrente, el comando llega con su propia sesión (TRX-04), se afirma que espera en el
 // candado de negocio nuevo y, al confirmar el dueño, el comando ve el cambio y responde lo que debe. Al final, ningún 40P01
-// que el reintento de runCommand ocultaría. Más una prueba del índice de la migración 230.
+// que el reintento de runCommand ocultaría. Más una prueba del índice de la migración 234.
 let app, http, runtime;
 const S = {};
 const lab = config.labId;
@@ -131,7 +131,7 @@ test('A1 retenerLote: dos retenciones idénticas de un lote sin existencias se s
   assert.equal((await q1('SELECT count(*)::int AS n FROM inventory_lot_holds WHERE laboratory_id=$1 AND lot_id=$2 AND released_at IS NULL', [lab, lotId])).n, 1);
 });
 
-test('A1 índice 230: una segunda retención manual activa igual falla con 23505; la de un recall convive con la manual', async () => {
+test('A1 índice 234: una segunda retención manual activa igual falla con 23505; la de un recall convive con la manual', async () => {
   const {lotId} = await recibir('SKU-ZIR-DISCO', '2');
   const h = await http.post(S.almacen, '/api/v1/inventario/retenciones', {lot_id: lotId, warehouse_id: null, kind: 'bloqueo', reason: 'Manual A1 (prueba)'});
   assert.equal(h.status, 201, JSON.stringify(h.body));
