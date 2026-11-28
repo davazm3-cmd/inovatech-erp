@@ -1,7 +1,7 @@
 import {ApiError} from '../security.js';
 import {longitudTexto} from '../../../../shared/captura-textos.mjs';
 import {textoPrecioCeroSinDeclarar, textoDescuentoLineaRetirado, textoAjusteMenosRetirado,
-  textoPorcentajeInvalido, textoUrgenciaNoMarcada, textoPiezaAdicionalSinConcepto} from '../../../../shared/captura-textos-cotizacion.mjs';
+  textoPorcentajeInvalido, textoPrecioSegmentoRetirado, textoUrgenciaNoMarcada, textoPiezaAdicionalSinConcepto} from '../../../../shared/captura-textos-cotizacion.mjs';
 
 // Componente interno de F3, SPEC §7.0 / R-96 a R-111. Todavía no registra rutas HTTP:
 // un adaptador autorizado debe resolver catálogo, precios y cantidades clínicas en el servidor.
@@ -109,7 +109,12 @@ export async function cotizarCaptura(c, entrada) {
       ids.add(line.id);
       if (line.unidad === 'incluido') reject('INCLUIDO_NO_COTIZABLE', 'Lo incluido es una anotación sin línea de precio.');
       if ((!pendingCell&&line.unidad==='celda') || !UNITS.has(line.unidad) || typeof line.sin_cargo !== 'boolean') reject('DATOS_INVALIDOS');
-      const carried = line.precio_conservado;
+      // D5 (David, 2026-11-27): el precio conservado de un segmento histórico se descarta; la línea queda sin precio y se puede recotizar.
+      const segmentoRetirado = line.precio_segmento_retirado === true || ['segmento', 'segmento_excepcion'].includes(line.precio_conservado?.origen);
+      const carried = segmentoRetirado ? null : line.precio_conservado;
+      if (segmentoRetirado) {line.precio_lista = null; line.precio_especial = null; line.sin_cargo = false; line.motivo_sin_cargo = null;
+        warnings.push({codigo: 'PRECIO_SEGMENTO_RETIRADO', linea_id: line.id,
+          mensaje: textoPrecioSegmentoRetirado({linea: line.nombre ?? line.concepto_id})});}
       if(carried && (pendingCell || !['lista','especial'].includes(carried.origen)
         || typeof carried.quote_revision!=='string' || !/^[1-9][0-9]{0,17}$/.test(carried.quote_revision)
         || !carried.referencias || typeof carried.referencias!=='object' || Array.isArray(carried.referencias)))reject('DATOS_INVALIDOS');

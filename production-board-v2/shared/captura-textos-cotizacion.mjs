@@ -60,6 +60,9 @@ export function textoDescuentoSeQuitara({ linea, que }) {
 // al cotizar y se avisa. El 10 % por pago anticipado es la única rebaja.
 export const textoDescuentoLineaRetirado = ({ linea }) =>
   `Se quitó el descuento de ${linea}: el descuento por línea ya no existe. La única rebaja es el 10 % por pago anticipado.`;
+// D5 (David, 2026-11-27): un precio conservado de un segmento histórico se descarta; la línea queda sin precio.
+export const textoPrecioSegmentoRetirado = ({ linea }) =>
+  `El precio de «${linea}» venía de un segmento que ya no existe; la línea queda sin precio.`;
 export const textoAjusteMenosRetirado = ({ linea }) =>
   `Se quitó el ajuste «−» de ${linea}: el ajuste solo puede sumar. La única rebaja es el 10 % por pago anticipado.`;
 
