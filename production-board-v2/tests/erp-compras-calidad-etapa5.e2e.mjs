@@ -18,6 +18,7 @@ import {randomUUID} from 'node:crypto';
 import pg from 'pg';
 import {chromium, firefox} from 'playwright';
 
+import {abrirVistaProduccion} from './_produccion.mjs';
 import {abrirModulo} from './_modulos.mjs';
 const env = process.env;
 const DB = env.ERP_DB_NAME || '';
@@ -268,7 +269,7 @@ test('AUD-10: la no conformidad de una orden cancelada aparece cerrada con «Ord
   const page = cal.page;
   await abrirModulo(page, 'Producción');
   await page.waitForSelector('section[aria-label^="Estación"]');
-  await page.getByRole('button', {name: /^No conformidades/}).first().click();
+  await abrirVistaProduccion(page, 'no-conformidades');
   await page.getByRole('combobox').filter({hasText: 'Pendientes de resolver'}).click();
   await page.getByRole('option', {name: 'Todos los estados (incluye cerradas)'}).click();
   await page.getByPlaceholder('Buscar por NC, orden, UP o descripción…').fill(nc.nc_code);

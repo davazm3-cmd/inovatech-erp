@@ -14,6 +14,7 @@ import pg from 'pg';
 import {chromium} from 'playwright';
 import {abrirModulo} from './_modulos.mjs';
 
+import {abrirVistaProduccion} from './_produccion.mjs';
 const env = process.env;
 const DB = env.ERP_DB_NAME || '';
 if (!/^innovatech_erp_local_test_[a-z0-9_]{1,40}$/.test(DB)) {
@@ -147,7 +148,7 @@ test('Producción › No conformidades: el alta con la respuesta perdida deja un
   try {
     await abrirModulo(page, 'Producción');
     await page.waitForSelector('section[aria-label^="Estación"]');
-    await page.getByRole('button', {name: /^No conformidades/}).first().click();
+    await abrirVistaProduccion(page, 'no-conformidades');
     await page.getByRole('button', {name: 'Registrar', exact: true}).click();
     const dialogo = page.getByRole('dialog');
     await dialogo.getByRole('combobox').first().click();

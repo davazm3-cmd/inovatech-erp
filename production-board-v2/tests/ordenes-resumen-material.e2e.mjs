@@ -4,6 +4,7 @@ import {randomUUID} from 'node:crypto';
 import {chromium, firefox} from 'playwright';
 import {owner,config,sesion,nuevaApp,cliente,capturarOrden} from '../apps/api/test-erp/helpers.js';
 
+import {BUSCAR_TABLERO} from './_produccion.mjs';
 // «Lo que deja la clínica» en Órdenes → Detalle completo → Resumen (HR-1, 2026-10-22). Son piezas logísticas, no clínicas.
 const env=process.env;
 if(!/^innovatech_erp_local_test_[a-z0-9_]{1,40}$/.test(env.ERP_DB_NAME??'')||!/^302[1-9]$/.test(env.ERP_WEB_PORT??'')||!env.ERP_OIDC_PORT)
@@ -23,7 +24,7 @@ async function entrar(browser,username){
 }
 async function abrirResumen(page,folio){
  await page.goto(`${base}/`);
- await page.getByPlaceholder('Buscar orden, paciente o dentista…').fill(folio);
+ await page.getByPlaceholder(BUSCAR_TABLERO).fill(folio);
  await page.locator('table tbody tr').filter({hasText:folio}).first().click();
  await page.getByRole('button',{name:'Detalle completo'}).click();
 }

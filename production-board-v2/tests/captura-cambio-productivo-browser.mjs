@@ -7,6 +7,7 @@ import {chromium} from 'playwright';
 import {cargarConfig,ownerDb,LAB_ID} from '../apps/api/src/config.js';
 import {capturarConfiguracion,restaurarConfiguracion,instalarCalendarioSintetico} from '../apps/api/test-erp/captura-configuracion-fixture.js';
 
+import {BUSCAR_TABLERO} from './_produccion.mjs';
 const env=process.env,DB=env.ERP_DB_NAME??'';
 if(!/^innovatech_erp_local_test_[a-z0-9_]{1,40}$/.test(DB)||!/^302[1-9]$/.test(env.ERP_WEB_PORT??''))
  throw new Error('ORD-02 navegador exige base y web del arnés aislado.');
@@ -124,7 +125,7 @@ test('laboratorio aprueba cambio en Captura y estación lee contenido nuevo',asy
  assert.ok(updated,'el panel registró el cambio real');
  await page.goto(base);
  await page.getByRole('button',{name:'Producción',exact:true}).first().click();
- await page.getByPlaceholder('Buscar orden, paciente o dentista…').fill(order.folio);
+ await page.getByPlaceholder(BUSCAR_TABLERO).fill(order.folio);
  const card=page.locator(`article[aria-label="Unidad de Producción ${order.unitCode}"]`);
  await card.waitFor();await card.getByRole('button',{name:order.unitCode,exact:true}).click();
  const sheet=page.getByRole('dialog');
@@ -150,7 +151,7 @@ test('laboratorio aprueba cambio en Captura y estación lee contenido nuevo',asy
  assert.ok(clinicalUpdated,'el panel registró el cambio clínico real');
  await page.goto(base);
  await page.getByRole('button',{name:'Producción',exact:true}).first().click();
- await page.getByPlaceholder('Buscar orden, paciente o dentista…').fill(order.folio);
+ await page.getByPlaceholder(BUSCAR_TABLERO).fill(order.folio);
  const updatedCard=page.locator(`article[aria-label="Unidad de Producción ${order.unitCode}"]`);
  await updatedCard.waitFor();await updatedCard.getByRole('button',{name:order.unitCode,exact:true}).click();
  await page.getByRole('dialog').getByText('Ajustar contacto SINTÉTICO').waitFor();

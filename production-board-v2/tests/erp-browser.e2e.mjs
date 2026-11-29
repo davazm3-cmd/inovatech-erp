@@ -11,6 +11,7 @@ import {chromium} from 'playwright';
 import {RECEPCION_ID} from '../apps/api/src/semillas/_util.js';
 import {LAB_ID} from '../apps/api/src/config.js';
 
+import {abrirVistaProduccion, BUSCAR_TABLERO} from './_produccion.mjs';
 import {abrirModulo} from './_modulos.mjs';
 const env = process.env;
 const DB = env.ERP_DB_NAME || '';
@@ -91,7 +92,7 @@ test('coordinación: aprobar e incorporar desde la interfaz, avanzar una UP y pe
     WHERE oa.review_status='en_revision' AND cp.status='activo' ORDER BY oa.folio_number DESC LIMIT 1`);
   assert.ok(candidata, 'hay una orden en revisión de un cliente activo');
   const folio = candidata.folio;
-  await page.getByPlaceholder('Buscar orden, paciente o dentista…').fill(folio);
+  await page.getByPlaceholder(BUSCAR_TABLERO).fill(folio);
   await page.locator('table tbody tr').first().click();
   await page.getByRole('button', {name: 'Revisar'}).click();
   await page.waitForSelector('text=Fecha compromiso');
@@ -119,8 +120,9 @@ test('coordinación: aprobar e incorporar desde la interfaz, avanzar una UP y pe
   const columna = await page.locator(`section[aria-label^="Estación"]:has(article[aria-label="Unidad de Producción ${up.code}"])`).getAttribute('aria-label');
   assert.match(columna, new RegExp(despues.estacion === 'recepcion' ? 'Recepción' : '.'));
   // La tarjeta dice en qué paso de su ruta va (una estación puede repetirse en la ruta).
-  const paso = page.locator(`article[aria-label="Unidad de Producción ${up.code}"] p[title="Paso ${despues.node_ordinal} de ${despues.nodos} de su ruta: ${despues.nodo}"]`);
-  assert.equal((await paso.innerText()).replace(/\s+/g, ' ').trim(), `Paso ${despues.node_ordinal}/${despues.nodos} ${despues.nodo}`);
+  const paso = page.locator(`article[aria-label="Unidad de Producción ${up.code}"] [title="Paso ${despues.node_ordinal} de ${despues.nodos}: ${despues.nodo}"]`);
+  // El estado de la unidad va al lado, en su propia insignia: se lee solo el texto del paso.
+  assert.equal((await paso.locator('span').first().innerText()).replace(/\s+/g, ' ').trim(), `Paso ${despues.node_ordinal} de ${despues.nodos} · ${despues.nodo}`);
   assert.deepEqual(errores, []);
   await context.close();
 });
@@ -181,7 +183,7 @@ test('técnico: sin botón de revisión y el servidor rechaza aprobar (403)', as
 test('coordinación: notas internas, archivo adjunto y retirado, exportación CSV', async () => {
   const {context, page, errores} = await login('coordinador');
   const [o] = await q(`SELECT folio,order_id FROM order_admin WHERE review_status='revisada_conforme' AND delivered_at IS NULL ORDER BY folio_number LIMIT 1`);
-  await page.getByPlaceholder('Buscar orden, paciente o dentista…').fill(o.folio);
+  await page.getByPlaceholder(BUSCAR_TABLERO).fill(o.folio);
   await page.locator('table tbody tr').first().click();
   await page.getByRole('button', {name: 'Detalle completo'}).click();
   await page.getByRole('button', {name: /Notas internas/}).click();
@@ -261,7 +263,7 @@ test('calidad: rechazar con no conformidad y crear el retrabajo desde la NC', as
   await page.getByRole('button', {name: 'Registrar no conformidad'}).last().click();
   await page.waitForSelector('text=registrada');
   const [nc] = await q(`SELECT code FROM nonconformities WHERE unit_id=$1 ORDER BY created_at DESC LIMIT 1`, [u.id]);
-  await page.getByRole('button', {name: /^No conformidades/}).first().click();
+  await abrirVistaProduccion(page, 'no-conformidades');
   await page.getByRole('button', {name: `Acciones para ${nc.code}`}).click();
   await page.getByRole('menuitem', {name: 'Crear retrabajo…'}).click();
   await page.getByRole('combobox').filter({hasText: 'Paso anterior de la ruta'}).click();
@@ -339,7 +341,7 @@ test('recepción: «Duplicar» del tablero abre la Captura de orden con su conte
   const [{folio}] = await q(`SELECT oa.folio FROM order_admin oa JOIN orders o ON o.id=oa.order_id WHERE o.id=$1 AND o.capture_schema='captura-v1'`, [o.id]);
   assert.ok(folio, 'la orden registrada por la Captura tiene folio');
   await page.reload();
-  await page.getByPlaceholder('Buscar orden, paciente o dentista…').fill(folio);
+  await page.getByPlaceholder(BUSCAR_TABLERO).fill(folio);
   await page.locator('table tbody tr', {hasText: folio}).first().click();
   const propuesta = page.waitForRequest((r) => new URL(r.url()).pathname === `/api/v1/captura/ordenes/${o.id}/duplicacion`, {timeout: 20000});
   await page.getByRole('button', {name: 'Duplicar'}).click();
@@ -370,7 +372,7 @@ test('recepción: «Duplicar» solo aparece en órdenes de la Captura, en el det
   const [{folio: deDemostracion}] = await q(`SELECT oa.folio FROM order_admin oa JOIN orders o ON o.id=oa.order_id JOIN customer_profiles cp ON cp.customer_id=o.customer_id
     WHERE o.contract_version=2 AND o.capture_schema IS NULL AND oa.folio IS NOT NULL AND cp.status='activo' ORDER BY oa.folio_number LIMIT 1`);
   await page.reload();
-  const buscar = page.getByPlaceholder('Buscar orden, paciente o dentista…');
+  const buscar = page.getByPlaceholder(BUSCAR_TABLERO);
   const ofrece = async (folio) => {
     await page.setViewportSize({width: 1500, height: 950});
     await buscar.fill(folio);
@@ -507,7 +509,7 @@ test('imprimir: la orden y el listado abren una vista imprimible con datos autor
   const [orden] = await q(`SELECT oa.folio FROM order_admin oa WHERE oa.review_status='revisada_conforme' ORDER BY oa.folio_number LIMIT 1`);
   for (const [usuario, conImportes] of [['coordinador', false], ['finanzas', true]]) {
     const {context, page, errores} = await login(usuario);
-    await page.getByPlaceholder('Buscar orden, paciente o dentista…').fill(orden.folio);
+    await page.getByPlaceholder(BUSCAR_TABLERO).fill(orden.folio);
     await page.locator('table tbody tr').first().click();
     const [vista] = await Promise.all([page.waitForEvent('popup'), page.getByRole('button', {name: 'Imprimir', exact: true}).click()]);
     await vista.waitForLoadState();
@@ -537,7 +539,7 @@ test('producción → inventarios: «Ver en Inventarios» del detalle de la unid
     AND EXISTS(SELECT 1 FROM stock_reservations sr WHERE sr.work_id=pu.work_id) ORDER BY pu.unit_number LIMIT 1`);
   assert.ok(u, 'la semilla tiene una UP en flujo con material');
   const codigo = u.code;
-  await page.locator(`article[aria-label="Unidad de Producción ${codigo}"]`).getByTitle('Ver detalle de la unidad').click();
+  await page.locator(`article[aria-label="Unidad de Producción ${codigo}"]`).getByTitle('Ver detalle de la unidad').first().click(); // el código (RP-13: el nombre también lo abre)
   const detalle = page.getByRole('dialog');
   await detalle.getByRole('heading', {name: 'Materiales'}).waitFor();
   await detalle.getByRole('button', {name: 'Ver en Inventarios'}).click();

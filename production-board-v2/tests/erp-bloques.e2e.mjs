@@ -13,6 +13,7 @@ import {demandSnapshot} from '../apps/api/src/inventory.js';
 import {almacenPredeterminado} from '../apps/api/src/almacen.js';
 import {LAB_ID} from '../apps/api/src/config.js';
 
+import {abrirVistaProduccion, BUSCAR_TABLERO} from './_produccion.mjs';
 const env = process.env;
 const DB = env.ERP_DB_NAME || '';
 if (!/^innovatech_erp_local_test_[a-z0-9_]{1,40}$/.test(DB)) {
@@ -84,7 +85,7 @@ async function aprobarPorApi(page, orderId) {
 }
 const sinPublicar = async orderId => (await q('SELECT count(*)::int AS n FROM business_events WHERE order_id=$1 AND published_at IS NULL', [orderId]))[0].n === 0;
 async function abrirOrden(page, folio) {
-  await page.getByPlaceholder('Buscar orden, paciente o dentista…').fill(folio);
+  await page.getByPlaceholder(BUSCAR_TABLERO).fill(folio);
   await page.locator('table tbody tr').filter({hasText: folio}).first().click();
   await page.getByRole('dialog').filter({hasText: folio}).getByText('Progreso productivo').first().waitFor({timeout: 20000});
 }
@@ -92,7 +93,7 @@ async function abrirOrden(page, folio) {
 async function abrirDetalle(page, folio) {
   await page.keyboard.press('Escape');
   await page.getByRole('dialog').first().waitFor({state: 'hidden'});
-  await page.getByPlaceholder('Buscar orden, paciente o dentista…').fill(folio);
+  await page.getByPlaceholder(BUSCAR_TABLERO).fill(folio);
   await page.locator('table tbody tr').filter({hasText: folio}).first().click();
   await page.getByRole('dialog').filter({hasText: folio}).waitFor({timeout: 20000});
 }
@@ -498,14 +499,14 @@ test('G · Producción: «Mostrar entregadas» las deja en el tablero solo para 
     adm.page.on('response', oir);
     try {
       const corte = adm.page.waitForResponse(r => new URL(r.url()).pathname === '/api/v1/produccion/tablero/consultas' && r.request().postDataJSON()?.q === ent.code);
-      await adm.page.getByPlaceholder('Buscar orden, paciente o dentista…').first().fill(ent.code);
+      await adm.page.getByPlaceholder(BUSCAR_TABLERO).first().fill(ent.code);
       const {consulta_id} = await (await corte).json();
       const pagina = paginas.get(consulta_id) ?? await adm.page.waitForResponse(r => {const u = new URL(r.url()); return u.pathname === '/api/v1/produccion/tablero' && u.searchParams.get('consulta_id') === consulta_id;});
       await pagina.finished();
     } finally {adm.page.off('response', oir);}
   };
   const cabeceraHoy = async (primero, hoy) => {
-    await adm.page.getByRole('button', {name: 'Capacidad', exact: true}).click();
+    await abrirVistaProduccion(adm.page, 'capacidad');
     // El mapa por día está en el segmento «Semana en curso» de Capacidad (SPEC-PRODUCCION RP-20).
     await adm.page.getByRole('button', {name: 'Semana en curso', exact: true}).click();
     await adm.page.getByTestId('heatmap-dia-0').waitFor();
@@ -635,13 +636,18 @@ test('G · sin plazos ni restricciones configurados, Producción no supone valor
   await abrirModulo(coord.page, 'Producción');
   await coord.page.waitForSelector('section[aria-label^="Estación"]');
   // H-49: el aviso nombra los ajustes como Configuración (sin claves técnicas) y Coordinación (produccion.configurar) los abre.
-  await coord.page.getByTestId('aviso-configuracion').getByText('Plazos sugeridos de compromiso, Cuello de botella y saturación').waitFor();
+  // En Producción el aviso va compacto en la barra ejecutiva (SPEC-PRODUCCION RP-10): «Configurar» despliega los nombres.
+  await coord.page.getByTestId('aviso-configuracion-abrir').click();
+  const nombres = coord.page.getByRole('dialog');
+  await nombres.getByText('Plazos sugeridos de compromiso, Cuello de botella y saturación').waitFor();
+  assert.doesNotMatch(await nombres.innerText(), /produccion\./);
   assert.doesNotMatch(await coord.page.getByTestId('aviso-configuracion').innerText(), /produccion\./);
+  await coord.page.keyboard.press('Escape');
   const estacion = coord.page.locator('section[aria-label^="Estación"]').first();
   // El índice está en «Ver indicadores» de la columna (SPEC-PRODUCCION RP-12).
   await estacion.getByRole('button', {name: 'Ver indicadores'}).click();
   await estacion.locator('dt', {hasText: 'Índice de cuello de botella'}).locator('xpath=following-sibling::dd[1]').filter({hasText: /^—$/}).waitFor();
-  await coord.page.getByRole('button', {name: /^Riesgo de entrega\s*\d*$/}).first().click();
+  await abrirVistaProduccion(coord.page, 'riesgo-sla');
   await coord.page.getByText('falta configurar').first().waitFor();
   // Con la configuración real vuelven los valores calculados.
   await coord.page.unroute('**/api/v1/produccion/resumen');
@@ -649,6 +655,13 @@ test('G · sin plazos ni restricciones configurados, Producción no supone valor
   await recargar(coord.page);
   await abrirModulo(coord.page, 'Producción');
   await coord.page.waitForSelector('section[aria-label^="Estación"]');
+  // Los nombres solo están en el desplegable de «Configurar»: si queda otro ajuste pendiente, se abre y no nombra los plazos.
+  if (await coord.page.getByTestId('aviso-configuracion-abrir').count()) {
+    await coord.page.getByTestId('aviso-configuracion-abrir').click();
+    await coord.page.getByRole('dialog').waitFor();
+    assert.doesNotMatch(await coord.page.getByRole('dialog').innerText(), /Plazos sugeridos de compromiso/);
+    await coord.page.keyboard.press('Escape');
+  }
   assert.equal(await coord.page.getByText('Plazos sugeridos de compromiso').count(), 0);
   const est2 = coord.page.locator('section[aria-label^="Estación"]').first();
   await est2.getByRole('button', {name: 'Ver indicadores'}).click();

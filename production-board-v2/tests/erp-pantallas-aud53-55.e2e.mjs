@@ -22,6 +22,7 @@ import pg from 'pg';
 import {chromium} from 'playwright';
 import {abrirModulo, modulosVisibles} from './_modulos.mjs';
 
+import {BUSCAR_TABLERO} from './_produccion.mjs';
 const env = process.env;
 const DB = env.ERP_DB_NAME || '';
 if (!/^innovatech_erp_local_test_[a-z0-9_]{1,40}$/.test(DB)) {
@@ -100,7 +101,7 @@ async function rolPropio(adm, label, permisos) {
 
 // ── Órdenes ─────────────────────────────────────────────────────────────────────────────────────────────────────────
 async function abrirOrden(page, folio) {
-  await page.getByPlaceholder('Buscar orden, paciente o dentista…').fill(folio);
+  await page.getByPlaceholder(BUSCAR_TABLERO).fill(folio);
   await page.locator('table tbody tr').filter({hasText: folio}).first().click();
   await page.getByRole('dialog').filter({hasText: folio}).getByText('Progreso productivo').first().waitFor({timeout: 20000});
 }
@@ -120,7 +121,7 @@ async function detalleUnidadConMaterial(page) {
   const [u] = await q(`SELECT pu.code FROM production_units pu WHERE pu.status='en_flujo'
     AND EXISTS(SELECT 1 FROM stock_reservations sr WHERE sr.work_id=pu.work_id) ORDER BY pu.unit_number LIMIT 1`);
   assert.ok(u, 'la semilla tiene una UP en flujo con material');
-  await page.locator(`article[aria-label="Unidad de Producción ${u.code}"]`).getByTitle('Ver detalle de la unidad').click();
+  await page.locator(`article[aria-label="Unidad de Producción ${u.code}"]`).getByTitle('Ver detalle de la unidad').first().click(); // el código (RP-13: el nombre también lo abre)
   const detalle = page.getByRole('dialog');
   await detalle.getByRole('heading', {name: 'Materiales'}).waitFor({timeout: 20000});
   // Espera a que lleguen las filas de material: sin ellas el enlace a Inventarios no se muestra para nadie.
@@ -154,7 +155,7 @@ test('AUD-53 · quien solo tiene «Pagos y costos» abre en Finanzas › Nómina
     await fijarRoles(adm, RECEPCION, ['Atención a clientes', PAGOS_Y_COSTOS]);
     const rec = await login('recepcion');
     assert.equal((await modulos(rec.page))[0], 'Órdenes de trabajo');
-    await rec.page.getByPlaceholder('Buscar orden, paciente o dentista…').waitFor({timeout: 15000});
+    await rec.page.getByPlaceholder(BUSCAR_TABLERO).waitFor({timeout: 15000});
     assert.equal(await titulo(rec.page, 'Finanzas').count(), 0);
     assert.deepEqual(rec.errores, []);
     await rec.context.close();
@@ -209,6 +210,7 @@ test('AUD-54 · «Inventarios» de los materiales de una orden y «Ver kardex y 
   // Almacén lo ve y lleva a Inventarios › Consumo por UP con la orden buscada.
   const alm = await login('almacen');
   const detalle = await materialesDeOrden(alm.page, orden.folio);
+  // El botón «Inventarios» de los materiales del detalle de la orden (no el módulo de la barra).
   await detalle.getByRole('button', {name: 'Inventarios', exact: true}).click();
   await alm.page.waitForFunction(() => document.querySelector('[data-testid="inv-tab-consumo-pu"]')?.getAttribute('aria-selected') === 'true', null, {timeout: 15000});
   const busqueda = alm.page.getByPlaceholder('Buscar UP, orden o trabajo…');

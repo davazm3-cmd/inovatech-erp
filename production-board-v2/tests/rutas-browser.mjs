@@ -10,6 +10,7 @@ import pg from 'pg';
 import {chromium} from 'playwright';
 import {cargarConfig, ownerDb, LAB_ID} from '../apps/api/src/config.js';
 
+import {abrirVistaProduccion} from './_produccion.mjs';
 import {abrirModulo, tieneModulo} from './_modulos.mjs';
 const config = cargarConfig();
 if (!/_test_/.test(config.db.database)) throw new Error('Solo contra una base de prueba innovatech_erp_local_test_<caso>.');
@@ -45,8 +46,17 @@ async function entrar(usuario) {
   return {context, page, errores};
 }
 async function abrirRutas(page) {
+  // Un rechazo del servidor (409) deja abierta la confirmación de Configuración › Estaciones para que se lea el motivo, y el
+  // diálogo tapa la barra de módulos: se cierra antes de ir a Producción.
+  const confirmacion = page.getByRole('alertdialog');
+  // Tras un éxito la confirmación se cierra sola (puede estar en su animación): se le da un momento antes de cancelarla.
+  const cerrada = await confirmacion.waitFor({state: 'hidden', timeout: 3000}).then(() => true, () => false);
+  if (!cerrada) {
+    await confirmacion.getByRole('button', {name: 'Cancelar'}).click();
+    await confirmacion.waitFor({state: 'hidden'});
+  }
   await abrirModulo(page, 'Producción');
-  await page.getByRole('button', {name: /Rutas de producción/}).first().click();
+  await abrirVistaProduccion(page, 'rutas');
   await page.getByRole('tab', {name: 'Rutas', exact: true}).waitFor();
 }
 // SPEC-PRODUCCION D-P5: las estaciones y líneas se editan solo en Configuración › Estaciones y rutas. Desde Rutas de
@@ -260,6 +270,7 @@ try {
 
   // El detalle de partida pasó al detalle de la unidad (SPEC-PRODUCCION RP-14): ruta, materiales y regresos de una UP real.
   await abrirModulo(page, 'Producción');
+  await abrirVistaProduccion(page, 'tablero'); // ya estaba en Producción › Rutas
   await page.getByTitle('Ver detalle de la unidad').first().click();
   const detalleUp = page.getByRole('dialog');
   for (const titulo of ['Dónde va', 'Materiales', 'Regresos y retrabajos']) await detalleUp.getByRole('heading', {name: titulo}).waitFor();

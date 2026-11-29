@@ -56,7 +56,7 @@ test('con un borrador, la barra superior pregunta: Cancelar lo conserva y «Desc
     await interruptor.click();
     await page.getByRole('region', {name: 'Cambios sin guardar'}).waitFor();
 
-    await boton('Producción').click();
+    await boton('Producción');
     await confirmacion(page).waitFor();
     assert.equal(modulo(page), 'configuracion', 'no sale mientras pregunta');
     await confirmacion(page).getByRole('button', {name: 'Cancelar'}).click();
@@ -64,7 +64,7 @@ test('con un borrador, la barra superior pregunta: Cancelar lo conserva y «Desc
     assert.equal(modulo(page), 'configuracion', 'Cancelar se queda en Configuración');
     assert.notEqual(await interruptor.getAttribute('aria-checked'), inicial, 'el borrador sigue');
 
-    await boton('Producción').click();
+    await boton('Producción');
     await confirmacion(page).getByRole('button', {name: 'Descartar y salir'}).click();
     await page.waitForURL(u => new URL(u).searchParams.get('modulo') === 'produccion');
     assert.equal(await confirmacion(page).count(), 0);
@@ -101,7 +101,7 @@ test('con un borrador, un indicador de arriba y «← Órdenes» también pregun
 test('sin borradores, la barra superior cambia de módulo sin preguntar', {timeout: 120000}, async () => {
   const {context, page, errores, modulo: boton} = await enConfiguracion();
   try {
-    await boton('Producción').click();
+    await boton('Producción');
     await page.waitForURL(u => new URL(u).searchParams.get('modulo') === 'produccion');
     assert.equal(await confirmacion(page).count(), 0, 'sin confirmación');
     assert.deepEqual(errores, []);
@@ -113,11 +113,11 @@ test('al salir de Configuración la guarda se retira: entre otros módulos la ba
   try {
     await interruptor.click();
     await page.getByRole('region', {name: 'Cambios sin guardar'}).waitFor();
-    await boton('Producción').click();
+    await boton('Producción');
     await confirmacion(page).getByRole('button', {name: 'Descartar y salir'}).click();
     await page.waitForURL(u => new URL(u).searchParams.get('modulo') === 'produccion');
     for (const [nombre, id] of [['Inventarios', 'inventarios'], ['Dentistas', 'dentistas'], ['Producción', 'produccion']]) {
-      await boton(nombre).click();
+      await boton(nombre);
       await page.waitForURL(u => new URL(u).searchParams.get('modulo') === id);
       assert.equal(await confirmacion(page).count(), 0, `sin confirmación al ir a ${nombre}`);
     }
@@ -142,7 +142,7 @@ test('a ancho de teléfono: el panel lateral y la barra preguntan con un borrado
     await panel.waitFor({state: 'hidden'});
     assert.notEqual(await interruptor.getAttribute('aria-checked'), inicial, 'el borrador sigue tras Cancelar');
     // Barra de módulos a ancho de teléfono.
-    await boton('Producción').click();
+    await boton('Producción');
     await confirmacion(page).getByRole('button', {name: 'Descartar y salir'}).click();
     await page.waitForURL(u => new URL(u).searchParams.get('modulo') === 'produccion');
     assert.deepEqual(errores, []);

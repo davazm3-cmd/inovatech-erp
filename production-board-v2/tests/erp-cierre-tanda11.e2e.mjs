@@ -175,11 +175,16 @@ test('AUD-126 y AUD-127: factura pagada cuyo excedente sube: aviso propio, marca
   }
 });
 
-test('AUD-128: en el teléfono la barra ejecutiva va compacta y fija en Órdenes, Producción y los demás; a 800 px Órdenes la muestra completa', {timeout: 180000}, async () => {
+test('AUD-128: en el teléfono la barra ejecutiva va compacta y fija en Producción (los demás módulos no la llevan); a 800 px va completa', {timeout: 180000}, async () => {
   const s = await login('admin-lab', {viewport: {width: 390, height: 844}, ruta: '/?modulo=ordenes'});
   try {
     const barra = s.page.getByTestId('barra-ejecutiva');
-    for (const ruta of ['/?modulo=ordenes', '/?modulo=produccion']) {
+    // Desde el rediseño de Órdenes (6d9eb77) la barra ejecutiva va solo en Producción (SPEC-PRODUCCION RP-10).
+    await s.page.goto(`${BASE}/?modulo=ordenes`);
+    await s.page.getByTestId('aviso-entorno').waitFor({timeout: 30000});
+    await s.page.waitForTimeout(500);
+    assert.equal(await barra.count(), 0, 'Órdenes: sin barra ejecutiva');
+    for (const ruta of ['/?modulo=produccion']) {
       await s.page.goto(`${BASE}${ruta}`);
       await s.page.getByTestId('aviso-entorno').waitFor({timeout: 30000});
       await barra.waitFor({timeout: 30000});
@@ -194,12 +199,16 @@ test('AUD-128: en el teléfono la barra ejecutiva va compacta y fija en Órdenes
     await s.page.setViewportSize({width: 700, height: 900});
     await s.page.goto(`${BASE}/?modulo=inventarios`);
     await s.page.getByTestId('aviso-entorno').waitFor({timeout: 30000});
+    await s.page.waitForTimeout(500);
+    assert.equal(await barra.count(), 0, 'Inventarios: sin barra ejecutiva');
+    await s.page.goto(`${BASE}/?modulo=produccion`);
+    await s.page.getByTestId('aviso-entorno').waitFor({timeout: 30000});
     await barra.waitFor({timeout: 30000});
     assert.equal(await barra.getAttribute('data-modo'), 'compacta');
     assert.equal(await s.page.getByTestId('barra-ejecutiva-alternar').count(), 0);
-    // A 800 px (escritorio angosto): Órdenes completa, como AUD-101.
+    // A 800 px (escritorio angosto): completa, como AUD-101.
     await s.page.setViewportSize({width: 800, height: 900});
-    await s.page.goto(`${BASE}/?modulo=ordenes`);
+    await s.page.goto(`${BASE}/?modulo=produccion`);
     await s.page.getByTestId('aviso-entorno').waitFor({timeout: 30000});
     await barra.waitFor({timeout: 30000});
     await s.page.waitForFunction(() => document.querySelector('[data-testid="barra-ejecutiva"]')?.getAttribute('data-modo') === 'completa', null, {timeout: 10000});

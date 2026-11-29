@@ -11,6 +11,7 @@ import pg from 'pg';
 import {chromium} from 'playwright';
 import {abrirModulo, modulosVisibles} from './_modulos.mjs';
 
+import {abrirVistaProduccion} from './_produccion.mjs';
 const env = process.env;
 const DB = env.ERP_DB_NAME || '';
 if (!/^innovatech_erp_local_test_[a-z0-9_]{1,40}$/.test(DB)) {
@@ -63,7 +64,7 @@ const captura = async (page, nombre) => {if (CAPTURAS) {await page.waitForTimeou
 const modulos = page => modulosVisibles(page);
 async function abrirDestajo(page, unidad) {
   await abrirModulo(page, 'Producción');
-  await page.getByRole('button', {name: /^Destajo/}).first().click();
+  await abrirVistaProduccion(page, 'destajo');
   await page.getByTestId(`unidad-${unidad}`).click();
 }
 async function hasta(condicion, mensaje) {

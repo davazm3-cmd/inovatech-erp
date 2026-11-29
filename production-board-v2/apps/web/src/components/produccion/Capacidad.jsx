@@ -369,7 +369,8 @@ const Capacidad = ({ model, onOpenTimeline, onConfigurar }) => {
       </div>
 
       {/* Un laboratorio recién instalado aún no tiene estaciones con capacidad. */}
-      {pron && !pron.limitante && !pron.pendiente && (
+      {/* También con otra configuración pendiente (p. ej. días hábiles): sin estaciones con capacidad no hay pronóstico. */}
+      {pron && !pron.limitante && (
         <p className="rounded-lg border bg-card px-4 py-3 text-[12.5px] text-muted-foreground" data-testid="capacidad-sin-estaciones">
           Sin estaciones con capacidad configurada. Configúralas en Configuración › Estaciones.
         </p>

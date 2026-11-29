@@ -20,6 +20,7 @@ import {randomUUID} from 'node:crypto';
 import pg from 'pg';
 import {chromium, firefox} from 'playwright';
 
+import {BUSCAR_TABLERO} from './_produccion.mjs';
 const env = process.env;
 const DB = env.ERP_DB_NAME || '';
 if (!/^innovatech_erp_local_test_[a-z0-9_]{1,40}$/.test(DB)) {
@@ -69,7 +70,7 @@ async function esperar(fn, mensaje, intentos = 80) {
   for (let i = 0; i < intentos; i++) { if (await fn()) return; await new Promise(r => setTimeout(r, 250)); }
   throw new Error(`No se cumplió: ${mensaje}`);
 }
-const ordenesListas = page => page.getByPlaceholder('Buscar orden, paciente o dentista…').first().waitFor({timeout: 30000});
+const ordenesListas = page => page.getByPlaceholder(BUSCAR_TABLERO).first().waitFor({timeout: 30000});
 const encabezado = (page, id) => page.locator(`th[data-columna="${id}"]`);
 
 // ── AUD-125 ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -271,7 +272,7 @@ test('H-113 · Tablero de Flujo vacío: filtros sin resultado, laboratorio sin �
   assert.equal(normal.body.hay_ordenes, true);
   await adm.context.close();
   const s = await login('coordinador', {ruta: '/?modulo=produccion&pestana=tablero'});
-  const buscar = s.page.getByPlaceholder('Buscar orden, paciente o dentista…').first();
+  const buscar = s.page.getByPlaceholder(BUSCAR_TABLERO).first();
   await buscar.waitFor({timeout: 30000});
   await buscar.fill(`zzz-${tag}-sin-coincidencias`);
   const filtros = s.page.getByTestId('tablero-vacio-sin-coincidencias');

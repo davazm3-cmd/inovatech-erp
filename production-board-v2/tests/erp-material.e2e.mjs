@@ -13,6 +13,7 @@ import {demandSnapshot} from '../apps/api/src/inventory.js';
 import {almacenPredeterminado} from '../apps/api/src/almacen.js';
 import {availabilitySql} from '../apps/api/src/stock-availability.js';
 
+import {BUSCAR_TABLERO} from './_produccion.mjs';
 import {abrirModulo} from './_modulos.mjs';
 const env = process.env;
 const DB = env.ERP_DB_NAME || '';
@@ -87,7 +88,7 @@ async function elegir(page, disparador, opcion) {
   await page.getByRole('option', {name: opcion}).first().click();
 }
 async function abrirOrden(page, folio) {
-  await page.getByPlaceholder('Buscar orden, paciente o dentista…').fill(folio);
+  await page.getByPlaceholder(BUSCAR_TABLERO).fill(folio);
   await page.locator('table tbody tr').filter({hasText: folio}).first().click();
   await page.getByRole('dialog').filter({hasText: folio}).getByText('Progreso productivo').first().waitFor({timeout: 20000});
 }

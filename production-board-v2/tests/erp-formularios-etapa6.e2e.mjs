@@ -25,6 +25,7 @@ import pg from 'pg';
 import {chromium, firefox} from 'playwright';
 import {abrirModulo} from './_modulos.mjs';
 
+import {BUSCAR_TABLERO} from './_produccion.mjs';
 const env = process.env;
 const DB = env.ERP_DB_NAME || '';
 if (!/^innovatech_erp_local_test_[a-z0-9_]{1,40}$/.test(DB)) {
@@ -417,7 +418,7 @@ test('H-116: cancelar y archivar una nota interna piden confirmación; «Volver�
     const texto = `Nota H-116 ${tag} · SINTÉTICO`;
     const r = await comando(page, `/tablero/ordenes/${o.order_id}/notas`, {body: texto, category: 'operativa', type: 'aviso', priority: 'normal', responsible_user_id: null, due_date: null, mentions: []});
     assert.equal(r.status, 201, JSON.stringify(r.body));
-    await page.getByPlaceholder('Buscar orden, paciente o dentista…').fill(o.folio);
+    await page.getByPlaceholder(BUSCAR_TABLERO).fill(o.folio);
     await page.locator('table tbody tr').first().click();
     await page.getByRole('button', {name: 'Detalle completo'}).click();
     await page.getByRole('button', {name: /Notas internas/}).click();

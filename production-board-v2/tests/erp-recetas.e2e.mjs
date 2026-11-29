@@ -11,6 +11,7 @@ import assert from 'node:assert/strict';
 import pg from 'pg';
 import {chromium} from 'playwright';
 
+import {abrirVistaProduccion} from './_produccion.mjs';
 import {abrirModulo} from './_modulos.mjs';
 const env = process.env;
 const DB = env.ERP_DB_NAME || '';
@@ -51,7 +52,7 @@ const comando = (page, path, body) => page.evaluate(async ({path, body}) => {
 }, {path, body});
 async function aRecetas(page) {
   await abrirModulo(page, 'Producción');
-  await page.getByRole('button', {name: /Rutas de producción/}).first().click();
+  await abrirVistaProduccion(page, 'rutas');
   await page.getByRole('tab', {name: 'Recetas', exact: true}).click();
   await page.getByTestId('aviso-datos-recetas').waitFor();
 }

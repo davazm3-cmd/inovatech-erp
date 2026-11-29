@@ -4,6 +4,7 @@ import {randomUUID} from 'node:crypto';
 import {chromium,firefox} from 'playwright';
 import {owner,config,sesion,nuevaApp,cliente,capturarOrden,aprobarOrden} from '../apps/api/test-erp/helpers.js';
 
+import {BUSCAR_TABLERO} from './_produccion.mjs';
 // Etiqueta de UP (hoja de ruta, paso 3): en el Resumen de la orden, «Etiqueta» abre una ventana con el QR, el Code128, el
 // código corto con dígito verificador, el folio y el trabajo, sin paciente ni dentista; «Etiquetas (N)» imprime todas.
 // MODIFICA datos (captura, aprueba e incorpora una orden con los comandos reales). Solo corre con el arnés aislado:
@@ -38,7 +39,7 @@ test('Etiqueta de UP: una o todas, con códigos legibles y sin datos del pacient
   await page.waitForURL(url=>url.port===String(env.ERP_OIDC_PORT));
   await page.locator('#username').fill('coordinador');await page.locator('#password').fill('Sintetico-local-123!');await page.locator('#kc-login').click();
   await page.waitForURL(url=>url.toString().startsWith(base));
-  await page.getByPlaceholder('Buscar orden, paciente o dentista…').fill(folio);
+  await page.getByPlaceholder(BUSCAR_TABLERO).fill(folio);
   await page.locator('table tbody tr').filter({hasText:folio}).first().click();
   await page.getByRole('button',{name:'Detalle completo'}).click();
   await page.getByTestId('etiqueta-up').first().waitFor();

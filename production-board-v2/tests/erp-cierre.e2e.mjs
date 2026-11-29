@@ -15,6 +15,7 @@ import pg from 'pg';
 import {chromium} from 'playwright';
 import {abrirModulo, tieneModulo} from './_modulos.mjs';
 
+import {abrirVistaProduccion, BUSCAR_TABLERO} from './_produccion.mjs';
 const env = process.env;
 const DB = env.ERP_DB_NAME || '';
 if (!/^innovatech_erp_local_test_[a-z0-9_]{1,40}$/.test(DB)) {
@@ -71,7 +72,7 @@ const usuarioId = async (page) => (await lectura(page, '/session')).body.user_id
 // Abre el detalle rápido de la orden y espera a «Progreso productivo», que se dibuja en el mismo paso que las acciones
 // permitidas (AccionesOrden): así una comprobación de «sin botón» no se cumple solo porque el panel aún no cargó.
 async function abrirOrden(page, folio) {
-  await page.getByPlaceholder('Buscar orden, paciente o dentista…').fill(folio);
+  await page.getByPlaceholder(BUSCAR_TABLERO).fill(folio);
   await page.locator('table tbody tr').filter({hasText: folio}).first().click();
   await page.getByRole('dialog').filter({hasText: folio}).getByText('Progreso productivo').first().waitFor({timeout: 20000});
 }
@@ -299,7 +300,7 @@ test('trazabilidad de materiales por UP: la pestaña muestra los movimientos con
     UNION ALL SELECT l.code FROM inventory_consumptions co JOIN stock_lots l ON l.id=co.lot_id WHERE co.work_id=$1 AND co.movement_id IS NULL`, [u.work_id]);
   const {context, page, errores} = await login('coordinador');
   await irAProduccion(page);
-  await page.getByRole('button', {name: /Trazabilidad/}).first().click();
+  await abrirVistaProduccion(page, 'trazabilidad');
   await page.getByPlaceholder('Buscar por UP, orden, material o lote…').fill(u.code);
   for (const m of movimientos) await page.locator('table tbody tr').filter({hasText: u.code}).filter({hasText: m.lote}).first().waitFor({timeout: 15000});
   // Lo que muestra la interfaz es lo que entrega la API, y la API coincide con la base.
@@ -319,7 +320,7 @@ test('trazabilidad de materiales por UP: la pestaña muestra los movimientos con
   ]);
   await page.waitForTimeout(300); // la respuesta ya llegó; se deja dibujar el resultado
   if (pendientesBase.length) {
-    await page.getByText(`Material pendiente de surtir (${pendientesBase.length})`).waitFor({timeout: 15000});
+    await page.getByText(new RegExp(`^Material pendiente de surtir · ${pendientesBase.length} ·`)).waitFor({timeout: 15000});
     for (const r of pendientesBase) await page.locator('tr').filter({hasText: u.code}).filter({hasText: r.sku}).first().waitFor();
   } else {
     await page.locator('table tbody tr').filter({hasText: u.code}).first().waitFor();
@@ -509,7 +510,7 @@ test('participación desde el avance del tablero (integración del API): se mate
     WHERE p.unit_id=$1 ORDER BY p.created_at DESC LIMIT 1`, [u.id]);
   assert.equal(p.source, 'tablero');
   await abrirModulo(page, 'Producción');
-  await page.getByRole('button', {name: /^Destajo/}).first().click();
+  await abrirVistaProduccion(page, 'destajo');
   await page.getByTestId(`unidad-${u.code}`).click();
   await page.getByTestId(`participacion-${p.code}`).waitFor({timeout: 15000});
   // Participación que pasa la validación del comando pero no la del destajo (el responsable también como colaborador): el
@@ -575,7 +576,7 @@ test('evidencia de destajo: adjuntar, descargar con el mismo contenido y retirar
   writeFileSync(archivo, png);
   const {context, page, errores} = await login('coordinador');
   await abrirModulo(page, 'Producción');
-  await page.getByRole('button', {name: /^Destajo/}).first().click();
+  await abrirVistaProduccion(page, 'destajo');
   await page.getByTestId(`unidad-${p.unit_code}`).click();
   const tarjeta = page.getByTestId(`participacion-${p.code}`);
   await tarjeta.getByRole('button', {name: 'Evidencia'}).click();
@@ -594,7 +595,7 @@ test('evidencia de destajo: adjuntar, descargar con el mismo contenido y retirar
   // Calidad con «Pagos y costos» (destajo.leer sin destajo.registrar): ve y descarga la evidencia, sin «Adjuntar» ni «Retirar»; el servidor le niega el retiro.
   const dir = await login('calidad');
   await abrirModulo(dir.page, 'Producción');
-  await dir.page.getByRole('button', {name: /^Destajo/}).first().click();
+  await abrirVistaProduccion(dir.page, 'destajo');
   await dir.page.getByTestId(`unidad-${p.unit_code}`).click();
   await dir.page.getByTestId(`participacion-${p.code}`).getByRole('button', {name: 'Evidencia'}).click();
   const soloLectura = dir.page.getByRole('dialog').filter({hasText: 'Evidencia de la participación'});
@@ -605,7 +606,7 @@ test('evidencia de destajo: adjuntar, descargar con el mismo contenido y retirar
   // Dirección (todos los permisos de Administración, respuesta 42): también registra destajo, así que sí ve «Adjuntar» y «Retirar».
   const dirx = await login('direccion');
   await abrirModulo(dirx.page, 'Producción');
-  await dirx.page.getByRole('button', {name: /^Destajo/}).first().click();
+  await abrirVistaProduccion(dirx.page, 'destajo');
   await dirx.page.getByTestId(`unidad-${p.unit_code}`).click();
   await dirx.page.getByTestId(`participacion-${p.code}`).getByRole('button', {name: 'Evidencia'}).click();
   const conEscritura = dirx.page.getByRole('dialog').filter({hasText: 'Evidencia de la participación'});

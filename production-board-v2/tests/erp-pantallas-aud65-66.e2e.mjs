@@ -21,6 +21,7 @@ import pg from 'pg';
 import {chromium, firefox} from 'playwright';
 import {abrirModulo} from './_modulos.mjs';
 
+import {BUSCAR_TABLERO} from './_produccion.mjs';
 const env = process.env;
 const DB = env.ERP_DB_NAME || '';
 if (!/^innovatech_erp_local_test_[a-z0-9_]{1,40}$/.test(DB)) {
@@ -201,7 +202,7 @@ test('AUD-65 · Administración no ve «Ver compras», «Ver en Inventarios» ni
 test('AUD-65 · sin Producción no hay «Ver tablero de producción» ni «Ver en producción», y la barra ejecutiva no enlaza; Coordinación sí', async () => {
   const barra = page => page.locator('[role="region"][aria-label="Barra ejecutiva de flujo"]');
   const revisar = async (page) => {
-    await page.getByPlaceholder('Buscar orden, paciente o dentista…').waitFor({timeout: 20000});
+    await page.getByPlaceholder(BUSCAR_TABLERO).waitFor({timeout: 20000});
     const tablero = await page.getByRole('button', {name: 'Ver tablero de producción'}).count();
     await barra(page).waitFor({timeout: 20000});
     const indicadores = await barra(page).innerText();
@@ -331,12 +332,12 @@ test('AUD-66 · solo «Pagos y costos»: sin botón en Nómina productiva; «←
     // 3. Recepción de fábrica (ve Órdenes): en Finanzas el botón sigue diciendo «Órdenes» y lleva a Órdenes, como antes.
     await fijarRoles(adm, RECEPCION, [ATENCION, PAGOS_Y_COSTOS]);
     const rec = await login('recepcion');
-    await rec.page.getByPlaceholder('Buscar orden, paciente o dentista…').waitFor({timeout: 15000});
+    await rec.page.getByPlaceholder(BUSCAR_TABLERO).waitFor({timeout: 15000});
     await irModulo(rec.page, 'Finanzas');
     await nominaSeleccionada(rec.page);
     assert.equal((await volver(rec.page).innerText()).trim(), 'Órdenes');
     await volver(rec.page).click();
-    await rec.page.getByPlaceholder('Buscar orden, paciente o dentista…').waitFor({timeout: 15000});
+    await rec.page.getByPlaceholder(BUSCAR_TABLERO).waitFor({timeout: 15000});
     assert.equal(await titulo(rec.page, 'Finanzas').count(), 0);
     assert.deepEqual(rec.errores, []);
     await rec.context.close();

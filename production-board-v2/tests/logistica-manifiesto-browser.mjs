@@ -145,7 +145,7 @@ try {
   ok(await L.api.post(`/logistica/envios/${M.id}/carga`, {expected_revision: (await envio(M.id)).revision}));
 
   const p = L.page;
-  await modulo(p, 'Logística').click();
+  await modulo(p, 'Logística');
   await tab(p, 'despacho');
 
   paso('1 · Despacho solo ofrece ruta propia: no hay selector de método de entrega');

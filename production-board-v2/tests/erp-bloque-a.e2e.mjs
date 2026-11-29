@@ -8,6 +8,7 @@ import assert from 'node:assert/strict';
 import pg from 'pg';
 import {chromium} from 'playwright';
 
+import {abrirVistaProduccion, BUSCAR_TABLERO} from './_produccion.mjs';
 import {abrirModulo} from './_modulos.mjs';
 const env = process.env;
 const DB = env.ERP_DB_NAME || '';
@@ -65,7 +66,7 @@ async function completadaOConConsumo(page, code) {
   await page.waitForSelector(`text=${code} →`, {timeout: 15000});
 }
 async function abrirOrden(page, folio) {
-  await page.getByPlaceholder('Buscar orden, paciente o dentista…').fill(folio);
+  await page.getByPlaceholder(BUSCAR_TABLERO).fill(folio);
   await page.locator('table tbody tr').filter({hasText: folio}).first().click();
   await page.getByRole('dialog').filter({hasText: folio}).getByText('Progreso productivo').first().waitFor({timeout: 20000});
 }
@@ -118,7 +119,7 @@ test('A1 · participación desde el avance: sin destajo.registrar, 403 sin efect
   const [p] = await q('SELECT code FROM piecework_participations WHERE unit_id=$1 ORDER BY created_at DESC LIMIT 1', [u.id]);
   assert.ok(p, 'participación materializada');
   await abrirModulo(coord.page, 'Producción');
-  await coord.page.getByRole('button', {name: /^Destajo/}).first().click();
+  await abrirVistaProduccion(coord.page, 'destajo');
   await coord.page.getByTestId(`unidad-${u.code}`).click();
   await coord.page.getByTestId(`participacion-${p.code}`).waitFor({timeout: 15000});
   assert.deepEqual(coord.errores, []);

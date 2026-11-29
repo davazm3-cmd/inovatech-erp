@@ -73,7 +73,7 @@ const modulo = (page, name) => abrirModulo(page, name);
 const toast = (page, text) => page.locator('[data-sonner-toast]').filter({hasText: text}).first().waitFor();
 const texto = async (locator) => (await locator.innerText()).replace(/\s+/g, ' ');
 async function irACaja(page) {
-  await modulo(page, 'Logística').click();
+  await modulo(page, 'Logística');
   await page.getByTestId('tab-caja').click();
 }
 async function irAPagos(page, folio) {

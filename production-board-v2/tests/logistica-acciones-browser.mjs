@@ -89,7 +89,7 @@ try {
   // ── 1. Logística ────────────────────────────────────────────────────────────────────────────────────────────────
   const L = await login(browser, 'logistica');
   const p = L.page;
-  await modulo(p, 'Logística').click();
+  await modulo(p, 'Logística');
   const opciones = await apiGet(p, '/logistica/opciones');
   const mensajero = opciones.couriers.find((c) => c.id === opciones.my_courier_id) ?? opciones.couriers[0];
 
@@ -384,7 +384,7 @@ try {
   // ── 2. Finanzas: recepción con diferencia y conciliación con un pago en efectivo ──────────────────────────────────
   const F = await login(browser, 'finanzas');
   const f = F.page;
-  await modulo(f, 'Logística').click();
+  await modulo(f, 'Logística');
   await tab(f, 'caja');
   await f.getByTestId(`recibir-${cj.folio}`).click();
   await f.getByTestId('caja-contado').fill('80.00');
@@ -406,14 +406,14 @@ try {
   const pagoId = reg.body.payment_id;
   const pago = {folio: reg.body.folio};
   await f.reload();
-  await modulo(f, 'Logística').click();
+  await modulo(f, 'Logística');
   await tab(f, 'caja');
   await f.getByTestId(`caja-${recibido.folio}`).getByRole('button', {name: 'Conciliar'}).click();
   await opcion(f, dialogo(f).getByRole('combobox'), new RegExp(pago.folio));
   await enviar(f, 'Vincular pago');
   await esperarFila("SELECT 1 AS ok FROM logistics_cash_custody WHERE id=$1 AND status='conciliado' AND payment_id=$2", [recibido.id, pagoId]);
   await f.reload();
-  await modulo(f, 'Logística').click();
+  await modulo(f, 'Logística');
   await tab(f, 'caja');
   await f.getByTestId(`caja-${recibido.folio}`).getByText(pago.folio).waitFor();
   await foto(f, 'a03-caja-conciliada');

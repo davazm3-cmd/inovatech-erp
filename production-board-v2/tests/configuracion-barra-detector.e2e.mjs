@@ -80,7 +80,7 @@ for (const via of ['interruptor', 'texto escrito']) {
       else await page.getByRole('region', {name: 'Plazos sugeridos de compromiso'}).getByLabel('Alta').fill('0.9');
       await page.getByRole('region', {name: 'Cambios sin guardar'}).waitFor();
       estado.retener('ProduccionPage');
-      await modulo('Producción').click();
+      await modulo('Producción');
       // Desde aquí se anota si el aviso de pantalla sostenida llega a aparecer en algún momento, no solo al mirar.
       await page.evaluate(() => {
         window.__sostenidoVisto = false;

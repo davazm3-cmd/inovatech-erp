@@ -21,6 +21,7 @@ import {abrirModulo} from './_modulos.mjs';
 import {cargarConfig, ownerDb} from '../apps/api/src/config.js';
 import {errorContenido, errorPeso, cambiosBulto} from '../apps/web/src/components/logistica/datosBulto.js';
 
+import {BUSCAR_TABLERO} from './_produccion.mjs';
 const config = cargarConfig();
 if (!/_test_/.test(config.db.database)) throw new Error('Solo contra una base de prueba innovatech_erp_local_test_<caso>.');
 const origin = config.origin;
@@ -191,7 +192,7 @@ try {
   // ── 1. Editar contenido/peso de un bulto creado (Consolidador) ─────────────────────────────────────────────────
   paso('1 · Consolidador → «Editar contenido y peso» (logistica)');
   const p = L.page;
-  await modulo(p, 'Logística').click();
+  await modulo(p, 'Logística');
   await tab(p, 'consolidador');
   const tarjetaE = p.getByTestId(`envio-${E.code}`);
   await tarjetaE.locator('button').first().click();
@@ -254,7 +255,7 @@ try {
   log('BD:', E.b2.code, `contenido «${g1.description}», ${g1.peso} kg, revisión ${antes.rev}→${g1.rev}; auditoría ${aud.action} por ${aud.display_name}`);
   await foto(p, 'c01-bulto-editado');
   await p.reload();
-  await modulo(p, 'Logística').click();
+  await modulo(p, 'Logística');
   await tab(p, 'consolidador');
   await tarjetaE.locator('button').first().click();
   await filaB2().getByText('Corona de zirconia · estuche 2 (prueba UI) · 0.350 kg').waitFor();
@@ -295,7 +296,7 @@ try {
 
   // Finanzas (sin logistica.operar): ve el bulto pero no la acción; el servidor responde 403 y nada cambia.
   const d = D.page;
-  await modulo(d, 'Logística').click();
+  await modulo(d, 'Logística');
   await d.getByTestId('logistica-permiso').filter({hasText: 'Solo lectura'}).waitFor();
   await tab(d, 'consolidador');
   const tarjetaEd = d.getByTestId(`envio-${E.code}`);
@@ -332,7 +333,7 @@ try {
   assert.equal((await q1('SELECT revision::int AS rev FROM logistics_routes WHERE id=$1', [R1.id])).rev, revRuta + 1);
   await foto(p, 'c04-paradas-ordenadas');
   await p.reload();
-  await modulo(p, 'Logística').click();
+  await modulo(p, 'Logística');
   await tab(p, 'despacho');
   await opcion(p, p.getByTestId('ruta-selector'), new RegExp(`^${R1.code}`));
   await tarjetaR1().getByTestId(`orden-parada-${B.code}`).waitFor();
@@ -364,7 +365,7 @@ try {
   ok(await L.api.post('/configuracion/ajustes/logistica.entrega', {expected_revision: entregaCfg.revision,
     payload: {...entregaCfg.payload, permitir_entrega_parcial: false}, reason: 'Recorrido: sin entregas parciales'}));
   await p.reload();
-  await modulo(p, 'Logística').click();
+  await modulo(p, 'Logística');
   await tab(p, 'mensajero');
   await paradaE.getByTestId(`entregar-${E.code}`).click();
   for (const b of [E.b1, E.b2]) {
@@ -378,7 +379,7 @@ try {
     reason: 'Recorrido: restaurar entregas parciales'}));
   log('Sin entrega parcial: el diálogo deja los bultos marcados y deshabilitados (IMP-08); configuración restaurada');
   await p.reload();
-  await modulo(p, 'Logística').click();
+  await modulo(p, 'Logística');
   await tab(p, 'mensajero');
   await paradaE.getByTestId(`entregar-${E.code}`).click();
   const confirmar = p.getByTestId('entrega-confirmar');
@@ -415,7 +416,7 @@ try {
   log('BD: acuse', acuse1.code, 'parcial 1/2;', E.b1.code, 'entregado y', E.b2.code, 'en ruta;', up.E1.unitCode, 'entregada y', up.E2.unitCode, 'lista;',
     `una entrega (${up.E1.folio}, origen logistica) ligada al acuse; custodia de ${E.b1.code}: entregado al cliente; envío sigue en ruta`);
   await p.reload();
-  await modulo(p, 'Logística').click();
+  await modulo(p, 'Logística');
   await tab(p, 'mensajero');
   await paradaE.getByText('Entrega parcial', {exact: true}).waitFor();
   await paradaE.getByText('2 bultos · 1 entregados').waitFor();
@@ -466,8 +467,8 @@ try {
   // 4a. Órdenes (coordinador) con el envío ABIERTO. El tablero relee su modelo cada 60 s: se recarga para verlo ya.
   const c = C.page;
   await c.reload();
-  await modulo(c, 'Órdenes de trabajo').click();
-  await c.getByPlaceholder('Buscar orden, paciente o dentista…').fill(up.D.folio);
+  await modulo(c, 'Órdenes de trabajo');
+  await c.getByPlaceholder(BUSCAR_TABLERO).fill(up.D.folio);
   await c.locator('table tbody tr').first().click();
   await c.getByRole('dialog').getByRole('button', {name: /^Entregar \(1\)/}).click();
   await c.getByPlaceholder('Nombre de quien recibe').fill('Mostrador (prueba UI)');
@@ -489,7 +490,7 @@ try {
   const R3 = await ruta([Dv.id], {publicar: true});
   await cargar(Dv.id);
   await p.reload();
-  await modulo(p, 'Producción').click();
+  await modulo(p, 'Producción');
   await p.locator(`article[aria-label="Unidad de Producción ${up.D.unitCode}"]`).getByRole('button', {name: 'Entregar'}).click();
   await p.getByPlaceholder('Nombre de quien recibe').fill('Mostrador (prueba UI, Producción)');
   const r8 = respuesta(p, `/tablero/ordenes/${up.D.orderId}/entrega`);
@@ -503,7 +504,7 @@ try {
   assert.equal(await sinEntregas(), 0);
   log('Producción (logistica):', `«Entregar» ${up.D.unitCode} con el envío en ruta (${R3.code}) → 409 visible; BD: UP lista, 0 entregas`);
   // 4c. Logística entrega (Mensajero, con evidencia) → una sola entrega registrada.
-  await modulo(p, 'Logística').click();
+  await modulo(p, 'Logística');
   await tab(p, 'mensajero');
   const paradaD = p.getByTestId(`parada-${Dv.code}`);
   await paradaD.getByTestId(`entregar-${Dv.code}`).click();
@@ -524,8 +525,8 @@ try {
   log('BD:', up.D.folio, 'una sola entrega (origen logistica, recibe Dra. Laura Ríos) ligada al acuse; UP entregada; orden entregada');
   // El tablero ya no ofrece «Entregar» para esa orden (no quedan UP listas).
   await c.reload();
-  await modulo(c, 'Órdenes de trabajo').click();
-  await c.getByPlaceholder('Buscar orden, paciente o dentista…').fill(up.D.folio);
+  await modulo(c, 'Órdenes de trabajo');
+  await c.getByPlaceholder(BUSCAR_TABLERO).fill(up.D.folio);
   await c.locator('table tbody tr').first().click();
   await c.getByRole('dialog').getByText(up.D.folio).first().waitFor();
   assert.equal(await c.getByRole('dialog').getByRole('button', {name: /^Entregar/}).count(), 0);

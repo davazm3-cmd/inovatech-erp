@@ -14,6 +14,7 @@ import assert from 'node:assert/strict';
 import pg from 'pg';
 import {chromium} from 'playwright';
 
+import {abrirVistaProduccion} from './_produccion.mjs';
 import {abrirModulo} from './_modulos.mjs';
 const env = process.env;
 const DB = env.ERP_DB_NAME || '';
@@ -207,7 +208,7 @@ test('H-08 en Destajo: un trabajo parcial sin unidades no se registra; con unida
   }
   const u = lista.items[0];
   await abrirModulo(coord.page, 'Producción');
-  await coord.page.getByRole('button', {name: /^Destajo/}).first().click();
+  await abrirVistaProduccion(coord.page, 'destajo');
   await coord.page.getByTestId(`unidad-${u.unit_code}`).click();
   const tarjeta = coord.page.locator('[data-testid^="sin-registro-"]').first();
   await tarjeta.getByRole('button', {name: 'Registrar'}).click();

@@ -148,7 +148,7 @@ try {
   ok(await L.api.post(`/logistica/rutas/${ru.route_id}/publicacion`, {expected_revision: rutas.find((x) => x.id === ru.route_id).revision}));
 
   const p = L.page;
-  await modulo(p, 'Logística').click();
+  await modulo(p, 'Logística');
   await tab(p, 'despacho');
 
   paso('1 · Despacho avisa que falta registrar el material y el API no deja cargar');

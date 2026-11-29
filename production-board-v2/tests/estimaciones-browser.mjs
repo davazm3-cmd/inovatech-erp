@@ -17,6 +17,7 @@ import {nuevaApp, cliente, sesion, owner, capturarOrden, USERS} from '../apps/ap
 import {operacion} from '../apps/api/src/semillas/_util.js';
 import {simular, ESCENARIO_BASE} from '../apps/web/src/lib/simulacion.js';
 
+import {abrirVistaProduccion} from './_produccion.mjs';
 // Los ayudantes de la semilla usan el laboratorio de ejemplo (la configuración no trae laboratorio).
 const config = {...cargarConfig(), labId: LAB_ID};
 if (!/_test_/.test(config.db.database)) throw new Error('Solo contra una base de prueba innovatech_erp_local_test_<caso>.');
@@ -62,10 +63,9 @@ async function entrar(usuario) {
   await page.waitForSelector('[data-testid="aviso-entorno"]', { timeout: 20000 });
   return { context, page, errores };
 }
-const nav = (page) => page.locator('nav[aria-label="Módulos principales"]');
 async function abrirAnalitica(page, { exacta = true } = {}) {
   await abrirModulo(page, 'Producción');
-  await page.locator('[data-tab="analitica"]').click();
+  await abrirVistaProduccion(page, 'analitica');
   await page.locator('[data-kpi-flujo="forecast"]').waitFor();
   // El tablero es una foto con atraso acotado (05a2d22) y la prueba cambia datos por SQL y API justo antes de mirar:
   // «Actualizar» lo relee exacto, como haría el laboratorio.

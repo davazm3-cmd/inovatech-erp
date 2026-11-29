@@ -13,6 +13,7 @@ import assert from 'node:assert/strict';
 import pg from 'pg';
 import {chromium} from 'playwright';
 
+import {BUSCAR_TABLERO} from './_produccion.mjs';
 import {abrirModulo} from './_modulos.mjs';
 const env = process.env;
 const DB = env.ERP_DB_NAME || '';
@@ -53,7 +54,7 @@ const api = (page, method, path, body) => page.evaluate(async ({method, path, bo
   return {status: r.status, body: await r.json().catch(() => null)};
 }, {method, path, body});
 async function abrirOrden(page, folio) {
-  await page.getByPlaceholder('Buscar orden, paciente o dentista…').fill(folio);
+  await page.getByPlaceholder(BUSCAR_TABLERO).fill(folio);
   await page.locator('table tbody tr').filter({hasText: folio}).first().click();
   await page.getByRole('dialog').filter({hasText: folio}).getByText('Progreso productivo').first().waitFor({timeout: 20000});
 }
@@ -67,7 +68,7 @@ test('Bloque 3 en pantalla: demanda por reservar, cancelación de una orden, ór
   // 1. D1: la orden en revisión no compromete existencia.
   let s = await login('coordinador');
   await abrirModulo(s.page, 'Órdenes de trabajo');
-  await s.page.getByPlaceholder('Buscar orden, paciente o dentista…').fill('OT-0001');
+  await s.page.getByPlaceholder(BUSCAR_TABLERO).fill('OT-0001');
   await s.page.locator('table tbody tr').filter({hasText: 'OT-0001'}).first().getByText('Se reserva al aprobar').waitFor();
   assert.equal((await q("SELECT count(*)::int AS n FROM stock_reservations r JOIN order_admin oa ON oa.order_id=r.order_id WHERE oa.folio='OT-0001'"))[0].n, 0);
 

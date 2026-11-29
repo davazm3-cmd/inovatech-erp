@@ -4,6 +4,7 @@ import {randomUUID} from 'node:crypto';
 import {chromium} from 'playwright';
 import {owner,config,USERS,sesion,nuevaApp,cliente,capturarOrden} from '../apps/api/test-erp/helpers.js';
 
+import {BUSCAR_TABLERO} from './_produccion.mjs';
 // Chat por orden visible (David, 2026-10-20): la lista de Órdenes del laboratorio y la del portal marcan las órdenes con
 // mensajes sin leer, y Producción abre el mismo hilo en su pestaña «Chat». Solo abrir el chat marca lectura (R-240).
 const env=process.env;
@@ -37,7 +38,7 @@ test('Chat visible: marca en las listas de Órdenes y del portal; Producción ab
 
   browser=await chromium.launch();
   lab=await entrar(browser,'coordinador');
-  await lab.page.getByPlaceholder('Buscar orden, paciente o dentista…').fill(folio);
+  await lab.page.getByPlaceholder(BUSCAR_TABLERO).fill(folio);
   const fila=lab.page.locator('table tbody tr').filter({hasText:folio}).first();
   await fila.getByTestId('orden-chat-pendiente').waitFor();
   assert.equal((await fila.getByTestId('orden-chat-pendiente').innerText()).trim(),'1');

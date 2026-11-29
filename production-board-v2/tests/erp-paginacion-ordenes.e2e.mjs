@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {chromium} from 'playwright';
 import {owner,sesion,nuevaApp,cliente,config,capturarOrden} from '../apps/api/test-erp/helpers.js';
 import {exigirBaseDePrueba} from '../dev/erp/volumen/comun.mjs';
+import {BUSCAR_TABLERO} from './_produccion.mjs';
 if(!/^302[1-9]$/.test(process.env.ERP_WEB_PORT ?? ''))throw new Error('Solo web del arnés aislado');
 const BASE=`http://127.0.0.1:${process.env.ERP_WEB_PORT}`;
 let browser,oldFolio;const folios=[];
@@ -32,7 +33,7 @@ test('Órdenes: 53 filas, pendiente de 400 días en segunda página, búsqueda y
   await page.fill('#username','admin-lab');await page.fill('#password','Sintetico-local-123!');await page.click('#kc-login');
   await page.waitForURL(u=>u.toString().startsWith(BASE));await page.waitForSelector('[data-testid="aviso-entorno"]');
   await page.goto(`${BASE}/?modulo=ordenes&pestana=listado`);
-  const search=page.getByPlaceholder('Buscar orden, paciente o dentista…');await search.fill('Orden multipágina');
+  const search=page.getByPlaceholder(BUSCAR_TABLERO);await search.fill('Orden multipágina');
   const pager=page.getByLabel('Paginación de órdenes');await pager.getByText(/Página 1 · 50 de 53/).waitFor();
   const rows=page.locator('table tbody tr');
   const first=await rows.allTextContents();assert.equal(first.length,50);
