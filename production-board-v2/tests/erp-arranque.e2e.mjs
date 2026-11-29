@@ -11,6 +11,7 @@ import assert from 'node:assert/strict';
 import pg from 'pg';
 import {chromium} from 'playwright';
 
+import {abrirModulo} from './_modulos.mjs';
 const env = process.env;
 const DB = env.ERP_DB_NAME || '';
 if (!/^innovatech_erp_local_test_[a-z0-9_]{1,40}$/.test(DB)) {
@@ -55,7 +56,7 @@ const categoria = (page, nombre) => page.getByRole('complementary').filter({has:
 test('Bloque 1 en pantalla: nota del costeo, recuadros de datos del laboratorio, carga inicial validada y cargada, y corrección de esa captura', async () => {
   // 1. Configuración: la nota del método de costeo y los recuadros de datos que da el laboratorio.
   let s = await login('admin-lab');
-  await s.page.getByRole('button', {name: 'Configuración', exact: true}).click();
+  await abrirModulo(s.page, 'Configuración');
   await categoria(s.page, 'Inventarios y almacenes');
   const nota = s.page.getByRole('region', {name: 'Método de costeo'}).getByTestId('nota-costeo');
   await nota.waitFor();
@@ -85,7 +86,7 @@ test('Bloque 1 en pantalla: nota del costeo, recuadros de datos del laboratorio,
   const [fecha] = (await q("SELECT ((clock_timestamp() AT TIME ZONE 'America/Mexico_City')::date+300)::text AS d")).map(x => x.d);
   const csv = `articulo,almacen,lote,caducidad,cantidad,costo_unitario,documento\r\n${codigos[0]},ALMACEN-PRINCIPAL,L-${sufijo}-1,${fecha},12,,FAC-${sufijo}\r\n`
     + `${codigos[1]},ALMACEN-PRINCIPAL,L-${sufijo}-2,,4,,\r\n`;
-  await s.page.getByRole('button', {name: 'Inventarios'}).first().click();
+  await abrirModulo(s.page, 'Inventarios');
   await s.page.getByTestId('inv-tab-carga-inicial').click();
   assert.match(await s.page.getByTestId('aviso-datos-carga-inicial').innerText(), /lo da el laboratorio/);
   await s.page.getByTestId('inv-carga-referencia').fill(`Inventario físico ${sufijo}`);

@@ -14,6 +14,7 @@ import {test, before, after} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {chromium, firefox} from 'playwright';
+import {abrirModulo} from './_modulos.mjs';
 import {nuevaApp, cliente, sesion, capturarOrden, aprobarOrden, owner, config} from '../apps/api/test-erp/helpers.js';
 import {clinicaNueva} from '../apps/api/test-erp/vencidos-comun.js';
 
@@ -126,7 +127,7 @@ async function login(usuario) {
 const captura = async (page, nombre) => {if (CAPTURAS) {await page.waitForTimeout(500); await page.screenshot({path: `${CAPTURAS}/${process.env.NAVEGADOR ?? 'chromium'}-${nombre}.png`});}};
 async function produccion(page, pestana) {
   await page.waitForSelector('[data-testid="aviso-entorno"]', {timeout: 30000});
-  await page.getByRole('button', {name: 'Producción'}).first().click();
+  await abrirModulo(page, 'Producción');
   await page.waitForSelector('section[aria-label^="Estación"]');
   await page.getByRole('button', {name: pestana}).first().click();
 }
@@ -156,7 +157,7 @@ test('AUD-103 y AUD-104: Calidad rehace desde su no conformidad una unidad lista
   // Logística: en la cadena de custodia del folio, el bulto muestra «Partida retirada» con la unidad, a dónde regresó y el motivo.
   const log = await login('logistica');
   await log.page.waitForSelector('[data-testid="aviso-entorno"]', {timeout: 30000});
-  await log.page.getByRole('navigation', {name: 'Módulos principales'}).getByRole('button', {name: 'Logística', exact: true}).click();
+  await abrirModulo(log.page, 'Logística');
   await log.page.getByTestId('tab-custodia').click();
   await log.page.getByTestId('custodia-buscar').fill(O.bulto.folio);
   const cadena = log.page.getByTestId(`cadena-${O.bulto.folio}`);
@@ -226,7 +227,7 @@ test('AUD-106: la clínica ve «Devuelta» y «Aceptada» en el detalle de /orde
 test('AUD-106: la vista previa del portal en Dentistas separa «Devuelta», «Aceptada» y «Por aceptar»', async () => {
   const s = await login('direccion');
   await s.page.waitForSelector('[data-testid="aviso-entorno"]', {timeout: 30000});
-  await s.page.getByRole('button', {name: 'Dentistas'}).first().click();
+  await abrirModulo(s.page, 'Dentistas');
   await s.page.getByRole('tablist').first().getByRole('tab', {name: /^Clínicas/}).click();
   await s.page.getByLabel('Buscar clínica').fill(O.cli.code);
   const tarjeta = s.page.getByRole('button', {name: `Abrir ficha de ${O.cli.nombre}`});

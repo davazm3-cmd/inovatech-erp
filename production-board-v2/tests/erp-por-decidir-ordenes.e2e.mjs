@@ -25,6 +25,7 @@ import {nuevaApp, cliente, sesion, capturarOrden, aprobarOrden, owner, config} f
 import {clinicaNueva, cargoDe, pagar, cancelar, atrasar} from '../apps/api/test-erp/vencidos-comun.js';
 import {join} from 'node:path';
 
+import {abrirModulo} from './_modulos.mjs';
 if (!/^302[1-9]$/.test(process.env.ERP_WEB_PORT ?? '')) {
   throw new Error('Esta suite escribe datos: exige ERP_WEB_PORT 3021–3029 (la web del arnés aislado); 3020 es la aplicación de trabajo.');
 }
@@ -241,7 +242,7 @@ test('Portal: «incluye $Y de saldo en revisión», también en el saldo del doc
   const {context, page, errores} = await login('finanzas');
   const portal = await api(page, `/dentistas/clientes/${cli.id}/portal`);
   assert.deepEqual(portal.saldos_en_revision_por_doctor, {[O.docX]: O.saldoA}, 'el servidor da la parte en revisión solo del doctor X');
-  await page.getByRole('button', {name: 'Dentistas'}).first().click();
+  await abrirModulo(page, 'Dentistas');
   await page.getByRole('tablist').first().getByRole('tab', {name: /^Clínicas/}).click();
   await page.getByLabel('Buscar clínica').fill(cli.code);
   const tarjeta = page.getByRole('button', {name: `Abrir ficha de ${cli.nombre}`});
@@ -276,7 +277,7 @@ test('Portal sin permiso de economía: ni saldos por doctor ni lo «en revisión
   const {context, page, errores} = await login('recepcion');
   const portal = await api(page, `/dentistas/clientes/${cli.id}/portal`);
   assert.deepEqual([portal.saldos_por_doctor, portal.saldos_en_revision_por_doctor], [null, null]);
-  await page.getByRole('button', {name: 'Dentistas'}).first().click();
+  await abrirModulo(page, 'Dentistas');
   await page.getByRole('tablist').first().getByRole('tab', {name: /^Clínicas/}).click();
   await page.getByLabel('Buscar clínica').fill(cli.code);
   const card = page.getByRole('button', {name: `Abrir ficha de ${cli.nombre}`});

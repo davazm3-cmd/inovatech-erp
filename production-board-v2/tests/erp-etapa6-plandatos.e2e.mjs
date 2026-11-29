@@ -11,6 +11,7 @@
 import {test, before, after} from 'node:test';
 import assert from 'node:assert/strict';
 import {chromium, firefox} from 'playwright';
+import {abrirModulo} from './_modulos.mjs';
 import {randomUUID} from 'node:crypto';
 import {nuevaApp, owner, config} from '../apps/api/test-erp/helpers.js';
 
@@ -45,7 +46,7 @@ async function login(usuario) {
   await page.getByTestId('aviso-entorno').waitFor({timeout: 30000});
   return {context, page, errores};
 }
-const modulo = (page, nombre) => page.locator('nav[aria-label="Módulos principales"]').getByRole('button', {name: nombre, exact: true}).click();
+const modulo = (page, nombre) => abrirModulo(page, nombre);
 async function categoria(page, nombre) {
   await modulo(page, 'Configuración');
   await page.getByRole('complementary').filter({has: page.getByPlaceholder('Buscar configuración…')}).getByRole('button', {name: nombre, exact: true}).click();

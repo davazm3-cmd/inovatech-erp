@@ -16,6 +16,7 @@ import {join} from 'node:path';
 import {randomUUID} from 'node:crypto';
 import pg from 'pg';
 import {chromium} from 'playwright';
+import {abrirModulo} from './_modulos.mjs';
 import {cargarConfig, ownerDb} from '../apps/api/src/config.js';
 
 const config = cargarConfig();
@@ -54,7 +55,7 @@ async function login(browser, username) {
   await page.getByRole('navigation', {name: 'Módulos principales'}).waitFor();
   return {context, page};
 }
-const modulo = (page, name) => page.getByRole('navigation', {name: 'Módulos principales'}).getByRole('button', {name, exact: true});
+const modulo = (page, name) => abrirModulo(page, name);
 const tab = (page, id) => page.getByTestId(`tab-${id}`).click();
 const toast = (page, text) => page.locator('[data-sonner-toast]').filter({hasText: text}).first().waitFor();
 async function opcion(page, trigger, name) {

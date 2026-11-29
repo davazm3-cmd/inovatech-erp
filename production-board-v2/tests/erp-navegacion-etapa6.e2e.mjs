@@ -20,6 +20,7 @@
 import {test, before, after} from 'node:test';
 import assert from 'node:assert/strict';
 import {chromium, firefox} from 'playwright';
+import {abrirModulo, tieneModulo} from './_modulos.mjs';
 
 if (!/^302[1-9]$/.test(process.env.ERP_WEB_PORT ?? '')) {
   throw new Error('Exige ERP_WEB_PORT 3021–3029 (la web del arnés aislado); 3020 es la aplicación de trabajo.');
@@ -49,7 +50,7 @@ async function login(usuario, {viewport = {width: 1500, height: 950}, ruta = '/'
   return {context, page, errores, prohibidas};
 }
 const modulos = page => page.locator('nav[aria-label="Módulos principales"]');
-const irModulo = (page, nombre) => modulos(page).getByRole('button', {name: nombre, exact: true}).click();
+const irModulo = (page, nombre) => abrirModulo(page, nombre);
 const consulta = page => Object.fromEntries(new URL(page.url()).searchParams);
 const ordenesListas = page => page.getByPlaceholder('Buscar orden, paciente o dentista…').waitFor({timeout: 30000});
 const pestanaActiva = page => page.locator('[role="tablist"][aria-label="Inventarios"] [aria-selected="true"]').getAttribute('data-testid');
@@ -97,7 +98,7 @@ test('H-45 · negativo: un módulo o una pestaña que la sesión no puede abrir 
   const s = await login('coordinador', {ruta: '/?modulo=finanzas&pestana=cxc'});
   await ordenesListas(s.page);
   await s.page.waitForFunction(() => !new URL(location.href).searchParams.has('modulo') || new URL(location.href).searchParams.get('modulo') === 'ordenes');
-  assert.equal(await modulos(s.page).getByRole('button', {name: 'Finanzas', exact: true}).count(), 0, 'Coordinación no ve Finanzas');
+  assert.equal(await tieneModulo(s.page, 'Finanzas'), false, 'Coordinación no ve Finanzas');
   assert.deepEqual(s.prohibidas.filter(p => p.startsWith('/api/v1/finanzas')), [], 'no se pidió nada de Finanzas');
   await s.context.close();
   // AUD-03: Almacén no abre Inventarios › Valor aunque la dirección lo pida.

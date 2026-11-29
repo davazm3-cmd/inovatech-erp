@@ -10,6 +10,7 @@ import pg from 'pg';
 import {chromium} from 'playwright';
 import {cargarConfig, ownerDb, LAB_ID} from '../apps/api/src/config.js';
 
+import {abrirModulo, tieneModulo} from './_modulos.mjs';
 const config = cargarConfig();
 if (!/_test_/.test(config.db.database)) throw new Error('Solo contra una base de prueba innovatech_erp_local_test_<caso>.');
 const WEB = config.origin;
@@ -44,7 +45,7 @@ async function entrar(usuario) {
   return {context, page, errores};
 }
 async function abrirRutas(page) {
-  await page.getByRole('button', {name: /^\s*Producción\s*$/}).first().click();
+  await abrirModulo(page, 'Producción');
   await page.getByRole('button', {name: /Rutas de producción/}).first().click();
   await page.getByRole('tab', {name: 'Rutas', exact: true}).waitFor();
 }
@@ -258,7 +259,7 @@ try {
   paso(`coordinador: restaura la asignación original (${original.code})`);
 
   // El detalle de partida pasó al detalle de la unidad (SPEC-PRODUCCION RP-14): ruta, materiales y regresos de una UP real.
-  await page.getByRole('button', {name: /^\s*Producción\s*$/}).first().click();
+  await abrirModulo(page, 'Producción');
   await page.getByTitle('Ver detalle de la unidad').first().click();
   const detalleUp = page.getByRole('dialog');
   for (const titulo of ['Dónde va', 'Materiales', 'Regresos y retrabajos']) await detalleUp.getByRole('heading', {name: titulo}).waitFor();
@@ -443,7 +444,7 @@ try {
   // ── 3. Finanzas (sin produccion.leer ni configuracion.leer) ────────────────────────────────────
   const {context: ctxF, page: pf} = await entrar('finanzas');
   await pf.getByRole('button', {name: /Finanzas/}).first().waitFor();
-  assert.equal(await pf.getByRole('button', {name: /^\s*Producción\s*$/}).count(), 0, 'Producción no aparece sin permiso');
+  assert.equal(await tieneModulo(pf, 'Producción'), false, 'Producción no aparece sin permiso (ni en la barra ni en «Más»)');
   const lectura = await pf.evaluate(async () => (await fetch('/api/v1/produccion/rutas')).status);
   assert.equal(lectura, 403);
   paso('finanzas: el módulo Producción no se muestra y GET /api/v1/produccion/rutas responde 403');

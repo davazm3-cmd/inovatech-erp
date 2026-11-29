@@ -12,6 +12,7 @@ import {test, before, after} from 'node:test';
 import assert from 'node:assert/strict';
 import pg from 'pg';
 import {chromium, firefox} from 'playwright';
+import {abrirModulo, modulosVisibles} from './_modulos.mjs';
 import {CATALOGO_AVISOS} from '../apps/api/src/avisos-catalogo.js';
 
 const env = process.env;
@@ -66,12 +67,12 @@ test('primer administrador: entra, ve los roles propuestos y recorre todo el por
 
   const nav = page.locator('nav[aria-label="Módulos principales"]');
   await nav.getByRole('button').first().waitFor({timeout: 20000});
-  const modulos = (await nav.getByRole('button').allInnerTexts()).map(t => t.trim()).filter(Boolean);
+  const modulos = await modulosVisibles(page);
   assert.equal(modulos.length, 9, `los 9 módulos: ${modulos.join(', ')}`);
   let recorridas = 0;
   for (const modulo of modulos) {
     lugar = modulo;
-    await nav.getByRole('button', {name: modulo, exact: true}).click();
+    await abrirModulo(page, modulo);
     await page.waitForTimeout(1200);
     const tabs = page.locator(PESTANAS);
     const n = await tabs.count();
@@ -90,7 +91,7 @@ test('primer administrador: entra, ve los roles propuestos y recorre todo el por
   assert.ok(recorridas > 50, `pestañas recorridas: ${recorridas}`);
   assert.deepEqual(problemas, []);
   // Producción › Capacidad sin estaciones: explica qué configurar en lugar de caerse.
-  await nav.getByRole('button', {name: 'Producción', exact: true}).click();
+  await abrirModulo(page, 'Producción');
   await page.locator('[data-tab="capacidad"], [role="tab"]').filter({hasText: 'Capacidad'}).first().click();
   await page.getByTestId('capacidad-sin-estaciones').waitFor();
   await context.close();
@@ -111,7 +112,7 @@ test('AUD-47: Configuración › Notificaciones lista una regla por cada tipo de
   await page.getByTestId('aviso-entorno').waitFor({timeout: 30000});
   const regla = async kind => (await q('SELECT panel,email,audience_permission FROM notification_rules WHERE kind=$1', [kind]))[0];
 
-  await page.getByRole('button', {name: 'Configuración', exact: true}).click();
+  await abrirModulo(page, 'Configuración');
   await page.getByRole('complementary').filter({has: page.getByPlaceholder('Buscar configuración…')}).getByRole('button', {name: 'Notificaciones', exact: true}).click();
   const eventos = page.getByRole('region', {name: 'Eventos que generan aviso'});
   const filas = eventos.locator('tbody tr');

@@ -14,6 +14,7 @@ import assert from 'node:assert/strict';
 import pg from 'pg';
 import {chromium} from 'playwright';
 
+import {abrirModulo} from './_modulos.mjs';
 const env = process.env;
 const DB = env.ERP_DB_NAME || '';
 if (!/^innovatech_erp_local_test_[a-z0-9_]{1,40}$/.test(DB)) {
@@ -67,7 +68,7 @@ async function hasta(condicion, mensaje) {
 }
 const periodoBD = async code => (await q('SELECT id,status,code,label,starts_on::text AS desde,ends_on::text AS hasta FROM payroll_periods WHERE code=$1', [code]))[0];
 async function abrirNomina(page) {
-  await page.getByRole('button', {name: 'Finanzas'}).first().click();
+  await abrirModulo(page, 'Finanzas');
   await page.getByRole('heading', {name: 'Nómina productiva'}).waitFor({timeout: 15000});
 }
 async function elegirPeriodo(page, code) {
@@ -205,7 +206,7 @@ test('H-08 en Destajo: un trabajo parcial sin unidades no se registra; con unida
     lista = (await lectura(coord.page, '/destajo/unidades?filtro=sin_registro')).body;
   }
   const u = lista.items[0];
-  await coord.page.getByRole('button', {name: 'Producción'}).first().click();
+  await abrirModulo(coord.page, 'Producción');
   await coord.page.getByRole('button', {name: /^Destajo/}).first().click();
   await coord.page.getByTestId(`unidad-${u.unit_code}`).click();
   const tarjeta = coord.page.locator('[data-testid^="sin-registro-"]').first();

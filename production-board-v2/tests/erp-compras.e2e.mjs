@@ -14,6 +14,7 @@ import {randomUUID} from 'node:crypto';
 import pg from 'pg';
 import {chromium} from 'playwright';
 
+import {abrirModulo} from './_modulos.mjs';
 const env = process.env;
 const DB = env.ERP_DB_NAME || '';
 if (!/^innovatech_erp_local_test_[a-z0-9_]{1,40}$/.test(DB)) {
@@ -63,7 +64,7 @@ const resumenPintado = page => page.locator('[data-testid^="inv-estado-"]').firs
 async function abrirOC(page, folio) {
   await page.goto(`${BASE}/`); // H-45: Recargar conserva el módulo y la pestaña; se vuelve a la pantalla de inicio
   await page.waitForSelector('[data-testid="aviso-entorno"]', {timeout: 30000});
-  await page.getByRole('button', {name: 'Inventarios'}).first().click();
+  await abrirModulo(page, 'Inventarios');
   await resumenPintado(page);
   await page.getByTestId('inv-tab-compras').click();
   await page.getByTestId('inv-compras-ordenes').click();
@@ -230,7 +231,7 @@ test('cambiar el proveedor desde la interfaz deja pendientes los precios del ant
 
 test('solicitudes de compra: Almacén ve las cotizaciones sin precios, no las registra y no elige (AUD-21)', async () => {
   const alm = await login('almacen');
-  await alm.page.getByRole('button', {name: 'Inventarios'}).first().click();
+  await abrirModulo(alm.page, 'Inventarios');
   await resumenPintado(alm.page);
   await alm.page.getByTestId('inv-tab-compras').click();
   // La solicitud de resina de la semilla está en comparación: dos cotizaciones abiertas, ninguna elegida.

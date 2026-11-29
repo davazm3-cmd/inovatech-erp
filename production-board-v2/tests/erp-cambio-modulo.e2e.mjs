@@ -15,6 +15,7 @@ import {existsSync, readFileSync, statSync} from 'node:fs';
 import {extname, join, normalize} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {chromium} from 'playwright';
+import {abrirModulo} from './_modulos.mjs';
 import {PASSWORD_SINTETICA} from '../apps/api/src/semillas/identidades.js';
 
 const env = process.env;
@@ -78,7 +79,7 @@ async function abrir() {
   await page.goto(`${BASE}/?modulo=ordenes`);
   const nav = page.locator('nav[aria-label="Módulos principales"]');
   await nav.getByRole('button').first().waitFor({timeout: 30000});
-  const modulo = name => nav.getByRole('button', {name, exact: true});
+  const modulo = name => abrirModulo(page, name);
   return {context, page, estado, modulo};
 }
 const buscadorOrdenes = page => page.getByPlaceholder('Buscar orden, paciente o dentista…');

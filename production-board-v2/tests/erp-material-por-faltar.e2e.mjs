@@ -12,6 +12,7 @@ import {owner, sesion, nuevaApp, cliente, capturarOrden, config, ALMACEN_PRINCIP
 import {materialPorFaltarSql} from '../apps/api/src/modulos/inventarios/abastecimiento-sql.js';
 import {fechaLaboratorio} from '../apps/api/src/dominio/inventarios.js';
 
+import {abrirModulo} from './_modulos.mjs';
 const env = process.env;
 if (!/^innovatech_erp_local_test_[a-z0-9_]{1,40}$/.test(env.ERP_DB_NAME || '')) {
   throw new Error('Esta suite modifica datos: exige ERP_DB_NAME=innovatech_erp_local_test_<caso> (nunca la base de trabajo).');
@@ -75,7 +76,7 @@ test('Almacén ve en Reorden el material que no alcanza, con necesidad, disponib
   assert.ok(it.folios.includes(folio), JSON.stringify(it.folios));
 
   const {context, page, errores} = await login('almacen');
-  await page.getByRole('button', {name: 'Inventarios'}).first().click();
+  await abrirModulo(page, 'Inventarios');
   await page.getByTestId('inv-tab-reorden').click();
   const seccion = page.getByTestId('inv-mpf');
   await seccion.waitFor();

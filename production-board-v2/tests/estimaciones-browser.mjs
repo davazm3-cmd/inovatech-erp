@@ -11,6 +11,7 @@
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {chromium} from 'playwright';
+import { abrirModulo, tieneModulo } from './_modulos.mjs';
 import {cargarConfig, LAB_ID} from '../apps/api/src/config.js';
 import {nuevaApp, cliente, sesion, owner, capturarOrden, USERS} from '../apps/api/test-erp/helpers.js';
 import {operacion} from '../apps/api/src/semillas/_util.js';
@@ -63,7 +64,7 @@ async function entrar(usuario) {
 }
 const nav = (page) => page.locator('nav[aria-label="Módulos principales"]');
 async function abrirAnalitica(page, { exacta = true } = {}) {
-  await nav(page).getByRole('button', { name: 'Producción', exact: true }).click();
+  await abrirModulo(page, 'Producción');
   await page.locator('[data-tab="analitica"]').click();
   await page.locator('[data-kpi-flujo="forecast"]').waitFor();
   // El tablero es una foto con atraso acotado (05a2d22) y la prueba cambia datos por SQL y API justo antes de mirar:
@@ -77,7 +78,7 @@ async function abrirAnalitica(page, { exacta = true } = {}) {
   await page.locator('[data-kpi-flujo="flowEff"][data-fuente]').waitFor({ timeout: 20000 });
 }
 async function abrirOperacional(page) {
-  await nav(page).getByRole('button', { name: /Inteligencia/ }).first().click();
+  await abrirModulo(page, /Inteligencia/);
   await page.getByRole('tab', { name: 'Inteligencia Operacional', exact: true }).click();
   await page.locator('[data-precision-pronostico]').waitFor({ timeout: 20000 });
 }
@@ -263,7 +264,7 @@ try {
   }
   {
     const { context, page, errores } = await entrar('tecnico');
-    assert.equal(await nav(page).getByRole('button', { name: /Inteligencia/ }).count(), 0, 'técnico sin inteligencia.leer no ve el módulo');
+    assert.equal(await tieneModulo(page, /Inteligencia/), false, 'técnico sin inteligencia.leer no ve el módulo');
     assert.equal((await leer(page, '/inteligencia/operacional')).status, 403);
     await abrirAnalitica(page);
     assert.equal(await attr(page, '[data-kpi-flujo="forecast"]', 'data-valor'), '');
@@ -301,7 +302,7 @@ try {
   const up = await nuevaUP();
   {
     const { context, page, errores } = await entrar('tecnico');
-    await nav(page).getByRole('button', { name: 'Producción', exact: true }).click();
+    await abrirModulo(page, 'Producción');
     const card = page.locator(`article[aria-label="Unidad de Producción ${up.code}"]`);
     await card.waitFor({ timeout: 20000 });
     await card.getByRole('button', { name: `Más acciones para ${up.code}` }).click();

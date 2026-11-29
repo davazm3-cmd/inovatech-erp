@@ -12,6 +12,7 @@ import {existsSync, readFileSync, statSync} from 'node:fs';
 import {extname, join, normalize} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {chromium} from 'playwright';
+import {abrirModulo} from './_modulos.mjs';
 
 const env = process.env;
 if (!/^innovatech_erp_local_test_[a-z0-9_]{1,40}$/.test(env.ERP_DB_NAME || '')) throw new Error('Exige ERP_DB_NAME=innovatech_erp_local_test_<caso>.');
@@ -54,7 +55,7 @@ async function abrir(rompe) {
   await page.goto(`${BASE}/`);
   const nav = page.locator('nav[aria-label="Módulos principales"]');
   await nav.getByRole('button').first().waitFor({timeout: 30000});
-  return {context, page, modulo: name => nav.getByRole('button', {name, exact: true})};
+  return {context, page, modulo: name => abrirModulo(page, name)};
 }
 const barrera = page => page.getByTestId('barrera-error');
 const sinPantallaInglesa = async page => assert.equal(await page.getByText('Unexpected Application Error').count(), 0, 'sin la pantalla de error de React Router');

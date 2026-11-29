@@ -19,6 +19,7 @@ import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import pg from 'pg';
 import {chromium, firefox} from 'playwright';
+import {abrirModulo} from './_modulos.mjs';
 
 const env = process.env;
 const DB = env.ERP_DB_NAME || '';
@@ -74,7 +75,7 @@ const lectura = (page, path) => page.evaluate(async p => {
 const ok = (r, status = 200) => {assert.equal(r.status, status, JSON.stringify(r.body)); return r.body;};
 const titulo = (page, nombre) => page.getByRole('heading', {name: nombre, exact: true, level: 1});
 const irModulo = async (page, nombre) => {
-  await page.locator('nav[aria-label="Módulos principales"]').getByRole('button', {name: nombre}).click();
+  await abrirModulo(page, nombre, {exact: false});
   await titulo(page, nombre).waitFor({timeout: 15000});
 };
 const volver = page => page.getByTestId('modulo-volver');

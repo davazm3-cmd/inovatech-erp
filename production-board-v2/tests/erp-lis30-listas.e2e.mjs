@@ -11,6 +11,7 @@ import pg from 'pg';
 import {chromium} from 'playwright';
 import {owner, nuevaApp, cliente, sesion, capturarOrden, aprobarOrden} from '../apps/api/test-erp/helpers.js';
 
+import {abrirModulo} from './_modulos.mjs';
 const env = process.env;
 const DB = env.ERP_DB_NAME || '';
 if (!/^innovatech_erp_local_test_[a-z0-9_]{1,40}$/.test(DB)) {
@@ -78,14 +79,14 @@ test('las cuatro listas dicen la edad de su foto; la estación no', async () => 
     await pagOrdenes.getByTestId('actualizado-hace').waitFor();
     assert.match(await edad(pagOrdenes), EDAD);
 
-    await page.getByRole('button', {name: 'Producción'}).first().click();
+    await abrirModulo(page, 'Producción');
     await page.locator('nav[aria-label="Vistas de Producción"] button[data-tab="tablero"]').click();
     await page.waitForSelector('section[aria-label^="Estación"]');
     const pagTablero = page.getByLabel('Paginación', {exact: true});
     await pagTablero.getByTestId('actualizado-hace').waitFor();
     assert.match(await edad(pagTablero), EDAD);
 
-    await page.getByRole('button', {name: 'Inventarios'}).first().click();
+    await abrirModulo(page, 'Inventarios');
     await page.getByTestId('inv-tab-consumo-pu').click();
     const pagConsumo = page.getByLabel('Paginación', {exact: true});
     await pagConsumo.getByText(/registros · Página 1/).waitFor();
@@ -119,7 +120,7 @@ test('Diferencias: si otra sesión cambió el pendiente, aceptar da el aviso, re
     assert.equal(r.status, 201, JSON.stringify(r.body));
 
     // Coordinación abre la línea y prepara la aceptación del menor consumo (pendiente 1 g).
-    await coord.page.getByRole('button', {name: 'Inventarios'}).first().click();
+    await abrirModulo(coord.page, 'Inventarios');
     await coord.page.getByTestId('inv-tab-diferencias').click();
     await coord.page.getByTestId('dif-filtro-por_cerrar').click();
     await coord.page.locator('[data-testid="dif-fila"][data-linea="OT-0013|SKU-PORC-OPACA"]').click();
@@ -155,7 +156,7 @@ test('Consumo UP: si otra sesión retuvo el lote, registrar da el aviso, relee l
   const tec = await login('tecnico');
   const admin = await login('admin-lab');
   try {
-    await tec.page.getByRole('button', {name: 'Inventarios'}).first().click();
+    await abrirModulo(tec.page, 'Inventarios');
     await tec.page.getByTestId('inv-tab-consumo-pu').click();
     await tec.page.getByTestId('inv-consumo-abrir').click();
     await elegir(tec.page, tec.page.getByTestId('inv-consumo-up'), new RegExp(`^${up.code} · OT-0013`));
@@ -190,7 +191,7 @@ test('Consumo UP: si otra sesión retuvo el lote, registrar da el aviso, relee l
 test('Tablero de producción: tras regresar una UP, su tarjeta cambia de columna con la respuesta del comando y la página no se vacía mientras llega la lectura exacta', async () => {
   const {context, page, errores} = await login('coordinador');
   try {
-    await page.getByRole('button', {name: 'Producción'}).first().click();
+    await abrirModulo(page, 'Producción');
     await page.locator('nav[aria-label="Vistas de Producción"] button[data-tab="tablero"]').click();
     await page.waitForSelector('section[aria-label^="Estación"] article');
     const candidatas = await q(`SELECT pu.code,pu.id,s.code AS estacion FROM production_units pu JOIN stations s ON s.id=pu.station_id
@@ -239,7 +240,7 @@ test('Consumo UP: lo que entra sin pasar por esta API (otra réplica, un guion) 
   const leer = async () => {
     const n = salidas.length;
     await page.goto(`${BASE}/`);
-    await page.getByRole('button', {name: 'Inventarios'}).first().click();
+    await abrirModulo(page, 'Inventarios');
     await page.getByTestId('inv-tab-consumo-pu').click();
     const texto = await pager.getByText(/registros · Página 1/).innerText();
     assert.ok(salidas.length > n, 'cada lectura pide su corte a la API');

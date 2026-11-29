@@ -9,6 +9,7 @@
 import {test, before, after} from 'node:test';
 import assert from 'node:assert/strict';
 import {chromium} from 'playwright';
+import {abrirModulo} from './_modulos.mjs';
 import {PASSWORD_SINTETICA} from '../apps/api/src/semillas/identidades.js';
 
 const env = process.env;
@@ -43,8 +44,7 @@ async function enConfiguracion({telefono = false} = {}) {
   }
   const tablero = page.getByRole('region', {name: 'Reglas del tablero'});
   await tablero.locator('[data-scope]').waitFor({timeout: 30000});
-  const barra = page.locator('nav[aria-label="Módulos principales"]');
-  return {context, page, errores, interruptor: tablero.getByRole('switch', {name: INTERRUPTOR}), modulo: name => barra.getByRole('button', {name, exact: true})};
+  return {context, page, errores, interruptor: tablero.getByRole('switch', {name: INTERRUPTOR}), modulo: name => abrirModulo(page, name)};
 }
 const modulo = page => new URL(page.url()).searchParams.get('modulo');
 const confirmacion = page => page.getByRole('alertdialog', {name: 'Cambios sin guardar'});

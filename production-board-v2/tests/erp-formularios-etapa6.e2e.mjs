@@ -23,6 +23,7 @@ import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import pg from 'pg';
 import {chromium, firefox} from 'playwright';
+import {abrirModulo} from './_modulos.mjs';
 
 const env = process.env;
 const DB = env.ERP_DB_NAME || '';
@@ -67,7 +68,7 @@ const comando = (page, path, body) => page.evaluate(async ({path, body}) => {
     'Idempotency-Key': crypto.randomUUID()}, body: JSON.stringify(body)});
   return {status: r.status, body: await r.json().catch(() => null)};
 }, {path, body});
-const modulo = (page, nombre) => page.getByRole('navigation', {name: 'Módulos principales'}).getByRole('button', {name: nombre, exact: true}).click();
+const modulo = (page, nombre) => abrirModulo(page, nombre);
 const toast = (page, texto) => page.locator('[data-sonner-toast]').filter({hasText: texto}).first().waitFor({timeout: 15000});
 // Atributos del elemento enfocado (para comprobar a dónde va el foco).
 const enfocado = page => page.evaluate(() => {

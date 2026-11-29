@@ -13,6 +13,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import pg from 'pg';
 import {chromium} from 'playwright';
+import {abrirModulo, tieneModulo} from './_modulos.mjs';
 
 const env = process.env;
 const DB = env.ERP_DB_NAME || '';
@@ -75,7 +76,7 @@ async function abrirOrden(page, folio) {
   await page.getByRole('dialog').filter({hasText: folio}).getByText('Progreso productivo').first().waitFor({timeout: 20000});
 }
 async function irAProduccion(page) {
-  await page.getByRole('button', {name: 'Producción'}).first().click();
+  await abrirModulo(page, 'Producción');
   await page.waitForSelector('section[aria-label^="Estación"]');
 }
 // Órdenes en revisión de clientes activos que ninguna otra prueba usó todavía (se marcan por folio en la propia prueba).
@@ -358,7 +359,7 @@ test('surtido heredado con lote retenido: la interfaz lo marca no elegible y, si
   // Retención del lote A (cuarentena) con el comando real de Inventarios.
   let r = await comando(page, '/inventario/retenciones', {lot_id: loteA, warehouse_id: null, kind: 'cuarentena', reason: `Inspección de recepción (e2e ${tag})`});
   assert.equal(r.status, 201, JSON.stringify(r.body));
-  await page.getByRole('button', {name: 'Inventarios'}).first().click();
+  await abrirModulo(page, 'Inventarios');
   await page.getByTestId('inv-tab-surtido').click();
   await page.getByTestId('inv-surtir-abrir').click();
   await page.getByTestId('inv-surtir-orden').click();
@@ -396,7 +397,7 @@ test('surtido heredado con lote retenido: la interfaz lo marca no elegible y, si
   await context.close();
   // Sin permiso de surtir (técnico): sin botón y 403 del servidor.
   const tec = await login('tecnico');
-  await tec.page.getByRole('button', {name: 'Inventarios'}).first().click();
+  await abrirModulo(tec.page, 'Inventarios');
   await tec.page.getByTestId('inv-tab-surtido').click();
   await tec.page.getByTestId('inv-sc-fila').first().waitFor({timeout: 20000});
   assert.equal(await tec.page.getByTestId('inv-surtir-abrir').count(), 0);
@@ -507,7 +508,7 @@ test('participación desde el avance del tablero (integración del API): se mate
   const [p] = await q(`SELECT p.code,v.source FROM piecework_participations p JOIN piecework_participation_versions v ON v.participation_id=p.id AND v.revision=1
     WHERE p.unit_id=$1 ORDER BY p.created_at DESC LIMIT 1`, [u.id]);
   assert.equal(p.source, 'tablero');
-  await page.getByRole('button', {name: 'Producción'}).first().click();
+  await abrirModulo(page, 'Producción');
   await page.getByRole('button', {name: /^Destajo/}).first().click();
   await page.getByTestId(`unidad-${u.code}`).click();
   await page.getByTestId(`participacion-${p.code}`).waitFor({timeout: 15000});
@@ -573,7 +574,7 @@ test('evidencia de destajo: adjuntar, descargar con el mismo contenido y retirar
   const archivo = join(carpeta, `evidencia-${tag}.png`);
   writeFileSync(archivo, png);
   const {context, page, errores} = await login('coordinador');
-  await page.getByRole('button', {name: 'Producción'}).first().click();
+  await abrirModulo(page, 'Producción');
   await page.getByRole('button', {name: /^Destajo/}).first().click();
   await page.getByTestId(`unidad-${p.unit_code}`).click();
   const tarjeta = page.getByTestId(`participacion-${p.code}`);
@@ -592,7 +593,7 @@ test('evidencia de destajo: adjuntar, descargar con el mismo contenido y retirar
   assert.equal(Buffer.compare(readFileSync(destino), png), 0, 'contenido descargado = contenido subido');
   // Calidad con «Pagos y costos» (destajo.leer sin destajo.registrar): ve y descarga la evidencia, sin «Adjuntar» ni «Retirar»; el servidor le niega el retiro.
   const dir = await login('calidad');
-  await dir.page.getByRole('button', {name: 'Producción'}).first().click();
+  await abrirModulo(dir.page, 'Producción');
   await dir.page.getByRole('button', {name: /^Destajo/}).first().click();
   await dir.page.getByTestId(`unidad-${p.unit_code}`).click();
   await dir.page.getByTestId(`participacion-${p.code}`).getByRole('button', {name: 'Evidencia'}).click();
@@ -603,7 +604,7 @@ test('evidencia de destajo: adjuntar, descargar con el mismo contenido y retirar
   assert.equal((await comando(dir.page, `/archivos/${adj.id}/retiro`, {reason: 'x'})).status, 403);
   // Dirección (todos los permisos de Administración, respuesta 42): también registra destajo, así que sí ve «Adjuntar» y «Retirar».
   const dirx = await login('direccion');
-  await dirx.page.getByRole('button', {name: 'Producción'}).first().click();
+  await abrirModulo(dirx.page, 'Producción');
   await dirx.page.getByRole('button', {name: /^Destajo/}).first().click();
   await dirx.page.getByTestId(`unidad-${p.unit_code}`).click();
   await dirx.page.getByTestId(`participacion-${p.code}`).getByRole('button', {name: 'Evidencia'}).click();
@@ -617,7 +618,7 @@ test('evidencia de destajo: adjuntar, descargar con el mismo contenido y retirar
   const fin = await login('finanzas');
   const modulosFin = fin.page.locator('nav[aria-label="Módulos principales"]');
   await modulosFin.getByRole('button').first().waitFor();
-  assert.equal(await modulosFin.getByRole('button', {name: 'Producción', exact: true}).count(), 0);
+  assert.equal(await tieneModulo(fin.page, 'Producción'), false);
   const lista = await lectura(fin.page, `/archivos?entidad=participacion_destajo&id=${p.id}`);
   assert.ok(lista.body.items.some(a => a.id === adj.id));
   assert.equal((await comando(fin.page, `/archivos/${adj.id}/retiro`, {reason: 'x'})).status, 403);

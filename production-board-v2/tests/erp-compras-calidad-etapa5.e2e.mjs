@@ -18,6 +18,7 @@ import {randomUUID} from 'node:crypto';
 import pg from 'pg';
 import {chromium, firefox} from 'playwright';
 
+import {abrirModulo} from './_modulos.mjs';
 const env = process.env;
 const DB = env.ERP_DB_NAME || '';
 if (!/^innovatech_erp_local_test_[a-z0-9_]{1,40}$/.test(DB)) {
@@ -86,7 +87,7 @@ test('AUD-14 (b): la factura que excede lo recibido dice cuánto excede; quien l
   const abrirFacturas = async page => {
     await page.goto(`${BASE}/`); // H-45: Recargar conserva el módulo y la pestaña; se vuelve a la pantalla de inicio
     await page.waitForSelector('[data-testid="aviso-entorno"]', {timeout: 30000});
-    await page.getByRole('button', {name: 'Finanzas'}).first().click();
+    await abrirModulo(page, 'Finanzas');
     await page.waitForSelector('[data-testid="fin-facultades"]', {timeout: 15000});
     await page.getByRole('tab', {name: /Compras y CxP/}).first().click();
     await page.getByRole('tab', {name: 'Facturas de proveedor'}).click();
@@ -142,7 +143,7 @@ async function facturarComo(page, ocId, amount, folio) {
 async function abrirFacturasDe(page, folio) {
   await page.goto(`${BASE}/`); // H-45: Recargar conserva el módulo y la pestaña; se vuelve a la pantalla de inicio
   await page.waitForSelector('[data-testid="aviso-entorno"]', {timeout: 30000});
-  await page.getByRole('button', {name: 'Finanzas'}).first().click();
+  await abrirModulo(page, 'Finanzas');
   await page.waitForSelector('[data-testid="fin-facultades"]', {timeout: 15000});
   await page.getByRole('tab', {name: /Compras y CxP/}).first().click();
   await page.getByRole('tab', {name: 'Facturas de proveedor'}).click();
@@ -195,7 +196,7 @@ test('AUD-110 y AUD-116: «El excedente lo autoriza otra persona» la apaga con 
   const f = await facturarComo(fin.page, oc.purchase_order_id, '1000.00', `E110P-${sufijo}`);
   assert.equal(f.excess, '75.00');
   const abrirCxp = async page => {
-    await page.getByRole('button', {name: 'Configuración', exact: true}).click();
+    await abrirModulo(page, 'Configuración');
     await page.getByRole('complementary').filter({has: page.getByPlaceholder('Buscar configuración…')})
       .getByRole('button', {name: 'Finanzas y cobranza', exact: true}).click();
     const sec = page.getByRole('region', {name: 'Cuentas por pagar a proveedores'});
@@ -265,7 +266,7 @@ test('AUD-10: la no conformidad de una orden cancelada aparece cerrada con «Ord
   assert.ok(nc, 'alguna orden en producción se pudo cancelar');
   await coord.context.close();
   const page = cal.page;
-  await page.getByRole('button', {name: 'Producción'}).first().click();
+  await abrirModulo(page, 'Producción');
   await page.waitForSelector('section[aria-label^="Estación"]');
   await page.getByRole('button', {name: /^No conformidades/}).first().click();
   await page.getByRole('combobox').filter({hasText: 'Pendientes de resolver'}).click();
@@ -300,7 +301,7 @@ test('AUD-16: la ficha del artículo avisa, sin bloquear, que una receta vigente
     lines: [...previas, {sku_id: art.sku_id, yield_pieces: '12', route_node: null}]}), 201);
   try {
     const alm = await login('almacen');
-    await alm.page.getByRole('button', {name: 'Inventarios'}).first().click();
+    await abrirModulo(alm.page, 'Inventarios');
     await alm.page.locator('[data-testid^="inv-estado-"]').first().waitFor();
     await alm.page.getByTestId('inv-tab-catalogo').click();
     await alm.page.getByPlaceholder('Buscar código, artículo o presentación…').fill(code);

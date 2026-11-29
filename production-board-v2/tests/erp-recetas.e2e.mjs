@@ -11,6 +11,7 @@ import assert from 'node:assert/strict';
 import pg from 'pg';
 import {chromium} from 'playwright';
 
+import {abrirModulo} from './_modulos.mjs';
 const env = process.env;
 const DB = env.ERP_DB_NAME || '';
 if (!/^innovatech_erp_local_test_[a-z0-9_]{1,40}$/.test(DB)) {
@@ -49,7 +50,7 @@ const comando = (page, path, body) => page.evaluate(async ({path, body}) => {
   return {status: r.status, body: await r.json().catch(() => null)};
 }, {path, body});
 async function aRecetas(page) {
-  await page.getByRole('button', {name: /^\s*Producción\s*$/}).first().click();
+  await abrirModulo(page, 'Producción');
   await page.getByRole('button', {name: /Rutas de producción/}).first().click();
   await page.getByRole('tab', {name: 'Recetas', exact: true}).click();
   await page.getByTestId('aviso-datos-recetas').waitFor();
@@ -94,7 +95,7 @@ test('Bloque 2 en pantalla: Producción publica una receta con el rendimiento de
   assert.equal(ua.status, 201, JSON.stringify(ua.body));
   await s.context.close();
   s = await login('tecnico');
-  await s.page.getByRole('button', {name: 'Inventarios'}).first().click();
+  await abrirModulo(s.page, 'Inventarios');
   await s.page.getByTestId('inv-tab-unidades').click();
   const fila = s.page.locator('tr').filter({hasText: ua.body.folio});
   await fila.getByTestId('inv-ua-remanente').click();

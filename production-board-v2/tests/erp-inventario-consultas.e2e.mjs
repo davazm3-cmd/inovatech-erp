@@ -10,6 +10,7 @@ import {readFile} from 'node:fs/promises';
 import pg from 'pg';
 import {chromium} from 'playwright';
 
+import {abrirModulo} from './_modulos.mjs';
 const env = process.env;
 const DB = env.ERP_DB_NAME || '';
 if (!/^innovatech_erp_local_test_[a-z0-9_]{1,40}$/.test(DB)) {
@@ -56,7 +57,7 @@ const ALMACEN = 'a0000000-0000-4000-8000-000000000005';
 test('Almacén exporta existencias, kardex, valor y saldo a una fecha; ve cobertura y entrega en el reorden; adjunta la ficha de un artículo', async () => {
   await q("INSERT INTO user_roles(laboratory_id,user_id,role_id) SELECT laboratory_id,$1,id FROM roles WHERE label='Pagos y costos' ON CONFLICT DO NOTHING", [ALMACEN]);
   const {context, page, errores} = await login('almacen');
-  await page.getByRole('button', {name: 'Inventarios'}).first().click();
+  await abrirModulo(page, 'Inventarios');
 
   // Existencias: el CSV trae una fila por posición vigente y, con permiso de costos, el valor.
   await page.getByTestId('inv-tab-existencias').click();

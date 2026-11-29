@@ -16,6 +16,7 @@ import {test, before, after} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {chromium, firefox} from 'playwright';
+import {abrirModulo} from './_modulos.mjs';
 import {nuevaApp, cliente, sesion, owner, config, ALMACEN_PRINCIPAL} from '../apps/api/test-erp/helpers.js';
 
 if (!/^innovatech_erp_local_test_[a-z0-9_]{1,40}$/.test(process.env.ERP_DB_NAME || '')) {
@@ -70,7 +71,7 @@ async function login(usuario, {viewport = {width: 1500, height: 950}, ruta = '/'
   await page.getByTestId('aviso-entorno').waitFor({timeout: 30000});
   return {context, page, errores};
 }
-const modulo = (page, nombre) => page.locator('nav[aria-label="Módulos principales"]').getByRole('button', {name: nombre, exact: true}).click();
+const modulo = (page, nombre) => abrirModulo(page, nombre);
 async function categoria(page, nombre) {
   await modulo(page, 'Configuración');
   await page.getByRole('complementary').filter({has: page.getByPlaceholder('Buscar configuración…')}).getByRole('button', {name: nombre, exact: true}).click();
@@ -111,7 +112,7 @@ test('AUD-126 y AUD-127: factura pagada cuyo excedente sube: aviso propio, marca
   const abrirFacturas = async page => {
     await page.goto(`${BASE}/`);
     await page.getByTestId('aviso-entorno').waitFor({timeout: 30000});
-    await page.getByRole('button', {name: 'Finanzas'}).first().click();
+    await abrirModulo(page, 'Finanzas');
     await page.getByTestId('fin-facultades').waitFor({timeout: 15000});
     await page.getByRole('tab', {name: /Compras y CxP/}).first().click();
     await page.getByRole('tab', {name: 'Facturas de proveedor'}).click();

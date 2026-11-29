@@ -20,6 +20,7 @@ import {randomUUID} from 'node:crypto';
 import {chromium, firefox} from 'playwright';
 import {nuevaApp, cliente, sesion, capturarOrden, aprobarOrden, owner, config, USERS} from '../apps/api/test-erp/helpers.js';
 
+import {abrirModulo} from './_modulos.mjs';
 if (!/^302[1-9]$/.test(process.env.ERP_WEB_PORT ?? '')) {
   throw new Error('Esta suite escribe datos: exige ERP_WEB_PORT 3021–3029 (la web del arnés aislado); 3020 es la aplicación de trabajo.');
 }
@@ -100,7 +101,7 @@ async function login(usuario) {
 const api = (page, url) => page.evaluate(async (u) => (await fetch(`/api/v1${u}`)).json(), url);
 const texto = async (locator) => (await locator.innerText()).replace(/\s+/g, ' ');
 async function irAFinanzas(page) {
-  await page.getByRole('button', {name: 'Finanzas'}).first().click();
+  await abrirModulo(page, 'Finanzas');
   await page.waitForSelector('[data-testid="fin-facultades"]', {timeout: 15000});
 }
 // Cuentas por cobrar con el filtro de estado, buscando el folio del cargo, y el cargo de CLN-008 a la vista (cliente → dentista →
@@ -228,7 +229,7 @@ test('AUD-71: Inteligencia › Rentabilidad muestra aparte lo decidido «se cobr
   await captura(page, '6-inteligencia-se-cobra');
   // Finanzas › Rentabilidad por orden: la línea del ingreso neto y el recuadro aparte; las líneas suman el ingreso neto.
   const rent = await api(page, '/finanzas/rentabilidad/ordenes');
-  await page.getByRole('button', {name: 'Finanzas'}).first().click();
+  await abrirModulo(page, 'Finanzas');
   await page.getByRole('tab', {name: /Rentabilidad por orden/}).first().click();
   const linea = page.getByTestId('rent-se-cobra');
   await linea.waitFor({timeout: 20000});

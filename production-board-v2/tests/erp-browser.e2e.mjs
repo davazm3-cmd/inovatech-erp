@@ -11,6 +11,7 @@ import {chromium} from 'playwright';
 import {RECEPCION_ID} from '../apps/api/src/semillas/_util.js';
 import {LAB_ID} from '../apps/api/src/config.js';
 
+import {abrirModulo} from './_modulos.mjs';
 const env = process.env;
 const DB = env.ERP_DB_NAME || '';
 if (!/^innovatech_erp_local_test_[a-z0-9_]{1,40}$/.test(DB)) {
@@ -76,7 +77,7 @@ async function completadaOConConsumo(page, code) {
   await page.waitForSelector(`text=${code} →`, {timeout: 15000});
 }
 async function irAProduccion(page) {
-  await page.getByRole('button', {name: 'Producción'}).first().click();
+  await abrirModulo(page, 'Producción');
   // La pestaña activa se conserva en la URL al recargar: elegir el tablero
   // antes de buscar columnas evita quedarse en Capacidad u otra vista válida.
   await page.locator('nav[aria-label="Vistas de Producción"] button[data-tab="tablero"]').click();
@@ -462,7 +463,7 @@ test('almacén: solicitar repuesto desde la ficha del equipo crea la solicitud d
   const [equipo] = await q(`SELECT code FROM equipment WHERE retired_at IS NULL ORDER BY code LIMIT 1`);
   assert.ok(equipo, 'hay un equipo activo');
   const {context, page, errores} = await login('almacen');
-  await page.getByRole('button', {name: 'Equipos'}).first().click();
+  await abrirModulo(page, 'Equipos');
   await page.getByRole('tab', {name: /Ficha técnica/}).click();
   await page.getByPlaceholder('Buscar equipo…').fill(equipo.code);
   await page.getByRole('button', {name: 'Solicitar repuesto'}).click();

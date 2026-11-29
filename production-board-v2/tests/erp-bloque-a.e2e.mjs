@@ -8,6 +8,7 @@ import assert from 'node:assert/strict';
 import pg from 'pg';
 import {chromium} from 'playwright';
 
+import {abrirModulo} from './_modulos.mjs';
 const env = process.env;
 const DB = env.ERP_DB_NAME || '';
 if (!/^innovatech_erp_local_test_[a-z0-9_]{1,40}$/.test(DB)) {
@@ -53,7 +54,7 @@ const lectura = (page, path) => page.evaluate(async (p) => {
 }, path);
 const operaciones = async key => (await q('SELECT count(*)::int AS n FROM operations WHERE operation_id=$1', [key]))[0].n;
 async function irAProduccion(page) {
-  await page.getByRole('button', {name: 'Producción'}).first().click();
+  await abrirModulo(page, 'Producción');
   await page.waitForSelector('section[aria-label^="Estación"]');
 }
 // Completar desde el tablero; si la estación tiene material previsto, se completa sin registrar consumo.
@@ -116,7 +117,7 @@ test('A1 · participación desde el avance: sin destajo.registrar, 403 sin efect
   assert.equal((await huella()).participaciones, tras.participaciones + 1, 'una participación nueva');
   const [p] = await q('SELECT code FROM piecework_participations WHERE unit_id=$1 ORDER BY created_at DESC LIMIT 1', [u.id]);
   assert.ok(p, 'participación materializada');
-  await coord.page.getByRole('button', {name: 'Producción'}).first().click();
+  await abrirModulo(coord.page, 'Producción');
   await coord.page.getByRole('button', {name: /^Destajo/}).first().click();
   await coord.page.getByTestId(`unidad-${u.code}`).click();
   await coord.page.getByTestId(`participacion-${p.code}`).waitFor({timeout: 15000});
@@ -145,7 +146,7 @@ test('A2 · unidad abierta: con remanente solo cierra quien ajusta inventario (c
     FROM inventory_open_units ou WHERE ou.id=$1`, [id]))[0];
   const filaDe = (page, folio) => page.locator('tr').filter({hasText: folio});
   const pestanaUnidades = async page => {
-    await page.getByRole('button', {name: 'Inventarios'}).first().click();
+    await abrirModulo(page, 'Inventarios');
     await page.getByTestId('inv-tab-unidades').click();
   };
 

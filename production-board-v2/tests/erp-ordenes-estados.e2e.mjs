@@ -17,6 +17,7 @@ import {randomUUID} from 'node:crypto';
 import {chromium, firefox} from 'playwright';
 import {nuevaApp, cliente, sesion, capturarOrden, aprobarOrden, owner, config} from '../apps/api/test-erp/helpers.js';
 
+import {abrirModulo} from './_modulos.mjs';
 if (!/^302[1-9]$/.test(process.env.ERP_WEB_PORT ?? '')) {
   throw new Error('Esta suite escribe datos: exige ERP_WEB_PORT 3021–3029 (la web del arnés aislado); 3020 es la aplicación de trabajo.');
 }
@@ -80,7 +81,7 @@ async function login(usuario) {
 const captura = async (page, nombre) => {if (CAPTURAS) {await page.waitForTimeout(500); await page.screenshot({path: `${CAPTURAS}/${process.env.NAVEGADOR ?? 'chromium'}-${nombre}.png`});}};
 async function ficha(page, numero) {
   await page.waitForSelector('[data-testid="aviso-entorno"]', {timeout: 30000});
-  await page.getByRole('button', {name: 'Órdenes de trabajo'}).first().click();
+  await abrirModulo(page, 'Órdenes de trabajo');
   await page.getByPlaceholder('Buscar orden, paciente o dentista…').fill(numero);
   await page.locator('table tbody tr').filter({hasText: numero}).first().click();
   const dialogo = page.getByRole('dialog').filter({hasText: numero});

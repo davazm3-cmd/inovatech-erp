@@ -12,6 +12,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import pg from 'pg';
 import {chromium} from 'playwright';
+import {abrirModulo, tieneModulo} from './_modulos.mjs';
 import {cargarConfig, ownerDb} from '../apps/api/src/config.js';
 
 const config = cargarConfig();
@@ -45,7 +46,7 @@ async function login(browser, username) {
   await page.getByRole('navigation', {name: 'Módulos principales'}).waitFor();
   return {context, page};
 }
-const modulo = (page, name) => page.getByRole('navigation', {name: 'Módulos principales'}).getByRole('button', {name, exact: true});
+const modulo = (page, name) => abrirModulo(page, name);
 const tab = (page, id) => page.getByTestId(`tab-${id}`).click();
 const toast = (page, text) => page.locator('[data-sonner-toast]').filter({hasText: text}).first().waitFor();
 async function opcion(page, trigger, name) {
@@ -324,7 +325,7 @@ try {
 
   // ── 5. Técnico: sin Logística en el menú y 403 del servidor ──────────────────────────────────────────────────
   const T = await login(browser, 'tecnico');
-  assert.equal(await modulo(T.page, 'Logística').count(), 0);
+  assert.equal(await tieneModulo(T.page, 'Logística'), false);
   assert.equal((await apiGet(T.page, '/logistica/centro')).status(), 403);
   assert.equal((await apiPost(T.page, '/logistica/envios', {unit_ids: [crypto.randomUUID()]})).status(), 403);
   log('Técnico: sin módulo Logística; GET /logistica/centro → 403; POST /logistica/envios → 403');

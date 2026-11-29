@@ -20,6 +20,7 @@ import {test, before, after} from 'node:test';
 import assert from 'node:assert/strict';
 import pg from 'pg';
 import {chromium} from 'playwright';
+import {abrirModulo, modulosVisibles} from './_modulos.mjs';
 
 const env = process.env;
 const DB = env.ERP_DB_NAME || '';
@@ -72,11 +73,7 @@ const lectura = (page, path) => page.evaluate(async p => {
   return {status: r.status, body: await r.json().catch(() => null)};
 }, path);
 const ok = (r, status = 200) => {assert.equal(r.status, status, JSON.stringify(r.body)); return r.body;};
-async function modulos(page) {
-  const nav = page.locator('nav[aria-label="Módulos principales"]');
-  await nav.getByRole('button').first().waitFor({timeout: 20000});
-  return (await nav.getByRole('button').allInnerTexts()).map(t => t.trim()).filter(Boolean);
-}
+const modulos = page => modulosVisibles(page);
 const titulo = (page, nombre) => page.getByRole('heading', {name: nombre, exact: true, level: 1});
 
 // ── Roles con los comandos reales de Administración ─────────────────────────────────────────────────────────────────
@@ -118,7 +115,7 @@ async function materialesDeOrden(page, folio) {
 }
 // Producción › detalle de una unidad con material (el detalle de partida de Rutas pasó aquí, SPEC-PRODUCCION RP-14).
 async function detalleUnidadConMaterial(page) {
-  await page.getByRole('button', {name: 'Producción'}).first().click();
+  await abrirModulo(page, 'Producción');
   await page.waitForSelector('section[aria-label^="Estación"]');
   const [u] = await q(`SELECT pu.code FROM production_units pu WHERE pu.status='en_flujo'
     AND EXISTS(SELECT 1 FROM stock_reservations sr WHERE sr.work_id=pu.work_id) ORDER BY pu.unit_number LIMIT 1`);
@@ -146,7 +143,7 @@ test('AUD-53 · quien solo tiene «Pagos y costos» abre en Finanzas › Nómina
     assert.equal(await pc.page.getByRole('tab', {name: /Nómina productiva/}).getAttribute('aria-selected'), 'true');
     assert.equal(await titulo(pc.page, 'Inventarios').count(), 0, 'no entra por Inventarios › Compras');
     // Inventarios sigue en la barra con solo Compras (AUD-21).
-    await pc.page.getByRole('button', {name: 'Inventarios'}).first().click();
+    await abrirModulo(pc.page, 'Inventarios');
     await pc.page.getByTestId('inv-tab-compras').waitFor();
     assert.deepEqual(await pc.page.locator('[data-testid^="inv-tab-"]').evaluateAll(t => t.map(x => x.dataset.testid)), ['inv-tab-compras']);
     assert.deepEqual(pc.rechazos, [], 'ninguna lectura rechazada');
@@ -273,7 +270,7 @@ test('AUD-54 y AUD-65 · Inteligencia: quien no consulta el inventario no ve los
     // Coordinación (lee el inventario): «Ver reorden», «Ver proveedores» e «Ir a Inventarios», que abre Reservas. AUD-65: no abre
     // Compras (sin permiso de compras ni de costos) ni Valor (sin costos), así que esos dos enlaces no se ofrecen.
     const coord = await login('coordinador');
-    await coord.page.getByRole('button', {name: 'Inteligencia de Negocios'}).first().click();
+    await abrirModulo(coord.page, 'Inteligencia de Negocios');
     await titulo(coord.page, 'Inteligencia de Negocios').waitFor({timeout: 15000});
     assert.deepEqual(await verEnlaces(coord.page), {'Ver en Inventarios': 0, 'Ver reorden': 1, 'Ver compras': 0, 'Ver proveedores': 1});
     const hoja = await irAInventarios(coord.page);

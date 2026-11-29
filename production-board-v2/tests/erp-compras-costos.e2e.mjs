@@ -21,6 +21,7 @@ import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import pg from 'pg';
 import {chromium} from 'playwright';
+import {abrirModulo, modulosVisibles} from './_modulos.mjs';
 
 const env = process.env;
 const DB = env.ERP_DB_NAME || '';
@@ -68,14 +69,14 @@ const comando = (page, path, body) => page.evaluate(async ({path, body}) => {
 }, {path, body});
 const ok = (r, status = 200) => {assert.equal(r.status, status, JSON.stringify(r.body)); return r.body;};
 const literal = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-const modulos = async page => (await page.locator('nav[aria-label="Módulos principales"]').getByRole('button').allInnerTexts()).map(t => t.trim()).filter(Boolean);
+const modulos = page => modulosVisibles(page);
 // Con inventario.leer, el resumen llega después de abrir el módulo y sus contadores ensanchan las pestañas. Un clic en ese
 // instante se perdía en Firefox (el botón se presiona sobre una pestaña y se suelta sobre otra): se espera el resumen pintado.
 const resumenPintado = page => page.locator('[data-testid^="inv-estado-"]').first().waitFor();
 async function abrirCompras(page, vista = 'solicitudes') {
   await page.goto(`${BASE}/`); // H-45: Recargar conserva el módulo y la pestaña; se vuelve a la pantalla de inicio
   await page.waitForSelector('[data-testid="aviso-entorno"]', {timeout: 30000});
-  await page.getByRole('button', {name: 'Inventarios'}).first().click();
+  await abrirModulo(page, 'Inventarios');
   await resumenPintado(page);
   await page.getByTestId('inv-tab-compras').click();
   await page.getByTestId(`inv-compras-${vista}`).click();
@@ -125,7 +126,7 @@ test('AUD-21 · «Pagos y costos» (Recepción, sin inventario.leer) entra a Inv
   const rec = await login('recepcion');
   assert.ok((await modulos(rec.page)).includes('Inventarios'), 'Recepción ve el módulo Inventarios');
   rec.rechazos.length = 0;
-  await rec.page.getByRole('button', {name: 'Inventarios'}).first().click();
+  await abrirModulo(rec.page, 'Inventarios');
   await rec.page.getByTestId('inv-tab-compras').waitFor();
   assert.deepEqual(await rec.page.locator('[data-testid^="inv-tab-"]').evaluateAll(t => t.map(x => x.dataset.testid)), ['inv-tab-compras'], 'solo la pestaña Compras');
   assert.match(await rec.page.getByTestId('inv-perfil').innerText(), /Solo Compras/);
@@ -245,7 +246,7 @@ test('AUD-22 · carga inicial: Almacén descarga la plantilla sin costo, un arch
   const abrirCarga = async page => {
     await page.goto(`${BASE}/`); // H-45: Recargar conserva el módulo y la pestaña; se vuelve a la pantalla de inicio
     await page.waitForSelector('[data-testid="aviso-entorno"]', {timeout: 30000});
-    await page.getByRole('button', {name: 'Inventarios'}).first().click();
+    await abrirModulo(page, 'Inventarios');
     await resumenPintado(page);
     await page.getByTestId('inv-tab-carga-inicial').click();
     await page.getByTestId('inv-carga-formulario').waitFor();
@@ -323,7 +324,7 @@ async function solicitudCotizada(alm, rec, motivo) {
 async function abrirInventario(page, pestana) {
   await page.goto(`${BASE}/`); // H-45: Recargar conserva el módulo y la pestaña; se vuelve a la pantalla de inicio
   await page.waitForSelector('[data-testid="aviso-entorno"]', {timeout: 30000});
-  await page.getByRole('button', {name: 'Inventarios'}).first().click();
+  await abrirModulo(page, 'Inventarios');
   await resumenPintado(page);
   await page.getByTestId(`inv-tab-${pestana}`).click();
 }
@@ -380,7 +381,7 @@ test('AUD-35 · «Pagos y costos» fija el costo de referencia en Compras › Co
   // Recepción («Pagos y costos», solo Compras) lo fija en la vista de costos de referencia.
   const rec = await login('recepcion');
   rec.rechazos.length = 0;
-  await rec.page.getByRole('button', {name: 'Inventarios'}).first().click();
+  await abrirModulo(rec.page, 'Inventarios');
   await rec.page.getByTestId('inv-tab-compras').waitFor();
   await rec.page.getByTestId('inv-compras-costos').click();
   await rec.page.getByTestId('aviso-datos-costo-referencia').waitFor();
@@ -488,7 +489,7 @@ test('AUD-34 y AUD-40 · Administración ve «Restringido» el total de una OC e
   // AUD-40: un rol de prueba que solo lee Finanzas (Administración; Dirección ya trae «Pagos y costos», respuesta 42 del 2026-10-22) ve la explicación y «Restringido»; Finanzas (cuentas por pagar) ve el valor pedido.
   await conRolSoloLectura(['finanzas.leer', 'inventario.leer', 'inventario.comprar'], async () => {
   const dir = await login('calidad');
-  await dir.page.getByRole('button', {name: 'Finanzas'}).first().click();
+  await abrirModulo(dir.page, 'Finanzas');
   await dir.page.waitForSelector('[data-testid="fin-facultades"]', {timeout: 15000});
   await dir.page.getByRole('tab', {name: /Compras y CxP/}).first().click();
   await dir.page.getByTestId('cxp-comprometido').filter({hasText: 'Restringido'}).waitFor({timeout: 15000});
@@ -502,7 +503,7 @@ test('AUD-34 y AUD-40 · Administración ve «Restringido» el total de una OC e
   await dir.context.close();
   });
   const fin = await login('finanzas');
-  await fin.page.getByRole('button', {name: 'Finanzas'}).first().click();
+  await abrirModulo(fin.page, 'Finanzas');
   await fin.page.waitForSelector('[data-testid="fin-facultades"]', {timeout: 15000});
   await fin.page.getByRole('tab', {name: /Compras y CxP/}).first().click();
   await fin.page.getByRole('tab', {name: 'Compras (OC)', exact: true}).click();

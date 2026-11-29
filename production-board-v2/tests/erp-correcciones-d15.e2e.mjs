@@ -9,6 +9,7 @@ import assert from 'node:assert/strict';
 import pg from 'pg';
 import {chromium} from 'playwright';
 
+import {abrirModulo} from './_modulos.mjs';
 const env = process.env;
 const DB = env.ERP_DB_NAME || '';
 if (!/^innovatech_erp_local_test_[a-z0-9_]{1,40}$/.test(DB)) {
@@ -78,7 +79,7 @@ test('D15 en pantalla: recepción contra OC corregida desde el detalle de la OC,
   await adm.context.close();
 
   // 2. Detalle de la OC → Recepciones → «Corregir»: llegaron 6, no 10.
-  await s.page.getByRole('button', {name: 'Inventarios'}).first().click();
+  await abrirModulo(s.page, 'Inventarios');
   await s.page.getByTestId('inv-tab-compras').click();
   await s.page.getByTestId('inv-compras-ordenes').click();
   await s.page.getByTestId('inv-oc-item').filter({hasText: oc.folio}).click();

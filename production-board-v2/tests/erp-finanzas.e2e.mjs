@@ -11,6 +11,7 @@ import pg from 'pg';
 import {chromium} from 'playwright';
 import {porDecidir} from '../apps/api/src/dominio/ingreso-neto.js';
 
+import {abrirModulo} from './_modulos.mjs';
 const env = process.env;
 const DB = env.ERP_DB_NAME || '';
 if (!/^innovatech_erp_local_test_[a-z0-9_]{1,40}$/.test(DB)) throw new Error('Exige ERP_DB_NAME=innovatech_erp_local_test_<caso> (nunca la base de trabajo).');
@@ -84,7 +85,7 @@ async function login(usuario) {
   return {context, page, errores};
 }
 async function irAFinanzas(page) {
-  await page.getByRole('button', {name: 'Finanzas'}).first().click();
+  await abrirModulo(page, 'Finanzas');
   await page.waitForSelector('[data-testid="fin-facultades"]', {timeout: 15000});
 }
 async function pestana(page, nombre) {
@@ -615,7 +616,7 @@ test('rentabilidad por orden, valuación de inventario, activos, economía del f
 test('dentistas → finanzas: «Ver estado de cuenta en Finanzas» abre el estado de cuenta del cliente elegido', async () => {
   const {context, page, errores} = await login('finanzas');
   const cuentas = await page.evaluate(async () => (await (await fetch('/api/v1/finanzas/cuentas')).json()).items.map(c => ({id: c.customer_id, nombre: c.name})));
-  await page.getByRole('button', {name: 'Dentistas'}).first().click();
+  await abrirModulo(page, 'Dentistas');
   await pestana(page, 'Estado de cuenta');
   await page.waitForSelector('table tbody tr');
   const nombres = (await page.locator('table tbody tr td:first-child p:first-child').allInnerTexts()).map(t => t.trim());

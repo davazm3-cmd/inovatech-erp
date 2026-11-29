@@ -9,6 +9,7 @@ import {test, before, after} from 'node:test';
 import assert from 'node:assert/strict';
 import pg from 'pg';
 import {chromium} from 'playwright';
+import {abrirModulo, modulosVisibles} from './_modulos.mjs';
 
 const env = process.env;
 const DB = env.ERP_DB_NAME || '';
@@ -59,13 +60,9 @@ const lectura = (page, path) => page.evaluate(async path => {
 }, path);
 // Espera a que terminen las animaciones de los diálogos antes de capturar.
 const captura = async (page, nombre) => {if (CAPTURAS) {await page.waitForTimeout(600); await page.screenshot({path: `${CAPTURAS}/${nombre}.png`});}};
-async function modulos(page) {
-  const nav = page.locator('nav[aria-label="Módulos principales"]');
-  await nav.getByRole('button').first().waitFor({timeout: 20000});
-  return (await nav.getByRole('button').allInnerTexts()).map(t => t.trim()).filter(Boolean);
-}
+const modulos = page => modulosVisibles(page);
 async function abrirDestajo(page, unidad) {
-  await page.getByRole('button', {name: 'Producción'}).first().click();
+  await abrirModulo(page, 'Producción');
   await page.getByRole('button', {name: /^Destajo/}).first().click();
   await page.getByTestId(`unidad-${unidad}`).click();
 }
@@ -84,7 +81,7 @@ test('DEC-5 en pantalla: Recepción ve la nómina, Coordinación registra sin mo
   // 1. Recepción: Finanzas solo con la nómina y la valuación del inventario.
   const rec = await login('recepcion');
   assert.ok((await modulos(rec.page)).includes('Finanzas'), 'Recepción ve el módulo Finanzas');
-  await rec.page.getByRole('button', {name: 'Finanzas'}).first().click();
+  await abrirModulo(rec.page, 'Finanzas');
   await rec.page.getByRole('heading', {name: 'Nómina productiva'}).waitFor({timeout: 15000});
   for (const t of ['Nómina productiva', 'Inventario · valuación']) await rec.page.getByRole('tab', {name: new RegExp(t)}).first().waitFor();
   for (const t of ['Cuentas por cobrar', 'Pagos y aplicaciones', 'Rentabilidad por orden', 'Compras y CxP', 'Configuración financiera']) {
@@ -110,7 +107,7 @@ test('DEC-5 en pantalla: Recepción ve la nómina, Coordinación registra sin mo
 
   // 3. Administración, en Configuración → Usuarios: le quita «Pagos y costos» a Recepción y se lo da a Coordinación.
   const adm = await login('admin-lab');
-  await adm.page.getByRole('button', {name: 'Configuración', exact: true}).click();
+  await abrirModulo(adm.page, 'Configuración');
   await adm.page.getByRole('complementary').filter({has: adm.page.getByPlaceholder('Buscar configuración…')})
     .getByRole('button', {name: 'Usuarios, roles y permisos', exact: true}).click();
   const usuarios = adm.page.getByRole('region', {name: 'Usuarios del laboratorio'});

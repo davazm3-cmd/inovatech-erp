@@ -10,6 +10,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import pg from 'pg';
 import { chromium } from 'playwright';
+import {abrirModulo, esperarModulo, tieneModulo} from './_modulos.mjs';
 import { PASSWORD_SINTETICA } from '../apps/api/src/semillas/identidades.js';
 
 const ORIGIN = `http://127.0.0.1:${process.env.ERP_WEB_PORT ?? '3020'}`;
@@ -46,7 +47,7 @@ async function abrir(username, {viewport = {width: 1440, height: 900}} = {}) {
   return {browser, context, page, errores};
 }
 async function irADentistas(page) {
-  await page.getByRole('navigation', {name: 'Módulos principales'}).getByRole('button', {name: /Dentistas/}).click();
+  await abrirModulo(page, /Dentistas/);
   await page.getByRole('heading', {name: 'Dentistas', exact: true}).waitFor();
 }
 const tab = (page, name) => page.getByRole('tablist').first().getByRole('tab', {name: new RegExp(`^${name}`)});
@@ -336,8 +337,7 @@ const [cli] = await q("SELECT cu.id,cu.display_name FROM customers cu JOIN custo
 {
   const {browser, page} = await abrir('tecnico');
   try {
-    const nav = page.getByRole('navigation', {name: 'Módulos principales'});
-    assert.equal(await nav.getByRole('button', {name: /Dentistas/}).count(), 0, 'el técnico no ve el módulo');
+    assert.equal(await tieneModulo(page, /Dentistas/), false, 'el técnico no ve el módulo');
     ev.tecnico = {lectura_resumen: await leer(page, '/dentistas/resumen'), lectura_clientes: await leer(page, '/dentistas/clientes'),
       alta_clinica: await comando(page, '/dentistas/clientes', altaMinima), nota: await comando(page, '/dentistas/notas', {entidad: 'cliente', entidad_id: cli.id, tipo: 'nota', texto: 'x'})};
     assert.deepEqual([ev.tecnico.lectura_resumen, ev.tecnico.lectura_clientes, ev.tecnico.alta_clinica.status, ev.tecnico.nota.status], [403, 403, 403, 403]);
@@ -537,7 +537,7 @@ try {
   // «Ver en Órdenes»: cambia al módulo de Órdenes (el filtro viaja con el UUID de la clínica).
   await sinAvisos(page);
   await ficha.getByRole('button', {name: /Ver en Órdenes/}).first().click();
-  await page.getByRole('navigation', {name: 'Módulos principales'}).getByRole('button', {name: /Órdenes/}).first().waitFor();
+  await esperarModulo(page, /Órdenes/);
   await page.waitForTimeout(500);
   assert.equal(await page.getByRole('heading', {name: 'Dentistas', exact: true}).count(), 0, 'salió del módulo Dentistas');
   ev.ver_en_ordenes = 'módulo Órdenes activo';

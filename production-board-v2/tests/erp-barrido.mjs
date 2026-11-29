@@ -6,6 +6,7 @@ import {mkdirSync} from 'node:fs';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {chromium} from 'playwright';
+import {abrirModulo, modulosVisibles} from './_modulos.mjs';
 
 const env = process.env;
 const BASE = `http://127.0.0.1:${env.ERP_WEB_PORT || 3020}`;
@@ -50,7 +51,7 @@ try {
   await page.waitForSelector('[data-testid="aviso-entorno"]', {timeout: 30000});
   const nav = page.locator('nav[aria-label="Módulos principales"]');
   await nav.getByRole('button').first().waitFor({timeout: 20000}).catch(() => {});
-  const modulos = (await nav.getByRole('button').allInnerTexts()).map(t => t.trim()).filter(Boolean);
+  const modulos = await modulosVisibles(page).catch(() => []);
   if (!modulos.length) {
     await page.screenshot({path: join(capturas, 'sin-modulos.png')});
     problemas.push('ningún módulo visible tras iniciar sesión');
@@ -59,7 +60,7 @@ try {
   const resumen = [];
   for (const modulo of modulos) {
     lugar = modulo;
-    await nav.getByRole('button', {name: modulo, exact: true}).click();
+    await abrirModulo(page, modulo);
     await page.waitForTimeout(1500);
     const tabs = page.locator(PESTANAS);
     const nombres = (await tabs.allInnerTexts()).map(t => t.replace(/\s+\d+$/, '').trim());

@@ -15,6 +15,7 @@ import assert from 'node:assert/strict';
 import pg from 'pg';
 import {chromium} from 'playwright';
 
+import {abrirModulo} from './_modulos.mjs';
 const env = process.env;
 const DB = env.ERP_DB_NAME || '';
 if (!/^innovatech_erp_local_test_[a-z0-9_]{1,40}$/.test(DB)) {
@@ -53,13 +54,13 @@ const api = (page, method, path, body) => page.evaluate(async ({method, path, bo
   return {status: r.status, body: await r.json().catch(() => null)};
 }, {method, path, body});
 async function aRuteo(page) {
-  await page.getByRole('button', {name: /^\s*Producción\s*$/}).first().click();
+  await abrirModulo(page, 'Producción');
   await page.getByRole('button', {name: /Rutas de producción/}).first().click();
   await page.getByRole('tab', {name: 'Ruteo del catálogo', exact: true}).click();
   await page.getByTestId('aviso-datos-rutas-alternas').waitFor();
 }
 async function abrirOrden(page, folio) {
-  await page.getByRole('button', {name: 'Órdenes de trabajo'}).first().click();
+  await abrirModulo(page, 'Órdenes de trabajo');
   await page.getByPlaceholder('Buscar orden, paciente o dentista…').fill(folio);
   await page.locator('table tbody tr').filter({hasText: folio}).first().click();
   await page.getByRole('dialog').filter({hasText: folio}).getByText('Progreso productivo').first().waitFor({timeout: 20000});
