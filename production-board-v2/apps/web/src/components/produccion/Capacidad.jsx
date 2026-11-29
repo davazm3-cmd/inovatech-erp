@@ -344,6 +344,10 @@ const SemanaEnCurso = ({ model }) => (
   </section>
 );
 
+// Un laboratorio recién instalado no tiene estaciones con capacidad: se dice aunque además falte otro ajuste (p. ej. días
+// hábiles). Con estaciones y sin días hábiles el aviso no sale: lo que falta es el ajuste, que la próxima semana ya dice.
+export const sinEstacionesConCapacidad = (model) => Boolean(model?.pronostico) && !model.pronostico.limitante && !(model.stations?.length);
+
 const Capacidad = ({ model, onOpenTimeline, onConfigurar }) => {
   const [segmento, setSegmento] = useState('hoy');
   const pron = model.pronostico;
@@ -369,8 +373,7 @@ const Capacidad = ({ model, onOpenTimeline, onConfigurar }) => {
       </div>
 
       {/* Un laboratorio recién instalado aún no tiene estaciones con capacidad. */}
-      {/* También con otra configuración pendiente (p. ej. días hábiles): sin estaciones con capacidad no hay pronóstico. */}
-      {pron && !pron.limitante && (
+      {sinEstacionesConCapacidad(model) && (
         <p className="rounded-lg border bg-card px-4 py-3 text-[12.5px] text-muted-foreground" data-testid="capacidad-sin-estaciones">
           Sin estaciones con capacidad configurada. Configúralas en Configuración › Estaciones.
         </p>

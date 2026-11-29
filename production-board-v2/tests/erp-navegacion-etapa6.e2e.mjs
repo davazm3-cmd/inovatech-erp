@@ -240,6 +240,7 @@ test('H-49 · negativo: quien no puede configurar ve la línea corta, sin nombre
   await sinAjustes(s.page);
   const texto = await s.page.getByTestId('aviso-configuracion').innerText();
   // Compacto en la barra ejecutiva («Pídalos a la administración.») o en franja si la sesión no ve los indicadores.
+  assert.match(texto, /Faltan (\d+ )?ajustes/, 'dice que faltan ajustes');
   assert.match(texto, /pídalos a la administración/i);
   assert.equal(await s.page.getByTestId('aviso-configuracion-abrir').count(), 0, 'sin «Configurar»');
   assert.doesNotMatch(texto, /produccion\.|Capacidad y estándares/);

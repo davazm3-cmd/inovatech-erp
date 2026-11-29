@@ -19,7 +19,7 @@ import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import pg from 'pg';
 import {chromium, firefox} from 'playwright';
-import {abrirModulo} from './_modulos.mjs';
+import {abrirModulo, tieneModulo} from './_modulos.mjs';
 
 import {BUSCAR_TABLERO} from './_produccion.mjs';
 const env = process.env;
@@ -199,14 +199,13 @@ test('AUD-65 · Administración no ve «Ver compras», «Ver en Inventarios» ni
   }
 });
 
-test('AUD-65 · sin Producción no hay «Ver tablero de producción» ni «Ver en producción», y la barra ejecutiva no enlaza; Coordinación sí', async () => {
+test('AUD-65 · sin Producción no hay «Ver tablero de producción» ni «Ver en producción»; Coordinación sí, y en Producción la barra ejecutiva enlaza', async () => {
   const barra = page => page.locator('[role="region"][aria-label="Barra ejecutiva de flujo"]');
   const revisar = async (page) => {
     await page.getByPlaceholder(BUSCAR_TABLERO).waitFor({timeout: 20000});
     const tablero = await page.getByRole('button', {name: 'Ver tablero de producción'}).count();
-    await barra(page).waitFor({timeout: 20000});
-    const indicadores = await barra(page).innerText();
-    const enlaces = await barra(page).getByRole('button').count();
+    // La barra ejecutiva va solo en Producción (SPEC-PRODUCCION D-P14, rediseño de Órdenes 6d9eb77): en Órdenes no está.
+    const barras = await barra(page).count();
     // El menú de tres puntos de cada orden vive en las tarjetas del listado a ancho de teléfono.
     await page.setViewportSize({width: 390, height: 844});
     await page.getByRole('button', {name: 'Acciones de la orden', exact: true}).first().click();
@@ -214,7 +213,7 @@ test('AUD-65 · sin Producción no hay «Ver tablero de producción» ni «Ver e
     const enProduccion = await page.getByRole('menuitem', {name: 'Ver en producción'}).count();
     await page.keyboard.press('Escape');
     await page.setViewportSize({width: 1500, height: 950});
-    return {tablero, enProduccion, enlaces, indicadores};
+    return {tablero, enProduccion, barras};
   };
   // Recepción de fábrica («Atención a clientes» y «Pagos y costos»): lee Órdenes, no Producción.
   assert.deepEqual(await rolesDe(RECEPCION), [ATENCION, PAGOS_Y_COSTOS]);
@@ -222,8 +221,9 @@ test('AUD-65 · sin Producción no hay «Ver tablero de producción» ni «Ver e
   const caps = ok(await lectura(rec.page, '/session')).lab_capabilities;
   assert.ok(caps.includes('ordenes.leer') && !caps.includes('produccion.leer') && !caps.includes('calidad.leer'));
   const sin = await revisar(rec.page);
-  assert.deepEqual([sin.tablero, sin.enProduccion, sin.enlaces], [0, 0, 0], 'sin botones hacia Producción');
-  assert.match(sin.indicadores, /Trabajo en Proceso/i, 'la barra ejecutiva sigue mostrando sus indicadores');
+  assert.deepEqual([sin.tablero, sin.enProduccion], [0, 0], 'sin botones hacia Producción');
+  assert.equal(sin.barras, 0, 'sin barra ejecutiva en Órdenes');
+  assert.equal(await tieneModulo(rec.page, 'Producción'), false, 'tampoco puede abrir Producción, donde va la barra');
   assert.deepEqual(rec.errores, []);
   await rec.context.close();
 
@@ -231,9 +231,13 @@ test('AUD-65 · sin Producción no hay «Ver tablero de producción» ni «Ver e
   const con = await revisar(coord.page);
   assert.equal(con.tablero, 1);
   assert.equal(con.enProduccion, 1);
-  assert.ok(con.enlaces >= 3, `los indicadores llevan a Producción (${con.enlaces})`);
+  assert.equal(con.barras, 0, 'sin barra ejecutiva en Órdenes');
   await coord.page.getByRole('button', {name: 'Ver tablero de producción'}).click();
   await coord.page.waitForSelector('section[aria-label^="Estación"]', {timeout: 20000});
+  await barra(coord.page).waitFor({timeout: 20000});
+  assert.match(await barra(coord.page).innerText(), /Trabajo en Proceso/i, 'en Producción la barra muestra sus indicadores');
+  const enlaces = await barra(coord.page).getByRole('button').count();
+  assert.ok(enlaces >= 3, `los indicadores llevan a las vistas de Producción (${enlaces})`);
   assert.deepEqual(coord.errores, []);
   await coord.context.close();
 });
