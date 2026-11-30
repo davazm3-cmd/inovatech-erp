@@ -306,6 +306,13 @@ test('calidad: rechazar con no conformidad y crear el retrabajo desde la NC', as
   await abrirVistaProduccion(page, 'no-conformidades');
   await page.getByRole('button', {name: `Acciones para ${nc.code}`}).click();
   await page.getByRole('menuitem', {name: 'Crear retrabajo…'}).click();
+  // CX-04: Calidad (sin produccion.supervisar) ve «Crear retrabajo…» en la NC, con el origen fijo en «No conformidad».
+  const dlg = page.getByRole('dialog').filter({hasText: 'Crear retrabajo'});
+  await dlg.waitFor();
+  const origen = dlg.getByRole('combobox').nth(1);
+  assert.match(await origen.innerText(), /No conformidad/);
+  assert.equal(await origen.isDisabled(), true, 'origen bloqueado para quien no supervisa');
+  assert.equal(await dlg.getByTestId('retrabajo-lista-sin-nc').count(), 0, 'con su NC no hay aviso');
   await page.getByRole('combobox').filter({hasText: 'Paso anterior de la ruta'}).click();
   await page.getByRole('option').last().click();
   await page.getByRole('button', {name: 'Crear retrabajo'}).last().click();
