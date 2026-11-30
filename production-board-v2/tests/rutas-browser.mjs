@@ -439,7 +439,7 @@ try {
   // Sin permisos de Configuración: el aviso de estaciones se muestra sin «Ir a Estaciones» y el módulo no aparece.
   await pt.getByTestId('rutas-aviso-estaciones').waitFor();
   assert.equal(await pt.getByTestId('rutas-aviso-estaciones').getByRole('button', {name: 'Ir a Estaciones'}).count(), 0);
-  assert.equal(await pt.getByRole('button', {name: 'Configuración', exact: true}).count(), 0, 'Configuración no aparece sin permiso');
+  assert.equal(await tieneModulo(pt, 'Configuración'), false, 'Configuración no aparece sin permiso');
   const forzado = await pt.evaluate(async () => {
     const s = await (await fetch('/api/v1/session')).json();
     const r = await fetch('/api/v1/produccion/estaciones', {method: 'POST', headers: {'Content-Type': 'application/json', 'X-CSRF-Token': s.csrf_token,

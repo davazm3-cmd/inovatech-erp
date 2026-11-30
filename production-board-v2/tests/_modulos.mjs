@@ -31,23 +31,37 @@ export async function tieneModulo(page, nombre, { exact = true } = {}) {
   return (await modulosVisibles(page)).some((t) => coincide(t, nombre, exact));
 }
 
-// Abre un módulo: pulsa su botón si está en la barra o lo elige en «Más».
+// Abre un módulo: pulsa su botón si está en la barra o lo elige en «Más». Al cambiar de módulo la barra se reacomoda (el
+// módulo abierto toma el lugar del último visible), así que un botón puede pasar a «Más» a media acción: se vuelve a buscar
+// hasta `timeout`.
 export async function abrirModulo(page, nombre, { exact = true, timeout = 30000 } = {}) {
   const nav = navModulos(page);
   await nav.getByRole('button').first().waitFor({ timeout });
-  const boton = nav.getByRole('button', { name: nombre, exact });
-  if (await boton.count()) {
-    await boton.first().click();
-    return;
+  const fin = Date.now() + timeout;
+  for (;;) {
+    let error;
+    try {
+      const boton = nav.getByRole('button', { name: nombre, exact });
+      if (await boton.count()) {
+        await boton.first().click({ timeout: 3000 });
+        return;
+      }
+      const mas = nav.getByTestId('modulos-mas');
+      if (!(await mas.count())) throw new Error(`El módulo «${nombre}» no está en la barra ni hay menú «Más»`);
+      await mas.click({ timeout: 3000 });
+      const item = page.getByRole('menu').getByRole('menuitem', { name: nombre, exact });
+      if (await item.first().waitFor({ timeout: 3000 }).then(() => true, () => false)) {
+        await item.first().click({ timeout: 3000 });
+        return;
+      }
+      await page.keyboard.press('Escape');
+      throw new Error(`El módulo «${nombre}» no está en la barra ni en «Más»`);
+    } catch (e) {
+      error = e;
+    }
+    if (Date.now() > fin) throw error;
+    await page.waitForTimeout(250);
   }
-  const mas = nav.getByTestId('modulos-mas');
-  if (!(await mas.count())) throw new Error(`El módulo «${nombre}» no está en la barra ni hay menú «Más»`);
-  await mas.click();
-  const item = page.getByRole('menu').getByRole('menuitem', { name: nombre, exact });
-  await item.first().waitFor({ timeout: 5000 }).catch(() => {
-    throw new Error(`El módulo «${nombre}» no está en la barra ni en «Más»`);
-  });
-  await item.first().click();
 }
 
 // Espera a que el módulo esté disponible (en la barra o en «Más»), sin abrirlo.

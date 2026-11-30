@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { chromium, abrir, irA, shot, sql } from './pw.mjs';
+import { abrirModulo } from '../_modulos.mjs';
 const browser = await chromium.launch({ headless: true });
 const ok = (m) => console.log(`✔ ${m}`);
 try {
@@ -7,7 +8,7 @@ try {
   const { context, page, errores } = await abrir(browser, 'admin-lab');
   await context.route('**/api/v1/configuracion/roles', (r) => r.fulfill({ status: 403, contentType: 'application/json', body: JSON.stringify({ code: 'NO_AUTORIZADO', message: 'NO_AUTORIZADO' }) }));
   await context.route('**/api/v1/configuracion/sedes', (r) => r.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ code: 'X', message: 'fallo simulado' }) }));
-  await page.getByRole('button', { name: 'Configuración', exact: true }).click();
+  await abrirModulo(page, 'Configuración');
   const resumen = page.getByRole('group', { name: 'Métricas de configuración' });
   await resumen.getByText('Usuarios activos').waitFor();
   await page.waitForFunction(() => !document.querySelector('[aria-label="Métricas de configuración"]').textContent.includes('…'));
@@ -31,7 +32,7 @@ try {
     await r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(real) });
   });
   await page.reload();
-  await page.getByRole('button', { name: 'Configuración', exact: true }).click();
+  await abrirModulo(page, 'Configuración');
   await page.getByRole('button', { name: 'Canales de notificación · pendiente' }).click();
   await page.getByRole('heading', { name: 'Notificaciones', level: 2 }).waitFor();
   ok('resumen: un ámbito pendiente aparece como ficha y navega a su categoría');

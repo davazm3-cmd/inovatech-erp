@@ -2,8 +2,8 @@
 // borrador abre la misma confirmación que los botones propios de Configuración: «Cancelar» se queda con el borrador intacto
 // y «Descartar y salir» cambia de módulo. Sin borradores, la barra cambia de módulo sin preguntar, y al salir de
 // Configuración la guarda se retira: entre los demás módulos no se pregunta. A ancho de teléfono, el panel lateral (que en
-// Configuración solo lleva a sus categorías) y la barra también preguntan. Los indicadores de arriba y «← Órdenes» también
-// preguntan (la guarda está dentro de irA).
+// Configuración solo lleva a sus categorías) y la barra también preguntan. «← Órdenes» también pregunta (la guarda está
+// dentro de irA); la barra ejecutiva y sus indicadores solo se muestran en Producción.
 // Solo con el arnés aislado:
 //   node dev/erp/entorno-prueba.mjs --caso config_barra -- node --test tests/configuracion-barra-guarda.e2e.mjs
 import {test, before, after} from 'node:test';
@@ -72,15 +72,17 @@ test('con un borrador, la barra superior pregunta: Cancelar lo conserva y «Desc
   } finally {await context.close();}
 });
 
-// Hueco del #203 (ERP-PENDIENTES): la guarda va dentro de irA, así que los indicadores de arriba y «← Órdenes» también
-// preguntan, y una sola vez: al confirmar, la salida ya no vuelve a pasar por la guarda.
-test('con un borrador, un indicador de arriba y «← Órdenes» también preguntan, una sola vez', {timeout: 120000}, async () => {
-  const {context, page, errores, interruptor} = await enConfiguracion();
+// Hueco del #203 (ERP-PENDIENTES): la guarda va dentro de irA, así que la barra de arriba y «← Órdenes» también preguntan,
+// y una sola vez: al confirmar, la salida ya no vuelve a pasar por la guarda. Desde el rediseño de Órdenes (2026-11-27) los
+// indicadores de la barra ejecutiva solo se muestran en Producción: en Configuración no hay ninguno que pulsar.
+test('con un borrador, la barra de arriba y «← Órdenes» también preguntan, una sola vez', {timeout: 120000}, async () => {
+  const {context, page, errores, interruptor, modulo: boton} = await enConfiguracion();
   try {
     await interruptor.click();
     await page.getByRole('region', {name: 'Cambios sin guardar'}).waitFor();
+    assert.equal(await page.locator('[role="region"][aria-label="Barra ejecutiva de flujo"]').count(), 0, 'sin barra ejecutiva fuera de Producción');
 
-    await page.getByRole('button', {name: /Producción diaria/i}).first().click();
+    await boton('Producción');
     await confirmacion(page).waitFor();
     assert.equal(modulo(page), 'configuracion', 'no sale mientras pregunta');
     await confirmacion(page).getByRole('button', {name: 'Cancelar'}).click();

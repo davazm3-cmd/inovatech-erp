@@ -1,13 +1,14 @@
 // Fase 2 · Estaciones, líneas y flujo por línea (API de Rutas) como admin-lab, con verificación en BD.
 import assert from 'node:assert/strict';
 import { chromium, abrir, irA, shot, sql } from './pw.mjs';
+import { abrirModulo } from '../_modulos.mjs';
 const sufijo = Date.now().toString(36).slice(-5);
 const browser = await chromium.launch({ headless: true });
 const ok = (m) => console.log(`✔ ${m}`);
 const TECNICO = 'a0000000-0000-4000-8000-000000000003';
 try {
   const { page, errores } = await abrir(browser, 'admin-lab');
-  await page.getByRole('button', { name: 'Configuración', exact: true }).click();
+  await abrirModulo(page, 'Configuración');
   await irA(page, 'Estaciones y rutas');
   const est = page.getByRole('region', { name: 'Estaciones del flujo productivo' });
   await est.getByRole('button', { name: 'Agregar estación' }).waitFor();

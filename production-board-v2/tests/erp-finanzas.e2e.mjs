@@ -390,7 +390,7 @@ test('solo lectura: quien lee Finanzas sin facultades de escritura ve los contro
 
 test('coordinación: no ve el módulo Finanzas y el servidor responde 403', async () => {
   const {context, page, errores} = await login('coordinador');
-  assert.equal(await page.getByRole('button', {name: 'Finanzas'}).count(), 0);
+  assert.equal(await tieneModulo(page, 'Finanzas'), false);
   const r = await page.evaluate(async () => (await fetch('/api/v1/finanzas/resumen')).status);
   assert.equal(r, 403);
   const c = await post(page, '/finanzas/cobranza/casos', {customer_id: cliente.id, priority: 'alta', responsible_id: 'a0000000-0000-4000-8000-000000000002', expected_revision: '0'});

@@ -1,6 +1,7 @@
 // Fase 2 · Equipos y activos, costos y acciones por cuello de botella, catálogo tipos_equipo y reglas de aviso de Equipos.
 import assert from 'node:assert/strict';
 import { chromium, abrir, irA, shot, sql } from './pw.mjs';
+import { abrirModulo } from '../_modulos.mjs';
 const sufijo = Date.now().toString(36).slice(-5);
 const browser = await chromium.launch({ headless: true });
 const ok = (m) => console.log(`✔ ${m}`);
@@ -15,7 +16,7 @@ async function guardar(page, motivo, esperado = 'Configuración guardada') {
 }
 try {
   const { page, errores } = await abrir(browser, 'admin-lab');
-  await page.getByRole('button', { name: 'Configuración', exact: true }).click();
+  await abrirModulo(page, 'Configuración');
 
   // 1. Mantenimiento y vida útil: dos ámbitos con un solo motivo.
   await irA(page, 'Equipos y activos');

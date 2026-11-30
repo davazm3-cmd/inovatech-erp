@@ -72,7 +72,12 @@ try {
     for (let i = 0; i < nombres.length; i++) {
       lugar = `${modulo} › ${nombres[i]}`;
       const tab = page.locator(PESTANAS).nth(i);
-      if (!(await tab.isVisible())) await tab.scrollIntoViewIfNeeded().catch(() => {});
+      if (!(await tab.isVisible())) {
+        // Producción lleva vistas en su menú «Más» (SPEC-PRODUCCION RP-01): se abre el menú antes de elegirlas.
+        const enMas = await tab.evaluate(el => el.getAttribute('role') === 'menuitem').catch(() => false);
+        if (enMas && (await page.getByTestId('produccion-mas').count())) await page.getByTestId('produccion-mas').click({timeout: 5000}).catch(() => {});
+        else await tab.scrollIntoViewIfNeeded().catch(() => {});
+      }
       await tab.click({timeout: 5000}).catch(e => problemas.push(`${lugar} · no se pudo abrir la pestaña: ${e.message.split('\n')[0]}`));
       await page.waitForTimeout(900);
       pestanas++;
