@@ -23,7 +23,9 @@ import {compactarBloqueOrdenes,expandirBloqueOrdenes} from '../../dominio/corte-
 // lectura sin bloqueo → bloquearClaves (orden global) → fecha del laboratorio → validaciones definitivas → movimientos.
 const idParam = z.strictObject({id: uuid});
 const dia = z.iso.date();
-const SALIDA = ['inventario.ajustar', 'inventario.surtir'];
+// CX-02 (David, 2026-10-30; D6 opción B): el traspaso entre almacenes lo hace solo Almacén (inventario.ajustar); Coordinación, que
+// surte y devuelve (inventario.surtir), no traspasa; el técnico consume libre (produccion.operar).
+const TRASPASAR = ['inventario.ajustar'];
 const CONSUMIR = ['inventario.surtir', 'produccion.operar'];
 const AJUSTAR = ['inventario.ajustar'];
 
@@ -182,7 +184,7 @@ export function registrarOperaciones({read, command, config, app}) {
     FROM inventory_open_units WHERE laboratory_id=$1 AND id=$2 AND status='abierta'`, [config.labId, id])).rows[0]?.merma === true;
   // ── Transferencias ──────────────────────────────────────────────────────────────────────────────────────────────
   command('/api/v1/inventario/transferencias', {
-    name: 'transferirMaterial', permissions: SALIDA,
+    name: 'transferirMaterial', permissions: TRASPASAR,
     schema: z.strictObject({lot_id: uuid, from_warehouse_id: uuid, to_warehouse_id: uuid, quantity: positiveQuantity, reason: optionalText(500),
       location_id: uuid.nullable().optional().default(null)}),
     receipt: receiptFrom({operation_id: z.string(), transfer_id: z.string(), folio: z.string(), quantity: z.string(), unit: z.string(), out_movement_id: z.string(), in_movement_id: z.string()}),

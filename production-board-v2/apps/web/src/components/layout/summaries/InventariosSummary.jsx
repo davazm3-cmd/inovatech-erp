@@ -1,4 +1,4 @@
-import { Boxes, RefreshCw, CalendarClock, TrendingDown, ShieldAlert, Loader2, AlertTriangle, Lock } from 'lucide-react';
+import { Boxes, RefreshCw, TrendingDown, ShieldAlert, Loader2, AlertTriangle, Lock } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useApiQuery } from '@/lib/useApi';
 import { useSession } from '@/lib/session';
@@ -75,9 +75,6 @@ const InventariosSummary = ({ activeKey, onNav }) => {
         {conValor && puede('valor') && <MetricTile value={fmtMoneyCorto(r.totals.valor_perdida)} label="Pérdida potencial" tone="amber" active={activeKey === 'valor'} onClick={() => click('valor')} hint={`Pérdida potencial: ${fmtMoney(r.totals.valor_perdida)}`} />}
         <MetricTile value={r.reorden.critico} label="Reorden crítico" tone="red" active={activeKey === 'reorden'} onClick={() => click('reorden')} />
         <MetricTile value={r.reorden.reorden} label="Por reordenar" tone="amber" active={activeKey === 'reorden'} onClick={() => click('reorden')} />
-        <MetricTile value={r.por_caducar.configurado ? r.por_caducar.lotes : '—'} label={r.por_caducar.configurado ? `Por caducar (${r.por_caducar.ventana_dias} d)` : 'Por caducar (sin configurar)'}
-          tone="orange" active={activeKey === 'caducar'} onClick={() => click('caducar')} />
-        <MetricTile value={r.totals.vencidas} label="Vencidas con existencia" tone="red" active={activeKey === 'caducar'} onClick={() => click('caducar')} />
         <MetricTile value={estado('disponible').posiciones} label="Disponibles" tone="emerald" active={activeKey === 'existencias'} onClick={() => click('existencias')} />
         <MetricTile value={estado('reservado').posiciones} label="Reservados" tone="blue" active={activeKey === 'reservas'} onClick={() => click('reservas')} />
         <MetricTile value={estado('cuarentena').posiciones} label="Cuarentena" tone="amber" active={activeKey === 'existencias'} onClick={() => click('existencias')} />
@@ -116,10 +113,6 @@ const InventariosSummary = ({ activeKey, onNav }) => {
           <p>{r.costs.visible ? 'Método de costeo pendiente de configurar (inventario.costeo).' : 'Los valores en pesos requieren «Pagos y costos».'}</p>
         </InfoCard>
       )}
-
-      <InfoCard icon={CalendarClock} title="Por caducar">
-        <p>{r.por_caducar.configurado ? `${r.por_caducar.lotes} posición(es) vencen en ${r.por_caducar.ventana_dias} días; ${r.totals.vencidas} ya vencidas con existencia.` : 'Ventana de caducidad sin configurar (inventario.caducidad).'}</p>
-      </InfoCard>
 
       <InfoCard icon={TrendingDown} title={`Merma (${r.periodo.dias} días)`}>
         <p className="font-mono">{r.merma.registros} registro(s){r.merma.valor ? ` · ${fmtMoney(r.merma.valor)}` : ''}</p>

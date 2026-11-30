@@ -395,7 +395,7 @@ export async function registrar({app, pool, config}) {
     const consumo = seccion(reporte, d => ({costos_visibles: Boolean(d.costs?.visible), metodo: d.costs?.method ?? null,
       items: (d.consumo_por_articulo ?? []).slice(0, 10).map(x => ({sku: x.code, material: x.name, unidad: x.unit, cantidad: x.net_quantity, ordenes: x.orders, valor: x.valor ?? null}))}),
     'Inventarios');
-    return {...cabecera(ctx, w), kpis, por_almacen: await existenciasPorAlmacen(c, ctx), dias_por_caducar: ctx.tablero?.dias_por_caducar ?? null,
+    return {...cabecera(ctx, w), kpis, por_almacen: await existenciasPorAlmacen(c, ctx),
       valor, reorden, compras, proveedores, consumo, fuentes: await fuentes(c, ctx)};
   });
 

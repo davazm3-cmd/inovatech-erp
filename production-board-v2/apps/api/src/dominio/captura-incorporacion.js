@@ -44,14 +44,20 @@ export async function incorporarOrdenCaptura(c,config,auth,{orderId,contextId,ex
 // comando: si el segundo paso falla, el rechazo revierte también la aceptación. La incorporación corre con su propia
 // suboperación (comando `incorporarOrdenCaptura`) para conservar su autoridad y su rastro.
 export async function aceptarYProducirCaptura(c,config,{auth,key,orderId,body}){
- // (decisión de David, 2026-10-21, decisión 5): el atajo recibe la lista explícita de trabajos que pasan; sin lista, rechazo antes de escribir.
- if(!Array.isArray(body.work_ids)||!body.work_ids.length)throw new ApiError(422,'TRABAJO_NO_DISPONIBLE');
+ // CAP-03 A (David, 2026-10-30 y 2026-11-10; reafirmada CX-03, 2026-11-28): «siempre pasa la orden completa». Sin lista entran todos los pendientes;
+ // una lista solo vale si es exactamente el conjunto de los trabajos pendientes. Cualquier otra (vacía, parcial, ajena o repetida) se rechaza
+ // con 400 ORDEN_COMPLETA antes de escribir. La incorporación parcial `por_trabajos` sigue solo en `incorporarOrdenCaptura` (POST .../incorporacion).
+ if(body.work_ids!=null){
+  const pendientes=(await c.query('SELECT w.id FROM works w WHERE w.laboratory_id=$1 AND w.order_id=$2 AND w.retired_at IS NULL AND NOT EXISTS(SELECT 1 FROM production_units pu WHERE pu.laboratory_id=w.laboratory_id AND pu.work_id=w.id)',[config.labId,orderId])).rows.map(r=>r.id);
+  const pedidos=new Set(body.work_ids);
+  if(!body.work_ids.length||pedidos.size!==body.work_ids.length||pedidos.size!==pendientes.length||pendientes.some(id=>!pedidos.has(id)))throw new ApiError(400,'ORDEN_COMPLETA','Aceptar y pasar a producción incluye siempre la orden completa.');
+ }
  const accepted=await aceptarPedidoCaptura(c,config,{auth,key,orderId,body});
  const dto=await leerOrdenCaptura(c,config,auth,orderId,body.context_id);
  const subKey=randomUUID();
  await c.query(`INSERT INTO operations(laboratory_id,actor_id,operation_id,command,request_hash,contract_version,customer_id,context_id,requesting_dentist_id,capture_schema,order_id)
   VALUES($1,$2,$3,'incorporarOrdenCaptura',$4,2,$5,$6,$7,'captura-v1',$8)`,[config.labId,auth.user_id,subKey,createHash('sha256').update(`${key}:incorporarOrdenCaptura`).digest('hex'),dto.customer_id,body.context_id,dto.header.requesting_dentist_id,orderId]);
- const produced=await incorporarOrdenCaptura(c,config,auth,{orderId,contextId:body.context_id,expectedRevision:dto.admin_revision,expectedOrderRevision:dto.revision,quoteRevision:body.quote_revision,workIds:body.work_ids,rutas:body.rutas,key:subKey});
+ const produced=await incorporarOrdenCaptura(c,config,auth,{orderId,contextId:body.context_id,expectedRevision:dto.admin_revision,expectedOrderRevision:dto.revision,quoteRevision:body.quote_revision,workIds:body.work_ids??null,rutas:body.rutas,key:subKey});
  await c.query("UPDATE operations SET status='confirmed',http_status=200,result=$4,order_id=$5 WHERE laboratory_id=$1 AND actor_id=$2 AND operation_id=$3",[config.labId,auth.user_id,subKey,produced.result,orderId]);
  return{...accepted,revision:produced.result.revision,admin_revision:produced.result.admin_revision,units:produced.result.units};
 }

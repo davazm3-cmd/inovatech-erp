@@ -1038,24 +1038,19 @@ export async function cargadoCobradoMensual(c, ctx, meses = 6) {
 
 // ── Inventario (heredado) ─────────────────────────────────────────────────────────────────────────
 export async function kpisInventario(c, ctx, w = null) {
-  const dias = ctx.tablero?.dias_por_caducar ?? null;
   const x = await fila(c, `WITH lot AS (SELECT b.lot_id,sum(b.on_hand) AS existencia FROM stock_balances b WHERE b.laboratory_id=$1 GROUP BY b.lot_id HAVING sum(b.on_hand)>0)
     SELECT (SELECT count(*) FROM skus WHERE laboratory_id=$1 AND active)::text AS articulos,(SELECT count(*) FROM lot)::text AS lotes,
-      CASE WHEN $3::int IS NULL THEN NULL ELSE (SELECT count(*) FROM lot JOIN stock_lots l ON (l.laboratory_id,l.id)=($1,lot.lot_id)
-        WHERE l.expires_at>=$2::date AND l.expires_at<=$2::date+$3::int)::text END AS por_caducar,
       (SELECT count(*) FROM lot JOIN stock_lots l ON (l.laboratory_id,l.id)=($1,lot.lot_id) WHERE l.expires_at<$2::date)::text AS caducados,
       (SELECT count(DISTINCT sr.order_id) FROM stock_reservations sr JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(sr.laboratory_id,sr.order_id)
         WHERE sr.laboratory_id=$1 AND sr.status IN ('reservada','faltante') AND oa.delivered_at IS NULL)::text AS ot_pendiente,
       (SELECT count(*) FROM stock_reservations sr JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(sr.laboratory_id,sr.order_id)
         WHERE sr.laboratory_id=$1 AND sr.status='faltante' AND oa.delivered_at IS NULL)::text AS faltantes,
       (SELECT count(*) FROM stock_reservations sr WHERE sr.laboratory_id=$1 AND sr.status IN ('reservada','faltante'))::int AS reservas_abiertas`,
-  [ctx.lab, ctx.hoy, dias]);
+  [ctx.lab, ctx.hoy]);
   const ahora = {periodo: 'Al corte'};
   return [
     r('inventario.articulos', x.articulos, undefined, {...ahora, cobertura: 'Catálogo de SKUs del inventario'}),
     r('inventario.lotes', x.lotes, undefined, {...ahora, cobertura: 'Saldos físicos por lote y almacén'}),
-    dias ? r('inventario.por_caducar', x.por_caducar, undefined, {...ahora, periodo: `Próximos ${dias} días`, cobertura: 'Lotes con fecha de vencimiento registrada'})
-      : r('inventario.por_caducar', null, undefined, {estado: 'configuracion_pendiente', detalle_estado: 'Configura los días de alerta de caducidad (inteligencia.tablero).'}),
     r('inventario.caducados', x.caducados, undefined, {...ahora, cobertura: 'Lotes con fecha de vencimiento registrada'}),
     r('inventario.ot_consumo_pendiente', x.ot_pendiente, undefined, {...ahora, cobertura: `${x.reservas_abiertas} reserva(s) abiertas`}),
     r('inventario.faltantes', x.faltantes, undefined, {...ahora, cobertura: 'Reservas en estado faltante'}),

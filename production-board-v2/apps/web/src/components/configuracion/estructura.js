@@ -129,7 +129,7 @@ export const CATEGORIAS = [
   ...CAPTURA_CATEGORIAS,
   {
     id: 'mi-cuenta', label: 'Mi cuenta', icon: 'UserRound',
-    description: 'Tu perfil, preferencias personales y sesión dentro del laboratorio.',
+    description: 'Tu perfil y tu sesión dentro del laboratorio.',
     sections: [{ id: 'mi-cuenta', kind: 'vista', view: 'mi-cuenta', plain: true }],
   },
   {
@@ -599,12 +599,9 @@ export const CATEGORIAS = [
       {
         id: 'caducidad', kind: 'ambito', scope: 'inventario.caducidad', fuentes: ['inventario'], title: 'Caducidad de lotes',
         datosLaboratorio: { texto: 'Qué categorías de artículos no caducan lo decide el laboratorio.', mientras: 'toda recepción exige fecha de caducidad.' },
-        description: 'Cuándo un lote se considera por caducar y cuándo es crítico (días antes del vencimiento, con la fecha del laboratorio).',
+        description: 'Qué categorías de artículos no piden fecha de caducidad al recibir un lote. El material no caduca: no hay aviso de caducidad.',
         nota: 'El control por lotes y caducidades es obligatorio en la recepción y las existencias nunca pueden ser negativas: no son ajustes configurables.',
         fields: [
-          { id: 'ventana_dias', type: 'int', label: 'Ventana «por caducar» (días)', min: 1, max: 730, afecta: 'inventarios', microcopy: 'Lotes con existencia que vencen dentro de estos días se marcan por caducar.', aplica: 'Lo aplica Inventarios en existencias, lotes y caducidades.' },
-          { id: 'umbral_critico_dias', type: 'int', label: 'Umbral crítico (días)', min: 0, max: 365, microcopy: 'Días antes del vencimiento desde los que el lote es crítico. No puede superar la ventana.',
-            validar: (p) => (Number.isInteger(p.ventana_dias) && Number.isInteger(p.umbral_critico_dias) && p.umbral_critico_dias > p.ventana_dias ? 'No puede superar la ventana «por caducar».' : null) },
           // D18 (David, 2026-10-04): «no caduca» explícito por categoría, distinto de «sin dato».
           { id: 'categorias_sin_caducidad', type: 'multi', label: 'Categorías que no caducan', max: 100, options: opcionesCategoriasInventario, afecta: 'inventarios',
             microcopy: 'Sus lotes pueden recibirse sin fecha y quedan «no caduca». Las demás categorías siguen exigiendo la fecha de caducidad.',
@@ -877,7 +874,6 @@ export const CATEGORIAS = [
           { id: 'periodo_default', type: 'select', label: 'Periodo por defecto', afecta: 'inteligencia-negocios', options: opciones(PERIODOS_BI), microcopy: 'Periodo con el que abre el tablero; cada usuario puede cambiarlo.', aplica: 'Lo usa Inteligencia al abrir el tablero.' },
           { id: 'ventana_clientes_activos_dias', type: 'int', label: 'Ventana de clientes activos (días)', min: 7, max: 730, microcopy: 'Un cliente es activo si tiene al menos una orden dentro de esta ventana.' },
           { id: 'muestra_minima', type: 'int', label: 'Muestra mínima por estación (pasos)', min: 1, max: 1000, microcopy: 'Por debajo de estos pasos, la calidad de una estación se presenta como muestra insuficiente.' },
-          { id: 'dias_por_caducar', type: 'int', label: 'Lotes por caducar (días)', min: 1, max: 730, microcopy: 'Ventana del indicador de Inteligencia; Inventarios usa la suya en «Caducidad de lotes».' },
           { id: 'semanas_base_pronostico', type: 'int', label: 'Semanas base del pronóstico', min: 1, max: 26, microcopy: 'Semanas completas que promedia el pronóstico semanal de producción.' },
           { id: 'cobertura_minima_pct', type: 'decimal', label: 'Cobertura mínima del dato (%)', min: 0, max: 100, step: 1, sufijo: '%', microcopy: 'Por debajo de esta cobertura, una fuente se marca en advertencia en «Salud del dato».' },
           {

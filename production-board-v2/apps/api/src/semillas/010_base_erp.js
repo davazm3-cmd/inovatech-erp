@@ -146,6 +146,8 @@ export async function sembrar(c, config) {
     recepcion: [{accion: 'Checklist digital de recepción · ejemplo', tipo: 'explotar', esfuerzo: 'bajo', impacto: null}],
     entrega: [{accion: 'Consolidar rutas por zona · ejemplo', tipo: 'explotar', esfuerzo: 'bajo', impacto: null}]}});
   await ajuste(c, config, 'calidad.no_conformidades', {exigir_causa: false, retrabajo_regresa_a_estacion: true, materiales_incompletos: 'advertir'});
+  // CX-04: la instalación real (ajustes-fabrica.js) nace estricta; esta semilla de desarrollo queda permisiva a propósito porque
+  // ~40 suites de API aprueban inspecciones sin materiales (con justificación) y abren no conformidades sin categoría.
   // Sin requisitos técnicos registrados (dato operativo pendiente): la receta estimada no es un mínimo obligatorio (D20).
   await ajuste(c, config, 'calidad.requisitos_tecnicos', {requisitos: []}, 'Sin requisitos técnicos registrados: el laboratorio los define (D20)');
   await ajuste(c, config, 'archivos.politica', {limites_mib: {png: 10, jpg: 10, jpeg: 10, webp: 10, pdf: 10, stl: 70, ply: 70, dcm: 70}, maximo_por_entidad: 20},

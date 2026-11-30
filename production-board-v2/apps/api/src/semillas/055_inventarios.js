@@ -809,7 +809,7 @@ export async function sembrar(c, config) {
   const motivo = 'Valores de EJEMPLO SINTÉTICOS; decisión pendiente del laboratorio (ver informe del módulo Inventarios)';
   await ajuste(c, config, 'inventario.costeo', {metodo: 'promedio_ponderado', moneda: 'MXN'},
     'Valor inicial aprobado por David (D11, 2026-10-04): promedio ponderado; el laboratorio puede elegir otro método');
-  await ajuste(c, config, 'inventario.caducidad', {ventana_dias: 90, umbral_critico_dias: 30, categorias_sin_caducidad: ['aleaciones', 'repuestos']}, motivo);
+  await ajuste(c, config, 'inventario.caducidad', {categorias_sin_caducidad: ['aleaciones', 'repuestos']}, motivo);
   await ajuste(c, config, 'inventario.reorden', {dias_historial_consumo: 30, critico_pct_minimo: 50}, motivo);
   await ajuste(c, config, 'inventario.conteos', {requiere_aprobacion: true, aprobador_distinto: false, tolerancia_pct: 0, conteo_ciego: false}, motivo);
   await ajuste(c, config, 'inventario.compras', {requiere_aprobacion: true, aprobador_distinto: false, tolerancia_recepcion_pct: 0}, motivo);

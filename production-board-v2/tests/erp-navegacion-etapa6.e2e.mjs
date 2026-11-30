@@ -88,9 +88,9 @@ test('H-45 · positivo: el módulo y la pestaña quedan en la dirección; Recarg
 });
 
 test('H-45 · positivo: un enlace a una pantalla la abre después de iniciar sesión (vuelta de OIDC)', async () => {
-  const s = await login('almacen', {ruta: '/?modulo=inventarios&pestana=caducar'});
-  await s.page.waitForFunction(() => document.querySelector('[data-testid="inv-tab-caducar"]')?.getAttribute('aria-selected') === 'true', null, {timeout: 30000});
-  assert.deepEqual(consulta(s.page), {modulo: 'inventarios', pestana: 'caducar'});
+  const s = await login('almacen', {ruta: '/?modulo=inventarios&pestana=merma'});
+  await s.page.waitForFunction(() => document.querySelector('[data-testid="inv-tab-merma"]')?.getAttribute('aria-selected') === 'true', null, {timeout: 30000});
+  assert.deepEqual(consulta(s.page), {modulo: 'inventarios', pestana: 'merma'});
   assert.deepEqual(s.errores, []);
   await s.context.close();
 });
@@ -328,7 +328,7 @@ test('H-44 · 1366×768: Inventarios avisa las pestañas fuera de vista, la rued
   await s.page.locator(barra).waitFor({timeout: 30000});
   await s.page.waitForFunction(() => document.querySelector('[data-testid="inv-tab-reportes"]')?.getAttribute('aria-selected') === 'true', null, {timeout: 20000});
   // Los contadores llegan después y ensanchan las pestañas: la activa debe seguir a la vista.
-  await s.page.locator('[data-testid="inv-tab-caducar"] span.rounded-full').first().waitFor({timeout: 20000}).catch(() => {});
+  await s.page.locator('[data-testid="inv-tab-existencias"] span.rounded-full').first().waitFor({timeout: 20000}).catch(() => {});
   await s.page.waitForTimeout(800);
   // La pestaña activa (la última) está a la vista y hay flecha hacia la izquierda con las ocultas.
   const vista = await s.page.evaluate((sel) => {

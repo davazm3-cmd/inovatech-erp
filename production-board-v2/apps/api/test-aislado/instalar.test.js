@@ -68,6 +68,8 @@ test('instalar: laboratorio, Administración y 9 roles propuestos, primer admini
     // valores CAP-04 (David, 2026-11-27): estados de clientes, transiciones y política de crédito, editables en Configuración.
     assert.deepEqual(await q(`SELECT v.scope,v.payload,v.reason FROM settings_versions v JOIN settings_current c USING (laboratory_id,scope,revision) ORDER BY v.scope`), [
       {scope: 'accesos.politica', payload: {invitar_usuarios: true, verificacion_automatica: false}, reason: 'Valor de la instalación: invitaciones encendidas'},
+      {scope: 'calidad.no_conformidades', payload: {exigir_causa: true, retrabajo_regresa_a_estacion: true, materiales_incompletos: 'bloquear'},
+        reason: 'Valores iniciales PRO-02 B (David, 2026-10-30); editables en Configuración'},
       {scope: 'clientes.estados', payload: {
         prospecto: {descripcion: 'Sin órdenes aún', bloquea_aprobacion: false},
         activo: {descripcion: 'Operación normal', bloquea_aprobacion: false},
@@ -79,7 +81,7 @@ test('instalar: laboratorio, Administración y 9 roles propuestos, primer admini
         reason: 'Valores iniciales CAP-04 (David, 2026-11-27); editables en Configuración'},
       {scope: 'finanzas.credito', payload: {dias_credito_default: 30, avisar_tope_credito: true, bloquear_con_vencido: false},
         reason: 'Valores iniciales CAP-04 (David, 2026-11-27); editables en Configuración'}]);
-    assert.equal((await q('SELECT count(*)::int AS n FROM settings_versions'))[0].n, 4);
+    assert.equal((await q('SELECT count(*)::int AS n FROM settings_versions'))[0].n, 5);
     // Una sola persona: el primer administrador. AUD-121 (078): además, la cuenta «Sistema (planificador)» (users.system_kind), a
     // cuyo nombre corre el planificador; no es una persona: inactiva, sin identidad, sesiones, roles, concesiones ni vínculos.
     assert.equal((await q('SELECT count(*)::int AS n FROM users WHERE system_kind IS NULL'))[0].n, 1);

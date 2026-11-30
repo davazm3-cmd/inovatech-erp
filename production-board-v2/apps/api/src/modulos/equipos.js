@@ -35,7 +35,8 @@ const codigoEquipo = z.string().trim().toUpperCase().regex(/^[A-Z0-9][A-Z0-9-]{1
 const checklistItem = z.strictObject({id: z.string().regex(/^[a-z0-9][a-z0-9_-]{0,39}$/), label: z.string().trim().min(1).max(200)});
 const checklist = z.array(checklistItem).max(40).refine(v => new Set(v.map(i => i.id)).size === v.length, 'ids de checklist repetidos');
 const severidad = z.enum(['alta', 'media', 'baja']);
-const lineaSchema = z.strictObject({concept: z.enum(['refaccion', 'mano_obra', 'servicio_externo', 'otro']), description: shortText(200),
+// CX-06 (N6/COM, David, 2026-11-28): sin «servicio externo»: todo mantenimiento va con distribuidor o fabricante; se captura como «otro».
+const lineaSchema = z.strictObject({concept: z.enum(['refaccion', 'mano_obra', 'otro']), description: shortText(200),
   quantity: quantity.refine(v => /[1-9]/.test(v), 'cantidad no positiva').nullable().optional().default(null), amount: importe.nullable().optional().default(null)})
   .refine(v => v.concept === 'refaccion' || v.amount !== null, 'los conceptos distintos de refacción exigen importe');
 

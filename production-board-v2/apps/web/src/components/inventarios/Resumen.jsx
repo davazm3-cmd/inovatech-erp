@@ -4,7 +4,6 @@ import {
   RefreshCw,
   TrendingDown,
   Coins,
-  CalendarClock,
   PackageCheck,
   ShieldAlert,
   BellRing,
@@ -109,8 +108,6 @@ const Resumen = ({ query, onNavigate, puedeIr = () => false, onSelectLot }) => (
 
             {/* Avisos secundarios */}
             <div className="mt-3 grid grid-cols-2 gap-3 lg:grid-cols-4">
-              <MiniStat icon={CalendarClock} label={d.por_caducar.configurado ? `Por caducar (${d.por_caducar.ventana_dias} d)` : 'Por caducar (sin ventana configurada)'}
-                value={d.por_caducar.lotes ?? '—'} tone="amber" onClick={() => onNavigate('caducar')} />
               <MiniStat icon={TrendingDown} label={`Merma · ${d.periodo.dias} días`} value={costos ? fmtMoney(d.merma.valor ?? '0') : `${d.merma.registros} registro(s)`} tone="orange" onClick={() => onNavigate('merma')} />
               <MiniStat icon={PackageCheck} label={`Movimientos · ${d.periodo.dias} días`} value={d.movimientos.periodo} tone="blue" onClick={() => onNavigate('movimientos')} />
               <MiniStat icon={ShieldAlert} label="Recalls abiertos" value={a.recalls_abiertos} tone="red" onClick={() => onNavigate('recall')} />

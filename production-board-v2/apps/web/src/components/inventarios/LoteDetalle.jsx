@@ -42,7 +42,6 @@ const ALERTA = {
   cuarentena: { tone: 'amber', icon: ShieldAlert },
   bloqueado: { tone: 'slate', icon: Lock },
   danado: { tone: 'orange', icon: AlertTriangle },
-  por_caducar: { tone: 'amber', icon: CalendarClock },
   sin_cuantificar: { tone: 'orange', icon: AlertTriangle },
   // AUD-36: lote sin costo con el método vigente (no vale $0); el aviso lo da el servidor solo a quien ve costos.
   sin_costo: { tone: 'amber', icon: Coins },

@@ -114,8 +114,6 @@ export const KPIS = Object.freeze({
   // ── Inventario (heredado: existencias, lotes y reservas) ───────────────────────────────────────
   'inventario.articulos': k('Artículos activos', 'SKUs', 'inventario', 'flat', 'SKUs activos del catálogo de inventario.'),
   'inventario.lotes': k('Lotes con existencia', 'lotes', 'inventario', 'flat', 'Lotes con saldo físico mayor que cero en algún almacén.'),
-  'inventario.por_caducar': k('Lotes por caducar', 'lotes', 'inventario', 'down',
-    'Lotes con existencia que vencen dentro de los días configurados (incluye hoy).'),
   'inventario.caducados': k('Lotes caducados con existencia', 'lotes', 'inventario', 'down', 'Lotes vencidos que aún tienen saldo físico.'),
   'inventario.ot_consumo_pendiente': k('OT con material por surtir', 'OT', 'inventario', 'down',
     'Órdenes no entregadas con reservas de material pendientes de surtir (reservada o faltante).'),
