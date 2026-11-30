@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {chromium} from 'playwright';
 import {owner,config} from '../apps/api/test-erp/helpers.js';
 
+import {abrirModulo} from './_modulos.mjs';
 const env=process.env;
 if(!/^innovatech_erp_local_test_[a-z0-9_]{1,40}$/.test(env.ERP_DB_NAME??'')||!/^302[1-9]$/.test(env.ERP_WEB_PORT??'')||!env.ERP_OIDC_PORT)
  throw new Error('L18 navegador exige base, web y OIDC del arnés aislado.');
@@ -13,7 +14,7 @@ async function login(browser,user,{configuration=true}={}){
  await page.waitForURL(u=>u.port===String(env.ERP_OIDC_PORT));
  await page.locator('#username').fill(user);await page.locator('#password').fill('Sintetico-local-123!');
  await page.locator('#kc-login').click();await page.waitForURL(u=>u.toString().startsWith(base));
- if(configuration){await page.getByRole('button',{name:'Configuración',exact:true}).click();
+ if(configuration){await abrirModulo(page,'Configuración');
   await page.getByRole('navigation',{name:'Categorías de configuración'}).getByRole('button',{name:'Usuarios, roles y permisos'}).click();}
  return {page,errors};
 }

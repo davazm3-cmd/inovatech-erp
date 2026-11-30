@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import {chromium} from 'playwright';
 import {owner,config,nuevaApp,cliente,sesion,capturarOrden,aprobarOrden} from '../apps/api/test-erp/helpers.js';
 import {exigirBaseDePrueba} from '../dev/erp/volumen/comun.mjs';
+import {abrirModulo} from './_modulos.mjs';
 if(!/^302[1-9]$/.test(process.env.ERP_WEB_PORT??''))throw new Error('Solo web del arnés aislado');
 const BASE=`http://127.0.0.1:${process.env.ERP_WEB_PORT}`;
 let browser,total;const codes=[];
@@ -36,7 +37,7 @@ test('Consumo: páginas completas, búsqueda, corte vencido y recuperación en n
     await page.waitForURL(u=>new URL(u).port===String(process.env.ERP_OIDC_PORT));
     await page.fill('#username','admin-lab');await page.fill('#password','Sintetico-local-123!');await page.click('#kc-login');
     await page.waitForURL(u=>u.toString().startsWith(BASE));await page.getByTestId('aviso-entorno').waitFor();
-    await page.getByRole('button',{name:'Inventarios'}).first().click();await page.getByTestId('inv-tab-consumo-pu').click();
+    await abrirModulo(page,'Inventarios');await page.getByTestId('inv-tab-consumo-pu').click();
     const search=page.getByPlaceholder('Buscar UP, orden o trabajo…');
     const pager=page.getByLabel('Paginación'),rows=page.getByTestId('inv-consumo-up-fila');
     await pager.getByText(`${total} registros · Página 1`,{exact:true}).waitFor();

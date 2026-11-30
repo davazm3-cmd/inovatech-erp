@@ -11,7 +11,7 @@ import pg from 'pg';
 import {chromium} from 'playwright';
 import {porDecidir} from '../apps/api/src/dominio/ingreso-neto.js';
 
-import {abrirModulo} from './_modulos.mjs';
+import {abrirModulo, tieneModulo} from './_modulos.mjs';
 const env = process.env;
 const DB = env.ERP_DB_NAME || '';
 if (!/^innovatech_erp_local_test_[a-z0-9_]{1,40}$/.test(DB)) throw new Error('Exige ERP_DB_NAME=innovatech_erp_local_test_<caso> (nunca la base de trabajo).');
@@ -237,8 +237,7 @@ test('S2-A VL05: pestaña de cuenta para Administración, Finanzas y Dirección;
   for(const [role,allowed] of [['admin-lab',true],['finanzas',true],['direccion',true],['recepcion',false],['tecnico',false]]){
     const {context,page,errores}=await login(role);
     try{
-      const finance=page.getByRole('button',{name:'Finanzas'}).first();
-      if(await finance.count())await finance.click();
+      if(await tieneModulo(page,'Finanzas'))await abrirModulo(page,'Finanzas');
       const statement=page.getByRole('tab',{name:/Estados de cuenta/}).first();
       if(allowed){
         await statement.waitFor();
