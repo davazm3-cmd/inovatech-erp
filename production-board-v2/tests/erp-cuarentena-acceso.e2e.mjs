@@ -8,6 +8,7 @@ import {test, before, after} from 'node:test';
 import assert from 'node:assert/strict';
 import {chromium} from 'playwright';
 
+import {abrirModulo} from './_modulos.mjs';
 const env = process.env;
 if (!/^innovatech_erp_local_test_[a-z0-9_]{1,40}$/.test(env.ERP_DB_NAME || '')) {
   throw new Error('Exige ERP_DB_NAME=innovatech_erp_local_test_<caso> (nunca la base de trabajo).');
@@ -47,7 +48,7 @@ test('Inventarios ofrece «Cuarentena de eventos» a quien resuelve y no a quien
     await page.getByRole('button', {name: 'Iniciar sesión'}).click();
     await credenciales(page, usuario);
     await page.waitForSelector('[data-testid="aviso-entorno"]', {timeout: 30000});
-    await page.getByRole('button', {name: 'Inventarios'}).first().click();
+    await abrirModulo(page, 'Inventarios');
     await page.getByTestId('inv-perfil').waitFor();
     const enlace = page.getByTestId('inv-cuarentena-eventos');
     assert.equal(await enlace.count(), ve ? 1 : 0, usuario);

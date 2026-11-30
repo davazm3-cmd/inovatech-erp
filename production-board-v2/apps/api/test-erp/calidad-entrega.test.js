@@ -123,7 +123,7 @@ test('regreso de una UP lista: vuelve a pendiente y la entrega se rechaza otra v
   const nodos = (await http.get(S.coordinador, '/api/v1/produccion/estructura')).body.routes.find(x => x.code === u.route_code).nodes;
   const destino = nodos.find(n => n.ordinal < u.node_ordinal && n.station_kind !== 'calidad');
   assert.ok(destino, 'hay un nodo anterior al de Entrega');
-  // Una UP lista solo la regresa quien supervisa producción (Coordinación); Técnico recibe 403.
+  // Una UP (lista o en flujo, CX-04) solo la regresa quien supervisa producción (Coordinación); Técnico recibe 403.
   const sin = await http.post(S.tecnico, `/api/v1/produccion/unidades/${u.id}/regreso`, {expected_revision: u.revision, to_node: destino.ordinal, tipo: 'retorno-operativo', causa: 'Sin permiso (prueba)'});
   assert.equal(sin.status, 403, JSON.stringify(sin.body));
   const r = await http.post(S.coordinador, `/api/v1/produccion/unidades/${u.id}/regreso`, {expected_revision: u.revision, to_node: destino.ordinal, tipo: 'retorno-operativo', causa: 'Revisión de ajuste (prueba)'});

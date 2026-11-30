@@ -13,6 +13,7 @@ import {existsSync, readFileSync, statSync} from 'node:fs';
 import {extname, join, normalize} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {chromium} from 'playwright';
+import {abrirModulo} from './_modulos.mjs';
 
 const env = process.env;
 if (!/^innovatech_erp_local_test_[a-z0-9_]{1,40}$/.test(env.ERP_DB_NAME || '')) throw new Error('Exige ERP_DB_NAME=innovatech_erp_local_test_<caso>.');
@@ -56,7 +57,7 @@ async function abrir() {
   await page.goto(`${BASE}/`);
   const nav = page.locator('nav[aria-label="Módulos principales"]');
   await nav.getByRole('button').first().waitFor({timeout: 30000});
-  const modulo = name => nav.getByRole('button', {name, exact: true});
+  const modulo = name => abrirModulo(page, name);
   return {context, page, estado, modulo};
 }
 const dialogoSalida = page => page.getByRole('alertdialog', {name: 'Cambios sin guardar'});
@@ -148,7 +149,7 @@ for (const p of PANTALLAS) {
       const campo = await p.borrador(page);
       const valor = campo ? await campo.inputValue() : null;
       // (a) La barra de módulos pregunta con el diálogo genérico, que nombra la pantalla; «Cancelar» se queda con el borrador.
-      await modulo('Finanzas').click();
+      await modulo('Finanzas');
       await dialogoSalida(page).waitFor({timeout: 10000});
       assert.match(await dialogoSalida(page).innerText(), new RegExp(`Tienes cambios sin guardar en ${p.etiqueta}\\.`));
       await dialogoSalida(page).getByRole('button', {name: 'Cancelar'}).click();
@@ -187,7 +188,7 @@ test('Configuración: cambiar de categoría con un borrador en Tiempos pregunta 
     await dialogoSalida(page).getByRole('button', {name: 'Descartar y salir'}).click();
     await page.getByRole('region', {name: 'Listas de precios'}).waitFor({timeout: 30000});
     assert.equal(await categoria(page, 'Precios').getAttribute('aria-current'), 'page');
-    await modulo('Finanzas').click();
+    await modulo('Finanzas');
     await page.waitForURL(u => /modulo=finanzas/.test(new URL(u).search));
     assert.equal(await dialogoSalida(page).count(), 0);
   } finally {await context.close();}
@@ -212,7 +213,7 @@ test('Editor de rutas: cerrarlo sin salir de Producción pregunta (← Rutas, su
     await dialogoSalida(page).getByRole('button', {name: 'Descartar y salir'}).click();
     await campo.waitFor({state: 'detached', timeout: 10000});
     assert.equal(await page.locator('[data-tab="tablero"]').getAttribute('aria-current'), 'page');
-    await modulo('Finanzas').click();
+    await modulo('Finanzas');
     await page.waitForURL(u => /modulo=finanzas/.test(new URL(u).search));
     assert.equal(await dialogoSalida(page).count(), 0);
   } finally {await context.close();}
@@ -228,7 +229,7 @@ test('una pantalla que se desmonta sin guardar ni descartar no deja su marca', {
     await page.evaluate(() => history.back());
     await page.waitForURL(u => /modulo=finanzas/.test(new URL(u).search));
     await page.locator('#contenido').getByLabel('Puesto', {exact: true}).waitFor({state: 'detached', timeout: 30000});
-    await modulo('Logística').click();
+    await modulo('Logística');
     await page.waitForURL(u => /modulo=logistica/.test(new URL(u).search));
     assert.equal(await dialogoSalida(page).count(), 0, 'cambiar de módulo ya no pregunta');
     assert.equal(await cerrarPestana(page), null, 'cerrar la pestaña ya no pregunta');
@@ -240,7 +241,7 @@ test('texto en un buscador o filtro, sin marca propia: ni el cambio de módulo n
   try {
     await page.goto(`${BASE}/?modulo=finanzas&pestana=cxc`);
     await page.getByLabel('Buscar en cuentas por cobrar').fill('texto de búsqueda');
-    await modulo('Logística').click();
+    await modulo('Logística');
     await page.waitForURL(u => /modulo=logistica/.test(new URL(u).search));
     assert.equal(await dialogoSalida(page).count(), 0);
     await page.goto(`${BASE}/?modulo=configuracion`);

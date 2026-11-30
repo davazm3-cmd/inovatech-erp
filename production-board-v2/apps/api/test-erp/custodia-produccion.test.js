@@ -19,7 +19,7 @@ before(async () => {
   http = cliente(app);
   runtime = new pg.Pool(config.db);
   for (const u of ['recepcion', 'coordinador', 'tecnico', 'almacen', 'admin', 'calidad', 'finanzas']) S[u] = await sesion(u);
-  // DEC-5: de fábrica solo Recepción ve pagos y costos; estas pruebas usan los perfiles a los que el administrador del laboratorio
+  // DEC-5: en la semilla de desarrollo solo el usuario recepcion tiene el rol «Pagos y costos»; estas pruebas usan los perfiles a los que el administrador del laboratorio
   // se lo daría (comando real). Los valores de fábrica se prueban en pagos-costos.test.js.
   await pagosYCostos(http, S.admin, CON_PAGOS);
 });

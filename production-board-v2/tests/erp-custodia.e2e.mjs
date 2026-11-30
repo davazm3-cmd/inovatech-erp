@@ -11,6 +11,7 @@ import {randomUUID} from 'node:crypto';
 import pg from 'pg';
 import {chromium} from 'playwright';
 
+import {abrirModulo} from './_modulos.mjs';
 const env = process.env;
 const DB = env.ERP_DB_NAME || '';
 if (!/^innovatech_erp_local_test_[a-z0-9_]{1,40}$/.test(DB)) {
@@ -66,7 +67,7 @@ async function elegir(page, disparador, opcion) {
 async function inventarios(page, pestana) {
   await page.reload();
   await page.waitForSelector('[data-testid="aviso-entorno"]', {timeout: 30000});
-  await page.getByRole('button', {name: 'Inventarios'}).first().click();
+  await abrirModulo(page, 'Inventarios');
   await page.getByTestId(`inv-tab-${pestana}`).click();
 }
 const demandaProcesada = orderId => esperar(async () => (await q("SELECT count(*)::int AS n FROM business_events WHERE order_id=$1 AND published_at IS NULL AND type='orden_enviada'",
@@ -205,7 +206,7 @@ test('surtido a custodia → consumo parcial desde lo entregado (con respuesta p
   await alm.context.close();
 
   // Las mismas cifras en Inventarios (consumo por UP), Producción (trazabilidad) y Finanzas (rentabilidad). DEC-5: los costos
-  // los ve «Pagos y costos» (de fábrica, Recepción); aquí el administrador se lo da a Finanzas y se lo quita al terminar.
+  // los ve «Pagos y costos» (en la semilla de desarrollo, Recepción); aquí el administrador se lo da a Finanzas y se lo quita al terminar.
   const FINANZAS = 'a0000000-0000-4000-8000-000000000007';
   const [{id: PAGOS}] = await q("SELECT id FROM roles WHERE label='Pagos y costos'");
   const adm = await login('admin-lab');

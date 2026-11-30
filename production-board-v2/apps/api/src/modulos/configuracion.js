@@ -289,7 +289,7 @@ export async function registrar({app, pool, config}) {
   const runCommand = commandRunner(pool, config);
   const invitacionReceipt = receiptFrom({operation_id: z.string(), invitation_id: z.string(), status: z.string(), vence_en: z.string()});
   function comandoConCodigo(path, {name, schema, params: paramsSchema = z.strictObject({}), execute}) {
-    app.post(path, async (req, reply) => {
+    app.post(path, {config: {acceso: {permisos: ACCESOS}}}, async (req, reply) => {
       await preautorizar(pool, config, req, ACCESOS);
       const params = parse(paramsSchema, req.params ?? {}), body = parse(schema, req.body), key = parse(uuid, req.headers['idempotency-key']);
       let entregado = null;

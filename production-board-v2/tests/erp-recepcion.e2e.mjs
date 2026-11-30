@@ -17,6 +17,7 @@ import {randomUUID} from 'node:crypto';
 import pg from 'pg';
 import {chromium} from 'playwright';
 
+import {abrirModulo} from './_modulos.mjs';
 const env = process.env;
 const DB = env.ERP_DB_NAME || '';
 if (!/^innovatech_erp_local_test_[a-z0-9_]{1,40}$/.test(DB)) {
@@ -83,7 +84,7 @@ async function hasta(condicion, mensaje, ms = 15000) {
 const region = page => page.getByRole('region', {name: 'Recepción de materiales', exact: true});
 async function abrirPagina(page) {await page.goto(`${BASE}/inventario/recepcion`); await region(page).waitFor(); return region(page);}
 async function abrirPestana(page) {
-  await page.getByRole('button', {name: 'Inventarios'}).first().click();
+  await abrirModulo(page, 'Inventarios');
   await page.getByTestId('inv-tab-recepcion').click();
   await region(page).waitFor();
   return region(page);
@@ -190,7 +191,7 @@ test('R01 (N01) Inventarios › Recepción: lote nuevo y existente, comprobante,
   const {page} = alm;
   const sku = await articulo();
   const viejo = await lote(sku.id, '2099-06-30');
-  await page.getByRole('button', {name: 'Inventarios'}).first().click();
+  await abrirModulo(page, 'Inventarios');
   const lateral = page.getByTestId('inv-resumen-lateral');
   await lateral.waitFor({timeout: 20000});
   const insignia = async () => Number(((await page.getByTestId('inv-tab-existencias').innerText()).match(/(\d+)\s*$/) ?? [0, 0])[1]);

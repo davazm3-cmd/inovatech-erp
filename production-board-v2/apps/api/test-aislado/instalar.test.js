@@ -64,10 +64,24 @@ test('instalar: laboratorio, Administración y 9 roles propuestos, primer admini
     for (const t of ['catalog_items', 'customers', 'dentists', 'skus', 'recipe_versions', 'orders']) {
       assert.equal((await q(`SELECT count(*)::int AS n FROM ${t}`))[0].n, 0, `${t} vacío`);
     }
-    // El único ajuste es de acceso, no de negocio: invitaciones encendidas desde la instalación (David, 2026-10-23).
-    assert.deepEqual(await q(`SELECT v.scope,v.payload FROM settings_versions v JOIN settings_current c USING (laboratory_id,scope,revision)`),
-      [{scope: 'accesos.politica', payload: {invitar_usuarios: true, verificacion_automatica: false}}]);
-    assert.equal((await q('SELECT count(*)::int AS n FROM settings_versions'))[0].n, 1);
+    // Ajustes iniciales: la política de acceso (invitaciones encendidas desde la instalación, David, 2026-10-23) y los tres
+    // valores CAP-04 (David, 2026-11-27): estados de clientes, transiciones y política de crédito, editables en Configuración.
+    assert.deepEqual(await q(`SELECT v.scope,v.payload,v.reason FROM settings_versions v JOIN settings_current c USING (laboratory_id,scope,revision) ORDER BY v.scope`), [
+      {scope: 'accesos.politica', payload: {invitar_usuarios: true, verificacion_automatica: false}, reason: 'Valor de la instalación: invitaciones encendidas'},
+      {scope: 'calidad.no_conformidades', payload: {exigir_causa: true, retrabajo_regresa_a_estacion: true, materiales_incompletos: 'bloquear'},
+        reason: 'Valores iniciales PRO-02 B (David, 2026-10-30); editables en Configuración'},
+      {scope: 'clientes.estados', payload: {
+        prospecto: {descripcion: 'Sin órdenes aún', bloquea_aprobacion: false},
+        activo: {descripcion: 'Operación normal', bloquea_aprobacion: false},
+        suspendido: {descripcion: 'Pausa temporal de servicio y facturación', bloquea_aprobacion: true},
+        inactivo: {descripcion: 'No recibe nuevas órdenes', bloquea_aprobacion: true}}, reason: 'Valores iniciales CAP-04 (David, 2026-11-27); editables en Configuración'},
+      {scope: 'clientes.transiciones', payload: {
+        estados_iniciales: ['prospecto', 'activo'],
+        transiciones: {prospecto: ['activo', 'inactivo'], activo: ['suspendido', 'inactivo'], suspendido: ['activo', 'inactivo'], inactivo: ['activo']}},
+        reason: 'Valores iniciales CAP-04 (David, 2026-11-27); editables en Configuración'},
+      {scope: 'finanzas.credito', payload: {dias_credito_default: 30, avisar_tope_credito: true, bloquear_con_vencido: false},
+        reason: 'Valores iniciales CAP-04 (David, 2026-11-27); editables en Configuración'}]);
+    assert.equal((await q('SELECT count(*)::int AS n FROM settings_versions'))[0].n, 5);
     // Una sola persona: el primer administrador. AUD-121 (078): además, la cuenta «Sistema (planificador)» (users.system_kind), a
     // cuyo nombre corre el planificador; no es una persona: inactiva, sin identidad, sesiones, roles, concesiones ni vínculos.
     assert.equal((await q('SELECT count(*)::int AS n FROM users WHERE system_kind IS NULL'))[0].n, 1);

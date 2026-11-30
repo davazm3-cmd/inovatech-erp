@@ -1,6 +1,6 @@
 # Registro único de preguntas al laboratorio
 
-Última actualización: 2026-11-27 (respuestas del laboratorio del 2026-11-23 al 2026-11-26 al artefacto «Entregas del laboratorio», en `DECISIONES-RESPUESTAS-LABORATORIO-20261127-ENTREGAS.md`; quedan 7 entregas pendientes). 2026-11-26 (respuestas del laboratorio del 2026-11-19 y 2026-11-23 a Barras, Inventario y LOG-07, en `DECISIONES-RESPUESTAS-LABORATORIO-20261123.md`; 10 dudas nuevas). 2026-11-19 (INV-49, material surtido de un trabajo entregado; C11, grupos de pago; antes 2026-11-10, con las 15 decisiones de David de ese día). Fuente: los 14 informes de auditoría del 2026-11-10 contra la rama `dev`.
+Última actualización: 2026-11-28 (PRO-67: qué se resta al pronóstico de la semana, discrepancia RP-24 que David mandó al levantamiento). 2026-11-27 (respuestas del laboratorio del 2026-11-23 al 2026-11-26 al artefacto «Entregas del laboratorio», en `DECISIONES-RESPUESTAS-LABORATORIO-20261127-ENTREGAS.md`; quedan 7 entregas pendientes). 2026-11-27 (BAR-11: datos de la orden de una barra, mensaje del laboratorio a David, en `DECISIONES-RESPUESTAS-LABORATORIO-20261127.md`). 2026-11-26 (respuestas del laboratorio del 2026-11-19 y 2026-11-23 a Barras, Inventario y LOG-07, en `DECISIONES-RESPUESTAS-LABORATORIO-20261123.md`; 10 dudas nuevas). 2026-11-19 (INV-49, material surtido de un trabajo entregado; C11, grupos de pago; antes 2026-11-10, con las 15 decisiones de David de ese día). Fuente: los 14 informes de auditoría del 2026-11-10 contra la rama `dev`.
 
 ## Qué es
 
@@ -11,7 +11,7 @@ Este archivo es la única lista de lo que falta preguntarle al laboratorio Inova
 ## Cómo se actualiza
 
 1. Cuando llegan respuestas, la fila pasa de «Abiertas para el laboratorio» a «Ya resuelto» con la fecha.
-2. La decisión se anota en `docs/DECISIONES-RESPUESTAS-LABORATORIO-<fecha>.md`. Ese documento prevalece; el del 11-09 prevalece sobre el del 10-30.
+2. La decisión se anota en `docs/DECISIONES-RESPUESTAS-LABORATORIO-<fecha>.md`. Ese documento prevalece; el del 11-09 prevalece sobre el del 10-30, y el del 11-27 sobre el del 11-23 en BAR-11.
    Si la fila era un pendiente de una discrepancia SPEC–código, el cierre también agrega su fila en `docs/DECISIONES-DISCREPANCIAS-SPEC.md` y ajusta la SPEC y el código en un PR (ese archivo, §Cierre).
 3. Los ids originales se conservan. Si un id choca con otro del repo, aparece como «id de cuestionario» con la aclaración.
 4. Las preguntas se redactan en español sencillo y a las personas se les nombra por su puesto (director 1, director 2, asistente de dirección, jefa de producción, mensajero), nunca por nombre.
@@ -25,7 +25,7 @@ Este archivo es la única lista de lo que falta preguntarle al laboratorio Inova
 |---|---|---|
 | Arranque | Sin cuestionario: se borró el 2026-11-10 por orden de David (sus 3 preguntas ya están contestadas). Lo que el laboratorio debe mandar está en «Entregas del laboratorio», https://claude.ai/artifact/RAJdLA2uRqwVMrUL8n5MYT | 2026-11-10 |
 | Captura | sin cuestionario (nada abierto para el laboratorio) | |
-| Producción | https://claude.ai/artifact/PpfJ2138kTs9q7azifWX66 (15 abiertas) | Revisado el 2026-11-19 |
+| Producción | https://claude.ai/artifact/PpfJ2138kTs9q7azifWX66 (15 abiertas; falta agregar PRO-67) | Revisado el 2026-11-19 |
 | Inventario | https://claude.ai/artifact/AGjb3vfE7YjJHJCgmLccWM (7) | Contestado el 2026-11-19; regenerado el 2026-11-26 en `tools/cuestionarios/html/inventario.html`, por publicar sobre el mismo |
 | Finanzas | sin cuestionario (nada abierto para el laboratorio) | |
 | Logística | https://claude.ai/artifact/Cojf1sAbJHAx3wKfikdP1U (0) | Contestado el 2026-11-19; sin abiertas; regenerado el 2026-11-26 en `tools/cuestionarios/html/logistica.html`, por publicar sobre el mismo |
@@ -112,10 +112,10 @@ _Ninguna abierta para el laboratorio._
 | CAP-05 | Decidido | 11-09 §1; PR #139 | hecho |
 | CAP-11 | Nada que construir (también DEC-CAP-46) | 11-09 §1 | hecho |
 | CAP-12 | Decidido | 11-09 §1; PR #146, migración 222, PR #147 | hecho |
-| CAP-04 | Falta que `instalar.js` cargue los valores iniciales | 10-30 §3 | por construir |
+| CAP-04 | Falta que `instalar.js` cargue los valores iniciales | 10-30 §3 | construido (2026-11-27) |
 | CAP-06 | Construir (DEC-CAP-88) | 10-30 | por construir |
 | CAP-08, CAP-09 | CAP-09 después del arranque | 10-30 | por construir |
-| CAP-07, CAP-10 | David, 2026-11-10: CAP-07 Dirección cambia la política de nómina; CAP-10 basta la casilla de urgencia (N1) | 10-30 §4; 11-10 | por construir |
+| CAP-07, CAP-10 | David, 2026-11-10: CAP-07 Dirección cambia la política de nómina (CAP-07 construido (2026-11-27), D6); CAP-10 basta la casilla de urgencia (N1) | 10-30 §4; 11-10 | CAP-07 construido (2026-11-27); CAP-10 por construir |
 
 Decide David, resuelto el 2026-11-10 (detalle al final): ✔ CAP-01: la fecha compromiso se recorre los días en prueba; ✔ CAP-03: siempre la orden completa; ✔ CAP-07: Dirección cambia la política de nómina; ✔ CAP-10: basta la casilla de urgencia.
 
@@ -148,6 +148,7 @@ Prioridad: **P1** necesaria para arrancar el ERP (captura de órdenes, producci�
 | PRO-40 | P2 | **Trabajos detenidos.** ¿Por qué motivos detienen un trabajo (falta material, espera de la clínica, avería, otro)? ¿Después de cuántas horas detenido quieren un aviso? | Hoy la espera existe, pero el motivo se escribe en texto libre, sin lista fija y sin plazo máximo antes de avisar. | **A** Lista de motivos y plazo (propuesta); **B** Texto libre como hoy | PRO-45 | PL·PRO-40; reescrita 2026-11-19 (solo lo que configura algo): sale quién detiene y quién libera (roles) |
 | PRO-34 | P2 | **Revisiones de Calidad.** Además de la inspección final: (a) la lámina de Removible dice «control de calidad en cada etapa»: ¿cada técnico revisa su propio paso al terminarlo, o hay inspecciones registradas por etapa? (b) ¿Hacen algún trabajo a la pieza después de la inspección final y se vuelve a inspeccionar? (c) La verificación de la «caja completa» de Coordinación, ¿es un paso formal? ¿Quién firma qué y qué pasa si falta un sello? | Solo se registra la inspección del área de Control de calidad. Sus hojas del 3 de noviembre dicen que Removibles tiene un Control de calidad por etapa (al terminar la prueba de esqueleto y al final). El sistema permite trabajar la pieza después de la inspección sin volver a inspeccionar, y la verificación de caja completa no existe como paso. | **A** Todo informal como hoy: autorrevisión, sin reinspección ni paso de caja completa; **B** Inspección registrada por etapa y reinspección obligatoria tras cualquier retoque; **C** B más paso formal de caja completa | PRO-18, CAL-13, CAL-01 | PL·PRO-34; PL·PRO-18; PD·D-RUT-07; PL·CAL-13 |
 | D-DES-02 | P2 | **Pago al ayudante.** (a) ¿El ayudante cobra un porcentaje de lo que vale el paso o su propia tarifa? ¿Qué porcentaje? (b) Si dos técnicos hacen el mismo paso, ¿cómo se reparte el pago? | Se reparte por porcentaje (30 % de ejemplo); el responsable recibe el resto. Existe una tarifa de ayudante, pero no se usa en el cálculo. «Trabajo compartido» 50/50 solo por enfermedad, con avance confirmado por la jefa de producción (ya respondido por ustedes). | **A** Porcentaje del monto del paso (propuesta); **B** Tarifa propia de ayudante; **C** 50/50 entre los dos técnicos; **D** El responsable decide el reparto | DES-03, DES-06, ESC-F2 | PD·D-DES-02; PL·DES-03; Estaciones con escáner · F2 |
+| PRO-67 | P2 | **Pronóstico de la semana.** Para estimar cuánto van a sacar la próxima semana partimos de lo que puede hacer el área más cargada. ¿Qué le restan ustedes para llegar a lo que de verdad sale? Marque todo lo que aplique: (a) trabajos detenidos en esa área; (b) falta de material; (c) trabajos rechazados en Calidad; (d) trabajos que regresan para rehacerse; (e) que no llegue suficiente trabajo para llenar el área; (f) otro, ¿cuál? | Hoy el sistema resta (d) y (e). La especificación de Producción (RP-24) pedía restar (a), (b) y (c). David eligió preguntarlo (2026-11-28); mientras tanto se muestra lo que hace hoy el sistema. | Marcar las que apliquen | | David, discrepancia RP-24 (2026-11-28) |
 
 **Referencias de la visita para precargar la hoja de tiempos (entrega TIE-01 a TIE-10 en Arranque).** Se ofrecen para confirmar o corregir, no son datos del laboratorio ya validados. Fresado: zirconio unos 20 min por unidad, puente de 3 unidades 30 min, de 6 unidades 1 h a 1 h 30; horno de sinterizado de 7 a 7.5 h; cera de metal colado unos 8 min. Metal: el horno de la impresora de metal tarda unas 2 h; revestimiento fragua 25 min; horno y colado unas 2 h 30 min; el cubilete se enfría 1 h antes de recuperar el metal. Cerámica: montaje de cerámica alrededor de 1 h 30 min. Ajuste: peinado del metal unas 2 h. El tiempo con el dentista no se anota. Si el trabajo no sale a prueba de metal se saltan los dos pasos de la prueba. En Implantes ya hay tiempos del memo; Fresado y el ajuste del paso 10 dependen del material (zirconio, disilicato, titanio).
 
@@ -335,7 +336,7 @@ _Ninguna abierta para el laboratorio._
 | PLA-04 | Decidida | 10-30 | hecho |
 | PLA-05 | Por construir en `components/configuracion/MiCuenta.jsx` | 10-30 | por construir |
 | PLA-06 | Por construir en `cuenta.js:114` | 10-30 | por construir |
-| PLA-07 | Decidida, más N5; David, 2026-11-10: el alta de usuarios es solo del director 1 | 10-30; 11-09; 11-10 | por construir |
+| PLA-07 | Decidida, más N5; ~~David, 2026-11-10: el alta de usuarios es solo del director 1~~ (sustituida por D7, David, 2026-11-27: también la da el director 2) | 10-30; 11-09; 11-10 | por construir |
 | PLA-08 | Conservar todo, sin anonimizar (David, 2026-10-30). El aviso de privacidad debe decirlo | 10-30 §1 | por construir |
 | PLA-09 | Sin segundo factor (la línea 544 de `ERP-DECISIONES-PENDIENTES.md` lo contradice) | 10-30 | por decidir |
 | PLA-10, PLA-12 | Decididas (PLA-12: 72 h) | 10-30 | hecho |
@@ -370,7 +371,7 @@ _Dudas que deja el apartado Barras del artefacto «Flujos de producción del lab
 | BAR-08 | El titanio se fresa en el laboratorio (A). | 11-23 §1 | por construir |
 | BAR-09 | Barra cuando no quedan piezas naturales que determinen la relación oclusal; con 4 implantes puede ser puente (A). Quién decide sigue en BAR-15. | 11-23 §1 | por construir |
 | BAR-10 | 10 días hábiles o menos (B): 2 días hábiles a la primera prueba, 2 a la segunda y 3 a la finalización, sin contar los días en prueba (David, 2026-11-26). Si vale para todos los tipos sigue en BAR-16. | 11-23 §1 | por construir; BAR-16 espera respuesta |
-| BAR-11 | Datos obligatorios (B): nombre del paciente, tipo de barra, conexión y marca de los implantes, medidas del multiunit o mini pilar (ancho y alto). Se construye con PRO-20. | 11-23 §1 | por construir |
+| BAR-11 | Datos de la orden de una barra (laboratorio, 2026-11-27, manda sobre la del 11-23): marca y conexión de los implantes; pilar obligatorio en toda barra, con altura y diámetro (ya no «ancho») y, «de ser posible», código de referencia; color de lo que se va a realizar; tipo de barra; el nombre del paciente se queda (11-23). Además, un botón que se convierte en un cuadro de texto libre para las dudas del dentista. | 11-23 §1; 11-27 §1 (`DECISIONES-RESPUESTAS-LABORATORIO-20261127.md`) | «Diámetro» hecho (PR #253); validación, código de referencia y botón de dudas por construir |
 | BAR-12 | Cerámica hace maquillaje y glaseado, y ahí se hace la encía (A). | 11-23 §1 | por construir |
 
 ## Decide David (no va al laboratorio)
@@ -379,7 +380,7 @@ _Dudas que deja el apartado Barras del artefacto «Flujos de producción del lab
 |---|---|---|---|
 | CAP-01 | La fecha de entrega durante la prueba | Laboratorio B (la fecha se recorre) frente a SPEC `docs/specs/SPEC-CAPTURA-ORDEN.md:5916`, 364, 2209 y C15 |  ✔ 2026-11-10: B, la fecha compromiso se recorre los días en prueba (cambiar SPEC y código) |
 | CAP-03 (incluye PRO-13) | Aceptar siempre la orden completa o por trabajo (PRO-13 preguntaba lo mismo: ¿todos los trabajos pasan juntos o uno por uno?) | A del 10-30 (siempre completa) frente a la casilla por trabajo del 2026-10-21; la pantalla `RevisionOrdenPanel.jsx` aún trae «Por trabajos» |  ✔ 2026-11-10: A, siempre la orden completa |
-| CAP-07 | Quién cambia la política de nómina | B (Dirección) frente a AUD-23 y `roles-propuestos.js:30-36`; N5 rehace los roles |  ✔ 2026-11-10: A, Dirección la cambia desde el sistema (AUD-23 deja de aplicar) |
+| CAP-07 | Quién cambia la política de nómina | B (Dirección) frente a AUD-23 y `roles-propuestos.js:30-36`; N5 rehace los roles |  ✔ 2026-11-10: A, Dirección la cambia desde el sistema (AUD-23 deja de aplicar); construido (2026-11-27) |
 | CAP-10 | Días de la entrega | B (N días fijos, N sin definir) frente a DEC-CAP-84 y N1 |  ✔ 2026-11-10: A, basta la casilla de urgencia (N1); la fecha no se adelanta |
 | PRO-01 motor de rutas | Motor de rutas (B) | Frente a PRO-57 (ya hecho) |  ✔ 2026-11-10: A, rutas alternas (PRO-57); no se cambia el motor |
 | D16 | Devoluciones a proveedor | David 10-30 «no maneja devoluciones» frente al laboratorio 11-09 «el proveedor descuenta sobre la factura»; prevalece 11-09 y D21 depende |  ✔ 2026-11-10: A, sí existen; el proveedor descuenta sobre la factura (manda 11-09 §5) |
@@ -391,7 +392,7 @@ _Dudas que deja el apartado Barras del artefacto «Flujos de producción del lab
 | Respaldos automáticos | `docs/ERP-PRODUCCION.md:229-233` los exige | |  ✔ 2026-11-10: A, autorizados |
 | ARR-07 | Proveedor de CFDI | |  2026-11-10: después; aún no decide |
 | Segundo factor | Línea 544 de `ERP-DECISIONES-PENDIENTES.md` frente a PLA-09 | | |
-| Quién da acceso a usuarios | Solo director 1 (11-09 §8) o también director 2 (N5) | |  ✔ 2026-11-10: solo el director 1 (N5 corregido: el director 2 no) |
+| Quién da acceso a usuarios | Solo director 1 (11-09 §8) o también director 2 (N5) | |  ~~✔ 2026-11-10: solo el director 1 (N5 corregido: el director 2 no)~~ sustituida por D7 (David, 2026-11-27): también el director 2 |
 | LOG-03 + LOG-04 | Fusionarlos o no | |  ✔ 2026-11-10: A, unidas en una sola pregunta («a dónde van las devoluciones») |
 | Envío en ruta | Quién corrige un envío en ruta | | Sin respuesta (2026-11-10) |
 | FIN-02 | Renombrar `finanzas.facturar` a notas internas y permitir CFDI aparte | |  2026-11-10: después; aún no decide (con ARR-07) |
@@ -445,11 +446,11 @@ Auditoría del 2026-11-19 (David: solo se pregunta lo que cambia un ajuste, una 
 |---|---|---|---|---|---|
 | Arranque | 1 (las entregas de la tabla se piden en «Entregas del laboratorio») | 1 | 0 | 0 | 1 |
 | Captura | 0 | 0 | 0 | 0 | 0 |
-| Producción | 15 | 6 | 9 | 0 | 77 (73 del cuestionario más 4 del escáner) |
+| Producción | 16 | 6 | 10 | 0 | 77 (73 del cuestionario más 4 del escáner) |
 | Inventario | 7 | 2 | 5 | 0 | 80 |
 | Finanzas | 0 | 0 | 0 | 0 | 3 |
 | Logística | 0 | 0 | 0 | 0 | 5 |
 | Operación | 0 | 0 | 0 | 0 | 7 |
 | Plataforma | 0 | 0 | 0 | 0 | 0 |
 | Barras | 4 | 4 | 0 | 0 | 0 (nuevas el 2026-11-10) |
-| **Total** | **27** | **13** | **14** | **0** | **173** |
+| **Total** | **28** | **13** | **15** | **0** | **173** |

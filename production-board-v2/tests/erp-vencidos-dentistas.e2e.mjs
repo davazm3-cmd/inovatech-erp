@@ -19,6 +19,7 @@ import {chromium, firefox} from 'playwright';
 import {nuevaApp, cliente, sesion, capturarOrden, aprobarOrden, owner} from '../apps/api/test-erp/helpers.js';
 import {clinicaNueva, cargoDe, pagar, cancelar, atrasar} from '../apps/api/test-erp/vencidos-comun.js';
 
+import {abrirModulo} from './_modulos.mjs';
 if (!/^302[1-9]$/.test(process.env.ERP_WEB_PORT ?? '')) {
   throw new Error('Esta suite escribe datos: exige ERP_WEB_PORT 3021–3029 (la web del arnés aislado); 3020 es la aplicación de trabajo.');
 }
@@ -87,7 +88,7 @@ test('Dentistas: lo por decidir sale de los vencidos y se muestra aparte; el por
   const res = (await api(page, '/dentistas/resumen')).economia;
   const vpd = res.vencido_por_decidir;
   assert.ok(vpd.cargos >= 1 && Number(vpd.monto) >= Number(pd.saldo), `el servidor da aparte la parte vencida por decidir: ${JSON.stringify(vpd)}`);
-  await page.getByRole('button', {name: 'Dentistas'}).first().click();
+  await abrirModulo(page, 'Dentistas');
 
   // Resumen y panel lateral: el vencido del servidor y, aparte, lo por decidir vencido.
   const tarjeta = page.locator('button', {hasText: 'Saldo por cobrar'}).first();
@@ -172,7 +173,7 @@ test('Sin permiso de economía: ni lo por decidir ni lo «en revisión» aparece
   const {context, page, errores} = await login('recepcion');
   const portal = await api(page, `/dentistas/clientes/${cli.id}/portal`);
   assert.deepEqual([portal.cuenta_visible, portal.cuenta], [false, null], 'el servidor no manda la cuenta');
-  await page.getByRole('button', {name: 'Dentistas'}).first().click();
+  await abrirModulo(page, 'Dentistas');
   const card = await abrirTarjeta(page);
   const c = await texto(card);
   assert.ok(c.includes('Restringido') && !c.includes('Por decidir'), c);

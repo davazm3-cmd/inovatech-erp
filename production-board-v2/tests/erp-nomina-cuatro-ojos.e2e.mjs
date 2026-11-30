@@ -27,6 +27,7 @@ import assert from 'node:assert/strict';
 import pg from 'pg';
 import {chromium} from 'playwright';
 
+import {abrirModulo} from './_modulos.mjs';
 const env = process.env;
 const DB = env.ERP_DB_NAME || '';
 if (!/^innovatech_erp_local_test_[a-z0-9_]{1,40}$/.test(DB)) {
@@ -99,7 +100,7 @@ async function hasta(condicion, mensaje) {
 const politicaBD = async () => (await q(`SELECT v.payload FROM settings_current s JOIN settings_versions v USING (laboratory_id,scope,revision)
   WHERE s.scope='nomina.politica'`))[0].payload;
 async function abrirPolitica(page) {
-  await page.getByRole('button', {name: 'Configuración', exact: true}).click();
+  await abrirModulo(page, 'Configuración');
   await page.getByRole('complementary').filter({has: page.getByPlaceholder('Buscar configuración…')}).getByRole('button', {name: 'Nómina por destajo', exact: true}).click();
   const pol = page.getByRole('region', {name: 'Política de nómina productiva'});
   await pol.locator('[data-scope]').waitFor({timeout: 15000});
@@ -112,7 +113,7 @@ async function guardar(page, motivo) {
   await page.getByText('Configuración guardada').first().waitFor();
 }
 async function abrirNomina(page) {
-  await page.getByRole('button', {name: 'Finanzas'}).first().click();
+  await abrirModulo(page, 'Finanzas');
   const pestana = page.getByRole('tab', {name: /Nómina productiva/});
   const titulo = page.getByRole('heading', {name: 'Nómina productiva'});
   // Para Finanzas es una pestaña más (no la primera): se espera a que la página la pinte y se pulsa hasta que queda elegida. En
@@ -418,7 +419,7 @@ test('AUD-29 a AUD-31 en pantalla: aviso a quien puede autorizar; con un ajuste 
   const SOLICITUD = 'Fechas equivocadas (recorrido AUD-29)', RECHAZO = 'Las fechas son correctas (recorrido AUD-29)';
   try {
     // 1. AUD-31 en Configuración › Avisos: la regla del aviso nuevo, con su etiqueta, para quienes aprueban la nómina.
-    await adm.page.getByRole('button', {name: 'Configuración', exact: true}).click();
+    await abrirModulo(adm.page, 'Configuración');
     await adm.page.getByRole('complementary').filter({has: adm.page.getByPlaceholder('Buscar configuración…')}).getByRole('button', {name: 'Notificaciones', exact: true}).click();
     const eventos = adm.page.getByRole('region', {name: 'Eventos que generan aviso'});
     const destinatario = eventos.getByLabel('Destinatario de Cancelación de nómina por autorizar');

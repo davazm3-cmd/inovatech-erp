@@ -8,7 +8,7 @@ import {ESTADO_EXTERNO} from '../src/dominio/crm.js';
 // Etapa 5 de la auditoría técnica del 2026-10-06 · estados de la orden, sobre PostgreSQL real con los comandos reales:
 //  · H-34: la captura y el detalle que lee la clínica muestran el estado real de la orden (el del tablero), no «en_revision» fijo.
 //  · H-35 (AUD-04): una orden que llegó a Terminada no se cancela aunque vuelva a producción (y la base lo repite); regresar una
-//    unidad lista exige produccion.supervisar.
+//    unidad (lista o en flujo, CX-04) exige produccion.supervisar.
 //  · H-36 (AUD-05): no se regresa una unidad que está en un bulto sellado o en un envío en ruta; de un bulto abierto sale (AUD-104).
 //  · H-37 (AUD-06): aprobar y devolver solo desde «En revisión» y «Regresar a revisión» (T19); lo prueba flujo.test.js.
 //  · H-43: cancelar decide con las partidas, los envíos y los bultos leídos después de bloquear (carreras reales, TRX-04).
@@ -159,7 +159,7 @@ test('H-34: la clínica y la captura leen el estado real de la orden, el mismo d
 });
 
 // ── H-35 · AUD-04 ────────────────────────────────────────────────────────────────────────────────────────────────────────
-test('AUD-04: regresar una unidad lista exige produccion.supervisar; la orden que llegó a Terminada ya no se cancela aunque vuelva a producción', async () => {
+test('AUD-04: regresar una unidad (lista o en flujo, CX-04) exige produccion.supervisar; la orden que llegó a Terminada ya no se cancela aunque vuelva a producción', async () => {
   const o = await ordenEnProduccion({listas: 1});
   const u = o.units[0];
   let d = await detalle(o.orderId);
@@ -176,6 +176,12 @@ test('AUD-04: regresar una unidad lista exige produccion.supervisar; la orden qu
   // Calidad sí la rehace sin supervisión (AUD-103, ordenes-seguimiento-etapa5.test.js).
   r = await http.post(S.calidad, '/api/v1/calidad/retrabajos', {unit_id: u.id, expected_revision: antes.revision, origin: 'inspeccion', reason: 'Rehacer (prueba)', to_node: 1});
   assert.deepEqual([r.status, r.body.code], [403, 'NO_AUTORIZADO'], JSON.stringify(r.body));
+  // CX-04: lo mismo con la unidad en flujo (no lista): sin no conformidad, Calidad tampoco la rehace sin supervisar.
+  const viva = await ordenEnProduccion({trabajos: 2, listas: 1});
+  const vivaU = await unidad(viva.units[1].id);
+  r = await http.post(S.calidad, '/api/v1/calidad/retrabajos', {unit_id: vivaU.id, expected_revision: vivaU.revision, origin: 'inspeccion', reason: 'Rehacer (prueba)', to_node: 1});
+  assert.deepEqual([r.status, r.body.code], [403, 'NO_AUTORIZADO'], JSON.stringify(r.body));
+  assert.deepEqual(await unidad(vivaU.id), vivaU);
   // Sin motivo: 400.
   r = await regresar(S.coordinador, u.id, antes.revision, {causa: ''});
   assert.equal(r.status, 400);
@@ -197,13 +203,23 @@ test('AUD-04: regresar una unidad lista exige produccion.supervisar; la orden qu
   assert.equal((await cancelar(otra.orderId)).body.code, 'ORDEN_TERMINADA');
 });
 
-test('AUD-04: una unidad en flujo la regresa el técnico como antes, y una orden que nunca llegó a Terminada se cancela', async () => {
+test('CX-04: una unidad en flujo también exige produccion.supervisar para regresarla (técnico 403, Coordinación y Administración 200), y una orden que nunca llegó a Terminada se cancela', async () => {
+  // David, 2026-11-30: «retorno solo con supervisor» abarca todo regreso de unidad, en cualquier estado; antes solo lo pedía la unidad lista.
   const o = await ordenEnProduccion({trabajos: 2, listas: 1});
   const enFlujo = o.units[1];
   let u = await unidad(enFlujo.id);
   ok(await http.post(S.tecnico, `/api/v1/produccion/unidades/${enFlujo.id}/avance`, {expected_revision: u.revision}));
   u = await unidad(enFlujo.id);
-  ok(await regresar(S.tecnico, enFlujo.id, u.revision));
+  const sin = await regresar(S.tecnico, enFlujo.id, u.revision);
+  assert.deepEqual([sin.status, sin.body.code], [403, 'NO_AUTORIZADO'], JSON.stringify(sin.body));
+  assert.match(sin.body.message, /produccion\.supervisar/);
+  assert.deepEqual(await unidad(enFlujo.id), u, 'el 403 no mueve la unidad');
+  ok(await regresar(S.coordinador, enFlujo.id, u.revision));
+  // Administración (todos los permisos) también regresa: se avanza otra vez y se regresa con ella.
+  u = await unidad(enFlujo.id);
+  ok(await http.post(S.tecnico, `/api/v1/produccion/unidades/${enFlujo.id}/avance`, {expected_revision: u.revision}));
+  u = await unidad(enFlujo.id);
+  ok(await regresar(S.admin, enFlujo.id, u.revision));
   const d = await detalle(o.orderId);
   assert.deepEqual([d.estado_general, d.terminated_at, d.puede.cancelar], ['en-proceso', null, true]);
   ok(await cancelar(o.orderId));
@@ -507,7 +523,7 @@ test('R-220: el motivo de cancelación admite 500 emoji y se guarda completo en 
   // Retrabajo abierto de la unidad en flujo (su motivo de cancelación también lleva el motivo).
   const enFlujo = await unidad(a.units[1].id);
   ok(await http.post(S.tecnico, `/api/v1/produccion/unidades/${enFlujo.id}/avance`, {expected_revision: enFlujo.revision}));
-  ok(await http.post(S.calidad, '/api/v1/calidad/retrabajos', {unit_id: enFlujo.id, expected_revision: (await unidad(enFlujo.id)).revision, origin: 'inspeccion',
+  ok(await http.post(S.admin, '/api/v1/calidad/retrabajos', {unit_id: enFlujo.id, expected_revision: (await unidad(enFlujo.id)).revision, origin: 'inspeccion',
     reason: 'Rehacer (prueba)', to_node: 1}), 201);
   const motivo = '😀'.repeat(500);
   assert.equal([...motivo].length, 500);

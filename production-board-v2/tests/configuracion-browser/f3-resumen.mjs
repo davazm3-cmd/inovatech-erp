@@ -1,13 +1,14 @@
 // Fase 3 · resumen lateral con datos reales: secciones cambiadas recientemente (revisión y autor) y últimos cambios de la auditoría.
 import assert from 'node:assert/strict';
 import { chromium, abrir, irA, shot, sql } from './pw.mjs';
+import { abrirModulo } from '../_modulos.mjs';
 const sufijo = Date.now().toString(36).slice(-5);
 const browser = await chromium.launch({ headless: true });
 const ok = (m) => console.log(`✔ ${m}`);
 const humano = (t) => t.charAt(0).toUpperCase() + t.slice(1).replace(/_/g, ' ');
 try {
   const { page, errores } = await abrir(browser, 'admin-lab');
-  await page.getByRole('button', { name: 'Configuración', exact: true }).click();
+  await abrirModulo(page, 'Configuración');
   await irA(page, 'Inteligencia de negocios');
   const tab = page.getByRole('region', { name: 'Parámetros del tablero' });
   await tab.locator('[data-scope]').waitFor();

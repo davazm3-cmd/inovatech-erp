@@ -8,7 +8,7 @@ import { MODULES, canSeeModule, pantallaInicio, puedeAbrir, botonVolver } from '
 import Sidebar, { SidebarContent } from '@/components/layout/Sidebar';
 import TopBar from '@/components/layout/TopBar';
 import { salirConGuarda } from '@/lib/guardaSalida';
-import ExecutiveBar, { modoBarra, leerPreferenciaBarra, guardarPreferenciaBarra } from '@/components/layout/ExecutiveBar';
+import ExecutiveBar from '@/components/layout/ExecutiveBar';
 import AvisoEntorno from '@/components/layout/AvisoEntorno';
 import AvisoConfiguracion from '@/components/layout/AvisoConfiguracion';
 import BarreraErrores from '@/components/layout/BarreraErrores';
@@ -119,7 +119,7 @@ function CargandoSobrePantalla({ activo }) {
 
 const DashboardPage = () => {
   const { enviarComando } = useCommand();
-  const { can, session } = useSession();
+  const { can } = useSession();
   const location = useLocation();
   const navigate = useNavigate();
   const tipoNavegacion = useNavigationType();
@@ -204,15 +204,6 @@ const DashboardPage = () => {
   // «Mi cuenta» pedida por la dirección se respeta (perfil y sesiones del dentista); desde ella, «Volver» lleva a su captura.
   const sinModulos = modules.length === 0 ? destinoSinModulos(captura, pedida?.module) : null;
 
-  // AUD-101: barra ejecutiva completa en Producción y Órdenes; compacta y plegable en los demás, con la preferencia de cada persona.
-  const usuario = session?.user_id;
-  const [barraDesplegada, setBarraDesplegada] = useState(() => leerPreferenciaBarra(usuario));
-  const alternarBarra = () => {
-    const siguiente = !barraDesplegada;
-    setBarraDesplegada(siguiente);
-    guardarPreferenciaBarra(usuario, siguiente);
-  };
-
   // Completar estación = avanzar al siguiente nodo de su ruta (el servidor aplica la compuerta de Calidad).
   const completeUnit = (unit, extra = {}) => comandoUP(enviarComando, `/produccion/unidades/${unit.uuid}/avance`, { expected_revision: unit.revision, ...extra }, {
     reload, ok: (r) => `${r.unit_code} → ${stationLabel(r.station)}`,
@@ -243,7 +234,7 @@ const DashboardPage = () => {
   const handleExecutiveNav = (kpiId) => {
     const map = {
       throughput: 'analitica', otd: 'analitica', leadTime: 'analitica', flowEff: 'analitica',
-      rework: 'retrabajos', wip: 'tablero', capacity: 'capacidad', slaRisk: 'riesgo-sla', constraint: 'restricciones',
+      rework: 'retrabajos', wip: 'tablero', capacity: 'capacidad', slaRisk: 'riesgo-sla', constraint: 'capacidad',
       duwot: 'analitica', forecast: 'analitica',
     };
     const key = map[kpiId] || 'tablero';
@@ -307,9 +298,11 @@ const DashboardPage = () => {
 
   const activeModuleData = MODULES.find((m) => m.id === activeModule);
   const verFlujo = op.permisos.verProduccion;
-  // AUD-128: en el teléfono (menos de 768 px) la barra va compacta en todos los módulos; lo aplica la propia barra (ExecutiveBar
-  // sigue el ancho de la pantalla), así cambiar de tamaño no vuelve a dibujar el módulo abierto.
-  const barra = modoBarra(activeModule, { desplegada: barraDesplegada, scrollCompacto: headerCompact });
+  // Rediseño de Órdenes (maqueta v2 aprobada por David, 2026-11-27): Órdenes no lleva panel lateral (su resumen se abre con el
+  // botón «Resumen») y la franja de indicadores y el aviso de ajustes pendientes solo se muestran en Producción.
+  // Producción tampoco lleva panel lateral (SPEC-PRODUCCION D-P1): sus indicadores van en la franja de arriba.
+  const sinPanel = activeModule === 'ordenes' || activeModule === 'produccion';
+  const enProduccion = activeModule === 'produccion';
   // H-108: Órdenes y Producción no tienen título propio en pantalla (su nombre ya está en la barra de módulos): se da uno para
   // lectores de pantalla. Los demás módulos ya tienen su h1.
   const tituloOculto = ['ordenes', 'produccion'].includes(activeModule) ? activeModuleData?.label : null;
@@ -330,11 +323,11 @@ const DashboardPage = () => {
         <title>LABDEN 2.0 · Sistema Operativo de Flujo · LAB INOVATECH</title>
         <meta
           name="description"
-          content="LABDEN 2.0: sistema operativo de flujo para laboratorios dentales. Órdenes, Producción como Torre de Control (Tablero de Flujo, Capacidad, Restricciones, Riesgo de Entrega), Equipos, Logística, Inventarios, Finanzas, Inteligencia Operacional, Dentistas y Configuración."
+          content="LABDEN 2.0: sistema operativo de flujo para laboratorios dentales. Órdenes, Producción (Tablero de flujo, Capacidad y cuellos de botella, Riesgo de entrega, Calidad), Equipos, Logística, Inventarios, Finanzas, Inteligencia Operacional, Dentistas y Configuración."
         />
       </Helmet>
 
-      <Sidebar
+      {!sinPanel && <Sidebar
         activeModule={activeModule}
         orders={orders}
         ordersSummary={op.ordersSummary}
@@ -344,7 +337,7 @@ const DashboardPage = () => {
         onSummaryFilter={handleSummaryFilter}
         onQuickNav={handleQuickNav}
         quickNav={quickNav}
-      />
+      />}
 
       <Sheet open={mobileNavOpen} onOpenChange={setMobileNavOpen}>
         <SheetContent side="left" className="w-72 p-0">
@@ -375,11 +368,13 @@ const DashboardPage = () => {
           onModuleChange={(id) => setActiveModule(id)}
           onOpenMobileNav={() => setMobileNavOpen(true)}
           onOpenCuenta={() => irA('cuenta')}
+          conMarca={sinPanel}
         />
-        {verFlujo && (
+        {verFlujo && enProduccion && (
           // AUD-65: los indicadores llevan a Producción solo si la sesión puede abrirla (quien lee Órdenes sin Producción los ve sin enlace).
           <ExecutiveBar kpis={flowModel.kpis} constraint={flowModel.constraint} onNavigate={abrirProduccion && handleExecutiveNav}
-            compact={barra.compacta} plegable={barra.plegable} onAlternar={alternarBarra} />
+            compact={headerCompact}
+            aviso={<AvisoConfiguracion compacto pendientes={op.configPendiente} can={can} onAbrir={(categoria) => abrir({ module: 'configuracion', tab: categoria })} />} />
         )}
         {op.status === 'error' && (
           <div className="flex items-center gap-2 border-b border-red-200 bg-red-50 px-4 py-2 text-xs text-red-800">
@@ -387,7 +382,7 @@ const DashboardPage = () => {
             <Button size="sm" variant="outline" className="ms-auto h-7 gap-1" onClick={reload}><RefreshCw className="h-3.5 w-3.5" /> Reintentar</Button>
           </div>
         )}
-        <AvisoConfiguracion pendientes={op.configPendiente} can={can} onAbrir={(categoria) => abrir({ module: 'configuracion', tab: categoria })} />
+        {enProduccion && !verFlujo && <AvisoConfiguracion pendientes={op.configPendiente} can={can} onAbrir={(categoria) => abrir({ module: 'configuracion', tab: categoria })} />}
         <ConfirmarSalida />
         {/* La región principal es siempre el mismo <main>, también en Mi cuenta: si el elemento cambiara según el módulo, React
             desmontaría la pantalla anterior al salir y no podría sostenerse mientras llega la siguiente (recargaSegura). */}
@@ -419,6 +414,8 @@ const DashboardPage = () => {
             onDeliverUnits={deliverUnits}
             onOpenConfiguracion={puedeAbrir('configuracion', null, can) ? () => abrir({ module: 'configuracion', tab: null }) : undefined}
             hayOrdenes={op.hayOrdenes}
+            ordersSummary={op.ordersSummary}
+            calculadoEn={op.calculadoEn?.ordenes}
           />
         ) : activeModule === 'produccion' ? (
           <ProduccionPage
@@ -442,6 +439,8 @@ const DashboardPage = () => {
             mostrarEntregadas={op.estructura?.settings?.['produccion.tablero']?.mostrar_entregadas === true}
             hayOrdenes={op.hayOrdenes}
             onOpenOrdenes={verOrdenesFiltradas ? () => setActiveModule('ordenes') : undefined}
+            calculadoEn={op.calculadoEn?.produccion}
+            onConfigurar={puedeAbrir('configuracion', null, can) ? (categoria) => abrir({ module: 'configuracion', tab: categoria }) : undefined}
           />
         ) : activeModule === 'inventarios' ? (
           <InventariosPage volver={volverDesde('inventarios')} quickNav={quickNav} flowModel={flowModel} />

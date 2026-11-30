@@ -2,7 +2,7 @@ import { useApiQuery } from '@/lib/useApi';
 import { KpiGrid, Section, VistaConsulta, AvisoSinDatos, money, instante, periodoTexto } from './shared.jsx';
 
 const TIPO = { clinic: 'Clínica', independent_dentist: 'Dentista independiente' };
-const ESTADO = { activo: 'Activo', prospecto: 'Prospecto', suspendido: 'Suspendido', inactivo: 'Inactivo' };
+const ESTADO = { activo: 'Activo', prospecto: 'Prospecto', suspendido: 'Suspendido', inactivo: 'Baja' };
 const ESTADO_TONE = {
   activo: 'border-emerald-200 bg-emerald-50 text-emerald-700',
   prospecto: 'border-sky-200 bg-sky-50 text-sky-700',

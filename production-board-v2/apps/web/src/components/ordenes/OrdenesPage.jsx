@@ -104,6 +104,7 @@ import { EntregaDialog } from '@/components/flow/DialogosFlujo';
 import OrdenDetalle from '@/components/produccion/OrdenDetalle';
 import { imprimirOrden, imprimirListado } from '@/components/ordenes/impresion';
 import ActualizadoHace from '@/components/layout/ActualizadoHace';
+import ResumenOrdenes from '@/components/ordenes/ResumenOrdenes';
 
 // Órdenes de trabajo — vista administrativa (listado) con datos del servidor. Las acciones (revisar, aprobar,
 // incorporar, cambiar datos, entregar) son comandos; la captura de órdenes nuevas vive en /ordenes.
@@ -142,7 +143,7 @@ const ChipCobranza = ({ ad, className, ...props }) => {
 };
 
 // `onOpenConfiguracion` (H-113): abre Configuración desde el estado vacío; sin él (la sesión no la ve) el botón no aparece.
-const OrdenesPage = ({ orders, summaryFilter, onClearSummaryFilter, onOpenProduccion, onOpenInventarios, orderFilter, onClearOrderFilter, flowModel, onReload, refreshing, onDeliverUnits, onOpenConfiguracion, hayOrdenes = null }) => {
+const OrdenesPage = ({ ordersSummary, calculadoEn, orders, summaryFilter, onClearSummaryFilter, onOpenProduccion, onOpenInventarios, orderFilter, onClearOrderFilter, flowModel, onReload, refreshing, onDeliverUnits, onOpenConfiguracion, hayOrdenes = null }) => {
   const { can, session } = useSession();
   // Acciones de captura (nueva orden, duplicar): solo con contexto de captura (ACC-01), como en la página de captura.
   const captura = useContextosCaptura();
@@ -447,44 +448,78 @@ const OrdenesPage = ({ orders, summaryFilter, onClearSummaryFilter, onOpenProduc
       </Helmet>
 
       <div className="kanban-scroll min-h-0 flex-1 overflow-y-auto px-3 py-3 sm:px-6 sm:py-4">
-        {/* ───────── Barra de filtros ───────── */}
-        {/* Móvil: apilado en dos filas. Escritorio: una sola fila con scroll horizontal. */}
-        <div className="flex flex-col gap-2 sm:flex-nowrap sm:items-center sm:gap-2 sm:overflow-x-auto sm:pb-0.5">
-          {/* Categorías — siempre visibles, scroll horizontal en móvil */}
-          <div className="flex shrink-0 items-center gap-1 overflow-x-auto rounded-full border bg-card p-1 no-scrollbar sm:overflow-visible">
-            {CATEGORY_TABS.map((t) => (
-              <button
-                key={t.id}
-                type="button"
-                onClick={() => setCategory(t.id)}
-                className={cn(
-                  'whitespace-nowrap rounded-full px-3.5 py-1.5 text-xs font-medium transition-colors',
-                  category === t.id
-                    ? 'bg-primary text-primary-foreground shadow-sm'
-                    : 'text-muted-foreground hover:bg-muted hover:text-foreground',
-                )}
-              >
-                {t.label}
-              </button>
-            ))}
+        {/* Rediseño de Órdenes (maqueta v2 aprobada por David, 2026-11-27). Arriba: «Nueva orden» y la búsqueda. Debajo, en una
+            tarjeta: los estados como pestañas, una fila de filtros con nombre (Tipo, Prioridad, Más filtros), «Sin avance», «Resumen»
+            y «Actualizar», y la frase de qué se está mostrando con «Quitar filtros». */}
+        <div className="flex flex-wrap items-center gap-2 sm:gap-3">
+          {captura.puedeCapturar && (
+            <Button className="h-10 shrink-0 gap-1.5 px-4 text-sm font-semibold" onClick={handleNewOrder}>
+              <Plus className="h-4 w-4" />
+              Nueva orden
+            </Button>
+          )}
+          <div className="relative min-w-0 flex-1 sm:max-w-xl">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Buscar orden, paciente o dentista…"
+              className="h-10 bg-card pl-9 text-sm"
+            />
+          </div>
+        </div>
+
+        <div className="mt-3 rounded-xl border bg-card sm:mt-4">
+          {/* Estados como pestañas de carpeta; un contador en cero se ve en gris. */}
+          <div className="flex items-end gap-1 overflow-x-auto border-b px-3 pt-2 no-scrollbar" role="group" aria-label="Estado de la orden">
+            {ESTADO_GENERAL_TABS.map((t) => {
+              const activa = tab === t.id;
+              const n = counts[t.id] ?? 0;
+              return (
+                <button
+                  key={t.id}
+                  type="button"
+                  aria-pressed={activa}
+                  onClick={() => { setTab(t.id); if (onClearSummaryFilter) onClearSummaryFilter(); }}
+                  className={cn(
+                    '-mb-px flex shrink-0 items-center whitespace-nowrap rounded-t-lg border border-b-0 px-3 py-2 text-[13px] font-medium transition-colors',
+                    activa
+                      ? 'border-border bg-background text-primary shadow-[inset_0_2px_0_hsl(var(--primary))]'
+                      : 'border-transparent text-muted-foreground hover:bg-muted/60 hover:text-foreground',
+                  )}
+                >
+                  {t.label}
+                  <span
+                    className={cn(
+                      'ml-1.5 rounded-full px-1.5 py-0.5 font-mono text-[11px] font-semibold',
+                      activa ? 'bg-primary text-primary-foreground' : n > 0 ? 'bg-muted text-foreground' : 'bg-transparent text-muted-foreground',
+                    )}
+                  >
+                    {n}
+                  </span>
+                </button>
+              );
+            })}
           </div>
 
-          {/* Fila de acciones: búsqueda + filtros + nueva orden */}
-          <div className="flex items-center gap-2">
-            <div className="relative min-w-0 flex-1 sm:max-w-md">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-              <Input
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="Buscar orden, paciente o dentista…"
-                className="h-9 rounded-full bg-card pl-9"
-              />
-            </div>
+          {/* Fila de filtros */}
+          <div className="flex flex-wrap items-center gap-2 px-3 py-2.5">
+            <Select value={category} onValueChange={setCategory}>
+              <SelectTrigger className="h-9 w-auto shrink-0 gap-1.5 bg-card text-[13px]" aria-label="Tipo de trabajo">
+                <span className="text-muted-foreground">Tipo:</span>
+                <span className={cn('font-semibold', category !== 'all' && 'text-primary')}>{CATEGORY_TABS.find((c) => c.id === category)?.label ?? 'Todos'}</span>
+              </SelectTrigger>
+              <SelectContent>
+                {CATEGORY_TABS.map((c) => (
+                  <SelectItem key={c.id} value={c.id}>{c.label}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
 
-            {/* Prioridad — inline solo en escritorio */}
             <Select value={priority} onValueChange={setPriority}>
-              <SelectTrigger className="hidden h-9 w-[9.5rem] shrink-0 rounded-full bg-card sm:flex">
-                <SelectValue placeholder="Prioridad" />
+              <SelectTrigger className="h-9 w-auto shrink-0 gap-1.5 bg-card text-[13px]" aria-label="Prioridad">
+                <span className="text-muted-foreground">Prioridad:</span>
+                <span className={cn('font-semibold', priority !== 'all' && 'text-primary')}>{priority === 'all' ? 'Toda' : PRIORITIES[priority]?.label}</span>
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">Toda prioridad</SelectItem>
@@ -505,13 +540,10 @@ const OrdenesPage = ({ orders, summaryFilter, onClearSummaryFilter, onOpenProduc
                   variant="outline"
                   size="sm"
                   aria-label="Filtros adicionales"
-                  className={cn(
-                    'h-9 shrink-0 gap-1.5 rounded-full bg-card px-3 text-xs',
-                    extraFiltersCount > 0 && 'border-primary/40 text-primary',
-                  )}
+                  className={cn('h-9 shrink-0 gap-1.5 bg-card text-[13px]', extraFiltersCount > 0 && 'border-primary/40 text-primary')}
                 >
-                  <SlidersHorizontal className="h-3.5 w-3.5" />
-                  <span className="sm:hidden">Filtros</span>
+                  <SlidersHorizontal className="h-4 w-4" />
+                  Más filtros
                   {extraFiltersCount > 0 && (
                     <span className="ml-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-semibold text-primary-foreground">
                       {extraFiltersCount}
@@ -519,60 +551,56 @@ const OrdenesPage = ({ orders, summaryFilter, onClearSummaryFilter, onOpenProduc
                   )}
                 </Button>
               </PopoverTrigger>
-              <PopoverContent align="end" className="w-72 p-0">
+              <PopoverContent align="start" className="w-72 p-0">
                 <FiltersBody />
               </PopoverContent>
             </Popover>
 
-            <Button variant="ghost" size="sm" className="h-9 shrink-0 rounded-full px-2.5 text-xs" onClick={retry} title={horaFoto ? `Corte ${new Date(horaFoto).toLocaleTimeString('es-MX')}` : 'Actualizar'} aria-label="Actualizar">
-              <RefreshCw className={cn('h-3.5 w-3.5', refreshing && 'animate-spin')} />
-            </Button>
-            {captura.puedeCapturar && (
-              <Button size="sm" className="h-9 shrink-0 gap-1.5 rounded-full text-xs" onClick={handleNewOrder}>
-                <Plus className="h-3.5 w-3.5" />
-                <span className="hidden sm:inline">Nueva orden</span>
-                <span className="sm:hidden">Nueva</span>
+            {/* D2 (b): órdenes aprobadas con reservas que llevan los días configurados sin avance. */}
+            {can('ordenes.revisar', 'ordenes.cancelar') && (
+              <Button size="sm" variant="outline" className="h-9 shrink-0 gap-1.5 border-amber-300 bg-amber-50 text-[13px] text-amber-900 hover:bg-amber-100" onClick={() => setSinAvance(true)} data-testid="abrir-sin-avance">
+                <Hourglass className="h-4 w-4" /> Sin avance
               </Button>
             )}
-          </div>
-        </div>
 
-        {/* ───────── Tabs de estado general ───────── */}
-        <div className="mt-3 flex gap-2 overflow-x-auto pb-1 no-scrollbar sm:mt-4 sm:flex-wrap sm:overflow-visible">
-          <div className="flex items-center gap-1 rounded-lg border bg-card p-1">
-            {ESTADO_GENERAL_TABS.map((t) => (
-              <button
-                key={t.id}
-                type="button"
-                onClick={() => { setTab(t.id); if (onClearSummaryFilter) onClearSummaryFilter(); }}
-                className={cn(
-                  'whitespace-nowrap rounded-md border border-transparent px-3 py-1.5 text-xs font-medium transition-colors',
-                  tab === t.id
-                    ? (t.id === 'all' || t.id === 'borradores' ? 'bg-primary text-primary-foreground shadow-sm' : ESTADOS_GENERALES[t.id]?.tabActive)
-                    : (t.id === 'all' || t.id === 'borradores'
-                      ? 'text-muted-foreground hover:bg-muted hover:text-foreground'
-                      : ESTADOS_GENERALES[t.id]?.tab),
-                )}
-              >
-                {t.label}
-                <span
-                  className={cn(
-                    'ml-1.5 rounded-full px-1.5 py-0.5 text-[10px] font-semibold',
-                    // H-109: el contador de la pestaña activa, blanco con texto primario (con blanco translúcido quedaba en 3.3:1).
-                    tab === t.id ? 'bg-primary-foreground text-primary' : 'bg-muted text-muted-foreground',
-                  )}
-                >
-                  {counts[t.id] ?? 0}
-                </span>
-              </button>
-            ))}
+            <div className="ml-auto flex items-center gap-2">
+              <ResumenOrdenes summary={ordersSummary} calculadoEn={calculadoEn} estadoActivo={tab}
+                onElegir={(key) => { setTab(key); if (onClearSummaryFilter) onClearSummaryFilter(); }} />
+              <Button variant="ghost" size="sm" className="h-9 shrink-0 gap-1.5 px-2.5 text-[13px] text-muted-foreground" onClick={retry}
+                title={horaFoto ? `Corte ${new Date(horaFoto).toLocaleTimeString('es-MX')}` : 'Actualizar'} aria-label="Actualizar">
+                <RefreshCw className={cn('h-4 w-4', refreshing && 'animate-spin')} />
+                {pagina.cut?.calculado_en && <ActualizadoHace iso={pagina.cut.calculado_en} className="hidden md:inline" />}
+              </Button>
+            </div>
           </div>
-          {/* D2 (b): órdenes aprobadas con reservas que llevan los días configurados sin avance. */}
-          {can('ordenes.revisar', 'ordenes.cancelar') && (
-            <Button size="sm" variant="outline" className="h-9 gap-1.5 text-xs" onClick={() => setSinAvance(true)} data-testid="abrir-sin-avance">
-              <Hourglass className="h-3.5 w-3.5" /> Sin avance
-            </Button>
-          )}
+
+          {/* Qué se está mostrando, en palabras. */}
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t bg-muted/30 px-4 py-2 text-[13px]" data-testid="ordenes-mostrando">
+            {tab === 'all' && !hasActiveFilters ? (
+              <span className="text-muted-foreground">
+                Mostrando las {pagina.data?.total ?? 0} {pagina.data?.total === 1 ? 'orden' : 'órdenes'}
+              </span>
+            ) : (
+              <span>
+                <span className="text-muted-foreground">Mostrando: </span>
+                <span className="font-semibold">
+                  {[
+                    activeTabLabel,
+                    category !== 'all' ? CATEGORY_TABS.find((c) => c.id === category)?.label : null,
+                    priority !== 'all' ? `Prioridad ${PRIORITIES[priority]?.label?.toLowerCase()}` : null,
+                    search.trim() ? `«${search.trim()}»` : null,
+                    extraFiltersCount - (priority !== 'all' ? 1 : 0) > 0 ? `${extraFiltersCount - (priority !== 'all' ? 1 : 0)} filtro(s) más` : null,
+                  ].filter(Boolean).join(' · ')}
+                </span>
+              </span>
+            )}
+            {(tab !== 'all' || hasActiveFilters) && (
+              <button type="button" className="font-medium text-primary underline-offset-2 hover:underline"
+                onClick={() => { clearFilters(); setTab('all'); if (onClearSummaryFilter) onClearSummaryFilter(); }}>
+                Quitar filtros
+              </button>
+            )}
+          </div>
         </div>
         <OrdenesSinAvance open={sinAvance} onOpenChange={setSinAvance} onAbrir={(id) => { setSinAvance(false); setSelectedId(id); }} />
 

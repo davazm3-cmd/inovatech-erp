@@ -26,6 +26,7 @@ import {chromium} from 'playwright';
 import {demandSnapshot} from '../apps/api/src/inventory.js';
 import {almacenPredeterminado} from '../apps/api/src/almacen.js';
 
+import {abrirModulo} from './_modulos.mjs';
 const env = process.env;
 const DB = env.ERP_DB_NAME || '';
 if (!/^innovatech_erp_local_test_[a-z0-9_]{1,40}$/.test(DB)) {
@@ -491,7 +492,7 @@ test('espera · el despachador de la API lleva los eventos a cuarentena con 5 in
 test('B01 · navegación desde el tablero, bandeja y detalle coinciden con la API y PostgreSQL; el error crudo no se muestra', {timeout: 120000}, async () => {
   const page = adm.page;
   await page.goto(`${BASE}/`);
-  await page.getByRole('button', {name: 'Inventarios'}).first().click();
+  await abrirModulo(page, 'Inventarios');
   await page.getByTestId('inv-cuarentena-eventos').click();
   await page.waitForURL(/\/inventario\/cuarentena$/);
   const tray = region(page, 'Bandeja de cuarentena');
@@ -678,7 +679,7 @@ test('F5-A · sin concesión: la navegación no ofrece la pantalla y el servidor
 test('F5-B · concesión desde Configuración (interfaz): acceso y autorización permitidos; procesamiento por el despachador, reservas y auditoría', {timeout: 120000}, async () => {
   const p = admCmd.page;
   await p.goto(`${BASE}/`);
-  await p.getByRole('button', {name: 'Configuración', exact: true}).click();
+  await abrirModulo(p, 'Configuración');
   await p.getByRole('complementary').filter({has: p.getByPlaceholder('Buscar configuración…')}).getByRole('button', {name: 'Usuarios, roles y permisos', exact: true}).click();
   const usuarios = p.getByRole('region', {name: 'Usuarios del laboratorio'});
   await usuarios.getByRole('button', {name: 'Acciones de Luis Torres · Coordinación SINTÉTICO'}).click();

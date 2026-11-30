@@ -15,13 +15,11 @@ export const AMBITOS = {
   'inventario.costeo': {modulo: 'inventarios', titulo: 'Método de costeo del inventario',
     leer: ['inventario.costos', 'configuracion.leer', 'finanzas.leer'], escribir: [...ESCRIBIR, 'finanzas.configurar'],
     esquema: z.strictObject({metodo: z.enum(['estandar', 'promedio_ponderado', 'identificado_por_lote']), moneda: z.literal('MXN')})},
-  // Ventana de «por caducar» y umbral de criticidad (días antes del vencimiento, fecha del laboratorio).
+  // CX-01 (David, 2026-11-28; INV-12 inciso a): el material no caduca, así que no hay ventana de «por caducar» ni umbral crítico.
   // D18 (David, 2026-10-04): categorías de artículos que no caducan. Sus lotes pueden recibirse sin fecha y quedan «no
   // caduca» (dominio/caducidad.js), distinto de «sin dato». Las demás categorías siguen exigiendo la fecha.
   'inventario.caducidad': {modulo: 'inventarios', titulo: 'Caducidad de lotes', leer: LEER, escribir: ESCRIBIR,
-    esquema: z.strictObject({ventana_dias: entero(1, 730), umbral_critico_dias: entero(0, 365),
-      categorias_sin_caducidad: z.array(z.string().trim().min(1).max(40)).max(100).default([])})
-      .refine(v => v.umbral_critico_dias <= v.ventana_dias, 'el umbral crítico no puede superar la ventana')
+    esquema: z.strictObject({categorias_sin_caducidad: z.array(z.string().trim().min(1).max(40)).max(100).default([])})
       .refine(v => new Set(v.categorias_sin_caducidad).size === v.categorias_sin_caducidad.length, 'hay categorías repetidas')},
   // Clasificación de reorden: consumo promedio diario sobre N días (cobertura) y umbral crítico como % del mínimo.
   'inventario.reorden': {modulo: 'inventarios', titulo: 'Reorden', leer: LEER, escribir: [...ESCRIBIR, 'inventario.comprar'],

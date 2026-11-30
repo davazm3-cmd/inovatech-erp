@@ -17,6 +17,7 @@ import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import pg from 'pg';
 import {chromium, firefox} from 'playwright';
+import {abrirModulo, modulosVisibles} from './_modulos.mjs';
 
 const env = process.env;
 const DB = env.ERP_DB_NAME || '';
@@ -73,9 +74,9 @@ const comando = (page, path, body) => page.evaluate(async ({path, body}) => {
 }, {path, body});
 const ok = (r, status = 200) => {assert.equal(r.status, status, JSON.stringify(r.body)); return r.body;};
 const titulo = (page, nombre) => page.getByRole('heading', {name: nombre, exact: true, level: 1});
-const modulos = async page => (await page.locator('nav[aria-label="Módulos principales"]').getByRole('button').allInnerTexts()).map(t => t.trim()).filter(Boolean);
+const modulos = page => modulosVisibles(page);
 const irModulo = async (page, nombre) => {
-  await page.locator('nav[aria-label="Módulos principales"]').getByRole('button', {name: nombre}).click();
+  await abrirModulo(page, nombre, {exact: false});
   await titulo(page, nombre).waitFor({timeout: 15000});
 };
 const seleccionada = async (page, testId) => page.waitForFunction(id => document.querySelector(`[data-testid="${id}"]`)?.getAttribute('aria-selected') === 'true',
@@ -193,7 +194,7 @@ test('AUD-75 · con varias clínicas, o con clínica y cuenta propia, primero ap
 });
 
 test('AUD-75 · sin permiso para Finanzas › Estados de cuenta (Recepción) o sin ningún vínculo activo, el botón no aparece', async () => {
-  // 1. Recepción de fábrica ve Dentistas, pero no abre Estados de cuenta (sin finanzas.leer).
+  // 1. Recepción en la semilla de desarrollo ve Dentistas, pero no abre Estados de cuenta (sin finanzas.leer).
   const rec = await login('recepcion');
   const caps = (await rec.page.evaluate(() => fetch('/api/v1/session').then(r => r.json()))).lab_capabilities;
   assert.ok(caps.includes('dentistas.leer') && !caps.includes('finanzas.leer'));

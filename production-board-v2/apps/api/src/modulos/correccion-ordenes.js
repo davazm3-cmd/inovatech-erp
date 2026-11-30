@@ -284,7 +284,7 @@ export async function registrar({app, pool, config}) {
       material_pending: material.pendiente}};
   }
 
-  app.patch('/api/v1/orders/:id', async (req, reply) => {
+  app.patch('/api/v1/orders/:id', {config:{acceso:{sesion:'corrección de la orden según su contexto (authorize del comando)'}}}, async (req, reply) => {
     await preautorizar(pool, config, req);
     const {id} = parse(z.strictObject({id: uuid}), req.params ?? {});
     const body = parse(cuerpoCorregirOrden, req.body), key = parse(uuid, req.headers['idempotency-key']);

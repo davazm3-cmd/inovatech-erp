@@ -12,6 +12,7 @@ import {existsSync, readFileSync, statSync} from 'node:fs';
 import {extname, join, normalize} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {chromium} from 'playwright';
+import {abrirModulo, modulosVisibles} from './_modulos.mjs';
 
 const env = process.env;
 if (!/^innovatech_erp_local_test_[a-z0-9_]{1,40}$/.test(env.ERP_DB_NAME || '')) throw new Error('Exige ERP_DB_NAME=innovatech_erp_local_test_<caso>.');
@@ -97,12 +98,12 @@ test('web compilada con CSP (frame-ancestors none), Referrer-Policy y X-Frame-Op
   // Recorrido: cada módulo y sus pestañas.
   const nav = page.locator('nav[aria-label="Módulos principales"]');
   await nav.getByRole('button').first().waitFor({timeout: 20000});
-  const modulos = (await nav.getByRole('button').allInnerTexts()).map(t => t.trim()).filter(Boolean);
+  const modulos = await modulosVisibles(page);
   assert.ok(modulos.length >= 8, modulos.join(', '));
   let pestañas = 0;
   for (const modulo of modulos) {
     lugar = modulo;
-    await nav.getByRole('button', {name: modulo, exact: true}).click();
+    await abrirModulo(page, modulo);
     await page.waitForTimeout(900);
     const tabs = page.locator('[role="tab"], [data-tab], nav[aria-label="Categorías de configuración"] button');
     const n = Math.min(await tabs.count(), 12);
@@ -115,7 +116,7 @@ test('web compilada con CSP (frame-ancestors none), Referrer-Policy y X-Frame-Op
   }
   // Un diálogo (portal de Radix) y avisos.
   lugar = 'Configuración › Usuarios › Invitar';
-  await nav.getByRole('button', {name: 'Configuración', exact: true}).click();
+  await abrirModulo(page, 'Configuración');
   await page.getByRole('complementary').filter({has: page.getByPlaceholder('Buscar configuración…')}).getByRole('button', {name: 'Usuarios, roles y permisos', exact: true}).click();
   await page.getByRole('region', {name: 'Usuarios del laboratorio'}).getByRole('button', {name: 'Invitar usuario'}).click();
   await page.getByRole('dialog').getByText('Este sistema no envía correos').waitFor();
@@ -131,7 +132,7 @@ test('web compilada con CSP (frame-ancestors none), Referrer-Policy y X-Frame-Op
   lugar = 'Órdenes › Imprimir';
   const ordenes = modulos.find(m => /Órdenes/.test(m));
   if (ordenes) {
-    await nav.getByRole('button', {name: ordenes, exact: true}).click();
+    await abrirModulo(page, ordenes);
     // «Imprimir / PDF» no hace nada mientras la lista carga (OrdenesPage, handleExport): se espera a que esté lista, con su
     // primera fila y «Actualizar listado» habilitado, antes de abrir el menú.
     await page.locator('#contenido table tbody tr').first().waitFor({timeout: 30000});

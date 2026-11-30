@@ -8,7 +8,7 @@ import { useApiQuery } from '@/lib/useApi';
 import { api, command } from '@/lib/api';
 import { FLOW_COSTS } from '@/data/flow';
 import { fmtMXN, fmtHours } from '@/lib/flow';
-import { FlowKpi, SectionHeader, FlowNote, ChartTip, CHART, SlaChip } from '@/components/flow/shared';
+import { FlowKpi, SectionHeader, ChartTip, CHART, SlaChip } from '@/components/flow/shared';
 import { filaEconomia } from './economiaFlujo';
 
 // ── Economía de Flujo · Rentabilidad por Unidad de Producción ────────────────────────────────────────────────────
@@ -17,12 +17,14 @@ import { filaEconomia } from './economiaFlujo';
 // cuando la UP ya los tiene (consumos valorados por Inventarios con todos sus costos; participaciones de destajo
 // calculadas, GET /finanzas/rentabilidad/unidades); si no, se estiman con finanzas.estimaciones_flujo y se rotulan
 // «est.». Sin permiso o sin configuración, el valor se muestra como «—» (nunca un supuesto).
+// Sin notas con fórmulas en pantalla (SPEC-PRODUCCION D-P7, David 2026-11-28): margen = ingreso − material − mano de obra −
+// retrabajo − retraso; retraso = días de atraso × costo de demora por UP y día; el cálculo vive en economiaFlujo.js.
 
 const AXIS = { fontSize: 11, fill: CHART.muted }; // H-109: ejes a 11 px
 const v = (n) => (n === null || n === undefined || Number.isNaN(n) ? '—' : fmtMXN(n));
 const Origen = ({ real }) => (
   <span className={cn('ms-1 rounded px-1 text-[10px] font-sans font-medium', real ? 'bg-emerald-50 text-emerald-700' : 'bg-muted text-muted-foreground')}
-    title={real ? 'Costo real registrado a la fecha' : 'Estimación configurada (finanzas.estimaciones_flujo)'}>{real ? 'real' : 'est.'}</span>
+    title={real ? 'Costo real registrado a la fecha' : 'Estimación configurada'}>{real ? 'real' : 'est.'}</span>
 );
 
 // El modelo del tablero ya no trae las UP (paginación de Producción, 067d408): se pide el corte del tablero completo,
@@ -111,7 +113,7 @@ const FlowEconomics = ({ model, onConfigurar }) => {
     <div className="flex-1 space-y-5 overflow-y-auto px-4 py-4 sm:px-6">
       <SectionHeader
         title="Economía de Flujo"
-        description="Rentabilidad por Unidad de Producción en proceso · ingreso real de la orden, material y mano de obra reales donde ya existen (el resto estimado y rotulado), retrabajos y riesgo del flujo real · no es contabilidad"
+        description="Rentabilidad por Unidad de Producción en proceso · no es contabilidad"
       />
 
       {(!estimaciones || !costos || sinIngreso) && (
@@ -128,16 +130,16 @@ const FlowEconomics = ({ model, onConfigurar }) => {
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
         <FlowKpi label="Margen en proceso (real + est.)" value={v(totals.margen)} sub={totals.margen !== null ? `${totals.conMargen} UP · ${totals.margenPct ?? '—'}% del ingreso` : `${rows.length} UP · sin estimación`} icon={TrendingUp} tone="emerald" />
         <FlowKpi label="Costo del retrabajo" value={v(totals.retrabajo)} sub={costos ? `${fmtMXN(costos.costoRetrabajoPU)} por retrabajo` : 'Sin costos de referencia'} icon={RotateCcw} tone={totals.retrabajo > 0 ? 'amber' : undefined} />
-        <FlowKpi label="Costo de retraso" value={v(totals.demora)} sub="UP con atraso · días × costo de demora" icon={Hourglass} tone={totals.demora > 0 ? 'red' : undefined} />
-        <FlowKpi label="Costo de restricción" value={v(totals.restriccion)} sub={c ? `${c.label} · ${c.impactoUnidadesDia} UP/día` : '—'} icon={AlertTriangle} tone="red" />
-        <FlowKpi label="Costo de Retraso total" value={v(totals.cod)} sub="Σ estaciones · por día" icon={Coins} />
+        <FlowKpi label="Costo de retraso" value={v(totals.demora)} sub="UP con atraso" icon={Hourglass} tone={totals.demora > 0 ? 'red' : undefined} />
+        <FlowKpi label="Costo del cuello de botella" value={v(totals.restriccion)} sub={c ? `${c.label} · ${c.impactoUnidadesDia} UP/día` : '—'} icon={AlertTriangle} tone="red" />
+        <FlowKpi label="Costo de Retraso total" value={v(totals.cod)} sub="por día" icon={Coins} />
       </div>
 
       <div className="rounded-xl border bg-card">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-3">
           <div>
             <p className="text-[12px] font-semibold">Rentabilidad por Unidad de Producción</p>
-            <p className="text-[11px] text-muted-foreground">Ingreso − material − mano de obra − retrabajo − retraso · «real» = costo registrado a la fecha; «est.» = estimación configurada</p>
+            <p className="text-[11px] text-muted-foreground">Margen de cada unidad en proceso · «real» o «est.»</p>
           </div>
           <button type="button" onClick={() => setSortDir((d) => (d === 'desc' ? 'asc' : 'desc'))}
             className="inline-flex items-center gap-1.5 rounded-md border bg-card px-2 py-1 text-[11px] font-medium text-muted-foreground hover:text-foreground">
@@ -257,13 +259,12 @@ const FlowEconomics = ({ model, onConfigurar }) => {
 
         <div className="rounded-xl border border-red-200 bg-card xl:col-span-2">
           <div className="border-b px-4 py-3">
-            <p className="text-[12px] font-semibold">Costo de restricción</p>
-            <p className="text-[11px] text-muted-foreground">Producción perdida en la restricción = producción perdida del sistema</p>
+            <p className="text-[12px] font-semibold">Costo del cuello de botella</p>
           </div>
           {c ? (
             <div className="space-y-3 p-4">
               <div className="flex items-baseline justify-between">
-                <p className="text-[11px] text-muted-foreground">Restricción activa</p>
+                <p className="text-[11px] text-muted-foreground">Cuello de botella</p>
                 <p className="text-sm font-bold">{c.label} <span className="font-mono text-[11px] font-normal text-muted-foreground">score {c.constraintScore}</span></p>
               </div>
               <div className="grid grid-cols-2 gap-2">
@@ -300,22 +301,15 @@ const FlowEconomics = ({ model, onConfigurar }) => {
               )}
               <p className="text-[11px] leading-relaxed text-muted-foreground">
                 Espera promedio en {c.label}: <span className="font-mono text-foreground">{fmtHours(c.waitH)}</span>.
-                {costos ? ` Una hora de la restricción cuesta ${fmtMXN(costos.costoHoraRestriccion)} (costo de referencia configurado).` : ''}
+                {costos ? ` Una hora del cuello de botella cuesta ${fmtMXN(costos.costoHoraRestriccion)} (costo de referencia configurado).` : ''}
               </p>
             </div>
           ) : (
-            <p className="px-4 py-8 text-center text-xs text-muted-foreground">Sin restricción activa.</p>
+            <p className="px-4 py-8 text-center text-xs text-muted-foreground">Sin cuello de botella.</p>
           )}
         </div>
       </div>
 
-      <FlowNote>
-        Material «real» = consumos de la UP valorados con el método de Inventarios (todos con costo); mano de obra «real» = líneas de nómina de destajo de sus participaciones
-        (todas calculadas). Ambos son a la fecha: la UP sigue en proceso. Donde aún no hay costo registrado se estima («est.»): material = % del ingreso por línea y mano de
-        obra = minutos de proceso × costo por minuto (finanzas.estimaciones_flujo); retrabajo, retraso y restricción con los costos de referencia de produccion.costos.
-        Retraso = días de atraso × costo de demora por UP y día; una UP en riesgo sin atraso no suma, porque el costo esperado de su retraso no está configurado.
-        No es conciliación contable; el margen con costos reales de órdenes completas está en «Rentabilidad por orden».
-      </FlowNote>
     </div>
   );
 };

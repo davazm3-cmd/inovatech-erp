@@ -19,6 +19,8 @@ import pg from 'pg';
 import {chromium} from 'playwright';
 import {guides as GUIDES} from '../shared/dental-catalog.mjs';
 
+import {BUSCAR_ORDENES} from './_produccion.mjs';
+import {abrirModulo} from './_modulos.mjs';
 const env = process.env;
 const DB = env.ERP_DB_NAME || '';
 if (!/^innovatech_erp_local_test_[a-z0-9_]{1,40}$/.test(DB)) {
@@ -222,8 +224,8 @@ test('personal del laboratorio en el tablero (técnico, coordinación, calidad):
   }
   // En pantalla (técnico): Órdenes de trabajo → la orden → Detalle completo → Resumen.
   const {page, errores} = sesiones[0];
-  await page.getByRole('button', {name: 'Órdenes de trabajo'}).first().click();
-  await page.getByPlaceholder('Buscar orden, paciente o dentista…').fill(folio);
+  await abrirModulo(page, 'Órdenes de trabajo');
+  await page.getByPlaceholder(BUSCAR_ORDENES).fill(folio);
   await page.locator('table tbody tr').filter({hasText: folio}).first().click();
   await page.getByRole('dialog').filter({hasText: folio}).getByRole('button', {name: /Detalle completo/}).click();
   const aviso = page.getByText(/Detalle clínico de la captura \(dientes, colores, instrucciones\)/);

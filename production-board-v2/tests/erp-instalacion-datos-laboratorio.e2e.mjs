@@ -12,10 +12,12 @@ import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import pg from 'pg';
 import {chromium, firefox} from 'playwright';
+import {abrirModulo} from './_modulos.mjs';
 import {createServer} from 'vite';
 import {createApp} from '../apps/api/src/app.js';
 import {cargarConfig, ownerDb} from '../apps/api/src/config.js';
 import {digest, secret} from '../apps/api/src/security.js';
+import {AJUSTES_DE_FABRICA} from '../apps/api/src/ajustes-fabrica.js';
 
 const config = cargarConfig();
 if (config.environment !== 'desarrollo' || !/^innovatech_erp_local_test_[a-z0-9_]{1,40}$/.test(config.db.database)) {
@@ -31,9 +33,11 @@ let browser, app, sesion, vite, CATEGORIAS;
 
 before(async () => {
   const [{usuarios, catalogo, ajustes}] = await q(`SELECT (SELECT count(*) FROM users WHERE system_kind IS NULL)::int AS usuarios,(SELECT count(*) FROM catalog_items)::int AS catalogo,
-    (SELECT count(*) FROM settings_versions WHERE scope<>'accesos.politica')::int AS ajustes`);
-  // La instalación solo deja «accesos.politica» (invitaciones encendidas, 2026-10-23); ningún otro ajuste.
-  if (usuarios !== 1 || catalogo !== 0 || ajustes !== 0) throw new Error('Esta suite exige un laboratorio recién instalado: arnés con --instalar.');
+    (SELECT coalesce(array_agg(DISTINCT scope ORDER BY scope),'{}') FROM settings_versions) AS ajustes`);
+  // La instalación deja solo «accesos.politica» (invitaciones encendidas, 2026-10-23) y los tres ajustes de fábrica de CAP-04
+  // (ajustes-fabrica.js, 2026-11-27); ningún otro ajuste.
+  const esperados = ['accesos.politica', ...Object.keys(AJUSTES_DE_FABRICA)].sort();
+  if (usuarios !== 1 || catalogo !== 0 || JSON.stringify(ajustes) !== JSON.stringify(esperados)) throw new Error('Esta suite exige un laboratorio recién instalado: arnés con --instalar.');
   const [{id: lab}] = await q('SELECT id FROM laboratory_context');
   const [{id: admin}] = await q('SELECT id FROM users WHERE system_kind IS NULL');
   app = await createApp(config, {planificador: {iniciar: false}});
@@ -67,11 +71,13 @@ async function entrar() {
   await page.getByTestId('aviso-entorno').waitFor({timeout: 30000});
   return {context, page, errores};
 }
-const modulo = (page, nombre) => page.locator('nav[aria-label="Módulos principales"]').getByRole('button', {name: nombre, exact: true}).click();
+const modulo = (page, nombre) => abrirModulo(page, nombre);
 // Recuadro que debe llevar cada sección en una instalación nueva; null = la sección no está vacía (usuarios, avisos, bitácora…).
 function recuadroEsperado(s) {
   // La instalación deja la política de acceso con las invitaciones encendidas (2026-10-23): ya trae valor, sin recuadro.
   if (s.id === 'politica-acceso') return null;
+  // La instalación también carga los ajustes de fábrica (AJUSTES_DE_FABRICA): esos ámbitos ya no están vacíos.
+  if (s.kind === 'ambito' && s.scope in AJUSTES_DE_FABRICA) return null;
   if (s.kind === 'ambito') return `aviso-datos-${s.id}`;
   if (s.kind === 'vista' && s.view === 'planificador') return 'aviso-datos-planificador';
   if ((s.kind === 'vista' || s.kind === 'catalogo') && s.datosLaboratorio) return `aviso-datos-${s.id}`;
@@ -88,6 +94,18 @@ test('H-48: en una instalación nueva cada pantalla vacía que pide datos del la
       await lateral.getByRole('button', {name: c.label, exact: true}).click();
       for (const s of c.sections) {
         const id = recuadroEsperado(s);
+        if (s.kind === 'ambito' && s.scope in AJUSTES_DE_FABRICA) {
+          // Contraria: con valores de fábrica cargados el recuadro NO aparece y la pantalla no está vacía.
+          const regionF = page.getByRole('region', {name: s.title, exact: true});
+          await regionF.first().waitFor({timeout: 20000});
+          assert.equal(await page.getByTestId(`aviso-datos-${s.id}`).count(), 0, `${c.label} › ${s.title}: trae valores de fábrica, no debe llevar el recuadro`);
+          assert.ok((await regionF.first().innerText()).trim().length > s.title.length, `${s.title}: la pantalla no debe estar vacía`);
+          if (s.scope === 'clientes.estados') {
+            const valores = await regionF.first().locator('input,textarea').evaluateAll(els => els.map(e => e.value));
+            for (const {descripcion} of Object.values(AJUSTES_DE_FABRICA['clientes.estados'])) assert.ok(valores.includes(descripcion), `${s.title}: falta la descripción de fábrica «${descripcion}»`);
+          }
+          continue;
+        }
         if (!id) continue;
         const region = page.getByRole('region', {name: s.title, exact: true});
         await region.getByTestId(id).first().waitFor({timeout: 20000}).catch(() => {throw new Error(`${c.label} › ${s.title}: falta el recuadro ${id}`);});

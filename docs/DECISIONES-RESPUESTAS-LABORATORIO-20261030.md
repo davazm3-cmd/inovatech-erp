@@ -37,7 +37,7 @@ Las 25 son de rol David, guardadas entre las 20:34 y las 21:44 UTC. Donde el inf
 | PLA-11 · Importar clientes | David | A: importar solo el Excel del laboratorio. | Importación de dentistas ya construida (PR #143, ARR-06). | Hecha. |
 | PLA-12 · Vigencia de la invitación | David | A: 3 días. | El enlace vence a las 72 horas. | Hecha. |
 | CAP-03 · «Aceptar y pasar a producción» | David | A: manda siempre la orden completa; se quitan las casillas por trabajo. (La opción recomendada era B.) | Contradice la decisión del 2026-10-21 (casilla por trabajo). La pantalla y la SPEC siguen con «Por trabajos». | Choca con la decisión del 2026-10-21; decide David (ver §4). |
-| CAP-04 · Bloqueos por estado de cliente y adeudo | David | A: bloquear suspendido y baja; el adeudo solo avisa; cargar los valores iniciales; definir «prospecto». | Los valores solo están en `_privado/` y en la semilla; el instalador no los carga. | Solo documentada; sin construir. |
+| CAP-04 · Bloqueos por estado de cliente y adeudo | David | A: bloquear suspendido y baja; el adeudo solo avisa; cargar los valores iniciales; definir «prospecto». | Los valores solo están en `_privado/` y en la semilla; el instalador no los carga. | Construido (2026-11-27): `instalar.js` los carga. |
 | CAP-05 · Quién ve las órdenes sin avance | David | A: como está. | Coincide con lo cerrado el 2026-11-09 (PR #139). | Hecha. |
 | CAP-06 · Material de la línea en la reserva | David | A: agregarlo. | Depende del esquema 3 de la demanda (DEC-CAP-88, Inventarios). | Solo documentada; sin construir. |
 | CAP-07 · Política de nómina | David | B: Dirección también cambia la política de nómina. (La opción recomendada era A.) | Contradice AUD-23 (2026-10-22); el código la excluye del rol Dirección. N5 del 2026-11-09 rediseña esos roles. | Choca con AUD-23; decide David (ver §4). |
@@ -125,7 +125,7 @@ Además, antes de construir D4 hay que confirmar el rótulo de su opción A (ver
 - **D22:** mínimo calculado con consumo, entrega y días de seguridad.
 - **D25:** revisión obligatoria de la aceptación contradicha.
 - **PRO-04:** Barras como línea propia (filtros, plazos y catálogo); **PRO-03:** tabla área-puesto.
-- También quedaron solo documentadas, sin construir: **CAP-04** (cargar los valores iniciales de bloqueo al instalar) y **CAP-06** (material de la línea en la reserva).
+- También quedaron solo documentadas, sin construir: **CAP-04** (cargar los valores iniciales de bloqueo al instalar; construido el 2026-11-27) y **CAP-06** (material de la línea en la reserva).
 
 ## 6. Respuestas del laboratorio del 2026-10-31 (artefacto «Producción · Laboratorio»)
 
@@ -174,4 +174,4 @@ Además de los 9 choques de §4, David decidió ese día estos 6 puntos. Prevale
 | ARR-07 / FIN-02 · Proveedor de timbrado CFDI | «Después; aún no decide.» | No se elige proveedor todavía; ARR-07 y FIN-02 siguen sin respuesta. | Pendiente (después). |
 | Respaldos automáticos | «A: autorizados.» | Se pueden construir los respaldos automáticos (paso 7 de `DECISIONES-RESPUESTAS-LABORATORIO-20261109.md` §4). | Por construir. |
 | LOG-03 + LOG-04 · Devoluciones | «A: unir en una sola pregunta («a dónde van las devoluciones»).» | Las dos preguntas de Logística se funden en una. Quién corrige un envío en ruta (LOG-01) queda sin respuesta. | Registro. |
-| Quién da de alta usuarios | «Solo el director 1 (N5 queda corregido: el director 2 no).» | Corrige N5 de `DECISIONES-RESPUESTAS-LABORATORIO-20261109.md` §12: el director 2 no da de alta usuarios. | Por construir. |
+| Quién da de alta usuarios | «Solo el director 1 (N5 queda corregido: el director 2 no).» | Corrige N5 de `DECISIONES-RESPUESTAS-LABORATORIO-20261109.md` §12: el director 2 no da de alta usuarios. Sustituida por D7 (David, 2026-11-27): el director 2 también administra usuarios. | Por construir. |

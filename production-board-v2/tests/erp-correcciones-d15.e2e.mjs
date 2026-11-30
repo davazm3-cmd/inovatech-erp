@@ -9,6 +9,7 @@ import assert from 'node:assert/strict';
 import pg from 'pg';
 import {chromium} from 'playwright';
 
+import {abrirModulo} from './_modulos.mjs';
 const env = process.env;
 const DB = env.ERP_DB_NAME || '';
 if (!/^innovatech_erp_local_test_[a-z0-9_]{1,40}$/.test(DB)) {
@@ -57,7 +58,7 @@ test('D15 en pantalla: recepción contra OC corregida desde el detalle de la OC,
   const [principal] = await q("SELECT id FROM warehouses WHERE code='ALMACEN-PRINCIPAL'");
   const [fecha] = (await q("SELECT ((clock_timestamp() AT TIME ZONE 'America/Mexico_City')::date+400)::text AS d")).map(x => x.d);
 
-  // 1. Una OC propia (Almacén la crea sin precio y la envía, Recepción —«Pagos y costos» de fábrica— captura el precio,
+  // 1. Una OC propia (Almacén la crea sin precio y la envía, Recepción —«Pagos y costos» en la semilla de desarrollo— captura el precio,
   // AUD-03, y Administración la aprueba) y su recepción de 10 tornillos, capturada de más.
   const adm = await login('admin-lab');
   const rec = await login('recepcion');
@@ -78,7 +79,7 @@ test('D15 en pantalla: recepción contra OC corregida desde el detalle de la OC,
   await adm.context.close();
 
   // 2. Detalle de la OC → Recepciones → «Corregir»: llegaron 6, no 10.
-  await s.page.getByRole('button', {name: 'Inventarios'}).first().click();
+  await abrirModulo(s.page, 'Inventarios');
   await s.page.getByTestId('inv-tab-compras').click();
   await s.page.getByTestId('inv-compras-ordenes').click();
   await s.page.getByTestId('inv-oc-item').filter({hasText: oc.folio}).click();

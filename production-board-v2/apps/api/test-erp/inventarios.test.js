@@ -21,7 +21,7 @@ before(async () => {
   runtime = new pg.Pool(config.db);
   for (const u of ['admin', 'almacen', 'tecnico', 'lectura', 'recepcion', 'coordinador', 'finanzas', 'calidad', 'logistica']) S[u] = await sesion(u);
   S.almacen2 = await sesion('almacen');   // segunda sesión del mismo usuario para las carreras (TRX-04)
-  // DEC-5: de fábrica solo Recepción ve pagos y costos; estas pruebas usan los perfiles a los que el administrador del laboratorio
+  // DEC-5: en la semilla de desarrollo solo el usuario recepcion tiene el rol «Pagos y costos»; estas pruebas usan los perfiles a los que el administrador del laboratorio
   // se lo daría (comando real). Los valores de fábrica se prueban en pagos-costos.test.js.
   await pagosYCostos(http, S.admin, CON_PAGOS);
   // Usuario de prueba con inventario.leer + inventario.configurar (sin costos ni órdenes) para probar visibilidad.
@@ -128,6 +128,10 @@ test('permisos: sesión obligatoria, lectura por rol y costos solo con inventari
   assert.ok(dir.body.items.some(i => i.value !== null));
   assert.equal((await http.get(S.lectura, '/api/v1/inventario/valor')).status, 200);
   assert.equal((await http.post(S.lectura, '/api/v1/inventario/transferencias', {lot_id: randomUUID(), from_warehouse_id: W.principal, to_warehouse_id: W.produccion, quantity: '1'})).status, 403);
+  // CX-02 (D6 opción B): el traspaso entre almacenes es solo de Almacén; Coordinación (que surte y devuelve) y el técnico no traspasan.
+  for (const u of ['coordinador', 'tecnico']) {
+    assert.equal((await http.post(S[u], '/api/v1/inventario/transferencias', {lot_id: randomUUID(), from_warehouse_id: W.principal, to_warehouse_id: W.produccion, quantity: '1'})).status, 403, `${u} no traspasa`);
+  }
   assert.equal((await http.post(S.coordinador, '/api/v1/inventario/almacenes', {code: 'X', name: 'X', kind: 'otro'})).status, 403);
   // Compras: solo comprar o costos.
   assert.equal((await http.get(S.tecnico, '/api/v1/inventario/compras/ordenes')).status, 403);
@@ -812,7 +816,7 @@ test('kardex del lote e invariante del libro mayor: el saldo es la suma de sus m
 });
 
 test('lecturas del módulo: 200 con inventario.leer (con o sin costos), 403 sin él, 404 y cursores ligados a sus filtros', async () => {
-  const rutas = ['resumen', 'existencias', 'kardex', 'lotes?q=L', 'articulos', 'almacenes', 'catalogos', 'por-caducar', 'reorden', 'reservas', 'consumo-up',
+  const rutas = ['resumen', 'existencias', 'kardex', 'lotes?q=L', 'articulos', 'almacenes', 'catalogos', 'reorden', 'reservas', 'consumo-up',
     'surtido-consumo', 'ordenes-surtido', 'mermas', 'conteos', 'proveedores', 'recalls', 'unidades-abiertas', 'reportes', 'retenciones', 'transferencias'];
   for (const ruta of rutas) {
     for (const u of ['almacen', 'tecnico', 'lectura', 'admin']) assert.equal((await http.get(S[u], `/api/v1/inventario/${ruta}`)).status, 200, `${u} ${ruta}`);

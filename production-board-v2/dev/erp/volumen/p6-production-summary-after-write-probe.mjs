@@ -436,9 +436,9 @@ function forecastFromSql(aggregate,basic,ctx){
   const saturadas=alta==null?[]:porEstacion.filter(x=>x.utilizacion>=alta).sort((a,b)=>b.utilizacion-a.utilizacion);
   const bloqueadasMaterial=aggregate.global.blocked_material,ncAbiertas=basic.calidad.ncAbiertas;
   const factores=[
-    {id:'restricciones',label:'Restricciones',activo:true,valor:`${capacidadDiaria} UP/día`,
+    {id:'restricciones',label:'Cuello de botella',activo:true,valor:`${capacidadDiaria} UP/día`,
       detalle:`${limitante.label} tiene la menor capacidad (${capacidadDiaria} UP/día × ${dias} días = ${capacidadSemana} UP): fija el techo del sistema`+
-        (basic.constraint&&basic.constraint.id!==limitante.id?`. Restricción activa hoy: ${basic.constraint.label}`:'')},
+        (basic.constraint&&basic.constraint.id!==limitante.id?`. Cuello de botella hoy: ${basic.constraint.label}`:'')},
     {id:'capacidad',label:'Falta de capacidad',activo:demandaNoAtendida>0,valor:`${demandaNoAtendida} UP`,
       detalle:demandaNoAtendida>0?
         `Carga en ${limitante.label} ${lim.carga} UP (${lim.tep} en proceso + ${lim.demanda} por llegar) > capacidad efectiva ${capacidadEfectiva} UP: ${demandaNoAtendida} UP pasan a la semana siguiente`:

@@ -3,12 +3,20 @@
 // conexión inactiva, y el cliente cuando muere mientras una petición lo tiene en uso. Aquí se escuchan los dos: el pool ya
 // descarta la conexión muerta (también al liberarla, porque deja de ser consultable) y la petición en curso recibe el
 // error, responde 503 y su clave de operación se puede reintentar, porque su transacción no se confirmó.
+import {LIMITE_TRANSACCION} from './config.js';
 export function vigilarConexiones(pool, registrar = registrarError) {
   const enUso = new WeakSet();
   pool.on('acquire', c => enUso.add(c));
   pool.on('release', (_e, c) => enUso.delete(c));
   // La conexión inactiva la registra el oyente del pool; aquí solo la que estaba en uso, para no duplicar la línea.
-  pool.on('connect', c => c.on('error', e => {if (enUso.has(c)) registrar('pg-cliente-en-uso', e);}));
+  pool.on('connect', c => {
+    c.on('error', e => {if (enUso.has(c)) registrar('pg-cliente-en-uso', e);});
+    // Tope total por transacción (config.js, LIMITE_TRANSACCION). Va antes que cualquier otra sentencia de la conexión
+    // (el cliente las encola en orden) y solo en PostgreSQL 17 o más: en uno anterior el parámetro no existe y pedirlo al
+    // conectar tumbaría todas las conexiones.
+    c.query(`SELECT set_config('transaction_timeout',$1,false) WHERE current_setting('server_version_num')::int>=170000`,
+      [LIMITE_TRANSACCION]).catch(e => registrar('pg-limite-transaccion', e));
+  });
   pool.on('error', e => registrar('pg-pool', e));
   return pool;
 }

@@ -1,6 +1,7 @@
-// Fase 2 · Equipos y activos, costos y acciones por restricción, catálogo tipos_equipo y reglas de aviso de Equipos.
+// Fase 2 · Equipos y activos, costos y acciones por cuello de botella, catálogo tipos_equipo y reglas de aviso de Equipos.
 import assert from 'node:assert/strict';
 import { chromium, abrir, irA, shot, sql } from './pw.mjs';
+import { abrirModulo } from '../_modulos.mjs';
 const sufijo = Date.now().toString(36).slice(-5);
 const browser = await chromium.launch({ headless: true });
 const ok = (m) => console.log(`✔ ${m}`);
@@ -15,7 +16,7 @@ async function guardar(page, motivo, esperado = 'Configuración guardada') {
 }
 try {
   const { page, errores } = await abrir(browser, 'admin-lab');
-  await page.getByRole('button', { name: 'Configuración', exact: true }).click();
+  await abrirModulo(page, 'Configuración');
 
   // 1. Mantenimiento y vida útil: dos ámbitos con un solo motivo.
   await irA(page, 'Equipos y activos');
@@ -60,11 +61,11 @@ try {
   assert.equal(sql("SELECT audience_permission FROM notification_rules WHERE kind='equipos.bloqueo'"), 'produccion.supervisar');
   ok('las 4 reglas de Equipos aparecen con nombre; correo de «Mantenimiento vencido» y destinatario de «Bloqueo» guardados (BD)');
 
-  // 4. Costos de referencia y acciones sugeridas por restricción.
+  // 4. Costos de referencia y acciones sugeridas por cuello de botella.
   await irA(page, 'Estaciones y rutas');
   const costos = page.getByRole('region', { name: 'Costos de referencia del flujo' });
   await costos.getByLabel('Costo de demora por UP y día').fill('325.5');
-  const acc = page.getByRole('region', { name: 'Acciones sugeridas por restricción' });
+  const acc = page.getByRole('region', { name: 'Acciones sugeridas por cuello de botella' });
   const est0 = vigente('produccion.acciones_restriccion').estaciones;
   const bloque = acc.locator('div.rounded-lg.border', { has: page.getByLabel('Estación 1', { exact: true }) });
   const accion = `Duplicar turno de prueba ${sufijo}`;

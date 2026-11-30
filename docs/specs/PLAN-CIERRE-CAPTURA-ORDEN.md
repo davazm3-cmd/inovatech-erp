@@ -772,7 +772,7 @@ cotejos. CA-017 (segundo factor, inactividad) y CA-229 («Quién aprueba cargos�
   74 grupos, 1 847 aprobadas, 0 fallidas, 5 omitidas, 6 todo. La primera corrida tuvo 15 fallas de datos de prueba
   que concedían economía a personal y dentista de clínica (tarea 7).
 - Decisiones nuevas: V-304 [L] sin emisión (¿se bloquea al laboratorio?); V-317 de la migración 166 al crear cuenta;
-  confirmación de T11; T11 en «Por trabajos» produce todos; código `NO_AUTORIZADO` de la 175; selector de solicitantes
+  confirmación de T11; T11 pasa siempre la orden completa, sin elegir trabajos (CAP-03, David, 2026-10-30/2026-11-10; antes: «T11 en «Por trabajos» produce todos»); código `NO_AUTORIZADO` de la 175; selector de solicitantes
   para el administrador de clínica.
 
 ## S35 · deducción, guía quirúrgica y exocad por diente · CA-073, 250, 152, 153, 155, 158 · 2026-10-15

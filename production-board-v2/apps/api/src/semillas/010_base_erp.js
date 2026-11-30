@@ -5,13 +5,14 @@ import {ROLES, permisosAdministracion, permisosDeRol} from '../roles-propuestos.
 import {crearReglasDeFabrica} from '../avisos-catalogo.js';
 import {crearTerminacionesDeFabrica} from '../terminaciones-fabrica.js';
 import {asegurarUsuarioSistema} from '../usuario-sistema.js';
+import {AJUSTES_DE_FABRICA} from '../ajustes-fabrica.js';
 
 // Semilla base del entorno de desarrollo: roles, personal, sedes, catálogos técnicos y configuración de EJEMPLO. Los roles
-// salen de src/roles-propuestos.js (los mismos que propone la instalación real). De fábrica, «Pagos y costos» solo lo tiene
+// salen de src/roles-propuestos.js (los mismos que propone la instalación real). En esta semilla, «Pagos y costos» solo lo tiene
 // Recepción (quien da de alta las órdenes en el laboratorio y reparte el trabajo en fija, removible e implante); el
 // administrador del laboratorio se lo quita o se lo da a otro usuario, incluidos supervisores de estación.
 export {PAGOS_Y_COSTOS, ROLES} from '../roles-propuestos.js';
-// Quién recibe «Pagos y costos» de fábrica (DEC-5): la cuenta de Recepción.
+// Quién recibe «Pagos y costos» en esta semilla (DEC-5): la cuenta de Recepción.
 const CON_PAGOS_Y_COSTOS = ['recepcion'];
 
 export async function sembrar(c, config) {
@@ -112,13 +113,11 @@ export async function sembrar(c, config) {
   await ajuste(c, config, 'accesos.politica', {invitar_usuarios: true, verificacion_automatica: false});
   await ajuste(c, config, 'clientes.matriz', {activar_matriz: true});
   await ajuste(c, config, 'clientes.independientes', {permitir_independientes: true, portal_independientes: false});
-  await ajuste(c, config, 'clientes.estados', {
-    prospecto: {descripcion: 'Sin órdenes aún', bloquea_aprobacion: false}, activo: {descripcion: 'Operación normal', bloquea_aprobacion: false},
-    suspendido: {descripcion: 'Pausa temporal de servicio y facturación', bloquea_aprobacion: true}, inactivo: {descripcion: 'No recibe nuevas órdenes', bloquea_aprobacion: true}});
+  await ajuste(c, config, 'clientes.estados', AJUSTES_DE_FABRICA['clientes.estados']);
   await ajuste(c, config, 'comercial.precios', {redondeo: 'ninguno', mostrar_iva_incluido: false});
   // Ejemplo de desarrollo: el porcentaje real lo da el laboratorio (C2, sin valor de fábrica).
   await ajuste(c, config, 'comercial.pago_anticipado', {pct: 10});
-  await ajuste(c, config, 'finanzas.credito', {dias_credito_default: 30, avisar_tope_credito: true, bloquear_con_vencido: false});
+  await ajuste(c, config, 'finanzas.credito', AJUSTES_DE_FABRICA['finanzas.credito']);
   await ajuste(c, config, 'produccion.tablero', {avance_automatico_al_liberar: true, permitir_devolucion: true, mostrar_entregadas: false, medir_tiempo_estacion: true});
   await ajuste(c, config, 'produccion.plazos', {dias_por_linea: {fija: 6, removible: 8, implanto: 9, otros: 7}, factor_prioridad: {normal: 1, alta: 0.85},
     umbral_riesgo_horas: 18, umbral_incumplimiento_horas: 6, jornada_horas: 8, dias_habiles_semana: 5});
@@ -147,6 +146,8 @@ export async function sembrar(c, config) {
     recepcion: [{accion: 'Checklist digital de recepción · ejemplo', tipo: 'explotar', esfuerzo: 'bajo', impacto: null}],
     entrega: [{accion: 'Consolidar rutas por zona · ejemplo', tipo: 'explotar', esfuerzo: 'bajo', impacto: null}]}});
   await ajuste(c, config, 'calidad.no_conformidades', {exigir_causa: false, retrabajo_regresa_a_estacion: true, materiales_incompletos: 'advertir'});
+  // CX-04: la instalación real (ajustes-fabrica.js) nace estricta; esta semilla de desarrollo queda permisiva a propósito porque
+  // ~40 suites de API aprueban inspecciones sin materiales (con justificación) y abren no conformidades sin categoría.
   // Sin requisitos técnicos registrados (dato operativo pendiente): la receta estimada no es un mínimo obligatorio (D20).
   await ajuste(c, config, 'calidad.requisitos_tecnicos', {requisitos: []}, 'Sin requisitos técnicos registrados: el laboratorio los define (D20)');
   await ajuste(c, config, 'archivos.politica', {limites_mib: {png: 10, jpg: 10, jpeg: 10, webp: 10, pdf: 10, stl: 70, ply: 70, dcm: 70}, maximo_por_entidad: 20},

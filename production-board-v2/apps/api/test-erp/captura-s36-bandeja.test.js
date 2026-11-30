@@ -80,7 +80,7 @@ test('CA-168 la economía de la vista (precio por línea y situación comercial)
  const r=await getRevision(f.id);assert.equal(r.status,200,JSON.stringify(r.body));
  const caps=(await http.raw(admin,{url:'/api/v1/session'})).body.lab_capabilities??[],conEconomia=caps.includes('ordenes.economia')||caps.includes('finanzas.leer');
  assert.equal(r.body.economy!==null,conEconomia,JSON.stringify(caps));
- if(conEconomia){assert.ok(r.body.economy.price_lines.length>=1);for(const l of r.body.economy.price_lines)assert.ok(['lista','especial','segmento','segmento_excepcion'].includes(l.price_origin)&&l.price_status);assert.ok('commercial_status'in r.body.economy);}
+ if(conEconomia){assert.ok(r.body.economy.price_lines.length>=1);for(const l of r.body.economy.price_lines)assert.ok(['lista','especial'].includes(l.price_origin)&&l.price_status);assert.ok('commercial_status'in r.body.economy);}
  else assert.ok(!JSON.stringify(r.body).includes('price_origin'));
 });
 test('CA-171 una solicitud de cambio abierta aparece en la lista de faltantes (no como 409 aparte)',async()=>{
