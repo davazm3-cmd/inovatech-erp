@@ -379,8 +379,8 @@ Decisión de David del 2026-10-06. Apagar una regla de cuatro ojos de la nómina
 Política de nómina productiva) exige el permiso «Política de nómina» (`nomina.politica`), además del de editar la
 política. Encender una regla o cambiar otro campo no lo exige.
 
-- **Instalación nueva:** lo trae Administración, que no ajusta, ni aprueba ni paga nómina. Ningún rol propuesto que
-  ajuste, apruebe o pague lo trae.
+- **Instalación nueva:** lo traen Administración, que no ajusta, ni aprueba ni paga nómina, y Dirección (D6, David,
+  2026-11-27, CAP-07). Ningún rol propuesto que ajuste, apruebe o pague lo trae.
 - **Instalación existente** (migrada a la 065): nadie lo tiene, y las reglas siguen como estén. Para apagar una,
   Administración crea en Configuración › Usuarios, roles y permisos › Roles y permisos un rol con `nomina.politica` y lo
   asigna a otra persona, la que lo decide. Nadie se asigna roles a sí mismo ni edita un rol del que es miembro, así que

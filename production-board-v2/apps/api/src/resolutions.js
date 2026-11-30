@@ -63,7 +63,7 @@ export function registerResolutions(app,pool,config) {
     previous:{attempt_count:row.previous_attempt_count,quarantined_at:row.previous_quarantined_at,next_attempt_at:row.previous_next_attempt_at,error}}};
   },
  });
- app.post('/api/v1/inventario/resoluciones',(req,reply)=>{
+ app.post('/api/v1/inventario/resoluciones',{config:{acceso:{sesion:'inventario.resolver en authorize del comando'}}},(req,reply)=>{
   const body=parse(resolutionBody,req.body),key=parse(uuid,req.headers['idempotency-key']);
   // D2: un rechazo conserva el evento SOLICITADO (cuerpo validado), sin afirmar que exista.
   return runCommand({req,reply,name:'autorizarYReanudar',key,body,receipt:resolutionReceipt,
@@ -107,7 +107,7 @@ export function registerResolutions(app,pool,config) {
   ?{status:'confirmed',http_status:own.http_status,receipt:projectResolutionReceipt(own.result)}
   :{status:'rejected',http_status:own.http_status,rejection:projectRejection(own.result)};
 
- app.get('/api/v1/inventario/resoluciones/operaciones/:operationId',(req,reply)=>readOnly(pool,async c=>{
+ app.get('/api/v1/inventario/resoluciones/operaciones/:operationId',{config:{acceso:{permisos:['inventario.resolver']}}},(req,reply)=>readOnly(pool,async c=>{
   const auth=await authFor(c,config,req.cookies.innovatech_session);requireLabPermission(auth,PERMISSION);
   const {operationId}=parse(z.strictObject({operationId:uuid}),req.params);parse(z.strictObject({}),req.query);
   const {own,closure,foreign}=await readIntent(c,auth.user_id,operationId);
@@ -125,7 +125,7 @@ export function registerResolutions(app,pool,config) {
  // las tablas de cierre, y la decisión se toma bajo ese bloqueo con relectura. Nunca revierte una
  // resolución confirmada: si existe resultado, lo devuelve. Un bloqueo agotado (lock_timeout) o un
  // fallo de conexión revierten todo: no acreditan un cierre. No exige cuarentena: cerrar no autoriza.
- app.post('/api/v1/inventario/resoluciones/operaciones/:operationId/cerrar',async req=>{
+ app.post('/api/v1/inventario/resoluciones/operaciones/:operationId/cerrar',{config:{acceso:{sesion:'inventario.resolver, solo operaciones del actor'}}},async req=>{
   const {operationId:key}=parse(z.strictObject({operationId:uuid}),req.params);
   const body=parse(closeBody,req.body);
   const c=await pool.connect();

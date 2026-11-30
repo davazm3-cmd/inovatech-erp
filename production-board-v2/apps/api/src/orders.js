@@ -19,7 +19,7 @@ export function contextoRequerido(req) {
 
 export function registerOrders(app,pool,config,{afterWork}={}) {
  const runCommand=commandRunner(pool,config);
- app.post('/api/v1/orders',async(req,reply)=>{
+ app.post('/api/v1/orders',{config:{acceso:{sesion:'contexto de captura del usuario con orders.create (CSRF antes del cuerpo)'}}},async(req,reply)=>{
   await preautorizar(pool,config,req);
   // Candado (David, 2026-11-23): la alta clásica es solo para pruebas. Fuera de desarrollo se rechaza salvo donde la
   // instalación declara ERP_ALTA_CLASICA=pruebas (config.js); las órdenes se registran desde la Captura.
@@ -86,7 +86,7 @@ export function registerOrders(app,pool,config,{afterWork}={}) {
    },
   });
  });
- app.get('/api/v1/operations/:operationId',async(req,reply)=>{
+ app.get('/api/v1/operations/:operationId',{config:{acceso:{sesion:'solo las operaciones del propio actor'}}},async(req,reply)=>{
   const key=parse(uuid,req.params.operationId),auth=await authFor(pool,config,req.cookies.innovatech_session);
   const row=(await pool.query('SELECT * FROM operations WHERE laboratory_id=$1 AND actor_id=$2 AND operation_id=$3',[config.labId,auth.user_id,key])).rows[0];
   const contexto=contextoRequerido(req);
@@ -102,7 +102,7 @@ export function registerOrders(app,pool,config,{afterWork}={}) {
   if(!dentist.rowCount) throw new ApiError(403,'NO_AUTORIZADO');
   return {status:row.status,http_status:row.http_status,result:operationReceipt(row.result)};
  });
- app.get('/api/v1/orders',async(req)=>{
+ app.get('/api/v1/orders',{config:{acceso:{sesion:'contexto de captura del usuario (customerContext)'}}},async(req)=>{
   const query=parse(pageQuery,req.query),auth=await authFor(pool,config,req.cookies.innovatech_session);
   {
    const resolved=await customerContext(pool,auth,contextoRequerido(req));
@@ -131,7 +131,7 @@ export function registerOrders(app,pool,config,{afterWork}={}) {
    return {items:page.map(r=>({order_id:r.id,capture_schema:r.capture_schema,submitted_at:r.submitted_at,customer:{id:r.customer_id,kind:r.customer_kind},folio:r.folio_lista,header:{patient_reference:r.patient_reference,requesting_dentist_id:r.requesting_dentist_id},dentist_name:r.dentist_name,aggregate_state:estadoParaClinica(r.estado_general,r.review_status)})),next_cursor:rows.length>query.limit?page.at(-1).id:null};
   }
  });
- app.get('/api/v1/orders/:id',async(req)=>{
+ app.get('/api/v1/orders/:id',{config:{acceso:{sesion:'contexto de captura del usuario (customerContext)'}}},async(req)=>{
   const id=parse(uuid,req.params.id),c=await pool.connect();
   try {
    await c.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');

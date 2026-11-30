@@ -2,10 +2,10 @@
 // asignan con los comandos reales del administrador (asignarRol; definirRol para los roles propios de la prueba) y al terminar
 // cada usuario vuelve a sus roles de fábrica:
 //  · AUD-53: quien solo tiene «Pagos y costos» abre en Finanzas › Nómina productiva y la barra conserva su orden (Inventarios
-//    antes que Finanzas). Los demás entran donde entraban: Recepción de fábrica (con «Pagos y costos») por Órdenes; con un
+//    antes que Finanzas). Los demás entran donde entraban: Recepción en la semilla de desarrollo (con «Pagos y costos») por Órdenes; con un
 //    módulo antes de Inventarios (Equipos), por ese módulo; con el permiso de costos sin Nómina, por Inventarios › Compras.
 //  · AUD-54: sin inventario.leer no se ofrecen los botones de otros módulos hacia pestañas de Inventarios distintas de Compras.
-//    «Inventarios» en los materiales del detalle de una orden: Recepción de fábrica no lo ve; Almacén y Coordinación sí, y lleva
+//    «Inventarios» en los materiales del detalle de una orden: Recepción en la semilla de desarrollo no lo ve; Almacén y Coordinación sí, y lleva
 //    a Consumo por UP con la orden buscada. «Ver kardex y lotes en Inventarios» del detalle de partida: Logística no; Coordinación
 //    sí. Inteligencia: quien solo la lee no ve «Ver en Inventarios», «Ver reorden», «Ver proveedores» ni «Ir a Inventarios» en la
 //    alerta de materiales faltantes; Coordinación ve «Ver reorden», «Ver proveedores» e «Ir a Inventarios». Desde AUD-65 (regla
@@ -151,7 +151,7 @@ test('AUD-53 · quien solo tiene «Pagos y costos» abre en Finanzas › Nómina
     assert.deepEqual(pc.errores, []);
     await pc.context.close();
 
-    // 2. Recepción de fábrica («Atención a clientes» y «Pagos y costos»): entra por Órdenes, como antes.
+    // 2. Recepción en la semilla de desarrollo («Atención a clientes» y «Pagos y costos»): entra por Órdenes, como antes.
     await fijarRoles(adm, RECEPCION, ['Atención a clientes', PAGOS_Y_COSTOS]);
     const rec = await login('recepcion');
     assert.equal((await modulos(rec.page))[0], 'Órdenes de trabajo');
@@ -192,7 +192,7 @@ test('AUD-54 · «Inventarios» de los materiales de una orden y «Ver kardex y 
     AND EXISTS(SELECT 1 FROM stock_reservations sr WHERE sr.order_id=oa.order_id) ORDER BY oa.folio_number LIMIT 1`);
   assert.ok(orden, 'una orden aprobada con reservas de material en la semilla');
 
-  // Recepción de fábrica: tiene «Pagos y costos» (abre Inventarios solo por Compras) y no consulta el inventario.
+  // Recepción en la semilla de desarrollo: tiene «Pagos y costos» (abre Inventarios solo por Compras) y no consulta el inventario.
   const rec = await login('recepcion');
   const caps = ok(await lectura(rec.page, '/session')).lab_capabilities;
   assert.ok(caps.includes('inventario.costos') && !caps.includes('inventario.leer'));

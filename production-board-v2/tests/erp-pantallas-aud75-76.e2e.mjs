@@ -194,7 +194,7 @@ test('AUD-75 · con varias clínicas, o con clínica y cuenta propia, primero ap
 });
 
 test('AUD-75 · sin permiso para Finanzas › Estados de cuenta (Recepción) o sin ningún vínculo activo, el botón no aparece', async () => {
-  // 1. Recepción de fábrica ve Dentistas, pero no abre Estados de cuenta (sin finanzas.leer).
+  // 1. Recepción en la semilla de desarrollo ve Dentistas, pero no abre Estados de cuenta (sin finanzas.leer).
   const rec = await login('recepcion');
   const caps = (await rec.page.evaluate(() => fetch('/api/v1/session').then(r => r.json()))).lab_capabilities;
   assert.ok(caps.includes('dentistas.leer') && !caps.includes('finanzas.leer'));

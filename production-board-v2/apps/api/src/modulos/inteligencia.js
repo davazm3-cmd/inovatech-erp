@@ -186,7 +186,7 @@ export async function registrar({app, pool, config}) {
   // URL de módulo que pidió cada ruta (con sus parámetros) la última vez: se leen antes del primer intento.
   const previstas = new Map();
   // Ruta de lectura de BI: sesión (401) → permiso (403) → manejador, como readRoute, con el lector de módulos de esta petición.
-  const read = (path, permissions, handler, dependencias = []) => app.get(path, async (req, reply) => {
+  const read = (path, permissions, handler, dependencias = []) => app.get(path, {config: {acceso: {permisos: [permissions].flat()}}}, async (req, reply) => {
     const leidas = new Map();
     const leerFuera = async urls => {for (const url of urls) if (!leidas.has(url)) leidas.set(url, await inyectar(req, url));};
     await leerFuera(previstas.get(req.url) ?? dependencias);

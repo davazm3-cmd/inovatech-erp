@@ -1,6 +1,6 @@
 # Registro único de preguntas al laboratorio
 
-Última actualización: 2026-11-26 (respuestas del laboratorio del 2026-11-19 y 2026-11-23 a Barras, Inventario y LOG-07, en `DECISIONES-RESPUESTAS-LABORATORIO-20261123.md`; 10 dudas nuevas). 2026-11-19 (INV-49, material surtido de un trabajo entregado; C11, grupos de pago; antes 2026-11-10, con las 15 decisiones de David de ese día). Fuente: los 14 informes de auditoría del 2026-11-10 contra la rama `dev`.
+Última actualización: 2026-11-27 (BAR-11: datos de la orden de una barra, mensaje del laboratorio a David, en `DECISIONES-RESPUESTAS-LABORATORIO-20261127.md`). 2026-11-26 (respuestas del laboratorio del 2026-11-19 y 2026-11-23 a Barras, Inventario y LOG-07, en `DECISIONES-RESPUESTAS-LABORATORIO-20261123.md`; 10 dudas nuevas). 2026-11-19 (INV-49, material surtido de un trabajo entregado; C11, grupos de pago; antes 2026-11-10, con las 15 decisiones de David de ese día). Fuente: los 14 informes de auditoría del 2026-11-10 contra la rama `dev`.
 
 ## Qué es
 
@@ -11,7 +11,7 @@ Este archivo es la única lista de lo que falta preguntarle al laboratorio Inova
 ## Cómo se actualiza
 
 1. Cuando llegan respuestas, la fila pasa de «Abiertas para el laboratorio» a «Ya resuelto» con la fecha.
-2. La decisión se anota en `docs/DECISIONES-RESPUESTAS-LABORATORIO-<fecha>.md`. Ese documento prevalece; el del 11-09 prevalece sobre el del 10-30.
+2. La decisión se anota en `docs/DECISIONES-RESPUESTAS-LABORATORIO-<fecha>.md`. Ese documento prevalece; el del 11-09 prevalece sobre el del 10-30, y el del 11-27 sobre el del 11-23 en BAR-11.
    Si la fila era un pendiente de una discrepancia SPEC–código, el cierre también agrega su fila en `docs/DECISIONES-DISCREPANCIAS-SPEC.md` y ajusta la SPEC y el código en un PR (ese archivo, §Cierre).
 3. Los ids originales se conservan. Si un id choca con otro del repo, aparece como «id de cuestionario» con la aclaración.
 4. Las preguntas se redactan en español sencillo y a las personas se les nombra por su puesto (director 1, director 2, asistente de dirección, jefa de producción, mensajero), nunca por nombre.
@@ -112,7 +112,7 @@ _Ninguna abierta para el laboratorio._
 | CAP-04 | Falta que `instalar.js` cargue los valores iniciales | 10-30 §3 | construido (2026-11-27) |
 | CAP-06 | Construir (DEC-CAP-88) | 10-30 | por construir |
 | CAP-08, CAP-09 | CAP-09 después del arranque | 10-30 | por construir |
-| CAP-07, CAP-10 | David, 2026-11-10: CAP-07 Dirección cambia la política de nómina; CAP-10 basta la casilla de urgencia (N1) | 10-30 §4; 11-10 | por construir |
+| CAP-07, CAP-10 | David, 2026-11-10: CAP-07 Dirección cambia la política de nómina (CAP-07 construido (2026-11-27), D6); CAP-10 basta la casilla de urgencia (N1) | 10-30 §4; 11-10 | CAP-07 construido (2026-11-27); CAP-10 por construir |
 
 Decide David, resuelto el 2026-11-10 (detalle al final): ✔ CAP-01: la fecha compromiso se recorre los días en prueba; ✔ CAP-03: siempre la orden completa; ✔ CAP-07: Dirección cambia la política de nómina; ✔ CAP-10: basta la casilla de urgencia.
 
@@ -332,7 +332,7 @@ _Ninguna abierta para el laboratorio._
 | PLA-04 | Decidida | 10-30 | hecho |
 | PLA-05 | Por construir en `components/configuracion/MiCuenta.jsx` | 10-30 | por construir |
 | PLA-06 | Por construir en `cuenta.js:114` | 10-30 | por construir |
-| PLA-07 | Decidida, más N5; David, 2026-11-10: el alta de usuarios es solo del director 1 | 10-30; 11-09; 11-10 | por construir |
+| PLA-07 | Decidida, más N5; ~~David, 2026-11-10: el alta de usuarios es solo del director 1~~ (sustituida por D7, David, 2026-11-27: también la da el director 2) | 10-30; 11-09; 11-10 | por construir |
 | PLA-08 | Conservar todo, sin anonimizar (David, 2026-10-30). El aviso de privacidad debe decirlo | 10-30 §1 | por construir |
 | PLA-09 | Sin segundo factor (la línea 544 de `ERP-DECISIONES-PENDIENTES.md` lo contradice) | 10-30 | por decidir |
 | PLA-10, PLA-12 | Decididas (PLA-12: 72 h) | 10-30 | hecho |
@@ -367,7 +367,7 @@ _Dudas que deja el apartado Barras del artefacto «Flujos de producción del lab
 | BAR-08 | El titanio se fresa en el laboratorio (A). | 11-23 §1 | por construir |
 | BAR-09 | Barra cuando no quedan piezas naturales que determinen la relación oclusal; con 4 implantes puede ser puente (A). Quién decide sigue en BAR-15. | 11-23 §1 | por construir |
 | BAR-10 | 10 días hábiles o menos (B): 2 días hábiles a la primera prueba, 2 a la segunda y 3 a la finalización, sin contar los días en prueba (David, 2026-11-26). Si vale para todos los tipos sigue en BAR-16. | 11-23 §1 | por construir; BAR-16 espera respuesta |
-| BAR-11 | Datos obligatorios (B): nombre del paciente, tipo de barra, conexión y marca de los implantes, medidas del multiunit o mini pilar (ancho y alto). Se construye con PRO-20. | 11-23 §1 | por construir |
+| BAR-11 | Datos de la orden de una barra (laboratorio, 2026-11-27, manda sobre la del 11-23): marca y conexión de los implantes; pilar obligatorio en toda barra, con altura y diámetro (ya no «ancho») y, «de ser posible», código de referencia; color de lo que se va a realizar; tipo de barra; el nombre del paciente se queda (11-23). Además, un botón que se convierte en un cuadro de texto libre para las dudas del dentista. | 11-23 §1; 11-27 §1 (`DECISIONES-RESPUESTAS-LABORATORIO-20261127.md`) | «Diámetro» hecho (PR #253); validación, código de referencia y botón de dudas por construir |
 | BAR-12 | Cerámica hace maquillaje y glaseado, y ahí se hace la encía (A). | 11-23 §1 | por construir |
 
 ## Decide David (no va al laboratorio)
@@ -376,7 +376,7 @@ _Dudas que deja el apartado Barras del artefacto «Flujos de producción del lab
 |---|---|---|---|
 | CAP-01 | La fecha de entrega durante la prueba | Laboratorio B (la fecha se recorre) frente a SPEC `docs/specs/SPEC-CAPTURA-ORDEN.md:5916`, 364, 2209 y C15 |  ✔ 2026-11-10: B, la fecha compromiso se recorre los días en prueba (cambiar SPEC y código) |
 | CAP-03 (incluye PRO-13) | Aceptar siempre la orden completa o por trabajo (PRO-13 preguntaba lo mismo: ¿todos los trabajos pasan juntos o uno por uno?) | A del 10-30 (siempre completa) frente a la casilla por trabajo del 2026-10-21; la pantalla `RevisionOrdenPanel.jsx` aún trae «Por trabajos» |  ✔ 2026-11-10: A, siempre la orden completa |
-| CAP-07 | Quién cambia la política de nómina | B (Dirección) frente a AUD-23 y `roles-propuestos.js:30-36`; N5 rehace los roles |  ✔ 2026-11-10: A, Dirección la cambia desde el sistema (AUD-23 deja de aplicar) |
+| CAP-07 | Quién cambia la política de nómina | B (Dirección) frente a AUD-23 y `roles-propuestos.js:30-36`; N5 rehace los roles |  ✔ 2026-11-10: A, Dirección la cambia desde el sistema (AUD-23 deja de aplicar); construido (2026-11-27) |
 | CAP-10 | Días de la entrega | B (N días fijos, N sin definir) frente a DEC-CAP-84 y N1 |  ✔ 2026-11-10: A, basta la casilla de urgencia (N1); la fecha no se adelanta |
 | PRO-01 motor de rutas | Motor de rutas (B) | Frente a PRO-57 (ya hecho) |  ✔ 2026-11-10: A, rutas alternas (PRO-57); no se cambia el motor |
 | D16 | Devoluciones a proveedor | David 10-30 «no maneja devoluciones» frente al laboratorio 11-09 «el proveedor descuenta sobre la factura»; prevalece 11-09 y D21 depende |  ✔ 2026-11-10: A, sí existen; el proveedor descuenta sobre la factura (manda 11-09 §5) |
@@ -388,7 +388,7 @@ _Dudas que deja el apartado Barras del artefacto «Flujos de producción del lab
 | Respaldos automáticos | `docs/ERP-PRODUCCION.md:229-233` los exige | |  ✔ 2026-11-10: A, autorizados |
 | ARR-07 | Proveedor de CFDI | |  2026-11-10: después; aún no decide |
 | Segundo factor | Línea 544 de `ERP-DECISIONES-PENDIENTES.md` frente a PLA-09 | | |
-| Quién da acceso a usuarios | Solo director 1 (11-09 §8) o también director 2 (N5) | |  ✔ 2026-11-10: solo el director 1 (N5 corregido: el director 2 no) |
+| Quién da acceso a usuarios | Solo director 1 (11-09 §8) o también director 2 (N5) | |  ~~✔ 2026-11-10: solo el director 1 (N5 corregido: el director 2 no)~~ sustituida por D7 (David, 2026-11-27): también el director 2 |
 | LOG-03 + LOG-04 | Fusionarlos o no | |  ✔ 2026-11-10: A, unidas en una sola pregunta («a dónde van las devoluciones») |
 | Envío en ruta | Quién corrige un envío en ruta | | Sin respuesta (2026-11-10) |
 | FIN-02 | Renombrar `finanzas.facturar` a notas internas y permitir CFDI aparte | |  2026-11-10: después; aún no decide (con ARR-07) |

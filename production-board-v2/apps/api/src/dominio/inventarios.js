@@ -254,9 +254,11 @@ export async function codigoCatalogo(c, config, catalogo, code, etiqueta) {
 }
 
 // UP del laboratorio con su orden y trabajo (para consumo, devolución, merma o atribución).
-export async function unidadProduccion(c, config, unitId) {
+// A1 (auditoría a6d120d): con `bloquear`, la UP queda con bloqueo compartido hasta el commit. Su estado (entregada,
+// cancelada) ya no cambia mientras el comando decide con él: la entrega y la cancelación la actualizan y esperan.
+export async function unidadProduccion(c, config, unitId, {bloquear = false} = {}) {
   const u = (await c.query(`SELECT pu.id,pu.code,pu.order_id,pu.work_id,pu.status,pu.station_id,oa.folio FROM production_units pu
-    JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(pu.laboratory_id,pu.order_id) WHERE pu.laboratory_id=$1 AND pu.id=$2`, [config.labId, unitId])).rows[0];
+    JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(pu.laboratory_id,pu.order_id) WHERE pu.laboratory_id=$1 AND pu.id=$2${bloquear ? ' FOR SHARE OF pu' : ''}`, [config.labId, unitId])).rows[0];
   if (!u) fail(422, 'DATOS_INVALIDOS', `unidad de producción ${unitId} inexistente`);
   return u;
 }

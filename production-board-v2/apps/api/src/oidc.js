@@ -161,7 +161,7 @@ export async function registerOidc(app,pool,config,{proveedor=proveedorOidc(conf
   return url;
  }
 
- app.get('/auth/login',async(req,reply)=>{
+ app.get('/auth/login',{config:{acceso:{publica:'inicio de sesión con el proveedor de identidad'}}},async(req,reply)=>{
   let client;
   try {client=await proveedor.obtener();} catch(e) {if(e instanceof ApiError) return rechazar(req,reply,e.code,'proveedor_no_disponible'); throw e;}
   const url=await iniciarIntento(reply,client);
@@ -171,7 +171,7 @@ export async function registerOidc(app,pool,config,{proveedor=proveedorOidc(conf
   return reply.redirect(url.href);
  });
 
- app.get('/auth/callback',async(req,reply)=>{
+ app.get('/auth/callback',{config:{acceso:{publica:'regreso del proveedor de identidad (estado y nonce firmados)'}}},async(req,reply)=>{
   const token=req.cookies.innovatech_oidc;
   reply.clearCookie('innovatech_oidc',cookieOptions);
   if(!token) return rejectCallback(req,reply,'SIN_INTENTO');
@@ -240,7 +240,7 @@ export async function registerOidc(app,pool,config,{proveedor=proveedorOidc(conf
  });
 
  // ── Aceptar una invitación (AUD-18) ─────────────────────────────────────────────────────────────────────────────────
- app.get('/auth/invitacion',async(req,reply)=>{
+ app.get('/auth/invitacion',{config:{acceso:{publica:'página para canjear una invitación con su código'}}},async(req,reply)=>{
   const formulario=`
 <form method="post" action="/auth/invitacion"><p><label for="codigo">Código de invitación</label><br>
 <input id="codigo" name="codigo" type="text" autocomplete="off" spellcheck="false" size="50" maxlength="60" required></p>
@@ -259,7 +259,7 @@ export async function registerOidc(app,pool,config,{proveedor=proveedorOidc(conf
   rutas.addContentTypeParser('application/x-www-form-urlencoded',{parseAs:'string',bodyLimit:2048},(req,body,done)=>{
    try {done(null,Object.fromEntries(new URLSearchParams(body)));} catch(e) {done(e);}
   });
-  rutas.post('/auth/invitacion',async(req,reply)=>{
+  rutas.post('/auth/invitacion',{config:{acceso:{publica:'canje de invitación: código de un solo uso y Origin del portal'}}},async(req,reply)=>{
    // Formulario de esta misma página: el navegador envía Origin en todo POST.
    if(req.headers.origin!==config.origin) return rechazar(req,reply,'ORIGEN_INVALIDO','invitacion_rechazada');
    const codigo=String(req.body?.codigo??'').trim();
@@ -277,7 +277,7 @@ export async function registerOidc(app,pool,config,{proveedor=proveedorOidc(conf
   });
  });
 
- app.post('/auth/logout',async(req,reply)=>{
+ app.post('/auth/logout',{config:{acceso:{sesion:'la propia sesión, con CSRF'}}},async(req,reply)=>{
   const auth=await authFor(pool,config,req.cookies.innovatech_session);csrf(req,auth,config);
   await pool.query('UPDATE sessions SET revoked=true WHERE token_hash=$1',[auth.token_hash]);
   return reply.clearCookie('innovatech_session',cookieOptions).code(204).send();
@@ -285,7 +285,7 @@ export async function registerOidc(app,pool,config,{proveedor=proveedorOidc(conf
  // Salir (SEG-09): cierra SIEMPRE la sesión local de este navegador y después la del proveedor de identidad (sin esto,
  // «Iniciar sesión» reabriría la misma cuenta por SSO y no se podría cambiar de usuario). Keycloak pide confirmar porque no
  // se conserva el id_token. Si el proveedor no responde, la sesión local queda cerrada igual y se vuelve al inicio.
- app.get('/auth/salir',async(req,reply)=>{
+ app.get('/auth/salir',{config:{acceso:{publica:'cierre de sesión en el proveedor de identidad'}}},async(req,reply)=>{
   const t=req.cookies.innovatech_session;
   if(t) await pool.query('UPDATE sessions SET revoked=true WHERE token_hash=$1 AND NOT revoked',[digest(t)]);
   reply.clearCookie('innovatech_session',cookieOptions);

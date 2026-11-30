@@ -43,7 +43,7 @@ for(const code of ['NO_AUTORIZADO','REVISION_CAMBIO','CONCEPTO_INCOMPLETO','DATO
 dbErrors['23514']=[422,'DATOS_INVALIDOS','La declaración clínica viola una restricción del catálogo.'];
 dbErrors['23505']=[422,'DATOS_INVALIDOS','Una declaración clínica está duplicada.'];
 export async function registrar({app,pool,config}) {
-  app.get('/api/v1/captura/catalogo',async req=>readOnly(pool,async c=>{
+  app.get('/api/v1/captura/catalogo',{config:{acceso:{sesion:'contexto de captura o catalogo.gestionar/configuracion.leer'}}},async req=>readOnly(pool,async c=>{
     const auth=await authFor(c,config,req.cookies.innovatech_session);
     const selected=req.headers['x-order-context'];
     const resolved=selected?await customerContext(c,auth,selected):null;
@@ -60,7 +60,7 @@ export async function registrar({app,pool,config}) {
       [config.labId,q.category??null,admin,q.q?claveBusquedaConcepto(q.q):null])).rows;
     return {items:rows}; // La proyección no contiene precios ni condiciones comerciales.
   }));
-  app.get('/api/v1/captura/catalogo/:id',async req=>readOnly(pool,async c=>{
+  app.get('/api/v1/captura/catalogo/:id',{config:{acceso:{permisos:['catalogo.gestionar', 'configuracion.leer']}}},async req=>readOnly(pool,async c=>{
     const auth=await authFor(c,config,req.cookies.innovatech_session);requireAny(auth,'catalogo.gestionar','configuracion.leer');
     const {id}=parse(z.strictObject({id:uuid}),req.params);
     const row=(await c.query(`${detailSql} WHERE i.laboratory_id=$1 AND i.id=$2`,[config.labId,id])).rows[0];

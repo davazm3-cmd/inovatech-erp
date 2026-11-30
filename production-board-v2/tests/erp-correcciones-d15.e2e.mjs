@@ -58,7 +58,7 @@ test('D15 en pantalla: recepción contra OC corregida desde el detalle de la OC,
   const [principal] = await q("SELECT id FROM warehouses WHERE code='ALMACEN-PRINCIPAL'");
   const [fecha] = (await q("SELECT ((clock_timestamp() AT TIME ZONE 'America/Mexico_City')::date+400)::text AS d")).map(x => x.d);
 
-  // 1. Una OC propia (Almacén la crea sin precio y la envía, Recepción —«Pagos y costos» de fábrica— captura el precio,
+  // 1. Una OC propia (Almacén la crea sin precio y la envía, Recepción —«Pagos y costos» en la semilla de desarrollo— captura el precio,
   // AUD-03, y Administración la aprueba) y su recepción de 10 tornillos, capturada de más.
   const adm = await login('admin-lab');
   const rec = await login('recepcion');

@@ -65,7 +65,7 @@ async function prv(i = 0) {
   return proveedores[i];
 }
 const SOL = id => `/api/v1/inventario/compras/solicitudes/${id}`;
-// Solicitud que pide `quien` con dos cotizaciones registradas por «Pagos y costos» (Recepción, de fábrica).
+// Solicitud que pide `quien` con dos cotizaciones registradas por «Pagos y costos» (Recepción, en la semilla de desarrollo).
 async function solicitudCotizada(quien = S.almacen) {
   let r = await http.post(quien, '/api/v1/inventario/compras/solicitudes', {sku_id: await skuDe('SKU-TORNILLO'), warehouse_id: ALMACEN_PRINCIPAL, quantity: '3',
     reason: `AUD-33 ${sufijo} (prueba)`});

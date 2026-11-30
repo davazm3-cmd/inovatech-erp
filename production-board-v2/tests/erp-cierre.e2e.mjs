@@ -554,7 +554,7 @@ test('salud del dato: cada cobertura de la interfaz es la de la API y una se rec
   await context.close();
 });
 
-// DEC-5 (David, 2026-10-05): de fábrica solo Recepción tiene «Pagos y costos». Para probar la lectura de Destajo sin registrar,
+// DEC-5 (David, 2026-10-05): en la semilla de desarrollo solo el usuario recepcion tiene el rol «Pagos y costos». Para probar la lectura de Destajo sin registrar,
 // el administrador se lo da a Dirección y a Finanzas (como en Configuración → Usuarios) y se los quita al terminar.
 const PAGOS_Y_COSTOS_SQL = {
   dar: "INSERT INTO user_roles(laboratory_id,user_id,role_id) SELECT laboratory_id,$1,id FROM roles WHERE label='Pagos y costos' ON CONFLICT DO NOTHING",

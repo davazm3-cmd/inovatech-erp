@@ -443,7 +443,7 @@ test('costo histórico: corregir, evaluar o devolver no cambian el costo de la e
     lines: [{sku_id: sku.id, quantity: '5'}]});
   assert.equal(oc.status, 201, JSON.stringify(oc.body));
   const ocId = oc.body.purchase_order_id;
-  // AUD-03: el precio lo captura quien tiene el permiso de costos (Recepción, «Pagos y costos» de fábrica).
+  // AUD-03: el precio lo captura quien tiene el permiso de costos (Recepción, «Pagos y costos» en la semilla de desarrollo).
   oc = await http.post(S.recepcion, `/api/v1/inventario/compras/ordenes/${ocId}/precios`, {expected_revision: oc.body.revision, lines: [{line: 1, unit_cost: '9999.0000'}]});
   assert.equal(oc.status, 200, JSON.stringify(oc.body));
   oc = await http.post(S.admin, `/api/v1/inventario/compras/ordenes/${ocId}/aprobacion`, {expected_revision: oc.body.revision, note: 'Compra conforme (prueba)'});

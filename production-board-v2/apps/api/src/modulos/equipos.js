@@ -959,7 +959,8 @@ export async function registrar({app, pool, config}) {
       .refine(v => v.kind === 'registro' || v.note, 'un ajuste exige motivo'),
     receipt: receiptFrom({operation_id: z.string(), usage_id: z.string(), avisos: z.string()}),
     execute: async ({client: c, auth, key, params, body}) => {
-      const e = (await c.query('SELECT id,code,retired_at FROM equipment WHERE laboratory_id=$1 AND id=$2', [lab, params.id])).rows[0];
+      // A1 (auditoría a6d120d): el equipo con bloqueo compartido; una baja simultánea espera o ya se ve aquí.
+      const e = (await c.query('SELECT id,code,retired_at FROM equipment WHERE laboratory_id=$1 AND id=$2 FOR SHARE', [lab, params.id])).rows[0];
       if (!e) fail(404, 'NO_ENCONTRADO');
       enServicio(e);
       const today = await labToday(c, config);

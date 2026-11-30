@@ -2,7 +2,7 @@
 // 2026-10-06; 061): recorrido de interfaz con inicio de sesión real en Keycloak. Almacén (comprar, sin el permiso de costos)
 // crea y edita la OC manual SIN precio y sin verlo; no la aprueba ni la envía sin precios ni aprobación. Quien tiene el
 // permiso de costos captura el precio desde la interfaz: aquí Administración, a quien la prueba da «Pagos y costos» como lo
-// haría el administrador del laboratorio (de fábrica lo tiene Recepción, que desde AUD-21 entra solo a Inventarios › Compras:
+// haría el administrador del laboratorio (en la semilla de desarrollo lo tiene Recepción, que desde AUD-21 entra solo a Inventarios › Compras:
 // lo recorre tests/erp-compras-costos.e2e.mjs). Administración la aprueba; editar las líneas vence la aprobación y conserva el
 // precio; con la aprobación vigente, Almacén la envía. Cambiar el proveedor deja pendientes los precios del anterior (R16/R25,
 // revisión de la etapa 3). Casos denegados por la API con la sesión del navegador y comprobación en la base.

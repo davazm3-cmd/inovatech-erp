@@ -110,7 +110,7 @@ Orden de trabajo. El detalle de cada punto (SPEC, archivos, pruebas, choques) es
 14. **Descuento del dentista:** retirar el código (PR #135; `ajustes/captura.js`).
 15. **Respaldos automáticos:** autorizados; construirlos (ver `docs/ERP-PRODUCCION.md`).
 16. **D16:** registrar las devoluciones a proveedor como descuento sobre la factura, ligadas al pedido; luego D21.
-17. **Alta de usuarios:** solo la da el director 1; revisar lo que N5 había abierto al director 2.
+17. ~~**Alta de usuarios:** solo la da el director 1; revisar lo que N5 había abierto al director 2.~~ Sustituida por D7 (David, 2026-11-27): también la da el director 2.
 18. **Piloto del escáner:** al final, después de las demás pruebas, y aparte del piloto de Diseño (HR-5).
 
 Lo que no es de Captura queda también anotado, con enlace a este documento, en
@@ -190,7 +190,7 @@ laboratorio debe mandar está en el artefacto como ACC-01, ACC-02 y ACC-04.
 | Punto | Respuesta del laboratorio | Qué implica | Estado |
 |---|---|---|---|
 | ACC-01 · Qué ve y qué cambia cada puesto | El director 1 manda sus políticas laborales por área. | Los permisos de cada puesto se ajustan con esas políticas. No se inventan permisos nuevos antes de tenerlas. | Espera el archivo. |
-| ACC · Quién crea y retira accesos | El director 1. | Solo el director 1 da de alta, cambia y retira usuarios. Revisar si hoy otro puesto tiene ese permiso; también si el director 2 debe tenerlo (no lo dijeron). | Por verificar contra la alta de usuarios construida (2026-10-23). |
+| ACC · Quién crea y retira accesos | El director 1. | Solo el director 1 da de alta, cambia y retira usuarios. Revisar si hoy otro puesto tiene ese permiso; también si el director 2 debe tenerlo (no lo dijeron). Sustituida por D7 (David, 2026-11-27): el director 2 también administra usuarios. | Por verificar contra la alta de usuarios construida (2026-10-23). |
 | ACC-02 · Archivos | El director 1 manda todos los archivos que maneja en la nube con la asistente de dirección, para integrarlos al nuevo sistema. | Hay que cargar archivos históricos al sistema. Se diseña cuando lleguen los archivos reales: tipos, tamaños y a qué se ligan (cliente, orden, proveedor). El límite vigente es 70 MB por archivo. | Espera los archivos. |
 | ACC · Caída de internet | Se les fue el internet; por eso contrataron dos enlaces. | El sistema está en la nube, así que con un enlace activo se sigue trabajando. | Cerrado; nada que construir. |
 | ACC · Caída de luz | Una o dos veces al año se va la luz; han estado hasta día y medio sin ella. | Sin luz el laboratorio no usa el sistema, aunque este siga en línea. No se construye modo sin conexión. Recomendación al laboratorio, fuera del ERP: un respaldo de energía para el módem y una computadora. | Recomendación pendiente de Inovatech (David). |
@@ -356,7 +356,7 @@ Prevalecen sobre lo anterior donde lo contradigan; los detalles y su orden de tr
 - Proveedor de timbrado CFDI (ARR-07 / FIN-02): después; aún no decide.
 - Respaldos automáticos: autorizados.
 - LOG-03 + LOG-04: se unen en una sola pregunta («a dónde van las devoluciones»); quién corrige un envío en ruta sigue abierto.
-- Alta de usuarios: **corrige N5** de la tabla de arriba. La da solo el director 1; el director 2 no.
+- Alta de usuarios: **corrige N5** de la tabla de arriba. La da solo el director 1; el director 2 no. Sustituida por D7 (David, 2026-11-27): el director 2 también administra usuarios.
 
 Correcciones a este documento: solo N5. A C1–C9 no se corrigió nada (ninguna).
 - C10 (COB-04 a): «No debe deber NADA». Para el 10 % el cliente no puede tener ningún saldo pendiente, vencido o no (precisa C2).
@@ -382,7 +382,7 @@ Contestadas en el cuestionario de Arranque el 2026-11-10 (rol laboratorio).
 | Pregunta | Respuesta | Qué se hace | Estado |
 |---|---|---|---|
 | COB-04 · 10 % por pago anticipado | Opción A. Incisos: (a) «Sin ningún saldo pendiente»; (b) «Orden completa». | (b) queda decidido: para tener el 10 % el pago anticipado cubre la orden completa; un anticipo parcial no da el descuento. (a) chocaba con la opción marcada (C10); David, 2026-11-10: «No debe deber NADA», sin ningún saldo pendiente. | por construir con C2 |
-| ACC-05 · Qué hace cada puesto | Opción A (la propuesta); incisos sin texto. | Director 2 con el rol Dirección; asistente de dirección con Finanzas más Atención a clientes; jefa de producción con Coordinación de producción; mensajero con Logística, solo con sus envíos y los cobros que registra. Dar de alta usuarios sigue siendo solo del director 1 (2026-11-10). | por construir con N4/N5 |
+| ACC-05 · Qué hace cada puesto | Opción A (la propuesta); incisos sin texto. | Director 2 con el rol Dirección; asistente de dirección con Finanzas más Atención a clientes; jefa de producción con Coordinación de producción; mensajero con Logística, solo con sus envíos y los cobros que registra. Dar de alta usuarios sigue siendo solo del director 1 (2026-11-10). Sustituida por D7 (David, 2026-11-27): el director 2 también administra usuarios. | por construir con N4/N5 |
 
 ### Decisiones de David del 2026-11-10 (noche) sobre el 10 % por pago anticipado (C2)
 
@@ -446,4 +446,6 @@ Retiro de los segmentos, del descuento del dentista y del tipo de cliente «téc
 | D2 | El técnico por cuenta propia ya no se distingue del dentista. | Migración 232: se borra `customer_profiles.is_technician` y todo su uso (casilla, etiqueta «(técnico)», tipo de cliente). No cambia el personal técnico del laboratorio (producción, pago por pieza, C9) ni la clasificación A/B/C del dentista. C6 y COB-03 quedan sin lista de precios ni tipo «técnico»: el técnico es un dentista más. |
 | D3 | CAP-04: el instalador carga los valores iniciales de `clientes.estados`, `clientes.transiciones` y `finanzas.credito`. | `apps/api/src/ajustes-fabrica.js` guarda los valores; `instalar.js` los carga con el mismo patrón que `accesos.politica`, con el motivo «Valores iniciales CAP-04 (David, 2026-11-27); editables en Configuración». |
 | D4 | La clave interna `inactivo` se conserva; en pantalla se dice «Baja». | Etiquetas cambiadas en dentistas, inteligencia y configuración. |
-
+| D5 | «Quita precio viejo de segmento»: si una cotización arrastra un precio conservado cuya línea anterior tenía origen `segmento` o `segmento_excepcion`, ese precio se descarta; la línea queda sin precio y la orden se puede recotizar. Nunca se rechaza todo el guardado por esto ni se inventa otro precio. | `captura-cotizacion-registro.js` y `captura-cotizacion.js` descartan el precio y avisan con `PRECIO_SEGMENTO_RETIRADO`; prueba `captura-cotizacion-segmento-historico.test.js`. El CHECK de `price_origin` conserva los valores (historia). Fuente: David, 2026-11-27. |
+| D6 | CAP-07 (decidido 2026-11-10, reafirmado 2026-11-27): Dirección cambia la política de nómina. AUD-23 deja de aplicar a Dirección. | `roles-propuestos.js`: Dirección ya no excluye `nomina.politica`. `finanzas.politica_pagos_manuales` (AUD-107) no se toca: queda como pregunta para David. Fuente: David, 2026-11-27. |
+| D7 | El director 2 también administra usuarios (antes «solo el director 1»). | `configuracion.usuarios` se concede directo a personas, no por rol: no cambia ningún rol ni `instalar.js`. Fuente: David, 2026-11-27. |
