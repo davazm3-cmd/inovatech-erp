@@ -10,7 +10,7 @@ import assert from 'node:assert/strict';
 import pg from 'pg';
 import {chromium} from 'playwright';
 
-import {BUSCAR_TABLERO} from './_produccion.mjs';
+import {BUSCAR_ORDENES} from './_produccion.mjs';
 import {abrirModulo} from './_modulos.mjs';
 const env = process.env;
 const DB = env.ERP_DB_NAME || '';
@@ -56,7 +56,7 @@ test('D27 en pantalla: Coordinación cancela una orden en producción; su unidad
   await s.page.locator('.board-scroll').getByText('UP-11').first().waitFor({timeout: 20000});
   // Ficha de la orden → «Cancelar orden»: el diálogo explica qué pasa con la producción.
   await abrirModulo(s.page, 'Órdenes de trabajo');
-  await s.page.getByPlaceholder(BUSCAR_TABLERO).fill('OT-0016');
+  await s.page.getByPlaceholder(BUSCAR_ORDENES).fill('OT-0016');
   await s.page.locator('table tbody tr').filter({hasText: 'OT-0016'}).first().click();
   await s.page.getByRole('dialog').filter({hasText: 'OT-0016'}).getByText('Progreso productivo').first().waitFor({timeout: 20000});
   await s.page.getByTestId('cancelar-orden').first().click();
@@ -92,7 +92,7 @@ test('D27 en pantalla: Coordinación cancela una orden en producción; su unidad
   const [terminada] = await q("SELECT pu.status FROM production_units pu JOIN order_admin oa ON oa.order_id=pu.order_id WHERE oa.folio='OT-0022'");
   assert.equal(terminada.status, 'lista', 'la semilla tiene OT-0022 con su única unidad lista');
   await abrirModulo(s.page, 'Órdenes de trabajo');
-  await s.page.getByPlaceholder(BUSCAR_TABLERO).fill('OT-0022');
+  await s.page.getByPlaceholder(BUSCAR_ORDENES).fill('OT-0022');
   await s.page.locator('table tbody tr').filter({hasText: 'OT-0022'}).first().click();
   const ficha = s.page.getByRole('dialog').filter({hasText: 'OT-0022'});
   await ficha.getByRole('button', {name: /Cambiar fechas/}).first().waitFor({timeout: 20000});

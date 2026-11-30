@@ -18,7 +18,7 @@ import {chromium} from 'playwright';
 import {abrirModulo} from './_modulos.mjs';
 import {PASSWORD_SINTETICA} from '../apps/api/src/semillas/identidades.js';
 
-import {BUSCAR_TABLERO} from './_produccion.mjs';
+import {BUSCAR_ORDENES} from './_produccion.mjs';
 const env = process.env;
 if (!/^innovatech_erp_local_test_[a-z0-9_]{1,40}$/.test(env.ERP_DB_NAME || '')) throw new Error('Exige ERP_DB_NAME=innovatech_erp_local_test_<caso>.');
 if (!/^302[1-9]$/.test(env.ERP_WEB_PORT ?? '')) throw new Error('Exige ERP_WEB_PORT 3021–3029 (la web del arnés aislado).');
@@ -83,7 +83,7 @@ async function abrir() {
   const modulo = name => abrirModulo(page, name);
   return {context, page, estado, modulo};
 }
-const buscadorOrdenes = page => page.getByPlaceholder(BUSCAR_TABLERO);
+const buscadorOrdenes = page => page.getByPlaceholder(BUSCAR_ORDENES);
 const tituloOrdenes = page => page.locator('#contenido main h1, #contenido h1').filter({hasText: 'Órdenes de trabajo'});
 const cargandoEnBlanco = page => page.locator('#contenido [role="status"]').filter({hasText: 'Cargando módulo'});
 const cargandoSostenido = page => page.getByTestId('cargando-modulo-sostenido');

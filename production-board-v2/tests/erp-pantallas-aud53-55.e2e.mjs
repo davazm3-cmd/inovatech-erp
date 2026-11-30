@@ -22,7 +22,7 @@ import pg from 'pg';
 import {chromium} from 'playwright';
 import {abrirModulo, modulosVisibles} from './_modulos.mjs';
 
-import {BUSCAR_TABLERO} from './_produccion.mjs';
+import {BUSCAR_ORDENES} from './_produccion.mjs';
 const env = process.env;
 const DB = env.ERP_DB_NAME || '';
 if (!/^innovatech_erp_local_test_[a-z0-9_]{1,40}$/.test(DB)) {
@@ -101,7 +101,7 @@ async function rolPropio(adm, label, permisos) {
 
 // ── Órdenes ─────────────────────────────────────────────────────────────────────────────────────────────────────────
 async function abrirOrden(page, folio) {
-  await page.getByPlaceholder(BUSCAR_TABLERO).fill(folio);
+  await page.getByPlaceholder(BUSCAR_ORDENES).fill(folio);
   await page.locator('table tbody tr').filter({hasText: folio}).first().click();
   await page.getByRole('dialog').filter({hasText: folio}).getByText('Progreso productivo').first().waitFor({timeout: 20000});
 }
@@ -155,7 +155,7 @@ test('AUD-53 · quien solo tiene «Pagos y costos» abre en Finanzas › Nómina
     await fijarRoles(adm, RECEPCION, ['Atención a clientes', PAGOS_Y_COSTOS]);
     const rec = await login('recepcion');
     assert.equal((await modulos(rec.page))[0], 'Órdenes de trabajo');
-    await rec.page.getByPlaceholder(BUSCAR_TABLERO).waitFor({timeout: 15000});
+    await rec.page.getByPlaceholder(BUSCAR_ORDENES).waitFor({timeout: 15000});
     assert.equal(await titulo(rec.page, 'Finanzas').count(), 0);
     assert.deepEqual(rec.errores, []);
     await rec.context.close();

@@ -21,7 +21,7 @@ import {abrirModulo} from './_modulos.mjs';
 import {cargarConfig, ownerDb} from '../apps/api/src/config.js';
 import {errorContenido, errorPeso, cambiosBulto} from '../apps/web/src/components/logistica/datosBulto.js';
 
-import {BUSCAR_TABLERO} from './_produccion.mjs';
+import {BUSCAR_ORDENES} from './_produccion.mjs';
 const config = cargarConfig();
 if (!/_test_/.test(config.db.database)) throw new Error('Solo contra una base de prueba innovatech_erp_local_test_<caso>.');
 const origin = config.origin;
@@ -468,7 +468,7 @@ try {
   const c = C.page;
   await c.reload();
   await modulo(c, 'Órdenes de trabajo');
-  await c.getByPlaceholder(BUSCAR_TABLERO).fill(up.D.folio);
+  await c.getByPlaceholder(BUSCAR_ORDENES).fill(up.D.folio);
   await c.locator('table tbody tr').first().click();
   await c.getByRole('dialog').getByRole('button', {name: /^Entregar \(1\)/}).click();
   await c.getByPlaceholder('Nombre de quien recibe').fill('Mostrador (prueba UI)');
@@ -526,7 +526,7 @@ try {
   // El tablero ya no ofrece «Entregar» para esa orden (no quedan UP listas).
   await c.reload();
   await modulo(c, 'Órdenes de trabajo');
-  await c.getByPlaceholder(BUSCAR_TABLERO).fill(up.D.folio);
+  await c.getByPlaceholder(BUSCAR_ORDENES).fill(up.D.folio);
   await c.locator('table tbody tr').first().click();
   await c.getByRole('dialog').getByText(up.D.folio).first().waitFor();
   assert.equal(await c.getByRole('dialog').getByRole('button', {name: /^Entregar/}).count(), 0);

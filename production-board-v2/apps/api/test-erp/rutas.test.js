@@ -364,6 +364,12 @@ test('rutas: alta con borrador, edición de nodos, validación, publicación y v
   assert.ok(p.body.nodes[0].real_minutes >= 0);
   assert.equal(p.body.unit.route_id, id);
   assert.equal((await http.get(S.tecnico, `/api/v1/produccion/unidades/${randomUUID()}/detalle`)).status, 404);
+  // Sin produccion.leer el detalle de una UP real también se niega (no basta leer Órdenes ni Finanzas) y no filtra datos.
+  for (const [quien, ses] of [['finanzas', S.finanzas], ['recepcion', S.recepcion]]) {
+    const x = await http.get(ses, `/api/v1/produccion/unidades/${unit.id}/detalle`);
+    assert.equal(x.status, 403, `${quien}: detalle sin produccion.leer`);
+    assert.equal(x.body.nodes, undefined, `${quien}: sin datos de la unidad`);
+  }
 
   // Descartar un borrador; archivar la publicada cuando nadie la usa en el catálogo.
   d = await ruta(id);

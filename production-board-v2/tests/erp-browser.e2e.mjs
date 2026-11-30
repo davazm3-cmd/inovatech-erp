@@ -11,7 +11,7 @@ import {chromium} from 'playwright';
 import {RECEPCION_ID} from '../apps/api/src/semillas/_util.js';
 import {LAB_ID} from '../apps/api/src/config.js';
 
-import {abrirVistaProduccion, BUSCAR_TABLERO} from './_produccion.mjs';
+import {abrirVistaProduccion, BUSCAR_ORDENES} from './_produccion.mjs';
 import {abrirModulo} from './_modulos.mjs';
 const env = process.env;
 const DB = env.ERP_DB_NAME || '';
@@ -92,7 +92,7 @@ test('coordinación: aprobar e incorporar desde la interfaz, avanzar una UP y pe
     WHERE oa.review_status='en_revision' AND cp.status='activo' ORDER BY oa.folio_number DESC LIMIT 1`);
   assert.ok(candidata, 'hay una orden en revisión de un cliente activo');
   const folio = candidata.folio;
-  await page.getByPlaceholder(BUSCAR_TABLERO).fill(folio);
+  await page.getByPlaceholder(BUSCAR_ORDENES).fill(folio);
   await page.locator('table tbody tr').first().click();
   await page.getByRole('button', {name: 'Revisar'}).click();
   await page.waitForSelector('text=Fecha compromiso');
@@ -183,7 +183,7 @@ test('técnico: sin botón de revisión y el servidor rechaza aprobar (403)', as
 test('coordinación: notas internas, archivo adjunto y retirado, exportación CSV', async () => {
   const {context, page, errores} = await login('coordinador');
   const [o] = await q(`SELECT folio,order_id FROM order_admin WHERE review_status='revisada_conforme' AND delivered_at IS NULL ORDER BY folio_number LIMIT 1`);
-  await page.getByPlaceholder(BUSCAR_TABLERO).fill(o.folio);
+  await page.getByPlaceholder(BUSCAR_ORDENES).fill(o.folio);
   await page.locator('table tbody tr').first().click();
   await page.getByRole('button', {name: 'Detalle completo'}).click();
   await page.getByRole('button', {name: /Notas internas/}).click();
@@ -341,7 +341,7 @@ test('recepción: «Duplicar» del tablero abre la Captura de orden con su conte
   const [{folio}] = await q(`SELECT oa.folio FROM order_admin oa JOIN orders o ON o.id=oa.order_id WHERE o.id=$1 AND o.capture_schema='captura-v1'`, [o.id]);
   assert.ok(folio, 'la orden registrada por la Captura tiene folio');
   await page.reload();
-  await page.getByPlaceholder(BUSCAR_TABLERO).fill(folio);
+  await page.getByPlaceholder(BUSCAR_ORDENES).fill(folio);
   await page.locator('table tbody tr', {hasText: folio}).first().click();
   const propuesta = page.waitForRequest((r) => new URL(r.url()).pathname === `/api/v1/captura/ordenes/${o.id}/duplicacion`, {timeout: 20000});
   await page.getByRole('button', {name: 'Duplicar'}).click();
@@ -372,7 +372,7 @@ test('recepción: «Duplicar» solo aparece en órdenes de la Captura, en el det
   const [{folio: deDemostracion}] = await q(`SELECT oa.folio FROM order_admin oa JOIN orders o ON o.id=oa.order_id JOIN customer_profiles cp ON cp.customer_id=o.customer_id
     WHERE o.contract_version=2 AND o.capture_schema IS NULL AND oa.folio IS NOT NULL AND cp.status='activo' ORDER BY oa.folio_number LIMIT 1`);
   await page.reload();
-  const buscar = page.getByPlaceholder(BUSCAR_TABLERO);
+  const buscar = page.getByPlaceholder(BUSCAR_ORDENES);
   const ofrece = async (folio) => {
     await page.setViewportSize({width: 1500, height: 950});
     await buscar.fill(folio);
@@ -509,7 +509,7 @@ test('imprimir: la orden y el listado abren una vista imprimible con datos autor
   const [orden] = await q(`SELECT oa.folio FROM order_admin oa WHERE oa.review_status='revisada_conforme' ORDER BY oa.folio_number LIMIT 1`);
   for (const [usuario, conImportes] of [['coordinador', false], ['finanzas', true]]) {
     const {context, page, errores} = await login(usuario);
-    await page.getByPlaceholder(BUSCAR_TABLERO).fill(orden.folio);
+    await page.getByPlaceholder(BUSCAR_ORDENES).fill(orden.folio);
     await page.locator('table tbody tr').first().click();
     const [vista] = await Promise.all([page.waitForEvent('popup'), page.getByRole('button', {name: 'Imprimir', exact: true}).click()]);
     await vista.waitForLoadState();

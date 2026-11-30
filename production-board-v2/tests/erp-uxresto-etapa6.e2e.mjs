@@ -20,7 +20,7 @@ import {randomUUID} from 'node:crypto';
 import pg from 'pg';
 import {chromium, firefox} from 'playwright';
 
-import {BUSCAR_TABLERO} from './_produccion.mjs';
+import {BUSCAR_ORDENES, BUSCAR_TABLERO} from './_produccion.mjs';
 const env = process.env;
 const DB = env.ERP_DB_NAME || '';
 if (!/^innovatech_erp_local_test_[a-z0-9_]{1,40}$/.test(DB)) {
@@ -70,7 +70,7 @@ async function esperar(fn, mensaje, intentos = 80) {
   for (let i = 0; i < intentos; i++) { if (await fn()) return; await new Promise(r => setTimeout(r, 250)); }
   throw new Error(`No se cumplió: ${mensaje}`);
 }
-const ordenesListas = page => page.getByPlaceholder(BUSCAR_TABLERO).first().waitFor({timeout: 30000});
+const ordenesListas = page => page.getByPlaceholder(BUSCAR_ORDENES).first().waitFor({timeout: 30000});
 const encabezado = (page, id) => page.locator(`th[data-columna="${id}"]`);
 
 // ── AUD-125 ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────

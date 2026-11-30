@@ -22,7 +22,7 @@ import assert from 'node:assert/strict';
 import {chromium, firefox} from 'playwright';
 import {abrirModulo, tieneModulo} from './_modulos.mjs';
 
-import {BUSCAR_TABLERO} from './_produccion.mjs';
+import {BUSCAR_ORDENES} from './_produccion.mjs';
 if (!/^302[1-9]$/.test(process.env.ERP_WEB_PORT ?? '')) {
   throw new Error('Exige ERP_WEB_PORT 3021–3029 (la web del arnés aislado); 3020 es la aplicación de trabajo.');
 }
@@ -53,7 +53,7 @@ async function login(usuario, {viewport = {width: 1500, height: 950}, ruta = '/'
 const modulos = page => page.locator('nav[aria-label="Módulos principales"]');
 const irModulo = (page, nombre) => abrirModulo(page, nombre);
 const consulta = page => Object.fromEntries(new URL(page.url()).searchParams);
-const ordenesListas = page => page.getByPlaceholder(BUSCAR_TABLERO).waitFor({timeout: 30000});
+const ordenesListas = page => page.getByPlaceholder(BUSCAR_ORDENES).waitFor({timeout: 30000});
 const pestanaActiva = page => page.locator('[role="tablist"][aria-label="Inventarios"] [aria-selected="true"]').getAttribute('data-testid');
 
 // ── H-45 ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -276,7 +276,7 @@ test('H-113 · Órdenes: sin órdenes, el recuadro de datos del laboratorio; con
   const s = await login('coordinador');
   await ordenesListas(s.page);
   // Filtros sin coincidencias (con órdenes de la semilla).
-  await s.page.getByPlaceholder(BUSCAR_TABLERO).fill('zzz-sin-coincidencias · SINTÉTICO');
+  await s.page.getByPlaceholder(BUSCAR_ORDENES).fill('zzz-sin-coincidencias · SINTÉTICO');
   await s.page.getByTestId('ordenes-vacio-filtros').waitFor();
   assert.equal(await s.page.getByTestId('aviso-datos-ordenes').count(), 0);
   // Restos de la etapa 6: lista vacía pero el laboratorio sí tiene órdenes (todas cerradas antes de los 60 días; el servidor lo

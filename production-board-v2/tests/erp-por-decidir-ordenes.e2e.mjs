@@ -25,7 +25,7 @@ import {nuevaApp, cliente, sesion, capturarOrden, aprobarOrden, owner, config} f
 import {clinicaNueva, cargoDe, pagar, cancelar, atrasar} from '../apps/api/test-erp/vencidos-comun.js';
 import {join} from 'node:path';
 
-import {BUSCAR_TABLERO} from './_produccion.mjs';
+import {BUSCAR_ORDENES} from './_produccion.mjs';
 import {abrirModulo} from './_modulos.mjs';
 if (!/^302[1-9]$/.test(process.env.ERP_WEB_PORT ?? '')) {
   throw new Error('Esta suite escribe datos: exige ERP_WEB_PORT 3021–3029 (la web del arnés aislado); 3020 es la aplicación de trabajo.');
@@ -103,7 +103,7 @@ const texto = async (locator) => (await locator.innerText()).replace(/\s+/g, ' '
 const filas = page => page.locator('table tbody tr');
 const fila = (page, folio) => filas(page).filter({hasText: folio}).first();
 async function buscar(page, q) {
-  await page.getByPlaceholder(BUSCAR_TABLERO).fill(q);
+  await page.getByPlaceholder(BUSCAR_ORDENES).fill(q);
 }
 // Filtro de cobranza (popover «Filtros adicionales»): elige la opción y cierra el popover.
 async function cobranza(page, opcion) {

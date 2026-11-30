@@ -27,3 +27,19 @@ test('con estaciones: el aviso no sale, ni con días hábiles pendientes', () =>
 test('sin pronóstico todavía: no hay aviso', () => {
   assert.equal(cap.sinEstacionesConCapacidad({ stations: [] }), false);
 });
+
+// Estaciones dadas de alta sin capacidad (Configuración › Estaciones, capacidad 0): el motor elige igual la de menor capacidad,
+// así que la pestaña muestra el pronóstico (con 0 por día) y no queda en blanco ni dice «sin estaciones» (revisor-spec ronda 3).
+test('estaciones con capacidad 0: hay estación de menor capacidad y el aviso «sin estaciones» no sale', async () => {
+  const { crearMotorFlujo } = await import('../shared/flujo/motor.js');
+  const motor = crearMotorFlujo({ STATIONS: [{ id: 's', label: 'Estación · SINTÉTICO', kind: 'produccion' }], STATION_FLOW: { s: { capacityUnitsDay: 0 } },
+    FLOW_NOW_ISO: '2026-10-11T09:00:00Z', PLAZOS: { jornadaH: 12, umbralRiesgoH: 4, diasHabiles: 5 }, FLOW_HISTORY: [], FLOW_EVENT_LABELS: {},
+    FLOW_COSTS: { disponible: false }, RESTRICCIONES: {}, CAPACITY_FORECAST: [], FORECAST_ACCURACY: [], FORECAST_ESTADO: 'sin_permiso', CONSTRAINT_ACTIONS: {},
+    timezone: 'UTC', finDeDia: (d) => Date.parse(d + 'T23:59:59Z') });
+  const stations = motor.computeStationMetrics([]);
+  assert.equal(stations.length, 1);
+  const pronostico = motor.computeForecast([], stations, null, null);
+  assert.equal(pronostico.limitante?.id, 's');
+  assert.equal(pronostico.capacidadDiaria, 0);
+  assert.equal(cap.sinEstacionesConCapacidad({ stations, pronostico }), false);
+});

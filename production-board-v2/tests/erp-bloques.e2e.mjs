@@ -13,7 +13,7 @@ import {demandSnapshot} from '../apps/api/src/inventory.js';
 import {almacenPredeterminado} from '../apps/api/src/almacen.js';
 import {LAB_ID} from '../apps/api/src/config.js';
 
-import {abrirVistaProduccion, BUSCAR_TABLERO} from './_produccion.mjs';
+import {abrirVistaProduccion, BUSCAR_ORDENES, BUSCAR_TABLERO} from './_produccion.mjs';
 const env = process.env;
 const DB = env.ERP_DB_NAME || '';
 if (!/^innovatech_erp_local_test_[a-z0-9_]{1,40}$/.test(DB)) {
@@ -85,7 +85,7 @@ async function aprobarPorApi(page, orderId) {
 }
 const sinPublicar = async orderId => (await q('SELECT count(*)::int AS n FROM business_events WHERE order_id=$1 AND published_at IS NULL', [orderId]))[0].n === 0;
 async function abrirOrden(page, folio) {
-  await page.getByPlaceholder(BUSCAR_TABLERO).fill(folio);
+  await page.getByPlaceholder(BUSCAR_ORDENES).fill(folio);
   await page.locator('table tbody tr').filter({hasText: folio}).first().click();
   await page.getByRole('dialog').filter({hasText: folio}).getByText('Progreso productivo').first().waitFor({timeout: 20000});
 }
@@ -93,7 +93,7 @@ async function abrirOrden(page, folio) {
 async function abrirDetalle(page, folio) {
   await page.keyboard.press('Escape');
   await page.getByRole('dialog').first().waitFor({state: 'hidden'});
-  await page.getByPlaceholder(BUSCAR_TABLERO).fill(folio);
+  await page.getByPlaceholder(BUSCAR_ORDENES).fill(folio);
   await page.locator('table tbody tr').filter({hasText: folio}).first().click();
   await page.getByRole('dialog').filter({hasText: folio}).waitFor({timeout: 20000});
 }

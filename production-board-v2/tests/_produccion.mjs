@@ -29,6 +29,7 @@ export async function abrirVistaProduccion(page, id, { timeout = 30000 } = {}) {
   await barra.locator(`[role="menuitem"][data-tab="${id}"]`).click();
 }
 
-// Buscador de las listas: Órdenes dice «Buscar orden, paciente o dentista…» y el tablero de Producción, que también busca por
-// unidad (SPEC-PRODUCCION RP-11), «Buscar UP, orden, paciente o dentista…». Solo uno de los dos está en pantalla a la vez.
-export const BUSCAR_TABLERO = /^Buscar (UP, )?orden, paciente o dentista…$/;
+// Buscadores de las listas (cada prueba dice en cuál está): Órdenes dice «Buscar orden, paciente o dentista…» y el tablero de
+// Producción, que también busca por unidad (SPEC-PRODUCCION RP-11), «Buscar UP, orden, paciente o dentista…».
+export const BUSCAR_ORDENES = 'Buscar orden, paciente o dentista…';
+export const BUSCAR_TABLERO = 'Buscar UP, orden, paciente o dentista…';

@@ -14,7 +14,7 @@ import assert from 'node:assert/strict';
 import {chromium, firefox} from 'playwright';
 import {nuevaApp, cliente, sesion, capturarOrden, aprobarOrden, owner, config} from '../apps/api/test-erp/helpers.js';
 
-import {BUSCAR_TABLERO} from './_produccion.mjs';
+import {BUSCAR_ORDENES} from './_produccion.mjs';
 import {abrirModulo} from './_modulos.mjs';
 if (!/^302[1-9]$/.test(process.env.ERP_WEB_PORT ?? '')) {
   throw new Error('Esta suite escribe datos: exige ERP_WEB_PORT 3021–3029 (la web del arnés aislado); 3020 es la aplicación de trabajo.');
@@ -86,7 +86,7 @@ const texto = async (locator) => (await locator.innerText()).replace(/\s+/g, ' '
 const filas = page => page.locator('table tbody tr');
 const fila = (page, folio) => filas(page).filter({hasText: folio}).first();
 const foliosVisibles = async page => (await filas(page).locator('td:first-child').allInnerTexts()).map(t => t.trim()).sort();
-const buscar = (page, q) => page.getByPlaceholder(BUSCAR_TABLERO).fill(q);
+const buscar = (page, q) => page.getByPlaceholder(BUSCAR_ORDENES).fill(q);
 const marca = (locator, tipo) => locator.getByTestId(tipo === 'atraso' ? 'orden-dias-atraso' : 'orden-dias-por-aceptar');
 
 async function comprobarMarcas(page, alertaPorAceptar) {

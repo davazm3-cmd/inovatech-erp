@@ -15,7 +15,7 @@ import assert from 'node:assert/strict';
 import pg from 'pg';
 import {chromium} from 'playwright';
 
-import {abrirVistaProduccion, BUSCAR_TABLERO} from './_produccion.mjs';
+import {abrirVistaProduccion, BUSCAR_ORDENES} from './_produccion.mjs';
 import {abrirModulo} from './_modulos.mjs';
 const env = process.env;
 const DB = env.ERP_DB_NAME || '';
@@ -62,7 +62,7 @@ async function aRuteo(page) {
 }
 async function abrirOrden(page, folio) {
   await abrirModulo(page, 'Órdenes de trabajo');
-  await page.getByPlaceholder(BUSCAR_TABLERO).fill(folio);
+  await page.getByPlaceholder(BUSCAR_ORDENES).fill(folio);
   await page.locator('table tbody tr').filter({hasText: folio}).first().click();
   await page.getByRole('dialog').filter({hasText: folio}).getByText('Progreso productivo').first().waitFor({timeout: 20000});
 }
