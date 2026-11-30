@@ -41,10 +41,18 @@ try {
   // 3. Historial: restaurar una versión anterior se guarda como versión NUEVA (la historia no se reescribe).
   await irA(page, 'Laboratorio');
   const general = page.getByRole('region', { name: 'Datos generales' });
+  // La semilla deja solo la versión 1, que es la vigente y no se ofrece para restaurar: el recorrido guarda antes una versión 2.
+  const v1 = sql("SELECT payload->>'nombre' FROM settings_versions WHERE scope='laboratorio.general' AND revision=1");
+  await general.getByLabel('Nombre del laboratorio').fill(`${v1} · cambio del recorrido`);
+  await page.getByLabel('Motivo del cambio').fill('Versión 2 para probar el historial (recorrido)');
+  await page.getByRole('button', { name: 'Guardar cambios' }).click();
+  await page.getByRole('region', { name: 'Cambios sin guardar' }).waitFor({ state: 'detached' });
+  await page.locator('[data-sonner-toast]').getByText('Configuración guardada').first().waitFor();
+  await page.locator('[data-sonner-toast]').getByText('Configuración guardada').first().waitFor({ state: 'detached', timeout: 15000 });
+  const rev = Number(sql("SELECT revision FROM settings_current WHERE scope='laboratorio.general'"));
+  assert.ok(rev >= 2, `hay una versión vigente posterior a la 1 (vigente: ${rev})`);
   await general.getByRole('button', { name: 'Historial' }).click();
   await general.getByText('Historial de versiones').waitFor();
-  const rev = Number(sql("SELECT revision FROM settings_current WHERE scope='laboratorio.general'"));
-  const v1 = sql("SELECT payload->>'nombre' FROM settings_versions WHERE scope='laboratorio.general' AND revision=1");
   await general.locator('li').filter({ hasText: 'v1' }).getByRole('button', { name: 'Restaurar en el formulario' }).click();
   await page.waitForFunction((v) => document.querySelector('section[aria-label="Datos generales"] input[aria-label="Nombre del laboratorio"]').value === v, v1);
   await page.getByLabel('Motivo del cambio').fill('Restaurar la versión 1 (recorrido)');
