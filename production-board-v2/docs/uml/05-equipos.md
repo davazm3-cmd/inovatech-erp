@@ -152,7 +152,7 @@ classDiagram
   }
   class equipment_work_order_lines {
     +uuid id
-    +text concept refaccion|mano_obra|servicio_externo|otro
+    +text concept refaccion|mano_obra|otro
     +numeric quantity
     +numeric amount
     +uuid reverses_line_id

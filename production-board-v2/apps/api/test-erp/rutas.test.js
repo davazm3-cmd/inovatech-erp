@@ -346,7 +346,7 @@ test('rutas: alta con borrador, edición de nodos, validación, publicación y v
   assert.equal(r.body.station, 'produccion');
 
   // Detalle de partida: avance por nodo, regreso (≠ retrabajo) y materiales.
-  r = await http.post(S.tecnico, `/api/v1/produccion/unidades/${unit.id}/regreso`, {expected_revision: r.body.revision, to_node: 1, tipo: 'retorno-operativo', causa: 'Ajuste de diseño (prueba)'});
+  r = await http.post(S.coordinador, `/api/v1/produccion/unidades/${unit.id}/regreso`, {expected_revision: r.body.revision, to_node: 1, tipo: 'retorno-operativo', causa: 'Ajuste de diseño (prueba)'});
   assert.equal(r.status, 200, JSON.stringify(r.body));
   let p = await http.get(S.tecnico, `/api/v1/produccion/rutas/partidas/${unit.id}`);
   assert.equal(p.status, 200);

@@ -121,7 +121,7 @@ try {
   ok(`auditoría filtrada por acción «precio_alta»: ${filas} filas = BD; el detalle muestra el motivo`);
   await shot(page, 'r3-auditoria');
 
-  // 7. Mi cuenta (desde el menú de usuario): teléfono y preferencias, persistentes.
+  // 7. Mi cuenta (desde el menú de usuario): teléfono persistente; sin preferencias inertes (CX-05).
   await page.getByRole('button', { name: 'Cuenta', exact: true }).click();
   await page.getByRole('menuitem', { name: 'Mi cuenta' }).click();
   await page.getByRole('heading', { name: 'Mi cuenta', level: 1 }).waitFor();
@@ -130,17 +130,15 @@ try {
   await page.getByRole('button', { name: 'Guardar perfil' }).click();
   await page.locator('[data-sonner-toast]').getByText('Perfil guardado').first().waitFor();
   assert.equal(sql("SELECT phone FROM user_profiles WHERE user_id='a0000000-0000-4000-8000-000000000001'"), tel);
-  await page.getByLabel('Tema de la interfaz').selectOption('oscuro');
-  await page.getByRole('button', { name: 'Guardar preferencias' }).click();
-  await page.locator('[data-sonner-toast]').getByText('Preferencias guardadas').first().waitFor();
-  assert.equal(sql("SELECT payload->>'tema' FROM user_preferences WHERE user_id='a0000000-0000-4000-8000-000000000001'"), 'oscuro');
-  ok('Mi cuenta: teléfono y preferencias guardados (BD)');
+  // CX-05 (PLA-05 A): Mi cuenta ya no ofrece Tema, Idioma, Zona horaria ni Atajos, que no hacían nada.
+  for (const t of ['Tema de la interfaz', 'Idioma', 'Zona horaria', 'Atajos de teclado activos']) assert.equal(await page.getByLabel(t).count(), 0, `${t} retirado`);
+  assert.equal(await page.getByRole('button', { name: 'Guardar preferencias' }).count(), 0);
+  ok('Mi cuenta: teléfono guardado (BD) y sin preferencias inertes');
   await page.reload();
   await page.getByRole('button', { name: 'Cuenta', exact: true }).click();
   await page.getByRole('menuitem', { name: 'Mi cuenta' }).click();
   assert.equal(await page.getByLabel('Teléfono').inputValue(), tel);
-  assert.equal(await page.getByLabel('Tema de la interfaz').inputValue(), 'oscuro');
-  ok('tras recargar, Mi cuenta conserva teléfono y preferencias');
+  ok('tras recargar, Mi cuenta conserva el teléfono');
   await shot(page, 'r3-mi-cuenta');
   console.log('errores de página:', errores.filter((e) => !e.includes('401')).join('\n') || 'ninguno');
 } finally { await browser.close(); }

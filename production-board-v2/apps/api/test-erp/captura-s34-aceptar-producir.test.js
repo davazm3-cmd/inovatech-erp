@@ -55,7 +55,8 @@ test('T11 atomicidad: si falla pasar a producción no queda aceptada',async()=>{
  const solo=await post(`/api/v1/captura/ordenes/${f.id}/aceptacion`,await body(f));assert.equal(solo.status,200,JSON.stringify(solo.body));
 });
 
-// Decisión 5 (David, 2026-10-21): el atajo deja elegir qué trabajos pasan; los demás quedan aceptados sin pasar.
+// Decisión 5 (David, 2026-10-21), retirada en la pantalla por CAP-03 (2026-10-30 y 2026-11-10): la pantalla ya no ofrece elegir trabajos;
+// el motor conserva la lista explícita (incorporación «por_trabajos», sin pantalla para configurarla), que estas pruebas siguen cubriendo.
 test('T11 elección: pasa 1 de 2 trabajos; el otro queda aceptado sin unidad; el replay no duplica',async()=>{
  const f=await create({count:2}),state=await dto(f.id),elegido=state.works[0].work_id,otro=state.works[1].work_id,key=randomUUID();
  const request=await body(f,{pasar_a_produccion:true,work_ids:[elegido]});
@@ -72,11 +73,20 @@ test('T11 elección: todos los trabajos marcados pasan los dos',async()=>{
  const r=await post(`/api/v1/captura/ordenes/${f.id}/aceptacion`,await body(f,{pasar_a_produccion:true,work_ids:state.works.map(w=>w.work_id)}));assert.equal(r.status,200,JSON.stringify(r.body));assert.equal(r.body.units.length,2);
  const admin=(await owner.query('SELECT incorporation_status FROM order_admin WHERE laboratory_id=$1 AND order_id=$2',[config.labId,f.id])).rows[0];assert.equal(admin.incorporation_status,'incorporada');
 });
-test('T11 elección: lista vacía, ausente o de un trabajo ajeno se rechazan sin escribir nada',async()=>{
+test('T11 elección: lista vacía o de un trabajo ajeno se rechazan sin escribir nada',async()=>{
  const f=await create({count:1}),otra=await create({count:1}),ajeno=(await dto(otra.id)).works[0].work_id,antes=await dto(f.id);
- for(const work_ids of[[],undefined,[ajeno],[randomUUID()]]){
-  const request=await body(f,{pasar_a_produccion:true,work_ids:[(await dto(f.id)).works[0].work_id]});if(work_ids===undefined)delete request.work_ids;else request.work_ids=work_ids;
+ for(const work_ids of[[],[ajeno],[randomUUID()]]){
+  const request=await body(f,{pasar_a_produccion:true,work_ids:[(await dto(f.id)).works[0].work_id]});request.work_ids=work_ids;
   const r=await post(`/api/v1/captura/ordenes/${f.id}/aceptacion`,request);assert.ok([400,422].includes(r.status),`${JSON.stringify(work_ids)} ${r.status} ${JSON.stringify(r.body)}`);
   const despues=await dto(f.id);assert.equal(despues.revision,antes.revision);assert.equal(despues.admin_revision,antes.admin_revision);assert.equal(despues.cycle.approved_at,null);assert.deepEqual(await conteos(f.id),{reviews:0,units:0,charges:0,events:0});
  }
+});
+
+// CAP-03 (David, 2026-10-30 y 2026-11-10, opción A): «Aceptar y pasar a producción» manda siempre la orden completa: sin lista de trabajos
+// entran todos, con el modo de incorporación que sea.
+test('T11 sin lista de trabajos: pasa la orden completa',async()=>{
+ const f=await create({count:2}),request=await body(f,{pasar_a_produccion:true});delete request.work_ids;
+ const r=await post(`/api/v1/captura/ordenes/${f.id}/aceptacion`,request);assert.equal(r.status,200,JSON.stringify(r.body));assert.equal(r.body.units.length,2);
+ const admin=(await owner.query('SELECT incorporation_status FROM order_admin WHERE laboratory_id=$1 AND order_id=$2',[config.labId,f.id])).rows[0];assert.equal(admin.incorporation_status,'incorporada');
+ assert.equal((await conteos(f.id)).units,2);
 });

@@ -568,8 +568,8 @@ export async function registrar({app, pool, config}) {
       const tablero = (await currentSettings(c, config, 'produccion.tablero'))?.payload;
       if (tablero && tablero.permitir_devolucion === false && !labScope(auth, 'produccion.supervisar')) fail(409, 'DEVOLUCION_DESHABILITADA', 'la configuración del tablero no permite devoluciones');
       // AUD-05: los envíos de la unidad antes que la unidad (orden de bloqueo de Logística); regresarUnidad decide con ellos bloqueados.
-      // AUD-104: de un envío abierto la unidad sale con la causa del regreso. AUD-04 y AUD-103: desde el tablero, una unidad lista solo
-      // la regresa quien tiene produccion.supervisar (regresarUnidad).
+      // AUD-104: de un envío abierto la unidad sale con la causa del regreso. CX-04 (David, 2026-11-30): desde el tablero, toda unidad
+      // (en cualquier estado) solo la regresa quien tiene produccion.supervisar (regresarUnidad).
       const enviosBloqueados = await bloquearEnviosDe(c, config, {unitIds: [params.id]});
       const unit = await unidadParaActualizar(c, config, params.id, body.expected_revision);
       const r = await regresarUnidad(c, config, {unit, auth, operation: key, toNode: body.to_node, tipo: body.tipo, causa: body.causa, nota: body.nota,

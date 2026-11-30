@@ -136,7 +136,7 @@ test('AUD-103 (negativos): sin no conformidad Calidad no rehace una unidad lista
   await registrarNc(u.id);
   r = await regresar(S.tecnico, u.id, antes.revision, {tipo: 'retrabajo'});
   assert.deepEqual([r.status, r.body.code], [403, 'NO_AUTORIZADO'], JSON.stringify(r.body));
-  assert.match(r.body.message, /regresarla exige supervisión de producción/);
+  assert.match(r.body.message, /regresar UP-\d+ a una estación anterior exige supervisión de producción/);
   assert.deepEqual(await unidad(u.id), antes);
   ok(await regresar(S.coordinador, u.id, antes.revision));
   assert.equal((await unidad(u.id)).status, 'en_flujo');
@@ -267,7 +267,7 @@ test('AUD-104 (negativo): en un bulto sellado sigue el 409 y la partida no sale;
   let x = await unidad(enFlujo.id);
   ok(await http.post(S.tecnico, `/api/v1/produccion/unidades/${enFlujo.id}/avance`, {expected_revision: x.revision}));
   x = await unidad(enFlujo.id);
-  const rr = ok(await regresar(S.tecnico, enFlujo.id, x.revision));
+  const rr = ok(await regresar(S.coordinador, enFlujo.id, x.revision)); // CX-04: todo regreso exige supervisar
   assert.deepEqual(rr.shipments, []);
   assert.equal(await uno("SELECT 1 AS si FROM order_events WHERE laboratory_id=$1 AND unit_id=$2 AND type='logistica_retirada'", [lab, enFlujo.id]), undefined);
 });

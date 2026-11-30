@@ -21,7 +21,7 @@ export const PESTANAS = {
     'destajo', 'rutas', 'historial', 'orden'],
   equipos: ['catalogo', 'ficha', 'mantenimiento', 'uso', 'alertas', 'historial', 'bloqueos', 'vidautil', 'financiero'],
   logistica: ['centro', 'flujo', 'consolidador', 'empaque', 'almacen', 'despacho', 'mensajero', 'recepcion', 'custodia', 'caja', 'alertas'],
-  inventarios: ['resumen', 'consumo-pu', 'valor', 'existencias', 'caducar', 'catalogo', 'movimientos', 'recepcion', 'carga-inicial', 'surtido',
+  inventarios: ['resumen', 'consumo-pu', 'valor', 'existencias', 'catalogo', 'movimientos', 'recepcion', 'carga-inicial', 'surtido',
     'material', 'diferencias', 'merma', 'reservas', 'recall', 'unidades', 'conteos', 'reorden', 'compras', 'proveedores', 'equipos', 'movil', 'reportes'],
   finanzas: ['resumen', 'flow-economics', 'cxc', 'estados', 'pagos', 'notas', 'cobranza', 'aging', 'nomina', 'rentabilidad', 'inventario', 'compras',
     'activos', 'configuracion'],

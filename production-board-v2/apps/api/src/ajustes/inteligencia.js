@@ -25,11 +25,15 @@ const rangos = z.array(rango).min(1).max(8).superRefine((list, ctx) => {
 
 export const AMBITOS = {
   'inteligencia.tablero': {modulo: 'inteligencia', titulo: 'Parámetros del tablero de Inteligencia', leer: LEER, escribir: ESCRIBIR,
-    esquema: z.strictObject({
+    // CX-01 (David, 2026-11-30): se quitó «Lotes por caducar» y su ajuste `dias_por_caducar`. Una versión guardada antes lo conserva;
+    // se descarta al validar (leer no truena y guardar de nuevo no lo rechaza). Sin migración: el histórico queda tal cual.
+    esquema: z.preprocess(v => {
+      if (v && typeof v === 'object' && !Array.isArray(v) && 'dias_por_caducar' in v) { const {dias_por_caducar, ...resto} = v; return resto; }
+      return v;
+    }, z.strictObject({
       periodo_default: z.enum(PERIODO_IDS),
       ventana_clientes_activos_dias: entero(7, 730),
       muestra_minima: entero(1, 1000),
-      dias_por_caducar: entero(1, 730),
       semanas_base_pronostico: entero(1, 26),
       cobertura_minima_pct: decimal(0, 100),
       // Semáforos de presentación: sin valor configurado, el indicador se muestra sin color de estado.
@@ -39,7 +43,7 @@ export const AMBITOS = {
         precision_pronostico_pct: z.strictObject({buena: decimal(0, 100), aceptable: decimal(0, 100)}),
         capacidad_libre_minima_up: entero(0, 100000),
       }),
-    })},
+    }))},
   'inteligencia.alertas': {modulo: 'inteligencia', titulo: 'Alertas ejecutivas de Inteligencia', leer: LEER, escribir: ESCRIBIR,
     esquema: z.strictObject({
       reglas: z.strictObject({

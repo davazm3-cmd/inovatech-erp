@@ -3,7 +3,7 @@ import {z} from 'zod';
 import {ApiError} from '../../security.js';
 import {parse, uuid} from '../../contracts.js';
 import {cursorFor, page, cursorParam, limitParam, isoText, atText, AT, ID, KEY, labScope, fail} from '../../comun.js';
-import {LEER, COSTOS, verCostos, verPacientes, folio, fechaLaboratorio, metodoCosteo, ajustesOpcionales, POSICIONES_SQL, POSICION_COLS, PARTES_SQL, posicion,
+import {LEER, COSTOS, verCostos, verPacientes, folio, fechaLaboratorio, metodoCosteo, POSICIONES_SQL, POSICION_COLS, PARTES_SQL, posicion,
   TIPO_MOVIMIENTO_JOINS, TIPO_MOVIMIENTO_SQL, ORIGEN_MOVIMIENTO_SQL, ESTADOS, ocultosPorConteo, exigirVisible} from '../../dominio/inventarios.js';
 import {reordenSql} from './abastecimiento-sql.js';
 
@@ -81,9 +81,6 @@ export function registrarLecturas({read, config}) {
     const totales = (await c.query(`${POSICIONES_SQL} SELECT count(*)::int AS posiciones,count(DISTINCT lot_id)::int AS lotes,
         count(*) FILTER (WHERE state='caducado')::int AS vencidas,
         count(*) FILTER (WHERE state IN ('cuarentena','bloqueado','danado'))::int AS retenidas FROM costed`, args)).rows[0];
-    const caducidad = await ajustesOpcionales(c, config, 'inventario.caducidad');
-    const porCaducar = caducidad ? (await c.query(`${POSICIONES_SQL} SELECT count(*)::int AS n FROM costed WHERE state<>'caducado' AND days_to_expiry IS NOT NULL
-        AND days_to_expiry<=$4`, [...args, caducidad.ventana_dias])).rows[0].n : null;
     const reorden = await reordenSql(c, config, fecha);
     const skus = (await c.query('SELECT count(*) FILTER (WHERE active)::int AS activos,count(*)::int AS total FROM skus WHERE laboratory_id=$1', [config.labId])).rows[0];
     const desde = (await c.query(`SELECT ((clock_timestamp() AT TIME ZONE $1)::date-($2::int-1))::text AS d`, [config.laboratoryTimezone, q.dias])).rows[0].d;
@@ -127,7 +124,6 @@ export function registrarLecturas({read, config}) {
         const r = porEstado.find(x => x.state === s);
         return {state: s, posiciones: r?.posiciones ?? 0, lotes: r?.lotes ?? 0, valor: costeo.metodo ? (r?.valor ?? '0.00') : null, sin_costo: r?.sin_costo ?? 0};
       }),
-      por_caducar: {ventana_dias: caducidad?.ventana_dias ?? null, lotes: porCaducar, configurado: !!caducidad},
       reorden: {configurado: reorden.configurado, reorden: reorden.items.filter(r => r.status === 'reorden').length,
         critico: reorden.items.filter(r => r.status === 'critico').length, puntos: reorden.items.length},
       merma: {registros: merma.registros, valor: merma.valor},
@@ -250,7 +246,6 @@ export function registrarLecturas({read, config}) {
       FROM inventory_delivery_custody k JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(k.laboratory_id,k.order_id)
       JOIN works w ON (w.laboratory_id,w.id)=(k.laboratory_id,k.work_id)
       WHERE k.laboratory_id=$1 AND k.lot_id=$2 AND k.assigned+k.pending+k.in_return+k.rejected>0 ORDER BY oa.folio,w.position`, [config.labId, id])).rows;
-    const caducidad = await ajustesOpcionales(c, config, 'inventario.caducidad');
     const alertas = [];
     if (sinCuantificar.length) {
       alertas.push({kind: 'sin_cuantificar', text: `${sinCuantificar.length} devolución(es) recibida(s) sin cuantificar: en Almacén, fuera de existencias hasta medirlas.`});
@@ -259,9 +254,6 @@ export function registrarLecturas({read, config}) {
     if (retenciones.some(h => !h.released_at && h.kind === 'cuarentena')) alertas.push({kind: 'cuarentena', text: 'Lote en cuarentena: pendiente de liberación.'});
     if (retenciones.some(h => !h.released_at && h.kind === 'bloqueo')) alertas.push({kind: 'bloqueado', text: 'Lote bloqueado: no disponible para surtido ni consumo.'});
     if (retenciones.some(h => !h.released_at && h.kind === 'danado')) alertas.push({kind: 'danado', text: 'Lote marcado como dañado: pendiente de baja o liberación.'});
-    if (caducidad && lot.days_to_expiry !== null && lot.days_to_expiry >= 0 && lot.days_to_expiry <= caducidad.ventana_dias && Number(total) > 0) {
-      alertas.push({kind: 'por_caducar', text: `Caduca en ${lot.days_to_expiry} día(s): usar primero este lote (FEFO).`});
-    }
     // AUD-36 (David, 2026-10-07): un lote con existencia y sin costo con el método vigente (ninguno de sus costos y su artículo sin
     // costo de referencia, o con la referencia en cero) no vale $0: no suma al valor y se avisa. Solo a quien ve costos.
     if (costeo.metodo && posiciones.some(p => p.unit_cost === null)) alertas.push({kind: 'sin_costo', text: `${SIN_COSTO_LOTE[costeo.metodo]} ${SIN_COSTO_NOTA}`});
@@ -315,32 +307,6 @@ export function registrarLecturas({read, config}) {
         lots: new Set(posiciones.map(p => p.lot.id)).size},
       by_state: ESTADOS.map(s => ({state: s, qty: estados.find(e => e.state === s)?.qty ?? '0.0000', valor: costeo.metodo ? estados.find(e => e.state === s)?.valor ?? '0.00' : null})),
       positions: posiciones, movements: movimientos, orders: ordenes, patients_visible: verPacientes(auth), reorder: reorden, purchases: compras};
-  });
-
-  // ── Por caducar ─────────────────────────────────────────────────────────────────────────────────────────────────
-  read('/api/v1/inventario/por-caducar', LEER, async (c, req, auth) => {
-    const q = parse(z.strictObject({dias: z.union([z.enum(['todo']), z.coerce.number().int().min(1).max(3650)]).optional(),
-      warehouse_id: uuid.optional()}), req.query ?? {});
-    const fecha = await fechaLaboratorio(c, config);
-    const costeo = await costeoDe(c, config, auth);
-    const caducidad = await ajustesOpcionales(c, config, 'inventario.caducidad');
-    const ventana = q.dias === 'todo' ? null : (q.dias ?? caducidad?.ventana_dias ?? null);
-    const ocultos = await ocultosPorConteo(c, config, auth);
-    if (q.dias === undefined && !caducidad) {
-      return {lab_date: fecha, configurado: false, ventana_dias: null, umbral_critico_dias: null, items: [], costs: {visible: costeo.visibles, method: costeo.metodo, pending: costeo.pendiente}};
-    }
-    const rows = (await c.query(`${POSICIONES_SQL} SELECT ${POSICION_COLS} FROM costed WHERE days_to_expiry IS NOT NULL AND ($4::int IS NULL OR days_to_expiry<=$4)
-      AND ($5::uuid IS NULL OR warehouse_id=$5) ORDER BY days_to_expiry,lot_code,warehouse_code`,
-    [config.labId, fecha, costeo.metodo, ventana, q.warehouse_id ?? null])).rows.filter(r => ocultos.visible(r.sku_id)).map(r => posicion(r, !!costeo.metodo));
-    const critico = caducidad?.umbral_critico_dias ?? null;
-    const totales = (await c.query(`${POSICIONES_SQL} SELECT sum(value_num)::text AS valor FROM costed WHERE days_to_expiry IS NOT NULL
-      AND ($4::int IS NULL OR days_to_expiry<=$4) AND ($5::uuid IS NULL OR warehouse_id=$5)`, [config.labId, fecha, costeo.metodo, ventana, q.warehouse_id ?? null])).rows[0];
-    return {lab_date: fecha, configurado: !!caducidad, ventana_dias: ventana, ventana_configurada: caducidad?.ventana_dias ?? null, umbral_critico_dias: critico,
-      costs: {visible: costeo.visibles, method: costeo.metodo, pending: costeo.pendiente},
-      kpis: {lotes: rows.length, vencidos: rows.filter(r => r.lot.days_to_expiry < 0).length,
-        criticos: critico === null ? null : rows.filter(r => r.lot.days_to_expiry >= 0 && r.lot.days_to_expiry <= critico).length,
-        valor_en_riesgo: costeo.metodo ? totales.valor ?? '0.00' : null},
-      items: rows, blind_count: ocultos.aviso};
   });
 
   // ── Valor de inventario (inventario.costos; método de costeo configurado) ───────────────────────────────────────────

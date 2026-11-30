@@ -106,21 +106,21 @@ try {
   assert.equal(fila().split(' | ').slice(1, 4).join(' | '), 'true | otro | 4');
   ok('desactivado y reactivado con motivo; auditoría: creado, editado, desactivado, activado (BD revisión 4)');
 
-  // 6. Ámbitos: costeo, caducidad (regla entre campos), reorden, conteos y compras con un solo motivo.
+  // 6. Ámbitos: costeo, caducidad (solo las categorías que no caducan), reorden, conteos y compras con un solo motivo.
   const scopes = ['inventario.costeo', 'inventario.caducidad', 'inventario.reorden', 'inventario.conteos', 'inventario.compras'];
   const r0 = scopes.map(rev);
   const metodo = vigente('inventario.costeo').metodo === 'estandar' ? 'promedio_ponderado' : 'estandar';
   // Valores distintos de los vigentes: el recorrido se puede repetir sobre la misma base (sin cambios no hay versión nueva).
   const otro = (actual, a, b) => (actual === a ? b : a);
-  const ventana = otro(vigente('inventario.caducidad').ventana_dias, 60, 61);
   const historial = otro(vigente('inventario.reorden').dias_historial_consumo, 45, 46);
   const critico = otro(vigente('inventario.reorden').critico_pct_minimo, 40, 41);
   const tolerancia = otro(vigente('inventario.conteos').tolerancia_pct, 2.5, 3.5);
   const sobre = otro(vigente('inventario.compras').tolerancia_recepcion_pct, 5, 6);
   await page.getByRole('region', { name: 'Método de costeo' }).getByLabel('Método de valuación').selectOption(metodo);
   const cad = page.getByRole('region', { name: 'Caducidad de lotes' });
-  await cad.getByLabel('Ventana «por caducar» (días)').fill(String(ventana));
-  await cad.getByLabel('Umbral crítico (días)').fill(String(ventana + 10));
+  // CX-01 (David, 2026-11-28): el material no caduca; ya no hay ventana «por caducar» ni umbral crítico.
+  assert.equal(await cad.getByLabel('Ventana «por caducar» (días)').count(), 0);
+  assert.equal(await cad.getByLabel('Umbral crítico (días)').count(), 0);
   const reo = page.getByRole('region', { name: 'Reorden' });
   await reo.getByLabel('Historial de consumo (días)').fill(String(historial));
   await reo.getByLabel('Crítico al (%) del mínimo').fill(String(critico));
@@ -130,21 +130,21 @@ try {
   await con.getByLabel('Tolerancia (%)').fill(String(tolerancia));
   const com = page.getByRole('region', { name: 'Compras' });
   await com.getByLabel('Tolerancia de sobre-recepción (%)').fill(String(sobre));
-  await guardar(page, `Inventarios ${sufijo}`, 'No se guardaron los cambios');
-  await cad.getByText('No puede superar la ventana «por caducar».').waitFor();
-  assert.deepEqual(scopes.map(rev), r0, 'nada se guarda con la regla incumplida');
-  await cad.getByLabel('Umbral crítico (días)').fill('20');
-  await cad.getByText('No puede superar la ventana «por caducar».').waitFor({ state: 'detached' });
+  // La caducidad solo ofrece sus categorías (con las de la semilla marcadas) y nada se guarda hasta confirmar con el motivo.
+  await cad.getByText('Categorías que no caducan').first().waitFor();
+  assert.deepEqual(vigente('inventario.caducidad').categorias_sin_caducidad, ['aleaciones', 'repuestos']);
+  assert.deepEqual(scopes.map(rev), r0, 'nada se guarda antes de confirmar');
   await guardar(page, `Inventarios ${sufijo}`);
-  assert.deepEqual(scopes.map(rev), r0.map((r) => r + 1));
+  // La caducidad no cambió (solo conserva sus categorías): su revisión no sube; las demás sí.
+  assert.deepEqual(scopes.map(rev), r0.map((r, i) => (scopes[i] === 'inventario.caducidad' ? r : r + 1)));
   assert.deepEqual(vigente('inventario.costeo'), { metodo, moneda: 'MXN' });
-  // D18 (fase 17): las categorías que no caducan (las de la semilla) se conservan al guardar la ventana y el umbral.
-  assert.deepEqual(vigente('inventario.caducidad'), { ventana_dias: ventana, umbral_critico_dias: 20, categorias_sin_caducidad: ['aleaciones', 'repuestos'] });
+  // D18 (fase 17): las categorías que no caducan (las de la semilla) se conservan.
+  assert.deepEqual(vigente('inventario.caducidad'), { categorias_sin_caducidad: ['aleaciones', 'repuestos'] });
   assert.deepEqual(vigente('inventario.reorden'), { dias_historial_consumo: historial, critico_pct_minimo: critico });
   assert.equal(vigente('inventario.conteos').conteo_ciego, !ciego);
   assert.equal(vigente('inventario.conteos').tolerancia_pct, tolerancia);
   assert.equal(vigente('inventario.compras').tolerancia_recepcion_pct, sobre);
-  ok(`umbral ${ventana + 10} > ventana ${ventana} rechazado sin enviar; luego 5 ámbitos de Inventarios guardados con un motivo (BD revisiones ${r0.map((r) => r + 1).join(', ')})`);
+  ok(`caducidad con solo sus categorías (sin revisión nueva); los otros 4 ámbitos de Inventarios guardados con un motivo (BD revisiones ${scopes.map(rev).join(', ')})`);
 
   // 7. Catálogo de categorías de inventario y avisos de Inventarios.
   const cat = page.getByRole('region', { name: 'Categorías de inventario' });

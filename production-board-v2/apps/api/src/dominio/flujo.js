@@ -197,8 +197,10 @@ export async function retirarDeEnvios(c, config, partidas, {motivo, detalle = p 
   return retiradas;
 }
 
+// CX-04 (David, 2026-11-30): «retorno solo con supervisor» abarca TODO regreso de unidad, en cualquier estado (no solo 'lista'): regresar
+// a una estación anterior exige `produccion.supervisar`. Solo queda exento el retrabajo de Calidad con no conformidad (AUD-103).
 // Regreso a un nodo anterior con tipo y causa. El tipo «retrabajo» abre un retrabajo en la estación destino.
-// AUD-04 (David, 2026-10-06): regresar una unidad lista exige supervisión de producción (`produccion.supervisar`) y motivo (la
+// AUD-04 (David, 2026-10-06; ampliada a todo regreso por CX-04): regresar una unidad exige supervisión de producción (`produccion.supervisar`) y motivo (la
 // causa, obligatoria en los dos comandos que regresan: el tablero y el retrabajo de Calidad). Su orden, si llegó a Terminada, ya no
 // se cancela aunque vuelva a producción (marca de la 072).
 // AUD-103 (David, 2026-10-08): el retrabajo de Calidad con su no conformidad y su motivo no pide supervisión para rehacer una
@@ -212,10 +214,10 @@ export async function retirarDeEnvios(c, config, partidas, {motivo, detalle = p 
 // envío con el motivo del regreso, como en la cancelación; Logística la ve salir (custodia del bulto). Ya no está liberada en
 // Entrega, así que no se queda en un envío que podría sellarse o cargarse mientras vuelve a producción.
 export async function regresarUnidad(c, config, {unit, auth, operation, toNode, tipo, causa, nota, retrabajo = null, enviosBloqueados = new Set()}) {
-  if (unit.status === 'lista' && !(retrabajo?.nonconformity_id) && !labScope(auth, 'produccion.supervisar')) {
+  if (!(retrabajo?.nonconformity_id) && !labScope(auth, 'produccion.supervisar')) {
     fail(403, 'NO_AUTORIZADO', retrabajo
-      ? `${unit.code} está lista (liberada en Entrega): rehacerla desde Calidad exige su no conformidad o supervisión de producción (produccion.supervisar)`
-      : `${unit.code} está lista (liberada en Entrega): regresarla exige supervisión de producción (produccion.supervisar)`);
+      ? `rehacer ${unit.code} desde Calidad exige su no conformidad o supervisión de producción (produccion.supervisar)`
+      : `regresar ${unit.code} a una estación anterior exige supervisión de producción (produccion.supervisar)`);
   }
   const partidas = await partidasConBloqueo(c, config, {unitIds: [unit.id], bloqueados: enviosBloqueados});
   rechazarSiLogistica(partidas, {

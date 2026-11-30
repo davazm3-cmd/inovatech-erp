@@ -693,7 +693,7 @@ Decisiones de David del 2026-10-07 y del 2026-10-08.
 - **Qué cambia para quien opera, al desplegar el código:**
   - **Órdenes:** una orden devuelta ya no se aprueba ni se devuelve otra vez; quien tenga `ordenes.administrar` la
     regresa con «Regresar a revisión», con motivo. Una orden que llegó a «Terminada» ya no se cancela, aunque vuelva a
-    producción. Regresar una unidad lista exige `produccion.supervisar`, y una unidad en un bulto sellado o en ruta no se
+    producción. Regresar una unidad, en cualquier estado, exige `produccion.supervisar` (CX-04, David 2026-11-30; exento el retrabajo de Calidad con no conformidad, AUD-103), y una unidad en un bulto sellado o en ruta no se
     regresa. Una orden entregada o cancelada ya no recibe notas ni archivos. El motivo de cancelación admite hasta 400
     caracteres;
   - **Caja y Pagos:** un pago cuyo efectivo está conciliado no se reversa. Primero, en Logística › Caja, «Reabrir

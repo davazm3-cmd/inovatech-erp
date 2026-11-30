@@ -52,22 +52,19 @@ test('CIERRE3-G05: el atajo pasa a producción solo los trabajos marcados',{time
   await post(`/captura/ordenes/${id}/escaneos`,{context_id:context,url:'https://example.com/cierre3-g05-browser-sintetico',replaces_link_id:null});
   const quote=await post(`/captura/ordenes/${id}/cotizacion`,{context_id:context,expected_revision:(await read()).admin_revision,kind:'guardada',reason:null});
   await post(`/captura/ordenes/${id}/enviar`,{context_id:context,expected_revision:(await read()).revision,...(await mediosActuales(page.request,base,headers,id))});
-  // Decisión 5 (David, 2026-10-21): el atajo deja elegir qué trabajos pasan a producción.
+  // CAP-03 (David, 2026-10-30 y 2026-11-10): el atajo pasa siempre la orden completa; ya no hay casillas por trabajo.
   await page.goto(`${base}/captura/ordenes/${id}?context=${context}`);
   const review=page.getByRole('region',{name:'Revisión del laboratorio'});await review.getByRole('button',{name:'Aceptar y pasar a producción'}).waitFor();
-  const marcas=review.getByRole('checkbox',{name:/Trabajo \d+:/});assert.equal(await marcas.count(),2);
-  for(let i=0;i<2;i++)assert.equal(await marcas.nth(i).isChecked(),true);
+  assert.equal(await review.getByRole('checkbox',{name:/^Trabajo \d+:/}).count(),0,'sin casillas por trabajo');
+  assert.equal(await review.getByText(/Trabajos que pasan a producción/).count(),0);
   await review.getByLabel('Prioridad').selectOption('normal');
-  // Sin ningún trabajo marcado no hay confirmación ni envío.
-  await marcas.nth(0).uncheck();await marcas.nth(1).uncheck();await review.getByRole('button',{name:'Aceptar y pasar a producción'}).click();
-  await review.getByText('Elige al menos un trabajo para pasar a producción.').waitFor();
-  // Se deja marcado solo el primero y se confirma con el texto «{n} de {m} trabajos».
-  await marcas.nth(0).check();let texto='';page.once('dialog',dialog=>{texto=dialog.message();dialog.accept();});
+  let texto='';page.once('dialog',dialog=>{texto=dialog.message();dialog.accept();});
   const response=page.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname===`/api/v1/captura/ordenes/${id}/aceptacion`);
   await review.getByRole('button',{name:'Aceptar y pasar a producción'}).click();const done=await response;assert.equal(done.status(),200,await done.text());
-  assert.match(texto,/pasan a producción 1 de 2 trabajos/);
+  assert.match(texto,/pasa a producción la orden completa \(2 trabajos\)/);
+  assert.equal(done.request().postDataJSON().work_ids,undefined,'no se envía una lista de trabajos');
   const ids=(await read()).works.map(w=>w.work_id);
-  const units=(await db.query('SELECT work_id FROM production_units WHERE laboratory_id=$1 AND order_id=$2',[LAB_ID,id])).rows;
-  assert.deepEqual(units.map(u=>u.work_id),[ids[0]]);assert.deepEqual(errors,[]);
+  const units=(await db.query('SELECT work_id FROM production_units WHERE laboratory_id=$1 AND order_id=$2 ORDER BY work_id',[LAB_ID,id])).rows;
+  assert.deepEqual(units.map(u=>u.work_id).sort(),[...ids].sort());assert.deepEqual(errors,[]);
  }finally{await browser?.close();await db.end();}
 });
