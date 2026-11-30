@@ -148,7 +148,7 @@ async function ordenNueva({incorporar = false, aprobar = null} = {}) {
 async function avanzarConDestajo(o) {
   const u = await uno('SELECT revision::text AS revision FROM production_units WHERE laboratory_id=$1 AND id=$2', [lab, o.unidad.id]);
   ok(await http.post(S.coordinador, `/api/v1/produccion/unidades/${o.unidad.id}/avance`, {expected_revision: u.revision,
-    participacion: {responsable_staff_id: await staff('EMP-01'), colaboradores: [], evidencia: true, completitud: 'completa'}}));
+    participacion: {staff_id: await staff('EMP-01'), evidencia: true, completitud: 'completa'}}));
   return (await uno('SELECT id,revision FROM piecework_participations WHERE laboratory_id=$1 AND order_id=$2', [lab, o.orderId]));
 }
 // Entrega a la custodia de producción el colorante reservado del trabajo (lote nuevo recibido en el almacén de la reserva).
@@ -230,7 +230,7 @@ test('AUD-70: el destajo de una cancelada calculado después cuenta en el period
 
     // Se corrige la participación (complejidad alta) y se recalcula hoy: la diferencia cuenta en P2; P0 y P1 no cambian.
     ok(await http.post(S.coordinador, `/api/v1/destajo/participaciones/${part.id}/correccion`, {expected_revision: String(part.revision),
-      responsable_staff_id: await staff('EMP-01'), colaboradores: [], complejidad: 'alta', evidencia: true, completitud: 'completa',
+      staff_id: await staff('EMP-01'), complejidad: 'alta', evidencia: true, completitud: 'completa',
       motivo: 'Prueba AUD-70: la complejidad era alta · SINTÉTICO'}));
     await calcularNomina();
     const d2 = await destajoDe(part.id);

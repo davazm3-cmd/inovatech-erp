@@ -3,7 +3,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { useApiQuery } from '@/lib/useApi';
 import { describeError } from '@/lib/api';
 import { COMPLETITUD_LABEL } from '@/data/nomina';
-import { COMPLEJIDAD_LABEL, MARCA_LABEL, ORIGEN_VERSION, ESTADO_PERIODO, cantidad, porcentaje, fechaHora } from './formato';
+import { COMPLEJIDAD_LABEL, MARCA_LABEL, ORIGEN_VERSION, ESTADO_PERIODO, cantidad, fechaHora } from './formato';
 
 // Historial append-only de una participación: cada versión con su origen, motivo, autor y contenido, y los periodos
 // de nómina en cuyo cálculo se consideró.
@@ -32,12 +32,11 @@ export default function HistorialDialog({ open, onOpenChange, participacionId })
                   </div>
                   {v.motivo && <p className="mt-1 text-[11px] text-foreground/80">Motivo: {v.motivo}</p>}
                   <p className="mt-1 text-[11px] text-muted-foreground">
-                    Responsable {v.responsable.nombre}
-                    {v.colaboradores.length > 0 && ` · colaboradores ${v.colaboradores.map((c) => `${c.nombre} ${porcentaje(c.porcentaje)}`).join(', ')}`}
+                    Persona {v.persona.nombre}
                     {` · ${cantidad(v.unidades)} ud(s) · ${v.tiempo_min ?? '—'} min · ${COMPLETITUD_LABEL[v.completitud]?.label ?? v.completitud}`}
                     {` · evidencia ${v.evidencia ? 'sí' : 'no'}`}
                     {v.complejidad ? ` · complejidad ${COMPLEJIDAD_LABEL[v.complejidad].toLowerCase()}` : ''}
-                    {v.marcas.length > 0 && ` · ${v.marcas.map((m) => MARCA_LABEL[m]).join(', ')}`}
+                    {v.marcas.length > 0 && ` · ${v.marcas.map((m) => MARCA_LABEL[m] ?? m).join(', ')}`}
                     {v.anulada && ' · ANULADA'}
                   </p>
                 </li>

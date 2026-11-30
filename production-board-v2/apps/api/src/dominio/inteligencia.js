@@ -707,7 +707,7 @@ export async function kpisProductividad(c, ctx, w, {linea = null, estacion = nul
   return [
     r('productividad.pasos_completados', pasos.v, pasos.p, {cobertura: 'Salidas de estación registradas en el tablero'}),
     r('productividad.participaciones', d.v, d.p, {cobertura: `${d.con_tiempo} con tiempo registrado · ${d.anuladas} anulada(s) excluida(s)`}),
-    r('productividad.personas_activas', d.personas, d.personas_p, {cobertura: 'Responsables y colaboradores de las participaciones (Destajo)'}),
+    r('productividad.personas_activas', d.personas, d.personas_p, {cobertura: 'Personas con participaciones (Destajo)'}),
     cal.find(x => x.id === 'calidad.fpy'),
     cal.find(x => x.id === 'calidad.retrabajos'),
     await consumoMaterial(c, ctx, w, {linea, estacion}),
@@ -784,7 +784,7 @@ export function advertenciasProductividad(ctx, estaciones, regresos, ncDeteccion
   if (pasos) adv.push({id: 'tiempo', tipo: 'tiempo', titulo: 'Tiempo en estación ≠ tiempo trabajado',
     detalle: `${pasos - conInicio} de ${pasos} pasos no tienen registro de inicio: su tiempo en estación incluye la espera. El tiempo trabajado solo se mide desde el inicio registrado.`});
   adv.push({id: 'personas', tipo: 'contexto', titulo: 'Por persona: contexto, no ranking',
-    detalle: 'Las participaciones por persona vienen de Destajo (responsable con 100 − Σ % de colaboradores). El rendimiento a primera pasada de las UP en que participó alguien no implica que causara un defecto, y solo se compara entre personas con muestra suficiente.'});
+    detalle: 'Las participaciones por persona vienen de Destajo (una persona por participación). El rendimiento a primera pasada de las UP en que participó alguien no implica que causara un defecto, y solo se compara entre personas con muestra suficiente.'});
   return adv;
 }
 

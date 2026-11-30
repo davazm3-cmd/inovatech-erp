@@ -10,7 +10,6 @@ import {
   Info,
   AlertCircle,
   CheckCircle2,
-  XCircle,
   Lock,
   Paperclip,
   History as HistoryIcon,
@@ -40,7 +39,7 @@ import ParticipacionDialog from '@/components/destajo/ParticipacionDialog';
 import EvidenciaDialog from '@/components/destajo/EvidenciaDialog';
 import HistorialDialog from '@/components/destajo/HistorialDialog';
 import {
-  dinero, cantidad, porcentaje, fecha, toneBadge, toneDot, COMPLEJIDAD_LABEL, MARCA_LABEL, MOTIVO_LABEL,
+  dinero, cantidad, fecha, toneBadge, toneDot, COMPLEJIDAD_LABEL, MARCA_LABEL, MOTIVO_LABEL,
 } from '@/components/destajo/formato';
 import { EmptyState, LoadingState, ErrorState, RestrictedState } from './StateViews';
 
@@ -81,34 +80,12 @@ const Chip = ({ tone = 'slate', children, title }) => (
   </span>
 );
 
-// ── Línea de participante (responsable o colaborador) ──
-const ParticipanteLinea = ({ persona, rol, canEdit, onRemove }) => (
+// ── Línea de la persona que trabajó (sin responsable ni colaborador: PAG-01) ──
+const PersonaLinea = ({ persona }) => (
   <div className="flex items-center gap-2 py-1.5">
-    <span
-      className={cn(
-        'inline-flex items-center gap-1 rounded-full border px-1.5 py-0.5 text-[10px] font-medium',
-        toneBadge(rol === 'responsable' ? 'blue' : 'violet'),
-      )}
-    >
-      <span className={cn('h-1.5 w-1.5 rounded-full', toneDot(rol === 'responsable' ? 'blue' : 'violet'))} />
-      {rol === 'responsable' ? 'Responsable' : 'Colaborador'}
-    </span>
     <span className="min-w-0 flex-1 truncate text-[12px] font-medium text-foreground">
       {persona.nombre}{!persona.activo && <span className="text-muted-foreground"> (inactivo)</span>}
     </span>
-    {rol === 'colaborador' && persona.porcentaje != null && (
-      <span className="font-mono text-[10px] text-muted-foreground">{porcentaje(persona.porcentaje)}</span>
-    )}
-    {rol === 'colaborador' && canEdit && (
-      <button
-        type="button"
-        onClick={onRemove}
-        className="flex h-6 w-6 items-center justify-center rounded-md text-muted-foreground hover:bg-red-50 hover:text-red-700"
-        aria-label={`Quitar colaborador ${persona.nombre}`}
-      >
-        <XCircle className="h-3.5 w-3.5" />
-      </button>
-    )}
   </div>
 );
 
@@ -143,22 +120,9 @@ const ParticipacionCard = ({ visita, canEdit, onAccion }) => {
       </div>
       <p className="mt-1 font-mono text-[10px] text-muted-foreground">{p.participation_code} · versión {p.revision} · salida {fecha(visita.fecha)}</p>
 
-      {/* Participantes */}
+      {/* Persona */}
       <div className="mt-2 divide-y">
-        <ParticipanteLinea persona={p.responsable} rol="responsable" canEdit={editable} />
-        {p.colaboradores.map((c) => (
-          <ParticipanteLinea key={c.staff_id} persona={c} rol="colaborador" canEdit={editable && !p.anulada}
-            onRemove={() => onAccion('corregir', p, { quitar: c.staff_id })} />
-        ))}
-        {editable && !p.anulada && (
-          <button
-            type="button"
-            onClick={() => onAccion('corregir', p, { agregar: true })}
-            className="flex w-full items-center gap-1.5 py-1.5 text-[11px] text-primary transition-colors hover:text-primary/80"
-          >
-            <UserPlus className="h-3.5 w-3.5" /> Agregar colaborador
-          </button>
-        )}
+        <PersonaLinea persona={p.persona} />
       </div>
 
       {/* Métricas operativas */}
@@ -186,7 +150,7 @@ const ParticipacionCard = ({ visita, canEdit, onAccion }) => {
       </div>
 
       {p.marcas.length > 0 && (
-        <p className="mt-2 text-[10px] text-muted-foreground">Marcas: {p.marcas.map((m) => MARCA_LABEL[m]).join(', ')}</p>
+        <p className="mt-2 text-[10px] text-muted-foreground">Marcas: {p.marcas.map((m) => MARCA_LABEL[m] ?? m).join(', ')}</p>
       )}
       {pagable ? (
         <p className="mt-2 flex items-center gap-1.5 text-[10px] text-emerald-700">
@@ -296,7 +260,7 @@ const EstadoChip = ({ unidad, flowUnit }) => {
 // ── Detalle de una Unidad de Producción (participaciones por visita + estimación) ──
 const UnidadDestajoDetalle = ({ unitId, flowUnit, onBack, canEdit, onOpenTimeline, personal, onChanged }) => {
   const { data, loading, error, reload } = useApiQuery(`/destajo/unidades/${unitId}`);
-  const [dialogo, setDialogo] = useState(null); // {tipo, participacion?, visita?, ajuste?}
+  const [dialogo, setDialogo] = useState(null); // {tipo, participacion?, visita?}
   const cerrar = () => setDialogo(null);
   const recargar = () => { reload(); onChanged?.(); };
 
@@ -309,7 +273,7 @@ const UnidadDestajoDetalle = ({ unitId, flowUnit, onBack, canEdit, onOpenTimelin
   const u = data.unidad;
   const d = data.destajo;
   const registrables = canEdit && data.puede_registrar;
-  const onAccion = (tipo, participacion, ajuste) => setDialogo({ tipo, participacion, ajuste });
+  const onAccion = (tipo, participacion) => setDialogo({ tipo, participacion });
 
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -410,7 +374,6 @@ const UnidadDestajoDetalle = ({ unitId, flowUnit, onBack, canEdit, onOpenTimelin
         modo={dialogo?.tipo ?? 'registrar'}
         visita={dialogo?.visita}
         participacion={dialogo?.participacion}
-        ajuste={dialogo?.ajuste}
         personal={personal}
         onSaved={recargar}
         onConflict={reload}
@@ -454,10 +417,10 @@ const UnidadCard = ({ unidad, flowUnit, active, onClick }) => {
       <p className="mt-1 text-[11px] text-muted-foreground">
         {d.registros} registro(s) · {d.pagables} pagables · {unidad.visitas} estación(es) completadas
       </p>
-      {d.responsables.length > 0 && (
+      {d.personas.length > 0 && (
         <p className="mt-1.5 line-clamp-1 text-[11px] text-foreground/80">
           <Users className="mr-1 inline h-3 w-3 text-muted-foreground" />
-          {d.responsables.join(', ')}
+          {d.personas.join(', ')}
         </p>
       )}
       {(d.no_pagables > 0 || d.incidencias > 0 || unidad.visitas_sin_registro > 0) && (

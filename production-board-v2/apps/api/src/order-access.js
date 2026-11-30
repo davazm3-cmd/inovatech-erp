@@ -115,7 +115,7 @@ export function authorizeCaptureReferences(c, {customer, dentist} = {}) {
  if (!valid(c) || !has(c, 'orders.create')) return deny('CREATE_NOT_GRANTED');
  if (!customer?.active || !dentist?.active || customer.laboratory_id !== c.laboratory_id
   || dentist.laboratory_id !== c.laboratory_id || !customer.id || !dentist.id
-  || !['clinic', 'independent_dentist'].includes(customer.kind)
+  || !['clinic', 'independent_dentist', 'laboratorio'].includes(customer.kind)
   || !customer.dentist_ids?.includes(dentist.id)) return deny('CAPTURE_REFERENCES_INVALID');
  const own = ['independent_dentist', 'clinic_dentist'].includes(c.kind)
   && c.dentist_id === dentist.id && customerMatches(c, {customer});

@@ -232,7 +232,7 @@ test('AUD-57: lo consumido antes de la cancelación cuenta en el periodo de la c
 
   // El destajo de ese paso se registra hoy (P2), después de cancelar, con el comando real (sin cálculo de nómina: pendiente).
   const staff = (await uno("SELECT id FROM staff_members WHERE laboratory_id=$1 AND employee_code='EMP-01'", [lab])).id;
-  ok(await http.post(S.coordinador, '/api/v1/destajo/participaciones', {visita_id: visita, responsable_staff_id: staff, colaboradores: [], complejidad: null, evidencia: true,
+  ok(await http.post(S.coordinador, '/api/v1/destajo/participaciones', {visita_id: visita, staff_id: staff, complejidad: null, evidencia: true,
     completitud: 'completa', tiempo_min: 30, marcas: [], motivo: 'Prueba AUD-57: destajo registrado después de cancelar · SINTÉTICO'}), 201);
 
   const x = {p0: await rentabilidad(S.finanzas, per.p0), p1: await rentabilidad(S.finanzas, per.p1), p2: await rentabilidad(S.finanzas, per.p2)};

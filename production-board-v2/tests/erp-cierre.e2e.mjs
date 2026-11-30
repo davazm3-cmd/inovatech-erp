@@ -504,7 +504,7 @@ test('participación desde el avance del tablero (integración del API): se mate
     WHERE pu.status='en_flujo' AND s.kind='operativa' AND NOT EXISTS(SELECT 1 FROM reworks r WHERE r.unit_id=pu.id AND r.status<>'completado')
     ORDER BY pu.unit_number DESC OFFSET 1 LIMIT 1`);
   let r = await comando(page, `/produccion/unidades/${u.id}/avance`, {expected_revision: u.revision,
-    participacion: {responsable_staff_id: responsable, colaboradores: [], evidencia: false, completitud: 'completa'}});
+    participacion: {staff_id: responsable, evidencia: false, completitud: 'completa'}});
   assert.equal(r.status, 200, JSON.stringify(r.body));
   const [p] = await q(`SELECT p.code,v.source FROM piecework_participations p JOIN piecework_participation_versions v ON v.participation_id=p.id AND v.revision=1
     WHERE p.unit_id=$1 ORDER BY p.created_at DESC LIMIT 1`, [u.id]);
@@ -513,12 +513,17 @@ test('participación desde el avance del tablero (integración del API): se mate
   await abrirVistaProduccion(page, 'destajo');
   await page.getByTestId(`unidad-${u.code}`).click();
   await page.getByTestId(`participacion-${p.code}`).waitFor({timeout: 15000});
-  // Participación que pasa la validación del comando pero no la del destajo (el responsable también como colaborador): el
-  // avance se registra, la participación queda en cuarentena y el aviso llega a quien registra destajo.
+  // Participación que pasa la validación del comando pero no la del destajo (CX-08: ya no hay colaboradores que la invaliden;
+  // se fuerza con una restricción temporal de la base): el avance se registra, la participación queda en cuarentena y el aviso llega a quien registra destajo.
   const [u2] = await q('SELECT revision::text AS revision FROM production_units WHERE id=$1', [u.id]);
   const [x] = await q("SELECT count(*)::int AS n FROM piecework_quarantine WHERE unit_id=$1", [u.id]);
-  r = await comando(page, `/produccion/unidades/${u.id}/avance`, {expected_revision: u2.revision,
-    participacion: {responsable_staff_id: responsable, colaboradores: [{staff_id: responsable, porcentaje: '20'}], evidencia: false, completitud: 'completa'}});
+  await q('ALTER TABLE piecework_participation_versions ADD CONSTRAINT prueba_cuarentena CHECK (work_minutes IS DISTINCT FROM 7777)');
+  try {
+    r = await comando(page, `/produccion/unidades/${u.id}/avance`, {expected_revision: u2.revision,
+      participacion: {staff_id: responsable, evidencia: false, completitud: 'completa', tiempo_min: 7777}});
+  } finally {
+    await q('ALTER TABLE piecework_participation_versions DROP CONSTRAINT prueba_cuarentena');
+  }
   assert.equal(r.status, 200, JSON.stringify(r.body));
   assert.equal((await q("SELECT count(*)::int AS n FROM piecework_quarantine WHERE unit_id=$1", [u.id]))[0].n, x.n + 1);
   await page.reload();

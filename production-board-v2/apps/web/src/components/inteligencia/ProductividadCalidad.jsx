@@ -41,7 +41,7 @@ const ADV_TONE = {
 const FUENTES_PROD = [
   { modulo: 'Producción', icon: Gauge, aporte: 'Eventos de la UP: entrada, inicio y salida de cada estación, técnico registrado y regresos con su tipo.', estado: 'Conectado' },
   { modulo: 'Calidad', icon: ShieldCheck, aporte: 'Inspecciones (intentos), no conformidades con la estación donde se detectaron y retrabajos con su estación.', estado: 'Conectado' },
-  { modulo: 'Destajo', icon: Users, aporte: 'Participaciones por UP, estación y persona (responsable con 100 − Σ % de colaboradores), complejidad, completitud y tiempo registrado.', estado: 'Conectado' },
+  { modulo: 'Destajo', icon: Users, aporte: 'Participaciones por UP, estación y persona, complejidad, completitud y tiempo registrado.', estado: 'Conectado' },
   { modulo: 'Inventarios', icon: Package, aporte: 'Consumo registrado por estación y por persona; su costo solo con «Pagos y costos» (valuación de Inventarios).', estado: 'Conectado' },
   { modulo: 'Equipos', icon: Wrench, aporte: 'Equipos operativos y disponibles por estación, con el estado derivado que calcula Equipos.', estado: 'Conectado' },
 ];
@@ -192,10 +192,10 @@ const ProductividadCalidad = ({ periodo, onDrilldown, resumen }) => {
                             <tr className="border-b bg-muted/40 text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
                               <th className="px-3 py-2 text-left">Persona</th>
                               <th className="px-3 py-2 text-left">Estaciones · líneas</th>
-                              <th className="px-3 py-2 text-right" title="Responsable / colaborador">Particip.</th>
+                              <th className="px-3 py-2 text-right">Particip.</th>
                               <th className="px-3 py-2 text-right">UP</th>
-                              <th className="px-3 py-2 text-right" title="Σ porcentaje de participación ÷ 100 (responsable: 100 − Σ colaboradores)">Pasos equiv.</th>
-                              <th className="px-3 py-2 text-right" title="Minutos registrados como responsable">Tiempo</th>
+                              <th className="px-3 py-2 text-right">Pasos equiv.</th>
+                              <th className="px-3 py-2 text-right">Tiempo</th>
                               <th className="px-3 py-2 text-left">Complejidad</th>
                               <th className="px-3 py-2 text-right" title="Participaciones en una segunda visita o posterior a la misma estación">Revisitas</th>
                               <th className="px-3 py-2 text-right" title="UP en que participó aprobadas en su primera inspección (no implica causa)">1.ª pasada (UP)</th>
@@ -211,10 +211,10 @@ const ProductividadCalidad = ({ periodo, onDrilldown, resumen }) => {
                                   <p className="text-[10px] text-muted-foreground">{p.codigo}{p.puesto ? ` · ${p.puesto}` : ''}{p.especialidades?.length ? ` · ${p.especialidades.join(', ')}` : ' · sin especialidad'}</p>
                                 </td>
                                 <td className="px-3 py-2.5 text-[11px] text-muted-foreground">{p.estaciones.join(', ') || '—'}<p className="text-[10px]">{p.lineas.join(', ')}</p></td>
-                                <td className="px-3 py-2.5 text-right tabular-nums text-foreground">{p.participaciones}<p className="text-[10px] text-muted-foreground">{p.como_responsable}/{p.como_colaborador}</p></td>
+                                <td className="px-3 py-2.5 text-right tabular-nums text-foreground">{p.participaciones}</td>
                                 <td className="px-3 py-2.5 text-right tabular-nums text-muted-foreground">{p.ups}</td>
                                 <td className="px-3 py-2.5 text-right tabular-nums text-muted-foreground">{num(p.pasos_equivalentes)}</td>
-                                <td className="px-3 py-2.5 text-right tabular-nums text-muted-foreground" title={`${p.con_tiempo} de ${p.como_responsable} participaciones como responsable con tiempo`}>
+                                <td className="px-3 py-2.5 text-right tabular-nums text-muted-foreground" title={`${p.con_tiempo} de ${p.participaciones} participaciones con tiempo`}>
                                   {p.minutos_registrados == null ? 'sin registro' : `${num(p.minutos_registrados)} min`}
                                 </td>
                                 <td className="px-3 py-2.5 text-[11px] text-muted-foreground">{COMPLEJIDAD(p)}</td>

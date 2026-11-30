@@ -920,7 +920,7 @@ minimizar el nombre del paciente (CLI-05).
 - **Cambio:** Código + migración.
 - **Filas:** 3 (:176).
 
-**DES-02 [M] · Reparto con colaboradores**
+**DES-02 [M] · Reparto con colaboradores** *(sin objeto desde CX-08, 2026-11-28: el laboratorio no tiene responsables por área; se paga sin roles ni 30 % de colaborador)*
 - **Pregunta:** ¿El colaborador cobra un porcentaje del monto de la estación (como hoy) o su propia tarifa de
   «colaborador»? ¿Qué porcentaje por defecto?
 - **Hoy:**
@@ -975,7 +975,7 @@ minimizar el nombre del paciente (CLI-05).
 - **Cambio:** Código + migración, si se arrastra.
 - **Filas:** «Nómina: periodos, cálculo…» (:173).
 
-**DES-07 [M] · Bonos y penalizaciones automáticos desde Calidad**
+**DES-07 [M] · Penalizaciones automáticas desde Calidad** *(CX-07, 2026-11-28: el laboratorio no tiene bonos de producción; solo quedan penalizaciones)*
 - **Pregunta:** ¿Las penalizaciones por retrabajo o NC imputables y el bono de calidad deben aplicarse solos a partir de
   Calidad, o seguir con marcas manuales?
 - **Hoy:** son marcas manuales en la participación (`ajustes/destajo.js:51-52`). `payroll.contract.md` §1 preveía el

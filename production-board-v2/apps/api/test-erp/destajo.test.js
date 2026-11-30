@@ -55,7 +55,7 @@ const detalleUnidad = async (u, who = S.recepcion) => {
   assert.equal(r.status, 200, JSON.stringify(r.body));
   return r.body;
 };
-const contenido = (extra = {}) => ({responsable_staff_id: P['EMP-01'], colaboradores: [], complejidad: null, evidencia: true, completitud: 'completa',
+const contenido = (extra = {}) => ({staff_id: P['EMP-01'], complejidad: null, evidencia: true, completitud: 'completa',
   tiempo_min: 30, marcas: [], motivo: 'Registro de prueba', ...extra});
 async function guardarAjuste(scope, cambiar, motivo) {
   const cur = await http.get(S.admin, `/api/v1/configuracion/ajustes/${scope}`);
@@ -159,33 +159,39 @@ test('permisos de lectura por rol con los valores de fábrica de DEC-5 (el servi
 
 test('el avance del tablero materializa la participación de la visita; la inválida queda en cuarentena sin romper el avance', async () => {
   const u = await unidadNueva({quantity: '2'});
-  await avanzar(u, {responsable_staff_id: P['EMP-01'], colaboradores: [{staff_id: P['EMP-02'], porcentaje: '30'}], complejidad: 'alta', evidencia: true, completitud: 'completa', tiempo_min: 40});
+  await avanzar(u, {staff_id: P['EMP-01'], complejidad: 'alta', evidencia: true, completitud: 'completa', tiempo_min: 40});
   const row = (await owner.query(`SELECT p.origin,p.visit_number,p.priority,p.revision,v.units::text,v.collaborators,v.complexity,v.work_minutes,v.actor_id,e.type,e.from_node
     FROM piecework_participations p JOIN piecework_participation_versions v ON (v.laboratory_id,v.participation_id,v.revision)=(p.laboratory_id,p.id,p.revision)
     JOIN production_unit_events e ON (e.laboratory_id,e.id)=(p.laboratory_id,p.source_event_id) WHERE p.laboratory_id=$1 AND p.unit_id=$2`, [config.labId, u.unitId])).rows;
   assert.equal(row.length, 1);
-  assert.deepEqual({...row[0], collaborators: row[0].collaborators}, {origin: 'tablero', visit_number: 1, priority: 'normal', revision: 1, units: '2.0000',
-    collaborators: [{staff_id: P['EMP-02'], percent: '30'}], complexity: 'alta', work_minutes: 40, actor_id: S.coordinador.user, type: 'salida', from_node: 1});
-  // Cálculo exacto (numeric): escaneo/fija 22 × 2 uds × 1.30 = 57.20; 70 % = 40.04 → 40; 30 % = 17.16 → 17 (redondeo «entero» de la semilla).
+  assert.deepEqual(row[0], {origin: 'tablero', visit_number: 1, priority: 'normal', revision: 1, units: '2.0000',
+    // CX-08: sin responsable ni colaboradores; la lista queda vacía.
+    collaborators: [], complexity: 'alta', work_minutes: 40, actor_id: S.coordinador.user, type: 'salida', from_node: 1});
+  // Cálculo exacto (numeric): escaneo/fija 22 × 2 uds × 1.30 = 57.20 → 57 (redondeo «entero» de la semilla); una sola línea, sin reparto.
   let d = await detalleUnidad(u);
   const vis = d.visitas[0];
   assert.equal(vis.estacion.code, 'escaneo');
   assert.equal(vis.participacion.calculo.resultado, 'pagable');
   assert.equal(vis.participacion.calculo.monto_estacion, '57.2000');
-  assert.deepEqual(vis.participacion.calculo.lineas.map(l => [l.rol, l.porcentaje, l.bruto, l.monto]),
-    [['responsable', '70.0000', '40.0400', '40.0000'], ['colaborador', '30.0000', '17.1600', '17.0000']]);
+  assert.deepEqual(vis.participacion.calculo.lineas.map(l => [l.porcentaje, l.bruto, l.monto]), [['100.0000', '57.2000', '57.0000']]);
   assert.equal(d.destajo.estimado, '57.0000');
   assert.equal(d.unidad.paciente, 'Paciente de prueba · SINTÉTICO');
   // Finanzas lee el destajo pero sin datos del paciente si no lee órdenes ni producción (aquí sí lee órdenes).
   assert.equal((await detalleUnidad(u, S.finanzas)).unidad.folio, d.unidad.folio);
 
-  // Participación que pasa la validación del tablero pero no la del destajo (responsable también colaborador).
+  // Participación que pasa la validación del tablero pero la base la rechaza (CX-08: ya no hay colaboradores que la invaliden; se fuerza con una
+  // restricción temporal de la base para ejercitar la cuarentena): el avance se registra y la participación queda en cuarentena.
+  await owner.query('ALTER TABLE piecework_participation_versions ADD CONSTRAINT prueba_cuarentena CHECK (work_minutes IS DISTINCT FROM 7777)');
   const antes = (await owner.query('SELECT count(*)::int AS n FROM notifications WHERE laboratory_id=$1 AND kind=$2', [config.labId, 'destajo.cuarentena'])).rows[0].n;
-  await avanzar(u, {responsable_staff_id: P['EMP-01'], colaboradores: [{staff_id: P['EMP-01'], porcentaje: '20'}], evidencia: true, completitud: 'completa'});
+  try {
+    await avanzar(u, {staff_id: P['EMP-01'], evidencia: true, completitud: 'completa', tiempo_min: 7777});
+  } finally {
+    await owner.query('ALTER TABLE piecework_participation_versions DROP CONSTRAINT prueba_cuarentena');
+  }
   d = await detalleUnidad(u);
   assert.equal(d.visitas.length, 2);
   assert.equal(d.visitas[1].participacion, null);
-  assert.match(d.visitas[1].cuarentena, /COLABORADOR_INVALIDO/);
+  assert.match(d.visitas[1].cuarentena, /prueba_cuarentena/);
   assert.equal(d.unidad.en_cuarentena, 1);
   const despues = (await owner.query('SELECT count(*)::int AS n FROM notifications WHERE laboratory_id=$1 AND kind=$2', [config.labId, 'destajo.cuarentena'])).rows[0].n;
   assert.equal(despues, antes + 1, 'aviso a destajo.registrar');
@@ -197,14 +203,17 @@ test('el avance del tablero materializa la participación de la visita; la invá
   assert.equal(d.visitas[1].participacion.origen, 'registro');
 });
 
-test('el avance suma los porcentajes de colaboradores con decimales exactos: 0.14 + 98.93 + 0.93 = 100 se acepta y 100.01 no', async () => {
-  // En coma flotante 0.14 + 98.93 + 0.93 da 100.00000000000001 y el tablero rechazaba un reparto válido.
+test('CX-08: sin responsables ni colaboradores; el avance rechaza esas claves y el registro no guarda reparto', async () => {
   const u = await unidadNueva();
-  const reparto = (b) => ({responsable_staff_id: P['EMP-01'], evidencia: true, completitud: 'completa',
-    colaboradores: [{staff_id: P['EMP-02'], porcentaje: '0.14'}, {staff_id: P['EMP-03'], porcentaje: b}, {staff_id: P['EMP-05'], porcentaje: '0.93'}]});
-  const r = await http.post(S.coordinador, `/api/v1/produccion/unidades/${u.unitId}/avance`, {expected_revision: u.revision, participacion: reparto('98.94')});
-  assert.equal(r.status, 400, JSON.stringify(r.body));
-  await avanzar(u, reparto('98.93'));
+  for (const extra of [{colaboradores: []}, {colaboradores: [{staff_id: P['EMP-02'], porcentaje: '30'}]}, {responsable_staff_id: P['EMP-01']}]) {
+    const r = await http.post(S.coordinador, `/api/v1/produccion/unidades/${u.unitId}/avance`, {expected_revision: u.revision,
+      participacion: {staff_id: P['EMP-01'], evidencia: true, completitud: 'completa', ...extra}});
+    assert.equal(r.status, 400, JSON.stringify(r.body));
+  }
+  await avanzar(u, {staff_id: P['EMP-01'], evidencia: true, completitud: 'completa'});
+  const v = (await owner.query(`SELECT v.collaborators FROM piecework_participation_versions v JOIN piecework_participations p ON (p.laboratory_id,p.id)=(v.laboratory_id,v.participation_id)
+    WHERE p.laboratory_id=$1 AND p.unit_id=$2`, [config.labId, u.unitId])).rows;
+  assert.deepEqual(v.map(x => x.collaborators), [[]]);
 });
 
 test('permiso: declarar la participación desde el avance exige destajo.registrar; sin él, 403 y ningún efecto', async () => {
@@ -221,10 +230,10 @@ test('permiso: declarar la participación desde el avance exige destajo.registra
     FROM production_units pu WHERE pu.laboratory_id=$1 AND pu.id=$2`, [config.labId, u.unitId])).rows[0];
   const operaciones = async key => (await owner.query('SELECT count(*)::int AS n FROM operations WHERE laboratory_id=$1 AND operation_id=$2', [config.labId, key])).rows[0].n;
   const antes = await huella();
-  const valida = {responsable_staff_id: P['EMP-01'], colaboradores: [], evidencia: false, completitud: 'completa'};
+  const valida = {staff_id: P['EMP-01'], evidencia: false, completitud: 'completa'};
   // El técnico opera el flujo pero no registra destajo: con participación válida o inválida, 403 y nada escrito
   // (ni avance, ni participación, ni cuarentena, ni eventos, ni registro de la operación).
-  for (const participacion of [valida, {...valida, colaboradores: [{staff_id: P['EMP-01'], porcentaje: '20'}]}]) {
+  for (const participacion of [valida, {...valida, staff_id: P['EMP-07']}]) {
     const r = await http.post(S.tecnico, `/api/v1/produccion/unidades/${u.unitId}/avance`, {expected_revision: u.revision, participacion});
     assert.equal(r.status, 403, JSON.stringify(r.body));
     assert.equal(r.body.code, 'NO_AUTORIZADO');
@@ -258,21 +267,24 @@ test('registro posterior de una visita sin participación: validaciones, idempot
   assert.equal(d.unidad.visitas_sin_registro, 1);
   const url = '/api/v1/destajo/participaciones';
   for (const who of ['tecnico', 'finanzas', 'lectura', 'recepcion']) assert.equal((await http.post(S[who], url, {visita_id: visita.visita_id, ...contenido()})).status, 403, who);
-  // Visita inexistente, evento que no es salida, persona inactiva, porcentajes y duplicados.
+  // Visita inexistente, evento que no es salida, persona inactiva, claves retiradas y duplicados.
   assert.equal((await http.post(S.coordinador, url, {visita_id: '00000000-0000-4000-8000-000000000000', ...contenido()})).status, 404);
   const entrada = (await owner.query("SELECT id FROM production_unit_events WHERE laboratory_id=$1 AND unit_id=$2 AND type='entrada' LIMIT 1", [config.labId, u.unitId])).rows[0].id;
   let r = await http.post(S.coordinador, url, {visita_id: entrada, ...contenido()});
   assert.equal(r.status, 422); assert.equal(r.body.code, 'VISITA_INVALIDA');
-  r = await http.post(S.coordinador, url, {visita_id: visita.visita_id, ...contenido({responsable_staff_id: P['EMP-07']})});
+  r = await http.post(S.coordinador, url, {visita_id: visita.visita_id, ...contenido({staff_id: P['EMP-07']})});
   assert.equal(r.status, 422); assert.equal(r.body.code, 'PERSONAL_INVALIDO');
-  r = await http.post(S.coordinador, url, {visita_id: visita.visita_id, ...contenido({colaboradores: [{staff_id: P['EMP-02'], porcentaje: '60'}, {staff_id: P['EMP-03'], porcentaje: '50'}]})});
-  assert.equal(r.status, 422); assert.equal(r.body.code, 'COLABORADOR_INVALIDO');
-  r = await http.post(S.coordinador, url, {visita_id: visita.visita_id, ...contenido({colaboradores: [{staff_id: P['EMP-01'], porcentaje: '10'}]})});
-  assert.equal(r.status, 422); assert.equal(r.body.code, 'COLABORADOR_INVALIDO');
+  // CX-08: ya no hay colaboradores ni responsable.
+  r = await http.post(S.coordinador, url, {visita_id: visita.visita_id, ...contenido({colaboradores: [{staff_id: P['EMP-02'], porcentaje: '60'}]})});
+  assert.equal(r.status, 400);
+  r = await http.post(S.coordinador, url, {visita_id: visita.visita_id, ...contenido({responsable_staff_id: P['EMP-01']})});
+  assert.equal(r.status, 400);
+  r = await http.post(S.coordinador, url, {visita_id: visita.visita_id, ...contenido({marcas: ['bono_calidad']})});
+  assert.equal(r.status, 400, 'el bono de calidad ya no existe (CX-07)');
   r = await http.post(S.coordinador, url, {visita_id: visita.visita_id, ...contenido({motivo: ''})});
   assert.equal(r.status, 400, 'motivo obligatorio');
-  // Registro válido: porcentaje del colaborador por defecto (30 % de la configuración) y unidades = cantidad del trabajo.
-  const body = {visita_id: visita.visita_id, ...contenido({colaboradores: [{staff_id: P['EMP-06']}], complejidad: 'media', marcas: ['bono_calidad']})};
+  // Registro válido: unidades = cantidad del trabajo.
+  const body = {visita_id: visita.visita_id, ...contenido({complejidad: 'media', marcas: ['penalizacion_retrabajo']})};
   r = await http.post(S.coordinador, url, body);
   assert.equal(r.status, 201, JSON.stringify(r.body));
   assert.match(r.body.participation_code, /^PAR-\d{5,}$/);
@@ -283,17 +295,17 @@ test('registro posterior de una visita sin participación: validaciones, idempot
   assert.equal(r.status, 409); assert.equal(r.body.code, 'PARTICIPACION_EXISTENTE');
   d = await detalleUnidad(u);
   const p = d.visitas[0].participacion;
-  assert.deepEqual(p.colaboradores.map(x => x.porcentaje), ['30']);
+  assert.equal(p.persona.staff_id, P['EMP-01']);
   assert.equal(p.unidades, '1.0000');
-  // Prioridad alta (+5 % a todos) y bono de calidad (+8 % al responsable): 22 × 1.15 = 25.30 → 70 % × 1.13 = 20.0123 → 20; 30 % × 1.05 = 7.9695 → 8.
-  assert.deepEqual(p.calculo.lineas.map(l => [l.rol, l.ajuste_pct, l.monto]), [['responsable', '13.0000', '20.0000'], ['colaborador', '5.0000', '8.0000']]);
+  // CX-07: sin bonos (ni por prioridad alta); la penalización de la semilla está apagada: 22 × 1.15 = 25.30 → 25 en una sola línea.
+  assert.deepEqual(p.calculo.lineas.map(l => [l.ajuste_pct, l.monto]), [['0.0000', '25.0000']]);
   const audit = (await owner.query("SELECT action,data->>'motivo' AS motivo FROM audit_entries WHERE laboratory_id=$1 AND entity='participacion' AND entity_id=$2", [config.labId, p.id])).rows;
   assert.deepEqual(audit, [{action: 'participacion_registrada', motivo: 'Registro de prueba'}]);
 });
 
 test('corrección con motivo: versiones append-only, anulación y restauración; evidencia en archivos', async () => {
   const u = await unidadNueva();
-  await avanzar(u, {responsable_staff_id: P['EMP-01'], colaboradores: [], evidencia: false, completitud: 'completa'});
+  await avanzar(u, {staff_id: P['EMP-01'], evidencia: false, completitud: 'completa'});
   let p = (await detalleUnidad(u)).visitas[0].participacion;
   assert.equal(p.calculo.resultado, 'excluida');
   assert.equal(p.calculo.motivo, 'SIN_EVIDENCIA');
@@ -355,28 +367,28 @@ test('corrección con motivo: versiones append-only, anulación y restauración;
 
 test('motor de cálculo: aritmética exacta, saldo negativo explícito e incidencia sin tarifa (nunca tarifa cero)', async () => {
   const cfg = {porAmbito: {
-    'destajo.tarifas': [{revision: 1, payload: {vigente_desde: '2026-01-01', tarifas: [{estacion: 'diseno', linea: 'fija', nodo: null, responsable: '45', colaborador: null}]}}],
-    'destajo.reglas_especialidad': [{revision: 1, payload: {vigente_desde: '2026-01-01', complejidad_por_defecto: 'simple', multiplicadores: {simple: '1', media: '1.15', alta: '1.3'}, porcentaje_colaborador_default: '30', por_linea: {}}}],
+    'destajo.tarifas': [{revision: 1, payload: {vigente_desde: '2026-01-01', tarifas: [{estacion: 'diseno', linea: 'fija', nodo: null, tarifa: '45'}]}}],
+    'destajo.reglas_especialidad': [{revision: 1, payload: {vigente_desde: '2026-01-01', complejidad_por_defecto: 'simple', multiplicadores: {simple: '1', media: '1.15', alta: '1.3'}, por_linea: {}}}],
     'destajo.ajustes': [{revision: 1, payload: {vigente_desde: '2026-01-01', reglas: [
-      {codigo: 'p1', etiqueta: 'p1', descripcion: null, tipo: 'penalizacion', condicion: 'marca_penalizacion_nc', porcentaje: '100', aplica_a: 'responsable', activo: true},
-      {codigo: 'p2', etiqueta: 'p2', descripcion: null, tipo: 'penalizacion', condicion: 'marca_penalizacion_retrabajo', porcentaje: '50', aplica_a: 'responsable', activo: true}]}}],
+      {codigo: 'p1', etiqueta: 'p1', descripcion: null, tipo: 'penalizacion', condicion: 'marca_penalizacion_nc', porcentaje: '100', activo: true},
+      {codigo: 'p2', etiqueta: 'p2', descripcion: null, tipo: 'penalizacion', condicion: 'marca_penalizacion_retrabajo', porcentaje: '50', activo: true}]}}],
     'destajo.reglas_estacion': [{revision: 1, payload: {vigente_desde: '2026-01-01', evidencia: 'declarada', pagar_parcial: true, redondeo: 'exacto', tiempo_como_trabajo: false}},
       {revision: 2, payload: {vigente_desde: '2026-06-01', evidencia: 'declarada', pagar_parcial: true, redondeo: 'centavo', tiempo_como_trabajo: false}}],
   }};
   const h = {id: 'x', revision: 1, work_date: '2026-05-10', voided: false, evidence_declared: true, files: 0, completeness: 'completa', station_code: 'diseno', station_label: 'Diseño',
     line_code: 'fija', line_label: 'Fija', node_code: 'diseno-cad', complexity: 'media', units: '1', priority: 'normal', marks: [], visit_number: 1,
-    responsible_staff_id: 'r', collaborators: [{staff_id: 'c', percent: '30'}]};
+    responsible_staff_id: 'r'};
   const c = await new pg.Pool(config.db).connect();
   try {
-    // 45 × 1.15 = 51.75; 70 % = 36.225 (bruto exacto, sin flotante); 30 % = 15.525. AUD-16 (David, 2026-10-06): una versión
-    // anterior con redondeo «exacto» se paga al centavo (el importe a pagar siempre va en centavos).
+    // 45 × 1.15 = 51.75 (bruto exacto, sin flotante). AUD-16 (David, 2026-10-06): una versión anterior con redondeo «exacto»
+    // se paga al centavo (el importe a pagar siempre va en centavos).
     let [e] = await conMontos(c, [evaluar(h, cfg)]);
-    assert.deepEqual(e.lines.map(l => l.gross), ['36.2250', '15.5250']);
-    assert.deepEqual(e.lines.map(l => [l.amount, l.rounding]), [['36.2300', 'centavo'], ['15.5300', 'centavo']]);
+    assert.deepEqual(e.lines.map(l => l.gross), ['51.7500']);
+    assert.deepEqual(e.lines.map(l => [l.amount, l.rounding]), [['51.7500', 'centavo']]);
     assert.equal(e.settings.reglas_estacion, '1', 'versión vigente a la fecha del trabajo');
-    // Con la versión de junio (redondeo a centavo) y penalizaciones de 150 % al responsable: 36.225 × (1 − 1.5) = −18.11 (negativo explícito).
+    // Con la versión de junio (redondeo a centavo) y penalizaciones de 150 %: 51.75 × (1 − 1.5) = −25.875 → −25.88 (negativo explícito).
     [e] = await conMontos(c, [evaluar({...h, work_date: '2026-07-01', marks: ['penalizacion_nc', 'penalizacion_retrabajo']}, cfg)]);
-    assert.deepEqual(e.lines.map(l => [l.adjustment_pct, l.amount]), [['-150.0000', '-18.1100'], ['0.0000', '15.5300']]);
+    assert.deepEqual(e.lines.map(l => [l.adjustment_pct, l.amount]), [['-150.0000', '-25.8800']]);
     // Sin tarifa para la estación: incidencia, no cero.
     e = evaluar({...h, station_code: 'acabado'}, cfg);
     assert.equal(e.outcome, 'incidencia'); assert.equal(e.reason, 'SIN_TARIFA'); assert.equal(e.lines.length, 0);
@@ -391,10 +403,12 @@ test('motor de cálculo: aritmética exacta, saldo negativo explícito e inciden
 });
 
 test('nómina: cálculo trazable, incidencias, frescura, aprobación inmutable, pago manual y periodo siguiente', async () => {
-  // Una UP propia con participación de hoy (EMP-01 responsable, EMP-05 colaborador 25 %).
+  // Una UP propia con participación de hoy (EMP-01).
   const u = await unidadNueva();
-  await avanzar(u, {responsable_staff_id: P['EMP-01'], colaboradores: [{staff_id: P['EMP-05'], porcentaje: '25'}], evidencia: true, completitud: 'completa', tiempo_min: 20});
+  await avanzar(u, {staff_id: P['EMP-01'], evidencia: true, completitud: 'completa', tiempo_min: 20});
   const mia = (await detalleUnidad(u)).visitas[0].participacion;
+  // Una segunda persona con saldo (sin colaboradores, CX-08): deja un pendiente tras el primer pago y dos pagos para paginar.
+  await avanzar(await unidadNueva(), {staff_id: P['EMP-02'], evidencia: true, completitud: 'completa', tiempo_min: 20});
   let p = await periodoAbierto();
   const url = `/api/v1/nomina/periodos/${p.id}`;
   for (const who of ['coordinador', 'tecnico', 'lectura']) assert.equal((await http.post(S[who], `${url}/calculo`, {expected_revision: p.revision})).status, 403, who);
@@ -406,8 +420,9 @@ test('nómina: cálculo trazable, incidencias, frescura, aprobación inmutable, 
   assert.equal(emp.status, 200);
   const linea = emp.body.lineas.find(l => l.participation_id === mia.id);
   assert.ok(linea, 'la línea apunta a la participación');
-  assert.deepEqual([linea.unit_code, linea.estacion, linea.tarifa, linea.multiplicador, linea.porcentaje, linea.monto, linea.rol],
-    [mia.unit_code, 'Escaneo', '22.0000', '1.0000', '75.0000', '17.0000', 'responsable']);
+  assert.deepEqual([linea.unit_code, linea.estacion, linea.tarifa, linea.multiplicador, linea.porcentaje, linea.monto],
+    [mia.unit_code, 'Escaneo', '22.0000', '1.0000', '100.0000', '22.0000']);
+  assert.equal('rol' in linea, false, 'CX-08: la línea no distingue responsable ni colaborador');
 
   // Incidencia: una versión de tarifas vigente desde hoy sin escaneo/fija deja la participación sin tarifa.
   const hoyLab = await hoy();
@@ -442,7 +457,7 @@ test('nómina: cálculo trazable, incidencias, frescura, aprobación inmutable, 
   assert.equal(r.status, 201, JSON.stringify(r.body));
   assert.equal((await http.post(S.finanzas, `${url}/ajustes`, {expected_revision: r.body.revision, staff_id: P['EMP-01'], monto: '0', motivo: 'x'})).status, 400);
   r = await http.post(S.coordinador, `/api/v1/destajo/participaciones/${mia.id}/correccion`, {expected_revision: mia.revision,
-    ...contenido({colaboradores: [{staff_id: P['EMP-05'], porcentaje: '50'}], motivo: 'El colaborador hizo la mitad'})});
+    ...contenido({tiempo_min: 45, motivo: 'El tiempo real fue mayor'})});
   assert.equal(r.status, 200);
   det = await leerPeriodo(p.id);
   assert.equal(det.frescura.cambiadas, 1);
@@ -486,8 +501,8 @@ test('nómina: cálculo trazable, incidencias, frescura, aprobación inmutable, 
   emp = await http.get(S.finanzas, `${url}/empleados/${P['EMP-01']}`);
   assert.equal(emp.body.estado, 'aprobado');
   const esperado = emp.body.total;
-  // Responsable 50 % de 22 = 11 → 11; ajuste −5.50 sumado a sus demás líneas del periodo.
-  assert.ok(emp.body.lineas.some(l => l.participation_id === mia.id && l.monto === '11.0000'));
+  // Una sola persona cobra los 22 completos; ajuste −5.50 sumado a sus demás líneas del periodo.
+  assert.ok(emp.body.lineas.some(l => l.participation_id === mia.id && l.monto === '22.0000'));
   assert.equal((await http.post(S.coordinador, `${url}/pagos`, {expected_revision: det.periodo.revision, staff_ids: [P['EMP-01']], metodo: 'transferencia'})).status, 403);
   r = await http.post(S.finanzas, `${url}/pagos`, {expected_revision: det.periodo.revision, staff_ids: [P['EMP-01']], metodo: 'cheque'});
   assert.equal(r.status, 400);

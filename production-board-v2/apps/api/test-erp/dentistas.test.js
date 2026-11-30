@@ -438,6 +438,22 @@ test('doctores: alta con cuenta independiente, edición, preferencias y polític
   }
 });
 
+test('CX-09: cuenta propia de tipo «laboratorio»: solo segmenta (la ficha existe y no hay reglas comerciales propias) y se filtra aparte', async () => {
+  const nombre = `Dr. Fresadora ${sufijo()} · SINTÉTICO`;
+  const body = {nombre, codigo: `TLAB-${sufijo()}`, clinicas: [], cuenta_independiente: {nombre: `Laboratorio ${nombre}`, estado: 'activo', tipo: 'laboratorio'}};
+  assert.equal((await http.post(S.recepcion, '/api/v1/dentistas/doctores', {...body, cuenta_independiente: {...body.cuenta_independiente, tipo: 'clinica'}})).status, 400);
+  const r = await http.post(S.recepcion, '/api/v1/dentistas/doctores', body);
+  assert.equal(r.status, 201, JSON.stringify(r.body));
+  const cuenta = r.body.customer_id;
+  assert.equal((await owner.query('SELECT kind FROM customers WHERE laboratory_id=$1 AND id=$2', [lab, cuenta])).rows[0].kind, 'laboratorio');
+  const lab_ = await http.get(S.recepcion, '/api/v1/dentistas/clientes?tipo=laboratorio&limit=100');
+  assert.equal(lab_.status, 200);
+  assert.ok(lab_.body.items.some(x => x.id === cuenta && x.tipo === 'laboratorio'));
+  assert.ok(lab_.body.items.every(x => x.tipo === 'laboratorio'));
+  const clin = await http.get(S.recepcion, '/api/v1/dentistas/clientes?tipo=clinica&limit=100');
+  assert.ok(!clin.body.items.some(x => x.id === cuenta), 'no aparece entre las clínicas');
+});
+
 test('notas y alertas: append-only, permiso dentistas.notas y resolución única', async () => {
   const id = await crearClinica();
   const doc = await dentistaPorCodigo('DOC-002');

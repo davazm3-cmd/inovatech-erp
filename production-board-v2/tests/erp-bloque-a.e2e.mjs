@@ -88,7 +88,7 @@ test('A1 · participación desde el avance: sin destajo.registrar, 403 sin efect
       (SELECT count(*)::int FROM audit_entries a WHERE a.entity_id=pu.id) AS auditoria
     FROM production_units pu WHERE pu.id=$1`, [u.id]))[0];
   const [{id: responsable}] = await q("SELECT id FROM staff_members WHERE employee_code='EMP-01'");
-  const participacion = {responsable_staff_id: responsable, colaboradores: [], evidencia: false, completitud: 'completa'};
+  const participacion = {staff_id: responsable, evidencia: false, completitud: 'completa'};
 
   // Denegado: el técnico opera el flujo, pero no registra destajo.
   const tec = await login('tecnico');

@@ -13,7 +13,7 @@ La versión anterior de este documento proponía eventos `estacion_completada` y
   - Sola, desde el tablero, cuando el evento `salida` trae `data.participacion` (disparador de la 025).
   - O después, con `registrarParticipacion` (`POST /api/v1/destajo/participaciones`).
 - **Una por visita:** `UNIQUE (laboratory_id, source_event_id)` en `piecework_participations`. Un duplicado responde `409 PARTICIPACION_EXISTENTE`.
-- **Responsable** es quien ejecutó; quien captura queda como actor de la versión.
+- **Persona** es quien ejecutó y cobra la estación completa; no hay responsable ni colaborador (laboratorio, 2026-11-24, PAG-01; CX-08). Quien captura queda como actor de la versión. La columna `collaborators` de las versiones queda sin uso (siempre `[]`).
 - **Libro de solo alta.** Cada corrección, incluida la anulación, es una versión nueva con motivo en `piecework_participation_versions` (`corregirParticipacion`, `POST /api/v1/destajo/participaciones/:id/correccion`). Nada se edita ni se borra.
 - **Liquidada** (pagable en la corrida vigente de un periodo aprobado o pagado): ya no se corrige (`409 PARTICIPACION_LIQUIDADA`); la diferencia va como ajuste del periodo abierto.
 - **Cuarentena propia.** Si la participación que envía el tablero no se puede crear, el evento del tablero no falla: queda en `piecework_quarantine` con el error y un aviso, y la visita se registra a mano. No usa el despachador de `business_events`.
@@ -40,7 +40,7 @@ La versión anterior de este documento proponía eventos `estacion_completada` y
 
 ## 3. Lo que sigue sin datos confirmados del laboratorio
 
-- Tarifas, multiplicadores, bonos, penalizaciones y su efecto en repeticiones: son configuración. La semilla de desarrollo carga valores de ejemplo (`src/ajustes/destajo.js`); ninguna cifra está confirmada. La regla de repeticiones sigue sin definir: en la semilla va inactiva (`src/semillas/050_destajo.js`).
+- Tarifas, multiplicadores, penalizaciones y su efecto en repeticiones: son configuración. La semilla de desarrollo carga valores de ejemplo (`src/ajustes/destajo.js`); ninguna cifra está confirmada. La regla de repeticiones sigue sin definir: en la semilla va inactiva (`src/semillas/050_destajo.js`).
 - Periodicidad de los periodos y quién aprueba: el código no fija ninguna; depende de cómo el laboratorio abra periodos y asigne permisos.
 - Retenciones y cálculo fiscal: fuera del módulo hasta una definición legal confirmada (sin reglas fiscales).
 
@@ -73,3 +73,5 @@ Reglas (`src/ajustes/destajo.js`). Las cinco de `CUATRO_OJOS` vienen encendidas;
 - Además, `separar_calculo_y_aprobacion` («Quien calcula no aprueba») **no tiene valor de fábrica**: sin versión guardada cuenta como apagada (AUD-32, AUD-45).
 
 Apagar cualquiera de esas seis exige además el permiso «Política de nómina» (`nomina.politica`, migración 065). Encender una regla o cambiar otro campo no lo exige. De fábrica lo traen Administración y Dirección (D6, David, 2026-11-27, CAP-07). Con una regla apagada, la operación que se apoya en ella deja la excepción en su auditoría con la versión de la política que la apagó (AUD-46). Pruebas: `test-erp/nomina-cuatro-ojos.test.js`, `test-erp/destajo.test.js` y `test-erp/destajo-correcciones.test.js`.
+
+- Sin bonos de producción (laboratorio, 2026-11-24, PAG-01; CX-07): el ámbito `destajo.ajustes` solo admite penalizaciones y su cálculo ignora cualquier bono de una versión anterior. Las penalizaciones no las citó el laboratorio: siguen como configuración sin valor de fábrica. El ajuste manual por empleado y periodo (`payroll_adjustments`) no es un bono de producción y no cambia.

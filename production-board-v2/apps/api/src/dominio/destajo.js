@@ -7,7 +7,7 @@ import {CUATRO_OJOS, PROTEGIDAS_AL_APAGAR, AMBITOS as AMBITOS_AJUSTES} from '../
 //  - Las cifras (tarifas, multiplicadores, porcentajes, redondeo) salen de la configuración versionada vigente a la
 //    FECHA DEL TRABAJO de cada participación; nunca de constantes del código.
 //  - La aritmética del dinero se hace en numeric de PostgreSQL; en JavaScript solo se suman porcentajes como enteros
-//    escalados (exactos) para repartir la estación entre responsable y colaboradores.
+//    escalados (exactos) para los porcentajes de ajuste.
 //  - Sin configuración vigente o sin tarifa, la participación es una INCIDENCIA: no se calcula con cero.
 //  - Auditoría técnica del 2026-10-06 (etapa 3 C; migración 062): un parcial se paga solo por unidades declaradas (H-08); las
 //    visitas que nacen de un adelanto o de una corrección de ubicación no generan destajo, una participación se liquida una sola
@@ -38,7 +38,6 @@ export const MOTIVOS = {
 };
 const CONDICIONES = {
   prioridad_alta: h => h.priority === 'alta',
-  marca_bono_calidad: h => h.marks.includes('bono_calidad'),
   marca_penalizacion_retrabajo: h => h.marks.includes('penalizacion_retrabajo'),
   marca_penalizacion_nc: h => h.marks.includes('penalizacion_nc'),
   repeticion: h => h.visit_number > 1,
@@ -74,13 +73,6 @@ export function vigenteA(versiones, fecha) {
   }
   return mejor;
 }
-// Porcentaje de colaborador que se propone cuando no se captura (configuración vigente a la fecha del trabajo).
-export function porcentajeColaboradorDefault(cfg, linea, fecha) {
-  const v = vigenteA(cfg.porAmbito['destajo.reglas_especialidad'], fecha);
-  if (!v) return null;
-  return v.payload.por_linea?.[linea]?.porcentaje_colaborador_default ?? v.payload.porcentaje_colaborador_default ?? null;
-}
-
 // ── Hechos: participación con su versión vigente y su contexto ──────────────────────────────────────────────────
 // $1 laboratorio, $2 zona horaria del laboratorio; el filtro usa $3 en adelante.
 // Liquidada = aprobada como pagable en un periodo (payroll_settlements, 062: la llave es la participación, así que la base
@@ -95,7 +87,7 @@ export const ORIGEN_VISITA = alias => `public.origen_sin_destajo(${alias}.data)`
 const HECHOS_SQL = `SELECT p.id,p.code,p.unit_id,pu.code AS unit_code,p.order_id,oa.folio,p.source_event_id,p.station_id,s.code AS station_code,s.label AS station_label,
   p.node_ordinal,n.node_code,n.label AS node_label,pl.code AS line_code,pl.label AS line_label,p.priority,p.visit_number,p.origin,
   ${isoText('p.work_at')} AS work_at,(p.work_at AT TIME ZONE $2)::date::text AS work_date,p.revision,
-  v.responsible_staff_id,v.collaborators,v.complexity,v.evidence_declared,v.completeness,v.units::text AS units,v.units_declared,v.work_minutes,v.marks,v.voided,
+  v.responsible_staff_id,v.complexity,v.evidence_declared,v.completeness,v.units::text AS units,v.units_declared,v.work_minutes,v.marks,v.voided,
   v.source AS version_source,v.reason AS version_reason,${isoText('v.created_at')} AS version_at,${ORIGEN_VISITA('ev')} AS visit_origin,
   (SELECT count(*) FROM attachments a WHERE a.laboratory_id=p.laboratory_id AND a.entity='participacion_destajo' AND a.entity_id=p.id AND a.withdrawn_at IS NULL)::int AS files,
   ${LIQUIDADA} AS liquidada,wv.quantity::text AS work_quantity
@@ -150,17 +142,13 @@ export function evaluar(h, cfg) {
   const complexity = h.complexity ?? reglas.complejidad_por_defecto;
   const multiplier = reglas.por_linea?.[h.line_code]?.multiplicadores?.[complexity] ?? reglas.multiplicadores?.[complexity];
   if (multiplier === undefined || multiplier === null) return salida('incidencia', 'SIN_MULTIPLICADOR', `Sin multiplicador para complejidad ${complexity}`);
-  const reglasAjuste = (v['destajo.ajustes'].payload.reglas ?? []).filter(r => r.activo && CONDICIONES[r.condicion]?.(h));
-  const colabs = (h.collaborators ?? []).map(x => ({staff_id: x.staff_id, pct: aEscala(x.percent)}));
-  const respPct = 100n * E4 - colabs.reduce((a, x) => a + x.pct, 0n);
-  const personas = [{staff_id: h.responsible_staff_id, role: 'responsable', pct: respPct}, ...colabs.map(x => ({...x, role: 'colaborador'}))];
-  const lines = personas.filter(x => x.pct > 0n).map(x => {
-    const aplicables = reglasAjuste.filter(r => r.aplica_a === 'todos' || (r.aplica_a === 'responsable') === (x.role === 'responsable'));
-    const neto = aplicables.reduce((a, r) => a + (r.tipo === 'bono' ? 1n : -1n) * aEscala(r.porcentaje), 0n);
-    return {staff_id: x.staff_id, role: x.role, share_pct: deEscala(x.pct), adjustment_pct: deEscala(neto),
-      adjustments: aplicables.map(r => ({codigo: r.codigo, etiqueta: r.etiqueta, tipo: r.tipo, porcentaje: r.porcentaje}))};
-  });
-  return {...base, outcome: 'pagable', reason: null, detail: null, rate: fila.responsable, multiplier, complexity, units: h.units, lines};
+  // Sin bonos (laboratorio, 2026-11-24, PAG-01): un bono guardado en una versión anterior de la configuración no se aplica.
+  const reglasAjuste = (v['destajo.ajustes'].payload.reglas ?? []).filter(r => r.activo && r.tipo === 'penalizacion' && CONDICIONES[r.condicion]?.(h));
+  // Una sola persona cobra la estación completa: no hay responsable ni colaborador (PAG-01).
+  const neto = reglasAjuste.reduce((a, r) => a - aEscala(r.porcentaje), 0n);
+  const lines = [{staff_id: h.responsible_staff_id, share_pct: deEscala(100n * E4), adjustment_pct: deEscala(neto),
+    adjustments: reglasAjuste.map(r => ({codigo: r.codigo, etiqueta: r.etiqueta, tipo: r.tipo, porcentaje: r.porcentaje}))}];
+  return {...base, outcome: 'pagable', reason: null, detail: null, rate: fila.tarifa ?? fila.responsable, multiplier, complexity, units: h.units, lines};
 }
 
 // Montos en numeric: estación = tarifa × unidades × multiplicador; línea = estación × % ÷ 100 × (1 + ajuste ÷ 100),
@@ -430,11 +418,11 @@ export async function calcularPeriodo(c, config, {periodo: p, actor, operation})
       evaluaciones.map(e => e.rate), evaluaciones.map(e => e.multiplier), evaluaciones.map(e => e.complexity), evaluaciones.map(e => e.station_amount ?? null)]);
   }
   if (lineas.length) {
-    await c.query(`INSERT INTO payroll_lines(laboratory_id,period_id,run,participation_id,staff_id,role,share_pct,gross,adjustments,adjustment_pct,amount,rounding)
-      SELECT $1,$2,$3,t.pid,t.sid,t.role,t.share,t.gross,t.adj::jsonb,t.adjpct,t.amount,t.rounding
-      FROM unnest($4::uuid[],$5::uuid[],$6::text[],$7::numeric[],$8::numeric[],$9::text[],$10::numeric[],$11::numeric[],$12::text[])
-        AS t(pid,sid,role,share,gross,adj,adjpct,amount,rounding)`,
-    [config.labId, p.id, run, lineas.map(l => l.participation_id), lineas.map(l => l.staff_id), lineas.map(l => l.role), lineas.map(l => l.share_pct),
+    await c.query(`INSERT INTO payroll_lines(laboratory_id,period_id,run,participation_id,staff_id,share_pct,gross,adjustments,adjustment_pct,amount,rounding)
+      SELECT $1,$2,$3,t.pid,t.sid,t.share,t.gross,t.adj::jsonb,t.adjpct,t.amount,t.rounding
+      FROM unnest($4::uuid[],$5::uuid[],$6::numeric[],$7::numeric[],$8::text[],$9::numeric[],$10::numeric[],$11::text[])
+        AS t(pid,sid,share,gross,adj,adjpct,amount,rounding)`,
+    [config.labId, p.id, run, lineas.map(l => l.participation_id), lineas.map(l => l.staff_id), lineas.map(l => l.share_pct),
       lineas.map(l => l.gross), lineas.map(l => JSON.stringify(l.adjustments)), lineas.map(l => l.adjustment_pct), lineas.map(l => l.amount), lineas.map(l => l.rounding)]);
   }
   await avanzarRevision(c, config, p.id, 'current_run=$3', [run]);

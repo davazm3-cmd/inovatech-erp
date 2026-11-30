@@ -44,7 +44,7 @@ Todos pasan por `command(...)` con `Idempotency-Key`. Errores tomados de los `fa
 
 | Comando | Línea en `apps/api/src/modulos/destajo.js` | Permiso | Errores principales (línea) |
 |---|---|---|---|
-| `registrarParticipacion` | 356 | `destajo.registrar` | `NO_ENCONTRADO` 404 (`apps/api/src/modulos/destajo.js:371`), `VISITA_INVALIDA` 422 (372), `VISITA_SIN_DESTAJO` 422 (374), `PARTICIPACION_EXISTENTE` 409 (376), `UNIDADES_REQUERIDAS` 422 (379), `COLABORADOR_INVALIDO` 422 (328, 345), `PERSONAL_INVALIDO` 422 (332, 334), `REGLA_EMPLEADO` 422 (349), `CONFIGURACION_PENDIENTE` 409 (341) |
+| `registrarParticipacion` | 356 | `destajo.registrar` | `NO_ENCONTRADO` 404 (`apps/api/src/modulos/destajo.js:371`), `VISITA_INVALIDA` 422 (372), `VISITA_SIN_DESTAJO` 422 (374), `PARTICIPACION_EXISTENTE` 409 (376), `UNIDADES_REQUERIDAS` 422 (379), `PERSONAL_INVALIDO` 422 (332, 334), `REGLA_EMPLEADO` 422 (349), `CONFIGURACION_PENDIENTE` 409 (341) |
 | `corregirParticipacion` | 401 | `destajo.registrar` | `REVISION_CAMBIO` 409 (414), `PARTICIPACION_LIQUIDADA` 409 (416; el 180 es la subida de evidencia), `UNIDADES_REQUERIDAS` 422 (422) |
 | `abrirPeriodoNomina` | 643 | `nomina.aprobar` | `DATOS_INVALIDOS` 422 (`apps/api/src/dominio/destajo.js:266`, `:268`), `PERIODO_EN_CURSO` 409 (270), `PERIODO_TRASLAPADO` 409 (272) |
 | `calcularPeriodoNomina` | 655 | `nomina.aprobar` | `PERIODO_NO_ABIERTO` 409 (`apps/api/src/dominio/destajo.js:405`), `CONFIGURACION_PENDIENTE` 409 (411) |
@@ -99,10 +99,10 @@ Privilegios: `apps/api/src/privilegios/025_destajo.js`, `062_correcciones_destaj
 
 | Ámbito | Contenido | Línea en `apps/api/src/ajustes/destajo.js` |
 |---|---|---|
-| `destajo.tarifas` | tarifa por estación, línea y nodo; multiplicadores; porcentaje de colaborador | 49 |
+| `destajo.tarifas` | tarifa por estación, línea y nodo; multiplicadores | 49 |
 | `destajo.reglas_especialidad` | especialidad pagable por estación | 56 |
 | `destajo.reglas_empleado` | `aplicacion`: advertir o bloquear | 66 |
-| `destajo.ajustes` | bonos y penalizaciones por condición (`CONDICIONES`, 28) | 74 |
+| `destajo.ajustes` | penalizaciones por condición (sin bonos, CX-07) (`CONDICIONES`, 28) | 74 |
 | `destajo.reglas_estacion` | evidencia, parcial, redondeo, `tiempo_como_trabajo` | 87 |
 | `nomina.politica` | cuatro ojos, `metodos_pago` (comentario D6 en 104) | 102-119 |
 

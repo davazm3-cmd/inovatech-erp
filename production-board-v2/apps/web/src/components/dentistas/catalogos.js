@@ -120,7 +120,7 @@ export const ESTADO_COBRO = {
 // lo muestra aparte con el nombre de Finanzas; en el portal, la clínica lo ve dentro de su saldo como «en revisión».
 export const POR_DECIDIR = 'Orden cancelada · por decidir';
 
-export const TIPO_CLIENTE = { clinic: 'Clínica', independent_dentist: 'Doctor independiente' };
+export const TIPO_CLIENTE = { clinic: 'Clínica', independent_dentist: 'Doctor independiente', laboratorio: 'Laboratorio' };
 // El técnico con laboratorio propio es un dentista más (David, 2026-11-27; migración 232): no hay tipo aparte.
 
 export const NOTA_GOBIERNO = 'Dentistas gobierna identidad comercial, relación, preferencias e historial visible. Finanzas gobierna saldos, pagos, crédito y estados de cuenta; Órdenes gobierna la creación y detalle operativo; Producción gobierna el avance productivo. Los importes son de lectura y solo se muestran con permiso de economía.';

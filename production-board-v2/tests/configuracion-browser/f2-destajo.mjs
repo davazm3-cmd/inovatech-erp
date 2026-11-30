@@ -51,14 +51,14 @@ try {
   assert.equal(rev('destajo.tarifas'), r0 + 1);
   assert.equal(t.vigente_desde, '2026-11-01');
   assert.equal(t.tarifas.length, total0 + 1);
-  assert.deepEqual(t.tarifas.at(-1), { estacion: nodo.station_code, linea: 'implanto', nodo: nodo.node_code, responsable: '35.50', colaborador: null });
-  ok(`tarifas: excepción por nodo ${nodo.node_code} (Implanto · ${nodo.station_code}) $35.50, colaborador sin tarifa, vigente 2026-11-01 (BD revisión ${r0 + 1})`);
+  assert.deepEqual(t.tarifas.at(-1), { estacion: nodo.station_code, linea: 'implanto', nodo: nodo.node_code, tarifa: '35.50' });
+  ok(`tarifas: excepción por nodo ${nodo.node_code} (Implanto · ${nodo.station_code}) $35.50, vigente 2026-11-01 (BD revisión ${r0 + 1})`);
   const leido = await page.evaluate(() => fetch('/api/v1/destajo/configuracion').then((r) => r.json()));
   assert.equal(leido.ambitos['destajo.tarifas'].revision, String(r0 + 1));
   assert.equal(leido.ambitos['destajo.tarifas'].versiones[0].vigente_desde, '2026-11-01');
   ok('el módulo Destajo lee la misma revisión y vigencia (GET /destajo/configuracion)');
 
-  // 2. Reglas por especialidad: multiplicador general y % propio de una línea (multiplicadores heredados).
+  // 2. Reglas por especialidad: multiplicador general y multiplicadores propios de una línea (CX-08: ya no hay % de colaborador).
   const esp = page.getByRole('region', { name: 'Reglas por especialidad' });
   const porLinea0 = { ...vigente('destajo.reglas_especialidad').por_linea };
   const lin = cat.catalogos.lineas.find((l) => l.active && !porLinea0[l.code]) ?? cat.catalogos.lineas.find((l) => l.active);
@@ -70,13 +70,13 @@ try {
   await esp.getByLabel('Alta', { exact: true }).fill(alta);
   await esp.getByRole('button', { name: 'Agregar línea' }).click();
   await esp.getByLabel(`Línea ${Object.keys(porLinea0).length + 1}`).selectOption(lin.code);
-  await esp.getByRole('checkbox', { name: `Definir ${lin.label} · % de colaborador propio` }).click();
-  await esp.getByLabel(`${lin.label} · % de colaborador propio`, { exact: true }).fill('40');
+  await esp.getByRole('checkbox', { name: `Definir ${lin.label} · Multiplicadores propios` }).click();
+  for (const [nivel, valor] of [['Simple', '1'], ['Media', '1.2'], ['Alta', '1.5']]) await esp.getByLabel(`${lin.label} · Multiplicadores propios · ${nivel}`, { exact: true }).fill(valor);
   await guardar(page, `Especialidad ${sufijo}`);
   const e = vigente('destajo.reglas_especialidad');
   assert.equal(e.multiplicadores.alta, alta);
-  assert.deepEqual(e.por_linea, { ...porLinea0, [lin.code]: { porcentaje_colaborador_default: '40' } });
-  ok(`reglas por especialidad: alta ×${alta} y ${lin.label} con 40 % propio, sin multiplicadores propios (BD)`);
+  assert.deepEqual(e.por_linea, { ...porLinea0, [lin.code]: { multiplicadores: { simple: '1', media: '1.2', alta: '1.5' } } });
+  ok(`reglas por especialidad: alta ×${alta} y ${lin.label} con multiplicadores propios 1 / 1.2 / 1.5 (BD)`);
 
   // 3. Reglas por estación: redondeo; «tiempo como trabajo» fijo en falso.
   const re = page.getByRole('region', { name: 'Reglas por estación' });
@@ -90,7 +90,7 @@ try {
   ok(`reglas por estación: redondeo «${redondeo}»; tiempo como trabajo bloqueado y guardado en falso (BD)`);
 
   // 4. Reglas por empleado: asignación nueva para una persona sin regla.
-  const emp = page.getByRole('region', { name: 'Reglas por empleado / rol' });
+  const emp = page.getByRole('region', { name: 'Reglas por empleado' });
   const usados = new Set(vigente('destajo.reglas_empleado').reglas.map((r) => r.staff_id));
   const persona = cat.catalogos.personal.find((p) => p.active && !usados.has(p.id));
   assert.ok(persona, 'hay personal activo sin regla');
@@ -98,33 +98,30 @@ try {
   const tarjeta = emp.locator('div.rounded-lg.border.bg-background.p-3').last();
   await tarjeta.locator('select').nth(0).selectOption(persona.id);
   await tarjeta.getByText(persona.display_name, { exact: true }).waitFor();
-  await tarjeta.locator('select').nth(1).selectOption('colaborador');
-  await tarjeta.locator('select').nth(2).selectOption('media');
+  await tarjeta.locator('select').nth(1).selectOption('media');
   await tarjeta.getByRole('group').getByRole('button', { name: 'Diseño' }).click();
   await tarjeta.getByRole('group').getByRole('button', { name: 'Acabado' }).click();
   await guardar(page, `Empleado ${sufijo}`);
   const regla = vigente('destajo.reglas_empleado').reglas.find((r) => r.staff_id === persona.id);
-  assert.deepEqual(regla, { staff_id: persona.id, rol: 'colaborador', estaciones: ['diseno', 'acabado'], complejidad_base: 'media' });
-  ok(`reglas por empleado: ${persona.display_name} colaborador en Diseño y Acabado, complejidad media (BD)`);
+  assert.deepEqual(regla, { staff_id: persona.id, estaciones: ['diseno', 'acabado'], complejidad_base: 'media' });
+  ok(`reglas por empleado: ${persona.display_name} en Diseño y Acabado, complejidad media (BD)`);
 
-  // 5. Bonos y penalizaciones: regla nueva; clave inválida rechazada antes de enviar.
-  const aj = page.getByRole('region', { name: 'Bonos y penalizaciones' });
+  // 5. Penalizaciones (CX-07: sin bonos): regla nueva; clave inválida rechazada antes de enviar.
+  const aj = page.getByRole('region', { name: 'Penalizaciones' });
   await aj.getByRole('button', { name: 'Agregar regla' }).click();
   const card = aj.locator('div.rounded-lg.border.bg-background.p-3').last();
-  await card.locator('input').nth(0).fill('Bono Mal');
-  await card.locator('input').nth(1).fill(`Bono de recorrido ${sufijo}`);
-  await card.locator('select').nth(0).selectOption('bono');
-  await card.locator('select').nth(1).selectOption('marca_bono_calidad');
+  await card.locator('input').nth(0).fill('Pen Mal');
+  await card.locator('input').nth(1).fill(`Penalización de recorrido ${sufijo}`);
+  await card.locator('select').nth(0).selectOption('marca_penalizacion_retrabajo');
   await card.locator('input').nth(2).fill('7.5');
-  await card.locator('select').nth(2).selectOption('responsable');
-  await guardar(page, `Bonos ${sufijo}`, 'No se guardaron los cambios');
+  await guardar(page, `Penalizaciones ${sufijo}`, 'No se guardaron los cambios');
   await card.getByText('Minúsculas, números y guiones (2 a 41).').waitFor();
-  await card.locator('input').nth(0).fill(`bono-rec-${sufijo}`);
+  await card.locator('input').nth(0).fill(`pen-rec-${sufijo}`);
   await card.getByText('Minúsculas, números y guiones (2 a 41).').waitFor({ state: 'detached' });
-  await guardar(page, `Bonos ${sufijo}`);
-  const bono = vigente('destajo.ajustes').reglas.find((r) => r.codigo === `bono-rec-${sufijo}`);
-  assert.deepEqual(bono, { codigo: `bono-rec-${sufijo}`, etiqueta: `Bono de recorrido ${sufijo}`, descripcion: null, tipo: 'bono', condicion: 'marca_bono_calidad', porcentaje: '7.5', aplica_a: 'responsable', activo: true });
-  ok('bonos: clave inválida corregida en vivo; regla nueva activa 7.5 % al responsable (BD)');
+  await guardar(page, `Penalizaciones ${sufijo}`);
+  const pen = vigente('destajo.ajustes').reglas.find((r) => r.codigo === `pen-rec-${sufijo}`);
+  assert.deepEqual(pen, { codigo: `pen-rec-${sufijo}`, etiqueta: `Penalización de recorrido ${sufijo}`, descripcion: null, tipo: 'penalizacion', condicion: 'marca_penalizacion_retrabajo', porcentaje: '7.5', activo: true });
+  ok('penalizaciones: clave inválida corregida en vivo; regla nueva activa 7.5 % (BD)');
 
   // 6. Política de nómina: al menos un método de pago.
   const pol = page.getByRole('region', { name: 'Política de nómina productiva' });
