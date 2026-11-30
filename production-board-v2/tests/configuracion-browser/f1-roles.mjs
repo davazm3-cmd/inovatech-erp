@@ -83,7 +83,8 @@ try {
   await t.page.getByRole('button', { name: 'Guardar perfil' }).click();
   await t.page.locator('[data-sonner-toast]').getByText('Perfil guardado').first().waitFor();
   assert.equal(sql("SELECT position||' | '||contact_email FROM user_profiles WHERE user_id='a0000000-0000-4000-8000-000000000003'"), `${puesto} | tecnico-${sufijo}@example.invalid`);
-  await t.page.getByRole('button', { name: 'Cuenta', exact: true }).getByText(puesto).waitFor();
+  // Rediseño de Órdenes (6d9eb77): el botón «Cuenta» muestra las iniciales; nombre y puesto van en su título y en su menú.
+  await t.page.waitForFunction((p) => (document.querySelector('header button[aria-label="Cuenta"]')?.getAttribute('title') ?? '').includes(p), puesto);
   ok('Técnico: Mi cuenta guarda puesto y correo de contacto (BD) y la cabecera muestra el puesto nuevo');
   const util = "SELECT count(*) FROM sessions WHERE user_id='a0000000-0000-4000-8000-000000000003' AND NOT revoked AND expires_at>now() AND last_seen_at>now()-interval '30 minutes'";
   const texto = await t.page.getByText(/Otras sesiones activas: \d+/).textContent();
