@@ -213,7 +213,7 @@ test('AUD-71: Inteligencia › Rentabilidad muestra aparte lo decidido «se cobr
   const bi = await api(page, `/inteligencia/rentabilidad?periodo=${def}`);
   const sc = bi.canceladas_se_cobra;
   assert.deepEqual([sc.decisiones >= 3, sc.reversiones >= 2], [true, true], 'las decisiones y reversiones del recorrido');
-  await page.getByRole('button', {name: /Inteligencia de Negocios/}).first().click();
+  await abrirModulo(page, 'Inteligencia de Negocios');
   await page.getByRole('tab', {name: 'Rentabilidad', exact: true}).click();
   const recuadro = page.locator('[data-seccion="canceladas-se-cobra"]');
   await recuadro.waitFor({timeout: 20000});

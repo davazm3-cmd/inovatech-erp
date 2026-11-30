@@ -11,7 +11,7 @@ import {chromium} from 'playwright';
 import {cargarConfig, ownerDb, LAB_ID} from '../apps/api/src/config.js';
 
 import {abrirVistaProduccion} from './_produccion.mjs';
-import {abrirModulo, tieneModulo} from './_modulos.mjs';
+import {abrirModulo, esperarModulo, tieneModulo} from './_modulos.mjs';
 const config = cargarConfig();
 if (!/_test_/.test(config.db.database)) throw new Error('Solo contra una base de prueba innovatech_erp_local_test_<caso>.');
 const WEB = config.origin;
@@ -454,7 +454,7 @@ try {
 
   // ── 3. Finanzas (sin produccion.leer ni configuracion.leer) ────────────────────────────────────
   const {context: ctxF, page: pf} = await entrar('finanzas');
-  await pf.getByRole('button', {name: /Finanzas/}).first().waitFor();
+  await esperarModulo(pf, 'Finanzas');
   assert.equal(await tieneModulo(pf, 'Producción'), false, 'Producción no aparece sin permiso (ni en la barra ni en «Más»)');
   const lectura = await pf.evaluate(async () => (await fetch('/api/v1/produccion/rutas')).status);
   assert.equal(lectura, 403);

@@ -154,7 +154,7 @@ test('Finanzas e Inteligencia › Rentabilidad: lo perdido después de cancelar 
   const def = (await api(page, '/inteligencia/resumen')).periodo_default;
   const bi = await api(page, `/inteligencia/rentabilidad?periodo=${def}`);
   assert.equal(bi.costos.estado, 'ok');
-  await page.getByRole('button', {name: /Inteligencia de Negocios/}).first().click();
+  await abrirModulo(page, 'Inteligencia de Negocios');
   await page.getByRole('tab', {name: 'Rentabilidad', exact: true}).click();
   const linea = page.locator('[data-seccion="costo-posterior-canceladas"]');
   await linea.waitFor({timeout: 20000});

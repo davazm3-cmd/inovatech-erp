@@ -234,7 +234,7 @@ test('AUD-83: la nota de crédito posterior a la decisión se ve dentro de «can
   await captura(page, '5-finanzas-rentabilidad-nota-posterior');
   const def = (await api(page, '/inteligencia/resumen')).periodo_default;
   const bi = await api(page, `/inteligencia/rentabilidad?periodo=${def}`);
-  await page.getByRole('button', {name: /Inteligencia de Negocios/}).first().click();
+  await abrirModulo(page, 'Inteligencia de Negocios');
   await page.getByRole('tab', {name: 'Rentabilidad', exact: true}).click();
   const recuadro = page.locator('[data-seccion="canceladas-se-cobra"]');
   await recuadro.waitFor({timeout: 20000});

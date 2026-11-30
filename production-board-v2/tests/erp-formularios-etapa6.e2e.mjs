@@ -264,7 +264,7 @@ test('H-52: la ficha de clínica se cierra con Escape y el foco entra y vuelve; 
     await ficha.waitFor({state: 'hidden'});
     await esperar(async () => (await enfocado(page))?.label === etiqueta, 'el foco vuelve a la tarjeta de la clínica');
 
-    await page.getByRole('button', {name: /Inteligencia de Negocios/}).first().click();
+    await abrirModulo(page, 'Inteligencia de Negocios');
     const ver = page.locator('[data-kpi="hoy.ot_en_produccion"]').getByRole('button', {name: /Ver hechos autorizados/});
     await irAPestana(() => page.getByRole('tab', {name: 'Hoy', exact: true}).click(), ver);
     await ver.click();

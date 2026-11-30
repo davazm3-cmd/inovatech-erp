@@ -148,7 +148,7 @@ test('Finanzas e Inteligencia: lo por decidir sale de los vencidos y se muestra 
   const fin = await api(page, `/inteligencia/finanzas?periodo=${def}`);
   const kv = fin.kpis.find(x => x.id === 'finanzas.vencido');
   assert.match(kv.cobertura, /por decidir, vencidas \(aparte en la antigüedad\)/);
-  await page.getByRole('button', {name: /Inteligencia de Negocios/}).first().click();
+  await abrirModulo(page, 'Inteligencia de Negocios');
   await page.getByRole('tab', {name: 'Finanzas', exact: true}).click();
   const kpi = page.locator('[data-kpi="finanzas.vencido"]');
   await kpi.waitFor({timeout: 20000});

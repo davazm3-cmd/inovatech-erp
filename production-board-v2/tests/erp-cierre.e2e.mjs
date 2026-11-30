@@ -538,7 +538,7 @@ test('participación desde el avance del tablero (integración del API): se mate
 
 test('salud del dato: cada cobertura de la interfaz es la de la API y una se recalcula contra la base', async () => {
   const {context, page, errores} = await login('direccion');
-  await page.getByRole('button', {name: /Inteligencia de Negocios/}).first().click();
+  await abrirModulo(page, 'Inteligencia de Negocios');
   await page.getByRole('tab', {name: 'Salud del dato', exact: true}).click();
   await page.locator('[data-cobertura]').first().waitFor({timeout: 20000});
   const api = (await lectura(page, '/inteligencia/salud')).body;

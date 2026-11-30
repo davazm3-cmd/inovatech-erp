@@ -635,7 +635,7 @@ test('dentistas → finanzas: «Ver estado de cuenta en Finanzas» abre el estad
 
 test('inteligencia: costo directo, margen y cuentas por pagar con las cifras de Finanzas, y enlace al módulo', async () => {
   const {context, page, errores} = await login('finanzas');
-  await page.getByRole('button', {name: /Inteligencia de Negocios/}).first().click();
+  await abrirModulo(page, 'Inteligencia de Negocios');
   await page.getByRole('tab', {name: 'Rentabilidad', exact: true}).click();
   const seccion = page.locator('[data-seccion="costos-margen"]');
   await seccion.waitFor({timeout: 20000});

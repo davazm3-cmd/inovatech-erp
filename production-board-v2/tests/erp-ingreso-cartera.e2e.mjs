@@ -210,7 +210,7 @@ test('Finanzas e Inteligencia: «Orden cancelada · por decidir» aparte de los 
   const def = (await api(page, '/inteligencia/resumen')).periodo_default;
   const fin = await api(page, `/inteligencia/finanzas?periodo=${def}`);
   assert.ok(fin.aging.por_decidir.items.some(i => i.orden === porDecidir.folio), 'Inteligencia la lista aparte');
-  await page.getByRole('button', {name: /Inteligencia de Negocios/}).first().click();
+  await abrirModulo(page, 'Inteligencia de Negocios');
   await page.getByRole('tab', {name: 'Finanzas', exact: true}).click();
   const linea = page.locator('[data-aging="por_decidir"]');
   await linea.waitFor({timeout: 20000});

@@ -476,7 +476,7 @@ test('AUD-34 y AUD-40 · Administración ve «Restringido» el total de una OC e
   for (const s of [alm, rec]) await s.context.close();
   // AUD-34: Administración (aprueba compras, sin costos) ve el total en Compras, pero en Inteligencia › Inventario, «Restringido».
   const adm = await login('admin-lab');
-  await adm.page.getByRole('button', {name: /Inteligencia de Negocios/}).first().click();
+  await abrirModulo(adm.page, 'Inteligencia de Negocios');
   await adm.page.getByRole('tab', {name: 'Inteligencia Operacional', exact: true}).waitFor();
   await adm.page.getByRole('tab', {name: 'Inventario/Compras', exact: true}).click();
   const filaBi = adm.page.locator(`table[data-tabla="compras"] tr[data-oc="${oc.folio}"]`);
