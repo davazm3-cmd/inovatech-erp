@@ -270,6 +270,12 @@ Railway no se cambian sin otra autorización.
 8. Se puede iniciar sesión.
 9. Cada módulo abre.
 10. Se sube un archivo de prueba a una orden y se descarga igual.
+11. El límite de 60 s por transacción de la API (A3, `transaction_timeout`) se aplicó. En el registro de la API, desde el
+    despliegue, no aparece la línea `pg-limite-transaccion`, que la API escribe cuando no pudo aplicarlo (David, 2026-11-28).
+    La API no escribe nada cuando sí lo aplica, y tampoco cuando la base es anterior a PostgreSQL 17, porque ahí lo omite
+    sin aviso. Por eso esta comprobación vale con la base en PostgreSQL 17 o más. Lo documentado es el servicio `postgres18`,
+    PostgreSQL 18 según `ERP-ARQUITECTURA.md`, y la versión 18.6 evaluada en `ERP-ARCHIVOS-RECUPERACION.md`. La versión no
+    se ha leído en vivo.
 
 Si algo falla, no se corrige en caliente: se informa y se vuelve atrás.
 

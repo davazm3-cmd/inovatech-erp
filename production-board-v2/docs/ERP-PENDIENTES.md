@@ -7193,3 +7193,14 @@ valor de fábrica). Respuestas del laboratorio en `docs/DECISIONES-RESPUESTAS-LA
 - **Pruebas sugeridas por concepto: BAR-07 y BAR-13.** La regla de BAR-07 (acrílico → prueba de dientes; zirconia →
   prueba de resina) se liga a las rutas; el acabado con acrílico y zirconia a la vez no tiene respuesta.
 - **Material y componentes: REC-13** (recetas de consumo por producto).
+
+### API · nada avisa si el límite de 60 s por transacción no se aplicó (A3, David, 2026-11-28) · PENDIENTE
+- **Qué pasa hoy.** Cada conexión de la API pide `transaction_timeout` de 60 s al conectarse
+  (`apps/api/src/conexiones.js`).
+  - Si la petición falla, la API solo escribe la línea `pg-limite-transaccion` en su registro y sigue funcionando sin el
+    límite. Lo hace a propósito, para no tumbar todas las conexiones.
+  - Con una base anterior a PostgreSQL 17 lo omite sin aviso.
+  - Ninguna alerta lo señala. Es el detalle 5 de `revisor-seguridad` en el PR #260.
+- **Mientras tanto.** En cada pase a `main` se revisa el registro de la API en Railway: comprobación 11 de
+  `ERP-PRODUCCION.md`.
+- **Cuándo.** Con las alertas del registro de la API, o antes si David lo pide. No se construye todavía.

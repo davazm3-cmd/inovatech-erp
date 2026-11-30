@@ -146,6 +146,16 @@ export async function createApp(config,options={}) {
   if(!/^\/(api|auth)(\/|$)/.test(ro.url)) return;
   const declarado=accesoValido(ro.config?.acceso);
   for(const metodo of [ro.method].flat()) rutasAcceso.push({metodo,ruta:ro.url,acceso:declarado?ro.config.acceso:null});
+  // Ronda de seguridad de A3 (David, 2026-11-28): la ruta que declara permisos o sesión exige una sesión vigente antes de su
+  // manejador, para que olvidar authFor no la deje abierta. En /api el gancho global ya validó la cookie (req.usuarioId);
+  // /auth/logout no pasa por él y se valida aquí. Sin cookie: 401 SESION_REQUERIDA, el mismo que daría authFor.
+  if(declarado&&!ro.config.acceso.publica) {
+   const exigirSesion=async req=>{
+    if(req.usuarioId) return;
+    req.usuarioId=await refrescarSesion(pool,config,req.cookies?.innovatech_session);
+   };
+   ro.onRequest=[exigirSesion,...[ro.onRequest??[]].flat()];
+  }
   if(declarado) return;
   const negar=async req=>{
    seguridad(req,'ruta_sin_permiso_declarado',{estado:403});
