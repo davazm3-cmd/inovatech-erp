@@ -30,6 +30,8 @@ export function accionPrincipal(unit, can, { onComplete, onDeliver, onInspect })
 export function puedeIniciar(unit, can) {
   return can('produccion.operar') && !unit.pendiente && !unit.delivered && !unit.started && unit.status !== 'lista';
 }
+// CX-04 (David, 2026-11-30): todo regreso de unidad (también la corrección de ubicación) exige produccion.supervisar; sin él
+// la acción no se muestra (el servidor responde 403).
 export function puedeRegresar(unit, can) {
-  return can('produccion.operar') && !unit.pendiente && !unit.delivered && movimientosUnidad(unit).anteriores.length > 0 && unit.status !== 'lista';
+  return can('produccion.operar') && can('produccion.supervisar') && !unit.pendiente && !unit.delivered && movimientosUnidad(unit).anteriores.length > 0 && unit.status !== 'lista';
 }

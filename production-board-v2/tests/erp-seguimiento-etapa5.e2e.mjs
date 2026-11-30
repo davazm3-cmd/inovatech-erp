@@ -1,8 +1,8 @@
 // Seguimiento de la etapa 5 (decisiones de David del 2026-10-08), en el navegador (perfil erp), con inicio de sesión real en Keycloak:
 //  · AUD-103 y AUD-104: Calidad rehace desde su no conformidad una unidad lista que está en un bulto abierto, sin supervisión de
 //    producción; el acuse dice de qué envío salió y Logística la ve salir en la cadena de custodia del bulto («Partida retirada», con
-//    el motivo). Sin no conformidad, el diálogo de «Crear retrabajo» avisa que la unidad lista se rehace desde su no conformidad y no
-//    deja enviar.
+//    el motivo). Sin no conformidad, desde CX-04 (2026-11-30) Calidad ya no ve «Crear retrabajo» en Retrabajos: lo
+//    crea quien tiene produccion.supervisar.
 //  · AUD-105: «Regresar a revisión» deja el aviso «Orden … regresada a revisión», con el motivo, en el panel de quien revisa órdenes.
 //  · AUD-106: la clínica ve «Devuelta» y «Aceptada» (no «Por aceptar») en el detalle de /ordenes y en la vista previa del portal.
 // MODIFICA datos: captura, devuelve, aprueba, incorpora, libera, consolida y empaca con los comandos reales (app en proceso sobre la
@@ -174,23 +174,13 @@ test('AUD-103 y AUD-104: Calidad rehace desde su no conformidad una unidad lista
   await log.context.close();
 });
 
-test('AUD-103 (negativo): sin no conformidad, «Crear retrabajo» sobre una unidad lista avisa y no deja enviar a Calidad', async () => {
+test('AUD-103 (negativo) y CX-04: sin no conformidad, Calidad no ve «Crear retrabajo» en Retrabajos; la unidad lista sigue lista', async () => {
   const u = O.sinNc.units[0];
   const cal = await login('calidad');
   await produccion(cal.page, 'retrabajos');
-  await cal.page.getByRole('button', {name: 'Crear retrabajo'}).first().click();
-  const dialogo = cal.page.getByRole('dialog').filter({hasText: 'Crear retrabajo'});
-  await dialogo.waitFor();
-  await dialogo.getByRole('combobox').first().click();
-  await cal.page.getByRole('option').filter({hasText: u.code}).first().click();
-  await dialogo.getByRole('combobox').nth(2).click();
-  await cal.page.getByRole('option').first().click();
-  await dialogo.getByPlaceholder('Qué se debe corregir').fill('Rehacer sin no conformidad (recorrido)');
-  const aviso = dialogo.getByTestId('retrabajo-lista-sin-nc');
-  await aviso.waitFor({timeout: 10000});
-  assert.match(await aviso.innerText(), /se rehace desde su no conformidad \(Producción › No conformidades › Acciones › Crear retrabajo…/);
-  assert.equal(await dialogo.getByRole('button', {name: 'Crear retrabajo'}).isDisabled(), true);
-  await captura(cal.page, 'aud103-sin-nc-aviso');
+  await cal.page.getByRole('textbox', {name: 'Buscar retrabajos'}).waitFor();
+  assert.equal(await cal.page.getByRole('button', {name: 'Crear retrabajo', exact: true}).count(), 0, 'sin produccion.supervisar no hay retrabajo sin NC');
+  await captura(cal.page, 'aud103-sin-nc-oculto');
   assert.equal((await unidad(u.id)).status, 'lista');
   assert.deepEqual(cal.errores, []);
   await cal.context.close();
