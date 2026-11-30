@@ -17,6 +17,8 @@ Captura de orden en `docs/specs/`; convenciones técnicas en `production-board-v
 - Sin autoservicio de laboratorios, selector entre laboratorios ni suscripciones de plataforma.
 - Las respuestas del laboratorio y de David en `docs/DECISIONES-RESPUESTAS-LABORATORIO-*.md` prevalecen: lo que las
   contradiga en SPEC, código, semillas o pruebas se modifica; sus puntos «Decide David» esperan su respuesta.
+- Carga de lo que manda el laboratorio (David, 2026-11-27): «Toda la información que mande el laboratorio se carga al ERP. "Arrancar en blanco" solo significa no migrar su historial de trabajos ni lo que el propio laboratorio diga que no es confiable (por ejemplo, los saldos de ARR-01 y ARR-02). Lo que el laboratorio manda, lo manda porque confía en que es fidedigno, y se carga.» El plan de carga vive en
+  `production-board-v2/docs/ERP-CARGA-LABORATORIO.md`.
 - Precedencia: levantamiento y decisiones del laboratorio, después la SPEC, después el código. El levantamiento vive en
   Notion; dentro del repositorio son las decisiones anotadas: `docs/DECISIONES-RESPUESTAS-LABORATORIO-*.md` y
   `docs/DECISIONES-DISCREPANCIAS-SPEC.md`, que tiene la misma autoridad.
