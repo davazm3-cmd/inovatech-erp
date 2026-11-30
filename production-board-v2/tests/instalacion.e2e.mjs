@@ -32,6 +32,21 @@ before(async () => {
 });
 after(async () => {await browser?.close(); await db.end();});
 
+// Cada módulo carga su código y sus datos al abrirlo: en el CI, más lento que en local, una espera fija contaba las pestañas antes
+// de que el módulo terminara de pintarse (11 o 29 en lugar de más de 50). Se espera a que el número de pestañas deje de cambiar
+// durante 1,5 s (máximo 20 s); un módulo sin pestañas devuelve 0 tras esos 20 s.
+async function pestanasEstables(page, tabs) {
+  const fin = Date.now() + 20000;
+  let previo = -1, desde = Date.now();
+  for (;;) {
+    const n = await tabs.count();
+    if (n !== previo) { previo = n; desde = Date.now(); }
+    else if (n > 0 && Date.now() - desde >= 1500) return n;
+    if (Date.now() > fin) return n;
+    await page.waitForTimeout(250);
+  }
+}
+
 test('primer administrador: entra, ve los roles propuestos y recorre todo el portal sin errores', {timeout: 600000}, async () => {
   const context = await browser.newContext({viewport: {width: 1500, height: 950}, locale: 'es-MX'});
   const page = await context.newPage();
@@ -73,9 +88,8 @@ test('primer administrador: entra, ve los roles propuestos y recorre todo el por
   for (const modulo of modulos) {
     lugar = modulo;
     await abrirModulo(page, modulo);
-    await page.waitForTimeout(1200);
     const tabs = page.locator(PESTANAS);
-    const n = await tabs.count();
+    const n = await pestanasEstables(page, tabs);
     for (let i = 0; i < n; i++) {
       const nombre = (await tabs.nth(i).innerText()).replace(/\s+/g, ' ').trim();
       lugar = `${modulo} › ${nombre}`;
