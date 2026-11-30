@@ -465,7 +465,7 @@ export async function registrar({app, pool, config}) {
           actual_estado: actuales[id]?.estado ?? null};
       }),
       otd: {valor: ctx.metaOtd === null || ctx.metaOtd === undefined ? null : String(ctx.metaOtd), fuente: 'produccion.restricciones',
-        detalle: 'La meta de entregas a tiempo se edita en la configuración de Producción (Restricción y saturación).'}};
+        detalle: 'La meta de entregas a tiempo se edita en la configuración de Producción (Cuello de botella y saturación).'}};
   });
 
   command('/api/v1/inteligencia/metas', {

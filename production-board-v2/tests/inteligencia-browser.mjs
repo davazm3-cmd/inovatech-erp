@@ -12,6 +12,7 @@ import {chromium, firefox} from 'playwright';
 import {cargarConfig, ownerDb, LAB_ID} from '../apps/api/src/config.js';
 import {nuevaApp, cliente, sesion, owner as ownerApi} from '../apps/api/test-erp/helpers.js';
 import {envioListo, rutaYCarga} from '../apps/api/test-erp/inteligencia-flujos.js';
+import {abrirModulo, esperarModulo, tieneModulo} from './_modulos.mjs';
 
 const config = cargarConfig();
 if (!/_test_/.test(config.db.database)) throw new Error('Solo contra una base de prueba innovatech_erp_local_test_<caso>.');
@@ -47,7 +48,7 @@ async function entrar(usuario) {
   return {context, page, errores};
 }
 async function abrirBI(page) {
-  await page.getByRole('button', {name: /Inteligencia de Negocios/}).first().click();
+  await abrirModulo(page, 'Inteligencia de Negocios');
   await page.getByRole('tab', {name: 'Inteligencia Operacional', exact: true}).waitFor();
 }
 async function pestana(page, nombre) {
@@ -375,8 +376,8 @@ try {
   // ── 6. Técnico: sin inteligencia.leer ────────────────────────────────────────────────────────────
   {
     const {context, page, errores} = await entrar('tecnico');
-    await page.getByRole('button', {name: /Producción/}).first().waitFor();
-    assert.equal(await page.getByRole('button', {name: /Inteligencia de Negocios/}).count(), 0, 'el módulo no aparece');
+    await esperarModulo(page, 'Producción');
+    assert.equal(await tieneModulo(page, 'Inteligencia de Negocios'), false, 'el módulo no aparece');
     assert.equal(await lectura(page, '/inteligencia/hoy'), 403);
     assert.equal(await lectura(page, '/inteligencia/resumen'), 403);
     paso('técnico · el módulo no aparece y el servidor responde 403');
@@ -386,8 +387,8 @@ try {
   // Almacén: sin inteligencia.leer (y, desde DEC-5, sin costos de fábrica).
   {
     const {context, page, errores} = await entrar('almacen');
-    await page.getByRole('button', {name: /Inventarios/}).first().waitFor();
-    assert.equal(await page.getByRole('button', {name: /Inteligencia de Negocios/}).count(), 0, 'el módulo no aparece');
+    await esperarModulo(page, 'Inventarios');
+    assert.equal(await tieneModulo(page, 'Inteligencia de Negocios'), false, 'el módulo no aparece');
     assert.equal(await lectura(page, '/inteligencia/inventario'), 403);
     paso('almacén · sin inteligencia.leer: el módulo no aparece y el servidor responde 403');
     assert.deepEqual(errores, []);

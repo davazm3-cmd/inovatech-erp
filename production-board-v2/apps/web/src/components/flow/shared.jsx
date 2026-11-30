@@ -1,4 +1,4 @@
-import { TrendingUp, TrendingDown, Minus, Info } from 'lucide-react';
+import { TrendingUp, TrendingDown, Minus, Info, AlertTriangle } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { SLA_META } from '@/lib/flow';
 
@@ -62,7 +62,7 @@ export const ScoreBar = ({ score, tone = 'sky', className, showValue = true }) =
       <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-muted">
         <div className={cn('h-full rounded-full transition-all duration-500', t.bar)} style={{ width: `${Math.min(100, score ?? 0)}%` }} />
       </div>
-      {showValue && <span className={cn('w-8 shrink-0 text-right font-mono text-[11px] font-semibold', t.text)} title={score == null ? 'Pesos de restricción sin configurar' : undefined}>{score ?? '—'}</span>}
+      {showValue && <span className={cn('w-8 shrink-0 text-right font-mono text-[11px] font-semibold', t.text)} title={score == null ? 'Pesos del cuello de botella sin configurar' : undefined}>{score ?? '—'}</span>}
     </div>
   );
 };
@@ -104,6 +104,13 @@ export const Delta = ({ delta, good = 'up', suffix = '' }) => {
 };
 
 // Tarjeta de indicador de flujo (más densa que la KpiCard de BI; sin fórmula larga).
+// Insignia de la estación que frena la producción (SPEC-PRODUCCION D-P9): la usan el tablero y Capacidad.
+export const InsigniaCuello = () => (
+  <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full border border-red-200 bg-red-50 px-1.5 py-px text-[10px] font-bold uppercase tracking-wide text-red-700">
+    <AlertTriangle className="h-2.5 w-2.5" aria-hidden="true" /> Cuello de botella
+  </span>
+);
+
 export const FlowKpi = ({ label, value, sub, delta, good, tone, icon: Icon, onClick, className }) => {
   const Tag = onClick ? 'button' : 'div';
   return (

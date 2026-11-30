@@ -1,6 +1,7 @@
 // Fase 2 · Nómina por destajo (6 ámbitos) como admin-lab: formulario → API genérica de ajustes → BD → lectura de Destajo.
 import assert from 'node:assert/strict';
 import { chromium, abrir, irA, shot, sql } from './pw.mjs';
+import { abrirModulo } from '../_modulos.mjs';
 const sufijo = Date.now().toString(36).slice(-5);
 const browser = await chromium.launch({ headless: true });
 const ok = (m) => console.log(`✔ ${m}`);
@@ -15,7 +16,7 @@ async function guardar(page, motivo, esperado = 'Configuración guardada') {
 }
 try {
   const { page, errores } = await abrir(browser, 'admin-lab');
-  await page.getByRole('button', { name: 'Configuración', exact: true }).click();
+  await abrirModulo(page, 'Configuración');
   await irA(page, 'Nómina por destajo');
   const cat = await page.evaluate(() => fetch('/api/v1/destajo/configuracion').then((r) => r.json()));
   const usadas = new Set(vigente('destajo.tarifas').tarifas.map((t) => `${t.estacion}|${t.linea}|${t.nodo ?? ''}`));
@@ -140,7 +141,7 @@ try {
 
   // 7. Persistencia tras recargar.
   await page.reload();
-  await page.getByRole('button', { name: 'Configuración', exact: true }).click();
+  await abrirModulo(page, 'Configuración');
   await irA(page, 'Nómina por destajo');
   await page.getByRole('region', { name: 'Tarifas por destajo' }).getByRole('tab', { name: /^Implanto/ }).click();
   assert.equal(await page.getByRole('region', { name: 'Tarifas por destajo' }).getByLabel('Vigente desde').inputValue(), '2026-11-01');

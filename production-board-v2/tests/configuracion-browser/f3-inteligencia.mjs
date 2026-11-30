@@ -1,6 +1,7 @@
 // Fase 3 · Inteligencia de negocios como admin-lab: tablero, alertas (reglas entre campos y entre filas) y metas.
 import assert from 'node:assert/strict';
 import { chromium, abrir, irA, shot, sql } from './pw.mjs';
+import { abrirModulo } from '../_modulos.mjs';
 const sufijo = Date.now().toString(36).slice(-5);
 const browser = await chromium.launch({ headless: true });
 const ok = (m) => console.log(`✔ ${m}`);
@@ -14,7 +15,7 @@ async function guardar(page, motivo, esperado = 'Configuración guardada') {
 }
 try {
   const { page, errores } = await abrir(browser, 'admin-lab');
-  await page.getByRole('button', { name: 'Configuración', exact: true }).click();
+  await abrirModulo(page, 'Configuración');
   await irA(page, 'Inteligencia de negocios');
   const scopes = ['inteligencia.tablero', 'inteligencia.alertas', 'inteligencia.metas'];
   const r0 = scopes.map(rev);
@@ -76,7 +77,7 @@ try {
   ok('sin el rango 61-90 la regla de inactividad se marca y nada se guarda; «Descartar» restaura la versión vigente');
 
   await page.reload();
-  await page.getByRole('button', { name: 'Configuración', exact: true }).click();
+  await abrirModulo(page, 'Configuración');
   await irA(page, 'Inteligencia de negocios');
   assert.equal(await page.getByRole('region', { name: 'Parámetros del tablero' }).getByLabel('Periodo por defecto').inputValue(), periodo);
   await shot(page, 'f3-inteligencia');

@@ -12,6 +12,7 @@ import {existsSync, readFileSync, statSync} from 'node:fs';
 import {extname, join, normalize} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {chromium} from 'playwright';
+import {abrirModulo} from './_modulos.mjs';
 import {PASSWORD_SINTETICA} from '../apps/api/src/semillas/identidades.js';
 
 const env = process.env;
@@ -62,7 +63,7 @@ async function abrir() {
   await page.goto(`${BASE}/?modulo=configuracion&pestana=estaciones`);
   const nav = page.locator('nav[aria-label="Módulos principales"]');
   await nav.getByRole('button').first().waitFor({timeout: 30000});
-  const modulo = name => nav.getByRole('button', {name, exact: true});
+  const modulo = name => abrirModulo(page, name);
   return {context, page, estado, modulo};
 }
 const cargandoEnBlanco = page => page.locator('#contenido [role="status"]').filter({hasText: 'Cargando módulo'});
@@ -79,7 +80,7 @@ for (const via of ['interruptor', 'texto escrito']) {
       else await page.getByRole('region', {name: 'Plazos sugeridos de compromiso'}).getByLabel('Alta').fill('0.9');
       await page.getByRole('region', {name: 'Cambios sin guardar'}).waitFor();
       estado.retener('ProduccionPage');
-      await modulo('Producción').click();
+      await modulo('Producción');
       // Desde aquí se anota si el aviso de pantalla sostenida llega a aparecer en algún momento, no solo al mirar.
       await page.evaluate(() => {
         window.__sostenidoVisto = false;

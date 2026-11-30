@@ -12,6 +12,7 @@ import assert from 'node:assert/strict';
 import pg from 'pg';
 import {chromium} from 'playwright';
 
+import {BUSCAR_ORDENES} from './_produccion.mjs';
 const env = process.env;
 const DB = env.ERP_DB_NAME || '';
 if (!/^innovatech_erp_local_test_[a-z0-9_]{1,40}$/.test(DB)) {
@@ -55,7 +56,7 @@ const lectura = (page, path) => page.evaluate(async (p) => {
   return {status: r.status, body: await r.json().catch(() => null)};
 }, path);
 async function abrirOrden(page, folio) {
-  await page.getByPlaceholder('Buscar orden, paciente o dentista…').fill(folio);
+  await page.getByPlaceholder(BUSCAR_ORDENES).fill(folio);
   await page.locator('table tbody tr').filter({hasText: folio}).first().click();
   await page.getByRole('dialog').filter({hasText: folio}).getByText('Progreso productivo').first().waitFor({timeout: 20000});
 }
@@ -70,7 +71,7 @@ test('AUD-24 · «Imprimir / PDF» del listado: sin ordenes.exportar_pacientes, 
   assert.ok(orden, 'una orden en revisión en la semilla');
   for (const [usuario, conPaciente] of [['coordinador', false], ['admin-lab', true]]) {
     const {context, page, errores} = await login(usuario);
-    await page.getByPlaceholder('Buscar orden, paciente o dentista…').fill(orden.folio);
+    await page.getByPlaceholder(BUSCAR_ORDENES).fill(orden.folio);
     await page.locator('table tbody tr').filter({hasText: orden.folio}).first().waitFor();
     // En pantalla el nombre sigue a la vista de quien lee órdenes (CLI-05).
     assert.equal(await page.locator('table tbody tr').filter({hasText: orden.paciente}).count() > 0, true, `${usuario}: el paciente se ve en pantalla`);

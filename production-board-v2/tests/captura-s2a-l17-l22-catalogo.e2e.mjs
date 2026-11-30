@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {chromium} from 'playwright';
 
+import {abrirModulo, tieneModulo} from './_modulos.mjs';
 const env=process.env;
 if(!/^innovatech_erp_local_test_[a-z0-9_]{1,40}$/.test(env.ERP_DB_NAME??'')||!/^302[1-9]$/.test(env.ERP_WEB_PORT??'')||!env.ERP_OIDC_PORT)
  throw new Error('L17 navegador exige arnés aislado.');
@@ -18,7 +19,7 @@ test('L17 navegador: Administración gestiona catálogo y precios en secciones s
  let browser;
  try{
   browser=await chromium.launch();const admin=await login(browser,'admin-lab');
-  await admin.page.getByRole('button',{name:'Configuración',exact:true}).click();
+  await abrirModulo(admin.page,'Configuración');
   const nav=admin.page.getByRole('navigation',{name:'Categorías de configuración'});
   await nav.getByRole('button',{name:'Catálogos técnicos'}).click();
   const catalog=admin.page.getByRole('region',{name:'Lo que envía el dentista/clínica'});
@@ -29,7 +30,7 @@ test('L17 navegador: Administración gestiona catálogo y precios en secciones s
   const prices=admin.page.getByRole('region',{name:'Listas de precios'});
   await prices.waitFor();assert.match(await prices.innerText(),/lista|precio/i);
   const reception=await login(browser,'recepcion');
-  assert.equal(await reception.page.getByRole('button',{name:'Configuración',exact:true}).count(),0);
+  assert.equal(await tieneModulo(reception.page,'Configuración'),false);
   assert.deepEqual(admin.errors,[]);assert.deepEqual(reception.errors,[]);
  }finally{await browser?.close();}
 });

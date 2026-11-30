@@ -10,6 +10,7 @@ import assert from 'node:assert/strict';
 import pg from 'pg';
 import {chromium, firefox} from 'playwright';
 
+import {abrirModulo} from './_modulos.mjs';
 const env = process.env;
 const DB = env.ERP_DB_NAME || '';
 if (!/^innovatech_erp_local_test_[a-z0-9_]{1,40}$/.test(DB)) {
@@ -54,7 +55,7 @@ async function conteoCiego(page, valor) {
   assert.equal(r.status, 200, r.body);
 }
 async function abrirLote(page, codigo) {
-  await page.getByRole('button', {name: 'Inventarios'}).first().click();
+  await abrirModulo(page, 'Inventarios');
   await page.getByTestId('inv-tab-movil').click();
   await page.getByTestId('inv-movil-codigo').fill(codigo);
   await page.getByTestId('inv-movil-codigo').press('Enter');

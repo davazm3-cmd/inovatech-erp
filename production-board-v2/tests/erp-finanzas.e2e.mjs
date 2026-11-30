@@ -11,6 +11,7 @@ import pg from 'pg';
 import {chromium} from 'playwright';
 import {porDecidir} from '../apps/api/src/dominio/ingreso-neto.js';
 
+import {abrirModulo, tieneModulo} from './_modulos.mjs';
 const env = process.env;
 const DB = env.ERP_DB_NAME || '';
 if (!/^innovatech_erp_local_test_[a-z0-9_]{1,40}$/.test(DB)) throw new Error('Exige ERP_DB_NAME=innovatech_erp_local_test_<caso> (nunca la base de trabajo).');
@@ -84,7 +85,7 @@ async function login(usuario) {
   return {context, page, errores};
 }
 async function irAFinanzas(page) {
-  await page.getByRole('button', {name: 'Finanzas'}).first().click();
+  await abrirModulo(page, 'Finanzas');
   await page.waitForSelector('[data-testid="fin-facultades"]', {timeout: 15000});
 }
 async function pestana(page, nombre) {
@@ -236,8 +237,7 @@ test('S2-A VL05: pestaña de cuenta para Administración, Finanzas y Dirección;
   for(const [role,allowed] of [['admin-lab',true],['finanzas',true],['direccion',true],['recepcion',false],['tecnico',false]]){
     const {context,page,errores}=await login(role);
     try{
-      const finance=page.getByRole('button',{name:'Finanzas'}).first();
-      if(await finance.count())await finance.click();
+      if(await tieneModulo(page,'Finanzas'))await abrirModulo(page,'Finanzas');
       const statement=page.getByRole('tab',{name:/Estados de cuenta/}).first();
       if(allowed){
         await statement.waitFor();
@@ -390,7 +390,7 @@ test('solo lectura: quien lee Finanzas sin facultades de escritura ve los contro
 
 test('coordinación: no ve el módulo Finanzas y el servidor responde 403', async () => {
   const {context, page, errores} = await login('coordinador');
-  assert.equal(await page.getByRole('button', {name: 'Finanzas'}).count(), 0);
+  assert.equal(await tieneModulo(page, 'Finanzas'), false);
   const r = await page.evaluate(async () => (await fetch('/api/v1/finanzas/resumen')).status);
   assert.equal(r, 403);
   const c = await post(page, '/finanzas/cobranza/casos', {customer_id: cliente.id, priority: 'alta', responsible_id: 'a0000000-0000-4000-8000-000000000002', expected_revision: '0'});
@@ -615,7 +615,7 @@ test('rentabilidad por orden, valuación de inventario, activos, economía del f
 test('dentistas → finanzas: «Ver estado de cuenta en Finanzas» abre el estado de cuenta del cliente elegido', async () => {
   const {context, page, errores} = await login('finanzas');
   const cuentas = await page.evaluate(async () => (await (await fetch('/api/v1/finanzas/cuentas')).json()).items.map(c => ({id: c.customer_id, nombre: c.name})));
-  await page.getByRole('button', {name: 'Dentistas'}).first().click();
+  await abrirModulo(page, 'Dentistas');
   await pestana(page, 'Estado de cuenta');
   await page.waitForSelector('table tbody tr');
   const nombres = (await page.locator('table tbody tr td:first-child p:first-child').allInnerTexts()).map(t => t.trim());
@@ -635,7 +635,7 @@ test('dentistas → finanzas: «Ver estado de cuenta en Finanzas» abre el estad
 
 test('inteligencia: costo directo, margen y cuentas por pagar con las cifras de Finanzas, y enlace al módulo', async () => {
   const {context, page, errores} = await login('finanzas');
-  await page.getByRole('button', {name: /Inteligencia de Negocios/}).first().click();
+  await abrirModulo(page, 'Inteligencia de Negocios');
   await page.getByRole('tab', {name: 'Rentabilidad', exact: true}).click();
   const seccion = page.locator('[data-seccion="costos-margen"]');
   await seccion.waitFor({timeout: 20000});

@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
 import { chromium, abrir, irA, sql, DIR } from './pw.mjs';
+import { abrirModulo } from '../_modulos.mjs';
 const browser = await chromium.launch({ headless: true });
 const ok = (m) => console.log(`✔ ${m}`);
 try {
   // 1. Concesión de pagos manuales (componente ya integrado): retirar y volver a conceder, con confirmación del servidor.
   const { page, errores } = await abrir(browser, 'admin-lab');
-  await page.getByRole('button', { name: 'Configuración', exact: true }).click();
+  await abrirModulo(page, 'Configuración');
   await irA(page, 'Usuarios, roles y permisos');
   const panel = page.getByRole('region', { name: 'Concesión de pagos manuales' });
   const ctx = sql("SELECT id FROM order_contexts WHERE user_id='a0000000-0000-4000-8000-000000000001' AND kind='lab_admin'");
@@ -37,11 +38,7 @@ try {
 
   // 2. Vista móvil (390 px): cajón de categorías y contenido.
   const m = await abrir(browser, 'admin-lab', { width: 390, height: 844 });
-  await m.page.getByRole('button', { name: 'Configuración', exact: true }).click().catch(async () => {
-    // En móvil la pestaña puede quedar fuera de vista: se navega por el desplazamiento del menú de módulos.
-    await m.page.getByRole('button', { name: 'Configuración', exact: true }).scrollIntoViewIfNeeded();
-    await m.page.getByRole('button', { name: 'Configuración', exact: true }).click();
-  });
+  await abrirModulo(m.page, 'Configuración');
   await m.page.getByRole('button', { name: 'Categorías', exact: true }).click();
   await m.page.locator('.fixed.inset-0').getByRole('button', { name: 'Precios', exact: true }).click();
   await m.page.getByRole('heading', { name: 'Precios', level: 2 }).waitFor();

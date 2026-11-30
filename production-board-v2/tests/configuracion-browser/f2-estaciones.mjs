@@ -1,13 +1,14 @@
 // Fase 2 · Estaciones, líneas y flujo por línea (API de Rutas) como admin-lab, con verificación en BD.
 import assert from 'node:assert/strict';
 import { chromium, abrir, irA, shot, sql } from './pw.mjs';
+import { abrirModulo } from '../_modulos.mjs';
 const sufijo = Date.now().toString(36).slice(-5);
 const browser = await chromium.launch({ headless: true });
 const ok = (m) => console.log(`✔ ${m}`);
 const TECNICO = 'a0000000-0000-4000-8000-000000000003';
 try {
   const { page, errores } = await abrir(browser, 'admin-lab');
-  await page.getByRole('button', { name: 'Configuración', exact: true }).click();
+  await abrirModulo(page, 'Configuración');
   await irA(page, 'Estaciones y rutas');
   const est = page.getByRole('region', { name: 'Estaciones del flujo productivo' });
   await est.getByRole('button', { name: 'Agregar estación' }).waitFor();
@@ -133,11 +134,11 @@ try {
   await page.getByRole('alertdialog').getByRole('button', { name: 'Cancelar' }).click();
   ok('Fija (con rutas activas) no se desactiva (BD activa)');
 
-  // 8. Enlace a Producción.
-  await est.getByRole('button', { name: 'Abrir Producción' }).click();
+  // 8. Enlace a Producción › Rutas de producción (el flujo de cada línea; las estaciones y líneas solo se editan aquí, D-P5).
+  await est.getByRole('button', { name: 'Abrir Rutas de producción' }).click();
   // La pestaña Rutas queda ABIERTA (no solo disponible): su sub-navegación solo existe cuando está activa.
   await page.getByRole('tablist', { name: 'Rutas de producción' }).waitFor();
   assert.equal(await page.getByText('Cambios guardados en el servidor, versionados y auditados').count(), 0);
-  ok('«Abrir Producción» lleva al módulo Producción con la pestaña Rutas de producción abierta');
+  ok('«Abrir Rutas de producción» lleva al módulo Producción con la pestaña Rutas de producción abierta');
   console.log('errores de página:', errores.filter((e) => !e.includes('401') && !e.includes('409')).join('\n') || 'ninguno');
 } finally { await browser.close(); }

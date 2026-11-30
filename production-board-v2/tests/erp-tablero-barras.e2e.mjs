@@ -8,6 +8,7 @@ import {test, before, after} from 'node:test';
 import assert from 'node:assert/strict';
 import {chromium} from 'playwright';
 
+import {abrirModulo} from './_modulos.mjs';
 const env = process.env;
 const BASE = `http://127.0.0.1:${env.ERP_WEB_PORT || 3020}`;
 const OIDC_PORT = String(env.ERP_OIDC_PORT || 58091);
@@ -30,7 +31,7 @@ async function tablero({propias}) {
   await page.click('#kc-login');
   await page.waitForURL(u => u.toString().startsWith(BASE));
   await page.waitForSelector('[data-testid="aviso-entorno"]', {timeout: 30000});
-  await page.getByRole('button', {name: /^\s*Producción\s*$/}).first().click();
+  await abrirModulo(page, 'Producción');
   await page.locator('.board-scroll').waitFor();
   await page.waitForTimeout(800);
   return {context, page, errores};

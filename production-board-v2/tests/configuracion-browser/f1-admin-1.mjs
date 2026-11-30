@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
 import { chromium, abrir, irA, shot, sql } from './pw.mjs';
+import { abrirModulo } from '../_modulos.mjs';
 const sufijo = Date.now().toString(36).slice(-5);
 const browser = await chromium.launch({ headless: true });
 const ok = (m) => console.log(`✔ ${m}`);
 try {
   const { page, errores } = await abrir(browser, 'admin-lab');
-  await page.getByRole('button', { name: 'Configuración', exact: true }).click();
+  await abrirModulo(page, 'Configuración');
   await page.getByRole('heading', { name: 'Mi cuenta', level: 2 }).waitFor();
 
   // 1. Resumen lateral con cifras del servidor.
@@ -41,7 +42,7 @@ try {
   assert.equal(v, `${Number(revAntes) + 1} | ${nuevoNombre} | Recorrido navegador ${sufijo}`);
   ok(`laboratorio.general guardado desde la interfaz: BD = ${v}`);
   await page.reload();
-  await page.getByRole('button', { name: 'Configuración', exact: true }).click();
+  await abrirModulo(page, 'Configuración');
   await irA(page, 'Laboratorio');
   assert.equal(await page.getByRole('region', { name: 'Datos generales' }).getByLabel('Nombre del laboratorio').inputValue(), nuevoNombre);
   ok('tras recargar, el valor persiste');

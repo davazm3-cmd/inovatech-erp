@@ -340,22 +340,9 @@ export async function registrar({app, pool, config}) {
       routes, lines, puede_editar: puedeEditar(auth)};
   });
 
-  // Detalle de partida (UP): ruta congelada, avance por nodo desde los eventos, regresos, retrabajos y materiales.
-  read('/api/v1/produccion/rutas/partidas', LEER_PRODUCCION, async (c) => {
-    const items = (await c.query(`SELECT pu.id AS unit_id,pu.code,oa.folio,cv.display_name AS work_name,pr.id AS route_id,pr.code AS route_code,pr.name AS route_name,
-      pu.route_version,n.label AS node_label,s.label AS station_label,pu.status,pu.quality_status
-      FROM production_units pu JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(pu.laboratory_id,pu.order_id)
-      JOIN works w ON (w.laboratory_id,w.id)=(pu.laboratory_id,pu.work_id)
-      JOIN work_versions wv ON (wv.laboratory_id,wv.work_id,wv.work_revision)=(w.laboratory_id,w.id,w.work_revision)
-      JOIN catalog_item_versions cv ON (cv.laboratory_id,cv.item_id,cv.version)=(wv.laboratory_id,wv.catalog_item_id,wv.catalog_item_version)
-      JOIN production_routes pr ON (pr.laboratory_id,pr.id)=(pu.laboratory_id,pu.route_id)
-      JOIN route_nodes n ON (n.laboratory_id,n.route_id,n.version,n.ordinal)=(pu.laboratory_id,pu.route_id,pu.route_version,pu.node_ordinal)
-      JOIN stations s ON (s.laboratory_id,s.id)=(pu.laboratory_id,pu.station_id)
-      WHERE pu.laboratory_id=$1 AND pu.status IN ('en_flujo','lista') ORDER BY pu.unit_number`, [lab])).rows;
-    return {items};
-  });
-
-  read('/api/v1/produccion/rutas/partidas/:id', LEER_PRODUCCION, async (c, req) => {
+  // Detalle de una UP: ruta congelada, avance por nodo desde los eventos, regresos, retrabajos y materiales. Lo usa el detalle
+  // de la unidad del tablero (SPEC-PRODUCCION RP-14, D-P12 corregida por David el 2026-11-28).
+  const detalleUnidad = async (c, req) => {
     const {id} = parse(idParam, req.params);
     const unit = (await c.query(`SELECT pu.id AS unit_id,pu.code,oa.folio,pu.order_id,cv.display_name AS work_name,wv.quantity::text AS quantity,wv.unit,
       pu.route_id,pr.code AS route_code,pr.name AS route_name,pr.variant AS route_variant,pu.route_version,v.status AS version_status,
@@ -416,7 +403,8 @@ export async function registrar({app, pool, config}) {
     });
     const {work_id, catalog_item_id, catalog_item_version, ...u} = unit;
     return {unit: u, nodes: timeline, regresos, retrabajos: reworks, materials};
-  });
+  };
+  read('/api/v1/produccion/unidades/:id/detalle', LEER_PRODUCCION, detalleUnidad);
 
   // ═════════════════════════════════════════ ESTACIONES ═══════════════════════════════════════════
   const estacionReceipt = receiptFrom({operation_id: z.string(), station_id: z.string(), station_code: z.string(), revision: z.string()});

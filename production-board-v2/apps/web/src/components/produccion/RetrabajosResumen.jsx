@@ -30,10 +30,6 @@ const RetrabajosResumen = ({ resumen, repeticiones, model }) => {
         <FlowKpi label="Repeticiones" value={repeticiones?.total ?? 0} sub={repeticiones?.porMotivo?.length ? repeticiones.porMotivo.map((r) => `${r.reason_label} ${r.total}`).join(' · ') : 'órdenes de repetición; no suman a retrabajos'} icon={Repeat} />
         <FlowKpi label="Tiempo en retrabajo" value={fmtHours(m.horas)} sub="acumulado de los abiertos (real)" icon={Hourglass} />
       </div>
-      <FlowNote>
-        El costo usa el costo de referencia por retrabajo configurado por el laboratorio ({FLOW_COSTS.disponible ? fmtMXN(FLOW_COSTS.costoRetrabajoPU) : '—'}); el tiempo se mide con las fechas registradas.
-        «Unidades en retrabajo» es el número de UP con un retrabajo abierto; el KPI global de Retrabajo usa el mismo conteo.
-      </FlowNote>
       {/* decisión de David, 2026-10-21 (43): repeticiones por mes y por motivo; el trato de cobro no pesa el conteo. */}
       {repeticiones?.porMes?.length > 0 && (
         <FlowNote>

@@ -13,6 +13,8 @@ import assert from 'node:assert/strict';
 import pg from 'pg';
 import {chromium} from 'playwright';
 
+import {BUSCAR_ORDENES} from './_produccion.mjs';
+import {abrirModulo} from './_modulos.mjs';
 const env = process.env;
 const DB = env.ERP_DB_NAME || '';
 if (!/^innovatech_erp_local_test_[a-z0-9_]{1,40}$/.test(DB)) {
@@ -52,7 +54,7 @@ const api = (page, method, path, body) => page.evaluate(async ({method, path, bo
   return {status: r.status, body: await r.json().catch(() => null)};
 }, {method, path, body});
 async function abrirOrden(page, folio) {
-  await page.getByPlaceholder('Buscar orden, paciente o dentista…').fill(folio);
+  await page.getByPlaceholder(BUSCAR_ORDENES).fill(folio);
   await page.locator('table tbody tr').filter({hasText: folio}).first().click();
   await page.getByRole('dialog').filter({hasText: folio}).getByText('Progreso productivo').first().waitFor({timeout: 20000});
 }
@@ -65,8 +67,8 @@ test('Bloque 3 en pantalla: demanda por reservar, cancelación de una orden, ór
 
   // 1. D1: la orden en revisión no compromete existencia.
   let s = await login('coordinador');
-  await s.page.getByRole('button', {name: 'Órdenes de trabajo'}).first().click();
-  await s.page.getByPlaceholder('Buscar orden, paciente o dentista…').fill('OT-0001');
+  await abrirModulo(s.page, 'Órdenes de trabajo');
+  await s.page.getByPlaceholder(BUSCAR_ORDENES).fill('OT-0001');
   await s.page.locator('table tbody tr').filter({hasText: 'OT-0001'}).first().getByText('Se reserva al aprobar').waitFor();
   assert.equal((await q("SELECT count(*)::int AS n FROM stock_reservations r JOIN order_admin oa ON oa.order_id=r.order_id WHERE oa.folio='OT-0001'"))[0].n, 0);
 
@@ -111,7 +113,7 @@ test('Bloque 3 en pantalla: demanda por reservar, cancelación de una orden, ór
 
   // 4. D3: Almacén revisa las reservas contra la existencia utilizable.
   s = await login('almacen');
-  await s.page.getByRole('button', {name: 'Inventarios'}).first().click();
+  await abrirModulo(s.page, 'Inventarios');
   await s.page.getByTestId('inv-tab-reservas').click();
   await s.page.getByTestId('inv-reservas-revisar').click();
   await s.page.locator('[data-sonner-toast]').getByText(/Se revisaron \d+ clave\(s\)|pasaron a faltante/).first().waitFor({timeout: 15000});

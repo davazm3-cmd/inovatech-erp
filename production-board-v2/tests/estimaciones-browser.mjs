@@ -11,11 +11,13 @@
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {chromium} from 'playwright';
+import { abrirModulo, tieneModulo } from './_modulos.mjs';
 import {cargarConfig, LAB_ID} from '../apps/api/src/config.js';
 import {nuevaApp, cliente, sesion, owner, capturarOrden, USERS} from '../apps/api/test-erp/helpers.js';
 import {operacion} from '../apps/api/src/semillas/_util.js';
 import {simular, ESCENARIO_BASE} from '../apps/web/src/lib/simulacion.js';
 
+import {abrirVistaProduccion} from './_produccion.mjs';
 // Los ayudantes de la semilla usan el laboratorio de ejemplo (la configuración no trae laboratorio).
 const config = {...cargarConfig(), labId: LAB_ID};
 if (!/_test_/.test(config.db.database)) throw new Error('Solo contra una base de prueba innovatech_erp_local_test_<caso>.');
@@ -61,10 +63,9 @@ async function entrar(usuario) {
   await page.waitForSelector('[data-testid="aviso-entorno"]', { timeout: 20000 });
   return { context, page, errores };
 }
-const nav = (page) => page.locator('nav[aria-label="Módulos principales"]');
 async function abrirAnalitica(page, { exacta = true } = {}) {
-  await nav(page).getByRole('button', { name: 'Producción', exact: true }).click();
-  await page.locator('[data-tab="analitica"]').click();
+  await abrirModulo(page, 'Producción');
+  await abrirVistaProduccion(page, 'analitica');
   await page.locator('[data-kpi-flujo="forecast"]').waitFor();
   // El tablero es una foto con atraso acotado (05a2d22) y la prueba cambia datos por SQL y API justo antes de mirar:
   // «Actualizar» lo relee exacto, como haría el laboratorio.
@@ -77,7 +78,7 @@ async function abrirAnalitica(page, { exacta = true } = {}) {
   await page.locator('[data-kpi-flujo="flowEff"][data-fuente]').waitFor({ timeout: 20000 });
 }
 async function abrirOperacional(page) {
-  await nav(page).getByRole('button', { name: /Inteligencia/ }).first().click();
+  await abrirModulo(page, /Inteligencia/);
   await page.getByRole('tab', { name: 'Inteligencia Operacional', exact: true }).click();
   await page.locator('[data-precision-pronostico]').waitFor({ timeout: 20000 });
 }
@@ -263,7 +264,7 @@ try {
   }
   {
     const { context, page, errores } = await entrar('tecnico');
-    assert.equal(await nav(page).getByRole('button', { name: /Inteligencia/ }).count(), 0, 'técnico sin inteligencia.leer no ve el módulo');
+    assert.equal(await tieneModulo(page, /Inteligencia/), false, 'técnico sin inteligencia.leer no ve el módulo');
     assert.equal((await leer(page, '/inteligencia/operacional')).status, 403);
     await abrirAnalitica(page);
     assert.equal(await attr(page, '[data-kpi-flujo="forecast"]', 'data-valor'), '');
@@ -291,8 +292,6 @@ try {
     const cob = await page.locator('[data-cobertura-eficiencia="estimada"]').innerText();
     assert.match(cob, new RegExp(`0 de ${m0.entregadas} UP entregadas \\(7 días\\) con inicio en todas sus visitas · 0 de ${m0.visitas} visitas con inicio`));
     assert.match(cob, /estimación, no medición/);
-    const tile = page.locator('[role="group"][aria-label="Flujo"]');
-    assert.match(await tile.innerText(), new RegExp(`${est}% est\\.`), 'el resumen lateral de Producción rotula la estimación');
     await captura(page, '03-analitica-eficiencia-estimada');
     paso(`coordinación · sin UP iniciadas: Eficiencia ${est}% rotulada «est.» = estimación independiente; cobertura 0 de ${m0.entregadas} UP y 0 de ${m0.visitas} visitas`);
     assert.deepEqual(errores, []);
@@ -303,7 +302,7 @@ try {
   const up = await nuevaUP();
   {
     const { context, page, errores } = await entrar('tecnico');
-    await nav(page).getByRole('button', { name: 'Producción', exact: true }).click();
+    await abrirModulo(page, 'Producción');
     const card = page.locator(`article[aria-label="Unidad de Producción ${up.code}"]`);
     await card.waitFor({ timeout: 20000 });
     await card.getByRole('button', { name: `Más acciones para ${up.code}` }).click();
@@ -351,11 +350,11 @@ try {
     assert.doesNotMatch(texto, /est\./, 'la medición no lleva el rótulo de estimación');
     const cob = await page.locator('[data-cobertura-eficiencia="medida"]').innerText();
     assert.match(cob, new RegExp(`1 de ${m.entregadas} UP entregadas \\(7 días\\) con inicio en todas sus visitas · ${m.conInicio} de ${m.visitas} visitas con inicio`));
-    assert.match(await page.locator('[role="group"][aria-label="Flujo"]').innerText(), new RegExp(`${m.valor}%(?! est)`));
-    assert.match(await page.getByText(/^Medida: Σ \(salida − inicio\)/).first().innerText(), /Estimada \(discontinua\)/);
+    // Sin resumen lateral (SPEC-PRODUCCION RP-10) ni notas de cálculo bajo la gráfica (D-P7).
+    assert.equal(await page.getByText(/^Medida: Σ/).count(), 0, 'sin la fórmula de la eficiencia en pantalla');
     await captura(page, '04-analitica-eficiencia-medida');
     if (SHOTS) {
-      const grafica = page.locator('section').filter({ has: page.getByText(/^Medida: Σ \(salida − inicio\)/) }).first();
+      const grafica = page.locator('[data-cobertura-eficiencia="medida"]');
       await grafica.scrollIntoViewIfNeeded();
       await pausa(1200);
       await grafica.screenshot({ path: `${SHOTS}/04b-grafica-eficiencia.png` });
@@ -446,9 +445,9 @@ try {
     await page.getByRole('option', { name: /\(menor capacidad\)/ }).click();
     const enCuello = await comparar({ estacion: cuello, extra: 4 }, `+4 UP/día en ${cuello}`);
     assert.ok(Number(enCuello.t.capacidad.despues) > Number(enCuello.t.capacidad.antes), 'la capacidad del sistema sube en la estación de menor capacidad');
-    paso(`coordinación · +4 UP/día en ${cuello}: capacidad efectiva ${enCuello.t.capacidad.antes} → ${enCuello.t.capacidad.despues} UP/día (sube hasta la siguiente restricción) = función pura`);
-    // Recomendaciones por reglas: reglas documentadas en la interfaz y «Simular» carga su escenario de partida.
-    assert.equal(await page.locator('[data-regla-doc]').count(), 5);
+    paso(`coordinación · +4 UP/día en ${cuello}: capacidad efectiva ${enCuello.t.capacidad.antes} → ${enCuello.t.capacidad.despues} UP/día (sube hasta el siguiente cuello de botella) = función pura`);
+    // Recomendaciones por reglas: la lista de reglas ya no se muestra (SPEC-PRODUCCION D-P7); «Simular» carga su escenario.
+    assert.equal(await page.locator('[data-regla-doc]').count(), 0, 'sin la lista de reglas en pantalla');
     const recs = page.locator('[data-recomendacion]');
     const n = await recs.count();
     if (n) {

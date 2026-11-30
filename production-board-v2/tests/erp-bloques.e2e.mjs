@@ -7,11 +7,13 @@ import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import pg from 'pg';
 import {chromium} from 'playwright';
+import {abrirModulo} from './_modulos.mjs';
 import {hexAHsl} from '../apps/web/src/lib/marca.js';
 import {demandSnapshot} from '../apps/api/src/inventory.js';
 import {almacenPredeterminado} from '../apps/api/src/almacen.js';
 import {LAB_ID} from '../apps/api/src/config.js';
 
+import {abrirVistaProduccion, BUSCAR_ORDENES, BUSCAR_TABLERO} from './_produccion.mjs';
 const env = process.env;
 const DB = env.ERP_DB_NAME || '';
 if (!/^innovatech_erp_local_test_[a-z0-9_]{1,40}$/.test(DB)) {
@@ -83,7 +85,7 @@ async function aprobarPorApi(page, orderId) {
 }
 const sinPublicar = async orderId => (await q('SELECT count(*)::int AS n FROM business_events WHERE order_id=$1 AND published_at IS NULL', [orderId]))[0].n === 0;
 async function abrirOrden(page, folio) {
-  await page.getByPlaceholder('Buscar orden, paciente o dentista…').fill(folio);
+  await page.getByPlaceholder(BUSCAR_ORDENES).fill(folio);
   await page.locator('table tbody tr').filter({hasText: folio}).first().click();
   await page.getByRole('dialog').filter({hasText: folio}).getByText('Progreso productivo').first().waitFor({timeout: 20000});
 }
@@ -91,7 +93,7 @@ async function abrirOrden(page, folio) {
 async function abrirDetalle(page, folio) {
   await page.keyboard.press('Escape');
   await page.getByRole('dialog').first().waitFor({state: 'hidden'});
-  await page.getByPlaceholder('Buscar orden, paciente o dentista…').fill(folio);
+  await page.getByPlaceholder(BUSCAR_ORDENES).fill(folio);
   await page.locator('table tbody tr').filter({hasText: folio}).first().click();
   await page.getByRole('dialog').filter({hasText: folio}).waitFor({timeout: 20000});
 }
@@ -321,7 +323,7 @@ test('E · retirar precio: Administración lo retira con motivo desde Configurac
   await fin.context.close();
 
   // Permitido: Administración, desde Configuración › Precios.
-  await adm.page.getByRole('button', {name: 'Configuración', exact: true}).click();
+  await abrirModulo(adm.page, 'Configuración');
   await adm.page.getByRole('complementary').filter({has: adm.page.getByPlaceholder('Buscar configuración…')}).getByRole('button', {name: 'Precios', exact: true}).click();
   const listas = adm.page.getByRole('region', {name: 'Listas de precios'});
   await listas.getByRole('button', {name: 'Retirar precio de Puente de zirconio · EJEMPLO'}).click();
@@ -338,7 +340,7 @@ test('E · retirar precio: Administración lo retira con motivo desde Configurac
   assert.deepEqual([await celda.getAttribute('data-retirado'), await celda.getAttribute('placeholder'), await celda.inputValue()], ['si', 'Retirado', '']);
 
   // La revisión de la orden lo muestra sin precio.
-  await adm.page.getByRole('button', {name: 'Órdenes de trabajo'}).first().click();
+  await abrirModulo(adm.page, 'Órdenes de trabajo');
   await abrirOrden(adm.page, orden.folio);
   await adm.page.getByRole('button', {name: 'Revisar'}).click();
   await adm.page.getByRole('dialog').filter({hasText: `Revisión de ${orden.folio}`}).getByText('Sin precio: Puente de zirconio · EJEMPLO').waitFor();
@@ -349,7 +351,7 @@ test('E · retirar precio: Administración lo retira con motivo desde Configurac
     await adm.page.waitForTimeout(300);
   }
   await adm.page.waitForFunction(() => !document.querySelector('[role="dialog"]'));
-  await adm.page.getByRole('button', {name: 'Configuración', exact: true}).click();
+  await abrirModulo(adm.page, 'Configuración');
   await adm.page.getByRole('complementary').filter({has: adm.page.getByPlaceholder('Buscar configuración…')}).getByRole('button', {name: 'Precios', exact: true}).click();
   await listas.getByLabel(`Precio de Puente de zirconio · EJEMPLO en ${lista.name}`).fill(String(Number(antes.price)));
   await listas.getByLabel('Motivo del cambio de precios').fill(`Vuelve a la lista (e2e ${tag})`);
@@ -378,7 +380,7 @@ test('F · saldo vencido bajo demanda: Finanzas evalúa y avisa desde Cuentas po
   await q("INSERT INTO role_permissions(id,laboratory_id,role_id,permission,scope,dentist_id) VALUES($1,$2,$3,'finanzas.leer','laboratorio',NULL)", [randomUUID(), lab.id, rolLectura]);
   await q('INSERT INTO user_roles(laboratory_id,user_id,role_id) VALUES($1,$2,$3)', [lab.id, 'a0000000-0000-4000-8000-000000000003', rolLectura]);
   const dir = await login('tecnico');
-  await dir.page.getByRole('button', {name: 'Finanzas'}).first().click();
+  await abrirModulo(dir.page, 'Finanzas');
   await dir.page.getByRole('tab', {name: /Cuentas por cobrar/}).first().click();
   await dir.page.getByLabel('Buscar en cuentas por cobrar').waitFor();
   assert.equal(await dir.page.getByRole('button', {name: 'Evaluar y avisar vencidos'}).count(), 0);
@@ -392,7 +394,7 @@ test('F · saldo vencido bajo demanda: Finanzas evalúa y avisa desde Cuentas po
 
   // Permitido: Finanzas evalúa desde la interfaz.
   const fin = await login('finanzas');
-  await fin.page.getByRole('button', {name: 'Finanzas'}).first().click();
+  await abrirModulo(fin.page, 'Finanzas');
   await fin.page.getByRole('tab', {name: /Cuentas por cobrar/}).first().click();
   await fin.page.getByRole('button', {name: 'Evaluar y avisar vencidos'}).click();
   await fin.page.getByText(`Saldos vencidos evaluados: ${vencidos.length} cliente(s) · ${nuevos.length} aviso(s) nuevo(s)`).waitFor();
@@ -415,7 +417,7 @@ test('F · saldo vencido bajo demanda: Finanzas evalúa y avisa desde Cuentas po
 
 // ── Bloque G: efectos de configuración ─────────────────────────────────────────────────────────────────────────────
 async function irAConfiguracion(page, categoria) {
-  await page.getByRole('button', {name: 'Configuración', exact: true}).click();
+  await abrirModulo(page, 'Configuración');
   await page.getByRole('complementary').filter({has: page.getByPlaceholder('Buscar configuración…')}).getByRole('button', {name: categoria, exact: true}).click();
 }
 // Espera el guardado PROPIO: la barra «Cambios sin guardar» desaparece solo cuando el servidor confirma este guardado. El aviso
@@ -484,7 +486,7 @@ test('G · Producción: «Mostrar entregadas» las deja en el tablero solo para 
   assert.deepEqual([tablero.mostrar_entregadas, operacion.dia_inicio_semana], [false, 'lunes']);
   const tarjeta = () => adm.page.locator(`article[aria-label="Unidad de Producción ${ent.code}"]`);
   const aProduccion = async () => {
-    await adm.page.getByRole('button', {name: 'Producción'}).first().click();
+    await abrirModulo(adm.page, 'Producción');
     await adm.page.waitForSelector('section[aria-label^="Estación"]');
   };
   // El tablero pagina (25 por página, 2026-10-10): se busca la UP por su código para no depender de la página.
@@ -497,14 +499,16 @@ test('G · Producción: «Mostrar entregadas» las deja en el tablero solo para 
     adm.page.on('response', oir);
     try {
       const corte = adm.page.waitForResponse(r => new URL(r.url()).pathname === '/api/v1/produccion/tablero/consultas' && r.request().postDataJSON()?.q === ent.code);
-      await adm.page.getByPlaceholder('Buscar orden, paciente o dentista…').first().fill(ent.code);
+      await adm.page.getByPlaceholder(BUSCAR_TABLERO).first().fill(ent.code);
       const {consulta_id} = await (await corte).json();
       const pagina = paginas.get(consulta_id) ?? await adm.page.waitForResponse(r => {const u = new URL(r.url()); return u.pathname === '/api/v1/produccion/tablero' && u.searchParams.get('consulta_id') === consulta_id;});
       await pagina.finished();
     } finally {adm.page.off('response', oir);}
   };
   const cabeceraHoy = async (primero, hoy) => {
-    await adm.page.getByRole('button', {name: 'Capacidad', exact: true}).click();
+    await abrirVistaProduccion(adm.page, 'capacidad');
+    // El mapa por día está en el segmento «Semana en curso» de Capacidad (SPEC-PRODUCCION RP-20).
+    await adm.page.getByRole('button', {name: 'Semana en curso', exact: true}).click();
     await adm.page.getByTestId('heatmap-dia-0').waitFor();
     assert.equal((await adm.page.getByTestId('heatmap-dia-0').innerText()).slice(0, 3), primero);
     assert.match(await adm.page.getByTestId(`heatmap-dia-${hoy}`).innerText(), /· hoy$/);
@@ -545,7 +549,7 @@ test('G · ventana preferida: al crear un envío, Logística propone la franja d
   const despacho = (await lectura(log.page, '/configuracion/ajustes/logistica.despacho')).body.payload;
   assert.equal(despacho.ventana_preferida, 'am');
   const abrirCrear = async () => {
-    await log.page.getByRole('navigation', {name: 'Módulos principales'}).getByRole('button', {name: 'Logística', exact: true}).click();
+    await abrirModulo(log.page, 'Logística');
     await log.page.getByTestId('tab-consolidador').click();
     const crear = log.page.locator('[data-testid^="crear-envio-"]').first();
     await crear.waitFor({timeout: 20000});
@@ -580,7 +584,7 @@ test('G · «Aceptar doctores sin clínica» apagado: el alta exige una clínica
     assert.equal(no.status, 422, JSON.stringify(no.body));
     assert.equal(no.body.code, 'OPCION_NO_DISPONIBLE');
     assert.equal((await q('SELECT count(*)::int AS n FROM dentists WHERE display_name=$1', [nombre]))[0].n, 0);
-    await rec.page.getByRole('navigation', {name: 'Módulos principales'}).getByRole('button', {name: /Dentistas/}).click();
+    await abrirModulo(rec.page, /Dentistas/);
     await rec.page.getByRole('tablist').first().getByRole('tab', {name: /^Doctores/}).click();
     await rec.page.getByRole('button', {name: 'Nuevo doctor'}).click();
     const dlg = rec.page.getByRole('dialog', {name: 'Nuevo doctor'});
@@ -629,23 +633,39 @@ test('G · sin plazos ni restricciones configurados, Producción no supone valor
     await route.fulfill({response: r, json: body});
   });
   await recargar(coord.page);
-  await coord.page.getByRole('button', {name: 'Producción'}).first().click();
+  await abrirModulo(coord.page, 'Producción');
   await coord.page.waitForSelector('section[aria-label^="Estación"]');
   // H-49: el aviso nombra los ajustes como Configuración (sin claves técnicas) y Coordinación (produccion.configurar) los abre.
-  await coord.page.getByTestId('aviso-configuracion').getByText('Plazos sugeridos de compromiso, Restricción y saturación').waitFor();
+  // En Producción el aviso va compacto en la barra ejecutiva (SPEC-PRODUCCION RP-10): «Configurar» despliega los nombres.
+  await coord.page.getByTestId('aviso-configuracion-abrir').click();
+  const nombres = coord.page.getByRole('dialog');
+  await nombres.getByText('Plazos sugeridos de compromiso, Cuello de botella y saturación').waitFor();
+  assert.doesNotMatch(await nombres.innerText(), /produccion\./);
   assert.doesNotMatch(await coord.page.getByTestId('aviso-configuracion').innerText(), /produccion\./);
+  await coord.page.keyboard.press('Escape');
   const estacion = coord.page.locator('section[aria-label^="Estación"]').first();
-  await estacion.locator('p').filter({hasText: 'Índice de Restricción —'}).first().waitFor();
-  await coord.page.getByRole('button', {name: /^Riesgo de Entrega\s*\d*$/}).first().click();
-  await coord.page.getByText('umbral de incumplimiento sin configurar').first().waitFor();
+  // El índice está en «Ver indicadores» de la columna (SPEC-PRODUCCION RP-12).
+  await estacion.getByRole('button', {name: 'Ver indicadores'}).click();
+  await estacion.locator('dt', {hasText: 'Índice de cuello de botella'}).locator('xpath=following-sibling::dd[1]').filter({hasText: /^—$/}).waitFor();
+  await abrirVistaProduccion(coord.page, 'riesgo-sla');
+  await coord.page.getByText('falta configurar').first().waitFor();
   // Con la configuración real vuelven los valores calculados.
   await coord.page.unroute('**/api/v1/produccion/resumen');
   await coord.page.unroute('**/api/v1/produccion/tablero*');
   await recargar(coord.page);
-  await coord.page.getByRole('button', {name: 'Producción'}).first().click();
+  await abrirModulo(coord.page, 'Producción');
   await coord.page.waitForSelector('section[aria-label^="Estación"]');
+  // Los nombres solo están en el desplegable de «Configurar»: si queda otro ajuste pendiente, se abre y no nombra los plazos.
+  if (await coord.page.getByTestId('aviso-configuracion-abrir').count()) {
+    await coord.page.getByTestId('aviso-configuracion-abrir').click();
+    await coord.page.getByRole('dialog').waitFor();
+    assert.doesNotMatch(await coord.page.getByRole('dialog').innerText(), /Plazos sugeridos de compromiso/);
+    await coord.page.keyboard.press('Escape');
+  }
   assert.equal(await coord.page.getByText('Plazos sugeridos de compromiso').count(), 0);
-  assert.match(await coord.page.locator('section[aria-label^="Estación"]').first().locator('p').filter({hasText: 'Índice de Restricción'}).first().innerText(), /Índice de Restricción \d+/);
+  const est2 = coord.page.locator('section[aria-label^="Estación"]').first();
+  await est2.getByRole('button', {name: 'Ver indicadores'}).click();
+  assert.match(await est2.locator('dt', {hasText: 'Índice de cuello de botella'}).locator('xpath=following-sibling::dd[1]').innerText(), /^\d+$/);
   assert.deepEqual(coord.errores, []);
   await coord.context.close();
 });

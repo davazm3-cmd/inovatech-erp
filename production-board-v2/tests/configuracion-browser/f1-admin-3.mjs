@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
 import { chromium, abrir, irA, shot, sql } from './pw.mjs';
+import { abrirModulo } from '../_modulos.mjs';
 const sufijo = Date.now().toString(36).slice(-5);
 const browser = await chromium.launch({ headless: true });
 const ok = (m) => console.log(`✔ ${m}`);
 try {
   const { page, errores } = await abrir(browser, 'admin-lab');
-  await page.getByRole('button', { name: 'Configuración', exact: true }).click();
+  await abrirModulo(page, 'Configuración');
 
   // 1. Catálogo técnico: alta y desactivación.
   await irA(page, 'Catálogos técnicos');
@@ -52,7 +53,7 @@ try {
   assert.equal(sql(`SELECT data->>'motivo' FROM audit_entries WHERE action='precio_alta' AND data->>'lista'='REC-${sufijo}'`), `Recorrido ${sufijo}`);
   ok('precio guardado (BD 2222.50) con motivo en auditoría');
   await page.reload();
-  await page.getByRole('button', { name: 'Configuración', exact: true }).click();
+  await abrirModulo(page, 'Configuración');
   await irA(page, 'Precios');
   assert.equal(await page.getByRole('region', { name: 'Listas de precios' }).getByLabel(`Precio de ${variante} en Lista recorrido ${sufijo}`).inputValue(), '2222.5');
   ok('tras recargar, el precio persiste');

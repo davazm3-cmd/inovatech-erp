@@ -18,6 +18,7 @@ import {randomUUID} from 'node:crypto';
 import pg from 'pg';
 import {chromium} from 'playwright';
 
+import {abrirModulo} from './_modulos.mjs';
 const env = process.env;
 const DB = env.ERP_DB_NAME || '';
 if (!/^innovatech_erp_local_test_[a-z0-9_]{1,40}$/.test(DB)) {
@@ -181,7 +182,7 @@ async function elegirOrden(page, folio) {
 async function abrirSurtido(page, folio) {
   await page.reload();
   await page.waitForSelector('[data-testid="aviso-entorno"]', {timeout: 30000});
-  await page.getByRole('button', {name: 'Inventarios'}).first().click();
+  await abrirModulo(page, 'Inventarios');
   await page.getByTestId('inv-tab-surtido').click();
   await page.getByTestId('inv-surtir-abrir').click();
   await page.getByRole('dialog').filter({hasText: 'Surtir reservas de una orden'}).waitFor();
@@ -299,7 +300,7 @@ test('B03 sin inventario.surtir (Técnico) la pantalla no ofrece surtir y la API
   const o = await orden('B03');
   const tec = await login('tecnico');
   const page = tec.page;
-  await page.getByRole('button', {name: 'Inventarios'}).first().click();
+  await abrirModulo(page, 'Inventarios');
   await page.getByTestId('inv-tab-surtido').click();
   await page.getByTestId('inv-consumo-abrir').waitFor();   // la barra de Surtido y consumo ya cargó (el técnico consume)
   assert.equal(await page.getByTestId('inv-surtir-abrir').count(), 0, 'sin permiso de surtido no aparece «Surtir reservas»');
@@ -539,7 +540,7 @@ test('B06b un surtido que COMPLETA la reserva y pierde la respuesta: su orden sa
   // Tras recargar, la orden ya no tiene reservas abiertas y no aparece en el selector; la hoja avisa de la referencia pendiente.
   await page.reload();
   await page.waitForSelector('[data-testid="aviso-entorno"]', {timeout: 30000});
-  await page.getByRole('button', {name: 'Inventarios'}).first().click();
+  await abrirModulo(page, 'Inventarios');
   await page.getByTestId('inv-tab-surtido').click();
   await page.getByTestId('inv-surtir-abrir').click();
   const aviso = page.getByTestId('inv-surtir-pendientes');

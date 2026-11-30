@@ -2,7 +2,6 @@ import { MODULES } from '@/lib/orderConfig';
 import { ToothMark } from './Sidebar';
 import { useSession } from '@/lib/session';
 import OrdenesSummary from './summaries/OrdenesSummary';
-import ProduccionSummary from './summaries/ProduccionSummary';
 import EquiposSummary from './summaries/EquiposSummary';
 import LogisticaSummary from './summaries/LogisticaSummary';
 import InventariosSummary from './summaries/InventariosSummary';
@@ -42,8 +41,6 @@ const ContextualSidebar = ({
             onSummaryFilter={onSummaryFilter}
           />
         );
-      case 'produccion':
-        return <ProduccionSummary activeKey={navActiveKey} onNav={(key) => onQuickNav('produccion', key)} orders={orders} flowModel={flowModel} />;
       case 'equipos':
         return <EquiposSummary activeKey={navActiveKey} onNav={(key) => onQuickNav('equipos', key)} />;
       case 'logistica':
@@ -83,7 +80,7 @@ const ContextualSidebar = ({
       {renderBody()}
       {/* Los resúmenes del panel son una foto compartida con hasta 1 minuto de atraso (P7 frescura). */}
       <ActualizadoHace
-        iso={activeModule === 'ordenes' ? calculadoEn?.ordenes : activeModule === 'produccion' ? calculadoEn?.produccion : null}
+        iso={activeModule === 'ordenes' ? calculadoEn?.ordenes : null}
         className="shrink-0 px-5 pb-2 text-[11px] text-muted-foreground"
       />
 

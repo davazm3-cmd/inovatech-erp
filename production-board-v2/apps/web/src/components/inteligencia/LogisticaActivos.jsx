@@ -94,7 +94,7 @@ const LogisticaActivos = ({ periodo, onDrilldown, resumen, onNavigateModule }) =
                 </div>
               </div>
             )}
-            {resumen && <p className="text-[10px] text-muted-foreground">La meta de entregas a tiempo vigente se configura en Producción (Restricción y saturación).</p>}
+            {resumen && <p className="text-[10px] text-muted-foreground">La meta de entregas a tiempo vigente se configura en Producción (Cuello de botella y saturación).</p>}
           </Section>
 
           <Section title="Activos (Equipos)" description="Estado derivado, fallas, mantenimiento y bloqueos según Equipos · al corte"

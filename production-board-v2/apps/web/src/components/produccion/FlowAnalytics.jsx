@@ -13,14 +13,12 @@ import {
   Tooltip,
   ReferenceLine,
 } from 'recharts';
-import { STATIONS } from '@/lib/orderConfig';
 import { THROUGHPUT_TODAY, RESTRICCIONES } from '@/data/flow';
-import { flowTrends, constraintTrend } from '@/lib/flow';
+import { flowTrends } from '@/lib/flow';
 import { cn } from '@/lib/utils';
-import { CHART, FlowKpi, SectionHeader, FlowNote, ChartTip } from '@/components/flow/shared';
+import { CHART, FlowKpi, SectionHeader, ChartTip } from '@/components/flow/shared';
 
 const KPI_ORDER = ['throughput', 'leadTime', 'flowEff', 'wip', 'rework', 'otd', 'duwot', 'forecast'];
-const STATION_BAR = Object.fromEntries(STATIONS.map((s) => [s.id, s.bar]));
 
 const axisTick = { fontSize: 11, fill: CHART.muted };
 const activeDot = { r: 4, strokeWidth: 2, stroke: '#fff' };
@@ -36,7 +34,6 @@ const ChartCard = ({ title, description, children, className }) => (
 
 const FlowAnalytics = ({ model }) => {
   const trends = flowTrends();
-  const cTrend = constraintTrend();
   const kpis = useMemo(
     () => KPI_ORDER.map((id) => model.kpis.find((k) => k.id === id)).filter(Boolean),
     [model.kpis],
@@ -46,16 +43,10 @@ const FlowAnalytics = ({ model }) => {
   const kEf = model.kpis.find((k) => k.id === 'flowEff');
   const wipNow = model.kpis.find((k) => k.id === 'wip')?.value;
   const metaOtd = RESTRICCIONES.metaOtd;
-  const counts = cTrend.reduce((acc, d) => ({ ...acc, [d.station]: (acc[d.station] || 0) + 1 }), {});
-  const top = Object.entries(counts).sort((a, b) => b[1] - a[1])[0];
-  const topLabel = top ? STATIONS.find((s) => s.id === top[0])?.label || top[0] : null;
 
   return (
     <div className="flex-1 space-y-5 overflow-y-auto px-4 py-4 sm:px-6">
-      <SectionHeader
-        title="Analítica de Flujo"
-        description={`Tendencias de ${trends.length} días registrados · producción diaria, tiempo de ciclo, eficiencia de flujo, trabajo en proceso, restricción, retrabajo y entregas a tiempo`}
-      />
+      <SectionHeader title="Analítica de flujo" description="Cómo ha ido el flujo en los últimos días" />
 
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 xl:grid-cols-8">
         {kpis.map((k) => (
@@ -73,17 +64,14 @@ const FlowAnalytics = ({ model }) => {
         ))}
       </div>
       {kEf && (
-        <p className="-mt-2 text-[11px] text-muted-foreground" data-cobertura-eficiencia={kEf.fuente ?? 'sin-datos'}>
-          <span className="font-medium text-foreground">Eficiencia de Flujo {kEf.fuente === 'medida' ? '(medida)' : kEf.fuente === 'estimada' ? '(estimación, no medición)' : ''}:</span>{' '}
-          {kEf.fuente === 'medida'
-            ? 'Σ (salida − inicio) de las visitas ÷ Σ tiempo de ciclo (incorporación → entrega), en UP entregadas con «Iniciar» en todas sus visitas.'
-            : 'minutos estándar de la ruta ÷ tiempo de ciclo en horas laborables (días desde el ingreso × jornada configurada); se muestra solo porque ninguna UP entregada en 7 días tiene «Iniciar» en todas sus visitas.'}{' '}
-          Cobertura: {kEf.cobertura}.
+        <p className="-mt-2 text-[11.5px] text-muted-foreground" data-cobertura-eficiencia={kEf.fuente ?? 'sin-datos'}>
+          <span className="font-medium text-foreground">Eficiencia de flujo{kEf.fuente === 'medida' ? ' medida' : kEf.fuente === 'estimada' ? ' (estimación, no medición)' : ''}</span>
+          {kEf.cobertura ? <> · Cobertura: {kEf.cobertura}.</> : null}
         </p>
       )}
 
       <div className="grid gap-4 lg:grid-cols-2">
-        <ChartCard title="Producción por día" description="Unidades de Producción entregadas por día">
+        <ChartCard title="Producción por día" description="UP entregadas por día">
           <LineChart data={trends}>
             <CartesianGrid vertical={false} stroke={CHART.grid} />
             <XAxis dataKey="day" tickLine={false} axisLine={false} tick={axisTick} interval={1} />
@@ -93,17 +81,7 @@ const FlowAnalytics = ({ model }) => {
           </LineChart>
         </ChartCard>
 
-        <ChartCard title="Producción hoy (acumulado)" description="Unidades entregadas acumuladas por hora del día en curso">
-          <LineChart data={THROUGHPUT_TODAY}>
-            <CartesianGrid vertical={false} stroke={CHART.grid} />
-            <XAxis dataKey="hour" tickLine={false} axisLine={false} tick={axisTick} tickFormatter={(h) => `${h}h`} />
-            <YAxis tickLine={false} axisLine={false} width={28} tick={axisTick} allowDecimals={false} />
-            <Tooltip content={<ChartTip formatter={(v) => `${v} UP`} />} labelFormatter={(h) => `${h}:00`} />
-            <Line type="stepAfter" dataKey="units" name="Acumulado" stroke={CHART.s1} strokeWidth={2} dot={false} activeDot={activeDot} />
-          </LineChart>
-        </ChartCard>
-
-        <ChartCard title="Tiempo de Ciclo" description="Días promedio ingreso → entrega">
+        <ChartCard title="Tiempo de ciclo" description="Días promedio de ingreso a entrega">
           <LineChart data={trends}>
             <CartesianGrid vertical={false} stroke={CHART.grid} />
             <XAxis dataKey="day" tickLine={false} axisLine={false} tick={axisTick} interval={1} />
@@ -113,7 +91,7 @@ const FlowAnalytics = ({ model }) => {
           </LineChart>
         </ChartCard>
 
-        <ChartCard title="Eficiencia de Flujo" description="Medida: Σ (salida − inicio) ÷ Σ tiempo de ciclo, UP con «Iniciar» en todas sus visitas · Estimada (discontinua): minutos estándar ÷ ciclo laboral">
+        <ChartCard title="Eficiencia de flujo" description="Medida o estimada (línea punteada)">
           <AreaChart data={eficiencia}>
             <CartesianGrid vertical={false} stroke={CHART.grid} />
             <XAxis dataKey="day" tickLine={false} axisLine={false} tick={axisTick} interval={1} />
@@ -125,7 +103,7 @@ const FlowAnalytics = ({ model }) => {
           </AreaChart>
         </ChartCard>
 
-        <ChartCard title="Tendencia de Trabajo en Proceso" description="Unidades de Producción en flujo al cierre del día">
+        <ChartCard title="Trabajo en proceso" description="UP en flujo al cierre del día">
           <LineChart data={trends}>
             <CartesianGrid vertical={false} stroke={CHART.grid} />
             <XAxis dataKey="day" tickLine={false} axisLine={false} tick={axisTick} interval={1} />
@@ -138,30 +116,7 @@ const FlowAnalytics = ({ model }) => {
           </LineChart>
         </ChartCard>
 
-        <section className="rounded-xl border bg-card p-4">
-          <SectionHeader
-            title="Tendencia de la Restricción"
-            description={topLabel ? `${topLabel} fue la restricción ${top[1]}/${cTrend.length} días` : 'Estación restricción por día'}
-          />
-          <div className="mt-3 flex flex-wrap gap-1.5">
-            {cTrend.map((d) => (
-              <span key={d.day} title={`${d.day} · ${d.label}`} className="inline-flex flex-col items-center gap-1 rounded-md border bg-muted/30 px-2 py-1.5 text-[10px]">
-                <span className={cn('h-2 w-8 rounded-full', STATION_BAR[d.station] || 'bg-slate-400')} />
-                <span className="text-muted-foreground">{d.day}</span>
-              </span>
-            ))}
-          </div>
-          <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-[10px] text-muted-foreground">
-            {STATIONS.filter((s) => counts[s.id]).map((s) => (
-              <span key={s.id} className="inline-flex items-center gap-1">
-                <span className={cn('h-1.5 w-1.5 rounded-full', s.bar)} /> {s.label}
-                <span className="font-mono font-semibold text-foreground">{counts[s.id]}</span>
-              </span>
-            ))}
-          </div>
-        </section>
-
-        <ChartCard title="Tendencia de Retrabajo" description="% de Unidades de Producción con retrabajo">
+        <ChartCard title="Retrabajo" description="% de UP con retrabajo">
           <BarChart data={trends} barCategoryGap="30%">
             <CartesianGrid vertical={false} stroke={CHART.grid} />
             <XAxis dataKey="day" tickLine={false} axisLine={false} tick={axisTick} interval={1} />
@@ -171,7 +126,7 @@ const FlowAnalytics = ({ model }) => {
           </BarChart>
         </ChartCard>
 
-        <ChartCard title="Entregas a Tiempo" description={metaOtd == null ? '% de entregas dentro del compromiso (sin meta configurada)' : `% de entregas dentro del compromiso vs meta configurada (${metaOtd}%)`}>
+        <ChartCard title="Entregas a tiempo" description={metaOtd == null ? '% dentro del compromiso · sin meta configurada' : `% dentro del compromiso · meta ${metaOtd} %`}>
           <LineChart data={trends}>
             <CartesianGrid vertical={false} stroke={CHART.grid} />
             <XAxis dataKey="day" tickLine={false} axisLine={false} tick={axisTick} interval={1} />
@@ -185,12 +140,22 @@ const FlowAnalytics = ({ model }) => {
         </ChartCard>
       </div>
 
-      <FlowNote>
-        Ley de Little: Tiempo de Ciclo ≈ Trabajo en Proceso ÷ Producción Diaria. Reducir el trabajo en proceso sin
-        bajar la producción acorta el ciclo; los Días de Trabajo en Proceso son exactamente ese cociente. Series diarias
-        registradas de los últimos {trends.length} días (zona del laboratorio). La Eficiencia de Flujo medida solo usa UP con
-        «Iniciar en estación» en todas sus visitas; la estimada (minutos estándar) se rotula «est.» y nunca se mezcla con la medida.
-      </FlowNote>
+      <details className="group rounded-xl border bg-card" data-testid="produccion-hoy-por-hora">
+        <summary className="cursor-pointer list-none px-4 py-3 text-[13px] font-semibold marker:hidden">
+          Producción de hoy por hora <span className="font-normal text-muted-foreground group-open:hidden">· mostrar</span>
+        </summary>
+        <div className="h-48 px-4 pb-4">
+          <ResponsiveContainer width="100%" height="100%">
+            <LineChart data={THROUGHPUT_TODAY}>
+              <CartesianGrid vertical={false} stroke={CHART.grid} />
+              <XAxis dataKey="hour" tickLine={false} axisLine={false} tick={axisTick} tickFormatter={(h) => `${h}h`} />
+              <YAxis tickLine={false} axisLine={false} width={28} tick={axisTick} allowDecimals={false} />
+              <Tooltip content={<ChartTip formatter={(v) => `${v} UP`} />} labelFormatter={(h) => `${h}:00`} />
+              <Line type="stepAfter" dataKey="units" name="Acumulado" stroke={CHART.s1} strokeWidth={2} dot={false} activeDot={activeDot} />
+            </LineChart>
+          </ResponsiveContainer>
+        </div>
+      </details>
     </div>
   );
 };

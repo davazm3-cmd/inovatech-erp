@@ -97,7 +97,7 @@
    Solo propiedades estándar (fondos con degradado, sin ::-webkit-scrollbar ni scroll-timeline), iguales en Firefox, Chrome y
    Safari. Se escriben por separado (background-image, -size…) para no pisar el color de fondo que pone cada contenedor.
    · .no-scrollbar oculta la barra en todos los navegadores: la pista va siempre.
-   · .tabs-scroll y el contenedor de las tablas (components/ui/table.jsx: div.relative.w-full.overflow-auto) muestran barra
+   · El contenedor de las tablas (components/ui/table.jsx: div.relative.w-full.overflow-auto) muestra barra
      propia con ::-webkit-scrollbar; en Firefox para Mac la barra estándar se esconde mientras no se desplaza: la pista va
      solo donde no existe ::-webkit-scrollbar. */
 .no-scrollbar {
@@ -112,7 +112,6 @@
   background-attachment: local, local, scroll, scroll;
 }
 @supports not selector(::-webkit-scrollbar) {
-  .tabs-scroll,
   .relative.w-full.overflow-auto {
     background-image:
       linear-gradient(to right, hsl(var(--card)), hsl(var(--card) / 0)),
@@ -148,29 +147,6 @@
   .kanban-scroll {
     scrollbar-width: auto;
     scrollbar-color: hsl(216 16% 68%) hsl(214 24% 93%);
-  }
-}
-
-/* Barra de pestañas: desplazamiento horizontal con barra delgada SIEMPRE
-   visible (macOS oculta las barras nativas; estas no se ocultan). */
-.tabs-scroll::-webkit-scrollbar {
-  height: 5px;
-}
-.tabs-scroll::-webkit-scrollbar-track {
-  background: hsl(214 24% 93%);
-  border-radius: 999px;
-}
-.tabs-scroll::-webkit-scrollbar-thumb {
-  background: hsl(213 30% 60%);
-  border-radius: 999px;
-}
-.tabs-scroll::-webkit-scrollbar-thumb:hover {
-  background: hsl(var(--primary));
-}
-@supports not selector(::-webkit-scrollbar) {
-  .tabs-scroll {
-    scrollbar-width: thin;
-    scrollbar-color: hsl(213 30% 60%) hsl(214 24% 93%);
   }
 }
 
