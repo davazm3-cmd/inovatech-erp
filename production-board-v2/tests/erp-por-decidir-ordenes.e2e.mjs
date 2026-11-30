@@ -158,8 +158,12 @@ test('Órdenes: la cancelada con saldo sin decidir es «Por decidir» (ámbar), 
   assert.doesNotMatch(await filaA.innerHTML(), /text-red-(600|700)|bg-red-50/, 'nada en rojo');
   assert.ok((await texto(filaA)).includes(dinero(O.saldoA)), 'el saldo sigue');
   assert.equal(await texto(fila(page, O.v.orden).getByTestId('orden-cobranza')), 'Vencido', 'control: V sigue vencida');
+  // Rediseño de Órdenes (2026-11-27): el resumen que iba en el panel lateral se abre con el botón «Resumen».
+  await page.getByTestId('abrir-resumen-ordenes').click();
   assert.equal(await texto(page.getByTestId('ordenes-summary-vencidas')), vencidas === 1 ? '1 orden vencida' : `${vencidas} órdenes vencidas`,
-    'el contador del panel cuenta las vencidas del servidor, sin la por decidir');
+    'el contador del resumen cuenta las vencidas del servidor, sin la por decidir');
+  await page.getByRole('button', {name: 'Cerrar resumen'}).click();
+  await page.getByTestId('ordenes-summary-vencidas').waitFor({state: 'hidden'});
 
   // Filtros: «Por decidir» muestra A (y no V); «Vencido» muestra V (y no A).
   await cobranza(page, 'Por decidir');

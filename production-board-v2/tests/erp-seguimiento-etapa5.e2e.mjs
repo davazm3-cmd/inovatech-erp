@@ -15,6 +15,7 @@ import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {chromium, firefox} from 'playwright';
 import {abrirModulo} from './_modulos.mjs';
+import {abrirVistaProduccion} from './_produccion.mjs';
 import {nuevaApp, cliente, sesion, capturarOrden, aprobarOrden, owner, config} from '../apps/api/test-erp/helpers.js';
 import {clinicaNueva} from '../apps/api/test-erp/vencidos-comun.js';
 
@@ -125,17 +126,18 @@ async function login(usuario) {
   return {context, page, errores};
 }
 const captura = async (page, nombre) => {if (CAPTURAS) {await page.waitForTimeout(500); await page.screenshot({path: `${CAPTURAS}/${process.env.NAVEGADOR ?? 'chromium'}-${nombre}.png`});}};
-async function produccion(page, pestana) {
+// `vista`: id de la vista de Producción (SPEC-PRODUCCION RP-01: No conformidades y Retrabajos son pestañas de Calidad).
+async function produccion(page, vista) {
   await page.waitForSelector('[data-testid="aviso-entorno"]', {timeout: 30000});
   await abrirModulo(page, 'Producción');
   await page.waitForSelector('section[aria-label^="Estación"]');
-  await page.getByRole('button', {name: pestana}).first().click();
+  await abrirVistaProduccion(page, vista);
 }
 
 test('AUD-103 y AUD-104: Calidad rehace desde su no conformidad una unidad lista en un bulto abierto; sale del envío y Logística la ve salir', async () => {
   const u = O.bulto.units[0];
   const cal = await login('calidad');
-  await produccion(cal.page, /^No conformidades/);
+  await produccion(cal.page, 'no-conformidades');
   await cal.page.getByPlaceholder('Buscar por NC, orden, UP o descripción…').fill(O.bulto.nc.nc_code);
   await cal.page.getByRole('button', {name: `Acciones para ${O.bulto.nc.nc_code}`}).click();
   await cal.page.getByRole('menuitem', {name: 'Crear retrabajo…'}).click();
@@ -175,7 +177,7 @@ test('AUD-103 y AUD-104: Calidad rehace desde su no conformidad una unidad lista
 test('AUD-103 (negativo): sin no conformidad, «Crear retrabajo» sobre una unidad lista avisa y no deja enviar a Calidad', async () => {
   const u = O.sinNc.units[0];
   const cal = await login('calidad');
-  await produccion(cal.page, /^Retrabajos/);
+  await produccion(cal.page, 'retrabajos');
   await cal.page.getByRole('button', {name: 'Crear retrabajo'}).first().click();
   const dialogo = cal.page.getByRole('dialog').filter({hasText: 'Crear retrabajo'});
   await dialogo.waitFor();
