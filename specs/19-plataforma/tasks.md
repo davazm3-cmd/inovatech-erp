@@ -1,0 +1,74 @@
+---
+status: migrated
+fecha: 2026-11-27
+fuente: commit b52b470 (rama dev), ingeniería inversa de production-board-v2
+modulo: 19-plataforma
+estado_lectura: "Completada 2026-11-27: lectura completa y contraste con 11-27"
+---
+
+# Tareas migradas: Plataforma
+
+Completada 2026-11-27: lectura completa y contraste con 11-27. Rutas relativas a `production-board-v2/` salvo `../docs/` y `../.github/`.
+
+## Hecho (existe en el código)
+
+- [x] Laboratorio único resuelto en el servidor (PLA-FR-003) y entorno por `APP_ENV` (PLA-FR-001, 002).
+- [x] Sesión por cookie, CSRF y permisos por alcance (PLA-FR-010 a 016).
+- [x] OIDC con PKCE, invitaciones, `vincular-identidad.js` y Keycloak de despliegue (PLA-FR-020 a 028).
+- [x] `commandRoute` con idempotencia, reintentos y resultado terminal (PLA-FR-030 a 037).
+- [x] Lecturas por corte, refrescadores, cola y versiones de lectura (PLA-FR-040 a 045).
+- [x] Carga de módulos por `readdir` (PLA-FR-050 a 052).
+- [x] Bitácora, disparadores `health_record_*` y registro por petición (PLA-FR-060 a 064).
+- [x] Identidad de base, historial íntegro y frontera de privilegios con contrato por migración (PLA-FR-070 a 076).
+- [x] Migrador con SCRAM, bloqueo consultivo y completado de datos de fábrica; instalador de una sola vez (PLA-FR-080 a 095).
+- [x] Acceso del portal de clínica y conexiones (PLA-FR-100, 101).
+- [x] Planificador apagado de fábrica con interruptor por tarea y despachador con cuarentena (PLA-FR-110 a 114).
+- [x] Límites de cuerpo, archivo e IP; versión, salud y cabeceras (PLA-FR-120 a 124).
+- [x] Sincronización, arnés aislado, respaldo y restauración manuales, CI (PLA-FR-130 a 134).
+- [x] Cascarón web: sesión, cliente de API y mensajes de error (PLA-FR-140 a 143).
+
+## Huecos frente a decisiones
+
+- [ ] PLA-06: «Cerrar otras sesiones» no cierra la del proveedor de identidad (`apps/api/src/modulos/cuenta.js:113-115`).
+- [ ] PLA-09: `production-board-v2/docs/ERP-DECISIONES-PENDIENTES.md:544` aún pide segundo factor para Administración.
+- [ ] Respaldo automático autorizado (`../docs/PREGUNTAS-LABORATORIO.md:315`) y exigido por `production-board-v2/docs/ERP-PRODUCCION.md:295-300`, `:321-325`: solo existen `dev/erp/respaldo.mjs` y `dev/erp/restaurar.mjs`, a mano.
+- [ ] ACC-01 y C-7: el rol propuesto `tecnico` frente a producción sin acceso (fuente aún no en dev: `origin/docs/entregas-laboratorio-1127:docs/DECISIONES-RESPUESTAS-LABORATORIO-20261127-ENTREGAS.md:80`, `:128`). Espera a David.
+- [ ] ARR-09: sin campo de domicilio ni contacto del laboratorio (`../docs/PREGUNTAS-LABORATORIO.md:88`).
+- [ ] D7: el director 2 administra usuarios; hoy `configuracion.usuarios` se concede directo y ningún rol lo trae (`../docs/DECISIONES-RESPUESTAS-LABORATORIO-20261109.md:451`).
+- [x] PRO-04: la línea «Barras» de fábrica ya existe en dev (PR #253): `origin/dev:production-board-v2/apps/api/src/lineas-fabrica.js:9-14`. Sin rutas; esperan SUP-23.
+- [ ] `apps/api/src/migrate.js:39-109` no completa los ajustes CAP-04 en una instalación existente; solo `instalar`.
+
+## Huecos de pruebas y documentación
+
+- [ ] Sin prueba hallada del TTL de sesión, del 403 `CSRF_INVALIDO` ni del flujo `/auth/login`, `/auth/logout` y `/auth/salir`.
+- [ ] Sin prueba hallada de `apps/web/src/lib/session.jsx` ni de `apps/web/src/lib/api.js`.
+- [ ] `apps/api/src/oidc.js:90` lee `config.oidcTimeoutPeticionSegundos`, que no existe.
+- [ ] Comentarios obsoletos en `apps/api/src/app.js:141`, `apps/api/src/laboratorio.js:1-2` y `apps/api/src/config.js:6`.
+- [ ] `GET /auth/salir` cambia estado sin CSRF (`apps/api/src/oidc.js:280-294`).
+- [ ] El planificador acepta `encendido=true` sin frecuencia (`apps/api/src/planificador.js:154-203`).
+- [ ] Un error de lógica de una petición sale como 503 `SERVICIO_NO_DISPONIBLE` (`apps/api/src/app.js:156`, `:169`).
+- [ ] La migración 078 mezcla tres temas (`apps/api/migrations/078_usuario_sistema_tareas_excedente_cxp.sql`).
+- [ ] `dev/erp/entorno-prueba.mjs:150` pone `creada = true` antes de comprobar la preparación.
+- [ ] Sin seguridad por filas; el aislamiento depende de filtros por `laboratory_id`.
+
+## Límites de lectura
+
+- Todo lo que existe en `origin/dev` (b52b470) sobre la plataforma se leyó completo, con las salvedades siguientes.
+- `apps/api/test-erp/salud-hallazgos.test.js` líneas 150-293: solo títulos. Algunos contratos de `apps/api/src/privilegios/` con líneas muy largas se leyeron cortados.
+- No se abrieron los `tests/erp-*.e2e.mjs`; puede haber cobertura de navegador del inicio de sesión que esta spec no vio.
+- No existe en dev: un respaldo programado ni la carga de lo entregado el 2026-11-27 (fuente en `origin/docs/entregas-laboratorio-1127`, leída sin fusionar). La línea «Barras» de fábrica ya está en dev (PR #253).
+- No se abrió `_privado/` ni `ops/incidents/dumps`. No se copiaron credenciales. Nada se ejecutó.
+
+## Dudas abiertas
+
+PLA-D-01 a PLA-D-11 y preguntas propuestas P-1 a P-9 en `spec.md` §9 y §10. No están escritas en `../docs/PREGUNTAS-LABORATORIO.md`.
+- [ ] Duda técnica: el proxy limita el cuerpo a 256k fuera de `/api/v1/archivos`, y la subida de Captura (`/api/v1/captura/preparaciones/:id/archivos`) admite 70 MiB en la API; comprobar con una subida real si el proxy la corta (no ejecutado).
+
+## Pendientes de construir (trazabilidad 2026-11-28)
+- [ ] PEND-19-001: quitar de Mi cuenta tema, idioma, zona horaria y atajos (PLA-05; requiere autorización de David; no se construye sin ella) **Decidida 2026-11-28: CX-05, manda la respuesta (docs/DECISIONES-DISCREPANCIAS-SPEC.md); se construye en la rama fix/contradicciones-cx.**
+- [ ] PEND-19-002: que «Cerrar otras sesiones» cierre también la sesión del proveedor de identidad (PLA-06; requiere autorización de David; no se construye sin ella)
+- [ ] PEND-19-003: respaldos automáticos de base y archivos con prueba de restauración (Respaldos automáticos, D10-RESPALDOS, RESP-9.4; requiere autorización de David; espera respuesta del laboratorio y de David sobre dónde corre; no se construye sin ella)
+- [ ] PEND-19-004: carga inicial de existencias con Excel (ARR-05; requiere autorización de David; espera respuesta del laboratorio: el archivo con lote, caducidad y costo; no se construye sin ella)
+- [ ] PEND-19-005: importar catálogo y precios desde Excel (ARR-04; requiere autorización de David; espera respuesta del laboratorio: el archivo; no se construye sin ella)
+- [ ] PEND-19-006: búsqueda en servidor en los filtros de doctor de Órdenes y Producción (ARR-06 c; requiere autorización de David; no se construye sin ella)
+- [ ] PEND-19-007: puesto de asistente de dirección (N5 b, ACC-05 b; espera respuesta: si es rol propio o combinación de roles; no se construye)

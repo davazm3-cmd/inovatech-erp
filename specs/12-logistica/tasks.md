@@ -1,0 +1,51 @@
+---
+status: migrated
+fecha: 2026-11-27
+estado_lectura: "Completada 2026-11-27: lectura completa y contraste con 11-27"
+fuente: commit b52b470 (rama dev), ingeniería inversa de production-board-v2
+modulo: 12-logistica (tareas: hecho y huecos)
+---
+
+# Tareas migradas: Logística
+
+Completada 2026-11-27: lectura completa y contraste con 11-27.
+
+`[x]` hecho en el código; `[ ]` hueco o pendiente de decisión. No se agregan reglas.
+
+## Hecho
+- [x] Recolecciones: programar, editar, estados (incluida programada → recibida), vincular a órdenes (LOG-FR-001 a 005).
+- [x] Envíos, bultos con receta y sello, descarte y reapertura; etiqueta del bulto con colores de día y zona (LOG-FR-010 a 017).
+- [x] Almacén de salida: celdas y ubicación (LOG-FR-020, 021).
+- [x] Rutas de reparto con mensajero propio, capacidad, publicación, cierre y manifiesto CSV (LOG-FR-030 a 034).
+- [x] Candado HR-1 de material del dentista, con corrección (LOG-FR-040 a 044).
+- [x] Carga, entrega con acuse y evidencia (solo imagen), devolución, incidencias, vista del mensajero sin offline ni GPS (LOG-FR-050 a 057).
+- [x] Cadena de custodia append-only, 13 tipos de evento (LOG-FR-060).
+- [x] Caja de efectivo con segregación de funciones, conciliación y anticipos del 10 % (LOG-FR-070 a 075).
+- [x] Alertas (11 tipos, 5 notificables), 5 ajustes y 18 lecturas (LOG-FR-080 a 083).
+- [x] Comportamiento web: pestañas por permiso, «Evaluar y avisar», manejo de `REVISION_CAMBIO`, BI y resumen lateral (LOG-FR-090 a 094).
+
+## Huecos
+- [ ] Doble registro del efectivo (mensajero con folio y asistente de dirección; aviso a los dos directores). «Por construir», `docs/DECISIONES-RESPUESTAS-LABORATORIO-20261109.md:157` (diferencia D-1).
+- [ ] Aviso a las 48 horas sin sábados ni domingos (LOG-07, `docs/PREGUNTAS-LABORATORIO.md:293`; diferencia D-2).
+- [ ] Devolución: estado «Resguardo» y caso de Calidad (LOG-03 y LOG-04, Decide David; D-3).
+- [ ] Corrección de un envío en ruta (LOG-01, Decide David, `docs/PREGUNTAS-LABORATORIO.md:290`).
+- [ ] Rol y permisos del usuario mensajero (N4; ACC-01 y C-7 del 11-27 no lo nombran); hoy no hay rol propio en `API/roles-propuestos.js`.
+- [ ] Valores de fábrica confirmados de `logistica.*` (LOG-09 a LOG-14 de `ERP-DECISIONES-PENDIENTES.md`).
+- [ ] Faltante de caja (LOG-05 del repo), impresión de etiquetas (LOG-08) y LOG-16: abiertos en `ERP-DECISIONES-PENDIENTES.md`.
+- [ ] Comentario de `Alertas.jsx:33-35` («no hay planificador automático»; no se comprobó que se muestre al usuario) contradice la tarea registrada en `API/modulos/logistica.js:35` (D-5).
+- [ ] Tabla `commands` con nombres de paquetería y recogida (`definirMetodoEnvio`, `salidaPaqueteria`, `entregarEnvioExterno`) sin ruta de API: confirmar si son restos de la migración 201 (HR-3).
+
+## Contraste con 11-27 (fuente aún no en dev)
+- Sin respuesta nueva sobre LOG-01, LOG-03, LOG-04, LOG-07 ni el doble registro del efectivo; sin fila de Logística en `ERP-CARGA-LABORATORIO.md`. Detalle y citas en `spec.md` §9.1.
+
+## Límites de lectura
+- No existe en dev nada de Logística sin leer. No se ejecutó ninguna prueba.
+- La ruta automática PRO-57 y `modulos/rutas.js` son de Producción y quedan fuera.
+
+## Dudas abiertas
+Las de `spec.md` §10 y las preguntas propuestas de §11; ninguna se escribió en `docs/PREGUNTAS-LABORATORIO.md`.
+
+## Pendientes de construir (trazabilidad 2026-11-28)
+
+- [ ] PEND-12-001: Construir el aviso de resguardo de más de 48 horas sin sábados ni domingos, tras aclarar qué es «resguardo» (LOG-07; espera respuesta del laboratorio) (LOG-07; requiere autorización de David; no se construye sin ella)
+- [ ] PEND-12-002: Construir el doble registro del efectivo del mensajero y el aviso a los dos directores si no coinciden (N4/N5) (Doble registro del efectivo del mensajero (N4/N5); requiere autorización de David; no se construye sin ella)
