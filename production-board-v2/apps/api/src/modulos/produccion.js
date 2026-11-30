@@ -431,11 +431,15 @@ export async function registrar({app, pool, config}) {
   // Agregados diarios para analítica (rendimiento, plazos, retrabajo). Fechas en la zona del laboratorio.
   read('/api/v1/produccion/historial', LEER, (c, req, auth) => leerHistorial(c, config, req, auth));
   // Registro de eventos de todas las UP (auditoría del flujo) + evidencias adjuntas, con cursor estable.
-  const FEED_TIPOS = {asignacion: ['entrada'], proceso: ['inicio', 'salida'], calidad: ['calidad_aprobada', 'calidad_rechazada', 'regreso', 'retrabajo_iniciado', 'retrabajo_completado'],
-    entrega: ['lista', 'entregada'], excepcion: ['excepcion', 'cancelada'], espera: ['espera_iniciada', 'espera_liberada'], evidencia: []};
+  // Grupos del filtro «Eventos» de Historial (SPEC-PRODUCCION RP-36): Inspección y Regresos y retrabajo van por separado;
+  // `calidad` sigue siendo la unión de los dos.
+  const FEED_TIPOS = {asignacion: ['entrada'], proceso: ['inicio', 'salida'], inspeccion: ['calidad_aprobada', 'calidad_rechazada'],
+    regreso: ['regreso', 'retrabajo_iniciado', 'retrabajo_completado'],
+    calidad: ['calidad_aprobada', 'calidad_rechazada', 'regreso', 'retrabajo_iniciado', 'retrabajo_completado'], entrega: ['lista', 'entregada'], excepcion: ['excepcion', 'cancelada'],
+    espera: ['espera_iniciada', 'espera_liberada'], evidencia: []};
   read('/api/v1/produccion/eventos', LEER, async (c, req) => {
     // `tipo` admite uno o varios grupos separados por coma (p. ej. «calidad,entrega,excepcion»): la unión de sus eventos.
-    const grupos = z.string().transform(v => [...new Set(v.split(','))]).pipe(z.array(z.enum(Object.keys(FEED_TIPOS))).min(1).max(7));
+    const grupos = z.string().transform(v => [...new Set(v.split(','))]).pipe(z.array(z.enum(Object.keys(FEED_TIPOS))).min(1).max(9));
     const q = parse(z.strictObject({tipo: grupos.optional(), q: z.string().trim().max(80).optional(), unit_id: uuid.optional(),
       cursor: cursorParam, limit: limitParam(200, 50)}), req.query ?? {});
     const codec = cursorFor({route: 'produccion-eventos', tipo: q.tipo ? [...q.tipo].sort().join(',') : undefined, q: q.q, unit: q.unit_id});

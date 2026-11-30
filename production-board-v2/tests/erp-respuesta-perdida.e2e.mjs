@@ -12,7 +12,9 @@ import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import pg from 'pg';
 import {chromium} from 'playwright';
+import {abrirModulo} from './_modulos.mjs';
 
+import {abrirVistaProduccion} from './_produccion.mjs';
 const env = process.env;
 const DB = env.ERP_DB_NAME || '';
 if (!/^innovatech_erp_local_test_[a-z0-9_]{1,40}$/.test(DB)) {
@@ -88,7 +90,7 @@ test('Logística › Caja: registrar efectivo con la respuesta perdida deja una 
   const recibo = `H01-${tag}`;
   const {context, page, errores} = await login('logistica');
   try {
-    await page.getByRole('navigation', {name: 'Módulos principales'}).getByRole('button', {name: 'Logística', exact: true}).click();
+    await abrirModulo(page, 'Logística');
     await page.getByTestId('tab-caja').click();
     await page.getByTestId('registrar-efectivo').click();
     const dialogo = page.getByRole('dialog');
@@ -117,7 +119,7 @@ test('Equipos › Uso real: registrar uso con la respuesta perdida no duplica ho
   const nota = `Uso H-01 ${tag}`;
   const {context, page, errores} = await login('almacen');
   try {
-    await page.getByRole('button', {name: 'Equipos'}).first().click();
+    await abrirModulo(page, 'Equipos');
     await page.getByRole('tab', {name: /Uso real/}).click();
     await page.getByRole('button', {name: 'Registrar uso'}).click();
     const dialogo = page.getByRole('dialog');
@@ -144,9 +146,9 @@ test('Producción › No conformidades: el alta con la respuesta perdida deja un
   const descripcion = `Borde marginal abierto (H-01 ${tag})`;
   const {context, page, errores} = await login('calidad');
   try {
-    await page.getByRole('button', {name: 'Producción'}).first().click();
+    await abrirModulo(page, 'Producción');
     await page.waitForSelector('section[aria-label^="Estación"]');
-    await page.getByRole('button', {name: /^No conformidades/}).first().click();
+    await abrirVistaProduccion(page, 'no-conformidades');
     await page.getByRole('button', {name: 'Registrar', exact: true}).click();
     const dialogo = page.getByRole('dialog');
     await dialogo.getByRole('combobox').first().click();

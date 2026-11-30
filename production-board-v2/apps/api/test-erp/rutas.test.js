@@ -72,7 +72,7 @@ test('reglas puras de publicación y códigos', () => {
 test('lecturas: permisos (401/403) y contenido', async () => {
   let r = await app.inject({url: '/api/v1/produccion/rutas'});
   assert.equal(r.statusCode, 401);
-  for (const url of ['/api/v1/produccion/rutas', '/api/v1/produccion/estaciones', '/api/v1/produccion/ruteo', '/api/v1/produccion/rutas/partidas']) {
+  for (const url of ['/api/v1/produccion/rutas', '/api/v1/produccion/estaciones', '/api/v1/produccion/ruteo', `/api/v1/produccion/unidades/${randomUUID()}/detalle`]) {
     const x = await http.get(S.finanzas, url);
     assert.equal(x.status, 403, `${url} sin produccion.leer`);
   }
@@ -345,10 +345,10 @@ test('rutas: alta con borrador, edición de nodos, validación, publicación y v
   assert.equal(r.status, 200, JSON.stringify(r.body));
   assert.equal(r.body.station, 'produccion');
 
-  // Detalle de partida: avance por nodo, regreso (≠ retrabajo) y materiales.
+  // Detalle de la unidad (antes Detalle de partida): avance por nodo, regreso (≠ retrabajo) y materiales.
   r = await http.post(S.coordinador, `/api/v1/produccion/unidades/${unit.id}/regreso`, {expected_revision: r.body.revision, to_node: 1, tipo: 'retorno-operativo', causa: 'Ajuste de diseño (prueba)'});
   assert.equal(r.status, 200, JSON.stringify(r.body));
-  let p = await http.get(S.tecnico, `/api/v1/produccion/rutas/partidas/${unit.id}`);
+  let p = await http.get(S.tecnico, `/api/v1/produccion/unidades/${unit.id}/detalle`);
   assert.equal(p.status, 200);
   assert.equal(p.body.unit.route_version, 1);
   assert.equal(p.body.unit.version_status, 'archivada');
@@ -359,12 +359,17 @@ test('rutas: alta con borrador, edición de nodos, validación, publicación y v
   assert.ok(p.body.materials.some(m => m.sku_code === 'SKU-ZIR-DISCO' && m.required !== null), 'receta de la variante');
   rev = r.body.revision;
   r = await http.post(S.tecnico, `/api/v1/produccion/unidades/${unit.id}/avance`, {expected_revision: rev});
-  p = await http.get(S.tecnico, `/api/v1/produccion/rutas/partidas/${unit.id}`);
+  p = await http.get(S.tecnico, `/api/v1/produccion/unidades/${unit.id}/detalle`);
   assert.deepEqual(p.body.nodes.map(n => n.estado), ['completado', 'en_proceso', 'pendiente', 'pendiente']);
   assert.ok(p.body.nodes[0].real_minutes >= 0);
-  const lista = await http.get(S.tecnico, '/api/v1/produccion/rutas/partidas');
-  assert.ok(lista.body.items.some(i => i.unit_id === unit.id && i.route_id === id));
-  assert.equal((await http.get(S.tecnico, `/api/v1/produccion/rutas/partidas/${randomUUID()}`)).status, 404);
+  assert.equal(p.body.unit.route_id, id);
+  assert.equal((await http.get(S.tecnico, `/api/v1/produccion/unidades/${randomUUID()}/detalle`)).status, 404);
+  // Sin produccion.leer el detalle de una UP real también se niega (no basta leer Órdenes ni Finanzas) y no filtra datos.
+  for (const [quien, ses] of [['finanzas', S.finanzas], ['recepcion', S.recepcion]]) {
+    const x = await http.get(ses, `/api/v1/produccion/unidades/${unit.id}/detalle`);
+    assert.equal(x.status, 403, `${quien}: detalle sin produccion.leer`);
+    assert.equal(x.body.nodes, undefined, `${quien}: sin datos de la unidad`);
+  }
 
   // Descartar un borrador; archivar la publicada cuando nadie la usa en el catálogo.
   d = await ruta(id);

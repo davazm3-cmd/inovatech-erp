@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { AlertTriangle, ArrowRight, ChevronDown, ChevronUp } from 'lucide-react';
+import { AlertTriangle, ArrowRight } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import BarraDesplazable from '@/components/ui/barra-desplazable';
 import { FLOW_HISTORY } from '@/data/flow';
@@ -8,37 +8,20 @@ import { Sparkline, CHART, TONE } from '@/components/flow/shared';
 
 // Barra ejecutiva global (LABDEN 2.0): la única zona fija de indicadores.
 // Muestra solo Producción Diaria, Entregas a Tiempo, Tiempo de Ciclo, Trabajo
-// en Proceso, Riesgo de Entrega y la Restricción Activa. La Restricción Activa
-// vive aquí y en ningún otro lugar fijo de la pantalla.
+// en Proceso, Riesgo de Entrega y el cuello de botella (SPEC-PRODUCCION D-P9), que
+// lleva a Capacidad. Desde el rediseño (D-P1) solo se muestra en Producción, con el
+// aviso de ajustes pendientes al final (`aviso`, RP-10). Sin ayudas con fórmulas (D-P7).
 //
 // Dos modos: expandido al entrar (con tendencia diaria real) y compacto al
 // hacer scroll (una sola línea). Cada indicador navega a la Torre de Control.
 // AUD-65: sin `onNavigate` (la sesión no puede abrir Producción) los indicadores
-// se muestran igual, pero sin enlace ni «Ver análisis».
+// se muestran igual, pero sin enlace ni «Ver análisis». Flechas y degradado cuando hay
+// indicadores fuera de vista (BarraDesplazable).
 //
-// AUD-101 (David, 2026-10-08; H-115): completa en Producción y Órdenes; en los
-// demás módulos, compacta (una línea) con un botón para desplegarla, y cada
-// persona encuentra la barra como la dejó (preferencia en su navegador, por
-// usuario). Siempre, flechas y degradado cuando hay indicadores fuera de vista
-// (BarraDesplazable). En Producción se conserva el modo compacto al hacer scroll.
-//
-// AUD-128 (2026-10-08): en pantallas de teléfono (menos de 768 px de ancho) la barra va compacta en todos los módulos, también
-// Órdenes y Producción, y sin el botón de desplegar (la preferencia de cada persona vale en pantallas más anchas). En escritorio,
-// como decidieron AUD-101 y AUD-124. H-114 sigue: debajo de 640 px los módulos de barra plegable no la muestran.
+// AUD-128 (2026-10-08): en pantallas de teléfono (menos de 768 px de ancho) la barra va compacta. El botón Desplegar /
+// Compactar y la preferencia por persona (AUD-101) se borraron con D-P14: la barra solo se muestra en Producción, donde nunca
+// era plegable.
 const IDS = ['throughput', 'otd', 'leadTime', 'wip', 'slaRisk'];
-
-// Módulos con la barra completa (AUD-101).
-export const MODULOS_BARRA_COMPLETA = ['produccion', 'ordenes'];
-
-// Modo de la barra: `{ compacta, plegable }` (y `fija: true` en el teléfono). `desplegada`: preferencia de la persona para los demás módulos; `scrollCompacto`:
-// el encabezado de Producción se compactó al hacer scroll (comportamiento previo, que no cambia); `telefono`: pantalla de menos de
-// 768 px (AUD-128): compacta en todos los módulos y `fija` (sin botón para desplegarla).
-export function modoBarra(modulo, { desplegada = false, scrollCompacto = false, telefono = false } = {}) {
-  const plegable = !MODULOS_BARRA_COMPLETA.includes(modulo);
-  if (telefono) return { compacta: true, plegable, fija: true };
-  if (!plegable) return { compacta: modulo === 'produccion' && scrollCompacto, plegable };
-  return { compacta: !desplegada, plegable };
-}
 
 // AUD-128: ancho de teléfono (menos de 768 px, el punto `md` de Tailwind).
 export const CONSULTA_TELEFONO = '(max-width: 767.98px)';
@@ -59,16 +42,6 @@ export function usePantallaTelefono() {
   return telefono;
 }
 
-// Preferencia «desplegada» en el navegador, por usuario. Sin almacenamiento disponible (ventana privada, bloqueo) se usa la de
-// fábrica: compacta.
-const clavePreferencia = (usuario) => `labden.barra-ejecutiva.${usuario || 'anonimo'}`;
-export function leerPreferenciaBarra(usuario) {
-  try { return window.localStorage.getItem(clavePreferencia(usuario)) === 'desplegada'; } catch { return false; }
-}
-export function guardarPreferenciaBarra(usuario, desplegada) {
-  try { window.localStorage.setItem(clavePreferencia(usuario), desplegada ? 'desplegada' : 'compacta'); } catch { /* sin almacenamiento */ }
-}
-
 // Serie diaria real (sin días sin dato). Termina en el valor vivo cuando el indicador es del día.
 const serie = (id, kpi) => {
   const base = FLOW_HISTORY.map((d) => d[id]).filter((v) => v != null);
@@ -80,14 +53,9 @@ const ConstraintBlock = ({ constraint, compact, onNavigate }) => {
   const tone = scoreTone(constraint.constraintScore);
   const t = TONE[tone];
   const over = constraint.sobrecapacidad > 0;
-  const title = [
-    `Restricción activa: ${constraint.label} (Teoría de Restricciones)`,
-    `Utilización ${constraint.utilization}% = ${constraint.capacityUsed} UP utilizadas ÷ ${constraint.capacityTotal} UP de capacidad total`,
-    over ? `Sobrecapacidad: ${constraint.motivoSobrecapacidad}` : null,
-    `Índice de Restricción ${constraint.constraintScore}/100`,
-  ].filter(Boolean).join('\n');
+  const title = `Cuello de botella: ${constraint.label}`;
   const Contenedor = onNavigate ? 'button' : 'div';
-  const enlace = onNavigate ? { type: 'button', onClick: () => onNavigate('constraint'), 'aria-label': `Restricción activa: ${constraint.label}. Ver análisis` } : {};
+  const enlace = onNavigate ? { type: 'button', onClick: () => onNavigate('constraint'), 'aria-label': `Cuello de botella: ${constraint.label}. Ver capacidad` } : {};
   return (
     <Contenedor
       {...enlace}
@@ -101,9 +69,9 @@ const ConstraintBlock = ({ constraint, compact, onNavigate }) => {
     >
       <AlertTriangle className={cn('shrink-0', t.text, compact ? 'h-3.5 w-3.5' : 'h-4 w-4')} />
       <span className="min-w-0 leading-tight">
-        {!compact && <span className={cn('block text-[10px] font-semibold uppercase tracking-[0.08em]', t.text)}>Restricción activa</span>}
+        {!compact && <span className={cn('block text-[10px] font-semibold uppercase tracking-[0.08em]', t.text)}>Cuello de botella</span>}
         <span className={cn('font-semibold text-foreground', compact ? 'text-[11px]' : 'text-[13px]')}>
-          {compact && <span className={cn('mr-1 text-[10px] font-semibold uppercase tracking-[0.08em]', t.text)}>Restricción activa</span>}
+          {compact && <span className={cn('mr-1 text-[10px] font-semibold uppercase tracking-[0.08em]', t.text)}>Cuello de botella</span>}
           {constraint.label}
         </span>
       </span>
@@ -116,14 +84,9 @@ const ConstraintBlock = ({ constraint, compact, onNavigate }) => {
             Sobrecapacidad +{constraint.sobrecapacidad} UP
           </span>
         )}
-        {!compact && (
-          <span className="hidden whitespace-nowrap xl:inline">
-            Índice <span className={cn('font-mono font-semibold', t.text)}>{constraint.constraintScore}</span>
-          </span>
-        )}
         {onNavigate && (
           <span className="inline-flex items-center gap-0.5 whitespace-nowrap font-medium text-primary group-hover:underline">
-            Ver análisis <ArrowRight className="h-3 w-3" />
+            Ver capacidad <ArrowRight className="h-3 w-3" />
           </span>
         )}
       </span>
@@ -131,20 +94,16 @@ const ConstraintBlock = ({ constraint, compact, onNavigate }) => {
   );
 };
 
-// `plegable`: muestra el botón para desplegar o compactar (`onAlternar`); `compact` es el modo actual.
-// H-114 (restos de la etapa 6): en el teléfono (menos de 640 px) la barra plegable (los módulos que no son Producción ni Órdenes)
-// no se muestra: ocupaba el inicio de la pantalla, p. ej. en Almacén móvil, con indicadores de Producción que ahí no se usan.
-// `fija` (AUD-128, teléfono): compacta sin el botón para desplegarla. La barra sigue el ancho de la pantalla (usePantallaTelefono) y
-// en el teléfono va compacta y fija (lo mismo que modoBarra con `telefono`) en cualquier módulo: solo ella se vuelve a dibujar.
-const ExecutiveBar = ({ kpis = [], constraint, onNavigate, compact: compactPedida = false, plegable = false, fija: fijaPedida = false, onAlternar }) => {
+// `compact`: modo pedido (Producción lo compacta al hacer scroll); en el teléfono la barra va siempre compacta (usePantallaTelefono),
+// y solo ella se vuelve a dibujar al cambiar de tamaño.
+const ExecutiveBar = ({ kpis = [], constraint, onNavigate, compact: compactPedida = false, aviso = null }) => {
   const telefono = usePantallaTelefono();
   const compact = telefono || compactPedida;
-  const fija = telefono || fijaPedida;
   const visible = IDS.map((id) => kpis.find((k) => k.id === id)).filter(Boolean);
   const Indicador = onNavigate ? 'button' : 'div';
 
   return (
-    <div className={cn('shrink-0 items-stretch border-b bg-card/90 backdrop-blur-sm transition-[padding] duration-200', plegable ? 'hidden sm:flex' : 'flex')}
+    <div className="flex shrink-0 items-stretch border-b bg-card/90 backdrop-blur-sm transition-[padding] duration-200"
       role="region" aria-label="Barra ejecutiva de flujo"
       data-testid="barra-ejecutiva" data-modo={compact ? 'compacta' : 'completa'}>
       <BarraDesplazable envoltura="min-w-0 flex-1" nombre="indicadores" testId="barra-ejecutiva-desplazable"
@@ -156,7 +115,7 @@ const ExecutiveBar = ({ kpis = [], constraint, onNavigate, compact: compactPedid
             <Indicador
               key={k.id}
               {...(onNavigate ? { type: 'button', onClick: () => onNavigate(k.id) } : {})}
-              title={`${k.label} · ${k.hint}`}
+              title={k.label}
               className={cn(
                 'group shrink-0 border-r border-border/60 text-left transition-colors last-of-type:border-r-0',
                 onNavigate && 'hover:bg-muted/60',
@@ -177,16 +136,8 @@ const ExecutiveBar = ({ kpis = [], constraint, onNavigate, compact: compactPedid
         })}
 
         {constraint && <ConstraintBlock constraint={constraint} compact={compact} onNavigate={onNavigate} />}
+        {aviso}
       </BarraDesplazable>
-      {plegable && !fija && (
-        <button type="button" onClick={onAlternar} aria-expanded={!compact} data-testid="barra-ejecutiva-alternar"
-          aria-label={compact ? 'Desplegar la barra de indicadores' : 'Compactar la barra de indicadores'}
-          className="flex shrink-0 items-center gap-1 border-l border-border/60 px-2.5 text-[11px] font-medium text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground"
-          title={compact ? 'Mostrar los indicadores completos, con su tendencia' : 'Mostrar los indicadores en una sola línea'}>
-          {compact ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronUp className="h-3.5 w-3.5" />}
-          <span className="hidden sm:inline">{compact ? 'Desplegar' : 'Compactar'}</span>
-        </button>
-      )}
     </div>
   );
 };

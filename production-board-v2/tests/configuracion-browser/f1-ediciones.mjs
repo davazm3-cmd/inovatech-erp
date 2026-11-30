@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
 import { chromium, abrir, irA, sql } from './pw.mjs';
+import { abrirModulo } from '../_modulos.mjs';
 const sufijo = Date.now().toString(36).slice(-5);
 const browser = await chromium.launch({ headless: true });
 const ok = (m) => console.log(`✔ ${m}`);
 try {
   const { page, errores } = await abrir(browser, 'admin-lab');
-  await page.getByRole('button', { name: 'Configuración', exact: true }).click();
+  await abrirModulo(page, 'Configuración');
   await irA(page, 'Laboratorio');
 
   // Sede: editar nombre y dirección.

@@ -1,6 +1,7 @@
 // Fase 2 · permisos en el navegador: solo lectura (Técnico con rol sintético; Dirección ya edita, respuesta 42), técnico, finanzas y coordinación.
 import assert from 'node:assert/strict';
 import { chromium, abrir, irA, shot, sql, altaLectura, bajaLectura } from './pw.mjs';
+import { abrirModulo, tieneModulo } from '../_modulos.mjs';
 const browser = await chromium.launch({ headless: true });
 const ok = (m) => console.log(`✔ ${m}`);
 const leer = (page, path) => page.evaluate(async (p) => { const r = await fetch(`/api/v1${p}`); return { status: r.status, body: r.status === 200 ? await r.json() : null }; }, path);
@@ -9,7 +10,7 @@ try {
   altaLectura();
   {
     const { page, errores, context } = await abrir(browser, 'tecnico');
-    await page.getByRole('button', { name: 'Configuración', exact: true }).click();
+    await abrirModulo(page, 'Configuración');
     await irA(page, 'Estaciones y rutas');
     const est = page.getByRole('region', { name: 'Estaciones del flujo productivo' });
     await est.getByText('Solo lectura: administrar estaciones requiere el permiso de configuración de Producción.').waitFor();
@@ -20,7 +21,7 @@ try {
     assert.equal(await lin.getByRole('button', { name: 'Agregar línea' }).isDisabled(), true);
     const menus = lin.getByRole('button', { name: /^Acciones de / });
     for (let i = 0; i < await menus.count(); i++) assert.equal(await menus.nth(i).isDisabled(), true);
-    for (const r of ['Costos de referencia del flujo', 'Acciones sugeridas por restricción']) {
+    for (const r of ['Costos de referencia del flujo', 'Acciones sugeridas por cuello de botella']) {
       const reg = page.getByRole('region', { name: r });
       await reg.locator('[data-scope]').waitFor();
       assert.equal(await reg.locator('input:not([disabled]), select:not([disabled])').count(), 0, r);
@@ -53,7 +54,7 @@ try {
   // 2. Técnico: sin el módulo; la API de destajo le niega la configuración (remuneraciones ajenas).
   {
     const { page, context } = await abrir(browser, 'tecnico');
-    assert.equal(await page.getByRole('button', { name: 'Configuración', exact: true }).count(), 0);
+    assert.equal(await tieneModulo(page, 'Configuración'), false);
     assert.equal((await leer(page, '/configuracion/ajustes/destajo.tarifas')).status, 403);
     assert.equal((await leer(page, '/destajo/configuracion')).status, 403);
     ok('técnico: no ve Configuración; GET de tarifas de destajo → 403');
@@ -68,7 +69,7 @@ try {
     assert.equal(r.status, 200);
     assert.equal(r.body.puede_editar, true);
     assert.equal((await leer(page, sinPagos)).status, 403, `${usuario} ${sinPagos}`);
-    assert.equal(await page.getByRole('button', { name: 'Configuración', exact: true }).count(), 1, 'fase 3: el módulo se muestra por su permiso de configurar su área');
+    assert.equal(await tieneModulo(page, 'Configuración'), true, 'fase 3: el módulo se muestra por su permiso de configurar su área');
     ok(`${usuario}: ${ruta} → 200 con puede_editar=true; ${sinPagos} → 403 (DEC-5); el módulo Configuración aparece en su navegación`);
     await context.close();
   }

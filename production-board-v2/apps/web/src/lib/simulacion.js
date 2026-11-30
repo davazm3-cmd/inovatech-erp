@@ -125,7 +125,7 @@ export const MAX_RECOMENDACIONES = 6;
 export const MAX_ACCIONES_CONFIGURADAS = 2;
 
 export const REGLAS_RECOMENDACION = Object.freeze([
-  { id: 'cap-constraint', tipo: 'elevar', regla: 'La restricción activa tiene una utilización ≥ el umbral de saturación alta configurado (produccion.restricciones).',
+  { id: 'cap-constraint', tipo: 'elevar', regla: 'El cuello de botella tiene una utilización ≥ el umbral de saturación alta configurado (produccion.restricciones).',
     escenario: 'Capacidad extra en esa estación = UP por encima de su capacidad hoy (mínimo 1, máximo 8).' },
   { id: 'resequence', tipo: 'explotar', regla: 'Hay UP en riesgo de entrega (buffer menor al umbral configurado o fecha compromiso incumplida).',
     escenario: 'Reducción de espera de 20 % (valor de partida editable, no una estimación).' },
@@ -133,8 +133,8 @@ export const REGLAS_RECOMENDACION = Object.freeze([
     escenario: 'Reducción de espera = exceso ÷ espera promedio, en pasos de 5 % (entre 5 % y 50 %).' },
   { id: 'rework', tipo: 'explotar', regla: 'El % de retrabajo del trabajo en proceso supera el umbral configurado (inteligencia.tablero › umbrales).',
     escenario: '% de retrabajo igual al umbral.' },
-  { id: 'toc', tipo: 'según la acción', regla: 'Acciones configuradas para la restricción activa (produccion.acciones_restriccion): las 2 primeras, sin pasar de 6 recomendaciones.',
-    escenario: 'Elevar: +2 UP/día en la restricción; otras: reducción de espera de 15 % (valores de partida editables).' },
+  { id: 'toc', tipo: 'según la acción', regla: 'Acciones configuradas para el cuello de botella (produccion.acciones_restriccion): las 2 primeras, sin pasar de 6 recomendaciones.',
+    escenario: 'Elevar: +2 UP/día en el cuello de botella; otras: reducción de espera de 15 % (valores de partida editables).' },
 ]);
 
 const FORMATO = { horas: (h) => `${r1(h)} h`, mxn: (n) => `$${Math.round(n)}` };
@@ -188,7 +188,7 @@ export function recomendaciones({
     if (recs.length >= MAX_RECOMENDACIONES) break;
     recs.push({
       id: `toc-${a.id}`, regla: 'toc', tipo: a.tipo, titulo: a.accion,
-      detalle: `Acción configurada para la restricción ${c.label} (tipo ${a.tipo}, esfuerzo ${a.esfuerzo}).`,
+      detalle: `Acción configurada para el cuello de botella ${c.label} (tipo ${a.tipo}, esfuerzo ${a.esfuerzo}).`,
       impacto: a.impacto && a.impacto !== '—' ? `${a.impacto} (declarado en la configuración)` : 'Impacto no declarado',
       preset: a.tipo === 'elevar' ? { estacion: c.id, ...PRESET_ACCION_ELEVAR } : { ...PRESET_ACCION_OTRA },
     });

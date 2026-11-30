@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {chromium} from 'playwright';
+import {abrirModulo,tieneModulo} from './_modulos.mjs';
 import pg from 'pg';
 import {dentistaMostrado} from './_selector-dentista.mjs';
 import {cargarConfig,ownerDb,LAB_ID} from '../apps/api/src/config.js';
@@ -389,8 +390,7 @@ test('S2-A datos clínicos, archivos, notas, historia y chat: cada audiencia ve 
     }
     if(name==='lab'){
      await actor.page.goto(`${base}/`);
-     const directory=actor.page.getByRole('navigation',{name:'Módulos principales'}).getByRole('button',{name:/Dentistas/});
-     await directory.click();
+     await abrirModulo(actor.page,/Dentistas/);
      await actor.page.getByRole('heading',{name:'Dentistas'}).waitFor();
      const options=await actor.page.request.get(`${base}/api/v1/dentistas/opciones`);
      assert.equal(options.status(),200,'Administración abre el directorio del laboratorio');
@@ -430,10 +430,9 @@ test('S2-A datos clínicos, archivos, notas, historia y chat: cada audiencia ve 
     assert.doesNotMatch(await actor.page.locator('body').innerText(),/Costo interno|Remuneración/i,
      `${role}: sin costos o remuneración en Captura`);
     await actor.page.goto(`${base}/`);
-    const directory=actor.page.getByRole('navigation',{name:'Módulos principales'}).getByRole('button',{name:/Dentistas/});
-    if(['tecnico','calidad'].includes(role))assert.equal(await directory.count(),0,`${role}: directorio oculto`);
+    if(['tecnico','calidad'].includes(role))assert.equal(await tieneModulo(actor.page,/Dentistas/),false,`${role}: directorio oculto`);
     else{
-     await directory.click();
+     await abrirModulo(actor.page,/Dentistas/);
      await actor.page.getByRole('heading',{name:'Dentistas'}).waitFor();
      const options=await actor.page.request.get(`${base}/api/v1/dentistas/opciones`);
      assert.equal(options.status(),200,`${role}: directorio permitido`);

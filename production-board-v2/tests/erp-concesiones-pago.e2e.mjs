@@ -15,6 +15,7 @@ import assert from 'node:assert/strict';
 import pg from 'pg';
 import {chromium} from 'playwright';
 
+import {abrirModulo} from './_modulos.mjs';
 const env = process.env;
 const DB = env.ERP_DB_NAME || '';
 if (!/^innovatech_erp_local_test_[a-z0-9_]{1,40}$/.test(DB)) {
@@ -95,7 +96,7 @@ function minimo(value) {
   }
 }
 async function abrirConcesiones(page) {
-  await page.getByRole('button', {name: 'Configuración', exact: true}).click();
+  await abrirModulo(page, 'Configuración');
   await page.getByRole('complementary').filter({has: page.getByPlaceholder('Buscar configuración…')})
     .getByRole('button', {name: 'Usuarios, roles y permisos', exact: true}).click();
   const section = page.getByRole('region', {name: 'Concesión de pagos manuales'});

@@ -17,6 +17,7 @@ import {randomUUID} from 'node:crypto';
 import pg from 'pg';
 import {chromium, firefox} from 'playwright';
 
+import {abrirModulo} from './_modulos.mjs';
 const env = process.env;
 const DB = env.ERP_DB_NAME || '';
 if (!/^innovatech_erp_local_test_[a-z0-9_]{1,40}$/.test(DB)) {
@@ -122,7 +123,7 @@ async function trabajoConDiscoEntregado(n) {
 // Almacén devuelve el disco por excedente desde Inventarios › Movimientos (hoja «Registrar movimiento») y lee el acuse.
 async function devolverPorExcedente(t) {
   const alm = await login('almacen');
-  await alm.page.getByRole('button', {name: 'Inventarios'}).first().click();
+  await abrirModulo(alm.page, 'Inventarios');
   await alm.page.getByTestId('inv-tab-movimientos').click();
   await alm.page.getByTestId('inv-mov-nuevo').click();
   const mv = alm.page.getByRole('dialog').filter({hasText: 'Registrar movimiento'});
@@ -187,7 +188,7 @@ test('AUD-119 · revisión técnica debajo del requisito mínimo: el diálogo ex
     assert.equal(dev.difference.status, 'en_revision', JSON.stringify(dev));
     const [ot] = await q('SELECT oa.folio FROM order_admin oa JOIN works w ON w.order_id=oa.order_id WHERE w.id=$1', [t.workId]);
     const cal = await login('calidad');
-    await cal.page.getByRole('button', {name: 'Inventarios'}).first().click();
+    await abrirModulo(cal.page, 'Inventarios');
     await cal.page.getByTestId('inv-tab-diferencias').click();
     await cal.page.getByTestId('dif-filtro-en_revision').click();
     await cal.page.locator(`[data-testid="dif-fila"][data-linea="${ot.folio}|SKU-ZIR-DISCO"]`).click();
@@ -225,7 +226,7 @@ test('AUD-111 · Configuración › Roles y Usuarios avisan a quien reúne polí
   const label = `Política de conteos · SINTÉTICO ${tag}`;
   const roleId = ok(await comando(adm.page, '/configuracion/roles', {label, permisos: ['inventario.politica_conteos']}), 201).role_id;
   try {
-    await adm.page.getByRole('button', {name: 'Configuración', exact: true}).click();
+    await abrirModulo(adm.page, 'Configuración');
     await adm.page.getByRole('complementary').filter({has: adm.page.getByPlaceholder('Buscar configuración…')})
       .getByRole('button', {name: 'Usuarios, roles y permisos', exact: true}).click();
     // De fábrica: Administración reúne los dos lados; Almacén solo ajusta inventario.

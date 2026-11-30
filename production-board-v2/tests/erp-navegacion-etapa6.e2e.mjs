@@ -20,7 +20,9 @@
 import {test, before, after} from 'node:test';
 import assert from 'node:assert/strict';
 import {chromium, firefox} from 'playwright';
+import {abrirModulo, tieneModulo} from './_modulos.mjs';
 
+import {BUSCAR_ORDENES} from './_produccion.mjs';
 if (!/^302[1-9]$/.test(process.env.ERP_WEB_PORT ?? '')) {
   throw new Error('Exige ERP_WEB_PORT 3021–3029 (la web del arnés aislado); 3020 es la aplicación de trabajo.');
 }
@@ -49,9 +51,9 @@ async function login(usuario, {viewport = {width: 1500, height: 950}, ruta = '/'
   return {context, page, errores, prohibidas};
 }
 const modulos = page => page.locator('nav[aria-label="Módulos principales"]');
-const irModulo = (page, nombre) => modulos(page).getByRole('button', {name: nombre, exact: true}).click();
+const irModulo = (page, nombre) => abrirModulo(page, nombre);
 const consulta = page => Object.fromEntries(new URL(page.url()).searchParams);
-const ordenesListas = page => page.getByPlaceholder('Buscar orden, paciente o dentista…').waitFor({timeout: 30000});
+const ordenesListas = page => page.getByPlaceholder(BUSCAR_ORDENES).waitFor({timeout: 30000});
 const pestanaActiva = page => page.locator('[role="tablist"][aria-label="Inventarios"] [aria-selected="true"]').getAttribute('data-testid');
 
 // ── H-45 ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -97,7 +99,7 @@ test('H-45 · negativo: un módulo o una pestaña que la sesión no puede abrir 
   const s = await login('coordinador', {ruta: '/?modulo=finanzas&pestana=cxc'});
   await ordenesListas(s.page);
   await s.page.waitForFunction(() => !new URL(location.href).searchParams.has('modulo') || new URL(location.href).searchParams.get('modulo') === 'ordenes');
-  assert.equal(await modulos(s.page).getByRole('button', {name: 'Finanzas', exact: true}).count(), 0, 'Coordinación no ve Finanzas');
+  assert.equal(await tieneModulo(s.page, 'Finanzas'), false, 'Coordinación no ve Finanzas');
   assert.deepEqual(s.prohibidas.filter(p => p.startsWith('/api/v1/finanzas')), [], 'no se pidió nada de Finanzas');
   await s.context.close();
   // AUD-03: Almacén no abre Inventarios › Valor aunque la dirección lo pida.
@@ -169,7 +171,10 @@ test('H-47 · negativo: un dentista que pide «Mi cuenta» por la dirección la 
   await s.page.getByRole('heading', {name: 'Mi cuenta'}).waitFor({timeout: 30000});
   await s.page.waitForTimeout(800);
   assert.equal(new URL(s.page.url()).pathname, '/', 'se queda en Mi cuenta: no se desvía a /ordenes');
-  assert.equal(await s.page.getByText('Dentista', {exact: true}).first().isVisible(), true, 'rotulado como dentista');
+  // El rótulo de la cuenta va en el menú «Cuenta» de la barra de arriba (sin panel lateral desde el rediseño de Órdenes).
+  await s.page.getByRole('button', {name: 'Cuenta'}).click();
+  assert.equal(await s.page.getByRole('menu').getByText('Dentista', {exact: true}).first().isVisible(), true, 'rotulado como dentista');
+  await s.page.keyboard.press('Escape');
   assert.deepEqual(s.prohibidas.filter(p => p === '/api/v1/avisos'), []);
   await s.page.getByRole('button', {name: 'Volver'}).click();
   await s.page.waitForURL(u => new URL(u).pathname === '/ordenes', {timeout: 30000});
@@ -184,8 +189,10 @@ test('H-47 · negativo: una cuenta sin permisos ni contexto de captura se queda 
   await s.page.getByRole('heading', {name: 'Mi cuenta'}).waitFor({timeout: 30000});
   await s.page.waitForTimeout(800);
   assert.equal(new URL(s.page.url()).pathname, '/', 'no se desvía a /ordenes sin contexto de captura');
-  assert.equal(await s.page.getByText('Sin permisos del laboratorio').first().isVisible(), true);
+  await s.page.getByRole('button', {name: 'Cuenta'}).click();
+  assert.equal(await s.page.getByRole('menu').getByText('Sin permisos del laboratorio').first().isVisible(), true);
   assert.equal(await s.page.getByText('Usuario del laboratorio').count(), 0);
+  await s.page.keyboard.press('Escape');
   assert.equal(await s.page.getByRole('button', {name: 'Notificaciones'}).count(), 0);
   assert.deepEqual([...avisos, ...s.prohibidas.filter(p => p === '/api/v1/avisos')], []);
   assert.deepEqual(s.errores, []);
@@ -211,10 +218,13 @@ async function sinAjustes(page) {
 }
 
 test('H-49 · positivo: quien configura Producción ve los nombres de Configuración y el enlace a su categoría', async () => {
-  const s = await login('coordinador');
+  // El aviso solo va en Producción: compacto en la barra ejecutiva (SPEC-PRODUCCION RP-10), con los nombres en «Configurar».
+  const s = await login('coordinador', {ruta: '/?modulo=produccion&pestana=tablero'});
   await sinAjustes(s.page);
   const aviso = s.page.getByTestId('aviso-configuracion');
-  const texto = await aviso.innerText();
+  assert.match(await aviso.innerText(), /Faltan \d+ ajustes? para calcular los «—»/);
+  await aviso.getByTestId('aviso-configuracion-abrir').click();
+  const texto = await s.page.getByRole('dialog').innerText();
   assert.match(texto, /Capacidad y estándares por estación, Plazos sugeridos de compromiso/);
   assert.doesNotMatch(texto, /produccion\.|laboratorio\.operacion/, 'sin claves técnicas');
   assert.match(texto, /Otros ajustes los configura la administración/, 'el inicio de semana lo guarda Administración');
@@ -226,10 +236,13 @@ test('H-49 · positivo: quien configura Producción ve los nombres de Configurac
 });
 
 test('H-49 · negativo: quien no puede configurar ve la línea corta, sin nombres técnicos ni enlace', async () => {
-  const s = await login('tecnico');
+  const s = await login('tecnico', {ruta: '/?modulo=produccion&pestana=tablero'});
   await sinAjustes(s.page);
   const texto = await s.page.getByTestId('aviso-configuracion').innerText();
-  assert.match(texto, /Faltan ajustes del laboratorio; pídalos a la administración/);
+  // Compacto en la barra ejecutiva («Pídalos a la administración.») o en franja si la sesión no ve los indicadores.
+  assert.match(texto, /Faltan (\d+ )?ajustes/, 'dice que faltan ajustes');
+  assert.match(texto, /pídalos a la administración/i);
+  assert.equal(await s.page.getByTestId('aviso-configuracion-abrir').count(), 0, 'sin «Configurar»');
   assert.doesNotMatch(texto, /produccion\.|Capacidad y estándares/);
   assert.equal(await s.page.locator('[data-testid^="aviso-configuracion-ir-"]').count(), 0);
   await s.context.close();
@@ -263,7 +276,7 @@ test('H-113 · Órdenes: sin órdenes, el recuadro de datos del laboratorio; con
   const s = await login('coordinador');
   await ordenesListas(s.page);
   // Filtros sin coincidencias (con órdenes de la semilla).
-  await s.page.getByPlaceholder('Buscar orden, paciente o dentista…').fill('zzz-sin-coincidencias · SINTÉTICO');
+  await s.page.getByPlaceholder(BUSCAR_ORDENES).fill('zzz-sin-coincidencias · SINTÉTICO');
   await s.page.getByTestId('ordenes-vacio-filtros').waitFor();
   assert.equal(await s.page.getByTestId('aviso-datos-ordenes').count(), 0);
   // Restos de la etapa 6: lista vacía pero el laboratorio sí tiene órdenes (todas cerradas antes de los 60 días; el servidor lo
@@ -369,54 +382,38 @@ test('H-44 · 1366×768: Finanzas, Inteligencia y Dentistas muestran la flecha s
 // ── AUD-101 ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 const barraEj = page => page.getByTestId('barra-ejecutiva');
-const altoBarra = async page => Math.round((await barraEj(page).boundingBox()).height);
 
-test('AUD-101 · 1366×768: completa en Órdenes y Producción; compacta y plegable en los demás, con la preferencia recordada', async () => {
+test('AUD-101 y D-P14 · 1366×768: la barra ejecutiva va completa solo en Producción, sin botón Desplegar / Compactar', async () => {
+  // SPEC-PRODUCCION D-P14: se retiró el botón y la preferencia guardada. Desde el rediseño de Órdenes (6d9eb77) la barra
+  // ejecutiva va solo en Producción (RP-10); los demás módulos no la muestran.
   const s = await login('coordinador', {viewport: LAPTOP});
   await ordenesListas(s.page);
+  await s.page.waitForTimeout(500);
+  assert.equal(await barraEj(s.page).count(), 0, 'Órdenes: sin barra ejecutiva');
+  await irModulo(s.page, 'Producción');
+  await s.page.waitForSelector('section[aria-label^="Estación"]', {timeout: 30000});
   await barraEj(s.page).waitFor({timeout: 30000});
   assert.equal(await barraEj(s.page).getAttribute('data-modo'), 'completa');
-  assert.equal(await s.page.getByTestId('barra-ejecutiva-alternar').count(), 0, 'en Órdenes no se pliega');
-  const completa = await altoBarra(s.page);
+  assert.equal(await s.page.getByTestId('barra-ejecutiva-alternar').count(), 0, 'sin botón Desplegar / Compactar');
   // Indicadores fuera de vista: flecha si y solo si no caben.
   const desp = s.page.getByTestId('barra-ejecutiva-desplazable');
   const {desborda} = await desp.evaluate((el) => { const b = el.firstElementChild; return {desborda: b.scrollWidth > b.clientWidth + 1}; });
   assert.equal((await desp.locator('[data-barra-flecha]').count()) > 0, desborda, `flecha solo si no caben (desborda=${desborda})`);
 
-  await irModulo(s.page, 'Producción');
-  await s.page.waitForSelector('section[aria-label^="Estación"]', {timeout: 30000});
-  assert.equal(await barraEj(s.page).getAttribute('data-modo'), 'completa');
 
-  await irModulo(s.page, 'Inventarios');
-  await s.page.getByRole('tablist', {name: 'Inventarios'}).waitFor();
-  assert.equal(await barraEj(s.page).getAttribute('data-modo'), 'compacta', 'en los demás módulos, compacta de fábrica');
-  const alternar = s.page.getByTestId('barra-ejecutiva-alternar');
-  assert.equal(await alternar.getAttribute('aria-expanded'), 'false');
-  assert.ok(await altoBarra(s.page) < completa, `una sola línea, más baja (${await altoBarra(s.page)} < ${completa})`);
-  await alternar.click();
-  assert.equal(await barraEj(s.page).getAttribute('data-modo'), 'completa');
-  assert.equal(await alternar.getAttribute('aria-expanded'), 'true');
-
-  // La preferencia se recuerda al recargar y vale para los demás módulos.
-  await s.page.reload();
-  await s.page.getByRole('tablist', {name: 'Inventarios'}).waitFor({timeout: 30000});
-  await barraEj(s.page).waitFor();
-  assert.equal(await barraEj(s.page).getAttribute('data-modo'), 'completa', 'desplegada tras recargar');
-  await irModulo(s.page, 'Equipos');
-  await s.page.getByRole('heading', {name: 'Equipos'}).waitFor();
-  assert.equal(await barraEj(s.page).getAttribute('data-modo'), 'completa');
-  await s.page.getByTestId('barra-ejecutiva-alternar').click();
-  assert.equal(await barraEj(s.page).getAttribute('data-modo'), 'compacta');
-  await s.page.reload();
-  await s.page.getByRole('heading', {name: 'Equipos'}).waitFor({timeout: 30000});
-  assert.equal(await barraEj(s.page).getAttribute('data-modo'), 'compacta', 'compacta tras recargar');
+  for (const [modulo, listo] of [['Inventarios', (p) => p.getByRole('tablist', {name: 'Inventarios'}).waitFor()],
+    ['Equipos', (p) => p.getByRole('heading', {name: 'Equipos'}).waitFor()]]) {
+    await irModulo(s.page, modulo);
+    await listo(s.page);
+    assert.equal(await barraEj(s.page).count(), 0, `${modulo}: sin barra ejecutiva`);
+    assert.equal(await s.page.getByTestId('barra-ejecutiva-alternar').count(), 0, `${modulo}: sin botón`);
+  }
   assert.deepEqual(s.errores, []);
   await s.context.close();
 });
 
 test('AUD-101 · pantalla angosta: con indicadores fuera de vista hay flecha y degradado, y la flecha los trae', async () => {
-  const s = await login('coordinador', {viewport: {width: 1024, height: 768}});
-  await ordenesListas(s.page);
+  const s = await login('coordinador', {viewport: {width: 1024, height: 768}, ruta: '/?modulo=produccion&pestana=tablero'});
   const desp = s.page.getByTestId('barra-ejecutiva-desplazable');
   await desp.waitFor({timeout: 30000});
   await s.page.waitForTimeout(600);

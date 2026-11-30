@@ -15,10 +15,10 @@ import { CATEGORIAS } from '@/components/configuracion/estructura';
 // Configuración usa sus categorías (estructura.js); su página resuelve una categoría que el perfil no ve como «Mi cuenta».
 // Órdenes no tiene pestañas en la dirección.
 export const PESTANAS = {
-  // Producción: sus 13 pestañas (H-45, restos de la etapa 6). La pestaña que llega por la dirección se abre tal cual, sin el
+  // Producción: sus 11 pestañas (H-45; SPEC-PRODUCCION RP-03 retiró Restricciones y Detalle de orden). La pestaña que llega por la dirección se abre tal cual, sin el
   // filtro de la navegación rápida (`desdeDireccion` en DashboardPage; ProduccionPage la distingue).
-  produccion: ['tablero', 'capacidad', 'restricciones', 'riesgo-sla', 'analitica', 'inspeccion', 'no-conformidades', 'retrabajos', 'trazabilidad',
-    'destajo', 'rutas', 'historial', 'orden'],
+  produccion: ['tablero', 'capacidad', 'riesgo-sla', 'inspeccion', 'no-conformidades', 'retrabajos', 'analitica', 'trazabilidad',
+    'destajo', 'rutas', 'historial'],
   equipos: ['catalogo', 'ficha', 'mantenimiento', 'uso', 'alertas', 'historial', 'bloqueos', 'vidautil', 'financiero'],
   logistica: ['centro', 'flujo', 'consolidador', 'empaque', 'almacen', 'despacho', 'mensajero', 'recepcion', 'custodia', 'caja', 'alertas'],
   inventarios: ['resumen', 'consumo-pu', 'valor', 'existencias', 'catalogo', 'movimientos', 'recepcion', 'carga-inicial', 'surtido',
