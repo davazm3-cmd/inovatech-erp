@@ -3,18 +3,14 @@ import { ArrowLeft, Check, Loader2, LogOut, KeyRound } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Switch } from '@/components/ui/switch';
 import { useApiQuery, useCommand } from '@/lib/useApi';
 import { useSession } from '@/lib/session';
 import { useCambiosSinGuardar } from '@/lib/recargaSegura';
-import { Aviso, Confirmar, ConfigSection, Consulta, NativeSelect, SettingRow, fechaHora, mensajeError } from './shared';
+import { Aviso, Confirmar, ConfigSection, Consulta, SettingRow, fechaHora, mensajeError } from './shared';
 
-// Mi cuenta: perfil, preferencias y sesiones PROPIAS. Disponible para cualquier usuario autenticado (no requiere permisos
+// Mi cuenta: perfil y sesiones PROPIAS. Disponible para cualquier usuario autenticado (no requiere permisos
 // de Configuración): el servidor toma al titular de la sesión, nunca del formulario.
 const EMAIL = /^[^@\s]{1,64}@[^@\s]{1,190}$/;
-const TEMAS = [['claro', 'Claro'], ['oscuro', 'Oscuro'], ['sistema', 'Seguir al sistema']];
-const IDIOMAS = [['es-MX', 'Español (México)'], ['en-US', 'English (US)']];
-const ZONAS = [['America/Mexico_City', 'Ciudad de México (GMT-6)'], ['America/Monterrey', 'Monterrey (GMT-6)']];
 
 function BotonGuardar({ ocupado, disabled, onClick, children }) {
   return (
@@ -84,60 +80,6 @@ function Perfil({ datos, onGuardado }) {
   );
 }
 
-function Preferencias({ datos, onGuardado }) {
-  const { enviarComando } = useCommand();
-  const guardadas = datos.preferencias.payload;
-  const inicial = useMemo(() => guardadas ?? {
-    // Sin preferencias guardadas: punto de partida neutro (no se guarda hasta que la persona lo confirma).
-    tema: 'sistema', idioma: 'es-MX', zona_horaria: ZONAS.some(([z]) => z === datos.laboratory_timezone) ? datos.laboratory_timezone : 'America/Mexico_City', atajos_teclado: false,
-  }, [guardadas, datos.laboratory_timezone]);
-  const [form, setForm] = useState(inicial);
-  const [ocupado, setOcupado] = useState(false);
-  const [aviso, setAviso] = useState('');
-  useEffect(() => { setForm(inicial); }, [inicial]);
-  const dirty = !guardadas || JSON.stringify(form) !== JSON.stringify(inicial);
-  // Sin preferencias guardadas el botón queda activo, pero solo cuenta como cambio lo que la persona modificó.
-  useCambiosSinGuardar('mi-cuenta-preferencias', JSON.stringify(form) !== JSON.stringify(inicial), { etiqueta: 'tus preferencias' });
-  const guardar = async () => {
-    setOcupado(true); setAviso('');
-    try {
-      await enviarComando('/cuenta/preferencias', { expected_revision: datos.preferencias.revision, payload: form });
-      toast.success('Preferencias guardadas');
-      await onGuardado();
-    } catch (error) {
-      setAviso(error.status === 409 ? `${mensajeError(error)}. Recarga para ver la versión vigente.` : mensajeError(error));
-    } finally { setOcupado(false); }
-  };
-  const select = (id, label, microcopy, opciones) => (
-    <SettingRow field={{ id, label, microcopy }}>
-      <NativeSelect value={form[id]} onChange={(e) => setForm((f) => ({ ...f, [id]: e.target.value }))} aria-label={label} className="max-w-xs">
-        {opciones.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-      </NativeSelect>
-    </SettingRow>
-  );
-  return (
-    <ConfigSection section={{ title: 'Preferencias personales', description: 'Ajustes de tu sesión. No afectan al resto del laboratorio.' }}>
-      <Aviso tono="ambar" className="mt-3">Se guardan en tu cuenta; la interfaz todavía no aplica el tema, el idioma ni la zona horaria (pendiente). Las fechas de negocio siempre usan la zona del laboratorio.</Aviso>
-      {aviso && <Aviso tono="rojo" className="mt-2">{aviso}</Aviso>}
-      {select('tema', 'Tema de la interfaz', 'Apariencia visual del panel.', TEMAS)}
-      {select('idioma', 'Idioma', 'Idioma de la interfaz y los reportes. La interfaz solo está disponible en español.', IDIOMAS)}
-      {select('zona_horaria', 'Zona horaria', 'Cómo se mostrarían las horas en tu sesión.', ZONAS)}
-      <SettingRow field={{ id: 'atajos_teclado', label: 'Atajos de teclado activos', microcopy: 'Permitiría navegar módulos y abrir búsquedas con el teclado.' }}>
-        <Switch checked={form.atajos_teclado} onCheckedChange={(v) => setForm((f) => ({ ...f, atajos_teclado: v }))} aria-label="Atajos de teclado activos" />
-      </SettingRow>
-      <div className="flex flex-wrap items-center justify-between gap-2 border-t py-2.5">
-        <span className="text-[10px] text-muted-foreground">
-          {guardadas ? `Revisión ${datos.preferencias.revision} · ${fechaHora(datos.preferencias.updated_at)}` : 'Aún no has guardado preferencias'}
-        </span>
-        <div className="flex gap-2">
-          {guardadas && dirty && <Button size="sm" variant="ghost" className="h-8 text-xs" onClick={() => setForm(inicial)} disabled={ocupado}>Descartar</Button>}
-          <BotonGuardar ocupado={ocupado} disabled={!dirty} onClick={guardar}>Guardar preferencias</BotonGuardar>
-        </div>
-      </div>
-    </ConfigSection>
-  );
-}
-
 function Sesion({ datos, onCerradas }) {
   const { enviarComando } = useCommand();
   const [confirmar, setConfirmar] = useState(false);
@@ -192,7 +134,6 @@ export default function MiCuenta({ onBack, embedded = false }) {
       {(datos) => (
         <div className="max-w-3xl space-y-3">
           <Perfil datos={datos} onGuardado={recargar} />
-          <Preferencias datos={datos} onGuardado={query.reload} />
           <Sesion datos={datos} onCerradas={query.reload} />
           <p className="px-1 text-[11px] text-muted-foreground">
             Roles asignados: {datos.roles.length ? datos.roles.join(' · ') : 'ninguno'}. Los asigna quien administra los accesos del laboratorio.
@@ -209,7 +150,7 @@ export default function MiCuenta({ onBack, embedded = false }) {
       {onBack && <Button variant="ghost" size="sm" className="mb-3 gap-1.5 px-2 text-muted-foreground" onClick={onBack}><ArrowLeft className="h-4 w-4" /> Volver</Button>}
       <div className="mb-4 max-w-3xl">
         <h1 className="text-[15px] font-bold tracking-tight">Mi cuenta</h1>
-        <p className="mt-1 text-[12px] text-muted-foreground">Tu perfil, preferencias personales y sesión dentro del laboratorio.</p>
+        <p className="mt-1 text-[12px] text-muted-foreground">Tu perfil y tu sesión dentro del laboratorio.</p>
       </div>
       {contenido}
     </div>

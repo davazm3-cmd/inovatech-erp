@@ -212,7 +212,9 @@ test('costos: Finanzas valora, la anulación es un contramovimiento único y los
   assert.equal((await http.post(S.admin, `/api/v1/equipos/ordenes/${ot}/costos`, {concept: 'mano_obra', description: 'Sin importe'})).status, 400);
   const pieza = await http.post(S.almacen, `/api/v1/equipos/ordenes/${ot}/costos`, {concept: 'refaccion', description: 'Correa (prueba)', quantity: '1'});
   assert.equal(pieza.status, 201, JSON.stringify(pieza.body));
-  const valor = await http.post(S.finanzas, `/api/v1/equipos/ordenes/${ot}/costos`, {concept: 'servicio_externo', description: 'Servicio externo (prueba)', amount: '1200.50'});
+  // CX-06: «servicio externo» ya no es concepto de mantenimiento; la calibración del distribuidor o fabricante va como «otro».
+  assert.equal((await http.post(S.finanzas, `/api/v1/equipos/ordenes/${ot}/costos`, {concept: 'servicio_externo', description: 'Servicio externo (prueba)', amount: '1200.50'})).status, 400);
+  const valor = await http.post(S.finanzas, `/api/v1/equipos/ordenes/${ot}/costos`, {concept: 'otro', description: 'Calibración del distribuidor (prueba)', amount: '1200.50'});
   assert.equal(valor.status, 201, JSON.stringify(valor.body));
   assert.equal((await http.post(S.almacen, `/api/v1/equipos/ordenes/${ot}/costos/${valor.body.line_id}/anulacion`, {reason: 'x'})).status, 403);
   const anul = await http.post(S.finanzas, `/api/v1/equipos/ordenes/${ot}/costos/${valor.body.line_id}/anulacion`, {reason: 'Importe capturado por error (prueba)'});

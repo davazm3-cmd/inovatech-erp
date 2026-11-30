@@ -270,6 +270,12 @@ Railway no se cambian sin otra autorización.
 8. Se puede iniciar sesión.
 9. Cada módulo abre.
 10. Se sube un archivo de prueba a una orden y se descarga igual.
+11. El límite de 60 s por transacción de la API (A3, `transaction_timeout`) se aplicó. En el registro de la API, desde el
+    despliegue, no aparece la línea `pg-limite-transaccion`, que la API escribe cuando no pudo aplicarlo (David, 2026-11-28).
+    La API no escribe nada cuando sí lo aplica, y tampoco cuando la base es anterior a PostgreSQL 17, porque ahí lo omite
+    sin aviso. Por eso esta comprobación vale con la base en PostgreSQL 17 o más. Lo documentado es el servicio `postgres18`,
+    PostgreSQL 18 según `ERP-ARQUITECTURA.md`, y la versión 18.6 evaluada en `ERP-ARCHIVOS-RECUPERACION.md`. La versión no
+    se ha leído en vivo.
 
 Si algo falla, no se corrige en caliente: se informa y se vuelve atrás.
 
@@ -693,7 +699,7 @@ Decisiones de David del 2026-10-07 y del 2026-10-08.
 - **Qué cambia para quien opera, al desplegar el código:**
   - **Órdenes:** una orden devuelta ya no se aprueba ni se devuelve otra vez; quien tenga `ordenes.administrar` la
     regresa con «Regresar a revisión», con motivo. Una orden que llegó a «Terminada» ya no se cancela, aunque vuelva a
-    producción. Regresar una unidad lista exige `produccion.supervisar`, y una unidad en un bulto sellado o en ruta no se
+    producción. Regresar una unidad, en cualquier estado, exige `produccion.supervisar` (CX-04, David 2026-11-30; exento el retrabajo de Calidad con no conformidad, AUD-103), y una unidad en un bulto sellado o en ruta no se
     regresa. Una orden entregada o cancelada ya no recibe notas ni archivos. El motivo de cancelación admite hasta 400
     caracteres;
   - **Caja y Pagos:** un pago cuyo efectivo está conciliado no se reversa. Primero, en Logística › Caja, «Reabrir
@@ -864,7 +870,8 @@ Decisiones de David del 2026-10-07 y del 2026-10-08.
   - **Avisos:** «Orden … regresada a revisión» y «Conciliación de CJ-… reabierta» quedan leídos al resolverse;
   - **Pantallas:** los avisos de error ya no muestran códigos técnicos; textos grises más oscuros y letra mínima de 10 px;
     la tabla de Órdenes, debajo de 1440 px, con columnas fijas y el botón «Columnas»; en el teléfono, la barra
-    ejecutiva va compacta en todos los módulos; Producción restaura sus 13 pestañas al recargar;
+    ejecutiva va compacta en todos los módulos; Producción restaura su vista al recargar (desde SPEC-PRODUCCION: cuatro
+    vistas y «Más»);
   - **Configuración:** la categoría «Identidad y contacto» pasa a «Identidad visual» (colores y tipografía); avisa si el
     color de la marca no llega a 4.5:1, sin impedir guardar.
 

@@ -20,6 +20,7 @@ import assert from 'node:assert/strict';
 import {mkdirSync} from 'node:fs';
 import {join} from 'node:path';
 import {chromium, firefox} from 'playwright';
+import {abrirModulo} from './_modulos.mjs';
 import {nuevaApp, cliente, sesion, owner, config, USERS} from '../apps/api/test-erp/helpers.js';
 
 if (!/^302[1-9]$/.test(process.env.ERP_WEB_PORT ?? '')) {
@@ -68,15 +69,15 @@ async function login(usuario) {
   await page.waitForSelector('[data-testid="aviso-entorno"]', {timeout: 20000});
   return {context, page, errores};
 }
-const modulo = (page, name) => page.getByRole('navigation', {name: 'Módulos principales'}).getByRole('button', {name, exact: true});
+const modulo = (page, name) => abrirModulo(page, name);
 const toast = (page, text) => page.locator('[data-sonner-toast]').filter({hasText: text}).first().waitFor();
 const texto = async (locator) => (await locator.innerText()).replace(/\s+/g, ' ');
 async function irACaja(page) {
-  await modulo(page, 'Logística').click();
+  await modulo(page, 'Logística');
   await page.getByTestId('tab-caja').click();
 }
 async function irAPagos(page, folio) {
-  await page.getByRole('button', {name: 'Finanzas'}).first().click();
+  await abrirModulo(page, 'Finanzas');
   await page.waitForSelector('[data-testid="fin-facultades"]', {timeout: 15000});
   await page.getByRole('tab', {name: /Pagos y aplicaciones/}).first().click();
   await page.getByLabel('Buscar pagos').fill(folio);
@@ -159,7 +160,7 @@ test('AUD-02: Pagos no deja reversar un pago que concilia efectivo; Caja reabre 
 test('AUD-15: la ayuda de Notas de crédito y cargo explica el prefijo NCR- y los huecos de los folios internos', async () => {
   const fin = await login('finanzas');
   const {page} = fin;
-  await page.getByRole('button', {name: 'Finanzas'}).first().click();
+  await abrirModulo(page, 'Finanzas');
   await page.waitForSelector('[data-testid="fin-facultades"]', {timeout: 15000});
   await page.getByRole('tab', {name: /Notas de crédito y cargo/}).first().click();
   const ayuda = page.getByText(/Las notas de crédito llevan el folio NCR-/);
@@ -175,7 +176,7 @@ test('AUD-09: la fila propia no ofrece cambiar la facultad mientras la regla est
   const adm = await login('admin-lab');
   const {page} = adm;
   try {
-    await page.getByRole('button', {name: 'Configuración', exact: true}).click();
+    await abrirModulo(page, 'Configuración');
     await page.getByRole('complementary').filter({has: page.getByPlaceholder('Buscar configuración…')})
       .getByRole('button', {name: 'Usuarios, roles y permisos', exact: true}).click();
     const section = page.getByRole('region', {name: 'Concesión de pagos manuales'});
@@ -230,7 +231,7 @@ test('AUD-107: sin «Política de pagos manuales» la regla no se ofrece apagar 
   const adm = await login('admin-lab');
   const {page} = adm;
   try {
-    await page.getByRole('button', {name: 'Configuración', exact: true}).click();
+    await abrirModulo(page, 'Configuración');
     await page.getByRole('complementary').filter({has: page.getByPlaceholder('Buscar configuración…')})
       .getByRole('button', {name: 'Usuarios, roles y permisos', exact: true}).click();
     const regla = page.getByRole('region', {name: 'Concesión de pagos manuales'}).getByTestId('regla-autoconcesion');
@@ -246,7 +247,7 @@ test('AUD-107: sin «Política de pagos manuales» la regla no se ofrece apagar 
   // Con el permiso de vuelta (al recargar), se ofrece apagarla.
   await page.reload();
   await page.waitForSelector('[data-testid="aviso-entorno"]', {timeout: 20000});
-  await page.getByRole('button', {name: 'Configuración', exact: true}).click();
+  await abrirModulo(page, 'Configuración');
   await page.getByRole('complementary').filter({has: page.getByPlaceholder('Buscar configuración…')})
     .getByRole('button', {name: 'Usuarios, roles y permisos', exact: true}).click();
   const regla = page.getByRole('region', {name: 'Concesión de pagos manuales'}).getByTestId('regla-autoconcesion');

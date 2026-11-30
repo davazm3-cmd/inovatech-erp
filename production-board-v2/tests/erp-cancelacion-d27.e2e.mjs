@@ -10,6 +10,8 @@ import assert from 'node:assert/strict';
 import pg from 'pg';
 import {chromium} from 'playwright';
 
+import {BUSCAR_ORDENES} from './_produccion.mjs';
+import {abrirModulo} from './_modulos.mjs';
 const env = process.env;
 const DB = env.ERP_DB_NAME || '';
 if (!/^innovatech_erp_local_test_[a-z0-9_]{1,40}$/.test(DB)) {
@@ -50,11 +52,11 @@ test('D27 en pantalla: Coordinación cancela una orden en producción; su unidad
   assert.equal(antes.status, 'en_flujo', 'la semilla tiene UP-11 (OT-0016) en flujo');
   const s = await login('coordinador');
   // La unidad está en el tablero antes de cancelar.
-  await s.page.getByRole('button', {name: /^\s*Producción\s*$/}).first().click();
+  await abrirModulo(s.page, 'Producción');
   await s.page.locator('.board-scroll').getByText('UP-11').first().waitFor({timeout: 20000});
   // Ficha de la orden → «Cancelar orden»: el diálogo explica qué pasa con la producción.
-  await s.page.getByRole('button', {name: 'Órdenes de trabajo'}).first().click();
-  await s.page.getByPlaceholder('Buscar orden, paciente o dentista…').fill('OT-0016');
+  await abrirModulo(s.page, 'Órdenes de trabajo');
+  await s.page.getByPlaceholder(BUSCAR_ORDENES).fill('OT-0016');
   await s.page.locator('table tbody tr').filter({hasText: 'OT-0016'}).first().click();
   await s.page.getByRole('dialog').filter({hasText: 'OT-0016'}).getByText('Progreso productivo').first().waitFor({timeout: 20000});
   await s.page.getByTestId('cancelar-orden').first().click();
@@ -81,7 +83,7 @@ test('D27 en pantalla: Coordinación cancela una orden en producción; su unidad
     await s.page.waitForTimeout(300);
   }
   // El tablero ya no la muestra.
-  await s.page.getByRole('button', {name: /^\s*Producción\s*$/}).first().click();
+  await abrirModulo(s.page, 'Producción');
   await s.page.locator('.board-scroll').waitFor();
   await s.page.waitForTimeout(1500);
   assert.equal(await s.page.locator('.board-scroll').getByText('UP-11', {exact: true}).count(), 0, 'UP-11 sale del tablero');
@@ -89,8 +91,8 @@ test('D27 en pantalla: Coordinación cancela una orden en producción; su unidad
   // Una orden terminada no se cancela (R-192; David, 2026-10-05: «Una orden terminada NO se cancela»).
   const [terminada] = await q("SELECT pu.status FROM production_units pu JOIN order_admin oa ON oa.order_id=pu.order_id WHERE oa.folio='OT-0022'");
   assert.equal(terminada.status, 'lista', 'la semilla tiene OT-0022 con su única unidad lista');
-  await s.page.getByRole('button', {name: 'Órdenes de trabajo'}).first().click();
-  await s.page.getByPlaceholder('Buscar orden, paciente o dentista…').fill('OT-0022');
+  await abrirModulo(s.page, 'Órdenes de trabajo');
+  await s.page.getByPlaceholder(BUSCAR_ORDENES).fill('OT-0022');
   await s.page.locator('table tbody tr').filter({hasText: 'OT-0022'}).first().click();
   const ficha = s.page.getByRole('dialog').filter({hasText: 'OT-0022'});
   await ficha.getByRole('button', {name: /Cambiar fechas/}).first().waitFor({timeout: 20000});

@@ -3,7 +3,7 @@
 //
 // Capa de dominio operacional: a partir de HECHOS del servidor (Unidades de Producción, sus eventos, la orden y
 // la configuración versionada del laboratorio) deriva las métricas de flujo: Trabajo en Proceso, espera,
-// saturación, restricción activa (TOC), Riesgo de Entrega, Eficiencia de Flujo, Costo de Retraso y Días de
+// saturación, cuello de botella (TOC), Riesgo de Entrega, Eficiencia de Flujo, Costo de Retraso y Días de
 // Trabajo en Proceso.
 //
 // Reglas:
@@ -63,7 +63,6 @@ export const computeSla = (...args) => motor().computeSla(...args);
 export const computeCapacity = (...args) => motor().computeCapacity(...args);
 export let DIAS_HABILES_SEMANA = null;
 export const computeForecast = (...args) => {const m=motor(); const result=m.computeForecast(...args); DIAS_HABILES_SEMANA=m.DIAS_HABILES_SEMANA; return result;};
-export const validateModel = (...args) => motor().validateModel(...args);
 export const flowTrends = (...args) => motor().flowTrends(...args);
 export const constraintTrend = (...args) => motor().constraintTrend(...args);
 export const groupUnitsByStation = (...args) => motor().groupUnitsByStation(...args);

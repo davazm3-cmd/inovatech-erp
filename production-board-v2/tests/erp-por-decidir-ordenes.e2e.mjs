@@ -25,6 +25,8 @@ import {nuevaApp, cliente, sesion, capturarOrden, aprobarOrden, owner, config} f
 import {clinicaNueva, cargoDe, pagar, cancelar, atrasar} from '../apps/api/test-erp/vencidos-comun.js';
 import {join} from 'node:path';
 
+import {BUSCAR_ORDENES} from './_produccion.mjs';
+import {abrirModulo} from './_modulos.mjs';
 if (!/^302[1-9]$/.test(process.env.ERP_WEB_PORT ?? '')) {
   throw new Error('Esta suite escribe datos: exige ERP_WEB_PORT 3021–3029 (la web del arnés aislado); 3020 es la aplicación de trabajo.');
 }
@@ -101,7 +103,7 @@ const texto = async (locator) => (await locator.innerText()).replace(/\s+/g, ' '
 const filas = page => page.locator('table tbody tr');
 const fila = (page, folio) => filas(page).filter({hasText: folio}).first();
 async function buscar(page, q) {
-  await page.getByPlaceholder('Buscar orden, paciente o dentista…').fill(q);
+  await page.getByPlaceholder(BUSCAR_ORDENES).fill(q);
 }
 // Filtro de cobranza (popover «Filtros adicionales»): elige la opción y cierra el popover.
 async function cobranza(page, opcion) {
@@ -156,8 +158,12 @@ test('Órdenes: la cancelada con saldo sin decidir es «Por decidir» (ámbar), 
   assert.doesNotMatch(await filaA.innerHTML(), /text-red-(600|700)|bg-red-50/, 'nada en rojo');
   assert.ok((await texto(filaA)).includes(dinero(O.saldoA)), 'el saldo sigue');
   assert.equal(await texto(fila(page, O.v.orden).getByTestId('orden-cobranza')), 'Vencido', 'control: V sigue vencida');
+  // Rediseño de Órdenes (2026-11-27): el resumen que iba en el panel lateral se abre con el botón «Resumen».
+  await page.getByTestId('abrir-resumen-ordenes').click();
   assert.equal(await texto(page.getByTestId('ordenes-summary-vencidas')), vencidas === 1 ? '1 orden vencida' : `${vencidas} órdenes vencidas`,
-    'el contador del panel cuenta las vencidas del servidor, sin la por decidir');
+    'el contador del resumen cuenta las vencidas del servidor, sin la por decidir');
+  await page.getByRole('button', {name: 'Cerrar resumen'}).click();
+  await page.getByTestId('ordenes-summary-vencidas').waitFor({state: 'hidden'});
 
   // Filtros: «Por decidir» muestra A (y no V); «Vencido» muestra V (y no A).
   await cobranza(page, 'Por decidir');
@@ -241,7 +247,7 @@ test('Portal: «incluye $Y de saldo en revisión», también en el saldo del doc
   const {context, page, errores} = await login('finanzas');
   const portal = await api(page, `/dentistas/clientes/${cli.id}/portal`);
   assert.deepEqual(portal.saldos_en_revision_por_doctor, {[O.docX]: O.saldoA}, 'el servidor da la parte en revisión solo del doctor X');
-  await page.getByRole('button', {name: 'Dentistas'}).first().click();
+  await abrirModulo(page, 'Dentistas');
   await page.getByRole('tablist').first().getByRole('tab', {name: /^Clínicas/}).click();
   await page.getByLabel('Buscar clínica').fill(cli.code);
   const tarjeta = page.getByRole('button', {name: `Abrir ficha de ${cli.nombre}`});
@@ -276,7 +282,7 @@ test('Portal sin permiso de economía: ni saldos por doctor ni lo «en revisión
   const {context, page, errores} = await login('recepcion');
   const portal = await api(page, `/dentistas/clientes/${cli.id}/portal`);
   assert.deepEqual([portal.saldos_por_doctor, portal.saldos_en_revision_por_doctor], [null, null]);
-  await page.getByRole('button', {name: 'Dentistas'}).first().click();
+  await abrirModulo(page, 'Dentistas');
   await page.getByRole('tablist').first().getByRole('tab', {name: /^Clínicas/}).click();
   await page.getByLabel('Buscar clínica').fill(cli.code);
   const card = page.getByRole('button', {name: `Abrir ficha de ${cli.nombre}`});

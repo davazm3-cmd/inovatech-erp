@@ -20,15 +20,6 @@ export const ESTADO_VERSION = {
   archivada: { label: 'Archivada', tone: 'slate' },
 };
 
-export const ESTADO_NODO = {
-  completado: { label: 'Completado', tone: 'emerald' },
-  en_proceso: { label: 'En proceso', tone: 'blue' },
-  lista: { label: 'Lista para entrega', tone: 'emerald' },
-  pendiente: { label: 'Pendiente', tone: 'slate' },
-  omitido: { label: 'Omitido', tone: 'orange' },
-  cancelada: { label: 'Cancelada con su orden', tone: 'red' },
-};
-
 export const TIPO_REGRESO = {
   'retorno-operativo': 'Retorno operativo',
   retrabajo: 'Retrabajo',

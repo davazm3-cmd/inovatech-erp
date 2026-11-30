@@ -7128,6 +7128,30 @@ navegación dentro de Producción (anotados por el #209).
 - **Cuándo.** Se construye en su propio PR cuando David lo diga. Fila en `docs/DECISIONES-DISCREPANCIAS-SPEC.md`
   («manda el levantamiento»); respuesta en `docs/DECISIONES-RESPUESTAS-LABORATORIO-20261123.md` §1 y §3 (D-1).
 
+### Producción · rediseño de SPEC-PRODUCCION v1.0 (David, 2026-11-28) · PENDIENTE de verificar en el arnés
+- **Qué cambió (partes 1 a 5 de `feat/ui-produccion-v2`):**
+  - cuatro vistas y «Más»; se retiraron Restricciones (pasa a Capacidad), Detalle de orden, Eventos de flujo (pasa a
+    Historial), Supervisión de rutas, Estaciones y líneas (solo en Configuración › Estaciones y rutas) y Detalle de partida
+    (pasa al detalle de la unidad). Esto deja sin efecto las «13 pestañas» de H-45 y §13.14.6;
+  - «Restricción» como estación que frena se llama «cuello de botella» en Producción, Configuración, Inteligencia,
+    Finanzas, la barra ejecutiva y las recomendaciones. Las claves internas no cambian. Inventarios conserva «Restricción
+    vigente» de lotes (D-P10);
+  - la barra ejecutiva ya no tiene «Desplegar/Compactar» ni preferencia guardada (D-P14). Esto sustituye lo plegable de
+    AUD-101; en el teléfono sigue compacta (AUD-128);
+  - se retiraron `validateModel` y `model.validacion` (D-P14), la tendencia del cuello de botella de Inteligencia ›
+    Operacional (D-P13) y sus notas con fórmulas (D-P7). Por decisión de David (2026-11-28) D-P7 se extendió a Finanzas ›
+    Economía de flujo: sin la nota final ni las fórmulas de sus subtítulos; el cálculo no cambia.
+- **Pendiente:**
+  - las suites de navegador y de API ajustadas no se han corrido en el arnés: `rutas-browser`, `erp-browser`,
+    `erp-pantallas-aud53-55`, `erp-cierre`, `erp-lis30-listas`, `erp-uxresto-etapa6`, `erp-navegacion-etapa6`,
+    `erp-cierre-tanda11`, `erp-bloques`, `estimaciones-browser`, `instalacion`, `configuracion-browser` (f1-ambitos,
+    f2-estaciones, f2-roles, f2-equipos) y `apps/api/test-erp/rutas.test.js`. Las corre `verificador-navegador` antes
+    de fusionar en `dev`;
+  - las sondas de volumen P6 `dev/erp/volumen/p6-production-summary-after-write-probe.mjs` y
+    `p6-production-station-summary-probe.mjs` siguen llamando a `motor.validateModel` y comparando `model.validacion`.
+    No corren en el CI ni en ninguna suite; si se vuelven a usar, hay que quitarles esa comparación;
+  - RP-24 (puente de capacidad) espera PRO-67 del laboratorio.
+
 ### Barras (PRO-04): mapa de lo construido y lo que espera respuesta (David, 2026-11-27) · EN CURSO
 Barras es el 4.º tipo de trabajo desde la 226 (categoría, especialidad, alcance de segmentos y «Días hábiles por tipo» sin
 valor de fábrica). Respuestas del laboratorio en `docs/DECISIONES-RESPUESTAS-LABORATORIO-20261123.md` §1 (BAR-01 a BAR-12).
@@ -7169,3 +7193,14 @@ valor de fábrica). Respuestas del laboratorio en `docs/DECISIONES-RESPUESTAS-LA
 - **Pruebas sugeridas por concepto: BAR-07 y BAR-13.** La regla de BAR-07 (acrílico → prueba de dientes; zirconia →
   prueba de resina) se liga a las rutas; el acabado con acrílico y zirconia a la vez no tiene respuesta.
 - **Material y componentes: REC-13** (recetas de consumo por producto).
+
+### API · nada avisa si el límite de 60 s por transacción no se aplicó (A3, David, 2026-11-28) · PENDIENTE
+- **Qué pasa hoy.** Cada conexión de la API pide `transaction_timeout` de 60 s al conectarse
+  (`apps/api/src/conexiones.js`).
+  - Si la petición falla, la API solo escribe la línea `pg-limite-transaccion` en su registro y sigue funcionando sin el
+    límite. Lo hace a propósito, para no tumbar todas las conexiones.
+  - Con una base anterior a PostgreSQL 17 lo omite sin aviso.
+  - Ninguna alerta lo señala. Es el detalle 5 de `revisor-seguridad` en el PR #260.
+- **Mientras tanto.** En cada pase a `main` se revisa el registro de la API en Railway: comprobación 11 de
+  `ERP-PRODUCCION.md`.
+- **Cuándo.** Con las alertas del registro de la API, o antes si David lo pide. No se construye todavía.

@@ -63,20 +63,20 @@ export const AMBITOS = {
     esquema: z.strictObject({estaciones: z.record(z.string().regex(/^[a-z][a-z0-9_]{1,30}$/), z.strictObject({
       capacidad_dia: entero(0, 10000), minutos_estandar: entero(0, 10000), espera_base_horas: decimal(0, 1000),
       personal: entero(0, 1000), turno: texto(60)}))})},
-  'produccion.restricciones': {modulo: 'produccion', titulo: 'Restricción y saturación', leer: [...LEER, 'produccion.leer'], escribir: [...GESTIONAR, 'produccion.configurar'],
+  'produccion.restricciones': {modulo: 'produccion', titulo: 'Cuello de botella y saturación', leer: [...LEER, 'produccion.leer'], escribir: [...GESTIONAR, 'produccion.configurar'],
     esquema: z.strictObject({
       pesos: z.strictObject({utilizacion: decimal(0, 100), espera: decimal(0, 100), wip: decimal(0, 100), riesgo: decimal(0, 100)}),
       saturacion: z.strictObject({normal: entero(0, 1000), alta: entero(0, 1000), saturada: entero(0, 1000)}),
       meta_otd: decimal(0, 100),
     })},
-  // Costos de referencia del flujo (Costo de Demora, costo de la restricción, costo de retrabajo): estimaciones
+  // Costos de referencia del flujo (Costo de Demora, costo del cuello de botella, costo de retrabajo): estimaciones
   // operativas, no contabilidad. Son información económica: solo con permisos de economía o de configuración.
   'produccion.costos': {modulo: 'produccion', titulo: 'Costos de referencia del flujo',
     leer: [...LEER, 'produccion.configurar', 'finanzas.leer', 'ordenes.economia'], escribir: [...GESTIONAR, 'produccion.configurar'],
     esquema: z.strictObject({costo_demora_up_dia: decimal(0, 10000000), costo_hora_espera_wip: decimal(0, 10000000), margen_promedio_up: decimal(0, 10000000),
       costo_retrabajo_up: decimal(0, 10000000), costo_hora_restriccion: decimal(0, 10000000)})},
-  // Acciones sugeridas cuando una estación es la restricción (texto que define el laboratorio; el sistema no las ejecuta).
-  'produccion.acciones_restriccion': {modulo: 'produccion', titulo: 'Acciones sugeridas por restricción', leer: [...LEER, 'produccion.leer'],
+  // Acciones sugeridas cuando una estación es el cuello de botella (texto que define el laboratorio; el sistema no las ejecuta).
+  'produccion.acciones_restriccion': {modulo: 'produccion', titulo: 'Acciones sugeridas por cuello de botella', leer: [...LEER, 'produccion.leer'],
     escribir: [...GESTIONAR, 'produccion.configurar'],
     esquema: z.strictObject({estaciones: z.record(z.string().regex(/^[a-z][a-z0-9_]{1,30}$/), z.array(z.strictObject({
       accion: texto(200), tipo: z.enum(['elevar', 'explotar', 'subordinar']), esfuerzo: z.enum(['bajo', 'medio', 'alto']), impacto: textoOpcional(120)})).max(10))})},

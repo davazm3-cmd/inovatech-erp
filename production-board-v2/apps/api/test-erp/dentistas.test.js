@@ -590,12 +590,19 @@ test('archivos (049, REQ-23): el rechazo por tamaño viene de la política por t
   }
 });
 
-test('archivos: solo la subida admite cuerpos binarios grandes; en otra ruta y sin sesión, 1 MiB se rechaza con 413 sin procesarse', async () => {
+test('archivos: solo la subida admite cuerpos binarios grandes; en otra ruta, 1 MiB se rechaza con 413 y sin sesión con 401, sin procesarse', async () => {
   // El lector application/octet-stream de la subida no debe ampliar el límite del cuerpo del resto de la API (256 KiB).
-  const r = await app.inject({method: 'POST', url: '/api/v1/inventario/consumos', payload: Buffer.alloc(1048576, 0x20),
-    headers: {'content-type': 'application/octet-stream'}});
+  const cuerpo = Buffer.alloc(1048576, 0x20);
+  const r = await app.inject({method: 'POST', url: '/api/v1/inventario/consumos', payload: cuerpo,
+    headers: {'content-type': 'application/octet-stream', cookie: `innovatech_session=${S.admin.token}`, origin: config.origin,
+      'x-csrf-token': S.admin.csrf}});
   assert.equal(r.statusCode, 413, r.body);
   assert.equal(JSON.parse(r.body).code, 'SOLICITUD_DEMASIADO_GRANDE');
+  // Sin sesión, la ruta la rechaza antes de leer el cuerpo (exigir sesión en el filtro de rutas, David, 2026-11-28).
+  const sin = await app.inject({method: 'POST', url: '/api/v1/inventario/consumos', payload: cuerpo,
+    headers: {'content-type': 'application/octet-stream'}});
+  assert.equal(sin.statusCode, 401, sin.body);
+  assert.equal(JSON.parse(sin.body).code, 'SESION_REQUERIDA');
 });
 
 test('historial y estadísticas derivados de órdenes reales; cursores ligados a sus filtros', async () => {

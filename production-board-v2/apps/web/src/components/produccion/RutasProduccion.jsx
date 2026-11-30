@@ -1,36 +1,28 @@
 import { useState } from 'react';
 import { salirConGuarda } from '@/lib/guardaSalida';
-import { Route as RouteIcon, Workflow, GitBranch, Gauge, ClipboardList, MapPin, Package, FlaskConical } from 'lucide-react';
+import { Route as RouteIcon, Workflow, GitBranch, Package, FlaskConical, Info } from 'lucide-react';
 import { useApiQuery } from '@/lib/useApi';
 import { cn } from '@/lib/utils';
 import RutasLista from './rutas/RutasLista';
 import EditorRuta from './rutas/EditorRuta';
 import VersionesRuta from './rutas/VersionesRuta';
-import EstacionesLineas from './rutas/EstacionesLineas';
 import RuteoCatalogo from './rutas/RuteoCatalogo';
 import RecetasCatalogo from './rutas/RecetasCatalogo';
-import SupervisionRutas from './rutas/SupervisionRutas';
-import DetallePartida from './rutas/DetallePartida';
 import { estadoConsulta, usePermisosRutas } from './rutas/comun';
 
-// Rutas de producción, estaciones y líneas. Todo se lee y se escribe con el API (/api/v1/produccion/{rutas,estaciones,
-// lineas,ruteo}); la autorización es del servidor (produccion.leer para leer, produccion.configurar para editar). Los
-// «estados simulados» y el perfil de demostración del prototipo se retiraron: los estados de carga, error, vacío y sin
-// permiso son los reales de cada consulta.
-//  - `canInspect` (perfil simulado de Producción) ya no controla nada aquí; se conserva en la firma por compatibilidad.
-//  - `model` (modelo de flujo de Producción) alimenta la Supervisión; `onOpenInventarios` abre Inventarios.
+// Rutas de producción (SPEC-PRODUCCION RP-35): Rutas, Editor de rutas, Versiones, Ruteo del catálogo y Recetas. Todo se lee y se
+// escribe con el API (/api/v1/produccion/{rutas,ruteo,recetas}); la autorización es del servidor (produccion.leer para leer,
+// produccion.configurar para editar). Las estaciones y líneas se editan solo en Configuración › Estaciones (D-P5); la
+// supervisión pasó a Capacidad (D-P4) y el detalle de partida al detalle de la unidad (D-P6).
 const SUB_TABS = [
   { id: 'rutas', label: 'Rutas', icon: RouteIcon },
   { id: 'editor', label: 'Editor de rutas', icon: Workflow },
   { id: 'versiones', label: 'Versiones', icon: GitBranch },
-  { id: 'estaciones', label: 'Estaciones y líneas', icon: MapPin },
   { id: 'ruteo', label: 'Ruteo del catálogo', icon: Package },
   { id: 'recetas', label: 'Recetas', icon: FlaskConical },
-  { id: 'supervision', label: 'Supervisión de trabajo en proceso', icon: Gauge },
-  { id: 'detalle', label: 'Detalle de partida', icon: ClipboardList },
 ];
 
-const RutasProduccion = ({ canInspect, onOpenInventarios, model }) => {
+const RutasProduccion = ({ onConfigurar }) => {
   const { puedeEditar } = usePermisosRutas();
   const [sub, setSub] = useState('rutas');
   const [editId, setEditId] = useState(null); // ruta abierta en el editor desde el listado
@@ -74,6 +66,12 @@ const RutasProduccion = ({ canInspect, onOpenInventarios, model }) => {
         })}
       </div>
 
+      <div className="flex shrink-0 items-center gap-2 border-b bg-sky-50/60 px-4 py-2 text-[12.5px] text-sky-950 sm:px-5" data-testid="rutas-aviso-estaciones">
+        <Info className="h-3.5 w-3.5 shrink-0 text-sky-700" aria-hidden="true" />
+        <span className="flex-1">Las estaciones y líneas se editan en Configuración.</span>
+        {onConfigurar && <button type="button" className="font-medium text-primary hover:underline" onClick={() => salirConGuarda(() => onConfigurar('estaciones'))}>Ir a Estaciones</button>}
+      </div>
+
       <div className="flex min-h-0 flex-1 flex-col">
         {estado || (
           <>
@@ -95,11 +93,8 @@ const RutasProduccion = ({ canInspect, onOpenInventarios, model }) => {
             )}
           </>
         )}
-        {sub === 'estaciones' && <EstacionesLineas onChanged={rutas.reload} />}
         {sub === 'ruteo' && <RuteoCatalogo onChanged={rutas.reload} />}
         {sub === 'recetas' && <RecetasCatalogo />}
-        {sub === 'supervision' && <SupervisionRutas model={model} />}
-        {sub === 'detalle' && <DetallePartida onOpenInventarios={onOpenInventarios} />}
       </div>
     </div>
   );

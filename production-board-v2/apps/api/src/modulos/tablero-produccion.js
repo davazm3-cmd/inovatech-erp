@@ -22,7 +22,7 @@ const filtros = z.strictObject({q: z.string().trim().max(200).default(''),
   clinica: z.union([uuid,z.literal('independiente')]).optional(), unidad: uuid.optional(), estacion: z.string().min(1).max(80).optional(), orden: uuid.optional(),
   sla: z.enum(['all','ok','en-riesgo','incumplido','cumplido']).default('all'),
   solo_incorporadas: z.boolean().default(false), entregadas: z.boolean().default(false), solo_prioritarias: z.boolean().default(false), solo_hoy: z.boolean().default(false),
-  vista: z.enum(['tablero','riesgo','inspeccion','restricciones']).default('tablero'),
+  vista: z.enum(['tablero','riesgo','inspeccion']).default('tablero'),
   inspeccion: z.enum(['pendiente','hoy','alta','bloqueados','liberadas','logistica']).default('pendiente')});
 
 export async function registrar({app,pool,config}) {

@@ -1,13 +1,12 @@
 // Fase 2 · vista móvil (390 px): las secciones nuevas no desbordan la página en horizontal.
 import assert from 'node:assert/strict';
 import { chromium, abrir, DIR } from './pw.mjs';
+import { abrirModulo } from '../_modulos.mjs';
 const browser = await chromium.launch({ headless: true });
 const ok = (m) => console.log(`✔ ${m}`);
 try {
   const { page, errores } = await abrir(browser, 'admin-lab', { width: 390, height: 844 });
-  const boton = page.getByRole('button', { name: 'Configuración', exact: true });
-  await boton.scrollIntoViewIfNeeded();
-  await boton.click();
+  await abrirModulo(page, 'Configuración');
   for (const [cat, region] of [['Estaciones y rutas', 'Estaciones del flujo productivo'], ['Nómina por destajo', 'Tarifas por destajo'], ['Equipos y activos', 'Mantenimiento preventivo']]) {
     await page.getByRole('button', { name: 'Categorías' }).click();
     await page.locator('.fixed.inset-0').getByRole('button', { name: cat, exact: true }).click();

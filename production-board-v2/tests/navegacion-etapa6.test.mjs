@@ -8,7 +8,8 @@
 //    guardar (los permisos de escritura coinciden con los del servidor) y a los demás les da la línea corta;
 //  · H-108: el módulo activo lleva aria-current="page";
 //  · H-113: el estado vacío de Órdenes distingue «sin órdenes», «sin coincidencias» y «estado general vacío»;
-//  · AUD-101: barra completa en Producción y Órdenes, compacta y plegable en los demás, con la preferencia por persona;
+//  · D-P14 (SPEC-PRODUCCION, retira AUD-101): la barra solo va en Producción, sin botón Desplegar / Compactar ni preferencia;
+//    compacta al hacer scroll y en el teléfono (AUD-128);
 //  · H-44: la barra desplazable cuenta lo que queda fuera de vista y convierte la rueda de Firefox (líneas) a píxeles.
 import assert from 'node:assert/strict';
 import { test, before, after } from 'node:test';
@@ -49,8 +50,8 @@ async function pestanasDe(ruta) {
   return [...bloque[1].matchAll(/\{ id: '([^']+)'/g)].map((m) => m[1]);
 }
 
-test('H-45 · las pestañas que acepta la dirección son las de cada página (Producción: las 13)', async () => {
-  // Restos de la etapa 6 (H-45): Producción restaura sus 13 pestañas; la que llega por la dirección se abre sin el filtro de la
+test('H-45 · las pestañas que acepta la dirección son las de cada página (Producción: las 11)', async () => {
+  // Restos de la etapa 6 (H-45): Producción restaura sus 11 pestañas (SPEC-PRODUCCION RP-03 retiró Restricciones y Detalle de orden); la que llega por la dirección se abre sin el filtro de la
   // navegación rápida (ProduccionPage, `desdeDireccion`).
   const paginas = {
     equipos: 'components/equipos/EquiposPage.jsx', logistica: 'components/logistica/LogisticaPage.jsx',
@@ -59,7 +60,7 @@ test('H-45 · las pestañas que acepta la dirección son las de cada página (Pr
     produccion: 'components/produccion/ProduccionPage.jsx',
   };
   for (const [modulo, ruta] of Object.entries(paginas)) assert.deepEqual(nav.PESTANAS[modulo], await pestanasDe(ruta), `${modulo}: misma lista que TABS`);
-  assert.equal(nav.PESTANAS.produccion.length, 13);
+  assert.equal(nav.PESTANAS.produccion.length, 11);
   const pagina = await readFile('apps/web/src/components/produccion/ProduccionPage.jsx', 'utf8');
   assert.match(pagina, /quickNav\.desdeDireccion && TABS\.some/, 'la pestaña de la dirección se abre tal cual');
   const tablero = await readFile('apps/web/src/pages/DashboardPage.jsx', 'utf8');
@@ -70,8 +71,11 @@ test('H-45 · las pestañas que acepta la dirección son las de cada página (Pr
 
 test('H-45 · positivo: la dirección abre el módulo y la pestaña que la sesión puede abrir', () => {
   assert.deepEqual(nav.leerDireccion('?modulo=produccion&pestana=capacidad', COORD), { module: 'produccion', tab: 'capacidad' });
-  for (const t of ['inspeccion', 'no-conformidades', 'historial', 'orden']) {
+  for (const t of ['inspeccion', 'no-conformidades', 'historial']) {
     assert.deepEqual(nav.leerDireccion(`?modulo=produccion&pestana=${t}`, COORD), { module: 'produccion', tab: t }, `restos de H-45: ${t} se restaura`);
+  }
+  for (const t of ['restricciones', 'orden']) {
+    assert.deepEqual(nav.leerDireccion(`?modulo=produccion&pestana=${t}`, COORD), { module: 'produccion', tab: null }, `SPEC-PRODUCCION RP-03: ${t} ya no es pestaña`);
   }
   assert.deepEqual(nav.leerDireccion('?modulo=inventarios&pestana=existencias', ALMACEN), { module: 'inventarios', tab: 'existencias' });
   assert.deepEqual(nav.leerDireccion('?modulo=finanzas&pestana=nomina', PAGOS), { module: 'finanzas', tab: 'nomina' });
@@ -180,7 +184,7 @@ test('H-49 · los ajustes pendientes llevan el nombre de Configuración, su cate
   assert.deepEqual(p.map((x) => [x.clave, x.nombre, x.categoria, x.categoriaNombre]), [
     ['produccion.capacidad', 'Capacidad y estándares por estación', 'estaciones', 'Estaciones y rutas'],
     ['produccion.plazos', 'Plazos sugeridos de compromiso', 'estaciones', 'Estaciones y rutas'],
-    ['produccion.restricciones', 'Restricción y saturación', 'estaciones', 'Estaciones y rutas'],
+    ['produccion.restricciones', 'Cuello de botella y saturación', 'estaciones', 'Estaciones y rutas'],
     ['laboratorio.operacion', 'Parámetros de operación: inicio de semana', 'laboratorio', 'Laboratorio'],
   ]);
   for (const x of p) {
@@ -243,69 +247,36 @@ test('H-113 · estado vacío del Tablero de Flujo: filtros sin resultado, sin ó
   assert.equal(vacios.estadoVacioTablero({ total: 0, hayFiltros: false, hayOrdenes: null }), 'sin-unidades', 'sin saberlo no dice que no hay órdenes');
 });
 
-// ── AUD-101 ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+// ── D-P14 y AUD-128 ──────────────────────────────────────────────────────────────────────────────────────────────────────────
 
-test('AUD-101 · completa en Producción y Órdenes; compacta y plegable en los demás según la preferencia', () => {
-  assert.deepEqual(barraEj.modoBarra('ordenes', { desplegada: false }), { compacta: false, plegable: false });
-  assert.deepEqual(barraEj.modoBarra('produccion', { desplegada: false }), { compacta: false, plegable: false });
-  assert.deepEqual(barraEj.modoBarra('produccion', { scrollCompacto: true }), { compacta: true, plegable: false }, 'Producción conserva el modo compacto al hacer scroll');
-  assert.deepEqual(barraEj.modoBarra('ordenes', { scrollCompacto: true }), { compacta: false, plegable: false });
-  for (const m of ['inventarios', 'finanzas', 'equipos', 'logistica', 'dentistas', 'configuracion', 'inteligencia-negocios', 'cuenta']) {
-    assert.deepEqual(barraEj.modoBarra(m, {}), { compacta: true, plegable: true }, `${m}: compacta de fábrica`);
-    assert.deepEqual(barraEj.modoBarra(m, { desplegada: true }), { compacta: false, plegable: true }, `${m}: desplegada por preferencia`);
-  }
+// SPEC-PRODUCCION D-P14 (2026-11-28): la barra solo se muestra en Producción, donde nunca fue plegable; se borró el botón
+// Desplegar / Compactar y la preferencia por persona (AUD-101). Producción la compacta al hacer scroll (`compact`).
+test('D-P14 · la barra no tiene botón Desplegar / Compactar; `compact` elige el modo', () => {
+  assert.equal(barraEj.modoBarra, undefined, 'sin modo plegable');
+  assert.equal(barraEj.leerPreferenciaBarra, undefined, 'sin preferencia por persona');
+  assert.equal(barraEj.guardarPreferenciaBarra, undefined);
+  const kpis = [{ id: 'throughput', label: 'Producción diaria', hint: 'h', display: '3' }, { id: 'wip', label: 'Trabajo en proceso', hint: 'h', display: '9' }];
+  const compacta = renderToStaticMarkup(React.createElement(barraEj.default, { kpis, compact: true, plegable: true, onAlternar: () => {} }));
+  assert.match(compacta, /data-modo="compacta"/);
+  assert.doesNotMatch(compacta, /barra-ejecutiva-alternar|Desplegar|Compactar/, 'sin botón aunque se pida plegable');
+  const completa = renderToStaticMarkup(React.createElement(barraEj.default, { kpis, compact: false }));
+  assert.match(completa, /data-modo="completa"/);
+  assert.doesNotMatch(completa, /barra-ejecutiva-alternar/);
 });
 
-// AUD-128 (2026-10-08): en el teléfono (menos de 768 px) la barra va compacta en todos los módulos, también Órdenes y Producción,
-// sin botón para desplegarla; en escritorio, como AUD-101.
-test('AUD-128 · teléfono: compacta y fija en todos los módulos (también Órdenes y Producción); el escritorio no cambia', () => {
+// AUD-128 (2026-10-08): en el teléfono (menos de 768 px) la barra va compacta.
+test('AUD-128 · teléfono: la consulta de ancho no cambia y la barra compacta no lleva botón', () => {
   assert.equal(barraEj.CONSULTA_TELEFONO, '(max-width: 767.98px)');
-  for (const m of ['ordenes', 'produccion']) {
-    for (const opciones of [{}, { desplegada: true }, { scrollCompacto: false }]) {
-      assert.deepEqual(barraEj.modoBarra(m, { ...opciones, telefono: true }), { compacta: true, plegable: false, fija: true }, `${m} en el teléfono`);
-    }
-    assert.equal(barraEj.modoBarra(m, { telefono: false }).compacta, false, `${m} en escritorio: completa`);
-  }
-  for (const m of ['inventarios', 'finanzas', 'configuracion']) {
-    assert.deepEqual(barraEj.modoBarra(m, { desplegada: true, telefono: true }), { compacta: true, plegable: true, fija: true }, `${m}: la preferencia no despliega en el teléfono`);
-  }
-  const kpis = [{ id: 'wip', label: 'Trabajo en Proceso', hint: 'x', display: '3', value: 3 }];
-  const fija = renderToStaticMarkup(React.createElement(barraEj.default, { kpis, compact: true, plegable: false, fija: true }));
-  assert.match(fija, /data-modo="compacta"/);
-  assert.doesNotMatch(fija, /barra-ejecutiva-alternar/, 'sin botón para desplegarla');
-  const plegableFija = renderToStaticMarkup(React.createElement(barraEj.default, { kpis, compact: true, plegable: true, fija: true, onAlternar: () => {} }));
-  assert.doesNotMatch(plegableFija, /barra-ejecutiva-alternar/);
-  const escritorio = renderToStaticMarkup(React.createElement(barraEj.default, { kpis, compact: true, plegable: true, onAlternar: () => {} }));
-  assert.match(escritorio, /barra-ejecutiva-alternar/, 'en escritorio el botón sigue');
-});
-
-test('AUD-101 · la preferencia se guarda por persona en el navegador y sin almacenamiento cae en compacta', () => {
   const previo = globalThis.window;
-  const datos = new Map();
   try {
-    globalThis.window = { localStorage: { getItem: (k) => datos.get(k) ?? null, setItem: (k, v) => datos.set(k, v) } };
-    assert.equal(barraEj.leerPreferenciaBarra('a'), false, 'de fábrica, compacta');
-    barraEj.guardarPreferenciaBarra('a', true);
-    assert.equal(barraEj.leerPreferenciaBarra('a'), true);
-    assert.equal(barraEj.leerPreferenciaBarra('b'), false, 'la preferencia de otra persona no se comparte');
-    barraEj.guardarPreferenciaBarra('a', false);
-    assert.equal(barraEj.leerPreferenciaBarra('a'), false);
-    globalThis.window = { localStorage: { getItem: () => { throw new Error('bloqueado'); }, setItem: () => { throw new Error('bloqueado'); } } };
-    assert.equal(barraEj.leerPreferenciaBarra('a'), false);
-    assert.doesNotThrow(() => barraEj.guardarPreferenciaBarra('a', true));
+    globalThis.window = { matchMedia: (q) => ({ matches: q === barraEj.CONSULTA_TELEFONO, addEventListener() {}, removeEventListener() {} }) };
+    const kpis = [{ id: 'wip', label: 'Trabajo en Proceso', hint: 'x', display: '3', value: 3 }];
+    const tel = renderToStaticMarkup(React.createElement(barraEj.default, { kpis, compact: false }));
+    assert.match(tel, /data-modo="compacta"/, 'en el teléfono va compacta aunque se pida completa');
+    assert.doesNotMatch(tel, /barra-ejecutiva-alternar/);
   } finally {
     globalThis.window = previo;
   }
-});
-
-test('AUD-101 · render: botón para desplegar solo donde es plegable, con aria-expanded', () => {
-  const kpis = [{ id: 'throughput', label: 'Producción diaria', hint: 'h', display: '3' }, { id: 'wip', label: 'Trabajo en proceso', hint: 'h', display: '9' }];
-  const plegable = renderToStaticMarkup(React.createElement(barraEj.default, { kpis, compact: true, plegable: true, onAlternar: () => {} }));
-  assert.match(plegable, /data-modo="compacta"/);
-  assert.match(plegable, /aria-expanded="false"[^>]*aria-label="Desplegar la barra de indicadores"|aria-label="Desplegar la barra de indicadores"[^>]*aria-expanded="false"/);
-  const completa = renderToStaticMarkup(React.createElement(barraEj.default, { kpis, compact: false, plegable: false }));
-  assert.match(completa, /data-modo="completa"/);
-  assert.doesNotMatch(completa, /barra-ejecutiva-alternar/, 'en Producción y Órdenes no se pliega');
 });
 
 // ── H-44 ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────

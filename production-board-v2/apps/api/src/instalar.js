@@ -10,7 +10,7 @@ import {crearReglasDeFabrica} from './avisos-catalogo.js';
 import {asegurarUsuarioSistema} from './usuario-sistema.js';
 import {crearTerminacionesDeFabrica} from './terminaciones-fabrica.js';
 import {crearZonasDeFabrica} from './zonas-fabrica.js';
-import {AJUSTES_DE_FABRICA, MOTIVO_AJUSTES_FABRICA, validarAjustesDeFabrica} from './ajustes-fabrica.js';
+import {AJUSTES_DE_FABRICA, motivoDeFabrica, validarAjustesDeFabrica} from './ajustes-fabrica.js';
 import {crearLineaBarrasDeFabrica} from './lineas-fabrica.js';
 
 // Instalación de un laboratorio real (o de uno de desarrollo sin datos de ejemplo), como dueño y en una sola transacción,
@@ -95,7 +95,7 @@ export async function instalar(config, {adminNombre, adminSubject, adminCorreo =
       await c.query(`INSERT INTO operations(laboratory_id,actor_id,operation_id,command,request_hash,status,http_status,result)
         VALUES($1,$2,$3,'guardarConfiguracion',$4,'confirmed',200,$5)`, [lab, admin, op, `instalar-${op}`, {operation_id: op}]);
       await c.query('INSERT INTO settings_versions(laboratory_id,scope,revision,payload,actor_id,operation_id,reason) VALUES($1,$2,1,$3,$4,$5,$6)',
-        [lab, scope, payload, admin, op, MOTIVO_AJUSTES_FABRICA]);
+        [lab, scope, payload, admin, op, motivoDeFabrica(scope)]);
       await c.query('INSERT INTO settings_current(laboratory_id,scope,revision) VALUES($1,$2,1)', [lab, scope]);
     }
 

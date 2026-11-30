@@ -94,7 +94,7 @@ const EJEMPLOS = {
   'logistica.alertas': { horas_bulto_sin_ubicar: 4, horas_en_ruta_sin_acuse: 8, horas_efectivo_en_custodia: 24, horas_riesgo_entrega: 6, dias_recoleccion_sin_vincular: 1 },
   'logistica.transito': { minutos_por_zona: { norte: 95, centro: 40, sur: 120 }, minutos_por_defecto: null },
   'inventario.costeo': { metodo: 'promedio_ponderado', moneda: 'MXN' },
-  'inventario.caducidad': { ventana_dias: 90, umbral_critico_dias: 30, categorias_sin_caducidad: [] },
+  'inventario.caducidad': { categorias_sin_caducidad: ['aleaciones'] },
   'inventario.reservas': { dias_sin_avance: 15 },
   'inventario.reorden': { dias_historial_consumo: 30, critico_pct_minimo: 50 },
   'inventario.conteos': { requiere_aprobacion: true, aprobador_distinto: false, tolerancia_pct: 0, conteo_ciego: false },
@@ -111,7 +111,7 @@ const EJEMPLOS = {
     { categoria: null, articulo: 'SKU-ZIR-DISCO', criterio: 'Disco sellado (ejemplo)', requiere_evaluacion: false, metodo_medicion: 'conteo' },
   ] },
   'inteligencia.tablero': {
-    periodo_default: 'mes', ventana_clientes_activos_dias: 90, muestra_minima: 5, dias_por_caducar: 90, semanas_base_pronostico: 4, cobertura_minima_pct: 90,
+    periodo_default: 'mes', ventana_clientes_activos_dias: 90, muestra_minima: 5, semanas_base_pronostico: 4, cobertura_minima_pct: 90,
     umbrales: { retrabajo_wip_pct: 5, tasa_retrabajo_linea_pct: { advertencia: 0, critico: 20 }, precision_pronostico_pct: { buena: 95, aceptable: 90 }, capacidad_libre_minima_up: 10 },
   },
   'inteligencia.alertas': {
@@ -223,8 +223,10 @@ test('la validación de cliente rechaza lo que el servidor rechazaría (sin envi
   for (const limites of [[30, 30, 90], [], [30, 'x'], [0, 30]]) assert.deepEqual(Object.keys(errores('finanzas.aging', { limites_dias: limites })), ['limites_dias'], JSON.stringify(limites));
   const { otros: _otros, ...sinOtros } = EJEMPLOS['finanzas.estimaciones_flujo'].material_pct_por_linea;
   assert.deepEqual(Object.keys(errores('finanzas.estimaciones_flujo', { ...EJEMPLOS['finanzas.estimaciones_flujo'], material_pct_por_linea: sinOtros })), ['material_pct_por_linea']);
-  // Inventarios: el umbral crítico no supera la ventana de caducidad.
-  assert.deepEqual(Object.keys(errores('inventario.caducidad', { ventana_dias: 30, umbral_critico_dias: 40 })), ['umbral_critico_dias']);
+  // Inventarios (CX-01): sin ventana ni umbral de caducidad (el servidor rechaza campos ajenos y categorías repetidas).
+  assert.deepEqual(seccion('inventario.caducidad').fields.map((f) => f.id), ['categorias_sin_caducidad']);
+  assert.equal(registrados.get('inventario.caducidad').esquema.safeParse({ categorias_sin_caducidad: ['a', 'a'] }).success, false);
+  assert.equal(registrados.get('inventario.caducidad').esquema.safeParse({ ventana_dias: 90, categorias_sin_caducidad: [] }).success, false);
   // Inteligencia: rango de inactividad inexistente, rangos con hueco y rango abierto que no es el último.
   const alertas = EJEMPLOS['inteligencia.alertas'];
   assert.deepEqual(Object.keys(errores('inteligencia.alertas', { ...alertas, reglas: { ...alertas.reglas, clientes_inactivos: { ...alertas.reglas.clientes_inactivos, rango: 'x' } } })),

@@ -15,6 +15,7 @@ import {existsSync, readFileSync, statSync} from 'node:fs';
 import {extname, join, normalize} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {chromium} from 'playwright';
+import {abrirModulo} from './_modulos.mjs';
 
 const env = process.env;
 if (!/^innovatech_erp_local_test_[a-z0-9_]{1,40}$/.test(env.ERP_DB_NAME || '')) throw new Error('Exige ERP_DB_NAME=innovatech_erp_local_test_<caso>.');
@@ -61,7 +62,7 @@ async function abrir() {
   await page.goto(`${BASE}/`);
   const nav = page.locator('nav[aria-label="Módulos principales"]');
   await nav.getByRole('button').first().waitFor({timeout: 30000});
-  const modulo = name => nav.getByRole('button', {name, exact: true});
+  const modulo = name => abrirModulo(page, name);
   estado.documentos = 0;
   return {context, page, estado, modulo, errores};
 }
@@ -75,7 +76,7 @@ test('a) sin cambios: se recarga sola una vez y, si la parte sigue faltando, mue
   try {
     await cargaLista(page);
     estado.faltan.add('FinanzasPage');
-    await modulo('Finanzas').click();
+    await modulo('Finanzas');
     await aviso(page).waitFor({timeout: 30000});
     await quieto(page);
     assert.equal(estado.documentos, 1, 'una sola recarga');
@@ -139,7 +140,7 @@ test('c) texto escrito en un formulario sin marca propia (Finanzas): no se recar
     await campo.fill('texto de Finanzas');
     await campo.evaluate(el => {window.__campo = el;}); // del localizador, no del foco (ver caso b)
     estado.faltan.add('LogisticaPage');
-    await modulo('Logística').click();
+    await modulo('Logística');
     await aviso(page).waitFor({timeout: 30000});
     await quieto(page);
     assert.equal(estado.documentos, 0, 'no se recargó');
@@ -154,15 +155,15 @@ test('c) texto escrito en un formulario sin marca propia (Finanzas): no se recar
 test('d) tras escribir en un buscador y un cambio de módulo que termina bien, la siguiente falla sí se recarga sola', {timeout: 300000}, async () => {
   const {context, page, estado, modulo} = await abrir();
   try {
-    await modulo('Configuración').click();
+    await modulo('Configuración');
     await page.getByPlaceholder('Buscar configuración…').fill('precios');
-    await modulo('Finanzas').click();
+    await modulo('Finanzas');
     // El cambio de módulo es una transición: la dirección cambia antes de que el módulo nuevo esté montado. Se espera a ver
     // Finanzas (sus pestañas), es decir, a que el cambio termine bien.
     await page.locator('#contenido [role="tab"]').filter({hasText: 'Resumen y tendencia'}).waitFor({timeout: 30000});
     estado.faltan.add('LogisticaPage');
     const recarga = page.waitForEvent('load', {timeout: 30000});
-    await modulo('Logística').click();
+    await modulo('Logística');
     await recarga;
     await aviso(page).waitFor({timeout: 30000}); // tras la recarga la parte sigue faltando: aviso, sin ciclo
     await quieto(page);
@@ -173,7 +174,7 @@ test('d) tras escribir en un buscador y un cambio de módulo que termina bien, l
 test('e) borrador en Configuración: cerrar la pestaña pide confirmación', {timeout: 300000}, async () => {
   const {context, page, modulo} = await abrir();
   try {
-    await modulo('Configuración').click();
+    await modulo('Configuración');
     await page.getByRole('complementary').filter({has: page.getByPlaceholder('Buscar configuración…')}).getByRole('button', {name: 'Laboratorio', exact: true}).click();
     const nombre = page.getByRole('region', {name: 'Datos generales'}).getByLabel('Nombre del laboratorio');
     await nombre.waitFor();

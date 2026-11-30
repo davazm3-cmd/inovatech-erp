@@ -11,6 +11,7 @@ import assert from 'node:assert/strict';
 import pg from 'pg';
 import {chromium} from 'playwright';
 
+import {abrirModulo} from './_modulos.mjs';
 const env = process.env;
 const DB = env.ERP_DB_NAME || '';
 if (!/^innovatech_erp_local_test_[a-z0-9_]{1,40}$/.test(DB)) throw new Error('Exige ERP_DB_NAME=innovatech_erp_local_test_<caso> (nunca la base de trabajo).');
@@ -138,7 +139,7 @@ test('Interfaz · Administración invita al técnico, le entrega el enlace y él
       'Idempotency-Key': crypto.randomUUID()}, body: JSON.stringify({expected_revision: a.revision, payload: {invitar_usuarios: true, verificacion_automatica: false}, reason: 'Prueba de alta por invitación'})})).status;
   });
   assert.equal(pol, 200);
-  await page.getByRole('button', {name: 'Configuración', exact: true}).click();
+  await abrirModulo(page, 'Configuración');
   await page.getByRole('complementary').filter({has: page.getByPlaceholder('Buscar configuración…')})
     .getByRole('button', {name: 'Usuarios, roles y permisos', exact: true}).click();
   const usuarios = page.getByRole('region', {name: 'Usuarios del laboratorio'});
@@ -183,7 +184,7 @@ test('Interfaz · Administración invita al técnico, le entrega el enlace y él
 
   // Administración lo ve dado de alta, con su cuenta vinculada, y la invitación vinculada.
   await page.reload();
-  await page.getByRole('button', {name: 'Configuración', exact: true}).click();
+  await abrirModulo(page, 'Configuración');
   await page.getByRole('complementary').filter({has: page.getByPlaceholder('Buscar configuración…')})
     .getByRole('button', {name: 'Usuarios, roles y permisos', exact: true}).click();
   const fila = page.getByRole('region', {name: 'Usuarios del laboratorio'}).getByRole('row').filter({hasText: 'Jorge Rivas · Técnico invitado SINTÉTICO'});

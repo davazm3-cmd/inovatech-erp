@@ -102,7 +102,6 @@ export const frecuenciaTexto = (p) => `Cada ${p.frequency_value} ${FRECUENCIA_UN
 export const CONCEPTO_COSTO = {
   refaccion: 'Refacción',
   mano_obra: 'Mano de obra',
-  servicio_externo: 'Servicio externo',
   otro: 'Otro',
 };
 

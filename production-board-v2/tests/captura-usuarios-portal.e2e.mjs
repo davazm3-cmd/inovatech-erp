@@ -5,6 +5,7 @@ import {chromium} from 'playwright';
 import {owner,config,USERS} from '../apps/api/test-erp/helpers.js';
 import {createApp} from '../apps/api/src/app.js';
 
+import {abrirModulo} from './_modulos.mjs';
 const env=process.env;
 if(!/^innovatech_erp_local_test_[a-z0-9_]{1,40}$/.test(env.ERP_DB_NAME??'')||!/^302[1-9]$/.test(env.ERP_WEB_PORT??'')||!env.ERP_OIDC_PORT)
  throw new Error('CA-028 navegador exige base, web y OIDC desechables del arnés.');
@@ -20,7 +21,7 @@ async function login(browser,user){
  return{page,errors};
 }
 async function usuarios(page){
- await page.goto(base+'/');await page.getByRole('button',{name:'Configuración',exact:true}).click();
+ await page.goto(base+'/');await abrirModulo(page,'Configuración');
  await page.getByRole('navigation',{name:'Categorías de configuración'}).getByRole('button',{name:'Usuarios, roles y permisos'}).click();
  const section=page.getByRole('region',{name:'Usuarios del portal'});await section.getByRole('button',{name:'Invitar al portal'}).waitFor();return section;
 }

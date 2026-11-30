@@ -5,6 +5,7 @@ import {chromium} from 'playwright';
 import pg from 'pg';
 import {cargarConfig,ownerDb,LAB_ID} from '../apps/api/src/config.js';
 
+import {abrirModulo} from './_modulos.mjs';
 // Configuración › Catálogos técnicos › Conceptos de captura (David, 2026-10-18): Administración da de alta un concepto en dos
 // pasos (decisión de David, 2026-10-21, R-62): nombre, tipo, unidad y precio; después el resto en el editor completo. La lista
 // lo marca «Listo para capturar» y una edición guarda la versión 3 sin perder campos.
@@ -20,7 +21,7 @@ test('Conceptos de captura: alta en dos pasos, estado en la lista y nueva versi�
   await page.goto(base+'/');await page.getByRole('button',{name:'Iniciar sesión',exact:true}).click();
   await page.waitForURL(u=>u.port===String(env.ERP_OIDC_PORT));await page.fill('#username','admin-lab');
   await page.fill('#password','Sintetico-local-123!');await page.click('#kc-login');await page.waitForURL(u=>u.toString().startsWith(base));
-  await page.getByRole('button',{name:'Configuración',exact:true}).click();
+  await abrirModulo(page,'Configuración');
   await page.getByRole('navigation',{name:'Categorías de configuración'}).getByRole('button',{name:'Catálogos técnicos'}).click();
   const zona=page.getByTestId('conceptos-captura');await zona.waitFor();
   assert.match(await page.getByTestId('aviso-datos-conceptos-captura').innerText(),/Nada viene precargado/);

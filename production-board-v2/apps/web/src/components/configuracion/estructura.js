@@ -129,7 +129,7 @@ export const CATEGORIAS = [
   ...CAPTURA_CATEGORIAS,
   {
     id: 'mi-cuenta', label: 'Mi cuenta', icon: 'UserRound',
-    description: 'Tu perfil, preferencias personales y sesión dentro del laboratorio.',
+    description: 'Tu perfil y tu sesión dentro del laboratorio.',
     sections: [{ id: 'mi-cuenta', kind: 'vista', view: 'mi-cuenta', plain: true }],
   },
   {
@@ -359,32 +359,32 @@ export const CATEGORIAS = [
         ],
       },
       {
-        id: 'restricciones', kind: 'ambito', scope: 'produccion.restricciones', title: 'Restricción y saturación',
-        description: 'Pesos del índice de restricción, umbrales de saturación y meta de entregas a tiempo.',
+        id: 'restricciones', kind: 'ambito', scope: 'produccion.restricciones', title: 'Cuello de botella y saturación',
+        description: 'Pesos del índice de cuello de botella, umbrales de saturación y meta de entregas a tiempo.',
         fields: [
-          { id: 'pesos', type: 'grupo', label: 'Pesos del índice de restricción (%)', fields: [['utilizacion', 'Utilización'], ['espera', 'Espera'], ['wip', 'Trabajo en proceso'], ['riesgo', 'Riesgo']].map(([id, label]) => ({ id, type: 'decimal', label, min: 0, max: 100, step: 1 })) },
+          { id: 'pesos', type: 'grupo', label: 'Pesos del índice de cuello de botella (%)', fields: [['utilizacion', 'Utilización'], ['espera', 'Espera'], ['wip', 'Trabajo en proceso'], ['riesgo', 'Riesgo']].map(([id, label]) => ({ id, type: 'decimal', label, min: 0, max: 100, step: 1 })) },
           { id: 'saturacion', type: 'grupo', label: 'Umbrales de saturación (%)', fields: [['normal', 'Normal'], ['alta', 'Alta'], ['saturada', 'Saturada']].map(([id, label]) => ({ id, type: 'int', label, min: 0, max: 1000 })) },
           { id: 'meta_otd', type: 'decimal', label: 'Meta de entregas a tiempo (%)', min: 0, max: 100, step: 0.5 },
         ],
       },
       {
         id: 'costos', kind: 'ambito', scope: 'produccion.costos', title: 'Costos de referencia del flujo',
-        description: 'Estimaciones operativas para el costo de demora, de espera, de retrabajo y de la restricción (no es contabilidad). Pesos MXN.',
+        description: 'Estimaciones operativas para el costo de demora, de espera, de retrabajo y del cuello de botella (no es contabilidad). Pesos MXN.',
         fields: [
           { id: 'costo_demora_up_dia', type: 'decimal', label: 'Costo de demora por UP y día', min: 0, max: 10000000, prefijo: '$', aplica: 'Lo usan los indicadores de Producción (costo de demora).' },
           { id: 'costo_hora_espera_wip', type: 'decimal', label: 'Costo por hora de espera del trabajo en proceso', min: 0, max: 10000000, prefijo: '$' },
           { id: 'margen_promedio_up', type: 'decimal', label: 'Margen promedio por UP', min: 0, max: 10000000, prefijo: '$' },
           { id: 'costo_retrabajo_up', type: 'decimal', label: 'Costo de retrabajo por UP', min: 0, max: 10000000, prefijo: '$' },
-          { id: 'costo_hora_restriccion', type: 'decimal', label: 'Costo por hora de la restricción', min: 0, max: 10000000, prefijo: '$' },
+          { id: 'costo_hora_restriccion', type: 'decimal', label: 'Costo por hora del cuello de botella', min: 0, max: 10000000, prefijo: '$' },
         ],
       },
       {
-        id: 'acciones-restriccion', kind: 'ambito', scope: 'produccion.acciones_restriccion', fuentes: ['estaciones'], title: 'Acciones sugeridas por restricción',
-        description: 'Qué proponer cuando una estación es la restricción (elevar, explotar o subordinar). El sistema solo las sugiere; no las ejecuta.',
+        id: 'acciones-restriccion', kind: 'ambito', scope: 'produccion.acciones_restriccion', fuentes: ['estaciones'], title: 'Acciones sugeridas por cuello de botella',
+        description: 'Qué proponer cuando una estación es el cuello de botella (elevar, explotar o subordinar). El sistema solo las sugiere; no las ejecuta.',
         fields: [
           {
             id: 'estaciones', type: 'registro', label: 'Acciones por estación', keyLabel: 'Estación', keyPattern: ESTACION, keyOptions: opcionesEstaciones,
-            aplica: 'Las muestra Producción cuando la estación es la restricción.',
+            aplica: 'Las muestra Producción cuando la estación es el cuello de botella.',
             value: {
               type: 'lista', agregar: 'Agregar acción', max: 10, vacio: 'Sin acciones para esta estación.', etiquetaFila: (f) => f.accion,
               fields: [
@@ -599,12 +599,9 @@ export const CATEGORIAS = [
       {
         id: 'caducidad', kind: 'ambito', scope: 'inventario.caducidad', fuentes: ['inventario'], title: 'Caducidad de lotes',
         datosLaboratorio: { texto: 'Qué categorías de artículos no caducan lo decide el laboratorio.', mientras: 'toda recepción exige fecha de caducidad.' },
-        description: 'Cuándo un lote se considera por caducar y cuándo es crítico (días antes del vencimiento, con la fecha del laboratorio).',
+        description: 'Qué categorías de artículos no piden fecha de caducidad al recibir un lote. El material no caduca: no hay aviso de caducidad.',
         nota: 'El control por lotes y caducidades es obligatorio en la recepción y las existencias nunca pueden ser negativas: no son ajustes configurables.',
         fields: [
-          { id: 'ventana_dias', type: 'int', label: 'Ventana «por caducar» (días)', min: 1, max: 730, afecta: 'inventarios', microcopy: 'Lotes con existencia que vencen dentro de estos días se marcan por caducar.', aplica: 'Lo aplica Inventarios en existencias, lotes y caducidades.' },
-          { id: 'umbral_critico_dias', type: 'int', label: 'Umbral crítico (días)', min: 0, max: 365, microcopy: 'Días antes del vencimiento desde los que el lote es crítico. No puede superar la ventana.',
-            validar: (p) => (Number.isInteger(p.ventana_dias) && Number.isInteger(p.umbral_critico_dias) && p.umbral_critico_dias > p.ventana_dias ? 'No puede superar la ventana «por caducar».' : null) },
           // D18 (David, 2026-10-04): «no caduca» explícito por categoría, distinto de «sin dato».
           { id: 'categorias_sin_caducidad', type: 'multi', label: 'Categorías que no caducan', max: 100, options: opcionesCategoriasInventario, afecta: 'inventarios',
             microcopy: 'Sus lotes pueden recibirse sin fecha y quedan «no caduca». Las demás categorías siguen exigiendo la fecha de caducidad.',
@@ -877,7 +874,6 @@ export const CATEGORIAS = [
           { id: 'periodo_default', type: 'select', label: 'Periodo por defecto', afecta: 'inteligencia-negocios', options: opciones(PERIODOS_BI), microcopy: 'Periodo con el que abre el tablero; cada usuario puede cambiarlo.', aplica: 'Lo usa Inteligencia al abrir el tablero.' },
           { id: 'ventana_clientes_activos_dias', type: 'int', label: 'Ventana de clientes activos (días)', min: 7, max: 730, microcopy: 'Un cliente es activo si tiene al menos una orden dentro de esta ventana.' },
           { id: 'muestra_minima', type: 'int', label: 'Muestra mínima por estación (pasos)', min: 1, max: 1000, microcopy: 'Por debajo de estos pasos, la calidad de una estación se presenta como muestra insuficiente.' },
-          { id: 'dias_por_caducar', type: 'int', label: 'Lotes por caducar (días)', min: 1, max: 730, microcopy: 'Ventana del indicador de Inteligencia; Inventarios usa la suya en «Caducidad de lotes».' },
           { id: 'semanas_base_pronostico', type: 'int', label: 'Semanas base del pronóstico', min: 1, max: 26, microcopy: 'Semanas completas que promedia el pronóstico semanal de producción.' },
           { id: 'cobertura_minima_pct', type: 'decimal', label: 'Cobertura mínima del dato (%)', min: 0, max: 100, step: 1, sufijo: '%', microcopy: 'Por debajo de esta cobertura, una fuente se marca en advertencia en «Salud del dato».' },
           {

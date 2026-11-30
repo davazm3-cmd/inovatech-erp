@@ -99,7 +99,7 @@ test('CA-205: una repetición y un retrabajo cuentan cada uno en su contador y l
  assert.equal(filaMes.porMotivo.find(m=>m.reason_code===REASONS.descuento).total,((filaPrevia?.porMotivo.find(m=>m.reason_code===REASONS.descuento))?.total??0)+1,'el descuento no pondera el conteo');
  assert.equal(trasRepeticion.repeticiones.total,trasRepeticion.repeticiones.porMes.reduce((a,m)=>a+m.total,0));
  const g=await create({count:1});await accept(g);const request=await incorporation(g),inc=await post(request.path,request.body);assert.equal(inc.status,200,JSON.stringify(inc.body));
- const technician=await sesion('tecnico'),quality=await sesion('calidad');
+ const technician=await sesion('tecnico'),quality=await sesion('admin');/* CX-04: el retrabajo sin no conformidad exige produccion.supervisar */
  const unit=async()=>(await owner.query("SELECT id,revision::text FROM production_units WHERE laboratory_id=$1 AND order_id=$2 AND status<>'entregada' ORDER BY id LIMIT 1",[config.labId,g.id])).rows[0];
  let u=await unit();const av=await http.post(technician,`/api/v1/produccion/unidades/${u.id}/avance`,{expected_revision:u.revision});assert.equal(av.status,200,JSON.stringify(av.body));
  u=await unit();const rw=await http.post(quality,'/api/v1/calidad/retrabajos',{unit_id:u.id,expected_revision:u.revision,origin:'inspeccion',reason:'Rehacer · SINTÉTICO S44-T3',to_node:1});assert.equal(rw.status,201,JSON.stringify(rw.body));

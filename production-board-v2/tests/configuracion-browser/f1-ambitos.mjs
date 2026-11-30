@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { chromium, abrir, irA, sql } from './pw.mjs';
+import { abrirModulo } from '../_modulos.mjs';
 const sufijo = Date.now().toString(36).slice(-5);
 const browser = await chromium.launch({ headless: true });
 const ok = (m) => console.log(`✔ ${m}`);
@@ -7,7 +8,7 @@ const vigente = (scope) => sql(`SELECT v.revision||' | '||v.payload::text||' | '
 const rev = (scope) => Number(sql(`SELECT revision FROM settings_current WHERE scope='${scope}'`));
 try {
   const { page, errores } = await abrir(browser, 'admin-lab');
-  await page.getByRole('button', { name: 'Configuración', exact: true }).click();
+  await abrirModulo(page, 'Configuración');
 
   // 1. Tres ámbitos de una categoría con un solo «Guardar cambios» (un motivo, una versión nueva por ámbito).
   await irA(page, 'Estaciones y rutas');
@@ -22,7 +23,7 @@ try {
   const diasFija = JSON.parse(sql("SELECT v.payload::text FROM settings_current s JOIN settings_versions v USING (laboratory_id,scope,revision) WHERE s.scope='produccion.plazos'")).dias_por_linea.fija === 10 ? 11 : 10;
   await plazos.getByLabel('Valor (días) · fija').fill(String(diasFija));
   await plazos.getByLabel('Alta').fill('0.9');
-  const restr = page.getByRole('region', { name: 'Restricción y saturación' });
+  const restr = page.getByRole('region', { name: 'Cuello de botella y saturación' });
   await restr.getByLabel('Meta de entregas a tiempo (%)').fill('96.5');
   await page.getByText('Tienes cambios sin guardar en 3 secciones').waitFor();
   await page.getByLabel('Motivo del cambio').fill(`Ajuste de producción ${sufijo}`);
@@ -65,7 +66,7 @@ try {
   assert.match(vigente('laboratorio.operacion'), /"dia_inicio_semana": "domingo"/);
   ok('laboratorio.operacion: inicio de semana domingo (BD)');
   await page.reload();
-  await page.getByRole('button', { name: 'Configuración', exact: true }).click();
+  await abrirModulo(page, 'Configuración');
   await irA(page, 'Laboratorio');
   assert.equal(await page.getByRole('region', { name: 'Parámetros de operación' }).getByLabel('Inicio de semana').inputValue(), 'domingo');
   ok('tras recargar, los valores persisten');

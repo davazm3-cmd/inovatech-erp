@@ -12,6 +12,7 @@ import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import pg from 'pg';
 import {chromium, firefox} from 'playwright';
+import {abrirModulo} from './_modulos.mjs';
 import {createServer} from 'vite';
 import {createApp} from '../apps/api/src/app.js';
 import {cargarConfig, ownerDb} from '../apps/api/src/config.js';
@@ -70,7 +71,7 @@ async function entrar() {
   await page.getByTestId('aviso-entorno').waitFor({timeout: 30000});
   return {context, page, errores};
 }
-const modulo = (page, nombre) => page.locator('nav[aria-label="Módulos principales"]').getByRole('button', {name: nombre, exact: true}).click();
+const modulo = (page, nombre) => abrirModulo(page, nombre);
 // Recuadro que debe llevar cada sección en una instalación nueva; null = la sección no está vacía (usuarios, avisos, bitácora…).
 function recuadroEsperado(s) {
   // La instalación deja la política de acceso con las invitaciones encendidas (2026-10-23): ya trae valor, sin recuadro.
