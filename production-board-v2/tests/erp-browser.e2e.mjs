@@ -252,6 +252,46 @@ test('coordinación: iniciar, regresar como retrabajo y adelantar con motivo', a
   await context.close();
 });
 
+test('CX-04: sin produccion.supervisar no se ofrece «Regresar a estación…»; quien supervisa sí', async () => {
+  const [u] = await q(`SELECT pu.code FROM production_units pu JOIN stations s ON s.id=pu.station_id WHERE pu.status='en_flujo' AND s.kind='operativa'
+    AND pu.node_ordinal>1 ORDER BY pu.unit_number LIMIT 1`);
+  const tec = await login('tecnico');
+  await irAProduccion(tec.page);
+  const tarjeta = tec.page.locator(`article[aria-label="Unidad de Producción ${u.code}"]`);
+  await tarjeta.waitFor();
+  await tarjeta.getByRole('button', {name: `Más acciones para ${u.code}`}).click();
+  await tec.page.getByRole('menuitem').first().waitFor();
+  assert.equal(await tec.page.getByRole('menuitem', {name: /Regresar a estación/}).count(), 0, 'técnico sin «Regresar a estación…»');
+  await tec.page.keyboard.press('Escape');
+  assert.deepEqual(tec.errores, []);
+  await tec.context.close();
+  const coord = await login('coordinador');
+  await irAProduccion(coord.page);
+  const t2 = coord.page.locator(`article[aria-label="Unidad de Producción ${u.code}"]`);
+  await t2.waitFor();
+  await t2.getByRole('button', {name: `Más acciones para ${u.code}`}).click();
+  await coord.page.getByRole('menuitem', {name: /Regresar a estación/}).waitFor();
+  assert.deepEqual(coord.errores, []);
+  await coord.context.close();
+});
+
+test('CX-04: «Crear retrabajo» sin no conformidad (Retrabajos) solo con produccion.supervisar; Calidad lo crea desde la NC', async () => {
+  const cal = await login('calidad');
+  await irAProduccion(cal.page);
+  await abrirVistaProduccion(cal.page, 'retrabajos');
+  await cal.page.getByRole('textbox', {name: 'Buscar retrabajos'}).waitFor();
+  assert.equal(await cal.page.getByRole('button', {name: 'Crear retrabajo', exact: true}).count(), 0, 'Calidad sin supervisión no crea retrabajo sin NC');
+  await abrirVistaProduccion(cal.page, 'no-conformidades');
+  assert.deepEqual(cal.errores, []);
+  await cal.context.close();
+  const adm = await login('admin-lab');
+  await irAProduccion(adm.page);
+  await abrirVistaProduccion(adm.page, 'retrabajos');
+  await adm.page.getByRole('button', {name: 'Crear retrabajo', exact: true}).waitFor();
+  assert.deepEqual(adm.errores, []);
+  await adm.context.close();
+});
+
 test('calidad: rechazar con no conformidad y crear el retrabajo desde la NC', async () => {
   let [u] = await q(`SELECT pu.code,pu.id FROM production_units pu JOIN stations s ON s.id=pu.station_id WHERE s.kind='calidad' AND pu.quality_status='pendiente' ORDER BY pu.unit_number LIMIT 1`);
   if (!u) u = await llevarACalidad();
