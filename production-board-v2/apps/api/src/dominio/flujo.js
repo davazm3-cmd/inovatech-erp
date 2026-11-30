@@ -213,6 +213,8 @@ export async function retirarDeEnvios(c, config, partidas, {motivo, detalle = p 
 // AUD-104 (David, 2026-10-08): si está en un envío abierto (en un bulto abierto o aún sin bulto), al regresarla sale del bulto y del
 // envío con el motivo del regreso, como en la cancelación; Logística la ve salir (custodia del bulto). Ya no está liberada en
 // Entrega, así que no se queda en un envío que podría sellarse o cargarse mientras vuelve a producción.
+// David, 2026-11-30: la «corrección de ubicación» (`tipo: 'correccion-ubicacion'`, modulos/produccion.js) también exige produccion.supervisar,
+// como todo regreso sin no conformidad: pasa por esta misma compuerta.
 export async function regresarUnidad(c, config, {unit, auth, operation, toNode, tipo, causa, nota, retrabajo = null, enviosBloqueados = new Set()}) {
   if (!(retrabajo?.nonconformity_id) && !labScope(auth, 'produccion.supervisar')) {
     fail(403, 'NO_AUTORIZADO', retrabajo

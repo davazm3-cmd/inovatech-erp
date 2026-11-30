@@ -148,6 +148,20 @@ test('orden de punta a punta con compuertas del servidor', async () => {
   assert.equal(r.body.code, 'NO_SE_PUEDE_OMITIR_CALIDAD');
   assert.deepEqual(await posicion(), enCalidad, 'la UP sigue en Calidad, con la misma revisión y sin eventos nuevos');
 
+  // «Corrección de ubicación» (David, 2026-11-30): también exige produccion.supervisar. El técnico (produccion.operar) recibe 403 y la UP no se mueve;
+  // el coordinador la regresa un nodo (200) y el técnico la vuelve a avanzar hasta Calidad.
+  const correccion = {expected_revision: revision, to_node: enCalidad.node_ordinal - 1, tipo: 'correccion-ubicacion', causa: 'La unidad seguía un nodo atrás (prueba)'};
+  r = await http.post(S.tecnico, `/api/v1/produccion/unidades/${unitId}/regreso`, correccion);
+  assert.equal(r.status, 403, JSON.stringify(r.body));
+  assert.deepEqual(await posicion(), enCalidad, 'el 403 no mueve la UP');
+  r = await http.post(S.coordinador, `/api/v1/produccion/unidades/${unitId}/regreso`, correccion);
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.equal((await posicion()).node_ordinal, enCalidad.node_ordinal - 1);
+  r = await http.post(S.tecnico, `/api/v1/produccion/unidades/${unitId}/avance`, {expected_revision: r.body.revision});
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  revision = r.body.revision;
+  assert.equal((await posicion()).node_ordinal, enCalidad.node_ordinal);
+
   // Rechazo: exige NC; la UP queda rechazada en Calidad.
   const checklist = (await http.get(S.calidad, '/api/v1/calidad/checklists')).body.items[0];
   const todos = checklist.items.map(i => ({item_id: i.id, ...(i.type === 'check' ? {checked: true} : {value: 'ok'})}));
