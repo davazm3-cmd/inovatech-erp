@@ -86,3 +86,47 @@ test('readRoute y commandRoute declaran bien el acceso con permisos en texto, en
   }
   assert.equal(typeof accesoDe(() => [], 'regla').permisos, 'function');
 });
+
+// Ronda de seguridad de A3 (David, 2026-11-28): declarar permisos o sesión exige una sesión vigente antes del manejador.
+test('una ruta con permisos o sesión declarados exige sesión aunque su manejador olvide authFor', async () => {
+  const app = await nuevaApp();
+  try {
+    app.get('/api/v1/prueba-a3-sesion-olvidada', {config: {acceso: {sesion: 'prueba'}}}, async () => ({ok: true}));
+    app.get('/api/v1/prueba-a3-permisos-olvidados', {config: {acceso: {permisos: ['ordenes.leer']}}}, async () => ({ok: true}));
+    await app.ready();
+    const http = cliente(app), s = await sesion('coordinador');
+    for (const url of ['/api/v1/prueba-a3-sesion-olvidada', '/api/v1/prueba-a3-permisos-olvidados']) {
+      const sin = await app.inject({url});
+      assert.equal(sin.statusCode, 401, url);
+      assert.equal(sin.json().code, 'SESION_REQUERIDA', url);
+      const vencida = await app.inject({url, cookies: {innovatech_session: 'no-existe'}});
+      assert.equal(vencida.statusCode, 401, url);
+      assert.equal((await http.get(s, url)).status, 200, url);
+    }
+    // /auth/logout no pasa por el gancho global de /api: la sesión la valida el de la ruta.
+    const logout = await app.inject({method: 'POST', url: '/auth/logout', cookies: {innovatech_session: 'no-existe'}});
+    assert.equal(logout.statusCode, 401);
+    assert.equal(logout.json().code, 'SESION_REQUERIDA');
+  } finally {
+    await app.close();
+  }
+});
+
+test('sin cookie, toda ruta registrada que no sea pública responde 401', async () => {
+  const app = await nuevaApp();
+  try {
+    await app.ready();
+    const abiertas = [];
+    // Las HEAD que Fastify deriva de cada GET también pasan por el recorrido.
+    assert.ok(app.rutasAcceso.some(r => r.metodo === 'HEAD' && !r.acceso?.publica), 'rutasAcceso no lista HEAD');
+    for (const {metodo, ruta, acceso} of app.rutasAcceso) {
+      if (acceso?.publica) continue;
+      const url = ruta.replace(/:[A-Za-z_]+/g, '00000000-0000-4000-8000-000000000000').replace(/\*$/, 'x');
+      const r = await app.inject({method: metodo, url, payload: ['GET', 'HEAD'].includes(metodo) ? undefined : {}});
+      if (r.statusCode !== 401) abiertas.push(`${metodo} ${ruta} → ${r.statusCode}`);
+    }
+    assert.deepEqual(abiertas, [], abiertas.join('\n'));
+  } finally {
+    await app.close();
+  }
+});
