@@ -12,6 +12,7 @@ import {test, before, after} from 'node:test';
 import assert from 'node:assert/strict';
 import pg from 'pg';
 import {chromium, firefox} from 'playwright';
+import {abrirModulo, modulosVisibles} from './_modulos.mjs';
 import {CATALOGO_AVISOS} from '../apps/api/src/avisos-catalogo.js';
 
 const env = process.env;
@@ -30,6 +31,21 @@ before(async () => {
   browser = await (env.NAVEGADOR === 'firefox' ? firefox : chromium).launch();
 });
 after(async () => {await browser?.close(); await db.end();});
+
+// Cada módulo carga su código y sus datos al abrirlo: en el CI, más lento que en local, una espera fija contaba las pestañas antes
+// de que el módulo terminara de pintarse (11 o 29 en lugar de más de 50). Se espera a que el número de pestañas deje de cambiar
+// durante 1,5 s (máximo 20 s); un módulo sin pestañas devuelve 0 tras esos 20 s.
+async function pestanasEstables(page, tabs) {
+  const fin = Date.now() + 20000;
+  let previo = -1, desde = Date.now();
+  for (;;) {
+    const n = await tabs.count();
+    if (n !== previo) { previo = n; desde = Date.now(); }
+    else if (n > 0 && Date.now() - desde >= 1500) return n;
+    if (Date.now() > fin) return n;
+    await page.waitForTimeout(250);
+  }
+}
 
 test('primer administrador: entra, ve los roles propuestos y recorre todo el portal sin errores', {timeout: 600000}, async () => {
   const context = await browser.newContext({viewport: {width: 1500, height: 950}, locale: 'es-MX'});
@@ -66,18 +82,19 @@ test('primer administrador: entra, ve los roles propuestos y recorre todo el por
 
   const nav = page.locator('nav[aria-label="Módulos principales"]');
   await nav.getByRole('button').first().waitFor({timeout: 20000});
-  const modulos = (await nav.getByRole('button').allInnerTexts()).map(t => t.trim()).filter(Boolean);
+  const modulos = await modulosVisibles(page);
   assert.equal(modulos.length, 9, `los 9 módulos: ${modulos.join(', ')}`);
   let recorridas = 0;
   for (const modulo of modulos) {
     lugar = modulo;
-    await nav.getByRole('button', {name: modulo, exact: true}).click();
-    await page.waitForTimeout(1200);
+    await abrirModulo(page, modulo);
     const tabs = page.locator(PESTANAS);
-    const n = await tabs.count();
+    const n = await pestanasEstables(page, tabs);
     for (let i = 0; i < n; i++) {
       const nombre = (await tabs.nth(i).innerText()).replace(/\s+/g, ' ').trim();
       lugar = `${modulo} › ${nombre}`;
+      // Producción guarda sus vistas secundarias en «Más» (SPEC-PRODUCCION RP-01): se abre el menú antes de elegirlas.
+      if (!(await tabs.nth(i).isVisible()) && await page.getByTestId('produccion-mas').isVisible()) await page.getByTestId('produccion-mas').click();
       await tabs.nth(i).click();
       await page.waitForTimeout(700);
       assert.equal(await nav.count(), 1, `${lugar}: el tablero sigue en pie`);
@@ -88,7 +105,7 @@ test('primer administrador: entra, ve los roles propuestos y recorre todo el por
   assert.ok(recorridas > 50, `pestañas recorridas: ${recorridas}`);
   assert.deepEqual(problemas, []);
   // Producción › Capacidad sin estaciones: explica qué configurar en lugar de caerse.
-  await nav.getByRole('button', {name: 'Producción', exact: true}).click();
+  await abrirModulo(page, 'Producción');
   await page.locator('[data-tab="capacidad"], [role="tab"]').filter({hasText: 'Capacidad'}).first().click();
   await page.getByTestId('capacidad-sin-estaciones').waitFor();
   await context.close();
@@ -109,7 +126,7 @@ test('AUD-47: Configuración › Notificaciones lista una regla por cada tipo de
   await page.getByTestId('aviso-entorno').waitFor({timeout: 30000});
   const regla = async kind => (await q('SELECT panel,email,audience_permission FROM notification_rules WHERE kind=$1', [kind]))[0];
 
-  await page.getByRole('button', {name: 'Configuración', exact: true}).click();
+  await abrirModulo(page, 'Configuración');
   await page.getByRole('complementary').filter({has: page.getByPlaceholder('Buscar configuración…')}).getByRole('button', {name: 'Notificaciones', exact: true}).click();
   const eventos = page.getByRole('region', {name: 'Eventos que generan aviso'});
   const filas = eventos.locator('tbody tr');

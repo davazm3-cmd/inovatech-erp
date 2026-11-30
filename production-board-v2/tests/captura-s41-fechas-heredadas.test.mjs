@@ -42,7 +42,8 @@ test('CA-121: Órdenes, detalle e impresión exigen los términos literales', ()
 
 test('CA-121: tablero, logística y cambio de fechas usan «Fecha compromiso» y «Fecha de recepción»', () => {
   assert.match(leer('components/produccion/SlaEngine.jsx'), />Fecha compromiso<\/TableHead>/);
-  assert.match(leer('components/flow/UnitTimelineSheet.jsx'), /Fecha compromiso:/);
+  // Detalle de la unidad (SPEC-PRODUCCION RP-14): «Fecha compromiso» es la etiqueta de su dato en «Dónde va».
+  assert.match(leer('components/flow/UnitTimelineSheet.jsx'), />Fecha compromiso<\/dt>/);
   assert.match(leer('components/logistica/Centro.jsx'), /label="Fecha compromiso"/);
   assert.match(leer('components/logistica/FlujoLogistico.jsx'), />Fecha compromiso \{t\.due_date\}</);
   const f = leer('components/flow/ContenidoProductivoUnidad.jsx');

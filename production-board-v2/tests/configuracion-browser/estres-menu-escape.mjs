@@ -4,13 +4,14 @@
 // Cuenta los intentos en que el menú no se cierra. Solo lee (no pulsa acciones). Uso con el arnés:
 //   node dev/erp/entorno-prueba.mjs --caso menu --web 3026 --api 3126 -- node tests/configuracion-browser/estres-menu-escape.mjs [intentos] [ralentizacion]
 import { chromium, abrir, irA } from './pw.mjs';
+import { abrirModulo } from '../_modulos.mjs';
 const intentos = Number(process.argv[2] ?? 40);
 const lento = Number(process.argv[3] ?? 6);
 const browser = await chromium.launch({ headless: true });
 let fallos = 0;
 try {
   const { page } = await abrir(browser, 'admin-lab');
-  await page.getByRole('button', { name: 'Configuración', exact: true }).click();
+  await abrirModulo(page, 'Configuración');
   await irA(page, 'Inventarios y almacenes');
   const alm = page.getByRole('region', { name: 'Almacenes y ubicaciones' });
   const boton = alm.getByRole('button', { name: 'Acciones de Almacén principal · SINTÉTICO' });

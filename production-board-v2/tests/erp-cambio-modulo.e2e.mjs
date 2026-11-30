@@ -15,8 +15,10 @@ import {existsSync, readFileSync, statSync} from 'node:fs';
 import {extname, join, normalize} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {chromium} from 'playwright';
+import {abrirModulo} from './_modulos.mjs';
 import {PASSWORD_SINTETICA} from '../apps/api/src/semillas/identidades.js';
 
+import {BUSCAR_ORDENES} from './_produccion.mjs';
 const env = process.env;
 if (!/^innovatech_erp_local_test_[a-z0-9_]{1,40}$/.test(env.ERP_DB_NAME || '')) throw new Error('Exige ERP_DB_NAME=innovatech_erp_local_test_<caso>.');
 if (!/^302[1-9]$/.test(env.ERP_WEB_PORT ?? '')) throw new Error('Exige ERP_WEB_PORT 3021–3029 (la web del arnés aislado).');
@@ -78,10 +80,10 @@ async function abrir() {
   await page.goto(`${BASE}/?modulo=ordenes`);
   const nav = page.locator('nav[aria-label="Módulos principales"]');
   await nav.getByRole('button').first().waitFor({timeout: 30000});
-  const modulo = name => nav.getByRole('button', {name, exact: true});
+  const modulo = name => abrirModulo(page, name);
   return {context, page, estado, modulo};
 }
-const buscadorOrdenes = page => page.getByPlaceholder('Buscar orden, paciente o dentista…');
+const buscadorOrdenes = page => page.getByPlaceholder(BUSCAR_ORDENES);
 const tituloOrdenes = page => page.locator('#contenido main h1, #contenido h1').filter({hasText: 'Órdenes de trabajo'});
 const cargandoEnBlanco = page => page.locator('#contenido [role="status"]').filter({hasText: 'Cargando módulo'});
 const cargandoSostenido = page => page.getByTestId('cargando-modulo-sostenido');
@@ -100,7 +102,7 @@ test('a) sin nada que perder: Órdenes se desmonta de inmediato, no emite petici
   try {
     await ordenesListas(page, estado);
     estado.retener('InventariosPage');
-    await modulo('Inventarios').click();
+    await modulo('Inventarios');
     const desdeClic = estado.peticiones.length;
     await page.waitForURL(u => /modulo=inventarios/.test(new URL(u).search));
     // Con la parte de Inventarios retenida, Órdenes se desmonta: si se sostuviera, seguiría montada hasta soltarla.
@@ -131,7 +133,7 @@ test('b) con texto escrito: la pantalla anterior se sostiene, el texto sigue y �
     // Búsqueda tecleada y clic enseguida, como haría una persona (con el reloj detenido, su consulta de 200 ms no corre).
     await buscadorOrdenes(page).fill('zz-sin-resultados');
     estado.retener('InventariosPage');
-    await modulo('Inventarios').click();
+    await modulo('Inventarios');
     const desdeClic = estado.peticiones.length;
     await page.waitForURL(u => /modulo=inventarios/.test(new URL(u).search));
     assert.equal(await buscadorOrdenes(page).inputValue(), 'zz-sin-resultados', 'la pantalla anterior se sostiene con lo escrito');

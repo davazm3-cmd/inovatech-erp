@@ -43,7 +43,7 @@ export let CAPACITY_HEATMAP = [];
 export let WEEK_DAYS = [];
 export let TODAY_WEEK_INDEX = null;
 
-// Restricción y saturación (`produccion.restricciones`): pesos del puntaje y umbrales de saturación (% de utilización). Sin
+// Cuello de botella y saturación (`produccion.restricciones`): pesos del puntaje y umbrales de saturación (% de utilización). Sin
 // configuración, nulos: ni puntaje de restricción ni niveles de saturación (DEF-05).
 const SIN_RESTRICCIONES = Object.freeze({ pesos: null, saturacion: null, metaOtd: null });
 export let RESTRICCIONES = SIN_RESTRICCIONES;

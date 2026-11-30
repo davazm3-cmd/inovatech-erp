@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import {chromium} from 'playwright';
 import {owner,sesion,nuevaApp,cliente,config,capturarOrden} from '../apps/api/test-erp/helpers.js';
 import {exigirBaseDePrueba} from '../dev/erp/volumen/comun.mjs';
+import {BUSCAR_TABLERO} from './_produccion.mjs';
 const port=process.env.ERP_WEB_PORT;
 if (!/^302[1-9]$/.test(port ?? '')) throw new Error('Solo web del arnés aislado');
 const BASE=`http://127.0.0.1:${port}`;
@@ -49,7 +50,7 @@ test('Producción: pendiente de 400 días, dos páginas y totales globales tras 
   const {context,page,errors,requests}=await login();
   try {
     await page.goto(`${BASE}/?modulo=produccion&pestana=tablero`);
-    const search=page.getByPlaceholder('Buscar orden, paciente o dentista…');
+    const search=page.getByPlaceholder(BUSCAR_TABLERO);
     await search.fill('Paginada antigua 400');
     const pager=page.getByLabel('Paginación');await pager.getByText('60 registros · Página 1',{exact:true}).waitFor();
     const cards=page.locator('article[aria-label^="Unidad de Producción"]');await page.waitForFunction(()=>document.querySelectorAll('article[aria-label^="Unidad de Producción"]').length===50);
@@ -85,7 +86,7 @@ for(const [tab,searchName] of [['no-conformidades','Buscar no conformidades'],['
 test('390×844: el listado productivo permite buscar y paginar',async()=>{
   const {context,page,errors}=await login({width:390,height:844});
   try {await page.goto(`${BASE}/?modulo=produccion&pestana=tablero`);
-    await page.getByPlaceholder('Buscar orden, paciente o dentista…').fill('Paginada antigua 400');
+    await page.getByPlaceholder(BUSCAR_TABLERO).fill('Paginada antigua 400');
     const pager=page.getByLabel('Paginación');await pager.getByText('60 registros · Página 1',{exact:true}).waitFor();
     await pager.getByRole('button',{name:'Siguiente',exact:true}).click();await pager.getByText('60 registros · Página 2',{exact:true}).waitFor();assert.deepEqual(errors,[]);
   } finally {await context.close();}

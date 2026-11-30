@@ -870,7 +870,8 @@ Decisiones de David del 2026-10-07 y del 2026-10-08.
   - **Avisos:** «Orden … regresada a revisión» y «Conciliación de CJ-… reabierta» quedan leídos al resolverse;
   - **Pantallas:** los avisos de error ya no muestran códigos técnicos; textos grises más oscuros y letra mínima de 10 px;
     la tabla de Órdenes, debajo de 1440 px, con columnas fijas y el botón «Columnas»; en el teléfono, la barra
-    ejecutiva va compacta en todos los módulos; Producción restaura sus 13 pestañas al recargar;
+    ejecutiva va compacta en todos los módulos; Producción restaura su vista al recargar (desde SPEC-PRODUCCION: cuatro
+    vistas y «Más»);
   - **Configuración:** la categoría «Identidad y contacto» pasa a «Identidad visual» (colores y tipografía); avisa si el
     color de la marca no llega a 4.5:1, sin impedir guardar.
 

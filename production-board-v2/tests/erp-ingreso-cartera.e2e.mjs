@@ -20,6 +20,7 @@ import pg from 'pg';
 import {chromium, firefox} from 'playwright';
 import {nuevaApp, cliente, sesion, capturarOrden, aprobarOrden, procesarEventos, pagosYCostos, owner, config} from '../apps/api/test-erp/helpers.js';
 
+import {abrirModulo} from './_modulos.mjs';
 if (!/^302[1-9]$/.test(process.env.ERP_WEB_PORT ?? '')) {
   throw new Error('Esta suite escribe datos: exige ERP_WEB_PORT 3021–3029 (la web del arnés aislado); 3020 es la aplicación de trabajo.');
 }
@@ -135,7 +136,7 @@ async function login(usuario) {
 const api = (page, url) => page.evaluate(async (u) => (await fetch(`/api/v1${u}`)).json(), url);
 const texto = async (locator) => (await locator.innerText()).replace(/\s+/g, ' ');
 async function irAFinanzas(page) {
-  await page.getByRole('button', {name: 'Finanzas'}).first().click();
+  await abrirModulo(page, 'Finanzas');
   await page.waitForSelector('[data-testid="fin-facultades"]', {timeout: 15000});
 }
 
@@ -147,7 +148,7 @@ test('Dentistas: el portal y el estado de cuenta muestran los cargos del mes, la
   const c = portal.cuenta;
   assert.ok(Number(c.cargos_mes) >= Number(cuenta.importe) && Number(c.notas_credito_mes) >= Number(cuenta.importe),
     `el cargo de la cancelada está en los cargos del mes y su nota en las notas del mes: ${JSON.stringify({cargos: c.cargos_mes, notas: c.notas_credito_mes})}`);
-  await page.getByRole('button', {name: 'Dentistas'}).first().click();
+  await abrirModulo(page, 'Dentistas');
   await page.getByRole('tablist').first().getByRole('tab', {name: /^Clínicas/}).click();
   await page.getByLabel('Buscar clínica').fill('CLN-007');
   const tarjeta = page.getByRole('button', {name: `Abrir ficha de ${cli.display_name}`});
@@ -209,7 +210,7 @@ test('Finanzas e Inteligencia: «Orden cancelada · por decidir» aparte de los 
   const def = (await api(page, '/inteligencia/resumen')).periodo_default;
   const fin = await api(page, `/inteligencia/finanzas?periodo=${def}`);
   assert.ok(fin.aging.por_decidir.items.some(i => i.orden === porDecidir.folio), 'Inteligencia la lista aparte');
-  await page.getByRole('button', {name: /Inteligencia de Negocios/}).first().click();
+  await abrirModulo(page, 'Inteligencia de Negocios');
   await page.getByRole('tab', {name: 'Finanzas', exact: true}).click();
   const linea = page.locator('[data-aging="por_decidir"]');
   await linea.waitFor({timeout: 20000});

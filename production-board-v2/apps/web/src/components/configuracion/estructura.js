@@ -359,32 +359,32 @@ export const CATEGORIAS = [
         ],
       },
       {
-        id: 'restricciones', kind: 'ambito', scope: 'produccion.restricciones', title: 'Restricción y saturación',
-        description: 'Pesos del índice de restricción, umbrales de saturación y meta de entregas a tiempo.',
+        id: 'restricciones', kind: 'ambito', scope: 'produccion.restricciones', title: 'Cuello de botella y saturación',
+        description: 'Pesos del índice de cuello de botella, umbrales de saturación y meta de entregas a tiempo.',
         fields: [
-          { id: 'pesos', type: 'grupo', label: 'Pesos del índice de restricción (%)', fields: [['utilizacion', 'Utilización'], ['espera', 'Espera'], ['wip', 'Trabajo en proceso'], ['riesgo', 'Riesgo']].map(([id, label]) => ({ id, type: 'decimal', label, min: 0, max: 100, step: 1 })) },
+          { id: 'pesos', type: 'grupo', label: 'Pesos del índice de cuello de botella (%)', fields: [['utilizacion', 'Utilización'], ['espera', 'Espera'], ['wip', 'Trabajo en proceso'], ['riesgo', 'Riesgo']].map(([id, label]) => ({ id, type: 'decimal', label, min: 0, max: 100, step: 1 })) },
           { id: 'saturacion', type: 'grupo', label: 'Umbrales de saturación (%)', fields: [['normal', 'Normal'], ['alta', 'Alta'], ['saturada', 'Saturada']].map(([id, label]) => ({ id, type: 'int', label, min: 0, max: 1000 })) },
           { id: 'meta_otd', type: 'decimal', label: 'Meta de entregas a tiempo (%)', min: 0, max: 100, step: 0.5 },
         ],
       },
       {
         id: 'costos', kind: 'ambito', scope: 'produccion.costos', title: 'Costos de referencia del flujo',
-        description: 'Estimaciones operativas para el costo de demora, de espera, de retrabajo y de la restricción (no es contabilidad). Pesos MXN.',
+        description: 'Estimaciones operativas para el costo de demora, de espera, de retrabajo y del cuello de botella (no es contabilidad). Pesos MXN.',
         fields: [
           { id: 'costo_demora_up_dia', type: 'decimal', label: 'Costo de demora por UP y día', min: 0, max: 10000000, prefijo: '$', aplica: 'Lo usan los indicadores de Producción (costo de demora).' },
           { id: 'costo_hora_espera_wip', type: 'decimal', label: 'Costo por hora de espera del trabajo en proceso', min: 0, max: 10000000, prefijo: '$' },
           { id: 'margen_promedio_up', type: 'decimal', label: 'Margen promedio por UP', min: 0, max: 10000000, prefijo: '$' },
           { id: 'costo_retrabajo_up', type: 'decimal', label: 'Costo de retrabajo por UP', min: 0, max: 10000000, prefijo: '$' },
-          { id: 'costo_hora_restriccion', type: 'decimal', label: 'Costo por hora de la restricción', min: 0, max: 10000000, prefijo: '$' },
+          { id: 'costo_hora_restriccion', type: 'decimal', label: 'Costo por hora del cuello de botella', min: 0, max: 10000000, prefijo: '$' },
         ],
       },
       {
-        id: 'acciones-restriccion', kind: 'ambito', scope: 'produccion.acciones_restriccion', fuentes: ['estaciones'], title: 'Acciones sugeridas por restricción',
-        description: 'Qué proponer cuando una estación es la restricción (elevar, explotar o subordinar). El sistema solo las sugiere; no las ejecuta.',
+        id: 'acciones-restriccion', kind: 'ambito', scope: 'produccion.acciones_restriccion', fuentes: ['estaciones'], title: 'Acciones sugeridas por cuello de botella',
+        description: 'Qué proponer cuando una estación es el cuello de botella (elevar, explotar o subordinar). El sistema solo las sugiere; no las ejecuta.',
         fields: [
           {
             id: 'estaciones', type: 'registro', label: 'Acciones por estación', keyLabel: 'Estación', keyPattern: ESTACION, keyOptions: opcionesEstaciones,
-            aplica: 'Las muestra Producción cuando la estación es la restricción.',
+            aplica: 'Las muestra Producción cuando la estación es el cuello de botella.',
             value: {
               type: 'lista', agregar: 'Agregar acción', max: 10, vacio: 'Sin acciones para esta estación.', etiquetaFila: (f) => f.accion,
               fields: [

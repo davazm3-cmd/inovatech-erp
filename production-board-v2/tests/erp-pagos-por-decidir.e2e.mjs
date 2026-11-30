@@ -20,6 +20,7 @@ import {join} from 'node:path';
 import {chromium, firefox} from 'playwright';
 import {nuevaApp, cliente, sesion, capturarOrden, aprobarOrden, owner, config} from '../apps/api/test-erp/helpers.js';
 
+import {abrirModulo} from './_modulos.mjs';
 if (!/^302[1-9]$/.test(process.env.ERP_WEB_PORT ?? '')) {
   throw new Error('Esta suite escribe datos: exige ERP_WEB_PORT 3021–3029 (la web del arnés aislado); 3020 es la aplicación de trabajo.');
 }
@@ -109,7 +110,7 @@ async function login(usuario) {
 const api = (page, url) => page.evaluate(async (u) => (await fetch(`/api/v1${u}`)).json(), url);
 const texto = async (locator) => (await locator.innerText()).replace(/\s+/g, ' ');
 async function irAFinanzas(page) {
-  await page.getByRole('button', {name: 'Finanzas'}).first().click();
+  await abrirModulo(page, 'Finanzas');
   await page.waitForSelector('[data-testid="fin-facultades"]', {timeout: 15000});
 }
 // «Registrar pago» para CLN-008 con un monto: la vista previa de aplicación con sus cargos abiertos.
@@ -233,7 +234,7 @@ test('AUD-83: la nota de crédito posterior a la decisión se ve dentro de «can
   await captura(page, '5-finanzas-rentabilidad-nota-posterior');
   const def = (await api(page, '/inteligencia/resumen')).periodo_default;
   const bi = await api(page, `/inteligencia/rentabilidad?periodo=${def}`);
-  await page.getByRole('button', {name: /Inteligencia de Negocios/}).first().click();
+  await abrirModulo(page, 'Inteligencia de Negocios');
   await page.getByRole('tab', {name: 'Rentabilidad', exact: true}).click();
   const recuadro = page.locator('[data-seccion="canceladas-se-cobra"]');
   await recuadro.waitFor({timeout: 20000});

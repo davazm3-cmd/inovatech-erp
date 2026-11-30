@@ -20,6 +20,7 @@ import {randomUUID} from 'node:crypto';
 import pg from 'pg';
 import {chromium, firefox} from 'playwright';
 
+import {BUSCAR_ORDENES, BUSCAR_TABLERO} from './_produccion.mjs';
 const env = process.env;
 const DB = env.ERP_DB_NAME || '';
 if (!/^innovatech_erp_local_test_[a-z0-9_]{1,40}$/.test(DB)) {
@@ -69,7 +70,7 @@ async function esperar(fn, mensaje, intentos = 80) {
   for (let i = 0; i < intentos; i++) { if (await fn()) return; await new Promise(r => setTimeout(r, 250)); }
   throw new Error(`No se cumplió: ${mensaje}`);
 }
-const ordenesListas = page => page.getByPlaceholder('Buscar orden, paciente o dentista…').first().waitFor({timeout: 30000});
+const ordenesListas = page => page.getByPlaceholder(BUSCAR_ORDENES).first().waitFor({timeout: 30000});
 const encabezado = (page, id) => page.locator(`th[data-columna="${id}"]`);
 
 // ── AUD-125 ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -227,19 +228,33 @@ test('H-111 · Almacenes: un 409 conserva lo escrito, adopta la versión vigente
 
 // ── H-45 y H-113 en Producción ──────────────────────────────────────────────────────────────────────────────────────────────
 
-test('H-45 · Producción restaura desde la dirección Inspección, No conformidades, Historial y Detalle de orden', async () => {
+// Vista abierta según la barra de Producción (SPEC-PRODUCCION RP-01 y RP-02): Inspección y No conformidades viven en Calidad (su
+// pestaña interna seleccionada); Historial, en «Más» (la barra muestra su nombre); las principales, por su data-tab.
+const vistaAbierta = (page) => page.evaluate(() => {
+  const sub = document.querySelector('[role="tablist"][aria-label="Calidad"] [aria-selected="true"]');
+  if (sub) return sub.getAttribute('data-subtab');
+  const act = document.querySelector('nav[aria-label="Vistas de Producción"] [aria-current="page"]');
+  return act?.getAttribute('data-tab') ?? (act?.textContent.trim() === 'Historial' ? 'historial' : null);
+});
+
+test('H-45 · Producción restaura desde la dirección Inspección, No conformidades e Historial', async () => {
+  // «Detalle de orden» dejó de ser pestaña de Producción (SPEC-PRODUCCION D-P2): la orden se abre desde el detalle de la unidad.
   const s = await login('coordinador');
-  for (const pestana of ['no-conformidades', 'inspeccion', 'historial', 'orden']) {
+  for (const pestana of ['no-conformidades', 'inspeccion', 'historial']) {
     await s.page.goto(`${BASE}/?modulo=produccion&pestana=${pestana}`);
     await s.page.waitForSelector('[data-testid="aviso-entorno"]', {timeout: 30000});
-    await esperar(async () => (await s.page.locator('nav[aria-label="Pestañas de Producción"] [aria-current="page"]').getAttribute('data-tab')) === pestana,
+    await esperar(async () => (await vistaAbierta(s.page)) === pestana,
       `${pestana}: se abre la pestaña de la dirección`);
     assert.equal(new URL(s.page.url()).searchParams.get('pestana'), pestana, 'la dirección se conserva');
   }
   // Negativo: una clave que no es pestaña cae en el tablero.
   await s.page.goto(`${BASE}/?modulo=produccion&pestana=nc`);
   await s.page.waitForSelector('[data-testid="aviso-entorno"]', {timeout: 30000});
-  await esperar(async () => (await s.page.locator('nav[aria-label="Pestañas de Producción"] [aria-current="page"]').getAttribute('data-tab')) === 'tablero', 'tablero');
+  await esperar(async () => (await vistaAbierta(s.page)) === 'tablero', 'tablero');
+  // «orden» ya no es pestaña: también cae en el tablero.
+  await s.page.goto(`${BASE}/?modulo=produccion&pestana=orden`);
+  await s.page.waitForSelector('[data-testid="aviso-entorno"]', {timeout: 30000});
+  await esperar(async () => (await vistaAbierta(s.page)) === 'tablero', 'orden → tablero');
   assert.deepEqual(s.errores, []);
   await s.context.close();
 });
@@ -257,7 +272,7 @@ test('H-113 · Tablero de Flujo vacío: filtros sin resultado, laboratorio sin �
   assert.equal(normal.body.hay_ordenes, true);
   await adm.context.close();
   const s = await login('coordinador', {ruta: '/?modulo=produccion&pestana=tablero'});
-  const buscar = s.page.getByPlaceholder('Buscar orden, paciente o dentista…').first();
+  const buscar = s.page.getByPlaceholder(BUSCAR_TABLERO).first();
   await buscar.waitFor({timeout: 30000});
   await buscar.fill(`zzz-${tag}-sin-coincidencias`);
   const filtros = s.page.getByTestId('tablero-vacio-sin-coincidencias');

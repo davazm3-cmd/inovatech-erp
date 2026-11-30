@@ -6,6 +6,7 @@ import {chromium,firefox} from 'playwright';
 import {owner,config,sesion,nuevaApp,cliente,capturarOrden,aprobarOrden,procesarEventos} from '../apps/api/test-erp/helpers.js';
 import {digitoVerificador} from '../shared/produccion-codigo.mjs';
 
+import {abrirModulo} from './_modulos.mjs';
 // Tablet de estación (hoja de ruta, paso 4): la tablet sin registro lo dice; Administración la registra desde Configuración →
 // Estaciones → Tablets y fija el PIN del gafete en Personal; en /estacion el técnico se identifica en modo manual con PIN y
 // confirmación, y la lectura de la UP queda en la lista.
@@ -51,7 +52,7 @@ test('Tablet de estación: registro, PIN del gafete, identificación manual y le
 
   // Registro de esta tablet (este navegador) en la estación donde está la UP.
   await page.goto(`${base}/`);
-  await page.getByRole('button',{name:'Configuración',exact:true}).click();
+  await abrirModulo(page,'Configuración');
   const categorias=page.getByRole('navigation',{name:'Categorías de configuración'});
   await categorias.getByRole('button',{name:'Estaciones y rutas'}).click();
   await page.getByRole('button',{name:`Acciones de ${up.label}`,exact:true}).first().click();

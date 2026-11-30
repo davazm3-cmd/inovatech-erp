@@ -10,6 +10,8 @@ import pg from 'pg';
 import {chromium} from 'playwright';
 import {cargarConfig, ownerDb, LAB_ID} from '../apps/api/src/config.js';
 
+import {abrirVistaProduccion} from './_produccion.mjs';
+import {abrirModulo, esperarModulo, tieneModulo} from './_modulos.mjs';
 const config = cargarConfig();
 if (!/_test_/.test(config.db.database)) throw new Error('Solo contra una base de prueba innovatech_erp_local_test_<caso>.');
 const WEB = config.origin;
@@ -44,9 +46,31 @@ async function entrar(usuario) {
   return {context, page, errores};
 }
 async function abrirRutas(page) {
-  await page.getByRole('button', {name: /^\s*Producción\s*$/}).first().click();
-  await page.getByRole('button', {name: /Rutas de producción/}).first().click();
+  // Un rechazo del servidor (409) deja abierta la confirmación de Configuración › Estaciones para que se lea el motivo, y el
+  // diálogo tapa la barra de módulos: se cierra antes de ir a Producción.
+  const confirmacion = page.getByRole('alertdialog');
+  // Tras un éxito la confirmación se cierra sola (puede estar en su animación): se le da un momento antes de cancelarla.
+  const cerrada = await confirmacion.waitFor({state: 'hidden', timeout: 3000}).then(() => true, () => false);
+  if (!cerrada) {
+    await confirmacion.getByRole('button', {name: 'Cancelar'}).click();
+    await confirmacion.waitFor({state: 'hidden'});
+  }
+  await abrirModulo(page, 'Producción');
+  await abrirVistaProduccion(page, 'rutas');
   await page.getByRole('tab', {name: 'Rutas', exact: true}).waitFor();
+}
+// SPEC-PRODUCCION D-P5: las estaciones y líneas se editan solo en Configuración › Estaciones y rutas. Desde Rutas de
+// producción se llega con «Ir a Estaciones» del aviso; `abrirRutas` regresa por la barra de módulos.
+async function irAEstaciones(page) {
+  await page.getByTestId('rutas-aviso-estaciones').getByRole('button', {name: 'Ir a Estaciones'}).click();
+  await page.getByRole('region', {name: 'Estaciones del flujo productivo'}).waitFor();
+}
+const regionEstaciones = (page) => page.getByRole('region', {name: 'Estaciones del flujo productivo'});
+const regionLineas = (page) => page.getByRole('region', {name: 'Líneas de producción'});
+const filaEstacion = (page, code) => regionEstaciones(page).locator('li', {hasText: code});
+async function accionEstacion(page, nombre, accion) {
+  await regionEstaciones(page).getByRole('button', {name: `Acciones de ${nombre}`}).click();
+  await page.getByRole('menuitem', {name: accion}).click();
 }
 const captura = async (page, nombre) => { if (SHOTS) await page.screenshot({path: `${SHOTS}/${nombre}.png`}); };
 const toast = (page, texto) => page.locator('[data-sonner-toast]').filter({hasText: texto}).first().waitFor({timeout: 10000});
@@ -68,32 +92,39 @@ try {
   paso('coordinador: listado de rutas desde el API (R-FIJA-001 visible, sin selector «Simular»)');
   assert.equal(await page.getByText('Simular:').count(), 0, 'sin estados simulados');
 
+  // Rutas ya no tiene «Estaciones y líneas» (D-P5): el aviso lleva a Configuración › Estaciones.
+  assert.equal(await page.getByRole('tab', {name: 'Estaciones y líneas'}).count(), 0, 'sin la pestaña Estaciones y líneas en Rutas');
+  await page.getByTestId('rutas-aviso-estaciones').getByText('Las estaciones y líneas se editan en Configuración.').waitFor();
+  await irAEstaciones(page);
+  paso('coordinador: Rutas sin «Estaciones y líneas»; «Ir a Estaciones» abre Configuración › Estaciones y rutas');
+
   // Estación nueva por la interfaz.
-  await page.getByRole('tab', {name: 'Estaciones y líneas'}).click();
-  await page.getByRole('button', {name: 'Nueva estación'}).click();
+  await regionEstaciones(page).getByRole('button', {name: 'Agregar estación'}).click();
   const nombreEst = `Pulido E2E ${tag}`;
-  await page.getByLabel('Nombre', {exact: true}).fill(nombreEst);
-  await page.getByLabel('Descripción breve').fill('Pulido final (prueba de navegador)');
-  await elegir(page, page.getByRole('combobox', {name: 'Responsable'}), /Jorge Rivas/);
-  await page.getByRole('button', {name: 'Crear estación'}).click();
-  await toast(page, 'creada');
+  let dlg = page.getByRole('dialog');
+  await dlg.getByLabel('Nombre', {exact: true}).fill(nombreEst);
+  await dlg.getByLabel('Descripción (opcional)').fill('Pulido final (prueba de navegador)');
+  await dlg.getByLabel('Responsable').selectOption('a0000000-0000-4000-8000-000000000003');
+  await dlg.getByRole('button', {name: 'Agregar estación'}).click();
+  await toast(page, 'Estación agregada');
   let est = (await q('SELECT id,code,description,responsible_user_id,revision FROM stations WHERE laboratory_id=$1 AND label=$2', [lab, nombreEst]))[0];
   assert.ok(est, 'la estación quedó en la base');
   assert.equal(est.description, 'Pulido final (prueba de navegador)');
   assert.equal(est.responsible_user_id, 'a0000000-0000-4000-8000-000000000003');
-  await page.locator(`[data-estacion="${est.code}"]`).waitFor();
+  await filaEstacion(page, est.code).waitFor();
   paso(`coordinador: crea la estación ${est.code} → stations (descripción y responsable) confirmado en la base`);
 
-  await page.getByRole('button', {name: `Editar ${nombreEst}`}).click();
-  await page.getByLabel('Descripción breve').fill('Pulido y brillo final (editada)');
-  await page.getByRole('button', {name: 'Guardar estación'}).click();
-  await toast(page, 'Estación guardada');
+  await accionEstacion(page, nombreEst, 'Editar…');
+  dlg = page.getByRole('dialog');
+  await dlg.getByLabel('Descripción (opcional)').fill('Pulido y brillo final (editada)');
+  await dlg.getByRole('button', {name: 'Guardar estación'}).click();
+  await toast(page, 'Estación actualizada');
   est = (await q('SELECT id,code,description,revision::text AS revision FROM stations WHERE laboratory_id=$1 AND id=$2', [lab, est.id]))[0];
   assert.deepEqual([est.description, est.revision], ['Pulido y brillo final (editada)', '2']);
   paso('coordinador: edita la descripción → revisión 2 en la base');
 
   // Desactivar Diseño (tiene UP en curso): rechazo explícito del servidor y la base no cambia.
-  await page.getByRole('button', {name: 'Desactivar Diseño'}).click();
+  await accionEstacion(page, 'Diseño', 'Desactivar');
   await page.getByRole('alertdialog').getByRole('button', {name: 'Desactivar'}).click();
   await toast(page, 'UP en curso');
   assert.equal((await q("SELECT active FROM stations WHERE laboratory_id=$1 AND code='diseno'", [lab]))[0].active, true);
@@ -101,6 +132,7 @@ try {
   paso('coordinador: desactivar «Diseño» con UP en curso → 409 ESTACION_CON_UP_EN_CURSO visible; stations.active sigue en true');
 
   // Ruta nueva desde «Editor de rutas».
+  await abrirRutas(page);
   await page.getByRole('tab', {name: 'Editor de rutas'}).click();
   const nombreRuta = `Ruta E2E ${tag}`;
   await page.getByLabel('Nombre de la ruta').fill(nombreRuta);
@@ -152,14 +184,15 @@ try {
   paso('coordinador: publica v1 → route_versions.status = publicada (y aviso produccion.ruta_publicada)');
 
   // La estación nueva está en la versión publicada v1: desactivarla se rechaza.
-  await page.getByRole('tab', {name: 'Estaciones y líneas'}).click();
-  await page.getByRole('button', {name: `Desactivar ${nombreEst}`}).click();
+  await irAEstaciones(page);
+  await accionEstacion(page, nombreEst, 'Desactivar');
   await page.getByRole('alertdialog').getByRole('button', {name: 'Desactivar'}).click();
   await toast(page, `${ruta.code} v1`);
   assert.equal((await q('SELECT active FROM stations WHERE laboratory_id=$1 AND id=$2', [lab, est.id]))[0].active, true);
   paso(`coordinador: desactivar ${est.code} (usada en ${ruta.code} v1 publicada) → 409 ESTACION_EN_RUTA_PUBLICADA; la base no cambia`);
 
   // Borrador v2 desde la publicada: quitar un nodo, guardar y publicar (archiva v1).
+  await abrirRutas(page);
   await page.getByRole('tab', {name: 'Versiones'}).click();
   await elegir(page, page.getByRole('combobox', {name: 'Ruta'}), new RegExp(`^${ruta.code}`));
   await page.getByRole('button', {name: 'Crear borrador desde v1'}).click();
@@ -185,18 +218,19 @@ try {
   paso('coordinador: publica v2 → v1 queda archivada y v2 publicada en route_versions (una sola publicada)');
 
   // Ya ninguna versión publicada usa la estación nueva: ahora sí se desactiva (y se reactiva).
-  await page.getByRole('tab', {name: 'Estaciones y líneas'}).click();
-  await page.getByRole('button', {name: `Desactivar ${nombreEst}`}).click();
+  await irAEstaciones(page);
+  await accionEstacion(page, nombreEst, 'Desactivar');
   await page.getByRole('alertdialog').getByRole('button', {name: 'Desactivar'}).click();
-  await toast(page, `${nombreEst} desactivada`);
+  await toast(page, 'Estación desactivada');
   assert.equal((await q('SELECT active FROM stations WHERE laboratory_id=$1 AND id=$2', [lab, est.id]))[0].active, false);
-  await page.getByRole('button', {name: `Activar ${nombreEst}`}).click();
-  await page.getByRole('alertdialog').getByRole('button', {name: 'Activar'}).click();
-  await toast(page, `${nombreEst} activada`);
+  await accionEstacion(page, nombreEst, 'Reactivar');
+  await page.getByRole('alertdialog').getByRole('button', {name: 'Reactivar'}).click();
+  await toast(page, 'Estación reactivada');
   assert.equal((await q('SELECT active FROM stations WHERE laboratory_id=$1 AND id=$2', [lab, est.id]))[0].active, true);
   paso(`coordinador: desactiva y reactiva ${est.code} (sin UP ni versiones publicadas) → stations.active false/true`);
 
   // Borrador v3 y descarte.
+  await abrirRutas(page);
   await page.getByRole('tab', {name: 'Versiones'}).click();
   await elegir(page, page.getByRole('combobox', {name: 'Ruta'}), new RegExp(`^${ruta.code}`));
   await page.getByRole('button', {name: 'Crear borrador vacío'}).click();
@@ -234,49 +268,65 @@ try {
   await toast(page, 'Ruta asignada');
   paso(`coordinador: restaura la asignación original (${original.code})`);
 
-  // Detalle de partida con datos reales.
-  await page.getByRole('tab', {name: 'Detalle de partida'}).click();
-  await page.locator('[data-nodo-estado]').first().waitFor();
-  await captura(page, '05-coordinador-detalle-partida');
-  paso('coordinador: detalle de partida con la UP real (eventos, regresos, retrabajos y materiales)');
+  // El detalle de partida pasó al detalle de la unidad (SPEC-PRODUCCION RP-14): ruta, materiales y regresos de una UP real.
+  await abrirModulo(page, 'Producción');
+  await abrirVistaProduccion(page, 'tablero'); // ya estaba en Producción › Rutas
+  await page.getByTitle('Ver detalle de la unidad').first().click();
+  const detalleUp = page.getByRole('dialog');
+  for (const titulo of ['Dónde va', 'Materiales', 'Regresos y retrabajos']) await detalleUp.getByRole('heading', {name: titulo}).waitFor();
+  await detalleUp.getByRole('heading', {name: /^Línea de tiempo · \d+ eventos$/}).waitFor();
+  await captura(page, '05-coordinador-detalle-unidad');
+  paso('coordinador: detalle de la unidad con la UP real (dónde va, materiales, regresos y retrabajos, línea de tiempo)');
+  await page.keyboard.press('Escape');
+  await detalleUp.waitFor({state: 'detached'});
 
-  // Líneas: alta, desactivación y reactivación.
-  await page.getByRole('tab', {name: 'Estaciones y líneas'}).click();
-  await page.getByRole('button', {name: 'Nueva línea'}).click();
+  // Líneas: alta, desactivación y reactivación (Configuración › Estaciones y rutas).
+  await abrirRutas(page);
+  await irAEstaciones(page);
+  await regionLineas(page).getByRole('button', {name: 'Agregar línea'}).click();
   const nombreLinea = `Línea E2E ${tag}`;
-  await page.getByLabel('Nombre', {exact: true}).fill(nombreLinea);
-  await page.getByRole('button', {name: 'Crear línea'}).click();
-  await toast(page, 'creada');
+  dlg = page.getByRole('dialog');
+  await dlg.getByLabel('Nombre', {exact: true}).fill(nombreLinea);
+  await dlg.getByRole('button', {name: 'Agregar línea'}).click();
+  await toast(page, 'Línea agregada');
   const linea = (await q('SELECT id,code,active FROM production_lines WHERE laboratory_id=$1 AND label=$2', [lab, nombreLinea]))[0];
   assert.equal(linea.active, true);
-  await page.getByRole('button', {name: `Desactivar línea ${nombreLinea}`}).click();
+  const accionLinea = async (nombre, accion) => {
+    await regionLineas(page).getByRole('button', {name: `Acciones de ${nombre}`}).click();
+    await page.getByRole('menuitem', {name: accion}).click();
+  };
+  await accionLinea(nombreLinea, 'Desactivar');
   await page.getByRole('alertdialog').getByRole('button', {name: 'Desactivar'}).click();
-  await toast(page, `Línea ${nombreLinea} desactivada`);
+  await toast(page, 'Línea desactivada');
   assert.equal((await q('SELECT active FROM production_lines WHERE laboratory_id=$1 AND id=$2', [lab, linea.id]))[0].active, false);
-  await page.getByRole('button', {name: `Activar línea ${nombreLinea}`}).click();
-  await page.getByRole('alertdialog').getByRole('button', {name: 'Activar'}).click();
-  await toast(page, `Línea ${nombreLinea} activada`);
+  await accionLinea(nombreLinea, 'Reactivar');
+  await page.getByRole('alertdialog').getByRole('button', {name: 'Reactivar'}).click();
+  await toast(page, 'Línea reactivada');
   assert.equal((await q('SELECT active FROM production_lines WHERE laboratory_id=$1 AND id=$2', [lab, linea.id]))[0].active, true);
-  await page.getByRole('button', {name: `Editar línea ${nombreLinea}`}).click();
-  await page.getByLabel('Nombre', {exact: true}).fill(`${nombreLinea} editada`);
-  await page.getByRole('button', {name: 'Guardar línea'}).click();
-  await toast(page, 'Línea guardada');
+  await accionLinea(nombreLinea, 'Editar nombre…');
+  dlg = page.getByRole('dialog');
+  await dlg.getByLabel('Nombre', {exact: true}).fill(`${nombreLinea} editada`);
+  await dlg.getByRole('button', {name: 'Guardar línea'}).click();
+  await toast(page, 'Línea actualizada');
   assert.equal((await q('SELECT label FROM production_lines WHERE laboratory_id=$1 AND id=$2', [lab, linea.id]))[0].label, `${nombreLinea} editada`);
   paso(`coordinador: crea la línea ${linea.code}, la desactiva, la reactiva y la renombra → production_lines confirmado en cada paso`);
 
   // Orden de estaciones: subir la estación nueva una posición y regresarla.
   const ordinal = async (id) => (await q('SELECT ordinal FROM stations WHERE laboratory_id=$1 AND id=$2', [lab, id]))[0].ordinal;
   const antes = await ordinal(est.id);
-  await page.getByRole('button', {name: `Subir ${nombreEst}`}).click();
+  const barraOrden = regionEstaciones(page).getByRole('region', {name: 'Orden de estaciones sin guardar'});
+  await regionEstaciones(page).getByRole('button', {name: `Subir ${nombreEst}`}).click();
+  await barraOrden.getByRole('button', {name: 'Guardar orden'}).click();
+  await toast(page, 'Orden de estaciones guardado');
   await esperar(async () => (await ordinal(est.id)) < antes, 'la estación sube en el orden');
-  // La lista se recarga con las revisiones nuevas antes de volver a mover.
-  await page.locator(`[data-estacion="${est.code}"]`).getByRole('button', {name: `Bajar ${nombreEst}`}).waitFor();
-  await page.waitForTimeout(500);
-  await page.getByRole('button', {name: `Bajar ${nombreEst}`}).click();
+  await barraOrden.waitFor({state: 'detached'});
+  await regionEstaciones(page).getByRole('button', {name: `Bajar ${nombreEst}`}).click();
+  await barraOrden.getByRole('button', {name: 'Guardar orden'}).click();
   await esperar(async () => (await ordinal(est.id)) === antes, 'la estación regresa a su posición');
-  paso('coordinador: reordena estaciones con las flechas → stations.ordinal cambia y se restaura');
+  paso('coordinador: reordena estaciones con las flechas y «Guardar orden» → stations.ordinal cambia y se restaura');
 
   // Ruta: desactivar / activar y archivar la publicada.
+  await abrirRutas(page);
   await page.getByRole('tab', {name: 'Rutas', exact: true}).click();
   const tarjeta = page.locator(`[data-ruta="${ruta.code}"]`);
   await tarjeta.getByRole('button', {name: 'Desactivar'}).click();
@@ -359,12 +409,14 @@ try {
   // ── 1b. Administración del laboratorio (todos los permisos de la semilla, incluido produccion.configurar) ──
   const {context: ctxA, page: pa, errores: erroresA} = await entrar('admin-lab');
   await abrirRutas(pa);
-  await pa.getByRole('tab', {name: 'Estaciones y líneas'}).click();
-  await pa.getByRole('button', {name: `Editar ${nombreEst}`}).click();
-  await pa.getByLabel('Descripción breve').fill('Editada por administración (prueba)');
-  await elegir(pa, pa.getByRole('combobox', {name: 'Sede'}), /Sede Centro/);
-  await pa.getByRole('button', {name: 'Guardar estación'}).click();
-  await toast(pa, 'Estación guardada');
+  await irAEstaciones(pa);
+  await accionEstacion(pa, nombreEst, 'Editar…');
+  const dlgA = pa.getByRole('dialog');
+  await dlgA.getByLabel('Descripción (opcional)').fill('Editada por administración (prueba)');
+  const sedeCentro = (await q("SELECT id FROM sites WHERE laboratory_id=$1 AND code='centro'", [lab]))[0].id;
+  await dlgA.getByLabel('Sede').selectOption(sedeCentro);
+  await dlgA.getByRole('button', {name: 'Guardar estación'}).click();
+  await toast(pa, 'Estación actualizada');
   const porAdmin = (await q(`SELECT s.description,si.code AS sede FROM stations s LEFT JOIN sites si ON (si.laboratory_id,si.id)=(s.laboratory_id,s.site_id)
     WHERE s.laboratory_id=$1 AND s.id=$2`, [lab, est.id]))[0];
   assert.deepEqual(porAdmin, {description: 'Editada por administración (prueba)', sede: 'centro'});
@@ -384,10 +436,10 @@ try {
   assert.equal(await pt.getByLabel('Nombre de la ruta').isDisabled(), true);
   assert.equal(await pt.getByRole('button', {name: 'Guardar borrador'}).count(), 0);
   await captura(pt, '06-tecnico-solo-lectura');
-  await pt.getByRole('tab', {name: 'Estaciones y líneas'}).click();
-  await pt.locator('[data-estacion="diseno"]').waitFor();
-  assert.equal(await pt.getByRole('button', {name: 'Nueva estación'}).count(), 0);
-  assert.equal(await pt.getByRole('button', {name: /^Desactivar /}).count(), 0);
+  // Sin permisos de Configuración: el aviso de estaciones se muestra sin «Ir a Estaciones» y el módulo no aparece.
+  await pt.getByTestId('rutas-aviso-estaciones').waitFor();
+  assert.equal(await pt.getByTestId('rutas-aviso-estaciones').getByRole('button', {name: 'Ir a Estaciones'}).count(), 0);
+  assert.equal(await tieneModulo(pt, 'Configuración'), false, 'Configuración no aparece sin permiso');
   const forzado = await pt.evaluate(async () => {
     const s = await (await fetch('/api/v1/session')).json();
     const r = await fetch('/api/v1/produccion/estaciones', {method: 'POST', headers: {'Content-Type': 'application/json', 'X-CSRF-Token': s.csrf_token,
@@ -397,13 +449,13 @@ try {
   assert.equal(forzado.status, 403);
   assert.equal(forzado.body.code, 'NO_AUTORIZADO');
   assert.equal((await q("SELECT count(*)::int AS n FROM stations WHERE laboratory_id=$1 AND label='Intento sin permiso'", [lab]))[0].n, 0);
-  paso('técnico: ve rutas y estaciones en solo lectura (sin botones de edición); un POST forzado recibe 403 NO_AUTORIZADO y no escribe');
+  paso('técnico: ve rutas en solo lectura, sin acceso a Configuración › Estaciones; un POST forzado recibe 403 NO_AUTORIZADO y no escribe');
   await ctxT.close();
 
   // ── 3. Finanzas (sin produccion.leer ni configuracion.leer) ────────────────────────────────────
   const {context: ctxF, page: pf} = await entrar('finanzas');
-  await pf.getByRole('button', {name: /Finanzas/}).first().waitFor();
-  assert.equal(await pf.getByRole('button', {name: /^\s*Producción\s*$/}).count(), 0, 'Producción no aparece sin permiso');
+  await esperarModulo(pf, 'Finanzas');
+  assert.equal(await tieneModulo(pf, 'Producción'), false, 'Producción no aparece sin permiso (ni en la barra ni en «Más»)');
   const lectura = await pf.evaluate(async () => (await fetch('/api/v1/produccion/rutas')).status);
   assert.equal(lectura, 403);
   paso('finanzas: el módulo Producción no se muestra y GET /api/v1/produccion/rutas responde 403');

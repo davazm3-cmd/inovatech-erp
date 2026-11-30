@@ -11,6 +11,7 @@ import assert from 'node:assert/strict';
 import pg from 'pg';
 import {chromium} from 'playwright';
 
+import {abrirModulo} from './_modulos.mjs';
 const env = process.env;
 const DB = env.ERP_DB_NAME || '';
 if (!/^innovatech_erp_local_test_[a-z0-9_]{1,40}$/.test(DB)) {
@@ -55,7 +56,7 @@ const elegir = async (page, trigger, nombre) => {
   await page.getByRole('option', {name: nombre}).first().click();
 };
 async function aDiferencias(page, filtro) {
-  await page.getByRole('button', {name: 'Inventarios'}).first().click();
+  await abrirModulo(page, 'Inventarios');
   await page.getByTestId('inv-tab-diferencias').click();
   await page.getByTestId(`dif-filtro-${filtro}`).click();
 }
@@ -71,7 +72,7 @@ test('D20 en pantalla: exceso con motivo, límites de la aceptación, cobertura 
   const principal = (await q("SELECT id FROM warehouses WHERE code='ALMACEN-PRINCIPAL'"))[0].id;
   let tec = await login('tecnico');
   // 1. Consumo superior: 4 g de CoCr (estimado 3). La hoja muestra el estimado como referencia y exige el motivo.
-  await tec.page.getByRole('button', {name: 'Inventarios'}).first().click();
+  await abrirModulo(tec.page, 'Inventarios');
   await tec.page.getByTestId('inv-tab-consumo-pu').click();
   await tec.page.getByTestId('inv-consumo-abrir').click();
   await elegir(tec.page, tec.page.getByTestId('inv-consumo-up'), new RegExp(`^${up.code} · OT-0013`));
@@ -136,7 +137,7 @@ test('D20 en pantalla: exceso con motivo, límites de la aceptación, cobertura 
 
   // 4. Después de aceptar, el técnico registra 1 g más de porcelana: la hoja avisa que cubre lo aceptado y pide su constancia.
   tec = await login('tecnico');
-  await tec.page.getByRole('button', {name: 'Inventarios'}).first().click();
+  await abrirModulo(tec.page, 'Inventarios');
   await tec.page.getByTestId('inv-tab-consumo-pu').click();
   await tec.page.getByTestId('inv-consumo-abrir').click();
   await elegir(tec.page, tec.page.getByTestId('inv-consumo-up'), new RegExp(`^${up.code} · OT-0013`));

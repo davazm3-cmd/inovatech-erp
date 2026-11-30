@@ -24,7 +24,7 @@ const ETIQUETAS = {
   dias_credito_default: 'Días de crédito por defecto (si el cliente no tiene los suyos)', avisar_tope_credito: 'Avisar cuando el saldo excede el límite de crédito del cliente',
   bloquear_con_vencido: 'Bloquear la aprobación de órdenes de clientes con cargos vencidos', redondeo: 'Redondeo de precios',
   mostrar_iva_incluido: 'Mostrar IVA incluido (solo preferencia; sin cálculo fiscal)', costo_demora_up_dia: 'Costo de demora por UP y día', costo_hora_espera_wip: 'Costo por hora de espera en proceso',
-  margen_promedio_up: 'Margen promedio por UP', costo_retrabajo_up: 'Costo de un retrabajo', costo_hora_restriccion: 'Costo de una hora de la restricción',
+  margen_promedio_up: 'Margen promedio por UP', costo_retrabajo_up: 'Costo de un retrabajo', costo_hora_restriccion: 'Costo de una hora del cuello de botella',
   'finanzas.cxp.dias_credito_default': 'Días de crédito de proveedores por defecto', dias_por_proveedor: 'Días de crédito por proveedor (código)',
   tolerancia_factura_pct: 'Tolerancia de la factura de proveedor (%)', excedente_autoriza_otra_persona: 'El excedente de una factura lo autoriza otra persona',
   metodo: 'Método', valor_residual_pct: 'Valor residual (% del costo)', factor_saldos_decrecientes: 'Factor de saldos decrecientes',

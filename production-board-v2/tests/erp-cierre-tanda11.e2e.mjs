@@ -16,6 +16,7 @@ import {test, before, after} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {chromium, firefox} from 'playwright';
+import {abrirModulo} from './_modulos.mjs';
 import {nuevaApp, cliente, sesion, owner, config, ALMACEN_PRINCIPAL} from '../apps/api/test-erp/helpers.js';
 
 if (!/^innovatech_erp_local_test_[a-z0-9_]{1,40}$/.test(process.env.ERP_DB_NAME || '')) {
@@ -70,7 +71,7 @@ async function login(usuario, {viewport = {width: 1500, height: 950}, ruta = '/'
   await page.getByTestId('aviso-entorno').waitFor({timeout: 30000});
   return {context, page, errores};
 }
-const modulo = (page, nombre) => page.locator('nav[aria-label="Módulos principales"]').getByRole('button', {name: nombre, exact: true}).click();
+const modulo = (page, nombre) => abrirModulo(page, nombre);
 async function categoria(page, nombre) {
   await modulo(page, 'Configuración');
   await page.getByRole('complementary').filter({has: page.getByPlaceholder('Buscar configuración…')}).getByRole('button', {name: nombre, exact: true}).click();
@@ -111,7 +112,7 @@ test('AUD-126 y AUD-127: factura pagada cuyo excedente sube: aviso propio, marca
   const abrirFacturas = async page => {
     await page.goto(`${BASE}/`);
     await page.getByTestId('aviso-entorno').waitFor({timeout: 30000});
-    await page.getByRole('button', {name: 'Finanzas'}).first().click();
+    await abrirModulo(page, 'Finanzas');
     await page.getByTestId('fin-facultades').waitFor({timeout: 15000});
     await page.getByRole('tab', {name: /Compras y CxP/}).first().click();
     await page.getByRole('tab', {name: 'Facturas de proveedor'}).click();
@@ -174,11 +175,16 @@ test('AUD-126 y AUD-127: factura pagada cuyo excedente sube: aviso propio, marca
   }
 });
 
-test('AUD-128: en el teléfono la barra ejecutiva va compacta y fija en Órdenes, Producción y los demás; a 800 px Órdenes la muestra completa', {timeout: 180000}, async () => {
+test('AUD-128: en el teléfono la barra ejecutiva va compacta y fija en Producción (los demás módulos no la llevan); a 800 px va completa', {timeout: 180000}, async () => {
   const s = await login('admin-lab', {viewport: {width: 390, height: 844}, ruta: '/?modulo=ordenes'});
   try {
     const barra = s.page.getByTestId('barra-ejecutiva');
-    for (const ruta of ['/?modulo=ordenes', '/?modulo=produccion']) {
+    // Desde el rediseño de Órdenes (6d9eb77) la barra ejecutiva va solo en Producción (SPEC-PRODUCCION RP-10).
+    await s.page.goto(`${BASE}/?modulo=ordenes`);
+    await s.page.getByTestId('aviso-entorno').waitFor({timeout: 30000});
+    await s.page.waitForTimeout(500);
+    assert.equal(await barra.count(), 0, 'Órdenes: sin barra ejecutiva');
+    for (const ruta of ['/?modulo=produccion']) {
       await s.page.goto(`${BASE}${ruta}`);
       await s.page.getByTestId('aviso-entorno').waitFor({timeout: 30000});
       await barra.waitFor({timeout: 30000});
@@ -189,17 +195,20 @@ test('AUD-128: en el teléfono la barra ejecutiva va compacta y fija en Órdenes
       assert.ok(alto <= 44, `${ruta}: una sola línea (${alto} px)`);
       assert.equal(await s.page.evaluate(() => document.scrollingElement.scrollWidth > innerWidth + 1), false, `${ruta}: sin desplazamiento horizontal`);
     }
-    // Entre 640 y 768 px, un módulo de barra plegable: compacta aunque la preferencia sea «desplegada», sin botón.
-    await s.page.evaluate(() => { for (const k of Object.keys(localStorage)) if (k.startsWith('labden.barra-ejecutiva.')) localStorage.setItem(k, 'desplegada'); });
+    // Entre 640 y 768 px sigue siendo teléfono: compacta y sin botón (D-P14 retiró la preferencia «desplegada»).
     await s.page.setViewportSize({width: 700, height: 900});
     await s.page.goto(`${BASE}/?modulo=inventarios`);
+    await s.page.getByTestId('aviso-entorno').waitFor({timeout: 30000});
+    await s.page.waitForTimeout(500);
+    assert.equal(await barra.count(), 0, 'Inventarios: sin barra ejecutiva');
+    await s.page.goto(`${BASE}/?modulo=produccion`);
     await s.page.getByTestId('aviso-entorno').waitFor({timeout: 30000});
     await barra.waitFor({timeout: 30000});
     assert.equal(await barra.getAttribute('data-modo'), 'compacta');
     assert.equal(await s.page.getByTestId('barra-ejecutiva-alternar').count(), 0);
-    // A 800 px (escritorio angosto): Órdenes completa, como AUD-101.
+    // A 800 px (escritorio angosto): completa, como AUD-101.
     await s.page.setViewportSize({width: 800, height: 900});
-    await s.page.goto(`${BASE}/?modulo=ordenes`);
+    await s.page.goto(`${BASE}/?modulo=produccion`);
     await s.page.getByTestId('aviso-entorno').waitFor({timeout: 30000});
     await barra.waitFor({timeout: 30000});
     await s.page.waitForFunction(() => document.querySelector('[data-testid="barra-ejecutiva"]')?.getAttribute('data-modo') === 'completa', null, {timeout: 10000});
