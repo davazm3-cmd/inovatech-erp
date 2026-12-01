@@ -21,6 +21,22 @@ export function vigilarConexiones(pool, registrar = registrarError) {
   return pool;
 }
 
+// RLS (DV-1130-04 y DV-1201-05, etapa 1): cada conexión del rol runtime lleva fijado el laboratorio de la instalación en la
+// variable de sesión `innovatech.laboratory_id`, que lee public.laboratorio_sesion() (migración 242) y usarán las políticas
+// de la etapa 2. El valor es config.labId, resuelto y validado en el servidor por resolverLaboratorio (laboratorio.js) a
+// partir de laboratory_context: nunca viene del navegador. Se fija en el evento `connect` con set_config(...,false) (vale
+// para toda la sesión), así que ninguna consulta lo repite. Si el id no es un UUID se lanza el error al crear el pool
+// (falla cerrado). Si la sentencia fallara, la conexión queda sin variable y la función devuelve NULL: no ve filas.
+const UUID_LAB = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export function fijarLaboratorio(pool, labId, registrar = registrarError) {
+  if (typeof labId !== 'string' || !UUID_LAB.test(labId)) throw new TypeError('fijarLaboratorio: laboratorio no resuelto en el servidor');
+  pool.on('connect', c => {
+    // Va en la cola del cliente antes de cualquier consulta del pool: no hay una consulta de negocio sin la variable.
+    c.query("SELECT set_config('innovatech.laboratory_id',$1,false)", [labId]).catch(e => registrar('pg-laboratorio-sesion', e));
+  });
+  return pool;
+}
+
 // Conexiones calientes (ajuste técnico de §13.17, sin cambiar pool.max ni connectionTimeoutMillis): una conexión nueva de
 // PostgreSQL carga en frío sus cachés de catálogo y los planes de las funciones SQL (PostgreSQL 18 los guarda por conexión), y
 // eso encarece las primeras lecturas pesadas que pasan por ella (unos 130 ms en las listas del tablero). Al arrancar, el

@@ -148,6 +148,28 @@ test('Salud no reutiliza si las marcas dejan de ser visibles al runtime',async()
   }
 });
 
+test('RLS encendido con política por laboratorio no cuenta como hallazgo: Salud sigue reutilizando',async()=>{
+  // DV-1130-04 y DV-1201-05: la guarda de la 088 `NOT relrowsecurity` quedó superada (migración 242). Una tabla vigilada y la
+  // de marcas con RLS y política por laboratorio (la sesión del pool de la API lleva el laboratorio, etapa 1) siguen válidas.
+  const c=await owner.connect();let timer;
+  const quitar=async()=>{
+    for(const t of ['production_unit_events','health_changes']){
+      await c.query(`DROP POLICY IF EXISTS rls_prueba_salud ON ${t}`);await c.query(`ALTER TABLE ${t} DISABLE ROW LEVEL SECURITY`);
+    }
+  };
+  try{
+    for(const t of ['production_unit_events','health_changes']){
+      await c.query(`ALTER TABLE ${t} ENABLE ROW LEVEL SECURITY`);
+      await c.query(`CREATE POLICY rls_prueba_salud ON ${t} FOR ALL USING (laboratory_id=public.laboratorio_sesion())`);
+    }
+    const antes=await salud();   // el DDL cambia el catálogo: este cálculo es nuevo
+    await c.query('BEGIN');await c.query('LOCK TABLE inventory_consumptions IN ACCESS EXCLUSIVE MODE');
+    const r=await Promise.race([salud(),new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('Salud no reutilizó con RLS encendido')),1500);})]);
+    for(const key of ['coberturas','conflictos','brechas'])assert.deepEqual(r[key],antes[key]);
+    await c.query('ROLLBACK');
+  }finally{clearTimeout(timer);await c.query('ROLLBACK');await quitar();c.release();}
+});
+
 test('la inclusión de instantáneas distingue commits con igual xmax sin depender de actividad de otros clientes',async()=>{
   assert.equal(await incluyeInstantanea(owner,'11:20:','10:20:10'),true,'el escritor 10 ya terminó');
   assert.equal(await incluyeInstantanea(owner,'10:20:10','11:20:'),false,'el escritor 10 sigue activo para el lector antiguo');
