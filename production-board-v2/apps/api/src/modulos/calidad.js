@@ -345,12 +345,12 @@ export async function registrar({app, pool, config}) {
   // lo marca revisado con una nota. Esto no decide qué hacer con el bulto (el estado «Resguardo» sigue pendiente de David).
   read('/api/v1/calidad/devoluciones', LEER, async (c, req) => {
     const q = parse(z.strictObject({estado: z.enum(['pendiente', 'revisado', 'retenido', 'activo']).optional()}), req.query ?? {});
-    const items = (await c.query(`SELECT x.id,x.status,x.outcome,x.reason,x.resolution,${isoText('x.created_at')} AS created_at,${isoText('x.reviewed_at')} AS reviewed_at,
+    const items = (await c.query(`SELECT x.id,x.status,x.outcome,x.reason,x.resolution,x.release_note,${isoText('x.released_at')} AS released_at,${isoText('x.created_at')} AS created_at,${isoText('x.reviewed_at')} AS reviewed_at,
       x.revision::text AS revision,p.code AS package_code,sh.code AS shipment_code,d.code AS dispatch_code,rb.display_name AS reviewed_by
       FROM logistics_return_reviews x JOIN logistics_packages p ON (p.laboratory_id,p.id)=(x.laboratory_id,x.package_id)
       JOIN logistics_shipments sh ON (sh.laboratory_id,sh.id)=(x.laboratory_id,x.shipment_id) JOIN logistics_dispatches d ON (d.laboratory_id,d.id)=(x.laboratory_id,x.dispatch_id)
       LEFT JOIN users rb ON (rb.laboratory_id,rb.id)=(x.laboratory_id,x.reviewed_by)
-      WHERE x.laboratory_id=$1 AND ($2::text IS NULL OR x.status=$2 OR ($2='retenido' AND x.outcome='retener') OR ($2='activo' AND (x.status='pendiente' OR x.outcome='retener'))) ORDER BY x.created_at DESC,x.id LIMIT 501`, [config.labId, q.estado ?? null])).rows;
+      WHERE x.laboratory_id=$1 AND ($2::text IS NULL OR x.status=$2 OR ($2='retenido' AND x.outcome='retener' AND x.released_at IS NULL) OR ($2='activo' AND (x.status='pendiente' OR (x.outcome='retener' AND x.released_at IS NULL)))) ORDER BY x.created_at DESC,x.id LIMIT 501`, [config.labId, q.estado ?? null])).rows;
     return {items: items.slice(0, 500), truncated: items.length > 500};
   });
   command('/api/v1/calidad/devoluciones/:id/revision', {
@@ -368,6 +368,25 @@ export async function registrar({app, pool, config}) {
       await audit(c, config, {actor: auth.user_id, operation: key, module: 'calidad', entity: 'devolucion', entityId: params.id, action: 'devolucion_revisada',
         data: {package: cur.package_code, outcome: body.outcome}});
       return {status: 200, result: {operation_id: key, review_id: params.id, status: 'revisado', outcome: body.outcome, revision: r.revision}};
+    },
+  });
+
+  // Solo Calidad libera un retenido, una sola vez y con nota (David, 2026-12-01, DV-1201-01). Logística no puede.
+  command('/api/v1/calidad/devoluciones/:id/liberacion', {
+    name: 'liberarDevolucionRetenida', params: idParam, permissions: ['calidad.gestionar'],
+    schema: z.strictObject({expected_revision: revision, note: shortText(2000)}),
+    receipt: receiptFrom({operation_id: z.string(), review_id: z.string(), revision: z.string()}),
+    execute: async ({client: c, auth, key, params, body}) => {
+      const cur = (await c.query(`SELECT x.status,x.outcome,x.released_at,x.revision::text AS revision,p.code AS package_code FROM logistics_return_reviews x
+        JOIN logistics_packages p ON (p.laboratory_id,p.id)=(x.laboratory_id,x.package_id) WHERE x.laboratory_id=$1 AND x.id=$2 FOR UPDATE OF x`, [config.labId, params.id])).rows[0];
+      if (!cur) fail(404, 'NO_ENCONTRADO');
+      if (cur.revision !== body.expected_revision) fail(409, 'REVISION_CAMBIO', `la devolución cambió (revisión vigente ${cur.revision})`);
+      if (cur.outcome !== 'retener' || cur.released_at) fail(409, 'DEVOLUCION_NO_RETENIDA', 'solo se libera una devolución retenida que no se ha liberado');
+      const r = (await c.query(`UPDATE logistics_return_reviews SET release_note=$3,released_by=$4,released_at=clock_timestamp(),revision=revision+1
+        WHERE laboratory_id=$1 AND id=$2 RETURNING revision::text`, [config.labId, params.id, body.note, auth.user_id])).rows[0];
+      await audit(c, config, {actor: auth.user_id, operation: key, module: 'calidad', entity: 'devolucion', entityId: params.id, action: 'devolucion_liberada_tras_retener',
+        data: {package: cur.package_code}});
+      return {status: 200, result: {operation_id: key, review_id: params.id, revision: r.revision}};
     },
   });
 

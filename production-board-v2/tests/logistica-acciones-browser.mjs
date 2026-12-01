@@ -121,6 +121,28 @@ try {
   assert.ok((await esperarFila('SELECT closed_at FROM logistics_dispatches WHERE id=$1 AND closed_at IS NOT NULL', [acu.id])).closed_at);
   log('BD:', pre.code, 'devuelto desde Recepción · salida (vuelve a «abierta», sin ruta, bulto sellado sin celda) y acuse', acu.code, 'cerrado');
 
+  // LOG-04 (DV-1201-01): Calidad retiene el bulto devuelto (el panel lo marca «retenido») y después lo libera con nota; recién entonces
+  // Logística puede reabrirlo y cancelar el envío. Mientras estaba retenido, el servidor rechazó cancelarlo.
+  const revPre = await esperarFila("SELECT r.id,p.code FROM logistics_return_reviews r JOIN logistics_packages p ON p.id=r.package_id WHERE r.shipment_id=$1 AND r.status='pendiente'", [pre.id]);
+  const C = await login(browser, 'calidad');
+  await modulo(C.page, 'Producción');
+  await abrirVistaProduccion(C.page, 'no-conformidades');
+  const filaPre = C.page.getByTestId('devoluciones-por-revisar').locator('li').filter({hasText: revPre.code});
+  await filaPre.getByRole('button', {name: 'Marcar revisado'}).click();
+  await dialogo(C.page).getByRole('button', {name: 'Retener', exact: true}).click();
+  await dialogo(C.page).getByLabel('Nota de la revisión').fill('Se retiene el bulto (prueba UI)');
+  await enviar(C.page, 'Marcar revisado');
+  await esperarFila("SELECT 1 AS ok FROM logistics_return_reviews WHERE id=$1 AND outcome='retener' AND released_at IS NULL", [revPre.id]);
+  await filaPre.getByText('retenido').waitFor();
+  const bloqueo = await apiPost(p, `/logistica/envios/${pre.id}/cancelacion`, {expected_revision: (await q1('SELECT revision::text AS r FROM logistics_shipments WHERE id=$1', [pre.id])).r, motivo: 'Intento (prueba UI)'});
+  assert.equal(bloqueo.body.code, 'DEVOLUCION_RETENIDA');
+  await filaPre.getByRole('button', {name: 'Liberar', exact: true}).click();
+  await dialogo(C.page).getByLabel('Nota de la revisión').fill('Calidad libera el retenido (prueba UI)');
+  await enviar(C.page, 'Liberar');
+  await esperarFila("SELECT 1 AS ok FROM logistics_return_reviews WHERE id=$1 AND released_at IS NOT NULL AND release_note IS NOT NULL", [revPre.id]);
+  await filaPre.waitFor({state: 'detached'});
+  log('BD y UI: Calidad retuvo', revPre.code, '(el servidor rechazó cancelar el envío) y luego lo liberó con nota');
+
   // Despacho: cerrar las rutas en curso sin paradas pendientes.
   await tab(p, 'despacho');
   const enCurso = (await db.query("SELECT id,code FROM logistics_routes WHERE status='en_ruta' ORDER BY route_number")).rows;
@@ -317,7 +339,7 @@ try {
   await panelT.getByText(pend.code).waitFor();
   assert.equal(await panelT.getByRole('button', {name: 'Marcar revisado'}).count(), 0, 'sin calidad.gestionar no hay botón');
   await T.context.close();
-  const C = await login(browser, 'calidad');
+  await C.page.reload();
   await modulo(C.page, 'Producción');
   await abrirVistaProduccion(C.page, 'no-conformidades');
   const fila = C.page.getByTestId('devoluciones-por-revisar').locator('li').filter({hasText: pend.code});

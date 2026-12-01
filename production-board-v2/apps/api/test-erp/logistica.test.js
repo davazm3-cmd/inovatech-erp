@@ -947,22 +947,56 @@ test('devolución a Calidad: bloquea ruteo y carga hasta que Calidad libera; ret
   const nuevaRuta = async () => ok(await http.post(S.logistica, `${L}/rutas`, {route_date: await hoy(), courier_staff_id: courier, zone_code: 'sur'}), 201).route_id;
   const asignar = async (s, routeId) => http.post(S.logistica, `${L}/envios/${s.id}/ruta`, {expected_revision: (await envio(s.id)).revision, route_id: routeId});
   const revisar = (rev, body) => http.post(S.calidad, `/api/v1/calidad/devoluciones/${rev.id}/revision`, {expected_revision: rev.revision, ...body});
-  const limpiar = async s => { s = await envio(s.id); if (s.route_id) ok(await asignar(s, null)); s = await envio(s.id);
-    ok(await http.post(S.logistica, `${L}/envios/${s.id}/cancelacion`, {expected_revision: s.revision, motivo: 'Limpieza (prueba)'})); };
+  // Limpieza: Calidad libera lo que siga bloqueando antes de cancelar el envío (la cancelación no libera nada).
+  const limpiar = async s => {
+    s = await envio(s.id);
+    const abiertos = ok(await http.get(S.calidad, '/api/v1/calidad/devoluciones?estado=activo')).items.filter(x => x.shipment_code === s.code);
+    for (const x of abiertos) {
+      if (x.status === 'pendiente') ok(await revisar(x, {outcome: 'liberar', resolution: 'Limpieza (prueba)'}));
+      else ok(await http.post(S.calidad, `/api/v1/calidad/devoluciones/${x.id}/liberacion`, {expected_revision: x.revision, note: 'Limpieza (prueba)'}));
+    }
+    s = await envio(s.id);
+    if (s.route_id) ok(await asignar(s, null));
+    s = await envio(s.id);
+    ok(await http.post(S.logistica, `${L}/envios/${s.id}/cancelacion`, {expected_revision: s.revision, motivo: 'Limpieza (prueba)'}));
+  };
+  // Ninguna ruta de Logística saca las unidades de un bulto devuelto mientras Calidad no lo libere.
+  const sinSalidas = async (s, codigo) => {
+    s = await envio(s.id);
+    const pkg = s.packages[0], unit = s.units[0].unit_id;
+    for (const [nombre, r] of [
+      ['reabrir', await http.post(S.logistica, `${L}/bultos/${pkg.id}/reapertura`, {expected_revision: pkg.revision, motivo: 'Intento (prueba)'})],
+      ['descartar', await http.post(S.logistica, `${L}/bultos/${pkg.id}/descarte`, {expected_revision: pkg.revision})],
+      ['mover a un bulto nuevo', await http.post(S.logistica, `${L}/envios/${s.id}/bultos`, {expected_revision: s.revision, unit_ids: [unit]})],
+      ['retirar la unidad', await http.post(S.logistica, `${L}/envios/${s.id}/unidades`, {expected_revision: s.revision, retirar: [unit], motivo: 'Intento (prueba)'})],
+      ['cancelar el envío', await http.post(S.logistica, `${L}/envios/${s.id}/cancelacion`, {expected_revision: s.revision, motivo: 'Intento (prueba)'})],
+    ]) assert.equal(r.body.code, codigo, nombre);
+  };
 
   // Pendiente: 409 al rutear y al cargar.
   let {s, rev} = await devolver();
   const ruta = await nuevaRuta();
   assert.equal((await asignar(s, ruta)).body.code, 'DEVOLUCION_EN_REVISION');
   assert.equal((await http.post(S.logistica, `${L}/envios/${s.id}/carga`, {expected_revision: s.revision})).body.code, 'DEVOLUCION_EN_REVISION');
+  await sinSalidas(s, 'DEVOLUCION_EN_REVISION');
   assert.equal((await revisar(rev, {resolution: 'sin resultado'})).status, 400, 'sin resultado');
   assert.equal((await revisar(rev, {outcome: 'retener'})).status, 400, 'sin nota');
   assert.equal((await revisar(rev, {outcome: 'otro', resolution: 'x'})).status, 400, 'resultado inválido');
   // Retener: sigue bloqueando y queda visible como retenido.
   ok(await revisar(rev, {outcome: 'retener', resolution: 'Se retiene para revisión (prueba)'}));
   assert.equal((await asignar(s, ruta)).body.code, 'DEVOLUCION_RETENIDA');
+  await sinSalidas(s, 'DEVOLUCION_RETENIDA');
+  // Solo Calidad libera un retenido, una sola vez y con nota.
+  const ret = ok(await http.get(S.calidad, '/api/v1/calidad/devoluciones?estado=retenido')).items.find(x => x.id === rev.id);
+  assert.equal((await http.post(S.logistica, `/api/v1/calidad/devoluciones/${rev.id}/liberacion`, {expected_revision: ret.revision, note: 'Logística no puede'})).status, 403);
+  assert.equal((await http.post(S.calidad, `/api/v1/calidad/devoluciones/${rev.id}/liberacion`, {expected_revision: ret.revision})).status, 400, 'liberar exige nota');
   assert.ok(ok(await http.get(S.calidad, '/api/v1/calidad/devoluciones?estado=retenido')).items.some(x => x.id === rev.id && x.outcome === 'retener'));
   assert.equal(ok(await http.get(S.logistica, `${L}/centro`)).cards.find(c => c.shipment_id === s.id).readiness.devolucion_estado, 'retenido');
+  const pkg0 = (await envio(s.id)).packages[0];
+  ok(await http.post(S.calidad, `/api/v1/calidad/devoluciones/${rev.id}/liberacion`, {expected_revision: ret.revision, note: 'Calidad libera el retenido (prueba)'}));
+  assert.equal((await http.post(S.calidad, `/api/v1/calidad/devoluciones/${rev.id}/liberacion`, {expected_revision: ret.revision, note: 'otra vez'})).body.code, 'REVISION_CAMBIO');
+  ok(await http.post(S.logistica, `${L}/bultos/${pkg0.id}/ubicacion`, {expected_revision: pkg0.revision, cell_id: (await celdaLibre()).id}));
+  ok(await asignar(s, ruta)); // un retenido liberado por Calidad vuelve a salir
   await limpiar(s);
   // Liberar: el envío vuelve a poder salir.
   ({s, rev} = await devolver());

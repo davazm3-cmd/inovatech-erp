@@ -146,6 +146,7 @@ export function registrarComandosSalida({command, config}) {
         const p = actuales.find(x => x.unit_id === unitId);
         if (!p) fail(422, 'DATOS_INVALIDOS', 'la unidad no pertenece al envío');
         const pkg = pkgs.find(x => x.id === p.package_id);
+        if (pkg) await exigirDevolucionLiberada(c, config, env.id, [pkg.id]);
         if (pkg && pkg.status !== 'abierto') fail(409, 'BULTO_SELLADO', `${pkg.code} está sellado: reábrelo antes de retirar ${p.code}`);
         await c.query('UPDATE logistics_shipment_units SET removed_at=clock_timestamp(),removed_by=$3,remove_reason=$4 WHERE laboratory_id=$1 AND id=$2',
           [config.labId, p.id, auth.user_id, body.motivo]);
@@ -181,6 +182,7 @@ export function registrarComandosSalida({command, config}) {
     receipt: r({shipment_id: z.string(), status: z.string()}),
     execute: async ({client: c, auth, key, params, body}) => {
       const {env} = await envioConRutaBloqueada(c, config, params.id, body.expected_revision);
+      await exigirDevolucionLiberada(c, config, env.id);
       if (env.status !== 'abierta') fail(409, 'ENVIO_NO_CANCELABLE', 'solo se cancela un envío abierto (no cargado)');
       if ((await c.query("SELECT 1 FROM logistics_packages WHERE laboratory_id=$1 AND shipment_id=$2 AND status='entregado'", [config.labId, env.id])).rowCount) {
         fail(409, 'ENVIO_NO_CANCELABLE', 'el envío ya tiene bultos entregados');
@@ -233,6 +235,7 @@ export function registrarComandosSalida({command, config}) {
       if (!p) fail(422, 'DATOS_INVALIDOS', 'la unidad no pertenece al envío');
       if (p.package_id === destino.id) continue;
       const origen = pkgs.find(x => x.id === p.package_id);
+      if (origen) await exigirDevolucionLiberada(c, config, env.id, [origen.id]);
       if (origen && origen.status !== 'abierto') fail(409, 'BULTO_SELLADO', `${origen.code} está sellado: reábrelo antes de mover ${p.code}`);
       await c.query('UPDATE logistics_shipment_units SET package_id=$3 WHERE laboratory_id=$1 AND id=$2', [config.labId, p.id, destino.id]);
       if (origen) await eventoCustodia(c, config, {packageId: origen.id, type: 'unidad_retirada', custodian: 'laboratorio', actor: auth.user_id, operation: key,
@@ -281,6 +284,7 @@ export function registrarComandosSalida({command, config}) {
     receipt: r({package_id: z.string(), status: z.string()}),
     execute: async ({client: c, auth, key, params, body}) => {
       const {env, pkg} = await bultoBloqueado(c, config, params.id, body.expected_revision);
+      await exigirDevolucionLiberada(c, config, env.id, [pkg.id]);
       if (pkg.status !== 'abierto') fail(409, 'BULTO_SELLADO', 'solo se descarta un bulto abierto');
       if ((await c.query('SELECT 1 FROM logistics_shipment_units WHERE laboratory_id=$1 AND package_id=$2 AND removed_at IS NULL', [config.labId, pkg.id])).rowCount) {
         fail(409, 'BULTO_CON_PARTIDAS', 'mueva sus partidas a otro bulto antes de descartarlo');
@@ -346,6 +350,7 @@ export function registrarComandosSalida({command, config}) {
     receipt: r({package_id: z.string(), status: z.string(), revision: z.string()}),
     execute: async ({client: c, auth, key, params, body}) => {
       const {env, pkg} = await bultoBloqueado(c, config, params.id, body.expected_revision);
+      await exigirDevolucionLiberada(c, config, env.id, [pkg.id]);
       if (env.status !== 'abierta' || pkg.status !== 'sellado') fail(409, 'BULTO_NO_REABRIBLE', 'solo se reabre un bulto sellado que no ha salido a ruta');
       if (pkg.cell_id) await eventoCustodia(c, config, {packageId: pkg.id, type: 'retirado_celda', custodian: 'laboratorio', cellId: pkg.cell_id, actor: auth.user_id,
         operation: key, detail: 'Retirado de la celda para reabrir'});

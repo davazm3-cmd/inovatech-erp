@@ -24,7 +24,8 @@ const DevolucionesPorRevisar = ({ canManage }) => {
   const enviar = async () => {
     setOcupado(true);
     try {
-      await enviarComando(`/calidad/devoluciones/${revisar.id}/revision`, { expected_revision: revisar.revision, outcome: resultado, resolution: nota.trim() });
+      if (revisar.status === 'pendiente') await enviarComando(`/calidad/devoluciones/${revisar.id}/revision`, { expected_revision: revisar.revision, outcome: resultado, resolution: nota.trim() });
+      else await enviarComando(`/calidad/devoluciones/${revisar.id}/liberacion`, { expected_revision: revisar.revision, note: nota.trim() });
       toast.success(`${revisar.package_code}: ${resultado === 'liberar' ? 'liberado' : 'retenido'}`);
       setRevisar(null);
       setNota('');
@@ -45,23 +46,24 @@ const DevolucionesPorRevisar = ({ canManage }) => {
           <li key={d.id} className="flex flex-wrap items-center justify-between gap-2 text-xs">
             <span><strong>{d.package_code}</strong> · {d.shipment_code} · {d.reason} · {fmtFechaHora(d.created_at)} · {d.status === 'pendiente' ? 'por revisar' : 'retenido'}</span>
             {canManage && d.status === 'pendiente' && <Button size="sm" variant="outline" onClick={() => { setRevisar(d); setNota(''); setResultado(''); }}>Marcar revisado</Button>}
+            {canManage && d.status !== 'pendiente' && <Button size="sm" variant="outline" onClick={() => { setRevisar(d); setNota(''); setResultado('liberar'); }}>Liberar</Button>}
           </li>
         ))}
       </ul>
       <Dialog open={!!revisar} onOpenChange={(o) => !o && setRevisar(null)}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Revisar {revisar?.package_code}</DialogTitle>
+            <DialogTitle>{revisar?.status === 'pendiente' ? 'Revisar' : 'Liberar retenido'} {revisar?.package_code}</DialogTitle>
             <DialogDescription>Elige si el paquete vuelve a salir o se retiene, y escribe la nota. Si lo retienes, la no conformidad se registra aparte.</DialogDescription>
           </DialogHeader>
-          <div className="flex gap-2" role="radiogroup" aria-label="Resultado">
+          {revisar?.status === 'pendiente' && <div className="flex gap-2" role="radiogroup" aria-label="Resultado">
             <Button type="button" size="sm" variant={resultado === 'liberar' ? 'default' : 'outline'} aria-pressed={resultado === 'liberar'} onClick={() => setResultado('liberar')}>Liberar</Button>
             <Button type="button" size="sm" variant={resultado === 'retener' ? 'default' : 'outline'} aria-pressed={resultado === 'retener'} onClick={() => setResultado('retener')}>Retener</Button>
-          </div>
+          </div>}
           <Textarea value={nota} onChange={(e) => setNota(e.target.value)} className="min-h-[80px] text-xs" aria-label="Nota de la revisión" />
           <DialogFooter>
             <Button variant="outline" onClick={() => setRevisar(null)}>Cancelar</Button>
-            <Button disabled={!resultado || !nota.trim() || ocupado} onClick={enviar}>Marcar revisado</Button>
+            <Button disabled={!resultado || !nota.trim() || ocupado} onClick={enviar}>{revisar?.status === 'pendiente' ? 'Marcar revisado' : 'Liberar'}</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
