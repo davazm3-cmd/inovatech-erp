@@ -35,16 +35,16 @@ after(async () => {
   try {for (const db of creadas) await admin.query(`DROP DATABASE IF EXISTS ${db} WITH (FORCE)`);} finally {await admin.end();}
 });
 
-test('instalar: laboratorio, Administración y 9 roles propuestos, primer administrador, almacén predeterminado; sin datos de ejemplo', async () => {
+test('instalar: laboratorio, Administración y 10 roles propuestos, primer administrador, almacén predeterminado; sin datos de ejemplo', async () => {
   const target = await desechable();
   const r = await instalar(target, {adminNombre: 'Responsable del laboratorio', adminSubject: 'sub-admin-1', adminCorreo: 'responsable@ejemplo.test'});
-  assert.equal(r.roles, 10);
+  assert.equal(r.roles, 11);
   const db = new pg.Pool(ownerDb(target));
   try {
     const q = async (sql, p = []) => (await db.query(sql, p)).rows;
     assert.deepEqual(await q('SELECT id,environment FROM laboratory_context'), [{id: r.laboratory_id, environment: 'desarrollo'}]);
     const roles = (await q('SELECT label FROM roles ORDER BY label')).map(x => x.label);
-    assert.equal(roles.length, 10);
+    assert.equal(roles.length, 11);
     assert.deepEqual(roles.filter(l => !l.endsWith(' · propuesta')), [ROLES.administracion.label], 'solo Administración no es propuesta');
     const [admin] = await q(`SELECT u.display_name,i.issuer,i.subject,array_agg(DISTINCT r.label) AS roles,array_agg(DISTINCT g.permission) AS directos
       FROM users u JOIN user_identities i ON (i.laboratory_id,i.user_id)=(u.laboratory_id,u.id) JOIN user_roles ur ON (ur.laboratory_id,ur.user_id)=(u.laboratory_id,u.id)

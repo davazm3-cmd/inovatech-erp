@@ -17,7 +17,7 @@ import {crearLineaBarrasDeFabrica} from './lineas-fabrica.js';
 // sobre una base ya migrada (npm run erp:migrate o su equivalente en producción). Una sola vez: si ya hay laboratorio, se
 // niega. Crea solo lo estructural; ningún dato que solo da el laboratorio (catálogo, precios, clientes, recetas, ajustes):
 //  · el laboratorio (id nuevo, entorno de APP_ENV);
-//  · «Administración del laboratorio» y los 9 roles PROPUESTOS, rotulados «· propuesta» para que el laboratorio los ajuste;
+//  · «Administración del laboratorio» y los 10 roles PROPUESTOS, rotulados «· propuesta» para que el laboratorio los ajuste;
 //  · el primer administrador, con su identidad del proveedor OIDC configurado (issuer + subject), el rol de Administración,
 //    la concesión directa de administrar accesos y su contexto interno para delegar pagos manuales;
 //  · el almacén predeterminado, «Bodega» (INV-01: el laboratorio guarda el material en una sola bodega; David, 2026-11-19;

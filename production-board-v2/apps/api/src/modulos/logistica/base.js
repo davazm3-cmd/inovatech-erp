@@ -12,6 +12,9 @@ import {fail, labScope, requireSettings, currentSettings, isoText} from '../../c
 export const LEER = ['logistica.leer'];
 export const OPERAR = ['logistica.operar'];
 export const CAJA = ['logistica.caja'];
+// LOG-03 (David, 2026-11-30 DV-1130-06 y 2026-12-01 P-3): el rol «Mensajero» solo tiene este permiso. Quien lo tiene sin
+// logistica.leer / logistica.operar queda limitado a SU ruta (el personal activo con rol operativo «mensajero» ligado a su cuenta).
+export const MENSAJERO = ['logistica.mensajero'];
 export const CONFIGURAR = ['logistica.configurar'];
 // La caja la leen quien custodia (logistica.caja) y Finanzas (finanzas.leer); los importes no son economía de órdenes.
 export const CAJA_LEER = ['logistica.caja', 'finanzas.leer'];
@@ -36,6 +39,20 @@ export async function mensajeroValido(c, config, staffId) {
     [config.labId, staffId])).rows[0];
   if (!s) fail(422, 'MENSAJERO_INVALIDO', 'el mensajero debe ser personal activo con rol operativo «mensajero»');
   return s;
+}
+// Personal de mensajería ligado a la cuenta (staff_members.user_id), o null.
+export async function personalDelMensajero(c, config, userId) {
+  return (await c.query(`SELECT id,display_name FROM staff_members WHERE laboratory_id=$1 AND user_id=$2 AND active AND 'mensajero'=ANY(operational_roles)`,
+    [config.labId, userId])).rows[0] ?? null;
+}
+// Quien opera Logística actúa sobre cualquier envío; el mensajero (solo logistica.mensajero) únicamente sobre un envío de su ruta.
+// El envío de otro mensajero, sin ruta o inexistente se responde igual: 404, sin revelar que existe.
+export async function exigirEnvioPropio(c, config, auth, shipmentId) {
+  if (puede(auth, OPERAR)) return;
+  const propio = (await c.query(`SELECT 1 FROM logistics_shipments s JOIN logistics_routes r ON (r.laboratory_id,r.id)=(s.laboratory_id,s.route_id)
+    JOIN staff_members sm ON (sm.laboratory_id,sm.id)=(r.laboratory_id,r.courier_staff_id)
+    WHERE s.laboratory_id=$1 AND s.id=$2 AND sm.user_id=$3 AND sm.active AND 'mensajero'=ANY(sm.operational_roles)`, [config.labId, shipmentId, auth.user_id])).rowCount;
+  if (!propio) fail(404, 'NO_ENCONTRADO');
 }
 export async function catalogoValido(c, config, key, code, etiqueta) {
   const r = (await c.query('SELECT label FROM tech_catalog_items WHERE laboratory_id=$1 AND catalog_key=$2 AND code=$3 AND active', [config.labId, key, code])).rows[0];

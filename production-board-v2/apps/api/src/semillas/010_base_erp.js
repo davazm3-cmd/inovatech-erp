@@ -60,7 +60,7 @@ export async function sembrar(c, config) {
     ['EMP-07', 'Rosa Lima · SINTÉTICA', 'Técnica (suspendida)', ['tecnico'], ['fija'], 'norte', null],
     ['INS-01', 'Carlos Díaz · SINTÉTICO', 'Inspector de calidad', ['inspector'], [], 'centro', 'a0000000-0000-4000-8000-000000000004'],
     ['MEN-01', 'Jorge Mora · SINTÉTICO', 'Mensajero', ['mensajero'], [], 'norte', 'a0000000-0000-4000-8000-000000000006'],
-    ['MEN-02', 'Raúl Pacheco · SINTÉTICO', 'Mensajero', ['mensajero'], [], 'sur', null],
+    ['MEN-02', 'Raúl Pacheco · SINTÉTICO', 'Mensajero', ['mensajero'], [], 'sur', 'a0000000-0000-4000-8000-000000000012'],
     ['ALM-01', 'Rosa Méndez · SINTÉTICA', 'Almacenista', ['almacenista'], [], 'centro', 'a0000000-0000-4000-8000-000000000005'],
     ['MTO-01', 'Iván Ortega · SINTÉTICO', 'Técnico de mantenimiento', ['mantenimiento'], [], 'centro', null],
   ];

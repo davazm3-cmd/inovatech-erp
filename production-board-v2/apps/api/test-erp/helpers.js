@@ -25,7 +25,7 @@ export const owner = new pg.Pool(ownerDb(config));
 export const USERS = {
   admin: 'a0000000-0000-4000-8000-000000000001', coordinador: 'a0000000-0000-4000-8000-000000000002', tecnico: 'a0000000-0000-4000-8000-000000000003',
   calidad: 'a0000000-0000-4000-8000-000000000004', almacen: 'a0000000-0000-4000-8000-000000000005', logistica: 'a0000000-0000-4000-8000-000000000006',
-  finanzas: 'a0000000-0000-4000-8000-000000000007', direccion: 'a0000000-0000-4000-8000-000000000008', recepcion: 'a0000000-0000-4000-8000-000000000009',
+  finanzas: 'a0000000-0000-4000-8000-000000000007', direccion: 'a0000000-0000-4000-8000-000000000008', recepcion: 'a0000000-0000-4000-8000-000000000009', mensajero: 'a0000000-0000-4000-8000-000000000012',
   // Solo de pruebas: cuenta de SOLO LECTURA (el antiguo perfil de Dirección, antes de la respuesta 42 del 2026-10-22, cuando
   // Dirección pasó a tener todos los permisos). Sirve para probar que quien solo consulta no puede escribir ni decidir.
   lectura: 'a0000000-0000-4000-8000-0000000000fe',

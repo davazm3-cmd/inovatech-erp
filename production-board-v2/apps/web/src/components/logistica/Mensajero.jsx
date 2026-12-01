@@ -36,7 +36,7 @@ import {
 } from '@/components/ui/sheet';
 import { useApiQuery, useCommand } from '@/lib/useApi';
 import { describeError } from '@/lib/api';
-import { DotBadge, EntregaBadge, VistaApi, Field, ReglasAviso, EmptyState, FormDialog, Campo, NoDisponible, useLogistica, useAccion } from './shared';
+import { DotBadge, EntregaBadge, VistaApi, Field, ReglasAviso, EmptyState, FormDialog, Campo, NoDisponible, useLogistica, useAccion, fijarZona } from './shared';
 import { RECOLECCION_ESTADOS, RUTA_ESTADOS } from './constantes';
 
 // Vista del mensajero: rutas publicadas o en curso, paradas en orden y recolecciones asignadas. Escanear = cargar los
@@ -60,9 +60,15 @@ const Mensajero = () => {
   const [pruebasAbiertas,setPruebasAbiertas]=useState([]);
   const [subiendo, setSubiendo] = useState(false);
   const operar = Boolean(permisos.operar);
+  // LOG-03 (P-3): el rol «Mensajero» solo ve su ruta y confirma entrega o devolución con evidencia y registra el efectivo que cobra;
+  // cargar (escanear), incidencias y recolecciones siguen siendo de quien opera Logística. El servidor vuelve a autorizar todo.
+  const propio = Boolean(permisos.mensajero);
+  const entregar = operar || propio;
   const tipos = opciones?.incident_types ?? [];
 
   useEffect(() => { if (query.data?.courier && !staffId) setStaffId(query.data.courier.id); }, [query.data, staffId]);
+  useEffect(() => { if (query.data?.fecha && !fecha) setFecha(query.data.fecha); }, [query.data, fecha]);
+  useEffect(() => { fijarZona(query.data?.timezone); }, [query.data?.timezone]);
   const exigeEvidencia = Boolean(query.data?.entrega?.exigir_evidencia);
   // Sin entrega parcial permitida (logistica.entrega.permitir_entrega_parcial), todos los bultos van marcados y no se desmarcan:
   // el servidor lo rechazaría con 409 ENTREGA_PARCIAL_NO_PERMITIDA.
@@ -114,10 +120,14 @@ const Mensajero = () => {
               <div className="flex min-w-0 flex-wrap items-center gap-2">
                 <Smartphone className="h-4 w-4 text-primary" />
                 <span className="text-[12px] font-semibold">App mensajero</span>
-                <Select value={staffId || d.courier?.id || ''} onValueChange={setStaffId}>
-                  <SelectTrigger aria-label="Mensajero" className="h-9 w-full min-w-0 text-[12px] sm:h-7 sm:w-[220px] sm:text-[11px]" data-testid="mensajero-selector"><SelectValue placeholder="Sin mensajeros" /></SelectTrigger>
-                  <SelectContent>{d.couriers.map((m) => <SelectItem key={m.id} value={m.id}>{m.name}</SelectItem>)}</SelectContent>
-                </Select>
+                {d.solo_propio ? (
+                  <span className="text-[12px] text-muted-foreground" data-testid="mensajero-nombre">{d.courier?.name ?? 'Sin personal de mensajería ligado a tu cuenta'}</span>
+                ) : (
+                  <Select value={staffId || d.courier?.id || ''} onValueChange={setStaffId}>
+                    <SelectTrigger aria-label="Mensajero" className="h-9 w-full min-w-0 text-[12px] sm:h-7 sm:w-[220px] sm:text-[11px]" data-testid="mensajero-selector"><SelectValue placeholder="Sin mensajeros" /></SelectTrigger>
+                    <SelectContent>{d.couriers.map((m) => <SelectItem key={m.id} value={m.id}>{m.name}</SelectItem>)}</SelectContent>
+                  </Select>
+                )}
                 <Input type="date" value={fecha} onChange={(e) => setFecha(e.target.value)} className="h-9 w-full min-w-0 text-[12px] sm:h-7 sm:w-[140px] sm:text-[11px]" aria-label="Fecha del reparto" />
               </div>
               <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[10px] font-medium text-emerald-700"
@@ -202,17 +212,19 @@ const Mensajero = () => {
                             <Button variant="outline" size="sm" className="h-9 gap-1.5 sm:h-7 bg-card" onClick={() => setNavegar(p)}>
                               <Navigation className="h-3.5 w-3.5" /> Navegar
                             </Button>
-                            {operar && (
+                            {entregar && (
                               <>
                                 <Button size="sm" className="h-9 gap-1.5 sm:h-7" disabled={!enCurso || p.material_pendiente} onClick={() => abrirEntrega(p)} data-testid={`entregar-${p.code}`}>
                                   <CheckCircle2 className="h-3.5 w-3.5" /> Confirmar entrega
                                 </Button>
-                                <Button variant="outline" size="sm" className="h-9 gap-1.5 sm:h-7 bg-card text-red-700 hover:bg-red-50" disabled={!['en_ruta', 'parcial'].includes(p.estado)}
-                                  onClick={() => { setIncidencia(p); setForm({ tipo: tipos[0]?.code, detalle: '' }); }}>
-                                  <AlertTriangle className="h-3.5 w-3.5" /> Incidencia
-                                </Button>
-                                <Button variant="outline" size="sm" className="h-9 gap-1.5 sm:h-7 bg-card" disabled={!enCurso} onClick={() => { setDevolver(p); setForm({ motivo: '' }); }}>
-                                  <Undo2 className="h-3.5 w-3.5" /> Devolver
+                                {operar && (
+                                  <Button variant="outline" size="sm" className="h-9 gap-1.5 sm:h-7 bg-card text-red-700 hover:bg-red-50" disabled={!['en_ruta', 'parcial'].includes(p.estado)}
+                                    onClick={() => { setIncidencia(p); setForm({ tipo: tipos[0]?.code, detalle: '' }); }}>
+                                    <AlertTriangle className="h-3.5 w-3.5" /> Incidencia
+                                  </Button>
+                                )}
+                                <Button variant="outline" size="sm" className="h-9 gap-1.5 sm:h-7 bg-card" disabled={!enCurso} onClick={() => { setDevolver(p); setForm({ motivo: '' }); }} data-testid={`devolver-${p.code}`}>
+                                  <Undo2 className="h-3.5 w-3.5" /> {operar ? 'Devolver' : 'No entregado'}
                                 </Button>
                               </>
                             )}
@@ -294,7 +306,7 @@ const Mensajero = () => {
                       </Campo>
                       <Campo label={`Evidencia: foto o firma (imagen)${exigeEvidencia ? ' · obligatoria' : ''}`}
                         hint={`${paradaEntrega.evidencias} evidencia(s) adjunta(s) desde la carga. PNG, JPG o WEBP; se guarda en el servidor y se lee con permiso.`}>
-                        <Input type="file" accept="image/png,image/jpeg,image/webp" disabled={subiendo || !operar} data-testid="entrega-evidencia"
+                        <Input type="file" accept="image/png,image/jpeg,image/webp" disabled={subiendo || !entregar} data-testid="entrega-evidencia"
                           onChange={(e) => { subirEvidencia(paradaEntrega, e.target.files?.[0]); e.target.value = ''; }} className="h-9 text-xs" />
                         {subiendo && <span className="inline-flex items-center gap-1 text-[10px] text-muted-foreground"><Loader2 className="h-3 w-3 animate-spin" /> Subiendo…</span>}
                       </Campo>
@@ -310,9 +322,9 @@ const Mensajero = () => {
                           ))}
                         </div>
                       </Campo>
-                      {permisos.caja ? (
+                      {permisos.caja || propio ? (
                         <div className="grid grid-cols-2 gap-3">
-                          <Campo label="Efectivo recibido (MXN)" hint="Queda en custodia del mensajero; no es un pago.">
+                          <Campo label="Efectivo recibido (MXN)" hint={propio && !operar ? 'Queda pendiente hasta que Caja lo recibe; no es un pago.' : 'Queda en custodia del mensajero; no es un pago.'}>
                             <Input value={form.monto ?? ''} onChange={(e) => setForm((f) => ({ ...f, monto: e.target.value }))} placeholder="0.00" inputMode="decimal" className="h-9 text-xs" data-testid="entrega-monto" />
                           </Campo>
                           <Campo label="Recibo entregado (ref.)"><Input value={form.recibo ?? ''} onChange={(e) => setForm((f) => ({ ...f, recibo: e.target.value }))} className="h-9 text-xs" /></Campo>

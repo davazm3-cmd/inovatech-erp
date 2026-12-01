@@ -19,6 +19,8 @@ export const IDENTIDADES = Object.freeze([
   {username: 'finanzas', subject: '55555555-5555-4555-8555-555555555507', userId: 'a0000000-0000-4000-8000-000000000007', nombre: 'Marta', apellido: 'Ruiz · Finanzas SINTÉTICA', rol: 'finanzas'},
   {username: 'direccion', subject: '55555555-5555-4555-8555-555555555508', userId: 'a0000000-0000-4000-8000-000000000008', nombre: 'Sofía', apellido: 'Lima · Dirección SINTÉTICA', rol: 'direccion'},
   {username: 'recepcion', subject: '55555555-5555-4555-8555-555555555509', userId: 'a0000000-0000-4000-8000-000000000009', nombre: 'Paola', apellido: 'Ríos · Recepción SINTÉTICA', rol: 'recepcion'},
+  // LOG-03: cuenta de mensajero (rol «Mensajero»); la semilla 010 la liga al personal MEN-02.
+  {username: 'mensajero', subject: '55555555-5555-4555-8555-555555555512', userId: 'a0000000-0000-4000-8000-000000000012', nombre: 'Raúl', apellido: 'Pacheco · Mensajero SINTÉTICO', rol: 'mensajero'},
   // Usuarios del portal de una clínica (sin rol del laboratorio): dentista y personal de CL-01, para probar el chat por
   // orden y la Captura desde el lado de la clínica. 020_clientes.js les crea su contexto de portal.
   {username: 'dentista-clinica', subject: '55555555-5555-4555-8555-555555555510', userId: 'a0000000-0000-4000-8000-000000000010', nombre: 'María', apellido: 'Fernández · Dentista de clínica SINTÉTICA',

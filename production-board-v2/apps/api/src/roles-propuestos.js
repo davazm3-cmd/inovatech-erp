@@ -1,4 +1,4 @@
-// Roles de partida: «Administración del laboratorio» y 9 roles PROPUESTOS (P5 sigue abierto): el laboratorio los ajusta en
+// Roles de partida: «Administración del laboratorio» y 10 roles PROPUESTOS (P5 sigue abierto): el laboratorio los ajusta en
 // Configuración. Los usan la semilla de desarrollo y la instalación real (src/instalar.js), que los rotula «· propuesta».
 // DEC-5 (David, 2026-10-05): ver pagos y costos es su propio rol, «Pagos y costos», que se asigna por usuario desde
 // Configuración. Incluye aprobar y pagar la nómina; ningún otro rol lo tiene. Las tarifas del destajo se configuran en
@@ -23,6 +23,9 @@ export const ROLES = {
   almacen: {label: 'Almacén', permisos: ['inventario.leer', 'inventario.surtir', 'inventario.recibir', 'inventario.ajustar', 'inventario.comprar', 'inventario.configurar',
     'inventario.resolver', 'equipos.leer', 'equipos.gestionar', 'ordenes.leer', 'produccion.leer']},
   logistica: {label: 'Logística', permisos: ['logistica.leer', 'logistica.operar', 'logistica.caja', 'logistica.configurar', 'ordenes.leer', 'produccion.leer', 'dentistas.leer']},
+  // LOG-03 (David, 2026-11-30 DV-1130-06 y 2026-12-01 P-3): el mensajero tiene cuenta propia y ve solo su ruta; confirma entregas o
+  // devoluciones con evidencia y registra el efectivo que cobra (queda en custodia hasta que Caja lo recibe). Nada más del ERP.
+  mensajero: {label: 'Mensajero', permisos: ['logistica.mensajero']},
   // Finanzas lee Logística para confirmar en Caja el efectivo que entregan los mensajeros (finanzas.cobranza).
   finanzas: {label: 'Finanzas', permisos: ['finanzas.leer', 'finanzas.facturar', 'finanzas.cobranza', 'finanzas.cxp', 'finanzas.activos', 'finanzas.reversar',
     'finanzas.configurar', 'ordenes.leer', 'ordenes.economia', 'dentistas.leer', 'inventario.leer', 'equipos.leer', 'inteligencia.leer', 'logistica.leer']},

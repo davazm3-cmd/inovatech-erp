@@ -5,7 +5,7 @@ import {uuid, motivoCaptura} from '../../contracts.js';
 import {receiptFrom, revision, shortText, optionalText, fail, audit, notify, guarded, isoDate, labScope} from '../../comun.js';
 import {entregarUnidades} from '../../dominio/flujo.js';
 import {eventoOrden} from '../../dominio/ordenes.js';
-import {OPERAR, CAJA, CONFIGURAR, hora, idParam, tipoIncidencia, ajuste, hoy, mensajeroValido, catalogoValido, sedeValida,
+import {OPERAR, CAJA, MENSAJERO, puede, exigirEnvioPropio, CONFIGURAR, hora, idParam, tipoIncidencia, ajuste, hoy, mensajeroValido, catalogoValido, sedeValida,
   rutaBloqueada, exigirDevolucionLiberada, envioBloqueado, envioConRutaBloqueada, bultoBloqueado, eventoCustodia, eventoEfectivo, recetaVigente, cargarEnvios, preparacion, efectivoPositivo,
   materialPendienteDelEnvio, materialPorOrden, exigirMaterialRegistrado} from './base.js';
 
@@ -726,12 +726,15 @@ export function registrarComandosSalida({command, config}) {
   // Confirmar entrega: quién recibe + evidencia (archivos del envío, si la configuración la exige) → entregarUnidades
   // (origen 'logistica') por cada orden. Nunca entrega dos veces: las UP ya entregadas por el tablero se omiten y se informan.
   command('/api/v1/logistica/envios/:id/entrega', {
-    name: 'entregarEnvio', params: idParam, permissions: OPERAR,
+    name: 'entregarEnvio', params: idParam, permissions: [...OPERAR, ...MENSAJERO],
     schema: z.strictObject({expected_revision: revision, received_by: shortText(160), package_ids: z.array(uuid).min(1).max(100).refine(unicos, 'bultos repetidos').optional(),
       nota: optionalText(300), motivo_pruebas: motivoCaptura().optional(), cobro: z.strictObject({amount: efectivoPositivo, receipt_reference: z.string().trim().min(1).max(60).optional()}).optional()}),
-    authorize: async ({auth, body}) => {
-      // Registrar efectivo recibido en la parada exige además el permiso de caja (custodia de efectivo).
-      if (body.cobro && !CAJA.some(p => labScope(auth, p))) throw new ApiError(403, 'NO_AUTORIZADO');
+    authorize: async ({client: c, auth, params, body}) => {
+      // LOG-03 (P-3): el mensajero solo entrega un envío de SU ruta (el de otro, 404).
+      await exigirEnvioPropio(c, config, auth, params.id);
+      // Registrar efectivo recibido en la parada exige además el permiso de caja (custodia de efectivo) o ser el mensajero de la
+      // ruta (P-3: registra el efectivo que cobra; queda en custodia hasta que Caja lo recibe, sin conciliar).
+      if (body.cobro && !CAJA.some(p => labScope(auth, p)) && !puede(auth, MENSAJERO)) throw new ApiError(403, 'NO_AUTORIZADO');
     },
     receipt: r({shipment_id: z.string(), shipment_status: z.string(), dispatch_code: z.string(), dispatch_status: z.string(), delivered_units: z.array(z.string()),
       skipped_units: z.array(z.string()), orders_delivered: z.array(z.string()), deliveries: z.array(z.string()), cash_folio: z.string().nullable(), revision: z.string()}),
@@ -817,8 +820,10 @@ export function registrarComandosSalida({command, config}) {
   // Devolución desde ruta: los bultos aún con el mensajero regresan al laboratorio (sin stock falso ni movimiento de
   // Inventarios) y el envío vuelve a abierto para una nueva salida.
   command('/api/v1/logistica/envios/:id/devolucion', {
-    name: 'devolverEnvio', params: idParam, permissions: OPERAR,
+    name: 'devolverEnvio', params: idParam, permissions: [...OPERAR, ...MENSAJERO],
     schema: z.strictObject({expected_revision: revision, motivo: shortText(500)}),
+    // LOG-03 (P-3): el mensajero marca «no entregado» (devolución) solo en un envío de SU ruta.
+    authorize: ({client: c, auth, params}) => exigirEnvioPropio(c, config, auth, params.id),
     receipt: r({shipment_id: z.string(), dispatch_code: z.string(), dispatch_status: z.string(), returned: z.array(z.string()), revision: z.string()}),
     execute: async ({client: c, auth, key, params, body}) => {
       const {env, routes} = await envioConRutaBloqueada(c, config, params.id, body.expected_revision);
