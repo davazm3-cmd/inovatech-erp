@@ -8,6 +8,7 @@ modulo: 14-produccion
 
 ## Hecho [x]
 - [x] Motor del flujo de la UP: inicio, avance, adelanto, regreso, espera, entrega explícita, cancelación (PRO-FR-001 a 012).
+- [x] DEC-4 «Bloqueo con forzar» (David, 2026-11-30, DV-1130-08): equipo bloqueado impide la entrada a su estación; `produccion.supervisar` fuerza con motivo en la bitácora (PRO-FR-014).
 - [x] Estaciones, líneas, rutas con versiones y validación de publicación (PRO-FR-020 a 027).
 - [x] Ruta automática por metal y prueba, migración 220 (PRO-FR-030 a 033).
 - [x] Escáner por estación con cookie, gafete, PIN y rechazos asentados (PRO-FR-040 a 045).

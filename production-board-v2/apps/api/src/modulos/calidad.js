@@ -262,8 +262,9 @@ export async function registrar({app, pool, config}) {
           try { await avanzarUnidad(c, config, {unit: fresh, auth, operation: key}); }
           catch (error) {
             // La inspección queda aprobada. El pase a Entrega lo confirma una persona
-            // desde Producción, con la lista vigente de pruebas y un motivo.
-            if (error.code !== 'AVISO_SIN_MOTIVO') throw error;
+            // desde Producción, con la lista vigente de pruebas y un motivo. Si la estación siguiente está bloqueada (DEC-4), igual:
+            // un supervisor fuerza la entrada desde el tablero.
+            if (error.code !== 'AVISO_SIN_MOTIVO' && error.code !== 'ESTACION_BLOQUEADA') throw error;
           }
         }
       }
