@@ -35,14 +35,14 @@ Las rutas son relativas a `production-board-v2/` (por ejemplo `apps/api/src/app.
 | `/api/v1/session` | GET | sí | usuario, permisos, `csrf_token`, capacidades; no es atómico (`apps/api/src/app.js:182`) |
 | `/auth/login`, retorno, `/auth/invitacion` | GET/POST | no | flujo OIDC con PKCE y código de invitación de 43 caracteres (`apps/api/src/oidc.js:155-278`) |
 | `/auth/logout` | POST | sí + CSRF | 204 (`apps/api/src/oidc.js:280-294`) |
-| `/auth/salir` | GET | sí | revoca por GET sin CSRF y redirige al proveedor (`apps/api/src/oidc.js:280-294`) |
+| `/auth/salir` | GET | sí | revoca por GET sin CSRF y redirige al proveedor (`apps/api/src/oidc.js:280-294`) **Decidido por David el 2026-11-30, DV-1130-02 (docs/DECISIONES-DISCREPANCIAS-SPEC.md): salir pasa a ser POST con CSRF, por construir.** |
 | `/api/v1/cuenta/sesiones/cierre` | POST | sí | revoca las demás sesiones del ERP, no las del proveedor (`apps/api/src/modulos/cuenta.js:113-123`) |
 | Planificador (lectura y ajuste) | GET/POST | sí | `configuracion.leer` y `configuracion.gestionar` (`apps/api/src/planificador.js:154-203`) |
 | Alta y contextos de orden | GET | según ruta | `/api/v1/alta/solicitantes`, `/api/v1/alta/catalogo`, `/api/v1/order-contexts`; su detalle es de Captura y Órdenes |
 
 ## 3. Tablas del núcleo
 
-`laboratory_context`, `sessions`, `oidc_attempts`, `user_invitations`, `operations`, `health_changes`, `audit_entries`, `schema_migrations`, `scheduler_runs`, versiones de lectura (migraciones 102 y 103) y la cuenta del sistema. Sin seguridad por filas en ninguna migración.
+`laboratory_context`, `sessions`, `oidc_attempts`, `user_invitations`, `operations`, `health_changes`, `audit_entries`, `schema_migrations`, `scheduler_runs`, versiones de lectura (migraciones 102 y 103) y la cuenta del sistema. Sin seguridad por filas en ninguna migración. **Decidido por David el 2026-11-30, DV-1130-04 (docs/DECISIONES-DISCREPANCIAS-SPEC.md): se adopta seguridad por filas (RLS) en PostgreSQL; la regla de la 088 (sin RLS, `NOT relrowsecurity`) queda superada y se corregirá con una migración nueva al construirla, por planear y construir.**
 
 ## 4. Permisos
 

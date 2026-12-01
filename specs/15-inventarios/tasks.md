@@ -37,7 +37,7 @@ modulo: 15-inventarios
 
 - [ ] Ratificar o revocar la cobertura duplicada (D25, revisión obligatoria): sin tabla ni comando; la web aún dice «D25 sin decidir» (INV-FR-117).
 - [ ] D14 (flete e importación), D5, D12 y D13 sin código (INV-FR-148).
-- [ ] Condición de pago del proveedor (COM-01) y compra en depósito sin proveedor (COM-02; decide David); permiso por tipo de compra (COM-03); importador de artículos (INV-03) (§9, filas 12 a 15; fuente aún no en dev).
+- [ ] Condición de pago del proveedor (COM-01) y compra en depósito sin proveedor (COM-02; decide David); permiso por tipo de compra (COM-03); importador de artículos (INV-03) (§9, filas 12 a 15; fuente aún no en dev). **Decidido por David el 2026-11-30, DV-1130-09 (docs/DECISIONES-DISCREPANCIAS-SPEC.md): se da de alta un proveedor genérico «Depósito» y en la nota de cada compra se escribe dónde se compró, sin construcción ni migración.**
 - [ ] Cargar en Configuración los motivos de merma (paso 16, INV-19) (INV-FR-145).
 - [ ] Pruebas ausentes: tolerancia de recepción, retención de lote directa, ajuste manual directo, reorden, conteo ciego, catálogo de motivos, ratificación de D25 (INV-FR-147).
 - [ ] Actualizar `docs/uml/04-inventarios.md` (INV-FR-144).
