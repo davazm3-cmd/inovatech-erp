@@ -990,6 +990,7 @@ test('devolución a Calidad: bloquea ruteo y carga hasta que Calidad libera; ret
   const ret = ok(await http.get(S.calidad, '/api/v1/calidad/devoluciones?estado=retenido')).items.find(x => x.id === rev.id);
   assert.equal((await http.post(S.logistica, `/api/v1/calidad/devoluciones/${rev.id}/liberacion`, {expected_revision: ret.revision, note: 'Logística no puede'})).status, 403);
   assert.equal((await http.post(S.calidad, `/api/v1/calidad/devoluciones/${rev.id}/liberacion`, {expected_revision: ret.revision})).status, 400, 'liberar exige nota');
+  assert.equal((await http.post(S.calidad, `/api/v1/calidad/devoluciones/${randomUUID()}/liberacion`, {expected_revision: '1', note: 'x'})).status, 404, 'id inexistente');
   assert.ok(ok(await http.get(S.calidad, '/api/v1/calidad/devoluciones?estado=retenido')).items.some(x => x.id === rev.id && x.outcome === 'retener'));
   assert.equal(ok(await http.get(S.logistica, `${L}/centro`)).cards.find(c => c.shipment_id === s.id).readiness.devolucion_estado, 'retenido');
   const pkg0 = (await envio(s.id)).packages[0];
@@ -1001,7 +1002,10 @@ test('devolución a Calidad: bloquea ruteo y carga hasta que Calidad libera; ret
   // Liberar: el envío vuelve a poder salir.
   ({s, rev} = await devolver());
   assert.equal((await asignar(s, ruta)).body.code, 'DEVOLUCION_EN_REVISION');
+  assert.equal((await http.post(S.calidad, `/api/v1/calidad/devoluciones/${rev.id}/liberacion`, {expected_revision: rev.revision, note: 'x'})).body.code, 'DEVOLUCION_NO_RETENIDA', 'pendiente no se libera');
   ok(await revisar(rev, {outcome: 'liberar', resolution: 'Sin hallazgos (prueba)'}));
+  const hecho = ok(await http.get(S.calidad, '/api/v1/calidad/devoluciones?estado=revisado')).items.find(x => x.id === rev.id);
+  assert.equal((await http.post(S.calidad, `/api/v1/calidad/devoluciones/${rev.id}/liberacion`, {expected_revision: hecho.revision, note: 'x'})).body.code, 'DEVOLUCION_NO_RETENIDA', 'una revisión con liberar no se libera de nuevo');
   const pkg = s.packages[0];
   ok(await http.post(S.logistica, `${L}/bultos/${pkg.id}/ubicacion`, {expected_revision: pkg.revision, cell_id: (await celdaLibre()).id}));
   ok(await asignar(s, ruta));

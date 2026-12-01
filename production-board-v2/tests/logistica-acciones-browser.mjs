@@ -134,6 +134,13 @@ try {
   await enviar(C.page, 'Marcar revisado');
   await esperarFila("SELECT 1 AS ok FROM logistics_return_reviews WHERE id=$1 AND outcome='retener' AND released_at IS NULL", [revPre.id]);
   await filaPre.getByText('retenido').waitFor();
+  const T2 = await login(browser, 'tecnico');
+  await modulo(T2.page, 'Producción');
+  await abrirVistaProduccion(T2.page, 'no-conformidades');
+  const filaT2 = T2.page.getByTestId('devoluciones-por-revisar').locator('li').filter({hasText: revPre.code});
+  await filaT2.getByText('retenido').waitFor();
+  assert.equal(await filaT2.getByRole('button').count(), 0, 'sin calidad.gestionar no hay «Liberar» en el retenido');
+  await T2.context.close();
   const bloqueo = await apiPost(p, `/logistica/envios/${pre.id}/cancelacion`, {expected_revision: (await q1('SELECT revision::text AS r FROM logistics_shipments WHERE id=$1', [pre.id])).r, motivo: 'Intento (prueba UI)'});
   assert.equal(bloqueo.body.code, 'DEVOLUCION_RETENIDA');
   await filaPre.getByRole('button', {name: 'Liberar', exact: true}).click();

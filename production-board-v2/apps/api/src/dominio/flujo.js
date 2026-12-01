@@ -135,7 +135,9 @@ export async function adelantarUnidad(c, config, {unit, auth, operation, toNode,
 // vuelve a leer partidas, envíos y bultos ya con los bloqueos (patrón de entregarOrden): lo que leyó antes de esperar puede haber
 // cambiado mientras esperaba.
 const PARTIDAS_SQL = `SELECT su.id,su.shipment_id,su.package_id,pu.id AS unit_id,pu.code,s.code AS shipment_code,s.status AS shipment_status,
-    p.code AS package_code,p.status AS package_status
+    p.code AS package_code,p.status AS package_status,
+    EXISTS(SELECT 1 FROM logistics_return_reviews x WHERE (x.laboratory_id,x.package_id)=(su.laboratory_id,su.package_id)
+      AND (x.status='pendiente' OR (x.outcome='retener' AND x.released_at IS NULL))) AS en_calidad
   FROM logistics_shipment_units su JOIN production_units pu ON (pu.laboratory_id,pu.id)=(su.laboratory_id,su.unit_id)
   JOIN logistics_shipments s ON (s.laboratory_id,s.id)=(su.laboratory_id,su.shipment_id)
   LEFT JOIN logistics_packages p ON (p.laboratory_id,p.id)=(su.laboratory_id,su.package_id)
@@ -171,7 +173,7 @@ export function rechazarSiLogistica(partidas, {enRuta, sellado}) {
   const ruta = partidas.filter(p => p.shipment_status !== 'abierta');
   if (ruta.length) fail(409, 'UNIDAD_EN_RUTA', `${ruta.map(p => `${p.code} va en ${p.shipment_code}`).join(', ')}: ${enRuta}`);
   const selladas = partidas.filter(p => p.package_id && p.package_status !== 'abierto');
-  if (selladas.length) fail(409, 'BULTO_SELLADO', `${selladas.map(p => `${p.code} está en el bulto sellado ${p.package_code}`).join(', ')}: ${sellado}`);
+  if (selladas.length) fail(409, 'BULTO_SELLADO', `${selladas.map(p => `${p.code} está en el bulto sellado ${p.package_code}${p.en_calidad ? ' (devuelto, pendiente de Calidad)' : ''}`).join(', ')}: ${sellado}`);
 }
 
 // Saca del envío abierto las partidas dadas (ya validadas con rechazarSiLogistica: ninguna en ruta ni en un bulto sellado), con su

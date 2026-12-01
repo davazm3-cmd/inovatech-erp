@@ -54,7 +54,7 @@ const DevolucionesPorRevisar = ({ canManage }) => {
         <DialogContent>
           <DialogHeader>
             <DialogTitle>{revisar?.status === 'pendiente' ? 'Revisar' : 'Liberar retenido'} {revisar?.package_code}</DialogTitle>
-            <DialogDescription>Elige si el paquete vuelve a salir o se retiene, y escribe la nota. Si lo retienes, la no conformidad se registra aparte.</DialogDescription>
+            <DialogDescription>{revisar?.status === 'pendiente' ? 'Elige si el paquete vuelve a salir o se retiene, y escribe la nota. Si lo retienes, la no conformidad se registra aparte.' : 'El paquete retenido vuelve a poder salir; deja una nota de por qué.'}</DialogDescription>
           </DialogHeader>
           {revisar?.status === 'pendiente' && <div className="flex gap-2" role="radiogroup" aria-label="Resultado">
             <Button type="button" size="sm" variant={resultado === 'liberar' ? 'default' : 'outline'} aria-pressed={resultado === 'liberar'} onClick={() => setResultado('liberar')}>Liberar</Button>

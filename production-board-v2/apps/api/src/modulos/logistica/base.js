@@ -208,9 +208,7 @@ export async function cargarEnvios(c, config, where = 'TRUE', params = []) {
   const rows = (await c.query(`${ENVIO_SQL} WHERE s.laboratory_id=$1 AND (${where}) ORDER BY s.shipment_number DESC LIMIT 500`, [config.labId, ...params])).rows;
   const mat = await materialPorOrden(c, config, [...new Set(rows.flatMap(s => s.units.map(u => u.order_id)))]);
   // LOG-04 (DV-1201-01): bultos devueltos con la revisión de Calidad pendiente o retenidos; bloquean volver a salir.
-  const bloq = rows.length ? (await c.query(`SELECT x.shipment_id,x.status,x.outcome,p.code AS package_code FROM logistics_return_reviews x
-    JOIN logistics_packages p ON (p.laboratory_id,p.id)=(x.laboratory_id,x.package_id) WHERE x.laboratory_id=$1 AND x.shipment_id=ANY($2::uuid[])
-    AND p.status<>'cancelado' AND (x.status='pendiente' OR (x.outcome='retener' AND x.released_at IS NULL)) ORDER BY x.created_at`, [config.labId, rows.map(s => s.id)])).rows : [];
+  const bloq = await devolucionesBloqueantes(c, config, rows.map(s => s.id));
   for (const s of rows) {
     s.devoluciones_bloqueantes = bloq.filter(b => b.shipment_id === s.id).map(b => ({package_code: b.package_code, estado: b.status === 'pendiente' ? 'en_revision' : 'retenido'}));
     const vistas = new Map(s.units.map(u => [u.order_id, u.folio]));
@@ -280,12 +278,18 @@ export function custodioDe(s) {
 // LOG-04 (David, 2026-12-01, DV-1201-01): un envío con un bulto devuelto pendiente de revisión, o retenido por Calidad, no se asigna a
 // ruta, no se carga, no se cancela y sus unidades no salen de ese bulto (reabrir, mover, retirar, descartar). Con `packageIds` solo
 // cuentan esos bultos. Un retenido se libera únicamente por Calidad (`calidad.gestionar`); cancelar o descartar no lo libera.
+// Única consulta de lo que bloquea (la usan cargarEnvios y exigirDevolucionLiberada): revisiones pendientes primero, luego retenidas sin liberar.
+export async function devolucionesBloqueantes(c, config, shipmentIds, packageIds = null) {
+  if (!shipmentIds.length) return [];
+  return (await c.query(`SELECT x.shipment_id,x.package_id,p.code AS package_code,x.status FROM logistics_return_reviews x
+    JOIN logistics_packages p ON (p.laboratory_id,p.id)=(x.laboratory_id,x.package_id)
+    WHERE x.laboratory_id=$1 AND x.shipment_id=ANY($2::uuid[]) AND ($3::uuid[] IS NULL OR x.package_id=ANY($3::uuid[]))
+    AND (x.status='pendiente' OR (x.outcome='retener' AND x.released_at IS NULL)) ORDER BY (x.status='pendiente') DESC,x.created_at`,
+  [config.labId, shipmentIds, packageIds])).rows;
+}
 export async function exigirDevolucionLiberada(c, config, shipmentId, packageIds = null) {
-  const x = (await c.query(`SELECT p.code,x.status FROM logistics_return_reviews x JOIN logistics_packages p ON (p.laboratory_id,p.id)=(x.laboratory_id,x.package_id)
-    WHERE x.laboratory_id=$1 AND x.shipment_id=$2 AND ($3::uuid[] IS NULL OR x.package_id=ANY($3::uuid[]))
-    AND (x.status='pendiente' OR (x.outcome='retener' AND x.released_at IS NULL)) ORDER BY (x.status='pendiente') DESC,x.created_at LIMIT 1`,
-    [config.labId, shipmentId, packageIds])).rows[0];
+  const x = (await devolucionesBloqueantes(c, config, [shipmentId], packageIds))[0];
   if (!x) return;
-  if (x.status === 'pendiente') fail(409, 'DEVOLUCION_EN_REVISION', `el bulto ${x.code} volvió devuelto y Calidad aún no lo revisa; no puede salir ni cambiar`);
-  fail(409, 'DEVOLUCION_RETENIDA', `Calidad retuvo el bulto ${x.code}; solo Calidad lo libera`);
+  if (x.status === 'pendiente') fail(409, 'DEVOLUCION_EN_REVISION', `el bulto ${x.package_code} volvió devuelto y Calidad aún no lo revisa; no puede salir ni cambiar`);
+  fail(409, 'DEVOLUCION_RETENIDA', `Calidad retuvo el bulto ${x.package_code}; solo Calidad lo libera`);
 }
