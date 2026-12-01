@@ -1086,6 +1086,7 @@ export const AVISOS = {
   'logistica.entrega_atrasada': 'Entrega atrasada',
   'logistica.bulto_sin_custodio': 'Bulto sin custodio',
   'logistica.bulto_sin_acuse': 'Bulto en ruta sin acuse',
+  'logistica.resguardo_48h': 'Envío en resguardo más de 48 horas',
   'logistica.recoleccion_sin_vincular': 'Recolección sin vincular',
   'logistica.efectivo_sin_entregar': 'Efectivo sin entregar',
   'logistica.caja_diferencia': 'Diferencia de caja',

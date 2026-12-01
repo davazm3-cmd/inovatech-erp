@@ -1088,7 +1088,7 @@ export async function registrar({app, pool, config}) {
       const enEnvio = (await c.query(`SELECT pu.code,s.code AS envio FROM logistics_shipment_units su
         JOIN logistics_shipments s ON (s.laboratory_id,s.id)=(su.laboratory_id,su.shipment_id)
         JOIN production_units pu ON (pu.laboratory_id,pu.id)=(su.laboratory_id,su.unit_id)
-        WHERE su.laboratory_id=$1 AND pu.order_id=$2 AND su.removed_at IS NULL AND s.status IN ('abierta','en_ruta')
+        WHERE su.laboratory_id=$1 AND pu.order_id=$2 AND su.removed_at IS NULL AND s.status IN ('abierta','resguardo','en_ruta')
           AND ($3::uuid[] IS NULL OR su.unit_id=ANY($3::uuid[]))`, [config.labId, params.id, body.unit_ids ?? null])).rows;
       if (enEnvio.length) fail(409, 'UNIDAD_EN_ENVIO_LOGISTICO', enEnvio.map(x => `${x.code} está en ${x.envio}`).join(', '));
       // Decisión de David (2026-10-22): una orden con material del dentista en su revisión vigente no se entrega aquí; se entrega por

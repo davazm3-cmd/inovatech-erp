@@ -86,6 +86,7 @@ export const CATALOGO_AVISOS = Object.freeze({
   'logistica.entrega_atrasada': {audiencia: 'logistica.leer'},
   'logistica.bulto_sin_custodio': {audiencia: 'logistica.leer'},
   'logistica.bulto_sin_acuse': {audiencia: 'logistica.leer'},
+  'logistica.resguardo_48h': {audiencia: 'logistica.operar'},
   'logistica.recoleccion_sin_vincular': {audiencia: 'logistica.leer'},
   'logistica.efectivo_sin_entregar': {audiencia: 'logistica.caja'},
   'logistica.caja_diferencia': {audiencia: 'logistica.caja'},

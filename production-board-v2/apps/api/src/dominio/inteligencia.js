@@ -1290,7 +1290,7 @@ const BRECHAS = [
     sql: `SELECT s.code AS ref FROM skus s WHERE s.laboratory_id=$1 AND s.active
       AND NOT EXISTS(SELECT 1 FROM inventory_reorder_points rp WHERE rp.laboratory_id=s.laboratory_id AND rp.sku_id=s.id AND rp.active) ORDER BY s.code`},
   {id: 'envios_sin_ventana', modulo: 'Logística', detalle: 'Envíos abiertos o en ruta sin ventana de entrega', afecta: 'Entregas dentro de la ventana',
-    sql: `SELECT code AS ref FROM logistics_shipments WHERE laboratory_id=$1 AND status IN ('abierta','en_ruta') AND window_date IS NULL ORDER BY shipment_number`},
+    sql: `SELECT code AS ref FROM logistics_shipments WHERE laboratory_id=$1 AND status IN ('abierta','resguardo','en_ruta') AND window_date IS NULL ORDER BY shipment_number`},
 ];
 // Avisos de la auditoría de Inventarios que se muestran como brechas (qué indicador limitan).
 const BRECHAS_INVENTARIO = {
