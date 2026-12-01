@@ -204,7 +204,7 @@ Se leyeron las respuestas del laboratorio del 2026-11-27 en dev (PR #253) y en u
 No escritas en `docs/PREGUNTAS-LABORATORIO.md`; requieren que David decida si abre fila.
 - P-1. ¿El folio del recibo del mensajero será obligatorio al cobrar, y los avisos de diferencia de efectivo irán solo a los dos directores?
 - P-2. ¿El plazo de 48 horas hábiles (LOG-07) reemplaza los umbrales en horas de «bulto sin ubicar»?
-- P-3. ¿Qué permisos tiene el usuario del mensajero (solo su ruta, cobro, evidencia)?
+- P-3. ¿Qué permisos tiene el usuario del mensajero (solo su ruta, cobro, evidencia)? Resuelta por David (2026-12-01, DV-1201-03): solo su ruta, la evidencia de entrega (foto o firma) y el registro del cobro, que queda pendiente hasta que Caja lo recibe con el flujo de custodia y conciliación que ya existe. Construido en LOG-03: permiso `logistica.mensajero` y rol «Mensajero».
 - P-4. Con ACC-01 y C-7 (accesos por puesto sin mensajero): ¿el mensajero entra al sistema con cuenta propia o lo registra la persona de logística? Decidida por David (2026-11-30, DV-1130-06): cuenta propia, con un rol «Mensajero» limitado a sus rutas; por construir; se suma a ACC-01 y C-7, donde el laboratorio no listó al mensajero.
 
 ## 12. Límites de lectura

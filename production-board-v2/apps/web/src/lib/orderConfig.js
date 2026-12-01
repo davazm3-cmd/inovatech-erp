@@ -239,7 +239,7 @@ export const MODULES = [
   { id: 'ordenes', label: 'Órdenes de trabajo', icon: OrdenesIcon, read: ['ordenes.leer', 'ordenes.revisar', 'ordenes.gestionar'] },
   { id: 'produccion', label: 'Producción', icon: ProduccionIcon, read: ['produccion.leer', 'calidad.leer'] },
   { id: 'equipos', label: 'Equipos', icon: EquiposIcon, read: ['equipos.leer'] },
-  { id: 'logistica', label: 'Logística', icon: LogisticaIcon, read: ['logistica.leer'] },
+  { id: 'logistica', label: 'Logística', icon: LogisticaIcon, read: ['logistica.leer', 'logistica.mensajero'] },
   // AUD-21 (David, 2026-10-06): quien tiene el permiso de costos sin inventario.leer («Pagos y costos») entra solo a la pestaña
   // Compras (InventariosPage la deja como única pestaña). AUD-76 (David, 2026-10-08), coherente con AUD-65: igual quien abre Compras
   // por comprar o por aprobar compras (los permisos de esa pestaña en PERMISO_PESTANA). Hoy no afecta a ningún rol de fábrica.
@@ -275,6 +275,9 @@ const BASE_PESTANAS = {
   inventarios: { permisos: ['inventario.leer'], salvo: ['compras'] },
   // DEC-5 (David, 2026-10-05): quien tiene «Pagos y costos» sin Finanzas ve solo Nómina productiva y la valuación.
   finanzas: { permisos: ['finanzas.leer'], salvo: ['nomina', 'inventario'] },
+  // LOG-03 (David, 2026-11-30 y 2026-12-01): el rol «Mensajero» (logistica.mensajero) abre el módulo, pero sin barra de pestañas:
+  // LogisticaPage le muestra directamente «Mi ruta»; todas las pestañas exigen logistica.leer.
+  logistica: { permisos: ['logistica.leer'], salvo: [] },
 };
 const PERMISO_PESTANA = {
   inventarios: {

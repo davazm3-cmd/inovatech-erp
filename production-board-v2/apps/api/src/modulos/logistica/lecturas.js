@@ -3,7 +3,7 @@ import {ApiError} from '../../security.js';
 import {parse, uuid} from '../../contracts.js';
 import {isoDate, isoText, requireAny} from '../../comun.js';
 import {enviarCsv} from '../inventarios/exportaciones.js';
-import {LEER, CAJA_LEER, FINANZAS, OPERAR, CAJA, CONFIGURAR, puede, idParam, ajusteOpcional, hoy, cargarEnvios, preparacion, etapaEnvio,
+import {LEER, MENSAJERO, CAJA_LEER, FINANZAS, OPERAR, CAJA, CONFIGURAR, puede, idParam, ajusteOpcional, hoy, cargarEnvios, preparacion, etapaEnvio,
   siguienteAccion, custodioDe} from './base.js';
 
 // Lecturas del módulo Logística. Todas con alcance laboratorio (logistica.leer); la caja exige logistica.caja o
@@ -428,14 +428,17 @@ export function registrarLecturas({read, config}) {
   });
 
   // Vista del mensajero: rutas publicadas o en curso del mensajero en la fecha, paradas y recolecciones asignadas.
-  read('/api/v1/logistica/mensajero', LEER, async (c, req, auth) => {
+  // LOG-03 (P-3): el rol «Mensajero» (solo logistica.mensajero) ve únicamente su ruta: la lista de mensajeros es solo él, pedir la
+  // ruta de otro es 404 y no hay recolecciones ni la ruta «de cualquiera» como respaldo.
+  read('/api/v1/logistica/mensajero', [...LEER, ...MENSAJERO], async (c, req, auth) => {
+    const soloPropio = !puede(auth, LEER);
     const q = parse(z.strictObject({staff_id: uuid.optional(), fecha: isoDate.optional()}), req.query ?? {});
     const today = await hoy(c, config);
     const fecha = q.fecha ?? today;
     const couriers = (await c.query(`SELECT id,display_name AS name,user_id FROM staff_members WHERE laboratory_id=$1 AND active AND 'mensajero'=ANY(operational_roles)
-      ORDER BY display_name`, [config.labId])).rows;
+      AND ($2::uuid IS NULL OR user_id=$2) ORDER BY display_name`, [config.labId, soloPropio ? auth.user_id : null])).rows;
     let staffId = q.staff_id ?? couriers.find(x => x.user_id === auth.user_id)?.id ?? null;
-    if (!staffId) staffId = (await c.query(`SELECT courier_staff_id FROM logistics_routes WHERE laboratory_id=$1 AND route_date=$2::date AND status IN ('publicada','en_ruta')
+    if (!staffId && !soloPropio) staffId = (await c.query(`SELECT courier_staff_id FROM logistics_routes WHERE laboratory_id=$1 AND route_date=$2::date AND status IN ('publicada','en_ruta')
       ORDER BY code LIMIT 1`, [config.labId, fecha])).rows[0]?.courier_staff_id ?? couriers[0]?.id ?? null;
     if (q.staff_id && !couriers.some(x => x.id === q.staff_id)) throw new ApiError(404, 'NO_ENCONTRADO');
     const courier = couriers.find(x => x.id === staffId) ?? null;
@@ -461,11 +464,11 @@ export function registrarLecturas({read, config}) {
           folios: [...new Set(s.units.map(u => u.folio))], stop_sequence: s.stop_sequence, material_pendiente: s.material_pendiente};
       });
     }
-    const recolecciones = staffId ? (await c.query(`SELECT p.id,p.code,p.origin_name,p.address,to_char(p.window_start,'HH24:MI') AS window_start,
+    const recolecciones = staffId && !soloPropio ? (await c.query(`SELECT p.id,p.code,p.origin_name,p.address,to_char(p.window_start,'HH24:MI') AS window_start,
       to_char(p.window_end,'HH24:MI') AS window_end,p.expected_cases,p.collected_cases,p.status,p.revision::text AS revision FROM logistics_pickups p
       WHERE p.laboratory_id=$1 AND p.courier_staff_id=$2 AND p.pickup_date=$3::date AND p.status<>'cancelada' ORDER BY p.window_start NULLS LAST,p.code`,
       [config.labId, staffId, fecha])).rows : [];
-    return {today, fecha, couriers, courier, rutas, recolecciones, entrega: await ajusteOpcional(c, config, 'logistica.entrega')};
+    return {today, fecha, timezone: config.laboratoryTimezone, solo_propio: soloPropio, couriers, courier, rutas, recolecciones, entrega: await ajusteOpcional(c, config, 'logistica.entrega')};
   });
 
   // Recepción final: acuses de entrega (un despacho = una salida del envío a ruta).
