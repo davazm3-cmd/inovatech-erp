@@ -53,7 +53,7 @@ const PreparacionArchivosCaptura=forwardRef(function PreparacionArchivosCaptura(
    const query=new URLSearchParams({nombre:entry.file.name,visibilidad:entry.visibility});
    sent=true;
    const response=await fetch(`/api/v1/captura/preparaciones/${encodeURIComponent(id)}/archivos?${query}`,{method:'POST',credentials:'same-origin',headers:{...headers,Accept:'application/json','Content-Type':'application/octet-stream','X-CSRF-Token':await csrfVigente(),'Idempotency-Key':entry.key},body:entry.file});
-   const body=await response.json();
+   const body=await response.json().catch(e=>{if(response.ok)throw e;return null;});
    if(!response.ok){const failure=new ApiError(response.status,body);failure.incierto=response.status>=500;throw failure;}
    setQueue(items=>items.map(item=>item.id===entry.id?{...item,state:'listo'}:item));await load(id);
   }catch(e){const uncertain=Boolean(e.incierto||sent&&!(e instanceof ApiError));setQueue(items=>items.map(item=>item.id===entry.id?{...item,state:uncertain?'incierto':'error',error:describeError(e),key:uncertain?item.key:newKey()}:item));}

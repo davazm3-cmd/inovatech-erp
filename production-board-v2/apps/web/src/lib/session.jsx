@@ -3,7 +3,7 @@ import { toast } from 'sonner';
 import { api, setCsrfToken, ApiError, alVencerSesion, renovarSesion } from '@/lib/api';
 import { aplicarSesion } from '@/lib/marca';
 import { Button } from '@/components/ui/button';
-import { marcarCierreSesion } from '@/lib/salidaSesion';
+import { marcarCierreSesion, cerrarSesionYProveedor } from '@/lib/salidaSesion';
 import {
   AlertDialog, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
@@ -59,10 +59,12 @@ export function SessionProvider({ children, initial = null }) {
       login: () => { window.location.href = urlInicioSesion(); },
       // Cierra la sesión local y después la del proveedor de identidad (para poder entrar con otro usuario).
       logout: async () => {
-        await fetch('/auth/logout', { method: 'POST', credentials: 'same-origin', headers: { 'X-CSRF-Token': state.session?.csrf_token ?? '' } }).catch(() => {});
+        let destino;
+        try { destino = await cerrarSesionYProveedor(state.session?.csrf_token); }
+        catch (failure) { toast.error(failure.message); return; } // la sesión sigue viva: no se da por cerrada
         setState({ status: 'anonymous', session: null, error: null });
         marcarCierreSesion();
-        window.location.href = '/auth/salir';
+        window.location.href = destino;
       },
     };
   }, [state, load]);

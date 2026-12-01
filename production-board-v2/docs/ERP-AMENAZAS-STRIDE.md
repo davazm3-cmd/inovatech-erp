@@ -35,7 +35,7 @@ sobre `dev` 29dffe7, antes del PR #250 a `main`) dio 36 en lo que llegó a anali
 
 | Regla | Cuántos | Revisión |
 |---|---|---|
-| `express_open_redirect` | 2 | `oidc.js:237` redirige solo a rutas internas que pasan `RETURN_TO` (ruta absoluta, sin `//` ni `..`). `oidc.js:274` redirige al proveedor OIDC con la URL que arma la biblioteca. |
+| `express_open_redirect` | 2 | `oidc.js:239` redirige solo a rutas internas que pasan `RETURN_TO` (ruta absoluta, sin `//` ni `..`). `oidc.js:276` y `oidc.js:300` redirigen al proveedor OIDC con la URL que arma la biblioteca (`POST /auth/salir` la entrega en JSON, `oidc.js:294`). |
 | `node_password` | 1 | `semillas/identidades.js:4` es la contraseña sintética del entorno local; nunca se instala en producción. |
 | `node_timing_attack` | 5 | El de la API compara la huella de la petición, que no es secreta. CSRF usa `equalSecret` (tiempo constante). Los otros cuatro están en el navegador. |
 | `node_insecure_random_generator` | 3 | Espera aleatoria entre reintentos (`commands.js:40`) y claves de interfaz en el navegador. No protegen nada. |

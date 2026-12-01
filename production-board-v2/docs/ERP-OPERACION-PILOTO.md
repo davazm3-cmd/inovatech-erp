@@ -47,7 +47,7 @@ nadie abra listados. El registro lleva `consultas_vencidas_borradas` (con el nú
 | Ruta | Límite |
 |---|---|
 | `/auth/login` | 10/min, ráfaga 5 |
-| `POST /api/v1/archivos` | 2/min, ráfaga 3 |
+| `POST /api/v1/archivos` y `POST /api/v1/captura/preparaciones/:id/archivos` (76 MB; misma zona) | 2/min, ráfaga 3 |
 | `POST /auth/invitacion` | 5/min, ráfaga 3 |
 
 El resto de `/api` no tiene límite en el proxy. `node dev/erp/probar-limites-nginx.mjs` lo comprueba con la misma

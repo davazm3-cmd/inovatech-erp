@@ -1029,8 +1029,12 @@ test('R14 (N05) material en faltante: la recepción no convierte la faltante en 
   await comprobante(page).waitFor();
   assert.match(await comprobante(page).innerText(), new RegExp(code));
   // Cierre de sesión real desde la página de recepción.
+  // Como las demás pantallas: cierra la sesión local y sigue al proveedor de identidad, que pide confirmar y regresa al inicio.
   await page.getByRole('button', {name: 'Cerrar sesión'}).click();
-  await page.getByRole('link', {name: 'Iniciar sesión'}).waitFor();
+  await page.waitForURL(u => new URL(u).port === OIDC_PORT, {timeout: 15000});
+  await page.locator('#kc-logout').click();
+  await page.waitForURL(u => u.toString().startsWith(BASE), {timeout: 15000});
+  await page.getByRole('button', {name: 'Iniciar sesión'}).waitFor({timeout: 15000});
   assert.equal(await region(page).count(), 0);
   assert.equal((await context.request.get(`${BASE}/api/v1/inventario/recepciones`)).status(), 401);
   assert.deepEqual(alm.errores, []);

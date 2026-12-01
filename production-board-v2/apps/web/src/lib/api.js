@@ -163,6 +163,7 @@ export function describeError(error) {
   // H-110: «el servidor», sin «local»; H-112: el aviso de sesión vencida ofrece volver a entrar sin perder lo capturado.
   if (!(error instanceof ApiError)) return 'No se pudo conectar con el servidor.';
   if (error.status === 401) return 'La sesión expiró. Vuelve a iniciar sesión con «Iniciar sesión» (se abre en otra pestaña); lo capturado en esta pantalla se conserva.';
+  if (error.status === 429) return 'Demasiadas subidas seguidas; espera un minuto e intenta de nuevo.';
   if (error.status === 403) return 'No tienes permiso para esta acción.';
   if (error.status === 503) return `Servicio no disponible${error.requestId ? ` (ref. ${error.requestId})` : ''}.`;
   return error.message || `Error ${error.status}`;
