@@ -86,8 +86,8 @@ laboratorio eligió; donde la pregunta pedía confirmarlo y no lo dijo, la duda 
 ## 2. Dudas reales detectadas (espera respuesta)
 
 Solo las contesta el laboratorio (David, 2026-11-26). Ninguna se resuelve ni se toma la opción «propuesta» como
-respuesta. Lo que depende de ellas no se construye. No tienen fila en `docs/PREGUNTAS-LABORATORIO.md`; las filas
-propuestas están en §5.
+respuesta. Lo que depende de ellas no se construye. Ya tienen fila en `docs/PREGUNTAS-LABORATORIO.md` (§2 Captura,
+PPT-1 a PPT-6); las filas propuestas están en §5.
 
 | Duda | Qué falta | Respuestas relacionadas |
 |---|---|---|

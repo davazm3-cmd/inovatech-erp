@@ -1,6 +1,6 @@
 # Registro único de preguntas al laboratorio
 
-Última actualización: 2026-11-28 (PRO-67: qué se resta al pronóstico de la semana, discrepancia RP-24 que David mandó al levantamiento). 2026-11-27 (respuestas del laboratorio del 2026-11-23 al 2026-11-26 al artefacto «Entregas del laboratorio», en `DECISIONES-RESPUESTAS-LABORATORIO-20261127-ENTREGAS.md`; quedan 7 entregas pendientes). 2026-11-27 (BAR-11: datos de la orden de una barra, mensaje del laboratorio a David, en `DECISIONES-RESPUESTAS-LABORATORIO-20261127.md`). 2026-11-26 (respuestas del laboratorio del 2026-11-19 y 2026-11-23 a Barras, Inventario y LOG-07, en `DECISIONES-RESPUESTAS-LABORATORIO-20261123.md`; 10 dudas nuevas). 2026-11-19 (INV-49, material surtido de un trabajo entregado; C11, grupos de pago; antes 2026-11-10, con las 15 decisiones de David de ese día). Fuente: los 14 informes de auditoría del 2026-11-10 contra la rama `dev`.
+Última actualización: 2026-11-30 (PPT-1..6: dudas abiertas de la transcripción del artefacto de pruebas, en `DECISIONES-RESPUESTAS-LABORATORIO-20261128-TRANSCRIPCION.md`). 2026-11-28 (PRO-67: qué se resta al pronóstico de la semana, discrepancia RP-24 que David mandó al levantamiento). 2026-11-27 (respuestas del laboratorio del 2026-11-23 al 2026-11-26 al artefacto «Entregas del laboratorio», en `DECISIONES-RESPUESTAS-LABORATORIO-20261127-ENTREGAS.md`; quedan 7 entregas pendientes). 2026-11-27 (BAR-11: datos de la orden de una barra, mensaje del laboratorio a David, en `DECISIONES-RESPUESTAS-LABORATORIO-20261127.md`). 2026-11-26 (respuestas del laboratorio del 2026-11-19 y 2026-11-23 a Barras, Inventario y LOG-07, en `DECISIONES-RESPUESTAS-LABORATORIO-20261123.md`; 10 dudas nuevas). 2026-11-19 (INV-49, material surtido de un trabajo entregado; C11, grupos de pago; antes 2026-11-10, con las 15 decisiones de David de ese día). Fuente: los 14 informes de auditoría del 2026-11-10 contra la rama `dev`.
 
 ## Qué es
 
@@ -24,7 +24,7 @@ Este archivo es la única lista de lo que falta preguntarle al laboratorio Inova
 | Área | Estado | Nota |
 |---|---|---|
 | Arranque | Sin cuestionario: se borró el 2026-11-10 por orden de David (sus 3 preguntas ya están contestadas). Lo que el laboratorio debe mandar está en «Entregas del laboratorio», https://claude.ai/artifact/RAJdLA2uRqwVMrUL8n5MYT | 2026-11-10 |
-| Captura | sin cuestionario (nada abierto para el laboratorio) | |
+| Captura | falta cuestionario (PPT-1..6) | |
 | Producción | https://claude.ai/artifact/PpfJ2138kTs9q7azifWX66 (15 abiertas; falta agregar PRO-67) | Revisado el 2026-11-19 |
 | Inventario | https://claude.ai/artifact/AGjb3vfE7YjJHJCgmLccWM (7) | Contestado el 2026-11-19; regenerado el 2026-11-26 en `tools/cuestionarios/html/inventario.html`, por publicar sobre el mismo |
 | Finanzas | sin cuestionario (nada abierto para el laboratorio) | |
@@ -102,7 +102,14 @@ Ver la lista completa al final del documento.
 
 ### Abiertas para el laboratorio
 
-_Ninguna abierta para el laboratorio._
+| id | Prioridad | Pregunta | Hoy (verificado contra dev) | Opciones | Relacionadas | Origen |
+|---|---|---|---|---|---|---|
+| PPT-1 | P2 | **Repetición o modificación de una prueba.** Nos dijeron que si una prueba regresa y es repetición cuenta como prueba nueva, y si es modificación no (g2). ¿Qué distingue una repetición de una modificación, para poder registrarlo? | El conteo de repeticiones no está programado. | Respuesta libre en el comentario | g2; DUDA-PPT-1 | Laboratorio, 2026-11-28 · transcripción del artefacto de pruebas |
+| PPT-2 | P2 | **Prueba de resina: precio y trabajos sin costo.** ¿La prueba de resina cuesta $100 en todos los trabajos donde se ofrece, y cuáles son los «trabajos verificados y analizados» que la reciben sin costo? | La dispensa y el precio uniforme no están programados. | Respuesta libre en el comentario | g3, f1, f2, f6; DUDA-PPT-2 | Laboratorio, 2026-11-28 · transcripción del artefacto de pruebas |
+| PPT-3 | P1 | **Pruebas de las barras.** ¿Qué pruebas lleva cada barra (zirconio PF1 y PF2/PF3, titanio con acrílico, semiprecisión con removible) y van incluidas o con cargo, más allá de lo ya dicho en BAR-01, BAR-07 y la «prueba de CI» (BAR-13)? | No hay pruebas definidas para esas barras. | Respuesta libre en el comentario | i1, i2, i3; DUDA-PPT-3; BAR-01, BAR-03, BAR-07, BAR-13 | Laboratorio, 2026-11-28 · transcripción del artefacto de pruebas |
+| PPT-4 | P1 | **Pruebas de la corona sobre implante y de la placa total.** ¿Qué pruebas lleva la corona sobre implante y la placa total (y la caracterizada), y van incluidas? | Sin pruebas definidas; el PLAN ya las daba como pendientes (`PLAN-CAPTURA-SIMPLIFICADA.md:102`). | Respuesta libre en el comentario | i4, r3; DUDA-PPT-4 | Laboratorio, 2026-11-28 · transcripción del artefacto de pruebas |
+| PPT-5 | P2 | **Regreso del provisional y prueba de rodillos.** El regreso de un provisional «a ajustes y modificaciones» y la prueba de rodillos de las placas provisionales, ¿cuentan para el tope de 3 pruebas y se cobran? | Sin programar. | Respuesta libre en el comentario | f9, r4; DUDA-PPT-5 | Laboratorio, 2026-11-28 · transcripción del artefacto de pruebas |
+| PPT-6 | P1 | **Ruta de cada trabajo.** o3 manda guardas y estampados por la ruta de Removible, pero r8 dice que no manejan estampados y PRO-33 que no manejan guardas; r7 da pruebas de guarda. o2 incluye MXP, que David retiró. f8 da una revisión del diseño al diseño diagnóstico, pero la ruta corta de o2 no nombra un paso de revisión. ¿Qué trabajos siguen cada ruta? | Rutas por construir con las de Fija y Removible. | Respuesta libre en el comentario | o2, o3, r7, r8, f6, f8; DUDA-PPT-6; PRO-33 | Laboratorio, 2026-11-28 · transcripción del artefacto de pruebas |
 
 ### Ya resuelto
 
@@ -436,6 +443,8 @@ Los siete vigentes anteriores (Captura `9vLYYeS7f8bCiTCLubyDvj`, Producción `KX
 
 ## Conteo final
 
+Transcripción del artefacto de pruebas (`DECISIONES-RESPUESTAS-LABORATORIO-20261128-TRANSCRIPCION.md`): entran 6 abiertas en Captura (PPT-1..6; 3 P1 y 3 P2); la tabla pasa de 28 a 34.
+
 Entregas del laboratorio del 2026-11-23 al 2026-11-26 (`DECISIONES-RESPUESTAS-LABORATORIO-20261127-ENTREGAS.md`): de 26 a 27 abiertas. Entra COB-06 (Arranque, P1): la lista de COB-02 trajo 8 clientes con crédito de 15 a 30 días en lugar de los 2 de pago semanal.
 
 Respuestas del 2026-11-19 y 2026-11-23 (`DECISIONES-RESPUESTAS-LABORATORIO-20261123.md`): de 36 (37 contando INV-49) a 26 abiertas. Se contestaron 21 (11 de Barras, 9 de Inventario y LOG-07) y entran 10 dudas que dejan esas respuestas (BAR-13, BAR-15, BAR-16, BAR-17, INV-51, INV-52, INV-54, REC-18, REC-20 y SUP-23). Con la regla de David del 2026-11-26 (lo escrito prevalece sobre la letra) no se abren BAR-14, INV-50, INV-53 ni REC-19, y de INV-51, INV-54, SUP-23 y BAR-16 queda abierta solo la parte que lo escrito no contesta. Inventario ya tenía 10 abiertas, no 9: INV-49 entró el 2026-11-19 después del conteo; queda INV-49 más 6 nuevas.
@@ -445,7 +454,7 @@ Auditoría del 2026-11-19 (David: solo se pregunta lo que cambia un ajuste, una 
 | Área | Abiertas para el laboratorio | P1 | P2 | P3 | Antes |
 |---|---|---|---|---|---|
 | Arranque | 1 (las entregas de la tabla se piden en «Entregas del laboratorio») | 1 | 0 | 0 | 1 |
-| Captura | 0 | 0 | 0 | 0 | 0 |
+| Captura | 6 | 3 | 3 | 0 | 0 (nuevas el 2026-11-30) |
 | Producción | 16 | 6 | 10 | 0 | 77 (73 del cuestionario más 4 del escáner) |
 | Inventario | 7 | 2 | 5 | 0 | 80 |
 | Finanzas | 0 | 0 | 0 | 0 | 3 |
@@ -453,4 +462,4 @@ Auditoría del 2026-11-19 (David: solo se pregunta lo que cambia un ajuste, una 
 | Operación | 0 | 0 | 0 | 0 | 7 |
 | Plataforma | 0 | 0 | 0 | 0 | 0 |
 | Barras | 4 | 4 | 0 | 0 | 0 (nuevas el 2026-11-10) |
-| **Total** | **28** | **13** | **15** | **0** | **173** |
+| **Total** | **34** | **16** | **18** | **0** | **173** |
