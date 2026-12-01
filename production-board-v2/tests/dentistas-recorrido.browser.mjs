@@ -570,8 +570,58 @@ try {
 
 }
 
+async function recorridoG() {
+// Recorrido G (CX-09): cuenta de tipo «laboratorio» creada desde el selector de la ficha del doctor, filtrada por tipo; es solo una
+// etiqueta (sin portal) y Finanzas, que no gestiona, no ve el alta.
+const suf = Date.now().toString(36).toUpperCase().slice(-5);
+const doc = await doctorSinClinica(`Dr. Fresadora ${suf} · SINTÉTICO`, `DLAB-${suf}`);
+const cuenta = `Laboratorio ${doc.nombre}`;
+{
+  const {browser, page, errores} = await abrir('recepcion');
+  try {
+    await irADentistas(page);
+    await tab(page, 'Doctores').click();
+    await page.getByLabel('Buscar doctor').fill(`Fresadora ${suf}`);
+    await page.getByRole('button').filter({hasText: doc.nombre}).first().click();
+    const ficha = page.getByRole('dialog', {name: 'Ficha de doctor'});
+    await ficha.getByRole('button', {name: 'Cuenta independiente'}).click();
+    const dlg = page.getByRole('dialog', {name: 'Cuenta como doctor independiente'});
+    await dlg.getByLabel('Tipo de cliente').click();
+    await page.getByRole('option', {name: 'Laboratorio', exact: true}).click();
+    await dlg.getByLabel(/^Nombre de la cuenta/).fill(cuenta);
+    await dlg.getByRole('button', {name: 'Crear cuenta'}).click();
+    await page.getByText('Cuenta de laboratorio creada').first().waitFor();
+    const [fila] = await q("SELECT cu.kind,cu.display_name FROM customers cu WHERE cu.display_name=$1", [cuenta]);
+    assert.equal(fila.kind, 'laboratorio');
+    await page.keyboard.press('Escape');
+    await tab(page, 'Clínicas').click();
+    await page.getByLabel('Filtrar por tipo de cliente').click();
+    await page.getByRole('option', {name: 'Laboratorios', exact: true}).click();
+    await page.getByLabel('Buscar clínica').fill(cuenta.slice(0, 30));
+    await page.getByRole('button', {name: `Abrir ficha de ${cuenta}`}).waitFor();
+    await page.getByLabel('Filtrar por tipo de cliente').click();
+    await page.getByRole('option', {name: 'Clínicas', exact: true}).click();
+    assert.equal(await page.getByRole('button', {name: `Abrir ficha de ${cuenta}`}).count(), 0, 'no aparece entre las clínicas');
+    assert.deepEqual(errores.filter(e => !e.includes('/api/v1/session') && !e.includes('401')), []);
+  } finally { await browser.close(); }
+}
+{
+  const {browser, page, errores} = await abrir('finanzas');
+  try {
+    await irADentistas(page);
+    await tab(page, 'Doctores').click();
+    await page.getByLabel('Buscar doctor').fill(`Fresadora ${suf}`);
+    await page.getByRole('button').filter({hasText: doc.nombre}).first().click();
+    const ficha = page.getByRole('dialog', {name: 'Ficha de doctor'});
+    await ficha.getByRole('heading', {name: doc.nombre}).waitFor();
+    assert.equal(await ficha.getByRole('button', {name: 'Cuenta independiente'}).count(), 0, 'sin dentistas.gestionar no hay alta de cuenta');
+    assert.deepEqual(errores.filter(e => !e.includes('/api/v1/session') && !e.includes('401')), []);
+  } finally { await browser.close(); }
+}
+}
+
 try {
-  for (const [nombre, fn] of [['A', recorridoA], ['B', recorridoB], ['C', recorridoC], ['D', recorridoD], ['E', recorridoE], ['F', recorridoF]]) {
+  for (const [nombre, fn] of [['A', recorridoA], ['B', recorridoB], ['C', recorridoC], ['D', recorridoD], ['E', recorridoE], ['F', recorridoF], ['G', recorridoG]]) {
     console.log(`── Recorrido ${nombre}`);
     await fn();
   }

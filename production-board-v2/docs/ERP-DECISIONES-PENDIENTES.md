@@ -156,7 +156,7 @@ matriz separa la parte de decisión (CFG-01, INV-02) de la de alcance por confir
 | Método de costeo de inventario | INV-01 | ninguna (afecta «Valor y método de costeo» :357, «Rentabilidad» :323, «Valuación» :324) | [M], solo configuración |
 | Método de depreciación, valor residual y fecha base | FIN-09 | ninguna («…método de depreciación: decisión pendiente» :322) | [M], solo configuración |
 | Días de crédito de proveedores | FIN-10 | ninguna | [C] |
-| Destajo: porcentaje de colaboradores | DES-02 | condiciona la fila 3 | [M] |
+| Destajo: porcentaje de colaboradores (sin objeto desde CX-08) | DES-02 | condiciona la fila 3 | [M] |
 | Destajo: redondeo | DES-04 | condiciona la fila 3 | [M] |
 | Destajo: repeticiones | DES-03 | condiciona las filas 2 y 3 | [M] |
 | Destajo: demás reglas del informe (unidades, saldo negativo, bonos automáticos, captura de la participación al completar y quién la declara, periodicidad, pago por minuto, parcial, evidencia, segregación, prioridad) | DES-05 a DES-14 | — | [M]/[C]/[O] |
@@ -925,8 +925,7 @@ minimizar el nombre del paciente (CLI-05).
   «colaborador»? ¿Qué porcentaje por defecto?
 - **Hoy:**
   - Se reparte por porcentaje: 30 % de ejemplo (`semillas/050_destajo.js:51-52`).
-  - El responsable cobra 100 % menos la suma de colaboradores (`dominio/destajo.js:127`).
-  - La tarifa «colaborador» se guarda, pero «NO interviene» (`apps/api/src/ajustes/destajo.js:26-27`; R-DES-05).
+  - Histórico: el responsable cobraba 100 % menos la suma de colaboradores y existía una tarifa «colaborador» sin uso. CX-08 (2026-11-30) retiró ambos: hoy una persona cobra el 100 %.
 - **Impacto:** financiero (pago); laboral.
 - **Recomendación (no aprobada):** confirmar el modelo con el laboratorio. Si es tarifa propia, habilitarla en el cálculo.
 - **Cambio:** porcentaje = Configuración; tarifa propia = Código.
@@ -988,7 +987,7 @@ minimizar el nombre del paciente (CLI-05).
 **DES-08 [M] · Captura de la participación al completar una estación**
 - **Reclasificación (fase 4, `docs/ERP-PENDIENTES.md`):** (b) es un defecto, no una decisión (DEF-01): registrar una participación ya exige `destajo.registrar` y la vía del avance lo evita. Cerrarla aplica la regla existente; ampliar quién declara sería una decisión nueva. (a) entra en DEC-3. **Bloque A (2026-10-03):** corregido; el avance con participación exige `destajo.registrar` (403 sin efectos).
 - **Pregunta:**
-  - (a) ¿La participación (responsable, colaboradores, complejidad, evidencia) se captura en el tablero al completar la
+  - (a) ¿La participación (persona, complejidad, evidencia) se captura en el tablero al completar la
     estación, o se sigue registrando después en Destajo?
   - (b) Si se captura al completar, ¿puede declararla quien avanza la UP con `produccion.operar` aunque no tenga
     `destajo.registrar`?

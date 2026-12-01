@@ -35,6 +35,7 @@ export const MOTIVOS = {
   CONFIGURACION_PENDIENTE: 'Sin configuración de destajo vigente a la fecha del trabajo',
   SIN_TARIFA: 'Sin tarifa vigente para la estación y la línea',
   SIN_MULTIPLICADOR: 'Sin multiplicador para la complejidad',
+  COLABORADORES_RETIRADOS: 'La participación trae colaboradores y el laboratorio ya no los reparte (PAG-01.d); corrígela en Destajo',
 };
 const CONDICIONES = {
   prioridad_alta: h => h.priority === 'alta',
@@ -87,7 +88,7 @@ export const ORIGEN_VISITA = alias => `public.origen_sin_destajo(${alias}.data)`
 const HECHOS_SQL = `SELECT p.id,p.code,p.unit_id,pu.code AS unit_code,p.order_id,oa.folio,p.source_event_id,p.station_id,s.code AS station_code,s.label AS station_label,
   p.node_ordinal,n.node_code,n.label AS node_label,pl.code AS line_code,pl.label AS line_label,p.priority,p.visit_number,p.origin,
   ${isoText('p.work_at')} AS work_at,(p.work_at AT TIME ZONE $2)::date::text AS work_date,p.revision,
-  v.responsible_staff_id,v.complexity,v.evidence_declared,v.completeness,v.units::text AS units,v.units_declared,v.work_minutes,v.marks,v.voided,
+  v.responsible_staff_id,v.collaborators,v.complexity,v.evidence_declared,v.completeness,v.units::text AS units,v.units_declared,v.work_minutes,v.marks,v.voided,
   v.source AS version_source,v.reason AS version_reason,${isoText('v.created_at')} AS version_at,${ORIGEN_VISITA('ev')} AS visit_origin,
   (SELECT count(*) FROM attachments a WHERE a.laboratory_id=p.laboratory_id AND a.entity='participacion_destajo' AND a.entity_id=p.id AND a.withdrawn_at IS NULL)::int AS files,
   ${LIQUIDADA} AS liquidada,wv.quantity::text AS work_quantity
@@ -142,6 +143,8 @@ export function evaluar(h, cfg) {
   const complexity = h.complexity ?? reglas.complejidad_por_defecto;
   const multiplier = reglas.por_linea?.[h.line_code]?.multiplicadores?.[complexity] ?? reglas.multiplicadores?.[complexity];
   if (multiplier === undefined || multiplier === null) return salida('incidencia', 'SIN_MULTIPLICADOR', `Sin multiplicador para complejidad ${complexity}`);
+  // Una versión anterior con colaboradores ya no se paga en silencio al 100 % del responsable (CX-08): queda como incidencia.
+  if ((h.collaborators ?? []).length) return salida('incidencia', 'COLABORADORES_RETIRADOS');
   // Sin bonos (laboratorio, 2026-11-24, PAG-01): un bono guardado en una versión anterior de la configuración no se aplica.
   const reglasAjuste = (v['destajo.ajustes'].payload.reglas ?? []).filter(r => r.activo && r.tipo === 'penalizacion' && CONDICIONES[r.condicion]?.(h));
   // Una sola persona cobra la estación completa: no hay responsable ni colaborador (PAG-01).

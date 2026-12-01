@@ -287,7 +287,7 @@ export async function registrar({app, pool, config}) {
       const row = porEstado.find(r => r.estado === k);
       return [k, {n: row?.n ?? 0, nombres: row?.nombres ?? []}];
     }));
-    return {today, economia_visible: eco, clinicas: {total: clientes.clinicas, por_estado: estados}, independientes: clientes.independientes,
+    return {today, economia_visible: eco, clinicas: {total: clientes.clinicas, por_estado: estados}, independientes: clientes.independientes, laboratorios: clientes.laboratorios,
       doctores, especialidades, ordenes, top_doctores: top, riesgo: {doctores: riesgoDoctores, clientes: riesgoClientes},
       conteos: {clinicas: clientes.clinicas, doctores: doctores.total, historial: ordenes.total, notas: conteos.notas, archivos: conteos.archivos,
         alertas_abiertas: conteos.alertas_abiertas}, economia};

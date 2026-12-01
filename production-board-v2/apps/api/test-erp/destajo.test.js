@@ -181,12 +181,16 @@ test('el avance del tablero materializa la participación de la visita; la invá
 
   // Participación que pasa la validación del tablero pero la base la rechaza (CX-08: ya no hay colaboradores que la invaliden; se fuerza con una
   // restricción temporal de la base para ejercitar la cuarentena): el avance se registra y la participación queda en cuarentena.
-  await owner.query('ALTER TABLE piecework_participation_versions ADD CONSTRAINT prueba_cuarentena CHECK (work_minutes IS DISTINCT FROM 7777)');
+  const ddl = await owner.connect();
+  await ddl.query("SET lock_timeout='5s'");
+  await ddl.query('ALTER TABLE piecework_participation_versions DROP CONSTRAINT IF EXISTS prueba_cuarentena');
   const antes = (await owner.query('SELECT count(*)::int AS n FROM notifications WHERE laboratory_id=$1 AND kind=$2', [config.labId, 'destajo.cuarentena'])).rows[0].n;
   try {
+    await ddl.query('ALTER TABLE piecework_participation_versions ADD CONSTRAINT prueba_cuarentena CHECK (work_minutes IS DISTINCT FROM 7777)');
     await avanzar(u, {staff_id: P['EMP-01'], evidencia: true, completitud: 'completa', tiempo_min: 7777});
   } finally {
-    await owner.query('ALTER TABLE piecework_participation_versions DROP CONSTRAINT prueba_cuarentena');
+    await ddl.query('ALTER TABLE piecework_participation_versions DROP CONSTRAINT IF EXISTS prueba_cuarentena');
+    ddl.release();
   }
   d = await detalleUnidad(u);
   assert.equal(d.visitas.length, 2);
@@ -389,6 +393,9 @@ test('motor de cálculo: aritmética exacta, saldo negativo explícito e inciden
     // Con la versión de junio (redondeo a centavo) y penalizaciones de 150 %: 51.75 × (1 − 1.5) = −25.875 → −25.88 (negativo explícito).
     [e] = await conMontos(c, [evaluar({...h, work_date: '2026-07-01', marks: ['penalizacion_nc', 'penalizacion_retrabajo']}, cfg)]);
     assert.deepEqual(e.lines.map(l => [l.adjustment_pct, l.amount]), [['-150.0000', '-25.8800']]);
+    // CX-08: una versión anterior con colaboradores no se paga en silencio al 100 % del responsable: es una incidencia explícita.
+    e = evaluar({...h, collaborators: [{staff_id: 'c', percent: '30'}]}, cfg);
+    assert.equal(e.outcome, 'incidencia'); assert.equal(e.reason, 'COLABORADORES_RETIRADOS'); assert.deepEqual(e.lines, []);
     // Sin tarifa para la estación: incidencia, no cero.
     e = evaluar({...h, station_code: 'acabado'}, cfg);
     assert.equal(e.outcome, 'incidencia'); assert.equal(e.reason, 'SIN_TARIFA'); assert.equal(e.lines.length, 0);

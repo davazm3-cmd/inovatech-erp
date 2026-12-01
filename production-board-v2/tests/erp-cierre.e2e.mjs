@@ -517,12 +517,16 @@ test('participación desde el avance del tablero (integración del API): se mate
   // se fuerza con una restricción temporal de la base): el avance se registra, la participación queda en cuarentena y el aviso llega a quien registra destajo.
   const [u2] = await q('SELECT revision::text AS revision FROM production_units WHERE id=$1', [u.id]);
   const [x] = await q("SELECT count(*)::int AS n FROM piecework_quarantine WHERE unit_id=$1", [u.id]);
-  await q('ALTER TABLE piecework_participation_versions ADD CONSTRAINT prueba_cuarentena CHECK (work_minutes IS DISTINCT FROM 7777)');
+  const ddl = await db.connect();
+  await ddl.query("SET lock_timeout='5s'");
+  await ddl.query('ALTER TABLE piecework_participation_versions DROP CONSTRAINT IF EXISTS prueba_cuarentena');
   try {
+    await ddl.query('ALTER TABLE piecework_participation_versions ADD CONSTRAINT prueba_cuarentena CHECK (work_minutes IS DISTINCT FROM 7777)');
     r = await comando(page, `/produccion/unidades/${u.id}/avance`, {expected_revision: u2.revision,
       participacion: {staff_id: responsable, evidencia: false, completitud: 'completa', tiempo_min: 7777}});
   } finally {
-    await q('ALTER TABLE piecework_participation_versions DROP CONSTRAINT prueba_cuarentena');
+    await ddl.query('ALTER TABLE piecework_participation_versions DROP CONSTRAINT IF EXISTS prueba_cuarentena');
+    ddl.release();
   }
   assert.equal(r.status, 200, JSON.stringify(r.body));
   assert.equal((await q("SELECT count(*)::int AS n FROM piecework_quarantine WHERE unit_id=$1", [u.id]))[0].n, x.n + 1);
