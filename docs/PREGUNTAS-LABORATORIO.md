@@ -300,7 +300,7 @@ Revisión del 2026-11-10: de 5 a 2 abiertas, todas P2 (3 el mismo día, y 2 tras
 | Doble registro del efectivo del mensajero | N4/N5 | 11-09 §6, §12 | por construir |
 | LOG-01 | Quién corrige un envío en ruta lo decide David (ver «Decide David»); no va al laboratorio | DG·LOG-01 | por decidir |
 | LOG-05 | Se une con ESC-C4 en Operación | DG·LOG-05 | fusionada |
-| LOG-03, LOG-04 | Unidas en una sola pregunta, «a dónde van las devoluciones» (David, 2026-11-10); fila abierta arriba | David, 2026-11-10; LOG-03 (cuenta propia del mensajero) y LOG-04 (devoluciones a Calidad) parcialmente decididas (DV-1130-06/07) por David el 2026-11-30: cuenta propia del mensajero y devoluciones a Calidad; «Resguardo» sigue pendiente de David | fusionada; parcialmente decididas (DV-1130-06/07) |
+| LOG-03, LOG-04 | Unidas en una sola pregunta, «a dónde van las devoluciones» (David, 2026-11-10); fila abierta arriba | David, 2026-11-10; LOG-03 (cuenta propia del mensajero) y LOG-04 (devoluciones a Calidad) parcialmente decididas (DV-1130-06/07) por David el 2026-11-30: cuenta propia del mensajero y devoluciones a Calidad; «Resguardo» decidido por David el 2026-12-01 (DV-1201-07): estado propio con causa, intentos y tiempo | fusionada; parcialmente decididas (DV-1130-06/07) |
 | LOG-07 (id de cuestionario; no confundir con LOG-07 del repo) | Avisar después de 48 horas, sin contar sábados ni domingos (A). | 11-23 §1 | por construir |
 
 Son 0 abiertas: LOG-07 se contestó el 2026-11-19 (11-23 §1) y LOG-03 + LOG-04 pasó a «Decide David». Quién corrige un envío en ruta (LOG-01) lo decide David y sigue sin respuesta.
