@@ -22,6 +22,7 @@ export async function cerrarSesionYProveedor(csrfToken) {
     let r = await postSalir(csrfToken);
     if (r.status === 403) {
       const sesion = await fetch('/api/v1/session', { credentials: 'same-origin', headers: { Accept: 'application/json' } });
+      if (sesion.status === 401) return '/auth/salir'; // la sesión ya venció
       if (sesion.ok) r = await postSalir((await sesion.json())?.csrf_token);
     }
     if (r.status === 401) return '/auth/salir';

@@ -76,6 +76,10 @@ try {
     const [f] = await rafaga(1, '/api/v1/archivos', {method: 'PUT', ip: '203.0.113.71', body: 'x'.repeat(1024 * 1024)});
     assert.ok([403, 405].includes(f), `estado en /api/v1/archivos: ${f}`);
   });
+  await caso('listado de archivos: GET /api/v1/archivos no se niega (ni 403 ni 405)', async () => {
+    const [e] = await rafaga(1, '/api/v1/archivos?entidad=orden', {ip: '203.0.113.80'});
+    assert.ok(![403, 405].includes(e), `estado: ${e}`);
+  });
   await caso('otra ruta de Captura sigue con tope de 256 KB y sin límite por IP', async () => {
     const ruta = '/api/v1/captura/preparaciones/00000000-0000-4000-8000-000000000000/otra';
     assert.deepEqual(await rafaga(1, ruta, {method: 'POST', ip: '203.0.113.60', body: 'x'.repeat(1024 * 1024)}), [413]);

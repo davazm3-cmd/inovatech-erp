@@ -38,6 +38,11 @@ test('403: reintenta una vez con el token de /api/v1/session; si funciona, cierr
   assert.equal(await m.cerrarSesionYProveedor('viejo'), '/');
   assert.deepEqual(llamadas.map(l => [l.url, l.csrf]), [['/auth/salir', 'viejo'], ['/api/v1/session', undefined], ['/auth/salir', 'nuevo']]);
 });
+test('403 y luego 401 en /api/v1/session: la sesión ya venció y va a GET /auth/salir', async () => {
+  simular(json(403, {}), json(401, {}));
+  assert.equal(await m.cerrarSesionYProveedor('viejo'), '/auth/salir');
+  assert.equal(llamadas.length, 2);
+});
 test('403 persistente: lanza y no reintenta más de una vez', async () => {
   simular(json(403, {}), json(200, { csrf_token: 'nuevo' }), json(403, {}));
   await assert.rejects(m.cerrarSesionYProveedor('viejo'), { message: m.MENSAJE_SALIR_FALLO });
