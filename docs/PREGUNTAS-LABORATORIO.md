@@ -293,7 +293,7 @@ Revisión del 2026-11-10: de 5 a 2 abiertas, todas P2 (3 el mismo día, y 2 tras
 | Doble registro del efectivo del mensajero | N4/N5 | 11-09 §6, §12 | por construir |
 | LOG-01 | Quién corrige un envío en ruta lo decide David (ver «Decide David»); no va al laboratorio | DG·LOG-01 | por decidir |
 | LOG-05 | Se une con ESC-C4 en Operación | DG·LOG-05 | fusionada |
-| LOG-03, LOG-04 | Unidas en una sola pregunta, «a dónde van las devoluciones» (David, 2026-11-10); fila abierta arriba | David, 2026-11-10; LOG-03 (cuenta propia del mensajero) y LOG-04 (devoluciones a Calidad) decididas por David el 2026-11-30, DV-1130-06 y DV-1130-07 | fusionada; decidida |
+| LOG-03, LOG-04 | Unidas en una sola pregunta, «a dónde van las devoluciones» (David, 2026-11-10); fila abierta arriba | David, 2026-11-10; LOG-03 (cuenta propia del mensajero) y LOG-04 (devoluciones a Calidad) parcialmente decididas (DV-1130-06/07) por David el 2026-11-30: cuenta propia del mensajero y devoluciones a Calidad; «Resguardo» sigue pendiente de David | fusionada; parcialmente decididas (DV-1130-06/07) |
 | LOG-07 (id de cuestionario; no confundir con LOG-07 del repo) | Avisar después de 48 horas, sin contar sábados ni domingos (A). | 11-23 §1 | por construir |
 
 Son 0 abiertas: LOG-07 se contestó el 2026-11-19 (11-23 §1) y LOG-03 + LOG-04 pasó a «Decide David». Quién corrige un envío en ruta (LOG-01) lo decide David y sigue sin respuesta.
@@ -393,7 +393,7 @@ _Dudas que deja el apartado Barras del artefacto «Flujos de producción del lab
 | ARR-07 | Proveedor de CFDI | |  2026-11-10: después; aún no decide |
 | Segundo factor | Línea 544 de `ERP-DECISIONES-PENDIENTES.md` frente a PLA-09 | | |
 | Quién da acceso a usuarios | Solo director 1 (11-09 §8) o también director 2 (N5) | |  ~~✔ 2026-11-10: solo el director 1 (N5 corregido: el director 2 no)~~ sustituida por D7 (David, 2026-11-27): también el director 2 |
-| LOG-03 + LOG-04 | Fusionarlos o no | |  ✔ 2026-11-10: A, unidas en una sola pregunta («a dónde van las devoluciones»); decididas por David el 2026-11-30 (DV-1130-06 y DV-1130-07) |
+| LOG-03 + LOG-04 | Fusionarlos o no | |  ✔ 2026-11-10: A, unidas en una sola pregunta («a dónde van las devoluciones»); parcialmente decididas (DV-1130-06/07) por David el 2026-11-30 |
 | Envío en ruta | Quién corrige un envío en ruta | | Sin respuesta (2026-11-10) |
 | FIN-02 | Renombrar `finanzas.facturar` a notas internas y permitir CFDI aparte | |  2026-11-10: después; aún no decide (con ARR-07) |
 | D-RUT-05, D-DES-01 | Rutas y qué ve el técnico de sus pagos | | |
