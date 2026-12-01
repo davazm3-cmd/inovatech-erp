@@ -450,7 +450,7 @@ export async function registrar({app, pool, config}) {
   read('/api/v1/equipos/bloqueos', LEER, async (c, req, auth) => {
     const q = parse(z.strictObject({estado: z.enum(['activo', 'programado', 'vencido', 'liberado']).optional(), equipo_id: uuid.optional()}), req.query ?? {});
     const items = (await c.query(`SELECT * FROM (SELECT b.id,b.code,b.equipment_id,e.code AS equipment_code,e.name AS equipment_name,e.type_code,e.site_id AS equipment_site_id,
-      si.code AS equipment_site_code,b.station_id,st.code AS station_code,st.label AS station_label,b.work_order_id,w.code AS work_order_code,w.status AS work_order_status,
+      si.code AS equipment_site_code,b.station_id,st.code AS station_code,st.label AS station_label,st.block_stops AS station_block_stops,b.work_order_id,w.code AS work_order_code,w.status AS work_order_status,
       w.revision::text AS work_order_revision,b.reason,rp.display_name AS reported_by,${isoText('b.starts_at')} AS starts_at,${isoText('b.ends_at')} AS ends_at,
       ${isoText('b.released_at')} AS released_at,ur.display_name AS released_by,b.release_note,${isoText('b.created_at')} AS created_at,uc.display_name AS created_by,
       b.revision::text AS revision,CASE WHEN b.released_at IS NOT NULL THEN 'liberado' WHEN b.starts_at>clock_timestamp() THEN 'programado'

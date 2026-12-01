@@ -24,6 +24,7 @@ import { useApiQuery, useCommand } from '@/lib/useApi';
 import {useConsultaLista} from '@/lib/useConsultaLista';
 import {Input} from '@/components/ui/input';
 import Paginacion from './Paginacion';
+import ForzarBloqueoDialog from './ForzarBloqueoDialog';
 import { stationLabel } from '@/lib/flow';
 import { useSession } from '@/lib/session';
 import { SEVERIDAD_NC, ORIGEN_RETRABAJO } from '@/lib/calidad';
@@ -127,6 +128,8 @@ export function CrearRetrabajoDialog({ open, onOpenChange, preset, onDone, staff
   const [toNode, setToNode] = useState('');
   const [assigned, setAssigned] = useState('');
   const [busy, setBusy] = useState(false);
+  // DEC-4: estación con equipo bloqueado; quien tiene produccion.supervisar la fuerza con un motivo desde este mismo diálogo.
+  const [pedidoForzar, setPedidoForzar] = useState(null);
   useEffect(() => {
     if (!open) return;
     setUnitId(preset?.unitId || '');
@@ -142,26 +145,29 @@ export function CrearRetrabajoDialog({ open, onOpenChange, preset, onDone, staff
   const supervisa = can('produccion.supervisar');
   const listaSinNc = !supervisa && !conNc;
   const origenes = ['no-conformidad', 'inspeccion', 'solicitud-clinica'].filter((k) => (k !== 'no-conformidad' || preset?.ncId) && (supervisa || k === 'no-conformidad'));
-  const enviar = async () => {
+  const enviar = async (forzar = null) => {
     setBusy(true);
     try {
       const r = await enviarComando('/calidad/retrabajos', {
         unit_id: unitId, expected_revision: unit.revision, origin, reason: reason.trim(), to_node: Number(toNode),
         ...(preset?.ncId && origin === 'no-conformidad' ? { nonconformity_id: preset.ncId } : {}),
         ...(assigned ? { assigned_staff_id: assigned } : {}),
+        ...(forzar ? { forzar_bloqueo: forzar } : {}),
       });
       const salida = (r.shipments || []).map((x) => `${x.shipment}${x.package ? ` (bulto ${x.package})` : ''}`).join(', ');
       toast.success(`Retrabajo ${r.rework_code} creado`, { description: `${unit.id} regresa a ${stationLabel(r.station)}${salida ? ` · sale del envío ${salida}` : ''}` });
       onOpenChange(false);
       onDone?.();
     } catch (e) {
-      toast.error(describeError(e));
+      if (e.code === 'ESTACION_BLOQUEADA' && supervisa) setPedidoForzar({ detalle: describeError(e) });
+      else toast.error(describeError(e));
       if (e.code === 'REVISION_CAMBIO') onDone?.();
     } finally {
       setBusy(false);
     }
   };
   return (
+    <>
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
@@ -208,11 +214,13 @@ export function CrearRetrabajoDialog({ open, onOpenChange, preset, onDone, staff
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>Cancelar</Button>
-          <Button disabled={busy || !unit || !toNode || !reason.trim() || listaSinNc} onClick={enviar} className="gap-1.5 bg-amber-600 hover:bg-amber-700">
+          <Button disabled={busy || !unit || !toNode || !reason.trim() || listaSinNc} onClick={() => enviar()} className="gap-1.5 bg-amber-600 hover:bg-amber-700">
             {busy && <Loader2 className="h-4 w-4 animate-spin" />} Crear retrabajo
           </Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
+    <ForzarBloqueoDialog pedido={pedidoForzar} onResolver={(motivo) => { setPedidoForzar(null); if (motivo) enviar(motivo); }} />
+    </>
   );
 }

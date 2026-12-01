@@ -16,7 +16,7 @@ export const AMBITOS = {
       umbral_uso_aviso_pct: z.number().int().min(1).max(100),
       // Cerrar una orden de mantenimiento exige al menos un archivo de evidencia adjunto.
       exigir_evidencia_cierre: z.boolean(),
-      // Una falla de severidad alta registra además un bloqueo productivo de la estación del equipo (informativo).
+      // Una falla de severidad alta registra además un bloqueo productivo de la estación del equipo; si detiene o solo avisa lo elige cada estación (stations.block_stops).
       bloquear_en_falla_critica: z.boolean(),
     })},
   'equipos.vida_util': {modulo: 'equipos', titulo: 'Vida útil y estimación operativa de reposición', leer: LEER, escribir: ESCRIBIR,
