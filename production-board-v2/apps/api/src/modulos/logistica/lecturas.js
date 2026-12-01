@@ -4,13 +4,14 @@ import {parse, uuid} from '../../contracts.js';
 import {isoDate, isoText, requireAny} from '../../comun.js';
 import {enviarCsv} from '../inventarios/exportaciones.js';
 import {LEER, MENSAJERO, CAJA_LEER, FINANZAS, OPERAR, CAJA, CONFIGURAR, puede, idParam, ajusteOpcional, hoy, cargarEnvios, preparacion, etapaEnvio,
-  siguienteAccion, custodioDe} from './base.js';
+  siguienteAccion, custodioDe, sinSalir, resguardoDe} from './base.js';
+import {resguardoVencido, UMBRAL_RESGUARDO_HORAS} from './horas-habiles.js';
 
 // Lecturas del módulo Logística. Todas con alcance laboratorio (logistica.leer); la caja exige logistica.caja o
 // finanzas.leer. Nada se calcula con datos simulados: etapas, preparación, custodia y alertas salen de hechos persistidos.
 const PRIORIDAD = {alta: 2, normal: 1};
 const ESCENARIO = ['liberar', 'consolidar', 'empacar', 'ubicar', 'rutear', 'entregar', 'resolver'];
-const ESTADOS_ENVIO = ['abierta', 'en_ruta', 'entregada', 'cancelada'];
+const ESTADOS_ENVIO = ['abierta', 'resguardo', 'en_ruta', 'entregada', 'cancelada'];
 
 // UP de producción con su orden, cliente y trabajo (para Centro, Flujo y candidatos a consolidar).
 const UP_SQL = `SELECT pu.id AS unit_id,pu.code AS unit_code,pu.status AS unit_status,pu.quality_status,pu.order_id,oa.folio,oa.priority,
@@ -71,7 +72,7 @@ export async function datosCentro(c, config) {
       committed_due_date: u0.committed_due_date, atrasada: Boolean(u0.committed_due_date && u0.committed_due_date < today),
       units: g.units.map(u => ({unit_id: u.unit_id, unit_code: u.unit_code, work_name: u.work_name, station_label: u.station_label, unit_status: u.unit_status}))});
   }
-  const envios = await cargarEnvios(c, config, "s.status IN ('abierta','en_ruta')");
+  const envios = await cargarEnvios(c, config, "s.status IN ('abierta','resguardo','en_ruta')");
   for (const s of envios) {
     const etapa = etapaEnvio(s);
     const prep = preparacion(s);
@@ -90,7 +91,7 @@ export async function datosCentro(c, config) {
         : prep.unidades_no_liberadas.length ? `${prep.unidades_no_liberadas.join(', ')} ya no está liberada (regresó en Producción)`
           : prep.entregadas_por_otro_canal.length ? `${prep.entregadas_por_otro_canal.join(', ')} ya se entregó desde el tablero de Órdenes` : null,
       siguiente_accion: siguienteAccion(s, etapa), committed_due_date: due, atrasada: Boolean(due && due < today),
-      route: s.route_id ? {id: s.route_id, code: s.route_code, status: s.route_status, courier: s.courier_name} : null, status: s.status, revision: s.revision,
+      route: s.route_id ? {id: s.route_id, code: s.route_code, status: s.route_status, courier: s.courier_name} : null, status: s.status, revision: s.revision, resguardo: resguardoDe(s),
       units: s.units.map(u => ({unit_id: u.unit_id, unit_code: u.unit_code, work_name: u.work_name, station_label: u.station_label, unit_status: u.unit_status, folio: u.folio}))});
   }
   cards.sort((a, b) => ESCENARIO.indexOf(a.etapa) - ESCENARIO.indexOf(b.etapa) || (PRIORIDAD[b.prioridad] - PRIORIDAD[a.prioridad])
@@ -120,7 +121,7 @@ export async function calcularAlertas(c, config, auth) {
     JOIN logistics_shipment_units su ON (su.laboratory_id,su.shipment_id)=(s.laboratory_id,s.id) AND su.removed_at IS NULL
     JOIN production_units pu ON (pu.laboratory_id,pu.id)=(su.laboratory_id,su.unit_id)
     LEFT JOIN logistics_packages pk ON (pk.laboratory_id,pk.id)=(su.laboratory_id,su.package_id)
-    WHERE s.laboratory_id=$1 AND s.status IN ('abierta','en_ruta')
+    WHERE s.laboratory_id=$1 AND s.status IN ('abierta','resguardo','en_ruta')
       AND (pu.status='en_flujo' OR (pu.status='entregada' AND pk.status IS DISTINCT FROM 'entregado')) GROUP BY s.id,s.code`, [config.labId])).rows;
   for (const r of regresadas) add({id: `no_liberada:${r.id}`, kind: 'logistica.partida_no_liberada', severidad: 'critica', notificable: false,
     titulo: `${r.code} · partida que no puede salir`,
@@ -136,11 +137,23 @@ export async function calcularAlertas(c, config, auth) {
     titulo: `${r.code} · ${r.type_label} (${r.ref})`, detalle: r.description,
     accion: {label: r.stage === 'entrega' ? 'Resolver en Mensajero' : r.stage === 'recoleccion' ? 'Ver recolección' : 'Resolver en Consolidador',
       tab: r.stage === 'entrega' ? 'mensajero' : r.stage === 'recoleccion' ? 'recepcion' : 'consolidador'}, entity: 'incidencia', entity_id: r.id});
+  // PEND-12-001 / LOG-07 (laboratorio, 2026-11-19; DV-1201-07, David, 2026-12-01): el envío que regresó sin entregar y lleva más de 48 horas
+  // sin contar sábados ni domingos en «resguardo». Umbral fijo de la respuesta del laboratorio (no es un ajuste). Sin destinatario
+  // definido en el código previo: va a quien tiene logistica.operar.
+  const enResguardo = (await c.query(`SELECT s.id,s.code,s.destination_name,s.return_attempts,s.resguardo_reason,${isoText('s.resguardo_since')} AS since,clock_timestamp() AS ahora
+    FROM logistics_shipments s WHERE s.laboratory_id=$1 AND s.status='resguardo' ORDER BY s.resguardo_since`, [config.labId])).rows;
+  for (const r of enResguardo) {
+    if (!resguardoVencido(r.since, r.ahora, config.laboratoryTimezone)) continue;
+    add({id: `resguardo:${r.id}`, kind: 'logistica.resguardo_48h', severidad: 'advertencia', notificable: true, audiencia: 'logistica.operar',
+      titulo: `${r.code} lleva más de ${UMBRAL_RESGUARDO_HORAS} horas en resguardo (sin contar sábados ni domingos)`,
+      detalle: `${r.destination_name} · ${r.resguardo_reason} · ${r.return_attempts} intento(s) sin entregar · en resguardo desde ${local(r.since, config.laboratoryTimezone)}`,
+      accion: {label: 'Ver en el Centro', tab: 'centro'}, entity: 'envio', entity_id: r.id});
+  }
   if (cfg) {
     const sinUbicar = (await c.query(`SELECT p.id,p.code,s.code AS shipment,s.destination_name,${isoText('le.at')} AS since FROM logistics_packages p
       JOIN logistics_shipments s ON (s.laboratory_id,s.id)=(p.laboratory_id,p.shipment_id)
       JOIN LATERAL (SELECT e.at FROM logistics_custody_events e WHERE e.laboratory_id=p.laboratory_id AND e.package_id=p.id ORDER BY e.seq DESC LIMIT 1) le ON true
-      WHERE p.laboratory_id=$1 AND p.status='sellado' AND p.cell_id IS NULL AND s.status='abierta'
+      WHERE p.laboratory_id=$1 AND p.status='sellado' AND p.cell_id IS NULL AND s.status IN ('abierta','resguardo')
         AND le.at<clock_timestamp()-make_interval(mins=>round($2::numeric*60)::int) ORDER BY le.at`, [config.labId, cfg.horas_bulto_sin_ubicar])).rows;
     for (const r of sinUbicar) add({id: `sin_ubicar:${r.id}`, kind: 'logistica.bulto_sin_custodio', severidad: 'advertencia', notificable: true,
       titulo: `${r.code} sellado sin ubicar`, detalle: `${r.shipment} · ${r.destination_name}: sin custodio formal en el almacén de salida desde ${local(r.since, config.laboratoryTimezone)}`,
@@ -185,7 +198,7 @@ export async function calcularAlertas(c, config, auth) {
   const bloqueadas = (await c.query("SELECT id,code,block_reason FROM logistics_cells WHERE laboratory_id=$1 AND blocked AND active ORDER BY code", [config.labId])).rows;
   for (const r of bloqueadas) add({id: `celda:${r.id}`, kind: 'logistica.celda_bloqueada', severidad: 'info', notificable: false, titulo: `Celda ${r.code} bloqueada`,
     detalle: r.block_reason, accion: {label: 'Ver almacén', tab: 'almacen'}, entity: 'celda', entity_id: r.id});
-  const envios = await cargarEnvios(c, config, "s.status='abierta'");
+  const envios = await cargarEnvios(c, config, "s.status IN ('abierta','resguardo')");
   for (const s of envios.filter(e => etapaEnvio(e) === 'rutear')) add({id: `sin_ruta:${s.id}`, kind: 'logistica.envio_sin_ruta', severidad: 'info', notificable: false,
     titulo: `${s.code} listo sin ruta`, detalle: `${s.destination_name} · ${s.packages.length} bulto(s) ${s.window_start ? `· ventana ${s.window_date} ${s.window_start}–${s.window_end}` : '· ventana sin confirmar'}`,
     accion: {label: 'Asignar en Despacho', tab: 'despacho'}, entity: 'envio', entity_id: s.id});
@@ -222,15 +235,15 @@ export function registrarLecturas({read, config}) {
     const centro = await datosCentro(c, config);
     const today = centro.today;
     const r = (await c.query(`SELECT
-      (SELECT count(*) FROM logistics_shipments WHERE laboratory_id=$1 AND status='abierta')::int AS envios_abiertos,
+      (SELECT count(*) FROM logistics_shipments WHERE laboratory_id=$1 AND status IN ('abierta','resguardo'))::int AS envios_abiertos,
       (SELECT count(*) FROM logistics_shipments WHERE laboratory_id=$1 AND status='en_ruta')::int AS en_transito,
       (SELECT count(*) FROM logistics_pickups p WHERE p.laboratory_id=$1 AND p.status='recibida'
         AND NOT EXISTS(SELECT 1 FROM logistics_pickup_orders po WHERE po.laboratory_id=p.laboratory_id AND po.pickup_id=p.id AND po.unlinked_at IS NULL))::int AS por_vincular,
       (SELECT count(*) FROM logistics_packages p JOIN logistics_shipments s ON (s.laboratory_id,s.id)=(p.laboratory_id,p.shipment_id)
-        WHERE p.laboratory_id=$1 AND p.status='abierto' AND s.status='abierta')::int AS empaque_pendiente,
+        WHERE p.laboratory_id=$1 AND p.status='abierto' AND s.status IN ('abierta','resguardo'))::int AS empaque_pendiente,
       (SELECT count(DISTINCT cell_id) FROM logistics_packages WHERE laboratory_id=$1 AND cell_id IS NOT NULL)::int AS celdas_ocupadas,
       (SELECT count(*) FROM logistics_shipments s JOIN logistics_routes r ON (r.laboratory_id,r.id)=(s.laboratory_id,s.route_id)
-        WHERE s.laboratory_id=$1 AND s.status IN ('abierta','en_ruta') AND r.status IN ('publicada','en_ruta') AND r.route_date<=$2::date)::int AS paradas_pendientes,
+        WHERE s.laboratory_id=$1 AND s.status IN ('abierta','resguardo','en_ruta') AND r.status IN ('publicada','en_ruta') AND r.route_date<=$2::date)::int AS paradas_pendientes,
       (SELECT count(*) FROM logistics_dispatches WHERE laboratory_id=$1 AND closed_at IS NULL)::int AS acuses_abiertos,
       (SELECT count(*) FROM logistics_pickups WHERE laboratory_id=$1 AND status IN ('programada','en_ruta','recolectada'))::int AS recolecciones_pendientes,
       (SELECT count(*) FROM logistics_cash_custody WHERE laboratory_id=$1 AND status IN ('en_custodia','diferencia'))::int AS caja_pendiente,
@@ -289,7 +302,7 @@ export function registrarLecturas({read, config}) {
       FROM logistics_shipments s JOIN logistics_routes r ON (r.laboratory_id,r.id)=(s.laboratory_id,s.route_id)
       JOIN staff_members sm ON (sm.laboratory_id,sm.id)=(r.laboratory_id,r.courier_staff_id)
       LEFT JOIN logistics_dispatches d ON (d.laboratory_id,d.shipment_id)=(s.laboratory_id,s.id) AND d.delivered_count+d.returned_count<d.packages_count
-      WHERE s.laboratory_id=$1 AND ((s.status='en_ruta') OR (s.status='abierta' AND r.status IN ('publicada','en_ruta')))
+      WHERE s.laboratory_id=$1 AND ((s.status='en_ruta') OR (s.status IN ('abierta','resguardo') AND r.status IN ('publicada','en_ruta')))
       ORDER BY s.code`, [config.labId, config.laboratoryTimezone])).rows;
     const seguimiento = seg.map(x => {
       const minutos = transito ? (transito.minutos_por_zona?.[x.zone_code] ?? transito.minutos_por_defecto ?? null) : null;
@@ -313,7 +326,7 @@ export function registrarLecturas({read, config}) {
   read('/api/v1/logistica/envios', LEER, async (c, req) => {
     const q = parse(z.strictObject({estado: z.enum([...ESTADOS_ENVIO, 'activos']).optional().default('activos'),
       dias: z.coerce.number().int().min(0).max(365).optional().default(7)}), req.query ?? {});
-    const where = q.estado === 'activos' ? "s.status IN ('abierta','en_ruta') OR (s.status='entregada' AND s.delivered_at>clock_timestamp()-make_interval(days=>$2::int))"
+    const where = q.estado === 'activos' ? "s.status IN ('abierta','resguardo','en_ruta') OR (s.status='entregada' AND s.delivered_at>clock_timestamp()-make_interval(days=>$2::int))"
       : 's.status=$2';
     const items = (await cargarEnvios(c, config, where, [q.estado === 'activos' ? q.dias : q.estado])).map(s => ({...s, etapa: etapaEnvio(s), preparacion: preparacion(s),
       custodio: custodioDe(s), siguiente_accion: siguienteAccion(s, etapaEnvio(s))}));
@@ -344,7 +357,7 @@ export function registrarLecturas({read, config}) {
     const local = ts => (ts ? fmt.format(new Date(ts)).slice(0, 16) : null);
     const METODO = {ruta: 'Ruta propia'};
     // Etiquetas del estado del envío en el CSV: las mismas palabras de la web (Consolidador/Despacho de Logística). El JSON conserva el código.
-    const ESTADO_TEXTO = {abierta: 'Por cargar', en_ruta: 'En ruta', entregada: 'Entregado'};
+    const ESTADO_TEXTO = {abierta: 'Por cargar', resguardo: 'En resguardo', en_ruta: 'En ruta', entregada: 'Entregado'};
     const items = envios.map(s => ({customer_id: s.customer_id, clinica: s.destination_name, shipment_id: s.id, envio: s.code, destino: s.delivery_address,
       metodo: s.delivery_method, metodo_texto: METODO[s.delivery_method], bultos: s.packages.length, ordenes: [...new Set(s.units.map(u => u.folio))], unidades: s.units.map(u => u.unit_code), estado: s.status,
       salida: local(s.loaded_at),
@@ -388,7 +401,7 @@ export function registrarLecturas({read, config}) {
       (SELECT array_agg(pu.code ORDER BY pu.unit_number) FROM logistics_shipment_units su JOIN production_units pu ON (pu.laboratory_id,pu.id)=(su.laboratory_id,su.unit_id)
         WHERE su.laboratory_id=p.laboratory_id AND su.package_id=p.id AND su.removed_at IS NULL) AS units
       FROM logistics_packages p JOIN logistics_shipments s ON (s.laboratory_id,s.id)=(p.laboratory_id,p.shipment_id)
-      WHERE p.laboratory_id=$1 AND p.status='sellado' AND p.cell_id IS NULL AND s.status='abierta' ORDER BY p.sealed_at`, [config.labId])).rows;
+      WHERE p.laboratory_id=$1 AND p.status='sellado' AND p.cell_id IS NULL AND s.status IN ('abierta','resguardo') ORDER BY p.sealed_at`, [config.labId])).rows;
     const conteo = {ocupadas: celdas.filter(x => x.packages.length > 0).length, bloqueadas: celdas.filter(x => x.blocked).length,
       libres: celdas.filter(x => !x.blocked && x.packages.length < x.capacity).length, total: celdas.length};
     return {celdas, pendientes, conteo};
@@ -405,7 +418,7 @@ export function registrarLecturas({read, config}) {
       FROM logistics_routes r JOIN staff_members sm ON (sm.laboratory_id,sm.id)=(r.laboratory_id,r.courier_staff_id)
       LEFT JOIN sites si ON (si.laboratory_id,si.id)=(r.laboratory_id,r.site_id)
       WHERE r.laboratory_id=$1 AND (r.route_date=$2::date OR r.status='en_ruta') ORDER BY r.route_date,r.code`, [config.labId, fecha])).rows;
-    const envios = (await cargarEnvios(c, config, "s.status IN ('abierta','en_ruta') OR (s.status='entregada' AND s.route_id=ANY($2::uuid[]))", [rutas.map(r => r.id)]))
+    const envios = (await cargarEnvios(c, config, "s.status IN ('abierta','resguardo','en_ruta') OR (s.status='entregada' AND s.route_id=ANY($2::uuid[]))", [rutas.map(r => r.id)]))
       .map(s => ({...s, etapa: etapaEnvio(s), preparacion: preparacion(s)}));
     for (const r of rutas) {
       r.paradas = envios.filter(s => s.route_id === r.id).sort((a, b) => a.stop_sequence - b.stop_sequence)
@@ -414,7 +427,7 @@ export function registrarLecturas({read, config}) {
           collect_on_delivery: s.collect_on_delivery, revision: s.revision, folios: [...new Set(s.units.map(u => u.folio))]}));
       r.carga_bultos = r.paradas.filter(p => p.status !== 'entregada').reduce((a, p) => a + p.bultos, 0);
     }
-    const solicitudes = envios.filter(s => s.status === 'abierta').map(s => {
+    const solicitudes = envios.filter(sinSalir).map(s => {
       const p = s.preparacion;
       const faltantes = [!p.liberacion_tecnica && 'liberación técnica', !p.empacado && 'empaque/sellado', !p.ubicado && 'ubicación en almacén',
         !p.ventana && 'ventana confirmada', p.incidencias_abiertas && 'incidencias abiertas'].filter(Boolean);
@@ -454,14 +467,14 @@ export function registrarLecturas({read, config}) {
     for (const r of rutas) {
       r.paradas = envios.filter(s => s.route_id === r.id).sort((a, b) => a.stop_sequence - b.stop_sequence).map(s => {
         const d = s.dispatch && !s.dispatch.closed && s.dispatch.delivered_count + s.dispatch.returned_count < s.dispatch.packages_count ? s.dispatch : null;
-        const estado = s.status === 'entregada' ? 'entregado' : s.status === 'abierta' ? 'pendiente'
+        const estado = s.status === 'entregada' ? 'entregado' : sinSalir(s) ? 'pendiente'
           : d?.status === 'incidencia' ? 'incidencia' : d?.status === 'parcial' ? 'parcial' : 'en_ruta';
         return {shipment_id: s.id, code: s.code, destino: s.destination_name, direccion: s.delivery_address, zone_code: s.zone_code,
           ventana: s.window_start ? `${s.window_start}–${s.window_end}` : null, window_date: s.window_date, bultos: s.packages.length,
           bultos_en_ruta: s.packages.filter(p => p.status === 'en_ruta').map(p => ({id: p.id, code: p.code})),
           bultos_entregados: s.packages.filter(p => p.status === 'entregado').length, cobro: s.collect_on_delivery, estado, status: s.status,
           preparacion: preparacion(s), dispatch: s.dispatch, incidencias: s.incidents, evidencias: evidMap.get(s.id) ?? 0, revision: s.revision,
-          folios: [...new Set(s.units.map(u => u.folio))], stop_sequence: s.stop_sequence, material_pendiente: s.material_pendiente};
+          folios: [...new Set(s.units.map(u => u.folio))], stop_sequence: s.stop_sequence, material_pendiente: s.material_pendiente, resguardo: resguardoDe(s)};
       });
     }
     const recolecciones = staffId && !soloPropio ? (await c.query(`SELECT p.id,p.code,p.origin_name,p.address,to_char(p.window_start,'HH24:MI') AS window_start,
@@ -479,7 +492,8 @@ export function registrarLecturas({read, config}) {
     const items = (await c.query(`SELECT d.id,d.code,d.status,d.packages_count,d.delivered_count,d.returned_count,d.received_by,d.evidence_summary,
       ${isoText('d.loaded_at')} AS loaded_at,${isoText('d.delivered_at')} AS delivered_at,${isoText('d.returned_at')} AS returned_at,d.return_reason,
       ${isoText('d.closed_at')} AS closed_at,cb.display_name AS closed_by,d.revision::text AS revision,s.id AS shipment_id,s.code AS shipment_code,
-      s.destination_name AS destino,s.status AS shipment_status,s.revision::text AS shipment_revision,r.code AS route_code,sm.display_name AS courier,
+      s.destination_name AS destino,s.status AS shipment_status,s.revision::text AS shipment_revision,
+      s.return_attempts,s.resguardo_reason,${isoText('s.resguardo_since')} AS resguardo_since,r.code AS route_code,sm.display_name AS courier,
       (SELECT array_agg(DISTINCT oa.folio) FROM logistics_shipment_units su JOIN production_units pu ON (pu.laboratory_id,pu.id)=(su.laboratory_id,su.unit_id)
         JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(pu.laboratory_id,pu.order_id) WHERE su.laboratory_id=s.laboratory_id AND su.shipment_id=s.id AND su.removed_at IS NULL) AS folios,
       (SELECT count(*) FROM attachments a WHERE a.laboratory_id=d.laboratory_id AND a.entity='envio' AND a.entity_id=s.id AND a.withdrawn_at IS NULL
@@ -497,6 +511,8 @@ export function registrarLecturas({read, config}) {
       if (!verCaja) it.efectivo = it.efectivo ? it.efectivo.map(x => ({folio: x.folio, status: x.status})) : null;
       it.pendientes = it.packages_count - it.delivered_count - it.returned_count;
       it.cierre = it.closed_at ? 'cerrado' : 'pendiente';
+      it.resguardo = resguardoDe({status: it.shipment_status, resguardo_reason: it.resguardo_reason, return_attempts: it.return_attempts, resguardo_since: it.resguardo_since});
+      delete it.resguardo_reason; delete it.resguardo_since; delete it.return_attempts;
     }
     return {items, caja_visible: verCaja};
   });
@@ -549,7 +565,7 @@ export function registrarLecturas({read, config}) {
       JOIN production_units pu ON (pu.laboratory_id,pu.order_id)=(o.laboratory_id,o.id)
       WHERE o.laboratory_id=$1 AND (pu.status='lista'
         OR EXISTS(SELECT 1 FROM logistics_shipment_units su JOIN logistics_shipments s ON (s.laboratory_id,s.id)=(su.laboratory_id,su.shipment_id)
-          WHERE su.laboratory_id=pu.laboratory_id AND su.unit_id=pu.id AND (s.status IN ('abierta','en_ruta') OR s.created_at>clock_timestamp()-make_interval(days=>$2::int))))
+          WHERE su.laboratory_id=pu.laboratory_id AND su.unit_id=pu.id AND (s.status IN ('abierta','resguardo','en_ruta') OR s.created_at>clock_timestamp()-make_interval(days=>$2::int))))
         AND ($3::text IS NULL OR oa.folio ILIKE '%'||$3||'%' OR cu.display_name ILIKE '%'||$3||'%')
       ORDER BY oa.folio DESC LIMIT 200`, [config.labId, q.dias, q.q || null])).rows;
     if (!ordenes.length) return {today, items: []};
@@ -576,7 +592,7 @@ export function registrarLecturas({read, config}) {
       const est = (todos, algunos) => (todos ? 'ok' : algunos ? 'parcial' : 'pendiente');
       const incid = mios.flatMap(s => s.incidents);
       const ent = entregas.filter(e => e.order_id === o.order_id);
-      const devuelto = mios.some(s => s.dispatch?.returned_count > 0 && s.status === 'abierta');
+      const devuelto = mios.some(s => s.dispatch?.returned_count > 0 && sinSalir(s));
       const pasos = [
         {key: 'liberacion', estado: est(ups.every(u => ['lista', 'entregada'].includes(u.status)), ups.some(u => ['lista', 'entregada'].includes(u.status))),
           detalle: ups.map(u => `${u.code}: ${u.status === 'en_flujo' ? `en ${u.station_label}` : u.released_at ? `liberada ${local(u.released_at, config.laboratoryTimezone)}` : u.status}`).join(' · ')},

@@ -35,7 +35,7 @@ import {
 import { useApiQuery } from '@/lib/useApi';
 import { useConfirmar } from '@/components/ui/confirmar';
 import { cn } from '@/lib/utils';
-import { VistaApi, EntregaBadge, DotBadge, EmptyState, ReglasAviso, FormDialog, Campo, money, fechaHora, useLogistica, useAccion } from './shared';
+import { VistaApi, EntregaBadge, ResguardoAviso, DotBadge, EmptyState, ReglasAviso, FormDialog, Campo, money, fechaHora, useLogistica, useAccion } from './shared';
 import { RECOLECCION_ESTADOS } from './constantes';
 
 const CIERRE = {
@@ -377,7 +377,7 @@ function Acuses() {
                   {filtered.map((r) => (
                     <TableRow key={r.id} data-testid={`acuse-${r.code}`}>
                       <TableCell className="font-mono text-[11px] text-muted-foreground">{r.code}<p className="text-foreground">{(r.folios ?? []).join(', ')}</p><p>{r.shipment_code}</p></TableCell>
-                      <TableCell className="text-[12px] font-medium text-foreground">{r.destino}<p className="text-[10px] font-normal text-muted-foreground">Recibe: {r.received_by ?? '—'}</p></TableCell>
+                      <TableCell className="text-[12px] font-medium text-foreground">{r.destino}<p className="text-[10px] font-normal text-muted-foreground">Recibe: {r.received_by ?? '—'}</p><ResguardoAviso resguardo={r.resguardo} className="mt-1 font-normal" /></TableCell>
                       <TableCell className="font-mono text-[11px] text-foreground/80">{r.route_code}<p className="font-sans text-[10px] text-muted-foreground">{r.courier}</p></TableCell>
                       <TableCell className="text-center font-mono text-[11px] tabular-nums">
                         <span className={cn(r.delivered_count < r.packages_count && r.delivered_count > 0 ? 'text-violet-600' : 'text-foreground')}>{r.delivered_count}/{r.packages_count}</span>

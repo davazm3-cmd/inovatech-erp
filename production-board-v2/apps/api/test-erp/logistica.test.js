@@ -310,7 +310,7 @@ test('incidencia y devolución desde ruta: el bulto regresa sin entregarse y el 
   const dev = ok(await http.post(S.logistica, `${L}/envios/${s.id}/devolucion`, {expected_revision: s.revision, motivo: 'Clínica cerrada (prueba)'}));
   assert.equal(dev.dispatch_status, 'devuelto');
   s = await envio(s.id);
-  assert.equal(s.status, 'abierta');
+  assert.equal(s.status, 'resguardo', 'DV-1201-07: el paquete que regresa sin entregar queda en «resguardo»');
   assert.equal(s.route_id, null);
   assert.equal(s.packages[0].status, 'sellado');
   assert.equal(s.packages[0].cell_id, null);
@@ -1010,4 +1010,73 @@ test('devolución a Calidad: bloquea ruteo y carga hasta que Calidad libera; ret
   ok(await http.post(S.logistica, `${L}/bultos/${pkg.id}/ubicacion`, {expected_revision: pkg.revision, cell_id: (await celdaLibre()).id}));
   ok(await asignar(s, ruta));
   await limpiar(s);
+});
+
+// DV-1201-07 (David, 2026-12-01): «Resguardo» guarda la causa, los intentos y desde cuándo; convive con la revisión de Calidad; el aviso de
+// 48 horas sin sábados ni domingos (LOG-07, PEND-12-001) se mide sobre ese estado y va a quien tiene logistica.operar.
+test('resguardo: causa, intentos que suben con cada devolución, convive con Calidad y se reasigna tras la liberación; aviso de 48 horas hábiles', async () => {
+  const e = await envioListo('CLN-003');
+  await rutaPublicada([e.shipmentId]);
+  const devolver = async motivo => {
+    let s = await envio(e.shipmentId);
+    ok(await http.post(S.logistica, `${L}/envios/${s.id}/carga`, {expected_revision: s.revision}));
+    s = await envio(e.shipmentId);
+    ok(await http.post(S.logistica, `${L}/envios/${s.id}/devolucion`, {expected_revision: s.revision, motivo}));
+    return envio(e.shipmentId);
+  };
+  const liberar = async code => {
+    const rev = ok(await http.get(S.calidad, '/api/v1/calidad/devoluciones?estado=pendiente')).items.find(x => x.shipment_code === code);
+    assert.ok(rev, 'la devolución abre su revisión de Calidad');
+    ok(await http.post(S.calidad, `/api/v1/calidad/devoluciones/${rev.id}/revision`, {expected_revision: rev.revision, outcome: 'liberar', resolution: 'Sin hallazgos (prueba)'}));
+  };
+  // Primera devolución: estado propio con causa, un intento y fecha de entrada; sigue bloqueado por la revisión de Calidad a la vez.
+  let s = await devolver('Clínica cerrada (prueba)');
+  assert.equal(s.status, 'resguardo');
+  assert.equal(s.return_attempts, 1);
+  assert.equal(s.resguardo_reason, 'Clínica cerrada (prueba)');
+  assert.ok(s.resguardo_since);
+  const tarjeta = ok(await http.get(S.logistica, `${L}/centro`)).cards.find(c => c.shipment_id === s.id);
+  assert.deepEqual({m: tarjeta.resguardo.motivo, i: tarjeta.resguardo.intentos}, {m: 'Clínica cerrada (prueba)', i: 1});
+  assert.equal(tarjeta.readiness.devolucion_estado, 'en_revision', 'resguardo y revisión de Calidad a la vez');
+  const acuse = ok(await http.get(S.logistica, `${L}/acuses`)).items.find(x => x.shipment_id === s.id);
+  assert.equal(acuse.resguardo.intentos, 1);
+  const ruta2 = ok(await http.post(S.logistica, `${L}/rutas`, {route_date: await hoy(), courier_staff_id: (await owner.query("SELECT id FROM staff_members WHERE laboratory_id=$1 AND employee_code='MEN-02'", [config.labId])).rows[0].id, zone_code: 'sur'}), 201);
+  assert.equal((await http.post(S.logistica, `${L}/envios/${s.id}/ruta`, {expected_revision: s.revision, route_id: ruta2.route_id})).body.code, 'DEVOLUCION_EN_REVISION');
+  // Liberado por Calidad, el envío en resguardo se reasigna, se carga y vuelve a salir; los intentos se conservan.
+  await liberar(s.code);
+  s = await envio(s.id);
+  ok(await http.post(S.logistica, `${L}/bultos/${s.packages[0].id}/ubicacion`, {expected_revision: s.packages[0].revision, cell_id: (await celdaLibre()).id}));
+  s = await envio(s.id);
+  ok(await http.post(S.logistica, `${L}/envios/${s.id}/ruta`, {expected_revision: s.revision, route_id: ruta2.route_id}));
+  s = await envio(s.id);
+  assert.equal(s.status, 'resguardo', 'asignado a una ruta sigue en resguardo hasta cargarlo');
+  const rutaVista = ok(await http.get(S.logistica, `${L}/rutas`)).rutas.find(x => x.id === ruta2.route_id);
+  ok(await http.post(S.logistica, `${L}/rutas/${ruta2.route_id}/publicacion`, {expected_revision: rutaVista.revision}));
+  // Segunda devolución: los intentos suben a 2 y la causa es la última.
+  s = await devolver('Rechazado por la clínica (prueba)');
+  assert.equal(s.status, 'resguardo');
+  assert.equal(s.return_attempts, 2);
+  assert.equal(s.resguardo_reason, 'Rechazado por la clínica (prueba)');
+  // Aviso de 48 horas hábiles: uno reciente no avisa; uno viejo avisa una vez por día y llega a quien tiene logistica.operar.
+  const fijar = async intervalo => owner.query(`UPDATE logistics_shipments SET resguardo_since=clock_timestamp()-$3::interval,revision=revision+1 WHERE laboratory_id=$1 AND id=$2`,
+    [config.labId, s.id, intervalo]);
+  await fijar('1 hour');
+  assert.ok(!ok(await http.get(S.logistica, `${L}/alertas`)).alertas.some(a => a.id === `resguardo:${s.id}`));
+  await fijar('14 days');
+  const alerta = ok(await http.get(S.logistica, `${L}/alertas`)).alertas.find(a => a.id === `resguardo:${s.id}`);
+  assert.ok(alerta && alerta.notificable, 'más de 48 horas hábiles en resguardo');
+  ok(await http.post(S.logistica, `${L}/alertas/evaluacion`, {}));
+  const avisos = (await owner.query("SELECT audience_permission FROM notifications WHERE laboratory_id=$1 AND kind='logistica.resguardo_48h' AND entity_id=$2", [config.labId, s.id])).rows;
+  assert.deepEqual(avisos, [{audience_permission: 'logistica.operar'}]);
+  assert.equal(ok(await http.post(S.logistica, `${L}/alertas/evaluacion`, {})).notificadas, '0', 'sin duplicados el mismo día');
+  // Limpieza: Calidad libera y el envío en resguardo se cancela (la cancelación borra la causa y la fecha de entrada).
+  await liberar(s.code);
+  s = await envio(s.id);
+  if (s.route_id) ok(await http.post(S.logistica, `${L}/envios/${s.id}/ruta`, {expected_revision: s.revision, route_id: null}));
+  s = await envio(s.id);
+  ok(await http.post(S.logistica, `${L}/envios/${s.id}/cancelacion`, {expected_revision: s.revision, motivo: 'Limpieza (prueba)'}));
+  s = await envio(s.id);
+  assert.equal(s.status, 'cancelada');
+  assert.equal(s.resguardo_since, null);
+  assert.equal(s.return_attempts, 2);
 });

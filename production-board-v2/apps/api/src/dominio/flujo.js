@@ -205,7 +205,7 @@ export async function partidasConBloqueo(c, config, {orderId = null, unitIds = n
 // Una unidad en un envío en ruta o en un bulto sellado la maneja Logística: nadie más decide sobre ella (D27 para cancelar; AUD-05,
 // David 2026-10-06, para regresarla). `enRuta` y `sellado`: qué hace Logística antes, para el mensaje de cada rechazo.
 export function rechazarSiLogistica(partidas, {enRuta, sellado}) {
-  const ruta = partidas.filter(p => p.shipment_status !== 'abierta');
+  const ruta = partidas.filter(p => !['abierta', 'resguardo'].includes(p.shipment_status));
   if (ruta.length) fail(409, 'UNIDAD_EN_RUTA', `${ruta.map(p => `${p.code} va en ${p.shipment_code}`).join(', ')}: ${enRuta}`);
   const selladas = partidas.filter(p => p.package_id && p.package_status !== 'abierto');
   if (selladas.length) fail(409, 'BULTO_SELLADO', `${selladas.map(p => `${p.code} está en el bulto sellado ${p.package_code}${p.en_calidad ? ' (devuelto, pendiente de Calidad)' : ''}`).join(', ')}: ${sellado}`);

@@ -22,6 +22,13 @@ export const CAJA_LEER = ['logistica.caja', 'finanzas.leer'];
 export const FINANZAS = ['finanzas.cobranza'];
 export const puede = (auth, permisos) => permisos.some(p => labScope(auth, p));
 
+// DV-1201-07 (David, 2026-12-01): el envío que regresó sin entregar queda en «resguardo». Para el laboratorio sigue siendo un envío
+// que aún no sale (se asigna, se carga, se edita o se cancela como uno «abierta»); estos son los dos estados «sin salir».
+export const ESTADOS_SIN_SALIR = ['abierta', 'resguardo'];
+export const sinSalir = env => ESTADOS_SIN_SALIR.includes(env.status);
+// Lo que las pantallas muestran del resguardo: la causa de la devolución, cuántas veces regresó sin entregarse y desde cuándo (ISO).
+export const resguardoDe = s => (s.status === 'resguardo' ? {motivo: s.resguardo_reason, intentos: Number(s.return_attempts), desde: s.resguardo_since} : null);
+
 export const hora = z.string().regex(/^([01][0-9]|2[0-3]):[0-5][0-9]$/);
 export const idParam = z.strictObject({id: uuid});
 export const tipoIncidencia = z.string().regex(/^[a-z0-9][a-z0-9_.-]{0,39}$/);
@@ -153,7 +160,7 @@ export const ENVIO_SQL = `SELECT s.id,s.code,s.status,s.customer_id,cu.kind AS c
   to_char(s.window_end,'HH24:MI') AS window_end,s.collect_on_delivery,s.notes,s.route_id,r.code AS route_code,r.status AS route_status,
   r.route_date::text AS route_date,s.stop_sequence,r.courier_staff_id,cs.display_name AS courier_name,s.revision::text AS revision,
   ${isoText('s.created_at')} AS created_at,${isoText('s.loaded_at')} AS loaded_at,${isoText('s.delivered_at')} AS delivered_at,
-  ${isoText('s.cancelled_at')} AS cancelled_at,s.cancel_reason,s.delivery_method,
+  ${isoText('s.cancelled_at')} AS cancelled_at,s.cancel_reason,s.delivery_method,s.return_attempts,s.resguardo_reason,${isoText('s.resguardo_since')} AS resguardo_since,
   coalesce(un.items,'[]') AS units,coalesce(pk.items,'[]') AS packages,coalesce(inc.items,'[]') AS incidents,dp.dispatch
  FROM logistics_shipments s
  JOIN customers cu ON (cu.laboratory_id,cu.id)=(s.laboratory_id,s.customer_id)
