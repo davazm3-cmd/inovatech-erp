@@ -40,10 +40,12 @@ const output=required('P7_RESULT_FILE');
 assert(output.startsWith('/private/tmp/')&&!output.includes('..'),'Resultado solo en /private/tmp');
 const sslCa=readFileSync(required('P7_DB_SSL_CA_FILE'),'utf8');
 const {default:pg}=await import('pg');
-const db=new pg.Pool({host:required('P7_DB_HOST'),port:Number(required('P7_DB_PORT')),
+const {dbConLaboratorio}=await import('../../../apps/api/src/conexiones.js');
+// RLS (etapa 2): el rol runtime remoto lleva fijado el laboratorio sintético P7 (P7_LAB_ID, validado arriba como UUID).
+const db=new pg.Pool(dbConLaboratorio({host:required('P7_DB_HOST'),port:Number(required('P7_DB_PORT')),
   database:env.P7_DB_NAME,user:required('P7_DB_USER'),password:required('P7_DB_PASSWORD'),
   ssl:{ca:sslCa,servername:required('P7_DB_TLS_HOST'),rejectUnauthorized:true},max:3,
-  connectionTimeoutMillis:5000,statement_timeout:10_000});
+  connectionTimeoutMillis:5000,statement_timeout:10_000},env.P7_LAB_ID));
 const ownerIdentity=new pg.Client({host:env.P7_DB_HOST,port:Number(env.P7_DB_PORT),
   database:env.P7_DB_NAME,user:'innovatech_owner',password:env.P7_DB_OWNER_PASSWORD,
   ssl:{ca:sslCa,servername:env.P7_DB_TLS_HOST,rejectUnauthorized:true},

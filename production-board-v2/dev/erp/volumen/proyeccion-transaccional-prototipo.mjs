@@ -2,6 +2,7 @@ import {test, before, after} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import pg from 'pg';
+import {dbConLaboratorio} from '../../../apps/api/src/conexiones.js';
 import {owner, sesion, nuevaApp, cliente, capturarOrden, config} from '../../../apps/api/test-erp/helpers.js';
 
 // Prototipo desechable: sólo corre mediante entorno-prueba.mjs en una base nueva.
@@ -46,7 +47,7 @@ before(async()=>{
   await owner.query('GRANT SELECT ON read_projection.state,read_projection.unit_rows,read_projection.dirty TO innovatech_api');
   app=await nuevaApp();http=cliente(app);
   recepcion=await sesion('recepcion');coordinador=await sesion('coordinador');
-  reader=new pg.Client(config.db);await reader.connect();
+  reader=new pg.Client(dbConLaboratorio(config.db,config.labId));await reader.connect();
 });
 after(async()=>{if(reader)await reader.end();if(app)await app.close();await owner.end();});
 

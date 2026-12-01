@@ -77,6 +77,31 @@ test('las 16 tablas de Logística tienen RLS y su política; laboratory_context 
   assert.deepEqual(politicas, ['innovatech_api']);
 });
 
+test('otra tabla (logistics_cells): otro UUID ve cero filas; UPDATE y DELETE ajenos afectan cero filas', async () => {
+  const celda = randomUUID(), codigo = `RLS-${celda.slice(0, 8).toUpperCase()}`;
+  await owner.query('INSERT INTO logistics_cells(laboratory_id,id,code) VALUES($1,$2,$3)', [config.labId, celda, codigo]);
+  try {
+    assert.equal((await owner.query('SELECT 1 FROM logistics_cells WHERE laboratory_id=$1 AND id=$2', [config.labId, celda])).rowCount, 1);
+    assert.equal((await propio.query('SELECT 1 FROM logistics_cells WHERE id=$1', [celda])).rowCount, 1);
+    assert.equal((await otro.query('SELECT count(*)::int AS n FROM logistics_cells')).rows[0].n, 0);
+    assert.equal((await sin.query('SELECT count(*)::int AS n FROM logistics_cells')).rows[0].n, 0);
+    assert.equal((await otro.query('UPDATE logistics_cells SET capacity=2 WHERE laboratory_id=$1 AND id=$2', [config.labId, celda])).rowCount, 0);
+    // El rol runtime no tiene DELETE sobre Logística (nada se borra): se concede dentro de una transacción que se deshace,
+    // para comprobar que la política, y no solo el privilegio, impide borrar filas ajenas.
+    const c = await owner.connect();
+    try {
+      await c.query('BEGIN');
+      await c.query('GRANT DELETE ON public.logistics_cells TO innovatech_api');
+      await c.query('SET LOCAL ROLE innovatech_api');
+      await c.query("SELECT set_config('innovatech.laboratory_id',$1,true)", [randomUUID()]);
+      assert.equal((await c.query('DELETE FROM logistics_cells WHERE laboratory_id=$1 AND id=$2', [config.labId, celda])).rowCount, 0);
+      await c.query("SELECT set_config('innovatech.laboratory_id',$1,true)", [config.labId]);
+      assert.equal((await c.query('DELETE FROM logistics_cells WHERE laboratory_id=$1 AND id=$2', [config.labId, celda])).rowCount, 1);
+    } finally {await c.query('ROLLBACK').catch(() => {}); c.release();}
+    assert.equal((await owner.query('SELECT capacity FROM logistics_cells WHERE laboratory_id=$1 AND id=$2', [config.labId, celda])).rows[0].capacity, 1);
+  } finally {await owner.query('DELETE FROM logistics_cells WHERE laboratory_id=$1 AND id=$2', [config.labId, celda]);}
+});
+
 test('las huellas incluyen RLS y políticas, siguen vigentes y Salud reutiliza con la variable presente', async () => {
   const huellas = ['health_production_fingerprint', 'health_custody_fingerprint', 'health_material_fingerprint',
     'inventory_demand_original_fingerprint', 'history_change_fingerprint', 'unit_change_fingerprint'];
@@ -89,7 +114,10 @@ test('las huellas incluyen RLS y políticas, siguen vigentes y Salud reutiliza c
   const c = await owner.connect();
   try {
     const antes = (await c.query('SELECT public.health_custody_fingerprint() AS h')).rows[0].h;
+    // ENABLE RLS y CREATE POLICY toman ACCESS EXCLUSIVE sobre la tabla vigilada: no hay forma de alterar su huella sin ello.
+    // Se limita con lock_timeout corto (falla rápido en vez de esperar) y la transacción se deshace; corre solo en el arnés aislado.
     await c.query('BEGIN');
+    await c.query("SET LOCAL lock_timeout='2s'");
     await c.query('ALTER TABLE public.inventory_custody_entries ENABLE ROW LEVEL SECURITY');
     const conRls = (await c.query('SELECT public.health_custody_fingerprint() AS h')).rows[0].h;
     await c.query('CREATE POLICY p_prueba ON public.inventory_custody_entries TO innovatech_api USING (laboratory_id = public.laboratorio_sesion())');

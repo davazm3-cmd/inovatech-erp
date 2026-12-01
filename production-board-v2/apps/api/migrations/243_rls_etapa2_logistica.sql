@@ -14,6 +14,19 @@
 --    política para el rol runtime, `laboratory_id = public.laboratorio_sesion()` en USING y WITH CHECK. Sin variable de sesión,
 --    o con otro laboratorio, el rol runtime no ve ni escribe filas. Los disparadores health_record_* ya existen; no se tocan.
 
+-- Estado previo de los certificados de Historial y Unidades, leído antes de cualquier CREATE OR REPLACE y guardado con set_config
+-- local a la transacción. Su reconstrucción no recalcula desde las fuentes: firma lo que hay. Se esperaba abortar si ya eran
+-- inválidos, pero la migración 241 (ya en dev, no se edita) altera `logistics_shipments`, que ambas huellas vigilan, y no las
+-- renueva: en toda base nueva llegan a esta migración inválidas (comprobado: válidas tras la 238, inválidas tras la 241). Abortar
+-- impediría instalar. Por eso aquí solo se deja constancia (NOTICE) y se renuevan como siempre; queda como decisión de David
+-- (ver tasks.md). Producción, Custodia, Material y Demanda recalculan desde las fuentes y no dependen de este estado.
+DO $$
+BEGIN
+ PERFORM set_config('innovatech.m243_history_valid',coalesce(public.history_change_valid(),false)::text,true);
+ PERFORM set_config('innovatech.m243_unit_valid',coalesce(public.unit_change_valid(),false)::text,true);
+ RAISE NOTICE 'certificados antes de la 243: Historial=%, Unidades=%',current_setting('innovatech.m243_history_valid'),current_setting('innovatech.m243_unit_valid');
+END $$;
+
 -- health_production_fingerprint
 CREATE OR REPLACE FUNCTION public.health_production_fingerprint() RETURNS text
  LANGUAGE sql STABLE PARALLEL SAFE SET search_path=pg_catalog,public,pg_temp AS $$
