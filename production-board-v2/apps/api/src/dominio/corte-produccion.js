@@ -20,7 +20,7 @@ export function compactarCorteProduccion(items,summary,{proyectarOrden=false}={}
   }
   const row={__schema:schema,__values:keys.map(k=>{
    const value=k==='order'&&proyectarOrden ? item.order ? {id:item.order.id,code:item.order.code,patient:item.order.patient,
-    doctor:item.order.doctor,customerName:item.order.customerName,clinicaId:item.order.clinicaId,today:item.order.today}:null : item[k];
+    doctor:item.order.doctor,customerName:item.order.customerName,clinicaId:item.order.clinicaId,independiente:item.order.independiente,today:item.order.today}:null : item[k];
    return compartir(k,value);
   })};
   if(shared){let ref=refs.get(item.nodes);

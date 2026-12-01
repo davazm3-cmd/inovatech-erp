@@ -190,6 +190,7 @@ test('el avance del tablero materializa la participación de la visita; la invá
     await avanzar(u, {staff_id: P['EMP-01'], evidencia: true, completitud: 'completa', tiempo_min: 7777});
   } finally {
     await ddl.query('ALTER TABLE piecework_participation_versions DROP CONSTRAINT IF EXISTS prueba_cuarentena');
+    await ddl.query('RESET lock_timeout');
     ddl.release();
   }
   d = await detalleUnidad(u);

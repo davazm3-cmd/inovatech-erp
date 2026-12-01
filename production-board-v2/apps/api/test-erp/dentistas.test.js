@@ -442,10 +442,22 @@ test('CX-09: cuenta propia de tipo «laboratorio»: solo segmenta (la ficha exis
   const nombre = `Dr. Fresadora ${sufijo()} · SINTÉTICO`;
   const body = {nombre, codigo: `TLAB-${sufijo()}`, clinicas: [], cuenta_independiente: {nombre: `Laboratorio ${nombre}`, estado: 'activo', tipo: 'laboratorio'}};
   assert.equal((await http.post(S.recepcion, '/api/v1/dentistas/doctores', {...body, cuenta_independiente: {...body.cuenta_independiente, tipo: 'clinica'}})).status, 400);
+  const antes = (await http.get(S.recepcion, '/api/v1/dentistas/resumen')).body;
   const r = await http.post(S.recepcion, '/api/v1/dentistas/doctores', body);
   assert.equal(r.status, 201, JSON.stringify(r.body));
   const cuenta = r.body.customer_id;
   assert.equal((await owner.query('SELECT kind FROM customers WHERE laboratory_id=$1 AND id=$2', [lab, cuenta])).rows[0].kind, 'laboratorio');
+  // Decisión de David (2026-11-30): solo etiqueta; cuenta aparte en los indicadores y fuera de «independientes».
+  const despues = (await http.get(S.recepcion, '/api/v1/dentistas/resumen')).body;
+  assert.equal(despues.laboratorios, antes.laboratorios + 1);
+  assert.equal(despues.independientes, antes.independientes, 'no se suma a independientes');
+  assert.equal(despues.doctores.independientes, antes.doctores.independientes);
+  const dInd = await http.get(S.recepcion, '/api/v1/dentistas/doctores?cliente=independientes&limit=100');
+  assert.equal(dInd.status, 200);
+  assert.ok(!JSON.stringify(dInd.body).includes(r.body.dentist_id), 'doctores independientes no incluye al del laboratorio');
+  const hInd = await http.get(S.recepcion, '/api/v1/dentistas/historial?cliente=independientes&limit=100');
+  assert.equal(hInd.status, 200);
+  assert.ok(!JSON.stringify(hInd.body).includes(cuenta));
   const lab_ = await http.get(S.recepcion, '/api/v1/dentistas/clientes?tipo=laboratorio&limit=100');
   assert.equal(lab_.status, 200);
   assert.ok(lab_.body.items.some(x => x.id === cuenta && x.tipo === 'laboratorio'));

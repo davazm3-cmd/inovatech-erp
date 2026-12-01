@@ -526,6 +526,7 @@ test('participación desde el avance del tablero (integración del API): se mate
       participacion: {staff_id: responsable, evidencia: false, completitud: 'completa', tiempo_min: 7777}});
   } finally {
     await ddl.query('ALTER TABLE piecework_participation_versions DROP CONSTRAINT IF EXISTS prueba_cuarentena');
+    await ddl.query('RESET lock_timeout');
     ddl.release();
   }
   assert.equal(r.status, 200, JSON.stringify(r.body));

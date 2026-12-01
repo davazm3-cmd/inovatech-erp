@@ -594,6 +594,8 @@ const cuenta = `Laboratorio ${doc.nombre}`;
     const [fila] = await q("SELECT cu.kind,cu.display_name FROM customers cu WHERE cu.display_name=$1", [cuenta]);
     assert.equal(fila.kind, 'laboratorio');
     await page.keyboard.press('Escape');
+    await tab(page, 'Resumen').click();
+    await page.getByText('Laboratorios', {exact: true}).first().waitFor();
     await tab(page, 'Clínicas').click();
     await page.getByLabel('Filtrar por tipo de cliente').click();
     await page.getByRole('option', {name: 'Laboratorios', exact: true}).click();
