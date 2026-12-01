@@ -127,7 +127,9 @@ export async function registrar({app, pool, config}) {
     const cfg = await transiciones(c);
     if (!cfg.estados_iniciales.includes(cuenta.estado)) fail(422, 'ESTADO_INICIAL_NO_PERMITIDO', `estado inicial ${cuenta.estado} no admitido por la configuración`);
     const cid = randomUUID();
-    await sql(c, "SELECT created FROM public.crm_upsert_customer($1,$2,$3,'independent_dentist',$4,true)", [auth.user_id, key, cid, cuenta.nombre]);
+    // CX-09 (David, 2026-11-28): el tipo «laboratorio» solo segmenta (odontólogos con fresadora que piden solo el diseño); es una
+    // cuenta propia como la independiente, sin lista de precios ni segmento de precio propios.
+    await sql(c, 'SELECT created FROM public.crm_upsert_customer($1,$2,$3,$4,$5,true)', [auth.user_id, key, cid, cuenta.tipo === 'laboratorio' ? 'laboratorio' : 'independent_dentist', cuenta.nombre]);
     // Cuenta propia del dentista independiente (el técnico es un dentista más, migración 232).
     await sql(c, `INSERT INTO customer_profiles(laboratory_id,customer_id,code,status,phone,email,preferred_channels) VALUES($1,$2,$3,$4,$5,$6,$7)`,
       [lab, cid, cuenta.codigo ?? null, cuenta.estado, datos.telefono ?? null, datos.email ?? null, datos.canal ? [datos.canal] : []]);
@@ -238,7 +240,8 @@ export async function registrar({app, pool, config}) {
         (array_agg(cu.display_name ORDER BY lower(cu.display_name)))[1:3] AS nombres
       FROM customers cu LEFT JOIN customer_profiles cp ON (cp.laboratory_id,cp.customer_id)=(cu.laboratory_id,cu.id)
       WHERE cu.laboratory_id=$1 AND cu.kind='clinic' GROUP BY 1`, [lab])).rows;
-    const clientes = (await c.query(`SELECT count(*) FILTER (WHERE kind='clinic')::int AS clinicas,count(*) FILTER (WHERE kind='independent_dentist')::int AS independientes
+    const clientes = (await c.query(`SELECT count(*) FILTER (WHERE kind='clinic')::int AS clinicas,count(*) FILTER (WHERE kind='independent_dentist')::int AS independientes,
+      count(*) FILTER (WHERE kind='laboratorio')::int AS laboratorios
       FROM customers WHERE laboratory_id=$1`, [lab])).rows[0];
     const doctores = (await c.query(`SELECT count(*)::int AS total,count(*) FILTER (WHERE d.active)::int AS activos,
         count(*) FILTER (WHERE dp.classification='riesgo')::int AS en_riesgo,
@@ -284,14 +287,14 @@ export async function registrar({app, pool, config}) {
       const row = porEstado.find(r => r.estado === k);
       return [k, {n: row?.n ?? 0, nombres: row?.nombres ?? []}];
     }));
-    return {today, economia_visible: eco, clinicas: {total: clientes.clinicas, por_estado: estados}, independientes: clientes.independientes,
+    return {today, economia_visible: eco, clinicas: {total: clientes.clinicas, por_estado: estados}, independientes: clientes.independientes, laboratorios: clientes.laboratorios,
       doctores, especialidades, ordenes, top_doctores: top, riesgo: {doctores: riesgoDoctores, clientes: riesgoClientes},
       conteos: {clinicas: clientes.clinicas, doctores: doctores.total, historial: ordenes.total, notas: conteos.notas, archivos: conteos.archivos,
         alertas_abiertas: conteos.alertas_abiertas}, economia};
   });
 
   // ── Directorio de clientes (clínicas; también cuentas de doctores independientes) ─────────────────────────
-  const listaClientes = z.strictObject({q: busqueda, estado: z.enum(ESTADOS).optional(), tipo: z.enum(['clinica', 'independiente', 'todos']).optional().default('clinica'),
+  const listaClientes = z.strictObject({q: busqueda, estado: z.enum(ESTADOS).optional(), tipo: z.enum(['clinica', 'independiente', 'laboratorio', 'todos']).optional().default('clinica'),
     cursor: cursorParam, limit: limitParam(100, 60)});
   read('/api/v1/dentistas/clientes', LEER, async (c, req, auth) => {
     const q = parse(listaClientes, req.query ?? {});
@@ -300,7 +303,7 @@ export async function registrar({app, pool, config}) {
     const term = q.q ? foldText(q.q) || null : null;
     const codec = cursorFor({ruta: 'dentistas.clientes', q: term, estado: q.estado, tipo: q.tipo, limit: q.limit});
     const cur = codec.decode(q.cursor, [KEY, ID]);
-    const kinds = q.tipo === 'clinica' ? ['clinic'] : q.tipo === 'independiente' ? ['independent_dentist'] : ['clinic', 'independent_dentist'];
+    const kinds = q.tipo === 'clinica' ? ['clinic'] : q.tipo === 'independiente' ? ['independent_dentist'] : q.tipo === 'laboratorio' ? ['laboratorio'] : ['clinic', 'independent_dentist', 'laboratorio'];
     const filtro = `($3::text IS NULL OR cp.status=$3)
       AND ($4::text IS NULL OR strpos(${fold("concat_ws(' ',cu.display_name,cp.code,cp.legal_name,cp.address,cp.email,cp.phone)")},$4)>0)`;
     const rows = (await c.query(`WITH ord AS (${ORDENES_SQL}),
@@ -560,7 +563,7 @@ export async function registrar({app, pool, config}) {
         FROM f WHERE f.dentist_id=$2`, [lab, id, today, tz])).rows[0]);
       economia = {visible: true, ...e};
     }
-    return {...base, vinculos, cuenta_independiente: vinculos.find(v => v.tipo === 'independent_dentist' && v.activo) ?? null, alertas, estadisticas: est, casos,
+    return {...base, vinculos, cuenta_independiente: vinculos.find(v => ['independent_dentist', 'laboratorio'].includes(v.tipo) && v.activo) ?? null, alertas, estadisticas: est, casos,
       economia, today, puede: {gestionar: labScope(auth, 'dentistas.gestionar'), notas: labScope(auth, 'dentistas.notas'), economia: eco}};
   });
 
@@ -1007,7 +1010,7 @@ export async function registrar({app, pool, config}) {
       const d = await dentistaBase(c, body.dentista_id, {lock: true});
       if (body.activo) {
         if (!d.active) fail(409, 'DENTISTA_INACTIVO', 'no se vinculan dentistas inactivos');
-        if (cu.kind === 'independent_dentist' && (await c.query(`SELECT 1 FROM customer_dentists WHERE laboratory_id=$1 AND customer_id=$2 AND dentist_id<>$3 AND active`,
+        if (['independent_dentist', 'laboratorio'].includes(cu.kind) && (await c.query(`SELECT 1 FROM customer_dentists WHERE laboratory_id=$1 AND customer_id=$2 AND dentist_id<>$3 AND active`,
           [lab, body.cliente_id, body.dentista_id])).rowCount) fail(409, 'CUENTA_INDEPENDIENTE_OCUPADA', 'la cuenta independiente pertenece a otro dentista');
       }
       const r = (await sql(c, 'SELECT changed FROM public.crm_set_dentist_link($1,$2,$3,$4,$5)', [auth.user_id, key, body.cliente_id, body.dentista_id, body.activo])).rows[0];
@@ -1022,7 +1025,8 @@ export async function registrar({app, pool, config}) {
   // ── Comandos de dentistas ──────────────────────────────────────────────────────────────────────────────
   const datosDentista = {nombre: z.string().trim().min(1).max(160), codigo, especialidad: blank(z.enum(ESPECIALIDADES)), telefono, email: correo,
     canal: blank(z.enum(CANALES)), segmento: blank(z.enum(CLASIFICACIONES))};
-  const cuentaIndependiente = z.strictObject({nombre: z.string().trim().min(1).max(200), codigo, estado: z.enum(ESTADOS)});
+  const cuentaIndependiente = z.strictObject({nombre: z.string().trim().min(1).max(200), codigo, estado: z.enum(ESTADOS),
+    tipo: z.enum(['independiente', 'laboratorio']).optional().default('independiente')});
 
   command('/api/v1/dentistas/doctores', {
     name: 'guardarDentista', permissions: GESTIONAR,
@@ -1094,7 +1098,7 @@ export async function registrar({app, pool, config}) {
       const d = await dentistaBase(c, params.id, {lock: true});
       if (!d.active) fail(409, 'DENTISTA_INACTIVO', 'el dentista está inactivo');
       if ((await c.query(`SELECT 1 FROM customer_dentists cd JOIN customers cu ON (cu.laboratory_id,cu.id)=(cd.laboratory_id,cd.customer_id)
-        WHERE cd.laboratory_id=$1 AND cd.dentist_id=$2 AND cd.active AND cu.kind='independent_dentist'`, [lab, params.id])).rowCount) {
+        WHERE cd.laboratory_id=$1 AND cd.dentist_id=$2 AND cd.active AND cu.kind IN ('independent_dentist','laboratorio')`, [lab, params.id])).rowCount) {
         fail(409, 'CUENTA_EXISTENTE', 'el dentista ya tiene una cuenta independiente activa');
       }
       const perfil = (await c.query('SELECT phone,email,preferred_channel FROM dentist_profiles WHERE laboratory_id=$1 AND dentist_id=$2', [lab, params.id])).rows[0] ?? {};

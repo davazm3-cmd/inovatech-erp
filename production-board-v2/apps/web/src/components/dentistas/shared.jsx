@@ -262,6 +262,7 @@ export const vinculoPrincipal = (vinculos = []) => {
   const clinicas = activos.filter((v) => v.tipo === 'clinic');
   if (clinicas.length) return clinicas.length > 1 ? `${clinicas[0].nombre} +${clinicas.length - 1}` : clinicas[0].nombre;
   if (activos.some((v) => v.tipo === 'independent_dentist')) return 'Doctor independiente';
+  if (activos.some((v) => v.tipo === 'laboratorio')) return 'Laboratorio';
   return 'Sin vínculo activo';
 };
 

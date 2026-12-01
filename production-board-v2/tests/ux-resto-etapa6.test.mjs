@@ -4,7 +4,7 @@
 //  · H-109: sin letra de 8–9 px ni texto gris con opacidad; --muted-foreground cumple 4.5:1 (WCAG AA) sobre los fondos del tema.
 //  · AUD-125: columnas de la tabla de Órdenes debajo de 1440 px (fijas, opcionales y la elección recordada por persona).
 //  · H-104: sin ModulePlaceholder ni DefaultSummary; «Datos de contacto» (identidad.contacto), que nadie mostraba, se retiró.
-//  · H-114: en el teléfono la barra ejecutiva plegable (fuera de Producción y Órdenes) no se muestra.
+//  · H-114: la barra ejecutiva ya no es plegable (D-P14) y solo va en Producción: se muestra también en el teléfono.
 //  · H-51 y H-111: «Para continuar falta …» en Nota de crédito y Nuevo doctor; Configuración ya no pide «Cierra y
 //    vuelve a abrir» tras un 409.
 import assert from 'node:assert/strict';
@@ -210,15 +210,15 @@ test('H-104 · sin pantallas de relleno del prototipo; «Datos de contacto», qu
   assert.doesNotMatch(await readFile('apps/api/src/semillas/010_base_erp.js', 'utf8'), /identidad\.contacto/, 'las semillas no lo cargan');
 });
 
-test('H-114 · teléfono: la barra plegable no se muestra; Producción y Órdenes la conservan', async () => {
+test('H-114 · la barra ya no es plegable (D-P14): visible también en el teléfono, sin la clase que la ocultaba', async () => {
   const { default: ExecutiveBar } = await cargar('/src/components/layout/ExecutiveBar.jsx');
   const kpis = [{ id: 'wip', label: 'Trabajo en Proceso', hint: 'x', display: '3', value: 3 }];
-  const plegable = renderToStaticMarkup(h(ExecutiveBar, { kpis, plegable: true, compact: true, onAlternar: () => {} }));
   const clases = (html) => /^<div class="([^"]*)"/.exec(html)[1].split(' ');
-  assert.match(plegable, /data-testid="barra-ejecutiva"/);
-  assert.ok(clases(plegable).includes('hidden') && clases(plegable).includes('sm:flex'), 'plegable: oculta en el teléfono');
-  const completa = renderToStaticMarkup(h(ExecutiveBar, { kpis, plegable: false }));
-  assert.ok(clases(completa).includes('flex') && !clases(completa).includes('hidden'), 'completa: visible también en el teléfono');
+  for (const props of [{ kpis, plegable: true, compact: true, onAlternar: () => {} }, { kpis }]) {
+    const html = renderToStaticMarkup(h(ExecutiveBar, props));
+    assert.match(html, /data-testid="barra-ejecutiva"/);
+    assert.ok(clases(html).includes('flex') && !clases(html).includes('hidden'), 'visible en el teléfono');
+  }
 });
 
 test('H-51 · «Para continuar falta …» en Nota de crédito y Nuevo doctor', async () => {

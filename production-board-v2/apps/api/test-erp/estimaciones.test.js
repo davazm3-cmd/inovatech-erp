@@ -213,7 +213,8 @@ async function recorrer(u, checklist, {iniciar = () => true, regresoEnPaso = nul
     if (iniciar(paso)) rev = ok(await http.post(S.tecnico, `/api/v1/produccion/unidades/${u.unitId}/inicio`, {expected_revision: rev})).revision;
     await pausa(60); // trabajo en la estación
     if (paso === regresoEnPaso && !regresado) {
-      rev = ok(await http.post(S.tecnico, `/api/v1/produccion/unidades/${u.unitId}/regreso`, {expected_revision: rev, to_node: x.node_ordinal - 1,
+      // CX-04 (David, 2026-11-30): todo regreso de unidad exige produccion.supervisar (Coordinación).
+      rev = ok(await http.post(S.coordinador, `/api/v1/produccion/unidades/${u.unitId}/regreso`, {expected_revision: rev, to_node: x.node_ordinal - 1,
         tipo: 'retorno-operativo', causa: 'Prueba de estimaciones · SINTÉTICA'})).revision;
       regresado = true;
     } else if (x.kind === 'calidad') {

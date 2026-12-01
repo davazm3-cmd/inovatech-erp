@@ -7,7 +7,7 @@ import {owner, sesion, nuevaApp, cliente, config, pagosYCostos, ALMACEN_PRINCIPA
 //  · D11: el laboratorio elige el método de costeo en Configuración; el valor inicial es promedio ponderado.
 //  · D18: «no caduca» explícito por categoría configurada (inventario.caducidad.categorias_sin_caducidad), distinto de «sin
 //    dato». El lote queda con expires_at='infinity': elegible, sin días a caducidad, después de los lotes con fecha (FEFO) y
-//    nunca «por caducar».
+//    sin aviso de caducidad.
 let app, http;
 const S = {};
 const lab = config.labId;
@@ -49,7 +49,7 @@ test('D11: el valor inicial es promedio ponderado (aprobado); el laboratorio eli
   }
 });
 
-test('D18: sin la categoría configurada, un lote nuevo sin fecha se rechaza; con ella queda «no caduca», elegible, al final del FEFO y nunca por caducar', async () => {
+test('D18: sin la categoría configurada, un lote nuevo sin fecha se rechaza; con ella queda «no caduca», elegible, al final del FEFO y sin aviso de caducidad', async () => {
   const cocr = await skuDe('SKU-COCR'), resina = await skuDe('SKU-RESINA');
   const antes = (await ajuste('inventario.caducidad', {categorias_sin_caducidad: []})).payload;
   try {
@@ -80,11 +80,13 @@ test('D18: sin la categoría configurada, un lote nuevo sin fecha se rechaza; co
     assert.ok(lotes.indexOf(conFecha) < lotes.indexOf(nc), 'el lote con fecha sale primero');
     const ex = (await http.get(S.admin, `/api/v1/inventario/existencias?q=${nc}`)).body.items[0];
     assert.deepEqual([ex.lot.expires_at, ex.lot.days_to_expiry, ex.eligible, ex.state], ['infinity', null, true, 'disponible']);
-    // REQ-23: «length >= 0» era tautológico. Ancla positiva: el lote CON fecha del mismo artículo sí está por caducar (sin
-    // límite de días); el lote «no caduca», nunca.
-    const porCaducar = (await http.get(S.admin, '/api/v1/inventario/por-caducar?dias=todo')).body.items.map(x => x.lot.code);
-    assert.ok(porCaducar.includes(conFecha), 'el lote con fecha sí aparece por caducar');
-    assert.ok(!porCaducar.includes(nc), 'nunca por caducar');
+    // CX-01 (David, 2026-11-28; INV-12 a): el material no caduca. No hay pantalla ni lectura «por caducar», ni contador en el
+    // resumen, ni aviso «Caduca en N día(s)» en el lote con fecha.
+    assert.equal((await http.get(S.admin, '/api/v1/inventario/por-caducar?dias=todo')).status, 404, 'la lectura por-caducar ya no existe');
+    assert.equal('por_caducar' in (await http.get(S.admin, '/api/v1/inventario/resumen')).body, false, 'el resumen no cuenta lotes por caducar');
+    const idConFecha = (await http.get(S.admin, `/api/v1/inventario/lotes?sku_id=${cocr}&limit=100`)).body.items.find(x => x.code === conFecha).id;
+    const detalle = (await http.get(S.admin, `/api/v1/inventario/lotes/${idConFecha}`)).body;
+    assert.ok(!detalle.alerts.some(a => a.kind === 'por_caducar'), 'el lote con fecha no avisa «Caduca en N día(s)»');
 
     // Mismo código: sin fecha reutiliza el lote; con fecha es otro vencimiento y se rechaza sin corregir nada.
     r = await recibir([{sku_id: cocr, new_lot: {code: nc, expires_at: null}, quantity: '1'}]);

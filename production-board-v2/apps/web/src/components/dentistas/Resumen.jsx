@@ -48,6 +48,7 @@ const Resumen = ({ query, onNavigateTab, onOpenDoctor, onOpenClinica }) => (
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
             <StatCard icon={Building2} label="Clínicas registradas" value={m.clinicas.total} tone="blue" sub={`${porEstado.activo.n} activas`} onClick={() => onNavigateTab?.('clinicas')} />
             <StatCard icon={Stethoscope} label="Doctores registrados" value={m.doctores.total} tone="violet" sub={`${m.doctores.en_clinicas_activas} en clínicas activas · ${m.doctores.independientes} independientes`} onClick={() => onNavigateTab?.('doctores')} />
+            {m.laboratorios > 0 && <StatCard icon={Building2} label="Laboratorios" value={m.laboratorios} tone="blue" sub="Solo etiqueta del cliente, sin portal" onClick={() => onNavigateTab?.('clinicas')} />}
             <StatCard icon={UserPlus} label="Prospectos" value={porEstado.prospecto.n} tone="teal" sub="Clínicas en prospección" onClick={() => onNavigateTab?.('clinicas')} />
             <StatCard icon={PauseCircle} label="Suspendidas" value={porEstado.suspendido.n} tone="red" sub="Estado comercial suspendido" onClick={() => onNavigateTab?.('clinicas')} />
             <StatCard icon={Activity} label="Órdenes activas" value={m.ordenes.activas} tone="amber" sub={`${m.ordenes.activas_clinicas} de clínicas · ${m.ordenes.activas_independientes} de independientes`} onClick={() => onNavigateTab?.('historial')} />

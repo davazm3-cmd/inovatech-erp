@@ -38,9 +38,9 @@ const PLANES = {
 // Costos de ejemplo del último servicio preventivo: [concepto, descripción, cantidad, importe | null]
 const COSTOS_PREVENTIVO = {
   'EQ-01': [['refaccion', 'Juego de fresas diamantadas (ejemplo)', '1', '1800.00'], ['mano_obra', 'Mano de obra interna (ejemplo)', null, '600.00']],
-  'EQ-02': [['servicio_externo', 'Calibración óptica del proveedor (ejemplo)', null, '2500.00']],
+  'EQ-02': [['otro', 'Calibración óptica del distribuidor (ejemplo)', null, '2500.00']],
   'EQ-03': [['refaccion', 'Correa de transmisión (ejemplo)', '1', '540.00'], ['mano_obra', 'Mano de obra interna (ejemplo)', null, '800.00']],
-  'EQ-04': [['mano_obra', 'Mano de obra interna (ejemplo)', null, '700.00'], ['servicio_externo', 'Calibración de curva térmica (ejemplo)', null, '1500.00']],
+  'EQ-04': [['mano_obra', 'Mano de obra interna (ejemplo)', null, '700.00'], ['otro', 'Calibración de curva térmica del fabricante (ejemplo)', null, '1500.00']],
   'EQ-05': [['refaccion', 'Rasqueta para impresora 3D (ejemplo)', '1', null]],
   'EQ-06': [['refaccion', 'Filtro de aire para compresor (ejemplo)', '1', '210.00']],
   'EQ-07': [['mano_obra', 'Mano de obra interna (ejemplo)', null, '650.00']],

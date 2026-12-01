@@ -11,6 +11,7 @@ import {join} from 'node:path';
 import {randomUUID} from 'node:crypto';
 import pg from 'pg';
 import {chromium, firefox} from 'playwright';
+import {abrirModulo} from './_modulos.mjs';
 import {cargarConfig, ownerDb} from '../apps/api/src/config.js';
 
 const config = cargarConfig();
@@ -68,7 +69,7 @@ function clienteApi(context) {
   };
 }
 const ok = (r, status = 200) => { assert.equal(r.status, status, JSON.stringify(r.body)); return r.body; };
-const modulo = (page, name) => page.getByRole('navigation', {name: 'Módulos principales'}).getByRole('button', {name, exact: true});
+const modulo = (page, name) => abrirModulo(page, name);
 const tab = (page, id) => page.getByTestId(`tab-${id}`).click();
 // Captura opcional (solo con carpeta): espera la animación de entrada de los avisos para que queden legibles.
 const foto = async (page, name) => {
@@ -147,7 +148,7 @@ try {
   ok(await L.api.post(`/logistica/rutas/${ru.route_id}/publicacion`, {expected_revision: rutas.find((x) => x.id === ru.route_id).revision}));
 
   const p = L.page;
-  await modulo(p, 'Logística').click();
+  await modulo(p, 'Logística');
   await tab(p, 'despacho');
 
   paso('1 · Despacho avisa que falta registrar el material y el API no deja cargar');

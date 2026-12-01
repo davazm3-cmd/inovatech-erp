@@ -25,6 +25,10 @@ export async function cancelarTrabajoConUpCaptura(c,config,{auth,key,orderId,wor
  if(dto.revision!==body.expected_order_revision||dto.admin_revision!==body.expected_revision)fail('REVISION_CAMBIO');
  if(dto.cycle.delivered_at||await llegoATerminada(c,config,orderId))fail('ORDEN_TERMINADA');
  if(!dto.cycle.approved_at||!dto.cycle.frozen_at||dto.cycle.cancelled_at||dto.cycle.discarded_at)fail('TRANSICION_INVALIDA');
+ // A1: UP antes que trabajo, como cancelarOrden, el cambio productivo y el consumo (UP → trabajo); tomar el trabajo
+ // primero cruzaba con consumirMaterial/atribuirUnidad, que bloquean la UP y luego el trabajo.
+ await c.query('SELECT 1 FROM production_units WHERE laboratory_id=$1 AND order_id=$2 AND work_id=$3 ORDER BY unit_number FOR UPDATE',
+   [config.labId,orderId,workId]);
  const work=(await c.query('SELECT id,work_revision::text,retired_at FROM works WHERE laboratory_id=$1 AND order_id=$2 AND id=$3 FOR UPDATE',
    [config.labId,orderId,workId])).rows[0];
  if(!work)fail('NO_ENCONTRADO',404);

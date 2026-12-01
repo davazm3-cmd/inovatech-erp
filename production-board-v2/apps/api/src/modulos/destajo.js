@@ -3,10 +3,10 @@ import {z} from 'zod';
 import {ApiError} from '../security.js';
 import {parse, uuid} from '../contracts.js';
 import {readRoute, commandRoute, receiptFrom, labScope, revision, shortText, optionalText, fail, audit, notify, marcarLeidoParaTodos, currentSettings, isoText,
-  atText, isoDate, percent, cursorParam, limitParam, cursorFor, AT, ID} from '../comun.js';
+  atText, isoDate, cursorParam, limitParam, cursorFor, AT, ID} from '../comun.js';
 import {registrarEntidadArchivo} from '../dominio/archivos.js';
 import {ambito} from '../ajustes/index.js';
-import {configuracionCalculo, porcentajeColaboradorDefault, hechos, estimar, aEscala, sumaTexto, periodo, frescura, totalesPeriodo,
+import {hechos, estimar, aEscala, sumaTexto, periodo, frescura, totalesPeriodo,
   abrirPeriodo, calcularPeriodo, enviarRevision, reabrirPeriodo, registrarAjuste, aprobarPeriodo, registrarPagos, cancelarPeriodo, reversarPago,
   autorizarCancelacion, rechazarCancelacion, retirarCancelacion, solicitudPendiente, ultimaRechazada, ajustesDeCancelacion, reglaActiva,
   politicaNomina, estadoCuatroOjos, ultimoHasta, MOTIVOS, NO_LIQUIDADA, ORIGEN_VISITA} from '../dominio/destajo.js';
@@ -33,14 +33,13 @@ const unidades = z.string().max(14).regex(/^(0|[1-9][0-9]{0,7})(\.[0-9]{1,4})?$/
 const montoConSigno = z.string().max(14).regex(/^-?(0|[1-9][0-9]{0,9})(\.[0-9]{1,2})?$/).refine(v => /[1-9]/.test(v), 'el ajuste no puede ser cero');
 const marcasUnicas = v => new Set(v.marcas).size === v.marcas.length;
 const CONTENIDO = {
-  responsable_staff_id: uuid,
-  colaboradores: z.array(z.strictObject({staff_id: uuid, porcentaje: percent.optional()})).max(10).optional().default([]),
+  staff_id: uuid,
   complejidad: z.enum(['simple', 'media', 'alta']).nullable().optional().default(null),
   evidencia: z.boolean(),
   completitud: z.enum(['completa', 'parcial']),
   unidades: unidades.optional(),
   tiempo_min: z.number().int().min(0).max(10000).nullable().optional().default(null),
-  marcas: z.array(z.enum(['bono_calidad', 'penalizacion_retrabajo', 'penalizacion_nc'])).max(3).optional().default([]),
+  marcas: z.array(z.enum(['penalizacion_retrabajo', 'penalizacion_nc'])).max(2).optional().default([]),
   motivo: shortText(500),
 };
 // Errores de los disparadores de la base (respaldo de las validaciones del módulo) → rechazo de negocio. Los de la solicitud de
@@ -87,15 +86,9 @@ function advertencias(h, reglasEmp, mapa) {
   const out = [];
   const regla = id => reglasEmp.reglas.find(r => r.staff_id === id);
   const r = regla(h.responsible_staff_id);
-  if (r && (r.rol !== 'responsable' || !r.estaciones.includes(h.station_code))) {
-    out.push({staff_id: h.responsible_staff_id, tipo: 'responsable_fuera_de_regla',
-      mensaje: `${persona(mapa, h.responsible_staff_id).nombre} no figura como responsable de ${h.station_label ?? h.station_code} en sus reglas`});
-  }
-  for (const x of h.collaborators ?? []) {
-    const rc = regla(x.staff_id);
-    if (rc && !rc.estaciones.includes(h.station_code)) {
-      out.push({staff_id: x.staff_id, tipo: 'colaborador_fuera_de_regla', mensaje: `${persona(mapa, x.staff_id).nombre} no tiene ${h.station_label ?? h.station_code} entre sus estaciones`});
-    }
+  if (r && !r.estaciones.includes(h.station_code)) {
+    out.push({staff_id: h.responsible_staff_id, tipo: 'fuera_de_regla',
+      mensaje: `${persona(mapa, h.responsible_staff_id).nombre} no tiene ${h.station_label ?? h.station_code} entre sus estaciones`});
   }
   return out;
 }
@@ -105,8 +98,7 @@ function vistaParticipacion(h, e, mapa, reglasEmp) {
     estacion: {code: h.station_code, label: h.station_label}, nodo: {ordinal: h.node_ordinal, code: h.node_code, label: h.node_label},
     linea: {code: h.line_code, label: h.line_label}, visita_numero: h.visit_number, /* decisión de David, 2026-10-21: «Reproceso» (R-131 reserva «repetición» para la orden de repetición) */ reproceso: h.visit_number > 1, origen: h.origin,
     trabajado_en: h.work_at, fecha_trabajo: h.work_date, prioridad: h.priority, revision: String(h.revision),
-    responsable: persona(mapa, h.responsible_staff_id),
-    colaboradores: (h.collaborators ?? []).map(x => ({...persona(mapa, x.staff_id), porcentaje: x.percent})),
+    persona: persona(mapa, h.responsible_staff_id),
     complejidad: h.complexity, evidencia: h.evidence_declared, archivos: h.files, completitud: h.completeness, unidades: h.units,
     unidades_declaradas: !!h.units_declared, cantidad_trabajo: h.work_quantity, sin_destajo: h.visit_origin ?? null,
     tiempo_min: h.work_minutes, marcas: h.marks, anulada: h.voided,
@@ -114,12 +106,12 @@ function vistaParticipacion(h, e, mapa, reglasEmp) {
     liquidada: h.liquidada ?? null,
     calculo: e ? {resultado: e.outcome, motivo: e.reason, detalle: e.detail, tarifa: e.rate, multiplicador: e.multiplier, complejidad_aplicada: e.complexity,
       unidades: e.outcome === 'pagable' ? e.units : null, monto_estacion: e.station_amount ?? null, configuracion: e.settings,
-      lineas: e.lines.map(l => ({...persona(mapa, l.staff_id), rol: l.role, porcentaje: l.share_pct, ajustes: l.adjustments, ajuste_pct: l.adjustment_pct,
+      lineas: e.lines.map(l => ({...persona(mapa, l.staff_id), porcentaje: l.share_pct, ajustes: l.adjustments, ajuste_pct: l.adjustment_pct,
         bruto: l.gross ?? null, monto: l.amount ?? null}))} : null,
     advertencias: advertencias(h, reglasEmp, mapa),
   };
 }
-const idsDe = lista => lista.flatMap(h => [h.responsible_staff_id, ...(h.collaborators ?? []).map(x => x.staff_id)]);
+const idsDe = lista => lista.map(h => h.responsible_staff_id);
 
 const UNIDAD_SQL = `SELECT pu.id,pu.code,pu.unit_number::text AS unit_number,pu.order_id,oa.folio,CASE WHEN o.capture_schema='captura-v1' THEN CASE WHEN wv.urgent IS TRUE THEN 'alta' ELSE 'normal' END ELSE oa.priority END AS priority,pu.status,pu.quality_status,
   s.code AS station_code,s.label AS station_label,n.label AS node_label,pl.code AS line_code,pl.label AS line_label,cv.display_name AS work_name,
@@ -162,7 +154,7 @@ function resumenUnidad(evals, mapa) {
     registros: vigentes.length, anuladas: evals.length - vigentes.length, pagables: pagables.length,
     no_pagables: vigentes.filter(x => x.e.outcome === 'excluida').length, incidencias: vigentes.filter(x => x.e.outcome === 'incidencia').length,
     estimado: sumaTexto(pagables.flatMap(x => x.e.lines.map(l => l.amount))),
-    responsables: [...new Set(vigentes.map(x => persona(mapa, x.h.responsible_staff_id).nombre))],
+    personas: [...new Set(vigentes.map(x => persona(mapa, x.h.responsible_staff_id).nombre))],
     por_persona: [...porPersona.values()].map(p => ({...p, monto: sumaTexto(p.monto)})).sort((a, b) => a.nombre.localeCompare(b.nombre)),
   };
 }
@@ -267,11 +259,11 @@ export async function registrar({app, pool, config}) {
     const {id} = parse(idParam, req.params);
     const lista = await hechos(c, config, 'p.id=$3', [id]);
     if (!lista.length) throw new ApiError(404, 'NO_ENCONTRADO');
-    const versiones = (await c.query(`SELECT v.revision,v.responsible_staff_id,v.collaborators,v.complexity,v.evidence_declared,v.completeness,v.units::text AS units,
+    const versiones = (await c.query(`SELECT v.revision,v.responsible_staff_id,v.complexity,v.evidence_declared,v.completeness,v.units::text AS units,
       v.work_minutes,v.marks,v.voided,v.source,v.reason,${isoText('v.created_at')} AS created_at,u.display_name AS actor
       FROM piecework_participation_versions v JOIN users u ON (u.laboratory_id,u.id)=(v.laboratory_id,v.actor_id)
       WHERE v.laboratory_id=$1 AND v.participation_id=$2 ORDER BY v.revision DESC`, [config.labId, id])).rows;
-    const mapa = await personal(c, config, [...idsDe(lista), ...versiones.flatMap(v => [v.responsible_staff_id, ...v.collaborators.map(x => x.staff_id)])]);
+    const mapa = await personal(c, config, [...idsDe(lista), ...versiones.map(v => v.responsible_staff_id)]);
     const [e] = await estimar(c, config, lista);
     const reglasEmp = (await currentSettings(c, config, 'destajo.reglas_empleado'))?.payload ?? null;
     const periodos = (await c.query(`SELECT per.code,per.label,per.status,i.run,i.outcome,i.reason,i.participation_revision,(per.current_run=i.run) AS vigente
@@ -280,7 +272,7 @@ export async function registrar({app, pool, config}) {
     const vista = vistaParticipacion(lista[0], e, mapa, reglasEmp);
     return {participacion: verMontos(auth) ? vista : sinMontosParticipacion(vista), montos_visibles: verMontos(auth),
       versiones: versiones.map(v => ({revision: String(v.revision), origen: v.source, motivo: v.reason, en: v.created_at, actor: v.actor,
-        responsable: persona(mapa, v.responsible_staff_id), colaboradores: v.collaborators.map(x => ({...persona(mapa, x.staff_id), porcentaje: x.percent})),
+        persona: persona(mapa, v.responsible_staff_id),
         complejidad: v.complexity, evidencia: v.evidence_declared, completitud: v.completeness, unidades: v.units, tiempo_min: v.work_minutes,
         marcas: v.marks, anulada: v.voided})),
       calculos: periodos.map(r => ({periodo: r.code, etiqueta: r.label, estado: r.status, corrida: r.run, vigente: r.vigente, resultado: r.outcome, motivo: r.reason,
@@ -323,32 +315,16 @@ export async function registrar({app, pool, config}) {
   });
 
   // ── Comandos de Producción → Destajo ─────────────────────────────────────────────────────────────────────────
-  async function validarContenido(c, {body, fecha, linea, estacion, anterior}) {
-    const ids = [body.responsable_staff_id, ...body.colaboradores.map(x => x.staff_id)];
-    if (new Set(ids).size !== ids.length) fail(422, 'COLABORADOR_INVALIDO', 'una persona aparece dos veces o el responsable también es colaborador');
-    const mapa = await personal(c, config, ids);
-    for (const sid of ids) {
-      const s = mapa.get(sid);
-      if (!s) fail(422, 'PERSONAL_INVALIDO', 'personal inexistente');
-      const yaEstaba = anterior && (anterior.responsible_staff_id === sid || anterior.collaborators.some(x => x.staff_id === sid));
-      if (!s.active && !yaEstaba) fail(422, 'PERSONAL_INVALIDO', `${s.display_name} está inactivo`);
-    }
-    const cfg = await configuracionCalculo(c, config);
-    let defecto;
-    const colaboradores = body.colaboradores.map(x => {
-      if (x.porcentaje === undefined) {
-        defecto ??= porcentajeColaboradorDefault(cfg, linea, fecha);
-        if (defecto === null) fail(409, 'CONFIGURACION_PENDIENTE', 'sin porcentaje de colaborador por defecto vigente: indica el porcentaje');
-      }
-      return {staff_id: x.staff_id, percent: x.porcentaje ?? defecto};
-    });
-    if (colaboradores.reduce((a, x) => a + aEscala(x.percent), 0n) > aEscala('100')) fail(422, 'COLABORADOR_INVALIDO', 'la suma de porcentajes de colaboradores excede 100');
+  async function validarContenido(c, {body, estacion, anterior}) {
+    const mapa = await personal(c, config, [body.staff_id]);
+    const s = mapa.get(body.staff_id);
+    if (!s) fail(422, 'PERSONAL_INVALIDO', 'personal inexistente');
+    if (!s.active && anterior?.responsible_staff_id !== body.staff_id) fail(422, 'PERSONAL_INVALIDO', `${s.display_name} está inactivo`);
     const reglasEmp = (await currentSettings(c, config, 'destajo.reglas_empleado'))?.payload ?? null;
     if (reglasEmp?.aplicacion === 'bloquear') {
-      const adv = advertencias({responsible_staff_id: body.responsable_staff_id, collaborators: colaboradores, station_code: estacion.code, station_label: estacion.label}, reglasEmp, mapa);
+      const adv = advertencias({responsible_staff_id: body.staff_id, station_code: estacion.code, station_label: estacion.label}, reglasEmp, mapa);
       if (adv.length) fail(422, 'REGLA_EMPLEADO', adv[0].mensaje);
     }
-    return colaboradores;
   }
   const participacionReceipt = receiptFrom({operation_id: z.string(), participation_id: z.string(), participation_code: z.string(), revision: z.string(), anulada: z.boolean()});
 
@@ -377,7 +353,7 @@ export async function registrar({app, pool, config}) {
       }
       // H-08 (REQ-03): un trabajo parcial se paga por las unidades hechas; sin ellas se pagaría completo.
       if (body.completitud === 'parcial' && body.unidades === undefined) fail(422, 'UNIDADES_REQUERIDAS', 'un trabajo parcial exige las unidades hechas');
-      const colaboradores = await validarContenido(c, {body, fecha: ev.fecha, linea: ev.line_code, estacion: {code: ev.station_code, label: ev.station_label}});
+      await validarContenido(c, {body, estacion: {code: ev.station_code, label: ev.station_label}});
       const visita = (await c.query(`SELECT count(*)::int+1 AS n FROM production_unit_events WHERE laboratory_id=$1 AND unit_id=$2 AND type='salida' AND from_node=$3 AND seq<$4`,
         [config.labId, ev.unit_id, ev.from_node, ev.seq])).rows[0].n;
       const id = randomUUID();
@@ -387,7 +363,7 @@ export async function registrar({app, pool, config}) {
         [config.labId, id, ev.unit_id, ev.order_id, ev.work_id, ev.line_id, ev.route_id, ev.route_version, ev.from_node, ev.from_station_id, ev.id, visita, ev.at, ev.priority])).rows[0];
         await c.query(`INSERT INTO piecework_participation_versions(laboratory_id,participation_id,revision,responsible_staff_id,collaborators,complexity,evidence_declared,
           completeness,units,units_declared,work_minutes,marks,voided,source,reason,actor_id,operation_id) VALUES($1,$2,1,$3,$4,$5,$6,$7,$8,$9,$10,$11,false,'registro',$12,$13,$14)`,
-        [config.labId, id, body.responsable_staff_id, JSON.stringify(colaboradores), body.complejidad, body.evidencia, body.completitud, body.unidades ?? ev.quantity,
+        [config.labId, id, body.staff_id, '[]', body.complejidad, body.evidencia, body.completitud, body.unidades ?? ev.quantity,
           body.unidades !== undefined, body.tiempo_min, body.marcas, body.motivo, auth.user_id, key]);
         return r;
       });
@@ -415,13 +391,13 @@ export async function registrar({app, pool, config}) {
       if ((await c.query(`SELECT 1 FROM piecework_participations p WHERE p.laboratory_id=$1 AND p.id=$2 AND NOT ${NO_LIQUIDADA}`, [config.labId, p.id])).rowCount) {
         fail(409, 'PARTICIPACION_LIQUIDADA', 'ya forma parte de un periodo aprobado: registra la diferencia como ajuste del periodo abierto');
       }
-      const anterior = (await c.query(`SELECT responsible_staff_id,collaborators,completeness,units::text AS units,units_declared,voided FROM piecework_participation_versions
+      const anterior = (await c.query(`SELECT responsible_staff_id,completeness,units::text AS units,units_declared,voided FROM piecework_participation_versions
         WHERE laboratory_id=$1 AND participation_id=$2 AND revision=$3`, [config.labId, p.id, p.revision])).rows[0];
       // H-08: pasar a parcial exige las unidades hechas; un parcial que ya las tenía declaradas las conserva si no llegan.
       if (!body.anulada && body.completitud === 'parcial' && body.unidades === undefined && (anterior.completeness !== 'parcial' || !anterior.units_declared)) {
         fail(422, 'UNIDADES_REQUERIDAS', 'un trabajo parcial exige las unidades hechas');
       }
-      const colaboradores = await validarContenido(c, {body, fecha: p.fecha, linea: p.line_code, estacion: {code: p.station_code, label: p.station_label}, anterior});
+      await validarContenido(c, {body, estacion: {code: p.station_code, label: p.station_label}, anterior});
       // Unidades de la versión nueva: las que lleguen, declaradas. Sin ellas, un parcial conserva las que ya tenía declaradas
       // (pasar a parcial sin unidades se rechazó arriba) y una «completa» se paga por la cantidad VIGENTE del trabajo, sin
       // declarar, como en el registro: nunca hereda las unidades de un parcial anterior (R20).
@@ -431,7 +407,7 @@ export async function registrar({app, pool, config}) {
       await conGuardas(() => c.query(`INSERT INTO piecework_participation_versions(laboratory_id,participation_id,revision,responsible_staff_id,collaborators,complexity,
         evidence_declared,completeness,units,units_declared,work_minutes,marks,voided,source,reason,actor_id,operation_id)
         VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,'correccion',$14,$15,$16)`,
-      [config.labId, p.id, next, body.responsable_staff_id, JSON.stringify(colaboradores), body.complejidad, body.evidencia, body.completitud,
+      [config.labId, p.id, next, body.staff_id, '[]', body.complejidad, body.evidencia, body.completitud,
         unidadesNuevas, declaradas, body.tiempo_min, body.marcas, body.anulada, body.motivo, auth.user_id, key]));
       await c.query('UPDATE piecework_participations SET revision=$3 WHERE laboratory_id=$1 AND id=$2', [config.labId, p.id, next]);
       const accion = body.anulada && !anterior.voided ? 'participacion_anulada' : !body.anulada && anterior.voided ? 'participacion_restaurada' : 'participacion_corregida';
@@ -576,7 +552,7 @@ export async function registrar({app, pool, config}) {
     const t = totales.find(x => x.staff_id === staffId) ?? {lineas: '0.0000', ajustes: '0.0000', total: '0.0000', trabajos: 0, payment_id: null};
     const lineas = p.current_run === null ? [] : (await c.query(`SELECT l.participation_id,x.code AS participation_code,pu.code AS unit_code,oa.folio,s.label AS estacion,
       n.label AS nodo,pl.label AS linea,i.work_date::text AS fecha_trabajo,v.units::text AS unidades,v.work_minutes AS tiempo_min,v.completeness AS completitud,
-      x.visit_number AS visita_numero,l.role AS rol,l.share_pct::text AS porcentaje,i.rate::text AS tarifa,i.multiplier::text AS multiplicador,i.complexity AS complejidad,
+      x.visit_number AS visita_numero,l.share_pct::text AS porcentaje,i.rate::text AS tarifa,i.multiplier::text AS multiplicador,i.complexity AS complejidad,
       i.station_amount::text AS monto_estacion,l.gross::text AS bruto,l.adjustments AS ajustes,l.adjustment_pct::text AS ajuste_pct,l.amount::text AS monto,
       l.rounding AS redondeo,i.participation_revision::text AS version,i.settings AS configuracion
       FROM payroll_lines l JOIN payroll_run_items i ON (i.laboratory_id,i.period_id,i.run,i.participation_id)=(l.laboratory_id,l.period_id,l.run,l.participation_id)

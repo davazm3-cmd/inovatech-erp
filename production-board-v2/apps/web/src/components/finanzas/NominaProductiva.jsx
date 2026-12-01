@@ -42,7 +42,7 @@ import { useApiQuery, useCommand } from '@/lib/useApi';
 import { useSession } from '@/lib/session';
 import { COMPLETITUD_LABEL } from '@/data/nomina';
 import {
-  dinero, signo, cantidad, porcentaje, fecha, fechaHora, toneBadge, toneDot, ESTADO_PERIODO, ESTADO_CORTE, MOTIVO_LABEL, METODO_PAGO, COMPLEJIDAD_LABEL,
+  dinero, signo, cantidad, fecha, fechaHora, toneBadge, toneDot, ESTADO_PERIODO, ESTADO_CORTE, MOTIVO_LABEL, METODO_PAGO, COMPLEJIDAD_LABEL,
 } from '@/components/destajo/formato';
 import { AbrirPeriodoDialog, PagoDialog, TransicionDialog } from '@/components/destajo/NominaDialogs';
 import { EmptyState, LoadingState, ErrorState, RestrictedState } from './shared';
@@ -178,7 +178,7 @@ const CorteDetalle = ({ periodoId, staffId, presentar, onPagar, onReversar, onCh
               </p>
             )}
             {data.lineas.map((l) => (
-              <div key={`${l.participation_id}-${l.rol}`} className="flex items-start gap-2 px-3 py-2">
+              <div key={l.participation_id} className="flex items-start gap-2 px-3 py-2">
                 <div className="min-w-0 flex-1">
                   <p className="font-mono text-[11px] font-medium text-foreground">
                     {l.folio} · {l.unit_code} · {l.estacion} <span className="text-muted-foreground">({l.nodo})</span>
@@ -188,9 +188,9 @@ const CorteDetalle = ({ periodoId, staffId, presentar, onPagar, onReversar, onCh
                     {l.visita_numero > 1 ? ` · ${l.visita_numero}ª visita (reproceso)` : ''}
                   </p>
                   <p className="text-[10px] text-muted-foreground">
-                    {l.rol === 'responsable' ? 'Responsable' : 'Colaborador'} {porcentaje(l.porcentaje)} · tarifa {dinero(l.tarifa)} × {cantidad(l.multiplicador)}
+                    Tarifa {dinero(l.tarifa)} × {cantidad(l.multiplicador)}
                     {l.complejidad ? ` (${COMPLEJIDAD_LABEL[l.complejidad]?.toLowerCase()})` : ''}
-                    {l.ajustes.length > 0 && ` · ${l.ajustes.map((a) => `${a.tipo === 'bono' ? '+' : '−'}${cantidad(a.porcentaje)}% ${a.etiqueta}`).join(', ')}`}
+                    {l.ajustes.length > 0 && ` · ${l.ajustes.map((a) => `−${cantidad(a.porcentaje)}% ${a.etiqueta}`).join(', ')}`}
                   </p>
                 </div>
                 <span className={cn('font-mono text-[12px] font-semibold', signo(l.monto) < 0 ? 'text-red-700' : 'text-foreground')}>{dinero(l.monto)}</span>
@@ -203,7 +203,7 @@ const CorteDetalle = ({ periodoId, staffId, presentar, onPagar, onReversar, onCh
         <div className="mt-4 rounded-lg border bg-muted/30 p-3">
           <h3 className="text-sm font-semibold">Ajustes manuales</h3>
           <p className="text-[11px] text-muted-foreground">
-            Bono extra, descuento o corrección. Cada ajuste se suma al estimado y queda registrado con su motivo, quién lo hizo y cuándo.
+            Pago extraordinario, descuento o corrección. Cada ajuste se suma al estimado y queda registrado con su motivo, quién lo hizo y cuándo.
             Un periodo aprobado no se edita: su corrección es un ajuste aquí, que puede señalar el periodo que corrige. Nadie registra un ajuste a su propia ficha.
           </p>
           <ul className="mt-2 space-y-1">

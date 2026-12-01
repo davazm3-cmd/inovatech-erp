@@ -231,6 +231,7 @@ const deriveProductionUnits = ({ apiUnits = [], pending = [], ordersById = {}, r
       doctorId: u.dentist_id,
       customerId: u.customer_id,
       clinicaId: u.customer_kind === 'clinic' ? u.customer_id : null,
+      independiente: u.customer_kind === 'independent_dentist',
       paciente: u.patient_reference,
       category: categoriaDeLinea(u.line_code),
       line: u.line_code,
@@ -334,6 +335,7 @@ const deriveProductionUnits = ({ apiUnits = [], pending = [], ordersById = {}, r
       doctorId: order?.doctorId ?? null,
       customerId: order?.customerId ?? null,
       clinicaId: order?.clinicaId ?? null,
+      independiente: order?.independiente ?? false,
       paciente: w.patient_reference,
       category: categoriaDeLinea(r?.line_code),
       line: r?.line_code ?? null,
@@ -507,7 +509,7 @@ const computeStationMetrics = (units) => {
   return rows;
 };
 
-// ── Restricción activa (TOC) ───────────────────────────────────────────────
+// ── Cuello de botella (TOC) ───────────────────────────────────────────────
 const computeActiveConstraint = (stationMetrics) => {
   // Sin puntaje configurado no se señala restricción (configuración pendiente).
   if (!RESTRICCIONES.pesos) return null;
@@ -675,9 +677,9 @@ const computeForecast = (units, stationMetrics, constraint, calidad) => {
   const ncAbiertas = calidad?.ncAbiertas ?? 0;
   const factores = [
     {
-      id: 'restricciones', label: 'Restricciones', activo: true, valor: `${capacidadDiaria} UP/día`,
+      id: 'restricciones', label: 'Cuello de botella', activo: true, valor: `${capacidadDiaria} UP/día`,
       detalle: `${limitante.label} tiene la menor capacidad (${capacidadDiaria} UP/día × ${dias} días = ${capacidadSemana} UP): fija el techo del sistema`
-        + (constraint && constraint.id !== limitante.id ? `. Restricción activa hoy: ${constraint.label}` : ''),
+        + (constraint && constraint.id !== limitante.id ? `. Cuello de botella hoy: ${constraint.label}` : ''),
     },
     {
       id: 'capacidad', label: 'Falta de capacidad', activo: demandaNoAtendida > 0, valor: `${demandaNoAtendida} UP`,
@@ -728,43 +730,6 @@ const computeForecast = (units, stationMetrics, constraint, calidad) => {
     dias: diasSerie,
     diasHabiles: dias,
   };
-};
-
-// ── Validación operacional: ninguna métrica se presenta si se contradice ───
-const validateModel = (m) => {
-  const checks = [];
-  const add = (grupo, regla, ok, detalle) => checks.push({ grupo, regla, ok: !!ok, detalle });
-  const pct = (a, b) => Math.round((a / Math.max(b, 1)) * 100);
-  const c = m.capacity;
-  add('Capacidad', 'Total = Utilizada + Disponible · Sistema', c.total === c.used + c.available, `${c.total} = ${c.used} + (${c.available})`);
-  add('Capacidad', 'Disponible = Libre + Reservada · Sistema', c.available === c.free + c.reserved, `${c.available} = ${c.free} + ${c.reserved}`);
-  add('Capacidad', 'Utilización = Utilizada ÷ Total × 100 · Sistema', c.utilization === pct(c.used, c.total), `${c.used} ÷ ${c.total} = ${c.utilization}%`);
-  for (const r of m.stations) {
-    add('Capacidad', `Total = Utilizada + Disponible · ${r.label}`, r.capacityTotal === r.capacityUsed + r.capacityAvailable, `${r.capacityTotal} = ${r.capacityUsed} + (${r.capacityAvailable})`);
-    add('Capacidad', `Disponible = Libre + Reservada · ${r.label}`, r.capacityAvailable === r.capacityFree + r.capacityReserved, `${r.capacityAvailable} = ${r.capacityFree} + ${r.capacityReserved}`);
-    add('Capacidad', `Utilización y Sobrecapacidad · ${r.label}`, r.utilization === pct(r.capacityUsed, r.capacityTotal) && (r.capacityUsed > r.capacityTotal) === (r.sobrecapacidad > 0), `${r.capacityUsed} ÷ ${r.capacityTotal} = ${r.utilization}%${r.sobrecapacidad ? ` · sobrecapacidad ${r.sobrecapacidad} UP` : ''}`);
-  }
-  const kpi = (id) => m.kpis.find((k) => k.id === id)?.value;
-  const wipEstados = activeUnits(m.units).filter(esTrabajoEnProceso).length;
-  const wipEstaciones = m.stations.reduce((a, r) => a + r.wip, 0);
-  add('Trabajo en Proceso', 'Indicador = UP en estados oficiales = Σ estaciones', kpi('wip') === wipEstados && wipEstados === wipEstaciones, `${kpi('wip')} = ${wipEstados} = ${wipEstaciones}`);
-  add('Trabajo en Proceso', 'No incluye Completada ni Entregada', !m.units.some((u) => esTrabajoEnProceso(u) && (u.estadoCodigo === 'COMPLETADA' || u.estadoCodigo === 'ENTREGADA')), `${WIP_ESTADOS.length} estados oficiales`);
-  if (kpi('slaRisk') != null) add('Riesgo de Entrega', 'Indicador = Σ por estación', kpi('slaRisk') === m.stations.reduce((a, r) => a + r.slaRisk, 0), `${kpi('slaRisk')} UP`);
-  const entrega = m.stations.find((r) => r.kind === 'entrega');
-  add('Producción Diaria', 'Indicador = UP procesadas hoy en Entrega', kpi('throughput') === (entrega?.processedToday ?? 0), `${kpi('throughput')} = ${entrega?.processedToday ?? 0}`);
-  add('Utilización', 'Indicador = Utilización del sistema', kpi('capacity') === c.utilization, `${kpi('capacity')}% = ${c.utilization}%`);
-  const ncUnidades = m.units.filter((u) => u.calidad.tieneNoConformidad && !u.delivered).length;
-  const ncRegistros = m.calidad.ncRegistros || [];
-  const unidadesConNcRegistrada = new Set(ncRegistros.filter((nc) => nc.unidadActiva).map((nc) => nc.upId)).size;
-  add('Calidad', 'UP activas con NC pendiente = UP con registros abiertos visibles', ncUnidades === unidadesConNcRegistrada, `${ncUnidades} = ${unidadesConNcRegistrada}`);
-  const p = m.pronostico;
-  if (p.limitante) {
-    add('Pronóstico', 'Producción Esperada ≤ Capacidad Próxima Semana', p.produccionEsperada <= p.capacidadSemana, `${p.produccionEsperada} ≤ ${p.capacidadSemana}`);
-    add('Pronóstico', 'Brecha = Retrabajo + Carga insuficiente', p.brecha === p.perdidaRetrabajo + p.cargaInsuficiente, `${p.brecha} = ${p.perdidaRetrabajo} + ${p.cargaInsuficiente}`);
-  }
-  const fallas = checks.filter((x) => !x.ok);
-  if (fallas.length && typeof console !== 'undefined') console.warn('[LABDEN] Validación operacional con inconsistencias:', fallas);
-  return { checks, ok: fallas.length === 0, fallas };
 };
 
 // ── Flow Analytics ─────────────────────────────────────────────────────────
@@ -903,10 +868,9 @@ const buildFlowModel = (datos) => {
   const unitIdDeRef = (ref) => (porCodigo[ref]?.id ?? ref);
   const pronostico = computeForecast(units, stations, constraint, calidad);
   const model = { units, stations, constraint, kpis, sla, capacity, calidad, destajo, pronostico, unitIdDeRef, periodo: d.periodo };
-  model.validacion = validateModel(model);
   return model;
 };
 
 indexarEstaciones();
-return {responsableDeEstacion,STATION_INDEX,stationLabel,UP_ESTADOS,fmtHours,fmtDays,fmtMin,fmtPct,fmtMXN,fmtClock,finDeDia,categoriaDeLinea,eventoDeUnidad,deriveProductionUnits,activeUnits,WIP_ESTADOS,esTrabajoEnProceso,wipUnits,nivelSaturacion,computeStationMetrics,computeActiveConstraint,flowEfficiencyKpi,flowEfficiencyTrend,computeExecutiveKpis,computeSla,computeCapacity,get DIAS_HABILES_SEMANA(){return DIAS_HABILES_SEMANA;},computeForecast,validateModel,flowTrends,constraintTrend,groupUnitsByStation,SLA_META,scoreTone,computeQualityMetrics,historialDesdeUnidades,partidaDesdeUnidad,buildFlowModel};
+return {responsableDeEstacion,STATION_INDEX,stationLabel,UP_ESTADOS,fmtHours,fmtDays,fmtMin,fmtPct,fmtMXN,fmtClock,finDeDia,categoriaDeLinea,eventoDeUnidad,deriveProductionUnits,activeUnits,WIP_ESTADOS,esTrabajoEnProceso,wipUnits,nivelSaturacion,computeStationMetrics,computeActiveConstraint,flowEfficiencyKpi,flowEfficiencyTrend,computeExecutiveKpis,computeSla,computeCapacity,get DIAS_HABILES_SEMANA(){return DIAS_HABILES_SEMANA;},computeForecast,flowTrends,constraintTrend,groupUnitsByStation,SLA_META,scoreTone,computeQualityMetrics,historialDesdeUnidades,partidaDesdeUnidad,buildFlowModel};
 }

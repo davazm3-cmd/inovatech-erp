@@ -289,7 +289,7 @@ export async function registrar({app, pool, config}) {
   const runCommand = commandRunner(pool, config);
   const invitacionReceipt = receiptFrom({operation_id: z.string(), invitation_id: z.string(), status: z.string(), vence_en: z.string()});
   function comandoConCodigo(path, {name, schema, params: paramsSchema = z.strictObject({}), execute}) {
-    app.post(path, async (req, reply) => {
+    app.post(path, {config: {acceso: {permisos: ACCESOS}}}, async (req, reply) => {
       await preautorizar(pool, config, req, ACCESOS);
       const params = parse(paramsSchema, req.params ?? {}), body = parse(schema, req.body), key = parse(uuid, req.headers['idempotency-key']);
       let entregado = null;
@@ -338,6 +338,9 @@ export async function registrar({app, pool, config}) {
       if (body.portal) {
         if (body.role_ids.length) fail(403, 'PERMISO_PROTEGIDO', 'una cuenta del portal no recibe roles internos');
         const p = body.portal;
+        // CX-09 (David, 2026-11-30): el cliente «laboratorio» es solo una etiqueta, sin portal.
+        const tipoCliente = (await c.query('SELECT kind FROM customers WHERE laboratory_id=$1 AND id=$2', [lab, p.customer_id])).rows[0]?.kind;
+        if (tipoCliente === 'laboratorio') fail(422, 'CLIENTE_SIN_PORTAL', 'un cliente de tipo laboratorio no tiene portal');
         await controlada(() => c.query('SELECT capture_prepare_portal_invitation($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)',
           [auth.user_id,key,id,randomUUID(),p.customer_id,p.kind,p.dentist_id,p.dentist_ids,p.branch_ids,p.dentist_restricted,p.branch_restricted,p.reason]));
       }

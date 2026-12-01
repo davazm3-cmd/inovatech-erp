@@ -23,7 +23,9 @@ import {compactarBloqueOrdenes,expandirBloqueOrdenes} from '../../dominio/corte-
 // lectura sin bloqueo → bloquearClaves (orden global) → fecha del laboratorio → validaciones definitivas → movimientos.
 const idParam = z.strictObject({id: uuid});
 const dia = z.iso.date();
-const SALIDA = ['inventario.ajustar', 'inventario.surtir'];
+// CX-02 (David, 2026-10-30; D6 opción B): el traspaso entre almacenes lo hace solo Almacén (inventario.ajustar); Coordinación, que
+// surte y devuelve (inventario.surtir), no traspasa; el técnico consume libre (produccion.operar).
+const TRASPASAR = ['inventario.ajustar'];
 const CONSUMIR = ['inventario.surtir', 'produccion.operar'];
 const AJUSTAR = ['inventario.ajustar'];
 
@@ -182,7 +184,7 @@ export function registrarOperaciones({read, command, config, app}) {
     FROM inventory_open_units WHERE laboratory_id=$1 AND id=$2 AND status='abierta'`, [config.labId, id])).rows[0]?.merma === true;
   // ── Transferencias ──────────────────────────────────────────────────────────────────────────────────────────────
   command('/api/v1/inventario/transferencias', {
-    name: 'transferirMaterial', permissions: SALIDA,
+    name: 'transferirMaterial', permissions: TRASPASAR,
     schema: z.strictObject({lot_id: uuid, from_warehouse_id: uuid, to_warehouse_id: uuid, quantity: positiveQuantity, reason: optionalText(500),
       location_id: uuid.nullable().optional().default(null)}),
     receipt: receiptFrom({operation_id: z.string(), transfer_id: z.string(), folio: z.string(), quantity: z.string(), unit: z.string(), out_movement_id: z.string(), in_movement_id: z.string()}),
@@ -235,7 +237,9 @@ export function registrarOperaciones({read, command, config, app}) {
     schema: z.strictObject({lot_id: uuid, warehouse_id: uuid.nullable(), kind: z.enum(['cuarentena', 'bloqueo', 'danado']), reason: shortText(500)}),
     receipt: receiptFrom({operation_id: z.string(), hold_id: z.string(), folio: z.string(), kind: z.string(), reservations_short: z.number()}),
     execute: async ({client: c, auth, key, body}) => {
-      const lot = (await c.query('SELECT id,sku_id,code FROM stock_lots WHERE laboratory_id=$1 AND id=$2', [config.labId, body.lot_id])).rows[0];
+      // A1: el lote se bloquea antes de leer sus almacenes y la retención previa. Dos retenciones del mismo lote se
+      // serializan aquí (sin existencias no hay claves que las ordenen); el índice único de la 234 lo repite la base.
+      const lot = (await c.query('SELECT id,sku_id,code FROM stock_lots WHERE laboratory_id=$1 AND id=$2 FOR NO KEY UPDATE', [config.labId, body.lot_id])).rows[0];
       if (!lot) fail(422, 'DATOS_INVALIDOS', 'lote inexistente');
       if (body.warehouse_id) await almacenActivo(c, config, body.warehouse_id);
       const almacenes = body.warehouse_id ? [body.warehouse_id] : (await c.query('SELECT warehouse_id FROM stock_balances WHERE laboratory_id=$1 AND lot_id=$2', [config.labId, lot.id])).rows.map(r => r.warehouse_id);
@@ -345,7 +349,8 @@ export function registrarOperaciones({read, command, config, app}) {
       acknowledge_accepted_difference: z.boolean().optional().default(false)}),
     receipt: consumoReceipt,
     execute: async ({client: c, auth, key, body}) => {
-      const up = await unidadProduccion(c, config, body.unit_id);
+      // A1: el estado de la UP se lee con su bloqueo compartido (una entrega o cancelación simultánea espera o ya se ve).
+      const up = await unidadProduccion(c, config, body.unit_id, {bloquear: true});
       if (up.status === 'entregada') fail(409, 'UP_ENTREGADA', `la unidad ${up.code} ya fue entregada`);
       if (up.status === 'cancelada') fail(409, 'UNIDAD_CANCELADA', `la unidad ${up.code} se canceló con su orden`);
       if (body.warehouse_id === null) {
@@ -955,7 +960,8 @@ export function registrarOperaciones({read, command, config, app}) {
         FROM inventory_open_units ou WHERE ou.laboratory_id=$1 AND ou.id=$2 FOR UPDATE`, [config.labId, params.id])).rows[0];
       if (!ou) fail(404, 'NO_ENCONTRADO');
       if (ou.status !== 'abierta') fail(409, 'UNIDAD_CERRADA', `la unidad ${ou.folio} está cerrada`);
-      const up = await unidadProduccion(c, config, body.unit_id);
+      // A1: la UP con su bloqueo compartido, después de la unidad abierta (unidad abierta → UP).
+      const up = await unidadProduccion(c, config, body.unit_id, {bloquear: true});
       if (up.status === 'entregada') fail(409, 'UP_ENTREGADA', `la unidad ${up.code} ya fue entregada`);
       if (up.status === 'cancelada') fail(409, 'UNIDAD_CANCELADA', `la unidad ${up.code} se canceló con su orden`);
       await existeActivo(c, config, 'stations', body.station_id, 'estación');

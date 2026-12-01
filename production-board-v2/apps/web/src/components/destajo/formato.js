@@ -51,15 +51,6 @@ export function cambioDeCompletitud(form, completitud) {
   if (completitud === form.completitud) return {};
   return { completitud, unidades: '', avisoUnidades: form.completitud === 'parcial' && form.unidades !== '' };
 }
-// Suma exacta de porcentajes de texto (hasta 4 decimales) para validar en la interfaz; el servidor revalida.
-export function sumaPorcentajes(lista) {
-  const total = lista.reduce((a, t) => {
-    const { entero, decimal } = partes(t || '0');
-    return a + BigInt(entero) * 10000n + BigInt((decimal + '0000').slice(0, 4) || '0');
-  }, 0n);
-  return { excede: total > 1000000n, texto: cantidad(`${total / 10000n}.${(total % 10000n).toString().padStart(4, '0')}`) };
-}
-
 export function fechaHora(iso, zona = 'America/Mexico_City') {
   if (!iso) return '—';
   const d = new Date(iso);
@@ -101,7 +92,6 @@ export const ESTADO_PERIODO = {
 export const ESTADO_CORTE = { ...ESTADO_CORTE_PROTOTIPO, 'sin-pago': { label: 'Sin pago (total ≤ 0)', tone: 'slate' }, cancelado: { label: 'Periodo cancelado', tone: 'slate' } };
 export const COMPLEJIDAD_LABEL = { simple: 'Simple', media: 'Media', alta: 'Alta' };
 export const MARCA_LABEL = {
-  bono_calidad: 'Bono de calidad',
   penalizacion_retrabajo: 'Retrabajo imputable',
   penalizacion_nc: 'No conformidad imputable',
 };

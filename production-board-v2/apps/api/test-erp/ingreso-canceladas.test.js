@@ -285,7 +285,7 @@ test('AUD-38: la cancelada en producción sin cargo (importe manual 0, AUD-27) l
   const staff = (await uno("SELECT id FROM staff_members WHERE laboratory_id=$1 AND employee_code='EMP-01'", [lab])).id;
   const unidad = await uno('SELECT revision::text AS revision FROM production_units WHERE laboratory_id=$1 AND id=$2', [lab, o.unidad.id]);
   ok(await http.post(S.coordinador, `/api/v1/produccion/unidades/${o.unidad.id}/avance`, {expected_revision: unidad.revision,
-    participacion: {responsable_staff_id: staff, colaboradores: [], evidencia: true, completitud: 'completa'}}));
+    participacion: {staff_id: staff, evidencia: true, completitud: 'completa'}}));
   const part = await uno('SELECT count(*)::int AS n FROM piecework_participations WHERE laboratory_id=$1 AND order_id=$2', [lab, o.orderId]);
   assert.equal(part.n, 1, 'su participación de destajo quedó registrada');
   const can = await cancelar(o.orderId, 'Prueba AUD-38: cancelada en producción sin cargo · SINTÉTICO');

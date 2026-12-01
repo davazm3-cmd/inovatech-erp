@@ -11,6 +11,8 @@ import {chromium} from 'playwright';
 import {RECEPCION_ID} from '../apps/api/src/semillas/_util.js';
 import {LAB_ID} from '../apps/api/src/config.js';
 
+import {abrirVistaProduccion, BUSCAR_ORDENES} from './_produccion.mjs';
+import {abrirModulo} from './_modulos.mjs';
 const env = process.env;
 const DB = env.ERP_DB_NAME || '';
 if (!/^innovatech_erp_local_test_[a-z0-9_]{1,40}$/.test(DB)) {
@@ -76,10 +78,10 @@ async function completadaOConConsumo(page, code) {
   await page.waitForSelector(`text=${code} →`, {timeout: 15000});
 }
 async function irAProduccion(page) {
-  await page.getByRole('button', {name: 'Producción'}).first().click();
+  await abrirModulo(page, 'Producción');
   // La pestaña activa se conserva en la URL al recargar: elegir el tablero
   // antes de buscar columnas evita quedarse en Capacidad u otra vista válida.
-  await page.locator('nav[aria-label="Pestañas de Producción"] button[data-tab="tablero"]').click();
+  await page.locator('nav[aria-label="Vistas de Producción"] button[data-tab="tablero"]').click();
   await page.waitForSelector('section[aria-label^="Estación"]');
 }
 
@@ -90,7 +92,7 @@ test('coordinación: aprobar e incorporar desde la interfaz, avanzar una UP y pe
     WHERE oa.review_status='en_revision' AND cp.status='activo' ORDER BY oa.folio_number DESC LIMIT 1`);
   assert.ok(candidata, 'hay una orden en revisión de un cliente activo');
   const folio = candidata.folio;
-  await page.getByPlaceholder('Buscar orden, paciente o dentista…').fill(folio);
+  await page.getByPlaceholder(BUSCAR_ORDENES).fill(folio);
   await page.locator('table tbody tr').first().click();
   await page.getByRole('button', {name: 'Revisar'}).click();
   await page.waitForSelector('text=Fecha compromiso');
@@ -118,8 +120,9 @@ test('coordinación: aprobar e incorporar desde la interfaz, avanzar una UP y pe
   const columna = await page.locator(`section[aria-label^="Estación"]:has(article[aria-label="Unidad de Producción ${up.code}"])`).getAttribute('aria-label');
   assert.match(columna, new RegExp(despues.estacion === 'recepcion' ? 'Recepción' : '.'));
   // La tarjeta dice en qué paso de su ruta va (una estación puede repetirse en la ruta).
-  const paso = page.locator(`article[aria-label="Unidad de Producción ${up.code}"] p[title="Paso ${despues.node_ordinal} de ${despues.nodos} de su ruta: ${despues.nodo}"]`);
-  assert.equal((await paso.innerText()).replace(/\s+/g, ' ').trim(), `Paso ${despues.node_ordinal}/${despues.nodos} ${despues.nodo}`);
+  const paso = page.locator(`article[aria-label="Unidad de Producción ${up.code}"] [title="Paso ${despues.node_ordinal} de ${despues.nodos}: ${despues.nodo}"]`);
+  // El estado de la unidad va al lado, en su propia insignia: se lee solo el texto del paso.
+  assert.equal((await paso.locator('span').first().innerText()).replace(/\s+/g, ' ').trim(), `Paso ${despues.node_ordinal} de ${despues.nodos} · ${despues.nodo}`);
   assert.deepEqual(errores, []);
   await context.close();
 });
@@ -180,7 +183,7 @@ test('técnico: sin botón de revisión y el servidor rechaza aprobar (403)', as
 test('coordinación: notas internas, archivo adjunto y retirado, exportación CSV', async () => {
   const {context, page, errores} = await login('coordinador');
   const [o] = await q(`SELECT folio,order_id FROM order_admin WHERE review_status='revisada_conforme' AND delivered_at IS NULL ORDER BY folio_number LIMIT 1`);
-  await page.getByPlaceholder('Buscar orden, paciente o dentista…').fill(o.folio);
+  await page.getByPlaceholder(BUSCAR_ORDENES).fill(o.folio);
   await page.locator('table tbody tr').first().click();
   await page.getByRole('button', {name: 'Detalle completo'}).click();
   await page.getByRole('button', {name: /Notas internas/}).click();
@@ -224,7 +227,9 @@ test('coordinación: iniciar, regresar como retrabajo y adelantar con motivo', a
   await card.getByRole('button', {name: `Más acciones para ${u.code}`}).click();
   await page.getByRole('menuitem', {name: /Iniciar en/}).click();
   await page.waitForSelector(`text=${u.code} iniciada`);
-  await card.getByRole('button', {name: 'Regresar a estación'}).click();
+  // «Regresar a estación…» vive en «⋯» de la tarjeta (SPEC-PRODUCCION RP-13).
+  await card.getByRole('button', {name: `Más acciones para ${u.code}`}).click();
+  await page.getByRole('menuitem', {name: /Regresar a estación/}).click();
   await page.locator('#ret-station').click(); await page.getByRole('option').first().click();
   await page.locator('#ret-type').click(); await page.getByRole('option', {name: 'Retrabajo'}).click();
   await page.locator('#ret-cause').click(); await page.getByRole('option', {name: 'Error de diseño'}).click();
@@ -247,6 +252,46 @@ test('coordinación: iniciar, regresar como retrabajo y adelantar con motivo', a
   await context.close();
 });
 
+test('CX-04: sin produccion.supervisar no se ofrece «Regresar a estación…»; quien supervisa sí', async () => {
+  const [u] = await q(`SELECT pu.code FROM production_units pu JOIN stations s ON s.id=pu.station_id WHERE pu.status='en_flujo' AND s.kind='operativa'
+    AND pu.node_ordinal>1 ORDER BY pu.unit_number LIMIT 1`);
+  const tec = await login('tecnico');
+  await irAProduccion(tec.page);
+  const tarjeta = tec.page.locator(`article[aria-label="Unidad de Producción ${u.code}"]`);
+  await tarjeta.waitFor();
+  await tarjeta.getByRole('button', {name: `Más acciones para ${u.code}`}).click();
+  await tec.page.getByRole('menuitem').first().waitFor();
+  assert.equal(await tec.page.getByRole('menuitem', {name: /Regresar a estación/}).count(), 0, 'técnico sin «Regresar a estación…»');
+  await tec.page.keyboard.press('Escape');
+  assert.deepEqual(tec.errores, []);
+  await tec.context.close();
+  const coord = await login('coordinador');
+  await irAProduccion(coord.page);
+  const t2 = coord.page.locator(`article[aria-label="Unidad de Producción ${u.code}"]`);
+  await t2.waitFor();
+  await t2.getByRole('button', {name: `Más acciones para ${u.code}`}).click();
+  await coord.page.getByRole('menuitem', {name: /Regresar a estación/}).waitFor();
+  assert.deepEqual(coord.errores, []);
+  await coord.context.close();
+});
+
+test('CX-04: «Crear retrabajo» sin no conformidad (Retrabajos) solo con produccion.supervisar; Calidad lo crea desde la NC', async () => {
+  const cal = await login('calidad');
+  await irAProduccion(cal.page);
+  await abrirVistaProduccion(cal.page, 'retrabajos');
+  await cal.page.getByRole('textbox', {name: 'Buscar retrabajos'}).waitFor();
+  assert.equal(await cal.page.getByRole('button', {name: 'Crear retrabajo', exact: true}).count(), 0, 'Calidad sin supervisión no crea retrabajo sin NC');
+  await abrirVistaProduccion(cal.page, 'no-conformidades');
+  assert.deepEqual(cal.errores, []);
+  await cal.context.close();
+  const adm = await login('admin-lab');
+  await irAProduccion(adm.page);
+  await abrirVistaProduccion(adm.page, 'retrabajos');
+  await adm.page.getByRole('button', {name: 'Crear retrabajo', exact: true}).waitFor();
+  assert.deepEqual(adm.errores, []);
+  await adm.context.close();
+});
+
 test('calidad: rechazar con no conformidad y crear el retrabajo desde la NC', async () => {
   let [u] = await q(`SELECT pu.code,pu.id FROM production_units pu JOIN stations s ON s.id=pu.station_id WHERE s.kind='calidad' AND pu.quality_status='pendiente' ORDER BY pu.unit_number LIMIT 1`);
   if (!u) u = await llevarACalidad();
@@ -258,9 +303,16 @@ test('calidad: rechazar con no conformidad y crear el retrabajo desde la NC', as
   await page.getByRole('button', {name: 'Registrar no conformidad'}).last().click();
   await page.waitForSelector('text=registrada');
   const [nc] = await q(`SELECT code FROM nonconformities WHERE unit_id=$1 ORDER BY created_at DESC LIMIT 1`, [u.id]);
-  await page.getByRole('button', {name: /^No conformidades/}).first().click();
+  await abrirVistaProduccion(page, 'no-conformidades');
   await page.getByRole('button', {name: `Acciones para ${nc.code}`}).click();
   await page.getByRole('menuitem', {name: 'Crear retrabajo…'}).click();
+  // CX-04: Calidad (sin produccion.supervisar) ve «Crear retrabajo…» en la NC, con el origen fijo en «No conformidad».
+  const dlg = page.getByRole('dialog').filter({hasText: 'Crear retrabajo'});
+  await dlg.waitFor();
+  const origen = dlg.getByRole('combobox').nth(1);
+  assert.match(await origen.innerText(), /No conformidad/);
+  assert.equal(await origen.isDisabled(), true, 'origen bloqueado para quien no supervisa');
+  assert.equal(await dlg.getByTestId('retrabajo-lista-sin-nc').count(), 0, 'con su NC no hay aviso');
   await page.getByRole('combobox').filter({hasText: 'Paso anterior de la ruta'}).click();
   await page.getByRole('option').last().click();
   await page.getByRole('button', {name: 'Crear retrabajo'}).last().click();
@@ -336,7 +388,7 @@ test('recepción: «Duplicar» del tablero abre la Captura de orden con su conte
   const [{folio}] = await q(`SELECT oa.folio FROM order_admin oa JOIN orders o ON o.id=oa.order_id WHERE o.id=$1 AND o.capture_schema='captura-v1'`, [o.id]);
   assert.ok(folio, 'la orden registrada por la Captura tiene folio');
   await page.reload();
-  await page.getByPlaceholder('Buscar orden, paciente o dentista…').fill(folio);
+  await page.getByPlaceholder(BUSCAR_ORDENES).fill(folio);
   await page.locator('table tbody tr', {hasText: folio}).first().click();
   const propuesta = page.waitForRequest((r) => new URL(r.url()).pathname === `/api/v1/captura/ordenes/${o.id}/duplicacion`, {timeout: 20000});
   await page.getByRole('button', {name: 'Duplicar'}).click();
@@ -367,7 +419,7 @@ test('recepción: «Duplicar» solo aparece en órdenes de la Captura, en el det
   const [{folio: deDemostracion}] = await q(`SELECT oa.folio FROM order_admin oa JOIN orders o ON o.id=oa.order_id JOIN customer_profiles cp ON cp.customer_id=o.customer_id
     WHERE o.contract_version=2 AND o.capture_schema IS NULL AND oa.folio IS NOT NULL AND cp.status='activo' ORDER BY oa.folio_number LIMIT 1`);
   await page.reload();
-  const buscar = page.getByPlaceholder('Buscar orden, paciente o dentista…');
+  const buscar = page.getByPlaceholder(BUSCAR_ORDENES);
   const ofrece = async (folio) => {
     await page.setViewportSize({width: 1500, height: 950});
     await buscar.fill(folio);
@@ -460,7 +512,7 @@ test('almacén: solicitar repuesto desde la ficha del equipo crea la solicitud d
   const [equipo] = await q(`SELECT code FROM equipment WHERE retired_at IS NULL ORDER BY code LIMIT 1`);
   assert.ok(equipo, 'hay un equipo activo');
   const {context, page, errores} = await login('almacen');
-  await page.getByRole('button', {name: 'Equipos'}).first().click();
+  await abrirModulo(page, 'Equipos');
   await page.getByRole('tab', {name: /Ficha técnica/}).click();
   await page.getByPlaceholder('Buscar equipo…').fill(equipo.code);
   await page.getByRole('button', {name: 'Solicitar repuesto'}).click();
@@ -504,7 +556,7 @@ test('imprimir: la orden y el listado abren una vista imprimible con datos autor
   const [orden] = await q(`SELECT oa.folio FROM order_admin oa WHERE oa.review_status='revisada_conforme' ORDER BY oa.folio_number LIMIT 1`);
   for (const [usuario, conImportes] of [['coordinador', false], ['finanzas', true]]) {
     const {context, page, errores} = await login(usuario);
-    await page.getByPlaceholder('Buscar orden, paciente o dentista…').fill(orden.folio);
+    await page.getByPlaceholder(BUSCAR_ORDENES).fill(orden.folio);
     await page.locator('table tbody tr').first().click();
     const [vista] = await Promise.all([page.waitForEvent('popup'), page.getByRole('button', {name: 'Imprimir', exact: true}).click()]);
     await vista.waitForLoadState();
@@ -526,22 +578,24 @@ test('imprimir: la orden y el listado abren una vista imprimible con datos autor
   }
 });
 
-test('producción → inventarios: «Ver kardex y lotes» del detalle de partida abre el consumo filtrado por esa UP', async () => {
+test('producción → inventarios: «Ver en Inventarios» del detalle de la unidad abre el consumo filtrado por esa UP', async () => {
+  // El detalle de partida de Rutas se retiró: sus materiales están en el detalle de la unidad (SPEC-PRODUCCION RP-14).
   const {context, page, errores} = await login('admin-lab');
   await irAProduccion(page);
-  await page.getByRole('button', {name: /Rutas de producción/}).first().click();
-  await page.getByRole('tab', {name: 'Detalle de partida'}).click();
-  await page.locator('[data-nodo-estado]').first().waitFor();
-  const cabecera = await page.locator('p.font-mono', {hasText: ' · UP-'}).first().innerText();
-  const codigo = cabecera.split(' · ').pop().trim();
-  assert.match(codigo, /^UP-\d+$/);
-  await page.getByRole('button', {name: /Ver kardex y lotes en Inventarios/}).click();
+  const [u] = await q(`SELECT pu.code FROM production_units pu WHERE pu.status='en_flujo'
+    AND EXISTS(SELECT 1 FROM stock_reservations sr WHERE sr.work_id=pu.work_id) ORDER BY pu.unit_number LIMIT 1`);
+  assert.ok(u, 'la semilla tiene una UP en flujo con material');
+  const codigo = u.code;
+  await page.locator(`article[aria-label="Unidad de Producción ${codigo}"]`).getByTitle('Ver detalle de la unidad').first().click(); // el código (RP-13: el nombre también lo abre)
+  const detalle = page.getByRole('dialog');
+  await detalle.getByRole('heading', {name: 'Materiales'}).waitFor();
+  await detalle.getByRole('button', {name: 'Ver en Inventarios'}).click();
   const busqueda = page.getByPlaceholder('Buscar UP, orden o trabajo…');
   await busqueda.waitFor({timeout: 15000});
   assert.equal(await busqueda.inputValue(), codigo);
   await page.locator('[data-testid="inv-consumo-up-fila"]').first().waitFor({timeout: 15000});
   const filas = await page.locator('[data-testid="inv-consumo-up-fila"]').allInnerTexts();
-  assert.ok(filas.length >= 1 && filas.every(f => f.includes(codigo)), 'solo la UP de la partida');
+  assert.ok(filas.length >= 1 && filas.every(f => f.includes(codigo)), 'solo la UP del detalle');
   assert.deepEqual(errores, []);
   await context.close();
 });

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { chromium, abrir, irA, shot, sql } from './pw.mjs';
+import { abrirModulo } from '../_modulos.mjs';
 const browser = await chromium.launch({ headless: true });
 const ok = (m) => console.log(`✔ ${m}`);
 try {
@@ -7,7 +8,7 @@ try {
   const { context, page, errores } = await abrir(browser, 'admin-lab');
   await context.route('**/api/v1/configuracion/roles', (r) => r.fulfill({ status: 403, contentType: 'application/json', body: JSON.stringify({ code: 'NO_AUTORIZADO', message: 'NO_AUTORIZADO' }) }));
   await context.route('**/api/v1/configuracion/sedes', (r) => r.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ code: 'X', message: 'fallo simulado' }) }));
-  await page.getByRole('button', { name: 'Configuración', exact: true }).click();
+  await abrirModulo(page, 'Configuración');
   const resumen = page.getByRole('group', { name: 'Métricas de configuración' });
   await resumen.getByText('Usuarios activos').waitFor();
   await page.waitForFunction(() => !document.querySelector('[aria-label="Métricas de configuración"]').textContent.includes('…'));
@@ -31,7 +32,7 @@ try {
     await r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(real) });
   });
   await page.reload();
-  await page.getByRole('button', { name: 'Configuración', exact: true }).click();
+  await abrirModulo(page, 'Configuración');
   await page.getByRole('button', { name: 'Canales de notificación · pendiente' }).click();
   await page.getByRole('heading', { name: 'Notificaciones', level: 2 }).waitFor();
   ok('resumen: un ámbito pendiente aparece como ficha y navega a su categoría');
@@ -40,10 +41,18 @@ try {
   // 3. Historial: restaurar una versión anterior se guarda como versión NUEVA (la historia no se reescribe).
   await irA(page, 'Laboratorio');
   const general = page.getByRole('region', { name: 'Datos generales' });
+  // La semilla deja solo la versión 1, que es la vigente y no se ofrece para restaurar: el recorrido guarda antes una versión 2.
+  const v1 = sql("SELECT payload->>'nombre' FROM settings_versions WHERE scope='laboratorio.general' AND revision=1");
+  await general.getByLabel('Nombre del laboratorio').fill(`${v1} · cambio del recorrido`);
+  await page.getByLabel('Motivo del cambio').fill('Versión 2 para probar el historial (recorrido)');
+  await page.getByRole('button', { name: 'Guardar cambios' }).click();
+  await page.getByRole('region', { name: 'Cambios sin guardar' }).waitFor({ state: 'detached' });
+  await page.locator('[data-sonner-toast]').getByText('Configuración guardada').first().waitFor();
+  await page.locator('[data-sonner-toast]').getByText('Configuración guardada').first().waitFor({ state: 'detached', timeout: 15000 });
+  const rev = Number(sql("SELECT revision FROM settings_current WHERE scope='laboratorio.general'"));
+  assert.ok(rev >= 2, `hay una versión vigente posterior a la 1 (vigente: ${rev})`);
   await general.getByRole('button', { name: 'Historial' }).click();
   await general.getByText('Historial de versiones').waitFor();
-  const rev = Number(sql("SELECT revision FROM settings_current WHERE scope='laboratorio.general'"));
-  const v1 = sql("SELECT payload->>'nombre' FROM settings_versions WHERE scope='laboratorio.general' AND revision=1");
   await general.locator('li').filter({ hasText: 'v1' }).getByRole('button', { name: 'Restaurar en el formulario' }).click();
   await page.waitForFunction((v) => document.querySelector('section[aria-label="Datos generales"] input[aria-label="Nombre del laboratorio"]').value === v, v1);
   await page.getByLabel('Motivo del cambio').fill('Restaurar la versión 1 (recorrido)');

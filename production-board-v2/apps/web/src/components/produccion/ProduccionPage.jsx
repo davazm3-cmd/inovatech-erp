@@ -9,12 +9,10 @@ import {
   History as HistoryIcon,
   ArrowLeft,
   RefreshCw,
-  FolderOpen,
   Route as RouteIcon,
   KanbanSquare,
   Users,
   Gauge,
-  Activity,
   Timer,
   LineChart,
   RotateCcw,
@@ -48,31 +46,28 @@ import OrdenDetalle from './OrdenDetalle';
 import RutasProduccion from './RutasProduccion';
 import ProduccionDestajo from './ProduccionDestajo';
 import Capacidad from './Capacidad';
-import Bottlenecks from './Bottlenecks';
 import SlaEngine from './SlaEngine';
 import FlowAnalytics from './FlowAnalytics';
-import EventosFlujo from './EventosFlujo';
 import ConsumoAlCompletar, { materialesPorConsumir } from './ConsumoAlCompletar';
-import TabsScroller from './TabsScroller';
+import BarraProduccion, { SubpestanasCalidad } from './BarraProduccion';
+import ActualizadoHace from '@/components/layout/ActualizadoHace';
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 
-// Torre de Control Operacional: primero el núcleo de flujo (Tablero,
-// Capacidad, Restricciones, Riesgo de Entrega, Analítica); después calidad
-// operacional (Inspección, No conformidades, Retrabajos, Trazabilidad) y al
-// final administración (Destajo, Rutas, Historial, Detalle de orden).
+// Vistas de Producción (SPEC-PRODUCCION RP-01 a RP-03, David 2026-11-28): Tablero de flujo, Capacidad, Riesgo de entrega y
+// Calidad (Inspección, No conformidades y Retrabajos) en la barra; Analítica de flujo, Trazabilidad, Destajo, Rutas de producción
+// e Historial en «Más» (BarraProduccion). Restricciones se fusionó con Capacidad (D-P8) y la orden se abre desde la unidad (D-P6).
 const TABS = [
-  { id: 'tablero', label: 'Tablero de Flujo', icon: KanbanSquare },
+  { id: 'tablero', label: 'Tablero de flujo', icon: KanbanSquare },
   { id: 'capacidad', label: 'Capacidad', icon: Gauge },
-  { id: 'restricciones', label: 'Restricciones', icon: Activity },
-  { id: 'riesgo-sla', label: 'Riesgo de Entrega', icon: Timer },
-  { id: 'analitica', label: 'Analítica de Flujo', icon: LineChart },
+  { id: 'riesgo-sla', label: 'Riesgo de entrega', icon: Timer },
   { id: 'inspeccion', label: 'Inspección', icon: ClipboardCheck },
   { id: 'no-conformidades', label: 'No conformidades', icon: XCircle },
   { id: 'retrabajos', label: 'Retrabajos', icon: Wrench },
+  { id: 'analitica', label: 'Analítica de flujo', icon: LineChart },
   { id: 'trazabilidad', label: 'Trazabilidad', icon: PackageSearch },
   { id: 'destajo', label: 'Destajo', icon: Users },
   { id: 'rutas', label: 'Rutas de producción', icon: RouteIcon },
   { id: 'historial', label: 'Historial', icon: HistoryIcon },
-  { id: 'orden', label: 'Detalle de orden', icon: FolderOpen },
 ];
 
 const ProduccionPage = ({
@@ -95,6 +90,8 @@ const ProduccionPage = ({
   mostrarEntregadas = false,
   hayOrdenes = null,
   onOpenOrdenes,
+  calculadoEn,
+  onConfigurar,
 }) => {
   const { can } = useSession();
   // Permisos reales de la sesión (presentación); el servidor vuelve a autorizar cada comando.
@@ -109,6 +106,7 @@ const ProduccionPage = ({
   const [tab, setTab] = useState('tablero');
   const [summaryKey, setSummaryKey] = useState(null); // navegación rápida desde el resumen
   const [timelineUnit, setTimelineUnit] = useState(null); // UP abierta en la línea de tiempo
+  const [ordenAbierta, setOrdenAbierta] = useState(null); // orden abierta desde la unidad (D-P6)
   const [returnUnit, setReturnUnit] = useState(null); // UP a regresar de estación
   const [adelanto, setAdelanto] = useState(null); // { unit, node }
   const [entrega, setEntrega] = useState(null); // { orderId, orderCode, listas, pendientes }
@@ -136,7 +134,6 @@ const ProduccionPage = ({
   const [kbCategory, setKbCategory] = useState('all');
   const [kbDoctor, setKbDoctor] = useState('all');
   const [kbClinica, setKbClinica] = useState('all');
-  const [kbOnlyUrgent, setKbOnlyUrgent] = useState(false);
   const [kbOnlyToday, setKbOnlyToday] = useState(false);
   const opciones = useApiQuery(can('ordenes.leer') ? '/tablero/ordenes/opciones' : null);
   const doctores = (opciones.data?.dentists ?? []).map(d => ({id:d.id,label:d.name}));
@@ -152,15 +149,16 @@ const ProduccionPage = ({
     if (!quickNav || quickNav.module !== 'produccion' || !quickNav.key) return;
     const key = quickNav.key;
     // H-45: una pestaña pedida por la dirección (Recargar, Atrás, un enlace) se abre tal cual, sin el filtro de la navegación
-    // rápida del panel lateral; así se restauran las 13 pestañas (Detalle de orden abre la primera orden activa, como al entrar).
-    if (quickNav.desdeDireccion && TABS.some((t) => t.id === key)) {
+    // rápida; así se restauran las pestañas. Una dirección vieja a Restricciones abre Capacidad (D-P8).
+    const pedida = key === 'restricciones' ? 'capacidad' : key;
+    if (quickNav.desdeDireccion && TABS.some((t) => t.id === pedida)) {
       setSummaryKey(null);
-      setTab(key === 'destajo' && !verDestajo ? 'tablero' : key);
+      setTab(pedida === 'destajo' && !verDestajo ? 'tablero' : pedida);
       return;
     }
     const tabMap = {
       nc: 'no-conformidades', retrabajos: 'retrabajos', tablero: 'tablero', destajo: 'destajo',
-      capacidad: 'capacidad', restricciones: 'restricciones', 'riesgo-sla': 'riesgo-sla', analitica: 'analitica',
+      capacidad: 'capacidad', restricciones: 'capacidad', 'riesgo-sla': 'riesgo-sla', analitica: 'analitica',
       bloqueados: 'inspeccion', trazabilidad: 'trazabilidad', rutas: 'rutas',
     };
     setSummaryKey(key);
@@ -190,17 +188,16 @@ const ProduccionPage = ({
   // Contadores de pestañas: todos derivados de la UP (model.calidad).
   const counts = useMemo(() => ({
     tablero: globalModel ? globalModel.kpis.find((k) => k.id === 'wip')?.value : 0,
-    restricciones: globalModel ? globalModel.stations.filter((s) => s.constraintScore >= 50).length : 0,
     'riesgo-sla': globalModel ? globalModel.sla.counts?.atRisk ?? globalModel.sla.atRisk.length : 0,
     inspeccion: globalModel?.calidad.pendientesInspeccion ?? 0,
     'no-conformidades': globalModel?.calidad.ncAbiertas ?? 0,
     retrabajos: globalModel?.calidad.retrabajosActivos ?? 0,
   }), [globalModel]);
 
-  const vista = tab === 'riesgo-sla' ? 'riesgo' : tab === 'inspeccion' ? 'inspeccion' : tab === 'restricciones' ? 'restricciones' : 'tablero';
-  const pagina = useConsultaLista(['tablero','riesgo-sla','inspeccion','restricciones'].includes(tab) ? '/produccion/tablero' : null,
+  const vista = tab === 'riesgo-sla' ? 'riesgo' : tab === 'inspeccion' ? 'inspeccion' : 'tablero';
+  const pagina = useConsultaLista(['tablero','riesgo-sla','inspeccion'].includes(tab) ? '/produccion/tablero' : null,
     {q: kbSearch, categoria: kbCategory, prioridad: kbPriority, dentista: kbDoctor === 'all' ? undefined : kbDoctor,
-      clinica: kbClinica === 'all' ? undefined : kbClinica, sla: kbSla, solo_prioritarias: kbOnlyUrgent, solo_hoy: kbOnlyToday,
+      clinica: kbClinica === 'all' ? undefined : kbClinica, sla: kbSla, solo_hoy: kbOnlyToday,
       entregadas: mostrarEntregadas, orden: orderFilter?.orderId || undefined, vista, inspeccion: inspeccionListFilter});
   const flowModel = useMemo(() => {
     const base = pagina.data?.model ? modeloPresentacion(pagina.data.model) : globalModel ?? buildFlowModel(null);
@@ -226,21 +223,19 @@ const ProduccionPage = ({
   const actualizarExacto = () => {pagina.refresh(); (onReloadExacto ?? reloadGlobal)?.();};
   const boardUnits = flowModel.units;
   const hayFiltrosTablero = Boolean(kbSearch.trim()) || kbPriority !== 'all' || kbCategory !== 'all' || kbDoctor !== 'all' || kbClinica !== 'all'
-    || kbSla !== 'all' || kbOnlyUrgent || kbOnlyToday;
+    || kbSla !== 'all' || kbOnlyToday;
   // H-113: el total de la página ya viene filtrado; con filtros, «hay UP en el tablero» se mide con el contador global
   // de la pestaña (el mismo número que muestra), no con lo que quedó tras filtrar.
   const unidadesTablero = {length: hayFiltrosTablero ? (counts.tablero ?? 0) : (pagina.data?.total ?? 0)};
   const vacioTablero = estadoVacioTablero({ total: unidadesTablero.length, hayFiltros: hayFiltrosTablero, hayOrdenes });
   const limpiarFiltrosTablero = () => {
     setKbSearch(''); setKbPriority('all'); setKbCategory('all'); setKbDoctor('all'); setKbClinica('all'); setKbSla('all');
-    setKbOnlyUrgent(false); setKbOnlyToday(false); onClearOrderFilter?.();
+    setKbOnlyToday(false); onClearOrderFilter?.();
   };
 
   const clearKbAdvanced = () => {
     setKbDoctor('all');
     setKbClinica('all');
-    setKbSla('all');
-    setKbOnlyUrgent(false);
     setKbOnlyToday(false);
     onClearOrderFilter?.();
   };
@@ -262,8 +257,9 @@ const ProduccionPage = ({
     setTab('inspeccion');
   };
 
+  // El botón de la estación que es cuello de botella abre Capacidad (RP-12).
   const openStationAnalysis = () => {
-    setTab('restricciones');
+    setTab('capacidad');
     setSummaryKey(null);
   };
 
@@ -271,7 +267,7 @@ const ProduccionPage = ({
   const regreso = volver?.(tab);
 
   const slaFilters = [
-    { id: 'all', label: 'Todo estado' },
+    { id: 'all', label: 'Todos' },
     { id: 'ok', label: SLA_META.ok.label },
     { id: 'en-riesgo', label: SLA_META['en-riesgo'].label },
     { id: 'incumplido', label: SLA_META.incumplido.label },
@@ -280,22 +276,19 @@ const ProduccionPage = ({
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <Helmet>
-        <title>Producción · Torre de Control · LABDEN 2.0</title>
+        <title>Producción · LABDEN 2.0</title>
         <meta
           name="description"
-          content="Torre de Control Operacional: Tablero de Flujo de Unidades de Producción, restricción activa (Teoría de Restricciones), capacidad, riesgo de entrega y analítica de flujo; con calidad integrada: inspección, no conformidades, retrabajos, trazabilidad e historial."
+          content="Producción: tablero de flujo de las unidades de producción, capacidad y cuellos de botella, riesgo de entrega y calidad; analítica de flujo, trazabilidad de materiales, destajo, rutas e historial."
         />
       </Helmet>
 
-      {/* Navegación operacional: pestañas desplazables + perfil. Sin encabezado
-          duplicado: el nombre del módulo ya está en la navegación superior. */}
-      <TabsScroller
+      <BarraProduccion
         tabs={tabsVisibles}
         value={tab}
         // Cambiar de pestaña cierra el editor de rutas: pasa por la guarda de la regla única (lib/guardaSalida.js).
         onChange={(id) => salirConGuarda(() => { setTab(id); setSummaryKey(null); })}
         counts={counts}
-        compact={headerCompact}
         left={regreso && (
           <Button variant="ghost" size="sm" className="h-8 gap-1 px-2 text-muted-foreground" onClick={regreso.ir} data-testid="modulo-volver"
             title={regreso.etiqueta === 'Órdenes' ? 'Volver a Órdenes de trabajo' : 'Volver a tu pantalla de inicio'} aria-label={regreso.etiqueta}>
@@ -303,16 +296,14 @@ const ProduccionPage = ({
           </Button>
         )}
         right={(
-          <Button variant="ghost" size="sm" className="h-8 gap-1.5 px-2 text-xs text-muted-foreground" onClick={actualizarExacto} title="Volver a leer del servidor">
+          <Button variant="ghost" size="sm" className="h-8 shrink-0 gap-1.5 px-2 text-xs text-muted-foreground" onClick={actualizarExacto} title="Volver a leer del servidor">
             <RefreshCw className="h-3.5 w-3.5" /> <span className="hidden sm:inline">Actualizar</span>
+            {calculadoEn && <span className="hidden lg:inline">· <ActualizadoHace iso={calculadoEn} className="inline" /></span>}
           </Button>
         )}
       />
+      <SubpestanasCalidad tabs={tabsVisibles} value={tab} onChange={(id) => { setTab(id); setSummaryKey(null); }} counts={counts} />
 
-      {/* La Restricción Activa vive una sola vez, en la barra ejecutiva superior
-          (con acceso a "Ver análisis"); aquí no se repite. */}
-
-      {/* Contenido — el resumen de hoy vive en el sidebar global, no aquí */}
       <div className="flex min-h-0 flex-1 flex-col" onScrollCapture={handleScrollCapture}>
           {tab === 'tablero' && (
             <>
@@ -320,7 +311,6 @@ const ProduccionPage = ({
                   (scroll) se ocultan para dar el espacio al tablero. */}
               {!headerCompact && (
                 <FilterBar
-                  dense
                   search={kbSearch}
                   onSearchChange={setKbSearch}
                   priority={kbPriority}
@@ -333,30 +323,29 @@ const ProduccionPage = ({
                   clinica={kbClinica}
                   onClinicaChange={setKbClinica}
                   clinicas={clinicas}
-                  onlyUrgent={kbOnlyUrgent}
-                  onOnlyUrgentChange={setKbOnlyUrgent}
                   onlyToday={kbOnlyToday}
                   onOnlyTodayChange={setKbOnlyToday}
                   onClearAdvanced={clearKbAdvanced}
                 >
-                  <div className="flex items-center rounded-lg border bg-card p-0.5" role="group" aria-label="Filtrar por estado de compromiso">
+                  <div className="flex items-center rounded-lg border bg-card p-0.5" role="group" aria-label="Compromiso de entrega">
                     {slaFilters.map((f) => (
-                      <button
-                        key={f.id}
-                        type="button"
-                        onClick={() => setKbSla(f.id)}
-                        className={cn(
-                          'rounded-md px-2.5 py-1 text-[11px] font-medium transition-colors',
-                          kbSla === f.id ? 'bg-primary text-primary-foreground shadow-sm' : 'text-muted-foreground hover:bg-muted hover:text-foreground',
-                        )}
-                      >
+                      <button key={f.id} type="button" onClick={() => setKbSla(f.id)} aria-pressed={kbSla === f.id}
+                        className={cn('flex h-8 items-center gap-1.5 rounded-md px-2.5 text-[12.5px] font-medium transition-colors',
+                          kbSla === f.id ? 'bg-primary text-primary-foreground shadow-sm' : 'text-muted-foreground hover:bg-muted hover:text-foreground')}>
+                        {f.id !== 'all' && <span className={cn('h-1.5 w-1.5 rounded-full', SLA_META[f.id].dot)} aria-hidden="true" />}
                         {f.label}
                       </button>
                     ))}
                   </div>
-                  <p className="text-[11px] text-muted-foreground" title="Trabajo en Proceso = UP en cola, asignadas, en proceso, inspección, retrabajo o bloqueadas. El tablero también muestra trabajos por incorporar (Creada) y UP completadas (listas para entrega).">
-                    <span className="font-semibold text-foreground">{boardUnits.length}</span> UP en tablero ·
-                    <span className="ml-1 font-semibold text-foreground">{flowModel?.kpis.find((k) => k.id === 'wip')?.value}</span> en Trabajo en Proceso
+                  <p className="ml-auto flex items-center gap-2 text-[12px] text-muted-foreground" data-testid="tablero-conteo">
+                    {hayFiltrosTablero ? (
+                      <>
+                        <span>Mostrando <span className="font-semibold text-foreground">{pagina.data?.total ?? boardUnits.length}</span> de <span className="font-semibold text-foreground">{unidadesTablero.length}</span></span>
+                        <button type="button" onClick={limpiarFiltrosTablero} className="font-medium text-primary hover:underline">Quitar filtros</button>
+                      </>
+                    ) : (
+                      <span><span className="font-semibold text-foreground">{boardUnits.length}</span> UP en el tablero · <span className="font-semibold text-foreground">{flowModel?.kpis.find((k) => k.id === 'wip')?.value}</span> en proceso</span>
+                    )}
                   </p>
                 </FilterBar>
               )}
@@ -408,20 +397,19 @@ const ProduccionPage = ({
               )}
             </>
           )}
-          {['tablero','riesgo-sla','inspeccion','restricciones'].includes(tab) && <>
+          {['tablero','riesgo-sla','inspeccion'].includes(tab) && <>
             {pagina.loading && !pagina.data && <LoadingState label="Cargando página…" />}
             {pagina.error && <ErrorState description={describeError(pagina.error)} onRetry={pagina.refresh} />}
             <Paginacion pagina={pagina} />
           </>}
-          {tab === 'capacidad' && <Capacidad model={flowModel} onOpenTimeline={setTimelineUnit} />}
-          {tab === 'restricciones' && <Bottlenecks model={flowModel} onOpenTimeline={setTimelineUnit} />}
-          {tab === 'riesgo-sla' && <SlaEngine model={flowModel} onOpenTimeline={setTimelineUnit} />}
+          {tab === 'capacidad' && <Capacidad model={flowModel} onOpenTimeline={setTimelineUnit} onConfigurar={onConfigurar} />}
+          {tab === 'riesgo-sla' && <SlaEngine model={flowModel} onOpenTimeline={setTimelineUnit} onConfigurar={onConfigurar} />}
           {tab === 'analitica' && <FlowAnalytics model={flowModel} />}
           {tab === 'inspeccion' && (
             <Inspeccion
               model={flowModel}
               canInspect={canInspect}
-              canReturn={canOperate}
+              canReturn={canOperate && can('produccion.supervisar')}
               listFilter={inspeccionListFilter}
               total={pagina.data?.total}
               filterLabel={summaryKey ? 'Panel operacional' : null}
@@ -445,12 +433,11 @@ const ProduccionPage = ({
           {tab === 'retrabajos' && (
             <div className="kanban-scroll flex min-h-0 flex-1 flex-col overflow-y-auto">
               <Retrabajos model={flowModel} externalStatus={summaryKey === 'retrabajos' ? 'activos' : null} onClearFilter={() => setSummaryKey(null)}
-                canCreate={can('calidad.inspeccionar', 'calidad.gestionar')} canUpdate={can('calidad.gestionar', 'produccion.operar')} onChanged={onReload} />
+                canCreate={can('produccion.supervisar') && can('calidad.inspeccionar', 'calidad.gestionar')} canUpdate={can('calidad.gestionar', 'produccion.operar')} onChanged={onReload} />
             </div>
           )}
         {tab === 'trazabilidad' && (
           <div className="kanban-scroll flex min-h-0 flex-1 flex-col overflow-y-auto">
-            <EventosFlujo model={flowModel} onOpenTimeline={setTimelineUnit} />
             <Trazabilidad model={flowModel} />
           </div>
         )}
@@ -461,9 +448,8 @@ const ProduccionPage = ({
             onOpenTimeline={setTimelineUnit}
           />
         )}
-        {tab === 'rutas' && <RutasProduccion canInspect={can('produccion.configurar')} onOpenInventarios={onOpenInventarios} model={flowModel} />}
-        {tab === 'historial' && <Historial />}
-        {tab === 'orden' && <OrdenDetalle orders={orders} onBack={() => setTab('tablero')} canSeeCosts={canSeeCosts} onOpenInventarios={onOpenInventarios} onChanged={onReload} />}
+        {tab === 'rutas' && <RutasProduccion onConfigurar={onConfigurar} />}
+        {tab === 'historial' && <Historial onOpenTimeline={setTimelineUnit} />}
       </div>
 
       <ReturnStationDialog
@@ -481,7 +467,18 @@ const ProduccionPage = ({
         onCompletar={async u => {setConsumo(null); trasComando(await onCompleteUnit(u));}}
       />
 
-      <UnitTimelineSheet unit={timelineUnit} open={!!timelineUnit} onOpenChange={(o) => { if (!o) setTimelineUnit(null); }} />
+      <UnitTimelineSheet unit={timelineUnit} open={!!timelineUnit} onOpenChange={(o) => { if (!o) setTimelineUnit(null); }}
+        onOpenOrder={(u) => { setTimelineUnit(null); setOrdenAbierta(u.orderId); }}
+        onComplete={completarUnidad} onReturn={setReturnUnit} onDeliver={abrirEntrega} onInspect={abrirInspeccion}
+        onStart={async u => trasComando(await onStartUnit(u), {iniciada: true})} onOpenInventarios={onOpenInventarios} />
+
+      {/* La orden se abre desde la unidad (D-P6), con el mismo detalle que usa Órdenes. */}
+      <Sheet open={!!ordenAbierta} onOpenChange={(open) => { if (!open) setOrdenAbierta(null); }}>
+        <SheetContent side="right" className="flex w-full flex-col gap-0 p-0 sm:max-w-4xl">
+          <SheetHeader className="sr-only"><SheetTitle>Detalle de la orden</SheetTitle><SheetDescription>Resumen, materiales, actividad, notas y archivos</SheetDescription></SheetHeader>
+          {ordenAbierta && <OrdenDetalle orders={orders} orderId={ordenAbierta} canSeeCosts={canSeeCosts} onOpenInventarios={onOpenInventarios} onChanged={onReload} />}
+        </SheetContent>
+      </Sheet>
     </div>
   );
 };

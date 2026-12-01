@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {chromium} from 'playwright';
 import {owner,config} from '../apps/api/test-erp/helpers.js';
 
+import {abrirModulo} from './_modulos.mjs';
 // Punto 4 de CAPTURA-DECISIONES-CIERRE (David, 2026-10-21): V-304 [L] es un aviso en la ficha de la clínica que nombra la
 // clínica y las políticas del portal sin elegir; no frena la captura del laboratorio y desaparece al guardarlas.
 const env=process.env;
@@ -23,7 +24,7 @@ test('V-304 navegador: la ficha de la clínica avisa qué políticas del portal 
   await page.waitForURL(u=>u.port===String(env.ERP_OIDC_PORT));
   await page.locator('#username').fill('admin-lab');await page.locator('#password').fill('Sintetico-local-123!');
   await page.locator('#kc-login').click();await page.waitForURL(u=>u.toString().startsWith(base));
-  await page.getByRole('button',{name:'Configuración',exact:true}).click();
+  await abrirModulo(page,'Configuración');
   await page.getByRole('navigation',{name:'Categorías de configuración'}).getByRole('button',{name:'Usuarios, roles y permisos'}).click();
   const form=page.getByRole('region',{name:'Políticas de captura por clínica'}).getByRole('region',{name:'Políticas de captura'});
   await form.getByText('Solo quien tiene').waitFor();

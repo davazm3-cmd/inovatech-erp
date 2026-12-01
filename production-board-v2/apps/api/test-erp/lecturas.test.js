@@ -79,6 +79,20 @@ test('registro de eventos: filtros, búsqueda y cursor estable sin duplicados', 
   const calidad = await http.get(S.coordinador, '/api/v1/produccion/eventos?tipo=calidad&limit=50');
   assert.equal(calidad.status, 200);
   assert.ok(calidad.body.items.length > 0 && calidad.body.items.every(e => ['calidad_aprobada', 'calidad_rechazada', 'regreso', 'retrabajo_iniciado', 'retrabajo_completado'].includes(e.type)));
+  // Grupos del filtro «Eventos» del Historial (SPEC-PRODUCCION RP-36): Inspección y Regresos y retrabajo, cada uno con sus tipos y
+  // con todos los de la base (hasta el límite); «calidad» sigue siendo la unión de los dos.
+  const GRUPO = {inspeccion: ['calidad_aprobada', 'calidad_rechazada'], regreso: ['regreso', 'retrabajo_iniciado', 'retrabajo_completado']};
+  for (const [grupo, tipos] of Object.entries(GRUPO)) {
+    const r = await http.get(S.coordinador, `/api/v1/produccion/eventos?tipo=${grupo}&limit=200`);
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    assert.ok(r.body.items.every(e => tipos.includes(e.type)), `${grupo}: ${JSON.stringify([...new Set(r.body.items.map(e => e.type))])}`);
+    const n = (await owner.query(`SELECT count(*)::int AS n FROM production_unit_events WHERE laboratory_id=$1 AND type=ANY($2::text[])`, [config.labId, tipos])).rows[0].n;
+    assert.ok(n > 0, `la semilla tiene eventos de ${grupo}`);
+    assert.equal(r.body.items.length, Math.min(n, 200), `${grupo}: todos sus eventos`);
+  }
+  const union = await http.get(S.coordinador, '/api/v1/produccion/eventos?tipo=calidad&limit=200');
+  const ambos = await http.get(S.coordinador, '/api/v1/produccion/eventos?tipo=inspeccion,regreso&limit=200');
+  assert.deepEqual(union.body.items.map(e => e.id), ambos.body.items.map(e => e.id), 'calidad = inspección + regresos y retrabajo');
   // Varios tipos a la vez (como pide el Historial: «Decisión» = calidad, entrega y excepción): la unión de sus eventos.
   const decisiones = await http.get(S.coordinador, '/api/v1/produccion/eventos?tipo=calidad,entrega,excepcion&limit=200');
   assert.equal(decisiones.status, 200, JSON.stringify(decisiones.body));

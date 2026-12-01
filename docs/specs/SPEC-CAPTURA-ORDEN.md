@@ -453,7 +453,7 @@ como lo pide esta SPEC.
 | **Origen del precio** | De dónde sale cada precio: lista o precio especial (lista propia del cliente); las cotizaciones guardadas con origen «segmento» se siguen mostrando tal cual (C1, David 2026-11-09). No hay precio manual por línea (DEC-CAP-86): lo que falte se resuelve en el catálogo. | Solo por orden (`order_admin.amount_source`, `price_list_id`, `discount_pct`): cambia | C3; H-62 |
 | **Redondeo** | Al centavo por línea, mitad hacia arriba. El recargo se redondea al mostrar la cotización. | `comercial.precios.redondeo`, sobre el total: cambia | DP1 |
 | **Recotizar** | Volver a calcular con el catálogo, los precios, los descuentos y el recargo vigentes, viendo la cotización inicial junto a la nueva. Solo el laboratorio y solo antes de producción. | — | DP22; DEC-CAP-36 |
-| **Congelamiento** | Al pasar a producción el precio de toda la orden queda fijo para siempre, también con incorporación «Por trabajos» (en el primer paso); cada línea conserva su nombre y su precio. | Hoy se congela al aprobar (`migrations/022_flujo.sql:158-160`): cambia | C2; DP22; DEC-CAP-36 |
+| **Congelamiento** | Al pasar a producción el precio de toda la orden queda fijo para siempre, en el único paso a producción, que siempre es de la orden completa (CAP-03, David, 2026-10-30/2026-11-10); cada línea conserva su nombre y su precio. | Hoy se congela al aprobar (`migrations/022_flujo.sql:158-160`): cambia | C2; DP22; DEC-CAP-36 |
 | **Precio manual** | Hoy, importe de toda la orden que el laboratorio fija con motivo cuando el catálogo no lo da. Esta SPEC lo retira: no hay total libre (R-106), y tampoco hay precio manual por línea (DEC-CAP-86): lo que falte se resuelve en el catálogo. *(2026-10-06, AUD-28: el tablero actual lo conserva en producción, solo cuando falta un precio; la captura nueva lo sigue retirando.)* | `amount_source='manual'`, motivo en `order_reviews`: cambia | C2; H-13 |
 
 ### 2.5 Fechas y urgencia
@@ -962,16 +962,15 @@ catálogo completo de eventos está en §9.8.
    «Aceptar y pasar a producción» manda siempre la orden completa, sin casilla por trabajo (CAP-03, David 2026-11-10;
    sustituye la casilla por trabajo del 2026-10-21).
 2. En el primer paso a producción, el servidor congela la última cotización guardada de **toda la orden**: nombre,
-   unidad, cantidad, precio, origen, redondeo, descuentos, ajustes y recargo de cada línea, aunque con «Por trabajos»
-   solo entren algunos trabajos. En el mismo comando nace el cargo único de la orden con el importe congelado (R-119).
-3. Producción crea una unidad por trabajo, según el modo de incorporación configurado («Orden completa»: todos a la
-   vez; «Por trabajos»: los elegidos). Cada unidad lleva la urgencia de su trabajo: un trabajo urgente pasa antes que
+   unidad, cantidad, precio, origen, redondeo, descuentos, ajustes y recargo de cada línea. En el mismo comando nace el cargo único de la orden con el importe congelado (R-119).
+3. Producción crea una unidad por trabajo, todas a la vez: la incorporación es siempre de la orden completa (CAP-03,
+   David, 2026-10-30/2026-11-10); no se eligen trabajos. Cada unidad lleva la urgencia de su trabajo: un trabajo urgente pasa antes que
    cualquier trabajo normal (R-234).
    Quien revisa puede elegir, por trabajo, una ruta alterna que el laboratorio declaró para el producto, tanto en «Aceptar y
    pasar a producción» como en «Pasar a producción»; el cambio exige motivo y queda registrado como ajuste de ruta. Sin
    elección, la ruta es la automática (PRO-57) o la propuesta del catálogo (Decisión de David 2026-11-12, hallazgo 10).
-4. La orden pasa a «En producción». Desde el primer paso el precio de toda la orden queda fijo: tampoco se recotizan los
-   trabajos que aún no entran (409 `PRECIO_CONGELADO`).
+4. La orden pasa a «En producción». Desde el primer paso el precio de toda la orden queda fijo: todos sus trabajos entran a la vez, así que
+   ninguno queda sin congelar (409 `PRECIO_CONGELADO` al intentar recotizar).
 
 - Regla R-117 · Al pasar a producción el precio se congela para siempre.
 - Regla R-176 · Qué exige pasar a producción.
@@ -2073,8 +2072,9 @@ Sin valor por defecto, para que la captura funcione (R-59, R-60, R-63, R-75, R-8
   con motivo si cambia el total (R-115).
 - En el primer paso a producción se congela la cotización vigente de **toda la orden**, que debe estar completa y
   actualizada: `order_admin.frozen_at` se llena y cada trabajo vigente recibe en la misma transacción su
-  `work_admin.frozen_quote_revision`. No cambia más. Con «Orden completa» todos entran a la vez; con «Por trabajos», los
-  que aún no entran quedan congelados igual y no se recotizan (409 `PRECIO_CONGELADO`; DEC-CAP-36).
+  `work_admin.frozen_quote_revision`. No cambia más. Todos los trabajos entran a la vez: la incorporación es siempre de la orden completa (CAP-03, David,
+  2026-10-30/2026-11-10; sustituye al modo «Por trabajos», que queda solo como valor técnico sin pantalla y no se ofrece).
+  Recotizar después se rechaza (409 `PRECIO_CONGELADO`; DEC-CAP-36).
 - No se recalcula nada al congelar: se congela lo que el laboratorio y la clínica ya veían.
 - Desde la primera incorporación no se agregan trabajos a la orden: lo que falte se pide en otra orden (R-175).
 - `order_admin.amount` es el total de la cotización vigente y queda fijo en el primer paso a producción
@@ -2086,7 +2086,7 @@ Sin valor por defecto, para que la captura funcione (R-59, R-60, R-63, R-75, R-8
   paso a producción; se llena una vez, en esa transacción, y desde entonces `amount` no cambia. Así ningún consumidor lee
   una aceptación como congelamiento (R-09, C12).
 - El cargo de cuentas por cobrar nace en el mismo comando que llena `frozen_at`, con el importe congelado: uno solo por
-  orden, también con «Por trabajos». Aceptar no crea cargo (R-119; Decisión de David, 2026-10-04, DEC-CAP-36, que ajusta
+  orden. Aceptar no crea cargo (R-119; Decisión de David, 2026-10-04, DEC-CAP-36, que ajusta
   la del 2026-10-02). Cambia el momento de `crearCargoDeOrden`.
 
 #### Sin precio completo no se acepta (R-171)
@@ -5291,8 +5291,8 @@ recotización ni cambio de catálogo la cambia (409 `PRECIO_CONGELADO`).
 
 - No se recalcula nada al congelar: se congela lo que el laboratorio y la clínica ya veían. La cotización debe estar
   completa: la orden no pasa a producción con líneas sin precio ni con urgencia sin % (R-102 y R-130).
-- Con incorporación «Por trabajos», la orden completa se congela en el primer paso a producción. Desde entonces tampoco se
-  recotizan los trabajos que aún no entran. El momento queda en `order_admin.frozen_at`; `approved_at` sigue marcando la
+- La incorporación es siempre de la orden completa (CAP-03, David, 2026-10-30/2026-11-10): la orden se congela en el único paso
+  a producción y desde entonces no se recotiza. El momento queda en `order_admin.frozen_at`; `approved_at` sigue marcando la
   aceptación (R-118).
 - Desde la primera incorporación no se agregan trabajos a la orden: lo que falte se pide en otra orden (R-175).
 - Después de producción, una diferencia de precio se resuelve fuera de la captura (cobranza).
@@ -5303,8 +5303,8 @@ recotización ni cambio de catálogo la cambia (409 `PRECIO_CONGELADO`).
   fijados (`migrations/022_flujo.sql:158-160` — «El importe congelado y la aprobación no cambian una vez fijados»;
   disparador de inmutabilidad de `order_price_lines`, `:226`; inovatech-modelo-H35).
 - **Inovatech hoy:** el importe y una línea por trabajo se congelan al aprobar, no al incorporar
-  (`src/modulos/tablero-ordenes.js:215-229`); incorporar es otro comando y puede ser por trabajos
-  (`src/modulos/tablero-ordenes.js:256, 278`).
+  (`src/modulos/tablero-ordenes.js:215-229`); incorporar es otro comando (`src/modulos/tablero-ordenes.js:278`). El motor conserva `por_trabajos` solo como valor
+  técnico sin pantalla (`:256`); no se ofrece (CAP-03, David, 2026-10-30/2026-11-10).
 - **Modelo:** §5.8 y §5.9.
 - **Marca:** [O] · **Cumple:** C2, C3 · **Decisiones:** DP1, DP22, DEC-CAP-36. Sonda S-30.
 
@@ -5335,8 +5335,8 @@ une —`revisada_conforme` exige `approved_at`, y `approved_at` fija el importe�
   es uno solo. El grupo que cuenta es el vigente al pasar a producción; los cargos ya nacidos no cambian.
 
 El cargo de la orden **debe** crearse una sola vez, en el mismo comando que la pasa a producción y congela su importe, con
-su desglose. Aceptar no crea cargo. Hay un solo cargo por orden, como hoy (`migrations/024_cxc.sql:38`), también con
-incorporación «Por trabajos», porque la orden completa se congela en el primer paso (R-117). Un importe en cero por una
+su desglose. Aceptar no crea cargo. Hay un solo cargo por orden, como hoy (`migrations/024_cxc.sql:38`), porque la
+incorporación es siempre de la orden completa y se congela en un solo paso (R-117; CAP-03). Un importe en cero por una
 decisión explícita (por ejemplo, una repetición cuyo motivo no se cobra) no crea cargo, y la orden dice por qué. Los
 anticipos esperan sin aplicar hasta que nace el cargo.
 
@@ -6907,7 +6907,8 @@ versión aceptada vigente; no debe haber solicitudes de cambio abiertas; y Produ
 incorporación configurado y ruta de cada trabajo). Si algo falla, no se congela nada, no nace el cargo y no se crea
 ninguna unidad (R-117 y R-119).
 
-- **Origen:** Decisión de David (SPEC-02 v0.6: «Orden completa» es el valor inicial, configurable a «Por trabajos»).
+- **Origen:** Decisión de David (SPEC-02 v0.6: «Orden completa» es el valor inicial, configurable a «Por trabajos»)
+  *(sustituida por CAP-03, David, 2026-10-30/2026-11-10: siempre la orden completa)*.
   Corrige H-67 (en LABDEN la orden entra a producción sin aceptar; en producción, 159 de 331 órdenes en revisión ya
   estaban en una estación, PV-32, verificado el 2026-10-04). Encaja con Inovatech: `incorporarOrden` exige la
   aprobación, el modo configurado (409 `CONFIGURACION_PENDIENTE`) y la ruta (`src/modulos/tablero-ordenes.js:244-288`).
@@ -7018,7 +7019,7 @@ solicitud de cambio abierta y el archivo se muestran junto al estado; no crean e
 ##### R-184 · Cada trabajo muestra su estado y su fecha
 
 La orden muestra el estado, la urgencia y la fecha compromiso
-de cada trabajo. Con incorporación «Por trabajos», unos pueden estar en producción y otros aceptados. El estado de la
+de cada trabajo. Como la incorporación es siempre de la orden completa (CAP-03), todos entran a la vez. El estado de la
 orden no esconde un trabajo atrasado o pendiente.
 
 - **Origen:** Decisión de David: DP14 (urgencia y fecha por trabajo). Encaja con SPEC-02 §9.5.3 (cada trabajo muestra por
@@ -8378,7 +8379,7 @@ precios especiales de ejemplo)
 | S-27 | R-130 · DP14 | CASO-057 con 30 % solo en el trabajo de implantes: 2,100 + 630 | 4,430 | sí |
 | S-28 | R-115 · DP22, DEC-CAP-36, H-4 | CASO-004 cotizado en 1,100; la corona sube a 450: el laboratorio edita antes de producción, ve la cotización inicial junto a la nueva y guarda con el precio vigente y motivo | inicial 1,100 · nueva 1,150 | sí |
 | S-29 | R-59 · C2, H-32 | Metal-porcelana desactivado: al recotizar conserva su precio; en una captura nueva se bloquea | 1,100 · `CONCEPTO_DESACTIVADO` | sí |
-| S-30 | R-117 · DP22, DEC-CAP-36 | Recotizar una orden en producción (CASO-004); también, con «Por trabajos», un trabajo que aún no entra (CASO-057: el trabajo de implantes ya en producción, se recotiza el de fija) | bloquea `PRECIO_CONGELADO` en los dos | sí |
+| S-30 | R-117 · DP22, DEC-CAP-36 | Recotizar una orden en producción (CASO-004); CASO-057 (implantes y fija, los dos en producción desde el mismo paso; el escenario «un trabajo que aún no entra» se retiró por CAP-03) | bloquea `PRECIO_CONGELADO` en los dos | sí |
 | S-31 | R-111 | Sin la política del descuento del dentista | bloquea `CONFIGURACION_PENDIENTE` | sí |
 | S-32 | R-107 · DP3 | S-11 + 10 % del dentista: si no aplica sobre el especial, base 1,230 (−123); si aplica, base 3,780 (−378) | 3,657 y 3,402 | sí |
 | S-33 | §7.5 · H-24 | CASO-063 sin base inferior (LABDEN copia la superior, sonda S7) | bloquea `FALTA_BASE` | sí |
@@ -9189,7 +9190,7 @@ clínica llega directo a «Por aceptar». El indicador «Importe por aprobar en 
 |---|---|---|
 | `order_admin.review_status` (`migrations/022_flujo.sql:123`) | `en_revision` · `requiere_correccion` · `revisada_conforme` | se conserva: alimenta `en_revision`, `devuelta` y `aceptada`. §5.3 agrega `borrador`; con `published_at` distingue el presupuesto (R-163 y R-165) |
 | `order_admin.approved_at`, `approved_by` (`migrations/022_flujo.sql:127,129`) | se llenan al aprobar y obligan a `revisada_conforme` | siguen marcando la aceptación, junto con `order_reviews`, y el CHECK se conserva, pero ya no fijan el importe: eso lo marca la columna nueva `order_admin.frozen_at` (§5.8). Reabrir la revisión (T18) los vacía solo junto con un registro de reapertura |
-| `order_admin.amount`, `amount_source`, `price_list_id`, `discount_pct` (`migrations/022_flujo.sql:125-126,159-160`) | inmutables desde la aprobación | el precio de toda la orden se congela en el primer paso a producción, también con incorporación «Por trabajos» (DP22; DEC-CAP-36; R-117). Cancelar lo vacía y descancelar lo repone (R-191) |
+| `order_admin.amount`, `amount_source`, `price_list_id`, `discount_pct` (`migrations/022_flujo.sql:125-126,159-160`) | inmutables desde la aprobación | el precio de toda la orden se congela en el único paso a producción, siempre de la orden completa (CAP-03; DP22; DEC-CAP-36; R-117). Cancelar lo vacía y descancelar lo repone (R-191) |
 | `order_admin.incorporation_status` (`migrations/022_flujo.sql:124`) | `pendiente` · `parcial` · `incorporada` | se conserva: alimenta `aceptada`, `en_produccion` y `terminada` |
 | `order_admin.committed_due_date`, `priority` (`migrations/022_flujo.sql:121-122`) | uno por orden; prioridad `normal` por defecto | la fecha compromiso pasa a ser por trabajo (`work_admin`, R-127) y `order_admin.committed_due_date` queda como la más tardía de los trabajos (§5.9). La urgencia es otro dato, por trabajo y sin valor por defecto (`work_versions.urgency_requested` y `work_admin.urgency_pct`, C11, R-130). `priority` **no cambia**: sigue siendo la prioridad de Producción, con su `DEFAULT 'normal'`. Un trabajo urgente pasa antes que cualquier trabajo normal: su urgencia viaja con su UP y Producción ordena la fila (R-234; DEC-CAP-84) |
 | `order_admin.delivered_at` (`migrations/022_flujo.sql:127,161`) | se fija cuando todas las unidades se entregan | se conserva: alimenta `entregada` |
@@ -9240,7 +9241,7 @@ dice dónde las recoge §5.
 | T08 | Por aceptar | Devuelta | devolver | revisor (`ordenes.revisar`) | observaciones, 1 a 4,000 | — | — | `pedido_devuelto` | Inovatech hoy |
 | T09 | Devuelta | Por aceptar | corregir y reenviar | quien capturó, en su contexto | sí, hasta 500 (DP25) | si corrige quien ve precios, ve los recalculados y los acepta al reenviar (R-173, R-233); si corrige el personal o un dentista de la clínica, el precio se oculta a la clínica hasta que el laboratorio guarde | sin demanda de material: nace al aceptar (R-178; DEC-CAP-38); hoy la corrección la vuelve a emitir | `orden_corregida` (como hoy) | Inovatech hoy |
 | T10 | Por aceptar | Aceptada | aceptar | revisor | no; confirmación | no se congela (DP22) | se emite la demanda de material (evento de negocio `orden_enviada`; R-178) | `pedido_aceptado` (reemplaza `orden_aprobada`) | C13, DEC-CAP-38 |
-| T11 | Por aceptar | En producción | aceptar y pasar a producción | revisor | no; confirmación | se congela toda la orden (líneas y total) y nace el cargo único (DEC-CAP-36); se ofrece en toda clínica: solo el laboratorio aprueba cargos (Decisión de David, 2026-10-05) | se emite la demanda de material (R-178; DEC-CAP-38) y se crean las unidades. En «Por trabajos» el revisor elige qué trabajos pasan; los demás quedan aceptados (decisión 5 de cierre, David 2026-10-21) | `pedido_aceptado`, `orden_en_produccion`, `precio_congelado` | C13, DP22, DEC-CAP-36 |
+| T11 | Por aceptar | En producción | aceptar y pasar a producción | revisor | no; confirmación | se congela toda la orden (líneas y total) y nace el cargo único (DEC-CAP-36); se ofrece en toda clínica: solo el laboratorio aprueba cargos (Decisión de David, 2026-10-05) | se emite la demanda de material (R-178; DEC-CAP-38) y se crean las unidades. Pasan todos los trabajos; no se elige *(la elección por trabajo de la decisión 5 de cierre, David 2026-10-21, quedó sustituida por CAP-03, David, 2026-10-30/2026-11-10: siempre la orden completa)* | `pedido_aceptado`, `orden_en_produccion`, `precio_congelado` | C13, DP22, DEC-CAP-36 |
 | T12 | Aceptada | En producción | pasar a producción | revisor | no; confirmación | ídem; no espera ninguna aprobación de la clínica (V-309 retirada, 2026-10-05) | se crean las unidades; la demanda ya se emitió al aceptar (R-178) | `orden_en_produccion`, `precio_congelado` | DP22, DEC-CAP-36 |
 | T13 | Presupuesto | Cancelada | retirar presupuesto | captura o revisor | sí | — | — | `orden_cancelada` | DEC-CAP-37 |
 | T14 | Por aceptar, Devuelta | Cancelada | retirar pedido | clínica que crea pedidos para ese cliente y dentista | sí | sin importe ni saldo (DP7) | sin reservas: la demanda nace al aceptar (R-178; DEC-CAP-38) | `orden_cancelada` | DEC-CAP-37 |
@@ -9271,7 +9272,7 @@ cambia.)*
 | Editar el contenido (laboratorio) | su autor | sí | sí | sí | con motivo | solo fechas e instrucciones comunes | solo la fecha compromiso, con motivo; las instrucciones no cambian (decisión de David, 2026-10-21) | no | no |
 | Guardar cotización (laboratorio con economía) o recotizar (además con `ordenes.revisar`: R-120; DEC-CAP-101) | sí, privada | sí | sí | sí | sí | no (409 `PRECIO_CONGELADO`) | no | no | no |
 | Devolver, aceptar (revisor) | no | no | sí | no | no | no | no | no | no |
-| Pasar a producción (revisor) | no | no | junto con aceptar (T11) | no | sí | trabajos que faltan, en modo «Por trabajos» | no | no | no |
+| Pasar a producción (revisor) | no | no | junto con aceptar (T11) | no | sí | no: la orden entra completa (CAP-03) | no | no | no |
 | Aprobar o rechazar el pedido en la clínica (R-230): **retirado por decisión de David (2026-11-09, CAP-12)** | — | no | no | no | no: la aprobación de importes se retiró (2026-10-05) | no | no | no | no |
 | Solicitar un cambio o la cancelación (clínica) | no | no | no | no | sí | sí | solo un cambio: no se cancela (R-192, V-348) | no | no |
 | Responder una solicitud (laboratorio) | — | — | — | — | sí | sí | sí; la de cancelación solo se rechaza (R-192, V-348) | no | no |
@@ -9413,7 +9414,7 @@ Cada prueba corre contra el servidor y la base; donde aplica, también desde la 
 | AC-FLU-08 | Pedido del personal o de un dentista de la clínica antes de que el laboratorio guarde · pedido del administrador de la clínica o del dentista independiente | Ninguna respuesta del portal trae precios · cada renglón trae el precio del laboratorio y, al enviar, queda la cotización aceptada con quién y cuándo (R-233) |
 | AC-FLU-09 | Aceptar con un trabajo urgente sin porcentaje, un concepto sin precio o un removible sin celda activa | 409 `ACEPTACION_INCOMPLETA` con la lista completa de lo que falta; nada cambia |
 | AC-FLU-10 | Aceptar · aceptar otra vez con la revisión vieja | Queda quién, cuándo, la versión aceptada y la versión de cotización · 409 `REVISION_CAMBIO` |
-| AC-FLU-11 | Recotizar antes · después de pasar a producción · con «Por trabajos», un trabajo que aún no entra | Versión nueva con los precios vigentes, junto a la cotización inicial línea por línea, motivo si cambia el total, y aviso a la clínica con importes · 409 `PRECIO_CONGELADO`; el precio congelado no cambia · 409 `PRECIO_CONGELADO`: la orden completa se congeló en el primer paso |
+| AC-FLU-11 | Recotizar antes · después de pasar a producción · (retirado por CAP-03: un trabajo que aún no entra) | Versión nueva con los precios vigentes, junto a la cotización inicial línea por línea, motivo si cambia el total, y aviso a la clínica con importes · 409 `PRECIO_CONGELADO`; el precio congelado no cambia · (retirado por CAP-03) |
 | AC-FLU-12 | La clínica edita su pedido antes · después de aceptado | Versión nueva; si edita el personal, el precio deja de mostrarse hasta que el laboratorio guarde; si edita quien ve precios, ve los recalculados y los vuelve a aceptar (R-173) · 409 `PEDIDO_ACEPTADO`; la pantalla ofrece «Solicitar cambio» |
 | AC-FLU-13 | Cancelar sin motivo · con motivo · «duplicada» sin la original | Rechazo · Cancelada, sin importe ni saldo, pruebas abiertas cerradas con evento y aviso a la otra parte · rechazo |
 | AC-FLU-14 | Descancelar sin `ordenes.administrar` · con el permiso y motivo · reabrir una orden en producción · corregir una terminada | 403 · vuelve al estado anterior derivado · 409 `TRANSICION_INVALIDA` (restricción en producción aprobada por David, DEC-CAP-71) · 409 `ORDEN_TERMINADA` |
@@ -9967,9 +9968,8 @@ canal, urgencia y fecha.
   compromiso: {lista}. La clínica recibirá el aviso.» Aceptar no congela el precio ni crea el cargo (R-118, R-119), así
   que la confirmación no habla de cobranza; el efecto en cobranza va en «Pasar a producción» (§10.22).
 - «Aceptar y pasar a producción» (T11 de §9.5), con las condiciones de R-171 y R-176, en toda clínica: solo el
-  laboratorio aprueba cargos (Decisión de David, 2026-10-05). Con el modo «Por trabajos», la confirmación lista los
-  trabajos de la orden marcados y el revisor desmarca los que aún no entran; debe quedar al menos uno. Los desmarcados
-  quedan aceptados, sin unidad, y pasan después con «Pasar a producción» *(decisión de David, 2026-10-21)*.
+  laboratorio aprueba cargos (Decisión de David, 2026-10-05). Pasa siempre la orden completa: la confirmación no
+  lista trabajos ni ofrece casillas por trabajo *(CAP-03, David, 2026-10-30/2026-11-10; sustituye la elección por trabajo de la decisión de David, 2026-10-21)*.
 - «Devolver para corrección», con observaciones obligatorias (V-256) y, si hace falta, los trabajos que se corrigen, cada uno con su nota opcional; los demás no cambian (R-169; DEC-CAP-49 b; V-316). Confirmación: «La clínica verá sus observaciones y
   podrá corregir el pedido.»
 
@@ -9986,7 +9986,7 @@ Validaciones: V-250 a V-257.
 | Repetir | Laboratorio, con la autoridad de captura del cliente (R-202) | Trabajos entregados y líneas que se repiten, motivo de catálogo y texto opcional; el dentista puede cambiar dentro del mismo cliente | «Se creará una orden de repetición ligada a {folio}, con el motivo «{motivo}». Se cobra según la regla de ese motivo: {regla}.» | V-280 a V-284, V-351 y V-352 |
 | Duplicar | Quien puede capturar para ese cliente, en el laboratorio o en el portal (R-212b) | — | Abre una captura nueva precargada; no guarda nada | V-224 |
 | Exportar a exocad | Solo personal del laboratorio, con lectura clínica y además el permiso de exportación `ordenes.exportar`; nunca un usuario del portal (DEC-CAP-45 y DEC-CAP-101) | Los trabajos exportables, marcados para elegir; los que no se pueden exportar aparecen sin casilla y con su motivo (R-153, R-154) | El botón lleva el rótulo «pendiente de verificación» mientras no pasen las dos pruebas de R-157. «Se descargará un archivo `.dentalProject` con {n} trabajo(s) de la orden {folio}. Lleva el consultorio y {el nombre del paciente · el folio}. Quedará registrado.» Si la orden cambió después de la última exportación, el detalle muestra: «El último archivo exportado ({fecha}) ya no corresponde a la versión vigente.» Mientras no pasen las dos pruebas, nada se presenta como terminado y las estructuras no se exportan (DEC-CAP-108). | V-300 a V-302 (V-303, retirada) |
-| Pasar a producción | Revisor (`ordenes.revisar`) | En modo «Por trabajos», los trabajos que entran; en «Orden completa», todos | «Pasar a producción {la orden {folio} · los trabajos {lista}}. Su precio quedará fijo para siempre y se crearán sus unidades de producción.» En el primer paso con «Por trabajos», el precio que queda fijo es el de toda la orden, también el de los trabajos que aún no entran (R-117). Para Lab-economía se agrega el efecto en cobranza: en el primer paso nace el cargo único de la orden con el importe congelado (R-119; DEC-CAP-36); su texto lo fija la interfaz con Finanzas. | V-252 (como en aceptar), V-091; `CONFIGURACION_PENDIENTE` sin modo de incorporación |
+| Pasar a producción | Revisor (`ordenes.revisar`) | Todos los trabajos de la orden (CAP-03); no se eligen | «Pasar a producción {la orden {folio}}. Su precio quedará fijo para siempre y se crearán sus unidades de producción.» El precio que queda fijo es el de toda la orden (R-117). Para Lab-economía se agrega el efecto en cobranza: en el primer paso nace el cargo único de la orden con el importe congelado (R-119; DEC-CAP-36); su texto lo fija la interfaz con Finanzas. | V-252 (como en aceptar), V-091; `CONFIGURACION_PENDIENTE` sin modo de incorporación |
 | Cambiar fecha compromiso | Laboratorio (L7), después de aceptar | Trabajo, fecha nueva y motivo de la lista, con texto de hasta 500, obligatorio con «Otro» (R-236) | «La fecha compromiso de {trabajo} pasa de {antes} a {después}. La clínica recibirá el aviso.» | V-054, V-055, V-061, V-325, V-326 |
 | Cambiar la recepción | Laboratorio (L8) | Fecha y motivo (hasta 500) | «La recepción pasa de {antes} a {después}. Las propuestas de fecha se recalculan; las fechas compromiso no cambian solas.» | V-051, V-062 |
 | Guardar cotización · Recotizar | Laboratorio con economía, antes de producción; recotizar exige además `ordenes.revisar` (L6, R-120; DEC-CAP-101) | Muestra la cotización inicial junto a la nueva, línea por línea; pide motivo (hasta 500) al recotizar y siempre que cambie el total (R-115) | Recotizar: «Recotizar la orden {folio} con los precios vigentes. Total anterior {antes}; total nuevo {después}. La clínica verá el precio nuevo.» | V-083, V-090, V-091 |
@@ -10246,9 +10246,9 @@ dice «la pantalla», también se prueba en la interfaz.
 | CA-115 | R-115 | CASO-004 por aceptar, cotizado en 1,100 (cotización inicial); la corona sube a 450 | El laboratorio edita la orden y elige «Guardar cotización» sin motivo y con motivo; después agrega una línea del catálogo y guarda; la clínica intenta recotizar | La pantalla muestra la cotización inicial (1,100) junto a la nueva (1,150), línea por línea, con el total anterior y el nuevo; sin motivo: `MOTIVO_REQUERIDO`; con motivo: versión nueva de la cotización con los precios vigentes; la línea nueva también toma su precio vigente; la cotización inicial se conserva y sigue visible; la clínica recibe 403 | S-28; V-090 |
 | CA-116 | R-116 | CASO-004 visible para el administrador de la clínica en 1,100 | El laboratorio recotiza a 1,150 | El administrador recibe un aviso con las diferencias, «1,100 → 1,150»; el personal no lo recibe; no se pide aprobación de la clínica y la orden puede pasar a producción sin ella | — |
 | CA-233 | R-233 | CASO-004 (corona 1,100) en el portal; el administrador de la clínica, el dentista independiente y el personal | El administrador captura y envía; el independiente guarda un borrador; antes de enviar, sube el precio de la corona a 1,150 y el independiente envía sin volver a ver; el personal envía otro pedido; el laboratorio edita el del administrador | Al enviar, queda la cotización `aceptada_portal` de 1,100 con quién y cuándo, y es la cotización inicial que el laboratorio ve junto a la nueva (R-115); el borrador también guarda la aceptación; con el precio cambiado, 409 `COTIZACION_CAMBIO` con la lista y nada se guarda hasta que acepte los 1,150; el pedido del personal llega sin precio a la vista y sin aceptación; ningún comando del portal lleva importes; el administrador recibe aviso con las diferencias, sin aprobarlas | V-318; AC-FLU-08 |
-| CA-117 | R-117 | CASO-004 en producción; CASO-049 y CASO-050 en una orden con incorporación «Por trabajos» | Se recotiza CASO-004; pasa a producción solo el trabajo de fija; se intenta recotizar el removible | CASO-004: 409 `PRECIO_CONGELADO` y el precio no cambia. En la orden de dos trabajos, el primer paso congela la orden completa: `order_admin.frozen_at` y `order_admin.amount` quedan fijos, y el removible, que aún no entra, ya no se recotiza (409 `PRECIO_CONGELADO`) | S-30; AC-FLU-11 |
+| CA-117 | R-117 | CASO-004 en producción; CASO-049 y CASO-050 en una orden de dos trabajos | Se recotiza CASO-004; pasa a producción la orden completa; se intenta recotizar el removible | CASO-004: 409 `PRECIO_CONGELADO` y el precio no cambia. En la orden de dos trabajos, el paso congela la orden completa: `order_admin.frozen_at` y `order_admin.amount` quedan fijos, los dos trabajos entran a la vez y recotizar el removible se rechaza (409 `PRECIO_CONGELADO`) (CAP-03: escenario «solo la fija» retirado) | S-30; AC-FLU-11 |
 | CA-118 | R-118 | CASO-005 por aceptar | Se acepta; después se recotiza; después pasa a producción | La aceptación queda en `order_reviews` y en `approved_at` (que sigue significando aceptación) sin congelar ni crear cargo; la recotización se permite; al pasar a producción, el congelamiento de toda la orden queda en `order_admin.frozen_at` y nace el cargo | AC-FLU-11 |
-| CA-119 | R-119 | CASO-049 aceptado con un pago de 1,100; incorporación «Orden completa»; una repetición con motivo sin cargo; CASO-049 y CASO-050 en otra orden con incorporación «Por trabajos» | Se acepta; pasa a producción; se acepta la repetición; en la orden «Por trabajos» pasa la fija y después el removible | Aceptar no crea cargo y el pago queda como anticipo sin aplicar; al pasar a producción nace un solo cargo con el importe congelado y su desglose; la repetición sin cargo no crea cargo y dice por qué. Con «Por trabajos», al pasar la fija nace un solo cargo por el importe congelado de toda la orden; al pasar el removible no nace otro (DEC-CAP-36) | §14.13 |
+| CA-119 | R-119 | CASO-049 aceptado con un pago de 1,100; incorporación «Orden completa»; una repetición con motivo sin cargo; CASO-049 y CASO-050 en otra orden de dos trabajos | Se acepta; pasa a producción; se acepta la repetición; en la orden de dos trabajos pasan la fija y el removible a la vez | Aceptar no crea cargo y el pago queda como anticipo sin aplicar; al pasar a producción nace un solo cargo con el importe congelado y su desglose; la repetición sin cargo no crea cargo y dice por qué. En la orden de dos trabajos nace un solo cargo por el importe congelado de toda la orden, en el mismo paso (DEC-CAP-36; CAP-03) | §14.13 |
 | CA-251 | R-251 | Orden de un cliente sin ningún saldo; otro con un cargo por vencer; `comercial.pago_anticipado` vacío y con 10 | Se registra un anticipo exacto antes de producción; uno parcial; uno después; Caja valida, rechaza antes y después de producción | Exacto y sin saldo: el cargo nace con el 10 % y el pago se le aplica primero, aunque después aparezca un adeudo; con saldo al registrar: 422 `ADEUDO`; parcial: 422 `ANTICIPO_NO_CUBRE`; sin %: 422 `SIN_PORCENTAJE`; después de producción: 409 `EN_PRODUCCION`; en ningún rechazo se crea pago; rechazo antes de producción: sin 10 %, pago reversado y aviso; rechazo después: el cargo queda, solo se reversa el pago | — |
 | CA-253 | R-253 | Una clínica en «Volumen» con un cargo vencido; un doctor en «Pago semanal» con y sin saldo; un cliente sin grupo; `comercial.pago_anticipado` vacío y con 10; una orden con anticipo por validar y otra con anticipo validado | Pasan a producción órdenes de cada uno; el cliente con anticipo entra a «Volumen» antes de producción; un cliente pasa de «Pago semanal» a «Volumen» y otro de «Volumen» a sin grupo; se intenta dejar a un cliente en dos grupos; se asigna con y sin el permiso; se agrega o cambia de grupo sin confirmar los días de crédito y luego confirmándolos o cambiándolos; se intenta registrar un anticipo de pronto pago para un cliente de «Volumen»; el administrador de la clínica y el dentista independiente abren la orden en el portal; dos operaciones a la vez: dos asignaciones del mismo cliente, y un cambio de grupo mientras su orden pasa a producción | «Volumen» con 10: el cargo nace con el descuento aunque deba y Recepción no ve el pronto pago; anticipo de pronto pago para «Volumen»: 409; sin confirmar los días de crédito no se guarda, y al guardar quedan los confirmados o cambiados (sin valor de fábrica ni plazo del grupo); en el portal, quienes ven precios ven el descuento, su etiqueta y el total con descuento en pronto pago y en «Volumen»; sin %: sin descuento; con anticipo y entrada a «Volumen»: un solo descuento y el anticipo se aplica como pago; «Pago semanal» y sin grupo: solo pronto pago; los cambios rigen solo para órdenes que pasan después y los cargos ya nacidos no cambian; dos grupos: no se puede, queda uno; sin permiso: 403; cada alta, cambio o baja en bitácora con motivo y aviso a quienes tienen el permiso de asignar grupos; a la vez: una asignación gana y la otra recibe 409, y el cargo corresponde al grupo vigente al pasar, nunca con dos descuentos (decidido el 2026-11-19, por construir) | — |
 | CA-252 | R-252 | Alta de una cuenta propia con «Es técnico con laboratorio propio» | Se captura una orden y se registra su anticipo | Nace la ficha de doctor con el mismo nombre; la orden va a su nombre; se ve «Técnico»; recibe el 10 % como cualquier cliente | — **Retirado (migración 232, David 2026-11-27): el técnico es un dentista más.** |
@@ -10341,7 +10341,7 @@ dice «la pantalla», también se prueba en la interfaz.
 | CA-181 | R-181 | Una orden entregada | Se inserta directo en la base una cancelación y una transición no declarada | El disparador rechaza las dos; cada transición válida deja su fila de historia en la misma transacción | — |
 | CA-182 | R-182 | Órdenes en cada combinación de registros | Se deriva el estado | Se aplica la precedencia de R-182: cancelada sobre todo; borrador y presupuesto; devuelta; por aceptar; entregada; aceptada sin unidades; terminada; en producción. «Cerrada» es solo entregada o cancelada | AC-FLU-01 |
 | CA-183 | R-183 | CASO-049 con una prueba enviada; una orden con 1 de 2 trabajos entregado | Se leen | El estado no cambia; se muestran «Prueba enviada al dentista» y «Entregada en parte, 1 de 2» como indicadores | — |
-| CA-184 | R-184 | CASO-049 y CASO-050 en una orden «Por trabajos», solo la fija en producción | Se abre el detalle | Cada trabajo muestra su estado, su urgencia y su compromiso; el removible se ve aceptado y no queda oculto | AC-FLU-03 |
+| CA-184 | R-184 | CASO-049 y CASO-050 en una orden de dos trabajos, ya en producción *(retirado por CAP-03 el escenario «solo la fija en producción»)* | Se abre el detalle | Cada trabajo muestra su estado, su urgencia y su compromiso; ninguno queda oculto | AC-FLU-03 |
 | CA-185 | R-185 | CASO-001 entregada y CASO-037 cancelada | Cualquier actor edita, sube un archivo, agrega nota interna o prueba, cambia una fecha, exporta o escribe un mensaje; después lee, imprime, archiva, agrupa y repite | Todas las escrituras: 409 `ORDEN_CERRADA`. Leer, imprimir, archivar en la propia vista y agrupar: sí. Repetición: solo desde la entregada | AC-FLU-15; V-270 |
 | CA-186 | R-186 | Cada transición T01 a T21 y dos no listadas (Entregada → Cancelada; Terminada → Cancelada) | Se ejecutan | Cada una deja su evento y su efecto en dinero, producción e inventario de §9.5; la de la entregada da 409 `TRANSICION_INVALIDA` y la de la terminada 409 `ORDEN_TERMINADA` (V-348: una orden terminada no se cancela); la pantalla no ofrece ninguna; quien no tiene permiso recibe 403 antes que estos 409 (decisión 36 de cierre, David 2026-10-21) | §9.5; V-012; V-348 |
 | CA-187 | R-187 | Una orden en cada estado de §9.6 | Cada actor lee sus acciones permitidas (`allowed_actions` en cada orden) y ejecuta las demás | Las acciones permitidas coinciden con la tabla y la pantalla solo ofrece esas (decisión 37 de cierre, David 2026-10-21); sin permiso responde 403 «No autorizado» antes que cualquier 409 o 422, sin revelar el estado (decisión 36 de cierre, David 2026-10-21); con permiso y estado que no lo admite, 409 | §9.6 |
@@ -11209,9 +11209,9 @@ un archivo compartido, descríbelo en tu informe (archivo, cambio y motivo) en l
 - **Hoy:** importe y una línea por trabajo se congelan al APROBAR, no al incorporar (`src/modulos/tablero-ordenes.js:215-229`;
   disparador `guard_order_admin`, `migrations/022_flujo.sql:154-162` — «El importe congelado y la aprobación no cambian una vez
   fijados»). La línea no guarda nombre, unidad ni origen (`migrations/022_flujo.sql:217-226`; inovatech-modelo-H9). Incorporar es
-  otro comando (`src/modulos/tablero-ordenes.js:278`) y puede ser por trabajos (`src/modulos/tablero-ordenes.js:256`). [O]
+  otro comando (`src/modulos/tablero-ordenes.js:278`) y tiene `por_trabajos` solo como valor técnico sin pantalla (`src/modulos/tablero-ordenes.js:256`; CAP-03). [O]
 - **Pedir a:** núcleo de Órdenes (tablero e incorporación): mover el punto de congelamiento a la primera incorporación, que
-  congela la orden completa también con «Por trabajos», y completar la línea congelada (§5.8; R-114). El cargo nace en ese
+  congela la orden completa (siempre, CAP-03), y completar la línea congelada (§5.8; R-114). El cargo nace en ese
   mismo comando (R-119; DEC-CAP-36).
 
 **Una sola promesa por trabajo** · regla R-128
@@ -11298,7 +11298,7 @@ un archivo compartido, descríbelo en tu informe (archivo, cambio y motivo) en l
   (`migrations/024_cxc.sql:38` — `charges_one_per_order`) y su importe es positivo (`migrations/024_cxc.sql:29`); los
   anticipos se aplican al nacer el cargo. [O]
 - **Pedir a:** Finanzas: mover `crearCargoDeOrden` al comando que pasa la orden a producción y congela su importe; aceptar
-  no crea cargo; un solo cargo por orden, también con «Por trabajos»; los anticipos esperan sin aplicar hasta que nace
+  no crea cargo; un solo cargo por orden; los anticipos esperan sin aplicar hasta que nace
   (DEC-CAP-36, Decisión de David, 2026-10-04).
 
 **Una orden cancelada no deja importe ni saldo** · regla R-194
@@ -12047,7 +12047,7 @@ requisito, no como pregunta»). No llevan ficha propia: las fichas aprobadas las
   DEC-CAP-58 y DEC-CAP-59 siguen por hacer con el laboratorio piloto.
 
 **DEC-CAP-36 [M] · Momento del cargo frente al congelamiento al pasar a producción**
-- **Decisión: aprobada por David (2026-10-04).** El cargo nace al pasar a producción, con el importe congelado; aceptar no crea cargo. Antes de producción, el laboratorio edita la orden (agrega o cambia conceptos del catálogo, descuentos y recargo de urgencia) viendo la cotización inicial junto a la nueva, línea por línea, y guarda con el catálogo, los precios, los descuentos y el recargo vigentes en una versión nueva; si el total cambia, indica el motivo (R-115). Con incorporación «Por trabajos», la orden se congela completa en el primer paso a producción y hay un solo cargo por orden (R-117 y R-119). Desde producción nada se recotiza (409 `PRECIO_CONGELADO`). La clínica nunca cotiza.
+- **Decisión: aprobada por David (2026-10-04).** El cargo nace al pasar a producción, con el importe congelado; aceptar no crea cargo. Antes de producción, el laboratorio edita la orden (agrega o cambia conceptos del catálogo, descuentos y recargo de urgencia) viendo la cotización inicial junto a la nueva, línea por línea, y guarda con el catálogo, los precios, los descuentos y el recargo vigentes en una versión nueva; si el total cambia, indica el motivo (R-115). La orden se congela completa en el paso a producción y hay un solo cargo por orden (R-117 y R-119); con «Por trabajos» (sustituido por CAP-03, David, 2026-10-30/2026-11-10: siempre la orden completa) era igual en el primer paso. Desde producción nada se recotiza (409 `PRECIO_CONGELADO`). La clínica nunca cotiza.
 - **Pregunta:** El acuerdo del 2026-10-02 dice que el cargo nace al aprobar, con el importe congelado. DP22 dice que el
   precio se congela al pasar a producción y que antes solo el laboratorio vuelve a cotizar. En Inovatech aprobar y pasar a
   producción pueden ser dos pasos, y la incorporación puede ser por trabajos. ¿El cargo nace al pasar a producción, con el

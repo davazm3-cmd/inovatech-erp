@@ -15,7 +15,8 @@ import {
   useRecargaAlCambiar, useVersionVigente,
 } from './shared';
 
-// Estaciones y líneas de producción (API del módulo Rutas: /produccion/estaciones y /produccion/lineas). Las estaciones
+// Estaciones y líneas de producción (API del módulo Rutas: /produccion/estaciones y /produccion/lineas); este es el único lugar
+// donde se editan (SPEC-PRODUCCION D-P5). Las estaciones
 // son comunes a todas las líneas; el «flujo por tipo de trabajo» es la secuencia de nodos de la ruta publicada de cada
 // línea y se edita en Producción → Rutas de producción (borrador, validación y publicación), no aquí.
 const TIPOS = { operativa: 'Operativa', calidad: 'Calidad', entrega: 'Entrega' };
@@ -213,8 +214,8 @@ function FlujoPorLinea({ rutas, estaciones, onNavigateModule }) {
         {/* AUD-65: solo a quien puede abrir Producción › Rutas de producción. */}
         {onNavigateModule && puedeAbrir('produccion', 'rutas', can) && (
           <Button size="sm" variant="outline" className="h-7 gap-1.5 text-[11px]" onClick={() => onNavigateModule('produccion', 'rutas')}
-            title="Las rutas se editan en Producción, pestaña «Rutas de producción»">
-            Abrir Producción <ExternalLink className="h-3 w-3" />
+            title="El flujo de cada línea se edita en Producción › Rutas de producción">
+            Abrir Rutas de producción <ExternalLink className="h-3 w-3" />
           </Button>
         )}
       </div>

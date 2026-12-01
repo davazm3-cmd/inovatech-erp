@@ -63,22 +63,22 @@ const EJEMPLOS = {
   'notificaciones.canales': { panel: true, correo: false, push: false },
   'seguridad.privacidad': { retencion_anios: 3, anonimizar_pacientes: false, permitir_exportacion: true },
   'destajo.tarifas': { vigente_desde: '2026-07-01', tarifas: [
-    { estacion: 'escaneo', linea: 'fija', nodo: null, responsable: '22', colaborador: '9' },
-    { estacion: 'diseno', linea: 'implanto', nodo: 'diseno-cad', responsable: '60.50', colaborador: null },
+    { estacion: 'escaneo', linea: 'fija', nodo: null, tarifa: '22' },
+    { estacion: 'diseno', linea: 'implanto', nodo: 'diseno-cad', tarifa: '60.50' },
   ] },
   'destajo.reglas_especialidad': {
-    vigente_desde: '2026-07-01', complejidad_por_defecto: 'simple', multiplicadores: { simple: '1.00', media: '1.15', alta: '1.30' }, porcentaje_colaborador_default: '30',
-    por_linea: { implanto: { multiplicadores: { simple: '1.00', media: '1.20', alta: '1.40' } }, removible: { porcentaje_colaborador_default: '25' } },
+    vigente_desde: '2026-07-01', complejidad_por_defecto: 'simple', multiplicadores: { simple: '1.00', media: '1.15', alta: '1.30' },
+    por_linea: { implanto: { multiplicadores: { simple: '1.00', media: '1.20', alta: '1.40' } } },
   },
   'destajo.reglas_empleado': { aplicacion: 'advertir', reglas: [
-    { staff_id: UUID_A, rol: 'responsable', estaciones: ['diseno', 'produccion'], complejidad_base: 'media' },
-    { staff_id: UUID_B, rol: 'colaborador', estaciones: [], complejidad_base: null },
+    { staff_id: UUID_A, estaciones: ['diseno', 'produccion'], complejidad_base: 'media' },
+    { staff_id: UUID_B, estaciones: [], complejidad_base: null },
   ] },
   'destajo.ajustes': { vigente_desde: '2026-07-01', reglas: [
-    { codigo: 'bono-alta', etiqueta: 'Bono por prioridad alta', descripcion: 'Suma al pago de la estación cuando la orden es de prioridad alta.', tipo: 'bono',
-      condicion: 'prioridad_alta', porcentaje: '10', aplica_a: 'todos', activo: true },
+    { codigo: 'retrabajo', etiqueta: 'Retrabajo imputable', descripcion: 'Descuenta del pago de la estación cuando la participación lleva la marca de retrabajo imputable.', tipo: 'penalizacion',
+      condicion: 'marca_penalizacion_retrabajo', porcentaje: '10', activo: false },
     { codigo: 'repeticion', etiqueta: 'Repetición de estación (decisión pendiente)', descripcion: null, tipo: 'penalizacion', condicion: 'repeticion',
-      porcentaje: '0', aplica_a: 'todos', activo: false },
+      porcentaje: '0', activo: false },
   ] },
   'destajo.reglas_estacion': { vigente_desde: '2026-07-01', evidencia: 'declarada', pagar_parcial: false, redondeo: 'entero', tiempo_como_trabajo: false },
   'nomina.politica': { separar_calculo_y_aprobacion: false, separar_aprobacion_y_pago: true, prohibir_autoajuste: true, separar_ajuste_y_aprobacion: true,
@@ -94,7 +94,7 @@ const EJEMPLOS = {
   'logistica.alertas': { horas_bulto_sin_ubicar: 4, horas_en_ruta_sin_acuse: 8, horas_efectivo_en_custodia: 24, horas_riesgo_entrega: 6, dias_recoleccion_sin_vincular: 1 },
   'logistica.transito': { minutos_por_zona: { norte: 95, centro: 40, sur: 120 }, minutos_por_defecto: null },
   'inventario.costeo': { metodo: 'promedio_ponderado', moneda: 'MXN' },
-  'inventario.caducidad': { ventana_dias: 90, umbral_critico_dias: 30, categorias_sin_caducidad: [] },
+  'inventario.caducidad': { categorias_sin_caducidad: ['aleaciones'] },
   'inventario.reservas': { dias_sin_avance: 15 },
   'inventario.reorden': { dias_historial_consumo: 30, critico_pct_minimo: 50 },
   'inventario.conteos': { requiere_aprobacion: true, aprobador_distinto: false, tolerancia_pct: 0, conteo_ciego: false },
@@ -111,7 +111,7 @@ const EJEMPLOS = {
     { categoria: null, articulo: 'SKU-ZIR-DISCO', criterio: 'Disco sellado (ejemplo)', requiere_evaluacion: false, metodo_medicion: 'conteo' },
   ] },
   'inteligencia.tablero': {
-    periodo_default: 'mes', ventana_clientes_activos_dias: 90, muestra_minima: 5, dias_por_caducar: 90, semanas_base_pronostico: 4, cobertura_minima_pct: 90,
+    periodo_default: 'mes', ventana_clientes_activos_dias: 90, muestra_minima: 5, semanas_base_pronostico: 4, cobertura_minima_pct: 90,
     umbrales: { retrabajo_wip_pct: 5, tasa_retrabajo_linea_pct: { advertencia: 0, critico: 20 }, precision_pronostico_pct: { buena: 95, aceptable: 90 }, capacidad_libre_minima_up: 10 },
   },
   'inteligencia.alertas': {
@@ -200,12 +200,12 @@ test('la validación de cliente rechaza lo que el servidor rechazaría (sin envi
 
   // Dinero como texto, fechas y filas únicas (destajo).
   const tarifas = EJEMPLOS['destajo.tarifas'];
-  assert.deepEqual(Object.keys(errores('destajo.tarifas', { ...tarifas, vigente_desde: '2026-02-30', tarifas: [{ ...tarifas.tarifas[0], responsable: '22.123456' }, tarifas.tarifas[0]] })).sort(),
-    ['tarifas[0].responsable', 'tarifas[1]', 'vigente_desde'], 'fecha imposible, importe con demasiados decimales y tarifa repetida');
-  assert.deepEqual(Object.keys(errores('destajo.reglas_especialidad', { ...EJEMPLOS['destajo.reglas_especialidad'], porcentaje_colaborador_default: '120' })), ['porcentaje_colaborador_default']);
+  assert.deepEqual(Object.keys(errores('destajo.tarifas', { ...tarifas, vigente_desde: '2026-02-30', tarifas: [{ ...tarifas.tarifas[0], tarifa: '22.123456' }, tarifas.tarifas[0]] })).sort(),
+    ['tarifas[0].tarifa', 'tarifas[1]', 'vigente_desde'], 'fecha imposible, importe con demasiados decimales y tarifa repetida');
+  assert.deepEqual(Object.keys(errores('destajo.reglas_especialidad', { ...EJEMPLOS['destajo.reglas_especialidad'], multiplicadores: { simple: '1.00', media: 'x', alta: '1.30' } })), ['multiplicadores.media']);
   const empleados = EJEMPLOS['destajo.reglas_empleado'];
   assert.deepEqual(Object.keys(errores('destajo.reglas_empleado', { ...empleados, reglas: [empleados.reglas[0], { ...empleados.reglas[1], staff_id: UUID_A }] })), ['reglas[1]'], 'una regla por persona');
-  assert.deepEqual(Object.keys(errores('destajo.ajustes', { ...EJEMPLOS['destajo.ajustes'], reglas: [{ ...EJEMPLOS['destajo.ajustes'].reglas[0], codigo: 'Bono X' }] })), ['reglas[0].codigo']);
+  assert.deepEqual(Object.keys(errores('destajo.ajustes', { ...EJEMPLOS['destajo.ajustes'], reglas: [{ ...EJEMPLOS['destajo.ajustes'].reglas[0], codigo: 'Retrabajo X' }] })), ['reglas[0].codigo']);
   assert.deepEqual(Object.keys(errores('nomina.politica', { ...EJEMPLOS['nomina.politica'], metodos_pago: [] })), ['metodos_pago'], 'al menos un método de pago');
   // «Tiempo como trabajo» es un valor fijo: el formulario siempre envía false.
   const est = seccion('destajo.reglas_estacion');
@@ -223,8 +223,10 @@ test('la validación de cliente rechaza lo que el servidor rechazaría (sin envi
   for (const limites of [[30, 30, 90], [], [30, 'x'], [0, 30]]) assert.deepEqual(Object.keys(errores('finanzas.aging', { limites_dias: limites })), ['limites_dias'], JSON.stringify(limites));
   const { otros: _otros, ...sinOtros } = EJEMPLOS['finanzas.estimaciones_flujo'].material_pct_por_linea;
   assert.deepEqual(Object.keys(errores('finanzas.estimaciones_flujo', { ...EJEMPLOS['finanzas.estimaciones_flujo'], material_pct_por_linea: sinOtros })), ['material_pct_por_linea']);
-  // Inventarios: el umbral crítico no supera la ventana de caducidad.
-  assert.deepEqual(Object.keys(errores('inventario.caducidad', { ventana_dias: 30, umbral_critico_dias: 40 })), ['umbral_critico_dias']);
+  // Inventarios (CX-01): sin ventana ni umbral de caducidad (el servidor rechaza campos ajenos y categorías repetidas).
+  assert.deepEqual(seccion('inventario.caducidad').fields.map((f) => f.id), ['categorias_sin_caducidad']);
+  assert.equal(registrados.get('inventario.caducidad').esquema.safeParse({ categorias_sin_caducidad: ['a', 'a'] }).success, false);
+  assert.equal(registrados.get('inventario.caducidad').esquema.safeParse({ ventana_dias: 90, categorias_sin_caducidad: [] }).success, false);
   // Inteligencia: rango de inactividad inexistente, rangos con hueco y rango abierto que no es el último.
   const alertas = EJEMPLOS['inteligencia.alertas'];
   assert.deepEqual(Object.keys(errores('inteligencia.alertas', { ...alertas, reglas: { ...alertas.reglas, clientes_inactivos: { ...alertas.reglas.clientes_inactivos, rango: 'x' } } })),

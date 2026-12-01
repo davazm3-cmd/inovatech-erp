@@ -44,7 +44,7 @@ test('CA-131: solo la UP del trabajo urgente es urgente en Destajo; la prioridad
  // La prioridad de la orden no decide: la dejamos 'normal' y la del trabajo manda.
  await directo("UPDATE order_admin SET priority='normal' WHERE laboratory_id=$1 AND order_id=$2",[config.labId,f.id]);
  for(const u of units){
-  const r=await http.post(coord,`/api/v1/produccion/unidades/${u.id}/avance`,{expected_revision:u.revision,participacion:{responsable_staff_id:resp,colaboradores:[],evidencia:true,completitud:'completa',tiempo_min:20}});
+  const r=await http.post(coord,`/api/v1/produccion/unidades/${u.id}/avance`,{expected_revision:u.revision,participacion:{staff_id:resp,evidencia:true,completitud:'completa',tiempo_min:20}});
   assert.equal(r.status,200,JSON.stringify(r.body));
  }
  const rows=(await owner.query('SELECT unit_id,priority FROM piecework_participations WHERE laboratory_id=$1 AND order_id=$2',[config.labId,f.id])).rows;

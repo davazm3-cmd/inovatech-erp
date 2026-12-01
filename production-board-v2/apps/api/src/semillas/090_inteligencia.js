@@ -25,7 +25,7 @@ const ESTRATEGIAS = [
 export async function sembrar(c, config) {
   const lab = config.labId;
   await ajuste(c, config, 'inteligencia.tablero', {
-    periodo_default: 'mes', ventana_clientes_activos_dias: 90, muestra_minima: 5, dias_por_caducar: 90, semanas_base_pronostico: 4, cobertura_minima_pct: 90,
+    periodo_default: 'mes', ventana_clientes_activos_dias: 90, muestra_minima: 5, semanas_base_pronostico: 4, cobertura_minima_pct: 90,
     umbrales: {retrabajo_wip_pct: 5, tasa_retrabajo_linea_pct: {advertencia: 0, critico: 20}, precision_pronostico_pct: {buena: 95, aceptable: 90}, capacidad_libre_minima_up: 10},
   }, `${EJEMPLO}. Las semanas base del pronóstico (4) son un parámetro de ejemplo del método de media semanal.`);
   await ajuste(c, config, 'inteligencia.alertas', {

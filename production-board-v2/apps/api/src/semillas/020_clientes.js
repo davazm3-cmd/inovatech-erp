@@ -112,12 +112,13 @@ export async function sembrar(c, config) {
     }
     await c.query('INSERT INTO customer_dentists(laboratory_id,customer_id,dentist_id) VALUES($1,$2,$3)', [lab, customer, id]);
   }
-  // Doctor independiente de ejemplo con laboratorio propio (el técnico es un dentista más, migración 232); su ficha de doctor lleva su mismo nombre.
+  // Cliente tipo «laboratorio» de ejemplo (CX-09, 2026-11-28): dentista con fresadora y laboratorio propio que solo pide el diseño; su ficha
+  // de doctor lleva su mismo nombre. Solo segmenta: sin lista de precios ni segmento de precio propios.
   {
     const id = sid('dentista:TEC-01'), customer = sid('cliente:TEC-01'), name = 'Dr. Ramiro Ejemplo';
     await c.query('INSERT INTO dentists(laboratory_id,id,display_name) VALUES($1,$2,$3)', [lab, id, name]);
     await c.query(`INSERT INTO dentist_profiles(laboratory_id,dentist_id,code,phone,email,preferred_channel) VALUES($1,$2,'TEC-01','+52 00 0000 3099','tecnico1@example.invalid','whatsapp')`, [lab, id]);
-    await c.query("INSERT INTO customers(laboratory_id,id,kind,display_name) VALUES($1,$2,'independent_dentist',$3)", [lab, customer, name]);
+    await c.query("INSERT INTO customers(laboratory_id,id,kind,display_name) VALUES($1,$2,'laboratorio',$3)", [lab, customer, name]);
     await c.query(`INSERT INTO customer_profiles(laboratory_id,customer_id,code,status,phone,email,preferred_channels,credit_days,site_id,zone_code)
       VALUES($1,$2,'TEC-01','activo','+52 00 0000 4099','tecnico1@example.invalid','{whatsapp}',15,$3,'centro')`, [lab, customer, sid('sede:centro')]);
     await c.query("INSERT INTO customer_portal_settings(laboratory_id,customer_id,visibility) VALUES($1,$2,ARRAY['ordenes','estado_cuenta'])", [lab, customer]);

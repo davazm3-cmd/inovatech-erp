@@ -25,7 +25,7 @@ const algunoDe = (...opciones) => Object.freeze({length: opciones.length, opcion
   some: tiene => opciones.some(o => (Array.isArray(o) ? o.every(tiene) : tiene(o)))});
 
 // La prioridad solo es normal o alta (David, 2026-11-18): no hay condición de orden urgente.
-export const CONDICIONES_AJUSTE = ['prioridad_alta', 'marca_bono_calidad', 'marca_penalizacion_retrabajo', 'marca_penalizacion_nc', 'repeticion'];
+export const CONDICIONES_AJUSTE = ['prioridad_alta', 'marca_penalizacion_retrabajo', 'marca_penalizacion_nc', 'repeticion'];
 // Reglas de cuatro ojos de la política de nómina (AUD-09; la quinta es de AUD-23), con el texto que las nombra en pantalla, en los
 // rechazos y en la bitácora. Vienen encendidas: una clave ausente cuenta como encendida (src/dominio/destajo.js, reglaActiva).
 export const CUATRO_OJOS = Object.freeze({
@@ -44,40 +44,39 @@ export const PROTEGIDAS_AL_APAGAR = Object.freeze({...CUATRO_OJOS, separar_calcu
 
 export const AMBITOS = {
   // Tarifa por unidad de pago (pieza) por estación × línea, con excepción opcional por nodo de ruta. La complejidad
-  // entra por su multiplicador (destajo.reglas_especialidad). `colaborador` es la tarifa de referencia del prototipo:
-  // NO interviene mientras el reparto entre colaboradores sea por porcentaje (decisión pendiente R-DES-05).
+  // entra por su multiplicador (destajo.reglas_especialidad).
+  // Una persona cobra la estación completa: sin responsable ni colaborador (laboratorio, 2026-11-24, PAG-01).
   'destajo.tarifas': {modulo: 'destajo', titulo: 'Tarifas de destajo', leer: LEER, escribir: ESCRIBIR,
     esquema: z.strictObject({
       vigente_desde: fecha,
-      tarifas: z.array(z.strictObject({estacion: codigo, linea: codigo, nodo: nodo.nullable(), responsable: dinero, colaborador: dinero.nullable()})).max(600),
+      tarifas: z.array(z.strictObject({estacion: codigo, linea: codigo, nodo: nodo.nullable(), tarifa: dinero})).max(600),
     }).refine(v => unico(v.tarifas, t => `${t.estacion}|${t.linea}|${t.nodo ?? ''}`), 'tarifa repetida para la misma estación, línea y nodo')},
   // Multiplicadores de complejidad (globales y, si se indica, por línea/especialidad), complejidad que se usa cuando la
-  // participación no la indica y porcentaje de colaborador que se propone cuando no se captura uno explícito.
+  // participación no la indica.
   'destajo.reglas_especialidad': {modulo: 'destajo', titulo: 'Reglas por especialidad', leer: LEER, escribir: ESCRIBIR,
     esquema: z.strictObject({
       vigente_desde: fecha,
       complejidad_por_defecto: complejidad,
       multiplicadores,
-      porcentaje_colaborador_default: porcentaje,
-      por_linea: z.record(codigo, z.strictObject({multiplicadores: multiplicadores.optional(), porcentaje_colaborador_default: porcentaje.optional()})),
+      por_linea: z.record(codigo, z.strictObject({multiplicadores: multiplicadores.optional()})),
     })},
-  // Dónde puede ser responsable cada persona y su complejidad habitual. No es un permiso de acceso: al registrar o
+  // Dónde puede trabajar cada persona y su complejidad habitual. No es un permiso de acceso: al registrar o
   // corregir una participación se advierte (o se bloquea, según `aplicacion`) si alguien queda fuera de su regla.
   'destajo.reglas_empleado': {modulo: 'destajo', titulo: 'Reglas por empleado', leer: LEER, escribir: ESCRIBIR,
     esquema: z.strictObject({
       aplicacion: z.enum(['advertir', 'bloquear']),
-      reglas: z.array(z.strictObject({staff_id: uuid, rol: z.enum(['responsable', 'colaborador']), estaciones: z.array(codigo).max(30),
+      reglas: z.array(z.strictObject({staff_id: uuid, estaciones: z.array(codigo).max(30),
         complejidad_base: complejidad.nullable()})).max(500),
     }).refine(v => unico(v.reglas, r => r.staff_id), 'una regla por persona')},
-  // Bonos y penalizaciones porcentuales sobre el monto de cada línea. La condición es un hecho registrado (prioridad de
+  // Penalizaciones porcentuales sobre el monto de cada línea (el laboratorio no tiene bonos de producción: PAG-01). La condición es un hecho registrado (prioridad de
   // la orden, marca de la participación o repetición del nodo); su imputación automática desde Calidad está pendiente.
-  'destajo.ajustes': {modulo: 'destajo', titulo: 'Bonos y penalizaciones de destajo', leer: LEER, escribir: ESCRIBIR,
+  'destajo.ajustes': {modulo: 'destajo', titulo: 'Penalizaciones de destajo', leer: LEER, escribir: ESCRIBIR,
     esquema: z.strictObject({
       vigente_desde: fecha,
       reglas: z.array(z.strictObject({
         codigo: z.string().regex(/^[a-z][a-z0-9-]{1,40}$/), etiqueta: z.string().trim().min(1).max(120), descripcion: z.string().trim().max(300).nullable(),
-        tipo: z.enum(['bono', 'penalizacion']), condicion: z.enum(CONDICIONES_AJUSTE), porcentaje,
-        aplica_a: z.enum(['todos', 'responsable', 'colaboradores']), activo: z.boolean(),
+        tipo: z.literal('penalizacion'), condicion: z.enum(CONDICIONES_AJUSTE), porcentaje,
+        activo: z.boolean(),
       })).max(50),
     }).refine(v => unico(v.reglas, r => r.codigo), 'código de regla repetido')},
   // Comportamiento del cálculo (Configuración → «Reglas por estación»): qué evidencia hace pagable una participación,

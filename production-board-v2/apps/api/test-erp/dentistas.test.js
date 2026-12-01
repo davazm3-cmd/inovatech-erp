@@ -438,6 +438,34 @@ test('doctores: alta con cuenta independiente, edición, preferencias y polític
   }
 });
 
+test('CX-09: cuenta propia de tipo «laboratorio»: solo segmenta (la ficha existe y no hay reglas comerciales propias) y se filtra aparte', async () => {
+  const nombre = `Dr. Fresadora ${sufijo()} · SINTÉTICO`;
+  const body = {nombre, codigo: `TLAB-${sufijo()}`, clinicas: [], cuenta_independiente: {nombre: `Laboratorio ${nombre}`, estado: 'activo', tipo: 'laboratorio'}};
+  assert.equal((await http.post(S.recepcion, '/api/v1/dentistas/doctores', {...body, cuenta_independiente: {...body.cuenta_independiente, tipo: 'clinica'}})).status, 400);
+  const antes = (await http.get(S.recepcion, '/api/v1/dentistas/resumen')).body;
+  const r = await http.post(S.recepcion, '/api/v1/dentistas/doctores', body);
+  assert.equal(r.status, 201, JSON.stringify(r.body));
+  const cuenta = r.body.customer_id;
+  assert.equal((await owner.query('SELECT kind FROM customers WHERE laboratory_id=$1 AND id=$2', [lab, cuenta])).rows[0].kind, 'laboratorio');
+  // Decisión de David (2026-11-30): solo etiqueta; cuenta aparte en los indicadores y fuera de «independientes».
+  const despues = (await http.get(S.recepcion, '/api/v1/dentistas/resumen')).body;
+  assert.equal(despues.laboratorios, antes.laboratorios + 1);
+  assert.equal(despues.independientes, antes.independientes, 'no se suma a independientes');
+  assert.equal(despues.doctores.independientes, antes.doctores.independientes);
+  const dInd = await http.get(S.recepcion, '/api/v1/dentistas/doctores?cliente=independientes&limit=100');
+  assert.equal(dInd.status, 200);
+  assert.ok(!JSON.stringify(dInd.body).includes(r.body.dentist_id), 'doctores independientes no incluye al del laboratorio');
+  const hInd = await http.get(S.recepcion, '/api/v1/dentistas/historial?cliente=independientes&limit=100');
+  assert.equal(hInd.status, 200);
+  assert.ok(!JSON.stringify(hInd.body).includes(cuenta));
+  const lab_ = await http.get(S.recepcion, '/api/v1/dentistas/clientes?tipo=laboratorio&limit=100');
+  assert.equal(lab_.status, 200);
+  assert.ok(lab_.body.items.some(x => x.id === cuenta && x.tipo === 'laboratorio'));
+  assert.ok(lab_.body.items.every(x => x.tipo === 'laboratorio'));
+  const clin = await http.get(S.recepcion, '/api/v1/dentistas/clientes?tipo=clinica&limit=100');
+  assert.ok(!clin.body.items.some(x => x.id === cuenta), 'no aparece entre las clínicas');
+});
+
 test('notas y alertas: append-only, permiso dentistas.notas y resolución única', async () => {
   const id = await crearClinica();
   const doc = await dentistaPorCodigo('DOC-002');
@@ -590,12 +618,19 @@ test('archivos (049, REQ-23): el rechazo por tamaño viene de la política por t
   }
 });
 
-test('archivos: solo la subida admite cuerpos binarios grandes; en otra ruta y sin sesión, 1 MiB se rechaza con 413 sin procesarse', async () => {
+test('archivos: solo la subida admite cuerpos binarios grandes; en otra ruta, 1 MiB se rechaza con 413 y sin sesión con 401, sin procesarse', async () => {
   // El lector application/octet-stream de la subida no debe ampliar el límite del cuerpo del resto de la API (256 KiB).
-  const r = await app.inject({method: 'POST', url: '/api/v1/inventario/consumos', payload: Buffer.alloc(1048576, 0x20),
-    headers: {'content-type': 'application/octet-stream'}});
+  const cuerpo = Buffer.alloc(1048576, 0x20);
+  const r = await app.inject({method: 'POST', url: '/api/v1/inventario/consumos', payload: cuerpo,
+    headers: {'content-type': 'application/octet-stream', cookie: `innovatech_session=${S.admin.token}`, origin: config.origin,
+      'x-csrf-token': S.admin.csrf}});
   assert.equal(r.statusCode, 413, r.body);
   assert.equal(JSON.parse(r.body).code, 'SOLICITUD_DEMASIADO_GRANDE');
+  // Sin sesión, la ruta la rechaza antes de leer el cuerpo (exigir sesión en el filtro de rutas, David, 2026-11-28).
+  const sin = await app.inject({method: 'POST', url: '/api/v1/inventario/consumos', payload: cuerpo,
+    headers: {'content-type': 'application/octet-stream'}});
+  assert.equal(sin.statusCode, 401, sin.body);
+  assert.equal(JSON.parse(sin.body).code, 'SESION_REQUERIDA');
 });
 
 test('historial y estadísticas derivados de órdenes reales; cursores ligados a sus filtros', async () => {

@@ -93,7 +93,7 @@ const limitParam=z.coerce.number().int().min(1).max(50).optional().default(20);
 
 export function registerRecepcion(app,pool,config,{afterReceptionMovement,clock}={}) {
  const runCommand=commandRunner(pool,config);
- app.post('/api/v1/inventario/recepciones',(req,reply)=>{
+ app.post('/api/v1/inventario/recepciones',{config:{acceso:{sesion:'inventario.recibir en authorize del comando'}}},(req,reply)=>{
   const body=parse(receptionBody,req.body),key=parse(uuid,req.headers['idempotency-key']);
   // Forma antes de tocar la base: cantidades textuales exactas y sin líneas repetidas.
   try {
@@ -175,7 +175,7 @@ export function registerRecepcion(app,pool,config,{afterReceptionMovement,clock}
 
  // Recuperación de la intención PROPIA: identidad completa (laboratorio, actor de la sesión, clave).
  // `unknown` no demuestra que la petición haya terminado; `closed` es un cierre sin recepción.
- app.get('/api/v1/inventario/recepciones/intenciones/:operationId',(req,reply)=>readOnly(pool,async c=>{
+ app.get('/api/v1/inventario/recepciones/intenciones/:operationId',{config:{acceso:{sesion:'inventario.recibir, solo operaciones del actor'}}},(req,reply)=>readOnly(pool,async c=>{
   const key=parse(uuid,req.params.operationId);
   const auth=await authFor(c,config,req.cookies.innovatech_session);
   if(!labScope(auth,RECEIVE)) throw new ApiError(403,'NO_AUTORIZADO');
@@ -192,7 +192,7 @@ export function registerRecepcion(app,pool,config,{afterReceptionMovement,clock}
  // Cierre explícito e idempotente de la clave propia sin payload. Comparte el bloqueo de identidad
  // con el trigger de operations: una petición tardía con esa clave queda rechazada para siempre.
  // Nunca cancela una recepción confirmada: si existe resultado, lo devuelve.
- app.post('/api/v1/inventario/recepciones/intenciones/:operationId/cerrar',async req=>{
+ app.post('/api/v1/inventario/recepciones/intenciones/:operationId/cerrar',{config:{acceso:{sesion:'inventario.recibir, solo operaciones del actor'}}},async req=>{
   const key=parse(uuid,req.params.operationId),body=parse(closeBody,req.body);
   const c=await pool.connect();
   try {
@@ -224,7 +224,7 @@ export function registerRecepcion(app,pool,config,{afterReceptionMovement,clock}
  });
 
  // Q1. Catálogo seleccionable: SKU activos (búsqueda y cursor por código) y almacenes activos.
- app.get('/api/v1/inventario/recepcion/catalogo',req=>readOnly(pool,async c=>{
+ app.get('/api/v1/inventario/recepcion/catalogo',{config:{acceso:{sesion:'inventario.recibir (el manejador)'}}},req=>readOnly(pool,async c=>{
   // D1: el cursor ya no transporta el código (skus.code es text sin máximo): es el formato opaco de
   // este módulo, [sku_id del último elemento, huella de la consulta], ligado a q. El código de
   // continuación se resuelve aquí, en la misma transacción; el orden por código no cambia. Un cursor
@@ -248,7 +248,7 @@ export function registerRecepcion(app,pool,config,{afterReceptionMovement,clock}
  // Q2. Lotes del SKU con sus datos persistidos, existencia física en el almacén y si se pueden recibir.
  // Paginados y estables por (vencimiento, con los sin fecha al final; código; id). Límite por
  // petición; el cursor queda ligado al SKU y al almacén de la consulta.
- app.get('/api/v1/inventario/recepcion/lotes',req=>readOnly(pool,async c=>{
+ app.get('/api/v1/inventario/recepcion/lotes',{config:{acceso:{sesion:'inventario.recibir o inventario.leer (el manejador)'}}},req=>readOnly(pool,async c=>{
   const q=parse(z.strictObject({sku_id:uuid,warehouse_id:uuid,limit:z.coerce.number().int().min(1).max(100).optional().default(50),cursor:cursorParam}),req.query);
   const auth=await authFor(c,config,req.cookies.innovatech_session);requireAny(auth,RECEIVE,READ);
   const fp=fingerprint({route:'lotes',sku_id:q.sku_id,warehouse_id:q.warehouse_id});
@@ -272,7 +272,7 @@ export function registerRecepcion(app,pool,config,{afterReceptionMovement,clock}
    ...(oculto?{blind_count:ocultos.aviso}:{})};
  }));
  // Q3. Listado paginado de recepciones (más reciente primero, cursor estable por instante e id).
- app.get('/api/v1/inventario/recepciones',req=>readOnly(pool,async c=>{
+ app.get('/api/v1/inventario/recepciones',{config:{acceso:{sesion:'inventario.leer (el manejador)'}}},req=>readOnly(pool,async c=>{
   const q=parse(z.strictObject({limit:limitParam,cursor:cursorParam}),req.query);
   const auth=await authFor(c,config,req.cookies.innovatech_session);requireAny(auth,READ);
   const fp=fingerprint({route:'recepciones'});
@@ -286,7 +286,7 @@ export function registerRecepcion(app,pool,config,{afterReceptionMovement,clock}
   return {items:page.map(({at_text,...r})=>r),next_cursor:rows.length>q.limit?encodeCursor([page.at(-1).at_text,page.at(-1).reception_id],fp):null};
  }));
  // Q4. Comprobante compartido por reception_id.
- app.get('/api/v1/inventario/recepciones/:receptionId',req=>readOnly(pool,async c=>{
+ app.get('/api/v1/inventario/recepciones/:receptionId',{config:{acceso:{sesion:'inventario.leer (el manejador)'}}},req=>readOnly(pool,async c=>{
   const id=parse(uuid,req.params.receptionId);
   const auth=await authFor(c,config,req.cookies.innovatech_session);requireAny(auth,READ);
   const reception=(await c.query(`${receptionSelect} WHERE laboratory_id=$1 AND id=$2`,[config.labId,id])).rows[0];
@@ -299,7 +299,7 @@ export function registerRecepcion(app,pool,config,{afterReceptionMovement,clock}
  // días del laboratorio: [inicio de dia_desde, inicio del día siguiente a dia_hasta), derivados en
  // PostgreSQL con la zona IANA configurada; incluyen todas las fracciones del último día. No se
  // combinan instantes y días en una misma consulta.
- app.get('/api/v1/inventario/movimientos',req=>readOnly(pool,async c=>{
+ app.get('/api/v1/inventario/movimientos',{config:{acceso:{sesion:'inventario.leer (el manejador)'}}},req=>readOnly(pool,async c=>{
   const q=parse(z.strictObject({sku_id:uuid.optional(),lot_id:uuid.optional(),warehouse_id:uuid.optional(),desde:z.iso.datetime({offset:true}).optional(),hasta:z.iso.datetime({offset:true}).optional(),
    dia_desde:z.iso.date().optional(),dia_hasta:z.iso.date().optional(),limit:limitParam,cursor:cursorParam}),req.query);
   if(!q.sku_id&&!q.lot_id&&!q.warehouse_id) throw new ApiError(400,'DATOS_INVALIDOS','Indica SKU, lote o almacén.');

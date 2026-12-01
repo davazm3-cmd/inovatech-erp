@@ -142,7 +142,7 @@ export async function registrar({app,pool,config,options={}}){
     VALUES($1,$2,$3,$4,$5)`,[config.labId,params.id,id,body.url,key]);
    return {status:201,result:{operation_id:key,link_id:id}};
   }});
- app.post('/api/v1/captura/preparaciones/:id/archivos',{bodyLimit:MAX_BYTES,onRequest:async req=>{
+ app.post('/api/v1/captura/preparaciones/:id/archivos',{config:{acceso:{sesion:'preparación del contexto de captura con escritura'}},bodyLimit:MAX_BYTES,onRequest:async req=>{
   await preautorizar(pool,config,req,null);const {id}=parse(prepParams,req.params),contextId=parse(uuid,req.headers['x-order-context']);
   await readOnly(pool,async c=>{const auth=await authFor(c,config,req.cookies.innovatech_session);await preparation(c,config,auth,id,contextId,{write:true});});
  }},async(req,reply)=>{

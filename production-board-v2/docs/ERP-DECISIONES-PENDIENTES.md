@@ -156,10 +156,10 @@ matriz separa la parte de decisión (CFG-01, INV-02) de la de alcance por confir
 | Método de costeo de inventario | INV-01 | ninguna (afecta «Valor y método de costeo» :357, «Rentabilidad» :323, «Valuación» :324) | [M], solo configuración |
 | Método de depreciación, valor residual y fecha base | FIN-09 | ninguna («…método de depreciación: decisión pendiente» :322) | [M], solo configuración |
 | Días de crédito de proveedores | FIN-10 | ninguna | [C] |
-| Destajo: porcentaje de colaboradores | DES-02 | condiciona la fila 3 | [M] |
+| Destajo: porcentaje de colaboradores (sin objeto desde CX-08) | DES-02 | condiciona la fila 3 | [M] |
 | Destajo: redondeo | DES-04 | condiciona la fila 3 | [M] |
 | Destajo: repeticiones | DES-03 | condiciona las filas 2 y 3 | [M] |
-| Destajo: demás reglas del informe (unidades, saldo negativo, bonos automáticos, captura de la participación al completar y quién la declara, periodicidad, pago por minuto, parcial, evidencia, segregación, prioridad) | DES-05 a DES-14 | — | [M]/[C]/[O] |
+| Destajo: demás reglas del informe (unidades, saldo negativo, bonos automáticos (retirado por CX-07: no hay bonos), captura de la participación al completar y quién la declara, periodicidad, pago por minuto, parcial, evidencia, segregación, prioridad) | DES-05 a DES-14 | — | [M]/[C]/[O] |
 | Vista de participaciones del técnico | DES-01 | fila 3 | [M] |
 | Equipo bloqueado impide avanzar | EQU-01 (y EQU-02 a EQU-04) | fila 4 | [M] |
 | Tipos de nodo opcional, condicional, paralelo y decisión | RUT-01 a RUT-05 | fila 2 | [M] |
@@ -800,7 +800,7 @@ minimizar el nombre del paciente (CLI-05).
 |---|---|---|---|---|---|---|
 | RUT-08 [O] | ¿Se puede quitar la ruta asignada a una variante (estado «pendiente de enrutamiento»)? | No: una ruta asignada no se desactiva ni cambia de línea (informe Rutas §6) | Operativo | Permitirlo con estado que impida aprobar o incorporar (propuesta de SPEC-02 §9.4) | Código | «Ruteo del catálogo» (:154) |
 | RUT-09 [O] | ¿Cómo se sustituye la única estación de Calidad o de Entrega? | Solo se puede renombrar; índices únicos (`022_flujo.sql:22-23`) | Operativo | Procedimiento de sustitución que reasigne las rutas publicadas | Código | «Estaciones» (:152) |
-| RUT-10 [O] | ¿La tolerancia del 10 % de Supervisión debe ser configurable? | Fija en el código, heredada del prototipo (informe Rutas §6) | Presentación | Moverla a `produccion.restricciones` | Código | «Supervisión de rutas» (:155) |
+| RUT-10 [O] | ¿La tolerancia del 10 % del aviso de tiempo real contra estándar debe ser configurable? | Fija en el código, heredada del prototipo (informe Rutas §6); desde SPEC-PRODUCCION D-P4 el aviso vive en Producción › Capacidad y Supervisión de rutas se retiró | Presentación | Moverla a `produccion.restricciones` (clave interna; en pantalla «Cuello de botella y saturación») | Código | Capacidad, aviso «tiempo real contra estándar» (`components/produccion/Capacidad.jsx`) |
 
 **Configurables (Producción y calidad)** · Tipo de cambio: Configuración.
 
@@ -810,9 +810,9 @@ minimizar el nombre del paciente (CLI-05).
 | CAL-03 [C] | ¿Política de no conformidades? | `calidad.no_conformidades` = {exigir_causa: no, retrabajo regresa a estación: sí, materiales incompletos: advertir} (`010_base_erp.js:151`) | Calidad, inventario | Confirmar; valorar «exigir causa» cuando exista CAL-01 | «Liberar calidad» (:133), «No conformidades» (:137) |
 | PRO-01 [C] | ¿Plazos de compromiso por línea y prioridad? | `produccion.plazos` = días fija 6, removible 8, implanto 9, otros 7; factor por prioridad 1 / 0,85 / 0,7; riesgo 18 h; incumplimiento 6 h; jornada 8 h; 5 días por semana (`010_base_erp.js:125`) | Compromisos con clientes | Usar los plazos que ya promete el laboratorio *(Captura de orden, 2026-10-05: Deja de proponer la fecha compromiso de las órdenes de la SPEC; `factor_prioridad` tampoco la propone: la urgencia no cambia sola la propuesta; el laboratorio puede adelantar el compromiso de un trabajo urgente con motivo, y ese trabajo pasa antes que cualquier trabajo normal en producción (DEC-CAP-84, R-234). Fichas: DEC-CAP-08, DEC-CAP-14, DEC-CAP-84.)* | «Revisar: aprobar» (:88), «Capacidad, restricciones, riesgo…» (:116) |
 | PRO-02 [C] | ¿Capacidad y estándares por estación? | `produccion.capacidad`: capacidad por día, minutos estándar, espera base, personal y turno por estación (`010_base_erp.js:127-134`) | ETA, riesgo, cuello de botella | Medir 2 a 4 semanas y ajustar | :116 |
-| PRO-03 [C] | ¿Pesos de restricción, umbrales de saturación y meta de entregas a tiempo? | `produccion.restricciones` = pesos 45/25/15/15; saturación 60/85/100; meta 95 % (`010_base_erp.js:135`) | Indicadores | Confirmar la meta; dejar los pesos | :116 |
-| PRO-04 [C] | ¿Costos de referencia del flujo? | `produccion.costos` = demora 310 por UP y día; espera 42/h; margen 540; retrabajo 420; restricción 1150/h (`010_base_erp.js:136`) | Estimaciones económicas (rotuladas) | Que los fije Finanzas o se oculten hasta tenerlos | :116, «Resumen de retrabajos» (:139) |
-| PRO-05 [C] | ¿Acciones sugeridas por restricción? | `produccion.acciones_restriccion`: lista rotulada «· ejemplo» (`010_base_erp.js:138-150`) | Presentación | Reemplazarlas por las del laboratorio o vaciarlas | :116 |
+| PRO-03 [C] | ¿Pesos del índice de cuello de botella, umbrales de saturación y meta de entregas a tiempo? (en pantalla «Cuello de botella y saturación» desde SPEC-PRODUCCION §7) | `produccion.restricciones` = pesos 45/25/15/15; saturación 60/85/100; meta 95 % (`010_base_erp.js:135`) | Indicadores | Confirmar la meta; dejar los pesos | :116 |
+| PRO-04 [C] | ¿Costos de referencia del flujo? | `produccion.costos` = demora 310 por UP y día; espera 42/h; margen 540; retrabajo 420; cuello de botella 1150/h (clave `costo_hora_restriccion`; en pantalla «Costo por hora del cuello de botella») (`010_base_erp.js:136`) | Estimaciones económicas (rotuladas) | Que los fije Finanzas o se oculten hasta tenerlos | :116, «Resumen de retrabajos» (:139) |
+| PRO-05 [C] | ¿Acciones sugeridas por cuello de botella? (título en pantalla desde SPEC-PRODUCCION §7; clave `produccion.acciones_restriccion`) | `produccion.acciones_restriccion`: lista rotulada «· ejemplo» (`010_base_erp.js:138-150`) | Presentación | Reemplazarlas por las del laboratorio o vaciarlas | :116 |
 | PRO-06 [C] | ¿Reglas del tablero? | `produccion.tablero` = avance automático al liberar: sí; permitir devolución: sí; mostrar entregadas: no; medir tiempo por estación: sí (`010_base_erp.js:124`) | Operativo | Confirmar | «Completar estación» (:110) |
 
 ### 4.4 Equipos
@@ -920,13 +920,12 @@ minimizar el nombre del paciente (CLI-05).
 - **Cambio:** Código + migración.
 - **Filas:** 3 (:176).
 
-**DES-02 [M] · Reparto con colaboradores**
+**DES-02 [M] · Reparto con colaboradores** *(sin objeto desde CX-08, 2026-11-28: el laboratorio no tiene responsables por área; se paga sin roles ni 30 % de colaborador)*
 - **Pregunta:** ¿El colaborador cobra un porcentaje del monto de la estación (como hoy) o su propia tarifa de
   «colaborador»? ¿Qué porcentaje por defecto?
 - **Hoy:**
   - Se reparte por porcentaje: 30 % de ejemplo (`semillas/050_destajo.js:51-52`).
-  - El responsable cobra 100 % menos la suma de colaboradores (`dominio/destajo.js:127`).
-  - La tarifa «colaborador» se guarda, pero «NO interviene» (`apps/api/src/ajustes/destajo.js:26-27`; R-DES-05).
+  - Histórico: el responsable cobraba 100 % menos la suma de colaboradores y existía una tarifa «colaborador» sin uso. CX-08 (2026-11-30) retiró ambos: hoy una persona cobra el 100 %.
 - **Impacto:** financiero (pago); laboral.
 - **Recomendación (no aprobada):** confirmar el modelo con el laboratorio. Si es tarifa propia, habilitarla en el cálculo.
 - **Cambio:** porcentaje = Configuración; tarifa propia = Código.
@@ -975,9 +974,9 @@ minimizar el nombre del paciente (CLI-05).
 - **Cambio:** Código + migración, si se arrastra.
 - **Filas:** «Nómina: periodos, cálculo…» (:173).
 
-**DES-07 [M] · Bonos y penalizaciones automáticos desde Calidad**
+**DES-07 [M] · Penalizaciones automáticas desde Calidad** *(CX-07, 2026-11-28: el laboratorio no tiene bonos de producción; solo quedan penalizaciones)*
 - **Pregunta:** ¿Las penalizaciones por retrabajo o NC imputables y el bono de calidad deben aplicarse solos a partir de
-  Calidad, o seguir con marcas manuales?
+  Calidad (el bono de calidad quedó retirado por CX-07), o seguir con marcas manuales?
 - **Hoy:** son marcas manuales en la participación (`ajustes/destajo.js:51-52`). `payroll.contract.md` §1 preveía el
   evento «trabajo rechazado» como origen.
 - **Impacto:** financiero; laboral. Depende de CAL-01.
@@ -988,7 +987,7 @@ minimizar el nombre del paciente (CLI-05).
 **DES-08 [M] · Captura de la participación al completar una estación**
 - **Reclasificación (fase 4, `docs/ERP-PENDIENTES.md`):** (b) es un defecto, no una decisión (DEF-01): registrar una participación ya exige `destajo.registrar` y la vía del avance lo evita. Cerrarla aplica la regla existente; ampliar quién declara sería una decisión nueva. (a) entra en DEC-3. **Bloque A (2026-10-03):** corregido; el avance con participación exige `destajo.registrar` (403 sin efectos).
 - **Pregunta:**
-  - (a) ¿La participación (responsable, colaboradores, complejidad, evidencia) se captura en el tablero al completar la
+  - (a) ¿La participación (persona, complejidad, evidencia) se captura en el tablero al completar la
     estación, o se sigue registrando después en Destajo?
   - (b) Si se captura al completar, ¿puede declararla quien avanza la UP con `produccion.operar` aunque no tenga
     `destajo.registrar`?
@@ -1034,14 +1033,14 @@ confirmadas (`ajustes/destajo.js:4-8`; `payroll.contract.md` §3).
 | ID | Pregunta | Valor de ejemplo hoy | Impacto | Recomendación (no aprobada) | Filas |
 |---|---|---|---|---|---|
 | DES-11 [C] | ¿Qué evidencia hace pagable una participación? ¿Se paga el trabajo parcial? | `destajo.reglas_estacion` = evidencia «declarada»; pagar parcial: no (`semillas/050_destajo.js:63`) | Pago y control | «Archivo» solo donde la evidencia sea práctica; parcial, solo si el laboratorio lo usa | :171, :172, :175 |
-| DES-12 [C] | ¿Tarifas, multiplicadores, bonos, penalizaciones y reglas por empleado? | Tarifas por estación × línea; multiplicadores 1,00 / 1,15 / 1,30; complejidad por defecto «simple»; colaborador 30 %; bonos urgente 10 %, alta 5 %, calidad 8 %; penalizaciones retrabajo 15 %, NC 10 %; reglas por empleado «advertir» (`semillas/050_destajo.js:49-62`) | Pago | Sustituir por la tabla del laboratorio, con fecha de vigencia | :175 |
+| DES-12 [C] | ¿Tarifas, multiplicadores, penalizaciones y reglas por empleado? (sin bonos ni colaborador desde CX-07 y CX-08) | Tarifas por estación × línea; multiplicadores 1,00 / 1,15 / 1,30; complejidad por defecto «simple»; penalizaciones retrabajo 15 %, NC 10 %; reglas por empleado «advertir» (`semillas/050_destajo.js:49-62`) | Pago | Sustituir por la tabla del laboratorio, con fecha de vigencia | :175 |
 | DES-13 [C] | ¿Separar cálculo, aprobación y pago? ¿Métodos de pago de nómina? **Decidida por David (2026-10-06), AUD-09:** cuatro ojos en nómina. **AUD-23 (2026-10-06; construida el 2026-10-07, migración 065):** apagar una regla de cuatro ojos exige «Política de nómina» (`nomina.politica`); cancelar un periodo con ajustes de otra persona, o en la ficha propia, lo autoriza otra persona (`separar_cancelacion_con_ajustes`) y se avisa a quien registró los ajustes. AUD-32 (2026-10-07; construida el 2026-10-07, rama `aud2/nomina2`): apagar «Quien calcula no aprueba» también exige «Política de nómina». AUD-45 y AUD-46 (2026-10-07; AUD-46 construida el mismo día, rama `aud3/avisos`): «Quien calcula no aprueba» sigue sin valor de fábrica; apagada, aprobar lo que uno calculó o envió a revisión deja la excepción en la auditoría, y Nómina productiva la lista entre las reglas apagadas. | `nomina.politica`: «Quien calcula no aprueba» apagada y las cinco reglas de cuatro ojos encendidas, incluida la de AUD-23; métodos transferencia y efectivo (`semillas/050_destajo.js:68-69`) | Control interno | Activar la segregación si hay al menos dos personas | :173, :174 |
 
 **Otras (Destajo)**
 
 | ID | Pregunta | Hoy (evidencia) | Impacto | Recomendación (no aprobada) | Cambio | Filas |
 |---|---|---|---|---|---|---|
-| DES-14 [O] | ¿La prioridad que da bono es la de la orden al registrar la participación o la del momento del trabajo? | Se toma al registrar (informe Destajo §6) | Pago (bordes) | La del momento del trabajo *(Captura de orden, 2026-10-05: Relacionada: urgencia por trabajo. Fichas: DEC-CAP-17; R-131.)* | Código | :170 |
+| DES-14 [O] | ¿La prioridad que da penalización (configurable, sin valor de fábrica; ya no hay bono, CX-07) es la de la orden al registrar la participación o la del momento del trabajo? | Se toma al registrar (informe Destajo §6) | Pago (bordes) | La del momento del trabajo *(Captura de orden, 2026-10-05: Relacionada: urgencia por trabajo. Fichas: DEC-CAP-17; R-131.)* | Código | :170 |
 
 ### 4.6 Inventarios
 
@@ -1543,7 +1542,7 @@ confirmadas (`ajustes/destajo.js:4-8`; `payroll.contract.md` §3).
 | INT-13 [O] | ¿Cómo se calcula la rotación? | Estimación con el valor al corte (Inventarios no guarda valor histórico) (`dominio/inteligencia-kpis.js:123-125`) | Indicador (rotulado) | Mantener la estimación rotulada o guardar valor mensual | Código + migración | «Inventario y compras» (:378) |
 | INT-14 [O] | ¿Se requieren MTBF y MTTR de equipos? | No se calculan; hay fallas y órdenes correctivas con fechas (informe Equipos §1) | Mantenimiento | Definir la fórmula si se necesita | Código | «Logística y activos» (:379) |
 | INT-15 [O] | ¿Se evalúa el desempeño de proveedores? | No: «sin evaluación de desempeño» (`apps/web/src/components/inteligencia/InventarioCompras.jsx:104`) | Compras | Definir criterios (puntualidad, calidad, precio) | Código | :378 |
-| INT-16 [O] | Fase 3: ¿la barra ejecutiva fija debe mostrar también la precisión del pronóstico y la eficiencia de flujo? | Por diseño muestra 5 indicadores y la restricción; ambos se ven en Producción › Analítica y en el resumen lateral (`tests/estimaciones-browser.mjs`) | Visibilidad | Mantener la barra corta; decidir con Dirección | Código | «Precisión del pronóstico», «Eficiencia de flujo» |
+| INT-16 [O] | Fase 3: ¿la barra ejecutiva fija debe mostrar también la precisión del pronóstico y la eficiencia de flujo? | Por diseño muestra 5 indicadores y el cuello de botella, que abre Capacidad (SPEC-PRODUCCION D-P9); ambos se ven en Producción › Analítica (el resumen lateral se retiró, RP-10) (`tests/estimaciones-browser.mjs`) | Visibilidad | Mantener la barra corta; decidir con Dirección | Código | «Precisión del pronóstico», «Eficiencia de flujo» |
 | INT-18 [O] | Fase 3: ¿el trabajo de un paso que termina en regreso cuenta como proceso? ¿La estancia en Entrega es espera? | Solo cuentan como proceso las visitas que terminan en «salida»; el resto suma al ciclo (`docs/ERP-ESTIMACIONES.md` §2) | Definición del indicador | Mantener y documentar | Código | «Eficiencia de flujo» |
 | INT-19 [O] | Fase 3: ¿validar el pronóstico (backtest y deriva, que pide el contrato de origen de Inteligencia), cómo tratar las semanas con pronóstico 0 y si se mantiene la ventana de 26 instantáneas? | Se excluyen las semanas con pronóstico 0 y se promedian las 26 instantáneas más recientes (`dominio/inteligencia.js`, `LIMITE_INSTANTANEAS`) | Confianza en el pronóstico | Backtest cuando haya historia real suficiente | Código | «Precisión del pronóstico» |
 | INT-20 [O] | **Reclasificada (fase 4): defecto DEF-05 (valores supuestos sin configuración; AGENTS.md). Bloque G (2026-10-03): corregido (sin configuración, «configuración pendiente»; sin el factor ½).** Fase 3: sin configuración, ¿se usan valores por defecto del código o se muestra «configuración pendiente»? | Hay respaldos en código: jornada 8 h, umbrales 18 h y 6 h, 5 días hábiles, pesos y umbrales de saturación y el factor ½ del costo de retraso (`docs/ERP-ESTIMACIONES.md`) | Riesgo de presentar valores supuestos como configurados | Mostrar «configuración pendiente» cuando falte el ámbito | Código | Producción › Analítica, Riesgo de entrega |
@@ -2907,7 +2906,7 @@ le asignó al decidirla; lo que ya está hecho lo detalla `ERP-PENDIENTES.md` §
   equivocadas no se cancelaba. Los adelantos y las correcciones de ubicación pagaban destajo. Que no se pague dos veces
   solo lo cuidaba el código (H-27).
 - **Decidida por David (2026-10-06):**
-  - bonos y penalizaciones se siguen sumando;
+  - bonos (retirados por CX-07) y penalizaciones se siguen sumando;
   - un periodo aprobado no se edita: se corrige con un ajuste, con motivo, en el periodo siguiente;
   - un pago equivocado se reversa con motivo y lo autoriza otra persona;
   - un periodo abierto sin pagos se puede cancelar;

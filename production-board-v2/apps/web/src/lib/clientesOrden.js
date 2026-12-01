@@ -2,13 +2,14 @@
 // Órdenes y Producción, al puente de ejemplo del prototipo (lib/clinicaLink.js, retirado).
 export const enrichOrden = (order) => {
   const clinica = order?.customerKind === 'clinic';
+  const laboratorio = order?.customerKind === 'laboratorio'; // CX-09: solo etiqueta, no es independiente
   return {
     ...order,
     clinicaId: clinica ? order.customerId : null,
     clinicaNombre: clinica ? order.customerName : null,
     cuentaMatriz: clinica,
-    origen: clinica ? 'cuenta-matriz' : 'independiente',
-    origenLabel: clinica ? `Clínica · ${order.customerName}` : order?.customerName ? `Independiente · ${order.customerName}` : 'Cliente no indicado',
+    origen: clinica ? 'cuenta-matriz' : laboratorio ? 'laboratorio' : 'independiente',
+    origenLabel: clinica ? `Clínica · ${order.customerName}` : laboratorio ? `Laboratorio · ${order.customerName ?? ''}`.trim() : order?.customerName ? `Independiente · ${order.customerName}` : 'Cliente no indicado',
   };
 };
 

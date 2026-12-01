@@ -13,7 +13,9 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import pg from 'pg';
 import {chromium} from 'playwright';
+import {abrirModulo, tieneModulo} from './_modulos.mjs';
 
+import {abrirVistaProduccion, BUSCAR_ORDENES} from './_produccion.mjs';
 const env = process.env;
 const DB = env.ERP_DB_NAME || '';
 if (!/^innovatech_erp_local_test_[a-z0-9_]{1,40}$/.test(DB)) {
@@ -70,12 +72,12 @@ const usuarioId = async (page) => (await lectura(page, '/session')).body.user_id
 // Abre el detalle rápido de la orden y espera a «Progreso productivo», que se dibuja en el mismo paso que las acciones
 // permitidas (AccionesOrden): así una comprobación de «sin botón» no se cumple solo porque el panel aún no cargó.
 async function abrirOrden(page, folio) {
-  await page.getByPlaceholder('Buscar orden, paciente o dentista…').fill(folio);
+  await page.getByPlaceholder(BUSCAR_ORDENES).fill(folio);
   await page.locator('table tbody tr').filter({hasText: folio}).first().click();
   await page.getByRole('dialog').filter({hasText: folio}).getByText('Progreso productivo').first().waitFor({timeout: 20000});
 }
 async function irAProduccion(page) {
-  await page.getByRole('button', {name: 'Producción'}).first().click();
+  await abrirModulo(page, 'Producción');
   await page.waitForSelector('section[aria-label^="Estación"]');
 }
 // Órdenes en revisión de clientes activos que ninguna otra prueba usó todavía (se marcan por folio en la propia prueba).
@@ -298,7 +300,7 @@ test('trazabilidad de materiales por UP: la pestaña muestra los movimientos con
     UNION ALL SELECT l.code FROM inventory_consumptions co JOIN stock_lots l ON l.id=co.lot_id WHERE co.work_id=$1 AND co.movement_id IS NULL`, [u.work_id]);
   const {context, page, errores} = await login('coordinador');
   await irAProduccion(page);
-  await page.getByRole('button', {name: /Trazabilidad/}).first().click();
+  await abrirVistaProduccion(page, 'trazabilidad');
   await page.getByPlaceholder('Buscar por UP, orden, material o lote…').fill(u.code);
   for (const m of movimientos) await page.locator('table tbody tr').filter({hasText: u.code}).filter({hasText: m.lote}).first().waitFor({timeout: 15000});
   // Lo que muestra la interfaz es lo que entrega la API, y la API coincide con la base.
@@ -318,7 +320,7 @@ test('trazabilidad de materiales por UP: la pestaña muestra los movimientos con
   ]);
   await page.waitForTimeout(300); // la respuesta ya llegó; se deja dibujar el resultado
   if (pendientesBase.length) {
-    await page.getByText(`Material pendiente de surtir (${pendientesBase.length})`).waitFor({timeout: 15000});
+    await page.getByText(new RegExp(`^Material pendiente de surtir · ${pendientesBase.length} ·`)).waitFor({timeout: 15000});
     for (const r of pendientesBase) await page.locator('tr').filter({hasText: u.code}).filter({hasText: r.sku}).first().waitFor();
   } else {
     await page.locator('table tbody tr').filter({hasText: u.code}).first().waitFor();
@@ -358,7 +360,7 @@ test('surtido heredado con lote retenido: la interfaz lo marca no elegible y, si
   // Retención del lote A (cuarentena) con el comando real de Inventarios.
   let r = await comando(page, '/inventario/retenciones', {lot_id: loteA, warehouse_id: null, kind: 'cuarentena', reason: `Inspección de recepción (e2e ${tag})`});
   assert.equal(r.status, 201, JSON.stringify(r.body));
-  await page.getByRole('button', {name: 'Inventarios'}).first().click();
+  await abrirModulo(page, 'Inventarios');
   await page.getByTestId('inv-tab-surtido').click();
   await page.getByTestId('inv-surtir-abrir').click();
   await page.getByTestId('inv-surtir-orden').click();
@@ -396,7 +398,7 @@ test('surtido heredado con lote retenido: la interfaz lo marca no elegible y, si
   await context.close();
   // Sin permiso de surtir (técnico): sin botón y 403 del servidor.
   const tec = await login('tecnico');
-  await tec.page.getByRole('button', {name: 'Inventarios'}).first().click();
+  await abrirModulo(tec.page, 'Inventarios');
   await tec.page.getByTestId('inv-tab-surtido').click();
   await tec.page.getByTestId('inv-sc-fila').first().waitFor({timeout: 20000});
   assert.equal(await tec.page.getByTestId('inv-surtir-abrir').count(), 0);
@@ -415,7 +417,9 @@ test('devolver a estación sin retrabajo: desde el tablero y desde la inspecció
   const retrabajos = async (id) => (await q('SELECT count(*)::int AS n FROM reworks WHERE unit_id=$1', [id]))[0].n;
   const antes = await retrabajos(u.id);
   const card = page.locator(`article[aria-label="Unidad de Producción ${u.code}"]`);
-  await card.getByRole('button', {name: 'Regresar a estación'}).click();
+  // «Regresar a estación…» vive en «⋯» de la tarjeta (SPEC-PRODUCCION RP-13).
+  await card.getByRole('button', {name: `Más acciones para ${u.code}`}).click();
+  await page.getByRole('menuitem', {name: /Regresar a estación/}).click();
   await page.locator('#ret-station').click(); await page.getByRole('option').first().click();
   await page.locator('#ret-type').click(); await page.getByRole('option', {name: 'Retorno operativo'}).click();
   await page.locator('#ret-cause').click(); await page.getByRole('option').first().click();
@@ -465,7 +469,7 @@ test('devolver a estación sin retrabajo: desde el tablero y desde la inspecció
   await adm.context.close();
 
   // Calidad inspecciona pero no opera el flujo: abre la inspección sin «Devolver a estación», la tarjeta no ofrece
-  // «Regresar a estación» y el servidor responde 403.
+  // «Regresar a estación…» (ni en «⋯») y el servidor responde 403.
   const cal = await login('calidad');
   const [enCalidad] = await q(`SELECT pu.code FROM production_units pu JOIN stations s ON s.id=pu.station_id WHERE pu.status='en_flujo' AND s.kind='calidad'
     AND pu.id<>$1 ORDER BY pu.unit_number LIMIT 1`, [v.id]);
@@ -479,7 +483,10 @@ test('devolver a estación sin retrabajo: desde el tablero y desde la inspecció
   await cal.page.waitForSelector('section[aria-label^="Estación"]');
   const tarjetaU = cal.page.locator(`article[aria-label="Unidad de Producción ${u.code}"]`);
   await tarjetaU.waitFor();
-  assert.equal(await tarjetaU.getByRole('button', {name: 'Regresar a estación'}).count(), 0);
+  await tarjetaU.getByRole('button', {name: `Más acciones para ${u.code}`}).click();
+  await cal.page.getByRole('menuitem').first().waitFor();
+  assert.equal(await cal.page.getByRole('menuitem', {name: /Regresar a estación/}).count(), 0, '«⋯» sin «Regresar a estación…»');
+  await cal.page.keyboard.press('Escape');
   const [w] = await q('SELECT revision::text AS r FROM production_units WHERE id=$1', [v.id]);
   assert.equal((await comando(cal.page, `/produccion/unidades/${v.id}/regreso`, {expected_revision: w.r, to_node: 1, tipo: 'retorno-operativo', causa: 'x'})).status, 403);
   assert.deepEqual([...errores, ...adm.errores, ...cal.errores], []);
@@ -497,21 +504,31 @@ test('participación desde el avance del tablero (integración del API): se mate
     WHERE pu.status='en_flujo' AND s.kind='operativa' AND NOT EXISTS(SELECT 1 FROM reworks r WHERE r.unit_id=pu.id AND r.status<>'completado')
     ORDER BY pu.unit_number DESC OFFSET 1 LIMIT 1`);
   let r = await comando(page, `/produccion/unidades/${u.id}/avance`, {expected_revision: u.revision,
-    participacion: {responsable_staff_id: responsable, colaboradores: [], evidencia: false, completitud: 'completa'}});
+    participacion: {staff_id: responsable, evidencia: false, completitud: 'completa'}});
   assert.equal(r.status, 200, JSON.stringify(r.body));
   const [p] = await q(`SELECT p.code,v.source FROM piecework_participations p JOIN piecework_participation_versions v ON v.participation_id=p.id AND v.revision=1
     WHERE p.unit_id=$1 ORDER BY p.created_at DESC LIMIT 1`, [u.id]);
   assert.equal(p.source, 'tablero');
-  await page.getByRole('button', {name: 'Producción'}).first().click();
-  await page.getByRole('button', {name: /^Destajo/}).first().click();
+  await abrirModulo(page, 'Producción');
+  await abrirVistaProduccion(page, 'destajo');
   await page.getByTestId(`unidad-${u.code}`).click();
   await page.getByTestId(`participacion-${p.code}`).waitFor({timeout: 15000});
-  // Participación que pasa la validación del comando pero no la del destajo (el responsable también como colaborador): el
-  // avance se registra, la participación queda en cuarentena y el aviso llega a quien registra destajo.
+  // Participación que pasa la validación del comando pero no la del destajo (CX-08: ya no hay colaboradores que la invaliden;
+  // se fuerza con una restricción temporal de la base): el avance se registra, la participación queda en cuarentena y el aviso llega a quien registra destajo.
   const [u2] = await q('SELECT revision::text AS revision FROM production_units WHERE id=$1', [u.id]);
   const [x] = await q("SELECT count(*)::int AS n FROM piecework_quarantine WHERE unit_id=$1", [u.id]);
-  r = await comando(page, `/produccion/unidades/${u.id}/avance`, {expected_revision: u2.revision,
-    participacion: {responsable_staff_id: responsable, colaboradores: [{staff_id: responsable, porcentaje: '20'}], evidencia: false, completitud: 'completa'}});
+  const ddl = await db.connect();
+  await ddl.query("SET lock_timeout='5s'");
+  await ddl.query('ALTER TABLE piecework_participation_versions DROP CONSTRAINT IF EXISTS prueba_cuarentena');
+  try {
+    await ddl.query('ALTER TABLE piecework_participation_versions ADD CONSTRAINT prueba_cuarentena CHECK (work_minutes IS DISTINCT FROM 7777)');
+    r = await comando(page, `/produccion/unidades/${u.id}/avance`, {expected_revision: u2.revision,
+      participacion: {staff_id: responsable, evidencia: false, completitud: 'completa', tiempo_min: 7777}});
+  } finally {
+    await ddl.query('ALTER TABLE piecework_participation_versions DROP CONSTRAINT IF EXISTS prueba_cuarentena');
+    await ddl.query('RESET lock_timeout');
+    ddl.release();
+  }
   assert.equal(r.status, 200, JSON.stringify(r.body));
   assert.equal((await q("SELECT count(*)::int AS n FROM piecework_quarantine WHERE unit_id=$1", [u.id]))[0].n, x.n + 1);
   await page.reload();
@@ -531,7 +548,7 @@ test('participación desde el avance del tablero (integración del API): se mate
 
 test('salud del dato: cada cobertura de la interfaz es la de la API y una se recalcula contra la base', async () => {
   const {context, page, errores} = await login('direccion');
-  await page.getByRole('button', {name: /Inteligencia de Negocios/}).first().click();
+  await abrirModulo(page, 'Inteligencia de Negocios');
   await page.getByRole('tab', {name: 'Salud del dato', exact: true}).click();
   await page.locator('[data-cobertura]').first().waitFor({timeout: 20000});
   const api = (await lectura(page, '/inteligencia/salud')).body;
@@ -568,8 +585,8 @@ test('evidencia de destajo: adjuntar, descargar con el mismo contenido y retirar
   const archivo = join(carpeta, `evidencia-${tag}.png`);
   writeFileSync(archivo, png);
   const {context, page, errores} = await login('coordinador');
-  await page.getByRole('button', {name: 'Producción'}).first().click();
-  await page.getByRole('button', {name: /^Destajo/}).first().click();
+  await abrirModulo(page, 'Producción');
+  await abrirVistaProduccion(page, 'destajo');
   await page.getByTestId(`unidad-${p.unit_code}`).click();
   const tarjeta = page.getByTestId(`participacion-${p.code}`);
   await tarjeta.getByRole('button', {name: 'Evidencia'}).click();
@@ -587,8 +604,8 @@ test('evidencia de destajo: adjuntar, descargar con el mismo contenido y retirar
   assert.equal(Buffer.compare(readFileSync(destino), png), 0, 'contenido descargado = contenido subido');
   // Calidad con «Pagos y costos» (destajo.leer sin destajo.registrar): ve y descarga la evidencia, sin «Adjuntar» ni «Retirar»; el servidor le niega el retiro.
   const dir = await login('calidad');
-  await dir.page.getByRole('button', {name: 'Producción'}).first().click();
-  await dir.page.getByRole('button', {name: /^Destajo/}).first().click();
+  await abrirModulo(dir.page, 'Producción');
+  await abrirVistaProduccion(dir.page, 'destajo');
   await dir.page.getByTestId(`unidad-${p.unit_code}`).click();
   await dir.page.getByTestId(`participacion-${p.code}`).getByRole('button', {name: 'Evidencia'}).click();
   const soloLectura = dir.page.getByRole('dialog').filter({hasText: 'Evidencia de la participación'});
@@ -598,8 +615,8 @@ test('evidencia de destajo: adjuntar, descargar con el mismo contenido y retirar
   assert.equal((await comando(dir.page, `/archivos/${adj.id}/retiro`, {reason: 'x'})).status, 403);
   // Dirección (todos los permisos de Administración, respuesta 42): también registra destajo, así que sí ve «Adjuntar» y «Retirar».
   const dirx = await login('direccion');
-  await dirx.page.getByRole('button', {name: 'Producción'}).first().click();
-  await dirx.page.getByRole('button', {name: /^Destajo/}).first().click();
+  await abrirModulo(dirx.page, 'Producción');
+  await abrirVistaProduccion(dirx.page, 'destajo');
   await dirx.page.getByTestId(`unidad-${p.unit_code}`).click();
   await dirx.page.getByTestId(`participacion-${p.code}`).getByRole('button', {name: 'Evidencia'}).click();
   const conEscritura = dirx.page.getByRole('dialog').filter({hasText: 'Evidencia de la participación'});
@@ -612,7 +629,7 @@ test('evidencia de destajo: adjuntar, descargar con el mismo contenido y retirar
   const fin = await login('finanzas');
   const modulosFin = fin.page.locator('nav[aria-label="Módulos principales"]');
   await modulosFin.getByRole('button').first().waitFor();
-  assert.equal(await modulosFin.getByRole('button', {name: 'Producción', exact: true}).count(), 0);
+  assert.equal(await tieneModulo(fin.page, 'Producción'), false);
   const lista = await lectura(fin.page, `/archivos?entidad=participacion_destajo&id=${p.id}`);
   assert.ok(lista.body.items.some(a => a.id === adj.id));
   assert.equal((await comando(fin.page, `/archivos/${adj.id}/retiro`, {reason: 'x'})).status, 403);

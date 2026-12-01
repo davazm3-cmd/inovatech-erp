@@ -69,13 +69,13 @@ async function saldos(c, ctx, soloVencido) {
       LEFT JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=($1,s.order_id) WHERE s.saldo>0 AND ($3::boolean=false OR (s.due_date<$2::date AND NOT s.por_decidir))
       ORDER BY s.due_date,s.folio LIMIT ${TOPE}`, [ctx.lab, ctx.hoy, soloVencido])};
 }
-async function lotes(c, ctx, modo, dias) {
+async function lotes(c, ctx, modo) {
   return {modulo: 'Inventarios', columnas: [col('sku', 'SKU'), col('material', 'Material'), col('lote', 'Lote'), col('vence', 'Vence', 'fecha'), col('existencia', 'Existencia', 'numero'), col('unidad', 'Unidad')],
     filas: await filas(c, `SELECT sk.code AS sku,sk.display_name AS material,l.code AS lote,l.expires_at::text AS vence,sum(b.on_hand)::text AS existencia,sk.unit AS unidad
       FROM stock_balances b JOIN stock_lots l ON (l.laboratory_id,l.id)=(b.laboratory_id,b.lot_id) JOIN skus sk ON (sk.laboratory_id,sk.id)=(b.laboratory_id,b.sku_id)
       WHERE b.laboratory_id=$1 GROUP BY sk.code,sk.display_name,l.code,l.expires_at,sk.unit HAVING sum(b.on_hand)>0
-        AND ($2::text='todos' OR ($2::text='por_caducar' AND l.expires_at>=$3::date AND l.expires_at<=$3::date+$4::int) OR ($2::text='caducados' AND l.expires_at<$3::date))
-      ORDER BY l.expires_at NULLS LAST,sk.code,l.code LIMIT ${TOPE}`, [ctx.lab, modo, ctx.hoy, dias ?? 0])};
+        AND ($2::text='todos' OR ($2::text='caducados' AND l.expires_at<$3::date))
+      ORDER BY l.expires_at NULLS LAST,sk.code,l.code LIMIT ${TOPE}`, [ctx.lab, modo, ctx.hoy])};
 }
 
 // Cada indicador: función (c, ctx, w, filtros) → {modulo, columnas, filas, nota?}.
@@ -154,14 +154,14 @@ const HECHOS = {
     const dias = ctx.tablero?.ventana_clientes_activos_dias;
     if (!dias) return {modulo: 'Dentistas', columnas: [], filas: [], nota: 'Ventana de clientes activos no configurada.'};
     return {modulo: 'Dentistas', columnas: [col('cliente', 'Cliente'), col('tipo', 'Tipo'), col('ordenes', `Órdenes (${dias} días)`, 'numero'), col('ultima_orden_at', 'Última orden', 'instante')],
-      filas: await filas(c, `SELECT cu.display_name AS cliente,CASE cu.kind WHEN 'clinic' THEN 'Clínica' ELSE 'Dentista independiente' END AS tipo,count(*)::int AS ordenes,
+      filas: await filas(c, `SELECT cu.display_name AS cliente,CASE cu.kind WHEN 'clinic' THEN 'Clínica' WHEN 'laboratorio' THEN 'Laboratorio' ELSE 'Dentista independiente' END AS tipo,count(*)::int AS ordenes,
           ${isoText('max(o.submitted_at)')} AS ultima_orden_at FROM orders o JOIN customers cu ON (cu.laboratory_id,cu.id)=(o.laboratory_id,o.customer_id)
         JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(o.laboratory_id,o.id)
         WHERE o.laboratory_id=$1 AND oa.cancelled_at IS NULL AND o.submitted_at>=(((clock_timestamp() AT TIME ZONE $2)::date-($3::int-1))::timestamp AT TIME ZONE $2)
         GROUP BY cu.id,cu.display_name,cu.kind ORDER BY count(*) DESC,cu.display_name LIMIT ${TOPE}`, [ctx.lab, ctx.tz, dias])};
   },
   'clientes.nuevos': async (c, ctx, w) => ({modulo: 'Dentistas', columnas: [col('cliente', 'Cliente'), col('tipo', 'Tipo'), col('primera_orden', 'Primera orden'), col('primera_orden_at', 'Fecha', 'instante')],
-    filas: await filas(c, `SELECT * FROM (SELECT DISTINCT ON (o.customer_id) cu.display_name AS cliente,CASE cu.kind WHEN 'clinic' THEN 'Clínica' ELSE 'Dentista independiente' END AS tipo,
+    filas: await filas(c, `SELECT * FROM (SELECT DISTINCT ON (o.customer_id) cu.display_name AS cliente,CASE cu.kind WHEN 'clinic' THEN 'Clínica' WHEN 'laboratorio' THEN 'Laboratorio' ELSE 'Dentista independiente' END AS tipo,
         oa.folio AS primera_orden,o.submitted_at AS t,${isoText('o.submitted_at')} AS primera_orden_at FROM orders o JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(o.laboratory_id,o.id)
         JOIN customers cu ON (cu.laboratory_id,cu.id)=(o.laboratory_id,o.customer_id)
         WHERE o.laboratory_id=$1 AND o.submitted_at IS NOT NULL AND oa.cancelled_at IS NULL ORDER BY o.customer_id,o.submitted_at,o.id) q
@@ -218,7 +218,6 @@ const HECHOS = {
       LEFT JOIN stock_balances b ON (b.laboratory_id,b.sku_id)=(sk.laboratory_id,sk.id) WHERE sk.laboratory_id=$1 AND sk.active GROUP BY sk.id,sk.code,sk.display_name,sk.unit
       ORDER BY sk.code LIMIT ${TOPE}`, [ctx.lab])}),
   'inventario.lotes': (c, ctx) => lotes(c, ctx, 'todos'),
-  'inventario.por_caducar': (c, ctx) => lotes(c, ctx, 'por_caducar', ctx.tablero?.dias_por_caducar),
   'inventario.caducados': (c, ctx) => lotes(c, ctx, 'caducados'),
   'inventario.ot_consumo_pendiente': async (c, ctx) => ({modulo: 'Inventarios', columnas: [col('folio', 'Orden'), col('pendientes', 'Reservas por surtir', 'numero'),
     col('faltantes', 'Faltantes', 'numero'), col('compromiso', 'Compromiso', 'fecha')],
@@ -300,17 +299,17 @@ Object.assign(HECHOS, {
     col('mensajero', 'Mensajero'), col('cargado_at', 'Cargado', 'instante'), col('ventana_fecha', 'Ventana', 'fecha'), col('ventana_horario', 'Horario'), col('acuse', 'Acuse')],
   filas: await bultosEnRutaDetalle(c, ctx)}),
   'productividad.participaciones': async (c, ctx, w, f) => ({modulo: 'Destajo', columnas: [col('participacion', 'Participación'), col('unidad', 'UP'), col('folio', 'Orden'),
-    col('estacion', 'Estación'), col('linea', 'Línea'), col('trabajo_at', 'Trabajo', 'instante'), col('responsable', 'Responsable'), col('colaboradores', 'Colaboradores', 'numero'),
+    col('estacion', 'Estación'), col('linea', 'Línea'), col('trabajo_at', 'Trabajo', 'instante'), col('persona', 'Persona'),
     col('complejidad', 'Complejidad'), col('completitud', 'Completitud'), col('minutos', 'Minutos', 'numero'), col('visita', 'Visita', 'numero')],
-  filas: (await participacionesDetalle(c, ctx, w, f)).filter(x => x.estado === 'Vigente').map(({estado, ...x}) => ({...x, responsable: x.responsable ?? 'Restringido'})),
+  filas: (await participacionesDetalle(c, ctx, w, f)).filter(x => x.estado === 'Vigente').map(({estado, ...x}) => ({...x, persona: x.persona ?? 'Restringido'})),
   nota: ctx.personas ? null : 'Los nombres de las personas los ve quien tiene «Pagos y costos» (lo asigna el administrador del laboratorio en Configuración).'}),
   'productividad.personas_activas': async (c, ctx, w, f) => {
     if (!ctx.personas) fail(403, 'NO_AUTORIZADO', 'requiere «Pagos y costos»');
     return {modulo: 'Destajo', columnas: [col('codigo', 'Código'), col('nombre', 'Persona'), col('puesto', 'Puesto'), col('participaciones', 'Participaciones', 'numero'),
-      col('como_responsable', 'Como responsable', 'numero'), col('como_colaborador', 'Como colaborador', 'numero'), col('ups', 'UP', 'numero'),
+      col('ups', 'UP', 'numero'),
       col('pasos_equivalentes', 'Pasos equivalentes', 'numero')],
     filas: (await porPersona(c, ctx, w, f)).personas.map(x => ({codigo: x.codigo, nombre: x.nombre, puesto: x.puesto ?? '—', participaciones: x.participaciones,
-      como_responsable: x.como_responsable, como_colaborador: x.como_colaborador, ups: x.ups, pasos_equivalentes: x.pasos_equivalentes}))};
+      ups: x.ups, pasos_equivalentes: x.pasos_equivalentes}))};
   },
   'productividad.consumo_material': (c, ctx, w) => consumoArticulos(c, ctx, w, 'Reporte de consumo de Inventarios (consumo − devoluciones, valuado con su método); sin filtros de estación o línea.'),
   'inventario.valor': async (c, ctx) => {

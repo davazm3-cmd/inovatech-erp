@@ -12,6 +12,7 @@ import {existsSync, readFileSync, statSync} from 'node:fs';
 import {extname, join, normalize} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {chromium} from 'playwright';
+import {abrirModulo} from './_modulos.mjs';
 
 const env = process.env;
 if (!/^innovatech_erp_local_test_[a-z0-9_]{1,40}$/.test(env.ERP_DB_NAME || '')) throw new Error('Exige ERP_DB_NAME=innovatech_erp_local_test_<caso>.');
@@ -54,7 +55,7 @@ async function abrir(rompe) {
   await page.goto(`${BASE}/`);
   const nav = page.locator('nav[aria-label="Módulos principales"]');
   await nav.getByRole('button').first().waitFor({timeout: 30000});
-  return {context, page, modulo: name => nav.getByRole('button', {name, exact: true})};
+  return {context, page, modulo: name => abrirModulo(page, name)};
 }
 const barrera = page => page.getByTestId('barrera-error');
 const sinPantallaInglesa = async page => assert.equal(await page.getByText('Unexpected Application Error').count(), 0, 'sin la pantalla de error de React Router');
@@ -62,17 +63,17 @@ const sinPantallaInglesa = async page => assert.equal(await page.getByText('Unex
 test('a) un módulo que falla al dibujarse: aviso con «Reintentar» dentro del módulo y la barra sigue funcionando', {timeout: 300000}, async () => {
   const {context, page, modulo} = await abrir('LogisticaPage');
   try {
-    await modulo('Logística').click();
+    await modulo('Logística');
     await barrera(page).waitFor({timeout: 30000});
     assert.match(await barrera(page).innerText(), /No se pudo mostrar Logística[\s\S]*El resto del portal sigue funcionando/);
     await sinPantallaInglesa(page);
     assert.equal(await page.locator('#contenido [data-testid="barrera-error"]').count(), 1, 'el aviso queda dentro del módulo');
     // La barra de módulos sigue: otro módulo abre normal y la barrera se olvida al cambiar de módulo.
-    await modulo('Finanzas').click();
+    await modulo('Finanzas');
     await page.locator('#contenido [role="tab"]').filter({hasText: 'Resumen y tendencia'}).waitFor({timeout: 30000});
     assert.equal(await barrera(page).count(), 0);
     // De vuelta en Logística sigue fallando; «Reintentar» con el fallo ya resuelto la dibuja.
-    await modulo('Logística').click();
+    await modulo('Logística');
     await barrera(page).waitFor({timeout: 30000});
     await page.getByTestId('barrera-reintentar').click();
     await barrera(page).waitFor({timeout: 10000});

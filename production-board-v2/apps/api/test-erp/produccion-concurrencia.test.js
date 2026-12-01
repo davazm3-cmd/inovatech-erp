@@ -72,7 +72,7 @@ const huella = async u => (await owner.query(`SELECT
 test('dos avances distintos de la misma UP a la vez: uno avanza y el otro recibe el conflicto de revisión, sin duplicar nada', async () => {
   const u = await unidadNueva();
   const responsable = (await owner.query("SELECT id FROM staff_members WHERE laboratory_id=$1 AND employee_code='EMP-01'", [lab])).rows[0].id;
-  const participacion = {responsable_staff_id: responsable, completitud: 'completa', tiempo_min: 20};
+  const participacion = {staff_id: responsable, completitud: 'completa', tiempo_min: 20};
   const antes = await huella(u);
   const [a, b] = await enOrden(u.unitId, () => avance(S.coordinador, u, {participacion}), () => avance(S.coordinador2, u, {participacion}), EN_UNIDAD);
   assert.equal(a.status, 200, JSON.stringify(a.body));

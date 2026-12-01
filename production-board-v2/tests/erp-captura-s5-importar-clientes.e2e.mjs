@@ -10,6 +10,7 @@ import {chromium, firefox} from 'playwright';
 import {owner} from '../apps/api/test-erp/helpers.js';
 import {ENCABEZADO, filaOk, libro, maliciosos} from './soporte/xlsx-sinteticos.mjs';
 
+import {abrirModulo} from './_modulos.mjs';
 if (!/^302[1-9]$/.test(process.env.ERP_WEB_PORT ?? '')) {
   throw new Error('Esta suite escribe datos: exige ERP_WEB_PORT 3021–3029 (la web del arnés aislado); 3020 es la aplicación de trabajo.');
 }
@@ -35,7 +36,7 @@ async function abrir() {
   await page.click('#kc-login');
   await page.waitForURL(u => u.toString().startsWith(BASE));
   await page.waitForSelector('[data-testid="aviso-entorno"]', {timeout: 20000});
-  await page.getByRole('button', {name: 'Configuración', exact: true}).click();
+  await abrirModulo(page, 'Configuración');
   await page.getByRole('complementary').filter({has: page.getByPlaceholder('Buscar configuración…')})
     .getByRole('button', {name: 'Dentistas, clínicas y matrices', exact: true}).click();
   const seccion = page.getByTestId('importar-clientes');

@@ -6,7 +6,6 @@ import {readRoute, commandRoute, receiptFrom, labScope, revision, shortText, opt
 import {unidadParaActualizar, avanzarUnidad, adelantarUnidad, regresarUnidad, iniciarUnidad, bloquearEnviosDe, ponerEnEspera, liberarEspera} from '../dominio/flujo.js';
 import {ambito} from '../ajustes/index.js';
 import {estadoMaterialesSql} from '../dominio/inventarios.js';
-import {aEscala} from '../dominio/destajo.js';
 import {crearCacheLectura,congelarLectura} from '../dominio/salud-cache.js';
 import {filtroUnidadesSql} from '../dominio/unidades-elegibles.js';
 import {leerTiempos, aplicarTiempos} from '../dominio/tiempos.js';
@@ -431,11 +430,15 @@ export async function registrar({app, pool, config}) {
   // Agregados diarios para analítica (rendimiento, plazos, retrabajo). Fechas en la zona del laboratorio.
   read('/api/v1/produccion/historial', LEER, (c, req, auth) => leerHistorial(c, config, req, auth));
   // Registro de eventos de todas las UP (auditoría del flujo) + evidencias adjuntas, con cursor estable.
-  const FEED_TIPOS = {asignacion: ['entrada'], proceso: ['inicio', 'salida'], calidad: ['calidad_aprobada', 'calidad_rechazada', 'regreso', 'retrabajo_iniciado', 'retrabajo_completado'],
-    entrega: ['lista', 'entregada'], excepcion: ['excepcion', 'cancelada'], espera: ['espera_iniciada', 'espera_liberada'], evidencia: []};
+  // Grupos del filtro «Eventos» de Historial (SPEC-PRODUCCION RP-36): Inspección y Regresos y retrabajo van por separado;
+  // `calidad` sigue siendo la unión de los dos.
+  const FEED_TIPOS = {asignacion: ['entrada'], proceso: ['inicio', 'salida'], inspeccion: ['calidad_aprobada', 'calidad_rechazada'],
+    regreso: ['regreso', 'retrabajo_iniciado', 'retrabajo_completado'],
+    calidad: ['calidad_aprobada', 'calidad_rechazada', 'regreso', 'retrabajo_iniciado', 'retrabajo_completado'], entrega: ['lista', 'entregada'], excepcion: ['excepcion', 'cancelada'],
+    espera: ['espera_iniciada', 'espera_liberada'], evidencia: []};
   read('/api/v1/produccion/eventos', LEER, async (c, req) => {
     // `tipo` admite uno o varios grupos separados por coma (p. ej. «calidad,entrega,excepcion»): la unión de sus eventos.
-    const grupos = z.string().transform(v => [...new Set(v.split(','))]).pipe(z.array(z.enum(Object.keys(FEED_TIPOS))).min(1).max(7));
+    const grupos = z.string().transform(v => [...new Set(v.split(','))]).pipe(z.array(z.enum(Object.keys(FEED_TIPOS))).min(1).max(9));
     const q = parse(z.strictObject({tipo: grupos.optional(), q: z.string().trim().max(80).optional(), unit_id: uuid.optional(),
       cursor: cursorParam, limit: limitParam(200, 50)}), req.query ?? {});
     const codec = cursorFor({route: 'produccion-eventos', tipo: q.tipo ? [...q.tipo].sort().join(',') : undefined, q: q.q, unit: q.unit_id});
@@ -508,10 +511,10 @@ export async function registrar({app, pool, config}) {
   });
 
   const participacion = z.strictObject({
-    responsable_staff_id: uuid, colaboradores: z.array(z.strictObject({staff_id: uuid, porcentaje: z.string().regex(/^(100(\.0{1,2})?|[1-9]?[0-9](\.[0-9]{1,2})?)$/)})).max(10).optional().default([]),
+    staff_id: uuid,
     complejidad: z.enum(['simple', 'media', 'alta']).optional(), evidencia: z.boolean().optional().default(false),
     completitud: z.enum(['completa', 'parcial']).optional().default('completa'), tiempo_min: z.number().int().min(0).max(10000).optional(),
-  }).refine(v => v.colaboradores.reduce((a, x) => a + aEscala(x.porcentaje), 0n) <= aEscala('100'), 'la suma de porcentajes de colaboradores no puede exceder 100');
+  });
 
   async function validarPersonal(c, ids) {
     const unique = [...new Set(ids.filter(Boolean))];
@@ -533,10 +536,11 @@ export async function registrar({app, pool, config}) {
     },
     receipt: unitReceipt,
     execute: async ({client: c, auth, key, params, body}) => {
-      await validarPersonal(c, [body.technician_staff_id, body.participacion?.responsable_staff_id, ...(body.participacion?.colaboradores ?? []).map(x => x.staff_id)]);
+      await validarPersonal(c, [body.technician_staff_id, body.participacion?.staff_id]);
       const unit = await unidadParaActualizar(c, config, params.id, body.expected_revision);
-      const r = await avanzarUnidad(c, config, {unit, auth, operation: key, technician: body.technician_staff_id ?? body.participacion?.responsable_staff_id ?? null,
-        participacion: body.participacion ?? null, nota: body.nota, motivoPruebas: body.motivo_pruebas});
+      const r = await avanzarUnidad(c, config, {unit, auth, operation: key, technician: body.technician_staff_id ?? body.participacion?.staff_id ?? null,
+        // El disparador de la base (025/180) lee la persona de la clave `responsable_staff_id` del evento y la lista `colaboradores`.
+        participacion: body.participacion ? {...body.participacion, responsable_staff_id: body.participacion.staff_id, colaboradores: []} : null, nota: body.nota, motivoPruebas: body.motivo_pruebas});
       await audit(c, config, {actor: auth.user_id, operation: key, module: 'produccion', entity: 'unidad', entityId: params.id, action: 'unidad_avanzada',
         data: {from: r.from.station_code, to: r.to.station_code}});
       return {status: 200, result: await receiptOf(c, config, params.id, key)};
@@ -568,8 +572,8 @@ export async function registrar({app, pool, config}) {
       const tablero = (await currentSettings(c, config, 'produccion.tablero'))?.payload;
       if (tablero && tablero.permitir_devolucion === false && !labScope(auth, 'produccion.supervisar')) fail(409, 'DEVOLUCION_DESHABILITADA', 'la configuración del tablero no permite devoluciones');
       // AUD-05: los envíos de la unidad antes que la unidad (orden de bloqueo de Logística); regresarUnidad decide con ellos bloqueados.
-      // AUD-104: de un envío abierto la unidad sale con la causa del regreso. AUD-04 y AUD-103: desde el tablero, una unidad lista solo
-      // la regresa quien tiene produccion.supervisar (regresarUnidad).
+      // AUD-104: de un envío abierto la unidad sale con la causa del regreso. CX-04 (David, 2026-11-30): desde el tablero, toda unidad
+      // (en cualquier estado) solo la regresa quien tiene produccion.supervisar (regresarUnidad).
       const enviosBloqueados = await bloquearEnviosDe(c, config, {unitIds: [params.id]});
       const unit = await unidadParaActualizar(c, config, params.id, body.expected_revision);
       const r = await regresarUnidad(c, config, {unit, auth, operation: key, toNode: body.to_node, tipo: body.tipo, causa: body.causa, nota: body.nota,
