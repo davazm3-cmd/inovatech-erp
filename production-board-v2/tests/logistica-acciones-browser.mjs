@@ -322,12 +322,13 @@ try {
   await abrirVistaProduccion(C.page, 'no-conformidades');
   const fila = C.page.getByTestId('devoluciones-por-revisar').locator('li').filter({hasText: pend.code});
   await fila.getByRole('button', {name: 'Marcar revisado'}).click();
-  await dialogo(C.page).getByLabel('Resultado de la revisión').fill('Revisado por Calidad (prueba UI)');
+  await dialogo(C.page).getByRole('button', {name: 'Liberar', exact: true}).click();
+  await dialogo(C.page).getByLabel('Nota de la revisión').fill('Revisado por Calidad (prueba UI)');
   await enviar(C.page, 'Marcar revisado');
-  await esperarFila("SELECT 1 AS ok FROM logistics_return_reviews WHERE id=$1 AND status='revisado' AND resolution='Revisado por Calidad (prueba UI)'", [pend.id]);
+  await esperarFila("SELECT 1 AS ok FROM logistics_return_reviews WHERE id=$1 AND status='revisado' AND outcome='liberar' AND resolution='Revisado por Calidad (prueba UI)'", [pend.id]);
   await fila.waitFor({state: 'detached'});
   await C.context.close();
-  log('BD y UI: el bulto devuelto', pend.code, 'llegó a Calidad, sin botón para quien no gestiona, y desapareció al marcarlo revisado');
+  log('BD y UI: el bulto devuelto', pend.code, 'llegó a Calidad, sin botón para quien no gestiona, y desapareció al liberarlo');
 
   // Recepción · entrada: editar una recolección sin mensajero, salir a ruta y marcarla recolectada.
   const rcSin = await q1("SELECT id,code FROM logistics_pickups WHERE status='programada' AND courier_staff_id IS NULL ORDER BY pickup_number LIMIT 1");

@@ -206,6 +206,10 @@ const Centro = () => {
                         <Requisito ok={selected.readiness.empacado} label="Empaque sellado" />
                         <Requisito ok={selected.readiness.ubicado} label="Ubicado en almacén de salida" />
                         <Requisito ok={selected.readiness.ventana} label="Ventana de entrega confirmada" />
+                        {selected.readiness.devolucion_bloqueada > 0 && (
+                          <Requisito ok={false} label={selected.readiness.devolucion_estado === 'retenido' ? 'Devolución retenida por Calidad' : 'Devolución en revisión de Calidad'}
+                            detalle="No se puede rutear ni cargar hasta que Calidad la libere" />
+                        )}
                       </div>
                     </div>
                     <div className="rounded-lg border p-3">

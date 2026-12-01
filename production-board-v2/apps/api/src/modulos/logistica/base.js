@@ -207,7 +207,12 @@ export function exigirMaterialRegistrado(pendientes) {
 export async function cargarEnvios(c, config, where = 'TRUE', params = []) {
   const rows = (await c.query(`${ENVIO_SQL} WHERE s.laboratory_id=$1 AND (${where}) ORDER BY s.shipment_number DESC LIMIT 500`, [config.labId, ...params])).rows;
   const mat = await materialPorOrden(c, config, [...new Set(rows.flatMap(s => s.units.map(u => u.order_id)))]);
+  // LOG-04 (DV-1201-01): bultos devueltos con la revisión de Calidad pendiente o retenidos; bloquean volver a salir.
+  const bloq = rows.length ? (await c.query(`SELECT x.shipment_id,x.status,x.outcome,p.code AS package_code FROM logistics_return_reviews x
+    JOIN logistics_packages p ON (p.laboratory_id,p.id)=(x.laboratory_id,x.package_id) WHERE x.laboratory_id=$1 AND x.shipment_id=ANY($2::uuid[])
+    AND p.status<>'cancelado' AND (x.status='pendiente' OR x.outcome='retener') ORDER BY x.created_at`, [config.labId, rows.map(s => s.id)])).rows : [];
   for (const s of rows) {
+    s.devoluciones_bloqueantes = bloq.filter(b => b.shipment_id === s.id).map(b => ({package_code: b.package_code, estado: b.status === 'pendiente' ? 'en_revision' : 'retenido'}));
     const vistas = new Map(s.units.map(u => [u.order_id, u.folio]));
     s.material = [...vistas].map(([order_id, folio]) => ({order_id, folio, material_regreso: mat.get(order_id) ?? []}));
     s.material_pendiente = s.material.some(o => o.material_regreso.some(p => !p.outcome));
@@ -231,6 +236,8 @@ export function preparacion(s) {
     ubicado: activos.length > 0 && activos.every(p => p.status !== 'sellado' || p.cell_id),
     ventana: Boolean(s.window_start),
     incidencias_abiertas: s.incidents.length,
+    devolucion_bloqueada: s.devoluciones_bloqueantes?.length ?? 0,
+    devolucion_estado: s.devoluciones_bloqueantes?.some(d => d.estado === 'retenido') ? 'retenido' : s.devoluciones_bloqueantes?.length ? 'en_revision' : null,
   };
 }
 export function etapaEnvio(s) {
@@ -268,4 +275,15 @@ export function custodioDe(s) {
   if (k.kind === 'cliente') return `Cliente · recibe ${k.received_by}`;
   if (k.kind === 'laboratorio') return 'Laboratorio · área de empaque';
   return null;
+}
+
+// LOG-04 (David, 2026-12-01, DV-1201-01): un envío con un bulto devuelto pendiente de revisión, o retenido por Calidad, no se asigna a
+// ruta ni se carga. Un bulto retenido deja de bloquear si se cancela (descarte) y se reempaca.
+export async function exigirDevolucionLiberada(c, config, shipmentId) {
+  const x = (await c.query(`SELECT p.code,x.status FROM logistics_return_reviews x JOIN logistics_packages p ON (p.laboratory_id,p.id)=(x.laboratory_id,x.package_id)
+    WHERE x.laboratory_id=$1 AND x.shipment_id=$2 AND p.status<>'cancelado' AND (x.status='pendiente' OR x.outcome='retener') ORDER BY (x.status='pendiente') DESC,x.created_at LIMIT 1`,
+    [config.labId, shipmentId])).rows[0];
+  if (!x) return;
+  if (x.status === 'pendiente') fail(409, 'DEVOLUCION_EN_REVISION', `el bulto ${x.code} volvió devuelto y Calidad aún no lo revisa; no puede volver a salir`);
+  fail(409, 'DEVOLUCION_RETENIDA', `Calidad retuvo el bulto ${x.code}; no puede volver a salir`);
 }

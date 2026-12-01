@@ -6,7 +6,7 @@ import {receiptFrom, revision, shortText, optionalText, fail, audit, notify, gua
 import {entregarUnidades} from '../../dominio/flujo.js';
 import {eventoOrden} from '../../dominio/ordenes.js';
 import {OPERAR, CAJA, CONFIGURAR, hora, idParam, tipoIncidencia, ajuste, hoy, mensajeroValido, catalogoValido, sedeValida,
-  rutaBloqueada, envioBloqueado, envioConRutaBloqueada, bultoBloqueado, eventoCustodia, eventoEfectivo, recetaVigente, cargarEnvios, preparacion, efectivoPositivo,
+  rutaBloqueada, exigirDevolucionLiberada, envioBloqueado, envioConRutaBloqueada, bultoBloqueado, eventoCustodia, eventoEfectivo, recetaVigente, cargarEnvios, preparacion, efectivoPositivo,
   materialPendienteDelEnvio, materialPorOrden, exigirMaterialRegistrado} from './base.js';
 
 // Comandos de salida: consolidación → empaque → almacén de salida → despacho → mensajero → acuse. Cada comando vuelve a
@@ -492,6 +492,7 @@ export function registrarComandosSalida({command, config}) {
       const {env, routes} = await envioConRutaBloqueada(c, config, params.id, body.expected_revision, body.route_id ? [body.route_id] : []);
       if (env.status !== 'abierta') fail(409, 'ENVIO_NO_EDITABLE', 'el envío ya salió a ruta o está cerrado');
       if (body.route_id === env.route_id) fail(409, 'SIN_CAMBIOS', 'el envío ya está en esa ruta');
+      if (body.route_id) await exigirDevolucionLiberada(c, config, env.id);
       const anterior = env.route_id ? routes[env.route_id] : null;
       if (anterior && !['borrador', 'publicada', 'en_ruta'].includes(anterior.status)) fail(409, 'RUTA_NO_EDITABLE', `la ruta ${anterior.code} está ${anterior.status}`);
       let warning = false, nueva = null, seq = null;
@@ -680,6 +681,7 @@ export function registrarComandosSalida({command, config}) {
     receipt: r({shipment_id: z.string(), dispatch_id: z.string(), dispatch_code: z.string(), packages: z.array(z.string()), revision: z.string()}),
     execute: async ({client: c, auth, key, params, body}) => guarded(MAPA_BD, async () => {
       const {env, routes} = await envioConRutaBloqueada(c, config, params.id, body.expected_revision);
+      await exigirDevolucionLiberada(c, config, env.id);
       if (env.status !== 'abierta' || !env.route_id) fail(409, 'ENVIO_SIN_RUTA', 'el envío debe estar abierto y asignado a una ruta');
       const route = routes[env.route_id];
       if (!['publicada', 'en_ruta'].includes(route.status)) fail(409, 'RUTA_NO_PUBLICADA', 'publica la ruta al mensajero antes de cargar');
