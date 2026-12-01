@@ -133,7 +133,7 @@ const LogisticaActivos = ({ periodo, onDrilldown, resumen, onNavigateModule }) =
                 </EstadoSeccion>
               </Section>
 
-              <Section title="Bloqueos vigentes" description="Impiden que entren piezas a su estación (un supervisor puede forzar el paso); muestran las UP en la estación afectada"
+              <Section title="Bloqueos vigentes" description="Según el ajuste de su estación, impiden que entren piezas (un supervisor puede forzar el paso) o solo avisan; muestran las UP en la estación afectada"
                 action={<IrA onNavigateModule={onNavigateModule} modulo="equipos" clave="bloqueos">Ver bloqueos</IrA>}>
                 <EstadoSeccion seccion={data.equipos.bloqueos}>
                   {(b) => (

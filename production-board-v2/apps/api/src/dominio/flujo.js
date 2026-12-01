@@ -49,10 +49,12 @@ export async function eventoUnidad(c, config, unit, ev) {
 // que coloca la UP en ella (avance, adelanto, regreso); la UP que ya está dentro sigue su camino. Quien tiene `produccion.supervisar`
 // puede forzar la entrada con un motivo: queda como evento `excepcion` de la UP (con el bloqueo y el equipo), en el historial de la
 // orden y en la auditoría. Sin permiso, 403; sin motivo, 422; sin forzar, 409 ESTACION_BLOQUEADA. Vigente = no liberado, ya
-// iniciado y sin vencer (migración 027). Se evalúa en la misma transacción que mueve la UP.
+// iniciado y sin vencer (migración 027). Solo detiene la estación cuyo ajuste `block_stops` es «Detiene» (migración 239, David
+// 2026-12-01: sin valor de fábrica; NULL o «Solo avisa» no detiene). Se evalúa en la misma transacción que mueve la UP.
 export async function bloqueoVigenteDeEstacion(c, config, stationId) {
   return (await c.query(`SELECT b.code,e.code AS equipment_code,e.name AS equipment_name FROM equipment_blocks b
     JOIN equipment e ON (e.laboratory_id,e.id)=(b.laboratory_id,b.equipment_id)
+    JOIN stations s ON (s.laboratory_id,s.id)=(b.laboratory_id,b.station_id) AND s.block_stops IS TRUE
     WHERE b.laboratory_id=$1 AND b.station_id=$2 AND b.released_at IS NULL AND b.starts_at<=clock_timestamp() AND (b.ends_at IS NULL OR b.ends_at>clock_timestamp())
     ORDER BY b.starts_at,b.block_number LIMIT 1`, [config.labId, stationId])).rows[0] ?? null;
 }

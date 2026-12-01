@@ -21,10 +21,11 @@ const BASE = `http://127.0.0.1:${env.ERP_WEB_PORT}`;
 const OIDC_PORT = String(env.ERP_OIDC_PORT || 58091);
 const db = new pg.Pool({host: '127.0.0.1', port: Number(env.ERP_DB_PORT || 55441), database: DB, user: 'innovatech_owner', password: 'innovatech_local_owner', max: 2});
 const q = async (sql, params = []) => (await db.query(sql, params)).rows;
-let browser, bloqueoId = null;
+let browser, bloqueoId = null, ajuste = null; // ajuste: {id, antes} de la estación cuyo «Detiene» fija la prueba
 before(async () => {browser = await chromium.launch();});
 after(async () => {
   try {
+    if (ajuste) await q('UPDATE stations SET block_stops=$2,revision=revision+1 WHERE id=$1', [ajuste.id, ajuste.antes]);
     if (bloqueoId) await q(`UPDATE equipment_blocks SET released_at=clock_timestamp(),released_by=created_by,release_note='fin de la prueba',revision=revision+1 WHERE id=$1 AND released_at IS NULL`, [bloqueoId]);
   } finally {await browser?.close(); await db.end();}
 });
@@ -68,6 +69,9 @@ test('DEC-4: el técnico ve el rechazo; Coordinación fuerza con motivo obligato
       AND (SELECT n.station_id FROM route_nodes n WHERE n.route_id=pu.route_id AND n.version=pu.route_version AND n.ordinal=pu.node_ordinal+1)<>pu.station_id
     ORDER BY pu.unit_number DESC LIMIT 1`);
   assert.ok(u, 'hay una UP cuyo siguiente paso es otra estación operativa');
+  // DEC-4 (D): la estación elige «Detiene»; sin elegir no detiene.
+  ajuste = {id: u.siguiente, antes: (await q('SELECT block_stops FROM stations WHERE id=$1', [u.siguiente]))[0].block_stops};
+  await q('UPDATE stations SET block_stops=true,revision=revision+1 WHERE id=$1', [u.siguiente]);
   const admin = await login('admin-lab');
   const code = `E2E4-${Date.now().toString(36).toUpperCase()}`;
   const eq = await comando(admin.page, '/equipos', {code, name: `Equipo de prueba ${code} · SINTÉTICO`, type_code: 'fresadora', station_id: u.siguiente});

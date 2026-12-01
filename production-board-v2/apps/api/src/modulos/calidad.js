@@ -3,7 +3,7 @@ import {randomUUID} from 'node:crypto';
 import {z} from 'zod';
 import {ApiError} from '../security.js';
 import {parse, uuid} from '../contracts.js';
-import {readRoute, commandRoute, receiptFrom, revision, shortText, optionalText, fail, audit, notify, currentSettings, isoText, cursorParam, limitParam} from '../comun.js';
+import {readRoute, commandRoute, receiptFrom, labScope, revision, shortText, optionalText, fail, audit, notify, currentSettings, isoText, cursorParam, limitParam} from '../comun.js';
 import {unidadParaActualizar, eventoUnidad, avanzarUnidad, regresarUnidad, nodosRuta, bloquearEnviosDe} from '../dominio/flujo.js';
 import {eventoOrden} from '../dominio/ordenes.js';
 import {registrarEntidadArchivo} from '../dominio/archivos.js';
@@ -346,7 +346,11 @@ export async function registrar({app, pool, config}) {
   command('/api/v1/calidad/retrabajos', {
     name: 'crearRetrabajo', permissions: ['calidad.gestionar', 'calidad.inspeccionar'],
     schema: z.strictObject({unit_id: uuid, expected_revision: revision, nonconformity_id: uuid.optional(), origin: z.enum(['no-conformidad', 'inspeccion', 'solicitud-clinica']),
-      reason: shortText(2000), to_node: z.number().int().min(1).max(200), assigned_staff_id: uuid.optional()}),
+      reason: shortText(2000), to_node: z.number().int().min(1).max(200), assigned_staff_id: uuid.optional(), forzar_bloqueo: z.string().max(500).optional()}),
+    // DEC-4: forzar la entrada a una estación con equipo bloqueado exige produccion.supervisar, también al rehacer desde Calidad.
+    authorize: async ({auth, body}) => {
+      if (body.forzar_bloqueo !== undefined && !labScope(auth, 'produccion.supervisar')) throw new ApiError(403, 'NO_AUTORIZADO');
+    },
     receipt: receiptFrom({operation_id: z.string(), unit_id: z.string(), rework_code: z.string().nullable(), station: z.string(),
       shipments: z.array(z.object({unit: z.string(), shipment: z.string(), package: z.string().nullable()}))}),
     execute: async ({client: c, auth, key, body}) => {
@@ -378,7 +382,7 @@ export async function registrar({app, pool, config}) {
         fail(422, 'DATOS_INVALIDOS', 'personal inexistente o inactivo');
       }
       const r = await regresarUnidad(c, config, {unit, auth, operation: key, toNode: body.to_node, tipo: 'retrabajo', causa: body.reason.slice(0, 500),
-        retrabajo: {origin: body.origin, nonconformity_id: body.nonconformity_id ?? null, assigned_staff_id: body.assigned_staff_id ?? null}, enviosBloqueados});
+        retrabajo: {origin: body.origin, nonconformity_id: body.nonconformity_id ?? null, assigned_staff_id: body.assigned_staff_id ?? null}, enviosBloqueados, forzar: body.forzar_bloqueo});
       await notify(c, config, {kind: 'calidad.retrabajo', severity: 'advertencia', module: 'calidad', title: `Retrabajo ${r.rework.code} · ${unit.code}`,
         body: body.reason.slice(0, 200), entity: 'unidad', entityId: unit.id, audience: 'produccion.leer'});
       await audit(c, config, {actor: auth.user_id, operation: key, module: 'calidad', entity: 'retrabajo', entityId: r.rework.id, action: 'retrabajo_creado',

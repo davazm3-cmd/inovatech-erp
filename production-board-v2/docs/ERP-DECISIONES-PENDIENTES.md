@@ -142,7 +142,7 @@ El resto de las [M] es prioridad 2.
 | 1 | Órdenes · «Detalle clínico (dientes, colores, instrucciones)» · matriz :102 · **Resuelta para el laboratorio por David el 2026-10-04 (R-24 de la SPEC de captura); la matriz la pasa a «sin implementar · definido» el 2026-10-05** | El tablero devuelve `clinical_details: {status:'pending_read_policy'}` y no proyecta `details` ni instrucciones (`apps/api/src/modulos/tablero-ordenes.js:11-13,113`). Solo el dentista solicitante lo lee, en `/ordenes` (O-2). | CLI-01, CLI-02, CLI-03, CLI-04, CLI-05 | TRV-01 (P5), TRV-05, ORD-01 (P1), ORD-02 (P7), RUT-02 | Código + migración (permiso de lectura clínica, clase de archivo «clínica», bitácora de lectura) |
 | 2 | Producción · «Tipos de nodo opcional/condicional/paralelo/decisión» · matriz :157 | Se guardan; el motor pasa siempre al siguiente nodo sin leer el tipo (`apps/api/src/dominio/flujo.js:59-74`). | RUT-01, RUT-02, RUT-03, RUT-04, RUT-05, RUT-06 | DES-03, DES-08, INV-03, LOG-04, CLI-01 | Según la opción: solo código (omisión controlada, tiempo desatendido) o código + migración (ramas paralelas, resultados de decisión) |
 | 3 | Destajo · «Vista "mis participaciones" del técnico» · matriz :176 | El rol técnico no tiene `destajo.leer` (`apps/api/src/semillas/010_base_erp.js:14-15`); recibe 403 (prueba `apps/api/test-erp/destajo.test.js` «permisos de lectura por rol (el servidor responde 403 sin permiso)»). | DES-01, TRV-01 | DES-02, DES-03, DES-04, DES-05 | Código + migración (lectura filtrada por persona y permiso nuevo) |
-| 4 | Equipos · «Bloqueo que impide avanzar UP en el tablero» · matriz :193 | Informativo: `equipment_blocks` solo se usa en `apps/api/src/modulos/equipos.js` (y su privilegio y semilla); el motor no lo consulta. | EQU-01, EQU-02, EQU-03, EQU-04 | EQU-05 (`bloquear_en_falla_critica`), TRV-03 | Código (validación al entrar a la estación); migración solo si el bloqueo se liga a nodos o tipos de equipo |
+| 4 | Equipos · «Bloqueo que impide avanzar UP en el tablero» · matriz :193 | Hasta DEC-4 (2026-12-01) era informativo y hoy detiene solo las estaciones configuradas «Detiene» (DV-1201-02): `equipment_blocks` solo se usaba en `apps/api/src/modulos/equipos.js` (y su privilegio y semilla); el motor no lo consulta. | EQU-01, EQU-02, EQU-03, EQU-04 | EQU-05 (`bloquear_en_falla_critica`), TRV-03 | Código (validación al entrar a la estación); migración solo si el bloqueo se liga a nodos o tipos de equipo |
 | 5 | Configuración · «Retirar un precio de una lista» e «Importar precios desde archivo» (antes una sola fila) · matriz :222 | No existe retirar precio (`price_list_items` sin estado: `apps/api/migrations/021_clientes.sql:20-27`); importar está deshabilitado. | CFG-01, CFG-02 | FIN-16 | CFG-01: código + migración (y ajuste de `cotizar`); CFG-02: código (CSV) o dependencia nueva (Excel) |
 | 6 | Inventarios · «Números de serie y artículos sin caducidad» y «Envío de OC por correo y aviso externo de recall» (antes una sola fila) · matriz :360 | «Enviar» la OC es un registro interno (`apps/api/src/modulos/inventarios/abastecimiento.js:403`); el recall no avisa fuera; todo lote exige vencimiento y no hay series (`apps/api/migrations/016_material_reception.sql:2-5,36-43`). | TRV-02, INV-02, INV-04, INV-05 | — | Correo: servicio externo + código; series: código + migración (y reabrir la decisión 016) |
 
@@ -332,7 +332,7 @@ Rutas sembradas en `apps/api/src/semillas/015_catalogo_flujo.js:15-71`. Son ejem
   - avisa con severidad crítica a quien tenga `equipos.leer`.
 - La consulta `/equipos/bloqueos` muestra como «UP afectadas» las UP no entregadas de la estación, «no atribuidas a una
   máquina concreta», y aparte cuántas son de la misma sede (`modulos/equipos.js:465-489`).
-- **Nada más.** `equipment_blocks` no aparece en el motor (`dominio/flujo.js`) ni en Producción. Una UP entra, se inicia y
+- **(Histórico, antes de DEC-4.)** `equipment_blocks` no aparece en el motor (`dominio/flujo.js`) ni en Producción. Una UP entra, se inicia y
   sale de una estación bloqueada sin aviso en el tablero. Inteligencia lo dice en su catálogo: «Son informativos: el
   tablero de producción no se detiene por ellos» (`apps/api/src/dominio/inteligencia-kpis.js:151-152`).
 - **Quién crea y libera:** `equipos.gestionar` (`modulos/equipos.js:15-16,786-787`). En la propuesta de roles lo tienen
@@ -820,7 +820,7 @@ minimizar el nombre del paciente (CLI-05).
 **EQU-01 [M] · ¿Un bloqueo vigente impide avanzar UP?**
 - **Pregunta:** Si un equipo está bloqueado, ¿el sistema impide que las UP entren a su estación (con o sin excepción de
   supervisión), solo avisa, o solo reduce capacidad?
-- **Hoy:** es informativo (sección 3.2). El motor no consulta los bloqueos
+- **Hoy (2026-12-01):** el motor lo consulta y detiene la estación solo si su ajuste es «Detiene» (DV-1201-02); antes era informativo (sección 3.2). El motor no consultaba los bloqueos
   (`dominio/inteligencia-kpis.js:151-152`; `dominio/flujo.js:59-74`).
 - **Impacto:** operativo (paros o trabajo con equipo dañado); calidad.
 - **Recomendación (no aprobada):** A+ ahora (aviso visible y confirmación); B, B+ o C según EQU-02.

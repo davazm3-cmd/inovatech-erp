@@ -150,7 +150,7 @@ export const KPIS = Object.freeze({
   'equipos.fallas_abiertas': k('Fallas abiertas', 'órdenes', 'equipos', 'down', 'Órdenes correctivas abiertas por falla o incidencia en Equipos.'),
   'equipos.mantenimientos_vencidos': k('Mantenimientos vencidos', 'planes', 'equipos', 'down', 'Planes de mantenimiento activos con fecha programada vencida (Equipos).'),
   'equipos.bloqueos_vigentes': k('Bloqueos vigentes', 'bloqueos', 'equipos', 'down',
-    'Bloqueos de equipo vigentes en Equipos. Impiden que entren piezas a su estación; un supervisor puede forzar el paso con un motivo.'),
+    'Bloqueos de equipo vigentes en Equipos. Según el ajuste de su estación, impiden que entren piezas (un supervisor puede forzar con un motivo) o solo avisan.'),
 
   // ── Salud del dato ─────────────────────────────────────────────────────────────────────────────
   'salud.cobertura_global': k('Cobertura global', '%', 'inteligencia', 'up',
