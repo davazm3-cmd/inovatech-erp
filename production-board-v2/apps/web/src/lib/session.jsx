@@ -59,7 +59,9 @@ export function SessionProvider({ children, initial = null }) {
       login: () => { window.location.href = urlInicioSesion(); },
       // Cierra la sesión local y después la del proveedor de identidad (para poder entrar con otro usuario).
       logout: async () => {
-        const destino = await cerrarSesionYProveedor(state.session?.csrf_token);
+        let destino;
+        try { destino = await cerrarSesionYProveedor(state.session?.csrf_token); }
+        catch (failure) { toast.error(failure.message); return; } // la sesión sigue viva: no se da por cerrada
         setState({ status: 'anonymous', session: null, error: null });
         marcarCierreSesion();
         window.location.href = destino;

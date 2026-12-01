@@ -69,6 +69,13 @@ try {
     const e = await rafaga(6, ruta, {method: 'POST', ip: '203.0.113.50', body: 'x'.repeat(1024 * 1024)});
     assert.ok(e.slice(0, 4).every(s => s !== 429 && s !== 413), `primeros: ${e}`); assert.equal(e[4], 429, `estados: ${e}`);
   });
+  await caso('subida de Captura: un PUT de 1 MB se niega (403 o 405), ni 2xx ni 413', async () => {
+    const ruta = '/api/v1/captura/preparaciones/00000000-0000-4000-8000-000000000000/archivos';
+    const [e] = await rafaga(1, ruta, {method: 'PUT', ip: '203.0.113.70', body: 'x'.repeat(1024 * 1024)});
+    assert.ok([403, 405].includes(e), `estado: ${e}`);
+    const [f] = await rafaga(1, '/api/v1/archivos', {method: 'PUT', ip: '203.0.113.71', body: 'x'.repeat(1024 * 1024)});
+    assert.ok([403, 405].includes(f), `estado en /api/v1/archivos: ${f}`);
+  });
   await caso('otra ruta de Captura sigue con tope de 256 KB y sin límite por IP', async () => {
     const ruta = '/api/v1/captura/preparaciones/00000000-0000-4000-8000-000000000000/otra';
     assert.deepEqual(await rafaga(1, ruta, {method: 'POST', ip: '203.0.113.60', body: 'x'.repeat(1024 * 1024)}), [413]);

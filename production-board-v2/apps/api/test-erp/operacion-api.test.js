@@ -170,6 +170,7 @@ test('SEG-09 · POST /auth/salir exige CSRF y cierra la sesión local; el GET ya
   const s = await sesion('tecnico');
   assert.equal((await app.inject({url: '/api/v1/session', headers: con(s)})).statusCode, 200);
   // Sin Origin ni token, o desde otro origen: 403 y la sesión sigue viva.
+  assert.equal((await app.inject({method: 'POST', url: '/auth/salir'})).statusCode, 401, 'sin cookie: 401');
   const sin = await app.inject({method: 'POST', url: '/auth/salir', headers: con(s)});
   assert.deepEqual([sin.statusCode, sin.json().code], [403, 'CSRF_INVALIDO']);
   const ajeno = await app.inject({method: 'POST', url: '/auth/salir', headers: {...con(s), origin: 'http://evil.example', 'x-csrf-token': s.csrf}});

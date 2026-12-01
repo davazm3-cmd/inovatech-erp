@@ -34,6 +34,7 @@ server {
     # The API owns its own security headers. Keep proxy headers out of this level.
     location = /api/v1/archivos {
         client_max_body_size 76m;
+        limit_except POST { deny all; }
         limit_req zone=upload_per_ip burst=3 nodelay;
         proxy_pass $api_upstream;
         proxy_set_header Host $host;
@@ -45,6 +46,7 @@ server {
     # Subidas de Captura (DV-1130-03): la API admite 70 MiB; mismo tope y mismo límite por IP que /api/v1/archivos.
     location ~ ^/api/v1/captura/preparaciones/[^/]+/archivos$ {
         client_max_body_size 76m;
+        limit_except POST { deny all; }
         limit_req zone=upload_per_ip burst=3 nodelay;
         proxy_pass $api_upstream;
         proxy_set_header Host $host;
