@@ -43,7 +43,7 @@ Las rutas son relativas a `production-board-v2/` (por ejemplo `apps/api/src/app.
 
 ## 3. Tablas del núcleo
 
-`laboratory_context`, `sessions`, `oidc_attempts`, `user_invitations`, `operations`, `health_changes`, `audit_entries`, `schema_migrations`, `scheduler_runs`, versiones de lectura (migraciones 102 y 103) y la cuenta del sistema. Sin seguridad por filas en ninguna migración.
+`laboratory_context`, `sessions`, `oidc_attempts`, `user_invitations`, `operations`, `health_changes`, `audit_entries`, `schema_migrations`, `scheduler_runs`, versiones de lectura (migraciones 102 y 103) y la cuenta del sistema. Sin seguridad por filas en ninguna migración. **Decidido por David el 2026-11-30, DV-1130-04 (docs/DECISIONES-DISCREPANCIAS-SPEC.md): se adopta seguridad por filas (RLS) en PostgreSQL; la regla de la 088 (sin RLS, `NOT relrowsecurity`) queda superada y se corregirá con una migración nueva al construirla, por planear y construir.**
 
 ## 4. Permisos
 

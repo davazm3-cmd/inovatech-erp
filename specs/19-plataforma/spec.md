@@ -19,7 +19,7 @@ Todas las rutas son relativas a `production-board-v2/` salvo las que empiezan po
 - La API es un BFF: el navegador nunca ve tokens del proveedor de identidad; la sesión es una cookie opaca y el CSRF va por `Origin` más `X-CSRF-Token`.
 - Toda escritura pasa por `commandRoute`: idempotencia por `Idempotency-Key`, doble autorización, resultado terminal reproducible y marca de cambio. Las lecturas corren en REPEATABLE READ de solo lectura, con cortes de frescura.
 - La API corre con un rol sin dominio sobre la base (`innovatech_api`). El migrador y el instalador corren como dueño (`innovatech_owner`) y comprueban que los privilegios del runtime coincidan con un contrato escrito a mano por migración.
-- No hay seguridad por filas (RLS) en ninguna migración: el aislamiento por laboratorio depende de claves compuestas y filtros (ver §9, PLA-D-08).
+- Hoy no hay seguridad por filas (RLS) en ninguna migración: el aislamiento por laboratorio depende de claves compuestas y filtros. **Sustituido por David (2026-11-30, DV-1130-04):** se adopta RLS en PostgreSQL; está por planear y construir (ver §9, PLA-D-08).
 
 ## 2. Actores
 
@@ -110,7 +110,7 @@ Todas las rutas son relativas a `production-board-v2/` salvo las que empiezan po
 - PLA-FR-073: `PERMISOS_INCOMPATIBLES` exige que `innovatech_api` no sea superusuario ni cree roles o bases, no tenga ACL por defecto ni pertenencia a otros roles, no sea dueño de la base, no tenga CREATE en `public` ni TEMPORARY, y que sus privilegios efectivos y disparadores coincidan con lo esperado (`apps/api/src/database-identity.js:138-251`).
 - PLA-FR-074: lo esperado se transcribe a mano en un contrato por migración 019 en adelante, `apps/api/src/privilegios/<migración>.js`, con claves admitidas `table`, `columns`, `lockedUpdate`, `guardedBy` y `retira`; una clave desconocida lanza error y `retira` descuenta lo que una migración borra (`apps/api/src/runtime-privileges.js:20-38`, `:107-133`). Los contratos de las migraciones 001 a 018 viven dentro de `runtime-privileges.js`, en el objeto `LEGACY_RUNTIME_PRIVILEGES` (cubre 001, 002, 004, 006, 009 a 013, 015, 016 y 018) (`apps/api/src/runtime-privileges.js:52-98`).
 - PLA-FR-075: la migración 001 crea `innovatech_api` sin contraseña y `deny_runtime_mutation`; la migración 020 protege la administración de accesos (`configuracion.usuarios` no se concede por rol y nadie se modifica a sí mismo) (`apps/api/migrations/001_*.sql:167-186`; `apps/api/migrations/020_*.sql:6-62`).
-- PLA-FR-076: ninguna migración activa seguridad por filas; el código solo vigila que ninguna tabla la tenga encendida (`apps/api/src/dominio/salud-cache.js:52`; `apps/api/migrations/088_salud_custodia.sql:101`).
+- PLA-FR-076: ninguna migración activa seguridad por filas; el código solo vigila que ninguna tabla la tenga encendida (`apps/api/src/dominio/salud-cache.js:52`; `apps/api/migrations/088_salud_custodia.sql:101`). **Decidido por David el 2026-11-30, DV-1130-04 (docs/DECISIONES-DISCREPANCIAS-SPEC.md): se adopta seguridad por filas (RLS) en PostgreSQL; la regla de la 088 (sin RLS, `NOT relrowsecurity`) queda superada y se corregirá con una migración nueva al construirla, por planear y construir.** El guardián `apps/api/src/dominio/salud-cache.js:52` exige hoy `NOT relrowsecurity` y no se edita en este PR.
 
 ### 4.9 Migrador
 - PLA-FR-080: `migrate.js` corre como dueño, aplica en orden las migraciones pendientes, registra nombre y huella y toma un bloqueo consultivo (`7130301`) con `statement_timeout` de 120 s; verifica la frontera de privilegios antes y después (`apps/api/src/migrate.js:114-159`; bloqueo `:126`, tiempo `:121`).
@@ -208,7 +208,7 @@ Las decisiones del laboratorio y de David mandan sobre el código. No se resuelv
 | PLA-04, solo en pantalla (`../docs/DECISIONES-RESPUESTAS-LABORATORIO-20261030.md:30`) | Sin emisor de correo en la plataforma | Coincide; el detalle de la casilla es de Avisos (`specs/17-avisos-archivos/`). |
 | Límites por IP vigentes (`../AGENTS.md`, «Rendimiento») | Solo en el proxy (`deploy/railway/web/default.conf.template:3-98`); la API no los repite | En local sin proxy no hay límite; y la subida de Captura (`/api/v1/captura/preparaciones/:id/archivos`) tiene su propio `location` con 76 MB y el mismo límite por IP (construido, DV-1130-03; probado con `dev/erp/probar-limites-nginx.mjs`). |
 | Tope de 70 MiB por archivo (PLA-01, `../docs/DECISIONES-RESPUESTAS-LABORATORIO-20261030.md:27`) | Proxy 76 MB (`default.conf.template:3-98`) | Margen de 6 MiB para el sobre del cuerpo; el tope efectivo es el de la API. |
-| La instalación fija los ajustes CAP-04 (David, 2026-11-27; `apps/api/src/instalar.js:44-122`) | `apps/api/src/migrate.js:39-109` no los completa | Una instalación existente no recibe los ajustes CAP-04 al migrar; solo la nueva. |
+| La instalación fija los ajustes CAP-04 (David, 2026-11-27; `apps/api/src/instalar.js:44-122`) | `apps/api/src/migrate.js:39-109` no los completa | Una instalación existente no recibe los ajustes CAP-04 al migrar; solo la nueva. **Decidido por David (2026-11-30, DV-1130-01):** queda como está; en Railway se cargan a mano desde Configuración. |
 | ACC-01, accesos por puesto; producción no entra al sistema hoy (`origin/docs/entregas-laboratorio-1127:docs/DECISIONES-RESPUESTAS-LABORATORIO-20261127-ENTREGAS.md:80`; fuente aún no en dev). C-7 espera decisión de David (`origin/docs/entregas-laboratorio-1127:docs/DECISIONES-RESPUESTAS-LABORATORIO-20261127-ENTREGAS.md:128`; fuente aún no en dev) | Rol `tecnico` propuesto con `produccion.operar` (`apps/api/src/roles-propuestos.js:10-55`) | Los roles propuestos no son los puestos del laboratorio: faltan coordinación interna, logística, recepción, administrativa jr y gerencia como están descritos. No se cambia nada hasta C-7. |
 | ACC-05, roles por puesto (`../docs/PREGUNTAS-LABORATORIO.md:86`) y D7, el director 2 también da de alta usuarios (`../docs/DECISIONES-RESPUESTAS-LABORATORIO-20261109.md:451`) | `apps/api/src/instalar.js:72` concede `configuracion.usuarios` a un solo administrador; `apps/api/src/roles-propuestos.js:48` excluye ese permiso de los roles | El permiso es protegido y directo; el director 2 lo recibe por concesión directa, no por el rol Dirección. |
 | ACC-02, el laboratorio no sube nada a la nube (`origin/docs/entregas-laboratorio-1127:docs/DECISIONES-RESPUESTAS-LABORATORIO-20261127-ENTREGAS.md:81`; fuente aún no en dev) | Almacenamiento externo opcional por `ERP_ARCHIVOS_PROVEEDOR` (`deploy/railway/README.md:9-10`) | Sin choque; el detalle es de `specs/17-avisos-archivos/`. |
@@ -240,7 +240,7 @@ Hallazgos de código que no contradicen una decisión pero conviene conocer (se 
 - PLA-D-05: el contrato de privilegios se transcribe a mano; no hay control automático de que cada migración con GRANT tenga su archivo, más allá del rechazo del migrador.
 - PLA-D-06: la sesión sin vencimiento es decisión de David, pero la cuenta dada de baja deja la sesión en la base; no está decidido si se limpian las sesiones viejas.
 - PLA-D-07: segundo factor: PLA-09 dice «sin segundo factor» y STRIDE o `production-board-v2/docs/ERP-DECISIONES-PENDIENTES.md:544` lo piden para Administración; el código no lo implementa.
-- PLA-D-08: sin RLS; el aislamiento depende de filtros. No hay decisión anotada sobre adoptarla.
+- PLA-D-08: sin RLS; el aislamiento depende de filtros. **Sustituida por David (2026-11-30, DV-1130-04):** se adopta RLS en PostgreSQL; por planear y construir. Queda sin efecto lo que decían la migración 088 (`NOT relrowsecurity`) y STRIDE (diferido).
 - PLA-D-09: el respaldo automático está autorizado y exigido, pero no hay herramienta programada ni decisión de dónde corre en el piloto.
 - PLA-D-10: ACC-01 y C-7: qué roles son los del laboratorio si producción no entra al sistema.
 - PLA-D-11: el piloto sin proxy (por ejemplo local) no tiene límites de subida.
@@ -249,7 +249,7 @@ Hallazgos de código que no contradicen una decisión pero conviene conocer (se 
 
 No se escriben en `docs/PREGUNTAS-LABORATORIO.md`. Son para David salvo donde se indica.
 
-- P-1: ¿se quiere un límite por IP también dentro de la API (inicio de sesión, invitaciones, subidas) o solo en el proxy?
+- P-1: ¿se quiere un límite por IP también dentro de la API (inicio de sesión, invitaciones, subidas) o solo en el proxy? **Decidido por David el 2026-11-30, DV-1130-03 (docs/DECISIONES-DISCREPANCIAS-SPEC.md): no hay límite general para todo `/api`; solo la ruta de subidas de Captura recibe límite por IP si la prueba en Railway lo exige, por probar y, si hace falta, construir.**
 - P-2: ¿cuánto tiempo se conserva el registro JSON por petición en Railway (STRIDE, fila R)?
 - P-3: ¿se adoptan `idle_in_transaction_session_timeout` y `transaction_timeout` y con qué valores?
 - P-4: resuelta por David (DV-1130-02): pasa a POST con CSRF; construido.

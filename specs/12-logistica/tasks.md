@@ -27,7 +27,7 @@ Completada 2026-11-27: lectura completa y contraste con 11-27.
 ## Huecos
 - [ ] Doble registro del efectivo (mensajero con folio y asistente de dirección; aviso a los dos directores). «Por construir», `docs/DECISIONES-RESPUESTAS-LABORATORIO-20261109.md:157` (diferencia D-1).
 - [ ] Aviso a las 48 horas sin sábados ni domingos (LOG-07, `docs/PREGUNTAS-LABORATORIO.md:293`; diferencia D-2).
-- [ ] Devolución: estado «Resguardo» y caso de Calidad (LOG-03 y LOG-04, Decide David; D-3).
+- [ ] Devolución: estado «Resguardo» y caso de Calidad (LOG-03 y LOG-04, Decide David; D-3). **Decidido por David el 2026-11-30, DV-1130-07 (docs/DECISIONES-DISCREPANCIAS-SPEC.md): todo paquete devuelto va siempre a Calidad para su revisión, por construir.** **Decidido por David el 2026-11-30, DV-1130-06 (docs/DECISIONES-DISCREPANCIAS-SPEC.md): cada mensajero tiene cuenta propia con un rol «Mensajero» limitado a sus rutas, por construir.** «Resguardo» (causa, intentos, tiempo) sigue pendiente de David, y el rol Mensajero espera P-3 (permisos: ruta, cobro, evidencia) de `specs/12-logistica/spec.md`; no se construyen hasta que conteste.
 - [ ] Corrección de un envío en ruta (LOG-01, Decide David, `docs/PREGUNTAS-LABORATORIO.md:290`).
 - [ ] Rol y permisos del usuario mensajero (N4; ACC-01 y C-7 del 11-27 no lo nombran); hoy no hay rol propio en `API/roles-propuestos.js`.
 - [ ] Valores de fábrica confirmados de `logistica.*` (LOG-09 a LOG-14 de `ERP-DECISIONES-PENDIENTES.md`).
@@ -36,7 +36,7 @@ Completada 2026-11-27: lectura completa y contraste con 11-27.
 - [ ] Tabla `commands` con nombres de paquetería y recogida (`definirMetodoEnvio`, `salidaPaqueteria`, `entregarEnvioExterno`) sin ruta de API: confirmar si son restos de la migración 201 (HR-3).
 
 ## Contraste con 11-27 (fuente aún no en dev)
-- Sin respuesta nueva sobre LOG-01, LOG-03, LOG-04, LOG-07 ni el doble registro del efectivo; sin fila de Logística en `ERP-CARGA-LABORATORIO.md`. Detalle y citas en `spec.md` §9.1.
+- Sin respuesta nueva sobre LOG-01, LOG-03, LOG-04, LOG-07 ni el doble registro del efectivo; sin fila de Logística en `ERP-CARGA-LABORATORIO.md`. Detalle y citas en `spec.md` §9.1. **Decidido por David el 2026-11-30, DV-1130-07 (docs/DECISIONES-DISCREPANCIAS-SPEC.md): todo paquete devuelto va siempre a Calidad para su revisión, por construir.** **Decidido por David el 2026-11-30, DV-1130-06 (docs/DECISIONES-DISCREPANCIAS-SPEC.md): cada mensajero tiene cuenta propia con un rol «Mensajero» limitado a sus rutas, por construir.** «Resguardo» (causa, intentos, tiempo) sigue pendiente de David, y el rol Mensajero espera P-3 (permisos: ruta, cobro, evidencia) de `specs/12-logistica/spec.md`; no se construyen hasta que conteste.
 
 ## Límites de lectura
 - No existe en dev nada de Logística sin leer. No se ejecutó ninguna prueba.
