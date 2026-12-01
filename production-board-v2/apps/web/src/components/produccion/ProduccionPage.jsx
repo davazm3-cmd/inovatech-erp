@@ -409,7 +409,7 @@ const ProduccionPage = ({
             <Inspeccion
               model={flowModel}
               canInspect={canInspect}
-              canReturn={canOperate}
+              canReturn={canOperate && can('produccion.supervisar')}
               listFilter={inspeccionListFilter}
               total={pagina.data?.total}
               filterLabel={summaryKey ? 'Panel operacional' : null}
@@ -433,7 +433,7 @@ const ProduccionPage = ({
           {tab === 'retrabajos' && (
             <div className="kanban-scroll flex min-h-0 flex-1 flex-col overflow-y-auto">
               <Retrabajos model={flowModel} externalStatus={summaryKey === 'retrabajos' ? 'activos' : null} onClearFilter={() => setSummaryKey(null)}
-                canCreate={can('calidad.inspeccionar', 'calidad.gestionar')} canUpdate={can('calidad.gestionar', 'produccion.operar')} onChanged={onReload} />
+                canCreate={can('produccion.supervisar') && can('calidad.inspeccionar', 'calidad.gestionar')} canUpdate={can('calidad.gestionar', 'produccion.operar')} onChanged={onReload} />
             </div>
           )}
         {tab === 'trazabilidad' && (

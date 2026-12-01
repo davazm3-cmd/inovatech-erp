@@ -138,7 +138,10 @@ export function CrearRetrabajoDialog({ open, onOpenChange, preset, onDone, staff
   const unit = selection.unit;
   const anteriores = useMemo(() => (unit?.nodes || []).filter((n) => n.ordinal < unit.nodeOrdinal), [unit]);
   const conNc = !!preset?.ncId && origin === 'no-conformidad' && preset?.unitId === unitId;
-  const listaSinNc = unit?.estadoCodigo === 'COMPLETADA' && !conNc && !can('produccion.supervisar');
+  // CX-04: sin produccion.supervisar solo se crea el retrabajo de su no conformidad, en cualquier estado de la unidad.
+  const supervisa = can('produccion.supervisar');
+  const listaSinNc = !supervisa && !conNc;
+  const origenes = ['no-conformidad', 'inspeccion', 'solicitud-clinica'].filter((k) => (k !== 'no-conformidad' || preset?.ncId) && (supervisa || k === 'no-conformidad'));
   const enviar = async () => {
     setBusy(true);
     try {
@@ -171,10 +174,10 @@ export function CrearRetrabajoDialog({ open, onOpenChange, preset, onDone, staff
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="grid gap-1.5">
               <Label className="text-xs">Origen</Label>
-              <Select value={origin} onValueChange={setOrigin}>
+              <Select value={origin} onValueChange={setOrigin} disabled={origenes.length < 2}>
                 <SelectTrigger className="h-9 text-xs"><SelectValue /></SelectTrigger>
                 <SelectContent>
-                  {['no-conformidad', 'inspeccion', 'solicitud-clinica'].filter((k) => k !== 'no-conformidad' || preset?.ncId).map((k) => <SelectItem key={k} value={k}>{ORIGEN_RETRABAJO[k]}</SelectItem>)}
+                  {origenes.map((k) => <SelectItem key={k} value={k}>{ORIGEN_RETRABAJO[k]}</SelectItem>)}
                 </SelectContent>
               </Select>
             </div>
@@ -199,7 +202,7 @@ export function CrearRetrabajoDialog({ open, onOpenChange, preset, onDone, staff
             <Textarea value={reason} maxLength={2000} onChange={(e) => setReason(e.target.value)} className="min-h-[72px] text-xs" placeholder="Qué se debe corregir" /></div>
           {listaSinNc && (
             <p className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] text-amber-800" data-testid="retrabajo-lista-sin-nc">
-              {unit.id} está lista para entrega: se rehace desde su no conformidad (Producción › No conformidades › Acciones › Crear retrabajo…; si aún no la tiene, regístrala ahí). Sin no conformidad, la regresa quien supervisa producción.
+              Sin la supervisión de producción, el retrabajo se crea solo desde la no conformidad de la unidad (Producción › No conformidades › Acciones › Crear retrabajo…; si aún no la tiene, regístrala ahí).
             </p>
           )}
         </div>
