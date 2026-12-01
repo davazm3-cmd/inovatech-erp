@@ -711,7 +711,7 @@ Decisiones visibles en el código (con su origen en comentarios y migraciones):
 
 Pendiente o configuración (sin valor de fábrica; no inventado aquí):
 
-- Valores de tarifas, complejidades, multiplicadores, porcentajes de colaborador, redondeo y reglas por especialidad o estación: los define el laboratorio (ámbitos `destajo.tarifas`, `destajo.reglas_especialidad`, `destajo.ajustes`, `destajo.reglas_estacion`).
+- Valores de tarifas, complejidades, multiplicadores, redondeo y reglas por especialidad o estación: los define el laboratorio (ámbitos `destajo.tarifas`, `destajo.reglas_especialidad`, `destajo.ajustes`, `destajo.reglas_estacion`).
 - Política de calidad `calidad.no_conformidades`: `materiales_incompletos` (bloquear o justificar) y `exigir_causa`; categorías de NC.
 - Configuración del tablero `produccion.tablero`: `avance_automatico_al_liberar` y `permitir_devolucion`.
 - Catálogo de checklists, rutas, nodos y tiempos por paso: los carga el laboratorio.

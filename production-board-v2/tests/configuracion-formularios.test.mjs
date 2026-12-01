@@ -63,22 +63,22 @@ const EJEMPLOS = {
   'notificaciones.canales': { panel: true, correo: false, push: false },
   'seguridad.privacidad': { retencion_anios: 3, anonimizar_pacientes: false, permitir_exportacion: true },
   'destajo.tarifas': { vigente_desde: '2026-07-01', tarifas: [
-    { estacion: 'escaneo', linea: 'fija', nodo: null, responsable: '22', colaborador: '9' },
-    { estacion: 'diseno', linea: 'implanto', nodo: 'diseno-cad', responsable: '60.50', colaborador: null },
+    { estacion: 'escaneo', linea: 'fija', nodo: null, tarifa: '22' },
+    { estacion: 'diseno', linea: 'implanto', nodo: 'diseno-cad', tarifa: '60.50' },
   ] },
   'destajo.reglas_especialidad': {
-    vigente_desde: '2026-07-01', complejidad_por_defecto: 'simple', multiplicadores: { simple: '1.00', media: '1.15', alta: '1.30' }, porcentaje_colaborador_default: '30',
-    por_linea: { implanto: { multiplicadores: { simple: '1.00', media: '1.20', alta: '1.40' } }, removible: { porcentaje_colaborador_default: '25' } },
+    vigente_desde: '2026-07-01', complejidad_por_defecto: 'simple', multiplicadores: { simple: '1.00', media: '1.15', alta: '1.30' },
+    por_linea: { implanto: { multiplicadores: { simple: '1.00', media: '1.20', alta: '1.40' } } },
   },
   'destajo.reglas_empleado': { aplicacion: 'advertir', reglas: [
-    { staff_id: UUID_A, rol: 'responsable', estaciones: ['diseno', 'produccion'], complejidad_base: 'media' },
-    { staff_id: UUID_B, rol: 'colaborador', estaciones: [], complejidad_base: null },
+    { staff_id: UUID_A, estaciones: ['diseno', 'produccion'], complejidad_base: 'media' },
+    { staff_id: UUID_B, estaciones: [], complejidad_base: null },
   ] },
   'destajo.ajustes': { vigente_desde: '2026-07-01', reglas: [
-    { codigo: 'bono-alta', etiqueta: 'Bono por prioridad alta', descripcion: 'Suma al pago de la estación cuando la orden es de prioridad alta.', tipo: 'bono',
-      condicion: 'prioridad_alta', porcentaje: '10', aplica_a: 'todos', activo: true },
+    { codigo: 'retrabajo', etiqueta: 'Retrabajo imputable', descripcion: 'Descuenta del pago de la estación cuando la participación lleva la marca de retrabajo imputable.', tipo: 'penalizacion',
+      condicion: 'marca_penalizacion_retrabajo', porcentaje: '10', activo: false },
     { codigo: 'repeticion', etiqueta: 'Repetición de estación (decisión pendiente)', descripcion: null, tipo: 'penalizacion', condicion: 'repeticion',
-      porcentaje: '0', aplica_a: 'todos', activo: false },
+      porcentaje: '0', activo: false },
   ] },
   'destajo.reglas_estacion': { vigente_desde: '2026-07-01', evidencia: 'declarada', pagar_parcial: false, redondeo: 'entero', tiempo_como_trabajo: false },
   'nomina.politica': { separar_calculo_y_aprobacion: false, separar_aprobacion_y_pago: true, prohibir_autoajuste: true, separar_ajuste_y_aprobacion: true,
@@ -200,12 +200,12 @@ test('la validación de cliente rechaza lo que el servidor rechazaría (sin envi
 
   // Dinero como texto, fechas y filas únicas (destajo).
   const tarifas = EJEMPLOS['destajo.tarifas'];
-  assert.deepEqual(Object.keys(errores('destajo.tarifas', { ...tarifas, vigente_desde: '2026-02-30', tarifas: [{ ...tarifas.tarifas[0], responsable: '22.123456' }, tarifas.tarifas[0]] })).sort(),
-    ['tarifas[0].responsable', 'tarifas[1]', 'vigente_desde'], 'fecha imposible, importe con demasiados decimales y tarifa repetida');
-  assert.deepEqual(Object.keys(errores('destajo.reglas_especialidad', { ...EJEMPLOS['destajo.reglas_especialidad'], porcentaje_colaborador_default: '120' })), ['porcentaje_colaborador_default']);
+  assert.deepEqual(Object.keys(errores('destajo.tarifas', { ...tarifas, vigente_desde: '2026-02-30', tarifas: [{ ...tarifas.tarifas[0], tarifa: '22.123456' }, tarifas.tarifas[0]] })).sort(),
+    ['tarifas[0].tarifa', 'tarifas[1]', 'vigente_desde'], 'fecha imposible, importe con demasiados decimales y tarifa repetida');
+  assert.deepEqual(Object.keys(errores('destajo.reglas_especialidad', { ...EJEMPLOS['destajo.reglas_especialidad'], multiplicadores: { simple: '1.00', media: 'x', alta: '1.30' } })), ['multiplicadores.media']);
   const empleados = EJEMPLOS['destajo.reglas_empleado'];
   assert.deepEqual(Object.keys(errores('destajo.reglas_empleado', { ...empleados, reglas: [empleados.reglas[0], { ...empleados.reglas[1], staff_id: UUID_A }] })), ['reglas[1]'], 'una regla por persona');
-  assert.deepEqual(Object.keys(errores('destajo.ajustes', { ...EJEMPLOS['destajo.ajustes'], reglas: [{ ...EJEMPLOS['destajo.ajustes'].reglas[0], codigo: 'Bono X' }] })), ['reglas[0].codigo']);
+  assert.deepEqual(Object.keys(errores('destajo.ajustes', { ...EJEMPLOS['destajo.ajustes'], reglas: [{ ...EJEMPLOS['destajo.ajustes'].reglas[0], codigo: 'Retrabajo X' }] })), ['reglas[0].codigo']);
   assert.deepEqual(Object.keys(errores('nomina.politica', { ...EJEMPLOS['nomina.politica'], metodos_pago: [] })), ['metodos_pago'], 'al menos un método de pago');
   // «Tiempo como trabajo» es un valor fijo: el formulario siempre envía false.
   const est = seccion('destajo.reglas_estacion');

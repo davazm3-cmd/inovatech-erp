@@ -15,17 +15,18 @@ import {
 const DirectorioClinicas = ({ perms, opciones, version, onChanged, onOpenClinica, onOpenPortal }) => {
   const [search, setSearch] = useState('');
   const [estado, setEstado] = useState('all');
+  const [tipo, setTipo] = useState('clinica');
   const [altaOpen, setAltaOpen] = useState(false);
   const q = useDebounced(search.trim());
   const path = useMemo(() => {
-    const p = new URLSearchParams({ tipo: 'clinica', limit: '60' });
+    const p = new URLSearchParams({ tipo, limit: '60' });
     if (q) p.set('q', q);
     if (estado !== 'all') p.set('estado', estado);
     return `/dentistas/clientes?${p}`;
-  }, [q, estado]);
+  }, [q, estado, tipo]);
   const lista = useListaPaginada(path, version);
-  const hasFilters = search.trim() !== '' || estado !== 'all';
-  const clear = () => { setSearch(''); setEstado('all'); };
+  const hasFilters = search.trim() !== '' || estado !== 'all' || tipo !== 'clinica';
+  const clear = () => { setSearch(''); setEstado('all'); setTipo('clinica'); };
   const meta = lista.meta;
 
   return (
@@ -35,6 +36,15 @@ const DirectorioClinicas = ({ perms, opciones, version, onChanged, onOpenClinica
           <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
           <Input value={search} onChange={(e) => setSearch(e.target.value)} maxLength={100} placeholder="Buscar clínica por nombre, código, razón social, dirección o correo…" className="h-8 pl-8 text-xs" aria-label="Buscar clínica" />
         </div>
+        <Select value={tipo} onValueChange={setTipo}>
+          <SelectTrigger className="h-8 w-[190px] text-xs" aria-label="Filtrar por tipo de cliente"><SelectValue /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="clinica">Clínicas</SelectItem>
+            <SelectItem value="independiente">Doctores independientes</SelectItem>
+            <SelectItem value="laboratorio">Laboratorios</SelectItem>
+            <SelectItem value="todos">Todos los tipos</SelectItem>
+          </SelectContent>
+        </Select>
         <Select value={estado} onValueChange={setEstado}>
           <SelectTrigger className="h-8 w-[170px] text-xs" aria-label="Filtrar por estado"><SelectValue /></SelectTrigger>
           <SelectContent>

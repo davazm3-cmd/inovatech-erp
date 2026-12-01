@@ -410,7 +410,6 @@ export const CATEGORIAS = [
       {
         id: 'tarifas-destajo', kind: 'ambito', scope: 'destajo.tarifas', fuentes: ['destajo'], title: 'Tarifas por destajo',
         description: 'Tarifa por unidad (pieza) según estación y línea, con excepción opcional por nodo de ruta. Pesos MXN.',
-        nota: 'La tarifa de colaborador es de referencia: mientras el reparto entre colaboradores sea por porcentaje (decisión pendiente) no interviene en el cálculo.',
         fields: [
           VIGENTE_DESDE,
           {
@@ -423,27 +422,24 @@ export const CATEGORIAS = [
               { id: 'estacion', type: 'select', label: 'Estación', options: opcionesEstaciones },
               { id: 'linea', type: 'select', label: 'Línea', options: opcionesLineas },
               { id: 'nodo', type: 'select', label: 'Nodo de ruta', nullable: true, nullLabel: 'Toda la estación', options: nodosDeFila },
-              { id: 'responsable', type: 'texto-num', label: 'Responsable ($/ud)', ...FORMATO.dinero },
-              { id: 'colaborador', type: 'texto-num', label: 'Colaborador ($/ud)', nullable: true, nullLabel: 'Sin tarifa', ...FORMATO.dinero },
+              { id: 'tarifa', type: 'texto-num', label: 'Tarifa ($/ud)', ...FORMATO.dinero },
             ],
           },
         ],
       },
       {
         id: 'reglas-especialidad', kind: 'ambito', scope: 'destajo.reglas_especialidad', fuentes: ['destajo'], title: 'Reglas por especialidad',
-        description: 'Multiplicadores de complejidad sobre la tarifa base y porcentaje predeterminado de colaborador, generales y por línea.',
+        description: 'Multiplicadores de complejidad sobre la tarifa base, generales y por línea.',
         fields: [
           VIGENTE_DESDE,
           { id: 'complejidad_por_defecto', type: 'select', label: 'Complejidad cuando no se indica', options: COMPLEJIDADES, microcopy: 'Se usa si la participación no registra la complejidad del caso.' },
           { id: 'multiplicadores', type: 'grupo', label: 'Multiplicadores de complejidad', microcopy: 'Se aplican sobre la tarifa base según el nivel del caso.', fields: COMPLEJIDADES.map((o) => ({ id: o.value, type: 'texto-num', label: o.label, ...FORMATO.factor })) },
-          { id: 'porcentaje_colaborador_default', type: 'texto-num', label: 'Porcentaje predeterminado de colaborador', microcopy: '% del pago de la estación que recibe un colaborador sin porcentaje explícito.', ...FORMATO.porcentaje, aplica: 'Lo propone el servidor al registrar una participación con colaboradores.' },
           {
             id: 'por_linea', type: 'registro', label: 'Ajustes por línea (opcionales)', keyLabel: 'Línea', keyPattern: ESTACION, keyOptions: opcionesLineas, vacio: 'Todas las líneas usan los valores generales.',
-            microcopy: 'Solo si una línea necesita multiplicadores o porcentaje propios; lo no definido usa el valor general.',
+            microcopy: 'Solo si una línea necesita multiplicadores propios; lo no definido usa el valor general.',
             value: {
               type: 'grupo', fields: [
                 { id: 'multiplicadores', type: 'grupo', label: 'Multiplicadores propios', opcional: true, fields: COMPLEJIDADES.map((o) => ({ id: o.value, type: 'texto-num', label: o.label, ...FORMATO.factor })) },
-                { id: 'porcentaje_colaborador_default', type: 'texto-num', label: '% de colaborador propio', opcional: true, ...FORMATO.porcentaje },
               ],
             },
           },
@@ -461,8 +457,8 @@ export const CATEGORIAS = [
         ],
       },
       {
-        id: 'reglas-empleado', kind: 'ambito', scope: 'destajo.reglas_empleado', fuentes: ['destajo'], title: 'Reglas por empleado / rol',
-        description: 'Dónde puede ser responsable cada persona y su complejidad habitual. No es un permiso de acceso al panel.',
+        id: 'reglas-empleado', kind: 'ambito', scope: 'destajo.reglas_empleado', fuentes: ['destajo'], title: 'Reglas por empleado',
+        description: 'En qué estaciones puede trabajar cada persona y su complejidad habitual. No es un permiso de acceso al panel.',
         fields: [
           { id: 'aplicacion', type: 'select', label: 'Si alguien queda fuera de su regla', options: opciones([['advertir', 'Advertir al registrar'], ['bloquear', 'Bloquear el registro']]), aplica: 'Lo aplica el servidor al registrar o corregir una participación.' },
           {
@@ -471,17 +467,16 @@ export const CATEGORIAS = [
             etiquetaFila: (f, ctx) => ctx.catalogos?.personal?.find((p) => p.id === f.staff_id)?.display_name || null,
             fields: [
               { id: 'staff_id', type: 'select', label: 'Persona', options: opcionesPersonal },
-              { id: 'rol', type: 'select', label: 'Rol de destajo', options: opciones([['responsable', 'Responsable'], ['colaborador', 'Colaborador']]) },
               { id: 'complejidad_base', type: 'select', label: 'Complejidad base', nullable: true, nullLabel: 'Sin complejidad base', options: COMPLEJIDADES },
-              { id: 'estaciones', type: 'multi', label: 'Estaciones donde puede ser responsable', max: 30, options: opcionesEstaciones },
+              { id: 'estaciones', type: 'multi', label: 'Estaciones donde puede trabajar', max: 30, options: opcionesEstaciones },
             ],
           },
         ],
       },
       {
-        id: 'ajustes-destajo', kind: 'ambito', scope: 'destajo.ajustes', title: 'Bonos y penalizaciones',
-        description: 'Porcentajes sobre el monto de cada línea de pago cuando se cumple una condición registrada. Finanzas los respeta al aprobar.',
-        nota: 'Las condiciones son hechos registrados (prioridad de la orden o marcas de la participación). Su imputación automática desde Calidad está pendiente.',
+        id: 'ajustes-destajo', kind: 'ambito', scope: 'destajo.ajustes', title: 'Penalizaciones',
+        description: 'Porcentajes que se descuentan del monto de una línea de pago cuando se cumple una condición registrada. Finanzas los respeta al aprobar.',
+        nota: 'El laboratorio no paga bonos de producción (PAG-01). Las penalizaciones siguen sin confirmar por el laboratorio y vienen apagadas; sus condiciones son hechos registrados (marcas de la participación).',
         fields: [
           VIGENTE_DESDE,
           {
@@ -491,10 +486,9 @@ export const CATEGORIAS = [
             fields: [
               { id: 'codigo', type: 'text', label: 'Clave', max: 41, required: true, pattern: /^[a-z][a-z0-9-]{1,40}$/, patternHint: 'Minúsculas, números y guiones (2 a 41).' },
               { id: 'etiqueta', type: 'text', label: 'Nombre', max: 120, required: true },
-              { id: 'tipo', type: 'select', label: 'Tipo', options: opciones([['bono', 'Bono'], ['penalizacion', 'Penalización']]) },
-              { id: 'condicion', type: 'select', label: 'Condición', options: opciones([['prioridad_alta', 'Orden de prioridad alta'], ['marca_bono_calidad', 'Marca de bono de calidad'], ['marca_penalizacion_retrabajo', 'Marca de retrabajo imputable'], ['marca_penalizacion_nc', 'Marca de no conformidad imputable'], ['repeticion', 'Reproceso de estación']]) },
+              { id: 'tipo', type: 'const', valor: 'penalizacion', label: 'Tipo', constHint: 'Fijo: penalización (el laboratorio no paga bonos).' },
+              { id: 'condicion', type: 'select', label: 'Condición', options: opciones([['prioridad_alta', 'Orden de prioridad alta'], ['marca_penalizacion_retrabajo', 'Marca de retrabajo imputable'], ['marca_penalizacion_nc', 'Marca de no conformidad imputable'], ['repeticion', 'Reproceso de estación']]) },
               { id: 'porcentaje', type: 'texto-num', label: 'Porcentaje', ...FORMATO.porcentaje },
-              { id: 'aplica_a', type: 'select', label: 'Aplica a', options: opciones([['todos', 'Todos'], ['responsable', 'Responsable'], ['colaboradores', 'Colaboradores']]) },
               { id: 'activo', type: 'toggle', label: 'Activa' },
               { id: 'descripcion', type: 'text', label: 'Descripción', max: 300, nullable: true, ancho: true },
             ],

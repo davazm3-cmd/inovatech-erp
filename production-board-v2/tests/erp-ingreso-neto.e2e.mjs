@@ -112,7 +112,7 @@ before(async () => {
   const up = await uno('SELECT id,revision::text AS revision FROM production_units WHERE laboratory_id=$1 AND order_id=$2', [lab, o.orderId]);
   const emp = (await uno("SELECT id FROM staff_members WHERE laboratory_id=$1 AND employee_code='EMP-01'", [lab])).id;
   ok(await http.post(S.coordinador, `/api/v1/produccion/unidades/${up.id}/avance`, {expected_revision: up.revision,
-    participacion: {responsable_staff_id: emp, colaboradores: [], evidencia: true, completitud: 'completa'}}));
+    participacion: {staff_id: emp, evidencia: true, completitud: 'completa'}}));
   await cancelar(o.orderId, 'Recorrido AUD-38 sin cargo · SINTÉTICO');
   Object.assign(sinCargo, {orderId: o.orderId, folio: (await cargoYFolio(o.orderId)).folio});
   browser = await chromium.launch();

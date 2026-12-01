@@ -5,8 +5,8 @@ import {metodoCosteo} from './inventarios.js';
 // Inteligencia de Negocios (fase 2): lectura de los módulos fuente que se conectaron después de la fase 1. BI solo
 // agrega hechos ya registrados; nunca escribe en esos módulos ni repite sus reglas:
 //  - Destajo: participaciones con su versión vigente mediante `hechos()` de dominio/destajo.js (la misma selección que
-//    usa Destajo). La agregación por persona se hace en PostgreSQL: el responsable participa con 100 − Σ % de sus
-//    colaboradores y cada colaborador con su %, como declara 025_destajo.sql. Sin montos: la mano de obra con dinero es
+//    usa Destajo). La agregación por persona se hace en PostgreSQL: cada participación es de una sola persona
+//    (sin responsable ni colaboradores: PAG-01, 2026-11-24). Sin montos: la mano de obra con dinero es
 //    de Nómina y de la rentabilidad (Finanzas fase 2).
 //  - Inventarios y Equipos: su API de lectura con la sesión de quien consulta (ctx.leer). Así la valuación, el estado de
 //    reorden, el estado derivado de cada equipo y sus alertas son exactamente los del módulo dueño, y sus permisos se
@@ -36,18 +36,15 @@ async function participacionesDosVentanas(c, ctx, w, {estacion = null, linea = n
 // Proyección mínima de cada participación para agregarla en PostgreSQL (sin datos del paciente ni montos).
 const proyeccion = rows => JSON.stringify(rows.map(h => ({id: h.id, code: h.code, unit_id: h.unit_id, unit_code: h.unit_code, folio: h.folio,
   station_code: h.station_code, station_label: h.station_label, line_code: h.line_code, work_at: h.work_at, responsible_staff_id: h.responsible_staff_id,
-  collaborators: h.collaborators, complexity: h.complexity, completeness: h.completeness, units: h.units, work_minutes: h.work_minutes, voided: h.voided,
+  complexity: h.complexity, completeness: h.completeness, units: h.units, work_minutes: h.work_minutes, voided: h.voided,
   visit_number: h.visit_number, origin: h.origin})));
 const hSql = n => `h AS (SELECT * FROM json_to_recordset($${n}::json) AS x(id uuid,code text,unit_id uuid,unit_code text,folio text,station_code text,station_label text,
-    line_code text,work_at timestamptz,responsible_staff_id uuid,collaborators jsonb,complexity text,completeness text,units numeric,work_minutes int,
+    line_code text,work_at timestamptz,responsible_staff_id uuid,complexity text,completeness text,units numeric,work_minutes int,
     voided boolean,visit_number int,origin text))`;
-// Una fila por persona y participación: el responsable con 100 − Σ colaboradores; cada colaborador con su porcentaje.
-const A_SQL = `a AS (SELECT h.*,h.responsible_staff_id AS staff_id,'responsable'::text AS rol,
-      100-coalesce((SELECT sum((x->>'percent')::numeric) FROM jsonb_array_elements(h.collaborators) x),0) AS pct FROM h WHERE NOT h.voided
-    UNION ALL
-    SELECT h.*,(x->>'staff_id')::uuid,'colaborador',(x->>'percent')::numeric FROM h CROSS JOIN LATERAL jsonb_array_elements(h.collaborators) x WHERE NOT h.voided)`;
+// Una fila por participación vigente, de la persona que trabajó, al 100 %.
+const A_SQL = `a AS (SELECT h.*,h.responsible_staff_id AS staff_id,100::numeric AS pct FROM h WHERE NOT h.voided)`;
 
-// Conteos del periodo y del anterior: participaciones no anuladas y personas distintas (responsables o colaboradores).
+// Conteos del periodo y del anterior: participaciones no anuladas y personas distintas.
 export async function conteosDestajo(c, ctx, w, filtros = {}) {
   const rows = await participacionesDosVentanas(c, ctx, w, filtros);
   return fila(c, `WITH ${hSql(1)},${A_SQL}
@@ -88,13 +85,11 @@ export async function porPersona(c, ctx, w, {estacion = null, linea = null} = {}
         WHERE qi.laboratory_id=$1 AND qi.attempt=1 AND qi.unit_id IN (SELECT a.unit_id FROM a) ORDER BY qi.unit_id,qi.at,qi.id)
     SELECT sm.id AS staff_id,sm.employee_code AS codigo,sm.display_name AS nombre,sm.position AS puesto,sm.specialties AS especialidades,sm.active AS activo,
       count(DISTINCT a.id)::int AS participaciones,
-      count(DISTINCT a.id) FILTER (WHERE a.rol='responsable')::int AS como_responsable,
-      count(DISTINCT a.id) FILTER (WHERE a.rol='colaborador')::int AS como_colaborador,
       count(DISTINCT a.unit_id)::int AS ups,
       round(sum(a.pct)/100,2)::text AS pasos_equivalentes,
       round(sum(a.units*a.pct)/100,2)::text AS unidades_equivalentes,
-      sum(a.work_minutes) FILTER (WHERE a.rol='responsable')::int AS minutos_registrados,
-      count(DISTINCT a.id) FILTER (WHERE a.rol='responsable' AND a.work_minutes IS NOT NULL)::int AS con_tiempo,
+      sum(a.work_minutes)::int AS minutos_registrados,
+      count(DISTINCT a.id) FILTER (WHERE a.work_minutes IS NOT NULL)::int AS con_tiempo,
       count(DISTINCT a.id) FILTER (WHERE a.complexity='simple')::int AS complejidad_simple,
       count(DISTINCT a.id) FILTER (WHERE a.complexity='media')::int AS complejidad_media,
       count(DISTINCT a.id) FILTER (WHERE a.complexity='alta')::int AS complejidad_alta,
@@ -124,7 +119,7 @@ export async function participacionesDetalle(c, ctx, w, filtros = {}) {
   const rows = await participacionesDosVentanas(c, ctx, {...w, pini: w.ini}, filtros);
   return filas(c, `WITH ${hSql(2)}
     SELECT h.code AS participacion,h.unit_code AS unidad,h.folio,h.station_label AS estacion,h.line_code AS linea,${isoText('h.work_at')} AS trabajo_at,
-      CASE WHEN $3::boolean THEN sm.display_name END AS responsable,jsonb_array_length(h.collaborators)::int AS colaboradores,
+      CASE WHEN $3::boolean THEN sm.display_name END AS persona,
       coalesce(h.complexity,'—') AS complejidad,h.completeness AS completitud,h.work_minutes AS minutos,h.visit_number AS visita,
       CASE WHEN h.voided THEN 'Anulada' ELSE 'Vigente' END AS estado
     FROM h JOIN staff_members sm ON (sm.laboratory_id,sm.id)=($1,h.responsible_staff_id) ORDER BY h.work_at DESC,h.code DESC`,

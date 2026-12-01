@@ -156,10 +156,10 @@ matriz separa la parte de decisión (CFG-01, INV-02) de la de alcance por confir
 | Método de costeo de inventario | INV-01 | ninguna (afecta «Valor y método de costeo» :357, «Rentabilidad» :323, «Valuación» :324) | [M], solo configuración |
 | Método de depreciación, valor residual y fecha base | FIN-09 | ninguna («…método de depreciación: decisión pendiente» :322) | [M], solo configuración |
 | Días de crédito de proveedores | FIN-10 | ninguna | [C] |
-| Destajo: porcentaje de colaboradores | DES-02 | condiciona la fila 3 | [M] |
+| Destajo: porcentaje de colaboradores (sin objeto desde CX-08) | DES-02 | condiciona la fila 3 | [M] |
 | Destajo: redondeo | DES-04 | condiciona la fila 3 | [M] |
 | Destajo: repeticiones | DES-03 | condiciona las filas 2 y 3 | [M] |
-| Destajo: demás reglas del informe (unidades, saldo negativo, bonos automáticos, captura de la participación al completar y quién la declara, periodicidad, pago por minuto, parcial, evidencia, segregación, prioridad) | DES-05 a DES-14 | — | [M]/[C]/[O] |
+| Destajo: demás reglas del informe (unidades, saldo negativo, bonos automáticos (retirado por CX-07: no hay bonos), captura de la participación al completar y quién la declara, periodicidad, pago por minuto, parcial, evidencia, segregación, prioridad) | DES-05 a DES-14 | — | [M]/[C]/[O] |
 | Vista de participaciones del técnico | DES-01 | fila 3 | [M] |
 | Equipo bloqueado impide avanzar | EQU-01 (y EQU-02 a EQU-04) | fila 4 | [M] |
 | Tipos de nodo opcional, condicional, paralelo y decisión | RUT-01 a RUT-05 | fila 2 | [M] |
@@ -920,13 +920,12 @@ minimizar el nombre del paciente (CLI-05).
 - **Cambio:** Código + migración.
 - **Filas:** 3 (:176).
 
-**DES-02 [M] · Reparto con colaboradores**
+**DES-02 [M] · Reparto con colaboradores** *(sin objeto desde CX-08, 2026-11-28: el laboratorio no tiene responsables por área; se paga sin roles ni 30 % de colaborador)*
 - **Pregunta:** ¿El colaborador cobra un porcentaje del monto de la estación (como hoy) o su propia tarifa de
   «colaborador»? ¿Qué porcentaje por defecto?
 - **Hoy:**
   - Se reparte por porcentaje: 30 % de ejemplo (`semillas/050_destajo.js:51-52`).
-  - El responsable cobra 100 % menos la suma de colaboradores (`dominio/destajo.js:127`).
-  - La tarifa «colaborador» se guarda, pero «NO interviene» (`apps/api/src/ajustes/destajo.js:26-27`; R-DES-05).
+  - Histórico: el responsable cobraba 100 % menos la suma de colaboradores y existía una tarifa «colaborador» sin uso. CX-08 (2026-11-30) retiró ambos: hoy una persona cobra el 100 %.
 - **Impacto:** financiero (pago); laboral.
 - **Recomendación (no aprobada):** confirmar el modelo con el laboratorio. Si es tarifa propia, habilitarla en el cálculo.
 - **Cambio:** porcentaje = Configuración; tarifa propia = Código.
@@ -975,9 +974,9 @@ minimizar el nombre del paciente (CLI-05).
 - **Cambio:** Código + migración, si se arrastra.
 - **Filas:** «Nómina: periodos, cálculo…» (:173).
 
-**DES-07 [M] · Bonos y penalizaciones automáticos desde Calidad**
+**DES-07 [M] · Penalizaciones automáticas desde Calidad** *(CX-07, 2026-11-28: el laboratorio no tiene bonos de producción; solo quedan penalizaciones)*
 - **Pregunta:** ¿Las penalizaciones por retrabajo o NC imputables y el bono de calidad deben aplicarse solos a partir de
-  Calidad, o seguir con marcas manuales?
+  Calidad (el bono de calidad quedó retirado por CX-07), o seguir con marcas manuales?
 - **Hoy:** son marcas manuales en la participación (`ajustes/destajo.js:51-52`). `payroll.contract.md` §1 preveía el
   evento «trabajo rechazado» como origen.
 - **Impacto:** financiero; laboral. Depende de CAL-01.
@@ -988,7 +987,7 @@ minimizar el nombre del paciente (CLI-05).
 **DES-08 [M] · Captura de la participación al completar una estación**
 - **Reclasificación (fase 4, `docs/ERP-PENDIENTES.md`):** (b) es un defecto, no una decisión (DEF-01): registrar una participación ya exige `destajo.registrar` y la vía del avance lo evita. Cerrarla aplica la regla existente; ampliar quién declara sería una decisión nueva. (a) entra en DEC-3. **Bloque A (2026-10-03):** corregido; el avance con participación exige `destajo.registrar` (403 sin efectos).
 - **Pregunta:**
-  - (a) ¿La participación (responsable, colaboradores, complejidad, evidencia) se captura en el tablero al completar la
+  - (a) ¿La participación (persona, complejidad, evidencia) se captura en el tablero al completar la
     estación, o se sigue registrando después en Destajo?
   - (b) Si se captura al completar, ¿puede declararla quien avanza la UP con `produccion.operar` aunque no tenga
     `destajo.registrar`?
@@ -1034,14 +1033,14 @@ confirmadas (`ajustes/destajo.js:4-8`; `payroll.contract.md` §3).
 | ID | Pregunta | Valor de ejemplo hoy | Impacto | Recomendación (no aprobada) | Filas |
 |---|---|---|---|---|---|
 | DES-11 [C] | ¿Qué evidencia hace pagable una participación? ¿Se paga el trabajo parcial? | `destajo.reglas_estacion` = evidencia «declarada»; pagar parcial: no (`semillas/050_destajo.js:63`) | Pago y control | «Archivo» solo donde la evidencia sea práctica; parcial, solo si el laboratorio lo usa | :171, :172, :175 |
-| DES-12 [C] | ¿Tarifas, multiplicadores, bonos, penalizaciones y reglas por empleado? | Tarifas por estación × línea; multiplicadores 1,00 / 1,15 / 1,30; complejidad por defecto «simple»; colaborador 30 %; bonos urgente 10 %, alta 5 %, calidad 8 %; penalizaciones retrabajo 15 %, NC 10 %; reglas por empleado «advertir» (`semillas/050_destajo.js:49-62`) | Pago | Sustituir por la tabla del laboratorio, con fecha de vigencia | :175 |
+| DES-12 [C] | ¿Tarifas, multiplicadores, penalizaciones y reglas por empleado? (sin bonos ni colaborador desde CX-07 y CX-08) | Tarifas por estación × línea; multiplicadores 1,00 / 1,15 / 1,30; complejidad por defecto «simple»; penalizaciones retrabajo 15 %, NC 10 %; reglas por empleado «advertir» (`semillas/050_destajo.js:49-62`) | Pago | Sustituir por la tabla del laboratorio, con fecha de vigencia | :175 |
 | DES-13 [C] | ¿Separar cálculo, aprobación y pago? ¿Métodos de pago de nómina? **Decidida por David (2026-10-06), AUD-09:** cuatro ojos en nómina. **AUD-23 (2026-10-06; construida el 2026-10-07, migración 065):** apagar una regla de cuatro ojos exige «Política de nómina» (`nomina.politica`); cancelar un periodo con ajustes de otra persona, o en la ficha propia, lo autoriza otra persona (`separar_cancelacion_con_ajustes`) y se avisa a quien registró los ajustes. AUD-32 (2026-10-07; construida el 2026-10-07, rama `aud2/nomina2`): apagar «Quien calcula no aprueba» también exige «Política de nómina». AUD-45 y AUD-46 (2026-10-07; AUD-46 construida el mismo día, rama `aud3/avisos`): «Quien calcula no aprueba» sigue sin valor de fábrica; apagada, aprobar lo que uno calculó o envió a revisión deja la excepción en la auditoría, y Nómina productiva la lista entre las reglas apagadas. | `nomina.politica`: «Quien calcula no aprueba» apagada y las cinco reglas de cuatro ojos encendidas, incluida la de AUD-23; métodos transferencia y efectivo (`semillas/050_destajo.js:68-69`) | Control interno | Activar la segregación si hay al menos dos personas | :173, :174 |
 
 **Otras (Destajo)**
 
 | ID | Pregunta | Hoy (evidencia) | Impacto | Recomendación (no aprobada) | Cambio | Filas |
 |---|---|---|---|---|---|---|
-| DES-14 [O] | ¿La prioridad que da bono es la de la orden al registrar la participación o la del momento del trabajo? | Se toma al registrar (informe Destajo §6) | Pago (bordes) | La del momento del trabajo *(Captura de orden, 2026-10-05: Relacionada: urgencia por trabajo. Fichas: DEC-CAP-17; R-131.)* | Código | :170 |
+| DES-14 [O] | ¿La prioridad que da penalización (configurable, sin valor de fábrica; ya no hay bono, CX-07) es la de la orden al registrar la participación o la del momento del trabajo? | Se toma al registrar (informe Destajo §6) | Pago (bordes) | La del momento del trabajo *(Captura de orden, 2026-10-05: Relacionada: urgencia por trabajo. Fichas: DEC-CAP-17; R-131.)* | Código | :170 |
 
 ### 4.6 Inventarios
 
@@ -2907,7 +2906,7 @@ le asignó al decidirla; lo que ya está hecho lo detalla `ERP-PENDIENTES.md` §
   equivocadas no se cancelaba. Los adelantos y las correcciones de ubicación pagaban destajo. Que no se pague dos veces
   solo lo cuidaba el código (H-27).
 - **Decidida por David (2026-10-06):**
-  - bonos y penalizaciones se siguen sumando;
+  - bonos (retirados por CX-07) y penalizaciones se siguen sumando;
   - un periodo aprobado no se edita: se corrige con un ajuste, con motivo, en el periodo siguiente;
   - un pago equivocado se reversa con motivo y lo autoriza otra persona;
   - un periodo abierto sin pagos se puede cancelar;

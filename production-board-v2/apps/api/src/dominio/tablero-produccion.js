@@ -136,7 +136,7 @@ async function contextoComercialCanonico(c,config,ids) {
 function adaptarContexto(o,hoy) {
   return {id:o.order_id,code:o.folio,patient:o.patient_reference,doctor:o.dentist_name,doctorId:o.dentist_id,
     customerId:o.customer_id,customerName:o.customer_name,customerKind:o.customer_kind,
-    clinicaId:o.customer_kind==='clinic' ? o.customer_id : null,sede:o.site_code,today:o.submitted_day===hoy,
+    clinicaId:o.customer_kind==='clinic' ? o.customer_id : null,independiente:o.customer_kind==='independent_dentist',sede:o.site_code,today:o.submitted_day===hoy,
     work:(o.works ?? []).map(w=>`${w.name}${Number(w.quantity)>1 ? ` × ${Number(w.quantity)}` : ''}`).join(' + ') || '—'};
 }
 
@@ -402,7 +402,7 @@ export function coincideUnidad(u, f, today, motor, timezone) {
   if (f.categoria !== 'all' && u.category !== f.categoria) return false;
   if (f.prioridad !== 'all' && u.priority !== f.prioridad) return false;
   if (f.dentista && u.doctorId !== f.dentista) return false;
-  if (f.clinica === 'independiente' ? Boolean(u.clinicaId) : f.clinica && u.clinicaId !== f.clinica) return false;
+  if (f.clinica === 'independiente' ? u.independiente !== true : f.clinica && u.clinicaId !== f.clinica) return false;
   if (f.sla !== 'all' && u.sla !== f.sla) return false;
   if (f.solo_prioritarias && u.priority === 'normal') return false;
   if (f.solo_hoy && new Date(u.createdTs).toLocaleDateString('sv-SE',{timeZone: timezone}) !== today) return false;

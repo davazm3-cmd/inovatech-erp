@@ -258,3 +258,13 @@ test('SEG-07 · sin segundo factor para nadie: Administración, dinero y una inv
   const sf = (await app.inject({url: '/api/v1/session', headers: {cookie: ok.sesion}})).json();
   assert.ok(sf.lab_capabilities.includes('finanzas.leer'));
 });
+
+test('CX-09 · un cliente «laboratorio» no tiene portal: la invitación con portal se rechaza con 422 CLIENTE_SIN_PORTAL y no deja invitación', async () => {
+  const cliente = randomUUID(), email = `portal-lab-${randomUUID().slice(0, 8)}@example.invalid`;
+  await owner.query("INSERT INTO customers(laboratory_id,id,kind,display_name) VALUES($1,$2,'laboratorio','Laboratorio invitación CX-09 SINTÉTICO')", [lab, cliente]);
+  const r = await post(app, S.admin, '/api/v1/configuracion/invitaciones', {email, display_name: 'Portal laboratorio · SINTÉTICA', role_ids: [],
+    portal: {customer_id: cliente, kind: 'independent_dentist', dentist_id: null, dentist_ids: [], branch_ids: [], dentist_restricted: false, branch_restricted: false, reason: 'Prueba CX-09'}});
+  assert.equal(r.statusCode, 422, r.body);
+  assert.equal(r.json().code, 'CLIENTE_SIN_PORTAL');
+  assert.equal((await owner.query('SELECT count(*)::int AS n FROM user_invitations WHERE laboratory_id=$1 AND email=$2', [lab, email])).rows[0].n, 0);
+});

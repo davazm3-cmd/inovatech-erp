@@ -154,14 +154,14 @@ const HECHOS = {
     const dias = ctx.tablero?.ventana_clientes_activos_dias;
     if (!dias) return {modulo: 'Dentistas', columnas: [], filas: [], nota: 'Ventana de clientes activos no configurada.'};
     return {modulo: 'Dentistas', columnas: [col('cliente', 'Cliente'), col('tipo', 'Tipo'), col('ordenes', `Órdenes (${dias} días)`, 'numero'), col('ultima_orden_at', 'Última orden', 'instante')],
-      filas: await filas(c, `SELECT cu.display_name AS cliente,CASE cu.kind WHEN 'clinic' THEN 'Clínica' ELSE 'Dentista independiente' END AS tipo,count(*)::int AS ordenes,
+      filas: await filas(c, `SELECT cu.display_name AS cliente,CASE cu.kind WHEN 'clinic' THEN 'Clínica' WHEN 'laboratorio' THEN 'Laboratorio' ELSE 'Dentista independiente' END AS tipo,count(*)::int AS ordenes,
           ${isoText('max(o.submitted_at)')} AS ultima_orden_at FROM orders o JOIN customers cu ON (cu.laboratory_id,cu.id)=(o.laboratory_id,o.customer_id)
         JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(o.laboratory_id,o.id)
         WHERE o.laboratory_id=$1 AND oa.cancelled_at IS NULL AND o.submitted_at>=(((clock_timestamp() AT TIME ZONE $2)::date-($3::int-1))::timestamp AT TIME ZONE $2)
         GROUP BY cu.id,cu.display_name,cu.kind ORDER BY count(*) DESC,cu.display_name LIMIT ${TOPE}`, [ctx.lab, ctx.tz, dias])};
   },
   'clientes.nuevos': async (c, ctx, w) => ({modulo: 'Dentistas', columnas: [col('cliente', 'Cliente'), col('tipo', 'Tipo'), col('primera_orden', 'Primera orden'), col('primera_orden_at', 'Fecha', 'instante')],
-    filas: await filas(c, `SELECT * FROM (SELECT DISTINCT ON (o.customer_id) cu.display_name AS cliente,CASE cu.kind WHEN 'clinic' THEN 'Clínica' ELSE 'Dentista independiente' END AS tipo,
+    filas: await filas(c, `SELECT * FROM (SELECT DISTINCT ON (o.customer_id) cu.display_name AS cliente,CASE cu.kind WHEN 'clinic' THEN 'Clínica' WHEN 'laboratorio' THEN 'Laboratorio' ELSE 'Dentista independiente' END AS tipo,
         oa.folio AS primera_orden,o.submitted_at AS t,${isoText('o.submitted_at')} AS primera_orden_at FROM orders o JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(o.laboratory_id,o.id)
         JOIN customers cu ON (cu.laboratory_id,cu.id)=(o.laboratory_id,o.customer_id)
         WHERE o.laboratory_id=$1 AND o.submitted_at IS NOT NULL AND oa.cancelled_at IS NULL ORDER BY o.customer_id,o.submitted_at,o.id) q
@@ -299,17 +299,17 @@ Object.assign(HECHOS, {
     col('mensajero', 'Mensajero'), col('cargado_at', 'Cargado', 'instante'), col('ventana_fecha', 'Ventana', 'fecha'), col('ventana_horario', 'Horario'), col('acuse', 'Acuse')],
   filas: await bultosEnRutaDetalle(c, ctx)}),
   'productividad.participaciones': async (c, ctx, w, f) => ({modulo: 'Destajo', columnas: [col('participacion', 'Participación'), col('unidad', 'UP'), col('folio', 'Orden'),
-    col('estacion', 'Estación'), col('linea', 'Línea'), col('trabajo_at', 'Trabajo', 'instante'), col('responsable', 'Responsable'), col('colaboradores', 'Colaboradores', 'numero'),
+    col('estacion', 'Estación'), col('linea', 'Línea'), col('trabajo_at', 'Trabajo', 'instante'), col('persona', 'Persona'),
     col('complejidad', 'Complejidad'), col('completitud', 'Completitud'), col('minutos', 'Minutos', 'numero'), col('visita', 'Visita', 'numero')],
-  filas: (await participacionesDetalle(c, ctx, w, f)).filter(x => x.estado === 'Vigente').map(({estado, ...x}) => ({...x, responsable: x.responsable ?? 'Restringido'})),
+  filas: (await participacionesDetalle(c, ctx, w, f)).filter(x => x.estado === 'Vigente').map(({estado, ...x}) => ({...x, persona: x.persona ?? 'Restringido'})),
   nota: ctx.personas ? null : 'Los nombres de las personas los ve quien tiene «Pagos y costos» (lo asigna el administrador del laboratorio en Configuración).'}),
   'productividad.personas_activas': async (c, ctx, w, f) => {
     if (!ctx.personas) fail(403, 'NO_AUTORIZADO', 'requiere «Pagos y costos»');
     return {modulo: 'Destajo', columnas: [col('codigo', 'Código'), col('nombre', 'Persona'), col('puesto', 'Puesto'), col('participaciones', 'Participaciones', 'numero'),
-      col('como_responsable', 'Como responsable', 'numero'), col('como_colaborador', 'Como colaborador', 'numero'), col('ups', 'UP', 'numero'),
+      col('ups', 'UP', 'numero'),
       col('pasos_equivalentes', 'Pasos equivalentes', 'numero')],
     filas: (await porPersona(c, ctx, w, f)).personas.map(x => ({codigo: x.codigo, nombre: x.nombre, puesto: x.puesto ?? '—', participaciones: x.participaciones,
-      como_responsable: x.como_responsable, como_colaborador: x.como_colaborador, ups: x.ups, pasos_equivalentes: x.pasos_equivalentes}))};
+      ups: x.ups, pasos_equivalentes: x.pasos_equivalentes}))};
   },
   'productividad.consumo_material': (c, ctx, w) => consumoArticulos(c, ctx, w, 'Reporte de consumo de Inventarios (consumo − devoluciones, valuado con su método); sin filtros de estación o línea.'),
   'inventario.valor': async (c, ctx) => {

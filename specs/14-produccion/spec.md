@@ -43,7 +43,7 @@ Fuera de alcance de esta spec (otro módulo): destajo (`API/modulos/destajo.js`)
 
 ### 4.1 Flujo de la UP
 - PRO-FR-001 Una UP por trabajo, en el primer nodo de la versión publicada; sin versión publicada, 409 `RUTA_NO_PUBLICADA`; sin nodos, `RUTA_VACIA` (`API/dominio/flujo.js:276`).
-- PRO-FR-002 Avanzar exige `produccion.operar` (`API/modulos/produccion.js:523`); con `participacion` de destajo exige además `destajo.registrar`, si no 403 `NO_AUTORIZADO` (`:531`). La participación admite colaboradores con porcentaje que no suma más de 100, complejidad simple/media/alta y completitud completa/parcial.
+- PRO-FR-002 Avanzar exige `produccion.operar` (`API/modulos/produccion.js:523`); con `participacion` de destajo exige además `destajo.registrar`, si no 403 `NO_AUTORIZADO` (`:531`). La participación es de una sola persona (`staff_id`; sin responsables ni colaboradores, CX-08), con complejidad simple/media/alta y completitud completa/parcial.
 - PRO-FR-003 No se sale de Calidad sin inspección aprobada (`CALIDAD_PENDIENTE`) y nunca se omite un nodo de Calidad (`NO_SE_PUEDE_OMITIR_CALIDAD`) (`API/dominio/flujo.js`).
 - PRO-FR-004 Completar el nodo Entrega no entrega la UP: la entrega es explícita (`entregarUnidades`, `API/dominio/flujo.js:302`).
 - PRO-FR-005 Adelantar una UP exige `produccion.supervisar` y motivo (`API/modulos/produccion.js:546`).

@@ -6,7 +6,6 @@ import {readRoute, commandRoute, receiptFrom, labScope, revision, shortText, opt
 import {unidadParaActualizar, avanzarUnidad, adelantarUnidad, regresarUnidad, iniciarUnidad, bloquearEnviosDe, ponerEnEspera, liberarEspera} from '../dominio/flujo.js';
 import {ambito} from '../ajustes/index.js';
 import {estadoMaterialesSql} from '../dominio/inventarios.js';
-import {aEscala} from '../dominio/destajo.js';
 import {crearCacheLectura,congelarLectura} from '../dominio/salud-cache.js';
 import {filtroUnidadesSql} from '../dominio/unidades-elegibles.js';
 import {leerTiempos, aplicarTiempos} from '../dominio/tiempos.js';
@@ -512,10 +511,10 @@ export async function registrar({app, pool, config}) {
   });
 
   const participacion = z.strictObject({
-    responsable_staff_id: uuid, colaboradores: z.array(z.strictObject({staff_id: uuid, porcentaje: z.string().regex(/^(100(\.0{1,2})?|[1-9]?[0-9](\.[0-9]{1,2})?)$/)})).max(10).optional().default([]),
+    staff_id: uuid,
     complejidad: z.enum(['simple', 'media', 'alta']).optional(), evidencia: z.boolean().optional().default(false),
     completitud: z.enum(['completa', 'parcial']).optional().default('completa'), tiempo_min: z.number().int().min(0).max(10000).optional(),
-  }).refine(v => v.colaboradores.reduce((a, x) => a + aEscala(x.porcentaje), 0n) <= aEscala('100'), 'la suma de porcentajes de colaboradores no puede exceder 100');
+  });
 
   async function validarPersonal(c, ids) {
     const unique = [...new Set(ids.filter(Boolean))];
@@ -537,10 +536,11 @@ export async function registrar({app, pool, config}) {
     },
     receipt: unitReceipt,
     execute: async ({client: c, auth, key, params, body}) => {
-      await validarPersonal(c, [body.technician_staff_id, body.participacion?.responsable_staff_id, ...(body.participacion?.colaboradores ?? []).map(x => x.staff_id)]);
+      await validarPersonal(c, [body.technician_staff_id, body.participacion?.staff_id]);
       const unit = await unidadParaActualizar(c, config, params.id, body.expected_revision);
-      const r = await avanzarUnidad(c, config, {unit, auth, operation: key, technician: body.technician_staff_id ?? body.participacion?.responsable_staff_id ?? null,
-        participacion: body.participacion ?? null, nota: body.nota, motivoPruebas: body.motivo_pruebas});
+      const r = await avanzarUnidad(c, config, {unit, auth, operation: key, technician: body.technician_staff_id ?? body.participacion?.staff_id ?? null,
+        // El disparador de la base (025/180) lee la persona de la clave `responsable_staff_id` del evento y la lista `colaboradores`.
+        participacion: body.participacion ? {...body.participacion, responsable_staff_id: body.participacion.staff_id, colaboradores: []} : null, nota: body.nota, motivoPruebas: body.motivo_pruebas});
       await audit(c, config, {actor: auth.user_id, operation: key, module: 'produccion', entity: 'unidad', entityId: params.id, action: 'unidad_avanzada',
         data: {from: r.from.station_code, to: r.to.station_code}});
       return {status: 200, result: await receiptOf(c, config, params.id, key)};

@@ -141,7 +141,7 @@ const CuentasPorCobrar = ({ puede, onNavigate }) => {
                 const pdFiltro = suma(cli.cargos.filter((x) => x.estado === 'por_decidir'), 'balance');
                 return (
                   <Row key={cli.id} icon={Building2} label={cli.name} depth={0} open={open} onToggle={() => setOpenCuenta(open ? null : cli.id)} testid={`fin-cuenta-${cli.code ?? cli.id}`}
-                    sub={[cli.code, cli.kind === 'clinic' ? 'Clínica' : 'Dentista independiente', `${cli.cargos.length} cargo(s)`, r?.credit_days != null ? `crédito ${r.credit_days} días` : null,
+                    sub={[cli.code, cli.kind === 'clinic' ? 'Clínica' : cli.kind === 'laboratorio' ? 'Laboratorio' : 'Dentista independiente', `${cli.cargos.length} cargo(s)`, r?.credit_days != null ? `crédito ${r.credit_days} días` : null,
                       r && Number(r.anticipos) > 0 ? `anticipos ${money(r.anticipos)}` : null].filter(Boolean).join(' · ')}
                     saldo={saldoFiltro} vencido={vencFiltro} porDecidir={pdFiltro}
                     badge={r?.excede_limite ? <Badge tone="red"><AlertTriangle className="h-3 w-3" /> Excede límite {money(r.credit_limit)}</Badge> : null}

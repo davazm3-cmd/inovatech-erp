@@ -29,7 +29,7 @@ try {
     }
     ok('solo lectura: estaciones, líneas, costos y acciones en solo lectura; el flujo por línea sí se consulta');
     await irA(page, 'Nómina por destajo');
-    for (const r of ['Tarifas por destajo', 'Reglas por especialidad', 'Reglas por estación', 'Reglas por empleado / rol', 'Bonos y penalizaciones', 'Política de nómina productiva']) {
+    for (const r of ['Tarifas por destajo', 'Reglas por especialidad', 'Reglas por estación', 'Reglas por empleado', 'Penalizaciones', 'Política de nómina productiva']) {
       const reg = page.getByRole('region', { name: r });
       await reg.locator('[data-scope]').waitFor();
       await reg.getByLabel('Solo lectura').waitFor();
