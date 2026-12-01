@@ -65,8 +65,8 @@ laboratorio eligió; donde la pregunta pedía confirmarlo y no lo dijo, la duda 
 | r4 · Placas provisionales, unilateral y bilateral | **B** | «Prueba de dientes en cera. Incluidas en el precio.» Comentario: «tambien existe la posibilidad de prueba de rodillos segun lo solicite el dr» | Prueba de dientes en cera incluida en el precio. Manda el comentario, que agrega: también puede haber prueba de rodillos cuando el dentista la solicite. No dice si la de rodillos va incluida. | Parcial: igual que f3; la de rodillos queda como opcional a petición del dentista, sin precio dicho (§2, DUDA-PPT-5) |
 | r5 · Flexible, unilateral y bilateral | **B** | «Rodillos y dientes. Incluidas en el precio.» | Dos pruebas, rodillos y dientes, incluidas en el precio. | Parcial: igual que f3 |
 | r6 · Carillas oclusales | **C** propuesta propia | «carillas oclusales no, unicamente incrustaciones» | El laboratorio no hace carillas oclusales; solo incrustaciones. | Ya consta en lo esencial (`DECISIONES-RESPUESTAS-LABORATORIO-20261030.md:136`, PRO-01 omite carillas oclusales) |
-| r7 · Guarda acetato (rígida / blanda) y guarda termomolde | **A** | «Sin pruebas.» | Sin pruebas. | Sin efecto aparente: PRO-33 (2026-10-31) dice que el laboratorio no maneja guardas (`…-20261030.md:140`); ver DUDA-PPT-6 |
-| r8 · Estampados individuales | **C** propuesta propia | «no lo manejamos» | El laboratorio no maneja estampados individuales. | Ya consta en lo esencial (`…-20261030.md:136`); contradice en parte o3, ver DUDA-PPT-6 |
+| r7 · Guarda acetato (rígida / blanda) y guarda termomolde | **A** | «Sin pruebas.» | Sin pruebas. | Sin efecto: las guardas se quitaron del catálogo el 2026-11-10 y PRO-33 (2026-10-31) dice que no se manejan (`…-20261030.md:140`); ver DUDA-PPT-6 |
+| r8 · Estampados individuales | **C** propuesta propia | «no lo manejamos» | El laboratorio no maneja estampados individuales. | Ya consta en lo esencial (`…-20261030.md:136`); ya decide la parte de estampados de o3; ver DUDA-PPT-6 |
 | r9 · Modelos impresos: bilateral, unilateral, modelo y mini modelo | **A** | «Sin pruebas.» | Sin pruebas. | Parcial: igual que f3 |
 
 ### Precio y rutas
@@ -96,14 +96,14 @@ PPT-1 a PPT-6); las filas propuestas están en §5.
 | DUDA-PPT-3 | Qué pruebas lleva cada barra (zirconio PF1 y PF2/PF3, titanio con acrílico, semiprecisión con removible) y si van incluidas o con cargo, más allá de BAR-01, BAR-07 y la «prueba de CI» (BAR-13) | i1, i2, i3 |
 | DUDA-PPT-4 | Qué pruebas lleva la corona sobre implante y la placa total (y la caracterizada), y si van incluidas | i4, r3 |
 | DUDA-PPT-5 | Si el regreso de un provisional «a ajustes y modificaciones» y la prueba de rodillos de las placas provisionales cuentan para el tope de 3 y si se cobran | f9, r4 |
-| DUDA-PPT-6 | Consonancia con o2 y o3 (lo que pidió el comentario final): (a) o3 manda guardas y estampados por la ruta de Removible, pero r8 dice que no manejan estampados y PRO-33 (2026-10-31) dice que no manejan guardas; r7 da pruebas de guarda. (b) o2 incluye MXP, que David retiró. (c) f8 da una revisión del diseño al diseño diagnóstico, pero la ruta corta de o2 no nombra un paso de revisión. ¿Qué trabajos siguen cada ruta? | o2, o3, r7, r8, f6, f8, PRO-33 |
+| DUDA-PPT-6 | Dónde va la revisión del diseño de f8 en la ruta corta de o2 (recepción, diseño, impresión y entrega), y qué trabajos siguen la ruta corta y cuáles la de Removible. No se pregunta por lo ya decidido: MXP no existe (David, 2026-10-31); las guardas se quitaron del catálogo el 2026-11-10 (PRO-01 / PRO-33), por lo que r7 y la parte de guardas de o3 quedan sin efecto; y r8 ya dijo que no manejan estampados, de modo que esa parte de o3 tampoco aplica. | o2, o3, f8, PRO-33 |
 
 ## 3. Lo que ya estaba y no se duplica
 
-- El artefacto «Barras»: BAR-11 (2026-11-27) y sus incisos e a j están en `origin/feat/barras-conceptos`
+- El artefacto «Barras»: BAR-11 (2026-11-27) y sus incisos e a j están en `origin/dev`
   (`docs/DECISIONES-RESPUESTAS-LABORATORIO-20261127.md`, PR #253). No se transcriben aquí.
 - El artefacto «Entregas del laboratorio» (ARR, PAG, COM, COB, ACC, TIE-01, PRO-09, SUP-03, DES-20, INV-03): están en
-  `origin/docs/entregas-laboratorio-1127` (`docs/DECISIONES-RESPUESTAS-LABORATORIO-20261127-ENTREGAS.md`, PR #255).
+  `origin/dev` (`docs/DECISIONES-RESPUESTAS-LABORATORIO-20261127-ENTREGAS.md`, PR #255).
   No se transcriben aquí.
 - Cuenta: de las 80 respuestas del laboratorio que la auditoría marcó como no transcritas, 29 son las de §1 de este
   documento (28 respuestas más el comentario final; g1 ya constaba y se repite para completar) y 51 ya están en esos
@@ -125,20 +125,18 @@ Captura de orden» (https://claude.ai/artifact/4VZ6g6bbqBeaxtiYgqg9L9) y contra 
   repositorio (`production-board-v2/docs/ERP-DECISIONES-PENDIENTES.md`, `docs/specs/SPEC-CAPTURA-ORDEN.md`).
 - Resultado: 0 filas agregadas a `docs/DECISIONES-DISCREPANCIAS-SPEC.md`. Ese archivo no se tocó.
 
-## 5. Filas de PREGUNTAS-LABORATORIO por actualizar tras #253/#255
+## 5. Filas de PREGUNTAS-LABORATORIO
 
-`docs/PREGUNTAS-LABORATORIO.md` no se editó en esta rama (lo tocan esos dos PR). Hay que hacer, después de fusionarlos:
+Hecho: las filas PPT-1 a PPT-6 ya se agregaron a `docs/PREGUNTAS-LABORATORIO.md` (§2 Captura) con origen «respuestas del
+2026-10-30, auditoría del 2026-11-28», y el conteo de abiertas de Captura pasó de 28 a 34 (3 P1 y 3 P2 nuevas).
+PPT-6 quedó acotada a la revisión del diseño diagnóstico en la ruta corta y a qué trabajos siguen cada ruta.
 
-| ID | Estado a poner | Referencia |
+Falta, y no es de este PR:
+
+| ID | Pendiente | Referencia |
 |---|---|---|
-| PPT-1 (nueva, P2) | Abierta: qué distingue repetición de modificación en el conteo de pruebas | DUDA-PPT-1 de este archivo (g2) |
-| PPT-2 (nueva, P2) | Abierta: precio uniforme de la prueba de resina y cuáles trabajos entran sin costo | DUDA-PPT-2 (g3, f1, f2, f6) |
-| PPT-3 (nueva, P1) | Abierta: pruebas de las barras fuera de BAR-01, BAR-07 y BAR-13 | DUDA-PPT-3 (i1, i2, i3); relacionada con BAR-01, BAR-03, BAR-07, BAR-13 |
-| PPT-4 (nueva, P1) | Abierta: pruebas de la corona sobre implante y de la placa total | DUDA-PPT-4 (i4, r3); el PLAN ya las daba como pendientes (`PLAN-CAPTURA-SIMPLIFICADA.md:102`) |
-| PPT-5 (nueva, P2) | Abierta: regreso del provisional y prueba de rodillos de la placa provisional frente al tope | DUDA-PPT-5 (f9, r4) |
-| PPT-6 (nueva, P1) | Abierta: rutas de MXP, encerado, diseño diagnóstico, modelos, placas, flexibles, guardas y estampados | DUDA-PPT-6 (o2, o3, r7, r8, f6, f8); relacionada con PRO-33 |
-| BAR-11 | Ya resuelto (2026-11-27), con su referencia a `DECISIONES-RESPUESTAS-LABORATORIO-20261127.md` | Ya lo trae el PR #253; comprobar al fusionar que no quede abierta |
-| COB-06 | Abierta, P1 (nueva) | Ya la trae el PR #255; comprobar que el conteo de abiertas coincide (27, 13 en P1) |
-| PRO-33 | Anotar que PPT o3, r7 y r8 chocan con ella | DUDA-PPT-6; la fila abierta sigue pendiente del laboratorio |
+| BAR-11 | Comprobar al fusionar #253 que no quede abierta (la trae ese PR) | `DECISIONES-RESPUESTAS-LABORATORIO-20261127.md` |
+| COB-06 | Comprobar al fusionar #255 que el conteo de abiertas coincide (27, 13 en P1) | `DECISIONES-RESPUESTAS-LABORATORIO-20261127-ENTREGAS.md` |
+| PRO-33 | Anotar que PPT o3, r7 y r8 chocan con ella; la fila abierta sigue pendiente del laboratorio | DUDA-PPT-6 |
 
-Los IDs PPT-1 a PPT-6 son propuestos y los confirma quien edite el registro; la prioridad también.
+Los IDs PPT-1 a PPT-6 y su prioridad quedan confirmados al fusionar este PR.
