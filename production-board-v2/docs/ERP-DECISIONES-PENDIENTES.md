@@ -1360,10 +1360,10 @@ confirmadas (`ajustes/destajo.js:4-8`; `payroll.contract.md` §3).
 **LOG-04 [M] · Destino de las devoluciones**
 - **Pregunta:** Cuando un bulto vuelve (no entregado, o rechazado por la clínica), ¿regresa al almacén de salida, genera
   un retrabajo o NC, o depende del motivo?
-- **Hoy:** el envío vuelve a «abierta», con el bulto pendiente de ubicar (informe Logística 2 §6). No hay vínculo con
-  Calidad.
+- **Hoy:** el envío que regresa sin entregar queda en el estado propio «Resguardo» (causa, intentos y desde cuándo; DV-1201-07,
+  migración 241) y pasa a revisión de Calidad (DV-1130-07, migración 238); no sale otra vez sin su liberación.
 - **Impacto:** calidad; operativo.
-- **Decidida por David (2026-11-30, DV-1130-07):** todo paquete devuelto va siempre a Calidad para su revisión. Por construir.
+- **Decidida por David (2026-11-30, DV-1130-07):** todo paquete devuelto va siempre a Calidad para su revisión. Construido (migración 238).
 - **Cambio:** Código.
 - **Filas:** «Recepción · salida: acuses» (:292).
 
