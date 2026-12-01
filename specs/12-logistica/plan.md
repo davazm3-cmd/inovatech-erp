@@ -73,7 +73,7 @@ Salida (`comandos-salida.js`, 29), permiso OPERAR salvo las celdas (CONFIGURAR, 
 | corregirMaterialRegreso | envios/:id/material-regreso/correccion | 638 |
 | cargarEnvio | envios/:id/carga | 677 |
 | entregarEnvio | envios/:id/entrega | 721 |
-| devolverEnvio | envios/:id/devolucion | 812 |
+| devolverEnvio | envios/:id/devolucion (abre `logistics_return_reviews`; LOG-04) | 812 |
 | cerrarAcuse | acuses/:id/cierre | 851 |
 | registrarIncidencia | incidencias | 871 |
 | resolverIncidencia | incidencias/:id/resolucion | 921 |

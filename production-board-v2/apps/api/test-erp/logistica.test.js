@@ -315,6 +315,17 @@ test('incidencia y devolución desde ruta: el bulto regresa sin entregarse y el 
   assert.equal(s.packages[0].status, 'sellado');
   assert.equal(s.packages[0].cell_id, null);
   assert.equal(s.incidents.length, 0, 'la devolución resuelve la incidencia');
+  // LOG-04 (DV-1130-07): el bulto devuelto abre siempre su pendiente de revisión en Calidad, y Calidad lo revisa una sola vez.
+  const pend = ok(await http.get(S.calidad, '/api/v1/calidad/devoluciones?estado=pendiente')).items.filter(x => x.shipment_code === s.code);
+  assert.equal(pend.length, 1, 'un bulto devuelto, un pendiente');
+  assert.equal(pend[0].package_code, s.packages[0].code);
+  assert.equal(pend[0].reason, 'Clínica cerrada (prueba)');
+  assert.equal((await http.post(S.logistica, `/api/v1/calidad/devoluciones/${pend[0].id}/revision`, {expected_revision: pend[0].revision, resolution: 'x'})).status, 403, 'Logística no revisa');
+  assert.equal((await http.post(S.calidad, `/api/v1/calidad/devoluciones/${pend[0].id}/revision`, {expected_revision: pend[0].revision})).status, 400, 'la revisión exige nota');
+  const rev = ok(await http.post(S.calidad, `/api/v1/calidad/devoluciones/${pend[0].id}/revision`, {expected_revision: pend[0].revision, resolution: 'Revisado por Calidad (prueba)'}));
+  assert.equal(rev.status, 'revisado');
+  assert.equal((await http.post(S.calidad, `/api/v1/calidad/devoluciones/${pend[0].id}/revision`, {expected_revision: rev.revision, resolution: 'otra vez'})).body.code, 'DEVOLUCION_REVISADA');
+  assert.equal(ok(await http.get(S.calidad, '/api/v1/calidad/devoluciones?estado=pendiente')).items.filter(x => x.shipment_code === s.code).length, 0);
   const up = (await owner.query('SELECT status FROM production_units WHERE laboratory_id=$1 AND id=$2', [config.labId, e.unitId])).rows[0];
   assert.equal(up.status, 'lista', 'la UP no se entregó');
   ac = ok(await http.get(S.logistica, `${L}/acuses`)).items.find(x => x.id === ac.id);

@@ -356,7 +356,7 @@ const Mensajero = () => {
             </FormDialog>
 
             <FormDialog open={!!devolver} onOpenChange={(o) => !o && setDevolver(null)} title={`Devolver ${devolver?.code ?? ''} al laboratorio`} busy={busy} destructive submitLabel="Registrar devolución"
-              description="Los bultos no entregados regresan al laboratorio (pendientes de ubicar), sin stock falso ni movimiento de Inventarios." disabled={!form.motivo?.trim()}
+              description="Los bultos no entregados regresan al laboratorio (pendientes de ubicar) y pasan siempre a revisión de Calidad, sin stock falso ni movimiento de Inventarios." disabled={!form.motivo?.trim()}
               onSubmit={async () => {
                 const p = paradaVigente(devolver);
                 const r = await ejecutar(`/logistica/envios/${p.shipment_id}/devolucion`, { expected_revision: p.revision, motivo: form.motivo.trim() },

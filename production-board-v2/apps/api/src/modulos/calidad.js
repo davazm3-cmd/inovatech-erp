@@ -341,6 +341,36 @@ export async function registrar({app, pool, config}) {
     },
   });
 
+  // LOG-04 (David, 2026-11-30, DV-1130-07; migración 238): cada bulto que Logística devuelve desde ruta queda aquí por revisar. Calidad
+  // lo marca revisado con una nota. Esto no decide qué hacer con el bulto (el estado «Resguardo» sigue pendiente de David).
+  read('/api/v1/calidad/devoluciones', LEER, async (c, req) => {
+    const q = parse(z.strictObject({estado: z.enum(['pendiente', 'revisado']).optional()}), req.query ?? {});
+    const items = (await c.query(`SELECT x.id,x.status,x.reason,x.resolution,${isoText('x.created_at')} AS created_at,${isoText('x.reviewed_at')} AS reviewed_at,
+      x.revision::text AS revision,p.code AS package_code,sh.code AS shipment_code,d.code AS dispatch_code,rb.display_name AS reviewed_by
+      FROM logistics_return_reviews x JOIN logistics_packages p ON (p.laboratory_id,p.id)=(x.laboratory_id,x.package_id)
+      JOIN logistics_shipments sh ON (sh.laboratory_id,sh.id)=(x.laboratory_id,x.shipment_id) JOIN logistics_dispatches d ON (d.laboratory_id,d.id)=(x.laboratory_id,x.dispatch_id)
+      LEFT JOIN users rb ON (rb.laboratory_id,rb.id)=(x.laboratory_id,x.reviewed_by)
+      WHERE x.laboratory_id=$1 AND ($2::text IS NULL OR x.status=$2) ORDER BY x.created_at DESC,x.id LIMIT 501`, [config.labId, q.estado ?? null])).rows;
+    return {items: items.slice(0, 500), truncated: items.length > 500};
+  });
+  command('/api/v1/calidad/devoluciones/:id/revision', {
+    name: 'revisarDevolucion', params: idParam, permissions: ['calidad.gestionar'],
+    schema: z.strictObject({expected_revision: revision, resolution: shortText(2000)}),
+    receipt: receiptFrom({operation_id: z.string(), review_id: z.string(), status: z.string(), revision: z.string()}),
+    execute: async ({client: c, auth, key, params, body}) => {
+      const cur = (await c.query(`SELECT x.status,x.revision::text AS revision,x.shipment_id,p.code AS package_code FROM logistics_return_reviews x
+        JOIN logistics_packages p ON (p.laboratory_id,p.id)=(x.laboratory_id,x.package_id) WHERE x.laboratory_id=$1 AND x.id=$2 FOR UPDATE OF x`, [config.labId, params.id])).rows[0];
+      if (!cur) fail(404, 'NO_ENCONTRADO');
+      if (cur.revision !== body.expected_revision) fail(409, 'REVISION_CAMBIO', `la devolución cambió (revisión vigente ${cur.revision})`);
+      if (cur.status !== 'pendiente') fail(409, 'DEVOLUCION_REVISADA', 'la devolución ya fue revisada');
+      const r = (await c.query(`UPDATE logistics_return_reviews SET status='revisado',resolution=$3,reviewed_by=$4,reviewed_at=clock_timestamp(),revision=revision+1
+        WHERE laboratory_id=$1 AND id=$2 RETURNING revision::text`, [config.labId, params.id, body.resolution, auth.user_id])).rows[0];
+      await audit(c, config, {actor: auth.user_id, operation: key, module: 'calidad', entity: 'devolucion', entityId: params.id, action: 'devolucion_revisada',
+        data: {package: cur.package_code}});
+      return {status: 200, result: {operation_id: key, review_id: params.id, status: 'revisado', revision: r.revision}};
+    },
+  });
+
   read('/api/v1/calidad/retrabajos', LEER, (c, req, auth) => leerRetrabajos(c, config, req, auth));
   command('/api/v1/calidad/retrabajos', {
     name: 'crearRetrabajo', permissions: ['calidad.gestionar', 'calidad.inspeccionar'],

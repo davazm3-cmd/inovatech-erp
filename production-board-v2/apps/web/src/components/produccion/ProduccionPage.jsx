@@ -40,6 +40,7 @@ import { salirConGuarda } from '@/lib/guardaSalida';
 import Inspeccion from './Inspeccion';
 import NoConformidades from './NoConformidades';
 import Retrabajos from './Retrabajos';
+import DevolucionesPorRevisar from './DevolucionesPorRevisar';
 import Trazabilidad from './Trazabilidad';
 import Historial from './Historial';
 import OrdenDetalle from './OrdenDetalle';
@@ -418,6 +419,7 @@ const ProduccionPage = ({
               focusUnitId={focusInspeccion}
             />
           )}
+          {tab === 'no-conformidades' && can('calidad.leer', 'produccion.leer') && <DevolucionesPorRevisar canManage={can('calidad.gestionar')} />}
           {tab === 'no-conformidades' && (
             <NoConformidades
               model={flowModel}

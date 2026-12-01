@@ -826,6 +826,9 @@ export function registrarComandosSalida({command, config}) {
         await c.query("UPDATE logistics_packages SET status='sellado',revision=revision+1 WHERE laboratory_id=$1 AND id=$2", [config.labId, pkg.id]);
         await eventoCustodia(c, config, {packageId: pkg.id, type: 'devuelto', custodian: 'laboratorio', routeId: route.id, dispatchId: dispatch.id, actor: auth.user_id,
           operation: key, detail: `Devuelto al laboratorio: ${body.motivo} (pendiente de ubicar; sin movimiento de Inventarios)`});
+        // LOG-04 (David, 2026-11-30, DV-1130-07): todo paquete devuelto va siempre a Calidad para su revisión; sin opción de omitirlo.
+        await c.query(`INSERT INTO logistics_return_reviews(laboratory_id,id,package_id,shipment_id,dispatch_id,reason,created_by,operation_id)
+          VALUES($1,$2,$3,$4,$5,$6,$7,$8)`, [config.labId, randomUUID(), pkg.id, env.id, dispatch.id, body.motivo, auth.user_id, key]);
       }
       const returned = dispatch.returned_count + pkgs.length;
       const dStatus = dispatch.delivered_count === 0 ? 'devuelto' : 'parcial';
@@ -840,9 +843,9 @@ export function registrarComandosSalida({command, config}) {
       await eventosOrdenes(c, config, units.filter(u => pkgs.some(p => p.id === u.package_id)), {actor: auth.user_id, type: 'logistica_devuelta',
         title: codes => `${codes.join(', ')} devuelta(s) al laboratorio (${dispatch.code})`, detail: body.motivo});
       await notify(c, config, {kind: 'logistica.devolucion', severity: 'advertencia', module: 'logistica', title: `${env.code} devuelto al laboratorio`,
-        body: `${pkgs.map(p => p.code).join(', ')} · ${body.motivo}`.slice(0, 2000), entity: 'envio', entityId: env.id, audience: 'logistica.leer'});
+        body: `${pkgs.map(p => p.code).join(', ')} · ${body.motivo} · pasa a revisión de Calidad`.slice(0, 2000), entity: 'envio', entityId: env.id, audience: 'logistica.leer'});
       await audit(c, config, {actor: auth.user_id, operation: key, module: 'logistica', entity: 'envio', entityId: env.id, action: 'envio_devuelto',
-        data: {code: env.code, dispatch: dispatch.code, packages: pkgs.map(p => p.code), motivo: body.motivo}});
+        data: {code: env.code, dispatch: dispatch.code, packages: pkgs.map(p => p.code), motivo: body.motivo, calidad_pendientes: pkgs.length}});
       return {status: 200, result: {operation_id: key, shipment_id: env.id, dispatch_code: dispatch.code, dispatch_status: dStatus, returned: pkgs.map(p => p.code), revision: rev}};
     },
   });
