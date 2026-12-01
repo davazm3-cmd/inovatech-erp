@@ -9,6 +9,7 @@ import pg from 'pg';
 import {chromium} from 'playwright';
 
 import {abrirModulo} from './_modulos.mjs';
+import {abrirVistaProduccion} from './_produccion.mjs';
 const env = process.env;
 const DB = env.ERP_DB_NAME || '';
 if (!/^innovatech_erp_local_test_[a-z0-9_]{1,40}$/.test(DB)) {
@@ -22,9 +23,12 @@ const OIDC_PORT = String(env.ERP_OIDC_PORT || 58091);
 const db = new pg.Pool({host: '127.0.0.1', port: Number(env.ERP_DB_PORT || 55441), database: DB, user: 'innovatech_owner', password: 'innovatech_local_owner', max: 2});
 const q = async (sql, params = []) => (await db.query(sql, params)).rows;
 let browser, bloqueoId = null, ajuste = null; // ajuste: {id, antes} de la estación cuyo «Detiene» fija la prueba
+const ajustes = [], bloqueosExtra = []; // restauración de las demás pruebas
 before(async () => {browser = await chromium.launch();});
 after(async () => {
   try {
+    for (const b of bloqueosExtra) await q(`UPDATE equipment_blocks SET released_at=clock_timestamp(),released_by=created_by,release_note='fin de la prueba',revision=revision+1 WHERE id=$1 AND released_at IS NULL`, [b]);
+    for (const a of ajustes) await q('UPDATE stations SET block_stops=$2,revision=revision+1 WHERE id=$1', [a.id, a.antes]);
     if (ajuste) await q('UPDATE stations SET block_stops=$2,revision=revision+1 WHERE id=$1', [ajuste.id, ajuste.antes]);
     if (bloqueoId) await q(`UPDATE equipment_blocks SET released_at=clock_timestamp(),released_by=created_by,release_note='fin de la prueba',revision=revision+1 WHERE id=$1 AND released_at IS NULL`, [bloqueoId]);
   } finally {await browser?.close(); await db.end();}
@@ -114,4 +118,97 @@ test('DEC-4: el técnico ve el rechazo; Coordinación fuerza con motivo obligato
   assert.equal(f[0].cause, 'Pieza urgente; se trabaja con otra máquina');
   assert.deepEqual(coord.errores, []);
   await coord.context.close();
+});
+
+const fijarAjuste = async (id, valor) => {
+  ajustes.push({id, antes: (await q('SELECT block_stops FROM stations WHERE id=$1', [id]))[0].block_stops});
+  await q('UPDATE stations SET block_stops=$2,revision=revision+1 WHERE id=$1', [id, valor]);
+};
+const bloquearEstacion = async (page, stationId) => {
+  const code = `E2E4-${Math.random().toString(36).slice(2, 8).toUpperCase()}`;
+  const eq = await comando(page, '/equipos', {code, name: `Equipo de prueba ${code} · SINTÉTICO`, type_code: 'fresadora', station_id: stationId});
+  assert.equal(eq.status, 201, JSON.stringify(eq.body));
+  const bl = await comando(page, `/equipos/${eq.body.equipment_id}/bloqueos`, {reason: 'Falla de prueba DEC-4 (SINTÉTICA)'});
+  assert.equal(bl.status, 201, JSON.stringify(bl.body));
+  bloqueosExtra.push(bl.body.block_id);
+  return bl.body;
+};
+
+test('DEC-4 (D): Configuración avisa «Falta elegir…» y permite elegir «Detiene»; Equipos › Bloqueos muestra el recuadro', async () => {
+  const [x, y] = await q(`SELECT id,code,label FROM stations WHERE active AND kind='operativa' AND block_stops IS NULL ORDER BY ordinal LIMIT 2`);
+  assert.ok(x && y, 'hay dos estaciones operativas sin elegir');
+  await fijarAjuste(x.id, null); await fijarAjuste(y.id, null);
+  const admin = await login('admin-lab');
+  // Configuración › Estaciones: el aviso aparece y el selector guarda «Detiene».
+  await abrirModulo(admin.page, 'Configuración');
+  await admin.page.getByRole('complementary').filter({has: admin.page.getByPlaceholder('Buscar configuración…')}).getByRole('button', {name: 'Estaciones y rutas', exact: true}).click();
+  const region = admin.page.getByRole('region', {name: 'Estaciones del flujo productivo'});
+  await region.getByRole('button', {name: 'Agregar estación'}).waitFor();
+  const fila = region.locator('li').filter({has: admin.page.getByText(x.code, {exact: true})});
+  await fila.getByTestId('estacion-bloqueo-sin-elegir').waitFor();
+  assert.match(await fila.getByTestId('estacion-bloqueo-sin-elegir').innerText(), /Falta elegir si el bloqueo detiene esta estación/);
+  await region.getByRole('button', {name: `Acciones de ${x.label}`}).click();
+  await admin.page.getByRole('menuitem', {name: 'Editar…'}).click();
+  const dlg = admin.page.getByRole('dialog');
+  await dlg.getByLabel('Bloqueo de un equipo de esta estación').selectOption('si');
+  await dlg.getByRole('button', {name: 'Guardar estación'}).click();
+  await admin.page.getByText('Estación actualizada').waitFor();
+  assert.equal((await q('SELECT block_stops FROM stations WHERE id=$1', [x.id]))[0].block_stops, true);
+  await fila.getByTestId('estacion-bloqueo-sin-elegir').waitFor({state: 'detached', timeout: 15000}); // elegida la opción, el aviso desaparece
+  // Equipos › Bloqueos: una estación sin elegir con bloqueo vigente muestra el recuadro.
+  await bloquearEstacion(admin.page, y.id);
+  await abrirModulo(admin.page, 'Equipos');
+  await admin.page.getByRole('tab', {name: /^Bloqueos/}).click();
+  await admin.page.getByTestId('bloqueo-sin-elegir').first().waitFor({timeout: 15000});
+  assert.match(await admin.page.getByTestId('bloqueo-sin-elegir').first().innerText(), /Falta elegir si el bloqueo detiene esta estación/);
+  assert.deepEqual(admin.errores, []);
+  await admin.context.close();
+});
+
+test('DEC-4 (A): un supervisor fuerza un retrabajo de Calidad desde el diálogo', async () => {
+  const admin = await login('admin-lab');
+  // Una UP que llega a Calidad por el flujo normal (la API del tablero, como lo haría el técnico).
+  const [u] = await q(`SELECT pu.id,pu.code FROM production_units pu JOIN stations s ON s.id=pu.station_id
+    WHERE pu.status='en_flujo' AND s.kind='operativa' AND NOT EXISTS(SELECT 1 FROM reworks r WHERE r.unit_id=pu.id)
+      AND NOT EXISTS(SELECT 1 FROM production_unit_events e WHERE e.unit_id=pu.id AND e.data->>'origen'='bloqueo_forzado')
+    ORDER BY pu.unit_number DESC LIMIT 1`);
+  assert.ok(u, 'hay una UP en flujo');
+  const fila = async () => (await q(`SELECT pu.revision::text AS revision,pu.node_ordinal,pu.route_id,pu.route_version,s.kind FROM production_units pu JOIN stations s ON s.id=pu.station_id WHERE pu.id=$1`, [u.id]))[0];
+  for (let i = 0; i < 20; i++) {
+    const f = await fila();
+    if (f.kind === 'calidad') break;
+    const r = await comando(admin.page, `/produccion/unidades/${u.id}/avance`, {expected_revision: f.revision});
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+  }
+  const f = await fila();
+  assert.equal(f.kind, 'calidad', 'la UP llegó a Calidad');
+  const [destino] = await q(`SELECT n.ordinal,n.station_id FROM route_nodes n JOIN stations s ON s.id=n.station_id WHERE n.route_id=$1 AND n.version=$2 AND n.ordinal<$3 AND s.kind='operativa'
+    ORDER BY n.ordinal DESC LIMIT 1`, [f.route_id, f.route_version, f.node_ordinal]);
+  assert.ok(destino, 'hay un paso anterior operativo');
+  await fijarAjuste(destino.station_id, true);
+  await bloquearEstacion(admin.page, destino.station_id);
+  await abrirModulo(admin.page, 'Producción');
+  await abrirVistaProduccion(admin.page, 'retrabajos');
+  await admin.page.getByRole('button', {name: 'Crear retrabajo'}).click();
+  const crear = admin.page.getByRole('dialog').filter({hasText: 'Regresar al paso'});
+  await crear.getByLabel('Buscar unidad de producción').fill(u.code);
+  await crear.getByRole('combobox').first().click();
+  await admin.page.getByRole('option', {name: new RegExp(u.code)}).first().click();
+  await crear.getByRole('combobox').filter({hasText: /Paso anterior de la ruta/}).click();
+  await admin.page.getByRole('option', {name: new RegExp(`^${destino.ordinal}\\.`)}).click();
+  await crear.getByPlaceholder('Qué se debe corregir').fill('Retrabajo de prueba DEC-4 (SINTÉTICO)');
+  await crear.getByRole('button', {name: 'Crear retrabajo'}).click();
+  // La estación está bloqueada: el supervisor recibe el diálogo y fuerza con motivo.
+  const forzar = admin.page.getByTestId('forzar-bloqueo-dialogo');
+  await forzar.waitFor({timeout: 15000});
+  assert.equal(await admin.page.getByTestId('forzar-bloqueo-confirmar').isDisabled(), true);
+  await admin.page.getByTestId('forzar-bloqueo-motivo').fill('Se rehace con la otra máquina');
+  await admin.page.getByTestId('forzar-bloqueo-confirmar').click();
+  await admin.page.getByText(/Retrabajo .* creado/).waitFor({timeout: 15000});
+  assert.equal((await fila()).node_ordinal, destino.ordinal);
+  const ev = await q(`SELECT cause FROM production_unit_events WHERE unit_id=$1 AND data->>'origen'='bloqueo_forzado'`, [u.id]);
+  assert.equal(ev.length, 1);
+  assert.equal(ev[0].cause, 'Se rehace con la otra máquina');
+  assert.deepEqual(admin.errores, []);
+  await admin.context.close();
 });

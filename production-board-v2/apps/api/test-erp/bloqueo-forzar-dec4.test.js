@@ -21,7 +21,7 @@ after(async () => {
     for (const [id, valor] of ajustes) await owner.query('UPDATE stations SET block_stops=$3,revision=revision+1 WHERE laboratory_id=$1 AND id=$2', [lab, id, valor]);
     for (const id of bloqueos) {
       await owner.query(`UPDATE equipment_blocks SET released_at=clock_timestamp(),released_by=created_by,release_note='fin de la prueba',revision=revision+1
-        WHERE laboratory_id=$1 AND id=$2 AND released_at IS NULL AND starts_at<=clock_timestamp() AND (ends_at IS NULL OR ends_at>clock_timestamp())`, [lab, id]);
+        WHERE laboratory_id=$1 AND id=$2 AND released_at IS NULL`, [lab, id]);
     }
   } finally {if (app) await app.close(); await owner.end();}
 });
@@ -50,7 +50,7 @@ async function bloquear(stationId, {detiene = true, extra = {}} = {}) {
   // Cada caso parte sin bloqueos vigentes de esta prueba.
   for (const id of bloqueos) {
     await owner.query(`UPDATE equipment_blocks SET released_at=clock_timestamp(),released_by=created_by,release_note='fin del caso',revision=revision+1
-      WHERE laboratory_id=$1 AND id=$2 AND released_at IS NULL AND starts_at<=clock_timestamp() AND (ends_at IS NULL OR ends_at>clock_timestamp())`, [lab, id]);
+      WHERE laboratory_id=$1 AND id=$2 AND released_at IS NULL`, [lab, id]);
   }
   if (detiene !== undefined) await fijar(stationId, detiene);
   const code = `DEC4-${randomUUID().slice(0, 6).toUpperCase()}`;
@@ -180,14 +180,22 @@ test('DEC-4 (D): solo detiene la estación configurada «Detiene»; «Solo avisa
     else { assert.equal(r.status, 200, `${valor}: ${JSON.stringify(r.body)}`); assert.equal((await unidad(u.id)).node_ordinal, destino.ordinal); }
   }
   // Configuración elige el valor por la API de estaciones y la lectura lo devuelve (NULL = sin elegir).
-  const est = (await http.get(S.admin, '/api/v1/produccion/estaciones')).body.stations.find(x => x.block_stops === null || x.block_stops === undefined);
-  if (est) {
-    await fijar(est.id, null);
-    const rev = (await owner.query('SELECT revision::text AS r FROM stations WHERE laboratory_id=$1 AND id=$2', [lab, est.id])).rows[0].r;
-    const r = await http.post(S.admin, `/api/v1/produccion/estaciones/${est.id}`, {expected_revision: rev, block_stops: false});
-    assert.equal(r.status, 200, JSON.stringify(r.body));
-    assert.equal((await owner.query('SELECT block_stops FROM stations WHERE laboratory_id=$1 AND id=$2', [lab, est.id])).rows[0].block_stops, false);
-  }
+  const est = (await http.get(S.admin, '/api/v1/produccion/estaciones')).body.stations.find(x => x.block_stops === null);
+  assert.ok(est, 'hay una estación sin elegir (la semilla deja las demás en NULL)');
+  await fijar(est.id, null);
+  const filaEst = async () => (await owner.query('SELECT block_stops,revision::text AS r FROM stations WHERE laboratory_id=$1 AND id=$2', [lab, est.id])).rows[0];
+  const ruta = `/api/v1/produccion/estaciones/${est.id}`;
+  // Sin permiso de configuración (tecnico): 403 y la columna no cambia.
+  let r = await http.post(S.tecnico, ruta, {expected_revision: (await filaEst()).r, block_stops: true});
+  assert.equal(r.status, 403, JSON.stringify(r.body));
+  assert.equal((await filaEst()).block_stops, null);
+  // Un valor que no es booleano es inválido: el esquema estricto responde 400 DATOS_INVALIDOS (formato de solicitud) y no toca la columna.
+  r = await http.post(S.admin, ruta, {expected_revision: (await filaEst()).r, block_stops: 'si'});
+  assert.equal(r.status, 400, JSON.stringify(r.body));
+  assert.equal((await filaEst()).block_stops, null);
+  r = await http.post(S.admin, ruta, {expected_revision: (await filaEst()).r, block_stops: false});
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.equal((await filaEst()).block_stops, false);
 });
 
 // Calidad: la UP llega a la estación de Calidad y de ahí a la siguiente (Entrega).
