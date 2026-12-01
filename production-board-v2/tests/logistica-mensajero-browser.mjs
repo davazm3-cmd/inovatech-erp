@@ -95,7 +95,7 @@ try {
   const dev = await q1(`SELECT d.status,d.return_reason,(SELECT count(*) FROM logistics_return_reviews WHERE shipment_id=$1)::int AS revisiones,
     (SELECT count(*) FROM attachments WHERE entity='envio' AND entity_id=$1 AND category='evidencia_entrega' AND withdrawn_at IS NULL)::int AS evidencias,
     (SELECT status FROM logistics_shipments WHERE id=$1) AS envio FROM logistics_dispatches d WHERE d.shipment_id=$1 ORDER BY d.loaded_at DESC LIMIT 1`, [env.id]);
-  assert.deepEqual([dev.status, dev.return_reason, dev.revisiones, dev.evidencias, dev.envio], ['devuelto', 'Clínica cerrada (prueba UI)', 1, 1, 'abierta']);
+  assert.deepEqual([dev.status, dev.return_reason, dev.revisiones, dev.evidencias, dev.envio], ['devuelto', 'Clínica cerrada (prueba UI)', 1, 1, 'resguardo']);
   assert.match((await q1("SELECT detail FROM logistics_custody_events WHERE type='devuelto' AND package_id=(SELECT id FROM logistics_packages WHERE shipment_id=$1) ORDER BY seq DESC LIMIT 1", [env.id])).detail, /1 evidencia\(s\) adjunta\(s\)/);
   log('BD: devuelto con motivo, 1 evidencia adjunta y 1 revisión de Calidad pendiente');
   // Para seguir con la entrega: el envío vuelve a la misma ruta (la semilla no trae un segundo envío) y Logística lo carga otra vez.

@@ -180,8 +180,8 @@ export async function evaluarAlertasLogistica({client: c, config, auth, key, bit
   await ajuste(c, config, 'logistica.alertas');
   await c.query("SELECT pg_advisory_xact_lock(hashtext('logistica.alertas'))");
   const today = await hoy(c, config);
-  // La evaluación ve también las alertas de caja (el aviso va a su audiencia con permiso de caja).
-  const lectura = await calcularAlertas(c, config, {...auth, grants: [...auth.grants, {permission: 'logistica.caja', scope: 'laboratorio'}]});
+  // La evaluación ve también las alertas de caja y de operación (el aviso va a su audiencia con ese permiso).
+  const lectura = await calcularAlertas(c, config, {...auth, grants: [...auth.grants, {permission: 'logistica.caja', scope: 'laboratorio'}, {permission: 'logistica.operar', scope: 'laboratorio'}]});
   const candidatas = lectura.alertas.filter(a => a.notificable);
   let n = 0;
   for (const a of candidatas) {

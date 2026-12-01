@@ -81,6 +81,14 @@ export const CobroBadge = ({ estado }) => {
   if (!meta) return null;
   return <DotBadge tone={meta.tone}>{meta.label}</DotBadge>;
 };
+// DV-1201-07: el envío que regresó sin entregar está en «Resguardo»; muestra su causa, cuántas veces regresó y desde cuándo.
+export const ResguardoAviso = ({ resguardo, className }) => (resguardo ? (
+  <p className={cn('flex items-start gap-1.5 rounded-md border border-orange-200 bg-orange-50 px-2 py-1 text-[10px] text-orange-800', className)} data-testid="resguardo-aviso">
+    <span className="font-semibold">Resguardo</span>
+    <span>· {resguardo.motivo} · regresó sin entregarse {resguardo.intentos} {resguardo.intentos === 1 ? 'vez' : 'veces'} · desde {fechaHora(resguardo.desde)}</span>
+  </p>
+) : null);
+
 export const PrioridadBadge = ({ prioridad }) => {
   const meta = PRIORIDADES[prioridad];
   if (!meta) return null;

@@ -47,7 +47,7 @@ const Empaque = () => {
   const exigeSello = Boolean(opciones?.settings?.['logistica.empaque']?.exigir_numero_sello);
   const operar = Boolean(permisos.operar);
 
-  const bultos = useMemo(() => (query.data?.items ?? []).filter((s) => s.status === 'abierta').flatMap((s) => s.packages
+  const bultos = useMemo(() => (query.data?.items ?? []).filter((s) => ['abierta', 'resguardo'].includes(s.status)).flatMap((s) => s.packages
     .filter((p) => p.status === 'abierto' || p.status === 'sellado')
     .map((p) => ({ ...p, envio: s, units: s.units.filter((u) => u.package_id === p.id) }))), [query.data]);
   const filtered = useMemo(() => {

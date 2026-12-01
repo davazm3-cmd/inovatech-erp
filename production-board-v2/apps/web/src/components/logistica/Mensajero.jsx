@@ -36,7 +36,7 @@ import {
 } from '@/components/ui/sheet';
 import { useApiQuery, useCommand } from '@/lib/useApi';
 import { describeError } from '@/lib/api';
-import { DotBadge, EntregaBadge, VistaApi, Field, ReglasAviso, EmptyState, FormDialog, Campo, NoDisponible, useLogistica, useAccion, fijarZona } from './shared';
+import { DotBadge, EntregaBadge, ResguardoAviso, VistaApi, Field, ReglasAviso, EmptyState, FormDialog, Campo, NoDisponible, useLogistica, useAccion, fijarZona } from './shared';
 import { RECOLECCION_ESTADOS, RUTA_ESTADOS } from './constantes';
 
 // Vista del mensajero: rutas publicadas o en curso, paradas en orden y recolecciones asignadas. Escanear = cargar los
@@ -166,6 +166,7 @@ const Mensajero = () => {
                             <EntregaBadge estado={p.estado} />
                           </div>
                           <p className="mt-2 truncate text-[13px] font-medium text-foreground">{p.destino}</p>
+                          <ResguardoAviso resguardo={p.resguardo} className="mt-1" />
                           <p className="mt-0.5 truncate text-[11px] text-muted-foreground">{p.direccion ?? 'Sin dirección registrada'}</p>
                           <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] text-muted-foreground">
                             <span className="inline-flex items-center gap-1"><Clock className="h-3 w-3" /> {p.ventana ?? 'sin ventana'}</span>

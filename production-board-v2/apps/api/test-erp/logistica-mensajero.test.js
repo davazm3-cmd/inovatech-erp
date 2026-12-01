@@ -184,6 +184,8 @@ test('el mensajero marca «no entregado» (devolución con motivo) en su ruta y 
   const r = ok(await http.post(S.mensajero, `${L}/envios/${e.shipmentId}/devolucion`, {expected_revision: s.revision, motivo: 'Clínica cerrada (prueba)'}));
   assert.equal(r.dispatch_status, 'devuelto');
   assert.equal((await owner.query('SELECT count(*)::int AS n FROM logistics_return_reviews WHERE laboratory_id=$1 AND shipment_id=$2 AND status=\'pendiente\'', [config.labId, e.shipmentId])).rows[0].n, 1);
+  const en = (await owner.query('SELECT status,return_attempts,resguardo_reason FROM logistics_shipments WHERE laboratory_id=$1 AND id=$2', [config.labId, e.shipmentId])).rows[0];
+  assert.deepEqual(en, {status: 'resguardo', return_attempts: 1, resguardo_reason: 'Clínica cerrada (prueba)'}, 'DV-1201-07: la devolución del mensajero deja el envío en resguardo');
 });
 
 test('el mensajero recibe 403 en cualquier otro módulo y en lo demás de Logística', async () => {

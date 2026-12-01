@@ -114,12 +114,22 @@ try {
   await enviar(p, 'Registrar devolución');
   const dev = await esperarFila(`SELECT s.status,s.route_id,d.status AS acuse,d.returned_count,b.status AS bulto,b.cell_id FROM logistics_shipments s
     JOIN logistics_dispatches d ON d.shipment_id=s.id JOIN logistics_packages b ON b.shipment_id=s.id WHERE s.id=$1 AND d.id=$2 AND d.status='devuelto'`, [pre.id, acu.id]);
-  assert.deepEqual(dev, {status: 'abierta', route_id: null, acuse: 'devuelto', returned_count: 1, bulto: 'sellado', cell_id: null});
+  assert.deepEqual(dev, {status: 'resguardo', route_id: null, acuse: 'devuelto', returned_count: 1, bulto: 'sellado', cell_id: null});
+  // DV-1201-07: el acuse de la devolución muestra el «Resguardo» con su causa, sus intentos y desde cuándo.
+  const avisoResguardo = filaAcuse.getByTestId('resguardo-aviso');
+  await avisoResguardo.waitFor();
+  const textoResguardo = await avisoResguardo.innerText();
+  assert.match(textoResguardo, /Resguardo/);
+  assert.match(textoResguardo, /Consultorio cerrado por remodelación \(prueba UI\)/);
+  assert.match(textoResguardo, /regresó sin entregarse 1 vez/);
+  assert.match(textoResguardo, /desde /);
+  const rg = await q1('SELECT return_attempts,resguardo_reason,resguardo_since IS NOT NULL AS desde FROM logistics_shipments WHERE id=$1', [pre.id]);
+  assert.deepEqual(rg, {return_attempts: 1, resguardo_reason: 'Consultorio cerrado por remodelación (prueba UI)', desde: true});
   await filaAcuse.getByTestId(`cerrar-${acu.code}`).click();
   await p.getByTestId('confirmar-si').click(); // H-116: confirmación antes de ejecutar
   await toast(p, `${acu.code} cerrado`);
   assert.ok((await esperarFila('SELECT closed_at FROM logistics_dispatches WHERE id=$1 AND closed_at IS NOT NULL', [acu.id])).closed_at);
-  log('BD:', pre.code, 'devuelto desde Recepción · salida (vuelve a «abierta», sin ruta, bulto sellado sin celda) y acuse', acu.code, 'cerrado');
+  log('BD:', pre.code, 'devuelto desde Recepción · salida (queda en «resguardo», sin ruta, bulto sellado sin celda) y acuse', acu.code, 'cerrado');
 
   // LOG-04 (DV-1201-01): Calidad retiene el bulto devuelto (el panel lo marca «retenido») y después lo libera con nota; recién entonces
   // Logística puede reabrirlo y cancelar el envío. Mientras estaba retenido, el servidor rechazó cancelarlo.
@@ -332,9 +342,14 @@ try {
   await enviar(p, 'Registrar devolución');
   const dev3 = await esperarFila(`SELECT s.status,s.route_id,d.status AS acuse,b.status AS bulto,b.cell_id FROM logistics_shipments s
     JOIN logistics_dispatches d ON d.shipment_id=s.id JOIN logistics_packages b ON b.shipment_id=s.id WHERE s.id=$1 AND b.id=$2 AND d.status='devuelto'`, [envio3.id, b3.id]);
-  assert.deepEqual(dev3, {status: 'abierta', route_id: null, acuse: 'devuelto', bulto: 'sellado', cell_id: null});
+  assert.deepEqual(dev3, {status: 'resguardo', route_id: null, acuse: 'devuelto', bulto: 'sellado', cell_id: null});
+  // DV-1201-07: el Centro muestra el «Resguardo» del envío devuelto con su causa y sus intentos.
+  await tab(p, 'centro');
+  const resguardo3 = p.getByTestId('resguardo-aviso').filter({hasText: 'No hubo acceso a la plaza comercial (prueba UI)'}).first();
+  await resguardo3.waitFor();
+  assert.match(await resguardo3.innerText(), /regresó sin entregarse 1 vez/);
   log('BD: re-despacho de', envio3.code, `(receta completa, sello SEL-UI-2, celda C-01, ruta ${ruta2.code} publicada, cargado)`,
-    'y devolución desde el Mensajero: vuelve a «abierta», sin ruta ni celda');
+    'y devolución desde el Mensajero: queda en «resguardo», sin ruta ni celda');
 
   // LOG-04 (DV-1130-07): el bulto devuelto aparece en Producción › No conformidades › «Devueltos por Logística». Un rol sin
   // calidad.gestionar lo ve pero no tiene el botón; Calidad lo marca revisado con nota y desaparece.

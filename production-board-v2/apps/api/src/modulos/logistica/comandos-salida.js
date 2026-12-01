@@ -7,7 +7,7 @@ import {entregarUnidades} from '../../dominio/flujo.js';
 import {eventoOrden} from '../../dominio/ordenes.js';
 import {OPERAR, CAJA, MENSAJERO, puede, exigirEnvioPropio, CONFIGURAR, hora, idParam, tipoIncidencia, ajuste, hoy, mensajeroValido, personalDelMensajero, catalogoValido, sedeValida,
   rutaBloqueada, exigirDevolucionLiberada, envioBloqueado, envioConRutaBloqueada, bultoBloqueado, eventoCustodia, eventoEfectivo, recetaVigente, cargarEnvios, preparacion, efectivoPositivo,
-  materialPendienteDelEnvio, materialPorOrden, exigirMaterialRegistrado} from './base.js';
+  materialPendienteDelEnvio, materialPorOrden, exigirMaterialRegistrado, sinSalir} from './base.js';
 
 // Comandos de salida: consolidación → empaque → almacén de salida → despacho → mensajero → acuse. Cada comando vuelve a
 // validar en el servidor lo que la interfaz solo presenta; las restricciones de la base repiten las reglas.
@@ -111,7 +111,7 @@ export function registrarComandosSalida({command, config}) {
     receipt: r({shipment_id: z.string(), revision: z.string()}),
     execute: async ({client: c, auth, key, params, body}) => {
       const env = await envioBloqueado(c, config, params.id, body.expected_revision);
-      if (env.status !== 'abierta') fail(409, 'ENVIO_NO_EDITABLE', 'solo un envío abierto (no cargado) cambia sus datos');
+      if (!sinSalir(env)) fail(409, 'ENVIO_NO_EDITABLE', 'solo un envío abierto (no cargado) cambia sus datos');
       const next = {window_date: body.window_date !== undefined ? body.window_date : env.window_date_text,
         window_start: body.window_start !== undefined ? body.window_start : env.window_start_text, window_end: body.window_end !== undefined ? body.window_end : env.window_end_text};
       if (!ventanaValida(next)) fail(422, 'DATOS_INVALIDOS', 'ventana incompleta o inválida');
@@ -138,7 +138,7 @@ export function registrarComandosSalida({command, config}) {
     receipt: r({shipment_id: z.string(), revision: z.string(), agregadas: z.array(z.string()), retiradas: z.array(z.string())}),
     execute: async ({client: c, auth, key, params, body}) => guarded(MAPA_BD, async () => {
       const env = await envioBloqueado(c, config, params.id, body.expected_revision);
-      if (env.status !== 'abierta') fail(409, 'ENVIO_NO_EDITABLE', 'solo un envío abierto cambia sus partidas');
+      if (!sinSalir(env)) fail(409, 'ENVIO_NO_EDITABLE', 'solo un envío abierto cambia sus partidas');
       const pkgs = await bultosDelEnvio(c, config, env.id);
       const actuales = await partidas(c, config, env.id);
       const retiradas = [];
@@ -183,7 +183,7 @@ export function registrarComandosSalida({command, config}) {
     execute: async ({client: c, auth, key, params, body}) => {
       const {env} = await envioConRutaBloqueada(c, config, params.id, body.expected_revision);
       await exigirDevolucionLiberada(c, config, env.id);
-      if (env.status !== 'abierta') fail(409, 'ENVIO_NO_CANCELABLE', 'solo se cancela un envío abierto (no cargado)');
+      if (!sinSalir(env)) fail(409, 'ENVIO_NO_CANCELABLE', 'solo se cancela un envío abierto (no cargado)');
       if ((await c.query("SELECT 1 FROM logistics_packages WHERE laboratory_id=$1 AND shipment_id=$2 AND status='entregado'", [config.labId, env.id])).rowCount) {
         fail(409, 'ENVIO_NO_CANCELABLE', 'el envío ya tiene bultos entregados');
       }
@@ -199,7 +199,7 @@ export function registrarComandosSalida({command, config}) {
       }
       await c.query(`UPDATE logistics_incidents SET status='resuelta',resolution=$3,resolved_at=clock_timestamp(),resolved_by=$4,revision=revision+1
         WHERE laboratory_id=$1 AND shipment_id=$2 AND status='abierta'`, [config.labId, env.id, `Envío cancelado: ${body.motivo}`.slice(0, 2000), auth.user_id]);
-      await c.query(`UPDATE logistics_shipments SET status='cancelada',cancelled_at=clock_timestamp(),cancel_reason=$3,route_id=NULL,stop_sequence=NULL,revision=revision+1
+      await c.query(`UPDATE logistics_shipments SET status='cancelada',resguardo_reason=NULL,resguardo_since=NULL,cancelled_at=clock_timestamp(),cancel_reason=$3,route_id=NULL,stop_sequence=NULL,revision=revision+1
         WHERE laboratory_id=$1 AND id=$2`, [config.labId, env.id, body.motivo]);
       if (env.route_id) await bump(c, config, 'logistics_routes', env.route_id);
       await eventosOrdenes(c, config, units, {actor: auth.user_id, type: 'logistica_retirada', title: codes => `${env.code} cancelado (${codes.join(', ')} disponibles para consolidar)`,
@@ -217,7 +217,7 @@ export function registrarComandosSalida({command, config}) {
     receipt: r({shipment_id: z.string(), package_id: z.string(), package_code: z.string(), revision: z.string()}),
     execute: async ({client: c, auth, key, params, body}) => {
       const env = await envioBloqueado(c, config, params.id, body.expected_revision);
-      if (env.status !== 'abierta') fail(409, 'ENVIO_NO_EDITABLE', 'solo un envío abierto agrega bultos');
+      if (!sinSalir(env)) fail(409, 'ENVIO_NO_EDITABLE', 'solo un envío abierto agrega bultos');
       const pkgs = await bultosDelEnvio(c, config, env.id);
       const actuales = await partidas(c, config, env.id);
       const pkg = await nuevoBulto(c, config, {shipmentId: env.id, actor: auth.user_id, operation: key, description: body.description ?? null, weight: body.weight_kg ?? null});
@@ -252,7 +252,7 @@ export function registrarComandosSalida({command, config}) {
     receipt: r({package_id: z.string(), revision: z.string()}),
     execute: async ({client: c, auth, key, params, body}) => {
       const {env, pkg} = await bultoBloqueado(c, config, params.id, body.expected_revision);
-      if (env.status !== 'abierta' || pkg.status !== 'abierto') fail(409, 'BULTO_SELLADO', 'solo un bulto abierto de un envío abierto recibe partidas');
+      if (!sinSalir(env) || pkg.status !== 'abierto') fail(409, 'BULTO_SELLADO', 'solo un bulto abierto de un envío abierto recibe partidas');
       const pkgs = await bultosDelEnvio(c, config, env.id);
       await moverUnidades(c, {env, pkgs, actuales: await partidas(c, config, env.id), destino: pkg, unitIds: body.unit_ids, auth, key});
       const rev = await bump(c, config, 'logistics_packages', pkg.id);
@@ -323,7 +323,7 @@ export function registrarComandosSalida({command, config}) {
     receipt: r({package_id: z.string(), package_code: z.string(), status: z.string(), revision: z.string()}),
     execute: async ({client: c, auth, key, params, body}) => {
       const {env, pkg} = await bultoBloqueado(c, config, params.id, body.expected_revision);
-      if (env.status !== 'abierta' || pkg.status !== 'abierto') fail(409, 'BULTO_NO_ABIERTO', `el bulto está ${pkg.status}`);
+      if (!sinSalir(env) || pkg.status !== 'abierto') fail(409, 'BULTO_NO_ABIERTO', `el bulto está ${pkg.status}`);
       const empaque = await ajuste(c, config, 'logistica.empaque');
       const faltan = pkg.checklist.filter(i => i.required && !i.done);
       if (faltan.length) fail(422, 'RECETA_INCOMPLETA', `faltan pasos obligatorios: ${faltan.map(i => i.label).join(', ')}`);
@@ -351,7 +351,7 @@ export function registrarComandosSalida({command, config}) {
     execute: async ({client: c, auth, key, params, body}) => {
       const {env, pkg} = await bultoBloqueado(c, config, params.id, body.expected_revision);
       await exigirDevolucionLiberada(c, config, env.id, [pkg.id]);
-      if (env.status !== 'abierta' || pkg.status !== 'sellado') fail(409, 'BULTO_NO_REABRIBLE', 'solo se reabre un bulto sellado que no ha salido a ruta');
+      if (!sinSalir(env) || pkg.status !== 'sellado') fail(409, 'BULTO_NO_REABRIBLE', 'solo se reabre un bulto sellado que no ha salido a ruta');
       if (pkg.cell_id) await eventoCustodia(c, config, {packageId: pkg.id, type: 'retirado_celda', custodian: 'laboratorio', cellId: pkg.cell_id, actor: auth.user_id,
         operation: key, detail: 'Retirado de la celda para reabrir'});
       const rev = (await c.query(`UPDATE logistics_packages SET status='abierto',sealed_at=NULL,sealed_by=NULL,seal_number=NULL,cell_id=NULL,located_at=NULL,revision=revision+1
@@ -402,7 +402,7 @@ export function registrarComandosSalida({command, config}) {
     receipt: r({package_id: z.string(), cell_id: z.string(), cell_code: z.string(), revision: z.string()}),
     execute: async ({client: c, auth, key, params, body}) => {
       const {env, pkg} = await bultoBloqueado(c, config, params.id, body.expected_revision);
-      if (env.status !== 'abierta' || pkg.status !== 'sellado') fail(409, 'BULTO_NO_UBICABLE', 'solo un bulto sellado (no en ruta) se ubica en el almacén de salida');
+      if (!sinSalir(env) || pkg.status !== 'sellado') fail(409, 'BULTO_NO_UBICABLE', 'solo un bulto sellado (no en ruta) se ubica en el almacén de salida');
       if (pkg.cell_id === body.cell_id) fail(409, 'SIN_CAMBIOS', 'el bulto ya está en esa celda');
       const cell = (await c.query('SELECT id,code,capacity,blocked,active FROM logistics_cells WHERE laboratory_id=$1 AND id=$2 FOR UPDATE', [config.labId, body.cell_id])).rows[0];
       if (!cell || !cell.active) fail(422, 'DATOS_INVALIDOS', 'celda inexistente o inactiva');
@@ -445,7 +445,7 @@ export function registrarComandosSalida({command, config}) {
 
   async function cargaRuta(c, routeId, excludeShipment = null) {
     return Number((await c.query(`SELECT count(*) FROM logistics_packages p JOIN logistics_shipments s ON (s.laboratory_id,s.id)=(p.laboratory_id,p.shipment_id)
-      WHERE p.laboratory_id=$1 AND s.route_id=$2 AND s.status IN ('abierta','en_ruta') AND p.status IN ('abierto','sellado','en_ruta')
+      WHERE p.laboratory_id=$1 AND s.route_id=$2 AND s.status IN ('abierta','resguardo','en_ruta') AND p.status IN ('abierto','sellado','en_ruta')
         AND ($3::uuid IS NULL OR s.id<>$3)`, [config.labId, routeId, excludeShipment])).rows[0].count);
   }
 
@@ -495,7 +495,7 @@ export function registrarComandosSalida({command, config}) {
       revision: z.string(), capacity_warning: z.boolean()}),
     execute: async ({client: c, auth, key, params, body}) => guarded(MAPA_BD, async () => {
       const {env, routes} = await envioConRutaBloqueada(c, config, params.id, body.expected_revision, body.route_id ? [body.route_id] : []);
-      if (env.status !== 'abierta') fail(409, 'ENVIO_NO_EDITABLE', 'el envío ya salió a ruta o está cerrado');
+      if (!sinSalir(env)) fail(409, 'ENVIO_NO_EDITABLE', 'el envío ya salió a ruta o está cerrado');
       if (body.route_id === env.route_id) fail(409, 'SIN_CAMBIOS', 'el envío ya está en esa ruta');
       if (body.route_id) await exigirDevolucionLiberada(c, config, env.id);
       const anterior = env.route_id ? routes[env.route_id] : null;
@@ -559,7 +559,7 @@ export function registrarComandosSalida({command, config}) {
     execute: async ({client: c, auth, key, params, body}) => {
       const route = await rutaBloqueada(c, config, params.id, body.expected_revision);
       if (route.status !== 'borrador') fail(409, 'TRANSICION_INVALIDA', `${route.status} → publicada no permitido`);
-      const n = Number((await c.query("SELECT count(*) FROM logistics_shipments WHERE laboratory_id=$1 AND route_id=$2 AND status='abierta'", [config.labId, route.id])).rows[0].count);
+      const n = Number((await c.query("SELECT count(*) FROM logistics_shipments WHERE laboratory_id=$1 AND route_id=$2 AND status IN ('abierta','resguardo')", [config.labId, route.id])).rows[0].count);
       if (!n) fail(409, 'RUTA_SIN_PARADAS', 'asigna al menos un envío antes de publicar');
       const courier = await mensajeroValido(c, config, route.courier_staff_id);
       const rev = (await c.query(`UPDATE logistics_routes SET status='publicada',published_at=clock_timestamp(),published_by=$3,revision=revision+1
@@ -594,8 +594,8 @@ export function registrarComandosSalida({command, config}) {
     execute: async ({client: c, auth, key, params, body}) => {
       const route = await rutaBloqueada(c, config, params.id, body.expected_revision);
       if (route.status !== 'en_ruta') fail(409, 'TRANSICION_INVALIDA', `${route.status} → cerrada no permitido`);
-      const pend = (await c.query("SELECT code,status FROM logistics_shipments WHERE laboratory_id=$1 AND route_id=$2 AND status IN ('abierta','en_ruta')", [config.labId, route.id])).rows;
-      if (pend.length) fail(409, 'PARADAS_PENDIENTES', `${pend.map(p => `${p.code} (${p.status === 'abierta' ? 'sin cargar' : 'en ruta'})`).join(', ')}: entrega, devuelve o retira las paradas`);
+      const pend = (await c.query("SELECT code,status FROM logistics_shipments WHERE laboratory_id=$1 AND route_id=$2 AND status IN ('abierta','resguardo','en_ruta')", [config.labId, route.id])).rows;
+      if (pend.length) fail(409, 'PARADAS_PENDIENTES', `${pend.map(p => `${p.code} (${p.status !== 'en_ruta' ? 'sin cargar' : 'en ruta'})`).join(', ')}: entrega, devuelve o retira las paradas`);
       await c.query("UPDATE logistics_routes SET status='cerrada',closed_at=clock_timestamp(),closed_by=$3,revision=revision+1 WHERE laboratory_id=$1 AND id=$2",
         [config.labId, route.id, auth.user_id]);
       await audit(c, config, {actor: auth.user_id, operation: key, module: 'logistica', entity: 'ruta', entityId: route.id, action: 'ruta_cerrada', data: {code: route.code}});
@@ -613,7 +613,7 @@ export function registrarComandosSalida({command, config}) {
     receipt: r({shipment_id: z.string(), registered: z.number(), revision: z.string()}),
     execute: async ({client: c, auth, key, params, body}) => guarded(MAPA_BD, async () => {
       const {env} = await envioConRutaBloqueada(c, config, params.id, body.expected_revision);
-      if (env.status !== 'abierta') fail(409, 'ENVIO_NO_ABIERTO', 'el material solo se registra con el envío abierto');
+      if (!sinSalir(env)) fail(409, 'ENVIO_NO_ABIERTO', 'el material solo se registra con el envío abierto');
       const enEnvio = new Set((await c.query('SELECT DISTINCT pu.order_id FROM logistics_shipment_units su JOIN production_units pu ON (pu.laboratory_id,pu.id)=(su.laboratory_id,su.unit_id) WHERE su.laboratory_id=$1 AND su.shipment_id=$2 AND su.removed_at IS NULL',
         [config.labId, env.id])).rows.map(x => x.order_id));
       if (!unicos(body.items.map(i => `${i.order_id}/${i.item_no}`))) fail(422, 'DATOS_INVALIDOS', 'piezas repetidas');
@@ -648,7 +648,7 @@ export function registrarComandosSalida({command, config}) {
     receipt: r({shipment_id: z.string(), corrected: z.number(), revision: z.string()}),
     execute: async ({client: c, auth, key, params, body}) => guarded(MAPA_BD, async () => {
       const {env} = await envioConRutaBloqueada(c, config, params.id, body.expected_revision);
-      if (env.status !== 'abierta') fail(409, 'ENVIO_NO_ABIERTO', 'el resultado solo se corrige con el envío abierto; cargado en la ruta queda fijo');
+      if (!sinSalir(env)) fail(409, 'ENVIO_NO_ABIERTO', 'el resultado solo se corrige con el envío abierto; cargado en la ruta queda fijo');
       if (!unicos(body.items.map(i => `${i.order_id}/${i.item_no}`))) fail(422, 'DATOS_INVALIDOS', 'piezas repetidas');
       // Mismo cómputo que el CHECK de la base (char_length + caracteres fuera del plano básico = unidades UTF-16 tras btrim).
       for (const i of body.items) if (!i.reason.trim().length || i.reason.trim().length > 500) fail(422, 'MOTIVO_INVALIDO', 'el motivo es obligatorio y admite hasta 500 caracteres');
@@ -687,7 +687,7 @@ export function registrarComandosSalida({command, config}) {
     execute: async ({client: c, auth, key, params, body}) => guarded(MAPA_BD, async () => {
       const {env, routes} = await envioConRutaBloqueada(c, config, params.id, body.expected_revision);
       await exigirDevolucionLiberada(c, config, env.id);
-      if (env.status !== 'abierta' || !env.route_id) fail(409, 'ENVIO_SIN_RUTA', 'el envío debe estar abierto y asignado a una ruta');
+      if (!sinSalir(env) || !env.route_id) fail(409, 'ENVIO_SIN_RUTA', 'el envío debe estar abierto y asignado a una ruta');
       const route = routes[env.route_id];
       if (!['publicada', 'en_ruta'].includes(route.status)) fail(409, 'RUTA_NO_PUBLICADA', 'publica la ruta al mensajero antes de cargar');
       const despacho = await ajuste(c, config, 'logistica.despacho');
@@ -711,7 +711,7 @@ export function registrarComandosSalida({command, config}) {
         await eventoCustodia(c, config, {packageId: pkg.id, type: 'cargado', custodian: 'mensajero', staffId: route.courier_staff_id, routeId: route.id, dispatchId: dispatch.id,
           actor: auth.user_id, operation: key, detail: `${courier.display_name} · ruta ${route.code} · ${dispatch.code}`});
       }
-      const rev = (await c.query("UPDATE logistics_shipments SET status='en_ruta',loaded_at=clock_timestamp(),revision=revision+1 WHERE laboratory_id=$1 AND id=$2 RETURNING revision::text",
+      const rev = (await c.query("UPDATE logistics_shipments SET status='en_ruta',resguardo_reason=NULL,resguardo_since=NULL,loaded_at=clock_timestamp(),revision=revision+1 WHERE laboratory_id=$1 AND id=$2 RETURNING revision::text",
         [config.labId, env.id])).rows[0].revision;
       if (route.status === 'publicada') await c.query("UPDATE logistics_routes SET status='en_ruta',started_at=clock_timestamp(),revision=revision+1 WHERE laboratory_id=$1 AND id=$2",
         [config.labId, route.id]);
@@ -821,7 +821,7 @@ export function registrarComandosSalida({command, config}) {
   });
 
   // Devolución desde ruta: los bultos aún con el mensajero regresan al laboratorio (sin stock falso ni movimiento de
-  // Inventarios) y el envío vuelve a abierto para una nueva salida.
+  // Inventarios) y el envío queda en «resguardo» (DV-1201-07: causa, intentos y desde cuándo) hasta una nueva salida.
   command('/api/v1/logistica/envios/:id/devolucion', {
     name: 'devolverEnvio', params: idParam, permissions: [...OPERAR, ...MENSAJERO],
     schema: z.strictObject({expected_revision: revision, motivo: shortText(500)}),
@@ -856,16 +856,17 @@ export function registrarComandosSalida({command, config}) {
         WHERE laboratory_id=$1 AND id=$2`, [config.labId, dispatch.id, returned, dStatus, body.motivo]);
       await c.query(`UPDATE logistics_incidents SET status='resuelta',resolution=$3,resolved_at=clock_timestamp(),resolved_by=$4,revision=revision+1
         WHERE laboratory_id=$1 AND dispatch_id=$2 AND status='abierta'`, [config.labId, dispatch.id, `Devuelto al laboratorio: ${body.motivo}`.slice(0, 2000), auth.user_id]);
-      const rev = (await c.query(`UPDATE logistics_shipments SET status='abierta',route_id=NULL,stop_sequence=NULL,loaded_at=NULL,revision=revision+1
-        WHERE laboratory_id=$1 AND id=$2 RETURNING revision::text`, [config.labId, env.id])).rows[0].revision;
+      const devuelto = (await c.query(`UPDATE logistics_shipments SET status='resguardo',return_attempts=return_attempts+1,resguardo_reason=$3,resguardo_since=clock_timestamp(),
+        route_id=NULL,stop_sequence=NULL,loaded_at=NULL,revision=revision+1 WHERE laboratory_id=$1 AND id=$2 RETURNING revision::text,return_attempts`, [config.labId, env.id, body.motivo])).rows[0];
+      const rev = devuelto.revision;
       await bump(c, config, 'logistics_routes', route.id);
       const units = await partidas(c, config, env.id);
       await eventosOrdenes(c, config, units.filter(u => pkgs.some(p => p.id === u.package_id)), {actor: auth.user_id, type: 'logistica_devuelta',
         title: codes => `${codes.join(', ')} devuelta(s) al laboratorio (${dispatch.code})`, detail: body.motivo});
       await notify(c, config, {kind: 'logistica.devolucion', severity: 'advertencia', module: 'logistica', title: `${env.code} devuelto al laboratorio`,
-        body: `${pkgs.map(p => p.code).join(', ')} · ${body.motivo} · pasa a revisión de Calidad`.slice(0, 2000), entity: 'envio', entityId: env.id, audience: 'logistica.leer'});
+        body: `${pkgs.map(p => p.code).join(', ')} · ${body.motivo} · en resguardo (intento ${devuelto.return_attempts}) y pasa a revisión de Calidad`.slice(0, 2000), entity: 'envio', entityId: env.id, audience: 'logistica.leer'});
       await audit(c, config, {actor: auth.user_id, operation: key, module: 'logistica', entity: 'envio', entityId: env.id, action: 'envio_devuelto',
-        data: {code: env.code, dispatch: dispatch.code, packages: pkgs.map(p => p.code), motivo: body.motivo, calidad_pendientes: pkgs.length, evidencias}});
+        data: {code: env.code, dispatch: dispatch.code, packages: pkgs.map(p => p.code), motivo: body.motivo, calidad_pendientes: pkgs.length, evidencias, resguardo: true, intentos: String(devuelto.return_attempts)}});
       return {status: 200, result: {operation_id: key, shipment_id: env.id, dispatch_code: dispatch.code, dispatch_status: dStatus, returned: pkgs.map(p => p.code), revision: rev}};
     },
   });
@@ -910,7 +911,7 @@ export function registrarComandosSalida({command, config}) {
         ref = p.code; pickupId = p.id;
       } else {
         const {env} = await envioConRutaBloqueada(c, config, body.shipment_id, body.expected_revision);
-        if (body.stage === 'consolidacion' && env.status !== 'abierta') fail(409, 'ETAPA_INVALIDA', 'una excepción de consolidación aplica a envíos abiertos');
+        if (body.stage === 'consolidacion' && !sinSalir(env)) fail(409, 'ETAPA_INVALIDA', 'una excepción de consolidación aplica a envíos abiertos');
         if (body.stage === 'entrega') {
           if (env.status !== 'en_ruta') fail(409, 'ENVIO_NO_EN_RUTA', 'la incidencia de entrega aplica a envíos en ruta');
           const d = (await c.query(`SELECT * FROM logistics_dispatches WHERE laboratory_id=$1 AND shipment_id=$2 AND delivered_count+returned_count<packages_count FOR UPDATE`,
