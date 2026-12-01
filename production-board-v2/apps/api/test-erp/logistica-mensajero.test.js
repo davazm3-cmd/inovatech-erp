@@ -296,8 +296,9 @@ test('evidencia: envío entregado o inexistente se rechaza; el mensajero no la r
   assert.equal(dev.dispatch_status, 'devuelto');
   const evento = (await owner.query("SELECT detail FROM logistics_custody_events WHERE laboratory_id=$1 AND package_id=$2 AND type='devuelto'", [config.labId, e.packageId])).rows[0];
   assert.match(evento.detail, /1 evidencia\(s\) adjunta\(s\)/);
-  // El envío devuelto ya no va en ruta: el mensajero no le sube más evidencia (y, sin ruta, ya no es suyo).
-  assert.notEqual((await subirEvidencia(e.shipmentId, S.mensajero)).status, 201);
+  // El envío devuelto quedó sin ruta: ya no es del mensajero y el servidor no le revela su existencia (404, no 409).
+  const tarde = await subirEvidencia(e.shipmentId, S.mensajero);
+  assert.deepEqual([tarde.status, tarde.body?.code], [404, 'NO_ENCONTRADO']);
 
   // Envío ya entregado: la evidencia se rechaza (409), no se agrega al expediente.
   const e2 = await envioListo('CLN-003');

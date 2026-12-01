@@ -3,7 +3,8 @@
 //   node dev/erp/entorno-prueba.mjs --caso l03 --web 3023 --api 3123 -- node tests/logistica-mensajero-browser.mjs [carpeta-capturas]
 // Pasos: Logística carga el envío en la ruta (la ruta de la semilla es de MEN-01, que aquí queda ligado a la cuenta «mensajero») →
 // el mensajero entra y ve solo «Mi ruta» (ningún otro módulo ni pestaña), confirma la entrega con evidencia y registra el efectivo
-// (queda en custodia hasta que Caja lo recibe) y el servidor le responde 403 en todo lo demás.
+// (queda en custodia hasta que Caja lo recibe) y el servidor le responde 403 en todo lo demás. Antes registra «No entregado»: devuelve
+// el envío con evidencia opcional; el envío se reasigna a la ruta y se vuelve a cargar para el recorrido de la entrega.
 import assert from 'node:assert/strict';
 import {mkdirSync, mkdtempSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
@@ -83,8 +84,41 @@ try {
   await foto(p, '01-mi-ruta');
   log('Mensajero: solo «Mi ruta» con', env.code);
 
+  // ── 2b. «No entregado»: devolución desde la cuenta del mensajero, con la evidencia opcional ──────────────────────
+  await parada.getByTestId(`devolver-${env.code}`).click();
+  await p.getByTestId('devolucion-evidencia').setInputFiles(firma);
+  await toast(p, `Evidencia adjunta a ${env.code}`);
+  await p.getByRole('dialog').locator('textarea').fill('Clínica cerrada (prueba UI)');
+  await foto(p, '01b-no-entregado');
+  await p.getByRole('button', {name: 'Registrar devolución'}).click();
+  await toast(p, 'Devolución registrada');
+  const dev = await q1(`SELECT d.status,d.return_reason,(SELECT count(*) FROM logistics_return_reviews WHERE shipment_id=$1)::int AS revisiones,
+    (SELECT count(*) FROM attachments WHERE entity='envio' AND entity_id=$1 AND category='evidencia_entrega' AND withdrawn_at IS NULL)::int AS evidencias,
+    (SELECT status FROM logistics_shipments WHERE id=$1) AS envio FROM logistics_dispatches d WHERE d.shipment_id=$1 ORDER BY d.loaded_at DESC LIMIT 1`, [env.id]);
+  assert.deepEqual([dev.status, dev.return_reason, dev.revisiones, dev.evidencias, dev.envio], ['devuelto', 'Clínica cerrada (prueba UI)', 1, 1, 'abierta']);
+  assert.match((await q1("SELECT detail FROM logistics_custody_events WHERE type='devuelto' AND package_id=(SELECT id FROM logistics_packages WHERE shipment_id=$1) ORDER BY seq DESC LIMIT 1", [env.id])).detail, /1 evidencia\(s\) adjunta\(s\)/);
+  log('BD: devuelto con motivo, 1 evidencia adjunta y 1 revisión de Calidad pendiente');
+  // Para seguir con la entrega: el envío vuelve a la misma ruta (la semilla no trae un segundo envío) y Logística lo carga otra vez.
+  // La revisión de Calidad no es objeto de este recorrido (la cubren sus propias pruebas): se da por hecha con «liberar» para que el envío pueda volver a salir.
+  await db.query("UPDATE logistics_return_reviews SET status='revisado',outcome='liberar',resolution='Revisado (prueba UI)',reviewed_by=$2,reviewed_at=clock_timestamp(),revision=revision+1 WHERE shipment_id=$1", [env.id, cuenta]);
+  // El bulto devuelto vuelve «pendiente de ubicar»: se reubica en la celda donde estaba, como haría Almacén.
+  await db.query("UPDATE logistics_packages SET cell_id=(SELECT id FROM logistics_cells WHERE code='A-02'),located_at=clock_timestamp(),revision=revision+1 WHERE shipment_id=$1", [env.id]);
+  await db.query('UPDATE logistics_shipments SET route_id=$2,stop_sequence=1,revision=revision+1 WHERE id=$1', [env.id, env.route_id]);
+  const L2 = await login(browser, 'logistica');
+  await abrirModulo(L2.page, 'Logística');
+  await tab(L2.page, 'mensajero');
+  await L2.page.getByTestId('mensajero-selector').click();
+  await L2.page.getByRole('option', {name: men02.display_name}).first().click();
+  await L2.page.getByTestId(`escanear-${env.code}`).click();
+  await toast(L2.page, 'bulto(s) cargados');
+  await L2.context.close();
+  await p.reload();
+  await p.getByTestId('logistica-mensajero').waitFor();
+  const parada2 = p.getByTestId(`parada-${env.code}`);
+  await parada2.waitFor();
+
   // ── 3. Entrega con evidencia y efectivo ──────────────────────────────────────────────────────────────────────
-  await parada.getByTestId(`entregar-${env.code}`).click();
+  await parada2.getByTestId(`entregar-${env.code}`).click();
   await p.getByTestId('entrega-recibe').fill('Recepción de la clínica (prueba UI)');
   await p.getByTestId('entrega-evidencia').setInputFiles(firma);
   await toast(p, `Evidencia adjunta a ${env.code}`);

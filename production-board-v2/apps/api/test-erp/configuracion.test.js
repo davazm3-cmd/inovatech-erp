@@ -288,6 +288,13 @@ test('Personal operativo: alta, revisión optimista, vínculo único con usuario
   assert.equal(r.status, 200);
   r = await http.post(S.admin, `/api/v1/configuracion/personal/${staffId}`, {...upd, expected_revision: '3', active: true, site_id: sede});
   assert.equal(r.body.code, 'SEDE_INACTIVA');
+  // Ligar y cambiar la cuenta de la persona deja en la auditoría la cuenta anterior y la nueva.
+  const cuentaA = await usuario('Cuenta A');
+  const cuentaB = await usuario('Cuenta B');
+  assert.equal((await http.post(S.admin, `/api/v1/configuracion/personal/${staffId}`, {...upd, expected_revision: '3', active: false, user_id: cuentaA})).status, 200);
+  assert.equal((await http.post(S.admin, `/api/v1/configuracion/personal/${staffId}`, {...upd, expected_revision: '4', active: false, user_id: cuentaB})).status, 200);
+  const ligas = (await owner.query("SELECT data FROM audit_entries WHERE laboratory_id=$1 AND entity='personal' AND entity_id=$2 AND data ? 'user_id_nuevo' ORDER BY occurred_at", [lab, staffId])).rows.map(x => [x.data.user_id_anterior ?? null, x.data.user_id_nuevo]);
+  assert.deepEqual(ligas, [[null, cuentaA], [cuentaA, cuentaB]]);
   const lista = (await http.get(S.lectura, '/api/v1/configuracion/personal?estado=bajas')).body.items;
   assert.ok(lista.some(p => p.id === staffId));
   assert.equal((await http.get(S.tecnico, '/api/v1/configuracion/personal')).status, 403);
