@@ -676,7 +676,14 @@ export function registrarLecturas({read, config}) {
     for (const it of items) {
       it.es_mio = it.handed_over_by_id === auth.user_id;
       it.saldo_esperado = it.order_id ? saldos.get(it.order_id) ?? null : null;
-      it.diferencia_saldo = it.saldo_esperado === null ? null : (await c.query('SELECT ($1::numeric-$2::numeric)::numeric(14,2)::text AS d', [it.amount, it.saldo_esperado])).rows[0].d;
+      it.diferencia_saldo = null;
+    }
+    // Diferencia (monto − saldo) en numeric, en una sola consulta para todas las filas con saldo.
+    const conSaldo = items.filter(it => it.saldo_esperado !== null);
+    if (conSaldo.length) {
+      const dif = (await c.query('SELECT (a-b)::numeric(14,2)::text AS d FROM unnest($1::numeric[],$2::numeric[]) WITH ORDINALITY AS t(a,b,n) ORDER BY n',
+        [conSaldo.map(it => it.amount), conSaldo.map(it => it.saldo_esperado)])).rows;
+      conSaldo.forEach((it, i) => { it.diferencia_saldo = dif[i].d; });
     }
     return {items, totales: tot, permisos: {registrar: puede(auth, CAJA), entregar: puede(auth, CAJA), recibir: puede(auth, FINANZAS), conciliar: puede(auth, FINANZAS), reabrir: puede(auth, FINANZAS)}};
   });
