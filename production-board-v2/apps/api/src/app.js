@@ -24,7 +24,7 @@ import {iniciarLimpiezaConsultas} from './consultas-lectura.js';
 import {readdir} from 'node:fs/promises';
 import {asegurarRecepcionPorRol,labPermissions,labScope,readOnly,accesoValido} from './comun.js';
 import {resolverLaboratorio} from './laboratorio.js';
-import {vigilarConexiones,calentarConexiones} from './conexiones.js';
+import {vigilarConexiones,calentarConexiones,dbConLaboratorio} from './conexiones.js';
 import {verificarVersionEsquema} from './database-identity.js';
 import {huellaCodigo} from './huella.js';
 import {extension} from './dominio/archivos.js';
@@ -70,9 +70,14 @@ export async function createApp(config,options={}) {
  // calientan con las lecturas que registran los módulos (conexiones.js). Ni pool.max ni connectionTimeoutMillis cambian.
  const calentar=Boolean(options.calentarConexiones);
  let esquema;const huella=huellaCodigo();
- const pool=vigilarConexiones(new pg.Pool(calentar?{...config.db,min:config.db.max,keepAlive:true}:config.db));
+ // RLS etapa 1: el laboratorio se resuelve y valida en el servidor (laboratory_context) con una conexión de arranque, que no
+ // lleva la variable de sesión y se cierra; el pool real nace ya con config.labId y fija `innovatech.laboratory_id` en el arranque de
+ // cada conexión (conexiones.js, dbConLaboratorio). Así ninguna conexión del pool corre sin laboratorio.
+ const arranque=vigilarConexiones(new pg.Pool({...config.db,max:1,min:0}));
+ try {config=await resolverLaboratorio(arranque,config);} finally {await arranque.end();}
+ const db=dbConLaboratorio(config.db,config.labId);
+ const pool=vigilarConexiones(new pg.Pool(calentar?{...db,min:db.max,keepAlive:true}:db));
  try {
-  config=await resolverLaboratorio(pool,config);
   // H-29 (OPE-04): la base debe tener exactamente las migraciones de este código; si no, la API no arranca.
   esquema=await verificarVersionEsquema(pool);
  } catch(e) {await pool.end();throw e;}

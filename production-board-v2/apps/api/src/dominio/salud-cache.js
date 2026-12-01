@@ -41,7 +41,7 @@ const VERSION_SQL=`WITH tablas AS (
   WHERE n.nspname='public' AND c.relkind IN ('r','p','f','m')
     AND c.relname NOT IN ('health_changes','history_changes','history_new_orders','unit_changes','sessions','oidc_attempts','read_queries','read_query_items','production_board_versions','read_versions','read_version_items')
     AND EXISTS(SELECT 1 FROM pg_attribute a WHERE a.attrelid=c.oid AND a.attname='laboratory_id' AND a.atttypid='uuid'::regtype AND NOT a.attisdropped)),
-  cobertura AS (SELECT t.oid,t.revision,t.relrowsecurity,t.relkind,g.xmin::text AS cambio,g.tgenabled,g.tgfoid,h.xmin::text AS truncado,h.tgenabled AS truncate_enabled,h.tgfoid AS truncate_function
+  cobertura AS (SELECT t.oid,t.revision,t.relrowsecurity,t.relkind,(NOT t.relrowsecurity OR EXISTS(SELECT 1 FROM pg_policy p WHERE p.polrelid=t.oid)) AS rls_ok,g.xmin::text AS cambio,g.tgenabled,g.tgfoid,h.xmin::text AS truncado,h.tgenabled AS truncate_enabled,h.tgfoid AS truncate_function
     FROM tablas t LEFT JOIN pg_trigger g ON g.tgrelid=t.oid AND g.tgname='health_record_change'
     LEFT JOIN pg_trigger h ON h.tgrelid=t.oid AND h.tgname='health_record_truncate')
  SELECT current_setting('transaction_isolation') AS aislamiento,
@@ -49,12 +49,13 @@ const VERSION_SQL=`WITH tablas AS (
    pg_postmaster_start_time()::text AS instancia,(SELECT oid::text FROM pg_database WHERE datname=current_database()) AS base,
    pg_current_snapshot()::text AS snapshot,
    (SELECT h.transaction_id::text FROM public.health_changes h WHERE h.laboratory_id=$1 AND h.instance_started=pg_postmaster_start_time() ORDER BY h.transaction_id DESC LIMIT 1) AS ultima_transaccion,
-   coalesce((SELECT bool_and(coalesce(relkind='r' AND NOT relrowsecurity AND tgenabled='A' AND tgfoid='public.health_record_change()'::regprocedure
+   coalesce((SELECT bool_and(coalesce(relkind='r' AND rls_ok AND tgenabled='A' AND tgfoid='public.health_record_change()'::regprocedure
      AND truncate_enabled='A' AND truncate_function='public.health_record_change()'::regprocedure,false)) FROM cobertura),false) AS completa,
    (SELECT g.xmin::text FROM pg_trigger g WHERE g.tgrelid='public.health_changes'::regclass AND g.tgname='health_changes_immutable'
      AND g.tgenabled='A' AND g.tgfoid='public.health_changes_immutable()'::regprocedure) AS guarda,
    'public.health_changes'::regclass::oid::text AS registro,
-   (SELECT c.relkind='r' AND NOT c.relrowsecurity AND has_table_privilege(c.oid,'SELECT') FROM pg_class c
+   (SELECT c.relkind='r' AND has_table_privilege(c.oid,'SELECT')
+     AND(NOT c.relrowsecurity OR(EXISTS(SELECT 1 FROM pg_policy p WHERE p.polrelid=c.oid) AND public.laboratorio_sesion() IS NOT NULL)) FROM pg_class c
      WHERE c.oid='public.health_changes'::regclass) AS registro_valido,
    (SELECT md5(string_agg(oid::text||':'||revision||':'||coalesce(cambio,'')||':'||coalesce(truncado,''),',' ORDER BY oid)) FROM cobertura) AS tablas,
    (SELECT md5(string_agg(c.oid::text||':'||c.xmin::text||':'||r.xmin::text,',' ORDER BY c.oid,r.oid)) FROM pg_class c
