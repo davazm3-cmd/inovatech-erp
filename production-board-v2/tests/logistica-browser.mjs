@@ -278,6 +278,12 @@ try {
   await modulo(F.page, 'Logística');
   await F.page.getByTestId('logistica-permiso').filter({hasText: 'Solo lectura'}).waitFor();
   await tab(F.page, 'caja');
+  // DV-1201-06: junto al monto, Caja ve el saldo esperado de la orden y la diferencia (o «Sin saldo»); solo se muestra.
+  const sal = await q1("SELECT (SELECT coalesce(sum(ch.amount),0)::numeric(14,2)::text FROM charges ch WHERE ch.order_id=x.order_id) AS saldo,(x.order_id IS NOT NULL AND EXISTS(SELECT 1 FROM charges ch WHERE ch.order_id=x.order_id)) AS hay FROM logistics_cash_custody x WHERE x.id=$1", [cash.id]);
+  const lineaSaldo = F.page.getByTestId(`caja-saldo-${cash.folio}`);
+  await lineaSaldo.waitFor();
+  if (sal.hay) await lineaSaldo.getByText(/Saldo esperado/).waitFor(); else assert.equal((await lineaSaldo.innerText()).trim(), 'Sin saldo');
+  log('Caja: el cobro', cash.folio, 'muestra', (await lineaSaldo.innerText()).trim());
   await F.page.getByTestId(`recibir-${cash.folio}`).click();
   await F.page.getByTestId('caja-contado').fill('150.00');
   await F.page.getByRole('dialog').getByRole('button', {name: 'Confirmar'}).click();

@@ -569,6 +569,32 @@ test('caja: custodia de efectivo → entrega a Finanzas → recepción con difer
   await assert.rejects(owner.query("UPDATE logistics_cash_custody SET amount=1,revision=revision+1 WHERE laboratory_id=$1 AND id=$2", [config.labId, it.id]), 'importe inmutable');
 });
 
+test('caja: cada cobro con orden trae el saldo esperado y su diferencia; sin orden, sin saldo; el cobro con diferencia se acepta (DV-1201-06)', async () => {
+  const o = await ordenLista('CLN-003');
+  const courier = (await owner.query("SELECT id FROM staff_members WHERE laboratory_id=$1 AND employee_code='MEN-01'", [config.labId])).rows[0].id;
+  // El cargo de la orden nace al aprobarla; su saldo es el esperado (sin pagos ni notas de crédito aplicados).
+  const cargo = (await owner.query("SELECT amount::numeric(14,2)::text AS m FROM charges WHERE laboratory_id=$1 AND order_id=$2", [config.labId, o.orderId])).rows[0].m;
+  // El cobro (350.00) puede diferir del saldo: se acepta igual, sin bloquear ni rechazar.
+  const con = ok(await http.post(S.logistica, `${L}/caja`, {customer_id: o.customerId, courier_staff_id: courier, order_id: o.orderId, amount: '350.00'}), 201);
+  const sin = ok(await http.post(S.logistica, `${L}/caja`, {customer_id: o.customerId, courier_staff_id: courier, amount: '10.00'}), 201);
+  for (const quien of [S.logistica, S.finanzas]) {
+    const items = ok(await http.get(quien, `${L}/caja`)).items;
+    const a = items.find(i => i.id === con.custody_id), b = items.find(i => i.id === sin.custody_id);
+    assert.equal(a.amount, '350.00');
+    assert.equal(a.saldo_esperado, cargo);
+    assert.equal(a.diferencia_saldo, (await owner.query('SELECT (350-$1::numeric)::numeric(14,2)::text AS d', [cargo])).rows[0].d);
+    assert.equal(a.status, 'en_custodia');
+    assert.equal(b.saldo_esperado, null);
+    assert.equal(b.diferencia_saldo, null);
+  }
+  // Quien no ve Caja no ve el saldo: ni la lectura ni el conteo de Recepción o Coordinación.
+  for (const quien of [S.recepcion, S.coordinador]) {
+    const r = await http.get(quien, `${L}/caja`);
+    assert.equal(r.status, 403);
+    assert.ok(!JSON.stringify(r.body).includes('saldo_esperado'));
+  }
+});
+
 test('entrega con cobro exige logistica.caja: un operador sin caja recibe 403', async () => {
   // Rol de prueba con logistica.leer + logistica.operar (sin caja) y un usuario sintético con ese rol.
   const role = randomUUID(), user = randomUUID();
