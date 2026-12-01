@@ -176,7 +176,7 @@ Las 34 pruebas de `production-board-v2/apps/api/test-erp/` (`logistica` 14, `-ma
 |---|---|---|---|
 | D-1 | COB (2026-11-09): el efectivo lo registran dos personas, mensajero con folio de recibo y asistente de dirección con lo entregado; si no coinciden el aviso va a los dos directores; ninguno corrige al otro. Estado «Por construir». | Un solo registro por `logistica.caja` y la confirmación de otra persona con `finanzas.cobranza`; sin folio de recibo del mensajero obligatorio (el recibo es opcional en la web), y el aviso de diferencia va a la audiencia `logistica.caja`. | `docs/DECISIONES-RESPUESTAS-LABORATORIO-20261109.md:157`; `API/avisos-catalogo.js:90-91`; `comandos-caja.js:77`; `WEB/logistica/Caja.jsx:200,202` |
 | D-2 | LOG-07 (2026-11-19): avisar tras 48 horas sin contar sábados ni domingos. «Por construir». | Umbrales en horas corridas (0.5 a 720; riesgo de entrega 0 a 240) y recolección en días corridos (1 a 60), sin conteo de días hábiles. | `docs/DECISIONES-RESPUESTAS-LABORATORIO-20261123.md:54`; `docs/PREGUNTAS-LABORATORIO.md:293`; `API/ajustes/logistica.js:40-44` |
-| D-3 | LOG-03 + LOG-04: «Resguardo» y caso de Calidad al devolver. Pasó a «Decide David». | La devolución deja el envío en `abierta` y no abre caso de Calidad. | `docs/PREGUNTAS-LABORATORIO.md:295` (Decide David), `:409`; `comandos-salida.js:836` |
+| D-3 | LOG-03 + LOG-04: «Resguardo» y caso de Calidad al devolver. Pasó a «Decide David». | La devolución deja el envío en `abierta` y no abre caso de Calidad. | `docs/PREGUNTAS-LABORATORIO.md:295` (Decide David), `:409`; **decidido por David el 2026-11-30 (DV-1130-07): todo paquete devuelto va siempre a Calidad; por construir**; `comandos-salida.js:836` |
 | D-4 | HR-3: las columnas de la 201 «se quedan sin uso». | La lectura todavía proyecta `delivery_method`. Consistente con la decisión; se anota. | `docs/DECISIONES-HOJA-RUTA-20261021.md:43`; `base.js:131`; `lecturas.js:349` |
 | D-5 | Spec y registro del planificador: la tarea `logistica.alertas` corre sola. | El comentario de `Alertas.jsx` dice «no hay planificador automático en este entorno». Es una discrepancia de texto, no de comportamiento; se anota. | `API/modulos/logistica.js:35`; `WEB/logistica/Alertas.jsx:33-35` |
 
@@ -193,7 +193,7 @@ Se leyeron las respuestas del laboratorio del 2026-11-27 en dev (PR #253) y en u
 ## 10. Dudas
 
 1. Corregir un envío en ruta (LOG-01): no existe comando; está en «Decide David» (`docs/PREGUNTAS-LABORATORIO.md:290`).
-2. Si el mensajero tiene cuenta propia (N4 respondió «tendrá cuenta», `docs/DECISIONES-RESPUESTAS-LABORATORIO-20261109.md:327`), no hay rol de mensajero en `API/roles-propuestos.js`; la lectura `/mensajero` usa `logistica.leer` (`lecturas.js:431`) pero la web pide `logistica.operar` para sus acciones.
+2. Si el mensajero tiene cuenta propia (N4 respondió «tendrá cuenta», `docs/DECISIONES-RESPUESTAS-LABORATORIO-20261109.md:327`), no hay rol de mensajero en `API/roles-propuestos.js` (decidido por David el 2026-11-30, DV-1130-06: cada mensajero tiene cuenta propia con un rol «Mensajero» limitado a sus rutas; por construir); la lectura `/mensajero` usa `logistica.leer` (`lecturas.js:431`) pero la web pide `logistica.operar` para sus acciones.
 3. Valores de fábrica de `logistica.*` (LOG-09 a LOG-14 de `ERP-DECISIONES-PENDIENTES.md:1375-1380`) son de ejemplo; en la instalación real no tienen valor de fábrica confirmado.
 4. Quién vincula recolecciones y en qué plazo (LOG-14, `ERP-DECISIONES-PENDIENTES.md:1380`).
 5. Faltante de caja: quién lo absorbe (LOG-05 del repo, `ERP-DECISIONES-PENDIENTES.md:1386`).
@@ -205,7 +205,7 @@ No escritas en `docs/PREGUNTAS-LABORATORIO.md`; requieren que David decida si ab
 - P-1. ¿El folio del recibo del mensajero será obligatorio al cobrar, y los avisos de diferencia de efectivo irán solo a los dos directores?
 - P-2. ¿El plazo de 48 horas hábiles (LOG-07) reemplaza los umbrales en horas de «bulto sin ubicar»?
 - P-3. ¿Qué permisos tiene el usuario del mensajero (solo su ruta, cobro, evidencia)?
-- P-4. Con ACC-01 y C-7 (accesos por puesto sin mensajero): ¿el mensajero entra al sistema con cuenta propia o lo registra la persona de logística?
+- P-4. Con ACC-01 y C-7 (accesos por puesto sin mensajero): ¿el mensajero entra al sistema con cuenta propia o lo registra la persona de logística? Decidida por David (2026-11-30, DV-1130-06): cuenta propia, con un rol «Mensajero» limitado a sus rutas; por construir; se suma a ACC-01 y C-7, donde el laboratorio no listó al mensajero.
 
 ## 12. Límites de lectura
 

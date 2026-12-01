@@ -303,6 +303,8 @@ la rehace.
 
 ### DEC-4 · Qué hace un equipo bloqueado (EQU-01 a EQU-04)
 
+**Decidida por David el 2026-11-30 (DV-1130-08):** un equipo bloqueado impide que entren piezas a su estación, y un supervisor (`produccion.supervisar`) puede forzar el paso con un motivo que queda en la bitácora. Por construir.
+
 **Pregunta:** si una fresadora tiene una falla crítica y queda bloqueada, ¿el sistema impide que entren piezas a su
 estación, solo avisa o reduce la capacidad? ¿Quién reporta la falla y quién puede forzar o liberar?
 

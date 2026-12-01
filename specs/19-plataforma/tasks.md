@@ -36,7 +36,7 @@ Completada 2026-11-27: lectura completa y contraste con 11-27. Rutas relativas a
 - [ ] ARR-09: sin campo de domicilio ni contacto del laboratorio (`../docs/PREGUNTAS-LABORATORIO.md:88`).
 - [ ] D7: el director 2 administra usuarios; hoy `configuracion.usuarios` se concede directo y ningún rol lo trae (`../docs/DECISIONES-RESPUESTAS-LABORATORIO-20261109.md:451`).
 - [x] PRO-04: la línea «Barras» de fábrica ya existe en dev (PR #253): `origin/dev:production-board-v2/apps/api/src/lineas-fabrica.js:9-14`. Sin rutas; esperan SUP-23.
-- [ ] `apps/api/src/migrate.js:39-109` no completa los ajustes CAP-04 en una instalación existente; solo `instalar`.
+- [x] `apps/api/src/migrate.js:39-109` no completa los ajustes CAP-04 en una instalación existente; solo `instalar`. Decidido por David (2026-11-30, DV-1130-01): queda así; en Railway se cargan a mano desde Configuración.
 
 ## Huecos de pruebas y documentación
 
@@ -62,7 +62,7 @@ Completada 2026-11-27: lectura completa y contraste con 11-27. Rutas relativas a
 ## Dudas abiertas
 
 PLA-D-01 a PLA-D-11 y preguntas propuestas P-1 a P-9 en `spec.md` §9 y §10. No están escritas en `../docs/PREGUNTAS-LABORATORIO.md`.
-- [ ] Duda técnica: el proxy limita el cuerpo a 256k fuera de `/api/v1/archivos`, y la subida de Captura (`/api/v1/captura/preparaciones/:id/archivos`) admite 70 MiB en la API; comprobar con una subida real si el proxy la corta (no ejecutado).
+- [ ] Duda técnica: el proxy limita el cuerpo a 256k fuera de `/api/v1/archivos`, y la subida de Captura (`/api/v1/captura/preparaciones/:id/archivos`) admite 70 MiB en la API; comprobar con una subida real si el proxy la corta (no ejecutado). Decidido por David (2026-11-30, DV-1130-03): probar en Railway; si la corta, la ruta sube a 76 MB con límite por IP.
 
 ## Pendientes de construir (trazabilidad 2026-11-28)
 - [ ] PEND-19-001: quitar de Mi cuenta tema, idioma, zona horaria y atajos (PLA-05; requiere autorización de David; no se construye sin ella) **Decidida 2026-11-28: CX-05, manda la respuesta (docs/DECISIONES-DISCREPANCIAS-SPEC.md); se construye en la rama fix/contradicciones-cx.**

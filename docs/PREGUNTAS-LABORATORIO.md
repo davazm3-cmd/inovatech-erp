@@ -160,7 +160,7 @@ Prioridad: **P1** necesaria para arrancar el ERP (captura de órdenes, producci�
 | PRO-38 | Tablets, gafetes y wifi: no se pregunta, es compra e instalación del piloto. El sistema funciona con lector, cámara o tecleando el código y no tiene ajuste para esto (David, 2026-11-19). | David, 2026-11-19 | no aplica |
 | PRO-45 | Pantalla del tablero: no se pregunta, el tablero ya existe y no hay nada que configurar (David, 2026-11-19). | David, 2026-11-19 | no aplica |
 | PRO-15 | Hornos: la respuesta ya se tiene (sinterizado de 7 a 7.5 h, el horno trabaja solo de noche); contarlo como tiempo de máquina queda en «Decide David» (David, 2026-11-19). | David, 2026-11-19 | no aplica |
-| CAL-12 | Reclamos: construir el registro de reclamos es diseño del producto; pasa a «Decide David» (David, 2026-11-19). | David, 2026-11-19 | no aplica |
+| CAL-12 | Reclamos: construir el registro de reclamos es diseño del producto; pasó a «Decide David» (David, 2026-11-19) y David lo decidió el 2026-11-30: todo paquete devuelto va siempre a Calidad (LOG-04, por construir). | David, 2026-11-30 · DV-1130-07 en `DECISIONES-DISCREPANCIAS-SPEC.md` | por construir |
 | PRO-T3 | Decidido (HR-4) | ERP-DECISIONES-PENDIENTES.md | hecho |
 | PRO-08 (inciso a, plazos) | Plazos de 5/7/10 días por línea (David, 2026-11-10); los incisos b a d siguen abiertos arriba; se ajusta la semilla `010_base_erp.js:121` (hoy 6/8/9) | David, 2026-11-10 | por construir |
 | PRO-01 / PRO-33 · Guardas | Se quitan «Guarda acetato» (rígida/blanda y termomolde) del catálogo (David, 2026-11-10); «Encerado para prótesis» y «Diseño diagnóstico» siguen | David, 2026-11-10 | por construir |
@@ -293,7 +293,7 @@ Revisión del 2026-11-10: de 5 a 2 abiertas, todas P2 (3 el mismo día, y 2 tras
 | Doble registro del efectivo del mensajero | N4/N5 | 11-09 §6, §12 | por construir |
 | LOG-01 | Quién corrige un envío en ruta lo decide David (ver «Decide David»); no va al laboratorio | DG·LOG-01 | por decidir |
 | LOG-05 | Se une con ESC-C4 en Operación | DG·LOG-05 | fusionada |
-| LOG-03, LOG-04 | Unidas en una sola pregunta, «a dónde van las devoluciones» (David, 2026-11-10); fila abierta arriba | David, 2026-11-10 | fusionada |
+| LOG-03, LOG-04 | Unidas en una sola pregunta, «a dónde van las devoluciones» (David, 2026-11-10); fila abierta arriba | David, 2026-11-10; LOG-03 (cuenta propia del mensajero) y LOG-04 (devoluciones a Calidad) decididas por David el 2026-11-30, DV-1130-06 y DV-1130-07 | fusionada; decidida |
 | LOG-07 (id de cuestionario; no confundir con LOG-07 del repo) | Avisar después de 48 horas, sin contar sábados ni domingos (A). | 11-23 §1 | por construir |
 
 Son 0 abiertas: LOG-07 se contestó el 2026-11-19 (11-23 §1) y LOG-03 + LOG-04 pasó a «Decide David». Quién corrige un envío en ruta (LOG-01) lo decide David y sigue sin respuesta.
@@ -393,7 +393,7 @@ _Dudas que deja el apartado Barras del artefacto «Flujos de producción del lab
 | ARR-07 | Proveedor de CFDI | |  2026-11-10: después; aún no decide |
 | Segundo factor | Línea 544 de `ERP-DECISIONES-PENDIENTES.md` frente a PLA-09 | | |
 | Quién da acceso a usuarios | Solo director 1 (11-09 §8) o también director 2 (N5) | |  ~~✔ 2026-11-10: solo el director 1 (N5 corregido: el director 2 no)~~ sustituida por D7 (David, 2026-11-27): también el director 2 |
-| LOG-03 + LOG-04 | Fusionarlos o no | |  ✔ 2026-11-10: A, unidas en una sola pregunta («a dónde van las devoluciones») |
+| LOG-03 + LOG-04 | Fusionarlos o no | |  ✔ 2026-11-10: A, unidas en una sola pregunta («a dónde van las devoluciones»); decididas por David el 2026-11-30 (DV-1130-06 y DV-1130-07) |
 | Envío en ruta | Quién corrige un envío en ruta | | Sin respuesta (2026-11-10) |
 | FIN-02 | Renombrar `finanzas.facturar` a notas internas y permitir CFDI aparte | |  2026-11-10: después; aún no decide (con ARR-07) |
 | D-RUT-05, D-DES-01 | Rutas y qué ve el técnico de sus pagos | | |
@@ -410,7 +410,7 @@ _Dudas que deja el apartado Barras del artefacto «Flujos de producción del lab
 | D12 | Quién cierra el mes y qué día | | |
 | INV-09 / N3 / ARR-05 | Conteo de arranque y carga inicial | | |
 | INV-26, INV-40, REC-17 | Sedes, refacciones después de N6, fuente de REC-17 | | |
-| LOG-03 + LOG-04 (devoluciones) | Crear el estado «Resguardo» (causa, intentos, tiempo) para el paquete que regresa sin entregar y abrir un caso de Calidad con el rechazo clínico | Hoy el envío vuelve a «abierto» y el rechazo no abre caso de Calidad; salió del cuestionario de Logística el 2026-11-19 | |
+| LOG-03 + LOG-04 (devoluciones) | Crear el estado «Resguardo» (causa, intentos, tiempo) para el paquete que regresa sin entregar y abrir un caso de Calidad con el rechazo clínico | Hoy el envío vuelve a «abierto» y el rechazo no abre caso de Calidad; salió del cuestionario de Logística el 2026-11-19 | ✔ 2026-11-30 (David): todo paquete devuelto va siempre a Calidad para su revisión (DV-1130-07, por construir). LOG-03: cada mensajero con cuenta propia y rol «Mensajero» limitado a sus rutas (DV-1130-06, por construir; se suma a ACC-01 y C-7) |
 | CAL-12 (reclamos) | Registrar el reclamo del dentista ligado al trabajo y a su inspección original | Hoy no existe; salió del cuestionario de Producción el 2026-11-19 | |
 | PRO-15 (hornos) | Contar el sinterizado (7 a 7.5 h, el horno trabaja solo de noche) como tiempo de máquina y no de una persona | Hoy se cuenta en serie como tiempo de persona; salió del cuestionario de Producción el 2026-11-19 | |
 | CAL-06 (c) (repetición del modelo) | Registrar cuántas veces se repite un modelo con burbujas o rotura | Hoy el regreso se elige a mano y no hay registro; salió del cuestionario el 2026-11-19 | |

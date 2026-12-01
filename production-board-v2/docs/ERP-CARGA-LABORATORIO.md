@@ -31,7 +31,7 @@ carga.
 | 6 | Lista de artículos (INV-03, **no ha llegado**) | Artículos de Inventarios (`modulos/inventarios/maestros.js:253`) y su costo de referencia (`:262`, `:295`). | A mano, de uno en uno. | **Importador de artículos** con la plantilla de INV-03 (una fila por artículo y variante). Hoy no existe. | Inventario (`inventario.configurar`; el costo, con `inventario.costos`) |
 | 7 | Existencias con costo (ARR-05: se cuentan el día del arranque; **los costos no han llegado**) | Carga inicial de Inventarios: `/api/v1/inventario/carga-inicial` y `/validacion` (`modulos/inventarios/carga-inicial.js`). Columnas: `articulo`, `almacen`, `lote`, `caducidad`, `cantidad`, `costo_unitario`, `documento`; hasta 2000 filas. | Sí, en CSV, si los artículos ya existen. | Los artículos primero (fila 6). El costo a la última compra (ARR-05b). Si el laboratorio cuenta en Excel, se pasa a CSV o se agrega la lectura de `.xlsx`. | Inventario (`inventario.ajustar`) |
 | 8 | Proveedores con tiempo de entrega y forma de pago (COM-01) | `inventory_suppliers` (migración 026), pantalla de abastecimiento (`modulos/inventarios/abastecimiento.js:253`). Los días de crédito caben en `finanzas.cxp.dias_por_proveedor` (`ajustes/finanzas.js:38`). | A mano: los 10 proveedores, uno por uno. El crédito a 30 días, en el ajuste de CxP. | **«Pago antes del envío» y «contra entrega» no tienen dónde guardarse**: hace falta un campo de condición de pago en el proveedor (migración). Mientras tanto se pueden cargar el proveedor y su crédito. | Inventario (proveedores) y Administración o Finanzas (crédito) |
-| 9 | Compras en depósito sin proveedor fijo (COM-02) | La solicitud, la orden de compra y la cuenta por pagar exigen proveedor (`supplier_id NOT NULL`, migraciones 026 y 034). | No como lo describen. | Decide David: (a) dar de alta un proveedor «Depósito» y usarlo para esas compras, sin construir nada; o (b) permitir compras sin proveedor, lo que pide una migración. | Inventario |
+| 9 | Compras en depósito sin proveedor fijo (COM-02) | La solicitud, la orden de compra y la cuenta por pagar exigen proveedor (`supplier_id NOT NULL`, migraciones 026 y 034). | No como lo describen. | **Decidido por David (2026-11-30, DV-1130-09):** se da de alta un proveedor genérico «Depósito» y en la nota de cada compra se escribe dónde se compró; no hay construcción. | Inventario |
 | 10 | Tarifas de destajo (ARR-10) | Ajuste `destajo.tarifas`: tarifa por estación, línea y nodo, con `vigente_desde` (`ajustes/destajo.js:49`). Configuración › Nómina por destajo (`estructura.js:407`). | A mano, pero la forma no coincide. | La lista llegó por tipo de trabajo y lado (unilateral o bilateral), sin estación. Depende de C-4: o se mapea cada tarifa a estación, línea y nodo, o se cambia el modelo. Faltan la vigencia y la periodicidad (ARR-10b). Hace falta antes de la primera nómina, no el primer día. | Administración o Dirección (escritura de `destajo.tarifas`; apagar reglas protegidas pide `nomina.politica`) |
 
 ## 2. Después del arranque
@@ -69,8 +69,8 @@ carga.
   5. el tipo de cliente «laboratorio», si gana C-5.
 - **Decide David:**
   - C-1 a C-8;
-  - COM-02: proveedor «Depósito» o compras sin proveedor;
   - la forma de las tarifas (C-4).
+- **Ya decidido por David (2026-11-30, DV-1130-09):** COM-02, proveedor genérico «Depósito», con el lugar de compra en la nota de cada compra; no hay construcción.
 - **Espera al laboratorio:**
   - ARR-04b, ARR-05b, ARR-09, ARR-10b, ACC-04b, COB-02b e INV-03;
   - la duda COB-06.

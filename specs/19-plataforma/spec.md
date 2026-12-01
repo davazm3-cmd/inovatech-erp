@@ -19,7 +19,7 @@ Todas las rutas son relativas a `production-board-v2/` salvo las que empiezan po
 - La API es un BFF: el navegador nunca ve tokens del proveedor de identidad; la sesión es una cookie opaca y el CSRF va por `Origin` más `X-CSRF-Token`.
 - Toda escritura pasa por `commandRoute`: idempotencia por `Idempotency-Key`, doble autorización, resultado terminal reproducible y marca de cambio. Las lecturas corren en REPEATABLE READ de solo lectura, con cortes de frescura.
 - La API corre con un rol sin dominio sobre la base (`innovatech_api`). El migrador y el instalador corren como dueño (`innovatech_owner`) y comprueban que los privilegios del runtime coincidan con un contrato escrito a mano por migración.
-- No hay seguridad por filas (RLS) en ninguna migración: el aislamiento por laboratorio depende de claves compuestas y filtros (ver §9, PLA-D-08).
+- Hoy no hay seguridad por filas (RLS) en ninguna migración: el aislamiento por laboratorio depende de claves compuestas y filtros. **Sustituido por David (2026-11-30, DV-1130-04):** se adopta RLS en PostgreSQL; está por planear y construir (ver §9, PLA-D-08).
 
 ## 2. Actores
 
@@ -206,9 +206,9 @@ Las decisiones del laboratorio y de David mandan sobre el código. No se resuelv
 | PLA-09, sin segundo factor (`../docs/DECISIONES-RESPUESTAS-LABORATORIO-20261030.md:35`) | `production-board-v2/docs/ERP-DECISIONES-PENDIENTES.md:544` | Esa línea aún dice que el segundo factor es para Administración y quien vea dinero. Fila «por decidir» en `../docs/PREGUNTAS-LABORATORIO.md:337`; la fila «Segundo factor» del registro (`../docs/PREGUNTAS-LABORATORIO.md:390`, «Decide David») no trae respuesta. El código coincide con PLA-09 (`apps/api/src/oidc.js:224`, «nadie entra con segundo factor»); la línea obsoleta es documental. Sin resolver; se presenta a David con las tres salidas de AGENTS.md. |
 | Respaldos automáticos autorizados (David, 2026-11-10; `../docs/PREGUNTAS-LABORATORIO.md:315`) | `dev/erp/respaldo.mjs:18-48`, sin tarea programada; `production-board-v2/docs/ERP-PRODUCCION.md:295-300` los exige | Hoy el respaldo es manual; falta construir el automático (PEND-19-003). |
 | PLA-04, solo en pantalla (`../docs/DECISIONES-RESPUESTAS-LABORATORIO-20261030.md:30`) | Sin emisor de correo en la plataforma | Coincide; el detalle de la casilla es de Avisos (`specs/17-avisos-archivos/`). |
-| Límites por IP vigentes (`../AGENTS.md`, «Rendimiento») | Solo en el proxy (`deploy/railway/web/default.conf.template:3-98`); la API no los repite | En local sin proxy no hay límite; y la subida de Captura (`/api/v1/captura/preparaciones/:id/archivos`) no tiene límite por IP en el proxy, solo el tope de cuerpo de 256k del proxy, menor que los 70 MiB que admite la API en esa ruta; no se ejecutó nada, así que no se sabe si el proxy corta esas subidas (ver tasks.md, dudas). |
+| Límites por IP vigentes (`../AGENTS.md`, «Rendimiento») | Solo en el proxy (`deploy/railway/web/default.conf.template:3-98`); la API no los repite | En local sin proxy no hay límite; y la subida de Captura (`/api/v1/captura/preparaciones/:id/archivos`) no tiene límite por IP en el proxy, solo el tope de cuerpo de 256k del proxy, menor que los 70 MiB que admite la API en esa ruta; no se ejecutó nada, así que no se sabe si el proxy corta esas subidas (ver tasks.md, dudas). **Decidido por David (2026-11-30, DV-1130-03):** probar una subida grande en Railway; si el tope de 256k la corta, esa ruta sube a 76 MB y recibe un límite por IP como las otras subidas. No hay límite general para todo `/api`. |
 | Tope de 70 MiB por archivo (PLA-01, `../docs/DECISIONES-RESPUESTAS-LABORATORIO-20261030.md:27`) | Proxy 76 MB (`default.conf.template:3-98`) | Margen de 6 MiB para el sobre del cuerpo; el tope efectivo es el de la API. |
-| La instalación fija los ajustes CAP-04 (David, 2026-11-27; `apps/api/src/instalar.js:44-122`) | `apps/api/src/migrate.js:39-109` no los completa | Una instalación existente no recibe los ajustes CAP-04 al migrar; solo la nueva. |
+| La instalación fija los ajustes CAP-04 (David, 2026-11-27; `apps/api/src/instalar.js:44-122`) | `apps/api/src/migrate.js:39-109` no los completa | Una instalación existente no recibe los ajustes CAP-04 al migrar; solo la nueva. **Decidido por David (2026-11-30, DV-1130-01):** queda como está; en Railway se cargan a mano desde Configuración. |
 | ACC-01, accesos por puesto; producción no entra al sistema hoy (`origin/docs/entregas-laboratorio-1127:docs/DECISIONES-RESPUESTAS-LABORATORIO-20261127-ENTREGAS.md:80`; fuente aún no en dev). C-7 espera decisión de David (`origin/docs/entregas-laboratorio-1127:docs/DECISIONES-RESPUESTAS-LABORATORIO-20261127-ENTREGAS.md:128`; fuente aún no en dev) | Rol `tecnico` propuesto con `produccion.operar` (`apps/api/src/roles-propuestos.js:10-55`) | Los roles propuestos no son los puestos del laboratorio: faltan coordinación interna, logística, recepción, administrativa jr y gerencia como están descritos. No se cambia nada hasta C-7. |
 | ACC-05, roles por puesto (`../docs/PREGUNTAS-LABORATORIO.md:86`) y D7, el director 2 también da de alta usuarios (`../docs/DECISIONES-RESPUESTAS-LABORATORIO-20261109.md:451`) | `apps/api/src/instalar.js:72` concede `configuracion.usuarios` a un solo administrador; `apps/api/src/roles-propuestos.js:48` excluye ese permiso de los roles | El permiso es protegido y directo; el director 2 lo recibe por concesión directa, no por el rol Dirección. |
 | ACC-02, el laboratorio no sube nada a la nube (`origin/docs/entregas-laboratorio-1127:docs/DECISIONES-RESPUESTAS-LABORATORIO-20261127-ENTREGAS.md:81`; fuente aún no en dev) | Almacenamiento externo opcional por `ERP_ARCHIVOS_PROVEEDOR` (`deploy/railway/README.md:9-10`) | Sin choque; el detalle es de `specs/17-avisos-archivos/`. |
@@ -218,7 +218,7 @@ Las decisiones del laboratorio y de David mandan sobre el código. No se resuelv
 
 Hallazgos de código que no contradicen una decisión pero conviene conocer (se describen sin resolver):
 
-1. `GET /auth/salir` cambia estado (revoca la sesión) sin CSRF (`apps/api/src/oidc.js:280-294`).
+1. `GET /auth/salir` cambia estado (revoca la sesión) sin CSRF (`apps/api/src/oidc.js:280-294`). **Decidido por David (2026-11-30, DV-1130-02):** salir pasa a ser POST con CSRF; por construir.
 2. `oidc.js:90` lee una clave de configuración inexistente (PLA-FR-027).
 3. La sesión nunca se limpia de la base; una sesión cerrada por el navegador queda marcada como revocada, no borrada (`apps/api/src/security.js:12-17`).
 4. `login_per_ip` limita solo `GET` de `= /auth/login`; `invite_per_ip` limita solo `POST` de `= /auth/invitacion` y la API sí tiene `POST /auth/invitacion` (`apps/api/src/oidc.js:262`), así que ese límite se aplica; la página `GET /auth/invitacion` (`oidc.js:243`) no tiene límite por IP (`deploy/railway/web/default.conf.template:3-98`).
@@ -240,7 +240,7 @@ Hallazgos de código que no contradicen una decisión pero conviene conocer (se 
 - PLA-D-05: el contrato de privilegios se transcribe a mano; no hay control automático de que cada migración con GRANT tenga su archivo, más allá del rechazo del migrador.
 - PLA-D-06: la sesión sin vencimiento es decisión de David, pero la cuenta dada de baja deja la sesión en la base; no está decidido si se limpian las sesiones viejas.
 - PLA-D-07: segundo factor: PLA-09 dice «sin segundo factor» y STRIDE o `production-board-v2/docs/ERP-DECISIONES-PENDIENTES.md:544` lo piden para Administración; el código no lo implementa.
-- PLA-D-08: sin RLS; el aislamiento depende de filtros. No hay decisión anotada sobre adoptarla.
+- PLA-D-08: sin RLS; el aislamiento depende de filtros. **Sustituida por David (2026-11-30, DV-1130-04):** se adopta RLS en PostgreSQL; por planear y construir. Queda sin efecto lo que decían la migración 088 (`NOT relrowsecurity`) y STRIDE (diferido).
 - PLA-D-09: el respaldo automático está autorizado y exigido, pero no hay herramienta programada ni decisión de dónde corre en el piloto.
 - PLA-D-10: ACC-01 y C-7: qué roles son los del laboratorio si producción no entra al sistema.
 - PLA-D-11: el piloto sin proxy (por ejemplo local) no tiene límites de subida.
@@ -252,7 +252,7 @@ No se escriben en `docs/PREGUNTAS-LABORATORIO.md`. Son para David salvo donde se
 - P-1: ¿se quiere un límite por IP también dentro de la API (inicio de sesión, invitaciones, subidas) o solo en el proxy?
 - P-2: ¿cuánto tiempo se conserva el registro JSON por petición en Railway (STRIDE, fila R)?
 - P-3: ¿se adoptan `idle_in_transaction_session_timeout` y `transaction_timeout` y con qué valores?
-- P-4: ¿`GET /auth/salir` debe pasar a POST o exigir CSRF?
+- P-4: ¿`GET /auth/salir` debe pasar a POST o exigir CSRF? Decidida por David (2026-11-30, DV-1130-02): POST con CSRF.
 - P-5: ¿se limpian las sesiones revocadas o muy viejas de la base, o se conservan todas?
 - P-6: ¿el respaldo automático corre en Railway, en AWS o en un equipo del laboratorio, y con qué frecuencia?
 - P-7: ¿se corrige la línea 544 de `ERP-DECISIONES-PENDIENTES.md` para que no pida segundo factor (PLA-09)?

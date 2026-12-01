@@ -132,7 +132,7 @@ Trazabilidad 2026-11-28. Ninguno se construye sin autorización de David.
 4. `admin_set_user_active` rechaza `target = actor` y suspender a un administrador de accesos (`apps/api/migrations/020_administracion_accesos.sql:140`, `:143-146`).
 5. `MIEMBRO_PROPIO` (`apps/api/src/modulos/configuracion.js:395`) solo presenta; la base impone `AUTOMODIFICACION_NO_PERMITIDA`.
 
-Matiz: quien administra usuarios puede definir un rol no protegido y asignarlo a otras personas; no hay un «techo» de privilegios del actor (delegación normal; sección 11, pregunta 2). Pruebas: de API cubren rol propio, estado propio y membresía propia (`apps/api/test-erp/configuracion.test.js:201`, `:219`, `:246`); no hay prueba de un INSERT directo en `user_grants` hacia uno mismo y la prueba de navegador solo verifica el menú deshabilitado, no el 403 del servidor (`tests/configuracion-browser/f1-admin-2.mjs:51-53`).
+Matiz: quien administra usuarios puede definir un rol no protegido y asignarlo a otras personas; no hay un «techo» de privilegios del actor (delegación normal). **Decidido por David (2026-11-30, DV-1130-05):** sin techo; la delegación queda libre y quien administra usuarios puede crear y asignar roles con cualquier permiso no protegido (sección 11, pregunta 2). Pruebas: de API cubren rol propio, estado propio y membresía propia (`apps/api/test-erp/configuracion.test.js:201`, `:219`, `:246`); no hay prueba de un INSERT directo en `user_grants` hacia uno mismo y la prueba de navegador solo verifica el menú deshabilitado, no el 403 del servidor (`tests/configuracion-browser/f1-admin-2.mjs:51-53`).
 
 ## 7. Criterios de éxito (de aserciones de prueba)
 
@@ -192,7 +192,7 @@ Los pendientes ARR-04 y ARR-05 (`origin/docs/entregas-laboratorio-1127:docs/DECI
 Solo propuestas; no se escribieron en `docs/PREGUNTAS-LABORATORIO.md`.
 
 1. ACC-01 / C-7: ¿alguien de producción entrará al sistema (técnico, inspector) o solo la coordinación interna?
-2. ¿Quien administra usuarios debe tener un tope: no poder crear un rol con más permisos de los que él tiene?
+2. ¿Quien administra usuarios debe tener un tope: no poder crear un rol con más permisos de los que él tiene? Decidida por David (2026-11-30, DV-1130-05): sin techo.
 3. ¿Los permisos directos que hoy solo concede el propietario de la base deben poder concederse desde una pantalla, y por quién?
 4. ACC-04: ¿cuántos equipos se conectan a la red?
 5. ARR-09: razón social, domicilio y contacto del aviso de privacidad.
