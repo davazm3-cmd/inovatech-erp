@@ -1,9 +1,9 @@
 import {test, before, after} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
-import pg from 'pg';
 import {owner, sesion, nuevaApp, cliente, procesarEventos, config, USERS, esperarBloqueadas} from './helpers.js';
 import {ESTADO_EXTERNO} from '../src/dominio/crm.js';
+import {poolRuntime} from '../src/conexiones.js';
 
 // Etapa 5 de la auditoría técnica del 2026-10-06 · estados de la orden, sobre PostgreSQL real con los comandos reales:
 //  · H-34: la captura y el detalle que lee la clínica muestran el estado real de la orden (el del tablero), no «en_revision» fijo.
@@ -30,7 +30,7 @@ const PNG = Buffer.from('89504e470d0a1a0a0000000d4948445200000002000000020802000
 before(async () => {
   app = await nuevaApp();
   http = cliente(app);
-  runtime = new pg.Pool({...config.db, max: 2});
+  runtime = poolRuntime(config, {max: 2});
   for (const u of ['admin', 'coordinador', 'tecnico', 'calidad', 'logistica', 'recepcion']) S[u] = await sesion(u);
 });
 after(async () => {await app.close(); await runtime.end(); await owner.end();});

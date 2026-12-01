@@ -1,11 +1,11 @@
 import test,{before,after} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
-import pg from 'pg';
 import {owner,config,USERS,sesion,nuevaApp,cliente} from './helpers.js';
 import {autorizarActorCaptura,customerContext} from '../src/customer-access.js';
 import {authorizeOrder} from '../src/order-access.js';
 import {authFor} from '../src/security.js';
+import {poolRuntime} from '../src/conexiones.js';
 let app,http,admin,recepcion,receptionAuth,customer,dentist,staffContext,adminContext,globalContext,labWithoutDuty,branch;
 const staffAuth={laboratory_id:config.labId,user_id:USERS.tecnico};
 const args=()=>({context_id:staffContext,customer_id:customer,requesting_dentist_id:dentist});
@@ -63,7 +63,7 @@ test('CA027: permiso de creación sin recepción explícita no captura; recepci�
 test('R12: comandos se autorizan antes de parámetros y SQL definer no admite operación ajena',async()=>{
  const sinPermiso=await sesion('tecnico');
  const r=await http.post(sinPermiso,`/api/v1/captura/clientes/${randomUUID()}/politicas`,{});assert.equal(r.status,403);
- const runtime=new pg.Pool(config.db);
+ const runtime=poolRuntime(config);
  try{await assert.rejects(runtime.query('SELECT capture_set_dentist_branch($1,$2,$3,$4,NULL)',[USERS.admin,randomUUID(),customer,dentist]),e=>/NO_AUTORIZADO/.test(e.message));}
  finally{await runtime.end();}
 });

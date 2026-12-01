@@ -1,7 +1,6 @@
 import {test, before, after} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
-import pg from 'pg';
 import {owner, sesion, nuevaApp, cliente, capturarOrden, config, ALMACEN_PRINCIPAL} from './helpers.js';
 import {createDispatcher} from '../src/dispatcher.js';
 import {auditarInventario, COMANDOS_INVENTARIO, CONSULTAS_INVENTARIO} from '../src/dominio/consistencia-inventario.js';
@@ -16,6 +15,7 @@ import {registrarDiferencias} from '../src/modulos/inventarios/diferencias.js';
 import {registrarCargaInicial} from '../src/modulos/inventarios/carga-inicial.js';
 import {registrarCorrecciones} from '../src/modulos/inventarios/correcciones.js';
 import {sid} from '../src/semillas/_util.js';
+import {poolRuntime} from '../src/conexiones.js';
 
 // Consistencia de cantidades y costos de Inventarios (decisión del 2026-10-04: instalar desde cero con datos nuevos que
 // permitan comprobarla). La auditoría (src/dominio/consistencia-inventario.js) se ejecuta sobre la historia sembrada, después
@@ -28,7 +28,7 @@ const sufijo = randomUUID().slice(0, 6).toUpperCase();
 before(async () => {
   app = await nuevaApp();
   http = cliente(app);
-  runtime = new pg.Pool(config.db);
+  runtime = poolRuntime(config);
   for (const u of ['recepcion', 'coordinador', 'tecnico', 'almacen']) S[u] = await sesion(u);
 });
 after(async () => {await app.close(); await runtime.end(); await owner.end();});

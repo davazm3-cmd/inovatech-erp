@@ -1,10 +1,10 @@
 import {test, before, after} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
-import pg from 'pg';
 import {owner, sesion, nuevaApp, cliente, capturarOrden, aprobarOrden, procesarEventos, config, ALMACEN_PRINCIPAL} from './helpers.js';
 import {materialPorFaltarSql} from '../src/modulos/inventarios/abastecimiento-sql.js';
 import {fechaLaboratorio} from '../src/dominio/inventarios.js';
+import {poolRuntime} from '../src/conexiones.js';
 
 // Material por faltar (paso 5, decisiones de David del 2026-10-21), sobre PostgreSQL real con los comandos reales:
 //  · necesidad = demanda vigente de las órdenes enviadas y sin aprobar (menos lo aceptado como diferencia) + faltantes;
@@ -44,7 +44,7 @@ const lista = async (who = S.almacen, query = '') => http.get(who, `/api/v1/inve
 before(async () => {
   app = await nuevaApp();
   http = cliente(app);
-  runtime = new pg.Pool(config.db);
+  runtime = poolRuntime(config);
   for (const u of ['recepcion', 'coordinador', 'almacen', 'calidad', 'admin']) S[u] = await sesion(u);
 });
 after(async () => {await app?.close?.(); await runtime?.end(); await owner.end();});

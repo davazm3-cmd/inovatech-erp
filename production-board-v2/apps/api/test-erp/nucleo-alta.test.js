@@ -3,11 +3,11 @@ import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {spawn} from 'node:child_process';
 import {once} from 'node:events';
-import pg from 'pg';
 import {owner, sesion, nuevaApp, cliente, config, USERS, aprobarOrden} from './helpers.js';
 import {digest} from '../src/security.js';
 import {resolveOrderContext, authorizeClinicalDetails} from '../src/order-access.js';
 import {requireCustomerRead} from '../src/customer-access.js';
+import {poolRuntime} from '../src/conexiones.js';
 
 // Núcleo del alta de órdenes (POST /api/v1/orders) y de la lectura de datos dentales persistidos (O-2), sobre PostgreSQL real,
 // portado de la suite heredada al perfil erp: test/capture.test.js (9 pruebas) y test/clinical-read.test.js (O2-1…O2-10).
@@ -400,7 +400,7 @@ test('identidades manipuladas, fecha inválida, permisos revocados y replay est�
 });
 
 test('runtime no puede modificar permisos/historia; FK y orden vacía se rechazan', async () => {
-  const runtime = new pg.Pool(config.db);
+  const runtime = poolRuntime(config);
   try {
     await assert.rejects(runtime.query('UPDATE users SET active=false WHERE id=$1', [USERS.recepcion]), /runtime cannot edit/);
     await assert.rejects(runtime.query('DELETE FROM user_grants WHERE user_id=$1', [USERS.recepcion]), /permission denied/);

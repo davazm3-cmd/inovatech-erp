@@ -1,9 +1,9 @@
 import {test, before, after} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
-import pg from 'pg';
 import {owner, sesion, nuevaApp, cliente, capturarOrden, config} from './helpers.js';
 import {createDispatcher} from '../src/dispatcher.js';
+import {poolRuntime} from '../src/conexiones.js';
 
 // CX-09 (David, 2026-11-30): el cliente «laboratorio» es solo una etiqueta. El filtro «independiente» del tablero de producción y de
 // la lista de órdenes devuelve únicamente las de dentistas independientes. Sobre PostgreSQL real con los comandos reales.
@@ -13,7 +13,7 @@ const lab = config.labId;
 before(async () => {
   app = await nuevaApp();
   http = cliente(app);
-  runtime = new pg.Pool(config.db);
+  runtime = poolRuntime(config);
   for (const u of ['recepcion', 'coordinador']) S[u] = await sesion(u);
 });
 after(async () => {await app.close(); await runtime.end(); await owner.end();});

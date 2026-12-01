@@ -1,9 +1,9 @@
 import {test, before, after} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
-import pg from 'pg';
 import {owner, sesion, nuevaApp, cliente, capturarOrden, config, emitirDemandaLegada} from './helpers.js';
 import {createDispatcher} from '../src/dispatcher.js';
+import {poolRuntime} from '../src/conexiones.js';
 
 // Bloque B (docs/ERP-PENDIENTES.md, IMP-01): corregir y reenviar una orden devuelta, PATCH /api/v1/orders/:id (`corregirOrden`,
 // SPEC-03), sobre PostgreSQL real. Autoridad de captura por contexto (ACC-01). Cada corrección de trabajo crea una versión
@@ -15,7 +15,7 @@ const sufijo = randomUUID().slice(0, 6).toUpperCase();
 before(async () => {
   app = await nuevaApp();
   http = cliente(app);
-  runtime = new pg.Pool(config.db);
+  runtime = poolRuntime(config);
   for (const u of ['recepcion', 'coordinador', 'tecnico', 'almacen', 'admin']) S[u] = await sesion(u);
 });
 after(async () => {await app.close(); await runtime.end(); await owner.end();});

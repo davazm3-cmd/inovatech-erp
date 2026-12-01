@@ -1,10 +1,10 @@
 import {test, before, after} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
-import pg from 'pg';
 import {owner, sesion, nuevaApp, cliente, capturarOrden, config, ALMACEN_PRINCIPAL} from './helpers.js';
 import {createDispatcher} from '../src/dispatcher.js';
 import {auditarInventario} from '../src/dominio/consistencia-inventario.js';
+import {poolRuntime} from '../src/conexiones.js';
 
 // AUD-14 (a) (David, 2026-10-06; H-95, migración 074) sobre PostgreSQL real con los comandos reales: devolver como excedente
 // registra en el mismo paso una diferencia aceptada «no fue necesario» (D20) por esa cantidad, así que la reposición siguiente no
@@ -21,7 +21,7 @@ const ok = (r, status = 200) => {assert.equal(r.status, status, JSON.stringify(r
 before(async () => {
   app = await nuevaApp();
   http = cliente(app);
-  runtime = new pg.Pool(config.db);
+  runtime = poolRuntime(config);
   for (const u of ['recepcion', 'coordinador', 'tecnico', 'almacen']) S[u] = await sesion(u);
 });
 after(async () => {await app.close(); await runtime.end(); await owner.end();});

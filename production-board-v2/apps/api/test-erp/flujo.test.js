@@ -1,9 +1,9 @@
 import {test, before, after} from 'node:test';
 import assert from 'node:assert/strict';
-import pg from 'pg';
 import {owner, sesion, nuevaApp, cliente, capturarOrden, config, USERS} from './helpers.js';
 import {createDispatcher} from '../src/dispatcher.js';
 import {capturarConfiguracion, restaurarConfiguracion} from './captura-configuracion-fixture.js';
+import {poolRuntime} from '../src/conexiones.js';
 
 // Recorrido de punta a punta del núcleo (API + PostgreSQL real): alta v2 → revisión → aprobación con cargo congelado
 // → incorporación → avance por la ruta → compuerta de Calidad → rechazo con NC → retrabajo → reinspección → entrega.
@@ -47,7 +47,7 @@ after(async () => {
 async function procesarEventosDeOrden(orderId) {
   const ids = (await owner.query('SELECT id FROM business_events WHERE laboratory_id=$1 AND order_id=$2 AND published_at IS NULL',
     [config.labId, orderId])).rows.map(r => r.id);
-  const runtime = new pg.Pool({...config.db, max: 1});
+  const runtime = poolRuntime(config, {max: 1});
   const errores = [];
   try {
     await createDispatcher(runtime, config, {eventIds: ids, batch: ids.length + 1, onError: e => errores.push(e)}).tick();

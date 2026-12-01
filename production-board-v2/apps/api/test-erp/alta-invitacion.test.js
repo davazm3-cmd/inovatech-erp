@@ -1,8 +1,8 @@
 import {test, before, after} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID, createHash} from 'node:crypto';
-import pg from 'pg';
 import {owner, sesion, nuevaApp, config, USERS} from './helpers.js';
+import {poolRuntime} from '../src/conexiones.js';
 
 // Alta por invitación (AUD-18; H-03, OPE-02) y entrada sin segundo factor (SEG-07, retirado el 2026-10-21), con un proveedor OIDC falso que entrega las claims
 // de cada intento (la vía con el Keycloak de desarrollo la cubre tests/erp-invitacion.e2e.mjs sobre una base --instalar).
@@ -48,7 +48,7 @@ const cookieDe = (r, nombre) => [].concat(r.headers['set-cookie'] ?? []).find(c 
 
 before(async () => {
   app = await nuevaApp({oidc: P});
-  runtime = new pg.Pool({...config.db, max: 2});
+  runtime = poolRuntime(config, {max: 2});
   for (const u of ['admin', 'tecnico', 'direccion']) S[u] = await sesion(u);
 });
 after(async () => {

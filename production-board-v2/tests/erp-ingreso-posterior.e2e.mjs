@@ -18,6 +18,7 @@ import {chromium, firefox} from 'playwright';
 import {nuevaApp, cliente, sesion, capturarOrden, aprobarOrden, procesarEventos, pagosYCostos, owner, config} from '../apps/api/test-erp/helpers.js';
 
 import {abrirModulo} from './_modulos.mjs';
+import {poolRuntime} from '../apps/api/src/conexiones.js';
 if (!/^302[1-9]$/.test(process.env.ERP_WEB_PORT ?? '')) {
   throw new Error('Esta suite escribe datos: exige ERP_WEB_PORT 3021–3029 (la web del arnés aislado); 3020 es la aplicación de trabajo.');
 }
@@ -43,7 +44,7 @@ const materialDe = (orderId, kind) => uno(`SELECT coalesce(round(sum(quantity*un
 before(async () => {
   app = await nuevaApp();
   http = cliente(app);
-  runtime = new pg.Pool(config.db);
+  runtime = poolRuntime(config);
   for (const u of ['admin', 'recepcion', 'coordinador', 'almacen', 'tecnico', 'finanzas']) S[u] = await sesion(u);
   // DEC-5: «Pagos y costos» a Finanzas, como lo haría el administrador del laboratorio, para ver el material.
   await pagosYCostos(http, S.admin, ['finanzas']);

@@ -1,8 +1,8 @@
 import {test, before, after} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
-import pg from 'pg';
 import {owner, sesion, nuevaApp, cliente, capturarOrden, aprobarOrden, procesarEventos, config, USERS} from './helpers.js';
+import {poolRuntime} from '../src/conexiones.js';
 
 // UP en espera (migración 194), sobre PostgreSQL real con los comandos reales: poner en espera con motivo y liberar no mueven
 // la UP; mientras espera no avanza, no regresa, no se inicia, no se inspecciona, no se entrega y el escáner la rechaza; una no
@@ -16,7 +16,7 @@ let seq = 0;
 before(async () => {
   app = await nuevaApp();
   http = cliente(app);
-  runtime = new pg.Pool({...config.db, max: 2});
+  runtime = poolRuntime(config, {max: 2});
   for (const u of ['admin', 'recepcion', 'coordinador', 'tecnico', 'calidad']) S[u] = await sesion(u);
 });
 after(async () => {await app.close(); await runtime.end(); await owner.end();});

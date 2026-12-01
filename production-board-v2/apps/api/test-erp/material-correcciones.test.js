@@ -1,10 +1,10 @@
 import {test, before, after} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
-import pg from 'pg';
 import {owner, sesion, nuevaApp, cliente, config, ALMACEN_PRINCIPAL, emitirDemandaLegada} from './helpers.js';
 import {createDispatcher} from '../src/dispatcher.js';
 import {availabilitySql} from '../src/stock-availability.js';
+import {poolRuntime} from '../src/conexiones.js';
 
 // Material entregado al corregir o retirar trabajos y material en evaluación (migraciones 040 y 041; política aprobada por
 // David el 2026-10-04 y su autorización de construcción; docs/ERP-PENDIENTES.md §9 y §10), sobre PostgreSQL real con los
@@ -17,7 +17,7 @@ let lotes = 0;
 before(async () => {
   app = await nuevaApp();
   http = cliente(app);
-  runtime = new pg.Pool(config.db);
+  runtime = poolRuntime(config);
   for (const u of ['recepcion', 'coordinador', 'tecnico', 'almacen', 'admin', 'calidad']) S[u] = await sesion(u);
 });
 after(async () => {await criterios([]); await app.close(); await runtime.end(); await owner.end();});

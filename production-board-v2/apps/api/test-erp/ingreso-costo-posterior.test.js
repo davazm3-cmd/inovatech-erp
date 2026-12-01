@@ -1,8 +1,8 @@
 import {test, before, after} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
-import pg from 'pg';
 import {owner, sesion, nuevaApp, cliente, capturarOrden, aprobarOrden, procesarEventos, config, pagosYCostos} from './helpers.js';
+import {poolRuntime} from '../src/conexiones.js';
 
 // AUD-70 (decisión de David del 2026-10-07): «regla única (AUD-57): un costo de una orden cancelada —destajo calculado después o
 // costo de una cancelada en producción— cuenta en la fecha en que se conoce, como línea aparte de ese periodo. Ningún periodo
@@ -27,7 +27,7 @@ const CON_PAGOS = ['finanzas'];
 before(async () => {
   app = await nuevaApp();
   http = cliente(app);
-  runtime = new pg.Pool(config.db);
+  runtime = poolRuntime(config);
   for (const u of ['admin', 'finanzas', 'recepcion', 'coordinador', 'almacen', 'tecnico']) S[u] = await sesion(u);
   // DEC-5: «Pagos y costos» a Finanzas (comando real): ve el material y calcula la nómina; ya lee la nómina.
   await pagosYCostos(http, S.admin, CON_PAGOS);

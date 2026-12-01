@@ -1,7 +1,8 @@
 // S46-T3: cotejo por API de CA-175 (orden en producción: solo cambios controlados) y CA-195 (cancelar con trabajo en UP). Datos SINTÉTICOS.
 // Montaje tomado de captura-s37-cancelacion (misma estructura de orden, aceptación e incorporación a producción).
 import {capturarConfiguracion,restaurarConfiguracion,instalarCalendarioSintetico} from './captura-configuracion-fixture.js';
-import test,{before,after}from'node:test';import assert from'node:assert/strict';import{randomUUID}from'node:crypto';import pg from'pg';import{owner,config,USERS,nuevaApp,cliente,sesion,procesarEventos,ALMACEN_PRINCIPAL}from'./helpers.js';
+import {poolRuntime} from '../src/conexiones.js';
+import test,{before,after}from'node:test';import assert from'node:assert/strict';import{randomUUID}from'node:crypto';import{owner,config,USERS,nuevaApp,cliente,sesion,procesarEventos,ALMACEN_PRINCIPAL}from'./helpers.js';
 let app,http,admin,context,customer,dentist,route,list;
 let configuracionPrevia;
 before(async()=>{
@@ -112,7 +113,7 @@ test('CA-195/V-265: el laboratorio cancela a petición de la clínica: UP cancel
  const target=await recipientClinica(),f=await create({count:1}),skuId=randomUUID();const c=await owner.connect();
  try{await c.query('BEGIN');await c.query("INSERT INTO skus(laboratory_id,id,code,display_name,unit,synthetic)VALUES($1,$2,$3,'Material S46 SINTÉTICO','unidad',true)",[config.labId,skuId,'s46-'+randomUUID().slice(0,8)]);await c.query("INSERT INTO recipe_versions(laboratory_id,catalog_item_id,catalog_item_version,recipe_version,reason,synthetic,source)VALUES($1,$2,1,1,'Demanda S46 SINTÉTICA',true,'sintetica')",[config.labId,f.items[0]]);await c.query("INSERT INTO recipe_lines(laboratory_id,catalog_item_id,catalog_item_version,recipe_version,line,sku_id,quantity,unit)VALUES($1,$2,1,1,1,$3,1,'unidad')",[config.labId,f.items[0],skuId]);await c.query('INSERT INTO recipes(laboratory_id,catalog_item_id,catalog_item_version,current_recipe_version)VALUES($1,$2,1,1)',[config.labId,f.items[0]]);await c.query('COMMIT');}catch(e){await c.query('ROLLBACK');throw e;}finally{c.release();}
  const inc=await incorporate(f);const unit=inc.units[0].unit_id;
- const runtime=new pg.Pool(config.db);try{await procesarEventos(runtime,f.id);}finally{await runtime.end();}
+ const runtime=poolRuntime(config);try{await procesarEventos(runtime,f.id);}finally{await runtime.end();}
  const reserva=(await owner.query('SELECT id,status FROM stock_reservations WHERE laboratory_id=$1 AND order_id=$2 AND sku_id=$3',[config.labId,f.id,skuId])).rows[0];assert.ok(reserva,'Reserva creada por el consumidor real');assert.ok(['faltante','reservada'].includes(reserva.status));
  const{portal,ctx}=await clinicaAdmin();const s0=await dto(f.id);
  const ask=await http.post(portal,`${U(f.id)}/solicitudes-cambio`,{context_id:ctx,expected_order_revision:s0.revision,request_kind:'cancelacion',reason:'Solicitud S46 SINTÉTICA',attachment_ids:[]},{extraHeaders:{'x-order-context':ctx}});assert.equal(ask.status,201,JSON.stringify(ask.body));
@@ -138,7 +139,7 @@ test('CA-195/INV-10: al cancelar desde Captura, lo consumido sigue cargado y lo 
  const f=await create({count:1}),skuId=randomUUID();const c=await owner.connect();
  try{await c.query('BEGIN');await c.query("INSERT INTO skus(laboratory_id,id,code,display_name,unit,synthetic)VALUES($1,$2,$3,'Material INV-10 SINTÉTICO','unidad',true)",[config.labId,skuId,'inv10-'+randomUUID().slice(0,8)]);await c.query("INSERT INTO recipe_versions(laboratory_id,catalog_item_id,catalog_item_version,recipe_version,reason,synthetic,source)VALUES($1,$2,1,1,'Demanda INV-10 SINTÉTICA',true,'sintetica')",[config.labId,f.items[0]]);await c.query("INSERT INTO recipe_lines(laboratory_id,catalog_item_id,catalog_item_version,recipe_version,line,sku_id,quantity,unit)VALUES($1,$2,1,1,1,$3,1,'unidad')",[config.labId,f.items[0],skuId]);await c.query('INSERT INTO recipes(laboratory_id,catalog_item_id,catalog_item_version,current_recipe_version)VALUES($1,$2,1,1)',[config.labId,f.items[0]]);await c.query('COMMIT');}catch(e){await c.query('ROLLBACK');throw e;}finally{c.release();}
  const inc=await incorporate(f);const unit=inc.units[0].unit_id;
- const runtime=new pg.Pool(config.db);try{await procesarEventos(runtime,f.id);}finally{await runtime.end();}
+ const runtime=poolRuntime(config);try{await procesarEventos(runtime,f.id);}finally{await runtime.end();}
  const almacen=await sesion('almacen'),tecnico=await sesion('tecnico');
  let r=await http.post(almacen,'/api/v1/inventario/recepciones',{contract_version:'1',warehouse_id:ALMACEN_PRINCIPAL,reference:'INV-10 '+randomUUID().slice(0,8),lines:[{sku_id:skuId,new_lot:{code:'INV10-'+randomUUID().slice(0,8),expires_at:(await owner.query("SELECT((clock_timestamp()AT TIME ZONE $1)::date+400)::text AS d",[config.laboratoryTimezone])).rows[0].d},quantity:'5'}]});
  assert.equal(r.status,201,JSON.stringify(r.body));const lote=r.body.lines[0].lot_id;

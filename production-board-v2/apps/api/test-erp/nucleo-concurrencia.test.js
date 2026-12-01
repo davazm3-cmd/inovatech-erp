@@ -1,11 +1,11 @@
 import {test, before, after} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
-import pg from 'pg';
 import {owner, sesion, nuevaApp, cliente, capturarOrden, aprobarOrden, config, USERS, esperarBloqueadas, afirmarEsperaEn} from './helpers.js';
 import {createDispatcher} from '../src/dispatcher.js';
 import {inventoryReservationConsumer, RESERVATION_CONSUMER} from '../src/inventory.js';
 import {emptyDental} from '../../../shared/dental-model.mjs';
+import {poolRuntime} from '../src/conexiones.js';
 
 // Invariantes de concurrencia de resoluciones autorizadas y del despachador (Fase 2.8) sobre PostgreSQL real, portadas de la
 // suite heredada (test/concurrency-invariants.test.js, CI01–CI19) al perfil erp:
@@ -20,7 +20,7 @@ import {emptyDental} from '../../../shared/dental-model.mjs';
 //    en CI10). La reserva preexistente de CI15 se elimina al terminar para no dejar una reserva sin evento procesado.
 let app, http;
 const S = {};
-const runtime = new pg.Pool({...config.db, max: 8});
+const runtime = poolRuntime(config, {max: 8});
 const L = config.labId;
 const V = {fija: 'fija · EJEMPLO SINTÉTICO', removible: 'removible · EJEMPLO SINTÉTICO', implante: 'implante · EJEMPLO SINTÉTICO'};
 let admin, admin2, plain, sku;

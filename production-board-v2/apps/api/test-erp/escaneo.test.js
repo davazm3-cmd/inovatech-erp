@@ -1,10 +1,10 @@
 import {test, before, after} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
-import pg from 'pg';
 import {owner, sesion, nuevaApp, cliente, capturarOrden, aprobarOrden, procesarEventos, config} from './helpers.js';
 import {digest} from '../src/security.js';
 import {codigoCortoUnidad} from '../../../shared/produccion-codigo.mjs';
+import {poolRuntime} from '../src/conexiones.js';
 
 // Escáner de estación (hoja de ruta, paso 2), sobre PostgreSQL real con los comandos reales: la tablet se liga a una estación,
 // la estación sale de su cookie y el técnico del último gafete leído; cada lectura queda en production_scans.
@@ -17,7 +17,7 @@ let seq = 0;
 before(async () => {
   app = await nuevaApp();
   http = cliente(app);
-  runtime = new pg.Pool({...config.db, max: 2});
+  runtime = poolRuntime(config, {max: 2});
   for (const u of ['admin', 'recepcion', 'coordinador', 'tecnico']) S[u] = await sesion(u);
 });
 after(async () => {await app.close(); await runtime.end(); await owner.end();});

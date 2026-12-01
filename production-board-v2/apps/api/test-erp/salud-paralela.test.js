@@ -1,13 +1,13 @@
 import {test,before,after} from 'node:test';
 import assert from 'node:assert/strict';
-import pg from 'pg';
 import {owner,config,sesion} from './helpers.js';
 import {exigirBaseDePrueba} from '../../../dev/erp/volumen/comun.mjs';
 import {authFor} from '../src/security.js';
 import {contexto} from '../src/dominio/inteligencia.js';
 import {calcularSaludParalela} from '../src/dominio/salud-paralela.js';
 import {saludDato} from '../src/dominio/inteligencia.js';
-const principal=new pg.Pool({...config.db,max:1}),auxiliar=new pg.Pool({...config.db,max:1});let admin;
+import {poolRuntime} from '../src/conexiones.js';
+const principal=poolRuntime(config, {max:1}),auxiliar=poolRuntime(config, {max:1});let admin;
 before(async()=>{await exigirBaseDePrueba(owner,config.db.database);admin=await sesion('admin');});
 after(async()=>{await principal.end();await auxiliar.end();await owner.end();});
 const errores=r=>r.conflictos.find(x=>x.id==='inventario_custodia_bitacora')?.conteo??0;

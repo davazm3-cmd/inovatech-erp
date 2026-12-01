@@ -3,12 +3,12 @@ import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {createServer} from 'node:http';
 import {Readable} from 'node:stream';
-import pg from 'pg';
 import {owner, sesion, nuevaApp, config} from './helpers.js';
 import {createApp} from '../src/app.js';
 import {proveedorOidc} from '../src/oidc.js';
 import {readMigrations, verificarVersionEsquema} from '../src/database-identity.js';
 import {digest} from '../src/security.js';
+import {poolRuntime} from '../src/conexiones.js';
 
 // Etapa 4 de la auditoría (operación): proveedor OIDC diferido (H-17), registro de operación y de seguridad (H-18,
 // OPE-08), salud (OPE-09), subida autenticada antes del cuerpo (H-32), cabeceras (H-33), salir cierra la sesión local
@@ -191,7 +191,7 @@ test('SEG-09 · POST /auth/salir exige CSRF y cierra la sesión local; el GET ya
 });
 
 test('H-29 · la API exige exactamente las migraciones de su código y el runtime solo lee esa lista', async () => {
-  const runtime = new pg.Pool({...config.db, max: 1});
+  const runtime = poolRuntime(config, {max: 1});
   try {
     const migraciones = await readMigrations();
     assert.deepEqual(await verificarVersionEsquema(runtime, migraciones), {aplicadas: migraciones.length, ultima: migraciones.at(-1).name});

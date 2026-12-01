@@ -1,5 +1,5 @@
 import {capturarConfiguracion,restaurarConfiguracion,instalarCalendarioSintetico} from './captura-configuracion-fixture.js';
-import pg from 'pg';
+import {poolRuntime} from '../src/conexiones.js';
 import test,{before,after}from'node:test';import assert from'node:assert/strict';import{randomUUID}from'node:crypto';import{owner,config,USERS,ALMACEN_PRINCIPAL,nuevaApp,cliente,sesion,procesarEventos}from'./helpers.js';
 let app,http,admin,context,customer,dentist,route,list;
 let configuracionPrevia;
@@ -40,7 +40,7 @@ async function materialDemand(f){
  return sku;
 }
 async function reservationsFromDemand(f,sku,workIds){
- const runtime=new pg.Pool(config.db);try{await procesarEventos(runtime,f.id);}finally{await runtime.end();}
+ const runtime=poolRuntime(config);try{await procesarEventos(runtime,f.id);}finally{await runtime.end();}
  const rows=(await owner.query(`SELECT r.id,r.work_id,r.status,r.quantity::text,e.published_at,
   EXISTS(SELECT 1 FROM event_deliveries d WHERE(d.laboratory_id,d.event_id)=(e.laboratory_id,e.id)AND d.consumer='inventory_reservation_consumer') AS consumer_recorded
   FROM stock_reservations r JOIN business_events e ON(e.laboratory_id,e.id)=(r.laboratory_id,r.source_event_id)
@@ -82,7 +82,7 @@ test('R195 cancela una UP sin tocar el trabajo vecino, cotización ni cargo cong
  assert.ok(notice,'aviso dirigido a la clínica');assert.equal(notice.body,'Cancelación individual SINTÉTICA');assert.match(notice.title,/Trabajo cancelado/);
  const last=await post(`/api/v1/captura/ordenes/${f.id}/trabajos/${neighbor.work_id}/cancelacion`,cancellation(f,neighbor,after));assert.equal(last.status,409);assert.equal(last.body.code,'TRANSICION_INVALIDA');
  assert.equal((await owner.query('SELECT status FROM production_units WHERE laboratory_id=$1 AND work_id=$2',[config.labId,neighbor.work_id])).rows[0].status,'en_flujo');
- const api=new pg.Pool(config.db);try{
+ const api=poolRuntime(config);try{
   await assert.rejects(api.query('SELECT public.captura_cancelar_trabajo_vigencia($1,$2,$3,$4,$5,$6)',[config.labId,USERS.admin,randomUUID(),f.id,neighbor.work_id,'Escritura no autorizada']),/NO_AUTORIZADO/);
   await assert.rejects(api.query('UPDATE works SET retired_at=clock_timestamp(),retired_by=$3,retire_reason=$4,retire_operation_id=$5 WHERE laboratory_id=$1 AND id=$2',
    [config.labId,neighbor.work_id,USERS.admin,'Escritura no autorizada',randomUUID()]),/incorporated work content is immutable/);

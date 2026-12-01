@@ -1,11 +1,11 @@
 import {test, before, after} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
-import pg from 'pg';
 import {owner, sesion, nuevaApp, cliente, capturarOrden, aprobarOrden, config} from './helpers.js';
 import {createDispatcher} from '../src/dispatcher.js';
 import {stateTokenSql} from '../src/event-queries.js';
 import {auditarInventario} from '../src/dominio/consistencia-inventario.js';
+import {poolRuntime} from '../src/conexiones.js';
 
 // Etapa 2 de la auditoría técnica del 2026-10-06 («demanda y cuarentena»), sobre PostgreSQL real con los comandos reales:
 //  · H-04 (DAT-01, ARQ-01; AUD-01 de David): la cantidad de un trabajo admite como máximo dos decimales y hasta 8 enteros; lo
@@ -29,7 +29,7 @@ const ZIRCONIO = 'Corona de zirconio · EJEMPLO';
 before(async () => {
   app = await nuevaApp();
   http = cliente(app);
-  runtime = new pg.Pool({...config.db, max: 4});
+  runtime = poolRuntime(config, {max: 4});
   for (const u of ['recepcion', 'coordinador', 'tecnico', 'calidad', 'almacen', 'logistica', 'admin']) S[u] = await sesion(u);
 });
 after(async () => {await app.close(); await runtime.end(); await owner.end();});

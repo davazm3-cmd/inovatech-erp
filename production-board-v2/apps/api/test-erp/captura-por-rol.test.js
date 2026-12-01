@@ -1,8 +1,8 @@
 import test,{before,after} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
-import pg from 'pg';
 import {owner,config,USERS,nuevaApp,cliente,sesion} from './helpers.js';
+import {poolRuntime} from '../src/conexiones.js';
 
 // Captura por rol (David, 2026-10-23; 215): quien tiene `ordenes.crear` por su rol captura para cualquier cliente. Su
 // contexto de recepción nace al listar sus contextos; quitar el rol retira la captura sin tocar el contexto. Sustituye la
@@ -66,7 +66,7 @@ test('captura por rol: un rol sin ordenes.crear no recibe contexto, y la API ya 
  const admin=await sesion('admin');
  const r=await http.post(admin,`/api/v1/configuracion/usuarios/${USERS.almacen}/recepcion-global`,{active:true,reason:'Ya no existe · SINTÉTICO'});
  assert.equal(r.status,404,JSON.stringify(r.body));
- const runtime=new pg.Pool({...config.db,max:1});
+ const runtime=poolRuntime(config, {max:1});
  try{
   // La función comprueba la autoridad en la base aunque se llame directo.
   assert.equal((await runtime.query('SELECT public.capture_ensure_role_reception($1) AS ctx',[USERS.almacen])).rows[0].ctx,null);

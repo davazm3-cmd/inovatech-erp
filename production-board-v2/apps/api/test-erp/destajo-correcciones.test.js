@@ -1,12 +1,12 @@
 import {test, before, after} from 'node:test';
 import assert from 'node:assert/strict';
-import pg from 'pg';
 import {owner, sesion, nuevaApp, cliente, capturarOrden, config, pagosYCostos, USERS} from './helpers.js';
 import {AMBITOS} from '../src/ajustes/destajo.js';
 import {evaluar, conMontos, periodo as cargarPeriodo, calcularPeriodo, enviarRevision, reabrirPeriodo, cancelarPeriodo, abrirPeriodo} from '../src/dominio/destajo.js';
 import * as nomina from '../src/dominio/destajo.js';
 import {runtimePrivilegeDrift} from '../src/database-identity.js';
 import {operacion} from '../src/semillas/_util.js';
+import {poolRuntime} from '../src/conexiones.js';
 
 // Etapa 3 C de la auditoría técnica del 2026-10-06 (migración 062), sobre PostgreSQL real:
 //  · H-08 (REQ-03): con pagar_parcial, un parcial sin unidades da 422 (o queda excluido) y 1 de 3 unidades paga 1/3;
@@ -183,7 +183,7 @@ test('H-08: con pagar_parcial, un parcial sin unidades da 422 (registro, correcc
     });
 
     // Un parcial heredado (sin unidades declaradas, anterior a 062) queda excluido con su motivo, nunca pagado completo.
-    const c = await new pg.Pool(config.db).connect();
+    const c = await poolRuntime(config).connect();
     try {
       let e = evaluar({...HECHO, completeness: 'parcial', units_declared: false}, CFG());
       assert.deepEqual([e.outcome, e.reason], ['excluida', 'PARCIAL_SIN_UNIDADES']);
@@ -388,7 +388,7 @@ test('H-27: el periodo siguiente no repite lo liquidado y la base impide liquida
 
   // El código falla (simulado con el rol del runtime): una corrida del periodo siguiente incluye como pagable lo ya liquidado y
   // se intenta aprobar. La base lo rechaza; la transacción se deshace.
-  const api = new pg.Pool(config.db);
+  const api = poolRuntime(config);
   try {
     await enTransaccion(api, async c => {
       const per = (await c.query('SELECT current_run FROM payroll_periods WHERE laboratory_id=$1 AND id=$2 FOR UPDATE', [lab, p2.id])).rows[0];
@@ -685,7 +685,7 @@ test('H-89 / AUD-16: «Sin redondeo» ya no se acepta y ningún importe a pagar 
   assert.deepEqual([r.status, r.body.code], [422, 'DATOS_INVALIDOS']);
   // DAT-05 (R3): tarifa 123.45 × 1.15 = 141.9675 con penalización del 5.5 % (retrabajo): «exacto» daba 134.1593; ahora 134.16.
   const h = {...HECHO, units: '1', marks: ['penalizacion_retrabajo']};
-  const c = await new pg.Pool(config.db).connect();
+  const c = await poolRuntime(config).connect();
   try {
     let [e] = await conMontos(c, [evaluar(h, CFG({redondeo: 'exacto'}))]);
     assert.deepEqual(e.lines.map(l => l.rounding), ['centavo']);
@@ -715,7 +715,7 @@ test('R31 (AUD-08, migración 063): la base solo admite un pago que nace vigente
   assert.equal((await leerPeriodo(p.id)).periodo.estado, 'aprobado', 'periodo aprobado con pagos pendientes');
   const op = (await owner.query('SELECT opened_by AS actor,opened_operation AS operacion FROM payroll_periods WHERE laboratory_id=$1 AND id=$2', [lab, p.id])).rows[0];
   const desde = await diaMas((await http.get(S.finanzas, '/api/v1/nomina/periodos')).body.ultimo_hasta, 400);
-  const api = new pg.Pool(config.db);
+  const api = poolRuntime(config);
   try {
     // El runtime conserva su INSERT de 025: un pago registrado ya reversado (con fecha futura, como el que devolvería un
     // periodo pagado a aprobado sin reverso real) no entra, ni uno con un solo dato del reverso.

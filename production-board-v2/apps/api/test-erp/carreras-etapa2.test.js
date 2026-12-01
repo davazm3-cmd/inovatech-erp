@@ -1,10 +1,10 @@
 import {test, before, after} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
-import pg from 'pg';
 import {owner, sesion, nuevaApp, cliente, capturarOrden, aprobarOrden, config, esperarBloqueadas, afirmarEsperaEn} from './helpers.js';
 import {createDispatcher} from '../src/dispatcher.js';
 import {reintentosTransitorios} from '../src/commands.js';
+import {poolRuntime} from '../src/conexiones.js';
 
 // Etapa 2 de la auditoría técnica del 2026-10-06, hallazgos bajos de concurrencia, con carreras reales (cada petición con su propia
 // sesión, TRX-04) y la espera afirmada en el candado de negocio:
@@ -24,7 +24,7 @@ const S = {};
 before(async () => {
   app = await nuevaApp();
   http = cliente(app);
-  runtime = new pg.Pool({...config.db, max: 4});
+  runtime = poolRuntime(config, {max: 4});
   for (const u of ['recepcion', 'coordinador', 'tecnico', 'calidad', 'admin']) S[u] = await sesion(u);
 });
 after(async () => {await app.close(); await runtime.end(); await owner.end();});

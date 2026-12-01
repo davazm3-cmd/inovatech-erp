@@ -1,9 +1,9 @@
 import {test, before, after} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
-import pg from 'pg';
 import {owner, sesion, nuevaApp, cliente, capturarOrden, config, pagosYCostos, ALMACEN_PRINCIPAL, esperarBloqueadas, afirmarEsperaEn} from './helpers.js';
 import {createDispatcher} from '../src/dispatcher.js';
+import {poolRuntime} from '../src/conexiones.js';
 
 // Módulo Inventarios (026) sobre PostgreSQL real: permisos por rol, comandos con sus rechazos, idempotencia y las
 // invariantes del libro mayor (el saldo solo cambia por movimientos). Cada prueba crea sus propios datos (sufijo único),
@@ -18,7 +18,7 @@ const codigo = prefijo => `${prefijo}-${sufijo}-${++seq}`;
 before(async () => {
   app = await nuevaApp();
   http = cliente(app);
-  runtime = new pg.Pool(config.db);
+  runtime = poolRuntime(config);
   for (const u of ['admin', 'almacen', 'tecnico', 'lectura', 'recepcion', 'coordinador', 'finanzas', 'calidad', 'logistica']) S[u] = await sesion(u);
   S.almacen2 = await sesion('almacen');   // segunda sesión del mismo usuario para las carreras (TRX-04)
   // DEC-5: en la semilla de desarrollo solo el usuario recepcion tiene el rol «Pagos y costos»; estas pruebas usan los perfiles a los que el administrador del laboratorio

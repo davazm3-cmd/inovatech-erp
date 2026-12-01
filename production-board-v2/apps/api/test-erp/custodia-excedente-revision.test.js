@@ -1,10 +1,10 @@
 import {test, before, after} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
-import pg from 'pg';
 import {owner, sesion, nuevaApp, cliente, capturarOrden, config, ALMACEN_PRINCIPAL} from './helpers.js';
 import {createDispatcher} from '../src/dispatcher.js';
 import {auditarInventario} from '../src/dominio/consistencia-inventario.js';
+import {poolRuntime} from '../src/conexiones.js';
 
 // AUD-109 (David, 2026-10-08; AUD-14 a frente a D20) sobre PostgreSQL real con los comandos reales. La devolución por excedente:
 //  · con consumo registrado en la línea (> 0) se acepta y cierra lo devuelto (como la 074), aunque haya requisito técnico;
@@ -27,7 +27,7 @@ const ok = (r, status = 200) => {assert.equal(r.status, status, JSON.stringify(r
 before(async () => {
   app = await nuevaApp();
   http = cliente(app);
-  runtime = new pg.Pool(config.db);
+  runtime = poolRuntime(config);
   for (const u of ['admin', 'recepcion', 'coordinador', 'tecnico', 'almacen', 'calidad']) S[u] = await sesion(u);
   for (const scope of ['calidad.requisitos_tecnicos', 'inventario.reutilizacion']) previos[scope] = (await http.get(S.admin, `/api/v1/configuracion/ajustes/${scope}`)).body.payload;
 });

@@ -1,8 +1,8 @@
 import {test, before, after} from 'node:test';
 import assert from 'node:assert/strict';
-import pg from 'pg';
 import {randomUUID} from 'node:crypto';
 import {owner, sesion, nuevaApp, cliente, capturarOrden, config} from './helpers.js';
+import {poolRuntime} from '../src/conexiones.js';
 
 // Módulo Dentistas (CRM) contra PostgreSQL real: lecturas con permiso del módulo, economía solo con permiso, alta y
 // edición de clínicas y doctores por las funciones controladas crm_*, transiciones configuradas (repetidas en la base),
@@ -254,7 +254,7 @@ test('edición y estado: revisión optimista, transiciones configuradas y regla 
   assert.equal((await owner.query("SELECT count(*)::int AS n FROM notifications WHERE laboratory_id=$1 AND kind='cliente.estado' AND entity_id=$2", [lab, id])).rows[0].n, 1);
 
   // La base repite la regla para el runtime: un UPDATE directo fuera de la configuración se rechaza.
-  const runtime = new pg.Pool(config.db);
+  const runtime = poolRuntime(config);
   try {
     await assert.rejects(runtime.query("UPDATE customer_profiles SET status='prospecto',revision=revision+1 WHERE laboratory_id=$1 AND customer_id=$2", [lab, id]),
       /TRANSICION_INVALIDA/);

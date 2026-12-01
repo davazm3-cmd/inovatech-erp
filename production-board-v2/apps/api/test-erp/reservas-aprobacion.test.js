@@ -1,11 +1,11 @@
 import {test, before, after} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
-import pg from 'pg';
 import {owner, sesion, nuevaApp, cliente, capturarOrden, config, ALMACEN_PRINCIPAL} from './helpers.js';
 import {createDispatcher} from '../src/dispatcher.js';
 import {auditarInventario} from '../src/dominio/consistencia-inventario.js';
 import {operacion, sid, FINANZAS_ID} from '../src/semillas/_util.js';
+import {poolRuntime} from '../src/conexiones.js';
 
 // Bloque 3 de la fase 17 (decisiones de David del 2026-10-04; migración 048), sobre PostgreSQL real con los comandos reales:
 //  · D1: la reserva nace al aprobar la orden; antes, su demanda queda congelada y visible sin comprometer existencia.
@@ -25,7 +25,7 @@ const ZIRCONIO = 'Corona de zirconio · EJEMPLO', CARILLA = 'Carilla de porcelan
 before(async () => {
   app = await nuevaApp();
   http = cliente(app);
-  runtime = new pg.Pool(config.db);
+  runtime = poolRuntime(config);
   for (const u of ['recepcion', 'coordinador', 'almacen', 'calidad', 'finanzas', 'admin']) S[u] = await sesion(u);
 });
 after(async () => {await app.close(); await runtime.end(); await owner.end();});

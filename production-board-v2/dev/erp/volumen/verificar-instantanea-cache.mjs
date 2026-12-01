@@ -9,13 +9,14 @@ import {config,owner} from '../../../apps/api/test-erp/helpers.js';
 import {incluyeDatos} from '../../../apps/api/src/dominio/salud-cache.js';
 import {evaluarInstantaneasCache} from '../../../apps/api/src/dominio/instantanea-cache.js';
 import {exigirBaseDePrueba} from './comun.mjs';
+import {poolRuntime} from '../../../apps/api/src/conexiones.js';
 
 const CHANGE_SQL=`SELECT
  EXISTS(SELECT 1 FROM public.health_changes WHERE laboratory_id=$1 AND instance_started=pg_postmaster_start_time()
    AND transaction_id>=pg_snapshot_xmax($2::pg_snapshot))
  OR EXISTS(SELECT 1 FROM pg_snapshot_xip($2::pg_snapshot) x JOIN public.health_changes h ON h.transaction_id=x
    WHERE h.laboratory_id=$1 AND h.instance_started=pg_postmaster_start_time()) AS cambio`;
-const pool=new pg.Pool(config.db),connections=[],cases=[];
+const pool=poolRuntime(config),connections=[],cases=[];
 const ids=Array.from({length:3},()=>randomUUID());
 const report={base:config.db.database,fecha:new Date().toISOString(),protocolo:'Oráculo funcional PostgreSQL, no medición HTTP; usuarios sintéticos del arnés',predicado_commit_tardio:CHANGE_SQL,
  fuente_helper_sha256:createHash('sha256').update(readFileSync(new URL('../../../apps/api/src/dominio/instantanea-cache.js',import.meta.url))).digest('hex'),cases};

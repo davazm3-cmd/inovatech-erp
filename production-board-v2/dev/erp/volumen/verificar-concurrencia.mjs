@@ -25,6 +25,7 @@ import {HORARIO_COPIA,RUTAS_SONDEO,INTERVALO_SONDEO_MS,ROL_ESCRITURA,crearEscrit
 import {LECTURA_TRAS_ESCRIBIR,edadFoto,listaDe,resumenFrescura} from './frescura-listas.mjs';
 import {evaluarUsoReal} from './aceptacion-uso-real.mjs';
 import {validarForma,evaluarContraste,toleranciaCapturas,SQL_ORDENES_A_LA_HORA,DIAS_VENTANA_ORDENES} from './contenido-uso-real.mjs';
+import {poolRuntime} from '../../../apps/api/src/conexiones.js';
 const arg=(key,def)=>{const i=process.argv.indexOf(key);return i<0?def:process.argv[i+1];};
 // --usuarios N: actores simultáneos (20 por omisión, el protocolo P6/P7).
 const USUARIOS=Number(arg('--usuarios','20'));
@@ -113,7 +114,7 @@ Object.assign(report.fuentes,Object.fromEntries(files(shared).map(p=>['shared/'+
 const web=fileURLToPath(new URL('../../../apps/web/src/',import.meta.url));
 Object.assign(report.fuentes,Object.fromEntries(files(web).map(p=>['web/'+relative(web,p),createHash('sha256').update(readFileSync(p)).digest('hex')])));
 if(process.argv.includes('--preparar-cola')){
-  const runtime=new pg.Pool(config.db),errores=[],dispatcher=createDispatcher(runtime,config,{onError:e=>errores.push(e.code??e.message)});runtime.on('error',e=>errores.push(e.code??e.message));
+  const runtime=poolRuntime(config),errores=[],dispatcher=createDispatcher(runtime,config,{onError:e=>errores.push(e.code??e.message)});runtime.on('error',e=>errores.push(e.code??e.message));
   const start=performance.now(),totales={events:0,published:0,failed:0,quarantined:0};
   try{for(let i=0;i<1000;i++){const s=await dispatcher.tick();for(const k of Object.keys(totales))totales[k]+=s[k];
     if(s.failed||s.quarantined||errores.length)throw Error('La preparación del outbox produjo errores');
