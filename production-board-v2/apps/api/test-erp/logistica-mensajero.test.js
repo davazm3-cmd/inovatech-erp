@@ -166,6 +166,7 @@ test('el mensajero entrega con evidencia y registra el cobro, que queda en custo
   assert.equal((await owner.query('SELECT count(*)::int AS n FROM payments WHERE laboratory_id=$1 AND created_at>now()-interval \'1 minute\'', [config.labId])).rows[0].n, 0, 'el cobro no es un pago');
   // El flujo de Caja que ya existe: la custodia la entrega Logística y la recibe Finanzas; el mensajero no toca la caja.
   assert.equal((await http.get(S.mensajero, `${L}/caja`)).status, 403);
+  assert.ok(!JSON.stringify(ok(await http.get(S.mensajero, `${L}/mensajero`))).includes('saldo'), 'el mensajero no ve el saldo esperado de la orden');
   const custodia = (await owner.query('SELECT id,revision::text FROM logistics_cash_custody WHERE laboratory_id=$1 AND folio=$2', [config.labId, r.cash_folio])).rows[0];
   assert.equal((await http.post(S.mensajero, `${L}/caja/${custodia.id}/entrega`, {expected_revision: custodia.revision})).status, 403);
   ok(await http.post(S.logistica, `${L}/caja/${custodia.id}/entrega`, {expected_revision: custodia.revision}));

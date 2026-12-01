@@ -6,6 +6,7 @@ import {enviarCsv} from '../inventarios/exportaciones.js';
 import {LEER, MENSAJERO, CAJA_LEER, FINANZAS, OPERAR, CAJA, CONFIGURAR, puede, idParam, ajusteOpcional, hoy, cargarEnvios, preparacion, etapaEnvio,
   siguienteAccion, custodioDe, sinSalir, resguardoDe} from './base.js';
 import {leerCalendarioPlazos} from '../../dominio/captura-fechas.js';
+import {SALDOS_CTE} from '../../dominio/finanzas.js';
 import {resguardoVencido, UMBRAL_RESGUARDO_HORAS} from './horas-habiles.js';
 
 // Lecturas del módulo Logística. Todas con alcance laboratorio (logistica.leer); la caja exige logistica.caja o
@@ -645,7 +646,7 @@ export function registrarLecturas({read, config}) {
   // efectivo esté conciliado).
   read('/api/v1/logistica/caja', CAJA_LEER, async (c, req, auth) => {
     const q = parse(z.strictObject({estado: z.enum(['en_custodia', 'entregado', 'recibido', 'diferencia', 'conciliado']).optional()}), req.query ?? {});
-    const items = (await c.query(`SELECT x.id,x.folio,x.customer_id,cu.display_name AS customer_name,oa.folio AS order_folio,s.code AS shipment_code,d.code AS dispatch_code,
+    const items = (await c.query(`SELECT x.id,x.folio,x.customer_id,x.order_id,cu.display_name AS customer_name,oa.folio AS order_folio,s.code AS shipment_code,d.code AS dispatch_code,
       x.courier_staff_id,sm.display_name AS courier,x.amount::text AS amount,x.method,x.receipt_reference,x.note,${isoText('x.collected_at')} AS collected_at,
       rb.display_name AS recorded_by,x.status,${isoText('x.handed_over_at')} AS handed_over_at,hb.display_name AS handed_over_by,x.handed_over_by AS handed_over_by_id,
       x.handover_note,${isoText('x.received_at')} AS received_at,vb.display_name AS received_by,x.counted_amount::text AS counted_amount,
@@ -666,7 +667,24 @@ export function registrarLecturas({read, config}) {
       coalesce(sum(counted_amount-amount) FILTER (WHERE counted_amount IS NOT NULL),0)::text AS diferencias,
       count(*) FILTER (WHERE status='diferencia')::int AS con_diferencia
       FROM logistics_cash_custody WHERE laboratory_id=$1`, [config.labId])).rows[0];
-    for (const it of items) it.es_mio = it.handed_over_by_id === auth.user_id;
+    // DV-1201-06 (David, 2026-12-01): saldo esperado de la orden del cobro, solo para mostrar junto al monto registrado.
+    // Es el saldo vigente de sus cargos (SALDOS_CTE de Finanzas, el mismo de cuentas por cobrar); no bloquea ni rechaza nada.
+    // Sin orden o sin cargos de la orden no hay saldo (null). Solo lo ve quien ya ve Caja: esta lectura exige CAJA_LEER.
+    const ordenes = [...new Set(items.map(it => it.order_id).filter(Boolean))];
+    const saldos = new Map(ordenes.length ? (await c.query(`WITH ${SALDOS_CTE} SELECT s.order_id,sum(s.balance)::numeric(14,2)::text AS saldo FROM saldos s
+      WHERE s.order_id=ANY($2::uuid[]) GROUP BY s.order_id`, [config.labId, ordenes])).rows.map(r => [r.order_id, r.saldo]) : []);
+    for (const it of items) {
+      it.es_mio = it.handed_over_by_id === auth.user_id;
+      it.saldo_esperado = it.order_id ? saldos.get(it.order_id) ?? null : null;
+      it.diferencia_saldo = null;
+    }
+    // Diferencia (monto − saldo) en numeric, en una sola consulta para todas las filas con saldo.
+    const conSaldo = items.filter(it => it.saldo_esperado !== null);
+    if (conSaldo.length) {
+      const dif = (await c.query('SELECT (a-b)::numeric(14,2)::text AS d FROM unnest($1::numeric[],$2::numeric[]) WITH ORDINALITY AS t(a,b,n) ORDER BY n',
+        [conSaldo.map(it => it.amount), conSaldo.map(it => it.saldo_esperado)])).rows;
+      conSaldo.forEach((it, i) => { it.diferencia_saldo = dif[i].d; });
+    }
     return {items, totales: tot, permisos: {registrar: puede(auth, CAJA), entregar: puede(auth, CAJA), recibir: puede(auth, FINANZAS), conciliar: puede(auth, FINANZAS), reabrir: puede(auth, FINANZAS)}};
   });
 
