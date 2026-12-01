@@ -2,10 +2,11 @@ import {test, before, after} from 'node:test';
 import assert from 'node:assert/strict';
 import pg from 'pg';
 import {owner, config, nuevaApp, cliente, sesion} from './helpers.js';
+import {dbConLaboratorio} from '../src/conexiones.js';
 import {exigirBaseDePrueba} from '../../../dev/erp/volumen/comun.mjs';
 
 // RLS etapa 1 (DV-1130-04 y DV-1201-05, migración 242): toda conexión del rol runtime que abre la API lleva fijado el
-// laboratorio de la instalación en `innovatech.laboratory_id` (conexiones.js, fijarLaboratorio), y public.laboratorio_sesion()
+// laboratorio de la instalación en `innovatech.laboratory_id` (conexiones.js, dbConLaboratorio, en el paquete de arranque), y public.laboratorio_sesion()
 // lo devuelve o falla cerrado (NULL). Aquí no se enciende RLS en ninguna tabla.
 // Se recogen los pools que crea createApp (principal, auxiliar de Salud, refrescadores) y se comprueba la variable en cada uno.
 const VAR = "SELECT current_setting('innovatech.laboratory_id',true) AS valor, public.laboratorio_sesion()::text AS funcion";
@@ -45,7 +46,7 @@ test('laboratorio_sesion falla cerrado: sin variable, vacía o inválida devuelv
   const sin = new PoolOriginal({...config.db, max: 1});   // conexión del rol runtime sin pasar por la API: no trae variable
   try {
     assert.deepEqual((await sin.query(VAR)).rows[0], {valor: null, funcion: null});
-    for (const v of ['', '   ', 'todos', '*', 'no-es-uuid', `${config.labId}' OR 1=1`, `${config.labId}x`]) {
+    for (const v of ['', '   ', 'todos', '*', 'no-es-uuid', `${config.labId}' OR 1=1`, `${config.labId}x`, `${config.labId}\n`, `${config.labId} `]) {
       await sin.query("SELECT set_config('innovatech.laboratory_id',$1,false)", [v]);
       assert.equal((await sin.query('SELECT public.laboratorio_sesion() AS f')).rows[0].f, null, `valor ${JSON.stringify(v)}`);
     }
@@ -55,4 +56,13 @@ test('laboratorio_sesion falla cerrado: sin variable, vacía o inválida devuelv
     await sin.query("SELECT set_config('innovatech.laboratory_id','',false)");
     assert.equal((await sin.query('SELECT count(*)::int AS n FROM users WHERE laboratory_id=public.laboratorio_sesion()')).rows[0].n, 0);
   } finally {await sin.end();}
+});
+
+test('dbConLaboratorio solo acepta un UUID y lo pone en las opciones de arranque de la conexión', () => {
+  for (const v of [undefined, null, '', 'no-es-uuid', 'todos', `${config.labId}\n`, `${config.labId}' OR 1=1`, 42, `${config.labId} -c role=postgres`]) {
+    assert.throws(() => dbConLaboratorio(config.db, v), TypeError, `valor ${JSON.stringify(v)}`);
+  }
+  const db = dbConLaboratorio({...config.db, options: '-c jit=off'}, config.labId);
+  assert.equal(db.options, `-c jit=off -c innovatech.laboratory_id=${config.labId}`);
+  assert.equal(dbConLaboratorio({host: 'x'}, config.labId).options, `-c innovatech.laboratory_id=${config.labId}`);
 });

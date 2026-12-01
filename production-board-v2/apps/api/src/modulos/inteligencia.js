@@ -1,6 +1,6 @@
 import {randomUUID} from 'node:crypto';
 import pg from 'pg';
-import {vigilarConexiones,fijarLaboratorio} from '../conexiones.js';
+import {vigilarConexiones,dbConLaboratorio} from '../conexiones.js';
 import {z} from 'zod';
 import {ApiError, authFor} from '../security.js';
 import {parse, uuid} from '../contracts.js';
@@ -157,7 +157,7 @@ class LecturaPendiente extends Error {}
 
 export async function registrar({app, pool, config}) {
   const command = commandRoute(app, pool, config);
-  const auxiliarSalud=fijarLaboratorio(vigilarConexiones(new pg.Pool({...config.db,max:1,min:0})),config.labId);
+  const auxiliarSalud=vigilarConexiones(new pg.Pool({...dbConLaboratorio(config.db,config.labId),max:1,min:0}));
   app.addHook('onClose',async()=>{await auxiliarSalud.end();});
   // Refrescable (sprint 4a): la auditoría depende solo del laboratorio; el refrescador de lecturas la produce al arrancar.
   // Con la frescura de los reportes (P7 frescura) no se rehace tras cada COMMIT; Salud la lee exacta al calcular su foto.

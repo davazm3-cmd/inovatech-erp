@@ -24,17 +24,14 @@ export function vigilarConexiones(pool, registrar = registrarError) {
 // RLS (DV-1130-04 y DV-1201-05, etapa 1): cada conexión del rol runtime lleva fijado el laboratorio de la instalación en la
 // variable de sesión `innovatech.laboratory_id`, que lee public.laboratorio_sesion() (migración 242) y usarán las políticas
 // de la etapa 2. El valor es config.labId, resuelto y validado en el servidor por resolverLaboratorio (laboratorio.js) a
-// partir de laboratory_context: nunca viene del navegador. Se fija en el evento `connect` con set_config(...,false) (vale
-// para toda la sesión), así que ninguna consulta lo repite. Si el id no es un UUID se lanza el error al crear el pool
-// (falla cerrado). Si la sentencia fallara, la conexión queda sin variable y la función devuelve NULL: no ve filas.
+// partir de laboratory_context: nunca viene del navegador. Se fija en el paquete de arranque de la conexión
+// (`options: '-c innovatech.laboratory_id=<uuid>'`): es atómico, no hay una sentencia aparte que pueda fallar ni una ventana
+// entre conectar y fijar. Si el id no es un UUID se lanza el error al armar la configuración del pool (falla cerrado).
+// Limitación: la variable la puede cambiar la propia sesión del rol; RLS protege contra filtros olvidados, no contra SQL arbitrario.
 const UUID_LAB = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-export function fijarLaboratorio(pool, labId, registrar = registrarError) {
-  if (typeof labId !== 'string' || !UUID_LAB.test(labId)) throw new TypeError('fijarLaboratorio: laboratorio no resuelto en el servidor');
-  pool.on('connect', c => {
-    // Va en la cola del cliente antes de cualquier consulta del pool: no hay una consulta de negocio sin la variable.
-    c.query("SELECT set_config('innovatech.laboratory_id',$1,false)", [labId]).catch(e => registrar('pg-laboratorio-sesion', e));
-  });
-  return pool;
+export function dbConLaboratorio(db, labId) {
+  if (typeof labId !== 'string' || !UUID_LAB.test(labId)) throw new TypeError('dbConLaboratorio: laboratorio no resuelto en el servidor');
+  return {...db, options: `${db.options ? `${db.options} ` : ''}-c innovatech.laboratory_id=${labId}`};
 }
 
 // Conexiones calientes (ajuste técnico de §13.17, sin cambiar pool.max ni connectionTimeoutMillis): una conexión nueva de
