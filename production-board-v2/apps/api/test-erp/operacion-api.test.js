@@ -39,8 +39,8 @@ test('H-17 · sin proveedor OIDC la API arranca: la sesión vigente funciona y /
   assert.deepEqual([salud.statusCode, salud.json()], [200, {estado: 'ok', base: 'ok', proveedor_identidad: 'no_disponible'}]);
   assert.ok(lineas.some(l => l.evento === 'proveedor_identidad_no_disponible'), 'el fallo de descubrimiento queda en el registro');
   // Salir sin proveedor: la sesión local se cierra igual y se vuelve al inicio.
-  const salir = await app.inject({url: '/auth/salir', headers: con(s)});
-  assert.deepEqual([salir.statusCode, salir.headers.location], [302, '/']);
+  const salir = await app.inject({method: 'POST', url: '/auth/salir', headers: {...con(s), origin: config.origin, 'x-csrf-token': s.csrf}});
+  assert.deepEqual([salir.statusCode, salir.json()], [200, {url: '/'}]);
   assert.equal((await app.inject({url: '/api/v1/session', headers: con(s)})).statusCode, 401);
 });
 
@@ -164,13 +164,26 @@ test('H-33 · cabeceras de seguridad en las respuestas de la API (HSTS solo en p
   }
 });
 
-test('SEG-09 · /auth/salir cierra la sesión local aunque no se haya llamado a /auth/logout', async () => {
+test('SEG-09 · POST /auth/salir exige CSRF y cierra la sesión local; el GET ya no la revoca', async () => {
   const app = await nuevaApp();
   abiertas.push(app);
   const s = await sesion('tecnico');
   assert.equal((await app.inject({url: '/api/v1/session', headers: con(s)})).statusCode, 200);
-  const salir = await app.inject({url: '/auth/salir', headers: con(s)});
-  assert.equal(salir.statusCode, 302);
+  // Sin Origin ni token, o desde otro origen: 403 y la sesión sigue viva.
+  const sin = await app.inject({method: 'POST', url: '/auth/salir', headers: con(s)});
+  assert.deepEqual([sin.statusCode, sin.json().code], [403, 'CSRF_INVALIDO']);
+  const ajeno = await app.inject({method: 'POST', url: '/auth/salir', headers: {...con(s), origin: 'http://evil.example', 'x-csrf-token': s.csrf}});
+  assert.deepEqual([ajeno.statusCode, ajeno.json().code], [403, 'CSRF_INVALIDO']);
+  // El GET no cambia estado: redirige a la pantalla de cierre del proveedor y la cookie sigue sirviendo.
+  const get = await app.inject({url: '/auth/salir', headers: con(s)});
+  assert.equal(get.statusCode, 302);
+  assert.doesNotMatch(String(get.headers['set-cookie'] ?? ''), /innovatech_session=;/);
+  assert.equal((await app.inject({url: '/api/v1/session', headers: con(s)})).statusCode, 200, 'el GET no revoca');
+  assert.equal((await owner.query('SELECT revoked FROM sessions WHERE token_hash=$1', [digest(s.token)])).rows[0].revoked, false);
+  // Con CSRF cierra la sesión y entrega la dirección del proveedor.
+  const salir = await app.inject({method: 'POST', url: '/auth/salir', headers: {...con(s), origin: config.origin, 'x-csrf-token': s.csrf}});
+  assert.equal(salir.statusCode, 200);
+  assert.equal(typeof salir.json().url, 'string');
   assert.match(String(salir.headers['set-cookie']), /innovatech_session=;/);
   assert.equal((await app.inject({url: '/api/v1/session', headers: con(s)})).statusCode, 401, 'la cookie anterior ya no sirve');
   assert.equal((await owner.query('SELECT revoked FROM sessions WHERE token_hash=$1', [digest(s.token)])).rows[0].revoked, true);

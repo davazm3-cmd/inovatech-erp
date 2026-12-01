@@ -44,7 +44,7 @@ Completada 2026-11-27: lectura completa y contraste con 11-27. Rutas relativas a
 - [ ] Sin prueba hallada de `apps/web/src/lib/session.jsx` ni de `apps/web/src/lib/api.js`.
 - [ ] `apps/api/src/oidc.js:90` lee `config.oidcTimeoutPeticionSegundos`, que no existe.
 - [ ] Comentarios obsoletos en `apps/api/src/app.js:141`, `apps/api/src/laboratorio.js:1-2` y `apps/api/src/config.js:6`.
-- [ ] `GET /auth/salir` cambia estado sin CSRF (`apps/api/src/oidc.js:280-294`).
+- [x] `GET /auth/salir` cambiaba estado sin CSRF: ahora es `POST /auth/salir` con CSRF (DV-1130-02).
 - [ ] El planificador acepta `encendido=true` sin frecuencia (`apps/api/src/planificador.js:154-203`).
 - [ ] Un error de lógica de una petición sale como 503 `SERVICIO_NO_DISPONIBLE` (`apps/api/src/app.js:156`, `:169`).
 - [ ] La migración 078 mezcla tres temas (`apps/api/migrations/078_usuario_sistema_tareas_excedente_cxp.sql`).

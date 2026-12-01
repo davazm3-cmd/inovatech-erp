@@ -282,13 +282,20 @@ export async function registerOidc(app,pool,config,{proveedor=proveedorOidc(conf
   await pool.query('UPDATE sessions SET revoked=true WHERE token_hash=$1',[auth.token_hash]);
   return reply.clearCookie('innovatech_session',cookieOptions).code(204).send();
  });
- // Salir (SEG-09): cierra SIEMPRE la sesión local de este navegador y después la del proveedor de identidad (sin esto,
- // «Iniciar sesión» reabriría la misma cuenta por SSO y no se podría cambiar de usuario). Keycloak pide confirmar porque no
- // se conserva el id_token. Si el proveedor no responde, la sesión local queda cerrada igual y se vuelve al inicio.
- app.get('/auth/salir',{config:{acceso:{publica:'cierre de sesión en el proveedor de identidad'}}},async(req,reply)=>{
-  const t=req.cookies.innovatech_session;
-  if(t) await pool.query('UPDATE sessions SET revoked=true WHERE token_hash=$1 AND NOT revoked',[digest(t)]);
+ // Salir (SEG-09, DV-1130-02): POST con sesión, Origin y X-CSRF-Token. Cierra la sesión local de este navegador y responde
+ // {url} con la dirección de cierre del proveedor de identidad; la web navega a ella (sin esto, «Iniciar sesión» reabriría
+ // la misma cuenta por SSO y no se podría cambiar de usuario). Keycloak pide confirmar porque no se conserva el id_token.
+ // Si el proveedor no responde, la sesión local queda cerrada igual y la url es «/».
+ app.post('/auth/salir',{config:{acceso:{sesion:'la propia sesión, con CSRF'}}},async(req,reply)=>{
+  const auth=await authFor(pool,config,req.cookies.innovatech_session);csrf(req,auth,config);
+  await pool.query('UPDATE sessions SET revoked=true WHERE token_hash=$1',[auth.token_hash]);
   reply.clearCookie('innovatech_session',cookieOptions);
+  const client=proveedor.actual()??await proveedor.obtener().catch(()=>null);
+  return {url:client?proveedor.urlCierre(client,{post_logout_redirect_uri:`${config.origin}/`}).href:'/'};
+ });
+ // El GET ya no cambia estado: no revoca la sesión local; solo lleva a la pantalla de cierre del proveedor (la usan el aviso
+ // «Esa cuenta ya tiene acceso» y la web cuando la sesión ya venció). Cerrar la sesión local exige el POST anterior.
+ app.get('/auth/salir',{config:{acceso:{publica:'pantalla de cierre del proveedor de identidad; no cambia estado local'}}},async(req,reply)=>{
   const client=proveedor.actual()??await proveedor.obtener().catch(()=>null);
   return reply.redirect(client?proveedor.urlCierre(client,{post_logout_redirect_uri:`${config.origin}/`}).href:'/');
  });

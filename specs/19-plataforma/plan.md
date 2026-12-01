@@ -35,7 +35,8 @@ Las rutas son relativas a `production-board-v2/` (por ejemplo `apps/api/src/app.
 | `/api/v1/session` | GET | sí | usuario, permisos, `csrf_token`, capacidades; no es atómico (`apps/api/src/app.js:182`) |
 | `/auth/login`, retorno, `/auth/invitacion` | GET/POST | no | flujo OIDC con PKCE y código de invitación de 43 caracteres (`apps/api/src/oidc.js:155-278`) |
 | `/auth/logout` | POST | sí + CSRF | 204 (`apps/api/src/oidc.js:280-294`) |
-| `/auth/salir` | GET | sí | revoca por GET sin CSRF y redirige al proveedor (`apps/api/src/oidc.js:280-294`) |
+| `/auth/salir` | POST | no (sesión + CSRF) | revoca la sesión y responde `{url}` del proveedor (DV-1130-02) |
+| `/auth/salir` | GET | sí | solo redirige a la pantalla de cierre del proveedor; no revoca |
 | `/api/v1/cuenta/sesiones/cierre` | POST | sí | revoca las demás sesiones del ERP, no las del proveedor (`apps/api/src/modulos/cuenta.js:113-123`) |
 | Planificador (lectura y ajuste) | GET/POST | sí | `configuracion.leer` y `configuracion.gestionar` (`apps/api/src/planificador.js:154-203`) |
 | Alta y contextos de orden | GET | según ruta | `/api/v1/alta/solicitantes`, `/api/v1/alta/catalogo`, `/api/v1/order-contexts`; su detalle es de Captura y Órdenes |

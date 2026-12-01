@@ -8,3 +8,14 @@ export function instalarSalidaSesion() {
 }
 
 export function marcarCierreSesion(activo = true) { cerrando = activo; }
+
+// Salir (DV-1130-02): POST /auth/salir con el token CSRF cierra la sesión local y responde la dirección de cierre del
+// proveedor de identidad. Devuelve a dónde navegar. Con la sesión ya vencida (401) va a la pantalla de cierre del proveedor
+// (GET /auth/salir, que no cambia estado); con cualquier otro fallo, al inicio.
+export async function cerrarSesionYProveedor(csrfToken) {
+  try {
+    const r = await fetch('/auth/salir', { method: 'POST', credentials: 'same-origin', headers: { 'X-CSRF-Token': csrfToken ?? '' } });
+    if (r.ok) { const { url } = await r.json(); if (typeof url === 'string' && url) return url; }
+    return r.status === 401 ? '/auth/salir' : '/';
+  } catch { return '/'; }
+}

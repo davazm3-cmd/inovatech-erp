@@ -64,6 +64,17 @@ try {
     const e = await rafaga(6, '/api/v1/archivos', {method: 'POST', ip: '203.0.113.20', body: 'x'});
     assert.ok(e.slice(0, 4).every(s => s !== 429), `primeros: ${e}`); assert.equal(e[4], 429, `estados: ${e}`);
   });
+  await caso('subida de Captura: cuerpo de 1 MB no recibe 413 y el 5.º recibe 429', async () => {
+    const ruta = '/api/v1/captura/preparaciones/00000000-0000-4000-8000-000000000000/archivos';
+    const e = await rafaga(6, ruta, {method: 'POST', ip: '203.0.113.50', body: 'x'.repeat(1024 * 1024)});
+    assert.ok(e.slice(0, 4).every(s => s !== 429 && s !== 413), `primeros: ${e}`); assert.equal(e[4], 429, `estados: ${e}`);
+  });
+  await caso('otra ruta de Captura sigue con tope de 256 KB y sin límite por IP', async () => {
+    const ruta = '/api/v1/captura/preparaciones/00000000-0000-4000-8000-000000000000/otra';
+    assert.deepEqual(await rafaga(1, ruta, {method: 'POST', ip: '203.0.113.60', body: 'x'.repeat(1024 * 1024)}), [413]);
+    const e = await rafaga(8, ruta, {method: 'POST', ip: '203.0.113.61', body: 'x'});
+    assert.ok(e.every(s => s !== 429), `estados: ${e}`);
+  });
   await caso('invitación: 4 pasan y el 5.º recibe 429', async () => {
     const e = await rafaga(6, '/auth/invitacion', {method: 'POST', ip: '203.0.113.30', body: 'x'});
     assert.ok(e.slice(0, 4).every(s => s !== 429), `primeros: ${e}`); assert.equal(e[4], 429, `estados: ${e}`);
