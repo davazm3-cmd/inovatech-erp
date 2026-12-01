@@ -196,6 +196,11 @@ test('el mensajero recibe 403 en cualquier otro módulo y en lo demás de Logís
     '/api/v1/configuracion/auditoria', '/api/v1/dentistas/resumen', '/api/v1/equipos/alertas']) {
     assert.equal((await http.get(S.mensajero, url)).status, 403, url);
   }
+  // Lecturas que antes pedían «algún permiso» o logistica.leer: lista de usuarios, detalle de envío, bultos (custodia), manifiesto y caja.
+  assert.equal((await http.get(S.mensajero, '/api/v1/usuarios-activos')).status, 403, '/usuarios-activos');
+  for (const url of [`/envios/${randomUUID()}`, `/custodia/bultos/${randomUUID()}/eventos`, '/manifiesto', `/caja/${randomUUID()}/pagos-candidatos`, `/recolecciones/${randomUUID()}/ordenes-candidatas`]) {
+    assert.equal((await http.get(S.mensajero, `${L}${url}`)).status, 403, url);
+  }
   const customer = (await owner.query("SELECT customer_id FROM customer_profiles WHERE laboratory_id=$1 AND code='CLN-001'", [config.labId])).rows[0].customer_id;
   assert.equal((await http.post(S.mensajero, `${L}/caja`, {customer_id: customer, courier_staff_id: randomUUID(), amount: '10.00'})).status, 403);
   assert.equal((await http.post(S.mensajero, `${L}/envios`, {unit_ids: [randomUUID()]})).status, 403);
@@ -206,4 +211,105 @@ test('el mensajero recibe 403 en cualquier otro módulo y en lo demás de Logís
   const params = new URLSearchParams({entidad: 'recoleccion', id: e.shipmentId, nombre: 'f.png', visibilidad: 'interna'});
   const r = await http.raw(S.mensajero, {method: 'POST', url: `/api/v1/archivos?${params}`, payload: PNG, headers: {'content-type': 'application/octet-stream', 'idempotency-key': randomUUID()}});
   assert.equal(r.status, 403);
+});
+
+// ── Cuentas de prueba con permisos a la medida (sin tocar las de fábrica) ──────────────────────────────────────────
+async function cuentaConPermisos(etiqueta, permisos, {mensajeria = false, activo = true} = {}) {
+  const userId = randomUUID(), roleId = randomUUID();
+  await owner.query('INSERT INTO users(laboratory_id,id,display_name) VALUES($1,$2,$3)', [config.labId, userId, `${etiqueta} (prueba)`]);
+  await owner.query('INSERT INTO roles(laboratory_id,id,label) VALUES($1,$2,$3)', [config.labId, roleId, `${etiqueta} ${userId.slice(0, 8)} (prueba)`]);
+  for (const p of permisos) {
+    await owner.query("INSERT INTO role_permissions(id,laboratory_id,role_id,permission,scope,dentist_id) VALUES($1,$2,$3,$4,'laboratorio',NULL)", [randomUUID(), config.labId, roleId, p]);
+  }
+  await owner.query('INSERT INTO user_roles(laboratory_id,user_id,role_id) VALUES($1,$2,$3)', [config.labId, userId, roleId]);
+  let staffId = null;
+  if (mensajeria) {
+    staffId = randomUUID();
+    await owner.query(`INSERT INTO staff_members(laboratory_id,id,user_id,employee_code,display_name,operational_roles,active) VALUES($1,$2,$3,$4,$5,ARRAY['mensajero'],$6)`,
+      [config.labId, staffId, userId, `T${userId.slice(0, 6)}`, `${etiqueta} (prueba)`, activo]);
+  }
+  return {sesion: await sesion(userId), userId, staffId};
+}
+async function archivoDeEvidencia(shipmentId) {
+  const r = await subirEvidencia(shipmentId, S.logistica);
+  assert.equal(r.status, 201, JSON.stringify(r.body));
+  return r.body.attachment_id;
+}
+
+test('mensajero sin personal ligado: lista vacía y 404 al operar; con el personal dado de baja, 404', async () => {
+  const sin = await cuentaConPermisos('Mensajero sin personal', ['logistica.mensajero']);
+  const v = ok(await http.get(sin.sesion, `${L}/mensajero`));
+  assert.equal(v.solo_propio, true);
+  assert.equal(v.courier ?? null, null);
+  assert.deepEqual(v.rutas, []);
+  const e = await envioListo('CLN-003');
+  await rutaPublicada([e.shipmentId], {empleado: 'MEN-02'});
+  await cargar(e.shipmentId);
+  const s = await envio(e.shipmentId);
+  assert.equal((await http.post(sin.sesion, `${L}/envios/${e.shipmentId}/entrega`, {expected_revision: s.revision, received_by: 'X'})).status, 404);
+  assert.equal((await http.post(sin.sesion, `${L}/envios/${e.shipmentId}/devolucion`, {expected_revision: s.revision, motivo: 'x'})).status, 404);
+  assert.equal((await subirEvidencia(e.shipmentId, sin.sesion)).status, 404);
+
+  // Personal ligado que luego se da de baja: su ruta ya no es suya (404), aunque la ruta siga publicada.
+  const baja = await cuentaConPermisos('Mensajero de baja', ['logistica.mensajero'], {mensajeria: true});
+  const e2 = await envioListo('CLN-003');
+  const ru = await rutaPublicada([e2.shipmentId], {empleado: `T${baja.userId.slice(0, 6)}`});
+  assert.equal(ru.courier, baja.staffId);
+  await cargar(e2.shipmentId);
+  const s2 = await envio(e2.shipmentId);
+  assert.equal((await subirEvidencia(e2.shipmentId, baja.sesion)).status, 201, 'activo: sí es su ruta');
+  await owner.query('UPDATE staff_members SET active=false,revision=revision+1 WHERE laboratory_id=$1 AND id=$2', [config.labId, baja.staffId]);
+  assert.equal((await http.post(baja.sesion, `${L}/envios/${e2.shipmentId}/entrega`, {expected_revision: s2.revision, received_by: 'X'})).status, 404);
+  assert.equal((await http.post(baja.sesion, `${L}/envios/${e2.shipmentId}/devolucion`, {expected_revision: s2.revision, motivo: 'x'})).status, 404);
+  assert.equal((await subirEvidencia(e2.shipmentId, baja.sesion)).status, 404);
+});
+
+test('el cobro exige caja, o ser mensajero de un envío propio; operar solo no basta', async () => {
+  const e = await envioListo('CLN-003');
+  await rutaPublicada([e.shipmentId], {empleado: 'MEN-02'});
+  await cargar(e.shipmentId);
+  const s = await envio(e.shipmentId);
+  const cuerpo = {expected_revision: s.revision, received_by: 'Recepción (prueba)', cobro: {amount: '120.00'}};
+  // Operar + mensajero, sin caja y sin ser el mensajero de esta ruta: 403.
+  const mixto = await cuentaConPermisos('Operar y mensajero', ['logistica.operar', 'logistica.mensajero'], {mensajeria: true});
+  assert.equal((await http.post(mixto.sesion, `${L}/envios/${e.shipmentId}/entrega`, cuerpo)).status, 403);
+  // Operar, sin caja ni mensajero: 403.
+  const operador = await cuentaConPermisos('Solo operar', ['logistica.operar']);
+  assert.equal((await http.post(operador.sesion, `${L}/envios/${e.shipmentId}/entrega`, cuerpo)).status, 403);
+  assert.equal((await owner.query('SELECT count(*)::int AS n FROM logistics_cash_custody WHERE laboratory_id=$1 AND shipment_id=$2', [config.labId, e.shipmentId])).rows[0].n, 0);
+});
+
+test('evidencia: envío entregado o inexistente se rechaza; el mensajero no la retira ni descarga; «no entregado» la admite opcional', async () => {
+  const e = await envioListo('CLN-003');
+  await rutaPublicada([e.shipmentId], {empleado: 'MEN-02'});
+  await cargar(e.shipmentId);
+  const id = await archivoDeEvidencia(e.shipmentId);
+  // Retiro y descarga del contenido: no son del mensajero.
+  assert.equal((await http.post(S.mensajero, `/api/v1/archivos/${id}/retiro`, {reason: 'No me corresponde'})).status, 403);
+  assert.equal((await http.get(S.mensajero, `/api/v1/archivos/${id}/contenido`)).status, 403);
+  assert.equal((await http.post(S.mensajero, `/api/v1/archivos/${id}/descarga`, {})).status, 403);
+  // Evidencia en un envío inexistente: 404.
+  assert.equal((await subirEvidencia(randomUUID(), S.mensajero)).status, 404);
+  // «No entregado» con evidencia opcional: la constancia la cuenta.
+  const s = await envio(e.shipmentId);
+  const dev = ok(await http.post(S.mensajero, `${L}/envios/${e.shipmentId}/devolucion`, {expected_revision: s.revision, motivo: 'Clínica cerrada (prueba)'}));
+  assert.equal(dev.dispatch_status, 'devuelto');
+  const evento = (await owner.query("SELECT detail FROM logistics_custody_events WHERE laboratory_id=$1 AND package_id=$2 AND type='devuelto'", [config.labId, e.packageId])).rows[0];
+  assert.match(evento.detail, /1 evidencia\(s\) adjunta\(s\)/);
+  // El envío devuelto ya no va en ruta: el mensajero no le sube más evidencia (y, sin ruta, ya no es suyo).
+  assert.notEqual((await subirEvidencia(e.shipmentId, S.mensajero)).status, 201);
+
+  // Envío ya entregado: la evidencia se rechaza (409), no se agrega al expediente.
+  const e2 = await envioListo('CLN-003');
+  await rutaPublicada([e2.shipmentId], {empleado: 'MEN-02'});
+  await cargar(e2.shipmentId);
+  assert.equal((await subirEvidencia(e2.shipmentId, S.mensajero)).status, 201);
+  const s2 = await envio(e2.shipmentId);
+  ok(await http.post(S.mensajero, `${L}/envios/${e2.shipmentId}/entrega`, {expected_revision: s2.revision, received_by: 'Recepción (prueba)'}));
+  assert.equal((await envio(e2.shipmentId)).status, 'entregada');
+  assert.equal((await subirEvidencia(e2.shipmentId, S.mensajero)).status, 409);
+  // Ruta aún no cargada (envío «abierta»): tampoco.
+  const e3 = await envioListo('CLN-003');
+  await rutaPublicada([e3.shipmentId], {empleado: 'MEN-02'});
+  assert.equal((await subirEvidencia(e3.shipmentId, S.mensajero)).status, 409);
 });

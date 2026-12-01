@@ -47,12 +47,20 @@ export async function personalDelMensajero(c, config, userId) {
 }
 // Quien opera Logística actúa sobre cualquier envío; el mensajero (solo logistica.mensajero) únicamente sobre un envío de su ruta.
 // El envío de otro mensajero, sin ruta o inexistente se responde igual: 404, sin revelar que existe.
-export async function exigirEnvioPropio(c, config, auth, shipmentId) {
-  if (puede(auth, OPERAR)) return;
-  const propio = (await c.query(`SELECT 1 FROM logistics_shipments s JOIN logistics_routes r ON (r.laboratory_id,r.id)=(s.laboratory_id,s.route_id)
-    JOIN staff_members sm ON (sm.laboratory_id,sm.id)=(r.laboratory_id,r.courier_staff_id)
-    WHERE s.laboratory_id=$1 AND s.id=$2 AND sm.user_id=$3 AND sm.active AND 'mensajero'=ANY(sm.operational_roles)`, [config.labId, shipmentId, auth.user_id])).rowCount;
+// Devuelve true si el envío es de la ruta del personal ligado a la cuenta (propio), también para quien opera.
+// `soloEnRuta` (M-1): además exige envío «en_ruta» y ruta publicada o en ruta (para evidencia, entrega y devolución del mensajero).
+export async function exigirEnvioPropio(c, config, auth, shipmentId, {soloEnRuta = false} = {}) {
+  const fila = (await c.query(`SELECT s.status,r.status AS route_status,(sm.user_id=$3 AND sm.active AND 'mensajero'=ANY(sm.operational_roles)) AS propio
+    FROM logistics_shipments s LEFT JOIN logistics_routes r ON (r.laboratory_id,r.id)=(s.laboratory_id,s.route_id)
+    LEFT JOIN staff_members sm ON (sm.laboratory_id,sm.id)=(r.laboratory_id,r.courier_staff_id)
+    WHERE s.laboratory_id=$1 AND s.id=$2`, [config.labId, shipmentId, auth.user_id])).rows[0];
+  const propio = Boolean(fila?.propio);
+  if (puede(auth, OPERAR)) return propio;
   if (!propio) fail(404, 'NO_ENCONTRADO');
+  if (soloEnRuta && (fila.status !== 'en_ruta' || !['publicada', 'en_ruta'].includes(fila.route_status))) {
+    fail(409, 'ENVIO_NO_EN_RUTA', 'el envío no está en ruta; no se puede operar desde la cuenta del mensajero');
+  }
+  return true;
 }
 export async function catalogoValido(c, config, key, code, etiqueta) {
   const r = (await c.query('SELECT label FROM tech_catalog_items WHERE laboratory_id=$1 AND catalog_key=$2 AND code=$3 AND active', [config.labId, key, code])).rows[0];

@@ -5,7 +5,7 @@ import {uuid, motivoCaptura} from '../../contracts.js';
 import {receiptFrom, revision, shortText, optionalText, fail, audit, notify, guarded, isoDate, labScope} from '../../comun.js';
 import {entregarUnidades} from '../../dominio/flujo.js';
 import {eventoOrden} from '../../dominio/ordenes.js';
-import {OPERAR, CAJA, MENSAJERO, puede, exigirEnvioPropio, CONFIGURAR, hora, idParam, tipoIncidencia, ajuste, hoy, mensajeroValido, catalogoValido, sedeValida,
+import {OPERAR, CAJA, MENSAJERO, puede, exigirEnvioPropio, CONFIGURAR, hora, idParam, tipoIncidencia, ajuste, hoy, mensajeroValido, personalDelMensajero, catalogoValido, sedeValida,
   rutaBloqueada, exigirDevolucionLiberada, envioBloqueado, envioConRutaBloqueada, bultoBloqueado, eventoCustodia, eventoEfectivo, recetaVigente, cargarEnvios, preparacion, efectivoPositivo,
   materialPendienteDelEnvio, materialPorOrden, exigirMaterialRegistrado} from './base.js';
 
@@ -731,10 +731,11 @@ export function registrarComandosSalida({command, config}) {
       nota: optionalText(300), motivo_pruebas: motivoCaptura().optional(), cobro: z.strictObject({amount: efectivoPositivo, receipt_reference: z.string().trim().min(1).max(60).optional()}).optional()}),
     authorize: async ({client: c, auth, params, body}) => {
       // LOG-03 (P-3): el mensajero solo entrega un envío de SU ruta (el de otro, 404).
-      await exigirEnvioPropio(c, config, auth, params.id);
+      const propio = await exigirEnvioPropio(c, config, auth, params.id, {soloEnRuta: true});
       // Registrar efectivo recibido en la parada exige además el permiso de caja (custodia de efectivo) o ser el mensajero de la
-      // ruta (P-3: registra el efectivo que cobra; queda en custodia hasta que Caja lo recibe, sin conciliar).
-      if (body.cobro && !CAJA.some(p => labScope(auth, p)) && !puede(auth, MENSAJERO)) throw new ApiError(403, 'NO_AUTORIZADO');
+      // ruta (P-3: registra el efectivo que cobra; queda en custodia hasta que Caja lo recibe, sin conciliar). Mensajero sin caja
+      // y con envío ajeno (aunque también opere) no cobra.
+      if (body.cobro && !CAJA.some(p => labScope(auth, p)) && !(puede(auth, MENSAJERO) && propio)) throw new ApiError(403, 'NO_AUTORIZADO');
     },
     receipt: r({shipment_id: z.string(), shipment_status: z.string(), dispatch_code: z.string(), dispatch_status: z.string(), delivered_units: z.array(z.string()),
       skipped_units: z.array(z.string()), orders_delivered: z.array(z.string()), deliveries: z.array(z.string()), cash_folio: z.string().nullable(), revision: z.string()}),
@@ -804,9 +805,11 @@ export function registrarComandosSalida({command, config}) {
       let cashFolio = null;
       if (body.cobro) {
         const cid = randomUUID();
+        // Por la vía del mensajero (sin caja), el custodio es el personal ligado a la cuenta que cobra.
+        const custodio = CAJA.some(p => labScope(auth, p)) ? route.courier_staff_id : ((await personalDelMensajero(c, config, auth.user_id))?.id ?? route.courier_staff_id);
         cashFolio = (await c.query(`INSERT INTO logistics_cash_custody(laboratory_id,id,customer_id,order_id,shipment_id,dispatch_id,courier_staff_id,amount,receipt_reference,
           collected_at,recorded_by,operation_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,clock_timestamp(),$10,$11) RETURNING folio`,
-          [config.labId, cid, env.customer_id, ordenes.length === 1 ? ordenes[0] : null, env.id, dispatch.id, route.courier_staff_id, body.cobro.amount,
+          [config.labId, cid, env.customer_id, ordenes.length === 1 ? ordenes[0] : null, env.id, dispatch.id, custodio, body.cobro.amount,
             body.cobro.receipt_reference ?? null, auth.user_id, key])).rows[0].folio;
         await eventoEfectivo(c, config, {custodyId: cid, type: 'registrado', amount: body.cobro.amount, note: `Cobro en la entrega ${dispatch.code}`, actor: auth.user_id, operation: key});
       }
@@ -822,8 +825,9 @@ export function registrarComandosSalida({command, config}) {
   command('/api/v1/logistica/envios/:id/devolucion', {
     name: 'devolverEnvio', params: idParam, permissions: [...OPERAR, ...MENSAJERO],
     schema: z.strictObject({expected_revision: revision, motivo: shortText(500)}),
-    // LOG-03 (P-3): el mensajero marca «no entregado» (devolución) solo en un envío de SU ruta.
-    authorize: ({client: c, auth, params}) => exigirEnvioPropio(c, config, auth, params.id),
+    // LOG-03 (P-3): el mensajero marca «no entregado» (devolución) solo en un envío de SU ruta y en ruta. La evidencia (archivos del
+    // envío) es OPCIONAL aquí (propuesta de la sesión, por confirmar con David; DV-1201-03): si existe, se anota en la constancia.
+    authorize: async ({client: c, auth, params}) => { await exigirEnvioPropio(c, config, auth, params.id, {soloEnRuta: true}); },
     receipt: r({shipment_id: z.string(), dispatch_code: z.string(), dispatch_status: z.string(), returned: z.array(z.string()), revision: z.string()}),
     execute: async ({client: c, auth, key, params, body}) => {
       const {env, routes} = await envioConRutaBloqueada(c, config, params.id, body.expected_revision);
@@ -834,10 +838,14 @@ export function registrarComandosSalida({command, config}) {
       if (!dispatch) fail(409, 'SIN_DESPACHO', 'el envío no tiene una salida en curso');
       const pkgs = (await bultosDelEnvio(c, config, env.id)).filter(x => x.status === 'en_ruta');
       if (!pkgs.length) fail(409, 'SIN_BULTOS', 'no hay bultos en ruta por devolver');
+      const evidencias = Number((await c.query(`SELECT count(*) FROM attachments a WHERE a.laboratory_id=$1 AND a.entity='envio' AND a.entity_id=$2 AND a.withdrawn_at IS NULL
+        AND a.category='evidencia_entrega' AND a.uploaded_at>=(SELECT s.loaded_at FROM logistics_shipments s WHERE s.laboratory_id=$1 AND s.id=$2)`,
+        [config.labId, env.id])).rows[0].count);
+      const notaEvidencia = evidencias ? ` · ${evidencias} evidencia(s) adjunta(s)` : '';
       for (const pkg of pkgs) {
         await c.query("UPDATE logistics_packages SET status='sellado',revision=revision+1 WHERE laboratory_id=$1 AND id=$2", [config.labId, pkg.id]);
         await eventoCustodia(c, config, {packageId: pkg.id, type: 'devuelto', custodian: 'laboratorio', routeId: route.id, dispatchId: dispatch.id, actor: auth.user_id,
-          operation: key, detail: `Devuelto al laboratorio: ${body.motivo} (pendiente de ubicar; sin movimiento de Inventarios)`});
+          operation: key, detail: `Devuelto al laboratorio: ${body.motivo}${notaEvidencia} (pendiente de ubicar; sin movimiento de Inventarios)`});
         // LOG-04 (David, 2026-11-30, DV-1130-07): todo paquete devuelto va siempre a Calidad para su revisión; sin opción de omitirlo.
         await c.query(`INSERT INTO logistics_return_reviews(laboratory_id,id,package_id,shipment_id,dispatch_id,reason,created_by,operation_id)
           VALUES($1,$2,$3,$4,$5,$6,$7,$8)`, [config.labId, randomUUID(), pkg.id, env.id, dispatch.id, body.motivo, auth.user_id, key]);
@@ -857,7 +865,7 @@ export function registrarComandosSalida({command, config}) {
       await notify(c, config, {kind: 'logistica.devolucion', severity: 'advertencia', module: 'logistica', title: `${env.code} devuelto al laboratorio`,
         body: `${pkgs.map(p => p.code).join(', ')} · ${body.motivo} · pasa a revisión de Calidad`.slice(0, 2000), entity: 'envio', entityId: env.id, audience: 'logistica.leer'});
       await audit(c, config, {actor: auth.user_id, operation: key, module: 'logistica', entity: 'envio', entityId: env.id, action: 'envio_devuelto',
-        data: {code: env.code, dispatch: dispatch.code, packages: pkgs.map(p => p.code), motivo: body.motivo, calidad_pendientes: pkgs.length}});
+        data: {code: env.code, dispatch: dispatch.code, packages: pkgs.map(p => p.code), motivo: body.motivo, calidad_pendientes: pkgs.length, evidencias}});
       return {status: 200, result: {operation_id: key, shipment_id: env.id, dispatch_code: dispatch.code, dispatch_status: dStatus, returned: pkgs.map(p => p.code), revision: rev}};
     },
   });

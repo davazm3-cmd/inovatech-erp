@@ -60,7 +60,7 @@ const Mensajero = () => {
   const [pruebasAbiertas,setPruebasAbiertas]=useState([]);
   const [subiendo, setSubiendo] = useState(false);
   const operar = Boolean(permisos.operar);
-  // LOG-03 (P-3): el rol «Mensajero» solo ve su ruta y confirma entrega o devolución con evidencia y registra el efectivo que cobra;
+  // LOG-03 (P-3): el rol «Mensajero» solo ve su ruta y confirma la entrega con evidencia (obligatoria si la configuración lo exige) o marca «no entregado» (evidencia opcional) y registra el efectivo que cobra;
   // cargar (escanear), incidencias y recolecciones siguen siendo de quien opera Logística. El servidor vuelve a autorizar todo.
   const propio = Boolean(permisos.mensajero);
   const entregar = operar || propio;
@@ -376,6 +376,13 @@ const Mensajero = () => {
                 if (r) setDevolver(null);
               }}>
               <Campo label="Motivo (obligatorio)"><Textarea value={form.motivo ?? ''} onChange={(e) => setForm((f) => ({ ...f, motivo: e.target.value }))} className="min-h-[60px] text-xs" /></Campo>
+              {devolver && (
+                <Campo label="Evidencia: foto (opcional)" hint={`${paradaVigente(devolver).evidencias} evidencia(s) adjunta(s) desde la carga. PNG, JPG o WEBP.`}>
+                  <Input type="file" accept="image/png,image/jpeg,image/webp" disabled={subiendo} data-testid="devolucion-evidencia"
+                    onChange={(e) => { subirEvidencia(paradaVigente(devolver), e.target.files?.[0]); e.target.value = ''; }} className="h-9 text-xs" />
+                  {subiendo && <span className="inline-flex items-center gap-1 text-[10px] text-muted-foreground"><Loader2 className="h-3 w-3 animate-spin" /> Subiendo…</span>}
+                </Campo>
+              )}
             </FormDialog>
 
             <FormDialog open={!!reintentar} onOpenChange={(o) => !o && setReintentar(null)} title={`Reintentar entrega · ${reintentar?.parada?.code ?? ''}`} busy={busy}

@@ -77,7 +77,7 @@ test('primer administrador: entra, ve los roles propuestos y recorre todo el por
   assert.deepEqual(sesion.roles, ['Administración del laboratorio']);
   assert.equal(sesion.environment, 'desarrollo');
   const roles = await page.evaluate(() => fetch('/api/v1/configuracion/roles').then(r => r.json()));
-  assert.equal(roles.items.length, 10);
+  assert.equal(roles.items.length, 11);
   assert.equal(roles.items.filter(r => r.label.endsWith(' · propuesta')).length, 10, 'los 10 roles propuestos, rotulados');
 
   const nav = page.locator('nav[aria-label="Módulos principales"]');

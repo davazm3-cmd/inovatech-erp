@@ -17,8 +17,8 @@ export async function registrar({app, pool, config}) {
 
   // Evidencias de entrega (foto, firma como imagen) del envío y comprobantes de la recolección. Lectura reautorizada.
   registrarEntidadArchivo('envio', {modulo: 'logistica', leer: ['logistica.leer'], subir: ['logistica.operar', ...MENSAJERO], retirar: ['logistica.configurar'],
-    // LOG-03 (P-3): el mensajero sube la evidencia (foto o firma) solo a un envío de su ruta.
-    autorizarSubida: (c, cfg, {auth, id}) => exigirEnvioPropio(c, cfg, auth, id),
+    // LOG-03 (P-3): el mensajero sube la evidencia (foto o firma) solo a un envío de su ruta que va en ruta (M-1).
+    autorizarSubida: (c, cfg, {auth, id}) => exigirEnvioPropio(c, cfg, auth, id, {soloEnRuta: true}),
     existe: async (c, cfg, id) => (await c.query('SELECT 1 FROM logistics_shipments WHERE laboratory_id=$1 AND id=$2', [cfg.labId, id])).rowCount === 1,
     alCambiar: async (c, cfg, {entityId, actor, accion, fileName}) => {
       const orders = (await c.query(`SELECT DISTINCT pu.order_id FROM logistics_shipment_units su JOIN production_units pu ON (pu.laboratory_id,pu.id)=(su.laboratory_id,su.unit_id)

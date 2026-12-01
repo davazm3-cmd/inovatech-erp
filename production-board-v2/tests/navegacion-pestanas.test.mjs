@@ -138,6 +138,12 @@ const CASOS = [
   ['coordinacion', 'logistica', 'caja', false, 'lee Logística sin caja ni finanzas.leer'],
   ['recepcion_fabrica', 'logistica', 'caja', false, 'lee Logística sin caja ni finanzas.leer'],
   ['recepcion_fabrica', 'logistica', 'despacho', true, 'lee Logística'],
+  // LOG-03: el rol «Mensajero» (solo logistica.mensajero) abre Logística sin barra de pestañas y ningún otro módulo.
+  ['mensajero', 'logistica', null, true, 'el mensajero abre Logística (su ruta)'],
+  ['mensajero', 'logistica', 'despacho', false, 'sin logistica.leer no abre pestañas'],
+  ['mensajero', 'logistica', 'caja', false, 'el mensajero no custodia la caja'],
+  ['mensajero', 'produccion', null, false, 'el mensajero no ve Producción'],
+  ['mensajero', 'inventarios', null, false, 'el mensajero no ve Inventarios'],
   // Módulos sin reglas de pestañas: basta el módulo.
   ['finanzas', 'equipos', 'financiero', true, 'lee Equipos'],
   ['pagos_costos', 'equipos', 'vidautil', false, 'no lee Equipos'],

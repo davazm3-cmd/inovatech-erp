@@ -441,7 +441,8 @@ export async function registrar({app, pool, config}) {
     },
   });
 
-  // ── Personal operativo (staff_members): personas que ejecutan trabajo; el vínculo con un usuario NO concede permisos ─
+  // ── Personal operativo (staff_members): personas que ejecutan trabajo. LOG-03: el vínculo con un usuario
+  // (user_id) ES autoridad para el mensajero (rutas y cobros de SU ruta), por eso la bitácora anota el usuario anterior y el nuevo ─
   const personalCampos = {display_name: shortText(160), position: nulo(120),
     operational_roles: z.array(z.enum(ROLES_OPERATIVOS)).max(ROLES_OPERATIVOS.length).optional().default([]),
     specialties: z.array(z.enum(ESPECIALIDADES)).max(ESPECIALIDADES.length).optional().default([]),
@@ -484,7 +485,7 @@ export async function registrar({app, pool, config}) {
         VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`, [lab, id, body.user_id, body.employee_code, body.display_name, body.position, body.operational_roles,
         body.specialties, body.site_id, body.phone, body.email]));
       await audit(c, config, {actor: auth.user_id, operation: key, module: 'configuracion', entity: 'personal', entityId: id, action: 'personal_alta',
-        data: {employee_code: body.employee_code, vinculado: Boolean(body.user_id)}});
+        data: {employee_code: body.employee_code, vinculado: Boolean(body.user_id), user_id: body.user_id}});
       return {status: 201, result: {operation_id: key, staff_id: id, revision: '1'}};
     },
   });
@@ -508,7 +509,8 @@ export async function registrar({app, pool, config}) {
       const accion = cur.active && !body.active ? 'personal_baja' : !cur.active && body.active ? 'personal_reactivado' : 'personal_actualizado';
       const next = String(Number(cur.revision) + 1);
       await audit(c, config, {actor: auth.user_id, operation: key, module: 'configuracion', entity: 'personal', entityId: params.id, action: accion,
-        data: {employee_code: cur.employee_code, campos, revision: next}});
+        data: {employee_code: cur.employee_code, campos, revision: next,
+          ...(campos.includes('user_id') ? {user_id_anterior: cur.user_id, user_id_nuevo: body.user_id} : {})}});
       return {status: 200, result: {operation_id: key, staff_id: params.id, revision: next}};
     },
   });
