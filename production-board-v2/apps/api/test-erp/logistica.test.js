@@ -324,6 +324,10 @@ test('incidencia y devolución desde ruta: el bulto regresa sin entregarse y el 
   assert.equal((await http.post(S.calidad, `/api/v1/calidad/devoluciones/${pend[0].id}/revision`, {expected_revision: pend[0].revision})).status, 400, 'la revisión exige nota');
   const rev = ok(await http.post(S.calidad, `/api/v1/calidad/devoluciones/${pend[0].id}/revision`, {expected_revision: pend[0].revision, resolution: 'Revisado por Calidad (prueba)'}));
   assert.equal(rev.status, 'revisado');
+  assert.equal((await http.post(S.calidad, `/api/v1/calidad/devoluciones/${pend[0].id}/revision`, {expected_revision: pend[0].revision, resolution: 'vieja'})).body.code, 'REVISION_CAMBIO', 'revisión vieja');
+  assert.equal((await http.get(S.recepcion, '/api/v1/calidad/devoluciones')).status, 403, 'sin calidad.leer ni produccion.leer');
+  assert.equal((await http.get(S.calidad, '/api/v1/calidad/devoluciones?estado=otro')).status, 400, 'estado inválido');
+  assert.equal((await http.post(S.calidad, `/api/v1/calidad/devoluciones/${randomUUID()}/revision`, {expected_revision: '1', resolution: 'x'})).status, 404, 'id inexistente');
   assert.equal((await http.post(S.calidad, `/api/v1/calidad/devoluciones/${pend[0].id}/revision`, {expected_revision: rev.revision, resolution: 'otra vez'})).body.code, 'DEVOLUCION_REVISADA');
   assert.equal(ok(await http.get(S.calidad, '/api/v1/calidad/devoluciones?estado=pendiente')).items.filter(x => x.shipment_code === s.code).length, 0);
   const up = (await owner.query('SELECT status FROM production_units WHERE laboratory_id=$1 AND id=$2', [config.labId, e.unitId])).rows[0];

@@ -428,7 +428,7 @@ function Acuses() {
           </div>
 
           <FormDialog open={!!devolver} onOpenChange={(o) => !o && setDevolver(null)} title={`Devolver ${devolver?.shipment_code ?? ''} al laboratorio`} busy={busy} destructive submitLabel="Registrar devolución"
-            description="Los bultos pendientes regresan al laboratorio sin stock falso ni movimiento de Inventarios; el envío vuelve a quedar por rutear." disabled={!motivo.trim()}
+            description="Los bultos pendientes regresan al laboratorio y pasan siempre a revisión de Calidad, sin stock falso ni movimiento de Inventarios; el envío vuelve a quedar por rutear." disabled={!motivo.trim()}
             onSubmit={async () => {
               const r = await ejecutar(`/logistica/envios/${devolver.shipment_id}/devolucion`, { expected_revision: devolver.shipment_revision, motivo: motivo.trim() },
                 { success: (x) => `Devolución registrada · ${x.returned.join(', ')}` });

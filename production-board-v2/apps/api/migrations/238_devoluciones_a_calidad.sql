@@ -43,4 +43,4 @@ CREATE TRIGGER health_record_truncate AFTER TRUNCATE ON public.logistics_return_
 ALTER TABLE public.logistics_return_reviews ENABLE ALWAYS TRIGGER health_record_truncate;
 GRANT SELECT,INSERT ON public.logistics_return_reviews TO innovatech_api;
 GRANT UPDATE(status,resolution,reviewed_by,reviewed_at,revision) ON public.logistics_return_reviews TO innovatech_api;
-INSERT INTO public.commands(name) VALUES ('revisarDevolucion');
+INSERT INTO public.commands(name) VALUES ('revisarDevolucion') ON CONFLICT DO NOTHING;
