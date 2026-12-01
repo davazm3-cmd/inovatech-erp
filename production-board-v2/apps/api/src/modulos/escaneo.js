@@ -130,7 +130,8 @@ export async function registrar({app, pool, config}) {
         if (!(e instanceof ApiError)) throw e;
         await c.query('ROLLBACK TO SAVEPOINT escaneo_movimiento');
         return asentar('rechazo', {unit: encontrada, reason: e.code === 'FIN_DE_RUTA' ? 'La UP está en la última estación; registra la entrega.'
-          : e.code === 'CALIDAD_PENDIENTE' ? 'Falta liberar la inspección de calidad.' : 'No se puede mover la UP.'});
+          : e.code === 'CALIDAD_PENDIENTE' ? 'Falta liberar la inspección de calidad.'
+          : e.code === 'ESTACION_BLOQUEADA' ? 'Estación bloqueada por equipo: pide a tu supervisor que la fuerce.' : 'No se puede mover la UP.'});
       }
     },
   });

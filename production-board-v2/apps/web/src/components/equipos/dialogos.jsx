@@ -440,7 +440,7 @@ export const FallaDialog = ({ open, onOpenChange, equipoId, onCreated }) => {
                 <Campo label="Vigente hasta" hint="Vacío: hasta liberarlo."><Input type="datetime-local" value={f.fin ?? ''} onChange={set('fin')} className="h-9 text-xs" /></Campo>
               </div>
             )}
-            <p className="mt-2 text-[10px] text-muted-foreground">El bloqueo es informativo: hoy no impide avanzar unidades en el tablero de Producción.</p>
+            <p className="mt-2 text-[10px] text-muted-foreground">Si la estación está configurada como «Detiene», no entran piezas hasta que un supervisor fuerce con motivo; si solo avisa o aún no se elige, las piezas siguen entrando.</p>
           </div>
           <DialogFooter className="gap-2"><Pie busy={busy} onCancel={() => onOpenChange(false)} submitLabel="Registrar" /></DialogFooter>
         </form>
@@ -483,7 +483,7 @@ export const BloqueoDialog = ({ open, onOpenChange, equipoId }) => {
             <Campo label="Reportado por"><Selector value={f.reported} onChange={set('reported')} ninguno="No indicado" options={opcionesPersonal(personal, f.reported)} ariaLabel="Reportado por" /></Campo>
             <Campo label="Orden relacionada"><Selector value={f.orden} onChange={set('orden')} ninguno="Ninguna" options={(ordenes.data?.items ?? []).map((w) => ({ value: w.id, label: `${w.code} · ${w.title}` }))} ariaLabel="Orden relacionada" /></Campo>
           </div>
-          <p className="flex items-start gap-1.5 text-[11px] text-muted-foreground"><Info className="mt-0.5 h-3.5 w-3.5 shrink-0" /> Informativo: el tablero de Producción todavía no impide avanzar unidades en una estación bloqueada.</p>
+          <p className="flex items-start gap-1.5 text-[11px] text-muted-foreground"><Info className="mt-0.5 h-3.5 w-3.5 shrink-0" /> Si la estación está configurada como «Detiene», no entran piezas hasta que un supervisor fuerce con motivo; si solo avisa o aún no se elige, siguen entrando.</p>
           <DialogFooter className="gap-2"><Pie busy={busy} onCancel={() => onOpenChange(false)} submitLabel="Bloquear" /></DialogFooter>
         </form>
       </DialogContent>

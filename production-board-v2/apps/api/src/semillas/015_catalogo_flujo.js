@@ -10,6 +10,8 @@ const ESTACIONES = [
 const RESPONSABLES = {escaneo: 'a0000000-0000-4000-8000-000000000002', recepcion: 'a0000000-0000-4000-8000-000000000002', diseno: 'a0000000-0000-4000-8000-000000000003',
   produccion: 'a0000000-0000-4000-8000-000000000002', acabado: 'a0000000-0000-4000-8000-000000000003', calidad: 'a0000000-0000-4000-8000-000000000004',
   entrega: 'a0000000-0000-4000-8000-000000000006'};
+// DEC-4 (migración 239): ejemplo del ajuste por estación; las demás quedan sin elegir (NULL), como en una instalación real.
+const BLOQUEO_DETIENE = {produccion: true, acabado: false};
 const LINEAS = [['fija', 'Fija'], ['removible', 'Removible'], ['implanto', 'Implanto'], ['barras', 'Barras']];
 const CIERRE = [['inspeccion-final', 'Inspección final', 'calidad', 'obligatorio', 15], ['entrega', 'Folio, empaque y entrega', 'entrega', 'obligatorio', 10]];
 const RUTAS = [
@@ -66,8 +68,8 @@ const RUTA_DENTAL = {'dental-v1/bridge': 'R-FIJA-002', 'dental-v1/total': 'R-REM
 export async function sembrar(c, config) {
   const lab = config.labId;
   for (const [code, label, kind, ordinal] of ESTACIONES) {
-    await c.query('INSERT INTO stations(laboratory_id,id,code,label,kind,ordinal,responsible_user_id) VALUES($1,$2,$3,$4,$5,$6,$7)',
-      [lab, sid(`estacion:${code}`), code, label, kind, ordinal, RESPONSABLES[code]]);
+    await c.query('INSERT INTO stations(laboratory_id,id,code,label,kind,ordinal,responsible_user_id,block_stops) VALUES($1,$2,$3,$4,$5,$6,$7,$8)',
+      [lab, sid(`estacion:${code}`), code, label, kind, ordinal, RESPONSABLES[code], BLOQUEO_DETIENE[code] ?? null]);
   }
   for (const [code, label] of LINEAS) await c.query('INSERT INTO production_lines(laboratory_id,id,code,label) VALUES($1,$2,$3,$4)', [lab, sid(`linea:${code}`), code, label]);
   for (const r of RUTAS) {

@@ -30,6 +30,7 @@ import { useCommand } from '@/lib/useApi';
 import { stationLabel } from '@/lib/flow';
 import { anotarPestana, destinoSinModulos, direccionDe, leerDireccion, pantallaPedida, pestanaRestaurable } from '@/lib/navegacion';
 import { useContextosCaptura } from '@/lib/contextosCaptura';
+import ForzarBloqueoDialog from '@/components/produccion/ForzarBloqueoDialog';
 // Hoja de ruta, fila 28: cada módulo se descarga la primera vez que se abre.
 const OrdenesPage = lazy(() => import('@/components/ordenes/OrdenesPage'));
 const ProduccionPage = lazy(() => import('@/components/produccion/ProduccionPage'));
@@ -44,7 +45,8 @@ const ConfiguracionPage = lazy(() => import('@/components/configuracion/Configur
 // Comando sobre una Unidad de Producción con aviso del resultado. Los rechazos del servidor (revisión cambiada,
 // calidad pendiente, permiso) se muestran tal cual y el tablero se vuelve a leer. `enviar` es el de useCommand: conserva la
 // clave mientras el resultado sea incierto.
-async function comandoUP(enviar, path, body, { ok, reload }) {
+// `forzar` (solo quien tiene `produccion.supervisar`): pide el motivo para entrar a una estación con equipo bloqueado (DEC-4).
+async function comandoUP(enviar, path, body, { ok, reload, forzar }) {
   try {
     const r = await enviar(path, body);
     if (ok) toast.success(typeof ok === 'function' ? ok(r) : ok);
@@ -61,6 +63,15 @@ async function comandoUP(enviar, path, body, { ok, reload }) {
         if(ok)toast.success(typeof ok==='function'?ok(confirmed):ok);
         return confirmed;
       }catch(confirmedError){toast.error(describeError(confirmedError));return null;}
+    }
+    if (e.code === 'ESTACION_BLOQUEADA' && forzar) {
+      const motivo = await forzar(describeError(e));
+      if (!motivo) return null;
+      try {
+        const forzado = await enviar(path, { ...body, forzar_bloqueo: motivo });
+        if (ok) toast.success(typeof ok === 'function' ? ok(forzado) : ok);
+        return forzado;
+      } catch (forzadoError) { toast.error(describeError(forzadoError)); return null; }
     }
     toast.error(describeError(e), { description: e.code === 'CALIDAD_PENDIENTE' ? 'La UP necesita una inspección aprobada para salir de Calidad.' : e.code === 'REVISION_CAMBIO' ? 'Otro usuario la movió; se actualizó el tablero.' : undefined });
     return null;
@@ -205,19 +216,25 @@ const DashboardPage = () => {
   const sinModulos = modules.length === 0 ? destinoSinModulos(captura, pedida?.module) : null;
 
   // Completar estación = avanzar al siguiente nodo de su ruta (el servidor aplica la compuerta de Calidad).
+  // DEC-4: el diálogo del motivo solo existe para quien puede forzar; los demás ven el rechazo del servidor.
+  const [pedidoForzar, setPedidoForzar] = useState(null);
+  const forzar = can('produccion.supervisar')
+    ? (detalle) => new Promise((resolve) => setPedidoForzar({ detalle, resolve }))
+    : undefined;
+  const resolverForzar = (motivo) => { pedidoForzar?.resolve(motivo); setPedidoForzar(null); };
   const completeUnit = (unit, extra = {}) => comandoUP(enviarComando, `/produccion/unidades/${unit.uuid}/avance`, { expected_revision: unit.revision, ...extra }, {
-    reload, ok: (r) => `${r.unit_code} → ${stationLabel(r.station)}`,
+    reload, ok: (r) => `${r.unit_code} → ${stationLabel(r.station)}`, forzar,
   });
 
   // Adelantar a una estación posterior (supervisión): exige motivo y nunca salta Calidad.
   const moveUnit = (unit, toNode, motivo) => comandoUP(enviarComando, `/produccion/unidades/${unit.uuid}/adelanto`, { expected_revision: unit.revision, to_node: toNode, motivo }, {
-    reload, ok: (r) => `${r.unit_code} adelantada a ${stationLabel(r.station)}`,
+    reload, ok: (r) => `${r.unit_code} adelantada a ${stationLabel(r.station)}`, forzar,
   });
 
   // Regresar a un nodo anterior con tipo y causa; un retrabajo crea su registro en Calidad. AUD-104: si estaba en un envío abierto,
   // el acuse dice de cuál salió.
   const returnUnit = (unit, { toNode, tipo, causa, nota }) => comandoUP(enviarComando, `/produccion/unidades/${unit.uuid}/regreso`, { expected_revision: unit.revision, to_node: toNode, tipo, causa, nota: nota || null }, {
-    reload, ok: (r) => `${r.unit_code} regresada a ${stationLabel(r.station)}${r.rework_code ? ` · retrabajo ${r.rework_code}` : ''}${r.shipments?.length ? ` · sale del envío ${r.shipments.map((x) => x.shipment).join(', ')}` : ''}`,
+    reload, ok: (r) => `${r.unit_code} regresada a ${stationLabel(r.station)}${r.rework_code ? ` · retrabajo ${r.rework_code}` : ''}${r.shipments?.length ? ` · sale del envío ${r.shipments.map((x) => x.shipment).join(', ')}` : ''}`, forzar,
   });
 
   // Iniciar trabajo en la estación (mide espera vs proceso).
@@ -479,6 +496,7 @@ const DashboardPage = () => {
         </BarreraErrores>
         </main>
       </div>
+    <ForzarBloqueoDialog pedido={pedidoForzar} onResolver={resolverForzar} />
     </div>
     </InventariosProvider>
   );

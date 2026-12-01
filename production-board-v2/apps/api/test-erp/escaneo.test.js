@@ -216,3 +216,29 @@ test('escaneo: la pantalla de la tablet lee su estado y el PIN se consulta sin e
   assert.equal((await http.get(S.tecnico, `/api/v1/personal/${emp}/pin`)).status, 403);
   assert.equal((await http.get(S.admin, `/api/v1/personal/${randomUUID()}/pin`)).status, 404);
 });
+
+test('escaneo: si la estación siguiente está bloqueada por un equipo que la detiene, el escáner no fuerza y pide al supervisor (DEC-4)', async () => {
+  const u = await unidadNueva();
+  const t = await tablet(u.station_id);
+  ok(await escanear(t, 'GAF-EMP-01'));
+  assert.equal(ok(await escanear(t, u.code)).result, 'inicio');
+  const sig = (await owner.query(`SELECT n.station_id FROM production_units pu JOIN route_nodes n ON (n.laboratory_id,n.route_id,n.version)=(pu.laboratory_id,pu.route_id,pu.route_version)
+    WHERE pu.laboratory_id=$1 AND pu.id=$2 AND n.ordinal>pu.node_ordinal ORDER BY n.ordinal LIMIT 1`, [lab, u.id])).rows[0].station_id;
+  const antes = (await owner.query('SELECT block_stops FROM stations WHERE laboratory_id=$1 AND id=$2', [lab, sig])).rows[0].block_stops;
+  await owner.query('UPDATE stations SET block_stops=true,revision=revision+1 WHERE laboratory_id=$1 AND id=$2', [lab, sig]);
+  const code = `ESC-${sufijo}-${++seq}`;
+  const e = await http.post(S.admin, '/api/v1/equipos', {code, name: `Equipo escáner ${code} · SINTÉTICO`, type_code: 'fresadora', station_id: sig});
+  assert.equal(e.status, 201, JSON.stringify(e.body));
+  const b = await http.post(S.admin, `/api/v1/equipos/${e.body.equipment_id}/bloqueos`, {reason: 'Falla de prueba del escáner (SINTÉTICA)'});
+  assert.equal(b.status, 201, JSON.stringify(b.body));
+  try {
+    await esperar(1100);
+    const r = ok(await escanear(t, u.code));
+    assert.equal(r.result, 'rechazo');
+    assert.equal(r.reason, 'Estación bloqueada por equipo: pide a tu supervisor que la fuerce.');
+    assert.equal((await unidad(u.id)).station_id, u.station_id, 'la UP no se movió');
+  } finally {
+    await owner.query(`UPDATE equipment_blocks SET released_at=clock_timestamp(),released_by=created_by,release_note='fin de la prueba',revision=revision+1 WHERE laboratory_id=$1 AND id=$2`, [lab, b.body.block_id]);
+    await owner.query('UPDATE stations SET block_stops=$3,revision=revision+1 WHERE laboratory_id=$1 AND id=$2', [lab, sig, antes]);
+  }
+});

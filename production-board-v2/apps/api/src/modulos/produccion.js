@@ -525,7 +525,7 @@ export async function registrar({app, pool, config}) {
 
   command('/api/v1/produccion/unidades/:id/avance', {
     name: 'avanzarUnidad', params: idParam, permissions: OPERAR,
-    schema: z.strictObject({expected_revision: revision, technician_staff_id: uuid.nullable().optional().default(null), participacion: participacion.optional(), nota: optionalText(2000), motivo_pruebas: motivoCaptura().optional()}),
+    schema: z.strictObject({expected_revision: revision, technician_staff_id: uuid.nullable().optional().default(null), participacion: participacion.optional(), nota: optionalText(2000), motivo_pruebas: motivoCaptura().optional(), forzar_bloqueo: z.string().max(500).optional()}),
     // Declarar una participación pagable es registrar destajo: exige `destajo.registrar` además de operar el flujo,
     // igual que el registro en Destajo (ACC-07: permiso explícito por acción). Se comprueba antes de reservar la
     // operación, así el rechazo no avanza la UP ni escribe participación, eventos ni registro de operación.
@@ -533,6 +533,7 @@ export async function registrar({app, pool, config}) {
       if (body.participacion && !labScope(auth, 'destajo.registrar')) {
         throw new ApiError(403, 'NO_AUTORIZADO', 'NO_AUTORIZADO: declarar una participación de destajo exige destajo.registrar');
       }
+      if (body.forzar_bloqueo !== undefined && !labScope(auth, 'produccion.supervisar')) throw new ApiError(403, 'NO_AUTORIZADO');
     },
     receipt: unitReceipt,
     execute: async ({client: c, auth, key, params, body}) => {
@@ -540,7 +541,7 @@ export async function registrar({app, pool, config}) {
       const unit = await unidadParaActualizar(c, config, params.id, body.expected_revision);
       const r = await avanzarUnidad(c, config, {unit, auth, operation: key, technician: body.technician_staff_id ?? body.participacion?.staff_id ?? null,
         // El disparador de la base (025/180) lee la persona de la clave `responsable_staff_id` del evento y la lista `colaboradores`.
-        participacion: body.participacion ? {...body.participacion, responsable_staff_id: body.participacion.staff_id, colaboradores: []} : null, nota: body.nota, motivoPruebas: body.motivo_pruebas});
+        participacion: body.participacion ? {...body.participacion, responsable_staff_id: body.participacion.staff_id, colaboradores: []} : null, nota: body.nota, motivoPruebas: body.motivo_pruebas, forzar: body.forzar_bloqueo});
       await audit(c, config, {actor: auth.user_id, operation: key, module: 'produccion', entity: 'unidad', entityId: params.id, action: 'unidad_avanzada',
         data: {from: r.from.station_code, to: r.to.station_code}});
       return {status: 200, result: await receiptOf(c, config, params.id, key)};
@@ -549,11 +550,11 @@ export async function registrar({app, pool, config}) {
 
   command('/api/v1/produccion/unidades/:id/adelanto', {
     name: 'moverUnidad', params: idParam, permissions: ['produccion.supervisar'],
-    schema: z.strictObject({expected_revision: revision, to_node: z.number().int().min(1).max(200), motivo: shortText(500), motivo_pruebas: motivoCaptura().optional()}),
+    schema: z.strictObject({expected_revision: revision, to_node: z.number().int().min(1).max(200), motivo: shortText(500), motivo_pruebas: motivoCaptura().optional(), forzar_bloqueo: z.string().max(500).optional()}),
     receipt: unitReceipt,
     execute: async ({client: c, auth, key, params, body}) => {
       const unit = await unidadParaActualizar(c, config, params.id, body.expected_revision);
-      const r = await adelantarUnidad(c, config, {unit, auth, operation: key, toNode: body.to_node, motivo: body.motivo, motivoPruebas: body.motivo_pruebas});
+      const r = await adelantarUnidad(c, config, {unit, auth, operation: key, toNode: body.to_node, motivo: body.motivo, motivoPruebas: body.motivo_pruebas, forzar: body.forzar_bloqueo});
       await audit(c, config, {actor: auth.user_id, operation: key, module: 'produccion', entity: 'unidad', entityId: params.id, action: 'unidad_adelantada',
         data: {from: r.from.station_code, to: r.to.station_code, motivo: body.motivo}});
       return {status: 200, result: await receiptOf(c, config, params.id, key)};
@@ -563,10 +564,11 @@ export async function registrar({app, pool, config}) {
   command('/api/v1/produccion/unidades/:id/regreso', {
     name: 'regresarUnidad', params: idParam, permissions: OPERAR,
     schema: z.strictObject({expected_revision: revision, to_node: z.number().int().min(1).max(200),
-      tipo: z.enum(['retorno-operativo', 'retrabajo', 'correccion-ubicacion', 'movimiento-excepcional']), causa: shortText(500), nota: optionalText(2000)}),
+      tipo: z.enum(['retorno-operativo', 'retrabajo', 'correccion-ubicacion', 'movimiento-excepcional']), causa: shortText(500), nota: optionalText(2000), forzar_bloqueo: z.string().max(500).optional()}),
     receipt: regresoReceipt,
     authorize: async ({auth, body}) => {
       if (body.tipo === 'movimiento-excepcional' && !labScope(auth, 'produccion.supervisar')) throw new ApiError(403, 'NO_AUTORIZADO');
+      if (body.forzar_bloqueo !== undefined && !labScope(auth, 'produccion.supervisar')) throw new ApiError(403, 'NO_AUTORIZADO');
     },
     execute: async ({client: c, auth, key, params, body}) => {
       const tablero = (await currentSettings(c, config, 'produccion.tablero'))?.payload;
@@ -577,7 +579,7 @@ export async function registrar({app, pool, config}) {
       const enviosBloqueados = await bloquearEnviosDe(c, config, {unitIds: [params.id]});
       const unit = await unidadParaActualizar(c, config, params.id, body.expected_revision);
       const r = await regresarUnidad(c, config, {unit, auth, operation: key, toNode: body.to_node, tipo: body.tipo, causa: body.causa, nota: body.nota,
-        enviosBloqueados});
+        enviosBloqueados, forzar: body.forzar_bloqueo});
       await audit(c, config, {actor: auth.user_id, operation: key, module: 'produccion', entity: 'unidad', entityId: params.id, action: 'unidad_regresada',
         data: {from: r.from.station_code, to: r.to.station_code, tipo: body.tipo, causa: body.causa, shipments: r.shipments.map(x => x.shipment)}});
       return {status: 200, result: await receiptOf(c, config, params.id, key, {rework_code: r.rework?.code ?? null, shipments: r.shipments})};
