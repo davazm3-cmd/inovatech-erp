@@ -16,10 +16,11 @@
 
 -- Estado previo de los certificados de Historial y Unidades, leído antes de cualquier CREATE OR REPLACE y guardado con set_config
 -- local a la transacción. Su reconstrucción no recalcula desde las fuentes: firma lo que hay. Se esperaba abortar si ya eran
--- inválidos, pero la migración 241 (ya en dev, no se edita) altera `logistics_shipments`, que ambas huellas vigilan, y no las
--- renueva: en toda base nueva llegan a esta migración inválidas (comprobado: válidas tras la 238, inválidas tras la 241). Abortar
--- impediría instalar. Por eso aquí solo se deja constancia (NOTICE) y se renuevan como siempre; queda como decisión de David
--- (ver tasks.md). Producción, Custodia, Material y Demanda recalculan desde las fuentes y no dependen de este estado.
+-- inválidos, pero la migración 239 (ya en dev, no se edita) agrega `stations.block_stops`, y `stations` es fuente de ambas
+-- huellas; no las renueva, así que en toda base nueva llegan aquí inválidas. Abortar impediría instalar. Los productores de
+-- marcas registran filas completas (no filtran por columna), así que la equivalencia se cumple y se renuevan como en la 186 y
+-- la 220. Residuo aceptado: si una base ya existente tuviera el certificado inválido por otra causa (DDL o trigger tocado a mano
+-- por el dueño), esta renovación firma lo que hay sin comprobar la semántica; queda el NOTICE como rastro (ver tasks.md). Producción, Custodia, Material y Demanda recalculan desde las fuentes y no dependen de este estado.
 DO $$
 BEGIN
  PERFORM set_config('innovatech.m243_history_valid',coalesce(public.history_change_valid(),false)::text,true);
