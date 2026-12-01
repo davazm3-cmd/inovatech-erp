@@ -2,13 +2,13 @@ import {test, before, after} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
-import pg from 'pg';
 import {owner, sesion, nuevaApp, cliente, config, pagosYCostos, USERS} from './helpers.js';
 import {ROLES} from '../src/roles-propuestos.js';
 import {AMBITOS, CUATRO_OJOS} from '../src/ajustes/destajo.js';
 import {runtimePrivilegeDrift} from '../src/database-identity.js';
 import {RUNTIME_PRIVILEGES_BY_MIGRATION} from '../src/runtime-privileges.js';
 import {operacion} from '../src/semillas/_util.js';
+import {poolRuntime} from '../src/conexiones.js';
 
 // AUD-23 (David, 2026-10-06; revisión de la etapa 3, hallazgos R22 y R23; migración 065), sobre PostgreSQL real con los comandos
 // reales:
@@ -533,7 +533,7 @@ async function enTransaccion(pool, fn) {
 test('AUD-23 (065): la base repite las reglas aunque el código fallara: solicitud sobre un periodo abierto, resuelta una vez, retiro solo de quien la pidió, pausa del periodo y aviso a un permiso o a una persona', async () => {
   const cerrado = (await owner.query("SELECT id FROM payroll_periods WHERE laboratory_id=$1 AND status='cancelado' LIMIT 1", [lab])).rows[0].id;
   const p = await periodoNuevo('Cuatro ojos H');
-  const api = new pg.Pool(config.db);
+  const api = poolRuntime(config);
   const pedir = async (c, periodId, actor = USERS.finanzas, extra = '') => {
     const op = await operacion(c, config, {actor, command: 'cancelarPeriodoNomina'});
     const id = randomUUID();
@@ -894,7 +894,7 @@ test('AUD-32: apagar «Quien calcula no aprueba» sin «Política de nómina» r
 // ── 10. La base (066) ────────────────────────────────────────────────────────────────────────────────────────────────
 test('AUD-29 y AUD-31 (066): la base repite el rechazo (otra persona, una sola vez, con motivo; sin pausa después) y un aviso que excluye a una persona va a un permiso', async () => {
   const p = await periodoNuevo('Cuatro ojos V');
-  const api = new pg.Pool(config.db);
+  const api = poolRuntime(config);
   const resolver = (c, id, actor, op, motivo, status = 'rechazada') => c.query(`UPDATE payroll_cancellation_requests SET status=$5,resolved_by=$3,
     resolved_at=clock_timestamp(),resolved_operation_id=$4,resolution_reason=$6 WHERE laboratory_id=$1 AND id=$2`, [lab, id, actor, op, status, motivo]);
   try {

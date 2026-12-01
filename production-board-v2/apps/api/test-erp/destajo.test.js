@@ -1,10 +1,10 @@
 import {test, before, after} from 'node:test';
 import assert from 'node:assert/strict';
-import pg from 'pg';
 import {owner, sesion, nuevaApp, cliente, capturarOrden, config, pagosYCostos} from './helpers.js';
 import {AMBITOS} from '../src/ajustes/destajo.js';
 import {evaluar, conMontos, calcularPeriodo} from '../src/dominio/destajo.js';
 import {runtimePrivilegeDrift} from '../src/database-identity.js';
+import {poolRuntime} from '../src/conexiones.js';
 
 // Destajo y nómina productiva sobre PostgreSQL real: materialización desde el tablero, registro y corrección con
 // motivo, evidencia, cálculo trazable con configuración versionada, incidencias, frescura del cálculo, aprobación
@@ -383,7 +383,7 @@ test('motor de cálculo: aritmética exacta, saldo negativo explícito e inciden
   const h = {id: 'x', revision: 1, work_date: '2026-05-10', voided: false, evidence_declared: true, files: 0, completeness: 'completa', station_code: 'diseno', station_label: 'Diseño',
     line_code: 'fija', line_label: 'Fija', node_code: 'diseno-cad', complexity: 'media', units: '1', priority: 'normal', marks: [], visit_number: 1,
     responsible_staff_id: 'r'};
-  const c = await new pg.Pool(config.db).connect();
+  const c = await poolRuntime(config).connect();
   try {
     // 45 × 1.15 = 51.75 (bruto exacto, sin flotante). AUD-16 (David, 2026-10-06): una versión anterior con redondeo «exacto»
     // se paga al centavo (el importe a pagar siempre va en centavos).
@@ -551,7 +551,7 @@ test('privilegios del runtime sin deriva respecto del contrato declarado', async
     const drift = await runtimePrivilegeDrift(c, role);
     assert.deepEqual(drift, {extra: [], missing: [], triggers: []});
   } finally {c.release();}
-  const api = new pg.Pool(config.db);
+  const api = poolRuntime(config);
   try {
     await assert.rejects(api.query('UPDATE payroll_lines SET amount=0'), /permission denied/);
     await assert.rejects(api.query("UPDATE piecework_participations SET origin='registro'"), /permission denied/);

@@ -1,10 +1,10 @@
 import {test, before, after} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
-import pg from 'pg';
 import {owner, sesion, nuevaApp, cliente, capturarOrden, config, USERS, ALMACEN_PRINCIPAL} from './helpers.js';
 import {createDispatcher} from '../src/dispatcher.js';
 import {auditarInventario} from '../src/dominio/consistencia-inventario.js';
+import {poolRuntime} from '../src/conexiones.js';
 
 // D27, opción 1 (David, 2026-10-05; migración 052): cancelar una orden que ya está en producción. Sus unidades en flujo o
 // listas pasan a «cancelada» y salen del tablero, de Calidad y de Logística con su historia; el destajo de lo hecho se paga
@@ -19,7 +19,7 @@ let seq = 0;
 before(async () => {
   app = await nuevaApp();
   http = cliente(app);
-  runtime = new pg.Pool(config.db);
+  runtime = poolRuntime(config);
   for (const u of ['recepcion', 'coordinador', 'tecnico', 'almacen', 'logistica', 'calidad']) S[u] = await sesion(u);
 });
 after(async () => {await app.close(); await runtime.end(); await owner.end();});

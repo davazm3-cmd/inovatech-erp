@@ -1,7 +1,8 @@
 // S46-T4: cotejo por API (HTTP, SINTÉTICO) de CA-178 / R-178 / DEC-CAP-38 / DEC-CAP-88 (SPEC §14.13).
 // Borrador, presupuesto y pedido enviado no reservan; la aceptación emite la demanda una sola vez; repetir con la misma clave no duplica; cancelar libera.
 import {capturarConfiguracion,restaurarConfiguracion,instalarCalendarioSintetico} from './captura-configuracion-fixture.js';
-import test,{before,after}from'node:test';import assert from'node:assert/strict';import{randomUUID}from'node:crypto';import pg from'pg';import{owner,config,USERS,nuevaApp,cliente,sesion,procesarEventos}from'./helpers.js';
+import {poolRuntime} from '../src/conexiones.js';
+import test,{before,after}from'node:test';import assert from'node:assert/strict';import{randomUUID}from'node:crypto';import{owner,config,USERS,nuevaApp,cliente,sesion,procesarEventos}from'./helpers.js';
 let app,http,admin,context,customer,dentist,route,list;
 let configuracionPrevia;const skus=new Map();
 before(async()=>{
@@ -33,7 +34,7 @@ async function cancel(f,key=randomUUID()){const d=await dto(f.id);return post(`/
 async function reasonFixture(){await owner.query("INSERT INTO tech_catalog_items(laboratory_id,id,catalog_key,code,label,attributes)VALUES($1,$2,'motivos_cancelacion','cancel-s46-sint','Cancelación SINTÉTICA',$3)ON CONFLICT(laboratory_id,catalog_key,code)DO NOTHING",[config.labId,randomUUID(),JSON.stringify({exige_orden_relacionada:false})]);}
 const ev=id=>owner.query("SELECT id,revision,content FROM business_events WHERE laboratory_id=$1 AND order_id=$2 AND type='orden_enviada' ORDER BY sequence",[config.labId,id]).then(r=>r.rows);
 const res=id=>owner.query('SELECT id,sku_id,status FROM stock_reservations WHERE laboratory_id=$1 AND order_id=$2',[config.labId,id]).then(r=>r.rows);
-async function procesar(id){const runtime=new pg.Pool(config.db);try{return await procesarEventos(runtime,id);}finally{await runtime.end();}}
+async function procesar(id){const runtime=poolRuntime(config);try{return await procesarEventos(runtime,id);}finally{await runtime.end();}}
 test('CA-178: borrador, presupuesto y pedido enviado no emiten demanda ni reservan',async()=>{
  for(const stage of['borrador','presupuesto','enviado']){const f=await create({stage});assert.equal((await ev(f.id)).length,0,stage+': sin evento orden_enviada');await procesar(f.id);assert.equal((await res(f.id)).length,0,stage+': sin reservas');}
 });

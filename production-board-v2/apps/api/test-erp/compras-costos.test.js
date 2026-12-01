@@ -1,9 +1,9 @@
 import {test, before, after} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
-import pg from 'pg';
 import {owner, sesion, nuevaApp, cliente, config, ALMACEN_PRINCIPAL} from './helpers.js';
 import {ROLES} from '../src/roles-propuestos.js';
+import {poolRuntime} from '../src/conexiones.js';
 
 // Costos de compra (AUD-03) sobre PostgreSQL real con los comandos reales. Viene de aprobacion-costos.test.js (etapa 3,
 // parte B, y su revisión del 2026-10-06), separado para que compras y la aprobación de órdenes se trabajen por separado:
@@ -25,7 +25,7 @@ const uno = async (sql, params = []) => (await owner.query(sql, params)).rows[0]
 before(async () => {
   app = await nuevaApp();
   http = cliente(app);
-  runtime = new pg.Pool(config.db);
+  runtime = poolRuntime(config);
   for (const u of ['admin', 'almacen', 'recepcion', 'tecnico', 'coordinador', 'lectura']) S[u] = await sesion(u);
 });
 after(async () => {await app.close(); await runtime.end(); await owner.end();});

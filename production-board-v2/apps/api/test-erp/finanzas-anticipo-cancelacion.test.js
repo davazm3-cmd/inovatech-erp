@@ -1,7 +1,7 @@
 import {test, before, after} from 'node:test';
 import assert from 'node:assert/strict';
-import pg from 'pg';
 import {owner, sesion, nuevaApp, cliente, capturarOrden, aprobarOrden, config, USERS} from './helpers.js';
+import {poolRuntime} from '../src/conexiones.js';
 
 // AUD-07 (decisión de David del 2026-10-06; hallazgo H-38): «solo para el anticipo que aplicó el sistema: al cancelar se desaplica
 // y vuelve a ser saldo a favor del cliente, y después sale la nota automática por el total del cargo; un pago aplicado por una
@@ -17,7 +17,7 @@ const tz = config.laboratoryTimezone;
 before(async () => {
   app = await nuevaApp();
   http = cliente(app);
-  runtime = new pg.Pool(config.db);
+  runtime = poolRuntime(config);
   for (const u of ['admin', 'finanzas', 'recepcion', 'coordinador']) S[u] = await sesion(u);
 });
 after(async () => {await app.close(); await runtime.end(); await owner.end();});

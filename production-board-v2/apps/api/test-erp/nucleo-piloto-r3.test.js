@@ -1,10 +1,10 @@
 import {test, before, after} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
-import pg from 'pg';
 import {owner, sesion, nuevaApp, cliente, capturarOrden, config, ALMACEN_PRINCIPAL} from './helpers.js';
 import {createDispatcher, defaultConsumers} from '../src/dispatcher.js';
 import {inventoryReservationConsumer} from '../src/inventory.js';
+import {poolRuntime} from '../src/conexiones.js';
 
 // Porte al perfil erp de test/piloto-r3.test.js: revisión 3 de la matriz A–G de la cuarentena de eventos y sus resoluciones
 // (diseño en docs/evidence/aceptacion-piloto-r3/20-disenio-pruebas.md) sobre PostgreSQL REAL. Sesiones SINTÉTICAS: ninguna de
@@ -153,7 +153,7 @@ async function resolutorNuevo(nombre) {
 before(async () => {
   app = await nuevaApp();
   http = cliente(app);
-  runtime = new pg.Pool({...config.db, max: 6});
+  runtime = poolRuntime(config, {max: 6});
   a1 = await actor('admin'); a2 = await actor('almacen'); sinResolver = await actor('coordinador');
   recepcion = await sesion('recepcion'); coordinador = await sesion('coordinador');
   [fixedSku] = await fixtureSkus(1, 'SKU-R3-FIJO');

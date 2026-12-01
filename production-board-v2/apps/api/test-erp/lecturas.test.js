@@ -1,9 +1,9 @@
 import {test, before, after} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
-import pg from 'pg';
 import {owner, sesion, nuevaApp, cliente, config} from './helpers.js';
 import {createDispatcher} from '../src/dispatcher.js';
+import {poolRuntime} from '../src/conexiones.js';
 
 // Lecturas del tablero que sustituyen datos simulados del prototipo: sesión con roles, estructura con costos según
 // permiso, unidades con último evento, registro de eventos con cursor, trazabilidad de material, catálogos técnicos,
@@ -117,7 +117,7 @@ test('registro de eventos: filtros, búsqueda y cursor estable sin duplicados', 
 test('trazabilidad de material por UP: movimientos con lote y demanda pendiente', async () => {
   // La semilla ya procesó la demanda de sus órdenes; las que crearon otras pruebas se procesan con el consumidor real de
   // reservas (como el servidor).
-  const runtime = new pg.Pool({...config.db, max: 2});
+  const runtime = poolRuntime(config, {max: 2});
   const errores = [];
   const d = createDispatcher(runtime, config, {batch: 50, onError: e => errores.push(e)});
   await d.tick();

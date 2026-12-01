@@ -7,11 +7,12 @@ import {execFileSync} from 'node:child_process';
 import {owner,config} from '../../../apps/api/test-erp/helpers.js';
 import {listaUnidades} from '../../../apps/api/src/modulos/produccion.js';
 import {exigirBaseDePrueba} from './comun.mjs';
+import {poolRuntime} from '../../../apps/api/src/conexiones.js';
 const arg=(key,def)=>{const i=process.argv.indexOf(key);return i<0?def:process.argv[i+1];};
 const output=arg('--resultado',null),repeticiones=Number(arg('--repeticiones','3'));
 if(!output||!Number.isInteger(repeticiones)||repeticiones<1||repeticiones>10)throw Error('Opciones inválidas');
 await exigirBaseDePrueba(owner,config.db.database);await owner.end();
-const runtime=new pg.Pool(config.db);
+const runtime=poolRuntime(config);
 const report={commit:execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim(),base:config.db.database,fecha:new Date().toISOString(),variantes:{},fallos:[]};
 try{
   for(const detalle of [true,false]){

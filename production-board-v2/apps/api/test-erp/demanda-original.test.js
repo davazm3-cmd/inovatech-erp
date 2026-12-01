@@ -1,12 +1,12 @@
 import {test,before,after} from 'node:test';
 import assert from 'node:assert/strict';
-import pg from 'pg';
 import {owner,config,nuevaApp,cliente,sesion,capturarOrden,USERS} from './helpers.js';
 import {demandaOriginalValida} from '../src/dominio/demanda-original.js';
+import {poolRuntime} from '../src/conexiones.js';
 
 let app,http,admin,reception,runtime;
 const lab=config.labId;
-before(async()=>{app=await nuevaApp();http=cliente(app);admin=await sesion('admin');reception=await sesion('recepcion');runtime=new pg.Pool(config.db);});
+before(async()=>{app=await nuevaApp();http=cliente(app);admin=await sesion('admin');reception=await sesion('recepcion');runtime=poolRuntime(config);});
 after(async()=>{try{await app.close();}finally{await runtime.end();await owner.end();}});
 
 // Independiente de la nueva función/proyección: último snapshot completo por

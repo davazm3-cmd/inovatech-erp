@@ -1,10 +1,10 @@
 import {test, before, after} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
-import pg from 'pg';
 import {owner, sesion, nuevaApp, cliente, capturarOrden, aprobarOrden, config, USERS, ALMACEN_PRINCIPAL} from './helpers.js';
 import {createDispatcher, defaultConsumers} from '../src/dispatcher.js';
 import {stateTokenSql, MAX_RESPONSE_BYTES} from '../src/event-queries.js';
+import {poolRuntime} from '../src/conexiones.js';
 
 // Consultas de cuarentena de eventos (Incremento I) sobre PostgreSQL real, portadas de la suite heredada
 // (test/event-queries.test.js, pruebas A–H) al perfil erp:
@@ -21,7 +21,7 @@ import {stateTokenSql, MAX_RESPONSE_BYTES} from '../src/event-queries.js';
 //  · D18 (perfil erp): la consulta de recepción añade no_expiry por artículo; la comparación con PostgreSQL lo calcula aparte.
 let app, appSurtido, http;
 const S = {};
-const runtime = new pg.Pool({...config.db, max: 4});
+const runtime = poolRuntime(config, {max: 4});
 const L = config.labId, W = ALMACEN_PRINCIPAL;
 const TAG = 'IQ-' + randomUUID().slice(0, 8);
 const FIJA = 'fija · EJEMPLO SINTÉTICO', REMOVIBLE = 'removible · EJEMPLO SINTÉTICO';

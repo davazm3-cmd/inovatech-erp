@@ -7,6 +7,7 @@ import {owner,config,sesion,nuevaApp,cliente,capturarOrden,aprobarOrden,procesar
 import {digitoVerificador} from '../shared/produccion-codigo.mjs';
 
 import {abrirModulo} from './_modulos.mjs';
+import {poolRuntime} from '../apps/api/src/conexiones.js';
 // Tablet de estación (hoja de ruta, paso 4): la tablet sin registro lo dice; Administración la registra desde Configuración →
 // Estaciones → Tablets y fija el PIN del gafete en Personal; en /estacion el técnico se identifica en modo manual con PIN y
 // confirmación, y la lectura de la UP queda en la lista.
@@ -23,7 +24,7 @@ test('Tablet de estación: registro, PIN del gafete, identificación manual y le
  let app,browser,runtime;
  try{
   app=await nuevaApp({dispatcher:false});const http=cliente(app);
-  runtime=new pg.Pool({...config.db,max:2});
+  runtime=poolRuntime(config, {max:2});
   const recepcion=await sesion('recepcion'),coordinador=await sesion('coordinador');
   const o=await capturarOrden(http,recepcion,{patient:`Paciente ESTACIÓN ${randomUUID().slice(0,8)} SINTÉTICO`});
   await aprobarOrden(http,coordinador,o.orderId,{incorporar:true});

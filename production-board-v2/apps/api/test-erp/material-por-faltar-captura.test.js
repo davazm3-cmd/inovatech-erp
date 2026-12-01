@@ -1,4 +1,5 @@
-import test,{before,after}from'node:test';import assert from'node:assert/strict';import{randomUUID}from'node:crypto';import pg from'pg';
+import {poolRuntime} from '../src/conexiones.js';
+import test,{before,after}from'node:test';import assert from'node:assert/strict';import{randomUUID}from'node:crypto';
 import{montar,OK,CALENDARIO_BASE}from'./captura-s30-cotejo-comun.js';
 import{procesarEventos}from'./helpers.js';
 import{materialPorFaltarSql}from'../src/modulos/inventarios/abastecimiento-sql.js';
@@ -43,7 +44,7 @@ test('S4: el pedido de Captura en revisión suma su receta en el almacén predet
  // Aceptar crea el evento: sale de la revisión y, al procesarlo, lo que no cabe vuelve como faltante, una sola vez.
  OK(await e.aceptar(f,await e.hoy(7)));
  x=await fila();assert.equal(Number(x?.review_demand??0),0);
- const runtime=new pg.Pool(e.config.db);try{await procesarEventos(runtime,f.id);}finally{await runtime.end();}
+ const runtime=poolRuntime(e.config);try{await procesarEventos(runtime,f.id);}finally{await runtime.end();}
  x=await fila();assert.ok(x,'lo que no cupo sigue por faltar como reserva faltante');
  assert.equal(Number(x.review_demand),0);assert.equal(Number(x.demand),0);assert.equal(Number(x.shortages),POR_PIEZA);assert.equal(Number(x.need),POR_PIEZA,'no se cuenta dos veces');
  assert.deepEqual(x.folios,[folio]);

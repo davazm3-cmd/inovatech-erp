@@ -1,9 +1,9 @@
 import {test, before, after} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
-import pg from 'pg';
 import {owner, sesion, nuevaApp, cliente, config, pagosYCostos, ALMACEN_PRINCIPAL} from './helpers.js';
 import {reintentosTransitorios} from '../src/commands.js';
+import {poolRuntime} from '../src/conexiones.js';
 
 // Aprobación obligatoria de toda orden de compra y permisos separados de compras (decisión de David del 2026-10-04,
 // migración 043; corrige DEF-INV-07 de la auditoría de Inventarios), sobre PostgreSQL real con los comandos reales.
@@ -25,7 +25,7 @@ before(async () => {
   inicio = (await owner.query('SELECT clock_timestamp() AS t')).rows[0].t;
   app = await nuevaApp();
   http = cliente(app);
-  runtime = new pg.Pool(config.db);
+  runtime = poolRuntime(config);
   for (const u of ['admin', 'almacen', 'finanzas', 'lectura', 'tecnico']) S[u] = await sesion(u);
   // Aprobador sintético: solo consulta inventario y aprueba compras (ni compra ni administra la política).
   const uid = randomUUID(), rid = randomUUID();

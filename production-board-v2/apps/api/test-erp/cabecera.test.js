@@ -1,8 +1,8 @@
 import {test, before, after} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
-import pg from 'pg';
 import {owner, sesion, nuevaApp, cliente, capturarOrden, config} from './helpers.js';
+import {poolRuntime} from '../src/conexiones.js';
 
 // Bloque C (docs/ERP-PENDIENTES.md, IMP-02): cambio administrativo de la fecha de recepción y de la fecha solicitada
 // (POST /api/v1/tablero/ordenes/:id/cabecera, `registrarCambioCabecera`) sobre PostgreSQL real. Exige motivo y cobertura
@@ -14,7 +14,7 @@ const sufijo = randomUUID().slice(0, 6).toUpperCase();
 before(async () => {
   app = await nuevaApp();
   http = cliente(app);
-  runtime = new pg.Pool(config.db);
+  runtime = poolRuntime(config);
   for (const u of ['recepcion', 'coordinador', 'tecnico', 'finanzas', 'admin']) S[u] = await sesion(u);
 });
 after(async () => {await app.close(); await runtime.end(); await owner.end();});

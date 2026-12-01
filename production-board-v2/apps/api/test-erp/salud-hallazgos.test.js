@@ -1,12 +1,12 @@
 import {test, before, after} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
-import pg from 'pg';
 import {owner, config, nuevaApp, cliente, sesion} from './helpers.js';
 import {exigirBaseDePrueba} from '../../../dev/erp/volumen/comun.mjs';
 import {authFor} from '../src/security.js';
 import {contexto,saludDato} from '../src/dominio/inteligencia.js';
 import {crearCacheSalud,incluyeInstantanea,incluyeDatos} from '../src/dominio/salud-cache.js';
+import {poolRuntime} from '../src/conexiones.js';
 
 let app, http, admin;
 const inserted=Array.from({length:10},()=>randomUUID());
@@ -173,7 +173,7 @@ test('RLS encendido con política por laboratorio no cuenta como hallazgo: Salud
 test('con RLS y política pero sin laboratorio en la sesión, Salud no reutiliza; con él, sí',async()=>{
   // Una conexión del runtime sin `innovatech.laboratory_id` no ve ninguna marca (la política da NULL): su ausencia no prueba que
   // los datos no cambiaron, así que la caché cae a `coverage` y calcula en cada petición. Con la variable fijada, reutiliza.
-  const c=await owner.connect(),runtime=new pg.Pool({...config.db,max:1});
+  const c=await owner.connect(),runtime=poolRuntime(config, {max:1});
   const consultar=async(cache,fijar)=>{
     const client=await runtime.connect();
     try{
@@ -200,7 +200,7 @@ test('con RLS y política pero sin laboratorio en la sesión, Salud no reutiliza
 });
 
 test('una tabla vigilada con RLS y sin política cuenta como cobertura incompleta',async()=>{
-  const c=await owner.connect(),runtime=new pg.Pool({...config.db,max:1});
+  const c=await owner.connect(),runtime=poolRuntime(config, {max:1});
   let evaluaciones=0;
   const cache=crearCacheSalud({calcular:async(client,ctx)=>{evaluaciones++;return saludDato(client,ctx);}});
   const consultar=async()=>{
@@ -331,7 +331,7 @@ test('instantáneas separadas solo por sesiones comparten Salud sin repetir Inve
 
 
 test('veinte sesiones comparten una sola reevaluación después del mismo commit',async()=>{
-  const sesiones=await Promise.all(Array.from({length:20},()=>sesion('admin'))),staff=await tecnico(),c=await owner.connect(),runtime=new pg.Pool(config.db);
+  const sesiones=await Promise.all(Array.from({length:20},()=>sesion('admin'))),staff=await tecnico(),c=await owner.connect(),runtime=poolRuntime(config);
   let evaluaciones=0,pendientes;
   const cache=crearCacheSalud({calcular:async(client,ctx)=>{evaluaciones++;return saludDato(client,ctx);}});
   const consultar=async s=>{

@@ -1,11 +1,11 @@
 import {test,after} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
-import pg from 'pg';
 import {owner,config,nuevaApp,cliente,sesion,capturarOrden,USERS} from './helpers.js';
 import {crearCacheLectura} from '../src/dominio/salud-cache.js';
 import {leerHistorial} from '../src/modulos/produccion.js';
 import {auditarInventario} from '../src/dominio/consistencia-inventario.js';
+import {poolRuntime} from '../src/conexiones.js';
 
 after(()=>owner.end());
 
@@ -220,7 +220,7 @@ test('la marca de fuente respeta la caducidad exacta de la ventana temporal',asy
 });
 
 test('sin SELECT sobre la marca el runtime calcula canónicamente',async()=>{
-  const runtime=new pg.Pool(config.db);let productores=0;
+  const runtime=poolRuntime(config);let productores=0;
   const cache=crearCacheLectura({fuente:'historial',calcular:async c=>{
     productores++;
     return (await c.query('SELECT count(*)::int AS n FROM stations WHERE laboratory_id=$1',[config.labId])).rows[0].n;

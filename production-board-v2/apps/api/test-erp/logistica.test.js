@@ -52,6 +52,8 @@ async function comoApi(sql, args) {
   try {
     await c.query('BEGIN');
     await c.query('SET LOCAL ROLE innovatech_api');
+    // RLS (migración 243): como la API, el rol runtime lleva el laboratorio de la instalación; sin él vería cero filas.
+    await c.query("SELECT set_config('innovatech.laboratory_id',$1,true)", [config.labId]);
     return await c.query(sql, args);
   } finally {
     await c.query('ROLLBACK').catch(() => {});

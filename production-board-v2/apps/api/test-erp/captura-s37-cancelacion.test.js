@@ -6,7 +6,8 @@
 //  - captura-incorporacion-circuito (CA-197/198): reabrir y anular devolución con compensación; en producción no reabre.
 // Al final del archivo: grupo aislado. Cambia temporalmente el catálogo global motivos_correccion_estado (CA-199) y crea un rol temporal; ambos se restauran.
 import {capturarConfiguracion,restaurarConfiguracion,instalarCalendarioSintetico} from './captura-configuracion-fixture.js';
-import test,{before,after}from'node:test';import assert from'node:assert/strict';import{randomUUID}from'node:crypto';import pg from'pg';import{owner,config,USERS,nuevaApp,cliente,sesion,procesarEventos}from'./helpers.js';
+import {poolRuntime} from '../src/conexiones.js';
+import test,{before,after}from'node:test';import assert from'node:assert/strict';import{randomUUID}from'node:crypto';import{owner,config,USERS,nuevaApp,cliente,sesion,procesarEventos}from'./helpers.js';
 let app,http,admin,context,customer,dentist,route,list;
 let configuracionPrevia;
 before(async()=>{
@@ -116,7 +117,7 @@ test('CA-193: aceptada con prueba y material reservado → sin importe ni saldo,
  const proofCode='pru-'+randomUUID().slice(0,8);await owner.query("INSERT INTO tech_catalog_items(laboratory_id,id,catalog_key,code,label,attributes)VALUES($1,$2,'pruebas',$3,'Prueba S37 SINTÉTICA',$4)",[config.labId,randomUUID(),proofCode,JSON.stringify({tipos_trabajo:['fija']})]);
  const f=await create({count:1}),skuId=randomUUID();const c=await owner.connect();
  try{await c.query('BEGIN');await c.query("INSERT INTO skus(laboratory_id,id,code,display_name,unit,synthetic)VALUES($1,$2,$3,'Material S37 SINTÉTICO','unidad',true)",[config.labId,skuId,'s37-'+randomUUID().slice(0,8)]);await c.query("INSERT INTO recipe_versions(laboratory_id,catalog_item_id,catalog_item_version,recipe_version,reason,synthetic,source)VALUES($1,$2,1,1,'Demanda S37 SINTÉTICA',true,'sintetica')",[config.labId,f.items[0]]);await c.query("INSERT INTO recipe_lines(laboratory_id,catalog_item_id,catalog_item_version,recipe_version,line,sku_id,quantity,unit)VALUES($1,$2,1,1,1,$3,1,'unidad')",[config.labId,f.items[0],skuId]);await c.query('INSERT INTO recipes(laboratory_id,catalog_item_id,catalog_item_version,current_recipe_version)VALUES($1,$2,1,1)',[config.labId,f.items[0]]);await c.query('COMMIT');}catch(e){await c.query('ROLLBACK');throw e;}finally{c.release();}
- await accept(f);const runtime=new pg.Pool(config.db);try{await procesarEventos(runtime,f.id);}finally{await runtime.end();}
+ await accept(f);const runtime=poolRuntime(config);try{await procesarEventos(runtime,f.id);}finally{await runtime.end();}
  const reserva=(await owner.query('SELECT id,status FROM stock_reservations WHERE laboratory_id=$1 AND order_id=$2 AND sku_id=$3',[config.labId,f.id,skuId])).rows[0];assert.ok(reserva,'Reserva creada por el consumidor real');assert.ok(['faltante','reservada'].includes(reserva.status));
  const s=await dto(f.id);const proof=await post(`${U(f.id)}/pruebas`,{context_id:context,kind:'catalogo',proof_code:proofCode,work_id:s.works[0].work_id});assert.equal(proof.status,201,JSON.stringify(proof.body));
  const sent=await post(`${U(f.id)}/pruebas/${proof.body.proof_id}/eventos`,{context_id:context,kind:'enviada',expected_seq:'0'});

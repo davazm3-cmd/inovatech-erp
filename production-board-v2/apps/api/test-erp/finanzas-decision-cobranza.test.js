@@ -1,8 +1,8 @@
 import {test, before, after} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
-import pg from 'pg';
 import {owner, sesion, nuevaApp, cliente, capturarOrden, aprobarOrden, config} from './helpers.js';
+import {poolRuntime} from '../src/conexiones.js';
 
 // AUD-69 (decisión de David del 2026-10-07): cobranza registra su decisión sobre el saldo de una orden cancelada «por decidir»
 // (AUD-59: cancelada antes de producción con un pago aplicado por una persona; D28 no pone la nota), con motivo:
@@ -25,7 +25,7 @@ const CLIENTE = 'CLN-008';
 before(async () => {
   app = await nuevaApp();
   http = cliente(app);
-  runtime = new pg.Pool(config.db);
+  runtime = poolRuntime(config);
   for (const u of ['admin', 'finanzas', 'recepcion', 'coordinador', 'lectura']) S[u] = await sesion(u);
 });
 after(async () => {await app.close(); await runtime.end(); await owner.end();});

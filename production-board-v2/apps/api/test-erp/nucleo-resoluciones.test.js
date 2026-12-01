@@ -1,12 +1,12 @@
 import {test, describe, before, after} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID, createHash} from 'node:crypto';
-import pg from 'pg';
 import {owner, sesion, nuevaApp, cliente, capturarOrden, config, ALMACEN_PRINCIPAL} from './helpers.js';
 import {createDispatcher} from '../src/dispatcher.js';
 import {inventoryReservationConsumer, RESERVATION_CONSUMER} from '../src/inventory.js';
 import {digest} from '../src/security.js';
 import {canonical} from '../src/contracts.js';
+import {poolRuntime} from '../src/conexiones.js';
 
 // Porte al perfil erp de las pruebas heredadas de resoluciones de eventos en cuarentena (autorizarYReanudar, contrato 2) sobre
 // PostgreSQL REAL, en cuatro bloques con el identificador de su archivo de origen:
@@ -95,7 +95,7 @@ async function recepcionCon(u, key) {
 before(async () => {
   app = await nuevaApp();
   http = cliente(app);
-  runtime = new pg.Pool({...config.db, max: 6});
+  runtime = poolRuntime(config, {max: 6});
   recepcion = await sesion('recepcion');
   a1 = await actor('admin'); a2 = await actor('almacen'); sinPermiso = await actor('recepcion'); otroPermiso = await actor('coordinador');
   sku = Object.fromEntries((await owner.query('SELECT code,id,unit FROM skus WHERE laboratory_id=$1', [L])).rows.map(r => [r.code, r]));

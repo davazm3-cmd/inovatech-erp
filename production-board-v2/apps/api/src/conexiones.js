@@ -3,6 +3,7 @@
 // conexión inactiva, y el cliente cuando muere mientras una petición lo tiene en uso. Aquí se escuchan los dos: el pool ya
 // descarta la conexión muerta (también al liberarla, porque deja de ser consultable) y la petición en curso recibe el
 // error, responde 503 y su clave de operación se puede reintentar, porque su transacción no se confirmó.
+import pg from 'pg';
 import {LIMITE_TRANSACCION} from './config.js';
 export function vigilarConexiones(pool, registrar = registrarError) {
   const enUso = new WeakSet();
@@ -32,6 +33,14 @@ const UUID_LAB = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
 export function dbConLaboratorio(db, labId) {
   if (typeof labId !== 'string' || !UUID_LAB.test(labId)) throw new TypeError('dbConLaboratorio: laboratorio no resuelto en el servidor');
   return {...db, options: `${db.options ? `${db.options} ` : ''}-c innovatech.laboratory_id=${labId}`};
+}
+
+// Constructor común de pools del rol runtime con el laboratorio ya fijado (RLS, etapa 2): lo usan las pruebas y las utilidades
+// que se conectan como `innovatech_api` sin pasar por createApp. Un `new pg.Pool(config.db)` suelto no trae la variable de
+// sesión y, con RLS encendido, vería cero filas. `opciones` (max, min, …) se aplica sobre la configuración; para añadir
+// parámetros de arranque, pasar `config.db` con su propio `options` ya mezclado.
+export function poolRuntime(config, opciones = {}) {
+  return new pg.Pool({...dbConLaboratorio(config.db, config.labId), ...opciones});
 }
 
 // Conexiones calientes (ajuste técnico de §13.17, sin cambiar pool.max ni connectionTimeoutMillis): una conexión nueva de

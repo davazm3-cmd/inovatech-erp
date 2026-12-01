@@ -1,7 +1,7 @@
 import {test, after} from 'node:test';
 import assert from 'node:assert/strict';
 import {owner, config} from './helpers.js';
-import pg from 'pg';
+import {poolRuntime} from '../src/conexiones.js';
 after(async () => {await owner.end();});
 
 test('los consumos por conjuntos conservan todas las columnas y correcciones de la vista canónica',async()=>{
@@ -34,7 +34,7 @@ test('el runtime ejecuta la función sin concesiones a PUBLIC y conserva el filt
     LATERAL aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a
     WHERE p.oid IN ('public.inventory_material_lines(uuid,uuid[])'::regprocedure,'public.inventory_consumptions_net_bulk(uuid)'::regprocedure) AND a.grantee=0`)).rows;
   assert.deepEqual(privileges, [], 'PUBLIC no debe ejecutar la función');
-  const pool = new pg.Pool(config.db);
+  const pool = poolRuntime(config);
   try {
     const rows = (await pool.query('SELECT * FROM inventory_material_lines($1,NULL)', ['bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'])).rows;
     assert.deepEqual(rows, []);

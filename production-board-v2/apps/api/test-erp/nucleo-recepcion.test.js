@@ -1,8 +1,8 @@
 import {test, before, after} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
-import pg from 'pg';
 import {owner, sesion, nuevaApp, cliente, capturarOrden, aprobarOrden, procesarEventos, config, USERS, ALMACEN_PRINCIPAL, esperarBloqueadas, afirmarEsperaEn} from './helpers.js';
+import {poolRuntime} from '../src/conexiones.js';
 
 // Núcleo de la recepción de materiales (fase 3.3) en el perfil erp, sobre PostgreSQL real. Reúne las suites heredadas
 // test/recepcion.test.js (R01–R18, Q1–Q5), test/recepcion-consultas.test.js (H2–H4) y test/recepcion-catalogo-cursor.test.js
@@ -49,7 +49,7 @@ const nombreDe = async id => (await owner.query('SELECT display_name FROM users 
 before(async () => {
   app = await nuevaApp({afterReceptionMovement: ctx => hooks.after?.(ctx), afterMovement: ctx => hooks.issue?.(ctx), clock: () => hooks.clock?.()});
   http = cliente(app);
-  runtime = new pg.Pool(config.db);
+  runtime = poolRuntime(config);
   for (const u of ['admin', 'almacen', 'tecnico', 'recepcion', 'coordinador', 'logistica']) S[u] = await sesion(u);
   // rec: recibe, lee y surte (Almacén). bob: segundo receptor (Administración). reader: solo lee inventario (Técnico).
   S.rec = {...S.almacen, name: await nombreDe(USERS.almacen)};

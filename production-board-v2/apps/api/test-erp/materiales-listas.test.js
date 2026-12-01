@@ -1,9 +1,9 @@
 import {test, before, after} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
-import pg from 'pg';
 import {owner, sesion, nuevaApp, cliente, capturarOrden, aprobarOrden, procesarEventos, config} from './helpers.js';
 import {estadoMaterialesSql} from '../src/dominio/inventarios.js';
+import {poolRuntime} from '../src/conexiones.js';
 
 // AUD-131 (aceptada por autorización previa de David, 2026-10-08, noche), sobre PostgreSQL real con los comandos reales: en las
 // listas GET /tablero/ordenes y GET /produccion/unidades no se calcula el estado de materiales de lo ya entregado o cancelado
@@ -20,7 +20,7 @@ const ESTADOS = ['demanda-pendiente', 'sin-demanda', 'por-reservar', 'incompleto
 before(async () => {
   app = await nuevaApp();
   http = cliente(app);
-  runtime = new pg.Pool({...config.db, max: 2});
+  runtime = poolRuntime(config, {max: 2});
   for (const u of ['recepcion', 'coordinador', 'tecnico', 'calidad', 'almacen']) S[u] = await sesion(u);
 });
 after(async () => {await app.close(); await runtime.end(); await owner.end();});

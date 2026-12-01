@@ -1,13 +1,13 @@
 import {test, before, after} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
-import pg from 'pg';
 import {owner, sesion, nuevaApp, cliente, capturarOrden, aprobarOrden, config, ALMACEN_PRINCIPAL, esperarBloqueadas, afirmarEsperaEn} from './helpers.js';
 import {createDispatcher} from '../src/dispatcher.js';
 import {reintentosTransitorios} from '../src/commands.js';
 import {inventoryReservationConsumer, RESERVATION_CONSUMER} from '../src/inventory.js';
 import {allowed} from '../src/security.js';
 import {labDateSql} from '../src/stock-availability.js';
+import {poolRuntime} from '../src/conexiones.js';
 
 // Núcleo del comando surtirMaterial (POST /api/v1/inventario/surtidos, contrato 1) sobre PostgreSQL real, portado de la suite
 // heredada (test/surtido.test.js, pruebas S01–S16, y test/surtido-rules.test.js, reglas H1 P01–P17) al perfil erp:
@@ -40,7 +40,7 @@ let M, N;   // material compartido por las pruebas S (como el SKU de la suite he
 before(async () => {
   app = await nuevaApp({afterMovement: ctx => hooks.after?.(ctx), clock: () => hooks.clock?.()});
   http = cliente(app);
-  runtime = new pg.Pool({...config.db, max: 8});
+  runtime = poolRuntime(config, {max: 8});
   for (const u of ['recepcion', 'coordinador', 'almacen', 'tecnico', 'calidad']) S[u] = await sesion(u);
   S.almacen2 = await sesion('almacen');   // segunda sesión del mismo usuario para las carreras (TRX-04)
   for (const v of VARIANTES) {

@@ -1,8 +1,8 @@
 import {test, before, after} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
-import pg from 'pg';
 import {owner, sesion, nuevaApp, cliente, config, ALMACEN_PRINCIPAL} from './helpers.js';
+import {poolRuntime} from '../src/conexiones.js';
 
 // AUD-33 y AUD-34 (David, 2026-10-07) sobre PostgreSQL real con los comandos reales:
 //  · AUD-33: con «aprobador distinto» encendido, no aprueba la solicitud ni quien la pidió ni quien eligió la cotización, así el
@@ -35,7 +35,7 @@ async function usuarioCon(nombre, permisos) {
 before(async () => {
   app = await nuevaApp();
   http = cliente(app);
-  runtime = new pg.Pool(config.db);
+  runtime = poolRuntime(config);
   for (const u of ['admin', 'almacen', 'recepcion']) S[u] = await sesion(u);
   // Otra persona que aprueba (sin costos ni comprar) y alguien que compra y además aprueba.
   S.aprobador = await usuarioCon('Aprobador AUD-33', ['inventario.leer', 'inventario.aprobar_compras']);

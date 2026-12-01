@@ -5,6 +5,7 @@ import pg from 'pg';
 import {owner, config} from './helpers.js';
 import {vigilarConexiones} from '../src/conexiones.js';
 import {LIMITE_INACTIVA_EN_TRANSACCION, LIMITE_TRANSACCION} from '../src/config.js';
+import {poolRuntime} from '../src/conexiones.js';
 
 // A3 (auditoría a6d120d): las conexiones de la API cortan la transacción inactiva a los 30 s y toda transacción a los 60 s
 // (transaction_timeout, PostgreSQL 17 o más). Las del dueño (migrar, instalar, semillas, auditoría) no llevan estos límites.
@@ -15,7 +16,7 @@ const ajustes = async c => (await c.query(`SELECT current_setting('idle_in_trans
   current_setting('server_version_num')::int AS version`)).rows[0];
 
 test('una conexión de la API lleva los dos límites y conserva el de sentencia', async () => {
-  const pool = vigilarConexiones(new pg.Pool({...config.db, max: 1}));
+  const pool = vigilarConexiones(poolRuntime(config, {max: 1}));
   try {
     const a = await ajustes(pool);
     assert.equal(LIMITE_INACTIVA_EN_TRANSACCION, '30s');

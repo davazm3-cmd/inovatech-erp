@@ -1,10 +1,10 @@
 import {test, before, after} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
-import pg from 'pg';
 import {owner, sesion, nuevaApp, cliente, capturarOrden, config} from './helpers.js';
 import {createDispatcher} from '../src/dispatcher.js';
 import {auditarInventario} from '../src/dominio/consistencia-inventario.js';
+import {poolRuntime} from '../src/conexiones.js';
 
 // AUD-15 (folios, H-90) y AUD-10 (H-98) de David (2026-10-06), migración 074, sobre PostgreSQL real con los comandos reales:
 //  · los folios de Calidad toman el año en la hora del laboratorio y la numeración reinicia cada año; las notas de crédito de
@@ -20,7 +20,7 @@ const ok = (r, status = 200) => {assert.equal(r.status, status, JSON.stringify(r
 before(async () => {
   app = await nuevaApp();
   http = cliente(app);
-  runtime = new pg.Pool(config.db);
+  runtime = poolRuntime(config);
   for (const u of ['recepcion', 'coordinador', 'calidad', 'tecnico', 'finanzas']) S[u] = await sesion(u);
 });
 after(async () => {await app.close(); await runtime.end(); await owner.end();});

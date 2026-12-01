@@ -1,10 +1,10 @@
 import {test, before, after} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
-import pg from 'pg';
 import {owner, sesion, nuevaApp, cliente, capturarOrden, aprobarOrden, procesarEventos, config, esperarBloqueadas, afirmarEsperaEn, ALMACEN_PRINCIPAL, USERS} from './helpers.js';
 import {capturarConfiguracion, restaurarConfiguracion, instalarCalendarioSintetico} from './captura-configuracion-fixture.js';
 import {reintentosTransitorios} from '../src/commands.js';
+import {poolRuntime} from '../src/conexiones.js';
 
 // A1 (auditoría a6d120d): siete comandos que decidían con un estado leído sin bloqueo. Cada prueba es una carrera real: el dueño
 // de la base hace (sin COMMIT) el cambio concurrente, el comando llega con su propia sesión (TRX-04), se afirma que espera en el
@@ -21,7 +21,7 @@ const q1 = async (sql, p = []) => (await owner.query(sql, p)).rows[0];
 before(async () => {
   app = await nuevaApp();
   http = cliente(app);
-  runtime = new pg.Pool({...config.db, max: 4});
+  runtime = poolRuntime(config, {max: 4});
   for (const u of ['recepcion', 'coordinador', 'tecnico', 'almacen', 'logistica', 'admin']) S[u] = await sesion(u);
 });
 let configuracionPrevia = null; // solo la fija el circuito de captura (últimas pruebas del archivo)
