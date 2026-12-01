@@ -26,7 +26,7 @@ REVOKE ALL ON FUNCTION public.health_custody_fingerprint() FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.health_custody_fingerprint() TO innovatech_api;
 
 -- Etapa 1: el laboratorio de la sesión. La API fija `innovatech.laboratory_id` en cada conexión del rol runtime
--- (apps/api/src/conexiones.js, fijarLaboratorio) con el laboratorio que el servidor resolvió de laboratory_context; las
+-- (apps/api/src/conexiones.js, dbConLaboratorio: opción -c al conectar) con el laboratorio que el servidor resolvió de laboratory_context; las
 -- políticas de la etapa 2 comparan `laboratory_id = public.laboratorio_sesion()`.
 -- Falla cerrado: sin variable, vacía o que no sea un UUID válido devuelve NULL, y `laboratory_id = NULL` no es verdadero para
 -- ninguna fila: nunca devuelve «todos». Sin SET search_path para que se pueda expandir en línea dentro de la política; todo

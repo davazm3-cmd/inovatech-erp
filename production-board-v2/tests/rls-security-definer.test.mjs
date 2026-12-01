@@ -49,7 +49,7 @@ export function sinComentarios(sql) {
 // Devuelve {funciones, ilegibles, alter}: `ilegibles` son definiciones SECURITY DEFINER cuyo cuerpo no se pudo delimitar.
 export function analizar(sql) {
   const funciones = [], ilegibles = [], alter = [];
-  const re = /CREATE\s+(?:OR\s+REPLACE\s+)?FUNCTION\s+([\w."]+)\s*\(/gi;
+  const re = /CREATE\s+(?:OR\s+REPLACE\s+)?(?:FUNCTION|PROCEDURE)\s+([\w."]+)\s*\(/gi;
   let m;
   while ((m = re.exec(sql))) {
     const inicio = m.index, nombre = normalizar(m[1]);
@@ -71,7 +71,7 @@ export function analizar(sql) {
     if (!/SECURITY\s+DEFINER/i.test(cabecera + ' ' + cola)) continue;
     funciones.push({nombre, cuerpo: sql.slice(abre.lastIndex, cierre)});
   }
-  const reAlter = /ALTER\s+FUNCTION\s+([\w."]+)\s*\([^)]*\)[^;]*?SECURITY\s+DEFINER/gi;
+  const reAlter = /ALTER\s+(?:FUNCTION|PROCEDURE|ROUTINE)\s+([\w."]+)\s*\([^)]*\)[^;]*?SECURITY\s+DEFINER/gi;
   while ((m = reAlter.exec(sql))) alter.push(normalizar(m[1]));
   return {funciones, ilegibles, alter};
 }
@@ -137,6 +137,8 @@ test('el detector no se deja evadir: redefinir una función de la lista, ALTER, 
   // (b) ALTER FUNCTION … SECURITY DEFINER avisa.
   assert.equal(avisos('ALTER FUNCTION public.f(uuid) SECURITY DEFINER;').length, 1);
   assert.equal(avisos('ALTER FUNCTION public.f(uuid) OWNER TO innovatech_owner;').length, 0);
+  assert.equal(avisos('ALTER ROUTINE public.f(uuid) SECURITY DEFINER;').length, 1);
+  assert.equal(avisos(`CREATE PROCEDURE public.p(lab uuid) LANGUAGE sql SECURITY DEFINER AS $$ DELETE FROM x $$;`).length, 1);
   // (c) Un cuerpo con comillas simples no se salta ni toma el delimitador de la función siguiente: falla.
   const comillas = `CREATE FUNCTION public.g(lab uuid) RETURNS int LANGUAGE sql SECURITY DEFINER AS 'SELECT count(*) FROM orders';
 CREATE FUNCTION public.h(lab uuid) RETURNS int LANGUAGE sql SECURITY INVOKER AS $$ SELECT laboratory_id FROM orders $$;`;
