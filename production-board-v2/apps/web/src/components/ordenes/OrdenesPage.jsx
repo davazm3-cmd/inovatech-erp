@@ -1385,7 +1385,7 @@ const RelacionClinica = ({ order }) => {
         </div>
         <div className="min-w-0">
           <dt className="text-[10px] uppercase tracking-wide text-muted-foreground">Tipo</dt>
-          <dd className="mt-0.5 text-[12px] text-foreground">{en.cuentaMatriz ? 'Clínica' : 'Dentista independiente'}</dd>
+          <dd className="mt-0.5 text-[12px] text-foreground">{en.cuentaMatriz ? 'Clínica' : en.origen === 'laboratorio' ? 'Laboratorio' : 'Dentista independiente'}</dd>
         </div>
         <div className="min-w-0">
           <dt className="text-[10px] uppercase tracking-wide text-muted-foreground">Dentista solicitante</dt>

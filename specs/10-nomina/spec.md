@@ -188,7 +188,7 @@ Rol «Pagos y costos»: `destajo.leer`, `nomina.leer`, `nomina.aprobar`, `nomina
 
 | # | Qué dice la decisión | Qué hace el código | Cita |
 |---|---|---|---|
-| D-2 | El técnico tiene esquema propio: sueldo base con fecha de fin, destajo general o destajo con bono (sin bonos de producción, CX-07) | No existe el esquema por técnico; `staff_members` no guarda datos de pago | `docs/DECISIONES-RESPUESTAS-LABORATORIO-20261109.md:174`, `:269` |
+| D-2 | El técnico tiene esquema propio: sueldo base con fecha de fin o destajo general (el «destajo con bono» quedó retirado por CX-07: no hay bonos de producción) | No existe el esquema por técnico; `staff_members` no guarda datos de pago | `docs/DECISIONES-RESPUESTAS-LABORATORIO-20261109.md:174`, `:269` |
 | D-3 | El destajo del periodo nunca queda por debajo del salario de garantía | No hay salario de garantía; un total ≤ 0 queda `sin-pago` | `docs/DECISIONES-RESPUESTAS-LABORATORIO-20261109.md:174`, `:270` |
 | D-4 | Trabajo pasado por enfermedad: 50/50 si la jefa de producción confirma avance | No existe esa confirmación ni ese reparto; el reparto es por porcentaje | `docs/DECISIONES-RESPUESTAS-LABORATORIO-20261109.md:179` |
 | D-5 | Las tarifas se entregan en Excel: construir su importación y no usar las de ejemplo | No hay importación de tarifas; se editan en Configuración y la semilla trae ejemplos | `docs/DECISIONES-RESPUESTAS-LABORATORIO-20261109.md:35`, `:271` |

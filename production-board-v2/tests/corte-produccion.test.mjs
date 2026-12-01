@@ -33,10 +33,10 @@ test('los cortes anteriores se leen sin transformaciones',()=>{
 
 test('proyectar la orden dentro del codec conserva el DTO y omite los campos que ya omitía el corte',()=>{
  const items=[{id:'UP-1',order:{id:'orden',code:'ORD-SINTETICA',patient:'Ejemplo',doctor:'Ejemplo',customerName:'Ejemplo',
-   clinicaId:null,today:false,work:'No se publica en esta vista'},monto:'123.40'},
+   clinicaId:null,independiente:true,today:false,work:'No se publica en esta vista'},monto:'123.40'},
   {id:'UP-2',order:null,monto:null}];
  const expected=items.map(u=>({...u,order:u.order?{id:u.order.id,code:u.order.code,patient:u.order.patient,doctor:u.order.doctor,
-   customerName:u.order.customerName,clinicaId:u.order.clinicaId,today:u.order.today}:null}));
+   customerName:u.order.customerName,clinicaId:u.order.clinicaId,independiente:u.order.independiente,today:u.order.today}:null}));
  const compact=JSON.parse(JSON.stringify(compactarCorteProduccion(items,{}, {proyectarOrden:true})));
  assert.deepEqual(expandirCorteProduccion({...compact.summary,items:compact.items}).items,expected);
  assert.equal(items[0].order.work,'No se publica en esta vista','no muta las fuentes');

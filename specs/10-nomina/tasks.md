@@ -39,7 +39,7 @@ Completada 2026-11-27: lectura completa y contraste con 11-27. `[x]` = existe en
 - [x] Seis ámbitos versionados (`apps/api/src/ajustes/destajo.js:45-119`)
 - [x] Cuatro ojos: cinco reglas encendidas de fábrica (`apps/api/src/ajustes/destajo.js:31-37`)
 - [x] Semilla de ejemplo sintética (`apps/api/src/semillas/050_destajo.js`)
-- [ ] Tarifas, multiplicadores y bonos reales del laboratorio (solo ejemplo; `apps/api/src/contracts/payroll.contract.md`)
+- [ ] Tarifas y multiplicadores reales del laboratorio (bonos retirados por CX-07) (solo ejemplo; `apps/api/src/contracts/payroll.contract.md`)
 - [ ] `separar_calculo_y_aprobacion` sin valor de fábrica: espera decisión (`apps/api/src/ajustes/destajo.js:43`)
 - [ ] Periodicidad de la nómina fijada (`docs/PREGUNTAS-LABORATORIO.md:65`)
 
@@ -94,7 +94,7 @@ Cerrados respecto de la versión anterior: H-1 (Dirección ya trae `nomina.polit
 - [ ] PEND-10-001: Construir la regla 70/30 de retrabajo sin culpa con decisión de Calidad (C8) (C8; requiere autorización de David; no se construye sin ella)
 - [ ] PEND-10-002: Espera respuesta del laboratorio: confirmación del contador o abogado y base de cálculo; no construir el descuento del 30 % al trabajador (C7) (C7 (COB.desc-trabajador); requiere autorización de David; no se construye sin ella)
 - [ ] PEND-10-003: Espera respuesta del laboratorio: monto y duración; no construir el sueldo base con fecha de fin (PAG.sueldo-base) (PAG.sueldo-base; requiere autorización de David; no se construye sin ella)
-- [ ] PEND-10-004: Espera respuesta del laboratorio: salario de garantía y regla del bono; no construir los esquemas por técnico (PAG.colaboradores, DES-9.5.b; choca con C-3) (PAG.colaboradores y DES-9.5.b; requiere autorización de David; no se construye sin ella)
+- [ ] PEND-10-004: Espera respuesta del laboratorio: salario de garantía (la regla del bono quedó retirada por CX-07); no construir los esquemas por técnico (PAG.colaboradores, DES-9.5.b; choca con C-3) (PAG.colaboradores y DES-9.5.b; requiere autorización de David; no se construye sin ella)
 - [ ] PEND-10-005: Sin tarea en el ERP: la capacitación es entrega de Inovatech (PAG.capacitacion) (PAG.capacitacion; requiere autorización de David; no se construye sin ella)
 - [ ] PEND-10-006: Espera respuesta del laboratorio: pago de emergencia o sueldo base; no construir vacaciones (C9) (C9 (PAG.vacaciones); requiere autorización de David; no se construye sin ella)
 - [ ] PEND-10-007: Construir los dos turnos y su asignación por técnico, tras la lista de PAG-01 (PAG.turnos, N9, PRO-T4) (PAG.turnos y N9 (PRO-T4); requiere autorización de David; no se construye sin ella)

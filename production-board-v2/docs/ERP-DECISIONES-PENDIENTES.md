@@ -159,7 +159,7 @@ matriz separa la parte de decisión (CFG-01, INV-02) de la de alcance por confir
 | Destajo: porcentaje de colaboradores (sin objeto desde CX-08) | DES-02 | condiciona la fila 3 | [M] |
 | Destajo: redondeo | DES-04 | condiciona la fila 3 | [M] |
 | Destajo: repeticiones | DES-03 | condiciona las filas 2 y 3 | [M] |
-| Destajo: demás reglas del informe (unidades, saldo negativo, bonos automáticos, captura de la participación al completar y quién la declara, periodicidad, pago por minuto, parcial, evidencia, segregación, prioridad) | DES-05 a DES-14 | — | [M]/[C]/[O] |
+| Destajo: demás reglas del informe (unidades, saldo negativo, bonos automáticos (retirado por CX-07: no hay bonos), captura de la participación al completar y quién la declara, periodicidad, pago por minuto, parcial, evidencia, segregación, prioridad) | DES-05 a DES-14 | — | [M]/[C]/[O] |
 | Vista de participaciones del técnico | DES-01 | fila 3 | [M] |
 | Equipo bloqueado impide avanzar | EQU-01 (y EQU-02 a EQU-04) | fila 4 | [M] |
 | Tipos de nodo opcional, condicional, paralelo y decisión | RUT-01 a RUT-05 | fila 2 | [M] |
@@ -976,7 +976,7 @@ minimizar el nombre del paciente (CLI-05).
 
 **DES-07 [M] · Penalizaciones automáticas desde Calidad** *(CX-07, 2026-11-28: el laboratorio no tiene bonos de producción; solo quedan penalizaciones)*
 - **Pregunta:** ¿Las penalizaciones por retrabajo o NC imputables y el bono de calidad deben aplicarse solos a partir de
-  Calidad, o seguir con marcas manuales?
+  Calidad (el bono de calidad quedó retirado por CX-07), o seguir con marcas manuales?
 - **Hoy:** son marcas manuales en la participación (`ajustes/destajo.js:51-52`). `payroll.contract.md` §1 preveía el
   evento «trabajo rechazado» como origen.
 - **Impacto:** financiero; laboral. Depende de CAL-01.
@@ -1040,7 +1040,7 @@ confirmadas (`ajustes/destajo.js:4-8`; `payroll.contract.md` §3).
 
 | ID | Pregunta | Hoy (evidencia) | Impacto | Recomendación (no aprobada) | Cambio | Filas |
 |---|---|---|---|---|---|---|
-| DES-14 [O] | ¿La prioridad que da bono es la de la orden al registrar la participación o la del momento del trabajo? | Se toma al registrar (informe Destajo §6) | Pago (bordes) | La del momento del trabajo *(Captura de orden, 2026-10-05: Relacionada: urgencia por trabajo. Fichas: DEC-CAP-17; R-131.)* | Código | :170 |
+| DES-14 [O] | ¿La prioridad que da penalización (configurable, sin valor de fábrica; ya no hay bono, CX-07) es la de la orden al registrar la participación o la del momento del trabajo? | Se toma al registrar (informe Destajo §6) | Pago (bordes) | La del momento del trabajo *(Captura de orden, 2026-10-05: Relacionada: urgencia por trabajo. Fichas: DEC-CAP-17; R-131.)* | Código | :170 |
 
 ### 4.6 Inventarios
 
@@ -2906,7 +2906,7 @@ le asignó al decidirla; lo que ya está hecho lo detalla `ERP-PENDIENTES.md` §
   equivocadas no se cancelaba. Los adelantos y las correcciones de ubicación pagaban destajo. Que no se pague dos veces
   solo lo cuidaba el código (H-27).
 - **Decidida por David (2026-10-06):**
-  - bonos y penalizaciones se siguen sumando;
+  - bonos (retirados por CX-07) y penalizaciones se siguen sumando;
   - un periodo aprobado no se edita: se corrige con un ajuste, con motivo, en el periodo siguiente;
   - un pago equivocado se reversa con motivo y lo autoriza otra persona;
   - un periodo abierto sin pagos se puede cancelar;
