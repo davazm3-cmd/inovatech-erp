@@ -139,16 +139,16 @@ export async function calcularAlertas(c, config, auth) {
     accion: {label: r.stage === 'entrega' ? 'Resolver en Mensajero' : r.stage === 'recoleccion' ? 'Ver recolección' : 'Resolver en Consolidador',
       tab: r.stage === 'entrega' ? 'mensajero' : r.stage === 'recoleccion' ? 'recepcion' : 'consolidador'}, entity: 'incidencia', entity_id: r.id});
   // PEND-12-001 / LOG-07 (laboratorio, 2026-11-19; DV-1201-07, David, 2026-12-01): el envío que regresó sin entregar y lleva más de 48 horas
-  // sin contar sábados ni domingos en «resguardo». Umbral fijo de la respuesta del laboratorio (no es un ajuste). Sin destinatario
-  // definido en el código previo: va a quien tiene logistica.operar.
-  const enResguardo = (await c.query(`SELECT s.id,s.code,s.destination_name,s.return_attempts,s.resguardo_reason,${isoText('s.resguardo_since')} AS since,clock_timestamp() AS ahora
+  // hábiles del calendario del laboratorio en «resguardo». Umbral fijo y destinatario logistica.operar: elegidos por la sesión,
+  // pendientes de confirmar por David.
+  const enResguardo = !puede(auth, OPERAR) ? [] : (await c.query(`SELECT s.id,s.code,s.destination_name,s.return_attempts,s.resguardo_reason,${isoText('s.resguardo_since')} AS since,clock_timestamp() AS ahora
     FROM logistics_shipments s WHERE s.laboratory_id=$1 AND s.status='resguardo' ORDER BY s.resguardo_since`, [config.labId])).rows;
   // Solo quien opera Logística ve el aviso (audiencia declarada); sin calendario vigente el aviso queda en espera (no se avisa).
-  const calendario = puede(auth, OPERAR) && enResguardo.length ? await leerCalendarioPlazos(c, config, today) : null;
+  const calendario = enResguardo.length ? await leerCalendarioPlazos(c, config, today) : null;
   for (const r of enResguardo) {
     if (!resguardoVencido(r.since, r.ahora, config.laboratoryTimezone, calendario)) continue;
     add({id: `resguardo:${r.id}`, kind: 'logistica.resguardo_48h', severidad: 'advertencia', notificable: true, audiencia: 'logistica.operar',
-      titulo: `${r.code} lleva más de ${UMBRAL_RESGUARDO_HORAS} horas en resguardo (sin contar sábados ni domingos)`,
+      titulo: `${r.code} lleva más de ${UMBRAL_RESGUARDO_HORAS} horas hábiles en resguardo`,
       detalle: `${r.destination_name} · ${r.resguardo_reason} · ${r.return_attempts} intento(s) sin entregar · en resguardo desde ${local(r.since, config.laboratoryTimezone)}`,
       accion: {label: 'Ver en el Centro', tab: 'centro'}, entity: 'envio', entity_id: r.id});
   }
