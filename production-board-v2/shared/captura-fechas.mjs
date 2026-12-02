@@ -20,8 +20,15 @@ export function validarCalendarioCaptura(c) {
   }
   if([...closed].some(d=>opened.has(d)))error('DATOS_INVALIDOS');
   if(!c.dias_laborables.length&&!opened.size)error('CONFIGURACION_PENDIENTE',409,MENSAJE_SIN_CALENDARIO);
+  // DV-1201-10: el horario de trabajo es opcional (un calendario sin horario sigue valiendo para Captura, que solo usa días), pero va completo.
+  if(c.horario_inicio!=null||c.horario_fin!=null){
+    if(!HORA_CALENDARIO.test(c.horario_inicio??'')||!HORA_CALENDARIO.test(c.horario_fin??'')||c.horario_inicio>=c.horario_fin)error('DATOS_INVALIDOS');
+  }
   return c;
 }
+const HORA_CALENDARIO=/^([01][0-9]|2[0-3]):[0-5][0-9]$/;
+/** Horario de trabajo del calendario ({inicio,fin} en «HH:MM», hora del laboratorio) o null si el calendario no lo trae. */
+export const horarioDeCalendario=c=>c&&HORA_CALENDARIO.test(c.horario_inicio??'')&&HORA_CALENDARIO.test(c.horario_fin??'')&&c.horario_inicio<c.horario_fin?{inicio:c.horario_inicio,fin:c.horario_fin}:null;
 function nextDay(v) {
   const d=new Date(`${v}T00:00:00.000Z`);d.setUTCDate(d.getUTCDate()+1);
   const out=d.toISOString().slice(0,10);if(out.length!==10||!/^\d{4}-/.test(out))error('DATOS_INVALIDOS');return out;

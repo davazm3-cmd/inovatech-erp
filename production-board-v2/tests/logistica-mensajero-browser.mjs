@@ -84,7 +84,7 @@ try {
   await foto(p, '01-mi-ruta');
   log('Mensajero: solo «Mi ruta» con', env.code);
 
-  // ── 2b. «No entregado»: devolución desde la cuenta del mensajero, con la evidencia opcional ──────────────────────
+  // ── 2b. «No entregado»: devolución desde la cuenta del mensajero, con la evidencia obligatoria (DV-1201-08) ──────────────────────
   await parada.getByTestId(`devolver-${env.code}`).click();
   await p.getByTestId('devolucion-evidencia').setInputFiles(firma);
   await toast(p, `Evidencia adjunta a ${env.code}`);

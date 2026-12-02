@@ -15,6 +15,13 @@ export const SALDOS_CTE = `ap AS (SELECT a.charge_id,sum(a.amount) AS applied FR
    coalesce(ap.applied,0) AS applied,coalesce(cr.credited,0) AS credited,ch.amount-coalesce(ap.applied,0)-coalesce(cr.credited,0) AS balance
    FROM charges ch LEFT JOIN ap ON ap.charge_id=ch.id LEFT JOIN cr ON cr.charge_id=ch.id WHERE ch.laboratory_id=$1)`;
 
+// El mismo CTE acotado a los cargos de una orden ($1 = laboratorio, $2 = orden): no agrega todo el laboratorio. Mismo resultado para esa orden.
+export const SALDOS_ORDEN_CTE = SALDOS_CTE
+  .replace('FROM payment_applications a WHERE a.laboratory_id=$1', 'FROM payment_applications a WHERE a.laboratory_id=$1 AND a.charge_id IN (SELECT o.id FROM charges o WHERE o.laboratory_id=$1 AND o.order_id=$2)')
+  .replace('FROM charge_credits x WHERE x.laboratory_id=$1', 'FROM charge_credits x WHERE x.laboratory_id=$1 AND x.charge_id IN (SELECT o.id FROM charges o WHERE o.laboratory_id=$1 AND o.order_id=$2)')
+  .replace('LEFT JOIN cr ON cr.charge_id=ch.id WHERE ch.laboratory_id=$1)', 'LEFT JOIN cr ON cr.charge_id=ch.id WHERE ch.laboratory_id=$1 AND ch.order_id=$2)');
+if ((SALDOS_ORDEN_CTE.match(/order_id=\$2/g) ?? []).length !== 3) throw new Error('SALDOS_ORDEN_CTE: SALDOS_CTE cambió; actualiza el acotado por orden');
+
 // CTE con lo aplicado y el remanente de cada pago ($1 = laboratorio). Un pago reversado no tiene remanente.
 export const PAGOS_CTE = `pa AS (SELECT a.payment_id,sum(a.amount) AS applied FROM payment_applications a WHERE a.laboratory_id=$1 GROUP BY a.payment_id),
  pagos AS (SELECT p.*,coalesce(pa.applied,0) AS applied,CASE WHEN p.reversed_at IS NULL THEN p.amount-coalesce(pa.applied,0) ELSE 0 END AS unapplied

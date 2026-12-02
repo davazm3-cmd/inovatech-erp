@@ -206,6 +206,7 @@ test('Logística: despacho, bultos en tránsito, acuse dentro de la ventana y de
   await subirEvidencia(F(), a.shipmentId);
   ok(await http.post(S.logistica, `${L}/envios/${a.shipmentId}/entrega`, {expected_revision: (await envio(F(), a.shipmentId)).revision, received_by: 'Recepción de la clínica (prueba BI)'}));
   // Devolución de B.
+  await subirEvidencia(F(), b.shipmentId); // «no entregado» exige evidencia (DV-1201-08)
   ok(await http.post(S.logistica, `${L}/envios/${b.shipmentId}/devolucion`, {expected_revision: (await envio(F(), b.shipmentId)).revision, motivo: 'Clínica cerrada (prueba BI)'}));
   lg = ok(await http.get(S.coordinador, '/api/v1/inteligencia/logistica?periodo=30d'));
   const w = lg.periodo;

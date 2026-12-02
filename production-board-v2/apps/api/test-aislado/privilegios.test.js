@@ -206,6 +206,17 @@ test('verificador reforzado en base desechable propia',async t=>{
   await accepted();
  });
 
+ await t.test('DV-1201-12: expected_balance de la custodia de efectivo no se actualiza con el rol runtime (privilegio y guarda de la 244)',async()=>{
+  assert.equal((await owner.query("SELECT has_column_privilege('innovatech_api','public.logistics_cash_custody','expected_balance','UPDATE') x")).rows[0].x,false);
+  assert.equal((await owner.query("SELECT has_column_privilege('innovatech_api','public.logistics_cash_custody','expected_balance','INSERT') x")).rows[0].x,true);
+  const runtime=new pg.Pool(target.db);
+  try {
+   await assert.rejects(runtime.query("UPDATE public.logistics_cash_custody SET expected_balance=1 WHERE false"),e=>e.code==='42501'||/permission denied/.test(e.message));
+  } finally {await runtime.end();}
+  // La guarda también lo cubre para quien sí puede actualizar la tabla (el dueño no pasa por el privilegio): el cambio de la columna es una transición no permitida.
+  assert.match((await owner.query("SELECT pg_get_functiondef('public.guard_logistics_cash()'::regprocedure) d")).rows[0].d,/NEW\.expected_balance[\s\S]*OLD\.expected_balance|NEW\.operation_id,NEW\.expected_balance/);
+ });
+
  await t.test('nueva ejecución sobre la base ya migrada: migrador y semilla sin cambiar el historial',async()=>{
   const hist=async()=>(await owner.query('SELECT name,sha256,applied_at FROM schema_migrations ORDER BY name')).rows;
   const before=await hist();

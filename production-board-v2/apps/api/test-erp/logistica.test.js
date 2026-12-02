@@ -61,14 +61,15 @@ async function comoApi(sql, args) {
   }
 }
 // Nueva versión del calendario del laboratorio (el de Captura; solo se agregan versiones, nunca se borran).
-async function publicarCalendario(payload) {
+async function publicarCalendario(payload) {return publicarAjuste('laboratorio.calendario', payload);}
+async function publicarAjuste(scope, payload) {
   const op = randomUUID();
   await owner.query("INSERT INTO operations(laboratory_id,actor_id,operation_id,command,request_hash,status,http_status,result) VALUES($1,$2,$3,'guardarConfiguracion',$4,'confirmed',200,'{}')",
     [config.labId, USERS.admin, op, `calendario-resguardo-SINTETICO-${op}`]);
   const rev = (await owner.query(`INSERT INTO settings_versions(laboratory_id,scope,revision,payload,actor_id,operation_id,reason)
-    SELECT $1,'laboratorio.calendario',coalesce(max(revision),0)+1,$2::jsonb,$3,$4,'Calendario SINTÉTICO de prueba de resguardo' FROM settings_versions WHERE laboratory_id=$1 AND scope='laboratorio.calendario'
-    RETURNING revision`, [config.labId, JSON.stringify(payload), USERS.admin, op])).rows[0].revision;
-  await owner.query("INSERT INTO settings_current(laboratory_id,scope,revision) VALUES($1,'laboratorio.calendario',$2) ON CONFLICT(laboratory_id,scope) DO UPDATE SET revision=excluded.revision", [config.labId, rev]);
+    SELECT $1,$5,coalesce(max(revision),0)+1,$2::jsonb,$3,$4,'Ajuste SINTÉTICO de prueba de resguardo' FROM settings_versions WHERE laboratory_id=$1 AND scope=$5
+    RETURNING revision`, [config.labId, JSON.stringify(payload), USERS.admin, op, scope])).rows[0].revision;
+  await owner.query("INSERT INTO settings_current(laboratory_id,scope,revision) VALUES($1,$3,$2) ON CONFLICT(laboratory_id,scope) DO UPDATE SET revision=excluded.revision", [config.labId, rev, scope]);
 }
 
 // Orden nueva hasta que su UP queda lista (liberada por Calidad, en Entrega).
@@ -335,6 +336,11 @@ test('incidencia y devolución desde ruta: el bulto regresa sin entregarse y el 
   assert.equal((await http.post(S.logistica, `${L}/acuses/${ac.id}/cierre`, {expected_revision: ac.revision})).body.code, 'ACUSE_DESBALANCEADO');
   s = await envio(s.id);
   assert.equal((await http.post(S.logistica, `${L}/envios/${s.id}/devolucion`, {expected_revision: s.revision})).status, 400, 'devolver exige motivo');
+  // DV-1201-08 (David, 2026-12-01): «no entregado» exige evidencia (foto de la parada), también a Logística.
+  const sinFoto = await http.post(S.logistica, `${L}/envios/${s.id}/devolucion`, {expected_revision: s.revision, motivo: 'Clínica cerrada (prueba)'});
+  assert.deepEqual([sinFoto.status, sinFoto.body.code], [409, 'EVIDENCIA_REQUERIDA']);
+  ok(await subirEvidencia(s.id), 201);
+  s = await envio(s.id);
   const dev = ok(await http.post(S.logistica, `${L}/envios/${s.id}/devolucion`, {expected_revision: s.revision, motivo: 'Clínica cerrada (prueba)'}));
   assert.equal(dev.dispatch_status, 'devuelto');
   s = await envio(s.id);
@@ -436,6 +442,8 @@ test('despacho: capacidad por ruta, readiness, secuencia y entrega parcial', asy
   assert.equal(parcial.dispatch_status, 'parcial');
   assert.equal(parcial.shipment_status, 'en_ruta');
   assert.deepEqual(parcial.delivered_units, [o.unitCode]);
+  s = await envio(s.id);
+  ok(await subirEvidencia(s.id), 201);
   s = await envio(s.id);
   ok(await http.post(S.logistica, `${L}/envios/${s.id}/devolucion`, {expected_revision: s.revision, motivo: 'Rechazado por la clínica (prueba)'}));
   const ac = ok(await http.get(S.logistica, `${L}/acuses`)).items.find(x => x.shipment_id === s.id);
@@ -589,12 +597,64 @@ test('caja: cada cobro con orden trae el saldo esperado y su diferencia; sin ord
     assert.equal(b.saldo_esperado, null);
     assert.equal(b.diferencia_saldo, null);
   }
+  // DV-1201-12: el saldo esperado se guarda en el cobro al registrarlo y no cambia al entregarlo, recibirlo ni conciliarlo.
+  assert.equal((await owner.query('SELECT expected_balance::text AS e FROM logistics_cash_custody WHERE laboratory_id=$1 AND id=$2', [config.labId, con.custody_id])).rows[0].e, cargo);
+  assert.equal(ok(await http.get(S.logistica, `${L}/caja`)).permisos.ver_saldo, true);
+  let it = (await ok(await http.get(S.logistica, `${L}/caja`)).items).find(i => i.id === con.custody_id);
+  ok(await http.post(S.logistica, `${L}/caja/${it.id}/entrega`, {expected_revision: it.revision}));
+  it = ok(await http.get(S.finanzas, `${L}/caja`)).items.find(i => i.id === con.custody_id);
+  ok(await http.post(S.finanzas, `${L}/caja/${it.id}/recepcion`, {expected_revision: it.revision, counted_amount: '350.00'}));
+  const ctx = (await owner.query("SELECT id FROM order_contexts WHERE laboratory_id=$1 AND user_id=$2 AND kind='lab_admin'", [config.labId, USERS.finanzas])).rows[0].id;
+  const cuenta = ok(await http.get(S.finanzas, `/api/v1/finanzas/cuentas/${o.customerId}`));
+  const pagoId = ok(await http.post(S.finanzas, '/api/v1/finanzas/pagos', {context_id: ctx, customer_id: o.customerId, amount: '350.00', method: 'efectivo',
+    received_on: cuenta.hoy, expected_account_revision: cuenta.revision}), 201).payment_id;
+  it = ok(await http.get(S.finanzas, `${L}/caja`)).items.find(i => i.id === con.custody_id);
+  ok(await http.post(S.finanzas, `${L}/caja/${it.id}/conciliacion`, {expected_revision: it.revision, payment_id: pagoId}));
+  const conciliado = ok(await http.get(S.finanzas, `${L}/caja`)).items.find(i => i.id === con.custody_id);
+  assert.equal(conciliado.status, 'conciliado');
+  assert.equal(conciliado.saldo_esperado, cargo, 'el saldo esperado es el de cuando se cobró, no el de ahora');
+  assert.equal(conciliado.diferencia_saldo, (await owner.query('SELECT (350-$1::numeric)::numeric(14,2)::text AS d', [cargo])).rows[0].d);
+  // Un cobro anterior a la migración (sin saldo guardado) dice «sin saldo»: no se rellena con el saldo actual.
+  const cx = await owner.connect();
+  try {
+    await cx.query('BEGIN');
+    await cx.query("SET LOCAL session_replication_role='replica'"); // solo en esta sesión de prueba: simula la fila previa a la migración 244
+    await cx.query('UPDATE logistics_cash_custody SET expected_balance=NULL WHERE laboratory_id=$1 AND id=$2', [config.labId, sin.custody_id]);
+    await cx.query('COMMIT');
+  } catch (err) {
+    await cx.query('ROLLBACK');
+    throw err;
+  } finally {
+    cx.release();
+  }
+  const viejo = ok(await http.get(S.logistica, `${L}/caja`)).items.find(i => i.id === sin.custody_id);
+  assert.deepEqual([viejo.saldo_esperado, viejo.diferencia_saldo], [null, null]);
   // Quien no ve Caja no ve el saldo: ni la lectura ni el conteo de Recepción o Coordinación.
   for (const quien of [S.recepcion, S.coordinador]) {
     const r = await http.get(quien, `${L}/caja`);
     assert.equal(r.status, 403);
     assert.ok(!JSON.stringify(r.body).includes('saldo_esperado'));
   }
+});
+
+test('evidencia: solo una imagen cuenta (DV-1201-08, foto obligatoria); un PDF no basta para entregar ni para «no entregado»', async () => {
+  const e = await envioListo('CLN-003');
+  await rutaPublicada([e.shipmentId]);
+  let s = await envio(e.shipmentId);
+  ok(await http.post(S.logistica, `${L}/envios/${s.id}/carga`, {expected_revision: s.revision}));
+  const PDF = Buffer.from('%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n');
+  const params = new URLSearchParams({entidad: 'envio', id: s.id, nombre: 'constancia.pdf', visibilidad: 'interna', categoria: 'evidencia_entrega'});
+  const pdf = await http.raw(S.logistica, {method: 'POST', url: `/api/v1/archivos?${params}`, payload: PDF,
+    headers: {'content-type': 'application/octet-stream', 'idempotency-key': randomUUID()}});
+  assert.equal(pdf.status, 201, JSON.stringify(pdf.body));
+  s = await envio(s.id);
+  const sinFoto = await http.post(S.logistica, `${L}/envios/${s.id}/devolucion`, {expected_revision: s.revision, motivo: 'Solo PDF (prueba)'});
+  assert.deepEqual([sinFoto.status, sinFoto.body.code], [409, 'EVIDENCIA_REQUERIDA'], 'un PDF no es la foto de la parada');
+  const entrega = await http.post(S.logistica, `${L}/envios/${s.id}/entrega`, {expected_revision: s.revision, received_by: 'Clínica (prueba)'});
+  assert.deepEqual([entrega.status, entrega.body.code], [409, 'EVIDENCIA_REQUERIDA'], 'un PDF no es evidencia de entrega');
+  ok(await subirEvidencia(s.id), 201);
+  s = await envio(s.id);
+  ok(await http.post(S.logistica, `${L}/envios/${s.id}/devolucion`, {expected_revision: s.revision, motivo: 'Con foto (prueba)'}));
 });
 
 test('entrega con cobro exige logistica.caja: un operador sin caja recibe 403', async () => {
@@ -992,6 +1052,8 @@ test('devolución a Calidad: bloquea ruteo y carga hasta que Calidad libera; ret
     let s = await envio(e.shipmentId);
     ok(await http.post(S.logistica, `${L}/envios/${s.id}/carga`, {expected_revision: s.revision}));
     s = await envio(s.id);
+    ok(await subirEvidencia(s.id), 201);
+    s = await envio(s.id);
     ok(await http.post(S.logistica, `${L}/envios/${s.id}/devolucion`, {expected_revision: s.revision, motivo: 'Bloqueo de revisión (prueba)'}));
     s = await envio(s.id);
     const rev = ok(await http.get(S.calidad, '/api/v1/calidad/devoluciones?estado=pendiente')).items.find(x => x.shipment_code === s.code);
@@ -1076,6 +1138,7 @@ test('resguardo: causa, intentos que suben con cada devolución, convive con Cal
     ok(await http.post(S.logistica, `${L}/envios/${s.id}/carga`, {expected_revision: s.revision}));
   };
   const devolucion = async motivo => {
+    ok(await subirEvidencia(e.shipmentId), 201);
     const s = await envio(e.shipmentId);
     ok(await http.post(S.logistica, `${L}/envios/${s.id}/devolucion`, {expected_revision: s.revision, motivo}));
     return envio(e.shipmentId);
@@ -1156,22 +1219,38 @@ test('resguardo: causa, intentos que suben con cada devolución, convive con Cal
     assert.equal(await alertaDe(S.logistica), undefined, 'sin calendario vigente el aviso queda en espera');
     assert.equal(ok(await http.post(S.logistica, `${L}/alertas/evaluacion`, {})).notificadas, '0');
   }
+  // DV-1201-10: un calendario sin horario sigue valiendo para Captura, pero el aviso de Resguardo queda apagado y Logística lo ve en un recuadro.
   await instalarCalendarioSintetico(owner, config.labId, USERS.admin);
+  assert.equal(await alertaDe(S.logistica), undefined, 'calendario sin horario: el aviso no se manda');
+  const apagado = ok(await http.get(S.logistica, `${L}/alertas`)).aviso_resguardo;
+  assert.deepEqual([apagado.activo, apagado.umbral_horas], [false, 48]);
+  assert.equal(apagado.motivo, 'El aviso de Resguardo está apagado: falta capturar el calendario del laboratorio en Configuración');
+  assert.equal(ok(await http.post(S.logistica, `${L}/alertas/evaluacion`, {})).notificadas, '0');
+  // El laboratorio trabaja de lunes a viernes, de 8:00 a 18:30 (DV-1201-10).
+  const HORARIO = {horario_inicio: '08:00', horario_fin: '18:30'};
+  await publicarCalendario({dias_laborables: [1, 2, 3, 4, 5], dias_no_laborables: [], dias_abiertos_extraordinarios: [], vigente_desde: '2026-01-01', ...HORARIO});
   const alerta = await alertaDe(S.logistica);
   assert.ok(alerta && alerta.notificable, 'más de 48 horas hábiles en resguardo');
+  assert.equal(ok(await http.get(S.logistica, `${L}/alertas`)).aviso_resguardo.activo, true);
+  // DV-1201-09: el umbral es un ajuste versionado del laboratorio; con 400 horas, 14 días de resguardo todavía no avisan.
+  await publicarAjuste('logistica.resguardo', {umbral_horas: 400});
+  assert.equal(await alertaDe(S.logistica), undefined, 'umbral configurado en 400 horas hábiles');
+  assert.equal(ok(await http.get(S.logistica, `${L}/alertas`)).aviso_resguardo.umbral_horas, 400);
+  await publicarAjuste('logistica.resguardo', {umbral_horas: 48});
+  assert.ok(await alertaDe(S.logistica));
   assert.equal(await alertaDe(S.lectura), undefined, 'quien solo tiene logistica.leer no ve el aviso de operación');
   // El aviso cuenta las horas hábiles del calendario vigente del laboratorio (el de Captura), no solo lunes a viernes.
   const dia = n => {const d = new Date(`${hoyTexto}T00:00:00Z`); d.setUTCDate(d.getUTCDate() - n); return d.toISOString().slice(0, 10);};
   const hoyTexto = await hoy();
-  const LUNES_A_VIERNES = {dias_laborables: [1, 2, 3, 4, 5], dias_no_laborables: [], dias_abiertos_extraordinarios: [], vigente_desde: '2026-01-01'};
+  const LUNES_A_VIERNES = {dias_laborables: [1, 2, 3, 4, 5], dias_no_laborables: [], dias_abiertos_extraordinarios: [], vigente_desde: '2026-01-01', ...HORARIO};
   await publicarCalendario({...LUNES_A_VIERNES, dias_no_laborables: Array.from({length: 16}, (_, n) => ({fecha: dia(n), descripcion: 'Cierre (prueba)'}))});
   assert.equal(await alertaDe(S.logistica), undefined, 'los días no laborables no cuentan');
-  const abiertos = n => ({dias_laborables: [], dias_no_laborables: [], vigente_desde: '2026-01-01',
+  const abiertos = n => ({dias_laborables: [], dias_no_laborables: [], vigente_desde: '2026-01-01', ...HORARIO,
     dias_abiertos_extraordinarios: Array.from({length: n}, (_, i) => ({fecha: dia(3 + i), descripcion: 'Apertura extraordinaria (prueba)'}))});
   await publicarCalendario(abiertos(1));
-  assert.equal(await alertaDe(S.logistica), undefined, 'un día abierto extraordinario suma 24 horas: no alcanza');
-  await publicarCalendario(abiertos(3));
-  assert.ok(await alertaDe(S.logistica), 'tres días abiertos extraordinarios suman 72 horas');
+  assert.equal(await alertaDe(S.logistica), undefined, 'un día abierto extraordinario suma 10,5 horas: no alcanza');
+  await publicarCalendario(abiertos(5));
+  assert.ok(await alertaDe(S.logistica), 'cinco días abiertos extraordinarios suman 52,5 horas');
   await publicarCalendario(LUNES_A_VIERNES);
   assert.ok(await alertaDe(S.logistica));
   // El planificador no tiene permisos propios y aun así emite el aviso, a quien tiene logistica.operar; la evaluación manual no lo duplica.
@@ -1187,8 +1266,9 @@ test('resguardo: causa, intentos que suben con cada devolución, convive con Cal
   } finally {
     c.release();
   }
-  const avisos = (await owner.query("SELECT audience_permission FROM notifications WHERE laboratory_id=$1 AND kind='logistica.resguardo_48h' AND entity_id=$2", [config.labId, s.id])).rows;
-  assert.deepEqual(avisos, [{audience_permission: 'logistica.operar'}]);
+  // DV-1201-09: el aviso llega a Logística (logistica.operar) y a la jefa de producción (produccion.supervisar), cada uno por su tipo de aviso.
+  const avisos = (await owner.query("SELECT kind,audience_permission FROM notifications WHERE laboratory_id=$1 AND kind LIKE 'logistica.resguardo_48h%' AND entity_id=$2 ORDER BY kind", [config.labId, s.id])).rows;
+  assert.deepEqual(avisos, [{kind: 'logistica.resguardo_48h', audience_permission: 'logistica.operar'}, {kind: 'logistica.resguardo_48h_produccion', audience_permission: 'produccion.supervisar'}]);
   assert.equal(ok(await http.post(S.logistica, `${L}/alertas/evaluacion`, {})).notificadas, '0', 'sin duplicados el mismo día');
   // Limpieza: Calidad libera y el envío en resguardo se cancela (la cancelación borra la causa y la fecha de entrada).
   await liberar(s.code);
@@ -1216,6 +1296,8 @@ async function devueltoEnResguardo({piezas = []} = {}) {
   await rutaPublicada([e.shipmentId]);
   let s = await envio(e.shipmentId);
   ok(await http.post(S.logistica, `${L}/envios/${s.id}/carga`, {expected_revision: s.revision}));
+  s = await envio(s.id);
+  ok(await subirEvidencia(s.id), 201);
   s = await envio(s.id);
   ok(await http.post(S.logistica, `${L}/envios/${s.id}/devolucion`, {expected_revision: s.revision, motivo: 'Clínica cerrada (prueba)'}));
   s = await envio(s.id);
@@ -1304,6 +1386,8 @@ test('resguardo en la base: un envío abierto no pasa a resguardo ni a entregada
   await assert.rejects(() => comoApi(`UPDATE logistics_shipments SET ${ENTRADA.replace('return_attempts=1','return_attempts=2')} WHERE laboratory_id=$1 AND id=$2`, [config.labId, s.id]), TRANSICION, 'saltarse un intento');
   assert.equal((await comoApi(`UPDATE logistics_shipments SET ${ENTRADA} WHERE laboratory_id=$1 AND id=$2`, [config.labId, s.id])).rowCount, 1, 'control: en_ruta → resguardo con el primer intento');
   // Limpieza: la ruta se devuelve por la API y el envío se cancela cuando Calidad libera.
+  ok(await subirEvidencia(s.id), 201);
+  s = await envio(s.id);
   ok(await http.post(S.logistica, `${L}/envios/${s.id}/devolucion`, {expected_revision: s.revision, motivo: 'Limpieza (prueba)'}));
   const rev = ok(await http.get(S.calidad, '/api/v1/calidad/devoluciones?estado=pendiente')).items.find(x => x.shipment_code === s.code);
   ok(await revisarDevolucion(rev, {outcome: 'liberar', resolution: 'Limpieza (prueba)'}));

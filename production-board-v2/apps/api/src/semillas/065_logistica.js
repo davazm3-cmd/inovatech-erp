@@ -1,5 +1,6 @@
 import {randomUUID} from 'node:crypto';
 import {sid, operacion, ajuste} from './_util.js';
+import {AJUSTES_DE_FABRICA} from '../ajustes-fabrica.js';
 
 // Semilla SINTÉTICA de Logística (perfil erp, primera inicialización). Todo es EJEMPLO: celdas, receta de empaque,
 // capacidad de ruta, ventanas, tránsito por zona y umbrales vienen del prototipo y se confirman en Configuración.
@@ -30,6 +31,8 @@ export async function sembrar(c, config) {
   await ajuste(c, config, 'logistica.entrega', {exigir_evidencia: true, permitir_entrega_parcial: true});
   await ajuste(c, config, 'logistica.alertas', {horas_bulto_sin_ubicar: 4, horas_en_ruta_sin_acuse: 8, horas_efectivo_en_custodia: 24,
     horas_riesgo_entrega: 6, dias_recoleccion_sin_vincular: 1});
+  // DV-1201-09: el umbral del aviso de Resguardo es el de fábrica. El calendario con horario no se siembra: las pruebas de Captura dependen de su ausencia.
+  await ajuste(c, config, 'logistica.resguardo', AJUSTES_DE_FABRICA['logistica.resguardo']);
   await ajuste(c, config, 'logistica.transito', {minutos_por_zona: {norte: 95, centro: 40, sur: 120}, minutos_por_defecto: 60});
 
   // 3. Catálogo técnico de tipos de incidencia (del prototipo). Las reglas de aviso de Logística las crea 010_base_erp.js desde el
