@@ -617,3 +617,35 @@ test('Fase 3 · Inteligencia: tablero y alertas con inteligencia.gestionar; meta
   r = await http.post(S.admin, '/api/v1/configuracion/ajustes/inteligencia.alertas', {expected_revision: alertas.revision, payload: sinRango, reason: 'Prueba'});
   assert.equal(r.status, 422, 'rango de inactividad inexistente');
 });
+
+// DV-1201-09 y DV-1201-10: umbral del aviso de Resguardo y horario del calendario, por el comando real de guardar (no por inserción directa).
+test('Resguardo: el umbral exige un entero positivo y el calendario un horario bien formado; sin permiso no se guarda', async () => {
+  const guardar = (who, scope, rev, payload) => http.post(who, `/api/v1/configuracion/ajustes/${scope}`, {expected_revision: rev, payload, reason: 'Prueba de validación'});
+  const u = await ajuste(S.admin, 'logistica.resguardo');
+  assert.equal(u.puede_editar, true);
+  for (const malo of [{umbral_horas: 0}, {umbral_horas: 8761}, {umbral_horas: 1.5}, {umbral_horas: '48'}, {umbral_horas: 'abc'}, {umbral_horas: 48, extra: 1}, {}]) {
+    const r = await guardar(S.admin, 'logistica.resguardo', u.revision, malo);
+    assert.equal(r.status, 422, JSON.stringify(malo)); // la convención del comando de guardar: payload inválido = 422 (el 400 es de motivo o forma del cuerpo)
+    assert.notEqual(r.status, 200);
+  }
+  assert.equal((await ajuste(S.admin, 'logistica.resguardo')).revision, u.revision, 'ningún valor malo creó versión');
+  assert.equal((await guardar(S.lectura, 'logistica.resguardo', u.revision, {umbral_horas: 40})).status, 403);
+  assert.equal((await guardar(S.tecnico, 'logistica.resguardo', u.revision, {umbral_horas: 40})).status, 403);
+  // Un valor válido se guarda y se devuelve a 48 (versión nueva con su motivo).
+  let r = await guardar(S.admin, 'logistica.resguardo', u.revision, {umbral_horas: 40});
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.deepEqual((await ajuste(S.admin, 'logistica.resguardo')).payload, {umbral_horas: 40});
+  r = await guardar(S.admin, 'logistica.resguardo', (await ajuste(S.admin, 'logistica.resguardo')).revision, {umbral_horas: 48});
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+
+  const c = await ajuste(S.admin, 'laboratorio.calendario');
+  const base = {vigente_desde: '2026-01-01', dias_laborables: [1, 2, 3, 4, 5], dias_no_laborables: [], dias_abiertos_extraordinarios: []};
+  for (const malo of [{horario_inicio: '8:00', horario_fin: '18:30'}, {horario_inicio: '08:00', horario_fin: '24:00'}, {horario_inicio: '08:00', horario_fin: '18:60'},
+    {horario_inicio: 'ocho', horario_fin: '18:30'}, {horario_inicio: 800, horario_fin: '18:30'}, {horario_inicio: '08:00'}, {horario_fin: '18:30'},
+    {horario_inicio: '18:30', horario_fin: '08:00'}, {horario_inicio: '08:00', horario_fin: '08:00'}]) {
+    const r = await guardar(S.admin, 'laboratorio.calendario', c.revision, {...base, ...malo});
+    assert.equal(r.status, 422, JSON.stringify(malo)); // la convención del comando de guardar: payload inválido = 422 (el 400 es de motivo o forma del cuerpo)
+  }
+  assert.equal((await ajuste(S.admin, 'laboratorio.calendario')).revision, c.revision, 'ningún horario malo creó versión');
+  assert.equal((await guardar(S.lectura, 'laboratorio.calendario', c.revision, {...base, horario_inicio: '08:00', horario_fin: '18:30'})).status, 403);
+});

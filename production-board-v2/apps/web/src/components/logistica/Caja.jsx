@@ -142,9 +142,12 @@ const Caja = () => {
                       <TableCell className="font-mono text-[11px] text-primary">{m.receipt_reference ?? '—'}</TableCell>
                       <TableCell className="text-right font-mono text-[12px] tabular-nums text-amber-700">
                         {money(m.amount)}
-                        <p className="text-[10px] font-sans text-muted-foreground" data-testid={`caja-saldo-${m.folio}`}>
-                          {m.saldo_esperado == null ? 'Sin saldo' : `Saldo esperado ${money(m.saldo_esperado)} · Diferencia ${money(m.diferencia_saldo)}`}
-                        </p>
+                        {/* DV-1201-11 y DV-1201-12: el saldo esperado es el guardado al registrar el cobro y lo ve quien tiene Caja o Finanzas. */}
+                        {d.permisos.ver_saldo && (
+                          <p className="text-[10px] font-sans text-muted-foreground" data-testid={`caja-saldo-${m.folio}`}>
+                            {m.saldo_esperado == null ? 'Sin saldo' : `Saldo esperado ${money(m.saldo_esperado)} · Diferencia ${money(m.diferencia_saldo)}`}
+                          </p>
+                        )}
                         {m.counted_amount && <p className={cn('text-[10px]', Number(m.difference) !== 0 ? 'text-red-700' : 'text-emerald-700')}>contado {money(m.counted_amount)}</p>}
                       </TableCell>
                       <TableCell>
@@ -230,7 +233,7 @@ const Caja = () => {
           </FormDialog>
 
           <FormDialog open={dialog?.tipo === 'recibir'} onOpenChange={(o) => !o && setDialog(null)} title={`Confirmar recepción de ${dialog?.item?.folio ?? ''}`} busy={busy} submitLabel="Confirmar"
-            description={dialog?.item ? `Declarado: ${money(dialog.item.amount)}. ${dialog.item.saldo_esperado == null ? 'Sin saldo' : `Saldo esperado de la orden ${money(dialog.item.saldo_esperado)} · Diferencia ${money(dialog.item.diferencia_saldo)}`}. Si el conteo difiere, registra el motivo.` : ''} disabled={Boolean(motivoImporte(form.contado, { positivo: false }))}
+            description={dialog?.item ? `Declarado: ${money(dialog.item.amount)}. ${!d.permisos.ver_saldo ? '' : dialog.item.saldo_esperado == null ? 'Sin saldo. ' : `Saldo esperado de la orden al cobrar ${money(dialog.item.saldo_esperado)} · Diferencia ${money(dialog.item.diferencia_saldo)}. `}Si el conteo difiere, registra el motivo.` : ''} disabled={Boolean(motivoImporte(form.contado, { positivo: false }))}
             faltan={[!form.contado?.trim() ? 'el monto contado' : errContado && 'un monto contado válido']}
             onSubmit={async () => listo(await ejecutar(`/logistica/caja/${dialog.item.id}/recepcion`, { expected_revision: dialog.item.revision, counted_amount: form.contado.trim(),
               ...(form.motivo?.trim() ? { difference_reason: form.motivo.trim() } : {}) }, { success: (x) => (x.status === 'diferencia' ? `Recibido con diferencia ${x.difference}` : 'Recepción confirmada') }))}>

@@ -5,7 +5,7 @@ import {uuid, motivoCaptura} from '../../contracts.js';
 import {receiptFrom, revision, shortText, optionalText, fail, audit, notify, guarded, isoDate, labScope} from '../../comun.js';
 import {entregarUnidades} from '../../dominio/flujo.js';
 import {eventoOrden} from '../../dominio/ordenes.js';
-import {OPERAR, CAJA, MENSAJERO, puede, exigirEnvioPropio, CONFIGURAR, hora, idParam, tipoIncidencia, ajuste, hoy, mensajeroValido, personalDelMensajero, catalogoValido, sedeValida,
+import {OPERAR, CAJA, MENSAJERO, puede, exigirEnvioPropio, CONFIGURAR, hora, idParam, tipoIncidencia, ajuste, hoy, mensajeroValido, personalDelMensajero, saldoEsperadoDeOrden, catalogoValido, sedeValida,
   rutaBloqueada, exigirDevolucionLiberada, envioBloqueado, envioConRutaBloqueada, bultoBloqueado, eventoCustodia, eventoEfectivo, recetaVigente, cargarEnvios, preparacion, efectivoPositivo,
   materialPendienteDelEnvio, materialPorOrden, exigirMaterialRegistrado, sinSalir} from './base.js';
 
@@ -754,9 +754,9 @@ export function registrarComandosSalida({command, config}) {
       exigirMaterialRegistrado(await materialPendienteDelEnvio(c, config, env.id));
       if (elegidos.length < pkgs.length && !entrega.permitir_entrega_parcial) fail(409, 'ENTREGA_PARCIAL_NO_PERMITIDA', 'la configuración exige entregar todos los bultos en ruta');
       const evidencias = Number((await c.query(`SELECT count(*) FROM attachments a WHERE a.laboratory_id=$1 AND a.entity='envio' AND a.entity_id=$2 AND a.withdrawn_at IS NULL
-        AND a.category='evidencia_entrega' AND a.uploaded_at>=(SELECT s.loaded_at FROM logistics_shipments s WHERE s.laboratory_id=$1 AND s.id=$2)`,
+        AND a.category='evidencia_entrega' AND a.media_type LIKE 'image/%' AND a.uploaded_at>=(SELECT s.loaded_at FROM logistics_shipments s WHERE s.laboratory_id=$1 AND s.id=$2)`,
         [config.labId, env.id])).rows[0].count);
-      if (entrega.exigir_evidencia && !evidencias) fail(409, 'EVIDENCIA_REQUERIDA', 'adjunta la foto o firma de quien recibe antes de confirmar la entrega');
+      if (entrega.exigir_evidencia && !evidencias) fail(409, 'EVIDENCIA_REQUERIDA', 'adjunta la foto o firma de quien recibe (una imagen) antes de confirmar la entrega');
       const units = (await c.query(`SELECT su.unit_id,su.package_id,pu.code,pu.order_id,oa.folio FROM logistics_shipment_units su
         JOIN production_units pu ON (pu.laboratory_id,pu.id)=(su.laboratory_id,su.unit_id) JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(pu.laboratory_id,pu.order_id)
         WHERE su.laboratory_id=$1 AND su.shipment_id=$2 AND su.removed_at IS NULL AND su.package_id=ANY($3::uuid[]) ORDER BY pu.order_id,pu.unit_number`,
@@ -808,9 +808,9 @@ export function registrarComandosSalida({command, config}) {
         // Por la vía del mensajero (sin caja), el custodio es el personal ligado a la cuenta que cobra.
         const custodio = CAJA.some(p => labScope(auth, p)) ? route.courier_staff_id : ((await personalDelMensajero(c, config, auth.user_id))?.id ?? route.courier_staff_id);
         cashFolio = (await c.query(`INSERT INTO logistics_cash_custody(laboratory_id,id,customer_id,order_id,shipment_id,dispatch_id,courier_staff_id,amount,receipt_reference,
-          collected_at,recorded_by,operation_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,clock_timestamp(),$10,$11) RETURNING folio`,
+          collected_at,recorded_by,operation_id,expected_balance) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,clock_timestamp(),$10,$11,$12) RETURNING folio`,
           [config.labId, cid, env.customer_id, ordenes.length === 1 ? ordenes[0] : null, env.id, dispatch.id, custodio, body.cobro.amount,
-            body.cobro.receipt_reference ?? null, auth.user_id, key])).rows[0].folio;
+            body.cobro.receipt_reference ?? null, auth.user_id, key, await saldoEsperadoDeOrden(c, config, ordenes.length === 1 ? ordenes[0] : null)])).rows[0].folio;
         await eventoEfectivo(c, config, {custodyId: cid, type: 'registrado', amount: body.cobro.amount, note: `Cobro en la entrega ${dispatch.code}`, actor: auth.user_id, operation: key});
       }
       await audit(c, config, {actor: auth.user_id, operation: key, module: 'logistica', entity: 'envio', entityId: env.id, action: 'envio_entregado',
@@ -826,7 +826,7 @@ export function registrarComandosSalida({command, config}) {
     name: 'devolverEnvio', params: idParam, permissions: [...OPERAR, ...MENSAJERO],
     schema: z.strictObject({expected_revision: revision, motivo: shortText(500)}),
     // LOG-03 (P-3): el mensajero marca «no entregado» (devolución) solo en un envío de SU ruta y en ruta. La evidencia (archivos del
-    // envío) es OPCIONAL aquí (propuesta de la sesión, por confirmar con David; DV-1201-03): si existe, se anota en la constancia.
+    // envío, subidos después de cargarlo) es OBLIGATORIA para cualquiera que marque «no entregado» (David, 2026-12-01, DV-1201-08): se anota en la constancia.
     authorize: async ({client: c, auth, params}) => { await exigirEnvioPropio(c, config, auth, params.id, {soloEnRuta: true}); },
     receipt: r({shipment_id: z.string(), dispatch_code: z.string(), dispatch_status: z.string(), returned: z.array(z.string()), revision: z.string()}),
     execute: async ({client: c, auth, key, params, body}) => {
@@ -839,9 +839,10 @@ export function registrarComandosSalida({command, config}) {
       const pkgs = (await bultosDelEnvio(c, config, env.id)).filter(x => x.status === 'en_ruta');
       if (!pkgs.length) fail(409, 'SIN_BULTOS', 'no hay bultos en ruta por devolver');
       const evidencias = Number((await c.query(`SELECT count(*) FROM attachments a WHERE a.laboratory_id=$1 AND a.entity='envio' AND a.entity_id=$2 AND a.withdrawn_at IS NULL
-        AND a.category='evidencia_entrega' AND a.uploaded_at>=(SELECT s.loaded_at FROM logistics_shipments s WHERE s.laboratory_id=$1 AND s.id=$2)`,
+        AND a.category='evidencia_entrega' AND a.media_type LIKE 'image/%' AND a.uploaded_at>=(SELECT s.loaded_at FROM logistics_shipments s WHERE s.laboratory_id=$1 AND s.id=$2)`,
         [config.labId, env.id])).rows[0].count);
-      const notaEvidencia = evidencias ? ` · ${evidencias} evidencia(s) adjunta(s)` : '';
+      if (!evidencias) fail(409, 'EVIDENCIA_REQUERIDA', 'adjunta la foto de la parada (una imagen) antes de marcar «no entregado»');
+      const notaEvidencia = ` · ${evidencias} evidencia(s) adjunta(s)`;
       for (const pkg of pkgs) {
         await c.query("UPDATE logistics_packages SET status='sellado',revision=revision+1 WHERE laboratory_id=$1 AND id=$2", [config.labId, pkg.id]);
         await eventoCustodia(c, config, {packageId: pkg.id, type: 'devuelto', custodian: 'laboratorio', routeId: route.id, dispatchId: dispatch.id, actor: auth.user_id,

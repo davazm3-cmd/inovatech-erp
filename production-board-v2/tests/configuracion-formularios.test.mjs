@@ -92,6 +92,7 @@ const EJEMPLOS = {
     ventanas: [{ id: 'manana', etiqueta: 'Mañana', inicio: '09:00', fin: '11:00' }, { id: 'tarde', etiqueta: 'Tarde', inicio: '16:00', fin: '18:00' }] },
   'logistica.entrega': { exigir_evidencia: true, permitir_entrega_parcial: true },
   'logistica.alertas': { horas_bulto_sin_ubicar: 4, horas_en_ruta_sin_acuse: 8, horas_efectivo_en_custodia: 24, horas_riesgo_entrega: 6, dias_recoleccion_sin_vincular: 1 },
+  'logistica.resguardo': { umbral_horas: 48 },
   'logistica.transito': { minutos_por_zona: { norte: 95, centro: 40, sur: 120 }, minutos_por_defecto: null },
   'inventario.costeo': { metodo: 'promedio_ponderado', moneda: 'MXN' },
   'inventario.caducidad': { categorias_sin_caducidad: ['aleaciones'] },

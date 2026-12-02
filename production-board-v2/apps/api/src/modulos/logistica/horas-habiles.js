@@ -1,6 +1,10 @@
-// LOG-07 (laboratorio, 2026-11-19) y DV-1201-07 (David, 2026-12-01): el aviso de resguardo mide horas sin contar sábados ni domingos
-// del calendario vigente del laboratorio (el de Captura: días laborables, no laborables y abiertos extraordinarios). Función pura: sin base de datos ni reloj propio, para probar el umbral exacto.
-// Las horas se cuentan sobre el reloj de pared de la zona del laboratorio (un día de 24 h, sin ajustes de horario de verano).
+// LOG-07 (laboratorio, 2026-11-19), DV-1201-07 y DV-1201-10 (David, 2026-12-01): el aviso de resguardo cuenta solo las horas dentro del
+// horario de trabajo, en los días hábiles del calendario vigente del laboratorio (el de Captura: días laborables, no laborables y abiertos
+// extraordinarios, más su horario de inicio y fin). Función pura: sin base de datos ni reloj propio, para probar el umbral exacto.
+// Las horas se cuentan sobre el reloj de pared de la zona del laboratorio (sin ajustes de horario de verano).
+// 48 horas es el valor de fábrica del umbral (ámbito `logistica.resguardo`, que el laboratorio ajusta en Configuración). Única fuente del 48:
+// `ajustes-fabrica.js` la importa para la instalación y la semilla, y `lecturas.js` la usa de respaldo si el ajuste no existe.
+import {horarioDeCalendario} from '../../../../../shared/captura-fechas.mjs';
 export const UMBRAL_RESGUARDO_HORAS = 48;
 const DIA_MS = 86_400_000;
 
@@ -23,22 +27,29 @@ export function diaHabil(fecha, calendario) {
   return calendario.dias_laborables.includes(new Date(`${fecha}T00:00:00.000Z`).getUTCDay() || 7);
 }
 
-/** Horas entre `desde` y `hasta` en la zona `zona`, solo en los días hábiles del `calendario` vigente del laboratorio (el mismo de Captura:
- *  `leerCalendarioPlazos`). 0 si `hasta` no es posterior. */
+const aMs = hhmm => { const [h, m] = hhmm.split(':').map(Number); return (h * 60 + m) * 60_000; };
+
+/** Horas entre `desde` y `hasta` en la zona `zona`, contando solo el horario de trabajo (`horario_inicio` a `horario_fin` del calendario)
+ *  de los días hábiles del `calendario` vigente del laboratorio. 0 si `hasta` no es posterior. Sin horario en el calendario no hay medida. */
 export function horasHabiles(desde, hasta, zona, calendario) {
   if (!calendario) throw new RangeError('calendario requerido');
-  const fin = pared(hasta, zona);
-  let cursor = pared(desde, zona), total = 0;
-  while (cursor < fin) {
-    const inicioDia = Math.floor(cursor / DIA_MS) * DIA_MS;
-    const siguiente = Math.min(inicioDia + DIA_MS, fin);
-    if (diaHabil(new Date(inicioDia).toISOString().slice(0, 10), calendario)) total += siguiente - cursor;
-    cursor = siguiente;
+  const horario = horarioDeCalendario(calendario);
+  if (!horario) throw new RangeError('horario requerido');
+  const ini = aMs(horario.inicio), fin = aMs(horario.fin);
+  const limite = pared(hasta, zona), origen = pared(desde, zona);
+  let total = 0;
+  for (let dia = Math.floor(origen / DIA_MS) * DIA_MS; dia < limite; dia += DIA_MS) {
+    if (!diaHabil(new Date(dia).toISOString().slice(0, 10), calendario)) continue;
+    const a = Math.max(origen, dia + ini), b = Math.min(limite, dia + fin);
+    if (b > a) total += b - a;
   }
   return total / 3_600_000;
 }
 
-/** Verdadero cuando el resguardo lleva MÁS de `umbral` horas hábiles (exactamente 48 no avisa). Sin calendario vigente el aviso queda en
- *  espera (false), como los demás plazos que dependen del calendario. */
+/** El aviso solo corre con un calendario vigente que traiga su horario; si no, está apagado. */
+export const avisoResguardoActivo = calendario => Boolean(calendario && horarioDeCalendario(calendario));
+
+/** Verdadero cuando el resguardo lleva MÁS de `umbral` horas hábiles (exactamente el umbral no avisa). Sin calendario vigente o sin su
+ *  horario el aviso queda en espera (false), como los demás plazos que dependen del calendario. */
 export const resguardoVencido = (desde, hasta, zona, calendario, umbral = UMBRAL_RESGUARDO_HORAS) =>
-  calendario ? horasHabiles(desde, hasta, zona, calendario) > umbral : false;
+  avisoResguardoActivo(calendario) ? horasHabiles(desde, hasta, zona, calendario) > umbral : false;

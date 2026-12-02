@@ -11,7 +11,8 @@
 // navegación desde Alertas y, con Finanzas, recepción con diferencia y conciliación con un pago en efectivo que Finanzas
 // registra con su propio comando (registrarPago, contexto con la facultad payments.manual.record).
 import assert from 'node:assert/strict';
-import {mkdirSync} from 'node:fs';
+import {mkdirSync, mkdtempSync, writeFileSync} from 'node:fs';
+import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {randomUUID} from 'node:crypto';
 import pg from 'pg';
@@ -63,6 +64,10 @@ async function opcion(page, trigger, name) {
   await trigger.click();
   await page.getByRole('option', {name}).first().click();
 }
+// DV-1201-08: «no entregado» exige la foto de la parada; PNG mínimo válido para adjuntarla desde el diálogo.
+const PNG = Buffer.from('89504e470d0a1a0a0000000d4948445200000001000000010806000000' + '1f15c4890000000d49444154789c6360000002000154a24f5d0000000049454e44ae426082', 'hex');
+const firma = join(shots ?? mkdtempSync(join(tmpdir(), 'logistica-acciones-')), 'firma-parada.png');
+writeFileSync(firma, PNG);
 const foto = async (page, name) => { if (shots) await page.screenshot({path: join(shots, `${name}.png`), fullPage: false}); };
 const dialogo = (page) => page.getByRole('dialog');
 // Control de un campo del formulario por su etiqueta (Campo = etiqueta + control en el mismo contenedor).
@@ -110,6 +115,7 @@ try {
   await p.getByTestId('recepcion-salida').click();
   const filaAcuse = p.getByTestId(`acuse-${acu.code}`);
   await filaAcuse.getByRole('button', {name: 'Devolver'}).click();
+  await dialogo(p).getByTestId('devolucion-evidencia').setInputFiles(firma);
   await dialogo(p).locator('textarea').fill('Consultorio cerrado por remodelación (prueba UI)');
   await enviar(p, 'Registrar devolución');
   const dev = await esperarFila(`SELECT s.status,s.route_id,d.status AS acuse,d.returned_count,b.status AS bulto,b.cell_id FROM logistics_shipments s
@@ -338,6 +344,7 @@ try {
   await parada3.getByTestId(`escanear-${envio3.code}`).click();
   await esperarFila("SELECT 1 AS ok FROM logistics_shipments WHERE id=$1 AND status='en_ruta'", [envio3.id]);
   await parada3.getByRole('button', {name: 'Devolver'}).click();
+  await dialogo(p).getByTestId('devolucion-evidencia').setInputFiles(firma);
   await dialogo(p).locator('textarea').fill('No hubo acceso a la plaza comercial (prueba UI)');
   await enviar(p, 'Registrar devolución');
   const dev3 = await esperarFila(`SELECT s.status,s.route_id,d.status AS acuse,b.status AS bulto,b.cell_id FROM logistics_shipments s
