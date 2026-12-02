@@ -213,7 +213,7 @@ test('H-08 en Destajo: un trabajo parcial sin unidades no se registra; con unida
   const tarjeta = coord.page.locator('[data-testid^="sin-registro-"]').first();
   await tarjeta.getByRole('button', {name: 'Registrar'}).click();
   const dlg = coord.page.getByRole('dialog');
-  await dlg.getByRole('combobox', {name: 'Responsable'}).click();
+  await dlg.getByRole('combobox', {name: 'Persona'}).click();
   await coord.page.getByRole('option').first().click();
   await dlg.getByRole('combobox', {name: 'Completitud'}).click();
   await coord.page.getByRole('option', {name: 'Parcial'}).click();

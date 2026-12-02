@@ -138,6 +138,8 @@ test('el mensajero ve solo su ruta; la de otro mensajero es 404 y no aparece en 
 });
 
 test('el mensajero entrega con evidencia y registra el cobro, que queda en custodia hasta que Caja lo recibe', async () => {
+  // Pagos ya existentes (otras suites de la base común dejan los suyos): se compara el conteo, no una ventana de tiempo.
+  const pagosAntes = (await owner.query('SELECT count(*)::int AS n FROM payments WHERE laboratory_id=$1', [config.labId])).rows[0].n;
   const e = await envioListo('CLN-003');
   const ru = await rutaPublicada([e.shipmentId], {empleado: 'MEN-02'});
   // Cargar el bulto sigue siendo de Logística: el mensajero no escanea.
@@ -163,7 +165,7 @@ test('el mensajero entrega con evidencia y registra el cobro, que queda en custo
   assert.equal(cash.recorded_by, USERS.mensajero);
   assert.equal(cash.courier_staff_id, ru.courier);
   assert.equal(cash.shipment_id, e.shipmentId);
-  assert.equal((await owner.query('SELECT count(*)::int AS n FROM payments WHERE laboratory_id=$1 AND created_at>now()-interval \'1 minute\'', [config.labId])).rows[0].n, 0, 'el cobro no es un pago');
+  assert.equal((await owner.query('SELECT count(*)::int AS n FROM payments WHERE laboratory_id=$1', [config.labId])).rows[0].n, pagosAntes, 'el cobro no es un pago');
   // El flujo de Caja que ya existe: la custodia la entrega Logística y la recibe Finanzas; el mensajero no toca la caja.
   assert.equal((await http.get(S.mensajero, `${L}/caja`)).status, 403);
   assert.ok(!JSON.stringify(ok(await http.get(S.mensajero, `${L}/mensajero`))).includes('saldo'), 'el mensajero no ve el saldo esperado de la orden');
