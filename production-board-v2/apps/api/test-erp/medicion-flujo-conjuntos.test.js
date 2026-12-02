@@ -46,6 +46,7 @@ test('las líneas D20 se usan solo con validez y privilegios; de otro modo se co
   assert.equal((await c.query('SELECT health_material_valid($1) AS v',[config.labId])).rows[0].v,true);
   const baseline=(await listaUnidades(c,config,3650)).rows;
   await c.query('SAVEPOINT permisos');await c.query('REVOKE SELECT ON health_material_facts FROM innovatech_api');
+  await c.query("SELECT set_config('innovatech.laboratory_id',$1,true)",[config.labId]);
   await c.query('SET LOCAL ROLE innovatech_api');
   assert.deepEqual((await listaUnidades(c,config,3650)).rows,baseline);
   await c.query('ROLLBACK TO SAVEPOINT permisos');

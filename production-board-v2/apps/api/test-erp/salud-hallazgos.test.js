@@ -297,10 +297,10 @@ test('la proyección pierde validez si se desactiva su productor y solo la recon
 test('el runtime lee la proyección, pero no puede alterarla ni reconstruirla',async()=>{
   const c=await owner.connect();
   try{
-    await c.query('BEGIN');await c.query('SET LOCAL ROLE innovatech_api');
+    await c.query('BEGIN');await c.query('SET LOCAL ROLE innovatech_api');await c.query("SELECT set_config('innovatech.laboratory_id',$1,true)",[config.labId]);
     assert.equal((await c.query('SELECT health_production_valid($1) AS v',[config.labId])).rows[0].v,true);
     await assert.rejects(c.query('UPDATE health_production_facts SET den=den'),{code:'42501'});
-    await c.query('ROLLBACK');await c.query('BEGIN');await c.query('SET LOCAL ROLE innovatech_api');
+    await c.query('ROLLBACK');await c.query('BEGIN');await c.query('SET LOCAL ROLE innovatech_api');await c.query("SELECT set_config('innovatech.laboratory_id',$1,true)",[config.labId]);
     await assert.rejects(c.query('SELECT health_production_rebuild()'),{code:'42501'});
   }finally{await c.query('ROLLBACK');c.release();}
 });

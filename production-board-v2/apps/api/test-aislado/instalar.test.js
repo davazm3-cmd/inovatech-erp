@@ -52,6 +52,11 @@ test('instalar: laboratorio, Administración y 10 roles propuestos, primer admin
       WHERE u.id=$1 GROUP BY u.display_name,i.issuer,i.subject`, [r.admin_user_id]);
     assert.deepEqual(admin, {display_name: 'Responsable del laboratorio', issuer: target.issuer, subject: 'sub-admin-1',
       roles: [ROLES.administracion.label], directos: ['configuracion.usuarios']});
+    // Migración 245: tras instalar, con RLS en las tablas vigiladas, los seis certificados de Salud siguen válidos.
+    assert.deepEqual((await q(`SELECT public.health_production_valid($1) AS produccion,public.health_custody_valid($1) AS custodia,
+      public.health_material_valid($1) AS material,public.inventory_demand_original_valid($1) AS demanda,
+      public.history_change_valid() AS historial,public.unit_change_valid() AS unidades`, [r.laboratory_id]))[0],
+      {produccion: true, custodia: true, material: true, demanda: true, historial: true, unidades: true});
     // INV-01 (David, 2026-11-19): el laboratorio guarda el material en una sola bodega.
     assert.deepEqual(await q('SELECT id,code,display_name,is_default,active FROM warehouses'),
       [{id: r.warehouse_id, code: 'ALMACEN-PRINCIPAL', display_name: 'Bodega', is_default: true, active: true}]);
