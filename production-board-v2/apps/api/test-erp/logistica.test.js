@@ -637,6 +637,26 @@ test('caja: cada cobro con orden trae el saldo esperado y su diferencia; sin ord
   }
 });
 
+test('evidencia: solo una imagen cuenta (DV-1201-08, foto obligatoria); un PDF no basta para entregar ni para «no entregado»', async () => {
+  const e = await envioListo('CLN-003');
+  await rutaPublicada([e.shipmentId]);
+  let s = await envio(e.shipmentId);
+  ok(await http.post(S.logistica, `${L}/envios/${s.id}/carga`, {expected_revision: s.revision}));
+  const PDF = Buffer.from('%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n');
+  const params = new URLSearchParams({entidad: 'envio', id: s.id, nombre: 'constancia.pdf', visibilidad: 'interna', categoria: 'evidencia_entrega'});
+  const pdf = await http.raw(S.logistica, {method: 'POST', url: `/api/v1/archivos?${params}`, payload: PDF,
+    headers: {'content-type': 'application/octet-stream', 'idempotency-key': randomUUID()}});
+  assert.equal(pdf.status, 201, JSON.stringify(pdf.body));
+  s = await envio(s.id);
+  const sinFoto = await http.post(S.logistica, `${L}/envios/${s.id}/devolucion`, {expected_revision: s.revision, motivo: 'Solo PDF (prueba)'});
+  assert.deepEqual([sinFoto.status, sinFoto.body.code], [409, 'EVIDENCIA_REQUERIDA'], 'un PDF no es la foto de la parada');
+  const entrega = await http.post(S.logistica, `${L}/envios/${s.id}/entrega`, {expected_revision: s.revision, received_by: 'Clínica (prueba)'});
+  assert.deepEqual([entrega.status, entrega.body.code], [409, 'EVIDENCIA_REQUERIDA'], 'un PDF no es evidencia de entrega');
+  ok(await subirEvidencia(s.id), 201);
+  s = await envio(s.id);
+  ok(await http.post(S.logistica, `${L}/envios/${s.id}/devolucion`, {expected_revision: s.revision, motivo: 'Con foto (prueba)'}));
+});
+
 test('entrega con cobro exige logistica.caja: un operador sin caja recibe 403', async () => {
   // Rol de prueba con logistica.leer + logistica.operar (sin caja) y un usuario sintético con ese rol.
   const role = randomUUID(), user = randomUUID();

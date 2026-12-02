@@ -6,7 +6,7 @@ import {enviarCsv} from '../inventarios/exportaciones.js';
 import {LEER, MENSAJERO, CAJA_LEER, FINANZAS, OPERAR, CAJA, CONFIGURAR, SUPERVISAR, SALDO_ESPERADO, puede, idParam, ajusteOpcional, hoy, cargarEnvios, preparacion, etapaEnvio,
   siguienteAccion, custodioDe, sinSalir, resguardoDe} from './base.js';
 import {leerCalendarioPlazos} from '../../dominio/captura-fechas.js';
-import {resguardoVencido, avisoResguardoActivo, UMBRAL_RESGUARDO_HORAS} from './horas-habiles.js';
+import {resguardoVencido, horasHabiles, avisoResguardoActivo, UMBRAL_RESGUARDO_HORAS} from './horas-habiles.js';
 
 // Lecturas del módulo Logística. Todas con alcance laboratorio (logistica.leer); la caja exige logistica.caja o
 // finanzas.leer. Nada se calcula con datos simulados: etapas, preparación, custodia y alertas salen de hechos persistidos.
@@ -161,11 +161,14 @@ export async function calcularAlertas(c, config, auth, opciones = {}) {
       if (!resguardoVencido(r.since, r.ahora, config.laboratoryTimezone, resguardo.calendario, resguardo.umbral)) continue;
       const comun = {severidad: 'advertencia',
         titulo: `${r.code} lleva más de ${resguardo.umbral} horas hábiles en resguardo`,
-        detalle: `${r.destination_name} · ${r.resguardo_reason} · ${r.return_attempts} intento(s) sin entregar · en resguardo desde ${local(r.since, config.laboratoryTimezone)}`,
         accion: {label: 'Ver en el Centro', tab: 'centro'}, entity: 'envio', entity_id: r.id};
-      if (verOperar) add({...comun, id: `resguardo:${r.id}`, kind: 'logistica.resguardo_48h', notificable: true, audiencia: 'logistica.operar'});
+      // La jefa de producción recibe solo el código, las horas y los intentos: sin la clínica ni el motivo libre (revisión de seguridad, ronda 1).
+      const horas = Math.round(horasHabiles(r.since, r.ahora, config.laboratoryTimezone, resguardo.calendario) * 10) / 10;
+      const detalleProduccion = `${r.code} · ${horas} horas hábiles en resguardo · ${r.return_attempts} intento(s) sin entregar`;
+      const detalleLogistica = `${r.destination_name} · ${r.resguardo_reason} · ${r.return_attempts} intento(s) sin entregar · en resguardo desde ${local(r.since, config.laboratoryTimezone)}`;
+      if (verOperar) add({...comun, detalle: detalleLogistica, id: `resguardo:${r.id}`, kind: 'logistica.resguardo_48h', notificable: true, audiencia: 'logistica.operar'});
       // En el panel, quien ya ve el aviso de Logística no lo ve repetido; en la evaluación (`evaluacion`) salen los dos tipos.
-      if (verProduccion && (opciones.evaluacion || !verOperar)) add({...comun, id: `resguardo_produccion:${r.id}`, kind: 'logistica.resguardo_48h_produccion', notificable: true, audiencia: 'produccion.supervisar'});
+      if (verProduccion && (opciones.evaluacion || !verOperar)) add({...comun, detalle: detalleProduccion, id: `resguardo_produccion:${r.id}`, kind: 'logistica.resguardo_48h_produccion', notificable: true, audiencia: 'produccion.supervisar'});
     }
   }
   if (cfg) {
@@ -480,7 +483,7 @@ export function registrarLecturas({read, config}) {
       ORDER BY r.route_date,r.code`, [config.labId, staffId, fecha])).rows : [];
     const envios = rutas.length ? await cargarEnvios(c, config, 's.route_id=ANY($2::uuid[])', [rutas.map(r => r.id)]) : [];
     const evid = envios.length ? (await c.query(`SELECT a.entity_id,count(*)::int AS n FROM attachments a JOIN logistics_shipments s ON (s.laboratory_id,s.id)=(a.laboratory_id,a.entity_id)
-      WHERE a.laboratory_id=$1 AND a.entity='envio' AND a.entity_id=ANY($2::uuid[]) AND a.withdrawn_at IS NULL AND a.category='evidencia_entrega'
+      WHERE a.laboratory_id=$1 AND a.entity='envio' AND a.entity_id=ANY($2::uuid[]) AND a.withdrawn_at IS NULL AND a.category='evidencia_entrega' AND a.media_type LIKE 'image/%'
         AND s.loaded_at IS NOT NULL AND a.uploaded_at>=s.loaded_at GROUP BY a.entity_id`, [config.labId, envios.map(s => s.id)])).rows : [];
     const evidMap = new Map(evid.map(e => [e.entity_id, e.n]));
     for (const r of rutas) {
@@ -516,7 +519,7 @@ export function registrarLecturas({read, config}) {
       (SELECT array_agg(DISTINCT oa.folio) FROM logistics_shipment_units su JOIN production_units pu ON (pu.laboratory_id,pu.id)=(su.laboratory_id,su.unit_id)
         JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(pu.laboratory_id,pu.order_id) WHERE su.laboratory_id=s.laboratory_id AND su.shipment_id=s.id AND su.removed_at IS NULL) AS folios,
       (SELECT count(*) FROM attachments a WHERE a.laboratory_id=d.laboratory_id AND a.entity='envio' AND a.entity_id=s.id AND a.withdrawn_at IS NULL
-        AND a.category='evidencia_entrega' AND a.uploaded_at>=d.loaded_at)::int AS evidencias,
+        AND a.category='evidencia_entrega' AND a.media_type LIKE 'image/%' AND a.uploaded_at>=d.loaded_at)::int AS evidencias,
       (SELECT count(*) FROM logistics_incidents i WHERE i.laboratory_id=d.laboratory_id AND i.dispatch_id=d.id AND i.status='abierta')::int AS incidencias_abiertas,
       (SELECT json_agg(json_build_object('folio',x.folio,'amount',x.amount::text,'status',x.status)) FROM logistics_cash_custody x
         WHERE x.laboratory_id=d.laboratory_id AND x.dispatch_id=d.id) AS efectivo

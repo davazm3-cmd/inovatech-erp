@@ -2,7 +2,8 @@
 // horario de trabajo, en los días hábiles del calendario vigente del laboratorio (el de Captura: días laborables, no laborables y abiertos
 // extraordinarios, más su horario de inicio y fin). Función pura: sin base de datos ni reloj propio, para probar el umbral exacto.
 // Las horas se cuentan sobre el reloj de pared de la zona del laboratorio (sin ajustes de horario de verano).
-// 48 horas es el valor de fábrica del umbral (ámbito `logistica.resguardo`, que el laboratorio ajusta en Configuración).
+// 48 horas es el valor de fábrica del umbral (ámbito `logistica.resguardo`, que el laboratorio ajusta en Configuración). Única fuente del 48:
+// `ajustes-fabrica.js` la importa para la instalación y la semilla, y `lecturas.js` la usa de respaldo si el ajuste no existe.
 import {horarioDeCalendario} from '../../../../../shared/captura-fechas.mjs';
 export const UMBRAL_RESGUARDO_HORAS = 48;
 const DIA_MS = 86_400_000;

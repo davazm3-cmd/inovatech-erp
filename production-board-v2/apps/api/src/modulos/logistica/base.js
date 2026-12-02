@@ -2,7 +2,7 @@ import {randomUUID} from 'node:crypto';
 import {z} from 'zod';
 import {uuid} from '../../contracts.js';
 import {fail, labScope, requireSettings, currentSettings, isoText} from '../../comun.js';
-import {SALDOS_CTE} from '../../dominio/finanzas.js';
+import {SALDOS_ORDEN_CTE} from '../../dominio/finanzas.js';
 
 // Piezas comunes del módulo Logística (src/modulos/logistica.js). Orden de bloqueo en TODOS los comandos para evitar
 // interbloqueos: rutas → envíos → bultos → celdas → order_admin → production_units → efectivo. Un comando que parte de
@@ -338,5 +338,5 @@ export async function exigirDevolucionLiberada(c, config, shipmentId, packageIds
 // se recalcula después. Sin orden o sin cargos de la orden no hay saldo (null). No bloquea ni rechaza el cobro.
 export async function saldoEsperadoDeOrden(c, config, orderId) {
   if (!orderId) return null;
-  return (await c.query(`WITH ${SALDOS_CTE} SELECT sum(s.balance)::numeric(14,2)::text AS saldo FROM saldos s WHERE s.order_id=$2`, [config.labId, orderId])).rows[0]?.saldo ?? null;
+  return (await c.query(`WITH ${SALDOS_ORDEN_CTE} SELECT sum(s.balance)::numeric(14,2)::text AS saldo FROM saldos s WHERE s.order_id=$2`, [config.labId, orderId])).rows[0]?.saldo ?? null;
 }

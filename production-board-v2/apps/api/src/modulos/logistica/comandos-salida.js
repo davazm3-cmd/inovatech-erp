@@ -754,9 +754,9 @@ export function registrarComandosSalida({command, config}) {
       exigirMaterialRegistrado(await materialPendienteDelEnvio(c, config, env.id));
       if (elegidos.length < pkgs.length && !entrega.permitir_entrega_parcial) fail(409, 'ENTREGA_PARCIAL_NO_PERMITIDA', 'la configuración exige entregar todos los bultos en ruta');
       const evidencias = Number((await c.query(`SELECT count(*) FROM attachments a WHERE a.laboratory_id=$1 AND a.entity='envio' AND a.entity_id=$2 AND a.withdrawn_at IS NULL
-        AND a.category='evidencia_entrega' AND a.uploaded_at>=(SELECT s.loaded_at FROM logistics_shipments s WHERE s.laboratory_id=$1 AND s.id=$2)`,
+        AND a.category='evidencia_entrega' AND a.media_type LIKE 'image/%' AND a.uploaded_at>=(SELECT s.loaded_at FROM logistics_shipments s WHERE s.laboratory_id=$1 AND s.id=$2)`,
         [config.labId, env.id])).rows[0].count);
-      if (entrega.exigir_evidencia && !evidencias) fail(409, 'EVIDENCIA_REQUERIDA', 'adjunta la foto o firma de quien recibe antes de confirmar la entrega');
+      if (entrega.exigir_evidencia && !evidencias) fail(409, 'EVIDENCIA_REQUERIDA', 'adjunta la foto o firma de quien recibe (una imagen) antes de confirmar la entrega');
       const units = (await c.query(`SELECT su.unit_id,su.package_id,pu.code,pu.order_id,oa.folio FROM logistics_shipment_units su
         JOIN production_units pu ON (pu.laboratory_id,pu.id)=(su.laboratory_id,su.unit_id) JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(pu.laboratory_id,pu.order_id)
         WHERE su.laboratory_id=$1 AND su.shipment_id=$2 AND su.removed_at IS NULL AND su.package_id=ANY($3::uuid[]) ORDER BY pu.order_id,pu.unit_number`,
@@ -839,9 +839,9 @@ export function registrarComandosSalida({command, config}) {
       const pkgs = (await bultosDelEnvio(c, config, env.id)).filter(x => x.status === 'en_ruta');
       if (!pkgs.length) fail(409, 'SIN_BULTOS', 'no hay bultos en ruta por devolver');
       const evidencias = Number((await c.query(`SELECT count(*) FROM attachments a WHERE a.laboratory_id=$1 AND a.entity='envio' AND a.entity_id=$2 AND a.withdrawn_at IS NULL
-        AND a.category='evidencia_entrega' AND a.uploaded_at>=(SELECT s.loaded_at FROM logistics_shipments s WHERE s.laboratory_id=$1 AND s.id=$2)`,
+        AND a.category='evidencia_entrega' AND a.media_type LIKE 'image/%' AND a.uploaded_at>=(SELECT s.loaded_at FROM logistics_shipments s WHERE s.laboratory_id=$1 AND s.id=$2)`,
         [config.labId, env.id])).rows[0].count);
-      if (!evidencias) fail(409, 'EVIDENCIA_REQUERIDA', 'adjunta la foto de la parada antes de marcar «no entregado»');
+      if (!evidencias) fail(409, 'EVIDENCIA_REQUERIDA', 'adjunta la foto de la parada (una imagen) antes de marcar «no entregado»');
       const notaEvidencia = ` · ${evidencias} evidencia(s) adjunta(s)`;
       for (const pkg of pkgs) {
         await c.query("UPDATE logistics_packages SET status='sellado',revision=revision+1 WHERE laboratory_id=$1 AND id=$2", [config.labId, pkg.id]);

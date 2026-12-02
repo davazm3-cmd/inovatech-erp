@@ -1,4 +1,5 @@
 import {ambito} from './ajustes/index.js';
+import {UMBRAL_RESGUARDO_HORAS} from './modulos/logistica/horas-habiles.js';
 
 // CAP-04 (David, 2026-11-27): valores iniciales de tres ajustes (y el de Calidad, PRO-02 B) de Configuración que el sistema necesita para operar el
 // alta y la baja de clientes y el crédito. Son los mismos de la semilla de desarrollo; el laboratorio los edita en
@@ -40,7 +41,8 @@ export const AJUSTES_DE_FABRICA = Object.freeze({
   'laboratorio.calendario': {vigente_desde: '2026-12-01', dias_laborables: [1, 2, 3, 4, 5], dias_no_laborables: [], dias_abiertos_extraordinarios: [],
     horario_inicio: '08:00', horario_fin: '18:30'},
   // DV-1201-09 (David, 2026-12-01): el umbral del aviso de Resguardo viene de fábrica en 48 horas hábiles; el laboratorio lo ajusta.
-  'logistica.resguardo': {umbral_horas: 48},
+  // Una sola fuente: la constante de horas-habiles.js, que también es el respaldo del código si el ajuste no existe.
+  'logistica.resguardo': {umbral_horas: UMBRAL_RESGUARDO_HORAS},
 });
 
 // Valida cada contenido con el esquema zod del ámbito (el mismo que usa Configuración al guardar).

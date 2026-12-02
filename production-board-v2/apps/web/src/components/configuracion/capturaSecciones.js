@@ -4,7 +4,7 @@ const integer=(id,label,nullable=false)=>({id,type:'int',label,min:1,max:2147483
 const porcentaje={pattern:/^(100(\.0{1,4})?|[1-9]?[0-9](\.[0-9]{1,4})?)$/,patternHint:'De 0 a 100, hasta cuatro decimales.',sufijo:'%'};
 const HORA=/^([01][0-9]|2[0-3]):[0-5][0-9]$/;
 const fechas=(id,label)=>({id,type:'lista',label,agregar:'Agregar fecha',vacio:'Sin fechas declaradas.',fields:[{id:'fecha',type:'date',label:'Fecha'},{id:'descripcion',type:'text',label:'Descripción',required:true,max:120}]});
-const seccion=(scope,title,fields)=>({id:scope.replaceAll('.','-'),kind:'ambito',scope,title,description:'El laboratorio debe definir estos valores; no se proponen valores de fábrica.',fields});
+const seccion=(scope,title,fields,description='El laboratorio debe definir estos valores; no se proponen valores de fábrica.')=>({id:scope.replaceAll('.','-'),kind:'ambito',scope,title,description,fields});
 export const CAPTURA_CATEGORIAS=[{id:'captura-ordenes',label:'Captura de órdenes',icon:'BookOpen',description:'Calendario, presupuestos y reglas de captura del laboratorio.',sections:[
  seccion('laboratorio.calendario','Calendario laboral',[
   {id:'vigente_desde',type:'date',label:'Vigente desde',aplica:'Se usa el calendario vigente para proponer fechas compromiso.'},
@@ -14,7 +14,8 @@ export const CAPTURA_CATEGORIAS=[{id:'captura-ordenes',label:'Captura de órdene
    validar:p=>(p.horario_inicio&&!p.horario_fin?'Falta la hora de fin.':p.horario_inicio&&p.horario_fin&&p.horario_inicio>=p.horario_fin?'La hora de inicio debe ser anterior a la de fin.':null)},
   {id:'horario_fin',type:'text',label:'Hora de fin del horario de trabajo',nullable:true,max:5,pattern:HORA,patternHint:'Hora en formato HH:MM (24 h), por ejemplo 18:30.',
    validar:p=>(p.horario_fin&&!p.horario_inicio?'Falta la hora de inicio.':null)},
-  fechas('dias_no_laborables','Días cerrados (feriados)'),fechas('dias_abiertos_extraordinarios','Aperturas extraordinarias')]),
+  fechas('dias_no_laborables','Días cerrados (feriados)'),fechas('dias_abiertos_extraordinarios','Aperturas extraordinarias')],
+  'La instalación trae lunes a viernes, de 8:00 a 18:30, sin feriados capturados. Ajusta aquí los días, el horario y los días cerrados del laboratorio.'),
  seccion('ordenes.presupuestos','Vigencia de presupuestos',[{...integer('vigencia_dias','Días de vigencia'),aplica:'Lo usa la publicación del presupuesto.'}]),
  seccion('ordenes.duplicados','Ventana de duplicados',[
   {...integer('valor','Duración'),aplica:'Lo usa el detector transaccional de duplicados al enviar o aceptar.'},
