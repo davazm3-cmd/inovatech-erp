@@ -229,30 +229,42 @@ test('rls_ok de salud-cache.js acepta las tablas con la política exacta y recha
   }
 });
 
-// Vistas: una vista corre con los privilegios de su dueño (superusuario, se salta RLS) salvo que sea `security_invoker`. Toda vista de
-// `public` que lea tablas con `laboratory_id` debe serlo, o estar en esta lista de excepciones justificadas (hoy vacía).
-const VISTAS_EXCEPCION = [];
+// Vistas: una vista corre con los privilegios de su dueño (superusuario, se salta RLS) salvo que sea `security_invoker`. TODA vista de
+// `public` debe serlo, lea lo que lea (una vista sobre otra vista, o sobre una función, también se salta RLS si no lo es). La única salida
+// es esta lista de excepciones justificadas (nombre → motivo); hoy vacía: las cuatro vistas de `public` son de Inventario y ya son invoker.
+const VISTAS_EXCEPCION = {};
 const LEEN_TABLAS_LAB = `SELECT DISTINCT v.oid, v.relname, v.relkind, v.reloptions FROM pg_class v
   JOIN pg_rewrite r ON r.ev_class=v.oid JOIN pg_depend d ON d.classid='pg_rewrite'::regclass AND d.objid=r.oid AND d.refclassid='pg_class'::regclass
   JOIN pg_class c ON c.oid=d.refobjid AND c.oid<>v.oid
   WHERE v.relnamespace='public'::regnamespace AND v.relkind IN ('v','m') AND ${TABLAS_LAB}`;
+const TODAS_LAS_VISTAS = `SELECT v.relname, v.reloptions FROM pg_class v WHERE v.relnamespace='public'::regnamespace AND v.relkind='v' ORDER BY 1`;
+const esInvoker = v => (v.reloptions ?? []).some(o => /^security_invoker=(true|on|1)$/i.test(o));
+const sinInvoker = async q => (await q.query(TODAS_LAS_VISTAS)).rows.filter(v => !esInvoker(v) && !Object.hasOwn(VISTAS_EXCEPCION, v.relname)).map(v => v.relname);
 
-test('toda vista de public que lee tablas con laboratory_id es security_invoker (o está en la lista de excepciones justificadas)', async () => {
-  const vistas = (await owner.query(`${LEEN_TABLAS_LAB} AND v.relkind='v' ORDER BY 2`)).rows;
-  assert.ok(vistas.length > 0, 'el oráculo ve las vistas de Inventario (si no ve ninguna, dejó de funcionar)');
-  const sinInvoker = vistas.filter(v => !(v.reloptions ?? []).some(o => /^security_invoker=(true|on|1)$/i.test(o)) && !VISTAS_EXCEPCION.includes(v.relname)).map(v => v.relname);
-  assert.deepEqual(sinInvoker, [], 'una vista sin security_invoker se salta RLS: pásela a security_invoker o justifíquela en VISTAS_EXCEPCION');
-  // Las de la lista de excepciones existen (una excepción obsoleta no se queda).
-  for (const e of VISTAS_EXCEPCION) assert.ok(vistas.some(v => v.relname === e), `excepción obsoleta: ${e}`);
-  // Caso malo: una vista nueva sin security_invoker sobre una tabla con laboratory_id la detecta el mismo criterio (transacción revertida).
-  const c = await owner.connect();
-  try {
-    await c.query('BEGIN');
-    await c.query('CREATE VIEW public.vista_mala_rls AS SELECT id, laboratory_id FROM public.sites');
-    const r = (await c.query(`${LEEN_TABLAS_LAB} AND v.relkind='v' ORDER BY 2`)).rows
-      .filter(v => !(v.reloptions ?? []).some(o => /^security_invoker=(true|on|1)$/i.test(o))).map(v => v.relname);
-    assert.deepEqual(r, ['vista_mala_rls']);
-  } finally {await c.query('ROLLBACK'); c.release();}
+test('toda vista de public es security_invoker, lea lo que lea (o está en la lista de excepciones justificadas)', async () => {
+  const todas = (await owner.query(TODAS_LAS_VISTAS)).rows;
+  assert.ok(todas.length >= 4, 'el oráculo ve las vistas de Inventario (si no ve ninguna, dejó de funcionar)');
+  assert.deepEqual(await sinInvoker(owner), [], 'una vista sin security_invoker se salta RLS: pásela a security_invoker o justifíquela en VISTAS_EXCEPCION');
+  // Las que leen tablas con laboratory_id siguen siendo las de Inventario.
+  assert.ok((await owner.query(`${LEEN_TABLAS_LAB} AND v.relkind='v'`)).rows.length >= 4);
+  for (const [nombre, motivo] of Object.entries(VISTAS_EXCEPCION)) {
+    assert.ok(motivo.length >= 10, `${nombre}: falta el motivo`);
+    assert.ok(todas.some(v => v.relname === nombre), `excepción obsoleta: ${nombre}`);
+  }
+  // Casos malos (transacción revertida): una vista normal sobre una tabla con laboratory_id, y una normal construida sobre una invoker.
+  for (const [nombre, sql, esperado] of [
+    ['sobre una tabla', ['CREATE VIEW public.vista_mala_rls AS SELECT id, laboratory_id FROM public.sites'], ['vista_mala_rls']],
+    ['sobre otra vista', ['CREATE VIEW public.v1_rls WITH (security_invoker=true) AS SELECT id, laboratory_id FROM public.sites',
+      'CREATE VIEW public.v2_rls AS SELECT id FROM public.v1_rls'], ['v2_rls']],
+    ['sin leer ninguna tabla', ['CREATE VIEW public.v3_rls AS SELECT 1 AS uno'], ['v3_rls']],
+  ]) {
+    const c = await owner.connect();
+    try {
+      await c.query('BEGIN');
+      for (const q of sql) await c.query(q);
+      assert.deepEqual(await sinInvoker(c), esperado, nombre);
+    } finally {await c.query('ROLLBACK'); c.release();}
+  }
 });
 
 test('no hay vistas materializadas con laboratory_id ni que lean tablas con laboratory_id (no pasan por RLS)', async () => {

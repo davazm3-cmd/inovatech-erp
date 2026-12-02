@@ -22,11 +22,13 @@ import {fileURLToPath} from 'node:url';
 //  4. No se puede leer, así que avisa (después de la línea base): `CREATE TABLE … AS`, `(LIKE …)`, `PARTITION OF`, `INHERITS`,
 //     `RENAME COLUMN … TO laboratory_id` fuera de un DO, y, dentro de un DO, una función o un `EXECUTE`: `CREATE TABLE` con
 //     `laboratory_id`, `ADD COLUMN`/`RENAME COLUMN` `laboratory_id`, `DISABLE ROW LEVEL SECURITY`, `DROP POLICY` y `ALTER POLICY`.
-//     Para esto último basta un marcador explícito en el archivo: `-- RLS-DINAMICO: <motivo de 10 o más caracteres>`.
+//     `CREATE TABLE`, `ADD`/`RENAME COLUMN` y `ALTER POLICY` dinámicos solo los exime el marcador `-- RLS-DINAMICO: <motivo>` COMO COMENTARIO
+//     real y con el archivo en la lista fija `rls-dinamico-excepciones.json` (hoy vacía); `DISABLE ROW LEVEL SECURITY` y `DROP POLICY` dinámicos
+//     no los exime nada.
 //  5. Los comentarios (también los de dentro de `$$`) no cuentan: ENABLE, DISABLE y las políticas salen del código.
 // Límites del detector (es texto, no catálogo): no ejecuta SQL, así que no ve tablas creadas por SQL armado con `format()`/`EXECUTE`
 // sin marcador, ni nombres construidos en tiempo de ejecución; no valida que la política FUNCIONE (eso lo hacen `rls-*.test.js` y
-// `test-aislado`); el marcador `RLS-DINAMICO` exime a todo el archivo; y una lista `FOREACH` no se cruza con lo que el bloque hace
+// `test-aislado`); el marcador `RLS-DINAMICO` (solo con el archivo en la lista fija) exime lo dinámico eximible de ese archivo entero; y una lista `FOREACH` no se cruza con lo que el bloque hace
 // con cada elemento. Lo que pase de largo lo atrapa el oráculo del catálogo de `test-aislado` (tablas, políticas, vistas).
 // Atrapa el olvido. Un laboratorio por
 // instalación: no hay lista de excepciones, y `laboratory_context` no tiene columna `laboratory_id`.
@@ -34,47 +36,40 @@ export const LINEA_BASE = 249;
 const RAIZ = join(dirname(fileURLToPath(import.meta.url)), '..', 'apps', 'api', 'migrations');
 const normalizar = n => n.replace(/^public\./i, '').replace(/"/g, '').toLowerCase();
 
-// Quita comentarios `--` y `/* */` sin tocar lo que va entre comillas simples o entre dólares.
-export function sinComentarios(sql) {
-  let salida = '', i = 0;
-  while (i < sql.length) {
-    const resto = sql.slice(i, i + 64);
-    let m;
-    if ((m = /^\$([A-Za-z_]*)\$/.exec(resto))) {
-      const fin = sql.indexOf(m[0], i + m[0].length), hasta = fin < 0 ? sql.length : fin + m[0].length;
-      salida += sql.slice(i, hasta); i = hasta;
-    } else if (resto[0] === "'") {
-      let j = i + 1;
-      while (j < sql.length && !(sql[j] === "'" && sql[j + 1] !== "'")) j += sql[j] === "'" ? 2 : 1;
-      salida += sql.slice(i, j + 1); i = j + 1;
-    } else if (resto.startsWith('--')) {
-      const fin = sql.indexOf('\n', i); i = fin < 0 ? sql.length : fin;
-    } else if (resto.startsWith('/*')) {
-      const fin = sql.indexOf('*/', i + 2); i = fin < 0 ? sql.length : fin + 2; salida += ' ';
-    } else { salida += sql[i]; i++; }
+// Fin de una cadena entre comillas simples que abre en `i`: `''` es una comilla literal y, en una cadena `E'...'`, la barra invertida escapa
+// el carácter siguiente (`E'a\'b -- c'` es una sola cadena). Devuelve el índice de la comilla de cierre.
+function finCadena(sql, i) {
+  const escapes = /^[Ee]$/.test(sql[i - 1] ?? '') && !/[A-Za-z0-9_$]/.test(sql[i - 2] ?? ' ');
+  let j = i + 1;
+  while (j < sql.length) {
+    if (escapes && sql[j] === '\\') {j += 2; continue;}
+    if (sql[j] === "'") {if (sql[j + 1] === "'") {j += 2; continue;} return j;}
+    j++;
   }
-  return salida;
+  return sql.length - 1;
 }
 
-// Como sinComentarios, pero también quita los comentarios que van DENTRO de los cuerpos entre dólares (DO, funciones): lo que
-// dice un comentario no es código y no cuenta como ENABLE, DISABLE ni política.
-export function sinComentariosProfundo(sql) {
+// Quita los comentarios `--` y `/* */`, también los de DENTRO de los cuerpos entre dólares (DO, funciones), sin tocar lo que va entre
+// comillas simples (con la regla de `E'...'`): lo que dice un comentario no es código. Si se pasa `comentarios`, le agrega el texto de cada
+// comentario real (nunca el de un literal), que es lo único donde vale el marcador `RLS-DINAMICO`.
+export function quitarComentarios(sql, comentarios = null) {
   let salida = '', i = 0;
   while (i < sql.length) {
     const resto = sql.slice(i, i + 64);
     let m;
     if ((m = /^\$([A-Za-z_]*)\$/.exec(resto))) {
       const fin = sql.indexOf(m[0], i + m[0].length), hasta = fin < 0 ? sql.length : fin;
-      salida += m[0] + sinComentariosProfundo(sql.slice(i + m[0].length, hasta)) + (fin < 0 ? '' : m[0]);
+      salida += m[0] + quitarComentarios(sql.slice(i + m[0].length, hasta), comentarios) + (fin < 0 ? '' : m[0]);
       i = fin < 0 ? sql.length : fin + m[0].length;
     } else if (resto[0] === "'") {
-      let j = i + 1;
-      while (j < sql.length && !(sql[j] === "'" && sql[j + 1] !== "'")) j += sql[j] === "'" ? 2 : 1;
+      const j = finCadena(sql, i);
       salida += sql.slice(i, j + 1); i = j + 1;
     } else if (resto.startsWith('--')) {
-      const fin = sql.indexOf('\n', i); i = fin < 0 ? sql.length : fin;
+      const fin = sql.indexOf('\n', i), hasta = fin < 0 ? sql.length : fin;
+      comentarios?.push(sql.slice(i, hasta)); i = hasta;
     } else if (resto.startsWith('/*')) {
-      const fin = sql.indexOf('*/', i + 2); i = fin < 0 ? sql.length : fin + 2; salida += ' ';
+      const fin = sql.indexOf('*/', i + 2), hasta = fin < 0 ? sql.length : fin + 2;
+      comentarios?.push(sql.slice(i, hasta)); i = hasta; salida += ' ';
     } else { salida += sql[i]; i++; }
   }
   return salida;
@@ -82,7 +77,7 @@ export function sinComentariosProfundo(sql) {
 
 // Parte en sentencias por `;` fuera de comillas simples y de dólares (un DO o una función son una sola sentencia).
 export function sentencias(sql) {
-  const limpio = sinComentariosProfundo(sql), salida = [];
+  const limpio = quitarComentarios(sql), salida = [];
   let ini = 0, i = 0;
   while (i < limpio.length) {
     const resto = limpio.slice(i, i + 64);
@@ -90,9 +85,7 @@ export function sentencias(sql) {
     if ((m = /^\$([A-Za-z_]*)\$/.exec(resto))) {
       const fin = limpio.indexOf(m[0], i + m[0].length); i = fin < 0 ? limpio.length : fin + m[0].length;
     } else if (resto[0] === "'") {
-      let j = i + 1;
-      while (j < limpio.length && !(limpio[j] === "'" && limpio[j + 1] !== "'")) j += limpio[j] === "'" ? 2 : 1;
-      i = j + 1;
+      i = finCadena(limpio, i) + 1;
     } else if (resto[0] === ';') {salida.push(limpio.slice(ini, i).trim()); ini = ++i;}
     else i++;
   }
@@ -106,7 +99,7 @@ function elementosTabla(s, desde) {
   const el = [];
   for (let i = desde; i < s.length; i++) {
     const ch = s[i];
-    if (ch === "'") {let j = i + 1; while (j < s.length && !(s[j] === "'" && s[j + 1] !== "'")) j += s[j] === "'" ? 2 : 1; if (prof > 0) actual += s.slice(i, j + 1); i = j; continue;}
+    if (ch === "'") {const j = finCadena(s, i); if (prof > 0) actual += s.slice(i, j + 1); i = j; continue;}
     if (ch === '(') {prof++; if (prof === 1) {ini = i; continue;}}
     if (ch === ')') {prof--; if (prof === 0) {el.push(actual.trim()); return el.filter(Boolean);}}
     if (prof === 1 && ch === ',') {el.push(actual.trim()); actual = ''; continue;}
@@ -118,17 +111,25 @@ function elementosTabla(s, desde) {
 const POLITICA_EXACTA = /FOR\s+ALL\s+TO\s+innovatech_api\s+USING\s*\(\s*laboratory_id\s*=\s*(?:public\.)?laboratorio_sesion\(\)\s*\)\s+WITH\s+CHECK\s*\(\s*laboratory_id\s*=\s*(?:public\.)?laboratorio_sesion\(\)\s*\)/i;
 
 const EXPRESIONES_EXACTAS = /USING\s*\(\s*laboratory_id\s*=\s*(?:public\.)?laboratorio_sesion\(\)\s*\)\s+WITH\s+CHECK\s*\(\s*laboratory_id\s*=\s*(?:public\.)?laboratorio_sesion\(\)\s*\)/i;
-// Marcador explícito (comentario en cualquier parte del archivo) para lo dinámico que el detector no puede leer.
-const MARCADOR_DINAMICO = /--\s*RLS-DINAMICO:\s*\S[^\n]{9,}/;
+// Marcador explícito para lo dinámico que el detector no puede leer: solo vale como COMENTARIO real (se evalúa sobre los comentarios
+// extraídos, no sobre el SQL crudo ni sobre literales) y solo si el archivo está en la lista fija `rls-dinamico-excepciones.json`
+// (hoy vacía). Nunca exime `DISABLE ROW LEVEL SECURITY`, `DROP POLICY` ni `CREATE POLICY` dinámicos.
+export const MARCADOR_DINAMICO = /^(?:--|\/\*)\s*RLS-DINAMICO:\s*\S[^\n]{9,}/;
+export const DINAMICO_PERMITIDO = JSON.parse(readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'rls-dinamico-excepciones.json'), 'utf8')).archivos;
 
 // Recibe [{nombre, sql}] ya ordenadas y devuelve {hallazgos, tablas}: `tablas` es el estado final (nombre → {rls, politica, desde}).
-export function analizar(migraciones, lineaBase = LINEA_BASE) {
+export function analizar(migraciones, lineaBase = LINEA_BASE, dinamicoPermitido = DINAMICO_PERMITIDO) {
   const tablas = new Map(), hallazgos = [];
   const numero = n => Number(n.slice(0, 3));
   for (const {nombre: archivo, sql} of migraciones) {
     const posterior = numero(archivo) > lineaBase;
     const aviso = t => hallazgos.push(`${archivo}: ${t}`);
     const nuevas = new Set();   // tablas que esta migración crea o a las que agrega laboratory_id
+    const comentarios = [];
+    quitarComentarios(sql, comentarios);
+    const marcador = comentarios.some(c => MARCADOR_DINAMICO.test(c));
+    if (marcador && !Object.hasOwn(dinamicoPermitido, archivo)) aviso('lleva el marcador RLS-DINAMICO y el archivo no está en tests/rls-dinamico-excepciones.json (lista fija, con su motivo)');
+    const exime = marcador && Object.hasOwn(dinamicoPermitido, archivo);
     for (const s of sentencias(sql)) {
       let m;
       if ((m = /^CREATE\s+(?:UNLOGGED\s+)?TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?([\w."]+)\s*(\(|AS\b|PARTITION\b|OF\b)/i.exec(s))) {
@@ -200,11 +201,13 @@ export function analizar(migraciones, lineaBase = LINEA_BASE) {
             if (tablas.has(t)) {tablas.get(t).rls = true; tablas.get(t).politica = true;}
           }
         }
-        if (posterior && !MARCADOR_DINAMICO.test(sql)) {
-          if (/CREATE\s+(?:UNLOGGED\s+)?TABLE/i.test(s) && /laboratory_id/i.test(s)) aviso('CREATE TABLE con laboratory_id dentro de un DO o una función (SQL dinámico): no se puede leer; créela con CREATE TABLE directo o declare `-- RLS-DINAMICO: motivo`');
-          if (/ADD\s+(?:COLUMN\s+)?(?:IF\s+NOT\s+EXISTS\s+)?"?laboratory_id"?\b|RENAME\s+(?:COLUMN\s+)?"?\w+"?\s+TO\s+"?laboratory_id"?\b/i.test(s)) aviso('ADD COLUMN o RENAME COLUMN laboratory_id dentro de un DO o un EXECUTE: no se puede leer; hágalo con ALTER TABLE directo o declare `-- RLS-DINAMICO: motivo`');
-          if (/DISABLE\s+ROW\s+LEVEL\s+SECURITY/i.test(s)) aviso('DISABLE ROW LEVEL SECURITY dentro de un DO o un EXECUTE: declare `-- RLS-DINAMICO: motivo` o hágalo directo');
-          if (/DROP\s+POLICY\b/i.test(s) || /ALTER\s+POLICY\b/i.test(s)) aviso('DROP POLICY o ALTER POLICY dentro de un DO o un EXECUTE: declare `-- RLS-DINAMICO: motivo` o hágalo directo');
+        if (posterior) {
+          if (!exime && /CREATE\s+(?:UNLOGGED\s+)?TABLE/i.test(s) && /laboratory_id/i.test(s)) aviso('CREATE TABLE con laboratory_id dentro de un DO o una función (SQL dinámico): no se puede leer; créela con CREATE TABLE directo');
+          if (!exime && /ADD\s+(?:COLUMN\s+)?(?:IF\s+NOT\s+EXISTS\s+)?"?laboratory_id"?\b|RENAME\s+(?:COLUMN\s+)?"?\w+"?\s+TO\s+"?laboratory_id"?\b/i.test(s)) aviso('ADD COLUMN o RENAME COLUMN laboratory_id dentro de un DO o un EXECUTE: no se puede leer; hágalo con ALTER TABLE directo');
+          if (!exime && /ALTER\s+POLICY\b/i.test(s)) aviso('ALTER POLICY dentro de un DO o un EXECUTE: hágalo directo');
+          // Estos dos no los exime ningún marcador.
+          if (/DISABLE\s+ROW\s+LEVEL\s+SECURITY/i.test(s)) aviso('DISABLE ROW LEVEL SECURITY dentro de un DO o un EXECUTE: hágalo directo (ningún marcador lo permite)');
+          if (/DROP\s+POLICY\b/i.test(s)) aviso('DROP POLICY dentro de un DO o un EXECUTE: hágalo directo (ningún marcador lo permite)');
         }
       }
     }
@@ -331,20 +334,69 @@ test('avisa de otra política, ALTER POLICY, RENAME COLUMN y de lo dinámico en 
   // RENAME COLUMN … TO laboratory_id convierte la tabla en una de laboratorio.
   const ren = analizar([{nombre: '100_a.sql', sql: 'CREATE TABLE r1 (lab uuid, id uuid);'}, {nombre: '250_r.sql', sql: 'ALTER TABLE r1 RENAME COLUMN lab TO laboratory_id;'}], 249).hallazgos.join('\n');
   assert.match(ren, /250_r\.sql: r1: tiene laboratory_id y la migración no hace ENABLE/);
-  // Dentro de un DO o un EXECUTE.
-  const dinamicos = [
+  // Dentro de un DO o un EXECUTE, sin marcador: todo avisa.
+  const eximibles = [
     [`DO $$ BEGIN EXECUTE 'ALTER TABLE x ADD COLUMN laboratory_id uuid'; END $$;`, /ADD COLUMN o RENAME COLUMN laboratory_id dentro de un DO/],
     [`DO $$ BEGIN EXECUTE 'ALTER TABLE x RENAME COLUMN a TO laboratory_id'; END $$;`, /ADD COLUMN o RENAME COLUMN laboratory_id dentro de un DO/],
+    [`DO $$ BEGIN EXECUTE 'ALTER POLICY rls_laboratorio ON t1 USING (true)'; END $$;`, /ALTER POLICY dentro de un DO/],
+    [`DO $$ BEGIN EXECUTE 'CREATE TABLE y (laboratory_id uuid)'; END $$;`, /CREATE TABLE con laboratory_id dentro de un DO/],
+  ];
+  const noEximibles = [
     [`DO $$ BEGIN EXECUTE 'ALTER TABLE t1 DISABLE ROW LEVEL SECURITY'; END $$;`, /DISABLE ROW LEVEL SECURITY dentro de un DO/],
-    [`DO $$ BEGIN EXECUTE 'DROP POLICY rls_laboratorio ON t1'; END $$;`, /DROP POLICY o ALTER POLICY dentro de un DO/],
-    [`DO $$ BEGIN EXECUTE 'ALTER POLICY rls_laboratorio ON t1 USING (true)'; END $$;`, /DROP POLICY o ALTER POLICY dentro de un DO/],
+    [`DO $$ BEGIN EXECUTE 'DROP POLICY rls_laboratorio ON t1'; END $$;`, /DROP POLICY dentro de un DO/],
     [`DO $$ BEGIN EXECUTE 'CREATE POLICY otra ON t1 FOR SELECT USING (true)'; END $$;`, /CREATE POLICY otra dentro de un DO/],
   ];
-  for (const [sql, esperado] of dinamicos) {
-    assert.match(con(sql), esperado, sql);
-    assert.equal(con(`-- RLS-DINAMICO: migración de mantenimiento revisada a mano\n${sql.replace(/CREATE POLICY otra[^']*/, 'SELECT 1')}`), '', 'el marcador lo permite');
+  const MARCA = '-- RLS-DINAMICO: migración de mantenimiento revisada a mano';
+  const conLista = (nombre, sql) => analizar([base, {nombre, sql}], 249, {[nombre]: 'motivo de prueba'}).hallazgos.join('\n');
+  for (const [sql, esperado] of [...eximibles, ...noEximibles]) assert.match(con(sql), esperado, sql);
+  // Regla 1: el marcador sin estar el archivo en la lista fija es un aviso en sí mismo (y no exime nada).
+  for (const [sql, esperado] of eximibles) {
+    const r = con(`${MARCA}\n${sql}`);
+    assert.match(r, /lleva el marcador RLS-DINAMICO y el archivo no está en tests\/rls-dinamico-excepciones\.json/, sql);
+    assert.match(r, esperado, `${sql}: sin lista no exime`);
   }
-  assert.match(con(`-- RLS-DINAMICO: corto\nDO $$ BEGIN EXECUTE 'ALTER TABLE t1 DISABLE ROW LEVEL SECURITY'; END $$;`), /DISABLE ROW LEVEL SECURITY dentro de un DO/);
+  // Regla 2: con el archivo en la lista, el marcador exime lo eximible...
+  for (const [sql] of eximibles) assert.equal(conLista('250_z.sql', `${MARCA}\n${sql}`), '', sql);
+  // Regla 3: ...pero NUNCA DISABLE, DROP POLICY ni CREATE POLICY dinámicos, ni con marcador ni con lista.
+  for (const [sql, esperado] of noEximibles) assert.match(conLista('250_z.sql', `${MARCA}\n${sql}`), esperado, sql);
+  // Regla 4: el marcador solo vale como comentario real, no dentro de un literal, y debe llevar motivo.
+  const literal = `SELECT '${MARCA}';\n`;
+  const esperadoAdd = /ADD COLUMN o RENAME COLUMN laboratory_id dentro de un DO/;
+  assert.match(conLista('250_z.sql', `${literal}${eximibles[0][0]}`), esperadoAdd, 'un literal con el texto del marcador no exime');
+  assert.doesNotMatch(conLista('250_z.sql', `${literal}SELECT 1;`), /lleva el marcador/, 'un literal tampoco cuenta como marcador');
+  assert.match(conLista('250_z.sql', `-- RLS-DINAMICO: corto\n${eximibles[0][0]}`), /ADD COLUMN o RENAME COLUMN laboratory_id dentro de un DO/, 'sin motivo suficiente no es marcador');
+  assert.match(conLista('250_z.sql', `/* RLS-DINAMICO: bloque con motivo suficiente */\n${eximibles[0][0]}`), /^$/, 'un comentario de bloque también vale');
+  // El marcador dentro de un comentario de un cuerpo $$ también cuenta como comentario real.
+  assert.match(con(`DO $$ BEGIN -- RLS-DINAMICO: dentro del cuerpo con motivo\n EXECUTE 'ALTER TABLE x ADD COLUMN laboratory_id uuid'; END $$;`), /lleva el marcador/);
   // NO FORCE ya no se trata como apagado.
   assert.equal(con('ALTER TABLE t1 NO FORCE ROW LEVEL SECURITY;'), '');
+});
+
+test('los literales E\'a\\\'b -- c\' y \'\' no se confunden con comentarios ni parten la sentencia', () => {
+  const sql = "SELECT E'a\\'b -- c', 'x''y -- z';\nCREATE TABLE e1 (laboratory_id uuid NOT NULL); -- comentario real\n";
+  const comentarios = [];
+  const limpio = quitarComentarios(sql, comentarios);
+  assert.deepEqual(comentarios, ['-- comentario real']);
+  assert.ok(limpio.includes("E'a\\'b -- c'") && limpio.includes("'x''y -- z'"));
+  const ss = sentencias(sql);
+  assert.equal(ss.length, 2);
+  assert.match(ss[1], /^CREATE TABLE e1/);
+  // Un marcador dentro de una cadena E'...' no cuenta como comentario.
+  const lit = analizar([{nombre: '250_e.sql', sql: "SELECT E'\\' -- RLS-DINAMICO: dentro de una cadena E larga';\nCREATE TABLE e2 (id uuid);"}], 249, {'250_e.sql': 'x'}).hallazgos;
+  assert.deepEqual(lit, []);
+  // Sin el escape de E'...', la comilla simple cierra la cadena (SQL estándar): `'a\\'` y luego un comentario real.
+  const comentarios2 = [];
+  quitarComentarios("SELECT 'a\\' -- real\n", comentarios2);
+  assert.deepEqual(comentarios2, ['-- real']);
+});
+
+test('la lista fija de marcadores RLS-DINAMICO es consistente: cada archivo listado existe, lleva el marcador y tiene motivo', () => {
+  const migraciones = leer();
+  for (const [archivo, motivo] of Object.entries(DINAMICO_PERMITIDO)) {
+    const m = migraciones.find(x => x.nombre === archivo);
+    assert.ok(m, `${archivo}: no existe`);
+    assert.ok(String(motivo).length >= 10, `${archivo}: falta el motivo`);
+    const comentarios = []; quitarComentarios(m.sql, comentarios);
+    assert.ok(comentarios.some(c => MARCADOR_DINAMICO.test(c)), `${archivo}: está en la lista pero no lleva el marcador (excepción obsoleta)`);
+  }
 });
