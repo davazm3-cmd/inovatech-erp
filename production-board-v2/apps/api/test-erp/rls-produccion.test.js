@@ -47,8 +47,8 @@ async function comoRuntime(fixture, fn) {
 
 // Ciclo común: sin variable o con otro laboratorio no se ve, no se inserta, no se actualiza y no se borra; con la propia sí se ve.
 async function cicloTabla({tabla, insertar, valores, consulta, ids, actualizar, soloAjeno = false, borrable = true}) {
-  await assert.rejects(sin.query(insertar, valores), {code: '42501'});
-  await assert.rejects(otro.query(insertar, valores), {code: '42501'});
+  await assert.rejects(sin.query(insertar, valores), {code: '42501', message: /row-level security/});
+  await assert.rejects(otro.query(insertar, valores), {code: '42501', message: /row-level security/});
   await comoRuntime(c => c.query(insertar, valores), async (c, variable) => {
     await c.query("SELECT set_config('innovatech.laboratory_id','',true)");
     assert.equal((await c.query(consulta, ids)).rows[0].n, 0, `${tabla}: sin variable`);
@@ -60,7 +60,7 @@ async function cicloTabla({tabla, insertar, valores, consulta, ids, actualizar, 
     assert.equal((await c.query(consulta, ids)).rows[0].n, 1, `${tabla}: con la variable propia`);
     // WITH CHECK: con la variable propia no se escribe una fila de otro laboratorio.
     await c.query('SAVEPOINT ajeno');
-    await assert.rejects(c.query(insertar, [randomUUID(), ...valores.slice(1)]), {code: '42501'});
+    await assert.rejects(c.query(insertar, [randomUUID(), ...valores.slice(1)]), {code: '42501', message: /row-level security/});
     await c.query('ROLLBACK TO SAVEPOINT ajeno');
     // Los disparadores de la tabla pueden vetar la edición propia del runtime (no es lo que se prueba aquí): se omite si `soloAjeno`.
     if (!soloAjeno) {

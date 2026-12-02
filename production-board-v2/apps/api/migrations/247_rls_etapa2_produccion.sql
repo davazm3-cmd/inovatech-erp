@@ -18,7 +18,8 @@
 --    dentro de un CASE (que fija el orden de evaluación). Las demás funciones invoker que mencionan estas tablas son
 --    disparadores de guarda (`guard_*`, `check_*`, `quality_next_folio`, `payroll_period_code`, `destajo_materializar`,
 --    `close_nonconformities_on_order_cancel`): corren dentro de la escritura de quien las dispara y esa escritura ya exige la
---    variable (USING y WITH CHECK). `health_production_valid`, `history_change_valid` y `unit_change_valid` solo comparan la huella
+--    variable (USING y WITH CHECK), salvo `guard_collection_decision` (069/070), en `collection_decisions` (tanda 5), que sin
+--    variable tampoco ve la orden y falla cerrado. `health_production_valid`, `history_change_valid` y `unit_change_valid` solo comparan la huella
 --    del catálogo con su certificado (`history_change_valid` lee `history_new_orders` como SECURITY DEFINER); no leen estas tablas
 --    como el llamador.
 -- 4. Huellas. Encender RLS en una tabla vigilada invalida el certificado que la vigila; redefinir una función firmada invalida el
