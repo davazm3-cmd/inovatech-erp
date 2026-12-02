@@ -154,7 +154,9 @@ test('RLS encendido con política por laboratorio no cuenta como hallazgo: Salud
   const c=await owner.connect();let timer;
   const quitar=async()=>{
     for(const t of ['production_unit_events','health_changes']){
-      await c.query(`DROP POLICY IF EXISTS rls_prueba_salud ON ${t}`);await c.query(`ALTER TABLE ${t} DISABLE ROW LEVEL SECURITY`);
+      await c.query(`DROP POLICY IF EXISTS rls_prueba_salud ON ${t}`);
+      // `production_unit_events` ya trae RLS con su política desde la 247 (no se apaga); `health_changes` sigue sin RLS.
+      if(t==='health_changes')await c.query(`ALTER TABLE ${t} DISABLE ROW LEVEL SECURITY`);
     }
   };
   try{
@@ -215,10 +217,16 @@ test('una tabla vigilada con RLS y sin política cuenta como cobertura incomplet
     }finally{await client.query('ROLLBACK');client.release();}
   };
   try{
-    await c.query('ALTER TABLE production_unit_events ENABLE ROW LEVEL SECURITY');
+    // Desde la 247 la tabla ya trae RLS y su política `rls_laboratorio`: se quita la política para dejarla con RLS y sin política.
+    await c.query('DROP POLICY rls_laboratorio ON production_unit_events');
     await consultar();await consultar();
     assert.equal(evaluaciones,2,'sin política en una tabla vigilada no se reutiliza');
-  }finally{await c.query('ALTER TABLE production_unit_events DISABLE ROW LEVEL SECURITY');c.release();await runtime.end();}
+  }finally{
+    await c.query('DROP POLICY IF EXISTS rls_laboratorio ON production_unit_events');
+    await c.query(`CREATE POLICY rls_laboratorio ON production_unit_events AS PERMISSIVE FOR ALL TO innovatech_api
+      USING (laboratory_id = public.laboratorio_sesion()) WITH CHECK (laboratory_id = public.laboratorio_sesion())`);
+    c.release();await runtime.end();
+  }
 });
 
 test('la inclusión de instantáneas distingue commits con igual xmax sin depender de actividad de otros clientes',async()=>{
