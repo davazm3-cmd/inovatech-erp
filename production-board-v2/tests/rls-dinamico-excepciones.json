@@ -1,0 +1,4 @@
+{
+  "descripcion": "Migraciones que pueden llevar el marcador `-- RLS-DINAMICO: motivo` (CREATE TABLE, ADD/RENAME COLUMN laboratory_id o ALTER POLICY dentro de un DO o EXECUTE). Lista fija: hoy vacía. Cada entrada es «archivo.sql»: «motivo de 10 o más caracteres»; agregar una exige OK de David. DISABLE ROW LEVEL SECURITY y DROP POLICY dinámicos no se pueden eximir.",
+  "archivos": {}
+}
