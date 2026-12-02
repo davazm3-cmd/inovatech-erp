@@ -44,15 +44,6 @@ test('laboratorio nuevo: aviso de ajustes con nombres para personas y enlace; Ó
   await page.waitForURL(u => u.toString().startsWith(BASE));
   await page.getByTestId('aviso-entorno').waitFor({timeout: 30000});
 
-  // H-49
-  const aviso = page.getByTestId('aviso-configuracion');
-  await aviso.waitFor({timeout: 30000});
-  const texto = await aviso.innerText();
-  assert.match(texto, /Capacidad y estándares por estación/);
-  assert.match(texto, /Configuración › Estaciones y rutas/);
-  assert.doesNotMatch(texto, /produccion\.|laboratorio\.operacion/, 'sin claves técnicas');
-  assert.equal(await page.getByTestId('aviso-configuracion-ajeno').count(), 0, 'Administración puede guardarlos todos');
-
   // H-113: el servidor dice que no hay ninguna orden (caso negativo de hay_ordenes; el positivo está en flujo.test.js).
   const tablero = await page.evaluate(async () => (await fetch('/api/v1/tablero/ordenes')).json());
   assert.equal(tablero.hay_ordenes, false, 'recién instalado: ninguna orden');
@@ -67,6 +58,17 @@ test('laboratorio nuevo: aviso de ajustes con nombres para personas y enlace; Ó
   await page.getByRole('heading', {name: 'Configuración', level: 1}).waitFor({timeout: 20000});
   assert.equal(new URL(page.url()).searchParams.get('modulo'), 'configuracion');
 
+  // H-49. Desde el rediseño de Órdenes v2 (6d9eb77, David 2026-11-27) el aviso de ajustes pendientes vive solo en Producción: compacto en
+  // la barra ejecutiva (SPEC-PRODUCCION RP-10), con los nombres en «Configurar». El primer módulo del administrador es Órdenes.
+  await page.goto(`${BASE}/?modulo=produccion&pestana=tablero`);
+  const aviso = page.getByTestId('aviso-configuracion');
+  await aviso.waitFor({timeout: 30000});
+  await aviso.getByTestId('aviso-configuracion-abrir').click();
+  const texto = await page.getByRole('dialog').innerText();
+  assert.match(texto, /Capacidad y estándares por estación/);
+  assert.match(texto, /Configuración › Estaciones y rutas/);
+  assert.doesNotMatch(texto, /produccion\.|laboratorio\.operacion/, 'sin claves técnicas');
+  assert.equal(await page.getByTestId('aviso-configuracion-ajeno').count(), 0, 'Administración puede guardarlos todos');
   // El enlace del aviso lleva a la categoría.
   await page.getByTestId('aviso-configuracion-ir-estaciones').click();
   await page.getByRole('heading', {name: 'Estaciones y rutas'}).waitFor({timeout: 20000});
