@@ -80,8 +80,11 @@ test('instalar: laboratorio, Administración y 10 roles propuestos, primer admin
         transiciones: {prospecto: ['activo', 'inactivo'], activo: ['suspendido', 'inactivo'], suspendido: ['activo', 'inactivo'], inactivo: ['activo']}},
         reason: 'Valores iniciales CAP-04 (David, 2026-11-27); editables en Configuración'},
       {scope: 'finanzas.credito', payload: {dias_credito_default: 30, avisar_tope_credito: true, bloquear_con_vencido: false},
-        reason: 'Valores iniciales CAP-04 (David, 2026-11-27); editables en Configuración'}]);
-    assert.equal((await q('SELECT count(*)::int AS n FROM settings_versions'))[0].n, 5);
+        reason: 'Valores iniciales CAP-04 (David, 2026-11-27); editables en Configuración'},
+      {scope: 'laboratorio.calendario', payload: {vigente_desde: '2026-12-01', dias_laborables: [1, 2, 3, 4, 5], dias_no_laborables: [], dias_abiertos_extraordinarios: [],
+        horario_inicio: '08:00', horario_fin: '18:30'}, reason: 'Calendario del laboratorio (David, 2026-12-01): lunes a viernes, de 8:00 a 18:30; editable en Configuración'},
+      {scope: 'logistica.resguardo', payload: {umbral_horas: 48}, reason: 'Valor de fábrica DV-1201-09 (David, 2026-12-01): 48 horas hábiles; editable en Configuración'}]);
+    assert.equal((await q('SELECT count(*)::int AS n FROM settings_versions'))[0].n, 7);
     // Una sola persona: el primer administrador. AUD-121 (078): además, la cuenta «Sistema (planificador)» (users.system_kind), a
     // cuyo nombre corre el planificador; no es una persona: inactiva, sin identidad, sesiones, roles, concesiones ni vínculos.
     assert.equal((await q('SELECT count(*)::int AS n FROM users WHERE system_kind IS NULL'))[0].n, 1);

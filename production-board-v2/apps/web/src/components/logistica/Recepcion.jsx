@@ -32,7 +32,9 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
-import { useApiQuery } from '@/lib/useApi';
+import { toast } from 'sonner';
+import { useApiQuery, useCommand } from '@/lib/useApi';
+import { describeError } from '@/lib/api';
 import { useConfirmar } from '@/components/ui/confirmar';
 import { cn } from '@/lib/utils';
 import { VistaApi, EntregaBadge, ResguardoAviso, DotBadge, EmptyState, ReglasAviso, FormDialog, Campo, money, fechaHora, useLogistica, useAccion } from './shared';
@@ -314,9 +316,26 @@ function Acuses() {
   const [estadoFiltro, setEstadoFiltro] = useState('all');
   const [devolver, setDevolver] = useState(null);
   const [motivo, setMotivo] = useState('');
+  const [subiendo, setSubiendo] = useState(false);
+  const { subirArchivo } = useCommand();
   const operar = Boolean(permisos.operar);
 
   const items = useMemo(() => query.data?.items ?? [], [query.data]);
+  // DV-1201-08: «no entregado» exige la foto de la parada. Tras subirla la lista se recarga y el acuse trae su cuenta al día.
+  const acuseDevolver = devolver ? items.find((x) => x.id === devolver.id) ?? devolver : null;
+  const subirEvidencia = async (r, file) => {
+    if (!file) return;
+    setSubiendo(true);
+    try {
+      await subirArchivo({ entidad: 'envio', id: r.shipment_id, file, visibilidad: 'interna', categoria: 'evidencia_entrega' });
+      toast.success(`Evidencia adjunta a ${r.shipment_code}`, { description: file.name });
+      await query.reload();
+    } catch (e) {
+      toast.error(describeError(e));
+    } finally {
+      setSubiendo(false);
+    }
+  };
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return items.filter((r) => {
@@ -428,13 +447,19 @@ function Acuses() {
           </div>
 
           <FormDialog open={!!devolver} onOpenChange={(o) => !o && setDevolver(null)} title={`Devolver ${devolver?.shipment_code ?? ''} al laboratorio`} busy={busy} destructive submitLabel="Registrar devolución"
-            description="Los bultos pendientes regresan al laboratorio y pasan siempre a revisión de Calidad, sin stock falso ni movimiento de Inventarios; el envío vuelve a quedar por rutear." disabled={!motivo.trim()}
+            description="Los bultos pendientes regresan al laboratorio y pasan siempre a revisión de Calidad, sin stock falso ni movimiento de Inventarios; el envío vuelve a quedar por rutear." disabled={!motivo.trim() || !acuseDevolver?.evidencias}
             onSubmit={async () => {
-              const r = await ejecutar(`/logistica/envios/${devolver.shipment_id}/devolucion`, { expected_revision: devolver.shipment_revision, motivo: motivo.trim() },
+              const r = await ejecutar(`/logistica/envios/${acuseDevolver.shipment_id}/devolucion`, { expected_revision: acuseDevolver.shipment_revision, motivo: motivo.trim() },
                 { success: (x) => `Devolución registrada · ${x.returned.join(', ')}` });
               if (r) setDevolver(null);
             }}>
             <Campo label="Motivo (obligatorio)"><Textarea value={motivo} onChange={(e) => setMotivo(e.target.value)} className="min-h-[60px] text-xs" /></Campo>
+            {acuseDevolver && (
+              <Campo label="Evidencia: foto · obligatoria" hint={`${acuseDevolver.evidencias ?? 0} evidencia(s) adjunta(s) desde la carga. PNG, JPG o WEBP.`}>
+                <Input type="file" accept="image/png,image/jpeg,image/webp" disabled={subiendo} data-testid="devolucion-evidencia"
+                  onChange={(e) => { subirEvidencia(acuseDevolver, e.target.files?.[0]); e.target.value = ''; }} className="h-9 text-xs" />
+              </Campo>
+            )}
           </FormDialog>
         </div>
       )}

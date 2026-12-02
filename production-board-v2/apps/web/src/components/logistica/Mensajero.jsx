@@ -60,7 +60,7 @@ const Mensajero = () => {
   const [pruebasAbiertas,setPruebasAbiertas]=useState([]);
   const [subiendo, setSubiendo] = useState(false);
   const operar = Boolean(permisos.operar);
-  // LOG-03 (P-3): el rol «Mensajero» solo ve su ruta y confirma la entrega con evidencia (obligatoria si la configuración lo exige) o marca «no entregado» (evidencia opcional) y registra el efectivo que cobra;
+  // LOG-03 (P-3): el rol «Mensajero» solo ve su ruta y confirma la entrega con evidencia (obligatoria si la configuración lo exige) o marca «no entregado» (evidencia siempre obligatoria, DV-1201-08) y registra el efectivo que cobra;
   // cargar (escanear), incidencias y recolecciones siguen siendo de quien opera Logística. El servidor vuelve a autorizar todo.
   const propio = Boolean(permisos.mensajero);
   const entregar = operar || propio;
@@ -369,7 +369,7 @@ const Mensajero = () => {
             </FormDialog>
 
             <FormDialog open={!!devolver} onOpenChange={(o) => !o && setDevolver(null)} title={`Devolver ${devolver?.code ?? ''} al laboratorio`} busy={busy} destructive submitLabel="Registrar devolución"
-              description="Los bultos no entregados regresan al laboratorio (pendientes de ubicar) y pasan siempre a revisión de Calidad, sin stock falso ni movimiento de Inventarios." disabled={!form.motivo?.trim()}
+              description="Los bultos no entregados regresan al laboratorio (pendientes de ubicar) y pasan siempre a revisión de Calidad, sin stock falso ni movimiento de Inventarios." disabled={!form.motivo?.trim() || !paradaVigente(devolver)?.evidencias}
               onSubmit={async () => {
                 const p = paradaVigente(devolver);
                 const r = await ejecutar(`/logistica/envios/${p.shipment_id}/devolucion`, { expected_revision: p.revision, motivo: form.motivo.trim() },
@@ -378,7 +378,7 @@ const Mensajero = () => {
               }}>
               <Campo label="Motivo (obligatorio)"><Textarea value={form.motivo ?? ''} onChange={(e) => setForm((f) => ({ ...f, motivo: e.target.value }))} className="min-h-[60px] text-xs" /></Campo>
               {devolver && (
-                <Campo label="Evidencia: foto (opcional)" hint={`${paradaVigente(devolver).evidencias} evidencia(s) adjunta(s) desde la carga. PNG, JPG o WEBP.`}>
+                <Campo label="Evidencia: foto · obligatoria" hint={`${paradaVigente(devolver).evidencias} evidencia(s) adjunta(s) desde la carga. PNG, JPG o WEBP.`}>
                   <Input type="file" accept="image/png,image/jpeg,image/webp" disabled={subiendo} data-testid="devolucion-evidencia"
                     onChange={(e) => { subirEvidencia(paradaVigente(devolver), e.target.files?.[0]); e.target.value = ''; }} className="h-9 text-xs" />
                   {subiendo && <span className="inline-flex items-center gap-1 text-[10px] text-muted-foreground"><Loader2 className="h-3 w-3 animate-spin" /> Subiendo…</span>}

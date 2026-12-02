@@ -8,6 +8,8 @@ export const MOTIVO_AJUSTES_FABRICA = 'Valores iniciales CAP-04 (David, 2026-11-
 // Motivo propio de los ámbitos que no vienen de CAP-04: Calidad nace estricta por PRO-02 opción B (David, 2026-10-30).
 export const MOTIVOS_AJUSTES_FABRICA = Object.freeze({
   'calidad.no_conformidades': 'Valores iniciales PRO-02 B (David, 2026-10-30); editables en Configuración',
+  'laboratorio.calendario': 'Calendario del laboratorio (David, 2026-12-01): lunes a viernes, de 8:00 a 18:30; editable en Configuración',
+  'logistica.resguardo': 'Valor de fábrica DV-1201-09 (David, 2026-12-01): 48 horas hábiles; editable en Configuración',
 });
 export const motivoDeFabrica = scope => MOTIVOS_AJUSTES_FABRICA[scope] ?? MOTIVO_AJUSTES_FABRICA;
 
@@ -33,6 +35,12 @@ export const AJUSTES_DE_FABRICA = Object.freeze({
   // Todo regreso de unidad exige produccion.supervisar, salvo el retrabajo de Calidad con no conformidad (AUD-103; David, 2026-11-30:
   // dominio/flujo.js, regresarUnidad).
   'calidad.no_conformidades': {exigir_causa: true, retrabajo_regresa_a_estacion: true, materiales_incompletos: 'bloquear'},
+  // DV-1201-10 (David, 2026-12-01): dato del laboratorio, no de la migración. Trabaja de lunes a viernes (1 a 5), de 8:00 a 18:30, sin feriados
+  // capturados todavía (se agregan en Configuración › Calendario laboral). Lo usan Captura (días) y el aviso de Resguardo (días y horario).
+  'laboratorio.calendario': {vigente_desde: '2026-12-01', dias_laborables: [1, 2, 3, 4, 5], dias_no_laborables: [], dias_abiertos_extraordinarios: [],
+    horario_inicio: '08:00', horario_fin: '18:30'},
+  // DV-1201-09 (David, 2026-12-01): el umbral del aviso de Resguardo viene de fábrica en 48 horas hábiles; el laboratorio lo ajusta.
+  'logistica.resguardo': {umbral_horas: 48},
 });
 
 // Valida cada contenido con el esquema zod del ámbito (el mismo que usa Configuración al guardar).

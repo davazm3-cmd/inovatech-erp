@@ -37,6 +37,10 @@ export const AMBITOS = {
     // exigir_evidencia = «Confirmar recepción en clínica» (prototipo): además del nombre de quien recibe (siempre
     // obligatorio), exige al menos una foto o firma adjunta al envío después de cargarlo.
     esquema: z.strictObject({exigir_evidencia: z.boolean(), permitir_entrega_parcial: z.boolean()})},
+  'logistica.resguardo': {modulo: 'logistica', titulo: 'Aviso de Resguardo', leer: LEER, escribir: ESCRIBIR,
+    // DV-1201-09 (David, 2026-12-01): horas hábiles que un envío puede estar en «Resguardo» antes del aviso. De fábrica son 48; el
+    // laboratorio las ajusta aquí. Las horas se cuentan con el calendario del laboratorio (horario, días laborables y feriados).
+    esquema: z.strictObject({umbral_horas: entero(1, 8760)})},
   'logistica.alertas': {modulo: 'logistica', titulo: 'Umbrales de alertas logísticas', leer: LEER, escribir: ESCRIBIR,
     esquema: z.strictObject({
       horas_bulto_sin_ubicar: decimal(0.5, 720), horas_en_ruta_sin_acuse: decimal(0.5, 720),

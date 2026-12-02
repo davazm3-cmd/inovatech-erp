@@ -759,6 +759,14 @@ export const CATEGORIAS = [
         ],
       },
       {
+        id: 'resguardo-logistica', kind: 'ambito', scope: 'logistica.resguardo', title: 'Aviso de Resguardo',
+        description: 'Cuántas horas hábiles puede estar un envío en Resguardo antes de avisar a Logística y a la jefa de producción. De fábrica son 48.',
+        fields: [
+          { id: 'umbral_horas', type: 'int', label: 'Horas hábiles en Resguardo antes del aviso', min: 1, max: 8760, inicial: 48,
+            microcopy: 'Solo cuentan las horas dentro del horario de trabajo, en días laborables y no feriados del Calendario laboral (Captura de órdenes). Sin ese calendario y su horario, el aviso no se manda.' },
+        ],
+      },
+      {
         id: 'alertas-logistica', kind: 'ambito', scope: 'logistica.alertas', title: 'Umbrales de alertas logísticas',
         description: 'Cuándo se avisa de bultos, rutas, efectivo y recolecciones pendientes.',
         fields: [
@@ -1086,7 +1094,8 @@ export const AVISOS = {
   'logistica.entrega_atrasada': 'Entrega atrasada',
   'logistica.bulto_sin_custodio': 'Bulto sin custodio',
   'logistica.bulto_sin_acuse': 'Bulto en ruta sin acuse',
-  'logistica.resguardo_48h': 'Envío en resguardo más de 48 horas',
+  'logistica.resguardo_48h': 'Envío en resguardo más allá de su plazo (Logística)',
+  'logistica.resguardo_48h_produccion': 'Envío en resguardo más allá de su plazo (jefa de producción)',
   'logistica.recoleccion_sin_vincular': 'Recolección sin vincular',
   'logistica.efectivo_sin_entregar': 'Efectivo sin entregar',
   'logistica.caja_diferencia': 'Diferencia de caja',

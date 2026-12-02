@@ -98,6 +98,11 @@ const Alertas = () => {
               <BellRing className="h-3.5 w-3.5" /> Evaluar y avisar
             </Button>
           </div>
+          {d.aviso_resguardo && !d.aviso_resguardo.activo && (
+            <p role="status" data-testid="aviso-resguardo-apagado" className="shrink-0 border-b border-amber-200 bg-amber-50 px-4 py-2 text-[12px] text-amber-800 sm:px-5">
+              {d.aviso_resguardo.motivo}
+            </p>
+          )}
           <p className="shrink-0 border-b bg-muted/20 px-4 py-1.5 text-[11px] text-muted-foreground sm:px-5">
             Última evaluación: {d.ultima_evaluacion ? fechaHora(d.ultima_evaluacion) : 'nunca'} · Los avisos aparecen en la campana para quien tenga permiso de Logística (y de caja para el efectivo).
           </p>

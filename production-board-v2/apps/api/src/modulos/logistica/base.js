@@ -2,6 +2,7 @@ import {randomUUID} from 'node:crypto';
 import {z} from 'zod';
 import {uuid} from '../../contracts.js';
 import {fail, labScope, requireSettings, currentSettings, isoText} from '../../comun.js';
+import {SALDOS_CTE} from '../../dominio/finanzas.js';
 
 // Piezas comunes del módulo Logística (src/modulos/logistica.js). Orden de bloqueo en TODOS los comandos para evitar
 // interbloqueos: rutas → envíos → bultos → celdas → order_admin → production_units → efectivo. Un comando que parte de
@@ -20,6 +21,12 @@ export const CONFIGURAR = ['logistica.configurar'];
 export const CAJA_LEER = ['logistica.caja', 'finanzas.leer'];
 // Confirmar la recepción del efectivo y vincular el pago registrado es de Finanzas (cobranza), nunca de Logística.
 export const FINANZAS = ['finanzas.cobranza'];
+// DV-1201-09 (David, 2026-12-01): el aviso de Resguardo también lo recibe la jefa de producción (Coordinación de producción, ACC-05), que el
+// ERP distingue por produccion.supervisar.
+export const SUPERVISAR = ['produccion.supervisar'];
+// DV-1201-11 (David, 2026-12-01): el saldo esperado de un cobro lo ve quien tiene el permiso de Caja (logistica.caja) o el de Finanzas
+// (finanzas.leer): son los mismos que leen Caja. Fuera de ellos, la lectura no lo trae.
+export const SALDO_ESPERADO = ['logistica.caja', 'finanzas.leer'];
 export const puede = (auth, permisos) => permisos.some(p => labScope(auth, p));
 
 // DV-1201-07 (David, 2026-12-01): el envío que regresó sin entregar queda en «resguardo». Para el laboratorio sigue siendo un envío
@@ -324,4 +331,12 @@ export async function exigirDevolucionLiberada(c, config, shipmentId, packageIds
   if (!x) return;
   if (x.status === 'pendiente') fail(409, 'DEVOLUCION_EN_REVISION', `el bulto ${x.package_code} volvió devuelto y Calidad aún no lo revisa; no puede salir ni cambiar`);
   fail(409, 'DEVOLUCION_RETENIDA', `Calidad retuvo el bulto ${x.package_code}; solo Calidad lo libera`);
+}
+
+// DV-1201-06 y DV-1201-12 (David, 2026-12-01): saldo esperado de la orden en el momento en que se registra un cobro: el saldo vigente de sus
+// cargos (SALDOS_CTE de Finanzas, el de cuentas por cobrar), como texto con dos decimales. Se guarda en el cobro (`expected_balance`) y no
+// se recalcula después. Sin orden o sin cargos de la orden no hay saldo (null). No bloquea ni rechaza el cobro.
+export async function saldoEsperadoDeOrden(c, config, orderId) {
+  if (!orderId) return null;
+  return (await c.query(`WITH ${SALDOS_CTE} SELECT sum(s.balance)::numeric(14,2)::text AS saldo FROM saldos s WHERE s.order_id=$2`, [config.labId, orderId])).rows[0]?.saldo ?? null;
 }

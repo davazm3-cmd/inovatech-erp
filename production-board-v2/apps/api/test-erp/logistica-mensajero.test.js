@@ -180,8 +180,13 @@ test('el mensajero marca «no entregado» (devolución con motivo) en su ruta y 
   const e = await envioListo('CLN-003');
   await rutaPublicada([e.shipmentId], {empleado: 'MEN-02'});
   await cargar(e.shipmentId);
-  const s = await envio(e.shipmentId);
+  let s = await envio(e.shipmentId);
   assert.equal((await http.post(S.mensajero, `${L}/envios/${e.shipmentId}/devolucion`, {expected_revision: s.revision})).status, 400, 'el motivo es obligatorio');
+  // DV-1201-08 (David, 2026-12-01): sin la foto de la parada no se marca «no entregado».
+  const sinFoto = await http.post(S.mensajero, `${L}/envios/${e.shipmentId}/devolucion`, {expected_revision: s.revision, motivo: 'Clínica cerrada (prueba)'});
+  assert.deepEqual([sinFoto.status, sinFoto.body.code], [409, 'EVIDENCIA_REQUERIDA']);
+  ok(await subirEvidencia(e.shipmentId, S.mensajero), 201);
+  s = await envio(e.shipmentId);
   const r = ok(await http.post(S.mensajero, `${L}/envios/${e.shipmentId}/devolucion`, {expected_revision: s.revision, motivo: 'Clínica cerrada (prueba)'}));
   assert.equal(r.dispatch_status, 'devuelto');
   assert.equal((await owner.query('SELECT count(*)::int AS n FROM logistics_return_reviews WHERE laboratory_id=$1 AND shipment_id=$2 AND status=\'pendiente\'', [config.labId, e.shipmentId])).rows[0].n, 1);
@@ -282,7 +287,7 @@ test('el cobro exige caja, o ser mensajero de un envío propio; operar solo no b
   assert.equal((await owner.query('SELECT count(*)::int AS n FROM logistics_cash_custody WHERE laboratory_id=$1 AND shipment_id=$2', [config.labId, e.shipmentId])).rows[0].n, 0);
 });
 
-test('evidencia: envío entregado o inexistente se rechaza; el mensajero no la retira ni descarga; «no entregado» la admite opcional', async () => {
+test('evidencia: envío entregado o inexistente se rechaza; el mensajero no la retira ni descarga; «no entregado» la exige', async () => {
   const e = await envioListo('CLN-003');
   await rutaPublicada([e.shipmentId], {empleado: 'MEN-02'});
   await cargar(e.shipmentId);
@@ -293,7 +298,7 @@ test('evidencia: envío entregado o inexistente se rechaza; el mensajero no la r
   assert.equal((await http.post(S.mensajero, `/api/v1/archivos/${id}/descarga`, {})).status, 403);
   // Evidencia en un envío inexistente: 404.
   assert.equal((await subirEvidencia(randomUUID(), S.mensajero)).status, 404);
-  // «No entregado» con evidencia opcional: la constancia la cuenta.
+  // «No entregado» con evidencia (obligatoria, DV-1201-08): la constancia la cuenta.
   const s = await envio(e.shipmentId);
   const dev = ok(await http.post(S.mensajero, `${L}/envios/${e.shipmentId}/devolucion`, {expected_revision: s.revision, motivo: 'Clínica cerrada (prueba)'}));
   assert.equal(dev.dispatch_status, 'devuelto');

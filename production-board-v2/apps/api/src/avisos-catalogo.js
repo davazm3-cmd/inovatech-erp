@@ -86,7 +86,10 @@ export const CATALOGO_AVISOS = Object.freeze({
   'logistica.entrega_atrasada': {audiencia: 'logistica.leer'},
   'logistica.bulto_sin_custodio': {audiencia: 'logistica.leer'},
   'logistica.bulto_sin_acuse': {audiencia: 'logistica.leer'},
+  // DV-1201-09 (David, 2026-12-01): el aviso de Resguardo lo reciben Logística y la jefa de producción (Coordinación de producción,
+  // ACC-05, que se distingue por produccion.supervisar). Un aviso va a un solo permiso: son dos tipos, uno por destinatario.
   'logistica.resguardo_48h': {audiencia: 'logistica.operar'},
+  'logistica.resguardo_48h_produccion': {audiencia: 'produccion.supervisar'},
   'logistica.recoleccion_sin_vincular': {audiencia: 'logistica.leer'},
   'logistica.efectivo_sin_entregar': {audiencia: 'logistica.caja'},
   'logistica.caja_diferencia': {audiencia: 'logistica.caja'},

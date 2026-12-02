@@ -3,11 +3,10 @@ import {ApiError} from '../../security.js';
 import {parse, uuid} from '../../contracts.js';
 import {isoDate, isoText, requireAny} from '../../comun.js';
 import {enviarCsv} from '../inventarios/exportaciones.js';
-import {LEER, MENSAJERO, CAJA_LEER, FINANZAS, OPERAR, CAJA, CONFIGURAR, puede, idParam, ajusteOpcional, hoy, cargarEnvios, preparacion, etapaEnvio,
+import {LEER, MENSAJERO, CAJA_LEER, FINANZAS, OPERAR, CAJA, CONFIGURAR, SUPERVISAR, SALDO_ESPERADO, puede, idParam, ajusteOpcional, hoy, cargarEnvios, preparacion, etapaEnvio,
   siguienteAccion, custodioDe, sinSalir, resguardoDe} from './base.js';
 import {leerCalendarioPlazos} from '../../dominio/captura-fechas.js';
-import {SALDOS_CTE} from '../../dominio/finanzas.js';
-import {resguardoVencido, UMBRAL_RESGUARDO_HORAS} from './horas-habiles.js';
+import {resguardoVencido, avisoResguardoActivo, UMBRAL_RESGUARDO_HORAS} from './horas-habiles.js';
 
 // Lecturas del módulo Logística. Todas con alcance laboratorio (logistica.leer); la caja exige logistica.caja o
 // finanzas.leer. Nada se calcula con datos simulados: etapas, preparación, custodia y alertas salen de hechos persistidos.
@@ -101,9 +100,19 @@ export async function datosCentro(c, config) {
   return {today, cards};
 }
 
+// Estado del aviso de Resguardo (DV-1201-09 y DV-1201-10): el umbral vigente (48 horas de fábrica) y el calendario del laboratorio con su
+// horario. `activo` es falso, y el aviso no se manda, mientras falte el calendario vigente o su horario.
+export async function estadoAvisoResguardo(c, config, today) {
+  const ajuste = await ajusteOpcional(c, config, 'logistica.resguardo');
+  const umbral = ajuste?.umbral_horas ?? UMBRAL_RESGUARDO_HORAS;
+  const calendario = await leerCalendarioPlazos(c, config, today);
+  const activo = avisoResguardoActivo(calendario);
+  return {activo, umbral, calendario, motivo: activo ? null : 'El aviso de Resguardo está apagado: falta capturar el calendario del laboratorio en Configuración'};
+}
+
 // Alertas vigentes calculadas con hechos persistidos y umbrales de `logistica.alertas`. `notificables` son las que la
 // evaluación convierte en aviso (notify) una vez por día y entidad.
-export async function calcularAlertas(c, config, auth) {
+export async function calcularAlertas(c, config, auth, opciones = {}) {
   const cfg = await ajusteOpcional(c, config, 'logistica.alertas');
   const today = await hoy(c, config);
   const verCaja = puede(auth, CAJA_LEER);
@@ -139,19 +148,25 @@ export async function calcularAlertas(c, config, auth) {
     titulo: `${r.code} · ${r.type_label} (${r.ref})`, detalle: r.description,
     accion: {label: r.stage === 'entrega' ? 'Resolver en Mensajero' : r.stage === 'recoleccion' ? 'Ver recolección' : 'Resolver en Consolidador',
       tab: r.stage === 'entrega' ? 'mensajero' : r.stage === 'recoleccion' ? 'recepcion' : 'consolidador'}, entity: 'incidencia', entity_id: r.id});
-  // PEND-12-001 / LOG-07 (laboratorio, 2026-11-19; DV-1201-07, David, 2026-12-01): el envío que regresó sin entregar y lleva más de 48 horas
-  // hábiles del calendario del laboratorio en «resguardo». Umbral fijo y destinatario logistica.operar: elegidos por la sesión,
-  // pendientes de confirmar por David.
-  const enResguardo = !puede(auth, OPERAR) ? [] : (await c.query(`SELECT s.id,s.code,s.destination_name,s.return_attempts,s.resguardo_reason,${isoText('s.resguardo_since')} AS since,clock_timestamp() AS ahora
-    FROM logistics_shipments s WHERE s.laboratory_id=$1 AND s.status='resguardo' ORDER BY s.resguardo_since`, [config.labId])).rows;
-  // Solo quien opera Logística ve el aviso (audiencia declarada); sin calendario vigente el aviso queda en espera (no se avisa).
-  const calendario = enResguardo.length ? await leerCalendarioPlazos(c, config, today) : null;
-  for (const r of enResguardo) {
-    if (!resguardoVencido(r.since, r.ahora, config.laboratoryTimezone, calendario)) continue;
-    add({id: `resguardo:${r.id}`, kind: 'logistica.resguardo_48h', severidad: 'advertencia', notificable: true, audiencia: 'logistica.operar',
-      titulo: `${r.code} lleva más de ${UMBRAL_RESGUARDO_HORAS} horas hábiles en resguardo`,
-      detalle: `${r.destination_name} · ${r.resguardo_reason} · ${r.return_attempts} intento(s) sin entregar · en resguardo desde ${local(r.since, config.laboratoryTimezone)}`,
-      accion: {label: 'Ver en el Centro', tab: 'centro'}, entity: 'envio', entity_id: r.id});
+  // PEND-12-001 / LOG-07 (laboratorio, 2026-11-19; DV-1201-07, DV-1201-09 y DV-1201-10, David, 2026-12-01): el envío que regresó sin entregar y lleva
+  // más horas hábiles que el umbral (48 de fábrica, ajustable en Configuración) en «resguardo». Las horas son las del horario del calendario del
+  // laboratorio, en días laborables y no feriados. Lo reciben Logística (logistica.operar) y la jefa de producción (produccion.supervisar). Sin
+  // calendario vigente o sin su horario el aviso está apagado y no se manda.
+  const verOperar = puede(auth, OPERAR), verProduccion = puede(auth, SUPERVISAR);
+  if (verOperar || verProduccion) {
+    const resguardo = await estadoAvisoResguardo(c, config, today);
+    const enResguardo = !resguardo.activo ? [] : (await c.query(`SELECT s.id,s.code,s.destination_name,s.return_attempts,s.resguardo_reason,${isoText('s.resguardo_since')} AS since,clock_timestamp() AS ahora
+      FROM logistics_shipments s WHERE s.laboratory_id=$1 AND s.status='resguardo' ORDER BY s.resguardo_since`, [config.labId])).rows;
+    for (const r of enResguardo) {
+      if (!resguardoVencido(r.since, r.ahora, config.laboratoryTimezone, resguardo.calendario, resguardo.umbral)) continue;
+      const comun = {severidad: 'advertencia',
+        titulo: `${r.code} lleva más de ${resguardo.umbral} horas hábiles en resguardo`,
+        detalle: `${r.destination_name} · ${r.resguardo_reason} · ${r.return_attempts} intento(s) sin entregar · en resguardo desde ${local(r.since, config.laboratoryTimezone)}`,
+        accion: {label: 'Ver en el Centro', tab: 'centro'}, entity: 'envio', entity_id: r.id};
+      if (verOperar) add({...comun, id: `resguardo:${r.id}`, kind: 'logistica.resguardo_48h', notificable: true, audiencia: 'logistica.operar'});
+      // En el panel, quien ya ve el aviso de Logística no lo ve repetido; en la evaluación (`evaluacion`) salen los dos tipos.
+      if (verProduccion && (opciones.evaluacion || !verOperar)) add({...comun, id: `resguardo_produccion:${r.id}`, kind: 'logistica.resguardo_48h_produccion', notificable: true, audiencia: 'produccion.supervisar'});
+    }
   }
   if (cfg) {
     const sinUbicar = (await c.query(`SELECT p.id,p.code,s.code AS shipment,s.destination_name,${isoText('le.at')} AS since FROM logistics_packages p
@@ -647,7 +662,7 @@ export function registrarLecturas({read, config}) {
   read('/api/v1/logistica/caja', CAJA_LEER, async (c, req, auth) => {
     const q = parse(z.strictObject({estado: z.enum(['en_custodia', 'entregado', 'recibido', 'diferencia', 'conciliado']).optional()}), req.query ?? {});
     const items = (await c.query(`SELECT x.id,x.folio,x.customer_id,x.order_id,cu.display_name AS customer_name,oa.folio AS order_folio,s.code AS shipment_code,d.code AS dispatch_code,
-      x.courier_staff_id,sm.display_name AS courier,x.amount::text AS amount,x.method,x.receipt_reference,x.note,${isoText('x.collected_at')} AS collected_at,
+      x.courier_staff_id,sm.display_name AS courier,x.amount::text AS amount,x.expected_balance::text AS saldo_esperado,x.method,x.receipt_reference,x.note,${isoText('x.collected_at')} AS collected_at,
       rb.display_name AS recorded_by,x.status,${isoText('x.handed_over_at')} AS handed_over_at,hb.display_name AS handed_over_by,x.handed_over_by AS handed_over_by_id,
       x.handover_note,${isoText('x.received_at')} AS received_at,vb.display_name AS received_by,x.counted_amount::text AS counted_amount,
       (x.counted_amount-x.amount)::text AS difference,x.difference_reason,pg.folio AS payment_folio,(pg.reversed_at IS NOT NULL) AS payment_reversed,
@@ -667,25 +682,17 @@ export function registrarLecturas({read, config}) {
       coalesce(sum(counted_amount-amount) FILTER (WHERE counted_amount IS NOT NULL),0)::text AS diferencias,
       count(*) FILTER (WHERE status='diferencia')::int AS con_diferencia
       FROM logistics_cash_custody WHERE laboratory_id=$1`, [config.labId])).rows[0];
-    // DV-1201-06 (David, 2026-12-01): saldo esperado de la orden del cobro, solo para mostrar junto al monto registrado.
-    // Es el saldo vigente de sus cargos (SALDOS_CTE de Finanzas, el mismo de cuentas por cobrar); no bloquea ni rechaza nada.
-    // Sin orden o sin cargos de la orden no hay saldo (null). Solo lo ve quien ya ve Caja: esta lectura exige CAJA_LEER.
-    const ordenes = [...new Set(items.map(it => it.order_id).filter(Boolean))];
-    const saldos = new Map(ordenes.length ? (await c.query(`WITH ${SALDOS_CTE} SELECT s.order_id,sum(s.balance)::numeric(14,2)::text AS saldo FROM saldos s
-      WHERE s.order_id=ANY($2::uuid[]) GROUP BY s.order_id`, [config.labId, ordenes])).rows.map(r => [r.order_id, r.saldo]) : []);
+    // DV-1201-06, DV-1201-11 y DV-1201-12 (David, 2026-12-01): el saldo esperado es el que tenía la orden cuando se registró el cobro
+    // (`expected_balance`, no el saldo de hoy: un pago conciliado ya lo descontó). Los cobros anteriores a la 244 no lo traen: «Sin saldo»
+    // (null), sin rellenar con el saldo actual. Solo lo ve quien tiene el permiso de Caja o el de Finanzas (SALDO_ESPERADO).
+    const verSaldo = puede(auth, SALDO_ESPERADO);
+    const dif = verSaldo ? new Map((await c.query(`SELECT x.id,(x.amount-x.expected_balance)::numeric(14,2)::text AS d FROM logistics_cash_custody x
+      WHERE x.laboratory_id=$1 AND x.id=ANY($2::uuid[]) AND x.expected_balance IS NOT NULL`, [config.labId, items.map(it => it.id)])).rows.map(r => [r.id, r.d])) : new Map();
     for (const it of items) {
       it.es_mio = it.handed_over_by_id === auth.user_id;
-      it.saldo_esperado = it.order_id ? saldos.get(it.order_id) ?? null : null;
-      it.diferencia_saldo = null;
+      if (verSaldo) { it.diferencia_saldo = dif.get(it.id) ?? null; } else { delete it.saldo_esperado; }
     }
-    // Diferencia (monto − saldo) en numeric, en una sola consulta para todas las filas con saldo.
-    const conSaldo = items.filter(it => it.saldo_esperado !== null);
-    if (conSaldo.length) {
-      const dif = (await c.query('SELECT (a-b)::numeric(14,2)::text AS d FROM unnest($1::numeric[],$2::numeric[]) WITH ORDINALITY AS t(a,b,n) ORDER BY n',
-        [conSaldo.map(it => it.amount), conSaldo.map(it => it.saldo_esperado)])).rows;
-      conSaldo.forEach((it, i) => { it.diferencia_saldo = dif[i].d; });
-    }
-    return {items, totales: tot, permisos: {registrar: puede(auth, CAJA), entregar: puede(auth, CAJA), recibir: puede(auth, FINANZAS), conciliar: puede(auth, FINANZAS), reabrir: puede(auth, FINANZAS)}};
+    return {items, totales: tot, permisos: {ver_saldo: verSaldo, registrar: puede(auth, CAJA), entregar: puede(auth, CAJA), recibir: puede(auth, FINANZAS), conciliar: puede(auth, FINANZAS), reabrir: puede(auth, FINANZAS)}};
   });
 
   // Pagos en efectivo ya registrados por Finanzas (contexto payments.manual.record) que pueden vincularse al registro.
@@ -706,7 +713,10 @@ export function registrarLecturas({read, config}) {
     const r = await calcularAlertas(c, config, auth);
     const ultima = (await c.query(`SELECT ${isoText('max(occurred_at)')} AS at FROM audit_entries WHERE laboratory_id=$1 AND module='logistica' AND action='alertas_evaluadas'`,
       [config.labId])).rows[0].at;
-    return {...r, ultima_evaluacion: ultima, puede_evaluar: puede(auth, OPERAR)};
+    // DV-1201-10: si falta el calendario (o su horario), Logística lo dice en un recuadro; el aviso de Resguardo no se manda.
+    const aviso = puede(auth, OPERAR) || puede(auth, SUPERVISAR) ? await estadoAvisoResguardo(c, config, await hoy(c, config)) : null;
+    return {...r, ultima_evaluacion: ultima, puede_evaluar: puede(auth, OPERAR),
+      aviso_resguardo: aviso && {activo: aviso.activo, umbral_horas: aviso.umbral, motivo: aviso.motivo}};
   });
 }
 
