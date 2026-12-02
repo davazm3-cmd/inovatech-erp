@@ -110,22 +110,23 @@ test('las huellas incluyen RLS y políticas, siguen vigentes y Salud reutiliza c
     public.health_material_valid($1) AS material,public.inventory_demand_original_valid($1) AS demanda,
     public.history_change_valid() AS historial,public.unit_change_valid() AS unidades`, [config.labId])).rows[0];
   assert.deepEqual(valida, {produccion: true, custodia: true, material: true, demanda: true, historial: true, unidades: true});
-  // Encender RLS (con política) o cambiar una política de una tabla vigilada cambia la huella; deshacerlo la devuelve.
+  // Apagar RLS o cambiar su política en una tabla vigilada cambia la huella; deshacerlo la devuelve. (`inventory_custody_entries` ya
+  // tiene RLS desde la 246: se parte de su estado vigente, no de una tabla sin RLS.)
   const c = await owner.connect();
   try {
     const antes = (await c.query('SELECT public.health_custody_fingerprint() AS h')).rows[0].h;
-    // ENABLE RLS y CREATE POLICY toman ACCESS EXCLUSIVE sobre la tabla vigilada: no hay forma de alterar su huella sin ello.
+    // ALTER TABLE y ALTER POLICY toman ACCESS EXCLUSIVE sobre la tabla vigilada: no hay forma de alterar su huella sin ello.
     // Se limita con lock_timeout corto (falla rápido en vez de esperar) y la transacción se deshace; corre solo en el arnés aislado.
     await c.query('BEGIN');
     await c.query("SET LOCAL lock_timeout='2s'");
+    await c.query('ALTER TABLE public.inventory_custody_entries DISABLE ROW LEVEL SECURITY');
+    const sinRls = (await c.query('SELECT public.health_custody_fingerprint() AS h')).rows[0].h;
     await c.query('ALTER TABLE public.inventory_custody_entries ENABLE ROW LEVEL SECURITY');
-    const conRls = (await c.query('SELECT public.health_custody_fingerprint() AS h')).rows[0].h;
-    await c.query('CREATE POLICY p_prueba ON public.inventory_custody_entries TO innovatech_api USING (laboratory_id = public.laboratorio_sesion())');
-    const conPolitica = (await c.query('SELECT public.health_custody_fingerprint() AS h')).rows[0].h;
-    await c.query('ALTER POLICY p_prueba ON public.inventory_custody_entries USING (true)');
+    assert.equal((await c.query('SELECT public.health_custody_fingerprint() AS h')).rows[0].h, antes);
+    await c.query('ALTER POLICY rls_laboratorio ON public.inventory_custody_entries USING (true)');
     const politicaDistinta = (await c.query('SELECT public.health_custody_fingerprint() AS h')).rows[0].h;
     await c.query('ROLLBACK');
-    assert.equal(new Set([antes, conRls, conPolitica, politicaDistinta]).size, 4);
+    assert.equal(new Set([antes, sinRls, politicaDistinta]).size, 3);
     assert.equal((await c.query('SELECT public.health_custody_fingerprint() AS h')).rows[0].h, antes);
   } finally {await c.query('ROLLBACK').catch(() => {}); c.release();}
 });
