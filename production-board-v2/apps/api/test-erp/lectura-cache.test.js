@@ -4,6 +4,9 @@ import {randomUUID} from 'node:crypto';
 import {owner,config} from './helpers.js';
 import {estadisticasCache,crearCacheLectura,congelarLectura} from '../src/dominio/salud-cache.js';
 import {nuevaApp,cliente,sesion,capturarOrden} from './helpers.js';
+// Con RLS en health_changes, la caché solo reutiliza si la sesión de la conexión trae el laboratorio (`registro_valido` exige
+// laboratorio_sesion()): la API lo fija por conexión; las conexiones de esta prueba también. Se fija al abrirla, antes de su primer uso.
+owner.on('connect',c=>{c.query("SELECT set_config('innovatech.laboratory_id',$1,false)",[config.labId]).catch(()=>{});});
 const id=randomUUID(),otro=randomUUID(),tercero=randomUUID(),ctx={lab:config.labId,vis:{material:true},filtro:null};
 before(async()=>{for(const user of [id,otro,tercero])await owner.query('INSERT INTO users(laboratory_id,id,display_name) VALUES($1,$2,$3)',[config.labId,user,'Inicial · SINTÉTICO']);});
 after(()=>owner.end());
