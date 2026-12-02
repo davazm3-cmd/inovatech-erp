@@ -77,6 +77,7 @@ async function cicloTabla({tabla, insertar, valores, consulta, ids, actualizar, 
     await assert.rejects(c.query(insertar, [randomUUID(), ...valores.slice(1)]), {code: '42501', message: /row-level security/});
     await c.query('ROLLBACK TO SAVEPOINT ajeno');
     // Los disparadores de la tabla pueden vetar la edición propia del runtime (no es lo que se prueba aquí): se omite si `soloAjeno`.
+    // Las UPDATE y DELETE propias de esas tablas las cubren las suites de API de cada módulo.
     if (!soloAjeno) {
       assert.equal((await c.query(actualizar, ids)).rowCount, 1, `${tabla}: UPDATE propio`);
       if (borrable) assert.equal((await c.query(`DELETE FROM ${tabla} WHERE id=$1`, [ids[0]])).rowCount, 1, `${tabla}: DELETE propio`);
@@ -169,6 +170,8 @@ test('requisito (a): sin variable de sesión o con otro laboratorio las funcione
     await c.query('BEGIN');
     await c.query("SET LOCAL session_replication_role='replica'");
     await c.query('INSERT INTO operations(laboratory_id,actor_id,operation_id,command,request_hash) VALUES($1,$2,$3,$4,$5)', [lab, actor, op, 'registrarDecisionCobranza', 'x']);
+    // El actor tiene el permiso (concesión dentro de la transacción, que se deshace): así el único motivo posible del rechazo es no ver la reserva.
+    await c.query(`INSERT INTO user_grants(laboratory_id,id,user_id,permission,scope) VALUES($1,$2,$3,'cobranza.decidir','laboratorio')`, [lab, randomUUID(), actor]);
     // El rol runtime no ejecuta estas funciones (las llaman las DEFINER, con RLS omitido): se le concede EXECUTE solo en esta transacción.
     await c.query('GRANT EXECUTE ON FUNCTION require_command_authority(uuid,uuid,uuid,text,text), require_command_authority_any(uuid,uuid,uuid,text[],text), inventory_require_authority(uuid,uuid,uuid,text[],text[]) TO innovatech_api');
     for (const [nombre, sql, args] of [
@@ -178,11 +181,16 @@ test('requisito (a): sin variable de sesión o con otro laboratorio las funcione
       await c.query('SAVEPOINT s');
       await c.query('SET LOCAL ROLE innovatech_api');
       await c.query("SELECT set_config('innovatech.laboratory_id','',true)");
-      await assert.rejects(c.query(sql, args), /NO_AUTORIZADO/, `${nombre} sin variable`);
+      await assert.rejects(c.query(sql, args), /NO_AUTORIZADO: operación no reservada por el comando/, `${nombre} sin variable`);
       await c.query('ROLLBACK TO SAVEPOINT s');
       await c.query('SET LOCAL ROLE innovatech_api');
       await c.query("SELECT set_config('innovatech.laboratory_id',$1,true)", [randomUUID()]);
-      await assert.rejects(c.query(sql, args), /NO_AUTORIZADO/, `${nombre} otro laboratorio`);
+      await assert.rejects(c.query(sql, args), /NO_AUTORIZADO: operación no reservada por el comando/, `${nombre} otro laboratorio`);
+      await c.query('ROLLBACK TO SAVEPOINT s');
+      // Control positivo: con la variable propia y la misma operación la llamada pasa.
+      await c.query('SET LOCAL ROLE innovatech_api');
+      await c.query("SELECT set_config('innovatech.laboratory_id',$1,true)", [lab]);
+      await c.query(sql, args);
       await c.query('ROLLBACK TO SAVEPOINT s');
     }
     // Con la variable propia ve la reserva (la autorización se decide por el permiso, no por RLS).
@@ -221,7 +229,7 @@ test('guard_collection_decision (069/070): sin variable o con otro laboratorio f
     for (const v of ['', randomUUID()]) {
       await c.query('SAVEPOINT s');
       await c.query("SELECT set_config('innovatech.laboratory_id',$1,true)", [v]);
-      await assert.rejects(c.query(insertar, decision), /NO_AUTORIZADO|row-level security/, `variable «${v}»`);
+      await assert.rejects(c.query(insertar, decision), /NO_AUTORIZADO/, `variable «${v}»`);
       await c.query('ROLLBACK TO SAVEPOINT s');
     }
     // Con la variable propia pasa la primera comprobación (la operación) y se detiene en la siguiente (el cargo no existe): lee con RLS.
