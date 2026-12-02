@@ -47,8 +47,8 @@ const get = async (u, url) => res(await app.inject({url, headers: {cookie: `inno
 const close = async (u, key, payload) => res(await app.inject({method: 'POST', url: `/api/v1/inventario/resoluciones/operaciones/${key}/cerrar`, headers: headers(u), payload}));
 const clean = (body, where) => {for (const f of FORBIDDEN_SUBSTRINGS) assert.ok(!body.includes(f), `${where}: contiene «${f}»`);};
 // Orden real (alta v2 por Recepción) y su evento orden_enviada.
-async function order(variants) {
-  const o = await capturarOrden(http, recepcion, {works: variants.map(variant => ({variant}))});
+async function order(variants, opts = {}) {
+  const o = await capturarOrden(http, recepcion, {works: variants.map(variant => ({variant})), ...opts});
   return (await owner.query("SELECT * FROM business_events WHERE laboratory_id=$1 AND order_id=$2 AND type='orden_enviada'", [L, o.orderId])).rows[0];
 }
 async function dispatch(ids, opts = {}, cfg = config) {
@@ -467,7 +467,7 @@ test('R3-F proyección y evidencia: matriz texto × vía con mensajes de catálo
 test('R3-G1/G2 snapshot real 200×60 y resolución 200×200 (40 000 líneas): paginación completa, sin repetidos ni huecos, cada respuesta < 256 KiB', {timeout: 900000}, async () => {
   const skus = await fixtureSkus(200, 'SKU-R3-G');
   const item = await fixtureItem('removible', skus.slice(0, 60).map((s, i) => [s, `${i + 1}.0001`]));
-  const N = 200; const ev = await order(Array.from({length: N}, () => item));
+  const N = 200; const ev = await order(Array.from({length: N}, () => item), {limiteFixtureS: 300});
   const demandDb = ev.content.demand; assert.equal(demandDb.length, N);
   const sizes = []; const sized = r => {const n = Buffer.byteLength(r.body, 'utf8'); sizes.push(n); assert.ok(n < MAX_RESPONSE_BYTES, `respuesta de ${n} bytes`); return r.json();};
   const o2 = sized(await get(a1, `/api/v1/inventario/eventos/${ev.id}`));
