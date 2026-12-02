@@ -231,6 +231,55 @@ test('una tabla vigilada con RLS y sin política cuenta como cobertura incomplet
   }
 });
 
+test('una política distinta de la exacta (USING (true), sin WITH CHECK correcto o una política extra) cuenta como cobertura incompleta',async()=>{
+  // DV-1201-05, etapa 3: `rls_ok` exige la expresión exacta `laboratory_id = laboratorio_sesion()` en USING y WITH CHECK, no solo
+  // «alguna política». Cada variante se prueba contra la caché real: sin cobertura completa no reutiliza (2 cálculos de 2 lecturas).
+  const POLITICA=(using,check)=>`CREATE POLICY rls_laboratorio ON production_unit_events AS PERMISSIVE FOR ALL TO innovatech_api USING (${using}) WITH CHECK (${check})`;
+  const EXACTA='laboratory_id = public.laboratorio_sesion()';
+  const casos=[
+    ['USING (true)',[POLITICA('true','true')]],
+    ['USING (true) con WITH CHECK correcto',[POLITICA('true',EXACTA)]],
+    ['WITH CHECK (true) con USING correcto',[POLITICA(EXACTA,'true')]],
+    ['otro laboratorio fijo',[POLITICA("laboratory_id = '00000000-0000-0000-0000-000000000000'::uuid",EXACTA)]],
+    ['política exacta más una permisiva extra',[POLITICA(EXACTA,EXACTA),'CREATE POLICY otra ON production_unit_events AS PERMISSIVE FOR SELECT TO innovatech_api USING (true)']],
+    ['política exacta para otro rol',[`CREATE POLICY rls_laboratorio ON production_unit_events AS PERMISSIVE FOR ALL TO PUBLIC USING (${EXACTA}) WITH CHECK (${EXACTA})`]],
+  ];
+  const c=await owner.connect(),runtime=poolRuntime(config,{max:1});
+  const consultar=async cache=>{
+    const client=await runtime.connect();
+    try{
+      await client.query("SELECT set_config('innovatech.laboratory_id',$1,false)",[config.labId]);
+      await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
+      return await cache(client,await contexto(client,config,await authFor(client,config,admin.token)));
+    }finally{await client.query('ROLLBACK');client.release();}
+  };
+  const contar=()=>{const k={n:0};k.cache=crearCacheSalud({calcular:async(client,ctx)=>{k.n++;return saludDato(client,ctx);}});return k;};
+  try{
+    const control=contar();
+    await consultar(control.cache);await consultar(control.cache);
+    assert.equal(control.n,1,'con la política exacta reutiliza');
+    for(const [nombre,sentencias] of casos){
+      await c.query('DROP POLICY IF EXISTS otra ON production_unit_events');
+      await c.query('DROP POLICY IF EXISTS rls_laboratorio ON production_unit_events');
+      for(const q of sentencias)await c.query(q);
+      const k=contar();
+      await consultar(k.cache);await consultar(k.cache);
+      assert.equal(k.n,2,`${nombre}: no reutiliza`);
+    }
+    await c.query('DROP POLICY IF EXISTS otra ON production_unit_events');
+    await c.query('DROP POLICY IF EXISTS rls_laboratorio ON production_unit_events');
+    await c.query(POLITICA(EXACTA,EXACTA));
+    const final=contar();
+    await consultar(final.cache);await consultar(final.cache);
+    assert.equal(final.n,1,'con la política restaurada reutiliza');
+  }finally{
+    await c.query('DROP POLICY IF EXISTS otra ON production_unit_events');
+    await c.query('DROP POLICY IF EXISTS rls_laboratorio ON production_unit_events');
+    await c.query(POLITICA(EXACTA,EXACTA));
+    c.release();await runtime.end();
+  }
+});
+
 test('la inclusión de instantáneas distingue commits con igual xmax sin depender de actividad de otros clientes',async()=>{
   assert.equal(await incluyeInstantanea(owner,'11:20:','10:20:10'),true,'el escritor 10 ya terminó');
   assert.equal(await incluyeInstantanea(owner,'10:20:10','11:20:'),false,'el escritor 10 sigue activo para el lector antiguo');
