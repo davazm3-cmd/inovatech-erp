@@ -18,7 +18,9 @@
 --    Historial y Unidades, entre otras) invalida su certificado. Se anota cuáles eran válidos antes; al final se renuevan, con la
 --    reconstrucción de su propietario (como la 186, la 220 y la 243), solo los que eran válidos y dejaron de serlo. Un
 --    certificado que ya era inválido por otra causa no se toca ni se esconde. Si un certificado válido sigue inválido tras
---    renovarlo, la migración aborta.
+--    renovarlo, la migración aborta. Con `laboratory_context` vacío (instalación nueva antes de `npm run instalar`) `bool_and`
+--    sobre cero filas da NULL, que `coalesce` vuelve falso: no se renueva ni se aborta nada, porque aún no hay certificado
+--    ni estado; las filas de estado las crean después los disparadores iniciales con la huella vigente, ya con RLS.
 
 DO $$
 BEGIN
@@ -101,7 +103,7 @@ BEGIN
  IF current_setting('innovatech.m245_demand_valid')='true'
    AND NOT coalesce((SELECT bool_and(public.inventory_demand_original_valid(id)) FROM public.laboratory_context),false) THEN
   PERFORM public.inventory_demand_original_rebuild();
-  RAISE NOTICE 'certificado de Demanda original renovado (RLS en works, business_events y event_resolutions)';
+  RAISE NOTICE 'certificado de Demanda original renovado (RLS en works, business_events y event_resolutions; inventory_demand_original_valid redefinida arriba con la guarda row_security_active)';
  END IF;
  IF current_setting('innovatech.m245_history_valid')='true' AND NOT coalesce(public.history_change_valid(),false) THEN
   PERFORM public.history_change_rebuild();

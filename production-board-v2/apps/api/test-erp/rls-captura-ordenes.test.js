@@ -117,9 +117,11 @@ test('requisito (a): sin variable de sesión o con otro laboratorio los *_valid 
   const valida = pool => pool.query(`SELECT public.health_production_valid($1) AS produccion,public.health_custody_valid($1) AS custodia,
     public.health_material_valid($1) AS material,public.inventory_demand_original_valid($1) AS demanda,
     public.history_change_valid() AS historial,public.unit_change_valid() AS unidades`, [lab]).then(r => r.rows[0]);
-  // La validez de la demanda original depende de los datos de la base (otras suites dejan, p. ej., un encabezado inválido en una
-  // base compartida): la referencia es el propietario, que se salta RLS, y la sesión propia debe coincidir con ella.
+  // `nucleo-piloto-r3` deja, en una base compartida, un encabezado de demanda inválido que hace falsa la validez del propietario.
+  // Solo con ese encabezado detectado se admite el valor del propietario; con la base limpia la demanda debe ser válida.
   const referencia = await valida(owner);
+  const encabezadoInvalido = (await owner.query('SELECT 1 FROM inventory_demand_original_headers WHERE laboratory_id=$1 AND NOT valid LIMIT 1', [lab])).rowCount > 0;
+  if (!encabezadoInvalido) assert.equal(referencia.demanda, true, 'con la base limpia, la demanda original del propietario es válida');
   assert.deepEqual({...referencia, demanda: true}, {produccion: true, custodia: true, material: true, demanda: true, historial: true, unidades: true});
   assert.deepEqual(await valida(propio), referencia);
   // La única invoker que lee una tabla de la tanda (works) no da «válido» por ver cero filas.

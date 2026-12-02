@@ -52,9 +52,9 @@ test('Versión/roles inmutables incluso para propietario; runtime no muta catál
   await assert.rejects(owner.query("UPDATE catalog_item_versions SET display_name='Cambio ilegal' WHERE laboratory_id=$1 AND item_id=$2",[config.labId,a.item_id]));
   await assert.rejects(owner.query('DELETE FROM catalog_item_version_roles WHERE laboratory_id=$1 AND item_id=$2',[config.labId,a.item_id]));
   const c=await owner.connect();try {
-    await c.query('SET ROLE innovatech_api');
+    await c.query('SET ROLE innovatech_api');await c.query("SELECT set_config('innovatech.laboratory_id',$1,false)",[config.labId]);
     await assert.rejects(c.query('UPDATE catalog_items SET current_version=current_version WHERE laboratory_id=$1 AND id=$2',[config.labId,a.item_id]));
-  }finally{await c.query('RESET ROLE');c.release();}
+  }finally{await c.query('RESET ROLE');await c.query('RESET innovatech.laboratory_id');c.release();}
 });
 test('Función no acepta operación no reservada ni laboratorio ajeno',async()=>{
   for(const lab of [config.labId,randomUUID()]) {
