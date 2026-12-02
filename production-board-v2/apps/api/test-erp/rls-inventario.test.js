@@ -107,8 +107,8 @@ test('todas las tablas de la tanda tienen RLS (sin FORCE) y una sola política d
   for (const necesaria of ['stock_lots', 'stock_balances', 'stock_movements', 'skus', 'warehouses', 'inventory_consumptions', 'inventory_custody_entries',
     'inventory_work_demand_current_lines', 'supplier_invoices']) assert.ok(filas.some(f => f.relname === necesaria), necesaria);
   assert.equal((await owner.query("SELECT relrowsecurity FROM pg_class WHERE oid='public.laboratory_context'::regclass")).rows[0].relrowsecurity, false);
-  // Total con RLS en la instalación: logística 16 + captura y órdenes 78 + inventario 55.
-  assert.equal((await owner.query("SELECT count(*)::int AS n FROM pg_class WHERE relnamespace='public'::regnamespace AND relrowsecurity")).rows[0].n, 149);
+  // Con RLS en la instalación al menos logística 16 + captura y órdenes 78 + inventario 55 (las tandas siguientes suman); las 55 de esta son exactas arriba.
+  assert.ok((await owner.query("SELECT count(*)::int AS n FROM pg_class WHERE relnamespace='public'::regnamespace AND relrowsecurity")).rows[0].n >= 149);
   // Las vistas leen con la política de quien las consulta; con el rol runtime sin variable no ven filas.
   for (const v of VISTAS) {
     const opciones = (await owner.query('SELECT reloptions FROM pg_class WHERE oid=$1::regclass', ['public.' + v])).rows[0].reloptions;
@@ -127,6 +127,7 @@ test('requisito (a): sin variable de sesión o con otro laboratorio las funcione
   const llamadas = [
     ['inventory_material_line', 'SELECT * FROM inventory_material_line($1,$2,$3)', [lab, obra, sku]],
     ['inventory_material_lines', 'SELECT * FROM inventory_material_lines($1,NULL)', [lab]],
+    ['inventory_consumptions_net_bulk', 'SELECT * FROM inventory_consumptions_net_bulk($1)', [lab]],
     ['inventory_estimated_quantity', 'SELECT inventory_estimated_quantity($1,$2,$3) AS q', [lab, obra, sku]],
     ['health_material_canonical', 'SELECT * FROM health_material_canonical($1,NULL)', [lab]],
     ['health_material_work_canonical', 'SELECT * FROM health_material_work_canonical($1,$2)', [lab, obra]],
@@ -138,7 +139,8 @@ test('requisito (a): sin variable de sesión o con otro laboratorio las funcione
     await assert.rejects(sin.query(sql, args), {code: '42501'}, `${nombre} sin variable`);
     await assert.rejects(otro.query(sql, args), {code: '42501'}, `${nombre} otro laboratorio`);
     // Con la variable propia da lo mismo que el propietario (que no depende de RLS).
-    const delPropietario = (await owner.query(sql, args)).rows, delRuntime = (await propio.query(sql, args)).rows;
+    const orden = filas => filas.map(f => [JSON.stringify(f), f]).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([, f]) => f);
+    const delPropietario = orden((await owner.query(sql, args)).rows), delRuntime = orden((await propio.query(sql, args)).rows);
     assert.deepEqual(delRuntime, delPropietario, `${nombre}: el runtime con su variable difiere del propietario`);
   }
   assert.ok((await owner.query('SELECT count(*)::int AS n FROM inventory_material_lines($1,NULL)', [lab])).rows[0].n >= 1, 'la semilla tiene líneas de material');
@@ -176,6 +178,24 @@ test('requisito (a): sin variable de sesión o con otro laboratorio las funcione
       await c.query('ROLLBACK');
       for (const [k, v] of Object.entries(esperado)) assert.equal(r[k], v, `${tabla}: ${k}`);
     }
+  } finally {await c.query('ROLLBACK').catch(() => {}); c.release();}
+});
+
+test('laboratorio_exigido: PUBLIC no tiene EXECUTE y el rol runtime sí', async () => {
+  const r = (await owner.query(`SELECT has_function_privilege('public', 'public.laboratorio_exigido(uuid,regclass)', 'EXECUTE') AS publico,
+    has_function_privilege('innovatech_api', 'public.laboratorio_exigido(uuid,regclass)', 'EXECUTE') AS api`)).rows[0];
+  assert.equal(r.publico, false);
+  assert.equal(r.api, true);
+});
+
+test('SET row_security = off con la variable vacía no abre inventory_material_lines: falla cerrado', async () => {
+  const c = await sin.connect();
+  try {
+    await c.query('BEGIN');
+    await c.query("SELECT set_config('innovatech.laboratory_id','',true)");
+    await c.query('SET LOCAL row_security = off');
+    // Con row_security off y RLS aplicable, PostgreSQL falla en la lectura (o la guarda lo hace antes): nunca devuelve filas.
+    await assert.rejects(c.query('SELECT * FROM inventory_material_lines($1,NULL)', [config.labId]), {code: /^(42501|0LP01)$/});
   } finally {await c.query('ROLLBACK').catch(() => {}); c.release();}
 });
 

@@ -49,6 +49,26 @@ BEGIN
  END IF;
  RETURN true;
 END $$;
+REVOKE ALL ON FUNCTION public.laboratorio_exigido(uuid,regclass) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.laboratorio_exigido(uuid,regclass) TO innovatech_api;
+
+-- La 085 la definió en SQL en línea y la llama directamente consistencia-inventario.js: ahora falla cerrado sin la variable de
+-- sesión, con las mismas columnas y el mismo resultado. Conserva sus permisos (CREATE OR REPLACE no los toca).
+CREATE OR REPLACE FUNCTION public.inventory_consumptions_net_bulk(lab uuid)
+ RETURNS SETOF public.inventory_consumptions_net LANGUAGE plpgsql STABLE PARALLEL SAFE AS $$
+BEGIN
+ PERFORM public.laboratorio_exigido(lab,'public.inventory_consumptions'::regclass);
+ RETURN QUERY
+ SELECT co.laboratory_id,co.id,co.number,co.movement_id,co.order_id,co.work_id,co.production_unit_id,co.sku_id,co.lot_id,co.warehouse_id,co.unit,
+  (co.quantity-coalesce(x.q,0))::numeric(14,4) AS quantity,co.reservation_id,co.applied_to_reservation,co.station_id,co.staff_id,co.rework_id,co.open_unit_id,
+  CASE WHEN co.quantity-coalesce(x.q,0)>0 THEN co.pieces END AS pieces,co.note,co.created_by,co.operation_id,co.created_at,co.delivery_movement_id,co.work_revision,
+  co.excess_quantity,co.excess_reason_catalog,co.excess_reason_code,co.covered_accepted_quantity,
+  co.quantity AS captured_quantity,coalesce(x.q,0)::numeric(14,4) AS corrected_quantity,co.pieces AS captured_pieces
+ FROM public.inventory_consumptions co LEFT JOIN (
+   SELECT cc.consumption_id,sum(cc.quantity) AS q FROM public.inventory_capture_corrections cc
+   WHERE cc.laboratory_id=lab AND cc.consumption_id IS NOT NULL GROUP BY cc.consumption_id
+ ) x ON x.consumption_id=co.id WHERE co.laboratory_id=lab;
+END $$;
 
 -- Requisito (a): falso cuando RLS aplica al llamador sobre alguna tabla que lee y su sesión no es la de `lab` (extiende la 245).
 CREATE OR REPLACE FUNCTION public.inventory_demand_original_valid(lab uuid) RETURNS boolean
