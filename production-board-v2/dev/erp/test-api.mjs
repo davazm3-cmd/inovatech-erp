@@ -163,6 +163,9 @@ const aislados = [
   ['api_logistica_material_correccion', 'logistica-material-correccion.test.js'],
   // Deja envíos abiertos con bultos ubicados (celdas de capacidad 1): base propia.
   ['api_ordenes_resumen_material', 'ordenes-resumen-material.test.js'],
+  // R3-G3 inserta un orden_enviada con SKU malformado (histórico inmutable): deja inválido, de forma permanente, el certificado
+  // de Demanda original (inventory_demand_original_valid) y rompe rls-logistica.test.js, que lo exige válido. Base propia.
+  ['api_nucleo_piloto_r3', 'nucleo-piloto-r3.test.js'],
 ];
 const todos = readdirSync(new URL('../../apps/api/test-erp/', import.meta.url))
   .filter(nombre => nombre.endsWith('.test.js')).sort();

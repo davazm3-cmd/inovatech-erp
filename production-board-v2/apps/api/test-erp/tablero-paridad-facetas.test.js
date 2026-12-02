@@ -5,6 +5,9 @@ import {ROLES,PAGOS_Y_COSTOS} from '../src/roles-propuestos.js';
 import {calcularTablero,crearLecturaTablero,resumenTablero,coincideUnidad,ordenarUnidades,facetasDe,claveFacetas,PERMISOS_PRODUCTOR_TABLERO} from '../src/dominio/tablero-produccion.js';
 import {compactarCorteProduccion} from '../src/dominio/corte-produccion.js';
 
+// Con RLS en health_changes, la caché solo reutiliza si la sesión de la conexión trae el laboratorio (`registro_valido` exige
+// laboratorio_sesion()): la API lo fija por conexión; las conexiones de esta prueba también.
+owner.on('connect',c=>{c.query("SELECT set_config('innovatech.laboratory_id',$1,false)",[config.labId]).catch(()=>{});});
 // P7 opción A, sprint 1: la preparación única + proyección por actor debe dar, para cada vector de visibilidad, EXACTAMENTE
 // lo que el canónico (lectura con la autorización real y fuentes acotadas por ella, sin caché) daba en la misma instantánea.
 const wire=x=>JSON.parse(JSON.stringify(x));
