@@ -142,9 +142,9 @@ test('todas las tablas de la tanda tienen RLS (sin FORCE) y una sola política d
     AND EXISTS(SELECT 1 FROM pg_attribute a WHERE a.attrelid=c.oid AND a.attname='laboratory_id' AND NOT a.attisdropped) ORDER BY 1`)).rows.map(r => r.relname);
   assert.deepEqual(sinRls, [], 'tablas de Clientes, catálogo y finanzas con laboratory_id sin RLS');
   assert.equal((await owner.query("SELECT relrowsecurity FROM pg_class WHERE oid='public.laboratory_context'::regclass")).rows[0].relrowsecurity, false);
-  // Quedan para la tanda 6 y para «al final» (análisis propio).
-  for (const fuera of ['sites', 'users', 'attachments', 'health_changes', 'history_changes', 'history_new_orders', 'unit_changes']) {
-    assert.equal((await owner.query('SELECT relrowsecurity FROM pg_class WHERE oid=$1::regclass', ['public.' + fuera])).rows[0].relrowsecurity, false, fuera);
+  // Las que esta tanda dejó para la tanda 6 y para «al final» entraron en la 249 (rls-plataforma-salud.test.js).
+  for (const despues of ['sites', 'users', 'attachments', 'health_changes', 'history_changes', 'history_new_orders', 'unit_changes']) {
+    assert.equal((await owner.query('SELECT relrowsecurity FROM pg_class WHERE oid=$1::regclass', ['public.' + despues])).rows[0].relrowsecurity, true, despues);
   }
   // Con RLS en la instalación al menos logística 16 + captura y órdenes 78 + inventario 55 + producción y calidad 40 + esta tanda 60.
   assert.ok((await owner.query("SELECT count(*)::int AS n FROM pg_class WHERE relnamespace='public'::regnamespace AND relrowsecurity")).rows[0].n >= 249);
@@ -174,18 +174,27 @@ test('requisito (a): sin variable de sesión o con otro laboratorio las funcione
     await c.query(`INSERT INTO user_grants(laboratory_id,id,user_id,permission,scope) VALUES($1,$2,$3,'cobranza.decidir','laboratorio')`, [lab, randomUUID(), actor]);
     // El rol runtime no ejecuta estas funciones (las llaman las DEFINER, con RLS omitido): se le concede EXECUTE solo en esta transacción.
     await c.query('GRANT EXECUTE ON FUNCTION require_command_authority(uuid,uuid,uuid,text,text), require_command_authority_any(uuid,uuid,uuid,text[],text), inventory_require_authority(uuid,uuid,uuid,text[],text[]) TO innovatech_api');
+    // Cada función revisa al actor y la reserva en su propio orden: la primera tabla que consulta, ya bajo RLS, decide el mensaje exacto.
+    const rechazoSinVariable = {
+      require_command_authority: /NO_AUTORIZADO: actor inactivo o ajeno/,
+      require_command_authority_any: /NO_AUTORIZADO: operación no reservada por el comando/,
+      inventory_require_authority: /NO_AUTORIZADO: actor inactivo o ajeno/,
+    };
     for (const [nombre, sql, args] of [
       ['require_command_authority', 'SELECT require_command_authority($1,$2,$3,$4,$5)', [lab, actor, op, 'registrarDecisionCobranza', 'cobranza.decidir']],
       ['require_command_authority_any', 'SELECT require_command_authority_any($1,$2,$3,$4::text[],$5)', [lab, actor, op, ['registrarDecisionCobranza'], 'cobranza.decidir']],
       ['inventory_require_authority', 'SELECT inventory_require_authority($1,$2,$3,$4::text[],$5::text[])', [lab, actor, op, ['registrarDecisionCobranza'], ['cobranza.decidir']]]]) {
+      // Desde la 249 `users` también tiene RLS: sin la variable o con otro laboratorio la función no ve al actor y rechaza antes («actor inactivo
+      // o ajeno»): el rechazo llega antes que la consulta a `operations` (031:19-26). El control positivo conserva la llamada que pasa; el caso
+      // de después (sin reserva visible) demuestra que es la RLS de `operations` la que se nota.
       await c.query('SAVEPOINT s');
       await c.query('SET LOCAL ROLE innovatech_api');
       await c.query("SELECT set_config('innovatech.laboratory_id','',true)");
-      await assert.rejects(c.query(sql, args), /NO_AUTORIZADO: operación no reservada por el comando/, `${nombre} sin variable`);
+      await assert.rejects(c.query(sql, args), rechazoSinVariable[nombre], `${nombre} sin variable`);
       await c.query('ROLLBACK TO SAVEPOINT s');
       await c.query('SET LOCAL ROLE innovatech_api');
       await c.query("SELECT set_config('innovatech.laboratory_id',$1,true)", [randomUUID()]);
-      await assert.rejects(c.query(sql, args), /NO_AUTORIZADO: operación no reservada por el comando/, `${nombre} otro laboratorio`);
+      await assert.rejects(c.query(sql, args), rechazoSinVariable[nombre], `${nombre} otro laboratorio`);
       await c.query('ROLLBACK TO SAVEPOINT s');
       // Control positivo: con la variable propia y la misma operación la llamada pasa.
       await c.query('SET LOCAL ROLE innovatech_api');
@@ -193,6 +202,21 @@ test('requisito (a): sin variable de sesión o con otro laboratorio las funcione
       await c.query(sql, args);
       await c.query('ROLLBACK TO SAVEPOINT s');
     }
+    // Con `users` visible (variable propia) pero `operations` sin política (RLS sin política oculta todo), el runtime no ve la reserva y las tres
+    // funciones rechazan con el mensaje de operación no reservada: es la RLS de `operations` la que se nota.
+    await c.query('SAVEPOINT sin_politica');
+    await c.query('DROP POLICY rls_laboratorio ON public.operations');
+    await c.query('SET LOCAL ROLE innovatech_api');
+    await c.query("SELECT set_config('innovatech.laboratory_id',$1,true)", [lab]);
+    for (const [nombre, sql, args] of [
+      ['require_command_authority', 'SELECT require_command_authority($1,$2,$3,$4,$5)', [lab, actor, op, 'registrarDecisionCobranza', 'cobranza.decidir']],
+      ['require_command_authority_any', 'SELECT require_command_authority_any($1,$2,$3,$4::text[],$5)', [lab, actor, op, ['registrarDecisionCobranza'], 'cobranza.decidir']],
+      ['inventory_require_authority', 'SELECT inventory_require_authority($1,$2,$3,$4::text[],$5::text[])', [lab, actor, op, ['registrarDecisionCobranza'], ['cobranza.decidir']]]]) {
+      await c.query('SAVEPOINT f');
+      await assert.rejects(c.query(sql, args), /NO_AUTORIZADO: operación no reservada por el comando/, `${nombre} sin reserva visible`);
+      await c.query('ROLLBACK TO SAVEPOINT f');
+    }
+    await c.query('ROLLBACK TO SAVEPOINT sin_politica');
     // Con la variable propia ve la reserva (la autorización se decide por el permiso, no por RLS).
     await c.query('SET LOCAL ROLE innovatech_api');
     await c.query("SELECT set_config('innovatech.laboratory_id',$1,true)", [lab]);

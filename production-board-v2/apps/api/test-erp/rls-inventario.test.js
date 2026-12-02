@@ -159,12 +159,13 @@ test('requisito (a): sin variable de sesión o con otro laboratorio las funcione
   assert.equal((await sin.query('SELECT public.inventory_demand_original_valid($1) AS v', [lab])).rows[0].v, false);
   assert.equal((await otro.query('SELECT public.inventory_demand_original_valid($1) AS v', [lab])).rows[0].v, false);
   assert.equal((await sin.query('SELECT count(*)::int AS n FROM inventory_work_demand_current')).rows[0].n, 0);
-  // Las demás `*_valid` solo comparan la huella del catálogo con el certificado: no leen filas de la tanda ni dan «válido» por vacío.
+  // Las demás `*_valid` comparan la huella del catálogo con el certificado: no leen filas de la tanda ni dan «válido» por vacío.
   const sinVariable = await valida(sin);
   assert.equal(sinVariable.demanda, false);
-  assert.equal(sinVariable.produccion, true);
-  assert.equal(sinVariable.custodia, true);
-  assert.equal(sinVariable.material, true);
+  // Desde la 249 `health_*_state` tiene RLS: sin variable no se ve el certificado y la validez da falso (falla cerrado, nunca «válido»).
+  assert.equal(sinVariable.produccion, false);
+  assert.equal(sinVariable.custodia, false);
+  assert.equal(sinVariable.material, false);
   // Quitar la política de una tabla vigilada invalida el certificado correspondiente (falla cerrado).
   const c = await owner.connect();
   try {

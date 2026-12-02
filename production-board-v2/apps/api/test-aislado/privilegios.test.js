@@ -8,6 +8,7 @@ import {checkRuntimePrivilegeBoundary,runtimePrivilegeDrift,assertAdminTarget,re
 import {RUNTIME_PRIVILEGES_BY_MIGRATION} from '../src/runtime-privileges.js';
 import {migrate} from '../src/migrate.js';
 import {seed} from '../src/seed.js';
+import {dbConLaboratorio} from '../src/conexiones.js';
 
 // Frontera y contrato de privilegios del runtime tras TODAS las migraciones. La lista esperada está escrita a mano en
 // runtime-privileges.js a partir de los GRANT de las migraciones; aquí se valida el catálogo CONTRA esa lista (no contra
@@ -191,7 +192,9 @@ test('verificador reforzado en base desechable propia',async t=>{
  });
 
  await t.test('UPDATE nominal: el privilegio existe, el disparador impide el cambio y su ausencia se detecta',async()=>{
-  const runtime=new pg.Pool(target.db);
+  // Desde la 249 `users` tiene RLS: un runtime sin la variable de sesión no ve filas y el UPDATE no llegaría al disparador. El pool lleva
+  // el laboratorio, como el de la API (`dbConLaboratorio`), para que lo que se compruebe siga siendo el disparador.
+  const runtime=new pg.Pool(dbConLaboratorio(target.db,LAB_ID));
   try {
    assert.equal((await owner.query("SELECT has_table_privilege('innovatech_api','public.users','UPDATE') x")).rows[0].x,true);
    const before=(await owner.query('SELECT id,display_name FROM users ORDER BY id LIMIT 1')).rows[0];

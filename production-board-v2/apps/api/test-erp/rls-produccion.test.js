@@ -112,9 +112,9 @@ test('todas las tablas de la tanda tienen RLS (sin FORCE) y una sola política d
     AND a.attname='laboratory_id' AND NOT a.attisdropped) ORDER BY 1`)).rows.map(r => r.relname);
   assert.deepEqual(sinRls, [], 'tablas de Producción y calidad con laboratory_id sin RLS');
   assert.equal((await owner.query("SELECT relrowsecurity FROM pg_class WHERE oid='public.laboratory_context'::regclass")).rows[0].relrowsecurity, false);
-  // Quedan fuera a propósito las bitácoras de Salud, Historial y Unidades (análisis propio al final).
-  for (const fuera of ['unit_changes', 'history_changes', 'history_new_orders']) {
-    assert.equal((await owner.query('SELECT relrowsecurity FROM pg_class WHERE oid=$1::regclass', ['public.' + fuera])).rows[0].relrowsecurity, false, fuera);
+  // Las bitácoras de Salud, Historial y Unidades (que esta tanda dejó para el final) entraron en la tanda 6 (249).
+  for (const bitacora of ['unit_changes', 'history_changes', 'history_new_orders']) {
+    assert.equal((await owner.query('SELECT relrowsecurity FROM pg_class WHERE oid=$1::regclass', ['public.' + bitacora])).rows[0].relrowsecurity, true, bitacora);
   }
   // Con RLS en la instalación al menos logística 16 + captura y órdenes 78 + inventario 55 + producción y calidad 40.
   assert.ok((await owner.query("SELECT count(*)::int AS n FROM pg_class WHERE relnamespace='public'::regnamespace AND relrowsecurity")).rows[0].n >= 189);
