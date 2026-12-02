@@ -16,10 +16,19 @@ import {fileURLToPath} from 'node:url';
 //  2. Después de la línea base, una migración que CREA una tabla con `laboratory_id`, o que la AGREGA a una tabla existente, debe
 //     encender RLS y crear la política en esa misma migración. Una migración posterior que haga `DISABLE ROW LEVEL SECURITY` o
 //     `DROP POLICY rls_laboratorio` sobre una tabla con `laboratory_id` también avisa.
-//  3. Toda sentencia `CREATE POLICY rls_laboratorio` (cualquier migración) debe llevar exactamente la expresión esperada.
-//  4. No se puede leer, así que avisa (después de la línea base): `CREATE TABLE … AS`, `(LIKE …)`, `PARTITION OF`, `INHERITS`
-//     y un `CREATE TABLE` con `laboratory_id` dentro de un DO o una función (SQL dinámico).
-// No prueba que la política funcione (eso lo hacen `rls-*.test.js` y `test-aislado`); atrapa el olvido. Un laboratorio por
+//  3. Cada `CREATE POLICY` se valida por separado (también las de un bloque DO: una exacta no tapa otra distinta). `rls_laboratorio`
+//     debe llevar exactamente la expresión esperada; cualquier otra política, o un `ALTER POLICY` que no deje la forma exacta, sobre
+//     una tabla con `laboratory_id` avisa. En un bloque DO con `FOREACH`, la lista de tablas es solo la que alimenta ese `FOREACH`.
+//  4. No se puede leer, así que avisa (después de la línea base): `CREATE TABLE … AS`, `(LIKE …)`, `PARTITION OF`, `INHERITS`,
+//     `RENAME COLUMN … TO laboratory_id` fuera de un DO, y, dentro de un DO, una función o un `EXECUTE`: `CREATE TABLE` con
+//     `laboratory_id`, `ADD COLUMN`/`RENAME COLUMN` `laboratory_id`, `DISABLE ROW LEVEL SECURITY`, `DROP POLICY` y `ALTER POLICY`.
+//     Para esto último basta un marcador explícito en el archivo: `-- RLS-DINAMICO: <motivo de 10 o más caracteres>`.
+//  5. Los comentarios (también los de dentro de `$$`) no cuentan: ENABLE, DISABLE y las políticas salen del código.
+// Límites del detector (es texto, no catálogo): no ejecuta SQL, así que no ve tablas creadas por SQL armado con `format()`/`EXECUTE`
+// sin marcador, ni nombres construidos en tiempo de ejecución; no valida que la política FUNCIONE (eso lo hacen `rls-*.test.js` y
+// `test-aislado`); el marcador `RLS-DINAMICO` exime a todo el archivo; y una lista `FOREACH` no se cruza con lo que el bloque hace
+// con cada elemento. Lo que pase de largo lo atrapa el oráculo del catálogo de `test-aislado` (tablas, políticas, vistas).
+// Atrapa el olvido. Un laboratorio por
 // instalación: no hay lista de excepciones, y `laboratory_context` no tiene columna `laboratory_id`.
 export const LINEA_BASE = 249;
 const RAIZ = join(dirname(fileURLToPath(import.meta.url)), '..', 'apps', 'api', 'migrations');
@@ -47,9 +56,33 @@ export function sinComentarios(sql) {
   return salida;
 }
 
+// Como sinComentarios, pero también quita los comentarios que van DENTRO de los cuerpos entre dólares (DO, funciones): lo que
+// dice un comentario no es código y no cuenta como ENABLE, DISABLE ni política.
+export function sinComentariosProfundo(sql) {
+  let salida = '', i = 0;
+  while (i < sql.length) {
+    const resto = sql.slice(i, i + 64);
+    let m;
+    if ((m = /^\$([A-Za-z_]*)\$/.exec(resto))) {
+      const fin = sql.indexOf(m[0], i + m[0].length), hasta = fin < 0 ? sql.length : fin;
+      salida += m[0] + sinComentariosProfundo(sql.slice(i + m[0].length, hasta)) + (fin < 0 ? '' : m[0]);
+      i = fin < 0 ? sql.length : fin + m[0].length;
+    } else if (resto[0] === "'") {
+      let j = i + 1;
+      while (j < sql.length && !(sql[j] === "'" && sql[j + 1] !== "'")) j += sql[j] === "'" ? 2 : 1;
+      salida += sql.slice(i, j + 1); i = j + 1;
+    } else if (resto.startsWith('--')) {
+      const fin = sql.indexOf('\n', i); i = fin < 0 ? sql.length : fin;
+    } else if (resto.startsWith('/*')) {
+      const fin = sql.indexOf('*/', i + 2); i = fin < 0 ? sql.length : fin + 2; salida += ' ';
+    } else { salida += sql[i]; i++; }
+  }
+  return salida;
+}
+
 // Parte en sentencias por `;` fuera de comillas simples y de dólares (un DO o una función son una sola sentencia).
 export function sentencias(sql) {
-  const limpio = sinComentarios(sql), salida = [];
+  const limpio = sinComentariosProfundo(sql), salida = [];
   let ini = 0, i = 0;
   while (i < limpio.length) {
     const resto = limpio.slice(i, i + 64);
@@ -84,6 +117,10 @@ function elementosTabla(s, desde) {
 
 const POLITICA_EXACTA = /FOR\s+ALL\s+TO\s+innovatech_api\s+USING\s*\(\s*laboratory_id\s*=\s*(?:public\.)?laboratorio_sesion\(\)\s*\)\s+WITH\s+CHECK\s*\(\s*laboratory_id\s*=\s*(?:public\.)?laboratorio_sesion\(\)\s*\)/i;
 
+const EXPRESIONES_EXACTAS = /USING\s*\(\s*laboratory_id\s*=\s*(?:public\.)?laboratorio_sesion\(\)\s*\)\s+WITH\s+CHECK\s*\(\s*laboratory_id\s*=\s*(?:public\.)?laboratorio_sesion\(\)\s*\)/i;
+// Marcador explícito (comentario en cualquier parte del archivo) para lo dinámico que el detector no puede leer.
+const MARCADOR_DINAMICO = /--\s*RLS-DINAMICO:\s*\S[^\n]{9,}/;
+
 // Recibe [{nombre, sql}] ya ordenadas y devuelve {hallazgos, tablas}: `tablas` es el estado final (nombre → {rls, politica, desde}).
 export function analizar(migraciones, lineaBase = LINEA_BASE) {
   const tablas = new Map(), hallazgos = [];
@@ -110,33 +147,64 @@ export function analizar(migraciones, lineaBase = LINEA_BASE) {
           const previa = tablas.get(t);
           tablas.set(t, previa ?? {rls: false, politica: false, desde: archivo}); nuevas.add(t);
         }
+        if (/^RENAME\s+(?:COLUMN\s+)?"?\w+"?\s+TO\s+"?laboratory_id"?\s*$/i.test(resto)) {
+          tablas.set(t, tablas.get(t) ?? {rls: false, politica: false, desde: archivo}); nuevas.add(t);
+        }
         if ((m = /^RENAME\s+TO\s+([\w."]+)/i.exec(resto)) && tablas.has(t)) {tablas.set(normalizar(m[1]), tablas.get(t)); tablas.delete(t);}
         if (/ENABLE\s+ROW\s+LEVEL\s+SECURITY/i.test(resto) && tablas.has(t)) tablas.get(t).rls = true;
-        if (/(?:DISABLE|NO\s+FORCE)\s+ROW\s+LEVEL\s+SECURITY/i.test(resto) && tablas.has(t)) {
+        if (/DISABLE\s+ROW\s+LEVEL\s+SECURITY/i.test(resto) && tablas.has(t)) {
           tablas.get(t).rls = false;
           if (posterior) aviso(`${t}: DISABLE ROW LEVEL SECURITY sobre una tabla con laboratory_id`);
         }
       } else if ((m = /^DROP\s+TABLE\s+(?:IF\s+EXISTS\s+)?([\s\S]+?)(?:\s+(?:CASCADE|RESTRICT))?$/i.exec(s))) {
         for (const t of m[1].split(',')) tablas.delete(normalizar(t.trim()));
-      } else if ((m = /^CREATE\s+POLICY\s+("?rls_laboratorio"?)\s+ON\s+([\w."%]+)/i.exec(s))) {
-        if (!POLITICA_EXACTA.test(s)) aviso(`${normalizar(m[2])}: la política rls_laboratorio no es «FOR ALL TO innovatech_api USING/WITH CHECK (laboratory_id = laboratorio_sesion())»`);
+      } else if ((m = /^CREATE\s+POLICY\s+"?(\w+)"?\s+ON\s+([\w."]+)/i.exec(s))) {
+        // Cada CREATE POLICY se valida por separado.
+        const t = normalizar(m[2]), nombrePolitica = m[1].toLowerCase();
+        if (nombrePolitica !== 'rls_laboratorio') {
+          if (tablas.has(t)) aviso(`${t}: CREATE POLICY ${nombrePolitica} sobre una tabla con laboratory_id; la única política es rls_laboratorio (las permisivas se suman)`);
+        } else if (!POLITICA_EXACTA.test(s)) {
+          aviso(`${t}: la política rls_laboratorio no es «FOR ALL TO innovatech_api USING/WITH CHECK (laboratory_id = laboratorio_sesion())»`);
+        } else if (tablas.has(t)) tablas.get(t).politica = true;
+      } else if ((m = /^ALTER\s+POLICY\s+"?(\w+)"?\s+ON\s+([\w."]+)\s+([\s\S]*)$/i.exec(s))) {
         const t = normalizar(m[2]);
-        if (tablas.has(t)) tablas.get(t).politica = true;
+        if (tablas.has(t) && !(m[1].toLowerCase() === 'rls_laboratorio' && EXPRESIONES_EXACTAS.test(m[3]) && !/\bTO\b/i.test(m[3].replace(/\bTO\s+innovatech_api\b/i, '')))) {
+          aviso(`${t}: ALTER POLICY ${m[1]} sobre una tabla con laboratory_id que no deja la forma exacta (USING y WITH CHECK con laboratory_id = laboratorio_sesion(), TO innovatech_api)`);
+          if (tablas.get(t)) tablas.get(t).politica = false;
+        }
       } else if ((m = /^DROP\s+POLICY\s+(?:IF\s+EXISTS\s+)?"?rls_laboratorio"?\s+ON\s+([\w."]+)/i.exec(s))) {
         const t = normalizar(m[1]);
         if (tablas.has(t)) {tablas.get(t).politica = false; if (posterior) aviso(`${t}: DROP POLICY rls_laboratorio sobre una tabla con laboratory_id`);}
       } else if (/^DO\b/i.test(s) || /^CREATE\s+(?:OR\s+REPLACE\s+)?(?:FUNCTION|PROCEDURE)\b/i.test(s)) {
-        // Bloques DO (y funciones): las listas ARRAY[...] de los bloques que encienden RLS y crean la política, y SQL dinámico.
-        if (/ENABLE\s+ROW\s+LEVEL\s+SECURITY/i.test(s) && /CREATE\s+POLICY\s+rls_laboratorio/i.test(s)) {
-          if (!POLITICA_EXACTA.test(s)) aviso('bloque DO: la política rls_laboratorio no es «FOR ALL TO innovatech_api USING/WITH CHECK (laboratory_id = laboratorio_sesion())»');
-          for (const a of s.matchAll(/ARRAY\s*\[([^\]]*)\]/gi)) {
-            for (const t of [...a[1].matchAll(/'([a-z_][a-z0-9_]*)'/g)].map(x => x[1])) {
-              if (tablas.has(t)) {tablas.get(t).rls = true; tablas.get(t).politica = true;}
-            }
+        // Bloques DO (y funciones), ya sin comentarios. Cada CREATE POLICY del bloque se valida por separado (texto hasta la comilla o el `;`
+        // que la cierra): una exacta no tapa otra distinta.
+        const politicas = [...s.matchAll(/CREATE\s+POLICY\b/gi)].map(x => {
+          const fin = s.slice(x.index).search(/['";]/);
+          return s.slice(x.index, fin < 0 ? undefined : x.index + fin);
+        });
+        let todasExactas = politicas.length > 0;
+        for (const q of politicas) {
+          const nombrePolitica = /^CREATE\s+POLICY\s+"?(\w+)"?/i.exec(q)?.[1]?.toLowerCase();
+          if (nombrePolitica !== 'rls_laboratorio') {
+            todasExactas = false;
+            if (posterior) aviso(`bloque DO: CREATE POLICY ${nombrePolitica} dentro de un DO o una función; la única política es rls_laboratorio`);
+          } else if (!POLITICA_EXACTA.test(q)) {
+            todasExactas = false;
+            aviso('bloque DO: una política rls_laboratorio no es «FOR ALL TO innovatech_api USING/WITH CHECK (laboratory_id = laboratorio_sesion())»');
           }
         }
-        if (posterior && /CREATE\s+(?:UNLOGGED\s+)?TABLE/i.test(s) && /laboratory_id/i.test(s)) {
-          aviso('CREATE TABLE con laboratory_id dentro de un DO o una función (SQL dinámico): no se puede leer; créela con CREATE TABLE directo');
+        // Encendido en bloque: la lista de tablas es solo la que alimenta el FOREACH del bloque.
+        const foreach = /FOREACH\s+\w+\s+IN\s+ARRAY\s+ARRAY\s*\[([^\]]*)\]/i.exec(s);
+        if (todasExactas && foreach && /ENABLE\s+ROW\s+LEVEL\s+SECURITY/i.test(s)) {
+          for (const t of [...foreach[1].matchAll(/'([a-z_][a-z0-9_]*)'/g)].map(x => x[1])) {
+            if (tablas.has(t)) {tablas.get(t).rls = true; tablas.get(t).politica = true;}
+          }
+        }
+        if (posterior && !MARCADOR_DINAMICO.test(sql)) {
+          if (/CREATE\s+(?:UNLOGGED\s+)?TABLE/i.test(s) && /laboratory_id/i.test(s)) aviso('CREATE TABLE con laboratory_id dentro de un DO o una función (SQL dinámico): no se puede leer; créela con CREATE TABLE directo o declare `-- RLS-DINAMICO: motivo`');
+          if (/ADD\s+(?:COLUMN\s+)?(?:IF\s+NOT\s+EXISTS\s+)?"?laboratory_id"?\b|RENAME\s+(?:COLUMN\s+)?"?\w+"?\s+TO\s+"?laboratory_id"?\b/i.test(s)) aviso('ADD COLUMN o RENAME COLUMN laboratory_id dentro de un DO o un EXECUTE: no se puede leer; hágalo con ALTER TABLE directo o declare `-- RLS-DINAMICO: motivo`');
+          if (/DISABLE\s+ROW\s+LEVEL\s+SECURITY/i.test(s)) aviso('DISABLE ROW LEVEL SECURITY dentro de un DO o un EXECUTE: declare `-- RLS-DINAMICO: motivo` o hágalo directo');
+          if (/DROP\s+POLICY\b/i.test(s) || /ALTER\s+POLICY\b/i.test(s)) aviso('DROP POLICY o ALTER POLICY dentro de un DO o un EXECUTE: declare `-- RLS-DINAMICO: motivo` o hágalo directo');
         }
       }
     }
@@ -221,4 +289,62 @@ END LOOP; END $$;`;
   // Renombrar y borrar siguen a la tabla.
   assert.deepEqual(analizar([{nombre: '100_a.sql', sql: 'CREATE TABLE t8 (laboratory_id uuid);'}, {nombre: '101_b.sql', sql: 'DROP TABLE t8;'}], 249).hallazgos, []);
   assert.match(analizar([{nombre: '100_a.sql', sql: 'CREATE TABLE t9 (laboratory_id uuid);'}, {nombre: '101_b.sql', sql: 'ALTER TABLE t9 RENAME TO t10;'}], 249).hallazgos.join('\n'), /t10: termina sin ENABLE/);
+});
+
+test('política por sentencia: una exacta en un bloque DO no tapa otra distinta, y la lista es la del FOREACH', () => {
+  const bloque = (lista, politicas, extra = '') => `CREATE TABLE a (laboratory_id uuid NOT NULL, id uuid); CREATE TABLE b (laboratory_id uuid NOT NULL, id uuid);
+DO $$ DECLARE t text; BEGIN FOREACH t IN ARRAY ARRAY[${lista}] LOOP
+ EXECUTE format('ALTER TABLE public.%I ENABLE ROW LEVEL SECURITY', t);${politicas}${extra}
+END LOOP; END $$;`;
+  const exacta = `\n EXECUTE format('CREATE POLICY rls_laboratorio ON public.%I AS PERMISSIVE FOR ALL TO innovatech_api USING (laboratory_id = public.laboratorio_sesion()) WITH CHECK (laboratory_id = public.laboratorio_sesion())', t);`;
+  const mala = `\n EXECUTE format('CREATE POLICY rls_laboratorio ON public.%I AS PERMISSIVE FOR ALL TO innovatech_api USING (true) WITH CHECK (true)', t);`;
+  assert.deepEqual(analizar([{nombre: '250_x.sql', sql: bloque("'a','b'", exacta)}], 249).hallazgos, []);
+  const r = analizar([{nombre: '250_x.sql', sql: bloque("'a','b'", exacta + mala)}], 249).hallazgos.join('\n');
+  assert.match(r, /una política rls_laboratorio no es/);
+  assert.match(r, /a: termina sin ENABLE|a: tiene laboratory_id y la migración no hace ENABLE/);
+  // Otra ARRAY en el bloque (no la del FOREACH) no suma tablas.
+  const otra = bloque("'a'", exacta, `\n PERFORM 1 WHERE t = ANY(ARRAY['b']);`);
+  assert.match(analizar([{nombre: '250_x.sql', sql: otra}], 249).hallazgos.join('\n'), /b: tiene laboratory_id y la migración no hace ENABLE/);
+});
+
+test('los comentarios, también los de dentro de $$, no cuentan como ENABLE, DISABLE ni política', () => {
+  const comentado = `CREATE TABLE a (laboratory_id uuid NOT NULL);
+DO $$ BEGIN
+ -- ALTER TABLE a ENABLE ROW LEVEL SECURITY;
+ /* CREATE POLICY rls_laboratorio ON a FOR ALL TO innovatech_api USING (laboratory_id = laboratorio_sesion()) WITH CHECK (laboratory_id = laboratorio_sesion()); */
+ NULL;
+END $$;`;
+  assert.match(analizar([{nombre: '250_c.sql', sql: comentado}], 249).hallazgos.join('\n'), /a: tiene laboratory_id y la migración no hace ENABLE/);
+  // Un DISABLE comentado dentro de un DO no avisa.
+  assert.deepEqual(analizar([{nombre: '250_d.sql', sql: `DO $$ BEGIN -- ALTER TABLE a DISABLE ROW LEVEL SECURITY;\n NULL; END $$;`}], 249).hallazgos, []);
+});
+
+test('avisa de otra política, ALTER POLICY, RENAME COLUMN y de lo dinámico en DO/EXECUTE, salvo marcador explícito', () => {
+  const base = {nombre: '249_base.sql', sql: OK};
+  const con = sql => analizar([base, {nombre: '250_z.sql', sql}], 249).hallazgos.join('\n');
+  assert.match(con('CREATE POLICY otra ON t1 AS PERMISSIVE FOR SELECT TO innovatech_api USING (true);'), /CREATE POLICY otra sobre una tabla con laboratory_id/);
+  assert.match(con('ALTER POLICY rls_laboratorio ON t1 USING (true);'), /ALTER POLICY rls_laboratorio sobre una tabla/);
+  assert.match(con('ALTER POLICY otra ON t1 USING (laboratory_id = laboratorio_sesion()) WITH CHECK (laboratory_id = laboratorio_sesion());'), /ALTER POLICY otra/);
+  assert.equal(con('ALTER POLICY rls_laboratorio ON t1 USING (laboratory_id = laboratorio_sesion()) WITH CHECK (laboratory_id = laboratorio_sesion());'), '', 'ALTER POLICY que deja la forma exacta no avisa');
+  assert.match(con('ALTER POLICY rls_laboratorio ON t1 TO PUBLIC;'), /ALTER POLICY rls_laboratorio sobre una tabla/);
+  assert.equal(con('ALTER POLICY rls_laboratorio ON sin_lab USING (true);'), '');
+  // RENAME COLUMN … TO laboratory_id convierte la tabla en una de laboratorio.
+  const ren = analizar([{nombre: '100_a.sql', sql: 'CREATE TABLE r1 (lab uuid, id uuid);'}, {nombre: '250_r.sql', sql: 'ALTER TABLE r1 RENAME COLUMN lab TO laboratory_id;'}], 249).hallazgos.join('\n');
+  assert.match(ren, /250_r\.sql: r1: tiene laboratory_id y la migración no hace ENABLE/);
+  // Dentro de un DO o un EXECUTE.
+  const dinamicos = [
+    [`DO $$ BEGIN EXECUTE 'ALTER TABLE x ADD COLUMN laboratory_id uuid'; END $$;`, /ADD COLUMN o RENAME COLUMN laboratory_id dentro de un DO/],
+    [`DO $$ BEGIN EXECUTE 'ALTER TABLE x RENAME COLUMN a TO laboratory_id'; END $$;`, /ADD COLUMN o RENAME COLUMN laboratory_id dentro de un DO/],
+    [`DO $$ BEGIN EXECUTE 'ALTER TABLE t1 DISABLE ROW LEVEL SECURITY'; END $$;`, /DISABLE ROW LEVEL SECURITY dentro de un DO/],
+    [`DO $$ BEGIN EXECUTE 'DROP POLICY rls_laboratorio ON t1'; END $$;`, /DROP POLICY o ALTER POLICY dentro de un DO/],
+    [`DO $$ BEGIN EXECUTE 'ALTER POLICY rls_laboratorio ON t1 USING (true)'; END $$;`, /DROP POLICY o ALTER POLICY dentro de un DO/],
+    [`DO $$ BEGIN EXECUTE 'CREATE POLICY otra ON t1 FOR SELECT USING (true)'; END $$;`, /CREATE POLICY otra dentro de un DO/],
+  ];
+  for (const [sql, esperado] of dinamicos) {
+    assert.match(con(sql), esperado, sql);
+    assert.equal(con(`-- RLS-DINAMICO: migración de mantenimiento revisada a mano\n${sql.replace(/CREATE POLICY otra[^']*/, 'SELECT 1')}`), '', 'el marcador lo permite');
+  }
+  assert.match(con(`-- RLS-DINAMICO: corto\nDO $$ BEGIN EXECUTE 'ALTER TABLE t1 DISABLE ROW LEVEL SECURITY'; END $$;`), /DISABLE ROW LEVEL SECURITY dentro de un DO/);
+  // NO FORCE ya no se trata como apagado.
+  assert.equal(con('ALTER TABLE t1 NO FORCE ROW LEVEL SECURITY;'), '');
 });

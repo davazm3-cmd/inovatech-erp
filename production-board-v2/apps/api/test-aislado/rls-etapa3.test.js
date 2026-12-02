@@ -228,3 +228,37 @@ test('rls_ok de salud-cache.js acepta las tablas con la política exacta y recha
     } finally {await c.query('ROLLBACK'); c.release();}
   }
 });
+
+// Vistas: una vista corre con los privilegios de su dueño (superusuario, se salta RLS) salvo que sea `security_invoker`. Toda vista de
+// `public` que lea tablas con `laboratory_id` debe serlo, o estar en esta lista de excepciones justificadas (hoy vacía).
+const VISTAS_EXCEPCION = [];
+const LEEN_TABLAS_LAB = `SELECT DISTINCT v.oid, v.relname, v.relkind, v.reloptions FROM pg_class v
+  JOIN pg_rewrite r ON r.ev_class=v.oid JOIN pg_depend d ON d.classid='pg_rewrite'::regclass AND d.objid=r.oid AND d.refclassid='pg_class'::regclass
+  JOIN pg_class c ON c.oid=d.refobjid AND c.oid<>v.oid
+  WHERE v.relnamespace='public'::regnamespace AND v.relkind IN ('v','m') AND ${TABLAS_LAB}`;
+
+test('toda vista de public que lee tablas con laboratory_id es security_invoker (o está en la lista de excepciones justificadas)', async () => {
+  const vistas = (await owner.query(`${LEEN_TABLAS_LAB} AND v.relkind='v' ORDER BY 2`)).rows;
+  assert.ok(vistas.length > 0, 'el oráculo ve las vistas de Inventario (si no ve ninguna, dejó de funcionar)');
+  const sinInvoker = vistas.filter(v => !(v.reloptions ?? []).some(o => /^security_invoker=(true|on|1)$/i.test(o)) && !VISTAS_EXCEPCION.includes(v.relname)).map(v => v.relname);
+  assert.deepEqual(sinInvoker, [], 'una vista sin security_invoker se salta RLS: pásela a security_invoker o justifíquela en VISTAS_EXCEPCION');
+  // Las de la lista de excepciones existen (una excepción obsoleta no se queda).
+  for (const e of VISTAS_EXCEPCION) assert.ok(vistas.some(v => v.relname === e), `excepción obsoleta: ${e}`);
+  // Caso malo: una vista nueva sin security_invoker sobre una tabla con laboratory_id la detecta el mismo criterio (transacción revertida).
+  const c = await owner.connect();
+  try {
+    await c.query('BEGIN');
+    await c.query('CREATE VIEW public.vista_mala_rls AS SELECT id, laboratory_id FROM public.sites');
+    const r = (await c.query(`${LEEN_TABLAS_LAB} AND v.relkind='v' ORDER BY 2`)).rows
+      .filter(v => !(v.reloptions ?? []).some(o => /^security_invoker=(true|on|1)$/i.test(o))).map(v => v.relname);
+    assert.deepEqual(r, ['vista_mala_rls']);
+  } finally {await c.query('ROLLBACK'); c.release();}
+});
+
+test('no hay vistas materializadas con laboratory_id ni que lean tablas con laboratory_id (no pasan por RLS)', async () => {
+  const conColumna = (await owner.query(`SELECT c.relname FROM pg_class c WHERE c.relnamespace='public'::regnamespace AND c.relkind='m'
+    AND EXISTS(SELECT 1 FROM pg_attribute a WHERE a.attrelid=c.oid AND a.attname='laboratory_id' AND NOT a.attisdropped) ORDER BY 1`)).rows.map(r => r.relname);
+  assert.deepEqual(conColumna, []);
+  assert.deepEqual((await owner.query(`${LEEN_TABLAS_LAB} AND v.relkind='m' ORDER BY 2`)).rows.map(r => r.relname), []);
+  assert.deepEqual((await owner.query(`SELECT relname FROM pg_class WHERE relnamespace='public'::regnamespace AND relkind='m'`)).rows, []);
+});

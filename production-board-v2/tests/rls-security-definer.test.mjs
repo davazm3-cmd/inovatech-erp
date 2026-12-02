@@ -21,7 +21,7 @@ import {fileURLToPath} from 'node:url';
 // delimitadores de dólares dentro de la misma sentencia (el detector no la puede leer, así que falla en vez de saltarla).
 // Excepción documentada (etapa 3): `accept_user_invitation` (057) no filtra `user_identities` por laboratory_id al comprobar que la cuenta
 // (emisor, cuenta) no esté ya vinculada: una cuenta del proveedor de identidad pertenece a una sola persona de la instalación, que tiene un
-// solo laboratorio (lo quiere el índice único de identidades). Va en rls-security-definer-excepciones.json; no se redefine.
+// solo laboratorio; la unicidad es la clave primaria PRIMARY KEY(issuer,subject) de user_identities (001_capture.sql). Va en rls-security-definer-excepciones.json; no se redefine.
 const LINEA_BASE = 242;
 const RAIZ = join(dirname(fileURLToPath(import.meta.url)), '..', 'apps', 'api', 'migrations');
 const EXCEPCIONES = new Set(JSON.parse(readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'rls-security-definer-excepciones.json'), 'utf8')).funciones);
