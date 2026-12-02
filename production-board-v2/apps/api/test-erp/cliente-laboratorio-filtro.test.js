@@ -33,13 +33,21 @@ async function ordenEnProduccion(customerCode) {
 }
 
 test('clinica=independiente: el tablero de producción y la lista de órdenes solo traen al independiente, no al cliente laboratorio', async () => {
-  const codigoInd = (await owner.query("SELECT code FROM customer_profiles WHERE laboratory_id=$1 AND code LIKE 'IND-%' ORDER BY code LIMIT 1", [lab])).rows[0]?.code;
-  assert.ok(codigoInd, 'la semilla trae un cliente independiente');
-  // Cliente «laboratorio» propio (el tipo no se cambia después de crearlo), con su propio dentista.
+  const codigoInd0 = (await owner.query("SELECT code FROM customer_profiles WHERE laboratory_id=$1 AND code LIKE 'IND-%' ORDER BY code LIMIT 1", [lab])).rows[0]?.code;
+  assert.ok(codigoInd0, 'la semilla trae un cliente independiente');
+  // Cliente «laboratorio» propio (el tipo no se cambia después de crearlo), con su propio dentista. El independiente también es propio:
+  // capturarle una orden al de la semilla (IND-009, el «inactivo de 1 a 30 días» de Inteligencia) lo dejaría fuera de esa alerta en la
+  // base compartida de la suite.
   const cliLab = randomUUID(), codigoLab = `LAB-${randomUUID().slice(0, 6).toUpperCase()}`;
-  const base = (await owner.query("SELECT site_id FROM customer_profiles WHERE laboratory_id=$1 AND code=$2", [lab, codigoInd])).rows[0];
+  const cliInd = randomUUID(), codigoInd = `IND-${randomUUID().slice(0, 6).toUpperCase()}`;
+  const base = (await owner.query("SELECT site_id FROM customer_profiles WHERE laboratory_id=$1 AND code=$2", [lab, codigoInd0])).rows[0];
   await owner.query("INSERT INTO customers(laboratory_id,id,kind,display_name) VALUES($1,$2,'laboratorio','Laboratorio filtro CX-09 SINTÉTICO')", [lab, cliLab]);
   await owner.query("INSERT INTO customer_profiles(laboratory_id,customer_id,code,status,phone,email,preferred_channels,credit_days,site_id,zone_code) VALUES($1,$2,$3,'activo','+52 00 0000 9999','lab-cx09@example.invalid','{whatsapp}',15,$4,'centro')", [lab, cliLab, codigoLab, base.site_id]);
+  await owner.query("INSERT INTO customers(laboratory_id,id,kind,display_name) VALUES($1,$2,'independent_dentist','Independiente filtro CX-09 SINTÉTICO')", [lab, cliInd]);
+  await owner.query("INSERT INTO customer_profiles(laboratory_id,customer_id,code,status,phone,email,preferred_channels,credit_days,site_id,zone_code) VALUES($1,$2,$3,'activo','+52 00 0000 9998','ind-cx09@example.invalid','{whatsapp}',15,$4,'centro')", [lab, cliInd, codigoInd, base.site_id]);
+  const dentInd = randomUUID();
+  await owner.query("INSERT INTO dentists(laboratory_id,id,display_name) VALUES($1,$2,'Dr. Independiente CX-09 · SINTÉTICO')", [lab, dentInd]);
+  await owner.query('INSERT INTO customer_dentists(laboratory_id,customer_id,dentist_id) VALUES($1,$2,$3)', [lab, cliInd, dentInd]);
   const dent = randomUUID();
   await owner.query("INSERT INTO dentists(laboratory_id,id,display_name) VALUES($1,$2,'Dr. Fresadora CX-09 · SINTÉTICO')", [lab, dent]);
   await owner.query('INSERT INTO customer_dentists(laboratory_id,customer_id,dentist_id) VALUES($1,$2,$3)', [lab, cliLab, dent]);
@@ -61,7 +69,7 @@ test('clinica=independiente: el tablero de producción y la lista de órdenes so
     assert.ok((await lista({q: labo.folio})).includes(labo.folio), 'sin filtro de clínica la orden del laboratorio sí está');
     assert.ok(!(await lista({q: labo.folio, clinica: 'independiente'})).includes(labo.folio), 'con clinica=independiente no trae la orden del cliente laboratorio');
   } finally {
-    // La semilla compartida no se toca: el cliente de prueba queda inactivo.
-    await owner.query('UPDATE customers SET active=false WHERE laboratory_id=$1 AND id=$2', [lab, cliLab]);
+    // La semilla compartida no se toca: los clientes de prueba quedan inactivos.
+    await owner.query('UPDATE customers SET active=false WHERE laboratory_id=$1 AND id=ANY($2::uuid[])', [lab, [cliLab, cliInd]]);
   }
 });
