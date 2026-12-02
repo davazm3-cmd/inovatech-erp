@@ -147,7 +147,7 @@ async function revertida(fn) {
       return {
         async query(sql, params) {
           const s = typeof sql === 'string' ? sql.trim() : null;
-          if (s === 'BEGIN') {await c.query(`SAVEPOINT ${sp}`); return c.query('SET LOCAL ROLE innovatech_api');}
+          if (s === 'BEGIN') {await c.query(`SAVEPOINT ${sp}`); await c.query("SELECT set_config('innovatech.laboratory_id',$1,true)", [lab]); return c.query('SET LOCAL ROLE innovatech_api');}
           if (s === 'COMMIT') {await c.query(`RELEASE SAVEPOINT ${sp}`); return c.query('RESET ROLE');}
           if (s === 'ROLLBACK') {await c.query(`ROLLBACK TO SAVEPOINT ${sp}`); return c.query(`RELEASE SAVEPOINT ${sp}`);}
           return c.query(sql, params);
