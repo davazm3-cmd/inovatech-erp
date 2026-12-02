@@ -324,3 +324,47 @@ test('evidencia: envío entregado o inexistente se rechaza; el mensajero no la r
   await rutaPublicada([e3.shipmentId], {empleado: 'MEN-02'});
   assert.equal((await subirEvidencia(e3.shipmentId, S.mensajero)).status, 409);
 });
+
+// Seguridad (revisor-seguridad, PR #290): la propiedad y el estado del envío se comprueban ANTES de leer el cuerpo de la subida.
+// Un cuerpo de 71 MiB supera el tope de 70 MiB: si el servidor lo leyera, respondería 413; recibe 404 o 409 sin procesarlo.
+test('subida del mensajero: el envío ajeno o fuera de ruta se rechaza antes de leer el cuerpo y no crea nada', async () => {
+  const grande = Buffer.alloc(71 * 1048576, 1);
+  const subir = (id, payload) => http.raw(S.mensajero, {method: 'POST', url: `/api/v1/archivos?${new URLSearchParams({entidad: 'envio', id, nombre: 'f.png', visibilidad: 'interna', categoria: 'evidencia_entrega'})}`,
+    payload, headers: {'content-type': 'application/octet-stream', 'idempotency-key': randomUUID()}});
+  const cuenta = async id => (await owner.query("SELECT count(*)::int AS n FROM attachments WHERE laboratory_id=$1 AND entity='envio' AND entity_id=$2", [config.labId, id])).rows[0].n;
+  const ajeno = await envioListo('CLN-003');
+  await rutaPublicada([ajeno.shipmentId], {empleado: 'MEN-01'});
+  await cargar(ajeno.shipmentId);
+  const r1 = await subir(ajeno.shipmentId, grande);
+  assert.deepEqual([r1.status, r1.body?.code], [404, 'NO_ENCONTRADO']);
+  assert.equal(await cuenta(ajeno.shipmentId), 0);
+  // Propio, pero sin cargar (no está en ruta): 409 antes de leer el cuerpo.
+  const propio = await envioListo('CLN-003');
+  await rutaPublicada([propio.shipmentId], {empleado: 'MEN-02'});
+  const r2 = await subir(propio.shipmentId, grande);
+  assert.deepEqual([r2.status, r2.body?.code], [409, 'ENVIO_NO_EN_RUTA']);
+  assert.equal(await cuenta(propio.shipmentId), 0);
+  // Control: el mismo cuerpo grande sobre un envío propio en ruta sí llega a leerse (413 por el tope), así que el 404 anterior no es por tamaño.
+  await cargar(propio.shipmentId);
+  assert.equal((await subir(propio.shipmentId, grande)).status, 413);
+  assert.equal(await cuenta(propio.shipmentId), 0);
+});
+
+// Seguridad (revisor-seguridad, PR #290): la foto es de la parada (el envío) a la que se subió; no sirve para marcar otra parada.
+test('la foto de evidencia subida a la parada A no sirve para marcar «no entregado» ni entregar la parada B', async () => {
+  const a = await envioListo('CLN-003'), b = await envioListo('CLN-003');
+  await rutaPublicada([a.shipmentId, b.shipmentId], {empleado: 'MEN-02'});
+  await cargar(a.shipmentId);
+  await cargar(b.shipmentId);
+  assert.equal((await subirEvidencia(a.shipmentId, S.mensajero)).status, 201);
+  const sb = await envio(b.shipmentId);
+  const dev = await http.post(S.mensajero, `${L}/envios/${b.shipmentId}/devolucion`, {expected_revision: sb.revision, motivo: 'Clínica cerrada (prueba)'});
+  assert.deepEqual([dev.status, dev.body?.code], [409, 'EVIDENCIA_REQUERIDA']);
+  const ent = await http.post(S.mensajero, `${L}/envios/${b.shipmentId}/entrega`, {expected_revision: sb.revision, received_by: 'Recepción (prueba)'});
+  assert.deepEqual([ent.status, ent.body?.code], [409, 'EVIDENCIA_REQUERIDA']);
+  assert.equal((await envio(b.shipmentId)).status, 'en_ruta');
+  // Con su propia foto, la parada B sí se marca; la de A no se tocó.
+  assert.equal((await subirEvidencia(b.shipmentId, S.mensajero)).status, 201);
+  ok(await http.post(S.mensajero, `${L}/envios/${b.shipmentId}/devolucion`, {expected_revision: sb.revision, motivo: 'Clínica cerrada (prueba)'}));
+  assert.equal((await envio(a.shipmentId)).status, 'en_ruta');
+});

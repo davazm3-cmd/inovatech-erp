@@ -51,7 +51,7 @@ export function sinComentarios(sql) {
 
 // Devuelve {funciones, ilegibles, alter}: `ilegibles` son definiciones SECURITY DEFINER cuyo cuerpo no se pudo delimitar.
 export function analizar(sql) {
-  const funciones = [], ilegibles = [], alter = [];
+  const funciones = [], ilegibles = [], alter = [], sinRuta = [];
   const re = /CREATE\s+(?:OR\s+REPLACE\s+)?(?:FUNCTION|PROCEDURE)\s+([\w."]+)\s*\(/gi;
   let m;
   while ((m = re.exec(sql))) {
@@ -71,12 +71,15 @@ export function analizar(sql) {
     const fin = sql.indexOf(';', cierre + a[0].length);
     const cabecera = sql.slice(inicio, a.index), cola = sql.slice(cierre + a[0].length, fin < 0 ? undefined : fin);
     re.lastIndex = cierre + a[0].length;
+    if (!/SET\s+search_path/i.test(cabecera + ' ' + cola)) sinRuta.push(nombre);
     if (!/SECURITY\s+DEFINER/i.test(cabecera + ' ' + cola)) continue;
     funciones.push({nombre, cuerpo: sql.slice(abre.lastIndex, cierre)});
   }
   const reAlter = /ALTER\s+(?:FUNCTION|PROCEDURE|ROUTINE)\s+([\w."]+)\s*\([^)]*\)[^;]*?SECURITY\s+DEFINER/gi;
   while ((m = reAlter.exec(sql))) alter.push(normalizar(m[1]));
-  return {funciones, ilegibles, alter};
+  const fijadas = [], reFija = /ALTER\s+(?:FUNCTION|PROCEDURE|ROUTINE)\s+([\w."]+)\s*\([^)]*\)\s+SET\s+search_path/gi;
+  while ((m = reFija.exec(sql))) fijadas.push(normalizar(m[1]));
+  return {funciones, ilegibles, alter, sinRuta, fijadas};
 }
 export const funcionesDefiner = sql => analizar(sql).funciones;
 
@@ -157,4 +160,32 @@ CREATE FUNCTION public.h(lab uuid) RETURNS int LANGUAGE sql SECURITY INVOKER AS 
   assert.equal(avisos(decl('x')).length, 1);
   assert.equal(avisos(decl('corto')).length, 1);
   assert.equal(avisos(decl('solo calcula sobre sus argumentos')).length, 0);
+});
+
+// Seguridad (revisor-seguridad, PR #290; David, 2026-12-02): toda función (invoker o definer) creada o redefinida después de la línea base
+// fija su `search_path` en su definición (`SET search_path = pg_catalog, public, pg_temp`), o una migración posterior la fija con
+// `ALTER FUNCTION … SET search_path` (así se corrigieron las de la 246 y la 247 en la 250). Sin él, un esquema o una tabla temporal con el
+// mismo nombre puede tapar un objeto de `public`.
+export function sinSearchPath(archivos) {
+  const faltan = new Map(), fijadas = new Set();
+  for (const {nombre, sql} of archivos) {
+    const a = analizar(sql);
+    for (const n of a.sinRuta) faltan.set(n, nombre);
+    for (const n of a.fijadas) fijadas.add(n);
+  }
+  return [...faltan].filter(([n]) => !fijadas.has(n)).map(([n, f]) => `${f}: ${n} no fija search_path`);
+}
+
+test('toda función posterior a la línea base fija su search_path (en su definición o con un ALTER posterior)', () => {
+  const archivos = migraciones.filter(x => numero(x) > LINEA_BASE).map(f => ({nombre: f, sql: readFileSync(join(RAIZ, f), 'utf8')}));
+  assert.deepEqual(sinSearchPath(archivos), [], 'Fije `SET search_path = pg_catalog, public, pg_temp` en la función (o un ALTER FUNCTION posterior).');
+});
+
+test('el detector de search_path reconoce lo que debe', () => {
+  const f = (n, attr = '') => ({nombre: `250_${n}.sql`, sql: `CREATE OR REPLACE FUNCTION public.${n}(lab uuid) RETURNS int LANGUAGE sql STABLE ${attr} AS $$ SELECT 1 $$;`});
+  assert.equal(sinSearchPath([f('a')]).length, 1);
+  assert.equal(sinSearchPath([f('b', 'SET search_path = pg_catalog, public, pg_temp')]).length, 0);
+  assert.equal(sinSearchPath([f('c', 'SECURITY DEFINER')]).length, 1);
+  assert.equal(sinSearchPath([f('d'), {nombre: '251_d.sql', sql: 'ALTER FUNCTION public.d(uuid) SET search_path = pg_catalog, public, pg_temp;'}]).length, 0);
+  assert.equal(sinSearchPath([f('e'), {nombre: '251_x.sql', sql: 'ALTER FUNCTION public.otra(uuid) SET search_path = pg_catalog;'}]).length, 1);
 });
