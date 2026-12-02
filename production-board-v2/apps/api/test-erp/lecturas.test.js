@@ -1,9 +1,9 @@
 import {test, before, after} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
-import pg from 'pg';
 import {owner, sesion, nuevaApp, cliente, config} from './helpers.js';
 import {createDispatcher} from '../src/dispatcher.js';
+import {poolRuntime} from '../src/conexiones.js';
 
 // Lecturas del tablero que sustituyen datos simulados del prototipo: sesión con roles, estructura con costos según
 // permiso, unidades con último evento, registro de eventos con cursor, trazabilidad de material, catálogos técnicos,
@@ -79,6 +79,20 @@ test('registro de eventos: filtros, búsqueda y cursor estable sin duplicados', 
   const calidad = await http.get(S.coordinador, '/api/v1/produccion/eventos?tipo=calidad&limit=50');
   assert.equal(calidad.status, 200);
   assert.ok(calidad.body.items.length > 0 && calidad.body.items.every(e => ['calidad_aprobada', 'calidad_rechazada', 'regreso', 'retrabajo_iniciado', 'retrabajo_completado'].includes(e.type)));
+  // Grupos del filtro «Eventos» del Historial (SPEC-PRODUCCION RP-36): Inspección y Regresos y retrabajo, cada uno con sus tipos y
+  // con todos los de la base (hasta el límite); «calidad» sigue siendo la unión de los dos.
+  const GRUPO = {inspeccion: ['calidad_aprobada', 'calidad_rechazada'], regreso: ['regreso', 'retrabajo_iniciado', 'retrabajo_completado']};
+  for (const [grupo, tipos] of Object.entries(GRUPO)) {
+    const r = await http.get(S.coordinador, `/api/v1/produccion/eventos?tipo=${grupo}&limit=200`);
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    assert.ok(r.body.items.every(e => tipos.includes(e.type)), `${grupo}: ${JSON.stringify([...new Set(r.body.items.map(e => e.type))])}`);
+    const n = (await owner.query(`SELECT count(*)::int AS n FROM production_unit_events WHERE laboratory_id=$1 AND type=ANY($2::text[])`, [config.labId, tipos])).rows[0].n;
+    assert.ok(n > 0, `la semilla tiene eventos de ${grupo}`);
+    assert.equal(r.body.items.length, Math.min(n, 200), `${grupo}: todos sus eventos`);
+  }
+  const union = await http.get(S.coordinador, '/api/v1/produccion/eventos?tipo=calidad&limit=200');
+  const ambos = await http.get(S.coordinador, '/api/v1/produccion/eventos?tipo=inspeccion,regreso&limit=200');
+  assert.deepEqual(union.body.items.map(e => e.id), ambos.body.items.map(e => e.id), 'calidad = inspección + regresos y retrabajo');
   // Varios tipos a la vez (como pide el Historial: «Decisión» = calidad, entrega y excepción): la unión de sus eventos.
   const decisiones = await http.get(S.coordinador, '/api/v1/produccion/eventos?tipo=calidad,entrega,excepcion&limit=200');
   assert.equal(decisiones.status, 200, JSON.stringify(decisiones.body));
@@ -103,7 +117,7 @@ test('registro de eventos: filtros, búsqueda y cursor estable sin duplicados', 
 test('trazabilidad de material por UP: movimientos con lote y demanda pendiente', async () => {
   // La semilla ya procesó la demanda de sus órdenes; las que crearon otras pruebas se procesan con el consumidor real de
   // reservas (como el servidor).
-  const runtime = new pg.Pool({...config.db, max: 2});
+  const runtime = poolRuntime(config, {max: 2});
   const errores = [];
   const d = createDispatcher(runtime, config, {batch: 50, onError: e => errores.push(e)});
   await d.tick();

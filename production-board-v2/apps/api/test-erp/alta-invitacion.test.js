@@ -1,8 +1,8 @@
 import {test, before, after} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID, createHash} from 'node:crypto';
-import pg from 'pg';
 import {owner, sesion, nuevaApp, config, USERS} from './helpers.js';
+import {poolRuntime} from '../src/conexiones.js';
 
 // Alta por invitación (AUD-18; H-03, OPE-02) y entrada sin segundo factor (SEG-07, retirado el 2026-10-21), con un proveedor OIDC falso que entrega las claims
 // de cada intento (la vía con el Keycloak de desarrollo la cubre tests/erp-invitacion.e2e.mjs sobre una base --instalar).
@@ -48,7 +48,7 @@ const cookieDe = (r, nombre) => [].concat(r.headers['set-cookie'] ?? []).find(c 
 
 before(async () => {
   app = await nuevaApp({oidc: P});
-  runtime = new pg.Pool({...config.db, max: 2});
+  runtime = poolRuntime(config, {max: 2});
   for (const u of ['admin', 'tecnico', 'direccion']) S[u] = await sesion(u);
 });
 after(async () => {
@@ -257,4 +257,14 @@ test('SEG-07 · sin segundo factor para nadie: Administración, dinero y una inv
   assert.equal((await owner.query('SELECT status FROM user_invitations WHERE id=$1', [f.body.invitation_id])).rows[0].status, 'vinculada');
   const sf = (await app.inject({url: '/api/v1/session', headers: {cookie: ok.sesion}})).json();
   assert.ok(sf.lab_capabilities.includes('finanzas.leer'));
+});
+
+test('CX-09 · un cliente «laboratorio» no tiene portal: la invitación con portal se rechaza con 422 CLIENTE_SIN_PORTAL y no deja invitación', async () => {
+  const cliente = randomUUID(), email = `portal-lab-${randomUUID().slice(0, 8)}@example.invalid`;
+  await owner.query("INSERT INTO customers(laboratory_id,id,kind,display_name) VALUES($1,$2,'laboratorio','Laboratorio invitación CX-09 SINTÉTICO')", [lab, cliente]);
+  const r = await post(app, S.admin, '/api/v1/configuracion/invitaciones', {email, display_name: 'Portal laboratorio · SINTÉTICA', role_ids: [],
+    portal: {customer_id: cliente, kind: 'independent_dentist', dentist_id: null, dentist_ids: [], branch_ids: [], dentist_restricted: false, branch_restricted: false, reason: 'Prueba CX-09'}});
+  assert.equal(r.statusCode, 422, r.body);
+  assert.equal(r.json().code, 'CLIENTE_SIN_PORTAL');
+  assert.equal((await owner.query('SELECT count(*)::int AS n FROM user_invitations WHERE laboratory_id=$1 AND email=$2', [lab, email])).rows[0].n, 0);
 });

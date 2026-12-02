@@ -1,8 +1,8 @@
 import {test, before, after} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
-import pg from 'pg';
 import {owner, sesion, nuevaApp, cliente, capturarOrden, aprobarOrden, procesarEventos, config, pagosYCostos} from './helpers.js';
+import {poolRuntime} from '../src/conexiones.js';
 
 // AUD-57 (decisión de David del 2026-10-07): el costo de una orden cancelada cuenta en la fecha en que se registra, como las notas
 // de crédito (AUD-25): sale en el «costo de órdenes canceladas» de ese periodo y no cambia un periodo ya informado. Lo registrado
@@ -22,7 +22,7 @@ const CON_PAGOS = ['finanzas'];
 before(async () => {
   app = await nuevaApp();
   http = cliente(app);
-  runtime = new pg.Pool(config.db);
+  runtime = poolRuntime(config);
   for (const u of ['admin', 'finanzas', 'recepcion', 'coordinador', 'almacen', 'tecnico']) S[u] = await sesion(u);
   // DEC-5: «Pagos y costos» a Finanzas, como lo haría el administrador del laboratorio (comando real); la nómina ya la lee.
   await pagosYCostos(http, S.admin, CON_PAGOS);
@@ -232,7 +232,7 @@ test('AUD-57: lo consumido antes de la cancelación cuenta en el periodo de la c
 
   // El destajo de ese paso se registra hoy (P2), después de cancelar, con el comando real (sin cálculo de nómina: pendiente).
   const staff = (await uno("SELECT id FROM staff_members WHERE laboratory_id=$1 AND employee_code='EMP-01'", [lab])).id;
-  ok(await http.post(S.coordinador, '/api/v1/destajo/participaciones', {visita_id: visita, responsable_staff_id: staff, colaboradores: [], complejidad: null, evidencia: true,
+  ok(await http.post(S.coordinador, '/api/v1/destajo/participaciones', {visita_id: visita, staff_id: staff, complejidad: null, evidencia: true,
     completitud: 'completa', tiempo_min: 30, marcas: [], motivo: 'Prueba AUD-57: destajo registrado después de cancelar · SINTÉTICO'}), 201);
 
   const x = {p0: await rentabilidad(S.finanzas, per.p0), p1: await rentabilidad(S.finanzas, per.p1), p2: await rentabilidad(S.finanzas, per.p2)};

@@ -11,11 +11,14 @@
 // navegación desde Alertas y, con Finanzas, recepción con diferencia y conciliación con un pago en efectivo que Finanzas
 // registra con su propio comando (registrarPago, contexto con la facultad payments.manual.record).
 import assert from 'node:assert/strict';
-import {mkdirSync} from 'node:fs';
+import {mkdirSync, mkdtempSync, writeFileSync} from 'node:fs';
+import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {randomUUID} from 'node:crypto';
 import pg from 'pg';
 import {chromium} from 'playwright';
+import {abrirModulo} from './_modulos.mjs';
+import {abrirVistaProduccion} from './_produccion.mjs';
 import {cargarConfig, ownerDb} from '../apps/api/src/config.js';
 
 const config = cargarConfig();
@@ -54,13 +57,17 @@ async function login(browser, username) {
   await page.getByRole('navigation', {name: 'Módulos principales'}).waitFor();
   return {context, page};
 }
-const modulo = (page, name) => page.getByRole('navigation', {name: 'Módulos principales'}).getByRole('button', {name, exact: true});
+const modulo = (page, name) => abrirModulo(page, name);
 const tab = (page, id) => page.getByTestId(`tab-${id}`).click();
 const toast = (page, text) => page.locator('[data-sonner-toast]').filter({hasText: text}).first().waitFor();
 async function opcion(page, trigger, name) {
   await trigger.click();
   await page.getByRole('option', {name}).first().click();
 }
+// DV-1201-08: «no entregado» exige la foto de la parada; PNG mínimo válido para adjuntarla desde el diálogo.
+const PNG = Buffer.from('89504e470d0a1a0a0000000d4948445200000001000000010806000000' + '1f15c4890000000d49444154789c6360000002000154a24f5d0000000049454e44ae426082', 'hex');
+const firma = join(shots ?? mkdtempSync(join(tmpdir(), 'logistica-acciones-')), 'firma-parada.png');
+writeFileSync(firma, PNG);
 const foto = async (page, name) => { if (shots) await page.screenshot({path: join(shots, `${name}.png`), fullPage: false}); };
 const dialogo = (page) => page.getByRole('dialog');
 // Control de un campo del formulario por su etiqueta (Campo = etiqueta + control en el mismo contenedor).
@@ -88,7 +95,7 @@ try {
   // ── 1. Logística ────────────────────────────────────────────────────────────────────────────────────────────────
   const L = await login(browser, 'logistica');
   const p = L.page;
-  await modulo(p, 'Logística').click();
+  await modulo(p, 'Logística');
   const opciones = await apiGet(p, '/logistica/opciones');
   const mensajero = opciones.couriers.find((c) => c.id === opciones.my_courier_id) ?? opciones.couriers[0];
 
@@ -108,16 +115,56 @@ try {
   await p.getByTestId('recepcion-salida').click();
   const filaAcuse = p.getByTestId(`acuse-${acu.code}`);
   await filaAcuse.getByRole('button', {name: 'Devolver'}).click();
+  await dialogo(p).getByTestId('devolucion-evidencia').setInputFiles(firma);
   await dialogo(p).locator('textarea').fill('Consultorio cerrado por remodelación (prueba UI)');
   await enviar(p, 'Registrar devolución');
   const dev = await esperarFila(`SELECT s.status,s.route_id,d.status AS acuse,d.returned_count,b.status AS bulto,b.cell_id FROM logistics_shipments s
     JOIN logistics_dispatches d ON d.shipment_id=s.id JOIN logistics_packages b ON b.shipment_id=s.id WHERE s.id=$1 AND d.id=$2 AND d.status='devuelto'`, [pre.id, acu.id]);
-  assert.deepEqual(dev, {status: 'abierta', route_id: null, acuse: 'devuelto', returned_count: 1, bulto: 'sellado', cell_id: null});
+  assert.deepEqual(dev, {status: 'resguardo', route_id: null, acuse: 'devuelto', returned_count: 1, bulto: 'sellado', cell_id: null});
+  // DV-1201-07: el acuse de la devolución muestra el «Resguardo» con su causa, sus intentos y desde cuándo.
+  const avisoResguardo = filaAcuse.getByTestId('resguardo-aviso');
+  await avisoResguardo.waitFor();
+  const textoResguardo = await avisoResguardo.innerText();
+  assert.match(textoResguardo, /Resguardo/);
+  assert.match(textoResguardo, /Consultorio cerrado por remodelación \(prueba UI\)/);
+  assert.match(textoResguardo, /regresó sin entregarse 1 vez/);
+  assert.match(textoResguardo, /desde /);
+  const rg = await q1('SELECT return_attempts,resguardo_reason,resguardo_since IS NOT NULL AS desde FROM logistics_shipments WHERE id=$1', [pre.id]);
+  assert.deepEqual(rg, {return_attempts: 1, resguardo_reason: 'Consultorio cerrado por remodelación (prueba UI)', desde: true});
   await filaAcuse.getByTestId(`cerrar-${acu.code}`).click();
   await p.getByTestId('confirmar-si').click(); // H-116: confirmación antes de ejecutar
   await toast(p, `${acu.code} cerrado`);
   assert.ok((await esperarFila('SELECT closed_at FROM logistics_dispatches WHERE id=$1 AND closed_at IS NOT NULL', [acu.id])).closed_at);
-  log('BD:', pre.code, 'devuelto desde Recepción · salida (vuelve a «abierta», sin ruta, bulto sellado sin celda) y acuse', acu.code, 'cerrado');
+  log('BD:', pre.code, 'devuelto desde Recepción · salida (queda en «resguardo», sin ruta, bulto sellado sin celda) y acuse', acu.code, 'cerrado');
+
+  // LOG-04 (DV-1201-01): Calidad retiene el bulto devuelto (el panel lo marca «retenido») y después lo libera con nota; recién entonces
+  // Logística puede reabrirlo y cancelar el envío. Mientras estaba retenido, el servidor rechazó cancelarlo.
+  const revPre = await esperarFila("SELECT r.id,p.code FROM logistics_return_reviews r JOIN logistics_packages p ON p.id=r.package_id WHERE r.shipment_id=$1 AND r.status='pendiente'", [pre.id]);
+  const C = await login(browser, 'calidad');
+  await modulo(C.page, 'Producción');
+  await abrirVistaProduccion(C.page, 'no-conformidades');
+  const filaPre = C.page.getByTestId('devoluciones-por-revisar').locator('li').filter({hasText: revPre.code});
+  await filaPre.getByRole('button', {name: 'Marcar revisado'}).click();
+  await dialogo(C.page).getByRole('button', {name: 'Retener', exact: true}).click();
+  await dialogo(C.page).getByLabel('Nota de la revisión').fill('Se retiene el bulto (prueba UI)');
+  await enviar(C.page, 'Marcar revisado');
+  await esperarFila("SELECT 1 AS ok FROM logistics_return_reviews WHERE id=$1 AND outcome='retener' AND released_at IS NULL", [revPre.id]);
+  await filaPre.getByText('retenido').waitFor();
+  const T2 = await login(browser, 'tecnico');
+  await modulo(T2.page, 'Producción');
+  await abrirVistaProduccion(T2.page, 'no-conformidades');
+  const filaT2 = T2.page.getByTestId('devoluciones-por-revisar').locator('li').filter({hasText: revPre.code});
+  await filaT2.getByText('retenido').waitFor();
+  assert.equal(await filaT2.getByRole('button').count(), 0, 'sin calidad.gestionar no hay «Liberar» en el retenido');
+  await T2.context.close();
+  const bloqueo = await apiPost(p, `/logistica/envios/${pre.id}/cancelacion`, {expected_revision: (await q1('SELECT revision::text AS r FROM logistics_shipments WHERE id=$1', [pre.id])).r, motivo: 'Intento (prueba UI)'});
+  assert.equal(bloqueo.body.code, 'DEVOLUCION_RETENIDA');
+  await filaPre.getByRole('button', {name: 'Liberar', exact: true}).click();
+  await dialogo(C.page).getByLabel('Nota de la revisión').fill('Calidad libera el retenido (prueba UI)');
+  await enviar(C.page, 'Liberar');
+  await esperarFila("SELECT 1 AS ok FROM logistics_return_reviews WHERE id=$1 AND released_at IS NOT NULL AND release_note IS NOT NULL", [revPre.id]);
+  await filaPre.waitFor({state: 'detached'});
+  log('BD y UI: Calidad retuvo', revPre.code, '(el servidor rechazó cancelar el envío) y luego lo liberó con nota');
 
   // Despacho: cerrar las rutas en curso sin paradas pendientes.
   await tab(p, 'despacho');
@@ -297,13 +344,42 @@ try {
   await parada3.getByTestId(`escanear-${envio3.code}`).click();
   await esperarFila("SELECT 1 AS ok FROM logistics_shipments WHERE id=$1 AND status='en_ruta'", [envio3.id]);
   await parada3.getByRole('button', {name: 'Devolver'}).click();
+  await dialogo(p).getByTestId('devolucion-evidencia').setInputFiles(firma);
   await dialogo(p).locator('textarea').fill('No hubo acceso a la plaza comercial (prueba UI)');
   await enviar(p, 'Registrar devolución');
   const dev3 = await esperarFila(`SELECT s.status,s.route_id,d.status AS acuse,b.status AS bulto,b.cell_id FROM logistics_shipments s
     JOIN logistics_dispatches d ON d.shipment_id=s.id JOIN logistics_packages b ON b.shipment_id=s.id WHERE s.id=$1 AND b.id=$2 AND d.status='devuelto'`, [envio3.id, b3.id]);
-  assert.deepEqual(dev3, {status: 'abierta', route_id: null, acuse: 'devuelto', bulto: 'sellado', cell_id: null});
+  assert.deepEqual(dev3, {status: 'resguardo', route_id: null, acuse: 'devuelto', bulto: 'sellado', cell_id: null});
+  // DV-1201-07: el Centro muestra el «Resguardo» del envío devuelto con su causa y sus intentos.
+  await tab(p, 'centro');
+  const resguardo3 = p.getByTestId('resguardo-aviso').filter({hasText: 'No hubo acceso a la plaza comercial (prueba UI)'}).first();
+  await resguardo3.waitFor();
+  assert.match(await resguardo3.innerText(), /regresó sin entregarse 1 vez/);
   log('BD: re-despacho de', envio3.code, `(receta completa, sello SEL-UI-2, celda C-01, ruta ${ruta2.code} publicada, cargado)`,
-    'y devolución desde el Mensajero: vuelve a «abierta», sin ruta ni celda');
+    'y devolución desde el Mensajero: queda en «resguardo», sin ruta ni celda');
+
+  // LOG-04 (DV-1130-07): el bulto devuelto aparece en Producción › No conformidades › «Devueltos por Logística». Un rol sin
+  // calidad.gestionar lo ve pero no tiene el botón; Calidad lo marca revisado con nota y desaparece.
+  const pend = await esperarFila("SELECT r.id,p.code FROM logistics_return_reviews r JOIN logistics_packages p ON p.id=r.package_id WHERE r.package_id=$1 AND r.status='pendiente'", [b3.id]);
+  const T = await login(browser, 'tecnico');
+  await modulo(T.page, 'Producción');
+  await abrirVistaProduccion(T.page, 'no-conformidades');
+  const panelT = T.page.getByTestId('devoluciones-por-revisar');
+  await panelT.getByText(pend.code).waitFor();
+  assert.equal(await panelT.getByRole('button', {name: 'Marcar revisado'}).count(), 0, 'sin calidad.gestionar no hay botón');
+  await T.context.close();
+  await C.page.reload();
+  await modulo(C.page, 'Producción');
+  await abrirVistaProduccion(C.page, 'no-conformidades');
+  const fila = C.page.getByTestId('devoluciones-por-revisar').locator('li').filter({hasText: pend.code});
+  await fila.getByRole('button', {name: 'Marcar revisado'}).click();
+  await dialogo(C.page).getByRole('button', {name: 'Liberar', exact: true}).click();
+  await dialogo(C.page).getByLabel('Nota de la revisión').fill('Revisado por Calidad (prueba UI)');
+  await enviar(C.page, 'Marcar revisado');
+  await esperarFila("SELECT 1 AS ok FROM logistics_return_reviews WHERE id=$1 AND status='revisado' AND outcome='liberar' AND resolution='Revisado por Calidad (prueba UI)'", [pend.id]);
+  await fila.waitFor({state: 'detached'});
+  await C.context.close();
+  log('BD y UI: el bulto devuelto', pend.code, 'llegó a Calidad, sin botón para quien no gestiona, y desapareció al liberarlo');
 
   // Recepción · entrada: editar una recolección sin mensajero, salir a ruta y marcarla recolectada.
   const rcSin = await q1("SELECT id,code FROM logistics_pickups WHERE status='programada' AND courier_staff_id IS NULL ORDER BY pickup_number LIMIT 1");
@@ -383,7 +459,7 @@ try {
   // ── 2. Finanzas: recepción con diferencia y conciliación con un pago en efectivo ──────────────────────────────────
   const F = await login(browser, 'finanzas');
   const f = F.page;
-  await modulo(f, 'Logística').click();
+  await modulo(f, 'Logística');
   await tab(f, 'caja');
   await f.getByTestId(`recibir-${cj.folio}`).click();
   await f.getByTestId('caja-contado').fill('80.00');
@@ -405,14 +481,14 @@ try {
   const pagoId = reg.body.payment_id;
   const pago = {folio: reg.body.folio};
   await f.reload();
-  await modulo(f, 'Logística').click();
+  await modulo(f, 'Logística');
   await tab(f, 'caja');
   await f.getByTestId(`caja-${recibido.folio}`).getByRole('button', {name: 'Conciliar'}).click();
   await opcion(f, dialogo(f).getByRole('combobox'), new RegExp(pago.folio));
   await enviar(f, 'Vincular pago');
   await esperarFila("SELECT 1 AS ok FROM logistics_cash_custody WHERE id=$1 AND status='conciliado' AND payment_id=$2", [recibido.id, pagoId]);
   await f.reload();
-  await modulo(f, 'Logística').click();
+  await modulo(f, 'Logística');
   await tab(f, 'caja');
   await f.getByTestId(`caja-${recibido.folio}`).getByText(pago.folio).waitFor();
   await foto(f, 'a03-caja-conciliada');

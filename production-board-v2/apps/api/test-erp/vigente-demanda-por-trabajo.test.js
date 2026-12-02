@@ -1,7 +1,7 @@
 import {test, before, after} from 'node:test';
 import assert from 'node:assert/strict';
-import pg from 'pg';
 import {owner, sesion, nuevaApp, cliente, capturarOrden, config} from './helpers.js';
+import {poolRuntime} from '../src/conexiones.js';
 
 // 081 (volumen en CI, 2026-10-09; ERP-PENDIENTES §13.17): la demanda vigente de cada trabajo se guarda desplegada
 // (inventory_work_demand_current y sus líneas) y la escriben disparadores en la transacción que la cambia. Estas pruebas fijan:
@@ -18,7 +18,7 @@ const lab = config.labId;
 before(async () => {
   app = await nuevaApp();
   http = cliente(app);
-  runtime = new pg.Pool(config.db);
+  runtime = poolRuntime(config);
   for (const u of ['recepcion']) S[u] = await sesion(u);
 });
 after(async () => {await app.close(); await runtime.end(); await owner.end();});

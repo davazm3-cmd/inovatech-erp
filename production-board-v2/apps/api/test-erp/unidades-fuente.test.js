@@ -1,14 +1,19 @@
 import {test,after} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
-import pg from 'pg';
-import {owner,config,nuevaApp,cliente,sesion,capturarOrden} from './helpers.js';
+import {owner as ownerBase,config,nuevaApp,cliente,sesion,capturarOrden} from './helpers.js';
 import {listaUnidades,leerUnidades,sinImportesUnidades} from '../src/modulos/produccion.js';
 import {authFor} from '../src/security.js';
 import {crearLecturaTablero} from '../src/dominio/tablero-produccion.js';
 import {crearCacheLectura,congelarLectura} from '../src/dominio/salud-cache.js';
-const lab=config.labId,runtime=new pg.Pool(config.db);
-after(async()=>{await runtime.end();await owner.end();});
+import {poolRuntime,dbConLaboratorio} from '../src/conexiones.js';
+import {ownerDb} from '../src/config.js';
+import pg from 'pg';
+// Desde la 249 `health_changes`, `history_changes` y `unit_changes` tienen RLS: la caché de Salud solo reutiliza si la sesión lleva el laboratorio
+// (como el pool de la API). El propietario de esta suite lo lleva fijado; bypasea RLS igual, así que lo medido es la misma lógica de reutilización.
+const owner=new pg.Pool(dbConLaboratorio(ownerDb(config),config.labId));
+const lab=config.labId,runtime=poolRuntime(config);
+after(async()=>{await runtime.end();await owner.end();await ownerBase.end();});
 const renew=()=>owner.query("UPDATE unit_change_state SET fingerprint=public.unit_change_fingerprint() WHERE id='unidades'");
 const valid=async()=> (await owner.query('SELECT public.unit_change_valid() AS valid')).rows[0].valid;
 const read=async(cfg=config,onQuery=null)=>{

@@ -27,6 +27,7 @@ export function ordenDesdeApi(o, hoy, STATIONS, timezone) {
     customerName: o.customer_name,
     customerKind: o.customer_kind,
     clinicaId: o.customer_kind === 'clinic' ? o.customer_id : null,
+    independiente: o.customer_kind === 'independent_dentist',
     clinicaNombre: o.customer_kind === 'clinic' ? o.customer_name : null,
     work: works.map((w) => `${w.name}${Number(w.quantity) > 1 ? ` × ${Number(w.quantity)}` : ''}`).join(' + ') || '—',
     works,

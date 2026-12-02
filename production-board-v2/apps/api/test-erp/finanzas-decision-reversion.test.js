@@ -1,8 +1,8 @@
 import {test, before, after} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
-import pg from 'pg';
 import {owner, sesion, nuevaApp, cliente, capturarOrden, aprobarOrden, config} from './helpers.js';
+import {poolRuntime} from '../src/conexiones.js';
 
 // AUD-81 (decisión de David del 2026-10-08): «"Revertir decisión", con motivo: el saldo vuelve a "por decidir" (y sale otra vez de
 // vencidos y DSO). La decisión original y la reversión quedan en la bitácora. Una "se acredita" no se revierte: ya emitió su nota».
@@ -19,7 +19,7 @@ const CLIENTE = 'CLN-008';
 before(async () => {
   app = await nuevaApp();
   http = cliente(app);
-  runtime = new pg.Pool(config.db);
+  runtime = poolRuntime(config);
   for (const u of ['admin', 'finanzas', 'recepcion', 'coordinador', 'lectura']) S[u] = await sesion(u);
 });
 after(async () => {await app.close(); await runtime.end(); await owner.end();});

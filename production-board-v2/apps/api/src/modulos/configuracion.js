@@ -289,7 +289,7 @@ export async function registrar({app, pool, config}) {
   const runCommand = commandRunner(pool, config);
   const invitacionReceipt = receiptFrom({operation_id: z.string(), invitation_id: z.string(), status: z.string(), vence_en: z.string()});
   function comandoConCodigo(path, {name, schema, params: paramsSchema = z.strictObject({}), execute}) {
-    app.post(path, async (req, reply) => {
+    app.post(path, {config: {acceso: {permisos: ACCESOS}}}, async (req, reply) => {
       await preautorizar(pool, config, req, ACCESOS);
       const params = parse(paramsSchema, req.params ?? {}), body = parse(schema, req.body), key = parse(uuid, req.headers['idempotency-key']);
       let entregado = null;
@@ -338,6 +338,9 @@ export async function registrar({app, pool, config}) {
       if (body.portal) {
         if (body.role_ids.length) fail(403, 'PERMISO_PROTEGIDO', 'una cuenta del portal no recibe roles internos');
         const p = body.portal;
+        // CX-09 (David, 2026-11-30): el cliente «laboratorio» es solo una etiqueta, sin portal.
+        const tipoCliente = (await c.query('SELECT kind FROM customers WHERE laboratory_id=$1 AND id=$2', [lab, p.customer_id])).rows[0]?.kind;
+        if (tipoCliente === 'laboratorio') fail(422, 'CLIENTE_SIN_PORTAL', 'un cliente de tipo laboratorio no tiene portal');
         await controlada(() => c.query('SELECT capture_prepare_portal_invitation($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)',
           [auth.user_id,key,id,randomUUID(),p.customer_id,p.kind,p.dentist_id,p.dentist_ids,p.branch_ids,p.dentist_restricted,p.branch_restricted,p.reason]));
       }
@@ -438,7 +441,8 @@ export async function registrar({app, pool, config}) {
     },
   });
 
-  // ── Personal operativo (staff_members): personas que ejecutan trabajo; el vínculo con un usuario NO concede permisos ─
+  // ── Personal operativo (staff_members): personas que ejecutan trabajo. LOG-03: el vínculo con un usuario
+  // (user_id) ES autoridad para el mensajero (rutas y cobros de SU ruta), por eso la bitácora anota el usuario anterior y el nuevo ─
   const personalCampos = {display_name: shortText(160), position: nulo(120),
     operational_roles: z.array(z.enum(ROLES_OPERATIVOS)).max(ROLES_OPERATIVOS.length).optional().default([]),
     specialties: z.array(z.enum(ESPECIALIDADES)).max(ESPECIALIDADES.length).optional().default([]),
@@ -481,7 +485,7 @@ export async function registrar({app, pool, config}) {
         VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`, [lab, id, body.user_id, body.employee_code, body.display_name, body.position, body.operational_roles,
         body.specialties, body.site_id, body.phone, body.email]));
       await audit(c, config, {actor: auth.user_id, operation: key, module: 'configuracion', entity: 'personal', entityId: id, action: 'personal_alta',
-        data: {employee_code: body.employee_code, vinculado: Boolean(body.user_id)}});
+        data: {employee_code: body.employee_code, vinculado: Boolean(body.user_id), user_id: body.user_id}});
       return {status: 201, result: {operation_id: key, staff_id: id, revision: '1'}};
     },
   });
@@ -505,7 +509,8 @@ export async function registrar({app, pool, config}) {
       const accion = cur.active && !body.active ? 'personal_baja' : !cur.active && body.active ? 'personal_reactivado' : 'personal_actualizado';
       const next = String(Number(cur.revision) + 1);
       await audit(c, config, {actor: auth.user_id, operation: key, module: 'configuracion', entity: 'personal', entityId: params.id, action: accion,
-        data: {employee_code: cur.employee_code, campos, revision: next}});
+        data: {employee_code: cur.employee_code, campos, revision: next,
+          ...(campos.includes('user_id') ? {user_id_anterior: cur.user_id, user_id_nuevo: body.user_id} : {})}});
       return {status: 200, result: {operation_id: key, staff_id: params.id, revision: next}};
     },
   });

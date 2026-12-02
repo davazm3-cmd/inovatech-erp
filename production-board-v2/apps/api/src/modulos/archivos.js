@@ -73,8 +73,8 @@ export async function registrar({app, pool, config,options={}}) {
   // H-32 (SEG-04): sesión, permiso y CSRF ANTES de leer el cuerpo (gancho onRequest de la ruta): una petición sin sesión
   // o de otro origen recibe 401/403 sin que el servidor reciba ni guarda en memoria hasta 70 MiB. El límite de frecuencia
   // y de tamaño en el borde lo pone el proxy (docs/ERP-PRODUCCION.md §5).
-  app.post('/api/v1/archivos', {bodyLimit: MAX_BYTES, onRequest: async req => {
-    if(req.query?.entidad!=='orden')return preautorizar(pool,config,req,()=>permisosArchivo('subir'));
+  app.post('/api/v1/archivos', {config:{acceso:{sesion:'permiso de subir archivos de la entidad o contexto de la orden'}},bodyLimit: MAX_BYTES, onRequest: async req => {
+    if(req.query?.entidad!=='orden')return preautorizar(pool,config,req,()=>entidadArchivo(req.query?.entidad)?.subir??permisosArchivo('subir'));
     await preautorizar(pool,config,req,null);
     await readOnly(pool,async c=>{
       const auth=await authFor(c,config,req.cookies.innovatech_session),raw=req.headers[CONTEXT_HEADER];
@@ -99,7 +99,13 @@ export async function registrar({app, pool, config,options={}}) {
         if(access.portal&&m.visibilidad!=='compartida'&&m.visibilidad!=='comercial')throw new ApiError(403,'NO_AUTORIZADO');
         const economy=access.portal?['independent_dentist','clinic_admin'].includes(access.resolved.context.kind)&&access.resolved.context.permissions.includes('orders.economy.read'):verEconomia(auth);
         if(m.visibilidad==='comercial'&&!economy)throw new ApiError(403,'NO_AUTORIZADO');
-      }else{requireAny(auth,...definicion(m.entidad).subir);if(m.visibilidad==='comercial'&&!verEconomia(auth))throw new ApiError(403,'NO_AUTORIZADO');}
+      }else{
+        const def=definicion(m.entidad);
+        requireAny(auth,...def.subir);
+        // Una entidad puede limitar a quién del permiso le toca el registro (p. ej. el mensajero, solo su envío).
+        if(def.autorizarSubida)await def.autorizarSubida(c,config,{auth,id:m.id});
+        if(m.visibilidad==='comercial'&&!verEconomia(auth))throw new ApiError(403,'NO_AUTORIZADO');
+      }
     };
     // La foto de una orden se guarda reorientada y sin metadatos (procesarFotoCaptura): lo que se publica, en bytea o en el
     // almacenamiento externo, es el contenido preparado, con su tamaño y su huella. Se prepara una sola vez.
@@ -295,8 +301,8 @@ export async function registrar({app, pool, config,options={}}) {
     return reply.send(content);
     }catch(e){await c.query('ROLLBACK').catch(()=>{});throw e;}finally{c.release();}
   };
-  app.get('/api/v1/archivos/:id/contenido',(req,reply)=>entregarContenido(req,reply));
-  app.post('/api/v1/archivos/:id/descarga',{onRequest:req=>preautorizar(pool,config,req,null)},(req,reply)=>entregarContenido(req,reply,{csrfRequired:true}));
+  app.get('/api/v1/archivos/:id/contenido',{config:{acceso:{sesion:'quien lee la entidad del archivo (entregarContenido)'}}},(req,reply)=>entregarContenido(req,reply));
+  app.post('/api/v1/archivos/:id/descarga',{config:{acceso:{sesion:'quien lee la entidad del archivo, con CSRF'}},onRequest:req=>preautorizar(pool,config,req,null)},(req,reply)=>entregarContenido(req,reply,{csrfRequired:true}));
 
   command('/api/v1/archivos/:id/retiro', {
     name: 'retirarArchivo', params: z.strictObject({id: uuid}), permissions: null,

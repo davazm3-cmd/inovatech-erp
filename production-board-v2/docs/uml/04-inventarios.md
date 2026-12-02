@@ -70,7 +70,7 @@ flowchart LR
 ```mermaid
 flowchart TB
   subgraph web["Frontend"]
-    W1["«page» InventariosPage (22 pestañas: Resumen, Existencias, Por caducar, Movimientos, Recepción, Carga inicial, Surtido y consumo, Material entregado, Diferencias, Merma, Reservas, Recall, Unidades, Conteos, Reorden, Compras, Proveedores, Equipos, Almacén móvil, Reportes, Valor, Catálogo)"]
+    W1["«page» InventariosPage (21 pestañas: Resumen, Existencias, Movimientos, Recepción, Carga inicial, Surtido y consumo, Material entregado, Diferencias, Merma, Reservas, Recall, Unidades, Conteos, Reorden, Compras, Proveedores, Equipos, Almacén móvil, Reportes, Valor, Catálogo)"]
     W2["«page» SurtidoPanel (components/surtido)"]
     W3["«page» CuarentenaPage: Bandeja, DetalleEvento, PrepararResolucion"]
     W4["«page» RecepcionLocalPage"]
@@ -124,7 +124,7 @@ flowchart TB
 
 | Archivo | Rutas principales |
 |---|---|
-| `lecturas.js` (inventario.leer) | GET resumen, existencias, kardex, lotes, lotes/:id, articulos/:id, por-caducar, costos/procedencia, valor, reportes, catalogos |
+| `lecturas.js` (inventario.leer) | GET resumen, existencias, kardex, lotes, lotes/:id, articulos/:id, costos/procedencia, valor, reportes, catalogos |
 | `maestros.js` | almacenes (alta, edición, estado, ubicaciones), existencias/ubicacion, artículos (alta, edición, costo-referencia, estado) |
 | `operaciones.js` | transferencias; retenciones y retenciones/:id/liberacion; mermas; consumos; devoluciones; trabajos/:id/inutilizacion; consumo-up; lotes-elegibles; surtido-consumo; ordenes-surtido; reservas/:id/cancelacion, reservas/proteccion, reservas/revision; unidades-abiertas (atribucion, remanente, cierre) |
 | `conteos.js` | GET conteos, conteos/:id; POST conteos, :id/lineas, :id/envio, :id/decision, :id/cancelacion; POST conteos/movil |

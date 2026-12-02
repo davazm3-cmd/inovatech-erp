@@ -4,6 +4,7 @@ import {chromium} from 'playwright';
 import pg from 'pg';
 import {cargarConfig,ownerDb,LAB_ID} from '../apps/api/src/config.js';
 
+import {abrirModulo} from './_modulos.mjs';
 const env=process.env;
 if(!/^innovatech_erp_local_test_[a-z0-9_]{1,40}$/.test(env.ERP_DB_NAME??'')
   ||!/^302[1-9]$/.test(env.ERP_WEB_PORT??'')
@@ -28,7 +29,7 @@ async function login(browser,username){
 }
 async function usuarios(page){
  await page.goto(base+'/');
- await page.getByRole('button',{name:'Configuración',exact:true}).click();
+ await abrirModulo(page,'Configuración');
  await page.getByRole('navigation',{name:'Categorías de configuración'})
   .getByRole('button',{name:'Usuarios, roles y permisos'}).click();
  await page.getByRole('textbox',{name:'Buscar usuarios'}).waitFor();

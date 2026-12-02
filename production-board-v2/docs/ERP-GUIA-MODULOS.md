@@ -153,7 +153,7 @@ Usuarios sintéticos (Keycloak, contraseña `Sintetico-local-123!`): `admin-lab`
   compromiso, importe congelado), `order_events` (bitácora), `order_price_lines`, `order_notes`, `order_deliveries` (022).
 - Producción: `stations`, `production_lines`, `production_routes`, `route_versions`, `route_nodes`,
   `catalog_item_routing`, `production_units` (una UP por trabajo), `production_unit_events` (022).
-  El cuerpo de `POST /api/v1/produccion/unidades/:id/avance` admite `participacion` (responsable, colaboradores %,
+  El cuerpo de `POST /api/v1/produccion/unidades/:id/avance` admite `participacion` (una persona `staff_id`,
   complejidad, evidencia, completitud, tiempo) y queda en `production_unit_events.data.participacion` del evento `salida`.
 - Calidad: `quality_checklists`, `quality_inspections`, `nonconformities`, `reworks` (023).
 - Cuentas por cobrar: `charges` (cargo al aprobar la orden), `charge_credits`, `payments` (efectivo/transferencia,

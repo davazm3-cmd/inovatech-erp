@@ -12,6 +12,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import pg from 'pg';
 import {chromium} from 'playwright';
+import {abrirModulo, tieneModulo} from './_modulos.mjs';
 import {cargarConfig, ownerDb} from '../apps/api/src/config.js';
 
 const config = cargarConfig();
@@ -45,7 +46,7 @@ async function login(browser, username) {
   await page.getByRole('navigation', {name: 'Módulos principales'}).waitFor();
   return {context, page};
 }
-const modulo = (page, name) => page.getByRole('navigation', {name: 'Módulos principales'}).getByRole('button', {name, exact: true});
+const modulo = (page, name) => abrirModulo(page, name);
 const tab = (page, id) => page.getByTestId(`tab-${id}`).click();
 const toast = (page, text) => page.locator('[data-sonner-toast]').filter({hasText: text}).first().waitFor();
 async function opcion(page, trigger, name) {
@@ -69,7 +70,7 @@ try {
   // ── 1. Logística opera la salida completa de la orden OT-0022 (lista en Entrega, semilla) ─────────────────────
   const L = await login(browser, 'logistica');
   const p = L.page;
-  await modulo(p, 'Logística').click();
+  await modulo(p, 'Logística');
   await p.getByTestId('logistica-permiso').filter({hasText: 'Coordinación logística'}).waitFor();
   await p.getByTestId('resumen-logistica').getByText('Por consolidar').waitFor();
   const folio = (await q1("SELECT folio FROM order_admin WHERE order_id=(SELECT pu.order_id FROM production_units pu WHERE pu.status='lista' AND NOT EXISTS(SELECT 1 FROM logistics_shipment_units su WHERE su.unit_id=pu.id AND su.removed_at IS NULL) ORDER BY pu.unit_number LIMIT 1)")).folio;
@@ -177,7 +178,7 @@ try {
   assert.equal((await q1('SELECT status FROM logistics_cash_custody WHERE id=$1', [cash.id])).status, 'entregado');
   // Persistencia tras recargar.
   await p.reload();
-  await modulo(p, 'Logística').click();
+  await modulo(p, 'Logística');
   await tab(p, 'caja');
   await p.getByTestId(`caja-${cash.folio}`).getByText('Entregado a Finanzas').waitFor();
   log('Recarga: la caja conserva', cash.folio, 'entregado a Finanzas');
@@ -260,7 +261,7 @@ try {
   assert.equal((await q1('SELECT status FROM logistics_incidents WHERE id=$1', [incEnt.id])).status, 'resuelta');
   assert.equal((await q1('SELECT status FROM logistics_dispatches WHERE id=$1', [incEnt.dispatch_id])).status, 'en_ruta');
   await p.reload();
-  await modulo(p, 'Logística').click();
+  await modulo(p, 'Logística');
   await tab(p, 'mensajero');
   await p.getByTestId(`parada-${envInc.code}`).getByText('En ruta', {exact: true}).waitFor();
   assert.equal(await p.getByTestId(`reintentar-${incEnt.code}`).count(), 0);
@@ -274,9 +275,15 @@ try {
 
   // ── 2. Finanzas confirma el efectivo (no puede operar la logística) ──────────────────────────────────────────
   const F = await login(browser, 'finanzas');
-  await modulo(F.page, 'Logística').click();
+  await modulo(F.page, 'Logística');
   await F.page.getByTestId('logistica-permiso').filter({hasText: 'Solo lectura'}).waitFor();
   await tab(F.page, 'caja');
+  // DV-1201-06: junto al monto, Caja ve el saldo esperado de la orden y la diferencia (o «Sin saldo»); solo se muestra.
+  const sal = await q1("SELECT (SELECT coalesce(sum(ch.amount),0)::numeric(14,2)::text FROM charges ch WHERE ch.order_id=x.order_id) AS saldo,(x.order_id IS NOT NULL AND EXISTS(SELECT 1 FROM charges ch WHERE ch.order_id=x.order_id)) AS hay FROM logistics_cash_custody x WHERE x.id=$1", [cash.id]);
+  const lineaSaldo = F.page.getByTestId(`caja-saldo-${cash.folio}`);
+  await lineaSaldo.waitFor();
+  if (sal.hay) await lineaSaldo.getByText(/Saldo esperado/).waitFor(); else assert.equal((await lineaSaldo.innerText()).trim(), 'Sin saldo');
+  log('Caja: el cobro', cash.folio, 'muestra', (await lineaSaldo.innerText()).trim());
   await F.page.getByTestId(`recibir-${cash.folio}`).click();
   await F.page.getByTestId('caja-contado').fill('150.00');
   await F.page.getByRole('dialog').getByRole('button', {name: 'Confirmar'}).click();
@@ -292,7 +299,7 @@ try {
 
   // ── 3. Admin del laboratorio: configura (bloquea y desbloquea una celda vacía) ───────────────────────────────
   const A = await login(browser, 'admin-lab');
-  await modulo(A.page, 'Logística').click();
+  await modulo(A.page, 'Logística');
   await tab(A.page, 'almacen');
   const libre = (await q1(`SELECT id,code FROM logistics_cells c WHERE NOT blocked AND active AND NOT EXISTS(SELECT 1 FROM logistics_packages p WHERE p.cell_id=c.id) ORDER BY code DESC LIMIT 1`));
   await A.page.getByTestId(`celda-${libre.code}`).click();
@@ -310,7 +317,7 @@ try {
   // ── 4. Finanzas: solo lectura (logistica.leer; ve caja por finanzas.leer, sin acciones; el servidor rechaza escribir).
   // Dirección ya no sirve aquí: desde la respuesta 42 (David, 2026-10-22) tiene todos los permisos de Administración.
   const D = await login(browser, 'finanzas');
-  await modulo(D.page, 'Logística').click();
+  await modulo(D.page, 'Logística');
   await D.page.getByTestId('logistica-permiso').filter({hasText: 'Solo lectura'}).waitFor();
   await tab(D.page, 'despacho');
   assert.equal(await D.page.getByTestId('nueva-ruta').isDisabled(), true);
@@ -324,7 +331,7 @@ try {
 
   // ── 5. Técnico: sin Logística en el menú y 403 del servidor ──────────────────────────────────────────────────
   const T = await login(browser, 'tecnico');
-  assert.equal(await modulo(T.page, 'Logística').count(), 0);
+  assert.equal(await tieneModulo(T.page, 'Logística'), false);
   assert.equal((await apiGet(T.page, '/logistica/centro')).status(), 403);
   assert.equal((await apiPost(T.page, '/logistica/envios', {unit_ids: [crypto.randomUUID()]})).status(), 403);
   log('Técnico: sin módulo Logística; GET /logistica/centro → 403; POST /logistica/envios → 403');

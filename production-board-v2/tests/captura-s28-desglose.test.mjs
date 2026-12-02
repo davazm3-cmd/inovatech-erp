@@ -20,7 +20,7 @@ const acceso={canRead:true,canEdit:false};
 const html=(current,props={})=>renderToStaticMarkup(React.createElement(CotizacionCaptura,{commercialAccess:acceso,current,...props}));
 
 test('CA-090: la línea dice concepto (incluye material), dientes, unidad, cantidad × precio, origen e importe; el pie, subtotal, urgencia y total',()=>{
- const current={quote:{total:'1170.00'},lines:[linea()],works:[{work_id:'w1',work_type:'fija',subtotal:'900.00',dentist_discount_amount:'0.00',urgency_pct:'30.00',urgency_base:'900.00',urgency_amount:'270.00'}]};
+ const current={quote:{total:'1170.00'},lines:[linea()],works:[{work_id:'w1',work_type:'fija',subtotal:'900.00',urgency_pct:'30.00',urgency_base:'900.00',urgency_amount:'270.00'}]};
  const out=html(current);
  assert.match(out,/Provisional PMMA fresado \(incluye material\)/);
  assert.match(out,/<td>45, 37<\/td>/);
@@ -47,11 +47,12 @@ test('CA-090: el panel «¿Cómo se calcula?» lleva el texto fijo del tipo y el
 test('CA-099: cada línea dice su origen literal',()=>{
  assert.equal(origenLineaCaptura(linea()),'lista');
  assert.equal(origenLineaCaptura(linea({price_origin:'especial'})),'especial');
- assert.equal(origenLineaCaptura(linea({price_origin:'segmento',origin_segment_name:'Convenio',origin_segment_pct:'10.0000',origin_segment_step:'decena',origin_list_price:'450.00',unit_price:'410.00'})),'segmento (regla): Convenio, −10 % a la decena sobre lista $450.00');
- assert.equal(origenLineaCaptura(linea({price_origin:'segmento_excepcion',origin_segment_name:'Convenio'})),'segmento (excepción): Convenio');
+ // David 2026-11-27: los segmentos se retiraron; un origen histórico de segmento ya no se describe.
+ assert.equal(origenLineaCaptura(linea({price_origin:'segmento',origin_segment_name:'Convenio'})),'origen anterior (retirado)');
+ assert.equal(origenLineaCaptura(linea({price_origin:'segmento_excepcion'})),'origen anterior (retirado)');
+ // Con precio y sin origen no se rotula «sin precio».
+ assert.equal(origenLineaCaptura(linea({price_origin:null})),'');
  assert.equal(origenLineaCaptura(linea({price_status:'sin_precio',price_origin:null,unit_price:null})),'sin precio');
- const out=html({quote:{total:null},lines:[linea({price_origin:'segmento',origin_segment_name:'Convenio',origin_segment_pct:'10.0000',origin_segment_step:'decena',origin_list_price:'450.00'})],works:[]});
- assert.match(out,/segmento \(regla\): Convenio, −10 % a la decena sobre lista \$450\.00/);
 });
 
 test('CA-102 y CA-103: sin precio, sin cargo, incluido y sin cotizar; nunca $0.00 para lo que no tiene precio',()=>{

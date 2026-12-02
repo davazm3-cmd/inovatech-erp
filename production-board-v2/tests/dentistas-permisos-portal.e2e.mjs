@@ -6,6 +6,7 @@
 import {test, before, after} from 'node:test';
 import assert from 'node:assert/strict';
 import {chromium} from 'playwright';
+import {esperarModulo} from './_modulos.mjs';
 import {PASSWORD_SINTETICA} from '../apps/api/src/semillas/identidades.js';
 
 const env = process.env;
@@ -74,7 +75,7 @@ async function comprobarCerrado(page, dlg, contenedor, errores) {
   assert.equal(await page.getByText('Unexpected Application Error').count(), 0, 'el portal no se cae');
   assert.deepEqual(errores, [], 'sin errores de la página');
   if (await contenedor.isVisible()) return; // el clic fuera cierra también el contenedor (es otro modal): basta con que el portal siga en pie
-  await page.locator('nav[aria-label="Módulos principales"]').getByRole('button', {name: 'Dentistas', exact: true}).waitFor();
+  await esperarModulo(page, 'Dentistas');
 }
 
 for (const entrada of ['ficha', 'vista previa']) {

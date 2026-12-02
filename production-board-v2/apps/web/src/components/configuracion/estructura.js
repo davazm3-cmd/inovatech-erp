@@ -68,7 +68,7 @@ const VIGENTE_DESDE = {
   microcopy: 'Cada participación usa la versión con la fecha más reciente que no supere la de su trabajo: con la misma fecha corriges la versión vigente; con una fecha posterior programas el cambio. Lo aprobado o pagado no cambia; un periodo abierto ya calculado pide recalcular.',
   aplica: 'Lo aplica el cálculo de destajo según la fecha del trabajo.',
 };
-const ESTADOS_CLIENTE = [['prospecto', 'Prospecto'], ['activo', 'Activa'], ['suspendido', 'Suspendida'], ['inactivo', 'Inactiva']];
+const ESTADOS_CLIENTE = [['prospecto', 'Prospecto'], ['activo', 'Activa'], ['suspendido', 'Suspendida'], ['inactivo', 'Baja']];
 
 // Permiso de lectura de las vistas (espejo de cada API; solo decide qué se muestra: el servidor vuelve a autorizar).
 const LEER_CFG = ['configuracion.leer'];
@@ -129,7 +129,7 @@ export const CATEGORIAS = [
   ...CAPTURA_CATEGORIAS,
   {
     id: 'mi-cuenta', label: 'Mi cuenta', icon: 'UserRound',
-    description: 'Tu perfil, preferencias personales y sesión dentro del laboratorio.',
+    description: 'Tu perfil y tu sesión dentro del laboratorio.',
     sections: [{ id: 'mi-cuenta', kind: 'vista', view: 'mi-cuenta', plain: true }],
   },
   {
@@ -197,7 +197,7 @@ export const CATEGORIAS = [
         datosLaboratorio: { texto: 'A quién se le permite pedir urgencia lo decide el laboratorio: nada viene encendido. Mientras no la encienda para un cliente, la casilla «Urgente» no se ofrece en sus órdenes.' },
       },
       { id: 'roles', kind: 'vista', view: 'roles', leer: LEER_ACCESOS, title: 'Roles y permisos', description: 'Qué puede ver y hacer cada rol, módulo por módulo, y quién lo tiene.',
-        datosLaboratorio: { texto: 'Quién revisa técnicamente las diferencias de material y quién libera material en cuarentena lo decide el laboratorio: asigna «Revisión técnica de diferencias de material» y «Liberar material» a los roles que correspondan. Quién ve pagos y costos (destajo, nómina y costos internos) lo decide el administrador del laboratorio con el rol «Pagos y costos»: de fábrica solo lo tiene Recepción; quíteselo o dáselo a otro usuario, incluidos supervisores de estación.', mientras: 'nadie puede confirmar diferencias en revisión ni liberar material retenido.' },
+        datosLaboratorio: { texto: 'Quién revisa técnicamente las diferencias de material y quién libera material en cuarentena lo decide el laboratorio: asigna «Revisión técnica de diferencias de material» y «Liberar material» a los roles que correspondan. Quién ve pagos y costos (destajo, nómina y costos internos) lo decide el administrador del laboratorio con el rol «Pagos y costos»: de fábrica Dirección trae esos permisos; el administrador decide quién más tiene el rol «Pagos y costos», incluidos supervisores de estación.', mientras: 'nadie puede confirmar diferencias en revisión ni liberar material retenido.' },
       },
       {
         id: 'politica-acceso', kind: 'ambito', scope: 'accesos.politica', title: 'Política de acceso',
@@ -231,7 +231,7 @@ export const CATEGORIAS = [
       {
         id: 'estados-clinica', kind: 'ambito', scope: 'clientes.estados', title: 'Estados de clínica', layout: 'tarjetas',
         description: 'Ciclo de vida comercial de un cliente y su efecto al aprobar órdenes. El estado de cada cliente se asigna en Dentistas.',
-        fields: [['prospecto', 'Prospecto'], ['activo', 'Activa'], ['suspendido', 'Suspendida'], ['inactivo', 'Inactiva']].map(([id, label]) => ({
+        fields: [['prospecto', 'Prospecto'], ['activo', 'Activa'], ['suspendido', 'Suspendida'], ['inactivo', 'Baja']].map(([id, label]) => ({
           id, type: 'grupo', label,
           fields: [
             { id: 'descripcion', type: 'text', label: 'Descripción', max: 200, required: true },
@@ -359,32 +359,32 @@ export const CATEGORIAS = [
         ],
       },
       {
-        id: 'restricciones', kind: 'ambito', scope: 'produccion.restricciones', title: 'Restricción y saturación',
-        description: 'Pesos del índice de restricción, umbrales de saturación y meta de entregas a tiempo.',
+        id: 'restricciones', kind: 'ambito', scope: 'produccion.restricciones', title: 'Cuello de botella y saturación',
+        description: 'Pesos del índice de cuello de botella, umbrales de saturación y meta de entregas a tiempo.',
         fields: [
-          { id: 'pesos', type: 'grupo', label: 'Pesos del índice de restricción (%)', fields: [['utilizacion', 'Utilización'], ['espera', 'Espera'], ['wip', 'Trabajo en proceso'], ['riesgo', 'Riesgo']].map(([id, label]) => ({ id, type: 'decimal', label, min: 0, max: 100, step: 1 })) },
+          { id: 'pesos', type: 'grupo', label: 'Pesos del índice de cuello de botella (%)', fields: [['utilizacion', 'Utilización'], ['espera', 'Espera'], ['wip', 'Trabajo en proceso'], ['riesgo', 'Riesgo']].map(([id, label]) => ({ id, type: 'decimal', label, min: 0, max: 100, step: 1 })) },
           { id: 'saturacion', type: 'grupo', label: 'Umbrales de saturación (%)', fields: [['normal', 'Normal'], ['alta', 'Alta'], ['saturada', 'Saturada']].map(([id, label]) => ({ id, type: 'int', label, min: 0, max: 1000 })) },
           { id: 'meta_otd', type: 'decimal', label: 'Meta de entregas a tiempo (%)', min: 0, max: 100, step: 0.5 },
         ],
       },
       {
         id: 'costos', kind: 'ambito', scope: 'produccion.costos', title: 'Costos de referencia del flujo',
-        description: 'Estimaciones operativas para el costo de demora, de espera, de retrabajo y de la restricción (no es contabilidad). Pesos MXN.',
+        description: 'Estimaciones operativas para el costo de demora, de espera, de retrabajo y del cuello de botella (no es contabilidad). Pesos MXN.',
         fields: [
           { id: 'costo_demora_up_dia', type: 'decimal', label: 'Costo de demora por UP y día', min: 0, max: 10000000, prefijo: '$', aplica: 'Lo usan los indicadores de Producción (costo de demora).' },
           { id: 'costo_hora_espera_wip', type: 'decimal', label: 'Costo por hora de espera del trabajo en proceso', min: 0, max: 10000000, prefijo: '$' },
           { id: 'margen_promedio_up', type: 'decimal', label: 'Margen promedio por UP', min: 0, max: 10000000, prefijo: '$' },
           { id: 'costo_retrabajo_up', type: 'decimal', label: 'Costo de retrabajo por UP', min: 0, max: 10000000, prefijo: '$' },
-          { id: 'costo_hora_restriccion', type: 'decimal', label: 'Costo por hora de la restricción', min: 0, max: 10000000, prefijo: '$' },
+          { id: 'costo_hora_restriccion', type: 'decimal', label: 'Costo por hora del cuello de botella', min: 0, max: 10000000, prefijo: '$' },
         ],
       },
       {
-        id: 'acciones-restriccion', kind: 'ambito', scope: 'produccion.acciones_restriccion', fuentes: ['estaciones'], title: 'Acciones sugeridas por restricción',
-        description: 'Qué proponer cuando una estación es la restricción (elevar, explotar o subordinar). El sistema solo las sugiere; no las ejecuta.',
+        id: 'acciones-restriccion', kind: 'ambito', scope: 'produccion.acciones_restriccion', fuentes: ['estaciones'], title: 'Acciones sugeridas por cuello de botella',
+        description: 'Qué proponer cuando una estación es el cuello de botella (elevar, explotar o subordinar). El sistema solo las sugiere; no las ejecuta.',
         fields: [
           {
             id: 'estaciones', type: 'registro', label: 'Acciones por estación', keyLabel: 'Estación', keyPattern: ESTACION, keyOptions: opcionesEstaciones,
-            aplica: 'Las muestra Producción cuando la estación es la restricción.',
+            aplica: 'Las muestra Producción cuando la estación es el cuello de botella.',
             value: {
               type: 'lista', agregar: 'Agregar acción', max: 10, vacio: 'Sin acciones para esta estación.', etiquetaFila: (f) => f.accion,
               fields: [
@@ -410,7 +410,6 @@ export const CATEGORIAS = [
       {
         id: 'tarifas-destajo', kind: 'ambito', scope: 'destajo.tarifas', fuentes: ['destajo'], title: 'Tarifas por destajo',
         description: 'Tarifa por unidad (pieza) según estación y línea, con excepción opcional por nodo de ruta. Pesos MXN.',
-        nota: 'La tarifa de colaborador es de referencia: mientras el reparto entre colaboradores sea por porcentaje (decisión pendiente) no interviene en el cálculo.',
         fields: [
           VIGENTE_DESDE,
           {
@@ -423,27 +422,24 @@ export const CATEGORIAS = [
               { id: 'estacion', type: 'select', label: 'Estación', options: opcionesEstaciones },
               { id: 'linea', type: 'select', label: 'Línea', options: opcionesLineas },
               { id: 'nodo', type: 'select', label: 'Nodo de ruta', nullable: true, nullLabel: 'Toda la estación', options: nodosDeFila },
-              { id: 'responsable', type: 'texto-num', label: 'Responsable ($/ud)', ...FORMATO.dinero },
-              { id: 'colaborador', type: 'texto-num', label: 'Colaborador ($/ud)', nullable: true, nullLabel: 'Sin tarifa', ...FORMATO.dinero },
+              { id: 'tarifa', type: 'texto-num', label: 'Tarifa ($/ud)', ...FORMATO.dinero },
             ],
           },
         ],
       },
       {
         id: 'reglas-especialidad', kind: 'ambito', scope: 'destajo.reglas_especialidad', fuentes: ['destajo'], title: 'Reglas por especialidad',
-        description: 'Multiplicadores de complejidad sobre la tarifa base y porcentaje predeterminado de colaborador, generales y por línea.',
+        description: 'Multiplicadores de complejidad sobre la tarifa base, generales y por línea.',
         fields: [
           VIGENTE_DESDE,
           { id: 'complejidad_por_defecto', type: 'select', label: 'Complejidad cuando no se indica', options: COMPLEJIDADES, microcopy: 'Se usa si la participación no registra la complejidad del caso.' },
           { id: 'multiplicadores', type: 'grupo', label: 'Multiplicadores de complejidad', microcopy: 'Se aplican sobre la tarifa base según el nivel del caso.', fields: COMPLEJIDADES.map((o) => ({ id: o.value, type: 'texto-num', label: o.label, ...FORMATO.factor })) },
-          { id: 'porcentaje_colaborador_default', type: 'texto-num', label: 'Porcentaje predeterminado de colaborador', microcopy: '% del pago de la estación que recibe un colaborador sin porcentaje explícito.', ...FORMATO.porcentaje, aplica: 'Lo propone el servidor al registrar una participación con colaboradores.' },
           {
             id: 'por_linea', type: 'registro', label: 'Ajustes por línea (opcionales)', keyLabel: 'Línea', keyPattern: ESTACION, keyOptions: opcionesLineas, vacio: 'Todas las líneas usan los valores generales.',
-            microcopy: 'Solo si una línea necesita multiplicadores o porcentaje propios; lo no definido usa el valor general.',
+            microcopy: 'Solo si una línea necesita multiplicadores propios; lo no definido usa el valor general.',
             value: {
               type: 'grupo', fields: [
                 { id: 'multiplicadores', type: 'grupo', label: 'Multiplicadores propios', opcional: true, fields: COMPLEJIDADES.map((o) => ({ id: o.value, type: 'texto-num', label: o.label, ...FORMATO.factor })) },
-                { id: 'porcentaje_colaborador_default', type: 'texto-num', label: '% de colaborador propio', opcional: true, ...FORMATO.porcentaje },
               ],
             },
           },
@@ -461,8 +457,8 @@ export const CATEGORIAS = [
         ],
       },
       {
-        id: 'reglas-empleado', kind: 'ambito', scope: 'destajo.reglas_empleado', fuentes: ['destajo'], title: 'Reglas por empleado / rol',
-        description: 'Dónde puede ser responsable cada persona y su complejidad habitual. No es un permiso de acceso al panel.',
+        id: 'reglas-empleado', kind: 'ambito', scope: 'destajo.reglas_empleado', fuentes: ['destajo'], title: 'Reglas por empleado',
+        description: 'En qué estaciones puede trabajar cada persona y su complejidad habitual. No es un permiso de acceso al panel.',
         fields: [
           { id: 'aplicacion', type: 'select', label: 'Si alguien queda fuera de su regla', options: opciones([['advertir', 'Advertir al registrar'], ['bloquear', 'Bloquear el registro']]), aplica: 'Lo aplica el servidor al registrar o corregir una participación.' },
           {
@@ -471,17 +467,16 @@ export const CATEGORIAS = [
             etiquetaFila: (f, ctx) => ctx.catalogos?.personal?.find((p) => p.id === f.staff_id)?.display_name || null,
             fields: [
               { id: 'staff_id', type: 'select', label: 'Persona', options: opcionesPersonal },
-              { id: 'rol', type: 'select', label: 'Rol de destajo', options: opciones([['responsable', 'Responsable'], ['colaborador', 'Colaborador']]) },
               { id: 'complejidad_base', type: 'select', label: 'Complejidad base', nullable: true, nullLabel: 'Sin complejidad base', options: COMPLEJIDADES },
-              { id: 'estaciones', type: 'multi', label: 'Estaciones donde puede ser responsable', max: 30, options: opcionesEstaciones },
+              { id: 'estaciones', type: 'multi', label: 'Estaciones donde puede trabajar', max: 30, options: opcionesEstaciones },
             ],
           },
         ],
       },
       {
-        id: 'ajustes-destajo', kind: 'ambito', scope: 'destajo.ajustes', title: 'Bonos y penalizaciones',
-        description: 'Porcentajes sobre el monto de cada línea de pago cuando se cumple una condición registrada. Finanzas los respeta al aprobar.',
-        nota: 'Las condiciones son hechos registrados (prioridad de la orden o marcas de la participación). Su imputación automática desde Calidad está pendiente.',
+        id: 'ajustes-destajo', kind: 'ambito', scope: 'destajo.ajustes', title: 'Penalizaciones',
+        description: 'Porcentajes que se descuentan del monto de una línea de pago cuando se cumple una condición registrada. Finanzas los respeta al aprobar.',
+        nota: 'El laboratorio no paga bonos de producción (PAG-01). Las penalizaciones siguen sin confirmar por el laboratorio y vienen apagadas; sus condiciones son hechos registrados (marcas de la participación).',
         fields: [
           VIGENTE_DESDE,
           {
@@ -491,10 +486,9 @@ export const CATEGORIAS = [
             fields: [
               { id: 'codigo', type: 'text', label: 'Clave', max: 41, required: true, pattern: /^[a-z][a-z0-9-]{1,40}$/, patternHint: 'Minúsculas, números y guiones (2 a 41).' },
               { id: 'etiqueta', type: 'text', label: 'Nombre', max: 120, required: true },
-              { id: 'tipo', type: 'select', label: 'Tipo', options: opciones([['bono', 'Bono'], ['penalizacion', 'Penalización']]) },
-              { id: 'condicion', type: 'select', label: 'Condición', options: opciones([['prioridad_alta', 'Orden de prioridad alta'], ['marca_bono_calidad', 'Marca de bono de calidad'], ['marca_penalizacion_retrabajo', 'Marca de retrabajo imputable'], ['marca_penalizacion_nc', 'Marca de no conformidad imputable'], ['repeticion', 'Reproceso de estación']]) },
+              { id: 'tipo', type: 'const', valor: 'penalizacion', label: 'Tipo', constHint: 'Fijo: penalización (el laboratorio no paga bonos).' },
+              { id: 'condicion', type: 'select', label: 'Condición', options: opciones([['prioridad_alta', 'Orden de prioridad alta'], ['marca_penalizacion_retrabajo', 'Marca de retrabajo imputable'], ['marca_penalizacion_nc', 'Marca de no conformidad imputable'], ['repeticion', 'Reproceso de estación']]) },
               { id: 'porcentaje', type: 'texto-num', label: 'Porcentaje', ...FORMATO.porcentaje },
-              { id: 'aplica_a', type: 'select', label: 'Aplica a', options: opciones([['todos', 'Todos'], ['responsable', 'Responsable'], ['colaboradores', 'Colaboradores']]) },
               { id: 'activo', type: 'toggle', label: 'Activa' },
               { id: 'descripcion', type: 'text', label: 'Descripción', max: 300, nullable: true, ancho: true },
             ],
@@ -599,12 +593,9 @@ export const CATEGORIAS = [
       {
         id: 'caducidad', kind: 'ambito', scope: 'inventario.caducidad', fuentes: ['inventario'], title: 'Caducidad de lotes',
         datosLaboratorio: { texto: 'Qué categorías de artículos no caducan lo decide el laboratorio.', mientras: 'toda recepción exige fecha de caducidad.' },
-        description: 'Cuándo un lote se considera por caducar y cuándo es crítico (días antes del vencimiento, con la fecha del laboratorio).',
+        description: 'Qué categorías de artículos no piden fecha de caducidad al recibir un lote. El material no caduca: no hay aviso de caducidad.',
         nota: 'El control por lotes y caducidades es obligatorio en la recepción y las existencias nunca pueden ser negativas: no son ajustes configurables.',
         fields: [
-          { id: 'ventana_dias', type: 'int', label: 'Ventana «por caducar» (días)', min: 1, max: 730, afecta: 'inventarios', microcopy: 'Lotes con existencia que vencen dentro de estos días se marcan por caducar.', aplica: 'Lo aplica Inventarios en existencias, lotes y caducidades.' },
-          { id: 'umbral_critico_dias', type: 'int', label: 'Umbral crítico (días)', min: 0, max: 365, microcopy: 'Días antes del vencimiento desde los que el lote es crítico. No puede superar la ventana.',
-            validar: (p) => (Number.isInteger(p.ventana_dias) && Number.isInteger(p.umbral_critico_dias) && p.umbral_critico_dias > p.ventana_dias ? 'No puede superar la ventana «por caducar».' : null) },
           // D18 (David, 2026-10-04): «no caduca» explícito por categoría, distinto de «sin dato».
           { id: 'categorias_sin_caducidad', type: 'multi', label: 'Categorías que no caducan', max: 100, options: opcionesCategoriasInventario, afecta: 'inventarios',
             microcopy: 'Sus lotes pueden recibirse sin fecha y quedan «no caduca». Las demás categorías siguen exigiendo la fecha de caducidad.',
@@ -768,6 +759,14 @@ export const CATEGORIAS = [
         ],
       },
       {
+        id: 'resguardo-logistica', kind: 'ambito', scope: 'logistica.resguardo', title: 'Aviso de Resguardo',
+        description: 'Cuántas horas hábiles puede estar un envío en Resguardo antes de avisar a Logística y a la jefa de producción. De fábrica son 48.',
+        fields: [
+          { id: 'umbral_horas', type: 'int', label: 'Horas hábiles en Resguardo antes del aviso', min: 1, max: 8760, inicial: 48,
+            microcopy: 'Solo cuentan las horas dentro del horario de trabajo, en días laborables y no feriados del Calendario laboral (Captura de órdenes). Sin ese calendario y su horario, el aviso no se manda.' },
+        ],
+      },
+      {
         id: 'alertas-logistica', kind: 'ambito', scope: 'logistica.alertas', title: 'Umbrales de alertas logísticas',
         description: 'Cuándo se avisa de bultos, rutas, efectivo y recolecciones pendientes.',
         fields: [
@@ -877,7 +876,6 @@ export const CATEGORIAS = [
           { id: 'periodo_default', type: 'select', label: 'Periodo por defecto', afecta: 'inteligencia-negocios', options: opciones(PERIODOS_BI), microcopy: 'Periodo con el que abre el tablero; cada usuario puede cambiarlo.', aplica: 'Lo usa Inteligencia al abrir el tablero.' },
           { id: 'ventana_clientes_activos_dias', type: 'int', label: 'Ventana de clientes activos (días)', min: 7, max: 730, microcopy: 'Un cliente es activo si tiene al menos una orden dentro de esta ventana.' },
           { id: 'muestra_minima', type: 'int', label: 'Muestra mínima por estación (pasos)', min: 1, max: 1000, microcopy: 'Por debajo de estos pasos, la calidad de una estación se presenta como muestra insuficiente.' },
-          { id: 'dias_por_caducar', type: 'int', label: 'Lotes por caducar (días)', min: 1, max: 730, microcopy: 'Ventana del indicador de Inteligencia; Inventarios usa la suya en «Caducidad de lotes».' },
           { id: 'semanas_base_pronostico', type: 'int', label: 'Semanas base del pronóstico', min: 1, max: 26, microcopy: 'Semanas completas que promedia el pronóstico semanal de producción.' },
           { id: 'cobertura_minima_pct', type: 'decimal', label: 'Cobertura mínima del dato (%)', min: 0, max: 100, step: 1, sufijo: '%', microcopy: 'Por debajo de esta cobertura, una fuente se marca en advertencia en «Salud del dato».' },
           {
@@ -1096,6 +1094,8 @@ export const AVISOS = {
   'logistica.entrega_atrasada': 'Entrega atrasada',
   'logistica.bulto_sin_custodio': 'Bulto sin custodio',
   'logistica.bulto_sin_acuse': 'Bulto en ruta sin acuse',
+  'logistica.resguardo_48h': 'Envío en resguardo más allá de su plazo (Logística)',
+  'logistica.resguardo_48h_produccion': 'Envío en resguardo más allá de su plazo (jefa de producción)',
   'logistica.recoleccion_sin_vincular': 'Recolección sin vincular',
   'logistica.efectivo_sin_entregar': 'Efectivo sin entregar',
   'logistica.caja_diferencia': 'Diferencia de caja',

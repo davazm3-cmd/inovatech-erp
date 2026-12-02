@@ -23,7 +23,7 @@ before(async () => {
   app = await nuevaApp();
   http = cliente(app);
   for (const u of ['admin', 'coordinador', 'tecnico', 'calidad', 'recepcion', 'logistica', 'almacen', 'direccion']) S[u] = await sesion(u);
-  // DEC-5: de fábrica solo Recepción ve pagos y costos; estas pruebas usan los perfiles a los que el administrador del laboratorio
+  // DEC-5: en la semilla de desarrollo solo el usuario recepcion tiene el rol «Pagos y costos»; estas pruebas usan los perfiles a los que el administrador del laboratorio
   // se lo daría (comando real). Los valores de fábrica se prueban en pagos-costos.test.js.
   await pagosYCostos(http, S.admin, CON_PAGOS);
 });
@@ -88,23 +88,20 @@ test('costos: valuación, rotación y consumo solo con inventario.costos; ventas
   assert.equal(si.proveedores.estado, 'restringido');
 });
 
-test('Destajo: participaciones y personas cuadran con consultas independientes; reparto 100 − Σ colaboradores; permisos por persona', async () => {
+test('Destajo: participaciones y personas cuadran con consultas independientes; una persona por participación (CX-08); permisos por persona', async () => {
   // DEC-5: por persona lo ve quien tiene «Pagos y costos»; aquí el administrador se lo da a Coordinación solo para esta prueba.
   await pagosYCostos(http, S.admin, ['coordinador']);
   const b = ok(await http.get(S.coordinador, '/api/v1/inteligencia/productividad?periodo=90d'));
   const desde = b.periodo.desde;
-  const VIG = `WITH v AS (SELECT p.id,p.unit_id,v.responsible_staff_id,v.collaborators FROM piecework_participations p
+  const VIG = `WITH v AS (SELECT p.id,p.unit_id,v.responsible_staff_id FROM piecework_participations p
       JOIN piecework_participation_versions v ON (v.laboratory_id,v.participation_id,v.revision)=(p.laboratory_id,p.id,p.revision)
       WHERE p.laboratory_id=$1 AND NOT v.voided AND p.work_at>=($2::date::timestamp AT TIME ZONE $3))`;
   const x = await uno(`${VIG} SELECT count(*)::text AS n FROM v`, [lab, desde, tz]);
   assert.equal(kpi(b.kpis, 'productividad.participaciones').valor, x.n);
-  const pe = await uno(`${VIG} SELECT count(DISTINCT s)::text AS n FROM (SELECT responsible_staff_id AS s FROM v
-    UNION SELECT (c->>'staff_id')::uuid FROM v,jsonb_array_elements(v.collaborators) c) t`, [lab, desde, tz]);
+  const pe = await uno(`${VIG} SELECT count(DISTINCT responsible_staff_id)::text AS n FROM v`, [lab, desde, tz]);
   assert.equal(kpi(b.kpis, 'productividad.personas_activas').valor, pe.n);
-  // Reparto por persona calculado aparte (otra formulación: suma de porcentajes por fila expandida).
-  const reparto = await q(`${VIG} SELECT s AS staff_id,round(sum(pct)/100,2)::text AS eq,count(*)::int AS n,count(DISTINCT unit_id)::int AS ups FROM (
-      SELECT v.responsible_staff_id AS s,v.unit_id,100-coalesce((SELECT sum((c->>'percent')::numeric) FROM jsonb_array_elements(v.collaborators) c),0) AS pct FROM v
-      UNION ALL SELECT (c->>'staff_id')::uuid,v.unit_id,(c->>'percent')::numeric FROM v,jsonb_array_elements(v.collaborators) c) t GROUP BY s`, [lab, desde, tz]);
+  // Conteo por persona calculado aparte: cada participación vale un paso completo de quien trabajó.
+  const reparto = await q(`${VIG} SELECT responsible_staff_id AS staff_id,count(*)::numeric(12,2)::text AS eq,count(*)::int AS n,count(DISTINCT unit_id)::int AS ups FROM v GROUP BY responsible_staff_id`, [lab, desde, tz]);
   assert.equal(b.por_persona.estado, 'ok');
   assert.equal(b.por_persona.items.length, reparto.length);
   for (const r of reparto) {
@@ -114,13 +111,10 @@ test('Destajo: participaciones y personas cuadran con consultas independientes; 
     assert.equal(p.participaciones, r.n);
     assert.equal(p.ups, r.ups);
   }
-  // La semilla de Destajo corrige una participación reciente con un colaborador al 30 %: aparece como colaborador.
-  const colab = await uno(`${VIG} SELECT count(*)::int AS n FROM v WHERE jsonb_array_length(v.collaborators)>0`, [lab, desde, tz]);
-  if (colab.n) assert.ok(b.por_persona.items.some(p => p.como_colaborador > 0));
   // Detalle de hechos: una fila por participación vigente.
   const h = ok(await http.get(S.coordinador, '/api/v1/inteligencia/hechos?kpi=productividad.participaciones&periodo=90d'));
   assert.equal(String(h.filas.length), x.n);
-  assert.ok(h.filas.length > 0 && h.filas.every(f => f.responsable !== 'Restringido'));
+  assert.ok(h.filas.length > 0 && h.filas.every(f => f.persona !== 'Restringido'));
   const hp = ok(await http.get(S.coordinador, '/api/v1/inteligencia/hechos?kpi=productividad.personas_activas&periodo=90d'));
   assert.equal(String(hp.filas.length), pe.n);
   // Filtros de persona y especialidad (sobre la tabla por persona) y validación.
@@ -142,7 +136,7 @@ test('Destajo: participaciones y personas cuadran con consultas independientes; 
   assert.equal(kpi(sp.kpis, 'productividad.participaciones').valor, x.n, 'el conteo agregado no identifica personas');
   assert.equal((await http.get(sinPersonas, '/api/v1/inteligencia/hechos?kpi=productividad.personas_activas&periodo=90d')).status, 403);
   const hs = ok(await http.get(sinPersonas, '/api/v1/inteligencia/hechos?kpi=productividad.participaciones&periodo=90d'));
-  assert.ok(hs.filas.length > 0 && hs.filas.every(f => f.responsable === 'Restringido'));
+  assert.ok(hs.filas.length > 0 && hs.filas.every(f => f.persona === 'Restringido'));
   // Por estación: consumos registrados en Inventarios con su estación (los corregidos por completo ya no son consumo, D15),
   // y equipos de Equipos.
   const cons = await q(`SELECT s.code,count(*)::int AS n FROM inventory_consumptions_net ic JOIN stations s ON (s.laboratory_id,s.id)=(ic.laboratory_id,ic.station_id)
@@ -212,6 +206,7 @@ test('Logística: despacho, bultos en tránsito, acuse dentro de la ventana y de
   await subirEvidencia(F(), a.shipmentId);
   ok(await http.post(S.logistica, `${L}/envios/${a.shipmentId}/entrega`, {expected_revision: (await envio(F(), a.shipmentId)).revision, received_by: 'Recepción de la clínica (prueba BI)'}));
   // Devolución de B.
+  await subirEvidencia(F(), b.shipmentId); // «no entregado» exige evidencia (DV-1201-08)
   ok(await http.post(S.logistica, `${L}/envios/${b.shipmentId}/devolucion`, {expected_revision: (await envio(F(), b.shipmentId)).revision, motivo: 'Clínica cerrada (prueba BI)'}));
   lg = ok(await http.get(S.coordinador, '/api/v1/inteligencia/logistica?periodo=30d'));
   const w = lg.periodo;

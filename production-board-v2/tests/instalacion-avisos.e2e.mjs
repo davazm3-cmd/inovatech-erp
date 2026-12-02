@@ -16,6 +16,7 @@ import {cargarConfig, ownerDb} from '../apps/api/src/config.js';
 import {digest, secret} from '../apps/api/src/security.js';
 import {CATALOGO_AVISOS, reglasDeFabrica} from '../apps/api/src/avisos-catalogo.js';
 import {migrarConReintento} from '../apps/api/src/migrate.js';
+import {AJUSTES_DE_FABRICA} from '../apps/api/src/ajustes-fabrica.js';
 
 const config = cargarConfig();
 if (config.environment !== 'desarrollo' || !/^innovatech_erp_local_test_[a-z0-9_]{1,40}$/.test(config.db.database)) {
@@ -27,9 +28,11 @@ let app, lab, admin, sesion;
 
 before(async () => {
   const [{usuarios, catalogo, ajustes}] = await q(`SELECT (SELECT count(*) FROM users WHERE system_kind IS NULL)::int AS usuarios,(SELECT count(*) FROM catalog_items)::int AS catalogo,
-    (SELECT count(*) FROM settings_versions WHERE scope<>'accesos.politica')::int AS ajustes`);
-  // La instalación solo deja «accesos.politica» (invitaciones encendidas, 2026-10-23); ningún otro ajuste.
-  if (usuarios !== 1 || catalogo !== 0 || ajustes !== 0) throw new Error('Esta suite exige un laboratorio recién instalado: arnés con --instalar.');
+    (SELECT coalesce(array_agg(DISTINCT scope ORDER BY scope),'{}') FROM settings_versions) AS ajustes`);
+  // La instalación deja solo «accesos.politica» (invitaciones encendidas, 2026-10-23) y los tres ajustes de fábrica de CAP-04
+  // (ajustes-fabrica.js, 2026-11-27); ningún otro ajuste.
+  const esperados = ['accesos.politica', ...Object.keys(AJUSTES_DE_FABRICA)].sort();
+  if (usuarios !== 1 || catalogo !== 0 || JSON.stringify(ajustes) !== JSON.stringify(esperados)) throw new Error('Esta suite exige un laboratorio recién instalado: arnés con --instalar.');
   [{id: lab}] = await q('SELECT id FROM laboratory_context');
   [{id: admin}] = await q('SELECT id FROM users WHERE system_kind IS NULL');
   app = await createApp(config);

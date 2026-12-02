@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
 import { chromium, abrir, irA, shot, sql } from './pw.mjs';
+import { abrirModulo } from '../_modulos.mjs';
 const sufijo = Date.now().toString(36).slice(-5);
 const browser = await chromium.launch({ headless: true });
 const ok = (m) => console.log(`✔ ${m}`);
 try {
   const { page, errores } = await abrir(browser, 'admin-lab');
-  await page.getByRole('button', { name: 'Configuración', exact: true }).click();
+  await abrirModulo(page, 'Configuración');
 
   // 1. Catálogo técnico: alta y desactivación.
   await irA(page, 'Catálogos técnicos');
@@ -52,7 +53,7 @@ try {
   assert.equal(sql(`SELECT data->>'motivo' FROM audit_entries WHERE action='precio_alta' AND data->>'lista'='REC-${sufijo}'`), `Recorrido ${sufijo}`);
   ok('precio guardado (BD 2222.50) con motivo en auditoría');
   await page.reload();
-  await page.getByRole('button', { name: 'Configuración', exact: true }).click();
+  await abrirModulo(page, 'Configuración');
   await irA(page, 'Precios');
   assert.equal(await page.getByRole('region', { name: 'Listas de precios' }).getByLabel(`Precio de ${variante} en Lista recorrido ${sufijo}`).inputValue(), '2222.5');
   ok('tras recargar, el precio persiste');
@@ -121,7 +122,7 @@ try {
   ok(`auditoría filtrada por acción «precio_alta»: ${filas} filas = BD; el detalle muestra el motivo`);
   await shot(page, 'r3-auditoria');
 
-  // 7. Mi cuenta (desde el menú de usuario): teléfono y preferencias, persistentes.
+  // 7. Mi cuenta (desde el menú de usuario): teléfono persistente; sin preferencias inertes (CX-05).
   await page.getByRole('button', { name: 'Cuenta', exact: true }).click();
   await page.getByRole('menuitem', { name: 'Mi cuenta' }).click();
   await page.getByRole('heading', { name: 'Mi cuenta', level: 1 }).waitFor();
@@ -130,17 +131,15 @@ try {
   await page.getByRole('button', { name: 'Guardar perfil' }).click();
   await page.locator('[data-sonner-toast]').getByText('Perfil guardado').first().waitFor();
   assert.equal(sql("SELECT phone FROM user_profiles WHERE user_id='a0000000-0000-4000-8000-000000000001'"), tel);
-  await page.getByLabel('Tema de la interfaz').selectOption('oscuro');
-  await page.getByRole('button', { name: 'Guardar preferencias' }).click();
-  await page.locator('[data-sonner-toast]').getByText('Preferencias guardadas').first().waitFor();
-  assert.equal(sql("SELECT payload->>'tema' FROM user_preferences WHERE user_id='a0000000-0000-4000-8000-000000000001'"), 'oscuro');
-  ok('Mi cuenta: teléfono y preferencias guardados (BD)');
+  // CX-05 (PLA-05 A): Mi cuenta ya no ofrece Tema, Idioma, Zona horaria ni Atajos, que no hacían nada.
+  for (const t of ['Tema de la interfaz', 'Idioma', 'Zona horaria', 'Atajos de teclado activos']) assert.equal(await page.getByLabel(t).count(), 0, `${t} retirado`);
+  assert.equal(await page.getByRole('button', { name: 'Guardar preferencias' }).count(), 0);
+  ok('Mi cuenta: teléfono guardado (BD) y sin preferencias inertes');
   await page.reload();
   await page.getByRole('button', { name: 'Cuenta', exact: true }).click();
   await page.getByRole('menuitem', { name: 'Mi cuenta' }).click();
   assert.equal(await page.getByLabel('Teléfono').inputValue(), tel);
-  assert.equal(await page.getByLabel('Tema de la interfaz').inputValue(), 'oscuro');
-  ok('tras recargar, Mi cuenta conserva teléfono y preferencias');
+  ok('tras recargar, Mi cuenta conserva el teléfono');
   await shot(page, 'r3-mi-cuenta');
   console.log('errores de página:', errores.filter((e) => !e.includes('401')).join('\n') || 'ninguno');
 } finally { await browser.close(); }

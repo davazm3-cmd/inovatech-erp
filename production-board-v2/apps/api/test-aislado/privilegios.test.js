@@ -8,6 +8,7 @@ import {checkRuntimePrivilegeBoundary,runtimePrivilegeDrift,assertAdminTarget,re
 import {RUNTIME_PRIVILEGES_BY_MIGRATION} from '../src/runtime-privileges.js';
 import {migrate} from '../src/migrate.js';
 import {seed} from '../src/seed.js';
+import {dbConLaboratorio} from '../src/conexiones.js';
 
 // Frontera y contrato de privilegios del runtime tras TODAS las migraciones. La lista esperada está escrita a mano en
 // runtime-privileges.js a partir de los GRANT de las migraciones; aquí se valida el catálogo CONTRA esa lista (no contra
@@ -191,7 +192,9 @@ test('verificador reforzado en base desechable propia',async t=>{
  });
 
  await t.test('UPDATE nominal: el privilegio existe, el disparador impide el cambio y su ausencia se detecta',async()=>{
-  const runtime=new pg.Pool(target.db);
+  // Desde la 249 `users` tiene RLS: un runtime sin la variable de sesión no ve filas y el UPDATE no llegaría al disparador. El pool lleva
+  // el laboratorio, como el de la API (`dbConLaboratorio`), para que lo que se compruebe siga siendo el disparador.
+  const runtime=new pg.Pool(dbConLaboratorio(target.db,LAB_ID));
   try {
    assert.equal((await owner.query("SELECT has_table_privilege('innovatech_api','public.users','UPDATE') x")).rows[0].x,true);
    const before=(await owner.query('SELECT id,display_name FROM users ORDER BY id LIMIT 1')).rows[0];
@@ -204,6 +207,17 @@ test('verificador reforzado en base desechable propia',async t=>{
     await assert.rejects(checkRuntimePrivilegeBoundary(c),/PERMISOS_INCOMPATIBLES: disparador de protección ausente o deshabilitado/);
    });
   await accepted();
+ });
+
+ await t.test('DV-1201-12: expected_balance de la custodia de efectivo no se actualiza con el rol runtime (privilegio y guarda de la 244)',async()=>{
+  assert.equal((await owner.query("SELECT has_column_privilege('innovatech_api','public.logistics_cash_custody','expected_balance','UPDATE') x")).rows[0].x,false);
+  assert.equal((await owner.query("SELECT has_column_privilege('innovatech_api','public.logistics_cash_custody','expected_balance','INSERT') x")).rows[0].x,true);
+  const runtime=new pg.Pool(target.db);
+  try {
+   await assert.rejects(runtime.query("UPDATE public.logistics_cash_custody SET expected_balance=1 WHERE false"),e=>e.code==='42501'||/permission denied/.test(e.message));
+  } finally {await runtime.end();}
+  // La guarda también lo cubre para quien sí puede actualizar la tabla (el dueño no pasa por el privilegio): el cambio de la columna es una transición no permitida.
+  assert.match((await owner.query("SELECT pg_get_functiondef('public.guard_logistics_cash()'::regprocedure) d")).rows[0].d,/NEW\.expected_balance[\s\S]*OLD\.expected_balance|NEW\.operation_id,NEW\.expected_balance/);
  });
 
  await t.test('nueva ejecución sobre la base ya migrada: migrador y semilla sin cambiar el historial',async()=>{

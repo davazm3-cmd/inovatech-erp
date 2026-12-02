@@ -1,9 +1,9 @@
 import {test, before, after} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID, createHash} from 'node:crypto';
-import pg from 'pg';
 import {createApp} from '../src/app.js';
 import {owner, sesion, nuevaApp, cliente, capturarOrden, procesarEventos, config, USERS} from './helpers.js';
+import {poolRuntime} from '../src/conexiones.js';
 
 // AUD-28 (David, 2026-10-06; R7 de la revisión de la etapa 3; FIN-16 d): el importe manual se conserva en producción con sus
 // límites: solo cuando falta un precio (409 si no), con motivo (400 sin él), con permiso de economía (403 sin él) y en la
@@ -27,7 +27,7 @@ let seq = 0;
 before(async () => {
   dev = await nuevaApp();
   http = cliente(dev);
-  runtime = new pg.Pool(config.db);
+  runtime = poolRuntime(config);
   await owner.query("UPDATE laboratory_context SET environment='produccion' WHERE id=$1", [lab]);
   try {
     prod = await createApp({...config, environment: 'produccion'}, {oidc: SIN_OIDC});

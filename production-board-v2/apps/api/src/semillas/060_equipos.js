@@ -38,9 +38,9 @@ const PLANES = {
 // Costos de ejemplo del último servicio preventivo: [concepto, descripción, cantidad, importe | null]
 const COSTOS_PREVENTIVO = {
   'EQ-01': [['refaccion', 'Juego de fresas diamantadas (ejemplo)', '1', '1800.00'], ['mano_obra', 'Mano de obra interna (ejemplo)', null, '600.00']],
-  'EQ-02': [['servicio_externo', 'Calibración óptica del proveedor (ejemplo)', null, '2500.00']],
+  'EQ-02': [['otro', 'Calibración óptica del distribuidor (ejemplo)', null, '2500.00']],
   'EQ-03': [['refaccion', 'Correa de transmisión (ejemplo)', '1', '540.00'], ['mano_obra', 'Mano de obra interna (ejemplo)', null, '800.00']],
-  'EQ-04': [['mano_obra', 'Mano de obra interna (ejemplo)', null, '700.00'], ['servicio_externo', 'Calibración de curva térmica (ejemplo)', null, '1500.00']],
+  'EQ-04': [['mano_obra', 'Mano de obra interna (ejemplo)', null, '700.00'], ['otro', 'Calibración de curva térmica del fabricante (ejemplo)', null, '1500.00']],
   'EQ-05': [['refaccion', 'Rasqueta para impresora 3D (ejemplo)', '1', null]],
   'EQ-06': [['refaccion', 'Filtro de aire para compresor (ejemplo)', '1', '210.00']],
   'EQ-07': [['mano_obra', 'Mano de obra interna (ejemplo)', null, '650.00']],
@@ -215,11 +215,13 @@ export async function sembrar(c, config) {
   await c.query('UPDATE equipment_maintenance_plans SET next_due_on=$3::date,revision=revision+1 WHERE laboratory_id=$1 AND id=$2', [lab, eq['EQ-02'].plan.id, await dia(at(8))]);
   await orden(eq['EQ-02'], {plan: eq['EQ-02'].plan, kind: 'preventivo', origin: 'plan', title: 'Preventivo semestral · calibración óptica', abiertaDias: 3, inicioDias: 1,
     assigned: sid('personal:MTO-01'), actor: ALMACEN_ID, checklist: eq['EQ-02'].checklist});
-  // EQ-03: falla crítica abierta con bloqueo productivo vigente de su estación (Producción).
+  // EQ-03: falla crítica abierta; su bloqueo productivo ya se liberó. DEC-4 (2026-11-30): un bloqueo vigente en Producción impide que entren
+  // piezas a la estación que recorren todas las rutas de ejemplo; las pruebas de bloqueo crean el suyo.
   const f03 = await orden(eq['EQ-03'], {kind: 'correctivo', origin: 'falla', severity: 'alta', title: 'Vibración anómala en husillo', abiertaDias: 2,
     description: 'Durante el fresado de un disco de zirconio se detectó vibración fuera de tolerancia; se detuvo el equipo (ejemplo).', reportedBy: sid('personal:EMP-01'),
     assigned: sid('personal:MTO-01')});
-  await bloqueo(eq['EQ-03'], {inicioDias: 2, motivo: 'Vibración anómala en husillo durante fresado (ejemplo).', workOrder: f03.id, reportedBy: sid('personal:EMP-01')});
+  await bloqueo(eq['EQ-03'], {inicioDias: 2, motivo: 'Vibración anómala en husillo durante fresado (ejemplo).', workOrder: f03.id, reportedBy: sid('personal:EMP-01'),
+    liberado: {dias: 1, nota: 'Se libera la estación para seguir produciendo con los demás equipos; la falla sigue en diagnóstico (ejemplo).'}});
   // EQ-05: falla de severidad media abierta (estado «fallando», sin bloqueo).
   await orden(eq['EQ-05'], {kind: 'correctivo', origin: 'falla', severity: 'media', title: 'Defectos de capa en impresión', abiertaDias: 2,
     description: 'Impresiones con separación de capa; se sospecha rasqueta desgastada. En diagnóstico (ejemplo).', reportedBy: sid('personal:EMP-02')});

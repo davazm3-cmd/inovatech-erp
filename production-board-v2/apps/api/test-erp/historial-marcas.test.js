@@ -1,13 +1,18 @@
 import {test,after} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
-import pg from 'pg';
-import {owner,config,nuevaApp,cliente,sesion,capturarOrden,USERS} from './helpers.js';
+import {owner as ownerBase,config,nuevaApp,cliente,sesion,capturarOrden,USERS} from './helpers.js';
 import {crearCacheLectura} from '../src/dominio/salud-cache.js';
 import {leerHistorial} from '../src/modulos/produccion.js';
 import {auditarInventario} from '../src/dominio/consistencia-inventario.js';
+import {poolRuntime,dbConLaboratorio} from '../src/conexiones.js';
+import {ownerDb} from '../src/config.js';
+import pg from 'pg';
 
-after(()=>owner.end());
+// Desde la 249 `health_changes`, `history_changes` y `unit_changes` tienen RLS: la caché de Salud solo reutiliza si la sesión lleva el laboratorio
+// (como el pool de la API). El propietario de esta suite lo lleva fijado; bypasea RLS igual, así que lo medido es la misma lógica de reutilización.
+const owner=new pg.Pool(dbConLaboratorio(ownerDb(config),config.labId));
+after(async()=>{await owner.end();await ownerBase.end();});
 
 test('Historial conserva sólo instantáneas sin cambios en sus fuentes',async()=>{
   let productores=0;
@@ -220,7 +225,7 @@ test('la marca de fuente respeta la caducidad exacta de la ventana temporal',asy
 });
 
 test('sin SELECT sobre la marca el runtime calcula canónicamente',async()=>{
-  const runtime=new pg.Pool(config.db);let productores=0;
+  const runtime=poolRuntime(config);let productores=0;
   const cache=crearCacheLectura({fuente:'historial',calcular:async c=>{
     productores++;
     return (await c.query('SELECT count(*)::int AS n FROM stations WHERE laboratory_id=$1',[config.labId])).rows[0].n;

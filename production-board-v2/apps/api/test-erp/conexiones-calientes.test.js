@@ -1,9 +1,9 @@
 import {test, after} from 'node:test';
 import assert from 'node:assert/strict';
-import pg from 'pg';
 import {owner, sesion, nuevaApp, cliente, config} from './helpers.js';
 import {calentarConexiones} from '../src/conexiones.js';
 import {listaUnidades} from '../src/modulos/produccion.js';
+import {poolRuntime} from '../src/conexiones.js';
 
 // Conexiones calientes (§13.17, ajuste técnico sin decisión): el proceso que lo pide (server.js y la prueba de volumen) abre
 // al arrancar las `max` conexiones del pool, las calienta con las lecturas que registran los módulos (las listas del tablero)
@@ -54,7 +54,7 @@ test('sin la opción (las pruebas), el pool no abre ni calienta sus conexiones a
 });
 
 test('calentar es de mejor esfuerzo: una lectura que falla se registra, la conexión se descarta y el pool sigue sirviendo', async () => {
-  const pool = new pg.Pool({...config.db, max: 2});
+  const pool = poolRuntime(config, {max: 2});
   const errores = [];
   try {
     const n = await calentarConexiones(pool, [c => c.query('SELECT 1/0')], (donde, e) => errores.push([donde, e.code]));
@@ -70,7 +70,7 @@ test('calentar es de mejor esfuerzo: una lectura que falla se registra, la conex
 
 test('la lista de unidades reutiliza su plan genérico en la conexión, da las mismas filas y devuelve plan_cache_mode a su valor', async () => {
   // Revisión de AUD-131 (§13.17): sentencia preparada con nombre y plan genérico forzado solo para ella (SET LOCAL).
-  const pool = new pg.Pool({...config.db, max: 1});
+  const pool = poolRuntime(config, {max: 1});
   const c = await pool.connect();
   try {
     await c.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');

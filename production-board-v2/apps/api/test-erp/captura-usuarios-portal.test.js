@@ -147,7 +147,7 @@ const contextOf=user=>one('SELECT id,kind,customer_id,branch_scope_restricted,de
 // Ejecuta una sentencia en una transacción que siempre se revierte; devuelve 'ACEPTADO' o el mensaje de la base.
 const tryRolledBack=async(sql,args,role=null)=>{
  const c=await owner.connect();
- try{await c.query('BEGIN');if(role)await c.query(`SET LOCAL ROLE ${role}`);await c.query(sql,args);return 'ACEPTADO';}
+ try{await c.query('BEGIN');if(role==='innovatech_api')await c.query("SELECT set_config('innovatech.laboratory_id',$1,true)",[lab]);if(role)await c.query(`SET LOCAL ROLE ${role}`);await c.query(sql,args);return 'ACEPTADO';}
  catch(e){return String(e.message);}
  finally{await c.query('ROLLBACK').catch(()=>{});c.release();}
 };

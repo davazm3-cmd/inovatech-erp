@@ -35,16 +35,16 @@ after(async () => {
   try {for (const db of creadas) await admin.query(`DROP DATABASE IF EXISTS ${db} WITH (FORCE)`);} finally {await admin.end();}
 });
 
-test('instalar: laboratorio, Administración y 9 roles propuestos, primer administrador, almacén predeterminado; sin datos de ejemplo', async () => {
+test('instalar: laboratorio, Administración y 10 roles propuestos, primer administrador, almacén predeterminado; sin datos de ejemplo', async () => {
   const target = await desechable();
   const r = await instalar(target, {adminNombre: 'Responsable del laboratorio', adminSubject: 'sub-admin-1', adminCorreo: 'responsable@ejemplo.test'});
-  assert.equal(r.roles, 10);
+  assert.equal(r.roles, 11);
   const db = new pg.Pool(ownerDb(target));
   try {
     const q = async (sql, p = []) => (await db.query(sql, p)).rows;
     assert.deepEqual(await q('SELECT id,environment FROM laboratory_context'), [{id: r.laboratory_id, environment: 'desarrollo'}]);
     const roles = (await q('SELECT label FROM roles ORDER BY label')).map(x => x.label);
-    assert.equal(roles.length, 10);
+    assert.equal(roles.length, 11);
     assert.deepEqual(roles.filter(l => !l.endsWith(' · propuesta')), [ROLES.administracion.label], 'solo Administración no es propuesta');
     const [admin] = await q(`SELECT u.display_name,i.issuer,i.subject,array_agg(DISTINCT r.label) AS roles,array_agg(DISTINCT g.permission) AS directos
       FROM users u JOIN user_identities i ON (i.laboratory_id,i.user_id)=(u.laboratory_id,u.id) JOIN user_roles ur ON (ur.laboratory_id,ur.user_id)=(u.laboratory_id,u.id)
@@ -52,6 +52,11 @@ test('instalar: laboratorio, Administración y 9 roles propuestos, primer admini
       WHERE u.id=$1 GROUP BY u.display_name,i.issuer,i.subject`, [r.admin_user_id]);
     assert.deepEqual(admin, {display_name: 'Responsable del laboratorio', issuer: target.issuer, subject: 'sub-admin-1',
       roles: [ROLES.administracion.label], directos: ['configuracion.usuarios']});
+    // Migración 245: tras instalar, con RLS en las tablas vigiladas, los seis certificados de Salud siguen válidos.
+    assert.deepEqual((await q(`SELECT public.health_production_valid($1) AS produccion,public.health_custody_valid($1) AS custodia,
+      public.health_material_valid($1) AS material,public.inventory_demand_original_valid($1) AS demanda,
+      public.history_change_valid() AS historial,public.unit_change_valid() AS unidades`, [r.laboratory_id]))[0],
+      {produccion: true, custodia: true, material: true, demanda: true, historial: true, unidades: true});
     // INV-01 (David, 2026-11-19): el laboratorio guarda el material en una sola bodega.
     assert.deepEqual(await q('SELECT id,code,display_name,is_default,active FROM warehouses'),
       [{id: r.warehouse_id, code: 'ALMACEN-PRINCIPAL', display_name: 'Bodega', is_default: true, active: true}]);
@@ -64,10 +69,27 @@ test('instalar: laboratorio, Administración y 9 roles propuestos, primer admini
     for (const t of ['catalog_items', 'customers', 'dentists', 'skus', 'recipe_versions', 'orders']) {
       assert.equal((await q(`SELECT count(*)::int AS n FROM ${t}`))[0].n, 0, `${t} vacío`);
     }
-    // El único ajuste es de acceso, no de negocio: invitaciones encendidas desde la instalación (David, 2026-10-23).
-    assert.deepEqual(await q(`SELECT v.scope,v.payload FROM settings_versions v JOIN settings_current c USING (laboratory_id,scope,revision)`),
-      [{scope: 'accesos.politica', payload: {invitar_usuarios: true, verificacion_automatica: false}}]);
-    assert.equal((await q('SELECT count(*)::int AS n FROM settings_versions'))[0].n, 1);
+    // Ajustes iniciales: la política de acceso (invitaciones encendidas desde la instalación, David, 2026-10-23) y los tres
+    // valores CAP-04 (David, 2026-11-27): estados de clientes, transiciones y política de crédito, editables en Configuración.
+    assert.deepEqual(await q(`SELECT v.scope,v.payload,v.reason FROM settings_versions v JOIN settings_current c USING (laboratory_id,scope,revision) ORDER BY v.scope`), [
+      {scope: 'accesos.politica', payload: {invitar_usuarios: true, verificacion_automatica: false}, reason: 'Valor de la instalación: invitaciones encendidas'},
+      {scope: 'calidad.no_conformidades', payload: {exigir_causa: true, retrabajo_regresa_a_estacion: true, materiales_incompletos: 'bloquear'},
+        reason: 'Valores iniciales PRO-02 B (David, 2026-10-30); editables en Configuración'},
+      {scope: 'clientes.estados', payload: {
+        prospecto: {descripcion: 'Sin órdenes aún', bloquea_aprobacion: false},
+        activo: {descripcion: 'Operación normal', bloquea_aprobacion: false},
+        suspendido: {descripcion: 'Pausa temporal de servicio y facturación', bloquea_aprobacion: true},
+        inactivo: {descripcion: 'No recibe nuevas órdenes', bloquea_aprobacion: true}}, reason: 'Valores iniciales CAP-04 (David, 2026-11-27); editables en Configuración'},
+      {scope: 'clientes.transiciones', payload: {
+        estados_iniciales: ['prospecto', 'activo'],
+        transiciones: {prospecto: ['activo', 'inactivo'], activo: ['suspendido', 'inactivo'], suspendido: ['activo', 'inactivo'], inactivo: ['activo']}},
+        reason: 'Valores iniciales CAP-04 (David, 2026-11-27); editables en Configuración'},
+      {scope: 'finanzas.credito', payload: {dias_credito_default: 30, avisar_tope_credito: true, bloquear_con_vencido: false},
+        reason: 'Valores iniciales CAP-04 (David, 2026-11-27); editables en Configuración'},
+      {scope: 'laboratorio.calendario', payload: {vigente_desde: '2026-12-01', dias_laborables: [1, 2, 3, 4, 5], dias_no_laborables: [], dias_abiertos_extraordinarios: [],
+        horario_inicio: '08:00', horario_fin: '18:30'}, reason: 'Calendario del laboratorio (David, 2026-12-01): lunes a viernes, de 8:00 a 18:30; editable en Configuración'},
+      {scope: 'logistica.resguardo', payload: {umbral_horas: 48}, reason: 'Valor de fábrica DV-1201-09 (David, 2026-12-01): 48 horas hábiles; editable en Configuración'}]);
+    assert.equal((await q('SELECT count(*)::int AS n FROM settings_versions'))[0].n, 7);
     // Una sola persona: el primer administrador. AUD-121 (078): además, la cuenta «Sistema (planificador)» (users.system_kind), a
     // cuyo nombre corre el planificador; no es una persona: inactiva, sin identidad, sesiones, roles, concesiones ni vínculos.
     assert.equal((await q('SELECT count(*)::int AS n FROM users WHERE system_kind IS NULL'))[0].n, 1);

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import pg from 'pg';
 import {owner, sesion, nuevaApp, cliente, config} from './helpers.js';
 import {createApp} from '../src/app.js';
+import {poolRuntime} from '../src/conexiones.js';
 
 // Etapa 1 de la auditoría técnica del 2026-10-06 («lecturas con historia»): lo que vuelve lentas las lecturas con la historia
 // acumulada no debe volver. Con la semilla (pocos datos) se comprueba la FORMA, que es lo que crece:
@@ -18,7 +19,7 @@ const S = {};
 before(async () => {
   app = await nuevaApp();
   http = cliente(app);
-  runtime = new pg.Pool({...config.db, max: 2});
+  runtime = poolRuntime(config, {max: 2});
   for (const u of ['admin', 'coordinador', 'almacen', 'direccion']) S[u] = await sesion(u);
 });
 after(async () => {await app.close(); await runtime.end(); await owner.end();});

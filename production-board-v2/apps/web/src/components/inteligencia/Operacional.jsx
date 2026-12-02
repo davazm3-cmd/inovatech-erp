@@ -21,19 +21,19 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { cn } from '@/lib/utils';
 import { useApiQuery, useCommand } from '@/lib/useApi';
 import { describeError } from '@/lib/api';
-import { flowTrends, constraintTrend, fmtHours, fmtMXN, fmtDays, scoreTone, stationLabel } from '@/lib/flow';
+import { flowTrends, fmtHours, fmtMXN, fmtDays, scoreTone, stationLabel } from '@/lib/flow';
 import { FLOW_COSTS, RESTRICCIONES, STATION_FLOW } from '@/data/flow';
 import {
-  ESCENARIO_BASE, entradasSimulacion, cuelloDeBotella, simular, recomendaciones, describirPreset, REGLAS_RECOMENDACION, MAX_RECOMENDACIONES,
+  ESCENARIO_BASE, entradasSimulacion, cuelloDeBotella, simular, recomendaciones, describirPreset,
 } from '@/lib/simulacion';
 import { textoUtilizacion, sinCapacidad, TEXTO_SIN_CAPACIDAD } from '@/lib/utilizacion';
-import { FlowKpi, SectionHeader, FlowNote, ChartTip, ScoreBar, Delta, CHART, TONE, LEYENDA } from '@/components/flow/shared';
+import { FlowKpi, SectionHeader, ChartTip, ScoreBar, Delta, CHART, TONE, LEYENDA } from '@/components/flow/shared';
 import { Section, AvisoSinDatos, fechaCorta, instante, pct } from './shared.jsx';
 
 // ── Inteligencia Operacional ───────────────────────────────────────────────────────────────────────────
-// Lee el modelo de flujo REAL del tablero (UP, eventos, capacidad y restricción con la configuración vigente) y la
+// Lee el modelo de flujo REAL del tablero (UP, eventos, capacidad y cuello de botella con la configuración vigente) y la
 // lectura /inteligencia/operacional (pronóstico semanal, su precisión con instantáneas guardadas y retrabajos activos).
-// Lo que es estimación se rotula y declara su fórmula. BI solo recomienda; nada aquí escribe en Producción.
+// Lo que es estimación se rotula; sin fórmulas en pantalla (SPEC-PRODUCCION D-P7). BI solo recomienda; nada aquí escribe en Producción.
 
 const round1 = (n) => Math.round(n * 10) / 10;
 const AXIS = { fontSize: 11, fill: CHART.muted }; // H-109: ejes a 11 px
@@ -53,8 +53,8 @@ const ThroughputAnalytics = ({ model, precision }) => {
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <FlowKpi label={tp.label} value={tp.display} sub={tp.hint} delta={tp.delta} good={tp.good} icon={Activity} />
         <FlowKpi label={otd.label} value={otd.display} sub="vs. fecha compromiso · 7 días" delta={otd.delta} good={otd.good} icon={Gauge} />
-        <FlowKpi label={duwot.label} value={duwot.display} sub="Trabajo en proceso ÷ producción diaria" icon={Timer} />
-        <div className="flex min-w-0" data-precision-pronostico={precision?.estado === 'ok' ? precision.valor : ''} title={precision?.formula}>
+        <FlowKpi label={duwot.label} value={duwot.display} icon={Timer} />
+        <div className="flex min-w-0" data-precision-pronostico={precision?.estado === 'ok' ? precision.valor : ''}>
           <FlowKpi className="min-w-0 flex-1" label="Precisión del Pronóstico" value={precision?.estado === 'ok' ? pct(precision.valor) : '—'}
             sub={precision?.estado === 'ok' ? precision.cobertura : 'Sin historial: requiere semanas cerradas con pronóstico registrado'} icon={Sparkles} />
         </div>
@@ -155,7 +155,7 @@ const CapacityAnalytics = ({ model, umbrales }) => {
     <Section title="Capacidad" description="Capacidad utilizada (procesadas hoy + en proceso) vs. capacidad diaria configurada, por estación (UP/día)">
       <div className="grid gap-3 lg:grid-cols-4">
         <div className="grid grid-cols-2 gap-3 lg:col-span-1 lg:grid-cols-1">
-          <FlowKpi label="Utilización sistema" value={textoUtilizacion(cap.utilization, cap.total)} sub={sinCapacidad(cap.total) ? `Utilizada ${cap.used} UP` : `Utilizada ${cap.used} ÷ Total ${cap.total} UP × 100`} />
+          <FlowKpi label="Utilización sistema" value={textoUtilizacion(cap.utilization, cap.total)} sub={sinCapacidad(cap.total) ? `Utilizada ${cap.used} UP` : `Utilizada ${cap.used} de ${cap.total} UP`} />
           <FlowKpi label="Capacidad libre" value={`${cap.free} UP`} sub={`Disponible ${cap.available} − Reservada ${cap.reserved}${minimo != null ? ` · mínimo ${minimo}` : ''}`}
             tone={minimo == null ? undefined : cap.free < minimo ? 'amber' : 'emerald'} />
         </div>
@@ -181,25 +181,20 @@ const CapacityAnalytics = ({ model, umbrales }) => {
   );
 };
 
-// ── (d) Restricciones ────────────────────────────────────────────────────────────────────────────────
+// ── (d) Cuello de botella ────────────────────────────────────────────────────────────────────────────────
 const BottleneckIntelligence = ({ model }) => {
   const top3 = [...model.stations].filter((s) => s.configurada).sort((a, b) => b.constraintScore - a.constraintScore).slice(0, 3);
-  const trend = constraintTrend();
-  const dias = flowTrends().length;
-  const freq = Object.entries(trend.reduce((acc, d) => ({ ...acc, [d.station]: (acc[d.station] || 0) + 1 }), {}))
-    .map(([station, n]) => ({ station, label: trend.find((t) => t.station === station)?.label || station, n, pct: Math.round((n / Math.max(dias, 1)) * 100) }))
-    .sort((a, b) => b.n - a.n);
   return (
-    <Section title="Restricciones" description={`Top 3 estaciones por Índice de Restricción (pesos configurados) · frecuencia como restricción en los últimos ${dias} días`}>
-      {!top3.length ? <AvisoSinDatos>Sin capacidad configurada: el índice de restricción no se calcula.</AvisoSinDatos> : (
+    <Section title="Cuello de botella" description="Las 3 estaciones con mayor índice de cuello de botella">
+      {!top3.length ? <AvisoSinDatos>Sin capacidad configurada: el índice de cuello de botella no se calcula.</AvisoSinDatos> : (
         <div className="grid gap-3 lg:grid-cols-3">
           {top3.map((s, i) => (
             <Card key={s.id} className={cn(i === 0 && 'border-red-200')}>
               <div className="flex items-center justify-between">
-                <p className="text-[11px] font-medium text-muted-foreground">#{i + 1} · {i === 0 ? 'Restricción activa' : 'Siguiente'}</p>
+                <p className="text-[11px] font-medium text-muted-foreground">#{i + 1} · {i === 0 ? 'Cuello de botella' : 'Siguiente'}</p>
                 {sinCapacidad(s.capacityTotal)
                   ? <span className="font-mono text-[11px] font-semibold text-muted-foreground">{TEXTO_SIN_CAPACIDAD}</span>
-                  : <span className={cn('font-mono text-[11px] font-semibold', TONE[s.saturacion.tone].text)} title={`Utilización ${s.capacityUsed} ÷ ${s.capacityTotal} × 100`}>{s.utilization}% · {s.saturacion.label}</span>}
+                  : <span className={cn('font-mono text-[11px] font-semibold', TONE[s.saturacion.tone].text)}>{s.utilization}% · {s.saturacion.label}</span>}
               </div>
               <p className="mt-1 text-base font-bold tracking-tight">{s.label}</p>
               <ScoreBar score={s.constraintScore} tone={scoreTone(s.constraintScore)} className="mt-2" />
@@ -214,23 +209,6 @@ const BottleneckIntelligence = ({ model }) => {
           ))}
         </div>
       )}
-      <Card>
-        <p className="text-[11px] font-medium text-muted-foreground">Frecuencia como restricción · últimos {dias} días (estación con mayor carga relativa de cada día)</p>
-        {!freq.length ? <p className="mt-2 text-[11px] text-muted-foreground">Sin salidas registradas en el historial.</p> : (
-          <>
-            <div className="mt-2 space-y-1.5">
-              {freq.map((f) => (
-                <div key={f.station} className="flex items-center gap-2 text-[11px]">
-                  <span className="w-24 truncate font-medium">{f.label}</span>
-                  <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-muted"><span className="block h-full rounded-full" style={{ width: `${f.pct}%`, background: CHART.s2 }} /></span>
-                  <span className="w-16 text-right font-mono tabular-nums">{f.n}/{dias} d</span>
-                </div>
-              ))}
-            </div>
-            <p className="mt-2 text-[11px] text-muted-foreground">Una restricción estable es diseñable: si {freq[0].label} limita el {freq[0].pct}% de los días, el sistema debe subordinarse a ella.</p>
-          </>
-        )}
-      </Card>
     </Section>
   );
 };
@@ -249,11 +227,11 @@ const ReworkAnalytics = ({ model, activos, umbrales }) => {
           <FlowKpi label={kpi.label} value={kpi.display} sub={`${kpi.hint}${umbral != null ? ` · umbral ${umbral}%` : ''}`} icon={RotateCcw}
             tone={umbral != null && kpi.value > umbral ? 'amber' : undefined} />
           <FlowKpi label="Costo de retrabajo (estimación)" value={costo == null ? '—' : fmtMXN(costo)}
-            sub={costo == null ? 'Requiere permiso de economía y costo de referencia configurado' : `${activos.length} activo(s) × ${fmtMXN(FLOW_COSTS.costoRetrabajoPU)} (costo de referencia configurado)`}
+            sub={costo == null ? 'Requiere permiso de economía y costo de referencia configurado' : `${activos.length} activo(s)`}
             tone={costo ? 'amber' : undefined} />
         </div>
         <Card className="lg:col-span-3">
-          <p className="text-[11px] font-medium text-muted-foreground">Retrabajos abiertos por día ÷ trabajo en proceso al cierre (%)</p>
+          <p className="text-[11px] font-medium text-muted-foreground">Retrabajos abiertos por día (% del trabajo en proceso)</p>
           <div className="mt-2 h-40">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={data} margin={{ top: 8, right: 12, left: -16, bottom: 0 }}>
@@ -330,7 +308,7 @@ const Forecasting = ({ model, data, gestionar, onChanged, umbrales }) => {
         <Card>
           <p className="text-[11px] font-medium text-muted-foreground">Producción proyectada · semana del {fechaCorta(p.proxima.inicio)} <span className="text-violet-700">(estimación)</span></p>
           <p className="mt-1.5 font-mono text-3xl font-semibold tabular-nums tracking-tight" data-pronostico={p.proyectado}>{p.proyectado} <span className="text-sm font-normal text-muted-foreground">UP</span></p>
-          <p className="mt-1 text-[11px] text-muted-foreground">{p.formula} Promedio: {p.promedio} UP/semana.</p>
+          <p className="mt-1 text-[11px] text-muted-foreground">Promedio: {p.promedio} UP/semana.</p>
           <p className="mt-2 text-[10px] text-muted-foreground">Base: {p.base.map((s) => `${fechaCorta(s.inicio)} ${s.entregadas}`).join(' · ')}</p>
           {diario > 0 && (
             <p className="mt-3 text-[11px]">
@@ -377,7 +355,7 @@ const Forecasting = ({ model, data, gestionar, onChanged, umbrales }) => {
                   </TableCell>
                   <TableCell className="py-2 text-right">
                     {r.precision == null ? (
-                      <span className="text-[11px] text-muted-foreground" title={r.motivo === 'pronostico_cero' ? 'Pronóstico 0: la fórmula divide entre el pronóstico; la semana no cuenta en el promedio' : 'La semana no ha cerrado: no cuenta en el promedio'}>
+                      <span className="text-[11px] text-muted-foreground" title={r.motivo === 'pronostico_cero' ? 'Pronóstico 0: la semana no cuenta en el promedio' : 'La semana no ha cerrado: no cuenta en el promedio'}>
                         {r.motivo === 'pronostico_cero' ? 'sin precisión (pronóstico 0)' : '—'}
                       </span>
                     ) : (
@@ -393,19 +371,13 @@ const Forecasting = ({ model, data, gestionar, onChanged, umbrales }) => {
           </Table>
         </Card>
       </div>
-      <FlowNote>
-        Precisión por semana CERRADA (su último día ya pasó) con pronóstico registrado antes de empezar: máx(0, (1 − |real − pronóstico| ÷ pronóstico) × 100),
-        donde real = UP entregadas en la semana (zona del laboratorio). Las semanas abiertas y las de pronóstico 0 (la fórmula divide entre el pronóstico) no
-        cuentan. El indicador promedia las semanas con precisión ({data.precision.semanas_cerradas}
-        {data.precision.semanas_excluidas ? `; ${data.precision.semanas_excluidas} excluida(s) por pronóstico 0` : ''}) entre las 26 instantáneas más recientes.
-      </FlowNote>
     </Section>
   );
 };
 
 // ── (g) Simulación: modelo de flujo declarado (Ley de Little) con entradas reales ──────────────────────
 // Estimación por diseño. Las fórmulas viven en lib/simulacion.js (funciones puras probadas con node --test); aquí solo
-// se toman las entradas reales del modelo de flujo y se muestran el resultado, la fórmula y sus supuestos.
+// se toman las entradas reales del modelo de flujo y se muestra el resultado (sin fórmulas en pantalla, D-P7).
 const entradasDelModelo = (model) => entradasSimulacion({
   historia: flowTrends(),
   produccionDiaria: model.periodo?.throughputDia ?? null,
@@ -437,7 +409,6 @@ const WhatIf = ({ model, scenario, setScenario, anchorRef }) => {
   const estacion = scenario.estacion ?? cuello?.id ?? null;
   const costos = FLOW_COSTS.disponible ? FLOW_COSTS : null;
   const result = useMemo(() => simular(e, { ...scenario, estacion }, costos), [e, scenario, estacion, costos]);
-  const c = model.constraint;
   const etiqueta = (id) => e.capacidades.find((x) => x.id === id)?.label ?? id;
   const capElegida = e.capacidades.find((x) => x.id === estacion);
   return (
@@ -478,24 +449,7 @@ const WhatIf = ({ model, scenario, setScenario, anchorRef }) => {
                 onChange={(v) => setScenario((s) => ({ ...s, retrabajo: v }))} />
               <ScenarioSlider label="Demanda diaria" value={scenario.demanda} display={`${scenario.demanda > 0 ? '+' : ''}${scenario.demanda}%`} min={-30} max={30} step={5}
                 onChange={(v) => setScenario((s) => ({ ...s, demanda: v }))} />
-              <FlowNote>
-                <span data-sim-entradas={JSON.stringify(e)} data-sim-cuello={cuello?.id ?? ''}>
-                  Entradas reales: producción {round1(e.produccion)} UP/día y llegadas {round1(e.llegadas)} UP/día (promedios de los últimos {e.diasVentana} días del
-                  historial, incluido hoy), trabajo en proceso {e.tep} UP, retrabajo {round1(e.retrabajoPct)} % del TEP y capacidad configurada por estación
-                  (la menor: {cuello?.label} {cuello?.capacidad} UP/día). Restricción activa hoy por índice: {c?.label || '—'}.
-                </span>
-                <span className="mt-1.5 block">
-                  Fórmulas: capacidad efectiva = mín(capacidad de cada estación, con la extra en la elegida) × (1 − % retrabajo); producción = actual × mín(demanda,
-                  capacidad efectiva) ÷ mín(demanda base, capacidad efectiva base), nunca mayor que la capacidad efectiva; tiempo de ciclo = TEP ÷ producción (Ley de
-                  Little) × (1 − reducción × {Math.round(e.fraccionEspera * 100)} % de espera en el ciclo); TEP esperado = producción × tiempo de ciclo; UP en riesgo
-                  escala con el tiempo de ciclo; costo con los costos de referencia configurados.
-                </span>
-                <span className="mt-1.5 block">
-                  Supuestos y límites: todas las UP pasan por todas las estaciones con capacidad configurada; el retrabajo consume capacidad en la misma proporción
-                  que ocupa del TEP; la espera se reduce sin cambiar el tiempo estándar; sin régimen estable (demanda ≥ capacidad efectiva) no hay tiempo de ciclo
-                  ni TEP esperados: el TEP crece cada día. Estimación por diseño, no pronóstico.
-                </span>
-              </FlowNote>
+              <span hidden data-sim-entradas={JSON.stringify(e)} data-sim-cuello={cuello?.id ?? ''} />
             </Card>
             <div className="space-y-3 lg:col-span-3">
               <p className={cn('rounded-md border px-2.5 py-1.5 text-[11px]', result.estable && !result.creceTep ? 'border-emerald-200 bg-emerald-50 text-emerald-800' : 'border-amber-200 bg-amber-50 text-amber-900')}
@@ -542,7 +496,8 @@ const WhatIf = ({ model, scenario, setScenario, anchorRef }) => {
 };
 
 // ── (f) Recomendaciones: reglas sobre hechos y configuración (sin «confianza» inventada) ──────────────
-// Las reglas viven en lib/simulacion.js (`recomendaciones`, `REGLAS_RECOMENDACION`) y se prueban con node --test.
+// Las reglas viven en lib/simulacion.js (`recomendaciones`, `REGLAS_RECOMENDACION`) y se prueban con node --test. Su lista ya no
+// se muestra en pantalla (SPEC-PRODUCCION D-P7): la documentan ese archivo y docs/ERP-ESTIMACIONES.md §4.
 const TIPO_CHIP = {
   explotar: 'border-sky-200 bg-sky-50 text-sky-700', subordinar: 'border-violet-200 bg-violet-50 text-violet-700', elevar: 'border-emerald-200 bg-emerald-50 text-emerald-700',
 };
@@ -577,14 +532,6 @@ const AiRecommendations = ({ model, activos, umbrales, onSimulate }) => {
           ))}
         </div>
       )}
-      <details className="rounded-lg border bg-muted/20 px-3 py-2 text-[11px]">
-        <summary className="cursor-pointer font-medium">Reglas de recomendación (se evalúan en este orden; máximo {MAX_RECOMENDACIONES})</summary>
-        <ol className="mt-2 list-decimal space-y-1 pl-5 text-muted-foreground">
-          {REGLAS_RECOMENDACION.map((x) => (
-            <li key={x.id} data-regla-doc={x.id}><span className="font-medium text-foreground capitalize">{x.tipo}</span>: {x.regla} Escenario: {x.escenario}</li>
-          ))}
-        </ol>
-      </details>
     </Section>
   );
 };
@@ -607,7 +554,7 @@ const Operacional = ({ model, gestionar, resumen }) => {
     <div className="flex-1 space-y-8 overflow-y-auto px-4 py-4 sm:px-6">
       <SectionHeader
         title="Inteligencia Operacional"
-        description="Producción · Tiempo de Ciclo · Capacidad · Retrabajo · Pronóstico · Restricciones · Simulación · Recomendaciones. Lee el modelo de flujo real; no modifica operación."
+        description="Producción · Tiempo de Ciclo · Capacidad · Retrabajo · Pronóstico · Cuello de botella · Simulación · Recomendaciones. Lee el modelo de flujo real; no modifica operación."
         action={<span className="inline-flex items-center gap-1 rounded-full border bg-card px-2 py-0.5 text-[10px] font-medium text-muted-foreground"><Play className="h-3 w-3" /> {model.sla.counts?.live ?? model.units.filter((u) => !u.delivered && !u.pendiente).length} UP en flujo</span>}
       />
       {sinFlujo && <AvisoSinDatos>Sin datos de flujo: se requiere lectura de Producción y capacidad configurada.</AvisoSinDatos>}
@@ -620,7 +567,6 @@ const Operacional = ({ model, gestionar, resumen }) => {
       <BottleneckIntelligence model={model} />
       <WhatIf model={model} scenario={scenario} setScenario={setScenario} anchorRef={whatIfRef} />
       <AiRecommendations model={model} activos={activos} umbrales={umbrales} onSimulate={handleSimulate} />
-      <FlowNote>Datos en línea del laboratorio: historial de {flowTrends().length} días de eventos de las UP y configuración vigente. Las estimaciones se rotulan y declaran su fórmula.</FlowNote>
     </div>
   );
 };

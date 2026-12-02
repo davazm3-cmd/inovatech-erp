@@ -134,14 +134,14 @@ export async function registrar({app, pool, config}) {
   }
   const resumen = ls => ({lines: ls.length, ok: ls.filter(l => !l.errors.length).length, with_errors: ls.filter(l => l.errors.length).length});
 
-  app.get('/api/v1/dentistas/clientes/importacion/plantilla', (req, reply) => readOnly(pool, async c => {
+  app.get('/api/v1/dentistas/clientes/importacion/plantilla', {config:{acceso:{sesion:'permiso de gestión de clientes (el manejador)'}}}, (req, reply) => readOnly(pool, async c => {
     const auth = await authFor(c, config, req.cookies.innovatech_session);
     requireAny(auth, ...GESTIONAR);
     return plantilla();
   }).then(buf => reply.header('content-type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
     .header('content-disposition', 'attachment; filename="plantilla-clientes.xlsx"').header('cache-control', 'no-store').send(buf)));
 
-  app.post('/api/v1/dentistas/clientes/importacion/validacion', {bodyLimit: 7_500_000}, async req => {
+  app.post('/api/v1/dentistas/clientes/importacion/validacion', {config:{acceso:{sesion:'permiso de gestión de clientes (el manejador)'}},bodyLimit: 7_500_000}, async req => {
     let rechazo = null, actor = null;
     const out = await readOnly(pool, async c => {
       const auth = await authFor(c, config, req.cookies.innovatech_session);

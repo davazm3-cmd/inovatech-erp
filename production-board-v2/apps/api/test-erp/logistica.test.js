@@ -4,6 +4,8 @@ import {randomUUID} from 'node:crypto';
 import {owner, sesion, nuevaApp, cliente, capturarOrden, config, USERS} from './helpers.js';
 import {entregarUnidades} from '../src/dominio/flujo.js';
 import {operacion} from '../src/semillas/_util.js';
+import {instalarCalendarioSintetico} from './captura-configuracion-fixture.js';
+import {evaluarAlertasLogistica} from '../src/modulos/logistica/comandos-caja.js';
 
 // El tablero de Órdenes ya rechaza entregar UP que están en un envío logístico vigente (409 UNIDAD_EN_ENVIO_LOGISTICO).
 // Para seguir cubriendo la defensa de Logística ante datos inconsistentes (estado heredado o canal externo), la entrega
@@ -42,6 +44,33 @@ after(async () => {await app.close(); await owner.end();});
 
 const ok = (r, status = 200) => {assert.equal(r.status, status, JSON.stringify(r.body)); return r.body;};
 const hoy = async () => (await owner.query('SELECT (now() AT TIME ZONE $1)::date::text AS d', [config.laboratoryTimezone])).rows[0].d;
+
+// UPDATE directo como la API (sin pasar por sus comandos), siempre deshecho: la guarda de la base decide.
+const TRANSICION = /logistics shipment transition not allowed/;
+async function comoApi(sql, args) {
+  const c = await owner.connect();
+  try {
+    await c.query('BEGIN');
+    await c.query('SET LOCAL ROLE innovatech_api');
+    // RLS (migración 243): como la API, el rol runtime lleva el laboratorio de la instalación; sin él vería cero filas.
+    await c.query("SELECT set_config('innovatech.laboratory_id',$1,true)", [config.labId]);
+    return await c.query(sql, args);
+  } finally {
+    await c.query('ROLLBACK').catch(() => {});
+    c.release();
+  }
+}
+// Nueva versión del calendario del laboratorio (el de Captura; solo se agregan versiones, nunca se borran).
+async function publicarCalendario(payload) {return publicarAjuste('laboratorio.calendario', payload);}
+async function publicarAjuste(scope, payload) {
+  const op = randomUUID();
+  await owner.query("INSERT INTO operations(laboratory_id,actor_id,operation_id,command,request_hash,status,http_status,result) VALUES($1,$2,$3,'guardarConfiguracion',$4,'confirmed',200,'{}')",
+    [config.labId, USERS.admin, op, `calendario-resguardo-SINTETICO-${op}`]);
+  const rev = (await owner.query(`INSERT INTO settings_versions(laboratory_id,scope,revision,payload,actor_id,operation_id,reason)
+    SELECT $1,$5,coalesce(max(revision),0)+1,$2::jsonb,$3,$4,'Ajuste SINTÉTICO de prueba de resguardo' FROM settings_versions WHERE laboratory_id=$1 AND scope=$5
+    RETURNING revision`, [config.labId, JSON.stringify(payload), USERS.admin, op, scope])).rows[0].revision;
+  await owner.query("INSERT INTO settings_current(laboratory_id,scope,revision) VALUES($1,$3,$2) ON CONFLICT(laboratory_id,scope) DO UPDATE SET revision=excluded.revision", [config.labId, rev, scope]);
+}
 
 // Orden nueva hasta que su UP queda lista (liberada por Calidad, en Entrega).
 async function ordenLista(customerCode = 'CLN-003', variant = 'Rebase de prótesis · EJEMPLO') {
@@ -307,14 +336,35 @@ test('incidencia y devolución desde ruta: el bulto regresa sin entregarse y el 
   assert.equal((await http.post(S.logistica, `${L}/acuses/${ac.id}/cierre`, {expected_revision: ac.revision})).body.code, 'ACUSE_DESBALANCEADO');
   s = await envio(s.id);
   assert.equal((await http.post(S.logistica, `${L}/envios/${s.id}/devolucion`, {expected_revision: s.revision})).status, 400, 'devolver exige motivo');
+  // DV-1201-08 (David, 2026-12-01): «no entregado» exige evidencia (foto de la parada), también a Logística.
+  const sinFoto = await http.post(S.logistica, `${L}/envios/${s.id}/devolucion`, {expected_revision: s.revision, motivo: 'Clínica cerrada (prueba)'});
+  assert.deepEqual([sinFoto.status, sinFoto.body.code], [409, 'EVIDENCIA_REQUERIDA']);
+  ok(await subirEvidencia(s.id), 201);
+  s = await envio(s.id);
   const dev = ok(await http.post(S.logistica, `${L}/envios/${s.id}/devolucion`, {expected_revision: s.revision, motivo: 'Clínica cerrada (prueba)'}));
   assert.equal(dev.dispatch_status, 'devuelto');
   s = await envio(s.id);
-  assert.equal(s.status, 'abierta');
+  assert.equal(s.status, 'resguardo', 'DV-1201-07: el paquete que regresa sin entregar queda en «resguardo»');
   assert.equal(s.route_id, null);
   assert.equal(s.packages[0].status, 'sellado');
   assert.equal(s.packages[0].cell_id, null);
   assert.equal(s.incidents.length, 0, 'la devolución resuelve la incidencia');
+  // LOG-04 (DV-1130-07): el bulto devuelto abre siempre su pendiente de revisión en Calidad, y Calidad lo revisa una sola vez.
+  const pend = ok(await http.get(S.calidad, '/api/v1/calidad/devoluciones?estado=pendiente')).items.filter(x => x.shipment_code === s.code);
+  assert.equal(pend.length, 1, 'un bulto devuelto, un pendiente');
+  assert.equal(pend[0].package_code, s.packages[0].code);
+  assert.equal(pend[0].reason, 'Clínica cerrada (prueba)');
+  assert.equal((await http.post(S.logistica, `/api/v1/calidad/devoluciones/${pend[0].id}/revision`, {expected_revision: pend[0].revision, outcome: 'liberar', resolution: 'x'})).status, 403, 'Logística no revisa');
+  assert.equal((await http.post(S.calidad, `/api/v1/calidad/devoluciones/${pend[0].id}/revision`, {expected_revision: pend[0].revision, outcome: 'liberar'})).status, 400, 'la revisión exige nota');
+  assert.equal((await http.post(S.calidad, `/api/v1/calidad/devoluciones/${pend[0].id}/revision`, {expected_revision: pend[0].revision, resolution: 'sin resultado (prueba)'})).status, 400, 'la revisión exige resultado');
+  const rev = ok(await http.post(S.calidad, `/api/v1/calidad/devoluciones/${pend[0].id}/revision`, {expected_revision: pend[0].revision, outcome: 'liberar', resolution: 'Revisado por Calidad (prueba)'}));
+  assert.equal(rev.status, 'revisado');
+  assert.equal((await http.post(S.calidad, `/api/v1/calidad/devoluciones/${pend[0].id}/revision`, {expected_revision: pend[0].revision, outcome: 'liberar', resolution: 'vieja'})).body.code, 'REVISION_CAMBIO', 'revisión vieja');
+  assert.equal((await http.get(S.recepcion, '/api/v1/calidad/devoluciones')).status, 403, 'sin calidad.leer ni produccion.leer');
+  assert.equal((await http.get(S.calidad, '/api/v1/calidad/devoluciones?estado=otro')).status, 400, 'estado inválido');
+  assert.equal((await http.post(S.calidad, `/api/v1/calidad/devoluciones/${randomUUID()}/revision`, {expected_revision: '1', outcome: 'liberar', resolution: 'x'})).status, 404, 'id inexistente');
+  assert.equal((await http.post(S.calidad, `/api/v1/calidad/devoluciones/${pend[0].id}/revision`, {expected_revision: rev.revision, outcome: 'liberar', resolution: 'otra vez'})).body.code, 'DEVOLUCION_REVISADA');
+  assert.equal(ok(await http.get(S.calidad, '/api/v1/calidad/devoluciones?estado=pendiente')).items.filter(x => x.shipment_code === s.code).length, 0);
   const up = (await owner.query('SELECT status FROM production_units WHERE laboratory_id=$1 AND id=$2', [config.labId, e.unitId])).rows[0];
   assert.equal(up.status, 'lista', 'la UP no se entregó');
   ac = ok(await http.get(S.logistica, `${L}/acuses`)).items.find(x => x.id === ac.id);
@@ -392,6 +442,8 @@ test('despacho: capacidad por ruta, readiness, secuencia y entrega parcial', asy
   assert.equal(parcial.dispatch_status, 'parcial');
   assert.equal(parcial.shipment_status, 'en_ruta');
   assert.deepEqual(parcial.delivered_units, [o.unitCode]);
+  s = await envio(s.id);
+  ok(await subirEvidencia(s.id), 201);
   s = await envio(s.id);
   ok(await http.post(S.logistica, `${L}/envios/${s.id}/devolucion`, {expected_revision: s.revision, motivo: 'Rechazado por la clínica (prueba)'}));
   const ac = ok(await http.get(S.logistica, `${L}/acuses`)).items.find(x => x.shipment_id === s.id);
@@ -525,6 +577,84 @@ test('caja: custodia de efectivo → entrega a Finanzas → recepción con difer
   const apps = (await owner.query('SELECT count(*)::int AS n FROM payment_applications WHERE laboratory_id=$1 AND payment_id=$2', [config.labId, bueno])).rows[0].n;
   assert.equal(apps, 0);
   await assert.rejects(owner.query("UPDATE logistics_cash_custody SET amount=1,revision=revision+1 WHERE laboratory_id=$1 AND id=$2", [config.labId, it.id]), 'importe inmutable');
+});
+
+test('caja: cada cobro con orden trae el saldo esperado y su diferencia; sin orden, sin saldo; el cobro con diferencia se acepta (DV-1201-06)', async () => {
+  const o = await ordenLista('CLN-003');
+  const courier = (await owner.query("SELECT id FROM staff_members WHERE laboratory_id=$1 AND employee_code='MEN-01'", [config.labId])).rows[0].id;
+  // El cargo de la orden nace al aprobarla; su saldo es el esperado (sin pagos ni notas de crédito aplicados).
+  const cargo = (await owner.query("SELECT amount::numeric(14,2)::text AS m FROM charges WHERE laboratory_id=$1 AND order_id=$2", [config.labId, o.orderId])).rows[0].m;
+  // El cobro (350.00) puede diferir del saldo: se acepta igual, sin bloquear ni rechazar.
+  const con = ok(await http.post(S.logistica, `${L}/caja`, {customer_id: o.customerId, courier_staff_id: courier, order_id: o.orderId, amount: '350.00'}), 201);
+  const sin = ok(await http.post(S.logistica, `${L}/caja`, {customer_id: o.customerId, courier_staff_id: courier, amount: '10.00'}), 201);
+  for (const quien of [S.logistica, S.finanzas]) {
+    const items = ok(await http.get(quien, `${L}/caja`)).items;
+    const a = items.find(i => i.id === con.custody_id), b = items.find(i => i.id === sin.custody_id);
+    assert.equal(a.amount, '350.00');
+    assert.equal(a.saldo_esperado, cargo);
+    assert.equal(a.diferencia_saldo, (await owner.query('SELECT (350-$1::numeric)::numeric(14,2)::text AS d', [cargo])).rows[0].d);
+    assert.equal(a.status, 'en_custodia');
+    assert.equal(b.saldo_esperado, null);
+    assert.equal(b.diferencia_saldo, null);
+  }
+  // DV-1201-12: el saldo esperado se guarda en el cobro al registrarlo y no cambia al entregarlo, recibirlo ni conciliarlo.
+  assert.equal((await owner.query('SELECT expected_balance::text AS e FROM logistics_cash_custody WHERE laboratory_id=$1 AND id=$2', [config.labId, con.custody_id])).rows[0].e, cargo);
+  assert.equal(ok(await http.get(S.logistica, `${L}/caja`)).permisos.ver_saldo, true);
+  let it = (await ok(await http.get(S.logistica, `${L}/caja`)).items).find(i => i.id === con.custody_id);
+  ok(await http.post(S.logistica, `${L}/caja/${it.id}/entrega`, {expected_revision: it.revision}));
+  it = ok(await http.get(S.finanzas, `${L}/caja`)).items.find(i => i.id === con.custody_id);
+  ok(await http.post(S.finanzas, `${L}/caja/${it.id}/recepcion`, {expected_revision: it.revision, counted_amount: '350.00'}));
+  const ctx = (await owner.query("SELECT id FROM order_contexts WHERE laboratory_id=$1 AND user_id=$2 AND kind='lab_admin'", [config.labId, USERS.finanzas])).rows[0].id;
+  const cuenta = ok(await http.get(S.finanzas, `/api/v1/finanzas/cuentas/${o.customerId}`));
+  const pagoId = ok(await http.post(S.finanzas, '/api/v1/finanzas/pagos', {context_id: ctx, customer_id: o.customerId, amount: '350.00', method: 'efectivo',
+    received_on: cuenta.hoy, expected_account_revision: cuenta.revision}), 201).payment_id;
+  it = ok(await http.get(S.finanzas, `${L}/caja`)).items.find(i => i.id === con.custody_id);
+  ok(await http.post(S.finanzas, `${L}/caja/${it.id}/conciliacion`, {expected_revision: it.revision, payment_id: pagoId}));
+  const conciliado = ok(await http.get(S.finanzas, `${L}/caja`)).items.find(i => i.id === con.custody_id);
+  assert.equal(conciliado.status, 'conciliado');
+  assert.equal(conciliado.saldo_esperado, cargo, 'el saldo esperado es el de cuando se cobró, no el de ahora');
+  assert.equal(conciliado.diferencia_saldo, (await owner.query('SELECT (350-$1::numeric)::numeric(14,2)::text AS d', [cargo])).rows[0].d);
+  // Un cobro anterior a la migración (sin saldo guardado) dice «sin saldo»: no se rellena con el saldo actual.
+  const cx = await owner.connect();
+  try {
+    await cx.query('BEGIN');
+    await cx.query("SET LOCAL session_replication_role='replica'"); // solo en esta sesión de prueba: simula la fila previa a la migración 244
+    await cx.query('UPDATE logistics_cash_custody SET expected_balance=NULL WHERE laboratory_id=$1 AND id=$2', [config.labId, sin.custody_id]);
+    await cx.query('COMMIT');
+  } catch (err) {
+    await cx.query('ROLLBACK');
+    throw err;
+  } finally {
+    cx.release();
+  }
+  const viejo = ok(await http.get(S.logistica, `${L}/caja`)).items.find(i => i.id === sin.custody_id);
+  assert.deepEqual([viejo.saldo_esperado, viejo.diferencia_saldo], [null, null]);
+  // Quien no ve Caja no ve el saldo: ni la lectura ni el conteo de Recepción o Coordinación.
+  for (const quien of [S.recepcion, S.coordinador]) {
+    const r = await http.get(quien, `${L}/caja`);
+    assert.equal(r.status, 403);
+    assert.ok(!JSON.stringify(r.body).includes('saldo_esperado'));
+  }
+});
+
+test('evidencia: solo una imagen cuenta (DV-1201-08, foto obligatoria); un PDF no basta para entregar ni para «no entregado»', async () => {
+  const e = await envioListo('CLN-003');
+  await rutaPublicada([e.shipmentId]);
+  let s = await envio(e.shipmentId);
+  ok(await http.post(S.logistica, `${L}/envios/${s.id}/carga`, {expected_revision: s.revision}));
+  const PDF = Buffer.from('%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n');
+  const params = new URLSearchParams({entidad: 'envio', id: s.id, nombre: 'constancia.pdf', visibilidad: 'interna', categoria: 'evidencia_entrega'});
+  const pdf = await http.raw(S.logistica, {method: 'POST', url: `/api/v1/archivos?${params}`, payload: PDF,
+    headers: {'content-type': 'application/octet-stream', 'idempotency-key': randomUUID()}});
+  assert.equal(pdf.status, 201, JSON.stringify(pdf.body));
+  s = await envio(s.id);
+  const sinFoto = await http.post(S.logistica, `${L}/envios/${s.id}/devolucion`, {expected_revision: s.revision, motivo: 'Solo PDF (prueba)'});
+  assert.deepEqual([sinFoto.status, sinFoto.body.code], [409, 'EVIDENCIA_REQUERIDA'], 'un PDF no es la foto de la parada');
+  const entrega = await http.post(S.logistica, `${L}/envios/${s.id}/entrega`, {expected_revision: s.revision, received_by: 'Clínica (prueba)'});
+  assert.deepEqual([entrega.status, entrega.body.code], [409, 'EVIDENCIA_REQUERIDA'], 'un PDF no es evidencia de entrega');
+  ok(await subirEvidencia(s.id), 201);
+  s = await envio(s.id);
+  ok(await http.post(S.logistica, `${L}/envios/${s.id}/devolucion`, {expected_revision: s.revision, motivo: 'Con foto (prueba)'}));
 });
 
 test('entrega con cobro exige logistica.caja: un operador sin caja recibe 403', async () => {
@@ -912,4 +1042,357 @@ test('contenido/peso del bulto, secuencia de paradas y entrega parcial: 403 sin 
   r = await http.post(S.logistica, `${L}/rutas/${ru.route_id}/secuencia`, {expected_revision: route.revision, shipment_ids: [cr.shipment_id]});
   assert.equal(r.status, 409);
   assert.equal(r.body.code, 'RUTA_NO_EDITABLE');
+});
+
+// LOG-04 (David, 2026-12-01, DV-1201-01): el envío devuelto no vuelve a salir mientras su revisión esté pendiente o Calidad lo retenga.
+test('devolución a Calidad: bloquea ruteo y carga hasta que Calidad libera; retener sigue bloqueando', async () => {
+  const devolver = async () => {
+    const e = await envioListo('CLN-003');
+    await rutaPublicada([e.shipmentId]);
+    let s = await envio(e.shipmentId);
+    ok(await http.post(S.logistica, `${L}/envios/${s.id}/carga`, {expected_revision: s.revision}));
+    s = await envio(s.id);
+    ok(await subirEvidencia(s.id), 201);
+    s = await envio(s.id);
+    ok(await http.post(S.logistica, `${L}/envios/${s.id}/devolucion`, {expected_revision: s.revision, motivo: 'Bloqueo de revisión (prueba)'}));
+    s = await envio(s.id);
+    const rev = ok(await http.get(S.calidad, '/api/v1/calidad/devoluciones?estado=pendiente')).items.find(x => x.shipment_code === s.code);
+    return {s, rev};
+  };
+  const courier = (await owner.query("SELECT id FROM staff_members WHERE laboratory_id=$1 AND employee_code='MEN-02'", [config.labId])).rows[0].id;
+  const nuevaRuta = async () => ok(await http.post(S.logistica, `${L}/rutas`, {route_date: await hoy(), courier_staff_id: courier, zone_code: 'sur'}), 201).route_id;
+  const asignar = async (s, routeId) => http.post(S.logistica, `${L}/envios/${s.id}/ruta`, {expected_revision: (await envio(s.id)).revision, route_id: routeId});
+  const revisar = (rev, body) => http.post(S.calidad, `/api/v1/calidad/devoluciones/${rev.id}/revision`, {expected_revision: rev.revision, ...body});
+  // Limpieza: Calidad libera lo que siga bloqueando antes de cancelar el envío (la cancelación no libera nada).
+  const limpiar = async s => {
+    s = await envio(s.id);
+    const abiertos = ok(await http.get(S.calidad, '/api/v1/calidad/devoluciones?estado=activo')).items.filter(x => x.shipment_code === s.code);
+    for (const x of abiertos) {
+      if (x.status === 'pendiente') ok(await revisar(x, {outcome: 'liberar', resolution: 'Limpieza (prueba)'}));
+      else ok(await http.post(S.calidad, `/api/v1/calidad/devoluciones/${x.id}/liberacion`, {expected_revision: x.revision, note: 'Limpieza (prueba)'}));
+    }
+    s = await envio(s.id);
+    if (s.route_id) ok(await asignar(s, null));
+    s = await envio(s.id);
+    ok(await http.post(S.logistica, `${L}/envios/${s.id}/cancelacion`, {expected_revision: s.revision, motivo: 'Limpieza (prueba)'}));
+  };
+  // Ninguna ruta de Logística saca las unidades de un bulto devuelto mientras Calidad no lo libere.
+  const sinSalidas = async (s, codigo) => {
+    s = await envio(s.id);
+    const pkg = s.packages[0], unit = s.units[0].unit_id;
+    for (const [nombre, r] of [
+      ['reabrir', await http.post(S.logistica, `${L}/bultos/${pkg.id}/reapertura`, {expected_revision: pkg.revision, motivo: 'Intento (prueba)'})],
+      ['descartar', await http.post(S.logistica, `${L}/bultos/${pkg.id}/descarte`, {expected_revision: pkg.revision})],
+      ['mover a un bulto nuevo', await http.post(S.logistica, `${L}/envios/${s.id}/bultos`, {expected_revision: s.revision, unit_ids: [unit]})],
+      ['retirar la unidad', await http.post(S.logistica, `${L}/envios/${s.id}/unidades`, {expected_revision: s.revision, retirar: [unit], motivo: 'Intento (prueba)'})],
+      ['cancelar el envío', await http.post(S.logistica, `${L}/envios/${s.id}/cancelacion`, {expected_revision: s.revision, motivo: 'Intento (prueba)'})],
+    ]) assert.equal(r.body.code, codigo, nombre);
+  };
+
+  // Pendiente: 409 al rutear y al cargar.
+  let {s, rev} = await devolver();
+  const ruta = await nuevaRuta();
+  assert.equal((await asignar(s, ruta)).body.code, 'DEVOLUCION_EN_REVISION');
+  assert.equal((await http.post(S.logistica, `${L}/envios/${s.id}/carga`, {expected_revision: s.revision})).body.code, 'DEVOLUCION_EN_REVISION');
+  await sinSalidas(s, 'DEVOLUCION_EN_REVISION');
+  assert.equal((await revisar(rev, {resolution: 'sin resultado'})).status, 400, 'sin resultado');
+  assert.equal((await revisar(rev, {outcome: 'retener'})).status, 400, 'sin nota');
+  assert.equal((await revisar(rev, {outcome: 'otro', resolution: 'x'})).status, 400, 'resultado inválido');
+  // Retener: sigue bloqueando y queda visible como retenido.
+  ok(await revisar(rev, {outcome: 'retener', resolution: 'Se retiene para revisión (prueba)'}));
+  assert.equal((await asignar(s, ruta)).body.code, 'DEVOLUCION_RETENIDA');
+  await sinSalidas(s, 'DEVOLUCION_RETENIDA');
+  // Solo Calidad libera un retenido, una sola vez y con nota.
+  const ret = ok(await http.get(S.calidad, '/api/v1/calidad/devoluciones?estado=retenido')).items.find(x => x.id === rev.id);
+  assert.equal((await http.post(S.logistica, `/api/v1/calidad/devoluciones/${rev.id}/liberacion`, {expected_revision: ret.revision, note: 'Logística no puede'})).status, 403);
+  assert.equal((await http.post(S.calidad, `/api/v1/calidad/devoluciones/${rev.id}/liberacion`, {expected_revision: ret.revision})).status, 400, 'liberar exige nota');
+  assert.equal((await http.post(S.calidad, `/api/v1/calidad/devoluciones/${randomUUID()}/liberacion`, {expected_revision: '1', note: 'x'})).status, 404, 'id inexistente');
+  assert.ok(ok(await http.get(S.calidad, '/api/v1/calidad/devoluciones?estado=retenido')).items.some(x => x.id === rev.id && x.outcome === 'retener'));
+  assert.equal(ok(await http.get(S.logistica, `${L}/centro`)).cards.find(c => c.shipment_id === s.id).readiness.devolucion_estado, 'retenido');
+  const pkg0 = (await envio(s.id)).packages[0];
+  ok(await http.post(S.calidad, `/api/v1/calidad/devoluciones/${rev.id}/liberacion`, {expected_revision: ret.revision, note: 'Calidad libera el retenido (prueba)'}));
+  assert.equal((await http.post(S.calidad, `/api/v1/calidad/devoluciones/${rev.id}/liberacion`, {expected_revision: ret.revision, note: 'otra vez'})).body.code, 'REVISION_CAMBIO');
+  ok(await http.post(S.logistica, `${L}/bultos/${pkg0.id}/ubicacion`, {expected_revision: pkg0.revision, cell_id: (await celdaLibre()).id}));
+  ok(await asignar(s, ruta)); // un retenido liberado por Calidad vuelve a salir
+  await limpiar(s);
+  // Liberar: el envío vuelve a poder salir.
+  ({s, rev} = await devolver());
+  assert.equal((await asignar(s, ruta)).body.code, 'DEVOLUCION_EN_REVISION');
+  assert.equal((await http.post(S.calidad, `/api/v1/calidad/devoluciones/${rev.id}/liberacion`, {expected_revision: rev.revision, note: 'x'})).body.code, 'DEVOLUCION_NO_RETENIDA', 'pendiente no se libera');
+  ok(await revisar(rev, {outcome: 'liberar', resolution: 'Sin hallazgos (prueba)'}));
+  const hecho = ok(await http.get(S.calidad, '/api/v1/calidad/devoluciones?estado=revisado')).items.find(x => x.id === rev.id);
+  assert.equal((await http.post(S.calidad, `/api/v1/calidad/devoluciones/${rev.id}/liberacion`, {expected_revision: hecho.revision, note: 'x'})).body.code, 'DEVOLUCION_NO_RETENIDA', 'una revisión con liberar no se libera de nuevo');
+  const pkg = s.packages[0];
+  ok(await http.post(S.logistica, `${L}/bultos/${pkg.id}/ubicacion`, {expected_revision: pkg.revision, cell_id: (await celdaLibre()).id}));
+  ok(await asignar(s, ruta));
+  await limpiar(s);
+});
+
+// DV-1201-07 (David, 2026-12-01): «Resguardo» guarda la causa, los intentos y desde cuándo; convive con la revisión de Calidad; el aviso de
+// 48 horas sin sábados ni domingos (LOG-07, PEND-12-001) se mide sobre ese estado y va a quien tiene logistica.operar.
+test('resguardo: causa, intentos que suben con cada devolución, convive con Calidad y se reasigna tras la liberación; aviso de 48 horas hábiles', async () => {
+  const e = await envioListo('CLN-003');
+  await rutaPublicada([e.shipmentId]);
+  const cargar = async () => {
+    const s = await envio(e.shipmentId);
+    ok(await http.post(S.logistica, `${L}/envios/${s.id}/carga`, {expected_revision: s.revision}));
+  };
+  const devolucion = async motivo => {
+    ok(await subirEvidencia(e.shipmentId), 201);
+    const s = await envio(e.shipmentId);
+    ok(await http.post(S.logistica, `${L}/envios/${s.id}/devolucion`, {expected_revision: s.revision, motivo}));
+    return envio(e.shipmentId);
+  };
+  const devolver = async motivo => {await cargar(); return devolucion(motivo);};
+  const liberar = async code => {
+    const rev = ok(await http.get(S.calidad, '/api/v1/calidad/devoluciones?estado=pendiente')).items.find(x => x.shipment_code === code);
+    assert.ok(rev, 'la devolución abre su revisión de Calidad');
+    ok(await http.post(S.calidad, `/api/v1/calidad/devoluciones/${rev.id}/revision`, {expected_revision: rev.revision, outcome: 'liberar', resolution: 'Sin hallazgos (prueba)'}));
+  };
+  // Primera devolución: estado propio con causa, un intento y fecha de entrada; sigue bloqueado por la revisión de Calidad a la vez.
+  let s = await devolver('Clínica cerrada (prueba)');
+  assert.equal(s.status, 'resguardo');
+  assert.equal(s.return_attempts, 1);
+  assert.equal(s.resguardo_reason, 'Clínica cerrada (prueba)');
+  assert.ok(s.resguardo_since);
+  const tarjeta = ok(await http.get(S.logistica, `${L}/centro`)).cards.find(c => c.shipment_id === s.id);
+  assert.deepEqual({m: tarjeta.resguardo.motivo, i: tarjeta.resguardo.intentos}, {m: 'Clínica cerrada (prueba)', i: 1});
+  assert.equal(tarjeta.readiness.devolucion_estado, 'en_revision', 'resguardo y revisión de Calidad a la vez');
+  const acuse = ok(await http.get(S.logistica, `${L}/acuses`)).items.find(x => x.shipment_id === s.id);
+  assert.equal(acuse.resguardo.intentos, 1);
+  const ruta2 = ok(await http.post(S.logistica, `${L}/rutas`, {route_date: await hoy(), courier_staff_id: (await owner.query("SELECT id FROM staff_members WHERE laboratory_id=$1 AND employee_code='MEN-02'", [config.labId])).rows[0].id, zone_code: 'sur'}), 201);
+  assert.equal((await http.post(S.logistica, `${L}/envios/${s.id}/ruta`, {expected_revision: s.revision, route_id: ruta2.route_id})).body.code, 'DEVOLUCION_EN_REVISION');
+  // Liberado por Calidad, el envío en resguardo se reasigna, se carga y vuelve a salir; los intentos se conservan.
+  await liberar(s.code);
+  s = await envio(s.id);
+  ok(await http.post(S.logistica, `${L}/bultos/${s.packages[0].id}/ubicacion`, {expected_revision: s.packages[0].revision, cell_id: (await celdaLibre()).id}));
+  s = await envio(s.id);
+  ok(await http.post(S.logistica, `${L}/envios/${s.id}/ruta`, {expected_revision: s.revision, route_id: ruta2.route_id}));
+  s = await envio(s.id);
+  assert.equal(s.status, 'resguardo', 'asignado a una ruta sigue en resguardo hasta cargarlo');
+  const rutaVista = ok(await http.get(S.logistica, `${L}/rutas`)).rutas.find(x => x.id === ruta2.route_id);
+  ok(await http.post(S.logistica, `${L}/rutas/${ruta2.route_id}/publicacion`, {expected_revision: rutaVista.revision}));
+  // Segunda devolución: los intentos suben a 2 y la causa es la última. La base lo impone aunque el UPDATE no pase por la API:
+  // en ruta (con un intento ya contado) solo se regresa a resguardo sumando exactamente uno, y nunca a «abierta».
+  await cargar();
+  s = await envio(s.id);
+  assert.equal(s.status, 'en_ruta');
+  const ENTRADA = "status='resguardo',resguardo_reason='Causa (prueba)',resguardo_since=clock_timestamp(),revision=revision+1";
+  await assert.rejects(() => comoApi(`UPDATE logistics_shipments SET status='abierta',revision=revision+1 WHERE laboratory_id=$1 AND id=$2`, [config.labId, s.id]), TRANSICION);
+  await assert.rejects(() => comoApi(`UPDATE logistics_shipments SET ${ENTRADA} WHERE laboratory_id=$1 AND id=$2`, [config.labId, s.id]), TRANSICION, 'sin sumar el intento');
+  await assert.rejects(() => comoApi(`UPDATE logistics_shipments SET ${ENTRADA},return_attempts=return_attempts+2 WHERE laboratory_id=$1 AND id=$2`, [config.labId, s.id]), TRANSICION, 'sumando dos');
+  assert.equal((await comoApi(`UPDATE logistics_shipments SET ${ENTRADA},return_attempts=return_attempts+1 WHERE laboratory_id=$1 AND id=$2`, [config.labId, s.id])).rowCount, 1, 'control: sumar uno sí entra');
+  s = await devolucion('Rechazado por la clínica (prueba)');
+  assert.equal(s.status, 'resguardo');
+  assert.equal(s.return_attempts, 2);
+  assert.equal(s.resguardo_reason, 'Rechazado por la clínica (prueba)');
+  // En resguardo la causa y la fecha de entrada no cambian, no se llega a «entregada» y, con la revisión de Calidad pendiente, no se sale a ruta ni se cancela.
+  await assert.rejects(() => comoApi(`UPDATE logistics_shipments SET resguardo_since=clock_timestamp(),revision=revision+1 WHERE laboratory_id=$1 AND id=$2`, [config.labId, s.id]), TRANSICION, 'reiniciar el reloj');
+  await assert.rejects(() => comoApi(`UPDATE logistics_shipments SET resguardo_reason='Otra causa',revision=revision+1 WHERE laboratory_id=$1 AND id=$2`, [config.labId, s.id]), TRANSICION, 'reescribir la causa');
+  await assert.rejects(() => comoApi(`UPDATE logistics_shipments SET status='entregada',resguardo_reason=NULL,resguardo_since=NULL,delivered_at=clock_timestamp(),revision=revision+1 WHERE laboratory_id=$1 AND id=$2`, [config.labId, s.id]), TRANSICION);
+  await assert.rejects(() => comoApi(`UPDATE logistics_shipments SET status='en_ruta',resguardo_reason=NULL,resguardo_since=NULL,loaded_at=clock_timestamp(),revision=revision+1 WHERE laboratory_id=$1 AND id=$2`, [config.labId, s.id]), TRANSICION, 'a ruta con revisión pendiente');
+  await assert.rejects(() => comoApi(`UPDATE logistics_shipments SET status='cancelada',resguardo_reason=NULL,resguardo_since=NULL,cancelled_at=clock_timestamp(),cancel_reason='x',revision=revision+1 WHERE laboratory_id=$1 AND id=$2`, [config.labId, s.id]), TRANSICION, 'cancelar con revisión pendiente');
+  // Aviso de 48 horas hábiles: uno reciente no avisa; uno viejo avisa una vez por día y llega a quien tiene logistica.operar.
+  // La guarda de la base impide mover la fecha de entrada; para envejecerla la prueba la omite solo en esta sesión (replica).
+  const fijar = async intervalo => {
+    const cx = await owner.connect();
+    try {
+      await cx.query('BEGIN');
+      await cx.query("SET LOCAL session_replication_role='replica'");
+      await cx.query(`UPDATE logistics_shipments SET resguardo_since=clock_timestamp()-$3::interval,revision=revision+1 WHERE laboratory_id=$1 AND id=$2`, [config.labId, s.id, intervalo]);
+      await cx.query('COMMIT');
+    } catch (err) {
+      await cx.query('ROLLBACK');
+      throw err;
+    } finally {
+      cx.release();
+    }
+  };
+  await fijar('1 hour');
+  assert.ok(!ok(await http.get(S.logistica, `${L}/alertas`)).alertas.some(a => a.id === `resguardo:${s.id}`));
+  await fijar('14 days');
+  const alertaDe = async who => ok(await http.get(who, `${L}/alertas`)).alertas.find(a => a.id === `resguardo:${s.id}`);
+  // Sin calendario vigente el aviso queda en espera (la base no admite un calendario vacío: solo se comprueba mientras el laboratorio no tiene
+  // ninguno, como en una base nueva). Después se instala el de lunes a viernes, el de Captura.
+  const tieneCalendario = (await owner.query("SELECT 1 FROM settings_versions WHERE laboratory_id=$1 AND scope='laboratorio.calendario'", [config.labId])).rowCount > 0;
+  if (!tieneCalendario) {
+    assert.equal(await alertaDe(S.logistica), undefined, 'sin calendario vigente el aviso queda en espera');
+    assert.equal(ok(await http.post(S.logistica, `${L}/alertas/evaluacion`, {})).notificadas, '0');
+  }
+  // DV-1201-10: un calendario sin horario sigue valiendo para Captura, pero el aviso de Resguardo queda apagado y Logística lo ve en un recuadro.
+  await instalarCalendarioSintetico(owner, config.labId, USERS.admin);
+  assert.equal(await alertaDe(S.logistica), undefined, 'calendario sin horario: el aviso no se manda');
+  const apagado = ok(await http.get(S.logistica, `${L}/alertas`)).aviso_resguardo;
+  assert.deepEqual([apagado.activo, apagado.umbral_horas], [false, 48]);
+  assert.equal(apagado.motivo, 'El aviso de Resguardo está apagado: falta capturar el calendario del laboratorio en Configuración');
+  assert.equal(ok(await http.post(S.logistica, `${L}/alertas/evaluacion`, {})).notificadas, '0');
+  // El laboratorio trabaja de lunes a viernes, de 8:00 a 18:30 (DV-1201-10).
+  const HORARIO = {horario_inicio: '08:00', horario_fin: '18:30'};
+  await publicarCalendario({dias_laborables: [1, 2, 3, 4, 5], dias_no_laborables: [], dias_abiertos_extraordinarios: [], vigente_desde: '2026-01-01', ...HORARIO});
+  const alerta = await alertaDe(S.logistica);
+  assert.ok(alerta && alerta.notificable, 'más de 48 horas hábiles en resguardo');
+  assert.equal(ok(await http.get(S.logistica, `${L}/alertas`)).aviso_resguardo.activo, true);
+  // DV-1201-09: el umbral es un ajuste versionado del laboratorio; con 400 horas, 14 días de resguardo todavía no avisan.
+  await publicarAjuste('logistica.resguardo', {umbral_horas: 400});
+  assert.equal(await alertaDe(S.logistica), undefined, 'umbral configurado en 400 horas hábiles');
+  assert.equal(ok(await http.get(S.logistica, `${L}/alertas`)).aviso_resguardo.umbral_horas, 400);
+  await publicarAjuste('logistica.resguardo', {umbral_horas: 48});
+  assert.ok(await alertaDe(S.logistica));
+  assert.equal(await alertaDe(S.lectura), undefined, 'quien solo tiene logistica.leer no ve el aviso de operación');
+  // El aviso cuenta las horas hábiles del calendario vigente del laboratorio (el de Captura), no solo lunes a viernes.
+  const dia = n => {const d = new Date(`${hoyTexto}T00:00:00Z`); d.setUTCDate(d.getUTCDate() - n); return d.toISOString().slice(0, 10);};
+  const hoyTexto = await hoy();
+  const LUNES_A_VIERNES = {dias_laborables: [1, 2, 3, 4, 5], dias_no_laborables: [], dias_abiertos_extraordinarios: [], vigente_desde: '2026-01-01', ...HORARIO};
+  await publicarCalendario({...LUNES_A_VIERNES, dias_no_laborables: Array.from({length: 16}, (_, n) => ({fecha: dia(n), descripcion: 'Cierre (prueba)'}))});
+  assert.equal(await alertaDe(S.logistica), undefined, 'los días no laborables no cuentan');
+  const abiertos = n => ({dias_laborables: [], dias_no_laborables: [], vigente_desde: '2026-01-01', ...HORARIO,
+    dias_abiertos_extraordinarios: Array.from({length: n}, (_, i) => ({fecha: dia(3 + i), descripcion: 'Apertura extraordinaria (prueba)'}))});
+  await publicarCalendario(abiertos(1));
+  assert.equal(await alertaDe(S.logistica), undefined, 'un día abierto extraordinario suma 10,5 horas: no alcanza');
+  await publicarCalendario(abiertos(5));
+  assert.ok(await alertaDe(S.logistica), 'cinco días abiertos extraordinarios suman 52,5 horas');
+  await publicarCalendario(LUNES_A_VIERNES);
+  assert.ok(await alertaDe(S.logistica));
+  // El planificador no tiene permisos propios y aun así emite el aviso, a quien tiene logistica.operar; la evaluación manual no lo duplica.
+  const c = await owner.connect();
+  try {
+    await c.query('BEGIN');
+    const key = await operacion(c, config, {actor: USERS.admin, command: 'evaluarAlertasLogistica'});
+    await evaluarAlertasLogistica({client: c, config, auth: {user_id: USERS.admin, grants: []}, key});
+    await c.query('COMMIT');
+  } catch (err) {
+    await c.query('ROLLBACK');
+    throw err;
+  } finally {
+    c.release();
+  }
+  // DV-1201-09: el aviso llega a Logística (logistica.operar) y a la jefa de producción (produccion.supervisar), cada uno por su tipo de aviso.
+  const avisos = (await owner.query("SELECT kind,audience_permission FROM notifications WHERE laboratory_id=$1 AND kind LIKE 'logistica.resguardo_48h%' AND entity_id=$2 ORDER BY kind", [config.labId, s.id])).rows;
+  assert.deepEqual(avisos, [{kind: 'logistica.resguardo_48h', audience_permission: 'logistica.operar'}, {kind: 'logistica.resguardo_48h_produccion', audience_permission: 'produccion.supervisar'}]);
+  assert.equal(ok(await http.post(S.logistica, `${L}/alertas/evaluacion`, {})).notificadas, '0', 'sin duplicados el mismo día');
+  // Limpieza: Calidad libera y el envío en resguardo se cancela (la cancelación borra la causa y la fecha de entrada).
+  await liberar(s.code);
+  s = await envio(s.id);
+  if (s.route_id) ok(await http.post(S.logistica, `${L}/envios/${s.id}/ruta`, {expected_revision: s.revision, route_id: null}));
+  s = await envio(s.id);
+  ok(await http.post(S.logistica, `${L}/envios/${s.id}/cancelacion`, {expected_revision: s.revision, motivo: 'Limpieza (prueba)'}));
+  s = await envio(s.id);
+  assert.equal(s.status, 'cancelada');
+  assert.equal(s.resguardo_since, null);
+  assert.equal(s.return_attempts, 2);
+});
+
+// Envío devuelto y en resguardo: la revisión de Calidad queda pendiente (o retenida) hasta que Calidad la revisa.
+async function devueltoEnResguardo({piezas = []} = {}) {
+  const e = await envioListo('CLN-003');
+  if (piezas.length) {
+    const rev = (await owner.query('SELECT header_revision FROM orders WHERE laboratory_id=$1 AND id=$2', [config.labId, e.orderId])).rows[0].header_revision;
+    for (const [k, t] of piezas.entries()) {
+      await owner.query("INSERT INTO order_sent_items(laboratory_id,order_id,header_revision,item_no,kind,label,other_text) VALUES($1,$2,$3,$4,'otro','Otro',$5)", [config.labId, e.orderId, rev, k + 1, t]);
+    }
+    ok(await http.post(S.logistica, `${L}/envios/${e.shipmentId}/material-regreso`, {expected_revision: (await envio(e.shipmentId)).revision,
+      items: piezas.map((_, k) => ({order_id: e.orderId, item_no: k + 1, outcome: 'regresa'}))}));
+  }
+  await rutaPublicada([e.shipmentId]);
+  let s = await envio(e.shipmentId);
+  ok(await http.post(S.logistica, `${L}/envios/${s.id}/carga`, {expected_revision: s.revision}));
+  s = await envio(s.id);
+  ok(await subirEvidencia(s.id), 201);
+  s = await envio(s.id);
+  ok(await http.post(S.logistica, `${L}/envios/${s.id}/devolucion`, {expected_revision: s.revision, motivo: 'Clínica cerrada (prueba)'}));
+  s = await envio(s.id);
+  assert.equal(s.status, 'resguardo');
+  const rev = ok(await http.get(S.calidad, '/api/v1/calidad/devoluciones?estado=pendiente')).items.find(x => x.shipment_code === s.code);
+  return {e, s, rev};
+}
+const revisarDevolucion = (rev, body) => http.post(S.calidad, `/api/v1/calidad/devoluciones/${rev.id}/revision`, {expected_revision: rev.revision, ...body});
+
+test('resguardo: con la revisión liberada se opera como un envío abierto (datos, partidas, bultos, sello, ubicación, material y excepción de consolidación)', async () => {
+  const {e, s: s0, rev} = await devueltoEnResguardo({piezas: ['Modelo SINTÉTICO A']});
+  ok(await revisarDevolucion(rev, {outcome: 'liberar', resolution: 'Sin hallazgos (prueba)'}));
+  let s = await envio(s0.id);
+  const sigue = async () => {s = await envio(s0.id); assert.equal(s.status, 'resguardo', 'el envío sigue en resguardo mientras no se carga'); return s;};
+  // Datos y partidas.
+  ok(await http.post(S.logistica, `${L}/envios/${s.id}/datos`, {expected_revision: s.revision, notes: 'Nota en resguardo (prueba)'}));
+  await sigue();
+  const otra = await ordenLista('CLN-003');
+  ok(await http.post(S.logistica, `${L}/envios/${s.id}/unidades`, {expected_revision: s.revision, agregar: [otra.unitId]}));
+  await sigue();
+  ok(await http.post(S.logistica, `${L}/envios/${s.id}/unidades`, {expected_revision: s.revision, retirar: [otra.unitId], motivo: 'Retiro en resguardo (prueba)'}));
+  await sigue();
+  // Bultos: crear, descartar el vacío, reabrir el sellado, sellarlo otra vez y ubicarlo.
+  const nuevo = ok(await http.post(S.logistica, `${L}/envios/${s.id}/bultos`, {expected_revision: s.revision}), 201);
+  await sigue();
+  const vacio = s.packages.find(p => p.id === nuevo.package_id);
+  ok(await http.post(S.logistica, `${L}/bultos/${vacio.id}/descarte`, {expected_revision: vacio.revision}));
+  let pkg = (await sigue()).packages.find(p => p.id === e.packageId);
+  ok(await http.post(S.logistica, `${L}/bultos/${pkg.id}/reapertura`, {expected_revision: pkg.revision, motivo: 'Corregir el bulto (prueba)'}));
+  pkg = (await sigue()).packages.find(p => p.id === e.packageId);
+  assert.equal(pkg.status, 'abierto');
+  for (const item of pkg.checklist.filter(i => i.required && !i.done)) {
+    ok(await http.post(S.logistica, `${L}/bultos/${pkg.id}/receta`, {expected_revision: pkg.revision, item_id: item.id, hecho: true}));
+    pkg = (await envio(s.id)).packages.find(p => p.id === e.packageId);
+  }
+  ok(await http.post(S.logistica, `${L}/bultos/${pkg.id}/sello`, {expected_revision: pkg.revision, seal_number: `T-${randomUUID().slice(0, 6)}`}));
+  pkg = (await sigue()).packages.find(p => p.id === e.packageId);
+  ok(await http.post(S.logistica, `${L}/bultos/${pkg.id}/ubicacion`, {expected_revision: pkg.revision, cell_id: (await celdaLibre()).id}));
+  await sigue();
+  // Material del dentista: una pieza nueva se registra y la ya registrada se corrige.
+  const revCab = (await owner.query('SELECT header_revision FROM orders WHERE laboratory_id=$1 AND id=$2', [config.labId, e.orderId])).rows[0].header_revision;
+  await owner.query("INSERT INTO order_sent_items(laboratory_id,order_id,header_revision,item_no,kind,label,other_text) VALUES($1,$2,$3,2,'otro','Otro','Mordida SINTÉTICA B')", [config.labId, e.orderId, revCab]);
+  ok(await http.post(S.logistica, `${L}/envios/${s.id}/material-regreso`, {expected_revision: s.revision, items: [{order_id: e.orderId, item_no: 2, outcome: 'regresa'}]}));
+  await sigue();
+  ok(await http.post(S.logistica, `${L}/envios/${s.id}/material-regreso/correccion`, {expected_revision: s.revision,
+    items: [{order_id: e.orderId, item_no: 1, outcome: 'va_en_trabajo', reason: 'Se corrige en resguardo (prueba)'}]}));
+  await sigue();
+  // Excepción de consolidación.
+  ok(await http.post(S.logistica, `${L}/incidencias`, {stage: 'consolidacion', shipment_id: s.id, expected_revision: s.revision, type_code: 'direccion', description: 'Dirección por confirmar (prueba)'}), 201);
+  await sigue();
+  // Y se cancela como uno abierto, con la causa y la fecha de entrada borradas.
+  ok(await http.post(S.logistica, `${L}/envios/${s.id}/cancelacion`, {expected_revision: s.revision, motivo: 'Limpieza (prueba)'}));
+  s = await envio(s0.id);
+  assert.equal(s.status, 'cancelada');
+  assert.equal(s.resguardo_since, null);
+});
+
+test('resguardo retenido por Calidad: ni la carga ni la cancelación pasan hasta que Calidad libera', async () => {
+  const {s: s0, rev} = await devueltoEnResguardo();
+  ok(await revisarDevolucion(rev, {outcome: 'retener', resolution: 'Se retiene para revisión (prueba)'}));
+  let s = await envio(s0.id);
+  assert.equal(s.status, 'resguardo');
+  assert.equal((await http.post(S.logistica, `${L}/envios/${s.id}/carga`, {expected_revision: s.revision})).body.code, 'DEVOLUCION_RETENIDA');
+  assert.equal((await http.post(S.logistica, `${L}/envios/${s.id}/cancelacion`, {expected_revision: s.revision, motivo: 'Intento (prueba)'})).body.code, 'DEVOLUCION_RETENIDA');
+  // La base lo repite: el retenido sin liberar no sale a ruta ni se cancela aunque el UPDATE no pase por la API.
+  await assert.rejects(() => comoApi(`UPDATE logistics_shipments SET status='en_ruta',resguardo_reason=NULL,resguardo_since=NULL,loaded_at=clock_timestamp(),revision=revision+1 WHERE laboratory_id=$1 AND id=$2`, [config.labId, s.id]), TRANSICION);
+  await assert.rejects(() => comoApi(`UPDATE logistics_shipments SET status='cancelada',resguardo_reason=NULL,resguardo_since=NULL,cancelled_at=clock_timestamp(),cancel_reason='x',revision=revision+1 WHERE laboratory_id=$1 AND id=$2`, [config.labId, s.id]), TRANSICION);
+  const ret = ok(await http.get(S.calidad, '/api/v1/calidad/devoluciones?estado=retenido')).items.find(x => x.id === rev.id);
+  ok(await http.post(S.calidad, `/api/v1/calidad/devoluciones/${rev.id}/liberacion`, {expected_revision: ret.revision, note: 'Calidad libera (prueba)'}));
+  s = await envio(s.id);
+  ok(await http.post(S.logistica, `${L}/envios/${s.id}/cancelacion`, {expected_revision: s.revision, motivo: 'Limpieza (prueba)'}));
+  assert.equal((await envio(s.id)).status, 'cancelada');
+});
+
+test('resguardo en la base: un envío abierto no pasa a resguardo ni a entregada; uno en ruta no vuelve a abierta y solo entra a resguardo sumando un intento', async () => {
+  const e = await envioListo('CLN-003');
+  let s = await envio(e.shipmentId);
+  const ENTRADA = "status='resguardo',resguardo_reason='Causa (prueba)',resguardo_since=clock_timestamp(),return_attempts=1,revision=revision+1";
+  await assert.rejects(() => comoApi(`UPDATE logistics_shipments SET ${ENTRADA} WHERE laboratory_id=$1 AND id=$2`, [config.labId, s.id]), TRANSICION, 'abierta → resguardo');
+  await rutaPublicada([e.shipmentId]);
+  s = await envio(s.id);
+  ok(await http.post(S.logistica, `${L}/envios/${s.id}/carga`, {expected_revision: s.revision}));
+  s = await envio(s.id);
+  assert.equal(s.status, 'en_ruta');
+  await assert.rejects(() => comoApi(`UPDATE logistics_shipments SET status='abierta',revision=revision+1 WHERE laboratory_id=$1 AND id=$2`, [config.labId, s.id]), TRANSICION, 'en_ruta → abierta');
+  await assert.rejects(() => comoApi(`UPDATE logistics_shipments SET ${ENTRADA.replace('return_attempts=1','return_attempts=2')} WHERE laboratory_id=$1 AND id=$2`, [config.labId, s.id]), TRANSICION, 'saltarse un intento');
+  assert.equal((await comoApi(`UPDATE logistics_shipments SET ${ENTRADA} WHERE laboratory_id=$1 AND id=$2`, [config.labId, s.id])).rowCount, 1, 'control: en_ruta → resguardo con el primer intento');
+  // Limpieza: la ruta se devuelve por la API y el envío se cancela cuando Calidad libera.
+  ok(await subirEvidencia(s.id), 201);
+  s = await envio(s.id);
+  ok(await http.post(S.logistica, `${L}/envios/${s.id}/devolucion`, {expected_revision: s.revision, motivo: 'Limpieza (prueba)'}));
+  const rev = ok(await http.get(S.calidad, '/api/v1/calidad/devoluciones?estado=pendiente')).items.find(x => x.shipment_code === s.code);
+  ok(await revisarDevolucion(rev, {outcome: 'liberar', resolution: 'Limpieza (prueba)'}));
+  s = await envio(s.id);
+  if (s.route_id) ok(await http.post(S.logistica, `${L}/envios/${s.id}/ruta`, {expected_revision: s.revision, route_id: null}));
+  s = await envio(s.id);
+  ok(await http.post(S.logistica, `${L}/envios/${s.id}/cancelacion`, {expected_revision: s.revision, motivo: 'Limpieza (prueba)'}));
 });

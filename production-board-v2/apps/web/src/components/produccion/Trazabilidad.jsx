@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
-import { PackageSearch, SearchX, Boxes } from 'lucide-react';
+import { SearchX } from 'lucide-react';
+import { SectionHeader } from '@/components/flow/shared';
 import { Input } from '@/components/ui/input';
 import {
   Select,
@@ -18,7 +19,7 @@ import { EmptyState, LoadingState, ErrorState } from './StateViews';
 const TIPO = { surtido: 'Surtido (entrega a producción)', consumo: 'Consumo directo', consumo_custodia: 'Consumo de lo entregado',
   consumo_corregido: 'Consumo corregido (no se usó)', devolucion: 'Devolución', merma: 'Merma' };
 
-// Trazabilidad de materiales por Unidad de Producción: movimientos reales de inventario (lote y cantidad) registrados
+// Trazabilidad de materiales por Unidad de Producción (SPEC-PRODUCCION RP-33, solo materiales; los eventos van en Historial): movimientos reales de inventario (lote y cantidad) registrados
 // para el trabajo de cada UP, más lo que aún falta surtir de su demanda congelada. No gestiona stock.
 const Trazabilidad = () => {
   const [unitId, setUnitId] = useState('all');
@@ -36,17 +37,10 @@ const Trazabilidad = () => {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b bg-card px-4 py-2.5 sm:px-5">
-        <div className="flex items-center gap-2">
-          <PackageSearch className="h-4 w-4 text-primary" />
-          <h2 className="text-sm font-semibold">Trazabilidad de materiales por Unidad de Producción</h2>
-          <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground">{data.data?.movimientos ?? 0}</span>
-        </div>
-      </div>
-
-      <div className="flex shrink-0 items-start gap-2 border-b bg-muted/20 px-4 py-2 text-[11px] text-muted-foreground sm:px-5">
-        <Boxes className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-        <p>Movimientos de inventario (surtido, consumo, devolución y merma) registrados para el trabajo de cada UP, con su lote. Debajo, la demanda que todavía no se surte. No es un inventario paralelo ni gestiona stock.</p>
+      <div className="flex shrink-0 flex-wrap items-end justify-between gap-3 border-b bg-card px-4 py-3 sm:px-5">
+        <SectionHeader title="Trazabilidad de materiales"
+          description="Surtido, consumo, devolución y merma por unidad de producción, con su lote · no es un inventario paralelo" />
+        <span className="text-[12px] text-muted-foreground">{data.data?.movimientos ?? 0} movimientos</span>
       </div>
 
       <div className="flex shrink-0 flex-wrap items-center gap-2 border-b bg-muted/20 px-4 py-2.5 sm:px-5">
@@ -100,7 +94,7 @@ const Trazabilidad = () => {
         )}
         {pendientes.length > 0 && (
           <div className="mt-4 overflow-hidden rounded-lg border bg-card">
-            <p className="border-b bg-amber-50 px-3 py-2 text-[11px] font-semibold text-amber-900">Material pendiente de surtir ({pendientes.length})</p>
+            <p className="border-b bg-amber-50 px-3 py-2 text-[12px] font-semibold text-amber-900">Material pendiente de surtir <span className="font-normal">· {pendientes.length} · demanda que todavía no se surte</span></p>
             <table className="w-full text-left text-xs">
               <tbody className="divide-y">
                 {pendientes.map((p) => (

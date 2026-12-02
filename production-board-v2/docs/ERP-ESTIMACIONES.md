@@ -8,15 +8,16 @@ sintéticos**, no reglas del laboratorio.
 | Indicador | Naturaleza | Dónde se ve | Cálculo | Pruebas |
 |---|---|---|---|---|
 | Precisión del pronóstico | Medición del error de un pronóstico registrado antes de cada semana | `GET /api/v1/inteligencia/operacional` (`precision`), Inteligencia › Operacional (tarjeta y tabla), indicador ejecutivo `forecast` en Producción › Analítica de flujo | `dominio/inteligencia.js` (`precisionPronostico`), `lib/precisionPronostico.js` | API, unidad, navegador (§5) |
-| Eficiencia de flujo | **Medida** cuando hay UP con «Iniciar» en todas sus visitas; si no, **estimación** rotulada «est.» | `GET /api/v1/produccion/unidades` (`flow_measure`, `delivered_day`), Producción › Analítica de flujo (tarjeta, cobertura y gráfica), resumen lateral de Producción | `modulos/produccion.js` (`MEDICION_FLUJO_SQL`), `lib/eficienciaFlujo.js`, `lib/flow.js` | API, unidad, navegador |
+| Eficiencia de flujo | **Medida** cuando hay UP con «Iniciar» en todas sus visitas; si no, **estimación** rotulada «est.» | `GET /api/v1/produccion/unidades` (`flow_measure`, `delivered_day`), Producción › Analítica de flujo (tarjeta, cobertura y gráfica) | `modulos/produccion.js` (`MEDICION_FLUJO_SQL`), `lib/eficienciaFlujo.js`, `lib/flow.js` | API, unidad, navegador |
 | Simulación (Ley de Little) | Estimación por diseño con entradas reales | Inteligencia › Operacional › Simulación | `lib/simulacion.js` (`entradasSimulacion`, `simular`) | unidad, navegador |
 | Recomendaciones | Reglas sobre hechos y umbrales configurados (no ejecutan nada) | Inteligencia › Operacional › Recomendaciones | `lib/simulacion.js` (`recomendaciones`, `REGLAS_RECOMENDACION`) | unidad, navegador |
 
 La barra ejecutiva fija (`components/layout/ExecutiveBar.jsx`) muestra **por diseño** solo Producción Diaria, Entregas a
-Tiempo, Tiempo de Ciclo, Trabajo en Proceso, Riesgo de Entrega y la Restricción Activa. La precisión del pronóstico y la
-eficiencia de flujo pertenecen al mismo conjunto de indicadores ejecutivos (`computeExecutiveKpis`, el arreglo que recibe la
-barra) y se muestran en Producción › Analítica de flujo y en el resumen lateral; mostrarlas en la barra fija sería un
-cambio de diseño del producto (§6).
+Tiempo, Tiempo de Ciclo, Trabajo en Proceso, Riesgo de Entrega y el cuello de botella, que abre Producción › Capacidad
+(SPEC-PRODUCCION D-P9). La precisión del pronóstico y la eficiencia de flujo pertenecen al mismo conjunto de indicadores
+ejecutivos (`computeExecutiveKpis`, el arreglo que recibe la barra) y se muestran en Producción › Analítica de flujo;
+mostrarlas en la barra fija sería un cambio de diseño del producto (§6). La barra ya no tiene botón Desplegar / Compactar
+(D-P14) y ninguna de estas pantallas muestra fórmulas ni notas de cálculo (D-P7): las fórmulas viven solo en este documento.
 
 ## 1. Precisión del pronóstico
 
@@ -126,7 +127,7 @@ tiempos estándar; la producción del escenario se ancla a la observada (proporc
 
 **Límites probados**: sin producción en 7 días no se simula (Little divide entre la producción); sin llegadas o sin capacidad
 configurada tampoco; capacidad extra en una estación que **no** es la de menor capacidad no cambia nada; en la de menor
-capacidad, el sistema sube solo hasta la siguiente restricción; con demanda ≥ capacidad efectiva no hay régimen estable: no
+capacidad, el sistema sube solo hasta el siguiente cuello de botella; con demanda ≥ capacidad efectiva no hay régimen estable: no
 se muestran tiempo de ciclo, TEP esperado, riesgo ni costo «después» y la proyección crece cada día (la producción no supera
 la capacidad efectiva); si la producción del escenario es menor que las llegadas, la proyección crece aunque haya capacidad y
 la interfaz advierte que los valores de Little son una cota optimista; retrabajo 100 % → capacidad 0; TEP 0 → ciclo 0.
@@ -138,11 +139,11 @@ precarga «Simular» (editable; los valores fijos son de la interfaz, no estimac
 
 | Regla | Condición (hechos + configuración) | Escenario de partida |
 |---|---|---|
-| Elevar (`cap-constraint`) | Restricción activa configurada con utilización ≥ `produccion.restricciones.saturacion.alta` | +sobrecapacidad de hoy en esa estación (mín. 1, máx. 8 UP/día) |
+| Elevar (`cap-constraint`) | Cuello de botella configurado con utilización ≥ `produccion.restricciones.saturacion.alta` | +sobrecapacidad de hoy en esa estación (mín. 1, máx. 8 UP/día) |
 | Explotar (`resequence`) | ≥ 1 UP en riesgo de entrega (buffer < umbral configurado o compromiso incumplido) | espera −20 % |
 | Subordinar (`wait`) | Estación con TEP cuya espera promedio supera su `espera_base_horas`; la de mayor exceso | espera −(exceso ÷ espera) en pasos de 5 % (5–50 %) |
 | Explotar (`rework`) | % retrabajo del TEP > `inteligencia.tablero.umbrales.retrabajo_wip_pct` | retrabajo = umbral |
-| Acciones TOC (`toc`) | Las 2 primeras acciones configuradas para la restricción activa (`produccion.acciones_restriccion`) | elevar: +2 UP/día; otras: espera −15 % |
+| Acciones TOC (`toc`) | Las 2 primeras acciones configuradas para el cuello de botella (`produccion.acciones_restriccion`) | elevar: +2 UP/día; otras: espera −15 % |
 
 Sin umbral configurado la regla no se evalúa (no se supone ninguno). La simulación usa la estación de menor capacidad; elevar
 una estación saturada hoy que no es la de menor capacidad no aumenta la producción simulada (puede reducir su espera).

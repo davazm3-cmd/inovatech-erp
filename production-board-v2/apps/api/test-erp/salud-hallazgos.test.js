@@ -1,12 +1,12 @@
 import {test, before, after} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
-import pg from 'pg';
 import {owner, config, nuevaApp, cliente, sesion} from './helpers.js';
 import {exigirBaseDePrueba} from '../../../dev/erp/volumen/comun.mjs';
 import {authFor} from '../src/security.js';
 import {contexto,saludDato} from '../src/dominio/inteligencia.js';
 import {crearCacheSalud,incluyeInstantanea,incluyeDatos} from '../src/dominio/salud-cache.js';
+import {poolRuntime} from '../src/conexiones.js';
 
 let app, http, admin;
 const inserted=Array.from({length:10},()=>randomUUID());
@@ -134,17 +134,149 @@ test('Salud calcula sin reutilizar si un origen pierde el disparador de invalida
   }
 });
 
+// La 249 deja `health_changes` con RLS y su política `rls_laboratorio`; las pruebas que la quitan la reponen igual que la crea la migración.
+const restaurarPoliticaSalud=async c=>{
+  await c.query('DROP POLICY IF EXISTS rls_laboratorio ON health_changes');
+  await c.query(`CREATE POLICY rls_laboratorio ON health_changes AS PERMISSIVE FOR ALL TO innovatech_api
+    USING (laboratory_id = public.laboratorio_sesion()) WITH CHECK (laboratory_id = public.laboratorio_sesion())`);
+};
+
 test('Salud no reutiliza si las marcas dejan de ser visibles al runtime',async()=>{
   const base=sinTecnico(await salud()),staff=await tecnico(),c=await owner.connect();
   try{
     // Una política administrativa no debe convertir la ausencia de marcas
-    // visibles en una falsa prueba de que no cambiaron los datos.
-    await c.query('ALTER TABLE health_changes ENABLE ROW LEVEL SECURITY');
+    // visibles en una falsa prueba de que no cambiaron los datos. Desde la 249 `health_changes` ya trae RLS y su política
+    // `rls_laboratorio`: se quita la política (RLS sin política: el runtime no ve ninguna marca).
+    await c.query('DROP POLICY rls_laboratorio ON health_changes');
     await c.query('BEGIN');await cambiarTecnico(c,inserted[0],staff);await c.query('COMMIT');
     assert.equal(sinTecnico(await salud()),base-1);
   }finally{
-    await c.query('ROLLBACK');await c.query('ALTER TABLE health_changes DISABLE ROW LEVEL SECURITY');
+    await c.query('ROLLBACK');await restaurarPoliticaSalud(c);
     c.release();await restaurar([inserted[0]]);
+  }
+});
+
+test('RLS encendido con política por laboratorio no cuenta como hallazgo: Salud sigue reutilizando',async()=>{
+  // DV-1130-04 y DV-1201-05: la guarda de la 088 `NOT relrowsecurity` quedó superada (migración 242). Una tabla vigilada y la
+  // de marcas con RLS y política por laboratorio (la sesión del pool de la API lleva el laboratorio, etapa 1) siguen válidas.
+  // Desde la 247 `production_unit_events` y desde la 249 `health_changes` ya traen RLS y su política `rls_laboratorio`.
+  for(const t of ['production_unit_events','health_changes']){
+    const r=(await owner.query(`SELECT c.relrowsecurity,(SELECT count(*)::int FROM pg_policy p WHERE p.polrelid=c.oid) AS politicas FROM pg_class c WHERE c.oid=$1::regclass`,[t])).rows[0];
+    assert.deepEqual(r,{relrowsecurity:true,politicas:1},t);
+  }
+  const c=await owner.connect();let timer;
+  try{
+    const antes=await salud();   // este cálculo es nuevo
+    await c.query('BEGIN');await c.query('LOCK TABLE inventory_consumptions IN ACCESS EXCLUSIVE MODE');
+    const r=await Promise.race([salud(),new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('Salud no reutilizó con RLS encendido')),1500);})]);
+    for(const key of ['coberturas','conflictos','brechas'])assert.deepEqual(r[key],antes[key]);
+    await c.query('ROLLBACK');
+  }finally{clearTimeout(timer);await c.query('ROLLBACK');c.release();}
+});
+
+test('con RLS y política pero sin laboratorio en la sesión, Salud no reutiliza; con él, sí',async()=>{
+  // Una conexión del runtime sin `innovatech.laboratory_id` no ve ninguna marca (la política da NULL): su ausencia no prueba que
+  // los datos no cambiaron, así que la caché cae a `coverage` y calcula en cada petición; desde la 246 ese cálculo falla cerrado.
+  // Con la variable fijada, reutiliza.
+  const c=await owner.connect(),runtime=poolRuntime(config, {max:1});
+  const consultar=async(cache,fijar)=>{
+    const client=await runtime.connect();
+    try{
+      // Desde la 249 `sessions` tiene RLS: la sesión se resuelve con el laboratorio (como en la API) y solo después se quita la variable
+      // para medir la caché sin ella.
+      await client.query("SELECT set_config('innovatech.laboratory_id',$1,false)",[config.labId]);
+      await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
+      const ctx=await contexto(client,config,await authFor(client,config,admin.token));
+      if(!fijar)await client.query("SELECT set_config('innovatech.laboratory_id','',false)");
+      return await cache(client,ctx);
+    }finally{await client.query('ROLLBACK');client.release();}
+  };
+  try{
+    // Desde la 249 `health_changes` ya trae RLS y su política `rls_laboratorio`.
+    for(const [fijar,esperadas] of [[false,2],[true,1]]){
+      let evaluaciones=0;
+      const cache=crearCacheSalud({calcular:async(client,ctx)=>{evaluaciones++;return saludDato(client,ctx);}});
+      // Sin la variable, el cálculo falla cerrado (42501, 246): no reutiliza ni da un resultado con cero filas vistas.
+      if(fijar){await consultar(cache,fijar);await consultar(cache,fijar);}
+      else for(let i=0;i<2;i++)await assert.rejects(consultar(cache,fijar),e=>e.code==='42501');
+      assert.equal(evaluaciones,esperadas,fijar?'con laboratorio en la sesión reutiliza':'sin laboratorio en la sesión no reutiliza (coverage)');
+    }
+  }finally{
+    c.release();await runtime.end();
+  }
+});
+
+test('una tabla vigilada con RLS y sin política cuenta como cobertura incompleta',async()=>{
+  const c=await owner.connect(),runtime=poolRuntime(config, {max:1});
+  let evaluaciones=0;
+  const cache=crearCacheSalud({calcular:async(client,ctx)=>{evaluaciones++;return saludDato(client,ctx);}});
+  const consultar=async()=>{
+    const client=await runtime.connect();
+    try{
+      await client.query("SELECT set_config('innovatech.laboratory_id',$1,false)",[config.labId]);
+      await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
+      return await cache(client,await contexto(client,config,await authFor(client,config,admin.token)));
+    }finally{await client.query('ROLLBACK');client.release();}
+  };
+  try{
+    // Desde la 247 la tabla ya trae RLS y su política `rls_laboratorio`: se quita la política para dejarla con RLS y sin política.
+    await c.query('DROP POLICY rls_laboratorio ON production_unit_events');
+    await consultar();await consultar();
+    assert.equal(evaluaciones,2,'sin política en una tabla vigilada no se reutiliza');
+  }finally{
+    await c.query('DROP POLICY IF EXISTS rls_laboratorio ON production_unit_events');
+    await c.query(`CREATE POLICY rls_laboratorio ON production_unit_events AS PERMISSIVE FOR ALL TO innovatech_api
+      USING (laboratory_id = public.laboratorio_sesion()) WITH CHECK (laboratory_id = public.laboratorio_sesion())`);
+    c.release();await runtime.end();
+  }
+});
+
+test('una política distinta de la exacta (USING (true), sin WITH CHECK correcto o una política extra) cuenta como cobertura incompleta',async()=>{
+  // DV-1201-05, etapa 3: `rls_ok` exige la expresión exacta `laboratory_id = laboratorio_sesion()` en USING y WITH CHECK, no solo
+  // «alguna política». Cada variante se prueba contra la caché real: sin cobertura completa no reutiliza (2 cálculos de 2 lecturas).
+  const POLITICA=(using,check)=>`CREATE POLICY rls_laboratorio ON production_unit_events AS PERMISSIVE FOR ALL TO innovatech_api USING (${using}) WITH CHECK (${check})`;
+  const EXACTA='laboratory_id = public.laboratorio_sesion()';
+  const casos=[
+    ['USING (true)',[POLITICA('true','true')]],
+    ['USING (true) con WITH CHECK correcto',[POLITICA('true',EXACTA)]],
+    ['WITH CHECK (true) con USING correcto',[POLITICA(EXACTA,'true')]],
+    ['otro laboratorio fijo',[POLITICA("laboratory_id = '00000000-0000-0000-0000-000000000000'::uuid",EXACTA)]],
+    ['política exacta más una permisiva extra',[POLITICA(EXACTA,EXACTA),'CREATE POLICY otra ON production_unit_events AS PERMISSIVE FOR SELECT TO innovatech_api USING (true)']],
+    ['política exacta para otro rol',[`CREATE POLICY rls_laboratorio ON production_unit_events AS PERMISSIVE FOR ALL TO PUBLIC USING (${EXACTA}) WITH CHECK (${EXACTA})`]],
+  ];
+  const c=await owner.connect(),runtime=poolRuntime(config,{max:1});
+  const consultar=async cache=>{
+    const client=await runtime.connect();
+    try{
+      await client.query("SELECT set_config('innovatech.laboratory_id',$1,false)",[config.labId]);
+      await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
+      return await cache(client,await contexto(client,config,await authFor(client,config,admin.token)));
+    }finally{await client.query('ROLLBACK');client.release();}
+  };
+  const contar=()=>{const k={n:0};k.cache=crearCacheSalud({calcular:async(client,ctx)=>{k.n++;return saludDato(client,ctx);}});return k;};
+  try{
+    const control=contar();
+    await consultar(control.cache);await consultar(control.cache);
+    assert.equal(control.n,1,'con la política exacta reutiliza');
+    for(const [nombre,sentencias] of casos){
+      await c.query('DROP POLICY IF EXISTS otra ON production_unit_events');
+      await c.query('DROP POLICY IF EXISTS rls_laboratorio ON production_unit_events');
+      for(const q of sentencias)await c.query(q);
+      const k=contar();
+      await consultar(k.cache);await consultar(k.cache);
+      assert.equal(k.n,2,`${nombre}: no reutiliza`);
+    }
+    await c.query('DROP POLICY IF EXISTS otra ON production_unit_events');
+    await c.query('DROP POLICY IF EXISTS rls_laboratorio ON production_unit_events');
+    await c.query(POLITICA(EXACTA,EXACTA));
+    const final=contar();
+    await consultar(final.cache);await consultar(final.cache);
+    assert.equal(final.n,1,'con la política restaurada reutiliza');
+  }finally{
+    await c.query('DROP POLICY IF EXISTS otra ON production_unit_events');
+    await c.query('DROP POLICY IF EXISTS rls_laboratorio ON production_unit_events');
+    await c.query(POLITICA(EXACTA,EXACTA));
+    c.release();await runtime.end();
   }
 });
 
@@ -227,10 +359,10 @@ test('la proyección pierde validez si se desactiva su productor y solo la recon
 test('el runtime lee la proyección, pero no puede alterarla ni reconstruirla',async()=>{
   const c=await owner.connect();
   try{
-    await c.query('BEGIN');await c.query('SET LOCAL ROLE innovatech_api');
+    await c.query('BEGIN');await c.query('SET LOCAL ROLE innovatech_api');await c.query("SELECT set_config('innovatech.laboratory_id',$1,true)",[config.labId]);
     assert.equal((await c.query('SELECT health_production_valid($1) AS v',[config.labId])).rows[0].v,true);
     await assert.rejects(c.query('UPDATE health_production_facts SET den=den'),{code:'42501'});
-    await c.query('ROLLBACK');await c.query('BEGIN');await c.query('SET LOCAL ROLE innovatech_api');
+    await c.query('ROLLBACK');await c.query('BEGIN');await c.query('SET LOCAL ROLE innovatech_api');await c.query("SELECT set_config('innovatech.laboratory_id',$1,true)",[config.labId]);
     await assert.rejects(c.query('SELECT health_production_rebuild()'),{code:'42501'});
   }finally{await c.query('ROLLBACK');c.release();}
 });
@@ -247,6 +379,8 @@ test('el horizonte de datos permite compartir pese a sesiones posteriores, sin a
 test('instantáneas separadas solo por sesiones comparten Salud sin repetir Inventarios',async()=>{
   const cache=crearCacheSalud(),old=await owner.connect(),fresh=await owner.connect(),blocker=await owner.connect();let timer;
   try{
+    // Desde la 249 la caché solo reutiliza con el laboratorio en la sesión: las conexiones lo llevan fijado, como el pool de la API.
+    for(const k of [old,fresh,blocker])await k.query("SELECT set_config('innovatech.laboratory_id',$1,false)",[config.labId]);
     await old.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
     const ctxOld=await contexto(old,config,await authFor(old,config,admin.token));
     await fresh.query('BEGIN');await fresh.query("UPDATE sessions SET last_seen_at=clock_timestamp() WHERE laboratory_id=$1 AND user_id=$2",[config.labId,admin.user]);await fresh.query('COMMIT');
@@ -256,12 +390,12 @@ test('instantáneas separadas solo por sesiones comparten Salud sin repetir Inve
     await blocker.query('BEGIN');await blocker.query('LOCK TABLE inventory_consumptions IN ACCESS EXCLUSIVE MODE');
     const actual=await Promise.race([cache(old,ctxOld),new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('Repitió Inventarios por cambios de sesión')),1500);})]);
     assert.deepEqual(actual,esperado);
-  }finally{clearTimeout(timer);await blocker.query('ROLLBACK');await old.query('ROLLBACK');await fresh.query('ROLLBACK');blocker.release();old.release();fresh.release();}
+  }finally{clearTimeout(timer);await blocker.query('ROLLBACK');await old.query('ROLLBACK');await fresh.query('ROLLBACK');for(const k of [old,fresh,blocker])await k.query('RESET innovatech.laboratory_id').catch(()=>{});blocker.release();old.release();fresh.release();}
 });
 
 
 test('veinte sesiones comparten una sola reevaluación después del mismo commit',async()=>{
-  const sesiones=await Promise.all(Array.from({length:20},()=>sesion('admin'))),staff=await tecnico(),c=await owner.connect(),runtime=new pg.Pool(config.db);
+  const sesiones=await Promise.all(Array.from({length:20},()=>sesion('admin'))),staff=await tecnico(),c=await owner.connect(),runtime=poolRuntime(config);
   let evaluaciones=0,pendientes;
   const cache=crearCacheSalud({calcular:async(client,ctx)=>{evaluaciones++;return saludDato(client,ctx);}});
   const consultar=async s=>{

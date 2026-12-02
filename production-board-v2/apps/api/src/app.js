@@ -22,9 +22,9 @@ import {crearRefrescadorLecturas} from './refrescador-lecturas.js';
 import {createPlanificador,tareasPlanificador} from './planificador.js';
 import {iniciarLimpiezaConsultas} from './consultas-lectura.js';
 import {readdir} from 'node:fs/promises';
-import {asegurarRecepcionPorRol,labPermissions,labScope,readOnly} from './comun.js';
+import {asegurarRecepcionPorRol,labPermissions,labScope,readOnly,accesoValido} from './comun.js';
 import {resolverLaboratorio} from './laboratorio.js';
-import {vigilarConexiones,calentarConexiones} from './conexiones.js';
+import {vigilarConexiones,calentarConexiones,dbConLaboratorio} from './conexiones.js';
 import {verificarVersionEsquema} from './database-identity.js';
 import {huellaCodigo} from './huella.js';
 import {extension} from './dominio/archivos.js';
@@ -51,6 +51,14 @@ function registroDe(opcion) {
 // Cabeceras de seguridad de toda respuesta de la API (H-33, SEG-06). Una ruta que entrega un documento propio (página
 // OIDC, archivo adjunto) fija su propia Content-Security-Policy. La web estática la sirve el proxy con su propia política
 // (docs/ERP-PRODUCCION.md §5).
+// A3: IP de origen. En Railway el borde debe poner X-Real-IP y el proxy del portal (deploy/railway/web) la reenvía; la API no
+// tiene dominio público, así que solo le llega por ese proxy. Falta confirmar que el borde la reemplaza (STRIDE, punto 35):
+// mientras tanto puede venir del cliente. Sin la cabecera (local), la del socket. Solo se registra: no autoriza.
+const IP_VALIDA=/^[0-9A-Fa-f:.]{2,45}$/;
+export function ipOrigen(req) {
+ const h=req.headers['x-real-ip'];
+ return typeof h==='string'&&IP_VALIDA.test(h)?h:req.ip;
+}
 const CSP_API="default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'";
 const conTiempo=(promesa,ms)=>{
  let t;
@@ -62,9 +70,14 @@ export async function createApp(config,options={}) {
  // calientan con las lecturas que registran los módulos (conexiones.js). Ni pool.max ni connectionTimeoutMillis cambian.
  const calentar=Boolean(options.calentarConexiones);
  let esquema;const huella=huellaCodigo();
- const pool=vigilarConexiones(new pg.Pool(calentar?{...config.db,min:config.db.max,keepAlive:true}:config.db));
+ // RLS etapa 1: el laboratorio se resuelve y valida en el servidor (laboratory_context) con una conexión de arranque, que no
+ // lleva la variable de sesión y se cierra; el pool real nace ya con config.labId y fija `innovatech.laboratory_id` en el arranque de
+ // cada conexión (conexiones.js, dbConLaboratorio). Así ninguna conexión del pool corre sin laboratorio.
+ const arranque=vigilarConexiones(new pg.Pool({...config.db,max:1,min:0}));
+ try {config=await resolverLaboratorio(arranque,config);} finally {await arranque.end();}
+ const db=dbConLaboratorio(config.db,config.labId);
+ const pool=vigilarConexiones(new pg.Pool(calentar?{...db,min:db.max,keepAlive:true}:db));
  try {
-  config=await resolverLaboratorio(pool,config);
   // H-29 (OPE-04): la base debe tener exactamente las migraciones de este código; si no, la API no arranca.
   esquema=await verificarVersionEsquema(pool);
  } catch(e) {await pool.end();throw e;}
@@ -129,7 +142,32 @@ export async function createApp(config,options={}) {
  if(planificador) {app.decorate('planificador',planificador);if(opcPlan.iniciar!==false) app.addHook('onReady',async()=>planificador.start());}
  app.addHook('onReady',async()=>{proveedor.calentar?.();});
  const seguridad=(req,evento,datos={})=>registrar({nivel:'aviso',evento,request_id:req.id,metodo:req.method,
-  ruta:req.routeOptions?.url??null,...datos});
+  ruta:req.routeOptions?.url??null,user_id:req.usuarioId??null,ip:ipOrigen(req),...datos});
+ // A3 (auditoría a6d120d): negar por defecto. Toda ruta /api y /auth declara config.acceso (comun.js); la que no, responde 403
+ // antes de su manejador y deja la línea «ruta_sin_permiso_declarado». app.rutasAcceso lista lo registrado (la prueba lo recorre).
+ const rutasAcceso=[];
+ app.decorate('rutasAcceso',rutasAcceso);
+ app.addHook('onRoute',ro=>{
+  if(!/^\/(api|auth)(\/|$)/.test(ro.url)) return;
+  const declarado=accesoValido(ro.config?.acceso);
+  for(const metodo of [ro.method].flat()) rutasAcceso.push({metodo,ruta:ro.url,acceso:declarado?ro.config.acceso:null});
+  // Ronda de seguridad de A3 (David, 2026-11-28): la ruta que declara permisos o sesión exige una sesión vigente antes de su
+  // manejador, para que olvidar authFor no la deje abierta. En /api el gancho global ya validó la cookie (req.usuarioId);
+  // /auth/logout no pasa por él y se valida aquí. Sin cookie: 401 SESION_REQUERIDA, el mismo que daría authFor.
+  if(declarado&&!ro.config.acceso.publica) {
+   const exigirSesion=async req=>{
+    if(req.usuarioId) return;
+    req.usuarioId=await refrescarSesion(pool,config,req.cookies?.innovatech_session);
+   };
+   ro.onRequest=[exigirSesion,...[ro.onRequest??[]].flat()];
+  }
+  if(declarado) return;
+  const negar=async req=>{
+   seguridad(req,'ruta_sin_permiso_declarado',{estado:403});
+   throw new ApiError(403,'RUTA_NO_DECLARADA','La ruta no declara su permiso.');
+  };
+  ro.onRequest=[negar,...[ro.onRequest??[]].flat()];
+ });
  try {
   // Z1: zona horaria operativa obligatoria y válida; sin fallback silencioso.
   await assertLaboratoryTimezone(pool,config);
@@ -140,7 +178,7 @@ export async function createApp(config,options={}) {
    if(config.environment==='produccion') reply.header('Strict-Transport-Security','max-age=31536000');
    // Session inactivity is refreshed only after validating it, never from a browser identity.
    // Una sola sentencia y una sola toma de conexión (refrescarSesion); la ruta autentica después en la suya.
-   if(req.url.startsWith('/api/')&&req.cookies.innovatech_session) await refrescarSesion(pool,config,req.cookies.innovatech_session);
+   if(req.url.startsWith('/api/')&&req.cookies.innovatech_session) req.usuarioId=await refrescarSesion(pool,config,req.cookies.innovatech_session);
   });
   // CA-004: los comandos con gancho preValidation propio (config.csrfPrimero, ver commandRoute) comprueban sesión y CSRF
   // antes de buscar la orden o autorizar. Se registra antes que los módulos, así que corre primero.
@@ -150,7 +188,9 @@ export async function createApp(config,options={}) {
   });
   if(registro) app.addHook('onResponse',async(req,reply)=>{
    registrar({nivel:reply.statusCode>=500?'error':reply.statusCode>=400?'aviso':'info',evento:'peticion',request_id:req.id,metodo:req.method,
-    ruta:req.routeOptions?.url??null,estado:reply.statusCode,duracion_ms:Math.round(reply.elapsedTime*10)/10});
+    ruta:req.routeOptions?.url??null,estado:reply.statusCode,duracion_ms:Math.round(reply.elapsedTime*10)/10,
+    // A3: quién (si hay sesión) y desde dónde. Sin cookies, cabeceras ni cuerpo.
+    user_id:req.usuarioId??null,ip:ipOrigen(req)});
   });
   app.setErrorHandler((error,req,reply)=>{
    const status=error instanceof ApiError?error.status:error.statusCode===413?413:error.statusCode===400?400:503;
@@ -172,14 +212,14 @@ export async function createApp(config,options={}) {
   await registerOidc(app,pool,config,{proveedor,seguridad});
   // Salud (OPE-09): comprueba la base con un tiempo límite corto, sin sesión y sin datos. El proveedor de identidad se
   // informa pero no decide el estado (las sesiones abiertas no lo necesitan).
-  app.get('/api/v1/salud',async(req,reply)=>{
+  app.get('/api/v1/salud',{config:{acceso:{publica:'salud para el balanceador: sin sesión y sin datos'}}},async(req,reply)=>{
    try {await conTiempo(pool.query('SELECT 1'),2000);}
    catch {return reply.code(503).send({code:'BASE_NO_DISPONIBLE',message:'La base de datos no responde.',request_id:req.id});}
    return {estado:'ok',base:'ok',proveedor_identidad:proveedor.actual()?'disponible':'no_disponible'};
   });
   // Huella del código y última migración (David, 2026-10-29): npm run erp:sincronizar compara local, dev, main y Railway.
-  app.get('/api/v1/version',async()=>({huella,migracion:esquema.ultima}));
-  app.get('/api/v1/session',async req=>{
+  app.get('/api/v1/version',{config:{acceso:{publica:'huella del código y última migración (erp:sincronizar)'}}},async()=>({huella,migracion:esquema.ultima}));
+  app.get('/api/v1/session',{config:{acceso:{sesion:'la propia sesión'}}},async req=>{
    const a=await authFor(pool,config,req.cookies.innovatech_session);
    // Roles y puesto: solo presentación (la autorización usa los permisos efectivos).
    const roles=(await pool.query(`SELECT r.label FROM user_roles ur JOIN roles r ON (r.laboratory_id,r.id)=(ur.laboratory_id,ur.role_id)
@@ -196,7 +236,7 @@ export async function createApp(config,options={}) {
     laboratory_name:ajustes['laboratorio.general']?.nombre??null,
     branding:marca?{color_primario:marca.color_primario??null,color_secundario:marca.color_secundario??null,fuente:marca.fuente??null}:null};
   });
-  app.get('/api/v1/alta/solicitantes',async req=>{
+  app.get('/api/v1/alta/solicitantes',{config:{acceso:{sesion:'contexto de captura con orders.create (customerContext)'}}},async req=>{
    const a=await authFor(pool,config,req.cookies.innovatech_session);
    const {context,customer:fixedCustomer}=await customerContext(pool,a,contextoRequerido(req));
    const q=parse(pageQuery.extend({customer_id:uuid.optional()}),req.query);
@@ -216,7 +256,7 @@ export async function createApp(config,options={}) {
    const page=rows.slice(0,q.limit);
    return {items:page.map(r=>({requesting_dentist_id:r.id,display_name:r.display_name,capture_contexts:[context.kind==='lab_staff'||staff?'por_cuenta_ajena':'propia']})),next_cursor:rows.length>q.limit?page.at(-1).id:null,auth_revision:a.auth_revision};
   });
-  app.get('/api/v1/alta/catalogo',async req=>{
+  app.get('/api/v1/alta/catalogo',{config:{acceso:{sesion:'contexto de captura con orders.create (customerContext)'}}},async req=>{
    const a=await authFor(pool,config,req.cookies.innovatech_session);
    const {context}=await customerContext(pool,a,contextoRequerido(req));
    if(!context.permissions.includes('orders.create')||context.kind==='lab_staff'&&(context.capture_duty!=='reception'||!labScope(a,'ordenes.crear'))) throw new ApiError(403,'NO_AUTORIZADO');
@@ -226,8 +266,8 @@ export async function createApp(config,options={}) {
    return {items};
   });
   // Entorno de la instalación (desarrollo o produccion), sin sesión: la pantalla de inicio lo muestra.
-  app.get('/api/v1/entorno',async()=>({environment:config.environment}));
-  app.get('/api/v1/order-contexts',async req=>{
+  app.get('/api/v1/entorno',{config:{acceso:{publica:'entorno de la instalación para la pantalla de inicio'}}},async()=>({environment:config.environment}));
+  app.get('/api/v1/order-contexts',{config:{acceso:{sesion:'los contextos de captura del propio usuario'}}},async req=>{
    const auth=await authFor(pool,config,req.cookies.innovatech_session);
    await asegurarRecepcionPorRol(pool,auth);
    const rows=(await pool.query('SELECT id FROM order_contexts WHERE laboratory_id=$1 AND user_id=$2 AND active ORDER BY id',[config.labId,auth.user_id])).rows;

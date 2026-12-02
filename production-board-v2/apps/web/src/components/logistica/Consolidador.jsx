@@ -34,10 +34,11 @@ const ESTADO_CONS = {
   consolidado: { label: 'Consolidado', tone: 'emerald' },
   parcial: { label: 'Empaque pendiente', tone: 'amber' },
   excepcion: { label: 'Con excepción', tone: 'red' },
+  resguardo: { label: 'En resguardo', tone: 'orange' },
   en_ruta: { label: 'En ruta', tone: 'sky' },
   entregada: { label: 'Entregado', tone: 'violet' },
 };
-const estadoDe = (s) => (s.status === 'en_ruta' ? 'en_ruta' : s.status === 'entregada' ? 'entregada'
+const estadoDe = (s) => (s.status === 'resguardo' ? 'resguardo' : s.status === 'en_ruta' ? 'en_ruta' : s.status === 'entregada' ? 'entregada'
   : s.incidents.length || !s.preparacion.liberacion_tecnica ? 'excepcion' : s.preparacion.empacado ? 'consolidado' : 'parcial');
 
 // Ventana de entrega: fecha + franja de la configuración (logistica.despacho.ventanas) o franja manual. Las franjas son del
@@ -166,7 +167,7 @@ const Consolidador = () => {
                 {filtered.map((c) => {
                   const open = expandido === c.id;
                   const meta = ESTADO_CONS[estadoDe(c)];
-                  const editable = c.status === 'abierta' && operar;
+                  const editable = ['abierta', 'resguardo'].includes(c.status) && operar;
                   const abiertos = c.packages.filter((p) => p.status === 'abierto');
                   return (
                     <div key={c.id} className="rounded-xl border bg-card" data-testid={`envio-${c.code}`}>
@@ -283,7 +284,7 @@ const Consolidador = () => {
                               </div>
                             </div>
                           </div>
-                          {c.status === 'abierta' && (
+                          {['abierta', 'resguardo'].includes(c.status) && (
                             <div className="mt-3 flex flex-wrap gap-1.5 border-t pt-3">
                               <Button variant="outline" size="sm" className="h-7 gap-1 bg-card text-[11px]" disabled={!editable}
                                 onClick={() => abrir('bulto', { envio: c, form: { units: [], descripcion: '', peso: '' } })}><Plus className="h-3 w-3" /> Nuevo bulto</Button>

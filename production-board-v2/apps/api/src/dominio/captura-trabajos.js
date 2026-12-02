@@ -13,9 +13,10 @@ export async function cambiarVigenciaTrabajoCaptura(c,config,{auth,key,orderId,w
  if(dto.revision!==body.expected_order_revision||dto.admin_revision!==body.expected_revision)fail('REVISION_CAMBIO');
  if(await llegoATerminada(c,config,orderId))fail('ORDEN_TERMINADA');
  if(dto.cycle.discarded_at)fail('TRANSICION_INVALIDA');
+ // A1: UP antes que trabajo (orden común UP → trabajo, como la cancelación, el consumo y la atribución).
+ const units=(await c.query('SELECT work_id FROM production_units WHERE laboratory_id=$1 AND order_id=$2 ORDER BY unit_number FOR UPDATE',[config.labId,orderId])).rows;
  const work=(await c.query('SELECT work_revision::text,retired_at FROM works WHERE laboratory_id=$1 AND order_id=$2 AND id=$3 FOR UPDATE',[config.labId,orderId,workId])).rows[0];
  if(!work)fail('NO_ENCONTRADO',404);if(work.work_revision!==body.expected_work_revision)fail('REVISION_CAMBIO');
- const units=(await c.query('SELECT work_id FROM production_units WHERE laboratory_id=$1 AND order_id=$2 ORDER BY unit_number FOR UPDATE',[config.labId,orderId])).rows;
  if(restore){
   const last=(await c.query('SELECT kind FROM order_state_changes WHERE laboratory_id=$1 AND order_id=$2 AND work_id=$3 ORDER BY at DESC,id DESC LIMIT 1',[config.labId,orderId,workId])).rows[0];
   if(!work.retired_at||units.length||last?.kind!=='retiro_trabajo')fail('TRANSICION_INVALIDA');

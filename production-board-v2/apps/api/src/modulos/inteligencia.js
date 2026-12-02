@@ -1,6 +1,6 @@
 import {randomUUID} from 'node:crypto';
 import pg from 'pg';
-import {vigilarConexiones} from '../conexiones.js';
+import {vigilarConexiones,dbConLaboratorio} from '../conexiones.js';
 import {z} from 'zod';
 import {ApiError, authFor} from '../security.js';
 import {parse, uuid} from '../contracts.js';
@@ -157,7 +157,7 @@ class LecturaPendiente extends Error {}
 
 export async function registrar({app, pool, config}) {
   const command = commandRoute(app, pool, config);
-  const auxiliarSalud=vigilarConexiones(new pg.Pool({...config.db,max:1,min:0}));
+  const auxiliarSalud=vigilarConexiones(new pg.Pool({...dbConLaboratorio(config.db,config.labId),max:1,min:0}));
   app.addHook('onClose',async()=>{await auxiliarSalud.end();});
   // Refrescable (sprint 4a): la auditoría depende solo del laboratorio; el refrescador de lecturas la produce al arrancar.
   // Con la frescura de los reportes (P7 frescura) no se rehace tras cada COMMIT; Salud la lee exacta al calcular su foto.
@@ -186,7 +186,7 @@ export async function registrar({app, pool, config}) {
   // URL de módulo que pidió cada ruta (con sus parámetros) la última vez: se leen antes del primer intento.
   const previstas = new Map();
   // Ruta de lectura de BI: sesión (401) → permiso (403) → manejador, como readRoute, con el lector de módulos de esta petición.
-  const read = (path, permissions, handler, dependencias = []) => app.get(path, async (req, reply) => {
+  const read = (path, permissions, handler, dependencias = []) => app.get(path, {config: {acceso: {permisos: [permissions].flat()}}}, async (req, reply) => {
     const leidas = new Map();
     const leerFuera = async urls => {for (const url of urls) if (!leidas.has(url)) leidas.set(url, await inyectar(req, url));};
     await leerFuera(previstas.get(req.url) ?? dependencias);
@@ -395,7 +395,7 @@ export async function registrar({app, pool, config}) {
     const consumo = seccion(reporte, d => ({costos_visibles: Boolean(d.costs?.visible), metodo: d.costs?.method ?? null,
       items: (d.consumo_por_articulo ?? []).slice(0, 10).map(x => ({sku: x.code, material: x.name, unidad: x.unit, cantidad: x.net_quantity, ordenes: x.orders, valor: x.valor ?? null}))}),
     'Inventarios');
-    return {...cabecera(ctx, w), kpis, por_almacen: await existenciasPorAlmacen(c, ctx), dias_por_caducar: ctx.tablero?.dias_por_caducar ?? null,
+    return {...cabecera(ctx, w), kpis, por_almacen: await existenciasPorAlmacen(c, ctx),
       valor, reorden, compras, proveedores, consumo, fuentes: await fuentes(c, ctx)};
   });
 
@@ -465,7 +465,7 @@ export async function registrar({app, pool, config}) {
           actual_estado: actuales[id]?.estado ?? null};
       }),
       otd: {valor: ctx.metaOtd === null || ctx.metaOtd === undefined ? null : String(ctx.metaOtd), fuente: 'produccion.restricciones',
-        detalle: 'La meta de entregas a tiempo se edita en la configuración de Producción (Restricción y saturación).'}};
+        detalle: 'La meta de entregas a tiempo se edita en la configuración de Producción (Cuello de botella y saturación).'}};
   });
 
   command('/api/v1/inteligencia/metas', {

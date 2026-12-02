@@ -138,6 +138,12 @@ const CASOS = [
   ['coordinacion', 'logistica', 'caja', false, 'lee Logística sin caja ni finanzas.leer'],
   ['recepcion_fabrica', 'logistica', 'caja', false, 'lee Logística sin caja ni finanzas.leer'],
   ['recepcion_fabrica', 'logistica', 'despacho', true, 'lee Logística'],
+  // LOG-03: el rol «Mensajero» (solo logistica.mensajero) abre Logística sin barra de pestañas y ningún otro módulo.
+  ['mensajero', 'logistica', null, true, 'el mensajero abre Logística (su ruta)'],
+  ['mensajero', 'logistica', 'despacho', false, 'sin logistica.leer no abre pestañas'],
+  ['mensajero', 'logistica', 'caja', false, 'el mensajero no custodia la caja'],
+  ['mensajero', 'produccion', null, false, 'el mensajero no ve Producción'],
+  ['mensajero', 'inventarios', null, false, 'el mensajero no ve Inventarios'],
   // Módulos sin reglas de pestañas: basta el módulo.
   ['finanzas', 'equipos', 'financiero', true, 'lee Equipos'],
   ['pagos_costos', 'equipos', 'vidautil', false, 'no lee Equipos'],
@@ -205,7 +211,10 @@ async function barra(modulo, permisos) {
 test('AUD-65 · cada página arma su barra con la misma regla que puedeAbrir (render con la sesión de cada perfil)', async () => {
   const P = await perfiles();
   for (const modulo of Object.keys(PAGINAS)) {
-    const existentes = await pestanasDe(PAGINAS[modulo].ruta);
+    const todas = await pestanasDe(PAGINAS[modulo].ruta);
+    // Producción (SPEC-PRODUCCION RP-02): Calidad es una sola entrada en la barra (lleva el data-tab de Inspección) y abre sus
+    // pestañas internas No conformidades y Retrabajos (data-subtab).
+    const existentes = modulo === 'produccion' ? todas.filter((t) => !['no-conformidades', 'retrabajos'].includes(t)) : todas;
     assert.deepEqual(await barra(modulo, P.todo), existentes, `${modulo}: con todos los permisos se ven todas sus pestañas`);
     let vistos = 0;
     for (const [perfil, permisos] of Object.entries(P)) {
@@ -363,6 +372,6 @@ test('AUD-66 · cada módulo dibuja «← Órdenes», «← Inicio» o ningún b
   // Solo «Pagos y costos»: Finanzas abre en Nómina productiva, su pantalla de inicio (AUD-53), sin botón; Inventarios, «Inicio».
   assert.equal(await botonDe('finanzas', P.pagos_costos), null, 'Finanzas › Nómina productiva sin botón');
   assert.equal(await botonDe('inventarios', P.pagos_costos), 'Inicio');
-  // Recepción de fábrica ve Órdenes: «Órdenes» también en Nómina productiva.
+  // Recepción en la semilla de desarrollo ve Órdenes: «Órdenes» también en Nómina productiva.
   assert.equal(await botonDe('finanzas', P.recepcion_fabrica), 'Órdenes');
 });

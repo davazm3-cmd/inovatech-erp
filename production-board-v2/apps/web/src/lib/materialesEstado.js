@@ -17,7 +17,7 @@ export const MATERIAL_ESTADO_CHIP = {
   surtido: { label: 'Material entregado', tone: 'violet', dot: 'bg-violet-500' },
   consumido: { label: 'Material consumido', tone: 'emerald', dot: 'bg-emerald-500' },
   'sin-trazabilidad': { label: 'Sin trazabilidad', tone: 'red', dot: 'bg-red-500' },
-  'lote-alerta': { label: 'Lote por caducar', tone: 'orange', dot: 'bg-orange-500' },
+  'lote-alerta': { label: 'Lote con alerta', tone: 'orange', dot: 'bg-orange-500' },
   incompleto: { label: 'Material faltante', tone: 'amber', dot: 'bg-amber-500' },
 };
 
@@ -26,7 +26,7 @@ export const MATERIAL_FLAGS_CHIP = {
   reservado: { label: 'Reservado', tone: 'blue' },
   incompleto: { label: 'Faltante', tone: 'amber' },
   'sin-trazabilidad': { label: 'Sin trazabilidad', tone: 'red' },
-  'lote-alerta': { label: 'Lote por caducar', tone: 'orange' },
+  'lote-alerta': { label: 'Lote con alerta', tone: 'orange' },
   pendiente: { label: 'Consumo pendiente', tone: 'amber' },
   consumido: { label: 'Consumido', tone: 'emerald' },
   surtido: { label: 'Entregado', tone: 'violet' },

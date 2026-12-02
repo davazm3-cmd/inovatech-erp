@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
 import { chromium, abrir, irA, shot, sql } from './pw.mjs';
+import { abrirModulo } from '../_modulos.mjs';
 const sufijo = Date.now().toString(36).slice(-5);
 const browser = await chromium.launch({ headless: true });
 const ok = (m) => console.log(`✔ ${m}`);
 try {
   const { page, errores } = await abrir(browser, 'admin-lab');
-  await page.getByRole('button', { name: 'Configuración', exact: true }).click();
+  await abrirModulo(page, 'Configuración');
   await irA(page, 'Usuarios, roles y permisos');
   const usuarios = page.getByRole('region', { name: 'Usuarios del laboratorio' });
   await usuarios.getByText('Ana García · Admin SINTÉTICA').first().waitFor();
@@ -52,7 +53,7 @@ try {
   assert.equal(await usuarios.getByRole('button', { name: 'Acciones de Ana García · Admin SINTÉTICA' }).isDisabled(), true);
   ok('acciones sobre la propia cuenta deshabilitadas (menú de la fila inactivo)');
 
-  // 3. Asignar y retirar un rol a Recepción (que de fábrica también tiene «Pagos y costos», DEC-5).
+  // 3. Asignar y retirar un rol a Recepción (que en la semilla de desarrollo también tiene «Pagos y costos», DEC-5).
   await usuarios.getByRole('button', { name: `Acciones de ${nombre}` }).click();
   await page.getByRole('menuitem', { name: 'Gestionar roles…' }).click();
   const dr = page.getByRole('dialog');
@@ -107,7 +108,7 @@ try {
   // 5. Conflicto real 409: dos sesiones de administración editan la misma sección.
   const otro = await abrir(browser, 'admin-lab');
   for (const p of [page, otro.page]) {
-    if (p !== page) await p.getByRole('button', { name: 'Configuración', exact: true }).click();
+    if (p !== page) await abrirModulo(p, 'Configuración');
     await irA(p, 'Laboratorio');
     await p.getByRole('region', { name: 'Datos generales' }).getByLabel('Razón social').waitFor();
   }

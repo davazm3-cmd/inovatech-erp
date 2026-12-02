@@ -15,14 +15,14 @@
 //    la lista de consumo vence cada vez que una UP entregada sale de su ventana de N días y, sin esto, el primer lector
 //    después de la frontera calculaba dentro de su petición.
 import pg from 'pg';
-import {vigilarConexiones} from './conexiones.js';
+import {vigilarConexiones,dbConLaboratorio} from './conexiones.js';
 
 const registrarError=(where,e)=>console.error(JSON.stringify({level:'error',where,code:e?.code??null,message:String(e?.message??e).slice(0,300)}));
 
 export function crearRefrescadorLecturas(config,{cambios,lecturas,calentadores=[],registrar=registrarError}={}) {
   if(!cambios||typeof cambios.suscribir!=='function')throw new TypeError('El refrescador necesita el emisor de cambios');
   if(!Array.isArray(lecturas))throw new TypeError('El refrescador necesita el registro de lecturas refrescables');
-  const pool=vigilarConexiones(new pg.Pool({...config.db,max:1,min:0,idleTimeoutMillis:60_000,keepAlive:true}));
+  const pool=vigilarConexiones(new pg.Pool({...dbConLaboratorio(config.db,config.labId),max:1,min:0,idleTimeoutMillis:60_000,keepAlive:true}));
   const contadores={reservas:0,confirmadas:0,refrescos:0,claves:0,agrupados:0,fallidos:0,cancelaciones:0,ms_ultimo:0,
     fronteras:0,fronteras_programadas:0};
   let enCurso=null,pendiente=false,detenido=true,baja=null,confirmadasSinCubrir=0,completo=false;
@@ -106,7 +106,7 @@ export function crearRefrescadorLecturas(config,{cambios,lecturas,calentadores=[
       if(detenido)return;
       // Semillas (refresco ordinario) y calentadores de los módulos (cortes con filtros por defecto) en paralelo, cada
       // calentador en su transacción de una conexión temporal que se cierra al terminar: el arranque no suma sus tiempos.
-      const temporal=vigilarConexiones(new pg.Pool({...config.db,max:Math.max(1,calentadores.length),min:0}));
+      const temporal=vigilarConexiones(new pg.Pool({...dbConLaboratorio(config.db,config.labId),max:Math.max(1,calentadores.length),min:0}));
       const uno=async calentador=>{
         const c=await temporal.connect();
         try {

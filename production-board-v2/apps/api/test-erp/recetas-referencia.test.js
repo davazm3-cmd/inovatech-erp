@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {owner, sesion, nuevaApp, cliente, capturarOrden, config} from './helpers.js';
 import {cargarRecetasReferencia, leerDatos, MOTIVO} from '../src/semillas/referencias/recetas.js';
+import {poolRuntime} from '../src/conexiones.js';
 
 // Recetas de referencia investigadas (instrucción de David del 2026-10-04: trabajar con recetas reales investigadas mientras no
 // hay contacto con el laboratorio). Se cargan como dueño en la base de prueba, se verifican por la API real y, al final, se
@@ -136,8 +137,7 @@ test('las recetas investigadas se cargan como «referencia»: artículos propios
 });
 
 test('el runtime de la API no puede publicar recetas con origen distinto del laboratorio', async () => {
-  const {Pool} = (await import('pg')).default;
-  const runtime = new Pool(config.db);
+  const runtime = poolRuntime(config);
   try {
     const v = await variante('Corona de zirconio · EJEMPLO');
     const actual = (await owner.query('SELECT current_recipe_version AS a FROM recipes WHERE laboratory_id=$1 AND catalog_item_id=$2', [lab, v.id])).rows[0].a;

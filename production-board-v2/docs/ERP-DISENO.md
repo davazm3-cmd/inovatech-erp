@@ -46,7 +46,7 @@ Este documento es la referencia de la implementación. La matriz de cobertura vi
 - Un trabajo es un conjunto que avanza unido: **una Unidad de Producción (UP) por trabajo**; la cantidad no crea
   ejecuciones (SPEC-02:251,332). Se corrige el prototipo, que dividía por «N uds.».
 - Revisión del laboratorio obligatoria antes de producción; incorporación «Orden completa» por defecto
-  (el modo «Por trabajos» existe en la base, pero no se puede configurar ni está probado; AUD-102). Líneas de producción Fija, Removible e Implanto; el catálogo propone ruta y una
+  (la incorporación es siempre de la orden completa, CAP-03; «Por trabajos» queda en la base solo como valor técnico sin pantalla, no se ofrece; AUD-102). Líneas de producción Fija, Removible e Implanto; el catálogo propone ruta y una
   persona autorizada la ajusta.
 - Estado de la orden **derivado** de revisión, incorporación, ejecución y entrega; «terminada» y «entregada» exigen
   registros explícitos, no mover tarjetas (SPEC-02:412-457).

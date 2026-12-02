@@ -1,9 +1,9 @@
 import {test, before, after} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
-import pg from 'pg';
 import {owner, sesion, nuevaApp, cliente, config, ALMACEN_PRINCIPAL} from './helpers.js';
 import {ROLES} from '../src/roles-propuestos.js';
+import {poolRuntime} from '../src/conexiones.js';
 
 // Costos de compra (AUD-03) sobre PostgreSQL real con los comandos reales. Viene de aprobacion-costos.test.js (etapa 3,
 // parte B, y su revisión del 2026-10-06), separado para que compras y la aprobación de órdenes se trabajen por separado:
@@ -25,7 +25,7 @@ const uno = async (sql, params = []) => (await owner.query(sql, params)).rows[0]
 before(async () => {
   app = await nuevaApp();
   http = cliente(app);
-  runtime = new pg.Pool(config.db);
+  runtime = poolRuntime(config);
   for (const u of ['admin', 'almacen', 'recepcion', 'tecnico', 'coordinador', 'lectura']) S[u] = await sesion(u);
 });
 after(async () => {await app.close(); await runtime.end(); await owner.end();});
@@ -71,7 +71,7 @@ test('H-74: Almacén no tiene el permiso de costos (roles propuestos y semilla) 
   const det = await oc(S.almacen, conLineas.id);
   assert.deepEqual([det.prices_visible, det.total, det.can_capture_prices], [false, null, false]);
   assert.ok(det.lines_list.every(l => l.unit_cost === null && l.amount === null && typeof l.priced === 'boolean'));
-  // Quien tiene el permiso de costos (Recepción, «Pagos y costos» de fábrica) sí los ve.
+  // Quien tiene el permiso de costos (Recepción, «Pagos y costos» en la semilla de desarrollo) sí los ve.
   const conCostos = await oc(S.recepcion, conLineas.id);
   assert.equal(conCostos.prices_visible, true);
   assert.ok(conCostos.lines_list.every(l => l.unit_cost !== null));
@@ -335,7 +335,7 @@ test('R14: una OC que queda con precios pendientes avisa a quien tiene el permis
   assert.deepEqual(a.map(x => [x.kind, x.audiencia]), [['inventario.compra_precios', 'inventario.costos']], JSON.stringify(a));
   assert.equal(a[0].title, `${c.folio}: precios por capturar`);
   assert.match(a[0].body, /1 línea\(s\) sin precio: .*Inventarios › Compras › Órdenes de compra \(«Capturar precios»\)/);
-  // Lo ve quien tiene el permiso de costos (Recepción, «Pagos y costos» de fábrica); Almacén y Administración no.
+  // Lo ve quien tiene el permiso de costos (Recepción, «Pagos y costos» en la semilla de desarrollo); Almacén y Administración no.
   assert.deepEqual(await panel(S.recepcion, id), ['inventario.compra_precios']);
   assert.deepEqual(await panel(S.almacen, id), []);
   assert.deepEqual(await panel(S.admin, id), []);
@@ -536,7 +536,7 @@ test('AUD-21: elegir la cotización exige el permiso de costos o el de aprobar c
   assert.equal(await ops(r.key), 0, 'el rechazo no reserva la operación');
   assert.deepEqual(await uno('SELECT status,selected_quote_id FROM inventory_purchase_requests WHERE laboratory_id=$1 AND id=$2', [lab, id]),
     {status: 'abierta', selected_quote_id: null});
-  // «Pagos y costos» (de fábrica, Recepción) la elige.
+  // «Pagos y costos» (en la semilla de desarrollo, Recepción) la elige.
   r = await http.post(S.recepcion, `${SOL_URL(id)}/seleccion`, {expected_revision: '2', quote_id: quote});
   assert.deepEqual([r.status, r.body.status], [200, 'en_aprobacion'], JSON.stringify(r.body));
   // Quien aprueba (sin el permiso de costos) la devuelve a cotización y la elige él.

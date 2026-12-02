@@ -21,7 +21,14 @@ Rutas relativas a `production-board-v2/`; `estructura.js` es `apps/web/src/compo
 | 12 | Motivos de cancelación, repetición y corrección de estado | Administración | `apps/api/src/dominio/captura-cancelacion.js:13`, `:15`, `apps/api/src/dominio/captura-repeticion.js:68`; `estructura.js:276`–`:278` | Rechaza al cancelar o corregir (409 `CONFIGURACION_PENDIENTE`); repetición sin motivo válido que elegir (código no confirmado) |
 | 13 | Guías y tonos de color de captura | Producción | `apps/api/src/dominio/captura-colores.js:3`; `estructura.js:283`–`:284` | En silencio: lista vacía, no se elige color del catálogo |
 | 14 | Razón social y RFC del laboratorio | Administración | `apps/api/src/ajustes/base.js:14`–`:15`; `estructura.js:144`–`:145` | En silencio: hoy ninguna regla los usa |
-| 15 | Memoria compartida de PostgreSQL: variable `RAILWAY_SHM_SIZE_BYTES` en el servicio `postgres18` (Railway, entorno production), por ejemplo `536870912` (512 MiB); hoy `/dev/shm` es de 64 000 000 bytes (unos 61 MiB). Opción A elegida por David (2026-11-19). No ahora: se aplica en el próximo despliegue que David autorice; reinicia la base, así que va en una ventana acordada. Comprobación: `df -B1 /dev/shm` dentro del servicio muestra el tamaño nuevo | Operación (David autoriza) | `docs/ERP-P7-JORNADA-RAILWAY-26K-20261119.md` §12.9 (rama `docs/produccion-piloto`, 31b5af6); docs.railway.com/databases/postgresql («Increasing the SHM size»); postgresql.org/docs/18/runtime-config-resource.html | Rechaza: con el año de datos las consultas paralelas fallan con el error 53100 («could not resize shared memory segment») |
+| 15 | Memoria compartida de PostgreSQL: variable `RAILWAY_SHM_SIZE_BYTES` en el servicio `postgres18` (Railway, entorno production), `536870912` (512 MiB); antes `/dev/shm` era de 64 000 000 bytes (unos 61 MiB). Opción A elegida por David (2026-11-19). **Hecho el 2026-11-26**, con autorización de David, en el pase a `main` del PR #250: tras el reinicio de la base, `df -B1 /dev/shm` dentro del servicio muestra 536 870 912 bytes | Operación (David autoriza) | `docs/ERP-P7-JORNADA-RAILWAY-26K-20261119.md` §12.9 (rama `docs/produccion-piloto`, 31b5af6); docs.railway.com/databases/postgresql («Increasing the SHM size»); postgresql.org/docs/18/runtime-config-resource.html | Rechaza: con el año de datos las consultas paralelas fallan con el error 53100 («could not resize shared memory segment») |
+| 16 | Dar de alta los motivos de pérdida en Configuración (catálogo «Motivos de merma»): manipulación, rechazo en control de calidad y fallas de equipo, los tres que escribió el laboratorio | Inventario | DECISIONES 11-23 §1 INV-19 (David, 2026-11-26); PREGUNTAS INV-19; `apps/api/src/modulos/configuracion.js:68`; `estructura.js:686` | Rechaza: registrar una merma o una baja exige motivo (`apps/api/src/modulos/inventarios/operaciones.js:280`) y, sin motivos en el catálogo, no hay cuál elegir y responde 422 `DATOS_INVALIDOS` (`apps/api/src/dominio/inventarios.js:251`) |
+
+## Carga de lo que manda el laboratorio
+
+Regla de David (2026-11-27): «Toda la información que mande el laboratorio se carga al ERP. "Arrancar en blanco" solo significa no migrar su historial de trabajos ni lo que el propio laboratorio diga que no es confiable (por ejemplo, los saldos de ARR-01 y ARR-02). Lo que el laboratorio manda, lo manda porque confía en que es fidedigno, y se carga.»
+
+Qué dato entra dónde, si ya se puede cargar y quién lo carga: `docs/ERP-CARGA-LABORATORIO.md`.
 
 ## Pendiente de decidir
 
@@ -46,7 +53,7 @@ No son pasos ni reglas: son decisiones abiertas de David que afectan el arranque
 - 8 workers.
 - `random_page_cost` 4.
 - `max_wal_size` 1 GB.
-- `/dev/shm` de 61 MB.
+- `/dev/shm` de 512 MiB desde el 2026-11-26 (paso 15; antes 61 MB).
 
 Sus datos ocupan 31 MB.
 

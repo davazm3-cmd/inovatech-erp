@@ -1,10 +1,10 @@
 import {test, before, after} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID, createHash} from 'node:crypto';
-import pg from 'pg';
 import {createApp} from '../src/app.js';
 import {emptyDental} from '../../../shared/dental-model.mjs';
 import {owner, sesion, nuevaApp, cliente, capturarOrden, procesarEventos, config, USERS} from './helpers.js';
+import {poolRuntime} from '../src/conexiones.js';
 
 // H-23 (FUN-12), revisión de la etapa 3 del 2026-10-06 (R9 y R27): las dos rutas que guardan datos dentales, el alta (POST
 // /api/v1/orders) y la corrección (PATCH /api/v1/orders/:id), rechazan el catálogo dental de prueba («dental-v1/*») fuera de
@@ -24,7 +24,7 @@ const S = {};
 before(async () => {
   dev = await nuevaApp();
   http = cliente(dev);
-  runtime = new pg.Pool(config.db);
+  runtime = poolRuntime(config);
   await owner.query("UPDATE laboratory_context SET environment='produccion' WHERE id=$1", [lab]);
   try {
     prod = await createApp({...config, environment: 'produccion'}, {oidc: SIN_OIDC});

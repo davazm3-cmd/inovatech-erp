@@ -18,6 +18,7 @@ import pg from 'pg';
 import {owner, sesion, nuevaApp, cliente, capturarOrden, config, pagosYCostos, ALMACEN_PRINCIPAL} from '../../../apps/api/test-erp/helpers.js';
 import {createDispatcher} from '../../../apps/api/src/dispatcher.js';
 import {PACIENTE_VOLUMEN as PACIENTE, exigirBaseDePrueba} from './comun.mjs';
+import {poolRuntime} from '../../../apps/api/src/conexiones.js';
 
 const args = process.argv.slice(2);
 const opcion = (nombre, def) => {const i = args.indexOf(nombre); return i >= 0 ? args[i + 1] : def;};
@@ -84,7 +85,7 @@ const r01 = () => {rnd = (rnd * 1103515245 + 12345) % 2147483648; return rnd / 2
 const pick = a => a[Math.floor(r01() * a.length)];
 const app = await nuevaApp();
 const http = cliente(app);
-const runtime = new pg.Pool({...config.db, max: 2});
+const runtime = poolRuntime(config, {max: 2});
 // Al borrar la base (el arnés, al terminar) se cierran las conexiones inactivas: que eso no tumbe el proceso.
 runtime.on('error', () => {});
 owner.on('error', () => {});

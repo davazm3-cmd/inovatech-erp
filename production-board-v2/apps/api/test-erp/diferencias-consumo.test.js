@@ -1,10 +1,10 @@
 import {test, before, after} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
-import pg from 'pg';
 import {owner, sesion, nuevaApp, cliente, capturarOrden, config, USERS, ALMACEN_PRINCIPAL} from './helpers.js';
 import {createDispatcher} from '../src/dispatcher.js';
 import {auditarInventario} from '../src/dominio/consistencia-inventario.js';
+import {poolRuntime} from '../src/conexiones.js';
 
 // D20 (aprobada por David el 2026-10-04 con E1-2, E2-1, E3-2, E4-2 y E5-2; migración 045): diferencias entre lo estimado
 // por la receta y lo consumido, sobre PostgreSQL real con los comandos reales. Cada prueba crea sus órdenes y lotes.
@@ -19,7 +19,7 @@ const codigo = p => `${p}-${sufijo}-${++seq}`;
 before(async () => {
   app = await nuevaApp();
   http = cliente(app);
-  runtime = new pg.Pool(config.db);
+  runtime = poolRuntime(config);
   for (const u of ['recepcion', 'coordinador', 'tecnico', 'calidad', 'almacen', 'admin']) S[u] = await sesion(u);
   // Responsable técnico designado: un rol con solo la revisión técnica (y lectura), asignado por roles.
   for (const [k, permisos] of [['revisor', ['inventario.leer', 'calidad.revisar_diferencias']], ['lider', ['inventario.leer', 'produccion.operar', 'produccion.aceptar_diferencias']]]) {

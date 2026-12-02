@@ -157,7 +157,7 @@ const FichaDetalle = ({ equipo }) => {
               <p className="font-semibold">{equipo.status === 'bloqueado' ? `Bloqueo productivo activo · ${equipo.active_block?.code ?? ''}` : 'Equipo con falla abierta'}</p>
               <p className="mt-0.5 opacity-80">
                 {equipo.status === 'bloqueado'
-                  ? `${equipo.active_block?.reason ?? ''} El equipo no debe usarse en producción hasta liberar el bloqueo (informativo para el tablero).`
+                  ? `${equipo.active_block?.reason ?? ''} El equipo no debe usarse en producción hasta liberar el bloqueo; si su estación está configurada como «Detiene», el tablero no deja entrar piezas sin que un supervisor fuerce.`
                   : 'El equipo tiene una orden correctiva por falla abierta; no debe usarse hasta su diagnóstico y reparación.'}
               </p>
             </div>

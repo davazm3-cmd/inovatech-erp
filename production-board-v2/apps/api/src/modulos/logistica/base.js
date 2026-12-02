@@ -2,6 +2,7 @@ import {randomUUID} from 'node:crypto';
 import {z} from 'zod';
 import {uuid} from '../../contracts.js';
 import {fail, labScope, requireSettings, currentSettings, isoText} from '../../comun.js';
+import {SALDOS_ORDEN_CTE} from '../../dominio/finanzas.js';
 
 // Piezas comunes del módulo Logística (src/modulos/logistica.js). Orden de bloqueo en TODOS los comandos para evitar
 // interbloqueos: rutas → envíos → bultos → celdas → order_admin → production_units → efectivo. Un comando que parte de
@@ -12,12 +13,28 @@ import {fail, labScope, requireSettings, currentSettings, isoText} from '../../c
 export const LEER = ['logistica.leer'];
 export const OPERAR = ['logistica.operar'];
 export const CAJA = ['logistica.caja'];
+// LOG-03 (David, 2026-11-30 DV-1130-06 y 2026-12-01 P-3): el rol «Mensajero» solo tiene este permiso. Quien lo tiene sin
+// logistica.leer / logistica.operar queda limitado a SU ruta (el personal activo con rol operativo «mensajero» ligado a su cuenta).
+export const MENSAJERO = ['logistica.mensajero'];
 export const CONFIGURAR = ['logistica.configurar'];
 // La caja la leen quien custodia (logistica.caja) y Finanzas (finanzas.leer); los importes no son economía de órdenes.
 export const CAJA_LEER = ['logistica.caja', 'finanzas.leer'];
 // Confirmar la recepción del efectivo y vincular el pago registrado es de Finanzas (cobranza), nunca de Logística.
 export const FINANZAS = ['finanzas.cobranza'];
+// DV-1201-09 (David, 2026-12-01): el aviso de Resguardo también lo recibe la jefa de producción (Coordinación de producción, ACC-05), que el
+// ERP distingue por produccion.supervisar.
+export const SUPERVISAR = ['produccion.supervisar'];
+// DV-1201-11 (David, 2026-12-01): el saldo esperado de un cobro lo ve quien tiene el permiso de Caja (logistica.caja) o el de Finanzas
+// (finanzas.leer): son los mismos que leen Caja. Fuera de ellos, la lectura no lo trae.
+export const SALDO_ESPERADO = ['logistica.caja', 'finanzas.leer'];
 export const puede = (auth, permisos) => permisos.some(p => labScope(auth, p));
+
+// DV-1201-07 (David, 2026-12-01): el envío que regresó sin entregar queda en «resguardo». Para el laboratorio sigue siendo un envío
+// que aún no sale (se asigna, se carga, se edita o se cancela como uno «abierta»); estos son los dos estados «sin salir».
+export const ESTADOS_SIN_SALIR = ['abierta', 'resguardo'];
+export const sinSalir = env => ESTADOS_SIN_SALIR.includes(env.status);
+// Lo que las pantallas muestran del resguardo: la causa de la devolución, cuántas veces regresó sin entregarse y desde cuándo (ISO).
+export const resguardoDe = s => (s.status === 'resguardo' ? {motivo: s.resguardo_reason, intentos: Number(s.return_attempts), desde: s.resguardo_since} : null);
 
 export const hora = z.string().regex(/^([01][0-9]|2[0-3]):[0-5][0-9]$/);
 export const idParam = z.strictObject({id: uuid});
@@ -36,6 +53,28 @@ export async function mensajeroValido(c, config, staffId) {
     [config.labId, staffId])).rows[0];
   if (!s) fail(422, 'MENSAJERO_INVALIDO', 'el mensajero debe ser personal activo con rol operativo «mensajero»');
   return s;
+}
+// Personal de mensajería ligado a la cuenta (staff_members.user_id), o null.
+export async function personalDelMensajero(c, config, userId) {
+  return (await c.query(`SELECT id,display_name FROM staff_members WHERE laboratory_id=$1 AND user_id=$2 AND active AND 'mensajero'=ANY(operational_roles)`,
+    [config.labId, userId])).rows[0] ?? null;
+}
+// Quien opera Logística actúa sobre cualquier envío; el mensajero (solo logistica.mensajero) únicamente sobre un envío de su ruta.
+// El envío de otro mensajero, sin ruta o inexistente se responde igual: 404, sin revelar que existe.
+// Devuelve true si el envío es de la ruta del personal ligado a la cuenta (propio), también para quien opera.
+// `soloEnRuta` (M-1): además exige envío «en_ruta» y ruta publicada o en ruta (para evidencia, entrega y devolución del mensajero).
+export async function exigirEnvioPropio(c, config, auth, shipmentId, {soloEnRuta = false} = {}) {
+  const fila = (await c.query(`SELECT s.status,r.status AS route_status,(sm.user_id=$3 AND sm.active AND 'mensajero'=ANY(sm.operational_roles)) AS propio
+    FROM logistics_shipments s LEFT JOIN logistics_routes r ON (r.laboratory_id,r.id)=(s.laboratory_id,s.route_id)
+    LEFT JOIN staff_members sm ON (sm.laboratory_id,sm.id)=(r.laboratory_id,r.courier_staff_id)
+    WHERE s.laboratory_id=$1 AND s.id=$2`, [config.labId, shipmentId, auth.user_id])).rows[0];
+  const propio = Boolean(fila?.propio);
+  if (puede(auth, OPERAR)) return propio;
+  if (!propio) fail(404, 'NO_ENCONTRADO');
+  if (soloEnRuta && (fila.status !== 'en_ruta' || !['publicada', 'en_ruta'].includes(fila.route_status))) {
+    fail(409, 'ENVIO_NO_EN_RUTA', 'el envío no está en ruta; no se puede operar desde la cuenta del mensajero');
+  }
+  return true;
 }
 export async function catalogoValido(c, config, key, code, etiqueta) {
   const r = (await c.query('SELECT label FROM tech_catalog_items WHERE laboratory_id=$1 AND catalog_key=$2 AND code=$3 AND active', [config.labId, key, code])).rows[0];
@@ -128,7 +167,7 @@ export const ENVIO_SQL = `SELECT s.id,s.code,s.status,s.customer_id,cu.kind AS c
   to_char(s.window_end,'HH24:MI') AS window_end,s.collect_on_delivery,s.notes,s.route_id,r.code AS route_code,r.status AS route_status,
   r.route_date::text AS route_date,s.stop_sequence,r.courier_staff_id,cs.display_name AS courier_name,s.revision::text AS revision,
   ${isoText('s.created_at')} AS created_at,${isoText('s.loaded_at')} AS loaded_at,${isoText('s.delivered_at')} AS delivered_at,
-  ${isoText('s.cancelled_at')} AS cancelled_at,s.cancel_reason,s.delivery_method,
+  ${isoText('s.cancelled_at')} AS cancelled_at,s.cancel_reason,s.delivery_method,s.return_attempts,s.resguardo_reason,${isoText('s.resguardo_since')} AS resguardo_since,
   coalesce(un.items,'[]') AS units,coalesce(pk.items,'[]') AS packages,coalesce(inc.items,'[]') AS incidents,dp.dispatch
  FROM logistics_shipments s
  JOIN customers cu ON (cu.laboratory_id,cu.id)=(s.laboratory_id,s.customer_id)
@@ -207,7 +246,10 @@ export function exigirMaterialRegistrado(pendientes) {
 export async function cargarEnvios(c, config, where = 'TRUE', params = []) {
   const rows = (await c.query(`${ENVIO_SQL} WHERE s.laboratory_id=$1 AND (${where}) ORDER BY s.shipment_number DESC LIMIT 500`, [config.labId, ...params])).rows;
   const mat = await materialPorOrden(c, config, [...new Set(rows.flatMap(s => s.units.map(u => u.order_id)))]);
+  // LOG-04 (DV-1201-01): bultos devueltos con la revisión de Calidad pendiente o retenidos; bloquean volver a salir.
+  const bloq = await devolucionesBloqueantes(c, config, rows.map(s => s.id));
   for (const s of rows) {
+    s.devoluciones_bloqueantes = bloq.filter(b => b.shipment_id === s.id).map(b => ({package_code: b.package_code, estado: b.status === 'pendiente' ? 'en_revision' : 'retenido'}));
     const vistas = new Map(s.units.map(u => [u.order_id, u.folio]));
     s.material = [...vistas].map(([order_id, folio]) => ({order_id, folio, material_regreso: mat.get(order_id) ?? []}));
     s.material_pendiente = s.material.some(o => o.material_regreso.some(p => !p.outcome));
@@ -231,6 +273,8 @@ export function preparacion(s) {
     ubicado: activos.length > 0 && activos.every(p => p.status !== 'sellado' || p.cell_id),
     ventana: Boolean(s.window_start),
     incidencias_abiertas: s.incidents.length,
+    devolucion_bloqueada: s.devoluciones_bloqueantes?.length ?? 0,
+    devolucion_estado: s.devoluciones_bloqueantes?.some(d => d.estado === 'retenido') ? 'retenido' : s.devoluciones_bloqueantes?.length ? 'en_revision' : null,
   };
 }
 export function etapaEnvio(s) {
@@ -268,4 +312,31 @@ export function custodioDe(s) {
   if (k.kind === 'cliente') return `Cliente · recibe ${k.received_by}`;
   if (k.kind === 'laboratorio') return 'Laboratorio · área de empaque';
   return null;
+}
+
+// LOG-04 (David, 2026-12-01, DV-1201-01): un envío con un bulto devuelto pendiente de revisión, o retenido por Calidad, no se asigna a
+// ruta, no se carga, no se cancela y sus unidades no salen de ese bulto (reabrir, mover, retirar, descartar). Con `packageIds` solo
+// cuentan esos bultos. Un retenido se libera únicamente por Calidad (`calidad.gestionar`); cancelar o descartar no lo libera.
+// Única consulta de lo que bloquea (la usan cargarEnvios y exigirDevolucionLiberada): revisiones pendientes primero, luego retenidas sin liberar.
+export async function devolucionesBloqueantes(c, config, shipmentIds, packageIds = null) {
+  if (!shipmentIds.length) return [];
+  return (await c.query(`SELECT x.shipment_id,x.package_id,p.code AS package_code,x.status FROM logistics_return_reviews x
+    JOIN logistics_packages p ON (p.laboratory_id,p.id)=(x.laboratory_id,x.package_id)
+    WHERE x.laboratory_id=$1 AND x.shipment_id=ANY($2::uuid[]) AND ($3::uuid[] IS NULL OR x.package_id=ANY($3::uuid[]))
+    AND (x.status='pendiente' OR (x.outcome='retener' AND x.released_at IS NULL)) ORDER BY (x.status='pendiente') DESC,x.created_at`,
+  [config.labId, shipmentIds, packageIds])).rows;
+}
+export async function exigirDevolucionLiberada(c, config, shipmentId, packageIds = null) {
+  const x = (await devolucionesBloqueantes(c, config, [shipmentId], packageIds))[0];
+  if (!x) return;
+  if (x.status === 'pendiente') fail(409, 'DEVOLUCION_EN_REVISION', `el bulto ${x.package_code} volvió devuelto y Calidad aún no lo revisa; no puede salir ni cambiar`);
+  fail(409, 'DEVOLUCION_RETENIDA', `Calidad retuvo el bulto ${x.package_code}; solo Calidad lo libera`);
+}
+
+// DV-1201-06 y DV-1201-12 (David, 2026-12-01): saldo esperado de la orden en el momento en que se registra un cobro: el saldo vigente de sus
+// cargos (SALDOS_CTE de Finanzas, el de cuentas por cobrar), como texto con dos decimales. Se guarda en el cobro (`expected_balance`) y no
+// se recalcula después. Sin orden o sin cargos de la orden no hay saldo (null). No bloquea ni rechaza el cobro.
+export async function saldoEsperadoDeOrden(c, config, orderId) {
+  if (!orderId) return null;
+  return (await c.query(`WITH ${SALDOS_ORDEN_CTE} SELECT sum(s.balance)::numeric(14,2)::text AS saldo FROM saldos s WHERE s.order_id=$2`, [config.labId, orderId])).rows[0]?.saldo ?? null;
 }

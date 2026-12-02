@@ -1,10 +1,10 @@
 import {test, before, after} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
-import pg from 'pg';
 import {owner, sesion, nuevaApp, cliente, capturarOrden, aprobarOrden, config, esperarBloqueadas, afirmarEsperaEn} from './helpers.js';
 import {createDispatcher} from '../src/dispatcher.js';
 import {reintentosTransitorios} from '../src/commands.js';
+import {poolRuntime} from '../src/conexiones.js';
 
 // Etapa 2 de la auditoría técnica del 2026-10-06, hallazgos bajos de concurrencia, con carreras reales (cada petición con su propia
 // sesión, TRX-04) y la espera afirmada en el candado de negocio:
@@ -24,7 +24,7 @@ const S = {};
 before(async () => {
   app = await nuevaApp();
   http = cliente(app);
-  runtime = new pg.Pool({...config.db, max: 4});
+  runtime = poolRuntime(config, {max: 4});
   for (const u of ['recepcion', 'coordinador', 'tecnico', 'calidad', 'admin']) S[u] = await sesion(u);
 });
 after(async () => {await app.close(); await runtime.end(); await owner.end();});
@@ -94,11 +94,12 @@ test('TRX-09 y TRX-05 (d): completar un retrabajo y avanzar la misma UP a la vez
   await avanzar(unitId, 2);
   let u = await unidadDe(unitId);
   assert.equal(u.node_ordinal, 3);
-  let r = await http.post(S.calidad, '/api/v1/calidad/retrabajos', {unit_id: unitId, expected_revision: u.rev, origin: 'inspeccion', reason: 'Prueba TRX-09', to_node: 2});
+  // CX-04 (David, 2026-11-30): el retrabajo sin no conformidad y todo regreso exigen produccion.supervisar: Administración y Coordinación.
+  let r = await http.post(S.admin, '/api/v1/calidad/retrabajos', {unit_id: unitId, expected_revision: u.rev, origin: 'inspeccion', reason: 'Prueba TRX-09', to_node: 2});
   assert.equal(r.status, 201, JSON.stringify(r.body));
   const rework = await q1("SELECT id,revision::text AS rev FROM reworks WHERE laboratory_id=$1 AND unit_id=$2 AND status='en_proceso'", [lab, unitId]);
   u = await unidadDe(unitId);
-  r = await http.post(S.tecnico, `/api/v1/produccion/unidades/${unitId}/regreso`, {expected_revision: u.rev, to_node: 1, tipo: 'retorno-operativo', causa: 'Prueba TRX-09'});
+  r = await http.post(S.coordinador, `/api/v1/produccion/unidades/${unitId}/regreso`, {expected_revision: u.rev, to_node: 1, tipo: 'retorno-operativo', causa: 'Prueba TRX-09'});
   assert.equal(r.status, 200, JSON.stringify(r.body));
   u = await unidadDe(unitId);
   const avanza = await sesion('tecnico'), completa = await sesion('calidad');

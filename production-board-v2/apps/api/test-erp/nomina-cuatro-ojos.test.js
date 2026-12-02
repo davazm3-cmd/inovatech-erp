@@ -2,13 +2,13 @@ import {test, before, after} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
-import pg from 'pg';
 import {owner, sesion, nuevaApp, cliente, config, pagosYCostos, USERS} from './helpers.js';
 import {ROLES} from '../src/roles-propuestos.js';
 import {AMBITOS, CUATRO_OJOS} from '../src/ajustes/destajo.js';
 import {runtimePrivilegeDrift} from '../src/database-identity.js';
 import {RUNTIME_PRIVILEGES_BY_MIGRATION} from '../src/runtime-privileges.js';
 import {operacion} from '../src/semillas/_util.js';
+import {poolRuntime} from '../src/conexiones.js';
 
 // AUD-23 (David, 2026-10-06; revisión de la etapa 3, hallazgos R22 y R23; migración 065), sobre PostgreSQL real con los comandos
 // reales:
@@ -48,7 +48,7 @@ before(async () => {
   for (const u of ['admin', 'recepcion', 'finanzas', 'coordinador', 'lectura']) S[u] = await sesion(u);
   for (const code of ['EMP-01', 'EMP-05', 'EMP-06', 'EMP-07']) P[code] = await staff(code);
   for (const u of ['admin', 'recepcion', 'finanzas', 'coordinador']) N[u] = await nombre(USERS[u]);
-  // Tres personas que preparan la nómina (nomina.aprobar): Recepción de fábrica; Finanzas y Coordinación con «Pagos y costos», como
+  // Tres personas que preparan la nómina (nomina.aprobar): Recepción en la semilla de desarrollo; Finanzas y Coordinación con «Pagos y costos», como
   // lo haría el administrador. Ninguna tiene «Política de nómina».
   await pagosYCostos(http, S.admin, CON_PAGOS);
 });
@@ -140,20 +140,20 @@ async function periodoNuevo(etiqueta) {
 
 // ── 1. Permiso propio «Política de nómina» ───────────────────────────────────────────────────────────────────────────
 let rolPolitica;
-test('AUD-23: «Política de nómina» existe, ningún rol de fábrica que ajuste, apruebe o pague lo trae (de fábrica solo Administración y Dirección) y Administración lo asigna desde Configuración', async () => {
+test('AUD-23: «Política de nómina» existe, de fábrica solo Administración y Dirección lo traen (Dirección es la única que ajusta, aprueba o paga con él; CAP-07, David 2026-11-27), ningún otro rol, y Administración lo asigna desde Configuración', async () => {
   assert.ok((await owner.query("SELECT 1 FROM permissions WHERE code='nomina.politica'")).rowCount, 'el permiso existe');
   // Roles propuestos: ninguno lo trae en su lista; los que ajustan, aprueban o pagan («Pagos y costos») y Finanzas, tampoco.
   assert.deepEqual(Object.entries(ROLES).filter(([, r]) => r.permisos?.includes('nomina.politica')).map(([k]) => k), []);
   for (const k of ['pagos_costos', 'finanzas']) assert.ok(!ROLES[k].permisos.includes('nomina.politica'), k);
-  // En la base sembrada: de fábrica solo Administración (recibe los permisos que no son protegidos ni de «Pagos y costos»).
+  // En la base sembrada: Administración (recibe los permisos que no son protegidos ni de «Pagos y costos») y Dirección (CAP-07).
   const deFabrica = (await owner.query(`SELECT r.label FROM role_permissions rp JOIN roles r ON (r.laboratory_id,r.id)=(rp.laboratory_id,rp.role_id)
     WHERE rp.laboratory_id=$1 AND rp.permission='nomina.politica' AND r.label=ANY($2::text[]) ORDER BY 1`, [lab, Object.values(ROLES).map(r => r.label)])).rows.map(r => r.label);
-  // Dirección aprueba y paga nómina (trae «Pagos y costos», David 2026-10-22), así que de fábrica solo Administración.
-  assert.deepEqual(deFabrica, [ROLES.administracion.label], 'de fábrica solo Administración');
+  // CAP-07 (David, 2026-11-10, reafirmado 2026-11-27): Dirección cambia la política de nómina, así que de fábrica la traen Administración y Dirección.
+  assert.deepEqual(deFabrica, [ROLES.administracion.label, ROLES.direccion.label].sort(), 'de fábrica Administración y Dirección');
   const ajustaApruebaOPaga = (await owner.query(`SELECT DISTINCT r.label FROM role_permissions rp JOIN roles r ON (r.laboratory_id,r.id)=(rp.laboratory_id,rp.role_id)
     WHERE rp.laboratory_id=$1 AND rp.permission='nomina.politica' AND EXISTS(SELECT 1 FROM role_permissions o WHERE (o.laboratory_id,o.role_id)=(rp.laboratory_id,rp.role_id)
       AND o.permission IN ('nomina.aprobar','nomina.pagar'))`, [lab])).rows;
-  assert.deepEqual(ajustaApruebaOPaga, [], 'ningún rol que ajusta, aprueba o paga lo trae');
+  assert.deepEqual(ajustaApruebaOPaga.map(r => r.label), [ROLES.direccion.label], 'solo Dirección (excepción de David, CAP-07) ajusta, aprueba o paga y lo trae');
   // La migración solo declara el permiso: no lo concede a ningún rol ni usuario (en una instalación existente nadie lo tiene).
   const sql = await readFile(new URL('../migrations/065_cuatro_ojos_nomina.sql', import.meta.url), 'utf8');
   assert.match(sql, /INSERT INTO public\.permissions\(code\) VALUES \('nomina\.politica'\)/);
@@ -180,6 +180,26 @@ test('AUD-23: «Política de nómina» existe, ningún rol de fábrica que ajust
 
 // AUD-32: además de las cinco de cuatro ojos, «Quien calcula no aprueba».
 const PROTEGIDAS = [...Object.keys(CUATRO_OJOS), 'separar_calculo_y_aprobacion'];
+test('D6 (CAP-07): una sesión cuyo único rol es Dirección apaga una regla de cuatro ojos con motivo: 200 y rastro en la bitácora', async () => {
+  const original = (await politica()).payload;
+  const id = randomUUID();
+  await owner.query('INSERT INTO users(laboratory_id,id,display_name) VALUES($1,$2,$3)', [lab, id, `Dirección nómina · prueba SINTÉTICA ${sufijo}`]);
+  const rol = await owner.query("INSERT INTO user_roles(laboratory_id,user_id,role_id) SELECT $1,$2,id FROM roles WHERE laboratory_id=$1 AND label='Dirección'", [lab, id]);
+  assert.equal(rol.rowCount, 1);
+  const sd = await sesion(id);
+  try {
+    assert.equal((await politica(sd)).apagar_exige.puede, true);
+    const motivo = 'Prueba D6: Dirección apaga una regla';
+    const apagada = await politicaOk(sd, x => ({...x, separar_pago_y_reverso: false}), motivo);
+    const bitacora = await auditoria(apagada.operation_id, 'configuracion_guardada');
+    assert.deepEqual([bitacora.scope, bitacora.reason, bitacora.revision], ['nomina.politica', motivo, apagada.revision]);
+    assert.equal((await politica()).payload.separar_pago_y_reverso, false);
+    assert.equal((await owner.query('SELECT actor_id FROM audit_entries WHERE laboratory_id=$1 AND operation_id=$2', [lab, apagada.operation_id])).rows[0]?.actor_id, id);
+  } finally {
+    await politicaOk(S.admin, x => ({...x, separar_pago_y_reverso: original.separar_pago_y_reverso}), 'Restaurar tras la prueba D6');
+  }
+});
+
 test('AUD-23: apagar una regla de cuatro ojos sin «Política de nómina» responde 403 y no escribe; con el permiso, 200 y queda en la bitácora; encenderla o editar otro campo sin el permiso, 200', async () => {
   const original = (await politica()).payload;
   assert.deepEqual(Object.keys(AMBITOS['nomina.politica'].apagarExige.reglas), PROTEGIDAS);
@@ -513,7 +533,7 @@ async function enTransaccion(pool, fn) {
 test('AUD-23 (065): la base repite las reglas aunque el código fallara: solicitud sobre un periodo abierto, resuelta una vez, retiro solo de quien la pidió, pausa del periodo y aviso a un permiso o a una persona', async () => {
   const cerrado = (await owner.query("SELECT id FROM payroll_periods WHERE laboratory_id=$1 AND status='cancelado' LIMIT 1", [lab])).rows[0].id;
   const p = await periodoNuevo('Cuatro ojos H');
-  const api = new pg.Pool(config.db);
+  const api = poolRuntime(config);
   const pedir = async (c, periodId, actor = USERS.finanzas, extra = '') => {
     const op = await operacion(c, config, {actor, command: 'cancelarPeriodoNomina'});
     const id = randomUUID();
@@ -874,7 +894,7 @@ test('AUD-32: apagar «Quien calcula no aprueba» sin «Política de nómina» r
 // ── 10. La base (066) ────────────────────────────────────────────────────────────────────────────────────────────────
 test('AUD-29 y AUD-31 (066): la base repite el rechazo (otra persona, una sola vez, con motivo; sin pausa después) y un aviso que excluye a una persona va a un permiso', async () => {
   const p = await periodoNuevo('Cuatro ojos V');
-  const api = new pg.Pool(config.db);
+  const api = poolRuntime(config);
   const resolver = (c, id, actor, op, motivo, status = 'rechazada') => c.query(`UPDATE payroll_cancellation_requests SET status=$5,resolved_by=$3,
     resolved_at=clock_timestamp(),resolved_operation_id=$4,resolution_reason=$6 WHERE laboratory_id=$1 AND id=$2`, [lab, id, actor, op, status, motivo]);
   try {

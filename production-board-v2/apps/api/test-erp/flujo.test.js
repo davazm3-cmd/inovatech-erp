@@ -1,9 +1,9 @@
 import {test, before, after} from 'node:test';
 import assert from 'node:assert/strict';
-import pg from 'pg';
 import {owner, sesion, nuevaApp, cliente, capturarOrden, config, USERS} from './helpers.js';
 import {createDispatcher} from '../src/dispatcher.js';
 import {capturarConfiguracion, restaurarConfiguracion} from './captura-configuracion-fixture.js';
+import {poolRuntime} from '../src/conexiones.js';
 
 // Recorrido de punta a punta del núcleo (API + PostgreSQL real): alta v2 → revisión → aprobación con cargo congelado
 // → incorporación → avance por la ruta → compuerta de Calidad → rechazo con NC → retrabajo → reinspección → entrega.
@@ -47,7 +47,7 @@ after(async () => {
 async function procesarEventosDeOrden(orderId) {
   const ids = (await owner.query('SELECT id FROM business_events WHERE laboratory_id=$1 AND order_id=$2 AND published_at IS NULL',
     [config.labId, orderId])).rows.map(r => r.id);
-  const runtime = new pg.Pool({...config.db, max: 1});
+  const runtime = poolRuntime(config, {max: 1});
   const errores = [];
   try {
     await createDispatcher(runtime, config, {eventIds: ids, batch: ids.length + 1, onError: e => errores.push(e)}).tick();
@@ -147,6 +147,20 @@ test('orden de punta a punta con compuertas del servidor', async () => {
   assert.equal(r.status, 409, JSON.stringify(r.body));
   assert.equal(r.body.code, 'NO_SE_PUEDE_OMITIR_CALIDAD');
   assert.deepEqual(await posicion(), enCalidad, 'la UP sigue en Calidad, con la misma revisión y sin eventos nuevos');
+
+  // «Corrección de ubicación» (David, 2026-11-30): también exige produccion.supervisar. El técnico (produccion.operar) recibe 403 y la UP no se mueve;
+  // el coordinador la regresa un nodo (200) y el técnico la vuelve a avanzar hasta Calidad.
+  const correccion = {expected_revision: revision, to_node: enCalidad.node_ordinal - 1, tipo: 'correccion-ubicacion', causa: 'La unidad seguía un nodo atrás (prueba)'};
+  r = await http.post(S.tecnico, `/api/v1/produccion/unidades/${unitId}/regreso`, correccion);
+  assert.equal(r.status, 403, JSON.stringify(r.body));
+  assert.deepEqual(await posicion(), enCalidad, 'el 403 no mueve la UP');
+  r = await http.post(S.coordinador, `/api/v1/produccion/unidades/${unitId}/regreso`, correccion);
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.equal((await posicion()).node_ordinal, enCalidad.node_ordinal - 1);
+  r = await http.post(S.tecnico, `/api/v1/produccion/unidades/${unitId}/avance`, {expected_revision: r.body.revision});
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  revision = r.body.revision;
+  assert.equal((await posicion()).node_ordinal, enCalidad.node_ordinal);
 
   // Rechazo: exige NC; la UP queda rechazada en Calidad.
   const checklist = (await http.get(S.calidad, '/api/v1/calidad/checklists')).body.items[0];

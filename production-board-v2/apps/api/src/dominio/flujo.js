@@ -1,5 +1,5 @@
 import {randomUUID} from 'node:crypto';
-import {fail, labScope, notify} from '../comun.js';
+import {fail, labScope, notify, audit} from '../comun.js';
 import {eventoOrden} from './ordenes.js';
 import {bloquearClaves} from './inventarios.js';
 import {confirmarPruebasAbiertas} from './captura-pruebas-produccion.js';
@@ -45,6 +45,39 @@ export async function eventoUnidad(c, config, unit, ev) {
       ev.returnType ?? null, ev.cause ?? null, ev.note ?? null, ev.technician ?? null, ev.actor, ev.operation ?? null, ev.data ?? {}]);
 }
 
+// DEC-4 (David, 2026-11-30, DV-1130-08): un equipo bloqueado impide que entren piezas a su estación. Entrar es cualquier movimiento
+// que coloca la UP en ella (avance, adelanto, regreso); la UP que ya está dentro sigue su camino. Quien tiene `produccion.supervisar`
+// puede forzar la entrada con un motivo: queda como evento `excepcion` de la UP (con el bloqueo y el equipo), en el historial de la
+// orden y en la auditoría. Sin permiso, 403; sin motivo, 422; sin forzar, 409 ESTACION_BLOQUEADA. Vigente = no liberado, ya
+// iniciado y sin vencer (migración 027). Solo detiene la estación cuyo ajuste `block_stops` es «Detiene» (migración 239, David
+// 2026-12-01: sin valor de fábrica; NULL o «Solo avisa» no detiene). Se evalúa en la misma transacción que mueve la UP.
+export async function bloqueoVigenteDeEstacion(c, config, stationId) {
+  return (await c.query(`SELECT b.code,e.code AS equipment_code,e.name AS equipment_name FROM equipment_blocks b
+    JOIN equipment e ON (e.laboratory_id,e.id)=(b.laboratory_id,b.equipment_id)
+    JOIN stations s ON (s.laboratory_id,s.id)=(b.laboratory_id,b.station_id) AND s.block_stops IS TRUE
+    WHERE b.laboratory_id=$1 AND b.station_id=$2 AND b.released_at IS NULL AND b.starts_at<=clock_timestamp() AND (b.ends_at IS NULL OR b.ends_at>clock_timestamp())
+    ORDER BY b.starts_at,b.block_number LIMIT 1`, [config.labId, stationId])).rows[0] ?? null;
+}
+
+export async function vigilarEstacionBloqueada(c, config, {unit, from, to, auth, operation, forzar = null}) {
+  const motivo = forzar === null || forzar === undefined ? null : String(forzar).trim();
+  if (motivo !== null && (!motivo || Array.from(motivo).length > 500)) fail(422, 'DATOS_INVALIDOS', 'el motivo para forzar el bloqueo es obligatorio (hasta 500 caracteres)');
+  if (to.station_id === unit.station_id) return null;
+  const b = await bloqueoVigenteDeEstacion(c, config, to.station_id);
+  if (!b) return null;
+  if (motivo === null) {
+    fail(409, 'ESTACION_BLOQUEADA', `${to.station_label} está bloqueada por ${b.equipment_code} (${b.code}); un supervisor puede forzar la entrada con un motivo`);
+  }
+  if (!labScope(auth, 'produccion.supervisar')) fail(403, 'NO_AUTORIZADO', 'forzar un bloqueo de equipo exige produccion.supervisar');
+  await eventoUnidad(c, config, unit, {type: 'excepcion', fromNode: from.ordinal, toNode: to.ordinal, fromStation: from.station_id, toStation: to.station_id, cause: motivo,
+    actor: auth.user_id, operation, data: {origen: 'bloqueo_forzado', bloqueo: b.code, equipo: b.equipment_code}});
+  await eventoOrden(c, config, {orderId: unit.order_id, actor: auth.user_id, type: 'up_bloqueo_forzado', title: `${unit.code} entra a ${to.station_label} con ${b.equipment_code} bloqueado`,
+    detail: motivo, stationId: to.station_id, unitId: unit.id, data: {bloqueo: b.code, equipo: b.equipment_code}});
+  await audit(c, config, {actor: auth.user_id, operation, module: 'produccion', entity: 'unidad', entityId: unit.id, action: 'bloqueo_forzado',
+    data: {bloqueo: b.code, equipo: b.equipment_code, estacion: to.station_code, motivo}});
+  return b;
+}
+
 // Coloca la UP en el nodo `to` (ya validado) y deja constancia. Entrar a Calidad o volver atrás reinicia la inspección.
 async function colocar(c, config, unit, to, {actor, operation, quality}) {
   const status = to.station_kind === 'entrega' && quality === 'aprobada' ? 'lista' : 'en_flujo';
@@ -85,13 +118,14 @@ async function origenDeLaVisita(c, config, unit) {
 }
 
 // Completa el nodo actual y entra al siguiente.
-export async function avanzarUnidad(c, config, {unit, auth, operation, technician = null, participacion = null, nota = null, motivoPruebas = null}) {
+export async function avanzarUnidad(c, config, {unit, auth, operation, technician = null, participacion = null, nota = null, motivoPruebas = null, forzar = null}) {
   const nodes = await nodosRuta(c, config, unit.route_id, unit.route_version);
   const idx = nodes.findIndex(n => n.ordinal === unit.node_ordinal);
   const current = nodes[idx], next = nodes[idx + 1];
   if (!next) fail(409, 'FIN_DE_RUTA', 'la unidad está en el último nodo; registra la entrega');
   let quality = unit.quality_status;
   if (current.station_kind === 'calidad' && quality !== 'aprobada') fail(409, 'CALIDAD_PENDIENTE', 'liberar la inspección antes de salir de Calidad');
+  await vigilarEstacionBloqueada(c, config, {unit, from: current, to: next, auth, operation, forzar});
   if(next.station_kind==='entrega')
     await confirmarPruebasAbiertas(c,config,{units:[unit],reason:motivoPruebas,auth,operation,action:'Terminar'});
   await completarRetrabajosAbiertos(c, config, unit, auth.user_id, operation);
@@ -107,13 +141,14 @@ export async function avanzarUnidad(c, config, {unit, auth, operation, technicia
 }
 
 // Salto hacia adelante (Adelantar a…): solo supervisión, con motivo; nunca se omite un nodo de Calidad.
-export async function adelantarUnidad(c, config, {unit, auth, operation, toNode, motivo, motivoPruebas = null}) {
+export async function adelantarUnidad(c, config, {unit, auth, operation, toNode, motivo, motivoPruebas = null, forzar = null}) {
   if (!labScope(auth, 'produccion.supervisar')) fail(403, 'NO_AUTORIZADO', 'adelantar exige produccion.supervisar');
   const nodes = await nodosRuta(c, config, unit.route_id, unit.route_version);
   const current = nodes.find(n => n.ordinal === unit.node_ordinal), to = nodes.find(n => n.ordinal === toNode);
   if (!to || to.ordinal <= current.ordinal) fail(422, 'DATOS_INVALIDOS', 'el nodo destino debe estar más adelante en la ruta');
   const skipped = nodes.filter(n => n.ordinal >= current.ordinal && n.ordinal < to.ordinal);
   if (skipped.some(n => n.station_kind === 'calidad') && unit.quality_status !== 'aprobada') fail(409, 'NO_SE_PUEDE_OMITIR_CALIDAD', 'no se omite la inspección');
+  await vigilarEstacionBloqueada(c, config, {unit, from: current, to, auth, operation, forzar});
   if(to.station_kind==='entrega')
     await confirmarPruebasAbiertas(c,config,{units:[unit],reason:motivoPruebas,auth,operation,action:'Terminar'});
   await completarRetrabajosAbiertos(c, config, unit, auth.user_id, operation);
@@ -135,7 +170,9 @@ export async function adelantarUnidad(c, config, {unit, auth, operation, toNode,
 // vuelve a leer partidas, envíos y bultos ya con los bloqueos (patrón de entregarOrden): lo que leyó antes de esperar puede haber
 // cambiado mientras esperaba.
 const PARTIDAS_SQL = `SELECT su.id,su.shipment_id,su.package_id,pu.id AS unit_id,pu.code,s.code AS shipment_code,s.status AS shipment_status,
-    p.code AS package_code,p.status AS package_status
+    p.code AS package_code,p.status AS package_status,
+    EXISTS(SELECT 1 FROM logistics_return_reviews x WHERE (x.laboratory_id,x.package_id)=(su.laboratory_id,su.package_id)
+      AND (x.status='pendiente' OR (x.outcome='retener' AND x.released_at IS NULL))) AS en_calidad
   FROM logistics_shipment_units su JOIN production_units pu ON (pu.laboratory_id,pu.id)=(su.laboratory_id,su.unit_id)
   JOIN logistics_shipments s ON (s.laboratory_id,s.id)=(su.laboratory_id,su.shipment_id)
   LEFT JOIN logistics_packages p ON (p.laboratory_id,p.id)=(su.laboratory_id,su.package_id)
@@ -168,10 +205,10 @@ export async function partidasConBloqueo(c, config, {orderId = null, unitIds = n
 // Una unidad en un envío en ruta o en un bulto sellado la maneja Logística: nadie más decide sobre ella (D27 para cancelar; AUD-05,
 // David 2026-10-06, para regresarla). `enRuta` y `sellado`: qué hace Logística antes, para el mensaje de cada rechazo.
 export function rechazarSiLogistica(partidas, {enRuta, sellado}) {
-  const ruta = partidas.filter(p => p.shipment_status !== 'abierta');
+  const ruta = partidas.filter(p => !['abierta', 'resguardo'].includes(p.shipment_status));
   if (ruta.length) fail(409, 'UNIDAD_EN_RUTA', `${ruta.map(p => `${p.code} va en ${p.shipment_code}`).join(', ')}: ${enRuta}`);
   const selladas = partidas.filter(p => p.package_id && p.package_status !== 'abierto');
-  if (selladas.length) fail(409, 'BULTO_SELLADO', `${selladas.map(p => `${p.code} está en el bulto sellado ${p.package_code}`).join(', ')}: ${sellado}`);
+  if (selladas.length) fail(409, 'BULTO_SELLADO', `${selladas.map(p => `${p.code} está en el bulto sellado ${p.package_code}${p.en_calidad ? ' (devuelto, pendiente de Calidad)' : ''}`).join(', ')}: ${sellado}`);
 }
 
 // Saca del envío abierto las partidas dadas (ya validadas con rechazarSiLogistica: ninguna en ruta ni en un bulto sellado), con su
@@ -197,8 +234,10 @@ export async function retirarDeEnvios(c, config, partidas, {motivo, detalle = p 
   return retiradas;
 }
 
+// CX-04 (David, 2026-11-30): «retorno solo con supervisor» abarca TODO regreso de unidad, en cualquier estado (no solo 'lista'): regresar
+// a una estación anterior exige `produccion.supervisar`. Solo queda exento el retrabajo de Calidad con no conformidad (AUD-103).
 // Regreso a un nodo anterior con tipo y causa. El tipo «retrabajo» abre un retrabajo en la estación destino.
-// AUD-04 (David, 2026-10-06): regresar una unidad lista exige supervisión de producción (`produccion.supervisar`) y motivo (la
+// AUD-04 (David, 2026-10-06; ampliada a todo regreso por CX-04): regresar una unidad exige supervisión de producción (`produccion.supervisar`) y motivo (la
 // causa, obligatoria en los dos comandos que regresan: el tablero y el retrabajo de Calidad). Su orden, si llegó a Terminada, ya no
 // se cancela aunque vuelva a producción (marca de la 072).
 // AUD-103 (David, 2026-10-08): el retrabajo de Calidad con su no conformidad y su motivo no pide supervisión para rehacer una
@@ -211,11 +250,13 @@ export async function retirarDeEnvios(c, config, partidas, {motivo, detalle = p 
 // AUD-104 (David, 2026-10-08): si está en un envío abierto (en un bulto abierto o aún sin bulto), al regresarla sale del bulto y del
 // envío con el motivo del regreso, como en la cancelación; Logística la ve salir (custodia del bulto). Ya no está liberada en
 // Entrega, así que no se queda en un envío que podría sellarse o cargarse mientras vuelve a producción.
-export async function regresarUnidad(c, config, {unit, auth, operation, toNode, tipo, causa, nota, retrabajo = null, enviosBloqueados = new Set()}) {
-  if (unit.status === 'lista' && !(retrabajo?.nonconformity_id) && !labScope(auth, 'produccion.supervisar')) {
+// David, 2026-11-30: la «corrección de ubicación» (`tipo: 'correccion-ubicacion'`, modulos/produccion.js) también exige produccion.supervisar,
+// como todo regreso sin no conformidad: pasa por esta misma compuerta.
+export async function regresarUnidad(c, config, {unit, auth, operation, toNode, tipo, causa, nota, retrabajo = null, enviosBloqueados = new Set(), forzar = null}) {
+  if (!(retrabajo?.nonconformity_id) && !labScope(auth, 'produccion.supervisar')) {
     fail(403, 'NO_AUTORIZADO', retrabajo
-      ? `${unit.code} está lista (liberada en Entrega): rehacerla desde Calidad exige su no conformidad o supervisión de producción (produccion.supervisar)`
-      : `${unit.code} está lista (liberada en Entrega): regresarla exige supervisión de producción (produccion.supervisar)`);
+      ? `rehacer ${unit.code} desde Calidad exige su no conformidad o supervisión de producción (produccion.supervisar)`
+      : `regresar ${unit.code} a una estación anterior exige supervisión de producción (produccion.supervisar)`);
   }
   const partidas = await partidasConBloqueo(c, config, {unitIds: [unit.id], bloqueados: enviosBloqueados});
   rechazarSiLogistica(partidas, {
@@ -223,6 +264,7 @@ export async function regresarUnidad(c, config, {unit, auth, operation, toNode, 
   const nodes = await nodosRuta(c, config, unit.route_id, unit.route_version);
   const current = nodes.find(n => n.ordinal === unit.node_ordinal), to = nodes.find(n => n.ordinal === toNode);
   if (!to || to.ordinal >= current.ordinal) fail(422, 'DATOS_INVALIDOS', 'el nodo destino debe ser anterior al actual');
+  await vigilarEstacionBloqueada(c, config, {unit, from: current, to, auth, operation, forzar});
   await eventoUnidad(c, config, unit, {type: 'regreso', fromNode: current.ordinal, fromStation: current.station_id, toNode: to.ordinal, toStation: to.station_id,
     returnType: tipo, cause: causa, note: nota, actor: auth.user_id, operation});
   let rework = null;

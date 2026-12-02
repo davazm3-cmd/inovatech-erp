@@ -94,7 +94,7 @@ const LogisticaActivos = ({ periodo, onDrilldown, resumen, onNavigateModule }) =
                 </div>
               </div>
             )}
-            {resumen && <p className="text-[10px] text-muted-foreground">La meta de entregas a tiempo vigente se configura en Producción (Restricción y saturación).</p>}
+            {resumen && <p className="text-[10px] text-muted-foreground">La meta de entregas a tiempo vigente se configura en Producción (Cuello de botella y saturación).</p>}
           </Section>
 
           <Section title="Activos (Equipos)" description="Estado derivado, fallas, mantenimiento y bloqueos según Equipos · al corte"
@@ -133,7 +133,7 @@ const LogisticaActivos = ({ periodo, onDrilldown, resumen, onNavigateModule }) =
                 </EstadoSeccion>
               </Section>
 
-              <Section title="Bloqueos vigentes" description="Informativos: el tablero no se detiene por ellos; muestran las UP en la estación afectada"
+              <Section title="Bloqueos vigentes" description="Según el ajuste de su estación, impiden que entren piezas (un supervisor puede forzar el paso) o solo avisan; muestran las UP en la estación afectada"
                 action={<IrA onNavigateModule={onNavigateModule} modulo="equipos" clave="bloqueos">Ver bloqueos</IrA>}>
                 <EstadoSeccion seccion={data.equipos.bloqueos}>
                   {(b) => (

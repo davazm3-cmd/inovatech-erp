@@ -1,7 +1,9 @@
-// H-26 (REQ-12; ERP-GUIA §1), sobre un laboratorio RECIÉN INSTALADO (npm run instalar: sin catálogo, clientes ni ajustes):
-// aprobar una orden sin las reglas de precio (`comercial.precios`) ni los estados del cliente (`clientes.estados`)
-// configurados responde 409 CONFIGURACION_PENDIENTE; antes se aplicaban valores implícitos (segmento sin redondeo; ningún
-// estado bloqueaba). Configurados esos dos, la aprobación ya no los pide (sigue la política de crédito, que también falta).
+// H-26 (REQ-12; ERP-GUIA §1) y CAP-04 (David, 2026-11-27), sobre un laboratorio RECIÉN INSTALADO (npm run instalar: sin
+// catálogo ni clientes; con los ajustes de fábrica de apps/api/src/ajustes-fabrica.js: clientes.estados, clientes.transiciones
+// y finanzas.credito, además de accesos.politica). Solo falta `comercial.precios`: aprobar una orden sin esas reglas de precio
+// responde 409 CONFIGURACION_PENDIENTE (antes se aplicaban valores implícitos). Configurada esa regla, con los valores de fábrica
+// un cliente activo no bloquea la aprobación, uno suspendido o inactivo sí (409 CLIENTE_BLOQUEADO) y, con bloquear_con_vencido
+// en false, un cargo vencido no bloquea.
 // La API corre en proceso (inject) con la configuración del entorno, como el servidor: el laboratorio sale de la base.
 // Los datos mínimos de la orden (variante, cliente, dentista y contexto de captura del administrador) los escribe el dueño
 // en ESTA base de prueba desechable: la instalación no trae ninguno y no hay alta de variantes por API.
@@ -41,17 +43,17 @@ const post = async (url, payload, extra = {}) => {
   const r = await app.inject({method: 'POST', url, payload, headers: headers({'idempotency-key': randomUUID(), ...extra})});
   return {status: r.statusCode, body: r.json()};
 };
-// Ajuste vigente escrito como lo haría Configuración (versión 1 con su operación confirmada).
-async function ajuste(scope, payload) {
+// Ajuste vigente escrito como lo haría Configuración (versión `revision` con su operación confirmada).
+async function ajuste(scope, payload, revision = 1) {
   const op = randomUUID();
   await owner.query(`INSERT INTO operations(laboratory_id,actor_id,operation_id,command,request_hash,status,http_status,result)
     VALUES($1,$2,$3,'guardarConfiguracion',$4,'confirmed',200,$5)`, [lab, admin, op, `prueba-${op}`, {operation_id: op}]);
-  await owner.query('INSERT INTO settings_versions(laboratory_id,scope,revision,payload,actor_id,operation_id,reason) VALUES($1,$2,1,$3,$4,$5,$6)',
-    [lab, scope, payload, admin, op, 'Prueba H-26 (base desechable)']);
-  await owner.query('INSERT INTO settings_current(laboratory_id,scope,revision) VALUES($1,$2,1)', [lab, scope]);
+  await owner.query('INSERT INTO settings_versions(laboratory_id,scope,revision,payload,actor_id,operation_id,reason) VALUES($1,$2,$7,$3,$4,$5,$6)',
+    [lab, scope, payload, admin, op, 'Prueba H-26 (base desechable)', revision]);
+  await owner.query('INSERT INTO settings_current(laboratory_id,scope,revision) VALUES($1,$2,$3)', [lab, scope, revision]);
 }
 
-test('instalación real: sin comercial.precios ni clientes.estados la aprobación responde 409 CONFIGURACION_PENDIENTE (nada se aplica por omisión)', async () => {
+test('instalación real: sin comercial.precios la aprobación responde 409 CONFIGURACION_PENDIENTE; con los ajustes de fábrica el estado del cliente decide', async () => {
   // Datos mínimos de la orden (dueño, base desechable).
   const item = randomUUID(), cliente = randomUUID(), dentista = randomUUID(), contexto = randomUUID();
   const c = await owner.connect();
@@ -79,10 +81,10 @@ test('instalación real: sin comercial.precios ni clientes.estados la aprobació
   assert.equal(alta.status, 201, JSON.stringify(alta.body));
   const id = alta.body.order_id;
 
-  // La cotización informa qué falta; aprobar se rechaza nombrando los dos ámbitos.
+  // La cotización informa qué falta; aprobar se rechaza nombrando el ámbito.
   const cot = await get(`/api/v1/tablero/ordenes/${id}/cotizacion`);
   assert.equal(cot.status, 200, JSON.stringify(cot.body));
-  assert.deepEqual(cot.body.pending_settings, ['comercial.precios', 'clientes.estados', 'finanzas.credito']);
+  assert.deepEqual(cot.body.pending_settings, ['comercial.precios']);
   const aprobar = async () => {
     const d = await get(`/api/v1/tablero/ordenes/${id}`);
     assert.equal(d.status, 200, JSON.stringify(d.body));
@@ -93,22 +95,34 @@ test('instalación real: sin comercial.precios ni clientes.estados la aprobació
   let r = await aprobar();
   assert.deepEqual([r.status, r.body.code], [409, 'CONFIGURACION_PENDIENTE'], JSON.stringify(r.body));
   assert.match(r.body.message, /comercial\.precios/);
-  assert.match(r.body.message, /clientes\.estados/);
   assert.equal((await q1('SELECT review_status FROM order_admin WHERE laboratory_id=$1 AND order_id=$2', [lab, id])).review_status, 'en_revision',
     'la orden sigue sin aprobar');
 
-  // Con uno solo configurado sigue pendiente el otro.
-  await ajuste('comercial.precios', {redondeo: 'ninguno', mostrar_iva_incluido: false});
-  r = await aprobar();
-  assert.deepEqual([r.status, r.body.code], [409, 'CONFIGURACION_PENDIENTE'], JSON.stringify(r.body));
-  assert.doesNotMatch(r.body.message, /comercial\.precios/);
-  assert.match(r.body.message, /clientes\.estados/);
+  // Los ajustes de fábrica de clientes y crédito ya están cargados por la instalación (revisión 1).
+  assert.deepEqual((await q1("SELECT array_agg(scope ORDER BY scope) AS s FROM settings_current WHERE scope IN ('clientes.estados','clientes.transiciones','finanzas.credito')")).s,
+    ['clientes.estados', 'clientes.transiciones', 'finanzas.credito']);
 
-  // Configurados los dos, la aprobación ya no los pide (la siguiente configuración que falta es la política de crédito).
-  await ajuste('clientes.estados', {activo: {descripcion: 'Operación normal (prueba)', bloquea_aprobacion: false}});
+  // Configurada la regla de precio, ya no hay nada pendiente.
+  await ajuste('comercial.precios', {redondeo: 'ninguno', mostrar_iva_incluido: false});
+  assert.deepEqual((await get(`/api/v1/tablero/ordenes/${id}/cotizacion`)).body.pending_settings, []);
+
+  // Cliente suspendido o inactivo (clave interna «inactivo», se muestra «Baja»): bloquea la aprobación.
+  const estado = status => owner.query('UPDATE customer_profiles SET status=$3,revision=revision+1 WHERE laboratory_id=$1 AND customer_id=$2', [lab, cliente, status]);
+  for (const status of ['suspendido', 'inactivo']) {
+    await estado(status);
+    r = await aprobar();
+    assert.deepEqual([r.status, r.body.code], [409, 'CLIENTE_BLOQUEADO'], `${status}: ${JSON.stringify(r.body)}`);
+  }
+
+  // Cliente activo con un cargo vencido: con bloquear_con_vencido=false (valor de fábrica) no bloquea y la orden se aprueba.
+  await estado('activo');
+  const op = randomUUID();
+  await owner.query(`INSERT INTO operations(laboratory_id,actor_id,operation_id,command,request_hash,status,http_status,result)
+    VALUES($1,$2,$3,'guardarConfiguracion',$4,'confirmed',200,$5)`, [lab, admin, op, `prueba-${op}`, {operation_id: op}]);
+  await owner.query(`INSERT INTO charges(laboratory_id,id,customer_id,kind,concept,amount,issued_on,due_date,created_by,operation_id)
+    VALUES($1,$2,$3,'nota_cargo','Cargo vencido SINTÉTICO H-26',100,current_date-60,current_date-30,$4,$5)`, [lab, randomUUID(), cliente, admin, op]);
+  assert.equal((await q1("SELECT (payload->>'bloquear_con_vencido')::boolean AS b FROM settings_current s JOIN settings_versions v USING(laboratory_id,scope,revision) WHERE scope='finanzas.credito'")).b, false);
   r = await aprobar();
-  assert.deepEqual([r.status, r.body.code], [409, 'CONFIGURACION_PENDIENTE'], JSON.stringify(r.body));
-  assert.match(r.body.message, /finanzas\.credito/);
-  assert.doesNotMatch(r.body.message, /comercial\.precios|clientes\.estados/);
-  assert.deepEqual((await get(`/api/v1/tablero/ordenes/${id}/cotizacion`)).body.pending_settings, ['finanzas.credito']);
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.equal((await q1('SELECT review_status FROM order_admin WHERE laboratory_id=$1 AND order_id=$2', [lab, id])).review_status, 'revisada_conforme');
 });

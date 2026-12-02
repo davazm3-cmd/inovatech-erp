@@ -73,9 +73,9 @@ export const KPIS = Object.freeze({
   'productividad.pasos_completados': k('Pasos completados', 'pasos', 'produccion', 'up',
     'Salidas de estación registradas en el periodo (cada salida completa un nodo de la ruta de la UP).'),
   'productividad.participaciones': k('Participaciones registradas', 'participaciones', 'destajo', 'up',
-    'Visitas de UP a estación con responsable registradas en Destajo en el periodo (versión vigente, sin anuladas).'),
+    'Visitas de UP a estación con persona registrada en Destajo en el periodo (versión vigente, sin anuladas).'),
   'productividad.personas_activas': k('Personas con participación', 'personas', 'destajo', 'flat',
-    'Personas con al menos una participación en el periodo, como responsable o como colaborador (Destajo).'),
+    'Personas con al menos una participación en el periodo (Destajo).'),
   'productividad.consumo_material': k('Consumo de material', 'MXN', 'inventario_ext', 'flat',
     'Costo neto del material consumido en el periodo (consumo − devoluciones) con la valuación de Inventarios y su método configurado; la merma se valúa aparte.',
     {economico: 'costos'}),
@@ -114,8 +114,6 @@ export const KPIS = Object.freeze({
   // ── Inventario (heredado: existencias, lotes y reservas) ───────────────────────────────────────
   'inventario.articulos': k('Artículos activos', 'SKUs', 'inventario', 'flat', 'SKUs activos del catálogo de inventario.'),
   'inventario.lotes': k('Lotes con existencia', 'lotes', 'inventario', 'flat', 'Lotes con saldo físico mayor que cero en algún almacén.'),
-  'inventario.por_caducar': k('Lotes por caducar', 'lotes', 'inventario', 'down',
-    'Lotes con existencia que vencen dentro de los días configurados (incluye hoy).'),
   'inventario.caducados': k('Lotes caducados con existencia', 'lotes', 'inventario', 'down', 'Lotes vencidos que aún tienen saldo físico.'),
   'inventario.ot_consumo_pendiente': k('OT con material por surtir', 'OT', 'inventario', 'down',
     'Órdenes no entregadas con reservas de material pendientes de surtir (reservada o faltante).'),
@@ -152,7 +150,7 @@ export const KPIS = Object.freeze({
   'equipos.fallas_abiertas': k('Fallas abiertas', 'órdenes', 'equipos', 'down', 'Órdenes correctivas abiertas por falla o incidencia en Equipos.'),
   'equipos.mantenimientos_vencidos': k('Mantenimientos vencidos', 'planes', 'equipos', 'down', 'Planes de mantenimiento activos con fecha programada vencida (Equipos).'),
   'equipos.bloqueos_vigentes': k('Bloqueos vigentes', 'bloqueos', 'equipos', 'down',
-    'Bloqueos de equipo vigentes en Equipos. Son informativos: el tablero de producción no se detiene por ellos.'),
+    'Bloqueos de equipo vigentes en Equipos. Según el ajuste de su estación, impiden que entren piezas (un supervisor puede forzar con un motivo) o solo avisan.'),
 
   // ── Salud del dato ─────────────────────────────────────────────────────────────────────────────
   'salud.cobertura_global': k('Cobertura global', '%', 'inteligencia', 'up',

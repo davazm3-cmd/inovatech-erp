@@ -1,7 +1,8 @@
-import {before,after,test}from 'node:test';import assert from 'node:assert/strict';import pg from 'pg';import {randomUUID}from 'node:crypto';
+import {before,after,test}from 'node:test';import assert from 'node:assert/strict';import {randomUUID}from 'node:crypto';
+import {poolRuntime} from '../src/conexiones.js';
 import {config,owner,esperarBloqueadas}from './helpers.js';
 let runtime,dentist;
-before(async()=>{runtime=new pg.Pool({...config.db,max:2});dentist=randomUUID();await owner.query("INSERT INTO dentists(laboratory_id,id,display_name)VALUES($1,$2,'Testigo RR SINTÉTICO126')",[config.labId,dentist]);});
+before(async()=>{runtime=poolRuntime(config, {max:2});dentist=randomUUID();await owner.query("INSERT INTO dentists(laboratory_id,id,display_name)VALUES($1,$2,'Testigo RR SINTÉTICO126')",[config.labId,dentist]);});
 after(async()=>{await runtime?.end();await owner.end();});
 test('126 testigo privado fuerza40001 tras advisory y nueva TRX ve commit; no acceso directo runtime',async()=>{
  const a=await runtime.connect(),b=await runtime.connect(),patient='rr-sintetico-'+randomUUID(),key=JSON.stringify(['captura.duplicado',config.labId,dentist,patient]);let waiting;

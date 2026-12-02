@@ -24,6 +24,7 @@ import { useApiQuery, useCommand } from '@/lib/useApi';
 import {useConsultaLista} from '@/lib/useConsultaLista';
 import {Input} from '@/components/ui/input';
 import Paginacion from './Paginacion';
+import ForzarBloqueoDialog from './ForzarBloqueoDialog';
 import { stationLabel } from '@/lib/flow';
 import { useSession } from '@/lib/session';
 import { SEVERIDAD_NC, ORIGEN_RETRABAJO } from '@/lib/calidad';
@@ -127,6 +128,8 @@ export function CrearRetrabajoDialog({ open, onOpenChange, preset, onDone, staff
   const [toNode, setToNode] = useState('');
   const [assigned, setAssigned] = useState('');
   const [busy, setBusy] = useState(false);
+  // DEC-4: estación con equipo bloqueado; quien tiene produccion.supervisar la fuerza con un motivo desde este mismo diálogo.
+  const [pedidoForzar, setPedidoForzar] = useState(null);
   useEffect(() => {
     if (!open) return;
     setUnitId(preset?.unitId || '');
@@ -138,27 +141,33 @@ export function CrearRetrabajoDialog({ open, onOpenChange, preset, onDone, staff
   const unit = selection.unit;
   const anteriores = useMemo(() => (unit?.nodes || []).filter((n) => n.ordinal < unit.nodeOrdinal), [unit]);
   const conNc = !!preset?.ncId && origin === 'no-conformidad' && preset?.unitId === unitId;
-  const listaSinNc = unit?.estadoCodigo === 'COMPLETADA' && !conNc && !can('produccion.supervisar');
-  const enviar = async () => {
+  // CX-04: sin produccion.supervisar solo se crea el retrabajo de su no conformidad, en cualquier estado de la unidad.
+  const supervisa = can('produccion.supervisar');
+  const listaSinNc = !supervisa && !conNc;
+  const origenes = ['no-conformidad', 'inspeccion', 'solicitud-clinica'].filter((k) => (k !== 'no-conformidad' || preset?.ncId) && (supervisa || k === 'no-conformidad'));
+  const enviar = async (forzar = null) => {
     setBusy(true);
     try {
       const r = await enviarComando('/calidad/retrabajos', {
         unit_id: unitId, expected_revision: unit.revision, origin, reason: reason.trim(), to_node: Number(toNode),
         ...(preset?.ncId && origin === 'no-conformidad' ? { nonconformity_id: preset.ncId } : {}),
         ...(assigned ? { assigned_staff_id: assigned } : {}),
+        ...(forzar ? { forzar_bloqueo: forzar } : {}),
       });
       const salida = (r.shipments || []).map((x) => `${x.shipment}${x.package ? ` (bulto ${x.package})` : ''}`).join(', ');
       toast.success(`Retrabajo ${r.rework_code} creado`, { description: `${unit.id} regresa a ${stationLabel(r.station)}${salida ? ` · sale del envío ${salida}` : ''}` });
       onOpenChange(false);
       onDone?.();
     } catch (e) {
-      toast.error(describeError(e));
+      if (e.code === 'ESTACION_BLOQUEADA' && supervisa) setPedidoForzar({ detalle: describeError(e) });
+      else toast.error(describeError(e));
       if (e.code === 'REVISION_CAMBIO') onDone?.();
     } finally {
       setBusy(false);
     }
   };
   return (
+    <>
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
@@ -171,10 +180,10 @@ export function CrearRetrabajoDialog({ open, onOpenChange, preset, onDone, staff
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="grid gap-1.5">
               <Label className="text-xs">Origen</Label>
-              <Select value={origin} onValueChange={setOrigin}>
+              <Select value={origin} onValueChange={setOrigin} disabled={origenes.length < 2}>
                 <SelectTrigger className="h-9 text-xs"><SelectValue /></SelectTrigger>
                 <SelectContent>
-                  {['no-conformidad', 'inspeccion', 'solicitud-clinica'].filter((k) => k !== 'no-conformidad' || preset?.ncId).map((k) => <SelectItem key={k} value={k}>{ORIGEN_RETRABAJO[k]}</SelectItem>)}
+                  {origenes.map((k) => <SelectItem key={k} value={k}>{ORIGEN_RETRABAJO[k]}</SelectItem>)}
                 </SelectContent>
               </Select>
             </div>
@@ -199,17 +208,19 @@ export function CrearRetrabajoDialog({ open, onOpenChange, preset, onDone, staff
             <Textarea value={reason} maxLength={2000} onChange={(e) => setReason(e.target.value)} className="min-h-[72px] text-xs" placeholder="Qué se debe corregir" /></div>
           {listaSinNc && (
             <p className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] text-amber-800" data-testid="retrabajo-lista-sin-nc">
-              {unit.id} está lista para entrega: se rehace desde su no conformidad (Producción › No conformidades › Acciones › Crear retrabajo…; si aún no la tiene, regístrala ahí). Sin no conformidad, la regresa quien supervisa producción.
+              Sin la supervisión de producción, el retrabajo se crea solo desde la no conformidad de la unidad (Producción › No conformidades › Acciones › Crear retrabajo…; si aún no la tiene, regístrala ahí).
             </p>
           )}
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>Cancelar</Button>
-          <Button disabled={busy || !unit || !toNode || !reason.trim() || listaSinNc} onClick={enviar} className="gap-1.5 bg-amber-600 hover:bg-amber-700">
+          <Button disabled={busy || !unit || !toNode || !reason.trim() || listaSinNc} onClick={() => enviar()} className="gap-1.5 bg-amber-600 hover:bg-amber-700">
             {busy && <Loader2 className="h-4 w-4 animate-spin" />} Crear retrabajo
           </Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
+    <ForzarBloqueoDialog pedido={pedidoForzar} onResolver={(motivo) => { setPedidoForzar(null); if (motivo) enviar(motivo); }} />
+    </>
   );
 }

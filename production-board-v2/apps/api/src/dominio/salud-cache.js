@@ -36,12 +36,29 @@ export function congelarLectura(value) {
 // disparadores entre dos lecturas. Si falta cobertura, se calcula sin reutilizar.
 // Ordenar h.transaction_id (xid8), no el alias de transaction_id::text: el orden
 // textual escogería 9996 por encima de 30039 y perdería el horizonte de datos.
+// RLS (DV-1201-05, etapa 3): con RLS encendido, la cobertura exige la política EXACTA de la 249 y ninguna otra: `rls_laboratorio`,
+// FOR ALL, permisiva, solo para innovatech_api, con `laboratory_id = laboratorio_sesion()` en USING y en WITH CHECK. Una política
+// distinta (p. ej. USING (true)) o una política extra (las permisivas se suman) no cuenta: la caché no reutiliza.
+// La expresión se lee del árbol almacenado (`polqual::text`), NO con pg_get_expr(…, polrelid): ese bloquea la tabla con AccessShareLock
+// y Salud no debe esperar a las tablas vigiladas. El árbol debe ser exactamente `{OPEXPR uuid = uuid (VAR laboratory_id, FUNCEXPR
+// public.laboratorio_sesion())}`: un solo operador de igualdad de uuid, la columna laboratory_id de esa tabla a la izquierda, la función
+// de public (por OID, no por nombre) sin argumentos a la derecha y ningún otro nodo (tres llaves). Si el formato del árbol cambiara en
+// otra versión de PostgreSQL la cobertura queda incompleta (falla cerrado: no reutiliza) y la prueba de `test-aislado` lo avisa.
+const arbolExacto=col=>`(${col}::text ~ ('^[{]OPEXPR :opno '||'=(uuid,uuid)'::regoperator::oid||' ')
+    AND ${col}::text ~ (':args [(][{]VAR :varno 1 :varattno '||(SELECT a.attnum FROM pg_attribute a WHERE a.attrelid=t.oid AND a.attname='laboratory_id' AND NOT a.attisdropped)||' :vartype 2950 ')
+    AND ${col}::text ~ ('[{]FUNCEXPR :funcid '||'public.laboratorio_sesion()'::regprocedure::oid||' ')
+    AND ${col}::text ~ ' :args <> :location -?[0-9]+[}][)] :location -?[0-9]+[}]$'
+    AND length(${col}::text)-length(replace(${col}::text,'{',''))=3)`;
+export const RLS_POLITICA_EXACTA_SQL=`(EXISTS(SELECT 1 FROM pg_policy p WHERE p.polrelid=t.oid AND p.polname='rls_laboratorio' AND p.polcmd='*' AND p.polpermissive
+    AND p.polroles=ARRAY(SELECT r.oid FROM pg_roles r WHERE r.rolname='innovatech_api')
+    AND ${arbolExacto('p.polqual')} AND ${arbolExacto('p.polwithcheck')})
+  AND NOT EXISTS(SELECT 1 FROM pg_policy q WHERE q.polrelid=t.oid AND q.polname<>'rls_laboratorio'))`;
 const VERSION_SQL=`WITH tablas AS (
   SELECT c.oid,c.xmin::text AS revision,c.relrowsecurity,c.relkind FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
   WHERE n.nspname='public' AND c.relkind IN ('r','p','f','m')
     AND c.relname NOT IN ('health_changes','history_changes','history_new_orders','unit_changes','sessions','oidc_attempts','read_queries','read_query_items','production_board_versions','read_versions','read_version_items')
     AND EXISTS(SELECT 1 FROM pg_attribute a WHERE a.attrelid=c.oid AND a.attname='laboratory_id' AND a.atttypid='uuid'::regtype AND NOT a.attisdropped)),
-  cobertura AS (SELECT t.oid,t.revision,t.relrowsecurity,t.relkind,g.xmin::text AS cambio,g.tgenabled,g.tgfoid,h.xmin::text AS truncado,h.tgenabled AS truncate_enabled,h.tgfoid AS truncate_function
+  cobertura AS (SELECT t.oid,t.revision,t.relrowsecurity,t.relkind,(NOT t.relrowsecurity OR ${RLS_POLITICA_EXACTA_SQL}) AS rls_ok,g.xmin::text AS cambio,g.tgenabled,g.tgfoid,h.xmin::text AS truncado,h.tgenabled AS truncate_enabled,h.tgfoid AS truncate_function
     FROM tablas t LEFT JOIN pg_trigger g ON g.tgrelid=t.oid AND g.tgname='health_record_change'
     LEFT JOIN pg_trigger h ON h.tgrelid=t.oid AND h.tgname='health_record_truncate')
  SELECT current_setting('transaction_isolation') AS aislamiento,
@@ -49,12 +66,13 @@ const VERSION_SQL=`WITH tablas AS (
    pg_postmaster_start_time()::text AS instancia,(SELECT oid::text FROM pg_database WHERE datname=current_database()) AS base,
    pg_current_snapshot()::text AS snapshot,
    (SELECT h.transaction_id::text FROM public.health_changes h WHERE h.laboratory_id=$1 AND h.instance_started=pg_postmaster_start_time() ORDER BY h.transaction_id DESC LIMIT 1) AS ultima_transaccion,
-   coalesce((SELECT bool_and(coalesce(relkind='r' AND NOT relrowsecurity AND tgenabled='A' AND tgfoid='public.health_record_change()'::regprocedure
+   coalesce((SELECT bool_and(coalesce(relkind='r' AND rls_ok AND tgenabled='A' AND tgfoid='public.health_record_change()'::regprocedure
      AND truncate_enabled='A' AND truncate_function='public.health_record_change()'::regprocedure,false)) FROM cobertura),false) AS completa,
    (SELECT g.xmin::text FROM pg_trigger g WHERE g.tgrelid='public.health_changes'::regclass AND g.tgname='health_changes_immutable'
      AND g.tgenabled='A' AND g.tgfoid='public.health_changes_immutable()'::regprocedure) AS guarda,
    'public.health_changes'::regclass::oid::text AS registro,
-   (SELECT c.relkind='r' AND NOT c.relrowsecurity AND has_table_privilege(c.oid,'SELECT') FROM pg_class c
+   (SELECT c.relkind='r' AND has_table_privilege(c.oid,'SELECT')
+     AND(NOT c.relrowsecurity OR(EXISTS(SELECT 1 FROM pg_policy p WHERE p.polrelid=c.oid) AND public.laboratorio_sesion() IS NOT NULL)) FROM pg_class c
      WHERE c.oid='public.health_changes'::regclass) AS registro_valido,
    (SELECT md5(string_agg(oid::text||':'||revision||':'||coalesce(cambio,'')||':'||coalesce(truncado,''),',' ORDER BY oid)) FROM cobertura) AS tablas,
    (SELECT md5(string_agg(c.oid::text||':'||c.xmin::text||':'||r.xmin::text,',' ORDER BY c.oid,r.oid)) FROM pg_class c

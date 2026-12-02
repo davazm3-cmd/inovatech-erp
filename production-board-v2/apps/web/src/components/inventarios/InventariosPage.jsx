@@ -18,7 +18,6 @@ import Compras from './Compras';
 import Proveedores from './Proveedores';
 import EquiposMantenimiento from './EquiposMantenimiento';
 import Reportes from './Reportes';
-import PorCaducar from './PorCaducar';
 import Merma from './Merma';
 import MovilAlmacen from './MovilAlmacen';
 import LoteDetalle from './LoteDetalle';
@@ -45,7 +44,6 @@ const TABS = [
   { id: 'consumo-pu', label: 'Consumo por Unidad de Producción', icon: 'Flow' },
   { id: 'valor', label: 'Valor inventario', icon: 'Coins' },
   { id: 'existencias', label: 'Existencias', icon: 'Boxes' },
-  { id: 'caducar', label: 'Por caducar', icon: 'CalendarClock' },
   { id: 'catalogo', label: 'Catálogo', icon: 'Library' },
   { id: 'movimientos', label: 'Movimientos', icon: 'ArrowLeftRight' },
   { id: 'recepcion', label: 'Recepción', icon: 'Boxes' },
@@ -121,7 +119,6 @@ const InventariosPage = ({ volver, quickNav }) => {
   const r = resumen.data;
   const counts = useMemo(() => (r ? {
     existencias: r.totals.posiciones,
-    caducar: (r.por_caducar.lotes ?? 0) + r.totals.vencidas,
     merma: r.merma.registros,
     reservas: r.alertas.reservas_activas,
     reorden: r.reorden.reorden + r.reorden.critico,
@@ -223,7 +220,6 @@ const InventariosPage = ({ volver, quickNav }) => {
         {actual === 'resumen' && <Resumen query={resumen} onNavigate={setTab} puedeIr={puedeIr} onSelectLot={setSelectedLot} />}
         {actual === 'valor' && <ValorInventario onSelectSku={setSelectedSku} />}
         {actual === 'existencias' && <Existencias canMove={puedeMover} onSelectLot={setSelectedLot} onSelectSku={setSelectedSku} onRegisterMovimiento={openRegisterFromExistencias} />}
-        {actual === 'caducar' && <PorCaducar onSelectLot={setSelectedLot} />}
         {actual === 'catalogo' && <Catalogo onSelectSku={setSelectedSku} />}
         {actual === 'movimientos' && <Movimientos onSelectLot={setSelectedLot} registerSignal={registerSignal} onNavigate={setTab} />}
         {actual === 'recepcion' && <RecepcionPanel />}

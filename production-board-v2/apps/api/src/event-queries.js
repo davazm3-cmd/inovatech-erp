@@ -96,7 +96,7 @@ export function registerEventQueries(app,pool,config,{consumers=defaultConsumers
  // Sesión (401) → permiso (403, sin revelar existencia) → parámetros → cursor → recurso (404).
  // El tamaño se mide en bytes UTF-8 del JSON serializado; nunca se trunca para que quepa.
  function route(path,handler) {
-  app.get(path,req=>readOnly(async c=>{
+  app.get(path,{config:{acceso:{permisos:[PERMISSION]}}},req=>readOnly(async c=>{
    const auth=await authFor(c,config,req.cookies.innovatech_session);
    requireLabPermission(auth,PERMISSION);
    const result=await handler(c,req);

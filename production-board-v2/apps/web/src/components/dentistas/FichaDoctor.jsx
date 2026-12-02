@@ -57,7 +57,7 @@ const FichaDoctor = ({ doctorId, onClose, perms, opciones, onOpenOrdenes, onOpen
                     <div className="min-w-0">
                       <p className="font-mono text-[10px] text-muted-foreground">{d.codigo || 'Sin código'}</p>
                       <h3 className="mt-0.5 truncate text-sm font-bold tracking-tight">{d.nombre}</h3>
-                      <p className="truncate text-[11px] text-muted-foreground">{clinicas.map((v) => v.nombre).join(', ') || (d.cuenta_independiente ? (d.cuenta_independiente.tecnico ? 'Técnico con laboratorio propio' : 'Doctor independiente') : 'Sin clínica')}</p>
+                      <p className="truncate text-[11px] text-muted-foreground">{clinicas.map((v) => v.nombre).join(', ') || (d.cuenta_independiente ? 'Doctor independiente' : 'Sin clínica')}</p>
                       <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
                         <EspecialidadBadge especialidad={d.especialidad} />
                         <SegmentoBadge segmento={d.segmento} />
@@ -124,7 +124,7 @@ const FichaDoctor = ({ doctorId, onClose, perms, opciones, onOpenOrdenes, onOpen
                           <div key={v.cliente_id} className={cn('flex items-center justify-between gap-2 px-3 py-2', !v.activo && 'opacity-60')}>
                             <button type="button" className="min-w-0 flex-1 text-left" onClick={() => onOpenClinica?.(v.cliente_id)}>
                               <p className="truncate text-[12px] font-medium hover:underline">{v.nombre}</p>
-                              <p className="text-[11px] text-muted-foreground">{v.tipo === 'clinic' ? 'Clínica' : 'Cuenta independiente'}{v.activo ? '' : ' · vínculo inactivo'}</p>
+                              <p className="text-[11px] text-muted-foreground">{v.tipo === 'clinic' ? 'Clínica' : v.tipo === 'laboratorio' ? 'Cuenta de laboratorio' : 'Cuenta independiente'}{v.activo ? '' : ' · vínculo inactivo'}</p>
                             </button>
                             <ClinicaEstadoBadge estado={v.estado} />
                             {perms.gestionar && v.activo && v.tipo === 'clinic' && (

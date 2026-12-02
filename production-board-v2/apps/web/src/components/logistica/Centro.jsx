@@ -24,7 +24,7 @@ import {
 import { cn } from '@/lib/utils';
 import { useApiQuery } from '@/lib/useApi';
 import { ETAPAS, ETAPA_ORDER } from './constantes';
-import { VistaApi, EtapaBadge, PrioridadBadge, Field, ReglasAviso, useLogistica, useAccion, ventanaTexto } from './shared';
+import { VistaApi, EtapaBadge, PrioridadBadge, ResguardoAviso, Field, ReglasAviso, useLogistica, useAccion, ventanaTexto } from './shared';
 
 const COL_TILE = {
   liberar: 'border-slate-200 bg-slate-50 text-slate-600',
@@ -68,6 +68,7 @@ const WorkCard = ({ item, onClick }) => (
         <Indicador ok={item.readiness_logistica} />
       </span>
     </div>
+    <ResguardoAviso resguardo={item.resguardo} className="mt-2" />
     {item.atrasada && (
       <p className="mt-2 flex items-center gap-1.5 rounded-md border border-red-200 bg-red-50 px-2 py-1 text-[10px] text-red-700">
         <CalendarClock className="h-3 w-3 shrink-0" /> Fecha compromiso {item.committed_due_date} vencido
@@ -206,6 +207,10 @@ const Centro = () => {
                         <Requisito ok={selected.readiness.empacado} label="Empaque sellado" />
                         <Requisito ok={selected.readiness.ubicado} label="Ubicado en almacén de salida" />
                         <Requisito ok={selected.readiness.ventana} label="Ventana de entrega confirmada" />
+                        {selected.readiness.devolucion_bloqueada > 0 && (
+                          <Requisito ok={false} label={selected.readiness.devolucion_estado === 'retenido' ? 'Devolución retenida por Calidad' : 'Devolución en revisión de Calidad'}
+                            detalle="No se puede rutear ni cargar hasta que Calidad la libere" />
+                        )}
                       </div>
                     </div>
                     <div className="rounded-lg border p-3">
@@ -216,6 +221,7 @@ const Centro = () => {
                         ))}
                       </ul>
                     </div>
+                    <ResguardoAviso resguardo={selected.resguardo} className="text-[11px] px-2.5 py-2" />
                     {selected.bloqueo && (
                       <p className="flex items-center gap-1.5 rounded-md border border-red-200 bg-red-50 px-2.5 py-2 text-[11px] text-red-700">
                         <AlertTriangle className="h-3.5 w-3.5 shrink-0" /> {selected.bloqueo}

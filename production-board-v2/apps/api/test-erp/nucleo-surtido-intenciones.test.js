@@ -1,7 +1,6 @@
 import {test, before, after} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
-import pg from 'pg';
 import Fastify from 'fastify';
 import cookie from '@fastify/cookie';
 import {owner, sesion, nuevaApp, cliente, capturarOrden, ordenAprobadaYReservada, procesarEventos, config, USERS, ALMACEN_PRINCIPAL} from './helpers.js';
@@ -10,6 +9,7 @@ import {createDispatcher, defaultConsumers} from '../src/dispatcher.js';
 import {registerSurtido} from '../src/surtido.js';
 import {labDateSql, evaluationInstant} from '../src/stock-availability.js';
 import {ApiError} from '../src/security.js';
+import {poolRuntime} from '../src/conexiones.js';
 
 // Núcleo del surtido en el perfil erp, portado de la suite heredada (apps/api/test): surtido-queries (Fase 3.2: consultas y
 // comprobantes), surtido-close (cierre de la intención propia), surtido-closure (Z1 zona horaria, T1 agregados grandes, T2 un
@@ -41,7 +41,7 @@ const nombre = {};
 before(async () => {
   app = await nuevaApp();
   http = cliente(app);
-  runtime = new pg.Pool({...config.db, max: 6});
+  runtime = poolRuntime(config, {max: 6});
   for (const u of ['recepcion', 'coordinador', 'almacen', 'admin']) S[u] = await sesion(u);
   for (const u of Object.keys(S)) nombre[u] = (await owner.query('SELECT display_name FROM users WHERE laboratory_id=$1 AND id=$2', [lab, USERS[u]])).rows[0].display_name;
   variante = (await owner.query(`SELECT ci.id,cv.version AS item_version FROM catalog_items ci
@@ -147,7 +147,7 @@ async function revertida(fn) {
       return {
         async query(sql, params) {
           const s = typeof sql === 'string' ? sql.trim() : null;
-          if (s === 'BEGIN') {await c.query(`SAVEPOINT ${sp}`); return c.query('SET LOCAL ROLE innovatech_api');}
+          if (s === 'BEGIN') {await c.query(`SAVEPOINT ${sp}`); await c.query("SELECT set_config('innovatech.laboratory_id',$1,true)", [lab]); return c.query('SET LOCAL ROLE innovatech_api');}
           if (s === 'COMMIT') {await c.query(`RELEASE SAVEPOINT ${sp}`); return c.query('RESET ROLE');}
           if (s === 'ROLLBACK') {await c.query(`ROLLBACK TO SAVEPOINT ${sp}`); return c.query(`RELEASE SAVEPOINT ${sp}`);}
           return c.query(sql, params);

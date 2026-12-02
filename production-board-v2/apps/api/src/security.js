@@ -33,11 +33,13 @@ export async function authFor(c, config, token, lock=false) {
 // authFor y solo entonces mueve last_seen_at; sin sesión vigente, 401. Antes el gancho llamaba a authFor por el pool (cinco
 // consultas, cada una con su propia toma de conexión) y después al UPDATE: siete tomas por petición, más la de la ruta. Con
 // el pool lleno (volumen en CI, 2026-10-09) cada toma vuelve a la cola; los permisos los calcula la ruta en su transacción.
+// Devuelve el usuario de la sesión refrescada (A3: el registro de cada petición lo lleva).
 export async function refrescarSesion(c, config, token) {
  if(!token) throw new ApiError(401,'SESION_REQUERIDA');
  const r=await c.query(`UPDATE sessions s SET last_seen_at=now() FROM users u WHERE (u.laboratory_id,u.id)=(s.laboratory_id,s.user_id)
- AND ${SESION_VIGENTE}`,[digest(token),config.labId]);
+ AND ${SESION_VIGENTE} RETURNING s.user_id`,[digest(token),config.labId]);
  if(!r.rowCount) throw new ApiError(401,'SESION_REQUERIDA');
+ return r.rows[0].user_id;
 }
 export function has(auth, permission) {return auth.grants.some(g=>g.permission===permission);}
 export function allowed(auth,permission,dentist) {

@@ -7,9 +7,11 @@ const pct=z.string().regex(/^(?:0|[1-9][0-9]{0,2})(?:\.[0-9]{1,4})?$/).refine(v=
  const [whole,fraction='']=v.split('.');return BigInt(whole)<100n||BigInt(whole)===100n&&!/[1-9]/.test(fraction);
 },'porcentaje entre 0 y 100');
 const day=z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+const hora=z.string().regex(/^([01][0-9]|2[0-3]):[0-5][0-9]$/);
 const special=z.strictObject({fecha:day,descripcion:z.string().trim().min(1).max(120)});
 const calendar=z.strictObject({dias_laborables:z.array(z.number().int().min(1).max(7)).max(7),
- dias_no_laborables:z.array(special),dias_abiertos_extraordinarios:z.array(special),vigente_desde:day})
+ dias_no_laborables:z.array(special),dias_abiertos_extraordinarios:z.array(special),vigente_desde:day,
+ horario_inicio:hora.nullable().optional(),horario_fin:hora.nullable().optional()})
  .refine(v=>{try{validarCalendarioCaptura(v);return true;}catch{return false;}},'calendario laboral inválido');
 export const AMBITOS={
  'laboratorio.calendario':{modulo:'produccion',titulo:'Calendario laboral',leer:[...LEER,'ordenes.revisar','produccion.leer'],escribir:[...GESTIONAR,'produccion.configurar'],esquema:calendar},

@@ -288,6 +288,13 @@ test('Personal operativo: alta, revisión optimista, vínculo único con usuario
   assert.equal(r.status, 200);
   r = await http.post(S.admin, `/api/v1/configuracion/personal/${staffId}`, {...upd, expected_revision: '3', active: true, site_id: sede});
   assert.equal(r.body.code, 'SEDE_INACTIVA');
+  // Ligar y cambiar la cuenta de la persona deja en la auditoría la cuenta anterior y la nueva.
+  const cuentaA = await usuario('Cuenta A');
+  const cuentaB = await usuario('Cuenta B');
+  assert.equal((await http.post(S.admin, `/api/v1/configuracion/personal/${staffId}`, {...upd, expected_revision: '3', active: false, user_id: cuentaA})).status, 200);
+  assert.equal((await http.post(S.admin, `/api/v1/configuracion/personal/${staffId}`, {...upd, expected_revision: '4', active: false, user_id: cuentaB})).status, 200);
+  const ligas = (await owner.query("SELECT data FROM audit_entries WHERE laboratory_id=$1 AND entity='personal' AND entity_id=$2 AND data ? 'user_id_nuevo' ORDER BY occurred_at", [lab, staffId])).rows.map(x => [x.data.user_id_anterior ?? null, x.data.user_id_nuevo]);
+  assert.deepEqual(ligas, [[null, cuentaA], [cuentaA, cuentaB]]);
   const lista = (await http.get(S.lectura, '/api/v1/configuracion/personal?estado=bajas')).body.items;
   assert.ok(lista.some(p => p.id === staffId));
   assert.equal((await http.get(S.tecnico, '/api/v1/configuracion/personal')).status, 403);
@@ -520,7 +527,7 @@ test('Fase 2 · ámbitos de Destajo, nómina, Equipos y Producción por el endpo
   assert.equal(r.status, 200, JSON.stringify(r.body));
   r = await http.post(S.admin, '/api/v1/configuracion/ajustes/destajo.reglas_estacion', {expected_revision: r.body.revision, payload: est.payload, reason: 'Restaurar (prueba)'});
   assert.equal(r.status, 200);
-  // DEC-5: de fábrica la política de nómina la edita Administración y la consulta Recepción («Pagos y costos»); Finanzas no
+  // DEC-5: en la semilla de desarrollo la política de nómina la edita Administración y la consulta Recepción («Pagos y costos»); Finanzas no
   // ve la nómina. Si el administrador le da «Pagos y costos», Finanzas edita la política (finanzas.configurar) pero no las tarifas.
   assert.equal((await ajuste(S.admin, 'nomina.politica')).puede_editar, true);
   assert.equal((await ajuste(S.recepcion, 'nomina.politica')).puede_editar, false);
@@ -580,7 +587,7 @@ test('Fase 3 · lo que lista el servidor por perfil decide la visibilidad: Coord
   const fin = await lista(S.finanzas);
   for (const scope of ['finanzas.credito', 'finanzas.aging', 'inventario.costeo']) assert.equal(fin.get(scope), true, `Finanzas edita ${scope}`);
   for (const scope of ['nomina.politica', 'destajo.tarifas']) assert.equal(fin.has(scope), false, `DEC-5: sin «Pagos y costos» Finanzas no ve ${scope}`);
-  // Recepción («Pagos y costos» de fábrica) consulta las tarifas y la política de nómina; las edita Administración.
+  // Recepción («Pagos y costos» en la semilla de desarrollo) consulta las tarifas y la política de nómina; las edita Administración.
   const rec = await lista(S.recepcion);
   for (const scope of ['destajo.tarifas', 'nomina.politica']) assert.equal(rec.get(scope), false, `Recepción consulta ${scope}`);
   const adm = await lista(S.admin);
@@ -609,4 +616,36 @@ test('Fase 3 · Inteligencia: tablero y alertas con inteligencia.gestionar; meta
   const sinRango = {...alertas.payload, reglas: {...alertas.payload.reglas, clientes_inactivos: {...alertas.payload.reglas.clientes_inactivos, rango: 'no-existe'}}};
   r = await http.post(S.admin, '/api/v1/configuracion/ajustes/inteligencia.alertas', {expected_revision: alertas.revision, payload: sinRango, reason: 'Prueba'});
   assert.equal(r.status, 422, 'rango de inactividad inexistente');
+});
+
+// DV-1201-09 y DV-1201-10: umbral del aviso de Resguardo y horario del calendario, por el comando real de guardar (no por inserción directa).
+test('Resguardo: el umbral exige un entero positivo y el calendario un horario bien formado; sin permiso no se guarda', async () => {
+  const guardar = (who, scope, rev, payload) => http.post(who, `/api/v1/configuracion/ajustes/${scope}`, {expected_revision: rev, payload, reason: 'Prueba de validación'});
+  const u = await ajuste(S.admin, 'logistica.resguardo');
+  assert.equal(u.puede_editar, true);
+  for (const malo of [{umbral_horas: 0}, {umbral_horas: 8761}, {umbral_horas: 1.5}, {umbral_horas: '48'}, {umbral_horas: 'abc'}, {umbral_horas: 48, extra: 1}, {}]) {
+    const r = await guardar(S.admin, 'logistica.resguardo', u.revision, malo);
+    assert.equal(r.status, 422, JSON.stringify(malo)); // la convención del comando de guardar: payload inválido = 422 (el 400 es de motivo o forma del cuerpo)
+    assert.notEqual(r.status, 200);
+  }
+  assert.equal((await ajuste(S.admin, 'logistica.resguardo')).revision, u.revision, 'ningún valor malo creó versión');
+  assert.equal((await guardar(S.lectura, 'logistica.resguardo', u.revision, {umbral_horas: 40})).status, 403);
+  assert.equal((await guardar(S.tecnico, 'logistica.resguardo', u.revision, {umbral_horas: 40})).status, 403);
+  // Un valor válido se guarda y se devuelve a 48 (versión nueva con su motivo).
+  let r = await guardar(S.admin, 'logistica.resguardo', u.revision, {umbral_horas: 40});
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.deepEqual((await ajuste(S.admin, 'logistica.resguardo')).payload, {umbral_horas: 40});
+  r = await guardar(S.admin, 'logistica.resguardo', (await ajuste(S.admin, 'logistica.resguardo')).revision, {umbral_horas: 48});
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+
+  const c = await ajuste(S.admin, 'laboratorio.calendario');
+  const base = {vigente_desde: '2026-01-01', dias_laborables: [1, 2, 3, 4, 5], dias_no_laborables: [], dias_abiertos_extraordinarios: []};
+  for (const malo of [{horario_inicio: '8:00', horario_fin: '18:30'}, {horario_inicio: '08:00', horario_fin: '24:00'}, {horario_inicio: '08:00', horario_fin: '18:60'},
+    {horario_inicio: 'ocho', horario_fin: '18:30'}, {horario_inicio: 800, horario_fin: '18:30'}, {horario_inicio: '08:00'}, {horario_fin: '18:30'},
+    {horario_inicio: '18:30', horario_fin: '08:00'}, {horario_inicio: '08:00', horario_fin: '08:00'}]) {
+    const r = await guardar(S.admin, 'laboratorio.calendario', c.revision, {...base, ...malo});
+    assert.equal(r.status, 422, JSON.stringify(malo)); // la convención del comando de guardar: payload inválido = 422 (el 400 es de motivo o forma del cuerpo)
+  }
+  assert.equal((await ajuste(S.admin, 'laboratorio.calendario')).revision, c.revision, 'ningún horario malo creó versión');
+  assert.equal((await guardar(S.lectura, 'laboratorio.calendario', c.revision, {...base, horario_inicio: '08:00', horario_fin: '18:30'})).status, 403);
 });

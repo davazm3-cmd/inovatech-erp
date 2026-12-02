@@ -15,7 +15,8 @@ import {
   useRecargaAlCambiar, useVersionVigente,
 } from './shared';
 
-// Estaciones y líneas de producción (API del módulo Rutas: /produccion/estaciones y /produccion/lineas). Las estaciones
+// Estaciones y líneas de producción (API del módulo Rutas: /produccion/estaciones y /produccion/lineas); este es el único lugar
+// donde se editan (SPEC-PRODUCCION D-P5). Las estaciones
 // son comunes a todas las líneas; el «flujo por tipo de trabajo» es la secuencia de nodos de la ruta publicada de cada
 // línea y se edita en Producción → Rutas de producción (borrador, validación y publicación), no aquí.
 const TIPOS = { operativa: 'Operativa', calidad: 'Calidad', entrega: 'Entrega' };
@@ -32,6 +33,7 @@ const CAMPOS_ESTACION = [
   { k: 'kind', f: 'kind', label: 'Tipo', fmt: (v) => TIPOS[v] ?? v }, { k: 'on_board', f: 'on_board', v: (s) => s.on_board, label: 'En el tablero', fmt: (v) => (v ? 'sí' : 'no') },
   { k: 'responsible', f: 'responsible_user_id', v: (s) => s.responsible?.id ?? '', label: 'Responsable', fmt: (v) => v?.display_name ?? v?.name ?? 'Sin responsable' },
   { k: 'site', f: 'site_id', v: (s) => s.site?.id ?? '', label: 'Sede', fmt: (v) => v?.display_name ?? v?.name ?? 'Sin sede' },
+  { k: 'block_stops', f: 'block_stops', v: (s) => (s.block_stops === true ? 'si' : s.block_stops === false ? 'no' : ''), label: 'Bloqueo de equipo', fmt: (v) => (v === 'si' || v === true ? 'Detiene' : v === 'no' || v === false ? 'Solo avisa' : 'Sin elegir') },
   { k: 'active', label: 'Estado', fmt: (v) => (v ? 'activa' : 'inactiva') },
 ];
 const CAMPOS_LINEA = [{ k: 'label', f: 'label', label: 'Nombre' }, { k: 'active', label: 'Estado', fmt: (v) => (v ? 'activa' : 'inactiva') }];
@@ -42,6 +44,7 @@ function EstacionDialog({ estacion, users, sites, onClose, onDone }) {
   const [form, setForm] = useState({
     code: '', label: estacion?.label ?? '', description: estacion?.description ?? '', kind: estacion?.kind ?? 'operativa',
     on_board: estacion?.on_board ?? true, responsible_user_id: estacion?.responsible?.id ?? '', site_id: estacion?.site?.id ?? '',
+    block_stops: estacion?.block_stops === true ? 'si' : estacion?.block_stops === false ? 'no' : '',
   });
   const [ocupado, setOcupado] = useState(false);
   const [error, setError] = useState('');
@@ -54,6 +57,8 @@ function EstacionDialog({ estacion, users, sites, onClose, onDone }) {
       label: form.label.trim(), description: form.description.trim() || null, kind: form.kind, on_board: form.on_board,
       responsible_user_id: form.responsible_user_id || null, site_id: form.site_id || null,
     };
+    // DEC-4: sin valor de fábrica; solo se envía cuando el laboratorio ya eligió.
+    if (form.block_stops) campos.block_stops = form.block_stops === 'si';
     try {
       const r = estacion
         ? await enviarComando(`/produccion/estaciones/${estacion.id}`, { ...campos, expected_revision: version.revision })
@@ -98,6 +103,15 @@ function EstacionDialog({ estacion, users, sites, onClose, onDone }) {
               {estacion?.site && !sites.some((s) => s.id === estacion.site.id) && <option value={estacion.site.id}>{estacion.site.display_name} (baja)</option>}
             </NativeSelect>
           </Campo>
+          {estacion && (
+            <Campo label="Bloqueo de un equipo de esta estación" htmlFor="est-bloqueo" hint="«Detiene»: no entran piezas hasta que un supervisor fuerce con motivo. «Solo avisa»: se muestra el bloqueo y las piezas siguen entrando.">
+              <NativeSelect id="est-bloqueo" value={form.block_stops} onChange={set('block_stops')}>
+                {!estacion.block_stops && estacion.block_stops !== false && <option value="">Sin elegir</option>}
+                <option value="si">Detiene</option>
+                <option value="no">Solo avisa</option>
+              </NativeSelect>
+            </Campo>
+          )}
           <label className="flex items-center justify-between gap-3 text-xs sm:pt-5">
             <span>Visible en el tablero</span>
             <Switch checked={form.on_board} onCheckedChange={(v) => setForm((f) => ({ ...f, on_board: v }))} aria-label="Visible en el tablero" />
@@ -213,8 +227,8 @@ function FlujoPorLinea({ rutas, estaciones, onNavigateModule }) {
         {/* AUD-65: solo a quien puede abrir Producción › Rutas de producción. */}
         {onNavigateModule && puedeAbrir('produccion', 'rutas', can) && (
           <Button size="sm" variant="outline" className="h-7 gap-1.5 text-[11px]" onClick={() => onNavigateModule('produccion', 'rutas')}
-            title="Las rutas se editan en Producción, pestaña «Rutas de producción»">
-            Abrir Producción <ExternalLink className="h-3 w-3" />
+            title="El flujo de cada línea se edita en Producción › Rutas de producción">
+            Abrir Rutas de producción <ExternalLink className="h-3 w-3" />
           </Button>
         )}
       </div>
@@ -337,6 +351,9 @@ export function EstacionesView({ onNavigateModule }) {
                       {!s.active && <EstadoPill estado="inactivo" label="Inactiva" />}
                     </p>
                     {s.description && <p className="text-[11px] text-muted-foreground">{s.description}</p>}
+                    {s.block_stops == null
+                      ? <p className="mt-1 text-[11px] text-amber-700" data-testid="estacion-bloqueo-sin-elegir">Falta elegir si el bloqueo detiene esta estación.</p>
+                      : <p className="mt-1 text-[10px] text-muted-foreground">Bloqueo de equipo: {s.block_stops ? 'detiene' : 'solo avisa'}</p>}
                     <p className="mt-1 text-[11px] text-foreground/80">
                       <span className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">Responsable: </span>{s.responsible?.display_name ?? 'Sin responsable'}
                       {s.site && <span className="text-muted-foreground"> · {s.site.display_name}</span>}

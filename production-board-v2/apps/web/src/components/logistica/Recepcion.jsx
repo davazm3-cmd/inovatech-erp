@@ -32,10 +32,12 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
-import { useApiQuery } from '@/lib/useApi';
+import { toast } from 'sonner';
+import { useApiQuery, useCommand } from '@/lib/useApi';
+import { describeError } from '@/lib/api';
 import { useConfirmar } from '@/components/ui/confirmar';
 import { cn } from '@/lib/utils';
-import { VistaApi, EntregaBadge, DotBadge, EmptyState, ReglasAviso, FormDialog, Campo, money, fechaHora, useLogistica, useAccion } from './shared';
+import { VistaApi, EntregaBadge, ResguardoAviso, DotBadge, EmptyState, ReglasAviso, FormDialog, Campo, money, fechaHora, useLogistica, useAccion } from './shared';
 import { RECOLECCION_ESTADOS } from './constantes';
 
 const CIERRE = {
@@ -314,9 +316,26 @@ function Acuses() {
   const [estadoFiltro, setEstadoFiltro] = useState('all');
   const [devolver, setDevolver] = useState(null);
   const [motivo, setMotivo] = useState('');
+  const [subiendo, setSubiendo] = useState(false);
+  const { subirArchivo } = useCommand();
   const operar = Boolean(permisos.operar);
 
   const items = useMemo(() => query.data?.items ?? [], [query.data]);
+  // DV-1201-08: «no entregado» exige la foto de la parada. Tras subirla la lista se recarga y el acuse trae su cuenta al día.
+  const acuseDevolver = devolver ? items.find((x) => x.id === devolver.id) ?? devolver : null;
+  const subirEvidencia = async (r, file) => {
+    if (!file) return;
+    setSubiendo(true);
+    try {
+      await subirArchivo({ entidad: 'envio', id: r.shipment_id, file, visibilidad: 'interna', categoria: 'evidencia_entrega' });
+      toast.success(`Evidencia adjunta a ${r.shipment_code}`, { description: file.name });
+      await query.reload();
+    } catch (e) {
+      toast.error(describeError(e));
+    } finally {
+      setSubiendo(false);
+    }
+  };
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return items.filter((r) => {
@@ -377,7 +396,7 @@ function Acuses() {
                   {filtered.map((r) => (
                     <TableRow key={r.id} data-testid={`acuse-${r.code}`}>
                       <TableCell className="font-mono text-[11px] text-muted-foreground">{r.code}<p className="text-foreground">{(r.folios ?? []).join(', ')}</p><p>{r.shipment_code}</p></TableCell>
-                      <TableCell className="text-[12px] font-medium text-foreground">{r.destino}<p className="text-[10px] font-normal text-muted-foreground">Recibe: {r.received_by ?? '—'}</p></TableCell>
+                      <TableCell className="text-[12px] font-medium text-foreground">{r.destino}<p className="text-[10px] font-normal text-muted-foreground">Recibe: {r.received_by ?? '—'}</p><ResguardoAviso resguardo={r.resguardo} className="mt-1 font-normal" /></TableCell>
                       <TableCell className="font-mono text-[11px] text-foreground/80">{r.route_code}<p className="font-sans text-[10px] text-muted-foreground">{r.courier}</p></TableCell>
                       <TableCell className="text-center font-mono text-[11px] tabular-nums">
                         <span className={cn(r.delivered_count < r.packages_count && r.delivered_count > 0 ? 'text-violet-600' : 'text-foreground')}>{r.delivered_count}/{r.packages_count}</span>
@@ -428,13 +447,19 @@ function Acuses() {
           </div>
 
           <FormDialog open={!!devolver} onOpenChange={(o) => !o && setDevolver(null)} title={`Devolver ${devolver?.shipment_code ?? ''} al laboratorio`} busy={busy} destructive submitLabel="Registrar devolución"
-            description="Los bultos pendientes regresan al laboratorio sin stock falso ni movimiento de Inventarios; el envío vuelve a quedar por rutear." disabled={!motivo.trim()}
+            description="Los bultos pendientes regresan al laboratorio y pasan siempre a revisión de Calidad, sin stock falso ni movimiento de Inventarios; el envío vuelve a quedar por rutear." disabled={!motivo.trim() || !acuseDevolver?.evidencias}
             onSubmit={async () => {
-              const r = await ejecutar(`/logistica/envios/${devolver.shipment_id}/devolucion`, { expected_revision: devolver.shipment_revision, motivo: motivo.trim() },
+              const r = await ejecutar(`/logistica/envios/${acuseDevolver.shipment_id}/devolucion`, { expected_revision: acuseDevolver.shipment_revision, motivo: motivo.trim() },
                 { success: (x) => `Devolución registrada · ${x.returned.join(', ')}` });
               if (r) setDevolver(null);
             }}>
             <Campo label="Motivo (obligatorio)"><Textarea value={motivo} onChange={(e) => setMotivo(e.target.value)} className="min-h-[60px] text-xs" /></Campo>
+            {acuseDevolver && (
+              <Campo label="Evidencia: foto · obligatoria" hint={`${acuseDevolver.evidencias ?? 0} evidencia(s) adjunta(s) desde la carga. PNG, JPG o WEBP.`}>
+                <Input type="file" accept="image/png,image/jpeg,image/webp" disabled={subiendo} data-testid="devolucion-evidencia"
+                  onChange={(e) => { subirEvidencia(acuseDevolver, e.target.files?.[0]); e.target.value = ''; }} className="h-9 text-xs" />
+              </Campo>
+            )}
           </FormDialog>
         </div>
       )}

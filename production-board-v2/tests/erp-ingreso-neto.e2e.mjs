@@ -18,6 +18,8 @@ import pg from 'pg';
 import {chromium} from 'playwright';
 import {nuevaApp, cliente, sesion, capturarOrden, aprobarOrden, procesarEventos, pagosYCostos, owner, config} from '../apps/api/test-erp/helpers.js';
 
+import {abrirModulo} from './_modulos.mjs';
+import {poolRuntime} from '../apps/api/src/conexiones.js';
 if (!/^302[1-9]$/.test(process.env.ERP_WEB_PORT ?? '')) {
   throw new Error('Esta suite escribe datos: exige ERP_WEB_PORT 3021–3029 (la web del arnés aislado); 3020 es la aplicación de trabajo.');
 }
@@ -46,7 +48,7 @@ const cargoYFolio = orderId => uno(`SELECT ch.amount::text AS importe,oa.folio F
 before(async () => {
   app = await nuevaApp();
   http = cliente(app);
-  runtime = new pg.Pool(config.db);
+  runtime = poolRuntime(config);
   for (const u of ['admin', 'recepcion', 'coordinador', 'almacen']) S[u] = await sesion(u);
   // DEC-5: «Pagos y costos» a Finanzas, como lo haría el administrador del laboratorio, para ver el costo de las canceladas.
   await pagosYCostos(http, S.admin, ['finanzas']);
@@ -111,7 +113,7 @@ before(async () => {
   const up = await uno('SELECT id,revision::text AS revision FROM production_units WHERE laboratory_id=$1 AND order_id=$2', [lab, o.orderId]);
   const emp = (await uno("SELECT id FROM staff_members WHERE laboratory_id=$1 AND employee_code='EMP-01'", [lab])).id;
   ok(await http.post(S.coordinador, `/api/v1/produccion/unidades/${up.id}/avance`, {expected_revision: up.revision,
-    participacion: {responsable_staff_id: emp, colaboradores: [], evidencia: true, completitud: 'completa'}}));
+    participacion: {staff_id: emp, evidencia: true, completitud: 'completa'}}));
   await cancelar(o.orderId, 'Recorrido AUD-38 sin cargo · SINTÉTICO');
   Object.assign(sinCargo, {orderId: o.orderId, folio: (await cargoYFolio(o.orderId)).folio});
   browser = await chromium.launch();
@@ -156,7 +158,7 @@ test('Finanzas › Rentabilidad, Dentistas › Estadísticas e Inteligencia: el 
   assert.ok(fin.costo_canceladas.items.some(i => i.order_id === conCosto.orderId && i.material === conCosto.material), 'su material perdido va al costo de canceladas');
 
   // Finanzas › Rentabilidad por orden (últimos 30 días, el periodo por omisión).
-  await page.getByRole('button', {name: 'Finanzas'}).first().click();
+  await abrirModulo(page, 'Finanzas');
   await page.waitForSelector('[data-testid="fin-facultades"]', {timeout: 15000});
   await page.getByRole('tab', {name: /Rentabilidad por orden/}).first().click();
   await page.getByTestId('rent-ingreso-neto').waitFor({timeout: 20000});
@@ -209,7 +211,7 @@ test('Finanzas › Rentabilidad, Dentistas › Estadísticas e Inteligencia: el 
   assert.ok((await page.getByTestId('rent-ingreso-neto').innerText()).includes(dinero(fin.ingreso_neto)), 'sin búsqueda, otra vez el total');
 
   // Dentistas › Estadísticas, «30 días»: el facturado es el mismo y las canceladas del periodo se ven aparte, en sus dos partes.
-  await page.getByRole('button', {name: 'Dentistas'}).first().click();
+  await abrirModulo(page, 'Dentistas');
   await page.getByRole('tablist').first().getByRole('tab', {name: /^Estadísticas/}).click();
   await page.getByRole('group', {name: 'Periodo'}).getByRole('button', {name: '30 días'}).click();
   await page.getByTestId('dent-canceladas').waitFor({timeout: 20000});
@@ -227,7 +229,7 @@ test('Finanzas › Rentabilidad, Dentistas › Estadísticas e Inteligencia: el 
   // del servidor.
   const def = (await api(page, '/inteligencia/resumen')).periodo_default;
   const bi = await api(page, `/inteligencia/rentabilidad?periodo=${def}`);
-  await page.getByRole('button', {name: /Inteligencia de Negocios/}).first().click();
+  await abrirModulo(page, 'Inteligencia de Negocios');
   await page.getByRole('tab', {name: 'Rentabilidad', exact: true}).click();
   const recuadro = page.locator('[data-seccion="canceladas"]');
   await recuadro.waitFor({timeout: 20000});
@@ -261,7 +263,7 @@ test('Dentistas › portal de la clínica: «Tipos de trabajo» sin las órdenes
     WHERE w.laboratory_id=$1 AND o.customer_id=$2 AND w.retired_at IS NULL AND oa.cancelled_at IS NULL GROUP BY 1 ORDER BY 1`, [lab, cli.id])).rows;
   assert.deepEqual(portal.tipos.map(t => ({categoria: t.categoria, trabajos: t.trabajos, ordenes: t.ordenes})).sort((a, b) => a.categoria.localeCompare(b.categoria)), oraculo,
     'el servidor no cuenta las canceladas');
-  await page.getByRole('button', {name: 'Dentistas'}).first().click();
+  await abrirModulo(page, 'Dentistas');
   await page.getByRole('tablist').first().getByRole('tab', {name: /^Clínicas/}).click();
   await page.getByLabel('Buscar clínica').fill(CLIENTE);
   const tarjeta = page.getByRole('button', {name: `Abrir ficha de ${cli.display_name}`});

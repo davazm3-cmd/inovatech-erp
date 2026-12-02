@@ -2,7 +2,7 @@
 // 2026-10-06; 061): recorrido de interfaz con inicio de sesión real en Keycloak. Almacén (comprar, sin el permiso de costos)
 // crea y edita la OC manual SIN precio y sin verlo; no la aprueba ni la envía sin precios ni aprobación. Quien tiene el
 // permiso de costos captura el precio desde la interfaz: aquí Administración, a quien la prueba da «Pagos y costos» como lo
-// haría el administrador del laboratorio (de fábrica lo tiene Recepción, que desde AUD-21 entra solo a Inventarios › Compras:
+// haría el administrador del laboratorio (en la semilla de desarrollo lo tiene Recepción, que desde AUD-21 entra solo a Inventarios › Compras:
 // lo recorre tests/erp-compras-costos.e2e.mjs). Administración la aprueba; editar las líneas vence la aprobación y conserva el
 // precio; con la aprobación vigente, Almacén la envía. Cambiar el proveedor deja pendientes los precios del anterior (R16/R25,
 // revisión de la etapa 3). Casos denegados por la API con la sesión del navegador y comprobación en la base.
@@ -14,6 +14,7 @@ import {randomUUID} from 'node:crypto';
 import pg from 'pg';
 import {chromium} from 'playwright';
 
+import {abrirModulo} from './_modulos.mjs';
 const env = process.env;
 const DB = env.ERP_DB_NAME || '';
 if (!/^innovatech_erp_local_test_[a-z0-9_]{1,40}$/.test(DB)) {
@@ -63,7 +64,7 @@ const resumenPintado = page => page.locator('[data-testid^="inv-estado-"]').firs
 async function abrirOC(page, folio) {
   await page.goto(`${BASE}/`); // H-45: Recargar conserva el módulo y la pestaña; se vuelve a la pantalla de inicio
   await page.waitForSelector('[data-testid="aviso-entorno"]', {timeout: 30000});
-  await page.getByRole('button', {name: 'Inventarios'}).first().click();
+  await abrirModulo(page, 'Inventarios');
   await resumenPintado(page);
   await page.getByTestId('inv-tab-compras').click();
   await page.getByTestId('inv-compras-ordenes').click();
@@ -230,7 +231,7 @@ test('cambiar el proveedor desde la interfaz deja pendientes los precios del ant
 
 test('solicitudes de compra: Almacén ve las cotizaciones sin precios, no las registra y no elige (AUD-21)', async () => {
   const alm = await login('almacen');
-  await alm.page.getByRole('button', {name: 'Inventarios'}).first().click();
+  await abrirModulo(alm.page, 'Inventarios');
   await resumenPintado(alm.page);
   await alm.page.getByTestId('inv-tab-compras').click();
   // La solicitud de resina de la semilla está en comparación: dos cotizaciones abiertas, ninguna elegida.

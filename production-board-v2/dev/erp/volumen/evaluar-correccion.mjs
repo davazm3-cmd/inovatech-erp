@@ -7,6 +7,7 @@ import {createHash, randomUUID} from 'node:crypto';
 import pg from 'pg';
 import {owner, config, nuevaApp, sesion, cliente, USERS, capturarOrden} from '../../../apps/api/test-erp/helpers.js';
 import {exigirBaseDePrueba} from './comun.mjs';
+import {poolRuntime} from '../../../apps/api/src/conexiones.js';
 
 await exigirBaseDePrueba(owner, config.db.database);
 const arg = key => {const i = process.argv.indexOf(key); return i < 0 ? null : process.argv[i + 1];};
@@ -46,7 +47,7 @@ try {
     for(let i=0;i<rep;i++) {const t=performance.now();result=await http.get(admin,url);tiempos.push(Math.round(performance.now()-t));estados.push(result.status);}
     const sql=captura; captura=null;report.sql.push({url, sentencias:sql});
     if(process.argv.includes('--explicar')) {
-      const runtime=new pg.Pool(config.db);
+      const runtime=poolRuntime(config);
       try {
         const candidates=[...new Map(sql.filter(q=>q.valores).sort((a,b)=>b.ms-a.ms).map(q=>[q.sha256,q])).values()].slice(0,2);
         for(const q of candidates) {

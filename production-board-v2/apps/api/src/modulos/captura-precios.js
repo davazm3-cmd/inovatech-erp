@@ -14,14 +14,14 @@ function permissions(auth){requireAny(auth,'configuracion.gestionar');requireAny
 export async function registrar({app,pool,config}){
  // Both permissions precede even body parsing. commandRoute repeats them under
  // the command lock so permission revocation cannot authorize a stale request.
- const protectedApp={post:(path,handler)=>app.post(path,async(req,reply)=>{
+ const protectedApp={post:(path,opts,handler)=>app.post(path,opts,async(req,reply)=>{
   await readOnly(pool,async c=>permissions(await authFor(c,config,req.cookies.innovatech_session)));
   return handler(req,reply);
  })};
  const command=commandRoute(protectedApp,pool,config);
  const common={permissions:['configuracion.gestionar'],authorize:async({auth})=>permissions(auth),
   receipt:receiptFrom({operation_id:uuid,revision})};
- app.get('/api/v1/captura/precios',async req=>readOnly(pool,async c=>{
+ app.get('/api/v1/captura/precios',{config:{acceso:{sesion:'configuracion.gestionar y permiso de economía'}}},async req=>readOnly(pool,async c=>{
   permissions(await authFor(c,config,req.cookies.innovatech_session));
   const q=parse(z.strictObject({price_list_id:uuid,catalog_item_id:uuid,price_key:priceKey}),req.query);
   const rows=(await c.query(`SELECT price_key,price::text,revision::text,zero_declared,zero_reason,retired_at,retire_reason

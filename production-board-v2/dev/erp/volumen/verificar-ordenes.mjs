@@ -82,7 +82,7 @@ try{
   if(process.argv.includes('--explicar')){
     const c=await owner.connect();
     try{
-      await c.query('BEGIN READ ONLY');await c.query('SET LOCAL ROLE innovatech_api');
+      await c.query('BEGIN READ ONLY');await c.query("SELECT set_config('innovatech.laboratory_id',$1,true)",[config.labId]);await c.query('SET LOCAL ROLE innovatech_api');
       report.explain=(await c.query('EXPLAIN (ANALYZE,BUFFERS,FORMAT JSON) '+listQuery.text,listQuery.values)).rows;
     }finally{await c.query('ROLLBACK');c.release();}
   }

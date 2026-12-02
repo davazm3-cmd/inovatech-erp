@@ -26,7 +26,6 @@ export default function PosicionSelect({ skuId, value, onChange, soloElegibles =
     disabled: soloElegibles && !p.eligible,
     label: `${p.lot.code} · ${p.warehouse.name} · ${fmtQty(p.on_hand, p.sku.unit)} · ${STOCK_STATES[p.state]?.label ?? p.state}`
       + (fefo ? ` · ${fmtVence(p.lot.expires_at)}` : '')
-      + (!fefo && p.lot.days_to_expiry !== null && p.lot.days_to_expiry >= 0 && p.lot.days_to_expiry <= 30 ? ' · por caducar' : '')
       + (p === sugerida ? ' · sugerido (vence primero)' : ''),
   }));
   const actual = items.find((p) => clave(p) === value) ?? null;

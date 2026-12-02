@@ -10,11 +10,12 @@ import {owner,config} from '../../../apps/api/test-erp/helpers.js';
 import {unidadesConsumoSql} from '../../../apps/api/src/dominio/consumo-unidades.js';
 import {proyeccionMaterialValida} from '../../../apps/api/src/dominio/inventarios.js';
 import {exigirBaseDePrueba} from './comun.mjs';
+import {poolRuntime} from '../../../apps/api/src/conexiones.js';
 const arg=(key,def)=>{const i=process.argv.indexOf(key);return i<0?def:process.argv[i+1];};
 const output=arg('--resultado',null),repeticiones=Number(arg('--repeticiones','3'));
 if(!output||!Number.isInteger(repeticiones)||repeticiones<1||repeticiones>10)throw Error('Opciones inválidas');
 await exigirBaseDePrueba(owner,config.db.database);await owner.end();
-const runtime=new pg.Pool(config.db);
+const runtime=poolRuntime(config);
 const report={commit:execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim(),base:config.db.database,fecha:new Date().toISOString(),
   proyeccion_valida:null,casos:{},fallos:[]};
 const casos={activas:['activas',30,null],todas:['todas',30,null],activas_q:['activas',30,'%UP-1%']};

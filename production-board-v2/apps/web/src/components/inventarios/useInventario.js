@@ -90,7 +90,7 @@ export function usePermisos() {
     configurar: ok('inventario.configurar'),
     configurarAlmacenes: ok('inventario.configurar', 'configuracion.gestionar'),
     consumir: ok('inventario.surtir', 'produccion.operar'),
-    transferir: ok('inventario.ajustar', 'inventario.surtir'),
+    transferir: ok('inventario.ajustar'),
     recall: ok('inventario.ajustar', 'calidad.gestionar'),
     liberarMaterial: ok('calidad.liberar_material'),
     resolver: ok('inventario.resolver'),

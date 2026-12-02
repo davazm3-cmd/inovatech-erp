@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { chromium, abrir, irA, shot, sql, altaLectura, bajaLectura, ORIGIN } from './pw.mjs';
+import { abrirModulo, tieneModulo } from '../_modulos.mjs';
 const sufijo = Date.now().toString(36).slice(-5);
 const browser = await chromium.launch({ headless: true });
 const ok = (m) => console.log(`✔ ${m}`);
@@ -14,7 +15,7 @@ try {
   // Dirección ya no es de solo lectura (respuesta 42, 2026-10-22): su comprobación breve de edición va al final de este bloque.
   altaLectura();
   const d = await abrir(browser, 'tecnico');
-  await d.page.getByRole('button', { name: 'Configuración', exact: true }).click();
+  await abrirModulo(d.page, 'Configuración');
   await d.page.getByText('Solo lectura', { exact: true }).waitFor();
   await d.page.getByText(/Solo lectura: tu perfil puede consultar la configuración/).waitFor();
   await irA(d.page, 'Laboratorio');
@@ -48,7 +49,7 @@ try {
   bajaLectura();
   // Dirección = Administración: edita (campos habilitados, sin aviso de solo lectura) y el servidor no le niega el comando.
   const adm = await abrir(browser, 'direccion');
-  await adm.page.getByRole('button', { name: 'Configuración', exact: true }).click();
+  await abrirModulo(adm.page, 'Configuración');
   await irA(adm.page, 'Laboratorio');
   const nombreDir = adm.page.getByRole('region', { name: 'Datos generales' }).getByLabel('Nombre del laboratorio');
   await nombreDir.waitFor();
@@ -60,7 +61,7 @@ try {
 
   // ── Técnico: sin Configuración, pero con Mi cuenta ──
   const t = await abrir(browser, 'tecnico');
-  assert.equal(await t.page.getByRole('button', { name: 'Configuración', exact: true }).count(), 0);
+  assert.equal(await tieneModulo(t.page, 'Configuración'), false);
   ok('Técnico: la pestaña Configuración no aparece');
   for (const path of ['/configuracion/usuarios', '/configuracion/ajustes/laboratorio.general', '/configuracion/sedes', '/configuracion/auditoria', '/configuracion/roles']) {
     const res = await t.context.request.get(`${ORIGIN}/api/v1${path}`);
@@ -82,7 +83,8 @@ try {
   await t.page.getByRole('button', { name: 'Guardar perfil' }).click();
   await t.page.locator('[data-sonner-toast]').getByText('Perfil guardado').first().waitFor();
   assert.equal(sql("SELECT position||' | '||contact_email FROM user_profiles WHERE user_id='a0000000-0000-4000-8000-000000000003'"), `${puesto} | tecnico-${sufijo}@example.invalid`);
-  await t.page.getByRole('button', { name: 'Cuenta', exact: true }).getByText(puesto).waitFor();
+  // Rediseño de Órdenes (6d9eb77): el botón «Cuenta» muestra las iniciales; nombre y puesto van en su título y en su menú.
+  await t.page.waitForFunction((p) => (document.querySelector('header button[aria-label="Cuenta"]')?.getAttribute('title') ?? '').includes(p), puesto);
   ok('Técnico: Mi cuenta guarda puesto y correo de contacto (BD) y la cabecera muestra el puesto nuevo');
   const util = "SELECT count(*) FROM sessions WHERE user_id='a0000000-0000-4000-8000-000000000003' AND NOT revoked AND expires_at>now() AND last_seen_at>now()-interval '30 minutes'";
   const texto = await t.page.getByText(/Otras sesiones activas: \d+/).textContent();

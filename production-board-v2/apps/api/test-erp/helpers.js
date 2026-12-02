@@ -25,7 +25,7 @@ export const owner = new pg.Pool(ownerDb(config));
 export const USERS = {
   admin: 'a0000000-0000-4000-8000-000000000001', coordinador: 'a0000000-0000-4000-8000-000000000002', tecnico: 'a0000000-0000-4000-8000-000000000003',
   calidad: 'a0000000-0000-4000-8000-000000000004', almacen: 'a0000000-0000-4000-8000-000000000005', logistica: 'a0000000-0000-4000-8000-000000000006',
-  finanzas: 'a0000000-0000-4000-8000-000000000007', direccion: 'a0000000-0000-4000-8000-000000000008', recepcion: 'a0000000-0000-4000-8000-000000000009',
+  finanzas: 'a0000000-0000-4000-8000-000000000007', direccion: 'a0000000-0000-4000-8000-000000000008', recepcion: 'a0000000-0000-4000-8000-000000000009', mensajero: 'a0000000-0000-4000-8000-000000000012',
   // Solo de pruebas: cuenta de SOLO LECTURA (el antiguo perfil de Dirección, antes de la respuesta 42 del 2026-10-22, cuando
   // Dirección pasó a tener todos los permisos). Sirve para probar que quien solo consulta no puede escribir ni decidir.
   lectura: 'a0000000-0000-4000-8000-0000000000fe',
@@ -112,7 +112,7 @@ export function cliente(app) {
 }
 // Alta real de una orden (contrato v2) capturada por Recepción para el cliente indicado.
 export async function capturarOrden(http, recepcion, {customerCode = 'CLN-001', patient = 'Paciente de prueba · SINTÉTICO', variant = 'Corona de zirconio · EJEMPLO', quantity = '1',
-  works = null, emitirEvento = true} = {}) {
+  works = null, emitirEvento = true, limiteFixtureS = null} = {}) {
   const ctx = (await owner.query(`SELECT oc.id AS context_id,cp.customer_id FROM order_contexts oc JOIN customer_profiles cp ON cp.laboratory_id=oc.laboratory_id
     WHERE oc.laboratory_id=$1 AND oc.user_id=$2 AND oc.kind='lab_staff' AND oc.capture_duty='reception' AND oc.customer_id IS NULL AND cp.code=$3`, [config.labId, USERS.recepcion, customerCode])).rows[0];
   const dentist = (await owner.query('SELECT dentist_id FROM customer_dentists WHERE laboratory_id=$1 AND customer_id=$2 AND active ORDER BY dentist_id LIMIT 1', [config.labId, ctx.customer_id])).rows[0].dentist_id;
@@ -140,9 +140,23 @@ export async function capturarOrden(http, recepcion, {customerCode = 'CLN-001', 
   const cong = lineas.map((l, i) => ({client_work_key: l.client_work_key, work_id: porPosicion[i], work_revision: '1', category: l.category, catalog_item_id: l.catalog_item_id,
     catalog_item_version: l.catalog_item_version, quantity: l.quantity}));
   const demand = await demandSnapshot(owner, config, cong);
-  await owner.query("INSERT INTO business_events(laboratory_id,id,order_id,actor_id,operation_id,type,revision,schema_version,content) VALUES($1,$2,$3,$4,$5,'orden_enviada',1,'2',$6)",
-    [config.labId, randomUUID(), r.body.order_id, USERS.recepcion, r.key, {work_ids: porPosicion, demand, warehouse_id: await almacenPredeterminado(owner, config, {requerido: true}),
-      contract_version: '2', customer_id: ctx.customer_id, context_id: ctx.context_id}]);
+  // `limiteFixtureS`: solo para órdenes enormes (p. ej. 200 trabajos × 60 líneas). Este INSERT es preparación del fixture hecha por el
+  // dueño, no la conducta bajo prueba, y su disparador inventory_work_demand_on_event recalcula la demanda de cada trabajo releyendo
+  // el contenido completo del evento (coste cuadrático en CPU: ~3,5 s en un Mac, más en el runner de CI), así que el límite de 10 s
+  // de la conexión puede agotarse sin que haya fallo alguno del producto. Las lecturas y comandos de la API siguen con su límite.
+  const params = [config.labId, randomUUID(), r.body.order_id, USERS.recepcion, r.key, {work_ids: porPosicion, demand, warehouse_id: await almacenPredeterminado(owner, config, {requerido: true}),
+    contract_version: '2', customer_id: ctx.customer_id, context_id: ctx.context_id}];
+  const insertar = "INSERT INTO business_events(laboratory_id,id,order_id,actor_id,operation_id,type,revision,schema_version,content) VALUES($1,$2,$3,$4,$5,'orden_enviada',1,'2',$6)";
+  if (limiteFixtureS === null) await owner.query(insertar, params);
+  else {
+    const c = await owner.connect();
+    try {
+      await c.query('BEGIN');
+      await c.query(`SET LOCAL statement_timeout='${Number(limiteFixtureS)}s'`);
+      await c.query(insertar, params);
+      await c.query('COMMIT');
+    } catch (e) {await c.query('ROLLBACK'); throw e;} finally {c.release();}
+  }
   return {orderId: r.body.order_id, customerId: ctx.customer_id, contextId: ctx.context_id, workIds, operationId: r.key};
 }
 
@@ -191,7 +205,7 @@ export async function ordenAprobadaYReservada(http, runtime, {recepcion, coordin
   return o;
 }
 
-// DEC-5 (David, 2026-10-05): ver pagos y costos es el rol «Pagos y costos», que de fábrica solo tiene Recepción y el
+// DEC-5 (David, 2026-10-05): ver pagos y costos es el rol «Pagos y costos», que en la semilla de desarrollo solo tiene Recepción y el
 // administrador asigna por usuario. Las pruebas de funciones de pagos o costos con otro perfil se lo otorgan como lo haría el
 // administrador (comando real asignarRol) y se lo retiran al terminar; los valores de fábrica los prueba pagos-costos.test.js.
 export async function pagosYCostos(http, admin, users, miembro = true) {

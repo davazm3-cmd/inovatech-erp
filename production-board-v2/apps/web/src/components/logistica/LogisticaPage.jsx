@@ -54,7 +54,7 @@ const ICONS = {
 // `flowModel` se conserva en la firma (DashboardPage lo entrega) pero el flujo logístico lee sus propios datos reales.
 // Las pestañas visibles salen de lib/orderConfig.js (pestanaVisible, AUD-65): Caja, para quien custodia el efectivo o lo recibe en
 // Finanzas, el mismo criterio del servidor; son las reglas que consultan los botones de otros módulos que llevan a Logística.
-const LogisticaPage = ({ volver, quickNav }) => {
+const LogisticaCompleta = ({ volver, quickNav }) => {
   const { can } = useSession();
   const [tab, setTab] = useState('centro');
   const opciones = useApiQuery('/logistica/opciones');
@@ -189,6 +189,37 @@ const LogisticaPage = ({ volver, quickNav }) => {
       </div>
     </div>
   );
+};
+
+// LOG-03 (David, 2026-11-30 DV-1130-06 y 2026-12-01 P-3): quien solo tiene el rol «Mensajero» (logistica.mensajero, sin logistica.leer)
+// ve únicamente su ruta: ni centro, ni flujo, ni caja. Cada acción se vuelve a autorizar en el servidor, que limita todo a su ruta.
+const LogisticaMensajero = ({ volver }) => {
+  const ctx = useMemo(() => ({
+    opciones: null, permisos: { mensajero: true }, today: undefined, navegar: () => {}, cambio: () => {}, recargarOpciones: () => {},
+  }), []);
+  const regreso = volver?.('mensajero');
+  return (
+    <div className="flex min-h-0 flex-1 flex-col" data-testid="logistica-mensajero">
+      <Helmet><title>Mi ruta · LAB INOVATECH</title></Helmet>
+      <div className="flex shrink-0 flex-wrap items-center gap-3 border-b bg-card px-4 py-3 sm:px-6">
+        {regreso && (
+          <Button variant="ghost" size="sm" className="h-8 gap-1.5 px-2 text-muted-foreground" onClick={regreso.ir} data-testid="modulo-volver">
+            <ArrowLeft className="h-4 w-4" /> {regreso.etiqueta}
+          </Button>
+        )}
+        <div>
+          <h1 className="text-base font-bold tracking-tight">Mi ruta</h1>
+          <p className="text-[11px] text-muted-foreground">Tus paradas: confirma la entrega con evidencia, marca las no entregadas y registra el efectivo que cobras</p>
+        </div>
+      </div>
+      <LogisticaContext.Provider value={ctx}><Mensajero /></LogisticaContext.Provider>
+    </div>
+  );
+};
+
+const LogisticaPage = (props) => {
+  const { can } = useSession();
+  return can('logistica.leer') ? <LogisticaCompleta {...props} /> : <LogisticaMensajero {...props} />;
 };
 
 export default LogisticaPage;

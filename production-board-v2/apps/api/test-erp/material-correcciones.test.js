@@ -1,10 +1,10 @@
 import {test, before, after} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
-import pg from 'pg';
 import {owner, sesion, nuevaApp, cliente, config, ALMACEN_PRINCIPAL, emitirDemandaLegada} from './helpers.js';
 import {createDispatcher} from '../src/dispatcher.js';
 import {availabilitySql} from '../src/stock-availability.js';
+import {poolRuntime} from '../src/conexiones.js';
 
 // Material entregado al corregir o retirar trabajos y material en evaluación (migraciones 040 y 041; política aprobada por
 // David el 2026-10-04 y su autorización de construcción; docs/ERP-PENDIENTES.md §9 y §10), sobre PostgreSQL real con los
@@ -17,7 +17,7 @@ let lotes = 0;
 before(async () => {
   app = await nuevaApp();
   http = cliente(app);
-  runtime = new pg.Pool(config.db);
+  runtime = poolRuntime(config);
   for (const u of ['recepcion', 'coordinador', 'tecnico', 'almacen', 'admin', 'calidad']) S[u] = await sesion(u);
 });
 after(async () => {await criterios([]); await app.close(); await runtime.end(); await owner.end();});
@@ -443,7 +443,7 @@ test('costo histórico: corregir, evaluar o devolver no cambian el costo de la e
     lines: [{sku_id: sku.id, quantity: '5'}]});
   assert.equal(oc.status, 201, JSON.stringify(oc.body));
   const ocId = oc.body.purchase_order_id;
-  // AUD-03: el precio lo captura quien tiene el permiso de costos (Recepción, «Pagos y costos» de fábrica).
+  // AUD-03: el precio lo captura quien tiene el permiso de costos (Recepción, «Pagos y costos» en la semilla de desarrollo).
   oc = await http.post(S.recepcion, `/api/v1/inventario/compras/ordenes/${ocId}/precios`, {expected_revision: oc.body.revision, lines: [{line: 1, unit_cost: '9999.0000'}]});
   assert.equal(oc.status, 200, JSON.stringify(oc.body));
   oc = await http.post(S.admin, `/api/v1/inventario/compras/ordenes/${ocId}/aprobacion`, {expected_revision: oc.body.revision, note: 'Compra conforme (prueba)'});

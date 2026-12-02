@@ -10,6 +10,7 @@ import {entornoRecuperacion,contarFuentes,procesoDocker,pg,ownerDb,readMigration
 import {verificarFallbackUnidadesRestauradas} from './verificar-unidades-fallback.mjs';
 import {limpiarDestino} from './limpiar-destino.mjs';
 import {listaUnidades} from '../../../apps/api/src/modulos/produccion.js';
+import {dbConLaboratorio} from '../../../apps/api/src/conexiones.js';
 
 const {config,owner,container}=await entornoRecuperacion();
 const target=`innovatech_erp_local_test_rec_${randomBytes(6).toString('hex')}`;
@@ -50,7 +51,7 @@ try{
     assert.equal((await restored.query("SELECT fingerprint FROM unit_change_state WHERE id='unidades'")).rows[0].fingerprint,state,'Negativo no certifica estado');
   }finally{await restored.query('ALTER TABLE unit_changes ENABLE ALWAYS TRIGGER unit_changes_immutable');}
   const proof=await verificarFallbackUnidadesRestauradas(restored,destination,manifest);assert.equal(proof.automatic_recertification,false);
-  runtime=new pg.Client(destination.db);await runtime.connect();let producers=0;
+  runtime=new pg.Client(dbConLaboratorio(destination.db,destination.labId));await runtime.connect();let producers=0;
   const observed={query:async(...args)=>{if(typeof args[0]==='object'&&args[0]?.name?.startsWith('produccion-lista-unidades'))producers++;return runtime.query(...args);}};
   const stable=Object.freeze({...destination});
   await runtime.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');

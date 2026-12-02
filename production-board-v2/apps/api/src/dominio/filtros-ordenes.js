@@ -9,7 +9,7 @@ export function coincideOrden(o, q, today) {
   if (q.prioridad !== 'all' && o.priority !== q.prioridad) return false;
   if (q.dentista && o.dentist_id !== q.dentista) return false;
   if (q.cobranza !== 'all' && o.economy?.payment_status !== q.cobranza) return false;
-  if (q.clinica === 'independiente' && o.customer_kind === 'clinic') return false;
+  if (q.clinica === 'independiente' && o.customer_kind !== 'independent_dentist') return false;
   if (q.clinica && q.clinica !== 'independiente' && (o.customer_kind !== 'clinic' || o.customer_id !== q.clinica)) return false;
   if (q.solo_prioritarias && o.priority === 'normal') return false;
   if (q.solo_hoy && o.submitted_day !== today) return false;

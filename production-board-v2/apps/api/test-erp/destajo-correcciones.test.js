@@ -1,12 +1,12 @@
 import {test, before, after} from 'node:test';
 import assert from 'node:assert/strict';
-import pg from 'pg';
 import {owner, sesion, nuevaApp, cliente, capturarOrden, config, pagosYCostos, USERS} from './helpers.js';
 import {AMBITOS} from '../src/ajustes/destajo.js';
 import {evaluar, conMontos, periodo as cargarPeriodo, calcularPeriodo, enviarRevision, reabrirPeriodo, cancelarPeriodo, abrirPeriodo} from '../src/dominio/destajo.js';
 import * as nomina from '../src/dominio/destajo.js';
 import {runtimePrivilegeDrift} from '../src/database-identity.js';
 import {operacion} from '../src/semillas/_util.js';
+import {poolRuntime} from '../src/conexiones.js';
 
 // Etapa 3 C de la auditoría técnica del 2026-10-06 (migración 062), sobre PostgreSQL real:
 //  · H-08 (REQ-03): con pagar_parcial, un parcial sin unidades da 422 (o queda excluido) y 1 de 3 unidades paga 1/3;
@@ -32,7 +32,7 @@ before(async () => {
   http = cliente(app);
   for (const u of ['admin', 'coordinador', 'tecnico', 'finanzas', 'recepcion']) S[u] = await sesion(u);
   for (const code of ['EMP-01', 'EMP-02', 'EMP-05', 'EMP-06', 'EMP-07']) P[code] = await staff(code);
-  // Dos personas con «Pagos y costos» (Recepción de fábrica y Finanzas, como lo haría el administrador): los cuatro ojos.
+  // Dos personas con «Pagos y costos» (Recepción en la semilla de desarrollo y Finanzas, como lo haría el administrador): los cuatro ojos.
   await pagosYCostos(http, S.admin, CON_PAGOS);
 });
 after(async () => {await pagosYCostos(http, S.admin, CON_PAGOS, false); await app.close(); await owner.end();});
@@ -60,9 +60,9 @@ const detalleUnidad = async (u, who = S.recepcion) => {
   assert.equal(r.status, 200, JSON.stringify(r.body));
   return r.body;
 };
-const contenido = (extra = {}) => ({responsable_staff_id: P['EMP-01'], colaboradores: [], complejidad: null, evidencia: true, completitud: 'completa',
+const contenido = (extra = {}) => ({staff_id: P['EMP-01'], complejidad: null, evidencia: true, completitud: 'completa',
   tiempo_min: 30, marcas: [], motivo: 'Registro de prueba (062)', ...extra});
-const participacion = (extra = {}) => ({responsable_staff_id: P['EMP-01'], colaboradores: [], evidencia: true, completitud: 'completa', ...extra});
+const participacion = (extra = {}) => ({staff_id: P['EMP-01'], evidencia: true, completitud: 'completa', ...extra});
 async function guardarAjuste(scope, cambiar, motivo) {
   const cur = await http.get(S.admin, `/api/v1/configuracion/ajustes/${scope}`);
   assert.equal(cur.status, 200);
@@ -120,16 +120,16 @@ const ESCALA2 = /^-?\d+\.\d{2}00$/;
 
 // Configuración mínima del motor (pura, sin base): como el motor de destajo.test.js.
 const CFG = (estacion = {}) => ({porAmbito: {
-  'destajo.tarifas': [{revision: 1, payload: {vigente_desde: '2026-01-01', tarifas: [{estacion: 'diseno', linea: 'fija', nodo: null, responsable: '123.45', colaborador: null}]}}],
+  'destajo.tarifas': [{revision: 1, payload: {vigente_desde: '2026-01-01', tarifas: [{estacion: 'diseno', linea: 'fija', nodo: null, tarifa: '123.45'}]}}],
   'destajo.reglas_especialidad': [{revision: 1, payload: {vigente_desde: '2026-01-01', complejidad_por_defecto: 'simple', multiplicadores: {simple: '1', media: '1.15', alta: '1.3'},
-    porcentaje_colaborador_default: '30', por_linea: {}}}],
+    por_linea: {}}}],
   'destajo.ajustes': [{revision: 1, payload: {vigente_desde: '2026-01-01', reglas: [
-    {codigo: 'bono-alta', etiqueta: 'bono', descripcion: null, tipo: 'bono', condicion: 'prioridad_alta', porcentaje: '5.5', aplica_a: 'colaboradores', activo: true}]}}],
+    {codigo: 'retrabajo', etiqueta: 'retrabajo', descripcion: null, tipo: 'penalizacion', condicion: 'marca_penalizacion_retrabajo', porcentaje: '5.5', activo: true}]}}],
   'destajo.reglas_estacion': [{revision: 1, payload: {vigente_desde: '2026-01-01', evidencia: 'declarada', pagar_parcial: true, redondeo: 'centavo', tiempo_como_trabajo: false, ...estacion}}],
 }});
 const HECHO = {id: 'x', revision: 1, work_date: '2026-05-10', voided: false, visit_origin: null, evidence_declared: true, files: 0, completeness: 'completa', units_declared: false,
   station_code: 'diseno', station_label: 'Diseño', line_code: 'fija', line_label: 'Fija', node_code: 'diseno-cad', complexity: 'media', units: '3', priority: 'normal',
-  marks: [], visit_number: 1, responsible_staff_id: 'r', collaborators: []};
+  marks: [], visit_number: 1, responsible_staff_id: 'r'};
 
 test('H-08: con pagar_parcial, un parcial sin unidades da 422 (registro, corrección y base) o queda excluido; 1 de 3 unidades paga 1/3', async () => {
   await guardarAjuste('destajo.reglas_estacion', x => ({...x, pagar_parcial: true}), 'Prueba H-08: se paga el trabajo parcial');
@@ -163,7 +163,7 @@ test('H-08: con pagar_parcial, un parcial sin unidades da 422 (registro, correcc
     completa = (await detalleUnidad(u2)).visitas[0].participacion;
     assert.equal(completa.calculo.monto_estacion, '33.0000');
     // Un parcial ya declarado conserva sus unidades si la corrección no las trae.
-    r = await http.post(S.coordinador, corr, {expected_revision: completa.revision, ...contenido({completitud: 'parcial', marcas: ['bono_calidad'], motivo: 'Marca de calidad'})});
+    r = await http.post(S.coordinador, corr, {expected_revision: completa.revision, ...contenido({completitud: 'parcial', marcas: ['penalizacion_retrabajo'], motivo: 'Marca de calidad'})});
     assert.equal(r.status, 200, JSON.stringify(r.body));
     assert.equal((await detalleUnidad(u2)).visitas[0].participacion.unidades, '1.5000');
 
@@ -183,7 +183,7 @@ test('H-08: con pagar_parcial, un parcial sin unidades da 422 (registro, correcc
     });
 
     // Un parcial heredado (sin unidades declaradas, anterior a 062) queda excluido con su motivo, nunca pagado completo.
-    const c = await new pg.Pool(config.db).connect();
+    const c = await poolRuntime(config).connect();
     try {
       let e = evaluar({...HECHO, completeness: 'parcial', units_declared: false}, CFG());
       assert.deepEqual([e.outcome, e.reason], ['excluida', 'PARCIAL_SIN_UNIDADES']);
@@ -227,7 +227,7 @@ test('R20 (H-08): un parcial corregido a «completa» sin unidades se paga por l
     r = await http.post(S.coordinador, corr, {expected_revision: x.revision, ...contenido({completitud: 'parcial', unidades: '1.5', motivo: 'Vuelve a parcial (R20)'})});
     assert.equal(r.status, 200, JSON.stringify(r.body));
     x = (await detalleUnidad(u)).visitas[0].participacion;
-    r = await http.post(S.coordinador, corr, {expected_revision: x.revision, ...contenido({completitud: 'parcial', marcas: ['bono_calidad'], motivo: 'Solo la marca (R20)'})});
+    r = await http.post(S.coordinador, corr, {expected_revision: x.revision, ...contenido({completitud: 'parcial', marcas: ['penalizacion_retrabajo'], motivo: 'Solo la marca (R20)'})});
     assert.equal(r.status, 200, JSON.stringify(r.body));
     x = (await detalleUnidad(u)).visitas[0].participacion;
     assert.deepEqual(vista(x).slice(0, 3), ['parcial', '1.5000', true]);
@@ -283,7 +283,7 @@ test('R19 (AUD-08): una corrección de ubicación de dos o tres nodos no vuelve 
   const ruta = d => d.visitas.map(v => [v.nodo.ordinal, v.sin_destajo?.origen ?? null]);
   const resultados = d => d.visitas.map(v => v.participacion?.calculo?.resultado ?? (v.cuarentena ? 'cuarentena' : null));
   const corregirUbicacion = (u, toNode) => mover(u, 'regreso', {to_node: toNode, tipo: 'correccion-ubicacion', causa: 'La unidad seguía atrás (prueba R19)'});
-  const otra = participacion({responsable_staff_id: P['EMP-02']});
+  const otra = participacion({staff_id: P['EMP-02']});
   // La base no admite la participación de una visita sin destajo aunque el código fallara (062, guard_participation_visit).
   const insertarEnLaBase = visitaId => enTransaccion(owner, async c => {
     await assert.rejects(c.query(`INSERT INTO piecework_participations(laboratory_id,id,unit_id,order_id,work_id,line_id,route_id,route_version,node_ordinal,station_id,
@@ -308,7 +308,7 @@ test('R19 (AUD-08): una corrección de ubicación de dos o tres nodos no vuelve 
   assert.deepEqual([d.destajo.pagables, d.destajo.estimado], [3, '85.0000'], 'escaneo 22 + recepción 18 + diseño 45: recepción no cobra dos veces');
   assert.deepEqual([d.unidad.visitas_sin_destajo, d.unidad.visitas_sin_registro], [2, 0]);
   const intermedia = d.visitas[3];
-  const r = await http.post(S.coordinador, url, {visita_id: intermedia.visita_id, ...contenido({responsable_staff_id: P['EMP-02']})});
+  const r = await http.post(S.coordinador, url, {visita_id: intermedia.visita_id, ...contenido({staff_id: P['EMP-02']})});
   assert.deepEqual([r.status, r.body.code], [422, 'VISITA_SIN_DESTAJO']);
   await insertarEnLaBase(intermedia.visita_id);
 
@@ -388,7 +388,7 @@ test('H-27: el periodo siguiente no repite lo liquidado y la base impide liquida
 
   // El código falla (simulado con el rol del runtime): una corrida del periodo siguiente incluye como pagable lo ya liquidado y
   // se intenta aprobar. La base lo rechaza; la transacción se deshace.
-  const api = new pg.Pool(config.db);
+  const api = poolRuntime(config);
   try {
     await enTransaccion(api, async c => {
       const per = (await c.query('SELECT current_run FROM payroll_periods WHERE laboratory_id=$1 AND id=$2 FOR UPDATE', [lab, p2.id])).rows[0];
@@ -683,13 +683,13 @@ test('H-89 / AUD-16: «Sin redondeo» ya no se acepta y ningún importe a pagar 
   const cur = (await http.get(S.admin, '/api/v1/configuracion/ajustes/destajo.reglas_estacion')).body;
   const r = await http.post(S.admin, '/api/v1/configuracion/ajustes/destajo.reglas_estacion', {expected_revision: cur.revision, payload: {...cur.payload, redondeo: 'exacto'}, reason: 'prueba'});
   assert.deepEqual([r.status, r.body.code], [422, 'DATOS_INVALIDOS']);
-  // DAT-05 (R3): tarifa 123.45 × 1.15, colaborador al 33.3333 % con bono del 5.5 %: «exacto» daba 49.9252; ahora 49.93.
-  const h = {...HECHO, units: '1', priority: 'alta', collaborators: [{staff_id: 'c', percent: '33.3333'}]};
-  const c = await new pg.Pool(config.db).connect();
+  // DAT-05 (R3): tarifa 123.45 × 1.15 = 141.9675 con penalización del 5.5 % (retrabajo): «exacto» daba 134.1593; ahora 134.16.
+  const h = {...HECHO, units: '1', marks: ['penalizacion_retrabajo']};
+  const c = await poolRuntime(config).connect();
   try {
     let [e] = await conMontos(c, [evaluar(h, CFG({redondeo: 'exacto'}))]);
-    assert.deepEqual(e.lines.map(l => [l.role, l.rounding]), [['responsable', 'centavo'], ['colaborador', 'centavo']]);
-    assert.deepEqual([e.lines[1].gross, e.lines[1].amount], ['47.3225', '49.9300'], 'versión anterior con «exacto»: se paga al centavo');
+    assert.deepEqual(e.lines.map(l => l.rounding), ['centavo']);
+    assert.deepEqual([e.lines[0].gross, e.lines[0].amount], ['141.9675', '134.1600'], 'versión anterior con «exacto»: se paga al centavo');
     assert.ok(e.lines.every(l => ESCALA2.test(l.amount)), e.lines.map(l => l.amount).join(', '));
     for (const redondeo of ['centavo', 'entero', 'decena']) {
       [e] = await conMontos(c, [evaluar(h, CFG({redondeo}))]);
@@ -715,7 +715,7 @@ test('R31 (AUD-08, migración 063): la base solo admite un pago que nace vigente
   assert.equal((await leerPeriodo(p.id)).periodo.estado, 'aprobado', 'periodo aprobado con pagos pendientes');
   const op = (await owner.query('SELECT opened_by AS actor,opened_operation AS operacion FROM payroll_periods WHERE laboratory_id=$1 AND id=$2', [lab, p.id])).rows[0];
   const desde = await diaMas((await http.get(S.finanzas, '/api/v1/nomina/periodos')).body.ultimo_hasta, 400);
-  const api = new pg.Pool(config.db);
+  const api = poolRuntime(config);
   try {
     // El runtime conserva su INSERT de 025: un pago registrado ya reversado (con fecha futura, como el que devolvería un
     // periodo pagado a aprobado sin reverso real) no entra, ni uno con un solo dato del reverso.

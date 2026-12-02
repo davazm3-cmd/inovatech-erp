@@ -8,6 +8,8 @@ import assert from 'node:assert/strict';
 import pg from 'pg';
 import {chromium} from 'playwright';
 
+import {abrirVistaProduccion, BUSCAR_ORDENES} from './_produccion.mjs';
+import {abrirModulo} from './_modulos.mjs';
 const env = process.env;
 const DB = env.ERP_DB_NAME || '';
 if (!/^innovatech_erp_local_test_[a-z0-9_]{1,40}$/.test(DB)) {
@@ -53,7 +55,7 @@ const lectura = (page, path) => page.evaluate(async (p) => {
 }, path);
 const operaciones = async key => (await q('SELECT count(*)::int AS n FROM operations WHERE operation_id=$1', [key]))[0].n;
 async function irAProduccion(page) {
-  await page.getByRole('button', {name: 'Producción'}).first().click();
+  await abrirModulo(page, 'Producción');
   await page.waitForSelector('section[aria-label^="Estación"]');
 }
 // Completar desde el tablero; si la estación tiene material previsto, se completa sin registrar consumo.
@@ -64,7 +66,7 @@ async function completadaOConConsumo(page, code) {
   await page.waitForSelector(`text=${code} →`, {timeout: 15000});
 }
 async function abrirOrden(page, folio) {
-  await page.getByPlaceholder('Buscar orden, paciente o dentista…').fill(folio);
+  await page.getByPlaceholder(BUSCAR_ORDENES).fill(folio);
   await page.locator('table tbody tr').filter({hasText: folio}).first().click();
   await page.getByRole('dialog').filter({hasText: folio}).getByText('Progreso productivo').first().waitFor({timeout: 20000});
 }
@@ -86,7 +88,7 @@ test('A1 · participación desde el avance: sin destajo.registrar, 403 sin efect
       (SELECT count(*)::int FROM audit_entries a WHERE a.entity_id=pu.id) AS auditoria
     FROM production_units pu WHERE pu.id=$1`, [u.id]))[0];
   const [{id: responsable}] = await q("SELECT id FROM staff_members WHERE employee_code='EMP-01'");
-  const participacion = {responsable_staff_id: responsable, colaboradores: [], evidencia: false, completitud: 'completa'};
+  const participacion = {staff_id: responsable, evidencia: false, completitud: 'completa'};
 
   // Denegado: el técnico opera el flujo, pero no registra destajo.
   const tec = await login('tecnico');
@@ -116,8 +118,8 @@ test('A1 · participación desde el avance: sin destajo.registrar, 403 sin efect
   assert.equal((await huella()).participaciones, tras.participaciones + 1, 'una participación nueva');
   const [p] = await q('SELECT code FROM piecework_participations WHERE unit_id=$1 ORDER BY created_at DESC LIMIT 1', [u.id]);
   assert.ok(p, 'participación materializada');
-  await coord.page.getByRole('button', {name: 'Producción'}).first().click();
-  await coord.page.getByRole('button', {name: /^Destajo/}).first().click();
+  await abrirModulo(coord.page, 'Producción');
+  await abrirVistaProduccion(coord.page, 'destajo');
   await coord.page.getByTestId(`unidad-${u.code}`).click();
   await coord.page.getByTestId(`participacion-${p.code}`).waitFor({timeout: 15000});
   assert.deepEqual(coord.errores, []);
@@ -145,7 +147,7 @@ test('A2 · unidad abierta: con remanente solo cierra quien ajusta inventario (c
     FROM inventory_open_units ou WHERE ou.id=$1`, [id]))[0];
   const filaDe = (page, folio) => page.locator('tr').filter({hasText: folio});
   const pestanaUnidades = async page => {
-    await page.getByRole('button', {name: 'Inventarios'}).first().click();
+    await abrirModulo(page, 'Inventarios');
     await page.getByTestId('inv-tab-unidades').click();
   };
 

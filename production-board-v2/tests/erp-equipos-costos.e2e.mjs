@@ -10,6 +10,7 @@ import {randomUUID} from 'node:crypto';
 import pg from 'pg';
 import {chromium} from 'playwright';
 
+import {abrirModulo} from './_modulos.mjs';
 const env = process.env;
 const DB = env.ERP_DB_NAME || '';
 if (!/^innovatech_erp_local_test_[a-z0-9_]{1,40}$/.test(DB)) {
@@ -48,7 +49,7 @@ test('costos de mantenimiento: si la respuesta de una línea se pierde, reintent
     WHERE w.status IN ('abierta','en_proceso') ORDER BY w.created_at LIMIT 1`);
   assert.ok(orden, 'la semilla tiene una orden de mantenimiento abierta');
   const {context, page, errores} = await login('admin-lab');
-  await page.getByRole('button', {name: 'Equipos'}).first().click();
+  await abrirModulo(page, 'Equipos');
   await page.getByRole('tab', {name: /Mantenimiento/}).click();
   await page.getByPlaceholder('Buscar equipo…').fill(orden.equipo);
   await page.getByRole('button', {name: new RegExp(orden.equipo)}).first().click();

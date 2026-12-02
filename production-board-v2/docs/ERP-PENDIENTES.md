@@ -55,7 +55,7 @@ decisión y ningún defecto. El recuento completo está al inicio de `ERP-MATRIZ
 
 | Destino | Fichas |
 |---|---|
-| Decisiones prioritarias (§4) | DEC-1: RUT-01, RUT-02, RUT-03, RUT-04, RUT-05 y RUT-07 · DEC-2: CLI-01 a CLI-05 · DEC-3: DES-03, DES-07, DES-08 (a) y CAL-01 · DEC-4: EQU-01 a EQU-04 · DEC-5: DES-01, INT-02 y TRV-01 (a) |
+| Decisiones prioritarias (§4) | DEC-1: RUT-01, RUT-02, RUT-03, RUT-04, RUT-05 y RUT-07 · DEC-2: CLI-01 a CLI-05 · DEC-3: DES-03, DES-07, DES-08 (a) y CAL-01 · DEC-4: EQU-01 a EQU-04 · DEC-5: DES-01, INT-02 y TRV-01 (a) **Decidido por David el 2026-11-30, DV-1130-08 (docs/DECISIONES-DISCREPANCIAS-SPEC.md): un equipo bloqueado impide que entren piezas a su estación y un supervisor (`produccion.supervisar`) puede forzar el paso con un motivo en la bitácora; construido el 2026-12-01.** |
 | Decisiones posteriores | TRV-03, TRV-04, TRV-05 (retención y disociación), ORD-01, ORD-02 (P7: trabajo en curso), DES-06, DES-10, INV-02, FIN-01 (bloquear o no), FIN-03, FIN-04, FIN-13, INT-17, LOG-01, LOG-03, LOG-04, DEN-03 |
 | Defectos (no necesitan decisión) | DES-08 (b) → DEF-01 · INV-03 → DEF-02 · INT-20 → DEF-05 |
 | Implementación con comportamiento definido | CFG-01 → IMP-04 · ORD-02 (cambios administrativos de fechas, SPEC-02 v0.6) → IMP-02 · FIN-01 (el aviso que ya define el ajuste) → IMP-05 · LOG-17 → IMP-08 |
@@ -91,7 +91,7 @@ Orden: defectos, después funcionalidad requerida y al final decisiones. La evid
 | DEC-1 | Decisión | «Tipos de nodo opcional/condicional/paralelo/decisión» | Todos se recorren en secuencia | Pasos no realizados que quedan pagables; consumo ofrecido de material no usado; fechas sobrestimadas | §4 | Decidir (§4) |
 | DEC-2 | Decisión | «Detalle clínico» | Nadie del laboratorio lo ve; el CSV con nombre de paciente lo descarga cualquiera con `ordenes.leer` | Fabricación sin datos en el sistema y exposición masiva de nombres | §4 | Decidir (§4) |
 | DEC-3 | Decisión | «Participación desde el avance…», «Detalle por UP…», «No conformidades» | Las repeticiones se pagan completas (regla inactiva de ejemplo) y la imputabilidad es manual | Se puede pagar dos veces un error propio | §4 | Decidir (§4) |
-| DEC-4 | Decisión | «Bloqueo que impide avanzar UP en el tablero» | El bloqueo solo informa | Se trabaja con un equipo fuera de servicio sin aviso | §4 | Decidir (§4) |
+| DEC-4 | Decisión **construida (2026-12-01, rama feat/dec4-bloqueo-forzar)** | «Bloqueo que impide avanzar UP en el tablero» | Antes el bloqueo solo informaba; ahora impide la entrada (409 `ESTACION_BLOQUEADA`) en las estaciones configuradas como «Detiene» (ajuste por estación, migración 239; DV-1201-02) y `produccion.supervisar` fuerza con motivo | Se trabaja con un equipo fuera de servicio sin aviso | §4 | Decidir (§4) **Decidido por David el 2026-11-30, DV-1130-08 (docs/DECISIONES-DISCREPANCIAS-SPEC.md): un equipo bloqueado impide que entren piezas a su estación y un supervisor (`produccion.supervisar`) puede forzar el paso con un motivo en la bitácora; construido el 2026-12-01.** |
 | DEC-5 | Decisión | «Vista «mis participaciones» del técnico», «Productividad por estación y por empleado» | Decidida y construida el 2026-10-05 (§11.23): rol «Pagos y costos», de fábrica solo en Recepción; el administrador lo asigna por usuario | — | §4, §11.23 | Hecho; sigue abierta la vista del técnico (DES-01) |
 | TRV-05 | Decisión posterior | «Exportar» (retención y disociación) | Los ajustes de privacidad no se aplican (rotulados como pendientes) | Riesgo legal con datos reales | `apps/api/src/ajustes/base.js:80` | Criterio legal. La exportación con nombre de paciente entra en DEC-2 |
 | INV-02 | Decisión posterior | «Números de serie y artículos sin caducidad» (fila separada) | Todo lote exige vencimiento conocido (decisión confirmada 2026-09-27) | Si hay artículos no perecederos, habría que inventar fechas al recibirlos | `apps/api/migrations/016_material_reception.sql:2-5,36-43` | Preguntar si existen esos artículos; si existen, tipo «sin caducidad» explícito |
@@ -134,7 +134,7 @@ Pendientes menores (no materiales):
 | «Envío de OC por correo, aviso externo de recall, números de serie» (nombre anterior; hoy dos filas) | Series y artículos sin caducidad · correo de OC y recall externo | Pendiente de decisión (INV-02) · alcance por confirmar (E-13) |
 | «Detalle clínico» | Estructurado · texto libre · archivos clínicos · dónde se muestra · nombre del paciente | Pendiente de decisión: una sola decisión (DEC-2) que cubre CLI-01 a CLI-05 |
 | «Tipos de nodo opcional/condicional/paralelo/decisión» | Cuatro semánticas distintas + publicación | Pendiente de decisión (DEC-1, con siete conceptos a distinguir) |
-| «Bloqueo que impide avanzar UP en el tablero» | Efecto del bloqueo · alcance · quién reporta · excepción | Pendiente de decisión (DEC-4) |
+| «Bloqueo que impide avanzar UP en el tablero» | Efecto del bloqueo · alcance · quién reporta · excepción | Pendiente de decisión (DEC-4) **Decidido por David el 2026-11-30, DV-1130-08 (docs/DECISIONES-DISCREPANCIAS-SPEC.md): un equipo bloqueado impide que entren piezas a su estación y un supervisor (`produccion.supervisar`) puede forzar el paso con un motivo en la bitácora; construido el 2026-12-01.** |
 
 ## 4. Las 5 decisiones que conviene resolver primero
 
@@ -302,6 +302,8 @@ la rehace.
 - el diálogo de participación al completar una estación.
 
 ### DEC-4 · Qué hace un equipo bloqueado (EQU-01 a EQU-04)
+
+**Decidida por David el 2026-11-30 (DV-1130-08):** un equipo bloqueado impide que entren piezas a su estación, y un supervisor (`produccion.supervisar`) puede forzar el paso con un motivo que queda en la bitácora. Por construir.
 
 **Pregunta:** si una fresadora tiene una falla crítica y queda bloqueada, ¿el sistema impide que entren piezas a su
 estación, solo avisa o reduce la capacidad? ¿Quién reporta la falla y quién puede forzar o liberar?
@@ -1062,7 +1064,7 @@ decisiones prioritarias (§4). Lo que falta en cada una está en §10.7.
   - DEC-1: qué hace el motor con los pasos opcional, condicional, paralelo y decisión;
   - DEC-2: quién ve el detalle clínico y los archivos;
   - DEC-3: qué visitas de destajo se pagan;
-  - DEC-4: qué bloquea un equipo en falla;
+  - DEC-4: qué bloquea un equipo en falla; **Decidido por David el 2026-11-30, DV-1130-08 (docs/DECISIONES-DISCREPANCIAS-SPEC.md): un equipo bloqueado impide que entren piezas a su estación y un supervisor (`produccion.supervisar`) puede forzar el paso con un motivo en la bitácora; construido el 2026-12-01.**
   - DEC-5: quién ve la remuneración y los costos.
   Ninguna se tocó.
 
@@ -2833,7 +2835,8 @@ roles y las lecturas.
 - **Tarifas del destajo:** las edita Administración (`destajo.configurar`); quien tiene «Pagos y costos» las consulta. Se
   derivó de «Coordinación sin ver montos» y David lo confirmó el mismo día: «Las tarifas de destajo déjalas así». Quien tiene
   `configuracion.leer` (Dirección) las sigue viendo en solo lectura, como antes.
-- **Política de nómina:** de fábrica la edita Administración y la consulta Recepción. Finanzas la edita solo si tiene «Pagos y
+- **Política de nómina:** de fábrica la edita Administración y, desde D6 (David, 2026-11-10 y 2026-11-27: Dirección cambia la
+  política de nómina), también Dirección; la consulta Recepción. Finanzas la edita solo si tiene «Pagos y
   costos».
 - **Recepción:** ve Finanzas solo con Nómina productiva y la valuación del inventario, sin cuentas, cobranza ni rentabilidad.
   El panel lateral y el subtítulo muestran solo eso.
@@ -7114,3 +7117,92 @@ navegación dentro de Producción (anotados por el #209).
 - **Regla de David (PR #247).** Antes de la próxima jornada, `arrancar.sh` debe comprobar que `PG_INTERNO` es la base de
   «rendimiento»: por ejemplo, abortar si `RAILWAY_ENVIRONMENT_NAME` no es `rendimiento` o si `PG_INTERNO` no está en una lista
   permitida. No se construye todavía.
+
+### Inventario · el aviso de orden aprobada sin avance cuenta días hábiles (D-1, David, 2026-11-26) · PENDIENTE
+- **Qué falta.** El aviso de INV-12 (d), «Después de 1 día habil», hoy cuenta días naturales:
+  `inventario.reservas.dias_sin_avance` (`apps/api/src/ajustes/inventarios.js:58`) contra la fecha del laboratorio menos la
+  del último avance (`apps/api/src/dominio/reservas.js:130`).
+- **Regla de David.** Manda la respuesta del laboratorio (AGENTS.md): el aviso cuenta días hábiles, reusando el calendario
+  hábil que ya existe en Captura (`leerCalendarioCaptura`, `apps/api/src/dominio/captura-fechas.js`). En el mismo archivo
+  está `leerCalendarioPlazos`, que lee ese calendario sin lanzar error y ya se usa para contar atrasos en días hábiles; al
+  construir se elige cuál de las dos conviene. El aviso de LOG-07 (48 horas sin sábados ni domingos) usará el mismo
+  calendario.
+- **Cuándo.** Se construye en su propio PR cuando David lo diga. Fila en `docs/DECISIONES-DISCREPANCIAS-SPEC.md`
+  («manda el levantamiento»); respuesta en `docs/DECISIONES-RESPUESTAS-LABORATORIO-20261123.md` §1 y §3 (D-1).
+
+### Producción · rediseño de SPEC-PRODUCCION v1.0 (David, 2026-11-28) · PENDIENTE de verificar en el arnés
+- **Qué cambió (partes 1 a 5 de `feat/ui-produccion-v2`):**
+  - cuatro vistas y «Más»; se retiraron Restricciones (pasa a Capacidad), Detalle de orden, Eventos de flujo (pasa a
+    Historial), Supervisión de rutas, Estaciones y líneas (solo en Configuración › Estaciones y rutas) y Detalle de partida
+    (pasa al detalle de la unidad). Esto deja sin efecto las «13 pestañas» de H-45 y §13.14.6;
+  - «Restricción» como estación que frena se llama «cuello de botella» en Producción, Configuración, Inteligencia,
+    Finanzas, la barra ejecutiva y las recomendaciones. Las claves internas no cambian. Inventarios conserva «Restricción
+    vigente» de lotes (D-P10);
+  - la barra ejecutiva ya no tiene «Desplegar/Compactar» ni preferencia guardada (D-P14). Esto sustituye lo plegable de
+    AUD-101; en el teléfono sigue compacta (AUD-128);
+  - se retiraron `validateModel` y `model.validacion` (D-P14), la tendencia del cuello de botella de Inteligencia ›
+    Operacional (D-P13) y sus notas con fórmulas (D-P7). Por decisión de David (2026-11-28) D-P7 se extendió a Finanzas ›
+    Economía de flujo: sin la nota final ni las fórmulas de sus subtítulos; el cálculo no cambia.
+- **Pendiente:**
+  - las suites de navegador y de API ajustadas no se han corrido en el arnés: `rutas-browser`, `erp-browser`,
+    `erp-pantallas-aud53-55`, `erp-cierre`, `erp-lis30-listas`, `erp-uxresto-etapa6`, `erp-navegacion-etapa6`,
+    `erp-cierre-tanda11`, `erp-bloques`, `estimaciones-browser`, `instalacion`, `configuracion-browser` (f1-ambitos,
+    f2-estaciones, f2-roles, f2-equipos) y `apps/api/test-erp/rutas.test.js`. Las corre `verificador-navegador` antes
+    de fusionar en `dev`;
+  - las sondas de volumen P6 `dev/erp/volumen/p6-production-summary-after-write-probe.mjs` y
+    `p6-production-station-summary-probe.mjs` siguen llamando a `motor.validateModel` y comparando `model.validacion`.
+    No corren en el CI ni en ninguna suite; si se vuelven a usar, hay que quitarles esa comparación;
+  - RP-24 (puente de capacidad) espera PRO-67 del laboratorio.
+
+### Barras (PRO-04): mapa de lo construido y lo que espera respuesta (David, 2026-11-27) · EN CURSO
+Barras es el 4.º tipo de trabajo desde la 226 (categoría, especialidad, alcance de segmentos y «Días hábiles por tipo» sin
+valor de fábrica). Respuestas del laboratorio en `docs/DECISIONES-RESPUESTAS-LABORATORIO-20261123.md` §1 (BAR-01 a BAR-12).
+
+**Construido (rama `feat/barras-conceptos`):**
+- **Línea «Barras» en la instalación real (PRO-04).** `npm run instalar` la crea y una instalación existente la recibe al
+  actualizar (`apps/api/src/lineas-fabrica.js`, llamada desde `instalar.js` y `migrate.js`), una sola vez y sin reescribir una
+  línea «barras» que el laboratorio ya tenga, renombrada o desactivada. Sin rutas. Prueba: `tests/instalacion-lineas.e2e.mjs`.
+- **Conceptos All on X en Barras, en el catálogo real (fuera de Git, `_privado/portal-local/catalogo-base.mjs`).** La
+  categoría de un concepto no cambia (218), así que cada barra de Implante se sustituye por su concepto en Barras y el de
+  Implante se apaga (las órdenes que ya lo usan conservan su versión). Lo hace el script `ajustar-barras-20261127.mjs`, que
+  hoy solo corre en ensayo; se aplica con `--aplicar` y el OK de David. Lo que fijan:
+  - nombres por recorrido con metálico = titanio (BAR-02): «zirconio», «zirconio con refuerzo de titanio», «titanio con
+    acrílico» y «titanio con aditamentos de semiprecisión» (el resto del nombre es el de la lista de precios del 2026-10-30,
+    que decía «Barra metálica con aditamentos de semiprecisión y removible»; BAR-02 la describe como titanio + cromo +
+    acrílico);
+  - PF1 y PF2/PF3 como conceptos que elige el dentista al capturar (BAR-03);
+  - el provisional como opción con precio: cada barra de zirconio va en «provisional PMMA» o «provisional de resina impresa»
+    (donde la lista decía «Nylon»), cada una con el precio de la lista general (BAR-04);
+  - por concepto, marca y conexión de cada implante con política «aviso», y «Altura del pilar del implante» y «Diámetro del
+    pilar del implante» para las medidas del pilar (BAR-11). El laboratorio precisó el 2026-11-27 que se piden altura y
+    diámetro, así que el campo es «Diámetro» y ya no «ancho» (`docs/DECISIONES-RESPUESTAS-LABORATORIO-20261127.md`).
+
+**Espera respuesta (no se construye):**
+- **Rutas de Barras: SUP-23** (y BAR-13 para la prueba de CI). Cada paso de una ruta exige estación (`route_nodes.station_id`
+  NOT NULL) y publicar lo valida; no se les pone un área provisional (David, 2026-11-27). Hasta entonces, un concepto de Barras
+  sin ruta no se puede producir; por eso el script que apaga los de Implante sigue en ensayo.
+- **Las 8 áreas del laboratorio (SUP-10) no se cargan todavía:** esperan a que el laboratorio diga en qué área va cada paso
+  (SUP-23). Siguen las 10 cargadas de sus flujos (David, 2026-11-27).
+- **Plazo: BAR-16.** «Días hábiles por tipo» de Barras sigue sin valor de fábrica; los 2 + 2 + 3 días de BAR-10 se cargan
+  cuando el laboratorio diga si valen para todos los tipos de barra.
+- **Datos de la orden de una barra (BAR-11, 2026-11-27): por construir, con la propuesta de David pendiente.** El
+  laboratorio pide marca y conexión, pilar obligatorio con altura y diámetro (código de referencia «de ser posible»), color
+  y tipo de barra; el nombre del paciente se queda. Hoy marca, conexión y medidas del pilar quedan como «aviso». Falta la
+  validación al enviar, el código de referencia y el botón de dudas del dentista; David pidió la propuesta antes de
+  construir (2026-11-27).
+- **Cuándo se entrega el provisional: BAR-17.** El provisional va dentro del precio; no hay paso propio en ninguna ruta.
+- **Puente o barra con 4 implantes: BAR-15.** Hoy lo decide quien captura al elegir Implante o Barras.
+- **Pruebas sugeridas por concepto: BAR-07 y BAR-13.** La regla de BAR-07 (acrílico → prueba de dientes; zirconia →
+  prueba de resina) se liga a las rutas; el acabado con acrílico y zirconia a la vez no tiene respuesta.
+- **Material y componentes: REC-13** (recetas de consumo por producto).
+
+### API · nada avisa si el límite de 60 s por transacción no se aplicó (A3, David, 2026-11-28) · PENDIENTE
+- **Qué pasa hoy.** Cada conexión de la API pide `transaction_timeout` de 60 s al conectarse
+  (`apps/api/src/conexiones.js`).
+  - Si la petición falla, la API solo escribe la línea `pg-limite-transaccion` en su registro y sigue funcionando sin el
+    límite. Lo hace a propósito, para no tumbar todas las conexiones.
+  - Con una base anterior a PostgreSQL 17 lo omite sin aviso.
+  - Ninguna alerta lo señala. Es el detalle 5 de `revisor-seguridad` en el PR #260.
+- **Mientras tanto.** En cada pase a `main` se revisa el registro de la API en Railway: comprobación 11 de
+  `ERP-PRODUCCION.md`.
+- **Cuándo.** Con las alertas del registro de la API, o antes si David lo pide. No se construye todavía.

@@ -2,7 +2,7 @@ import {randomUUID} from 'node:crypto';
 import {z} from 'zod';
 import {uuid} from '../../contracts.js';
 import {receiptFrom, revision, shortText, optionalText, fail, audit, notify, guarded, marcarLeidoParaTodos} from '../../comun.js';
-import {OPERAR, CAJA, FINANZAS, idParam, ajuste, hoy, mensajeroValido, efectivoBloqueado, eventoEfectivo, efectivo, efectivoPositivo} from './base.js';
+import {OPERAR, CAJA, FINANZAS, idParam, ajuste, hoy, mensajeroValido, efectivoBloqueado, eventoEfectivo, efectivo, efectivoPositivo, saldoEsperadoDeOrden} from './base.js';
 import {calcularAlertas} from './lecturas.js';
 import {bloquearCuenta} from '../../dominio/finanzas.js';
 
@@ -29,7 +29,8 @@ export function registrarComandosCaja({command, config}) {
       if (body.order_id) {
         const orden = (await c.query(`SELECT o.customer_id,o.submitted_at,oa.cancelled_at FROM orders o
           JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(o.laboratory_id,o.id)
-          WHERE o.laboratory_id=$1 AND o.id=$2`, [config.labId, body.order_id])).rows[0];
+          WHERE o.laboratory_id=$1 AND o.id=$2 FOR SHARE OF oa`, [config.labId, body.order_id])).rows[0];
+        // A1 (auditoría a6d120d): la orden queda con bloqueo compartido: una cancelación simultánea espera o ya se ve aquí.
         if (!orden || orden.customer_id !== body.customer_id) fail(422, 'CLIENTE_DISTINTO', 'la orden no pertenece al cliente');
         if (orden.submitted_at === null || orden.cancelled_at !== null)
           fail(409, 'ORDEN_NO_OPERATIVA', 'un borrador o una orden cancelada no se puede asociar a nuevo efectivo');
@@ -39,8 +40,9 @@ export function registrarComandosCaja({command, config}) {
       }
       const id = randomUUID();
       const folio = (await c.query(`INSERT INTO logistics_cash_custody(laboratory_id,id,customer_id,order_id,shipment_id,courier_staff_id,amount,receipt_reference,note,
-        collected_at,recorded_by,operation_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,clock_timestamp(),$10,$11) RETURNING folio`, [config.labId, id, body.customer_id,
-        body.order_id ?? null, body.shipment_id ?? null, body.courier_staff_id, body.amount, body.receipt_reference ?? null, body.note, auth.user_id, key])).rows[0].folio;
+        collected_at,recorded_by,operation_id,expected_balance) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,clock_timestamp(),$10,$11,$12) RETURNING folio`, [config.labId, id, body.customer_id,
+        body.order_id ?? null, body.shipment_id ?? null, body.courier_staff_id, body.amount, body.receipt_reference ?? null, body.note, auth.user_id, key,
+        await saldoEsperadoDeOrden(c, config, body.order_id)])).rows[0].folio;
       await eventoEfectivo(c, config, {custodyId: id, type: 'registrado', amount: body.amount, note: body.note, actor: auth.user_id, operation: key});
       await audit(c, config, {actor: auth.user_id, operation: key, module: 'logistica', entity: 'efectivo', entityId: id, action: 'efectivo_registrado',
         data: {folio, amount: body.amount}});
@@ -179,8 +181,9 @@ export async function evaluarAlertasLogistica({client: c, config, auth, key, bit
   await ajuste(c, config, 'logistica.alertas');
   await c.query("SELECT pg_advisory_xact_lock(hashtext('logistica.alertas'))");
   const today = await hoy(c, config);
-  // La evaluación ve también las alertas de caja (el aviso va a su audiencia con permiso de caja).
-  const lectura = await calcularAlertas(c, config, {...auth, grants: [...auth.grants, {permission: 'logistica.caja', scope: 'laboratorio'}]});
+  // La evaluación ve también las alertas de caja y de operación (el aviso va a su audiencia con ese permiso; el de Resguardo sale a Logística y a la jefa de producción).
+  const lectura = await calcularAlertas(c, config, {...auth, grants: [...auth.grants, {permission: 'logistica.caja', scope: 'laboratorio'}, {permission: 'logistica.operar', scope: 'laboratorio'},
+    {permission: 'produccion.supervisar', scope: 'laboratorio'}]}, {evaluacion: true});
   const candidatas = lectura.alertas.filter(a => a.notificable);
   let n = 0;
   for (const a of candidatas) {

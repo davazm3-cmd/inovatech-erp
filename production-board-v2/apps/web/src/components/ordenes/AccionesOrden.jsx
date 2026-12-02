@@ -230,7 +230,7 @@ export function RevisarOrdenDialog({ order, open, onOpenChange, onDone }) {
                 </div>
                 {economia ? (
                   <div className="rounded-lg border px-3 py-2 text-xs">
-                    <p className="font-medium">{c.pricing?.price_source === 'cliente' ? 'Importe según la lista propia del cliente' : `Importe según la lista de precios del cliente${c.pricing?.segment_name ? ` · segmento ${c.pricing.segment_name}` : ''}`}</p>
+                    <p className="font-medium">{c.pricing?.price_source === 'cliente' ? 'Importe según la lista propia del cliente' : 'Importe según la lista de precios del cliente'}</p>
                     {(c.pricing?.lines || []).map((l, i) => (
                       <p key={`${l.work_id}:${i}`} className="mt-1 flex justify-between text-muted-foreground"><span>{l.display_name} × {l.quantity}</span><span className="font-mono">{l.line_amount != null ? formatCurrency(Number(l.line_amount)) : 'sin precio'}</span></p>
                     ))}

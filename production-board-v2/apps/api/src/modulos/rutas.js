@@ -269,7 +269,7 @@ export async function registrar({app, pool, config}) {
   // Estaciones con su uso (UP en curso, versiones publicadas), responsables posibles, sedes y la capacidad configurada
   // (produccion.capacidad, solo lectura aquí: se edita con /configuracion/ajustes/produccion.capacidad).
   read('/api/v1/produccion/estaciones', LEER, async (c, req, auth) => {
-    const stations = (await c.query(`SELECT s.id,s.code,s.label,s.description,s.kind,s.ordinal,s.on_board,s.active,s.revision::text AS revision,
+    const stations = (await c.query(`SELECT s.id,s.code,s.label,s.description,s.kind,s.ordinal,s.on_board,s.active,s.block_stops,s.revision::text AS revision,
       s.responsible_user_id,u.display_name AS responsible_name,s.site_id,si.code AS site_code,si.display_name AS site_name,
       (SELECT count(*) FROM production_units pu WHERE (pu.laboratory_id,pu.station_id)=(s.laboratory_id,s.id) AND pu.status IN ('en_flujo','lista'))::int AS units_here,
       (SELECT count(*) FROM production_units pu WHERE pu.laboratory_id=s.laboratory_id AND pu.status IN ('en_flujo','lista') AND pu.station_id<>s.id
@@ -340,22 +340,9 @@ export async function registrar({app, pool, config}) {
       routes, lines, puede_editar: puedeEditar(auth)};
   });
 
-  // Detalle de partida (UP): ruta congelada, avance por nodo desde los eventos, regresos, retrabajos y materiales.
-  read('/api/v1/produccion/rutas/partidas', LEER_PRODUCCION, async (c) => {
-    const items = (await c.query(`SELECT pu.id AS unit_id,pu.code,oa.folio,cv.display_name AS work_name,pr.id AS route_id,pr.code AS route_code,pr.name AS route_name,
-      pu.route_version,n.label AS node_label,s.label AS station_label,pu.status,pu.quality_status
-      FROM production_units pu JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(pu.laboratory_id,pu.order_id)
-      JOIN works w ON (w.laboratory_id,w.id)=(pu.laboratory_id,pu.work_id)
-      JOIN work_versions wv ON (wv.laboratory_id,wv.work_id,wv.work_revision)=(w.laboratory_id,w.id,w.work_revision)
-      JOIN catalog_item_versions cv ON (cv.laboratory_id,cv.item_id,cv.version)=(wv.laboratory_id,wv.catalog_item_id,wv.catalog_item_version)
-      JOIN production_routes pr ON (pr.laboratory_id,pr.id)=(pu.laboratory_id,pu.route_id)
-      JOIN route_nodes n ON (n.laboratory_id,n.route_id,n.version,n.ordinal)=(pu.laboratory_id,pu.route_id,pu.route_version,pu.node_ordinal)
-      JOIN stations s ON (s.laboratory_id,s.id)=(pu.laboratory_id,pu.station_id)
-      WHERE pu.laboratory_id=$1 AND pu.status IN ('en_flujo','lista') ORDER BY pu.unit_number`, [lab])).rows;
-    return {items};
-  });
-
-  read('/api/v1/produccion/rutas/partidas/:id', LEER_PRODUCCION, async (c, req) => {
+  // Detalle de una UP: ruta congelada, avance por nodo desde los eventos, regresos, retrabajos y materiales. Lo usa el detalle
+  // de la unidad del tablero (SPEC-PRODUCCION RP-14, D-P12 corregida por David el 2026-11-28).
+  const detalleUnidad = async (c, req) => {
     const {id} = parse(idParam, req.params);
     const unit = (await c.query(`SELECT pu.id AS unit_id,pu.code,oa.folio,pu.order_id,cv.display_name AS work_name,wv.quantity::text AS quantity,wv.unit,
       pu.route_id,pr.code AS route_code,pr.name AS route_name,pr.variant AS route_variant,pu.route_version,v.status AS version_status,
@@ -416,7 +403,8 @@ export async function registrar({app, pool, config}) {
     });
     const {work_id, catalog_item_id, catalog_item_version, ...u} = unit;
     return {unit: u, nodes: timeline, regresos, retrabajos: reworks, materials};
-  });
+  };
+  read('/api/v1/produccion/unidades/:id/detalle', LEER_PRODUCCION, detalleUnidad);
 
   // ═════════════════════════════════════════ ESTACIONES ═══════════════════════════════════════════
   const estacionReceipt = receiptFrom({operation_id: z.string(), station_id: z.string(), station_code: z.string(), revision: z.string()});
@@ -483,17 +471,18 @@ export async function registrar({app, pool, config}) {
   command('/api/v1/produccion/estaciones/:id', {
     name: 'guardarEstacion', params: idParam, permissions: CONFIGURAR,
     schema: z.strictObject({expected_revision: revision, label: texto(400).optional(), description: textoNulo(1000), kind: z.enum(TIPOS_ESTACION).optional(),
-      on_board: z.boolean().optional(), responsible_user_id: uuid.nullable().optional(), site_id: uuid.nullable().optional(), active: z.boolean().optional()}),
+      on_board: z.boolean().optional(), responsible_user_id: uuid.nullable().optional(), site_id: uuid.nullable().optional(), active: z.boolean().optional(),
+      block_stops: z.boolean().optional()}),
     receipt: estacionReceipt,
     execute: ({client: c, auth, key, params, body}) => conGuardas(async () => {
-      const s = (await c.query(`SELECT id,code,label,description,kind,on_board,responsible_user_id,site_id,active,revision::text AS revision
+      const s = (await c.query(`SELECT id,code,label,description,kind,on_board,responsible_user_id,site_id,active,block_stops,revision::text AS revision
         FROM stations WHERE laboratory_id=$1 AND id=$2 FOR UPDATE`, [lab, params.id])).rows[0];
       if (!s) fail(404, 'NO_ENCONTRADO', 'la estación no existe');
       if (s.revision !== body.expected_revision) fail(409, 'REVISION_CAMBIO', `la estación cambió (revisión vigente ${s.revision}); recarga antes de guardar`);
       const nuevo = {
         label: body.label === undefined ? undefined : etiqueta(body.label, {campo: 'el nombre de la estación', max: 80}),
         description: opcional(body.description, {campo: 'la descripción', max: 200}),
-        kind: body.kind, on_board: body.on_board, responsible_user_id: body.responsible_user_id, site_id: body.site_id, active: body.active,
+        kind: body.kind, on_board: body.on_board, responsible_user_id: body.responsible_user_id, site_id: body.site_id, active: body.active, block_stops: body.block_stops,
       };
       const cambios = Object.fromEntries(Object.entries(nuevo).filter(([k, v]) => cambio(s[k], v)).map(([k, v]) => [k, [s[k], v]]));
       if (!Object.keys(cambios).length) return {status: 200, result: {operation_id: key, station_id: s.id, station_code: s.code, revision: s.revision}};
@@ -512,10 +501,11 @@ export async function registrar({app, pool, config}) {
         const otra = (await c.query('SELECT label FROM stations WHERE laboratory_id=$1 AND kind=$2 AND active AND id<>$3', [lab, kind, s.id])).rows[0];
         if (otra) fail(409, kind === 'calidad' ? 'ESTACION_CALIDAD_UNICA' : 'ESTACION_ENTREGA_UNICA', `ya existe la estación activa de ${kind} «${otra.label}»; solo puede haber una`);
       }
-      const r = (await c.query(`UPDATE stations SET label=$3,description=$4,kind=$5,on_board=$6,responsible_user_id=$7,site_id=$8,active=$9,revision=revision+1
+      const r = (await c.query(`UPDATE stations SET label=$3,description=$4,kind=$5,on_board=$6,responsible_user_id=$7,site_id=$8,active=$9,block_stops=$10,revision=revision+1
         WHERE laboratory_id=$1 AND id=$2 RETURNING revision::text AS revision`, [lab, s.id,
         nuevo.label ?? s.label, nuevo.description === undefined ? s.description : nuevo.description, kind, nuevo.on_board ?? s.on_board,
-        nuevo.responsible_user_id === undefined ? s.responsible_user_id : nuevo.responsible_user_id, nuevo.site_id === undefined ? s.site_id : nuevo.site_id, active])).rows[0];
+        nuevo.responsible_user_id === undefined ? s.responsible_user_id : nuevo.responsible_user_id, nuevo.site_id === undefined ? s.site_id : nuevo.site_id, active,
+        nuevo.block_stops ?? s.block_stops])).rows[0];
       await audit(c, config, {actor: auth.user_id, operation: key, module: MODULO, entity: 'estacion', entityId: s.id,
         action: cambios.active ? (active ? 'estacion_activada' : 'estacion_desactivada') : 'estacion_guardada', data: {code: s.code, cambios}});
       return {status: 200, result: {operation_id: key, station_id: s.id, station_code: s.code, revision: r.revision}};

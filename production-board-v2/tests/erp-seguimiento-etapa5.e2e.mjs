@@ -1,8 +1,8 @@
 // Seguimiento de la etapa 5 (decisiones de David del 2026-10-08), en el navegador (perfil erp), con inicio de sesión real en Keycloak:
 //  · AUD-103 y AUD-104: Calidad rehace desde su no conformidad una unidad lista que está en un bulto abierto, sin supervisión de
 //    producción; el acuse dice de qué envío salió y Logística la ve salir en la cadena de custodia del bulto («Partida retirada», con
-//    el motivo). Sin no conformidad, el diálogo de «Crear retrabajo» avisa que la unidad lista se rehace desde su no conformidad y no
-//    deja enviar.
+//    el motivo). Sin no conformidad, desde CX-04 (2026-11-30) Calidad ya no ve «Crear retrabajo» en Retrabajos: lo
+//    crea quien tiene produccion.supervisar.
 //  · AUD-105: «Regresar a revisión» deja el aviso «Orden … regresada a revisión», con el motivo, en el panel de quien revisa órdenes.
 //  · AUD-106: la clínica ve «Devuelta» y «Aceptada» (no «Por aceptar») en el detalle de /ordenes y en la vista previa del portal.
 // MODIFICA datos: captura, devuelve, aprueba, incorpora, libera, consolida y empaca con los comandos reales (app en proceso sobre la
@@ -14,6 +14,8 @@ import {test, before, after} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {chromium, firefox} from 'playwright';
+import {abrirModulo} from './_modulos.mjs';
+import {abrirVistaProduccion} from './_produccion.mjs';
 import {nuevaApp, cliente, sesion, capturarOrden, aprobarOrden, owner, config} from '../apps/api/test-erp/helpers.js';
 import {clinicaNueva} from '../apps/api/test-erp/vencidos-comun.js';
 
@@ -124,17 +126,18 @@ async function login(usuario) {
   return {context, page, errores};
 }
 const captura = async (page, nombre) => {if (CAPTURAS) {await page.waitForTimeout(500); await page.screenshot({path: `${CAPTURAS}/${process.env.NAVEGADOR ?? 'chromium'}-${nombre}.png`});}};
-async function produccion(page, pestana) {
+// `vista`: id de la vista de Producción (SPEC-PRODUCCION RP-01: No conformidades y Retrabajos son pestañas de Calidad).
+async function produccion(page, vista) {
   await page.waitForSelector('[data-testid="aviso-entorno"]', {timeout: 30000});
-  await page.getByRole('button', {name: 'Producción'}).first().click();
+  await abrirModulo(page, 'Producción');
   await page.waitForSelector('section[aria-label^="Estación"]');
-  await page.getByRole('button', {name: pestana}).first().click();
+  await abrirVistaProduccion(page, vista);
 }
 
 test('AUD-103 y AUD-104: Calidad rehace desde su no conformidad una unidad lista en un bulto abierto; sale del envío y Logística la ve salir', async () => {
   const u = O.bulto.units[0];
   const cal = await login('calidad');
-  await produccion(cal.page, /^No conformidades/);
+  await produccion(cal.page, 'no-conformidades');
   await cal.page.getByPlaceholder('Buscar por NC, orden, UP o descripción…').fill(O.bulto.nc.nc_code);
   await cal.page.getByRole('button', {name: `Acciones para ${O.bulto.nc.nc_code}`}).click();
   await cal.page.getByRole('menuitem', {name: 'Crear retrabajo…'}).click();
@@ -156,7 +159,7 @@ test('AUD-103 y AUD-104: Calidad rehace desde su no conformidad una unidad lista
   // Logística: en la cadena de custodia del folio, el bulto muestra «Partida retirada» con la unidad, a dónde regresó y el motivo.
   const log = await login('logistica');
   await log.page.waitForSelector('[data-testid="aviso-entorno"]', {timeout: 30000});
-  await log.page.getByRole('navigation', {name: 'Módulos principales'}).getByRole('button', {name: 'Logística', exact: true}).click();
+  await abrirModulo(log.page, 'Logística');
   await log.page.getByTestId('tab-custodia').click();
   await log.page.getByTestId('custodia-buscar').fill(O.bulto.folio);
   const cadena = log.page.getByTestId(`cadena-${O.bulto.folio}`);
@@ -171,23 +174,13 @@ test('AUD-103 y AUD-104: Calidad rehace desde su no conformidad una unidad lista
   await log.context.close();
 });
 
-test('AUD-103 (negativo): sin no conformidad, «Crear retrabajo» sobre una unidad lista avisa y no deja enviar a Calidad', async () => {
+test('AUD-103 (negativo) y CX-04: sin no conformidad, Calidad no ve «Crear retrabajo» en Retrabajos; la unidad lista sigue lista', async () => {
   const u = O.sinNc.units[0];
   const cal = await login('calidad');
-  await produccion(cal.page, /^Retrabajos/);
-  await cal.page.getByRole('button', {name: 'Crear retrabajo'}).first().click();
-  const dialogo = cal.page.getByRole('dialog').filter({hasText: 'Crear retrabajo'});
-  await dialogo.waitFor();
-  await dialogo.getByRole('combobox').first().click();
-  await cal.page.getByRole('option').filter({hasText: u.code}).first().click();
-  await dialogo.getByRole('combobox').nth(2).click();
-  await cal.page.getByRole('option').first().click();
-  await dialogo.getByPlaceholder('Qué se debe corregir').fill('Rehacer sin no conformidad (recorrido)');
-  const aviso = dialogo.getByTestId('retrabajo-lista-sin-nc');
-  await aviso.waitFor({timeout: 10000});
-  assert.match(await aviso.innerText(), /se rehace desde su no conformidad \(Producción › No conformidades › Acciones › Crear retrabajo…/);
-  assert.equal(await dialogo.getByRole('button', {name: 'Crear retrabajo'}).isDisabled(), true);
-  await captura(cal.page, 'aud103-sin-nc-aviso');
+  await produccion(cal.page, 'retrabajos');
+  await cal.page.getByRole('textbox', {name: 'Buscar retrabajos'}).waitFor();
+  assert.equal(await cal.page.getByRole('button', {name: 'Crear retrabajo', exact: true}).count(), 0, 'sin produccion.supervisar no hay retrabajo sin NC');
+  await captura(cal.page, 'aud103-sin-nc-oculto');
   assert.equal((await unidad(u.id)).status, 'lista');
   assert.deepEqual(cal.errores, []);
   await cal.context.close();
@@ -226,7 +219,7 @@ test('AUD-106: la clínica ve «Devuelta» y «Aceptada» en el detalle de /orde
 test('AUD-106: la vista previa del portal en Dentistas separa «Devuelta», «Aceptada» y «Por aceptar»', async () => {
   const s = await login('direccion');
   await s.page.waitForSelector('[data-testid="aviso-entorno"]', {timeout: 30000});
-  await s.page.getByRole('button', {name: 'Dentistas'}).first().click();
+  await abrirModulo(s.page, 'Dentistas');
   await s.page.getByRole('tablist').first().getByRole('tab', {name: /^Clínicas/}).click();
   await s.page.getByLabel('Buscar clínica').fill(O.cli.code);
   const tarjeta = s.page.getByRole('button', {name: `Abrir ficha de ${O.cli.nombre}`});

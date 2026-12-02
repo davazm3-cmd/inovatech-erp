@@ -35,7 +35,8 @@ const codigoEquipo = z.string().trim().toUpperCase().regex(/^[A-Z0-9][A-Z0-9-]{1
 const checklistItem = z.strictObject({id: z.string().regex(/^[a-z0-9][a-z0-9_-]{0,39}$/), label: z.string().trim().min(1).max(200)});
 const checklist = z.array(checklistItem).max(40).refine(v => new Set(v.map(i => i.id)).size === v.length, 'ids de checklist repetidos');
 const severidad = z.enum(['alta', 'media', 'baja']);
-const lineaSchema = z.strictObject({concept: z.enum(['refaccion', 'mano_obra', 'servicio_externo', 'otro']), description: shortText(200),
+// CX-06 (N6/COM, David, 2026-11-28): sin «servicio externo»: todo mantenimiento va con distribuidor o fabricante; se captura como «otro».
+const lineaSchema = z.strictObject({concept: z.enum(['refaccion', 'mano_obra', 'otro']), description: shortText(200),
   quantity: quantity.refine(v => /[1-9]/.test(v), 'cantidad no positiva').nullable().optional().default(null), amount: importe.nullable().optional().default(null)})
   .refine(v => v.concept === 'refaccion' || v.amount !== null, 'los conceptos distintos de refacción exigen importe');
 
@@ -449,7 +450,7 @@ export async function registrar({app, pool, config}) {
   read('/api/v1/equipos/bloqueos', LEER, async (c, req, auth) => {
     const q = parse(z.strictObject({estado: z.enum(['activo', 'programado', 'vencido', 'liberado']).optional(), equipo_id: uuid.optional()}), req.query ?? {});
     const items = (await c.query(`SELECT * FROM (SELECT b.id,b.code,b.equipment_id,e.code AS equipment_code,e.name AS equipment_name,e.type_code,e.site_id AS equipment_site_id,
-      si.code AS equipment_site_code,b.station_id,st.code AS station_code,st.label AS station_label,b.work_order_id,w.code AS work_order_code,w.status AS work_order_status,
+      si.code AS equipment_site_code,b.station_id,st.code AS station_code,st.label AS station_label,st.block_stops AS station_block_stops,b.work_order_id,w.code AS work_order_code,w.status AS work_order_status,
       w.revision::text AS work_order_revision,b.reason,rp.display_name AS reported_by,${isoText('b.starts_at')} AS starts_at,${isoText('b.ends_at')} AS ends_at,
       ${isoText('b.released_at')} AS released_at,ur.display_name AS released_by,b.release_note,${isoText('b.created_at')} AS created_at,uc.display_name AS created_by,
       b.revision::text AS revision,CASE WHEN b.released_at IS NOT NULL THEN 'liberado' WHEN b.starts_at>clock_timestamp() THEN 'programado'
@@ -959,7 +960,8 @@ export async function registrar({app, pool, config}) {
       .refine(v => v.kind === 'registro' || v.note, 'un ajuste exige motivo'),
     receipt: receiptFrom({operation_id: z.string(), usage_id: z.string(), avisos: z.string()}),
     execute: async ({client: c, auth, key, params, body}) => {
-      const e = (await c.query('SELECT id,code,retired_at FROM equipment WHERE laboratory_id=$1 AND id=$2', [lab, params.id])).rows[0];
+      // A1 (auditoría a6d120d): el equipo con bloqueo compartido; una baja simultánea espera o ya se ve aquí.
+      const e = (await c.query('SELECT id,code,retired_at FROM equipment WHERE laboratory_id=$1 AND id=$2 FOR SHARE', [lab, params.id])).rows[0];
       if (!e) fail(404, 'NO_ENCONTRADO');
       enServicio(e);
       const today = await labToday(c, config);

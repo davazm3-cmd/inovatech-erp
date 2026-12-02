@@ -17,6 +17,8 @@ Captura de orden en `docs/specs/`; convenciones técnicas en `production-board-v
 - Sin autoservicio de laboratorios, selector entre laboratorios ni suscripciones de plataforma.
 - Las respuestas del laboratorio y de David en `docs/DECISIONES-RESPUESTAS-LABORATORIO-*.md` prevalecen: lo que las
   contradiga en SPEC, código, semillas o pruebas se modifica; sus puntos «Decide David» esperan su respuesta.
+- Carga de lo que manda el laboratorio (David, 2026-11-27): «Toda la información que mande el laboratorio se carga al ERP. "Arrancar en blanco" solo significa no migrar su historial de trabajos ni lo que el propio laboratorio diga que no es confiable (por ejemplo, los saldos de ARR-01 y ARR-02). Lo que el laboratorio manda, lo manda porque confía en que es fidedigno, y se carga.» El plan de carga vive en
+  `production-board-v2/docs/ERP-CARGA-LABORATORIO.md`.
 - Precedencia: levantamiento y decisiones del laboratorio, después la SPEC, después el código. El levantamiento vive en
   Notion; dentro del repositorio son las decisiones anotadas: `docs/DECISIONES-RESPUESTAS-LABORATORIO-*.md` y
   `docs/DECISIONES-DISCREPANCIAS-SPEC.md`, que tiene la misma autoridad.
@@ -31,7 +33,7 @@ Captura de orden en `docs/specs/`; convenciones técnicas en `production-board-v
   contesta un pendiente: la respuesta va al archivo de decisiones del laboratorio, su fila de
   `docs/PREGUNTAS-LABORATORIO.md` pasa a «Ya resuelto» con su referencia, se agrega la fila en el archivo de
   discrepancias, y la SPEC y el código se ajustan en un PR.
-- `docs/PREGUNTAS-LABORATORIO.md` es el registro único de preguntas al laboratorio: ninguna pregunta nueva sin fila ahí; los cuestionarios web se generan desde ese archivo.
+- `docs/PREGUNTAS-LABORATORIO.md` es el registro único de preguntas al laboratorio: ninguna pregunta nueva sin fila ahí; los cuestionarios web se generan desde ese archivo. Lo que el laboratorio escribió en el comentario o en los incisos prevalece sobre la letra que eligió (David, 2026-11-26). Si la letra contradice lo escrito, manda lo escrito y no se abre una duda nueva. Solo se abre una duda cuando lo escrito no contesta lo que se preguntó o le falta un dato. Las dudas abiertas las contesta el laboratorio, nadie más (David, 2026-11-26). Ninguna sesión las resuelve por su cuenta ni toma la opción «propuesta» como respuesta. Lo que depende de ellas no se construye: queda como «espera respuesta» o como configuración sin valor de fábrica. Cuando el laboratorio conteste, su respuesta pasa al repo con el procedimiento de AGENTS.md antes de construir nada, y manda sobre la SPEC, el código, las semillas y las pruebas.
 - No crear reglas fiscales, comerciales ni clínicas sin información confirmada por el laboratorio: lo que falta queda
   como configuración sin valor de fábrica o como decisión pendiente.
 - Nunca versionar datos reales, credenciales ni `.env`. Desarrollo y pruebas usan datos de ejemplo.
@@ -73,9 +75,15 @@ Captura de orden en `docs/specs/`; convenciones técnicas en `production-board-v
   de David.
 - Antes de abrir cada PR de `dev` a `main` se corre a mano el CI completo, con API y navegador, sobre `dev` (David,
   2026-11-21): `gh workflow run ci.yml --ref dev -f navegador=true`. El PR enlaza esa corrida, o la evidencia
-  combinada que se describe abajo. Como máximo un PR de `dev` a `main` por día, en hora de México (David,
-  2026-11-26). Un segundo pase el mismo día solo va con el OK explícito de David para ese pase; antes de pedirlo, la
-  sesión le recuerda que una corrida completa ronda los 160 minutos de GitHub (medido el 2026-11-25).
+  combinada que se describe abajo. Una corrida completa en verde sobre la rama de un PR vale como «CI completo sobre
+  `dev`» si, después de fusionarlo, `git rev-parse origin/dev^{tree}` es igual al árbol del commit probado. También vale
+  si entre el commit probado y `origin/dev` solo cambiaron archivos `.md` (`git diff --name-only <commit probado>
+  origin/dev`), ninguno bajo `.github/`, `.githooks/`, `.claude/hooks/` ni `production-board-v2/apps/api/migrations/`,
+  y el job barato de cada PR que los trajo salió en verde. Si cambió cualquier otro archivo, no vale y se corre la
+  completa. El PR a `main` muestra los dos árboles o esa lista de archivos (David, 2026-11-26). Como máximo un PR de
+  `dev` a `main` por día, en hora de México (David, 2026-11-26). Un segundo pase el mismo día solo va con el OK
+  explícito de David para ese pase; antes de pedirlo, la sesión le recuerda que una corrida completa ronda los 160
+  minutos de GitHub (medido el 2026-11-25).
   Tras un rojo en el CI completo (David, 2026-11-26):
   1. Antes de lanzar otra corrida, se lee el registro del job que falló y se dice si el fallo parece intermitente
      (tiempos, infraestructura, no se reproduce) o real.

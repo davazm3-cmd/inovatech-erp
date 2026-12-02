@@ -15,7 +15,7 @@
 //    reconstruye como si hubiera una marca. En la copia anual la ventana de 30 días se cruza cada ≈12 s en horario
 //    activo, así que sin esto el primer lector de cada oleada volvía a producir («expired»).
 import pg from 'pg';
-import {vigilarConexiones} from './conexiones.js';
+import {vigilarConexiones,dbConLaboratorio} from './conexiones.js';
 import {crearLecturaTablero} from './dominio/tablero-produccion.js';
 
 const registrarError=(where,e)=>console.error(JSON.stringify({level:'error',where,code:e?.code??null,message:String(e?.message??e).slice(0,300)}));
@@ -24,7 +24,7 @@ export function crearRefrescadorTablero(config,{cambios,registrar=registrarError
   if(!cambios||typeof cambios.suscribir!=='function')throw new TypeError('El refrescador necesita el emisor de cambios');
   // Conexión propia, vigilada y persistente (sin cierre por inactividad): un corte de red no tumba el proceso y el
   // primer refresco no paga una conexión nueva.
-  const pool=vigilarConexiones(new pg.Pool({...config.db,max:1,min:1,idleTimeoutMillis:0,keepAlive:true}));
+  const pool=vigilarConexiones(new pg.Pool({...dbConLaboratorio(config.db,config.labId),max:1,min:1,idleTimeoutMillis:0,keepAlive:true}));
   const lectura=crearLecturaTablero(config);
   const contadores={reservas:0,confirmadas:0,refrescos:0,agrupados:0,fallidos:0,cancelaciones:0,fronteras:0,fronteras_programadas:0};
   let enCurso=null,pendiente=false,detenido=true,baja=null,bajaVigencias=null,confirmadasSinCubrir=0;

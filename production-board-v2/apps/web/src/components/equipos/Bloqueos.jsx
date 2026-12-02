@@ -113,6 +113,11 @@ const Bloqueos = () => {
                             <span className="font-semibold">Resolución: </span>{b.release_note}{b.released_by && <span className="opacity-70"> · {b.released_by}</span>}
                           </div>
                         )}
+                        {vigente && b.station_id && b.station_block_stops == null && (
+                          <p className="mt-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] text-amber-800" data-testid="bloqueo-sin-elegir">
+                            Falta elegir si el bloqueo detiene esta estación (Configuración › Estaciones). Mientras tanto no detiene.
+                          </p>
+                        )}
                         {vigente && b.station_id && (
                           <div className="mt-3 rounded-lg border border-orange-200 bg-orange-50 p-3">
                             <p className="flex items-center gap-1.5 text-[11px] font-semibold text-orange-800">
@@ -158,7 +163,7 @@ const Bloqueos = () => {
               })}
             </div>
             <p className="mt-4 flex items-center justify-center gap-1.5 text-center text-[11px] text-muted-foreground">
-              <Info className="h-3.5 w-3.5" /> El bloqueo es informativo: el tablero de Producción todavía no impide avanzar unidades en una estación bloqueada.
+              <Info className="h-3.5 w-3.5" /> Cada estación elige en Configuración si el bloqueo la detiene (un supervisor puede forzar con motivo) o solo avisa.
             </p>
           </div>
         )}

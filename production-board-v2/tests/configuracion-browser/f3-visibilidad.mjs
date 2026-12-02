@@ -1,9 +1,10 @@
 // Fase 3 · visibilidad del módulo por permisos (sin ampliar permisos): coordinador, finanzas, almacén, dirección y técnico.
 // Respuesta 42 (2026-10-22): Dirección = Administración (edita, 18 categorías); la solo lectura usa Técnico + rol sintético.
-// DEC-5 (David, 2026-10-05): las tarifas y la nómina las ve «Pagos y costos» (de fábrica, Recepción). Coordinación ya no las
+// DEC-5 (David, 2026-10-05): las tarifas y la nómina las ve «Pagos y costos» (en la semilla de desarrollo, Recepción). Coordinación ya no las
 // ve; Finanzas las ve solo cuando el administrador le da el rol (paso 2).
 import assert from 'node:assert/strict';
 import { chromium, abrir, irA, shot, sql, altaLectura, bajaLectura } from './pw.mjs';
+import { abrirModulo, tieneModulo } from '../_modulos.mjs';
 const sufijo = Date.now().toString(36).slice(-5);
 const browser = await chromium.launch({ headless: true });
 const ok = (m) => console.log(`✔ ${m}`);
@@ -12,7 +13,7 @@ const vigente = (scope) => sql(`SELECT v.revision||' | '||v.actor_id||' | '||v.r
 const payload = (scope) => JSON.parse(sql(`SELECT v.payload::text FROM settings_current s JOIN settings_versions v USING (laboratory_id,scope,revision) WHERE s.scope='${scope}'`));
 async function entrar(usuario) {
   const s = await abrir(browser, usuario);
-  await s.page.getByRole('button', { name: 'Configuración', exact: true }).click();
+  await abrirModulo(s.page, 'Configuración');
   await s.page.getByRole('navigation', { name: 'Categorías de configuración' }).getByRole('button').first().waitFor();
   await s.page.waitForFunction(() => !document.body.textContent.includes('Cargando las secciones de tu perfil'));
   const nav = await s.page.getByRole('navigation', { name: 'Categorías de configuración' }).getByRole('button').allInnerTexts();
@@ -142,7 +143,7 @@ try {
   // 5. Técnico (sin permisos de configuración): el módulo no aparece.
   {
     const { page, context } = await abrir(browser, 'tecnico');
-    assert.equal(await page.getByRole('button', { name: 'Configuración', exact: true }).count(), 0);
+    assert.equal(await tieneModulo(page, 'Configuración'), false);
     ok('técnico: sin el módulo Configuración (Mi cuenta sigue en el menú de cuenta)');
     await context.close();
   }

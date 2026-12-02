@@ -20,8 +20,8 @@ import { etiquetaDiasAtraso } from '@/components/ordenes/plazos';
 
 const etiquetaColumna = (c, data) => (data?.atraso_habiles && c.etiquetaHabiles ? c.etiquetaHabiles : c.etiqueta);
 
-const TIPO_CLIENTE = { clinic: 'Clínica', independent_dentist: 'Dentista independiente' };
-const ESTADO_CLIENTE = { activo: 'Activo', prospecto: 'Prospecto', suspendido: 'Suspendido', inactivo: 'Inactivo' };
+const TIPO_CLIENTE = { clinic: 'Clínica', independent_dentist: 'Dentista independiente', laboratorio: 'Laboratorio' };
+const ESTADO_CLIENTE = { activo: 'Activo', prospecto: 'Prospecto', suspendido: 'Suspendido', inactivo: 'Baja' };
 
 // Columnas de cada hoja de alerta. `detalle` arma la ficha de una fila (sin datos del paciente).
 const HOJAS = {
@@ -120,7 +120,7 @@ const HOJAS = {
   // Fase 2: alertas que calculan Equipos e Inventarios (BI las lee de su API y las clasifica por su origen).
   equipos_falla: {
     titulo: 'Equipos con falla abierta o bloqueados',
-    descripcion: 'Fallas e incidencias abiertas y bloqueos vigentes según Equipos. El bloqueo es informativo: el tablero no se detiene; se gestiona en Equipos.',
+    descripcion: 'Fallas e incidencias abiertas y bloqueos vigentes según Equipos. Según el ajuste de cada estación, el bloqueo detiene la entrada de piezas (un supervisor puede forzar) o solo avisa; se gestiona en Equipos.',
     modulo: 'equipos', moduloKey: 'alertas', moduloLabel: 'Equipos',
     columnas: [
       { id: 'equipo', etiqueta: 'Equipo', render: (r) => <><p className="font-medium">{r.nombre}</p><p className="font-mono text-[10px] text-muted-foreground">{r.equipo}</p></> },

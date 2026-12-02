@@ -23,7 +23,9 @@ import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import pg from 'pg';
 import {chromium, firefox} from 'playwright';
+import {abrirModulo} from './_modulos.mjs';
 
+import {BUSCAR_ORDENES} from './_produccion.mjs';
 const env = process.env;
 const DB = env.ERP_DB_NAME || '';
 if (!/^innovatech_erp_local_test_[a-z0-9_]{1,40}$/.test(DB)) {
@@ -67,7 +69,7 @@ const comando = (page, path, body) => page.evaluate(async ({path, body}) => {
     'Idempotency-Key': crypto.randomUUID()}, body: JSON.stringify(body)});
   return {status: r.status, body: await r.json().catch(() => null)};
 }, {path, body});
-const modulo = (page, nombre) => page.getByRole('navigation', {name: 'Módulos principales'}).getByRole('button', {name: nombre, exact: true}).click();
+const modulo = (page, nombre) => abrirModulo(page, nombre);
 const toast = (page, texto) => page.locator('[data-sonner-toast]').filter({hasText: texto}).first().waitFor({timeout: 15000});
 // Atributos del elemento enfocado (para comprobar a dónde va el foco).
 const enfocado = page => page.evaluate(() => {
@@ -262,7 +264,7 @@ test('H-52: la ficha de clínica se cierra con Escape y el foco entra y vuelve; 
     await ficha.waitFor({state: 'hidden'});
     await esperar(async () => (await enfocado(page))?.label === etiqueta, 'el foco vuelve a la tarjeta de la clínica');
 
-    await page.getByRole('button', {name: /Inteligencia de Negocios/}).first().click();
+    await abrirModulo(page, 'Inteligencia de Negocios');
     const ver = page.locator('[data-kpi="hoy.ot_en_produccion"]').getByRole('button', {name: /Ver hechos autorizados/});
     await irAPestana(() => page.getByRole('tab', {name: 'Hoy', exact: true}).click(), ver);
     await ver.click();
@@ -416,7 +418,7 @@ test('H-116: cancelar y archivar una nota interna piden confirmación; «Volver�
     const texto = `Nota H-116 ${tag} · SINTÉTICO`;
     const r = await comando(page, `/tablero/ordenes/${o.order_id}/notas`, {body: texto, category: 'operativa', type: 'aviso', priority: 'normal', responsible_user_id: null, due_date: null, mentions: []});
     assert.equal(r.status, 201, JSON.stringify(r.body));
-    await page.getByPlaceholder('Buscar orden, paciente o dentista…').fill(o.folio);
+    await page.getByPlaceholder(BUSCAR_ORDENES).fill(o.folio);
     await page.locator('table tbody tr').first().click();
     await page.getByRole('button', {name: 'Detalle completo'}).click();
     await page.getByRole('button', {name: /Notas internas/}).click();
