@@ -185,7 +185,7 @@ test('requisito (a): sin variable de sesión o con otro laboratorio las funcione
       ['require_command_authority_any', 'SELECT require_command_authority_any($1,$2,$3,$4::text[],$5)', [lab, actor, op, ['registrarDecisionCobranza'], 'cobranza.decidir']],
       ['inventory_require_authority', 'SELECT inventory_require_authority($1,$2,$3,$4::text[],$5::text[])', [lab, actor, op, ['registrarDecisionCobranza'], ['cobranza.decidir']]]]) {
       // Desde la 249 `users` también tiene RLS: sin la variable o con otro laboratorio la función no ve al actor y rechaza antes («actor inactivo
-      // o ajeno»): el rechazo llega antes que la consulta a `operations` (020:39-46). El control positivo conserva la llamada que pasa; el caso
+      // o ajeno»): el rechazo llega antes que la consulta a `operations` (031:19-26). El control positivo conserva la llamada que pasa; el caso
       // de después (sin reserva visible) demuestra que es la RLS de `operations` la que se nota.
       await c.query('SAVEPOINT s');
       await c.query('SET LOCAL ROLE innovatech_api');
