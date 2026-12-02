@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import {test, after} from 'node:test';
 import {randomBytes} from 'node:crypto';
 import pg from 'pg';
-import {cargarConfig, ownerDb} from '../src/config.js';
+import {cargarConfig, ownerDb, LAB_ID} from '../src/config.js';
+import {dbConLaboratorio} from '../src/conexiones.js';
 import {migrate} from '../src/migrate.js';
 import {seed} from '../src/seed.js';
 import {APPLICATION_ID, readMigrations, runtimePrivilegeDrift} from '../src/database-identity.js';
@@ -140,7 +141,10 @@ test('semilla no inicializa ni siquiera una base vacía; migrador+semilla propio
     }
     await assert.rejects(runtime.query('SELECT * FROM schema_migrations'),e=>e.code==='42501');
     await assert.rejects(runtime.query('SELECT * FROM innovatech_database_identity'),e=>e.code==='42501');
-    assert.equal((await runtime.query('SELECT count(*)::int AS n FROM users')).rows[0].n,usuarios);
+    // Desde la 249 `users` tiene RLS: sin la variable de sesión el runtime ve 0 filas; con el laboratorio fijado ve las mismas que el propietario.
+    assert.equal((await runtime.query('SELECT count(*)::int AS n FROM users')).rows[0].n,0);
+    const conLab=new pg.Pool(dbConLaboratorio(f.config.db,LAB_ID));
+    try {assert.equal((await conLab.query('SELECT count(*)::int AS n FROM users')).rows[0].n,usuarios);} finally {await conLab.end();}
     // El catálogo efectivo del runtime coincide exactamente con el contrato escrito a mano (runtime-privileges.js) y no
     // incluye la tabla ajena ni las internas del migrador.
     const effective=(await f.db.query(`SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
