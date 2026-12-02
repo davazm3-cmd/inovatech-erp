@@ -36,8 +36,8 @@ test('el runtime ejecuta la función sin concesiones a PUBLIC y conserva el filt
   assert.deepEqual(privileges, [], 'PUBLIC no debe ejecutar la función');
   const pool = poolRuntime(config);
   try {
-    const rows = (await pool.query('SELECT * FROM inventory_material_lines($1,NULL)', ['bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'])).rows;
-    assert.deepEqual(rows, []);
+    // Con otro laboratorio que el de la sesión, la función falla cerrado (246) en lugar de devolver filas vacías.
+    await assert.rejects(pool.query('SELECT * FROM inventory_material_lines($1,NULL)', ['bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb']),e=>e.code==='42501');
     assert.ok((await pool.query('SELECT * FROM inventory_material_lines($1,NULL)', [config.labId])).rowCount > 0);
     assert.ok((await pool.query('SELECT * FROM inventory_consumptions_net_bulk($1)',[config.labId])).rowCount>0);
   } finally {await pool.end();}

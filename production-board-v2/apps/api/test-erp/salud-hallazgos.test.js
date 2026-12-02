@@ -172,7 +172,8 @@ test('RLS encendido con política por laboratorio no cuenta como hallazgo: Salud
 
 test('con RLS y política pero sin laboratorio en la sesión, Salud no reutiliza; con él, sí',async()=>{
   // Una conexión del runtime sin `innovatech.laboratory_id` no ve ninguna marca (la política da NULL): su ausencia no prueba que
-  // los datos no cambiaron, así que la caché cae a `coverage` y calcula en cada petición. Con la variable fijada, reutiliza.
+  // los datos no cambiaron, así que la caché cae a `coverage` y calcula en cada petición; desde la 246 ese cálculo falla cerrado.
+  // Con la variable fijada, reutiliza.
   const c=await owner.connect(),runtime=poolRuntime(config, {max:1});
   const consultar=async(cache,fijar)=>{
     const client=await runtime.connect();
@@ -190,7 +191,9 @@ test('con RLS y política pero sin laboratorio en la sesión, Salud no reutiliza
     for(const [fijar,esperadas] of [[false,2],[true,1]]){
       let evaluaciones=0;
       const cache=crearCacheSalud({calcular:async(client,ctx)=>{evaluaciones++;return saludDato(client,ctx);}});
-      await consultar(cache,fijar);await consultar(cache,fijar);
+      // Sin la variable, el cálculo falla cerrado (42501, 246): no reutiliza ni da un resultado con cero filas vistas.
+      if(fijar){await consultar(cache,fijar);await consultar(cache,fijar);}
+      else for(let i=0;i<2;i++)await assert.rejects(consultar(cache,fijar),e=>e.code==='42501');
       assert.equal(evaluaciones,esperadas,fijar?'con laboratorio en la sesión reutiliza':'sin laboratorio en la sesión no reutiliza (coverage)');
     }
   }finally{
