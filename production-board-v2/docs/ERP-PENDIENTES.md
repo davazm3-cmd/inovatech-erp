@@ -7206,3 +7206,14 @@ valor de fábrica). Respuestas del laboratorio en `docs/DECISIONES-RESPUESTAS-LA
 - **Mientras tanto.** En cada pase a `main` se revisa el registro de la API en Railway: comprobación 11 de
   `ERP-PRODUCCION.md`.
 - **Cuándo.** Con las alertas del registro de la API, o antes si David lo pide. No se construye todavía.
+
+### Rendimiento con volumen tras el RLS completo · PENDIENTE (David, 2026-12-03)
+- **Qué falta.** Medir los tiempos de respuesta con volumen ahora que el RLS está completo: políticas de base por
+  laboratorio en las 297 tablas (migraciones 243 a 249) y sus correcciones de funciones (250 y 251). No hay medición
+  posterior a ese cambio.
+- **Disparador cuadrático.** Revisar `inventory_work_demand_on_event`: es cuadrático y tardó unos 5 s con 200 trabajos
+  × 60 en la preparación de R3-G1/G2 (`apps/api/test-erp/nucleo-piloto-r3.test.js`, PR #289, que le dio
+  un límite de sentencia propio).
+- **Contexto.** Las órdenes reales llevan como máximo 9 o 10 trabajos (David, 2026-12-02, en la sesión del pase #290), así que es poco probable que
+  se note. Aun así no está medido.
+- **Restricción.** No tocar el entorno Railway «rendimiento» sin coordinar con la sesión de carga.
