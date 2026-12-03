@@ -523,6 +523,7 @@ export function registrarLecturas({read, config}) {
         JOIN order_admin oa ON (oa.laboratory_id,oa.order_id)=(pu.laboratory_id,pu.order_id) WHERE su.laboratory_id=s.laboratory_id AND su.shipment_id=s.id AND su.removed_at IS NULL) AS folios,
       (SELECT count(*) FROM attachments a WHERE a.laboratory_id=d.laboratory_id AND a.entity='envio' AND a.entity_id=s.id AND a.withdrawn_at IS NULL
         AND a.category='evidencia_entrega' AND a.media_type LIKE 'image/%' AND a.uploaded_at>=d.loaded_at)::int AS evidencias,
+      (SELECT count(*) FROM attachments a WHERE a.laboratory_id=d.laboratory_id AND ${EVIDENCIA_SIN_USAR_SQL})::int AS evidencias_sin_usar,
       (SELECT count(*) FROM logistics_incidents i WHERE i.laboratory_id=d.laboratory_id AND i.dispatch_id=d.id AND i.status='abierta')::int AS incidencias_abiertas,
       (SELECT json_agg(json_build_object('folio',x.folio,'amount',x.amount::text,'status',x.status)) FROM logistics_cash_custody x
         WHERE x.laboratory_id=d.laboratory_id AND x.dispatch_id=d.id) AS efectivo

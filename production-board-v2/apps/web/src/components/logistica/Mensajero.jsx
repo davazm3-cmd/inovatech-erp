@@ -189,10 +189,10 @@ const Mensajero = () => {
                               ))}
                             </div>
                           )}
-                          {p.evidencias > 0 && (
+                          {p.evidencias_sin_usar > 0 && (
                             <div className="mt-2 flex flex-wrap gap-1">
                               <span className="inline-flex items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 text-[10px] text-emerald-700">
-                                <Camera className="h-3 w-3" /> {p.evidencias} evidencia(s) desde la carga
+                                <Camera className="h-3 w-3" /> {p.evidencias_sin_usar} foto(s) sin usar
                               </span>
                             </div>
                           )}
