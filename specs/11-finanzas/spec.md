@@ -249,6 +249,16 @@ Cada uno cita la prueba de la que se derivó.
 - **Dentistas**: crédito del cliente (`credit_days`) y bloqueo por vencido (`finanzas.credito.bloquear_con_vencido`).
 - **Plataforma**: concesión `payments.manual.record`, planificador y avisos.
 
+### Frontera con Equipos (rediseño de Equipos, David 2026-12-03; `docs/specs/SPEC-EQUIPOS.md`)
+
+- **Finanzas › Activos es el único lugar** de reserva, remanente y depreciación (FIN-FR-059, FIN-FR-139). Equipos ›
+  «Vida útil y costos» no los muestra: dice continuar, evaluar o reponer y cuánto costó el mantenimiento, y enlaza aquí
+  («Finanzas › Activos»).
+- **Finanzas enlaza de regreso** a Equipos › «Vida útil y costos» (`onNavigateModule('equipos', 'vidautil')`). La clave
+  `vidautil` sustituye a `financiero`; la anterior sigue llevando a la misma vista.
+- No cambian permisos (`finanzas.leer` o `finanzas.activos`, más `equipos.leer`), cálculos ni endpoints
+  (`/finanzas/activos`, `/equipos/financiero`).
+
 ## 9. Diferencias con decisiones
 
 Decisiones ya en `dev`:

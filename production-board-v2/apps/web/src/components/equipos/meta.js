@@ -23,13 +23,14 @@ export const TIPO_TONE = {
   sinterizador: 'amber', arenadora: 'slate', pulidora: 'emerald',
 };
 
+// Nombres visibles decididos por David el 2026-12-03 (SPEC-EQUIPOS RE-43, §9-1).
 // Estado operativo DERIVADO por el servidor (retirado > bloqueado > fallando > mantenimiento > disponible).
 export const EQUIPO_STATUS = {
   disponible: { label: 'Disponible', tone: 'emerald' },
   mantenimiento: { label: 'En mantenimiento', tone: 'amber' },
-  fallando: { label: 'Fallando', tone: 'red' },
-  bloqueado: { label: 'Bloqueo productivo', tone: 'orange' },
-  retirado: { label: 'Retirado', tone: 'slate' },
+  fallando: { label: 'Con falla', tone: 'red' },
+  bloqueado: { label: 'Bloqueado', tone: 'orange' },
+  retirado: { label: 'Dado de baja', tone: 'slate' },
 };
 export const EQUIPO_STATUS_ORDER = ['disponible', 'mantenimiento', 'fallando', 'bloqueado', 'retirado'];
 

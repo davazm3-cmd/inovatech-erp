@@ -10,7 +10,7 @@ import {randomUUID} from 'node:crypto';
 import pg from 'pg';
 import {chromium} from 'playwright';
 
-import {abrirModulo} from './_modulos.mjs';
+import {abrirModulo, abrirFichaEquipo} from './_modulos.mjs';
 const env = process.env;
 const DB = env.ERP_DB_NAME || '';
 if (!/^innovatech_erp_local_test_[a-z0-9_]{1,40}$/.test(DB)) {
@@ -50,9 +50,7 @@ test('costos de mantenimiento: si la respuesta de una línea se pierde, reintent
   assert.ok(orden, 'la semilla tiene una orden de mantenimiento abierta');
   const {context, page, errores} = await login('admin-lab');
   await abrirModulo(page, 'Equipos');
-  await page.getByRole('tab', {name: /Mantenimiento/}).click();
-  await page.getByPlaceholder('Buscar equipo…').fill(orden.equipo);
-  await page.getByRole('button', {name: new RegExp(orden.equipo)}).first().click();
+  await abrirFichaEquipo(page, orden.equipo, 'Mantenimiento'); // ficha › Mantenimiento: ahí viven las órdenes con «Refacciones y costos»
   const tarjeta = page.locator('div').filter({hasText: orden.code}).filter({has: page.getByRole('button', {name: 'Refacciones y costos'})}).last();
   await tarjeta.getByRole('button', {name: 'Refacciones y costos'}).click();
   const dialogo = page.getByRole('dialog');

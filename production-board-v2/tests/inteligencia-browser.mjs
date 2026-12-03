@@ -289,7 +289,7 @@ try {
     const enRuta = await uno("SELECT count(*)::text AS n FROM logistics_packages WHERE laboratory_id=$1 AND status='en_ruta'", [lab]);
     assert.equal(await valorKpi(page, 'hoy.bultos_transito'), enRuta.n);
     paso(`dirección · Hoy: bultos en tránsito ${enRuta.n} = consulta a la base (incluye ${paquete}, cargado por Logística)`);
-    // Alerta de equipos: la hoja muestra las alertas de Equipos de origen falla o bloqueo; «Ir a Equipos» abre su pestaña Alertas.
+    // Alerta de equipos: la hoja muestra las alertas de Equipos de origen falla o bloqueo; «Ir a Equipos» abre su vista «Por atender» (antes pestaña Alertas).
     const alertasEq = await page.evaluate(async () => (await (await fetch('/api/v1/equipos/alertas')).json()).items);
     const fallas = alertasEq.filter((a) => a.origin === 'falla' || a.origin === 'bloqueo');
     const dbEq = await uno(`SELECT (SELECT count(*) FROM equipment_work_orders w JOIN equipment e ON (e.laboratory_id,e.id)=(w.laboratory_id,w.equipment_id)
@@ -304,8 +304,8 @@ try {
     await captura(page, '08-direccion-alerta-equipos');
     await filasEq.first().click();
     await page.getByRole('button', {name: 'Ir a Equipos'}).click();
-    await page.getByRole('tab', {name: 'Alertas', selected: true}).waitFor({timeout: 15000});
-    paso(`dirección · alerta de equipos: ${fallas.length} registro(s) = ${dbEq.fallas} falla(s) abiertas + ${dbEq.bloqueos} bloqueo(s) vigentes en la base; «Ir a Equipos» abre su pestaña Alertas`);
+    await page.locator('nav[aria-label="Vistas de Equipos"] button[data-tab="atender"][aria-current="page"]').waitFor({timeout: 15000});
+    paso(`dirección · alerta de equipos: ${fallas.length} registro(s) = ${dbEq.fallas} falla(s) abiertas + ${dbEq.bloqueos} bloqueo(s) vigentes en la base; «Ir a Equipos» abre su vista «Por atender»`);
     // Logística/Activos (periodo por defecto: mes en curso).
     await abrirBI(page);
     await pestana(page, 'Logística/Activos');

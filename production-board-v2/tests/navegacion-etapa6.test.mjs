@@ -77,6 +77,9 @@ test('H-45 · positivo: la dirección abre el módulo y la pestaña que la sesi�
   for (const t of ['restricciones', 'orden']) {
     assert.deepEqual(nav.leerDireccion(`?modulo=produccion&pestana=${t}`, COORD), { module: 'produccion', tab: null }, `SPEC-PRODUCCION RP-03: ${t} ya no es pestaña`);
   }
+  for (const [vieja, nueva] of [['alertas', 'atender'], ['catalogo', 'equipos'], ['ficha', 'equipos'], ['financiero', 'vidautil']]) {
+    assert.deepEqual(nav.leerDireccion(`?modulo=equipos&pestana=${vieja}`, COORD), { module: 'equipos', tab: nueva }, `SPEC-EQUIPOS RE-02: ${vieja} abre ${nueva}`);
+  }
   assert.deepEqual(nav.leerDireccion('?modulo=inventarios&pestana=existencias', ALMACEN), { module: 'inventarios', tab: 'existencias' });
   assert.deepEqual(nav.leerDireccion('?modulo=finanzas&pestana=nomina', PAGOS), { module: 'finanzas', tab: 'nomina' });
   assert.deepEqual(nav.leerDireccion('?modulo=ordenes', COORD), { module: 'ordenes', tab: null });

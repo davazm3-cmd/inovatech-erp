@@ -12,7 +12,7 @@ import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import pg from 'pg';
 import {chromium, firefox} from 'playwright';
-import {abrirModulo} from './_modulos.mjs';
+import {abrirModulo, abrirVistaEquipos} from './_modulos.mjs';
 import {createServer} from 'vite';
 import {createApp} from '../apps/api/src/app.js';
 import {cargarConfig, ownerDb} from '../apps/api/src/config.js';
@@ -129,6 +129,7 @@ test('H-48: en una instalación nueva cada pantalla vacía que pide datos del la
     await page.getByTestId('inv-tab-proveedores').click();
     await page.getByTestId('aviso-datos-proveedores').waitFor({timeout: 20000});
     await modulo(page, 'Equipos');
+    await abrirVistaEquipos(page, 'equipos'); // el aviso vive en la vista «Equipos» (antes Catálogo, que era la inicial)
     await page.getByTestId('aviso-datos-equipos').waitFor({timeout: 20000});
     assert.deepEqual(errores, []);
   } finally {

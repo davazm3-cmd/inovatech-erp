@@ -98,7 +98,7 @@ const LogisticaActivos = ({ periodo, onDrilldown, resumen, onNavigateModule }) =
           </Section>
 
           <Section title="Activos (Equipos)" description="Estado derivado, fallas, mantenimiento y bloqueos según Equipos · al corte"
-            action={<IrA onNavigateModule={onNavigateModule} modulo="equipos" clave="alertas">Ver alertas en Equipos</IrA>}>
+            action={<IrA onNavigateModule={onNavigateModule} modulo="equipos" clave="atender">Ver en Equipos › Por atender</IrA>}>
             <KpiGrid kpis={data.equipos.kpis} onDrilldown={onDrilldown} fuentes={data.fuentes} columns={4} />
           </Section>
 
