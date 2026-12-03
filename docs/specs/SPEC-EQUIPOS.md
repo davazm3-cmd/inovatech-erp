@@ -207,14 +207,14 @@ sus acciones, la agenda de Mantenimiento (segmentos, filtros, «Nuevo plan» con
 «Registrar reparación»), Historial (filtros), Uso real y Vida útil y costos con y sin permiso económico, y el enlace desde
 Finanzas › Activos. La traducción de claves anteriores en la dirección la prueba `tests/navegacion-etapa6.test.mjs`. El perfil de solo lectura no ve ninguna acción de gestión.
 
-## 9. Discrepancias SPEC–código sin decisión (para David)
+## 9. Discrepancias SPEC–código (decididas por David el 2026-12-03)
 
 Detectadas al escribir esta SPEC; no se corrigen por cuenta propia (AGENTS.md).
 
 | # | Qué choca | Salidas |
 |---|---|---|
 | 1 | ~~Nombres de estado de `meta.js` («Fallando», «Bloqueo productivo», «Retirado») frente a los de las maquetas.~~ **Decidido** (David, 2026-12-03, `DECISIONES-DISCREPANCIAS-SPEC.md`): prevalecen las maquetas, «Con falla», «Bloqueado» y «Dado de baja»; RE-43 vale tal cual. | — |
-| 2 | `specs/09-equipos/spec.md`, fila D-2 («Lo que se decidió») dice «ninguna elegida / no se construye bloqueo duro», aunque la misma fila ya anota DV-1130-08. EQU-FR-030 es la que manda. | Prevalece la SPEC 09 corregida en su fila D-2 (sugerido) |
+| 2 | ~~Fila D-2 de `specs/09-equipos/spec.md` contra DV-1130-08.~~ **Decidido** (David, 2026-12-03): prevalece la SPEC 09 corregida; la fila D-2 ya solo remite a DV-1130-08 y EQU-FR-030. | — |
 
 **Fuera de alcance.** Reglas de negocio, API, migraciones, permisos, ajustes de Equipos, Inventarios (D-E9, pendiente) y
 Finanzas más allá del enlace.
