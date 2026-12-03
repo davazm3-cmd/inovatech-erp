@@ -7,6 +7,15 @@ Captura de orden en `docs/specs/`; convenciones técnicas en `production-board-v
 - Siempre existen `main` y `dev`. Todo cambio va a `dev`; a `main` solo se pasa con el OK de David, por pull request
   desde `dev`. `main` está protegida: sin forzar ni borrar, y solo se llega por pull request.
 - Cada característica trabaja en su rama o worktree que sale de `dev`; al terminarla se fusiona en `dev` y se elimina.
+- Primero en local (David, 2026-12-03): todo cambio que se vea en el portal se le muestra a David en su portal local
+  antes de abrir el PR a `dev`. Se termina en la rama con la verificación local (§Verificación y los subagentes), se sube
+  la rama (ese push queda autorizado por esta regla) y se corre `npm run erp:sincronizar -- --vista-previa <rama>` desde
+  `production-board-v2`: el portal local corre esa rama sin migrar la base. La rama debe incluir lo último de `dev`. Si
+  cambia migraciones, la herramienta no mueve el portal: se le dice a David y él elige entre verla después de fusionar en
+  `dev` (`erp:sincronizar` migra la base del portal) o darle OK a migrar antes la base del portal. Los ajustes que pida
+  se hacen en la rama y se le vuelven a mostrar igual. Con su visto bueno se abre el PR a `dev`, se fusiona y el portal
+  regresa a `dev` con `erp:sincronizar`. Si no le gusta y se abandona, el portal regresa a `dev` con
+  `npm run erp:sincronizar -- --sin-railway`.
 - Como máximo 2 o 3 sesiones en paralelo, cada una con su área y su rama; nunca dos sobre el mismo archivo o la misma
   migración.
 - Repositorio privado `davazm3-cmd/inovatech-erp`. No cambiar propiedad, visibilidad ni licencias.
@@ -68,7 +77,8 @@ Captura de orden en `docs/specs/`; convenciones técnicas en `production-board-v
 - El CI de verificación está autorizado (David, 2026-10-05); sus minutos se pagan. Desde el 2026-11-21 cada PR a `dev`
   o `main` corre su job barato (migraciones, lint, build, pruebas sin base, oráculo y secretos). Desde el 2026-11-24 (David,
   opción 3), cada PR a `dev` corre además las suites de navegador de los módulos que toca, elegidas por
-  `dev/erp/suites-por-cambio.mjs`; si toca el núcleo, corre solo el humo y pide el CI completo a mano. La API, el clúster
+  `dev/erp/suites-por-cambio.mjs`; si toca el núcleo, corre solo el humo. Desde el 2026-12-03 (David) el CI completo no
+  se pide para fusionar en `dev`, aunque el cambio toque el núcleo: se corre antes de cada PR de `dev` a `main` (abajo). La API, el clúster
   aislado, el navegador completo y el volumen corren a mano. Cada PR lleva en su descripción la verificación local con el arnés
   (§Verificación). Toda descripción de PR sigue `.github/pull_request_template.md`, también cuando el PR se abre con `gh`
   (GitHub solo la rellena sola en la web). Despliegues, tareas programadas, servicios pagados o recursos de nube requieren autorización explícita
@@ -113,8 +123,8 @@ Captura de orden en `docs/specs/`; convenciones técnicas en `production-board-v
   presenta a David antes de abrir el PR. Si Semgrep no está instalado, se reporta como no ejecutada y no se instala sin
   su OK.
 - Tras cada fusión en `dev` o `main`, correr `npm run erp:sincronizar` desde `production-board-v2` (David,
-  2026-10-29); no mover el portal, reiniciar la API ni desplegar a mano. El portal local sigue a `dev` y Railway sigue a
-  `main`, nunca a `dev`. Solo despliega con autorización vigente; si no la hay, `--revisar` o `--sin-railway`. No migra la
+  2026-10-29); no mover el portal, reiniciar la API ni desplegar a mano. El portal local sigue a `dev`, salvo durante una vista previa
+  (`--vista-previa <rama>`, §Ramas y sesiones), y Railway sigue a `main`, nunca a `dev`. Solo despliega con autorización vigente; si no la hay, `--revisar` o `--sin-railway`. No migra la
   base de Railway: si `main` trae migraciones nuevas, pedir OK a David. No se da por terminado sin su tabla final en ✓.
 
 ## Continuidad y herramientas de IA
