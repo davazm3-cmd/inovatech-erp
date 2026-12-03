@@ -235,16 +235,18 @@ export const SEDES = [
 
 // `read`: permisos (alcance laboratorio) que permiten consultar el módulo; basta uno. Es presentación: cada consulta y
 // comando se vuelve a autorizar en el servidor.
+// Orden de la barra de módulos (David, 2026-12-03): Órdenes, Producción, Logística, Inventarios, Equipos, Finanzas,
+// Inteligencia de Negocios, Dentistas y Configuración.
 export const MODULES = [
   { id: 'ordenes', label: 'Órdenes de trabajo', icon: OrdenesIcon, read: ['ordenes.leer', 'ordenes.revisar', 'ordenes.gestionar'] },
   { id: 'produccion', label: 'Producción', icon: ProduccionIcon, read: ['produccion.leer', 'calidad.leer'] },
-  { id: 'equipos', label: 'Equipos', icon: EquiposIcon, read: ['equipos.leer'] },
   { id: 'logistica', label: 'Logística', icon: LogisticaIcon, read: ['logistica.leer', 'logistica.mensajero'] },
   // AUD-21 (David, 2026-10-06): quien tiene el permiso de costos sin inventario.leer («Pagos y costos») entra solo a la pestaña
   // Compras (InventariosPage la deja como única pestaña). AUD-76 (David, 2026-10-08), coherente con AUD-65: igual quien abre Compras
   // por comprar o por aprobar compras (los permisos de esa pestaña en PERMISO_PESTANA). Hoy no afecta a ningún rol de fábrica.
   { id: 'inventarios', label: 'Inventarios', icon: InventariosIcon, read: ['inventario.leer', 'inventario.costos', 'inventario.comprar', 'inventario.aprobar_compras'] },
   // DEC-5 (David, 2026-10-05): quien tiene «Pagos y costos» sin Finanzas entra a sus pestañas (Nómina productiva y valuación).
+  { id: 'equipos', label: 'Equipos', icon: EquiposIcon, read: ['equipos.leer'] },
   { id: 'finanzas', label: 'Finanzas', icon: FinanzasIcon, read: ['finanzas.leer', 'nomina.leer', 'inventario.costos'] },
   { id: 'inteligencia-negocios', label: 'Inteligencia de Negocios', icon: InteligenciaIcon, read: ['inteligencia.leer'] },
   { id: 'dentistas', label: 'Dentistas', icon: DentistasIcon, read: ['dentistas.leer'] },

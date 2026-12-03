@@ -323,9 +323,12 @@ test('AUD-66 · botonVolver: «Órdenes» para quien ve Órdenes (sin cambios); 
   // Inicio sin pestaña (el primer módulo de su barra): en ese módulo no aparece; fuera, lleva a él.
   assert.equal(volver('solo_costos', 'inventarios', 'compras'), null);
   assert.deepEqual(volver('solo_costos', 'finanzas', 'inventario'), { etiqueta: 'Inicio', destino: { module: 'inventarios', tab: null } });
-  assert.equal(volver('pagos_equipos', 'equipos', 'financiero'), null);
-  assert.deepEqual(volver('pagos_equipos', 'finanzas', 'nomina'), { etiqueta: 'Inicio', destino: { module: 'equipos', tab: null } });
-  assert.deepEqual(volver('pagos_equipos', 'inventarios', 'compras'), { etiqueta: 'Inicio', destino: { module: 'equipos', tab: null } });
+  // Equipos + «Pagos y costos»: desde el orden de la barra del 2026-12-03 (David), Inventarios va antes que Equipos, así que su
+  // primer módulo es Inventarios sin inventario.leer y su inicio es Finanzas › Nómina productiva (AUD-53).
+  assert.deepEqual(nav.pantallaInicio(canDe(P.pagos_equipos)), { module: 'finanzas', tab: 'nomina' });
+  assert.equal(volver('pagos_equipos', 'finanzas', 'nomina'), null);
+  assert.deepEqual(volver('pagos_equipos', 'equipos', 'vidautil'), nomina);
+  assert.deepEqual(volver('pagos_equipos', 'inventarios', 'compras'), nomina);
   assert.equal(volver('solo_inteligencia', 'inteligencia-negocios', 'hoy'), null);
   // Sin ningún módulo, el inicio es Mi cuenta.
   assert.deepEqual(nav.pantallaInicio(canDe(P.sin_modulos)), { module: 'cuenta', tab: null });
