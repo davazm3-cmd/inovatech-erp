@@ -478,3 +478,20 @@ test('AUD-93: la explicación de «aprobador distinto» de Compras incluye la or
   assert.equal(f.label, 'Quien aprueba no puede haber solicitado');
   assert.equal(f.microcopy, 'También vale para la orden de compra: quien la creó o la modificó no la aprueba, y quien no puede aprobar no recibe el aviso «por aprobar».');
 });
+
+// Barrido del rol Logística (2026-12-03): Catálogos técnicos le mostraba «Conectores mayores del removible» y «Guías y tonos de
+// captura», cuyas lecturas exigen catalogo.gestionar en el servidor, y la pantalla recibía 403. Cada vista se muestra solo con el
+// permiso que su API pide.
+test('Catálogos técnicos: conectores mayores y guías de color solo para quien gestiona catálogos (espejo de su API)', () => {
+  const ver = (permisos) => {
+    const can = (...ps) => ps.some((p) => permisos.includes(p));
+    const cats = filtrarCategorias(CATEGORIAS, { can, ambitos: new Set(), catalogos: new Set(['tipos_trabajo']) });
+    return new Set(cats.flatMap((c) => c.sections.map((s) => s.id)));
+  };
+  const sinCatalogos = ver(['logistica.leer', 'logistica.configurar']);
+  assert.equal(sinCatalogos.has('captura-conectores-mayores'), false);
+  assert.equal(sinCatalogos.has('captura-colores'), false);
+  const conCatalogos = ver(['catalogo.gestionar']);
+  assert.equal(conCatalogos.has('captura-conectores-mayores'), true);
+  assert.equal(conCatalogos.has('captura-colores'), true);
+});
