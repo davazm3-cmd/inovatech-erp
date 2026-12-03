@@ -1029,6 +1029,11 @@ test('contenido/peso del bulto, secuencia de paradas y entrega parcial: 403 sin 
   s = await envio(s.id);
   r = await http.post(S.logistica, `${L}/envios/${s.id}/entrega`, cuerpo([cr.package_id]));
   assert.equal(r.status, 422, 'el bulto ya entregado no está en ruta');
+  // Una foto no sirve para dos marcas (DV-1202-01): la segunda entrega necesita su propia foto, posterior a la parcial.
+  r = await http.post(S.logistica, `${L}/envios/${s.id}/entrega`, {expected_revision: s.revision, received_by: 'Recepción de la clínica (prueba parcial)'});
+  assert.deepEqual([r.status, r.body.code], [409, 'EVIDENCIA_REQUERIDA']);
+  ok(await subirEvidencia(s.id), 201);
+  s = await envio(s.id);
   const resto = ok(await http.post(S.logistica, `${L}/envios/${s.id}/entrega`, {expected_revision: s.revision, received_by: 'Recepción de la clínica (prueba parcial)'}));
   assert.deepEqual([resto.dispatch_status, resto.shipment_status, resto.delivered_units], ['entregado', 'entregada', [o2.unitCode]]);
   const dels = (await owner.query(`SELECT d.order_id,d.source FROM order_deliveries d JOIN logistics_dispatch_deliveries x ON x.laboratory_id=d.laboratory_id AND x.delivery_id=d.id

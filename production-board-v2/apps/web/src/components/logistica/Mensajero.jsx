@@ -306,7 +306,7 @@ const Mensajero = () => {
                         <Input id="recibe" value={form.recibe ?? ''} onChange={(e) => setForm((f) => ({ ...f, recibe: e.target.value }))} className="h-9 text-xs" data-testid="entrega-recibe" />
                       </Campo>
                       <Campo label={`Evidencia: foto o firma (imagen)${exigeEvidencia ? ' · obligatoria' : ''}`}
-                        hint={`${paradaEntrega.evidencias} evidencia(s) adjunta(s) desde la carga. PNG, JPG o WEBP; se guarda en el servidor y se lee con permiso.`}>
+                        hint={`${paradaEntrega.evidencias_sin_usar} foto(s) nueva(s) sin usar; cada marca de la parada necesita la suya. PNG, JPG o WEBP; se guarda en el servidor y se lee con permiso.`}>
                         <Input type="file" accept="image/png,image/jpeg,image/webp" disabled={subiendo || !entregar} data-testid="entrega-evidencia"
                           onChange={(e) => { subirEvidencia(paradaEntrega, e.target.files?.[0]); e.target.value = ''; }} className="h-9 text-xs" />
                         {subiendo && <span className="inline-flex items-center gap-1 text-[10px] text-muted-foreground"><Loader2 className="h-3 w-3 animate-spin" /> Subiendo…</span>}
@@ -342,7 +342,7 @@ const Mensajero = () => {
                     </div>
                     <SheetFooter className="px-4 pb-6">
                       <Button className="gap-1.5" onClick={confirmarEntrega} data-testid="entrega-confirmar"
-                        disabled={busy || !form.recibe?.trim() || !form.bultos?.length || (exigeEvidencia && !paradaEntrega.evidencias) || (pruebasAbiertas.length>0&&(!form.motivoPruebas?.trim()||Array.from(form.motivoPruebas.trim()).length>500))}>
+                        disabled={busy || !form.recibe?.trim() || !form.bultos?.length || (exigeEvidencia && !paradaEntrega.evidencias_sin_usar) || (pruebasAbiertas.length>0&&(!form.motivoPruebas?.trim()||Array.from(form.motivoPruebas.trim()).length>500))}>
                         <CheckCircle2 className="h-4 w-4" /> Confirmar entrega
                       </Button>
                     </SheetFooter>
@@ -369,7 +369,7 @@ const Mensajero = () => {
             </FormDialog>
 
             <FormDialog open={!!devolver} onOpenChange={(o) => !o && setDevolver(null)} title={`Devolver ${devolver?.code ?? ''} al laboratorio`} busy={busy} destructive submitLabel="Registrar devolución"
-              description="Los bultos no entregados regresan al laboratorio (pendientes de ubicar) y pasan siempre a revisión de Calidad, sin stock falso ni movimiento de Inventarios." disabled={!form.motivo?.trim() || !paradaVigente(devolver)?.evidencias}
+              description="Los bultos no entregados regresan al laboratorio (pendientes de ubicar) y pasan siempre a revisión de Calidad, sin stock falso ni movimiento de Inventarios." disabled={!form.motivo?.trim() || !paradaVigente(devolver)?.evidencias_sin_usar}
               onSubmit={async () => {
                 const p = paradaVigente(devolver);
                 const r = await ejecutar(`/logistica/envios/${p.shipment_id}/devolucion`, { expected_revision: p.revision, motivo: form.motivo.trim() },
@@ -378,7 +378,7 @@ const Mensajero = () => {
               }}>
               <Campo label="Motivo (obligatorio)"><Textarea value={form.motivo ?? ''} onChange={(e) => setForm((f) => ({ ...f, motivo: e.target.value }))} className="min-h-[60px] text-xs" /></Campo>
               {devolver && (
-                <Campo label="Evidencia: foto · obligatoria" hint={`${paradaVigente(devolver).evidencias} evidencia(s) adjunta(s) desde la carga. PNG, JPG o WEBP.`}>
+                <Campo label="Evidencia: foto · obligatoria" hint={`${paradaVigente(devolver).evidencias_sin_usar} foto(s) nueva(s) sin usar; cada marca de la parada necesita la suya. PNG, JPG o WEBP.`}>
                   <Input type="file" accept="image/png,image/jpeg,image/webp" disabled={subiendo} data-testid="devolucion-evidencia"
                     onChange={(e) => { subirEvidencia(paradaVigente(devolver), e.target.files?.[0]); e.target.value = ''; }} className="h-9 text-xs" />
                   {subiendo && <span className="inline-flex items-center gap-1 text-[10px] text-muted-foreground"><Loader2 className="h-3 w-3 animate-spin" /> Subiendo…</span>}

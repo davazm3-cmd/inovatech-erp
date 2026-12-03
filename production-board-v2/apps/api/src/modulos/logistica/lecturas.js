@@ -4,7 +4,7 @@ import {parse, uuid} from '../../contracts.js';
 import {isoDate, isoText, requireAny} from '../../comun.js';
 import {enviarCsv} from '../inventarios/exportaciones.js';
 import {LEER, MENSAJERO, CAJA_LEER, FINANZAS, OPERAR, CAJA, CONFIGURAR, SUPERVISAR, SALDO_ESPERADO, puede, idParam, ajusteOpcional, hoy, cargarEnvios, preparacion, etapaEnvio,
-  siguienteAccion, custodioDe, sinSalir, resguardoDe} from './base.js';
+  siguienteAccion, custodioDe, sinSalir, resguardoDe, EVIDENCIA_SIN_USAR_SQL} from './base.js';
 import {leerCalendarioPlazos} from '../../dominio/captura-fechas.js';
 import {resguardoVencido, horasHabiles, avisoResguardoActivo, UMBRAL_RESGUARDO_HORAS} from './horas-habiles.js';
 
@@ -486,6 +486,9 @@ export function registrarLecturas({read, config}) {
       WHERE a.laboratory_id=$1 AND a.entity='envio' AND a.entity_id=ANY($2::uuid[]) AND a.withdrawn_at IS NULL AND a.category='evidencia_entrega' AND a.media_type LIKE 'image/%'
         AND s.loaded_at IS NOT NULL AND a.uploaded_at>=s.loaded_at GROUP BY a.entity_id`, [config.labId, envios.map(s => s.id)])).rows : [];
     const evidMap = new Map(evid.map(e => [e.entity_id, e.n]));
+    const sinUsar = envios.length ? (await c.query(`SELECT s.id,count(*)::int AS n FROM attachments a JOIN logistics_shipments s ON (s.laboratory_id,s.id)=(a.laboratory_id,a.entity_id)
+      WHERE a.laboratory_id=$1 AND s.id=ANY($2::uuid[]) AND ${EVIDENCIA_SIN_USAR_SQL} GROUP BY s.id`, [config.labId, envios.map(s => s.id)])).rows : [];
+    const sinUsarMap = new Map(sinUsar.map(e => [e.id, e.n]));
     for (const r of rutas) {
       r.paradas = envios.filter(s => s.route_id === r.id).sort((a, b) => a.stop_sequence - b.stop_sequence).map(s => {
         const d = s.dispatch && !s.dispatch.closed && s.dispatch.delivered_count + s.dispatch.returned_count < s.dispatch.packages_count ? s.dispatch : null;
@@ -495,7 +498,7 @@ export function registrarLecturas({read, config}) {
           ventana: s.window_start ? `${s.window_start}–${s.window_end}` : null, window_date: s.window_date, bultos: s.packages.length,
           bultos_en_ruta: s.packages.filter(p => p.status === 'en_ruta').map(p => ({id: p.id, code: p.code})),
           bultos_entregados: s.packages.filter(p => p.status === 'entregado').length, cobro: s.collect_on_delivery, estado, status: s.status,
-          preparacion: preparacion(s), dispatch: s.dispatch, incidencias: s.incidents, evidencias: evidMap.get(s.id) ?? 0, revision: s.revision,
+          preparacion: preparacion(s), dispatch: s.dispatch, incidencias: s.incidents, evidencias: evidMap.get(s.id) ?? 0, evidencias_sin_usar: sinUsarMap.get(s.id) ?? 0, revision: s.revision,
           folios: [...new Set(s.units.map(u => u.folio))], stop_sequence: s.stop_sequence, material_pendiente: s.material_pendiente, resguardo: resguardoDe(s)};
       });
     }

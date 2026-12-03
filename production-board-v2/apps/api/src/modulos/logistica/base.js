@@ -63,6 +63,18 @@ export async function personalDelMensajero(c, config, userId) {
 // El envío de otro mensajero, sin ruta o inexistente se responde igual: 404, sin revelar que existe.
 // Devuelve true si el envío es de la ruta del personal ligado a la cuenta (propio), también para quien opera.
 // `soloEnRuta` (M-1): además exige envío «en_ruta» y ruta publicada o en ruta (para evidencia, entrega y devolución del mensajero).
+// «Una foto no sirve para dos marcas» (David, 2026-12-02): la evidencia del mensajero es una imagen `evidencia_entrega` del envío, no
+// retirada, subida después de la carga y DESPUÉS de la última marca de ese envío (entrega, aunque sea parcial, o devolución): cada marca
+// que exige foto consume la suya. Un envío devuelto y vuelto a cargar empieza de cero (la carga nueva es posterior a toda marca anterior).
+// Fragmento SQL para un envío `s` (logistics_shipments) y un adjunto `a`; no lleva parámetros propios.
+export const EVIDENCIA_SIN_USAR_SQL = `a.entity='envio' AND a.entity_id=s.id AND a.withdrawn_at IS NULL AND a.category='evidencia_entrega' AND a.media_type LIKE 'image/%'
+  AND s.loaded_at IS NOT NULL AND a.uploaded_at>=s.loaded_at
+  AND a.uploaded_at>coalesce((SELECT max(greatest(d.delivered_at,d.returned_at)) FROM logistics_dispatches d WHERE d.laboratory_id=s.laboratory_id AND d.shipment_id=s.id),'-infinity'::timestamptz)`;
+export async function evidenciasSinUsar(c, config, shipmentId) {
+  return Number((await c.query(`SELECT count(*) FROM attachments a JOIN logistics_shipments s ON (s.laboratory_id,s.id)=(a.laboratory_id,a.entity_id)
+    WHERE a.laboratory_id=$1 AND s.id=$2 AND ${EVIDENCIA_SIN_USAR_SQL}`, [config.labId, shipmentId])).rows[0].count);
+}
+
 export async function exigirEnvioPropio(c, config, auth, shipmentId, {soloEnRuta = false} = {}) {
   const fila = (await c.query(`SELECT s.status,r.status AS route_status,(sm.user_id=$3 AND sm.active AND 'mensajero'=ANY(sm.operational_roles)) AS propio
     FROM logistics_shipments s LEFT JOIN logistics_routes r ON (r.laboratory_id,r.id)=(s.laboratory_id,s.route_id)
