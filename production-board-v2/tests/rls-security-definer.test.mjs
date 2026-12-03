@@ -51,7 +51,7 @@ export function sinComentarios(sql) {
 
 // Devuelve {funciones, ilegibles, alter}: `ilegibles` son definiciones SECURITY DEFINER cuyo cuerpo no se pudo delimitar.
 export function analizar(sql) {
-  const funciones = [], ilegibles = [], alter = [], sinRuta = [];
+  const funciones = [], ilegibles = [], alter = [], sinRuta = [], cuerpos = new Map();
   const re = /CREATE\s+(?:OR\s+REPLACE\s+)?(?:FUNCTION|PROCEDURE)\s+([\w."]+)\s*\(/gi;
   let m;
   while ((m = re.exec(sql))) {
@@ -71,6 +71,7 @@ export function analizar(sql) {
     const fin = sql.indexOf(';', cierre + a[0].length);
     const cabecera = sql.slice(inicio, a.index), cola = sql.slice(cierre + a[0].length, fin < 0 ? undefined : fin);
     re.lastIndex = cierre + a[0].length;
+    cuerpos.set(nombre, sql.slice(abre.lastIndex, cierre));
     if (!/SET\s+search_path/i.test(cabecera + ' ' + cola)) sinRuta.push(nombre);
     if (!/SECURITY\s+DEFINER/i.test(cabecera + ' ' + cola)) continue;
     funciones.push({nombre, cuerpo: sql.slice(abre.lastIndex, cierre)});
@@ -79,7 +80,9 @@ export function analizar(sql) {
   while ((m = reAlter.exec(sql))) alter.push(normalizar(m[1]));
   const fijadas = [], reFija = /ALTER\s+(?:FUNCTION|PROCEDURE|ROUTINE)\s+([\w."]+)\s*\([^)]*\)\s+SET\s+search_path/gi;
   while ((m = reFija.exec(sql))) fijadas.push(normalizar(m[1]));
-  return {funciones, ilegibles, alter, sinRuta, fijadas};
+  const reseteadas = [], reReset = /ALTER\s+(?:FUNCTION|PROCEDURE|ROUTINE)\s+([\w."]+)\s*\([^)]*\)\s+RESET\s+search_path/gi;
+  while ((m = reReset.exec(sql))) reseteadas.push(normalizar(m[1]));
+  return {funciones, ilegibles, alter, sinRuta, fijadas, reseteadas, cuerpos};
 }
 export const funcionesDefiner = sql => analizar(sql).funciones;
 
@@ -166,14 +169,39 @@ CREATE FUNCTION public.h(lab uuid) RETURNS int LANGUAGE sql SECURITY INVOKER AS 
 // fija su `search_path` en su definición (`SET search_path = pg_catalog, public, pg_temp`), o una migración posterior la fija con
 // `ALTER FUNCTION … SET search_path` (así se corrigieron las de la 246 y la 247 en la 250). Sin él, un esquema o una tabla temporal con el
 // mismo nombre puede tapar un objeto de `public`.
+// Única excepción (migración 251, CI completo 47010782792): una función `LANGUAGE sql` que existe para expandirse en la consulta que la usa
+// (H-10 de lecturas-historia: «sin Function Scan»). PostgreSQL no expande en línea una función con `SET`, así que se queda sin él. Solo vale
+// para las de esta lista y solo si todo objeto de su cuerpo va calificado con `public.` (el riesgo de suplantación se cierra por los nombres).
+// Un `ALTER FUNCTION … RESET search_path` de una función que no esté aquí falla; añadir una exige justificarla en esta lista.
+export const EN_LINEA = new Map([
+  ['inventory_estimated_quantity', 'SQL de una fila que H-10 y los planes de lectura de demanda necesitan en línea'],
+  ['inventory_material_line', 'línea de material D20 unida por LATERAL a cada reserva: H-10 exige que se expanda (sin Function Scan)'],
+  ['unit_change_relevant', 'SQL de un booleano que usa el productor de cambios de Unidades dentro de consultas; se expande en línea'],
+]);
+// Tablas, vistas o funciones de FROM/JOIN sin calificar (ignora subconsultas y comentarios).
+export function sinCalificar(cuerpo) {
+  const limpio = sinComentarios(cuerpo);
+  return [...limpio.matchAll(/\b(?:FROM|JOIN)\s+(?:LATERAL\s+)?(?!public\.|pg_catalog\.|\()([A-Za-z_"][\w"]*)/gi)].map(m => m[1]);
+}
 export function sinSearchPath(archivos) {
-  const faltan = new Map(), fijadas = new Set();
+  const faltan = new Map(), fijadas = new Set(), enLinea = new Set(), cuerpos = new Map(), problemas = [];
   for (const {nombre, sql} of archivos) {
     const a = analizar(sql);
-    for (const n of a.sinRuta) faltan.set(n, nombre);
-    for (const n of a.fijadas) fijadas.add(n);
+    for (const n of a.sinRuta) {faltan.set(n, nombre); fijadas.delete(n); enLinea.delete(n);}
+    for (const [n, c] of a.cuerpos) cuerpos.set(n, c);
+    for (const n of a.fijadas) {fijadas.add(n); enLinea.delete(n);}
+    for (const n of a.reseteadas) {
+      fijadas.delete(n);
+      if (!EN_LINEA.has(n)) problemas.push(`${nombre}: ${n} se deja sin search_path y no está en EN_LINEA`);
+      else enLinea.add(n);
+    }
   }
-  return [...faltan].filter(([n]) => !fijadas.has(n)).map(([n, f]) => `${f}: ${n} no fija search_path`);
+  for (const n of enLinea) {
+    const c = cuerpos.get(n);
+    if (c === undefined) problemas.push(`${n}: no se encontró su cuerpo para comprobar los nombres calificados`);
+    else for (const x of sinCalificar(c)) problemas.push(`${n}: «${x}» sin calificar con public. (sin SET es el único freno a la suplantación)`);
+  }
+  return [...faltan].filter(([n]) => !fijadas.has(n) && !enLinea.has(n)).map(([n, f]) => `${f}: ${n} no fija search_path`).concat(problemas);
 }
 
 test('toda función posterior a la línea base fija su search_path (en su definición o con un ALTER posterior)', () => {
@@ -188,4 +216,12 @@ test('el detector de search_path reconoce lo que debe', () => {
   assert.equal(sinSearchPath([f('c', 'SECURITY DEFINER')]).length, 1);
   assert.equal(sinSearchPath([f('d'), {nombre: '251_d.sql', sql: 'ALTER FUNCTION public.d(uuid) SET search_path = pg_catalog, public, pg_temp;'}]).length, 0);
   assert.equal(sinSearchPath([f('e'), {nombre: '251_x.sql', sql: 'ALTER FUNCTION public.otra(uuid) SET search_path = pg_catalog;'}]).length, 1);
+  // En línea: solo la lista, y con los nombres calificados.
+  const reset = n => ({nombre: '251_r.sql', sql: `ALTER FUNCTION public.${n}(uuid) RESET search_path;`});
+  const def = (n, cuerpo) => ({nombre: '246_x.sql', sql: `CREATE OR REPLACE FUNCTION public.${n}(lab uuid) RETURNS int LANGUAGE sql STABLE AS $$ ${cuerpo} $$;`});
+  assert.equal(sinSearchPath([def('otra', 'SELECT 1'), reset('otra')]).length, 2);
+  assert.equal(sinSearchPath([def('inventory_material_line', 'SELECT 1 FROM public.works'), reset('inventory_material_line')]).length, 0);
+  assert.equal(sinSearchPath([def('inventory_material_line', 'SELECT 1 FROM works'), reset('inventory_material_line')]).length, 1);
+  assert.equal(sinSearchPath([def('inventory_material_line', 'SELECT 1 FROM public.works w JOIN stock_lots l ON true'), reset('inventory_material_line')]).length, 1);
+  assert.equal(sinSearchPath([def('inventory_material_line', 'SELECT 1 FROM (SELECT 1) x'), reset('inventory_material_line')]).length, 0);
 });
