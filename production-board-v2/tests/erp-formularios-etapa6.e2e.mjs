@@ -23,7 +23,7 @@ import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import pg from 'pg';
 import {chromium, firefox} from 'playwright';
-import {abrirModulo} from './_modulos.mjs';
+import {abrirModulo, abrirVistaEquipos, abrirFichaEquipo} from './_modulos.mjs';
 
 import {BUSCAR_ORDENES} from './_produccion.mjs';
 const env = process.env;
@@ -183,6 +183,7 @@ test('H-51 en Equipos: guardar sin obligatorios marca cada campo y lleva el foco
   const {context, page, errores} = await login('admin-lab');
   try {
     await modulo(page, 'Equipos');
+    await abrirVistaEquipos(page, 'equipos');
     await page.getByRole('button', {name: 'Nuevo equipo'}).click();
     const hoja = page.getByRole('dialog', {name: 'Nuevo equipo'});
     await hoja.waitFor();
@@ -218,8 +219,7 @@ test('H-111: un 409 al editar la ficha de un equipo conserva lo tecleado y marca
   const otra = await login('admin-lab');
   try {
     await modulo(page, 'Equipos');
-    await page.getByPlaceholder(/Buscar/).first().fill(eq.code);
-    await page.getByRole('button', {name: new RegExp(eq.code)}).first().click();
+    await abrirFichaEquipo(page, eq.code);
     await page.getByRole('button', {name: 'Editar ficha'}).click();
     const hoja = page.getByRole('dialog', {name: `Editar ficha · ${eq.code}`});
     await hoja.waitFor();

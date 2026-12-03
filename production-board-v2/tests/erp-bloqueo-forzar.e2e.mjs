@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import pg from 'pg';
 import {chromium} from 'playwright';
 
-import {abrirModulo} from './_modulos.mjs';
+import {abrirModulo, abrirVistaEquipos} from './_modulos.mjs';
 import {abrirVistaProduccion} from './_produccion.mjs';
 const env = process.env;
 const DB = env.ERP_DB_NAME || '';
@@ -158,7 +158,7 @@ test('DEC-4 (D): Configuración avisa «Falta elegir…» y permite elegir «Det
   // Equipos › Bloqueos: una estación sin elegir con bloqueo vigente muestra el recuadro.
   await bloquearEstacion(admin.page, y.id);
   await abrirModulo(admin.page, 'Equipos');
-  await admin.page.getByRole('tab', {name: /^Bloqueos/}).click();
+  await abrirVistaEquipos(admin.page, 'bloqueos'); // «Más» › Bloqueos
   await admin.page.getByTestId('bloqueo-sin-elegir').first().waitFor({timeout: 15000});
   assert.match(await admin.page.getByTestId('bloqueo-sin-elegir').first().innerText(), /Falta elegir si el bloqueo detiene esta estación/);
   assert.deepEqual(admin.errores, []);

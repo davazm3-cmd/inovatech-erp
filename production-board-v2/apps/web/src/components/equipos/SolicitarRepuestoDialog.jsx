@@ -44,8 +44,7 @@ export default function SolicitarRepuestoDialog({ open, onOpenChange, equipo, de
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 text-base"><Send className="h-4 w-4 text-primary" /> Solicitar repuesto</DialogTitle>
           <DialogDescription className="text-xs">
-            {equipo.code} · {equipo.name}. Se crea una solicitud de compra en Inventarios; la cotización, la orden de compra y la
-            recepción se gestionan en Inventarios · Compras.
+            {equipo.code} · {equipo.name}. Se crea una solicitud de compra en Inventarios · Compras.
           </DialogDescription>
         </DialogHeader>
         <div className="grid gap-3">

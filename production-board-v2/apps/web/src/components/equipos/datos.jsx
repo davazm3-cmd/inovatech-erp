@@ -18,8 +18,6 @@ export function EquiposProvider({ children }) {
   const [version, setVersion] = useState(0);
   const refresh = useCallback(() => {
     reloadEquipos(); reloadResumen(); setVersion((v) => v + 1);
-    // El panel lateral (layout/summaries/EquiposSummary) escucha este evento para recargar su resumen.
-    window.dispatchEvent(new CustomEvent('equipos:actualizados'));
   }, [reloadEquipos, reloadResumen]);
   const ready = status === 'ready';
   const value = useMemo(() => {

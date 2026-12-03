@@ -317,12 +317,13 @@ const DashboardPage = () => {
   const verFlujo = op.permisos.verProduccion;
   // Rediseño de Órdenes (maqueta v2 aprobada por David, 2026-11-27): Órdenes no lleva panel lateral (su resumen se abre con el
   // botón «Resumen») y la franja de indicadores y el aviso de ajustes pendientes solo se muestran en Producción.
-  // Producción tampoco lleva panel lateral (SPEC-PRODUCCION D-P1): sus indicadores van en la franja de arriba.
-  const sinPanel = activeModule === 'ordenes' || activeModule === 'produccion';
+  // Producción tampoco lleva panel lateral (SPEC-PRODUCCION D-P1): sus indicadores van en la franja de arriba. Equipos tampoco
+  // (SPEC-EQUIPOS, 2026-12-03): su resumen se abre con el botón «Resumen» de su barra de vistas.
+  const sinPanel = ['ordenes', 'produccion', 'equipos'].includes(activeModule);
   const enProduccion = activeModule === 'produccion';
-  // H-108: Órdenes y Producción no tienen título propio en pantalla (su nombre ya está en la barra de módulos): se da uno para
+  // H-108: Órdenes, Producción y Equipos no tienen título propio en pantalla (su nombre ya está en la barra de módulos): se da uno para
   // lectores de pantalla. Los demás módulos ya tienen su h1.
-  const tituloOculto = ['ordenes', 'produccion'].includes(activeModule) ? activeModuleData?.label : null;
+  const tituloOculto = ['ordenes', 'produccion', 'equipos'].includes(activeModule) ? activeModuleData?.label : null;
   // H-108: «Saltar al contenido» lleva el foco a la zona principal sin cambiar la dirección (un #ancla agregaría una entrada al
   // historial). Es un botón y no un enlace: Firefox en macOS, de fábrica, solo enfoca controles con Tab (no enlaces).
   const saltarAlContenido = () => document.getElementById('contenido')?.focus();

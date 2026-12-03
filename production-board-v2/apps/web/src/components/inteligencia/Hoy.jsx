@@ -121,7 +121,7 @@ const HOJAS = {
   equipos_falla: {
     titulo: 'Equipos con falla abierta o bloqueados',
     descripcion: 'Fallas e incidencias abiertas y bloqueos vigentes según Equipos. Según el ajuste de cada estación, el bloqueo detiene la entrada de piezas (un supervisor puede forzar) o solo avisa; se gestiona en Equipos.',
-    modulo: 'equipos', moduloKey: 'alertas', moduloLabel: 'Equipos',
+    modulo: 'equipos', moduloKey: 'atender', moduloLabel: 'Equipos',
     columnas: [
       { id: 'equipo', etiqueta: 'Equipo', render: (r) => <><p className="font-medium">{r.nombre}</p><p className="font-mono text-[10px] text-muted-foreground">{r.equipo}</p></> },
       { id: 'tipo_alerta', etiqueta: 'Tipo', render: (r) => ({ falla: 'Falla', incidencia: 'Incidencia', bloqueo: 'Bloqueo' }[r.tipo_alerta] || r.tipo_alerta) },

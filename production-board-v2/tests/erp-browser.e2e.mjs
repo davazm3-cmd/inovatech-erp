@@ -12,7 +12,7 @@ import {RECEPCION_ID} from '../apps/api/src/semillas/_util.js';
 import {LAB_ID} from '../apps/api/src/config.js';
 
 import {abrirVistaProduccion, BUSCAR_ORDENES} from './_produccion.mjs';
-import {abrirModulo} from './_modulos.mjs';
+import {abrirModulo, abrirFichaEquipo} from './_modulos.mjs';
 const env = process.env;
 const DB = env.ERP_DB_NAME || '';
 if (!/^innovatech_erp_local_test_[a-z0-9_]{1,40}$/.test(DB)) {
@@ -513,8 +513,7 @@ test('almacén: solicitar repuesto desde la ficha del equipo crea la solicitud d
   assert.ok(equipo, 'hay un equipo activo');
   const {context, page, errores} = await login('almacen');
   await abrirModulo(page, 'Equipos');
-  await page.getByRole('tab', {name: /Ficha técnica/}).click();
-  await page.getByPlaceholder('Buscar equipo…').fill(equipo.code);
+  await abrirFichaEquipo(page, equipo.code);
   await page.getByRole('button', {name: 'Solicitar repuesto'}).click();
   await page.getByTestId('equipo-repuesto-articulo').click();
   await page.locator('[role="option"]:not([data-disabled])').first().click();

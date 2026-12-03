@@ -129,7 +129,7 @@ Cada uno cita la prueba de la que se derivó, leída completa el 2026-11-27.
 ### Historial, resumen, archivos y configuración
 
 - **EQU-FR-041** El historial es la bitácora que no se edita del equipo: 17 tipos de evento, filtro por equipo y tipo, texto libre y cursor ligado a la consulta (`equipos.js:129`, `:374-407`; `MIG/027_equipos.sql:236`). Folio `HIS-NNNN`.
-- **EQU-FR-042** `/resumen` devuelve cifras derivadas para el panel lateral (por estado, alertas, bloqueos, órdenes) (`equipos.js:290-318`); la web las pinta en `EquiposSummary.jsx` y en la pestaña de Inventarios (EQU-FR-047).
+- **EQU-FR-042** `/resumen` devuelve cifras derivadas (por estado, alertas, bloqueos, órdenes) (`equipos.js:290-318`); la web las pinta en la ventana «Resumen» de Equipos (`ResumenEquipos.jsx`; antes el panel lateral `EquiposSummary.jsx`, retirado por D-E1 de `docs/specs/SPEC-EQUIPOS.md`, David 2026-12-03) y en la pestaña de Inventarios (EQU-FR-047).
 - **EQU-FR-043** Se adjuntan archivos de evidencia al equipo y a la orden (`equipo`, `equipo_ot`); subir y retirar exigen `equipos.gestionar`, leer exige `equipos.leer`; a una orden cancelada no se le adjunta (`equipos.js:114-119`).
 - **EQU-FR-044** Dos ámbitos de configuración versionada: `equipos.mantenimiento` (recordatorio, días, umbral de uso, evidencia al cierre, bloqueo en falla crítica) y `equipos.vida_util` (vida por defecto, umbral de evaluación, desgaste alto, estimación de reposición). Ningún valor de negocio vive en el código; las semillas cargan valores de **ejemplo** (`API/ajustes/equipos.js:10-29`; `API/semillas/060_equipos.js:79-81`).
 - **EQU-FR-045** Cada comando exige `Idempotency-Key`; repetir la misma clave devuelve el mismo acuse (`receiptFrom`, `equipos.js:590-1039`).

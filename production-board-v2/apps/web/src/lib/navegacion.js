@@ -19,7 +19,8 @@ export const PESTANAS = {
   // filtro de la navegación rápida (`desdeDireccion` en DashboardPage; ProduccionPage la distingue).
   produccion: ['tablero', 'capacidad', 'riesgo-sla', 'inspeccion', 'no-conformidades', 'retrabajos', 'analitica', 'trazabilidad',
     'destajo', 'rutas', 'historial'],
-  equipos: ['catalogo', 'ficha', 'mantenimiento', 'uso', 'alertas', 'historial', 'bloqueos', 'vidautil', 'financiero'],
+  // Equipos (SPEC-EQUIPOS, 2026-12-03): sus 7 vistas.
+  equipos: ['atender', 'equipos', 'mantenimiento', 'uso', 'historial', 'bloqueos', 'vidautil'],
   logistica: ['centro', 'flujo', 'consolidador', 'empaque', 'almacen', 'despacho', 'mensajero', 'recepcion', 'custodia', 'caja', 'alertas'],
   inventarios: ['resumen', 'consumo-pu', 'valor', 'existencias', 'catalogo', 'movimientos', 'recepcion', 'carga-inicial', 'surtido',
     'material', 'diferencias', 'merma', 'reservas', 'recall', 'unidades', 'conteos', 'reorden', 'compras', 'proveedores', 'equipos', 'movil', 'reportes'],
@@ -30,6 +31,13 @@ export const PESTANAS = {
   dentistas: ['resumen', 'clinicas', 'doctores', 'preferencias', 'historial', 'estadisticas', 'cuenta', 'notas', 'archivos'],
   configuracion: CATEGORIAS.map((c) => c.id),
 };
+
+// Claves de pestaña retiradas que siguen llegando por direcciones guardadas, enlaces y avisos: se traducen a la vista nueva
+// (SPEC-EQUIPOS RE-02).
+export const CLAVES_ANTERIORES = {
+  equipos: { alertas: 'atender', catalogo: 'equipos', ficha: 'equipos', financiero: 'vidautil' },
+};
+export const pestanaVigente = (modulo, pestana) => CLAVES_ANTERIORES[modulo]?.[pestana] ?? pestana;
 
 // ¿La pestaña se puede pedir por la dirección? Existe en el módulo y la sesión puede abrirla (en Configuración decide la página).
 export function pestanaRestaurable(modulo, pestana, can) {
@@ -44,7 +52,7 @@ export function leerDireccion(search, can) {
   const modulo = p.get('modulo');
   if (modulo === 'cuenta') return { module: 'cuenta', tab: null };
   if (!modulo || !canSeeModule(modulo, can)) return null;
-  const pestana = p.get('pestana');
+  const pestana = pestanaVigente(modulo, p.get('pestana'));
   return { module: modulo, tab: pestanaRestaurable(modulo, pestana, can) ? pestana : null };
 }
 

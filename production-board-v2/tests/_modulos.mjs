@@ -73,3 +73,28 @@ export async function esperarModulo(page, nombre, { exact = true, timeout = 3000
     await page.waitForTimeout(250);
   }
 }
+
+// Equipos (rediseño 2026-12-03, BarraEquipos.jsx): tres vistas en la barra «Vistas de Equipos» (atender, equipos,
+// mantenimiento) y las demás (uso, historial, bloqueos, vidautil) en el menú «Más» (data-testid="equipos-mas").
+const VISTAS_BARRA_EQUIPOS = ['atender', 'equipos', 'mantenimiento'];
+export const barraEquipos = (page) => page.locator('nav[aria-label="Vistas de Equipos"]');
+
+export async function abrirVistaEquipos(page, id) {
+  const barra = barraEquipos(page);
+  await barra.waitFor();
+  if (VISTAS_BARRA_EQUIPOS.includes(id)) {
+    await barra.locator(`button[data-tab="${id}"]`).click();
+    return;
+  }
+  await barra.getByTestId('equipos-mas').click();
+  await barra.getByRole('menuitem').and(page.locator(`[data-tab="${id}"]`)).click();
+}
+
+// Abre la ficha de un equipo (vista «Equipos» › tarjeta «Abrir ficha de CÓDIGO») y, si se pide, uno de sus apartados
+// (Datos, Mantenimiento, Uso, Bloqueos, Historial; role=tab dentro de «Apartados de la ficha»).
+export async function abrirFichaEquipo(page, codigo, apartado) {
+  await abrirVistaEquipos(page, 'equipos');
+  await page.getByRole('textbox', {name: 'Buscar equipos'}).fill(codigo);
+  await page.getByRole('button', {name: `Abrir ficha de ${codigo}`}).click();
+  if (apartado) await page.getByRole('tablist', {name: 'Apartados de la ficha'}).getByRole('tab', {name: apartado, exact: true}).click();
+}

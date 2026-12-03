@@ -308,6 +308,14 @@ Cada tabla lleva `laboratory_id` y claves compuestas `(laboratory_id, id)`.
 - Calidad: evalúa material (§4.6) y gestiona recall (§4.7).
 - Configuración: ámbitos `inventario.*` y catálogos de motivos (`API/ajustes/inventarios.js`).
 
+### Equipos y mantenimiento: pendiente del rediseño de Equipos (David 2026-12-03; `docs/specs/SPEC-EQUIPOS.md`, D-E9)
+
+- **Pendiente de construir:** al rediseñar Inventarios, la pestaña «Equipos y mantenimiento» se reduce a las refacciones,
+  «Solicitar repuesto» (permiso `inventario.comprar`, INV-FR-138) y un enlace a la ficha del equipo en Equipos. Lo demás
+  (falla, orden, bloqueo, planes) se atiende en el módulo Equipos.
+- Hasta entonces la pestaña sigue como está (`EquiposMantenimiento.jsx`, EQU-FR-047). Esta nota no cambia código ni
+  permisos de Inventarios.
+
 ## 9. Diferencias con decisiones
 
 Se listan, sin resolver. Las que cita un archivo de decisiones ya lo dicen ahí.
