@@ -343,9 +343,9 @@ test('H-44 · 1366×768: la barra de Inventarios cabe sin desplazarse y la vista
   await s.context.close();
 });
 
-test('H-44 · 1366×768: Finanzas, Inteligencia y Dentistas muestran la flecha siempre que una barra no cabe', async () => {
+test('H-44 · 1366×768: Inteligencia y Dentistas muestran la flecha siempre que una barra no cabe', async () => {
   const s = await login('admin-lab', {viewport: LAPTOP});
-  for (const [modulo, testId] of [['Finanzas', 'barra-pestanas-finanzas'], ['Inteligencia de Negocios', 'barra-pestanas-inteligencia'], ['Dentistas', 'barra-pestanas-dentistas']]) {
+  for (const [modulo, testId] of [['Inteligencia de Negocios', 'barra-pestanas-inteligencia'], ['Dentistas', 'barra-pestanas-dentistas']]) {
     await irModulo(s.page, modulo);
     const envoltura = s.page.getByTestId(testId);
     await envoltura.waitFor({timeout: 30000});

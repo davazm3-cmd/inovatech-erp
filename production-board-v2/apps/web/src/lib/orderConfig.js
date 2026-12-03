@@ -247,7 +247,7 @@ export const MODULES = [
   { id: 'inventarios', label: 'Inventarios', icon: InventariosIcon, read: ['inventario.leer', 'inventario.costos', 'inventario.comprar', 'inventario.aprobar_compras'] },
   { id: 'equipos', label: 'Equipos', icon: EquiposIcon, read: ['equipos.leer'] },
   // DEC-5 (David, 2026-10-05): quien tiene «Pagos y costos» sin Finanzas entra a sus pestañas (Nómina productiva y valuación).
-  { id: 'finanzas', label: 'Finanzas', icon: FinanzasIcon, read: ['finanzas.leer', 'nomina.leer', 'inventario.costos'] },
+  { id: 'finanzas', label: 'Finanzas', icon: FinanzasIcon, read: ['finanzas.leer', 'nomina.leer'] },
   { id: 'inteligencia-negocios', label: 'Inteligencia de Negocios', icon: InteligenciaIcon, read: ['inteligencia.leer'] },
   { id: 'dentistas', label: 'Dentistas', icon: DentistasIcon, read: ['dentistas.leer'] },
   // Configuración: sus permisos propios o el de configurar un área (*.configurar). Dentro, cada categoría se filtra por la
@@ -274,9 +274,11 @@ export function canSeeModule(modulo, can) {
 const BASE_PESTANAS = {
   // AUD-21: sin inventario.leer (p. ej. «Pagos y costos», que entra por el permiso de costos) Inventarios muestra solo Compras.
   // AUD-76: también a quien solo compra o solo aprueba compras.
-  inventarios: { permisos: ['inventario.leer'], salvo: ['compras'] },
-  // DEC-5 (David, 2026-10-05): quien tiene «Pagos y costos» sin Finanzas ve solo Nómina productiva y la valuación.
-  finanzas: { permisos: ['finanzas.leer'], salvo: ['nomina', 'inventario'] },
+  // SPEC-FINANZAS D-F5: `valor` (Valor del inventario, que salió de Finanzas) la sigue viendo quien solo tiene «Pagos y costos».
+  inventarios: { permisos: ['inventario.leer'], salvo: ['compras', 'valor'] },
+  // DEC-5 (David, 2026-10-05): quien tiene «Pagos y costos» sin Finanzas ve Nómina productiva; la valuación pasó a Inventarios ›
+  // Valor (SPEC-FINANZAS D-F5).
+  finanzas: { permisos: ['finanzas.leer'], salvo: ['nomina'] },
   // LOG-03 (David, 2026-11-30 y 2026-12-01): el rol «Mensajero» (logistica.mensajero) abre el módulo, pero sin barra de pestañas:
   // LogisticaPage le muestra directamente «Mi ruta»; todas las pestañas exigen logistica.leer.
   logistica: { permisos: ['logistica.leer'], salvo: [] },
@@ -290,7 +292,7 @@ const PERMISO_PESTANA = {
     equipos: ['equipos.leer'],
   },
   // Activos y reposición lee Equipos y exige además finanzas.leer (la base).
-  finanzas: { nomina: ['nomina.leer'], inventario: ['inventario.costos'], activos: ['equipos.leer'] },
+  finanzas: { nomina: ['nomina.leer'], activos: ['equipos.leer'] },
   // DEC-5: Destajo, para quien lo lee o lo registra (Coordinación lo registra sin ver montos).
   produccion: { destajo: ['destajo.leer', 'destajo.registrar'] },
   // Caja: quien custodia el efectivo o lo recibe en Finanzas (el mismo criterio del servidor, CAJA_LEER de Logística).

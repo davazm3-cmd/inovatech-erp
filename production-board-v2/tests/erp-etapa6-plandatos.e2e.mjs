@@ -11,7 +11,7 @@
 import {test, before, after} from 'node:test';
 import assert from 'node:assert/strict';
 import {chromium, firefox} from 'playwright';
-import {abrirModulo, abrirVistaInventarios} from './_modulos.mjs';
+import {abrirModulo, abrirVistaInventarios, barraFinanzas} from './_modulos.mjs';
 import {randomUUID} from 'node:crypto';
 import {nuevaApp, owner, config} from '../apps/api/test-erp/helpers.js';
 
@@ -188,7 +188,7 @@ test('H-114: en Cuentas por cobrar, en el teléfono, las acciones de una cuenta 
     await modulo(page, 'Finanzas');
     // Revisión de aud10/plandatos: en Firefox el clic podía llegar antes de que la página de Finanzas terminara de cargar y la
     // pestaña no cambiaba (falla intermitente). Se espera el resumen y se repite el clic hasta que la pestaña quede elegida.
-    await page.getByTestId('fin-resumen-vencido').waitFor({timeout: 20000});
+    await barraFinanzas(page).waitFor({timeout: 20000});
     const pestana = page.locator('[data-tab="cxc"]');
     for (let i = 0; i < 10 && (await pestana.getAttribute('aria-selected')) !== 'true'; i++) {
       await pestana.click();
@@ -214,13 +214,13 @@ test('H-114: en Cuentas por cobrar, en el teléfono, las acciones de una cuenta 
 });
 
 test('H-117: la pista de desplazamiento usa propiedades estándar (también en Firefox)', {timeout: 120000}, async () => {
-  // La barra de Inventarios ya no es una BarraDesplazable (rediseño 2026-12-03): la pista de desplazamiento se comprueba en la barra de
-  // Finanzas, que sí la usa; el contenedor de tablas sigue probándose en Inventarios › Proveedores.
+  // Ni la barra de Inventarios ni la de Finanzas son una BarraDesplazable (rediseño 2026-12-03): la pista de desplazamiento se comprueba
+  // en la barra de Dentistas, que sí la usa; el contenedor de tablas sigue probándose en Inventarios › Proveedores.
   const alm = await login('admin-lab');
   const {page} = alm;
   try {
-    await modulo(page, 'Finanzas');
-    const pestanas = page.locator('[role="tablist"][aria-label="Pestañas de Finanzas"]');
+    await modulo(page, 'Dentistas');
+    const pestanas = page.locator('[role="tablist"][aria-label="Pestañas de Dentistas"]');
     await pestanas.waitFor();
     const estilo = await pestanas.evaluate(e => {const s = getComputedStyle(e); return {imagen: s.backgroundImage, fijo: s.backgroundAttachment, barra: s.scrollbarWidth};});
     assert.match(estilo.imagen, /linear-gradient/, 'sombras en los bordes');

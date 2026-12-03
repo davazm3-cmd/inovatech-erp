@@ -6,6 +6,7 @@ import { useApiQuery } from '@/lib/useApi';
 import { STOCK_STATES, STOCK_STATE_ORDER, TONE_BAR, WAREHOUSE_KINDS, fmtMoney, fmtQty } from './meta';
 import { SkuPhoto, toneDot } from './shared';
 import { AvisoConteoCiego, QueryState, MotivoDialog, CampoSelect, ExportarCsv } from './ui';
+import ValorPorCategoria from './ValorPorCategoria';
 import { useInvCommand, useInvQuery, usePermisos } from './useInventario';
 
 const METODOS = {
@@ -182,6 +183,7 @@ const ValorInventario = ({ onSelectSku }) => {
                   </table>
                 </div>
               </div>
+              {permisos.costos && <ValorPorCategoria />}
               <ProcedenciaCostos />
               <p className="mt-4 text-center text-[11px] text-muted-foreground">Valuación de gestión; no es costo contable ni fiscal.</p>
             </>

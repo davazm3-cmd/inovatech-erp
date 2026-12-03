@@ -20,7 +20,7 @@ import pg from 'pg';
 import {chromium, firefox} from 'playwright';
 import {nuevaApp, cliente, sesion, capturarOrden, aprobarOrden, procesarEventos, pagosYCostos, owner, config} from '../apps/api/test-erp/helpers.js';
 
-import {abrirModulo} from './_modulos.mjs';
+import {abrirModulo, abrirVistaFinanzas, barraFinanzas} from './_modulos.mjs';
 import {poolRuntime} from '../apps/api/src/conexiones.js';
 if (!/^302[1-9]$/.test(process.env.ERP_WEB_PORT ?? '')) {
   throw new Error('Esta suite escribe datos: exige ERP_WEB_PORT 3021–3029 (la web del arnés aislado); 3020 es la aplicación de trabajo.');
@@ -138,7 +138,7 @@ const api = (page, url) => page.evaluate(async (u) => (await fetch(`/api/v1${u}`
 const texto = async (locator) => (await locator.innerText()).replace(/\s+/g, ' ');
 async function irAFinanzas(page) {
   await abrirModulo(page, 'Finanzas');
-  await page.waitForSelector('[data-testid="fin-facultades"]', {timeout: 15000});
+  await barraFinanzas(page).waitFor({timeout: 15000});
 }
 
 test('Dentistas: el portal y el estado de cuenta muestran los cargos del mes, las notas del mes aparte y el saldo (AUD-56)', async () => {
@@ -190,23 +190,27 @@ test('Finanzas e Inteligencia: «Orden cancelada · por decidir» aparte de los 
   const cuadra = await uno('SELECT sum(x::numeric)=$2::numeric AS ok FROM unnest($1::text[]) x', [[...aging.tramos.map(t => t.monto), pd.monto], aging.total]);
   assert.ok(cuadra.ok, 'tramos + por decidir = saldo total');
   await irAFinanzas(page);
-  await page.getByRole('tab', {name: /Antigüedad de saldos/}).first().click();
+  await abrirVistaFinanzas(page, 'aging');
   const bloque = page.getByTestId('fin-aging-por-decidir');
   await bloque.waitFor({timeout: 20000});
   const t = await texto(bloque);
   assert.ok(t.includes('Orden cancelada · por decidir') && t.includes(dinero(pd.monto)), t);
   assert.ok((await texto(page.getByTestId(`fin-por-decidir-${porDecidir.folio}`))).includes(dinero(porDecidir.saldo)), 'la orden, con su saldo');
-  assert.ok((await texto(page.getByTestId('fin-aging-total'))).includes(`${dinero(aging.total)} = tramos + ${dinero(pd.monto)}`), 'el total cuadra en pantalla');
+  // SPEC-FINANZAS D-F7: sin la fórmula en pantalla; el total y lo por decidir incluido se muestran con las cifras del servidor.
+  const totalTxt = await texto(page.getByTestId('fin-aging-total'));
+  assert.ok(totalTxt.includes(dinero(aging.total)) && totalTxt.includes(`incluidos ${dinero(pd.monto)}`), `el total cuadra en pantalla: ${totalTxt}`);
   const tabla = await texto(page.getByTestId('fin-aging-clientes'));
   assert.ok(/por decidir/i.test(tabla) && tabla.includes(dinero(porDecidir.saldo)), `columna aparte por cliente: ${tabla}`);
   await captura(page, '3-finanzas-aging');
-  // Panel lateral de Finanzas: la antigüedad resumida, con lo por decidir aparte.
-  const panel = await texto(page.getByTestId('fin-summary'));
-  assert.ok(panel.includes('Orden cancelada · por decidir') && panel.includes(dinero(pd.monto)), panel);
-  // Resumen de Finanzas: la misma cifra, aparte de los tramos.
-  await page.getByRole('tab', {name: /Resumen y tendencia/}).first().click();
-  await page.getByTestId('fin-resumen-por-decidir').waitFor({timeout: 20000});
-  assert.ok((await texto(page.getByTestId('fin-resumen-por-decidir'))).includes(dinero(pd.monto)));
+  // El panel lateral se retiró y la pestaña Resumen pasó a ventana: la antigüedad con lo por decidir aparte vive en Antigüedad (arriba)
+  // y en el Resumen el vencido muestra lo por decidir aparte, con la cifra de los contadores.
+  assert.equal(await page.getByTestId('fin-summary').count(), 0, 'sin panel lateral');
+  await abrirVistaFinanzas(page, 'resumen');
+  const vencidoResumen = page.getByTestId('fin-resumen-vencido');
+  await vencidoResumen.waitFor({timeout: 20000});
+  const rv = await api(page, '/finanzas/resumen');
+  if (rv.vencido_por_decidir?.cargos > 0) assert.ok((await texto(vencidoResumen)).includes(`aparte, ${rv.vencido_por_decidir.etiqueta.toLowerCase()}: ${dinero(rv.vencido_por_decidir.monto)} vencido`), await texto(vencidoResumen));
+  await page.keyboard.press('Escape');
   // Inteligencia › Finanzas: aparte de los rangos de la cartera.
   const def = (await api(page, '/inteligencia/resumen')).periodo_default;
   const fin = await api(page, `/inteligencia/finanzas?periodo=${def}`);
@@ -232,7 +236,7 @@ test('Finanzas › Rentabilidad: la pérdida registrada un periodo después de l
   const fin1 = await api(page, `/finanzas/rentabilidad/ordenes?desde=${p1.desde}&hasta=${p1.hasta}`);
   assert.ok(!fin1.costo_canceladas.items.some(i => i.order_id === posterior.orderId), 'el periodo de la cancelación no la suma');
   await irAFinanzas(page);
-  await page.getByRole('tab', {name: /Rentabilidad por orden/}).first().click();
+  await abrirVistaFinanzas(page, 'rentabilidad', 'por-orden');
   const fila = page.getByTestId(`rent-costo-cancelada-${posterior.folio}`);
   await fila.waitFor({timeout: 20000});
   const f = await texto(fila);

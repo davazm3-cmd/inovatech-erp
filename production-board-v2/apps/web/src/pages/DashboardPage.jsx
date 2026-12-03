@@ -28,7 +28,7 @@ import { useOperacion } from '@/lib/operacion';
 import { describeError } from '@/lib/api';
 import { useCommand } from '@/lib/useApi';
 import { stationLabel } from '@/lib/flow';
-import { anotarPestana, destinoSinModulos, direccionDe, leerDireccion, pantallaPedida, pestanaRestaurable } from '@/lib/navegacion';
+import { anotarPestana, destinoDe, destinoSinModulos, direccionDe, leerDireccion, pantallaPedida, pestanaRestaurable } from '@/lib/navegacion';
 import { useContextosCaptura } from '@/lib/contextosCaptura';
 import ForzarBloqueoDialog from '@/components/produccion/ForzarBloqueoDialog';
 // Hoja de ruta, fila 28: cada módulo se descarga la primera vez que se abre.
@@ -279,7 +279,9 @@ const DashboardPage = () => {
   // la pestaña `key` mediante quickNav (cada página la aplica con setTab). `extra` lleva datos de contexto, como
   // `{customerId}` para abrir el estado de cuenta de un cliente concreto. AUD-65: cada botón se muestra solo si la sesión puede
   // abrir su destino (puedeAbrir); si alguno se escapara, no lleva a otra pantalla: no hace nada.
-  const navegarA = (module, key, extra = null) => {
+  const navegarA = (modulo, clave, extra = null) => {
+    // Una clave que cambió de módulo (Finanzas › inventario → Inventarios › valor) se traduce antes de validar.
+    const { modulo: module, clave: key } = destinoDe(modulo, clave);
     if (!puedeAbrir(module, key, can)) return;
     setActiveModule(module, key ? () => setQuickNav({ module, key, nonce: Date.now(), ...(extra || {}) }) : null);
     setMobileNavOpen(false);
@@ -317,13 +319,13 @@ const DashboardPage = () => {
   const verFlujo = op.permisos.verProduccion;
   // Rediseño de Órdenes (maqueta v2 aprobada por David, 2026-11-27): Órdenes no lleva panel lateral (su resumen se abre con el
   // botón «Resumen») y la franja de indicadores y el aviso de ajustes pendientes solo se muestran en Producción.
-  // Producción tampoco lleva panel lateral (SPEC-PRODUCCION D-P1): sus indicadores van en la franja de arriba. Equipos, Logística e Inventarios
-  // tampoco (SPEC-EQUIPOS, SPEC-LOGISTICA y SPEC-INVENTARIOS, 2026-12-03): su resumen se abre con el botón «Resumen» de su barra de vistas.
-  const sinPanel = ['ordenes', 'produccion', 'equipos', 'logistica', 'inventarios'].includes(activeModule);
+  // Producción tampoco lleva panel lateral (SPEC-PRODUCCION D-P1): sus indicadores van en la franja de arriba. Equipos, Logística, Inventarios y Finanzas
+  // tampoco (SPEC-EQUIPOS, SPEC-LOGISTICA, SPEC-INVENTARIOS y SPEC-FINANZAS, 2026-12-03): su resumen se abre con el botón «Resumen» de su barra de vistas.
+  const sinPanel = ['ordenes', 'produccion', 'equipos', 'logistica', 'inventarios', 'finanzas'].includes(activeModule);
   const enProduccion = activeModule === 'produccion';
   // H-108: Órdenes, Producción, Equipos, Logística e Inventarios no tienen título propio en pantalla (su nombre ya está en la barra de módulos): se da uno para
   // lectores de pantalla. Los demás módulos ya tienen su h1.
-  const tituloOculto = ['ordenes', 'produccion', 'equipos', 'logistica', 'inventarios'].includes(activeModule) ? activeModuleData?.label : null;
+  const tituloOculto = ['ordenes', 'produccion', 'equipos', 'logistica', 'inventarios', 'finanzas'].includes(activeModule) ? activeModuleData?.label : null;
   // H-108: «Saltar al contenido» lleva el foco a la zona principal sin cambiar la dirección (un #ancla agregaría una entrada al
   // historial). Es un botón y no un enlace: Firefox en macOS, de fábrica, solo enfoca controles con Tab (no enlaces).
   const saltarAlContenido = () => document.getElementById('contenido')?.focus();

@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import pg from 'pg';
 import {chromium} from 'playwright';
 
-import {abrirModulo, abrirVistaEquipos, abrirFichaEquipo, barraEquipos} from './_modulos.mjs';
+import {abrirModulo, abrirVistaFinanzas, abrirVistaEquipos, abrirFichaEquipo, barraEquipos} from './_modulos.mjs';
 const env = process.env;
 const DB = env.ERP_DB_NAME || '';
 if (!/^innovatech_erp_local_test_[a-z0-9_]{1,40}$/.test(DB)) {
@@ -366,7 +366,7 @@ test('CA-E05/CA-E06: Uso real y Vida útil y costos abren sin error; Vida útil 
 test('CA-E07: el enlace de Finanzas › Activos abre Equipos en «Vida útil y costos»', async () => {
   const {context, page, errores} = await login('admin-lab');
   await abrirModulo(page, 'Finanzas');
-  await page.getByRole('tab', {name: /Activos y reposición/}).first().click();
+  await abrirVistaFinanzas(page, 'activos');
   const enlace = page.getByRole('button', {name: /Vida útil en Equipos/});
   await enlace.waitFor({timeout: 20000});
   await enlace.click();

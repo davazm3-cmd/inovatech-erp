@@ -357,33 +357,33 @@ test('H-114 · teléfono: sin barra ejecutiva en Inventarios (sí en Producción
 // ── Firefox: clic en las pestañas mientras se reacomoda la barra ───────────────────────────────────────────────────────────
 
 test('BarraDesplazable · si entre apretar y soltar cambia la pestaña bajo el puntero, vale la que se apretó', async () => {
-  const s = await login('admin-lab', {viewport: LAPTOP, ruta: '/?modulo=finanzas&pestana=resumen'});
-  // Inventarios dejó de usar la barra desplazable (SPEC-INVENTARIOS: cinco vistas y «Más»); el comportamiento sigue en las pestañas de
-  // Finanzas, que la conservan, y aquí se prueba con ellas.
-  const pestana = id => s.page.locator(`[role="tab"][data-tab="${id}"]`);
-  await pestana('cxc').waitFor({timeout: 30000});
-  const activa = () => s.page.locator('[role="tablist"][aria-label="Pestañas de Finanzas"] [aria-selected="true"]').getAttribute('data-tab');
-  // Positivo, con el ratón real: se aprieta «Cuentas por cobrar» y, antes de soltar, la pestaña anterior se ensancha (como cuando llegan
+  const s = await login('admin-lab', {viewport: LAPTOP, ruta: '/?modulo=dentistas&pestana=resumen'});
+  // Inventarios y Finanzas dejaron de usar la barra desplazable (SPEC-INVENTARIOS, SPEC-FINANZAS: pocas vistas y «Más»); el comportamiento
+  // sigue en las pestañas de Dentistas, que la conservan, y aquí se prueba con ellas (se identifican por su texto).
+  const pestana = nombre => s.page.locator('[role="tablist"][aria-label="Pestañas de Dentistas"] [role="tab"]').filter({hasText: nombre});
+  await pestana('Clínicas').waitFor({timeout: 30000});
+  const activa = async () => ((await s.page.locator('[role="tablist"][aria-label="Pestañas de Dentistas"] [aria-selected="true"]').textContent()) ?? '').trim();
+  // Positivo, con el ratón real: se aprieta «Clínicas» y, antes de soltar, la pestaña anterior se ensancha (como cuando llegan
   // los contadores) y la deja bajo el puntero. Chromium y Firefox mandan entonces el clic a la barra (ancestro común), no a una
   // pestaña: sin la corrección no se abría ninguna, o la de al lado.
-  const caja = await pestana('cxc').boundingBox();
+  const caja = await pestana('Clínicas').boundingBox();
   await s.page.mouse.move(caja.x + caja.width / 2, caja.y + caja.height / 2);
   await s.page.mouse.down();
   await s.page.evaluate(() => {
-    const a = document.querySelector('[role="tab"][data-tab="cxc"]');
+    const a = [...document.querySelectorAll('[role="tablist"][aria-label="Pestañas de Dentistas"] [role="tab"]')].find(t => t.textContent.includes('Clínicas'));
     const previa = a.previousElementSibling;
     previa.dataset.anchoPrueba = '1';
     previa.style.minWidth = `${previa.getBoundingClientRect().width + a.getBoundingClientRect().width + 40}px`;
   });
-  const bajoPuntero = await s.page.evaluate(({x, y}) => document.elementFromPoint(x, y)?.closest('[role="tab"]')?.dataset.tab ?? null,
+  const bajoPuntero = await s.page.evaluate(({x, y}) => document.elementFromPoint(x, y)?.closest('[role="tab"]')?.textContent ?? '',
     {x: caja.x + caja.width / 2, y: caja.y + caja.height / 2});
-  assert.notEqual(bajoPuntero, 'cxc', 'al soltar, «Cuentas por cobrar» ya no está bajo el puntero');
+  assert.ok(!bajoPuntero.includes('Clínicas'), 'al soltar, «Clínicas» ya no está bajo el puntero');
   await s.page.mouse.up();
-  await esperar(async () => (await activa()) === 'cxc', 'vale la pestaña que se apretó');
+  await esperar(async () => (await activa()).includes('Clínicas'), 'vale la pestaña que se apretó');
   await s.page.evaluate(() => { const p = document.querySelector('[data-ancho-prueba]'); p.style.minWidth = ''; delete p.dataset.anchoPrueba; });
   // Negativo: un clic normal en otra pestaña la abre.
-  await pestana('estados').click();
-  await esperar(async () => (await activa()) === 'estados', 'un clic normal abre su pestaña');
+  await pestana('Doctores').click();
+  await esperar(async () => (await activa()).includes('Doctores'), 'un clic normal abre su pestaña');
   assert.deepEqual(s.errores, []);
   await s.context.close();
 });

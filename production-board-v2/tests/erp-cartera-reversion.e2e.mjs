@@ -20,7 +20,7 @@ import {randomUUID} from 'node:crypto';
 import {chromium, firefox} from 'playwright';
 import {nuevaApp, cliente, sesion, capturarOrden, aprobarOrden, owner, config, USERS} from '../apps/api/test-erp/helpers.js';
 
-import {abrirModulo} from './_modulos.mjs';
+import {abrirModulo, abrirVistaFinanzas, barraFinanzas, esperarVistaFinanzas} from './_modulos.mjs';
 if (!/^302[1-9]$/.test(process.env.ERP_WEB_PORT ?? '')) {
   throw new Error('Esta suite escribe datos: exige ERP_WEB_PORT 3021–3029 (la web del arnés aislado); 3020 es la aplicación de trabajo.');
 }
@@ -102,12 +102,12 @@ const api = (page, url) => page.evaluate(async (u) => (await fetch(`/api/v1${u}`
 const texto = async (locator) => (await locator.innerText()).replace(/\s+/g, ' ');
 async function irAFinanzas(page) {
   await abrirModulo(page, 'Finanzas');
-  await page.waitForSelector('[data-testid="fin-facultades"]', {timeout: 15000});
+  await barraFinanzas(page).waitFor({timeout: 15000});
 }
 // Cuentas por cobrar con el filtro de estado, buscando el folio del cargo, y el cargo de CLN-008 a la vista (cliente → dentista →
 // cargo).
 async function cargoEnCuentas(page, folio, estado) {
-  await page.getByRole('tab', {name: /Cuentas por cobrar/}).first().click();
+  await abrirVistaFinanzas(page, 'cxc', 'por-cliente');
   await page.getByLabel('Estado del cargo').click();
   await page.getByRole('option', {name: estado, exact: true}).click();
   await page.getByLabel('Buscar en cuentas por cobrar').fill(folio);
@@ -126,7 +126,7 @@ test('AUD-74: cobranza sin facturar ve «Se acredita» deshabilitada, con la exp
   const a = await api(page, '/finanzas/aging');
   assert.deepEqual([a.puede_decidir, a.puede_acreditar], [true, false], 'el servidor: decide, no acredita');
   await irAFinanzas(page);
-  await page.getByRole('tab', {name: /Antigüedad de saldos/}).first().click();
+  await abrirVistaFinanzas(page, 'aging');
   const linea = page.getByTestId(`fin-por-decidir-${porDecidir.orden}`);
   await linea.waitFor({timeout: 20000});
   await linea.getByRole('button', {name: `Decidir el saldo de ${porDecidir.orden}`}).click();
@@ -140,13 +140,11 @@ test('AUD-74: cobranza sin facturar ve «Se acredita» deshabilitada, con la exp
   await captura(page, '1-aging-se-acredita-deshabilitada');
   await dialogo.getByRole('button', {name: 'Cancelar'}).click();
   await dialogo.waitFor({state: 'detached', timeout: 20000});
-  // Cuentas por cobrar: el mismo diálogo con la misma regla.
+  // Cuentas por cobrar ya no decide (RF-50): el cargo por decidir solo lleva a Antigüedad, donde vive el diálogo.
   const cargo = await cargoEnCuentas(page, porDecidir.folio, 'Orden cancelada · por decidir');
-  await cargo.getByRole('button', {name: `Decidir el saldo de ${porDecidir.orden}`}).click();
-  dialogo = page.getByTestId('fin-decision-por-decidir');
-  await dialogo.waitFor({timeout: 20000});
-  assert.equal(await dialogo.getByRole('radio', {name: /^Se acredita/}).isDisabled(), true, 'también desde Cuentas por cobrar');
-  await dialogo.getByRole('button', {name: 'Cancelar'}).click();
+  assert.equal(await cargo.getByRole('button', {name: `Decidir el saldo de ${porDecidir.orden}`}).count(), 0, 'Cuentas por cobrar ya no ofrece «Decidir»');
+  await cargo.getByRole('button', {name: 'Ver en Antigüedad'}).click();
+  await esperarVistaFinanzas(page, 'aging');
   assert.deepEqual(errores, []);
   await context.close();
 });
@@ -154,7 +152,7 @@ test('AUD-74: cobranza sin facturar ve «Se acredita» deshabilitada, con la exp
 test('AUD-81: «Revertir decisión» desde la línea de la orden decidida en Aging, con motivo obligatorio: vuelve a «por decidir»', async () => {
   const {context, page, errores} = await login('finanzas');
   await irAFinanzas(page);
-  await page.getByRole('tab', {name: /Antigüedad de saldos/}).first().click();
+  await abrirVistaFinanzas(page, 'aging');
   const linea = page.getByTestId(`fin-se-cobra-${enAging.orden}`);
   await linea.waitFor({timeout: 20000});
   const t = await texto(linea);
@@ -184,22 +182,30 @@ test('AUD-81: «Revertir decisión» desde la línea de la orden decidida en Agi
   await context.close();
 });
 
-test('AUD-81: en Cuentas por cobrar el cargo decidido lo dice y lleva «Revertir decisión»', async () => {
+test('AUD-81: en Cuentas por cobrar el cargo decidido lo dice; «Revertir decisión» solo se ofrece en Antigüedad', async () => {
   const {context, page, errores} = await login('finanzas');
   await irAFinanzas(page);
   let cargo = await cargoEnCuentas(page, enCuentas.folio, 'Con saldo (abiertos)');
   assert.ok((await texto(cargo)).includes(`Cancelada · se cobra (decisión de cobranza) · decidido el ${await hoy()}`), await texto(cargo));
-  await cargo.getByRole('button', {name: `Revertir la decisión de ${enCuentas.orden}`}).click();
+  assert.equal(await cargo.getByRole('button', {name: `Revertir la decisión de ${enCuentas.orden}`}).count(), 0, 'Cuentas por cobrar ya no ofrece «Revertir»');
+  await abrirVistaFinanzas(page, 'aging');
+  const lineaAging = page.getByTestId(`fin-se-cobra-${enCuentas.orden}`);
+  await lineaAging.waitFor({timeout: 20000});
+  await lineaAging.getByRole('button', {name: `Revertir la decisión de ${enCuentas.orden}`}).click();
   const dialogo = page.getByTestId('fin-revertir-decision');
   await dialogo.waitFor({timeout: 20000});
   await dialogo.getByLabel('Motivo').fill('Recorrido AUD-81: la decisión era «se acredita» · SINTÉTICO');
   await dialogo.getByRole('button', {name: 'Revertir decisión'}).click();
   await dialogo.waitFor({state: 'detached', timeout: 20000});
-  cargo = page.getByTestId(`fin-cargo-${enCuentas.folio}`);
+  cargo = await cargoEnCuentas(page, enCuentas.folio, 'Con saldo (abiertos)');
   await cargo.filter({hasText: 'Orden cancelada · por decidir'}).waitFor({timeout: 20000});
   const t = await texto(cargo);
   assert.ok(t.includes(`«se cobra» revertida el ${await hoy()}`) && !t.includes('decidido el'), t);
-  assert.equal(await cargo.getByRole('button', {name: `Decidir el saldo de ${enCuentas.orden}`}).count(), 1, 'cobranza decide otra vez');
+  assert.equal(await cargo.getByRole('button', {name: 'Ver en Antigüedad'}).count(), 1, 'cobranza decide otra vez, desde Antigüedad');
+  await abrirVistaFinanzas(page, 'aging');
+  const decidirOtraVez = page.getByTestId(`fin-por-decidir-${enCuentas.orden}`).getByRole('button', {name: `Decidir el saldo de ${enCuentas.orden}`});
+  await decidirOtraVez.waitFor({timeout: 20000});
+  assert.equal(await decidirOtraVez.count(), 1, 'cobranza decide otra vez');
   await captura(page, '5-cuentas-revertida');
   assert.deepEqual(errores, []);
   await context.close();
@@ -230,7 +236,7 @@ test('AUD-71: Inteligencia › Rentabilidad muestra aparte lo decidido «se cobr
   // Finanzas › Rentabilidad por orden: la línea del ingreso neto y el recuadro aparte; las líneas suman el ingreso neto.
   const rent = await api(page, '/finanzas/rentabilidad/ordenes');
   await abrirModulo(page, 'Finanzas');
-  await page.getByRole('tab', {name: /Rentabilidad por orden/}).first().click();
+  await abrirVistaFinanzas(page, 'rentabilidad', 'por-orden');
   const linea = page.getByTestId('rent-se-cobra');
   await linea.waitFor({timeout: 20000});
   assert.ok((await texto(linea)).includes(dinero(rent.ajustes.se_cobra.importe)), await texto(linea));

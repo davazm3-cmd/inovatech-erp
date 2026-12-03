@@ -153,7 +153,8 @@ test('AUD-76 · InventariosPage muestra solo Compras a quien solo aprueba o solo
   // La insignia «Solo Compras…» (inv-perfil) se quitó con el rediseño (SPEC-INVENTARIOS RI-01): queda la barra con solo Compras.
   for (const permisos of [['inventario.aprobar_compras'], ['inventario.comprar'], PAGOS_Y_COSTOS]) {
     const r = await inventarios(permisos);
-    assert.deepEqual(r.pestanas, ['compras'], permisos.join(', '));
+    // SPEC-FINANZAS D-F5: «Pagos y costos» (inventario.costos) abre además «Valor y reportes», con la subvista Valor.
+    assert.deepEqual(r.pestanas, permisos === PAGOS_Y_COSTOS ? ['compras', 'reportes'] : ['compras'], permisos.join(', '));
     assert.doesNotMatch(r.encabezado, /inv-perfil/);
   }
   // Con inventario.leer, las pestañas de siempre (Almacén: sin Valor, AUD-03).

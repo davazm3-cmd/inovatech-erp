@@ -20,7 +20,7 @@ import assert from 'node:assert/strict';
 import {mkdirSync} from 'node:fs';
 import {join} from 'node:path';
 import {chromium, firefox} from 'playwright';
-import {abrirModulo, abrirVistaLogistica} from './_modulos.mjs';
+import {abrirModulo, abrirVistaFinanzas, abrirVistaLogistica} from './_modulos.mjs';
 import {nuevaApp, cliente, sesion, owner, config, USERS} from '../apps/api/test-erp/helpers.js';
 
 if (!/^302[1-9]$/.test(process.env.ERP_WEB_PORT ?? '')) {
@@ -78,8 +78,7 @@ async function irACaja(page) {
 }
 async function irAPagos(page, folio) {
   await abrirModulo(page, 'Finanzas');
-  await page.waitForSelector('[data-testid="fin-facultades"]', {timeout: 15000});
-  await page.getByRole('tab', {name: /Pagos y aplicaciones/}).first().click();
+  await abrirVistaFinanzas(page, 'pagos', 'pagos');
   await page.getByLabel('Buscar pagos').fill(folio);
   const f = page.getByTestId(`fin-pago-${folio}`);
   await f.waitFor();
@@ -161,8 +160,7 @@ test('AUD-15: la ayuda de Notas de crédito y cargo explica el prefijo NCR- y lo
   const fin = await login('finanzas');
   const {page} = fin;
   await abrirModulo(page, 'Finanzas');
-  await page.waitForSelector('[data-testid="fin-facultades"]', {timeout: 15000});
-  await page.getByRole('tab', {name: /Notas de crédito y cargo/}).first().click();
+  await abrirVistaFinanzas(page, 'notas');
   const ayuda = page.getByText(/Las notas de crédito llevan el folio NCR-/);
   await ayuda.waitFor();
   assert.match(await texto(ayuda), /pueden saltarse números cuando una operación se rechaza o se reintenta: son internos, no fiscales/);

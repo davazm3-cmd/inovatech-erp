@@ -17,7 +17,7 @@ import {randomUUID} from 'node:crypto';
 import {chromium, firefox} from 'playwright';
 import {nuevaApp, cliente, sesion, capturarOrden, aprobarOrden, owner, config, USERS} from '../apps/api/test-erp/helpers.js';
 
-import {abrirModulo} from './_modulos.mjs';
+import {abrirModulo, abrirVistaFinanzas, barraFinanzas} from './_modulos.mjs';
 if (!/^302[1-9]$/.test(process.env.ERP_WEB_PORT ?? '')) {
   throw new Error('Esta suite escribe datos: exige ERP_WEB_PORT 3021–3029 (la web del arnés aislado); 3020 es la aplicación de trabajo.');
 }
@@ -103,7 +103,7 @@ const api = (page, url) => page.evaluate(async (u) => (await fetch(`/api/v1${u}`
 const texto = async (locator) => (await locator.innerText()).replace(/\s+/g, ' ');
 async function irAFinanzas(page) {
   await abrirModulo(page, 'Finanzas');
-  await page.waitForSelector('[data-testid="fin-facultades"]', {timeout: 15000});
+  await barraFinanzas(page).waitFor({timeout: 15000});
 }
 
 test('Finanzas e Inteligencia: lo por decidir sale de los vencidos y se muestra aparte (AUD-68)', async () => {
@@ -114,19 +114,21 @@ test('Finanzas e Inteligencia: lo por decidir sale de los vencidos y se muestra 
   const enVencidos = await api(page, `/finanzas/cargos?estado=vencidos&customer_id=${vencida.customerId}`);
   assert.ok(!enVencidos.items.some(x => x.folio === vencida.folio), 'no está entre los vencidos');
   await irAFinanzas(page);
-  // Resumen: la tarjeta «Saldo vencido» con la cifra del servidor y lo por decidir aparte.
+  // Resumen (ventana): la tarjeta «Saldo vencido» con la cifra del servidor y lo por decidir aparte.
+  await abrirVistaFinanzas(page, 'resumen');
   const tarjeta = page.getByTestId('fin-resumen-vencido');
   await tarjeta.waitFor({timeout: 20000});
   const t = await texto(tarjeta);
   assert.ok(t.includes(dinero(r.vencido_total)) && t.includes(`aparte, orden cancelada · por decidir: ${dinero(r.vencido_por_decidir.monto)} vencido`), t);
   await captura(page, '1-resumen-vencido');
-  // Panel lateral: el vencido de los contadores; insignia de Aging: las cuentas vencidas sin la por decidir.
-  const panel = await texto(page.getByTestId('fin-summary'));
-  assert.ok(panel.includes(`Vencido: ${dinero(k.vencido_total)}`), panel);
-  const insignia = await texto(page.getByRole('tab', {name: /Antigüedad de saldos/}).first());
-  if (k.cuentas_vencidas > 0) assert.ok(insignia.endsWith(String(k.cuentas_vencidas)), `insignia: ${insignia}`);
+  // El panel lateral y la insignia de Aging se retiraron: el vencido de los contadores y las cuentas vencidas (sin la por decidir)
+  // se leen en la misma tarjeta del Resumen.
+  assert.equal(await page.getByTestId('fin-summary').count(), 0, 'sin panel lateral');
+  assert.ok(t.includes(dinero(k.vencido_total)), t);
+  if (k.cuentas_vencidas > 0) assert.ok(t.includes(`${k.cuentas_vencidas} cuenta(s)`), t);
+  await page.keyboard.press('Escape');
   // Cuentas por cobrar: su propio filtro y el cliente con lo por decidir aparte del vencido.
-  await page.getByRole('tab', {name: /Cuentas por cobrar/}).first().click();
+  await abrirVistaFinanzas(page, 'cxc', 'por-cliente');
   await page.getByLabel('Estado del cargo').click();
   await page.getByRole('option', {name: 'Orden cancelada · por decidir'}).click();
   const fila = page.getByTestId('fin-cuenta-CLN-008');
@@ -141,7 +143,9 @@ test('Finanzas e Inteligencia: lo por decidir sale de los vencidos y se muestra 
   await cargo.waitFor({timeout: 20000});
   const c = await texto(cargo);
   assert.ok(c.includes('Orden cancelada · por decidir') && !c.includes('días vencido'), c);
-  assert.equal(await cargo.getByRole('button', {name: `Decidir el saldo de ${vencida.orden}`}).count(), 1, 'Finanzas gestiona la cobranza: ve la acción');
+  // RF-50: la decisión se toma solo en Antigüedad; el cargo por decidir lleva «Ver en Antigüedad» y ya no «Decidir».
+  assert.equal(await cargo.getByRole('button', {name: `Decidir el saldo de ${vencida.orden}`}).count(), 0, 'Cuentas por cobrar ya no decide');
+  assert.equal(await cargo.getByRole('button', {name: 'Ver en Antigüedad'}).count(), 1, 'Finanzas gestiona la cobranza: lo lleva a Antigüedad');
   await captura(page, '2-cuentas-por-cobrar');
   // Inteligencia › Finanzas: el KPI «Saldo vencido» del servidor y su cobertura con lo por decidir aparte.
   const def = (await api(page, '/inteligencia/resumen')).periodo_default;
@@ -165,7 +169,7 @@ test('Aging: quien no gestiona la cobranza ve lo por decidir sin la acción de d
   const a = await api(page, '/finanzas/aging');
   assert.equal(a.puede_decidir, false);
   await irAFinanzas(page);
-  await page.getByRole('tab', {name: /Antigüedad de saldos/}).first().click();
+  await abrirVistaFinanzas(page, 'aging');
   const linea = page.getByTestId(`fin-por-decidir-${vencida.orden}`);
   await linea.waitFor({timeout: 20000});
   assert.equal(await linea.getByRole('button', {name: /Decidir/}).count(), 0, 'sin finanzas.cobranza no hay acción');
@@ -176,7 +180,7 @@ test('Aging: quien no gestiona la cobranza ve lo por decidir sin la acción de d
 test('Aging: cobranza decide «se cobra» y «se acredita» desde la línea por decidir, con motivo obligatorio (AUD-69)', async () => {
   const {context, page, errores} = await login('finanzas');
   await irAFinanzas(page);
-  await page.getByRole('tab', {name: /Antigüedad de saldos/}).first().click();
+  await abrirVistaFinanzas(page, 'aging');
   // «Se cobra» sobre la vencida: el botón espera la decisión y el motivo.
   let linea = page.getByTestId(`fin-por-decidir-${vencida.orden}`);
   await linea.waitFor({timeout: 20000});

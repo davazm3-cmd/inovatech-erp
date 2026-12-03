@@ -17,7 +17,7 @@ import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import pg from 'pg';
 import {chromium, firefox} from 'playwright';
-import {abrirModulo, barraInventarios, esperarVistaInventarios, modulosVisibles} from './_modulos.mjs';
+import {abrirModulo, barraInventarios, esperarVistaInventarios, modulosVisibles, barraFinanzas, esperarVistaFinanzas} from './_modulos.mjs';
 
 const env = process.env;
 const DB = env.ERP_DB_NAME || '';
@@ -73,7 +73,8 @@ const comando = (page, path, body) => page.evaluate(async ({path, body}) => {
   return {status: r.status, body: await r.json().catch(() => null)};
 }, {path, body});
 const ok = (r, status = 200) => {assert.equal(r.status, status, JSON.stringify(r.body)); return r.body;};
-const titulo = (page, nombre) => page.getByRole('heading', {name: nombre, exact: true, level: 1});
+// Finanzas ya no tiene renglón de título (SPEC-FINANZAS RF-03): su barra de vistas es la señal de que el módulo está abierto.
+const titulo = (page, nombre) => nombre === 'Finanzas' ? barraFinanzas(page) : page.getByRole('heading', {name: nombre, exact: true, level: 1});
 const modulos = page => modulosVisibles(page);
 const irModulo = async (page, nombre) => {
   await abrirModulo(page, nombre, {exact: false});
@@ -114,7 +115,7 @@ async function abrirDoctor(page, nombre) {
 // Finanzas › Estados de cuenta abierta con ese cliente: la pestaña, el selector y el estado de cuenta (lo dice el servidor).
 async function estadoDeCuentaDe(page, nombre) {
   await titulo(page, 'Finanzas').waitFor({timeout: 15000});
-  await page.waitForFunction(() => document.querySelector('[role="tab"][data-tab="estados"]')?.getAttribute('aria-selected') === 'true', null, {timeout: 15000});
+  await esperarVistaFinanzas(page, 'estados');
   // El estado de cuenta es el de ese cliente (su nombre lo devuelve el servidor) y el selector lo muestra.
   await page.getByTestId('fin-estado-cuenta').filter({hasText: nombre}).waitFor({timeout: 20000});
   await page.waitForFunction(n => document.querySelector('[aria-label="Cliente del estado de cuenta"]')?.textContent.includes(n), nombre, {timeout: 15000});

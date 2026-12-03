@@ -131,6 +131,8 @@ export async function abrirVistaInventarios(page, id) {
   if (PADRE_INVENTARIOS[id]) {
     // Sin permiso de valor, «Valor y reportes» no trae selector de subvistas: ya muestra solo los reportes.
     if (id === 'solo-reportes' && !(await page.getByTestId(testidSub(id)).count())) return;
+    // SPEC-FINANZAS D-F5: con solo el permiso de costos (sin inventario.leer) no hay Reportes ni selector: ya muestra el Valor.
+    if (id === 'valor' && !(await page.getByTestId('inv-reportes-reportes').count())) { await page.getByTestId('inv-valor-total').waitFor(); return; }
     await page.getByTestId(testidSub(id)).click();
   }
 }
@@ -153,6 +155,53 @@ export async function esperarVistaInventarios(page, id, timeout = 15000) {
   }, [vista, ETIQUETA_INVENTARIOS[vista], VISTAS_BARRA_INVENTARIOS.includes(vista)], { timeout });
   if (PADRE_INVENTARIOS[id]) {
     await page.waitForFunction((t) => document.querySelector(`[data-testid="${t}"]`)?.getAttribute('aria-pressed') === 'true', testidSub(id), { timeout });
+  }
+}
+
+// Finanzas (rediseño 2026-12-03, BarraFinanzas.jsx, SPEC-FINANZAS RF-01/RF-02): cinco vistas en la barra «Pestañas de Finanzas»
+// (cxc, pagos, estados, compras, rentabilidad) y las demás (nomina, activos, configuracion) en el menú «Más»
+// (data-testid="finanzas-mas"); quien solo ve vistas de «Más» (DEC-5) las ve directo en la barra. Cada vista lleva
+// data-testid="fin-tab-<clave>". Las pestañas que se unieron a otra vista siguen aceptándose por su clave de antes (aging,
+// cobranza, notas, flow-economics): abren la vista padre y pulsan su subvista (el testid de la subvista conserva el de la pestaña
+// de antes). `resumen` abre el popover del Resumen. `inventario` ya no es de Finanzas: está en Inventarios › Valor (abrirVistaInventarios).
+const VISTAS_BARRA_FINANZAS = ['cxc', 'pagos', 'estados', 'compras', 'rentabilidad'];
+const PADRE_FINANZAS = { aging: 'cxc', cobranza: 'cxc', notas: 'pagos', 'flow-economics': 'rentabilidad' };
+const TESTID_SUBVISTA_FINANZAS = { 'por-cliente': 'fin-sub-por-cliente', pagos: 'fin-sub-pagos', 'por-orden': 'fin-sub-por-orden' };
+export const barraFinanzas = (page) => page.getByTestId('barra-pestanas-finanzas');
+
+// `clave`: vista de la barra o de «Más», o clave de una subvista (aging, cobranza, notas, flow-economics). `subvista` opcional
+// para elegir otra subvista de la vista (p. ej. 'por-cliente' en cxc, 'pagos' en pagos, 'por-orden' en rentabilidad).
+export async function abrirVistaFinanzas(page, clave, subvista) {
+  const barra = barraFinanzas(page);
+  await barra.waitFor();
+  if (clave === 'resumen') {
+    await page.getByTestId('abrir-resumen-finanzas').click();
+    await page.getByTestId('finanzas-resumen').waitFor();
+    return;
+  }
+  const vista = PADRE_FINANZAS[clave] ?? clave;
+  const boton = barra.getByTestId(`fin-tab-${vista}`);
+  if (!(await boton.isVisible())) await barra.getByTestId('finanzas-mas').click();
+  await boton.click();
+  const sub = PADRE_FINANZAS[clave] ? `fin-tab-${clave}` : TESTID_SUBVISTA_FINANZAS[subvista] ?? (subvista ? `fin-tab-${subvista}` : null);
+  if (sub) await page.getByTestId(sub).click();
+}
+
+const ETIQUETA_FINANZAS = { nomina: 'Nómina productiva', activos: 'Activos y reposición', configuracion: 'Configuración financiera' };
+
+// Espera a que la vista de Finanzas sea la abierta. La barra marca la vista principal con aria-current="page"; la de «Más» se
+// repite en la barra como un rótulo sin testid (se reconoce por su texto). Con la clave de una subvista (aging, cobranza, notas,
+// flow-economics) espera además su botón con aria-pressed.
+export async function esperarVistaFinanzas(page, clave, timeout = 15000) {
+  const vista = PADRE_FINANZAS[clave] ?? clave;
+  await page.waitForFunction(([v, etiqueta]) => {
+    const barra = document.querySelector('[data-testid="barra-pestanas-finanzas"]');
+    if (!barra) return false;
+    if (!etiqueta) return barra.querySelector(`[data-testid="fin-tab-${v}"]`)?.getAttribute('aria-current') === 'page';
+    return [...barra.querySelectorAll('[aria-current="page"]')].some((e) => e.textContent.trim().startsWith(etiqueta));
+  }, [vista, ETIQUETA_FINANZAS[vista] ?? null], { timeout });
+  if (PADRE_FINANZAS[clave]) {
+    await page.waitForFunction((t) => document.querySelector(`[data-testid="fin-tab-${t}"]`)?.getAttribute('aria-pressed') === 'true', clave, { timeout });
   }
 }
 

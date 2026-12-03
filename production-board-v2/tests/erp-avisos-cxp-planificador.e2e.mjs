@@ -13,7 +13,7 @@ import {test, before, after} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {chromium, firefox} from 'playwright';
-import {abrirModulo} from './_modulos.mjs';
+import {abrirModulo, abrirVistaFinanzas} from './_modulos.mjs';
 import {nuevaApp, cliente, sesion, owner, config, USERS, ALMACEN_PRINCIPAL, capturarOrden, aprobarOrden} from '../apps/api/test-erp/helpers.js';
 
 if (!/^302[1-9]$/.test(process.env.ERP_WEB_PORT ?? '')) {
@@ -118,9 +118,8 @@ test('AUD-117: la factura cuyo excedente subió por encima de lo autorizado lo d
     await page.goto(`${BASE}/`);
     await page.getByTestId('aviso-entorno').waitFor({timeout: 30000});
     await abrirModulo(page, 'Finanzas');
-    await page.getByTestId('fin-facultades').waitFor({timeout: 15000});
-    await page.getByRole('tab', {name: /Compras y CxP/}).first().click();
-    await page.getByRole('tab', {name: 'Facturas de proveedor'}).click();
+    await abrirVistaFinanzas(page, 'compras');
+    await page.getByRole('tab', {name: 'Facturas de proveedor', exact: true}).click();
     await page.getByLabel('Buscar facturas de proveedor').fill(f.folio);
     await page.getByTestId(`cxp-factura-${f.folio}`).waitFor({timeout: 15000});
   };

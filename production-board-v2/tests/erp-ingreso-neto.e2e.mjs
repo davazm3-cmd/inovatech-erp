@@ -18,7 +18,7 @@ import pg from 'pg';
 import {chromium} from 'playwright';
 import {nuevaApp, cliente, sesion, capturarOrden, aprobarOrden, procesarEventos, pagosYCostos, owner, config} from '../apps/api/test-erp/helpers.js';
 
-import {abrirModulo} from './_modulos.mjs';
+import {abrirModulo, abrirVistaFinanzas} from './_modulos.mjs';
 import {poolRuntime} from '../apps/api/src/conexiones.js';
 if (!/^302[1-9]$/.test(process.env.ERP_WEB_PORT ?? '')) {
   throw new Error('Esta suite escribe datos: exige ERP_WEB_PORT 3021–3029 (la web del arnés aislado); 3020 es la aplicación de trabajo.');
@@ -159,8 +159,7 @@ test('Finanzas › Rentabilidad, Dentistas › Estadísticas e Inteligencia: el 
 
   // Finanzas › Rentabilidad por orden (últimos 30 días, el periodo por omisión).
   await abrirModulo(page, 'Finanzas');
-  await page.waitForSelector('[data-testid="fin-facultades"]', {timeout: 15000});
-  await page.getByRole('tab', {name: /Rentabilidad por orden/}).first().click();
+  await abrirVistaFinanzas(page, 'rentabilidad', 'por-orden');
   await page.getByTestId('rent-ingreso-neto').waitFor({timeout: 20000});
   assert.ok((await page.getByTestId('rent-ingreso-neto').innerText()).includes(dinero(fin.ingreso_neto)), 'ingreso neto en pantalla');
   assert.ok((await page.getByTestId('rent-ajuste-anteriores').innerText()).includes(dinero(fin.ajustes.notas_ordenes_anteriores.importe)));

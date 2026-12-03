@@ -159,8 +159,8 @@ test('d) tras escribir en un buscador y un cambio de módulo que termina bien, l
     await page.getByPlaceholder('Buscar configuración…').fill('precios');
     await modulo('Finanzas');
     // El cambio de módulo es una transición: la dirección cambia antes de que el módulo nuevo esté montado. Se espera a ver
-    // Finanzas (sus pestañas), es decir, a que el cambio termine bien.
-    await page.locator('#contenido [role="tab"]').filter({hasText: 'Resumen y tendencia'}).waitFor({timeout: 30000});
+    // Finanzas (su barra de vistas), es decir, a que el cambio termine bien.
+    await page.getByTestId('barra-pestanas-finanzas').waitFor({timeout: 30000});
     estado.faltan.add('LogisticaPage');
     const recarga = page.waitForEvent('load', {timeout: 30000});
     await modulo('Logística');

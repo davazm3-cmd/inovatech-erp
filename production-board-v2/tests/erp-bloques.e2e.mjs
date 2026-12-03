@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import pg from 'pg';
 import {chromium} from 'playwright';
-import {abrirModulo} from './_modulos.mjs';
+import {abrirModulo, abrirVistaFinanzas} from './_modulos.mjs';
 import {hexAHsl} from '../apps/web/src/lib/marca.js';
 import {demandSnapshot} from '../apps/api/src/inventory.js';
 import {almacenPredeterminado} from '../apps/api/src/almacen.js';
@@ -381,9 +381,9 @@ test('F · saldo vencido bajo demanda: Finanzas evalúa y avisa desde Cuentas po
   await q('INSERT INTO user_roles(laboratory_id,user_id,role_id) VALUES($1,$2,$3)', [lab.id, 'a0000000-0000-4000-8000-000000000003', rolLectura]);
   const dir = await login('tecnico');
   await abrirModulo(dir.page, 'Finanzas');
-  await dir.page.getByRole('tab', {name: /Cuentas por cobrar/}).first().click();
+  await abrirVistaFinanzas(dir.page, 'cxc');
   await dir.page.getByLabel('Buscar en cuentas por cobrar').waitFor();
-  assert.equal(await dir.page.getByRole('button', {name: 'Evaluar y avisar vencidos'}).count(), 0);
+  assert.equal(await dir.page.getByRole('button', {name: 'Avisar saldos vencidos'}).count(), 0);
   const antes = await cuantos();
   const no = await comando(dir.page, '/finanzas/avisos-vencidos/evaluacion', {});
   assert.equal(no.status, 403, JSON.stringify(no.body));
@@ -395,8 +395,8 @@ test('F · saldo vencido bajo demanda: Finanzas evalúa y avisa desde Cuentas po
   // Permitido: Finanzas evalúa desde la interfaz.
   const fin = await login('finanzas');
   await abrirModulo(fin.page, 'Finanzas');
-  await fin.page.getByRole('tab', {name: /Cuentas por cobrar/}).first().click();
-  await fin.page.getByRole('button', {name: 'Evaluar y avisar vencidos'}).click();
+  await abrirVistaFinanzas(fin.page, 'cxc');
+  await fin.page.getByRole('button', {name: 'Avisar saldos vencidos'}).click();
   await fin.page.getByText(`Saldos vencidos evaluados: ${vencidos.length} cliente(s) · ${nuevos.length} aviso(s) nuevo(s)`).waitFor();
   assert.equal(await cuantos(), antes + nuevos.length);
   const emitidos = await q(`SELECT title,body FROM notifications WHERE kind='finanzas.vencido' AND entity_id=ANY($1::uuid[])
@@ -408,7 +408,7 @@ test('F · saldo vencido bajo demanda: Finanzas evalúa y avisa desde Cuentas po
   if (emitidos.length) await fin.page.locator('li').filter({hasText: emitidos[0].title}).first().waitFor();
   // Repetir el mismo día no duplica.
   await fin.page.keyboard.press('Escape');
-  await fin.page.getByRole('button', {name: 'Evaluar y avisar vencidos'}).click();
+  await fin.page.getByRole('button', {name: 'Avisar saldos vencidos'}).click();
   await fin.page.getByText(`Saldos vencidos evaluados: ${vencidos.length} cliente(s) · 0 aviso(s) nuevo(s)`).waitFor();
   assert.equal(await cuantos(), antes + nuevos.length);
   assert.deepEqual(fin.errores, []);

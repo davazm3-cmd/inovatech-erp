@@ -110,7 +110,8 @@ sin cambios de función; sus recuadros de datos del laboratorio se conservan.
 rendimiento, Retiro de lote (`RecallLote`), Carga inicial: la misma función de hoy, con las reglas de §6.
 
 **RI-31 · Valor y reportes** (D-I4). Selector «Valor del inventario | Reportes»; el primero solo con costos (RI-05) y
-es el que abre si se puede.
+es el que abre si se puede. «Valor del inventario» incluye también el valor por categoría y almacén y los movimientos
+valorados del periodo (con su filtro desde/hasta), traídos de la antigua valuación de Finanzas (SPEC-FINANZAS D-F5).
 
 **RI-32 · Refacciones de equipos** (D-I5). Lista de equipos con sus refacciones registradas y «Solicitar repuesto»
 (permiso `inventario.comprar`, mismo comando de hoy), y por equipo un enlace «Ver en Equipos» a su ficha

@@ -2,7 +2,7 @@ import { Fragment, useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import {
   ShoppingCart, FileText, Wallet, Hourglass, Search, RotateCcw, Plus, CheckCircle2, Loader2, Eye, Undo2, Ban, ArrowRight,
-  PackageCheck, AlertTriangle, Scale, Banknote, ChevronRight, Paperclip, Download, Lock, Truck,
+  PackageCheck, ChevronRight, Paperclip, Download, Lock,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -13,7 +13,6 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetFo
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { cn } from '@/lib/utils';
-import BarraDesplazable from '@/components/ui/barra-desplazable';
 import { api, upload, describeError } from '@/lib/api';
 import { useApiQuery, useCommand } from '@/lib/useApi';
 import {
@@ -28,6 +27,15 @@ import { useComando } from './useComando';
 // documento; SIN cálculo fiscal), la paga (efectivo o transferencia con referencia), aplica los pagos y los reversa con
 // motivo. Vencimiento por los días de crédito de finanzas.cxp. Facultades del servidor: `puede.cxp` (capturar, pagar,
 // aplicar, anular) y `puede.reversar_cxp` (reversar pagos); el servidor las vuelve a evaluar en cada comando.
+const QuitarFiltros = ({ visible, onClick }) => (visible ? (
+  <Button variant="ghost" size="sm" className="h-8 gap-1.5 px-2 text-xs text-muted-foreground" onClick={onClick}><RotateCcw className="h-3 w-3" /> Quitar filtros</Button>
+) : null);
+const Mostrando = ({ query, que }) => (query.data ? (
+  <p className="shrink-0 border-t bg-card px-4 py-2 text-[11px] text-muted-foreground sm:px-5">
+    Mostrando {query.data.items.length} de {query.data.total ?? query.data.items.length} {que}
+  </p>
+) : null);
+
 // AUD-40 (David, 2026-10-07): los precios de compra (costo de cada línea, valor pedido y recibido y la conciliación contra lo
 // recibido) llegan solo a quien tiene el permiso de cuentas por pagar o el de costos (`precios_visibles`); a quien solo lee
 // Finanzas le llegan vacíos y la pantalla lo explica. Facturas, pagos y saldos siguen a la vista.
@@ -67,10 +75,10 @@ const ESTADO_OC = {
 };
 const Meta = ({ meta }) => (meta ? <DotBadge tone={meta.tone}>{meta.label}</DotBadge> : null);
 const SUBTABS = [
-  { id: 'compras', label: 'Compras (OC)', icon: ShoppingCart },
+  { id: 'compras', label: 'Órdenes de compra', icon: ShoppingCart },
   { id: 'facturas', label: 'Facturas de proveedor', icon: FileText },
   { id: 'pagos', label: 'Pagos a proveedores', icon: Wallet },
-  { id: 'antiguedad', label: 'Antigüedad CxP', icon: Hourglass },
+  { id: 'antiguedad', label: 'Antigüedad', icon: Hourglass },
 ];
 const masDias = (fecha, dias) => {
   if (!fecha || dias === null || dias === undefined) return null;
@@ -98,35 +106,6 @@ const PreciosOcultos = ({ className }) => (
     <Lock className="mt-0.5 h-3.5 w-3.5 shrink-0" /> {TEXTO_PRECIOS_OCULTOS}
   </p>
 );
-
-// ── Indicadores ────────────────────────────────────────────────────────────────────────────────────────────────────
-const Kpi = ({ icon: Icon, label, value, sub, tone = 'slate', onClick, testid }) => (
-  <button type="button" onClick={onClick} disabled={!onClick} data-testid={testid}
-    className={cn('flex min-w-[150px] shrink-0 flex-col rounded-xl border bg-card p-3 text-left transition-colors lg:min-w-0', onClick && 'hover:border-primary/40')}>
-    <span className="flex items-center gap-1.5 text-[11px] text-muted-foreground"><Icon className={cn('h-3.5 w-3.5', {
-      red: 'text-red-700', amber: 'text-amber-700', blue: 'text-blue-600', emerald: 'text-emerald-700', violet: 'text-violet-600',
-    }[tone] || 'text-muted-foreground')} />{label}</span>
-    <span className="mt-1 truncate font-mono text-lg font-bold tabular-nums text-foreground">{value}</span>
-    {sub && <span className="truncate text-[10px] text-muted-foreground">{sub}</span>}
-  </button>
-);
-function Indicadores({ onSub }) {
-  const q = useApiQuery('/finanzas/cxp/resumen');
-  useAlCambiarFinanzas(q.reload);
-  const r = q.data;
-  if (!r) return null;
-  return (
-    <BarraDesplazable className="flex shrink-0 gap-2 border-b bg-muted/10 px-4 py-3 sm:px-5 lg:grid lg:grid-cols-6 lg:overflow-visible" nombre="indicadores" data-testid="cxp-indicadores">
-      <Kpi icon={Wallet} tone="blue" label="Saldo por pagar" value={money(r.saldo)} sub={`${r.facturas_abiertas} factura(s) con saldo`} onClick={() => onSub('facturas')} testid="cxp-saldo" />
-      <Kpi icon={AlertTriangle} tone="red" label="Vencido" value={money(r.vencido)} sub={`${r.facturas_vencidas} factura(s) vencida(s)`} onClick={() => onSub('antiguedad')} />
-      {/* AUD-40: sin el permiso, el servidor manda nulos lo que sale de los precios de compra (con el permiso nunca lo son). */}
-      <Kpi icon={Truck} tone="violet" label="Comprometido en OC" value={r.comprometido === null ? 'Restringido' : money(r.comprometido)} sub={`${r.oc_abiertas} OC por recibir · ${r.solicitudes_sin_oc} solicitud(es) sin OC`} onClick={() => onSub('compras')} testid="cxp-comprometido" />
-      <Kpi icon={PackageCheck} tone="amber" label="Recibido sin factura" value={r.recibido_sin_factura === null ? 'Restringido' : money(r.recibido_sin_factura)} sub={`${r.recepciones_sin_factura} recepción(es)`} onClick={() => onSub('compras')} />
-      <Kpi icon={Banknote} tone="emerald" label="Anticipos a proveedores" value={money(r.anticipos)} sub="Pagos sin aplicar" onClick={() => onSub('pagos')} />
-      <Kpi icon={Scale} label="Por conciliar" value={r.por_conciliar === null ? 'Restringido' : r.por_conciliar} sub={r.por_conciliar === null ? 'Requiere cuentas por pagar o «Pagos y costos»' : 'Con saldo, sin recepción o con diferencia'} onClick={() => onSub('facturas')} />
-    </BarraDesplazable>
-  );
-}
 
 // ── Aplicación de un pago a facturas (centavos enteros; el servidor vuelve a validar) ──────────────────────────────
 function useAplicacionesFacturas(facturas, montoTexto) {
@@ -285,7 +264,7 @@ function RegistrarFacturaSheet({ open, ocInicial, onClose, hoy }) {
               <SheetTitle className="text-base">La cuenta del proveedor cambió</SheetTitle>
               <SheetDescription className="text-xs">El servidor no registró la factura: otro movimiento modificó la cuenta del proveedor.</SheetDescription>
             </SheetHeader>
-            <ConflictState title="Vuelve a revisar la OC" description="Se volverán a consultar la orden de compra y sus recepciones; confirma de nuevo."
+            <ConflictState title="Vuelve a revisar la orden de compra" description="Se volverán a consultar la orden de compra y sus recepciones; confirma de nuevo."
               action={<Button variant="outline" size="sm" className="mt-4 gap-1.5 bg-card" onClick={() => { det.reload(); setStep('form'); }}><RotateCcw className="h-3.5 w-3.5" /> Volver a la captura</Button>} />
           </div>
         ) : (
@@ -301,7 +280,7 @@ function RegistrarFacturaSheet({ open, ocInicial, onClose, hoy }) {
                   <p className="text-[12px] font-medium">{ocInicial.folio} · {ocInicial.supplier_name}</p>
                 ) : (
                   <Select value={ocId} onValueChange={setOcId}>
-                    <SelectTrigger className="h-9 w-full min-w-0 text-xs [&>span]:truncate" aria-label="Orden de compra"><SelectValue placeholder={ocs.loading ? 'Cargando órdenes de compra…' : 'Selecciona la OC'} /></SelectTrigger>
+                    <SelectTrigger className="h-9 w-full min-w-0 text-xs [&>span]:truncate" aria-label="Orden de compra"><SelectValue placeholder={ocs.loading ? 'Cargando órdenes de compra…' : 'Selecciona la orden de compra'} /></SelectTrigger>
                     <SelectContent>
                       {(ocs.data?.items || []).filter((x) => x.facturable).map((x) => (
                         <SelectItem key={x.id} value={x.id}>{x.folio} · {x.supplier_name} · {ESTADO_OC[x.status]?.label || x.status}</SelectItem>
@@ -315,12 +294,12 @@ function RegistrarFacturaSheet({ open, ocInicial, onClose, hoy }) {
                     {dias !== null ? ` · crédito ${dias} día(s)` : prov ? ' · días de crédito sin configurar' : ''}
                   </p>
                 )}
-                {o && !o.facturable && <p className="text-[11px] text-amber-700">Esta OC no se puede facturar en su estado actual ({o.status}).</p>}
+                {o && !o.facturable && <p className="text-[11px] text-amber-700">Esta orden de compra no se puede facturar en su estado actual ({o.status}).</p>}
               </div>
               {o && (
                 <div className="rounded-lg border">
-                  <p className="border-b bg-muted/30 px-3 py-2 text-[11px] font-semibold">Recepciones que ampara (valor = cantidad × costo de la OC)</p>
-                  {o.receipts.length === 0 ? <p className="px-3 py-3 text-[11px] text-muted-foreground">La OC aún no tiene recepciones: la factura quedará por conciliar.</p> : (
+                  <p className="border-b bg-muted/30 px-3 py-2 text-[11px] font-semibold">Recepciones que ampara (valor de cada recepción)</p>
+                  {o.receipts.length === 0 ? <p className="px-3 py-3 text-[11px] text-muted-foreground">La orden de compra aún no tiene recepciones: la factura quedará por conciliar.</p> : (
                     <div className="divide-y">
                       {o.receipts.map((r) => (
                         <label key={r.id} className={cn('flex items-center gap-2 px-3 py-2 text-[11px]', r.invoice_folio && 'opacity-60')}>
@@ -555,7 +534,7 @@ function AmpararRecepcionesSheet({ factura, onClose }) {
             </div>
           ) : (
             <ApiEstado query={det} loadingLabel="Cargando recepciones…">
-              {() => (libres.length === 0 ? <p className="text-[11px] text-muted-foreground">La OC no tiene recepciones sin factura.</p> : (
+              {() => (libres.length === 0 ? <p className="text-[11px] text-muted-foreground">La orden de compra no tiene recepciones sin factura.</p> : (
                 <div className="divide-y rounded-lg border">
                   {libres.map((r) => (
                     <label key={r.id} className="flex items-center gap-2 px-3 py-2 text-[11px]">
@@ -684,7 +663,7 @@ function DocumentosFacturaSheet({ factura, puede, onClose }) {
         </SheetHeader>
         <div className="grid gap-3 px-4 py-4 text-[12px]">
           <dl className="grid grid-cols-2 gap-x-3 gap-y-2">
-            <div><dt className="text-[10px] uppercase text-muted-foreground">OC</dt><dd>{factura?.purchase_order_folio}</dd></div>
+            <div><dt className="text-[10px] uppercase text-muted-foreground">Orden de compra</dt><dd>{factura?.purchase_order_folio}</dd></div>
             <div><dt className="text-[10px] uppercase text-muted-foreground">Fecha · vence</dt><dd>{factura?.invoice_date} · {factura?.due_date}</dd></div>
             <div><dt className="text-[10px] uppercase text-muted-foreground">Importe</dt><dd className="font-mono">{money(factura?.amount)}</dd></div>
             <div><dt className="text-[10px] uppercase text-muted-foreground">Saldo</dt><dd className="font-mono">{money(factura?.balance)}</dd></div>
@@ -731,14 +710,16 @@ function Compras({ puede, onFacturar, onNavigateModule, canNavigate }) {
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="flex shrink-0 flex-wrap items-center gap-2 border-b bg-card px-4 py-2.5 sm:px-5">
-        <Buscador value={search} onChange={setSearch} placeholder="Buscar OC o proveedor…" label="Buscar órdenes de compra" />
+        <Buscador value={search} onChange={setSearch} placeholder="Buscar orden de compra o proveedor…" label="Buscar órdenes de compra" />
+        <span className="text-xs text-muted-foreground">Estado:</span>
         <Select value={estado} onValueChange={setEstado}>
-          <SelectTrigger className="h-8 w-[180px] text-xs" aria-label="Estado de la OC"><SelectValue /></SelectTrigger>
+          <SelectTrigger className="h-8 w-[180px] text-xs" aria-label="Estado de la orden de compra"><SelectValue /></SelectTrigger>
           <SelectContent>
             <SelectItem value="all">Todos los estados</SelectItem>
             {Object.entries(ESTADO_OC).map(([k, v]) => <SelectItem key={k} value={k}>{v.label}</SelectItem>)}
           </SelectContent>
         </Select>
+        <QuitarFiltros visible={Boolean(search) || estado !== 'all'} onClick={() => { setSearch(''); setEstado('all'); }} />
         {/* AUD-65: solo a quien puede abrir Inventarios › Compras (permiso de compras, de aprobar compras o de costos). */}
         {canNavigate?.('inventarios', 'compras') && (
           <Button variant="outline" size="sm" className="h-8 gap-1.5 bg-card text-xs" onClick={() => onNavigateModule?.('inventarios', 'compras')}>
@@ -754,7 +735,7 @@ function Compras({ puede, onFacturar, onNavigateModule, canNavigate }) {
             <Table>
               <TableHeader className="sticky top-0 bg-card">
                 <TableRow>
-                  <TableHead className="text-xs">OC</TableHead>
+                  <TableHead className="text-xs">Orden de compra</TableHead>
                   <TableHead className="text-xs">Proveedor</TableHead>
                   <TableHead className="text-xs">Estado</TableHead>
                   <TableHead className="text-right text-xs">Pedido</TableHead>
@@ -792,6 +773,7 @@ function Compras({ puede, onFacturar, onNavigateModule, canNavigate }) {
           ))}
         </ApiEstado>
       </div>
+      <Mostrando query={compras} que="orden(es) de compra" />
     </div>
   );
 }
@@ -827,7 +809,8 @@ function Facturas({ puede, onPagar }) {
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="flex shrink-0 flex-wrap items-center gap-2 border-b bg-card px-4 py-2.5 sm:px-5">
-        <Buscador value={search} onChange={setSearch} placeholder="Buscar folio, folio del proveedor, proveedor u OC…" label="Buscar facturas de proveedor" />
+        <Buscador value={search} onChange={setSearch} placeholder="Buscar folio, folio del proveedor, proveedor u orden de compra…" label="Buscar facturas de proveedor" />
+        <span className="text-xs text-muted-foreground">Estado:</span>
         <Select value={estado} onValueChange={setEstado}>
           <SelectTrigger className="h-8 w-[170px] text-xs" aria-label="Estado de la factura"><SelectValue /></SelectTrigger>
           <SelectContent>
@@ -836,10 +819,11 @@ function Facturas({ puede, onPagar }) {
             {Object.entries(ESTADO_FACTURA).map(([k, v]) => <SelectItem key={k} value={k}>{v.label}</SelectItem>)}
           </SelectContent>
         </Select>
+        <QuitarFiltros visible={Boolean(search) || estado !== 'con_saldo'} onClick={() => { setSearch(''); setEstado('con_saldo'); }} />
       </div>
       <div className="min-h-0 flex-1 overflow-auto">
         <ApiEstado query={facturas} loadingLabel="Cargando facturas de proveedor…">
-          {(d) => (d.items.length === 0 ? <EmptyState icon={FileText} title="Sin facturas en este filtro" description="Registra la factura de un proveedor desde «Compras (OC)»." /> : (
+          {(d) => (d.items.length === 0 ? <EmptyState icon={FileText} title="Sin facturas en este filtro" description="Registra la factura de un proveedor desde «Órdenes de compra»." /> : (
             <>
             {d.precios_visibles === false && <PreciosOcultos className="mx-4 mt-3 sm:mx-5" />}
             <Table>
@@ -882,7 +866,7 @@ function Facturas({ puede, onPagar }) {
                       {f.conciliacion === 'diferencia' && <span className="block font-mono text-[10px] text-amber-700">{money(f.difference)} vs {money(f.received_value)}</span>}
                       {f.requiere_autorizacion && (
                         <span className="mt-0.5 block text-[10px] font-medium text-amber-800" data-testid={`cxp-excedente-${f.folio}`}>
-                          {f.excess === null ? (f.excess_authorized ? 'El excedente subió por encima de lo autorizado: lo nuevo pide autorización' : 'Excede lo recibido o la OC: pide autorización')
+                          {f.excess === null ? (f.excess_authorized ? 'El excedente subió por encima de lo autorizado: lo nuevo pide autorización' : 'Excede lo recibido o la orden de compra: pide autorización')
                             : f.excess_authorized ? `El excedente subió a ${money(f.excess)}: ${money(f.excess_pending)} por encima de lo autorizado pide autorización; se pagan hasta ${money(f.pagable)}`
                               : `Excede ${money(f.excess)}: se pagan hasta ${money(f.pagable)} sin autorización`}
                         </span>
@@ -925,6 +909,7 @@ function Facturas({ puede, onPagar }) {
           ))}
         </ApiEstado>
       </div>
+      <Mostrando query={facturas} que="factura(s)" />
       <div className="flex shrink-0 items-center gap-2 border-t bg-muted/20 px-4 py-2 sm:px-5">
         <Lock className="h-3.5 w-3.5 text-muted-foreground" />
         <p className="text-[11px] text-muted-foreground">Facturas capturadas tal como las emitió el proveedor (sin IVA ni CFDI calculados aquí). Se anulan con motivo solo si no tienen pagos aplicados; nada se edita ni se borra.</p>
@@ -967,6 +952,7 @@ function PagosProveedor({ puede, onRegistrar }) {
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="flex shrink-0 flex-wrap items-center gap-2 border-b bg-card px-4 py-2.5 sm:px-5">
         <Buscador value={search} onChange={setSearch} placeholder="Buscar folio, proveedor o referencia…" label="Buscar pagos a proveedores" />
+        <span className="text-xs text-muted-foreground">Estado:</span>
         <Select value={estado} onValueChange={setEstado}>
           <SelectTrigger className="h-8 w-[180px] text-xs" aria-label="Estado del pago a proveedor"><SelectValue /></SelectTrigger>
           <SelectContent>
@@ -974,6 +960,7 @@ function PagosProveedor({ puede, onRegistrar }) {
             {Object.entries(ESTADO_PAGO_PROV).map(([k, v]) => <SelectItem key={k} value={k}>{v.label}</SelectItem>)}
           </SelectContent>
         </Select>
+        <QuitarFiltros visible={Boolean(search) || estado !== 'all'} onClick={() => { setSearch(''); setEstado('all'); }} />
         {puede?.cxp && <Button size="sm" className="h-8 gap-1.5" onClick={() => onRegistrar(null)}><Plus className="h-3.5 w-3.5" /> Registrar pago</Button>}
       </div>
       <div className="min-h-0 flex-1 overflow-auto">
@@ -1016,6 +1003,7 @@ function PagosProveedor({ puede, onRegistrar }) {
           ))}
         </ApiEstado>
       </div>
+      <Mostrando query={pagos} que="pago(s)" />
       <DetallePagoProveedorSheet pago={detalle} onClose={() => setDetalle(null)} />
       <AplicarPagoProveedorSheet pago={aplicar} onClose={() => setAplicar(null)} />
       <MotivoDialog abierto={Boolean(reversar)} onClose={() => setReversar(null)} busy={busy} onConfirmar={confirmarReverso} etiqueta="Reversar pago"
@@ -1037,7 +1025,7 @@ function Antiguedad({ onConfigurar }) {
         return (
           <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-6">
             <p className="rounded-lg border bg-muted/30 px-3 py-2 text-[11px] text-muted-foreground">
-              Corte {a.corte} (fecha del laboratorio) · tramos de finanzas.aging ({a.limites_dias.join(', ')} días) · saldo por pagar <span className="font-mono font-medium text-foreground">{money(a.total)}</span>.
+              Al {a.corte} · tramos de {a.limites_dias.join(', ')} días · saldo por pagar <span className="font-mono font-medium text-foreground">{money(a.total)}</span>.
             </p>
             <div className={cn('mt-4 grid gap-3', n <= 5 ? 'lg:grid-cols-5' : 'lg:grid-cols-4')}>
               {a.tramos.map((t) => {
@@ -1055,7 +1043,7 @@ function Antiguedad({ onConfigurar }) {
             </div>
             <div className="mt-4 overflow-hidden rounded-xl border bg-card">
               <div className="flex items-center gap-2 border-b bg-muted/30 px-4 py-2.5"><Hourglass className="h-4 w-4 text-primary" /><h2 className="text-sm font-semibold">Antigüedad por proveedor y tramo</h2></div>
-              {a.proveedores.length === 0 ? <EmptyState title="Sin saldos por pagar" description="No hay facturas de proveedor con saldo a la fecha del laboratorio." /> : (
+              {a.proveedores.length === 0 ? <EmptyState title="Sin saldos por pagar" description="No hay facturas de proveedor con saldo a hoy." /> : (
                 <div className="overflow-x-auto">
                   <table className="w-full text-[12px]" data-testid="cxp-aging-proveedores">
                     <thead className="bg-muted/20 text-[10px] uppercase tracking-wide text-muted-foreground">
@@ -1095,17 +1083,16 @@ function Antiguedad({ onConfigurar }) {
 }
 
 // ── Vista ──────────────────────────────────────────────────────────────────────────────────────────────────────────
-const ComprasCxP = ({ puede = {}, hoy, onConfigurar, onNavigateModule, canNavigate }) => {
-  const [sub, setSub] = useState('facturas');
+const ComprasCxP = ({ puede = {}, hoy, onConfigurar, onNavigateModule, canNavigate, subInicial }) => {
+  const [sub, setSub] = useState(SUBTABS.some((t) => t.id === subInicial) ? subInicial : 'facturas');
   const [facturar, setFacturar] = useState(null);
   const [registrarFactura, setRegistrarFactura] = useState(false);
   const [pagar, setPagar] = useState(null);
   const [registrarPago, setRegistrarPago] = useState(false);
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-testid="fin-compras-cxp">
-      <Indicadores onSub={setSub} />
-      <div className="flex shrink-0 flex-wrap items-center gap-1 border-b bg-card px-3 py-1.5 sm:px-5">
-        <div className="flex flex-wrap items-center gap-1" role="tablist" aria-label="Secciones de compras y cuentas por pagar">
+            <div className="flex shrink-0 flex-wrap items-center gap-1 border-b bg-card px-3 py-1.5 sm:px-5">
+        <div className="flex flex-wrap items-center gap-1" role="tablist" aria-label="Secciones de compras y pagos a proveedores">
           {SUBTABS.map((t) => (
             <button key={t.id} type="button" role="tab" aria-selected={sub === t.id} onClick={() => setSub(t.id)}
               className={cn('flex h-8 items-center gap-1.5 rounded-md px-2.5 text-[12px] font-medium', sub === t.id ? 'bg-accent text-primary' : 'text-muted-foreground hover:text-foreground')}>
@@ -1116,7 +1103,7 @@ const ComprasCxP = ({ puede = {}, hoy, onConfigurar, onNavigateModule, canNaviga
         <div className="ms-auto flex items-center gap-2">
           {puede.cxp && <Button variant="outline" size="sm" className="h-8 gap-1.5 bg-card text-xs" onClick={() => { setFacturar(null); setRegistrarFactura(true); }}><FileText className="h-3.5 w-3.5" /> Registrar factura</Button>}
           {puede.cxp && <Button size="sm" className="h-8 gap-1.5 text-xs" onClick={() => { setPagar(null); setRegistrarPago(true); }}><Plus className="h-3.5 w-3.5" /> Pago a proveedor</Button>}
-          {!puede.cxp && <span className="inline-flex items-center gap-1 text-[11px] text-muted-foreground"><Lock className="h-3.5 w-3.5" /> Solo lectura (requiere finanzas.cxp)</span>}
+          {/* SPEC-FINANZAS RF-23: sin permiso de pagos a proveedores no se ofrecen los botones; no hay leyenda de solo consulta. */}
         </div>
       </div>
       {sub === 'compras' && <Compras puede={puede} onFacturar={(o) => { setFacturar(o); setRegistrarFactura(true); }} onNavigateModule={onNavigateModule} canNavigate={canNavigate} />}

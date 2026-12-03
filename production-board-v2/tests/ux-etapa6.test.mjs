@@ -175,7 +175,7 @@ test('H-103: «Solicitar» refacción usa la solicitud real y no dice que Compra
 test('H-110: sin jerga en inglés, sin códigos internos en avisos y con el nombre correcto', async () => {
   const sinTexto = [
     ['components/logistica/Caja.jsx', />Handoff</], ['components/inteligencia/shared.jsx', /Drill-down/],
-    ['components/finanzas/FinanzasPage.jsx', /label: 'Aging/], ['components/inteligencia/Finanzas.jsx', /title="Aging|› Aging por vencimiento\)/], ['components/finanzas/Resumen.jsx', />Aging/],
+    ['components/finanzas/FinanzasPage.jsx', /label: 'Aging/], ['components/inteligencia/Finanzas.jsx', /title="Aging|› Aging por vencimiento\)/], ['components/finanzas/ResumenFinanzas.jsx', />Aging/],
     ['components/finanzas/Pagos.jsx', /409 SALDO_CAMBIO/], ['components/finanzas/ComprasCxP.jsx', /409 SALDO_CAMBIO/],
     ['lib/api.js', /servidor local/], ['pages/OrdenesCapturaPage.jsx', /Innovatech/], ['components/ordenes/OrdenesAutorizadas.jsx', /Innovatech/], ['pages/CuarentenaPage.jsx', /Innovatech/], ['pages/RecepcionLocalPage.jsx', /Innovatech/],
   ];

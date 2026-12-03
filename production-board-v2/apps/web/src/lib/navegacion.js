@@ -26,8 +26,8 @@ export const PESTANAS = {
   // Inventarios (SPEC-INVENTARIOS, 2026-12-03): sus 15 vistas.
   inventarios: ['existencias', 'recepcion', 'consumo', 'compras', 'conteos', 'movimientos', 'reservas', 'material', 'diferencias', 'merma',
     'unidades', 'recall', 'reportes', 'equipos', 'carga-inicial'],
-  finanzas: ['resumen', 'flow-economics', 'cxc', 'estados', 'pagos', 'notas', 'cobranza', 'aging', 'nomina', 'rentabilidad', 'inventario', 'compras',
-    'activos', 'configuracion'],
+  // Finanzas (SPEC-FINANZAS, 2026-12-03): sus 8 vistas.
+  finanzas: ['cxc', 'pagos', 'estados', 'compras', 'rentabilidad', 'nomina', 'activos', 'configuracion'],
   'inteligencia-negocios': ['operacional', 'hoy', 'produccion', 'productividad', 'calidad', 'rentabilidad', 'clientes', 'finanzas', 'inventario',
     'logistica', 'estrategias', 'salud'],
   dentistas: ['resumen', 'clinicas', 'doctores', 'preferencias', 'historial', 'estadisticas', 'cuenta', 'notas', 'archivos'],
@@ -42,8 +42,20 @@ export const CLAVES_ANTERIORES = {
     recepcion: 'recolecciones' },
   inventarios: { resumen: 'existencias', catalogo: 'existencias', surtido: 'consumo', 'consumo-pu': 'consumo', reorden: 'compras',
     proveedores: 'compras', movil: 'conteos', valor: 'reportes' },
+  // Finanzas (SPEC-FINANZAS RF-02): Resumen salió de la barra (ahora es una ventana) y varias pestañas pasaron a subvistas.
+  // `inventario` ya no es de Finanzas: ver REDIRECCION_DE_MODULO.
+  finanzas: { resumen: 'cxc', aging: 'cxc', cobranza: 'cxc', notas: 'pagos', 'flow-economics': 'rentabilidad' },
 };
 export const pestanaVigente = (modulo, pestana) => CLAVES_ANTERIORES[modulo]?.[pestana] ?? pestana;
+
+// Claves que ya no son de su módulo y pasan a otro (SPEC-FINANZAS RF-30): «Inventario · valuación» de Finanzas es Inventarios ›
+// Valor y reportes (subvista Valor del inventario).
+const REDIRECCION_DE_MODULO = { finanzas: { inventario: { modulo: 'inventarios', clave: 'valor' } } };
+// Módulo y clave a los que lleva una petición `modulo`+`clave`: los mismos si no hay redirección.
+export const destinoDe = (modulo, clave) => {
+  const r = REDIRECCION_DE_MODULO[modulo]?.[clave];
+  return r ? { modulo: r.modulo, clave: r.clave } : { modulo, clave };
+};
 
 // ¿La pestaña se puede pedir por la dirección? Existe en el módulo y la sesión puede abrirla (en Configuración decide la página).
 export function pestanaRestaurable(modulo, pestana, can) {
@@ -55,10 +67,11 @@ export function pestanaRestaurable(modulo, pestana, can) {
 // cualquier sesión. Un módulo visible con una pestaña que no se puede abrir conserva el módulo, sin pestaña.
 export function leerDireccion(search, can) {
   const p = new URLSearchParams(search || '');
-  const modulo = p.get('modulo');
+  const pedido = destinoDe(p.get('modulo'), p.get('pestana'));
+  const modulo = pedido.modulo;
   if (modulo === 'cuenta') return { module: 'cuenta', tab: null };
   if (!modulo || !canSeeModule(modulo, can)) return null;
-  const pestana = pestanaVigente(modulo, p.get('pestana'));
+  const pestana = pestanaVigente(modulo, pedido.clave);
   return { module: modulo, tab: pestanaRestaurable(modulo, pestana, can) ? pestana : null };
 }
 

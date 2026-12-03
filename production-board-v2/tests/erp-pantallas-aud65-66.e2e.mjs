@@ -19,7 +19,7 @@ import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import pg from 'pg';
 import {chromium, firefox} from 'playwright';
-import {abrirModulo, esperarVistaInventarios, tieneModulo} from './_modulos.mjs';
+import {abrirModulo, esperarVistaInventarios, tieneModulo, abrirVistaFinanzas, abrirVistaInventarios, barraFinanzas, esperarVistaFinanzas} from './_modulos.mjs';
 
 import {BUSCAR_ORDENES} from './_produccion.mjs';
 const env = process.env;
@@ -74,7 +74,8 @@ const lectura = (page, path) => page.evaluate(async p => {
   return {status: r.status, body: await r.json().catch(() => null)};
 }, path);
 const ok = (r, status = 200) => {assert.equal(r.status, status, JSON.stringify(r.body)); return r.body;};
-const titulo = (page, nombre) => page.getByRole('heading', {name: nombre, exact: true, level: 1});
+// Finanzas ya no tiene renglón de título (SPEC-FINANZAS RF-03): su barra de vistas es la señal de que el módulo está abierto.
+const titulo = (page, nombre) => nombre === 'Finanzas' ? barraFinanzas(page) : page.getByRole('heading', {name: nombre, exact: true, level: 1});
 const irModulo = async (page, nombre) => {
   await abrirModulo(page, nombre, {exact: false});
   await titulo(page, nombre).waitFor({timeout: 15000});
@@ -94,9 +95,6 @@ async function hastaQue(page, accion, condicion, mensaje) {
   }
   assert.fail(mensaje);
 }
-const pestanaFinanzas = (page, nombre) => hastaQue(page, () => page.getByRole('tab', {name: nombre}).click(),
-  {fn: n => [...document.querySelectorAll('[role="tab"][data-tab]')].some(t => t.getAttribute('aria-selected') === 'true' && t.textContent.includes(n)), arg: nombre},
-  `la pestaña ${nombre} de Finanzas queda seleccionada`);
 
 // ── Roles con los comandos reales de Administración ─────────────────────────────────────────────────────────────────
 const rolId = async label => (await q('SELECT id FROM roles WHERE laboratory_id=$1 AND label=$2', [LAB, label]))[0]?.id ?? null;
@@ -129,12 +127,12 @@ async function enlacesInventario(page) {
   for (const e of ENLACES) r[e] = await page.getByRole('button', {name: e, exact: true}).count();
   return r;
 }
-// Finanzas › Compras y CxP › Compras (OC), con su barra de búsqueda cargada.
+// Finanzas › Compras y pagos a proveedores › Órdenes de compra, con su barra de búsqueda cargada.
 async function comprasFinanzas(page) {
   await irModulo(page, 'Finanzas');
-  await pestanaFinanzas(page, 'Compras y CxP');
-  await hastaQue(page, () => page.getByRole('tab', {name: 'Compras (OC)'}).click(),
-    {fn: () => Boolean(document.querySelector('input[placeholder="Buscar OC o proveedor…"]')), arg: null}, 'Compras (OC) muestra su barra de búsqueda');
+  await abrirVistaFinanzas(page, 'compras');
+  await hastaQue(page, () => page.getByRole('tab', {name: 'Órdenes de compra', exact: true}).click(),
+    {fn: () => Boolean(document.querySelector('input[placeholder="Buscar orden de compra o proveedor…"]')), arg: null}, 'Órdenes de compra muestra su barra de búsqueda');
 }
 
 // Rol de prueba sin costos, compras ni cuentas por pagar: desde la respuesta 42 (2026-10-22) Administración y Dirección traen todo, así que
@@ -175,7 +173,7 @@ test('AUD-65 · Administración no ve «Ver compras», «Ver en Inventarios» ni
     assert.equal(await dir.page.getByTestId('inv-tab-proveedores').count(), 1);
     assert.equal(await dir.page.getByTestId('inv-tab-valor').count(), 0);
     await comprasFinanzas(dir.page);
-    assert.equal(await dir.page.getByRole('button', {name: /Compras en Inventarios/}).count(), 0, 'Finanzas › Compras y CxP sin «Compras en Inventarios»');
+    assert.equal(await dir.page.getByRole('button', {name: /Compras en Inventarios/}).count(), 0, 'Finanzas › Compras y pagos a proveedores sin «Compras en Inventarios»');
     assert.deepEqual(dir.errores, []);
     await dir.context.close();
     });
@@ -263,12 +261,13 @@ test('AUD-65 · Hoy › Cartera vencida: «Ir a Finanzas» abre el Resumen de Fi
   const hojaDir = await carteraVencida(dir.page);
   await hojaDir.getByRole('button', {name: /Ir a Finanzas/}).click();
   await titulo(dir.page, 'Finanzas').waitFor({timeout: 15000});
-  await dir.page.waitForFunction(() => document.querySelector('[role="tab"][data-tab="resumen"]')?.getAttribute('aria-selected') === 'true', null, {timeout: 15000});
+  // El Resumen ya no es una pestaña (SPEC-FINANZAS): la clave anterior `resumen` abre la vista de entrada, Cuentas por cobrar.
+  await esperarVistaFinanzas(dir.page, 'cxc');
   assert.deepEqual(dir.errores, []);
   await dir.context.close();
 
   // 2. Economía de órdenes e Inteligencia (rol propio) con «Pagos y costos», sin finanzas.leer: ve la cartera vencida, pero en Finanzas
-  //    solo abre Nómina productiva y la valuación; el botón la habría dejado en Nómina productiva y no se ofrece.
+  //    solo abre Nómina productiva (la valuación pasó a Inventarios › Valor y reportes); el botón la habría dejado en Nómina productiva y no se ofrece.
   const adm = await login('admin-lab');
   try {
     await rolPropio(adm, 'Economía e Inteligencia · SINTÉTICO', ['ordenes.economia', 'inteligencia.leer']);
@@ -298,8 +297,10 @@ test('AUD-66 · solo «Pagos y costos»: sin botón en Nómina productiva; «←
     await nominaSeleccionada(pc.page);
     assert.equal(await volver(pc.page).count(), 0, 'en su pantalla de inicio no hay botón de volver');
     assert.equal(await pc.page.getByRole('button', {name: 'Órdenes', exact: true}).count(), 0, 'ni «Órdenes», que no ve');
-    // Otra pestaña de Finanzas: «← Inicio» la regresa a Nómina productiva y desaparece.
-    await pestanaFinanzas(pc.page, 'Inventario · valuación');
+    // La valuación ya no es pestaña de Finanzas: su nueva casa es Inventarios › Valor y reportes; ahí «← Inicio» la regresa a
+    // Nómina productiva y desaparece.
+    await irModulo(pc.page, 'Inventarios');
+    await abrirVistaInventarios(pc.page, 'valor');
     await volver(pc.page).waitFor();
     assert.equal((await volver(pc.page).innerText()).trim(), 'Inicio');
     await volver(pc.page).click();

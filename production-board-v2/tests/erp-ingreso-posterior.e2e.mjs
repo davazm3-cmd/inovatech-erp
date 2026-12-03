@@ -17,7 +17,7 @@ import pg from 'pg';
 import {chromium, firefox} from 'playwright';
 import {nuevaApp, cliente, sesion, capturarOrden, aprobarOrden, procesarEventos, pagosYCostos, owner, config} from '../apps/api/test-erp/helpers.js';
 
-import {abrirModulo} from './_modulos.mjs';
+import {abrirModulo, abrirVistaFinanzas} from './_modulos.mjs';
 import {poolRuntime} from '../apps/api/src/conexiones.js';
 if (!/^302[1-9]$/.test(process.env.ERP_WEB_PORT ?? '')) {
   throw new Error('Esta suite escribe datos: exige ERP_WEB_PORT 3021–3029 (la web del arnés aislado); 3020 es la aplicación de trabajo.');
@@ -126,8 +126,7 @@ test('Finanzas e Inteligencia › Rentabilidad: lo perdido después de cancelar 
   const f90 = await api(page, `/finanzas/rentabilidad/ordenes?desde=${p90.desde}&hasta=${p90.hasta}`);
   assert.equal(f90.items.find(i => i.order_id === orden.orderId)?.material, orden.consumo, 'su fila: solo el consumo previo a la cancelación');
   await abrirModulo(page, 'Finanzas');
-  await page.waitForSelector('[data-testid="fin-facultades"]', {timeout: 15000});
-  await page.getByRole('tab', {name: /Rentabilidad por orden/}).first().click();
+  await abrirVistaFinanzas(page, 'rentabilidad', 'por-orden');
   // «Últimos 30 días»: el recuadro del costo posterior con la orden, su cargo y su cancelación de hace 40 días.
   const recuadro = page.getByTestId('rent-costo-posterior');
   await recuadro.waitFor({timeout: 20000});

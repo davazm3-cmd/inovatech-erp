@@ -178,6 +178,10 @@ export const ConflictState = ({ title = 'El saldo de la cuenta cambió', descrip
     {action}
   </div>
 );
+const AMBITO_LLANO = {
+  'finanzas.credito': 'las condiciones de crédito', 'finanzas.aging': 'los tramos de antigüedad', 'finanzas.cxp': 'el crédito de proveedores',
+  'finanzas.depreciacion': 'la depreciación de activos', 'finanzas.estimaciones_flujo': 'las estimaciones de rentabilidad', 'inventario.costeo': 'el costeo de inventario',
+};
 export const ConfigPendienteState = ({ ambito, onConfigurar }) => (
   <div className="flex flex-1 flex-col items-center justify-center px-6 py-16 text-center">
     <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-amber-200 bg-amber-50 text-amber-700">
@@ -185,7 +189,7 @@ export const ConfigPendienteState = ({ ambito, onConfigurar }) => (
     </div>
     <p className="mt-4 text-sm font-semibold">Configuración pendiente</p>
     <p className="mt-1 max-w-sm text-xs leading-relaxed text-muted-foreground">
-      El laboratorio no ha configurado <span className="font-mono">{ambito}</span>. Esta vista no se calcula con valores supuestos.
+      El laboratorio no ha configurado {AMBITO_LLANO[ambito] || 'esta política'}. Esta vista no se calcula con valores supuestos.
     </p>
     {onConfigurar && <Button variant="outline" size="sm" className="mt-4 bg-card" onClick={onConfigurar}>Ir a Configuración financiera</Button>}
   </div>

@@ -83,7 +83,9 @@ const InventariosPage = ({ volver, quickNav, onNavigateModule }) => {
   // compra, y la regla de la pestaña `compras` (orderConfig, usada por los enlaces de otros módulos) no cambia.
   const conCompras = status === 'ready' && pestanaVisible('inventarios', 'compras', can);
   const visibles = useMemo(() => TABS.filter((t) => status === 'ready' && (pestanaVisible('inventarios', t.id, can)
-    || (t.id === 'compras' && pestanaVisible('inventarios', 'reorden', can)))), [status, can]);
+    || (t.id === 'compras' && pestanaVisible('inventarios', 'reorden', can))
+    // SPEC-FINANZAS D-F5: quien solo tiene «Pagos y costos» (inventario.costos) abre «Valor y reportes» con la subvista Valor.
+    || (t.id === 'reportes' && pestanaVisible('inventarios', 'valor', can)))), [status, can]);
   const [tab, setTab] = useState(permisos.listo && !permisos.leer ? 'compras' : 'existencias');
   const [sub, setSub] = useState({});
   const [selectedLot, setSelectedLot] = useState(null); // id de lote
@@ -158,6 +160,7 @@ const InventariosPage = ({ volver, quickNav, onNavigateModule }) => {
   const poner = (id) => (v) => setSub((s) => ({ ...s, [id]: v }));
 
   const verValor = pestanaVisible('inventarios', 'valor', can);
+  const verReportes = pestanaVisible('inventarios', 'reportes', can);
   const subReportes = subDe('reportes');
 
   return (
@@ -252,13 +255,13 @@ const InventariosPage = ({ volver, quickNav, onNavigateModule }) => {
         {actual === 'recall' && <RecallLote onSelectLot={setSelectedLot} />}
         {actual === 'reportes' && (
           <>
-            {verValor && (
+            {verValor && verReportes && (
               <Subvistas ariaLabel="Valor y reportes" value={subReportes} onChange={poner('reportes')} opciones={[
                 { id: 'valor', label: 'Valor del inventario', testId: 'inv-tab-valor' },
                 { id: 'reportes', label: 'Reportes', testId: 'inv-reportes-reportes' },
               ]} />
             )}
-            {verValor && subReportes === 'valor' ? <ValorInventario onSelectSku={abrirFicha} /> : <Reportes />}
+            {verValor && (!verReportes || subReportes === 'valor') ? <ValorInventario onSelectSku={abrirFicha} /> : <Reportes />}
           </>
         )}
         {/* Vista del módulo Equipos (obtiene sus datos de /api/v1/equipos…); se monta aislada. */}

@@ -93,7 +93,8 @@ const CASOS = [
   ['coordinacion', 'inventarios', 'valor', false, 'sin costos'],
   ['coordinacion', 'inventarios', 'consumo-pu', true, 'consulta el inventario'],
   ['pagos_costos', 'inventarios', 'compras', true, 'AUD-21: «Pagos y costos» entra a Inventarios por Compras'],
-  ['pagos_costos', 'inventarios', 'valor', false, 'AUD-21: sin inventario.leer no abre Valor'],
+  ['pagos_costos', 'inventarios', 'valor', true, 'SPEC-FINANZAS D-F5: sin inventario.leer abre Valor (salió de Finanzas), no el resto del inventario'],
+  ['pagos_costos', 'inventarios', 'existencias', false, 'AUD-21: sin inventario.leer no abre el resto de Inventarios'],
   ['pagos_costos', 'inventarios', 'consumo-pu', false, 'AUD-54: sin inventario.leer'],
   ['finanzas', 'inventarios', 'compras', false, 'Finanzas consulta el inventario, pero no compra'],
   ['finanzas', 'inventarios', 'reorden', true, 'consulta el inventario'],
@@ -104,13 +105,11 @@ const CASOS = [
   ['administracion', 'inventarios', 'valor', false, 'DEC-5: Administración no tiene «Pagos y costos»'],
   // Finanzas: Nómina productiva, valuación, Activos y reposición y las pestañas de finanzas.leer.
   ['pagos_costos', 'finanzas', 'nomina', true, 'DEC-5'],
-  ['pagos_costos', 'finanzas', 'inventario', true, 'DEC-5: la valuación'],
   ['pagos_costos', 'finanzas', 'resumen', false, 'sin finanzas.leer'],
   ['pagos_costos', 'finanzas', 'activos', false, 'sin finanzas.leer ni Equipos'],
   ['pagos_equipos', 'finanzas', 'activos', false, 'lee Equipos, pero Activos exige además finanzas.leer'],
   ['finanzas', 'finanzas', 'activos', true, 'finanzas.leer y lee Equipos'],
   ['finanzas', 'finanzas', 'nomina', false, 'Nómina es de «Pagos y costos»'],
-  ['finanzas', 'finanzas', 'inventario', false, 'la valuación exige el permiso de costos'],
   ['direccion', 'finanzas', 'compras', true, 'finanzas.leer'],
   ['direccion', 'finanzas', 'nomina', false, 'sin «Pagos y costos»'],
   ['direccion_pagos', 'finanzas', 'nomina', true, 'con «Pagos y costos»'],
@@ -225,7 +224,9 @@ test('AUD-65 · cada página arma su barra con la misma regla que puedeAbrir (re
       vistos += 1;
       // SPEC-INVENTARIOS RI-05: la vista Compras de Inventarios también se abre con la regla de Por reordenar (inventario.leer), que
       // vive dentro de ella; la regla de la pestaña `compras` (enlaces de otros módulos) no cambia.
-      const abre = (t) => nav.puedeAbrir(modulo, t, can) || (modulo === 'inventarios' && t === 'compras' && nav.puedeAbrir(modulo, 'reorden', can));
+      const abre = (t) => nav.puedeAbrir(modulo, t, can) || (modulo === 'inventarios' && t === 'compras' && nav.puedeAbrir(modulo, 'reorden', can))
+        // SPEC-FINANZAS D-F5: «Valor y reportes» se abre también con la regla de Valor (inventario.costos).
+        || (modulo === 'inventarios' && t === 'reportes' && nav.puedeAbrir(modulo, 'valor', can));
       assert.deepEqual(await barra(modulo, permisos), existentes.filter(abre), `${perfil} · barra de ${modulo}`);
     }
     assert.ok(vistos >= 3, `${modulo}: varios perfiles lo ven (${vistos})`);
@@ -326,11 +327,11 @@ test('AUD-66 · botonVolver: «Órdenes» para quien ve Órdenes (sin cambios); 
   const nomina = { etiqueta: 'Inicio', destino: { module: 'finanzas', tab: 'nomina' } };
   assert.deepEqual(nav.pantallaInicio(canDe(P.pagos_costos)), { module: 'finanzas', tab: 'nomina' });
   assert.equal(volver('pagos_costos', 'finanzas', 'nomina'), null, 'en su pantalla de inicio el botón no aparece');
-  assert.deepEqual(volver('pagos_costos', 'finanzas', 'inventario'), nomina, 'desde la valuación vuelve a Nómina productiva');
+  assert.deepEqual(volver('pagos_costos', 'inventarios', 'valor'), nomina, 'desde la valuación vuelve a Nómina productiva');
   assert.deepEqual(volver('pagos_costos', 'inventarios', 'compras'), nomina, 'desde Inventarios › Compras vuelve a Nómina productiva');
   // Inicio sin pestaña (el primer módulo de su barra): en ese módulo no aparece; fuera, lleva a él.
   assert.equal(volver('solo_costos', 'inventarios', 'compras'), null);
-  assert.deepEqual(volver('solo_costos', 'finanzas', 'inventario'), { etiqueta: 'Inicio', destino: { module: 'inventarios', tab: null } });
+  assert.equal(volver('solo_costos', 'inventarios', 'valor'), null, 'Inventarios es su inicio (Finanzas ya no lo ve sin finanzas.leer)');
   // Equipos + «Pagos y costos»: desde el orden de la barra del 2026-12-03 (David), Inventarios va antes que Equipos, así que su
   // primer módulo es Inventarios sin inventario.leer y su inicio es Finanzas › Nómina productiva (AUD-53).
   assert.deepEqual(nav.pantallaInicio(canDe(P.pagos_equipos)), { module: 'finanzas', tab: 'nomina' });

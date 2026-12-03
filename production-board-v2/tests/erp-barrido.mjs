@@ -73,11 +73,11 @@ try {
       lugar = `${modulo} › ${nombres[i]}`;
       const tab = page.locator(PESTANAS).nth(i);
       if (!(await tab.isVisible())) {
-        // Producción, Equipos, Logística e Inventarios (SPEC-INVENTARIOS RI-01) llevan vistas en su menú «Más» (SPEC-PRODUCCION RP-01, SPEC-EQUIPOS RE-01,
+        // Producción, Equipos, Logística Inventarios (SPEC-INVENTARIOS RI-01) y Finanzas (SPEC-FINANZAS RF-01) llevan vistas en su menú «Más» (SPEC-PRODUCCION RP-01, SPEC-EQUIPOS RE-01,
         // SPEC-LOGISTICA RL-01): se abre el
         // menú del módulo antes de elegirlas.
         const enMas = await tab.evaluate(el => el.getAttribute('role') === 'menuitem').catch(() => false);
-        const mas = page.getByTestId('produccion-mas').or(page.getByTestId('equipos-mas')).or(page.getByTestId('logistica-mas')).or(page.getByTestId('inventarios-mas'));
+        const mas = page.getByTestId('produccion-mas').or(page.getByTestId('equipos-mas')).or(page.getByTestId('logistica-mas')).or(page.getByTestId('inventarios-mas')).or(page.getByTestId('finanzas-mas'));
         if (enMas && (await mas.count())) await mas.first().click({timeout: 5000}).catch(() => {});
         else await tab.scrollIntoViewIfNeeded().catch(() => {});
       }

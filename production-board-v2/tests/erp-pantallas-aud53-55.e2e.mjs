@@ -20,7 +20,7 @@ import {test, before, after} from 'node:test';
 import assert from 'node:assert/strict';
 import pg from 'pg';
 import {chromium} from 'playwright';
-import {abrirModulo, barraInventarios, esperarVistaInventarios, modulosVisibles} from './_modulos.mjs';
+import {abrirModulo, barraInventarios, esperarVistaInventarios, modulosVisibles, barraFinanzas} from './_modulos.mjs';
 
 import {BUSCAR_ORDENES} from './_produccion.mjs';
 const env = process.env;
@@ -75,7 +75,8 @@ const lectura = (page, path) => page.evaluate(async p => {
 }, path);
 const ok = (r, status = 200) => {assert.equal(r.status, status, JSON.stringify(r.body)); return r.body;};
 const modulos = page => modulosVisibles(page);
-const titulo = (page, nombre) => page.getByRole('heading', {name: nombre, exact: true, level: 1});
+// Finanzas ya no tiene renglón de título (SPEC-FINANZAS RF-03): su barra de vistas es la señal de que el módulo está abierto.
+const titulo = (page, nombre) => nombre === 'Finanzas' ? barraFinanzas(page) : page.getByRole('heading', {name: nombre, exact: true, level: 1});
 
 // ── Roles con los comandos reales de Administración ─────────────────────────────────────────────────────────────────
 const rolId = async label => (await q('SELECT id FROM roles WHERE laboratory_id=$1 AND label=$2', [LAB, label]))[0]?.id ?? null;
@@ -143,10 +144,10 @@ test('AUD-53 · quien solo tiene «Pagos y costos» abre en Finanzas › Nómina
     await pc.page.getByRole('heading', {name: 'Nómina productiva'}).waitFor({timeout: 15000});
     assert.equal(await pc.page.getByRole('tab', {name: /Nómina productiva/}).getAttribute('aria-selected'), 'true');
     assert.equal(await titulo(pc.page, 'Inventarios').count(), 0, 'no entra por Inventarios › Compras');
-    // Inventarios sigue en la barra con solo Compras (AUD-21).
+    // Inventarios sigue en la barra con Compras (AUD-21) y, desde SPEC-FINANZAS D-F5, «Valor y reportes» (la valuación salió de Finanzas).
     await abrirModulo(pc.page, 'Inventarios');
     await pc.page.getByTestId('inv-tab-compras').waitFor();
-    assert.deepEqual(await barraInventarios(pc.page).locator('[data-testid^="inv-tab-"]').evaluateAll(t => t.map(x => x.dataset.testid)), ['inv-tab-compras']);
+    assert.deepEqual(await barraInventarios(pc.page).locator('[data-testid^="inv-tab-"]').evaluateAll(t => t.map(x => x.dataset.testid)), ['inv-tab-compras', 'inv-tab-reportes']);
     assert.equal(await pc.page.getByTestId('inv-perfil').count(), 0, 'sin la franja de perfil (AUD-76: la SPEC de Inventarios la retiró)');
     assert.deepEqual(pc.rechazos, [], 'ninguna lectura rechazada');
     assert.deepEqual(pc.errores, []);
@@ -176,7 +177,8 @@ test('AUD-53 · quien solo tiene «Pagos y costos» abre en Finanzas › Nómina
     await rolPropio(adm, 'Solo costos · SINTÉTICO', ['inventario.costos']);
     await fijarRoles(adm, RECEPCION, ['Solo costos · SINTÉTICO']);
     const costos = await login('recepcion');
-    assert.deepEqual(await modulos(costos.page), ['Inventarios', 'Finanzas']);
+    // SPEC-FINANZAS D-F5: la valuación salió de Finanzas; con solo el permiso de costos no le queda nada ahí y ya no ve el módulo.
+    assert.deepEqual(await modulos(costos.page), ['Inventarios']);
     await titulo(costos.page, 'Inventarios').waitFor({timeout: 15000});
     await costos.page.getByTestId('inv-tab-compras').waitFor();
     assert.equal(await costos.page.getByTestId('inv-tab-compras').getAttribute('aria-current'), 'page');

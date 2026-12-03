@@ -21,7 +21,7 @@ import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import pg from 'pg';
 import {chromium} from 'playwright';
-import {abrirModulo, modulosVisibles, abrirVistaInventarios, barraInventarios} from './_modulos.mjs';
+import {abrirModulo, abrirVistaFinanzas, modulosVisibles, abrirVistaInventarios, barraInventarios} from './_modulos.mjs';
 
 const env = process.env;
 const DB = env.ERP_DB_NAME || '';
@@ -130,7 +130,7 @@ test('AUD-21 · «Pagos y costos» (Recepción, sin inventario.leer) entra a Inv
   rec.rechazos.length = 0;
   await abrirModulo(rec.page, 'Inventarios');
   await rec.page.getByTestId('inv-tab-compras').waitFor();
-  assert.deepEqual(await barraInventarios(rec.page).locator('[data-testid^="inv-tab-"]').evaluateAll(t => t.map(x => x.dataset.testid)), ['inv-tab-compras'], 'solo la vista Compras');
+  assert.deepEqual(await barraInventarios(rec.page).locator('[data-testid^="inv-tab-"]').evaluateAll(t => t.map(x => x.dataset.testid)), ['inv-tab-compras', 'inv-tab-reportes'], 'Compras y, por SPEC-FINANZAS D-F5, «Valor y reportes» (solo el Valor)');
   assert.equal(await rec.page.getByTestId('inv-perfil').count(), 0, 'sin franja de perfil (retirada por la SPEC de Inventarios)');
   // Registra la cotización (precio por unidad) y la elige.
   await rec.page.getByTestId('inv-sol-item').filter({hasText: sol.folio}).first().click();
@@ -469,7 +469,7 @@ test('AUD-36 · el lote de un artículo con referencia cero sale «Sin costo» c
   }
 });
 
-test('AUD-34 y AUD-40 · Administración ve «Restringido» el total de una OC en Inteligencia › Inventario; Administración ve en Finanzas › Compras y CxP la explicación de los precios ocultos; Finanzas, los precios', async () => {
+test('AUD-34 y AUD-40 · Administración ve «Restringido» el total de una OC en Inteligencia › Inventario; Administración ve en Finanzas › Compras y pagos a proveedores la explicación de los precios ocultos; Finanzas, los precios', async () => {
   const alm = await login('almacen');
   const rec = await login('recepcion');
   const {prov, w, sku} = await datos();
@@ -493,10 +493,12 @@ test('AUD-34 y AUD-40 · Administración ve «Restringido» el total de una OC e
   await conRolSoloLectura(['finanzas.leer', 'inventario.leer', 'inventario.comprar'], async () => {
   const dir = await login('calidad');
   await abrirModulo(dir.page, 'Finanzas');
-  await dir.page.waitForSelector('[data-testid="fin-facultades"]', {timeout: 15000});
-  await dir.page.getByRole('tab', {name: /Compras y CxP/}).first().click();
+  // El comprometido ya vive en el Resumen (ventana), no en tarjetas de la vista.
+  await abrirVistaFinanzas(dir.page, 'resumen');
   await dir.page.getByTestId('cxp-comprometido').filter({hasText: 'Restringido'}).waitFor({timeout: 15000});
-  await dir.page.getByRole('tab', {name: 'Compras (OC)', exact: true}).click();
+  await dir.page.keyboard.press('Escape');
+  await abrirVistaFinanzas(dir.page, 'compras');
+  await dir.page.getByRole('tab', {name: 'Órdenes de compra', exact: true}).click();
   await dir.page.getByTestId('cxp-precios-ocultos').first().waitFor();
   const filaDir = dir.page.getByTestId(`cxp-oc-${oc.folio}`);
   await filaDir.waitFor();
@@ -507,9 +509,8 @@ test('AUD-34 y AUD-40 · Administración ve «Restringido» el total de una OC e
   });
   const fin = await login('finanzas');
   await abrirModulo(fin.page, 'Finanzas');
-  await fin.page.waitForSelector('[data-testid="fin-facultades"]', {timeout: 15000});
-  await fin.page.getByRole('tab', {name: /Compras y CxP/}).first().click();
-  await fin.page.getByRole('tab', {name: 'Compras (OC)', exact: true}).click();
+  await abrirVistaFinanzas(fin.page, 'compras');
+  await fin.page.getByRole('tab', {name: 'Órdenes de compra', exact: true}).click();
   await fin.page.getByTestId(`cxp-oc-${oc.folio}`).filter({hasText: '$123.75'}).waitFor({timeout: 15000});
   assert.equal(await fin.page.getByTestId('cxp-precios-ocultos').count(), 0);
   assert.deepEqual(fin.errores, []);
