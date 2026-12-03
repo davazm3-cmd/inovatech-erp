@@ -74,7 +74,18 @@ export async function registrar({app, pool, config,options={}}) {
   // o de otro origen recibe 401/403 sin que el servidor reciba ni guarda en memoria hasta 70 MiB. El límite de frecuencia
   // y de tamaño en el borde lo pone el proxy (docs/ERP-PRODUCCION.md §5).
   app.post('/api/v1/archivos', {config:{acceso:{sesion:'permiso de subir archivos de la entidad o contexto de la orden'}},bodyLimit: MAX_BYTES, onRequest: async req => {
-    if(req.query?.entidad!=='orden')return preautorizar(pool,config,req,()=>entidadArchivo(req.query?.entidad)?.subir??permisosArchivo('subir'));
+    if(req.query?.entidad!=='orden'){
+      const def=entidadArchivo(req.query?.entidad);
+      await preautorizar(pool,config,req,()=>def?.subir??permisosArchivo('subir'));
+      // La entidad que limita a quién del permiso le toca el registro (el mensajero, solo su envío en ruta) lo comprueba aquí, con el id de
+      // la consulta, ANTES de leer el cuerpo (hasta 70 MiB). authorizeUpload lo repite dentro de la transacción, con el cuerpo ya leído.
+      if(def?.autorizarSubida&&uuid.safeParse(req.query.id).success)await readOnly(pool,async c=>{
+        const auth=await authFor(c,config,req.cookies.innovatech_session);
+        requireAny(auth,...def.subir);
+        await def.autorizarSubida(c,config,{auth,id:req.query.id});
+      });
+      return;
+    }
     await preautorizar(pool,config,req,null);
     await readOnly(pool,async c=>{
       const auth=await authFor(c,config,req.cookies.innovatech_session),raw=req.headers[CONTEXT_HEADER];

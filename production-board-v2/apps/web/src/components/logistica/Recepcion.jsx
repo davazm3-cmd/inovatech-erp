@@ -447,7 +447,7 @@ function Acuses() {
           </div>
 
           <FormDialog open={!!devolver} onOpenChange={(o) => !o && setDevolver(null)} title={`Devolver ${devolver?.shipment_code ?? ''} al laboratorio`} busy={busy} destructive submitLabel="Registrar devolución"
-            description="Los bultos pendientes regresan al laboratorio y pasan siempre a revisión de Calidad, sin stock falso ni movimiento de Inventarios; el envío vuelve a quedar por rutear." disabled={!motivo.trim() || !acuseDevolver?.evidencias}
+            description="Los bultos pendientes regresan al laboratorio y pasan siempre a revisión de Calidad, sin stock falso ni movimiento de Inventarios; el envío vuelve a quedar por rutear." disabled={!motivo.trim() || !acuseDevolver?.evidencias_sin_usar}
             onSubmit={async () => {
               const r = await ejecutar(`/logistica/envios/${acuseDevolver.shipment_id}/devolucion`, { expected_revision: acuseDevolver.shipment_revision, motivo: motivo.trim() },
                 { success: (x) => `Devolución registrada · ${x.returned.join(', ')}` });
@@ -455,7 +455,7 @@ function Acuses() {
             }}>
             <Campo label="Motivo (obligatorio)"><Textarea value={motivo} onChange={(e) => setMotivo(e.target.value)} className="min-h-[60px] text-xs" /></Campo>
             {acuseDevolver && (
-              <Campo label="Evidencia: foto · obligatoria" hint={`${acuseDevolver.evidencias ?? 0} evidencia(s) adjunta(s) desde la carga. PNG, JPG o WEBP.`}>
+              <Campo label="Evidencia: foto · obligatoria" hint={`${acuseDevolver.evidencias_sin_usar ?? 0} foto(s) nueva(s) sin usar; cada marca de la parada necesita la suya. PNG, JPG o WEBP.`}>
                 <Input type="file" accept="image/png,image/jpeg,image/webp" disabled={subiendo} data-testid="devolucion-evidencia"
                   onChange={(e) => { subirEvidencia(acuseDevolver, e.target.files?.[0]); e.target.value = ''; }} className="h-9 text-xs" />
               </Campo>
