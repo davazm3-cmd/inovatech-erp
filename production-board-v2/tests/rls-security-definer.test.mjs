@@ -49,18 +49,58 @@ export function sinComentarios(sql) {
   return salida;
 }
 
-// Devuelve {funciones, ilegibles, alter}: `ilegibles` son definiciones SECURITY DEFINER cuyo cuerpo no se pudo delimitar.
+// Firma de una función: nombre + tipos de sus argumentos de entrada (sin nombres, valores por defecto ni precisión), para que
+// `ALTER FUNCTION f(uuid)` no cuente como `f(text)`. Los tipos se normalizan a su nombre largo (int → integer, etc.).
+const TIPOS = new Set(['uuid', 'text', 'integer', 'int', 'int2', 'int4', 'int8', 'bigint', 'smallint', 'boolean', 'bool', 'numeric', 'decimal', 'real',
+  'double', 'float4', 'float8', 'timestamp', 'timestamptz', 'date', 'time', 'timetz', 'interval', 'jsonb', 'json', 'bytea', 'character', 'varchar',
+  'char', 'name', 'oid', 'regclass', 'record', 'anyelement', 'anyarray', 'citext', 'inet']);
+const ALIAS_TIPO = {int: 'integer', int4: 'integer', int2: 'smallint', int8: 'bigint', bool: 'boolean', varchar: 'character varying', char: 'character',
+  timestamptz: 'timestamp with time zone', timetz: 'time with time zone', float8: 'double precision', float4: 'real', decimal: 'numeric'};
+const primeraPalabra = t => t.split(/\s+/)[0].replace(/^(?:public|pg_catalog)\./, '').replace(/[\[(].*$/, '');
+function tipoArg(arg) {
+  let t = arg.replace(/\s+(?:DEFAULT\s|=).*$/is, '').trim().toLowerCase().replace(/"/g, '');
+  const modo = /^(in|out|inout|variadic)\s+/.exec(t);
+  if (modo) {if (modo[1] === 'out') return null; t = t.slice(modo[0].length);}
+  const palabras = t.split(/\s+/);
+  if (palabras.length > 1 && (!TIPOS.has(primeraPalabra(t)) || TIPOS.has(primeraPalabra(palabras.slice(1).join(' '))))) t = palabras.slice(1).join(' ');
+  t = t.replace(/\b(?:public|pg_catalog)\./g, '').replace(/\(\s*\d+(?:\s*,\s*\d+)?\s*\)/g, '').replace(/\s*\[\s*\]/g, '[]').replace(/\s+/g, ' ');
+  const base = t.replace(/\[\]/g, '');
+  return (ALIAS_TIPO[base] ?? base) + t.slice(base.length);
+}
+// Lee los argumentos entre el paréntesis que abre en `desde` (índice del `(`) y su cierre balanceado.
+function leerArgumentos(sql, desde) {
+  let prof = 0, k = desde, trozo = '', partes = [];
+  for (; k < sql.length; k++) {
+    const c = sql[k];
+    if (c === '(') {prof++; if (prof === 1) continue;}
+    else if (c === ')') {prof--; if (prof === 0) break;}
+    else if (c === ',' && prof === 1) {partes.push(trozo); trozo = ''; continue;}
+    trozo += c;
+  }
+  partes.push(trozo);
+  const tipos = partes.map(x => x.trim()).filter(Boolean).map(tipoArg).filter(t => t !== null);
+  return {firma: `(${tipos.join(',')})`, fin: k + 1};
+}
+// Valor de un `SET search_path`: sin espacios ni comillas ni mayúsculas; `null` si no hay SET.
+const valorRuta = texto => {
+  const m = /\bSET\s+search_path\b\s*(?:(?:=|TO)\s*)?([^;]*?)(?=\s+(?:AS|LANGUAGE|SECURITY|STABLE|VOLATILE|IMMUTABLE|PARALLEL|COST|ROWS|STRICT|RETURNS|SET|LEAKPROOF|CALLED|WINDOW|SUPPORT|RESET)\b|;|$)/i.exec(texto);
+  return m ? m[1].replace(/["\s]/g, '').toLowerCase() : null;
+};
+
+// Devuelve {funciones, ilegibles, alter, definidas, alteraciones, cuerpos}: `ilegibles` son definiciones SECURITY DEFINER cuyo cuerpo no se pudo
+// delimitar; `definidas` lleva el valor de `search_path` de cada CREATE (por firma) y `alteraciones` los ALTER … SET/RESET search_path.
 export function analizar(sql) {
-  const funciones = [], ilegibles = [], alter = [], sinRuta = [], cuerpos = new Map();
+  const funciones = [], ilegibles = [], alter = [], definidas = [], alteraciones = [], cuerpos = new Map();
   const re = /CREATE\s+(?:OR\s+REPLACE\s+)?(?:FUNCTION|PROCEDURE)\s+([\w."]+)\s*\(/gi;
   let m;
   while ((m = re.exec(sql))) {
     const inicio = m.index, nombre = normalizar(m[1]);
+    const {firma, fin: tras} = leerArgumentos(sql, re.lastIndex - 1);
     // El cuerpo debe abrir antes del `;` de la sentencia: si no, el delimitador hallado sería de otra función.
     const abre = /\$([A-Za-z_]*)\$/g;
-    abre.lastIndex = re.lastIndex;
+    abre.lastIndex = tras;
     const a = abre.exec(sql);
-    const finSentenciaCabecera = (() => {const k = sql.indexOf(';', re.lastIndex); return k < 0 ? sql.length : k;})();
+    const finSentenciaCabecera = (() => {const k = sql.indexOf(';', tras); return k < 0 ? sql.length : k;})();
     const cierre = a && a.index < finSentenciaCabecera + 1 ? sql.indexOf(a[0], abre.lastIndex) : -1;
     if (!a || a.index > finSentenciaCabecera || cierre < 0) {
       // Sin cuerpo con dólares dentro de la sentencia (comillas simples, BEGIN ATOMIC, …).
@@ -69,20 +109,22 @@ export function analizar(sql) {
       continue;
     }
     const fin = sql.indexOf(';', cierre + a[0].length);
-    const cabecera = sql.slice(inicio, a.index), cola = sql.slice(cierre + a[0].length, fin < 0 ? undefined : fin);
+    const cabecera = sql.slice(tras, a.index), cola = sql.slice(cierre + a[0].length, fin < 0 ? undefined : fin);
     re.lastIndex = cierre + a[0].length;
-    cuerpos.set(nombre, sql.slice(abre.lastIndex, cierre));
-    if (!/SET\s+search_path/i.test(cabecera + ' ' + cola)) sinRuta.push(nombre);
+    cuerpos.set(nombre + firma, sql.slice(abre.lastIndex, cierre));
+    definidas.push({nombre, firma: nombre + firma, valor: valorRuta(cabecera + ' ' + cola)});
     if (!/SECURITY\s+DEFINER/i.test(cabecera + ' ' + cola)) continue;
     funciones.push({nombre, cuerpo: sql.slice(abre.lastIndex, cierre)});
   }
-  const reAlter = /ALTER\s+(?:FUNCTION|PROCEDURE|ROUTINE)\s+([\w."]+)\s*\([^)]*\)[^;]*?SECURITY\s+DEFINER/gi;
-  while ((m = reAlter.exec(sql))) alter.push(normalizar(m[1]));
-  const fijadas = [], reFija = /ALTER\s+(?:FUNCTION|PROCEDURE|ROUTINE)\s+([\w."]+)\s*\([^)]*\)\s+SET\s+search_path/gi;
-  while ((m = reFija.exec(sql))) fijadas.push(normalizar(m[1]));
-  const reseteadas = [], reReset = /ALTER\s+(?:FUNCTION|PROCEDURE|ROUTINE)\s+([\w."]+)\s*\([^)]*\)\s+RESET\s+search_path/gi;
-  while ((m = reReset.exec(sql))) reseteadas.push(normalizar(m[1]));
-  return {funciones, ilegibles, alter, sinRuta, fijadas, reseteadas, cuerpos};
+  const reAlter = /ALTER\s+(?:FUNCTION|PROCEDURE|ROUTINE)\s+([\w."]+)\s*\(/gi;
+  while ((m = reAlter.exec(sql))) {
+    const nombre = normalizar(m[1]), {firma, fin} = leerArgumentos(sql, reAlter.lastIndex - 1);
+    const fs = sql.indexOf(';', fin), resto = sql.slice(fin, fs < 0 ? undefined : fs);
+    if (/SECURITY\s+DEFINER/i.test(resto)) alter.push(nombre);
+    if (/^\s*RESET\s+search_path\b/i.test(resto)) alteraciones.push({tipo: 'reset', nombre, firma: nombre + firma});
+    else if (/^\s*SET\s+search_path\b/i.test(resto)) alteraciones.push({tipo: 'set', nombre, firma: nombre + firma, valor: valorRuta(resto)});
+  }
+  return {funciones, ilegibles, alter, definidas, alteraciones, cuerpos};
 }
 export const funcionesDefiner = sql => analizar(sql).funciones;
 
@@ -166,42 +208,105 @@ CREATE FUNCTION public.h(lab uuid) RETURNS int LANGUAGE sql SECURITY INVOKER AS 
 });
 
 // Seguridad (revisor-seguridad, PR #290; David, 2026-12-02): toda función (invoker o definer) creada o redefinida después de la línea base
-// fija su `search_path` en su definición (`SET search_path = pg_catalog, public, pg_temp`), o una migración posterior la fija con
-// `ALTER FUNCTION … SET search_path` (así se corrigieron las de la 246 y la 247 en la 250). Sin él, un esquema o una tabla temporal con el
-// mismo nombre puede tapar un objeto de `public`.
+// fija su `search_path` EXACTO en su definición (`SET search_path = pg_catalog, public, pg_temp`), o una migración POSTERIOR a la del
+// CREATE vigente la fija con `ALTER FUNCTION f(tipos) SET search_path` (así se corrigieron las de la 246 y la 247 en la 250). Se compara por
+// firma (nombre y tipos de argumentos: un ALTER de f(uuid) no cubre f(text)) y por valor (sin distinguir mayúsculas ni espacios): `pg_temp`
+// en medio o al principio deja que una tabla temporal tape a `public`. Un CREATE OR REPLACE posterior sin `SET` borra la configuración
+// anterior, y un ALTER de la misma migración que el CREATE no cuenta (el ALTER va en una migración posterior). Sin el valor, un esquema o una
+// tabla temporal con el mismo nombre puede tapar un objeto de `public`.
+export const VALOR_RUTA = 'pg_catalog,public,pg_temp';
+// Único otro valor visto tras la 242 (migración 244, `guard_logistics_cash`, que conserva el de la 028 y la 073): `pg_catalog, pg_temp`, sin
+// `public`, con `pg_temp` al final y con todo objeto de su cuerpo calificado con `public.`. Es más estricto que el valor general, por eso se
+// acepta, pero solo para esa función (por nombre); cualquier otra función con ese valor falla.
+export const VALOR_POR_FUNCION = new Map([['guard_logistics_cash()', 'pg_catalog,pg_temp']]);
 // Única excepción (migración 251, CI completo 47010782792): una función `LANGUAGE sql` que existe para expandirse en la consulta que la usa
 // (H-10 de lecturas-historia: «sin Function Scan»). PostgreSQL no expande en línea una función con `SET`, así que se queda sin él. Solo vale
-// para las de esta lista y solo si todo objeto de su cuerpo va calificado con `public.` (el riesgo de suplantación se cierra por los nombres).
+// para las de esta lista (por firma) y solo si todo objeto de su cuerpo va calificado con `public.` (el riesgo de suplantación se cierra por los nombres).
 // Un `ALTER FUNCTION … RESET search_path` de una función que no esté aquí falla; añadir una exige justificarla en esta lista.
 export const EN_LINEA = new Map([
-  ['inventory_estimated_quantity', 'SQL de una fila que H-10 y los planes de lectura de demanda necesitan en línea'],
-  ['inventory_material_line', 'línea de material D20 unida por LATERAL a cada reserva: H-10 exige que se expanda (sin Function Scan)'],
-  ['unit_change_relevant', 'SQL de un booleano que usa el productor de cambios de Unidades dentro de consultas; se expande en línea'],
+  ['inventory_estimated_quantity(uuid,uuid,uuid)', 'SQL de una fila que H-10 y los planes de lectura de demanda necesitan en línea'],
+  ['inventory_material_line(uuid,uuid,uuid)', 'línea de material D20 unida por LATERAL a cada reserva: H-10 exige que se expanda (sin Function Scan)'],
+  ['unit_change_relevant(uuid,text,uuid)', 'SQL de un booleano que usa el productor de cambios de Unidades dentro de consultas; se expande en línea'],
 ]);
-// Tablas, vistas o funciones de FROM/JOIN sin calificar (ignora subconsultas y comentarios).
+// Funciones y palabras de SQL o de `pg_catalog` que un cuerpo en línea puede llamar sin calificar: PostgreSQL busca `pg_catalog` siempre primero, así
+// que un objeto de `public` o `pg_temp` no las suplanta. Todo identificador seguido de `(` que no esté aquí ni lleve `public.`/`pg_catalog.` falla.
+const SQL_Y_PG_CATALOG = new Set(`select from where and or not in on using as values any all some exists case when then else end over partition order by group
+  filter within lateral join left right inner outer cross full natural union intersect except limit offset having distinct array row between like ilike similar
+  is null returning set insert into update delete with recursive cast coalesce nullif least greatest count sum avg min max extract position substring overlay
+  trim lower upper length char_length octet_length abs round ceil ceiling floor trunc mod power sqrt sign now date_trunc date_part to_char to_date to_timestamp
+  to_number concat concat_ws replace split_part btrim ltrim rtrim lpad rpad md5 initcap reverse repeat translate format regexp_replace regexp_match regexp_matches
+  jsonb_build_object jsonb_build_array jsonb_agg jsonb_array_elements jsonb_array_elements_text jsonb_each jsonb_extract_path jsonb_extract_path_text jsonb_typeof
+  jsonb_array_length jsonb_object_keys jsonb_set jsonb_strip_nulls to_jsonb to_json row_to_json json_build_object array_agg array_length array_position
+  array_to_string array_cat array_append array_remove cardinality unnest string_agg generate_series bool_and bool_or every row_number rank dense_rank lag lead
+  first_value last_value make_date make_interval age date isfinite justify_days gen_random_uuid current_setting set_config nextval currval convert_from
+  encode decode numeric decimal varchar char character timestamp timestamptz time interval bit varbit int integer bigint smallint real text boolean`.split(/\s+/));
+// Tablas, vistas o funciones sin calificar en un cuerpo SQL en línea (ignora comentarios y literales): FROM/JOIN a un nombre sin `public.`, FROM con coma
+// (cada tabla va con JOIN y calificada), llamadas a funciones que no son de `pg_catalog` ni van con `public.`, y UPDATE o INSERT INTO sin calificar.
 export function sinCalificar(cuerpo) {
-  const limpio = sinComentarios(cuerpo);
-  return [...limpio.matchAll(/\b(?:FROM|JOIN)\s+(?:LATERAL\s+)?(?!public\.|pg_catalog\.|\()([A-Za-z_"][\w"]*)/gi)].map(m => m[1]);
-}
-export function sinSearchPath(archivos) {
-  const faltan = new Map(), fijadas = new Set(), enLinea = new Set(), cuerpos = new Map(), problemas = [];
-  for (const {nombre, sql} of archivos) {
-    const a = analizar(sql);
-    for (const n of a.sinRuta) {faltan.set(n, nombre); fijadas.delete(n); enLinea.delete(n);}
-    for (const [n, c] of a.cuerpos) cuerpos.set(n, c);
-    for (const n of a.fijadas) {fijadas.add(n); enLinea.delete(n);}
-    for (const n of a.reseteadas) {
-      fijadas.delete(n);
-      if (!EN_LINEA.has(n)) problemas.push(`${nombre}: ${n} se deja sin search_path y no está en EN_LINEA`);
-      else enLinea.add(n);
+  const limpio = sinComentarios(cuerpo).replace(/'(?:[^']|'')*'/g, "''");
+  const hallazgos = [];
+  // `extract(x FROM y)`, `substring(x FROM n)`, `trim(… FROM x)` e `IS DISTINCT FROM` usan FROM sin ser una cláusula de tablas.
+  const fromDeFuncion = i => {
+    if (/\bDISTINCT\s+$/i.test(limpio.slice(0, i))) return true;
+    for (let k = i - 1, prof = 0; k >= 0; k--) {
+      if (limpio[k] === ')') prof++;
+      else if (limpio[k] === '(' && prof-- === 0) return /\b(?:extract|substring|trim|overlay|position)\s*$/i.test(limpio.slice(0, k));
+    }
+    return false;
+  };
+  for (const m of limpio.matchAll(/\b(FROM|JOIN)\s+(?:LATERAL\s+)?(?!public\.|pg_catalog\.|LATERAL\b|\()([A-Za-z_"][\w"]*)(?![\w"]|\s*\()/gi)) {
+    if (!(m[1].toUpperCase() === 'FROM' && fromDeFuncion(m.index))) hallazgos.push(`«${m[2]}» sin calificar con public.`);
+  }
+  for (const m of limpio.matchAll(/(?<![\w.$])([A-Za-z_]\w*)\s*\(/g)) {
+    if (!SQL_Y_PG_CATALOG.has(m[1].toLowerCase())) hallazgos.push(`llamada «${m[1]}(» sin calificar con public. ni de pg_catalog`);
+  }
+  for (const m of limpio.matchAll(/(?<!\bDO\s)(?<!\bFOR\s)\bUPDATE\s+(?:ONLY\s+)?(?!public\.|pg_catalog\.|SET\b)([A-Za-z_"][\w"]*)/gi)) hallazgos.push(`UPDATE «${m[1]}» sin calificar con public.`);
+  for (const m of limpio.matchAll(/\bINSERT\s+INTO\s+(?!public\.|pg_catalog\.)([A-Za-z_"][\w"]*)/gi)) hallazgos.push(`INSERT INTO «${m[1]}» sin calificar con public.`);
+  // FROM con coma: una coma fuera de paréntesis dentro de la cláusula FROM (la lista separada por comas se une sin JOIN y sin calificar a la vista).
+  for (const m of limpio.matchAll(/\bFROM\b/gi)) {
+    if (fromDeFuncion(m.index)) continue;
+    let prof = 0;
+    for (let i = m.index + 4; i < limpio.length; i++) {
+      const c = limpio[i];
+      if (c === '(') prof++;
+      else if (c === ')') {if (--prof < 0) break;}
+      else if (c === ';') break;
+      else if (c === ',' && prof === 0) {hallazgos.push('FROM con coma (use JOIN y califique cada tabla)'); break;}
+      else if (prof === 0 && /^(?:WHERE|GROUP|ORDER|LIMIT|HAVING|UNION|INTERSECT|EXCEPT|WINDOW|OFFSET|FETCH|FOR|RETURNING)\b/i.test(limpio.slice(i)) && /\W/.test(limpio[i - 1])) break;
     }
   }
-  for (const n of enLinea) {
-    const c = cuerpos.get(n);
-    if (c === undefined) problemas.push(`${n}: no se encontró su cuerpo para comprobar los nombres calificados`);
-    else for (const x of sinCalificar(c)) problemas.push(`${n}: «${x}» sin calificar con public. (sin SET es el único freno a la suplantación)`);
+  return hallazgos;
+}
+// `archivos`: [{nombre, sql}] en orden de migración. Estado por firma: creada en el archivo N con su valor, o puesta en línea (RESET).
+export function sinSearchPath(archivos) {
+  const estado = new Map(), problemas = [];
+  archivos.forEach(({nombre, sql}, n) => {
+    const a = analizar(sql);
+    // Los ALTER de este archivo solo cuentan para lo creado en uno anterior; se aplican antes que los CREATE de este mismo archivo.
+    for (const x of a.alteraciones) {
+      const e = estado.get(x.firma);
+      if (!e || e.archivo >= n) continue;
+      if (x.tipo === 'set') {e.valor = x.valor; e.enLinea = false;}
+      else {
+        e.valor = null;
+        if (EN_LINEA.has(x.firma)) e.enLinea = true;
+        else problemas.push(`${nombre}: ${x.firma} se deja sin search_path y no está en EN_LINEA`);
+      }
+    }
+    for (const d of a.definidas) estado.set(d.firma, {archivo: n, nombre, valor: d.valor, enLinea: false, simple: d.nombre});
+    for (const [f, c] of a.cuerpos) if (estado.has(f)) estado.get(f).cuerpo = c;
+  });
+  const faltas = [];
+  for (const [firma, e] of estado) {
+    if (e.enLinea) {
+      for (const x of sinCalificar(e.cuerpo ?? '')) problemas.push(`${firma}: ${x} (sin SET es el único freno a la suplantación)`);
+      continue;
+    }
+    const esperado = VALOR_POR_FUNCION.get(firma) ?? VALOR_RUTA;
+    if (e.valor === null) faltas.push(`${e.nombre}: ${firma} no fija search_path`);
+    else if (e.valor !== esperado) faltas.push(`${e.nombre}: ${firma} fija search_path en «${e.valor}», no en «${esperado}»`);
   }
-  return [...faltan].filter(([n]) => !fijadas.has(n) && !enLinea.has(n)).map(([n, f]) => `${f}: ${n} no fija search_path`).concat(problemas);
+  return faltas.concat(problemas);
 }
 
 test('toda función posterior a la línea base fija su search_path (en su definición o con un ALTER posterior)', () => {
@@ -210,18 +315,80 @@ test('toda función posterior a la línea base fija su search_path (en su defini
 });
 
 test('el detector de search_path reconoce lo que debe', () => {
-  const f = (n, attr = '') => ({nombre: `250_${n}.sql`, sql: `CREATE OR REPLACE FUNCTION public.${n}(lab uuid) RETURNS int LANGUAGE sql STABLE ${attr} AS $$ SELECT 1 $$;`});
+  const OK = 'SET search_path = pg_catalog, public, pg_temp';
+  const f = (n, attr = '', args = 'lab uuid', num = 250) => ({nombre: `${num}_${n}.sql`, sql: `CREATE OR REPLACE FUNCTION public.${n}(${args}) RETURNS int LANGUAGE sql STABLE ${attr} AS $$ SELECT 1 $$;`});
+  const alter = (n, clausula, args = 'uuid', num = 251) => ({nombre: `${num}_a_${n}.sql`, sql: `ALTER FUNCTION public.${n}(${args}) ${clausula};`});
   assert.equal(sinSearchPath([f('a')]).length, 1);
-  assert.equal(sinSearchPath([f('b', 'SET search_path = pg_catalog, public, pg_temp')]).length, 0);
+  assert.equal(sinSearchPath([f('b', OK)]).length, 0);
   assert.equal(sinSearchPath([f('c', 'SECURITY DEFINER')]).length, 1);
-  assert.equal(sinSearchPath([f('d'), {nombre: '251_d.sql', sql: 'ALTER FUNCTION public.d(uuid) SET search_path = pg_catalog, public, pg_temp;'}]).length, 0);
-  assert.equal(sinSearchPath([f('e'), {nombre: '251_x.sql', sql: 'ALTER FUNCTION public.otra(uuid) SET search_path = pg_catalog;'}]).length, 1);
-  // En línea: solo la lista, y con los nombres calificados.
-  const reset = n => ({nombre: '251_r.sql', sql: `ALTER FUNCTION public.${n}(uuid) RESET search_path;`});
-  const def = (n, cuerpo) => ({nombre: '246_x.sql', sql: `CREATE OR REPLACE FUNCTION public.${n}(lab uuid) RETURNS int LANGUAGE sql STABLE AS $$ ${cuerpo} $$;`});
+  assert.equal(sinSearchPath([f('d'), alter('d', OK)]).length, 0);
+  assert.equal(sinSearchPath([f('e'), alter('otra', 'SET search_path = pg_catalog')]).length, 1);
+  // (1) Firma: un ALTER de f(uuid) no fija f(text); con los tipos iguales (aunque el CREATE lleve nombres, valores por defecto o alias) sí.
+  assert.equal(sinSearchPath([f('g'), alter('g', OK, 'text')]).length, 1);
+  assert.equal(sinSearchPath([f('g'), alter('g', OK, 'uuid, uuid')]).length, 1);
+  assert.equal(sinSearchPath([f('g', '', 'lab uuid, n int DEFAULT 3'), alter('g', OK, 'uuid, integer')]).length, 0);
+  assert.equal(sinSearchPath([f('g', '', 'lab uuid, n int'), alter('g', OK, 'uuid, text')]).length, 1);
+  assert.equal(sinSearchPath([f('g', '', 'name text, at timestamptz'), alter('g', OK, 'text, timestamp with time zone')]).length, 0);
+  assert.equal(sinSearchPath([f('g', '', 'ids uuid[]'), alter('g', OK, 'uuid[]')]).length, 0);
+  assert.equal(sinSearchPath([f('g', '', 'ids uuid[]'), alter('g', OK, 'uuid')]).length, 1);
+  assert.equal(sinSearchPath([f('g', '', 'x numeric(12,2)'), alter('g', OK, 'numeric')]).length, 0);
+  assert.equal(sinSearchPath([f('g', '', ''), alter('g', OK, '')]).length, 0);
+  // Una sobrecarga fijada no cubre a la otra.
+  assert.equal(sinSearchPath([f('h', OK, 'uuid'), f('h', '', 'text')]).length, 1);
+  // (1) Orden: un ALTER solo cuenta si su migración es posterior a la del CREATE vigente.
+  assert.equal(sinSearchPath([{nombre: '250_i.sql', sql: f('i').sql + '\n' + alter('i', OK).sql}]).length, 1, 'mismo archivo');
+  assert.equal(sinSearchPath([alter('i', OK, 'uuid', 249), f('i')]).length, 1, 'ALTER anterior al CREATE');
+  assert.equal(sinSearchPath([{nombre: '250_i.sql', sql: alter('i', OK).sql + '\n' + f('i').sql}]).length, 1, 'ALTER antes del CREATE en el mismo archivo');
+  assert.equal(sinSearchPath([f('i'), alter('i', OK, 'uuid', 251)]).length, 0);
+  // Un CREATE OR REPLACE posterior sin SET borra el ALTER; con SET lo repone.
+  assert.equal(sinSearchPath([f('j'), alter('j', OK), f('j', '', 'lab uuid', 252)]).length, 1);
+  assert.equal(sinSearchPath([f('j'), alter('j', OK), f('j', OK, 'lab uuid', 252)]).length, 0);
+  // (2) Valor exacto, sin distinguir mayúsculas ni espacios; pg_temp antes del final no se acepta.
+  for (const v of ['pg_catalog,public,pg_temp', 'PG_CATALOG , Public ,  PG_TEMP', 'pg_catalog, "public", pg_temp']) {
+    assert.equal(sinSearchPath([f('k', `SET search_path=${v}`)]).length, 0, v);
+    assert.equal(sinSearchPath([f('k'), alter('k', `SET search_path TO ${v}`)]).length, 0, v);
+  }
+  for (const v of ['pg_catalog', 'public', 'pg_catalog, public', 'pg_temp, pg_catalog, public', 'pg_catalog, pg_temp, public', 'pg_catalog, pg_temp',
+    'public, pg_catalog, pg_temp', 'pg_catalog, public, pg_temp, extra', 'pg_catalog, public, pg_temp, public']) {
+    assert.equal(sinSearchPath([f('l', `SET search_path = ${v}`)]).length, 1, v);
+    assert.equal(sinSearchPath([f('l'), alter('l', `SET search_path = ${v}`)]).length, 1, v);
+  }
+  assert.equal(sinSearchPath([f('l'), alter('l', 'SET search_path FROM CURRENT')]).length, 1);
+  // El valor corto solo lo acepta guard_logistics_cash (por nombre).
+  const guarda = n => ({nombre: '244_g.sql', sql: `CREATE OR REPLACE FUNCTION public.${n}() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,pg_temp AS $$ BEGIN RETURN NEW; END $$;`});
+  assert.equal(sinSearchPath([guarda('guard_logistics_cash')]).length, 0);
+  assert.equal(sinSearchPath([guarda('otra_guarda')]).length, 1);
+  // (3) En línea: solo la lista, y con los nombres calificados.
+  const reset = (n, args = 'uuid') => alter(n, 'RESET search_path', args);
+  const def = (n, cuerpo, args = 'lab uuid') => ({nombre: '246_x.sql', sql: `CREATE OR REPLACE FUNCTION public.${n}(${args}) RETURNS int LANGUAGE sql STABLE AS $$ ${cuerpo} $$;`});
+  const linea = cuerpo => sinSearchPath([def('inventory_material_line', cuerpo, 'a uuid, b uuid, c uuid'), reset('inventory_material_line', 'uuid, uuid, uuid')]);
   assert.equal(sinSearchPath([def('otra', 'SELECT 1'), reset('otra')]).length, 2);
-  assert.equal(sinSearchPath([def('inventory_material_line', 'SELECT 1 FROM public.works'), reset('inventory_material_line')]).length, 0);
-  assert.equal(sinSearchPath([def('inventory_material_line', 'SELECT 1 FROM works'), reset('inventory_material_line')]).length, 1);
-  assert.equal(sinSearchPath([def('inventory_material_line', 'SELECT 1 FROM public.works w JOIN stock_lots l ON true'), reset('inventory_material_line')]).length, 1);
-  assert.equal(sinSearchPath([def('inventory_material_line', 'SELECT 1 FROM (SELECT 1) x'), reset('inventory_material_line')]).length, 0);
+  assert.equal(sinSearchPath([def('inventory_material_line', 'SELECT 1', 'a uuid'), reset('inventory_material_line')]).length, 2, 'otra firma, no está en la lista');
+  assert.equal(linea('SELECT 1 FROM public.works').length, 0);
+  assert.equal(linea('SELECT 1 FROM works').length, 1);
+  assert.equal(linea('SELECT 1 FROM public.works w JOIN stock_lots l ON true').length, 1);
+  assert.equal(linea('SELECT 1 FROM (SELECT 1) x').length, 0);
+  // Llamadas sin calificar: marcan; las de public., pg_catalog. y las funciones de pg_catalog o SQL no.
+  assert.equal(linea('SELECT mi_funcion(1) FROM public.works').length, 1);
+  assert.equal(linea('SELECT public.mi_funcion(1) FROM public.works').length, 0);
+  assert.equal(linea('SELECT pg_catalog.lower(x) FROM public.works').length, 0);
+  assert.equal(linea("SELECT coalesce(sum(a),0), least(a,b), greatest(a,b), count(*), cast(a AS numeric), numeric(1) FROM public.works WHERE exists (SELECT 1 FROM public.w2) AND a IN (1,2)").length, 0);
+  assert.equal(linea('SELECT lower(a), round(b, 2), jsonb_build_object(1, 2) FROM public.works WHERE c = ANY(d)').length, 0);
+  assert.equal(linea("SELECT 1 FROM public.works WHERE a = 'texto_con(parentesis'").length, 0);
+  assert.equal(linea('SELECT 1 FROM public.works -- otra_funcion(1)\n').length, 0);
+  assert.equal(linea('SELECT 1 FROM public.works WHERE foo.bar(1) = 2').length, 0);
+  // FROM con coma.
+  assert.equal(linea('SELECT 1 FROM public.works w, public.stock_lots l WHERE w.id = l.id').length, 1);
+  assert.equal(linea('SELECT 1 FROM public.works w, unnest(w.ids) u').length, 1);
+  assert.equal(linea('SELECT 1 FROM public.works w CROSS JOIN LATERAL unnest(w.a, w.b) u').length, 0);
+  assert.equal(linea('SELECT extract(epoch FROM w.at) FROM public.works w WHERE w.a IN (1, 2)').length, 0);
+  assert.equal(linea('SELECT 1 FROM public.works w WHERE w.a IN (1, 2) ORDER BY w.a, w.b').length, 0);
+  assert.equal(linea('SELECT (SELECT max(x) FROM public.a), 2 FROM public.works w').length, 0);
+  // UPDATE e INSERT sin calificar.
+  assert.equal(linea('UPDATE works SET a = 1').length, 1);
+  assert.equal(linea('UPDATE public.works SET a = 1').length, 0);
+  assert.equal(linea('INSERT INTO works SELECT 1 FROM public.w2').length, 1);
+  assert.equal(linea('INSERT INTO public.works SELECT 1 FROM public.w2').length, 0);
+  assert.equal(linea('SELECT 1 FROM public.works FOR UPDATE').length, 0);
+  assert.equal(linea('INSERT INTO public.works SELECT 1 FROM public.w2 ON CONFLICT DO UPDATE SET a = 1').length, 0);
 });
