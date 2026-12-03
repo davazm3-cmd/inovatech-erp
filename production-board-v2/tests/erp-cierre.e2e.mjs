@@ -13,7 +13,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import pg from 'pg';
 import {chromium} from 'playwright';
-import {abrirModulo, tieneModulo} from './_modulos.mjs';
+import {abrirModulo, tieneModulo, abrirVistaInventarios} from './_modulos.mjs';
 
 import {abrirVistaProduccion, BUSCAR_ORDENES} from './_produccion.mjs';
 const env = process.env;
@@ -361,7 +361,7 @@ test('surtido heredado con lote retenido: la interfaz lo marca no elegible y, si
   let r = await comando(page, '/inventario/retenciones', {lot_id: loteA, warehouse_id: null, kind: 'cuarentena', reason: `Inspección de recepción (e2e ${tag})`});
   assert.equal(r.status, 201, JSON.stringify(r.body));
   await abrirModulo(page, 'Inventarios');
-  await page.getByTestId('inv-tab-surtido').click();
+  await abrirVistaInventarios(page, 'surtido');
   await page.getByTestId('inv-surtir-abrir').click();
   await page.getByTestId('inv-surtir-orden').click();
   await page.getByRole('option').filter({hasText: orden.folio}).first().click();
@@ -399,7 +399,7 @@ test('surtido heredado con lote retenido: la interfaz lo marca no elegible y, si
   // Sin permiso de surtir (técnico): sin botón y 403 del servidor.
   const tec = await login('tecnico');
   await abrirModulo(tec.page, 'Inventarios');
-  await tec.page.getByTestId('inv-tab-surtido').click();
+  await abrirVistaInventarios(tec.page, 'surtido');
   await tec.page.getByTestId('inv-sc-fila').first().waitFor({timeout: 20000});
   assert.equal(await tec.page.getByTestId('inv-surtir-abrir').count(), 0);
   r = await comando(tec.page, '/inventario/surtidos', {contract_version: '1', order_id: orden.id, warehouse_id: almacen.id, lines: [{reservation_id: reserva, lot_id: loteB, quantity: '1'}]});

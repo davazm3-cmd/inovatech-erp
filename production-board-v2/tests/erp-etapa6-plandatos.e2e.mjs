@@ -11,7 +11,7 @@
 import {test, before, after} from 'node:test';
 import assert from 'node:assert/strict';
 import {chromium, firefox} from 'playwright';
-import {abrirModulo} from './_modulos.mjs';
+import {abrirModulo, abrirVistaInventarios} from './_modulos.mjs';
 import {randomUUID} from 'node:crypto';
 import {nuevaApp, owner, config} from '../apps/api/test-erp/helpers.js';
 
@@ -144,7 +144,7 @@ test('H-114: Almacén móvil en el teléfono empieza con la captura, sin marco d
   const {page} = alm;
   try {
     await modulo(page, 'Inventarios');
-    await page.getByTestId('inv-tab-movil').click();
+    await abrirVistaInventarios(page, 'movil');
     await page.setViewportSize(TELEFONO);
     const campo = page.getByTestId('inv-movil-codigo');
     await campo.waitFor();
@@ -214,18 +214,21 @@ test('H-114: en Cuentas por cobrar, en el teléfono, las acciones de una cuenta 
 });
 
 test('H-117: la pista de desplazamiento usa propiedades estándar (también en Firefox)', {timeout: 120000}, async () => {
-  const alm = await login('almacen');
+  // La barra de Inventarios ya no es una BarraDesplazable (rediseño 2026-12-03): la pista de desplazamiento se comprueba en la barra de
+  // Finanzas, que sí la usa; el contenedor de tablas sigue probándose en Inventarios › Proveedores.
+  const alm = await login('admin-lab');
   const {page} = alm;
   try {
-    await modulo(page, 'Inventarios');
-    const pestanas = page.locator('[role="tablist"][aria-label="Inventarios"]');
+    await modulo(page, 'Finanzas');
+    const pestanas = page.locator('[role="tablist"][aria-label="Pestañas de Finanzas"]');
     await pestanas.waitFor();
     const estilo = await pestanas.evaluate(e => {const s = getComputedStyle(e); return {imagen: s.backgroundImage, fijo: s.backgroundAttachment, barra: s.scrollbarWidth};});
     assert.match(estilo.imagen, /linear-gradient/, 'sombras en los bordes');
     assert.equal(estilo.fijo, 'local, local, scroll, scroll');
     if (FIREFOX) assert.equal(estilo.barra, 'none', 'la barra sigue oculta: la pista la sustituye');
     // Contenedor de tablas: la pista solo donde no existe ::-webkit-scrollbar (Firefox).
-    await page.getByTestId('inv-tab-proveedores').click();
+    await modulo(page, 'Inventarios');
+    await abrirVistaInventarios(page, 'proveedores');
     const envoltura = page.locator('div.relative.w-full.overflow-auto').first();
     await envoltura.waitFor({timeout: 20000});
     const tabla = await envoltura.evaluate(e => getComputedStyle(e).backgroundImage);

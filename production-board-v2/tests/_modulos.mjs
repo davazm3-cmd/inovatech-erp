@@ -103,6 +103,59 @@ export async function abrirVistaLogistica(page, id) {
   await barra.getByTestId(`tab-${id}`).click();
 }
 
+// Inventarios (rediseño 2026-12-03, SPEC-INVENTARIOS RI-01..RI-06, BarraInventarios.jsx): cinco vistas en la barra «Vistas de
+// Inventarios» (existencias, recepcion, consumo, compras, conteos) y las demás (movimientos, reservas, material, diferencias,
+// merma, unidades, recall, reportes, equipos, carga-inicial) en el menú «Más» (data-testid="inventarios-mas"). Cada vista
+// lleva data-testid="inv-tab-<clave>". Las claves de las pestañas que se unieron a otra vista siguen aceptándose: abren la vista
+// padre y pulsan su subvista (el testid de la subvista conserva el de la pestaña de antes). `resumen` abre el popover.
+const VISTAS_BARRA_INVENTARIOS = ['existencias', 'recepcion', 'consumo', 'compras', 'conteos'];
+const PADRE_INVENTARIOS = { catalogo: 'existencias', 'por-ubicacion': 'existencias', surtido: 'consumo', 'consumo-pu': 'consumo', reorden: 'compras',
+  proveedores: 'compras', movil: 'conteos', valor: 'reportes', 'solo-reportes': 'reportes' };
+// testid del botón de la subvista (el de las pestañas que se unieron conserva su testid anterior; «por-ubicacion» y
+// «solo-reportes» son nombres de estas ayudas para las subvistas que antes no tenían pestaña propia con ese nombre).
+const TESTID_SUBVISTA = { 'por-ubicacion': 'inv-existencias-por-ubicacion', 'solo-reportes': 'inv-reportes-reportes' };
+const testidSub = (id) => TESTID_SUBVISTA[id] ?? `inv-tab-${id}`;
+export const barraInventarios = (page) => page.getByTestId('barra-pestanas-inventarios');
+
+export async function abrirVistaInventarios(page, id) {
+  const barra = barraInventarios(page);
+  await barra.waitFor();
+  if (id === 'resumen') {
+    await page.getByTestId('abrir-resumen-inventarios').click();
+    await page.getByTestId('resumen-inventarios').waitFor();
+    return;
+  }
+  const vista = PADRE_INVENTARIOS[id] ?? id;
+  if (!VISTAS_BARRA_INVENTARIOS.includes(vista)) await barra.getByTestId('inventarios-mas').click();
+  await barra.getByTestId(`inv-tab-${vista}`).click();
+  if (PADRE_INVENTARIOS[id]) {
+    // Sin permiso de valor, «Valor y reportes» no trae selector de subvistas: ya muestra solo los reportes.
+    if (id === 'solo-reportes' && !(await page.getByTestId(testidSub(id)).count())) return;
+    await page.getByTestId(testidSub(id)).click();
+  }
+}
+
+const ETIQUETA_INVENTARIOS = { existencias: 'Existencias', recepcion: 'Recepción', consumo: 'Consumo', compras: 'Compras', conteos: 'Conteos',
+  movimientos: 'Movimientos', reservas: 'Reservas', material: 'Material entregado', diferencias: 'Diferencias de consumo', merma: 'Merma',
+  unidades: 'Unidades y rendimiento', recall: 'Retiro de lote', reportes: 'Valor y reportes', equipos: 'Refacciones de equipos',
+  'carga-inicial': 'Carga inicial' };
+
+// Espera a que la vista de Inventarios sea la abierta. La barra marca la vista con aria-current="page" (no aria-selected); la
+// vista abierta desde «Más» se repite en la barra como un rótulo sin testid, por eso se reconoce por su texto. Con la clave de
+// una subvista (surtido, consumo-pu, reorden, proveedores, movil, valor, catalogo) espera además su botón con aria-pressed.
+export async function esperarVistaInventarios(page, id, timeout = 15000) {
+  const vista = PADRE_INVENTARIOS[id] ?? id;
+  await page.waitForFunction(([v, etiqueta, principal]) => {
+    const barra = document.querySelector('[data-testid="barra-pestanas-inventarios"]');
+    if (!barra) return false;
+    if (principal) return barra.querySelector(`[data-testid="inv-tab-${v}"]`)?.getAttribute('aria-current') === 'page';
+    return [...barra.querySelectorAll('[aria-current="page"]')].some((e) => e.textContent.trim().startsWith(etiqueta));
+  }, [vista, ETIQUETA_INVENTARIOS[vista], VISTAS_BARRA_INVENTARIOS.includes(vista)], { timeout });
+  if (PADRE_INVENTARIOS[id]) {
+    await page.waitForFunction((t) => document.querySelector(`[data-testid="${t}"]`)?.getAttribute('aria-pressed') === 'true', testidSub(id), { timeout });
+  }
+}
+
 // Abre la ficha de un equipo (vista «Equipos» › tarjeta «Abrir ficha de CÓDIGO») y, si se pide, uno de sus apartados
 // (Datos, Mantenimiento, Uso, Bloqueos, Historial; role=tab dentro de «Apartados de la ficha»).
 export async function abrirFichaEquipo(page, codigo, apartado) {

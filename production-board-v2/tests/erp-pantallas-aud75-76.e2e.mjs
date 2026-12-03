@@ -17,7 +17,7 @@ import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import pg from 'pg';
 import {chromium, firefox} from 'playwright';
-import {abrirModulo, modulosVisibles} from './_modulos.mjs';
+import {abrirModulo, barraInventarios, esperarVistaInventarios, modulosVisibles} from './_modulos.mjs';
 
 const env = process.env;
 const DB = env.ERP_DB_NAME || '';
@@ -79,8 +79,8 @@ const irModulo = async (page, nombre) => {
   await abrirModulo(page, nombre, {exact: false});
   await titulo(page, nombre).waitFor({timeout: 15000});
 };
-const seleccionada = async (page, testId) => page.waitForFunction(id => document.querySelector(`[data-testid="${id}"]`)?.getAttribute('aria-selected') === 'true',
-  testId, {timeout: 15000});
+// La vista de Inventarios abierta (barra: aria-current; subvista: aria-pressed) a partir del testid anterior de su pestaña.
+const seleccionada = (page, testId) => esperarVistaInventarios(page, testId.replace(/^inv-tab-/, ''));
 // Desde la migración 104 un dentista nuevo solo puede tener un cliente activo (el trigger lo rechaza); los vínculos con varias
 // clínicas son el estado heredado que la pantalla debe seguir mostrando. Se reproduce con el propietario, sin disparadores.
 const vinculoHeredado = async (dentistaId, clienteId) => {
@@ -327,8 +327,12 @@ test('AUD-76 · con solo «aprobar compras», Inventarios aparece con solo la pe
     await titulo(ap.page, 'Inventarios').waitFor({timeout: 15000});
     assert.deepEqual(await modulos(ap.page), ['Inventarios'], 'ningún otro módulo');
     await seleccionada(ap.page, 'inv-tab-compras');
-    assert.deepEqual(await ap.page.locator('[data-testid^="inv-tab-"]').evaluateAll(t => t.map(x => x.dataset.testid)), ['inv-tab-compras'], 'solo la pestaña Compras');
-    assert.match(await ap.page.getByTestId('inv-perfil').innerText(), /Solo Compras: cotizaciones y precios/);
+    assert.deepEqual(await barraInventarios(ap.page).locator('[data-testid^="inv-tab-"]').evaluateAll(t => t.map(x => x.dataset.testid)), ['inv-tab-compras'], 'solo la vista Compras');
+    // CA-I06 (SPEC-INVENTARIOS RI-05): sin inventario.leer, dentro de Compras no hay «Por reordenar» ni «Proveedores».
+    assert.equal(await ap.page.getByTestId('inv-tab-reorden').count(), 0, 'sin «Por reordenar» sin inventario.leer');
+    assert.equal(await ap.page.getByTestId('inv-tab-proveedores').count(), 0, 'sin «Proveedores» sin inventario.leer');
+    // La franja de perfil «Solo Compras: …» se retiró con el rediseño (SPEC-INVENTARIOS): la barra con una sola vista ya lo dice.
+    assert.equal(await ap.page.getByTestId('inv-perfil').count(), 0, 'sin franja de perfil');
     assert.equal(await ap.page.getByTestId('modulo-volver').count(), 0, 'es su pantalla de inicio');
     // Aprueba la solicitud viendo el precio (AUD-21) desde su única pestaña.
     await ap.page.getByTestId('inv-sol-item').filter({hasText: sol.folio}).first().click();

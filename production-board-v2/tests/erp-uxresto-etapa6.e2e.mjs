@@ -323,7 +323,7 @@ const desbordes = (page) => page.evaluate(() => {
 
 test('H-114 · teléfono: sin barra ejecutiva en Inventarios (sí en Producción); Mensajero y Despacho caben', async () => {
   const s = await login('almacen', {viewport: TELEFONO, telefono: true, ruta: '/?modulo=inventarios'});
-  await s.page.getByTestId('inv-tab-resumen').waitFor({timeout: 30000}).catch(() => {});
+  await s.page.getByTestId('barra-pestanas-inventarios').waitFor({timeout: 30000}).catch(() => {});
   assert.equal(await s.page.getByTestId('barra-ejecutiva').isVisible(), false, 'Inventarios: la barra no ocupa la pantalla del teléfono');
   await foto(s.page, 'h114-inventarios-telefono');
   await s.page.goto(`${BASE}/?modulo=produccion`);
@@ -357,30 +357,33 @@ test('H-114 · teléfono: sin barra ejecutiva en Inventarios (sí en Producción
 // ── Firefox: clic en las pestañas mientras se reacomoda la barra ───────────────────────────────────────────────────────────
 
 test('BarraDesplazable · si entre apretar y soltar cambia la pestaña bajo el puntero, vale la que se apretó', async () => {
-  const s = await login('almacen', {viewport: LAPTOP, ruta: '/?modulo=inventarios&pestana=resumen'});
-  await s.page.getByTestId('inv-tab-existencias').waitFor({timeout: 30000});
-  const activa = () => s.page.locator('[role="tablist"][aria-label="Inventarios"] [aria-selected="true"]').getAttribute('data-testid');
-  // Positivo, con el ratón real: se aprieta «Existencias» y, antes de soltar, la pestaña anterior se ensancha (como cuando llegan
+  const s = await login('admin-lab', {viewport: LAPTOP, ruta: '/?modulo=finanzas&pestana=resumen'});
+  // Inventarios dejó de usar la barra desplazable (SPEC-INVENTARIOS: cinco vistas y «Más»); el comportamiento sigue en las pestañas de
+  // Finanzas, que la conservan, y aquí se prueba con ellas.
+  const pestana = id => s.page.locator(`[role="tab"][data-tab="${id}"]`);
+  await pestana('cxc').waitFor({timeout: 30000});
+  const activa = () => s.page.locator('[role="tablist"][aria-label="Pestañas de Finanzas"] [aria-selected="true"]').getAttribute('data-tab');
+  // Positivo, con el ratón real: se aprieta «Cuentas por cobrar» y, antes de soltar, la pestaña anterior se ensancha (como cuando llegan
   // los contadores) y la deja bajo el puntero. Chromium y Firefox mandan entonces el clic a la barra (ancestro común), no a una
   // pestaña: sin la corrección no se abría ninguna, o la de al lado.
-  const caja = await s.page.getByTestId('inv-tab-existencias').boundingBox();
+  const caja = await pestana('cxc').boundingBox();
   await s.page.mouse.move(caja.x + caja.width / 2, caja.y + caja.height / 2);
   await s.page.mouse.down();
   await s.page.evaluate(() => {
-    const a = document.querySelector('[data-testid="inv-tab-existencias"]');
+    const a = document.querySelector('[role="tab"][data-tab="cxc"]');
     const previa = a.previousElementSibling;
     previa.dataset.anchoPrueba = '1';
     previa.style.minWidth = `${previa.getBoundingClientRect().width + a.getBoundingClientRect().width + 40}px`;
   });
-  const bajoPuntero = await s.page.evaluate(({x, y}) => document.elementFromPoint(x, y)?.closest('[role="tab"]')?.dataset.testid ?? null,
+  const bajoPuntero = await s.page.evaluate(({x, y}) => document.elementFromPoint(x, y)?.closest('[role="tab"]')?.dataset.tab ?? null,
     {x: caja.x + caja.width / 2, y: caja.y + caja.height / 2});
-  assert.notEqual(bajoPuntero, 'inv-tab-existencias', 'al soltar, «Existencias» ya no está bajo el puntero');
+  assert.notEqual(bajoPuntero, 'cxc', 'al soltar, «Cuentas por cobrar» ya no está bajo el puntero');
   await s.page.mouse.up();
-  await esperar(async () => (await activa()) === 'inv-tab-existencias', 'vale la pestaña que se apretó');
+  await esperar(async () => (await activa()) === 'cxc', 'vale la pestaña que se apretó');
   await s.page.evaluate(() => { const p = document.querySelector('[data-ancho-prueba]'); p.style.minWidth = ''; delete p.dataset.anchoPrueba; });
   // Negativo: un clic normal en otra pestaña la abre.
-  await s.page.getByTestId('inv-tab-catalogo').click();
-  await esperar(async () => (await activa()) === 'inv-tab-catalogo', 'un clic normal abre su pestaña');
+  await pestana('estados').click();
+  await esperar(async () => (await activa()) === 'estados', 'un clic normal abre su pestaña');
   assert.deepEqual(s.errores, []);
   await s.context.close();
 });

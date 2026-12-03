@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import pg from 'pg';
 import {chromium} from 'playwright';
 
-import {abrirModulo} from './_modulos.mjs';
+import {abrirModulo, abrirVistaInventarios} from './_modulos.mjs';
 const env = process.env;
 const DB = env.ERP_DB_NAME || '';
 if (!/^innovatech_erp_local_test_[a-z0-9_]{1,40}$/.test(DB)) {
@@ -56,7 +56,7 @@ async function conteoCiego(page, valor) {
 }
 async function existencias(page, lote) {
   await abrirModulo(page, 'Inventarios');
-  await page.getByTestId('inv-tab-existencias').click();
+  await abrirVistaInventarios(page, 'por-ubicacion');
   await page.getByTestId('inv-existencias-buscar').fill(lote);
   await page.waitForTimeout(1200);
   return page.getByTestId('inv-existencia-fila').filter({hasText: lote}).count();

@@ -20,7 +20,7 @@
 import {test, before, after} from 'node:test';
 import assert from 'node:assert/strict';
 import {chromium, firefox} from 'playwright';
-import {abrirModulo, tieneModulo} from './_modulos.mjs';
+import {abrirModulo, tieneModulo, barraInventarios, esperarVistaInventarios} from './_modulos.mjs';
 
 import {BUSCAR_ORDENES} from './_produccion.mjs';
 if (!/^302[1-9]$/.test(process.env.ERP_WEB_PORT ?? '')) {
@@ -54,7 +54,7 @@ const modulos = page => page.locator('nav[aria-label="Módulos principales"]');
 const irModulo = (page, nombre) => abrirModulo(page, nombre);
 const consulta = page => Object.fromEntries(new URL(page.url()).searchParams);
 const ordenesListas = page => page.getByPlaceholder(BUSCAR_ORDENES).waitFor({timeout: 30000});
-const pestanaActiva = page => page.locator('[role="tablist"][aria-label="Inventarios"] [aria-selected="true"]').getAttribute('data-testid');
+const pestanaActiva = page => barraInventarios(page).locator('[aria-current="page"]').first().getAttribute('data-testid');
 
 // ── H-45 ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -72,7 +72,7 @@ test('H-45 · positivo: el módulo y la pestaña quedan en la dirección; Recarg
 
   await s.page.reload();
   await s.page.waitForSelector('[data-testid="aviso-entorno"]', {timeout: 30000});
-  await s.page.waitForFunction(() => document.querySelector('[data-testid="inv-tab-existencias"]')?.getAttribute('aria-selected') === 'true', null, {timeout: 20000});
+  await esperarVistaInventarios(s.page, 'existencias', 20000);
   assert.equal(await pestanaActiva(s.page), 'inv-tab-existencias', 'Recargar vuelve a Inventarios › Existencias');
   assert.equal(await modulos(s.page).locator('[aria-current="page"]').innerText().then(t => t.trim()), 'Inventarios');
 
@@ -82,14 +82,14 @@ test('H-45 · positivo: el módulo y la pestaña quedan en la dirección; Recarg
   assert.equal(await s.page.getByRole('button', {name: 'Iniciar sesión'}).count(), 0, 'ni lleva a la pantalla de inicio de sesión');
   assert.equal(consulta(s.page).modulo, undefined);
   await s.page.goForward();
-  await s.page.waitForFunction(() => document.querySelector('[data-testid="inv-tab-existencias"]')?.getAttribute('aria-selected') === 'true', null, {timeout: 20000});
+  await esperarVistaInventarios(s.page, 'existencias', 20000);
   assert.deepEqual(s.errores, []);
   await s.context.close();
 });
 
 test('H-45 · positivo: un enlace a una pantalla la abre después de iniciar sesión (vuelta de OIDC)', async () => {
   const s = await login('almacen', {ruta: '/?modulo=inventarios&pestana=merma'});
-  await s.page.waitForFunction(() => document.querySelector('[data-testid="inv-tab-merma"]')?.getAttribute('aria-selected') === 'true', null, {timeout: 30000});
+  await esperarVistaInventarios(s.page, 'merma', 30000);
   assert.deepEqual(consulta(s.page), {modulo: 'inventarios', pestana: 'merma'});
   assert.deepEqual(s.errores, []);
   await s.context.close();
@@ -104,7 +104,7 @@ test('H-45 · negativo: un módulo o una pestaña que la sesión no puede abrir 
   await s.context.close();
   // AUD-03: Almacén no abre Inventarios › Valor aunque la dirección lo pida.
   const a = await login('almacen', {ruta: '/?modulo=inventarios&pestana=valor'});
-  await a.page.getByRole('tablist', {name: 'Inventarios'}).waitFor({timeout: 30000});
+  await a.page.getByTestId('barra-pestanas-inventarios').waitFor({timeout: 30000});
   await a.page.waitForTimeout(800);
   assert.equal(await a.page.getByTestId('inv-tab-valor').count(), 0);
   assert.notEqual(consulta(a.page).pestana, 'valor');
@@ -264,7 +264,7 @@ test('H-108 · «Saltar al contenido» es lo primero con Tab y lleva el foco a l
   assert.equal(await s.page.evaluate(() => document.activeElement?.id), 'contenido');
   assert.equal(new URL(s.page.url()).hash, '', 'sin ancla en la dirección');
   await irModulo(s.page, 'Inventarios');
-  await s.page.getByRole('tablist', {name: 'Inventarios'}).waitFor();
+  await s.page.getByTestId('barra-pestanas-inventarios').waitFor();
   assert.equal(await modulos(s.page).locator('[aria-current="page"]').innerText().then(t => t.trim()), 'Inventarios');
   assert.deepEqual(s.errores, []);
   await s.context.close();
@@ -322,44 +322,23 @@ const medirBarra = (page, selector) => page.evaluate((sel) => {
   return {desborda: el.scrollWidth > el.clientWidth + 1, x: Math.round(el.scrollLeft)};
 }, selector);
 
-test('H-44 · 1366×768: Inventarios avisa las pestañas fuera de vista, la rueda las desplaza y la pestaña activa se ve', async () => {
-  const s = await login('almacen', {viewport: LAPTOP, ruta: '/?modulo=inventarios&pestana=reportes'});
-  const barra = '[role="tablist"][aria-label="Inventarios"]';
-  await s.page.locator(barra).waitFor({timeout: 30000});
-  await s.page.waitForFunction(() => document.querySelector('[data-testid="inv-tab-reportes"]')?.getAttribute('aria-selected') === 'true', null, {timeout: 20000});
-  // Los contadores llegan después y ensanchan las pestañas: la activa debe seguir a la vista.
-  await s.page.locator('[data-testid="inv-tab-existencias"] span.rounded-full').first().waitFor({timeout: 20000}).catch(() => {});
-  await s.page.waitForTimeout(800);
-  // La pestaña activa (la última) está a la vista y hay flecha hacia la izquierda con las ocultas.
-  const vista = await s.page.evaluate((sel) => {
-    const b = document.querySelector(sel).getBoundingClientRect(), t = document.querySelector('[data-testid="inv-tab-reportes"]').getBoundingClientRect();
+test('H-44 · 1366×768: la barra de Inventarios cabe sin desplazarse y la vista activa se ve', async () => {
+  // La barra nueva (Existencias · Recepción · Consumo · Compras · Conteos · Más) ya no usa BarraDesplazable: se comprueba que cabe
+  // sin flechas y que la vista activa (aria-current) está a la vista. Las flechas y la rueda siguen cubiertas en la prueba de abajo.
+  const s = await login('almacen', {viewport: LAPTOP, ruta: '/?modulo=inventarios&pestana=consumo'});
+  const barra = barraInventarios(s.page);
+  await barra.waitFor({timeout: 30000});
+  await esperarVistaInventarios(s.page, 'consumo', 20000);
+  await s.page.waitForTimeout(500);
+  const {desborda} = await barra.evaluate((el) => ({desborda: el.scrollWidth > el.clientWidth + 1}));
+  assert.equal(desborda, false, 'la barra de Inventarios cabe a 1366×768');
+  assert.equal(await barra.locator('[data-barra-flecha]').count(), 0, 'sin flechas: no hay nada fuera de vista');
+  const vista = await s.page.evaluate(() => {
+    const b = document.querySelector('[data-testid="barra-pestanas-inventarios"]').getBoundingClientRect();
+    const t = document.querySelector('[data-testid="barra-pestanas-inventarios"] [aria-current="page"]').getBoundingClientRect();
     return t.left >= b.left - 1 && t.right <= b.right + 1;
-  }, barra);
-  assert.equal(vista, true, 'la pestaña activa queda a la vista');
-  const izquierda = s.page.locator('[data-testid="barra-pestanas-inventarios"] [data-barra-flecha="izquierda"]');
-  assert.match(await izquierda.innerText(), /\+\d+/, 'la flecha dice cuántas quedan fuera');
-  // La rueda vertical desplaza en horizontal: hacia arriba vuelve al principio (flecha solo a la derecha) y hacia abajo avanza.
-  const caja = await s.page.locator(barra).boundingBox();
-  await s.page.mouse.move(caja.x + caja.width / 3, caja.y + caja.height / 2);
-  for (let i = 0; i < 6 && (await medirBarra(s.page, barra)).x > 0; i++) {
-    await s.page.mouse.wheel(0, -2000);
-    await s.page.waitForTimeout(250);
-  }
-  assert.equal((await medirBarra(s.page, barra)).x, 0, 'la rueda hacia arriba regresa al principio');
-  const derecha = s.page.locator('[data-testid="barra-pestanas-inventarios"] [data-barra-flecha="derecha"]');
-  await derecha.waitFor();
-  await izquierda.waitFor({state: 'detached'});
-  await s.page.mouse.wheel(0, 400);
-  await s.page.waitForTimeout(400);
-  assert.ok((await medirBarra(s.page, barra)).x > 0, 'la rueda mueve la barra');
-  await izquierda.waitFor();
-  // El clic en la flecha también avanza.
-  const antes = (await medirBarra(s.page, barra)).x;
-  if (await derecha.count()) {
-    await derecha.locator('button').click();
-    await s.page.waitForTimeout(600);
-    assert.ok((await medirBarra(s.page, barra)).x > antes, 'la flecha avanza');
-  }
+  });
+  assert.equal(vista, true, 'la vista activa queda a la vista');
   assert.deepEqual(s.errores, []);
   await s.context.close();
 });
@@ -401,7 +380,7 @@ test('AUD-101 y D-P14 · 1366×768: la barra ejecutiva va completa solo en Produ
   assert.equal((await desp.locator('[data-barra-flecha]').count()) > 0, desborda, `flecha solo si no caben (desborda=${desborda})`);
 
 
-  for (const [modulo, listo] of [['Inventarios', (p) => p.getByRole('tablist', {name: 'Inventarios'}).waitFor()],
+  for (const [modulo, listo] of [['Inventarios', (p) => p.getByTestId('barra-pestanas-inventarios').waitFor()],
     ['Equipos', (p) => p.getByRole('heading', {name: 'Equipos'}).waitFor()]]) {
     await irModulo(s.page, modulo);
     await listo(s.page);

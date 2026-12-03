@@ -19,7 +19,7 @@ import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import pg from 'pg';
 import {chromium, firefox} from 'playwright';
-import {abrirModulo, tieneModulo} from './_modulos.mjs';
+import {abrirModulo, esperarVistaInventarios, tieneModulo} from './_modulos.mjs';
 
 import {BUSCAR_ORDENES} from './_produccion.mjs';
 const env = process.env;
@@ -80,8 +80,8 @@ const irModulo = async (page, nombre) => {
   await titulo(page, nombre).waitFor({timeout: 15000});
 };
 const volver = page => page.getByTestId('modulo-volver');
-const seleccionada = async (page, testId) => page.waitForFunction(id => document.querySelector(`[data-testid="${id}"]`)?.getAttribute('aria-selected') === 'true',
-  testId, {timeout: 15000});
+// La vista de Inventarios abierta (barra: aria-current; subvista: aria-pressed) a partir del testid anterior de su pestaña.
+const seleccionada = (page, testId) => esperarVistaInventarios(page, testId.replace(/^inv-tab-/, ''));
 // Clic que se repite hasta que la pantalla responde: el encabezado de Finanzas cambia de alto al llegar sus contadores y un clic
 // en ese instante puede caer fuera de la pestaña (pasó en Firefox).
 async function hastaQue(page, accion, condicion, mensaje) {
@@ -166,8 +166,13 @@ test('AUD-65 · Administración no ve «Ver compras», «Ver en Inventarios» ni
     await dir.page.getByRole('button', {name: 'Ver reorden', exact: true}).click();
     await titulo(dir.page, 'Inventarios').waitFor({timeout: 15000});
     await seleccionada(dir.page, 'inv-tab-reorden');
-    // En Inventarios no tiene las pestañas Compras ni Valor: por eso los enlaces no se ofrecían.
-    assert.equal(await dir.page.getByTestId('inv-tab-compras').count(), 0);
+    // En Inventarios ve la vista Compras, pero solo con «Por reordenar» y «Proveedores» (SPEC-INVENTARIOS RI-05); no ve solicitudes,
+    // órdenes de compra ni Valor: por eso los enlaces «Ver compras» y «Ver en Inventarios» no se ofrecían.
+    assert.equal(await dir.page.getByTestId('inv-tab-compras').count(), 1);
+    assert.equal(await dir.page.getByTestId('inv-compras-solicitudes').count(), 0);
+    assert.equal(await dir.page.getByTestId('inv-compras-ordenes').count(), 0);
+    assert.equal(await dir.page.getByTestId('inv-tab-reorden').count(), 1);
+    assert.equal(await dir.page.getByTestId('inv-tab-proveedores').count(), 1);
     assert.equal(await dir.page.getByTestId('inv-tab-valor').count(), 0);
     await comprasFinanzas(dir.page);
     assert.equal(await dir.page.getByRole('button', {name: /Compras en Inventarios/}).count(), 0, 'Finanzas › Compras y CxP sin «Compras en Inventarios»');

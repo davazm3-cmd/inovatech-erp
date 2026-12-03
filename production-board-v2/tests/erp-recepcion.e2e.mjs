@@ -17,7 +17,7 @@ import {randomUUID} from 'node:crypto';
 import pg from 'pg';
 import {chromium} from 'playwright';
 
-import {abrirModulo} from './_modulos.mjs';
+import {abrirModulo, abrirVistaInventarios} from './_modulos.mjs';
 const env = process.env;
 const DB = env.ERP_DB_NAME || '';
 if (!/^innovatech_erp_local_test_[a-z0-9_]{1,40}$/.test(DB)) {
@@ -85,7 +85,7 @@ const region = page => page.getByRole('region', {name: 'Recepción de materiales
 async function abrirPagina(page) {await page.goto(`${BASE}/inventario/recepcion`); await region(page).waitFor(); return region(page);}
 async function abrirPestana(page) {
   await abrirModulo(page, 'Inventarios');
-  await page.getByTestId('inv-tab-recepcion').click();
+  await abrirVistaInventarios(page, 'recepcion');
   await region(page).waitFor();
   return region(page);
 }
@@ -192,14 +192,15 @@ test('R01 (N01) Inventarios › Recepción: lote nuevo y existente, comprobante,
   const sku = await articulo();
   const viejo = await lote(sku.id, '2099-06-30');
   await abrirModulo(page, 'Inventarios');
-  const lateral = page.getByTestId('inv-resumen-lateral');
-  await lateral.waitFor({timeout: 20000});
-  const insignia = async () => Number(((await page.getByTestId('inv-tab-existencias').innerText()).match(/(\d+)\s*$/) ?? [0, 0])[1]);
-  await hasta(async () => (await insignia()) > 0, 'la insignia de Existencias muestra posiciones');
+  // Rediseño 2026-12-03: ya no hay panel lateral ni cifra en la pestaña Existencias; el resumen es el popover «Resumen» y las posiciones
+  // se leen del mismo servicio que lo alimenta (/inventario/resumen).
+  await page.getByTestId('abrir-resumen-inventarios').waitFor({timeout: 20000});
+  const insignia = async () => (await lectura(page, '/inventario/resumen')).body.totals.posiciones;
+  await hasta(async () => (await insignia()) > 0, 'el resumen cuenta posiciones');
   const posicionesAntes = await insignia();
   // Marca de página: si algo recargara la página, desaparecería.
   await page.evaluate(() => {window.__sinRecarga = 'R01';});
-  await page.getByTestId('inv-tab-recepcion').click();
+  await abrirVistaInventarios(page, 'recepcion');
   await region(page).waitFor();
   await elegirMaterial(page, W, sku.code);
   const code = `N01-${randomUUID().slice(0, 8)}`;
@@ -231,14 +232,20 @@ test('R01 (N01) Inventarios › Recepción: lote nuevo y existente, comprobante,
   assert.match(texto, /7\.0000 g/);
   assert.match(texto, new RegExp(ALMACEN_NOMBRE));
 
-  // Aserción nueva: la cabecera (/inventario/resumen) y el resumen lateral (/inventario/resumen?dias=30) se vuelven a pedir.
-  await hasta(() => resumenes.includes('') && resumenes.includes('?dias=30'), `peticiones del resumen tras confirmar: ${JSON.stringify(resumenes)}`);
-  // …y sus cifras cambian: dos posiciones nuevas en la insignia de Existencias y los dos lotes en «Últimos movimientos».
+  // Rediseño 2026-12-03: la página pide un solo resumen (/inventario/resumen?dias=30); `resumenes` solo recoge las peticiones
+  // posteriores a la confirmación, así que el contador pasa de 0 a al menos 1: se vuelve a pedir sin recargar.
+  await hasta(() => resumenes.includes('?dias=30'), `peticiones del resumen tras confirmar: ${JSON.stringify(resumenes)}`);
+  // …y sus cifras cambian: dos posiciones nuevas en el resumen y sus «Disponibles».
   await hasta(async () => (await insignia()) === posicionesAntes + 2, `insignia de Existencias ${posicionesAntes} → ${posicionesAntes + 2}`);
+  // El panel con «Últimos movimientos» se retiró: el popover «Resumen» muestra «Disponibles» con lo que dice el servidor.
+  await page.getByTestId('abrir-resumen-inventarios').click();
+  const disponibles = page.getByTestId('resumen-inventarios').getByRole('group', {name: 'Cifras de inventarios'}).getByRole('button', {name: /Disponibles/});
   await hasta(async () => {
-    const t = await lateral.innerText();
-    return t.includes(`${sku.code} · ${code}`) && t.includes(`${sku.code} · ${viejo.code}`);
-  }, 'el resumen lateral muestra los lotes recibidos');
+    const api2 = await lectura(page, '/inventario/resumen');
+    const n = api2.body.by_state?.find(x => x.state === 'disponible')?.posiciones ?? 0;
+    return (await disponibles.innerText()).trim().startsWith(String(n));
+  }, 'el resumen muestra las posiciones disponibles que dice el servidor');
+  await page.keyboard.press('Escape');
   assert.equal(await page.evaluate(() => window.__sinRecarga), 'R01', 'sin recargar la página');
   const api = await lectura(page, '/inventario/resumen');
   assert.equal(api.body.totals.posiciones, posicionesAntes + 2, 'la insignia coincide con el servidor');
@@ -264,6 +271,16 @@ test('R01 (N01) Inventarios › Recepción: lote nuevo y existente, comprobante,
   assert.match(await tabla.innerText(), /REMISIÓN N01 ERP/);
   sinSecretos(await guardado(page));
   assert.deepEqual(await guardado(page), {});
+
+  // «Últimos movimientos» ya no está en un panel lateral: Más › Movimientos muestra los dos lotes recibidos del artículo.
+  await abrirVistaInventarios(page, 'movimientos');
+  await page.getByPlaceholder('Buscar artículo, lote, orden, trabajo, responsable…').fill(sku.code);
+  const filas = page.getByTestId('inv-mov-fila');
+  await filas.filter({hasText: code}).first().waitFor();
+  await filas.filter({hasText: viejo.code}).first().waitFor();
+  assert.equal(await filas.filter({hasText: code}).count(), 1, 'una entrada del lote nuevo');
+  assert.equal(await filas.filter({hasText: viejo.code}).count(), 1, 'una entrada del lote existente');
+  assert.equal(await page.evaluate(() => window.__sinRecarga), 'R01', 'sin recargar la página');
 
   // La ruta /inventario/recepcion monta el mismo panel.
   await abrirPagina(page);

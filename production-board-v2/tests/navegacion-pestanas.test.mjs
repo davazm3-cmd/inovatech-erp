@@ -194,7 +194,8 @@ async function pestanasDe(ruta) {
 }
 const PAGINAS = {
   finanzas: { ruta: 'components/finanzas/FinanzasPage.jsx', ids: /data-tab="([^"]+)"/g },
-  inventarios: { ruta: 'components/inventarios/InventariosPage.jsx', ids: /data-testid="inv-tab-([^"]+)"/g },
+  // Solo la barra: las subvistas (Por artículo, Por surtir, Valor…) llevan también un `inv-tab-*` y no son vistas de la barra.
+  inventarios: { ruta: 'components/inventarios/InventariosPage.jsx', ids: /data-testid="inv-tab-([^"]+)"/g, zona: /data-testid="barra-pestanas-inventarios"[\s\S]*?<\/nav>/ },
   produccion: { ruta: 'components/produccion/ProduccionPage.jsx', ids: /data-tab="([^"]+)"/g, props: { flowModel: null, orders: [] } },
   logistica: { ruta: 'components/logistica/LogisticaPage.jsx', ids: /data-testid="tab-([^"]+)"/g },
 };
@@ -205,7 +206,8 @@ async function barra(modulo, permisos) {
   const { default: Pagina } = await vite.ssrLoadModule(`/src/${PAGINAS[modulo].ruta}`);
   const html = renderToStaticMarkup(React.createElement(StaticRouter, { location: '/' }, React.createElement(SessionProvider, { initial: sesion(permisos) },
     React.createElement(Pagina, { volver: () => null, quickNav: null, onNavigateModule: () => {}, ...PAGINAS[modulo].props }))));
-  return [...html.matchAll(PAGINAS[modulo].ids)].map((m) => m[1]);
+  const zona = PAGINAS[modulo].zona ? (html.match(PAGINAS[modulo].zona)?.[0] ?? '') : html;
+  return [...zona.matchAll(PAGINAS[modulo].ids)].map((m) => m[1]);
 }
 
 test('AUD-65 · cada página arma su barra con la misma regla que puedeAbrir (render con la sesión de cada perfil)', async () => {
@@ -221,7 +223,10 @@ test('AUD-65 · cada página arma su barra con la misma regla que puedeAbrir (re
       const can = canDe(permisos);
       if (!nav.canSeeModule(modulo, can)) continue;
       vistos += 1;
-      assert.deepEqual(await barra(modulo, permisos), existentes.filter((t) => nav.puedeAbrir(modulo, t, can)), `${perfil} · barra de ${modulo}`);
+      // SPEC-INVENTARIOS RI-05: la vista Compras de Inventarios también se abre con la regla de Por reordenar (inventario.leer), que
+      // vive dentro de ella; la regla de la pestaña `compras` (enlaces de otros módulos) no cambia.
+      const abre = (t) => nav.puedeAbrir(modulo, t, can) || (modulo === 'inventarios' && t === 'compras' && nav.puedeAbrir(modulo, 'reorden', can));
+      assert.deepEqual(await barra(modulo, permisos), existentes.filter(abre), `${perfil} · barra de ${modulo}`);
     }
     assert.ok(vistos >= 3, `${modulo}: varios perfiles lo ven (${vistos})`);
   }
@@ -248,6 +253,7 @@ test('AUD-65 · los botones hacia otro módulo o pestaña llevan a un módulo y 
     dentistas: await pestanasDe('components/dentistas/DentistasPage.jsx'),
     'inteligencia-negocios': await pestanasDe('components/inteligencia/InteligenciaPage.jsx'),
   };
+  const { pestanaVigente } = await vite.ssrLoadModule('/src/lib/navegacion.js');
   const modulos = new Set(nav.MODULES.map((m) => m.id));
   const destinos = [];
   for (const [ruta, s] of await fuentes('apps/web/src')) {
@@ -272,7 +278,9 @@ test('AUD-65 · los botones hacia otro módulo o pestaña llevan a un módulo y 
   assert.ok(destinos.filter((d) => d.como !== 'interna' && d.como !== 'barra lateral').length >= 30, `se encontraron los botones entre módulos (${destinos.length})`);
   for (const d of destinos) {
     assert.ok(modulos.has(d.modulo), `${d.ruta}: módulo ${d.modulo} (${d.como})`);
-    if (d.pestana && pestanas[d.modulo]) assert.ok(pestanas[d.modulo].includes(d.pestana), `${d.ruta}: ${d.modulo} › ${d.pestana} no existe (${d.como})`);
+    // Las claves anteriores de una pestaña unida (p. ej. Inventarios › valor) las traduce la página con lib/navegacion.js.
+    const vigente = d.pestana && pestanas[d.modulo] ? pestanaVigente(d.modulo, d.pestana) : d.pestana;
+    if (vigente && pestanas[d.modulo]) assert.ok(pestanas[d.modulo].includes(vigente), `${d.ruta}: ${d.modulo} › ${d.pestana} no existe (${d.como})`);
   }
 });
 

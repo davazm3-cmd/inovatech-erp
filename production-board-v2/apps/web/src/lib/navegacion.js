@@ -23,8 +23,9 @@ export const PESTANAS = {
   equipos: ['atender', 'equipos', 'mantenimiento', 'uso', 'historial', 'bloqueos', 'vidautil'],
   // Logística (SPEC-LOGISTICA, 2026-12-03): sus 10 vistas.
   logistica: ['tablero', 'envios', 'rutas', 'entregas', 'recolecciones', 'acuses', 'almacen', 'caja', 'custodia', 'alertas'],
-  inventarios: ['resumen', 'consumo-pu', 'valor', 'existencias', 'catalogo', 'movimientos', 'recepcion', 'carga-inicial', 'surtido',
-    'material', 'diferencias', 'merma', 'reservas', 'recall', 'unidades', 'conteos', 'reorden', 'compras', 'proveedores', 'equipos', 'movil', 'reportes'],
+  // Inventarios (SPEC-INVENTARIOS, 2026-12-03): sus 15 vistas.
+  inventarios: ['existencias', 'recepcion', 'consumo', 'compras', 'conteos', 'movimientos', 'reservas', 'material', 'diferencias', 'merma',
+    'unidades', 'recall', 'reportes', 'equipos', 'carga-inicial'],
   finanzas: ['resumen', 'flow-economics', 'cxc', 'estados', 'pagos', 'notas', 'cobranza', 'aging', 'nomina', 'rentabilidad', 'inventario', 'compras',
     'activos', 'configuracion'],
   'inteligencia-negocios': ['operacional', 'hoy', 'produccion', 'productividad', 'calidad', 'rentabilidad', 'clientes', 'finanzas', 'inventario',
@@ -39,6 +40,8 @@ export const CLAVES_ANTERIORES = {
   equipos: { alertas: 'atender', catalogo: 'equipos', ficha: 'equipos', financiero: 'vidautil' },
   logistica: { centro: 'tablero', flujo: 'tablero', consolidador: 'envios', empaque: 'envios', despacho: 'rutas', mensajero: 'entregas',
     recepcion: 'recolecciones' },
+  inventarios: { resumen: 'existencias', catalogo: 'existencias', surtido: 'consumo', 'consumo-pu': 'consumo', reorden: 'compras',
+    proveedores: 'compras', movil: 'conteos', valor: 'reportes' },
 };
 export const pestanaVigente = (modulo, pestana) => CLAVES_ANTERIORES[modulo]?.[pestana] ?? pestana;
 

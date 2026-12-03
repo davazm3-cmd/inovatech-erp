@@ -11,7 +11,7 @@ import {randomUUID} from 'node:crypto';
 import pg from 'pg';
 import {chromium} from 'playwright';
 
-import {abrirModulo} from './_modulos.mjs';
+import {abrirModulo, abrirVistaInventarios} from './_modulos.mjs';
 const env = process.env;
 const DB = env.ERP_DB_NAME || '';
 if (!/^innovatech_erp_local_test_[a-z0-9_]{1,40}$/.test(DB)) {
@@ -68,7 +68,7 @@ async function inventarios(page, pestana) {
   await page.reload();
   await page.waitForSelector('[data-testid="aviso-entorno"]', {timeout: 30000});
   await abrirModulo(page, 'Inventarios');
-  await page.getByTestId(`inv-tab-${pestana}`).click();
+  await abrirVistaInventarios(page, pestana);
 }
 const demandaProcesada = orderId => esperar(async () => (await q("SELECT count(*)::int AS n FROM business_events WHERE order_id=$1 AND published_at IS NULL AND type='orden_enviada'",
   [orderId]))[0].n === 0, 'el despachador procesa la demanda de la orden');
@@ -149,10 +149,10 @@ test('surtido a custodia → consumo parcial desde lo entregado (con respuesta p
 
   // El técnico registra el consumo de 2 desde lo entregado; la primera respuesta se pierde y el reintento no duplica.
   await inventarios(tec.page, 'consumo-pu');
-  await tec.page.getByPlaceholder('Buscar UP, orden o trabajo…').fill(up.code);
+  await tec.page.getByPlaceholder('Buscar orden o trabajo…').fill(up.code);
   const filaUp = tec.page.getByTestId('inv-consumo-up-fila').filter({hasText: up.code});
   await filaUp.getByTitle('Registrar consumo').click();
-  const sh = tec.page.getByRole('dialog').filter({hasText: 'Registrar consumo por UP'});
+  const sh = tec.page.getByRole('dialog').filter({hasText: 'Registrar consumo por trabajo'});
   await sh.getByTestId('inv-consumo-origen').filter({hasText: 'Entregado al trabajo (custodia de producción)'}).waitFor();
   await elegir(tec.page, sh.getByTestId('inv-consumo-custodia-0'), new RegExp(`lote ${codigo}`));
   await sh.getByTestId('inv-consumo-cantidad-0').fill('2');
@@ -179,7 +179,7 @@ test('surtido a custodia → consumo parcial desde lo entregado (con respuesta p
   assert.equal(await saldo(lote, res.warehouse_id), '7.0000', 'consumir lo entregado no mueve el almacén');
   // La fila de la UP muestra lo cargado y lo que sigue en custodia.
   await inventarios(tec.page, 'consumo-pu');
-  await tec.page.getByPlaceholder('Buscar UP, orden o trabajo…').fill(up.code);
+  await tec.page.getByPlaceholder('Buscar orden o trabajo…').fill(up.code);
   await tec.page.getByTestId('inv-consumo-up-fila').filter({hasText: up.code}).getByText('en custodia 1 disco').waitFor();
   assert.deepEqual(tec.errores, []);
   await tec.context.close();
@@ -189,7 +189,7 @@ test('surtido a custodia → consumo parcial desde lo entregado (con respuesta p
   await inventarios(alm.page, 'movimientos');
   await alm.page.getByTestId('inv-mov-nuevo').click();
   const mv = alm.page.getByRole('dialog').filter({hasText: 'Registrar movimiento'});
-  await elegir(alm.page, mv.getByTestId('inv-mov-tipo'), 'Devolución de UP a almacén');
+  await elegir(alm.page, mv.getByTestId('inv-mov-tipo'), 'Devolución de trabajo a almacén');
   await elegir(alm.page, mv.getByTestId('inv-mov-sku'), /SKU-ZIR-DISCO/);
   await elegir(alm.page, mv.getByTestId('inv-mov-up'), new RegExp(up.code));
   await elegir(alm.page, mv.getByTestId('inv-mov-lote'), new RegExp(`${codigo} · 1 disco sin consumir`));

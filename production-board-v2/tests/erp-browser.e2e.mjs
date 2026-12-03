@@ -589,7 +589,7 @@ test('producción → inventarios: «Ver en Inventarios» del detalle de la unid
   const detalle = page.getByRole('dialog');
   await detalle.getByRole('heading', {name: 'Materiales'}).waitFor();
   await detalle.getByRole('button', {name: 'Ver en Inventarios'}).click();
-  const busqueda = page.getByPlaceholder('Buscar UP, orden o trabajo…');
+  const busqueda = page.getByPlaceholder('Buscar orden o trabajo…');
   await busqueda.waitFor({timeout: 15000});
   assert.equal(await busqueda.inputValue(), codigo);
   await page.locator('[data-testid="inv-consumo-up-fila"]').first().waitFor({timeout: 15000});

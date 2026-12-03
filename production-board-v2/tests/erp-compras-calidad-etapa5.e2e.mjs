@@ -19,7 +19,7 @@ import pg from 'pg';
 import {chromium, firefox} from 'playwright';
 
 import {abrirVistaProduccion} from './_produccion.mjs';
-import {abrirModulo} from './_modulos.mjs';
+import {abrirModulo, abrirVistaInventarios} from './_modulos.mjs';
 const env = process.env;
 const DB = env.ERP_DB_NAME || '';
 if (!/^innovatech_erp_local_test_[a-z0-9_]{1,40}$/.test(DB)) {
@@ -303,10 +303,11 @@ test('AUD-16: la ficha del artículo avisa, sin bloquear, que una receta vigente
   try {
     const alm = await login('almacen');
     await abrirModulo(alm.page, 'Inventarios');
-    await alm.page.locator('[data-testid^="inv-estado-"]').first().waitFor();
-    await alm.page.getByTestId('inv-tab-catalogo').click();
+    await alm.page.getByTestId('abrir-resumen-inventarios').waitFor();
+    await abrirVistaInventarios(alm.page, 'catalogo');
     await alm.page.getByPlaceholder('Buscar código, artículo o presentación…').fill(code);
     await alm.page.getByTestId('inv-art-tarjeta').filter({hasText: code}).first().click();
+    await alm.page.getByTestId('inv-art-apartado-datos').click();
     const aviso = alm.page.getByTestId('inv-art-rendimiento-difiere');
     await aviso.waitFor({timeout: 15000});
     const texto = await aviso.innerText();

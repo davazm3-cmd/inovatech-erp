@@ -20,7 +20,7 @@ import {test, before, after} from 'node:test';
 import assert from 'node:assert/strict';
 import pg from 'pg';
 import {chromium} from 'playwright';
-import {abrirModulo, modulosVisibles} from './_modulos.mjs';
+import {abrirModulo, barraInventarios, esperarVistaInventarios, modulosVisibles} from './_modulos.mjs';
 
 import {BUSCAR_ORDENES} from './_produccion.mjs';
 const env = process.env;
@@ -146,7 +146,8 @@ test('AUD-53 · quien solo tiene «Pagos y costos» abre en Finanzas › Nómina
     // Inventarios sigue en la barra con solo Compras (AUD-21).
     await abrirModulo(pc.page, 'Inventarios');
     await pc.page.getByTestId('inv-tab-compras').waitFor();
-    assert.deepEqual(await pc.page.locator('[data-testid^="inv-tab-"]').evaluateAll(t => t.map(x => x.dataset.testid)), ['inv-tab-compras']);
+    assert.deepEqual(await barraInventarios(pc.page).locator('[data-testid^="inv-tab-"]').evaluateAll(t => t.map(x => x.dataset.testid)), ['inv-tab-compras']);
+    assert.equal(await pc.page.getByTestId('inv-perfil').count(), 0, 'sin la franja de perfil (AUD-76: la SPEC de Inventarios la retiró)');
     assert.deepEqual(pc.rechazos, [], 'ninguna lectura rechazada');
     assert.deepEqual(pc.errores, []);
     await pc.context.close();
@@ -178,7 +179,7 @@ test('AUD-53 · quien solo tiene «Pagos y costos» abre en Finanzas › Nómina
     assert.deepEqual(await modulos(costos.page), ['Inventarios', 'Finanzas']);
     await titulo(costos.page, 'Inventarios').waitFor({timeout: 15000});
     await costos.page.getByTestId('inv-tab-compras').waitFor();
-    assert.equal(await costos.page.getByTestId('inv-tab-compras').getAttribute('aria-selected'), 'true');
+    assert.equal(await costos.page.getByTestId('inv-tab-compras').getAttribute('aria-current'), 'page');
     assert.deepEqual(costos.errores, []);
     await costos.context.close();
   } finally {
@@ -213,8 +214,8 @@ test('AUD-54 · «Inventarios» de los materiales de una orden y «Ver kardex y 
   const detalle = await materialesDeOrden(alm.page, orden.folio);
   // El botón «Inventarios» de los materiales del detalle de la orden (no el módulo de la barra).
   await detalle.getByRole('button', {name: 'Inventarios', exact: true}).click();
-  await alm.page.waitForFunction(() => document.querySelector('[data-testid="inv-tab-consumo-pu"]')?.getAttribute('aria-selected') === 'true', null, {timeout: 15000});
-  const busqueda = alm.page.getByPlaceholder('Buscar UP, orden o trabajo…');
+  await esperarVistaInventarios(alm.page, 'consumo-pu');
+  const busqueda = alm.page.getByPlaceholder('Buscar orden o trabajo…');
   await busqueda.waitFor({timeout: 15000});
   assert.equal(await busqueda.inputValue(), orden.folio);
   assert.deepEqual(alm.errores, []);
@@ -278,7 +279,7 @@ test('AUD-54 y AUD-65 · Inteligencia: quien no consulta el inventario no ve los
     assert.deepEqual(await verEnlaces(coord.page), {'Ver en Inventarios': 0, 'Ver reorden': 1, 'Ver compras': 0, 'Ver proveedores': 1});
     const hoja = await irAInventarios(coord.page);
     await hoja.getByRole('button', {name: /Ir a Inventarios/}).click();
-    await coord.page.waitForFunction(() => document.querySelector('[data-testid="inv-tab-reservas"]')?.getAttribute('aria-selected') === 'true', null, {timeout: 15000});
+    await esperarVistaInventarios(coord.page, 'reservas');
     assert.deepEqual(coord.errores, []);
     await coord.context.close();
   } finally {

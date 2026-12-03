@@ -23,11 +23,13 @@ import { QueryState, Vacio, CampoSelect, CampoTexto, CampoNota, MotivoDialog } f
 import { useDebounced, useInvCommand, useInvQuery, usePermisos } from './useInventario';
 import OrdenesCompra from './OrdenesCompra';
 import CostosReferencia from './CostoReferencia';
+import Reorden from './Reorden';
+import Proveedores from './Proveedores';
 
 // AUD-33: con «aprobador distinto», no aprueba quien pidió la solicitud ni quien eligió la cotización.
 const reglas = (s) => (s
   ? `${s.requiere_aprobacion ? 'La selección de cotización requiere aprobación' : 'Seleccionar una cotización aprueba la solicitud'}${s.aprobador_distinto ? ' (aprueba alguien distinto de quien solicitó y de quien eligió la cotización)' : ''} · tolerancia de recepción ${s.tolerancia_recepcion_pct} %.`
-  : 'Configuración pendiente (inventario.compras): sin ella no se puede seleccionar cotización ni aprobar.');
+  : 'Configuración pendiente: sin ella no se puede seleccionar cotización ni aprobar.');
 // AUD-33: por qué quien consulta no aprueba esta solicitud (lo calcula el servidor: approval_blocked).
 const BLOQUEO_APROBACION = {
   eligio_cotizacion: 'Elegiste la cotización: con «aprobador distinto», la aprueba otra persona con «Aprobar compras», así el precio que se compromete lo ven dos personas.',
@@ -317,7 +319,7 @@ function Solicitudes({ onVerOC }) {
             {[...STAGE_ORDER, 'rechazada', 'cancelada'].map((st) => <SelectItem key={st} value={st}>{PURCHASE_STAGES[st].label}</SelectItem>)}
           </SelectContent>
         </Select>
-        {hasFilters && <Button variant="ghost" size="sm" className="h-8 gap-1.5 px-2 text-xs text-muted-foreground" onClick={clear}><RotateCcw className="h-3 w-3" /> Limpiar</Button>}
+        {hasFilters && <Button variant="ghost" size="sm" className="h-8 gap-1.5 px-2 text-xs text-muted-foreground" onClick={clear}><RotateCcw className="h-3 w-3" /> Quitar filtros</Button>}
         {permisos.comprar && <Button size="sm" className="h-8 gap-1.5" onClick={() => setNueva(true)} data-testid="inv-sol-nueva"><Plus className="h-3.5 w-3.5" /> Nueva solicitud</Button>}
       </div>
       <div className="flex shrink-0 items-center gap-2 border-b bg-muted/20 px-4 py-2 sm:px-5">
@@ -328,7 +330,7 @@ function Solicitudes({ onVerOC }) {
         {() => (items.length === 0 ? (
           <Vacio icon={ShoppingCart} title={hasFilters ? 'Ninguna solicitud coincide con los filtros' : 'Sin solicitudes de compra'}
             description="Crea una solicitud o usa «Sugerir compra» en Reorden."
-            action={hasFilters ? <Button variant="outline" size="sm" className="mt-4 gap-1.5 bg-card" onClick={clear}><RotateCcw className="h-3.5 w-3.5" /> Limpiar filtros</Button> : null} />
+            action={hasFilters ? <Button variant="outline" size="sm" className="mt-4 gap-1.5 bg-card" onClick={clear}><RotateCcw className="h-3.5 w-3.5" /> Quitar filtros</Button> : null} />
         ) : (
           <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
             <div className="shrink-0 border-b bg-muted/20 p-2 lg:hidden">
@@ -368,24 +370,33 @@ function Solicitudes({ onVerOC }) {
 
 // AUD-35: «Costos de referencia» es la vista de Compras donde quien tiene el permiso de costos captura la referencia de cada
 // artículo; así «Pagos y costos», que solo ve Compras, no necesita el catálogo de Inventarios.
-const Compras = () => {
+const Compras = ({ sub, onSub, onSelectSku, onNavigate, puedeIr, conCompras = true }) => {
   const permisos = usePermisos();
-  const [vista, setVista] = useState('solicitudes');
+  const [propia, setPropia] = useState('solicitudes');
+  const vista = sub ?? propia;
+  const setVista = useCallback((v) => { setPropia(v); onSub?.(v); }, [onSub]);
   const [abrirOC, setAbrirOC] = useState(null);
-  const verOC = useCallback((id) => { setAbrirOC(id); setVista('ordenes'); }, []);
+  const verOC = useCallback((id) => { setAbrirOC(id); setVista('ordenes'); }, [setVista]);
   const limpiar = useCallback(() => setAbrirOC(null), []);
-  const vistas = [['solicitudes', 'Solicitudes y cotizaciones'], ['ordenes', 'Órdenes de compra'], ...(permisos.costos ? [['costos', 'Costos de referencia']] : [])];
-  const actual = vistas.some(([id]) => id === vista) ? vista : 'solicitudes';
+  // Por reordenar y Proveedores (antes pestañas del módulo) solo con consulta de inventario; el testid conserva el de la pestaña.
+  // `conCompras`: la sesión puede abrir Compras (comprar, costos o aprobar compras). Quien solo consulta el inventario entra por Por
+  // reordenar y Proveedores, que antes eran pestañas suyas, sin ver solicitudes ni órdenes de compra.
+  const vistas = [...(conCompras ? [['solicitudes', 'Solicitudes y cotizaciones', 'inv-compras-solicitudes'], ['ordenes', 'Órdenes de compra', 'inv-compras-ordenes']] : []),
+    ...(permisos.leer ? [['reorden', 'Por reordenar', 'inv-tab-reorden'], ['proveedores', 'Proveedores', 'inv-tab-proveedores']] : []),
+    ...(permisos.costos ? [['costos', 'Costos de referencia', 'inv-compras-costos']] : [])];
+  const actual = vistas.some(([id]) => id === vista) ? vista : vistas[0]?.[0];
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex shrink-0 items-center gap-1 border-b bg-muted/30 px-4 py-1.5 sm:px-5">
-        {vistas.map(([id, label]) => (
-          <button key={id} onClick={() => setVista(id)} data-testid={`inv-compras-${id}`}
-            className={cn('rounded-md px-2.5 py-1 text-[12px] font-medium', actual === id ? 'bg-card text-primary shadow-sm' : 'text-muted-foreground hover:text-foreground')}>{label}</button>
+      <div role="group" aria-label="Vistas de Compras" className="flex shrink-0 items-center gap-1 overflow-x-auto border-b bg-muted/30 px-4 py-1.5 sm:px-5">
+        {vistas.map(([id, label, testId]) => (
+          <button key={id} onClick={() => setVista(id)} data-testid={testId} aria-pressed={actual === id}
+            className={cn('shrink-0 rounded-md px-2.5 py-1 text-[12px] font-medium', actual === id ? 'bg-card text-primary shadow-sm' : 'text-muted-foreground hover:text-foreground')}>{label}</button>
         ))}
       </div>
       {actual === 'solicitudes' && <Solicitudes onVerOC={verOC} />}
       {actual === 'ordenes' && <OrdenesCompra abrirId={abrirOC} onAbierto={limpiar} />}
+      {actual === 'reorden' && <Reorden onSelectSku={onSelectSku} onNavigate={(k) => (k === 'compras' ? (conCompras && setVista('solicitudes')) : onNavigate?.(k))} puedeIr={puedeIr} />}
+      {actual === 'proveedores' && <Proveedores />}
       {actual === 'costos' && <CostosReferencia />}
     </div>
   );

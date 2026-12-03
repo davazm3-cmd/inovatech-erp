@@ -17,7 +17,7 @@ import {randomUUID} from 'node:crypto';
 import pg from 'pg';
 import {chromium, firefox} from 'playwright';
 
-import {abrirModulo} from './_modulos.mjs';
+import {abrirModulo, abrirVistaInventarios} from './_modulos.mjs';
 const env = process.env;
 const DB = env.ERP_DB_NAME || '';
 if (!/^innovatech_erp_local_test_[a-z0-9_]{1,40}$/.test(DB)) {
@@ -124,10 +124,10 @@ async function trabajoConDiscoEntregado(n) {
 async function devolverPorExcedente(t) {
   const alm = await login('almacen');
   await abrirModulo(alm.page, 'Inventarios');
-  await alm.page.getByTestId('inv-tab-movimientos').click();
+  await abrirVistaInventarios(alm.page, 'movimientos');
   await alm.page.getByTestId('inv-mov-nuevo').click();
   const mv = alm.page.getByRole('dialog').filter({hasText: 'Registrar movimiento'});
-  await elegir(alm.page, mv.getByTestId('inv-mov-tipo'), 'Devolución de UP a almacén');
+  await elegir(alm.page, mv.getByTestId('inv-mov-tipo'), 'Devolución de trabajo a almacén');
   await mv.getByText(/con requisito técnico o que no puede medirse, la diferencia pasa a revisión técnica/).waitFor();
   await elegir(alm.page, mv.getByTestId('inv-mov-sku'), /SKU-ZIR-DISCO/);
   await elegir(alm.page, mv.getByTestId('inv-mov-up'), new RegExp(t.up.code));
@@ -189,7 +189,7 @@ test('AUD-119 · revisión técnica debajo del requisito mínimo: el diálogo ex
     const [ot] = await q('SELECT oa.folio FROM order_admin oa JOIN works w ON w.order_id=oa.order_id WHERE w.id=$1', [t.workId]);
     const cal = await login('calidad');
     await abrirModulo(cal.page, 'Inventarios');
-    await cal.page.getByTestId('inv-tab-diferencias').click();
+    await abrirVistaInventarios(cal.page, 'diferencias');
     await cal.page.getByTestId('dif-filtro-en_revision').click();
     await cal.page.locator(`[data-testid="dif-fila"][data-linea="${ot.folio}|SKU-ZIR-DISCO"]`).click();
     await cal.page.getByTestId(`dif-revisar-${dev.difference.folio}`).click();

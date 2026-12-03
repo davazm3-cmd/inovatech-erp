@@ -165,7 +165,7 @@ test('H-104: data/nomina.js solo conserva lo importado y FinanzasPage ya no pasa
 });
 
 test('H-103: «Solicitar» refacción usa la solicitud real y no dice que Compras no está integrado', async () => {
-  const src = await fuente('components/inventarios/EquiposMantenimiento.jsx');
+  const src = await fuente('components/inventarios/RefaccionesEquipos.jsx');
   assert.doesNotMatch(src, /no integrado/);
   assert.match(src, /SolicitarRepuestoDialog/);
   assert.match(src, /inventario\.comprar/);

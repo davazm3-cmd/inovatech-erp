@@ -12,7 +12,7 @@
 //    «Ya inicié sesión» lo dice; tras entrar, el formulario conserva lo capturado y se registra.
 //  · H-112 en Inventarios › Recepción (copia propia de la sesión): tras volver a entrar en otra pestaña, «Reintentar el mismo
 //    envío» usa el token de la sesión nueva y la recepción se registra (antes el reintento daba 403 CSRF_INVALIDO).
-//  · H-103: en Inventarios › Equipos y mantenimiento, «Solicitar» una refacción abre la solicitud de compra real con la orden
+//  · H-103: en Inventarios › Refacciones de equipos, «Solicitar» una refacción abre la solicitud de compra real con la orden
 //    y la refacción en el detalle y la crea; sin inventario.comprar el botón queda apagado y dice qué falta.
 //  · H-116: cancelar y archivar una nota interna piden confirmación; «Volver» no ejecuta nada.
 // Con NAVEGADOR=firefox corre en Firefox (el navegador de David).
@@ -23,7 +23,7 @@ import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import pg from 'pg';
 import {chromium, firefox} from 'playwright';
-import {abrirModulo, abrirVistaEquipos, abrirFichaEquipo, abrirVistaLogistica} from './_modulos.mjs';
+import {abrirModulo, abrirVistaEquipos, abrirFichaEquipo, abrirVistaLogistica, abrirVistaInventarios} from './_modulos.mjs';
 
 import {BUSCAR_ORDENES} from './_produccion.mjs';
 const env = process.env;
@@ -146,7 +146,7 @@ test('H-50 y H-51 en Inventarios: «Nuevo artículo» y «Registrar merma» dice
   const {context, page, errores} = await login('admin-lab');
   try {
     await modulo(page, 'Inventarios');
-    await irAPestana(() => page.getByRole('tab', {name: /^Catálogo/}).first().click(), page.getByTestId('inv-art-nuevo'));
+    await irAPestana(() => abrirVistaInventarios(page, 'catalogo'), page.getByTestId('inv-art-nuevo'));
     await page.getByTestId('inv-art-nuevo').click();
     const hoja = page.getByRole('dialog', {name: 'Nuevo artículo'});
     await hoja.waitFor();
@@ -164,7 +164,7 @@ test('H-50 y H-51 en Inventarios: «Nuevo artículo» y «Registrar merma» dice
     await hoja.waitFor({state: 'hidden'});
     await esperar(async () => (await enfocado(page))?.testid === 'inv-art-nuevo', 'el foco vuelve a «Nuevo artículo»');
 
-    await irAPestana(() => page.getByRole('tab', {name: /^Merma/}).first().click(), page.getByTestId('inv-merma-nueva'));
+    await irAPestana(() => abrirVistaInventarios(page, 'merma'), page.getByTestId('inv-merma-nueva'));
     await page.getByTestId('inv-merma-nueva').click();
     const mov = page.getByRole('dialog', {name: 'Registrar movimiento'});
     await mov.waitFor();
@@ -329,7 +329,7 @@ test('H-112 en Recepción: tras volver a entrar en otra pestaña, el reintento u
   try {
     await modulo(page, 'Inventarios');
     const region = page.getByRole('region', {name: 'Recepción de materiales', exact: true});
-    await irAPestana(() => page.getByTestId('inv-tab-recepcion').click(), region);
+    await irAPestana(() => abrirVistaInventarios(page, 'recepcion'), region);
     await page.getByLabel('Almacén de recepción', {exact: true}).selectOption(W);
     await page.getByLabel('Buscar material', {exact: true}).fill(code);
     await page.getByRole('button', {name: 'Buscar', exact: true}).click();
@@ -371,7 +371,7 @@ test('H-103: «Solicitar» una refacción crea la solicitud de compra real; sin 
   const abrirEquipo = async page => {
     await modulo(page, 'Inventarios');
     const boton = page.getByRole('button', {name: new RegExp(`^${eq.code}`)}).first();
-    await irAPestana(() => page.getByTestId('inv-tab-equipos').click(), boton);
+    await irAPestana(() => abrirVistaInventarios(page, 'equipos'), boton);
     await boton.click();
     const solicitar = page.locator('[data-testid^="equipo-refaccion-solicitar-"]').first();
     await solicitar.waitFor();
@@ -382,7 +382,9 @@ test('H-103: «Solicitar» una refacción crea la solicitud de compra real; sin 
   try {
     const solicitar = await abrirEquipo(tec.page);
     assert.equal(await solicitar.isDisabled(), true);
-    assert.match(await solicitar.getAttribute('title'), /inventario\.comprar/);
+    const titulo = await solicitar.getAttribute('title');
+    assert.match(titulo, /permiso de compras/);
+    assert.doesNotMatch(titulo, /inventario\.comprar/, 'el título no nombra el permiso técnico (RI-40)');
     assert.equal(await tec.page.getByText(/no integrad/).count(), 0, 'sin el falso «no integrado»');
     assert.deepEqual(tec.errores, []);
   } finally { await tec.context.close(); }

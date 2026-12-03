@@ -88,11 +88,14 @@ test('H-45 · positivo: la dirección abre el módulo y la pestaña que la sesi�
     'en Configuración la categoría la resuelve la página');
 });
 
-test('H-45 · negativo: módulo o pestaña que la sesión no puede abrir, inexistente o con texto extraño', () => {
+test('H-45 · negativo: módulo o pestaña que la sesión no puede abrir, inexistente o con texto extraño', async () => {
+  const { puedeAbrir } = await vite.ssrLoadModule('/src/lib/orderConfig.js');
   assert.equal(nav.leerDireccion('?modulo=finanzas&pestana=cxc', ALMACEN), null, 'Almacén no ve Finanzas');
   assert.equal(nav.leerDireccion('?modulo=inexistente', COORD), null);
   assert.equal(nav.leerDireccion('', COORD), null, 'sin módulo, nada que pedir');
-  assert.deepEqual(nav.leerDireccion('?modulo=inventarios&pestana=valor', ALMACEN), { module: 'inventarios', tab: null }, 'AUD-03: Almacén no abre Valor');
+  assert.equal(puedeAbrir('inventarios', 'valor', ALMACEN), false, 'AUD-03: Almacén no abre Valor');
+  // La clave anterior «valor» es hoy la vista «Valor y reportes»; sin el permiso de costos la página no le muestra Valor, solo Reportes.
+  assert.deepEqual(nav.leerDireccion('?modulo=inventarios&pestana=valor', ALMACEN), { module: 'inventarios', tab: 'reportes' }, 'AUD-03: Almacén cae en Reportes, sin Valor');
   assert.deepEqual(nav.leerDireccion('?modulo=finanzas&pestana=cxc', PAGOS), { module: 'finanzas', tab: null }, 'DEC-5: «Pagos y costos» no abre CxC');
   assert.deepEqual(nav.leerDireccion('?modulo=produccion&pestana=nc', COORD), { module: 'produccion', tab: null }, 'clave rápida que no es pestaña');
   assert.deepEqual(nav.leerDireccion('?modulo=inventarios&pestana=%3Cscript%3E', ALMACEN), { module: 'inventarios', tab: null });
