@@ -368,3 +368,67 @@ test('la foto de evidencia subida a la parada A no sirve para marcar «no entreg
   ok(await http.post(S.mensajero, `${L}/envios/${b.shipmentId}/devolucion`, {expected_revision: sb.revision, motivo: 'Clínica cerrada (prueba)'}));
   assert.equal((await envio(a.shipmentId)).status, 'en_ruta');
 });
+
+// David, 2026-12-02: «una foto no sirve para dos marcas». Dentro del mismo envío, cada marca (entrega parcial, entrega, «no entregado»)
+// consume una foto propia, subida después de la marca anterior.
+test('una foto no sirve para dos marcas del mismo envío: la segunda marca pide una foto nueva (409 EVIDENCIA_REQUERIDA)', async () => {
+  const o = await ordenLista('CLN-003'), o2 = await ordenLista('CLN-003');
+  const cr = ok(await http.post(S.logistica, `${L}/envios`, {unit_ids: [o.unitId, o2.unitId], window_date: await hoy(), window_start: '16:00', window_end: '18:00'}), 201);
+  let s = await envio(cr.shipment_id);
+  const nb = ok(await http.post(S.logistica, `${L}/envios/${s.id}/bultos`, {expected_revision: s.revision, unit_ids: [o2.unitId], description: 'Segundo bulto (prueba)'}), 201);
+  s = await envio(s.id);
+  assert.equal(s.packages.length, 2);
+  for (let pkg of s.packages) {
+    for (const item of pkg.checklist.filter(i => i.required)) {
+      ok(await http.post(S.logistica, `${L}/bultos/${pkg.id}/receta`, {expected_revision: pkg.revision, item_id: item.id, hecho: true}));
+      pkg = (await envio(s.id)).packages.find(p => p.id === pkg.id);
+    }
+    ok(await http.post(S.logistica, `${L}/bultos/${pkg.id}/sello`, {expected_revision: pkg.revision, seal_number: `T-${randomUUID().slice(0, 6)}`}));
+    pkg = (await envio(s.id)).packages.find(p => p.id === pkg.id);
+    ok(await http.post(S.logistica, `${L}/bultos/${pkg.id}/ubicacion`, {expected_revision: pkg.revision, cell_id: (await celdaLibre()).id}));
+  }
+  await rutaPublicada([s.id], {empleado: 'MEN-02'});
+  await cargar(s.id);
+  const parada = async () => (ok(await http.get(S.mensajero, `${L}/mensajero`)).rutas.flatMap(r => r.paradas).find(p => p.shipment_id === s.id));
+  const falla = (r) => assert.deepEqual([r.status, r.body?.code], [409, 'EVIDENCIA_REQUERIDA']);
+  // Foto F: sirve para la entrega parcial del primer bulto.
+  assert.equal((await subirEvidencia(s.id, S.mensajero)).status, 201);
+  assert.equal((await parada()).evidencias_sin_usar, 1);
+  s = await envio(s.id);
+  const primero = s.packages.find(p => p.id !== nb.package_id).id;
+  ok(await http.post(S.mensajero, `${L}/envios/${s.id}/entrega`, {expected_revision: s.revision, received_by: 'Recepción (prueba)', package_ids: [primero]}));
+  // Con F ya usada, ni la entrega del resto ni «no entregado» pasan, aunque F siga en el expediente.
+  s = await envio(s.id);
+  const pa = await parada();
+  assert.deepEqual([pa.evidencias, pa.evidencias_sin_usar], [1, 0]);
+  falla(await http.post(S.mensajero, `${L}/envios/${s.id}/devolucion`, {expected_revision: s.revision, motivo: 'Clínica cerrada (prueba)'}));
+  falla(await http.post(S.mensajero, `${L}/envios/${s.id}/entrega`, {expected_revision: s.revision, received_by: 'Recepción (prueba)'}));
+  assert.equal((await envio(s.id)).status, 'en_ruta');
+  // La lectura de acuses (Recepción) cuenta también las fotos sin usar: tras la parcial, 0.
+  const acuse = async () => ok(await http.get(S.logistica, `${L}/acuses`)).items.find(x => x.shipment_id === s.id);
+  assert.equal((await acuse()).evidencias_sin_usar, 0);
+  // La devolución por acuse (Recepción, Logística) es el mismo comando: sin foto nueva, 409.
+  falla(await http.post(S.logistica, `${L}/envios/${s.id}/devolucion`, {expected_revision: s.revision, motivo: 'Devolución por acuse (prueba)'}));
+  // Con una foto nueva, la segunda marca pasa.
+  assert.equal((await subirEvidencia(s.id, S.mensajero)).status, 201);
+  assert.equal((await acuse()).evidencias_sin_usar, 1);
+  s = await envio(s.id);
+  ok(await http.post(S.mensajero, `${L}/envios/${s.id}/devolucion`, {expected_revision: s.revision, motivo: 'Clínica cerrada (prueba)'}));
+  s = await envio(s.id);
+  assert.equal(s.status, 'resguardo');
+  // Recarga: Calidad libera lo devuelto, el envío sale de nuevo y la regla empieza de cero (las fotos anteriores no valen).
+  const pendientes = ok(await http.get(S.calidad, '/api/v1/calidad/devoluciones?estado=activo')).items.filter(x => x.shipment_code === s.code);
+  assert.ok(pendientes.length > 0);
+  for (const x of pendientes) ok(await http.post(S.calidad, `/api/v1/calidad/devoluciones/${x.id}/revision`, {expected_revision: x.revision, outcome: 'liberar', resolution: 'Liberado (prueba)'}));
+  s = await envio(s.id);
+  const pkg = s.packages.find(x => x.status === 'sellado');
+  ok(await http.post(S.logistica, `${L}/bultos/${pkg.id}/ubicacion`, {expected_revision: pkg.revision, cell_id: (await celdaLibre()).id}));
+  await rutaPublicada([s.id], {empleado: 'MEN-02'});
+  await cargar(s.id);
+  assert.equal((await parada()).evidencias_sin_usar, 0, 'las fotos de la salida anterior no sirven en la nueva');
+  s = await envio(s.id);
+  falla(await http.post(S.mensajero, `${L}/envios/${s.id}/devolucion`, {expected_revision: s.revision, motivo: 'Clínica cerrada otra vez (prueba)'}));
+  assert.equal((await subirEvidencia(s.id, S.mensajero)).status, 201);
+  ok(await http.post(S.mensajero, `${L}/envios/${s.id}/devolucion`, {expected_revision: s.revision, motivo: 'Clínica cerrada otra vez (prueba)'}));
+  assert.equal((await envio(s.id)).status, 'resguardo');
+});

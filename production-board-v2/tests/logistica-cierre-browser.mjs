@@ -438,10 +438,14 @@ try {
   assert.deepEqual(await bultosE(), {[E.b1.code]: 'entregado', [E.b2.code]: 'en_ruta'});
   log('Finanzas: Mensajero muestra la parada (solo «Navegar»); POST /logistica/envios/:id/entrega con package_ids → 403; BD sin cambio');
   await foto(d, 'c08-finanzas-mensajero');
-  // Completar la entrega: solo queda el segundo bulto en ruta; la evidencia adjunta desde la carga sigue contando.
+  // Completar la entrega: solo queda el segundo bulto en ruta; una foto no sirve para dos marcas (DV-1202-01): la parcial ya consumió la suya y la entrega del resto pide otra.
   await paradaE.getByTestId(`entregar-${E.code}`).click();
   assert.deepEqual(await p.locator('[data-testid^="entrega-bulto-"]').evaluateAll((els) => els.map((e) => e.dataset.testid)), [`entrega-bulto-${E.b2.code}`]);
   await p.getByTestId('entrega-recibe').fill('Lic. Marta Díaz (recepción, prueba UI)');
+  assert.equal(await p.getByTestId('entrega-confirmar').isDisabled(), true, 'la foto de la parcial ya se usó: sin foto nueva no se confirma el resto');
+  await p.getByTestId('entrega-evidencia').setInputFiles(firma);
+  await toast(p, `Evidencia adjunta a ${E.code}`);
+  await p.waitForFunction(() => { const b = document.querySelector('[data-testid="entrega-confirmar"]'); return b && !b.disabled; });
   const r6 = respuesta(p, `/logistica/envios/${E.id}/entrega`);
   await confirmar.click();
   assert.equal((await r6).status(), 200);
