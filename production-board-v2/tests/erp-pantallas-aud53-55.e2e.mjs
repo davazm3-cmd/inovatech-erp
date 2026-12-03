@@ -3,7 +3,7 @@
 // cada usuario vuelve a sus roles de fábrica:
 //  · AUD-53: quien solo tiene «Pagos y costos» abre en Finanzas › Nómina productiva y la barra conserva su orden (Inventarios
 //    antes que Finanzas). Los demás entran donde entraban: Recepción en la semilla de desarrollo (con «Pagos y costos») por Órdenes; con un
-//    módulo antes de Inventarios (Equipos), por ese módulo; con el permiso de costos sin Nómina, por Inventarios › Compras.
+//    módulo antes de Inventarios (Logística, desde el orden de la barra del 2026-12-03), por ese módulo; con el permiso de costos sin Nómina, por Inventarios › Compras.
 //  · AUD-54: sin inventario.leer no se ofrecen los botones de otros módulos hacia pestañas de Inventarios distintas de Compras.
 //    «Inventarios» en los materiales del detalle de una orden: Recepción en la semilla de desarrollo no lo ve; Almacén y Coordinación sí, y lleva
 //    a Consumo por UP con la orden buscada. «Ver kardex y lotes en Inventarios» del detalle de partida: Logística no; Coordinación
@@ -160,12 +160,13 @@ test('AUD-53 · quien solo tiene «Pagos y costos» abre en Finanzas › Nómina
     assert.deepEqual(rec.errores, []);
     await rec.context.close();
 
-    // 3. «Pagos y costos» con un módulo antes de Inventarios (Equipos): entra por Equipos, el primero de su barra.
-    await rolPropio(adm, 'Lee equipos · SINTÉTICO', ['equipos.leer']);
-    await fijarRoles(adm, RECEPCION, [PAGOS_Y_COSTOS, 'Lee equipos · SINTÉTICO']);
+    // 3. «Pagos y costos» con un módulo antes de Inventarios (Logística; orden de la barra de David, 2026-12-03): entra por
+    //    Logística, el primero de su barra.
+    await rolPropio(adm, 'Lee logística · SINTÉTICO', ['logistica.leer']);
+    await fijarRoles(adm, RECEPCION, [PAGOS_Y_COSTOS, 'Lee logística · SINTÉTICO']);
     const eq = await login('recepcion');
-    assert.deepEqual(await modulos(eq.page), ['Equipos', 'Inventarios', 'Finanzas']);
-    await titulo(eq.page, 'Equipos').waitFor({timeout: 15000});
+    assert.deepEqual(await modulos(eq.page), ['Logística', 'Inventarios', 'Finanzas']);
+    await titulo(eq.page, 'Logística').waitFor({timeout: 15000});
     assert.equal(await titulo(eq.page, 'Finanzas').count(), 0);
     assert.deepEqual(eq.errores, []);
     await eq.context.close();

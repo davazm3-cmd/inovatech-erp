@@ -10,7 +10,7 @@
 //    órdenes y entra a Finanzas solo por «Pagos y costos» (caería en Nómina productiva) no se le ofrece.
 //  · AUD-66: quien solo tiene «Pagos y costos» abre en Finanzas › Nómina productiva sin botón de volver; en otra pestaña o en otro
 //    módulo el botón dice «Inicio» y la regresa a Nómina productiva; «Mi cuenta › Volver», también. Con un módulo antes de
-//    Inventarios (Equipos), su inicio es Equipos. Quien ve Órdenes sigue viendo «Órdenes».
+//    Inventarios (Logística, orden de la barra del 2026-12-03), su inicio es Logística. Quien ve Órdenes sigue viendo «Órdenes».
 // Con NAVEGADOR=firefox corre en Firefox (el navegador de David).
 // MODIFICA datos: solo contra una base de PRUEBA, con el arnés aislado:
 //   node dev/erp/entorno-prueba.mjs --caso j65_nav --web 3024 --api 3124 -- node --test --test-concurrency=1 tests/erp-pantallas-aud65-66.e2e.mjs
@@ -318,18 +318,18 @@ test('AUD-66 · solo «Pagos y costos»: sin botón en Nómina productiva; «←
     assert.deepEqual(pc.errores, []);
     await pc.context.close();
 
-    // 2. «Pagos y costos» con un módulo antes de Inventarios (Equipos): su inicio es Equipos (AUD-53); ahí no hay botón y desde
-    //    Finanzas › Nómina productiva «← Inicio» lleva a Equipos.
-    await rolPropio(adm, 'Lee equipos · SINTÉTICO', ['equipos.leer']);
-    await fijarRoles(adm, RECEPCION, [PAGOS_Y_COSTOS, 'Lee equipos · SINTÉTICO']);
+    // 2. «Pagos y costos» con un módulo antes de Inventarios (Logística; orden de la barra de David, 2026-12-03): su inicio es
+    //    Logística (AUD-53); ahí no hay botón y desde Finanzas › Nómina productiva «← Inicio» lleva a Logística.
+    await rolPropio(adm, 'Lee logística · SINTÉTICO', ['logistica.leer']);
+    await fijarRoles(adm, RECEPCION, [PAGOS_Y_COSTOS, 'Lee logística · SINTÉTICO']);
     const eq = await login('recepcion');
-    await titulo(eq.page, 'Equipos').waitFor({timeout: 15000});
+    await titulo(eq.page, 'Logística').waitFor({timeout: 15000});
     assert.equal(await volver(eq.page).count(), 0);
     await irModulo(eq.page, 'Finanzas');
     await nominaSeleccionada(eq.page);
     assert.equal((await volver(eq.page).innerText()).trim(), 'Inicio');
     await volver(eq.page).click();
-    await titulo(eq.page, 'Equipos').waitFor({timeout: 15000});
+    await titulo(eq.page, 'Logística').waitFor({timeout: 15000});
     assert.deepEqual(eq.errores, []);
     await eq.context.close();
 

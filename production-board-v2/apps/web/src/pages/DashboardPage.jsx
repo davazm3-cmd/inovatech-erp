@@ -341,7 +341,7 @@ const DashboardPage = () => {
         <title>LABDEN 2.0 · Sistema Operativo de Flujo · LAB INOVATECH</title>
         <meta
           name="description"
-          content="LABDEN 2.0: sistema operativo de flujo para laboratorios dentales. Órdenes, Producción (Tablero de flujo, Capacidad y cuellos de botella, Riesgo de entrega, Calidad), Equipos, Logística, Inventarios, Finanzas, Inteligencia Operacional, Dentistas y Configuración."
+          content="LABDEN 2.0: sistema operativo de flujo para laboratorios dentales. Órdenes, Producción (Tablero de flujo, Capacidad y cuellos de botella, Riesgo de entrega, Calidad), Logística, Inventarios, Equipos, Finanzas, Inteligencia Operacional, Dentistas y Configuración."
         />
       </Helmet>
 

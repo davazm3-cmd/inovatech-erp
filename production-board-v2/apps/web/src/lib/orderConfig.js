@@ -245,8 +245,8 @@ export const MODULES = [
   // Compras (InventariosPage la deja como única pestaña). AUD-76 (David, 2026-10-08), coherente con AUD-65: igual quien abre Compras
   // por comprar o por aprobar compras (los permisos de esa pestaña en PERMISO_PESTANA). Hoy no afecta a ningún rol de fábrica.
   { id: 'inventarios', label: 'Inventarios', icon: InventariosIcon, read: ['inventario.leer', 'inventario.costos', 'inventario.comprar', 'inventario.aprobar_compras'] },
-  // DEC-5 (David, 2026-10-05): quien tiene «Pagos y costos» sin Finanzas entra a sus pestañas (Nómina productiva y valuación).
   { id: 'equipos', label: 'Equipos', icon: EquiposIcon, read: ['equipos.leer'] },
+  // DEC-5 (David, 2026-10-05): quien tiene «Pagos y costos» sin Finanzas entra a sus pestañas (Nómina productiva y valuación).
   { id: 'finanzas', label: 'Finanzas', icon: FinanzasIcon, read: ['finanzas.leer', 'nomina.leer', 'inventario.costos'] },
   { id: 'inteligencia-negocios', label: 'Inteligencia de Negocios', icon: InteligenciaIcon, read: ['inteligencia.leer'] },
   { id: 'dentistas', label: 'Dentistas', icon: DentistasIcon, read: ['dentistas.leer'] },
@@ -319,7 +319,7 @@ export function puedeAbrir(modulo, pestana, can) {
 // Nómina productiva. Se decide con los permisos de la sesión, no con el nombre del rol: el primer módulo visible es Inventarios
 // solo por un permiso de Compras (costos, comprar o aprobar compras; sin inventario.leer, Inventarios le muestra solo Compras,
 // AUD-21 y AUD-76) y la sesión ve Nómina productiva (nomina.leer). Con un módulo antes de Inventarios (Órdenes, Producción,
-// Equipos, Logística), con inventario.leer o sin nomina.leer, la entrada no cambia.
+// Logística), con inventario.leer o sin nomina.leer, la entrada no cambia.
 export function pantallaInicio(can) {
   const primero = MODULES.find((m) => canSeeModule(m.id, can));
   if (primero?.id === 'inventarios' && !can('inventario.leer') && can('nomina.leer')) return { module: 'finanzas', tab: 'nomina' };
