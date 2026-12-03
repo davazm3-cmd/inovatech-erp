@@ -1,6 +1,7 @@
 // Cierre de dos filas de Logística desde la interfaz (Playwright + login OIDC real en Keycloak + consultas a PostgreSQL):
 //   1. «Editar contenido/peso de un bulto creado; ordenar paradas; entrega parcial».
 //   2. «Entrega duplicada tablero ↔ Logística».
+//   3. DV-1202-01: tras una parcial con foto, Recepción · salida no registra la devolución sin una foto nueva.
 // AUTOPREPARADA y repetible: crea sus propias órdenes y UP listas con comandos reales del API (Recepción captura,
 // Coordinación aprueba e incorpora, Técnico avanza, Calidad libera) y sus envíos, bultos, rutas y cargas con la sesión de
 // Logística; no depende de los hechos de la semilla (solo de su configuración de ejemplo y del catálogo). Solo contra una
@@ -104,7 +105,7 @@ const respuesta = (page, fin) => page.waitForResponse((r) => r.request().method(
 const browser = await chromium.launch();
 try {
   // ── 0. Preparación con comandos reales del API ──────────────────────────────────────────────────────────────────
-  paso('0 · Preparación: 5 UP listas (Recepción → Coordinación → Técnico → Calidad) y envíos de Logística por API');
+  paso('0 · Preparación: 7 UP listas (Recepción → Coordinación → Técnico → Calidad) y envíos de Logística por API');
   const R = await login(browser, 'recepcion');
   const C = await login(browser, 'coordinador');
   const T = await login(browser, 'tecnico');
@@ -145,7 +146,7 @@ try {
     return {orderId, unitId, folio: d.folio, unitCode: d.units[0].code};
   }
   const up = {};
-  for (const k of ['A', 'B', 'E1', 'E2', 'D']) up[k] = await upLista(k);
+  for (const k of ['A', 'B', 'E1', 'E2', 'D', 'F1', 'F2']) up[k] = await upLista(k);
   log('UP listas:', Object.entries(up).map(([k, u]) => `${k}=${u.unitCode} (${u.folio})`).join(', '));
 
   const opciones = ok(await L.api.get('/logistica/opciones'));
@@ -464,6 +465,49 @@ try {
   await esperarFila('SELECT 1 AS ok FROM logistics_dispatches WHERE id=$1 AND closed_at IS NOT NULL', [acuse1.id]);
   log('BD: acuse', acuse1.code, 'cerrado desde Recepción · salida');
   void R2;
+
+  // ── 3b. Recepción: una foto no sirve para dos marcas (DV-1202-01) ───────────────────────────────────────────────
+  paso('3b · Parcial con foto → Recepción · salida: «Registrar devolución» pide una foto nueva (logistica)');
+  const crF = await crearEnvio([up.F1.unitId, up.F2.unitId]);
+  const bF2 = ok(await L.api.post(`/logistica/envios/${crF.shipment_id}/bultos`, {expected_revision: (await envio(crF.shipment_id)).revision, unit_ids: [up.F2.unitId]}), 201);
+  const F = {id: crF.shipment_id, code: crF.shipment_code, b1: {id: crF.package_id, code: crF.package_code}, b2: {id: bF2.package_id, code: bF2.package_code}};
+  await sellarYUbicar(F.id);
+  await ruta([F.id], {publicar: true});
+  await cargar(F.id);
+  await p.reload();
+  await modulo(p, 'Logística');
+  await tab(p, 'mensajero');
+  const paradaF = p.getByTestId(`parada-${F.code}`);
+  await paradaF.getByTestId(`entregar-${F.code}`).click();
+  await p.getByTestId('entrega-recibe').fill('Lic. Marta Díaz (recepción, prueba UI)');
+  await p.getByTestId('entrega-evidencia').setInputFiles(firma);
+  await toast(p, `Evidencia adjunta a ${F.code}`);
+  await p.getByTestId(`entrega-bulto-${F.b2.code}`).click();
+  const rF = respuesta(p, `/logistica/envios/${F.id}/entrega`);
+  await p.getByTestId('entrega-confirmar').click();
+  assert.equal((await rF).status(), 200);
+  await toast(p, 'Entrega confirmada');
+  const acuseF = await esperarFila("SELECT id,code FROM logistics_dispatches WHERE shipment_id=$1 AND status='parcial'", [F.id]);
+  // La parcial consumió su foto: la insignia de «fotos sin usar» ya no aparece en la parada.
+  await paradaF.getByText('2 bultos · 1 entregados').waitFor();
+  assert.equal(await paradaF.getByText(/foto\(s\) sin usar/).count(), 0, 'tras la parcial no quedan fotos sin usar');
+  await tab(p, 'recepcion');
+  await p.getByTestId('recepcion-salida').click();
+  await p.getByTestId(`acuse-${acuseF.code}`).getByRole('button', {name: 'Devolver'}).click();
+  const dF = p.getByRole('dialog');
+  await dF.locator('textarea').fill('Consultorio sin personal para el segundo bulto (prueba UI)');
+  await dF.getByText('0 foto(s) nueva(s) sin usar').waitFor();
+  assert.equal(await dF.getByRole('button', {name: 'Registrar devolución', exact: true}).isDisabled(), true, 'con motivo pero sin foto nueva no se registra la devolución');
+  await foto(p, 'c11-recepcion-sin-foto-nueva');
+  await dF.getByTestId('devolucion-evidencia').setInputFiles(firma);
+  await toast(p, `Evidencia adjunta a ${F.code}`);
+  await dF.getByText('1 foto(s) nueva(s) sin usar').waitFor();
+  await p.waitForFunction(() => { const b = [...document.querySelectorAll('[role="dialog"] button')].find((x) => x.textContent.trim() === 'Registrar devolución'); return b && !b.disabled; });
+  await dF.getByRole('button', {name: 'Registrar devolución', exact: true}).click();
+  await dF.waitFor({state: 'hidden'});
+  const devF = await esperarFila(`SELECT d.delivered_count,d.returned_count FROM logistics_dispatches d WHERE d.id=$1 AND d.returned_count=1`, [acuseF.id]);
+  assert.deepEqual(devF, {delivered_count: 1, returned_count: 1});
+  log('Recepción · salida:', acuseF.code, 'tras una parcial con foto, «Registrar devolución» queda apagada («0 foto(s) nueva(s) sin usar») hasta subir una foto nueva; luego registra la devolución');
 
   // ── 4. Entrega duplicada tablero ↔ Logística ───────────────────────────────────────────────────────────────────
   paso('4 · Entrega duplicada: el tablero rechaza (409) la UP de un envío vigente; Logística entrega una sola vez');
