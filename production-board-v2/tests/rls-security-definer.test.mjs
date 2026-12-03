@@ -89,7 +89,9 @@ const valorRuta = texto => {
 
 // Devuelve {funciones, ilegibles, alter, definidas, alteraciones, cuerpos}: `ilegibles` son definiciones SECURITY DEFINER cuyo cuerpo no se pudo
 // delimitar; `definidas` lleva el valor de `search_path` de cada CREATE (por firma) y `alteraciones` los ALTER … SET/RESET search_path.
-export function analizar(sql) {
+export function analizar(sqlConComentarios) {
+  // Un CREATE o ALTER dentro de un comentario fuera de los cuerpos no cuenta (los comentarios de dentro de un cuerpo se conservan: ahí vive `RLS-SIN-LABORATORIO`).
+  const sql = sinComentarios(sqlConComentarios);
   const funciones = [], ilegibles = [], alter = [], definidas = [], alteraciones = [], cuerpos = new Map();
   const re = /CREATE\s+(?:OR\s+REPLACE\s+)?(?:FUNCTION|PROCEDURE)\s+([\w."]+)\s*\(/gi;
   let m;
@@ -254,11 +256,12 @@ export function sinCalificar(cuerpo) {
     }
     return false;
   };
-  for (const m of limpio.matchAll(/\b(FROM|JOIN)\s+(?:LATERAL\s+)?(?!public\.|pg_catalog\.|LATERAL\b|\()([A-Za-z_"][\w"]*)(?![\w"]|\s*\()/gi)) {
+  for (const m of limpio.matchAll(/\b(FROM|JOIN|USING)\s+(?:LATERAL\s+)?(?!public\.|pg_catalog\.|LATERAL\b|\()([A-Za-z_"][\w"]*)(?![\w"]|\s*\()/gi)) {
     if (!(m[1].toUpperCase() === 'FROM' && fromDeFuncion(m.index))) hallazgos.push(`«${m[2]}» sin calificar con public.`);
   }
-  for (const m of limpio.matchAll(/(?<![\w.$])([A-Za-z_]\w*)\s*\(/g)) {
-    if (!SQL_Y_PG_CATALOG.has(m[1].toLowerCase())) hallazgos.push(`llamada «${m[1]}(» sin calificar con public. ni de pg_catalog`);
+  // Una llamada calificada solo vale con `public.` o `pg_catalog.`: `otro.f(` y `pg_temp.f(` fallan.
+  for (const m of limpio.matchAll(/(?<![\w.$])(?:([A-Za-z_]\w*)\.)?([A-Za-z_]\w*)\s*\(/g)) {
+    if (m[1] ? !/^(?:public|pg_catalog)$/i.test(m[1]) : !SQL_Y_PG_CATALOG.has(m[2].toLowerCase())) hallazgos.push(`llamada «${m[1] ? m[1] + '.' : ''}${m[2]}(» sin calificar con public. ni de pg_catalog`);
   }
   for (const m of limpio.matchAll(/(?<!\bDO\s)(?<!\bFOR\s)\bUPDATE\s+(?:ONLY\s+)?(?!public\.|pg_catalog\.|SET\b)([A-Za-z_"][\w"]*)/gi)) hallazgos.push(`UPDATE «${m[1]}» sin calificar con public.`);
   for (const m of limpio.matchAll(/\bINSERT\s+INTO\s+(?!public\.|pg_catalog\.)([A-Za-z_"][\w"]*)/gi)) hallazgos.push(`INSERT INTO «${m[1]}» sin calificar con public.`);
@@ -303,6 +306,10 @@ export function sinSearchPath(archivos) {
       continue;
     }
     const esperado = VALOR_POR_FUNCION.get(firma) ?? VALOR_RUTA;
+    if (VALOR_POR_FUNCION.has(firma) && e.valor === esperado) {
+      // La excepción de valor exige que todo objeto del cuerpo vaya calificado.
+      for (const x of sinCalificar(e.cuerpo ?? '')) problemas.push(`${firma}: ${x} (su search_path sin public solo se acepta con el cuerpo calificado)`);
+    }
     if (e.valor === null) faltas.push(`${e.nombre}: ${firma} no fija search_path`);
     else if (e.valor !== esperado) faltas.push(`${e.nombre}: ${firma} fija search_path en «${e.valor}», no en «${esperado}»`);
   }
@@ -358,6 +365,12 @@ test('el detector de search_path reconoce lo que debe', () => {
   const guarda = n => ({nombre: '244_g.sql', sql: `CREATE OR REPLACE FUNCTION public.${n}() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,pg_temp AS $$ BEGIN RETURN NEW; END $$;`});
   assert.equal(sinSearchPath([guarda('guard_logistics_cash')]).length, 0);
   assert.equal(sinSearchPath([guarda('otra_guarda')]).length, 1);
+  // La excepción de valor exige el cuerpo calificado.
+  const guardaCuerpo = c => ({nombre: '244_g.sql', sql: `CREATE OR REPLACE FUNCTION public.guard_logistics_cash() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,pg_temp AS $$ BEGIN ${c} RETURN NEW; END $$;`});
+  assert.equal(sinSearchPath([guardaCuerpo('PERFORM 1 FROM public.t;')]).length, 0);
+  assert.equal(sinSearchPath([guardaCuerpo('PERFORM 1 FROM t;')]).length, 1);
+  assert.equal(sinSearchPath([guardaCuerpo('PERFORM mi_funcion(1);')]).length, 1);
+  assert.equal(sinSearchPath([guardaCuerpo('UPDATE t SET a = 1;')]).length, 1);
   // (3) En línea: solo la lista, y con los nombres calificados.
   const reset = (n, args = 'uuid') => alter(n, 'RESET search_path', args);
   const def = (n, cuerpo, args = 'lab uuid') => ({nombre: '246_x.sql', sql: `CREATE OR REPLACE FUNCTION public.${n}(${args}) RETURNS int LANGUAGE sql STABLE AS $$ ${cuerpo} $$;`});
@@ -376,7 +389,13 @@ test('el detector de search_path reconoce lo que debe', () => {
   assert.equal(linea('SELECT lower(a), round(b, 2), jsonb_build_object(1, 2) FROM public.works WHERE c = ANY(d)').length, 0);
   assert.equal(linea("SELECT 1 FROM public.works WHERE a = 'texto_con(parentesis'").length, 0);
   assert.equal(linea('SELECT 1 FROM public.works -- otra_funcion(1)\n').length, 0);
-  assert.equal(linea('SELECT 1 FROM public.works WHERE foo.bar(1) = 2').length, 0);
+  assert.equal(linea('SELECT 1 FROM public.works WHERE foo.bar(1) = 2').length, 1);
+  assert.equal(linea('SELECT pg_temp.f(1) FROM public.works').length, 1);
+  assert.equal(linea('SELECT 1 FROM public.works w WHERE w.a = 1 AND public.f(2) AND pg_catalog.abs(3) > 0').length, 0);
+  // USING sin calificar, y CREATE/ALTER dentro de un comentario fuera de un cuerpo.
+  assert.equal(linea('DELETE FROM public.works USING otra WHERE true').length, 1);
+  assert.equal(linea('DELETE FROM public.works USING public.otra WHERE true').length, 0);
+  assert.equal(sinSearchPath([{nombre: '250_c.sql', sql: '-- CREATE FUNCTION public.zz() RETURNS int LANGUAGE sql AS $$ SELECT 1 $$;\n/* CREATE FUNCTION public.yy() RETURNS int LANGUAGE sql AS $$ SELECT 1 $$; */'}]).length, 0);
   // FROM con coma.
   assert.equal(linea('SELECT 1 FROM public.works w, public.stock_lots l WHERE w.id = l.id').length, 1);
   assert.equal(linea('SELECT 1 FROM public.works w, unnest(w.ids) u').length, 1);
