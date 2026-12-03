@@ -2,7 +2,6 @@ import { MODULES } from '@/lib/orderConfig';
 import { ToothMark } from './Sidebar';
 import { useSession } from '@/lib/session';
 import OrdenesSummary from './summaries/OrdenesSummary';
-import LogisticaSummary from './summaries/LogisticaSummary';
 import InventariosSummary from './summaries/InventariosSummary';
 import FinanzasSummary from './summaries/FinanzasSummary';
 import InteligenciaSummary from './summaries/InteligenciaSummary';
@@ -40,8 +39,6 @@ const ContextualSidebar = ({
             onSummaryFilter={onSummaryFilter}
           />
         );
-      case 'logistica':
-        return <LogisticaSummary activeKey={navActiveKey} onNav={(key) => onQuickNav('logistica', key)} />;
       case 'inventarios':
         return <InventariosSummary activeKey={navActiveKey} onNav={(key) => onQuickNav('inventarios', key)} />;
       case 'finanzas':

@@ -43,7 +43,7 @@ const LogisticaActivos = ({ periodo, onDrilldown, resumen, onNavigateModule }) =
 
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
             <Section title="Rutas del periodo" description="Despachos (acuses) por ruta: bultos cargados, entregados y devueltos"
-              action={<IrA onNavigateModule={onNavigateModule} modulo="logistica" clave="despacho">Ver despacho</IrA>}>
+              action={<IrA onNavigateModule={onNavigateModule} modulo="logistica" clave="rutas">Ver rutas</IrA>}>
               <Tabla dataTabla="rutas" clave={(x) => x.code} filas={data.rutas} vacio="Sin rutas en el periodo."
                 filaAttrs={(x) => ({ 'data-ruta': x.code })}
                 columnas={[
@@ -58,7 +58,7 @@ const LogisticaActivos = ({ periodo, onDrilldown, resumen, onNavigateModule }) =
             </Section>
 
             <Section title="Bultos en tránsito" description="Bultos «en ruta» ahora: envío, ruta, mensajero y ventana acordada"
-              action={<IrA onNavigateModule={onNavigateModule} modulo="logistica" clave="flujo">Ver seguimiento</IrA>}>
+              action={<IrA onNavigateModule={onNavigateModule} modulo="logistica" clave="entregas">Ver entregas</IrA>}>
               <Tabla dataTabla="bultos-en-ruta" clave={(x) => x.bulto} filas={data.bultos_en_ruta} vacio="Ningún bulto en ruta en este momento."
                 filaAttrs={(x) => ({ 'data-bulto': x.bulto })}
                 columnas={[

@@ -180,7 +180,7 @@ test('H-110: sin jerga en inglés, sin códigos internos en avisos y con el nomb
     ['lib/api.js', /servidor local/], ['pages/OrdenesCapturaPage.jsx', /Innovatech/], ['components/ordenes/OrdenesAutorizadas.jsx', /Innovatech/], ['pages/CuarentenaPage.jsx', /Innovatech/], ['pages/RecepcionLocalPage.jsx', /Innovatech/],
   ];
   for (const [archivo, re] of sinTexto) assert.doesNotMatch(await fuente(archivo), re, archivo);
-  for (const archivo of ['lib/useApi.js', 'components/equipos/datos.jsx', 'components/equipos/dialogos.jsx', 'components/logistica/shared.jsx', 'components/logistica/Mensajero.jsx',
+  for (const archivo of ['lib/useApi.js', 'components/equipos/datos.jsx', 'components/equipos/dialogos.jsx', 'components/logistica/shared.jsx', 'components/logistica/Entregas.jsx',
     'components/inventarios/useInventario.js', 'components/finanzas/Pagos.jsx', 'components/finanzas/ComprasCxP.jsx', 'components/finanzas/useComando.js', 'components/destajo/EvidenciaDialog.jsx']) {
     assert.doesNotMatch(await fuente(archivo), /description: (e|error)\.code/, `${archivo}: el aviso no muestra el código`);
   }
@@ -267,12 +267,12 @@ test('H-112: Recepción y Surtido reintentan con el token de la sesión vigente,
 });
 
 test('H-116: publicar y cerrar ruta, cerrar acuse, descartar bulto y cancelar o archivar nota piden confirmación', async () => {
-  const despacho = await fuente('components/logistica/Despacho.jsx');
+  const despacho = await fuente('components/logistica/Rutas.jsx');
   assert.match(despacho, /titulo: `¿Publicar la ruta/);
   assert.match(despacho, /titulo: `¿Cerrar la ruta/);
   assert.doesNotMatch(despacho, /onClick=\{\(\) => ejecutar\(`\/logistica\/rutas\/\$\{rutaSel\.id\}\/(publicacion|cierre)`/, 'ya no se ejecutan al primer clic');
-  assert.match(await fuente('components/logistica/Recepcion.jsx'), /titulo: `¿Cerrar el acuse/);
-  assert.match(await fuente('components/logistica/Consolidador.jsx'), /titulo: `¿Descartar el bulto/);
+  assert.match(await fuente('components/logistica/Acuses.jsx'), /titulo: `¿Cerrar el acuse/);
+  assert.match(await fuente('components/logistica/EnvioDetalle.jsx'), /titulo: `¿Descartar el bulto/);
   const notas = await fuente('components/produccion/orden/NotasInternas.jsx');
   assert.match(notas, /¿Cancelar esta nota\?/);
   assert.match(notas, /¿Archivar esta nota\?/);

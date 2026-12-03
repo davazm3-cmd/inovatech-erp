@@ -21,7 +21,8 @@ export const PESTANAS = {
     'destajo', 'rutas', 'historial'],
   // Equipos (SPEC-EQUIPOS, 2026-12-03): sus 7 vistas.
   equipos: ['atender', 'equipos', 'mantenimiento', 'uso', 'historial', 'bloqueos', 'vidautil'],
-  logistica: ['centro', 'flujo', 'consolidador', 'empaque', 'almacen', 'despacho', 'mensajero', 'recepcion', 'custodia', 'caja', 'alertas'],
+  // Logística (SPEC-LOGISTICA, 2026-12-03): sus 10 vistas.
+  logistica: ['tablero', 'envios', 'rutas', 'entregas', 'recolecciones', 'acuses', 'almacen', 'caja', 'custodia', 'alertas'],
   inventarios: ['resumen', 'consumo-pu', 'valor', 'existencias', 'catalogo', 'movimientos', 'recepcion', 'carga-inicial', 'surtido',
     'material', 'diferencias', 'merma', 'reservas', 'recall', 'unidades', 'conteos', 'reorden', 'compras', 'proveedores', 'equipos', 'movil', 'reportes'],
   finanzas: ['resumen', 'flow-economics', 'cxc', 'estados', 'pagos', 'notas', 'cobranza', 'aging', 'nomina', 'rentabilidad', 'inventario', 'compras',
@@ -33,9 +34,11 @@ export const PESTANAS = {
 };
 
 // Claves de pestaña retiradas que siguen llegando por direcciones guardadas, enlaces y avisos: se traducen a la vista nueva
-// (SPEC-EQUIPOS RE-02).
+// (SPEC-EQUIPOS RE-02, SPEC-LOGISTICA RL-02).
 export const CLAVES_ANTERIORES = {
   equipos: { alertas: 'atender', catalogo: 'equipos', ficha: 'equipos', financiero: 'vidautil' },
+  logistica: { centro: 'tablero', flujo: 'tablero', consolidador: 'envios', empaque: 'envios', despacho: 'rutas', mensajero: 'entregas',
+    recepcion: 'recolecciones' },
 };
 export const pestanaVigente = (modulo, pestana) => CLAVES_ANTERIORES[modulo]?.[pestana] ?? pestana;
 

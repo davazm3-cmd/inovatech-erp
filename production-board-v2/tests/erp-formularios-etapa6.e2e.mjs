@@ -23,7 +23,7 @@ import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import pg from 'pg';
 import {chromium, firefox} from 'playwright';
-import {abrirModulo, abrirVistaEquipos, abrirFichaEquipo} from './_modulos.mjs';
+import {abrirModulo, abrirVistaEquipos, abrirFichaEquipo, abrirVistaLogistica} from './_modulos.mjs';
 
 import {BUSCAR_ORDENES} from './_produccion.mjs';
 const env = process.env;
@@ -99,7 +99,7 @@ test('H-50, H-51 y H-107 en Caja: etiquetas conectadas, qué falta, separador de
   try {
     await modulo(page, 'Logística');
     const abrir = page.getByTestId('registrar-efectivo');
-    await irAPestana(() => page.getByTestId('tab-caja').click(), abrir);
+    await irAPestana(() => abrirVistaLogistica(page, 'caja'), abrir);
     await abrir.click();
     const dialogo = page.getByRole('dialog', {name: 'Registrar efectivo recibido'});
     await dialogo.waitFor();
@@ -285,7 +285,7 @@ test('H-112: con la sesión vencida a mitad del formulario se vuelve a entrar en
   const recibo = `H112-${tag}`;
   try {
     await modulo(page, 'Logística');
-    await irAPestana(() => page.getByTestId('tab-caja').click(), page.getByTestId('registrar-efectivo'));
+    await irAPestana(() => abrirVistaLogistica(page, 'caja'), page.getByTestId('registrar-efectivo'));
     await page.getByTestId('registrar-efectivo').click();
     const dialogo = page.getByRole('dialog', {name: 'Registrar efectivo recibido'});
     await opcion(page, dialogo.getByLabel('Cliente'), /./);

@@ -90,6 +90,19 @@ export async function abrirVistaEquipos(page, id) {
   await barra.getByRole('menuitem').and(page.locator(`[data-tab="${id}"]`)).click();
 }
 
+// Logística (rediseño 2026-12-03, BarraLogistica.jsx, SPEC-LOGISTICA RL-01): cuatro vistas en la barra «Vistas de Logística»
+// (tablero, envios, rutas, entregas) y las demás (recolecciones, acuses, almacen, caja, custodia, alertas) en el menú «Más»
+// (data-testid="logistica-mas"). Cada vista lleva data-testid="tab-<clave>".
+const VISTAS_BARRA_LOGISTICA = ['tablero', 'envios', 'rutas', 'entregas'];
+export const barraLogistica = (page) => page.locator('nav[aria-label="Vistas de Logística"]');
+
+export async function abrirVistaLogistica(page, id) {
+  const barra = barraLogistica(page);
+  await barra.waitFor();
+  if (!VISTAS_BARRA_LOGISTICA.includes(id)) await barra.getByTestId('logistica-mas').click();
+  await barra.getByTestId(`tab-${id}`).click();
+}
+
 // Abre la ficha de un equipo (vista «Equipos» › tarjeta «Abrir ficha de CÓDIGO») y, si se pide, uno de sus apartados
 // (Datos, Mantenimiento, Uso, Bloqueos, Historial; role=tab dentro de «Apartados de la ficha»).
 export async function abrirFichaEquipo(page, codigo, apartado) {

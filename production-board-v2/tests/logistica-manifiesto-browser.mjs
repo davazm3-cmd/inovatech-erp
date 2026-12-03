@@ -10,7 +10,7 @@ import {join} from 'node:path';
 import {randomUUID} from 'node:crypto';
 import pg from 'pg';
 import {chromium, firefox} from 'playwright';
-import {abrirModulo} from './_modulos.mjs';
+import {abrirModulo, abrirVistaLogistica} from './_modulos.mjs';
 import {cargarConfig, ownerDb} from '../apps/api/src/config.js';
 
 const config = cargarConfig();
@@ -69,7 +69,7 @@ function clienteApi(context) {
 }
 const ok = (r, status = 200) => { assert.equal(r.status, status, JSON.stringify(r.body)); return r.body; };
 const modulo = (page, name) => abrirModulo(page, name);
-const tab = (page, id) => page.getByTestId(`tab-${id}`).click();
+const tab = (page, id) => abrirVistaLogistica(page, id);
 // Captura opcional (solo con carpeta): espera la animación de entrada de los avisos para que queden legibles.
 const foto = async (page, name) => {
   if (!shots) return;
@@ -146,16 +146,16 @@ try {
 
   const p = L.page;
   await modulo(p, 'Logística');
-  await tab(p, 'despacho');
+  await tab(p, 'rutas');
 
-  paso('1 · Despacho solo ofrece ruta propia: no hay selector de método de entrega');
-  await p.getByPlaceholder('Buscar envío, destino, folio o ruta…').fill(A.code);
+  paso('1 · Rutas solo ofrece ruta propia: no hay selector de método de entrega');
+  await p.getByPlaceholder('Buscar envío, clínica, folio o ruta…').fill(A.code);
   await p.getByTestId(`solicitud-${A.code}`).waitFor();
   await p.getByTestId(`asignar-${A.code}`).waitFor();
   assert.equal(await p.locator('[data-testid^="metodo-"]').count(), 0, 'no debe haber selector de método');
   assert.equal(await p.locator('[data-testid^="paqueteria-"], [data-testid^="guia-"]').count(), 0, 'no debe haber controles de paquetería');
   log('Sin selector de método ni controles de paquetería');
-  await foto(p, '01-despacho');
+  await foto(p, '01-rutas');
 
   paso('2 · Manifiesto del día (CSV)');
   const href = await p.getByTestId('manifiesto-descarga').getAttribute('href');

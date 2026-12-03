@@ -11,7 +11,7 @@ import pg from 'pg';
 import {chromium} from 'playwright';
 import {porDecidir} from '../apps/api/src/dominio/ingreso-neto.js';
 
-import {abrirModulo, tieneModulo} from './_modulos.mjs';
+import {abrirModulo, barraLogistica, tieneModulo} from './_modulos.mjs';
 const env = process.env;
 const DB = env.ERP_DB_NAME || '';
 if (!/^innovatech_erp_local_test_[a-z0-9_]{1,40}$/.test(DB)) throw new Error('Exige ERP_DB_NAME=innovatech_erp_local_test_<caso> (nunca la base de trabajo).');
@@ -605,7 +605,7 @@ test('rentabilidad por orden, valuación de inventario, activos, economía del f
   if (Number(monto) > 0) {
     await pestana(page, 'Pagos y aplicaciones');
     await page.getByTestId('fin-aviso-caja').getByRole('button', {name: /Ir a Caja de Logística/}).click();
-    await page.getByTestId('tab-caja').and(page.locator('[aria-selected="true"]')).waitFor({timeout: 15000});
+    await barraLogistica(page).locator('[aria-current="page"]').filter({hasText: 'Caja'}).waitFor({timeout: 15000});
     await page.getByTestId('caja-en-custodia').waitFor({timeout: 15000});
   }
   assert.deepEqual(errores, []);

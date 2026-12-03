@@ -17,7 +17,7 @@ mkdirSync(capturas, {recursive: true});
 
 // Navegación propia de cada módulo: pestañas con rol tab (Logística, Finanzas, Equipos, Dentistas, Inteligencia), las de
 // Producción (data-tab), las de Inventarios (data-testid inv-tab-*) y las categorías de Configuración.
-const PESTANAS = '[role="tab"], [data-tab], [data-testid^="inv-tab-"], nav[aria-label="Categorías de configuración"] button';
+const PESTANAS = '[role="tab"], [data-tab], [data-testid^="inv-tab-"], nav[aria-label="Categorías de configuración"] button, nav[aria-label="Vistas de Logística"] [data-testid^="tab-"]';
 
 const browser = await chromium.launch();
 const context = await browser.newContext({viewport: {width: 1500, height: 950}, locale: 'es-MX'});
@@ -73,10 +73,11 @@ try {
       lugar = `${modulo} › ${nombres[i]}`;
       const tab = page.locator(PESTANAS).nth(i);
       if (!(await tab.isVisible())) {
-        // Producción y Equipos llevan vistas en su menú «Más» (SPEC-PRODUCCION RP-01, SPEC-EQUIPOS RE-01): se abre el
+        // Producción, Equipos y Logística llevan vistas en su menú «Más» (SPEC-PRODUCCION RP-01, SPEC-EQUIPOS RE-01,
+        // SPEC-LOGISTICA RL-01): se abre el
         // menú del módulo antes de elegirlas.
         const enMas = await tab.evaluate(el => el.getAttribute('role') === 'menuitem').catch(() => false);
-        const mas = page.getByTestId('produccion-mas').or(page.getByTestId('equipos-mas'));
+        const mas = page.getByTestId('produccion-mas').or(page.getByTestId('equipos-mas')).or(page.getByTestId('logistica-mas'));
         if (enMas && (await mas.count())) await mas.first().click({timeout: 5000}).catch(() => {});
         else await tab.scrollIntoViewIfNeeded().catch(() => {});
       }

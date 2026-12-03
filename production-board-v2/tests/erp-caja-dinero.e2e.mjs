@@ -20,7 +20,7 @@ import assert from 'node:assert/strict';
 import {mkdirSync} from 'node:fs';
 import {join} from 'node:path';
 import {chromium, firefox} from 'playwright';
-import {abrirModulo} from './_modulos.mjs';
+import {abrirModulo, abrirVistaLogistica} from './_modulos.mjs';
 import {nuevaApp, cliente, sesion, owner, config, USERS} from '../apps/api/test-erp/helpers.js';
 
 if (!/^302[1-9]$/.test(process.env.ERP_WEB_PORT ?? '')) {
@@ -74,7 +74,7 @@ const toast = (page, text) => page.locator('[data-sonner-toast]').filter({hasTex
 const texto = async (locator) => (await locator.innerText()).replace(/\s+/g, ' ');
 async function irACaja(page) {
   await modulo(page, 'Logística');
-  await page.getByTestId('tab-caja').click();
+  await abrirVistaLogistica(page, 'caja');
 }
 async function irAPagos(page, folio) {
   await abrirModulo(page, 'Finanzas');

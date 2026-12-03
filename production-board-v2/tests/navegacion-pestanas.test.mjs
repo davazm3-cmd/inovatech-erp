@@ -137,10 +137,10 @@ const CASOS = [
   ['direccion', 'logistica', 'caja', true, 'finanzas.leer'],
   ['coordinacion', 'logistica', 'caja', false, 'lee Logística sin caja ni finanzas.leer'],
   ['recepcion_fabrica', 'logistica', 'caja', false, 'lee Logística sin caja ni finanzas.leer'],
-  ['recepcion_fabrica', 'logistica', 'despacho', true, 'lee Logística'],
+  ['recepcion_fabrica', 'logistica', 'rutas', true, 'lee Logística'],
   // LOG-03: el rol «Mensajero» (solo logistica.mensajero) abre Logística sin barra de pestañas y ningún otro módulo.
   ['mensajero', 'logistica', null, true, 'el mensajero abre Logística (su ruta)'],
-  ['mensajero', 'logistica', 'despacho', false, 'sin logistica.leer no abre pestañas'],
+  ['mensajero', 'logistica', 'rutas', false, 'sin logistica.leer no abre pestañas'],
   ['mensajero', 'logistica', 'caja', false, 'el mensajero no custodia la caja'],
   ['mensajero', 'produccion', null, false, 'el mensajero no ve Producción'],
   ['mensajero', 'inventarios', null, false, 'el mensajero no ve Inventarios'],
@@ -377,4 +377,15 @@ test('AUD-66 · cada módulo dibuja «← Órdenes», «← Inicio» o ningún b
   assert.equal(await botonDe('inventarios', P.pagos_costos), 'Inicio');
   // Recepción en la semilla de desarrollo ve Órdenes: «Órdenes» también en Nómina productiva.
   assert.equal(await botonDe('finanzas', P.recepcion_fabrica), 'Órdenes');
+});
+
+// SPEC-LOGISTICA RL-02: las claves viejas de Logística (direcciones guardadas, notificaciones y alertas) llevan a la vista nueva
+// que las sustituye; las que no existen no abren nada.
+test('RL-02 · Logística traduce sus claves anteriores a las vistas vigentes', async () => {
+  const { vistaLogistica } = await vite.ssrLoadModule('/src/components/logistica/LogisticaPage.jsx');
+  const esperado = { centro: 'tablero', flujo: 'tablero', consolidador: 'envios', empaque: 'envios', despacho: 'rutas', mensajero: 'entregas',
+    recepcion: 'recolecciones', caja: 'caja', almacen: 'almacen', custodia: 'custodia', alertas: 'alertas', acuses: 'acuses' };
+  for (const [vieja, nueva] of Object.entries(esperado)) assert.equal(vistaLogistica(vieja), nueva, vieja);
+  assert.equal(vistaLogistica('no-existe'), null);
+  assert.equal(vistaLogistica(null), null);
 });

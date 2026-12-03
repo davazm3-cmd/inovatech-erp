@@ -12,7 +12,7 @@ import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import pg from 'pg';
 import {chromium} from 'playwright';
-import {abrirModulo, abrirVistaEquipos} from './_modulos.mjs';
+import {abrirModulo, abrirVistaEquipos, abrirVistaLogistica} from './_modulos.mjs';
 
 import {abrirVistaProduccion} from './_produccion.mjs';
 const env = process.env;
@@ -91,7 +91,7 @@ test('Logística › Caja: registrar efectivo con la respuesta perdida deja una 
   const {context, page, errores} = await login('logistica');
   try {
     await abrirModulo(page, 'Logística');
-    await page.getByTestId('tab-caja').click();
+    await abrirVistaLogistica(page, 'caja');
     await page.getByTestId('registrar-efectivo').click();
     const dialogo = page.getByRole('dialog');
     const campo = (etiqueta) => dialogo.getByText(etiqueta, {exact: true}).locator('xpath=..').locator('input, textarea, button[role=combobox]').first();

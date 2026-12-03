@@ -14,7 +14,7 @@ import {test, before, after} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {chromium, firefox} from 'playwright';
-import {abrirModulo} from './_modulos.mjs';
+import {abrirModulo, abrirVistaLogistica} from './_modulos.mjs';
 import {abrirVistaProduccion} from './_produccion.mjs';
 import {nuevaApp, cliente, sesion, capturarOrden, aprobarOrden, owner, config} from '../apps/api/test-erp/helpers.js';
 import {clinicaNueva} from '../apps/api/test-erp/vencidos-comun.js';
@@ -160,7 +160,7 @@ test('AUD-103 y AUD-104: Calidad rehace desde su no conformidad una unidad lista
   const log = await login('logistica');
   await log.page.waitForSelector('[data-testid="aviso-entorno"]', {timeout: 30000});
   await abrirModulo(log.page, 'Logística');
-  await log.page.getByTestId('tab-custodia').click();
+  await abrirVistaLogistica(log.page, 'custodia');
   await log.page.getByTestId('custodia-buscar').fill(O.bulto.folio);
   const cadena = log.page.getByTestId(`cadena-${O.bulto.folio}`);
   await cadena.waitFor({timeout: 20000});

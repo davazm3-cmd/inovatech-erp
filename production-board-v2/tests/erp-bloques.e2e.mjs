@@ -550,7 +550,7 @@ test('G · ventana preferida: al crear un envío, Logística propone la franja d
   assert.equal(despacho.ventana_preferida, 'am');
   const abrirCrear = async () => {
     await abrirModulo(log.page, 'Logística');
-    await log.page.getByTestId('tab-consolidador').click();
+    await log.page.getByTestId('tab-envios').click();
     const crear = log.page.locator('[data-testid^="crear-envio-"]').first();
     await crear.waitFor({timeout: 20000});
     await crear.click();
