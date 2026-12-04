@@ -12,7 +12,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import pg from 'pg';
 import {chromium} from 'playwright';
-import {abrirModulo, abrirVistaLogistica, tieneModulo} from './_modulos.mjs';
+import {abrirModulo, abrirVistaLogistica, esperarEmergenteListo, tieneModulo} from './_modulos.mjs';
 import {cargarConfig, ownerDb} from '../apps/api/src/config.js';
 
 const config = cargarConfig();
@@ -74,7 +74,8 @@ try {
   // Resumen (ventana emergente): cifras de la operación; «Por armar envío» sustituye a «Por consolidar».
   await p.getByTestId('abrir-resumen-logistica').click();
   await p.getByTestId('resumen-logistica').getByText('Por armar envío').waitFor();
-  await p.getByTestId('resumen-logistica').press('Escape');
+  await esperarEmergenteListo(p, 'resumen-logistica');
+  await p.keyboard.press('Escape');
   await p.getByTestId('resumen-logistica').waitFor({state: 'hidden'});
   const folio = (await q1("SELECT folio FROM order_admin WHERE order_id=(SELECT pu.order_id FROM production_units pu WHERE pu.status='lista' AND NOT EXISTS(SELECT 1 FROM logistics_shipment_units su WHERE su.unit_id=pu.id AND su.removed_at IS NULL) ORDER BY pu.unit_number LIMIT 1)")).folio;
   log('orden candidata', folio);
@@ -152,7 +153,8 @@ try {
   await filaDesp.getByText(ruta.code).waitFor();
   await p.getByTestId('abrir-resumen-logistica').click();
   await p.getByTestId('resumen-logistica').getByText('En camino').waitFor();
-  await p.getByTestId('resumen-logistica').press('Escape');
+  await esperarEmergenteListo(p, 'resumen-logistica');
+  await p.keyboard.press('Escape');
   log('Acuses: el seguimiento muestra', despacho.code, 'en ruta con', ruta.code);
   await foto(p, '04b-acuses-en-ruta');
   await tab(p, 'entregas');

@@ -250,3 +250,13 @@ export async function abrirFichaEquipo(page, codigo, apartado) {
   await page.getByRole('button', {name: `Abrir ficha de ${codigo}`}).click();
   if (apartado) await page.getByRole('tablist', {name: 'Apartados de la ficha'}).getByRole('tab', {name: apartado, exact: true}).click();
 }
+
+// Ventana emergente de Radix (Popover) lista para el teclado: tiene el foco y terminó su animación de apertura. En los primeros
+// 10–20 ms tras montarse, Radix todavía no la registra como la capa de arriba e ignora Escape (medido 2026-12-04: 4 de 12
+// aperturas con Escape inmediato no cerraban; 0 de 20 esperando esto). Una persona no alcanza esa ventana; la prueba sí.
+export async function esperarEmergenteListo(page, testId) {
+  await page.waitForFunction((id) => {
+    const el = document.querySelector(`[data-testid="${id}"]`);
+    return el?.contains(document.activeElement) && el.getAnimations({subtree: true}).every((a) => a.playState === 'finished');
+  }, testId);
+}
