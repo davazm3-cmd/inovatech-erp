@@ -35,7 +35,7 @@ import {almacenPredeterminado} from '../almacen.js';
 import {SALDOS_CTE, bloquearCuenta, avanzarCuenta, comprobarSaldos} from '../dominio/finanzas.js';
 import {porDecidir} from '../dominio/ingreso-neto.js';
 import {crearCacheLectura,frescuraDeLista,congelarLectura} from '../dominio/salud-cache.js';
-import {autorReciente} from '../dominio/marca-autor.js';
+import {opcionesLista} from '../dominio/marca-autor.js';
 import {crearTrazaFases} from '../dominio/p7-phase-trace.js';
 
 // Órdenes en el tablero (personal del laboratorio, alcance laboratorio). La captura sigue en /ordenes (contrato v2,
@@ -382,7 +382,7 @@ export async function registrar({app, pool, config}) {
       try {
       // LIS-30: `calculado_en` es la hora de la instantánea del corte (hasta 30 s antes; exacta para quien acaba de escribir).
       const meta={};
-      const compact=await corteCompartido(c,auth,q,trace,{foto:!autorReciente(config,auth.user_id),meta});
+      const compact=await corteCompartido(c,auth,q,trace,{...opcionesLista(config,auth.user_id),meta});
       const calculado_en=meta.calculado_en??new Date().toISOString();
       trace?.mark('resolver_corte');
       let cut;

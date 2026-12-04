@@ -12,7 +12,7 @@ import {anotar, moverCustodia, reponerNecesidad, diferenciaPorExcedente, consumo
 import {excesoDeConsumo, motivoDeExceso, constanciaDeCobertura} from '../../dominio/diferencias.js';
 import {degradarReservas} from '../../dominio/reservas.js';
 import {crearCacheLectura,frescuraDeLista,congelarLectura} from '../../dominio/salud-cache.js';
-import {autorReciente} from '../../dominio/marca-autor.js';
+import {opcionesLista} from '../../dominio/marca-autor.js';
 import {crearTrazaFases} from '../../dominio/p7-phase-trace.js';
 import {unidadesConsumoSql} from '../../dominio/consumo-unidades.js';
 import {guardarConsulta,paginaConsulta} from '../../consultas-lectura.js';
@@ -608,7 +608,7 @@ export function registrarOperaciones({read, command, config, app}) {
       try {
       // LIS-30: `calculado_en` es la hora de la instantánea de la foto (hasta 30 s antes; exacta para su autor).
       const meta={};
-      const data=await consumoPorUP(c,auth,body,trace,{foto:!autorReciente(config,auth.user_id),meta});
+      const data=await consumoPorUP(c,auth,body,trace,{...opcionesLista(config,auth.user_id),meta});
       const calculado_en=meta.calculado_en??new Date().toISOString();
       trace?.mark('resolver_corte');
       const cut=await guardarConsulta(c,config,auth,'consumo-up',body,data.paginado);
