@@ -1,3 +1,4 @@
+import { SEDES_ACTIVAS } from '@/lib/sedes';
 import { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { MapPin, Plus } from 'lucide-react';
@@ -23,7 +24,7 @@ const nulo = (t) => (t.trim() ? t.trim() : null);
 const ALMACENES = '/inventario/almacenes?estado=todos';
 const CAMPOS_ALMACEN = [
   { k: 'name', f: 'name', label: 'Nombre' }, { k: 'kind', f: 'kind', label: 'Tipo', fmt: (v) => TIPOS[v] ?? v },
-  { k: 'site_id', f: 'site_id', label: 'Sede', fmt: (_, a) => a.site_name ?? 'Sin sede' },
+  ...(SEDES_ACTIVAS ? [{ k: 'site_id', f: 'site_id', label: 'Sede', fmt: (_, a) => a.site_name ?? 'Sin sede' }] : []),
   { k: 'address', f: 'address', label: 'Dirección' }, { k: 'description', f: 'description', label: 'Descripción' },
   { k: 'active', label: 'Estado', fmt: (v) => (v ? 'activo' : 'inactivo') },
 ];
@@ -75,13 +76,15 @@ function AlmacenDialog({ almacen, kinds, sedes, onClose }) {
               {kinds.map((k) => <option key={k} value={k}>{TIPOS[k] ?? k}</option>)}
             </NativeSelect>
           </Campo>
-          <Campo label="Sede" htmlFor="alm-sede" hint={sedes ? undefined : 'Tu perfil no consulta las sedes: se conserva la actual.'}>
-            <NativeSelect id="alm-sede" value={form.site_id} onChange={set('site_id')} disabled={!sedes}>
-              <option value="">Sin sede</option>
-              {(sedes ?? []).filter((s) => s.active).map((s) => <option key={s.id} value={s.id}>{s.display_name}</option>)}
-              {sedeActual && <option value={sedeActual.id}>{sedeActual.display_name}</option>}
-            </NativeSelect>
-          </Campo>
+          {SEDES_ACTIVAS && (
+            <Campo label="Sede" htmlFor="alm-sede" hint={sedes ? undefined : 'Tu perfil no consulta las sedes: se conserva la actual.'}>
+              <NativeSelect id="alm-sede" value={form.site_id} onChange={set('site_id')} disabled={!sedes}>
+                <option value="">Sin sede</option>
+                {(sedes ?? []).filter((s) => s.active).map((s) => <option key={s.id} value={s.id}>{s.display_name}</option>)}
+                {sedeActual && <option value={sedeActual.id}>{sedeActual.display_name}</option>}
+              </NativeSelect>
+            </Campo>
+          )}
         </div>
         <Campo label="Dirección (opcional)" htmlFor="alm-dir"><Input id="alm-dir" value={form.address} onChange={set('address')} maxLength={300} className="h-8 text-xs" /></Campo>
         <Campo label="Descripción (opcional)" htmlFor="alm-desc">
@@ -121,7 +124,7 @@ function EstadoDialog({ almacen, onClose }) {
           <DialogDescription className="text-xs">
             {activar
               ? `«${almacen.name}» volverá a recibir existencias.`
-              : `«${almacen.name}» dejará de ofrecerse. El servidor lo rechaza si tiene existencia, reservas o compras abiertas, o si es el almacén predeterminado.`}
+              : `«${almacen.name}» dejará de ofrecerse. No se puede desactivar si tiene existencia, reservas o compras abiertas, o si es el almacén predeterminado.`}
           </DialogDescription>
         </DialogHeader>
         {error && <Aviso tono="rojo" role="alert">{error}</Aviso>}
@@ -261,7 +264,7 @@ export function AlmacenesView() {
   const puedeEditar = can('inventario.configurar', 'configuracion.gestionar');
   const [inactivos, setInactivos] = useState(false);
   const query = useApiQuery(`/inventario/almacenes?estado=${inactivos ? 'todos' : 'activos'}`);
-  const sedes = useApiQuery(can('configuracion.leer') ? '/configuracion/sedes' : null);
+  const sedes = useApiQuery(SEDES_ACTIVAS && can('configuracion.leer') ? '/configuracion/sedes' : null);
   useRecargaAlCambiar(query.reload);
   const [dialogo, setDialogo] = useState(null);
   return (
@@ -296,7 +299,7 @@ export function AlmacenesView() {
                 </div>
               ) },
               { key: 'kind', label: 'Tipo', render: (r) => <span className="text-foreground/80">{r.kind ? TIPOS[r.kind] ?? r.kind : 'Sin perfil'}</span> },
-              { key: 'site', label: 'Sede', render: (r) => <span className="text-muted-foreground">{r.site_name ?? '—'}</span> },
+              ...(SEDES_ACTIVAS ? [{ key: 'site', label: 'Sede', render: (r) => <span className="text-muted-foreground">{r.site_name ?? '—'}</span> }] : []),
               { key: 'existencia', label: 'Existencia', render: (r) => (
                 <div className="text-muted-foreground">
                   <p>{r.skus} artículos · {r.positions} lotes</p>

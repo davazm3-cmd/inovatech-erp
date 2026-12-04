@@ -542,7 +542,7 @@
     {
       "id": "S-04",
       "reglas": "R-94 · DP24",
-      "que_prueba": "Diente ausente con corona se bloquea (variante de CASO-010; LABDEN cobraba 3,300, sonda S3)",
+      "que_prueba": "Diente ausente con corona se bloquea (variante de CASO-010, sonda S3)",
       "esperado": {
         "bloqueo": "ESTADO_IMPOSIBLE"
       },
@@ -932,7 +932,7 @@
     {
       "id": "S-33",
       "reglas": "§7.5 · H-24",
-      "que_prueba": "«Ambas» sin base inferior se bloquea: cada prótesis lleva sus datos (CASO-063 sin base inferior; LABDEN copiaba la superior, sonda S7)",
+      "que_prueba": "«Ambas» sin base inferior se bloquea: cada prótesis lleva sus datos (CASO-063 sin base inferior, sonda S7)",
       "esperado": {
         "bloqueo": "FALTA_BASE"
       },

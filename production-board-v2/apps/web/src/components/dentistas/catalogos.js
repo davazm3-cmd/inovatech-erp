@@ -124,3 +124,6 @@ export const TIPO_CLIENTE = { clinic: 'Clínica', independent_dentist: 'Doctor i
 // El técnico con laboratorio propio es un dentista más (David, 2026-11-27; migración 232): no hay tipo aparte.
 
 export const NOTA_GOBIERNO = 'Dentistas gobierna identidad comercial, relación, preferencias e historial visible. Finanzas gobierna saldos, pagos, crédito y estados de cuenta; Órdenes gobierna la creación y detalle operativo; Producción gobierna el avance productivo. Los importes son de lectura y solo se muestran con permiso de economía.';
+
+// Evento que emite el módulo tras un cambio confirmado por el servidor (alta, edición, notas…): el Resumen vuelve a leer.
+export const EVENTO_CAMBIO = 'dentistas:cambio';

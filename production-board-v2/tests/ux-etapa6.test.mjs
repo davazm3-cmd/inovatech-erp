@@ -144,7 +144,8 @@ test('H-107: Dialog y Sheet anuncian «Cerrar» y devuelven el foco (sin «Close
 });
 
 test('H-52: los cajones propios usan el cajón de Radix y el detalle de Inteligencia se desmonta al cerrarse', async () => {
-  for (const archivo of ['dentistas/FichaDoctor.jsx', 'dentistas/FichaClinica.jsx', 'dentistas/EstadoCuenta.jsx', 'dentistas/PortalClinica.jsx', 'inteligencia/shared.jsx']) {
+  // dentistas/EstadoCuenta.jsx salió del módulo (SPEC-DENTISTAS D-D2): el estado de cuenta vive en Finanzas.
+  for (const archivo of ['dentistas/FichaDoctor.jsx', 'dentistas/FichaClinica.jsx', 'dentistas/PortalClinica.jsx', 'inteligencia/shared.jsx']) {
     const src = await fuente(`components/${archivo}`);
     assert.match(src, /<Cajon /, archivo);
     assert.doesNotMatch(src, /role="dialog"/, `${archivo}: ya no es un <div role="dialog"> propio`);
@@ -165,7 +166,7 @@ test('H-104: data/nomina.js solo conserva lo importado y FinanzasPage ya no pasa
 });
 
 test('H-103: «Solicitar» refacción usa la solicitud real y no dice que Compras no está integrado', async () => {
-  const src = await fuente('components/inventarios/EquiposMantenimiento.jsx');
+  const src = await fuente('components/inventarios/RefaccionesEquipos.jsx');
   assert.doesNotMatch(src, /no integrado/);
   assert.match(src, /SolicitarRepuestoDialog/);
   assert.match(src, /inventario\.comprar/);
@@ -175,12 +176,12 @@ test('H-103: «Solicitar» refacción usa la solicitud real y no dice que Compra
 test('H-110: sin jerga en inglés, sin códigos internos en avisos y con el nombre correcto', async () => {
   const sinTexto = [
     ['components/logistica/Caja.jsx', />Handoff</], ['components/inteligencia/shared.jsx', /Drill-down/],
-    ['components/finanzas/FinanzasPage.jsx', /label: 'Aging/], ['components/inteligencia/Finanzas.jsx', /title="Aging|› Aging por vencimiento\)/], ['components/finanzas/Resumen.jsx', />Aging/],
+    ['components/finanzas/FinanzasPage.jsx', /label: 'Aging/], ['components/inteligencia/Areas.jsx', /Aging/], ['components/finanzas/ResumenFinanzas.jsx', />Aging/],
     ['components/finanzas/Pagos.jsx', /409 SALDO_CAMBIO/], ['components/finanzas/ComprasCxP.jsx', /409 SALDO_CAMBIO/],
     ['lib/api.js', /servidor local/], ['pages/OrdenesCapturaPage.jsx', /Innovatech/], ['components/ordenes/OrdenesAutorizadas.jsx', /Innovatech/], ['pages/CuarentenaPage.jsx', /Innovatech/], ['pages/RecepcionLocalPage.jsx', /Innovatech/],
   ];
   for (const [archivo, re] of sinTexto) assert.doesNotMatch(await fuente(archivo), re, archivo);
-  for (const archivo of ['lib/useApi.js', 'components/equipos/datos.jsx', 'components/equipos/dialogos.jsx', 'components/logistica/shared.jsx', 'components/logistica/Mensajero.jsx',
+  for (const archivo of ['lib/useApi.js', 'components/equipos/datos.jsx', 'components/equipos/dialogos.jsx', 'components/logistica/shared.jsx', 'components/logistica/Entregas.jsx',
     'components/inventarios/useInventario.js', 'components/finanzas/Pagos.jsx', 'components/finanzas/ComprasCxP.jsx', 'components/finanzas/useComando.js', 'components/destajo/EvidenciaDialog.jsx']) {
     assert.doesNotMatch(await fuente(archivo), /description: (e|error)\.code/, `${archivo}: el aviso no muestra el código`);
   }
@@ -267,12 +268,12 @@ test('H-112: Recepción y Surtido reintentan con el token de la sesión vigente,
 });
 
 test('H-116: publicar y cerrar ruta, cerrar acuse, descartar bulto y cancelar o archivar nota piden confirmación', async () => {
-  const despacho = await fuente('components/logistica/Despacho.jsx');
+  const despacho = await fuente('components/logistica/Rutas.jsx');
   assert.match(despacho, /titulo: `¿Publicar la ruta/);
   assert.match(despacho, /titulo: `¿Cerrar la ruta/);
   assert.doesNotMatch(despacho, /onClick=\{\(\) => ejecutar\(`\/logistica\/rutas\/\$\{rutaSel\.id\}\/(publicacion|cierre)`/, 'ya no se ejecutan al primer clic');
-  assert.match(await fuente('components/logistica/Recepcion.jsx'), /titulo: `¿Cerrar el acuse/);
-  assert.match(await fuente('components/logistica/Consolidador.jsx'), /titulo: `¿Descartar el bulto/);
+  assert.match(await fuente('components/logistica/Acuses.jsx'), /titulo: `¿Cerrar el acuse/);
+  assert.match(await fuente('components/logistica/EnvioDetalle.jsx'), /titulo: `¿Descartar el bulto/);
   const notas = await fuente('components/produccion/orden/NotasInternas.jsx');
   assert.match(notas, /¿Cancelar esta nota\?/);
   assert.match(notas, /¿Archivar esta nota\?/);

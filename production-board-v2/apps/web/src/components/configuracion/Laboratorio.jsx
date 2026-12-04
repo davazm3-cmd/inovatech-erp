@@ -1,3 +1,4 @@
+import { SEDES_ACTIVAS } from '@/lib/sedes';
 import { useCallback, useState } from 'react';
 import { toast } from 'sonner';
 import { Plus, Search } from 'lucide-react';
@@ -171,12 +172,14 @@ function PersonaDialog({ persona, opciones, onClose, onDone }) {
           )}
           <Campo label="Nombre" htmlFor="per-nombre"><Input id="per-nombre" value={form.display_name} onChange={set('display_name')} maxLength={160} className="h-8 text-xs" /></Campo>
           <Campo label="Puesto" htmlFor="per-puesto"><Input id="per-puesto" value={form.position} onChange={set('position')} maxLength={120} className="h-8 text-xs" /></Campo>
-          <Campo label="Sede" htmlFor="per-sede">
-            <NativeSelect id="per-sede" value={form.site_id} onChange={set('site_id')}>
-              <option value="">Sin sede</option>
-              {sedes.map((s) => <option key={s.id} value={s.id}>{s.display_name}{s.active ? '' : ' (baja)'}</option>)}
-            </NativeSelect>
-          </Campo>
+          {SEDES_ACTIVAS && (
+            <Campo label="Sede" htmlFor="per-sede">
+              <NativeSelect id="per-sede" value={form.site_id} onChange={set('site_id')}>
+                <option value="">Sin sede</option>
+                {sedes.map((s) => <option key={s.id} value={s.id}>{s.display_name}{s.active ? '' : ' (baja)'}</option>)}
+              </NativeSelect>
+            </Campo>
+          )}
           <Campo label="Teléfono" htmlFor="per-tel"><Input id="per-tel" value={form.phone} onChange={set('phone')} maxLength={40} className="h-8 text-xs" /></Campo>
           <Campo label="Correo" htmlFor="per-correo" error={errores.email}><Input id="per-correo" value={form.email} onChange={set('email')} maxLength={200} className="h-8 text-xs" /></Campo>
           <Campo label="Cuenta de acceso vinculada" htmlFor="per-usuario" className="sm:col-span-2" hint="Opcional. Una cuenta solo puede vincularse a una persona.">
@@ -303,7 +306,7 @@ export function PersonalView() {
               rows={data.items}
               columns={[
                 { key: 'code', label: 'Código', render: (r) => <span className="font-mono text-[11px] text-muted-foreground">{r.employee_code}</span> },
-                { key: 'nombre', label: 'Persona', render: (r) => (<div><p className="font-medium text-foreground">{r.display_name}</p><p className="text-[11px] text-muted-foreground">{r.position || 'Sin puesto'}{r.site_name ? ` · ${r.site_name}` : ''}</p></div>) },
+                { key: 'nombre', label: 'Persona', render: (r) => (<div><p className="font-medium text-foreground">{r.display_name}</p><p className="text-[11px] text-muted-foreground">{r.position || 'Sin puesto'}{SEDES_ACTIVAS && r.site_name ? ` · ${r.site_name}` : ''}</p></div>) },
                 { key: 'roles', label: 'Roles operativos', render: (r) => <span className="text-foreground/80">{r.operational_roles.map((x) => ROLES_OPERATIVOS[x] ?? x).join(', ') || '—'}</span> },
                 { key: 'esp', label: 'Especialidades', render: (r) => <span className="text-muted-foreground">{r.specialties.map((x) => ESPECIALIDADES[x] ?? x).join(', ') || '—'}</span> },
                 { key: 'cuenta', label: 'Cuenta', render: (r) => <span className="text-[11px] text-muted-foreground">{r.user_display_name || 'Sin cuenta'}</span> },

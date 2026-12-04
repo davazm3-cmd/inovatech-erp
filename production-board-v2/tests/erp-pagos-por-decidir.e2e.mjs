@@ -1,5 +1,5 @@
 // AUD-94, AUD-84 y AUD-83 en el navegador (perfil erp), con las cifras del servidor:
-//  · AUD-94: en Finanzas › Pagos y aplicaciones › Registrar pago, el cargo por decidir sigue en la lista, marcado «por decidir»;
+//  · AUD-94: en Finanzas › Pagos › Pagos › Registrar pago, el cargo por decidir sigue en la lista, marcado «por decidir»;
 //    «Distribuir automáticamente» no le propone importe (lo propone al siguiente por vencimiento), se le puede aplicar a mano y,
 //    tras «se cobra», entra a la propuesta normal por su vencimiento;
 //  · AUD-84: con un pago después de la decisión, «Revertir decisión» se ve deshabilitado con «Ya tiene pagos o notas después de la
@@ -20,7 +20,7 @@ import {join} from 'node:path';
 import {chromium, firefox} from 'playwright';
 import {nuevaApp, cliente, sesion, capturarOrden, aprobarOrden, owner, config} from '../apps/api/test-erp/helpers.js';
 
-import {abrirModulo} from './_modulos.mjs';
+import {abrirModulo, abrirVistaFinanzas, barraFinanzas, abrirVistaInteligencia, esperarVistaInteligencia} from './_modulos.mjs';
 if (!/^302[1-9]$/.test(process.env.ERP_WEB_PORT ?? '')) {
   throw new Error('Esta suite escribe datos: exige ERP_WEB_PORT 3021–3029 (la web del arnés aislado); 3020 es la aplicación de trabajo.');
 }
@@ -111,11 +111,11 @@ const api = (page, url) => page.evaluate(async (u) => (await fetch(`/api/v1${u}`
 const texto = async (locator) => (await locator.innerText()).replace(/\s+/g, ' ');
 async function irAFinanzas(page) {
   await abrirModulo(page, 'Finanzas');
-  await page.waitForSelector('[data-testid="fin-facultades"]', {timeout: 15000});
+  await barraFinanzas(page).waitFor({timeout: 15000});
 }
 // «Registrar pago» para CLN-008 con un monto: la vista previa de aplicación con sus cargos abiertos.
 async function registrarPago(page, monto) {
-  await page.getByRole('tab', {name: /Pagos y aplicaciones/}).first().click();
+  await abrirVistaFinanzas(page, 'pagos', 'pagos');
   await page.getByRole('button', {name: 'Registrar pago'}).click();
   await page.getByRole('combobox', {name: 'Cliente del pago'}).click();
   await page.getByRole('option', {name: /CLN-008/}).first().click();
@@ -131,7 +131,7 @@ async function primeroDeLaPropuesta(page, customerId) {
   return {cargos, primero: cargos.find(x => !x.por_decidir)};
 }
 async function cargoEnCuentas(page, folio, estado) {
-  await page.getByRole('tab', {name: /Cuentas por cobrar/}).first().click();
+  await abrirVistaFinanzas(page, 'cxc', 'por-cliente');
   await page.getByLabel('Estado del cargo').click();
   await page.getByRole('option', {name: estado, exact: true}).click();
   await page.getByLabel('Buscar en cuentas por cobrar').fill(folio);
@@ -187,13 +187,13 @@ test('AUD-94: «Distribuir automáticamente» no propone importe al cargo por de
   await context.close();
 });
 
-test('AUD-84: con un pago después de la decisión, «Revertir decisión» se ve deshabilitado y lo dice (Aging y Cuentas por cobrar)', async () => {
+test('AUD-84: con un pago después de la decisión, «Revertir decisión» se ve deshabilitado y lo dice (solo en Antigüedad)', async () => {
   const {context, page, errores} = await login('finanzas');
   const a = await api(page, '/finanzas/aging');
   assert.equal(a.se_cobra.items.find(x => x.id === conPago.id)?.revertible, false, 'el servidor: no revertible');
   assert.equal(a.se_cobra.items.find(x => x.id === conNota.id)?.revertible, false);
   await irAFinanzas(page);
-  await page.getByRole('tab', {name: /Antigüedad de saldos/}).first().click();
+  await abrirVistaFinanzas(page, 'aging');
   const linea = page.getByTestId(`fin-se-cobra-${conPago.orden}`);
   await linea.waitFor({timeout: 20000});
   const boton = linea.getByRole('button', {name: `Revertir la decisión de ${conPago.orden}`});
@@ -201,8 +201,8 @@ test('AUD-84: con un pago después de la decisión, «Revertir decisión» se ve
   assert.ok((await texto(linea)).includes(TEXTO_NO_REVERTIBLE), await texto(linea));
   await captura(page, '3-aging-revertir-deshabilitado');
   const cargo = await cargoEnCuentas(page, conPago.folio, 'Con saldo (abiertos)');
-  assert.equal(await cargo.getByRole('button', {name: `Revertir la decisión de ${conPago.orden}`}).isDisabled(), true, 'deshabilitado en Cuentas por cobrar');
-  assert.ok((await texto(cargo)).includes(TEXTO_NO_REVERTIBLE), await texto(cargo));
+  // RF-50: Cuentas por cobrar ya no ofrece «Revertir»; la regla vive solo en Antigüedad (arriba).
+  assert.equal(await cargo.getByRole('button', {name: `Revertir la decisión de ${conPago.orden}`}).count(), 0, 'sin «Revertir» en Cuentas por cobrar');
   await captura(page, '4-cuentas-revertir-deshabilitado');
   // El servidor también lo rechaza (409), sin escribir.
   const r = await page.evaluate(async ({id, rev}) => {
@@ -222,7 +222,7 @@ test('AUD-83: la nota de crédito posterior a la decisión se ve dentro de «can
   const sc = rent.canceladas_se_cobra;
   assert.ok(sc.notas_credito >= 1, 'el servidor cuenta la nota posterior');
   await irAFinanzas(page);
-  await page.getByRole('tab', {name: /Rentabilidad por orden/}).first().click();
+  await abrirVistaFinanzas(page, 'rentabilidad', 'por-orden');
   const linea = page.getByTestId('rent-se-cobra');
   await linea.waitFor({timeout: 20000});
   const t = await texto(linea);
@@ -235,13 +235,15 @@ test('AUD-83: la nota de crédito posterior a la decisión se ve dentro de «can
   const def = (await api(page, '/inteligencia/resumen')).periodo_default;
   const bi = await api(page, `/inteligencia/rentabilidad?periodo=${def}`);
   await abrirModulo(page, 'Inteligencia de Negocios');
-  await page.getByRole('tab', {name: 'Rentabilidad', exact: true}).click();
+  await abrirVistaInteligencia(page, 'rentabilidad');
+  await esperarVistaInteligencia(page, 'rentabilidad');
   const recuadro = page.locator('[data-seccion="canceladas-se-cobra"]');
   await recuadro.waitFor({timeout: 20000});
   const tr = await texto(recuadro);
   assert.ok(tr.includes(`${bi.canceladas_se_cobra.notas_credito} nota(s) de crédito posteriores`) && tr.includes(dinero(bi.canceladas_se_cobra.importe)), tr);
-  // El renglón «cancelada · se cobra» por sede dice que también lleva lo acreditado y los pagos revertidos después de la decisión.
-  const sede = bi.por_sede.find(f => f.id === 'cancelada_se_cobra');
+  // El renglón «cancelada · se cobra» por línea dice que también lleva lo acreditado y los pagos revertidos después de la decisión.
+  const sede = bi.por_linea.find(f => f.id === 'cancelada_se_cobra');
+  assert.ok(Number.isInteger(sede.decisiones) && sede.decisiones > 0, 'por_linea: el renglón «cancelada · se cobra» trae el conteo de movimientos');
   const renglon = page.locator('[data-dimension="cancelada_se_cobra"]').first();
   const tsede = await texto(renglon);
   assert.ok(tsede.includes(`${sede.decisiones} movimiento(s)`) && tsede.includes('lo acreditado después de la decisión, más los pagos revertidos después')

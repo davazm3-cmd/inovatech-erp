@@ -23,7 +23,7 @@ async function ajustar(scope, cambios, motivo) {
 
 test('sesión: nombre del laboratorio e identidad visual configurados (cualquier usuario, sin importes); un cambio se refleja en la siguiente lectura', async () => {
   let s = (await http.get(S.tecnico, '/api/v1/session')).body;
-  assert.equal(s.laboratory_name, 'LAB INOVATECH · ensayo sintético');
+  assert.equal(s.laboratory_name, 'Mancilla InovvaTech · ensayo sintético');
   assert.deepEqual(s.branding, {color_primario: '#1a73e8', color_secundario: '#0f4c81', fuente: 'inter'});
   const antesGeneral = await ajustar('laboratorio.general', {nombre: 'Laboratorio de prueba · SINTÉTICO'}, 'Prueba: nombre en la cabecera');
   const antesMarca = await ajustar('identidad.marca', {color_primario: '#aa3300', fuente: 'system'}, 'Prueba: identidad visual');

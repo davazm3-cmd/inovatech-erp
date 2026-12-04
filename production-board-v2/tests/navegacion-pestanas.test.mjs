@@ -80,7 +80,7 @@ test('Administración (de fábrica) tiene todos los permisos menos accesos, dife
 
 // [perfil, módulo, pestaña (null = el módulo), ¿la abre?, por qué]. Cada punto con su caso positivo y su caso negativo.
 const CASOS = [
-  // Inteligencia › Inventario/Compras y Finanzas › Compras y CxP llevan a Inventarios › Compras y › Valor.
+  // Inteligencia › Áreas y Finanzas › Compras y CxP llevan a Inventarios › Compras y › Valor.
   ['direccion', 'inventarios', 'compras', true, 'respuesta 42: Dirección tiene los permisos de Administración (compra), sin costos'],
   ['direccion', 'inventarios', 'valor', false, 'sin «Pagos y costos» no abre Valor'],
   ['direccion', 'inventarios', 'reorden', true, 'consulta el inventario'],
@@ -93,7 +93,8 @@ const CASOS = [
   ['coordinacion', 'inventarios', 'valor', false, 'sin costos'],
   ['coordinacion', 'inventarios', 'consumo-pu', true, 'consulta el inventario'],
   ['pagos_costos', 'inventarios', 'compras', true, 'AUD-21: «Pagos y costos» entra a Inventarios por Compras'],
-  ['pagos_costos', 'inventarios', 'valor', false, 'AUD-21: sin inventario.leer no abre Valor'],
+  ['pagos_costos', 'inventarios', 'valor', true, 'SPEC-FINANZAS D-F5: sin inventario.leer abre Valor (salió de Finanzas), no el resto del inventario'],
+  ['pagos_costos', 'inventarios', 'existencias', false, 'AUD-21: sin inventario.leer no abre el resto de Inventarios'],
   ['pagos_costos', 'inventarios', 'consumo-pu', false, 'AUD-54: sin inventario.leer'],
   ['finanzas', 'inventarios', 'compras', false, 'Finanzas consulta el inventario, pero no compra'],
   ['finanzas', 'inventarios', 'reorden', true, 'consulta el inventario'],
@@ -104,13 +105,11 @@ const CASOS = [
   ['administracion', 'inventarios', 'valor', false, 'DEC-5: Administración no tiene «Pagos y costos»'],
   // Finanzas: Nómina productiva, valuación, Activos y reposición y las pestañas de finanzas.leer.
   ['pagos_costos', 'finanzas', 'nomina', true, 'DEC-5'],
-  ['pagos_costos', 'finanzas', 'inventario', true, 'DEC-5: la valuación'],
   ['pagos_costos', 'finanzas', 'resumen', false, 'sin finanzas.leer'],
   ['pagos_costos', 'finanzas', 'activos', false, 'sin finanzas.leer ni Equipos'],
   ['pagos_equipos', 'finanzas', 'activos', false, 'lee Equipos, pero Activos exige además finanzas.leer'],
   ['finanzas', 'finanzas', 'activos', true, 'finanzas.leer y lee Equipos'],
   ['finanzas', 'finanzas', 'nomina', false, 'Nómina es de «Pagos y costos»'],
-  ['finanzas', 'finanzas', 'inventario', false, 'la valuación exige el permiso de costos'],
   ['direccion', 'finanzas', 'compras', true, 'finanzas.leer'],
   ['direccion', 'finanzas', 'nomina', false, 'sin «Pagos y costos»'],
   ['direccion_pagos', 'finanzas', 'nomina', true, 'con «Pagos y costos»'],
@@ -137,10 +136,10 @@ const CASOS = [
   ['direccion', 'logistica', 'caja', true, 'finanzas.leer'],
   ['coordinacion', 'logistica', 'caja', false, 'lee Logística sin caja ni finanzas.leer'],
   ['recepcion_fabrica', 'logistica', 'caja', false, 'lee Logística sin caja ni finanzas.leer'],
-  ['recepcion_fabrica', 'logistica', 'despacho', true, 'lee Logística'],
+  ['recepcion_fabrica', 'logistica', 'rutas', true, 'lee Logística'],
   // LOG-03: el rol «Mensajero» (solo logistica.mensajero) abre Logística sin barra de pestañas y ningún otro módulo.
   ['mensajero', 'logistica', null, true, 'el mensajero abre Logística (su ruta)'],
-  ['mensajero', 'logistica', 'despacho', false, 'sin logistica.leer no abre pestañas'],
+  ['mensajero', 'logistica', 'rutas', false, 'sin logistica.leer no abre pestañas'],
   ['mensajero', 'logistica', 'caja', false, 'el mensajero no custodia la caja'],
   ['mensajero', 'produccion', null, false, 'el mensajero no ve Producción'],
   ['mensajero', 'inventarios', null, false, 'el mensajero no ve Inventarios'],
@@ -194,7 +193,8 @@ async function pestanasDe(ruta) {
 }
 const PAGINAS = {
   finanzas: { ruta: 'components/finanzas/FinanzasPage.jsx', ids: /data-tab="([^"]+)"/g },
-  inventarios: { ruta: 'components/inventarios/InventariosPage.jsx', ids: /data-testid="inv-tab-([^"]+)"/g },
+  // Solo la barra: las subvistas (Por artículo, Por surtir, Valor…) llevan también un `inv-tab-*` y no son vistas de la barra.
+  inventarios: { ruta: 'components/inventarios/InventariosPage.jsx', ids: /data-testid="inv-tab-([^"]+)"/g, zona: /data-testid="barra-pestanas-inventarios"[\s\S]*?<\/nav>/ },
   produccion: { ruta: 'components/produccion/ProduccionPage.jsx', ids: /data-tab="([^"]+)"/g, props: { flowModel: null, orders: [] } },
   logistica: { ruta: 'components/logistica/LogisticaPage.jsx', ids: /data-testid="tab-([^"]+)"/g },
 };
@@ -205,7 +205,8 @@ async function barra(modulo, permisos) {
   const { default: Pagina } = await vite.ssrLoadModule(`/src/${PAGINAS[modulo].ruta}`);
   const html = renderToStaticMarkup(React.createElement(StaticRouter, { location: '/' }, React.createElement(SessionProvider, { initial: sesion(permisos) },
     React.createElement(Pagina, { volver: () => null, quickNav: null, onNavigateModule: () => {}, ...PAGINAS[modulo].props }))));
-  return [...html.matchAll(PAGINAS[modulo].ids)].map((m) => m[1]);
+  const zona = PAGINAS[modulo].zona ? (html.match(PAGINAS[modulo].zona)?.[0] ?? '') : html;
+  return [...zona.matchAll(PAGINAS[modulo].ids)].map((m) => m[1]);
 }
 
 test('AUD-65 · cada página arma su barra con la misma regla que puedeAbrir (render con la sesión de cada perfil)', async () => {
@@ -221,7 +222,12 @@ test('AUD-65 · cada página arma su barra con la misma regla que puedeAbrir (re
       const can = canDe(permisos);
       if (!nav.canSeeModule(modulo, can)) continue;
       vistos += 1;
-      assert.deepEqual(await barra(modulo, permisos), existentes.filter((t) => nav.puedeAbrir(modulo, t, can)), `${perfil} · barra de ${modulo}`);
+      // SPEC-INVENTARIOS RI-05: la vista Compras de Inventarios también se abre con la regla de Por reordenar (inventario.leer), que
+      // vive dentro de ella; la regla de la pestaña `compras` (enlaces de otros módulos) no cambia.
+      const abre = (t) => nav.puedeAbrir(modulo, t, can) || (modulo === 'inventarios' && t === 'compras' && nav.puedeAbrir(modulo, 'reorden', can))
+        // SPEC-FINANZAS D-F5: «Valor y reportes» se abre también con la regla de Valor (inventario.costos).
+        || (modulo === 'inventarios' && t === 'reportes' && nav.puedeAbrir(modulo, 'valor', can));
+      assert.deepEqual(await barra(modulo, permisos), existentes.filter(abre), `${perfil} · barra de ${modulo}`);
     }
     assert.ok(vistos >= 3, `${modulo}: varios perfiles lo ven (${vistos})`);
   }
@@ -248,6 +254,7 @@ test('AUD-65 · los botones hacia otro módulo o pestaña llevan a un módulo y 
     dentistas: await pestanasDe('components/dentistas/DentistasPage.jsx'),
     'inteligencia-negocios': await pestanasDe('components/inteligencia/InteligenciaPage.jsx'),
   };
+  const { pestanaVigente } = await vite.ssrLoadModule('/src/lib/navegacion.js');
   const modulos = new Set(nav.MODULES.map((m) => m.id));
   const destinos = [];
   for (const [ruta, s] of await fuentes('apps/web/src')) {
@@ -272,7 +279,9 @@ test('AUD-65 · los botones hacia otro módulo o pestaña llevan a un módulo y 
   assert.ok(destinos.filter((d) => d.como !== 'interna' && d.como !== 'barra lateral').length >= 30, `se encontraron los botones entre módulos (${destinos.length})`);
   for (const d of destinos) {
     assert.ok(modulos.has(d.modulo), `${d.ruta}: módulo ${d.modulo} (${d.como})`);
-    if (d.pestana && pestanas[d.modulo]) assert.ok(pestanas[d.modulo].includes(d.pestana), `${d.ruta}: ${d.modulo} › ${d.pestana} no existe (${d.como})`);
+    // Las claves anteriores de una pestaña unida (p. ej. Inventarios › valor) las traduce la página con lib/navegacion.js.
+    const vigente = d.pestana && pestanas[d.modulo] ? pestanaVigente(d.modulo, d.pestana) : d.pestana;
+    if (vigente && pestanas[d.modulo]) assert.ok(pestanas[d.modulo].includes(vigente), `${d.ruta}: ${d.modulo} › ${d.pestana} no existe (${d.como})`);
   }
 });
 
@@ -318,14 +327,17 @@ test('AUD-66 · botonVolver: «Órdenes» para quien ve Órdenes (sin cambios); 
   const nomina = { etiqueta: 'Inicio', destino: { module: 'finanzas', tab: 'nomina' } };
   assert.deepEqual(nav.pantallaInicio(canDe(P.pagos_costos)), { module: 'finanzas', tab: 'nomina' });
   assert.equal(volver('pagos_costos', 'finanzas', 'nomina'), null, 'en su pantalla de inicio el botón no aparece');
-  assert.deepEqual(volver('pagos_costos', 'finanzas', 'inventario'), nomina, 'desde la valuación vuelve a Nómina productiva');
+  assert.deepEqual(volver('pagos_costos', 'inventarios', 'valor'), nomina, 'desde la valuación vuelve a Nómina productiva');
   assert.deepEqual(volver('pagos_costos', 'inventarios', 'compras'), nomina, 'desde Inventarios › Compras vuelve a Nómina productiva');
   // Inicio sin pestaña (el primer módulo de su barra): en ese módulo no aparece; fuera, lleva a él.
   assert.equal(volver('solo_costos', 'inventarios', 'compras'), null);
-  assert.deepEqual(volver('solo_costos', 'finanzas', 'inventario'), { etiqueta: 'Inicio', destino: { module: 'inventarios', tab: null } });
-  assert.equal(volver('pagos_equipos', 'equipos', 'financiero'), null);
-  assert.deepEqual(volver('pagos_equipos', 'finanzas', 'nomina'), { etiqueta: 'Inicio', destino: { module: 'equipos', tab: null } });
-  assert.deepEqual(volver('pagos_equipos', 'inventarios', 'compras'), { etiqueta: 'Inicio', destino: { module: 'equipos', tab: null } });
+  assert.equal(volver('solo_costos', 'inventarios', 'valor'), null, 'Inventarios es su inicio (Finanzas ya no lo ve sin finanzas.leer)');
+  // Equipos + «Pagos y costos»: desde el orden de la barra del 2026-12-03 (David), Inventarios va antes que Equipos, así que su
+  // primer módulo es Inventarios sin inventario.leer y su inicio es Finanzas › Nómina productiva (AUD-53).
+  assert.deepEqual(nav.pantallaInicio(canDe(P.pagos_equipos)), { module: 'finanzas', tab: 'nomina' });
+  assert.equal(volver('pagos_equipos', 'finanzas', 'nomina'), null);
+  assert.deepEqual(volver('pagos_equipos', 'equipos', 'vidautil'), nomina);
+  assert.deepEqual(volver('pagos_equipos', 'inventarios', 'compras'), nomina);
   assert.equal(volver('solo_inteligencia', 'inteligencia-negocios', 'hoy'), null);
   // Sin ningún módulo, el inicio es Mi cuenta.
   assert.deepEqual(nav.pantallaInicio(canDe(P.sin_modulos)), { module: 'cuenta', tab: null });
@@ -374,4 +386,15 @@ test('AUD-66 · cada módulo dibuja «← Órdenes», «← Inicio» o ningún b
   assert.equal(await botonDe('inventarios', P.pagos_costos), 'Inicio');
   // Recepción en la semilla de desarrollo ve Órdenes: «Órdenes» también en Nómina productiva.
   assert.equal(await botonDe('finanzas', P.recepcion_fabrica), 'Órdenes');
+});
+
+// SPEC-LOGISTICA RL-02: las claves viejas de Logística (direcciones guardadas, notificaciones y alertas) llevan a la vista nueva
+// que las sustituye; las que no existen no abren nada.
+test('RL-02 · Logística traduce sus claves anteriores a las vistas vigentes', async () => {
+  const { vistaLogistica } = await vite.ssrLoadModule('/src/components/logistica/LogisticaPage.jsx');
+  const esperado = { centro: 'tablero', flujo: 'tablero', consolidador: 'envios', empaque: 'envios', despacho: 'rutas', mensajero: 'entregas',
+    recepcion: 'recolecciones', caja: 'caja', almacen: 'almacen', custodia: 'custodia', alertas: 'alertas', acuses: 'acuses' };
+  for (const [vieja, nueva] of Object.entries(esperado)) assert.equal(vistaLogistica(vieja), nueva, vieja);
+  assert.equal(vistaLogistica('no-existe'), null);
+  assert.equal(vistaLogistica(null), null);
 });

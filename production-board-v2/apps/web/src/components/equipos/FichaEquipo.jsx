@@ -1,3 +1,4 @@
+import { SEDES_ACTIVAS } from '@/lib/sedes';
 import { useMemo, useState } from 'react';
 import {
   ArrowLeft, ShieldAlert, FileText, Wrench, CheckCircle2, XCircle, Send, AlertTriangle, Archive, Undo2,
@@ -206,7 +207,7 @@ const DatosEquipo = ({ equipo, onIrVista, puedeGestionar, verEconomia }) => {
           <Field label="Número de serie" value={equipo.serial_number} />
           <Field label="Ubicación" value={equipo.location} />
           <Field label="Estación productiva" value={equipo.station_label} />
-          <Field label="Sede" value={equipo.site_name} />
+          {SEDES_ACTIVAS && <Field label="Sede" value={equipo.site_name} />}
           <Field label="Responsable" value={equipo.responsible_name} />
         </dl>
         {equipo.notes && <p className="mt-3 rounded-md bg-muted/40 px-3 py-2 text-[11px] text-muted-foreground">{equipo.notes}</p>}

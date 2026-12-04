@@ -258,6 +258,18 @@ revisión». El tablero no la usa.
   No modifiques `DashboardPage.jsx`, `lib/flow.js`, `data/flow.js`, `App.jsx` ni `components/layout/*`
   (los integra el responsable del núcleo). Si tu módulo necesita otra prop, repórtalo.
 
+### Sedes apagadas
+Regla (INV-26, el laboratorio trabaja en un solo local): las sedes no se muestran en ningún módulo; se conservan el
+código, las tablas, los datos y las validaciones.
+
+Aplicación: el interruptor `SEDES_ACTIVAS` existe por duplicado, en la web (`apps/web/src/lib/sedes.js`) y en la API
+(`apps/api/src/dominio/sedes.js`), y los dos deben valer lo mismo. La web oculta los campos y filtros «Sede», la sección
+«Sedes» de Configuración y los desgloses por sede. La API solo deja de publicar la cobertura de sede, la brecha de sede y
+la columna de equipos de Inteligencia; `por_sede` y la `sede` de Logística se siguen calculando y la interfaz no los
+muestra. Los campos ocultos conservan su valor al editar (la edición reenvía la sede vigente). Un módulo nuevo que
+muestre una sede debe protegerlo con `SEDES_ACTIVAS` y agregarse a la lista de `tests/sedes-apagadas.test.mjs`. Para
+volver a mostrarlas si un día abren otra sede: poner `true` en los dos interruptores.
+
 ## 5. Entorno de trabajo aislado
 
 Cada módulo trabaja en su **copia** del proyecto, con su base y sus puertos:

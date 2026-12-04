@@ -82,7 +82,7 @@ const LoteDetalle = ({ lotId, open, onOpenChange, onSelectSku }) => {
             Lote {query.data?.lot.code ?? ''}
           </SheetTitle>
           <SheetDescription className="text-xs">
-            Trazabilidad: origen, kardex con saldos, retenciones, valor y órdenes donde se usó.
+            Trazabilidad: origen, movimientos con saldos, retenciones, valor y órdenes donde se usó.
           </SheetDescription>
         </SheetHeader>
 
@@ -215,12 +215,12 @@ const LoteDetalle = ({ lotId, open, onOpenChange, onSelectSku }) => {
                             {h.released_at && <span className="text-emerald-700">Liberada</span>}
                           </div>
                           <p className="mt-1 text-foreground/80">{h.reason}</p>
-                          <p className="text-[10px] text-muted-foreground">{fmtDateTime(h.created_at)} · {h.created_by}{h.released_at ? ` · liberada ${fmtDateTime(h.released_at)} por ${h.released_by}: ${h.release_reason}` : ''}{h.recall_id ? ' · ligada a recall (se libera al cerrarlo)' : ''}</p>
+                          <p className="text-[10px] text-muted-foreground">{fmtDateTime(h.created_at)} · {h.created_by}{h.released_at ? ` · liberada ${fmtDateTime(h.released_at)} por ${h.released_by}: ${h.release_reason}` : ''}{h.recall_id ? ' · ligada a un retiro de lote (se libera al cerrarlo)' : ''}</p>
                         </div>
                       ))}
                     </div>
 
-                    <SectionTitle icon={TrendingDown} title="Kardex (saldo anterior → movimiento → posterior)" />
+                    <SectionTitle icon={TrendingDown} title="Movimientos (saldo anterior → movimiento → posterior)" />
                     <div className="overflow-hidden rounded-xl border">
                       {d.kardex.length === 0 ? (
                         <p className="p-3 text-[11px] text-muted-foreground">Sin movimientos registrados.</p>

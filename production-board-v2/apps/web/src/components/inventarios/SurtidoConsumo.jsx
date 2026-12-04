@@ -64,7 +64,7 @@ const SurtidoConsumo = ({ onSelectLot, onNavigate }) => {
       <div className="flex shrink-0 flex-wrap items-center gap-2 border-b bg-card px-4 py-2.5 sm:px-5">
         <div className="relative min-w-[180px] flex-1">
           <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
-          <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Buscar por orden, UP, artículo, lote o responsable…" className="h-8 pl-8 text-xs" />
+          <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Buscar por orden, trabajo, artículo, lote o responsable…" className="h-8 pl-8 text-xs" />
         </div>
         <Select value={kind} onValueChange={setKind}>
           <SelectTrigger aria-label="Filtrar por tipo de movimiento" className="h-8 w-[150px] text-xs"><SelectValue /></SelectTrigger>
@@ -83,7 +83,7 @@ const SurtidoConsumo = ({ onSelectLot, onNavigate }) => {
           </SelectContent>
         </Select>
         {hasFilters && (
-          <Button variant="ghost" size="sm" className="h-8 gap-1.5 px-2 text-xs text-muted-foreground" onClick={clear}><RotateCcw className="h-3 w-3" /> Limpiar</Button>
+          <Button variant="ghost" size="sm" className="h-8 gap-1.5 px-2 text-xs text-muted-foreground" onClick={clear}><RotateCcw className="h-3 w-3" /> Quitar filtros</Button>
         )}
         {permisos.surtir && <Button size="sm" variant="outline" className="h-8 gap-1.5" onClick={() => setSurtir(true)} data-testid="inv-surtir-abrir"><ClipboardCheck className="h-3.5 w-3.5" /> Surtir reservas</Button>}
         {permisos.consumir && <Button size="sm" className="h-8 gap-1.5" onClick={() => setConsumo(true)} data-testid="inv-consumo-abrir"><PackageMinus className="h-3.5 w-3.5" /> Registrar consumo</Button>}
@@ -93,7 +93,7 @@ const SurtidoConsumo = ({ onSelectLot, onNavigate }) => {
       <div className="flex shrink-0 items-center gap-2 border-b bg-muted/20 px-4 py-2 sm:px-5">
         <HandPlatter className="h-3.5 w-3.5 text-muted-foreground" />
         <p className="text-[11px] text-muted-foreground">
-          Surtir entrega material reservado a la orden (sale del almacén); consumir registra material adicional usado por una UP (primero cubre su reserva); devolver regresa solo lo entregado. Todo con lote y responsable.
+          Surtir entrega material reservado a la orden (sale del almacén); consumir registra material adicional usado por un trabajo (primero cubre su reserva); devolver regresa solo lo entregado. Todo con lote y responsable.
         </p>
       </div>
 
@@ -101,8 +101,8 @@ const SurtidoConsumo = ({ onSelectLot, onNavigate }) => {
         <QueryState query={lista}>
           {() => (lista.items.length === 0 ? (
             <Vacio icon={HandPlatter} title={hasFilters ? 'Ningún registro coincide con los filtros' : 'Sin surtido ni consumo registrados'}
-              description="Los surtidos y consumos aparecen aquí ligados a su orden y unidad de producción."
-              action={hasFilters ? <Button variant="outline" size="sm" className="mt-4 gap-1.5 bg-card" onClick={clear}><RotateCcw className="h-3.5 w-3.5" /> Limpiar filtros</Button> : null} />
+              description="Los surtidos y consumos aparecen aquí ligados a su orden y trabajo."
+              action={hasFilters ? <Button variant="outline" size="sm" className="mt-4 gap-1.5 bg-card" onClick={clear}><RotateCcw className="h-3.5 w-3.5" /> Quitar filtros</Button> : null} />
           ) : (
             <Table>
               <TableHeader className="sticky top-0 bg-card">
@@ -112,7 +112,7 @@ const SurtidoConsumo = ({ onSelectLot, onNavigate }) => {
                   <TableHead className="text-xs">Material / Lote</TableHead>
                   <TableHead className="text-right text-xs">Cantidad</TableHead>
                   {conCostos && <TableHead className="text-right text-xs">Costo</TableHead>}
-                  <TableHead className="text-xs">Orden / UP</TableHead>
+                  <TableHead className="text-xs">Orden / trabajo</TableHead>
                   <TableHead className="text-xs">Estación</TableHead>
                   <TableHead className="text-xs">Responsable</TableHead>
                   <TableHead className="text-xs">Almacén</TableHead>

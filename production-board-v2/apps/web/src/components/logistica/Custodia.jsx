@@ -9,7 +9,6 @@ import {
   ClipboardCheck,
   Search,
   RotateCcw,
-  Info,
   Link2,
   ArrowRight,
   History,
@@ -19,7 +18,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useApiQuery } from '@/lib/useApi';
 import { cn } from '@/lib/utils';
-import { VistaApi, EmptyState, ReglasAviso, PrioridadBadge, fechaHora } from './shared';
+import { VistaApi, EmptyState, PrioridadBadge, fechaHora } from './shared';
 
 // Pasos de la cadena (orden lógico). Logística custodia el producto terminado; NO modifica saldos de Inventarios.
 const PASOS = [
@@ -27,8 +26,8 @@ const PASOS = [
   { key: 'consolidacion', label: 'Consolidación', icon: Boxes, tone: 'blue' },
   { key: 'empaque', label: 'Empaque', icon: Package, tone: 'violet' },
   { key: 'almacen', label: 'Almacén · celda', icon: Warehouse, tone: 'amber' },
-  { key: 'despacho', label: 'Despacho · ruta', icon: RouteIcon, tone: 'sky' },
-  { key: 'mensajero', label: 'Mensajero', icon: Smartphone, tone: 'sky' },
+  { key: 'despacho', label: 'Ruta', icon: RouteIcon, tone: 'sky' },
+  { key: 'mensajero', label: 'Entrega', icon: Smartphone, tone: 'sky' },
   { key: 'acuse', label: 'Acuse de entrega', icon: ClipboardCheck, tone: 'emerald' },
 ];
 const TONE_TILE = {
@@ -119,7 +118,7 @@ const CadenaCard = ({ cadena }) => {
 
       {abierto && (
         <div className="mt-3 border-t pt-3">
-          <p className="text-[11px] font-semibold">Cadena de custodia de {cadena.bultos.find((b) => b.id === abierto)?.code} (append-only)</p>
+          <p className="text-[11px] font-semibold">Cadena de custodia de {cadena.bultos.find((b) => b.id === abierto)?.code}</p>
           <Linea bulto={cadena.bultos.find((b) => b.id === abierto)} />
         </div>
       )}
@@ -146,17 +145,7 @@ const Custodia = () => {
           <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
           <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Buscar folio o cliente…" className="h-8 pl-8 text-xs" data-testid="custodia-buscar" />
         </div>
-        {search && <Button variant="ghost" size="sm" className="h-8 gap-1.5 px-2 text-xs text-muted-foreground" onClick={() => setSearch('')}><RotateCcw className="h-3 w-3" /> Limpiar</Button>}
-      </div>
-
-      <ReglasAviso reglas={['Custodia ≠ modificación de saldos', 'Historial append-only por bulto', 'Acuse de entrega ≠ recepción de compras']} />
-
-      <div className="flex shrink-0 items-start gap-2 border-b bg-muted/20 px-4 py-2 sm:px-5">
-        <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary/70" />
-        <p className="text-[11px] text-muted-foreground">
-          La cadena traza el producto terminado desde la liberación técnica hasta el acuse de entrega. Cada bulto registra quién lo tuvo (laboratorio, almacén,
-          mensajero o cliente), cuándo y por qué; los eventos no se editan ni se borran. <span className="font-medium">No modifica saldos de Inventarios.</span>
-        </p>
+        {search && <Button variant="ghost" size="sm" className="h-8 gap-1.5 px-2 text-xs text-muted-foreground" onClick={() => setSearch('')}><RotateCcw className="h-3 w-3" /> Quitar filtros</Button>}
       </div>
 
       <VistaApi query={query} label="Cargando cadena de custodia…" restrictedTitle="Cadena de custodia restringida">
@@ -164,11 +153,11 @@ const Custodia = () => {
           <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-6">
             {d.items.length === 0 ? (
               <EmptyState icon={ShieldCheck} title={q ? 'Ningún folio coincide con la búsqueda' : 'Sin folios en custodia logística'}
-                description="Aparecen las órdenes con UP liberadas o consolidadas en los últimos 30 días." />
+                description="Aparecen las órdenes con trabajos liberados o con envío en los últimos 30 días." />
             ) : (
               <div className="space-y-3">{d.items.map((c) => <CadenaCard key={c.order_id} cadena={c} />)}</div>
             )}
-            <p className="mt-4 text-center text-[11px] text-muted-foreground">{d.items.length} folio(s) con actividad logística</p>
+            <p className="mt-4 text-center text-[11px] text-muted-foreground">Mostrando {d.items.length} folio(s)</p>
           </div>
         )}
       </VistaApi>

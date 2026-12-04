@@ -6,6 +6,7 @@ import { useApiQuery } from '@/lib/useApi';
 import { STOCK_STATES, STOCK_STATE_ORDER, TONE_BAR, WAREHOUSE_KINDS, fmtMoney, fmtQty } from './meta';
 import { SkuPhoto, toneDot } from './shared';
 import { AvisoConteoCiego, QueryState, MotivoDialog, CampoSelect, ExportarCsv } from './ui';
+import ValorPorCategoria from './ValorPorCategoria';
 import { useInvCommand, useInvQuery, usePermisos } from './useInventario';
 
 const METODOS = {
@@ -66,7 +67,7 @@ const ValorInventario = ({ onSelectSku }) => {
                 <div className="rounded-xl border bg-card p-4">
                   <div className="flex items-center gap-2 text-emerald-700"><TrendingUp className="h-4 w-4" /><span className="text-[11px] font-medium">Valor apto</span></div>
                   <p className="mt-2 text-xl font-bold tabular-nums text-foreground" data-testid="inv-valor-apto">{fmtMoney(d.totals.apto)}</p>
-                  <p className="text-[11px] text-muted-foreground">Disponible + reservado + cuarentena</p>
+                  <p className="text-[11px] text-muted-foreground">Existencia utilizable y en revisión</p>
                 </div>
                 <div className="rounded-xl border bg-card p-4">
                   <div className="flex items-center gap-2 text-amber-700"><TrendingDown className="h-4 w-4" /><span className="text-[11px] font-medium">Pérdida potencial</span></div>
@@ -182,6 +183,7 @@ const ValorInventario = ({ onSelectSku }) => {
                   </table>
                 </div>
               </div>
+              {permisos.costos && <ValorPorCategoria />}
               <ProcedenciaCostos />
               <p className="mt-4 text-center text-[11px] text-muted-foreground">Valuación de gestión; no es costo contable ni fiscal.</p>
             </>
@@ -189,7 +191,7 @@ const ValorInventario = ({ onSelectSku }) => {
         }}
       </QueryState>
       <MotivoDialog open={cambiar} onOpenChange={setCambiar} busy={busy} title="Método de costeo del inventario" confirmLabel="Guardar método"
-        description="Decisión del laboratorio (configuración versionada inventario.costeo). Cambiarlo revalúa la existencia y los consumos con el nuevo método." onConfirm={guardarMetodo}>
+        description="Decisión del laboratorio. Cambiarlo revalúa la existencia y los consumos con el nuevo método." onConfirm={guardarMetodo}>
         <CampoSelect label="Método" value={metodo} onChange={setMetodo} options={Object.entries(METODOS).map(([k, v]) => ({ value: k, label: v }))} />
       </MotivoDialog>
     </div>

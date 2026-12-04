@@ -3,11 +3,11 @@
 //   node dev/erp/base-prueba.mjs logistica --recrear     (luego API + web en marcha, como en logistica-browser.mjs)
 //   APP_ENV=desarrollo ERP_DB_NAME=innovatech_erp_local_test_logistica … node tests/logistica-browser.mjs
 //   APP_ENV=desarrollo ERP_DB_NAME=innovatech_erp_local_test_logistica … node tests/logistica-acciones-browser.mjs [carpeta-capturas]
-// Cada acción se hace en la interfaz y se comprueba en la base: navegar (sin mapas), devolución y cierre de acuse, cierre
+// Cada acción se hace en la interfaz y se comprueba en la base: parada sin mapas (dirección y ventana), devolución («No entregado» en Entregas) y cierre de acuse, cierre
 // de rutas, reapertura de bulto, nuevo bulto / mover / descartar, datos del envío, excepción y resolución, retirar y
-// agregar partidas, cancelar envío, consolidar desde el Centro (con búsqueda), nueva celda, editar y cancelar ruta,
-// re-despacho del envío reconsolidado (receta, sello, celda nueva, ruta, carga) y devolución desde el Mensajero,
-// recolecciones (editar, en ruta, recolectada, desvincular, cancelar; también desde el Mensajero), registrar efectivo,
+// agregar trabajos, cancelar envío, armar envío desde Envíos, nueva celda, editar y cancelar ruta,
+// re-despacho del envío reconsolidado (receta, sello, celda nueva, ruta, carga) y devolución desde Entregas,
+// recolecciones (editar, desvincular, cancelar en Recolecciones; Iniciar y Marcar recolectada en Entregas), registrar efectivo,
 // navegación desde Alertas y, con Finanzas, recepción con diferencia y conciliación con un pago en efectivo que Finanzas
 // registra con su propio comando (registrarPago, contexto con la facultad payments.manual.record).
 import assert from 'node:assert/strict';
@@ -17,7 +17,7 @@ import {join} from 'node:path';
 import {randomUUID} from 'node:crypto';
 import pg from 'pg';
 import {chromium} from 'playwright';
-import {abrirModulo} from './_modulos.mjs';
+import {abrirModulo, abrirVistaLogistica, barraLogistica} from './_modulos.mjs';
 import {abrirVistaProduccion} from './_produccion.mjs';
 import {cargarConfig, ownerDb} from '../apps/api/src/config.js';
 
@@ -58,7 +58,7 @@ async function login(browser, username) {
   return {context, page};
 }
 const modulo = (page, name) => abrirModulo(page, name);
-const tab = (page, id) => page.getByTestId(`tab-${id}`).click();
+const tab = (page, id) => abrirVistaLogistica(page, id);
 const toast = (page, text) => page.locator('[data-sonner-toast]').filter({hasText: text}).first().waitFor();
 async function opcion(page, trigger, name) {
   await trigger.click();
@@ -99,22 +99,19 @@ try {
   const opciones = await apiGet(p, '/logistica/opciones');
   const mensajero = opciones.couriers.find((c) => c.id === opciones.my_courier_id) ?? opciones.couriers[0];
 
-  // Mensajero · Navegar: dirección y ventana; mapas y GPS declarados fuera de alcance.
-  await tab(p, 'mensajero');
-  await p.getByTestId(`parada-${pre.code}`).getByRole('button', {name: 'Navegar'}).click();
-  await dialogo(p).getByText('Mapas, navegación GPS y rastreo: no disponibles en este entorno').waitFor();
-  await foto(p, 'a01-navegar');
-  // Cerrar con su botón: un Escape enviado mientras la hoja aún se abre se pierde (fallaba sin carpeta de capturas).
-  await dialogo(p).getByRole('button', {name: 'Cerrar', exact: true}).click();
-  await dialogo(p).waitFor({state: 'hidden'});
-  log('Mensajero: «Navegar» muestra dirección y ventana; mapas y GPS fuera de alcance');
+  // Entregas · parada: dirección y ventana visibles; sin botón «Navegar» ni mapas (SPEC-LOGISTICA D-L7).
+  await tab(p, 'entregas');
+  const paradaPre = p.getByTestId(`parada-${pre.code}`);
+  await paradaPre.waitFor();
+  await paradaPre.getByText(/\d{2}:\d{2}–\d{2}:\d{2}|sin ventana/).first().waitFor();
+  assert.equal(await paradaPre.getByRole('button', {name: 'Navegar'}).count(), 0, 'sin «Navegar»: no hay mapas ni GPS');
+  assert.ok((await paradaPre.innerText()).length > 0);
+  await foto(p, 'a01-parada');
+  log('Entregas: la parada muestra dirección y ventana; sin mapas ni GPS');
 
-  // Recepción · salida: devolver el envío en ruta y cerrar el acuse balanceado (0 entregados + 1 devuelto = 1).
+  // Entregas: devolver («No entregado») el envío en ruta; después Acuses cierra el acuse balanceado (0 entregados + 1 devuelto = 1).
   const acu = await q1('SELECT id,code FROM logistics_dispatches WHERE shipment_id=$1 AND closed_at IS NULL', [pre.id]);
-  await tab(p, 'recepcion');
-  await p.getByTestId('recepcion-salida').click();
-  const filaAcuse = p.getByTestId(`acuse-${acu.code}`);
-  await filaAcuse.getByRole('button', {name: 'Devolver'}).click();
+  await paradaPre.getByTestId(`devolver-${pre.code}`).click();
   await dialogo(p).getByTestId('devolucion-evidencia').setInputFiles(firma);
   await dialogo(p).locator('textarea').fill('Consultorio cerrado por remodelación (prueba UI)');
   await enviar(p, 'Registrar devolución');
@@ -122,6 +119,8 @@ try {
     JOIN logistics_dispatches d ON d.shipment_id=s.id JOIN logistics_packages b ON b.shipment_id=s.id WHERE s.id=$1 AND d.id=$2 AND d.status='devuelto'`, [pre.id, acu.id]);
   assert.deepEqual(dev, {status: 'resguardo', route_id: null, acuse: 'devuelto', returned_count: 1, bulto: 'sellado', cell_id: null});
   // DV-1201-07: el acuse de la devolución muestra el «Resguardo» con su causa, sus intentos y desde cuándo.
+  await tab(p, 'acuses');
+  const filaAcuse = p.getByTestId(`acuse-${acu.code}`);
   const avisoResguardo = filaAcuse.getByTestId('resguardo-aviso');
   await avisoResguardo.waitFor();
   const textoResguardo = await avisoResguardo.innerText();
@@ -135,7 +134,7 @@ try {
   await p.getByTestId('confirmar-si').click(); // H-116: confirmación antes de ejecutar
   await toast(p, `${acu.code} cerrado`);
   assert.ok((await esperarFila('SELECT closed_at FROM logistics_dispatches WHERE id=$1 AND closed_at IS NOT NULL', [acu.id])).closed_at);
-  log('BD:', pre.code, 'devuelto desde Recepción · salida (queda en «resguardo», sin ruta, bulto sellado sin celda) y acuse', acu.code, 'cerrado');
+  log('BD:', pre.code, 'devuelto desde Entregas (queda en «resguardo», sin ruta, bulto sellado sin celda) y acuse', acu.code, 'cerrado en Acuses');
 
   // LOG-04 (DV-1201-01): Calidad retiene el bulto devuelto (el panel lo marca «retenido») y después lo libera con nota; recién entonces
   // Logística puede reabrirlo y cancelar el envío. Mientras estaba retenido, el servidor rechazó cancelarlo.
@@ -166,8 +165,8 @@ try {
   await filaPre.waitFor({state: 'detached'});
   log('BD y UI: Calidad retuvo', revPre.code, '(el servidor rechazó cancelar el envío) y luego lo liberó con nota');
 
-  // Despacho: cerrar las rutas en curso sin paradas pendientes.
-  await tab(p, 'despacho');
+  // Rutas: cerrar las rutas en curso sin paradas pendientes.
+  await tab(p, 'rutas');
   const enCurso = (await db.query("SELECT id,code FROM logistics_routes WHERE status='en_ruta' ORDER BY route_number")).rows;
   assert.ok(enCurso.length >= 1);
   for (const r of enCurso) {
@@ -177,21 +176,22 @@ try {
     await toast(p, `Ruta ${r.code} cerrada`);
     await esperarFila("SELECT 1 AS ok FROM logistics_routes WHERE id=$1 AND status='cerrada' AND closed_at IS NOT NULL", [r.id]);
   }
-  log('BD: rutas', enCurso.map((r) => r.code).join(', '), 'cerradas desde Despacho');
+  log('BD: rutas', enCurso.map((r) => r.code).join(', '), 'cerradas desde Rutas');
 
-  // Empaque: reabrir con motivo el bulto devuelto.
+  // Envíos › página del envío: reabrir con motivo el bulto devuelto.
   const bulto1 = await q1("SELECT id,code FROM logistics_packages WHERE shipment_id=$1 AND status='sellado'", [pre.id]);
-  await tab(p, 'empaque');
+  await tab(p, 'envios');
+  await p.getByTestId(`fila-envio-${pre.code}`).click();
+  await p.getByTestId(`envio-${pre.code}`).waitFor();
   await p.getByTestId(`bulto-${bulto1.code}`).getByRole('button', {name: 'Reabrir'}).click();
   await dialogo(p).locator('textarea').fill('Cambio de estuche tras la devolución (prueba UI)');
   await enviar(p, 'Reabrir');
   await esperarFila("SELECT 1 AS ok FROM logistics_packages WHERE id=$1 AND status='abierto'", [bulto1.id]);
-  log('BD:', bulto1.code, 'reabierto con motivo desde Empaque');
+  log('BD:', bulto1.code, 'reabierto con motivo desde la página del envío');
 
-  // Consolidador: nuevo bulto con la partida, moverla de regreso y descartar el bulto vacío.
-  await tab(p, 'consolidador');
+  // Envíos: nuevo bulto con la partida, moverla de regreso y descartar el bulto vacío.
+  // La página del envío (Envíos › fila) ya está abierta tras reabrir el bulto.
   const tarjeta = p.getByTestId(`envio-${pre.code}`);
-  await tarjeta.locator('button').first().click();
   const up = await q1(`SELECT su.unit_id,pu.code FROM logistics_shipment_units su JOIN production_units pu ON (pu.laboratory_id,pu.id)=(su.laboratory_id,su.unit_id)
     WHERE su.shipment_id=$1 AND su.removed_at IS NULL`, [pre.id]);
   await tarjeta.getByRole('button', {name: 'Nuevo bulto'}).click();
@@ -202,7 +202,7 @@ try {
   const nuevo = await esperarFila(`SELECT b.id,b.code,b.description,b.weight_kg::text AS peso FROM logistics_packages b JOIN logistics_shipment_units su ON su.package_id=b.id
     WHERE su.shipment_id=$1 AND su.removed_at IS NULL AND b.id<>$2`, [pre.id, bulto1.id]);
   assert.deepEqual([nuevo.description, nuevo.peso], ['Corona de zirconia en estuche (prueba UI)', '0.250']);
-  await opcion(p, tarjeta.getByRole('combobox').first(), bulto1.code);
+  await opcion(p, tarjeta.getByRole('combobox', {name: `Bulto de ${up.code}`}), bulto1.code);
   await toast(p, `${up.code} → ${bulto1.code}`);
   await esperarFila('SELECT 1 AS ok FROM logistics_shipment_units WHERE shipment_id=$1 AND unit_id=$2 AND removed_at IS NULL AND package_id=$3', [pre.id, up.unit_id, bulto1.id]);
   await tarjeta.getByRole('button', {name: 'Descartar bulto vacío'}).click();
@@ -213,7 +213,7 @@ try {
   await esperarFila("SELECT 1 AS ok FROM logistics_packages WHERE id=$1 AND status='cancelado'", [nuevo.id]);
   log('BD: bulto', nuevo.code, 'creado con la partida', up.code, '(0.250 kg), partida movida a', bulto1.code, 'y', nuevo.code, 'descartado');
 
-  // Consolidador: ventana (franja de la configuración) y dirección del envío.
+  // Envíos: ventana (franja de la configuración) y dirección del envío.
   await tarjeta.getByTestId(`ventana-${pre.code}`).click();
   await opcion(p, dialogo(p).getByTestId('ventana-franja'), /16:00/);
   await campo(dialogo(p), 'Dirección de entrega del envío').fill('Av. de Ensayo 456, consultorio 2 (prueba UI)');
@@ -222,7 +222,7 @@ try {
   assert.deepEqual(datos, {ini: '16:00:00', fin: '18:00:00', delivery_address: 'Av. de Ensayo 456, consultorio 2 (prueba UI)'});
   log('BD: ventana 16:00–18:00 y dirección corregida en', pre.code);
 
-  // Consolidador: excepción de consolidación y su resolución.
+  // Envíos: excepción de consolidación y su resolución.
   await tarjeta.getByRole('button', {name: 'Registrar excepción'}).click();
   await dialogo(p).locator('textarea').fill('Falta confirmar el color del estuche (prueba UI)');
   await enviar(p, 'Registrar');
@@ -231,20 +231,20 @@ try {
   await dialogo(p).locator('textarea').fill('El cliente confirmó el color por teléfono (prueba UI)');
   await enviar(p, 'Resolver');
   await esperarFila("SELECT 1 AS ok FROM logistics_incidents WHERE id=$1 AND status='resuelta'", [exc.id]);
-  log('BD: excepción', exc.code, 'registrada y resuelta desde el Consolidador');
+  log('BD: excepción', exc.code, 'registrada y resuelta desde la página del envío');
 
-  // Consolidador: retirar la partida (motivo) y agregarla de nuevo desde las candidatas.
+  // Envíos: retirar la partida (motivo) y agregarla de nuevo desde las candidatas.
   await tarjeta.getByRole('button', {name: 'Retirar', exact: true}).click();
   await dialogo(p).locator('textarea').fill('Se revisará el ajuste antes de enviar (prueba UI)');
   await enviar(p, 'Retirar');
   await esperarFila('SELECT 1 AS ok FROM logistics_shipment_units WHERE shipment_id=$1 AND unit_id=$2 AND removed_at IS NOT NULL AND remove_reason IS NOT NULL', [pre.id, up.unit_id]);
-  await tarjeta.getByRole('button', {name: 'Agregar partidas'}).click();
+  await tarjeta.getByRole('button', {name: 'Agregar trabajos'}).click();
   await dialogo(p).getByRole('checkbox').first().click();
   await enviar(p, 'Guardar');
   await esperarFila('SELECT 1 AS ok FROM logistics_shipment_units WHERE shipment_id=$1 AND unit_id=$2 AND removed_at IS NULL', [pre.id, up.unit_id]);
   log('BD: partida', up.code, 'retirada con motivo y agregada de nuevo a', pre.code);
 
-  // Consolidador: cancelar el envío (las UP quedan libres; los bultos se cancelan).
+  // Envíos: cancelar el envío (las UP quedan libres; los bultos se cancelan).
   await tarjeta.getByRole('button', {name: 'Cancelar envío'}).click();
   await dialogo(p).locator('textarea').fill('Se consolidará de nuevo desde el Centro (prueba UI)');
   await enviar(p, 'Cancelar envío');
@@ -254,20 +254,16 @@ try {
   assert.deepEqual([vivos.n, libres.n], [0, 0]);
   log('BD:', pre.code, 'cancelado; bultos cancelados y partida liberada');
 
-  // Centro: buscar la orden y consolidarla en un envío nuevo.
+  // Envíos: armar un envío nuevo con la orden de la partida liberada (candidatos por cliente).
   const folio = (await q1('SELECT oa.folio FROM production_units pu JOIN order_admin oa ON oa.order_id=pu.order_id WHERE pu.id=$1', [up.unit_id])).folio;
-  await tab(p, 'centro');
-  await p.getByPlaceholder('Buscar folio, envío, concepto, destino o sede…').fill(folio);
-  const tarjetaCentro = p.getByTestId('centro-col-consolidar').getByTestId(`centro-card-${folio}`);
-  await tarjetaCentro.click();
-  await p.getByTestId('centro-consolidar').click();
+  await tab(p, 'envios');
+  await p.getByTestId(`crear-envio-${folio}`).click();
+  await enviar(p, 'Armar envío');
   await toast(p, 'creado');
-  await dialogo(p).waitFor({state: 'hidden'});
   const envio3 = await esperarFila(`SELECT s.id,s.code FROM logistics_shipments s JOIN logistics_shipment_units su ON su.shipment_id=s.id
     WHERE su.unit_id=$1 AND su.removed_at IS NULL AND s.status='abierta'`, [up.unit_id]);
-  assert.equal(await p.locator('[data-testid^="centro-card-"]').count(), 1);
-  await foto(p, 'a02-centro-consolidado');
-  log('Centro: búsqueda por', folio, 'deja una tarjeta; «Consolidar en envío» crea', envio3.code);
+  await foto(p, 'a02-envio-armado');
+  log('Envíos: «Armar envío» sobre', folio, 'crea', envio3.code);
 
   // Almacén de salida: nueva celda configurable.
   await tab(p, 'almacen');
@@ -280,8 +276,8 @@ try {
   await p.getByTestId('celda-C-01').waitFor();
   log('BD: celda C-01 creada (capacidad 2, código normalizado a mayúsculas)');
 
-  // Despacho: nueva ruta, editarla (capacidad y salida) y cancelarla con motivo.
-  await tab(p, 'despacho');
+  // Rutas: nueva ruta, editarla (capacidad y salida) y cancelarla con motivo.
+  await tab(p, 'rutas');
   await p.getByTestId('nueva-ruta').click();
   await enviar(p, 'Crear ruta');
   const ruta = await esperarFila("SELECT id,code FROM logistics_routes WHERE status='borrador' ORDER BY route_number DESC LIMIT 1");
@@ -302,16 +298,16 @@ try {
   log('BD: ruta', ruta.code, 'creada, editada (4 bultos, 10:00–12:00) y cancelada con motivo');
 
   // Re-despacho tras la devolución: el envío reconsolidado se empaca, se ubica en la celda nueva C-01, sale en una ruta
-  // nueva y el mensajero lo devuelve desde su vista (vuelve a quedar abierto y sin ruta).
-  await tab(p, 'consolidador');
+  // nueva y el mensajero lo devuelve desde Entregas (vuelve a quedar abierto y sin ruta).
+  await tab(p, 'envios');
+  await p.getByTestId(`fila-envio-${envio3.code}`).click();
   const tarjeta3 = p.getByTestId(`envio-${envio3.code}`);
-  await tarjeta3.locator('button').first().click();
+  await tarjeta3.waitFor();
   await tarjeta3.getByTestId(`ventana-${envio3.code}`).click();
   await opcion(p, dialogo(p).getByTestId('ventana-franja'), /16:00/);
   await enviar(p, 'Guardar');
   const b3 = await esperarFila(`SELECT b.id,b.code FROM logistics_packages b JOIN logistics_shipments s ON s.id=b.shipment_id
     WHERE s.id=$1 AND s.window_start='16:00' AND b.status='abierto'`, [envio3.id]);
-  await tab(p, 'empaque');
   const tarjetaB3 = p.getByTestId(`bulto-${b3.code}`);
   for (const paso of ['caja-rigida', 'bolsa-sellada', 'etiqueta', 'foto-contenido', 'sello-seguridad']) {
     await tarjetaB3.getByTestId(`receta-${b3.code}-${paso}`).click();
@@ -327,7 +323,7 @@ try {
   await p.getByTestId('almacen-ubicar').click();
   await toast(p, 'celda C-01');
   await esperarFila("SELECT 1 AS ok FROM logistics_packages b JOIN logistics_cells c ON c.id=b.cell_id WHERE b.id=$1 AND c.code='C-01'", [b3.id]);
-  await tab(p, 'despacho');
+  await tab(p, 'rutas');
   await p.getByTestId('nueva-ruta').click();
   await enviar(p, 'Crear ruta');
   const ruta2 = await esperarFila("SELECT id,code FROM logistics_routes WHERE status='borrador' ORDER BY route_number DESC LIMIT 1");
@@ -339,24 +335,24 @@ try {
   await p.getByTestId('confirmar-si').click(); // H-116: confirmación antes de ejecutar
   await toast(p, `Ruta ${ruta2.code} publicada`);
   await esperarFila("SELECT 1 AS ok FROM logistics_routes WHERE id=$1 AND status='publicada'", [ruta2.id]);
-  await tab(p, 'mensajero');
+  await tab(p, 'entregas');
   const parada3 = p.getByTestId(`parada-${envio3.code}`);
   await parada3.getByTestId(`escanear-${envio3.code}`).click();
   await esperarFila("SELECT 1 AS ok FROM logistics_shipments WHERE id=$1 AND status='en_ruta'", [envio3.id]);
-  await parada3.getByRole('button', {name: 'Devolver'}).click();
+  await parada3.getByTestId(`devolver-${envio3.code}`).click();
   await dialogo(p).getByTestId('devolucion-evidencia').setInputFiles(firma);
   await dialogo(p).locator('textarea').fill('No hubo acceso a la plaza comercial (prueba UI)');
   await enviar(p, 'Registrar devolución');
   const dev3 = await esperarFila(`SELECT s.status,s.route_id,d.status AS acuse,b.status AS bulto,b.cell_id FROM logistics_shipments s
     JOIN logistics_dispatches d ON d.shipment_id=s.id JOIN logistics_packages b ON b.shipment_id=s.id WHERE s.id=$1 AND b.id=$2 AND d.status='devuelto'`, [envio3.id, b3.id]);
   assert.deepEqual(dev3, {status: 'resguardo', route_id: null, acuse: 'devuelto', bulto: 'sellado', cell_id: null});
-  // DV-1201-07: el Centro muestra el «Resguardo» del envío devuelto con su causa y sus intentos.
-  await tab(p, 'centro');
+  // DV-1201-07: el Tablero muestra el «Resguardo» del envío devuelto con su causa y sus intentos.
+  await tab(p, 'tablero');
   const resguardo3 = p.getByTestId('resguardo-aviso').filter({hasText: 'No hubo acceso a la plaza comercial (prueba UI)'}).first();
   await resguardo3.waitFor();
   assert.match(await resguardo3.innerText(), /regresó sin entregarse 1 vez/);
   log('BD: re-despacho de', envio3.code, `(receta completa, sello SEL-UI-2, celda C-01, ruta ${ruta2.code} publicada, cargado)`,
-    'y devolución desde el Mensajero: queda en «resguardo», sin ruta ni celda');
+    'y devolución desde Entregas: queda en «resguardo», sin ruta ni celda');
 
   // LOG-04 (DV-1130-07): el bulto devuelto aparece en Producción › No conformidades › «Devueltos por Logística». Un rol sin
   // calidad.gestionar lo ve pero no tiene el botón; Calidad lo marca revisado con nota y desaparece.
@@ -381,34 +377,36 @@ try {
   await C.context.close();
   log('BD y UI: el bulto devuelto', pend.code, 'llegó a Calidad, sin botón para quien no gestiona, y desapareció al liberarlo');
 
-  // Recepción · entrada: editar una recolección sin mensajero, salir a ruta y marcarla recolectada.
+  // Recolecciones: editar una recolección sin mensajero; en Entregas se inicia (en ruta) y se marca recolectada.
   const rcSin = await q1("SELECT id,code FROM logistics_pickups WHERE status='programada' AND courier_staff_id IS NULL ORDER BY pickup_number LIMIT 1");
-  await tab(p, 'recepcion');
-  await p.getByTestId('recepcion-entrada').click();
+  await tab(p, 'recolecciones');
   const filaSin = p.getByTestId(`rc-${rcSin.code}`);
   await filaSin.getByRole('button', {name: 'Editar'}).click();
   await opcion(p, campo(dialogo(p), 'Mensajero'), mensajero.name);
   await campo(dialogo(p), 'Casos esperados').fill('3');
   await enviar(p, 'Guardar');
   await esperarFila('SELECT 1 AS ok FROM logistics_pickups WHERE id=$1 AND courier_staff_id=$2 AND expected_cases=3', [rcSin.id, mensajero.id]);
-  await filaSin.getByRole('button', {name: 'En ruta'}).click();
+  await tab(p, 'entregas');
+  const tarjetaSin = p.getByTestId(`recoleccion-${rcSin.code}`);
+  await tarjetaSin.getByRole('button', {name: 'Iniciar'}).click();
   await toast(p, `${rcSin.code} en ruta`);
   await esperarFila("SELECT 1 AS ok FROM logistics_pickups WHERE id=$1 AND status='en_ruta'", [rcSin.id]);
-  await filaSin.getByRole('button', {name: 'Recolectada'}).click();
+  await tarjetaSin.getByRole('button', {name: 'Marcar recolectada'}).click();
   await enviar(p, 'Guardar');
   await esperarFila("SELECT 1 AS ok FROM logistics_pickups WHERE id=$1 AND status='recolectada' AND collected_cases=3", [rcSin.id]);
-  log('BD:', rcSin.code, 'con mensajero', mensajero.name, '· en ruta · recolectada (3 casos) desde Recepción');
+  log('BD:', rcSin.code, 'con mensajero', mensajero.name, '· en ruta · recolectada (3 casos) desde Recolecciones y Entregas');
 
-  // Recepción · entrada: desvincular con motivo una orden vinculada.
+  // Recolecciones: desvincular con motivo una orden vinculada.
   const vinculo = await q1(`SELECT p.id,p.code,oa.folio,po.order_id FROM logistics_pickup_orders po JOIN logistics_pickups p ON p.id=po.pickup_id
     JOIN order_admin oa ON oa.order_id=po.order_id WHERE po.unlinked_at IS NULL AND p.pickup_date=(now() AT TIME ZONE $1)::date ORDER BY p.pickup_number DESC LIMIT 1`, [config.laboratoryTimezone]);
+  await tab(p, 'recolecciones');
   await p.getByTestId(`rc-${vinculo.code}`).getByTitle('Desvincular').click();
   await dialogo(p).locator('textarea').fill('Orden equivocada: pertenece a otra caja (prueba UI)');
   await enviar(p, 'Desvincular');
   await esperarFila('SELECT 1 AS ok FROM logistics_pickup_orders WHERE pickup_id=$1 AND order_id=$2 AND unlinked_at IS NOT NULL', [vinculo.id, vinculo.order_id]);
   log('BD:', vinculo.folio, 'desvinculada de', vinculo.code, 'con motivo');
 
-  // Recepción · entrada: programar y cancelar con motivo.
+  // Recolecciones: programar y cancelar con motivo.
   await p.getByTestId('nueva-recoleccion').click();
   await opcion(p, p.getByTestId('recoleccion-cliente'), /Centro Dental Sonrisa Centro/);
   await enviar(p, 'Programar');
@@ -419,18 +417,18 @@ try {
   await esperarFila("SELECT 1 AS ok FROM logistics_pickups WHERE id=$1 AND status='cancelada' AND cancel_reason IS NOT NULL", [rcNueva.id]);
   log('BD:', rcNueva.code, 'programada y cancelada con motivo');
 
-  // Mensajero: recolección asignada → salir a recolectar → recolectada.
+  // Entregas: recolección asignada → salir a recolectar → recolectada.
   const rcMen = await q1("SELECT id,code FROM logistics_pickups WHERE status='programada' AND courier_staff_id=$1 ORDER BY pickup_number LIMIT 1", [mensajero.id]);
-  await tab(p, 'mensajero');
+  await tab(p, 'entregas');
   const tarjetaRc = p.getByTestId(`recoleccion-${rcMen.code}`);
-  await tarjetaRc.getByRole('button', {name: 'Salir a recolectar'}).click();
+  await tarjetaRc.getByRole('button', {name: 'Iniciar'}).click();
   await toast(p, `${rcMen.code} en ruta`);
   await esperarFila("SELECT 1 AS ok FROM logistics_pickups WHERE id=$1 AND status='en_ruta'", [rcMen.id]);
-  await tarjetaRc.getByRole('button', {name: 'Recolectada'}).click();
+  await tarjetaRc.getByRole('button', {name: 'Marcar recolectada'}).click();
   await campo(dialogo(p), 'Casos recogidos').fill('2');
   await enviar(p, 'Guardar');
   await esperarFila("SELECT 1 AS ok FROM logistics_pickups WHERE id=$1 AND status='recolectada' AND collected_cases=2", [rcMen.id]);
-  log('BD:', rcMen.code, 'en ruta y recolectada (2 casos) desde el Mensajero');
+  log('BD:', rcMen.code, 'en ruta y recolectada (2 casos) desde Entregas');
 
   // Caja: registrar efectivo recibido sin entrega asociada y entregarlo a Finanzas.
   await tab(p, 'caja');
@@ -446,14 +444,16 @@ try {
   await esperarFila("SELECT 1 AS ok FROM logistics_cash_custody WHERE id=$1 AND status='entregado'", [cj.id]);
   log('BD: efectivo', cj.folio, '80.50 registrado en custodia y entregado a Finanzas');
 
-  // Alertas: el botón de acción de una alerta lleva a la pestaña donde se resuelve.
+  // Alertas: el botón «Ir a <vista>» de una alerta lleva a la vista donde se resuelve (la API conserva la clave anterior de la pestaña).
   const alertas = await apiGet(p, '/logistica/alertas');
   const conAccion = alertas.alertas.find((a) => a.accion?.tab && a.accion.tab !== 'alertas');
   assert.ok(conAccion, 'hay al menos una alerta con acción');
   await tab(p, 'alertas');
-  await p.getByTestId(`alerta-${conAccion.kind}`).first().getByRole('button', {name: conAccion.accion.label}).click();
-  await p.getByTestId(`tab-${conAccion.accion.tab}`).and(p.locator('[aria-selected="true"]')).waitFor();
-  log('Alertas:', conAccion.kind, '→ «' + conAccion.accion.label + '» abre la pestaña', conAccion.accion.tab);
+  const botonAlerta = p.getByTestId(`alerta-${conAccion.kind}`).first().getByRole('button', {name: /^Ir a /});
+  const vistaDestino = (await botonAlerta.innerText()).replace(/^Ir a /, '').trim();
+  await botonAlerta.click();
+  await barraLogistica(p).locator('[aria-current="page"]').filter({hasText: vistaDestino}).waitFor();
+  log('Alertas:', conAccion.kind, '→ «Ir a ' + vistaDestino + '» abre la vista', vistaDestino);
   await L.context.close();
 
   // ── 2. Finanzas: recepción con diferencia y conciliación con un pago en efectivo ──────────────────────────────────

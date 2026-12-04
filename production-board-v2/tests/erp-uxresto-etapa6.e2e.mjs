@@ -119,7 +119,7 @@ test('AUD-125 · negativo (DEC-5): sin economía no hay Cobranza, Monto ni Saldo
   // Una elección de dinero recordada (p. ej. de cuando tenía el permiso) no aparece ni suma en el botón.
   await s.page.evaluate(async () => {
     const {user_id: id} = await (await fetch('/api/v1/session')).json();
-    localStorage.setItem(`labden.ordenes.columnas.${id}`, JSON.stringify(['monto', 'saldo']));
+    localStorage.setItem(`inovvatech.ordenes.columnas.${id}`, JSON.stringify(['monto', 'saldo']));
   });
   await s.page.reload();
   await ordenesListas(s.page);
@@ -323,7 +323,7 @@ const desbordes = (page) => page.evaluate(() => {
 
 test('H-114 · teléfono: sin barra ejecutiva en Inventarios (sí en Producción); Mensajero y Despacho caben', async () => {
   const s = await login('almacen', {viewport: TELEFONO, telefono: true, ruta: '/?modulo=inventarios'});
-  await s.page.getByTestId('inv-tab-resumen').waitFor({timeout: 30000}).catch(() => {});
+  await s.page.getByTestId('barra-pestanas-inventarios').waitFor({timeout: 30000}).catch(() => {});
   assert.equal(await s.page.getByTestId('barra-ejecutiva').isVisible(), false, 'Inventarios: la barra no ocupa la pantalla del teléfono');
   await foto(s.page, 'h114-inventarios-telefono');
   await s.page.goto(`${BASE}/?modulo=produccion`);
@@ -357,30 +357,35 @@ test('H-114 · teléfono: sin barra ejecutiva en Inventarios (sí en Producción
 // ── Firefox: clic en las pestañas mientras se reacomoda la barra ───────────────────────────────────────────────────────────
 
 test('BarraDesplazable · si entre apretar y soltar cambia la pestaña bajo el puntero, vale la que se apretó', async () => {
-  const s = await login('almacen', {viewport: LAPTOP, ruta: '/?modulo=inventarios&pestana=resumen'});
-  await s.page.getByTestId('inv-tab-existencias').waitFor({timeout: 30000});
-  const activa = () => s.page.locator('[role="tablist"][aria-label="Inventarios"] [aria-selected="true"]').getAttribute('data-testid');
-  // Positivo, con el ratón real: se aprieta «Existencias» y, antes de soltar, la pestaña anterior se ensancha (como cuando llegan
+  // «recepcion» (Pagos y costos sin Finanzas, DEC-5) ve Nómina productiva como única vista de Finanzas.
+  const s = await login('recepcion', {viewport: LAPTOP, ruta: '/?modulo=finanzas'});
+  await s.page.getByTestId('barra-pestanas-nomina').waitFor({timeout: 30000});
+  // SPEC-DENTISTAS: la barra de Dentistas ya no es una BarraDesplazable (tres vistas y «Más»); el comportamiento se prueba en la otra
+  // barra que la conserva, Finanzas › Nómina productiva (vistas «Cortes por empleado» e «Historial de pagos»).
+  const pestana = nombre => s.page.locator('[aria-label="Vistas de Nómina productiva"] button').filter({hasText: nombre});
+  await pestana('Historial de pagos').waitFor({timeout: 30000});
+  const activa = async () => ((await s.page.locator('[aria-label="Vistas de Nómina productiva"] [data-activa="true"]').textContent()) ?? '').trim();
+  // Positivo, con el ratón real: se aprieta «Historial de pagos» y, antes de soltar, la pestaña anterior se ensancha (como cuando llegan
   // los contadores) y la deja bajo el puntero. Chromium y Firefox mandan entonces el clic a la barra (ancestro común), no a una
   // pestaña: sin la corrección no se abría ninguna, o la de al lado.
-  const caja = await s.page.getByTestId('inv-tab-existencias').boundingBox();
+  const caja = await pestana('Historial de pagos').boundingBox();
   await s.page.mouse.move(caja.x + caja.width / 2, caja.y + caja.height / 2);
   await s.page.mouse.down();
   await s.page.evaluate(() => {
-    const a = document.querySelector('[data-testid="inv-tab-existencias"]');
+    const a = [...document.querySelectorAll('[aria-label="Vistas de Nómina productiva"] button')].find(t => t.textContent.includes('Historial de pagos'));
     const previa = a.previousElementSibling;
     previa.dataset.anchoPrueba = '1';
     previa.style.minWidth = `${previa.getBoundingClientRect().width + a.getBoundingClientRect().width + 40}px`;
   });
-  const bajoPuntero = await s.page.evaluate(({x, y}) => document.elementFromPoint(x, y)?.closest('[role="tab"]')?.dataset.testid ?? null,
+  const bajoPuntero = await s.page.evaluate(({x, y}) => document.elementFromPoint(x, y)?.closest('button')?.textContent ?? '',
     {x: caja.x + caja.width / 2, y: caja.y + caja.height / 2});
-  assert.notEqual(bajoPuntero, 'inv-tab-existencias', 'al soltar, «Existencias» ya no está bajo el puntero');
+  assert.ok(!bajoPuntero.includes('Historial de pagos'), 'al soltar, «Historial de pagos» ya no está bajo el puntero');
   await s.page.mouse.up();
-  await esperar(async () => (await activa()) === 'inv-tab-existencias', 'vale la pestaña que se apretó');
+  await esperar(async () => (await activa()).includes('Historial de pagos'), 'vale la pestaña que se apretó');
   await s.page.evaluate(() => { const p = document.querySelector('[data-ancho-prueba]'); p.style.minWidth = ''; delete p.dataset.anchoPrueba; });
   // Negativo: un clic normal en otra pestaña la abre.
-  await s.page.getByTestId('inv-tab-catalogo').click();
-  await esperar(async () => (await activa()) === 'inv-tab-catalogo', 'un clic normal abre su pestaña');
+  await pestana('Cortes por empleado').click();
+  await esperar(async () => (await activa()).includes('Cortes por empleado'), 'un clic normal abre su pestaña');
   assert.deepEqual(s.errores, []);
   await s.context.close();
 });

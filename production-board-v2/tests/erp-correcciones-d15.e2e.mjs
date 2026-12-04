@@ -9,7 +9,7 @@ import assert from 'node:assert/strict';
 import pg from 'pg';
 import {chromium} from 'playwright';
 
-import {abrirModulo} from './_modulos.mjs';
+import {abrirModulo, abrirVistaInventarios} from './_modulos.mjs';
 const env = process.env;
 const DB = env.ERP_DB_NAME || '';
 if (!/^innovatech_erp_local_test_[a-z0-9_]{1,40}$/.test(DB)) {
@@ -80,7 +80,7 @@ test('D15 en pantalla: recepción contra OC corregida desde el detalle de la OC,
 
   // 2. Detalle de la OC → Recepciones → «Corregir»: llegaron 6, no 10.
   await abrirModulo(s.page, 'Inventarios');
-  await s.page.getByTestId('inv-tab-compras').click();
+  await abrirVistaInventarios(s.page, 'compras');
   await s.page.getByTestId('inv-compras-ordenes').click();
   await s.page.getByTestId('inv-oc-item').filter({hasText: oc.folio}).click();
   const lineaRec = s.page.getByTestId('inv-oc-recepcion-linea').filter({hasText: `TP-${sufijo}`});
@@ -109,8 +109,8 @@ test('D15 en pantalla: recepción contra OC corregida desde el detalle de la OC,
   r = await comando(s.page, '/inventario/consumos', {unit_id: up.id, warehouse_id: null, lines: [{lot_id: up.lot_id, quantity: '3'}]});
   assert.equal(r.status, 201, JSON.stringify(r.body));
   const con = r.body.lines[0];
-  await s.page.getByTestId('inv-tab-surtido').click();
-  await s.page.getByPlaceholder('Buscar por orden, UP, artículo, lote o responsable…').fill(up.code);
+  await abrirVistaInventarios(s.page, 'surtido');
+  await s.page.getByPlaceholder('Buscar por orden, trabajo, artículo, lote o responsable…').fill(up.code);
   const fila = s.page.getByTestId('inv-sc-fila').filter({hasText: '3'}).filter({has: s.page.getByTestId('inv-sc-corregir')}).first();
   await fila.waitFor();
   await fila.getByTestId('inv-sc-corregir').click();

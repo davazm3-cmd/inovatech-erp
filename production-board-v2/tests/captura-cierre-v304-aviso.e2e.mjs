@@ -27,7 +27,8 @@ test('V-304 navegador: la ficha de la clínica avisa qué políticas del portal 
   await abrirModulo(page,'Configuración');
   await page.getByRole('navigation',{name:'Categorías de configuración'}).getByRole('button',{name:'Usuarios, roles y permisos'}).click();
   const form=page.getByRole('region',{name:'Políticas de captura por clínica'}).getByRole('region',{name:'Políticas de captura'});
-  await form.getByText('Solo quien tiene').waitFor();
+  // SPEC-CONFIGURACION RC-21: la pantalla ya no nombra el permiso; dice «quien administra la configuración».
+  await form.getByText('Solo quien administra la configuración').waitFor();
   await form.getByLabel('Clínica').selectOption(clinica.id);
   const aviso=form.getByTestId('politicas-portal-pendientes');
   await aviso.waitFor();

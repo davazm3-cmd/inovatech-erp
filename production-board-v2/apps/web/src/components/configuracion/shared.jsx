@@ -12,7 +12,6 @@ import {
   Info,
   MoreVertical,
   Clock3,
-  CircleCheck,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -66,7 +65,7 @@ export const ErrorState = ({ title = 'No se pudo cargar la configuración', desc
     </div>
     <p className="mt-3 text-sm font-semibold">{title}</p>
     <p className="mt-1 max-w-sm text-xs leading-relaxed text-muted-foreground">
-      {description || 'Ocurrió un error al consultar el servidor. Intenta nuevamente.'}
+      {description || 'Ocurrió un error al consultar la información. Intenta nuevamente.'}
     </p>
     {onRetry && (
       <Button variant="outline" size="sm" className="mt-3 gap-1.5 bg-card" onClick={onRetry}>
@@ -204,7 +203,8 @@ export const EstadoPill = ({ estado, label }) => {
   );
 };
 
-// ── Fila de ajuste: etiqueta + microcopy + enlace al módulo afectado + control ──────────────────────────────────────
+// ── Fila de ajuste: etiqueta + microcopy + enlace al módulo afectado + control (SPEC-CONFIGURACION RC-20: sin «dónde se aplica» ni
+// el párrafo repetido de «Sin efecto todavía», que queda en la insignia y su título) ──────────────────────────────────────
 // AUD-65: el enlace al módulo afectado solo lleva a él si la sesión puede abrirlo; si no, el nombre del módulo queda como
 // etiqueta sin enlace (sigue diciendo a qué módulo afecta el ajuste).
 export const SettingRow = ({ field, onNavigateModule, error, children }) => {
@@ -246,12 +246,6 @@ export const SettingRow = ({ field, onNavigateModule, error, children }) => {
         {field.microcopy && (
           <p className={cn('mt-1 max-w-xl text-[11px] leading-relaxed', isDanger ? 'text-red-700' : 'text-muted-foreground')}>
             {field.microcopy}
-          </p>
-        )}
-        {field.pendiente && <p className="mt-0.5 max-w-xl text-[10px] leading-relaxed text-amber-700">{field.pendiente}</p>}
-        {field.aplica && (
-          <p className="mt-0.5 inline-flex max-w-xl items-center gap-1 text-[10px] leading-relaxed text-emerald-700">
-            <CircleCheck className="h-2.5 w-2.5 shrink-0" /> {field.aplica}
           </p>
         )}
         {error && <p role="alert" className="mt-1 text-[11px] font-medium text-red-700">{error}</p>}
@@ -509,7 +503,7 @@ export function usePaginado(path) {
 
 // ── Aviso de cambios ────────────────────────────────────────────────────────────────────────────────────────────────
 // Tras un cambio confirmado por el servidor se avisa al resumen lateral de Configuración para que vuelve a consultar.
-export const EVENTO_CAMBIO = 'labden:configuracion-cambio';
+export const EVENTO_CAMBIO = 'configuracion:cambio';
 export function avisarCambio() {
   try { window.dispatchEvent(new Event(EVENTO_CAMBIO)); } catch { /* sin ventana (SSR): nada que avisar */ }
 }

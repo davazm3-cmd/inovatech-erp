@@ -51,12 +51,12 @@ const Notas = ({ perms, opciones, version, onChanged, onOpenClinica, onOpenDocto
         <Segmentado label="Origen" value={origen} onChange={setOrigen} options={[{ value: 'all', label: 'Todas' }, { value: 'cliente', label: 'Clínicas', icon: Building2 }, { value: 'dentista', label: 'Doctores', icon: Stethoscope }]} />
         <Segmentado label="Tipo" value={tipo} onChange={setTipo} options={[{ value: 'all', label: 'Todo' }, { value: 'nota', label: 'Notas' }, { value: 'alerta', label: 'Alertas' },
           { value: 'abiertas', label: 'Abiertas' }, { value: 'resueltas', label: 'Resueltas' }]} />
-        {hasFilters && <Button variant="ghost" size="sm" className="h-8 gap-1.5 px-2 text-xs text-muted-foreground" onClick={clear}><RotateCcw className="h-3 w-3" /> Limpiar</Button>}
+        {hasFilters && <Button variant="ghost" size="sm" className="h-8 gap-1.5 px-2 text-xs text-muted-foreground" onClick={clear}><RotateCcw className="h-3 w-3" /> Quitar filtros</Button>}
       </div>
 
       <div className="flex shrink-0 items-center gap-2 border-b bg-muted/20 px-4 py-2 sm:px-5">
         <Lock className="h-3.5 w-3.5 text-amber-700" />
-        <p className="text-[11px] text-muted-foreground">Notas internas privadas del laboratorio · {meta ? `${meta.filtrados} de ${meta.total}` : '…'} · visibles solo para el personal interno; nunca en el portal de la clínica.</p>
+        <p className="text-[11px] text-muted-foreground">{meta ? `Mostrando ${meta.filtrados} de ${meta.total} notas` : 'Notas'} · solo las ve el laboratorio, nunca la clínica.</p>
       </div>
 
       {lista.error && !lista.meta ? (

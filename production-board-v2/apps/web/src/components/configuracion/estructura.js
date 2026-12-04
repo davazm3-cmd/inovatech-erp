@@ -1,5 +1,6 @@
 import {EXOCAD_PARAMETROS} from './exocadSecciones';
 import {CAPTURA_CATEGORIAS} from './capturaSecciones';
+import {SEDES_ACTIVAS} from '../../lib/sedes';
 // Estructura del módulo Configuración: categorías y secciones del prototipo, cada una ligada a su fuente real.
 // No contiene valores: los datos y la autoridad vienen del servidor. Los ids de categoría se conservan del prototipo
 // porque el resumen lateral global navega por ellos.
@@ -125,7 +126,7 @@ const RANGOS = {
 // Opciones del rango de la alerta de inactividad: los rangos que el formulario tiene en este momento.
 const rangosDelFormulario = (ctx) => (ctx.form?.rangos_inactividad ?? []).filter((r) => r.id).map((r) => ({ value: r.id, label: r.etiqueta ? `${r.etiqueta} (${r.id})` : r.id }));
 
-export const CATEGORIAS = [
+const CATEGORIAS_COMPLETAS = [
   ...CAPTURA_CATEGORIAS,
   {
     id: 'mi-cuenta', label: 'Mi cuenta', icon: 'UserRound',
@@ -141,8 +142,8 @@ export const CATEGORIAS = [
         description: 'Identidad operativa básica del laboratorio.',
         fields: [
           { id: 'nombre', type: 'text', label: 'Nombre del laboratorio', max: 160, required: true, microcopy: 'Nombre con el que el laboratorio se identifica en reportes y documentos.', aplica: 'Lo muestran la cabecera de la aplicación y la orden impresa.' },
-          { id: 'razon_social', type: 'text', label: 'Razón social', max: 200, nullable: true, microcopy: 'Dato informativo. No se usa para facturar: las reglas fiscales están pendientes de confirmar.' },
-          { id: 'rfc', type: 'text', label: 'RFC', max: 20, nullable: true, microcopy: 'Dato informativo: el sistema no lo valida ni lo usa (sin reglas fiscales en esta versión).' },
+          { id: 'razon_social', type: 'text', label: 'Razón social', max: 200, nullable: true, microcopy: 'Dato informativo.', pendiente: 'No se usa para facturar: las reglas fiscales están pendientes de confirmar.' },
+          { id: 'rfc', type: 'text', label: 'RFC', max: 20, nullable: true, microcopy: 'Dato informativo.', pendiente: 'El sistema no lo valida ni lo usa: las reglas fiscales están pendientes de confirmar.' },
         ],
       },
       // H-48 (AUD-19, David, 2026-10-06): toda sección que en una instalación nueva aparece vacía y pide datos que solo da el laboratorio
@@ -154,15 +155,15 @@ export const CATEGORIAS = [
         description: 'Reglas generales que afectan a varios módulos.',
         fields: [
           { id: 'moneda', type: 'select', label: 'Moneda base', options: opciones([['MXN', 'Peso mexicano (MXN)']]), afecta: 'finanzas', microcopy: 'Única moneda admitida en esta versión: precios, saldos y reportes en MXN.' },
-          { id: 'zona-lab', type: 'info', label: 'Zona horaria del laboratorio', valor: (ctx) => `${ctx.session?.laboratory_timezone ?? '—'} · configuración del servidor`, microcopy: 'Fecha de negocio de órdenes, entregas y reportes. La fija el servidor; no se edita aquí.' },
+          { id: 'zona-lab', type: 'info', label: 'Zona horaria del laboratorio', valor: (ctx) => `${ctx.session?.laboratory_timezone ?? '—'}`, microcopy: 'Fecha de negocio de órdenes, entregas y reportes. No se edita aquí.' },
           { id: 'dia_inicio_semana', type: 'select', label: 'Inicio de semana', options: opciones([['lunes', 'Lunes'], ['domingo', 'Domingo']]), microcopy: 'Cómo se agrupan las semanas en Inteligencia (periodo «Semana», pronóstico semanal y su precisión) y en el mapa de calor semanal de Producción. Sin este ajuste, esos indicadores piden configurarlo.' },
         ],
       },
       {
         id: 'folio', kind: 'ambito', scope: 'ordenes.folio', title: 'Folio de órdenes',
-        description: 'Formato del folio que el servidor asigna a cada orden nueva.',
+        description: 'Formato del folio que se asigna a cada orden nueva.',
         fields: [
-          { id: 'orden-auto', type: 'info', label: 'Numeración automática de órdenes', valor: () => 'Siempre activa: el servidor asigna el consecutivo al registrar la orden.', afecta: 'ordenes' },
+          { id: 'orden-auto', type: 'info', label: 'Numeración automática de órdenes', valor: () => 'Siempre activa: el consecutivo se asigna al registrar la orden.', afecta: 'ordenes' },
           { id: 'prefijo', type: 'text', label: 'Prefijo de órdenes', max: 10, pattern: /^[A-Za-z0-9-]{0,10}$/, patternHint: 'Hasta 10 letras, números o guiones.', afecta: 'ordenes', microcopy: 'Aplica a las órdenes nuevas; los folios ya emitidos no cambian.', aplica: 'Lo usa la base al registrar cada orden.' },
           { id: 'relleno', type: 'int', label: 'Dígitos del consecutivo', min: 1, max: 10, microcopy: 'Ceros a la izquierda del número (por ejemplo, 4 → OT-0001).' },
         ],
@@ -203,7 +204,7 @@ export const CATEGORIAS = [
         id: 'politica-acceso', kind: 'ambito', scope: 'accesos.politica', title: 'Política de acceso',
         description: 'Reglas generales de seguridad de cuentas. Solo la edita quien administra accesos.',
         fields: [
-          { id: 'invitar_usuarios', type: 'toggle', label: 'Permitir invitaciones', microcopy: 'Si se desactiva, el servidor rechaza invitaciones nuevas. Este entorno no envía correos: la invitación queda registrada.', aplica: 'Lo aplica el servidor al invitar.' },
+          { id: 'invitar_usuarios', type: 'toggle', label: 'Permitir invitaciones', microcopy: 'Si se desactiva, no se permiten invitaciones nuevas. Este entorno no envía correos: la invitación queda registrada.', aplica: 'Lo aplica el servidor al invitar.' },
           { id: 'verificacion_automatica', type: 'toggle', label: 'Verificar correo al registrarse', microcopy: 'No hay autorregistro: la verificación la gestiona el proveedor de identidad.', pendiente: 'Se guarda como política; no se aplica desde el ERP.' },
         ],
       },
@@ -217,7 +218,7 @@ export const CATEGORIAS = [
         id: 'matriz', kind: 'ambito', scope: 'clientes.matriz', title: 'Cuentas matriz',
         description: 'Cómo una clínica administra a sus dentistas. La visibilidad de importes no es configurable: solo la tienen el administrador de la clínica y el dentista independiente.',
         fields: [
-          { id: 'activar_matriz', type: 'toggle', label: 'Activar cuentas matriz', afecta: 'dentistas', microcopy: 'Permite que una clínica funcione como cuenta padre de sus dentistas.', pendiente: 'La relación clínica–dentistas ya existe en el servidor; este ajuste aún no la condiciona.' },
+          { id: 'activar_matriz', type: 'toggle', label: 'Activar cuentas matriz', afecta: 'dentistas', microcopy: 'Permite que una clínica funcione como cuenta padre de sus dentistas.', pendiente: 'La relación clínica–dentistas ya existe; este ajuste aún no la condiciona.' },
         ],
       },
       {
@@ -264,12 +265,11 @@ export const CATEGORIAS = [
     description: 'Tipos de trabajo, materiales, colores dentales y más.',
     sections: [
       EXOCAD_PARAMETROS,
-      {id:'exocad',kind:'vista',view:'exocad',leer:['configuracion.leer','catalogo.gestionar'],title:'Archivos y equivalencias exocad',description:'WorkParams propio y equivalencias versionadas; apertura DentalDB pendiente.'},
+      {id:'exocad',kind:'vista',view:'exocad',leer:['configuracion.leer','catalogo.gestionar'],title:'Archivos y equivalencias exocad',description:'Archivo de parámetros de trabajo propio y equivalencias con versión; la comprobación de apertura en exocad está pendiente.'},
       {id:'exocad-pruebas',kind:'vista',view:'exocad-pruebas',leer:['configuracion.leer'],title:'Pruebas de exocad con el laboratorio piloto',description:'Registro de las dos pruebas que liberan las estructuras.',datosLaboratorio:{texto:'Las pruebas con el laboratorio piloto las hace y las da el laboratorio.',mientras:'no hay ninguna registrada y las estructuras (puentes) no se exportan.'}},
       {id:'removible-clinico',kind:'vista',view:'removible-clinico',leer:['configuracion.leer','catalogo.gestionar'],title:'Conceptos removibles: comportamiento clínico',description:'Declaración versionada del laboratorio: parcial, total o sobredentadura, sin valor de fábrica.'},
       {id:'conceptos-captura',kind:'vista',view:'conceptos-captura',leer:['configuracion.leer','catalogo.gestionar'],title:'Conceptos de captura',description:'Alta y edición completa de cada concepto que ofrece la Captura de orden; cada guardado es una versión nueva.',datosLaboratorio:{texto:'El laboratorio declara sus conceptos: nombre, clase, unidad de cobro, días hábiles, tamaños y dónde se marcan. Nada viene precargado.',mientras:'la Captura solo ofrece los conceptos ya declarados y habilitados.'}},
       { id: 'tipos-trabajo', datosLaboratorio: { texto: 'Los tipos de trabajo que fabrica el laboratorio los define el laboratorio.', mientras: 'la lista queda vacía y no se puede elegir un tipo de trabajo donde se pide.' }, kind: 'catalogo', catalogKey: 'tipos_trabajo', title: 'Tipos de trabajo', description: 'Categorías principales de las órdenes.' },
-      { id: 'materiales', datosLaboratorio: { texto: 'Los materiales con que trabaja el laboratorio los define el laboratorio.', mientras: 'la lista queda vacía y no se puede elegir un material donde se pide.' }, kind: 'catalogo', catalogKey: 'materiales', title: 'Materiales', description: 'Insumos y materiales utilizados en producción.' },
       {id:'captura-elementos-enviados',kind:'catalogo',catalogKey:'elementos_enviados',title:'Lo que envía el dentista/clínica',description:'Lista definida por el laboratorio, sin valores de fábrica.',datosLaboratorio:{texto:'La lista y sus reglas las define el laboratorio.',mientras:'la opción queda pendiente de configurar.'}},
       {id:'captura-pruebas',kind:'catalogo',catalogKey:'pruebas',title:'Pruebas',description:'Lista definida por el laboratorio, sin valores de fábrica.',datosLaboratorio:{texto:'La lista y sus reglas las define el laboratorio.',mientras:'la opción queda pendiente de configurar.'}},
       {id:'captura-canales-contacto',kind:'catalogo',catalogKey:'canales_contacto',title:'Canales de contacto',description:'Lista definida por el laboratorio, sin valores de fábrica.',datosLaboratorio:{texto:'La lista y sus reglas las define el laboratorio.',mientras:'la opción queda pendiente de configurar.'}},
@@ -295,14 +295,14 @@ export const CATEGORIAS = [
         description: 'Cómo se asigna el precio a una orden al aprobarla.',
         fields: [
           // DP1 (DEC-CAP-04): al centavo por línea, mitad hacia arriba; el total no se redondea. Peso y decena ya no se ofrecen (H-73).
-          { id: 'redondeo', type: 'select', label: 'Redondeo de precios', afecta: 'finanzas', options: opciones([['ninguno', 'Al centavo por línea (el total no se redondea)']]), microcopy: 'Decidido (DP1 y AUD-26): el precio unitario se redondea al centavo, mitad hacia arriba, y se multiplica por la cantidad; cada línea queda al centavo y el total es la suma de las líneas. No se redondea a peso ni a decena.', aplica: 'Lo aplica el servidor a cada línea al cotizar y congelar el importe de la orden.' },
+          { id: 'redondeo', type: 'select', label: 'Redondeo de precios', afecta: 'finanzas', options: opciones([['ninguno', 'Al centavo por línea (el total no se redondea)']]), microcopy: 'El precio unitario se redondea al centavo, mitad hacia arriba, y se multiplica por la cantidad; el total es la suma de las líneas. No se redondea a peso ni a decena.', aplica: 'Lo aplica el servidor a cada línea al cotizar y congelar el importe de la orden.' },
           { id: 'mostrar_iva_incluido', type: 'toggle', label: 'Mostrar precios con IVA incluido', afecta: 'finanzas', microcopy: 'Solo preferencia de presentación: el sistema no calcula impuestos (reglas fiscales pendientes).', pendiente: 'Ninguna pantalla lo aplica todavía.' },
         ],
       },
       {
         id: 'pago-anticipado', kind: 'ambito', scope: 'comercial.pago_anticipado', title: 'Pago anticipado',
         datosLaboratorio: { texto: 'El porcentaje del pago anticipado lo da el laboratorio: nada viene precargado.', mientras: 'ninguna orden recibe el descuento por pago anticipado.' },
-        description: 'Única promoción (C2): el descuento sobre el total de la cotización cuando el cliente paga la orden completa antes de producción y no debe nada.',
+        description: 'Única promoción: el descuento sobre el total de la cotización cuando el cliente paga la orden completa antes de producción y no debe nada.',
         fields: [
           { id: 'pct', type: 'decimal', label: 'Porcentaje de descuento', afecta: 'finanzas', min: 0.01, max: 100, step: 0.01, microcopy: 'Recepción lo aplica al registrar el anticipo ligado a la orden; Caja lo valida después.' },
         ],
@@ -400,8 +400,8 @@ export const CATEGORIAS = [
       },
       { id: 'motivos-consumo-adicional', kind: 'catalogo', catalogKey: 'motivos_consumo_adicional', title: 'Motivos de consumo superior a lo estimado',
         datosLaboratorio: { texto: 'Los motivos reales por los que se consume más de lo estimado los define el laboratorio.', mientras: 'no se puede registrar un consumo superior a lo estimado, porque exige un motivo de este catálogo.' },
-        description: 'Se eligen al registrar un consumo que supera lo estimado por la receta (D20).' },
-      { id: 'causas-retorno', datosLaboratorio: { texto: 'Las causas por las que una unidad regresa de estación las define el laboratorio.', mientras: 'la lista queda vacía y no se puede indicar la causa de un regreso.' }, kind: 'catalogo', catalogKey: 'causas_retorno', title: 'Causas de regreso de estación', description: 'Motivos que se registran al regresar una unidad a una estación anterior.' },
+        description: 'Se eligen al registrar un consumo que supera lo estimado por la receta.' },
+      { id: 'causas-retorno', datosLaboratorio: { texto: 'Las causas por las que una unidad regresa de estación las define el laboratorio.', mientras: 'al regresar una unidad solo se ofrece «Otro», con la causa escrita.' }, kind: 'catalogo', catalogKey: 'causas_retorno', title: 'Causas de regreso de estación', description: 'Motivos que se registran al regresar una unidad a una estación anterior.' },
     ],
   },
   {
@@ -464,6 +464,7 @@ export const CATEGORIAS = [
           { id: 'aplicacion', type: 'select', label: 'Si alguien queda fuera de su regla', options: opciones([['advertir', 'Advertir al registrar'], ['bloquear', 'Bloquear el registro']]), aplica: 'Lo aplica el servidor al registrar o corregir una participación.' },
           {
             id: 'reglas', type: 'lista', label: 'Asignaciones', agregar: 'Nueva asignación', layout: 'tarjetas', max: 500, vacio: 'Sin asignaciones.',
+            microcopy: 'La complejidad base solo se muestra como referencia al registrar la participación; no cambia el pago.',
             unico: (r) => r.staff_id, unicoMensaje: 'Una regla por persona.',
             etiquetaFila: (f, ctx) => ctx.catalogos?.personal?.find((p) => p.id === f.staff_id)?.display_name || null,
             fields: [
@@ -477,7 +478,7 @@ export const CATEGORIAS = [
       {
         id: 'ajustes-destajo', kind: 'ambito', scope: 'destajo.ajustes', title: 'Penalizaciones',
         description: 'Porcentajes que se descuentan del monto de una línea de pago cuando se cumple una condición registrada. Finanzas los respeta al aprobar.',
-        nota: 'El laboratorio no paga bonos de producción (PAG-01). Las penalizaciones siguen sin confirmar por el laboratorio y vienen apagadas; sus condiciones son hechos registrados (marcas de la participación).',
+        nota: 'El laboratorio no paga bonos de producción. Las penalizaciones siguen sin confirmar por el laboratorio y vienen apagadas; sus condiciones son hechos registrados (marcas de la participación).',
         fields: [
           VIGENTE_DESDE,
           {
@@ -541,7 +542,7 @@ export const CATEGORIAS = [
         id: 'requisitos-tecnicos', kind: 'ambito', scope: 'calidad.requisitos_tecnicos', fuentes: ['inventario'], title: 'Requisitos técnicos de material',
         datosLaboratorio: { texto: 'Los requisitos técnicos de cada material (un mínimo por pieza o una condición, por artículo o familia) los define el laboratorio.', mientras: 'ninguna línea exige un mínimo técnico al aceptar una diferencia de consumo.' },
         description: 'Cantidades mínimas o condiciones obligatorias de un material, por artículo o familia (y, para un mínimo, por producto).',
-        nota: 'Decisión D20 de David (2026-10-04): la receta estimada no es un mínimo obligatorio; solo lo es lo que se registra aquí. Aceptar una diferencia de material no omite un requisito: un mínimo no se cierra por debajo y toda línea con requisito pasa por la revisión técnica. Sin requisitos registrados, ninguno aplica.',
+        nota: 'La receta estimada no es un mínimo obligatorio; solo lo es lo que se registra aquí. Aceptar una diferencia de material no omite un requisito: un mínimo no se cierra por debajo y toda línea con requisito pasa por la revisión técnica. Sin requisitos registrados, ninguno aplica.',
         fields: [
           {
             id: 'requisitos', type: 'lista', label: 'Requisitos', agregar: 'Agregar requisito', layout: 'tarjetas', max: 200, vacio: 'Sin requisitos técnicos registrados.',
@@ -571,7 +572,7 @@ export const CATEGORIAS = [
     id: 'inventarios', label: 'Inventarios y almacenes', icon: 'Warehouse',
     description: 'Almacenes y ubicaciones, catálogos y políticas de costeo, caducidad, reorden, conteos y compras.',
     sections: [
-      { id: 'almacenes', kind: 'vista', view: 'almacenes', leer: LEER_INVENTARIO, title: 'Almacenes y ubicaciones', description: 'Dónde se guardan los materiales: cada almacén con su tipo y sede, y sus ubicaciones internas.',
+      { id: 'almacenes', kind: 'vista', view: 'almacenes', leer: LEER_INVENTARIO, title: 'Almacenes y ubicaciones', description: `Dónde se guardan los materiales: cada almacén con su tipo${SEDES_ACTIVAS ? ' y sede' : ''}, y sus ubicaciones internas.`,
         datosLaboratorio: { texto: 'El almacén de cuarentena (el área física donde queda el material en evaluación) y sus ubicaciones los define el laboratorio.', mientras: 'lo devuelto que requiere evaluación no tiene un almacén de cuarentena donde quedar retenido.' },
       },
       {
@@ -652,7 +653,7 @@ export const CATEGORIAS = [
         id: 'reutilizacion', kind: 'ambito', scope: 'inventario.reutilizacion', fuentes: ['inventario'], title: 'Reutilización de material entregado o devuelto',
         datosLaboratorio: { texto: 'Los criterios para conservar o liberar material entregado o devuelto, y su método de medición, los define el laboratorio por familia o por artículo.', mientras: 'Calidad evalúa cada caso a mano y lo devuelto entra a cuarentena.' },
         description: 'Criterios por familia (categoría) o por artículo para conservar material entregado al corregir una orden y para liberar lo devuelto.',
-        nota: 'Política aprobada por David (2026-10-04). Sin criterio para un material, Calidad lo evalúa manualmente (resultado y justificación obligatorios) y lo devuelto entra a cuarentena. El sistema nunca decide la aptitud.',
+        nota: 'Sin criterio para un material, Calidad lo evalúa manualmente (resultado y justificación obligatorios) y lo devuelto entra a cuarentena. El sistema nunca decide la aptitud.',
         fields: [
           {
             id: 'criterios', type: 'lista', label: 'Criterios', agregar: 'Agregar criterio', layout: 'tarjetas', max: 200, vacio: 'Sin criterios: todo lo devuelto queda retenido.',
@@ -774,7 +775,7 @@ export const CATEGORIAS = [
           { id: 'horas_bulto_sin_ubicar', type: 'decimal', label: 'Bulto sin ubicar (horas)', min: 0.5, max: 720 },
           { id: 'horas_en_ruta_sin_acuse', type: 'decimal', label: 'En ruta sin acuse (horas)', min: 0.5, max: 720 },
           { id: 'horas_efectivo_en_custodia', type: 'decimal', label: 'Efectivo en custodia (horas)', min: 0.5, max: 720 },
-          { id: 'horas_riesgo_entrega', type: 'decimal', label: 'Riesgo de entrega (horas antes del compromiso)', min: 0, max: 240 },
+          { id: 'horas_riesgo_entrega', type: 'decimal', label: 'Riesgo de entrega (horas antes del compromiso)', min: 0, max: 240, microcopy: 'No envía aviso: marca las entregas en riesgo en el Resumen de Logística.' },
           { id: 'dias_recoleccion_sin_vincular', type: 'int', label: 'Recolección sin vincular (días)', min: 1, max: 60 },
         ],
       },
@@ -860,9 +861,7 @@ export const CATEGORIAS = [
           { id: 'fecha_base', type: 'select', label: 'Fecha desde la que se deprecia', options: opciones([['compra', 'Fecha de compra'], ['instalacion', 'Fecha de instalación']]) },
         ],
       },
-      { id: 'cobranza', kind: 'pendiente', modulo: 'Finanzas', title: 'Alertas de cartera', description: 'Avisos ejecutivos de cobranza.', items: ['Alerta ejecutiva de cartera vencida'] },
       { id: 'tipos-gestion', datosLaboratorio: { texto: 'Los tipos de gestión de cobranza los define el laboratorio.', mientras: 'la lista queda vacía y no se puede clasificar una gestión de cobranza.' }, kind: 'catalogo', catalogKey: 'tipos_gestion_cobranza', title: 'Tipos de gestión de cobranza', description: 'Canales con los que se registra una gestión de cobranza.' },
-      { id: 'facturacion', kind: 'pendiente', modulo: 'Finanzas', title: 'Facturación', description: 'Datos fiscales para emitir comprobantes.', items: ['Serie de factura', 'Folio inicial', 'Método de pago por defecto'], nota: 'Sin reglas fiscales ni identificadores productivos hasta que el laboratorio los confirma.' },
     ],
   },
   {
@@ -878,7 +877,7 @@ export const CATEGORIAS = [
           { id: 'ventana_clientes_activos_dias', type: 'int', label: 'Ventana de clientes activos (días)', min: 7, max: 730, microcopy: 'Un cliente es activo si tiene al menos una orden dentro de esta ventana.' },
           { id: 'muestra_minima', type: 'int', label: 'Muestra mínima por estación (pasos)', min: 1, max: 1000, microcopy: 'Por debajo de estos pasos, la calidad de una estación se presenta como muestra insuficiente.' },
           { id: 'semanas_base_pronostico', type: 'int', label: 'Semanas base del pronóstico', min: 1, max: 26, microcopy: 'Semanas completas que promedia el pronóstico semanal de producción.' },
-          { id: 'cobertura_minima_pct', type: 'decimal', label: 'Cobertura mínima del dato (%)', min: 0, max: 100, step: 1, sufijo: '%', microcopy: 'Por debajo de esta cobertura, una fuente se marca en advertencia en «Salud del dato».' },
+          { id: 'cobertura_minima_pct', type: 'decimal', label: 'Cobertura mínima del dato (%)', min: 0, max: 100, step: 1, sufijo: '%', microcopy: 'Por debajo de esta cobertura, una fuente se marca en advertencia en «Confianza de los datos».' },
           {
             id: 'umbrales', type: 'grupo', label: 'Semáforos de presentación', microcopy: 'Colores del tablero Operacional; no cambian ningún cálculo.',
             fields: [
@@ -977,14 +976,18 @@ export const CATEGORIAS = [
           { id: 'maximo_por_entidad', type: 'int', label: 'Archivos por registro', min: 1, max: 200, aplica: 'Lo aplica el servidor al subir un archivo.' },
         ],
       },
-      {
-        id: 'acciones-peligrosas', kind: 'pendiente', title: 'Acciones peligrosas', description: 'Operaciones que afectarían a todo el sistema.',
-        items: ['Purgar órdenes entregadas antiguas', 'Restablecer configuración a valores de fábrica'],
-        nota: 'No disponibles por diseño: el historial es inmutable y no existen «valores de fábrica» para las políticas. Para volver atrás, abre el historial de una sección y restaura una versión anterior (se guarda como versión nueva).',
-      },
     ],
   },
 ];
+
+// Con las sedes apagadas (lib/sedes.js) la sección «Sedes» no aparece en la navegación ni se resuelve por id.
+export const CATEGORIAS = SEDES_ACTIVAS
+  ? CATEGORIAS_COMPLETAS
+  : CATEGORIAS_COMPLETAS.map((c) => ({
+    ...c,
+    description: c.description?.replace('Datos generales, sedes, personal', 'Datos generales, personal'),
+    sections: c.sections?.filter((s) => s.id !== 'sedes'),
+  }));
 
 export const MODULO_LABELS = {
   ordenes: 'Órdenes de trabajo',

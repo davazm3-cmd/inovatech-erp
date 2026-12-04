@@ -11,7 +11,7 @@
 import {test, before, after} from 'node:test';
 import assert from 'node:assert/strict';
 import {chromium, firefox} from 'playwright';
-import {abrirModulo} from './_modulos.mjs';
+import {abrirModulo, abrirVistaInventarios, barraFinanzas} from './_modulos.mjs';
 import {randomUUID} from 'node:crypto';
 import {nuevaApp, owner, config} from '../apps/api/test-erp/helpers.js';
 
@@ -124,7 +124,8 @@ test('H-48: quien solo lee la configuración ve el planificador en solo lectura;
     assert.equal(await sec.getByTestId('planificador-encendido').isDisabled(), true);
     await sec.getByText('Solo lectura: cambiarlo requiere gestionar la configuración.').waitFor();
     await categoria(page, 'Laboratorio');
-    for (const id of ['sedes', 'personal']) await page.getByTestId(`aviso-datos-${id}`).waitFor({timeout: 20000});
+    await page.getByTestId('aviso-datos-personal').waitFor({timeout: 20000});
+    assert.equal(await page.getByTestId('aviso-datos-sedes').count(), 0, 'sedes apagadas: sin aviso de datos de sedes');
     await categoria(page, 'Catálogos técnicos');
     for (const id of ['tipos-trabajo', 'materiales', 'colores']) await page.getByTestId(`aviso-datos-${id}`).waitFor({timeout: 20000});
     assert.deepEqual(dir.errores, []);
@@ -144,7 +145,7 @@ test('H-114: Almacén móvil en el teléfono empieza con la captura, sin marco d
   const {page} = alm;
   try {
     await modulo(page, 'Inventarios');
-    await page.getByTestId('inv-tab-movil').click();
+    await abrirVistaInventarios(page, 'movil');
     await page.setViewportSize(TELEFONO);
     const campo = page.getByTestId('inv-movil-codigo');
     await campo.waitFor();
@@ -188,7 +189,7 @@ test('H-114: en Cuentas por cobrar, en el teléfono, las acciones de una cuenta 
     await modulo(page, 'Finanzas');
     // Revisión de aud10/plandatos: en Firefox el clic podía llegar antes de que la página de Finanzas terminara de cargar y la
     // pestaña no cambiaba (falla intermitente). Se espera el resumen y se repite el clic hasta que la pestaña quede elegida.
-    await page.getByTestId('fin-resumen-vencido').waitFor({timeout: 20000});
+    await barraFinanzas(page).waitFor({timeout: 20000});
     const pestana = page.locator('[data-tab="cxc"]');
     for (let i = 0; i < 10 && (await pestana.getAttribute('aria-selected')) !== 'true'; i++) {
       await pestana.click();
@@ -214,24 +215,32 @@ test('H-114: en Cuentas por cobrar, en el teléfono, las acciones de una cuenta 
 });
 
 test('H-117: la pista de desplazamiento usa propiedades estándar (también en Firefox)', {timeout: 120000}, async () => {
-  const alm = await login('almacen');
+  // Ni la barra de Inventarios ni la de Finanzas son una BarraDesplazable (rediseño 2026-12-03): la pista de desplazamiento se comprueba
+  // en la barra de Dentistas, que sí la usa; el contenedor de tablas sigue probándose en Inventarios › Proveedores.
+  const alm = await login('recepcion'); // Pagos y costos sin Finanzas (DEC-5): ve Nómina productiva como única vista
   const {page} = alm;
   try {
-    await modulo(page, 'Inventarios');
-    const pestanas = page.locator('[role="tablist"][aria-label="Inventarios"]');
+    // SPEC-DENTISTAS: la barra de Dentistas ya no es una BarraDesplazable; se comprueba en Finanzas › Nómina productiva, que sí la usa.
+    await abrirModulo(page, 'Finanzas');
+    const pestanas = page.locator('[aria-label="Vistas de Nómina productiva"]');
     await pestanas.waitFor();
     const estilo = await pestanas.evaluate(e => {const s = getComputedStyle(e); return {imagen: s.backgroundImage, fijo: s.backgroundAttachment, barra: s.scrollbarWidth};});
     assert.match(estilo.imagen, /linear-gradient/, 'sombras en los bordes');
     assert.equal(estilo.fijo, 'local, local, scroll, scroll');
     if (FIREFOX) assert.equal(estilo.barra, 'none', 'la barra sigue oculta: la pista la sustituye');
-    // Contenedor de tablas: la pista solo donde no existe ::-webkit-scrollbar (Firefox).
-    await page.getByTestId('inv-tab-proveedores').click();
-    const envoltura = page.locator('div.relative.w-full.overflow-auto').first();
+    assert.deepEqual(alm.errores, []);
+    // Contenedor de tablas: la pista solo donde no existe ::-webkit-scrollbar (Firefox). Otra sesión: «recepcion» no ve Inventarios.
+    const inv = await login('admin-lab');
+    try {
+    await modulo(inv.page, 'Inventarios');
+    await abrirVistaInventarios(inv.page, 'proveedores');
+    const envoltura = inv.page.locator('div.relative.w-full.overflow-auto').first();
     await envoltura.waitFor({timeout: 20000});
     const tabla = await envoltura.evaluate(e => getComputedStyle(e).backgroundImage);
     if (FIREFOX) assert.match(tabla, /linear-gradient/);
     else assert.equal(tabla, 'none', 'Chromium dibuja su barra con ::-webkit-scrollbar');
-    assert.deepEqual(alm.errores, []);
+    assert.deepEqual(inv.errores, []);
+    } finally { await inv.context.close(); }
   } finally {
     await alm.context.close();
   }

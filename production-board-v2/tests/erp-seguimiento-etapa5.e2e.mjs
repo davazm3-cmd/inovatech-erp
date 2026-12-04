@@ -14,7 +14,7 @@ import {test, before, after} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {chromium, firefox} from 'playwright';
-import {abrirModulo} from './_modulos.mjs';
+import {abrirModulo, abrirVistaLogistica} from './_modulos.mjs';
 import {abrirVistaProduccion} from './_produccion.mjs';
 import {nuevaApp, cliente, sesion, capturarOrden, aprobarOrden, owner, config} from '../apps/api/test-erp/helpers.js';
 import {clinicaNueva} from '../apps/api/test-erp/vencidos-comun.js';
@@ -160,7 +160,7 @@ test('AUD-103 y AUD-104: Calidad rehace desde su no conformidad una unidad lista
   const log = await login('logistica');
   await log.page.waitForSelector('[data-testid="aviso-entorno"]', {timeout: 30000});
   await abrirModulo(log.page, 'Logística');
-  await log.page.getByTestId('tab-custodia').click();
+  await abrirVistaLogistica(log.page, 'custodia');
   await log.page.getByTestId('custodia-buscar').fill(O.bulto.folio);
   const cadena = log.page.getByTestId(`cadena-${O.bulto.folio}`);
   await cadena.waitFor({timeout: 20000});
@@ -220,7 +220,8 @@ test('AUD-106: la vista previa del portal en Dentistas separa «Devuelta», «Ac
   const s = await login('direccion');
   await s.page.waitForSelector('[data-testid="aviso-entorno"]', {timeout: 30000});
   await abrirModulo(s.page, 'Dentistas');
-  await s.page.getByRole('tablist').first().getByRole('tab', {name: /^Clínicas/}).click();
+  // SPEC-DENTISTAS: la pestaña de clínicas del módulo es dent-tab-clinicas.
+  await s.page.getByTestId('dent-tab-clinicas').click();
   await s.page.getByLabel('Buscar clínica').fill(O.cli.code);
   const tarjeta = s.page.getByRole('button', {name: `Abrir ficha de ${O.cli.nombre}`});
   await tarjeta.waitFor({timeout: 20000});
@@ -235,8 +236,8 @@ test('AUD-106: la vista previa del portal en Dentistas separa «Devuelta», «Ac
     assert.ok(texto.includes(etiqueta) && /\b1\b/.test(texto), `${k}: ${texto}`);
   }
   await captura(s.page, 'aud106-portal-mosaicos');
-  // Por doctor: cada orden con su estado.
-  await vista.getByRole('tab', {name: /Por doctor/}).click();
+  // SPEC-DENTISTAS: la pestaña «Por doctor» se retiró; cada orden con su estado vive en Órdenes del portal.
+  await vista.getByTestId('portal-tab-ordenes').click();
   for (const [k, etiqueta] of Object.entries({devuelta: 'Devuelta', aceptada: 'Aceptada', en_revision: 'Por aceptar'})) {
     const fila = vista.getByTestId(`portal-orden-${O.cliOrdenes[k]}`);
     await fila.waitFor({timeout: 20000});

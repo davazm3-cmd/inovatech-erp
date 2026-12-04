@@ -27,7 +27,7 @@ export default function PoliticasCaptura(){
  const clinica=(options.data?.clientes??[]).find(x=>x.id===customer)?.display_name??'la clínica';
  const pendientes=policy.data?politicasPortalPendientes(policy.data.policy):[];
  return <section aria-label="Políticas de captura" className="space-y-3 text-xs">
-  <p>Solo quien tiene <code>configuracion.gestionar</code> cambia las políticas. Cada cambio exige motivo y crea una versión; la clínica no puede cambiarlas.</p>
+  <p>Solo quien administra la configuración cambia las políticas. Cada cambio exige motivo y crea una versión; la clínica no puede cambiarlas.</p>
   {options.error&&<p role="alert">{describeError(options.error)}</p>}
   <label className="block">Clínica<select className={cls} value={customer} onChange={e=>{setNotice('');setCustomer(e.target.value);}}><option value="">Selecciona una clínica</option>{(options.data?.clientes??[]).map(x=><option key={x.id} value={x.id}>{x.display_name}</option>)}</select></label>
   {policy.error&&<p role="alert">{describeError(policy.error)}</p>}

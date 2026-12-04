@@ -32,7 +32,7 @@ export const columnasOpcionales = (economia) => columnasDe(economia).filter((c) 
 export const claseColumna = (id, elegidas = []) => (COLUMNAS_FIJAS.includes(id) || elegidas.includes(id) ? '' : 'hidden min-[1440px]:table-cell');
 
 // Preferencia por persona en su navegador. Sin almacenamiento (ventana privada, bloqueo) se usa la de fábrica: ninguna opcional.
-const clave = (usuario) => `labden.ordenes.columnas.${usuario || 'anonimo'}`;
+const clave = (usuario) => `inovvatech.ordenes.columnas.${usuario || 'anonimo'}`;
 const VALIDAS = new Set(COLUMNAS_ORDENES.filter((c) => !COLUMNAS_FIJAS.includes(c.id)).map((c) => c.id));
 export function leerColumnas(usuario) {
   try {

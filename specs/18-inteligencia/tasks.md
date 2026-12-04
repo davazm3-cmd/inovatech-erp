@@ -21,7 +21,7 @@ Rutas relativas a `production-board-v2/`, salvo `docs/` y citas `origin/<rama>:<
 - [x] Pronóstico semanal inmutable, registro manual y por planificador (`apps/api/src/modulos/inteligencia.js:615-648`).
 - [x] Ajustes versionados `inteligencia.tablero`, `.alertas` y `.metas` (`apps/api/src/ajustes/inteligencia.js:27-72`).
 - [x] Salud del dato con 11 coberturas, conflictos y brechas (`apps/api/src/dominio/inteligencia.js:1358-1403`).
-- [x] 12 pestañas web (`apps/web/src/components/inteligencia/InteligenciaPage.jsx:30-43`).
+- [x] 7 vistas web con subvistas (`apps/web/src/components/inteligencia/InteligenciaPage.jsx`, `TABS`; ver `docs/specs/SPEC-INTELIGENCIA.md`).
 - [x] 31 casos de API y 2 archivos de navegador (`apps/api/test-erp/inteligencia.test.js`; `tests/inteligencia-browser.mjs`).
 
 ## Huecos

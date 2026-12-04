@@ -11,7 +11,7 @@ export default function LoginGate({ children }) {
   return (
     <div className="flex min-h-[100dvh] items-center justify-center bg-background p-6">
       <div className="w-full max-w-sm rounded-xl border bg-card p-6 text-center shadow-sm">
-        <p className="text-sm font-bold tracking-tight">LAB INOVATECH · LABDEN 2.0</p>
+        <p className="text-sm font-bold tracking-tight">Mancilla InovvaTech</p>
         {entorno === 'desarrollo' && <p className="mt-1 text-xs text-muted-foreground" data-testid="aviso-entorno-inicio">Entorno de desarrollo · datos de ejemplo</p>}
         {status === 'loading' ? (
           <p className="mt-6 inline-flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /> Verificando sesión…</p>
