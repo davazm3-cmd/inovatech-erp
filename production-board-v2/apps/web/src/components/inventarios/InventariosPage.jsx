@@ -166,7 +166,7 @@ const InventariosPage = ({ volver, quickNav, onNavigateModule }) => {
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <Helmet>
-        <title>Inventarios · LAB INOVATECH</title>
+        <title>Inventarios · Mancilla InovvaTech</title>
         <meta
           name="description"
           content="Módulo de Inventarios conectado al servidor: existencias por artículo y ubicación, movimientos, reservas, consumo por trabajo, merma, conteos, compras, retiro de lote, valor de inventario y reportes."

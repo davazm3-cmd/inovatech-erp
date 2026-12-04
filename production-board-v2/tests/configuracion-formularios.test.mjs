@@ -20,7 +20,7 @@ import { CATALOGO_AVISOS } from '../apps/api/src/avisos-catalogo.js';
 const UUID_A = 'b1b1b1b1-0000-4000-8000-000000000001', UUID_B = 'b1b1b1b1-0000-4000-8000-000000000002';
 const EJEMPLOS = {
   ...CAPTURA_EJEMPLOS,
-  'laboratorio.general': { nombre: 'LAB INOVATECH · ensayo sintético', razon_social: null, rfc: null },
+  'laboratorio.general': { nombre: 'Mancilla InovvaTech · ensayo sintético', razon_social: null, rfc: null },
   'laboratorio.operacion': { moneda: 'MXN', dia_inicio_semana: 'lunes' },
   'ordenes.folio': { prefijo: 'OT-', relleno: 4 },
   'identidad.marca': { color_primario: '#1a73e8', color_secundario: '#0f4c81', fuente: 'inter' },

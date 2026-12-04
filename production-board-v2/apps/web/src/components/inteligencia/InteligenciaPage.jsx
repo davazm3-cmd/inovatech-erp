@@ -120,7 +120,7 @@ const InteligenciaPage = ({ volver, quickNav, flowModel, onNavigateModule }) => 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <Helmet>
-        <title>Inteligencia de Negocios · LAB INOVATECH</title>
+        <title>Inteligencia de Negocios · Mancilla InovvaTech</title>
         <meta
           name="description"
           content="Inteligencia de negocios del laboratorio: qué pasa hoy, producción, calidad, ventas y clientes, metas y estrategias, áreas y qué tan confiables son los datos."

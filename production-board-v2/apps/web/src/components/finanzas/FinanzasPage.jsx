@@ -105,7 +105,7 @@ const FinanzasPage = ({ volver, onNavigateModule, quickNav, flowModel }) => {
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <Helmet>
-        <title>Finanzas · LAB INOVATECH</title>
+        <title>Finanzas · Mancilla InovvaTech</title>
         <meta
           name="description"
           content="Finanzas del laboratorio: cuentas por cobrar, antigüedad de saldos, cobranza, pagos y notas, estados de cuenta, compras y pagos a proveedores, rentabilidad, nómina, activos y configuración."

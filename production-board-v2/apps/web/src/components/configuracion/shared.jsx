@@ -503,7 +503,7 @@ export function usePaginado(path) {
 
 // ── Aviso de cambios ────────────────────────────────────────────────────────────────────────────────────────────────
 // Tras un cambio confirmado por el servidor se avisa al resumen lateral de Configuración para que vuelve a consultar.
-export const EVENTO_CAMBIO = 'labden:configuracion-cambio';
+export const EVENTO_CAMBIO = 'configuracion:cambio';
 export function avisarCambio() {
   try { window.dispatchEvent(new Event(EVENTO_CAMBIO)); } catch { /* sin ventana (SSR): nada que avisar */ }
 }

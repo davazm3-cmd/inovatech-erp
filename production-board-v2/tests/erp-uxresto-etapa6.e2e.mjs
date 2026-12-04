@@ -119,7 +119,7 @@ test('AUD-125 · negativo (DEC-5): sin economía no hay Cobranza, Monto ni Saldo
   // Una elección de dinero recordada (p. ej. de cuando tenía el permiso) no aparece ni suma en el botón.
   await s.page.evaluate(async () => {
     const {user_id: id} = await (await fetch('/api/v1/session')).json();
-    localStorage.setItem(`labden.ordenes.columnas.${id}`, JSON.stringify(['monto', 'saldo']));
+    localStorage.setItem(`inovvatech.ordenes.columnas.${id}`, JSON.stringify(['monto', 'saldo']));
   });
   await s.page.reload();
   await ordenesListas(s.page);

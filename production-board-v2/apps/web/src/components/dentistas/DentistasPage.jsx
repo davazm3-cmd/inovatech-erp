@@ -99,7 +99,7 @@ const DentistasPage = ({ volver, onNavigateModule, quickNav, onOpenOrdenes, onOp
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <Helmet>
-        <title>Dentistas · LAB INOVATECH</title>
+        <title>Dentistas · Mancilla InovvaTech</title>
         <meta name="description" content="Módulo Dentistas: clínicas y doctores del laboratorio dental. Directorios, fichas, preferencias, historial de órdenes, notas internas privadas y archivos." />
       </Helmet>
 

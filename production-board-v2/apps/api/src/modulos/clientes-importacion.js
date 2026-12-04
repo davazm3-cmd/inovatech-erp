@@ -43,7 +43,7 @@ const fila = z.strictObject({nombre: z.string().trim().min(1).max(200), estado: 
   contacto: contacto.nullable()});
 
 const INSTRUCCIONES = [
-  'Plantilla de importación de clientes (clínicas) · Inovatech ERP',
+  'Plantilla de importación de clientes (clínicas) · Mancilla InovvaTech',
   'Llena la hoja «Clientes», una clínica por fila, sin cambiar los encabezados. Las columnas marcadas con «*» son obligatorias.',
   'Guarda como «Libro de Excel (.xlsx)». El ERP rechaza archivos con macros (.xlsm), formato antiguo (.xls), fórmulas, vínculos externos y objetos incrustados.',
   'Pega solo valores: una celda que empiece con = + - @ se rechaza porque Excel la interpretaría como fórmula.',

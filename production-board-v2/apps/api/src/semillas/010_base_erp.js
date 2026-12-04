@@ -106,7 +106,7 @@ export async function sembrar(c, config) {
   await crearTerminacionesDeFabrica(c, lab);
 
   // Configuración de EJEMPLO SINTÉTICA (valores del prototipo); el laboratorio los confirma o cambia en Configuración.
-  await ajuste(c, config, 'laboratorio.general', {nombre: 'LAB INOVATECH · ensayo sintético', razon_social: null, rfc: null});
+  await ajuste(c, config, 'laboratorio.general', {nombre: 'Mancilla InovvaTech · ensayo sintético', razon_social: null, rfc: null});
   await ajuste(c, config, 'laboratorio.operacion', {moneda: 'MXN', dia_inicio_semana: 'lunes'});
   await ajuste(c, config, 'ordenes.folio', {prefijo: 'OT-', relleno: 4});
   await ajuste(c, config, 'identidad.marca', {color_primario: '#1a73e8', color_secundario: '#0f4c81', fuente: 'inter'});

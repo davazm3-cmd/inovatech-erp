@@ -340,10 +340,10 @@ const DashboardPage = () => {
         Saltar al contenido
       </button>
       <Helmet>
-        <title>LABDEN 2.0 · Sistema Operativo de Flujo · LAB INOVATECH</title>
+        <title>Mancilla InovvaTech</title>
         <meta
           name="description"
-          content="LABDEN 2.0: sistema operativo de flujo para laboratorios dentales. Órdenes, Producción (Tablero de flujo, Capacidad y cuellos de botella, Riesgo de entrega, Calidad), Logística, Inventarios, Equipos, Finanzas, Inteligencia de negocios, Dentistas y Configuración."
+          content="Mancilla InovvaTech: sistema operativo de flujo para laboratorios dentales. Órdenes, Producción (Tablero de flujo, Capacidad y cuellos de botella, Riesgo de entrega, Calidad), Logística, Inventarios, Equipos, Finanzas, Inteligencia de negocios, Dentistas y Configuración."
         />
       </Helmet>
 

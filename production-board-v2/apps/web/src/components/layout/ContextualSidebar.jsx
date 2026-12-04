@@ -51,9 +51,9 @@ const ContextualSidebar = ({
           <ToothMark className="h-5 w-5" />
         </div>
         <div className="min-w-0">
-          <p className="truncate text-sm font-bold leading-tight tracking-tight" data-testid="nombre-laboratorio">{session?.laboratory_name || 'LAB INOVATECH'}</p>
+          <p className="truncate text-sm font-bold leading-tight tracking-tight" data-testid="nombre-laboratorio">{session?.laboratory_name || 'Mancilla InovvaTech'}</p>
           <p className="truncate text-[11px] leading-tight text-muted-foreground">
-            <span className="font-semibold text-primary">LABDEN 2.0</span> · {moduleLabel}
+            {moduleLabel}
           </p>
         </div>
       </div>
@@ -67,7 +67,6 @@ const ContextualSidebar = ({
       />
 
       <div className="shrink-0 border-t px-5 py-3.5">
-        <p className="text-[11px] text-muted-foreground">LABDEN 2.0 · Sistema Operativo de Flujo · v2.5.0</p>
         <p className="text-[10px] text-muted-foreground">Sistema Operativo de Flujo para laboratorios dentales</p>
       </div>
     </div>

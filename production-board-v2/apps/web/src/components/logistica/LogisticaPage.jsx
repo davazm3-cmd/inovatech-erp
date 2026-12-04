@@ -111,7 +111,7 @@ const LogisticaCompleta = ({ volver, quickNav }) => {
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <Helmet>
-        <title>Logística · LAB INOVATECH</title>
+        <title>Logística · Mancilla InovvaTech</title>
         <meta
           name="description"
           content="Módulo de Logística del laboratorio dental: tablero de salida, envíos y empaque, rutas de reparto, entregas, recolecciones, acuses, almacén de salida, caja, cadena de custodia y alertas."
@@ -176,7 +176,7 @@ const LogisticaMensajero = ({ volver }) => {
   const regreso = volver?.('entregas');
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-testid="logistica-mensajero">
-      <Helmet><title>Mi ruta · LAB INOVATECH</title></Helmet>
+      <Helmet><title>Mi ruta · Mancilla InovvaTech</title></Helmet>
       <div className="flex shrink-0 flex-wrap items-center gap-3 border-b bg-card px-4 py-3 sm:px-6">
         {regreso && (
           <Button variant="ghost" size="sm" className="h-8 gap-1.5 px-2 text-muted-foreground" onClick={regreso.ir} data-testid="modulo-volver">

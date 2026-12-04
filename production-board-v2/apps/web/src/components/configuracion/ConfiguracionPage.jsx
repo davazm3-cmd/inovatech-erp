@@ -297,10 +297,10 @@ const ConfiguracionPage = ({ volver, onNavigateModule, quickNav }) => {
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <Helmet>
-        <title>Configuración · LAB INOVATECH</title>
+        <title>Configuración · Mancilla InovvaTech</title>
         <meta
           name="description"
-          content="Centro de control de LAB INOVATECH: parámetros, reglas, catálogos, permisos y preferencias que preparan y gobiernan el funcionamiento de todos los módulos del laboratorio dental."
+          content="Centro de control de Mancilla InovvaTech: parámetros, reglas, catálogos, permisos y preferencias que preparan y gobiernan el funcionamiento de todos los módulos del laboratorio dental."
         />
       </Helmet>
 

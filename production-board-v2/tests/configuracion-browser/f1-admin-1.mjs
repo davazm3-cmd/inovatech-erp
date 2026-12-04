@@ -27,7 +27,7 @@ try {
   const nombre = general.getByLabel('Nombre del laboratorio');
   await nombre.waitFor();
   const revAntes = sql("SELECT revision FROM settings_current WHERE scope='laboratorio.general'");
-  const nuevoNombre = `LAB INOVATECH · ensayo ${sufijo}`;
+  const nuevoNombre = `Mancilla InovvaTech · ensayo ${sufijo}`;
   await nombre.fill(nuevoNombre);
   await page.getByText('Tienes cambios sin guardar en 1 sección').waitFor();
   const guardar = page.getByRole('button', { name: 'Guardar cambios' });

@@ -1,1 +1,1 @@
-export const PRODUCT = Object.freeze({ name: 'LAB INOVATECH', edition: 'single-laboratory', mode: 'prototype' });
+export const PRODUCT = Object.freeze({ name: 'Mancilla InovvaTech', edition: 'single-laboratory', mode: 'prototype' });
