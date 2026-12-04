@@ -27,3 +27,10 @@ export function autorReciente(config,userId,ahora=Date.now()){
   if(hasta<=ahora){r.delete(userId);return false;}
   return true;
 }
+
+// Opciones de lectura de una lista de LIS-30 para esta persona. Quien no escribió acepta la foto. El autor lee exacto y
+// no espera la reserva del refrescador: calcula con su propia instantánea, que ya incluye su COMMIT. Esa espera (hasta
+// 10 s, ESPERA_RESERVA_MAX_MS) era la que retrasaba al autor en la jornada de Railway del 2026-11-21 (David, 2026-12-03).
+export function opcionesLista(config,userId){
+  return autorReciente(config,userId)?{foto:false,esperarReserva:false}:{foto:true};
+}
