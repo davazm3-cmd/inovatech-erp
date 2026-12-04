@@ -1,5 +1,11 @@
 # Inventarios · decisiones de negocio que siguen abiertas (2026-10-04)
 
+> **Estado al 2026-12-03:** ninguna decisión de esta ficha queda abierta. El nombre del archivo se conserva porque otros
+> documentos lo enlazan. David decidió el resto el 2026-10-30 (`docs/DECISIONES-RESPUESTAS-LABORATORIO-20261030.md` §3)
+> y D16 el 2026-11-10 (§4 de ese archivo). D4, D19 y D23 se quedan como hoy; D6 está construida (CX-02). D5, D10,
+> D12–D14, D16, D21, D22 y D25 están decididas y por construir. Lo que sigue esperando al laboratorio está en
+> `docs/PREGUNTAS-LABORATORIO.md` §4 (INV-49, INV-51, INV-52, INV-54, REC-18, REC-20 y SUP-23).
+
 Revisión de cada pendiente de `ERP-AUDITORIA-INVENTARIOS.md` §6 y de `ERP-DECISIONES-PENDIENTES.md` §4.6 frente a las
 instrucciones más recientes de David: la política de material entregado (INV-10), la autorización de construcción del
 2026-10-04 y la autorización consolidada de esta fase. Aquí solo quedan las que nadie ha decidido. Lo aprobado y ya
@@ -533,6 +539,7 @@ La parte de compras ya está decidida y construida. Quedan tres preguntas:
 - **Recomendación:** ligada a la OC y a CxP, solo si el laboratorio devuelve material a proveedores.
 - **Bloquea:** no bloquea.
 **Decidida por David el 2026-10-30:** respondió «no hay devoluciones a proveedor»; choca con el laboratorio del 2026-11-09 §5; decide David. Ver `docs/DECISIONES-RESPUESTAS-LABORATORIO-20261030.md` §3.
+**Choque resuelto por David el 2026-11-10:** opción A, «sí existen; el proveedor descuenta sobre la factura y el sistema lo registra» (manda el laboratorio del 2026-11-09 §5). Ver `docs/DECISIONES-RESPUESTAS-LABORATORIO-20261030.md` §4. Por construir: nota de crédito o devolución al proveedor, ligada a la OC y a CxP.
 
 ### D21 · Diferencias en la recepción (C3.05)
 - **Hoy:**
