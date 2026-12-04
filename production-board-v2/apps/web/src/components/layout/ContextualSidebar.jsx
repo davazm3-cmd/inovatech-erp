@@ -66,9 +66,6 @@ const ContextualSidebar = ({
         className="shrink-0 px-5 pb-2 text-[11px] text-muted-foreground"
       />
 
-      <div className="shrink-0 border-t px-5 py-3.5">
-        <p className="text-[10px] text-muted-foreground">Sistema Operativo de Flujo para laboratorios dentales</p>
-      </div>
     </div>
   );
 };
