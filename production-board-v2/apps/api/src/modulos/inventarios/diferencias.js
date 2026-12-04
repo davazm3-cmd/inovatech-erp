@@ -8,7 +8,7 @@ import {MODULO, LEER, folio, compara, calcula, proyeccionMaterialValida} from '.
 import {criterioAplicable} from '../../dominio/custodia.js';
 import {CAUSAS, RAZONES_REVISION, MOTIVOS_NO_CONFIRMACION, lineaDemanda, custodiaDeLinea, requisitosAplicables, aplicarCierre} from '../../dominio/diferencias.js';
 import {crearCacheLectura,frescuraDeLista} from '../../dominio/salud-cache.js';
-import {autorReciente} from '../../dominio/marca-autor.js';
+import {opcionesLista} from '../../dominio/marca-autor.js';
 import {demandaOriginalValida,DEMANDA_ORIGINAL_SQL} from '../../dominio/demanda-original.js';
 
 // Diferencias entre lo estimado por la receta y lo consumido (D20, aprobada por David el 2026-10-04 con E1-2, E2-1, E3-2,
@@ -411,7 +411,7 @@ export function registrarDiferencias({read, command, config, app}) {
         coalesce((SELECT jsonb_agg(cu) FROM cuenta cu),'[]'::jsonb) AS cuenta,
         (SELECT count(*)::int FROM base WHERE open_unit) AS fuera`,
       [...args({...q, estado: 'cualquiera'}), cur?.[0] ?? null, cur?.[1] ?? null, cur?.[2] ?? null, q.limit + 1, q.estado])).rows[0];
-    },{foto:!autorReciente(config,auth.user_id),meta});
+    },{...opcionesLista(config,auth.user_id),meta});
     const rows = data.filas, cuenta = data.cuenta, fuera = data.fuera;
     const out = page(rows, q.limit, codec, r => [r.folio, String(r.position).padStart(6, '0'), r.sku_code]);
     return {items: out.items.map(linea), next_cursor: out.next_cursor, counts: Object.fromEntries(cuenta.map(r => [r.line_status, r.n])),
