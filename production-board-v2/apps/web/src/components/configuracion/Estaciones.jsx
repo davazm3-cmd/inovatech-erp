@@ -420,7 +420,7 @@ export function EstacionesView({ onNavigateModule }) {
             <Confirmar abierto={Boolean(estado)} titulo={estado?.active ? 'Desactivar estación' : 'Reactivar estación'} accion={estado?.active ? 'Desactivar' : 'Reactivar'}
               destructiva={estado?.active} ocupado={ocupado} onConfirmar={cambiarEstado} onCancelar={() => setEstado(null)}
               descripcion={estado?.active
-                ? <p>«{estado?.label}» dejará de ofrecerse. El servidor lo rechaza si tiene unidades en curso o si una ruta publicada la usa.</p>
+                ? <p>«{estado?.label}» dejará de ofrecerse. No se puede desactivar si tiene unidades en curso o si una ruta publicada la usa.</p>
                 : <p>«{estado?.label}» volverá a estar disponible para las rutas.</p>} />
           </div>
         );
@@ -524,7 +524,7 @@ export function LineasView() {
           <Confirmar abierto={Boolean(estado)} titulo={estado?.active ? 'Desactivar línea' : 'Reactivar línea'} accion={estado?.active ? 'Desactivar' : 'Reactivar'}
             destructiva={estado?.active} ocupado={ocupado} onConfirmar={cambiarEstado} onCancelar={() => setEstado(null)}
             descripcion={estado?.active
-              ? <p>«{estado?.label}» dejará de ofrecerse. El servidor lo rechaza si tiene rutas activas o variantes del catálogo asignadas.</p>
+              ? <p>«{estado?.label}» dejará de ofrecerse. No se puede desactivar si tiene rutas activas o variantes del catálogo asignadas.</p>
               : <p>«{estado?.label}» volverá a estar disponible.</p>} />
         </div>
       )}

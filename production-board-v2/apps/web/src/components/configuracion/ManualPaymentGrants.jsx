@@ -168,7 +168,7 @@ export default function ManualPaymentGrants() {
 
   return <section aria-label="Concesión de pagos manuales" className="space-y-4 rounded-lg border bg-background p-4 text-sm">
     <div><h3 className="font-semibold">Concesión de pagos manuales</h3>
-      <p className="mt-1 text-muted-foreground">Configura únicamente la facultad de registrar pagos manuales. Los pagos (efectivo o transferencia) se registran en Finanzas → Pagos y aplicaciones. Esta sección usa la sesión y permisos del servidor.</p></div>
+      <p className="mt-1 text-muted-foreground">Configura únicamente la facultad de registrar pagos manuales. Los pagos (efectivo o transferencia) se registran en Finanzas → Pagos y aplicaciones.</p></div>
     {session && <ReglaAutoconcesion onChange={() => { if (context && !sending.current) void refresh(null).catch(failure); }} />}
     {!loaded && <p role="status">Comprobando sesión…</p>}
     {loaded && !session && <a className="underline" href="/auth/login">Iniciar sesión para administrar concesiones</a>}
@@ -181,7 +181,7 @@ export default function ManualPaymentGrants() {
     </label>}
     {error && <p role="alert" className="text-destructive">{error}</p>}
     {notice && <p role="status">{notice}</p>}
-    {busy && <p role="status">Consultando o confirmando con el servidor…</p>}
+    {busy && <p role="status">Consultando o confirmando…</p>}
     {pending && <div className="space-y-2 rounded border p-3"><p>Operación pendiente de comprobar: {pending.key}. No inicies otro cambio hasta resolverla.</p>
       {context !== pending.context && <p>Selecciona su contexto administrativo: {pending.context}.</p>}
       <Button variant="outline" disabled={busy || context !== pending.context} onClick={() => perform(pending, true)}>Consultar operación pendiente</Button>{' '}

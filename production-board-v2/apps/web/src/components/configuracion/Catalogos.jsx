@@ -73,7 +73,7 @@ function ElementoDialog({ clave, titulo, item, onClose, onDone }) {
       <DialogContent className="max-w-md">
         <DialogHeader>
           <DialogTitle className="text-base">{item ? `Editar ${interno?item.label:item.code}` : `Agregar a ${titulo}`}</DialogTitle>
-          <DialogDescription className="text-xs">{interno?'El laboratorio escribe el nombre. El código interno lo genera el servidor y se conserva.':'La clave identifica al elemento en los documentos y no se puede cambiar.'}</DialogDescription>
+          <DialogDescription className="text-xs">{interno?'El laboratorio escribe el nombre. El código interno se asigna solo y se conserva.':'La clave identifica al elemento en los documentos y no se puede cambiar.'}</DialogDescription>
         </DialogHeader>
         {error && <Aviso tono="rojo" role="alert">{error}</Aviso>}
         {!item && !interno && (

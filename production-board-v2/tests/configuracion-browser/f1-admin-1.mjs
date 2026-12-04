@@ -9,18 +9,17 @@ try {
   await abrirModulo(page, 'Configuración');
   await page.getByRole('heading', { name: 'Mi cuenta', level: 2 }).waitFor();
 
-  // 1. Resumen lateral con cifras del servidor.
-  const resumen = page.getByRole('group', { name: 'Métricas de configuración' });
-  await resumen.getByText('Usuarios activos').waitFor();
-  await page.waitForFunction(() => !document.querySelector('[aria-label="Métricas de configuración"]').textContent.includes('…'));
-  const activosBD = sql("SELECT count(*) FROM users WHERE active");
-  const rolesBD = sql("SELECT count(*) FROM roles");
-  const tiles = await resumen.locator('button').allInnerTexts();
-  console.log('  tiles:', tiles.map((t) => t.replace(/\n/g, ' ')).join(' | '));
-  assert.ok(tiles.some((t) => t.startsWith(`${activosBD}\n`) && t.includes('Usuarios activos')));
-  assert.ok(tiles.some((t) => t.startsWith(`${rolesBD}\n`) && t.includes('Roles')));
-  assert.ok(!tiles.some((t) => t.includes('Sede')), 'sedes apagadas: sin mosaico de sedes');
-  ok(`resumen lateral = BD (usuarios activos ${activosBD}, roles ${rolesBD})`);
+  // 1. Resumen lateral SIN cifras.
+  // SPEC-CONFIGURACION RC-01 / D-C1 (CA-C01): David quitó las cifras «Categorías visibles», «Usuarios activos» y «Roles» (y,
+  // por deducción, «Sedes activas» y «Secciones que puedes editar»). Antes: las cifras coincidían con la BD (usuarios activos,
+  // roles). Ahora: ya no hay bloque de métricas ni ninguna de esas cifras (sin equivalente exacto: la cifra de la BD ya no se muestra).
+  await page.getByTestId('cfg-panel-navegacion').waitFor();
+  assert.equal(await page.getByRole('group', { name: 'Métricas de configuración' }).count(), 0, 'sin el bloque de métricas');
+  for (const t of ['Centro de control', 'Usuarios activos', 'Categorías visibles', 'Sedes activas', 'Secciones que puedes editar', 'Tu acceso', 'Entorno']) {
+    assert.equal(await page.getByTestId('panel-configuracion').getByText(t, { exact: true }).count(), 0, `el panel ya no muestra «${t}»`);
+  }
+  assert.equal(await page.getByRole('button', { name: /^\d+\s*(Usuarios activos|Roles)/ }).count(), 0, 'sin mosaicos de cifras');
+  ok('resumen lateral: sin «Centro de control», cifras (usuarios activos, roles, categorías visibles, sedes), «Tu acceso» ni «Entorno»');
 
   // 2. Ámbito versionado: Datos generales → nombre del laboratorio, con motivo.
   await irA(page, 'Laboratorio');

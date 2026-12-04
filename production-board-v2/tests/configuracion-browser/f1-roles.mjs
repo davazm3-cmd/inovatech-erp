@@ -16,11 +16,15 @@ try {
   altaLectura();
   const d = await abrir(browser, 'tecnico');
   await abrirModulo(d.page, 'Configuración');
-  await d.page.getByText('Solo lectura', { exact: true }).waitFor();
-  await d.page.getByText(/Solo lectura: tu perfil puede consultar la configuración/).waitFor();
+  // SPEC-CONFIGURACION RC-10/RC-12 (D-C4): sin insignia «Solo lectura» en un encabezado (ya no hay encabezado). Antes: insignia +
+  // aviso largo del pie. Ahora: aviso corto del pie, y el candado «Solo lectura» de cada sección que no puede modificar.
+  const AVISO_SOLO_LECTURA = 'Solo lectura: puedes consultar la configuración, pero no modificarla.';
+  await d.page.getByText(AVISO_SOLO_LECTURA).waitFor();
+  assert.equal(await d.page.getByText('Solo lectura', { exact: true }).count(), 0, 'sin insignia de «Solo lectura» (no hay encabezado)');
   await irA(d.page, 'Laboratorio');
   const nombre = d.page.getByRole('region', { name: 'Datos generales' }).getByLabel('Nombre del laboratorio');
   await nombre.waitFor();
+  await d.page.getByRole('region', { name: 'Datos generales' }).getByLabel('Solo lectura').first().waitFor();
   assert.equal(await nombre.isDisabled(), true);
   assert.equal(await d.page.getByRole('region', { name: 'Sedes' }).count(), 0, 'sedes apagadas: sin sección de sedes');
   ok('Solo lectura: campos y altas deshabilitados en la interfaz (solo lectura)');
@@ -40,11 +44,12 @@ try {
   assert.deepEqual([r.status, r.body.code], [403, 'NO_AUTORIZADO']);
   assert.equal(sql(`SELECT count(*) FROM sites WHERE code='x${sufijo}'`), '0');
   ok('Solo lectura: el servidor responde 403 NO_AUTORIZADO a comandos de ajustes, invitaciones y sedes (nada se escribe)');
-  const tiles = await d.page.getByRole('group', { name: 'Métricas de configuración' }).locator('button').allInnerTexts();
-  assert.equal(tiles.length, 3, `categorías, usuarios y roles: ${tiles.join(' | ')}`);
-  assert.ok(!tiles.some((t) => /Sedes? activas?/.test(t)), 'sedes apagadas: sin mosaico de sedes');
-  await d.page.getByText('Solo lectura: puedes consultar la configuración, pero no modificarla.').waitFor();
-  ok('Solo lectura: el resumen lateral muestra sus 3 métricas (sin sedes) y «Tu acceso: solo lectura»');
+  // SPEC-CONFIGURACION RC-01/RC-03: antes «3 métricas (sin sedes)» y «Tu acceso: solo lectura». Ahora no hay métricas ni «Tu acceso»
+  // (sin equivalente exacto): el acceso de solo lectura lo dice el aviso del pie y el candado de cada sección.
+  assert.equal(await d.page.getByRole('group', { name: 'Métricas de configuración' }).count(), 0, 'sin métricas en el panel');
+  for (const t of ['Tu acceso', 'Centro de control', 'Sedes activas']) assert.equal(await d.page.getByText(t, { exact: true }).count(), 0, `sin «${t}»`);
+  await d.page.getByText(AVISO_SOLO_LECTURA).waitFor();
+  ok('Solo lectura: el panel no muestra métricas ni «Tu acceso»; el acceso lo dicen el aviso del pie y el candado de la sección');
   await shot(d.page, 'r4-direccion');
   await d.context.close();
   bajaLectura();
@@ -55,7 +60,11 @@ try {
   const nombreDir = adm.page.getByRole('region', { name: 'Datos generales' }).getByLabel('Nombre del laboratorio');
   await nombreDir.waitFor();
   assert.equal(await nombreDir.isDisabled(), false);
-  assert.equal(await adm.page.getByText(/Solo lectura: tu perfil puede consultar la configuración/).count(), 0);
+  // SPEC-CONFIGURACION RC-12: el aviso corto reemplaza al largo; se comprueba con el texto vigente (el viejo daría 0 siempre).
+  assert.equal(await adm.page.getByText(AVISO_SOLO_LECTURA).count(), 0);
+  assert.equal(await adm.page.getByText('Las secciones que no puedes modificar llevan candado.').count(), 0);
+  assert.equal(await adm.page.getByText('Puedes modificar la configuración').count(), 0, 'sin insignia de permiso en un encabezado');
+  assert.equal(await adm.page.getByRole('region', { name: 'Datos generales' }).getByLabel('Solo lectura').count(), 0, 'sin candado en lo que Dirección edita');
   assert.equal(await adm.page.getByRole('region', { name: 'Sedes' }).count(), 0, 'sedes apagadas: sin sección de sedes');
   ok('Dirección (respuesta 42, 2026-10-22): edita como Administración (campos y altas habilitados, sin aviso de solo lectura)');
   await adm.context.close();

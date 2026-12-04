@@ -60,7 +60,7 @@ export function AuditoriaView() {
         <div className="flex items-center gap-2 sm:col-span-3 lg:col-span-6">
           <Button type="submit" size="sm" className="h-7 gap-1.5 text-[11px]" disabled={rangoInvalido}><Filter className="h-3 w-3" /> Aplicar filtros</Button>
           <Button type="button" size="sm" variant="ghost" className="h-7 gap-1.5 text-[11px]" onClick={() => { setFiltros(VACIO); setAplicados(VACIO); setAbierto(null); }}>
-            <RotateCcw className="h-3 w-3" /> Limpiar
+            <RotateCcw className="h-3 w-3" /> Quitar filtros
           </Button>
           {rangoInvalido && <span className="text-[10px] text-red-700">La fecha inicial es posterior a la final.</span>}
           <span className="ml-auto text-[10px] text-muted-foreground">Registro de solo lectura · horas en {tz ?? 'la zona del laboratorio'}</span>

@@ -47,7 +47,7 @@ Las 25 son de rol David, guardadas entre las 20:34 y las 21:44 UTC. Donde el inf
 | CAP-11 · Ayuda escrita de captura | David | A: diferir. | Coincide con el 2026-11-09: se decide cuando exista la ayuda escrita. | Hecha (nada que construir). |
 | CAP-12 · Aprobación de la clínica | David | A: quitar la aprobación y dejar solo la casilla. | Construida en el PR #146 (migración 222). | Hecha. |
 | PRO-01 · Pasos omitidos y paralelos | David | B: cambiar el motor de rutas para que tengan efecto real. | El motor ignora hoy el tipo de nodo. PRO-57 resolvió metal con rutas alternas, más cercano a la opción A. | Choca con PRO-57; decide David (ver §4). |
-| PRO-02 · Calidad: arrancar estricto | David | B: bloquear material incompleto, exigir causa y retorno solo con supervisor. | La semilla es permisiva (`exigir_causa: false`, materiales incompletos solo advierte). No hay valores estrictos versionados. | Sin construir. |
+| PRO-02 · Calidad: arrancar estricto | David | B: bloquear material incompleto, exigir causa y retorno solo con supervisor. | La instalación arranca estricta: `exigir_causa: true`, `retrabajo_regresa_a_estacion: true`, `materiales_incompletos: 'bloquear'` (`production-board-v2/apps/api/src/ajustes-fabrica.js:38`); solo la semilla de desarrollo es permisiva. | Hecha (verificado 2026-12-04). |
 | PRO-03 · Plazos de aviso | David | A: 1 y 2 días. | Ya decidido en HR-4 (`DECISIONES-HOJA-RUTA-20261021.md`). El artefacto dice «Pedidos en revisión»; el doc, «Por aceptar». | Hecha. |
 
 ## 2. Respuestas con rol laboratorio del 2026-10-30 (artefacto «Decisiones pendientes»)

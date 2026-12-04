@@ -212,7 +212,8 @@ test('Tablero de producción: tras regresar una UP, su tarjeta cambia de columna
     await page.getByRole('menuitem', {name: /Regresar a estación/}).click();
     await page.locator('#ret-station').click(); await page.getByRole('option').first().click();
     await page.locator('#ret-type').click(); await page.getByRole('option', {name: 'Retrabajo'}).click();
-    await page.locator('#ret-cause').click(); await page.getByRole('option', {name: 'Error de diseño'}).click();
+    // D-C6 (2026-12-04): la causa sale del catálogo `causas_retorno`; se elige la primera que ofrece la lista.
+    await page.locator('#ret-cause').click(); await page.getByRole('option').first().click();
     await page.getByRole('button', {name: 'Confirmar regreso'}).click();
     await page.waitForSelector(`text=${u.code} regresada`);
     const [destino] = await q('SELECT s.code,s.label FROM production_units pu JOIN stations s ON s.id=pu.station_id WHERE pu.id=$1', [u.id]);

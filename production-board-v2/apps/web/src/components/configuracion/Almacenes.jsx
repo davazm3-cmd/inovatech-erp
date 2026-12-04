@@ -124,7 +124,7 @@ function EstadoDialog({ almacen, onClose }) {
           <DialogDescription className="text-xs">
             {activar
               ? `«${almacen.name}» volverá a recibir existencias.`
-              : `«${almacen.name}» dejará de ofrecerse. El servidor lo rechaza si tiene existencia, reservas o compras abiertas, o si es el almacén predeterminado.`}
+              : `«${almacen.name}» dejará de ofrecerse. No se puede desactivar si tiene existencia, reservas o compras abiertas, o si es el almacén predeterminado.`}
           </DialogDescription>
         </DialogHeader>
         {error && <Aviso tono="rojo" role="alert">{error}</Aviso>}

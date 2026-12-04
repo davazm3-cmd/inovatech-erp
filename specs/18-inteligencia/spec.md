@@ -103,7 +103,7 @@ Qué no es de Inteligencia aunque se muestre ahí: el motor de flujo compartido 
 
 ### 4.8 Parámetros sin valor de fábrica
 
-- **INT-FR-024** `inteligencia.tablero` guarda periodo por defecto, ventana de clientes activos (7–730 días), muestra mínima (1–1 000), días por caducar (1–730), semanas base (1–26) y cobertura mínima (0–100) (`apps/api/src/ajustes/inteligencia.js:27-42`). Sin versión guardada el indicador sale como `configuracion_pendiente` y no se usan valores supuestos (DEF-05; `docs/` INT-20 reclasificada). Las semillas de ejemplo (periodo `mes`, 90 días, muestra 5, 4 semanas, cobertura 90; reglas de alertas; rangos 1-30/31-60/61-90/91+; metas entregas por día 12 y margen 35; cuatro estrategias «(ejemplo)») viven en `apps/api/src/semillas/090_inteligencia.js` y `apps/api/src/semillas/096_inteligencia_f2.js`; no hay pronósticos pasados en la semilla.
+- **INT-FR-024** `inteligencia.tablero` guarda periodo por defecto, ventana de clientes activos (7–730 días), muestra mínima (1–1 000), semanas base (1–26) y cobertura mínima (0–100) (`apps/api/src/ajustes/inteligencia.js:27-42`). Ya no guarda «días por caducar»: se retiró con CX-01 (`docs/DECISIONES-DISCREPANCIAS-SPEC.md`, 2026-11-30). Sin versión guardada el indicador sale como `configuracion_pendiente` y no se usan valores supuestos (DEF-05; `docs/` INT-20 reclasificada). Las semillas de ejemplo (periodo `mes`, 90 días, muestra 5, 4 semanas, cobertura 90; reglas de alertas; rangos 1-30/31-60/61-90/91+; metas entregas por día 12 y margen 35; cuatro estrategias «(ejemplo)») viven en `apps/api/src/semillas/090_inteligencia.js` y `apps/api/src/semillas/096_inteligencia_f2.js`; no hay pronósticos pasados en la semilla.
 
 ### 4.9 Web
 

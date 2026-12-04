@@ -187,7 +187,7 @@ test('Concesión de pagos manuales en Configuración › Usuarios: confirmación
     try {
       await row.getByRole('button', {name: 'Conceder facultad', exact: true}).click();
       await Promise.all([llego, dialogo.getByRole('button', {name: 'Confirmar cambio', exact: true}).click()]);
-      await section.getByText('Consultando o confirmando con el servidor…', {exact: true}).waitFor();
+      await section.getByText('Consultando o confirmando…', {exact: true}).waitFor();
       assert.equal(await row.getByRole('button', {name: 'Conceder facultad', exact: true}).isDisabled(), true);
       assert.equal(await eventos(REC.id), 0);
       assert.ok(!(await section.innerText()).includes(`Operación ${opConcesion} confirmada.`));
