@@ -878,7 +878,7 @@ export const CATEGORIAS = [
           { id: 'ventana_clientes_activos_dias', type: 'int', label: 'Ventana de clientes activos (días)', min: 7, max: 730, microcopy: 'Un cliente es activo si tiene al menos una orden dentro de esta ventana.' },
           { id: 'muestra_minima', type: 'int', label: 'Muestra mínima por estación (pasos)', min: 1, max: 1000, microcopy: 'Por debajo de estos pasos, la calidad de una estación se presenta como muestra insuficiente.' },
           { id: 'semanas_base_pronostico', type: 'int', label: 'Semanas base del pronóstico', min: 1, max: 26, microcopy: 'Semanas completas que promedia el pronóstico semanal de producción.' },
-          { id: 'cobertura_minima_pct', type: 'decimal', label: 'Cobertura mínima del dato (%)', min: 0, max: 100, step: 1, sufijo: '%', microcopy: 'Por debajo de esta cobertura, una fuente se marca en advertencia en «Salud del dato».' },
+          { id: 'cobertura_minima_pct', type: 'decimal', label: 'Cobertura mínima del dato (%)', min: 0, max: 100, step: 1, sufijo: '%', microcopy: 'Por debajo de esta cobertura, una fuente se marca en advertencia en «Confianza de los datos».' },
           {
             id: 'umbrales', type: 'grupo', label: 'Semáforos de presentación', microcopy: 'Colores del tablero Operacional; no cambian ningún cálculo.',
             fields: [

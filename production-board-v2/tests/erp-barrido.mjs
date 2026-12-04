@@ -77,7 +77,7 @@ try {
         // SPEC-LOGISTICA RL-01): se abre el
         // menú del módulo antes de elegirlas.
         const enMas = await tab.evaluate(el => el.getAttribute('role') === 'menuitem').catch(() => false);
-        const mas = page.getByTestId('produccion-mas').or(page.getByTestId('equipos-mas')).or(page.getByTestId('logistica-mas')).or(page.getByTestId('inventarios-mas')).or(page.getByTestId('finanzas-mas'));
+        const mas = page.getByTestId('produccion-mas').or(page.getByTestId('equipos-mas')).or(page.getByTestId('logistica-mas')).or(page.getByTestId('inventarios-mas')).or(page.getByTestId('finanzas-mas')).or(page.getByTestId('inteligencia-mas'));
         if (enMas && (await mas.count())) await mas.first().click({timeout: 5000}).catch(() => {});
         else await tab.scrollIntoViewIfNeeded().catch(() => {});
       }

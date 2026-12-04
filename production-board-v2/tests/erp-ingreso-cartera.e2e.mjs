@@ -20,7 +20,7 @@ import pg from 'pg';
 import {chromium, firefox} from 'playwright';
 import {nuevaApp, cliente, sesion, capturarOrden, aprobarOrden, procesarEventos, pagosYCostos, owner, config} from '../apps/api/test-erp/helpers.js';
 
-import {abrirModulo, abrirVistaFinanzas, barraFinanzas} from './_modulos.mjs';
+import {abrirModulo, abrirVistaFinanzas, barraFinanzas, abrirVistaInteligencia, esperarVistaInteligencia} from './_modulos.mjs';
 import {poolRuntime} from '../apps/api/src/conexiones.js';
 if (!/^302[1-9]$/.test(process.env.ERP_WEB_PORT ?? '')) {
   throw new Error('Esta suite escribe datos: exige ERP_WEB_PORT 3021–3029 (la web del arnés aislado); 3020 es la aplicación de trabajo.');
@@ -216,11 +216,18 @@ test('Finanzas e Inteligencia: «Orden cancelada · por decidir» aparte de los 
   const fin = await api(page, `/inteligencia/finanzas?periodo=${def}`);
   assert.ok(fin.aging.por_decidir.items.some(i => i.orden === porDecidir.folio), 'Inteligencia la lista aparte');
   await abrirModulo(page, 'Inteligencia de Negocios');
-  await page.getByRole('tab', {name: 'Finanzas', exact: true}).click();
-  const linea = page.locator('[data-aging="por_decidir"]');
-  await linea.waitFor({timeout: 20000});
-  const l = await texto(linea);
-  assert.ok(l.includes('Orden cancelada · por decidir') && l.includes(dinero(fin.aging.por_decidir.monto)) && l.includes(porDecidir.folio), l);
+  await abrirVistaInteligencia(page, 'areas');
+  await esperarVistaInteligencia(page, 'areas');
+  // SPEC-INTELIGENCIA: Áreas muestra el saldo vencido con su cobertura; la lista por orden ya no vive en Inteligencia.
+  const kv = page.locator('[data-area="finanzas"] [data-kpi="finanzas.vencido"]');
+  await kv.waitFor({timeout: 20000});
+  // La tarjeta muestra el vencido del servidor (sin lo por decidir, AUD-68) y, si lo por decidir ya está vencido, lo dice aparte con
+  // la cifra del servidor; la lista por orden se comprobó arriba en Finanzas › Antigüedad y en la API de Inteligencia.
+  const kpiVencido = fin.kpis.find(x => x.id === 'finanzas.vencido');
+  assert.equal(await kv.locator('[data-valor]').getAttribute('data-valor'), String(kpiVencido.valor ?? ''), 'la tarjeta muestra el vencido del servidor');
+  const apartado = /(sin|incluye) (\$[\d.,]+ de \d+ orden\(es\) cancelada\(s\) · por decidir(?:, vencidas)?)/.exec(kpiVencido.cobertura || '');
+  if (apartado) assert.equal(await texto(kv.locator('[data-por-decidir]')), `${apartado[1] === 'sin' ? 'No incluye' : 'Incluye'} ${apartado[2]}`, 'la tarjeta lo muestra aparte, con la cifra del servidor');
+  else assert.equal(await kv.locator('[data-por-decidir]').count(), 0, 'sin nota cuando el servidor no trae lo por decidir en esta cifra');
   await captura(page, '4-inteligencia-finanzas');
   assert.deepEqual(errores, []);
   await context.close();

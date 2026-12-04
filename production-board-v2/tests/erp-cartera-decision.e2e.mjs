@@ -17,7 +17,7 @@ import {randomUUID} from 'node:crypto';
 import {chromium, firefox} from 'playwright';
 import {nuevaApp, cliente, sesion, capturarOrden, aprobarOrden, owner, config, USERS} from '../apps/api/test-erp/helpers.js';
 
-import {abrirModulo, abrirVistaFinanzas, barraFinanzas} from './_modulos.mjs';
+import {abrirModulo, abrirVistaFinanzas, barraFinanzas, abrirVistaInteligencia, esperarVistaInteligencia} from './_modulos.mjs';
 if (!/^302[1-9]$/.test(process.env.ERP_WEB_PORT ?? '')) {
   throw new Error('Esta suite escribe datos: exige ERP_WEB_PORT 3021–3029 (la web del arnés aislado); 3020 es la aplicación de trabajo.');
 }
@@ -153,12 +153,17 @@ test('Finanzas e Inteligencia: lo por decidir sale de los vencidos y se muestra 
   const kv = fin.kpis.find(x => x.id === 'finanzas.vencido');
   assert.match(kv.cobertura, /por decidir, vencidas \(aparte en la antigüedad\)/);
   await abrirModulo(page, 'Inteligencia de Negocios');
-  await page.getByRole('tab', {name: 'Finanzas', exact: true}).click();
-  const kpi = page.locator('[data-kpi="finanzas.vencido"]');
+  await abrirVistaInteligencia(page, 'areas');
+  await esperarVistaInteligencia(page, 'areas');
+  const kpi = page.locator('[data-area="finanzas"] [data-kpi="finanzas.vencido"]');
   await kpi.waitFor({timeout: 20000});
   assert.equal(await kpi.locator('[data-valor]').getAttribute('data-valor'), kv.valor);
-  assert.ok((await texto(kpi)).includes('por decidir, vencidas'), 'la tarjeta lo dice');
-  assert.ok((await texto(page.locator('[data-aging="por_decidir"]'))).includes('del saldo vencido'));
+  // SPEC-INTELIGENCIA (RB-30): la tarjeta no pinta la cobertura técnica, pero sí una nota llana de lo por decidir, con la cifra y las
+  // órdenes que trae el servidor; la lista sigue en Finanzas › Antigüedad (arriba).
+  const apartado = /sin (\$[\d.,]+ de \d+ orden\(es\) cancelada\(s\) · por decidir, vencidas)/.exec(kv.cobertura);
+  assert.ok(apartado, `el servidor trae lo por decidir vencido: ${kv.cobertura}`);
+  assert.ok(apartado[1].startsWith(`$${vencida.saldo} de 1 orden`), `la cifra del servidor es la del caso: ${apartado[1]}`);
+  assert.equal((await texto(kpi.locator('[data-por-decidir]'))), `No incluye ${apartado[1]}`, 'la tarjeta lo dice aparte');
   await captura(page, '3-inteligencia-vencido');
   assert.deepEqual(errores, []);
   await context.close();

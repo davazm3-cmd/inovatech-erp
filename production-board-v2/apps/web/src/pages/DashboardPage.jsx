@@ -321,11 +321,11 @@ const DashboardPage = () => {
   // botón «Resumen») y la franja de indicadores y el aviso de ajustes pendientes solo se muestran en Producción.
   // Producción tampoco lleva panel lateral (SPEC-PRODUCCION D-P1): sus indicadores van en la franja de arriba. Equipos, Logística, Inventarios y Finanzas
   // tampoco (SPEC-EQUIPOS, SPEC-LOGISTICA, SPEC-INVENTARIOS y SPEC-FINANZAS, 2026-12-03): su resumen se abre con el botón «Resumen» de su barra de vistas.
-  const sinPanel = ['ordenes', 'produccion', 'equipos', 'logistica', 'inventarios', 'finanzas'].includes(activeModule);
+  const sinPanel = ['ordenes', 'produccion', 'equipos', 'logistica', 'inventarios', 'finanzas', 'inteligencia-negocios'].includes(activeModule);
   const enProduccion = activeModule === 'produccion';
   // H-108: Órdenes, Producción, Equipos, Logística e Inventarios no tienen título propio en pantalla (su nombre ya está en la barra de módulos): se da uno para
   // lectores de pantalla. Los demás módulos ya tienen su h1.
-  const tituloOculto = ['ordenes', 'produccion', 'equipos', 'logistica', 'inventarios', 'finanzas'].includes(activeModule) ? activeModuleData?.label : null;
+  const tituloOculto = ['ordenes', 'produccion', 'equipos', 'logistica', 'inventarios', 'finanzas', 'inteligencia-negocios'].includes(activeModule) ? activeModuleData?.label : null;
   // H-108: «Saltar al contenido» lleva el foco a la zona principal sin cambiar la dirección (un #ancla agregaría una entrada al
   // historial). Es un botón y no un enlace: Firefox en macOS, de fábrica, solo enfoca controles con Tab (no enlaces).
   const saltarAlContenido = () => document.getElementById('contenido')?.focus();
@@ -343,7 +343,7 @@ const DashboardPage = () => {
         <title>LABDEN 2.0 · Sistema Operativo de Flujo · LAB INOVATECH</title>
         <meta
           name="description"
-          content="LABDEN 2.0: sistema operativo de flujo para laboratorios dentales. Órdenes, Producción (Tablero de flujo, Capacidad y cuellos de botella, Riesgo de entrega, Calidad), Logística, Inventarios, Equipos, Finanzas, Inteligencia Operacional, Dentistas y Configuración."
+          content="LABDEN 2.0: sistema operativo de flujo para laboratorios dentales. Órdenes, Producción (Tablero de flujo, Capacidad y cuellos de botella, Riesgo de entrega, Calidad), Logística, Inventarios, Equipos, Finanzas, Inteligencia de negocios, Dentistas y Configuración."
         />
       </Helmet>
 

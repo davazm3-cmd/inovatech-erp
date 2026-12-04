@@ -205,6 +205,43 @@ export async function esperarVistaFinanzas(page, clave, timeout = 15000) {
   }
 }
 
+// Inteligencia de negocios (rediseño 2026-12-03, BarraInteligencia.jsx, SPEC-INTELIGENCIA): cinco vistas en la barra
+// «barra-pestanas-inteligencia» (hoy, produccion, calidad, ventas, metas) y Áreas y Confianza de los datos en «Más»
+// (data-testid="inteligencia-mas"). Cada vista lleva data-testid="bi-tab-<clave>" y sus subvistas "bi-sub-<subclave>"
+// (produccion: flujo|periodo; calidad: calidad|estacion; ventas: rentabilidad|clientes). Las claves de antes siguen aceptándose:
+// operacional, productividad, rentabilidad, clientes, finanzas, inventario, logistica, estrategias y salud.
+const VISTA_ANTERIOR_INTELIGENCIA = {
+  operacional: ['produccion', 'flujo'], productividad: ['calidad', 'estacion'], rentabilidad: ['ventas', 'rentabilidad'],
+  clientes: ['ventas', 'clientes'], finanzas: ['areas'], inventario: ['areas'], logistica: ['areas'], estrategias: ['metas'], salud: ['confianza'],
+};
+const ETIQUETA_INTELIGENCIA = { areas: 'Áreas', confianza: 'Confianza de los datos' };
+export const barraInteligencia = (page) => page.getByTestId('barra-pestanas-inteligencia');
+
+export async function abrirVistaInteligencia(page, clave, subvista) {
+  const barra = barraInteligencia(page);
+  await barra.waitFor();
+  const [vista, subAnterior] = VISTA_ANTERIOR_INTELIGENCIA[clave] ?? [clave];
+  const boton = barra.getByTestId(`bi-tab-${vista}`);
+  if (!(await boton.isVisible())) await barra.getByTestId('inteligencia-mas').click();
+  await boton.click();
+  const sub = subvista ?? subAnterior;
+  if (sub) await page.getByTestId(`bi-sub-${sub}`).click();
+}
+
+// Espera a que la vista de Inteligencia sea la abierta (aria-current="page" en la barra; la de «Más» se repite como rótulo sin testid).
+// Con `subvista` espera además su botón con aria-pressed.
+export async function esperarVistaInteligencia(page, clave, subvista, timeout = 15000) {
+  const [vista, subAnterior] = VISTA_ANTERIOR_INTELIGENCIA[clave] ?? [clave];
+  await page.waitForFunction(([v, etiqueta]) => {
+    const barra = document.querySelector('[data-testid="barra-pestanas-inteligencia"]');
+    if (!barra) return false;
+    if (!etiqueta) return barra.querySelector(`[data-testid="bi-tab-${v}"]`)?.getAttribute('aria-current') === 'page';
+    return [...barra.querySelectorAll('[aria-current="page"]')].some((e) => e.textContent.trim().startsWith(etiqueta));
+  }, [vista, ETIQUETA_INTELIGENCIA[vista] ?? null], { timeout });
+  const sub = subvista ?? subAnterior;
+  if (sub) await page.waitForFunction((t) => document.querySelector(`[data-testid="bi-sub-${t}"]`)?.getAttribute('aria-pressed') === 'true', sub, { timeout });
+}
+
 // Abre la ficha de un equipo (vista «Equipos» › tarjeta «Abrir ficha de CÓDIGO») y, si se pide, uno de sus apartados
 // (Datos, Mantenimiento, Uso, Bloqueos, Historial; role=tab dentro de «Apartados de la ficha»).
 export async function abrirFichaEquipo(page, codigo, apartado) {

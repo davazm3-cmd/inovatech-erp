@@ -21,7 +21,7 @@ import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import pg from 'pg';
 import {chromium} from 'playwright';
-import {abrirModulo, abrirVistaFinanzas, modulosVisibles, abrirVistaInventarios, barraInventarios} from './_modulos.mjs';
+import {abrirModulo, abrirVistaFinanzas, modulosVisibles, abrirVistaInventarios, barraInventarios, abrirVistaInteligencia, esperarVistaInteligencia} from './_modulos.mjs';
 
 const env = process.env;
 const DB = env.ERP_DB_NAME || '';
@@ -480,13 +480,12 @@ test('AUD-34 y AUD-40 · Administración ve «Restringido» el total de una OC e
   // AUD-34: Administración (aprueba compras, sin costos) ve el total en Compras, pero en Inteligencia › Inventario, «Restringido».
   const adm = await login('admin-lab');
   await abrirModulo(adm.page, 'Inteligencia de Negocios');
-  await adm.page.getByRole('tab', {name: 'Inteligencia Operacional', exact: true}).waitFor();
-  await adm.page.getByRole('tab', {name: 'Inventario/Compras', exact: true}).click();
-  const filaBi = adm.page.locator(`table[data-tabla="compras"] tr[data-oc="${oc.folio}"]`);
-  await filaBi.waitFor({timeout: 15000});
-  assert.match(await filaBi.innerText(), /Restringido/);
-  assert.ok(!/123\.75/.test(await filaBi.innerText()));
-  await adm.page.getByText('el total solo con «Pagos y costos»').first().waitFor();
+  await esperarVistaInteligencia(adm.page, 'hoy');
+  await abrirVistaInteligencia(adm.page, 'areas');
+  // La tabla de órdenes de compra de Inteligencia se retiró (SPEC-INTELIGENCIA): Áreas › Inventario solo trae cifras; el valor sigue «Restringido».
+  const tarjetaInv = adm.page.locator('[data-area="inventario"]');
+  await tarjetaInv.locator('[data-kpi="inventario.valor"] [data-estado="restringido"]').waitFor({timeout: 15000});
+  assert.ok(!/123\.75/.test(await tarjetaInv.innerText()));
   assert.deepEqual(adm.errores, []);
   await adm.context.close();
   // AUD-40: un rol de prueba que solo lee Finanzas (Administración; Dirección ya trae «Pagos y costos», respuesta 42 del 2026-10-22) ve la explicación y «Restringido»; Finanzas (cuentas por pagar) ve el valor pedido.

@@ -17,7 +17,7 @@ import pg from 'pg';
 import {chromium, firefox} from 'playwright';
 import {nuevaApp, cliente, sesion, capturarOrden, aprobarOrden, procesarEventos, pagosYCostos, owner, config} from '../apps/api/test-erp/helpers.js';
 
-import {abrirModulo, abrirVistaFinanzas} from './_modulos.mjs';
+import {abrirModulo, abrirVistaFinanzas, abrirVistaInteligencia, esperarVistaInteligencia} from './_modulos.mjs';
 import {poolRuntime} from '../apps/api/src/conexiones.js';
 if (!/^302[1-9]$/.test(process.env.ERP_WEB_PORT ?? '')) {
   throw new Error('Esta suite escribe datos: exige ERP_WEB_PORT 3021–3029 (la web del arnés aislado); 3020 es la aplicación de trabajo.');
@@ -155,10 +155,12 @@ test('Finanzas e Inteligencia › Rentabilidad: lo perdido después de cancelar 
   const bi = await api(page, `/inteligencia/rentabilidad?periodo=${def}`);
   assert.equal(bi.costos.estado, 'ok');
   await abrirModulo(page, 'Inteligencia de Negocios');
-  await page.getByRole('tab', {name: 'Rentabilidad', exact: true}).click();
-  const linea = page.locator('[data-seccion="costo-posterior-canceladas"]');
-  await linea.waitFor({timeout: 20000});
-  assert.ok((await texto(linea)).includes(`Costo posterior de órdenes canceladas en producción: ${dinero(bi.costos.costo_posterior_canceladas.total)}`));
+  await abrirVistaInteligencia(page, 'rentabilidad');
+  await esperarVistaInteligencia(page, 'rentabilidad');
+  // SPEC-INTELIGENCIA (D-B2): el costo posterior ya no se repite en Ventas; vive en Finanzas › Rentabilidad (aserción de arriba).
+  // Equivalente: la cifra sigue en el servidor y la pantalla de Inteligencia no la repite.
+  assert.ok(Number(bi.costos.costo_posterior_canceladas.total) >= Number(orden.perdida), `el costo posterior del servidor incluye al menos lo perdido del caso (${orden.perdida}): ${bi.costos.costo_posterior_canceladas.total}`);
+  assert.equal(await page.locator('[data-seccion="costo-posterior-canceladas"]').count(), 0, 'Inteligencia no repite el costo posterior');
   await captura(page, '3-inteligencia-costo-posterior');
   assert.deepEqual(errores, []);
   await context.close();

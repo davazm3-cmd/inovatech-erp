@@ -11,7 +11,7 @@ import pg from 'pg';
 import {chromium} from 'playwright';
 import {porDecidir} from '../apps/api/src/dominio/ingreso-neto.js';
 
-import {abrirModulo, abrirVistaFinanzas, abrirVistaInventarios, barraFinanzas, barraLogistica, esperarVistaFinanzas, tieneModulo} from './_modulos.mjs';
+import {abrirModulo, abrirVistaFinanzas, abrirVistaInventarios, barraFinanzas, barraLogistica, esperarVistaFinanzas, tieneModulo, abrirVistaInteligencia, esperarVistaInteligencia} from './_modulos.mjs';
 const env = process.env;
 const DB = env.ERP_DB_NAME || '';
 if (!/^innovatech_erp_local_test_[a-z0-9_]{1,40}$/.test(DB)) throw new Error('Exige ERP_DB_NAME=innovatech_erp_local_test_<caso> (nunca la base de trabajo).');
@@ -655,33 +655,28 @@ test('dentistas → finanzas: «Ver estado de cuenta en Finanzas» abre el estad
   await context.close();
 });
 
-test('inteligencia: costo directo, margen y cuentas por pagar con las cifras de Finanzas, y enlace al módulo', async () => {
+test('inteligencia: el margen sale con las cifras de Finanzas, Ventas ya no repite la tabla de margen, y Áreas lleva a Finanzas', async () => {
   const {context, page, errores} = await login('finanzas');
   await abrirModulo(page, 'Inteligencia de Negocios');
-  await page.getByRole('tab', {name: 'Rentabilidad', exact: true}).click();
-  const seccion = page.locator('[data-seccion="costos-margen"]');
-  await seccion.waitFor({timeout: 20000});
+  await abrirVistaInteligencia(page, 'ventas', 'rentabilidad');
+  await esperarVistaInteligencia(page, 'ventas', 'rentabilidad');
+  // SPEC-INTELIGENCIA: costo directo, margen por orden y cuentas por pagar viven en Finanzas › Rentabilidad y Compras y CxP; Ventas ya no los repite.
+  await page.locator('[data-seccion="canceladas"], [data-kpi]').first().waitFor({timeout: 20000});
+  assert.equal(await page.locator('[data-seccion="costos-margen"]').count(), 0);
+  assert.equal(await page.locator('table[data-tabla="menor-margen"]').count(), 0);
   const datos = await page.evaluate(async () => {
     // El periodo que muestra la interfaz: el configurado por defecto en Inteligencia.
     const def = (await (await fetch('/api/v1/inteligencia/resumen')).json()).periodo_default;
     const bi = await (await fetch(`/api/v1/inteligencia/rentabilidad?periodo=${def}`)).json();
     const {desde, hasta} = bi.periodo;
     const fin = await (await fetch(`/api/v1/finanzas/rentabilidad/ordenes?desde=${desde}&hasta=${hasta}`)).json();
-    const cxp = await (await fetch('/api/v1/finanzas/cxp/resumen')).json();
-    return {bi: bi.costos.totales, fin: fin.totales, cxp};
+    return {bi: bi.costos.totales, fin: fin.totales};
   });
   assert.deepEqual(datos.bi, datos.fin, 'Inteligencia usa el mismo cálculo que Finanzas');
-  assert.ok((await seccion.innerText()).includes(`${datos.fin.con_margen} de ${datos.fin.ordenes} orden(es) con costos completos`));
-  const filas = await page.locator('table[data-tabla="menor-margen"] tbody tr').count();
-  assert.equal(filas, Math.min(8, datos.fin.con_margen));
-  await page.getByRole('tab', {name: 'Finanzas', exact: true}).click();
-  const cxp = page.locator('[data-seccion="cxp"]');
-  await cxp.waitFor({timeout: 20000});
-  const dinero = (v) => Number(v).toLocaleString('es-MX', {style: 'currency', currency: 'MXN', minimumFractionDigits: 2, maximumFractionDigits: 2});
-  assert.ok((await cxp.innerText()).includes(dinero(datos.cxp.saldo)), 'saldo por pagar = resumen de Finanzas');
-  await page.getByRole('button', {name: /Abrir Finanzas · Compras y CxP/}).click();
+  await abrirVistaInteligencia(page, 'areas');
+  await esperarVistaInteligencia(page, 'areas');
+  await page.locator('[data-area="finanzas"]').getByRole('button', {name: /Ir a Finanzas/}).click();
   await barraFinanzas(page).waitFor({timeout: 15000});
-  await esperarVistaFinanzas(page, 'compras');
   assert.deepEqual(errores, []);
   await context.close();
 });

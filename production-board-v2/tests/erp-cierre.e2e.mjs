@@ -13,7 +13,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import pg from 'pg';
 import {chromium} from 'playwright';
-import {abrirModulo, tieneModulo, abrirVistaInventarios} from './_modulos.mjs';
+import {abrirModulo, tieneModulo, abrirVistaInventarios, abrirVistaInteligencia} from './_modulos.mjs';
 
 import {abrirVistaProduccion, BUSCAR_ORDENES} from './_produccion.mjs';
 const env = process.env;
@@ -546,10 +546,10 @@ test('participación desde el avance del tablero (integración del API): se mate
   await context.close();
 });
 
-test('salud del dato: cada cobertura de la interfaz es la de la API y una se recalcula contra la base', async () => {
+test('confianza de los datos: cada cobertura de la interfaz es la de la API y una se recalcula contra la base', async () => {
   const {context, page, errores} = await login('direccion');
   await abrirModulo(page, 'Inteligencia de Negocios');
-  await page.getByRole('tab', {name: 'Salud del dato', exact: true}).click();
+  await abrirVistaInteligencia(page, 'confianza');
   await page.locator('[data-cobertura]').first().waitFor({timeout: 20000});
   const api = (await lectura(page, '/inteligencia/salud')).body;
   for (const c of api.coberturas) {

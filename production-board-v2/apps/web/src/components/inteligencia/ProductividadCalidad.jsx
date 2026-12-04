@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Info, AlertTriangle, Gauge, ShieldCheck, Wrench, Package, Users, Layers } from 'lucide-react';
+import { Info, AlertTriangle } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useApiQuery } from '@/lib/useApi';
 import { KpiGrid, Section, VistaConsulta, EstadoSeccion, money, num, pct, periodoTexto } from './shared.jsx';
@@ -20,11 +20,11 @@ const FilterSelect = ({ label, value, onChange, options, disabled, title }) => (
 );
 
 const MuestraTag = ({ suficiente, minima }) => (
-  suficiente == null ? <span className="text-[10px] text-muted-foreground" title="Muestra mínima no configurada">—</span> : (
+  suficiente == null ? <span className="text-[10px] text-muted-foreground" title="Pocos trabajos: solo referencia">—</span> : (
     <span className={cn('inline-flex items-center gap-1 rounded-full border px-1.5 py-0.5 text-[10px] font-medium',
       suficiente ? 'border-emerald-200 bg-emerald-50 text-emerald-700' : 'border-amber-200 bg-amber-50 text-amber-700')}
-    title={suficiente ? 'Muestra suficiente para comparar' : 'Muestra insuficiente: referencia, no posición'}>
-      {suficiente ? `Muestra OK (≥${minima})` : `Muestra baja (<${minima})`}
+    title={suficiente ? 'Hay trabajos suficientes para comparar' : 'Pocos trabajos: es referencia, no posición'}>
+      {suficiente ? `Suficiente (≥${minima})` : `Pocos trabajos (<${minima})`}
     </span>
   )
 );
@@ -37,14 +37,6 @@ const ADV_TONE = {
   tiempo: 'border-teal-200 bg-teal-50 text-teal-800',
 };
 
-// Qué toma BI de cada módulo para esta vista (estado de la conexión en esta fase).
-const FUENTES_PROD = [
-  { modulo: 'Producción', icon: Gauge, aporte: 'Eventos de la UP: entrada, inicio y salida de cada estación, técnico registrado y regresos con su tipo.', estado: 'Conectado' },
-  { modulo: 'Calidad', icon: ShieldCheck, aporte: 'Inspecciones (intentos), no conformidades con la estación donde se detectaron y retrabajos con su estación.', estado: 'Conectado' },
-  { modulo: 'Destajo', icon: Users, aporte: 'Participaciones por UP, estación y persona, complejidad, completitud y tiempo registrado.', estado: 'Conectado' },
-  { modulo: 'Inventarios', icon: Package, aporte: 'Consumo registrado por estación y por persona; su costo solo con «Pagos y costos» (valuación de Inventarios).', estado: 'Conectado' },
-  { modulo: 'Equipos', icon: Wrench, aporte: 'Equipos operativos y disponibles por estación, con el estado derivado que calcula Equipos.', estado: 'Conectado' },
-];
 const COMPLEJIDAD = (p) => [p.complejidad_simple && `${p.complejidad_simple} simple`, p.complejidad_media && `${p.complejidad_media} media`,
   p.complejidad_alta && `${p.complejidad_alta} alta`, p.complejidad_sin_dato && `${p.complejidad_sin_dato} sin dato`].filter(Boolean).join(' · ') || '—';
 
@@ -78,14 +70,6 @@ const ProductividadCalidad = ({ periodo, onDrilldown, resumen }) => {
         const maxTasa = Math.max(...data.por_linea.map((x) => Number(x.tasa_retrabajo ?? 0)), 1);
         return (
           <div className="flex flex-col gap-6 px-4 py-5 sm:px-6">
-            <div className="flex items-start gap-2 rounded-lg border border-sky-200 bg-sky-50 px-3 py-2.5 text-[11px] text-sky-800">
-              <Info className="mt-0.5 h-4 w-4 shrink-0" />
-              <p>
-                Esta vista agrega hechos de <strong>Producción y Calidad</strong>. No confundir detección con causa, regreso con retrabajo, ni tiempo
-                en estación con tiempo trabajado. Los destacados solo se publican entre estaciones con muestra suficiente.
-              </p>
-            </div>
-
             <div className="rounded-xl border bg-card p-3">
               <div className="flex flex-wrap items-end gap-3">
                 <FilterSelect label="Estación" value={estacion} onChange={setEstacion}
@@ -96,13 +80,13 @@ const ProductividadCalidad = ({ periodo, onDrilldown, resumen }) => {
                   title={data.por_persona.estado === 'ok' ? 'Filtra la tabla «Por empleado» (Destajo)' : data.por_persona.detalle}
                   options={[{ id: 'all', label: data.por_persona.estado === 'ok' ? 'Todas las personas' : 'Restringido' }, ...(data.por_persona.opciones?.empleados ?? [])]} />
                 <FilterSelect label="Especialidad" value={especialidad} onChange={setEspecialidad} disabled={data.por_persona.estado !== 'ok'}
-                  title={data.por_persona.estado === 'ok' ? 'Especialidades registradas de la persona (Configuración del personal)' : data.por_persona.detalle}
+                  title={data.por_persona.estado === 'ok' ? 'Especialidades registradas de la persona' : data.por_persona.detalle}
                   options={[{ id: 'all', label: data.por_persona.estado === 'ok' ? 'Todas las especialidades' : 'Restringido' },
                     ...(data.por_persona.opciones?.especialidades ?? []).map((e) => ({ id: e, label: e }))]} />
                 {hasFilters && (
                   <button type="button" onClick={() => { setEstacion('all'); setLinea('all'); setEmpleado('all'); setEspecialidad('all'); }}
                     className="h-8 self-end rounded-md border border-input bg-card px-3 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted">
-                    Limpiar filtros
+                    Quitar filtros
                   </button>
                 )}
                 <div className="ml-auto self-end text-[10px] text-muted-foreground">Periodo: <span className="font-medium text-foreground">{periodoTexto(data.periodo)}</span></div>
@@ -113,21 +97,26 @@ const ProductividadCalidad = ({ periodo, onDrilldown, resumen }) => {
               <KpiGrid kpis={data.kpis} onDrilldown={(k) => onDrilldown(k, filtros)} fuentes={data.fuentes} columns={4} />
             </Section>
 
-            <Section title="Por estación" description="Pasos completados, tiempo en estación, NC detectadas y retrabajos dirigidos a la estación. Detección ≠ causa.">
+            <Section title="Por estación" description="Pasos completados, tiempo en estación, no conformidades detectadas y retrabajos dirigidos a la estación.">
+              {hasFilters && data.opciones.estaciones.length > 0 && (
+                <p className="mb-2 text-[11px] text-muted-foreground" data-mostrando="por-estacion">
+                  Mostrando {data.por_estacion.length} de {Math.max(data.opciones.estaciones.length, data.por_estacion.length)} estaciones
+                </p>
+              )}
               <div className="overflow-x-auto rounded-xl border bg-card">
                 <table className="w-full min-w-[900px] text-[12px]" data-tabla="por-estacion">
                   <thead>
                     <tr className="border-b bg-muted/40 text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
                       <th className="px-3 py-2 text-left">Estación</th>
                       <th className="px-3 py-2 text-right">Pasos compl.</th>
-                      <th className="px-3 py-2 text-right">UP</th>
+                      <th className="px-3 py-2 text-right">Trabajos</th>
                       <th className="px-3 py-2 text-right" title="Promedio entrada → salida (incluye espera)">Horas en estación</th>
                       <th className="px-3 py-2 text-right" title="Promedio inicio registrado → salida">Horas desde inicio</th>
-                      <th className="px-3 py-2 text-right">NC detectadas</th>
-                      <th className="px-3 py-2 text-right" title="La estación de origen confirmada aún no se registra">NC origen confirm.</th>
+                      <th className="px-3 py-2 text-right">No conf. detectadas</th>
+                      <th className="px-3 py-2 text-right" title="La estación de origen confirmada aún no se registra">Origen confirmado</th>
                       <th className="px-3 py-2 text-right">Retrabajos</th>
-                      <th className="px-3 py-2 text-right" title="Consumos registrados en la estación (Inventarios); costo solo con «Pagos y costos»">Consumo material</th>
-                      <th className="px-3 py-2 text-right" title="Disponibles / operativos según el estado derivado de Equipos">Equipos disp.</th>
+                      <th className="px-3 py-2 text-right" title="Consumos registrados en la estación; el costo solo lo ve quien puede ver importes">Consumo material</th>
+                      <th className="px-3 py-2 text-right" title="Disponibles / operativos según el estado de los equipos">Equipos disp.</th>
                       <th className="px-3 py-2 text-center">Muestra</th>
                     </tr>
                   </thead>
@@ -140,7 +129,7 @@ const ProductividadCalidad = ({ periodo, onDrilldown, resumen }) => {
                             {masProd?.estacion === e.estacion && <span className="rounded-full border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 text-[10px] font-medium text-emerald-700">+ pasos</span>}
                             {menosProd?.estacion === e.estacion && <span className="rounded-full border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[10px] font-medium text-slate-600">− pasos</span>}
                             {masRet?.estacion === e.estacion && e.retrabajos > 0 && <span className="rounded-full border border-red-200 bg-red-50 px-1.5 py-0.5 text-[10px] font-medium text-red-700">+ retrabajos</span>}
-                            {masNc?.estacion === e.estacion && e.nc_detectadas > 0 && <span className="rounded-full border border-orange-200 bg-orange-50 px-1.5 py-0.5 text-[10px] font-medium text-orange-700">+ NC detectadas</span>}
+                            {masNc?.estacion === e.estacion && e.nc_detectadas > 0 && <span className="rounded-full border border-orange-200 bg-orange-50 px-1.5 py-0.5 text-[10px] font-medium text-orange-700">+ no conformidades</span>}
                           </div>
                         </td>
                         <td className="px-3 py-2.5 text-right tabular-nums text-foreground">{e.pasos}</td>
@@ -168,20 +157,20 @@ const ProductividadCalidad = ({ periodo, onDrilldown, resumen }) => {
               <div className="mt-2 flex items-start gap-1.5 text-[10px] text-muted-foreground">
                 <Info className="mt-0.5 h-3 w-3 shrink-0" />
                 <p>
-                  <strong>NC detectadas</strong>: estación donde se registró la NC (normalmente Calidad). El <strong>origen confirmado</strong> aún no se captura.
-                  <strong> Consumo</strong>: registros de consumo hechos en la estación (Inventarios); el surtido sin estación no se atribuye y el costo solo se muestra con «Pagos y costos».
-                  <strong> Equipos</strong>: disponibles / operativos según Equipos{data.equipos_estado !== 'ok' ? ' (sin lectura de Equipos para tu perfil)' : ''}. Los destacados ± solo aparecen entre estaciones con muestra suficiente.
+                  <strong>No conformidades detectadas</strong>: estación donde se registró (normalmente Calidad). El <strong>origen confirmado</strong> aún no se captura.
+                  <strong> Consumo</strong>: registros de consumo hechos en la estación; el surtido sin estación no se atribuye y el costo solo lo ve quien puede ver importes.
+                  <strong> Equipos</strong>: disponibles / operativos{data.equipos_estado !== 'ok' ? ' (tu sesión no puede ver los equipos)' : ''}. Los destacados ± solo aparecen entre estaciones con muestra suficiente.
                 </p>
               </div>
             </Section>
 
-            <Section title="Por empleado" description="Participaciones de Destajo por persona, contexto de trabajo y calidad de las UP en que participó. No es un ranking.">
+            <Section title="Por empleado" description="Participaciones de Destajo por persona, contexto de trabajo y calidad de los trabajos en que participó. No es un ranking.">
               <EstadoSeccion seccion={data.por_persona}>
                 {(pp) => (
                   <div className="space-y-2">
                     <p className="text-[11px] text-muted-foreground" data-resumen-personas={pp.total}>
                       {pp.participaciones} participación(es) vigentes · {pp.anuladas} anulada(s) excluida(s) · {pp.total} persona(s)
-                      {pp.items.length !== pp.total ? ` · ${pp.items.length} con los filtros` : ''}
+                      {pp.items.length !== pp.total ? ` · Mostrando ${pp.items.length} de ${pp.total}` : ''}
                     </p>
                     {!pp.items.length ? (
                       <div className="rounded-xl border border-dashed bg-muted/20 px-3 py-6 text-[11px] text-muted-foreground">Sin participaciones en el periodo con estos filtros.</div>
@@ -193,13 +182,13 @@ const ProductividadCalidad = ({ periodo, onDrilldown, resumen }) => {
                               <th className="px-3 py-2 text-left">Persona</th>
                               <th className="px-3 py-2 text-left">Estaciones · líneas</th>
                               <th className="px-3 py-2 text-right">Particip.</th>
-                              <th className="px-3 py-2 text-right">UP</th>
+                              <th className="px-3 py-2 text-right">Trabajos</th>
                               <th className="px-3 py-2 text-right">Pasos equiv.</th>
                               <th className="px-3 py-2 text-right">Tiempo</th>
                               <th className="px-3 py-2 text-left">Complejidad</th>
                               <th className="px-3 py-2 text-right" title="Participaciones en una segunda visita o posterior a la misma estación">Revisitas</th>
-                              <th className="px-3 py-2 text-right" title="UP en que participó aprobadas en su primera inspección (no implica causa)">1.ª pasada (UP)</th>
-                              <th className="px-3 py-2 text-right" title="Consumos registrados a su nombre en Inventarios">Consumo</th>
+                              <th className="px-3 py-2 text-right" title="Trabajos en que participó aprobados en su primera inspección (no implica causa)">1.ª pasada</th>
+                              <th className="px-3 py-2 text-right" title="Consumos registrados a su nombre">Consumo</th>
                               <th className="px-3 py-2 text-center">Muestra</th>
                             </tr>
                           </thead>
@@ -219,7 +208,7 @@ const ProductividadCalidad = ({ periodo, onDrilldown, resumen }) => {
                                 </td>
                                 <td className="px-3 py-2.5 text-[11px] text-muted-foreground">{COMPLEJIDAD(p)}</td>
                                 <td className="px-3 py-2.5 text-right tabular-nums text-muted-foreground">{p.en_revisitas}</td>
-                                <td className="px-3 py-2.5 text-right tabular-nums text-muted-foreground" title={`${p.ups_aprobadas_primera} de ${p.ups_inspeccionadas} UP inspeccionadas`}>
+                                <td className="px-3 py-2.5 text-right tabular-nums text-muted-foreground" title={`${p.ups_aprobadas_primera} de ${p.ups_inspeccionadas} trabajos inspeccionados`}>
                                   {p.fpy_ups == null ? '—' : pct(p.fpy_ups)}<p className="text-[10px]">n={p.ups_inspeccionadas}</p>
                                 </td>
                                 <td className="px-3 py-2.5 text-right tabular-nums text-muted-foreground">{p.consumos} reg.{p.consumo_costo != null && <p className="text-[10px]">{money(p.consumo_costo)}</p>}</td>
@@ -231,15 +220,15 @@ const ProductividadCalidad = ({ periodo, onDrilldown, resumen }) => {
                       </div>
                     )}
                     <p className="text-[10px] text-muted-foreground">
-                      Sin montos: el pago por destajo es de Nómina y la mano de obra con costo, de Finanzas. Los «retrabajos confirmados por persona» no existen porque Calidad no registra la causa
-                      confirmada; la 1.ª pasada de las UP en que alguien participó es contexto, no atribución.
+                      Sin montos: el pago por destajo es de Nómina y la mano de obra con costo, de Finanzas. No hay «retrabajos confirmados por persona» porque Calidad no registra la causa
+                      confirmada; la 1.ª pasada de los trabajos en que alguien participó es contexto, no atribución.
                     </p>
                   </div>
                 )}
               </EstadoSeccion>
             </Section>
 
-            <Section title="Retrabajo por línea de producción" description="UP inspeccionadas vs. retrabajos abiertos en el periodo. El color sigue los umbrales configurados en Inteligencia.">
+            <Section title="Retrabajo por línea de producción" description="Trabajos inspeccionados y retrabajos abiertos en el periodo. El color indica si la tasa pide atención.">
               <div className="overflow-hidden rounded-xl border bg-card">
                 <div className="grid grid-cols-12 border-b bg-muted/40 px-3 py-2 text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
                   <span className="col-span-4">Línea</span>
@@ -263,7 +252,7 @@ const ProductividadCalidad = ({ periodo, onDrilldown, resumen }) => {
                   ))}
                 </div>
               </div>
-              {!umbral && <p className="text-[10px] text-muted-foreground">Umbrales de tasa de retrabajo no configurados: las barras se muestran sin color de estado.</p>}
+              {!umbral && <p className="text-[10px] text-muted-foreground">Falta definir desde qué tasa se pide atención: las barras se muestran sin color.</p>}
             </Section>
 
             <Section title="Advertencias y contexto" description="Generadas con los datos del periodo; se muestran como advertencia, no como ranking.">
@@ -279,27 +268,6 @@ const ProductividadCalidad = ({ periodo, onDrilldown, resumen }) => {
                 ))}
               </div>
             </Section>
-
-            <Section title="Fuentes autorizadas" description="Qué hechos toma BI de cada módulo para esta vista y su estado de conexión.">
-              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
-                {FUENTES_PROD.map((f) => (
-                  <div key={f.modulo} className="rounded-lg border bg-card p-3">
-                    <div className="flex items-center gap-2">
-                      <f.icon className="h-4 w-4 text-primary" />
-                      <span className="text-[12px] font-semibold text-foreground">{f.modulo}</span>
-                      <span className={cn('ml-auto rounded-full border px-1.5 py-0.5 text-[10px] font-medium',
-                        f.estado === 'Conectado' ? 'border-emerald-200 bg-emerald-50 text-emerald-700' : 'border-sky-200 bg-sky-50 text-sky-700')}>{f.estado}</span>
-                    </div>
-                    <p className="mt-1.5 text-[11px] leading-relaxed text-muted-foreground">{f.aporte}</p>
-                  </div>
-                ))}
-              </div>
-            </Section>
-
-            <div className="flex items-start gap-2 rounded-lg border bg-muted/30 px-3 py-2.5 text-[10px] text-muted-foreground">
-              <Layers className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-              <p>BI es una capa transversal derivada: agrega hechos autorizados. No captura, corrige ni modifica operación. Fórmula, periodo, cobertura y frescura se muestran en cada indicador.</p>
-            </div>
           </div>
         );
       }}

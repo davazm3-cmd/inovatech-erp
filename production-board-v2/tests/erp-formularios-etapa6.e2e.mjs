@@ -23,7 +23,7 @@ import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import pg from 'pg';
 import {chromium, firefox} from 'playwright';
-import {abrirModulo, abrirVistaEquipos, abrirFichaEquipo, abrirVistaLogistica, abrirVistaInventarios} from './_modulos.mjs';
+import {abrirModulo, abrirVistaEquipos, abrirFichaEquipo, abrirVistaLogistica, abrirVistaInventarios, abrirVistaInteligencia} from './_modulos.mjs';
 
 import {BUSCAR_ORDENES} from './_produccion.mjs';
 const env = process.env;
@@ -265,17 +265,17 @@ test('H-52: la ficha de clínica se cierra con Escape y el foco entra y vuelve; 
     await esperar(async () => (await enfocado(page))?.label === etiqueta, 'el foco vuelve a la tarjeta de la clínica');
 
     await abrirModulo(page, 'Inteligencia de Negocios');
-    const ver = page.locator('[data-kpi="hoy.ot_en_produccion"]').getByRole('button', {name: /Ver hechos autorizados/});
-    await irAPestana(() => page.getByRole('tab', {name: 'Hoy', exact: true}).click(), ver);
+    const ver = page.locator('[data-kpi="hoy.ot_en_produccion"]').getByRole('button', {name: /Ver detalle/});
+    await irAPestana(() => abrirVistaInteligencia(page, 'hoy'), ver);
     await ver.click();
-    const detalle = page.getByRole('dialog', {name: /^Hechos de /});
+    const detalle = page.getByRole('dialog', {name: /^Detalle de /});
     await detalle.waitFor();
-    await detalle.getByText('Detalle · hechos autorizados').waitFor();
+    await detalle.getByText('Detalle', {exact: true}).waitFor();
     assert.equal(await page.getByText('Drill-down').count(), 0);
     await page.keyboard.press('Escape');
     await detalle.waitFor({state: 'detached'});
     assert.equal(await page.getByRole('button', {name: 'Cerrar', exact: true}).count(), 0, 'el detalle cerrado no deja su botón «Cerrar»');
-    await esperar(async () => (await ver.evaluate(el => el === document.activeElement)), 'el foco vuelve a «Ver hechos autorizados»');
+    await esperar(async () => (await ver.evaluate(el => el === document.activeElement)), 'el foco vuelve a «Ver detalle»');
     assert.deepEqual(errores, []);
   } finally { await context.close(); }
 });

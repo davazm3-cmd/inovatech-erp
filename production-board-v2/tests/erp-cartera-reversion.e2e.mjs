@@ -20,7 +20,7 @@ import {randomUUID} from 'node:crypto';
 import {chromium, firefox} from 'playwright';
 import {nuevaApp, cliente, sesion, capturarOrden, aprobarOrden, owner, config, USERS} from '../apps/api/test-erp/helpers.js';
 
-import {abrirModulo, abrirVistaFinanzas, barraFinanzas, esperarVistaFinanzas} from './_modulos.mjs';
+import {abrirModulo, abrirVistaFinanzas, barraFinanzas, esperarVistaFinanzas, abrirVistaInteligencia, esperarVistaInteligencia} from './_modulos.mjs';
 if (!/^302[1-9]$/.test(process.env.ERP_WEB_PORT ?? '')) {
   throw new Error('Esta suite escribe datos: exige ERP_WEB_PORT 3021–3029 (la web del arnés aislado); 3020 es la aplicación de trabajo.');
 }
@@ -220,7 +220,8 @@ test('AUD-71: Inteligencia › Rentabilidad muestra aparte lo decidido «se cobr
   const sc = bi.canceladas_se_cobra;
   assert.deepEqual([sc.decisiones >= 3, sc.reversiones >= 2], [true, true], 'las decisiones y reversiones del recorrido');
   await abrirModulo(page, 'Inteligencia de Negocios');
-  await page.getByRole('tab', {name: 'Rentabilidad', exact: true}).click();
+  await abrirVistaInteligencia(page, 'rentabilidad');
+  await esperarVistaInteligencia(page, 'rentabilidad');
   const recuadro = page.locator('[data-seccion="canceladas-se-cobra"]');
   await recuadro.waitFor({timeout: 20000});
   const t = await texto(recuadro);

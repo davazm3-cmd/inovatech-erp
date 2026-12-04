@@ -20,7 +20,7 @@
 import {test, before, after} from 'node:test';
 import assert from 'node:assert/strict';
 import {chromium, firefox} from 'playwright';
-import {abrirModulo, tieneModulo, barraInventarios, esperarVistaInventarios} from './_modulos.mjs';
+import {abrirModulo, tieneModulo, barraInventarios, esperarVistaInventarios, barraInteligencia, esperarVistaInteligencia} from './_modulos.mjs';
 
 import {BUSCAR_ORDENES} from './_produccion.mjs';
 if (!/^302[1-9]$/.test(process.env.ERP_WEB_PORT ?? '')) {
@@ -343,17 +343,39 @@ test('H-44 · 1366×768: la barra de Inventarios cabe sin desplazarse y la vista
   await s.context.close();
 });
 
-test('H-44 · 1366×768: Inteligencia y Dentistas muestran la flecha siempre que una barra no cabe', async () => {
+test('H-44 · 1366×768: la barra de Inteligencia cabe, «Más» se ve y la vista activa queda a la vista', async () => {
+  // La barra nueva (Hoy · Producción · Calidad · Ventas y clientes · Metas y estrategias · Más) ya no usa BarraDesplazable: se
+  // comprueba que cabe sin flechas, que «Más» está visible y que la vista activa (aria-current) está a la vista.
   const s = await login('admin-lab', {viewport: LAPTOP});
-  for (const [modulo, testId] of [['Inteligencia de Negocios', 'barra-pestanas-inteligencia'], ['Dentistas', 'barra-pestanas-dentistas']]) {
-    await irModulo(s.page, modulo);
-    const envoltura = s.page.getByTestId(testId);
-    await envoltura.waitFor({timeout: 30000});
-    await s.page.waitForTimeout(700);
-    const {desborda} = await envoltura.evaluate((el) => { const b = el.firstElementChild; return {desborda: b.scrollWidth > b.clientWidth + 1}; });
-    const flechas = await envoltura.locator('[data-barra-flecha]').count();
-    assert.equal(flechas > 0, desborda, `${modulo}: flecha solo si no cabe (desborda=${desborda})`);
-  }
+  await irModulo(s.page, 'Inteligencia de Negocios');
+  const barra = barraInteligencia(s.page);
+  await barra.waitFor({timeout: 30000});
+  await esperarVistaInteligencia(s.page, 'hoy', undefined, 20000);
+  await s.page.waitForTimeout(500);
+  const {desborda} = await barra.evaluate((el) => ({desborda: el.scrollWidth > el.clientWidth + 1}));
+  assert.equal(desborda, false, 'la barra de Inteligencia cabe a 1366×768');
+  assert.equal(await barra.locator('[data-barra-flecha]').count(), 0, 'sin flechas: no hay nada fuera de vista');
+  assert.equal(await s.page.getByTestId('inteligencia-mas').isVisible(), true, '«Más» queda visible');
+  const vista = await s.page.evaluate(() => {
+    const b = document.querySelector('[data-testid="barra-pestanas-inteligencia"]').getBoundingClientRect();
+    const t = document.querySelector('[data-testid="barra-pestanas-inteligencia"] [aria-current="page"]').getBoundingClientRect();
+    const m = document.querySelector('[data-testid="inteligencia-mas"]').getBoundingClientRect();
+    return t.left >= b.left - 1 && t.right <= b.right + 1 && m.right <= b.right + 1;
+  });
+  assert.equal(vista, true, 'la vista activa y «Más» quedan dentro de la barra');
+  assert.deepEqual(s.errores, []);
+  await s.context.close();
+});
+
+test('H-44 · 1366×768: Dentistas muestra la flecha siempre que su barra no cabe', async () => {
+  const s = await login('admin-lab', {viewport: LAPTOP});
+  await irModulo(s.page, 'Dentistas');
+  const envoltura = s.page.getByTestId('barra-pestanas-dentistas');
+  await envoltura.waitFor({timeout: 30000});
+  await s.page.waitForTimeout(700);
+  const {desborda} = await envoltura.evaluate((el) => { const b = el.firstElementChild; return {desborda: b.scrollWidth > b.clientWidth + 1}; });
+  const flechas = await envoltura.locator('[data-barra-flecha]').count();
+  assert.equal(flechas > 0, desborda, `Dentistas: flecha solo si no cabe (desborda=${desborda})`);
   assert.deepEqual(s.errores, []);
   await s.context.close();
 });

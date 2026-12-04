@@ -28,8 +28,8 @@ export const PESTANAS = {
     'unidades', 'recall', 'reportes', 'equipos', 'carga-inicial'],
   // Finanzas (SPEC-FINANZAS, 2026-12-03): sus 8 vistas.
   finanzas: ['cxc', 'pagos', 'estados', 'compras', 'rentabilidad', 'nomina', 'activos', 'configuracion'],
-  'inteligencia-negocios': ['operacional', 'hoy', 'produccion', 'productividad', 'calidad', 'rentabilidad', 'clientes', 'finanzas', 'inventario',
-    'logistica', 'estrategias', 'salud'],
+  // Inteligencia de negocios (SPEC-INTELIGENCIA, 2026-12-03): sus 7 vistas; las subvistas las resuelve la página.
+  'inteligencia-negocios': ['hoy', 'produccion', 'calidad', 'ventas', 'metas', 'areas', 'confianza'],
   dentistas: ['resumen', 'clinicas', 'doctores', 'preferencias', 'historial', 'estadisticas', 'cuenta', 'notas', 'archivos'],
   configuracion: CATEGORIAS.map((c) => c.id),
 };
@@ -45,7 +45,14 @@ export const CLAVES_ANTERIORES = {
   // Finanzas (SPEC-FINANZAS RF-02): Resumen salió de la barra (ahora es una ventana) y varias pestañas pasaron a subvistas.
   // `inventario` ya no es de Finanzas: ver REDIRECCION_DE_MODULO.
   finanzas: { resumen: 'cxc', aging: 'cxc', cobranza: 'cxc', notas: 'pagos', 'flow-economics': 'rentabilidad' },
+  // Inteligencia (SPEC-INTELIGENCIA): doce pestañas pasaron a siete vistas con subvistas.
+  'inteligencia-negocios': { operacional: 'produccion', productividad: 'calidad', rentabilidad: 'ventas', clientes: 'ventas', finanzas: 'areas',
+    inventario: 'areas', logistica: 'areas', estrategias: 'metas', salud: 'confianza' },
 };
+// Claves anteriores que además de la vista nueva fijan una subvista (RB-02): se conservan hasta la página, que las traduce con
+// `vistaInteligencia`: operacional → Producción › flujo, productividad → Calidad › por estación y persona, rentabilidad →
+// Ventas › rentabilidad, clientes → Ventas › clientes.
+const CON_SUBVISTA = { 'inteligencia-negocios': ['operacional', 'productividad', 'rentabilidad', 'clientes'] };
 export const pestanaVigente = (modulo, pestana) => CLAVES_ANTERIORES[modulo]?.[pestana] ?? pestana;
 
 // Claves que ya no son de su módulo y pasan a otro (SPEC-FINANZAS RF-30): «Inventario · valuación» de Finanzas es Inventarios ›
@@ -72,7 +79,8 @@ export function leerDireccion(search, can) {
   if (modulo === 'cuenta') return { module: 'cuenta', tab: null };
   if (!modulo || !canSeeModule(modulo, can)) return null;
   const pestana = pestanaVigente(modulo, pedido.clave);
-  return { module: modulo, tab: pestanaRestaurable(modulo, pestana, can) ? pestana : null };
+  if (!pestanaRestaurable(modulo, pestana, can)) return { module: modulo, tab: null };
+  return { module: modulo, tab: CON_SUBVISTA[modulo]?.includes(pedido.clave) ? pedido.clave : pestana };
 }
 
 // Pantalla con la que arranca el tablero: la que pide la dirección o, si no pide una válida, la de inicio (AUD-53).

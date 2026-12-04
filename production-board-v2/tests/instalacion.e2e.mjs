@@ -96,7 +96,7 @@ test('primer administrador: entra, ve los roles propuestos y recorre todo el por
       // Producción, Equipos, Logística e Inventarios guardan sus vistas secundarias en «Más» (SPEC-PRODUCCION RP-01, SPEC-EQUIPOS,
       // SPEC-LOGISTICA, SPEC-INVENTARIOS RI-01): se abre el menú del módulo antes de elegirlas.
       if (!(await tabs.nth(i).isVisible())) {
-        const mas = page.getByTestId('produccion-mas').or(page.getByTestId('equipos-mas')).or(page.getByTestId('logistica-mas')).or(page.getByTestId('inventarios-mas')).or(page.getByTestId('finanzas-mas'));
+        const mas = page.getByTestId('produccion-mas').or(page.getByTestId('equipos-mas')).or(page.getByTestId('logistica-mas')).or(page.getByTestId('inventarios-mas')).or(page.getByTestId('finanzas-mas')).or(page.getByTestId('inteligencia-mas'));
         if (await mas.first().isVisible().catch(() => false)) await mas.first().click();
       }
       await tabs.nth(i).click();

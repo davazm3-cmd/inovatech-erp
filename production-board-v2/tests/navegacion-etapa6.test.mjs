@@ -69,6 +69,24 @@ test('H-45 · las pestañas que acepta la dirección son las de cada página (Pr
   assert.equal(nav.PESTANAS.ordenes, undefined, 'Órdenes no lleva pestaña en la dirección');
 });
 
+test('CA-B02 (SPEC-INTELIGENCIA RB-02) · las claves anteriores abren la vista nueva y conservan la subvista', async () => {
+  const { vistaInteligencia } = await vite.ssrLoadModule('/src/components/inteligencia/InteligenciaPage.jsx');
+  const TODO = () => true;
+  const casos = [
+    ['operacional', 'produccion', 'flujo'], ['productividad', 'calidad', 'estacion'], ['rentabilidad', 'ventas', 'rentabilidad'],
+    ['clientes', 'ventas', 'clientes'], ['finanzas', 'areas', undefined], ['inventario', 'areas', undefined], ['logistica', 'areas', undefined],
+    ['estrategias', 'metas', undefined], ['salud', 'confianza', undefined],
+    ['hoy', 'hoy', undefined], ['produccion', 'produccion', undefined], ['calidad', 'calidad', undefined], ['ventas', 'ventas', undefined],
+    ['metas', 'metas', undefined], ['areas', 'areas', undefined], ['confianza', 'confianza', undefined],
+  ];
+  for (const [clave, vista, subvista] of casos) {
+    const dir = nav.leerDireccion(`?modulo=inteligencia-negocios&pestana=${clave}`, TODO);
+    assert.equal(dir?.module, 'inteligencia-negocios', `${clave}: abre Inteligencia`);
+    assert.deepEqual(vistaInteligencia(dir.tab), { tab: vista, sub: subvista }, `${clave} → ${vista}${subvista ? ` › ${subvista}` : ''}`);
+  }
+  assert.equal(nav.leerDireccion('?modulo=inteligencia-negocios&pestana=inexistente', TODO).tab, null, 'una clave desconocida no abre nada');
+});
+
 test('H-45 · positivo: la dirección abre el módulo y la pestaña que la sesión puede abrir', () => {
   assert.deepEqual(nav.leerDireccion('?modulo=produccion&pestana=capacidad', COORD), { module: 'produccion', tab: 'capacidad' });
   for (const t of ['inspeccion', 'no-conformidades', 'historial']) {

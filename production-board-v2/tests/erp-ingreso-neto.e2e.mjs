@@ -18,7 +18,7 @@ import pg from 'pg';
 import {chromium} from 'playwright';
 import {nuevaApp, cliente, sesion, capturarOrden, aprobarOrden, procesarEventos, pagosYCostos, owner, config} from '../apps/api/test-erp/helpers.js';
 
-import {abrirModulo, abrirVistaFinanzas} from './_modulos.mjs';
+import {abrirModulo, abrirVistaFinanzas, abrirVistaInteligencia, esperarVistaInteligencia} from './_modulos.mjs';
 import {poolRuntime} from '../apps/api/src/conexiones.js';
 if (!/^302[1-9]$/.test(process.env.ERP_WEB_PORT ?? '')) {
   throw new Error('Esta suite escribe datos: exige ERP_WEB_PORT 3021–3029 (la web del arnés aislado); 3020 es la aplicación de trabajo.');
@@ -229,7 +229,8 @@ test('Finanzas › Rentabilidad, Dentistas › Estadísticas e Inteligencia: el 
   const def = (await api(page, '/inteligencia/resumen')).periodo_default;
   const bi = await api(page, `/inteligencia/rentabilidad?periodo=${def}`);
   await abrirModulo(page, 'Inteligencia de Negocios');
-  await page.getByRole('tab', {name: 'Rentabilidad', exact: true}).click();
+  await abrirVistaInteligencia(page, 'rentabilidad');
+  await esperarVistaInteligencia(page, 'rentabilidad');
   const recuadro = page.locator('[data-seccion="canceladas"]');
   await recuadro.waitFor({timeout: 20000});
   assert.ok((await texto(recuadro)).includes(`Canceladas antes de producción en el periodo: ${bi.canceladas.ordenes} orden(es) · ${dinero(bi.canceladas.importe)}`));
@@ -238,13 +239,11 @@ test('Finanzas › Rentabilidad, Dentistas › Estadísticas e Inteligencia: el 
     .includes(`Canceladas en producción en el periodo: ${bi.canceladas_en_produccion.ordenes} orden(es) · ${dinero(bi.canceladas_en_produccion.neto)} neto`));
   assert.equal(bi.costos.estado, 'ok', 'Finanzas con «Pagos y costos» ve el costo directo');
   const bc = bi.costos.costo_canceladas;
-  const costoBi = await texto(page.locator('[data-seccion="costo-canceladas"]'));
-  assert.ok(costoBi.includes(`Costo de órdenes canceladas en el periodo: ${dinero(bc.total)} · ${bc.ordenes} orden(es)`), costoBi);
-  // Como en Finanzas › Rentabilidad, avisa el destajo que aún no suma (sin el aviso se leería como $0).
-  assert.ok(bc.participaciones_pendientes >= 1 && costoBi.includes(`${bc.participaciones_pendientes} participación(es) de destajo sin cálculo de nómina: no suman.`), costoBi);
+  // SPEC-INTELIGENCIA (D-B2): el costo de canceladas ya no se repite en Ventas; vive en Finanzas › Rentabilidad. Equivalente:
+  // la cifra y el destajo pendiente siguen en el servidor, y Inteligencia no los repite.
+  assert.ok(bc.participaciones_pendientes >= 1 && Number(bc.total) >= Number(conCosto.material), `el costo de canceladas del servidor incluye al menos el material perdido del caso (${conCosto.material}): ${bc.total}`);
+  assert.equal(await page.locator('[data-seccion="costo-canceladas"]').count(), 0, 'Inteligencia no repite el costo de canceladas');
   await captura(page, '3-inteligencia-rentabilidad');
-  await page.locator('[data-seccion="costo-canceladas"]').scrollIntoViewIfNeeded();
-  await captura(page, '3b-inteligencia-costo-canceladas');
   assert.deepEqual(errores, []);
   await context.close();
 });

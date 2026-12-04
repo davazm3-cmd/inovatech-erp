@@ -80,7 +80,7 @@ test('Administración (de fábrica) tiene todos los permisos menos accesos, dife
 
 // [perfil, módulo, pestaña (null = el módulo), ¿la abre?, por qué]. Cada punto con su caso positivo y su caso negativo.
 const CASOS = [
-  // Inteligencia › Inventario/Compras y Finanzas › Compras y CxP llevan a Inventarios › Compras y › Valor.
+  // Inteligencia › Áreas y Finanzas › Compras y CxP llevan a Inventarios › Compras y › Valor.
   ['direccion', 'inventarios', 'compras', true, 'respuesta 42: Dirección tiene los permisos de Administración (compra), sin costos'],
   ['direccion', 'inventarios', 'valor', false, 'sin «Pagos y costos» no abre Valor'],
   ['direccion', 'inventarios', 'reorden', true, 'consulta el inventario'],

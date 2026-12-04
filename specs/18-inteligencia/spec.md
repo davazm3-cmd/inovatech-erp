@@ -20,13 +20,13 @@ Cifras:
 - 60 indicadores en 12 grupos (`apps/api/src/dominio/inteligencia-kpis.js`): hoy 6, producción 6, calidad 4, productividad 4, rentabilidad 4, clientes 4, finanzas 4, inventario 10, logística 7, equipos 5, salud 4, operacional 2. De ellos, 11 admiten meta, 13 son económicos (10 de «ventas» y 3 de «costos») y 2 son estimados (`inventario.rotacion` y `operacional.pronostico_semana`); la lista de módulos pendientes está vacía (`apps/api/src/dominio/inteligencia-kpis.js:30`).
 - 23 rutas en `apps/api/src/modulos/inteligencia.js` (649 líneas): 17 de lectura y 6 comandos (metas, crear, editar, avance, estado y pronóstico).
 - 5 periodos (`hoy`, `semana`, `mes`, `30d`, `90d`; `apps/api/src/dominio/inteligencia-kpis.js:186-192`).
-- 12 pestañas web en 14 archivos (3 500 líneas) más el resumen del tablero principal (`apps/web/src/components/layout/summaries/InteligenciaSummary.jsx`).
+- 7 vistas web con subvistas en `apps/web/src/components/inteligencia/` (Hoy, Producción, Calidad, Ventas y clientes, Metas y estrategias, Áreas y Confianza; estructura en `docs/specs/SPEC-INTELIGENCIA.md`); el tablero principal ya no lleva el resumen de Inteligencia.
 - 3 tablas propias (`apps/api/migrations/033_inteligencia.sql`, 100 líneas).
 - Pruebas: 7 archivos de API en `apps/api/test-erp/` (31 casos más un auxiliar) y 2 de navegador (`tests/inteligencia-browser.mjs` y `tests/configuracion-browser/f3-inteligencia.mjs`; `tests/estimaciones-browser.mjs` también se asigna a la suite en `dev/erp/suites-por-cambio.mjs:42`).
 
 Alcance: lo que la web llama Inteligencia. La clasificación A/B/C del dentista, el «riesgo por cliente» y las exportaciones **no existen en este módulo** (ver §10).
 
-Qué no es de Inteligencia aunque se muestre ahí: el motor de flujo compartido (`shared/flujo/motor.js`, `shared/flujo/operacion.js`), la capacidad, los cuellos de botella y el SLA son de Producción (spec 14). La pestaña «Inteligencia Operacional» solo consume tendencias de restricción y de flujo de ese motor (§4.9).
+Qué no es de Inteligencia aunque se muestre ahí: el motor de flujo compartido (`shared/flujo/motor.js`, `shared/flujo/operacion.js`), la capacidad, los cuellos de botella y el SLA son de Producción (spec 14). La vista «Producción › Flujo» solo consume tendencias de restricción y de flujo de ese motor (§4.9; estructura en `docs/specs/SPEC-INTELIGENCIA.md`).
 
 ## 2. Actores
 
@@ -107,11 +107,11 @@ Qué no es de Inteligencia aunque se muestre ahí: el motor de flujo compartido 
 
 ### 4.9 Web
 
-- **INT-FR-025** `InteligenciaPage.jsx` ofrece 12 pestañas fijas, ninguna oculta por permiso; la inicial es «Operacional»; 8 llevan selector de periodo; muestra los distintivos «Con/Sin economía» y «Con/Sin costos» (`apps/web/src/components/inteligencia/InteligenciaPage.jsx:30-43`, `:57`, `:144`, `:153`).
-- **INT-FR-026** Detalle de indicador (`DrilldownPanel`): «primeros 200» y «Ver hechos autorizados» solo aparece si el indicador trae `hechos` (`apps/web/src/components/inteligencia/shared.jsx:154` y `:160`; `:416` muestra «primeros 200» solo si `data.truncado`; `:386` es el mensaje «sin registros fuente consultables»). Una hoja de alerta desconocida no muestra mensaje (`apps/web/src/components/inteligencia/Hoy.jsx:176`, `:179`).
+- **INT-FR-025** (actualizado 2026-12-03, `docs/specs/SPEC-INTELIGENCIA.md`) `InteligenciaPage.jsx` ofrece cinco vistas en la barra (Hoy, Producción, Calidad, Ventas y clientes, Metas y estrategias) y «Más» con Áreas y Confianza de los datos; ninguna se oculta por permiso; la inicial es «Hoy»; sin panel lateral, sin título y sin los distintivos «Con/Sin economía» y «Con/Sin costos» (el servidor sigue omitiendo importes y costos sin permiso); el selector de periodo solo aparece en las vistas con periodo. Las claves anteriores abren la vista nueva (SPEC-INTELIGENCIA RB-02).
+- **INT-FR-026** (actualizado 2026-12-03) Detalle de indicador (`DrilldownPanel`): se abre con «Ver detalle» solo si el indicador trae `hechos`; muestra valor, periodo, nota y la tabla de registros con «primeros 200» solo si `data.truncado`; no muestra fórmula, definición ni cobertura (SPEC-INTELIGENCIA RB-31). Una hoja de alerta desconocida no muestra mensaje (`apps/web/src/components/inteligencia/Hoy.jsx`).
 - **INT-FR-027** «Baja»: la clave interna `inactivo` de cliente se rotula «Baja» en pantalla (`apps/web/src/components/inteligencia/Clientes.jsx:5`, `apps/web/src/components/inteligencia/Hoy.jsx:24`).
 - **INT-FR-028** Estrategias en la web: formulario y validaciones, transiciones y edición de metas (`apps/web/src/components/inteligencia/Estrategias.jsx:42-48`, `:73-84`, `:216`, `:307-409`).
-- **INT-FR-029** `Operacional.jsx` es la única pestaña que consume `flowTrends` y `constraintTrend` del motor de flujo (`apps/web/src/components/inteligencia/Operacional.jsx:24`, `:187`) y rotula «26 instantáneas» como literal (`apps/web/src/components/inteligencia/Operacional.jsx:400`).
+- **INT-FR-029** (actualizado 2026-12-03) Producción › Flujo y pronóstico (antes `Operacional.jsx`) es la única vista que consume `constraintTrend` del motor de flujo; las tendencias de entregas y tiempo de ciclo (`flowTrends`) se muestran en Producción del periodo y la de retrabajo en Calidad (SPEC-INTELIGENCIA RB-11 a RB-13).
 
 ## 5. Entidades de datos
 
