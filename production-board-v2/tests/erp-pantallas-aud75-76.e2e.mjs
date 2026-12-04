@@ -17,7 +17,7 @@ import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import pg from 'pg';
 import {chromium, firefox} from 'playwright';
-import {abrirModulo, barraInventarios, esperarVistaInventarios, modulosVisibles, barraFinanzas, esperarVistaFinanzas} from './_modulos.mjs';
+import {abrirModulo, barraInventarios, esperarVistaInventarios, modulosVisibles, barraFinanzas, esperarVistaFinanzas, esperarEmergenteListo} from './_modulos.mjs';
 
 const env = process.env;
 const DB = env.ERP_DB_NAME || '';
@@ -293,6 +293,55 @@ test('AUD-90 · «Ver estado de cuenta» del resumen de la ficha del doctor se c
   assert.equal(await ficha.getByRole('button', {name: 'Ir a Finanzas'}).count(), 0);
   assert.deepEqual(rec.errores, []);
   await rec.context.close();
+});
+
+// SPEC-DENTISTAS CA-D04 y AUD-65: quien ve importes (ordenes.economia) pero no puede abrir Finanzas › Estados de cuenta (sin
+// finanzas.leer) ve el saldo en la ficha y en el Resumen, y ningún enlace ni botón hacia el estado de cuenta de Finanzas. Es el caso
+// que el caso 4 de AUD-90 ya no distingue: Recepción no ve importes y por eso no tiene sección «Saldo».
+test('AUD-65 · con importes pero sin Finanzas › Estados de cuenta: saldo visible y sin enlaces al estado de cuenta', async () => {
+  assert.deepEqual(await rolesDe(DIRECCION), [DIRECCION_ROL], 'de fábrica, Dirección solo tiene su rol');
+  const CON_IMPORTES = 'Dentistas con importes sin Finanzas · SINTÉTICO';
+  const adm = await login('admin-lab');
+  try {
+    await rolPropio(adm, CON_IMPORTES, ['dentistas.leer', 'ordenes.economia']);
+    await fijarRoles(adm, DIRECCION, [CON_IMPORTES]);
+    const u = await login('direccion');
+    const caps = (await u.page.evaluate(() => fetch('/api/v1/session').then(r => r.json()))).lab_capabilities;
+    assert.ok(caps.includes('ordenes.economia') && !caps.includes('finanzas.leer'), 've importes sin Finanzas');
+
+    // Ficha del doctor: la sección «Saldo» existe con su importe, sin «Ver estado de cuenta en Finanzas» ni botón «Estado de cuenta».
+    let ficha = await abrirDoctor(u.page, 'Dra. María Fernández');
+    const saldo = await seccion(ficha, 'saldo');
+    await saldo.getByText(/por cobrar de sus órdenes/).first().waitFor();
+    assert.match(await saldo.innerText(), /\$[\d,]+\.\d{2}/, 'la sección «Saldo» muestra un importe');
+    assert.equal(await verEstado(ficha).count(), 0, 'sin «Ver estado de cuenta en Finanzas»');
+    assert.equal(await ficha.getByTestId('ficha-ver-estado-cuenta').count(), 0);
+    assert.equal(await ficha.getByRole('button', {name: 'Estado de cuenta', exact: true}).count(), 0, 'sin el botón del pie');
+    await ficha.getByRole('button', {name: 'Cerrar ficha'}).click();
+    await ficha.waitFor({state: 'detached'});
+
+    // Resumen de Dentistas: el bloque de dinero aparece, sin «Ver estados de cuenta en Finanzas».
+    await u.page.getByTestId('abrir-resumen-dentistas').click();
+    const resumen = u.page.getByTestId('resumen-dentistas');
+    await resumen.getByTestId('dent-resumen-dinero').waitFor({timeout: 15000});
+    assert.equal(await resumen.getByTestId('dent-resumen-ir-finanzas').count(), 0, 'sin enlace a Finanzas en el Resumen');
+    await esperarEmergenteListo(u.page, 'resumen-dentistas');
+    await u.page.keyboard.press('Escape');
+    await resumen.waitFor({state: 'detached'});
+
+    // Ficha de una clínica: «Saldo» con importe y sin enlace al estado de cuenta.
+    await u.page.getByTestId('dent-tab-clinicas').click();
+    await u.page.getByRole('button', {name: /Dental Premium Norte/}).first().click();
+    const fc = u.page.getByRole('dialog', {name: 'Ficha de clínica'});
+    const saldoCl = await seccion(fc, 'saldo');
+    assert.match(await saldoCl.innerText(), /\$[\d,]+\.\d{2}/, 'la sección «Saldo» de la clínica muestra un importe');
+    assert.equal(await fc.getByTestId('ficha-ver-estado-cuenta').count(), 0, 'sin enlace al estado de cuenta en la clínica');
+    assert.deepEqual(u.errores, []);
+    await u.context.close();
+  } finally {
+    await fijarRoles(adm, DIRECCION, [DIRECCION_ROL]);
+    await adm.context.close();
+  }
 });
 
 // ── AUD-76 ──────────────────────────────────────────────────────────────────────────────────────────────────────────────
