@@ -8588,7 +8588,48 @@ regla con su criterio está en §12.1.
 
 ## 12. Trazabilidad
 
-Retirada el 2026-12-04: era historial.
+Las secciones 12.1 a 12.3 y 12.5 se retiraron el 2026-12-04: repetían el origen de cada regla o eran historial.
+
+### 12.4 Alcance → reglas
+
+Cada elemento del alcance decidido (§1.2 y §1.3) tiene reglas que lo cumplen y criterios de §11 que lo prueban. Los de
+«fuera» solo tienen reglas de interfaz.
+
+| Elemento del alcance | Dentro o fuera | Reglas | Criterios |
+|---|---|---|---|
+| Alta de orden en el laboratorio | Dentro | R-27, R-30, R-32, R-160 a R-163, R-226 | CA-027, CA-030, CA-032, CA-160 a CA-163, CA-226 |
+| Pedido desde el portal, para clínicas y dentistas independientes, con acceso externo | Dentro | R-11, R-17, R-18, R-22, R-25, R-26, R-28, R-30, R-144, R-226, R-229, R-230, R-233 | CA-011, CA-017, CA-018, CA-022, CA-025, CA-026, CA-028, CA-030, CA-144, CA-226, CA-229, CA-230, CA-233 |
+| Presupuesto que la clínica ve y convierte en pedido | Dentro | R-160, R-165 a R-167, R-190, R-231 | CA-160, CA-165 a CA-167, CA-190, CA-231 |
+| Aceptación explícita del pedido | Dentro | R-118, R-164, R-168 a R-171 | CA-118, CA-164, CA-168 a CA-171 |
+| Clínica → dentista → sucursal | Dentro | R-18, R-23, R-30 a R-33, R-101, R-229 | CA-018, CA-023, CA-030 a CA-033, CA-101, CA-229 |
+| Paciente | Dentro | R-34, R-208, R-209 | CA-034, CA-208, CA-209 |
+| Tipos de trabajo: fija, removible, guarda oclusal, ortodoncia e implantes (tipo propio) | Dentro | R-59 a R-87 (fija R-66 a R-68; implantes R-69 y R-70; removible R-71 a R-79; guardas R-80 a R-85; ortodoncia R-86 y R-87) | CA-059 a CA-087 |
+| Apartado de Servicios: digitales y sobre un trabajo existente | Dentro | R-60, R-66, R-85, R-88, R-89 | CA-060, CA-066, CA-085, CA-088, CA-089 |
+| Odontograma estilo exocad, con todas sus funciones | Dentro | R-39 a R-58 y R-250 | CA-039 a CA-058 y CA-250 |
+| Conceptos y cálculo con desglose | Dentro | R-90 a R-120, R-233 y R-235 | CA-000, CA-090 a CA-120, CA-233 y CA-235 |
+| Elementos enviados | Dentro | R-94, R-132 a R-135, R-149 | CA-094, CA-132 a CA-135, CA-149 |
+| Pruebas | Dentro | R-94, R-136 a R-143 | CA-094, CA-136 a CA-143 |
+| Chat de la orden | Dentro | R-238 a R-240 | CA-238 a CA-240 |
+| Fecha deseada, fecha de recepción y fecha compromiso | Dentro | R-121 a R-128, R-236 y R-237 | CA-121 a CA-128, CA-236 y CA-237 |
+| Urgencia | Dentro | R-108, R-109, R-129 a R-131, R-234 | CA-108, CA-109, CA-129 a CA-131, CA-234 |
+| Instrucciones y notas | Dentro | R-36 a R-38, R-220 | CA-036 a CA-038, CA-220 |
+| Archivos (70 MiB, 73,400,320 bytes, por escaneo; fotos sin girar) y enlace de escaneo | Dentro | R-144 a R-149 y R-246 | CA-144 a CA-149 y CA-246 |
+| Exportación a exocad (`.dentalProject`) | Dentro | R-150 a R-158 | CA-150 a CA-158 |
+| Caso agrupado | Dentro | R-207, R-208 | CA-207, CA-208 |
+| Orden de repetición | Dentro | R-131, R-202 a R-206 | CA-131, CA-202 a CA-206 |
+| Edición con versiones | Dentro | R-49, R-172 a R-175, R-213 | CA-049, CA-172 a CA-175, CA-213 |
+| Cancelación (y descancelación) | Dentro | R-191 a R-199 | CA-191 a CA-199 |
+| Duplicados (y «Duplicar orden») | Dentro | R-196, R-209 a R-212, R-212b | CA-196, CA-209 a CA-212, CA-212b |
+| Permisos y visibilidad | Dentro | R-11 a R-28, R-185, R-187, R-188, R-223, R-229 a R-231 | CA-011 a CA-028, CA-185, CA-187, CA-188, CA-223, CA-229 a CA-231 |
+| Bitácora y archivar | Dentro | R-198, R-200, R-201, R-213 a R-216 | CA-198, CA-200, CA-201, CA-213 a CA-216 |
+| Estados con nombres que significan lo que muestran | Dentro | R-179 a R-188 | CA-179 a CA-188 |
+| Límites de texto y validaciones | Dentro | R-217 a R-225 y R-248 | CA-217 a CA-225 y CA-248 |
+| Ayuda y asistente | Dentro | R-15, R-227, R-228 | CA-015, CA-227, CA-228 |
+| Producción y planificación | Fuera: solo interfaz | R-02, R-128, R-143, R-176, R-177, R-189, R-234 | CA-002, CA-128, CA-143, CA-176, CA-177, CA-189, CA-234 |
+| Cobranza | Fuera: solo interfaz | R-02, R-20, R-119, R-194 | CA-002, CA-020, CA-119, CA-194 |
+| Facturación y CFDI | Fuera: solo interfaz | R-02, R-190 | CA-002, CA-190 |
+| Inventario | Fuera: solo interfaz | R-178, R-193, R-195 | CA-178, CA-193, CA-195 |
+| Integraciones con escáneres | Fuera: solo interfaz | R-02, R-144, R-149 | CA-002, CA-144, CA-149 |
 
 ## 13. Sección retirada
 
