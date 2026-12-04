@@ -240,6 +240,29 @@ test('CA-E04/CA-E12: la ficha se abre desde la tarjeta, trae los cinco apartados
   await context.close();
 });
 
+test('Sedes apagadas: editar la ficha no muestra la sede y conserva la que el equipo ya tenía', async () => {
+  const [lab] = await q(`SELECT laboratory_id AS id FROM equipment WHERE id=$1`, [datos.sinOrden.id]);
+  const [sede] = await q(`SELECT id FROM sites WHERE laboratory_id=$1 AND code='centro'`, [lab.id]);
+  assert.ok(sede, 'la sede de ejemplo «centro» existe');
+  // La sede se asigna por SQL con la revisión sumada (el trigger la exige) y antes de abrir la ficha.
+  await q(`UPDATE equipment SET site_id=$1, revision=revision+1 WHERE laboratory_id=$2 AND id=$3`, [sede.id, lab.id, datos.sinOrden.id]);
+  const {context, page, errores} = await login('admin-lab');
+  await abrirModulo(page, 'Equipos');
+  await abrirFichaEquipo(page, codigoSinOrden);
+  await page.getByRole('button', {name: 'Editar ficha', exact: true}).first().click();
+  const hoja = page.getByRole('dialog', {name: `Editar ficha · ${codigoSinOrden}`});
+  await hoja.waitFor();
+  assert.equal(await hoja.getByText('Sede', {exact: true}).count(), 0, 'la hoja de edición no muestra la sede');
+  await hoja.getByLabel('Ubicación').fill(`Ubicación editada ${sufijo}`);
+  await hoja.getByRole('button', {name: 'Guardar cambios'}).click();
+  await hoja.waitFor({state: 'detached'});
+  const [e] = await q(`SELECT location, site_id FROM equipment WHERE laboratory_id=$1 AND id=$2`, [lab.id, datos.sinOrden.id]);
+  assert.equal(e.location, `Ubicación editada ${sufijo}`);
+  assert.equal(e.site_id, sede.id, 'editar otro campo no borra la sede');
+  assert.deepEqual(errores, []);
+  await context.close();
+});
+
 test('CA-E09: Mantenimiento trae segmentos y filtros; «Quitar filtros» solo con un filtro puesto', async () => {
   const {context, page, errores} = await login('admin-lab');
   await abrirModulo(page, 'Equipos');

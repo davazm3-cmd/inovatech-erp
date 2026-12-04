@@ -22,7 +22,7 @@ try {
   const nombre = d.page.getByRole('region', { name: 'Datos generales' }).getByLabel('Nombre del laboratorio');
   await nombre.waitFor();
   assert.equal(await nombre.isDisabled(), true);
-  assert.equal(await d.page.getByRole('region', { name: 'Sedes' }).getByRole('button', { name: 'Agregar sede' }).isDisabled(), true);
+  assert.equal(await d.page.getByRole('region', { name: 'Sedes' }).count(), 0, 'sedes apagadas: sin sección de sedes');
   ok('Solo lectura: campos y altas deshabilitados en la interfaz (solo lectura)');
   await irA(d.page, 'Usuarios, roles y permisos');
   await d.page.getByRole('region', { name: 'Usuarios del laboratorio' }).getByText('Ana García · Admin SINTÉTICA').first().waitFor();
@@ -41,9 +41,10 @@ try {
   assert.equal(sql(`SELECT count(*) FROM sites WHERE code='x${sufijo}'`), '0');
   ok('Solo lectura: el servidor responde 403 NO_AUTORIZADO a comandos de ajustes, invitaciones y sedes (nada se escribe)');
   const tiles = await d.page.getByRole('group', { name: 'Métricas de configuración' }).locator('button').allInnerTexts();
-  assert.equal(tiles.length, 4);
+  assert.equal(tiles.length, 3, `categorías, usuarios y roles: ${tiles.join(' | ')}`);
+  assert.ok(!tiles.some((t) => /Sedes? activas?/.test(t)), 'sedes apagadas: sin mosaico de sedes');
   await d.page.getByText('Solo lectura: puedes consultar la configuración, pero no modificarla.').waitFor();
-  ok('Solo lectura: el resumen lateral muestra sus 4 métricas y «Tu acceso: solo lectura»');
+  ok('Solo lectura: el resumen lateral muestra sus 3 métricas (sin sedes) y «Tu acceso: solo lectura»');
   await shot(d.page, 'r4-direccion');
   await d.context.close();
   bajaLectura();
@@ -55,7 +56,7 @@ try {
   await nombreDir.waitFor();
   assert.equal(await nombreDir.isDisabled(), false);
   assert.equal(await adm.page.getByText(/Solo lectura: tu perfil puede consultar la configuración/).count(), 0);
-  assert.equal(await adm.page.getByRole('region', { name: 'Sedes' }).getByRole('button', { name: 'Agregar sede' }).isDisabled(), false);
+  assert.equal(await adm.page.getByRole('region', { name: 'Sedes' }).count(), 0, 'sedes apagadas: sin sección de sedes');
   ok('Dirección (respuesta 42, 2026-10-22): edita como Administración (campos y altas habilitados, sin aviso de solo lectura)');
   await adm.context.close();
 

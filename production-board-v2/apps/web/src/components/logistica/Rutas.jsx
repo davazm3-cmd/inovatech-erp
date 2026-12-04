@@ -1,3 +1,4 @@
+import { SEDES_ACTIVAS } from '@/lib/sedes';
 import { useEffect, useMemo, useState } from 'react';
 import {
   Route as RouteIcon,
@@ -85,7 +86,7 @@ const Rutas = () => {
     const q = search.trim().toLowerCase();
     const all = todas;
     if (!q) return all;
-    return all.filter((s) => [s.code, s.destino, s.sede, s.route_code, ...(s.folios ?? [])].join(' ').toLowerCase().includes(q));
+    return all.filter((s) => [s.code, s.destino, ...(SEDES_ACTIVAS ? [s.sede] : []), s.route_code, ...(s.folios ?? [])].join(' ').toLowerCase().includes(q));
   }, [todas, search]);
 
   const abrir = (tipo, f = {}) => { setDialog(tipo); setForm(f); };

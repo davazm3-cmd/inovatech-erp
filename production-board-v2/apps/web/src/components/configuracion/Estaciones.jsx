@@ -1,3 +1,4 @@
+import { SEDES_ACTIVAS } from '@/lib/sedes';
 import { useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { ArrowDown, ArrowUp, Check, ExternalLink, GitBranch, Loader2, Plus, Route } from 'lucide-react';
@@ -32,7 +33,7 @@ const CAMPOS_ESTACION = [
   { k: 'label', f: 'label', label: 'Nombre' }, { k: 'description', f: 'description', label: 'Descripción' },
   { k: 'kind', f: 'kind', label: 'Tipo', fmt: (v) => TIPOS[v] ?? v }, { k: 'on_board', f: 'on_board', v: (s) => s.on_board, label: 'En el tablero', fmt: (v) => (v ? 'sí' : 'no') },
   { k: 'responsible', f: 'responsible_user_id', v: (s) => s.responsible?.id ?? '', label: 'Responsable', fmt: (v) => v?.display_name ?? v?.name ?? 'Sin responsable' },
-  { k: 'site', f: 'site_id', v: (s) => s.site?.id ?? '', label: 'Sede', fmt: (v) => v?.display_name ?? v?.name ?? 'Sin sede' },
+  ...(SEDES_ACTIVAS ? [{ k: 'site', f: 'site_id', v: (s) => s.site?.id ?? '', label: 'Sede', fmt: (v) => v?.display_name ?? v?.name ?? 'Sin sede' }] : []),
   { k: 'block_stops', f: 'block_stops', v: (s) => (s.block_stops === true ? 'si' : s.block_stops === false ? 'no' : ''), label: 'Bloqueo de equipo', fmt: (v) => (v === 'si' || v === true ? 'Detiene' : v === 'no' || v === false ? 'Solo avisa' : 'Sin elegir') },
   { k: 'active', label: 'Estado', fmt: (v) => (v ? 'activa' : 'inactiva') },
 ];
@@ -96,13 +97,15 @@ function EstacionDialog({ estacion, users, sites, onClose, onDone }) {
               {estacion?.responsible && !users.some((u) => u.id === estacion.responsible.id) && <option value={estacion.responsible.id}>{estacion.responsible.display_name} (inactivo)</option>}
             </NativeSelect>
           </Campo>
-          <Campo label="Sede" htmlFor="est-sede">
-            <NativeSelect id="est-sede" value={form.site_id} onChange={set('site_id')}>
-              <option value="">Sin sede</option>
-              {sites.map((s) => <option key={s.id} value={s.id}>{s.display_name}</option>)}
-              {estacion?.site && !sites.some((s) => s.id === estacion.site.id) && <option value={estacion.site.id}>{estacion.site.display_name} (baja)</option>}
-            </NativeSelect>
-          </Campo>
+          {SEDES_ACTIVAS && (
+            <Campo label="Sede" htmlFor="est-sede">
+              <NativeSelect id="est-sede" value={form.site_id} onChange={set('site_id')}>
+                <option value="">Sin sede</option>
+                {sites.map((s) => <option key={s.id} value={s.id}>{s.display_name}</option>)}
+                {estacion?.site && !sites.some((s) => s.id === estacion.site.id) && <option value={estacion.site.id}>{estacion.site.display_name} (baja)</option>}
+              </NativeSelect>
+            </Campo>
+          )}
           {estacion && (
             <Campo label="Bloqueo de un equipo de esta estación" htmlFor="est-bloqueo" hint="«Detiene»: no entran piezas hasta que un supervisor fuerce con motivo. «Solo avisa»: se muestra el bloqueo y las piezas siguen entrando.">
               <NativeSelect id="est-bloqueo" value={form.block_stops} onChange={set('block_stops')}>

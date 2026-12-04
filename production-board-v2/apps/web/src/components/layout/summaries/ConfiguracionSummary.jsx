@@ -1,3 +1,4 @@
+import { SEDES_ACTIVAS } from '@/lib/sedes';
 import { useEffect } from 'react';
 import { Settings2, ShieldCheck, ListChecks, Lock, History, ScrollText } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -36,7 +37,7 @@ const ConfiguracionSummary = ({ activeKey, onNav }) => {
   const leer = can('configuracion.leer');
   const usuarios = useConsulta(accesos ? '/configuracion/usuarios?limit=1' : null);
   const roles = useConsulta(accesos ? '/configuracion/roles' : null);
-  const sedes = useConsulta(leer ? '/configuracion/sedes' : null);
+  const sedes = useConsulta(SEDES_ACTIVAS && leer ? '/configuracion/sedes' : null);
   const invitaciones = useConsulta(accesos ? '/configuracion/invitaciones?estado=pendiente' : null);
   const auditoria = useConsulta(can('auditoria.leer') ? '/configuracion/auditoria?limit=5' : null);
   const consultas = [usuarios, roles, sedes, invitaciones, auditoria];

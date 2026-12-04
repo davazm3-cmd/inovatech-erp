@@ -1,3 +1,4 @@
+import { SEDES_ACTIVAS } from '@/lib/sedes';
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import {
@@ -144,7 +145,7 @@ const Entregas = () => {
                     <div className="flex items-center justify-between">
                       <div>
                         <p className="font-mono text-[13px] font-bold text-foreground">Ruta {ruta.code}</p>
-                        <p className="text-[11px] text-muted-foreground">{ruta.site_name ?? 'Sin sede'} · {ruta.zone_code ? `zona ${ruta.zone_code}` : 'sin zona'} · {RUTA_ESTADOS[ruta.status]?.label ?? ruta.status}</p>
+                        <p className="text-[11px] text-muted-foreground">{SEDES_ACTIVAS ? `${ruta.site_name ?? 'Sin sede'} · ` : ''}{ruta.zone_code ? `zona ${ruta.zone_code}` : 'sin zona'} · {RUTA_ESTADOS[ruta.status]?.label ?? ruta.status}</p>
                       </div>
                       <span className="font-mono text-[11px] text-muted-foreground">{ruta.paradas.filter((p) => p.estado === 'entregado').length}/{ruta.paradas.length} paradas</span>
                     </div>

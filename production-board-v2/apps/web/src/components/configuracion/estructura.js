@@ -1,5 +1,6 @@
 import {EXOCAD_PARAMETROS} from './exocadSecciones';
 import {CAPTURA_CATEGORIAS} from './capturaSecciones';
+import {SEDES_ACTIVAS} from '../../lib/sedes';
 // Estructura del módulo Configuración: categorías y secciones del prototipo, cada una ligada a su fuente real.
 // No contiene valores: los datos y la autoridad vienen del servidor. Los ids de categoría se conservan del prototipo
 // porque el resumen lateral global navega por ellos.
@@ -125,7 +126,7 @@ const RANGOS = {
 // Opciones del rango de la alerta de inactividad: los rangos que el formulario tiene en este momento.
 const rangosDelFormulario = (ctx) => (ctx.form?.rangos_inactividad ?? []).filter((r) => r.id).map((r) => ({ value: r.id, label: r.etiqueta ? `${r.etiqueta} (${r.id})` : r.id }));
 
-export const CATEGORIAS = [
+const CATEGORIAS_COMPLETAS = [
   ...CAPTURA_CATEGORIAS,
   {
     id: 'mi-cuenta', label: 'Mi cuenta', icon: 'UserRound',
@@ -571,7 +572,7 @@ export const CATEGORIAS = [
     id: 'inventarios', label: 'Inventarios y almacenes', icon: 'Warehouse',
     description: 'Almacenes y ubicaciones, catálogos y políticas de costeo, caducidad, reorden, conteos y compras.',
     sections: [
-      { id: 'almacenes', kind: 'vista', view: 'almacenes', leer: LEER_INVENTARIO, title: 'Almacenes y ubicaciones', description: 'Dónde se guardan los materiales: cada almacén con su tipo y sede, y sus ubicaciones internas.',
+      { id: 'almacenes', kind: 'vista', view: 'almacenes', leer: LEER_INVENTARIO, title: 'Almacenes y ubicaciones', description: `Dónde se guardan los materiales: cada almacén con su tipo${SEDES_ACTIVAS ? ' y sede' : ''}, y sus ubicaciones internas.`,
         datosLaboratorio: { texto: 'El almacén de cuarentena (el área física donde queda el material en evaluación) y sus ubicaciones los define el laboratorio.', mientras: 'lo devuelto que requiere evaluación no tiene un almacén de cuarentena donde quedar retenido.' },
       },
       {
@@ -985,6 +986,15 @@ export const CATEGORIAS = [
     ],
   },
 ];
+
+// Con las sedes apagadas (lib/sedes.js) la sección «Sedes» no aparece en la navegación ni se resuelve por id.
+export const CATEGORIAS = SEDES_ACTIVAS
+  ? CATEGORIAS_COMPLETAS
+  : CATEGORIAS_COMPLETAS.map((c) => ({
+    ...c,
+    description: c.description?.replace('Datos generales, sedes, personal', 'Datos generales, personal'),
+    sections: c.sections?.filter((s) => s.id !== 'sedes'),
+  }));
 
 export const MODULO_LABELS = {
   ordenes: 'Órdenes de trabajo',

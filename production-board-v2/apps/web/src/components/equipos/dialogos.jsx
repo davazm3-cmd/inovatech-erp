@@ -1,3 +1,4 @@
+import { SEDES_ACTIVAS } from '@/lib/sedes';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { Plus, Trash2, Paperclip, Upload, ExternalLink, Download, X, Info, ShieldAlert, Loader2, CheckCircle2 } from 'lucide-react';
@@ -206,7 +207,7 @@ export const EquipoFormSheet = ({ open, onOpenChange, equipo, onSaved }) => {
             <Campo label="Código" required hint={aviso('code')} error={errores.code}><Input value={f.code ?? ''} onChange={set('code')} className="h-9 text-xs uppercase" maxLength={40} /></Campo>
             <Campo label="Tipo" required hint={aviso('type_code')} error={errores.type_code}><Selector value={f.type_code} onChange={set('type_code')} options={tiposOpc} ariaLabel="Tipo de equipo" /></Campo>
             <Campo label="Nombre" required className="col-span-2" hint={aviso('name')} error={errores.name}><Input value={f.name ?? ''} onChange={set('name')} className="h-9 text-xs" maxLength={160} /></Campo>
-            <Campo label="Sede" hint={aviso('site_id')}><Selector value={f.site_id} onChange={set('site_id')} ninguno="Sin sede" options={sedes.filter((s) => s.active || s.id === f.site_id).map((s) => ({ value: s.id, label: s.display_name }))} ariaLabel="Sede" /></Campo>
+            {SEDES_ACTIVAS && <Campo label="Sede" hint={aviso('site_id')}><Selector value={f.site_id} onChange={set('site_id')} ninguno="Sin sede" options={sedes.filter((s) => s.active || s.id === f.site_id).map((s) => ({ value: s.id, label: s.display_name }))} ariaLabel="Sede" /></Campo>}
             <Campo label="Estación productiva" hint={aviso('station_id')}><Selector value={f.station_id} onChange={set('station_id')} ninguno="Sin estación" options={estaciones.filter((s) => s.active || s.id === f.station_id).map((s) => ({ value: s.id, label: s.label }))} ariaLabel="Estación" /></Campo>
             <Campo label="Responsable" className="col-span-2" hint={aviso('responsible_staff_id')}><Selector value={f.responsible_staff_id} onChange={set('responsible_staff_id')} ninguno="Sin responsable" options={opcionesPersonal(personal, f.responsible_staff_id)} ariaLabel="Responsable" /></Campo>
             <Campo label="Ubicación" className="col-span-2" hint={aviso('location')}><Input value={f.location ?? ''} onChange={set('location')} className="h-9 text-xs" maxLength={200} /></Campo>

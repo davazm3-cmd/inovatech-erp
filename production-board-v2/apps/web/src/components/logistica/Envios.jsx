@@ -1,3 +1,4 @@
+import { SEDES_ACTIVAS } from '@/lib/sedes';
 import { useMemo, useState } from 'react';
 import { Search, RotateCcw, Layers, Boxes, Banknote, ChevronRight } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -40,7 +41,7 @@ const ListaEnvios = ({ abrirEnvio }) => {
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return items.filter((c) => (estado === 'all' || estadoDe(c) === estado) && (clinica === 'all' || c.destination_name === clinica)
-      && (!q || [c.code, c.destination_name, c.site_name, ...c.units.map((u) => `${u.folio} ${u.unit_code}`)].join(' ').toLowerCase().includes(q)));
+      && (!q || [c.code, c.destination_name, ...(SEDES_ACTIVAS ? [c.site_name] : []), ...c.units.map((u) => `${u.folio} ${u.unit_code}`)].join(' ').toLowerCase().includes(q)));
   }, [items, search, estado, clinica]);
   const hasFilters = Boolean(search.trim()) || estado !== 'all' || clinica !== 'all';
   const clear = () => { setSearch(''); setEstado('all'); setClinica('all'); };
@@ -111,7 +112,7 @@ const ListaEnvios = ({ abrirEnvio }) => {
                     <div key={g.customer_id ?? 'sin'} className="rounded-lg border p-3">
                       <div className="flex items-center justify-between gap-2">
                         <p className="truncate text-[13px] font-semibold">{g.customer_name}</p>
-                        <span className="text-[11px] text-muted-foreground">{g.site_name ?? 'Sin sede'} · {g.zone_code ? `zona ${g.zone_code}` : 'sin zona'}</span>
+                        <span className="text-[11px] text-muted-foreground">{SEDES_ACTIVAS ? `${g.site_name ?? 'Sin sede'} · ` : ''}{g.zone_code ? `zona ${g.zone_code}` : 'sin zona'}</span>
                       </div>
                       <ul className="mt-1.5 space-y-1">
                         {g.units.map((u) => (

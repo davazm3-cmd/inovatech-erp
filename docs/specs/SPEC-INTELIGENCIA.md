@@ -75,8 +75,9 @@ sección «Retrabajo en proceso ahora» (antes en Operacional). Se conserva el e
 retrabajo por línea y las advertencias en texto llano. La sección «Fuentes autorizadas» se retira (vive en Confianza de
 los datos).
 
-**RB-15 · Ventas y clientes › Rentabilidad**: sus cifras, los avisos de órdenes canceladas, el ingreso por sede y por
-línea y el botón «Ver margen por orden en Finanzas» (D-B4).
+**RB-15 · Ventas y clientes › Rentabilidad**: sus cifras, los avisos de órdenes canceladas, el ingreso por línea y el
+botón «Ver margen por orden en Finanzas» (D-B4). El desglose «por sede» está apagado (`SEDES_ACTIVAS`, ver
+`DECISIONES-DISCREPANCIAS-SPEC.md`, 2026-12-03): el laboratorio trabaja en un solo local (INV-26), así que no se muestra.
 
 **RB-16 · Ventas y clientes › Clientes**: cifras de clientes y los principales clientes por ingreso o por órdenes.
 
@@ -87,7 +88,7 @@ línea y el botón «Ver margen por orden en Finanzas» (D-B4).
 con «Ver detalle» y un botón «Ir a Finanzas / Inventarios / Logística / Equipos» que solo aparece si la sesión puede abrir
 ese módulo. Sin permiso económico, la tarjeta de Finanzas muestra su estado «Restringido» como hoy. Las tablas de esas
 pestañas (antigüedad de saldos, cargado vs. cobrado, cuentas por pagar, valor, reorden, compras abiertas, proveedores,
-consumo, existencias, rutas, bultos, entregas por sede, equipos por estado, alertas y bloqueos) se retiran.
+consumo, existencias, rutas, bultos, entregas (el desglose por sede está apagado), equipos por estado, alertas y bloqueos) se retiran.
 
 **RB-19 · Confianza de los datos** (antes «Salud del dato»): fuentes, qué tan completo está cada dato, datos que no
 cuadran y huecos de registro, en texto llano.
@@ -121,7 +122,7 @@ puede ver importes» o «Tu sesión no puede editarlo»); sin «umbrales configu
 | Fuentes autorizadas | Productividad y Salud del dato | Confianza de los datos |
 | Antigüedad de saldos, cargado vs. cobrado, cuentas por pagar | Inteligencia › Finanzas y Finanzas | Finanzas (en Áreas solo cifras) |
 | Valor, reorden, compras abiertas, proveedores, consumo, existencias | Inteligencia › Inventario/Compras e Inventarios | Inventarios (en Áreas solo cifras) |
-| Rutas, bultos, entregas por sede | Inteligencia › Logística/Activos y Logística | Logística (en Áreas solo cifras) |
+| Rutas, bultos, entregas (el desglose por sede está apagado) | Inteligencia › Logística/Activos y Logística | Logística (en Áreas solo cifras) |
 | Equipos por estado, alertas, bloqueos | Inteligencia › Logística/Activos y Equipos | Equipos (en Áreas solo cifras) |
 | Costo directo y margen por orden | Inteligencia › Rentabilidad y Finanzas › Rentabilidad | Finanzas › Rentabilidad |
 | Insignias «Con/Sin economía», «Con/Sin costos» | Encabezado | Se retiran |

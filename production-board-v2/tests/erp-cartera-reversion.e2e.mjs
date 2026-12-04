@@ -226,8 +226,9 @@ test('AUD-71: Inteligencia › Rentabilidad muestra aparte lo decidido «se cobr
   await recuadro.waitFor({timeout: 20000});
   const t = await texto(recuadro);
   assert.ok(t.includes(`Cancelada · se cobra (decisión de cobranza) en el periodo: ${dinero(sc.importe)} · ${sc.decisiones} decisión(es) · ${sc.reversiones} reversión(es)`), t);
-  const sede = bi.por_sede.find(f => f.id === 'cancelada_se_cobra');
-  assert.ok(sede, 'por sede, en su propio renglón');
+  const sede = bi.por_linea.find(f => f.id === 'cancelada_se_cobra');
+  assert.ok(sede, 'por línea, en su propio renglón');
+  assert.equal(await page.getByText('Ingreso cargado por sede').count(), 0, 'sedes apagadas: no hay desglose por sede');
   const renglon = page.locator('[data-dimension="cancelada_se_cobra"]').first();
   assert.ok((await texto(renglon)).includes(dinero(sede.ingreso)) && (await texto(renglon)).includes('Aparte de las ventas normales'), await texto(renglon));
   const k = bi.kpis.find(x => x.id === 'rentabilidad.ingreso_cargado');

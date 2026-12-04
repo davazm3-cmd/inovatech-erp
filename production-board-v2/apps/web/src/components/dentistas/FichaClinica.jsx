@@ -1,3 +1,4 @@
+import { SEDES_ACTIVAS } from '@/lib/sedes';
 import { useState } from 'react';
 import { toast } from 'sonner';
 import {
@@ -83,7 +84,7 @@ const FichaClinica = ({ clienteId, onClose, perms, opciones, onOpenPortal, onOpe
                       <Field label="Órdenes activas" value={`${c.ordenes.activas}`} />
                       <Field label="Órdenes (90 días)" value={`${c.ordenes.ultimos_90_dias}`} />
                       <Field label="Órdenes totales" value={`${c.ordenes.total}`} />
-                      <Field label="Sede" value={c.site_name} />
+                      {SEDES_ACTIVAS && <Field label="Sede" value={c.site_name} />}
                     </dl>
                   </section>
 

@@ -83,8 +83,8 @@ try {
   await sheet.getByLabel('Rol', {exact: true}).fill('Recepción');
   await siguiente();
   await sheet.getByLabel('Dirección comercial').fill('Dirección de ensayo del recorrido');
-  await sheet.getByLabel('Sede que la atiende').click();
-  await page.getByRole('option', {name: /Sede Centro/}).click();
+  // Sedes apagadas (SEDES_ACTIVAS=false): el alta ya no ofrece la sede y la clínica queda sin ella.
+  assert.equal(await sheet.getByLabel('Sede que la atiende').count(), 0, 'el alta no muestra la sede');
   await siguiente();
   // ARR-06 (2026-11-10): los doctores se buscan en el servidor; ya no se listan como botones.
   const asociada = await doctorSinClinica(`Dra. Asociada ${suf} · SINTÉTICA`, `DASO-${suf}`);
@@ -112,7 +112,7 @@ try {
     FROM customers cu JOIN customer_profiles cp ON cp.customer_id=cu.id JOIN customer_portal_settings ps ON ps.customer_id=cu.id
     LEFT JOIN customer_contacts bc ON bc.id=ps.billing_contact_id LEFT JOIN sites si ON si.id=cp.site_id WHERE cp.code=$1`, [codigo]);
   assert.equal(cli.display_name, nombre);
-  assert.deepEqual([cli.kind, cli.status, cli.contactos, cli.responsable, cli.sede], ['clinic', 'prospecto', 2, 'C.P. Responsable Recorrido', 'centro']);
+  assert.deepEqual([cli.kind, cli.status, cli.contactos, cli.responsable, cli.sede], ['clinic', 'prospecto', 2, 'C.P. Responsable Recorrido', null]);
   assert.deepEqual(cli.visibility, ['ordenes', 'historial']);
   assert.deepEqual(cli.doctores, [asociada.nombre]);
   assert.deepEqual(cli.preferred_channels, ['whatsapp']);
@@ -374,6 +374,11 @@ const [cli] = await q("SELECT cu.id,cu.display_name FROM customers cu JOIN custo
 
 // Administración: condiciones comerciales (economía) desde «Editar ficha».
 {
+  // Sedes apagadas: la clínica tiene una sede asignada por SQL (con la revisión sumada, como exige el trigger) antes de abrir la
+  // ficha; editar otros campos por la interfaz, que ya no muestra la sede, no debe borrarla.
+  const [sedeCentro] = await q("SELECT id FROM sites WHERE code='centro'");
+  assert.ok(sedeCentro, 'la sede de ejemplo «centro» existe');
+  await q('UPDATE customer_profiles SET site_id=$1, revision=revision+1 WHERE customer_id=$2', [sedeCentro.id, cli.id]);
   const {browser, page, errores} = await abrir('admin-lab');
   try {
     await irADentistas(page);
@@ -387,11 +392,14 @@ const [cli] = await q("SELECT cu.id,cu.display_name FROM customers cu JOIN custo
     const dlg = page.getByRole('dialog', {name: `Editar ficha · ${cli.display_name}`});
     await dlg.getByLabel('Días de crédito').fill('20');
     await dlg.getByLabel('Límite de crédito (MXN)').fill('3500.50');
+    assert.equal(await dlg.getByLabel('Sede').count(), 0, 'la edición de la clínica no muestra la sede');
     // C1 (2026-11-09, 718b62c): una sola lista de precios; ya no hay segmento comercial que elegir.
     await dlg.getByRole('button', {name: 'Guardar'}).click();
     await page.getByText('Ficha actualizada').first().waitFor();
     const [cp] = await q('SELECT cp.credit_days,cp.credit_limit::text,cp.revision::text FROM customer_profiles cp WHERE cp.customer_id=$1', [cli.id]);
     assert.deepEqual([cp.credit_days, cp.credit_limit], [20, '3500.50']);
+    const [cs] = await q('SELECT site_id FROM customer_profiles WHERE customer_id=$1', [cli.id]);
+    assert.equal(cs.site_id, sedeCentro.id, 'editar otros campos no borra la sede de la clínica');
     await ficha.getByText('$3,500.50').waitFor();
     await page.screenshot({path: `${SHOTS}/C-03-admin-condiciones.png`});
     ev.admin = {condiciones: cp, errores_consola: errores.filter(e => !e.includes('/api/v1/session') && !e.includes('401'))};

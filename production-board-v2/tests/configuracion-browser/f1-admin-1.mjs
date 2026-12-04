@@ -15,13 +15,12 @@ try {
   await page.waitForFunction(() => !document.querySelector('[aria-label="Métricas de configuración"]').textContent.includes('…'));
   const activosBD = sql("SELECT count(*) FROM users WHERE active");
   const rolesBD = sql("SELECT count(*) FROM roles");
-  const sedesBD = sql("SELECT count(*) FROM sites WHERE active");
   const tiles = await resumen.locator('button').allInnerTexts();
   console.log('  tiles:', tiles.map((t) => t.replace(/\n/g, ' ')).join(' | '));
   assert.ok(tiles.some((t) => t.startsWith(`${activosBD}\n`) && t.includes('Usuarios activos')));
   assert.ok(tiles.some((t) => t.startsWith(`${rolesBD}\n`) && t.includes('Roles')));
-  assert.ok(tiles.some((t) => t.startsWith(`${sedesBD}\n`) && t.includes('Sede')));
-  ok(`resumen lateral = BD (usuarios activos ${activosBD}, roles ${rolesBD}, sedes activas ${sedesBD})`);
+  assert.ok(!tiles.some((t) => t.includes('Sede')), 'sedes apagadas: sin mosaico de sedes');
+  ok(`resumen lateral = BD (usuarios activos ${activosBD}, roles ${rolesBD})`);
 
   // 2. Ámbito versionado: Datos generales → nombre del laboratorio, con motivo.
   await irA(page, 'Laboratorio');
@@ -64,25 +63,9 @@ try {
   assert.equal(await folio.getByLabel('Dígitos del consecutivo').inputValue(), '4');
   ok('guardia de salida: confirmación al cambiar de categoría; «Descartar» restaura el valor vigente');
 
-  // 4. Sedes: alta, edición y baja lógica.
-  const sedes = page.getByRole('region', { name: 'Sedes' });
-  await sedes.getByRole('button', { name: 'Agregar sede' }).click();
-  const dlg = page.getByRole('dialog');
-  await dlg.getByLabel('Código').fill(`rec${sufijo}`);
-  await dlg.getByLabel('Nombre').fill(`Sede recorrido ${sufijo} · SINTÉTICA`);
-  await dlg.getByLabel('Dirección (opcional)').fill('Dirección de ensayo');
-  await dlg.getByRole('button', { name: 'Agregar sede' }).click();
-  await page.locator('[data-sonner-toast]').getByText('Sede agregada').first().waitFor();
-  assert.equal(sql(`SELECT display_name||' | '||active FROM sites WHERE code='rec${sufijo}'`), `Sede recorrido ${sufijo} · SINTÉTICA | true`);
-  ok('sede creada desde la interfaz (BD)');
-  await page.waitForFunction((n) => [...document.querySelectorAll('[aria-label="Métricas de configuración"] button')].some((b) => b.textContent.startsWith(String(n))), Number(sedesBD) + 1);
-  ok('el resumen lateral se actualizó (sedes activas +1)');
-  await sedes.getByRole('button', { name: `Acciones de Sede recorrido ${sufijo} · SINTÉTICA` }).click();
-  await page.getByRole('menuitem', { name: 'Dar de baja' }).click();
-  await page.getByRole('alertdialog').getByRole('button', { name: 'Dar de baja' }).click();
-  await page.locator('[data-sonner-toast]').getByText('Sede dada de baja').first().waitFor();
-  assert.equal(sql(`SELECT active||' | '||revision FROM sites WHERE code='rec${sufijo}'`), 'false | 2');
-  ok('sede dada de baja (baja lógica, revisión 2)');
+  // 4. Sedes apagadas (lib/sedes.js): no hay sección ni alta de sedes en la interfaz.
+  assert.equal(await page.getByRole('region', { name: 'Sedes' }).count(), 0, 'sin sección de sedes');
+  ok('sin sección «Sedes» (apagadas)');
 
   // 5. Personal operativo: alta y baja lógica.
   const personal = page.getByRole('region', { name: 'Personal operativo' });
@@ -91,14 +74,28 @@ try {
   await dp.getByLabel('Código de empleado').fill(`REC-${sufijo}`);
   await dp.getByLabel('Nombre').fill(`Persona recorrido ${sufijo} · SINTÉTICA`);
   await dp.getByLabel('Puesto').fill('Técnico de ensayo');
-  await dp.getByLabel('Sede').selectOption({ label: 'Sede Norte · SINTÉTICA' });
+  assert.equal(await dp.getByLabel('Sede').count(), 0, 'el diálogo de personal no muestra la sede');
   await dp.getByRole('group', { name: 'Roles operativos' }).getByRole('button', { name: 'Técnico' }).click();
   await dp.getByRole('group', { name: 'Especialidades' }).getByRole('button', { name: 'Fija' }).click();
   await dp.getByRole('button', { name: 'Agregar persona' }).click();
   await page.locator('[data-sonner-toast]').getByText('Persona agregada').first().waitFor();
-  assert.equal(sql(`SELECT sm.display_name||' | '||sm.operational_roles::text||' | '||sm.specialties::text||' | '||s.code FROM staff_members sm JOIN sites s ON s.id=sm.site_id WHERE sm.employee_code='REC-${sufijo}'`),
-    `Persona recorrido ${sufijo} · SINTÉTICA | {tecnico} | {fija} | norte`);
+  assert.equal(sql(`SELECT sm.display_name||' | '||sm.operational_roles::text||' | '||sm.specialties::text||' | '||coalesce(s.code,'sin sede') FROM staff_members sm LEFT JOIN sites s ON s.id=sm.site_id WHERE sm.employee_code='REC-${sufijo}'`),
+    `Persona recorrido ${sufijo} · SINTÉTICA | {tecnico} | {fija} | sin sede`);
   ok('persona creada desde la interfaz (BD)');
+  // Sedes apagadas: con una sede asignada por SQL, editar el puesto por la interfaz no la borra.
+  const sedePersona = sql(`UPDATE staff_members SET site_id=(SELECT id FROM sites WHERE code='centro'), revision=revision+1 WHERE employee_code='REC-${sufijo}' RETURNING site_id`).split('\n')[0].trim();
+  assert.ok(sedePersona, 'la persona quedó con sede asignada');
+  await page.reload();
+  await abrirModulo(page, 'Configuración');
+  await irA(page, 'Laboratorio');
+  await personal.getByRole('button', { name: `Acciones de Persona recorrido ${sufijo} · SINTÉTICA` }).click();
+  await page.getByRole('menuitem', { name: 'Editar…' }).click();
+  await page.getByRole('dialog').getByLabel('Puesto').fill('Técnico de ensayo (editado)');
+  await page.getByRole('dialog').getByRole('button', { name: 'Guardar cambios' }).click();
+  await page.locator('[data-sonner-toast]').getByText('Persona actualizada').first().waitFor();
+  await page.waitForFunction(() => !document.querySelector('[role="dialog"]'));
+  assert.equal(sql(`SELECT position||' | '||site_id FROM staff_members WHERE employee_code='REC-${sufijo}'`), `Técnico de ensayo (editado) | ${sedePersona}`);
+  ok('editar el puesto conserva la sede de la persona (BD: site_id sin cambio)');
   await personal.getByRole('button', { name: `Acciones de Persona recorrido ${sufijo} · SINTÉTICA` }).click();
   await page.getByRole('menuitem', { name: 'Dar de baja' }).click();
   await page.getByRole('alertdialog').getByRole('button', { name: 'Dar de baja' }).click();

@@ -1,3 +1,4 @@
+import { SEDES_ACTIVAS } from '@/lib/sedes';
 import { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import {
@@ -185,8 +186,10 @@ const AltaClinica = ({ open, onOpenChange, perms, opciones, onCreated }) => {
               <StepTitle icon={StepIcon} title="Dirección comercial" desc="Domicilio de la clínica para entregas y referencia." />
               <FieldInput label="Dirección comercial" value={form.direccion} onChange={(v) => set('direccion', v)} placeholder="Calle, número, colonia, ciudad" maxLength={500} />
               <div className="grid gap-3 sm:grid-cols-2">
-                <Campo label="Sede que la atiende">
-                  <Selector value={form.sede} onChange={(v) => set('sede', v)} ninguno="Sin sede" options={(opciones?.sedes ?? []).map((s) => ({ value: s.id, label: s.name }))} /></Campo>
+                {SEDES_ACTIVAS && (
+                  <Campo label="Sede que la atiende">
+                    <Selector value={form.sede} onChange={(v) => set('sede', v)} ninguno="Sin sede" options={(opciones?.sedes ?? []).map((s) => ({ value: s.id, label: s.name }))} /></Campo>
+                )}
                 <Campo label="Zona de reparto">
                   <Selector value={form.zona} onChange={(v) => set('zona', v)} ninguno="Sin zona" options={(opciones?.zonas ?? []).map((z) => ({ value: z.code, label: z.label }))} /></Campo>
               </div>
@@ -280,7 +283,7 @@ const AltaClinica = ({ open, onOpenChange, perms, opciones, onCreated }) => {
                 ['Estado inicial', CLINICA_ESTADO[form.estado]?.label || '—'], ['Teléfono', form.telefono || '—'], ['Correo', form.email || '—'], ['Horarios', form.horarios || '—'],
                 ['Canales', form.canales.map((k) => CANALES[k].label).join(', ') || '—']]} />
               <ReviewBlock title="Contactos" rows={form.contactos.filter((c) => c.nombre.trim()).map((c) => [c.nombre, `${c.rol || '—'}${c.es_principal ? ' · principal' : ''}`])} empty="Sin contactos con nombre." />
-              <ReviewBlock title="Dirección" rows={[['Comercial', form.direccion || '—'], ['Sede', opciones?.sedes?.find((s) => s.id === form.sede)?.name || '—'],
+              <ReviewBlock title="Dirección" rows={[['Comercial', form.direccion || '—'], ...(SEDES_ACTIVAS ? [['Sede', opciones?.sedes?.find((s) => s.id === form.sede)?.name || '—']] : []),
                 ['Zona', opciones?.zonas?.find((z) => z.code === form.zona)?.label || '—']]} />
               <ReviewBlock title="Dentistas asociados" rows={form.dentistasAsociados.map((id) => { const d = dentistasVistos[id]; return [d?.nombre || id, ESPECIALIDADES[d?.especialidad] || '—']; })} empty="Sin dentistas asociados." />
               <ReviewBlock title="Permisos de visualización" rows={form.visualizacion.map((k) => [VIS_OPCIONES.find((o) => o.key === k)?.label || k, ''])} empty="Sin permisos de visualización." />

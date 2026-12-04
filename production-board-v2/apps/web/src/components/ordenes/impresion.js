@@ -1,3 +1,4 @@
+import { SEDES_ACTIVAS } from '../../lib/sedes';
 // Impresión (y «Guardar como PDF» del navegador) de una orden o del listado filtrado. Solo datos ya autorizados por
 // el servidor para la sesión; los importes aparecen únicamente si la sesión tiene permiso de economía, y el listado lleva
 // el nombre del paciente solo con `ordenes.exportar_pacientes` (AUD-24).
@@ -23,7 +24,7 @@ export function imprimirOrden(o, units = []) {
   const filas = [
     ['Folio', o.code], ['Paciente', o.patient], ['Dentista', o.doctor], ['Cliente responsable', o.customerName || '—'],
     ['Trabajos', o.work], ['Prioridad', o.priority], ['Estado', o.estadoGeneral], ['Ingreso', o.entered],
-    ['Fecha compromiso', o.committedDueDate || 'Por confirmar'], ['Sede', o.sedeNombre || '—'],
+    ['Fecha compromiso', o.committedDueDate || 'Por confirmar'], ...(SEDES_ACTIVAS ? [['Sede', o.sedeNombre || '—']] : []),
     ...(o.economiaVisible ? [['Importe', dinero(o.monto)], ['Saldo', dinero(o.saldo)], ['Cargo', o.chargeFolio || '—']] : []),
   ];
   const ups = units.length

@@ -1,3 +1,4 @@
+import { SEDES_ACTIVAS } from '@/lib/sedes';
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { AlertTriangle, Loader2, Info, Plus, Trash2, Lock } from 'lucide-react';
@@ -350,7 +351,7 @@ export function ClienteFormDialog({ cliente, opciones, economia, onClose, onSave
           <Campo label="Teléfono"><Texto value={f.telefono} onChange={(v) => set('telefono', v)} maxLength={40} /></Campo>
           <Campo label="Correo" hint={correoInvalido ? 'Formato de correo inválido.' : undefined}><Texto value={f.email} onChange={(v) => set('email', v)} maxLength={255} /></Campo>
           <div className="sm:col-span-2"><Campo label="Dirección comercial"><Texto value={f.direccion} onChange={(v) => set('direccion', v)} maxLength={500} /></Campo></div>
-          <Campo label="Sede"><Selector value={f.sede_id} onChange={(v) => set('sede_id', v)} ninguno="Sin sede" options={(opciones?.sedes ?? []).map((s) => ({ value: s.id, label: s.name }))} /></Campo>
+          {SEDES_ACTIVAS && <Campo label="Sede"><Selector value={f.sede_id} onChange={(v) => set('sede_id', v)} ninguno="Sin sede" options={(opciones?.sedes ?? []).map((s) => ({ value: s.id, label: s.name }))} /></Campo>}
           <Campo label="Zona de reparto"><Selector value={f.zona} onChange={(v) => set('zona', v)} ninguno="Sin zona" options={(opciones?.zonas ?? []).map((z) => ({ value: z.code, label: z.label }))} /></Campo>
         </div>
         <Campo label="Canales preferidos"><Chips value={f.canales} onChange={(v) => set('canales', v)} options={opcionesCanal} /></Campo>

@@ -1,3 +1,4 @@
+import { SEDES_ACTIVAS } from '@/lib/sedes';
 import { useMemo, useState } from 'react';
 import { Search, RotateCcw, Wrench, Send, Info, ExternalLink } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -72,7 +73,7 @@ const Contenido = ({ onNavigateModule }) => {
                       <span className={cn('rounded-full border px-1.5 py-0.5 text-[10px] font-medium', toneBadge(meta?.tone))}>{meta?.label}</span>
                     </div>
                     <p className="mt-1.5 line-clamp-1 text-[13px] font-medium text-foreground">{e.name}</p>
-                    <p className="mt-0.5 text-[11px] text-muted-foreground">{e.site_name ?? 'Sin sede'}{e.station_label ? ` · ${e.station_label}` : ''}</p>
+                    <p className="mt-0.5 text-[11px] text-muted-foreground">{[SEDES_ACTIVAS ? (e.site_name ?? 'Sin sede') : null, e.station_label].filter(Boolean).join(' · ')}</p>
                   </button>
                 );
               })}
@@ -104,7 +105,7 @@ const RefaccionesDe = ({ equipo }) => {
           <span className={cn('rounded-full border px-2 py-0.5 text-[10px] font-medium', toneBadge(meta?.tone))}>{meta?.label}</span>
         </div>
         <h2 className="mt-1 text-base font-bold tracking-tight">{equipo.name}</h2>
-        <p className="text-[11px] text-muted-foreground">{equipo.location ?? equipo.site_name ?? '—'}</p>
+        <p className="text-[11px] text-muted-foreground">{equipo.location ?? (SEDES_ACTIVAS ? equipo.site_name : null) ?? '—'}</p>
       </div>
 
       <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-5">

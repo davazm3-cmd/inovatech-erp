@@ -1,3 +1,4 @@
+import { SEDES_ACTIVAS } from '@/lib/sedes';
 import { ExternalLink, Ban, Factory, BadgeDollarSign } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useSession } from '@/lib/session';
@@ -95,9 +96,11 @@ const Rentabilidad = ({ periodo, onDrilldown, onNavigateModule, economia }) => {
               )}
             </Section>
             <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-              <Section title="Ingreso cargado por sede" description="Sede asignada a la orden al aprobarla · cargos menos notas de crédito del periodo; lo decidido «se cobra» de una cancelada va en su propio renglón">
-                {data.por_sede.length ? <Barras filas={data.por_sede} /> : <AvisoSinDatos>Sin cargos emitidos en el periodo.</AvisoSinDatos>}
-              </Section>
+              {SEDES_ACTIVAS && (
+                <Section title="Ingreso cargado por sede" description="Sede asignada a la orden al aprobarla · cargos menos notas de crédito del periodo; lo decidido «se cobra» de una cancelada va en su propio renglón">
+                  {data.por_sede.length ? <Barras filas={data.por_sede} /> : <AvisoSinDatos>Sin cargos emitidos en el periodo.</AvisoSinDatos>}
+                </Section>
+              )}
               <Section title="Ingreso cargado por línea" description="Cada cargo y sus notas de crédito se reparten entre sus trabajos según el importe de lista al aprobar; lo decidido «se cobra» de una cancelada va en su propio renglón">
                 {data.por_linea.length ? <Barras filas={data.por_linea} /> : <AvisoSinDatos>Sin cargos emitidos en el periodo.</AvisoSinDatos>}
               </Section>

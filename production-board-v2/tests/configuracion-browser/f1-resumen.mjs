@@ -2,12 +2,13 @@ import assert from 'node:assert/strict';
 import { chromium, abrir, irA, shot, sql } from './pw.mjs';
 import { abrirModulo } from '../_modulos.mjs';
 const browser = await chromium.launch({ headless: true });
+const RUTA_USUARIOS_RESUMEN = /\/api\/v1\/configuracion\/usuarios\?limit=1/;
 const ok = (m) => console.log(`✔ ${m}`);
 try {
   // 1. Resumen lateral sin permiso para una fuente (403 simulado) y con fallo del servidor (500 simulado).
   const { context, page, errores } = await abrir(browser, 'admin-lab');
   await context.route('**/api/v1/configuracion/roles', (r) => r.fulfill({ status: 403, contentType: 'application/json', body: JSON.stringify({ code: 'NO_AUTORIZADO', message: 'NO_AUTORIZADO' }) }));
-  await context.route('**/api/v1/configuracion/sedes', (r) => r.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ code: 'X', message: 'fallo simulado' }) }));
+  await context.route(RUTA_USUARIOS_RESUMEN, (r) => r.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ code: 'X', message: 'fallo simulado' }) }));
   await abrirModulo(page, 'Configuración');
   const resumen = page.getByRole('group', { name: 'Métricas de configuración' });
   await resumen.getByText('Usuarios activos').waitFor();
@@ -15,15 +16,16 @@ try {
   const tiles = (await resumen.locator('button').allInnerTexts()).map((t) => t.replace(/\n/g, ' '));
   console.log('  tiles:', tiles.join(' | '));
   assert.ok(!tiles.some((t) => t.includes('Roles')), 'sin permiso (403): la métrica se oculta');
-  assert.ok(tiles.some((t) => t.startsWith('—') && t.includes('Sede')), 'error del servidor: «—», nunca una cifra');
+  assert.ok(tiles.some((t) => t.startsWith('—') && t.includes('Usuarios activos')), 'error del servidor: «—», nunca una cifra');
+  assert.ok(!tiles.some((t) => t.includes('Sede')), 'sedes apagadas: no hay mosaico de sedes');
   await page.getByText(/secciones versionadas configuradas/).waitFor();
-  ok('resumen: 403 oculta «Roles», un fallo muestra «—» en «Sedes»; el resto sigue funcionando');
+  ok('resumen: 403 oculta «Roles», un fallo muestra «—» en «Usuarios activos», no hay mosaico de «Sedes» (apagadas); el resto sigue funcionando');
   // La sección de roles dentro del módulo muestra el estado restringido real.
   await irA(page, 'Usuarios, roles y permisos');
   await page.getByRole('region', { name: 'Roles y permisos' }).getByText('Acceso restringido').waitFor();
   ok('sección «Roles y permisos» con 403: estado «Acceso restringido» (sin romper la página)');
   await context.unroute('**/api/v1/configuracion/roles');
-  await context.unroute('**/api/v1/configuracion/sedes');
+  await context.unroute(RUTA_USUARIOS_RESUMEN);
 
   // 2. Pendientes de configurar en el resumen: ámbito sin versión vigente (respuesta simulada del listado).
   await context.route('**/api/v1/configuracion/ajustes', async (r) => {
