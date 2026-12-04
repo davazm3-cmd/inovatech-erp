@@ -1036,6 +1036,7 @@ export const AVISOS = {
  'finanzas.orden_descancelada':'Orden descancelada: revisar cobranza',
  'captura.prueba_enviada': 'Prueba enviada al dentista',
   'captura.prueba_respuesta': 'Respuesta del dentista a una prueba',
+  'captura.compromiso_recorrido': 'Fecha compromiso recorrida por una prueba',
   'captura.mensaje_laboratorio': 'Mensaje de la clínica en una orden',
   'captura.mensaje_clinica': 'Mensaje del laboratorio en una orden',
   'captura.cambio_clinica': 'Cambio del laboratorio en una orden',
@@ -1122,6 +1123,7 @@ export const AVISOS = {
 // el aviso). Los avisos dirigidos a una persona y el que emite la base de datos; la prueba de formularios los compara con el catálogo.
 export const AVISOS_DESTINATARIO_FIJO = {
   'captura.prueba_enviada': 'Dentista solicitante con acceso vigente a la orden (aviso dirigido)',
+  'captura.compromiso_recorrido': 'Personas de la clínica con acceso vigente a la orden (aviso dirigido)',
   'captura.mensaje_clinica': 'Personas de la clínica con acceso vigente a la orden (aviso dirigido)',
   'captura.cambio_clinica': 'Personas de la clínica con acceso vigente a la orden (aviso dirigido)',
   'captura.pedido_aceptado': 'Personas de la clínica con acceso vigente a la orden (aviso dirigido)',

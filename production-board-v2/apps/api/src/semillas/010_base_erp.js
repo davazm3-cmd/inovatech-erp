@@ -119,7 +119,8 @@ export async function sembrar(c, config) {
   await ajuste(c, config, 'comercial.pago_anticipado', {pct: 10});
   await ajuste(c, config, 'finanzas.credito', AJUSTES_DE_FABRICA['finanzas.credito']);
   await ajuste(c, config, 'produccion.tablero', {avance_automatico_al_liberar: true, permitir_devolucion: true, mostrar_entregadas: false, medir_tiempo_estacion: true});
-  await ajuste(c, config, 'produccion.plazos', {dias_por_linea: {fija: 6, removible: 8, implanto: 9, otros: 7}, factor_prioridad: {normal: 1, alta: 0.85},
+  // PRO-08 (David, 2026-11-10): plazos de 5, 7 y 10 días para fija, removible e implanto; «otros» es ejemplo de desarrollo.
+  await ajuste(c, config, 'produccion.plazos', {dias_por_linea: {fija: 5, removible: 7, implanto: 10, otros: 7}, factor_prioridad: {normal: 1, alta: 0.85},
     umbral_riesgo_horas: 18, umbral_incumplimiento_horas: 6, jornada_horas: 8, dias_habiles_semana: 5});
   await ajuste(c, config, 'produccion.capacidad', {estaciones: {
     escaneo: {capacidad_dia: 16, minutos_estandar: 18, espera_base_horas: 1.2, personal: 1, turno: 'Matutino'},

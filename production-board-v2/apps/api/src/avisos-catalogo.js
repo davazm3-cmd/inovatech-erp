@@ -26,6 +26,8 @@ export const CATALOGO_AVISOS = Object.freeze({
   'finanzas.orden_descancelada':{audiencia:'finanzas.cobranza'},
   'captura.prueba_enviada': {dirigido: true},
   'captura.prueba_respuesta': {audiencia: 'ordenes.gestionar'},
+  // CAP-01 (R-142): la prueba que vuelve recorre la fecha compromiso; avisa a la clínica con acceso vigente a la orden.
+  'captura.compromiso_recorrido': {dirigido: true},
   'captura.mensaje_laboratorio': {audiencia: 'ordenes.revisar'},
   'captura.mensaje_clinica': {dirigido: true},
   'captura.cambio_clinica': {dirigido: true},

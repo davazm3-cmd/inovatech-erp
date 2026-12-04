@@ -37,7 +37,7 @@ que ese documento marca «Decide David» (§3 de ese documento) esperan su respu
   de alta dentistas independientes (`clientes.independientes.permitir_independientes`). El independiente importado nace
   con su cuenta de cliente propia en estado «activo» (David, 2026-11-09). Detalle al final, «Importación de dentistas».
 - **Pruebas y fecha compromiso (CAP-01, David 2026-11-10):** la fecha compromiso de un trabajo se recorre los días que
-  estuvo en prueba; cambia C15, DP16 y DEC-CAP-84 (R-142, R-143). **Pendiente:** CAP-01.
+  estuvo en prueba; cambia C15, DP16 y DEC-CAP-84 (R-142, R-143). Construido el 2026-12-04 (migración 252).
 - **Urgencia (CAP-10, 2026-11-10):** basta la casilla por cliente (N1); la urgencia pasa primero en producción, pero no
   adelanta la fecha compromiso (R-234).
 - **«Aceptar y pasar a producción» (CAP-03, 2026-11-10):** manda siempre la orden completa; se retira la casilla por
@@ -63,7 +63,8 @@ que ese documento marca «Decide David» (§3 de ese documento) esperan su respu
   Barras» para cargar esos datos. Entre ellas están: los nombres frente a la lista de precios, el provisional de PMMA o nylon, quién decide PF1
   o PF2/PF3, la frontera con «Sobre implante», el plazo de la línea y los datos obligatorios de la orden (BAR-11, junto
   con PRO-20).
-- **Plazos de fábrica (PRO-08, 2026-11-10):** 5, 7 y 10 días por línea. **Pendiente:** PRO-08.
+- **Plazos por línea (PRO-08, 2026-11-10):** 5 días Fija, 7 Removible y 10 Implantología. Son datos del laboratorio: la
+  instalación real los carga en Configuración (plan de carga) y los datos de ejemplo los traen.
 - **Órdenes en proceso el día de arranque (ARR-03):** no se cargan; solo las órdenes nuevas entran al sistema.
 - **Portal de la clínica (CAP-12, David 2026-11-09):** se retiran «La clínica aprueba sus pedidos» (R-230, con P14,
   V-307, V-308, `order_clinic_approvals`, la bandeja «Por aprobar» y sus avisos) y la política «Quién ve los
@@ -4636,6 +4637,8 @@ sistema, igual para todos los laboratorios, más un texto de hasta 500 caractere
   - fecha compromiso: «Urgencia» (DEC-CAP-84), «Petición de la clínica», «Llegó el trabajo físico» (DEC-CAP-78),
     «Falta de material», «Cambio en el trabajo» y «Otro».
   «Otro» va siempre al final de cada lista, y las dos listas se siembran con la migración 198 (decisión 48 de cierre, David 2026-10-21).
+- Motivo del sistema «Prueba con el dentista» (CAP-01, R-142): lo pone el recorrido por prueba; no está en la lista
+  que se elige a mano.
 
 - **Origen:** Decisión de David (2026-10-05, DEC-CAP-83): «Una lista de motivos general propuesta por el sistema, más un campo de texto de hasta 500 caracteres.» Conserva el límite de 500 de DP25.
 - **Modelo:** §5.8 (`order_price_lines.line_discount_reason_code`) y §5.9 (`work_commitment_changes.reason_code`).
@@ -4889,6 +4892,18 @@ recibe un aviso cuando el dentista aprueba o pide ajuste, con la nota.
   ese trabajo se recorre los días que estuvo con el dentista, como un cambio de fecha compromiso con motivo del sistema
   (R-127), con aviso a la clínica. Se cuentan días hábiles del calendario laboral (R-124), desde el envío de la prueba
   hasta su respuesta. Lo demás de esta regla (no se cobran, no cambian el estado de la orden) sigue.
+- **Cómo se aplica [I]** (2026-12-04, al construir CAP-01; deducido de los eventos de prueba que ya existían):
+  - La prueba «vuelve» con cualquiera de los tres eventos que la sacan de manos del dentista: «de regreso», «aprobada» o
+    «requiere ajuste». Cada envío cuenta hasta el evento que lo cierra, y cada día cuenta una sola vez por trabajo: si
+    otra prueba del mismo trabajo ya recorrió días que se traslapan, esos no se vuelven a sumar (el trabajo estuvo en
+    prueba esos días, no el doble).
+  - Se cuentan los días hábiles entre el día del envío y el del regreso, sin contar el del envío; una prueba que vuelve el
+    mismo día no mueve la fecha. Se suman a la fecha compromiso vigente del trabajo con el mismo calendario.
+  - Sin calendario laboral vigente se cuentan días naturales, igual que el atraso.
+  - El motivo es del sistema, «Prueba con el dentista», con la prueba, el intento y los días; no está en la lista cerrada de
+    motivos (decisión 48), así que no se ofrece ni se acepta en un cambio manual de fecha.
+  - El aviso va dirigido a las personas de la clínica con acceso vigente a la orden, salvo quien registró la respuesta.
+  - En una orden cancelada o entregada no hay eventos de prueba (V-013), así que tampoco recorrido.
 
 Ninguna prueba se cobra (la fecha compromiso se recorre los días en prueba: CAP-01, arriba), y sus comandos nunca cambian el estado de la orden. Los comandos de
 pruebas se permiten desde que la orden está aceptada y hasta que se cierra: en una orden cerrada no hay acciones de
@@ -4898,7 +4913,7 @@ V-337). Una prueba está abierta si su último evento no es `aprobada`, `cancela
 El término y la entrega los registra Producción: la captura le da la lista de pruebas abiertas y Producción pide la
 confirmación (§14.3).
 
-- **Origen:** Decisión de David C15, DP16 y DP27 (no mueven la fecha; son parte de la orden; en serie o en paralelo) y DP26 (en una orden cerrada no se hace nada). Decisión de David (2026-10-05, DEC-CAP-47): terminar o entregar con una prueba abierta avisa y exige confirmar con motivo, sin bloqueo duro.
+- **Origen:** Decisión de David CAP-01 (2026-11-10: las pruebas recorren la fecha compromiso), que sustituye «no mueven la fecha» de C15 y DP16. Decisión de David DP16 y DP27 (son parte de la orden; en serie o en paralelo) y DP26 (en una orden cerrada no se hace nada). Decisión de David (2026-10-05, DEC-CAP-47): terminar o entregar con una prueba abierta avisa y exige confirmar con motivo, sin bloqueo duro.
 
 ##### R-143 · Pruebas en producción
 

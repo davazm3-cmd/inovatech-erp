@@ -96,7 +96,7 @@ test('lecturas: permisos (401/403) y contenido', async () => {
   assert.equal(diseno.capacity.minutos_estandar, 25, 'capacidad configurada (produccion.capacidad, ejemplo de la semilla)');
   assert.ok(est.body.users.some(u => u.id === S.coordinador.user), 'usuarios internos como responsables posibles');
   const lin = await http.get(S.tecnico, '/api/v1/produccion/lineas');
-  assert.equal(lin.body.lines.find(l => l.code === 'fija').plazo_dias, 6);
+  assert.equal(lin.body.lines.find(l => l.code === 'fija').plazo_dias, 5); // PRO-08 (David, 2026-11-10): Fija 5 días.
   const rut = await http.get(S.tecnico, '/api/v1/produccion/ruteo');
   // Otras suites agregan conceptos sintéticos habilitados que aún no tienen ruta; comprobar solo la promesa de la semilla.
   const sembradas = VARIANTES.map(([,nombre])=>rut.body.items.find(i=>i.catalog_item_id===sid(`variante:${nombre}`)));

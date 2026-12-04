@@ -96,7 +96,7 @@ Estos puntos no se programan hasta que David responda. Donde dice «Prevalece» 
 
 | Punto | Postura 1 | Postura 2 | Respuesta de David |
 |---|---|---|---|
-| CAP-01 · Pruebas y fecha compromiso | B del 2026-10-30: la fecha se recorre los días en prueba. | SPEC (2026-10-05, DEC-CAP-84 y C15): las pruebas no mueven la fecha. |  2026-11-10: «B: la fecha compromiso se recorre los días que el trabajo estuvo en prueba. Cambiar SPEC y código.» |
+| CAP-01 · Pruebas y fecha compromiso | B del 2026-10-30: la fecha se recorre los días en prueba. | SPEC (2026-10-05, DEC-CAP-84 y C15): las pruebas no mueven la fecha. |  2026-11-10: «B: la fecha compromiso se recorre los días que el trabajo estuvo en prueba. Cambiar SPEC y código.» Hecha el 2026-12-04 (migración 252). |
 | CAP-03 · «Aceptar y pasar a producción» | A del 2026-10-30: siempre la orden completa, sin casillas por trabajo. | 2026-10-21: casilla por trabajo. |  2026-11-10: «A: manda siempre la orden completa (confirma la del 2026-10-30; sustituye la casilla por trabajo del 2026-10-21).» |
 | CAP-07 · Política de nómina | B del 2026-10-30: Dirección también cambia la política de nómina. | AUD-23 del 2026-10-22: Dirección no la cambia. N5 del 2026-11-09 rediseña los roles. |  2026-11-10: «A: Dirección puede cambiarla desde el sistema (confirma la del 2026-10-30; AUD-23 deja de aplicar).» |
 | CAP-10 · Urgencia | B del 2026-10-30: las urgentes van primero y la fecha se adelanta N días; N sin definir. | N1 del 2026-11-09: la urgencia solo sale de la casilla «Urgencia por cliente». La SPEC dice que no hay días de urgencia. |  2026-11-10: «A: con la casilla de urgencia (N1) basta; la fecha no se adelanta.» |
@@ -169,7 +169,7 @@ Además de los 9 choques de §4, David decidió ese día estos 6 puntos. Prevale
 
 | Punto | Respuesta | Qué implica | Estado |
 |---|---|---|---|
-| PRO-08 · Plazos por línea | «A: 5/7/10 días; ajustar la semilla (hoy 6/8/9).» | Los plazos de fábrica por línea pasan a 5, 7 y 10 días; se cambia la semilla (`010_base_erp.js`). PRO-08 ya no se pregunta al laboratorio. | Por construir. |
+| PRO-08 · Plazos por línea | «A: 5/7/10 días; ajustar la semilla (hoy 6/8/9).» | Los plazos de fábrica por línea pasan a 5, 7 y 10 días; se cambia la semilla (`010_base_erp.js`). PRO-08 ya no se pregunta al laboratorio. | Hecha (2026-12-04): semilla 5/7/10 y fila 22 del plan de carga. |
 | Piloto del escáner | «B: el escáner se prueba al final, cuando ya pasaron todas las demás pruebas; es un piloto aparte del de Diseño (HR-5).» | El piloto del escáner va al final del plan de pruebas y no se junta con el piloto de Diseño. | Por construir. |
 | ARR-07 / FIN-02 · Proveedor de timbrado CFDI | «Después; aún no decide.» | No se elige proveedor todavía; ARR-07 y FIN-02 siguen sin respuesta. | Pendiente (después). |
 | Respaldos automáticos | «A: autorizados.» | Se pueden construir los respaldos automáticos (paso 7 de `DECISIONES-RESPUESTAS-LABORATORIO-20261109.md` §4). | Por construir. |

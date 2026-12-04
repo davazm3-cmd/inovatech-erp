@@ -39,3 +39,7 @@ export const textoCanalRespuesta = ({dentista}) => `Elige por qué canal respond
 export const textoNoAutorizado = () => 'No tienes permiso para esta acción.';
 // V-013 · 409 ORDEN_CERRADA. `estado`: «entregada» o «cancelada».
 export const textoOrdenCerrada = ({estado}) => `La orden está ${estado}: ya no admite cambios ni mensajes.`;
+// CAP-01 (R-142): motivo del recorrido de la fecha compromiso por una prueba y aviso a la clínica.
+export const textoMotivoRecorridoPrueba=({prueba,intento,dias,habiles})=>`${prueba}, intento ${intento}: ${dias} ${dias===1?(habiles?'día hábil':'día'):(habiles?'días hábiles':'días')} con el dentista.`;
+export const TITULO_COMPROMISO_RECORRIDO='Fecha compromiso recorrida por la prueba';
+export const textoCompromisoRecorrido=({n,antes,despues,motivo})=>`Trabajo ${n}: la fecha compromiso pasó del ${antes} al ${despues}. Motivo: ${motivo}`;
