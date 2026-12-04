@@ -96,13 +96,12 @@ export async function registrarEventoPruebaCaptura(c,config,auth,{orderId,contex
 // CAP-01 (David, 2026-11-10; SPEC R-142): al volver la prueba («de_regreso») o al responderla el dentista («aprobada»,
 // «requiere_ajuste»), la fecha compromiso del trabajo se recorre los días que el trabajo estuvo en prueba: días hábiles del
 // calendario laboral (R-124) entre el día de envío y el de regreso, sin contar el de envío. Cada día cuenta una vez por trabajo:
-// si otra prueba del mismo trabajo ya volvió y recorrió días que se traslapan, esos no se vuelven a sumar. Sin calendario vigente
-// se cuentan días naturales, como el atraso (leerCalendarioPlazos). Queda en el historial con el motivo del sistema «Prueba con
+// si otra prueba del mismo trabajo ya volvió y recorrió días que se traslapan, esos no se vuelven a sumar. Sin calendario laboral
+// vigente no se recorre (R-125; David, 2026-12-04): se avisa a quien administra la configuración que falta. Queda en el historial con el motivo del sistema «Prueba con
 // el dentista» (función 252) y se avisa a la clínica. Si no hay días nuevos, no se mueve nada.
 const REGRESOS_PRUEBA=new Set(['aprobada','requiere_ajuste','de_regreso']);
 const diaSiguiente=fecha=>{const d=new Date(`${fecha}T00:00:00.000Z`);d.setUTCDate(d.getUTCDate()+1);return d.toISOString().slice(0,10);};
 const diaAnterior=fecha=>{const d=new Date(`${fecha}T00:00:00.000Z`);d.setUTCDate(d.getUTCDate()-1);return d.toISOString().slice(0,10);};
-const sumarDiasNaturales=(fecha,n)=>{let d=fecha;for(let k=0;k<n;k++)d=diaSiguiente(d);return d;};
 function diasDelTramo({salida,regreso},abierto){const dias=[];for(let d=diaSiguiente(salida);d<=regreso;d=diaSiguiente(d))if(abierto(d))dias.push(d);return dias;}
 export async function recorrerCompromisoPorPrueba(c,config,auth,{orderId,key,proof,kind,attempt,seq}){
  if(!REGRESOS_PRUEBA.has(kind)||!proof.work_id)return null;
@@ -116,16 +115,20 @@ export async function recorrerCompromisoPorPrueba(c,config,auth,{orderId,key,pro
   else if(abiertoDesde){if(REGRESOS_PRUEBA.has(e.kind))tramos.push({salida:abiertoDesde,regreso:e.dia,actual:e.proof_id===proof.id&&e.seq===String(seq)});abiertoDesde=null;}}
  const actual=tramos.find(t=>t.actual);if(!actual)return null;
  const hoy=await labToday(c,config),calendar=await leerCalendarioPlazos(c,config,hoy);
- // Un día cuenta si es hábil (con calendario) y no lo cubre otro tramo del mismo trabajo que ya volvió.
- const habil=d=>!calendar||diasHabilesAtrasoCaptura({vencimiento:diaAnterior(d),hoy:d,calendar})===1;
+ if(!calendar){
+  await notify(c,config,{kind:'captura.compromiso_sin_calendario',module:'orden',title:T.TITULO_COMPROMISO_SIN_CALENDARIO,body:T.textoCompromisoSinCalendario({prueba:proof.name}),entity:'orden',entityId:orderId,audience:'configuracion.gestionar'});
+  return null;
+ }
+ // Un día cuenta si es hábil y no lo cubre otro tramo del mismo trabajo que ya volvió.
+ const habil=d=>diasHabilesAtrasoCaptura({vencimiento:diaAnterior(d),hoy:d,calendar})===1;
  const cubiertos=new Set(tramos.filter(t=>!t.actual).flatMap(t=>diasDelTramo(t,()=>true)));
  const dias=diasDelTramo(actual,habil).filter(d=>!cubiertos.has(d)).length;
  if(dias<=0)return null;
  const trabajo=(await c.query(`SELECT wa.committed_due_date::text AS fecha,(SELECT count(*)::int FROM works o WHERE o.laboratory_id=w.laboratory_id AND o.order_id=w.order_id AND o.retired_at IS NULL AND o.position<=w.position) AS n
   FROM work_admin wa JOIN works w ON(w.laboratory_id,w.id)=(wa.laboratory_id,wa.work_id) WHERE wa.laboratory_id=$1 AND wa.order_id=$2 AND wa.work_id=$3 AND w.retired_at IS NULL`,[config.labId,orderId,proof.work_id])).rows[0];
  if(!trabajo?.fecha)return null;
- const nueva=calendar?proponerFechaCaptura({received_date:trabajo.fecha,business_days:dias,calendar}):sumarDiasNaturales(trabajo.fecha,dias);
- const motivo=T.textoMotivoRecorridoPrueba({prueba:proof.name,intento:attempt,dias,habiles:Boolean(calendar)});
+ const nueva=proponerFechaCaptura({received_date:trabajo.fecha,business_days:dias,calendar});
+ const motivo=T.textoMotivoRecorridoPrueba({prueba:proof.name,intento:attempt,dias});
  try{await c.query('SELECT public.capture_shift_commitment_for_proof($1,$2,$3,$4,$5,$6)',[auth.user_id,key,orderId,proof.id,nueva,motivo]);}
  catch(error){const code=String(error.message).split(':')[0];if(['NO_AUTORIZADO','TRANSICION_INVALIDA','TRABAJO_AJENO','SIN_CAMBIOS','MOTIVO_REQUERIDO','DATOS_INVALIDOS'].includes(code))throw new ApiError(code==='NO_AUTORIZADO'?403:code==='TRANSICION_INVALIDA'||code==='SIN_CAMBIOS'?409:422,code);throw error;}
  const order=(await c.query('SELECT customer_id FROM orders WHERE laboratory_id=$1 AND id=$2',[config.labId,orderId])).rows[0];

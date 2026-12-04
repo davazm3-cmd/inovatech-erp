@@ -220,6 +220,28 @@ test('CAP-01: el dentista responde por el portal y la clínica recibe el aviso d
  assert.ok(avisos.some(a=>a.audience_user_id===adminClinica),'avisa a la clínica');assert.ok(avisos.every(a=>a.audience_user_id&&a.audience_user_id!==ctx.user_id),'aviso dirigido, sin quien respondió');
  assert.ok(avisos.every(a=>a.title==='Fecha compromiso recorrida por la prueba'&&a.body.includes(`del ${antes.fecha} al ${despues.fecha}`)));
 });
+test('CAP-01 (R-125; David, 2026-12-04): sin calendario laboral vigente la fecha no se recorre y se avisa a Configuración que falta',async()=>{
+ const f=await aceptada();const p=OK(await agregarPrueba(f,pruebaA),201);OK(await evento(f,p.proof_id,'enviada','0'));await retrasarEnvio(p.proof_id,10);
+ const antes=await compromisoTrabajo(f),calendar=await calendarioVigente();
+ // Sin calendario vigente: todas las revisiones pasan a regir dentro de 400 días (la base no admite un calendario inválido);
+ // se restauran al final. Mismo recurso que retrasarEnvio: solo en el arnés y sin disparadores.
+ const mover=async dias=>{const c=await owner.connect();try{await c.query('BEGIN');await c.query('SET LOCAL session_replication_role=replica');
+  await c.query("UPDATE settings_versions SET payload=jsonb_set(payload,'{vigente_desde}',to_jsonb(((payload->>'vigente_desde')::date+$2::int)::text)) WHERE laboratory_id=$1 AND scope='laboratorio.calendario'",[config.labId,dias]);
+  await c.query('COMMIT');}catch(e){await c.query('ROLLBACK');throw e;}finally{c.release();}};
+ assert.ok(calendar,'hay calendario antes de quitarlo');
+ await mover(400);
+ try{
+  OK(await evento(f,p.proof_id,'de_regreso','1'));
+  assert.equal((await compromisoTrabajo(f)).fecha,antes.fecha,'sin calendario la fecha compromiso no se mueve');
+  assert.equal((await owner.query("SELECT count(*)::int n FROM work_commitment_changes WHERE laboratory_id=$1 AND work_id=$2 AND reason_code='prueba'",[config.labId,antes.work])).rows[0].n,0);
+  const avisos=(await owner.query("SELECT title,body,audience_user_id,audience_permission FROM notifications WHERE laboratory_id=$1 AND kind='captura.compromiso_sin_calendario' AND entity_id=$2",[config.labId,f.id])).rows;
+  assert.equal(avisos.length,1);assert.equal(avisos[0].audience_user_id,null);assert.equal(avisos[0].audience_permission,'configuracion.gestionar');
+  assert.equal(avisos[0].title,'Falta el calendario laboral');
+  assert.match(avisos[0].body,/la fecha compromiso no se recorrió porque no hay calendario laboral\. Configúralo en Configuración › Captura de órdenes › Calendario laboral\.$/);
+  assert.equal((await owner.query("SELECT count(*)::int n FROM notifications WHERE laboratory_id=$1 AND kind='captura.compromiso_recorrido' AND entity_id=$2",[config.labId,f.id])).rows[0].n,0,'sin recorrido no se avisa a la clínica');
+ }finally{await mover(-400);}
+ assert.deepEqual(await calendarioVigente(),calendar,'el calendario queda como estaba');
+});
 test('CAP-01: «Prueba con el dentista» no se ofrece ni se acepta como motivo de un cambio manual de fecha',async()=>{
  const f=await aceptada();
  const meta=OK(await http.raw(admin,{url:`${U(f.id)}/ajustes-administrativos`,headers:{'x-order-context':context}}));

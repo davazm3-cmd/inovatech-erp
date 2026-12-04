@@ -64,7 +64,9 @@ que ese documento marca «Decide David» (§3 de ese documento) esperan su respu
   o PF2/PF3, la frontera con «Sobre implante», el plazo de la línea y los datos obligatorios de la orden (BAR-11, junto
   con PRO-20).
 - **Plazos por línea (PRO-08, 2026-11-10):** 5 días Fija, 7 Removible y 10 Implantología. Son datos del laboratorio: la
-  instalación real los carga en Configuración (plan de carga) y los datos de ejemplo los traen.
+  instalación real los captura a mano en Configuración › Producción › Plazos (plan de carga, fila 22) y los datos de
+  ejemplo los traen. Alimentan el tablero y las rutas de Producción; la fecha compromiso de Captura sigue saliendo de los
+  días de cada concepto (R-124) (David, 2026-12-04).
 - **Órdenes en proceso el día de arranque (ARR-03):** no se cargan; solo las órdenes nuevas entran al sistema.
 - **Portal de la clínica (CAP-12, David 2026-11-09):** se retiran «La clínica aprueba sus pedidos» (R-230, con P14,
   V-307, V-308, `order_clinic_approvals`, la bandeja «Por aprobar» y sus avisos) y la política «Quién ve los
@@ -4899,7 +4901,8 @@ recibe un aviso cuando el dentista aprueba o pide ajuste, con la nota.
     prueba esos días, no el doble).
   - Se cuentan los días hábiles entre el día del envío y el del regreso, sin contar el del envío; una prueba que vuelve el
     mismo día no mueve la fecha. Se suman a la fecha compromiso vigente del trabajo con el mismo calendario.
-  - Sin calendario laboral vigente se cuentan días naturales, igual que el atraso.
+  - Sin calendario laboral vigente la fecha no se recorre (R-125) y se avisa a quien administra la configuración que falta
+    el calendario (David, 2026-12-04; `DECISIONES-DISCREPANCIAS-SPEC.md`).
   - El motivo es del sistema, «Prueba con el dentista», con la prueba, el intento y los días; no está en la lista cerrada de
     motivos (decisión 48), así que no se ofrece ni se acepta en un cambio manual de fecha.
   - El aviso va dirigido a las personas de la clínica con acceso vigente a la orden, salvo quien registró la respuesta.

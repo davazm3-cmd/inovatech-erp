@@ -1037,6 +1037,7 @@ export const AVISOS = {
  'captura.prueba_enviada': 'Prueba enviada al dentista',
   'captura.prueba_respuesta': 'Respuesta del dentista a una prueba',
   'captura.compromiso_recorrido': 'Fecha compromiso recorrida por una prueba',
+  'captura.compromiso_sin_calendario': 'Prueba de regreso sin calendario laboral: la fecha no se recorrió',
   'captura.mensaje_laboratorio': 'Mensaje de la clínica en una orden',
   'captura.mensaje_clinica': 'Mensaje del laboratorio en una orden',
   'captura.cambio_clinica': 'Cambio del laboratorio en una orden',
