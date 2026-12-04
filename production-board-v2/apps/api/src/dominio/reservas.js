@@ -4,6 +4,7 @@ import {keyAvailability} from '../stock-availability.js';
 import {bloquearClaves, calcula, compara, disponibilidad, fechaLaboratorio, MODULO} from './inventarios.js';
 import {anotar, bloquearCustodias, moverCustodia} from './custodia.js';
 import {bloquearCuenta} from './finanzas.js';
+import {diasHabilesAtrasoCaptura} from '../../../../shared/captura-fechas.mjs';
 
 // Ciclo de las reservas según las decisiones de David del 2026-10-04 (migración 048; docs/ERP-PENDIENTES.md §11.16):
 //  · D1: la reserva nace al aprobar la orden (reservarAlAprobar; el consumidor del evento no reserva una orden sin aprobar).
@@ -126,8 +127,17 @@ export const ULTIMO_AVANCE_SQL = alias => `greatest(
 
 // Órdenes aprobadas, sin entregar ni cancelar, con reservas abiertas y al menos `dias` días (fecha del laboratorio) sin avance.
 // Nada se libera solo: la lista es para que quien puede cancelar decida.
-export async function ordenesSinAvance(c, config, {dias, fecha, verPacientes = false}) {
-  return (await c.query(`SELECT x.*,($3::date-(x.ultimo AT TIME ZONE $4)::date) AS dias FROM (
+// INV-12 (d) (laboratorio, 2026-11-19: «Después de 1 día habil»; D-1, David, 2026-11-26): con el calendario laboral del
+// laboratorio (`laboratorio.calendario`, el de Captura) los días se cuentan hábiles: los días abiertos después del último
+// avance, hasta hoy. Sin calendario válido se conservan los días naturales, como el atraso de las órdenes (respuesta 18).
+// Los días hábiles nunca superan a los naturales, así que la consulta filtra primero por días naturales.
+export function diasSinAvance({ultimoDia, hoy, naturales, calendario = null}) {
+  if (!calendario) return {dias: naturales, habiles: false};
+  try { return {dias: diasHabilesAtrasoCaptura({vencimiento: ultimoDia, hoy, calendar: calendario}), habiles: true}; }
+  catch { return {dias: naturales, habiles: false}; }
+}
+export async function ordenesSinAvance(c, config, {dias, fecha, verPacientes = false, calendario = null}) {
+  const filas = (await c.query(`SELECT x.*,($3::date-(x.ultimo AT TIME ZONE $4)::date) AS dias,(x.ultimo AT TIME ZONE $4)::date::text AS ultimo_dia FROM (
       SELECT oa.order_id,oa.folio,oa.priority,oa.committed_due_date::text AS committed_due_date,cu.display_name AS customer,d.display_name AS dentist,
         ${verPacientes ? 'h.patient_reference' : 'NULL::text'} AS patient,${ULTIMO_AVANCE_SQL('oa')} AS ultimo,
         (SELECT e.title FROM order_events e WHERE e.laboratory_id=oa.laboratory_id AND e.order_id=oa.order_id AND e.type NOT LIKE 'nota\\_%'
@@ -144,7 +154,11 @@ export async function ordenesSinAvance(c, config, {dias, fecha, verPacientes = f
         WHERE sr.laboratory_id=oa.laboratory_id AND sr.order_id=oa.order_id) r
       WHERE oa.laboratory_id=$1 AND oa.approved_at IS NOT NULL AND oa.delivered_at IS NULL AND oa.cancelled_at IS NULL AND r.abiertas>0) x
     WHERE ($3::date-(x.ultimo AT TIME ZONE $4)::date)>=$2::int ORDER BY x.ultimo,x.folio LIMIT 500`,
-  [config.labId, dias, fecha, config.laboratoryTimezone])).rows.map(({ultimo, ...r}) => ({...r, ultimo_avance: ultimo.toISOString()}));
+  [config.labId, dias, fecha, config.laboratoryTimezone])).rows;
+  return filas.map(({ultimo, ultimo_dia, dias: naturales, ...r}) => {
+    const d = diasSinAvance({ultimoDia: ultimo_dia, hoy: fecha, naturales, calendario});
+    return {...r, dias: d.dias, dias_habiles: d.habiles, ultimo_avance: ultimo.toISOString()};
+  }).filter(r => r.dias >= dias);
 }
 
 // ── D3 ─────────────────────────────────────────────────────────────────────────────────────────────────────────────

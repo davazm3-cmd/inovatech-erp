@@ -611,7 +611,7 @@ export const CATEGORIAS = [
         nota: 'Nada se libera solo: la orden se lista y se avisa a quien puede cancelarla. Cancelar libera sus reservas y avisa a Almacén.',
         fields: [
           { id: 'dias_sin_avance', type: 'int', label: 'Días sin avance', min: 1, max: 365, afecta: 'inventarios',
-            microcopy: 'Una orden aprobada con reservas abiertas que pase estos días sin avanzar aparece en «Órdenes sin avance».',
+            microcopy: 'Una orden aprobada con reservas abiertas que pase estos días hábiles sin avanzar aparece en «Órdenes sin avance».',
             aplica: 'Lo aplican la lista de órdenes sin avance y su evaluación de avisos.' },
         ],
       },

@@ -23,7 +23,7 @@ Completada 2026-11-27: lectura completa y contraste con 11-27 (PR #253 en dev, P
 - [x] Días de atraso y por aceptar, con ajuste `ordenes.alertas`.
 
 ## Huecos
-- [ ] INV-12 (d): el aviso de orden sin avance cuenta días corridos, sin valor de fábrica y sin aviso a 1 día hábil (`reservas.js:127-147`).
+- [x] INV-12 (d): el aviso de orden sin avance cuenta días hábiles con el calendario del laboratorio (`reservas.js`, `diasSinAvance`; 2026-12-03). `dias_sin_avance` sigue sin valor de fábrica: el 1 del laboratorio va por el plan de carga.
 - [ ] `CAMBIO_PRODUCTIVO_PENDIENTE` (P7, DEC-2) sin construir.
 - [ ] Resto de «segmento» en `AccionesOrden.jsx:233` tras PR #256.
 - [ ] Sin prueba directa: actividad, cancelar trabajo en orden Terminada, descancelar desde el tablero, columnas.
@@ -52,4 +52,4 @@ Completada 2026-11-27: lectura completa y contraste con 11-27 (PR #253 en dev, P
 - No existe en dev: módulo de Órdenes separado, plazo de cancelación por tiempo, aviso de 1 día hábil, texto de `CAMBIO_PRODUCTIVO_PENDIENTE`, y las fuentes del 11-27 (ramas sin fusionar).
 
 ## Pendientes de construir (trazabilidad 2026-11-28)
-- [ ] PEND-13-001: hacer que el aviso de orden aprobada sin avance cuente días hábiles con el calendario de Captura (INV-12 d, D-1, DISC-1; requiere autorización de David; no se construye sin ella). El valor de fábrica de `dias_sin_avance` espera respuesta del laboratorio (P-1).
+- [x] PEND-13-001: el aviso de orden aprobada sin avance cuenta días hábiles con el calendario de Captura (INV-12 d, D-1, DISC-1; David autorizó construirlo el 2026-12-03). El calendario lunes a viernes viene de fábrica y el laboratorio agrega sus feriados en Configuración (regla en `docs/DECISIONES-DISCREPANCIAS-SPEC.md`, 2026-12-03).

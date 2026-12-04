@@ -876,9 +876,11 @@ export async function registrar({app, pool, config}) {
   async function sinAvance(c) {
     const ajuste = (await currentSettings(c, config, 'inventario.reservas'))?.payload ?? null;
     const today = await labToday(c, config);
-    if (!ajuste) return {configured: false, dias_sin_avance: null, today, items: []};
-    const items = await ordenesSinAvance(c, config, {dias: ajuste.dias_sin_avance, fecha: today, verPacientes: true});
-    return {configured: true, dias_sin_avance: ajuste.dias_sin_avance, today, items};
+    if (!ajuste) return {configured: false, dias_sin_avance: null, dias_habiles: false, today, items: []};
+    // INV-12 (d): días hábiles con el calendario del laboratorio; sin calendario válido, naturales (`dias_habiles` lo dice).
+    const calendario = await leerCalendarioPlazos(c, config, today);
+    const items = await ordenesSinAvance(c, config, {dias: ajuste.dias_sin_avance, fecha: today, verPacientes: true, calendario});
+    return {configured: true, dias_sin_avance: ajuste.dias_sin_avance, dias_habiles: Boolean(calendario), today, items};
   }
   read('/api/v1/tablero/ordenes/sin-avance', SIN_AVANCE, async (c, req, auth) => ({...await sinAvance(c), can_cancel: labScope(auth, 'ordenes.cancelar')}));
 
@@ -896,7 +898,7 @@ export async function registrar({app, pool, config}) {
       const ya = (await c.query(`SELECT 1 FROM notifications WHERE laboratory_id=$1 AND kind='orden.sin_avance' AND entity_id=$2
         AND (created_at AT TIME ZONE $3)::date=$4::date LIMIT 1`, [config.labId, o.order_id, config.laboratoryTimezone, lectura.today])).rowCount;
       if (ya) continue;
-      await notify(c, config, {kind: 'orden.sin_avance', severity: 'advertencia', module: 'orden', title: `Orden ${o.folio} sin avance hace ${o.dias} días`.slice(0, 200),
+      await notify(c, config, {kind: 'orden.sin_avance', severity: 'advertencia', module: 'orden', title: `Orden ${o.folio} sin avance hace ${o.dias} ${o.dias === 1 ? 'día' : 'días'}${o.dias_habiles ? (o.dias === 1 ? ' hábil' : ' hábiles') : ''}`.slice(0, 200),
         body: `${o.abiertas} reserva(s) abierta(s) (${o.articulos}). Último avance: ${o.ultimo_evento ?? 'movimiento de material'}. Coordinación decide si la cancela.`.slice(0, 2000),
         entity: 'orden', entityId: o.order_id, audience: 'ordenes.cancelar'});
       n += 1;

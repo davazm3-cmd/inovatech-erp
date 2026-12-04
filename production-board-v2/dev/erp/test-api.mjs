@@ -169,6 +169,9 @@ const aislados = [
   // Frescura de listas: compara la foto del tablero con la lectura exacta entre dos instantes; en la base compartida, otra prueba
   // de la partición puede crear una unidad (UP-97) entre las dos lecturas y la foto difiere por filas ajenas (CI 47052216946).
   ['api_frescura_listas', 'frescura-listas.test.js'],
+  // INV-12 (d): instala versiones de laboratorio.calendario (global y sin vuelta atrás); las pruebas de Captura cuentan con su
+  // ausencia: base propia.
+  ['api_reservas_dias_habiles', 'reservas-dias-habiles.test.js'],
 ];
 const todos = readdirSync(new URL('../../apps/api/test-erp/', import.meta.url))
   .filter(nombre => nombre.endsWith('.test.js')).sort();
