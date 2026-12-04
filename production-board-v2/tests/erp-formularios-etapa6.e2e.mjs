@@ -250,7 +250,7 @@ test('H-52: la ficha de clínica se cierra con Escape y el foco entra y vuelve; 
   try {
     await modulo(page, 'Dentistas');
     const tarjeta = page.getByRole('button', {name: /^Abrir ficha de /}).first();
-    await irAPestana(() => page.getByRole('tablist').first().getByRole('tab', {name: /^Clínicas/}).click(), tarjeta);
+    await irAPestana(() => page.getByTestId('dent-tab-clinicas').click(), tarjeta);
     const etiqueta = await tarjeta.getAttribute('aria-label');
     await tarjeta.focus();
     await page.keyboard.press('Enter');

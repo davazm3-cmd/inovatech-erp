@@ -112,6 +112,14 @@ async function abrirDoctor(page, nombre) {
   await ficha.getByRole('heading', {name: nombre}).waitFor({timeout: 15000});
   return ficha;
 }
+// SPEC-DENTISTAS RD-20: las secciones de la ficha vienen plegadas; se abre la que se va a leer.
+async function seccion(ficha, clave) {
+  const s = ficha.getByTestId(`ficha-seccion-${clave}`);
+  if ((await s.getAttribute('data-abierto')) === 'no') await s.locator('button[aria-expanded]').first().click();
+  return s;
+}
+// SPEC-DENTISTAS: el enlace del resumen se llama «Ver estado de cuenta en Finanzas» y vive en la sección «Saldo» de la ficha.
+const verEstado = ficha => ficha.getByRole('button', {name: 'Ver estado de cuenta en Finanzas'});
 // Finanzas › Estados de cuenta abierta con ese cliente: la pestaña, el selector y el estado de cuenta (lo dice el servidor).
 async function estadoDeCuentaDe(page, nombre) {
   await titulo(page, 'Finanzas').waitFor({timeout: 15000});
@@ -214,7 +222,7 @@ test('AUD-75 · sin permiso para Finanzas › Estados de cuenta (Recepción) o s
   await adm.context.close();
   const fin = await login('finanzas');
   ficha = await abrirDoctor(fin.page, sinVinculo);
-  await ficha.getByText('vínculo inactivo').waitFor();
+  await (await seccion(ficha, 'clinicas')).getByText('vínculo inactivo').waitFor();
   assert.equal(await ficha.getByRole('button', {name: 'Estado de cuenta', exact: true}).count(), 0);
   // Con un vínculo activo, sí (control positivo del mismo perfil).
   ficha = await abrirDoctor(fin.page, 'Dra. María Fernández');
@@ -241,7 +249,7 @@ test('AUD-90 · «Ver estado de cuenta» del resumen de la ficha del doctor se c
   const fin = await login('finanzas');
   let ficha = await abrirDoctor(fin.page, 'Dra. María Fernández');
   assert.equal(await ficha.getByRole('button', {name: 'Ir a Finanzas'}).count(), 0, 'el enlace ya no se llama «Ir a Finanzas»');
-  await ficha.getByRole('button', {name: 'Ver estado de cuenta', exact: true}).click();
+  await verEstado(ficha).click();
   assert.equal(await fin.page.getByRole('menu').count(), 0);
   await estadoDeCuentaDe(fin.page, 'Dental Premium Norte');
   assert.deepEqual([...new Set(fin.estados)], [cl01]);
@@ -249,7 +257,7 @@ test('AUD-90 · «Ver estado de cuenta» del resumen de la ficha del doctor se c
   // 2. Varias clínicas: la misma lista que el botón del pie; nada se abre hasta elegir.
   fin.estados.length = 0;
   ficha = await abrirDoctor(fin.page, varias);
-  await ficha.getByRole('button', {name: 'Ver estado de cuenta', exact: true}).click();
+  await verEstado(ficha).click();
   const menu = fin.page.getByRole('menu');
   await menu.waitFor();
   assert.match(await menu.innerText(), /Elige la clínica/);
@@ -261,9 +269,14 @@ test('AUD-90 · «Ver estado de cuenta» del resumen de la ficha del doctor se c
 
   // 3. Sin ningún vínculo activo: ni el enlace ni el botón (control positivo: la ficha sí tiene su resumen).
   ficha = await abrirDoctor(fin.page, sinVinculo);
-  await ficha.getByText('vínculo inactivo').waitFor();
-  await ficha.getByText('Estado de cuenta (resumen)').waitFor();
-  assert.equal(await ficha.getByRole('button', {name: 'Ver estado de cuenta', exact: true}).count(), 0);
+  await (await seccion(ficha, 'clinicas')).getByText('vínculo inactivo').waitFor();
+  // SPEC-DENTISTAS: «Estado de cuenta (resumen)» ahora es la sección plegable «Saldo»; se abre y se lee su importe: el doctor recién
+  // creado no tiene órdenes, así que su saldo por cobrar es 0.00 (en el encabezado y en el detalle).
+  const saldo = await seccion(ficha, 'saldo');
+  const cero = Number(0).toLocaleString('es-MX', {style: 'currency', currency: 'MXN', minimumFractionDigits: 2, maximumFractionDigits: 2});
+  assert.ok((await saldo.innerText()).replace(/\s+/g, ' ').includes(`${cero} por cobrar de sus órdenes`), await saldo.innerText());
+  assert.equal((await saldo.locator('span', {hasText: 'Saldo de sus órdenes'}).locator('xpath=following-sibling::span[1]').innerText()).trim(), cero);
+  assert.equal(await verEstado(ficha).count(), 0);
   assert.equal(await ficha.getByRole('button', {name: 'Estado de cuenta', exact: true}).count(), 0);
   assert.deepEqual(fin.rechazos, []);
   assert.deepEqual(fin.errores, []);
@@ -272,8 +285,11 @@ test('AUD-90 · «Ver estado de cuenta» del resumen de la ficha del doctor se c
   // 4. Sin permiso para Finanzas › Estados de cuenta (Recepción): no aparece.
   const rec = await login('recepcion');
   ficha = await abrirDoctor(rec.page, 'Dra. María Fernández');
-  await ficha.getByText('Estado de cuenta (resumen)').waitFor();
-  assert.equal(await ficha.getByRole('button', {name: 'Ver estado de cuenta', exact: true}).count(), 0);
+  // SPEC-DENTISTAS: Recepción no tiene permiso económico, así que la sección «Saldo» (antes «Estado de cuenta (resumen)») no existe en su
+  // ficha y no hay importe que leer; su control positivo es «Cifras del doctor», que sí se abre (RD-21).
+  await ficha.getByTestId('ficha-seccion-cifras').waitFor();
+  assert.equal(await ficha.getByTestId('ficha-seccion-saldo').count(), 0, 'sin permiso económico no hay sección «Saldo»');
+  assert.equal(await verEstado(ficha).count(), 0);
   assert.equal(await ficha.getByRole('button', {name: 'Ir a Finanzas'}).count(), 0);
   assert.deepEqual(rec.errores, []);
   await rec.context.close();

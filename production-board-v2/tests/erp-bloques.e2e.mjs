@@ -585,7 +585,8 @@ test('G · «Aceptar doctores sin clínica» apagado: el alta exige una clínica
     assert.equal(no.body.code, 'OPCION_NO_DISPONIBLE');
     assert.equal((await q('SELECT count(*)::int AS n FROM dentists WHERE display_name=$1', [nombre]))[0].n, 0);
     await abrirModulo(rec.page, /Dentistas/);
-    await rec.page.getByRole('tablist').first().getByRole('tab', {name: /^Doctores/}).click();
+    // SPEC-DENTISTAS: las vistas llevan data-testid dent-tab-<clave>.
+    await rec.page.getByTestId('dent-tab-doctores').click();
     await rec.page.getByRole('button', {name: 'Nuevo doctor'}).click();
     const dlg = rec.page.getByRole('dialog', {name: 'Nuevo doctor'});
     await dlg.getByLabel(/^Nombre( \*)?$/).fill(nombre);

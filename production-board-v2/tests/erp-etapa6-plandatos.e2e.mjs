@@ -217,25 +217,30 @@ test('H-114: en Cuentas por cobrar, en el teléfono, las acciones de una cuenta 
 test('H-117: la pista de desplazamiento usa propiedades estándar (también en Firefox)', {timeout: 120000}, async () => {
   // Ni la barra de Inventarios ni la de Finanzas son una BarraDesplazable (rediseño 2026-12-03): la pista de desplazamiento se comprueba
   // en la barra de Dentistas, que sí la usa; el contenedor de tablas sigue probándose en Inventarios › Proveedores.
-  const alm = await login('admin-lab');
+  const alm = await login('recepcion'); // Pagos y costos sin Finanzas (DEC-5): ve Nómina productiva como única vista
   const {page} = alm;
   try {
-    await modulo(page, 'Dentistas');
-    const pestanas = page.locator('[role="tablist"][aria-label="Pestañas de Dentistas"]');
+    // SPEC-DENTISTAS: la barra de Dentistas ya no es una BarraDesplazable; se comprueba en Finanzas › Nómina productiva, que sí la usa.
+    await abrirModulo(page, 'Finanzas');
+    const pestanas = page.locator('[aria-label="Vistas de Nómina productiva"]');
     await pestanas.waitFor();
     const estilo = await pestanas.evaluate(e => {const s = getComputedStyle(e); return {imagen: s.backgroundImage, fijo: s.backgroundAttachment, barra: s.scrollbarWidth};});
     assert.match(estilo.imagen, /linear-gradient/, 'sombras en los bordes');
     assert.equal(estilo.fijo, 'local, local, scroll, scroll');
     if (FIREFOX) assert.equal(estilo.barra, 'none', 'la barra sigue oculta: la pista la sustituye');
-    // Contenedor de tablas: la pista solo donde no existe ::-webkit-scrollbar (Firefox).
-    await modulo(page, 'Inventarios');
-    await abrirVistaInventarios(page, 'proveedores');
-    const envoltura = page.locator('div.relative.w-full.overflow-auto').first();
+    assert.deepEqual(alm.errores, []);
+    // Contenedor de tablas: la pista solo donde no existe ::-webkit-scrollbar (Firefox). Otra sesión: «recepcion» no ve Inventarios.
+    const inv = await login('admin-lab');
+    try {
+    await modulo(inv.page, 'Inventarios');
+    await abrirVistaInventarios(inv.page, 'proveedores');
+    const envoltura = inv.page.locator('div.relative.w-full.overflow-auto').first();
     await envoltura.waitFor({timeout: 20000});
     const tabla = await envoltura.evaluate(e => getComputedStyle(e).backgroundImage);
     if (FIREFOX) assert.match(tabla, /linear-gradient/);
     else assert.equal(tabla, 'none', 'Chromium dibuja su barra con ::-webkit-scrollbar');
-    assert.deepEqual(alm.errores, []);
+    assert.deepEqual(inv.errores, []);
+    } finally { await inv.context.close(); }
   } finally {
     await alm.context.close();
   }

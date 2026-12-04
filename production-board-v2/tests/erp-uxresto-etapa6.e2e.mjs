@@ -357,33 +357,35 @@ test('H-114 · teléfono: sin barra ejecutiva en Inventarios (sí en Producción
 // ── Firefox: clic en las pestañas mientras se reacomoda la barra ───────────────────────────────────────────────────────────
 
 test('BarraDesplazable · si entre apretar y soltar cambia la pestaña bajo el puntero, vale la que se apretó', async () => {
-  const s = await login('admin-lab', {viewport: LAPTOP, ruta: '/?modulo=dentistas&pestana=resumen'});
-  // Inventarios y Finanzas dejaron de usar la barra desplazable (SPEC-INVENTARIOS, SPEC-FINANZAS: pocas vistas y «Más»); el comportamiento
-  // sigue en las pestañas de Dentistas, que la conservan, y aquí se prueba con ellas (se identifican por su texto).
-  const pestana = nombre => s.page.locator('[role="tablist"][aria-label="Pestañas de Dentistas"] [role="tab"]').filter({hasText: nombre});
-  await pestana('Clínicas').waitFor({timeout: 30000});
-  const activa = async () => ((await s.page.locator('[role="tablist"][aria-label="Pestañas de Dentistas"] [aria-selected="true"]').textContent()) ?? '').trim();
-  // Positivo, con el ratón real: se aprieta «Clínicas» y, antes de soltar, la pestaña anterior se ensancha (como cuando llegan
+  // «recepcion» (Pagos y costos sin Finanzas, DEC-5) ve Nómina productiva como única vista de Finanzas.
+  const s = await login('recepcion', {viewport: LAPTOP, ruta: '/?modulo=finanzas'});
+  await s.page.getByTestId('barra-pestanas-nomina').waitFor({timeout: 30000});
+  // SPEC-DENTISTAS: la barra de Dentistas ya no es una BarraDesplazable (tres vistas y «Más»); el comportamiento se prueba en la otra
+  // barra que la conserva, Finanzas › Nómina productiva (vistas «Cortes por empleado» e «Historial de pagos»).
+  const pestana = nombre => s.page.locator('[aria-label="Vistas de Nómina productiva"] button').filter({hasText: nombre});
+  await pestana('Historial de pagos').waitFor({timeout: 30000});
+  const activa = async () => ((await s.page.locator('[aria-label="Vistas de Nómina productiva"] [data-activa="true"]').textContent()) ?? '').trim();
+  // Positivo, con el ratón real: se aprieta «Historial de pagos» y, antes de soltar, la pestaña anterior se ensancha (como cuando llegan
   // los contadores) y la deja bajo el puntero. Chromium y Firefox mandan entonces el clic a la barra (ancestro común), no a una
   // pestaña: sin la corrección no se abría ninguna, o la de al lado.
-  const caja = await pestana('Clínicas').boundingBox();
+  const caja = await pestana('Historial de pagos').boundingBox();
   await s.page.mouse.move(caja.x + caja.width / 2, caja.y + caja.height / 2);
   await s.page.mouse.down();
   await s.page.evaluate(() => {
-    const a = [...document.querySelectorAll('[role="tablist"][aria-label="Pestañas de Dentistas"] [role="tab"]')].find(t => t.textContent.includes('Clínicas'));
+    const a = [...document.querySelectorAll('[aria-label="Vistas de Nómina productiva"] button')].find(t => t.textContent.includes('Historial de pagos'));
     const previa = a.previousElementSibling;
     previa.dataset.anchoPrueba = '1';
     previa.style.minWidth = `${previa.getBoundingClientRect().width + a.getBoundingClientRect().width + 40}px`;
   });
-  const bajoPuntero = await s.page.evaluate(({x, y}) => document.elementFromPoint(x, y)?.closest('[role="tab"]')?.textContent ?? '',
+  const bajoPuntero = await s.page.evaluate(({x, y}) => document.elementFromPoint(x, y)?.closest('button')?.textContent ?? '',
     {x: caja.x + caja.width / 2, y: caja.y + caja.height / 2});
-  assert.ok(!bajoPuntero.includes('Clínicas'), 'al soltar, «Clínicas» ya no está bajo el puntero');
+  assert.ok(!bajoPuntero.includes('Historial de pagos'), 'al soltar, «Historial de pagos» ya no está bajo el puntero');
   await s.page.mouse.up();
-  await esperar(async () => (await activa()).includes('Clínicas'), 'vale la pestaña que se apretó');
+  await esperar(async () => (await activa()).includes('Historial de pagos'), 'vale la pestaña que se apretó');
   await s.page.evaluate(() => { const p = document.querySelector('[data-ancho-prueba]'); p.style.minWidth = ''; delete p.dataset.anchoPrueba; });
   // Negativo: un clic normal en otra pestaña la abre.
-  await pestana('Doctores').click();
-  await esperar(async () => (await activa()).includes('Doctores'), 'un clic normal abre su pestaña');
+  await pestana('Cortes por empleado').click();
+  await esperar(async () => (await activa()).includes('Cortes por empleado'), 'un clic normal abre su pestaña');
   assert.deepEqual(s.errores, []);
   await s.context.close();
 });

@@ -30,7 +30,8 @@ export const PESTANAS = {
   finanzas: ['cxc', 'pagos', 'estados', 'compras', 'rentabilidad', 'nomina', 'activos', 'configuracion'],
   // Inteligencia de negocios (SPEC-INTELIGENCIA, 2026-12-03): sus 7 vistas; las subvistas las resuelve la página.
   'inteligencia-negocios': ['hoy', 'produccion', 'calidad', 'ventas', 'metas', 'areas', 'confianza'],
-  dentistas: ['resumen', 'clinicas', 'doctores', 'preferencias', 'historial', 'estadisticas', 'cuenta', 'notas', 'archivos'],
+  // Dentistas (SPEC-DENTISTAS, 2026-12-04): sus 6 vistas; Preferencias es subvista de Doctores.
+  dentistas: ['clinicas', 'doctores', 'historial', 'estadisticas', 'notas', 'archivos'],
   configuracion: CATEGORIAS.map((c) => c.id),
 };
 
@@ -48,11 +49,14 @@ export const CLAVES_ANTERIORES = {
   // Inteligencia (SPEC-INTELIGENCIA): doce pestañas pasaron a siete vistas con subvistas.
   'inteligencia-negocios': { operacional: 'produccion', productividad: 'calidad', rentabilidad: 'ventas', clientes: 'ventas', finanzas: 'areas',
     inventario: 'areas', logistica: 'areas', estrategias: 'metas', salud: 'confianza' },
+  // Dentistas (SPEC-DENTISTAS RD-02): Resumen es una ventana; Estado de cuenta salió del módulo (D-D2) y abre Clínicas;
+  // Preferencias es subvista de Doctores.
+  dentistas: { resumen: 'clinicas', cuenta: 'clinicas', preferencias: 'doctores' },
 };
 // Claves anteriores que además de la vista nueva fijan una subvista (RB-02): se conservan hasta la página, que las traduce con
 // `vistaInteligencia`: operacional → Producción › flujo, productividad → Calidad › por estación y persona, rentabilidad →
 // Ventas › rentabilidad, clientes → Ventas › clientes.
-const CON_SUBVISTA = { 'inteligencia-negocios': ['operacional', 'productividad', 'rentabilidad', 'clientes'] };
+const CON_SUBVISTA = { 'inteligencia-negocios': ['operacional', 'productividad', 'rentabilidad', 'clientes'], dentistas: ['preferencias'] };
 export const pestanaVigente = (modulo, pestana) => CLAVES_ANTERIORES[modulo]?.[pestana] ?? pestana;
 
 // Claves que ya no son de su módulo y pasan a otro (SPEC-FINANZAS RF-30): «Inventario · valuación» de Finanzas es Inventarios ›

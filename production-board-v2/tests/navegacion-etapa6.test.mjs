@@ -87,6 +87,22 @@ test('CA-B02 (SPEC-INTELIGENCIA RB-02) · las claves anteriores abren la vista n
   assert.equal(nav.leerDireccion('?modulo=inteligencia-negocios&pestana=inexistente', TODO).tab, null, 'una clave desconocida no abre nada');
 });
 
+test('CA-D02 (SPEC-DENTISTAS RD-02) · las claves anteriores de Dentistas abren la vista nueva y Preferencias su subvista (Estadísticas sigue, DD-1)', async () => {
+  const { vistaDentistas } = await vite.ssrLoadModule('/src/components/dentistas/DentistasPage.jsx');
+  const TODO = () => true;
+  const casos = [
+    ['resumen', 'clinicas', undefined], ['estadisticas', 'estadisticas', undefined], ['cuenta', 'clinicas', undefined], ['preferencias', 'doctores', 'preferencias'],
+    ['clinicas', 'clinicas', undefined], ['doctores', 'doctores', undefined], ['historial', 'historial', undefined], ['notas', 'notas', undefined],
+    ['archivos', 'archivos', undefined],
+  ];
+  for (const [clave, vista, subvista] of casos) {
+    const dir = nav.leerDireccion(`?modulo=dentistas&pestana=${clave}`, TODO);
+    assert.equal(dir?.module, 'dentistas', `${clave}: abre Dentistas`);
+    assert.deepEqual(vistaDentistas(dir.tab), { tab: vista, sub: subvista }, `${clave} → ${vista}${subvista ? ` › ${subvista}` : ''}`);
+  }
+  assert.equal(nav.leerDireccion('?modulo=dentistas&pestana=inexistente', TODO).tab, null, 'una clave desconocida no abre nada');
+});
+
 test('H-45 · positivo: la dirección abre el módulo y la pestaña que la sesión puede abrir', () => {
   assert.deepEqual(nav.leerDireccion('?modulo=produccion&pestana=capacidad', COORD), { module: 'produccion', tab: 'capacidad' });
   for (const t of ['inspeccion', 'no-conformidades', 'historial']) {

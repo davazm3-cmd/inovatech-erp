@@ -130,7 +130,7 @@ const AltaClinica = ({ open, onOpenChange, perms, opciones, onCreated }) => {
         <div className="min-h-0 flex-1 overflow-y-auto px-5 py-5">
           {!perms.gestionar && (
             <div className="mb-4 flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5 text-xs text-amber-700">
-              <Lock className="mt-0.5 h-4 w-4 shrink-0" /><p>Tu perfil es de solo lectura: el servidor rechazará el alta.</p>
+              <Lock className="mt-0.5 h-4 w-4 shrink-0" /><p>Tu perfil es de solo lectura: no puede dar de alta clínicas.</p>
             </div>
           )}
 
@@ -229,7 +229,7 @@ const AltaClinica = ({ open, onOpenChange, perms, opciones, onCreated }) => {
               </div>
               <p className="flex items-start gap-1.5 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] text-amber-700">
                 <Lock className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-                La clínica nunca verá costos de producción, márgenes, compras, inventario, nómina, pagos internos, conciliaciones ni notas privadas del laboratorio. Los dentistas que actúan para la clínica no ven precios ni órdenes de otros dentistas (ACC-03).
+                La clínica nunca verá costos de producción, márgenes, compras, inventario, nómina, pagos internos, conciliaciones ni notas privadas del laboratorio. Los dentistas que trabajan para la clínica no ven precios ni órdenes de otros dentistas.
               </p>
             </div>
           )}
@@ -271,7 +271,7 @@ const AltaClinica = ({ open, onOpenChange, perms, opciones, onCreated }) => {
               </div>
               <p className="flex items-start gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-[11px] text-blue-700">
                 <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-                Hoy capturan órdenes los dentistas vinculados y Recepción; el laboratorio revisa y aprueba. «Dentistas ven precios» y «ven órdenes de otros» no existen: contradicen ACC-03.
+                Hoy capturan órdenes los dentistas vinculados y Recepción; el laboratorio revisa y aprueba. Los dentistas no ven precios ni órdenes de otros dentistas.
               </p>
             </div>
           )}

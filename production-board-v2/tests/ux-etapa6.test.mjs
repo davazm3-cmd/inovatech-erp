@@ -144,7 +144,8 @@ test('H-107: Dialog y Sheet anuncian «Cerrar» y devuelven el foco (sin «Close
 });
 
 test('H-52: los cajones propios usan el cajón de Radix y el detalle de Inteligencia se desmonta al cerrarse', async () => {
-  for (const archivo of ['dentistas/FichaDoctor.jsx', 'dentistas/FichaClinica.jsx', 'dentistas/EstadoCuenta.jsx', 'dentistas/PortalClinica.jsx', 'inteligencia/shared.jsx']) {
+  // dentistas/EstadoCuenta.jsx salió del módulo (SPEC-DENTISTAS D-D2): el estado de cuenta vive en Finanzas.
+  for (const archivo of ['dentistas/FichaDoctor.jsx', 'dentistas/FichaClinica.jsx', 'dentistas/PortalClinica.jsx', 'inteligencia/shared.jsx']) {
     const src = await fuente(`components/${archivo}`);
     assert.match(src, /<Cajon /, archivo);
     assert.doesNotMatch(src, /role="dialog"/, `${archivo}: ya no es un <div role="dialog"> propio`);

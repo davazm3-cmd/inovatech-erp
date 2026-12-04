@@ -18,7 +18,7 @@ import pg from 'pg';
 import {chromium} from 'playwright';
 import {nuevaApp, cliente, sesion, capturarOrden, aprobarOrden, procesarEventos, pagosYCostos, owner, config} from '../apps/api/test-erp/helpers.js';
 
-import {abrirModulo, abrirVistaFinanzas, abrirVistaInteligencia, esperarVistaInteligencia} from './_modulos.mjs';
+import {abrirModulo, abrirVistaFinanzas, abrirVistaInteligencia, esperarVistaInteligencia, esperarEmergenteListo} from './_modulos.mjs';
 import {poolRuntime} from '../apps/api/src/conexiones.js';
 if (!/^302[1-9]$/.test(process.env.ERP_WEB_PORT ?? '')) {
   throw new Error('Esta suite escribe datos: exige ERP_WEB_PORT 3021–3029 (la web del arnés aislado); 3020 es la aplicación de trabajo.');
@@ -211,7 +211,9 @@ test('Finanzas › Rentabilidad, Dentistas › Estadísticas e Inteligencia: el 
 
   // Dentistas › Estadísticas, «30 días»: el facturado es el mismo y las canceladas del periodo se ven aparte, en sus dos partes.
   await abrirModulo(page, 'Dentistas');
-  await page.getByRole('tablist').first().getByRole('tab', {name: /^Estadísticas/}).click();
+  // SPEC-DENTISTAS: Estadísticas vive en Dentistas › Más (antes pestaña directa).
+  await page.getByTestId('dentistas-mas').click();
+  await page.getByTestId('dent-tab-estadisticas').click();
   await page.getByRole('group', {name: 'Periodo'}).getByRole('button', {name: '30 días'}).click();
   await page.getByTestId('dent-canceladas').waitFor({timeout: 20000});
   await page.getByText(`Periodo: ${dent.desde} a ${dent.hasta}`).waitFor({timeout: 20000});
@@ -223,6 +225,18 @@ test('Finanzas › Rentabilidad, Dentistas › Estadísticas e Inteligencia: el 
   assert.ok(dp.ordenes >= 1);
   assert.ok((await texto(page.getByTestId('dent-canceladas-produccion'))).includes(`Canceladas en producción en el periodo: ${dp.ordenes} orden(es) · ${dinero(dp.neto)} neto`));
   await captura(page, '2-dentistas-estadisticas');
+  // SPEC-DENTISTAS: el facturado del año y sus canceladas viven en el Resumen de la barra (popover), con los valores de /dentistas/resumen.
+  const res = (await api(page, '/dentistas/resumen')).economia;
+  await page.getByTestId('abrir-resumen-dentistas').click();
+  const cajaRes = page.getByTestId('dent-resumen-facturado');
+  await cajaRes.waitFor({timeout: 20000});
+  const tRes = await texto(cajaRes);
+  assert.ok(tRes.includes(dinero(res.facturado_anio)) && tRes.includes('Facturado en el año'), tRes);
+  assert.ok(tRes.includes(`Fuera: ${res.canceladas_anio.ordenes} cancelada(s) antes de producción, ${dinero(res.canceladas_anio.importe)}`), tRes);
+  assert.ok(tRes.includes(`Dentro: ${res.canceladas_en_produccion_anio.ordenes} cancelada(s) en producción, ${dinero(res.canceladas_en_produccion_anio.neto)} neto`), tRes);
+  await esperarEmergenteListo(page, 'resumen-dentistas');
+  await page.keyboard.press('Escape');
+  await page.getByTestId('resumen-dentistas').waitFor({state: 'detached'});
 
   // Inteligencia › Rentabilidad (periodo configurado por omisión): los recuadros de canceladas y el costo de canceladas son los
   // del servidor.
@@ -262,14 +276,15 @@ test('Dentistas › portal de la clínica: «Tipos de trabajo» sin las órdenes
   assert.deepEqual(portal.tipos.map(t => ({categoria: t.categoria, trabajos: t.trabajos, ordenes: t.ordenes})).sort((a, b) => a.categoria.localeCompare(b.categoria)), oraculo,
     'el servidor no cuenta las canceladas');
   await abrirModulo(page, 'Dentistas');
-  await page.getByRole('tablist').first().getByRole('tab', {name: /^Clínicas/}).click();
+  await page.getByTestId('dent-tab-clinicas').click();
   await page.getByLabel('Buscar clínica').fill(CLIENTE);
   const tarjeta = page.getByRole('button', {name: `Abrir ficha de ${cli.display_name}`});
   await tarjeta.waitFor({timeout: 20000});
   await tarjeta.getByRole('button', {name: 'Abrir portal'}).click();
   const vista = page.getByRole('dialog', {name: 'Vista previa del portal de la clínica'});
-  await vista.getByRole('tab', {name: /Tipos de trabajo/}).click();
-  assert.match(await vista.getByTestId('portal-tipos-nota').innerText(), /Sin las órdenes canceladas\./);
+  // SPEC-DENTISTAS: «Tipos de trabajo» ya no es pestaña: es una sección de Inicio del portal (mismos valores, sin canceladas).
+  await vista.getByTestId('portal-tipos-nota').waitFor({timeout: 15000});
+  assert.match(await vista.getByTestId('portal-tipos-nota').innerText(), /^Trabajos de sus órdenes por categoría, sin las canceladas\.$/);
   for (const t of portal.tipos) {
     await vista.getByText(`${t.trabajos} trabajos · ${t.ordenes} órdenes${t.monto !== undefined ? ` · ${dinero(t.monto)}` : ''}`).first().waitFor({timeout: 15000});
   }

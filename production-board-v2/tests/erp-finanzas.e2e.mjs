@@ -638,14 +638,19 @@ test('dentistas → finanzas: «Ver estado de cuenta en Finanzas» abre el estad
   const {context, page, errores} = await login('finanzas');
   const cuentas = await page.evaluate(async () => (await (await fetch('/api/v1/finanzas/cuentas')).json()).items.map(c => ({id: c.customer_id, nombre: c.name})));
   await abrirModulo(page, 'Dentistas');
-  await pestana(page, 'Estado de cuenta');
-  await page.waitForSelector('table tbody tr');
-  const nombres = (await page.locator('table tbody tr td:first-child p:first-child').allInnerTexts()).map(t => t.trim());
+  // SPEC-DENTISTAS: Dentistas ya no tiene «Estado de cuenta»; el acceso «Ver estado de cuenta en Finanzas» vive en la ficha de la clínica.
+  assert.equal(await page.getByTestId('dent-tab-estado-cuenta').count(), 0, 'Dentistas ya no tiene pestaña «Estado de cuenta»');
+  await page.getByTestId('dent-tab-clinicas').click();
   // Distinto del primero de Finanzas: sin el contexto, Finanzas abriría ese por omisión.
-  const objetivo = cuentas.slice(1).find(c => nombres.includes(c.nombre));
+  let objetivo = null;
+  for (const c of cuentas.slice(1)) {
+    await page.getByLabel('Buscar clínica').fill(c.nombre);
+    await page.waitForTimeout(600);
+    const tarjeta = page.getByRole('button', {name: `Abrir ficha de ${c.nombre}`});
+    if (await tarjeta.count()) {objetivo = c; await tarjeta.first().click(); break;}
+  }
   assert.ok(objetivo, 'un cliente con estado de cuenta en ambos módulos');
-  await page.locator('table tbody tr', {hasText: objetivo.nombre}).first().click();
-  await page.getByRole('button', {name: /Ver estado de cuenta en Finanzas/}).click();
+  await page.getByRole('dialog', {name: 'Ficha de clínica'}).getByTestId('ficha-ver-estado-cuenta').click();
   await barraFinanzas(page).waitFor({timeout: 15000});
   const selector = page.getByRole('combobox', {name: 'Cliente del estado de cuenta'});
   let valor = '';
