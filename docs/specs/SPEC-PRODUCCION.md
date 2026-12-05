@@ -65,7 +65,10 @@ filtros activos, la línea «Mostrando N de M» y «Quitar filtros».
 **RP-12 · Columnas por estación.** Encabezado en dos líneas: nombre y total de unidades; espera promedio. Las
 estaciones sin unidades se pliegan como «Estación · sin unidades». «Ver indicadores» despliega: Responsable, Técnicos,
 Capacidad, Proceso estimado, Eficiencia estimada e Índice de cuello de botella. La estación que es cuello de botella
-lleva la insignia «Cuello de botella» y su botón abre Capacidad (§4).
+lleva la insignia «Cuello de botella» y su botón abre Capacidad (§4). Cada columna se puede plegar (David, 2026-12-05, «como en Trello»):
+plegada queda como franja angosta con el nombre en vertical, el total y la marca de cuello de botella, y un clic la
+despliega. Lo plegado se guarda por persona en su navegador, como las columnas de Órdenes; las estaciones sin unidades
+conservan su plegado automático y también se pueden plegar.
 
 **RP-13 · Tarjeta de la unidad.** UP, tipo, orden, trabajo, paciente · dentista, «Paso N de M» con barra, compromiso con
 espera y estado de material. Acción visible «Completar estación»; en «⋯»: Línea de tiempo, Iniciar en la estación,
