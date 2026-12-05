@@ -45,8 +45,7 @@ Las claves anteriores siguen funcionando (Inteligencia, Equipos, Dentistas, noti
 cargo; `flow-economics` → `rentabilidad` › Por trabajo en proceso; `inventario` → Inventarios › Valor y reportes › Valor
 del inventario (D-F5). Una dirección guardada con clave anterior abre la vista nueva; los botones sí abren la subvista.
 
-**RF-03 · Un solo renglón.** Finanzas no tiene renglón de título ni subtítulo. En el renglón de la barra: a la izquierda
-«← Órdenes» (o «← Inicio», AUD-66); en el centro las vistas; a la derecha «Resumen» y «Actualizar». El aviso de efectivo
+**RF-03 · Un solo renglón.** (sin «← Órdenes»: AUD-66 anulada por David el 2026-12-05; el logo lleva al inicio) Finanzas no tiene renglón de título ni subtítulo. En el renglón de la barra: en el centro las vistas; a la derecha «Resumen» y «Actualizar». El aviso de efectivo
 por recibir (`fin-aviso-caja`) se conserva debajo, solo cuando hay efectivo por recibir.
 
 **RF-04 · Conteos de la barra** (de `GET /finanzas/contadores`, sin cambios en la API): Cuentas por cobrar: cuentas con
@@ -157,7 +156,7 @@ Se conservan los `data-testid` existentes; las vistas usan `fin-tab-<clave>` y c
 desaparezca se anota en el PR.
 
 - CA-F01: la barra muestra las cinco vistas de D-F1 y «Más» con Nómina, Activos y reposición y Configuración, según permisos.
-- CA-F02: sin panel lateral ni renglón de título; «← Órdenes», «Resumen» y «Actualizar» en el renglón de la barra.
+- CA-F02: sin panel lateral ni renglón de título ni «← Órdenes»; «Resumen» y «Actualizar» en el renglón de la barra.
 - CA-F03: el Resumen muestra las cifras de RF-10 y cada una abre su vista.
 - CA-F04: las claves anteriores (RF-02) abren la vista y subvista nuevas; `inventario` abre Inventarios › Valor del inventario.
 - CA-F05: quien solo tiene «Pagos y costos» ve Nómina en Finanzas y la valuación en Inventarios, como antes en Finanzas.

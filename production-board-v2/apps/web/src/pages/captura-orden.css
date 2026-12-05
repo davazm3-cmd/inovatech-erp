@@ -580,10 +580,11 @@
 #captura-maqueta .captura-implante-alta input{min-height:42px;border:1px solid #C9D3E1;border-radius:10px;padding:0 12px;font-size:14px}
 #captura-maqueta .captura-implante-alta>span>button{align-self:flex-start}
 /* Odontograma en arcada: maqueta aprobada por David (2026-11-12), mismas medidas y colores. */
-#captura-maqueta .captura-simple-odontograma{flex:2 1 520px;min-width:0;background:#F7F9FB;border:1px solid #DBE3EA;border-radius:12px;padding:16px 20px;display:flex;flex-direction:column;gap:8px;overflow-x:auto}
+#captura-maqueta .captura-simple-odontograma{flex:2 1 520px;min-width:0;background:#F7F9FB;border:1px solid #DBE3EA;border-radius:12px;padding:16px 20px;display:flex;flex-direction:column;gap:8px;overflow-x:hidden}
 #captura-maqueta .captura-simple-etiqueta{font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#4B5A6B}
 #captura-maqueta .captura-simple-odontograma-cabecera{display:flex;justify-content:space-between;align-items:center;gap:12px;font-size:12px;color:#4B5A6B}
-#captura-maqueta .captura-simple-boca{position:relative;width:660px;height:560px;flex:none;align-self:center}
+#captura-maqueta .captura-simple-boca-caja{width:100%;flex:none}
+#captura-maqueta .captura-simple-boca{position:relative;width:660px;height:560px;flex:none}
 #captura-maqueta .captura-simple-lado{position:absolute;top:262px;font-size:12px;color:#5B6878}
 #captura-maqueta .captura-simple-lado.derecha{left:0}
 #captura-maqueta .captura-simple-lado.izquierda{right:0}

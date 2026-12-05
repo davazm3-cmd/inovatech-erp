@@ -111,10 +111,10 @@ test('CA-E01/CA-E02: la barra trae Por atender, Equipos y Mantenimiento con «M�
   // Una vista de «Más» abierta se ve también en la barra, marcada.
   await abrirVistaEquipos(page, 'historial');
   assert.equal(await barra.locator('[aria-current="page"]').filter({hasText: 'Historial'}).count(), 1, 'la vista abierta de «Más» queda marcada en la barra');
-  // Renglón único: acceso, Resumen, Actualizar y «← Órdenes»; sin panel lateral ni encabezado de título.
+  // Renglón único: acceso, Resumen y Actualizar (sin «← Órdenes», AUD-66 anulada); sin panel lateral ni encabezado de título.
   assert.equal(await page.getByTestId('abrir-resumen-equipos').isVisible(), true);
   assert.equal(await page.getByRole('button', {name: 'Actualizar'}).isVisible(), true);
-  assert.equal(await page.getByTestId('modulo-volver').isVisible(), true, '«← Órdenes» en el renglón de la barra');
+  assert.equal(await page.getByTestId('modulo-volver').count(), 0, 'ya no hay «← Órdenes»');
   assert.equal(await page.getByText('Gestión de equipos').first().isVisible(), true);
   assert.equal(await page.getByRole('complementary', {name: 'Resumen del laboratorio'}).count(), 0, 'Equipos no tiene panel lateral');
   // El h1 «Equipos» existe solo para lectores de pantalla (sr-only); no hay encabezado visible.

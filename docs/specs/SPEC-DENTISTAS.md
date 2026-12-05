@@ -42,9 +42,8 @@ vencido (AUD-73, AUD-89).
 `preferencias` → `doctores` › `preferencias`; `cuenta` → `clinicas` **[I]**: llevarla a Finanzas sacaría del módulo a
 quien no puede abrirlo; dentro de Clínicas cada ficha dice dónde ver el estado de cuenta.
 
-**RD-03 · Un solo renglón.** Dentistas no tiene título, subtítulo, insignia «Gestión de clínicas y doctores / Solo
-lectura / con importes» ni panel lateral. En el renglón de la barra: a la izquierda «← Órdenes» (o «← Inicio», AUD-66);
-en el centro las vistas; a la derecha **Resumen** y **Actualizar**.
+**RD-03 · Un solo renglón.** (sin «← Órdenes»: AUD-66 anulada por David el 2026-12-05; el logo lleva al inicio) Dentistas no tiene título, subtítulo, insignia «Gestión de clínicas y doctores / Solo
+lectura / con importes» ni panel lateral. En el renglón de la barra: en el centro las vistas; a la derecha **Resumen** y **Actualizar**.
 
 **RD-04 · Permisos.** Sin cambios. Los botones de alta, edición y notas solo aparecen con su permiso; el servidor vuelve a
 autorizar cada comando.

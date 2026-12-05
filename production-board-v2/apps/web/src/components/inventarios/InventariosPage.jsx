@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Helmet } from 'react-helmet';
-import { ArrowLeft, Plus, RefreshCw, ArrowLeftRight } from 'lucide-react';
+import { Plus, RefreshCw, ArrowLeftRight } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { useSession } from '@/lib/session';
@@ -176,8 +176,7 @@ const InventariosPage = ({ volver, quickNav, onNavigateModule }) => {
     setRegisterSignal((n) => n + 1);
   };
   const actualizar = () => { reloadResumen(); setVersion((n) => n + 1); };
-  // AUD-66: «← Órdenes», o «← Inicio» para quien no ve Órdenes; no aparece en su pantalla de inicio.
-  const regreso = volver?.(actual);
+  volver?.(actual); // anota la pestaña en la dirección (H-45); ya no hay botón «← Órdenes»
   const poner = (id) => (v) => setSub((s) => ({ ...s, [id]: v }));
 
   const verValor = pestanaVisible('inventarios', 'valor', can);
@@ -201,12 +200,6 @@ const InventariosPage = ({ volver, quickNav, onNavigateModule }) => {
         onChange={elegir}
         counts={counts}
         cuarentena={permisos.resolver}
-        left={regreso && (
-          <Button variant="ghost" size="sm" className="h-8 gap-1 px-2 text-muted-foreground" onClick={regreso.ir} data-testid="modulo-volver"
-            title={regreso.etiqueta === 'Órdenes' ? 'Volver a Órdenes de trabajo' : 'Volver a tu pantalla de inicio'} aria-label={regreso.etiqueta}>
-            <ArrowLeft className="h-4 w-4" /> <span className="hidden sm:inline">{regreso.etiqueta}</span>
-          </Button>
-        )}
         right={(
           <div className="flex shrink-0 items-center gap-1.5">
             {permisos.listo && permisos.leer && <ResumenInventarios resumen={resumen} onElegir={ir} />}

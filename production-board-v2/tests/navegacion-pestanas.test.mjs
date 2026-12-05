@@ -5,8 +5,8 @@
 //    rol); cada página con reglas arma su barra de pestañas con esa misma regla (render en servidor con la sesión de cada perfil),
 //    los destinos de los botones que navegan existen (módulo y pestaña) y el «Ir a …» de las alertas de Hoy lleva a todo el que lo
 //    ve a la misma pantalla;
-//  · AUD-66: botonVolver dice «Órdenes» a quien ve Órdenes, «Inicio» a quien no (con su pantalla de inicio, la de AUD-53) y no
-//    aparece en esa pantalla; cada módulo dibuja ese botón con su pestaña actual.
+//  · AUD-66 (anulada por David el 2026-12-05, A5): ya no hay botón «← Órdenes»; se comprueba la pantalla de inicio de cada perfil
+//    (a la que lleva el logotipo, AUD-53) y que ningún módulo dibuja `modulo-volver` pero sí llama a `volver(pestaña)` (H-45).
 import assert from 'node:assert/strict';
 import { test, before, after } from 'node:test';
 import { readFile, readdir } from 'node:fs/promises';
@@ -312,40 +312,28 @@ test('AUD-65 · el «Ir a …» de las alertas de Hoy lleva a todo el que lo ve 
   }
 });
 
-test('AUD-66 · botonVolver: «Órdenes» para quien ve Órdenes (sin cambios); «Inicio» para quien no, y nada en su pantalla de inicio', async () => {
+test('AUD-66 anulada · pantalla de inicio de cada perfil (a la que lleva el logotipo) y botonVolver ya no existe', async () => {
   const P = await perfiles();
-  const volver = (perfil, modulo, pestana) => nav.botonVolver(modulo, pestana, canDe(P[perfil]));
-  const aOrdenes = { etiqueta: 'Órdenes', destino: { module: 'ordenes', tab: null } };
-  // Quien ve Órdenes: en cada módulo, «← Órdenes» hacia Órdenes, como siempre; en Órdenes, nada.
+  assert.equal(nav.botonVolver, undefined, 'botonVolver se quitó de lib/orderConfig.js');
+  // Quien ve Órdenes abre en Órdenes (primer módulo de la barra); quien no, en su primer módulo visible.
   for (const [perfil, permisos] of Object.entries(P)) {
-    if (!nav.canSeeModule('ordenes', canDe(permisos))) continue;
-    for (const m of nav.MODULES.filter((x) => x.id !== 'ordenes')) assert.deepEqual(volver(perfil, m.id, 'cualquiera'), aOrdenes, `${perfil} · ${m.id}`);
-    assert.equal(volver(perfil, 'ordenes', null), null, `${perfil} · Órdenes`);
+    const can = canDe(permisos);
+    if (nav.canSeeModule('ordenes', can)) assert.deepEqual(nav.pantallaInicio(can), { module: 'ordenes', tab: null }, `${perfil} ve Órdenes: su inicio es Órdenes`);
   }
-  assert.deepEqual(volver('recepcion_fabrica', 'finanzas', 'nomina'), aOrdenes, 'Recepción de fábrica ve Órdenes: en Nómina productiva, «← Órdenes»');
   // Solo «Pagos y costos»: su inicio es Finanzas › Nómina productiva (AUD-53).
-  const nomina = { etiqueta: 'Inicio', destino: { module: 'finanzas', tab: 'nomina' } };
   assert.deepEqual(nav.pantallaInicio(canDe(P.pagos_costos)), { module: 'finanzas', tab: 'nomina' });
-  assert.equal(volver('pagos_costos', 'finanzas', 'nomina'), null, 'en su pantalla de inicio el botón no aparece');
-  assert.deepEqual(volver('pagos_costos', 'inventarios', 'valor'), nomina, 'desde la valuación vuelve a Nómina productiva');
-  assert.deepEqual(volver('pagos_costos', 'inventarios', 'compras'), nomina, 'desde Inventarios › Compras vuelve a Nómina productiva');
-  // Inicio sin pestaña (el primer módulo de su barra): en ese módulo no aparece; fuera, lleva a él.
-  assert.equal(volver('solo_costos', 'inventarios', 'compras'), null);
-  assert.equal(volver('solo_costos', 'inventarios', 'valor'), null, 'Inventarios es su inicio (Finanzas ya no lo ve sin finanzas.leer)');
-  // Equipos + «Pagos y costos»: desde el orden de la barra del 2026-12-03 (David), Inventarios va antes que Equipos, así que su
-  // primer módulo es Inventarios sin inventario.leer y su inicio es Finanzas › Nómina productiva (AUD-53).
+  assert.deepEqual(nav.pantallaInicio(canDe(P.solo_costos)), { module: 'inventarios', tab: null });
+  // Equipos + «Pagos y costos»: Inventarios va antes que Equipos, así que su inicio es Finanzas › Nómina productiva (AUD-53).
   assert.deepEqual(nav.pantallaInicio(canDe(P.pagos_equipos)), { module: 'finanzas', tab: 'nomina' });
-  assert.equal(volver('pagos_equipos', 'finanzas', 'nomina'), null);
-  assert.deepEqual(volver('pagos_equipos', 'equipos', 'vidautil'), nomina);
-  assert.deepEqual(volver('pagos_equipos', 'inventarios', 'compras'), nomina);
-  assert.equal(volver('solo_inteligencia', 'inteligencia-negocios', 'hoy'), null);
+  assert.deepEqual(nav.pantallaInicio(canDe(P.solo_inteligencia)), { module: 'inteligencia-negocios', tab: null });
+  const sinOrdenes = P.todo.filter((p) => !nav.MODULES.find((m) => m.id === 'ordenes').read.includes(p));
+  assert.deepEqual(nav.pantallaInicio(canDe(sinOrdenes)), { module: 'produccion', tab: null }, 'sin Órdenes, su inicio es Producción');
   // Sin ningún módulo, el inicio es Mi cuenta.
   assert.deepEqual(nav.pantallaInicio(canDe(P.sin_modulos)), { module: 'cuenta', tab: null });
-  assert.equal(volver('sin_modulos', 'cuenta', null), null);
 });
 
-// Cada módulo dibuja el botón de volver que le da `volver(pestaña)` con su pestaña actual (como DashboardPage: botonVolver con la
-// sesión): «Órdenes» a quien ve Órdenes, «Inicio» a quien no y nada en su pantalla de inicio (AUD-66, en cada módulo).
+// Ningún módulo dibuja «← Órdenes» ni «← Inicio» (David, 2026-12-05, A5), pero cada página sigue llamando a `volver(pestaña)` con
+// su pestaña actual al dibujarse: así DashboardPage anota la pestaña en la dirección (H-45).
 const MODULOS_VOLVER = {
   produccion: ['components/produccion/ProduccionPage.jsx', { flowModel: null, orders: [] }],
   equipos: ['components/equipos/EquiposPage.jsx', {}],
@@ -356,36 +344,27 @@ const MODULOS_VOLVER = {
   dentistas: ['components/dentistas/DentistasPage.jsx', { orders: [] }],
   configuracion: ['components/configuracion/ConfiguracionPage.jsx', {}],
 };
-async function botonDe(modulo, permisos) {
+async function dibujarModulo(modulo, permisos) {
   const { SessionProvider } = await vite.ssrLoadModule('/src/lib/session.jsx');
   const [ruta, props] = MODULOS_VOLVER[modulo];
   const { default: Pagina } = await vite.ssrLoadModule(`/src/${ruta}`);
-  const can = canDe(permisos);
-  const volver = (pestana) => {
-    const b = nav.botonVolver(modulo, pestana, can);
-    return b && { etiqueta: b.etiqueta, ir: () => {} };
-  };
+  const pestanas = [];
+  const volver = (pestana) => { pestanas.push(pestana); };
   const html = renderToStaticMarkup(React.createElement(StaticRouter, { location: '/' }, React.createElement(SessionProvider, { initial: sesion(permisos) },
     React.createElement(Pagina, { volver, quickNav: null, onNavigateModule: () => {}, ...props }))));
-  const m = html.match(/data-testid="modulo-volver"[^>]*>([\s\S]*?)<\/button>/);
-  return m ? m[1].replace(/<[^>]+>/g, '').trim() : null;
+  return { html, pestanas };
 }
 
-test('AUD-66 · cada módulo dibuja «← Órdenes», «← Inicio» o ningún botón según la sesión y su pestaña actual', async () => {
+test('AUD-66 anulada · ningún módulo dibuja «modulo-volver» y todos anotan su pestaña con volver(pestaña)', async () => {
   const P = await perfiles();
   const sinOrdenes = P.todo.filter((p) => !nav.MODULES.find((m) => m.id === 'ordenes').read.includes(p));
-  assert.deepEqual(nav.pantallaInicio(canDe(sinOrdenes)), { module: 'produccion', tab: null }, 'sin Órdenes, su inicio es Producción');
   for (const modulo of Object.keys(MODULOS_VOLVER)) {
-    // Quien ve Órdenes no nota cambios: «Órdenes» en cada módulo.
-    assert.equal(await botonDe(modulo, P.todo), 'Órdenes', `con Órdenes · ${modulo}`);
-    // Quien no la ve: «Inicio», salvo en su pantalla de inicio (Producción), donde no hay botón.
-    assert.equal(await botonDe(modulo, sinOrdenes), modulo === 'produccion' ? null : 'Inicio', `sin Órdenes · ${modulo}`);
+    for (const [nombre, permisos] of [['con Órdenes', P.todo], ['sin Órdenes', sinOrdenes]]) {
+      const { html, pestanas } = await dibujarModulo(modulo, permisos);
+      assert.ok(!html.includes('modulo-volver'), `${nombre} · ${modulo}: no dibuja el botón de volver`);
+      assert.ok(pestanas.length > 0, `${nombre} · ${modulo}: llama a volver(pestaña) para anotar la pestaña en la dirección (H-45)`);
+    }
   }
-  // Solo «Pagos y costos»: Finanzas abre en Nómina productiva, su pantalla de inicio (AUD-53), sin botón; Inventarios, «Inicio».
-  assert.equal(await botonDe('finanzas', P.pagos_costos), null, 'Finanzas › Nómina productiva sin botón');
-  assert.equal(await botonDe('inventarios', P.pagos_costos), 'Inicio');
-  // Recepción en la semilla de desarrollo ve Órdenes: «Órdenes» también en Nómina productiva.
-  assert.equal(await botonDe('finanzas', P.recepcion_fabrica), 'Órdenes');
 });
 
 // SPEC-LOGISTICA RL-02: las claves viejas de Logística (direcciones guardadas, notificaciones y alertas) llevan a la vista nueva

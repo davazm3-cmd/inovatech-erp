@@ -328,13 +328,3 @@ export function pantallaInicio(can) {
   return { module: primero?.id ?? 'cuenta', tab: null };
 }
 
-// Botón de volver de cada módulo (AUD-66, David, 2026-10-07): quien ve Órdenes vuelve a Órdenes («← Órdenes»), como siempre.
-// Quien no la ve vuelve a su pantalla de inicio («← Inicio»: la de AUD-53 o el primer módulo de su barra) y, si ya está en ella,
-// el botón no aparece. Una pantalla de inicio con pestaña (Finanzas › Nómina productiva) es esa pestaña: desde otra pestaña del
-// mismo módulo el botón lleva a ella. Devuelve `{ etiqueta, destino: { module, tab } }` o null.
-export function botonVolver(modulo, pestana, can) {
-  if (canSeeModule('ordenes', can)) return modulo === 'ordenes' ? null : { etiqueta: 'Órdenes', destino: { module: 'ordenes', tab: null } };
-  const inicio = pantallaInicio(can);
-  if (modulo === inicio.module && (!inicio.tab || pestana === inicio.tab)) return null;
-  return { etiqueta: 'Inicio', destino: inicio };
-}

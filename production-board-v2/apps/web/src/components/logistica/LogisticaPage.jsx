@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Helmet } from 'react-helmet';
-import { ArrowLeft, RefreshCw } from 'lucide-react';
+import { RefreshCw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useRegistro } from '@/lib/useRegistro';
 import { cn } from '@/lib/utils';
@@ -112,8 +112,7 @@ const LogisticaCompleta = ({ volver, quickNav }) => {
   const vistas = TABS.filter((t) => pestanaVisible('logistica', t.id, can));
   const elegir = (id) => { setTab(id); cerrarRegistro(); };
   const actualizar = () => { reloadResumen(); opciones.reload?.(); avisarCambio(); };
-  // AUD-66: «← Órdenes», o «← Inicio» para quien no ve Órdenes; no aparece en su pantalla de inicio.
-  const regreso = volver?.(tab);
+  volver?.(tab); // anota la pestaña en la dirección (H-45); ya no hay botón «← Órdenes»
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -131,12 +130,6 @@ const LogisticaCompleta = ({ volver, quickNav }) => {
         value={tab}
         onChange={elegir}
         counts={counts}
-        left={regreso && (
-          <Button variant="ghost" size="sm" className="h-8 gap-1 px-2 text-muted-foreground" onClick={regreso.ir} data-testid="modulo-volver"
-            title={regreso.etiqueta === 'Órdenes' ? 'Volver a Órdenes de trabajo' : 'Volver a tu pantalla de inicio'} aria-label={regreso.etiqueta}>
-            <ArrowLeft className="h-4 w-4" /> <span className="hidden sm:inline">{regreso.etiqueta}</span>
-          </Button>
-        )}
         right={(
           <div className="flex shrink-0 items-center gap-1.5">
             <ResumenLogistica resumen={resumen} onElegir={elegir} verCaja={pestanaVisible('logistica', 'caja', can)} />
@@ -180,16 +173,11 @@ const LogisticaMensajero = ({ volver }) => {
     opciones: null, permisos: { mensajero: true }, today: undefined, navegar: () => {}, cambio: () => {}, recargarOpciones: () => {},
     envioAbierto: null, abrirEnvio: () => {},
   }), []);
-  const regreso = volver?.('entregas');
+  volver?.('entregas'); // anota la pestaña en la dirección (H-45); ya no hay botón «← Órdenes»
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-testid="logistica-mensajero">
       <Helmet><title>Mi ruta · Mancilla InovvaTech</title></Helmet>
       <div className="flex shrink-0 flex-wrap items-center gap-3 border-b bg-card px-4 py-3 sm:px-6">
-        {regreso && (
-          <Button variant="ghost" size="sm" className="h-8 gap-1.5 px-2 text-muted-foreground" onClick={regreso.ir} data-testid="modulo-volver">
-            <ArrowLeft className="h-4 w-4" /> {regreso.etiqueta}
-          </Button>
-        )}
         <div>
           <h1 className="text-base font-bold tracking-tight">Mi ruta</h1>
           <p className="text-[11px] text-muted-foreground">Tus paradas: confirma la entrega con evidencia, marca las no entregadas y registra el efectivo que cobras</p>

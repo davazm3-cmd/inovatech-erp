@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Helmet } from 'react-helmet';
-import { ArrowLeft, RefreshCw, Banknote, ArrowRight } from 'lucide-react';
+import { RefreshCw, Banknote, ArrowRight } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { useSession } from '@/lib/session';
@@ -96,8 +96,7 @@ const FinanzasPage = ({ volver, onNavigateModule, quickNav, flowModel }) => {
   const nav = { onNavigateModule, canNavigate };
   const efectivo = c?.efectivo_por_recibir;
   const avisoCaja = (actual === 'cxc' || actual === 'pagos') && efectivo && Number(efectivo.monto) > 0;
-  // AUD-66: «← Órdenes», o «← Inicio» para quien no ve Órdenes; no aparece en su pantalla de inicio (Nómina productiva, AUD-53).
-  const regreso = volver?.(actual);
+  volver?.(actual); // anota la pestaña en la dirección (H-45); ya no hay botón «← Órdenes»
   const actualizar = () => { window.dispatchEvent(new Event('finanzas:cambio')); contadores.reload?.(); setVersion((v) => v + 1); };
   const counts = c ? Object.fromEntries(TABS.filter((t) => t.count).map((t) => [t.id, t.count(c)])) : {};
   const aConfig = () => setTab('configuracion');
@@ -118,12 +117,6 @@ const FinanzasPage = ({ volver, onNavigateModule, quickNav, flowModel }) => {
         value={actual}
         onChange={(id) => { setFoco(null); setTab(id); }}
         counts={counts}
-        left={regreso && (
-          <Button variant="ghost" size="sm" className="h-8 gap-1 px-2 text-muted-foreground" onClick={regreso.ir} data-testid="modulo-volver"
-            title={regreso.etiqueta === 'Órdenes' ? 'Volver a Órdenes de trabajo' : 'Volver a tu pantalla de inicio'} aria-label={regreso.etiqueta}>
-            <ArrowLeft className="h-4 w-4" /> <span className="hidden sm:inline">{regreso.etiqueta}</span>
-          </Button>
-        )}
         right={(
           <div className="flex shrink-0 items-center gap-1.5">
             {/* SPEC-FINANZAS RF-10: también quien solo ve Nómina (DEC-5), con la nómina por pagar. */}

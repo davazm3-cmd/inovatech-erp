@@ -43,8 +43,7 @@ está en «Más», se muestra también en la barra, marcada.
 `centro` y `flujo` → `tablero`; `consolidador` y `empaque` → `envios`; `despacho` → `rutas`; `mensajero` → `entregas`;
 `recepcion` → `recolecciones` (Inteligencia, Finanzas, notificaciones y direcciones guardadas).
 
-**RL-03 · Un solo renglón.** Logística no tiene renglón de título ni subtítulo. En el renglón de la barra: a la izquierda
-«← Órdenes» (o «← Inicio» para quien no ve Órdenes; no aparece en su pantalla de inicio, AUD-66); en el centro las
+**RL-03 · Un solo renglón.** (sin «← Órdenes»: AUD-66 anulada por David el 2026-12-05; el logo lleva al inicio) Logística no tiene renglón de título ni subtítulo. En el renglón de la barra: en el centro las
 vistas; a la derecha «Resumen» y «Actualizar». Sin insignia de permisos (D-L7): lo que la sesión no puede hacer no se
 ofrece o se muestra apagado, como hoy.
 
@@ -159,7 +158,7 @@ existentes; el que desaparezca porque su control se duplicaba se anota en el PR.
 
 - CA-L01: la barra muestra Tablero, Envíos, Rutas y Entregas, y «Más» con Recolecciones, Acuses, Almacén de salida,
   Caja (con permiso), Cadena de custodia y Alertas.
-- CA-L02: sin panel lateral ni renglón de título; «← Órdenes», «Resumen» y «Actualizar» van en el renglón de la barra.
+- CA-L02: sin panel lateral ni renglón de título ni «← Órdenes»; «Resumen» y «Actualizar» van en el renglón de la barra.
 - CA-L03: el Resumen muestra tránsito promedio y entregas en riesgo, y cada cifra abre su vista.
 - CA-L04: la tarjeta del Tablero abre su panel con «Listo para salir» y un solo «Ir a …»; el Tablero no crea envíos.
 - CA-L05: un envío se arma en Envíos y se empaca, sella e imprime en su página; «← Envíos» regresa a la lista.

@@ -43,8 +43,8 @@ anteriores siguen funcionando (avisos, enlaces de otros módulos, direcciones gu
 `flujo`; `productividad` → `calidad` › `estacion`; `rentabilidad` → `ventas` › `rentabilidad`; `clientes` → `ventas` ›
 `clientes`; `finanzas`, `inventario`, `logistica` → `areas`; `estrategias` → `metas`; `salud` → `confianza`.
 
-**RB-03 · Un solo renglón.** Inteligencia no tiene renglón de título, subtítulo ni el aviso «BI es una capa transversal
-derivada…». En el renglón de la barra: a la izquierda «← Órdenes» (o «← Inicio», AUD-66); en el centro las vistas; a la
+**RB-03 · Un solo renglón.** (sin «← Órdenes»: AUD-66 anulada por David el 2026-12-05; el logo lleva al inicio) Inteligencia no tiene renglón de título, subtítulo ni el aviso «BI es una capa transversal
+derivada…». En el renglón de la barra: en el centro las vistas; a la
 derecha el selector **Periodo** (solo en las vistas con periodo; en Hoy, Flujo y pronóstico, Metas y Confianza no se
 muestra **[I]**: hoy se mostraba deshabilitado con «Al corte (sin periodo)», que no aporta) y **Actualizar**, que vuelve a
 leer la vista abierta.

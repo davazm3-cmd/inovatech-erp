@@ -4,8 +4,9 @@ import { Navigate, useLocation, useNavigate, useNavigationType } from 'react-rou
 import { Helmet } from 'react-helmet';
 import { toast } from 'sonner';
 import { AlertTriangle, Loader2, RefreshCw } from 'lucide-react';
-import { MODULES, canSeeModule, pantallaInicio, puedeAbrir, botonVolver } from '@/lib/orderConfig';
-import Sidebar, { SidebarContent } from '@/components/layout/Sidebar';
+import { MODULES, canSeeModule, pantallaInicio, puedeAbrir } from '@/lib/orderConfig';
+import Sidebar from '@/components/layout/Sidebar';
+import MenuNavegacion from '@/components/layout/MenuNavegacion';
 import TopBar from '@/components/layout/TopBar';
 import { salirConGuarda } from '@/lib/guardaSalida';
 import ExecutiveBar from '@/components/layout/ExecutiveBar';
@@ -301,15 +302,13 @@ const DashboardPage = () => {
     irA(module, tab, tab ? () => setQuickNav({ module, key: tab, nonce: Date.now() }) : null);
     setMobileNavOpen(false);
   };
-  // AUD-66: botón de volver de cada módulo. Cada página lo pide con su pestaña actual: `volver(pestaña)` da `{ etiqueta, ir }`
-  // («Órdenes» para quien ve Órdenes; «Inicio» para quien no) o null en su pantalla de inicio (botonVolver en lib/orderConfig.js).
-  // H-45: como cada página lo pide al dibujarse con su pestaña actual, aquí también se anota esa pestaña en la dirección (después
-  // del dibujo, sin entrada nueva en el historial y sin volver a dibujar): «Recargar» la conserva sin tocar cada página.
+  // H-45: cada página llama `volver(pestaña)` al dibujarse con su pestaña actual y aquí se anota esa pestaña en la dirección (después
+  // del dibujo, sin entrada nueva en el historial y sin volver a dibujar): «Recargar» la conserva sin tocar cada página. Desde
+  // 2026-12-05 (A5) ya no hay botón «← Órdenes» (AUD-66 anulada): no devuelve nada; el logotipo lleva a la pantalla de inicio.
   const volverDesde = (modulo) => (pestana) => {
     queueMicrotask(() => anotarPestana(modulo, pestana, can, inicio.module));
-    const b = botonVolver(modulo, pestana, can);
-    return b && { etiqueta: b.etiqueta, ir: () => abrir(b.destino) };
   };
+  const irAlInicio = () => abrir(inicio);
 
   const handleSummaryFilter = (key) => {
     setActiveModule('ordenes', () => setSummaryFilter(key));
@@ -358,24 +357,19 @@ const DashboardPage = () => {
         onSummaryFilter={handleSummaryFilter}
         onQuickNav={handleQuickNav}
         quickNav={quickNav}
+        onInicio={irAlInicio}
       />}
 
       <Sheet open={mobileNavOpen} onOpenChange={setMobileNavOpen}>
         <SheetContent side="left" className="w-72 p-0">
           <SheetHeader className="sr-only">
-            <SheetTitle>Panel del laboratorio</SheetTitle>
-            <SheetDescription>Identidad y resumen operativo del laboratorio dental</SheetDescription>
+            <SheetTitle>Menú de navegación</SheetTitle>
+            <SheetDescription>Módulos del laboratorio disponibles para tu sesión</SheetDescription>
           </SheetHeader>
-          <SidebarContent
+          <MenuNavegacion
+            modules={modules}
             activeModule={activeModule}
-            orders={orders}
-            ordersSummary={op.ordersSummary}
-            flowModel={flowModel}
-            calculadoEn={op.calculadoEn}
-            summaryFilter={summaryFilter}
-            onSummaryFilter={handleSummaryFilter}
-            onQuickNav={handleQuickNav}
-            quickNav={quickNav}
+            onSelect={(id) => { setMobileNavOpen(false); setActiveModule(id); }}
           />
         </SheetContent>
       </Sheet>
@@ -389,6 +383,7 @@ const DashboardPage = () => {
           onModuleChange={(id) => setActiveModule(id)}
           onOpenMobileNav={() => setMobileNavOpen(true)}
           onOpenCuenta={() => irA('cuenta')}
+          onInicio={irAlInicio}
           conMarca={sinPanel}
         />
         {verFlujo && enProduccion && (

@@ -2,6 +2,7 @@ import CampoFormatoImplante from './CampoFormatoImplante.jsx';
 import AltaImplanteCaptura from './AltaImplanteCaptura.jsx';
 import {esCampoFormatoImplante} from '../../../../../shared/captura-formato-implante.mjs';
 import {useState} from 'react';
+import useEscalaAncho from './useEscalaAncho.js';
 import {arcadaFDI,dientesDenticion,ordenBoca} from '../../../../../shared/captura-odontograma.mjs';
 import {posicionArcada} from './arcadaGeometria.mjs';
 import {fijarMetalCaptura,METALES_SIMPLES,fijarDatoClinicoCaptura,TIPOS_SIMPLES,RETENCIONES_CAPTURA,TEXTO_TOQUE_CAPTURA,TEXTO_SIN_ARCADA,arcadasCaptura,enArcadaCaptura,modoToqueCaptura,pideArcadaCaptura,pideRetencionCaptura,tocarDienteCaptura,fijarArcadaCaptura,fijarRetencionCaptura,pideCantidadCaptura,fijarCantidadCaptura,fijarImplanteCaptura,numeroPruebasCaptura,pruebasDelTrabajoCaptura,ajustarPruebasAlMaterialCaptura,cobrarPruebasCaptura,fijarNumeroPruebasCaptura,elegirPruebaCaptura,marcarEnviadoCaptura,fijarColorimetroCaptura,fijarTerminacionCaptura,fijarDisenoCaptura} from './capturaSimple.mjs';
@@ -22,7 +23,7 @@ const def=i=>i?.definition??i;
 const activa=p=>!p.cancel_reason&&!['cancelada','cerrada_por_cancelacion'].includes(p.state);
 
 export default function TrabajoCapturaSimple({work,index,color,catalog,technical,policy,form,setForm,estado,urgencia,instrucciones,onType,onPrincipal,onRemove,puedeQuitar,disabled,ranuraArchivos,onArchivosAqui,puedeAgregarImplante=false,onImplanteAgregado,guias=[]}){
- const [aviso,setAviso]=useState(null),[otro,setOtro]=useState('');
+ const [aviso,setAviso]=useState(null),[otro,setOtro]=useState(''),[cajaRef,escalaBoca]=useEscalaAncho(660);
  const guardado=Boolean(work.work_id),n=index+1,item=catalog.find(c=>c.id===work.catalog_item_id),modo=modoToqueCaptura(item),line=work.lines.find(l=>l.line_no===1)??work.lines[0];
  const materiales=catalog.filter(c=>c.category===work.category&&def(c).concept_class==='principal'&&def(c).enabled!==false).sort((a,b)=>def(a).display_name.localeCompare(def(b).display_name,'es'));
  const pruebasDisponibles=pruebasDelTrabajoCaptura(technical,work.category,item);
@@ -62,13 +63,13 @@ export default function TrabajoCapturaSimple({work,index,color,catalog,technical
     </div>
     <div className="captura-simple-odontograma" data-help-id="captura.odontograma" aria-label={`Odontograma del trabajo ${n}`}>
      <div className="captura-simple-odontograma-cabecera"><span className="captura-simple-etiqueta">Odontograma</span><span>Vista de frente al paciente</span></div>
-     <div className="captura-simple-boca">
+     <div className="captura-simple-boca-caja" ref={cajaRef} style={{height:560*escalaBoca}}><div className="captura-simple-boca" style={{transform:`scale(${escalaBoca})`,transformOrigin:'top left',marginLeft:`calc(50% - ${330*escalaBoca}px)`}}>
       <span className="captura-simple-lado derecha">Derecha</span><span className="captura-simple-lado izquierda">Izquierda</span>
       {['superior','inferior'].map(a=><span key={a} className={`captura-simple-nombre-arcada ${a}${fuera(a)?' apagada':''}`}>Arcada {a}</span>)}
       <div className="captura-simple-linea-media" aria-hidden="true"/>
       {DIENTES.map(({n:d,a,x,y})=>{const t=piezas.find(p=>p.tooth===d),apagado=fuera(a)||Boolean(line?.arch)&&pideArcadaCaptura(modo)&&!enArcadaCaptura(line.arch,d);
        return <button type="button" key={d} aria-pressed={Boolean(t)} title={t?MARCA[t.role]??t.role:undefined} style={{left:x,top:y}} className={[t&&'marcado',t&&`papel-${t.role}`,t&&implantado&&'implante',apagado&&'fuera'].filter(Boolean).join(' ')||undefined} disabled={bloqueado||apagado} onClick={()=>tocar(d)}>{d}</button>;})}
-     </div>
+     </div></div>
      <div className="captura-simple-leyenda">
       <span><i className="muestra trabajo" aria-hidden="true"/>Diente del trabajo</span>
       <span><i className="muestra implante" aria-hidden="true"/>Implante</span>

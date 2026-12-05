@@ -158,7 +158,7 @@
 .captura-odontograma .captura-acciones button,.captura-odontograma .captura-odontograma-fila .captura-pildoras>button{height:34px;margin:0;padding:0 14px;border-radius:999px;border:1px solid #c9d3e0;background:#fff;color:#142033;font-size:13px;font-weight:600}
 .captura-odontograma .captura-acciones button[aria-pressed=true]{background:#142033;border-color:#142033;color:#fff}
 .captura-odontograma .captura-acciones button[aria-pressed=true]:hover:not(:disabled){background:#142033}
-.captura-odontograma-boca{margin:0;padding:12px 0;overflow-x:auto;border:1px solid #e6ebf2;border-radius:12px;background:#fff}
+.captura-odontograma-boca{margin:0;padding:12px 0;overflow-x:hidden;border:1px solid #e6ebf2;border-radius:12px;background:#fff}
 .captura-boca-lienzo{position:relative;width:660px;max-width:none;margin:17px auto;background:#F7F9FB;border-radius:4px;box-shadow:0 0 0 16px #F7F9FB,0 0 0 17px #DBE3EA;box-sizing:content-box}
 .captura-boca-linea-media{position:absolute;left:329px;top:150px;width:2px;height:260px;background:#DBE3EA}
 .captura-boca-rotulo{margin:0;font-size:11px !important;font-weight:600;letter-spacing:.1em;text-transform:uppercase;color:#5a6678;text-align:center}
