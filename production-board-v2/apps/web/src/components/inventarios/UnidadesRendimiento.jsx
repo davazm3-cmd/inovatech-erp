@@ -117,11 +117,11 @@ function AtribuirSheet({ unidad, onOpenChange }) {
         <SheetHeader>
           <SheetTitle className="text-base">Atribuir uso de {unidad?.folio}</SheetTitle>
           <SheetDescription className="text-xs">
-            {unidad ? `${unidad.sku_name} · lote ${unidad.lot_code} · restante ${fmtQty(unidad.remaining, unidad.unit)} · rinde ${fmtQty(unidad.capacity)} ${unidad.yield_label ?? ''}` : ''}. Se registra como consumo de la UP (primero cubre su reserva).
+            {unidad ? `${unidad.sku_name} · lote ${unidad.lot_code} · restante ${fmtQty(unidad.remaining, unidad.unit)} · rinde ${fmtQty(unidad.capacity)} ${unidad.yield_label ?? ''}` : ''}. Se registra como consumo del trabajo (primero cubre su reserva).
           </SheetDescription>
         </SheetHeader>
         <div className="grid gap-3 px-4 py-4">
-          <CampoSelect label="Unidad de producción" value={unitId} onChange={setUnitId} testId="inv-ua-up"
+          <CampoSelect label="Trabajo" value={unitId} onChange={setUnitId} testId="inv-ua-up"
             options={(ups.data?.items ?? []).map((u) => ({ value: u.id, label: `${u.code} · ${u.folio} · ${u.work_name}` }))} />
           <div className="grid grid-cols-2 gap-2">
             <Button type="button" size="sm" variant={modo === 'piezas' ? 'default' : 'outline'} onClick={() => setModo('piezas')}>Por piezas</Button>
@@ -131,7 +131,7 @@ function AtribuirSheet({ unidad, onOpenChange }) {
             placeholder={modo === 'piezas' ? '1' : '0.25'} data-testid="inv-ua-valor"
             hint={modo === 'piezas' ? 'El servidor calcula la fracción = piezas ÷ rendimiento (4 decimales).' : 'Fracción directa de la unidad física.'} />
           <div className="grid grid-cols-2 gap-3">
-            <CampoSelect label="Estación" value={station} onChange={setStation} ninguno="Estación actual de la UP" options={(cat?.estaciones ?? []).map((s) => ({ value: s.id, label: s.label }))} />
+            <CampoSelect label="Estación" value={station} onChange={setStation} ninguno="Estación actual del trabajo" options={(cat?.estaciones ?? []).map((s) => ({ value: s.id, label: s.label }))} />
             <CampoSelect label="Responsable" value={staff} onChange={setStaff} ninguno="Sin responsable" options={(cat?.personal ?? []).map((p) => ({ value: p.id, label: p.name }))} />
           </div>
           <CampoNota value={nota} onChange={setNota} placeholder="Observaciones…" />
@@ -228,7 +228,7 @@ const UnidadesRendimiento = ({ onSelectLot }) => {
           </SelectContent>
         </Select>
         {hasFilters && (
-          <Button variant="ghost" size="sm" className="h-8 gap-1.5 px-2 text-xs text-muted-foreground" onClick={clear}><RotateCcw className="h-3 w-3" /> Limpiar</Button>
+          <Button variant="ghost" size="sm" className="h-8 gap-1.5 px-2 text-xs text-muted-foreground" onClick={clear}><RotateCcw className="h-3 w-3" /> Quitar filtros</Button>
         )}
         <Button size="sm" className="h-8 gap-1.5" disabled={!permisos.consumir} onClick={() => setAbrir(true)} data-testid="inv-ua-abrir">
           {permisos.consumir ? <Plus className="h-3.5 w-3.5" /> : <Lock className="h-3.5 w-3.5" />} Abrir unidad
@@ -238,7 +238,7 @@ const UnidadesRendimiento = ({ onSelectLot }) => {
       <div className="flex shrink-0 items-start gap-2 border-b bg-muted/20 px-4 py-2 sm:px-5">
         <Gauge className="mt-0.5 h-3.5 w-3.5 shrink-0 text-muted-foreground" />
         <p className="text-[11px] text-muted-foreground">
-          Unidades <b>físicas</b> abiertas que se consumen por fracción (p. ej. un disco). Cada atribución es un consumo de la UP con su lote; al cerrar, el remanente se registra como merma. <b>No se suman dimensiones incompatibles</b>: cada unidad se reporta en su propia unidad física. El rendimiento es una <b>estimación</b> del catálogo y lo atribuido se calcula por piezas: ninguno es una medición física. El remanente contable (1 − atribuido) no indica cuánto del disco es realmente aprovechable; eso solo lo establece una revisión física.
+          Unidades <b>físicas</b> abiertas que se consumen por fracción (p. ej. un disco). Cada atribución es un consumo del trabajo con su lote; al cerrar, el remanente se registra como merma. <b>No se suman dimensiones incompatibles</b>: cada unidad se reporta en su propia unidad física. El rendimiento es una <b>estimación</b> del catálogo y lo atribuido se calcula por piezas: ninguno es una medición física. El remanente contable (1 − atribuido) no indica cuánto del disco es realmente aprovechable; eso solo lo establece una revisión física.
         </p>
       </div>
 
@@ -246,8 +246,8 @@ const UnidadesRendimiento = ({ onSelectLot }) => {
         <QueryState query={query}>
           {(d) => (d.items.length === 0 ? (
             <Vacio icon={Gauge} title={hasFilters ? 'Ninguna unidad coincide con los filtros' : 'Sin unidades abiertas'}
-              description="Abre una unidad física (disco, bloque) para atribuir su rendimiento a las unidades de producción."
-              action={hasFilters ? <Button variant="outline" size="sm" className="mt-4 gap-1.5 bg-card" onClick={clear}><RotateCcw className="h-3.5 w-3.5" /> Limpiar filtros</Button> : null} />
+              description="Abre una unidad física (disco, bloque) para atribuir su rendimiento a los trabajos."
+              action={hasFilters ? <Button variant="outline" size="sm" className="mt-4 gap-1.5 bg-card" onClick={clear}><RotateCcw className="h-3.5 w-3.5" /> Quitar filtros</Button> : null} />
           ) : (
             <Table>
               <TableHeader className="sticky top-0 bg-card">
@@ -255,7 +255,7 @@ const UnidadesRendimiento = ({ onSelectLot }) => {
                   <TableHead className="text-xs">Unidad abierta</TableHead>
                   <TableHead className="text-xs">Lote / Almacén</TableHead>
                   <TableHead className="text-xs">Máquina</TableHead>
-                  <TableHead className="text-xs">Atribuciones (UP)</TableHead>
+                  <TableHead className="text-xs">Atribuciones (trabajos)</TableHead>
                   <TableHead className="text-right text-xs">Rendimiento estimado</TableHead>
                   <TableHead className="text-right text-xs">Piezas</TableHead>
                   <TableHead className="text-right text-xs">Atribuido (estimado)</TableHead>
@@ -355,7 +355,7 @@ const UnidadesRendimiento = ({ onSelectLot }) => {
       <div className="flex shrink-0 items-start gap-2 border-t bg-amber-50 px-4 py-2 sm:px-5">
         <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-700" />
         <p className="text-[11px] text-amber-700">
-          El costo atribuido es la fracción consumida por las UP (no la unidad completa), valorada con el método de costeo configurado. El rendimiento no sustituye al cálculo de destajo.
+          El costo atribuido es la fracción consumida por los trabajos (no la unidad completa), valorada con el método de costeo configurado. El rendimiento no sustituye al cálculo de destajo.
         </p>
       </div>
 

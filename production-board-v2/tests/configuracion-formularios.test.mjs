@@ -20,7 +20,7 @@ import { CATALOGO_AVISOS } from '../apps/api/src/avisos-catalogo.js';
 const UUID_A = 'b1b1b1b1-0000-4000-8000-000000000001', UUID_B = 'b1b1b1b1-0000-4000-8000-000000000002';
 const EJEMPLOS = {
   ...CAPTURA_EJEMPLOS,
-  'laboratorio.general': { nombre: 'LAB INOVATECH · ensayo sintético', razon_social: null, rfc: null },
+  'laboratorio.general': { nombre: 'Mancilla InovvaTech · ensayo sintético', razon_social: null, rfc: null },
   'laboratorio.operacion': { moneda: 'MXN', dia_inicio_semana: 'lunes' },
   'ordenes.folio': { prefijo: 'OT-', relleno: 4 },
   'identidad.marca': { color_primario: '#1a73e8', color_secundario: '#0f4c81', fuente: 'inter' },
@@ -290,7 +290,8 @@ test('visibilidad: cada perfil ve solo las categorías y secciones que puede lee
   assert.ok(fin.secciones('inventarios').includes('inventario.costeo'), 'Finanzas ve el costeo (finanzas.leer)');
   for (const oculta of ['usuarios', 'laboratorio', 'seguridad', 'calidad']) assert.ok(!fin.ids.includes(oculta), `finanzas no ve ${oculta}`);
   assert.deepEqual(fin.secciones('estaciones'), ['produccion.costos'], 'de Producción solo los costos de referencia');
-  assert.ok(!fin.secciones('finanzas').some((x) => x === 'cobranza' || x === 'facturacion'), 'las secciones «pendientes» solo con configuracion.leer');
+  // SPEC-CONFIGURACION RC-13: se retiraron las secciones sin función («Alertas de cartera», «Facturación», «Acciones peligrosas»).
+  assert.ok(!CATEGORIAS.some((c) => c.sections.some((x) => x.kind === 'pendiente')), 'sin secciones «pendientes» en ninguna categoría');
 
   const alm = vistaDe('almacen');
   assert.ok(alm.secciones('inventarios').includes('almacenes') && alm.secciones('inventarios').includes('inventario.compras'));

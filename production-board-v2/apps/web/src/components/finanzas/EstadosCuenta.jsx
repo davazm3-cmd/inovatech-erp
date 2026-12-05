@@ -34,7 +34,7 @@ function imprimir(e) {
 table{border-collapse:collapse;width:100%}th,td{border-bottom:1px solid #ddd;padding:4px 6px;text-align:left;vertical-align:top}th{background:#f4f4f5}
 .n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}.res td{border:1px solid #ddd}.nota{color:#555;font-size:11px;margin-top:16px}</style></head><body>
 <h1>Estado de cuenta</h1><p><strong>${esc(e.cliente.name)}</strong>${e.cliente.code ? ` · ${esc(e.cliente.code)}` : ''}${e.cliente.legal_name ? `<br>${esc(e.cliente.legal_name)}` : ''}</p>
-<p>Periodo: ${esc(e.periodo.desde || 'desde el inicio')} a ${esc(e.periodo.hasta)} · emitido ${esc(e.hoy)} (fecha del laboratorio)</p>
+<p>Periodo: ${esc(e.periodo.desde || 'desde el inicio')} a ${esc(e.periodo.hasta)} · emitido ${esc(e.hoy)}</p>
 <table class="res"><tr><th>Saldo inicial</th><th>Cargos</th><th>Notas de crédito</th><th>Pagos netos</th><th>Saldo final</th></tr>
 <tr><td class="n">${esc(money(e.saldo_inicial))}</td><td class="n">${esc(money(e.cargosTotal))}</td><td class="n">${esc(money(e.notas_credito))}</td><td class="n">${esc(money(e.pagosNetos))}</td><td class="n"><strong>${esc(money(e.saldo_final))}</strong></td></tr></table>
 <h2>Movimientos</h2><table><tr><th>Fecha</th><th>Tipo</th><th>Folio</th><th>Concepto</th><th class="n">Importe</th><th class="n">Saldo</th></tr>${filas || '<tr><td colspan="6">Sin movimientos en el periodo.</td></tr>'}</table>
@@ -91,10 +91,12 @@ const EstadosCuenta = ({ foco }) => {
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="flex shrink-0 flex-wrap items-center gap-2 border-b bg-card px-4 py-2.5 sm:px-5">
+        <span className="text-[11px] text-muted-foreground">Cliente:</span>
         <Select value={selected} onValueChange={setSelected}>
           <SelectTrigger className="h-8 w-[280px] text-xs" aria-label="Cliente del estado de cuenta"><SelectValue placeholder={cuentas.loading ? 'Cargando clientes…' : 'Selecciona el cliente'} /></SelectTrigger>
           <SelectContent>{opciones.map((c) => <SelectItem key={c.customer_id} value={c.customer_id}>{c.code ? `${c.code} · ` : ''}{c.name}</SelectItem>)}</SelectContent>
         </Select>
+        <span className="text-[11px] text-muted-foreground">Periodo:</span>
         <Select value={periodo} onValueChange={setPeriodo}>
           <SelectTrigger className="h-8 w-[170px] text-xs" aria-label="Periodo"><SelectValue /></SelectTrigger>
           <SelectContent>{PERIODOS.map(([v, l]) => <SelectItem key={v} value={v}>{l}</SelectItem>)}</SelectContent>
@@ -109,7 +111,7 @@ const EstadosCuenta = ({ foco }) => {
           <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
           <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Filtrar movimientos por folio o concepto…" className="h-8 pl-8 text-xs" aria-label="Filtrar movimientos" />
         </div>
-        {(search || periodo !== 'todo') && <Button variant="ghost" size="sm" className="h-8 gap-1.5 px-2 text-xs text-muted-foreground" onClick={clear}><RotateCcw className="h-3 w-3" /> Limpiar</Button>}
+        {(search || periodo !== 'todo') && <Button variant="ghost" size="sm" className="h-8 gap-1.5 px-2 text-xs text-muted-foreground" onClick={clear}><RotateCcw className="h-3 w-3" /> Quitar filtros</Button>}
         <Button variant="outline" size="sm" className="h-8 gap-1.5 bg-card" disabled={!estado.data} onClick={() => {
           const e = estado.data;
           imprimir({ ...e, cargosTotal: deCentavos((aCentavos(e.cargos) ?? 0) + (aCentavos(e.notas_cargo) ?? 0)), pagosNetos: deCentavos((aCentavos(e.pagos) ?? 0) + (aCentavos(e.reversos) ?? 0)) });
@@ -183,7 +185,7 @@ const EstadosCuenta = ({ foco }) => {
                       A hoy ({e.hoy}): por cobrar {money(e.a_hoy.saldo_por_cobrar)} · vencido {money(e.a_hoy.vencido)}{Number(e.a_hoy.por_decidir) > 0 ? ` · orden cancelada · por decidir ${money(e.a_hoy.por_decidir)} (aparte)` : ''} · anticipos sin aplicar {money(e.a_hoy.anticipos)}
                     </span>
                     <span className={cn('flex items-center gap-1 text-[11px]', e.cuadra ? 'text-emerald-700' : 'text-red-700')}>
-                      <CheckCircle2 className="h-3.5 w-3.5" /> {e.cuadra ? 'Cuadra: saldo inicial + movimientos = saldo final' : 'No cuadra: revisar'}
+                      <CheckCircle2 className="h-3.5 w-3.5" /> {e.cuadra ? 'El estado de cuenta cuadra' : 'El estado de cuenta no cuadra: revisar'}
                     </span>
                   </div>
                 </div>

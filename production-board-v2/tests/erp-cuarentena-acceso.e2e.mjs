@@ -49,10 +49,12 @@ test('Inventarios ofrece «Cuarentena de eventos» a quien resuelve y no a quien
     await credenciales(page, usuario);
     await page.waitForSelector('[data-testid="aviso-entorno"]', {timeout: 30000});
     await abrirModulo(page, 'Inventarios');
-    await page.getByTestId('inv-perfil').waitFor();
+    await page.getByTestId('barra-pestanas-inventarios').waitFor();
     const enlace = page.getByTestId('inv-cuarentena-eventos');
     assert.equal(await enlace.count(), ve ? 1 : 0, usuario);
     if (ve) {
+      // El acceso vive al final del menú «Más» de la barra.
+      await page.getByTestId('inventarios-mas').click();
       await enlace.click();
       await page.waitForURL(u => new URL(u).pathname === '/inventario/cuarentena');
     }

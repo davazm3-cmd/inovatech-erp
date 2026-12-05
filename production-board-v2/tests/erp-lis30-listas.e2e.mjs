@@ -11,7 +11,7 @@ import pg from 'pg';
 import {chromium} from 'playwright';
 import {owner, nuevaApp, cliente, sesion, capturarOrden, aprobarOrden} from '../apps/api/test-erp/helpers.js';
 
-import {abrirModulo} from './_modulos.mjs';
+import {abrirModulo, abrirVistaInventarios} from './_modulos.mjs';
 const env = process.env;
 const DB = env.ERP_DB_NAME || '';
 if (!/^innovatech_erp_local_test_[a-z0-9_]{1,40}$/.test(DB)) {
@@ -87,13 +87,13 @@ test('las cuatro listas dicen la edad de su foto; la estación no', async () => 
     assert.match(await edad(pagTablero), EDAD);
 
     await abrirModulo(page, 'Inventarios');
-    await page.getByTestId('inv-tab-consumo-pu').click();
+    await abrirVistaInventarios(page, 'consumo-pu');
     const pagConsumo = page.getByLabel('Paginación', {exact: true});
     await pagConsumo.getByText(/registros · Página 1/).waitFor();
     await pagConsumo.getByTestId('actualizado-hace').waitFor();
     assert.match(await edad(pagConsumo), EDAD);
 
-    await page.getByTestId('inv-tab-diferencias').click();
+    await abrirVistaInventarios(page, 'diferencias');
     await page.getByTestId('dif-filtro-por_cerrar').click();
     await page.getByTestId('dif-csv').waitFor();
     await page.getByTestId('actualizado-hace').waitFor();
@@ -121,7 +121,7 @@ test('Diferencias: si otra sesión cambió el pendiente, aceptar da el aviso, re
 
     // Coordinación abre la línea y prepara la aceptación del menor consumo (pendiente 1 g).
     await abrirModulo(coord.page, 'Inventarios');
-    await coord.page.getByTestId('inv-tab-diferencias').click();
+    await abrirVistaInventarios(coord.page, 'diferencias');
     await coord.page.getByTestId('dif-filtro-por_cerrar').click();
     await coord.page.locator('[data-testid="dif-fila"][data-linea="OT-0013|SKU-PORC-OPACA"]').click();
     await coord.page.getByTestId('dif-detalle').waitFor();
@@ -157,7 +157,7 @@ test('Consumo UP: si otra sesión retuvo el lote, registrar da el aviso, relee l
   const admin = await login('admin-lab');
   try {
     await abrirModulo(tec.page, 'Inventarios');
-    await tec.page.getByTestId('inv-tab-consumo-pu').click();
+    await abrirVistaInventarios(tec.page, 'consumo-pu');
     await tec.page.getByTestId('inv-consumo-abrir').click();
     await elegir(tec.page, tec.page.getByTestId('inv-consumo-up'), new RegExp(`^${up.code} · OT-0013`));
     await tec.page.getByTestId('inv-consumo-material-SKU-COCR').waitFor();
@@ -212,7 +212,8 @@ test('Tablero de producción: tras regresar una UP, su tarjeta cambia de columna
     await page.getByRole('menuitem', {name: /Regresar a estación/}).click();
     await page.locator('#ret-station').click(); await page.getByRole('option').first().click();
     await page.locator('#ret-type').click(); await page.getByRole('option', {name: 'Retrabajo'}).click();
-    await page.locator('#ret-cause').click(); await page.getByRole('option', {name: 'Error de diseño'}).click();
+    // D-C6 (2026-12-04): la causa sale del catálogo `causas_retorno`; se elige la primera que ofrece la lista.
+    await page.locator('#ret-cause').click(); await page.getByRole('option').first().click();
     await page.getByRole('button', {name: 'Confirmar regreso'}).click();
     await page.waitForSelector(`text=${u.code} regresada`);
     const [destino] = await q('SELECT s.code,s.label FROM production_units pu JOIN stations s ON s.id=pu.station_id WHERE pu.id=$1', [u.id]);
@@ -241,7 +242,7 @@ test('Consumo UP: lo que entra sin pasar por esta API (otra réplica, un guion) 
     const n = salidas.length;
     await page.goto(`${BASE}/`);
     await abrirModulo(page, 'Inventarios');
-    await page.getByTestId('inv-tab-consumo-pu').click();
+    await abrirVistaInventarios(page, 'consumo-pu');
     const texto = await pager.getByText(/registros · Página 1/).innerText();
     assert.ok(salidas.length > n, 'cada lectura pide su corte a la API');
     return {total: Number(texto.match(/^(\d+) registros/)[1]), salida: salidas[n]};

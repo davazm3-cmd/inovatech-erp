@@ -277,7 +277,7 @@ const ProduccionPage = ({
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <Helmet>
-        <title>Producción · LABDEN 2.0</title>
+        <title>Producción · Mancilla InovvaTech</title>
         <meta
           name="description"
           content="Producción: tablero de flujo de las unidades de producción, capacidad y cuellos de botella, riesgo de entrega y calidad; analítica de flujo, trazabilidad de materiales, destajo, rutas e historial."

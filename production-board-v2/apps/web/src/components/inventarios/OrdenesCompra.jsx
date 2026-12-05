@@ -463,7 +463,7 @@ export default function OrdenesCompra({ abrirId, onAbierto }) {
             {Object.entries(PO_STATUS).map(([k, v]) => <SelectItem key={k} value={k}>{v.label}</SelectItem>)}
           </SelectContent>
         </Select>
-        {hasFilters && <Button variant="ghost" size="sm" className="h-8 gap-1.5 px-2 text-xs text-muted-foreground" onClick={clear}><RotateCcw className="h-3 w-3" /> Limpiar</Button>}
+        {hasFilters && <Button variant="ghost" size="sm" className="h-8 gap-1.5 px-2 text-xs text-muted-foreground" onClick={clear}><RotateCcw className="h-3 w-3" /> Quitar filtros</Button>}
         {permisos.comprar && <Button size="sm" className="h-8 gap-1.5" onClick={() => setNueva(true)} data-testid="inv-oc-nueva"><Plus className="h-3.5 w-3.5" /> OC directa</Button>}
       </div>
       <QueryState query={lista}>

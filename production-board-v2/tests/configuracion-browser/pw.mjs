@@ -52,6 +52,19 @@ export function sql(query) {
 export async function irA(page, categoria) {
   await page.getByRole('complementary').filter({ has: page.getByPlaceholder('Buscar configuración…') }).getByRole('button', { name: categoria, exact: true }).click();
 }
+// Panel lateral de Configuración (SPEC-CONFIGURACION RC-02): los bloques son plegables (`section[data-testid]` con un
+// `button[aria-expanded]`) y su contenido solo se monta abierto. Abre el bloque si está cerrado y devuelve la sección.
+export async function abrirPlegable(page, testId) {
+  const sec = page.getByTestId(testId);
+  await sec.waitFor();
+  if ((await sec.getAttribute('data-abierto')) === 'no') await sec.locator(':scope > button').click();
+  await page.waitForFunction((id) => document.querySelector(`[data-testid="${id}"]`)?.getAttribute('data-abierto') === 'si', testId);
+  return sec;
+}
+// Etiquetas de las categorías del menú (`nav` de la página, debajo del buscador), en el orden en que se muestran.
+export const etiquetasMenu = (page) => page.getByRole('navigation', { name: 'Categorías de configuración' }).getByRole('button').allInnerTexts();
+// SPEC-CONFIGURACION D-C3 / RC-11: orden alfabético en español.
+export const alfabetico = (lista) => [...lista].sort((a, b) => a.localeCompare(b, 'es'));
 export const shot = (page, nombre) => page.screenshot({ path: `${DIR}/${nombre}.png`, fullPage: false });
 
 // Cuenta de solo lectura sintética (respuesta 42, 2026-10-22): Dirección ya trae los permisos de Administración, así que la

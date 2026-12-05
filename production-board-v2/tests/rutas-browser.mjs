@@ -408,22 +408,26 @@ try {
 
   // ── 1b. Administración del laboratorio (todos los permisos de la semilla, incluido produccion.configurar) ──
   const {context: ctxA, page: pa, errores: erroresA} = await entrar('admin-lab');
+  // Sedes apagadas: la estación tiene una sede asignada por SQL (con la revisión sumada, como exige el trigger) y la edición
+  // por la interfaz, que ya no muestra el campo, no debe borrarla.
+  await q(`UPDATE stations SET site_id=(SELECT id FROM sites WHERE laboratory_id=$1 AND code='centro'), revision=revision+1
+    WHERE laboratory_id=$1 AND id=$2`, [lab, est.id]);
   await abrirRutas(pa);
   await irAEstaciones(pa);
   await accionEstacion(pa, nombreEst, 'Editar…');
   const dlgA = pa.getByRole('dialog');
   await dlgA.getByLabel('Descripción (opcional)').fill('Editada por administración (prueba)');
-  const sedeCentro = (await q("SELECT id FROM sites WHERE laboratory_id=$1 AND code='centro'", [lab]))[0].id;
-  await dlgA.getByLabel('Sede').selectOption(sedeCentro);
+  // Sedes apagadas (SEDES_ACTIVAS=false): el diálogo ya no ofrece la sede.
+  assert.equal(await dlgA.getByLabel('Sede').count(), 0, 'el diálogo de estación no muestra la sede');
   await dlgA.getByRole('button', {name: 'Guardar estación'}).click();
   await toast(pa, 'Estación actualizada');
   const porAdmin = (await q(`SELECT s.description,si.code AS sede FROM stations s LEFT JOIN sites si ON (si.laboratory_id,si.id)=(s.laboratory_id,s.site_id)
     WHERE s.laboratory_id=$1 AND s.id=$2`, [lab, est.id]))[0];
-  assert.deepEqual(porAdmin, {description: 'Editada por administración (prueba)', sede: 'centro'});
+  assert.deepEqual(porAdmin, {description: 'Editada por administración (prueba)', sede: 'centro'}, 'editar otro campo conserva la sede oculta');
   const auditoria = (await q("SELECT u.display_name FROM audit_entries a JOIN users u ON (u.laboratory_id,u.id)=(a.laboratory_id,a.actor_id) WHERE a.laboratory_id=$1 AND a.entity_id=$2 ORDER BY a.occurred_at DESC LIMIT 1", [lab, est.id]))[0];
   assert.match(auditoria.display_name, /Admin/);
   assert.deepEqual(erroresA, []);
-  paso('admin-lab: edita descripción y sede de la estación → stations y audit_entries (actor administración) confirmados');
+  paso('admin-lab: edita descripción de la estación (sin campo de sede; la sede asignada se conserva) → stations y audit_entries (actor administración) confirmados');
   await ctxA.close();
 
   // ── 2. Técnico (solo produccion.leer) ───────────────────────────────────────────────────────────

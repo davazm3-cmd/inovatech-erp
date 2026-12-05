@@ -27,7 +27,7 @@ const ESTADO_CLIENTE = { activo: 'Activo', prospecto: 'Prospecto', suspendido: '
 const HOJAS = {
   cartera_vencida: {
     titulo: 'Cartera vencida',
-    descripcion: 'Cargos con saldo vencido según días desde el vencimiento. BI solo observa: la cobranza se gestiona en Finanzas.',
+    descripcion: 'Cargos con saldo vencido según días desde el vencimiento. La cobranza se gestiona en Finanzas.',
     // AUD-65: «Ir a Finanzas» abre el Resumen (la entrada de Finanzas para quien la consulta) y solo a quien puede abrirlo: con la
     // economía de órdenes y «Pagos y costos», sin finanzas.leer, caería en Nómina productiva y no en la cobranza.
     modulo: 'finanzas', moduloKey: 'resumen', moduloLabel: 'Finanzas', rangos: 'Antigüedad de mora',
@@ -56,7 +56,7 @@ const HOJAS = {
   },
   clientes_nuevos: {
     titulo: 'Clientes nuevos este mes',
-    descripcion: 'Clientes cuya primera orden es de este mes. Cliente nuevo ≠ cliente inactivo; el seguimiento lo define el área comercial.',
+    descripcion: 'Clientes cuya primera orden es de este mes. Que un cliente sea nuevo no significa que esté inactivo; el seguimiento lo define el área comercial.',
     modulo: 'dentistas', moduloLabel: 'Dentistas',
     columnas: [
       { id: 'cliente', etiqueta: 'Cliente', render: (r) => <><p className="font-medium">{r.cliente}</p><p className="text-[10px] text-muted-foreground">{TIPO_CLIENTE[r.tipo_cliente]}</p></> },
@@ -76,7 +76,7 @@ const HOJAS = {
       { id: 'prioridad', etiqueta: 'Prioridad', render: (r) => r.prioridad },
       { id: 'compromiso', etiqueta: 'Compromiso', render: (r) => fechaCorta(r.compromiso) },
       { id: 'dias_atraso', etiqueta: etiquetaDiasAtraso(false), etiquetaHabiles: etiquetaDiasAtraso(true), num: true, render: (r) => r.dias_atraso },
-      { id: 'up_pendientes', etiqueta: 'UP pendientes', num: true, render: (r) => r.up_pendientes },
+      { id: 'up_pendientes', etiqueta: 'Trabajos pendientes', num: true, render: (r) => r.up_pendientes },
       { id: 'estaciones', etiqueta: 'Estaciones', render: (r) => r.estaciones || '—' },
     ],
   },
@@ -90,13 +90,13 @@ const HOJAS = {
       { id: 'prioridad', etiqueta: 'Prioridad', render: (r) => r.prioridad },
       { id: 'compromiso', etiqueta: 'Compromiso', render: (r) => fechaCorta(r.compromiso) },
       { id: 'dias_restantes', etiqueta: 'Días restantes', num: true, render: (r) => r.dias_restantes },
-      { id: 'up_pendientes', etiqueta: 'UP pendientes', num: true, render: (r) => r.up_pendientes },
+      { id: 'up_pendientes', etiqueta: 'Trabajos pendientes', num: true, render: (r) => r.up_pendientes },
       { id: 'estaciones', etiqueta: 'Estaciones', render: (r) => r.estaciones || '—' },
     ],
   },
   ordenes_revision_vieja: {
     titulo: 'Pedidos en revisión sin aceptar',
-    descripcion: 'Pedidos enviados que siguen en revisión con más días que el umbral en Configuración → Captura de órdenes. Se aceptan o rechazan en Órdenes.',
+    descripcion: 'Pedidos enviados que siguen en revisión con más días que el límite definido en Configuración. Se aceptan o rechazan en Órdenes.',
     modulo: 'ordenes', moduloLabel: 'Órdenes',
     columnas: [
       { id: 'folio', etiqueta: 'Orden', render: (r) => <span className="font-mono text-[11px]">{r.folio}</span> },
@@ -120,7 +120,7 @@ const HOJAS = {
   // Fase 2: alertas que calculan Equipos e Inventarios (BI las lee de su API y las clasifica por su origen).
   equipos_falla: {
     titulo: 'Equipos con falla abierta o bloqueados',
-    descripcion: 'Fallas e incidencias abiertas y bloqueos vigentes según Equipos. Según el ajuste de cada estación, el bloqueo detiene la entrada de piezas (un supervisor puede forzar) o solo avisa; se gestiona en Equipos.',
+    descripcion: 'Fallas e incidencias abiertas y bloqueos vigentes según Equipos. Un bloqueo puede detener la entrada de piezas o solo avisar; se gestiona en Equipos.',
     modulo: 'equipos', moduloKey: 'atender', moduloLabel: 'Equipos',
     columnas: [
       { id: 'equipo', etiqueta: 'Equipo', render: (r) => <><p className="font-medium">{r.nombre}</p><p className="font-mono text-[10px] text-muted-foreground">{r.equipo}</p></> },
@@ -132,7 +132,7 @@ const HOJAS = {
   },
   mantenimiento_vencido: {
     titulo: 'Mantenimiento de equipos vencido',
-    descripcion: 'Planes vencidos por calendario o por uso al 100 % de su umbral, según Equipos. Se programan y cierran en Equipos.',
+    descripcion: 'Planes vencidos por calendario o por uso al 100 % de su límite, según Equipos. Se programan y cierran en Equipos.',
     modulo: 'equipos', moduloKey: 'mantenimiento', moduloLabel: 'Equipos',
     columnas: [
       { id: 'equipo', etiqueta: 'Equipo', render: (r) => <><p className="font-medium">{r.nombre}</p><p className="font-mono text-[10px] text-muted-foreground">{r.equipo}</p></> },
@@ -211,7 +211,7 @@ const AlertaSheet = ({ alerta, open, onOpenChange, onNavigateModule }) => {
         )}
 
         {q.loading && !data ? <LoadingState label="Leyendo registros…" />
-          : q.error ? (q.error.status === 403 ? <RestrictedState description={hoja.modulo === 'finanzas' ? 'Este detalle es información económica.' : `Este detalle requiere permiso de lectura de ${hoja.moduloLabel}.`} />
+          : q.error ? (q.error.status === 403 ? <RestrictedState description={hoja.modulo === 'finanzas' ? 'Este detalle es información económica.' : `Tu sesión no puede ver este detalle de ${hoja.moduloLabel}.`} />
             : <ErrorState description={describeError(q.error)} onRetry={q.reload} />)
             : detalle ? (
               <div className="flex flex-1 flex-col overflow-y-auto">
@@ -230,7 +230,7 @@ const AlertaSheet = ({ alerta, open, onOpenChange, onNavigateModule }) => {
                   </div>
                   <div className="rounded-xl border border-primary/20 bg-primary/5 p-3">
                     <p className="text-[10px] font-semibold uppercase tracking-wide text-primary">Gestión en {hoja.moduloLabel}</p>
-                    <p className="mt-1 text-[12px] leading-relaxed text-foreground">BI solo observa: la acción se registra en el módulo {hoja.moduloLabel}.</p>
+                    <p className="mt-1 text-[12px] leading-relaxed text-foreground">Aquí solo se consulta: la acción se registra en {hoja.moduloLabel}.</p>
                     {/* AUD-54 y AUD-65: «Ir a …» solo si la sesión puede abrir ese módulo y su pestaña (p. ej. Inventarios › Reservas). */}
                     {onNavigateModule && puedeAbrir(hoja.modulo, hoja.moduloKey, can) && (
                       <button type="button" onClick={() => { onOpenChange(false); onNavigateModule(hoja.modulo, hoja.moduloKey); }}
@@ -289,7 +289,7 @@ const Hoy = ({ onDrilldown, onNavigateModule }) => {
           </Section>
 
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-            <Section title="Necesita atención" description="Lo que requiere acción hoy: órdenes vencidas o por vencer, pedidos sin aceptar, material, cartera y equipos · reglas de Inteligencia" className="lg:col-span-2">
+            <Section title="Necesita atención" description="Lo que requiere acción hoy: órdenes vencidas o por vencer, pedidos sin aceptar, material, cartera y equipos" className="lg:col-span-2">
               {!data.alertas.configurada ? (
                 <AvisoSinDatos>Las reglas de alerta no están configuradas (Configuración → Inteligencia de negocios). No se muestran alertas supuestas.</AvisoSinDatos>
               ) : (
@@ -323,7 +323,7 @@ const Hoy = ({ onDrilldown, onNavigateModule }) => {
                     <div key={p.id} className="flex items-center justify-between gap-3 p-3 text-left opacity-80" data-alerta-no-disponible={p.id}>
                       <div className="flex min-w-0 items-center gap-3">
                         <span className="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[10px] font-medium text-amber-700"><AlertTriangle className="h-3 w-3" />
-                          {p.estado === 'restringido' ? 'Sin permiso' : p.estado === 'configuracion_pendiente' ? 'Configuración pendiente' : 'Sin lectura'}</span>
+                          {p.estado === 'restringido' ? 'Tu sesión no puede verlo' : p.estado === 'configuracion_pendiente' ? 'Configuración pendiente' : 'Sin lectura'}</span>
                         <div className="min-w-0">
                           <p className="truncate text-[13px] font-medium text-foreground">{p.titulo}</p>
                           <p className="text-[11px] text-muted-foreground">{p.estado === 'restringido' ? 'Tu perfil no puede leer el módulo que calcula esta alerta.' : p.detalle || 'El módulo fuente no respondió.'}</p>
@@ -351,9 +351,9 @@ const Hoy = ({ onDrilldown, onNavigateModule }) => {
             </Section>
           </div>
 
-          <Section title="Observaciones derivadas" description={`Indicadores fuera de su meta configurada · ${periodoTexto(data.observaciones_periodo)} · no son decisiones automáticas`}>
+          <Section title="Para tomar en cuenta" description={`Indicadores fuera de su meta · ${periodoTexto(data.observaciones_periodo)}`}>
             {!data.observaciones.configuradas ? (
-              <AvisoSinDatos>Sin metas configuradas: defínelas en Estrategias → Metas de indicadores para generar observaciones.</AvisoSinDatos>
+              <AvisoSinDatos>Sin metas definidas: ponlas en Metas y estrategias para ver aquí los indicadores fuera de meta.</AvisoSinDatos>
             ) : !data.observaciones.items.length ? (
               <AvisoSinDatos>Los {data.observaciones.evaluadas} indicador(es) con meta y datos en el periodo la cumplen.</AvisoSinDatos>
             ) : (

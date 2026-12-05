@@ -3,7 +3,7 @@
 // cada usuario vuelve a sus roles de fábrica:
 //  · AUD-53: quien solo tiene «Pagos y costos» abre en Finanzas › Nómina productiva y la barra conserva su orden (Inventarios
 //    antes que Finanzas). Los demás entran donde entraban: Recepción en la semilla de desarrollo (con «Pagos y costos») por Órdenes; con un
-//    módulo antes de Inventarios (Equipos), por ese módulo; con el permiso de costos sin Nómina, por Inventarios › Compras.
+//    módulo antes de Inventarios (Logística, desde el orden de la barra del 2026-12-03), por ese módulo; con el permiso de costos sin Nómina, por Inventarios › Compras.
 //  · AUD-54: sin inventario.leer no se ofrecen los botones de otros módulos hacia pestañas de Inventarios distintas de Compras.
 //    «Inventarios» en los materiales del detalle de una orden: Recepción en la semilla de desarrollo no lo ve; Almacén y Coordinación sí, y lleva
 //    a Consumo por UP con la orden buscada. «Ver kardex y lotes en Inventarios» del detalle de partida: Logística no; Coordinación
@@ -20,7 +20,7 @@ import {test, before, after} from 'node:test';
 import assert from 'node:assert/strict';
 import pg from 'pg';
 import {chromium} from 'playwright';
-import {abrirModulo, modulosVisibles} from './_modulos.mjs';
+import {abrirModulo, barraInventarios, esperarVistaInventarios, modulosVisibles, barraFinanzas, abrirVistaInteligencia} from './_modulos.mjs';
 
 import {BUSCAR_ORDENES} from './_produccion.mjs';
 const env = process.env;
@@ -75,7 +75,8 @@ const lectura = (page, path) => page.evaluate(async p => {
 }, path);
 const ok = (r, status = 200) => {assert.equal(r.status, status, JSON.stringify(r.body)); return r.body;};
 const modulos = page => modulosVisibles(page);
-const titulo = (page, nombre) => page.getByRole('heading', {name: nombre, exact: true, level: 1});
+// Finanzas ya no tiene renglón de título (SPEC-FINANZAS RF-03): su barra de vistas es la señal de que el módulo está abierto.
+const titulo = (page, nombre) => nombre === 'Finanzas' ? barraFinanzas(page) : page.getByRole('heading', {name: nombre, exact: true, level: 1});
 
 // ── Roles con los comandos reales de Administración ─────────────────────────────────────────────────────────────────
 const rolId = async label => (await q('SELECT id FROM roles WHERE laboratory_id=$1 AND label=$2', [LAB, label]))[0]?.id ?? null;
@@ -143,10 +144,11 @@ test('AUD-53 · quien solo tiene «Pagos y costos» abre en Finanzas › Nómina
     await pc.page.getByRole('heading', {name: 'Nómina productiva'}).waitFor({timeout: 15000});
     assert.equal(await pc.page.getByRole('tab', {name: /Nómina productiva/}).getAttribute('aria-selected'), 'true');
     assert.equal(await titulo(pc.page, 'Inventarios').count(), 0, 'no entra por Inventarios › Compras');
-    // Inventarios sigue en la barra con solo Compras (AUD-21).
+    // Inventarios sigue en la barra con Compras (AUD-21) y, desde SPEC-FINANZAS D-F5, «Valor y reportes» (la valuación salió de Finanzas).
     await abrirModulo(pc.page, 'Inventarios');
     await pc.page.getByTestId('inv-tab-compras').waitFor();
-    assert.deepEqual(await pc.page.locator('[data-testid^="inv-tab-"]').evaluateAll(t => t.map(x => x.dataset.testid)), ['inv-tab-compras']);
+    assert.deepEqual(await barraInventarios(pc.page).locator('[data-testid^="inv-tab-"]').evaluateAll(t => t.map(x => x.dataset.testid)), ['inv-tab-compras', 'inv-tab-reportes']);
+    assert.equal(await pc.page.getByTestId('inv-perfil').count(), 0, 'sin la franja de perfil (AUD-76: la SPEC de Inventarios la retiró)');
     assert.deepEqual(pc.rechazos, [], 'ninguna lectura rechazada');
     assert.deepEqual(pc.errores, []);
     await pc.context.close();
@@ -160,12 +162,13 @@ test('AUD-53 · quien solo tiene «Pagos y costos» abre en Finanzas › Nómina
     assert.deepEqual(rec.errores, []);
     await rec.context.close();
 
-    // 3. «Pagos y costos» con un módulo antes de Inventarios (Equipos): entra por Equipos, el primero de su barra.
-    await rolPropio(adm, 'Lee equipos · SINTÉTICO', ['equipos.leer']);
-    await fijarRoles(adm, RECEPCION, [PAGOS_Y_COSTOS, 'Lee equipos · SINTÉTICO']);
+    // 3. «Pagos y costos» con un módulo antes de Inventarios (Logística; orden de la barra de David, 2026-12-03): entra por
+    //    Logística, el primero de su barra.
+    await rolPropio(adm, 'Lee logística · SINTÉTICO', ['logistica.leer']);
+    await fijarRoles(adm, RECEPCION, [PAGOS_Y_COSTOS, 'Lee logística · SINTÉTICO']);
     const eq = await login('recepcion');
-    assert.deepEqual(await modulos(eq.page), ['Equipos', 'Inventarios', 'Finanzas']);
-    await titulo(eq.page, 'Equipos').waitFor({timeout: 15000});
+    assert.deepEqual(await modulos(eq.page), ['Logística', 'Inventarios', 'Finanzas']);
+    await titulo(eq.page, 'Logística').waitFor({timeout: 15000});
     assert.equal(await titulo(eq.page, 'Finanzas').count(), 0);
     assert.deepEqual(eq.errores, []);
     await eq.context.close();
@@ -174,10 +177,11 @@ test('AUD-53 · quien solo tiene «Pagos y costos» abre en Finanzas › Nómina
     await rolPropio(adm, 'Solo costos · SINTÉTICO', ['inventario.costos']);
     await fijarRoles(adm, RECEPCION, ['Solo costos · SINTÉTICO']);
     const costos = await login('recepcion');
-    assert.deepEqual(await modulos(costos.page), ['Inventarios', 'Finanzas']);
+    // SPEC-FINANZAS D-F5: la valuación salió de Finanzas; con solo el permiso de costos no le queda nada ahí y ya no ve el módulo.
+    assert.deepEqual(await modulos(costos.page), ['Inventarios']);
     await titulo(costos.page, 'Inventarios').waitFor({timeout: 15000});
     await costos.page.getByTestId('inv-tab-compras').waitFor();
-    assert.equal(await costos.page.getByTestId('inv-tab-compras').getAttribute('aria-selected'), 'true');
+    assert.equal(await costos.page.getByTestId('inv-tab-compras').getAttribute('aria-current'), 'page');
     assert.deepEqual(costos.errores, []);
     await costos.context.close();
   } finally {
@@ -212,8 +216,8 @@ test('AUD-54 · «Inventarios» de los materiales de una orden y «Ver kardex y 
   const detalle = await materialesDeOrden(alm.page, orden.folio);
   // El botón «Inventarios» de los materiales del detalle de la orden (no el módulo de la barra).
   await detalle.getByRole('button', {name: 'Inventarios', exact: true}).click();
-  await alm.page.waitForFunction(() => document.querySelector('[data-testid="inv-tab-consumo-pu"]')?.getAttribute('aria-selected') === 'true', null, {timeout: 15000});
-  const busqueda = alm.page.getByPlaceholder('Buscar UP, orden o trabajo…');
+  await esperarVistaInventarios(alm.page, 'consumo-pu');
+  const busqueda = alm.page.getByPlaceholder('Buscar orden o trabajo…');
   await busqueda.waitFor({timeout: 15000});
   assert.equal(await busqueda.inputValue(), orden.folio);
   assert.deepEqual(alm.errores, []);
@@ -233,21 +237,24 @@ test('AUD-54 · «Inventarios» de los materiales de una orden y «Ver kardex y 
   await coord.context.close();
 });
 
-test('AUD-54 y AUD-65 · Inteligencia: quien no consulta el inventario no ve los enlaces a Valor, Reorden, Proveedores, Compras ni «Ir a Inventarios»; Coordinación ve los de las pestañas que abre', async () => {
+test('AUD-54 y AUD-65 · Inteligencia: quien no puede abrir Inventarios no ve «Ir a Inventarios» en Áreas ni en la hoja de alertas; Coordinación sí', async () => {
   const [faltantes] = await q(`SELECT count(*)::int AS n FROM stock_reservations sr JOIN order_admin oa ON oa.order_id=sr.order_id
     WHERE sr.status='faltante' AND oa.delivered_at IS NULL`);
   assert.ok(faltantes.n > 0, 'la semilla tiene materiales faltantes (alerta de Inteligencia › Hoy)');
-  const enlaces = ['Ver en Inventarios', 'Ver reorden', 'Ver compras', 'Ver proveedores'];
+  // Los enlaces por sección (Ver reorden, Ver compras...) se retiraron (SPEC-INTELIGENCIA): Áreas › Inventario trae un solo «Ir a Inventarios».
+  const enlaces = ['Ir a Inventarios'];
   const verEnlaces = async page => {
-    await page.getByRole('tab', {name: 'Inventario/Compras'}).click();
-    await page.getByRole('heading', {name: 'Órdenes de compra abiertas'}).waitFor({timeout: 20000});
+    await abrirVistaInteligencia(page, 'areas');
+    const tarjeta = page.locator('[data-area="inventario"]');
+    await tarjeta.waitFor({timeout: 20000});
+    await tarjeta.locator('[data-kpi]').first().waitFor({timeout: 20000});
     const r = {};
-    for (const e of enlaces) r[e] = await page.getByRole('button', {name: e, exact: true}).count();
+    for (const e of enlaces) r[e] = await tarjeta.getByRole('button', {name: e, exact: true}).count();
     return r;
   };
   // Hoy › «Materiales faltantes» › una fila: el recuadro «Gestión en Inventarios» y, si procede, «Ir a Inventarios».
   const irAInventarios = async page => {
-    await page.getByRole('tab', {name: 'Hoy', exact: true}).click();
+    await abrirVistaInteligencia(page, 'hoy');
     await page.locator('[data-alerta-id="materiales_faltantes"]').click();
     const hoja = page.getByRole('dialog').filter({hasText: 'Materiales faltantes'});
     await hoja.locator('table[data-alerta="materiales_faltantes"] tbody tr').first().click();
@@ -262,8 +269,8 @@ test('AUD-54 y AUD-65 · Inteligencia: quien no consulta el inventario no ve los
     const bi = await login('tecnico');
     assert.deepEqual(await modulos(bi.page), ['Inteligencia de Negocios']);
     await titulo(bi.page, 'Inteligencia de Negocios').waitFor({timeout: 15000});
-    // AUD-65: sin Inventarios tampoco «Ver compras» (antes de AUD-65 se mostraba y no llevaba a Compras).
-    assert.deepEqual(await verEnlaces(bi.page), {'Ver en Inventarios': 0, 'Ver reorden': 0, 'Ver compras': 0, 'Ver proveedores': 0});
+    // AUD-65: sin Inventarios, Áreas no ofrece «Ir a Inventarios».
+    assert.deepEqual(await verEnlaces(bi.page), {'Ir a Inventarios': 0});
     const hojaBi = await irAInventarios(bi.page);
     assert.equal(await hojaBi.getByRole('button', {name: /Ir a Inventarios/}).count(), 0);
     assert.deepEqual(bi.errores, []);
@@ -274,10 +281,10 @@ test('AUD-54 y AUD-65 · Inteligencia: quien no consulta el inventario no ve los
     const coord = await login('coordinador');
     await abrirModulo(coord.page, 'Inteligencia de Negocios');
     await titulo(coord.page, 'Inteligencia de Negocios').waitFor({timeout: 15000});
-    assert.deepEqual(await verEnlaces(coord.page), {'Ver en Inventarios': 0, 'Ver reorden': 1, 'Ver compras': 0, 'Ver proveedores': 1});
+    assert.deepEqual(await verEnlaces(coord.page), {'Ir a Inventarios': 1});
     const hoja = await irAInventarios(coord.page);
     await hoja.getByRole('button', {name: /Ir a Inventarios/}).click();
-    await coord.page.waitForFunction(() => document.querySelector('[data-testid="inv-tab-reservas"]')?.getAttribute('aria-selected') === 'true', null, {timeout: 15000});
+    await esperarVistaInventarios(coord.page, 'reservas');
     assert.deepEqual(coord.errores, []);
     await coord.context.close();
   } finally {

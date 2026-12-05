@@ -104,11 +104,11 @@ Fuera de este módulo: `API/modulos/rutas.js` y `API/dominio/rutas.js` son las r
 - LOG-FR-083. Valores de fábrica de ejemplo: la web rotula «(ejemplo)» los valores por defecto de capacidad y franjas solo en desarrollo (`WEB/logistica/Despacho.jsx:46-53`; `Consolidador.jsx:48`; `FlujoLogistico.jsx:53-62`).
 
 ### 4.10 Pantallas y comportamiento web
-- LOG-FR-090. Once pestañas filtradas por permiso con `pestanaVisible` (`LogisticaPage.jsx:24-36,139`); la inicial es «Centro». Sin `logistica.leer` la página dice que el perfil no tiene permiso (`LogisticaPage.jsx:172`).
-- LOG-FR-091. Centro es un kanban de 7 columnas (`WEB/logistica/constantes.js:8-16`).
-- LOG-FR-092. «Evaluar y avisar» (POST `/logistica/alertas/evaluacion`) se apaga sin `operar` o sin umbrales configurados; el código de la pantalla trae el comentario «no hay planificador automático en este entorno» (`WEB/logistica/Alertas.jsx:33-35,95-97`; no se comprobó que se muestre al usuario). Contradice el registro de la tarea (diferencia D-5).
+- LOG-FR-090. Diez vistas filtradas por permiso con `pestanaVisible` (`TABS` de `LogisticaPage.jsx`): Tablero (la inicial), Envíos, Rutas y Entregas en la barra; Recolecciones, Acuses, Almacén de salida, Caja, Cadena de custodia y Alertas en «Más» (`BarraLogistica.jsx`). Las claves anteriores (centro, flujo, consolidador, empaque, despacho, mensajero, recepcion) llevan a su vista nueva (`CLAVES_ANTERIORES` de `lib/navegacion.js`). Sin panel lateral: su resumen se abre con «Resumen» (`ResumenLogistica.jsx`). Rediseño en `docs/specs/SPEC-LOGISTICA.md` (2026-12-03). Quien solo tiene `logistica.mensajero` ve «Mi ruta» (la vista Entregas).
+- LOG-FR-091. El Tablero es un kanban de 7 columnas (`WEB/logistica/constantes.js`, `ETAPAS`); cada tarjeta lleva a la vista donde se hace su paso.
+- LOG-FR-092. «Revisar ahora» (antes «Evaluar y avisar», POST `/logistica/alertas/evaluacion`) se apaga sin `operar` o sin umbrales configurados; el código de la pantalla trae el comentario «no hay planificador automático en este entorno» (`WEB/logistica/Alertas.jsx:33-35,95-97`; no se comprobó que se muestre al usuario). Contradice el registro de la tarea (diferencia D-5).
 - LOG-FR-093. Ante un 409 `REVISION_CAMBIO` la web recarga y avisa; el evento `logistica:cambio` refresca el resto de pestañas (`WEB/logistica/shared.jsx:242-264`). Los importes mal escritos se rechazan antes de enviarlos (`shared.jsx:194-201`).
-- LOG-FR-094. BI de Inteligencia: rutas del periodo, bultos en tránsito y entregas a tiempo por sede, junto con los activos de Equipos (`WEB/inteligencia/LogisticaActivos.jsx:35-149`). El resumen del panel lateral se recarga cada 60 s (`LogisticaSummary.jsx`).
+- LOG-FR-094. BI de Inteligencia: rutas del periodo, bultos en tránsito y entregas a tiempo por sede, junto con los activos de Equipos (`WEB/inteligencia/LogisticaActivos.jsx:35-149`). El Resumen de Logística (botón «Resumen») se recarga al cambiar algo y cada 60 s (`LogisticaPage.jsx`, `ResumenLogistica.jsx`).
 
 ### Pendientes de construir (respuestas del laboratorio sin implementar)
 

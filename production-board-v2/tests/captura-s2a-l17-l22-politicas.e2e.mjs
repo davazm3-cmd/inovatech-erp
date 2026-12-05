@@ -27,8 +27,10 @@ test('L18 navegador: Administración edita política versionada con motivo; Rece
   let command=null;admin.page.on('request',request=>{if(request.url().includes('/politicas')&&request.method()==='POST')command=request.postData();});
   const section=admin.page.getByRole('region',{name:'Políticas de captura por clínica'});
   const form=section.getByRole('region',{name:'Políticas de captura'});
-  await form.getByText('Solo quien tiene').waitFor();
-  assert.match(await form.innerText(),/configuracion\.gestionar/);
+  // SPEC-CONFIGURACION RC-21: la pantalla dice quién cambia las políticas sin nombrar el permiso interno.
+  await form.getByText('Solo quien administra la configuración').waitFor();
+  assert.match(await form.innerText(),/Solo quien administra la configuración cambia las políticas/);
+  assert.doesNotMatch(await form.innerText(),/configuracion\.gestionar/);
   const client=(await owner.query("SELECT id FROM customers WHERE laboratory_id=$1 AND kind='clinic' AND active ORDER BY display_name,id LIMIT 1",[config.labId])).rows[0];
   assert.ok(client);
   const original=(await owner.query('SELECT revision::text FROM customer_portal_settings WHERE laboratory_id=$1 AND customer_id=$2',[config.labId,client.id])).rows[0].revision;

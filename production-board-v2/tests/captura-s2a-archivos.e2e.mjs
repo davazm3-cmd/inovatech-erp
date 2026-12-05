@@ -391,7 +391,8 @@ test('S2-A datos clínicos, archivos, notas, historia y chat: cada audiencia ve 
     if(name==='lab'){
      await actor.page.goto(`${base}/`);
      await abrirModulo(actor.page,/Dentistas/);
-     await actor.page.getByRole('heading',{name:'Dentistas'}).waitFor();
+     // SPEC-DENTISTAS RD-03: el módulo ya no tiene título propio; su encabezado único es la barra de vistas.
+     await actor.page.getByTestId('barra-pestanas-dentistas').waitFor();
      const options=await actor.page.request.get(`${base}/api/v1/dentistas/opciones`);
      assert.equal(options.status(),200,'Administración abre el directorio del laboratorio');
     }
@@ -433,7 +434,8 @@ test('S2-A datos clínicos, archivos, notas, historia y chat: cada audiencia ve 
     if(['tecnico','calidad'].includes(role))assert.equal(await tieneModulo(actor.page,/Dentistas/),false,`${role}: directorio oculto`);
     else{
      await abrirModulo(actor.page,/Dentistas/);
-     await actor.page.getByRole('heading',{name:'Dentistas'}).waitFor();
+     // SPEC-DENTISTAS RD-03: el módulo ya no tiene título propio; su encabezado único es la barra de vistas.
+     await actor.page.getByTestId('barra-pestanas-dentistas').waitFor();
      const options=await actor.page.request.get(`${base}/api/v1/dentistas/opciones`);
      assert.equal(options.status(),200,`${role}: directorio permitido`);
     }

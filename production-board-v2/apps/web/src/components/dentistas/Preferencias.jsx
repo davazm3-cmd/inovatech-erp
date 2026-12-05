@@ -34,7 +34,7 @@ const Preferencias = ({ perms, version, onChanged, onOpenDoctor }) => {
           {ESPECIALIDAD_ORDER.map((k) => <option key={k} value={k}>{ESPECIALIDADES[k]}</option>)}
           <option value="sin_especialidad">Sin especialidad</option>
         </select>
-        {hasFilters && <Button variant="ghost" size="sm" className="h-8 gap-1.5 px-2 text-xs text-muted-foreground" onClick={clear}><RotateCcw className="h-3 w-3" /> Limpiar</Button>}
+        {hasFilters && <Button variant="ghost" size="sm" className="h-8 gap-1.5 px-2 text-xs text-muted-foreground" onClick={clear}><RotateCcw className="h-3 w-3" /> Quitar filtros</Button>}
       </div>
 
       <div className="flex shrink-0 items-center gap-2 border-b bg-muted/20 px-4 py-2 sm:px-5">
@@ -48,7 +48,7 @@ const Preferencias = ({ perms, version, onChanged, onOpenDoctor }) => {
         <LoadingState label="Cargando preferencias…" />
       ) : lista.items.length === 0 ? (
         <EmptyState icon={SlidersHorizontal} title="Ningún doctor coincide con la búsqueda" description="Ajusta la búsqueda para ver las preferencias operativas de cada doctor."
-          action={hasFilters ? <Button variant="outline" size="sm" className="mt-4 gap-1.5 bg-card" onClick={clear}><RotateCcw className="h-3.5 w-3.5" /> Limpiar</Button> : null} />
+          action={hasFilters ? <Button variant="outline" size="sm" className="mt-4 gap-1.5 bg-card" onClick={clear}><RotateCcw className="h-3.5 w-3.5" /> Quitar filtros</Button> : null} />
       ) : (
         <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-6">
           <div className="space-y-3">

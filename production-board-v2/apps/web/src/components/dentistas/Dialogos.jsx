@@ -1,3 +1,4 @@
+import { SEDES_ACTIVAS } from '@/lib/sedes';
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { AlertTriangle, Loader2, Info, Plus, Trash2, Lock } from 'lucide-react';
@@ -222,7 +223,7 @@ export function SubirArchivoDialog({ open, onClose, entidadFija = null, opciones
     if (r) { toast.success('Archivo guardado', { description: r.file_name }); onSaved?.(r); onClose(); }
   };
   return (
-    <Marco open={open} onClose={onClose} title="Subir archivo" description="Se guarda en el servidor con su huella SHA-256; la descarga siempre vuelve a autorizar. Tipos admitidos y tamaño máximo según la configuración «Archivos adjuntos».">
+    <Marco open={open} onClose={onClose} title="Subir archivo" description="Los tipos de archivo y el tamaño máximo se definen en Configuración › Archivos adjuntos.">
       <form onSubmit={submit} className="space-y-3">
         {entidadFija ? (
           <p className="rounded-lg border bg-muted/20 px-3 py-2 text-[12px]">{entidadFija.entidad === 'cliente' ? 'Clínica / cliente' : 'Doctor'}: <strong>{entidadFija.nombre}</strong></p>
@@ -350,7 +351,7 @@ export function ClienteFormDialog({ cliente, opciones, economia, onClose, onSave
           <Campo label="Teléfono"><Texto value={f.telefono} onChange={(v) => set('telefono', v)} maxLength={40} /></Campo>
           <Campo label="Correo" hint={correoInvalido ? 'Formato de correo inválido.' : undefined}><Texto value={f.email} onChange={(v) => set('email', v)} maxLength={255} /></Campo>
           <div className="sm:col-span-2"><Campo label="Dirección comercial"><Texto value={f.direccion} onChange={(v) => set('direccion', v)} maxLength={500} /></Campo></div>
-          <Campo label="Sede"><Selector value={f.sede_id} onChange={(v) => set('sede_id', v)} ninguno="Sin sede" options={(opciones?.sedes ?? []).map((s) => ({ value: s.id, label: s.name }))} /></Campo>
+          {SEDES_ACTIVAS && <Campo label="Sede"><Selector value={f.sede_id} onChange={(v) => set('sede_id', v)} ninguno="Sin sede" options={(opciones?.sedes ?? []).map((s) => ({ value: s.id, label: s.name }))} /></Campo>}
           <Campo label="Zona de reparto"><Selector value={f.zona} onChange={(v) => set('zona', v)} ninguno="Sin zona" options={(opciones?.zonas ?? []).map((z) => ({ value: z.code, label: z.label }))} /></Campo>
         </div>
         <Campo label="Canales preferidos"><Chips value={f.canales} onChange={(v) => set('canales', v)} options={opcionesCanal} /></Campo>
@@ -485,7 +486,7 @@ export function VincularDialog({ open, onClose, clienteId, dentistaId, opciones,
   };
   return (
     <Marco open={open} onClose={onClose} title={elegirDentista ? 'Asociar doctor a la clínica' : 'Asociar el doctor a una clínica'}
-      description="Un doctor pide por una sola clínica o por su cuenta independiente (DP30): si ya tiene un cliente activo, el servidor rechaza el vínculo. Desvincular después no transfiere ni modifica órdenes.">
+      description="Un doctor pide por una sola clínica o por su cuenta independiente: si ya tiene una activa, no se puede asociar a otra. Desvincular después no cambia sus órdenes.">
       <form onSubmit={submit} className="space-y-3">
         <Campo label={elegirDentista ? 'Doctor' : 'Clínica'} required>{elegirDentista ? <SelectorDentista ariaLabel="Doctor" vacio="Elegir doctor" soloActivos sinCliente excluirCliente={clienteId} excluir={excluir} value={otro ?? ''} onChange={(id) => setOtro(id || null)} /> : <Selector value={otro} onChange={setOtro} options={candidatos} />}</Campo>
         <ErrorEnvio error={envio.error} />
@@ -666,10 +667,10 @@ export function CuentaIndependienteDialog({ doctor, opciones, onClose, onSaved }
     if (r) { toast.success(f.tipo === 'laboratorio' ? 'Cuenta de laboratorio creada' : 'Cuenta independiente creada'); onSaved?.(r); onClose(); }
   };
   return (
-    <Marco open onClose={onClose} title="Cuenta como doctor independiente" description="Crea el cliente responsable propio del doctor (ACC-01), o del técnico con laboratorio propio. Sus órdenes de clínica siguen perteneciendo a cada clínica.">
+    <Marco open onClose={onClose} title="Cuenta como doctor independiente" description="Crea la cuenta propia del doctor, o del técnico con laboratorio propio. Sus órdenes de clínica siguen siendo de cada clínica.">
       <form onSubmit={submit} className="space-y-3">
         {!opciones?.independientes?.permitir_independientes && (
-          <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] text-amber-700">La configuración vigente no admite doctores independientes; el servidor rechazará el alta.</p>
+          <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] text-amber-700">La configuración del laboratorio no admite doctores independientes: no se puede crear la cuenta.</p>
         )}
         <Campo label="Tipo de cliente" hint="«Laboratorio» solo clasifica al cliente (por ejemplo, un odontólogo con fresadora que pide solo el diseño); no tiene lista ni segmento de precios propios."><Selector value={f.tipo} onChange={(v) => setF((x) => ({ ...x, tipo: v }))} options={[{ value: 'independiente', label: 'Doctor independiente' }, { value: 'laboratorio', label: 'Laboratorio' }]} /></Campo>
         <Campo label="Nombre de la cuenta" required><Texto value={f.nombre} onChange={(v) => setF((x) => ({ ...x, nombre: v }))} maxLength={200} /></Campo>

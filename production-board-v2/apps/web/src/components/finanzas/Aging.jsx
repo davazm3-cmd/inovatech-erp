@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useState } from 'react';
-import { Hourglass, ChevronRight, Building2, Lock, CircleHelp, Gavel, Undo2, BadgeDollarSign } from 'lucide-react';
+import { Hourglass, ChevronRight, Building2, Gavel, Undo2, BadgeDollarSign } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { Label } from '@/components/ui/label';
@@ -92,7 +92,7 @@ export function DecisionPorDecidirDialog({ cargo, onClose, puedeAcreditar = fals
           {cuenta.data && !porDecidir && <p className="text-[11px] text-amber-700">Este cargo ya no está por decidir (se decidió o su saldo llegó a cero).</p>}
           <div className="grid gap-2" role="radiogroup" aria-label="Decisión sobre el saldo">
             <OpcionDecision valor="se_cobra" actual={decision} onElegir={setDecision} titulo="Se cobra">
-              El saldo vuelve a los tramos de la antigüedad, a los vencidos y al DSO desde hoy, con el mismo vencimiento del cargo, y lo que se decide cobrar cuenta como
+              El saldo vuelve a los tramos de la antigüedad, y a los vencidos desde hoy, con el mismo vencimiento del cargo, y lo que se decide cobrar cuenta como
               venta desde hoy, aparte («{ETIQUETA_SE_COBRA.toLowerCase()}»).
             </OpcionDecision>
             <OpcionDecision valor="se_acredita" actual={decision} onElegir={setDecision} titulo="Se acredita" disabled={!puedeAcreditar}
@@ -169,7 +169,7 @@ export function RevertirDecisionDialog({ cargo, onClose }) {
           {yaNoVigente && <p className="text-[11px] text-amber-700">Esa decisión ya no está vigente (se revirtió o el cargo se decidió otra vez).</p>}
           {!yaNoVigente && bloqueada && <p className="text-[11px] font-medium text-amber-800" data-testid="fin-revertir-dialogo-bloqueada">{TEXTO_NO_REVERTIBLE}</p>}
           <ul className="list-disc space-y-1 pl-4 text-[11px] text-muted-foreground">
-            <li>El saldo vuelve a «por decidir»: sale de los tramos, de los vencidos y del DSO desde hoy, y cobranza decide otra vez.</li>
+            <li>El saldo vuelve a «por decidir»: sale de los tramos, y de los vencidos desde hoy, y cobranza decide otra vez.</li>
             <li>La venta de la decisión ({money(cargo?.decision_amount)}) deja de contar desde hoy; el periodo de la decisión no cambia.</li>
             <li>La decisión original y esta reversión quedan en la bitácora, con quién, cuándo y por qué.</li>
           </ul>
@@ -190,7 +190,7 @@ export function RevertirDecisionDialog({ cargo, onClose }) {
 }
 
 // Antigüedad de saldos a la fecha del laboratorio: cada cargo con saldo cae en un tramo por sus días vencidos
-// (tramos configurados en finanzas.aging). Un cliente aparece en cada tramo donde tiene saldo; el monto por tramo es
+// (tramos de la configuración). Un cliente aparece en cada tramo donde tiene saldo; el monto por tramo es
 // el saldo de sus cargos en ese tramo (no su saldo total). AUD-59: el saldo de una orden cancelada antes de producción
 // (cobranza aún no decide) va aparte, en «Orden cancelada · por decidir», y no en los tramos: total = tramos + por decidir.
 // AUD-68: tampoco en los vencidos. AUD-69: cobranza registra su decisión desde la línea de cada orden. AUD-81: las decididas «se
@@ -214,17 +214,12 @@ const Aging = ({ onConfigurar }) => {
         const decididas = a.se_cobra?.items ?? [];
         return (
           <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-6">
-            <div className="flex items-center gap-2 rounded-lg border bg-muted/30 px-3 py-2">
-              <Lock className="h-3.5 w-3.5 text-muted-foreground" />
-              <p className="text-[11px] text-muted-foreground" data-testid="fin-aging-total">
-                Corte: <span className="font-medium text-foreground">{a.corte}</span> (fecha del laboratorio) · tramos configurados: {a.limites_dias.join(', ')} días ·
-                saldo total por cobrar <span className="font-mono font-medium text-foreground">{money(a.total)}</span>
-                {conPorDecidir && <> = tramos + <span className="font-mono font-medium text-foreground">{money(pd.monto)}</span> de órdenes canceladas por decidir</>}.
-                Semáforo con texto y días, no solo color.
-              </p>
-            </div>
+            <p className="text-[11px] text-muted-foreground" data-testid="fin-aging-total">
+              Al {a.corte} · saldo total por cobrar <span className="font-mono font-medium text-foreground">{money(a.total)}</span>
+              {conPorDecidir && <>, incluidos <span className="font-mono font-medium text-foreground">{money(pd.monto)}</span> de órdenes canceladas por decidir</>}.
+            </p>
 
-            <div className={cn('mt-4 grid gap-3', n <= 5 ? 'lg:grid-cols-5' : 'lg:grid-cols-4')}>
+            <div className={cn('mt-3 grid gap-3', n <= 5 ? 'lg:grid-cols-5' : 'lg:grid-cols-4')}>
               {a.tramos.map((t) => {
                 const tone = toneTramo(t.indice, n);
                 const isOpen = open === t.indice;
@@ -271,24 +266,11 @@ const Aging = ({ onConfigurar }) => {
               })}
             </div>
 
-            {/* AUD-59: aparte de los tramos, para que cobranza la vea; no entra al DSO mientras tenga saldo. */}
+            {/* AUD-59: aparte de los tramos, para que cobranza la vea. */}
             {conPorDecidir && (
               <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50/60 p-4" data-testid="fin-aging-por-decidir">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <CircleHelp className="h-4 w-4 text-amber-700" />
-                    <p className="text-[13px] font-semibold text-foreground">{pd.etiqueta}</p>
-                  </div>
-                  <p className="font-mono text-lg font-bold tabular-nums text-foreground">{money(pd.monto)}</p>
-                </div>
-                <p className="mt-1 text-[11px] text-amber-900">
-                  {pd.cargos} cargo(s) · {pd.clientes} cliente(s) · {total > 0 ? Math.round((Number(pd.monto) / total) * 100) : 0}% del total
-                  {pd.vencido?.cargos > 0 ? ` · ${money(pd.vencido.monto)} con vencimiento pasado` : ''}. Órdenes canceladas antes de producción
-                  que conservan saldo porque tenían un pago aplicado: la nota de crédito automática no se emitió y cobranza decide. No están en los tramos ni en los vencidos,
-                  no cuentan como venta y no entran al DSO. Salen de aquí cuando cobranza decide (se cobra: vuelve a su tramo y a los vencidos, y lo decidido cuenta como venta,
-                  desde ese día; se acredita: nota de crédito por el saldo) o su saldo llega a cero. Una decisión «se cobra» revertida las regresa aquí. La devolución de dinero
-                  no se registra aquí.
-                </p>
+                <p className="text-[13px] font-semibold text-foreground">{pd.etiqueta}</p>
+                <p className="mt-1 text-[11px] text-amber-900">Órdenes canceladas antes de producción con un pago aplicado: cobranza decide qué hacer con su saldo.</p>
                 <ul className="mt-2 divide-y rounded-md border border-amber-200 bg-card text-[11px]">
                   {pd.items.map((x) => (
                     <li key={x.id} className="flex items-center justify-between gap-3 px-2.5 py-1.5" data-testid={`fin-por-decidir-${x.order_folio}`}>
@@ -318,10 +300,7 @@ const Aging = ({ onConfigurar }) => {
                   <p className="text-[13px] font-semibold text-foreground">{a.se_cobra.etiqueta}</p>
                 </div>
                 <p className="mt-1 text-[11px] text-sky-900">
-                  {decididas.length} orden(es) cancelada(s) antes de producción cuyo saldo cobranza decidió cobrar. Su saldo ya está en los tramos y en los vencidos, por su
-                  vencimiento, y lo decidido cuenta como venta desde el día de la decisión. Si la decisión fue equivocada, «Revertir decisión» (con motivo) regresa el saldo a
-                  «por decidir»: sale otra vez de los tramos, de los vencidos y del DSO, y la venta deja de contar desde hoy, sin cambiar el periodo de la decisión. Solo
-                  procede si después de la decisión no hubo pagos ni notas de crédito sobre el cargo; si los hubo, hay que corregirlos primero.
+                  {decididas.length} orden(es) cancelada(s) cuyo saldo cobranza decidió cobrar. Si la decisión fue equivocada, «Revertir decisión» regresa el saldo a «por decidir».
                 </p>
                 <ul className="mt-2 divide-y rounded-md border border-sky-200 bg-card text-[11px]">
                   {decididas.map((x) => (
@@ -345,7 +324,7 @@ const Aging = ({ onConfigurar }) => {
                 <h2 className="text-sm font-semibold">Antigüedad por cliente y tramo</h2>
               </div>
               {a.clientes.length === 0 ? (
-                <EmptyState title="Sin saldos por cobrar" description="No hay cargos con saldo a la fecha del laboratorio." />
+                <EmptyState title="Sin saldos por cobrar" description="No hay cargos con saldo a hoy." />
               ) : (
                 <div className="overflow-x-auto">
                   <table className="w-full text-[12px]" data-testid="fin-aging-clientes">
@@ -391,7 +370,7 @@ const Aging = ({ onConfigurar }) => {
                 </div>
               )}
             </div>
-            <p className="mt-4 text-center text-[11px] text-muted-foreground">Antigüedad de saldos · tramos de la configuración del laboratorio · datos del servidor</p>
+            <p className="mt-4 text-center text-[11px] text-muted-foreground">Antigüedad de saldos según los tramos que definió el laboratorio</p>
             <DecisionPorDecidirDialog cargo={decidir} onClose={() => setDecidir(null)} puedeAcreditar={Boolean(a.puede_acreditar)} />
             <RevertirDecisionDialog cargo={revertir} onClose={() => setRevertir(null)} />
           </div>

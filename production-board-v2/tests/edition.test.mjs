@@ -24,11 +24,11 @@ test('la regresión SSR no inicia listeners HTTP ni WebSocket auxiliares', () =>
 // vuelve a evaluar el servidor en cada consulta) y, sin sesión, solo debe verse el acceso.
 const sesionSintetica = { status: 'ready', error: null, session: { user_id: 'u', display_name: 'Usuario sintético', roles: [], csrf_token: 't', lab_capabilities: ['ordenes.leer'] } };
 
-test('la pantalla inicial renderiza LAB INOVATECH y conserva órdenes', async () => {
+test('la pantalla inicial renderiza Mancilla InovvaTech y conserva órdenes', async () => {
   const { default: Dashboard } = await vite.ssrLoadModule('/src/pages/DashboardPage.jsx');
   const { SessionProvider } = await vite.ssrLoadModule('/src/lib/session.jsx');
   const html = renderToString(React.createElement(MemoryRouter, {}, React.createElement(SessionProvider, { initial: sesionSintetica }, React.createElement(Dashboard))));
-  assert.match(html, /LAB INOVATECH/);
+  assert.match(html, /Mancilla InovvaTech/);
   assert.match(html, /Órdenes/);
   assert.doesNotMatch(html, /Meridian Dental/);
 });
@@ -38,7 +38,7 @@ test('sin sesión el tablero no muestra datos: solo la verificación de acceso',
   const { SessionProvider } = await vite.ssrLoadModule('/src/lib/session.jsx');
   const { default: LoginGate } = await vite.ssrLoadModule('/src/components/auth/LoginGate.jsx');
   const html = renderToString(React.createElement(MemoryRouter, {}, React.createElement(SessionProvider, {}, React.createElement(LoginGate, {}, React.createElement(Dashboard)))));
-  assert.match(html, /LAB INOVATECH/);
+  assert.match(html, /Mancilla InovvaTech/);
   assert.match(html, /Verificando sesión/);
   assert.doesNotMatch(html, /Órdenes de trabajo/);
 });
@@ -55,6 +55,6 @@ test('la vista de estadísticas sin datos no inventa resultados', async () => {
 test('el build no incluye integraciones editoriales, dominio heredado ni fuentes remotas', async () => {
   const names = await readdir('dist/apps/web/assets');
   const outputs = await Promise.all(['dist/apps/web/index.html', ...names.map(n => `dist/apps/web/assets/${n}`)].map(n => readFile(n, 'utf8')));
-  assert.match(outputs[0], /LAB INOVATECH/);
+  assert.match(outputs[0], /Mancilla InovvaTech/);
   for (const output of outputs) assert.doesNotMatch(output, /horizons\.hostinger|web1\.degree|fonts\.googleapis|__pb_superuser_auth__|labden\.(?:com|mx|app)/i);
 });

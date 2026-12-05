@@ -70,7 +70,7 @@ test('a) un módulo que falla al dibujarse: aviso con «Reintentar» dentro del 
     assert.equal(await page.locator('#contenido [data-testid="barrera-error"]').count(), 1, 'el aviso queda dentro del módulo');
     // La barra de módulos sigue: otro módulo abre normal y la barrera se olvida al cambiar de módulo.
     await modulo('Finanzas');
-    await page.locator('#contenido [role="tab"]').filter({hasText: 'Resumen y tendencia'}).waitFor({timeout: 30000});
+    await page.getByTestId('barra-pestanas-finanzas').waitFor({timeout: 30000});
     assert.equal(await barrera(page).count(), 0);
     // De vuelta en Logística sigue fallando; «Reintentar» con el fallo ya resuelto la dibuja.
     await modulo('Logística');

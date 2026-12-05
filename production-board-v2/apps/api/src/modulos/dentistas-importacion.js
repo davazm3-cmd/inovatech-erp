@@ -40,7 +40,7 @@ const TEXTO_INDEPENDIENTES_NO_PERMITIDOS = 'Este laboratorio no da de alta denti
 const ESTADO_INDEPENDIENTE = 'activo';
 
 const INSTRUCCIONES = [
-  'Plantilla de importación de dentistas · Inovatech ERP',
+  'Plantilla de importación de dentistas · Mancilla InovvaTech',
   'Llena la hoja «Dentistas», un dentista por fila, sin cambiar los encabezados. La columna marcada con «*» es obligatoria.',
   'Guarda como «Libro de Excel (.xlsx)». El ERP rechaza archivos con macros (.xlsm), formato antiguo (.xls), fórmulas, vínculos externos y objetos incrustados.',
   'Pega solo valores: una celda que empiece con = + - @ se rechaza porque Excel la interpretaría como fórmula.',

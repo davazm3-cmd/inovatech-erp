@@ -23,9 +23,9 @@ const METODOS_DEPRECIACION = { linea_recta: 'Línea recta', saldos_decrecientes:
 const ETIQUETAS = {
   dias_credito_default: 'Días de crédito por defecto (si el cliente no tiene los suyos)', avisar_tope_credito: 'Avisar cuando el saldo excede el límite de crédito del cliente',
   bloquear_con_vencido: 'Bloquear la aprobación de órdenes de clientes con cargos vencidos', redondeo: 'Redondeo de precios',
-  mostrar_iva_incluido: 'Mostrar IVA incluido (solo preferencia; sin cálculo fiscal)', costo_demora_up_dia: 'Costo de demora por UP y día', costo_hora_espera_wip: 'Costo por hora de espera en proceso',
-  margen_promedio_up: 'Margen promedio por UP', costo_retrabajo_up: 'Costo de un retrabajo', costo_hora_restriccion: 'Costo de una hora del cuello de botella',
-  'finanzas.cxp.dias_credito_default': 'Días de crédito de proveedores por defecto', dias_por_proveedor: 'Días de crédito por proveedor (código)',
+  mostrar_iva_incluido: 'Mostrar IVA incluido (solo preferencia; sin cálculo fiscal)', costo_demora_up_dia: 'Costo de demora por trabajo y día', costo_hora_espera_wip: 'Costo por hora de espera en proceso',
+  margen_promedio_up: 'Margen promedio por trabajo', costo_retrabajo_up: 'Costo de un retrabajo', costo_hora_restriccion: 'Costo de una hora del cuello de botella',
+  'finanzas.cxp.dias_credito_default': 'Días de crédito de proveedores por defecto', dias_por_proveedor: 'Días de crédito por proveedor',
   tolerancia_factura_pct: 'Tolerancia de la factura de proveedor (%)', excedente_autoriza_otra_persona: 'El excedente de una factura lo autoriza otra persona',
   metodo: 'Método', valor_residual_pct: 'Valor residual (% del costo)', factor_saldos_decrecientes: 'Factor de saldos decrecientes',
   fecha_base: 'Fecha base (compra o instalación)', vida_util_default_anios: 'Vida útil por defecto (años)', umbral_evaluar_pct: 'Umbral para evaluar reposición (% de vida)',
@@ -185,7 +185,6 @@ function AmbitoCard({ item }) {
       <div className="flex items-start justify-between gap-2">
         <div>
           <p className="text-[13px] font-semibold text-foreground">{item.titulo}</p>
-          <p className="font-mono text-[10px] text-muted-foreground">{item.scope}</p>
         </div>
         {item.configurado ? <Badge tone="emerald">Versión {item.revision}</Badge> : <Badge tone="amber">Sin configurar</Badge>}
       </div>
@@ -224,7 +223,7 @@ function AmbitoCard({ item }) {
                 {editableAqui ? (
                   <Button size="sm" variant="outline" className="h-7 bg-card text-[11px]" onClick={() => setEditando(true)}>Editar</Button>
                 ) : (
-                  <span className="text-[10px] text-muted-foreground">{EDITABLES_AQUI.has(item.scope) ? 'Solo lectura para tu perfil' : 'Se edita en su módulo (Configuración, Producción, Inventarios o Equipos)'}</span>
+                  <span className="text-[10px] text-muted-foreground">{EDITABLES_AQUI.has(item.scope) ? 'Tu sesión no puede editarlo' : 'Se edita en su módulo (Configuración, Producción, Inventarios o Equipos)'}</span>
                 )}
               </div>
             )}
@@ -237,8 +236,8 @@ function AmbitoCard({ item }) {
 
 const FUERA = [
   { icon: Tags, titulo: 'Listas de precios', texto: 'La lista de precios y las listas propias de cada cliente viven en Configuración y Dentistas; Finanzas usa el importe congelado al aprobar la orden.' },
-  { icon: CreditCard, titulo: 'Métodos de pago', texto: 'Fijados por la política ACC-04: solo efectivo y transferencia, por usuarios internos con la concesión de pago manual (se concede en Configuración). Sin cuentas bancarias ni pasarela.' },
-  { icon: Percent, titulo: 'Anticipos y parcialidades', texto: 'Regla confirmada: un pago sin aplicar es anticipo y se aplica (FIFO por fecha) al nacer el cargo de la orden. No hay porcentajes de anticipo configurables.' },
+  { icon: CreditCard, titulo: 'Métodos de pago', texto: 'Solo efectivo y transferencia, por usuarios internos con la concesión de pago manual (se concede en Configuración). Sin cuentas bancarias ni pasarela.' },
+  { icon: Percent, titulo: 'Anticipos y parcialidades', texto: 'Regla confirmada: un pago sin aplicar es anticipo y se aplica, del más antiguo al más reciente, al nacer el cargo de la orden. No hay porcentajes de anticipo configurables.' },
   { icon: FileText, titulo: 'Comprobantes', texto: 'El estado de cuenta se imprime desde su pestaña. No hay plantillas ni envío por correo en este entorno.' },
   { icon: Building2, titulo: 'Datos fiscales', texto: 'Fuera de alcance: sin CFDI, timbrado, RFC validado ni facturación fiscal. «Facturar» en este sistema solo autoriza notas internas; las facturas de proveedor se capturan con el importe total del documento, sin calcular IVA.' },
 ];

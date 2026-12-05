@@ -1,3 +1,4 @@
+import { SEDES_ACTIVAS } from '@/lib/sedes';
 import { useEffect, useState } from 'react';
 import {
   ClipboardList,
@@ -82,7 +83,7 @@ const OrdenDetalle = ({ orderId: fijo, orders: ordenesDadas, onBack, canSeeCosts
               <span className={cn('rounded-full border px-2 py-0.5 text-[10px] font-medium', pr.chip)}>{pr.label}</span>
             </div>
             <p className="mt-0.5 truncate text-[11px] text-muted-foreground">
-              {(d?.works || []).map((w) => w.name).join(' + ') || orden?.work} · {d?.patient_reference || orden?.patient}{d?.site_name ? ` · ${d.site_name}` : ''}
+              {(d?.works || []).map((w) => w.name).join(' + ') || orden?.work} · {d?.patient_reference || orden?.patient}{SEDES_ACTIVAS && d?.site_name ? ` · ${d.site_name}` : ''}
             </p>
           </div>
         </div>

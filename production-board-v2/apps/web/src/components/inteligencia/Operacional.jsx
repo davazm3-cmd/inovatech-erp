@@ -41,7 +41,7 @@ const Card = ({ children, className, ...rest }) => <div className={cn('rounded-x
 const kpiDe = (model, id) => model?.kpis?.find((k) => k.id === id);
 
 // ── (a) Producción ────────────────────────────────────────────────────────────────────────────────────
-const ThroughputAnalytics = ({ model, precision }) => {
+export const ThroughputAnalytics = ({ model, precision }) => {
   const hist = flowTrends();
   const data = useMemo(() => hist.map((d, i) => {
     const w = hist.slice(Math.max(0, i - 6), i + 1);
@@ -49,9 +49,9 @@ const ThroughputAnalytics = ({ model, precision }) => {
   }), [hist]);
   const tp = kpiDe(model, 'throughput'), otd = kpiDe(model, 'otd'), duwot = kpiDe(model, 'duwot');
   return (
-    <Section title="Producción" description={`Unidades de Producción entregadas por día (últimos ${hist.length} días) · media móvil de 7 días`}>
+    <Section title="Entregas por día" description={`Trabajos entregados por día (últimos ${hist.length} días) · media móvil de 7 días`}>
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <FlowKpi label={tp.label} value={tp.display} sub={tp.hint} delta={tp.delta} good={tp.good} icon={Activity} />
+        <FlowKpi label={tp.label} value={`${tp.value} trabajos`} sub="Trabajos entregados hoy" delta={tp.delta} good={tp.good} icon={Activity} />
         <FlowKpi label={otd.label} value={otd.display} sub="vs. fecha compromiso · 7 días" delta={otd.delta} good={otd.good} icon={Gauge} />
         <FlowKpi label={duwot.label} value={duwot.display} icon={Timer} />
         <div className="flex min-w-0" data-precision-pronostico={precision?.estado === 'ok' ? precision.valor : ''}>
@@ -60,14 +60,14 @@ const ThroughputAnalytics = ({ model, precision }) => {
         </div>
       </div>
       <Card>
-        {!hist.length ? <AvisoSinDatos>Sin historial de flujo disponible (requiere lectura de Producción).</AvisoSinDatos> : (
+        {!hist.length ? <AvisoSinDatos>Sin historial de flujo disponible.</AvisoSinDatos> : (
           <div className="h-56">
             <ResponsiveContainer width="100%" height="100%">
               <LineChart data={data} margin={{ top: 8, right: 12, left: -16, bottom: 0 }}>
                 <CartesianGrid stroke={CHART.grid} vertical={false} />
                 <XAxis dataKey="day" tick={AXIS} tickLine={false} axisLine={false} interval="preserveStartEnd" />
                 <YAxis tick={AXIS} tickLine={false} axisLine={false} domain={[0, 'dataMax + 1']} allowDecimals={false} />
-                <Tooltip content={<ChartTip formatter={(v) => `${v} UP`} />} cursor={{ stroke: CHART.grid }} />
+                <Tooltip content={<ChartTip formatter={(v) => `${v} trabajos`} />} cursor={{ stroke: CHART.grid }} />
                 <Legend iconType="plainline" {...LEYENDA} />
                 <Line type="monotone" dataKey="throughput" name="Producción Diaria" stroke={CHART.s1} strokeWidth={2} dot={false} activeDot={{ r: 4 }} />
                 <Line type="monotone" dataKey="ma7" name="Media móvil 7d" stroke={CHART.s2} strokeWidth={2} strokeDasharray="4 3" dot={false} activeDot={{ r: 4 }} />
@@ -81,7 +81,7 @@ const ThroughputAnalytics = ({ model, precision }) => {
 };
 
 // ── (b) Tiempo de Ciclo ───────────────────────────────────────────────────────────────────────────────
-const LeadTimeAnalytics = ({ model }) => {
+export const LeadTimeAnalytics = ({ model }) => {
   // El historial (enlace vivo) cambia de referencia en cada lectura del tablero: se recalcula con él.
   const hist = flowTrends();
   const data = useMemo(() => hist.filter((d) => d.leadTime != null).map((d) => ({ day: d.day, leadTime: d.leadTime })), [hist]);
@@ -92,7 +92,7 @@ const LeadTimeAnalytics = ({ model }) => {
   }, [model.stations]);
   const lt = kpiDe(model, 'leadTime');
   return (
-    <Section title="Tiempo de Ciclo" description="Ingreso → entrega de las UP entregadas · contribución por estación de las UP en proceso (espera registrada + tiempo estándar)">
+    <Section title="Tiempo de Ciclo" description="Ingreso → entrega de los trabajos entregados · contribución por estación de los trabajos en proceso (espera registrada + tiempo estándar)">
       <div className="grid gap-3 lg:grid-cols-5">
         <Card className="lg:col-span-3">
           <div className="flex items-baseline justify-between">
@@ -100,7 +100,7 @@ const LeadTimeAnalytics = ({ model }) => {
             <p className="font-mono text-lg font-semibold tabular-nums">{lt.display} <Delta delta={lt.delta} good={lt.good} suffix="d" /></p>
           </div>
           <div className="mt-2 h-44">
-            {!data.length ? <AvisoSinDatos>Sin UP entregadas en el historial.</AvisoSinDatos> : (
+            {!data.length ? <AvisoSinDatos>Sin trabajos entregados en el historial.</AvisoSinDatos> : (
               <ResponsiveContainer width="100%" height="100%">
                 <LineChart data={data} margin={{ top: 8, right: 12, left: -16, bottom: 0 }}>
                   <CartesianGrid stroke={CHART.grid} vertical={false} />
@@ -124,7 +124,7 @@ const LeadTimeAnalytics = ({ model }) => {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {!rows.length && <TableRow><TableCell colSpan={4} className="py-3 text-center text-[11px] text-muted-foreground">Sin UP en proceso</TableCell></TableRow>}
+              {!rows.length && <TableRow><TableCell colSpan={4} className="py-3 text-center text-[11px] text-muted-foreground">Sin trabajos en proceso</TableCell></TableRow>}
               {rows.map((r) => (
                 <TableRow key={r.id}>
                   <TableCell className="py-1.5 text-[12px] font-medium">{r.label}</TableCell>
@@ -152,22 +152,22 @@ const CapacityAnalytics = ({ model, umbrales }) => {
   const cap = model.capacity;
   const minimo = umbrales?.capacidad_libre_minima_up;
   return (
-    <Section title="Capacidad" description="Capacidad utilizada (procesadas hoy + en proceso) vs. capacidad diaria configurada, por estación (UP/día)">
+    <Section title="Capacidad" description="Capacidad utilizada (procesadas hoy + en proceso) vs. capacidad diaria configurada, por estación (trabajos/día)">
       <div className="grid gap-3 lg:grid-cols-4">
         <div className="grid grid-cols-2 gap-3 lg:col-span-1 lg:grid-cols-1">
-          <FlowKpi label="Utilización sistema" value={textoUtilizacion(cap.utilization, cap.total)} sub={sinCapacidad(cap.total) ? `Utilizada ${cap.used} UP` : `Utilizada ${cap.used} de ${cap.total} UP`} />
-          <FlowKpi label="Capacidad libre" value={`${cap.free} UP`} sub={`Disponible ${cap.available} − Reservada ${cap.reserved}${minimo != null ? ` · mínimo ${minimo}` : ''}`}
+          <FlowKpi label="Utilización sistema" value={textoUtilizacion(cap.utilization, cap.total)} sub={sinCapacidad(cap.total) ? `Utilizada ${cap.used} trabajos` : `Utilizada ${cap.used} de ${cap.total} trabajos`} />
+          <FlowKpi label="Capacidad libre" value={`${cap.free} trabajos`} sub={`Disponible ${cap.available} − Reservada ${cap.reserved}${minimo != null ? ` · mínimo ${minimo}` : ''}`}
             tone={minimo == null ? undefined : cap.free < minimo ? 'amber' : 'emerald'} />
         </div>
         <Card className="lg:col-span-3">
-          {!data.length ? <AvisoSinDatos>Sin capacidad configurada por estación (produccion.capacidad).</AvisoSinDatos> : (
+          {!data.length ? <AvisoSinDatos>Sin capacidad configurada por estación.</AvisoSinDatos> : (
             <div className="h-56">
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={data} margin={{ top: 8, right: 12, left: -16, bottom: 0 }} barGap={2}>
                   <CartesianGrid stroke={CHART.grid} vertical={false} />
                   <XAxis dataKey="name" tick={AXIS} tickLine={false} axisLine={false} />
                   <YAxis tick={AXIS} tickLine={false} axisLine={false} allowDecimals={false} />
-                  <Tooltip content={<ChartTip formatter={(v) => `${v} UP`} />} cursor={{ fill: 'hsl(214 24% 93% / 0.5)' }} />
+                  <Tooltip content={<ChartTip formatter={(v) => `${v} trabajos`} />} cursor={{ fill: 'hsl(214 24% 93% / 0.5)' }} />
                   <Legend iconType="circle" {...LEYENDA} />
                   <Bar dataKey="total" name="Capacidad total" fill={CHART.s3} radius={[4, 4, 0, 0]} />
                   <Bar dataKey="utilizada" name="Utilizada" fill={CHART.s1} radius={[4, 4, 0, 0]} />
@@ -214,20 +214,20 @@ const BottleneckIntelligence = ({ model }) => {
 };
 
 // ── (d') Retrabajo ───────────────────────────────────────────────────────────────────────────────────
-const ReworkAnalytics = ({ model, activos, umbrales }) => {
+export const ReworkAnalytics = ({ model, activos, umbrales }) => {
   const kpi = kpiDe(model, 'rework');
   const hist = flowTrends();
   const data = useMemo(() => hist.map((d) => ({ day: d.day, rework: d.rework })), [hist]);
   const costo = FLOW_COSTS.disponible ? activos.length * FLOW_COSTS.costoRetrabajoPU : null;
   const umbral = umbrales?.retrabajo_wip_pct;
   return (
-    <Section title="Retrabajo" description="% del trabajo en proceso con retrabajo activo · tendencia diaria · registros abiertos en Calidad">
+    <Section title="Retrabajo en proceso ahora" description="% del trabajo en proceso con retrabajo activo · tendencia diaria · registros abiertos en Calidad">
       <div className="grid gap-3 lg:grid-cols-5">
         <div className="grid grid-cols-2 gap-3 lg:col-span-2 lg:grid-cols-1">
-          <FlowKpi label={kpi.label} value={kpi.display} sub={`${kpi.hint}${umbral != null ? ` · umbral ${umbral}%` : ''}`} icon={RotateCcw}
+          <FlowKpi label={kpi.label} value={kpi.display} sub={`% de los trabajos en proceso que están en retrabajo, ahora${umbral != null ? ` · alerta desde ${umbral}%` : ''}`} icon={RotateCcw}
             tone={umbral != null && kpi.value > umbral ? 'amber' : undefined} />
           <FlowKpi label="Costo de retrabajo (estimación)" value={costo == null ? '—' : fmtMXN(costo)}
-            sub={costo == null ? 'Requiere permiso de economía y costo de referencia configurado' : `${activos.length} activo(s)`}
+            sub={costo == null ? 'Tu sesión no puede ver importes, o falta el costo de referencia que define el laboratorio' : `${activos.length} activo(s)`}
             tone={costo ? 'amber' : undefined} />
         </div>
         <Card className="lg:col-span-3">
@@ -250,7 +250,7 @@ const ReworkAnalytics = ({ model, activos, umbrales }) => {
           <TableHeader>
             <TableRow>
               <TableHead className="text-[11px]">Retrabajo</TableHead>
-              <TableHead className="text-[11px]">Orden · UP</TableHead>
+              <TableHead className="text-[11px]">Orden · Trabajo</TableHead>
               <TableHead className="text-[11px]">Estación</TableHead>
               <TableHead className="text-[11px]">Motivo</TableHead>
               <TableHead className="text-right text-[11px]">Abierto</TableHead>
@@ -291,7 +291,7 @@ const Forecasting = ({ model, data, gestionar, onChanged, umbrales }) => {
     setBusy(true);
     try {
       const r = await enviarComando('/inteligencia/pronosticos', { semana_inicio: p.proxima.inicio });
-      toast.success(`Pronóstico registrado para la semana del ${fechaCorta(r.semana_inicio)}: ${r.pronostico} UP`);
+      toast.success(`Pronóstico registrado para la semana del ${fechaCorta(r.semana_inicio)}: ${r.pronostico} trabajos`);
       onChanged();
     } catch (e) {
       toast.error(describeError(e));
@@ -307,26 +307,26 @@ const Forecasting = ({ model, data, gestionar, onChanged, umbrales }) => {
       <div className="grid gap-3 lg:grid-cols-3">
         <Card>
           <p className="text-[11px] font-medium text-muted-foreground">Producción proyectada · semana del {fechaCorta(p.proxima.inicio)} <span className="text-violet-700">(estimación)</span></p>
-          <p className="mt-1.5 font-mono text-3xl font-semibold tabular-nums tracking-tight" data-pronostico={p.proyectado}>{p.proyectado} <span className="text-sm font-normal text-muted-foreground">UP</span></p>
-          <p className="mt-1 text-[11px] text-muted-foreground">Promedio: {p.promedio} UP/semana.</p>
+          <p className="mt-1.5 font-mono text-3xl font-semibold tabular-nums tracking-tight" data-pronostico={p.proyectado}>{p.proyectado} <span className="text-sm font-normal text-muted-foreground">trabajos</span></p>
+          <p className="mt-1 text-[11px] text-muted-foreground">Promedio: {p.promedio} trabajos/semana.</p>
           <p className="mt-2 text-[10px] text-muted-foreground">Base: {p.base.map((s) => `${fechaCorta(s.inicio)} ${s.entregadas}`).join(' · ')}</p>
           {diario > 0 && (
             <p className="mt-3 text-[11px]">
-              Con un trabajo en proceso de <span className="font-mono font-semibold">{wip}</span> UP, el flujo se vaciaría en ≈ <span className="font-mono font-semibold">{round1(wip / diario)}</span> días
+              Con <span className="font-mono font-semibold">{wip}</span> trabajos en proceso, el flujo se vaciaría en ≈ <span className="font-mono font-semibold">{round1(wip / diario)}</span> días
               al ritmo del promedio (estimación, sin demanda nueva).
             </p>
           )}
           <div className="mt-3 border-t pt-3 text-[11px]">
             {p.registrado ? (
               <p className="inline-flex items-center gap-1.5 text-emerald-700" data-registrado={p.registrado.inicio}>
-                <CalendarCheck className="h-3.5 w-3.5" /> Registrado {instante(p.registrado.registrado_at)} por {p.registrado.registrado_por}: {p.registrado.pronostico} UP
+                <CalendarCheck className="h-3.5 w-3.5" /> Registrado {instante(p.registrado.registrado_at)} por {p.registrado.registrado_por}: {p.registrado.pronostico} trabajos
               </p>
             ) : gestionar ? (
               <Button size="sm" variant="outline" className="h-7 gap-1.5 text-xs" onClick={registrar} disabled={busy}>
-                <CalendarCheck className="h-3.5 w-3.5" /> {busy ? 'Registrando…' : 'Registrar pronóstico de la semana'}
+                <CalendarCheck className="h-3.5 w-3.5" /> {busy ? 'Guardando…' : 'Guardar pronóstico de la semana'}
               </Button>
             ) : (
-              <p className="text-muted-foreground">Pronóstico de la próxima semana aún no registrado (requiere gestión de Inteligencia).</p>
+              <p className="text-muted-foreground">Pronóstico de la próxima semana aún no guardado. Tu sesión no puede editarlo.</p>
             )}
           </div>
         </Card>
@@ -415,7 +415,7 @@ const WhatIf = ({ model, scenario, setScenario, anchorRef }) => {
     <div ref={anchorRef}>
       <Section
         title="Simulación (estimación)"
-        description="Escenarios de capacidad, espera, retrabajo y demanda · modelo de flujo simplificado (Ley de Little, línea en serie) con entradas reales · estimación por diseño, no medición ni pronóstico"
+        description="Escenarios de capacidad, espera, retrabajo y demanda con los datos reales de hoy · es una estimación, no una medición ni un pronóstico"
         action={<Button variant="ghost" size="sm" className="h-7 gap-1.5 text-xs text-muted-foreground" onClick={() => setScenario(ESCENARIO_BASE)}><RotateCcw className="h-3.5 w-3.5" /> Restablecer</Button>}
       >
         {!result.disponible ? (
@@ -431,18 +431,18 @@ const WhatIf = ({ model, scenario, setScenario, anchorRef }) => {
                   <SelectTrigger className="h-8 text-xs" aria-label="Estación de la capacidad extra"><SelectValue /></SelectTrigger>
                   <SelectContent>
                     {e.capacidades.map((x) => (
-                      <SelectItem key={x.id} value={x.id}>{x.label} · {x.capacidad} UP/día{x.id === cuello?.id ? ' (menor capacidad)' : ''}</SelectItem>
+                      <SelectItem key={x.id} value={x.id}>{x.label} · {x.capacidad} trabajos/día{x.id === cuello?.id ? ' (menor capacidad)' : ''}</SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
                 {estacion && cuello && estacion !== cuello.id && (
                   <p className="text-[11px] text-amber-800" data-sim-aviso="no-cuello">
-                    {etiqueta(estacion)} ({capElegida?.capacidad} UP/día) no es la estación de menor capacidad ({cuello.label}, {cuello.capacidad} UP/día):
+                    {etiqueta(estacion)} ({capElegida?.capacidad} trabajos/día) no es la estación de menor capacidad ({cuello.label}, {cuello.capacidad} trabajos/día):
                     en una línea en serie, capacidad extra aquí no cambia la producción simulada.
                   </p>
                 )}
               </div>
-              <ScenarioSlider label={`Capacidad extra en ${etiqueta(estacion)}`} value={scenario.extra} display={`+${scenario.extra} UP/día`} min={0} max={8} step={1}
+              <ScenarioSlider label={`Capacidad extra en ${etiqueta(estacion)}`} value={scenario.extra} display={`+${scenario.extra} trabajos/día`} min={0} max={8} step={1}
                 onChange={(v) => setScenario((s) => ({ ...s, extra: v }))} />
               <ScenarioSlider label="Reducción de espera" value={scenario.espera} display={`−${scenario.espera}%`} min={0} max={50} step={5} onChange={(v) => setScenario((s) => ({ ...s, espera: v }))} />
               <ScenarioSlider label="% Retrabajo" value={scenario.retrabajo ?? e.retrabajoPct} display={`${round1(scenario.retrabajo ?? e.retrabajoPct)}%`} min={0} max={Math.max(8, Math.ceil(e.retrabajoPct))} step={0.5}
@@ -455,18 +455,18 @@ const WhatIf = ({ model, scenario, setScenario, anchorRef }) => {
               <p className={cn('rounded-md border px-2.5 py-1.5 text-[11px]', result.estable && !result.creceTep ? 'border-emerald-200 bg-emerald-50 text-emerald-800' : 'border-amber-200 bg-amber-50 text-amber-900')}
                 data-sim-estable={result.estable ? 'si' : 'no'} data-sim-crece={result.creceTep ? 'si' : 'no'}>
                 {!result.estable
-                  ? `Demanda ${result.lambdaAfter} UP/día ≥ capacidad efectiva ${result.capAfter} UP/día: el trabajo en proceso crece cada día y no hay tiempo de ciclo estable (Ley de Little no aplica).`
+                  ? `Demanda ${result.lambdaAfter} trabajos/día ≥ capacidad efectiva ${result.capAfter} trabajos/día: el trabajo en proceso crece cada día y no hay tiempo de ciclo estable.`
                   : result.creceTep
-                    ? `La demanda (${result.lambdaAfter} UP/día) cabe en la capacidad efectiva (${result.capAfter} UP/día), pero la producción del escenario (${result.tpAfter} UP/día) es menor que las llegadas: el TEP de la proyección crece ${result.crecimientoDiario} UP/día. Tiempo de ciclo y TEP esperado (Ley de Little) suponen que la producción alcanza a la demanda: léalos como cota optimista.`
-                    : `Régimen estable: demanda ${result.lambdaAfter} UP/día < capacidad efectiva ${result.capAfter} UP/día y la producción del escenario (${result.tpAfter} UP/día) alcanza a las llegadas.`}
+                    ? `La demanda (${result.lambdaAfter} trabajos/día) cabe en la capacidad efectiva (${result.capAfter} trabajos/día), pero la producción del escenario (${result.tpAfter} trabajos/día) es menor que las llegadas: el trabajo en proceso de la proyección crece ${result.crecimientoDiario} trabajos/día. El tiempo de ciclo y el trabajo en proceso esperado suponen que la producción alcanza a la demanda: léalos como un mejor caso.`
+                    : `Régimen estable: demanda ${result.lambdaAfter} trabajos/día < capacidad efectiva ${result.capAfter} trabajos/día y la producción del escenario (${result.tpAfter} trabajos/día) alcanza a las llegadas.`}
                 {!result.anclada && ' La base no tiene demanda o capacidad efectiva: la producción del escenario no se escala.'}
               </p>
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-                <CompareTile id="produccion" label="Producción Diaria" before={result.tpBefore} after={result.tpAfter} fmt={(v) => `${v} UP`} good="up" />
+                <CompareTile id="produccion" label="Producción Diaria" before={result.tpBefore} after={result.tpAfter} fmt={(v) => `${v} trabajos`} good="up" />
                 <CompareTile id="ciclo" label="Tiempo de Ciclo" before={result.ltBefore} after={result.ltAfter} fmt={(v) => fmtDays(v)} good="down" suffix="d" sinValor="sin régimen estable" />
-                <CompareTile id="tep" label="TEP esperado" before={result.wipBefore} after={result.wipAfter} good="down" sinValor="crece cada día" />
-                <CompareTile id="riesgo" label="UP en riesgo" before={result.riskBefore} after={result.riskAfter} good="down" sinValor="sin régimen estable" />
-                <CompareTile id="capacidad" label="Capacidad efectiva del sistema" before={result.capBefore} after={result.capAfter} fmt={(v) => `${v} UP/d`} good="up" />
+                <CompareTile id="tep" label="Trabajo en proceso esperado" before={result.wipBefore} after={result.wipAfter} good="down" sinValor="crece cada día" />
+                <CompareTile id="riesgo" label="Trabajos en riesgo" before={result.riskBefore} after={result.riskAfter} good="down" sinValor="sin régimen estable" />
+                <CompareTile id="capacidad" label="Capacidad efectiva del sistema" before={result.capBefore} after={result.capAfter} fmt={(v) => `${v} trabajos/d`} good="up" />
                 <CompareTile id="costo" label="Costo de retraso (estimación)" before={result.codBefore} after={result.codAfter} fmt={(v) => fmtMXN(v)} good="down" />
               </div>
               <Card>
@@ -477,7 +477,7 @@ const WhatIf = ({ model, scenario, setScenario, anchorRef }) => {
                       <CartesianGrid stroke={CHART.grid} vertical={false} />
                       <XAxis dataKey="day" tick={AXIS} tickLine={false} axisLine={false} interval={1} />
                       <YAxis tick={AXIS} tickLine={false} axisLine={false} />
-                      <Tooltip content={<ChartTip formatter={(v) => `${v} UP`} />} cursor={{ stroke: CHART.grid }} />
+                      <Tooltip content={<ChartTip formatter={(v) => `${v} trabajos`} />} cursor={{ stroke: CHART.grid }} />
                       <Legend iconType="plainline" {...LEYENDA} />
                       <ReferenceLine y={result.wipBefore} stroke={CHART.muted} strokeDasharray="3 3" label={{ value: 'Hoy', fontSize: 10, fill: CHART.muted, position: 'insideTopRight' }} />
                       {/* La base (discontinua) se dibuja encima para seguir visible cuando el escenario coincide con ella. */}
@@ -498,6 +498,8 @@ const WhatIf = ({ model, scenario, setScenario, anchorRef }) => {
 // ── (f) Recomendaciones: reglas sobre hechos y configuración (sin «confianza» inventada) ──────────────
 // Las reglas viven en lib/simulacion.js (`recomendaciones`, `REGLAS_RECOMENDACION`) y se prueban con node --test. Su lista ya no
 // se muestra en pantalla (SPEC-PRODUCCION D-P7): la documentan ese archivo y docs/ERP-ESTIMACIONES.md §4.
+// SPEC-INTELIGENCIA D-B5: el tipo de acción (elevar, explotar, subordinar) se dice en palabras llanas.
+const TIPO_LLANO = { elevar: 'Más capacidad', explotar: 'Aprovechar mejor', subordinar: 'Ajustar el ritmo' };
 const TIPO_CHIP = {
   explotar: 'border-sky-200 bg-sky-50 text-sky-700', subordinar: 'border-violet-200 bg-violet-50 text-violet-700', elevar: 'border-emerald-200 bg-emerald-50 text-emerald-700',
 };
@@ -516,16 +518,16 @@ const AiRecommendations = ({ model, activos, umbrales, onSimulate }) => {
     fmt: { horas: fmtHours, mxn: fmtMXN },
   }), [model, activos, umbrales]);
   return (
-    <Section title="Recomendaciones" description="Reglas sobre los hechos del flujo y los umbrales configurados · BI solo recomienda; no ejecuta"
+    <Section title="Recomendaciones" description="Sugerencias a partir del flujo actual; no cambian nada por sí solas"
       action={<span className="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[10px] font-medium text-amber-800"><AlertTriangle className="h-3 w-3" /> Solo recomendación</span>}>
       {!recs.length ? <AvisoSinDatos>Ninguna regla de recomendación se cumple con los datos actuales.</AvisoSinDatos> : (
         <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
           {recs.map((r) => (
             <Card key={r.id} className="flex flex-col" data-recomendacion={r.id} data-regla={r.regla} data-preset={JSON.stringify(r.preset)}>
-              <span className={cn('inline-flex self-start rounded-full border px-2 py-0.5 text-[10px] font-semibold capitalize', TIPO_CHIP[r.tipo] || 'border-slate-200 bg-slate-50 text-slate-700')}>{r.tipo}</span>
+              <span className={cn('inline-flex self-start rounded-full border px-2 py-0.5 text-[10px] font-semibold ', TIPO_CHIP[r.tipo] || 'border-slate-200 bg-slate-50 text-slate-700')}>{TIPO_LLANO[r.tipo] ?? 'Sugerencia'}</span>
               <p className="mt-2 text-[13px] font-semibold leading-snug">{r.titulo}</p>
               <p className="mt-1 flex-1 text-[11px] leading-relaxed text-muted-foreground">{r.detalle}</p>
-              <p className="mt-2 text-[11px]"><span className="text-muted-foreground">Hechos:</span> <span className="font-mono font-semibold text-emerald-700">{r.impacto}</span></p>
+              <p className="mt-2 text-[11px]"><span className="text-muted-foreground">Hoy:</span> <span className="font-mono font-semibold text-emerald-700">{r.impacto}</span></p>
               <p className="mt-1 text-[10px] text-muted-foreground">Escenario de partida (editable, no es una estimación del impacto): {describirPreset(r.preset, stationLabel)}</p>
               <Button variant="outline" size="sm" className="mt-3 h-7 gap-1.5 self-start bg-card text-xs" onClick={() => onSimulate(r.preset)}><FlaskConical className="h-3.5 w-3.5" /> Simular</Button>
             </Card>
@@ -534,6 +536,26 @@ const AiRecommendations = ({ model, activos, umbrales, onSimulate }) => {
       )}
     </Section>
   );
+};
+
+// Entregas por día y tiempo de ciclo: viven en Producción › Producción del periodo (RB-12).
+export const EntregasYCiclo = ({ model }) => {
+  const op = useApiQuery('/inteligencia/operacional');
+  if (!model?.kpis?.length) return <AvisoSinDatos>El flujo de los trabajos aún no está disponible.</AvisoSinDatos>;
+  return (
+    <>
+      <ThroughputAnalytics model={model} precision={op.data?.kpis?.find((k) => k.id === 'operacional.precision_pronostico')} />
+      <LeadTimeAnalytics model={model} />
+    </>
+  );
+};
+
+// Retrabajo en proceso ahora: vive en Calidad › Calidad (RB-13).
+export const RetrabajoAhora = ({ model, resumen }) => {
+  const op = useApiQuery('/inteligencia/operacional');
+  if (!model?.kpis?.length) return <AvisoSinDatos>El flujo de los trabajos aún no está disponible.</AvisoSinDatos>;
+  const umbrales = op.data?.umbrales ?? resumen?.umbrales ?? null;
+  return <ReworkAnalytics model={model} activos={op.data?.retrabajos_activos ?? []} umbrales={umbrales} />;
 };
 
 // ── Página ────────────────────────────────────────────────────────────────────────────────────────────
@@ -553,15 +575,12 @@ const Operacional = ({ model, gestionar, resumen }) => {
   return (
     <div className="flex-1 space-y-8 overflow-y-auto px-4 py-4 sm:px-6">
       <SectionHeader
-        title="Inteligencia Operacional"
-        description="Producción · Tiempo de Ciclo · Capacidad · Retrabajo · Pronóstico · Cuello de botella · Simulación · Recomendaciones. Lee el modelo de flujo real; no modifica operación."
-        action={<span className="inline-flex items-center gap-1 rounded-full border bg-card px-2 py-0.5 text-[10px] font-medium text-muted-foreground"><Play className="h-3 w-3" /> {model.sla.counts?.live ?? model.units.filter((u) => !u.delivered && !u.pendiente).length} UP en flujo</span>}
+        title="Flujo y pronóstico"
+        description="Capacidad · Cuello de botella · Pronóstico · Simulación · Recomendaciones, con el flujo real de los trabajos."
+        action={<span className="inline-flex items-center gap-1 rounded-full border bg-card px-2 py-0.5 text-[10px] font-medium text-muted-foreground"><Play className="h-3 w-3" /> {model.sla.counts?.live ?? model.units.filter((u) => !u.delivered && !u.pendiente).length} trabajos en flujo</span>}
       />
-      {sinFlujo && <AvisoSinDatos>Sin datos de flujo: se requiere lectura de Producción y capacidad configurada.</AvisoSinDatos>}
-      <ThroughputAnalytics model={model} precision={op.data?.kpis?.find((k) => k.id === 'operacional.precision_pronostico')} />
-      <LeadTimeAnalytics model={model} />
+      {sinFlujo && <AvisoSinDatos>Sin datos de flujo: falta acceso a Producción o la capacidad que define el laboratorio.</AvisoSinDatos>}
       <CapacityAnalytics model={model} umbrales={umbrales} />
-      <ReworkAnalytics model={model} activos={activos} umbrales={umbrales} />
       {op.data ? <Forecasting model={model} data={op.data} gestionar={gestionar} onChanged={op.reload} umbrales={umbrales} />
         : <Section title="Pronóstico" description="Producción semanal proyectada y precisión histórica"><AvisoSinDatos>{op.error ? describeError(op.error) : 'Cargando pronóstico…'}</AvisoSinDatos></Section>}
       <BottleneckIntelligence model={model} />
