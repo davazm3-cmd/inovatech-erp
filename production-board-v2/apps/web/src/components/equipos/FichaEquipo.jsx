@@ -1,4 +1,5 @@
 import { SEDES_ACTIVAS } from '@/lib/sedes';
+import { FichaRegistro } from '@/components/ui/ficha-registro';
 import { useMemo, useState } from 'react';
 import {
   ArrowLeft, ShieldAlert, FileText, Wrench, CheckCircle2, XCircle, Send, AlertTriangle, Archive, Undo2,
@@ -9,7 +10,6 @@ import { Separator } from '@/components/ui/separator';
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { cn } from '@/lib/utils';
 import { money } from './meta';
 import { useEquipos, useComandoEquipos, useConsultaEquipos } from './datos';
 import { EquipoFormSheet, OrdenDialog, FallaDialog, MotivoDialog, BloqueoDialog, Adjuntos } from './dialogos';
@@ -34,15 +34,13 @@ const SECCIONES = [
 const FichaEquipo = ({ equipoId, seccion = 'datos', onSeccion, onVolver, onIrVista }) => {
   const { lista, equipos } = useEquipos();
   const equipo = lista.find((e) => e.id === equipoId) ?? null;
-  const volver = (
-    <Button variant="ghost" size="sm" className="h-9 gap-1.5 px-2 text-xs" onClick={onVolver}>
-      <ArrowLeft className="h-3.5 w-3.5" /> Equipos
-    </Button>
-  );
+  const volver = { etiqueta: 'Equipos', onClick: onVolver };
   if (!equipo) {
     return (
       <div className="flex min-h-0 flex-1 flex-col">
-        <div className="shrink-0 border-b bg-card px-4 py-2 sm:px-5">{volver}</div>
+        <div className="shrink-0 border-b bg-card px-4 py-2 sm:px-5">
+          <Button variant="ghost" size="sm" className="h-9 gap-1.5 px-2 text-xs" onClick={onVolver}><ArrowLeft className="h-3.5 w-3.5" /> Equipos</Button>
+        </div>
         {equipos.data ? <EmptyState icon={Cog} title="No se encontró el equipo" description="Vuelve a la lista y elige otro equipo." /> : <LoadingState />}
       </div>
     );
@@ -67,21 +65,15 @@ const FichaDetalle = ({ equipo, seccion, onSeccion, volver, onIrVista }) => {
   const retirado = equipo.status === 'retirado';
 
   return (
-    <div className="flex h-full min-h-0 w-full flex-1 flex-col">
-      <div className="shrink-0 border-b bg-card px-4 py-3 sm:px-5">
-        {volver}
-        <div className="mt-2 flex flex-wrap items-start gap-3">
-          <EquipoIcon tipo={equipo.type_code} size="lg" />
-          <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="font-mono text-xs text-muted-foreground">{equipo.code}</span>
-              <TipoBadge tipo={equipo.type_code} />
-              <StatusBadge status={equipo.status} />
-            </div>
-            <h2 className="mt-1 text-base font-bold tracking-tight">{equipo.name}</h2>
-            <p className="text-[11px] text-muted-foreground">{equipo.location ?? 'Sin ubicación registrada'}</p>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
+    <>
+    <FichaRegistro
+      volver={volver}
+      icono={<EquipoIcon tipo={equipo.type_code} size="lg" />}
+      codigo={equipo.code}
+      insignias={<><TipoBadge tipo={equipo.type_code} /><StatusBadge status={equipo.status} /></>}
+      titulo={equipo.name}
+      subtitulo={equipo.location ?? 'Sin ubicación registrada'}
+      acciones={<>
             {puedeGestionar ? (
               <>
                 {!retirado && <Button size="sm" className="h-9 gap-1.5" onClick={() => setFalla(true)}><AlertTriangle className="h-3.5 w-3.5" /> Registrar falla</Button>}
@@ -109,27 +101,14 @@ const FichaDetalle = ({ equipo, seccion, onSeccion, volver, onIrVista }) => {
                 </DropdownMenuContent>
               </DropdownMenu>
             )}
-          </div>
-        </div>
-        <div role="tablist" aria-label="Apartados de la ficha" className="-mb-3 mt-3 flex gap-1 overflow-x-auto">
-          {SECCIONES.map((s) => (
-            <button
-              key={s.id}
-              type="button"
-              role="tab"
-              id={`ficha-tab-${s.id}`}
-              aria-selected={seccion === s.id}
-              aria-controls="ficha-panel"
-              onClick={() => onSeccion?.(s.id)}
-              className={cn('h-9 shrink-0 border-b-2 px-3 text-xs font-medium transition-colors',
-                seccion === s.id ? 'border-primary text-primary' : 'border-transparent text-muted-foreground hover:text-foreground')}
-            >
-              {s.label}
-            </button>
-          ))}
-        </div>
-      </div>
-
+      </>}
+      pestanas={SECCIONES}
+      pestana={seccion}
+      onPestana={onSeccion}
+      etiquetaPestanas="Apartados de la ficha"
+      idBase="ficha"
+      relleno={false}
+      avisos={<>
       {equipo.active_block && (
         <div className="flex shrink-0 flex-wrap items-center gap-3 border-b border-red-200 bg-red-50 px-4 py-2.5 text-xs text-red-800 sm:px-5" role="alert">
           <ShieldAlert className="h-4 w-4 shrink-0" />
@@ -157,13 +136,14 @@ const FichaDetalle = ({ equipo, seccion, onSeccion, volver, onIrVista }) => {
         </div>
       )}
 
-      <div role="tabpanel" id="ficha-panel" aria-labelledby={`ficha-tab-${seccion}`} className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+      </>}>
+
         {seccion === 'datos' && <DatosEquipo equipo={equipo} onIrVista={onIrVista} puedeGestionar={puedeGestionar} verEconomia={verEconomia} />}
         {seccion === 'mantenimiento' && <MantenimientoEquipo equipo={equipo} />}
         {seccion === 'uso' && <UsoEquipo equipo={equipo} />}
         {seccion === 'bloqueos' && <Bloqueos equipoId={equipo.id} />}
         {seccion === 'historial' && <Historial equipoId={equipo.id} />}
-      </div>
+    </FichaRegistro>
 
       <EquipoFormSheet open={editar} onOpenChange={setEditar} equipo={equipo} />
       <SolicitarRepuestoDialog open={repuesto} onOpenChange={setRepuesto} equipo={equipo} />
@@ -178,7 +158,7 @@ const FichaDetalle = ({ equipo, seccion, onSeccion, volver, onIrVista }) => {
         confirmLabel={retirado ? 'Reactivar' : 'Dar de baja'} destructive={!retirado} busy={busy}
         onConfirm={(reason) => ejecutar(`/equipos/${equipo.id}/${retirado ? 'reactivacion' : 'baja'}`, { expected_revision: equipo.revision, reason },
           { success: retirado ? 'Equipo reactivado' : 'Equipo dado de baja' })} />
-    </div>
+    </>
   );
 };
 
