@@ -112,6 +112,9 @@ export default function OrdenesAutorizadas({ session }) {
       .catch(() => { if (active) setChatPendiente(new Map()); });
     return () => { active = false; };
   }, [idsVisibles, contextId]);
+  // David (2026-12-05): bajo la Captura, el personal del laboratorio no ve el selector ni la nota; «Mis órdenes» es de la
+  // clínica y el dentista. Un usuario del laboratorio que entra con un contexto de clínica sí la ve.
+  if (!id && !corregir && session?.lab_capabilities?.length && !esPortal(selectedContext)) return null;
   return <div className="mx-auto max-w-4xl space-y-6 p-4 md:p-8">
     {error && <p role="alert" className="rounded-md border border-red-300 p-3 text-red-700">{error}</p>}
     <label className="block">Cliente y contexto autorizado<select className={control} aria-label="Cliente y contexto autorizado" value={contextId} disabled={busy} onChange={(event) => {

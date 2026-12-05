@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { api, setCsrfToken } from '@/lib/api';
 import CuarentenaPanel from '@/components/cuarentena/CuarentenaPanel';
+import './captura-orden.css';
 import { urlInicioSesion } from '@/lib/session';
 
 // Incrementos II y III-B · consulta de eventos en cuarentena y resolución de demanda con confirmación; reintento de un evento
@@ -21,16 +22,16 @@ export default function CuarentenaPage() {
       .finally(() => { if (active) setLoaded(true); });
     return () => { active = false; };
   }, []);
-  return <main className="min-h-screen bg-background text-foreground p-4 md:p-8">
-    <div className="mx-auto max-w-6xl space-y-6">
-      <header className="flex flex-wrap items-center justify-between gap-3">
-        <div><Link className="text-sm underline" to="/ordenes">Órdenes</Link><h1 className="text-2xl font-semibold">Mancilla InovvaTech · Cuarentena de inventario</h1></div>
-        {session && <span>{session.display_name}</span>}
-      </header>
-      <p className="rounded-md border border-amber-400 bg-amber-50 p-3 text-sm text-amber-950">Las resoluciones y los reintentos se preparan, revisan y confirman explícitamente; el servidor decide. Esta pantalla nunca publica eventos ni ejecuta el procesador: un reintento solo devuelve el evento a su cola.</p>
-      {error && <p role="alert" className="rounded-md border border-red-300 p-3 text-red-700">{error}</p>}
-      {!loaded ? <p>Cargando sesión…</p> : !session ? <section className="space-y-3"><p>Sesión ausente o vencida. Identifícate con el proveedor OIDC local de ensayo.</p><Button asChild><a href={urlInicioSesion()}>Iniciar sesión</a></Button></section>
-        : <CuarentenaPanel eventId={eventId} session={session} />}
-    </div>
+  return <main className="captura-orden-page cuarentena-page">
+    <header className="captura-encabezado">
+      <div className="captura-encabezado-fila">
+        <div className="captura-encabezado-texto"><p className="captura-encabezado-ruta">Inventarios</p><h1>Cuarentena de inventario</h1><p>Movimientos de material que no se pudieron aplicar y esperan revisión.</p></div>
+        {session && <span className="cuarentena-sesion">{session.display_name}</span>}
+      </div>
+      <nav className="captura-pestanas" aria-label="Navegación de Inventarios"><Link to="/?modulo=inventarios">Inventarios</Link><span aria-current="page">Cuarentena</span></nav>
+    </header>
+    {error && <p role="alert" className="cuarentena-aviso" data-tono="error">{error}</p>}
+    {!loaded ? <p role="status" className="cuarentena-aviso">Cargando sesión…</p> : !session ? <section className="cuarentena-seccion"><p>Tu sesión venció. Vuelve a iniciar sesión para ver la cuarentena.</p><Button asChild><a href={urlInicioSesion()}>Iniciar sesión</a></Button></section>
+      : <CuarentenaPanel eventId={eventId} session={session} />}
   </main>;
 }

@@ -572,7 +572,7 @@ test('B02/V05 · sin sesión, sin permiso (Técnico: lee inventario, no resuelve
   const guestCtx = await browser.newContext(); contexts.push(guestCtx);
   const guest = await guestCtx.newPage();
   await guest.goto(`${BASE}/inventario/cuarentena/${ev.id}`);
-  await guest.getByText('Sesión ausente o vencida. Identifícate con el proveedor OIDC local de ensayo.').waitFor();
+  await guest.getByText('Tu sesión venció. Vuelve a iniciar sesión para ver la cuarentena.').waitFor();
   assert.equal(await guest.locator('tbody tr').count(), 0);
   // Respuesta 42 (2026-10-22): Dirección tiene los permisos de Administración, también inventario.resolver; sin permiso es el Técnico.
   const dir = await login('tecnico');

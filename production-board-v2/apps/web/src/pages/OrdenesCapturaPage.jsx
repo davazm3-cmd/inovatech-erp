@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
-import { ClipboardList, LayoutDashboard, LogOut, PackageSearch, UserRound } from 'lucide-react';
+import { ClipboardList, LayoutDashboard, LogOut, UserRound } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { api } from '@/lib/api';
 import { useSession } from '@/lib/session';
@@ -69,7 +69,6 @@ export default function OrdenesCapturaPage({ seguimiento = false }) {
           {!session.lab_capabilities?.length
             ? <Link className={acceso} to="/?modulo=cuenta"><UserRound className="h-4 w-4" aria-hidden="true" />Mi cuenta</Link>
             : <Link className={acceso} to="/"><LayoutDashboard className="h-4 w-4" aria-hidden="true" />Tablero del laboratorio</Link>}
-          {session.capabilities?.includes('inventario.resolver') && <Link className={acceso} to="/inventario/cuarentena"><PackageSearch className="h-4 w-4" aria-hidden="true" />Cuarentena de inventario</Link>}
         </nav>
         <div className="ml-auto flex items-center gap-3">
           <span className="flex items-center gap-2 text-sm"><span aria-hidden="true" className="flex h-7 w-7 items-center justify-center rounded-full bg-teal-50 text-xs font-semibold text-teal-800">{iniciales(session.display_name)}</span>{session.display_name}</span>
