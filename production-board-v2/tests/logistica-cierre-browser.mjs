@@ -6,7 +6,7 @@
 // Coordinación aprueba e incorpora, Técnico avanza, Calidad libera) y sus envíos, bultos, rutas y cargas con la sesión de
 // Logística; no depende de los hechos de la semilla (solo de su configuración de ejemplo y del catálogo). Solo contra una
 // base de PRUEBA. Uso con el arnés (base nueva, API y web propias, limpieza al terminar):
-//   ERP_COMPOSE_PROJECT=labden-erp-dev ERP_DB_PORT=55442 ERP_OIDC_PORT=58092 \
+//   ERP_COMPOSE_PROJECT=inovatech-erp-dev ERP_DB_PORT=55442 ERP_OIDC_PORT=58092 \
 //   node dev/erp/entorno-prueba.mjs --caso logistica_f3 --web 3024 --api 3124 -- node tests/logistica-cierre-browser.mjs [carpeta-capturas]
 // Cada paso: acción en la interfaz → consulta a la base → (recarga) → persistencia. Roles: logistica (opera), coordinador
 // (entrega desde Órdenes), finanzas (solo lectura: no ve los controles y el servidor responde 403; Dirección ya tiene

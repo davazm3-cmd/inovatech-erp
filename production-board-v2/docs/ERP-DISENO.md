@@ -159,7 +159,7 @@ nómina, Inventarios, Equipos, Logística, Finanzas (CxC, CxP, rentabilidad, val
 Configuración (47 ámbitos con formulario, almacenes, estaciones, roles, usuarios) e Inteligencia de Negocios. Cada módulo
 se construyó en una copia aislada con su propia base de prueba y se fusionó con verificación; las copias se eliminaron.
 
-Verificación final en una pila nueva (`labden-erp-local`): migraciones 001–034 y semillas en una base vacía; 136 pruebas
+Verificación final en una pila nueva (`inovatech-erp-local`): migraciones 001–034 y semillas en una base vacía; 136 pruebas
 de API; recorridos de navegador con Keycloak real (núcleo 13, Finanzas 9, Configuración 18, Logística 2, Inteligencia 24
 pasos, Rutas 28 pasos, Dentistas); barrido de solo lectura de las 105 pestañas con los 9 roles; persistencia tras
 retirar y recrear los contenedores; respaldo → cambios → restauración; suite heredada h021 259/261 (2 omitidas por

@@ -2,7 +2,7 @@
 # volumen innovatech-* anterior. Solo publica puertos en loopback. Los datos persisten en el volumen nombrado
 # `<proyecto>_erp-postgres` aunque se detengan o recreen los contenedores (no usar `down -v`).
 # Arranque recomendado: `npm run erp:up` (genera el realm con los puertos de .env y espera a que estén sanos).
-name: labden-erp-local
+name: inovatech-erp-local
 
 services:
   postgres:

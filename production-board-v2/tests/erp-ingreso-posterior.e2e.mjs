@@ -5,7 +5,7 @@
 // Inicia sesión real en Keycloak. MODIFICA datos: crea una orden SINTÉTICA de CLN-001, la aprueba en producción, le entrega y consume
 // colorante, la cancela y pierde lo entregado con los comandos reales (app en proceso sobre la misma base); lo anterior a la
 // cancelación se lleva 40 días atrás con SQL de dueño. Solo corre con el arnés aislado. Uso (desde production-board-v2):
-//   env ERP_COMPOSE_PROJECT=labden-erp-dev ERP_DB_PORT=55442 ERP_OIDC_PORT=58092 node dev/erp/entorno-prueba.mjs --caso <c> \
+//   env ERP_COMPOSE_PROJECT=inovatech-erp-dev ERP_DB_PORT=55442 ERP_OIDC_PORT=58092 node dev/erp/entorno-prueba.mjs --caso <c> \
 //     --web 3026 --api 3126 -- node --test --test-concurrency=1 tests/erp-ingreso-posterior.e2e.mjs
 // Con NAVEGADOR=firefox corre en Firefox (el navegador de David); con INGRESO_CAPTURAS=<carpeta> guarda una captura de cada vista.
 import {test, before, after} from 'node:test';

@@ -158,7 +158,7 @@ una estación saturada hoy que no es la de menor capacidad no aumenta la producc
 | Interfaz → API → base con Keycloak real | `tests/estimaciones-browser.mjs` (13 pasos: dirección, admin-lab, coordinador, técnico) |
 
 ```sh
-export ERP_COMPOSE_PROJECT=labden-erp-dev ERP_DB_PORT=55442 ERP_OIDC_PORT=58092
+export ERP_COMPOSE_PROJECT=inovatech-erp-dev ERP_DB_PORT=55442 ERP_OIDC_PORT=58092
 node dev/erp/entorno-prueba.mjs --caso estimaciones_f3_api --sin-servidores -- npm run erp:test
 node dev/erp/entorno-prueba.mjs --caso estimaciones_f3 --web 3025 --api 3125 -- node tests/estimaciones-browser.mjs
 npm test && npm run lint

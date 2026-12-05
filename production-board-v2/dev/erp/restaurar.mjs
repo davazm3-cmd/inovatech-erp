@@ -31,7 +31,7 @@ if (!file || !args.includes('--confirmar')) {
 process.env.APP_ENV ??= 'desarrollo';
 const {cargarConfig, ownerDb} = await import('../../apps/api/src/config.js');
 const {readMigrations, checkDatabaseIdentity, checkRuntimePrivilegeBoundary} = await import('../../apps/api/src/database-identity.js');
-const project = process.env.ERP_COMPOSE_PROJECT || 'labden-erp-local';
+const project = process.env.ERP_COMPOSE_PROJECT || 'inovatech-erp-local';
 const database = process.env.ERP_DB_NAME || 'innovatech_erp_local';
 if (!/^innovatech_erp_local(?:_test_[a-z0-9_]{1,40})?$/.test(database)) throw new Error('ERP_DB_NAME inválido');
 const config = cargarConfig();
