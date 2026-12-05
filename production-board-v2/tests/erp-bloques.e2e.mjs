@@ -624,6 +624,7 @@ test('G · sin plazos ni restricciones configurados, Producción no supone valor
     body.parametros.restricciones = null;
     for (const station of body.model.stations) station.constraintScore = null;
     body.model.sla.prediccion = {...body.model.sla.prediccion, predichas: null, total: null, probabilidad: null, umbral: null};
+    body.model.capacity = {...body.model.capacity, total: 0};
     await route.fulfill({response: r, json: body});
   });
   await coord.page.route('**/api/v1/produccion/tablero*', async (route) => {
@@ -631,6 +632,7 @@ test('G · sin plazos ni restricciones configurados, Producción no supone valor
     const body = await r.json();
     for (const station of body.model.stations) station.constraintScore = null;
     body.model.sla.prediccion = {...body.model.sla.prediccion, predichas: null, total: null, probabilidad: null, umbral: null};
+    body.model.capacity = {...body.model.capacity, total: 0};
     await route.fulfill({response: r, json: body});
   });
   await recargar(coord.page);
@@ -650,6 +652,13 @@ test('G · sin plazos ni restricciones configurados, Producción no supone valor
   await estacion.locator('dt', {hasText: 'Índice de cuello de botella'}).locator('xpath=following-sibling::dd[1]').filter({hasText: /^—$/}).waitFor();
   await abrirVistaProduccion(coord.page, 'riesgo-sla');
   await coord.page.getByText('falta configurar').first().waitFor();
+  // Auditoría de UX (A1): cada cifra que depende de un ajuste vacío dice qué falta, en lugar de un porcentaje inventado.
+  const comprometida = coord.page.getByTestId('sla-comprometida-falta-configurar');
+  await comprometida.waitFor();
+  await coord.page.getByTestId('sla-probabilidad-falta-configurar').waitFor();
+  assert.doesNotMatch(await comprometida.innerText(), /%/, 'sin capacidad no hay porcentaje de capacidad comprometida');
+  await abrirVistaProduccion(coord.page, 'capacidad');
+  await coord.page.getByTestId('capacidad-falta-configurar').waitFor();
   // Con la configuración real vuelven los valores calculados.
   await coord.page.unroute('**/api/v1/produccion/resumen');
   await coord.page.unroute('**/api/v1/produccion/tablero*');

@@ -10,6 +10,7 @@ import { cn } from '@/lib/utils';
 import { useApiQuery, useLecturaConFoto } from '@/lib/useApi';
 import ActualizadoHace from '@/components/layout/ActualizadoHace';
 import { money, ApiEstado, EmptyState, DotBadge, Badge, useAlCambiarFinanzas } from './shared';
+import { FaltaConfigurar, SinAcceso } from '@/components/ui/falta-configurar';
 
 // Rentabilidad por orden (fase 2): ingreso = cargo congelado de la orden − notas de crédito registradas en el periodo (el
 // cálculo único de ingreso, AUD-25: cada orden en el periodo de su cargo y cada nota en el suyo; las notas posteriores y las
@@ -63,11 +64,25 @@ function rango(id, hoy) {
   const fin = new Date(Date.UTC(h.getUTCFullYear(), h.getUTCMonth(), 0));
   return { desde: iso(ini), hasta: iso(fin) };
 }
+// Nombre del permiso como lo dice Configuración › Usuarios (DEC-5).
+const ACCESO_COSTOS = 'Pagos y costos';
+// Por qué no hay costo (A1 de la auditoría de UX): falta el permiso («Requiere acceso») o el método de costeo («Falta configurar»).
+const faltaDeMaterial = (motivo) => (motivo === 'sin_metodo' ? 'configurar' : 'acceso');
+function AvisoCosto({ falta, onConfigurarCosteo, testId }) {
+  return falta === 'configurar'
+    ? <FaltaConfigurar variante="tarjeta" que="Método de costeo" onConfigurar={onConfigurarCosteo} testId={testId} />
+    : <SinAcceso variante="tarjeta" acceso={ACCESO_COSTOS} testId={testId} />;
+}
+const textoFalta = (falta) => (falta === 'configurar' ? 'falta configurar el método de costeo' : `requiere acceso a ${ACCESO_COSTOS}`);
+// Celda de la tabla sin costo visible: dice por qué en lugar de «—».
+const CeldaSinCosto = ({ falta }) => (
+  <span className="whitespace-nowrap font-sans text-[12px] text-muted-foreground">{falta === 'configurar' ? 'Sin configurar' : 'Sin acceso'}</span>
+);
 const pctTexto = (p) => (p === null || p === undefined ? '—' : `${p}%`);
 
 // Desglose de la orden en el periodo de la vista: su ingreso resta solo las notas de crédito de ese periodo; las de otro
 // periodo se informan aparte (cuentan en el suyo, AUD-25).
-function DetalleOrdenSheet({ orden, onClose }) {
+function DetalleOrdenSheet({ orden, onClose, onConfigurarCosteo }) {
   const open = Boolean(orden);
   const ventana = orden?.periodo ? `?${new URLSearchParams({ desde: orden.periodo.desde, hasta: orden.periodo.hasta })}` : '';
   const det = useApiQuery(open ? `/finanzas/rentabilidad/ordenes/${orden.order_id}${ventana}` : null, { keepPrevious: false });
@@ -120,7 +135,7 @@ function DetalleOrdenSheet({ orden, onClose }) {
                 )}
                 <div>
                   <p className="mb-1 flex items-center gap-1.5 text-[11px] font-semibold"><Package className="h-3.5 w-3.5 text-primary" /> Material cargado a la orden (Inventarios, valorado con {d.visibilidad.metodo || 'el método vigente'})</p>
-                  {d.materiales === null ? <p className="text-[11px] text-muted-foreground">Sin «Pagos y costos» o sin método de costeo configurado.</p>
+                  {d.materiales === null ? <AvisoCosto falta={faltaDeMaterial(d.visibilidad?.material_motivo)} onConfigurarCosteo={onConfigurarCosteo} testId="rent-detalle-material-falta" />
                     : d.materiales.length === 0 ? <p className="text-[11px] text-muted-foreground">Sin consumos de material registrados para esta orden.</p> : (
                       <div className="overflow-x-auto rounded-md border">
                         <table className="w-full text-[11px]">
@@ -155,7 +170,7 @@ function DetalleOrdenSheet({ orden, onClose }) {
                 </div>
                 <div>
                   <p className="mb-1 flex items-center gap-1.5 text-[11px] font-semibold"><Users className="h-3.5 w-3.5 text-primary" /> Mano de obra (participaciones de destajo)</p>
-                  {d.participaciones === null ? <p className="text-[11px] text-muted-foreground">Sin «Pagos y costos».</p>
+                  {d.participaciones === null ? <AvisoCosto falta="acceso" testId="rent-detalle-mano-falta" />
                     : d.participaciones.length === 0 ? <p className="text-[11px] text-muted-foreground">Sin participaciones de destajo registradas para esta orden.</p> : (
                       <div className="overflow-x-auto rounded-md border">
                         <table className="w-full text-[11px]">
@@ -187,7 +202,7 @@ function DetalleOrdenSheet({ orden, onClose }) {
   );
 }
 
-const Rentabilidad = ({ hoy }) => {
+const Rentabilidad = ({ hoy, onConfigurarCosteo }) => {
   const [periodo, setPeriodo] = useState('ultimos30');
   const [search, setSearch] = useState('');
   const [q, setQ] = useState('');
@@ -228,10 +243,10 @@ const Rentabilidad = ({ hoy }) => {
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto">
         <ApiEstado query={datos} loadingLabel="Calculando rentabilidad por orden…" restrictedTitle="Rentabilidad restringida">
-          {(d) => <Contenido d={d} filtro={filtro} onDetalle={setDetalle} />}
+          {(d) => <Contenido d={d} filtro={filtro} onDetalle={setDetalle} onConfigurarCosteo={onConfigurarCosteo} />}
         </ApiEstado>
       </div>
-      <DetalleOrdenSheet orden={detalle} onClose={() => setDetalle(null)} />
+      <DetalleOrdenSheet orden={detalle} onClose={() => setDetalle(null)} onConfigurarCosteo={onConfigurarCosteo} />
     </div>
   );
 };
@@ -258,7 +273,7 @@ const conteoSeCobra = (s) => [`${s.decisiones ?? 0} decisión(es)`, s.reversione
   s.notas_credito ? `${s.notas_credito} nota(s) de crédito posteriores` : null, s.reversos_pago ? `${s.reversos_pago} reverso(s) de pago posteriores` : null]
   .filter(Boolean).join(' · ');
 
-function IngresoNeto({ d }) {
+function IngresoNeto({ d, onConfigurarCosteo }) {
   const t = d.totales, a = d.ajustes, k = d.canceladas, p = d.canceladas_en_produccion, sc = d.canceladas_se_cobra, busqueda = d.busqueda;
   return (
     <div className="mt-4 grid gap-3 lg:grid-cols-2 lg:items-start">
@@ -342,8 +357,8 @@ function IngresoNeto({ d }) {
             {sc.truncado && <p className="mt-1 text-[10px] text-amber-700">Se muestran los primeros {sc.items.length}; el total incluye todos.</p>}
           </div>
         )}
-        <CostoCanceladas c={d.costo_canceladas} />
-        {d.costo_posterior_canceladas_en_produccion && <CostoPosterior c={d.costo_posterior_canceladas_en_produccion} />}
+        <CostoCanceladas c={d.costo_canceladas} onConfigurarCosteo={onConfigurarCosteo} />
+        {d.costo_posterior_canceladas_en_produccion && <CostoPosterior c={d.costo_posterior_canceladas_en_produccion} onConfigurarCosteo={onConfigurarCosteo} />}
       </div>
     </div>
   );
@@ -353,17 +368,18 @@ function IngresoNeto({ d }) {
 // cargo con el costo que se conocía al cancelarse; lo que se le registra o se conoce después (lo entregado que se pierde, el destajo
 // que se calcula o se recalcula) cuenta aquí, en el periodo en que se conoce, sin cambiar su fila ni el periodo ya informado. Cada
 // parte solo con su permiso, como las columnas de las filas (DEC-5).
-function CostoPosterior({ c }) {
+function CostoPosterior({ c, onConfigurarCosteo }) {
   if (!c.visible) {
     return (
       <div className="rounded-xl border bg-card p-4" data-testid="rent-costo-posterior">
-        <p className="flex items-center gap-1.5 text-[12px] font-semibold"><Factory className="h-3.5 w-3.5 shrink-0 text-muted-foreground" /> Costo posterior de órdenes canceladas en producción: —</p>
-        <p className="mt-1 text-[10px] text-muted-foreground">Lo ve quien tiene «Pagos y costos» con el método de costeo configurado (material) o el permiso de nómina (destajo).</p>
+        <p className="flex items-center gap-1.5 text-[12px] font-semibold"><Factory className="h-3.5 w-3.5 shrink-0 text-muted-foreground" /> Costo posterior de órdenes canceladas en producción</p>
+        <AvisoCosto falta="acceso" testId="rent-costo-posterior-sin-acceso" />
+        {c.material_motivo === 'sin_metodo' && <AvisoCosto falta="configurar" onConfigurarCosteo={onConfigurarCosteo} testId="rent-costo-posterior-falta-configurar" />}
       </div>
     );
   }
-  const partes = [c.visibilidad.material ? `material ${money(c.material)}` : 'material: sin «Pagos y costos» o sin método de costeo',
-    c.visibilidad.mano_obra ? `destajo ${money(c.mano_obra)}` : 'destajo: sin permiso de nómina'];
+  const partes = [c.visibilidad.material ? `material ${money(c.material)}` : `material: ${textoFalta(faltaDeMaterial(c.material_motivo))}`,
+    c.visibilidad.mano_obra ? `destajo ${money(c.mano_obra)}` : `destajo: ${textoFalta('acceso')}`];
   return (
     <div className="rounded-xl border bg-card p-4" data-testid="rent-costo-posterior">
       <p className="flex items-center gap-1.5 text-[12px] font-semibold"><Factory className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
@@ -406,17 +422,18 @@ function CostoPosterior({ c }) {
 // cargo). AUD-57 y AUD-70: cada costo en la fecha en que se conoce (el destajo, cuando la nómina lo calcula); lo conocido hasta la
 // cancelación, en la de la cancelación, así que una orden cancelada en un periodo anterior puede aparecer aquí con lo que se
 // conoció en este. Cada parte solo con su permiso, como las columnas de las filas (DEC-5).
-function CostoCanceladas({ c }) {
+function CostoCanceladas({ c, onConfigurarCosteo }) {
   if (!c.visible) {
     return (
       <div className="rounded-xl border bg-card p-4" data-testid="rent-costo-canceladas">
-        <p className="flex items-center gap-1.5 text-[12px] font-semibold"><Receipt className="h-3.5 w-3.5 shrink-0 text-muted-foreground" /> Costo de órdenes canceladas: —</p>
-        <p className="mt-1 text-[10px] text-muted-foreground">Lo ve quien tiene «Pagos y costos» con el método de costeo configurado (material) o el permiso de nómina (destajo).</p>
+        <p className="flex items-center gap-1.5 text-[12px] font-semibold"><Receipt className="h-3.5 w-3.5 shrink-0 text-muted-foreground" /> Costo de órdenes canceladas</p>
+        <AvisoCosto falta="acceso" testId="rent-costo-canceladas-sin-acceso" />
+        {c.material_motivo === 'sin_metodo' && <AvisoCosto falta="configurar" onConfigurarCosteo={onConfigurarCosteo} testId="rent-costo-canceladas-falta-configurar" />}
       </div>
     );
   }
-  const partes = [c.visibilidad.material ? `material ${money(c.material)}` : 'material: sin «Pagos y costos» o sin método de costeo',
-    c.visibilidad.mano_obra ? `destajo ${money(c.mano_obra)}` : 'destajo: sin permiso de nómina'];
+  const partes = [c.visibilidad.material ? `material ${money(c.material)}` : `material: ${textoFalta(faltaDeMaterial(c.material_motivo))}`,
+    c.visibilidad.mano_obra ? `destajo ${money(c.mano_obra)}` : `destajo: ${textoFalta('acceso')}`];
   return (
     <div className="rounded-xl border bg-card p-4" data-testid="rent-costo-canceladas">
       <p className="flex items-center gap-1.5 text-[12px] font-semibold"><Receipt className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
@@ -462,7 +479,12 @@ function CostoCanceladas({ c }) {
   );
 }
 
-function Contenido({ d, filtro, onDetalle }) {
+function Contenido({ d, filtro, onDetalle, onConfigurarCosteo }) {
+  // A1 de la auditoría de UX (2026-12-05): sin el dato no se muestra la cifra. Si falta el permiso, «Requiere acceso»; si falta el
+  // método de costeo, «Falta configurar» con su botón. El margen necesita los dos costos.
+  const faltaMaterial = d.visibilidad.material ? null : d.visibilidad.material_motivo === 'sin_metodo' ? 'configurar' : 'acceso';
+  const faltaMano = d.visibilidad.mano_obra ? null : 'acceso';
+  const faltaMargen = faltaMaterial === 'acceso' || faltaMano ? 'acceso' : faltaMaterial;
   const t = d.totales;
   const items = useMemo(() => d.items.filter((i) => (filtro === 'con_margen' ? i.margen !== null : filtro === 'sin_costo' ? i.margen === null
     : filtro === 'negativo' ? i.margen !== null && Number(i.margen) < 0 : true)), [d.items, filtro]);
@@ -480,19 +502,25 @@ function Contenido({ d, filtro, onDetalle }) {
       <div className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-5">
         {[
           ['ingreso', Coins, 'Ingreso de las órdenes del periodo', money(t.ingreso), `${t.ordenes} orden(es) con cargo`],
-          ['material', Package, 'Material registrado', d.visibilidad.material ? money(t.material_registrado) : '—', d.visibilidad.material ? `${t.sin_consumos} sin consumos · ${t.material_incompleto} incompleta(s)` : 'Sin «Pagos y costos» o sin método'],
-          ['mano', Users, 'Mano de obra registrada', d.visibilidad.mano_obra ? money(t.mano_obra_registrada) : '—', d.visibilidad.mano_obra ? `${t.mano_obra_pendiente} orden(es) pendientes` : 'Sin «Pagos y costos»'],
-          ['margen', TrendingUp, 'Margen directo', money(t.margen), `Sobre ${money(t.ingreso_con_margen)} de ingreso con costos completos`],
-          ['cobertura', Percent, 'Margen % · cobertura', pctTexto(t.margen_pct), `${t.con_margen} de ${t.ordenes} orden(es) con margen calculable`],
-        ].map(([id, Icon, label, value, sub]) => (
+          ['material', Package, 'Material registrado', money(t.material_registrado), `${t.sin_consumos} sin consumos · ${t.material_incompleto} incompleta(s)`, faltaMaterial],
+          ['mano', Users, 'Mano de obra registrada', money(t.mano_obra_registrada), `${t.mano_obra_pendiente} orden(es) pendientes`, faltaMano],
+          ['margen', TrendingUp, 'Margen directo', money(t.margen), `Sobre ${money(t.ingreso_con_margen)} de ingreso con costos completos`, faltaMargen],
+          ['cobertura', Percent, 'Margen % · cobertura', pctTexto(t.margen_pct), `${t.con_margen} de ${t.ordenes} orden(es) con margen calculable`, faltaMargen],
+        ].map(([id, Icon, label, value, sub, falta]) => (
           <div key={id} className="rounded-xl border bg-card p-4" data-testid={`rent-${id}`}>
             <p className="flex items-center gap-1.5 text-[11px] text-muted-foreground"><Icon className="h-3.5 w-3.5" />{label}</p>
-            <p className="mt-1 font-mono text-xl font-bold tabular-nums">{value}</p>
-            <p className="text-[11px] text-muted-foreground">{sub}</p>
+            {falta === 'acceso' && <SinAcceso variante="tarjeta" acceso={ACCESO_COSTOS} testId={`rent-${id}-sin-acceso`} />}
+            {falta === 'configurar' && <FaltaConfigurar variante="tarjeta" que="Método de costeo" onConfigurar={onConfigurarCosteo} testId={`rent-${id}-falta-configurar`} />}
+            {!falta && (
+              <>
+                <p className="mt-1 font-mono text-xl font-bold tabular-nums">{value}</p>
+                <p className="text-[11px] text-muted-foreground">{sub}</p>
+              </>
+            )}
           </div>
         ))}
       </div>
-      <IngresoNeto d={d} />
+      <IngresoNeto d={d} onConfigurarCosteo={onConfigurarCosteo} />
       {grafica.length > 0 && (
         <div className="mt-4 rounded-xl border bg-card p-4">
           <h2 className="text-sm font-semibold">Margen % por orden (órdenes con costos completos)</h2>
@@ -536,11 +564,11 @@ function Contenido({ d, filtro, onDetalle }) {
                   <TableCell className="text-[11px]">{i.charge_folio}<span className="block text-[10px] text-muted-foreground">{i.issued_on}</span></TableCell>
                   <TableCell className="text-right font-mono text-[12px] tabular-nums">{money(i.ingreso)}{Number(i.notas_credito) > 0 && <span className="block text-[10px] text-muted-foreground">− notas del periodo {money(i.notas_credito)}</span>}</TableCell>
                   <TableCell className="text-right font-mono text-[12px] tabular-nums">
-                    {i.material === null ? '—' : money(i.material)}
+                    {i.material === null ? (faltaMaterial ? <CeldaSinCosto falta={faltaMaterial} /> : '—') : money(i.material)}
                     {d.visibilidad.material && !i.material_completo && <span className="block"><Badge tone="amber">{i.movimientos ? 'incompleto' : 'sin consumos'}</Badge></span>}
                   </TableCell>
                   <TableCell className="text-right font-mono text-[12px] tabular-nums">
-                    {i.mano_obra === null ? '—' : money(i.mano_obra)}
+                    {i.mano_obra === null ? (faltaMano ? <CeldaSinCosto falta={faltaMano} /> : '—') : money(i.mano_obra)}
                     {d.visibilidad.mano_obra && i.mano_obra_estado !== 'final' && <span className="block"><DotBadge tone={ESTADO_MO[i.mano_obra_estado]?.tone}>{ESTADO_MO[i.mano_obra_estado]?.label.split(' (')[0]}</DotBadge></span>}
                   </TableCell>
                   <TableCell className={cn('text-right font-mono text-[12px] font-semibold tabular-nums', i.margen !== null && Number(i.margen) < 0 && 'text-red-700')} title={i.motivos.join(' ')}>
