@@ -8,7 +8,7 @@ estado_lectura: "Completada 2026-11-27: lectura completa y contraste con 11-27"
 
 # Tareas migradas: Avisos y Archivos
 
-Completada 2026-11-27: lectura completa y contraste con 11-27. `[x]` = construido y citado en `spec.md`. `[ ]` = hueco: falta construir o decidir. Nada aquí es una orden de implementar; lo marcado `[ ]` espera la respuesta indicada. Las fuentes de 11-27 aún sin fusionar se citan en `spec.md` §9.
+Completada 2026-11-27: lectura completa y contraste con 11-27. `[x]` = construido y citado en `spec.md`. `[ ]` = hueco: falta construir o decidir. Nada aquí es una orden de implementar; lo marcado `[ ]` espera la respuesta indicada. Las fuentes de 11-27 se citan en `spec.md` §9.
 
 ## Hecho
 
@@ -30,9 +30,9 @@ Completada 2026-11-27: lectura completa y contraste con 11-27. `[x]` = construid
 - [ ] INV-12(d): aviso tras 1 día hábil, por construir; sin aviso de caducidad.
 - [ ] PRO-40: sin plazo de aviso para trabajos detenidos.
 - [ ] BAR-11: botón de dudas libre del dentista, por construir; la decisión no dice si es aviso y el catálogo no tiene tipo para ello.
-- [ ] `docs/ERP-DECISIONES-PENDIENTES.md:406,607` sigue nombrando la clase «operacional».
-- [ ] `docs/ERP-AMENAZAS-STRIDE.md:44-45` cita líneas de `archivos.js` desfasadas.
-- [ ] `../docs/specs/PLAN-CONSTRUCCION-CAPTURA-ORDEN.md:145` conserva «60 MiB» como historia.
+- [ ] `docs/ERP-DECISIONES-PENDIENTES.md` sigue nombrando la clase «operacional».
+- [ ] `docs/ERP-AMENAZAS-STRIDE.md` cita líneas de `archivos.js` desfasadas.
+- [ ] `../docs/specs/PLAN-CONSTRUCCION-CAPTURA-ORDEN.md` conserva «60 MiB» como historia.
 - [ ] Textos de Logística («Alertas») y de órdenes sin avance dicen «no hay planificador automático» (D-8).
 
 ## Huecos de pruebas y documentación
@@ -40,7 +40,7 @@ Completada 2026-11-27: lectura completa y contraste con 11-27. `[x]` = construid
 - [ ] Antivirus: no existe y no hay decisión que lo pida (D-2).
 - [ ] No hay documento de módulo que liste los 76 tipos con su audiencia; solo el catálogo en código.
 - [ ] La lista de las 18 entidades de archivo y sus permisos no está en un documento.
-- [ ] La numeración de migraciones no tiene 230 en `origin/dev` (D-6).
+- [ ] La numeración de migraciones no tiene 230 en `dev` (D-6).
 
 ## Límites de lectura
 

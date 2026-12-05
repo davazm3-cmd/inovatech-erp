@@ -52,7 +52,9 @@ const serie = (id, kpi) => {
 const ConstraintBlock = ({ constraint, compact, onNavigate }) => {
   const tone = scoreTone(constraint.constraintScore);
   const t = TONE[tone];
-  const over = constraint.sobrecapacidad > 0;
+  // Sin capacidad configurada en la estación no hay utilización ni sobrecapacidad que mostrar (A1 de la auditoría de UX).
+  const conCapacidad = constraint.capacityTotal > 0;
+  const over = conCapacidad && constraint.sobrecapacidad > 0;
   const title = `Cuello de botella: ${constraint.label}`;
   const Contenedor = onNavigate ? 'button' : 'div';
   const enlace = onNavigate ? { type: 'button', onClick: () => onNavigate('constraint'), 'aria-label': `Cuello de botella: ${constraint.label}. Ver capacidad` } : {};
@@ -76,9 +78,11 @@ const ConstraintBlock = ({ constraint, compact, onNavigate }) => {
         </span>
       </span>
       <span className={cn('flex items-center gap-3 border-l pl-3 text-muted-foreground', t.border, compact ? 'text-[10px]' : 'text-[11px]')}>
-        <span className="whitespace-nowrap">
-          Utilización <span className={cn('font-mono font-semibold', over ? 'text-red-700' : 'text-foreground')}>{constraint.utilization}%</span>
-        </span>
+        {conCapacidad && (
+          <span className="whitespace-nowrap">
+            Utilización <span className={cn('font-mono font-semibold', over ? 'text-red-700' : 'text-foreground')}>{constraint.utilization}%</span>
+          </span>
+        )}
         {over && (
           <span className="whitespace-nowrap rounded-full border border-red-200 bg-white/70 px-1.5 py-px font-semibold text-red-700">
             Sobrecapacidad +{constraint.sobrecapacidad} UP
@@ -136,8 +140,10 @@ const ExecutiveBar = ({ kpis = [], constraint, onNavigate, compact: compactPedid
         })}
 
         {constraint && <ConstraintBlock constraint={constraint} compact={compact} onNavigate={onNavigate} />}
-        {aviso}
       </BarraDesplazable>
+      {/* El aviso de ajustes faltantes queda fijo a la derecha, fuera del carril que se desplaza: dentro se cortaba
+          («Faltan 3 ajustes para calcular lo…», auditoría de UX del 2026-12-05, A1). */}
+      {aviso && <div className="flex shrink-0 items-center py-1 pl-2 pr-3 empty:hidden sm:pr-5">{aviso}</div>}
     </div>
   );
 };

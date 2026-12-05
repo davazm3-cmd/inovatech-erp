@@ -15,11 +15,11 @@ export default function CuarentenaPanel({ eventId, session }) {
     <Button asChild><a href={urlInicioSesion()}>Iniciar sesión</a></Button>
   </section>;
   if (access.status === 'denegado') return <section role="alert" aria-label="Acceso denegado" className="space-y-2 rounded-md border border-red-300 p-3">
-    <p>Acceso denegado: esta consulta requiere el permiso inventario.resolver con alcance laboratorio. Los datos consultados se retiraron de la pantalla.</p>
+    <p>No tienes permiso para resolver la cuarentena de inventario. Los datos consultados se retiraron de la pantalla.</p>
     <Button variant="outline" onClick={() => setAccess((old) => ({ status: 'ok', epoch: old.epoch + 1 }))}>Volver a comprobar acceso</Button>
   </section>;
-  return <div key={access.epoch} className="space-y-6">
+  return <div key={access.epoch} className="cuarentena-cuerpo">
     <Bandeja onAuth={onAuth} selectedId={eventId} />
-    {eventId ? <DetalleEvento key={eventId} eventId={eventId} onAuth={onAuth} session={session} /> : <p>Selecciona un evento de la bandeja para ver su detalle.</p>}
+    {eventId ? <DetalleEvento key={eventId} eventId={eventId} onAuth={onAuth} session={session} /> : <p className="cuarentena-vacio">Abre un evento de la bandeja para ver su detalle.</p>}
   </div>;
 }

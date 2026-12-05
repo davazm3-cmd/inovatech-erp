@@ -342,6 +342,22 @@ test('configuración financiera: guardar una versión con motivo desde la interf
   await context.close();
 });
 
+test('Rentabilidad sin Pagos y costos: las tarjetas de costo dicen qué acceso falta y no muestran cifras', () => conLecturaFinanzas(async () => {
+  // Técnico con un rol de solo lectura: sin inventario.costos ni nomina.leer (auditoría de UX, A1).
+  const {context, page, errores} = await login('tecnico');
+  await irAFinanzas(page);
+  await abrirVistaFinanzas(page, 'rentabilidad', 'por-orden');
+  for (const id of ['material', 'mano', 'margen', 'cobertura']) {
+    const aviso = page.getByTestId(`rent-${id}-sin-acceso`);
+    await aviso.waitFor({timeout: 15000});
+    assert.match(await aviso.innerText(), /Requiere acceso a Pagos y costos · pídelo a la administración/);
+    assert.doesNotMatch(await page.getByTestId(`rent-${id}`).innerText(), /\$\s?\d/, `${id}: sin cifras de costo`);
+  }
+  assert.equal(await page.getByTestId('rent-material-falta-configurar').count(), 0, 'es falta de acceso, no de método de costeo');
+  assert.deepEqual(errores, []);
+  await context.close();
+}));
+
 test('solo lectura: quien lee Finanzas sin facultades de escritura ve los controles apagados; el servidor responde 403 a sus comandos', () => conLecturaFinanzas(async () => {
   const {context, page, errores} = await login('tecnico');
   await irAFinanzas(page);

@@ -14,31 +14,31 @@ Describe la arquitectura actual. `API` = `production-board-v2/apps/api/src`; `WE
 
 ## 1. Arquitectura
 - Ensamblador `API/modulos/logistica.js`; implementación en `API/modulos/logistica/`: `base.js` (permisos, SQL de envío, material HR-1, mensajero válido), `lecturas.js`, `comandos-entrada.js`, `comandos-salida.js`, `comandos-caja.js`.
-- Cada comando: `command(ruta, {name, permissions, schema, receipt, execute})` con `Idempotency-Key`, restricciones de BD mapeadas a 409 con `guarded(MAPA_BD)`, `expected_revision` con 409 `REVISION_CAMBIO`, y orden fijo de bloqueo (rutas, envíos, bultos, celdas, order_admin, production_units, efectivo; orden completo en `API/modulos/logistica/base.js:6-7`, versión resumida en `API/dominio/flujo.js:131-132`). Los triggers `guard_logistics_*` repiten las transiciones en la base.
-- Entrega de UP por `entregarUnidades` (`API/dominio/flujo.js:302`, origen `logistica`).
-- Web: `WEB/logistica/LogisticaPage.jsx` con 11 pestañas filtradas por `pestanaVisible` (Centro, Flujo y Entregas, Consolidador, Empaque, Almacén de salida, Despacho, Mensajero, Recepción, Cadena de custodia, Caja —solo para quien custodia o recibe efectivo—, Alertas; `LogisticaPage.jsx:24-36`); archivos de apoyo `shared.jsx`, `constantes.js`, `datosBulto.js`, `etiquetaBulto.js`, `AnticiposCaja.jsx` y `production-board-v2/shared/reparto-colores.mjs`; además `inteligencia/LogisticaActivos.jsx` y `layout/summaries/LogisticaSummary.jsx`.
+- Cada comando: `command(ruta, {name, permissions, schema, receipt, execute})` con `Idempotency-Key`, restricciones de BD mapeadas a 409 con `guarded(MAPA_BD)`, `expected_revision` con 409 `REVISION_CAMBIO`, y orden fijo de bloqueo (rutas, envíos, bultos, celdas, order_admin, production_units, efectivo; orden completo en `API/modulos/logistica/base.js`, versión resumida en `API/dominio/flujo.js`). Los triggers `guard_logistics_*` repiten las transiciones en la base.
+- Entrega de UP por `entregarUnidades` (`API/dominio/flujo.js`, origen `logistica`).
+- Web: `WEB/logistica/LogisticaPage.jsx` con 11 pestañas filtradas por `pestanaVisible` (Centro, Flujo y Entregas, Consolidador, Empaque, Almacén de salida, Despacho, Mensajero, Recepción, Cadena de custodia, Caja —solo para quien custodia o recibe efectivo—, Alertas; `LogisticaPage.jsx`); archivos de apoyo `shared.jsx`, `constantes.js`, `datosBulto.js`, `etiquetaBulto.js`, `AnticiposCaja.jsx` y `production-board-v2/shared/reparto-colores.mjs`; además `inteligencia/LogisticaActivos.jsx` y `layout/summaries/LogisticaSummary.jsx`.
 
 ## 2. Lecturas (GET `/api/v1/logistica/...`, 18)
-| Ruta | Permiso | Línea `lecturas.js` |
-|---|---|---|
-| opciones | LEER | 198 |
-| resumen | LEER | 221 |
-| centro | LEER | 250 |
-| flujo | LEER | 253 |
-| envios | LEER | 313 |
-| manifiesto (JSON o CSV por fecha y clínica) | LEER | 335 |
-| envios/:id | LEER | 362 |
-| almacen | LEER | 373 |
-| rutas | LEER | 398 |
-| mensajero | LEER | 431 |
-| acuses | LEER | 472 |
-| recolecciones | LEER | 502 |
-| recolecciones/:id/ordenes-candidatas | LEER | 523 |
-| custodia | LEER | 541 |
-| custodia/bultos/:id/eventos | LEER | 605 |
-| caja | CAJA_LEER (`logistica.caja` o `finanzas.leer`) | 624 |
-| caja/:id/pagos-candidatos | FINANZAS | 652 |
-| alertas | LEER | 665 |
+| Ruta | Permiso |
+|---|---|
+| opciones | LEER |
+| resumen | LEER |
+| centro | LEER |
+| flujo | LEER |
+| envios | LEER |
+| manifiesto (JSON o CSV por fecha y clínica) | LEER |
+| envios/:id | LEER |
+| almacen | LEER |
+| rutas | LEER |
+| mensajero | LEER |
+| acuses | LEER |
+| recolecciones | LEER |
+| recolecciones/:id/ordenes-candidatas | LEER |
+| custodia | LEER |
+| custodia/bultos/:id/eventos | LEER |
+| caja | CAJA_LEER (`logistica.caja` o `finanzas.leer`) |
+| caja/:id/pagos-candidatos | FINANZAS |
+| alertas | LEER |
 
 Reparto de permisos: 16 lecturas con LEER, 1 con CAJA_LEER (caja) y 1 con FINANZAS (pagos candidatos).
 
@@ -46,39 +46,39 @@ Reparto de permisos: 16 lecturas con LEER, 1 con CAJA_LEER (caja) y 1 con FINANZ
 Entrada (`comandos-entrada.js`, 4): recolecciones; recolecciones/:id/datos; /estado; /ordenes.
 
 Salida (`comandos-salida.js`, 29), permiso OPERAR salvo las celdas (CONFIGURAR, 2). Reparto de permisos de los 39: OPERAR 32 (incluye evaluarAlertasLogistica), CONFIGURAR 2, CAJA 2, FINANZAS 3.
-| Comando | Ruta | Línea |
-|---|---|---|
-| crearEnvio | envios | 76 |
-| actualizarEnvio | envios/:id/datos | 106 |
-| modificarUnidadesEnvio | envios/:id/unidades | 133 |
-| cancelarEnvio | envios/:id/cancelacion | 178 |
-| crearBulto | envios/:id/bultos | 211 |
-| moverUnidadesBulto | bultos/:id/unidades | 246 |
-| actualizarBulto | bultos/:id/datos | 262 |
-| descartarBulto | bultos/:id/descarte | 278 |
-| marcarRecetaBulto | bultos/:id/receta | 296 |
-| sellarBulto | bultos/:id/sello | 316 |
-| reabrirBulto | bultos/:id/reapertura | 343 |
-| crearCelda | celdas | 362 |
-| bloquearCelda | celdas/:id/bloqueo | 374 |
-| ubicarBulto | bultos/:id/ubicacion | 394 |
-| crearRutaReparto | rutas | 422 |
-| actualizarRutaReparto | rutas/:id/datos | 447 |
-| asignarEnvioRuta | envios/:id/ruta | 486 |
-| ordenarParadas | rutas/:id/secuencia | 531 |
-| publicarRutaReparto | rutas/:id/publicacion | 549 |
-| cancelarRutaReparto | rutas/:id/cancelacion | 568 |
-| cerrarRutaReparto | rutas/:id/cierre | 584 |
-| registrarMaterialRegreso | envios/:id/material-regreso | 603 |
-| corregirMaterialRegreso | envios/:id/material-regreso/correccion | 638 |
-| cargarEnvio | envios/:id/carga | 677 |
-| entregarEnvio | envios/:id/entrega | 721 |
-| devolverEnvio | envios/:id/devolucion (abre `logistics_return_reviews`; LOG-04), cargarEnvio y asignarEnvioRuta (409 `DEVOLUCION_EN_REVISION` o `DEVOLUCION_RETENIDA`, `exigirDevolucionLiberada` en `base.js`; también cancelarEnvio, reabrirBulto, descartarBulto, moverUnidadesBulto, crearBulto con unidades y modificarUnidadesEnvio al retirar) | 812 |
-| cerrarAcuse | acuses/:id/cierre | 851 |
-| registrarIncidencia | incidencias | 871 |
-| resolverIncidencia | incidencias/:id/resolucion | 921 |
+| Comando | Ruta |
+|---|---|
+| crearEnvio | envios |
+| actualizarEnvio | envios/:id/datos |
+| modificarUnidadesEnvio | envios/:id/unidades |
+| cancelarEnvio | envios/:id/cancelacion |
+| crearBulto | envios/:id/bultos |
+| moverUnidadesBulto | bultos/:id/unidades |
+| actualizarBulto | bultos/:id/datos |
+| descartarBulto | bultos/:id/descarte |
+| marcarRecetaBulto | bultos/:id/receta |
+| sellarBulto | bultos/:id/sello |
+| reabrirBulto | bultos/:id/reapertura |
+| crearCelda | celdas |
+| bloquearCelda | celdas/:id/bloqueo |
+| ubicarBulto | bultos/:id/ubicacion |
+| crearRutaReparto | rutas |
+| actualizarRutaReparto | rutas/:id/datos |
+| asignarEnvioRuta | envios/:id/ruta |
+| ordenarParadas | rutas/:id/secuencia |
+| publicarRutaReparto | rutas/:id/publicacion |
+| cancelarRutaReparto | rutas/:id/cancelacion |
+| cerrarRutaReparto | rutas/:id/cierre |
+| registrarMaterialRegreso | envios/:id/material-regreso |
+| corregirMaterialRegreso | envios/:id/material-regreso/correccion |
+| cargarEnvio | envios/:id/carga |
+| entregarEnvio | envios/:id/entrega |
+| devolverEnvio | envios/:id/devolucion (abre `logistics_return_reviews`; LOG-04), cargarEnvio y asignarEnvioRuta (409 `DEVOLUCION_EN_REVISION` o `DEVOLUCION_RETENIDA`, `exigirDevolucionLiberada` en `base.js`; también cancelarEnvio, reabrirBulto, descartarBulto, moverUnidadesBulto, crearBulto con unidades y modificarUnidadesEnvio al retirar) |
+| cerrarAcuse | acuses/:id/cierre |
+| registrarIncidencia | incidencias |
+| resolverIncidencia | incidencias/:id/resolucion |
 
-Caja (`comandos-caja.js`, 6): registrarEfectivo (21, CAJA), entregarEfectivo (52, CAJA), recibirEfectivo (70, FINANZAS), conciliarEfectivo (98, FINANZAS), reabrirConciliacionEfectivo (138, FINANZAS), evaluarAlertasLogistica (165, OPERAR; ruta `alertas/evaluacion`).
+Caja (`comandos-caja.js`, 6): registrarEfectivo (CAJA), entregarEfectivo (CAJA), recibirEfectivo (FINANZAS), conciliarEfectivo (FINANZAS), reabrirConciliacionEfectivo (FINANZAS), evaluarAlertasLogistica (OPERAR; ruta `alertas/evaluacion`).
 
 
 ## 4. Tablas (15)
@@ -89,13 +89,13 @@ Migración 028: `logistics_pickups`, `logistics_pickup_orders`, `logistics_shipm
 - Salud: `health_record_change` y `health_record_truncate`. Privilegios sin DELETE: `API/privilegios/028_logistica.js`.
 
 ## 5. Permisos
-`logistica.leer`, `logistica.operar`, `logistica.caja`, `logistica.configurar`, `finanzas.cobranza` (`base.js:12-19`). Rol propuesto `logistica` con los cuatro propios (`API/roles-propuestos.js:25`).
+`logistica.leer`, `logistica.operar`, `logistica.caja`, `logistica.configurar`, `finanzas.cobranza` (`base.js`). Rol propuesto `logistica` con los cuatro propios (`API/roles-propuestos.js`).
 
 ## 6. Ajustes (`API/ajustes/logistica.js`)
-`logistica.empaque` (receta 1–20 pasos, exigir número de sello), `.despacho` (consolidar por ruta, capacidad de bultos 1–500, exceder: bloquear o advertir, exigir ubicación, ventana preferida, ventanas 1–12), `.entrega` (exigir evidencia, permitir parcial), `.alertas` (horas bulto sin ubicar, horas en ruta sin acuse, horas efectivo en custodia, horas riesgo de entrega, días recolección sin vincular), `.transito`. Leen `configuracion.leer` o `logistica.leer`; escriben `configuracion.gestionar` o `logistica.configurar`. Semilla de ejemplo: `API/semillas/065_logistica.js` (leída completa; solo desarrollo). Rangos de `.alertas`: horas 0.5 a 720, riesgo de entrega 0 a 240 horas, días 1 a 60 (`API/ajustes/logistica.js:40-44`).
+`logistica.empaque` (receta 1–20 pasos, exigir número de sello), `.despacho` (consolidar por ruta, capacidad de bultos 1–500, exceder: bloquear o advertir, exigir ubicación, ventana preferida, ventanas 1–12), `.entrega` (exigir evidencia, permitir parcial), `.alertas` (horas bulto sin ubicar, horas en ruta sin acuse, horas efectivo en custodia, horas riesgo de entrega, días recolección sin vincular), `.transito`. Leen `configuracion.leer` o `logistica.leer`; escriben `configuracion.gestionar` o `logistica.configurar`. Semilla de ejemplo: `API/semillas/065_logistica.js` (leída completa; solo desarrollo). Rangos de `.alertas`: horas 0.5 a 720, riesgo de entrega 0 a 240 horas, días 1 a 60 (`API/ajustes/logistica.js`).
 
 ## 7. Planificador y avisos
-Tarea `logistica.alertas` registrada en `API/modulos/logistica.js:35` (la nombra también la lista de tareas previas a la 078, `API/planificador.js:53`), evaluación compartida `evaluarAlertasLogistica` bajo la cuenta del sistema, con `pg_advisory_xact_lock(hashtext('logistica.alertas'))` (`comandos-caja.js:180`). Avisos en `API/avisos-catalogo.js:84-96` (12 tipos). Alertas calculadas en `lecturas.js:103-195` (11 tipos, 5 notificables). El comentario de `Alertas.jsx` dice «no hay planificador automático» (no se comprobó que el usuario vea ese texto) (`WEB/logistica/Alertas.jsx:33-35`; diferencia D-5 de la spec).
+Tarea `logistica.alertas` registrada en `API/modulos/logistica.js` (la nombra también la lista de tareas previas a la 078, `API/planificador.js`), evaluación compartida `evaluarAlertasLogistica` bajo la cuenta del sistema, con `pg_advisory_xact_lock(hashtext('logistica.alertas'))` (`comandos-caja.js`). Avisos en `API/avisos-catalogo.js` (12 tipos). Alertas calculadas en `lecturas.js` (11 tipos, 5 notificables). El comentario de `Alertas.jsx` dice «no hay planificador automático» (no se comprobó que el usuario vea ese texto) (`WEB/logistica/Alertas.jsx`; diferencia D-5 de la spec).
 
 ## 8. Pruebas
 34 `test(` en 5 archivos de `production-board-v2/apps/api/test-erp/`: `logistica.test.js` 14, `logistica-material-regreso.test.js` 9, `logistica-material-correccion.test.js` 6, `logistica-manifiesto.test.js` 4, `captura-logistica-filtros.test.js` 1; `entrega-por-logistica.js` es ayudante. `captura-acuse-envio.*` es de Captura (acuse de pedidos a portales), no de Logística. Suites de navegador en `production-board-v2/tests/`: `logistica-browser.mjs`, `logistica-acciones-browser.mjs`, `logistica-cierre-browser.mjs`, `logistica-manifiesto-browser.mjs`, `logistica-material-browser.mjs`.

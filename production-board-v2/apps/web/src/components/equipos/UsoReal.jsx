@@ -190,7 +190,7 @@ export const UsoEquipo = ({ equipo }) => {
   const [registrar, setRegistrar] = useState(false);
   const fila = (uso.data?.items ?? []).find((e) => e.id === equipo.id);
   return (
-    <div className="space-y-4">
+    <div className="space-y-4 px-4 py-4 sm:px-5">
       <EstadoConsulta query={uso} loadingLabel="Cargando uso…">
         {fila && (
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
