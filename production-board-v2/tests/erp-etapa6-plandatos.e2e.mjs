@@ -127,7 +127,9 @@ test('H-48: quien solo lee la configuración ve el planificador en solo lectura;
     await page.getByTestId('aviso-datos-personal').waitFor({timeout: 20000});
     assert.equal(await page.getByTestId('aviso-datos-sedes').count(), 0, 'sedes apagadas: sin aviso de datos de sedes');
     await categoria(page, 'Catálogos técnicos');
-    for (const id of ['tipos-trabajo', 'materiales', 'colores']) await page.getByTestId(`aviso-datos-${id}`).waitFor({timeout: 20000});
+    for (const id of ['tipos-trabajo', 'colores']) await page.getByTestId(`aviso-datos-${id}`).waitFor({timeout: 20000});
+    // D-C7 (David, 2026-12-04): «Materiales» salió de Catálogos técnicos; ya no hay sección ni recuadro.
+    assert.equal(await page.getByTestId('aviso-datos-materiales').count(), 0, 'sin catálogo técnico de materiales');
     assert.deepEqual(dir.errores, []);
   } finally {
     await dir.context.close();

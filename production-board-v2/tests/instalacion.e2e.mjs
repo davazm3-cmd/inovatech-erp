@@ -94,9 +94,9 @@ test('primer administrador: entra, ve los roles propuestos y recorre todo el por
       const nombre = (await tabs.nth(i).innerText()).replace(/\s+/g, ' ').trim();
       lugar = `${modulo} › ${nombre}`;
       // Producción, Equipos, Logística e Inventarios guardan sus vistas secundarias en «Más» (SPEC-PRODUCCION RP-01, SPEC-EQUIPOS,
-      // SPEC-LOGISTICA, SPEC-INVENTARIOS RI-01): se abre el menú del módulo antes de elegirlas.
+      // SPEC-LOGISTICA, SPEC-INVENTARIOS RI-01; también Finanzas, Inteligencia y Dentistas): se abre el menú del módulo antes de elegirlas.
       if (!(await tabs.nth(i).isVisible())) {
-        const mas = page.getByTestId('produccion-mas').or(page.getByTestId('equipos-mas')).or(page.getByTestId('logistica-mas')).or(page.getByTestId('inventarios-mas')).or(page.getByTestId('finanzas-mas')).or(page.getByTestId('inteligencia-mas'));
+        const mas = page.getByTestId('produccion-mas').or(page.getByTestId('equipos-mas')).or(page.getByTestId('logistica-mas')).or(page.getByTestId('inventarios-mas')).or(page.getByTestId('finanzas-mas')).or(page.getByTestId('inteligencia-mas')).or(page.getByTestId('dentistas-mas'));
         if (await mas.first().isVisible().catch(() => false)) await mas.first().click();
       }
       await tabs.nth(i).click();
